@@ -142,8 +142,11 @@ def main(argv=None) -> int:
     appid = os.environ.get("WX_APPID") or secrets.get("appid", "")
     appsecret = os.environ.get("WX_APPSECRET") or secrets.get("appsecret", "")
     if not (appid and appsecret):
-        print("缺少凭据：设 WX_APPID / WX_APPSECRET，或写 {}".format(
-            args.secrets_file), file=sys.stderr)
+        print("缺少凭据：公众号的 AppID / AppSecret 在后台「设置与开发 → 基本配置」里，"
+              "AppSecret 要点重置才能看到。", file=sys.stderr)
+        print("拿到之后写进 {}（{{\"appid\": \"...\", \"appsecret\": \"...\"}}），"
+              "或者设 WX_APPID / WX_APPSECRET。".format(args.secrets_file),
+              file=sys.stderr)
         return 2
 
     client = WeChatClient(appid, appsecret)
