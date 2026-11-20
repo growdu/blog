@@ -221,13 +221,19 @@ class WeChatClient:
             raise WeChatError(-1, "no media_id in response", "/cgi-bin/draft/add")
         return media_id
 
-    def list_drafts(self, page_size: int = 20) -> list:
+    def list_drafts(self, page_size: int = 20, with_content: bool = False) -> list:
         """List the drafts that are currently in the box.
 
         ``draft/batchget`` returns at most ``page_size`` items per
         call, so the whole box is walked page by page.  ``no_content``
         keeps the payload small: the article body is left out and only
         the title comes back, which is all a reconciliation needs.
+
+        ``with_content=True`` asks for the body as well.  It is a much
+        heavier call -- the body of every draft comes back in the
+        response, so a box of a thousand drafts is a megabyte of
+        HTML -- but the length of the body is the one thing worth
+        knowing when the box is being cleaned up.
 
         The walk follows ``total_count`` rather than the number of
         items that came back: a box that holds more drafts than one
@@ -236,19 +242,22 @@ class WeChatClient:
         drafts = []
         offset = 0
         while True:
-            response = self._post_json("/cgi-bin/draft/batchget", {
-                "offset": offset,
-                "count": page_size,
-                "no_content": 1,
-            })
+            payload = {"offset": offset, "count": page_size}
+            if not with_content:
+                payload["no_content"] = 1
+            response = self._post_json("/cgi-bin/draft/batchget", payload)
             items = response.get("item") or []
             for item in items:
                 news = ((item.get("content") or {}).get("news_item") or [])
-                title = news[0].get("title", "") if news else ""
-                drafts.append({
+                article = news[0] if news else {}
+                draft = {
                     "media_id": item.get("media_id", ""),
-                    "title": title,
-                })
+                    "title": article.get("title", ""),
+                }
+                if with_content:
+                    draft["content"] = article.get("content", "")
+                    draft["update_time"] = item.get("update_time", 0)
+                drafts.append(draft)
             if not items:
                 break
             offset += len(items)
