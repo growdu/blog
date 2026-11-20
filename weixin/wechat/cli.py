@@ -38,6 +38,7 @@ from . import material as material_module
 from . import mermaid as mermaid_module
 from . import notify as notify_module
 from . import publish as publish_module
+from . import rebuild as rebuild_module
 from . import render as render_module
 from . import snapshot as snapshot_module
 from . import split as split_module
@@ -1855,6 +1856,97 @@ def cmd_reconcile(args) -> int:
     return EXIT_OK
 
 
+def cmd_rebuild_ledger(args) -> int:
+    """Rebuild the ledger from the drafts that are actually in the box.
+
+    The ledger is what stops the pipeline from creating the same draft
+    twice, and it lives in a file that is never committed -- so it is
+    gone after a machine change, and every article gets a second copy
+    the next time the pipeline runs.
+
+    This command rebuilds it by matching the drafts in the box with the
+    articles of the corpus: a draft is titled 「标题」 or 「标题（一）」,
+    and the title comes from the article.  The match is only accepted
+    when it is unambiguous; everything else is reported.
+
+    The rebuilt entries claim the pipeline version the drafts were made
+    with -- which is *not* the current one, because the drafts in the
+    box are older than the current pipeline.  Saying otherwise would
+    make the next run reuse them as they are instead of bringing them
+    up to date.
+    """
+    out_dir = Path(args.out_dir)
+    store = StateStore(out_dir / "state.json")
+
+    if not args.appid or not args.appsecret:
+        print("缺少 WX_APPID / WX_APPSECRET 环境变量", file=sys.stderr)
+        return EXIT_REJECTED
+
+    client = publish_module.WeChatClient(
+        args.appid, args.appsecret, base_url=args.api_base)
+    drafts = client.list_drafts()
+    rows = [rebuild_module.DraftRow(media_id=draft["media_id"],
+                                    title=draft.get("title") or "")
+            for draft in drafts]
+
+    posts = discover(Path(args.posts_dir))
+    by_slug = {post.slug: post for post in posts}
+    plan = rebuild_module.plan_rebuild(
+        [(post.slug, post.title) for post in posts], rows)
+
+    entries = {}
+    for article in plan.articles:
+        post = by_slug[article.slug]
+        tag = _category_tag(post, args)
+        fingerprint = _fingerprint(post, tag, _limit(args), args.author)
+        for index, media_id in enumerate(article.media_ids, start=1):
+            key = article.slug if index == 1 else "{}#{}".format(article.slug, index)
+            entries[key] = PublishState(
+                fingerprint=fingerprint,
+                media_id=media_id,
+                parts=article.parts,
+                pipeline=rebuild_module.UNKNOWN_PIPELINE,
+            )
+
+    print("草稿箱 {} 篇，语料 {} 篇".format(len(rows), len(posts)))
+    print("对得上 {} 篇文章（{} 篇草稿），对不上 {} 篇，跳过 {} 篇文章".format(
+        len(plan.articles), plan.matched_drafts,
+        len(plan.unmatched_drafts), len(plan.skipped)))
+    for draft in plan.unmatched_drafts:
+        print("  ? 草稿箱里有、但找不到对应文章: {} ({})".format(
+            draft.title or "(无标题)", draft.media_id))
+    for slug, reason in plan.skipped:
+        print("  ! 跳过 {}: {}".format(slug, reason))
+
+    report = {
+        "drafts_in_box": len(rows),
+        "posts_in_corpus": len(posts),
+        "matched_articles": len(plan.articles),
+        "matched_drafts": plan.matched_drafts,
+        "unmatched_drafts": [
+            {"media_id": draft.media_id, "title": draft.title}
+            for draft in plan.unmatched_drafts
+        ],
+        "skipped": [{"slug": slug, "reason": reason} for slug, reason in plan.skipped],
+        "pipeline": rebuild_module.UNKNOWN_PIPELINE,
+        "current_pipeline": version_module.PIPELINE_VERSION,
+        "written": bool(args.apply),
+    }
+
+    if not args.apply:
+        print("预检：将为 {} 篇文章写 {} 条账本记录（加 --apply 写盘）".format(
+            len(plan.articles), len(entries)))
+    else:
+        store.save_many(entries)
+        print("已写入账本 {} 条: {}".format(len(entries), store.path))
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "rebuild-ledger-report.json").write_text(
+        json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True),
+        encoding="utf-8")
+    return EXIT_OK
+
+
 def _load_secrets(path: Path) -> dict:
     """Read optional local credentials from a JSON file.
 
@@ -1964,6 +2056,13 @@ def build_parser() -> argparse.ArgumentParser:
     reconcile.add_argument("--force", action="store_true",
                            help="草稿箱为空时也照常清理")
     reconcile.set_defaults(func=cmd_reconcile)
+
+    rebuild_ledger = sub.add_parser(
+        "rebuild-ledger", help="按草稿箱现状重建账本（幂等账本）",
+        parents=[common])
+    rebuild_ledger.add_argument("--apply", action="store_true",
+                                help="真写账本（默认只预检）")
+    rebuild_ledger.set_defaults(func=cmd_rebuild_ledger)
 
     categories = sub.add_parser("categories", help="列出分类", parents=[common])
     categories.add_argument("name", nargs="?", default="", help="只看某一个分类")

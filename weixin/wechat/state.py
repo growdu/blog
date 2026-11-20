@@ -119,6 +119,21 @@ class StateStore:
             posts[slug] = asdict(state)
             self._write(posts)
 
+    def save_many(self, entries: dict) -> None:
+        """Write a whole ledger at once.
+
+        Rebuilding the ledger from the drafts in the box writes one
+        entry per article, and writing them one at a time would rewrite
+        the whole file for each of them.
+        """
+        with self._locked():
+            posts = self._load_all()
+            stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            for slug, state in entries.items():
+                state.updated_at = stamp
+                posts[slug] = asdict(state)
+            self._write(posts)
+
     def forget_draft(self, slug: str) -> None:
         """Forget that a draft exists for this post.
 
