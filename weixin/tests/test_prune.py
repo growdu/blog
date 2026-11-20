@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 from wechat.prune import Draft, article_key, plan_prune
-from wechat.publish import WeChatClient
+from wechat.publish import WeChatClient, WeChatError
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOOL = REPO_ROOT / "weixin" / "tools" / "prune-drafts.py"
@@ -359,3 +359,35 @@ def test_the_tool_says_so_when_it_has_no_credentials(tmp_path, monkeypatch, caps
     code = _run_tool(tmp_path)
     assert code == 2
     assert "缺少凭据" in capsys.readouterr().err
+
+
+def test_an_ip_that_is_not_allowed_is_translated_into_an_actionable_line():
+    """出口 IP 不在白名单是最常见的一条，且报错里带着微信看到的 IP。"""
+    error = WeChatError(40164, "invalid ip 171.213.162.214 not in whitelist",
+                        "/cgi-bin/draft/batchget")
+    message = prune_tool.explain(error)
+    assert "171.213.162.214" in message
+    assert "IP 白名单" in message
+
+
+def test_other_errors_are_passed_through():
+    error = WeChatError(45003, "title too long", "/cgi-bin/draft/add")
+    assert "45003" in prune_tool.explain(error)
+
+
+def test_the_tool_stops_with_the_ip_hint_when_the_box_cannot_be_read(
+        tmp_path, monkeypatch, capsys):
+    class _NotAllowed(_FakeClient):
+        def list_drafts(self, with_content=False):
+            raise WeChatError(40164, "invalid ip 171.213.162.214 not in whitelist",
+                              "/cgi-bin/draft/batchget")
+
+    _FakeClient.drafts = []
+    _FakeClient.deleted = []
+    monkeypatch.setattr(prune_tool, "WeChatClient", _NotAllowed)
+    monkeypatch.setenv("WX_APPID", "appid")
+    monkeypatch.setenv("WX_APPSECRET", "secret")
+    code = _run_tool(tmp_path)
+    assert code == 3
+    assert "171.213.162.214" in capsys.readouterr().err
+    assert _FakeClient.deleted == []

@@ -45,6 +45,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -52,9 +53,28 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "weixin"))
 
 from wechat.prune import Draft, plan_prune  # noqa: E402
-from wechat.publish import WeChatClient  # noqa: E402
+from wechat.publish import WeChatClient, WeChatError  # noqa: E402
 
 BUCKETS = ("<2000", "2000-5000", "5000-10000", "10000-20000", ">20000")
+
+# 微信在出口 IP 不在白名单里时回的错，消息里带着它看到的那个 IP。
+IP_NOT_ALLOWED = 40164
+_IP_IN_MESSAGE = re.compile(r"invalid ip ([\d.]+)")
+
+
+def explain(error: Exception) -> str:
+    """把微信的报错翻译成一句能动手的话。
+
+    最常见的一条是「出口 IP 不在白名单里」——这机器走代理，
+    ``curl ifconfig.me`` 看到的 IP 跟微信看到的不一样（见
+    ``weixin/docs/03-试点记录.md``），所以只能拿微信报的那个来加白名单。
+    """
+    if getattr(error, "errcode", None) == IP_NOT_ALLOWED:
+        match = _IP_IN_MESSAGE.search(getattr(error, "errmsg", "") or "")
+        ip = match.group(1) if match else "（微信没说是哪个）"
+        return ("出口 IP 不在公众号后台的 IP 白名单里。微信看到的 IP 是 {}，"
+                "把它加进「设置与开发 → 基本配置 → IP 白名单」再跑一次。".format(ip))
+    return str(error)
 
 
 def length_bucket(length: int) -> str:
@@ -127,7 +147,11 @@ def main(argv=None) -> int:
         return 2
 
     client = WeChatClient(appid, appsecret)
-    drafts = fetch_drafts(client)
+    try:
+        drafts = fetch_drafts(client)
+    except WeChatError as error:
+        print("读草稿箱失败：{}".format(explain(error)), file=sys.stderr)
+        return 3
     if not drafts:
         print("草稿箱是空的，没什么可清理的")
         return 0
@@ -191,16 +215,19 @@ def main(argv=None) -> int:
         return 0
 
     failed = []
-    for draft, reason in plan.candidates:
+    total = len(plan.candidates)
+    for index, (draft, reason) in enumerate(plan.candidates, 1):
         try:
             client.delete_draft(draft.media_id)
         except Exception as error:  # noqa: BLE001 - 一篇失败不该中断整轮
             failed.append({"media_id": draft.media_id, "title": draft.title,
-                           "error": str(error)})
+                           "error": explain(error)})
             continue
         report["deleted"].append({"media_id": draft.media_id,
                                    "title": draft.title,
                                    "length": draft.length})
+        if index % 50 == 0:
+            print("  已处理 {}/{}".format(index, total))
     report["failed"] = failed
     report["applied"] = True
     report_path.write_text(
