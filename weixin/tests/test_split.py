@@ -172,6 +172,22 @@ def test_a_big_code_block_is_cut_between_its_lines():
         assert _measure(part) <= LIMIT
 
 
+def test_a_code_block_is_cut_by_its_rendered_size():
+    """The cut follows the rendered size, not the size of the source.
+
+    The code is wrapped in spans and in a card, so the rendered block
+    is several times longer than the text in it.  A cut that counts
+    source characters cuts far too late, and the piece that comes out
+    is already over the limit.
+    """
+    code = "\n".join("SELECT col_{} FROM t;".format(index) for index in range(200))
+    blocks = parse("## 代码\n\n```sql\n" + code + "\n```")
+    parts = split_blocks(blocks, 2000, _measure)
+    assert len(parts) > 1
+    for part in parts:
+        assert _measure(part) <= 2000
+
+
 def test_every_part_fits_under_the_limit():
     markdown = "## 一\n\n{}\n\n## 二\n\n{}\n\n## 三\n\n{}".format(
         _big_section(), _big_section(), _big_section())

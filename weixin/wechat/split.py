@@ -186,24 +186,46 @@ def _split_table(table: Table) -> list:
     ]
 
 
-def _split_code(block: CodeBlock) -> list:
-    """Cut a code block between lines."""
+def _split_code(block: CodeBlock, limit: int, measure) -> list:
+    """Cut a code block between lines so that every piece fits.
+
+    The cut follows the *rendered* size, not the number of characters
+    in the source.  Syntax highlighting expands one line of code into
+    several times its length, and the card around the block costs a
+    fixed amount on top, so a fixed source-size threshold cuts too
+    late -- and an article that is too long by a few dozen characters
+    is lost for it.
+
+    The first guess is a share of the lines that should fit the
+    budget; every chunk is then measured, and a chunk that still does
+    not fit is cut again.
+    """
     lines = block.code.split("\n")
     if len(lines) <= 1:
         return [[block]]
+    total = measure([block])
+    if total <= limit:
+        return [[block]]
+
+    share = max(1, int(len(lines) * limit / total))
     chunks = []
     current = []
-    size = 0
     for line in lines:
-        if current and size + len(line) > 3000:
+        current.append(line)
+        if len(current) >= share:
             chunks.append(current)
             current = []
-            size = 0
-        current.append(line)
-        size += len(line) + 1
     if current:
         chunks.append(current)
-    return [[CodeBlock(lang=block.lang, code="\n".join(chunk))] for chunk in chunks]
+
+    pieces = []
+    for chunk in chunks:
+        piece = CodeBlock(lang=block.lang, code="\n".join(chunk))
+        if len(chunk) > 1 and measure([piece]) > limit:
+            pieces.extend(_split_code(piece, limit, measure))
+        else:
+            pieces.append([piece])
+    return pieces
 
 
 def _split_list(block: ListBlock) -> list:
@@ -213,14 +235,14 @@ def _split_list(block: ListBlock) -> list:
     return [[ListBlock(ordered=block.ordered, items=[item])] for item in block.items]
 
 
-def _groups_inside(blocks: list) -> list:
+def _groups_inside(blocks: list, limit: int, measure) -> list:
     """Cut inside the blocks themselves -- the last resort."""
     groups = []
     for block in blocks:
         if isinstance(block, Table):
             groups.extend(_split_table(block))
         elif isinstance(block, CodeBlock):
-            groups.extend(_split_code(block))
+            groups.extend(_split_code(block, limit, measure))
         elif isinstance(block, ListBlock):
             groups.extend(_split_list(block))
         elif isinstance(block, Quote):
@@ -234,12 +256,12 @@ def _groups_inside(blocks: list) -> list:
 # line of code the ugliest.  Each step splits at one heading level, so
 # a section is broken up before its own sub-sections are.
 _LADDER = (
-    lambda blocks: _groups_at_heading(blocks, 2),
-    lambda blocks: _groups_at_heading(blocks, 3),
-    lambda blocks: _groups_at_heading(blocks, 4),
-    lambda blocks: _groups_at_heading(blocks, 5),
-    lambda blocks: _groups_at_heading(blocks, 6),
-    _groups_at_block,
+    lambda blocks, limit, measure: _groups_at_heading(blocks, 2),
+    lambda blocks, limit, measure: _groups_at_heading(blocks, 3),
+    lambda blocks, limit, measure: _groups_at_heading(blocks, 4),
+    lambda blocks, limit, measure: _groups_at_heading(blocks, 5),
+    lambda blocks, limit, measure: _groups_at_heading(blocks, 6),
+    lambda blocks, limit, measure: _groups_at_block(blocks),
     _groups_inside,
 )
 
@@ -281,7 +303,7 @@ def _fit_pieces(
     article.
     """
     pieces = []
-    for group in _LADDER[level](blocks):
+    for group in _LADDER[level](blocks, limit, measure):
         cost = measure(group)
         if cost <= limit or level + 1 >= len(_LADDER):
             pieces.append((group, cost, context))
@@ -296,7 +318,13 @@ def _fit_pieces(
         else:
             body_blocks = group
             nested = context
-        for sub in _LADDER[level + 1](body_blocks):
+        # The headings of the context are put back in front of the
+        # piece when the parts are assembled, so a piece that is cut
+        # to fit the limit on its own would still push the part over
+        # once the heading is added.  The room they take is therefore
+        # kept back from the cut.
+        margin = measure(list(nested)) if nested else 0
+        for sub in _LADDER[level + 1](body_blocks, max(1, limit - margin), measure):
             pieces.extend(_fit_pieces(sub, limit, measure, level + 1, nested))
     return pieces
 
