@@ -160,6 +160,54 @@ def test_the_none_rule_keeps_everything():
     assert len(plan.kept) == 2
 
 
+# --- 只管分片：旧拆法的残留 vs 当前拆法的尾巴 ---------------------------
+
+
+def test_part_only_leaves_the_whole_articles_alone():
+    """整篇短是因为文章短，不是缺陷。"""
+    drafts = [Draft("A", "一篇短文章", "x" * 100),
+              Draft("B", "一篇短文章（一）", "x" * 100)]
+    plan = plan_prune(drafts, max_length=20000, part_only=True, dup_rule="none")
+    assert [draft.media_id for draft, _ in plan.candidates] == ["B"]
+    assert [draft.media_id for draft in plan.kept] == ["A"]
+
+
+def test_the_old_split_parts_all_go():
+    """旧拆法留下的分片，每一个都不足上限 —— 整组清掉。"""
+    drafts = [Draft("A", "深入浅出（一）", "x" * 17000, 100),
+              Draft("B", "深入浅出（二）", "x" * 3000, 100)]
+    plan = plan_prune(drafts, max_length=20000, part_only=True, dup_rule="none")
+    assert {draft.media_id for draft, _ in plan.candidates} == {"A", "B"}
+
+
+def test_the_tail_of_the_current_split_stays():
+    """当前拆法的最后一段本来就短——删了文章就断尾了。"""
+    drafts = [Draft("A", "深入浅出（一）", "x" * 21000, 100),
+              Draft("B", "深入浅出（二）", "x" * 45000, 110),
+              Draft("C", "深入浅出（三）", "x" * 11000, 120)]
+    plan = plan_prune(drafts, max_length=20000, part_only=True,
+                       keep_current_tail=True, dup_rule="none")
+    assert plan.candidates == []
+    assert len(plan.kept) == 3
+
+
+def test_without_the_guard_the_current_tail_goes_too():
+    """把守则去掉，字面口径就是会把尾巴一起删掉。"""
+    drafts = [Draft("A", "深入浅出（一）", "x" * 21000, 100),
+              Draft("C", "深入浅出（三）", "x" * 11000, 120)]
+    plan = plan_prune(drafts, max_length=20000, part_only=True, dup_rule="none")
+    assert [draft.media_id for draft, _ in plan.candidates] == ["C"]
+
+
+def test_a_whole_article_is_never_a_tail():
+    """整篇没有分片后缀，守则对它没有意义。"""
+    drafts = [Draft("A", "深入浅出（一）", "x" * 21000, 100),
+              Draft("B", "深入浅出", "x" * 100, 120)]
+    plan = plan_prune(drafts, max_length=20000, part_only=True,
+                       keep_current_tail=True, dup_rule="none")
+    assert plan.candidates == []
+
+
 def test_an_unknown_rule_is_refused_rather_than_guessed():
     with pytest.raises(ValueError):
         plan_prune([], dup_rule="随便什么")
@@ -359,6 +407,20 @@ def test_the_tool_says_so_when_it_has_no_credentials(tmp_path, monkeypatch, caps
     code = _run_tool(tmp_path)
     assert code == 2
     assert "缺少凭据" in capsys.readouterr().err
+
+
+def test_the_tool_only_deletes_the_stale_split(tmp_path, monkeypatch):
+    """只清旧拆法的残留：整篇短文章不动，当前拆法的结尾也留着。"""
+    _install_fake(monkeypatch, [
+        Draft("M1", "短整篇", "x" * 100, 100),
+        Draft("M2", "长文（一）", "x" * 21000, 100),
+        Draft("M3", "长文（二）", "x" * 11000, 110),
+        Draft("M4", "旧文（一）", "x" * 100, 120),
+    ])
+    code = _run_tool(tmp_path, "--apply", "--part-only", "--keep-current-tail",
+                     "--dup-rule", "none")
+    assert code == 0
+    assert _FakeClient.deleted == ["M4"]
 
 
 def test_an_ip_that_is_not_allowed_is_translated_into_an_actionable_line():

@@ -212,7 +212,9 @@ def _mark_duplicates(drafts: list[Draft], dup_rule: str, mark) -> None:
 
 def plan_prune(drafts: list[Draft], *, max_length: int | None = None,
                min_length: int | None = None,
-               dup_rule: str = "title") -> PrunePlan:
+               dup_rule: str = "title",
+               part_only: bool = False,
+               keep_current_tail: bool = False) -> PrunePlan:
     """Decide which drafts go, and why.
 
     ``max_length`` marks every draft whose body is *shorter* than this
@@ -220,6 +222,19 @@ def plan_prune(drafts: list[Draft], *, max_length: int | None = None,
     ``min_length`` marks every draft whose body is *at least* this long
     as a candidate -- the "over the limit" rule.  Both may be given;
     a draft that matches either one goes.
+
+    ``part_only`` narrows the length rule to the drafts that are
+    *parts* of a split article -- the ones whose title ends with
+    ``（一）`` and friends.  A whole article is short because the
+    article is short, which is not a defect; a *part* is short because
+    the article was split at a limit that has since changed.
+
+    ``keep_current_tail`` keeps the short parts of an article that
+    still has a longer part.  A long article split at the current
+    limit ends with a part that holds the remainder -- that part is
+    short by nature, and deleting it cuts the article off mid-sentence.
+    The short parts of an article whose parts are *all* short are the
+    leftovers of the older split, and those still go.
 
     ``dup_rule`` says what counts as the same draft twice:
 
@@ -246,16 +261,47 @@ def plan_prune(drafts: list[Draft], *, max_length: int | None = None,
     def mark(draft: Draft, reason: str) -> None:
         reasons.setdefault(draft.media_id, []).append(reason)
 
+    # The longest part of every article.  An article that still has a
+    # long part is split the *current* way; one whose parts are all
+    # short was split the old way and is a leftover.
+    longest_part: dict[str, int] = {}
+    for draft in drafts:
+        if draft.part_number is None:
+            continue
+        key = draft.base_title
+        longest_part[key] = max(longest_part.get(key, 0), draft.length)
+
+    def length_rule_applies(draft: Draft) -> bool:
+        """Whether the length rules may touch this draft at all.
+
+        ``part_only`` leaves the whole articles alone: a short article
+        is short because the article is short, which is not a defect.
+        """
+        if part_only and draft.part_number is None:
+            return False
+        return True
+
     if max_length is not None:
         for draft in drafts:
-            if draft.length < max_length:
-                mark(draft, "正文 {} 字符，少于 {}".format(
-                    draft.length, max_length))
+            if not length_rule_applies(draft):
+                continue
+            if draft.length >= max_length:
+                continue
+            if keep_current_tail and draft.part_number is not None:
+                if longest_part.get(draft.base_title, 0) > max_length:
+                    # 这一篇还有更长的分片，说明它是按当前上限拆的：
+                    # 这一段是结尾那段的余量，不是旧拆法留下的残骸。
+                    continue
+            mark(draft, "正文 {} 字符，少于 {}".format(
+                draft.length, max_length))
     if min_length is not None:
         for draft in drafts:
-            if draft.length >= min_length:
-                mark(draft, "正文 {} 字符，不少于 {}".format(
-                    draft.length, min_length))
+            if not length_rule_applies(draft):
+                continue
+            if draft.length < min_length:
+                continue
+            mark(draft, "正文 {} 字符，不少于 {}".format(
+                draft.length, min_length))
 
     if dup_rule != "none":
         _mark_duplicates(drafts, dup_rule, mark)

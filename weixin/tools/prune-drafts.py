@@ -126,6 +126,11 @@ def main(argv=None) -> int:
                         help="正文短于此长度的草稿要删，默认 20000")
     parser.add_argument("--min-length", type=int, default=None,
                         help="正文不短于此长度的草稿要删，默认不启用")
+    parser.add_argument("--part-only", action="store_true",
+                        help="长度规则只管带「（一）」分片后缀的草稿，整篇不动")
+    parser.add_argument("--keep-current-tail", action="store_true",
+                        help="同一篇还有更长的分片时，不动它的短分片"
+                             "（那是当前拆法的结尾，不是旧拆法的残留）")
     parser.add_argument("--dup-rule", default="title",
                         choices=["title", "exact", "article", "none"],
                         help="重复判据，默认 title（同标题）")
@@ -160,7 +165,9 @@ def main(argv=None) -> int:
         return 0
 
     plan = plan_prune(drafts, max_length=args.max_length or None,
-                      min_length=args.min_length, dup_rule=args.dup_rule)
+                      min_length=args.min_length, dup_rule=args.dup_rule,
+                      part_only=args.part_only,
+                      keep_current_tail=args.keep_current_tail)
 
     buckets = {name: 0 for name in BUCKETS}
     for draft in drafts:
@@ -173,6 +180,10 @@ def main(argv=None) -> int:
         args.max_length,
         "，不短于 {} 字符".format(args.min_length) if args.min_length is not None else "",
         args.dup_rule))
+    if args.part_only:
+        print("长度规则只管带分片后缀的草稿（整篇短文章不动）")
+    if args.keep_current_tail:
+        print("同一篇还有更长的分片时，它的短分片是当前拆法的结尾，保留")
     print("计划删除 {} 篇，保留 {} 篇".format(
         len(plan.candidates), len(plan.kept)))
     if drafts and len(plan.candidates) * 2 > len(drafts):
@@ -191,6 +202,8 @@ def main(argv=None) -> int:
             "max_length": args.max_length,
             "min_length": args.min_length,
             "dup_rule": args.dup_rule,
+            "part_only": args.part_only,
+            "keep_current_tail": args.keep_current_tail,
         },
         "length_buckets": buckets,
         "candidates": [
