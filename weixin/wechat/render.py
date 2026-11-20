@@ -44,6 +44,7 @@ __all__ = [
     "mermaid_key",
     "sanitize_html",
     "css",
+    "code_label",
     "links_html",
     "links_items_html",
 ]
@@ -67,8 +68,34 @@ H2_STYLE = css(
 )
 H3_STYLE = css("font-size: 16px", "font-weight: 700", "margin: 20px 0 10px")
 H4_STYLE = css("font-size: 15px", "font-weight: 700", "margin: 18px 0 10px")
+# A code block is a bordered card with a label bar, not a grey slab that
+# bleeds into the article.  The wrapper owns the border and the rounded
+# corners; the bar names the language; the ``pre`` holds the code.
+CODE_WRAPPER_STYLE = css(
+    "margin: 0 0 16px",
+    "border: 1px solid #e3e6ea",
+    "border-radius: 6px",
+    "overflow: hidden",
+)
+CODE_LABEL_STYLE = css(
+    "margin: 0",
+    "padding: 4px 12px",
+    "font-size: 12px",
+    "color: #8a94a6",
+    "background: #f6f8fa",
+    "border-bottom: 1px solid #e3e6ea",
+)
 CODE_BLOCK_STYLE = css(
-    "background: #f6f8fa", "padding: 12px", "overflow-x: auto", "font-size: 13px", "line-height: 1.5"
+    "margin: 0",
+    "padding: 14px 16px",
+    "font-size: 13px",
+    "line-height: 1.6",
+    # Long lines wrap instead of scrolling sideways: a phone reader
+    # cannot drag a code block sideways, and a cut-off line is a line
+    # that is not read at all.
+    "white-space: pre-wrap",
+    "word-break: break-word",
+    "background: #fff",
 )
 INLINE_CODE_STYLE = css("background: #f6f8fa", "padding: 2px 5px", "border-radius: 3px")
 TABLE_STYLE = css("border-collapse: collapse", "width: 100%", "font-size: 13px")
@@ -78,7 +105,67 @@ IMAGE_STYLE = css("max-width: 100%")
 MUTED_STYLE = css("color: #888", "font-size: 13px")
 LIST_STYLE = css("padding-left: 22px")
 HR_STYLE = css("border: none", "border-top: 1px solid #e5e5e5", "margin: 24px 0")
-CODE_FONT = css("font-family: Menlo, Consolas, monospace")
+CODE_FONT = css("font-family: Menlo, Monaco, Consolas, monospace", "color: #24292f")
+
+# The label bar names the language of the code.  A fence without a
+# language gets no bar at all: an empty header is worse than none, and
+# it would be paid for by every block in the corpus.
+_LANGUAGE_LABELS = {
+    "bash": "Shell",
+    "bat": "Batch",
+    "c": "C",
+    "c#": "C#",
+    "cmake": "CMake",
+    "cpp": "C++",
+    "css": "CSS",
+    "diff": "Diff",
+    "dockerfile": "Dockerfile",
+    "go": "Go",
+    "html": "HTML",
+    "ini": "INI",
+    "java": "Java",
+    "javascript": "JavaScript",
+    "js": "JavaScript",
+    "json": "JSON",
+    "makefile": "Makefile",
+    "markdown": "Markdown",
+    "md": "Markdown",
+    "mermaid": "Mermaid",
+    "mysql": "MySQL",
+    "nginx": "Nginx",
+    "perl": "Perl",
+    "php": "PHP",
+    "powershell": "PowerShell",
+    "properties": "Properties",
+    "python": "Python",
+    "py": "Python",
+    "ruby": "Ruby",
+    "rust": "Rust",
+    "shell": "Shell",
+    "sh": "Shell",
+    "sql": "SQL",
+    "toml": "TOML",
+    "ts": "TypeScript",
+    "typescript": "TypeScript",
+    "xml": "XML",
+    "yaml": "YAML",
+    "yml": "YAML",
+    "zsh": "Shell",
+}
+_NO_LABEL_LANGUAGES = {"", "text", "plain", "plaintext", "txt", "output", "console"}
+
+
+def code_label(lang: str) -> str:
+    """The name shown on a code block's label bar.
+
+    An empty string means the block gets no bar.  Unknown languages
+    are shown as they were written -- a wrong name would be worse than
+    the fence's own spelling.
+    """
+    key = (lang or "").strip().lower()
+    if key in _NO_LABEL_LANGUAGES:
+        return ""
+    return _LANGUAGE_LABELS.get(key, key)
 
 _TAG_RE = re.compile(r"<[^>]+>")
 
@@ -267,7 +354,7 @@ class _Renderer:
                 code = highlight_code(node.code, node.lang)
             else:
                 code = _escape(node.code)
-            return ('<pre style="%s"><code style="%s">%s</code></pre>') % (CODE_BLOCK_STYLE, CODE_FONT, code)
+            return self._code_block(code, node.lang)
         if isinstance(node, Table):
             return self._table(node)
         if isinstance(node, ListBlock):
@@ -281,16 +368,29 @@ class _Renderer:
             return sanitize_html(node.html)
         return ""
 
+    def _code_block(self, code: str, lang: str) -> str:
+        """Put highlighted code into the card the reader sees.
+
+        The wrapper carries the border and the rounded corners, the bar
+        names the language, and the ``pre`` holds the code.  A fence
+        without a language gets no bar: an empty header is worse than
+        none, and the corpus has more fences without one than with one.
+        """
+        label = code_label(lang)
+        bar = '<p style="%s">%s</p>' % (CODE_LABEL_STYLE, _escape(label)) if label else ""
+        return (
+            '<section style="%s">%s<pre style="%s"><code style="%s">%s</code></pre></section>'
+            % (CODE_WRAPPER_STYLE, bar, CODE_BLOCK_STYLE, CODE_FONT, code)
+        )
+
     def _mermaid(self, node) -> str:
         key = mermaid_key(node.code)
         path = self.resolver.mermaid_path(key)
         if path is not None:
             return '<img src="%s" alt="mermaid diagram" style="%s" />' % (self.register(str(path)), IMAGE_STYLE)
-        return ('<p style="%s">图表渲染失败，以下为图表源码：</p><pre style="%s"><code style="%s">%s</code></pre>') % (
+        return '<p style="%s">图表渲染失败，以下为图表源码：</p>%s' % (
             MUTED_STYLE,
-            CODE_BLOCK_STYLE,
-            CODE_FONT,
-            _escape(node.code),
+            self._code_block(_escape(node.code), "mermaid"),
         )
 
     def _table(self, node) -> str:

@@ -144,7 +144,58 @@ def test_render_uses_mermaid_png_when_available(tmp_path):
 def test_render_styles_code_block():
     html = _html("```sql\nSELECT 1;\n```\n")
     assert "<pre" in html
-    assert "overflow" in html
+    assert "border-radius:6px" in html
+
+
+def test_render_wraps_code_block_in_a_bordered_card():
+    """A code block is a card, not a grey slab bleeding into the text."""
+    html = _html("```sql\nSELECT 1;\n```\n")
+    assert "border:1px solid #e3e6ea" in html
+    assert "background:#fff" in html
+
+
+def test_render_names_the_language_on_the_code_block():
+    html = _html("```sql\nSELECT 1;\n```\n")
+    assert ">SQL</p>" in html
+
+
+def test_render_gives_no_label_to_a_fence_without_a_language():
+    """An empty header is worse than none."""
+    html = _html("```\n没有语言\n```\n")
+    assert ">没有语言</p>" not in html
+    assert "<pre" in html
+
+
+def test_render_lets_a_long_line_wrap_instead_of_scrolling():
+    """A phone reader cannot drag a code block sideways."""
+    html = _html("```sql\nSELECT 1;\n```\n")
+    assert "white-space:pre-wrap" in html
+    assert "word-break:break-word" in html
+
+
+def test_code_label_names_the_common_languages():
+    from wechat.render import code_label
+
+    assert code_label("sql") == "SQL"
+    assert code_label("sh") == "Shell"
+    assert code_label("bash") == "Shell"
+    assert code_label("c#") == "C#"
+    assert code_label("yaml") == "YAML"
+
+
+def test_code_label_is_empty_for_a_fence_without_a_language():
+    from wechat.render import code_label
+
+    assert code_label("") == ""
+    assert code_label("text") == ""
+    assert code_label("plaintext") == ""
+
+
+def test_code_label_shows_an_unknown_language_as_it_was_written():
+    """A wrong name is worse than the fence's own spelling."""
+    from wechat.render import code_label
+
+    assert code_label("brainfuck") == "brainfuck"
 
 
 def test_render_highlights_code_with_inline_spans():
