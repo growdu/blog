@@ -771,3 +771,29 @@ def test_the_dedup_command_refuses_a_date_it_cannot_read(
     assert code == 2
     assert "日期" in err
     assert _Handler.deleted == []
+
+
+def test_a_draft_that_breaks_two_rules_is_deleted_once(
+        tmp_path, server, monkeypatch):
+    """一份草稿可以同时踩中好几条——但只该删一次。
+
+    同一篇旧草稿既不在白名单里、又早于日期：两条规则都点了它的名，删两遍
+    第二遍就报错了（草稿已经不在箱里）。
+    """
+    monkeypatch.setenv("WX_APPID", "appid")
+    monkeypatch.setenv("WX_APPSECRET", "secret")
+    posts_dir, slug = _post_file(tmp_path, "distributed/consensus/压缩算法",
+                                 "常用压缩算法编程", categories=("分布式",))
+    url = SOURCE_URL + build_permalink(slug, "2026-11-01 15:00:00")
+    _Handler.box = [
+        _box_item("BOTH", "常用压缩算法编程", url,
+                  update_time=int(_midnight("2026-11-14") - 3600)),
+    ]
+
+    code = main(["dedup", "--apply", "--before", "2026-11-14",
+                 "--posts-dir", str(posts_dir),
+                 "--out-dir", str(tmp_path / "out"), "--api-base", server,
+                 "--topics-file", str(_topics_file(tmp_path))])
+
+    assert code == 0
+    assert _Handler.deleted == ["BOTH"]

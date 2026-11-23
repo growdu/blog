@@ -1930,23 +1930,25 @@ def cmd_dedup(args) -> int:
     expired = index.expired(cutoff) if cutoff is not None else []
 
     # 每一组重份里留新的那一份，其余是多余的。
-    doomed = []
+    # 同一份草稿可能同时踩中好几条规则（既越界又过期），所以按 media_id
+    # 记：只删一次。删第二遍时草稿已经不在箱里，接口会报错。
+    doomed = {}
     for (slug, part), media_ids in duplicates:
         keep = index.claim(slug, part)
         where = "整篇" if part is None else "第 {} 部分".format(part)
         for media_id in media_ids:
             if media_id != keep:
-                doomed.append((media_id, "重份：同一篇文章的{}，留新的那份".format(
-                    where)))
+                doomed.setdefault(media_id, "重份：同一篇文章的{}，留新的那份".format(
+                    where))
     for draft in orphans:
-        doomed.append((draft["media_id"], "孤儿：文章已经不在语料里（{}）".format(
-            draft.get("title") or "(无标题)")))
+        doomed.setdefault(draft["media_id"], "孤儿：文章已经不在语料里（{}）".format(
+            draft.get("title") or "(无标题)"))
     for draft in out_of_scope:
-        doomed.append((draft["media_id"], "越界：文章不在主题白名单里（{}）".format(
-            draft.get("title") or "(无标题)")))
+        doomed.setdefault(draft["media_id"], "越界：文章不在主题白名单里（{}）".format(
+            draft.get("title") or "(无标题)"))
     for draft in expired:
-        doomed.append((draft["media_id"], "过期：{} 之前改的（{}）".format(
-            args.before, draft.get("title") or "(无标题)")))
+        doomed.setdefault(draft["media_id"], "过期：{} 之前改的（{}）".format(
+            args.before, draft.get("title") or "(无标题)"))
 
     print("草稿箱 {} 篇，重份 {} 组，孤儿 {} 篇，越界 {} 篇，过期 {} 篇".format(
         len(index.drafts), len(duplicates), len(orphans), len(out_of_scope),
@@ -1968,7 +1970,7 @@ def cmd_dedup(args) -> int:
         print("预检：将会删除 {} 份草稿（加 --apply 才真删）".format(len(doomed)))
     else:
         store = StateStore(Path(args.out_dir) / "state.json")
-        for media_id, reason in doomed:
+        for media_id, reason in doomed.items():
             client.delete_draft(media_id)
             print("  已删除 {} ({})".format(media_id, reason))
             _forget_media_id(store, media_id)
@@ -1988,7 +1990,7 @@ def cmd_dedup(args) -> int:
             {"media_id": draft["media_id"], "title": draft.get("title") or "",
              "update_time": draft.get("update_time") or 0}
             for draft in expired],
-        "deleted": [media_id for media_id, _ in doomed] if args.apply else [],
+        "deleted": list(doomed) if args.apply else [],
         "applied": bool(args.apply),
     }
     out_dir = Path(args.out_dir)
