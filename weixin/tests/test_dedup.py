@@ -10,6 +10,7 @@
 这些测试不碰 ``source/_posts``——那是本机生成物，干净检出里没有。
 """
 
+import datetime
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -679,3 +680,94 @@ def test_the_dedup_command_stops_when_the_topic_whitelist_is_missing(
     assert _Handler.deleted == []
     # 配置不对就别去动线上——一次接口都不该调。
     assert _Handler.calls == []
+
+
+# --- 草稿箱体检：清旧草稿 --------------------------------------------------
+
+
+def _midnight(day: str) -> float:
+    """某个日期的本机零点。"""
+    return datetime.datetime.strptime(day, "%Y-%m-%d").timestamp()
+
+
+def _three_dated_drafts(tmp_path, server):
+    """三篇都在语料里、都在白名单里的文章，各配一个不同时间的草稿。
+
+    链接要指向真文章——指向不存在的地方的草稿会被当成孤儿，那是另一条
+    删除理由，测的就不是「过期」了。
+    """
+    posts_dir = tmp_path / "source" / "_posts"
+    urls = []
+    for name in ("a", "b", "c"):
+        slug = "source-tracks/postgresql/" + name
+        target = posts_dir / (slug + ".md")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(
+            "---\ntitle: \"文章 {}\"\ndate: 2026-11-01 15:00:00\ncategories:\n"
+            "  - PostgreSQL\n---\n\n正文一段。\n".format(name),
+            encoding="utf-8")
+        urls.append(SOURCE_URL + build_permalink(slug, "2026-11-01 15:00:00"))
+    cutoff = _midnight("2026-11-14")
+    _Handler.box = [
+        _box_item("OLD", "文章 a", urls[0], update_time=int(cutoff - 3600)),
+        _box_item("EDGE", "文章 b", urls[1], update_time=int(cutoff)),
+        _box_item("NEW", "文章 c", urls[2], update_time=int(cutoff + 3600)),
+    ]
+    return posts_dir, cutoff
+
+
+def test_the_dedup_command_finds_the_drafts_older_than_a_date(
+        tmp_path, server, monkeypatch, capsys):
+    """草稿箱只给得出「最后修改时间」，所以「多老」按最后一次改动算。"""
+    monkeypatch.setenv("WX_APPID", "appid")
+    monkeypatch.setenv("WX_APPSECRET", "secret")
+    posts_dir, _ = _three_dated_drafts(tmp_path, server)
+
+    code = main(["dedup", "--apply", "--before", "2026-11-14",
+                 "--posts-dir", str(posts_dir),
+                 "--out-dir", str(tmp_path / "out"), "--api-base", server,
+                 "--topics-file", str(_topics_file(tmp_path))])
+    out = capsys.readouterr().out
+
+    assert code == 0
+    assert "过期" in out
+    # 正好零点的不算「14 号之前」。
+    assert _Handler.deleted == ["OLD"]
+
+
+def test_the_dedup_command_without_a_date_keeps_every_age(
+        tmp_path, server, monkeypatch):
+    """不给日期就没有「过期」这回事——年龄不是删除理由。"""
+    monkeypatch.setenv("WX_APPID", "appid")
+    monkeypatch.setenv("WX_APPSECRET", "secret")
+    posts_dir, _ = _three_dated_drafts(tmp_path, server)
+
+    code = main(["dedup", "--apply", "--posts-dir", str(posts_dir),
+                 "--out-dir", str(tmp_path / "out"), "--api-base", server,
+                 "--topics-file", str(_topics_file(tmp_path))])
+
+    assert code == 0
+    assert _Handler.deleted == []
+
+
+def test_the_dedup_command_refuses_a_date_it_cannot_read(
+        tmp_path, server, monkeypatch, capsys):
+    """日期写错了是错，不是「当作没有日期」。"""
+    monkeypatch.setenv("WX_APPID", "appid")
+    monkeypatch.setenv("WX_APPSECRET", "secret")
+    posts_dir, _ = _post_file(tmp_path, "source-tracks/postgresql/wal",
+                              "WAL 记录类型")
+    _Handler.box = [
+        _box_item("OLD", "旧草稿", SOURCE_URL + "/2026/11/01/a/",
+                  update_time=1),
+    ]
+
+    code = main(["dedup", "--apply", "--before", "2026-13-40",
+                 "--posts-dir", str(posts_dir),
+                 "--out-dir", str(tmp_path / "out"), "--api-base", server,
+                 "--topics-file", str(_topics_file(tmp_path))])
+    err = capsys.readouterr().err
+
+    assert code == 2
+    assert "日期" in err
+    assert _Handler.deleted == []

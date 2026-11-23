@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import atexit
+import datetime
 import hashlib
 import json
 import os
@@ -1875,16 +1876,34 @@ def _report_collection(collection, title, length, archive, state, action, publis
         print("  未提交发表（如需自动发表请加 --publish）")
 
 
-def cmd_dedup(args) -> int:
-    """查草稿箱里的重份、孤儿与越界。
+def _cutoff(value: str) -> float:
+    """``--before`` 的日期 -> Unix 时间戳（本机时区的那一天零点）。
 
-    三件事，都是读者看得见的：
+    写错了是错，不是「当作没有日期」——日期写错还照删，删掉的就不是
+    「14 号之前」那些了。
+    """
+    try:
+        day = datetime.datetime.strptime(value, "%Y-%m-%d")
+    except ValueError as error:
+        raise ValueError(
+            "日期读不出来: {}（要的是 YYYY-MM-DD，比如 2026-11-14）".format(
+                value)) from error
+    return day.timestamp()
+
+
+def cmd_dedup(args) -> int:
+    """查草稿箱里的重份、孤儿、越界与旧草稿。
+
+    四件事，都是读者看得见的：
 
     **重份** —— 同一篇文章的同一部分，草稿箱里有两份。留新的那一份。
     **孤儿** —— 文章已经不在语料里的草稿：文章改名了，或者删了。这样的
     草稿是同一篇文章的旧版本，读者会看到两份。
     **越界** —— 文章还在语料里，但不在主题白名单里。主题闸只拦新发布的
     文章，闸上线之前躺进箱里的旧草稿它拦不住，那些草稿不会自己消失。
+    **过期** —— ``--before`` 给一个日期，这个日期之前改过的草稿都清掉。
+    草稿箱只给得出「最后修改时间」，所以「多老」按最后一次改动算。
+
     合集导览那类草稿既不算孤儿也不算越界：它的「阅读原文」指向分类归档页，
     它本来就不是一篇文章，没有「对应的文章」可言。
 
@@ -1897,6 +1916,7 @@ def cmd_dedup(args) -> int:
     # 先读规则，再动线上：白名单不在就不知道哪一篇该留，宁可停下报错，
     # 也不要瞎删。删错了没法撤回。
     rules = _topic_rules(args)
+    cutoff = _cutoff(args.before) if getattr(args, "before", "") else None
 
     client = publish_module.WeChatClient(
         args.appid, args.appsecret, base_url=args.api_base)
@@ -1907,6 +1927,7 @@ def cmd_dedup(args) -> int:
     duplicates = index.duplicates()
     orphans = index.orphans()
     out_of_scope = index.out_of_scope(rules)
+    expired = index.expired(cutoff) if cutoff is not None else []
 
     # 每一组重份里留新的那一份，其余是多余的。
     doomed = []
@@ -1923,9 +1944,13 @@ def cmd_dedup(args) -> int:
     for draft in out_of_scope:
         doomed.append((draft["media_id"], "越界：文章不在主题白名单里（{}）".format(
             draft.get("title") or "(无标题)")))
+    for draft in expired:
+        doomed.append((draft["media_id"], "过期：{} 之前改的（{}）".format(
+            args.before, draft.get("title") or "(无标题)")))
 
-    print("草稿箱 {} 篇，重份 {} 组，孤儿 {} 篇，越界 {} 篇".format(
-        len(index.drafts), len(duplicates), len(orphans), len(out_of_scope)))
+    print("草稿箱 {} 篇，重份 {} 组，孤儿 {} 篇，越界 {} 篇，过期 {} 篇".format(
+        len(index.drafts), len(duplicates), len(orphans), len(out_of_scope),
+        len(expired)))
     for (slug, part), media_ids in duplicates:
         print("  ! 重份: {} 第 {} 部分 -> {}".format(
             slug, "整篇" if part is None else part, ", ".join(media_ids)))
@@ -1934,6 +1959,9 @@ def cmd_dedup(args) -> int:
             draft.get("title") or "(无标题)", draft["media_id"]))
     for draft in out_of_scope:
         print("  ? 越界: {} ({})".format(
+            draft.get("title") or "(无标题)", draft["media_id"]))
+    for draft in expired:
+        print("  ? 过期: {} ({})".format(
             draft.get("title") or "(无标题)", draft["media_id"]))
 
     if not args.apply:
@@ -1956,6 +1984,10 @@ def cmd_dedup(args) -> int:
         "out_of_scope": [
             {"media_id": draft["media_id"], "title": draft.get("title") or ""}
             for draft in out_of_scope],
+        "expired": [
+            {"media_id": draft["media_id"], "title": draft.get("title") or "",
+             "update_time": draft.get("update_time") or 0}
+            for draft in expired],
         "deleted": [media_id for media_id, _ in doomed] if args.apply else [],
         "applied": bool(args.apply),
     }
@@ -2282,9 +2314,11 @@ def build_parser() -> argparse.ArgumentParser:
     reconcile.set_defaults(func=cmd_reconcile)
 
     dedup = sub.add_parser(
-        "dedup", help="查草稿箱里的重份、孤儿与越界", parents=[common])
+        "dedup", help="查草稿箱里的重份、孤儿、越界与旧草稿", parents=[common])
     dedup.add_argument("--apply", action="store_true",
                        help="真删（默认只出清单）")
+    dedup.add_argument("--before", default="",
+                       help="删掉这个日期之前的草稿（YYYY-MM-DD，本机时区的零点）")
     dedup.set_defaults(func=cmd_dedup)
 
     rebuild_ledger = sub.add_parser(

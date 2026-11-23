@@ -200,6 +200,15 @@ class DraftIndex:
         """文章已经不在语料里的那些草稿。"""
         return list(self._orphans)
 
+    def expired(self, cutoff: float) -> list:
+        """最后修改时间早于 ``cutoff`` 的草稿。
+
+        草稿箱只给得出「最后修改时间」，给不出「创建时间」——所以「多老」
+        按**最后一次改动**算：改过一次的老草稿算新的，它的内容是新的。
+        """
+        return [draft for draft in self.drafts
+                if (draft.get("update_time") or 0) < cutoff]
+
     def out_of_scope(self, rules) -> list:
         """认得出是哪篇文章、但那篇文章不在主题白名单里的草稿。
 
