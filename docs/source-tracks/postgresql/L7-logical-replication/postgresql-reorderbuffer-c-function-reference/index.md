@@ -14,7 +14,7 @@ tags:
   - 源码分析
   - 函数级参考
   - 函数速查表
-description: "为能读懂本文: - 看完 postgresql-reorder-buffer-code-analysis 这篇 1321 行架构综述,可以建立顶层心智模型 - SnapshotData、pairingheap、HTAB、Slab、GenerationMemoryContext、dlist_*、dc…"
+description: "为能读懂本文: - 看完 postgresql-reorder-buffer-code-analysis 这篇 1321 行架构综述,可以建立顶层方法论 - SnapshotData、pairingheap、HTAB、Slab、GenerationMemoryContext、dlist_*、dc…"
 ---
 
 
@@ -185,7 +185,7 @@ description: "为能读懂本文: - 看完 postgresql-reorder-buffer-code-analys
 ## 一、阅读指南
 
 为能读懂本文:
-- 看完 [`postgresql-reorder-buffer-code-analysis`](../postgresql-reorder-buffer-code-analysis/index.md) 这篇 1321 行架构综述,可以建立顶层心智模型
+- 看完 [`postgresql-reorder-buffer-code-analysis`](../postgresql-reorder-buffer-code-analysis/index.md) 这篇 1321 行架构综述,可以建立顶层方法论
 - `SnapshotData`、`pairingheap`、`HTAB`、`Slab`、`GenerationMemoryContext`、`dlist_*`、`dclist_*`、`palloc/pfree` 这些类型都要先认熟
 - 不熟悉 WAL `XLOG_HEAP2_NEW_CID` 可以回头读 [`postgresql-logical-replication-catalog-visibility`](../postgresql-logical-replication-catalog-visibility/index.md)
 

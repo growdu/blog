@@ -1567,7 +1567,7 @@ typedef struct xl_running_xacts {
 
 ---
 
-## 十五、总结：7 个核心心智模型
+## 十五、总结：7 个核心机制
 
 ```mermaid
 flowchart TB
@@ -1589,7 +1589,7 @@ flowchart TB
     style G fill:#dbeafe,stroke:#1d4ed8
 ```
 
-### 15.1 7 个心智模型详解
+### 15.1 7 个核心机制详解
 
 | # | 原则 | 实际体现 |
 |---|---|---|

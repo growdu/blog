@@ -57,7 +57,7 @@ description: "本文很长，推荐读法："
 
 本文很长，**推荐读法**：
 
-1. **第一次读**：只看「三、3 个视角同时观察同一个时刻」「十二、完整时序图」——30 分钟可以建立完整心智模型。
+1. **第一次读**：只看「三、3 个视角同时观察同一个时刻」「十二、完整时序图」——30 分钟可以建立完整方法论。
 2. **第二次读**：顺着「五、写 WAL」→「六、读 WAL」→「七、SnapBuild」→「八、ReorderBuffer」→「九、pgoutput 编码」→「十、网络」→「十一、apply 应用」一节一节过源码。
 3. **第三次读**：带着具体排查问题查「十四、监控点 + 排查对照表」。
 
@@ -77,7 +77,7 @@ description: "本文很长，推荐读法："
 - 十二、完整时序图（一张图串 9 段）
 - 十三、关键源码引用索引
 - 十四、监控点 + 排查对照表
-- 十五、心智模型总结
+- 十五、核心机制总结
 
 
 ---
@@ -92,7 +92,7 @@ description: "本文很长，推荐读法："
 - 不同组件之间的**状态机是耦合的**——`SnapBuild.state` 决定 `ReorderBuffer` 是否要构造 `base_snapshot`；`ReorderBuffer` 是否发了 BEGIN 决定 apply 端要不要 `set_apply_error_context_xact`；apply 端 `store_flush_position` 决定 walsender 能不能继续推进 `restart_lsn`。
 - **3 个观察者**（用户 / DBA / 内核开发）看到的是**同一个时间点**的不同投影——本文把它们对齐到同一条时间轴上。
 
-**核心心智模型**：
+**核心机制**：
 
 ```mermaid
 flowchart LR
@@ -2797,11 +2797,11 @@ $ ls -lah $PGDATA/pg_replslot/sub_users/
 
 ---
 
-## 十五、心智模型总结
+## 十五、核心机制总结
 
-把全文的 9 段链路浓缩成 **7 个心智模型**：
+把全文的 9 段链路浓缩成 **7 个核心机制**：
 
-### 15.1 心智模型 1：3 个观察者 + 4 个 LSN = 同一事件的不同投影
+### 15.1 核心机制 1：3 个观察者 + 4 个 LSN = 同一事件的不同投影
 
 ```mermaid
 mindmap
@@ -2824,7 +2824,7 @@ mindmap
 
 **4 个 LSN 永远齐平 = 健康；4 个 LSN 差 1MB+ = 异常**。
 
-### 15.2 心智模型 2：12 条 WAL 记录 → 7 条逻辑消息的"压缩"
+### 15.2 核心机制 2：12 条 WAL 记录 → 7 条逻辑消息的"压缩"
 
 ```mermaid
 flowchart LR
@@ -2839,7 +2839,7 @@ flowchart LR
 
 **压缩比**：12 条 WAL → 9 条逻辑消息 → 7 条 subscriber 本地 WAL。中间的"压缩"靠 `SnapBuild` (去重 + 摘要) + `ReorderBuffer` (按 LSN 排序 + subxact 合并) + `pgoutput` (语义编码)。
 
-### 15.3 心智模型 3：base_snapshot 是"事务能不能发送"的开关
+### 15.3 核心机制 3：base_snapshot 是"事务能不能发送"的开关
 
 ```mermaid
 flowchart TB
@@ -2858,7 +2858,7 @@ flowchart TB
 
 **所有事务的"发 / 不发"判定都在 `ReorderBufferReplay`**——`txn->base_snapshot == NULL` 决定。
 
-### 15.4 心智模型 4：catalog snapshot 的两个消费者
+### 15.4 核心机制 4：catalog snapshot 的两个消费者
 
 ```mermaid
 flowchart LR
@@ -2873,7 +2873,7 @@ flowchart LR
 
 **同一个 `SnapBuild` 状态机喂两个完全不同的消费者**——一个在内存（base_snapshot），一个持久化到 slot 文件（catalog_xmin）。
 
-### 15.5 心智模型 5：5 类进程的"上下游 + 同步点"
+### 15.5 核心机制 5：5 类进程的"上下游 + 同步点"
 
 ```mermaid
 sequenceDiagram
@@ -2898,7 +2898,7 @@ sequenceDiagram
 
 **T0→T4 是"一个事务"在系统里的总生命周期**——通常 100ms~2s。
 
-### 15.6 心智模型 6：apply 端要重现 publisher 的所有"状态"
+### 15.6 核心机制 6：apply 端要重现 publisher 的所有"状态"
 
 ```mermaid
 flowchart LR
@@ -2911,7 +2911,7 @@ flowchart LR
 
 **apply 端不需要完全一样的状态——但需要 "足够还原" 的状态**。比如 `base_snapshot` 不用在 apply 端重做（subscriber 用自己的活 snapshot），但 tuple TLV 必须 1:1 还原。
 
-### 15.7 心智模型 7：4 个 LSN 的"谁等谁"
+### 15.7 核心机制 7：4 个 LSN 的"谁等谁"
 
 | LSN | 谁维护 | 谁等它 |
 | --- | --- | --- |

@@ -998,7 +998,7 @@ quadrantChart
 
 ---
 
-## 六、总结：PG 设计的 6 个心智模型
+## 六、总结：PG 设计的 6 个核心机制
 
 ```mermaid
 flowchart TB

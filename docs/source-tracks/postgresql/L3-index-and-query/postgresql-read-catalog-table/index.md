@@ -1309,9 +1309,9 @@ CommandCounterIncrement();   /* 一次 */
 
 ---
 
-## 十七、小结：9 步流程的 6 个心智模型
+## 十七、小结：9 步流程的 6 个核心机制
 
-读完 9 个 API + 4 层缓存 + 5 种 scan 方式，PostgreSQL 内核开发的 catalog 读取可以归纳为 **6 个心智模型**：
+读完 9 个 API + 4 层缓存 + 5 种 scan 方式，PostgreSQL 内核开发的 catalog 读取可以归纳为 **6 个核心机制**：
 
 1. **事务模型**：始终在 `StartTransactionCommand` / `CommitTransactionCommand` 之间，`AbortCurrentTransaction` 兜底；
 2. **快照模型**：`GetTransactionSnapshot` 给 user data，`GetCatalogSnapshot` / `SnapshotSelf` 给 catalog；

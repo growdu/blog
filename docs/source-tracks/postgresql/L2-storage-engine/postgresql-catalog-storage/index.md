@@ -1723,7 +1723,7 @@ flowchart TB
     style H4 fill:#fef3c7,stroke:#d97706
 ```
 
-**6 个核心心智模型**：
+**6 个核心机制**：
 
 1. **代码模型**：`.h` / `.dat` 是 catalog 的"源代码"，`genbki.pl` 把它们编译成 `postgres.bki`。
 2. **磁盘模型**：bootstrap catalog 在 `global/` 和 `base/<db>/`，共 60+ 个 heap 文件。
