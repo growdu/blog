@@ -407,3 +407,114 @@ def test_the_box_decides_whether_a_draft_is_gone():
     assert cli_module._draft_is_gone(index, "GONE") is True
     # 没有索引就下不了判断，不猜。
     assert cli_module._draft_is_gone(None, "M1") is False
+
+
+# --- 草稿箱体检：查重篇、清孤儿 -------------------------------------------
+
+
+def _box_item(media_id, title, url, update_time=1000):
+    return {"media_id": media_id, "update_time": update_time,
+            "content": {"news_item": [{"title": title,
+                                       "content_source_url": url}]}}
+
+
+def test_the_dedup_command_finds_the_duplicates(tmp_path, server, monkeypatch, capsys):
+    """同一篇文章的同一部分，箱里有两份。"""
+    monkeypatch.setenv("WX_APPID", "appid")
+    monkeypatch.setenv("WX_APPSECRET", "secret")
+    posts_dir, slug = _post_file(tmp_path, "source-tracks/postgresql/wal",
+                                 "WAL 记录类型")
+    url = SOURCE_URL + build_permalink(slug, "2026-11-01 15:00:00")
+    _Handler.box = [
+        _box_item("OLD", "WAL 记录类型", url, update_time=1000),
+        _box_item("NEW", "WAL 记录类型", url, update_time=2000),
+    ]
+
+    code = main(["dedup", "--posts-dir", str(posts_dir),
+                 "--out-dir", str(tmp_path / "out"), "--api-base", server])
+    out = capsys.readouterr().out
+
+    assert code == 0
+    assert "重份" in out
+    assert "OLD" in out
+    # 不加 --apply 就不删。
+    assert _Handler.deleted == []
+
+
+def test_the_dedup_command_deletes_the_older_duplicate(tmp_path, server, monkeypatch):
+    monkeypatch.setenv("WX_APPID", "appid")
+    monkeypatch.setenv("WX_APPSECRET", "secret")
+    posts_dir, slug = _post_file(tmp_path, "source-tracks/postgresql/wal",
+                                 "WAL 记录类型")
+    url = SOURCE_URL + build_permalink(slug, "2026-11-01 15:00:00")
+    _Handler.box = [
+        _box_item("OLD", "WAL 记录类型", url, update_time=1000),
+        _box_item("NEW", "WAL 记录类型", url, update_time=2000),
+    ]
+
+    code = main(["dedup", "--apply", "--posts-dir", str(posts_dir),
+                 "--out-dir", str(tmp_path / "out"), "--api-base", server])
+
+    assert code == 0
+    # 留新的一份。
+    assert _Handler.deleted == ["OLD"]
+
+
+def test_the_dedup_command_finds_the_orphans(tmp_path, server, monkeypatch, capsys):
+    """文章改名或删了之后留下的旧草稿。"""
+    monkeypatch.setenv("WX_APPID", "appid")
+    monkeypatch.setenv("WX_APPSECRET", "secret")
+    posts_dir, _ = _post_file(tmp_path, "source-tracks/postgresql/wal",
+                              "WAL 记录类型")
+    _Handler.box = [
+        _box_item("GONE", "旧标题", SOURCE_URL + "/2023/05/17/pgsql/old/"),
+    ]
+
+    code = main(["dedup", "--apply", "--posts-dir", str(posts_dir),
+                 "--out-dir", str(tmp_path / "out"), "--api-base", server])
+    out = capsys.readouterr().out
+
+    assert code == 0
+    assert "孤儿" in out
+    assert _Handler.deleted == ["GONE"]
+
+
+def test_the_dedup_command_leaves_the_collection_index_alone(tmp_path, server, monkeypatch):
+    """合集导览的链接指向分类归档页，它不是一篇文章，没有孤儿可言。"""
+    monkeypatch.setenv("WX_APPID", "appid")
+    monkeypatch.setenv("WX_APPSECRET", "secret")
+    posts_dir, _ = _post_file(tmp_path, "source-tracks/postgresql/wal",
+                              "WAL 记录类型")
+    _Handler.box = [
+        _box_item("COLL", "「PostgreSQL 源码修炼之路」合集目录",
+                  SOURCE_URL + "/categories/数据库深入/"),
+    ]
+
+    code = main(["dedup", "--apply", "--posts-dir", str(posts_dir),
+                 "--out-dir", str(tmp_path / "out"), "--api-base", server])
+
+    assert code == 0
+    assert _Handler.deleted == []
+
+
+def test_the_dedup_command_forgets_the_deleted_drafts_in_the_ledger(tmp_path, server, monkeypatch):
+    """删掉的草稿，账本里那条记录也得去掉——不然下次还会拿它去更新。"""
+    monkeypatch.setenv("WX_APPID", "appid")
+    monkeypatch.setenv("WX_APPSECRET", "secret")
+    posts_dir, slug = _post_file(tmp_path, "source-tracks/postgresql/wal",
+                                 "WAL 记录类型")
+    out_dir = tmp_path / "out"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "state.json").write_text(json.dumps({"posts": {
+        slug: {"fingerprint": "旧", "media_id": "GONE", "parts": 1,
+               "pipeline": 1}}}), encoding="utf-8")
+    _Handler.box = [
+        _box_item("GONE", "旧标题", SOURCE_URL + "/2023/05/17/pgsql/old/"),
+    ]
+
+    code = main(["dedup", "--apply", "--posts-dir", str(posts_dir),
+                 "--out-dir", str(out_dir), "--api-base", server])
+
+    assert code == 0
+    state = json.loads((out_dir / "state.json").read_text(encoding="utf-8"))
+    assert slug not in state["posts"]

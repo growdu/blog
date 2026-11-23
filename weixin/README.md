@@ -98,13 +98,48 @@ cd weixin && python3 -m wechat.cli convert <slug>
 | `batch` | **批量**把文章推进草稿箱（`--dry-run` / `--new-only` / `--changed-only` / `--limit`） |
 | `auto-draft` | 新文档自动进草稿箱（定时任务用：变了就重新生成，再批量推进） |
 | `reconcile` | 对账：草稿箱与账本对齐，清理「草稿已被手删」的记录（`--dry-run`） |
+| `dedup` | 查草稿箱里的重份与孤儿（`--apply` 才真删） |
 | `status` | 查看所有文章的状态 |
 
 `<slug>` 是文章相对 `source/_posts/` 的路径去掉 `.md`，例如
 `source-tracks/postgresql/logical-replication/postgresql-logical-replication-add-guc`。
 
 全局选项（`--posts-dir` / `--out-dir` / `--source-url` / `--category-tag` /
-`--max-length`）写在子命令前后都行。
+`--max-length` / `--topics-file` / `--any-topic`）写在子命令前后都行。
+
+### 主题白名单
+
+草稿箱是给读者看的目录，不是语料的镜像。**哪些文章能进草稿箱由
+`weixin/topics.json` 说了算**——那是唯一的出处，代码里不留副本，改规则不用
+改代码。
+
+一条规则由四种判据组成，命中任意一条就算属于这个主题：
+
+| 判据 | 含义 |
+| --- | --- |
+| `categories` | 分类链里的分类名。最接近「这篇文章讲什么」 |
+| `keywords` | slug 或标题里出现的词，不分大小写。补散落在别处的文章 |
+| `paths` | slug 的路径前缀。分类名会改，目录结构不会 |
+| `slugs` | 直接点名。兜住标题和内容都不带关键词的那几篇 |
+
+```json
+{
+  "topics": {
+    "postgresql": {
+      "categories": ["PostgreSQL"],
+      "keywords": ["postgresql", "pgsql", "opengauss", "openguass", "dcf"],
+      "paths": ["source-tracks/postgresql/"],
+      "slugs": ["distributed/ha-and-dr/tptc"]
+    }
+  }
+}
+```
+
+- **配置不在就停下来报错**：不知道「哪些文章能发」的时候，退回「全发」比停
+  下来糟得多。确实想全发就加 `--any-topic`。
+- **空主题表不是「全发」**：那说的是「什么都不属于任何主题」，于是什么都不发。
+- **被过滤掉的会说清楚**：控制台印数量和头几条，全量清单落在
+  `out/topic-filtered.json`。
 
 ## 环境变量
 
@@ -192,7 +227,7 @@ export WX_NOTIFY_KEY=SCTxxxxxxxx     # https://sct.ftqq.com 扫码登录即可�
 | 审计 | `audit.py` | ✅ 复算全语料统计与 HTML 合规检查 |
 | 浏览器 | `chrome.py` | ✅ 跨平台找 Chrome/Edge；无头截图用独立 profile，参数写不对会换写法重试 |
 | 锁 | `locking.py` | ✅ 独占锁：Windows 走命名互斥量，Unix 走 flock |
-| CLI | `cli.py` | ✅ scan / audit / convert / publish / categories / collections / publish-collection / batch / auto-draft / reconcile / status |
+| CLI | `cli.py` | ✅ scan / audit / convert / publish / categories / collections / publish-collection / batch / auto-draft / reconcile / dedup / status |
 
 ## 测试
 
@@ -216,5 +251,8 @@ cd weixin && python3 -m pytest tests -q
 - **超限文章跳过**：渲染后正文超过上限的文章会被记录但不发，不做截断。**标题超长的不跳过**——按内容裁剪到 64 字符，原标题进摘要。
 - **mermaid 渲染失败会显式降级**为源码块并记入报告，不会静默丢图。
 - **全流程幂等**：正文指纹 / `media_id` / `publish_id` 三层键，重复执行不会发两遍。
+- **草稿箱里有同一篇时，就地更新而不是新建**：账本是不入库的文件，换台机器
+  就没了；所以还有第二道防线——按「阅读原文」链接 + 分片号认领草稿箱里已有的
+  那一份（文章搬过家、链接过期时按标题兜底，标题同名认不出就不认）。
 - **分类与合集只能自动化到内容层**：公众号没有开放的分类 / 合集接口，合集还只收已发布文章。工具生成分类标签、合集计划、导览文章和后台勾选清单；**把文章挂到平台上的合集对象上，仍需在后台人工勾选**。
 - **`out/state.json` 不能删**：它是幂等账本。删掉之后所有文章会被当成没发过，批量重跑会在草稿箱里**再建一整套重复草稿**。清理 `out/` 时用 `git clean -xdf -e weixin/out/state.json`。
