@@ -28,21 +28,15 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from .split import chinese_number
+from .split import base_title, part_number
 
 __all__ = ["Draft", "PrunePlan", "plan_prune", "article_key", "DUP_RULES",
            "PART_TOTAL_PATTERN"]
-
-# The part number the pipeline writes into the title: ``标题（一）``.
-_PART_SUFFIX = re.compile(r"（([^（）]*)）$")
 
 # The line every part opens with: ``本文共 3 部分，这是第 2 部分。``
 # It is how a part says how many parts its article has -- which is the
 # only way to tell a stale split from the current one.
 PART_TOTAL_PATTERN = re.compile(r"本文共\s*(\d+)\s*部分")
-
-# The part numbers the pipeline can write, and their Chinese numerals.
-_CN_NUMBERS = {chinese_number(number): number for number in range(1, 100)}
 
 # The ways two drafts can be "the same draft".
 DUP_RULES = ("title", "exact", "article", "none")
@@ -121,14 +115,15 @@ def article_key(title: str) -> tuple[str, int | None]:
     A title that ends in parentheses but does not end in a part number
     is not a part title -- ``标题（完）`` is a title -- so it is left
     alone.
+
+    The part number is read by :func:`wechat.split.part_number`, the
+    same reader the draft-claiming index uses: two readers of the same
+    suffix would sooner or later disagree about what a part is.
     """
-    match = _PART_SUFFIX.search(title)
-    if not match:
-        return title, None
-    number = _CN_NUMBERS.get(match.group(1))
+    number = part_number(title)
     if number is None:
         return title, None
-    return title[:match.start()], number
+    return base_title(title), number
 
 
 def _group(drafts: list[Draft], dup_rule: str) -> dict:

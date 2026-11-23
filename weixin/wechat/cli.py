@@ -33,6 +33,7 @@ from . import audit as audit_module
 from . import brand as brand_module
 from . import collection as collection_module
 from . import cover as cover_module
+from . import dedup as dedup_module
 from . import digest as digest_module
 from . import material as material_module
 from . import mermaid as mermaid_module
@@ -96,6 +97,20 @@ def _resolve_post(posts_dir: Path, slug: str):
     if matches:
         return load_post(matches[0], posts_dir)
     return None
+
+
+def _draft_index(client, args):
+    """认领索引：草稿箱里哪一份草稿是同一篇文章的哪一部分。
+
+    这是账本之外的第二道防线。账本不入库，换台机器、清一次工作目录就没了；
+    而箱里已经有的那一份，认出来就地更新，不在读者面前摆第二份。
+
+    箱里读不出来就不往下走：不知道箱里已经有什么就建草稿，建出来的那一
+    份可能就是读者的第二份。
+    """
+    posts = discover(args.posts_dir)
+    articles = dedup_module.ArticleIndex.from_posts(posts, args.source_url)
+    return dedup_module.DraftIndex(client.list_drafts(), articles)
 
 
 def _topic_rules(args):
@@ -633,7 +648,7 @@ DRAFT_UPDATED = "updated"
 
 
 def _create_draft(client, store, key: str, fingerprint: str, article: dict,
-                   parts: int = 1):
+                   parts: int = 1, index=None):
     """Put an article into the draft box, creating or updating as needed.
 
     Returns ``(state, action)``.  ``action`` is ``created`` for a new
@@ -652,8 +667,22 @@ def _create_draft(client, store, key: str, fingerprint: str, article: dict,
 
     ``parts`` records how many parts the article was split into, so a
     later run can tell whether every part is really there.
+
+    ``index`` is the claiming index of the draft box.  When there is
+    one, the box has the last word on which draft this article's
+    draft is: the ledger may be stale, may have been lost with the
+    machine, and a draft that is created out of a stale ledger is a
+    second copy of the article in front of the reader.
     """
     state = store.get(key)
+    slug = key.split("#")[0]
+    part = split_module.part_number(article.get("title", ""))
+    if index is not None:
+        claimed = index.claim(slug, part)
+        if claimed and claimed != state.media_id:
+            print("  草稿箱里已经有这一篇（{}），就地更新而不是新建一份".format(
+                claimed))
+            state.media_id = claimed
     if not state.media_id:
         state.media_id = client.add_draft(article)
         state.fingerprint = fingerprint
@@ -662,6 +691,10 @@ def _create_draft(client, store, key: str, fingerprint: str, article: dict,
         state.parts = parts
         state.pipeline = version_module.PIPELINE_VERSION
         store.save(key, state)
+        if index is not None:
+            index.register(slug, part, state.media_id,
+                           article.get("title", ""),
+                           article.get("content_source_url", ""))
         return state, DRAFT_CREATED
 
     if (state.fingerprint == fingerprint
@@ -672,27 +705,39 @@ def _create_draft(client, store, key: str, fingerprint: str, article: dict,
     try:
         client.update_draft(state.media_id, article)
     except publish_module.WeChatError as error:
-        if error.errcode != publish_module.WAF_BLOCKED:
+        if error.errcode == material_module.INVALID_MEDIA_ID and _draft_is_gone(
+                index, state.media_id):
+            # 账本记的那份草稿已经不在箱里了。箱里没有，就重新建一份，
+            # 而不是拿一个死掉的 media_id 硬更新。
+            print("  账本记的草稿 {} 已经不在箱里，重新建一份".format(
+                state.media_id))
+            state.media_id = client.add_draft(article)
+            if index is not None:
+                index.register(slug, part, state.media_id,
+                               article.get("title", ""),
+                               article.get("content_source_url", ""))
+        elif error.errcode != publish_module.WAF_BLOCKED:
             raise
-        # The WAF behind the API checks the body of ``draft/update``
-        # for SQL patterns and answers with a web page when it finds
-        # one.  A code block full of DDL is ordinary in this corpus;
-        # ``draft/add`` has looser rules and takes the same body.
-        # Adding the article again and deleting the old draft reaches
-        # the same end state -- one draft, the current content.
-        new_media_id = client.add_draft(article)
-        try:
-            client.delete_draft(state.media_id)
-        except publish_module.WeChatError as delete_error:
-            raise publish_module.WeChatError(
-                delete_error.errcode,
-                "新草稿 {} 已建好，但旧草稿 {} 删不掉：{}。"
-                "草稿箱里现在是两份，下次 reconcile 会清掉多出来的那份".format(
-                    new_media_id, state.media_id, delete_error.errmsg),
-                delete_error.endpoint) from delete_error
-        state.media_id = new_media_id
-        print("  ! 该内容被 WAF 拦下了 draft/update，"
-              "改用新建加删除完成更新 {}".format(new_media_id))
+        else:
+            # The WAF behind the API checks the body of ``draft/update``
+            # for SQL patterns and answers with a web page when it finds
+            # one.  A code block full of DDL is ordinary in this corpus;
+            # ``draft/add`` has looser rules and takes the same body.
+            # Adding the article again and deleting the old draft reaches
+            # the same end state -- one draft, the current content.
+            new_media_id = client.add_draft(article)
+            try:
+                client.delete_draft(state.media_id)
+            except publish_module.WeChatError as delete_error:
+                raise publish_module.WeChatError(
+                    delete_error.errcode,
+                    "新草稿 {} 已建好，但旧草稿 {} 删不掉：{}。"
+                    "草稿箱里现在是两份，下次 reconcile 会清掉多出来的那份".format(
+                        new_media_id, state.media_id, delete_error.errmsg),
+                    delete_error.endpoint) from delete_error
+            state.media_id = new_media_id
+            print("  ! 该内容被 WAF 拦下了 draft/update，"
+                  "改用新建加删除完成更新 {}".format(new_media_id))
     state.fingerprint = fingerprint
     state.publish_id = None
     state.publish_status = None
@@ -701,6 +746,15 @@ def _create_draft(client, store, key: str, fingerprint: str, article: dict,
     store.save(key, state)
     print("内容已变，草稿就地更新 {}".format(state.media_id))
     return state, DRAFT_UPDATED
+
+
+def _draft_is_gone(index, media_id: str) -> bool:
+    """这份草稿是真的不在箱里了吗。
+
+    40007 说的是「media_id 无效」，可它也是后端删掉封面素材时接口给的答复。
+    到底是哪一样，箱说了算——**不拿错误码当证据**。
+    """
+    return index is not None and not index.has(media_id)
 
 
 def _submit(client, store, key: str, state, publish: bool) -> bool:
@@ -924,7 +978,7 @@ def _parts_present(store, slug: str, count: int) -> bool:
     return all(store.get(key).media_id for key in _part_keys(slug, count))
 
 
-def _draft_parts(client, store, post, args) -> list:
+def _draft_parts(client, store, post, args, index=None) -> list:
     """Put one post into the draft box -- one draft per part.
 
     The uploads only happen when the content actually changed: an
@@ -946,12 +1000,13 @@ def _draft_parts(client, store, post, args) -> list:
     parts = _render_parts(post, args)
     results = []
     for part in parts:
-        results.append(_draft_part(client, store, post, part, fingerprint, args))
+        results.append(_draft_part(client, store, post, part, fingerprint, args,
+                                   index))
     _drop_extra_parts(client, store, post, len(parts))
     return results
 
 
-def _draft_part(client, store, post, part, fingerprint, args) -> DraftResult:
+def _draft_part(client, store, post, part, fingerprint, args, index=None) -> DraftResult:
     """Put one part of an article into the draft box."""
     result = part.result
 
@@ -994,7 +1049,7 @@ def _draft_part(client, store, post, part, fingerprint, args) -> DraftResult:
 
     try:
         state, action = _create_draft(client, store, part.key, fingerprint, article,
-                                       parts=part.total)
+                                       parts=part.total, index=index)
     except publish_module.WeChatError as error:
         if error.errcode != material_module.INVALID_MEDIA_ID or not cover.from_cache:
             raise
@@ -1010,7 +1065,7 @@ def _draft_part(client, store, post, part, fingerprint, args) -> DraftResult:
         article["thumb_media_id"] = again.media_id
         article["cover_info"] = {"crop_percent_list": again.crop_percent_list}
         state, action = _create_draft(client, store, part.key, fingerprint, article,
-                                       parts=part.total)
+                                       parts=part.total, index=index)
     return DraftResult(
         state=state,
         action=action,
@@ -1138,9 +1193,10 @@ def cmd_publish(args) -> int:
     client = publish_module.WeChatClient(
         args.appid, args.appsecret, base_url=args.api_base)
     store = StateStore(Path(args.out_dir) / "state.json")
+    index = _draft_index(client, args)
 
     try:
-        drafts = _draft_parts(client, store, post, args)
+        drafts = _draft_parts(client, store, post, args, index)
     except RejectedPost as error:
         print(str(error), file=sys.stderr)
         return _reject_with_snapshot(args, post, f"草稿被拒: {error}")
@@ -1462,6 +1518,7 @@ def cmd_batch(args) -> int:
 
     client = publish_module.WeChatClient(
         args.appid, args.appsecret, base_url=args.api_base)
+    draft_index = _draft_index(client, args)
 
     created = updated = rejected = failed = 0
     failures = []
@@ -1470,7 +1527,7 @@ def cmd_batch(args) -> int:
     for index, post in enumerate(selected, 1):
         print("[{}/{}] {} ({})".format(index, len(selected), post.title, post.slug))
         try:
-            drafts = _draft_parts(client, store, post, args)
+            drafts = _draft_parts(client, store, post, args, draft_index)
         except RejectedPost as error:
             rejected += 1
             reason = str(error).splitlines()[0]

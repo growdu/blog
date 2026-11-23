@@ -235,6 +235,13 @@ class WeChatClient:
         HTML -- but the length of the body is the one thing worth
         knowing when the box is being cleaned up.
 
+        **The 「阅读原文」 link and the time come back even without the
+        body.**  They are what tells one draft from another: the link
+        says which article the draft carries, and the time says which
+        of two drafts that carry the same article is the newer one.  A
+        listing that leaves them out cannot tell a second copy of an
+        article from the first one.
+
         The walk follows ``total_count`` rather than the number of
         items that came back: a box that holds more drafts than one
         page is only finished when the count says so.
@@ -253,10 +260,11 @@ class WeChatClient:
                 draft = {
                     "media_id": item.get("media_id", ""),
                     "title": article.get("title", ""),
+                    "source_url": article.get("content_source_url", ""),
+                    "update_time": item.get("update_time", 0),
                 }
                 if with_content:
                     draft["content"] = article.get("content", "")
-                    draft["update_time"] = item.get("update_time", 0)
                 drafts.append(draft)
             if not items:
                 break

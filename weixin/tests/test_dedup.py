@@ -1,0 +1,409 @@
+"""草稿箱里的「同一篇」是怎么认出来的。
+
+草稿箱是读者看得见的地方，多一份就是多一份。这组测试盯住认领的规则：
+
+- 一篇草稿的身份是「哪一篇文章 + 第几部分」；
+- 先按「阅读原文」链接认，链接过期了再按标题认；
+- 标题认领只在标题只对应一篇文章时成立；
+- 文章没了的旧草稿是孤儿，要认出来；合集导览不是。
+
+这些测试不碰 ``source/_posts``——那是本机生成物，干净检出里没有。
+"""
+
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+import pytest
+
+from wechat import cli as cli_module
+from wechat import dedup as dedup_module
+from wechat.cli import main
+from wechat.posts import Post, build_permalink
+from wechat.prune import article_key
+from wechat.publish import WeChatClient
+from wechat.split import base_title, part_number
+from wechat.titles import effective_title
+
+SOURCE_URL = "https://growdu.cn"
+
+
+# --- 标题里的分片号 --------------------------------------------------------
+
+
+def test_part_number_reads_the_part_out_of_a_draft_title():
+    assert part_number("深入浅出（一）") == 1
+    assert part_number("深入浅出（十二）") == 12
+    assert part_number("深入浅出（二十）") == 20
+
+
+def test_a_whole_article_has_no_part_number():
+    assert part_number("深入浅出") is None
+
+
+def test_a_title_ending_in_parentheses_that_are_not_a_number_is_not_a_part():
+    assert part_number("深入浅出（完）") is None
+    assert part_number("深入浅出（第二版）") is None
+
+
+def test_base_title_strips_the_part_suffix():
+    assert base_title("深入浅出（一）") == "深入浅出"
+    assert base_title("深入浅出（十二）") == "深入浅出"
+
+
+def test_base_title_leaves_a_title_that_is_not_a_part_alone():
+    assert base_title("深入浅出") == "深入浅出"
+    assert base_title("深入浅出（完）") == "深入浅出（完）"
+
+
+def test_the_prune_rule_reads_the_same_part_number():
+    """裁剪规则和认领规则得读出同一个分片号。"""
+    assert article_key("深入浅出（一）") == ("深入浅出", 1)
+    assert article_key("深入浅出（十二）") == ("深入浅出", 12)
+    assert article_key("深入浅出") == ("深入浅出", None)
+
+
+# --- 语料里每篇文章的身份 --------------------------------------------------
+
+
+def _article(slug, title, date="2026-11-01 15:00:00"):
+    return dedup_module.Article(
+        slug=slug,
+        url=SOURCE_URL + build_permalink(slug, date),
+        title=effective_title(title),
+    )
+
+
+def test_an_article_is_recognised_by_its_url():
+    index = dedup_module.ArticleIndex([_article("a", "标题")])
+    slug, reason = index.resolve(SOURCE_URL + "/2026/11/01/a/", "标题")
+    assert slug == "a"
+    assert reason == dedup_module.BY_URL
+
+
+def test_an_article_is_recognised_by_its_title_when_the_url_is_stale():
+    """文章搬了家，箱子里那份草稿的链接还是旧地址。"""
+    index = dedup_module.ArticleIndex([_article("a", "标题")])
+    slug, reason = index.resolve(SOURCE_URL + "/2023/05/17/pgsql/a/", "标题")
+    assert slug == "a"
+    assert reason == dedup_module.BY_TITLE
+
+
+def test_a_title_that_several_articles_share_recognises_nothing():
+    """两篇文章同名，认错就是拿别人的草稿改。"""
+    index = dedup_module.ArticleIndex([
+        _article("a", "同名"),
+        _article("b", "同名"),
+    ])
+    slug, reason = index.resolve(SOURCE_URL + "/2023/05/17/pgsql/a/", "同名")
+    assert slug is None
+    assert reason == dedup_module.AMBIGUOUS
+
+
+def test_a_draft_that_matches_nothing_is_unknown():
+    index = dedup_module.ArticleIndex([_article("a", "标题")])
+    slug, reason = index.resolve(SOURCE_URL + "/2023/05/17/pgsql/gone/", "没了")
+    assert slug is None
+    assert reason == dedup_module.UNKNOWN
+
+
+def test_a_draft_with_a_part_suffix_is_recognised_by_its_base_title():
+    index = dedup_module.ArticleIndex([_article("a", "标题")])
+    slug, _ = index.resolve(SOURCE_URL + "/2023/05/17/pgsql/a/", "标题（一）")
+    assert slug == "a"
+
+
+# --- 草稿箱的认领索引 ------------------------------------------------------
+
+
+def _draft(media_id, title, url, update_time=1000):
+    return {"media_id": media_id, "title": title, "source_url": url,
+            "update_time": update_time}
+
+
+def _index(drafts, articles):
+    return dedup_module.DraftIndex(drafts, dedup_module.ArticleIndex(articles))
+
+
+def test_the_draft_of_an_article_is_claimed():
+    article = _article("a", "标题")
+    index = _index([_draft("M1", "标题", article.url)], [article])
+    assert index.claim("a", None) == "M1"
+
+
+def test_the_draft_of_a_part_is_claimed_apart():
+    article = _article("a", "标题")
+    index = _index([
+        _draft("M1", "标题（一）", article.url),
+        _draft("M2", "标题（二）", article.url),
+    ], [article])
+    assert index.claim("a", 1) == "M1"
+    assert index.claim("a", 2) == "M2"
+
+
+def test_an_article_without_a_draft_is_claimed_by_nothing():
+    index = _index([], [_article("a", "标题")])
+    assert index.claim("a", None) is None
+
+
+def test_a_draft_whose_url_is_stale_is_still_claimed():
+    """文章搬了家，旧草稿还是这一篇的。"""
+    article = _article("a", "标题")
+    index = _index([_draft("M1", "标题", SOURCE_URL + "/2023/05/17/pgsql/a/")],
+                   [article])
+    assert index.claim("a", None) == "M1"
+
+
+def test_two_drafts_of_the_same_article_and_part_are_a_duplicate():
+    article = _article("a", "标题")
+    index = _index([
+        _draft("OLD", "标题", article.url, update_time=1000),
+        _draft("NEW", "标题", article.url, update_time=2000),
+    ], [article])
+    duplicates = index.duplicates()
+    assert len(duplicates) == 1
+    assert sorted(duplicates[0][1]) == ["NEW", "OLD"]
+
+
+def test_the_newest_of_two_duplicates_is_the_one_that_is_claimed():
+    article = _article("a", "标题")
+    index = _index([
+        _draft("OLD", "标题", article.url, update_time=1000),
+        _draft("NEW", "标题", article.url, update_time=2000),
+    ], [article])
+    assert index.claim("a", None) == "NEW"
+
+
+def test_a_draft_whose_article_is_gone_is_an_orphan():
+    """文章改名或删了之后留下的旧草稿。"""
+    index = _index(
+        [_draft("M1", "旧标题", SOURCE_URL + "/2023/05/17/pgsql/old/")],
+        [_article("a", "标题")])
+    assert [draft["media_id"] for draft in index.orphans()] == ["M1"]
+
+
+def test_a_collection_index_is_not_an_orphan():
+    """合集导览的链接指向分类归档页，它本来就不是一篇文章。"""
+    index = _index(
+        [_draft("M1", "「PostgreSQL 源码修炼之路」合集目录",
+                SOURCE_URL + "/categories/数据库深入/")],
+        [_article("a", "标题")])
+    assert index.orphans() == []
+
+
+def test_a_draft_with_an_ambiguous_title_is_not_an_orphan():
+    """两篇文章同名，认不出是哪一篇——但那不代表它没有对应的文章。"""
+    index = _index(
+        [_draft("M1", "同名", SOURCE_URL + "/2023/05/17/pgsql/x/")],
+        [_article("a", "同名"), _article("b", "同名")])
+    assert index.orphans() == []
+
+
+def test_a_draft_of_an_existing_article_is_not_an_orphan():
+    article = _article("a", "标题")
+    index = _index([_draft("M1", "标题", article.url)], [article])
+    assert index.orphans() == []
+
+
+# --- 认领索引怎么被发布路径用上 -------------------------------------------
+
+
+class _Handler(BaseHTTPRequestHandler):
+    calls = []
+    box = []
+    added = []
+    updated = []
+    deleted = []
+    stale_media = set()
+
+    def log_message(self, *args):
+        pass
+
+    def _read_body(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        return self.rfile.read(length)
+
+    def _json(self, payload):
+        body = json.dumps(payload).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        body = self._read_body()
+        path = self.path.split("?")[0]
+        _Handler.calls.append(path)
+        if path.endswith("/stable_token"):
+            self._json({"access_token": "TOKEN"})
+        elif path.endswith("/media/uploadimg"):
+            self._json({"url": "https://mmbiz.qpic.cn/body/1"})
+        elif path.endswith("/material/add_material"):
+            self._json({"media_id": "COVER_ID"})
+        elif path.endswith("/draft/add"):
+            article = json.loads(body)["articles"][0]
+            _Handler.added.append(article)
+            media_id = "DRAFT_{}".format(len(_Handler.added))
+            _Handler.box.append({
+                "media_id": media_id,
+                "update_time": 2000 + len(_Handler.box),
+                "content": {"news_item": [article]},
+            })
+            self._json({"media_id": media_id})
+        elif path.endswith("/draft/update"):
+            payload = json.loads(body)
+            _Handler.updated.append(payload)
+            if payload["media_id"] in _Handler.stale_media:
+                self._json({"errcode": 40007, "errmsg": "invalid media_id"})
+                return
+            for item in _Handler.box:
+                if item["media_id"] == payload["media_id"]:
+                    item["content"] = {"news_item": [payload["articles"]]}
+            self._json({"errcode": 0, "errmsg": "ok"})
+        elif path.endswith("/draft/delete"):
+            _Handler.deleted.append(json.loads(body)["media_id"])
+            self._json({"errcode": 0, "errmsg": "ok"})
+        elif path.endswith("/draft/batchget"):
+            payload = json.loads(body)
+            offset = payload.get("offset", 0)
+            count = payload.get("count", 20)
+            self._json({"item": _Handler.box[offset:offset + count],
+                        "total_count": len(_Handler.box)})
+        else:
+            self._json({"errcode": 404, "errmsg": "not found"})
+
+
+@pytest.fixture
+def server():
+    _Handler.calls = []
+    _Handler.box = []
+    _Handler.added = []
+    _Handler.updated = []
+    _Handler.deleted = []
+    _Handler.stale_media = set()
+    httpd = HTTPServer(("127.0.0.1", 0), _Handler)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    yield "http://127.0.0.1:{}".format(httpd.server_port)
+    httpd.shutdown()
+
+
+def test_list_drafts_hands_back_the_url_and_the_time(tmp_path):
+    """认领要靠「阅读原文」链接，列表就得把它带回来。"""
+    _Handler.box = [{
+        "media_id": "M1",
+        "update_time": 1234,
+        "content": {"news_item": [{
+            "title": "标题",
+            "content_source_url": "https://growdu.cn/2026/11/01/a/",
+        }]},
+    }]
+    httpd = HTTPServer(("127.0.0.1", 0), _Handler)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        client = WeChatClient("appid", "secret",
+                              base_url="http://127.0.0.1:{}".format(
+                                  httpd.server_port))
+        drafts = client.list_drafts()
+    finally:
+        httpd.shutdown()
+
+    assert drafts[0]["source_url"] == "https://growdu.cn/2026/11/01/a/"
+    assert drafts[0]["update_time"] == 1234
+
+
+def _post_file(tmp_path, slug, title, categories=("源码主线", "PostgreSQL")):
+    posts_dir = tmp_path / "source" / "_posts"
+    target = posts_dir / (slug + ".md")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(
+        "---\ntitle: \"{}\"\ndate: 2026-11-01 15:00:00\ncategories:\n{}---\n\n"
+        "正文一段。\n".format(
+            title, "".join("  - {}\n".format(c) for c in categories)),
+        encoding="utf-8")
+    return posts_dir, slug
+
+
+def test_the_batch_reuses_the_draft_that_is_already_in_the_box(tmp_path, server, monkeypatch):
+    """账本是空的，箱里已经有这一篇——那就地更新，不新建第二份。"""
+    monkeypatch.setenv("WX_APPID", "appid")
+    monkeypatch.setenv("WX_APPSECRET", "secret")
+    posts_dir, slug = _post_file(tmp_path, "source-tracks/postgresql/wal",
+                                 "WAL 记录类型")
+    url = SOURCE_URL + build_permalink(slug, "2026-11-01 15:00:00")
+    _Handler.box = [{
+        "media_id": "EXISTING",
+        "update_time": 1000,
+        "content": {"news_item": [{
+            "title": "WAL 记录类型",
+            "content_source_url": url,
+        }]},
+    }]
+
+    code = main(["batch", "--posts-dir", str(posts_dir),
+                 "--out-dir", str(tmp_path / "out"), "--api-base", server,
+                 "--any-topic"])
+
+    assert code == 0
+    assert _Handler.added == []
+    assert [payload["media_id"] for payload in _Handler.updated] == ["EXISTING"]
+
+
+def test_the_batch_does_not_create_a_second_copy_of_an_article(tmp_path, server, monkeypatch):
+    """跑两遍，第二遍不许多出一份。"""
+    monkeypatch.setenv("WX_APPID", "appid")
+    monkeypatch.setenv("WX_APPSECRET", "secret")
+    posts_dir, slug = _post_file(tmp_path, "source-tracks/postgresql/wal",
+                                 "WAL 记录类型")
+
+    args = ["batch", "--posts-dir", str(posts_dir),
+            "--out-dir", str(tmp_path / "out"), "--api-base", server,
+            "--any-topic"]
+    assert main(args) == 0
+    assert len(_Handler.added) == 1
+
+    _Handler.calls = []
+    assert main(args) == 0
+    assert len(_Handler.added) == 1
+    assert _Handler.calls.count("/cgi-bin/draft/add") == 0
+
+
+def test_the_batch_rebuilds_a_draft_the_ledger_still_remembers(tmp_path, server, monkeypatch):
+    """账本记的草稿已经不在箱里了——重新建一份。
+
+    拿一个死掉的 media_id 硬更新，接口只会回一个 40007；那篇文章就永远发
+    不出去，而且没人知道为什么。
+    """
+    monkeypatch.setenv("WX_APPID", "appid")
+    monkeypatch.setenv("WX_APPSECRET", "secret")
+    posts_dir, slug = _post_file(tmp_path, "source-tracks/postgresql/wal",
+                                 "WAL 记录类型")
+    out_dir = tmp_path / "out"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "state.json").write_text(json.dumps({"posts": {slug: {
+        "fingerprint": "旧内容", "media_id": "GONE", "parts": 1,
+        "pipeline": 1}}}), encoding="utf-8")
+    _Handler.stale_media = {"GONE"}
+
+    code = main(["batch", "--posts-dir", str(posts_dir),
+                 "--out-dir", str(out_dir), "--api-base", server,
+                 "--any-topic"])
+
+    assert code == 0
+    assert len(_Handler.added) == 1
+
+
+def test_the_box_decides_whether_a_draft_is_gone():
+    """40007 也可能是封面素材没了。
+
+    箱里还有这份草稿，就不能当成「草稿没了」——那会把一份好好的草稿换成
+    另一份新的，而真正坏掉的是封面。**不拿错误码当证据**，去问箱子。
+    """
+    article = _article("a", "标题")
+    index = _index([_draft("M1", "标题", article.url)], [article])
+    assert cli_module._draft_is_gone(index, "M1") is False
+    assert cli_module._draft_is_gone(index, "GONE") is True
+    # 没有索引就下不了判断，不猜。
+    assert cli_module._draft_is_gone(None, "M1") is False

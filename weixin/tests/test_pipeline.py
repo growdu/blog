@@ -74,6 +74,10 @@ class _Handler(BaseHTTPRequestHandler):
     bodies = {}
     # Every article that was sent to draft/add, in order.
     drafts = []
+    # The drafts that are in the box, the way draft/batchget reports
+    # them.  The box has to be modelled honestly: the pipeline reads it
+    # to tell a second copy of an article from the first one.
+    box = []
     # Drafts that were deleted again.
     deleted = []
     # Titles the fake server should reject, so a batch can be tested
@@ -130,6 +134,11 @@ class _Handler(BaseHTTPRequestHandler):
                 self._json({"errcode": 45003, "errmsg": "title size out of limit"})
                 return
             _Handler.drafts.append(article)
+            _Handler.box.append({
+                "media_id": "DRAFT_ID",
+                "update_time": 1000 + len(_Handler.box),
+                "content": {"news_item": [article]},
+            })
             self._json({"media_id": "DRAFT_ID"})
         elif path.endswith("/draft/update"):
             article = json.loads(body)["articles"]
@@ -143,10 +152,23 @@ class _Handler(BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(body)
                 return
+            media_id = json.loads(body)["media_id"]
+            for item in _Handler.box:
+                if item["media_id"] == media_id:
+                    item["content"] = {"news_item": [article]}
             self._json({"errcode": 0, "errmsg": "ok"})
         elif path.endswith("/draft/delete"):
-            _Handler.deleted.append(json.loads(body)["media_id"])
+            media_id = json.loads(body)["media_id"]
+            _Handler.deleted.append(media_id)
+            _Handler.box = [item for item in _Handler.box
+                            if item["media_id"] != media_id]
             self._json({"errcode": 0, "errmsg": "ok"})
+        elif path.endswith("/draft/batchget"):
+            payload = json.loads(body)
+            offset = payload.get("offset", 0)
+            count = payload.get("count", 20)
+            self._json({"item": _Handler.box[offset:offset + count],
+                        "total_count": len(_Handler.box)})
         elif path.endswith("/draft/get"):
             article = _Handler.drafts[-1] if _Handler.drafts else {}
             self._json({"news_item": [article]})
@@ -163,6 +185,7 @@ def server():
     _Handler.calls = []
     _Handler.bodies = {}
     _Handler.drafts = []
+    _Handler.box = []
     _Handler.deleted = []
     _Handler.fail_titles = set()
     _Handler.waf_titles = set()

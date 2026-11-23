@@ -288,11 +288,12 @@ def _client(server):
         server.server_address[1]))
 
 
-def _item(media_id, title, content, update_time=100):
+def _item(media_id, title, content, update_time=100, url="https://growdu.cn/a/"):
     return {
         "media_id": media_id,
         "update_time": update_time,
-        "content": {"news_item": [{"title": title, "content": content}]},
+        "content": {"news_item": [{"title": title, "content": content,
+                                   "content_source_url": url}]},
     }
 
 
@@ -300,6 +301,7 @@ def test_listing_with_content_carries_the_body_back(draft_server):
     _DraftHandler.items = [_item("M1", "标题一", "<p>正文</p>", 123)]
     drafts = _client(draft_server).list_drafts(with_content=True)
     assert drafts == [{"media_id": "M1", "title": "标题一",
+                       "source_url": "https://growdu.cn/a/",
                        "content": "<p>正文</p>", "update_time": 123}]
     assert "no_content" not in _DraftHandler.batches[0]
 
@@ -307,8 +309,21 @@ def test_listing_with_content_carries_the_body_back(draft_server):
 def test_listing_without_content_asks_for_no_content(draft_server):
     _DraftHandler.items = [_item("M1", "标题一", "<p>正文</p>")]
     drafts = _client(draft_server).list_drafts()
-    assert drafts == [{"media_id": "M1", "title": "标题一"}]
+    assert drafts == [{"media_id": "M1", "title": "标题一",
+                       "source_url": "https://growdu.cn/a/", "update_time": 100}]
     assert _DraftHandler.batches[0]["no_content"] == 1
+
+
+def test_the_listing_carries_the_link_even_without_the_body(draft_server):
+    """链接是认出一份草稿是哪一篇的唯一依据，列表不能把它省了。
+
+    没有正文的时候接口照样给链接和时间——省掉它们，就分不出「同一篇文章
+    的两份草稿」和「同一篇文章的两部分」。
+    """
+    _DraftHandler.items = [_item("M1", "标题一", "<p>正文</p>")]
+    drafts = _client(draft_server).list_drafts()
+    assert drafts[0]["source_url"] == "https://growdu.cn/a/"
+    assert drafts[0]["update_time"] == 100
 
 
 def test_listing_walks_every_page(draft_server):

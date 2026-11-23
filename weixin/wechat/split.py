@@ -12,6 +12,8 @@ article split into instalments rather than as unrelated posts.
 
 from __future__ import annotations
 
+import re
+
 from .digest import part_digest
 from .mdparse import (
     Bold,
@@ -32,9 +34,11 @@ from .render import links_html, links_items_html
 __all__ = [
     "LINK_WRAPPER",
     "RESERVE",
+    "base_title",
     "chinese_number",
     "framing_reserve",
     "part_digest",
+    "part_number",
     "part_title",
     "plan_parts",
     "split_blocks",
@@ -43,6 +47,9 @@ __all__ = [
 ]
 
 _CN_DIGITS = "零一二三四五六七八九"
+
+# The part number the pipeline writes into the title: ``标题（一）``.
+_PART_SUFFIX = re.compile(r"（([^（）]*)）$")
 
 # The reference-links wrapper is paid once per part.  Its items are
 # counted apart from it, so the wrapper itself has a fixed length.
@@ -69,9 +76,38 @@ def chinese_number(number: int) -> str:
     return head + _CN_DIGITS[ones]
 
 
+# The Chinese numerals a part number can be written in.
+_CN_NUMBERS = {chinese_number(number): number for number in range(1, 100)}
+
+
 def part_title(title: str, index: int) -> str:
     """The draft title of one part: ``标题（一）``."""
     return "{}（{}）".format(title, chinese_number(index))
+
+
+def part_number(title: str) -> int | None:
+    """The part number in a draft title: ``标题（一）`` -> 1.
+
+    A whole article carries no part number, so its title has no suffix
+    and this returns ``None``.  A title that ends in parentheses but not
+    in a number -- ``标题（完）`` -- is a title, not a part.
+    """
+    match = _PART_SUFFIX.search(title)
+    if not match:
+        return None
+    return _CN_NUMBERS.get(match.group(1))
+
+
+def base_title(title: str) -> str:
+    """The article title without the part suffix.
+
+    ``标题（一）`` -> ``标题``; a title that is not a part is returned
+    unchanged.
+    """
+    match = _PART_SUFFIX.search(title)
+    if not match or _CN_NUMBERS.get(match.group(1)) is None:
+        return title
+    return title[:match.start()]
 
 
 def _inline_text(nodes) -> str:
