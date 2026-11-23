@@ -17,13 +17,19 @@
 篇了——文章改名了，或者删了。这样的草稿是同一篇文章的旧版本，留着就是两份。
 合集导览那类草稿不算孤儿：它的链接指向分类归档页，它本来就不是一篇文章，
 没有「对应的文章」可言。
+
+**越界**：草稿箱里有一份草稿，它认得出是哪一篇文章，而那篇文章**不在主题
+白名单里**。主题闸（``wechat/topic.py``）只拦新发布的文章，闸上线之前就躺
+在箱里的旧草稿它拦不住——那些草稿不会自己消失。草稿箱是读者看的目录，不是
+语料的镜像，所以越界的那些该清掉。
 """
 
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
+from . import topic as topic_module
 from .split import base_title, part_number
 from .titles import effective_title
 
@@ -45,11 +51,17 @@ _ARTICLE_URL = re.compile(r"^https?://[^/]+/\d{4}/\d{2}/\d{2}/\S+$")
 
 @dataclass(frozen=True)
 class Article:
-    """语料里的一篇文章，带着认它的两样东西。"""
+    """语料里的一篇文章，带着认它的两样东西。
+
+    ``post`` 是原文本身。判「这篇文章在不在主题白名单里」得看它的分类和
+    关键词，标题和链接都不够——所以原文得跟着一起带过来。``compare=False``
+    是因为它不是身份：同一个 slug 的原文换了正文，还是同一篇文章。
+    """
 
     slug: str
     url: str
     title: str
+    post: object = field(default=None, compare=False)
 
 
 def looks_like_an_article(url: str) -> bool:
@@ -67,9 +79,11 @@ class ArticleIndex:
     def __init__(self, articles):
         self._by_url = {}
         self._by_title = {}
+        self._by_slug = {}
         for article in articles:
             self._by_url[article.url] = article.slug
             self._by_title.setdefault(article.title, set()).add(article.slug)
+            self._by_slug[article.slug] = article
 
     @classmethod
     def from_posts(cls, posts, source_url: str):
@@ -82,8 +96,22 @@ class ArticleIndex:
         return cls([
             Article(slug=post.slug,
                     url=base + post.permalink,
-                    title=effective_title(post.title))
+                    title=effective_title(post.title),
+                    post=post)
             for post in posts])
+
+    def in_topic(self, slug: str, rules) -> bool:
+        """这一篇在不在主题白名单里。
+
+        **认不出是哪一篇的，一律按「在」算**：语料里没有这一篇（``slug`` 是
+        ``None``）、或者手上没有原文（手搓的文章），都说明不了它越界。
+        「认不出」和「不该在」是两件事——合集导览就属于前者：它的链接指向
+        分类归档页，它本来就不是一篇文章。
+        """
+        article = self._by_slug.get(slug)
+        if article is None or article.post is None:
+            return True
+        return topic_module.classify(article.post, rules) is not None
 
     def resolve(self, url: str, title: str) -> tuple:
         """这一篇草稿是语料里的哪一篇。
@@ -112,6 +140,7 @@ class DraftIndex:
         self._by_key = {}
         self._media = {}
         self._orphans = []
+        self._slug_of = {}
         for draft in self.drafts:
             self._add(draft)
 
@@ -127,6 +156,7 @@ class DraftIndex:
             if reason == UNKNOWN and looks_like_an_article(url):
                 self._orphans.append(draft)
             return
+        self._slug_of[media_id] = slug
         self._by_key.setdefault((slug, part_number(title)), []).append(media_id)
 
     def claim(self, slug: str, part) -> str | None:
@@ -169,3 +199,19 @@ class DraftIndex:
     def orphans(self) -> list:
         """文章已经不在语料里的那些草稿。"""
         return list(self._orphans)
+
+    def out_of_scope(self, rules) -> list:
+        """认得出是哪篇文章、但那篇文章不在主题白名单里的草稿。
+
+        规则是 ``None``（``--any-topic``，过滤已关闭）时不查——没有规则就
+        没有越界这回事。认不出是哪一篇的**不算**越界：那是 ``in_topic`` 的
+        事——认不出不等于不该在。
+        """
+        if rules is None or self.articles is None:
+            return []
+        result = []
+        for draft in self.drafts:
+            slug = self._slug_of.get(draft.get("media_id") or "")
+            if not self.articles.in_topic(slug, rules):
+                result.append(draft)
+        return result

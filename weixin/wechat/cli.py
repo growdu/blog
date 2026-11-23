@@ -1876,22 +1876,27 @@ def _report_collection(collection, title, length, archive, state, action, publis
 
 
 def cmd_dedup(args) -> int:
-    """查草稿箱里的重份与孤儿。
+    """查草稿箱里的重份、孤儿与越界。
 
-    两件事，都是读者看得见的：
+    三件事，都是读者看得见的：
 
     **重份** —— 同一篇文章的同一部分，草稿箱里有两份。留新的那一份。
     **孤儿** —— 文章已经不在语料里的草稿：文章改名了，或者删了。这样的
     草稿是同一篇文章的旧版本，读者会看到两份。
-
-    合集导览那类草稿不算孤儿：它的「阅读原文」指向分类归档页，它本来就不
-    是一篇文章，没有「对应的文章」可言。
+    **越界** —— 文章还在语料里，但不在主题白名单里。主题闸只拦新发布的
+    文章，闸上线之前躺进箱里的旧草稿它拦不住，那些草稿不会自己消失。
+    合集导览那类草稿既不算孤儿也不算越界：它的「阅读原文」指向分类归档页，
+    它本来就不是一篇文章，没有「对应的文章」可言。
 
     默认只出清单；``--apply`` 才真删。
     """
     if not args.appid or not args.appsecret:
         print("缺少 WX_APPID / WX_APPSECRET 环境变量", file=sys.stderr)
         return EXIT_REJECTED
+
+    # 先读规则，再动线上：白名单不在就不知道哪一篇该留，宁可停下报错，
+    # 也不要瞎删。删错了没法撤回。
+    rules = _topic_rules(args)
 
     client = publish_module.WeChatClient(
         args.appid, args.appsecret, base_url=args.api_base)
@@ -1901,6 +1906,7 @@ def cmd_dedup(args) -> int:
 
     duplicates = index.duplicates()
     orphans = index.orphans()
+    out_of_scope = index.out_of_scope(rules)
 
     # 每一组重份里留新的那一份，其余是多余的。
     doomed = []
@@ -1914,14 +1920,20 @@ def cmd_dedup(args) -> int:
     for draft in orphans:
         doomed.append((draft["media_id"], "孤儿：文章已经不在语料里（{}）".format(
             draft.get("title") or "(无标题)")))
+    for draft in out_of_scope:
+        doomed.append((draft["media_id"], "越界：文章不在主题白名单里（{}）".format(
+            draft.get("title") or "(无标题)")))
 
-    print("草稿箱 {} 篇，重份 {} 组，孤儿 {} 篇".format(
-        len(index.drafts), len(duplicates), len(orphans)))
+    print("草稿箱 {} 篇，重份 {} 组，孤儿 {} 篇，越界 {} 篇".format(
+        len(index.drafts), len(duplicates), len(orphans), len(out_of_scope)))
     for (slug, part), media_ids in duplicates:
         print("  ! 重份: {} 第 {} 部分 -> {}".format(
             slug, "整篇" if part is None else part, ", ".join(media_ids)))
     for draft in orphans:
         print("  ? 孤儿: {} ({})".format(
+            draft.get("title") or "(无标题)", draft["media_id"]))
+    for draft in out_of_scope:
+        print("  ? 越界: {} ({})".format(
             draft.get("title") or "(无标题)", draft["media_id"]))
 
     if not args.apply:
@@ -1941,6 +1953,9 @@ def cmd_dedup(args) -> int:
         "orphans": [
             {"media_id": draft["media_id"], "title": draft.get("title") or ""}
             for draft in orphans],
+        "out_of_scope": [
+            {"media_id": draft["media_id"], "title": draft.get("title") or ""}
+            for draft in out_of_scope],
         "deleted": [media_id for media_id, _ in doomed] if args.apply else [],
         "applied": bool(args.apply),
     }
@@ -2267,7 +2282,7 @@ def build_parser() -> argparse.ArgumentParser:
     reconcile.set_defaults(func=cmd_reconcile)
 
     dedup = sub.add_parser(
-        "dedup", help="查草稿箱里的重份与孤儿", parents=[common])
+        "dedup", help="查草稿箱里的重份、孤儿与越界", parents=[common])
     dedup.add_argument("--apply", action="store_true",
                        help="真删（默认只出清单）")
     dedup.set_defaults(func=cmd_dedup)

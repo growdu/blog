@@ -13,6 +13,7 @@
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 
 import pytest
 
@@ -518,3 +519,163 @@ def test_the_dedup_command_forgets_the_deleted_drafts_in_the_ledger(tmp_path, se
     assert code == 0
     state = json.loads((out_dir / "state.json").read_text(encoding="utf-8"))
     assert slug not in state["posts"]
+
+
+# --- 草稿箱体检：清越界草稿 ------------------------------------------------
+
+
+def _topics_file(tmp_path, categories=("PostgreSQL",), name="topics.json"):
+    """一份主题白名单，放在临时目录里。
+
+    测试不依赖仓库里那一份：仓库那份是给人改的，改了不该把这里的测试带红。
+    """
+    path = tmp_path / name
+    path.write_text(json.dumps({"topics": {
+        "postgresql": {"categories": list(categories)}}}), encoding="utf-8")
+    return path
+
+
+def _post(slug, title, categories=()):
+    return Post(
+        path=Path("/tmp") / (slug + ".md"),
+        slug=slug,
+        title=title,
+        digest="摘要：" + title,
+        permalink=build_permalink(slug, "2026-11-01 15:00:00"),
+        body="正文",
+        categories=tuple(categories),
+        date="2026-11-01 15:00:00",
+    )
+
+
+def test_the_index_sees_which_drafts_are_outside_the_whitelist():
+    """越界这件事得由语料来判：草稿箱自己不知道自己该不该在。"""
+    articles = dedup_module.ArticleIndex.from_posts([
+        _post("source-tracks/postgresql/wal", "WAL 记录类型", ("PostgreSQL",)),
+        _post("distributed/consensus/压缩算法", "常用压缩算法编程", ("分布式",)),
+    ], SOURCE_URL)
+    index = dedup_module.DraftIndex([
+        _draft("IN", "WAL 记录类型",
+               SOURCE_URL + "/2026/11/01/source-tracks/postgresql/wal/"),
+        _draft("OUT", "常用压缩算法编程",
+               SOURCE_URL + "/2026/11/01/distributed/consensus/压缩算法/"),
+    ], articles)
+    rules = {"postgresql": {"categories": ["PostgreSQL"]}}
+
+    assert [draft["media_id"] for draft in index.out_of_scope(rules)] == ["OUT"]
+
+
+def test_an_article_that_cannot_be_identified_counts_as_inside_the_whitelist():
+    """认不出是哪一篇的，不算越界。
+
+    「认不出」和「不该在」是两件事。合集导览的链接指向分类归档页，它本来
+    就不是一篇文章——它得留在箱里。
+    """
+    articles = dedup_module.ArticleIndex.from_posts([
+        _post("source-tracks/postgresql/wal", "WAL 记录类型", ("PostgreSQL",)),
+    ], SOURCE_URL)
+    rules = {"postgresql": {"categories": ["PostgreSQL"]}}
+
+    assert articles.in_topic("source-tracks/postgresql/wal", rules) is True
+    assert articles.in_topic("语料里没有这一篇", rules) is True
+    assert articles.in_topic(None, rules) is True
+
+
+def test_the_dedup_command_finds_the_drafts_outside_the_topic_whitelist(
+        tmp_path, server, monkeypatch, capsys):
+    """主题闸只拦新发布的文章，闸上线之前躺进箱里的旧草稿它拦不住。"""
+    monkeypatch.setenv("WX_APPID", "appid")
+    monkeypatch.setenv("WX_APPSECRET", "secret")
+    posts_dir, slug = _post_file(tmp_path, "distributed/consensus/压缩算法",
+                                 "常用压缩算法编程", categories=("分布式",))
+    url = SOURCE_URL + build_permalink(slug, "2026-11-01 15:00:00")
+    _Handler.box = [_box_item("OUT", "常用压缩算法编程", url)]
+
+    code = main(["dedup", "--apply", "--posts-dir", str(posts_dir),
+                 "--out-dir", str(tmp_path / "out"), "--api-base", server,
+                 "--topics-file", str(_topics_file(tmp_path))])
+    out = capsys.readouterr().out
+
+    assert code == 0
+    assert "越界" in out
+    assert _Handler.deleted == ["OUT"]
+
+
+def test_the_dedup_command_keeps_the_drafts_inside_the_topic_whitelist(
+        tmp_path, server, monkeypatch):
+    """白名单里的文章，它的草稿当然不能动。"""
+    monkeypatch.setenv("WX_APPID", "appid")
+    monkeypatch.setenv("WX_APPSECRET", "secret")
+    posts_dir, slug = _post_file(tmp_path, "source-tracks/postgresql/wal",
+                                 "WAL 记录类型")
+    url = SOURCE_URL + build_permalink(slug, "2026-11-01 15:00:00")
+    _Handler.box = [_box_item("IN", "WAL 记录类型", url)]
+
+    code = main(["dedup", "--apply", "--posts-dir", str(posts_dir),
+                 "--out-dir", str(tmp_path / "out"), "--api-base", server,
+                 "--topics-file", str(_topics_file(tmp_path))])
+
+    assert code == 0
+    assert _Handler.deleted == []
+
+
+def test_the_dedup_command_leaves_a_draft_it_cannot_identify_alone(
+        tmp_path, server, monkeypatch):
+    """认不出是哪一篇的草稿不算越界——认不出不等于不该在。
+
+    合集导览的链接指向分类归档页，它本来就不是一篇文章。
+    """
+    monkeypatch.setenv("WX_APPID", "appid")
+    monkeypatch.setenv("WX_APPSECRET", "secret")
+    posts_dir, _ = _post_file(tmp_path, "source-tracks/postgresql/wal",
+                              "WAL 记录类型")
+    _Handler.box = [_box_item("COLL", "「PostgreSQL 源码修炼之路」合集目录",
+                              SOURCE_URL + "/categories/数据库深入/")]
+
+    code = main(["dedup", "--apply", "--posts-dir", str(posts_dir),
+                 "--out-dir", str(tmp_path / "out"), "--api-base", server,
+                 "--topics-file", str(_topics_file(tmp_path))])
+
+    assert code == 0
+    assert _Handler.deleted == []
+
+
+def test_the_dedup_command_checks_nothing_when_the_topic_filter_is_off(
+        tmp_path, server, monkeypatch):
+    """--any-topic 说过滤不要了，于是没有「越界」这回事。"""
+    monkeypatch.setenv("WX_APPID", "appid")
+    monkeypatch.setenv("WX_APPSECRET", "secret")
+    posts_dir, slug = _post_file(tmp_path, "distributed/consensus/压缩算法",
+                                 "常用压缩算法编程", categories=("分布式",))
+    url = SOURCE_URL + build_permalink(slug, "2026-11-01 15:00:00")
+    _Handler.box = [_box_item("OUT", "常用压缩算法编程", url)]
+
+    code = main(["dedup", "--apply", "--any-topic",
+                 "--posts-dir", str(posts_dir),
+                 "--out-dir", str(tmp_path / "out"), "--api-base", server,
+                 "--topics-file", str(_topics_file(tmp_path))])
+
+    assert code == 0
+    assert _Handler.deleted == []
+
+
+def test_the_dedup_command_stops_when_the_topic_whitelist_is_missing(
+        tmp_path, server, monkeypatch, capsys):
+    """白名单不在，就不知道哪一篇该留——宁可停下报错，也不要瞎删。"""
+    monkeypatch.setenv("WX_APPID", "appid")
+    monkeypatch.setenv("WX_APPSECRET", "secret")
+    posts_dir, slug = _post_file(tmp_path, "distributed/consensus/压缩算法",
+                                 "常用压缩算法编程", categories=("分布式",))
+    url = SOURCE_URL + build_permalink(slug, "2026-11-01 15:00:00")
+    _Handler.box = [_box_item("OUT", "常用压缩算法编程", url)]
+
+    code = main(["dedup", "--apply", "--posts-dir", str(posts_dir),
+                 "--out-dir", str(tmp_path / "out"), "--api-base", server,
+                 "--topics-file", str(tmp_path / "没这个文件.json")])
+    err = capsys.readouterr().err
+
+    assert code == 2
+    assert "主题白名单不在" in err
+    assert _Handler.deleted == []
+    # 配置不对就别去动线上——一次接口都不该调。
+    assert _Handler.calls == []
