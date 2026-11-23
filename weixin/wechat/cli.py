@@ -43,6 +43,7 @@ from . import render as render_module
 from . import snapshot as snapshot_module
 from . import split as split_module
 from . import titles as titles_module
+from . import topic as topic_module
 from . import version as version_module
 from .mdparse import parse
 from .posts import (AUTHOR_LIMIT, BODY_LIMIT, CONTENT_BYTES_LIMIT, CONTENT_LIMIT,
@@ -55,6 +56,7 @@ DEFAULT_OUT_DIR = Path(__file__).resolve().parents[1] / "out"
 DEFAULT_SOURCE_URL = "https://growdu.cn"
 DEFAULT_SECRETS_FILE = Path(__file__).resolve().parents[1] / "secrets.json"
 DEFAULT_COLLECTIONS_FILE = Path(__file__).resolve().parents[1] / "collections.json"
+DEFAULT_TOPICS_FILE = Path(__file__).resolve().parents[1] / "topics.json"
 DEFAULT_REPO_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_STAMP_FILE = Path(__file__).resolve().parents[1] / "out" / ".auto-draft-stamp"
 # The cover used when an article has no picture of its own.  Most of
@@ -66,6 +68,12 @@ EXIT_OK = 0
 EXIT_NOT_FOUND = 1
 EXIT_REJECTED = 2
 EXIT_API_ERROR = 3
+
+# How many of the topic-filtered articles are printed to the console.
+# The whole list goes to ``out/topic-filtered.json`` -- the corpus has
+# hundreds of articles that no topic claims, and printing all of them
+# buries the ones the run is actually about.
+FILTERED_SHOWN = 20
 
 # Stands in for an externally hosted picture that could not be fetched and
 # re-hosted on WeChat.  WeChat removes such pictures silently, so the
@@ -88,6 +96,19 @@ def _resolve_post(posts_dir: Path, slug: str):
     if matches:
         return load_post(matches[0], posts_dir)
     return None
+
+
+def _topic_rules(args):
+    """这次运行的主题白名单；``None`` 表示不过滤。
+
+    ``--any-topic`` 明确说过滤不要了，于是没有规则，闸门不设。这是唯一
+    一种「不过滤」的说法——配置里写一个空主题表不算：那说的是「什么都不
+    属于任何主题」，于是什么都不发。
+    """
+    if getattr(args, "any_topic", False):
+        return None
+    path = getattr(args, "topics_file", None) or DEFAULT_TOPICS_FILE
+    return topic_module.load_spec(path)
 
 
 def _category_tag(post, args) -> str:
@@ -1093,6 +1114,14 @@ def cmd_publish(args) -> int:
             args, post, "文章不合规: " + "; ".join(eligibility.reasons)
         )
 
+    rules = _topic_rules(args)
+    if rules is not None and topic_module.classify(post, rules) is None:
+        reason = "文章不在主题白名单里（规则来自 {}）".format(
+            getattr(args, "topics_file", DEFAULT_TOPICS_FILE))
+        print(reason, file=sys.stderr)
+        print("确实要发就加 --any-topic", file=sys.stderr)
+        return _reject_with_snapshot(args, post, reason)
+
     if not args.appid or not args.appsecret:
         print("缺少 WX_APPID / WX_APPSECRET 环境变量", file=sys.stderr)
         return _reject_with_snapshot(
@@ -1357,16 +1386,21 @@ def cmd_batch(args) -> int:
     """
     posts = discover(args.posts_dir)
     store = StateStore(Path(args.out_dir) / "state.json")
+    rules = _topic_rules(args)
 
     selected = []
     ineligible = 0
     unchanged = 0
     skipped = []
+    filtered = []
     for post in posts:
         eligibility = check_eligibility(post)
         if not eligibility.ok:
             ineligible += 1
             skipped.append((post.slug, "; ".join(eligibility.reasons)))
+            continue
+        if rules is not None and topic_module.classify(post, rules) is None:
+            filtered.append(post.slug)
             continue
         fingerprint = _fingerprint(post, _category_tag(post, args),
                                   _limit(args), args.author)
@@ -1393,6 +1427,8 @@ def cmd_batch(args) -> int:
     if args.limit and len(selected) > args.limit:
         print("本轮只处理 {} 篇（共 {} 篇待处理）".format(args.limit, len(selected)))
         selected = selected[:args.limit]
+
+    _report_filtered(args, filtered)
 
     if args.dry_run:
         print("预检：将处理 {} 篇（不改数据、不调接口）".format(len(selected)))
@@ -1511,6 +1547,29 @@ def _notify_batch(args, created, updated, rejected, failed) -> None:
         print("  通知发送失败: {}".format(error), file=sys.stderr)
         return
     print("  已通知: {}".format(notify_module.describe(args.notify, args.notify_key)))
+
+
+def _report_filtered(args, filtered) -> None:
+    """把被主题过滤掉的文章说清楚。
+
+    **静默跳过不行**：「漏掉一篇」和「规则没覆盖到」在结果里长得一模一样，
+    只有把被过滤掉的清单打出来才分得清。清单落在 ``out/topic-filtered.json``，
+    控制台只印头几条——语料有几百篇，全印出来会把真正要看的盖住。
+    """
+    if not filtered:
+        return
+    target = Path(args.out_dir) / "topic-filtered.json"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(
+        json.dumps({"filtered": filtered, "count": len(filtered)},
+                   ensure_ascii=False, indent=2),
+        encoding="utf-8")
+    print("主题过滤掉 {} 篇（不在白名单主题内）".format(len(filtered)))
+    for slug in filtered[:FILTERED_SHOWN]:
+        print("  - {}".format(slug))
+    if len(filtered) > FILTERED_SHOWN:
+        print("  ... 另外 {} 篇，清单在 {}".format(
+            len(filtered) - FILTERED_SHOWN, target))
 
 
 def _write_batch_report(args, selected, created, updated, failures):
@@ -2000,6 +2059,10 @@ def _add_common_options(parser, *, suppress: bool) -> None:
                         help="本地凭据 JSON，默认 weixin/secrets.json")
     parser.add_argument("--collections-file", type=Path, default=default(DEFAULT_COLLECTIONS_FILE),
                         help="合集配置 JSON，默认 weixin/collections.json")
+    parser.add_argument("--topics-file", type=Path, default=default(DEFAULT_TOPICS_FILE),
+                        help="主题白名单 JSON，默认 weixin/topics.json")
+    parser.add_argument("--any-topic", action="store_true",
+                        help="不做主题过滤：所有文章都可以进草稿箱")
     parser.add_argument("--category-tag", choices=("top", "bottom", "none"),
                         default=default("top"),
                         help="分类标签位置: top / bottom / none，默认 top")
@@ -2119,6 +2182,10 @@ def main(argv=None) -> int:
     except publish_module.WeChatError as error:
         print("微信接口报错: {}".format(error), file=sys.stderr)
         return EXIT_API_ERROR
+    except ValueError as error:
+        # 配置写错了：主题白名单、合集配置、正文上限都在这里报错。
+        print(str(error), file=sys.stderr)
+        return EXIT_REJECTED
     except (AssetNotFound, CoverRequired) as error:
         print("资源缺失: {}".format(error), file=sys.stderr)
         return EXIT_REJECTED

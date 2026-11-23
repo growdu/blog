@@ -264,6 +264,7 @@ def test_a_pruned_article_is_drafted_again(tmp_path, server, monkeypatch):
         "--out-dir", str(out_dir),
         "--api-base", server,
         "--secrets-file", str(out_dir / "absent.json"),
+        "--any-topic",
     ])
     assert code == 0
     assert "/cgi-bin/draft/add" in _Handler.calls

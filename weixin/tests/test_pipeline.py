@@ -166,6 +166,7 @@ def server():
     _Handler.deleted = []
     _Handler.fail_titles = set()
     _Handler.waf_titles = set()
+    _Handler.stale_materials = set()
     httpd = HTTPServer(("127.0.0.1", 0), _Handler)
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
@@ -183,12 +184,17 @@ def sample_post(tmp_path):
     return posts_dir, "database/demo"
 
 
-def _args(posts_dir, out_dir, slug=None, server=None, max_length=0):
+def _args(posts_dir, out_dir, slug=None, server=None, max_length=0, any_topic=True):
     args = ["--posts-dir", str(posts_dir), "--out-dir", str(out_dir)]
     if server:
         args += ["--api-base", server]
     if max_length:
         args += ["--max-length", str(max_length)]
+    if any_topic:
+        # These tests are about the mechanics of publishing a draft, not
+        # about which articles the topic policy lets through.  The policy
+        # has its own tests further down.
+        args += ["--any-topic"]
     return args
 
 
@@ -579,7 +585,7 @@ def test_publish_rehosts_an_external_image(tmp_path, server, monkeypatch):
 
     code = main(["publish", "ext", "--posts-dir", str(posts_dir),
                  "--out-dir", str(tmp_path / "out"), "--api-base", server,
-                 "--secrets-file", str(tmp_path / "absent.json")])
+                 "--secrets-file", str(tmp_path / "absent.json"), "--any-topic"])
     image_httpd.shutdown()
     assert code == 0
 
@@ -605,7 +611,7 @@ def test_publish_leaves_a_note_when_an_external_image_cannot_be_fetched(
 
     code = main(["publish", "ext", "--posts-dir", str(posts_dir),
                  "--out-dir", str(tmp_path / "out"), "--api-base", server,
-                 "--secrets-file", str(tmp_path / "absent.json")])
+                 "--secrets-file", str(tmp_path / "absent.json"), "--any-topic"])
     assert code == 0
 
     article = json.loads(_Handler.bodies["/cgi-bin/draft/add"])["articles"][0]
@@ -1378,7 +1384,7 @@ def test_an_external_picture_can_serve_as_the_cover(tmp_path, server, monkeypatc
 
     code = main(["publish", "ext", "--posts-dir", str(posts_dir),
                  "--out-dir", str(tmp_path / "out"), "--api-base", server,
-                 "--secrets-file", str(tmp_path / "absent.json")])
+                 "--secrets-file", str(tmp_path / "absent.json"), "--any-topic"])
     image_httpd.shutdown()
     assert code == 0
 
@@ -1943,3 +1949,122 @@ def test_a_refused_draft_is_not_retried_when_the_cover_was_just_uploaded(
     assert code != 0
     assert _Handler.calls.count("/cgi-bin/material/add_material") == 1
     assert _Handler.calls.count("/cgi-bin/draft/add") == 1
+
+
+# --- 主题白名单 ------------------------------------------------------------
+
+
+def _topic_posts(tmp_path):
+    """One post that a topic claims and one that no topic claims."""
+    posts_dir = tmp_path / "source" / "_posts"
+    (posts_dir / "source-tracks" / "postgresql").mkdir(parents=True)
+    (posts_dir / "source-tracks" / "postgresql" / "wal.md").write_text(
+        "---\ntitle: \"WAL 记录类型\"\ndate: 2026-11-01 15:00:00\n"
+        "categories:\n  - 源码主线\n  - PostgreSQL\n---\n\n正文一段。\n",
+        encoding="utf-8")
+    (posts_dir / "life").mkdir(parents=True)
+    (posts_dir / "life" / "note.md").write_text(
+        "---\ntitle: \"随笔\"\ndate: 2026-11-02 15:00:00\n"
+        "categories:\n  - 人生\n---\n\n正文一段。\n",
+        encoding="utf-8")
+    return posts_dir
+
+
+def _topics_file(tmp_path, rules):
+    path = tmp_path / "topics.json"
+    path.write_text(json.dumps({"topics": rules}, ensure_ascii=False),
+                    encoding="utf-8")
+    return path
+
+
+def test_batch_leaves_out_the_articles_that_no_topic_claims(tmp_path, capsys):
+    """只有白名单里的文章能进草稿箱。"""
+    posts_dir = _topic_posts(tmp_path)
+    topics = _topics_file(tmp_path, {"postgresql": {"categories": ["PostgreSQL"]}})
+
+    code = main(["batch", "--dry-run", "--topics-file", str(topics)]
+                + _args(posts_dir, tmp_path / "out", any_topic=False))
+    out = capsys.readouterr().out
+
+    assert code == 0
+    assert "预检：将处理 1 篇" in out
+    assert "source-tracks/postgresql/wal" in out
+    assert "主题过滤掉 1 篇" in out
+    assert "  - life/note" in out
+
+
+def test_batch_says_how_many_articles_the_topic_filter_removed(tmp_path, capsys):
+    """被过滤掉的必须说出来——「漏掉一篇」和「规则没覆盖到」长得一样。"""
+    posts_dir = _topic_posts(tmp_path)
+    topics = _topics_file(tmp_path, {"postgresql": {"categories": ["PostgreSQL"]}})
+
+    main(["batch", "--dry-run", "--topics-file", str(topics)]
+         + _args(posts_dir, tmp_path / "out", any_topic=False))
+
+    report = json.loads(
+        (tmp_path / "out" / "topic-filtered.json").read_text(encoding="utf-8"))
+    assert report["filtered"] == ["life/note"]
+    assert report["count"] == 1
+
+
+def test_batch_puts_every_article_through_when_the_filter_is_turned_off(tmp_path, capsys):
+    posts_dir = _topic_posts(tmp_path)
+    topics = _topics_file(tmp_path, {"postgresql": {"categories": ["PostgreSQL"]}})
+
+    code = main(["batch", "--dry-run", "--topics-file", str(topics)]
+                + _args(posts_dir, tmp_path / "out"))
+    out = capsys.readouterr().out
+
+    assert code == 0
+    assert "预检：将处理 2 篇" in out
+    assert "主题过滤掉" not in out
+
+
+def test_publish_refuses_an_article_that_no_topic_claims(tmp_path, capsys):
+    posts_dir = _topic_posts(tmp_path)
+    topics = _topics_file(tmp_path, {"postgresql": {"categories": ["PostgreSQL"]}})
+
+    code = main(["publish", "life/note", "--topics-file", str(topics)]
+                + _args(posts_dir, tmp_path / "out", any_topic=False))
+    err = capsys.readouterr().err
+
+    assert code != 0
+    assert "不在主题白名单" in err
+
+
+def test_publish_goes_through_when_the_filter_is_turned_off(tmp_path, server, monkeypatch):
+    monkeypatch.setenv("WX_APPID", "appid")
+    monkeypatch.setenv("WX_APPSECRET", "secret")
+    posts_dir = _topic_posts(tmp_path)
+    topics = _topics_file(tmp_path, {"postgresql": {"categories": ["PostgreSQL"]}})
+
+    code = main(["publish", "life/note", "--topics-file", str(topics)]
+                + _args(posts_dir, tmp_path / "out", server=server))
+
+    assert code == 0
+    assert _Handler.calls.count("/cgi-bin/draft/add") == 1
+
+
+def test_a_missing_topic_file_stops_the_run(tmp_path, capsys):
+    """白名单不在，「哪些文章能发」就没人说了算——那就停下来。"""
+    posts_dir = _topic_posts(tmp_path)
+
+    code = main(["batch", "--dry-run", "--topics-file", str(tmp_path / "absent.json")]
+                + _args(posts_dir, tmp_path / "out", any_topic=False))
+    err = capsys.readouterr().err
+
+    assert code == 2
+    assert "主题白名单不在" in err
+
+
+def test_a_broken_topic_file_stops_the_run(tmp_path, capsys):
+    posts_dir = _topic_posts(tmp_path)
+    topics = tmp_path / "topics.json"
+    topics.write_text("{ 这不是 JSON", encoding="utf-8")
+
+    code = main(["batch", "--dry-run", "--topics-file", str(topics)]
+                + _args(posts_dir, tmp_path / "out", any_topic=False))
+    err = capsys.readouterr().err
+
+    assert code == 2
+    assert "主题配置读取失败" in err

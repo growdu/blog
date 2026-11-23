@@ -1,0 +1,24 @@
+{
+  "topics": {
+    "postgresql": {
+      "categories": ["PostgreSQL"],
+      "keywords": [
+        "postgresql",
+        "postgres",
+        "pgsql",
+        "opengauss",
+        "openguass",
+        "dcf",
+        "repmgr",
+        "patroni",
+        "kingbase"
+      ],
+      "paths": ["source-tracks/postgresql/"],
+      "slugs": [
+        "distributed/distributed-storage/haproxy使用extern-check支持伪双写配置验证",
+        "distributed/distributed-storage/事务管理",
+        "distributed/ha-and-dr/tptc"
+      ]
+    }
+  }
+}
