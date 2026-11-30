@@ -1102,7 +1102,7 @@ def _drop_extra_parts(client, store, post, count: int) -> None:
         store.remove(key)
 
 
-def _write_outbox_snapshot(args, *, status: str, title: str, reason: str,
+def _write_outbox_snapshot(content_id: str, *, status: str, title: str, reason: str,
                            retryable: bool = False,
                            published_url: str | None = None) -> bool:
     """把这一篇的发布状态写进 ``publish/outbox/``。
@@ -1113,13 +1113,19 @@ def _write_outbox_snapshot(args, *, status: str, title: str, reason: str,
 
     写失败返回 False：快照没落盘就等于这次发布没有凭据，不能假装成功
     （不变量三：不静默成功）。
+
+    **content_id 必须是内容单元的规范 id**（``post.slug``：文章相对
+    ``source/_posts/`` 的路径），不是命令行里那个 slug。命令行的 slug 可以
+    只写个短名——``_resolve_post`` 会按 basename 兜底找到文章——但幂等键
+    只能有一个形状。写错的后果：同一篇文章在 outbox 里留下两个 id，发布层
+    的幂等判定看不见它，站点发布索引也找不到它。
     """
     path = (snapshot_module.outbox_dir_from_env()
-            / snapshot_module.snapshot_name(args.slug))
+            / snapshot_module.snapshot_name(content_id))
     try:
         snapshot_module.write_snapshot(
             path,
-            content_id=args.slug,
+            content_id=content_id,
             status=status,
             title=title,
             reason=reason,
@@ -1132,19 +1138,20 @@ def _write_outbox_snapshot(args, *, status: str, title: str, reason: str,
     return True
 
 
-def _reject_with_snapshot(args, post, reason: str, *, retryable: bool = False) -> int:
+def _reject_with_snapshot(post, reason: str, *, retryable: bool = False) -> int:
     """记下失败并返回失败退出码。
 
     失败也要进 outbox：否则它会一直霸占「最久未发」的位置（规格 §3.3
     的剔除三类），那一篇就永远排不到。
     """
     _write_outbox_snapshot(
-        args, status="failed", title=post.title, reason=reason, retryable=retryable
+        post.slug, status="failed", title=post.title, reason=reason,
+        retryable=retryable,
     )
     return EXIT_REJECTED
 
 
-def _record_success_snapshot(args, post, published: bool) -> bool:
+def _record_success_snapshot(post, published: bool) -> bool:
     """幂等键落盘：草稿建成了，状态得进 outbox（规格 §7.1）。
 
     返回 False 表示快照没写进去——那就不**能**报成功（「成功必须确认过」）。
@@ -1155,7 +1162,9 @@ def _record_success_snapshot(args, post, published: bool) -> bool:
     else:
         status = "drafted"
         reason = "已进草稿箱，待人工在公众号后台发表"
-    return _write_outbox_snapshot(args, status=status, title=post.title, reason=reason)
+    return _write_outbox_snapshot(
+        post.slug, status=status, title=post.title, reason=reason
+    )
 
 
 def cmd_publish(args) -> int:
@@ -1168,7 +1177,7 @@ def cmd_publish(args) -> int:
     if not eligibility.ok:
         print("文章不合规: {}".format("; ".join(eligibility.reasons)), file=sys.stderr)
         return _reject_with_snapshot(
-            args, post, "文章不合规: " + "; ".join(eligibility.reasons)
+            post, "文章不合规: " + "; ".join(eligibility.reasons)
         )
 
     rules = _topic_rules(args)
@@ -1177,19 +1186,19 @@ def cmd_publish(args) -> int:
             getattr(args, "topics_file", DEFAULT_TOPICS_FILE))
         print(reason, file=sys.stderr)
         print("确实要发就加 --any-topic", file=sys.stderr)
-        return _reject_with_snapshot(args, post, reason)
+        return _reject_with_snapshot(post, reason)
 
     if not args.appid or not args.appsecret:
         print("缺少 WX_APPID / WX_APPSECRET 环境变量", file=sys.stderr)
         return _reject_with_snapshot(
-            args, post, "缺少 WX_APPID / WX_APPSECRET 环境变量（未调接口）",
+            post, "缺少 WX_APPID / WX_APPSECRET 环境变量（未调接口）",
             retryable=True,
         )
 
     if len(args.author) > AUTHOR_LIMIT:
         print("作者 {} 超过上限 {} 字符".format(args.author, AUTHOR_LIMIT), file=sys.stderr)
         return _reject_with_snapshot(
-            args, post, f"作者署名超过上限 {AUTHOR_LIMIT} 字符"
+            post, f"作者署名超过上限 {AUTHOR_LIMIT} 字符"
         )
 
     client = publish_module.WeChatClient(
@@ -1201,7 +1210,7 @@ def cmd_publish(args) -> int:
         drafts = _draft_parts(client, store, post, args, index)
     except RejectedPost as error:
         print(str(error), file=sys.stderr)
-        return _reject_with_snapshot(args, post, f"草稿被拒: {error}")
+        return _reject_with_snapshot(post, f"草稿被拒: {error}")
 
     published = False
     for draft in drafts:
@@ -1228,7 +1237,7 @@ def cmd_publish(args) -> int:
 
     # 幂等键落盘：草稿建成了，状态得进 outbox（规格 §7.1）。
     # 快照写不进去就**不能**报成功——「成功必须确认过」。
-    if not _record_success_snapshot(args, post, published):
+    if not _record_success_snapshot(post, published):
         return EXIT_API_ERROR
     return EXIT_OK
 

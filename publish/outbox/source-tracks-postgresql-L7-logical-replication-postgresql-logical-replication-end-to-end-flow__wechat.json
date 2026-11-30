@@ -1,6 +1,6 @@
 {
   "automation": "api_draft",
-  "content_id": "source-tracks/postgresql/logical-replication/postgresql-logical-replication-end-to-end-flow",
+  "content_id": "source-tracks/postgresql/L7-logical-replication/postgresql-logical-replication-end-to-end-flow",
   "kind": "document",
   "package_dir": "",
   "platform": "wechat",

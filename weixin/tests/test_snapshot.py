@@ -11,8 +11,10 @@ Two properties matter and are tested here:
 - the payload holds public information only -- no token, no secret, no
   absolute path of the machine that produced it
 """
+import argparse
 import json
 import os
+from pathlib import Path
 
 from wechat.snapshot import (
     SNAPSHOT_KEYS,
@@ -122,3 +124,79 @@ def test_the_required_fields_are_part_of_the_signature():
     parameters = inspect.signature(write_snapshot).parameters
     for name in ("content_id", "status", "title"):
         assert parameters[name].default is inspect.Parameter.empty
+
+
+# --- the content id must be the canonical one --------------------------------
+
+
+def _post_md(title="一篇讲 PostgreSQL 的文章"):
+    return ("---\ntitle: {}\ndate: 2026-11-23 15:00:00\nauthor: growdu\n"
+            "categories:\n  - PostgreSQL\n---\n\n## 第一节\n\n一段正文。\n").format(title)
+
+
+def test_the_snapshot_records_the_canonical_content_id(tmp_path):
+    """快照里的 content_id 必须是内容单元的规范 id，不是命令行那个 slug。
+
+    **为什么**：幂等键只能有一个形状。命令行可以只写个短名、可以写别的
+    形状——但 outbox 里的 id 必须等于文章相对 ``source/_posts/`` 的路径。
+    否则同一篇文章在 outbox 里留下两个 id：发布层的幂等判定看不见它，
+    站点的发布索引也找不到它（而它的草稿明明在箱里）。
+
+    2026-11-23 就真出过这个问题：7 篇 postgresql 文章的快照记的是
+    搬家前的路径，而文章现在在 ``L1-getting-started/`` 那一层。
+    """
+    from wechat import cli
+
+    canonical = "source-tracks/postgresql/L1-getting-started/postgresql-core-features"
+    posts_dir = tmp_path / "source" / "_posts"
+    (posts_dir / canonical).parent.mkdir(parents=True)
+    (posts_dir / (canonical + ".md")).write_text(_post_md(), encoding="utf-8")
+
+    args = argparse.Namespace(
+        posts_dir=posts_dir,
+        slug="postgresql-core-features",          # 只给了短名
+        out_dir=tmp_path / "out",
+        appid="", appsecret="",                    # 没有凭据：走「拒绝」那条路
+        any_topic=True, topics_file=None,
+        author="growdu", api_base="http://127.0.0.1:1",
+        source_url="https://growdu.cn", publish=False,
+    )
+    assert cli.cmd_publish(args) == cli.EXIT_REJECTED
+
+    written = sorted(Path(os.environ["PUBLISH_OUTBOX_DIR"]).glob("*.json"))
+    assert len(written) == 1, "只应该写一份快照，实际写了 {}".format(len(written))
+    assert written[0].name == snapshot_name(canonical)
+    payload = json.loads(written[0].read_text(encoding="utf-8"))
+    assert payload["content_id"] == canonical
+
+
+def test_the_snapshot_and_the_ledger_use_the_same_id(tmp_path):
+    """adapter 自己的账本与 outbox 快照必须用同一个 id。
+
+    两边都用 ``post.slug`` 才成立：账本按 ``post.slug`` 记（``state.json``
+    的键），快照也按 ``post.slug`` 记。有一边用了命令行那个 slug，另一边
+    的键就找不到这一篇——「发过了」这件事就记不住。
+    """
+    from wechat import cli
+
+    canonical = "source-tracks/postgresql/L1-getting-started/postgresql-core-features"
+    posts_dir = tmp_path / "source" / "_posts"
+    (posts_dir / canonical).parent.mkdir(parents=True)
+    (posts_dir / (canonical + ".md")).write_text(_post_md(), encoding="utf-8")
+
+    post = cli._resolve_post(posts_dir, "postgresql-core-features")
+    assert post is not None
+    assert post.slug == canonical, "解析出来的规范 id 变了"
+
+    args = argparse.Namespace(
+        posts_dir=posts_dir, slug="postgresql-core-features",
+        out_dir=tmp_path / "out", appid="", appsecret="",
+        any_topic=True, topics_file=None, author="growdu",
+        api_base="http://127.0.0.1:1", source_url="https://growdu.cn",
+        publish=False,
+    )
+    cli.cmd_publish(args)
+
+    written = sorted(Path(os.environ["PUBLISH_OUTBOX_DIR"]).glob("*.json"))
+    payload = json.loads(written[0].read_text(encoding="utf-8"))
+    assert payload["content_id"] == post.slug

@@ -1,6 +1,6 @@
 {
   "automation": "api_draft",
-  "content_id": "source-tracks/postgresql/storage-engine/postgresql-catalog-storage",
+  "content_id": "source-tracks/postgresql/L2-storage-engine/postgresql-catalog-storage",
   "kind": "document",
   "package_dir": "",
   "platform": "wechat",
