@@ -87,6 +87,8 @@
 | 模块 | 位置 | 干什么 |
 | --- | --- | --- |
 | 内容编译 | `tools/sync-hexo.py` | `docs/` → `source/_posts/` + `source/images/`，重建 front matter，生成分类/标签/关于等页面与旧 URL 的重定向页 |
+| 赛道页 | `tools/build-learning-path.py` | `data/learning-path.json` 的规则表 → `/learning/` 赛道页（11 赛道 / 48 阶段） |
+| 成长路线 | `tools/build-journey.py` | `data/journey.json` 的分期 → `/journey/` 成长路线页（5 期主线 + 选修） |
 | 主题补丁 | `tools/patch-theme.py` | marker-based 幂等注入：SEO meta、相关文章、PV、OG 卡片等 |
 | 素材搬运 | `tools/copy-vendor.py` | logo、打赏图 → 主题 `medias/` |
 | 内容校验 | `tools/check-markdown.py` / `fix-markdown.py` | front matter、链接、格式校验与修复 |
@@ -99,7 +101,65 @@
 配置分工：`_config.yml` 是 Hexo 自身的；`_config.matery.yml` 是对主题的覆盖。
 `source/` 与 `public/` 都在 `.gitignore` 里，CI 现生成。
 
-### 2.3 AIV 视频生产线
+### 2.3 内容结构的两根轴：赛道（按学科）与成长路线（按顺序）
+
+站上给读者的内容导航有**两根轴**，都不是分类树，回答的是两个不同的问题：
+
+| 轴 | 页面 | 规则表 | 生成器 | 回答什么问题 |
+| --- | --- | --- | --- | --- |
+| **赛道**（按学科） | `/learning/` | `data/learning-path.json` | `tools/build-learning-path.py` | 「PostgreSQL 这门课该从哪读起」 |
+| **成长路线**（按顺序） | `/journey/` | `data/journey.json` | `tools/build-journey.py` | 「按一条线从头走到尾，先学什么」 |
+
+- **赛道**：11 条赛道 / 48 个阶段。每个阶段写明「读它之前该会什么、读完能做什么、
+  下一篇读哪篇」。
+- **成长路线**：主线**恰好 5 期**（`p1`…`p5`，顺序就是阅读顺序）+ 一段**选修线**
+  （`optional`）。每期写清楚这一期的**目标**（goal）、**学完能干什么**（can_do）
+  和**起步文章**（first_read，每期 ≤ 2 篇）。
+
+三条规矩：
+
+1. **分期只引用现有阶段，不新增分类**——48 个阶段每个恰好归到一期；阶段标题与
+   文章清单全部来自规则表，不复制一份（复制就会多一处会漂移的地方）。
+2. **顺序不是我拍脑袋定的**：每一篇文章的**首次提交日期**固化在
+   `data/date-overrides.json`，生成器按「期包含的阶段」把这些文章的年份统计出来。
+   于是「这条路的顺序」是**可验证的事实**，不是一句自我介绍。
+3. **篇数是现算的**：期页上的篇数由生成器算，不写死——文章是会加的。
+
+入口有两处：菜单里的「学习路径」指向 `/learning/`；首页面板的**标题行**同时给出
+两个入口（按学科看 / 按顺序走）。
+
+口径写在页面上：**期页只算 `docs/` 里的文章**——站上另外 6 期视频内容单元住在
+`source/_posts/video/` 下，不在 `docs/` 里，也没有提交日期。
+
+### 2.4 术语守卫：退役的框架词不许回流
+
+一个框架词退役了，按语义分流换成两个更具体的词：
+
+| 替代词 | 用来说什么 |
+| --- | --- |
+| **核心机制** | 系统**内部怎么工作**：章节标题、机制枚举、「本质上是 N 个核心机制的实现」 |
+| **方法论** | **怎么读**、怎么建立认知、工具怎么工作 |
+
+这不是纯文本活，它牵连**三处**，少改一处就会漂移：
+
+| 位置 | 为什么必须一起改 |
+| --- | --- |
+| `docs/` 语料 | 站点真正发布的文章 |
+| `aiv/人格规范.md` 正本 | AI 管线照着它写新文章——规范不改，新文章就还会冒出旧词 |
+| `aiv/pipeline/pyv/persona.py` 的 `METHOD_WORDS` | 检测器靠这张词表判断「这篇有没有方法论表达」；只改语料不改词表，一篇合规文章会被误报成「全篇没有方法论表达」 |
+
+守卫在 `tests/test_terminology.py`，随 `site-guard.yml` 进 CI。它守的不只是
+「语料里没有退役词」，还有三条容易漏的：
+
+1. **两个替代词都得在词表里**——只留一个，另一类文章会被误报。
+2. **两个替代词都得在语料里真实出现过**——不然词表和语料又对不上。
+3. **规范承诺的收尾栏目名，语料里必须真有人用**——规范说收尾叫「核心机制总结」，
+   语料里却没有一篇文章这么叫，那规范就在描述一个不存在的东西。
+
+守卫本身也要会报警：把退役词塞进一段文本，检测函数必须报出来——否则它可能
+只是一段永远绿的代码。README 也在守卫范围内：退役词连这份总览都不许回流。
+
+### 2.5 AIV 视频生产线
 
 | 模块 | 位置 | 干什么 |
 | --- | --- | --- |
@@ -136,7 +196,7 @@
 
 审校的规则与边界见 [`aiv/review/README.md`](aiv/review/README.md)。
 
-### 2.4 发布契约层（`publish/publishkit/`）
+### 2.6 发布契约层（`publish/publishkit/`）
 
 平台无关，只回答「发什么、怎么切、按什么规则触发」，不管「怎么发」。
 
@@ -155,11 +215,33 @@
 | `publish/capabilities/*.toml` | 平台限额与自动化档位（**数据不是代码**，平台规则变了改这里） |
 | `publish/outbox/*.json` | 发布结果快照（幂等键 + 站点发布索引的数据源） |
 | `publish/schedule.json` | 调度状态，按周键幂等 |
-| `publish/spec/*.md` | 契约规格（架构设计 / 调度 / 视频发布） |
+| `publish/spec/*.md` | 契约规格，见下表 |
 | `publish/deploy/*.template` | crontab、launchd、GitHub Action 模板 |
 | `publish/tests/` | 契约、能力、清单、调度、CLI 的测试 |
 
-### 2.5 平台适配层
+契约规格一共五份，各自回答一个不同的问题：
+
+| spec | 回答什么 | 状态 |
+| --- | --- | --- |
+| [`00-架构设计.md`](publish/spec/00-架构设计.md) | 四份基础契约与展示层扩展点 | 设计已确认（2026-11-11），待实施 |
+| [`06-发布计划与调度.md`](publish/spec/06-发布计划与调度.md) | 契约五：何时发、发什么、由谁触发 | **已实施**（2026-11-12），落在 `publish/publishkit/schedule.py` |
+| [`07-视频发布契约.md`](publish/spec/07-视频发布契约.md) | 契约六：成片出片之后怎么发到视频号 / B 站 / 抖音 | 设计已确认（2026-11-12），待实施 |
+| [`08-站点IP骨架.md`](publish/spec/08-站点IP骨架.md) | 契约七：成片发出去之后，**观众落地的那一页**长什么样——期号页 · 母稿绑定 · 落地链接 | **设计待确认**（2026-11-14，含 3 条待拍板决定） |
+| [`09-长视频三档.md`](publish/spec/09-长视频三档.md) | 契约八：把「35 秒讲一个结论」扩成**三档成片** | 设计已确认（2026-11-15），待实施 |
+
+两份新 spec 的关键决定：
+
+- **08 站点 IP 骨架**：落地链接是**契约的一部分，不是文案的一部分**——「完整版见
+  growdu.cn」一旦写进 B 站 / 视频号 / 抖音的简介，就是一个**对观众的承诺**，承诺
+  必须由机器守住。每期有唯一落地页，URL 由 slug 派生、**不可手写**；母稿页上出现
+  期号区块（视频 + 字幕 + 各平台链接 + 本期机制图）。成片本体不在站点托管，
+  期号页给 iframe + 外链，不自建播放能力。
+- **09 长视频三档**：三档不是三套流程，是**同一份讲稿骨架的三次裁剪**。时长按
+  母稿内容调整，不是手填的常数；精简版 ≤ 1 分钟、进阶版 5~10 分钟、完整版 10 分钟
+  以上；完整版**读母稿的散文部分全读**（压缩比 ~1:1，真正替代「读文章」）；口播稿
+  由 LLM 按母稿出初稿 + 人审校，不全部手写。
+
+### 2.7 平台适配层
 
 四个 adapter **同构布局**，彼此独立：
 
@@ -174,8 +256,24 @@
 `render.py`/`package.py`（渲染/打包）、`state.py`（状态）、`snapshot.py`（快照）、
 `notify.py`（通知）、`cli.py`（命令行），外加 `docs/`（设计与实施计划）与 `tests/`。
 
-公众号线最成熟：`weixin/wechat/` 20 个模块，覆盖 Markdown 解析、封面、标题裁剪、
+公众号线最成熟：`weixin/wechat/` 29 个模块，覆盖 Markdown 解析、封面、标题裁剪、
 超长文章拆分、SVG/代码高亮、mermaid、合集与分类、品牌图文，已跑到草稿箱。
+
+#### 草稿箱的四个维护能力
+
+草稿箱是给读者看的目录，不是语料的镜像——所以它得有人替它看着。这四件事
+（2026-11-20 ~ 11-23 陆续落地）遵守同一条规矩：**默认只出清单，确认真删**。
+
+| 能力 | 入口 | 干什么 |
+| --- | --- | --- |
+| **主题白名单** | `weixin/topics.json` + `weixin/wechat/topic.py` | 只有白名单里的文章能进草稿箱。规则写在 JSON 里，代码不留副本；**配置不在就停下来报错**——退回「全发」比停下来糟得多 |
+| **查重 / 孤儿 / 越界** | `weixin/wechat/cli.py` 的 `dedup` 子命令 | 草稿箱里的**重份**、**孤儿**（链接指向的文章已不在语料里）、**越界**（认得出是哪一篇、但不在白名单里）。`--apply` 才真删；`--before 日期` 连旧草稿一起清 |
+| **账本重建** | `weixin/wechat/cli.py` 的 `rebuild-ledger` 子命令 | `out/state.json` 不入库，丢了就会被当成「没发过」重发一整遍（真发生过：一次多出 357 份重复草稿）。这个命令按草稿箱现状重建账本，`--apply` 才写盘 |
+| **草稿清理** | `weixin/tools/prune-drafts.py` | 清过短的、重复的、当前拆法已经不存在的分片。`--max-length` / `--min-length` / `--dup-rule` / `--keep-current-tail` |
+
+认领「草稿箱里这份是哪一篇」靠**两个键**：先查「阅读原文」链接（语料里零重复），
+文章搬过家导致链接变了再查**标题**。标题同名认不出是哪一篇时**就不认**——认错了
+就是拿别人的草稿改。
 
 ---
 
@@ -197,6 +295,9 @@
 | 契约 | 文件 | 生产者 | 消费者 |
 | --- | --- | --- | --- |
 | 内容契约（front matter） | `docs/**` 的 front matter | 作者 | sync-hexo → Hexo → 各 adapter |
+| 赛道规则 | `data/learning-path.json` | 人写 | build-learning-path.py → `/learning/` |
+| 成长路线分期 | `data/journey.json` | 人写 | build-journey.py → `/journey/` |
+| 主题白名单 | `weixin/topics.json` | 人写 | `weixin/wechat/topic.py` + `dedup` |
 | 平台能力 | `publish/capabilities/<id>.toml` | 手写（对着平台文档复核） | publishkit + adapter |
 | 发布清单 manifest | JSON（内存/落盘） | publishkit | adapter |
 | 视觉分镜契约 | `aiv/contracts/<EP>.json` | 作者 | pyv 渲染引擎 |
@@ -216,9 +317,11 @@
 | `public/` | 构建产物 | ❌ |
 | `themes/matery/` | 主题 | ✅ |
 | `tools/`、`scripts/` | 构建与校验脚本 | ✅ |
+| `data/` | 内容结构的规则表与台账（赛道、成长路线、固化日期、重定向、退役路径） | ✅ |
 | `aiv/` | 视频生产线（规范 + 契约 + 代码） | ✅ 产物除外 |
 | `aiv/build/`、`aiv/out/` | 片段与成片 | ❌ |
 | `review/`、`aiv/review/` | 审校规则、一期一条记录、抽帧清单 | ✅ 帧除外 |
+| `review/plans/`、`review/specs/` | 审校计划与设计文档（内容树重排、成长路线都在这儿） | ✅ |
 | `publish/` | 契约层、调度、能力声明、outbox | ✅ |
 | `weixin/` `toutiao/` `channels/` `bilibili/` | 平台 adapter | ✅ |
 | `requirements/` | 依赖清单（按模块分文件） | ✅ |
@@ -230,7 +333,7 @@
 
 ```bash
 # 站点
-npm run sync          # docs → source（等价 tools/sync-hexo.py）
+npm run sync          # docs → source：内容编译 + 赛道页 + 成长路线页 + 发布索引
 npm run build         # hexo generate
 npm run server        # 本地预览
 
@@ -251,7 +354,18 @@ cd publish && python3 -m publishkit.cli schedule status
 
 # 契约闸门
 python3 tools/sync-hexo.py                 # 先产出内容单元
-python3 tools/check-content-contract.py   # 校验 568 个内容单元，违规退出码 1
+python3 tools/check-content-contract.py   # 校验全部内容单元，违规退出码 1
+
+# 内容结构的两根轴（npm run sync 也会跑，这里是单独调）
+python3 tools/build-learning-path.py       # /learning/ 赛道页（11 赛道 / 48 阶段）
+python3 tools/build-journey.py             # /journey/ 成长路线页（5 期主线 + 选修）
+python3 tools/build-journey.py --check     # 只检查：篇数自洽、站内链接无死链
+
+# 公众号草稿箱维护（默认都只出清单，确认真删）
+cd weixin && python3 -m wechat.cli dedup             # 查重份 / 孤儿 / 越界
+cd weixin && python3 -m wechat.cli dedup --apply     # 真删
+cd weixin && python3 -m wechat.cli rebuild-ledger   # 账本丢了，按草稿箱现状重建
+python3 weixin/tools/prune-drafts.py                 # 清过短 / 重复的草稿
 ```
 
 ---
@@ -277,7 +391,7 @@ cairo 的头文件（`pycairo`）。
 | `hexo.yml` | 构建与部署 | push 到 master |
 | `contracts.yml` | 内容契约 + 契约层 / 头条 / 公众号测试 | push 或 PR 到 master |
 | `aiv-pipeline.yml` | 在 Ubuntu 上真跑一遍 AIV：装系统依赖与内置字体，跑全部测试（含真的合成出一段成片） | push / PR 到 master 且动了 `aiv/**` |
-| `site-guard.yml` | 根级站点契约测试：部署工作流的形状、文档死链与页内锚点、站点根路径前缀 | push 或 PR 到 master |
+| `site-guard.yml` | 根级站点契约测试：部署工作流的形状、文档死链与页内锚点、站点根路径前缀、**术语守卫**、赛道页与成长路线页的契约 | push 或 PR 到 master |
 
 `contracts.yml` 里的四步：产出内容单元 → 内容契约闸门（违规即失败）→
 契约层测试 → 两个 adapter 的测试。视频线（aiv）不在里面：它要 cairo 与
@@ -289,6 +403,10 @@ ffmpeg 这套系统依赖，失败模式是「渲染不出片」而不是「契�
 `site-guard.yml` 跑的是根级 `tests/`：这些测试以前只在本机跑，CI 里没有任何
 地方执行它们，于是「测试全绿」和「CI 绿」是两件事。它**不阻塞部署**
 （独立工作流、独立并发组），挂了只报注解。
+
+根级 `tests/` 里除了站点的形状契约，还有两条**内容契约**：
+一是**术语守卫**（§2.4，退役词不许回流），二是**赛道页与成长路线页的契约**
+（§2.3，48 个阶段每个恰好归到一期、主线恰好 5 期、篇数自洽）。
 
 ### 给一篇文章声明发布平台
 
@@ -317,12 +435,13 @@ cd publish && python3 -m publishkit.cli schedule weekly --dry-run
 | 模块 | 状态 |
 | --- | --- |
 | 站点构建 | 成熟，CI 全自动（2~3 分钟） |
-| 内容契约 | 闸门已进 CI（`contracts.yml`）；568 个内容单元 0 违规 |
-| 公众号 | 已实现到**草稿箱**；发表接口无权限（`48001`），自动化边界 = 自动进草稿箱；**已进契约层**（能力声明 + outbox 幂等键） |
+| 内容契约 | 闸门已进 CI（`contracts.yml`）；595 个内容单元 0 违规 |
+| 内容结构 | 两根轴都已上线：`/learning/` 11 赛道 48 阶段、`/journey/` 5 期主线 + 选修；顺序从提交记录量出来，不是拍脑袋 |
+| 公众号 | 已实现到**草稿箱**；发表接口无权限（`48001`），自动化边界 = 自动进草稿箱；**已进契约层**（能力声明 + outbox 幂等键）；草稿箱维护四件套（主题白名单 / `dedup` / `rebuild-ledger` / `prune`）已就位 |
 | 头条号 | 出包可用；账号未认证，API 权限开不了，走「出包 + 人工发」 |
 | 视频号 / B 站 | 出包 + 人工发布清单；B 站 `ARC_BASE` 未开通 |
 | AIV | 六期已出片（EP01~EP06）；契约化流程稳定；抖音那两档（无品牌 / 竖版）已就位 |
-| 审校 | 文档侧（`review/`）与视频侧（`aiv/review/`）两套机制都落地了；视频侧六期文本层跑完，成片层只有本机有成片的 EP06 跑过 |
+| 审校 | 文档侧（`review/`）与视频侧（`aiv/review/`）两套机制都落地了；另有**术语守卫**（§2.4）守住退役词不回流；视频侧六期文本层跑完，成片层只有本机有成片的 EP06 跑过 |
 | 发布调度 | 契约层与 CLI 已落地，周键幂等已接上；候选集由母稿 `platforms` 决定 |
 
 **平台与契约层的关系**（四个平台，两个档位）：
@@ -336,8 +455,9 @@ cd publish && python3 -m publishkit.cli schedule weekly --dry-run
 
 **还没就绪的三处**（详见各 spec 的「待验证项」）：
 
-1. 站点**看不到视频**：video widget 关着、菜单无视频入口、outbox 也没汇总成
-   `publish_index`。
+1. 站点**还看不到视频**：video widget 关着（`_config.matery.yml` 里 `video: enable: false`）、
+   菜单无视频入口。outbox 已经汇总进 `publish_index`（含 6 期视频），剩下的两步是
+   [契约七](publish/spec/08-站点IP骨架.md) 的事——它还在等 3 条决定拍板。
 2. 调度器**从未真正跑过**：`publish/deploy/` 里的 cron / launchd 模板还没安装，
    `publish/schedule.json` 仍是空的。
 3. **视频审校还没闭环**：六期的文本层信号已出，成片层只有本机有成片的 EP06 跑过；
@@ -353,6 +473,10 @@ cd publish && python3 -m publishkit.cli schedule weekly --dry-run
 | [`publish/spec/00-架构设计.md`](publish/spec/00-架构设计.md) | 多平台发布架构：内容契约 · 能力模型 · 清单 · 幂等 · 展示扩展点 |
 | [`publish/spec/06-发布计划与调度.md`](publish/spec/06-发布计划与调度.md) | 调度层：候选集、选题规则、周键、触发器、失败与重试 |
 | [`publish/spec/07-视频发布契约.md`](publish/spec/07-视频发布契约.md) | 视频发布：视频单元、成片预检、切片规则、状态机 |
+| [`publish/spec/08-站点IP骨架.md`](publish/spec/08-站点IP骨架.md) | 契约七：期号页 · 母稿绑定 · 落地链接——观众落地的那一页 |
+| [`publish/spec/09-长视频三档.md`](publish/spec/09-长视频三档.md) | 契约八：长视频三档（精简 / 进阶 / 完整） |
+| [`review/specs/2026-11-27-journey-path-design.md`](review/specs/2026-11-27-journey-path-design.md) | 成长路线的设计：为什么顺序是从提交记录量出来的 |
+| [`weixin/docs/05-批量与自动.md`](weixin/docs/05-批量与自动.md) | 公众号的批量、自动进草稿与三层幂等 |
 | [`aiv/README.md`](aiv/README.md) | 视频生产线说明与换期流程 |
 | [`aiv/review/README.md`](aiv/review/README.md) | 视频审校：文本层 `VT-*` 与成片层 `VV-*`、抽帧方法、一期一条记录 |
 | [`review/README.md`](review/README.md) | 博客内容审校：文档侧的同构机制（`tools/review-check.py`） |
