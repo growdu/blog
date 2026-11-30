@@ -227,7 +227,13 @@ def test_content_id_for_draft_maps_index_md_to_its_own_directory():
 
 
 def test_content_id_for_draft_keeps_a_plain_file_as_is():
-    assert content_id_for_draft("docs/source-tracks/blogging/L1-setup/scheduled.md", "docs") == "blog/scheduled"
+    """普通文件的 id：它相对 ``docs/`` 的路径，去后缀。
+
+    2026-11-17 树重构之前，这套 id 会把 ``source-tracks/`` 前缀去掉
+    （``blog/scheduled``）；重构之后前缀留着——它现在是 id 的一部分，
+    和内容单元目录一一对应。
+    """
+    assert content_id_for_draft("docs/source-tracks/blogging/L1-setup/scheduled.md", "docs") == "source-tracks/blogging/L1-setup/scheduled"
 
 
 def test_content_id_for_draft_rejects_a_category_page():
@@ -532,13 +538,13 @@ def test_the_draft_content_id_matches_the_compiled_content_unit(tmp_path):
     run_sync(tmp_path)
 
     from_draft = content_id_for_draft(
-        tmp_path / "docs" / "source-tracks" / "postgresql" / "transaction-mvcc"
+        tmp_path / "docs" / "source-tracks" / "postgresql" / "L4-transaction-mvcc"
         / "postgresql-row-lock-deep-dive" / "index.md",
         tmp_path / "docs",
     )
     compiled = (
         tmp_path / "source" / "_posts" / "source-tracks" / "postgresql"
-        / "transaction-mvcc" / "postgresql-row-lock-deep-dive.md"
+        / "L4-transaction-mvcc" / "postgresql-row-lock-deep-dive.md"
     )
 
     assert compiled.is_file(), "sync-hexo.py 没有按 index.md 的规则编译"
@@ -556,7 +562,7 @@ def test_the_landing_url_is_derived_from_the_compiled_content_unit(tmp_path):
 
     post = (
         tmp_path / "source" / "_posts" / "source-tracks" / "postgresql"
-        / "transaction-mvcc" / "postgresql-row-lock-deep-dive.md"
+        / "L4-transaction-mvcc" / "postgresql-row-lock-deep-dive.md"
     )
     episode = read_episode(post, posts_root=tmp_path / "source" / "_posts")
 

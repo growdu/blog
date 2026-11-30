@@ -416,9 +416,11 @@ def content_id_for_draft(path, drafts_root) -> str:
     ==========================================  ==========================================
     母稿                                        内容单元 id
     ==========================================  ==========================================
-    ``docs/database/postgresql-row-lock-        ``source-tracks/postgresql/L4-transaction-mvcc/postgresql-row-lock-deep-dive``
+    ``docs/source-tracks/postgresql/L4-        ``source-tracks/postgresql/L4-transaction-mvcc/postgresql-row-lock-deep-dive``
+    transaction-mvcc/postgresql-row-lock-
     deep-dive/index.md``
-    ``docs/source-tracks/blogging/L1-setup/scheduled.md``                  ``blog/scheduled``
+    ``docs/source-tracks/blogging/L1-setup/    ``source-tracks/blogging/L1-setup/博客搭建指南``
+    博客搭建指南.md``
     ==========================================  ==========================================
 
     直接拿母稿路径去后缀会得到 ``source-tracks/postgresql/L4-transaction-mvcc/postgresql-row-lock-deep-dive/index``，
