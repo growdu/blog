@@ -1,7 +1,7 @@
 {
   "version": 2,
   "updated": "2026-11-30",
-  "note": "把 `docs/` 重排成「学习路径镜像」的搬运表。\n\n**这张表是算出来的**：`tools/build-tree-migration.py` 按设计文档 §4.1 的落点规则逐篇算出落点，再写成这张表。改规则就重跑那个脚本，不要手改这里。\n\n段说明：\n- `file_map`：590 篇文章的落点（逐篇）\n- `asset_map`：资源的落点（逐文件，一对一）\n- `out_map`：移出 `docs/` 的东西（进 `internal/`，不发布）\n- `drop_files`：直接删掉的东西（重复文件、空文件、字节码）\n- `drop_index`：旧的 `_index.md` 名单（去向看 `index_map` / `index_archive` / `index_keep`）\n- `index_map`：跟着目录搬走的旧目录页\n- `index_archive`：搬不走的旧目录页（存进 `internal/legacy-index/`）\n- `index_keep`：原地不动的旧目录页（已经落在新结构里的那些）\n- `projects`：11 条赛道各一块，赛道名与阶段名从 `data/learning-path.json` 读\n- `ref_rewrites`：代码与配置里硬编码的 `docs/` 路径",
+  "note": "把 `docs/` 重排成「学习路径镜像」的搬运表。\n\n**这张表是算出来的**：`tools/build-tree-migration.py` 按设计文档 §4.1 的落点规则逐篇算出落点，再写成这张表。改规则就重跑那个脚本，不要手改这里。\n\n段说明：\n- `file_map`：590 篇文章的落点（逐篇）\n- `asset_map`：资源的落点（逐文件，一对一）\n- `out_map`：移出 `docs/` 的东西（进 `internal/`，不发布）\n- `drop_files`：直接删掉的东西（重复文件、空文件、字节码）\n- `drop_index`：旧的 `_index.md` 名单（去向看 `index_map` / `index_archive` / `index_keep`）\n- `index_map`：跟着目录搬走的旧目录页\n- `index_archive`：搬不走的旧目录页（存进 `internal/legacy-index/`）\n- `index_keep`：原地不动的旧目录页（已经落在新结构里的那些）\n- `projects`：11 条赛道各一块，赛道名与阶段名从 `data/learning-path.json` 读\n- `ref_rewrites`：代码与配置里硬编码的 `docs/` 路径\n\n2026-11-30：08 RADOS 对象语义从 L2-architecture 搬到 L3-object-semantics（与路线图的「对象语义与客户端」站对齐）。",
   "file_map": {
     "ai/01-ai常用工具和开发框架.md": "source-tracks/ai-tools/L2-toolbox/01-ai常用工具和开发框架.md",
     "ai/01_开场白目录.md": "source-tracks/ai-tools/L1-concepts/01_开场白目录.md",
@@ -592,7 +592,8 @@
     "vue/vue项目开发流程.md": "source-tracks/engineering/L4-web/vue项目开发流程.md",
     "vue/从登陆注册开始.md": "source-tracks/engineering/L4-web/从登陆注册开始.md",
     "vue/搭建npm离线仓库.md": "source-tracks/engineering/L4-web/搭建npm离线仓库.md",
-    "web/tauri将docusruaus网站打包成桌面应用.md": "source-tracks/engineering/L4-web/tauri将docusruaus网站打包成桌面应用.md"
+    "web/tauri将docusruaus网站打包成桌面应用.md": "source-tracks/engineering/L4-web/tauri将docusruaus网站打包成桌面应用.md",
+    "source-tracks/ceph/L2-architecture/learning-path/08-RADOS对象语义.md": "source-tracks/ceph/L3-object-semantics/learning-path/08-RADOS对象语义.md"
   },
   "asset_map": {
     "ai/claude安装教程/fc31c7efa4cd0f07ccc5938624cb8065.png": "source-tracks/ai-tools/L2-toolbox/claude安装教程/fc31c7efa4cd0f07ccc5938624cb8065.png",

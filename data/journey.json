@@ -111,7 +111,9 @@
         "linux-kernel/L2",
         "linux-kernel/L3",
         "ceph/L1",
-        "ceph/L2"
+        "ceph/L2",
+        "ceph/L3",
+        "ceph/L4"
       ],
       "first_read": [
         {
@@ -153,5 +155,6 @@
       "life/L3",
       "life/L4"
     ]
-  }
+  },
+  "note": "\n\n2026-12-01：Ceph 赛道补上 L3（对象语义与客户端：08–10）与 L4（上层应用：11–12）两站，两站都归入 p5「深水区」。"
 }

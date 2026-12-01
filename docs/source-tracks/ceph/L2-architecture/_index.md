@@ -20,4 +20,6 @@ tags:
 - [05 CRUSH：数据怎么落到这些盘上](./learning-path/05-CRUSH数据放置.md)
 - [06 BlueStore：对象怎么变成 extent](./learning-path/06-BlueStore对象与extent.md)
 - [07 事务与 journal：一次写什么时候算「落盘」](./learning-path/07-事务与journal写什么时候算落盘.md)
-- [08 RADOS 对象语义：omap、快照、xattr、watch/notify](./learning-path/08-RADOS对象语义.md)
+
+> 对象语义那一章（omap、快照、xattr、watch/notify）在下一站：
+> [08 RADOS 对象语义](../L3-object-semantics/learning-path/08-RADOS对象语义.md)。

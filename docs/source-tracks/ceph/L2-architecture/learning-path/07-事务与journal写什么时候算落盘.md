@@ -968,7 +968,7 @@ ls src/test/objectstore/
   且要等**所有副本**都回 `CEPH_OSD_FLAG_ONDISK`
   （`ReplicatedBackend.cc:789-815`）。
 
-下一章（[08 RADOS 对象语义：omap、快照、xattr、watch/notify](./08-RADOS对象语义.md)）
+下一章（[08 RADOS 对象语义：omap、快照、xattr、watch/notify](../../L3-object-semantics/learning-path/08-RADOS对象语义.md)）
 会讲 RADOS 的对象语义：omap、快照、xattr、watch/notify
 分别由谁实现、落在哪一层。
 

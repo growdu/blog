@@ -1,6 +1,6 @@
 ---
 title: "Ceph 源码"
-description: "Ceph 源码 赛道：2 个阶段，由浅入深。"
+description: "Ceph 源码 赛道：4 个阶段，由浅入深。"
 cascade:
   categories:
     - Ceph 源码
@@ -10,7 +10,7 @@ tags:
 
 # Ceph 源码
 
-Ceph 源码 赛道：2 个阶段，由浅入深。
+Ceph 源码 赛道：4 个阶段，由浅入深。
 
 Ceph 是分布式存储里少见的一个「全样本」：对象存储、块存储、文件存储三种形态跑在同一套
 RADOS 之上；无中心的元数据管理、一套 CRUSH 放置算法、一套自己实现的网络栈，全都摊在
@@ -30,7 +30,11 @@ RADOS 之上；无中心的元数据管理、一套 CRUSH 放置算法、一套�
 | 05 | [CRUSH：数据怎么落到这些盘上](L2-architecture/learning-path/05-CRUSH数据放置.md) | 一个 PG 怎么变成一组 OSD，权重和故障域怎么参与计算？ |
 | 06 | [BlueStore：对象怎么变成 extent](L2-architecture/learning-path/06-BlueStore对象与extent.md) | 对象在盘上长什么样，allocator 怎么分配空间，一次写什么时候算落盘？ |
 | 07 | [事务与 journal：一次写什么时候算「落盘」](L2-architecture/learning-path/07-事务与journal写什么时候算落盘.md) | journal 这个词在 v22 还剩什么含义？写成功回包的那一刻，数据到底在哪儿？ |
-| 08 | [RADOS 对象语义：omap、快照、xattr、watch/notify](L2-architecture/learning-path/08-RADOS对象语义.md) | omap、快照、xattr、watch/notify 分别由谁实现、落在哪一层？ |
+| 08 | [RADOS 对象语义：omap、快照、xattr、watch/notify](L3-object-semantics/learning-path/08-RADOS对象语义.md) | omap、快照、xattr、watch/notify 分别由谁实现、落在哪一层？ |
+| 09 | [Messenger：消息怎么在机器之间跑](L3-object-semantics/learning-path/09-Messenger消息怎么在机器之间跑.md) | 一条消息从 send 到对端 handler 经过哪些层？ |
+| 10 | [librados：客户端库那一侧](L3-object-semantics/learning-path/10-librados客户端库那一侧.md) | 客户端 API 怎么变成 PG 定位和 OSD 操作？ |
+| 11 | [CephFS 与 RGW：RADOS 之上加了什么](L4-applications/learning-path/11-CephFS与RGW.md) | 文件存储和对象存储分别在 RADOS 之上加了什么？ |
+| 12 | [objclass / cls 与新架构](L4-applications/learning-path/12-objclass与新架构.md) | 怎么给对象加行为？seastar、crimson、blk 这些新方向在替换什么？ |
 
 ## 路线图
 
@@ -46,3 +50,5 @@ Ceph 每年发一个大版本，目录结构会动；引用具体文件时，请
 
 - [起步与全景](./L1-getting-started/_index.md)
 - [架构与数据路径](./L2-architecture/_index.md)
+- [对象语义与客户端](./L3-object-semantics/_index.md)
+- [上层应用](./L4-applications/_index.md)

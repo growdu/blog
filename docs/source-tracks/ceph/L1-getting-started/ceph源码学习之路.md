@@ -17,7 +17,11 @@ description: "Ceph 是分布式存储里少见的一个全样本：三种存储�
 > - [05 CRUSH：数据怎么落到这些盘上](../L2-architecture/learning-path/05-CRUSH数据放置.md)
 > - [06 BlueStore：对象怎么变成 extent](../L2-architecture/learning-path/06-BlueStore对象与extent.md)
 > - [07 事务与 journal：一次写什么时候算「落盘」](../L2-architecture/learning-path/07-事务与journal写什么时候算落盘.md)
-> - [08 RADOS 对象语义：omap、快照、xattr、watch/notify](../L2-architecture/learning-path/08-RADOS对象语义.md)
+> - [08 RADOS 对象语义：omap、快照、xattr、watch/notify](../L3-object-semantics/learning-path/08-RADOS对象语义.md)
+> - [09 Messenger：消息怎么在机器之间跑](../L3-object-semantics/learning-path/09-Messenger消息怎么在机器之间跑.md)
+> - [10 librados：客户端库那一侧](../L3-object-semantics/learning-path/10-librados客户端库那一侧.md)
+> - [11 CephFS 与 RGW：RADOS 之上加了什么](../L4-applications/learning-path/11-CephFS与RGW.md)
+> - [12 objclass / cls 与新架构](../L4-applications/learning-path/12-objclass与新架构.md)
 
 ## 为什么先读 Ceph
 
@@ -155,18 +159,23 @@ src/
 | 11 | CephFS 与 RGW | 文件存储和对象存储分别在 RADOS 之上加了什么？ | 上层应用 |
 | 12 | objclass / cls 与新架构 | 怎么给对象加行为？seastar、crimson、blk 这些新方向在替换什么？ | 上层应用 |
 
-> 「起步与全景」「架构与数据路径」这两站已经建好；后面几站等写到那一章时，
-> 再去 `data/learning-path.json` 里开。**每写完一章，都要给它所在的站加一条规则** ——
+> 这条线分四站：**起步与全景**（这篇总览 + 02）、**架构与数据路径**（01、03–07）、
+> **对象语义与客户端**（08–10）、**上层应用**（11、12）。
+> 每一站对应 `data/learning-path.json` 里的一条 `path_prefix` 规则 ——
 > 站不能是空的，那是 CI 会拦的事（见仓库里的 `tests/test_learning_path.py`）。
 >
-> **进度**：01、02、03、04、05、06、07、08 已写完（[01](../L2-architecture/learning-path/01-整体架构与一次写请求的完整链路.md)、
+> **进度**：12 章全部写完（[01](../L2-architecture/learning-path/01-整体架构与一次写请求的完整链路.md)、
 > [02](./learning-path/02-环境编译与代码地图.md)、
 > [03](../L2-architecture/learning-path/03-MON集群状态的产生与分发.md)、
 > [04](../L2-architecture/learning-path/04-PG状态机与恢复.md)、
 > [05](../L2-architecture/learning-path/05-CRUSH数据放置.md)、
 > [06](../L2-architecture/learning-path/06-BlueStore对象与extent.md)、
 > [07](../L2-architecture/learning-path/07-事务与journal写什么时候算落盘.md)、
-> [08](../L2-architecture/learning-path/08-RADOS对象语义.md)），09 起陆续补上。
+> [08](../L3-object-semantics/learning-path/08-RADOS对象语义.md)、
+> [09](../L3-object-semantics/learning-path/09-Messenger消息怎么在机器之间跑.md)、
+> [10](../L3-object-semantics/learning-path/10-librados客户端库那一侧.md)、
+> [11](../L4-applications/learning-path/11-CephFS与RGW.md)、
+> [12](../L4-applications/learning-path/12-objclass与新架构.md)）。
 
 ## 3. 怎么在 Ceph 这棵树上读代码
 

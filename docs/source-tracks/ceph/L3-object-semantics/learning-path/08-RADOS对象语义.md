@@ -1410,7 +1410,8 @@ OpContext::NotifyAck ack(
 纯粹是 OSD 和客户端之间的一层会话协议。
 
 再往下一层看，`PGTransaction` 和 `ObjectStore::Transaction` 的转换点
-在 `PGBackend::generate_transaction()`（`src/osd/ReplicatedBackend.cc:662`），
+在 `generate_transaction()`（`src/osd/ReplicatedBackend.cc:405`，
+它是这个文件里的自由函数，不是 `PGBackend` 的成员），
 omap 相关的 op 在那里被翻译成 ObjectStore 事务
 （`ReplicatedBackend.cc:493-507`）：
 
@@ -1460,7 +1461,7 @@ rados --pool rbd watch obj1
 rados --pool rbd notify obj1
 ```
 
-`rados` 命令行的完整选项在 `src/librados/librados.cc`，
+`rados` 命令行的完整选项在 `src/tools/rados/rados.cc`，
 C API 声明在 `src/include/rados/librados.h`。
 
 ### 8.7.2 OSD 侧

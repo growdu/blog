@@ -58,7 +58,7 @@
   "source-tracks/ceph/L2-architecture/learning-path/05-CRUSH数据放置.md": "2026-11-26 04:41:20",
   "source-tracks/ceph/L2-architecture/learning-path/06-BlueStore对象与extent.md": "2026-11-26 04:41:20",
   "source-tracks/ceph/L2-architecture/learning-path/07-事务与journal写什么时候算落盘.md": "2026-11-26 04:41:20",
-  "source-tracks/ceph/L2-architecture/learning-path/08-RADOS对象语义.md": "2026-11-26 04:41:20",
+  "source-tracks/ceph/L3-object-semantics/learning-path/08-RADOS对象语义.md": "2026-11-26 04:41:20",
   "source-tracks/dataplane/L1-environment/day1.md": "2022-11-20 21:23:41",
   "source-tracks/dataplane/L1-environment/dpdk之kni使用.md": "2022-11-20 21:23:41",
   "source-tracks/dataplane/L1-environment/dpdk常用接口指北.md": "2022-11-20 21:23:41",
@@ -594,5 +594,9 @@
   "source-tracks/postgresql/L8-extensions-perf/sql_test.md": "2022-04-25 16:21:41",
   "source-tracks/postgresql/L8-extensions-perf/taos基本使用.md": "2024-07-22 23:28:38",
   "source-tracks/postgresql/L8-extensions-perf/timescaledb-columnstore-deep-dive/index.md": "2026-10-10 16:20:20",
-  "source-tracks/postgresql/L8-extensions-perf/timescaledb-deep-dive/index.md": "2026-10-09 14:07:00"
+  "source-tracks/postgresql/L8-extensions-perf/timescaledb-deep-dive/index.md": "2026-10-09 14:07:00",
+  "source-tracks/ceph/L3-object-semantics/learning-path/09-Messenger消息怎么在机器之间跑.md": "2026-12-01 00:00:00",
+  "source-tracks/ceph/L3-object-semantics/learning-path/10-librados客户端库那一侧.md": "2026-12-01 00:00:00",
+  "source-tracks/ceph/L4-applications/learning-path/11-CephFS与RGW.md": "2026-12-01 00:00:00",
+  "source-tracks/ceph/L4-applications/learning-path/12-objclass与新架构.md": "2026-12-01 00:00:00"
 }

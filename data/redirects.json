@@ -266,7 +266,7 @@
   "source-tracks/ceph/architecture/learning-path/05-CRUSH数据放置": "source-tracks/ceph/L2-architecture/learning-path/05-CRUSH数据放置",
   "source-tracks/ceph/architecture/learning-path/06-BlueStore对象与extent": "source-tracks/ceph/L2-architecture/learning-path/06-BlueStore对象与extent",
   "source-tracks/ceph/architecture/learning-path/07-事务与journal写什么时候算落盘": "source-tracks/ceph/L2-architecture/learning-path/07-事务与journal写什么时候算落盘",
-  "source-tracks/ceph/architecture/learning-path/08-RADOS对象语义": "source-tracks/ceph/L2-architecture/learning-path/08-RADOS对象语义",
+  "source-tracks/ceph/architecture/learning-path/08-RADOS对象语义": "source-tracks/ceph/L3-object-semantics/learning-path/08-RADOS对象语义",
   "source-tracks/ceph/getting-started/ceph源码学习之路": "source-tracks/ceph/L1-getting-started/ceph源码学习之路",
   "source-tracks/ceph/getting-started/learning-path/02-环境编译与代码地图": "source-tracks/ceph/L1-getting-started/learning-path/02-环境编译与代码地图",
   "source-tracks/linux-kernel/architecture/learning-path/01-整体架构与一次系统调用的完整链路": "source-tracks/linux-kernel/L2-architecture/learning-path/01-整体架构与一次系统调用的完整链路",
@@ -589,5 +589,6 @@
   "vue/vue项目开发流程": "source-tracks/engineering/L4-web/vue项目开发流程",
   "vue/从登陆注册开始": "source-tracks/engineering/L4-web/从登陆注册开始",
   "vue/搭建npm离线仓库": "source-tracks/engineering/L4-web/搭建npm离线仓库",
-  "web/tauri将docusruaus网站打包成桌面应用": "source-tracks/engineering/L4-web/tauri将docusruaus网站打包成桌面应用"
+  "web/tauri将docusruaus网站打包成桌面应用": "source-tracks/engineering/L4-web/tauri将docusruaus网站打包成桌面应用",
+  "source-tracks/ceph/L2-architecture/learning-path/08-RADOS对象语义": "source-tracks/ceph/L3-object-semantics/learning-path/08-RADOS对象语义"
 }
