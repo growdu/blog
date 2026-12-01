@@ -18,4 +18,5 @@ tags:
 
 ## 本系列文章
 
-- [提示词与上下文工程：把需求变成模型能稳定执行的任务](./prompt-and-context-engineering/index.md)
+- [提示词与上下文工程：把需求变成模型能稳定执行的任务](./prompt-and-context-engineering/index.md) —— 起步文
+- [提示即代码：版本、评测集与回归门禁](./prompt-as-code/index.md) —— 进阶文

@@ -17,4 +17,5 @@ tags:
 
 ## 本系列文章
 
-- [检索增强实战：分块、嵌入、重排，与「检索到什么就答什么」](./rag-in-practice/index.md)
+- [检索增强实战：分块、嵌入、重排，与「检索到什么就答什么」](./rag-in-practice/index.md) —— 起步文
+- [检索质量工程：用评测集把召回率拉到九成](./retrieval-quality-engineering/index.md) —— 进阶文
