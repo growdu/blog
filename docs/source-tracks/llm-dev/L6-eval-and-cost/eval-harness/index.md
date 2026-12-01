@@ -10,10 +10,10 @@ description: "评测是这套系统的「事实来源」。本文讲怎么定义
 > 本文是「大模型开发」赛道 L5 的起步篇。同阶段与同赛道前后文：
 >
 > - [算清大模型的账：token 成本、单位经济学与模型分流](../cost-model-and-routing/index.md)
-> - [一次 API 调用里发生了什么：从分词到采样的完整链路](../../L1-model-runtime/llm-request-lifecycle/index.md)
-> - [提示即代码：版本、评测集与回归门禁](../../L2-prompt-context/prompt-as-code/index.md)
-> - [检索增强实战：分块、嵌入、重排，与「检索到什么就答什么」](../../L3-rag/rag-in-practice/index.md)
-> - [Agent、工具调用与推理服务：把能跑的东西变成能上线的服务](../../L4-agent-serving/agent-and-inference-serving/index.md)
+> - [一次 API 调用里发生了什么：从分词到采样的完整链路](../../L2-model-runtime/llm-request-lifecycle/index.md)
+> - [提示即代码：版本、评测集与回归门禁](../../L3-prompt-context/prompt-as-code/index.md)
+> - [检索增强实战：分块、嵌入、重排，与「检索到什么就答什么」](../../L4-rag/rag-in-practice/index.md)
+> - [Agent、工具调用与推理服务：把能跑的东西变成能上线的服务](../../L5-agent-serving/agent-and-inference-serving/index.md)
 
 前面四篇里，有一句话被反复提到：**先有评测，再谈优化。**
 
@@ -291,9 +291,9 @@ OpenAI 的指南里那句「**把指标和人的判断结合起来**」，说的
 
 本文讲的是**怎么测**。它没讲：
 
-- 提示与评测怎么接进 CI → [提示即代码](../../L2-prompt-context/prompt-as-code/index.md)
-- Agent 的轨迹与结果怎么分别评 → [Agent 的可观测与护栏](../../L4-agent-serving/agent-observability-and-guardrails/index.md)
-- 检索侧的指标与旋钮 → [检索质量工程](../../L3-rag/rag-in-practice/index.md)
+- 提示与评测怎么接进 CI → [提示即代码](../../L3-prompt-context/prompt-as-code/index.md)
+- Agent 的轨迹与结果怎么分别评 → [Agent 的可观测与护栏](../../L5-agent-serving/agent-observability-and-guardrails/index.md)
+- 检索侧的指标与旋钮 → [检索质量工程](../../L4-rag/rag-in-practice/index.md)
 - 一次调用花了多少钱 → [算清大模型的账](../cost-model-and-routing/index.md)
 
 八条带走的：
@@ -329,4 +329,4 @@ OpenAI 的指南里那句「**把指标和人的判断结合起来**」，说的
 | 模型判官的位置偏差、冗长偏差、自我偏好；成对比较与打分形式的建议 | Zheng et al., *Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena*, arXiv:2306.05685 |
 | 「先有好评测，再谈优化或微调」的顺序 | [OpenAI — Fine-tuning 指南](https://developers.openai.com/api/docs/guides/fine-tuning) |
 | Evals 平台退役时间线与迁移路径（评测资产要自己存） | [OpenAI — Deprecations](https://developers.openai.com/api/docs/deprecations) |
-| 站内《提示即代码》 | 站内 [同阶段之外的前置篇](../../L2-prompt-context/prompt-as-code/index.md) |
+| 站内《提示即代码》 | 站内 [同阶段之外的前置篇](../../L3-prompt-context/prompt-as-code/index.md) |

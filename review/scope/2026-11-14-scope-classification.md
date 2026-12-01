@@ -1,7 +1,7 @@
 # 全树范围分类：哪些不是面向读者的技术文章
 
-- 日期：2026-11-14（2026-11-26 按新目录树更新；2026-11-27 加了成长路线那篇）
-- 依据：`tools/review-check.py` 对 `docs/` 全树（649 篇）跑出的信号，加逐篇读原文的判断
+- 日期：2026-11-14（2026-11-26 按新目录树更新；2026-11-27 加了成长路线那篇；2026-12-01 大模型开发赛道扩到 7 阶段 14 篇）
+- 依据：`tools/review-check.py` 对 `docs/` 全树（671 篇）跑出的信号，加逐篇读原文的判断
 - 目的：把审校范围从「四支柱 282 篇」扩到全树之前，先把**不面向读者的技术文章**筛掉，
   免得把站点目录页、内部工作文档、命令速查表也按技术深度五要素去审。
 
@@ -9,13 +9,13 @@
 
 | 桶 | 含义 | 篇数 | 技术深度五要素 |
 | --- | --- | --- | --- |
-| 1 非内容 | 根本不面向读者：站点目录页、代码仓库说明、内部工作文档、外链指北、只有标题的未成稿 | 111 | 不审 |
+| 1 非内容 | 根本不面向读者：站点目录页、代码仓库说明、内部工作文档、外链指北、只有标题的未成稿 | 113 | 不审 |
 | 2 速查/清单/操作类 | 面向读者，但形态是命令表、步骤、清单，没有成篇解释 | 49 | 不适用 |
 | 3 非技术内容 | 面向读者，但写的是生活、备考、内部规范 | 38 | 不适用 |
 | 4 转载内容 | 标了来源、署名他人的转载稿 | 17 | 不按原创稿审改 |
-| 5 技术文章 | 面向读者的技术解释 | 450 | **审** |
+| 5 技术文章 | 面向读者的技术解释 | 454 | **审** |
 
-**审校工作面 = 450 篇**（桶 5）。桶 2、3 面向读者但不是技术文章，
+**审校工作面 = 454 篇**（桶 5）。桶 2、3 面向读者但不是技术文章，
 可选做表达与结构审，不套五要素；桶 1 不审；桶 4 是转载稿，
 怎么处理（保留标注 / 删除 / 重写）是站长的决定。
 
@@ -59,15 +59,16 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 | life | 31 | 6 | 0 | 25 | 0 | 0 | 16 | 5 |
 | linux | 71 | 14 | 7 | 0 | 0 | 50 | 43 | 32 |
 | linux-kernel | 10 | 4 | 0 | 0 | 0 | 6 | 8 | 3 |
+| llm-dev | 22 | 8 | 0 | 0 | 0 | 14 | 14 | 5 |
 | platform-meta | 15 | 7 | 0 | 0 | 0 | 8 | 7 | 7 |
 | postgresql | 216 | 14 | 8 | 0 | 0 | 194 | 140 | 30 |
-| **合计** | **649** | **105** | **49** | **38** | **17** | **440** | **415** | **206** |
+| **合计** | **671** | **113** | **49** | **38** | **17** | **454** | **415** | **206** |
 
 ## 排除清单
 
 下面四桶逐篇列出。契约测试守着两件事：清单里的路径不许悬空；审校记录的原文不许落在清单里。
 
-### 桶 1 非内容（111 篇）
+### 桶 1 非内容（113 篇）
 
 
 #### 站点目录页（66 篇）
@@ -116,11 +117,13 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 - `docs/source-tracks/linux/L4-networking/_index.md`
 - `docs/source-tracks/linux/L5-filesystem/_index.md`
 - `docs/source-tracks/linux/_index.md`
-- `docs/source-tracks/llm-dev/L1-model-runtime/_index.md`
-- `docs/source-tracks/llm-dev/L2-prompt-context/_index.md`
-- `docs/source-tracks/llm-dev/L3-rag/_index.md`
-- `docs/source-tracks/llm-dev/L5-eval-and-cost/_index.md`
-- `docs/source-tracks/llm-dev/L4-agent-serving/_index.md`
+- `docs/source-tracks/llm-dev/L1-dev-environment/_index.md`
+- `docs/source-tracks/llm-dev/L2-model-runtime/_index.md`
+- `docs/source-tracks/llm-dev/L3-prompt-context/_index.md`
+- `docs/source-tracks/llm-dev/L4-rag/_index.md`
+- `docs/source-tracks/llm-dev/L5-agent-serving/_index.md`
+- `docs/source-tracks/llm-dev/L6-eval-and-cost/_index.md`
+- `docs/source-tracks/llm-dev/L7-app-development/_index.md`
 - `docs/source-tracks/llm-dev/_index.md`
 - `docs/source-tracks/platform-meta/L1-platform-overview/_index.md`
 - `docs/source-tracks/platform-meta/L2-content-model/_index.md`

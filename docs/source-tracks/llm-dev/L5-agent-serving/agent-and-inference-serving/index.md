@@ -9,9 +9,9 @@ description: "模型不执行任何东西，它只会写下一份结构化的调
 
 > 本文是「大模型开发」赛道的第四篇。同赛道前后文：
 >
-> - [一次 API 调用里发生了什么：从分词到采样的完整链路](../../L1-model-runtime/llm-request-lifecycle/index.md)
-> - [提示词与上下文工程：把需求变成模型能稳定执行的任务](../../L2-prompt-context/prompt-and-context-engineering/index.md)
-> - [检索增强实战：分块、嵌入、重排，与「检索到什么就答什么」](../../L3-rag/rag-in-practice/index.md)
+> - [一次 API 调用里发生了什么：从分词到采样的完整链路](../../L2-model-runtime/llm-request-lifecycle/index.md)
+> - [提示词与上下文工程：把需求变成模型能稳定执行的任务](../../L3-prompt-context/prompt-and-context-engineering/index.md)
+> - [检索增强实战：分块、嵌入、重排，与「检索到什么就答什么」](../../L4-rag/rag-in-practice/index.md)
 
 Agent 是大模型工程里最容易被高估的一环。
 
@@ -358,9 +358,9 @@ num_gpu_blocks = floor((显存 × gpu_memory_utilization − 权重占用) / 每
 
 本文讲的是**模型之外的那一半**。它没讲：
 
-- 一次调用内部的分词、采样与计费 → [第一篇](../../L1-model-runtime/llm-request-lifecycle/index.md)
-- 提示怎么写、上下文怎么排、缓存怎么命中 → [第二篇](../../L2-prompt-context/prompt-and-context-engineering/index.md)
-- 私有知识怎么进来 → [第三篇](../../L3-rag/rag-in-practice/index.md)
+- 一次调用内部的分词、采样与计费 → [第一篇](../../L2-model-runtime/llm-request-lifecycle/index.md)
+- 提示怎么写、上下文怎么排、缓存怎么命中 → [第二篇](../../L3-prompt-context/prompt-and-context-engineering/index.md)
+- 私有知识怎么进来 → [第三篇](../../L4-rag/rag-in-practice/index.md)
 
 六条带走的：
 
@@ -394,4 +394,4 @@ num_gpu_blocks = floor((显存 × gpu_memory_utilization − 权重占用) / 每
 | vLLM 的启动参数、连续批处理、PagedAttention、前缀缓存、量化 | [vLLM 官方文档](https://docs.vllm.ai/en/latest/) |
 | vLLM 的 Prometheus 指标与 KV cache 块池计算 | 同上（Serving metrics / Architecture 章节） |
 | 批处理的价格折扣与 24 小时处理窗口 | [Anthropic — Message Batches](https://platform.claude.com/docs/en/build-with-claude/batch-processing) |
-| 提示词与上下文预算、前缀缓存的客户端布局 | 站内 [《提示词与上下文工程》](../../L2-prompt-context/prompt-and-context-engineering/index.md) |
+| 提示词与上下文预算、前缀缓存的客户端布局 | 站内 [《提示词与上下文工程》](../../L3-prompt-context/prompt-and-context-engineering/index.md) |

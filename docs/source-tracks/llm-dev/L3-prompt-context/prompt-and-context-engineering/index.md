@@ -9,9 +9,9 @@ description: "提示词是模型运行时里你唯一能完全控制的那一段
 
 > 本文是「大模型开发」赛道的第二篇。同赛道前后文：
 >
-> - [一次 API 调用里发生了什么：从分词到采样的完整链路](../../L1-model-runtime/llm-request-lifecycle/index.md)
-> - [检索增强实战：分块、嵌入、重排，与「检索到什么就答什么」](../../L3-rag/rag-in-practice/index.md)
-> - [Agent、工具调用与推理服务：把能跑的东西变成能上线的服务](../../L4-agent-serving/agent-and-inference-serving/index.md)
+> - [一次 API 调用里发生了什么：从分词到采样的完整链路](../../L2-model-runtime/llm-request-lifecycle/index.md)
+> - [检索增强实战：分块、嵌入、重排，与「检索到什么就答什么」](../../L4-rag/rag-in-practice/index.md)
+> - [Agent、工具调用与推理服务：把能跑的东西变成能上线的服务](../../L5-agent-serving/agent-and-inference-serving/index.md)
 
 上一篇文章讲了一次调用内部发生什么。结论里有一句需要接着往下走：**模型侧的参数正在被
 收走**——新一代模型拒绝 `temperature` / `top_p`，行为控制回到提示与 effort 上。
@@ -329,9 +329,9 @@ Anthropic 在 2025-09-29 的公告里给了自报数据：context editing 单独
 
 本文讲的是**你能控制的那一段**。它没讲：
 
-- 私有知识怎么进来 → [检索增强](../../L3-rag/rag-in-practice/index.md)
-- 模型怎么拿到工具的权限 → [Agent 与工具调用](../../L4-agent-serving/agent-and-inference-serving/index.md)
-- 一次调用内部的分词、采样与计费 → [第一篇](../../L1-model-runtime/llm-request-lifecycle/index.md)
+- 私有知识怎么进来 → [检索增强](../../L4-rag/rag-in-practice/index.md)
+- 模型怎么拿到工具的权限 → [Agent 与工具调用](../../L5-agent-serving/agent-and-inference-serving/index.md)
+- 一次调用内部的分词、采样与计费 → [第一篇](../../L2-model-runtime/llm-request-lifecycle/index.md)
 
 四条带走的：
 

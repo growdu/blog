@@ -10,9 +10,9 @@ description: "召回率不是玄学，它是一个能被测量的工程问题。
 > 本文是「大模型开发」赛道 L3 的进阶篇。同阶段与同赛道前后文：
 >
 > - [检索增强实战：分块、嵌入、重排，与「检索到什么就答什么」](../rag-in-practice/index.md)
-> - [提示即代码：版本、评测集与回归门禁](../../L2-prompt-context/prompt-as-code/index.md)
-> - [Agent、工具调用与推理服务：把能跑的东西变成能上线的服务](../../L4-agent-serving/agent-and-inference-serving/index.md)
-> - [给大模型系统做评测：离线评测集、判官与回归](../../L5-eval-and-cost/eval-harness/index.md)
+> - [提示即代码：版本、评测集与回归门禁](../../L3-prompt-context/prompt-as-code/index.md)
+> - [Agent、工具调用与推理服务：把能跑的东西变成能上线的服务](../../L5-agent-serving/agent-and-inference-serving/index.md)
+> - [给大模型系统做评测：离线评测集、判官与回归](../../L6-eval-and-cost/eval-harness/index.md)
 > - 站内 [《pgvector 深度解析》](../../../postgresql/L8-extensions-perf/pgvector-deep-dive/index.md)
 
 上一篇说过一句狠话：**RAG 失败最常见的动作是「换个嵌入模型试试」，而真正该先做的是
@@ -285,9 +285,9 @@ IVFFlat 有对应的 `ivfflat.iterative_scan` 与 `ivfflat.max_probes`。
 本文讲的是**检索侧**。它没讲：
 
 - 生成侧怎么保证「检索到什么就答什么」 → [检索增强实战](../rag-in-practice/index.md)
-- 评测集的方法论（判官、指标、门禁） → [评测体系](../../L5-eval-and-cost/eval-harness/index.md)
+- 评测集的方法论（判官、指标、门禁） → [评测体系](../../L6-eval-and-cost/eval-harness/index.md)
 - 向量库怎么建、类型怎么选 → [《pgvector 深度解析》](../../../postgresql/L8-extensions-perf/pgvector-deep-dive/index.md)
-- 提示与检索片段怎么排 → [提示词与上下文工程](../../L2-prompt-context/prompt-and-context-engineering/index.md)
+- 提示与检索片段怎么排 → [提示词与上下文工程](../../L3-prompt-context/prompt-and-context-engineering/index.md)
 
 八条带走的：
 

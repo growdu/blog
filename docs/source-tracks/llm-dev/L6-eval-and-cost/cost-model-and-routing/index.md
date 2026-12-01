@@ -10,10 +10,10 @@ description: "成本不是一个数，是一条链：单次调用的输入/输�
 > 本文是「大模型开发」赛道 L5 的进阶篇。同阶段与同赛道前后文：
 >
 > - [给大模型系统做评测：离线评测集、判官与回归](../eval-harness/index.md)
-> - [一次 API 调用里发生了什么：从分词到采样的完整链路](../../L1-model-runtime/llm-request-lifecycle/index.md)
-> - [提示词与上下文工程：把需求变成模型能稳定执行的任务](../../L2-prompt-context/prompt-and-context-engineering/index.md)
-> - [模型选型与微调：什么时候该自己训一个模型](../../L1-model-runtime/model-selection-and-fine-tuning/index.md)
-> - [Agent、工具调用与推理服务：把能跑的东西变成能上线的服务](../../L4-agent-serving/agent-and-inference-serving/index.md)
+> - [一次 API 调用里发生了什么：从分词到采样的完整链路](../../L2-model-runtime/llm-request-lifecycle/index.md)
+> - [提示词与上下文工程：把需求变成模型能稳定执行的任务](../../L3-prompt-context/prompt-and-context-engineering/index.md)
+> - [模型选型与微调：什么时候该自己训一个模型](../../L2-model-runtime/model-selection-and-fine-tuning/index.md)
+> - [Agent、工具调用与推理服务：把能跑的东西变成能上线的服务](../../L5-agent-serving/agent-and-inference-serving/index.md)
 
 上一篇讲的是「怎么证明它变好了」。这一篇讲另一半：**它变好了，值多少钱。**
 
@@ -347,9 +347,9 @@ c / p  <  C / P     ⟺     p > (c × P) / C
 本文讲的是**成本**。它没讲：
 
 - 评测集与门禁怎么建 → [评测体系](../eval-harness/index.md)
-- 上下文怎么排、缓存怎么命中 → [提示词与上下文工程](../../L2-prompt-context/prompt-and-context-engineering/index.md)
-- 模型怎么选 → [模型选型与微调](../../L1-model-runtime/model-selection-and-fine-tuning/index.md)
-- 推理服务怎么自建 → [推理服务](../../L4-agent-serving/agent-and-inference-serving/index.md)
+- 上下文怎么排、缓存怎么命中 → [提示词与上下文工程](../../L3-prompt-context/prompt-and-context-engineering/index.md)
+- 模型怎么选 → [模型选型与微调](../../L2-model-runtime/model-selection-and-fine-tuning/index.md)
+- 推理服务怎么自建 → [推理服务](../../L5-agent-serving/agent-and-inference-serving/index.md)
 
 八条带走的：
 
@@ -391,7 +391,7 @@ c / p  <  C / P     ⟺     p > (c × P) / C
 | 推理 token 计入输出、`max_tokens` 是总输出上限 | [Anthropic — Tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview) |
 | OpenAI 的缓存门槛（1024 token、128 token 步进）、缓存价倍率、`prompt_cache_key` 与保留时长 | [OpenAI — Prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching) |
 | 推理模型需移除采样参数、`usage` 字段 | [OpenAI — Reasoning 指南](https://developers.openai.com/api/docs/guides/reasoning) |
-| 站内《提示词与上下文工程》《Agent、工具调用与推理服务》 | 站内 [L2 起步篇](../../L2-prompt-context/prompt-and-context-engineering/index.md)、[L4 起步篇](../../L4-agent-serving/agent-and-inference-serving/index.md) |
+| 站内《提示词与上下文工程》《Agent、工具调用与推理服务》 | 站内 [L2 起步篇](../../L3-prompt-context/prompt-and-context-engineering/index.md)、[L4 起步篇](../../L5-agent-serving/agent-and-inference-serving/index.md) |
 
 > 注：文中引用的**倍率与回本点是结构性的、不会变**；**具体价格数字随厂商调整**，
 > 文中提到的 Haiku 5.5 定价只是 2026-12-01 核对时点的事实，做预算时请以官方定价页

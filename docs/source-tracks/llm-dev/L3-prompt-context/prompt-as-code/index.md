@@ -10,10 +10,10 @@ description: "提示词一旦上线，它就是代码：有版本、有 diff、�
 > 本文是「大模型开发」赛道 L2 的进阶篇。同阶段与同赛道前后文：
 >
 > - [提示词与上下文工程：把需求变成模型能稳定执行的任务](../prompt-and-context-engineering/index.md)
-> - [一次 API 调用里发生了什么：从分词到采样的完整链路](../../L1-model-runtime/llm-request-lifecycle/index.md)
-> - [模型选型与微调：什么时候该自己训一个模型](../../L1-model-runtime/model-selection-and-fine-tuning/index.md)
-> - [检索增强实战：分块、嵌入、重排，与「检索到什么就答什么」](../../L3-rag/rag-in-practice/index.md)
-> - [给大模型系统做评测：离线评测集、判官与回归](../../L5-eval-and-cost/eval-harness/index.md)
+> - [一次 API 调用里发生了什么：从分词到采样的完整链路](../../L2-model-runtime/llm-request-lifecycle/index.md)
+> - [模型选型与微调：什么时候该自己训一个模型](../../L2-model-runtime/model-selection-and-fine-tuning/index.md)
+> - [检索增强实战：分块、嵌入、重排，与「检索到什么就答什么」](../../L4-rag/rag-in-practice/index.md)
+> - [给大模型系统做评测：离线评测集、判官与回归](../../L6-eval-and-cost/eval-harness/index.md)
 
 上一篇的结尾留了一句话：**提示是代码，评测集是它的单元测试。**
 
@@ -271,10 +271,10 @@ system_prompt_version: v7
 
 本文讲的是**提示的工程化**。它没讲：
 
-- 评测集具体怎么建、判官怎么用 → [评测体系](../../L5-eval-and-cost/eval-harness/index.md)
+- 评测集具体怎么建、判官怎么用 → [评测体系](../../L6-eval-and-cost/eval-harness/index.md)
 - 提示本身怎么写 → [提示词与上下文工程](../prompt-and-context-engineering/index.md)
 - 上下文预算与缓存命中 → [提示词与上下文工程](../prompt-and-context-engineering/index.md)
-- 上线后怎么观测 → [Agent 的可观测与护栏](../../L4-agent-serving/agent-observability-and-guardrails/index.md)
+- 上线后怎么观测 → [Agent 的可观测与护栏](../../L5-agent-serving/agent-observability-and-guardrails/index.md)
 
 七条带走的：
 

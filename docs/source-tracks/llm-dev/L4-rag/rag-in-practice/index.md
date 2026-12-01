@@ -9,9 +9,9 @@ description: "RAG 是工程里最容易被做成玄学的一环。本文把检�
 
 > 本文是「大模型开发」赛道的第三篇。同赛道前后文：
 >
-> - [一次 API 调用里发生了什么：从分词到采样的完整链路](../../L1-model-runtime/llm-request-lifecycle/index.md)
-> - [提示词与上下文工程：把需求变成模型能稳定执行的任务](../../L2-prompt-context/prompt-and-context-engineering/index.md)
-> - [Agent、工具调用与推理服务：把能跑的东西变成能上线的服务](../../L4-agent-serving/agent-and-inference-serving/index.md)
+> - [一次 API 调用里发生了什么：从分词到采样的完整链路](../../L2-model-runtime/llm-request-lifecycle/index.md)
+> - [提示词与上下文工程：把需求变成模型能稳定执行的任务](../../L3-prompt-context/prompt-and-context-engineering/index.md)
+> - [Agent、工具调用与推理服务：把能跑的东西变成能上线的服务](../../L5-agent-serving/agent-and-inference-serving/index.md)
 
 RAG 是大模型工程里最容易被做成**玄学**的一环。
 
@@ -338,8 +338,8 @@ BM25 top-N  ┐
 
 本文讲的是「检索 + 接地」这条线。它没讲：
 
-- 提示怎么写、上下文怎么排 → [提示词与上下文工程](../../L2-prompt-context/prompt-and-context-engineering/index.md)
-- 模型怎么调用外部能力 → [Agent 与工具调用](../../L4-agent-serving/agent-and-inference-serving/index.md)
+- 提示怎么写、上下文怎么排 → [提示词与上下文工程](../../L3-prompt-context/prompt-and-context-engineering/index.md)
+- 模型怎么调用外部能力 → [Agent 与工具调用](../../L5-agent-serving/agent-and-inference-serving/index.md)
 - 向量库怎么建、索引怎么选 → [《pgvector 深度解析》](../../../postgresql/L8-extensions-perf/pgvector-deep-dive/index.md)
 
 五条带走的：

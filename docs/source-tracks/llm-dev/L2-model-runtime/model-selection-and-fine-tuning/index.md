@@ -10,10 +10,10 @@ description: "什么时候该换模型、什么时候该自己训一个模型？
 > 本文是「大模型开发」赛道 L1 的进阶篇。同阶段与同赛道前后文：
 >
 > - [一次 API 调用里发生了什么：从分词到采样的完整链路](../llm-request-lifecycle/index.md)
-> - [提示即代码：版本、评测集与回归门禁](../../L2-prompt-context/prompt-as-code/index.md)
-> - [检索增强实战：分块、嵌入、重排，与「检索到什么就答什么」](../../L3-rag/rag-in-practice/index.md)
-> - [Agent、工具调用与推理服务：把能跑的东西变成能上线的服务](../../L4-agent-serving/agent-and-inference-serving/index.md)
-> - [给大模型系统做评测：离线评测集、判官与回归](../../L5-eval-and-cost/eval-harness/index.md)
+> - [提示即代码：版本、评测集与回归门禁](../../L3-prompt-context/prompt-as-code/index.md)
+> - [检索增强实战：分块、嵌入、重排，与「检索到什么就答什么」](../../L4-rag/rag-in-practice/index.md)
+> - [Agent、工具调用与推理服务：把能跑的东西变成能上线的服务](../../L5-agent-serving/agent-and-inference-serving/index.md)
+> - [给大模型系统做评测：离线评测集、判官与回归](../../L6-eval-and-cost/eval-harness/index.md)
 
 第一篇讲的是「一次调用内部发生了什么」，其中留了一个问题没展开：**模型的能力边界在哪，
 什么时候该换模型而不是换提示。**
@@ -259,10 +259,10 @@ QLoRA 在 LoRA 之上多做一步：**把冻结的底座权重量化到 4 bit（
 
 本文讲的是**换模型与训模型这两件事**。它没讲：
 
-- 提示怎么写、怎么版本化 → [提示即代码](../../L2-prompt-context/prompt-as-code/index.md)
-- 私有知识怎么接进来 → [检索增强](../../L3-rag/rag-in-practice/index.md)
-- 自建模型时的旋钮 → [推理服务](../../L4-agent-serving/agent-and-inference-serving/index.md)
-- 怎么证明「变好了」 → [评测体系](../../L5-eval-and-cost/eval-harness/index.md)
+- 提示怎么写、怎么版本化 → [提示即代码](../../L3-prompt-context/prompt-as-code/index.md)
+- 私有知识怎么接进来 → [检索增强](../../L4-rag/rag-in-practice/index.md)
+- 自建模型时的旋钮 → [推理服务](../../L5-agent-serving/agent-and-inference-serving/index.md)
+- 怎么证明「变好了」 → [评测体系](../../L6-eval-and-cost/eval-harness/index.md)
 
 六条带走的：
 

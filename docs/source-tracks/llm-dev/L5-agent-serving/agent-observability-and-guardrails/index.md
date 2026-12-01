@@ -10,9 +10,9 @@ description: "Agent 的失败不报错：它绕路、多花钱、悄悄答错。
 > 本文是「大模型开发」赛道 L4 的进阶篇。同阶段与同赛道前后文：
 >
 > - [Agent、工具调用与推理服务：把能跑的东西变成能上线的服务](../agent-and-inference-serving/index.md)
-> - [给大模型系统做评测：离线评测集、判官与回归](../../L5-eval-and-cost/eval-harness/index.md)
-> - [提示即代码：版本、评测集与回归门禁](../../L2-prompt-context/prompt-as-code/index.md)
-> - [检索增强实战：分块、嵌入、重排，与「检索到什么就答什么」](../../L3-rag/rag-in-practice/index.md)
+> - [给大模型系统做评测：离线评测集、判官与回归](../../L6-eval-and-cost/eval-harness/index.md)
+> - [提示即代码：版本、评测集与回归门禁](../../L3-prompt-context/prompt-as-code/index.md)
+> - [检索增强实战：分块、嵌入、重排，与「检索到什么就答什么」](../../L4-rag/rag-in-practice/index.md)
 
 上一篇讲完「怎么把 Agent 跑起来」，留了一句没展开的话：**Agent 是最难测的一类系统。**
 
@@ -266,8 +266,8 @@ Anthropic 的 Agent 评测那篇把评测分成两类，各管一件事：
 本文讲的是**跑起来之后**。它没讲：
 
 - 工具协议本身、权限模型 → [Agent、工具调用与推理服务](../agent-and-inference-serving/index.md)
-- 评测集怎么建、判官怎么用 → [评测体系](../../L5-eval-and-cost/eval-harness/index.md)
-- 提示怎么版本化与回归 → [提示即代码](../../L2-prompt-context/prompt-as-code/index.md)
+- 评测集怎么建、判官怎么用 → [评测体系](../../L6-eval-and-cost/eval-harness/index.md)
+- 提示怎么版本化与回归 → [提示即代码](../../L3-prompt-context/prompt-as-code/index.md)
 - 自建推理服务的旋钮 → [推理服务](../agent-and-inference-serving/index.md)
 
 七条带走的：

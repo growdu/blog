@@ -1,7 +1,7 @@
 {
   "version": 2,
   "updated": "2026-12-01",
-  "note": "学习路径的分类规则表。**这里是人工策展的部分**，tools/build-learning-path.py 按它把每篇文章落到「赛道 + 阶段」。改这个文件就能改路径，不用改代码。\n\n规则从上往下第一条命中即生效；track_match 决定文章属于哪条赛道，stages[].match 决定落在哪个阶段。\n\n**每篇文章都该有一条自己的规则**：fallback_stage 只是防崩溃的兜底（没有专属规则的文章会落进去），守卫测试 tests/test_learning_path.py 钉住它是空的 —— 加了新文章，就得给它写规则。\n\n2026-11-26：物理目录重排成学习路径的镜像之后，**每个阶段恰好一条 path_prefix 规则**（阶段目录就是规则的地址）。新增阶段就是新增一个目录 + 加一条规则；往已有阶段里加文章，一行规则都不用改。\n\n`platform-meta/`（平台元数据赛道：讲这个站本身怎么造）从「临时挂在博客与自媒体下」升为**独立的第 11 条赛道**，6 个系列各自是一个阶段。\n\n可用的匹配键：path_prefix（前缀）、path_regex（正则）、path_exact（全等）、category（分类）、tag（标签）、title_contains（标题含）、any / all（组合）、catch_all（无条件，只能写在最后一个阶段）。\n\n2026-12-01：新增 `llm-dev`（大模型开发）赛道，排在 `ai-tools` 之后，是第 12 条赛道。4 个阶段各一篇起步文：模型运行时、提示与上下文、检索增强、Agent 与推理服务。\n\n2026-12-01（第二次）：`llm-dev` 加第 5 个阶段 `L5-eval-and-cost`（评测与成本），每个阶段补一篇进阶文 —— 赛道从 4 阶段 4 篇扩到 5 阶段 10 篇，全站阶段数 52 → 53。",
+  "note": "学习路径的分类规则表。**这里是人工策展的部分**，tools/build-learning-path.py 按它把每篇文章落到「赛道 + 阶段」。改这个文件就能改路径，不用改代码。\n\n规则从上往下第一条命中即生效；track_match 决定文章属于哪条赛道，stages[].match 决定落在哪个阶段。\n\n**每篇文章都该有一条自己的规则**：fallback_stage 只是防崩溃的兜底（没有专属规则的文章会落进去），守卫测试 tests/test_learning_path.py 钉住它是空的 —— 加了新文章，就得给它写规则。\n\n2026-11-26：物理目录重排成学习路径的镜像之后，**每个阶段恰好一条 path_prefix 规则**（阶段目录就是规则的地址）。新增阶段就是新增一个目录 + 加一条规则；往已有阶段里加文章，一行规则都不用改。\n\n`platform-meta/`（平台元数据赛道：讲这个站本身怎么造）从「临时挂在博客与自媒体下」升为**独立的第 11 条赛道**，6 个系列各自是一个阶段。\n\n可用的匹配键：path_prefix（前缀）、path_regex（正则）、path_exact（全等）、category（分类）、tag（标签）、title_contains（标题含）、any / all（组合）、catch_all（无条件，只能写在最后一个阶段）。\n\n2026-12-01：新增 `llm-dev`（大模型开发）赛道，排在 `ai-tools` 之后，是第 12 条赛道。4 个阶段各一篇起步文：模型运行时、提示与上下文、检索增强、Agent 与推理服务。\n\n2026-12-01（第二次）：`llm-dev` 加第 5 个阶段 `L5-eval-and-cost`（评测与成本），每个阶段补一篇进阶文 —— 赛道从 4 阶段 4 篇扩到 5 阶段 10 篇，全站阶段数 52 → 53。\n\n2026-12-01（第三次）：`llm-dev` 插到 7 个阶段 —— 新增 `L1-dev-environment`（开发环境与本地推理）与 `L7-app-development`（应用开发与交付），原 L1~L5 顺延为 L2~L6。新阶段各配起步文 + 进阶文，赛道从 5 阶段 10 篇扩到 7 阶段 14 篇，全站阶段数 53 → 55。**重编号改了 10 篇文章的路径**，`data/redirects.json` 里补了对应的 permalink 重定向，旧链接不会 404。",
   "tracks": [
     {
       "id": "postgresql",
@@ -477,9 +477,9 @@
       "id": "llm-dev",
       "title": "大模型开发",
       "icon": "fas fa-brain",
-      "summary": "把大模型做成一个能上线的系统：能力边界、提示与上下文、检索增强、Agent 与推理服务、评测与成本",
+      "summary": "把大模型做成一个能上线的系统：开发环境、模型运行时、提示与上下文、检索增强、Agent 与推理服务、评测与成本、应用开发",
       "audience": "想把大模型接进产品的人。默认你会写代码，没系统做过模型工程。",
-      "goal": "走完这条线，你知道一次调用内部发生了什么，能写出稳定的提示与检索流程，也能把一个能跑的 Agent 变成敢上线的服务——并且知道它到底变好了没有、这一整套要花多少钱。",
+      "goal": "走完这条线，你知道环境怎么搭、一次调用内部发生了什么，能写出稳定的提示与检索流程，也能把一个能跑的 Agent 变成敢上线的服务——并且知道它到底变好了没有、这一整套要花多少钱、最后怎么接进真实产品交付出去。",
       "track_match": [
         {
           "path_prefix": "source-tracks/llm-dev/"
@@ -489,56 +489,78 @@
       "stages": [
         {
           "id": "L1",
-          "dir": "L1-model-runtime",
-          "title": "模型运行时与能力边界",
-          "goal": "先搞清楚一次调用内部发生了什么，以及模型的天花板在哪 —— 分清该调提示、该换模型、还是该换架构。",
+          "dir": "L1-dev-environment",
+          "title": "开发环境与本地推理",
+          "goal": "先把环境跑起来：依赖与密钥怎么管、本地模型怎么跑、第一次请求怎么发出去，以及每个平台的坑分别在哪。",
           "match": [
             {
-              "path_prefix": "source-tracks/llm-dev/L1-model-runtime/"
+              "path_prefix": "source-tracks/llm-dev/L1-dev-environment/"
             }
           ]
         },
         {
           "id": "L2",
-          "dir": "L2-prompt-context",
-          "title": "提示词与上下文工程",
-          "goal": "把需求变成模型能稳定执行的任务：提示的结构、输出契约、上下文预算与前缀缓存。",
+          "dir": "L2-model-runtime",
+          "title": "模型运行时与能力边界",
+          "goal": "先搞清楚一次调用内部发生了什么，以及模型的天花板在哪 —— 分清该调提示、该换模型、还是该换架构。",
           "match": [
             {
-              "path_prefix": "source-tracks/llm-dev/L2-prompt-context/"
+              "path_prefix": "source-tracks/llm-dev/L2-model-runtime/"
             }
           ]
         },
         {
           "id": "L3",
-          "dir": "L3-rag",
-          "title": "检索增强与向量",
-          "goal": "把私有知识接进模型：切块、嵌入、召回、重排，以及「检索到什么就答什么」这条硬约束。",
+          "dir": "L3-prompt-context",
+          "title": "提示词与上下文工程",
+          "goal": "把需求变成模型能稳定执行的任务：提示的结构、输出契约、上下文预算与前缀缓存。",
           "match": [
             {
-              "path_prefix": "source-tracks/llm-dev/L3-rag/"
+              "path_prefix": "source-tracks/llm-dev/L3-prompt-context/"
             }
           ]
         },
         {
           "id": "L4",
-          "dir": "L4-agent-serving",
-          "title": "Agent、工具调用与推理服务",
-          "goal": "从能跑到上线：工具调用的协议与权限、编排的三个上限、推理服务的旋钮与观测。",
+          "dir": "L4-rag",
+          "title": "检索增强与向量",
+          "goal": "把私有知识接进模型：切块、嵌入、召回、重排，以及「检索到什么就答什么」这条硬约束。",
           "match": [
             {
-              "path_prefix": "source-tracks/llm-dev/L4-agent-serving/"
+              "path_prefix": "source-tracks/llm-dev/L4-rag/"
             }
           ]
         },
         {
           "id": "L5",
-          "dir": "L5-eval-and-cost",
+          "dir": "L5-agent-serving",
+          "title": "Agent、工具调用与推理服务",
+          "goal": "从能跑到上线：工具调用的协议与权限、编排的三个上限、推理服务的旋钮与观测。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/llm-dev/L5-agent-serving/"
+            }
+          ]
+        },
+        {
+          "id": "L6",
+          "dir": "L6-eval-and-cost",
           "title": "评测与成本",
           "goal": "怎么证明它变好了、算清每一分钱：离线评测集与回归门禁、token 成本模型、模型分流与批处理。",
           "match": [
             {
-              "path_prefix": "source-tracks/llm-dev/L5-eval-and-cost/"
+              "path_prefix": "source-tracks/llm-dev/L6-eval-and-cost/"
+            }
+          ]
+        },
+        {
+          "id": "L7",
+          "dir": "L7-app-development",
+          "title": "应用开发与交付",
+          "goal": "把模型接进真实产品：后端怎么封装、流式怎么落到界面、会话怎么存、上线后怎么运维。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/llm-dev/L7-app-development/"
             }
           ]
         }
