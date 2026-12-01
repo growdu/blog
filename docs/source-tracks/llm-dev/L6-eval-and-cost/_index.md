@@ -19,3 +19,4 @@ tags:
 
 - [给大模型系统做评测：离线评测集、判官与回归](./eval-harness/index.md) —— 起步文
 - [算清大模型的账：token 成本、单位经济学与模型分流](./cost-model-and-routing/index.md) —— 进阶文
+- [数据飞轮：从生产日志到可回归的评测集](./data-flywheel/index.md) —— 深挖文

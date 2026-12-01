@@ -20,3 +20,4 @@ tags:
 
 - [应用开发入门：把模型接进你的后端](./backend-integration/index.md) —— 起步文
 - [生产化：流式、会话存储与多租户](./production-hardening/index.md) —— 进阶文
+- [提示注入纵深防御：从威胁模型到六层防线](./prompt-injection-defense/index.md) —— 深挖文

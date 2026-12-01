@@ -1,6 +1,6 @@
 ---
 title: "大模型开发"
-description: "把大模型做成一个能上线的系统：开发环境、模型运行时、提示与上下文、检索增强、Agent 与推理服务、评测与成本、应用开发。"
+description: "把大模型做成一个能上线的系统：开发环境、模型运行时、提示与上下文、检索增强、Agent 与推理服务、评测与成本、应用开发、多模态与实时交互。"
 cascade:
   categories:
     - 大模型开发
@@ -10,7 +10,7 @@ tags:
 
 # 大模型开发
 
-把大模型做成一个能上线的系统：开发环境、模型运行时、提示与上下文、检索增强、Agent 与推理服务、评测与成本、应用开发。
+把大模型做成一个能上线的系统：开发环境、模型运行时、提示与上下文、检索增强、Agent 与推理服务、评测与成本、应用开发、多模态与实时交互。
 
 这条线讲的是**工程**：怎么把一个大模型接进系统，让它稳定干活、算清成本，上线之后还能观测。
 
@@ -26,9 +26,11 @@ tags:
 - [Agent、工具调用与推理服务](./L5-agent-serving/_index.md) —— 从能跑到上线：编排、防护、观测与成本
 - [评测与成本](./L6-eval-and-cost/_index.md) —— 怎么证明它变好了，以及这要花多少钱
 - [应用开发与交付](./L7-app-development/_index.md) —— 怎么把它接进真实产品交付给用户
+- [多模态与实时交互](./L8-multimodal/_index.md) —— 图像、文档、音频怎么送进去，语音与实时对话怎么接
 
-每个阶段两篇：**起步文**讲清这一层是什么、怎么用；**进阶文**讲这一层在生产里会
-遇到什么、以及拿什么抓手解决。
+每个阶段**至少两篇**：**起步文**讲清这一层是什么、怎么用；**进阶文**讲这一层在生产里会
+遇到什么、以及拿什么抓手解决。部分阶段还有**第三篇深挖文**，专挑这一层里最容易做错
+的地方拆开讲。
 
 ## 本系列文章
 
@@ -51,18 +53,27 @@ tags:
 
 - [检索增强实战：分块、嵌入、重排，与「检索到什么就答什么」](./L4-rag/rag-in-practice/index.md) —— 起步文
 - [检索质量工程：用评测集把召回率拉到九成](./L4-rag/retrieval-quality-engineering/index.md) —— 进阶文
+- [向量库与嵌入模型选型：索引类型、维度、距离与重建](./L4-rag/embedding-and-vector-db/index.md) —— 深挖文
 
 ### L5 Agent、工具调用与推理服务
 
 - [Agent、工具调用与推理服务：把能跑的东西变成能上线的服务](./L5-agent-serving/agent-and-inference-serving/index.md) —— 起步文
 - [Agent 的可观测与护栏：多步任务怎么不跑飞](./L5-agent-serving/agent-observability-and-guardrails/index.md) —— 进阶文
+- [多智能体协作：supervisor、专家并行与 handoff](./L5-agent-serving/multi-agent-collaboration/index.md) —— 深挖文
 
 ### L6 评测与成本
 
 - [给大模型系统做评测：离线评测集、判官与回归](./L6-eval-and-cost/eval-harness/index.md) —— 起步文
 - [算清大模型的账：token 成本、单位经济学与模型分流](./L6-eval-and-cost/cost-model-and-routing/index.md) —— 进阶文
+- [数据飞轮：从生产日志到可回归的评测集](./L6-eval-and-cost/data-flywheel/index.md) —— 深挖文
 
 ### L7 应用开发与交付
 
 - [应用开发入门：把模型接进你的后端](./L7-app-development/backend-integration/index.md) —— 起步文
 - [生产化：流式、会话存储与多租户](./L7-app-development/production-hardening/index.md) —— 进阶文
+- [提示注入纵深防御：从威胁模型到六层防线](./L7-app-development/prompt-injection-defense/index.md) —— 深挖文
+
+### L8 多模态与实时交互
+
+- [多模态输入：图像、文档与音频怎么送进模型](./L8-multimodal/multimodal-input/index.md) —— 起步文
+- [实时交互与语音：Realtime API 与流式音频](./L8-multimodal/realtime-and-voice/index.md) —— 进阶文

@@ -19,3 +19,4 @@ tags:
 
 - [Agent、工具调用与推理服务：把能跑的东西变成能上线的服务](./agent-and-inference-serving/index.md) —— 起步文
 - [Agent 的可观测与护栏：多步任务怎么不跑飞](./agent-observability-and-guardrails/index.md) —— 进阶文
+- [多智能体协作：supervisor、专家并行与 handoff](./multi-agent-collaboration/index.md) —— 深挖文
