@@ -1,5 +1,5 @@
 ---
-description: "一条 Ceph 消息从 send 到对端 handler，经过哪些层、哪些类、哪些函数？按 v22 真实代码逐层拆开：帧格式、类型编号与注册、encode/decode 虚函数设计、收发路径、Dispatcher 与 DispatchQueue 的分工、CephX 与压缩，以及一条 MOSDOp 的完整调用链。"
+description: "一条 Ceph 消息从 send 到对端 handler 经过哪些层？按 v22 源码拆开：帧格式、类型编号与注册、encode/decode 虚函数、收发路径、Dispatcher 与 DispatchQueue 的分工、CephX 与压缩，以及一条 MOSDOp 的完整调用链。"
 ---
 
 # 09 Messenger：消息怎么在机器之间跑

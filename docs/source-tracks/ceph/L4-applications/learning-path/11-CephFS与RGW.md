@@ -1,5 +1,5 @@
 ---
-description: "RADOS 只提供对象、原子写、快照和 omap。CephFS 在上面加了一套目录树、权限、capability 和 MDS 事务日志；RGW 在上面加了一套 S3 协议、桶索引和对象版本。本章按 v22 源码逐层拆开这两套系统：元数据落在哪个池、目录树怎么变成对象、日志怎么保证崩溃一致、MDS 怎么防脑裂，以及 RGW 的进程模型、zone 划分、桶索引事务和一致性分工。"
+description: "RADOS 只提供对象、原子写、快照和 omap。本章按 v22 源码拆开 CephFS 与 RGW 在上面加的两套系统：CephFS 的目录树、权限、capability 与 MDS 事务日志，RGW 的 S3 协议、桶索引与对象版本，以及元数据落在哪个池、日志怎么保证崩溃一致。"
 ---
 
 # 11 CephFS 与 RGW：RADOS 之上加了什么

@@ -1,5 +1,5 @@
 ---
-description: "对象类框架怎么给一个对象加上行为？这一章拆开 cls_hello、cls_cas、cls_rbd 三个真实类，讲清 .so 怎么被装载、方法怎么注册、一次 CALL 怎么进到 OSD 里、事务边界画在哪；再讲 v22 里的新方向——msgr2、crimson、kv/blk、neorados 各自在替换什么。"
+description: "对象类框架怎么给一个对象加上行为？本章拆开 cls_hello、cls_cas、cls_rbd 三个真实类，讲清 .so 怎么被装载、方法怎么注册、一次 CALL 怎么进到 OSD 里、事务边界画在哪；再讲 msgr2、crimson、kv/blk、neorados 各自在替换什么。"
 ---
 
 # 12 objclass / cls 与新架构

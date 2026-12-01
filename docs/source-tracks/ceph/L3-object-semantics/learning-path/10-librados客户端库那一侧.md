@@ -1,5 +1,5 @@
 ---
-description: "一次 rados_write 调用怎么变成一条发往 OSD 的消息、又怎么变成用户手里的返回值？按 v22 的真实代码讲清 librados 的分层：C API 与 C++ API 各自负责什么、RadosClient 与 IoCtxImpl 怎么分工、同步与异步两条路径各自在哪等待、错误码怎么从 OSD 一路回传、超时与重试怎么触发、客户端的 OSDMap 缓存怎么失效重算，以及对象定位为什么不需要问 MON。"
+description: "一次 rados_write 怎么变成发往 OSD 的消息、又怎么变成用户手里的返回值？按 v22 源码讲清 librados 的分层：C API 与 C++ API 各自负责什么、RadosClient 与 IoCtxImpl 怎么分工、同步与异步路径在哪等待、错误码怎么回传、超时重试怎么触发。"
 ---
 
 # 10 librados：客户端库那一侧
