@@ -18,4 +18,5 @@ tags:
 
 ## 本系列文章
 
-- [一次 API 调用里发生了什么：从分词到采样的完整链路](./llm-request-lifecycle/index.md)
+- [一次 API 调用里发生了什么：从分词到采样的完整链路](./llm-request-lifecycle/index.md) —— 起步文
+- [模型选型与微调：什么时候该自己训一个模型](./model-selection-and-fine-tuning/index.md) —— 进阶文

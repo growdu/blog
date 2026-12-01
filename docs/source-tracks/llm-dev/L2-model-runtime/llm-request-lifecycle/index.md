@@ -9,9 +9,9 @@ description: "一次 API 调用不是「问一句、答一句」：它是分词�
 
 > 本文是「大模型开发」赛道的第一篇。同赛道后文：
 >
-> - [提示词与上下文工程：把需求变成模型能稳定执行的任务](../../L2-prompt-context/prompt-and-context-engineering/index.md)
-> - [检索增强实战：分块、嵌入、重排，与「检索到什么就答什么」](../../L3-rag/rag-in-practice/index.md)
-> - [Agent、工具调用与推理服务：把能跑的东西变成能上线的服务](../../L4-agent-serving/agent-and-inference-serving/index.md)
+> - [提示词与上下文工程：把需求变成模型能稳定执行的任务](../../L3-prompt-context/prompt-and-context-engineering/index.md)
+> - [检索增强实战：分块、嵌入、重排，与「检索到什么就答什么」](../../L4-rag/rag-in-practice/index.md)
+> - [Agent、工具调用与推理服务：把能跑的东西变成能上线的服务](../../L5-agent-serving/agent-and-inference-serving/index.md)
 
 做「大模型开发」这行，最容易犯的错是把模型当成一个**黑箱函数**：输入一段文字，
 输出段文字，中间发生了什么不管。
@@ -127,7 +127,7 @@ Anthropic 在定价文档里写得很直白：Claude 4.7 及之后的模型使�
 Transformer 每生成一个 token，都要把之前所有 token 的 Key/Value（**KV cache**）
 读一遍。窗口越大，KV cache 占的显存越多，能同时服务的请求就越少。
 
-在自部署的场景里（见 [Agent、工具调用与推理服务](../../L4-agent-serving/agent-and-inference-serving/index.md)），
+在自部署的场景里（见 [Agent、工具调用与推理服务](../../L5-agent-serving/agent-and-inference-serving/index.md)），
 这是硬约束：vLLM 之类引擎会明确提示你 `--max-model-len` 调大就会挤占 KV cache，
 并发数随之下降。
 
@@ -143,7 +143,7 @@ Transformer 每生成一个 token，都要把之前所有 token 的 Key/Value（
 多轮对话到第 10 轮时，前 9 轮的全文都还在账单里。
 
 这两个问题一个靠**上下文工程**解决（怎么排、怎么压），一个靠**缓存**解决（见
-[提示词与上下文工程](../../L2-prompt-context/prompt-and-context-engineering/index.md)）。
+[提示词与上下文工程](../../L3-prompt-context/prompt-and-context-engineering/index.md)）。
 
 ---
 
@@ -331,7 +331,7 @@ Anthropic 把输入拆成三段，这是它做缓存计费的方式：
 
 所以「加一句『不知道就说不知道』」能降低幻觉率，但**不能消除**它——那是行为约束，
 不是能力补丁。真正的防线在架构上：把事实检索出来放进上下文（见
-[检索增强实战](../../L3-rag/rag-in-practice/index.md)），或者把确定性部分交给代码。
+[检索增强实战](../../L4-rag/rag-in-practice/index.md)），或者把确定性部分交给代码。
 
 ### 7.2 知识有截止日期
 
@@ -371,9 +371,9 @@ Anthropic 把输入拆成三段，这是它做缓存计费的方式：
 
 本文只讲**一次调用内部**。它没讲：
 
-- 提示怎么写、上下文怎么排、缓存怎么命中 → [下一阶段](../../L2-prompt-context/prompt-and-context-engineering/index.md)
-- 私有知识怎么接进来 → [检索增强](../../L3-rag/rag-in-practice/index.md)
-- 自己部署模型时的旋钮与观测 → [推理服务](../../L4-agent-serving/agent-and-inference-serving/index.md)
+- 提示怎么写、上下文怎么排、缓存怎么命中 → [下一阶段](../../L3-prompt-context/prompt-and-context-engineering/index.md)
+- 私有知识怎么接进来 → [检索增强](../../L4-rag/rag-in-practice/index.md)
+- 自己部署模型时的旋钮与观测 → [推理服务](../../L5-agent-serving/agent-and-inference-serving/index.md)
 
 三条带走的：
 
