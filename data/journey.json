@@ -14,7 +14,8 @@
         "engineering/L3",
         "engineering/L4",
         "life/L1",
-        "dpdk/L2"
+        "dpdk/L2",
+        "dpdk/L3"
       ],
       "first_read": [
         {
