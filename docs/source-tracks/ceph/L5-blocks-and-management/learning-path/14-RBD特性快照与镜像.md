@@ -902,8 +902,8 @@ ls -l /tmp/journal.bin
 哪些对象」的操作，都必须先 `block_writes`。开特性、创建快照、回滚快照，
 三者都要阻塞写，原因都是同一个。
 
-下一章从 RBD 往上走一层：Ceph 的**管理面**长什么样。整条路线的章节顺序见
-[Ceph 源码学习之路：一张全景图](../../L1-getting-started/ceph源码学习之路.md)。
+下一章（[15 MGR 管理面：模块、balancer 与观测](15-MGR管理面.md)）
+从 RBD 往上走一层：Ceph 的**管理面**长什么样。
 MGR 是集群的「大脑」——它跑 Python 模块，做 balancer、dashboard、告警、
 编排这些事。
 
@@ -974,5 +974,4 @@ MGR 是集群的「大脑」——它跑 Python 模块，做 balancer、dashboar
   上一章，讲数据路径
 - [08 RADOS 对象语义：omap、快照、xattr、watch/notify](../../L3-object-semantics/learning-path/08-RADOS对象语义.md) —
   RADOS 自己的快照语义，跟 RBD 快照对比着看
-- [Ceph 源码学习之路：一张全景图](../../L1-getting-started/ceph源码学习之路.md) —
-  整条路线的章节顺序
+- [15 MGR 管理面：模块、balancer 与观测](15-MGR管理面.md) — 下一章
