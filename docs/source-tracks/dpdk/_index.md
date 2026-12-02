@@ -1,0 +1,40 @@
+---
+title: "DPDK 源码内核"
+description: "DPDK 源码内核：从编译一棵 DPDK 树，到一次收包从描述符变成 mbuf，再到把转发规则交给网卡。"
+cascade:
+  categories:
+    - DPDK 源码内核
+tags:
+  - DPDK 源码内核
+---
+
+# DPDK 源码内核
+
+DPDK 源码内核：从编译一棵 DPDK 树，到一次收包从描述符变成 mbuf，再到把转发规则交给网卡。
+
+这条线讲的是**源码**：DPDK 的每一层到底在做什么、为什么这么设计、性能损耗落在哪。
+
+和站上另一条 [数据面：DPDK · VPP](../dataplane/_index.md) 赛道**分工不同**：
+那条线是**环境与项目实践**（怎么搭环境、怎么用 VPP、fastgtpu 怎么落地）；
+这条线是**源码内核**——按 DPDK 27.03 的真实代码逐层拆，不讲怎么用工具，
+讲**它为什么长成这样**。
+
+> **本线的版本坐标**：所有行号锚定 `/Users/growduduan/cwork/dpdk`，
+> `VERSION` = `27.03.0-rc0`（`git describe` = `v26.11-1-gddb3b0c47d`）。
+> 27.03 相对 26.11 没有任何代码变更，所以锚点同时适用于 26.11。
+> **但不要拿它去对 18.11/19.11 的老文章** —— 那里面的 KNI、`rte_eal_args_parse`、
+> `rte_mbuf_core` 在当前这棵树上都已经不存在了。
+
+## 阶段
+
+- [环境与起步](./L1-getting-started/_index.md) —— 先把这棵树编译起来，把内存模型搞清楚
+
+每个阶段的章都是**策展章**：一条主线、一个真实问题，**每一段都给出 DPDK 27.03 源码里的
+函数名与文件行号**，读完能直接跳到代码里对应的地方。
+
+## 本系列文章
+
+### L1 环境与起步
+
+- [编译与代码地图](./L1-getting-started/learning-path/01-编译与代码地图.md) —— 起步文
+- [巨页、memzone 与内存模型](./L1-getting-started/learning-path/02-巨页与内存模型.md) —— 进阶文

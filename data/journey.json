@@ -40,7 +40,8 @@
         "dataplane/L1",
         "dataplane/L2",
         "dataplane/L3",
-        "dataplane/L4"
+        "dataplane/L4",
+        "dpdk/L1"
       ],
       "first_read": [
         {

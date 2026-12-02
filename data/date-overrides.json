@@ -623,5 +623,7 @@
   "source-tracks/ceph/L5-blocks-and-management/learning-path/13-RBD写链路.md": "2026-12-02 00:00:00",
   "source-tracks/ceph/L5-blocks-and-management/learning-path/14-RBD特性快照与镜像.md": "2026-12-02 00:00:00",
   "source-tracks/ceph/L5-blocks-and-management/learning-path/15-MGR管理面.md": "2026-12-02 00:00:00",
-  "source-tracks/ceph/L5-blocks-and-management/learning-path/16-纠删码.md": "2026-12-02 00:00:00"
+  "source-tracks/ceph/L5-blocks-and-management/learning-path/16-纠删码.md": "2026-12-02 00:00:00",
+  "source-tracks/dpdk/L1-getting-started/learning-path/01-编译与代码地图.md": "2026-12-02 00:00:00",
+  "source-tracks/dpdk/L1-getting-started/learning-path/02-巨页与内存模型.md": "2026-12-02 00:00:00"
 }
