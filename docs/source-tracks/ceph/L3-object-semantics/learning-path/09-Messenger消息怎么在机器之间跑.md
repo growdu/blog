@@ -30,7 +30,7 @@ description: "一条 Ceph 消息从 send 到对端 handler 经过哪些层？按
 > 4. CephX 认证和线上压缩各发生在哪一步？一条 `MOSDOp` 从 `Objecter` 到 OSD 的 handler 完整经过哪些函数？
 
 本文所有行号基于 `/work/cwork/ceph`（`main` 分支，
-`git describe` = `v22.0.0-975-g4c8da9d1553`）。
+`git describe` = `v22.0.0`）。
 所有 `文件:行号` 都是在这一棵树上 grep / sed 出来的；
 凡是本树里不存在的符号（例如某些老文章提到的 `ceph_msg_type`），
 正文会明确写出来，并收进末尾的 v22 对照表。
@@ -59,12 +59,12 @@ flowchart TB
 三条关键点：
 
 1. **线上格式和对象格式是两回事。** 进程里的一条消息是 `Message` 对象
-   （`src/msg/Message.h:268`），线上是一条字节流。两者之间的转换由
-   `Message::encode`（`src/msg/Message.cc:242`）和 `decode_message`
-   （`src/msg/Message.cc:322`）这对函数负责，往返一次就是「对象 → 字节 → 对象」。
+   （`src/msg/Message.h:218`），线上是一条字节流。两者之间的转换由
+   `Message::encode`（`src/msg/Message.cc:320`）和 `decode_message`
+   （`src/msg/Message.cc:320`）这对函数负责，往返一次就是「对象 → 字节 → 对象」。
 
 2. **派发不是一步完成的，中间有一个线程队列。** 收到消息的 I/O 线程不直接
-   调 handler，它把消息交给 `DispatchQueue`（`src/msg/DispatchQueue.h:41`），
+   调 handler，它把消息交给 `DispatchQueue`（`src/msg/DispatchQueue.h:216`），
    由 `ms_dispatch` 线程取出，再按优先级顺序问遍所有 `Dispatcher`。
 
 3. **v22 里没有名为 `Messenger::send` 的函数。** 对外入口叫 `send_to`
@@ -108,9 +108,9 @@ msgr1（老协议，`ProtocolV1`）在线上是这样排的：
 
 | tag | 值 | 位置 | 用途 |
 | --- | --- | --- | --- |
-| `CEPH_MSGR_TAG_READY` | 1 | `msgr.h:119` | 一端就绪 |
+| `CEPH_MSGR_TAG_READY` | 1 | `msgr.h:118` | 一端就绪 |
 | `CEPH_MSGR_TAG_MSG` | 7 | `msgr.h:127` | 后面跟一条完整消息 |
-| `CEPH_MSGR_TAG_ACK` | 8 | `msgr.h:128` | 后面跟一个 `__le64` 序号，表示已收到哪条 |
+| `CEPH_MSGR_TAG_ACK` | 8 | `msgr.h:142` | 后面跟一个 `__le64` 序号，表示已收到哪条 |
 | `CEPH_MSGR_TAG_CHALLENGE_AUTHORIZER` | 16 | `msgr.h:136` | msgr1 的 CephX 挑战 |
 
 尾部是 `ceph_msg_footer`（`src/include/msgr.h:240`），定长：
@@ -121,7 +121,7 @@ msgr1（老协议，`ProtocolV1`）在线上是这样排的：
 | `sig` | `msgr.h:243` | 64 位数字签名，CephX 开了会话密钥才有 |
 | `flags` | `msgr.h:244` | 位标志，见下 |
 
-`flags` 的三个取值在 `src/include/msgr.h:247-249`：
+`flags` 的三个取值在 `src/include/msgr.h:244-246`：
 
 - `CEPH_MSG_FOOTER_COMPLETE (1<<0)`：消息完整，不是被截断的。
 - `CEPH_MSG_FOOTER_NOCRC (1<<1)`：这条消息没有 data CRC。
@@ -130,7 +130,7 @@ msgr1（老协议，`ProtocolV1`）在线上是这样排的：
 老版本对端不认签名时，发送侧会退化成 `ceph_msg_footer_old`
 （`src/include/msgr.h:235`），只带三个 CRC 和 flags，不带 `sig`。
 判断走哪条路看 `connection->has_feature(CEPH_FEATURE_MSG_AUTH)`
-（`src/msg/async/ProtocolV1.cc:1181`）。
+（`src/msg/async/ProtocolV1.cc:1184`）。
 
 ### 9.2.2 msgr2 的帧：preamble + segment + epilogue
 
@@ -148,17 +148,17 @@ msgr2（`ProtocolV2`）换了一套帧结构，定义在
 static constexpr std::size_t MAX_NUM_SEGMENTS = 4;
 ```
 
-四个 segment 的语义在 `src/msg/async/frames_v2.h:82-93`：
+四个 segment 的语义在 `src/msg/async/frames_v2.h:97-108`：
 
 | segment | 索引 | 位置 | 装什么 |
 | --- | --- | --- | --- |
-| `Msg::HEADER` | 0 | `frames_v2.h:84` | 消息头（msgr2 版） |
-| `Msg::FRONT` | 1 | `frames_v2.h:85` | front 段 |
-| `Msg::MIDDLE` | 2 | `frames_v2.h:86` | middle 段 |
-| `Msg::DATA` | 3 | `frames_v2.h:87` | data 段 |
+| `Msg::HEADER` | 0 | `frames_v2.h:824` | 消息头（msgr2 版） |
+| `Msg::FRONT` | 1 | `frames_v2.h:827` | front 段 |
+| `Msg::MIDDLE` | 2 | `frames_v2.h:828` | middle 段 |
+| `Msg::DATA` | 3 | `frames_v2.h:829` | data 段 |
 
 前导块本身还可能分好几个 block，取决于段数。
-`preamble_block_t` 在 `src/msg/async/frames_v2.h:104-122`，
+`preamble_block_t` 在 `src/msg/async/frames_v2.h:114-132`，
 里面 `segment_t segments[MAX_NUM_SEGMENTS]`（`frames_v2.h:114`），
 外加一组「前几段共用同一个 CRC」的复用标志。
 
@@ -167,7 +167,7 @@ msgr2 的头部是 `ceph_msg_header2`（`src/include/msgr.h:207`），
 
 | 变化 | msgr1 | msgr2 | 位置 |
 | --- | --- | --- | --- |
-| 段长 | 头里有 `front_len`/`middle_len`/`data_len` | 头里没有，段长在 preamble 里 | `msgr.h:193-195` vs `frames_v2.h:104` |
+| 段长 | 头里有 `front_len`/`middle_len`/`data_len` | 头里没有，段长在 preamble 里 | `msgr.h:195-197` vs `frames_v2.h:869` |
 | 确认号 | 单独发 `CEPH_MSGR_TAG_ACK` | 头里带 `ack_seq` | `msgr.h:218` |
 | 加密前导 | 无 | 头里有 `data_pre_padding_len` | `msgr.h:214` |
 
@@ -187,20 +187,20 @@ msgr2 的头部是 `ceph_msg_header2`（`src/include/msgr.h:207`），
 | `compat_version` | `__le16` | `msgr.h:221` | 最老能解码的版本 |
 
 有意思的一点：msgr2 的头部**没有 `crc` 字段**。
-CRC 挪到了尾块，尾块结构体在 `src/msg/async/frames_v2.h:125-150`。
+CRC 挪到了尾块，尾块结构体在 `src/msg/async/frames_v2.h:101-126`。
 
-CRC 数组长度是 `MAX_NUM_SEGMENTS`（`frames_v2.h:127`），
+CRC 数组长度是 `MAX_NUM_SEGMENTS`（`frames_v2.h:152`），
 CRC 本身占 `FRAME_CRC_SIZE = 4` 字节（`src/msg/async/frames_v2.h:152`）。
 
 还有一个细节：msgr2 里做加密时，对齐块大小是
-`CRYPTO_BLOCK_SIZE = 16`（`src/msg/async/frames_v2.h:95`），
+`CRYPTO_BLOCK_SIZE = 16`（`src/msg/async/frames_v2.h:122`），
 前导块和尾块都必须是它的整数倍——这由
 `static_assert` 在 `src/msg/async/frames_v2.h:122` 和 `:141` 强制。
 
 ### 9.2.3 front / middle / data 三段
 
 两种协议都把消息体切成三段，容器是 `ceph::buffer::list`。
-这几个成员（连同 `header`、`footer`）在 `src/msg/Message.h:278-282`：
+这几个成员（连同 `header`、`footer`）在 `src/msg/Message.h:302-306`：
 
 ```cpp
 ceph_msg_header  header{};
@@ -214,12 +214,12 @@ ceph::buffer::list data;     // data payload (page-alignment preserved)
 
 | 段 | 对应成员 | 用途 | 访问器 |
 | --- | --- | --- | --- |
-| front | `payload` | 消息的元信息，一般是定长结构 | `get_payload()`（`Message.h:435`） |
-| middle | `middle` | 中间字段，位置依赖 front 的内容 | `get_middle()`（`Message.h:452`） |
-| data | `data` | 真正的数据块（写对象时的元数据或读回来的数据） | `get_data()`（`Message.h:463`） |
+| front | `payload` | 消息的元信息，一般是定长结构 | `get_payload()`（`Message.h:433`） |
+| middle | `middle` | 中间字段，位置依赖 front 的内容 | `get_middle()`（`Message.h:450`） |
+| data | `data` | 真正的数据块（写对象时的元数据或读回来的数据） | `get_data()`（`Message.h:461`） |
 
 分三段不是为了好看。`data` 段单独存在的理由写在
-`src/msg/Message.h:282` 的注释里：它要保持**页对齐**。
+`src/msg/Message.h:277` 的注释里：它要保持**页对齐**。
 这样零拷贝直接把这段映射给用户态缓冲区时，不用额外 memcpy。
 `front` 和 `middle` 明确标注为 "unaligned blob"，不保证对齐。
 
@@ -229,18 +229,18 @@ ceph::buffer::list data;     // data payload (page-alignment preserved)
 
 ### 9.2.4 magic 和 version 各管什么
 
-消息对象上有个 `magic` 字段（`src/msg/Message.h:297`），
+消息对象上有个 `magic` 字段（`src/msg/Message.h:551`），
 但它**不是线上帧的一部分**——它在 `Message::print`
-（`src/msg/Message.h:554`）里被打出来，是给日志看的。
+（`src/msg/Message.h:551`）里被打出来，是给日志看的。
 老文章说「每条消息有个 magic 用来校验」，在 v22 里不准确。
 
 线上真正防错位的是 **CRC**：
 
 - 头部 CRC 在写帧时算（`ProtocolV1::write_message` 的
-  `m->calc_header_crc()`，`src/msg/async/ProtocolV1.cc:1140`），
-  读的时候先验（`src/msg/async/ProtocolV1.cc:658-666`）。
+  `m->calc_header_crc()`，`src/msg/async/ProtocolV1.cc:1141`），
+  读的时候先验（`src/msg/async/ProtocolV1.cc:1141-1149`）。
 - 三段 CRC 在 footer 里，收完整个消息一起验
-  （`src/msg/Message.cc:337-386`）。
+  （`src/msg/Message.cc:264-313`）。
 
 CRC 开关是两项配置：`ms_crc_data`（`src/common/options/global.yaml.in:1198`）
 和 `ms_crc_header`（`:1204`），默认都开。
@@ -257,7 +257,7 @@ CRC 开关是两项配置：`ms_crc_data`（`src/common/options/global.yaml.in:1
 
 `compat_version` 的作用是让老接收端知道「这条消息用了新字段，
 但我读得懂哪些部分」。发送时如果编码器没显式设置，
-`Message::encode` 会把它默认成 `version`（`src/msg/Message.cc:257-258`）。
+`Message::encode` 会把它默认成 `version`（`src/msg/Message.cc:240-241`）。
 
 ## 9.3 消息类型编号与注册
 
@@ -274,7 +274,7 @@ CRC 开关是两项配置：`ms_crc_data`（`src/common/options/global.yaml.in:1
 | `CEPH_MSG_PING` | 2 | `ceph_fs.h:136` | 保活探测 |
 | `CEPH_MSG_MON_MAP` | 4 | `ceph_fs.h:139` | MON 广播 osdmap |
 | `CEPH_MSG_AUTH` | 17 | `ceph_fs.h:147` | 向 MON 申请认证票据 |
-| `CEPH_MSG_MDS_MAP` | 21 | `ceph_fs.h:153` | MDS map 分发 |
+| `CEPH_MSG_MDS_MAP` | 21 | `ceph_fs.h:183` | MDS map 分发 |
 | `CEPH_MSG_CLIENT_SESSION` | 22 | `ceph_fs.h:155` | 客户端会话请求 |
 | `CEPH_MSG_CLIENT_CAPS` | 0x310 | `ceph_fs.h:164` | 客户端能力协商 |
 | `CEPH_MSG_OSD_MAP` | 41 | `ceph_fs.h:177` | OSD map |
@@ -291,8 +291,8 @@ CRC 开关是两项配置：`ms_crc_data`（`src/common/options/global.yaml.in:1
 
 | 常量 | 位置 | 说明 |
 | --- | --- | --- |
-| `MSG_MON_COMMAND` | `Message.h:59` | 发给 MON 的命令 |
-| `MSG_MON_COMMAND_ACK` | `Message.h:60` | MON 命令应答 |
+| `MSG_MON_COMMAND` | `Message.h:251` | 发给 MON 的命令 |
+| `MSG_MON_COMMAND_ACK` | `Message.h:251` | MON 命令应答 |
 
 其余内部消息大多定义在各自的头文件里，比如
 `MSG_OSD_SCRUB2` 在 `src/messages/MOSDScrub2.h`，
@@ -308,7 +308,7 @@ CRC 开关是两项配置：`ms_crc_data`（`src/common/options/global.yaml.in:1
 
 真实的机制是**一个 switch 语句**。
 
-`decode_message` 是解码的入口，签名在 `src/msg/Message.cc:322`：
+`decode_message` 是解码的入口，签名在 `src/msg/Message.cc:320`：
 
 ```cpp
 Message *decode_message(CephContext *cct, int crcflags,
@@ -317,8 +317,8 @@ Message *decode_message(CephContext *cct, int crcflags,
                         ceph::buffer::list& data, Message::ConnectionRef conn)
 ```
 
-它先验 CRC（`src/msg/Message.cc:337-386`），
-然后进入一个巨大的 `switch (type)`（`src/msg/Message.cc:389`）。
+它先验 CRC（`src/msg/Message.cc:387-436`），
+然后进入一个巨大的 `switch (type)`（`src/msg/Message.cc:387`）。
 每个 case 调 `make_message<T>()` 造出对应类型的对象。
 比如 `MOSDOp` 那一条：
 
@@ -328,11 +328,11 @@ case CEPH_MSG_OSD_OP:
   break;
 ```
 
-在 `src/msg/Message.cc:543-545`。
+在 `src/msg/Message.cc:539-541`。
 
 `make_message` 是 `ceph::` 命名空间里的辅助模板，
 作用是「new 一个 `T` 并包成 `ref_t<Message>`」。
-整个 switch 从 `:389` 一直排到接近 `:990`。
+整个 switch 从 `:385` 一直排到接近 `:385`。
 
 switch 末尾是兜底分支：
 
@@ -343,7 +343,7 @@ default:
 
 在 `src/msg/Message.cc:990`。碰到不认识的类型号，
 返回空指针，调用方（`ProtocolV1::handle_message_footer` 的
-`src/msg/async/ProtocolV1.cc:957` 附近）会当成解码失败，触发 fault。
+`src/msg/async/ProtocolV1.cc:911` 附近）会当成解码失败，触发 fault。
 
 所以「类型注册表」在这棵树里的实际形态是：
 **`src/msg/Message.cc` 里那个几百行的 switch**。
@@ -371,21 +371,21 @@ default:
 | `TYPE_ANY = 3` | `msg_types.h:243` | 不限 |
 | `TYPE_DEFAULT = TYPE_MSGR2` | `msg_types.h:246` | 解析时的默认地址类型 |
 
-`entity_addr_t::type_str()` 把类型翻译成字符串（`msg_types.h:250-253`），
+`entity_addr_t::type_str()` 把类型翻译成字符串（`msg_types.h:127-130`），
 返回的是 `"v1"` / `"v2"` / `"any"` / `"cidr"`，
 这就是配置里写 `v2:ip:3300` 那种地址时 `v2` 前缀的来源。
 
 `is_legacy()` / `is_msgr2()` / `is_any()` 三个判定在
-`src/msg/msg_types.h:283-285`。
+`src/msg/msg_types.h:285-287`。
 
 顺带说清 `src/msg/msg_fmt.h`：这个文件只有 26 行，
 内容是给 `entity_name_t` 写的 fmtlib 格式化器
-（`src/msg/msg_fmt.h:14-26`），用来把 `osd.3` 打印成字符串。
+（`src/msg/msg_fmt.h:15-27`），用来把 `osd.3` 打印成字符串。
 **它和帧格式没有任何关系**，尽管名字很像。
 
 ### 9.3.4 消息类的继承关系
 
-每个具体的消息类都要实现三个纯虚函数（`src/msg/Message.h:551-553`）：
+每个具体的消息类都要实现三个纯虚函数（`src/msg/Message.h:548-550`）：
 
 ```cpp
 virtual void decode_payload() = 0;
@@ -394,21 +394,21 @@ virtual std::string_view get_type_name() const = 0;
 ```
 
 所以「消息类型」在代码里对应的是**一个 C++ 类**，不是一个注册表条目。
-继承链上还有一层 `MOSDFastDispatchOp`（`src/messages/MOSDFastDispatchOp.h:11`），
-它加了两个和 OSD 相关的抽象：`get_map_epoch()`（`:16`）和
+继承链上还有一层 `MOSDFastDispatchOp`（`src/messages/MOSDFastDispatchOp.h:13`），
+它加了两个和 OSD 相关的抽象：`get_map_epoch()`（`:20`）和
 `get_spg()`（`:20`）。
 
-`MOSDOp` 就继承自它（`src/messages/MOSDOp.h:42`），
+`MOSDOp` 就继承自它（`src/messages/MOSDOp.h:181`），
 构造时把类型号写死：
 
 ```cpp
 MOSDFastDispatchOp(CEPH_MSG_OSD_OP, HEAD_VERSION, COMPAT_VERSION)
 ```
 
-在 `src/messages/MOSDOp.h:181-183`。`HEAD_VERSION` 是 9，
-`COMPAT_VERSION` 是 3（`src/messages/MOSDOp.h:44-45`）。
+在 `src/messages/MOSDOp.h:182-184`。`HEAD_VERSION` 是 9，
+`COMPAT_VERSION` 是 3（`src/messages/MOSDOp.h:45-46`）。
 
-`get_type_name()` 返回 `"osd_op"`（`src/messages/MOSDOp.h:626`），
+`get_type_name()` 返回 `"osd_op"`（`src/messages/MOSDOp.h:628`），
 这个字符串会出现在日志里，`ms_dump_on_send` 打开时还会打 payload 的十六进制。
 
 ## 9.4 编码与解码：虚函数设计
@@ -428,12 +428,12 @@ MOSDFastDispatchOp(CEPH_MSG_OSD_OP, HEAD_VERSION, COMPAT_VERSION)
 `features` 参数是给「同一个语义在不同版本里编码不同」的场合用的。
 比如 `MOSDOp::encode_payload` 会看 `features` 里有没有
 `CEPH_FEATURE_MSG_DATA_PREPEND` 来决定数据要不要带前置长度
-（`src/messages/MOSDOp.h:260` 起的实现）。
+（`src/messages/MOSDOp.h:196` 起的实现）。
 
 ### 9.4.2 `Message::encode` 的执行顺序
 
-`Message::encode` 定义在 `src/msg/Message.cc:242`，
-签名在 `src/msg/Message.h:560`：
+`Message::encode` 定义在 `src/msg/Message.cc:240`，
+签名在 `src/msg/Message.h:218`：
 
 ```cpp
 void encode(uint64_t features, int crcflags, bool skip_header_crc = false);
@@ -444,14 +444,14 @@ void encode(uint64_t features, int crcflags, bool skip_header_crc = false);
 | 步 | 做什么 | 位置 |
 | --- | --- | --- |
 | 1 | 如果 payload 是空的，喊一声子类去编码 | `Message.cc:245-247` |
-| 2 | 子类编码完，若 `compat_version` 还是 0，默认设成 `version` | `Message.cc:256-258` |
-| 3 | 若开了 `MSG_CRC_HEADER`，算 front/middle 的 CRC | `Message.cc:260-261` |
-| 4 | 把三段长度写回头：`front_len`/`middle_len`/`data_len` | `Message.cc:264-266` |
-| 5 | 若开了 `MSG_CRC_HEADER` 且没让跳过，算头部 CRC | `Message.cc:267-268` |
-| 6 | 打上 `CEPH_MSG_FOOTER_COMPLETE` 标志 | `Message.cc:270` |
-| 7 | 若开了 `MSG_CRC_DATA`，算 data 的 CRC | `Message.cc:272-273` |
+| 2 | 子类编码完，若 `compat_version` 还是 0，默认设成 `version` | `Message.cc:254-256` |
+| 3 | 若开了 `MSG_CRC_HEADER`，算 front/middle 的 CRC | `Message.cc:263-264` |
+| 4 | 把三段长度写回头：`front_len`/`middle_len`/`data_len` | `Message.cc:262-264` |
+| 5 | 若开了 `MSG_CRC_HEADER` 且没让跳过，算头部 CRC | `Message.cc:263-264` |
+| 6 | 打上 `CEPH_MSG_FOOTER_COMPLETE` 标志 | `Message.cc:266` |
+| 7 | 若开了 `MSG_CRC_DATA`，算 data 的 CRC | `Message.cc:268-269` |
 
-第 1 步的 `empty_payload()` 判定在 `src/msg/Message.h:434`：
+第 1 步的 `empty_payload()` 判定在 `src/msg/Message.h:431`：
 
 ```cpp
 bool empty_payload() const { return payload.length() == 0; }
@@ -459,14 +459,14 @@ bool empty_payload() const { return payload.length() == 0; }
 
 这意味着：**如果子类已经把 payload 填好了，基类不会重编码**。
 这是「半编码」优化——`ProtocolV1::send_message` 会提前把消息编码好放进队列，
-发送时再补上最新的 `seq` 和 CRC（`src/msg/async/ProtocolV1.cc:253-269`）。
+发送时再补上最新的 `seq` 和 CRC（`src/msg/async/ProtocolV1.cc:215-231`）。
 
 这时候 payload 非空，`encode` 就会跳过重编码，
 但第 3 到第 7 步照跑，所以 CRC 和长度仍然是新的。
 
 `skip_header_crc` 参数也是为这个场景准备的：
 提前编码时 `seq` 还没定，算了头部 CRC 也是白算，
-所以先跳过，等到真正写帧时再算（`src/msg/async/ProtocolV1.cc:1140`）。
+所以先跳过，等到真正写帧时再算（`src/msg/async/ProtocolV1.cc:1125`）。
 
 ### 9.4.3 `decode_payload` 与「部分解码」
 
@@ -475,12 +475,12 @@ bool empty_payload() const { return payload.length() == 0; }
 | 步 | 做什么 | 位置 |
 | --- | --- | --- |
 | 1 | 验 front / middle / data 的 CRC | `Message.cc:337-386` |
-| 2 | `switch (type)` 造出对象 | `Message.cc:389` 起 |
+| 2 | `switch (type)` 造出对象 | `Message.cc:387` 起 |
 | 3 | 检查版本兼容 | `Message.cc:1002-1021` |
-| 4 | 调 `m->decode_payload()` | `Message.cc:1023` |
+| 4 | 调 `m->decode_payload()` | `Message.cc:1015` |
 
 第 3 步值得看一眼：版本不兼容时不会立刻放弃，
-而是尝试降级解码。`Message.cc:1002` 附近的逻辑是
+而是尝试降级解码。`Message.cc:999` 附近的逻辑是
 「如果 `header.version` 比 `compat_version` 新，
 看看能不能只解码兼容部分」。
 
@@ -488,11 +488,11 @@ bool empty_payload() const { return payload.length() == 0; }
 对象名在 front，键值在 data，很多字段只有真正要处理这条 op 时才需要。
 
 `MOSDOp` 里有 `partial_decode_needed` 和 `final_decode_needed`
-两个 `std::atomic<bool>`（`src/messages/MOSDOp.h:60-62`），
+两个 `std::atomic<bool>`（`src/messages/MOSDOp.h:184-186`），
 注释说「解码只对 pipe reader 抓到的消息需要」
-（`src/messages/MOSDOp.h:58`）。
+（`src/messages/MOSDOp.h:184`）。
 
-`MOSDOp::decode_payload` 在 `src/messages/MOSDOp.h:435`，
+`MOSDOp::decode_payload` 在 `src/messages/MOSDOp.h:260`，
 `MOSDOp::encode_payload` 在 `src/messages/MOSDOp.h:260`。
 
 ### 9.4.4 对象 → 字节 → 对象，一次往返
@@ -550,13 +550,13 @@ connect_to(type, addrs, false)->send_message(m);
 
 | 步 | 做什么 | 位置 |
 | --- | --- | --- |
-| 1 | 目标是自己就返回 `local_connection` | `AsyncMessenger.cc:956-961` |
+| 1 | 目标是自己就返回 `local_connection` | `AsyncMessenger.cc:962-967` |
 | 2 | `_filter_addrs` 过滤掉不支持的地址 | `AsyncMessenger.cc:966` |
 | 3 | `_lookup_conn` 查已有连接，没有就 `create_connect` | `AsyncMessenger.cc:969-977` |
 
 第 1 步的「本地连接」很有意思：进程内自己发给自己的消息，
 走的是 `AsyncConnection` 的 `is_loopback` 分支
-（`src/msg/async/AsyncConnection.cc:617-627`），
+（`src/msg/async/AsyncConnection.cc:624-634`），
 根本不碰 socket，而是直接交给 `dispatch_queue->local_delivery`。
 
 `Messenger` 基类还挂了几个和发送相关的成员：
@@ -564,24 +564,24 @@ connect_to(type, addrs, false)->send_message(m);
 | 成员 | 位置 | 作用 |
 | --- | --- | --- |
 | `crcflags` | `src/msg/Messenger.h:157` | CRC 开关 |
-| `auth_client` / `auth_server` | `src/msg/Messenger.h:145-146` | 客户端与服务端认证 |
+| `auth_client` / `auth_server` | `src/msg/Messenger.h:146-147` | 客户端与服务端认证 |
 | `comp_registry` | `src/msg/Messenger.h:266` | 压缩器注册表 |
 
 `Messenger` 还有一层策略：`SimplePolicyMessenger`
-（`src/msg/SimplePolicyMessenger.h:23`）持有 `policy_set`
-（`src/msg/SimplePolicyMessenger.h:30`），里面是每个实体类型一条 `Policy`。
+（`src/msg/SimplePolicyMessenger.h:28`）持有 `policy_set`
+（`src/msg/SimplePolicyMessenger.h:28`），里面是每个实体类型一条 `Policy`。
 
-`Policy` 的字段在 `src/msg/Policy.h:19-59`，包含 `lossy`、`server`、
+`Policy` 的字段在 `src/msg/Policy.h:55-95`，包含 `lossy`、`server`、
 `standby`、`resetcheck`，以及 `throttler_bytes` 和 `throttler_messages`
 两个限流器。
 
 **注意 `SimplePolicyMessenger` 里没有任何发送逻辑**，
 它只提供 `get_policy(type)` 这样的查询
-（`src/msg/SimplePolicyMessenger.h:47`）。
+（`src/msg/SimplePolicyMessenger.h:45`）。
 
 ### 9.5.2 `Connection` 这一层
 
-`Connection` 是抽象基类，`src/msg/Connection.h:40`：
+`Connection` 是抽象基类，`src/msg/Connection.h:41`：
 
 ```cpp
 struct Connection : public RefCountedObjectSafe {
@@ -598,39 +598,39 @@ virtual int send_msg(MessageRef&& m) = 0;
 ```
 
 `Connection` 用引用计数（`RefCountedObjectSafe`），
-`ConnectionRef` 就是 `ceph::ref_t<Connection>`（`src/msg/Connection.h:261`）。
+`ConnectionRef` 就是 `ceph::ref_t<Connection>`（`src/msg/Connection.h:252`）。
 
 ### 9.5.3 `AsyncConnection::send_msg`
 
-`AsyncConnection` 在 `src/msg/async/AsyncConnection.h:55`，
-`send_msg` 的实现是 `src/msg/async/AsyncConnection.cc:581`。
+`AsyncConnection` 在 `src/msg/async/AsyncConnection.h:185`，
+`send_msg` 的实现是 `src/msg/async/AsyncConnection.cc:550`。
 它做几件事：
 
 | 步 | 做什么 | 位置 |
 | --- | --- | --- |
-| 1 | 连接正在关就返回 `-ESHUTDOWN` | `AsyncConnection.cc:592-596` |
+| 1 | 连接正在关就返回 `-ESHUTDOWN` | `AsyncConnection.cc:563-567` |
 | 2 | 黑洞连接（测试用）直接丢弃 | `AsyncConnection.cc:598-603` |
-| 3 | 没设优先级就给个默认值 | `AsyncConnection.cc:605-607` |
-| 4 | 把发送方身份写进 header | `AsyncConnection.cc:607` |
-| 5 | 把 `this` 挂到消息的 `connection` 上 | `AsyncConnection.cc:608` |
-| 6 | loopback 连接走本地投递 | `AsyncConnection.cc:617-627` |
-| 7 | 交给 `protocol->send_message` | `AsyncConnection.cc:633` |
+| 3 | 没设优先级就给个默认值 | `AsyncConnection.cc:574-607` |
+| 4 | 把发送方身份写进 header | `AsyncConnection.cc:576` |
+| 5 | 把 `this` 挂到消息的 `connection` 上 | `AsyncConnection.cc:592` |
+| 6 | loopback 连接走本地投递 | `AsyncConnection.cc:586-627` |
+| 7 | 交给 `protocol->send_message` | `AsyncConnection.cc:602` |
 
 第 4 步 `m->get_header().src = async_msgr->get_myname();`
-（`src/msg/async/AsyncConnection.cc:607`）值得记一下：
+（`src/msg/async/AsyncConnection.cc:576`）值得记一下：
 **发送方身份是发送时才填的**，不是构造消息时填的。
 所以同一条 `Message` 对象发给不同目标，头部的 `src` 都是同一个自己。
 
-第 5 步 `m->set_connection(this)`（`:608`）让 handler 后面能通过
+第 5 步 `m->set_connection(this)`（`:577`）让 handler 后面能通过
 `m->get_connection()` 拿回连接——回复消息要靠它走同一条连接回去。
 
-第 7 步 `protocol->send_message(std::move(m))`（`:633`）把消息交给了协议层。
+第 7 步 `protocol->send_message(std::move(m))`（`:602`）把消息交给了协议层。
 
 ### 9.5.4 `Protocol` 这一层：优先级队列
 
 `Protocol` 是 msgr1 / msgr2 的共同抽象基类，
-`src/msg/async/Protocol.h:103`。它的纯虚函数里有两个和发送直接相关
-（`src/msg/async/Protocol.h:118-140`）：
+`src/msg/async/Protocol.h:113`。它的纯虚函数里有两个和发送直接相关
+（`src/msg/async/Protocol.h:114-136`）：
 
 ```cpp
 virtual void send_message(MessageRef&& m) = 0;
@@ -668,13 +668,13 @@ out_q[m->get_priority()].emplace_back(out_q_entry_t{std::move(bl), std::move(m),
 高优先级的消息会插到低优先级前面，即使低优先级排得更早。
 
 `ProtocolV2` 的结构一样，只是队列叫 `out_queue`
-（`src/msg/async/ProtocolV2.h:103`），入队在
-`src/msg/async/ProtocolV2.cc:475-476`。
+（`src/msg/async/ProtocolV2.h:110`），入队在
+`src/msg/async/ProtocolV2.cc:484-485`。
 
 ### 9.5.5 触发写事件
 
 入队之后不会立刻写 socket。`ProtocolV1::send_message` 的最后几行
-（`src/msg/async/ProtocolV1.cc:246-250`）：
+（`src/msg/async/ProtocolV1.cc:215-219`）：
 
 ```cpp
 if (can_write != WriteStatus::REPLACING && !write_in_progress) {
@@ -684,7 +684,7 @@ if (can_write != WriteStatus::REPLACING && !write_in_progress) {
 ```
 
 `connection->center` 是 `EventCenter`，`AsyncConnection` 有一个
-`EventCenter center` 成员（`src/msg/async/Stack.h:255`）。
+`EventCenter center` 成员（`src/msg/async/Stack.h:254`）。
 `dispatch_event_external` 把 `write_handler` 投到事件循环里，
 由 `write_event` 回调处理。
 
@@ -692,7 +692,7 @@ if (can_write != WriteStatus::REPLACING && !write_in_progress) {
 真正的 socket 写发生在 I/O 线程上。
 `write_in_progress` 标志保证同一时刻只有一个写事件在排队。
 
-`ProtocolV2` 的对应代码在 `src/msg/async/ProtocolV2.cc:478-481`，
+`ProtocolV2` 的对应代码在 `src/msg/async/ProtocolV2.cc:477-480`，
 多了一个 `state == STANDBY` 的判断。
 
 ### 9.5.6 `write_event`：真正组帧的地方
@@ -702,9 +702,9 @@ if (can_write != WriteStatus::REPLACING && !write_in_progress) {
 
 | 步 | 做什么 | 位置 |
 | --- | --- | --- |
-| 1 | 上一轮没写完的先续写 | `ProtocolV1.cc:319-324` |
-| 2 | 从优先级队列取下一条消息 | `ProtocolV1.cc:327` |
-| 3 | 调 `write_message` 组帧写出 | `ProtocolV1.cc:349` |
+| 1 | 上一轮没写完的先续写 | `ProtocolV1.cc:1346-311` |
+| 2 | 从优先级队列取下一条消息 | `ProtocolV1.cc:1346` |
+| 3 | 调 `write_message` 组帧写出 | `ProtocolV1.cc:352` |
 
 第 2 步的 `_get_next_outgoing()`（`src/msg/async/ProtocolV1.cc:1344`）
 就是「从 `out_q` 里按优先级取第一条」：
@@ -720,7 +720,7 @@ if (auto it = out_q.begin(); it != out_q.end()) {
 
 因为 `out_q` 是 `std::greater<int>`，`begin()` 就是最高优先级。
 
-取出来的消息会放进 `sent` 列表（`src/msg/async/ProtocolV1.cc:333-335`），
+取出来的消息会放进 `sent` 列表（`src/msg/async/ProtocolV1.cc:336-338`），
 除非连接是 lossy 的——lossy 连接不保证送达，就不占内存了。
 
 ### 9.5.7 `write_message`：一条消息怎么变成字节
@@ -731,12 +731,12 @@ if (auto it = out_q.begin(); it != out_q.end()) {
 | 步 | 做什么 | 位置 |
 | --- | --- | --- |
 | 1 | 分配序号 `m->set_seq(++out_seq)` | `ProtocolV1.cc:1138` |
-| 2 | 算头部 CRC | `ProtocolV1.cc:1140-1142` |
+| 2 | 算头部 CRC | `ProtocolV1.cc:1125-1127` |
 | 3 | 有会话密钥就签名 | `ProtocolV1.cc:1153-1163` |
 | 4 | 追加 tag `CEPH_MSGR_TAG_MSG` | `ProtocolV1.cc:1165` |
-| 5 | 追加 `ceph_msg_header` | `ProtocolV1.cc:1166` |
-| 6 | 追加 front/middle/data 三段 | `ProtocolV1.cc:1173-1177` |
-| 7 | 追加 footer | `ProtocolV1.cc:1184-1197` |
+| 5 | 追加 `ceph_msg_header` | `ProtocolV1.cc:1144` |
+| 6 | 追加 front/middle/data 三段 | `ProtocolV1.cc:1165-1195` |
+| 7 | 追加 footer | `ProtocolV1.cc:1165-924` |
 | 8 | 调 `connection->_try_send(more)` | `ProtocolV1.cc:1203` |
 
 第 4 步和第 5 步就是线上帧的开头：
@@ -747,10 +747,10 @@ connection->outgoing_bl.append((char *)&header, sizeof(header));
 ```
 
 `outgoing_bl` 是 `AsyncConnection` 的成员
-（`src/msg/async/AsyncConnection.h:198`），类型是 `ceph::buffer::list`。
+（`src/msg/async/AsyncConnection.h:114`），类型是 `ceph::buffer::list`。
 它是一个**待发缓冲区**，累积了要写出去的字节。
 
-第 6 步有个合并小消息的优化（`src/msg/async/ProtocolV1.cc:1173-1177`）：
+第 6 步有个合并小消息的优化（`src/msg/async/ProtocolV1.cc:1173-1139`）：
 
 ```cpp
 if ((bl.length() <= ASYNC_COALESCE_THRESHOLD) && (bl.get_num_buffers() > 1)) {
@@ -767,24 +767,24 @@ if ((bl.length() <= ASYNC_COALESCE_THRESHOLD) && (bl.get_num_buffers() > 1)) {
 目的是让 `outgoing_bl` 的内存布局更连续。
 
 第 7 步有个兼容性分支：对方不支持 `CEPH_FEATURE_MSG_AUTH` 时，
-改用老的 `ceph_msg_footer_old`（`src/msg/async/ProtocolV1.cc:1181-1197`）。
+改用老的 `ceph_msg_footer_old`（`src/msg/async/ProtocolV1.cc:1183-1199`）。
 
 ### 9.5.8 `_try_send`：真正落到 socket
 
-`AsyncConnection::_try_send` 在 `src/msg/async/AsyncConnection.cc:336`。
-核心就一行（`src/msg/async/AsyncConnection.cc:352`）：
+`AsyncConnection::_try_send` 在 `src/msg/async/AsyncConnection.cc:331`。
+核心就一行（`src/msg/async/AsyncConnection.cc:331`）：
 
 ```cpp
 r = cs.send(outgoing_bl, more);
 ```
 
-`cs` 是 `ConnectedSocket`，定义在 `src/msg/async/Stack.h:83`。
+`cs` 是 `ConnectedSocket`，定义在 `src/msg/async/Stack.h:88`。
 它的 `send` 实现在 `src/msg/async/Stack.h:114`，
 内部再往下就是 `PosixStack` 的 socket 写。
 
 `_try_send` 的返回值是**还剩多少字节没写出去**，不是写了多少。
-函数最后一行是 `return outgoing_bl.length();`（`src/msg/async/AsyncConnection.cc:375`），
-而 `cs.send` 返回的是实际写出的字节数（`:352`）。
+函数最后一行是 `return outgoing_bl.length();`（`src/msg/async/AsyncConnection.cc:370`），
+而 `cs.send` 返回的是实际写出的字节数（`:370`）。
 所以三种返回的含义是：
 
 | 返回 | 含义 | 后续动作 |
@@ -793,18 +793,18 @@ r = cs.send(outgoing_bl, more);
 | `> 0` | 还剩 `r` 字节没写 | 注册 `EVENT_WRITABLE`，等可写时再续 |
 | `< 0` | 出错 | 调 `fault()` 断连接 |
 
-写不完时的处理在 `src/msg/async/AsyncConnection.cc:363`：
+写不完时的处理在 `src/msg/async/AsyncConnection.cc:358`：
 
 ```cpp
 center->create_file_event(cs.fd(), EVENT_WRITABLE, write_handler);
 ```
 
 即：注册一个可写事件，等 socket 可写了再回来续写。
-写完之后再删掉这个事件（`src/msg/async/AsyncConnection.cc:367`）。
+写完之后再删掉这个事件（`src/msg/async/AsyncConnection.cc:358`）。
 
 顺带说，`_try_send` 里有两个故障注入点：
-`ms_inject_socket_failures`（`:338`）随机关 socket，
-`inject_network_congestion()`（`:351`）模拟 `EAGAIN`；
+`ms_inject_socket_failures`（`:346`）随机关 socket，
+`inject_network_congestion()`（`:346`）模拟 `EAGAIN`；
 测试里有用，线上不要开。
 
 ### 9.5.9 关于「批量发送」
@@ -818,12 +818,12 @@ v22 的 messenger 不提供「一次发 N 条」的接口。
 | 机制 | 位置 | 说明 |
 | --- | --- | --- |
 | 优先级队列 | `ProtocolV1.h:123` | 多条消息排在一个 `out_q` 里 |
-| 待发缓冲区 | `AsyncConnection.h:198` | 多条消息的字节累积在 `outgoing_bl` |
+| 待发缓冲区 | `AsyncConnection.h:191` | 多条消息的字节累积在 `outgoing_bl` |
 | 小包合并 | `ProtocolV1.cc:1173` | 小于 256 字节时逐段 append |
 
 其中第二项是最接近「批量」的：一次 `cs.send()` 可能带走多条消息的字节。
 这是**副作用**而不是接口——`write_event` 的 do-while 循环
-（`src/msg/async/ProtocolV1.cc:317`）会把队列里的消息连续写进同一个
+（`src/msg/async/ProtocolV1.cc:306`）会把队列里的消息连续写进同一个
 `outgoing_bl`，直到写不下或者队列空了。
 
 因此，如果你在老文章里看到「Ceph messenger 有批量发送接口」，
@@ -882,7 +882,7 @@ msgr1 的读步骤是一串 `CtPtr`（continuation pointer）函数：
 `return CONTINUE(throttle_message);`（`src/msg/async/ProtocolV1.cc:675`），
 
 `throttle_message` 末尾再 `return CONTINUE(throttle_bytes);`（`:704`），
-`throttle_dispatch_queue` 才接到 `read_message_front`（`:767`）。
+`throttle_dispatch_queue` 才接到 `read_message_front`（`:704`）。
 
 ### 9.6.2 组帧第一步：读 tag 和 header
 
@@ -895,7 +895,7 @@ current_header = *((ceph_msg_header *)buffer);
 
 在 `src/msg/async/ProtocolV1.cc:649`。
 
-然后验头部 CRC（`src/msg/async/ProtocolV1.cc:658-666`）：
+然后验头部 CRC（`src/msg/async/ProtocolV1.cc:1125-1133`）：
 
 ```cpp
 if (messenger->crcflags & MSG_CRC_HEADER) {
@@ -920,7 +920,7 @@ state = THROTTLE_MESSAGE;
 return CONTINUE(throttle_message);
 ```
 
-在 `src/msg/async/ProtocolV1.cc:670-677`。
+在 `src/msg/async/ProtocolV1.cc:675-685`。
 
 ### 9.6.3 限流：throttle 在组帧之前
 
@@ -940,9 +940,9 @@ if (!connection->policy.throttler_messages->get_or_fail()) {
 }
 ```
 
-在 `src/msg/async/ProtocolV1.cc:687-698`。
+在 `src/msg/async/ProtocolV1.cc:696-707`。
 拿不到令牌就注册一个定时事件，等
-`ms_client_throttle_retry_time_interval`（`src/common/options/global.yaml.in:1414`）
+`ms_client_throttle_retry_time_interval`（`src/common/options/global.yaml.in:1391`）
 毫秒后再唤醒重试，返回空指针表示「这一步先停住」。
 
 客户端被 OSD 限流时连接还在，消息却不再往下走，
@@ -951,7 +951,7 @@ if (!connection->policy.throttler_messages->get_or_fail()) {
 字节限流器是另一路：`ProtocolV1::throttle_bytes`
 （`src/msg/async/ProtocolV1.cc:707`）按消息总长要令牌，
 令牌在消息处理完或连接重置后归还
-（`src/msg/async/ProtocolV1.cc:1325-1332`）。
+（`src/msg/async/ProtocolV1.cc:707-714`）。
 
 ### 9.6.4 组帧中间：读三段和 footer
 
@@ -959,7 +959,7 @@ if (!connection->policy.throttler_messages->get_or_fail()) {
 
 - `read_message_front`（`ProtocolV1.cc:770`）按 `header.front_len` 读。
 - `read_message_middle`（`ProtocolV1.cc:796`）按 `header.middle_len` 读。
-- `read_message_data_prepare`（`ProtocolV1.cc:823`）+ `read_message_data`（`ProtocolV1.cc:864`）
+- `read_message_data_prepare`（`ProtocolV1.cc:864`）+ `read_message_data`（`ProtocolV1.cc:864`）
   按 `header.data_len` 读，并按 `data_off` 处理页对齐。
 - `read_message_footer`（`ProtocolV1.cc:896`）读定长 footer。
 
@@ -985,7 +985,7 @@ if (!connection->policy.throttler_messages->get_or_fail()) {
 （`src/msg/async/ProtocolV1.cc:997-1000`）。
 这处理的是 TCP 重传导致的重复消息。
 
-第 7 步是整个 Messenger 里最关键的一个分叉（`src/msg/async/ProtocolV1.cc:1069-1080`）：
+第 7 步是整个 Messenger 里最关键的一个分叉（`src/msg/async/ProtocolV1.cc:1071-1108`）：
 
 ```cpp
 } else if (messenger->ms_can_fast_dispatch(*message)) {
@@ -1000,25 +1000,25 @@ if (!connection->policy.throttler_messages->get_or_fail()) {
 **能快派就直接在 I/O 线程里派发，不进队列。**
 不能快派才扔进 `DispatchQueue` 等 `ms_dispatch` 线程。
 
-`ProtocolV2` 的对应代码在 `src/msg/async/ProtocolV2.cc:1583-1598`，
+`ProtocolV2` 的对应代码在 `src/msg/async/ProtocolV2.cc:1600-1615`，
 逻辑一模一样。
 
 ### 9.6.6 msgr2 的组帧
 
 msgr2 的组帧机制完全不同，它有一个专门的 `FrameAssembler`
-（`src/msg/async/frames_v2.h:194`）。
+（`src/msg/async/frames_v2.h:197`）。
 
 流程是：
 
 | 步 | 位置 | 干什么 |
 | --- | --- | --- |
-| 1 | `ProtocolV2::read_frame`（`src/msg/async/ProtocolV2.cc:1138`） | 读 preamble，得知有几个段、各多长 |
-| 2 | `ProtocolV2::read_frame_segment`（`src/msg/async/ProtocolV2.cc:1240`） | 逐段读 |
-| 3 | `ProtocolV2::handle_read_frame_dispatch`（`src/msg/async/ProtocolV2.cc:1200`） | 按 tag 分发到各 handler |
-| 4 | `ProtocolV2::handle_frame_payload`（`src/msg/async/ProtocolV2.cc:1293`） | 再按 tag 分一次 |
-| 5 | `ProtocolV2::handle_message`（`src/msg/async/ProtocolV2.cc:1421`） | 是 MESSAGE tag，走消息路径 |
+| 1 | `ProtocolV2::read_frame`（`src/msg/async/ProtocolV2.cc:1126`） | 读 preamble，得知有几个段、各多长 |
+| 2 | `ProtocolV2::read_frame_segment`（`src/msg/async/ProtocolV2.cc:1228`） | 逐段读 |
+| 3 | `ProtocolV2::handle_read_frame_dispatch`（`src/msg/async/ProtocolV2.cc:1188`） | 按 tag 分发到各 handler |
+| 4 | `ProtocolV2::handle_frame_payload`（`src/msg/async/ProtocolV2.cc:1281`） | 再按 tag 分一次 |
+| 5 | `ProtocolV2::handle_message`（`src/msg/async/ProtocolV2.cc:1409`） | 是 MESSAGE tag，走消息路径 |
 
-第 4 步的 tag 分发在 `src/msg/async/ProtocolV2.cc:1293-1340`，
+第 4 步的 tag 分发在 `src/msg/async/ProtocolV2.cc:1290-1337`，
 处理这些帧：`HELLO`、`AUTH_REQUEST`、`AUTH_BAD_METHOD`、`AUTH_REPLY_MORE`、
 `AUTH_REQUEST_MORE`、`AUTH_DONE`、`AUTH_SIGNATURE`。
 
@@ -1030,7 +1030,7 @@ tag 的完整枚举在 `src/msg/async/frames_v2.h:46-69`，
 
 第 5 步 `handle_message` 里有个值得注意的设计：
 msgr2 在线上的头是 `ceph_msg_header2`，但 `decode_message` 只认 `ceph_msg_header`。
-所以这里做了一次**合成**（`src/msg/async/ProtocolV2.cc:1442-1454`）：
+所以这里做了一次**合成**（`src/msg/async/ProtocolV2.cc:1446-1458`）：
 
 ```cpp
 ceph_msg_header header{current_header.seq,
@@ -1053,7 +1053,7 @@ ceph_msg_header header{current_header.seq,
 这样 `decode_message` 及其下游（包括那个几百行的 switch）两个协议共用。
 
 另外 msgr2 的 `decode_message` 调用**不验 CRC**
-（第二个参数 `crcflags` 传 0，`src/msg/async/ProtocolV2.cc:1458`）——
+（第二个参数 `crcflags` 传 0，`src/msg/async/ProtocolV2.cc:1446`）——
 因为 msgr2 的 CRC 在尾块里，已经由 `FrameAssembler` 验过了。
 
 ### 9.6.7 接收路径一句话
@@ -1082,7 +1082,7 @@ footer → `decode_message` 按类型号造出 C++ 对象 → `decode_payload`
 
 ### 9.7.1 `Dispatcher`：声明谁能处理
 
-`Dispatcher` 类在 `src/msg/Dispatcher.h:32`，全是虚函数，
+`Dispatcher` 类在 `src/msg/Dispatcher.h:40`，全是虚函数，
 没有成员数据。它提供三组能力。
 
 **第一组：普通派发。**
@@ -1100,7 +1100,7 @@ v22 里还加了一套带引用计数的版本 `ms_dispatch2`
 enum { HANDLED, UNHANDLED, ACKNOWLEDGED };
 ```
 
-在 `src/msg/Dispatcher.h:131-134`。
+在 `src/msg/Dispatcher.h:136-139`。
 `ACKNOWLEDGED` 是给「我收下了但还没处理完」的场景用的，
 比如 OSD 先把消息收进队列再慢慢做。
 `fold_dispatch_result`（`src/msg/Dispatcher.h:136`）负责把多个
@@ -1114,7 +1114,7 @@ virtual bool ms_can_fast_dispatch(const Message* m) const { return false; }
 virtual void ms_fast_dispatch(Message *m) { ceph_abort(); }
 ```
 
-在 `src/msg/Dispatcher.h:82`、`:70`、`:89`。
+在 `src/msg/Dispatcher.h:89`、`:89`、`:89`。
 
 这一组的语义是「我能不能在 I/O 线程里直接处理这条消息」。
 能的话就不排队，延迟低得多。
@@ -1125,21 +1125,21 @@ virtual void ms_fast_dispatch(Message *m) { ceph_abort(); }
 **第三组：预处理和连接事件。**
 
 `ms_fast_preprocess`（`src/msg/Dispatcher.h:112`）在消息进队列前跑一次，
-注释明确要求它「必须基本无锁」（`src/msg/Dispatcher.h:101-104`）。
+注释明确要求它「必须基本无锁」（`src/msg/Dispatcher.h:112-115`）。
 
 连接事件回调声明在 `src/msg/Dispatcher.h:165-224`，
 每个 dispatcher 自己挑要实现哪几个。
 
 ### 9.7.2 `Messenger` 侧：谁先谁后
 
-`Messenger` 维护两个列表（`src/msg/Messenger.h:430-455`）：
+`Messenger` 维护两个列表（`src/msg/Messenger.h:178-203`）：
 
 | 列表 | 元素 | 用途 |
 | --- | --- | --- |
 | `dispatchers` | `std::vector<PriorityDispatcher>` | 普通派发，按优先级排序 |
 | `fast_dispatchers` | 同上 | 快派，只有 `ms_can_fast_dispatch_any()` 为 true 的才进 |
 
-`PriorityDispatcher` 结构在 `src/msg/Messenger.h:102`：
+`PriorityDispatcher` 结构在 `src/msg/Messenger.h:430`：
 
 ```cpp
 struct PriorityDispatcher {
@@ -1156,20 +1156,20 @@ struct PriorityDispatcher {
 | `PRIORITY_DEFAULT` | `max() / 2` |
 | `PRIORITY_LOW` | `(max() / 4) * 3` |
 
-注册用两个方法：`add_dispatcher_head`（`src/msg/Messenger.h:430`）
+注册用两个方法：`add_dispatcher_head`（`src/msg/Messenger.h:447`）
 和 `add_dispatcher_tail`（`src/msg/Messenger.h:447`）。
 前者插到列表头，后者插到尾巴——配合优先级做**稳定的同类排序**。
 
-OSD 就用了这两个（`src/osd/OSD.cc:3963-3972`）：
+OSD 就用了这两个（`src/osd/OSD.cc:3860-3869`）：
 
 | 调用 | 位置 | 理由 |
 | --- | --- | --- |
-| `client_messenger->add_dispatcher_tail(this)` | `OSD.cc:3964` | 客户端消息排最后 |
-| `cluster_messenger->add_dispatcher_head(this)` | `OSD.cc:3965` | 集群消息排最前 |
-| `objecter_messenger->add_dispatcher_head(service.objecter.get())` | `OSD.cc:3972` | Objecter 优先 |
+| `client_messenger->add_dispatcher_tail(this)` | `OSD.cc:3940` | 客户端消息排最后 |
+| `cluster_messenger->add_dispatcher_head(this)` | `OSD.cc:3948` | 集群消息排最前 |
+| `objecter_messenger->add_dispatcher_head(service.objecter.get())` | `OSD.cc:3948` | Objecter 优先 |
 
 注意 `client_messenger` 那行用的是 `add_dispatcher_tail(&mgrc)`
-在 `:3963`，OSD 自己是 `:3964`。
+在 `:3860`，OSD 自己是 `:3860`。
 
 ### 9.7.3 `ms_deliver_dispatch`：按顺序问一遍
 
@@ -1228,22 +1228,22 @@ bool ms_can_fast_dispatch(const Message& m) {
 
 ### 9.7.5 `DispatchQueue`：排队和线程
 
-`DispatchQueue` 在 `src/msg/DispatchQueue.h:41`。它管四件事：
+`DispatchQueue` 在 `src/msg/DispatchQueue.h:216`。它管四件事：
 
 | 成员 | 位置 | 作用 |
 | --- | --- | --- |
-| `mqueue` | `DispatchQueue.h:81` | 待派发消息队列 |
-| `dispatch_thread` | `DispatchQueue.h:105` | 主派发线程 |
-| `local_delivery_thread` | `DispatchQueue.h:119` | 本地投递线程 |
-| `dispatch_throttler` | `DispatchQueue.h:127` | 派发限流器 |
+| `mqueue` | `DispatchQueue.h:219` | 待派发消息队列 |
+| `dispatch_thread` | `DispatchQueue.h:222` | 主派发线程 |
+| `local_delivery_thread` | `DispatchQueue.h:225` | 本地投递线程 |
+| `dispatch_throttler` | `DispatchQueue.h:226` | 派发限流器 |
 
 队列本体是 `PrioritizedQueue<QueueItem, uint64_t>`（`src/msg/DispatchQueue.h:81`），
-模板在 `src/common/PrioritizedQueue.h:45`。
+模板在 `src/common/PrioritizedQueue.h:200`。
 它按优先级分成多个子队列，每个子队列有自己的令牌桶。
 
 两个关键参数：`ms_pq_max_tokens_per_priority`
-（`src/common/options/global.yaml.in:1350`）和
-`ms_pq_min_cost`（`:1355`）。
+（`src/common/options/global.yaml.in:1341`）和
+`ms_pq_min_cost`（`:1341`）。
 
 入队逻辑在 `DispatchQueue::enqueue`（`src/msg/DispatchQueue.cc:83`）：
 
@@ -1255,7 +1255,7 @@ if (priority >= CEPH_MSG_PRIO_LOW) {
 }
 ```
 
-在 `src/msg/DispatchQueue.cc:93-96`。
+在 `src/msg/DispatchQueue.cc:94-97`。
 优先级达到 `CEPH_MSG_PRIO_LOW`（64）以上用**严格优先**（`enqueue_strict`），
 低的用普通排队（`enqueue`），代价是 `m->get_cost()`。
 严格优先的意思是：高优先级消息一来，低优先级队列直接让路。
@@ -1292,10 +1292,10 @@ local_delivery_thread.create("ms_local");
 也就是**最高优先级**——连接事件不能排在业务消息后面。
 
 `run_local_delivery` 在 `src/msg/DispatchQueue.cc:114`，
-处理 loopback 连接投递过来的消息（`src/msg/DispatchQueue.cc:101-111` 入队、`src/msg/DispatchQueue.cc:114-137` 消费这条路径）。
+处理 loopback 连接投递过来的消息（`src/msg/DispatchQueue.cc:114-124` 入队、`src/msg/DispatchQueue.cc:114-137` 消费这条路径）。
 
 它的流程是：先 `fast_preprocess`，再问 `can_fast_dispatch`，
-能快派就快派，不能就入队（`src/msg/DispatchQueue.cc:125-137`）。
+能快派就快派，不能就入队（`src/msg/DispatchQueue.cc:130-142`）。
 
 ### 9.7.7 `DispatchQueue` 的快派入口
 
@@ -1321,14 +1321,14 @@ local_delivery_thread.create("ms_local");
 | `ms_local` | 每个 messenger 一个 | 处理本地投递 |
 | OSD 自己的 op 线程池 | — | 真正执行 `MOSDOp` |
 
-`Worker` 类在 `src/msg/async/Stack.h:241`，里面有一个
-`EventCenter center`（`src/msg/async/Stack.h:255`）。
+`Worker` 类在 `src/msg/async/Stack.h:254`，里面有一个
+`EventCenter center`（`src/msg/async/Stack.h:254`）。
 
-`AsyncMessenger` 有若干个 `Processor`（`src/msg/async/AsyncMessenger.h:47`），
-每个 `Processor` 绑一个 `Worker`（`src/msg/async/AsyncMessenger.cc:391-395`）。
+`AsyncMessenger` 有若干个 `Processor`（`src/msg/async/AsyncMessenger.h:57`），
+每个 `Processor` 绑一个 `Worker`（`src/msg/async/AsyncMessenger.cc:395-399`）。
 
 `AsyncMessenger::ready` 里先启动所有 processor，再启动 dispatch queue
-（`src/msg/async/AsyncMessenger.cc:477-480`）：
+（`src/msg/async/AsyncMessenger.cc:464-467`）：
 
 ```cpp
 for (auto &&p : processors)
@@ -1346,7 +1346,7 @@ dispatch_queue.start();
 这里也要纠正一个说法。
 
 `CEPH_MSG_AUTH`（17，`src/include/ceph_fs.h:147`）确实存在，
-对应的类 `MAuth` 在 `src/messages/MAuth.h:27`。
+对应的类 `MAuth` 在 `src/messages/MAuth.h:35`。
 但它是**客户端向 MON 申请票据**的协议，跟连接握手是两回事。
 
 连接握手里的认证是**会话级**的：连接建立过程中协商一次，
@@ -1385,7 +1385,7 @@ CephX 的具体实现在 `src/auth/cephx/` 目录：
 static constexpr uint64_t AUTH_ENC_MAGIC = 0xff009cad8826aa55ull;
 ```
 
-它被用在四处：解密时校验（`:646`、`:674`）和加密时写入（`:692`、`:708`）。
+它被用在四处：解密时校验（`:626`、`:626`）和加密时写入（`:626`、`:626`）。
 
 ### 9.8.3 msgr1 的握手流程
 
@@ -1397,7 +1397,7 @@ msgr1 的握手是「先交换 banner，再交换 connect 消息」。
 `src/include/msgr.h:38`）。
 
 客户端侧代码在 `ProtocolV1::send_client_banner`（`src/msg/async/ProtocolV1.cc:1362`），
-服务端侧在 `ProtocolV1::send_server_banner`（`:1852`），
+服务端侧在 `ProtocolV1::send_server_banner`（`:1384`），
 客户端等 banner 在 `wait_server_banner`（`:1384`）。
 
 **第二步：connect 消息。**
@@ -1417,7 +1417,7 @@ msgr1 的握手是「先交换 banner，再交换 connect 消息」。
 | `flags` | `msgr.h:149` | `CEPH_MSG_CONNECT_LOSSY` 等 |
 
 认证数据就跟在 `ceph_msg_connect` 结构体**后面**，
-是一段 `bufferlist`（`src/msg/async/ProtocolV1.cc:1560-1563`）：
+是一段 `bufferlist`（`src/msg/async/ProtocolV1.cc:1535-1538`）：
 
 ```cpp
 ceph::buffer::list bl;
@@ -1431,18 +1431,18 @@ if (auth_bl.length()) {
 （`src/msg/async/ProtocolV1.cc:1521`）。
 
 **第三步：服务端处理。**
-服务端在 `ProtocolV1::wait_connect_message`（`:1937`）等，
-然后 `handle_connect_message_1`（`:1944`）、
-`handle_connect_message_auth`（`:1971`）、
+服务端在 `ProtocolV1::wait_connect_message`（`:1944`）等，
+然后 `handle_connect_message_1`（`:1971`）、
+`handle_connect_message_auth`（`:1979`）、
 `handle_connect_message_2`（`:1982`）逐步推进。
 
 `handle_connect_message_2` 里定下对端的实体类型和 `Policy`
 （`src/msg/async/ProtocolV1.cc:1982` 起），
 然后回一个 `ceph_msg_connect_reply`（`src/include/msgr.h:152`），
-代码在 `ProtocolV1::send_connect_message_reply`（`:2317`）。
+代码在 `ProtocolV1::send_connect_message_reply`（`:152`）。
 
 服务端侧认证的核心在 `AuthServer::handle_auth_request`
-（`src/auth/AuthServer.h:51`），
+（`src/auth/AuthServer.h:36`），
 它调 `pick_con_mode`（`src/auth/AuthServer.h:36`）决定用哪种模式。
 
 ### 9.8.4 msgr2 的握手流程
@@ -1453,15 +1453,15 @@ msgr2 的客户端流程（`src/msg/async/ProtocolV2.cc`）：
 
 | 步 | 函数 | 位置 |
 | --- | --- | --- |
-| 1 | `_banner_exchange` | `src/msg/async/ProtocolV2.cc:905` |
-| 2 | `_wait_for_peer_banner` | `src/msg/async/ProtocolV2.cc:924` |
-| 3 | `handle_hello` | `src/msg/async/ProtocolV2.cc:1046` |
-| 4 | `handle_auth_request`（服务端侧） | `src/msg/async/ProtocolV2.cc:2275` |
-| 5 | `_handle_auth_request` | `src/msg/async/ProtocolV2.cc:2318` |
-| 6 | `handle_auth_request_more` | `src/msg/async/ProtocolV2.cc:2376` |
-| 7 | `handle_auth_done` | `src/msg/async/ProtocolV2.cc:1888` |
-| 8 | `handle_client_ident`（服务端侧） | `src/msg/async/ProtocolV2.cc:2430` |
-| 9 | `handle_server_ident`（客户端侧） | `src/msg/async/ProtocolV2.cc:2166` |
+| 1 | `_banner_exchange` | `src/msg/async/ProtocolV2.cc:893` |
+| 2 | `_wait_for_peer_banner` | `src/msg/async/ProtocolV2.cc:912` |
+| 3 | `handle_hello` | `src/msg/async/ProtocolV2.cc:1034` |
+| 4 | `handle_auth_request`（服务端侧） | `src/msg/async/ProtocolV2.cc:2263` |
+| 5 | `_handle_auth_request` | `src/msg/async/ProtocolV2.cc:2306` |
+| 6 | `handle_auth_request_more` | `src/msg/async/ProtocolV2.cc:2364` |
+| 7 | `handle_auth_done` | `src/msg/async/ProtocolV2.cc:1891` |
+| 8 | `handle_client_ident`（服务端侧） | `src/msg/async/ProtocolV2.cc:2418` |
+| 9 | `handle_server_ident`（客户端侧） | `src/msg/async/ProtocolV2.cc:2154` |
 
 认证的往返是「AUTH_REQUEST → AUTH_REPLY_MORE → AUTH_REQUEST_MORE → AUTH_DONE」，
 每个请求是一个 `AUTH_REQUEST` 控制帧，
@@ -1475,7 +1475,7 @@ msgr2 的客户端流程（`src/msg/async/ProtocolV2.cc`）：
 | `handle_auth_done` | `src/auth/AuthClient.h:35` |
 | `handle_auth_bad_method` | `src/auth/AuthClient.h:45` |
 
-`handle_auth_request`（`src/msg/async/ProtocolV2.cc:2275`）里
+`handle_auth_request`（`src/msg/async/ProtocolV2.cc:2263`）里
 服务端挑模式：
 
 ```cpp
@@ -1484,7 +1484,7 @@ auth_meta->con_mode = messenger->auth_server->pick_con_mode(
   request.preferred_modes());
 ```
 
-在 `src/msg/async/ProtocolV2.cc:2293-2295`。
+在 `src/msg/async/ProtocolV2.cc:2287-2289`。
 挑不出来就 `_auth_bad_method(-EOPNOTSUPP)`。
 
 ### 9.8.5 会话密钥与签名
@@ -1505,18 +1505,18 @@ if (session_security.get() == NULL) {
 }
 ```
 
-在 `src/msg/async/ProtocolV1.cc:1153-1163`。
+在 `src/msg/async/ProtocolV1.cc:975-985`。
 接收侧对应的是 `check_message_signature`
 （`src/msg/async/ProtocolV1.cc:975`）。
 
 签名只在 `CEPH_FEATURE_MSG_AUTH` 特性打开时才写进 footer，
-否则退化成 `ceph_msg_footer_old`（`src/msg/async/ProtocolV1.cc:1181-1197`）。
+否则退化成 `ceph_msg_footer_old`（`src/msg/async/ProtocolV1.cc:1183-1199`）。
 
 ### 9.8.6 连接事件怎么回到 dispatcher
 
 握手成功后，连接事件要通知到各个 `Dispatcher`。
 路径是：`DispatchQueue::queue_connect` → `ms_dispatch` 线程 →
-`Messenger::ms_deliver_handle_connect`（`src/msg/Messenger.h:782`）→
+`Messenger::ms_deliver_handle_connect`（`src/msg/Messenger.h:784`）→
 逐个调 dispatcher 的 `ms_handle_connect`。
 
 `Messenger` 侧这几个回调函数的位置：
@@ -1530,9 +1530,9 @@ if (session_security.get() == NULL) {
 | `ms_deliver_handle_remote_reset` | `src/msg/Messenger.h:846` |
 | `ms_deliver_handle_refused` | `src/msg/Messenger.h:860` |
 
-OSD 实现了其中几个：`OSD::ms_handle_connect`（`src/osd/OSD.cc:6768`）、
-`OSD::ms_handle_reset`（`:6844`）、`OSD::ms_handle_refused`（`:6860`）、
-`OSD::ms_handle_fast_authentication`（`:7860`）。
+OSD 实现了其中几个：`OSD::ms_handle_connect`（`src/osd/OSD.cc:6788`）、
+`OSD::ms_handle_reset`（`:6836`）、`OSD::ms_handle_refused`（`:7825`）、
+`OSD::ms_handle_fast_authentication`（`:7825`）。
 
 `ms_handle_fast_authentication` 特别值得注意：它对应
 `Dispatcher::ms_handle_fast_authentication`
@@ -1545,7 +1545,7 @@ OSD 实现了其中几个：`OSD::ms_handle_connect`（`src/osd/OSD.cc:6768`）�
 
 压缩是 msgr2 的特性，msgr1 没有。
 协商通过两个控制帧完成：`COMPRESSION_REQUEST` 和 `COMPRESSION_DONE`
-（tag 定义在 `src/msg/async/frames_v2.h:67-68`）。
+（tag 定义在 `src/msg/async/frames_v2.h:68-69`）。
 
 帧结构体：
 
@@ -1556,8 +1556,8 @@ OSD 实现了其中几个：`OSD::ms_handle_connect`（`src/osd/OSD.cc:6768`）�
 
 ### 9.9.2 `CompressorRegistry`
 
-协商的决策逻辑在 `CompressorRegistry`（`src/msg/compressor_registry.h:16`），
-它是 `Messenger` 的成员（`src/msg/Messenger.h:266`）。
+协商的决策逻辑在 `CompressorRegistry`（`src/msg/compressor_registry.h:18`），
+它是 `Messenger` 的成员（`src/msg/Messenger.h:178`）。
 
 三个关键方法：
 
@@ -1567,7 +1567,7 @@ OSD 实现了其中几个：`OSD::ms_handle_connect`（`src/osd/OSD.cc:6768`）�
 | `get_methods(peer_type)` | `compressor_registry.h:35` | 我支持哪些算法 |
 | `pick_method(peer_type, preferred)` | `compressor_registry.h:30` | 从双方列表里挑一个 |
 
-`get_methods` 只对 OSD 返回非空（`src/msg/compressor_registry.h:36-43`）：
+`get_methods` 只对 OSD 返回非空（`src/msg/compressor_registry.h:35-42`）：
 
 ```cpp
 switch (peer_type) {
@@ -1579,7 +1579,7 @@ switch (peer_type) {
 `get_min_compression_size` 同理（`src/msg/compressor_registry.h:45-53`），
 OSD 用 `ms_osd_compress_min_size`，其他对端返回 0（表示不压缩）。
 
-`get_mode` 的实现（`src/msg/compressor_registry.cc:111-128`）：
+`get_mode` 的实现（`src/msg/compressor_registry.cc:112-129`）：
 
 ```cpp
 if (is_secure && !ms_compress_secure) {
@@ -1594,22 +1594,22 @@ default: return Compressor::COMP_NONE;
 
 第一句是安全检查：**连接开了加密就不压缩**，
 除非显式允许 `ms_compress_secure`。
-理由写在配置项说明里（`src/common/options/global.yaml.in:1139`）：
+理由写在配置项说明里（`src/common/options/global.yaml.in:1135`）：
 加密加压缩会降低安全性。
 
 ### 9.9.3 四个配置项
 
 | 配置 | 位置 | 默认 | 作用 |
 | --- | --- | --- | --- |
-| `ms_osd_compress_mode` | `global.yaml.in:1096` | `none` | 与 OSD 通信的压缩策略（none/force） |
+| `ms_osd_compress_mode` | `global.yaml.in:3954` | `none` | 与 OSD 通信的压缩策略（none/force） |
 | `ms_osd_compress_min_size` | `global.yaml.in:1110` | `1_K` | 多小的消息才值得压 |
-| `ms_osd_compression_algorithm` | `global.yaml.in:1121` | `snappy` | 算法偏好列表 |
+| `ms_osd_compression_algorithm` | `global.yaml.in:1126` | `snappy` | 算法偏好列表 |
 | `ms_compress_secure` | `global.yaml.in:1135` | `false` | 允许加密连接上压缩 |
 
 ### 9.9.4 协商过程
 
 客户端侧发请求（`ProtocolV2::send_compression_request`，
-`src/msg/async/ProtocolV2.cc:2221`）：
+`src/msg/async/ProtocolV2.cc:2209`）：
 
 ```cpp
 comp_meta.con_mode = static_cast<Compressor::CompressionMode>(
@@ -1618,10 +1618,10 @@ auto comp_req_frame = CompressionRequestFrame::Encode(
   comp_meta.is_compress(), messenger->comp_registry.get_methods(peer_type));
 ```
 
-在 `src/msg/async/ProtocolV2.cc:2226-2230`。
+在 `src/msg/async/ProtocolV2.cc:2217-2227`。
 
 服务端侧处理（`ProtocolV2::handle_compression_request`，
-`src/msg/async/ProtocolV2.cc:3108`）：
+`src/msg/async/ProtocolV2.cc:3095`）：
 
 ```cpp
 if (mode != Compressor::COMP_NONE && request.is_compress()) {
@@ -1633,24 +1633,24 @@ if (mode != Compressor::COMP_NONE && request.is_compress()) {
 }
 ```
 
-在 `src/msg/async/ProtocolV2.cc:3119-3132`（`pick_method` 那行在 `:3122`）。
+在 `src/msg/async/ProtocolV2.cc:3109-3122`（`pick_method` 那行在 `:3109`）。
 
 `pick_method` 的实现（`src/msg/compressor_registry.cc:93-109`）
 是在「我支持的」和「对方要的」两个列表里找交集，
 找不到就返回 `COMP_ALG_NONE`（不压缩）。
 
 客户端收到应答后（`ProtocolV2::handle_compression_done`，
-`src/msg/async/ProtocolV2.cc:2235`）创建压缩处理器对：
+`src/msg/async/ProtocolV2.cc:2223`）创建压缩处理器对：
 
 ```cpp
 session_compression_handlers = ceph::compression::onwire::rxtx_t::create_handler_pair(
   cct, comp_meta, messenger->comp_registry.get_min_compression_size(connection->get_peer_type()));
 ```
 
-在 `src/msg/async/ProtocolV2.cc:2249-2250`。
+在 `src/msg/async/ProtocolV2.cc:2238-2246`。
 
-`rxtx_t` 在 `src/msg/async/compression_onwire.h:98-106`，
-里面有一个 `TxHandler`（`:48`，负责压）和一个 `RxHandler`（`:29`，负责解）。
+`rxtx_t` 在 `src/msg/async/compression_onwire.h:55-63`，
+里面有一个 `TxHandler`（`:50`，负责压）和一个 `RxHandler`（`:31`，负责解）。
 
 ### 9.9.5 压缩在哪一步生效
 
@@ -1686,14 +1686,14 @@ session_compression_handlers = ceph::compression::onwire::rxtx_t::create_handler
 | `src/msg/async/AsyncMessenger.h` / `.cc` | 异步 messenger |
 
 `ProtocolV1` 和 `ProtocolV2` 都继承 `Protocol`
-（`src/msg/async/Protocol.h:103`）。
+（`src/msg/async/Protocol.h:113`）。
 
 `AsyncConnection` 构造时按地址类型选一个
-（`src/msg/async/AsyncConnection.cc:151-157`）：本地连接用
+（`src/msg/async/AsyncConnection.cc:150-156`）：本地连接用
 `LoopbackProtocolV1`，msgr2 地址用 `ProtocolV2`，其余用 `ProtocolV1`。
 
 `LoopbackProtocolV1` 继承自 `ProtocolV1`
-（`src/msg/async/ProtocolV1.h:317`），是进程内自连用的。
+（`src/msg/async/ProtocolV1.h:319`），是进程内自连用的。
 
 选哪个由 `AsyncMessenger::should_use_msgr2` 决定
 （`src/msg/async/AsyncMessenger.cc:885`）：
@@ -1703,7 +1703,7 @@ return !did_bind || get_myaddrs().has_msgr2();
 ```
 
 没绑定就用 msgr2，绑定了就看本地地址里有没有 v2 地址。
-注释解释了为什么不能不对称（`src/msg/async/AsyncMessenger.cc:887-893`）：
+注释解释了为什么不能不对称（`src/msg/async/AsyncMessenger.cc:894-891`）：
 一端用 v2 连、另一端用 v1 连回来，连接竞争检测会失效。
 
 ### 9.10.2 `src/crimson/net/` 是什么
@@ -1712,7 +1712,7 @@ return !did_bind || get_myaddrs().has_msgr2();
 但那是另一回事：Crimson 是 Ceph 的一个实验性重写分支，
 用 seastar 异步框架，目标是只支持 msgr2。
 
-它的 `SocketMessenger.cc:261` 明确写着：
+它的 `SocketMessenger.cc:258` 明确写着：
 
 ```cpp
 ceph_abort_msg("ProtocolV1 is no longer supported");
@@ -1736,7 +1736,7 @@ option(WITH_CRIMSON "Build Crimson components" OFF)
 | 看配置 | `ceph config get osd.0 ms_type` | 默认 `async+posix`（`global.yaml.in:981`） |
 | 看协议日志 | OSD 日志级别 20 | `ProtocolV1` / `ProtocolV2` 的 `dendl` 会打出函数名 |
 
-`ms_type` 的取值格式（`src/common/options/global.yaml.in:984-987`）是
+`ms_type` 的取值格式（`src/common/options/global.yaml.in:981-984`）是
 `async+posix`、`async+dpdk`、`async+rdma`、`async+smc`。
 前面 `async` 表示用异步 messenger，后面是传输层实现。
 
@@ -1755,13 +1755,13 @@ OSD 里有多个 messenger，各管一张网络：
 
 | Messenger | 用途 | 注册位置 |
 | --- | --- | --- |
-| `client_messenger` | 客户端连进来的 | `src/osd/OSD.cc:3963-3964` |
-| `cluster_messenger` | 集群内部（OSD↔OSD/MON/MDS） | `src/osd/OSD.cc:3965` |
-| `objecter_messenger` | OSD 作为客户端访问别的 OSD | `src/osd/OSD.cc:3972` |
+| `client_messenger` | 客户端连进来的 | `src/osd/OSD.cc:2411-2412` |
+| `cluster_messenger` | 集群内部（OSD↔OSD/MON/MDS） | `src/osd/OSD.cc:3860` |
+| `objecter_messenger` | OSD 作为客户端访问别的 OSD | `src/osd/OSD.cc:4080` |
 
 还有心跳专用的 `hb_front_client_messenger` 等四个
-（`src/osd/OSD.cc:3967-3970`），配的是 `HeartbeatDispatcher`
-（`src/osd/OSD.h:1676`）。
+（`src/osd/OSD.cc:2432-2435`），配的是 `HeartbeatDispatcher`
+（`src/osd/OSD.h:1673`）。
 
 每个 messenger 有自己的 `DispatchQueue`，所以每个都有
 一对 `ms_dispatch` / `ms_local` 线程。
@@ -1779,7 +1779,7 @@ OSD 里有多个 messenger，各管一张网络：
 | 状态 | 仍可用 | 默认 |
 
 msgr1 在 v22 里没有被删除，但**新部署默认用 msgr2**：
-`entity_addr_t::TYPE_DEFAULT = TYPE_MSGR2`（`src/msg/msg_types.h:246`）。
+`entity_addr_t::TYPE_DEFAULT = TYPE_MSGR2`（`src/msg/msg_types.h:266`）。
 
 ## 9.11 一条 `MOSDOp` 的完整调用链
 
@@ -1808,24 +1808,24 @@ flowchart TB
 
 | 步 | 位置 | 说明 |
 | --- | --- | --- |
-| 1 | `src/osdc/Objecter.cc:3847` | `Objecter::_prepare_osd_op` 造出 `MOSDOp` 对象 |
-| 2 | `src/osdc/Objecter.cc:3906` | `Objecter::_send_op` 拿到消息 |
-| 3 | `src/osdc/Objecter.cc:3976` | `op->session->con->send_message(m)` |
+| 1 | `src/osdc/Objecter.cc:3708` | `Objecter::_prepare_osd_op` 造出 `MOSDOp` 对象 |
+| 2 | `src/osdc/Objecter.cc:3767` | `Objecter::_send_op` 拿到消息 |
+| 3 | `src/osdc/Objecter.cc:3837` | `op->session->con->send_message(m)` |
 | 4 | `src/msg/Connection.h:117` | `Connection::send_message` 包成 `ref_t` |
-| 5 | `src/msg/async/AsyncConnection.cc:581` | `AsyncConnection::send_msg` |
-| 6 | `src/msg/async/AsyncConnection.cc:607` | 填 `header.src` |
-| 7 | `src/msg/async/AsyncConnection.cc:608` | `m->set_connection(this)` |
+| 5 | `src/msg/async/AsyncConnection.cc:606` | `AsyncConnection::send_msg` |
+| 6 | `src/msg/async/AsyncConnection.cc:576` | 填 `header.src` |
+| 7 | `src/msg/async/AsyncConnection.cc:577` | `m->set_connection(this)` |
 | 8 | `src/msg/async/ProtocolV1.cc:215` | `ProtocolV1::send_message` |
 | 9 | `src/msg/async/ProtocolV1.cc:245` | 进 `out_q[priority]` |
 | 10 | `src/msg/async/ProtocolV1.cc:1135` | `write_message` 组帧 |
 | 11 | `src/msg/async/ProtocolV1.cc:1165-1166` | 写 tag + header |
 | 12 | `src/msg/async/AsyncConnection.cc:352` | `cs.send` 写 socket |
 
-第 1 步的 `_prepare_osd_op` 在 `src/osdc/Objecter.cc:3847`，
+第 1 步的 `_prepare_osd_op` 在 `src/osdc/Objecter.cc:3797`，
 它把用户的写请求翻译成 `MOSDOp`：填对象名、PG、操作码、写入的 buffer list。
 
 第 2 步 `_send_op` 里有一个细节：
-如果 PG 变了要重新编码（`src/osdc/Objecter.cc:3939-3945`）：
+如果 PG 变了要重新编码（`src/osdc/Objecter.cc:3767-3773`）：
 
 ```cpp
 if (op->target.actual_pgid != m->get_spg()) {
@@ -1838,22 +1838,22 @@ if (op->target.actual_pgid != m->get_spg()) {
 
 | 步 | 位置 | 说明 |
 | --- | --- | --- |
-| 13 | `src/msg/async/ProtocolV1.cc:639` | I/O 线程读 header |
+| 13 | `src/msg/async/ProtocolV1.cc:234` | I/O 线程读 header |
 | 14 | `src/msg/async/ProtocolV1.cc:649` | 拷出 `ceph_msg_header` |
-| 15 | `src/msg/async/ProtocolV1.cc:658-666` | 验头部 CRC |
-| 16 | `src/msg/async/ProtocolV1.cc:678` | 过限流器 |
+| 15 | `src/msg/async/ProtocolV1.cc:1125-1133` | 验头部 CRC |
+| 16 | `src/msg/async/ProtocolV1.cc:681` | 过限流器 |
 | 17 | `src/msg/async/ProtocolV1.cc:770-896` | 读 front/middle/data/footer |
 | 18 | `src/msg/async/ProtocolV1.cc:957` | `decode_message` |
-| 19 | `src/msg/Message.cc:389` | `switch (type)` |
-| 20 | `src/msg/Message.cc:543-545` | `case CEPH_MSG_OSD_OP:` → `make_message<MOSDOp>()` |
-| 21 | `src/msg/Message.cc:1023` | `MOSDOp::decode_payload()`（`src/messages/MOSDOp.h:435`） |
+| 19 | `src/msg/Message.cc:387` | `switch (type)` |
+| 20 | `src/msg/Message.cc:538-540` | `case CEPH_MSG_OSD_OP:` → `make_message<MOSDOp>()` |
+| 21 | `src/msg/Message.cc:1015` | `MOSDOp::decode_payload()`（`src/messages/MOSDOp.h:435`） |
 | 22 | `src/msg/async/ProtocolV1.cc:1057` | `ms_fast_preprocess` |
 | 23 | `src/msg/async/ProtocolV1.cc:1073` | 快派：`dispatch_queue->fast_dispatch` |
 | 24 | `src/msg/Messenger.h:730` | `Messenger::ms_fast_dispatch` |
-| 25 | `src/osd/OSD.h:2122` | `OSD::ms_can_fast_dispatch` 认下 `CEPH_MSG_OSD_OP` |
-| 26 | `src/osd/OSD.cc:7744` | `OSD::ms_fast_dispatch` |
+| 25 | `src/osd/OSD.h:2178` | `OSD::ms_can_fast_dispatch` 认下 `CEPH_MSG_OSD_OP` |
+| 26 | `src/osd/OSD.cc:7713` | `OSD::ms_fast_dispatch` |
 
-`OSD::ms_fast_dispatch`（`src/osd/OSD.cc:7744`）是个大 switch，
+`OSD::ms_fast_dispatch`（`src/osd/OSD.cc:7713`）是个大 switch，
 先处理一堆「自己就能搞定」的消息类型（ping、scrub、pg_create 等），
 `CEPH_MSG_OSD_OP` 不在里面，落到最后：
 
@@ -1861,40 +1861,40 @@ if (op->target.actual_pgid != m->get_spg()) {
 OpRequestRef op = op_tracker.create_request<OpRequest, Message*>(m);
 ```
 
-在 `src/osd/OSD.cc:7794`。
+在 `src/osd/OSD.cc:7762`。
 
 ### 9.11.3 从 `OpRequest` 到 PG
 
 | 步 | 位置 | 说明 |
 | --- | --- | --- |
-| 27 | `src/osd/OSD.cc:7794` | `op_tracker.create_request` 建 `OpRequest` |
-| 28 | `src/osd/OSD.cc:9993` | `OSD::enqueue_op` 按 PG 分发 |
-| 29 | `src/osd/OSD.cc:10051` | `OSD::dequeue_op` 从线程池取出 |
-| 30 | `src/osd/OSD.cc:10083` | `pg->do_request(op, handle)` |
-| 31 | `src/osd/PrimaryLogPG.cc:1965` | `PrimaryLogPG::do_request` |
-| 32 | `src/osd/PrimaryLogPG.cc:2142` | `PrimaryLogPG::do_op_impl` |
-| 33 | `src/osd/PrimaryLogPG.cc:2839` | `PrimaryLogPG::do_op` |
-| 34 | `src/osd/PrimaryLogPG.cc:2070-2078` | `case CEPH_MSG_OSD_OP:` 分支 |
+| 27 | `src/osd/OSD.cc:2439` | `op_tracker.create_request` 建 `OpRequest` |
+| 28 | `src/osd/OSD.cc:10000` | `OSD::enqueue_op` 按 PG 分发 |
+| 29 | `src/osd/OSD.cc:10057` | `OSD::dequeue_op` 从线程池取出 |
+| 30 | `src/osd/OSD.cc:10048` | `pg->do_request(op, handle)` |
+| 31 | `src/osd/PrimaryLogPG.cc:1830` | `PrimaryLogPG::do_request` |
+| 32 | `src/osd/PrimaryLogPG.cc:2007` | `PrimaryLogPG::do_op_impl` |
+| 33 | `src/osd/PrimaryLogPG.cc:2601` | `PrimaryLogPG::do_op` |
+| 34 | `src/osd/PrimaryLogPG.cc:1935-1943` | `case CEPH_MSG_OSD_OP:` 分支 |
 
-`OSD::enqueue_op`（`src/osd/OSD.cc:9993`）做的是「按 PG 归类」，
+`OSD::enqueue_op`（`src/osd/OSD.cc:9958`）做的是「按 PG 归类」，
 它算延迟、记 trace、按 PG 分发到各自的队列。
-`OSD::dequeue_op`（`src/osd/OSD.cc:10051`）是 op 线程池的回调，
+`OSD::dequeue_op`（`src/osd/OSD.cc:10016`）是 op 线程池的回调，
 取出 op 后调 `pg->do_request`。
 
 `PrimaryLogPG::do_request` 里有个 switch，
-`case CEPH_MSG_OSD_OP:` 在 `src/osd/PrimaryLogPG.cc:2070-2078`，
+`case CEPH_MSG_OSD_OP:` 在 `src/osd/PrimaryLogPG.cc:1935-1943`，
 转到 `do_op(op, &handle)`。
 
 ### 9.11.4 回复怎么回去
 
 | 步 | 位置 | 说明 |
 | --- | --- | --- |
-| 35 | `src/osd/PrimaryLogPG.cc:1783` | 造 `MOSDOpReply` |
-| 36 | `src/osd/PrimaryLogPG.cc:1789` | `osd->send_message_osd_client(reply, m->get_connection())` |
+| 35 | `src/osd/PrimaryLogPG.cc:3292` | 造 `MOSDOpReply` |
+| 36 | `src/osd/PrimaryLogPG.cc:1656` | `osd->send_message_osd_client(reply, m->get_connection())` |
 | 37 | `src/osd/OSD.h:243` | `send_message_osd_client` → `con->send_message(m)` |
-| 38 | `src/msg/async/AsyncConnection.cc:633` | 走同一条发送路径回去 |
+| 38 | `src/msg/async/AsyncConnection.cc:602` | 走同一条发送路径回去 |
 | 39 | `src/osdc/Objecter.cc:1096` | 客户端 `Objecter::ms_fast_dispatch2` |
-| 40 | `src/osdc/Objecter.cc:4104` | `Objecter::handle_osd_op_reply` |
+| 40 | `src/osdc/Objecter.cc:3965` | `Objecter::handle_osd_op_reply` |
 
 第 36 步的 `send_message_osd_client` 定义在 `src/osd/OSD.h:243`：
 
@@ -1916,19 +1916,19 @@ case CEPH_MSG_OSD_OPREPLY: {
 }
 ```
 
-第 40 步 `handle_osd_op_reply` 在 `src/osdc/Objecter.cc:4104`。
+第 40 步 `handle_osd_op_reply` 在 `src/osdc/Objecter.cc:3965`。
 
 ### 9.11.5 快派还是排队
 
 上面第 23 步走的是快派路径。这不是巧合：
-`OSD::ms_can_fast_dispatch`（`src/osd/OSD.h:2122`）
+`OSD::ms_can_fast_dispatch`（`src/osd/OSD.h:2121`）
 在 `case CEPH_MSG_OSD_OP:` 时返回 true。
 
 这意味着 **`MOSDOp` 是在 OSD 的 I/O 线程里被 `ms_fast_dispatch` 接收的**，
 不经过 `ms_dispatch` 线程的队列。
 
 但真正干活还是在 op 线程池里：
-`OSD::ms_fast_dispatch` 只建 `OpRequest`（`src/osd/OSD.cc:7794`），
+`OSD::ms_fast_dispatch` 只建 `OpRequest`（`src/osd/OSD.cc:8064`），
 然后 `enqueue_op` 把 op 交给 PG 的队列，
 真正的执行在 op 线程池的 `dequeue_op` 里。
 
@@ -1936,12 +1936,12 @@ case CEPH_MSG_OSD_OPREPLY: {
 
 参见
 [01 整体架构与一次写请求的完整链路](../../L2-architecture/learning-path/01-整体架构与一次写请求的完整链路.md)
-里的 `OSD::ms_dispatch`（`src/osd/OSD.cc:7624`）和
-`OSD::ms_fast_dispatch`（`src/osd/OSD.cc:7744`）两处引用。
+里的 `OSD::ms_dispatch`（`src/osd/OSD.cc:7602`）和
+`OSD::ms_fast_dispatch`（`src/osd/OSD.cc:7713`）两处引用。
 
-`OSD::ms_dispatch`（`src/osd/OSD.cc:7624`）是**普通派发**路径，
+`OSD::ms_dispatch`（`src/osd/OSD.cc:7600`）是**普通派发**路径，
 处理那些没有走快派的消息。它拿 `osd_lock` 再调 `_dispatch`
-（`src/osd/OSD.cc:7907`）：
+（`src/osd/OSD.cc:7872`）：
 
 ```cpp
 bool OSD::ms_dispatch(Message *m)
@@ -1957,16 +1957,16 @@ bool OSD::ms_dispatch(Message *m)
 ### 9.11.6 客户端侧 `Objecter` 也是一个 Dispatcher
 
 客户端的 `Objecter` 也继承 `Dispatcher`
-（`src/osdc/Objecter.h:1744`），注册进 `objecter_messenger`
-（`src/osd/OSD.cc:3972`）。
+（`src/osdc/Objecter.h:1733`），注册进 `objecter_messenger`
+（`src/osd/OSD.cc:2412`）。
 
 它的 `ms_can_fast_dispatch_any()` 返回 true
-（`src/osdc/Objecter.h:2917`），`ms_can_fast_dispatch` 只认
+（`src/osdc/Objecter.h:2834`），`ms_can_fast_dispatch` 只认
 `CEPH_MSG_OSD_OPREPLY` 和 `CEPH_MSG_WATCH_NOTIFY`
-（`src/osdc/Objecter.h:2920-2927`）。
+（`src/osdc/Objecter.h:2834-2841`）。
 
 所以**客户端收到的回复也是快派的**：在
-`Objecter::ms_dispatch2`（`src/osdc/Objecter.cc:1131`）里，
+`Objecter::ms_dispatch2`（`src/osdc/Objecter.cc:1135`）里，
 `case CEPH_MSG_OSD_OPREPLY:` 直接
 `ceph_abort("should be fast dispatched")`（`src/osdc/Objecter.cc:1135`）。
 
@@ -1992,7 +1992,7 @@ msgr1 双方都发 `ceph v027`（`src/include/msgr.h:30`，
 客户端 `src/msg/async/ProtocolV1.cc:1367`，服务端 `src/msg/async/ProtocolV1.cc:1858`）。
 
 `debug_ms` 是真配置项：`src/common/subsys.h:52` 定义 `SUBSYS(ms, 0, 0)`，
-`src/common/config.cc:152-156` 按子系统批量生成 `debug_*`。
+`src/common/subsys.h:52-56` 按子系统批量生成 `debug_*`。
 
 抓包里出现 `ceph v2` 就是 msgr2，出现 `ceph v027` 就是 msgr1。
 msgr2 的客户端收到 msgr1 的 banner 会直接报错断开
@@ -2003,7 +2003,7 @@ msgr2 的客户端收到 msgr1 的 banner 会直接报错断开
 6789 是老的 `CEPH_MON_PORT_LEGACY`（`src/include/msgr.h:22`）；
 
 OSD 从 6800 起绑（`ms_bind_port_min` 默认 6800，
-`src/common/options/global.yaml.in:1284-1289`）。
+`src/common/options/global.yaml.in:3954-3959`）。
 
 `--debug-ms` 这个写法能生效，是因为配置项解析时会把短横线换成下划线
 （`src/common/config.cc:782-785` 拼出 `--<选项名>`，
@@ -2030,20 +2030,20 @@ ceph daemon osd.0 admin-socket dump_historic_ops
 
 | 命令 | 注册位置 | 能看到什么 |
 | --- | --- | --- |
-| `messenger dump` | `src/msg/async/AsyncMessenger.cc:295` 分发，`:397-401` 注册 | messenger 名字、监听地址、连接表 |
-| `perf dump` | `src/common/ceph_context.cc:782` 注册，`:545-553` 处理 | `msgr_recv_messages` 等计数器 |
-| `dump_ops_in_flight` | `src/osd/OSD.cc:4115` | 已进 OSD、还没回的 op |
+| `messenger dump` | `src/msg/async/AsyncMessenger.cc:295` 分发，`:430-434` 注册 | messenger 名字、监听地址、连接表 |
+| `perf dump` | `src/common/ceph_context.cc:782` 注册，`:546-554` 处理 | `msgr_recv_messages` 等计数器 |
+| `dump_ops_in_flight` | `src/osd/OSD.cc:4080` | 已进 OSD、还没回的 op |
 
-一个 OSD 上不止一个 messenger。`src/ceph_osd.cc:560-573` 建了七个，
+一个 OSD 上不止一个 messenger。`src/ceph_osd.cc:561-574` 建了七个，
 客户端流量走 `client`，OSD 之间复制走 `cluster`，其余是心跳专用的。
 
-计数器名字定义在 `src/msg/async/Stack.h:269-285`：
+计数器名字定义在 `src/msg/async/Stack.h:268-284`：
 `msgr_recv_messages`、`msgr_send_messages`、`msgr_recv_bytes`、
 `msgr_send_bytes`、`msgr_active_connections`、`msgr_created_connections`，
 
 外加 `msgr_running_send_time`、`msgr_running_fast_dispatch_time` 两个耗时。
 它们挂在 `AsyncMessenger::Worker-<id>` 这个 logger 下
-（`src/msg/async/Stack.h:263-264`）。
+（`src/msg/async/Stack.h:262-263`）。
 
 要看压缩协商的结果，把消息层日志调到 10：
 
@@ -2052,11 +2052,11 @@ ceph config set osd.0 debug_ms 10
 ```
 
 `debug_ms` 是运行时可改的（`src/common/config.cc:160` 设了 `FLAG_RUNTIME`），
-值写 `10` 会被归一化成 `10/10`（`src/common/config.cc:176-179`）。
+值写 `10` 会被归一化成 `10/10`（`src/common/config.cc:160-163`）。
 
 协商完成时 `ProtocolV2::handle_compression_done` 会打一行
 `CompressionDoneFrame(is_compress=..., method=...)`
-（`src/msg/async/ProtocolV2.cc:2242-2243`）。
+（`src/msg/async/ProtocolV2.cc:2234-2235`）。
 
 ### 9.12.3 断点表
 
@@ -2065,17 +2065,17 @@ ceph config set osd.0 debug_ms 10
 | 想看什么 | 断在哪 | 期望看到 |
 | --- | --- | --- |
 | 消息从 messenger 交出去 | `src/msg/async/AsyncMessenger.cc:914` | `send_to` 入参是 `MOSDOp` |
-| 连接层开始处理 | `src/msg/async/AsyncConnection.cc:581` | `MessageRef&&` 已被移动 |
-| 协议层入队 | `src/msg/async/ProtocolV1.cc:215` | `out_q[priority]` 里多一条 |
+| 连接层开始处理 | `src/msg/async/AsyncConnection.cc:550` | `MessageRef&&` 已被移动 |
+| 协议层入队 | `src/msg/async/ProtocolV1.cc:245` | `out_q[priority]` 里多一条 |
 | 真正组帧 | `src/msg/async/ProtocolV1.cc:1135` | `bl` 里有 tag+header+payload+footer |
-| 落到 socket | `src/msg/async/AsyncConnection.cc:336` | `_try_send` 返回没写出的字节数 |
-| 对端读头 | `src/msg/async/ProtocolV1.cc:639` | `current_header.type` 是类型号 |
-| 造出 C++ 对象 | `src/msg/Message.cc:322` | 返回一个 `MOSDOp` |
+| 落到 socket | `src/msg/async/AsyncConnection.cc:331` | `_try_send` 返回没写出的字节数 |
+| 对端读头 | `src/msg/async/ProtocolV1.cc:649` | `current_header.type` 是类型号 |
+| 造出 C++ 对象 | `src/msg/Message.cc:539` | 返回一个 `MOSDOp` |
 | 快派还是排队 | `src/msg/async/ProtocolV1.cc:1073` | `fast_dispatch` 还是 `enqueue` |
-| 快派进 handler | `src/osd/OSD.cc:7744` | `OSD::ms_fast_dispatch` 拿到消息 |
-| 慢派进 handler | `src/osd/OSD.cc:7624` | `OSD::ms_dispatch` 拿到消息 |
-| 请求进 PG | `src/osd/OSD.cc:9993` | `OSD::enqueue_op` 入队 |
-| PG 真正干活 | `src/osd/PrimaryLogPG.cc:2839` | `PrimaryLogPG::do_op` |
+| 快派进 handler | `src/osd/OSD.cc:7713` | `OSD::ms_fast_dispatch` 拿到消息 |
+| 慢派进 handler | `src/osd/OSD.cc:7602` | `OSD::ms_dispatch` 拿到消息 |
+| 请求进 PG | `src/osd/OSD.cc:10000` | `OSD::enqueue_op` 入队 |
+| PG 真正干活 | `src/osd/PrimaryLogPG.cc:2601` | `PrimaryLogPG::do_op` |
 
 msgr2 的对照组：`src/msg/async/ProtocolV2.cc:445`（发）、
 `src/msg/async/ProtocolV2.cc:1421`（收）、
@@ -2085,14 +2085,14 @@ msgr2 的对照组：`src/msg/async/ProtocolV2.cc:445`（发）、
 
 按这个顺序读，每一步都有前面读过的概念做支撑。
 
-1. `src/include/msgr.h:186` 和 `src/include/msgr.h:207`：两个头部结构体，10 分钟。
-2. `src/msg/Message.cc:242` 与 `src/msg/Message.cc:1023`：`encode`/`decode` 骨架，20 分钟。
-3. `src/msg/Message.cc:389`：类型号到类的 `switch`，15 分钟。
-4. `src/msg/async/ProtocolV1.cc:215` 到 `:1166`：msgr1 的发，40 分钟。
-5. `src/msg/async/ProtocolV1.cc:639` 到 `:1080`：msgr1 的收，40 分钟。
+1. `src/include/msgr.h:201` 和 `src/include/msgr.h:201`：两个头部结构体，10 分钟。
+2. `src/msg/Message.cc:240` 与 `src/msg/Message.cc:1044`：`encode`/`decode` 骨架，20 分钟。
+3. `src/msg/Message.cc:1050`：类型号到类的 `switch`，15 分钟。
+4. `src/msg/async/ProtocolV1.cc:282` 到 `:282`：msgr1 的发，40 分钟。
+5. `src/msg/async/ProtocolV1.cc:282` 到 `:282`：msgr1 的收，40 分钟。
 6. `src/msg/async/Protocol.h:77-97`：续传宏，读懂上面两段状态机，15 分钟。
-7. `src/msg/DispatchQueue.cc:41-137` 和 `src/msg/Messenger.h:715-760`：派发分工，25 分钟。
-8. `src/osd/OSD.cc:7744` 与 `src/osd/OSD.cc:9993`：接到 OSD 之后，20 分钟。
+7. `src/msg/DispatchQueue.cc:178-274` 和 `src/msg/Messenger.h:715-760`：派发分工，25 分钟。
+8. `src/osd/OSD.cc:7713` 与 `src/osd/OSD.cc:10000`：接到 OSD 之后，20 分钟。
 
 ### 9.12.5 相关的测试文件
 
@@ -2117,7 +2117,7 @@ msgr2 的对照组：`src/msg/async/ProtocolV2.cc:445`（发）、
 ## 9.13 小结
 
 - **帧有两套**：msgr1 是 tag + 固定头 + 三段 + 固定尾，msgr2 是 preamble + segment + epilogue。
-- **类型注册只有一个入口**：`src/msg/Message.cc:389` 的 `switch (type)`。
+- **类型注册只有一个入口**：`src/msg/Message.cc:387` 的 `switch (type)`。
 - **编解码靠三个纯虚函数**：`encode_payload`、`decode_payload`、`get_type_name`。
 - **发送是异步的**：`send_to` 只把消息塞进 `out_q[priority]`。
 - **接收是续传状态机**：msgr1 分五次读，header 到 footer。
@@ -2130,7 +2130,7 @@ msgr2 的对照组：`src/msg/async/ProtocolV2.cc:445`（发）、
 | 老文章里通常这么写 | v22（本树）实际是 |
 | --- | --- |
 | 帧头在 `src/msg/msg_fmt.h` | 那文件只有 fmtlib 格式化器，头在 `src/include/msgr.h:186` |
-| 类型在 `src/msg/msg_types.cc` 注册 | 它管实体名和地址；注册是 `src/msg/Message.cc:389` 的 `switch` |
+| 类型在 `src/msg/msg_types.cc` 注册 | 它管实体名和地址；注册是 `src/msg/Message.cc:387` 的 `switch` |
 | 有一个 `ceph_msg_type` 表 | 整棵树里没有这个符号 |
 | 用 `Messenger::send` 发消息 | 接口叫 `send_to`（`src/msg/Messenger.h:564`） |
 | 有批量发送接口 | 没有用户可见的批量 API；批量在 `out_q[priority]` 出队时体现 |
@@ -2159,14 +2159,14 @@ msgr2 的对照组：`src/msg/async/ProtocolV2.cc:445`（发）、
 | 收发路径 | `src/msg/async/ProtocolV1.cc:215`、`:639` |
 | 派发分工 | `src/msg/Messenger.h:715`、`src/msg/DispatchQueue.cc:41` |
 | 认证与压缩 | `src/auth/cephx/`、`src/msg/compressor_registry.h` |
-| OSD 侧落地 | `src/osd/OSD.cc:7744`、`src/osd/PrimaryLogPG.cc:1965` |
+| OSD 侧落地 | `src/osd/OSD.cc:7713`、`src/osd/PrimaryLogPG.cc:2173` |
 
 ### 9.15.2 排查清单
 
 - 消息发不出去：先 `ceph daemon osd.0 admin-socket messenger dump`，看连接在不在。
 - 连接反复重建：看 `debug_ms` 日志里的 banner 交换，两端协议不对称就是它。
 - 到了却不处理：查 `ms_can_fast_dispatch` 和 dispatcher 的注册顺序。
-- 延迟高：看 `perf dump` 里的 `msgr_send_messages_queue_lat`（`src/msg/async/Stack.h:281`）。
+- 延迟高：看 `perf dump` 里的 `msgr_send_messages_queue_lat`（`src/msg/async/Stack.h:280`）。
 
 ### 9.15.3 继续往下读
 

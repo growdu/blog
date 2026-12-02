@@ -309,7 +309,7 @@ gdb -p $(pgrep -f ceph-osd | head -1)
 
 ## 5. 版本与参考
 
-- 本文基于 Ceph `main` 分支（`v22.0.0`，代号 **vampire**，dev 版本）。
+- 本文基于 Ceph **`v22.0.0` 标签**（commit `90b50e9b879`，2026-10-28）。
   Ceph 每年一个大版本，目录结构会动 —— 引用文件时请以你手上那棵树的
   `git describe` 为准。
 - 官方文档：<https://docs.ceph.com/en/latest/>
@@ -335,22 +335,22 @@ gdb -p $(pgrep -f ceph-osd | head -1)
 | `MOSDMapIncremental` 消息类 | **不存在**。全量与增量同在 `MOSDMap` 的 `maps` / `incremental_maps` 两个字段 |
 | CRUSH 在 `src/osd/` 下，`src/osd/CRUSHWrapper.{h,cc}` | **不存在**。独立目录 `src/crush/`，类名是 `CrushWrapper`（`src/crush/CrushWrapper.{h,cc}`） |
 | CRUSH 算法在 `src/crush/crush.c` | **半错**。`crush.c` 只有 137 行析构；算法在 `src/crush/mapper.c`（2,053 行） |
-| `OSDMap` 里有 `pg_up` / `pg_acting`（`pg_osd_item_t`） | **不存在**。v22 按需计算（`OSDMap::_pg_to_up_acting_osds`，`src/osd/OSDMap.cc:3500`），常驻的只有 `pg_temp` / `pg_upmap` |
+| `OSDMap` 里有 `pg_up` / `pg_acting`（`pg_osd_item_t`） | **不存在**。v22 按需计算（`OSDMap::_pg_to_up_acting_osds`，`src/osd/OSDMap.cc:406`），常驻的只有 `pg_temp` / `pg_upmap` |
 | `src/mon/PGMonitor.{h,cc}` | 2017 年已删除；PG 统计改由 OSD 直接报给 mgr |
 | `class MDS` | `class MDSRank`（`src/mds/MDSRank.h`） |
 | `src/msg/message.h` 里的 `Framed` 基类 | `src/msg/Message.h` 的 `Message`，靠 `encode_payload()`/`decode_payload()` 虚函数 |
 | `MSG_OSD_WRITE` 之类枚举 | 每种消息一个类，放在 `src/messages/`（`MOSDOp.h` 等，179 个）；老常量在 `src/include/ceph_fs.h` 里叫 `CEPH_MSG_*` |
 | `src/msg/seastar/` | **不存在**。seastar 版 Messenger 只在 `src/crimson/net/`，`src/msg/` 只有 asio 版 |
-| BlueStore 有 journal | **没有**。`needs_journal()` / `wants_journal()` / `allows_journal()` 全返回 false（`src/os/bluestore/BlueStore.h:1652-1654`）。元数据靠 RocksDB 的 WAL（落在 BlueFS 的 metadata log 里），用户数据直接写 bdev |
-| BlueStore 的数据存在 RocksDB 里 | **只存元数据**。用户数据由 `bdev->aio_write()` 直接写设备（`src/os/bluestore/BlueStore.cc:14035`） |
-| OSD 有 op journal（`osd_journal` / journal 盘），op 先落 journal 再落盘 | **整个没了**。FileStore 已删（`src/os/ObjectStore.cc:51-53`），`osd_journal` 配置项不存在 |
+| BlueStore 有 journal | **没有**。`needs_journal()` / `wants_journal()` / `allows_journal()` 全返回 false（`src/os/bluestore/BlueStore.h:1651-1653`）。元数据靠 RocksDB 的 WAL（落在 BlueFS 的 metadata log 里），用户数据直接写 bdev |
+| BlueStore 的数据存在 RocksDB 里 | **只存元数据**。用户数据由 `bdev->aio_write()` 直接写设备（`src/os/bluestore/BlueStore.cc:13990`） |
+| OSD 有 op journal（`osd_journal` / journal 盘），op 先落 journal 再落盘 | **整个没了**。FileStore 已删（`src/os/ObjectStore.cc:52-54`），`osd_journal` 配置项不存在 |
 | `ceph daemon osd.N flush_journal` 能强制刷 journal | **命令还在，但是空转**。`ObjectStore::flush_journal()` 默认 `-EOPNOTSUPP`（`src/os/ObjectStore.h:787`），BlueStore 未覆盖，OSD 还不看返回值 |
-| 写顺序是「先写 journal，再写 data」 | **反了**。BlueStore 是**数据 aio 先完成，元数据后提交**（`src/os/bluestore/BlueStore.cc:11136-11161`），提交前还要 `bdev->flush()`（`:11881`） |
-| `on_commit` 回调 = 改动可读 | **`on_commit` = 已持久化**。可读是 `on_applied` / `on_applied_sync`（契约见 `src/os/Transaction.h:26-59`） |
-| 每个事务一次 fsync | **一批事务共用一次 fsync**。`_kv_sync_thread` 用一个额外的 `synct` 事务逼出 fsync（`src/os/bluestore/BlueStore.cc:11895` / `:11959`） |
-| `BlueStore::Object` / `ObjectHandle` / `onode_t` | **都不存在**。v22 是 `bluestore::Onode`（`BlueStore_objects.h:887`）、`bluestore_onode_t`（`bluestore_types.h:1293`）；`ObjectHandle` 几乎从树上消失了 |
+| 写顺序是「先写 journal，再写 data」 | **反了**。BlueStore 是**数据 aio 先完成，元数据后提交**（`src/os/bluestore/BlueStore.cc:11089-11114`），提交前还要 `bdev->flush()`（`:11842`） |
+| `on_commit` 回调 = 改动可读 | **`on_commit` = 已持久化**。可读是 `on_applied` / `on_applied_sync`（契约见 `src/os/Transaction.h:273-306`） |
+| 每个事务一次 fsync | **一批事务共用一次 fsync**。`_kv_sync_thread` 用一个额外的 `synct` 事务逼出 fsync（`src/os/bluestore/BlueStore.cc:11747` / `:11747`） |
+| `BlueStore::Object` / `ObjectHandle` / `onode_t` | **都不存在**。v22 是 `bluestore::Onode`（`BlueStore_objects.h:715`）、`bluestore_onode_t`（`bluestore_types.h:1467`）；`ObjectHandle` 几乎从树上消失了 |
 | extent map 用 `interval_set` | **是 `boost::intrusive::set<Extent>`**（`src/os/bluestore/BlueStore_objects.h:119`） |
-| allocator 接口是 `alloc()` / `free()` | **是 `allocate()` / `release()`**（`src/os/bluestore/Allocator.h:54` / `:65`）；v22 有可插拔家族，默认 `hybrid` |
+| allocator 接口是 `alloc()` / `free()` | **是 `allocate()` / `release()`**（`src/os/bluestore/Allocator.h:65` / `:65`）；v22 有可插拔家族，默认 `hybrid` |
 | `bluestore_allocator = fastbitmap` | **没有这个 type**。位图分配器的类名是 `BitmapAllocator`，配置项写 `bitmap` |
 | FileStore | **已移除**，`ObjectStore::create()` 只认 `bluestore` 和 `memstore` |
 | `src/common/ceph_strings.cc` 定义配置项 | 配置项在 `src/common/options/*.yaml.in`，生成到 `src/common/options.cc` |
@@ -359,7 +359,7 @@ gdb -p $(pgrep -f ceph-osd | head -1)
 | RADOS 快照 = 拷一份数据 | **不拷**。创建快照只改映射，第一次写才懒克隆（`src/osd/PrimaryLogPG.cc:9231`） |
 | omap 存在对象的元数据里 | **独立的 KV key**，一条 entry 一个（`src/os/bluestore/BlueStore.cc:15043`） |
 | omap 只有一个前缀 | **四个**：`M` / `m` / `p` / `P`，对应三种布局（`src/os/bluestore/BlueStore.cc:139-142`） |
-| 集合也有 xattr | **v22 没有这个接口**，BlueStore 回 `-EOPNOTSUPP`（`src/os/bluestore/BlueStore.cc:12702`） |
+| 集合也有 xattr | **v22 没有这个接口**，BlueStore 回 `-EOPNOTSUPP`（`src/os/bluestore/BlueStore.cc:12555`） |
 | watch 是纯内存状态 | **一半落盘**：名单在 `object_info_t::watchers` 里，随 `OI_ATTR` xattr 落盘 |
 
 > 完整的对照表在 [01 整体架构与一次写请求的完整链路](../L2-architecture/learning-path/01-整体架构与一次写请求的完整链路.md) 的最后一节。

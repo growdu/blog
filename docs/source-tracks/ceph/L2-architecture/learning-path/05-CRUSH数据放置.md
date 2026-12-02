@@ -19,7 +19,7 @@ description: "一个 PG 怎么变成一组 OSD？按 v22 的真实结构讲清 C
 > 4. 我改了 crush map，是谁把它算成新的 OSD 映射的？
 
 本文所有行号基于 `/work/cwork/ceph`（`main` 分支，
-`v22.0.0-975-g4c8da9d1553`）。
+`v22.0.0`）。
 
 ## 5.1 先纠正三个「结构性错误」
 
@@ -45,7 +45,7 @@ CRUSH 有一个**独立目录** `src/crush/`，从 2007 年的重组 commit
 | --- | --- |
 | `crush_bucket_alg_name()` | `src/crush/crush.c:9` |
 | `crush_get_bucket_item_weight()` | `src/crush/crush.c:26` |
-| `crush_destroy_bucket()` / `crush_destroy()` / `crush_destroy_rule()` | `src/crush/crush.c:82` / `:107` / `:134` |
+| `crush_destroy_bucket()` / `crush_destroy()` / `crush_destroy_rule()` | `src/crush/crush.c:124` / `:124` / `:134` |
 
 **真正的算法在 `src/crush/mapper.c`（2,053 行）**。
 
@@ -120,29 +120,29 @@ encode/decode 和各种 weight 调整）。
 
 ```mermaid
 flowchart TD
-    PG["PG 1.0"] --> UUA["OSDMap::_pg_to_up_acting_osds<br/>OSDMap.cc:3500"]
-    UUA --> TMP["_get_temp_osds<br/>OSDMap.cc:3374<br/>取 pg_temp"]
-    UUA --> RAW["_pg_to_raw_osds<br/>OSDMap.cc:3037"]
-    RAW --> PPS["pool.raw_pg_to_pps<br/>osd_types.cc:2099<br/>算出哈希输入 x"]
-    PPS --> DR["CrushWrapper::do_rule<br/>CrushWrapper.h:1657"]
-    DR --> CD["crush_do_rule<br/>mapper.c:2017<br/>规则分派"]
-    CD --> NRT["crush_do_rule_no_retry<br/>mapper.c:826"]
-    CD --> MSR["crush_msr_do_rule<br/>mapper.c:1810"]
-    NRT --> CF["crush_choose_firstn<br/>mapper.c:441<br/>逐层下降"]
-    CF --> BC["crush_bucket_choose<br/>mapper.c:368"]
-    BC --> S2["bucket_straw2_choose<br/>mapper.c:342"]
+    PG["PG 1.0"] --> UUA["OSDMap::_pg_to_up_acting_osds<br/>OSDMap.cc:406"]
+    UUA --> TMP["_get_temp_osds<br/>OSDMap.cc:406<br/>取 pg_temp"]
+    UUA --> RAW["_pg_to_raw_osds<br/>OSDMap.cc:2955"]
+    RAW --> PPS["pool.raw_pg_to_pps<br/>osd_types.cc:2032<br/>算出哈希输入 x"]
+    PPS --> DR["CrushWrapper::do_rule<br/>CrushWrapper.h:1610"]
+    DR --> CD["crush_do_rule<br/>mapper.c:2042<br/>规则分派"]
+    CD --> NRT["crush_do_rule_no_retry<br/>mapper.c:963"]
+    CD --> MSR["crush_msr_do_rule<br/>mapper.c:1286"]
+    NRT --> CF["crush_choose_firstn<br/>mapper.c:392<br/>逐层下降"]
+    CF --> BC["crush_bucket_choose<br/>mapper.c:405"]
+    BC --> S2["bucket_straw2_choose<br/>mapper.c:405"]
     CF --> IO["is_out<br/>mapper.c:405<br/>按 osd_weight 判定 out"]
-    UUA --> UM["_apply_upmap<br/>OSDMap.cc:3067"]
-    UM --> RU["_raw_to_up_osds<br/>OSDMap.cc:3135<br/>剔除 down"]
+    UUA --> UM["_apply_upmap<br/>OSDMap.cc:4825"]
+    UM --> RU["_raw_to_up_osds<br/>OSDMap.cc:4825<br/>剔除 down"]
 ```
 
 ### 5.3.1 入口：`OSDMap::_pg_to_up_acting_osds`
 
-`src/osd/OSDMap.cc:3500`（声明 `src/osd/OSDMap.h:1165`）。
+`src/osd/OSDMap.cc:3362`（声明 `src/osd/OSDMap.h:1145`）。
 **这就是老文章里 `OSDMap::calc_pg_acting` 的真身**：
 
 ```cpp
-// src/osd/OSDMap.cc:3500
+// src/osd/OSDMap.cc:3955
 void OSDMap::_pg_to_up_acting_osds(
   const pg_t& pg, vector<int> *up, int *up_primary,
   vector<int> *acting, int *acting_primary,
@@ -175,7 +175,7 @@ void OSDMap::_pg_to_up_acting_osds(
 ### 5.3.2 全树唯一一处 `crush->do_rule(...)`
 
 ```cpp
-// src/osd/OSDMap.cc:3037
+// src/osd/OSDMap.cc:1961
 void OSDMap::_pg_to_raw_osds(
   const pg_pool_t& pool, pg_t pg, vector<int> *osds, ps_t *ppps) const
 {
@@ -194,7 +194,7 @@ void OSDMap::_pg_to_raw_osds(
 ```
 
 ```bash
-grep -rn "crush->do_rule" src/     # 只有 OSDMap.cc:3049 这一处
+grep -rn "crush->do_rule" src/     # 只有 OSDMap.cc:2961 这一处
 ```
 
 **所以「谁在算 CRUSH」的答案是：MON 和 OSD 各自算自己那一份 OSDMap 上的映射，
@@ -204,7 +204,7 @@ grep -rn "crush->do_rule" src/     # 只有 OSDMap.cc:3049 这一处
 ### 5.3.3 `CrushWrapper::do_rule`：C++ 到 C 的桥
 
 ```cpp
-// src/crush/CrushWrapper.h:1657
+// src/crush/CrushWrapper.h:1602
   template<typename WeightVector>
   void do_rule(int rule, int x, std::vector<int>& out, int maxout,
 	       const WeightVector& weight,
@@ -230,7 +230,7 @@ grep -rn "crush->do_rule" src/     # 只有 OSDMap.cc:3049 这一处
 - `choose_args_index` 传的是 `pg.pool()` —— v19+ 的 **weight_set** 机制，
   每个 pool 可以配一套「不同副本位置用不同权重」的规则。
 
-`choose_args_get_with_fallback`（`src/crush/CrushWrapper.h:1527`）在找不到
+`choose_args_get_with_fallback`（`src/crush/CrushWrapper.h:1472`）在找不到
 对应 pool 的配置时兜底到 `DEFAULT_CHOOSE_ARGS`。
 
 ### 5.3.4 `crush_do_rule`：分派器
@@ -267,7 +267,7 @@ int crush_do_rule(const struct crush_map *map,
 | `crush_do_rule_no_retry`（`mapper.c:826`） | replicated / erasure | 传统的 `take → choose → emit` 三段式 |
 | `crush_msr_do_rule`（`mapper.c:1810`） | `msr_firstn` / `msr_indep` | v22 新增的 MSR 规则，**每一步都可以重试** |
 
-MSR 是 v22 相对老文章最大的算法变化。设计意图写在 `src/crush/mapper.c:1724-1808`
+MSR 是 v22 相对老文章最大的算法变化。设计意图写在 `src/crush/mapper.c:1777-1861`
 的大段注释里：
 
 > "msr_firstn and msr_indep rules are intended to address a limitation of
@@ -281,7 +281,7 @@ MSR 是 v22 相对老文章最大的算法变化。设计意图写在 `src/crush
 | `crush_msr_choose` | `src/crush/mapper.c:1507` |
 | `crush_msr_descend` | `src/crush/mapper.c:1274` |
 | `crush_msr_valid_candidate` | `src/crush/mapper.c:1331` |
-| `crush_msr_push_used` / `crush_msr_pop_used` | `src/crush/mapper.c:1388` / `:1425` |
+| `crush_msr_push_used` / `crush_msr_pop_used` | `src/crush/mapper.c:1425` / `:1425` |
 | `rule_type_is_msr` | `src/crush/mapper.c:1937` |
 
 设计文档在 `doc/dev/crush-msr.rst`。
@@ -291,7 +291,7 @@ MSR 是 v22 相对老文章最大的算法变化。设计意图写在 `src/crush
 这是「为什么同一个 PG 在不同 pool 里落到不同的盘」的答案。
 
 ```cpp
-/* src/osd/osd_types.cc:2099 */
+/* src/osd/osd_types.cc:2067 */
 ps_t pg_pool_t::raw_pg_to_pps(pg_t pg) const
 {
   if (flags & FLAG_HASHPSPOOL) {
@@ -329,13 +329,13 @@ ps_t pg_pool_t::raw_pg_to_pps(pg_t pg) const
 
 | 符号 | 位置 |
 | --- | --- |
-| `crush_hashmix`（宏） | `src/crush/hash.c:14` |
+| `crush_hashmix`（宏） | `src/crush/hash.c:12` |
 | 种子 `crush_hash_seed 1315423911` | `src/crush/hash.c:24` |
 | `crush_hash32_rjenkins1` | `src/crush/hash.c:26` |
 | `crush_hash32` | `src/crush/hash.c:93` |
-| `crush_hash32_2` / `_3` / `_4` / `_5` | `src/crush/hash.c:103` / `:113` / `:123` / `:133` |
+| `crush_hash32_2` / `_3` / `_4` / `_5` | `src/crush/hash.c:103` / `:103` / `:103` / `:103` |
 | `crush_hash_name` | `src/crush/hash.c:143` |
-| `CRUSH_HASH_RJENKINS1` / `CRUSH_HASH_DEFAULT` | `src/crush/hash.h:10` / `:12` |
+| `CRUSH_HASH_RJENKINS1` / `CRUSH_HASH_DEFAULT` | `src/crush/hash.h:12` / `:12` |
 
 ## 5.5 规则：rule 与 step
 
@@ -392,8 +392,8 @@ opcode 表（`enum crush_opcodes`，`src/crush/crush.h:51-75`）：
 ### 5.5.2 默认规则长什么样
 
 `replicated_rule` 由 `OSDMap::build_simple_crush_rules`
-（`src/osd/OSDMap.cc:5524`）生成，规则本体在
-`CrushWrapper::add_simple_rule_at`（`src/crush/CrushWrapper.cc:2475`）：
+（`src/osd/OSDMap.cc:5297`）生成，规则本体在
+`CrushWrapper::add_simple_rule_at`（`src/crush/CrushWrapper.cc:2279`）：
 
 ```c
   int steps = 3;
@@ -424,19 +424,19 @@ chooseleaf firstn 0 type host     ← 0 = CRUSH_CHOOSE_N，表示「要几个给
 emit
 ```
 
-`CRUSH_CHOOSE_N`（`src/crush/crush.h:81`）= 0，含义是
+`CRUSH_CHOOSE_N`（`src/crush/crush.h:82`）= 0，含义是
 「N 取 `result_max`」，也就是**池的副本数**。`CRUSH_CHOOSE_N_MINUS(x)`（`:82`）
 则是 `result_max - x`。
 
 > **`erasure_rule` 没有硬编码模板**，它由 EC 插件的 `create_rule()` 生成。
-> `src/mon/OSDMonitor.cc:8336`（`add_erasure_rule`）和
-> `src/osd/OSDMap.cc:5524`（`build_simple_crush_rules`）里都只是**调用点**。
+> `src/mon/OSDMonitor.cc:7792`（`add_erasure_rule`）和
+> `src/osd/OSDMap.cc:5297`（`build_simple_crush_rules`）里都只是**调用点**。
 
 ### 5.5.3 规则存在哪
 
 ```text
-OSDMap::crush (std::shared_ptr<CrushWrapper>)   src/osd/OSDMap.h:615
-   └── CrushWrapper::crush (struct crush_map *)  src/crush/CrushWrapper.h:73
+OSDMap::crush (std::shared_ptr<CrushWrapper>)   src/osd/OSDMap.h:614
+   └── CrushWrapper::crush (struct crush_map *)  src/crush/CrushWrapper.h:92
          └── crush_map::rules (struct crush_rule **)  src/crush/crush.h:367
 ```
 
@@ -447,7 +447,7 @@ OSDMap::crush (std::shared_ptr<CrushWrapper>)   src/osd/OSDMap.h:615
 
 ## 5.6 逐层下降：`crush_choose_firstn`
 
-`src/crush/mapper.c:441`。这是 CRUSH 的心脏。
+`src/crush/mapper.c:34`。这是 CRUSH 的心脏。
 
 函数签名里的关键参数（注释在 `src/crush/mapper.c:425-439`）：
 
@@ -462,7 +462,7 @@ OSDMap::crush (std::shared_ptr<CrushWrapper>)   src/osd/OSDMap.h:615
 | `local_fallback_retries` | 同层内**穷举**的重试次数 |
 | `vary_r` / `stable` | 位置相关性与稳定性开关 |
 
-主循环（`src/crush/mapper.c:476` 起）：
+主循环（`src/crush/mapper.c:478` 起）：
 
 ```c
 	for (rep = stable ? 0 : outpos; rep < numrep && count > 0 ; rep++) {
@@ -525,7 +525,7 @@ reject:
 却选到了 root），就**下沉一层**继续。这就是「逐层下降」的字面含义。
 
 **`recurse_to_leaf=true`（也就是 `chooseleaf` 语义）的递归**在
-`src/crush/mapper.c:551-566`：选中的 bucket 类型还是不匹配，就递归调用自己
+`src/crush/mapper.c:435-450`：选中的 bucket 类型还是不匹配，就递归调用自己
 再下沉一层，叶子结果写在 `out2`：
 
 ```c
@@ -655,15 +655,15 @@ r=0 走快路径：
 | 位置 | 原文 |
 | --- | --- |
 | `src/crush/crush.h:237` | `__u32 weight; /*!< 16.16 fixed point cumulated children weight */` |
-| `src/crush/crush.h:344` | `__u32 *item_weights; /*!< 16.16 fixed point weight for each item */` |
+| `src/crush/crush.h:343` | `__u32 *item_weights; /*!< 16.16 fixed point weight for each item */` |
 | `src/crush/crush.h:250` | `__u32 *weights; /*!< 16.16 fixed point weights ... */` |
-| `src/osd/OSDMap.h:534` | `mempool::osdmap::vector<__u32> osd_weight;   // 16.16 fixed point, 0x10000 = "in", 0 = "out"` |
+| `src/osd/OSDMap.h:533` | `mempool::osdmap::vector<__u32> osd_weight;   // 16.16 fixed point, 0x10000 = "in", 0 = "out"` |
 
 上限：`CRUSH_MAX_DEVICE_WEIGHT (100u * 0x10000u)` /
-`CRUSH_MAX_BUCKET_WEIGHT (65535u * 0x10000u)`（`src/crush/crush.h:29-30`）。
+`CRUSH_MAX_BUCKET_WEIGHT (65535u * 0x10000u)`（`src/crush/crush.h:30-31`）。
 
 浮点转定点：`CrushWrapper::adjust_item_weightf`
-（`src/crush/CrushWrapper.h:1043`）里是 `(int)(weight * (float)0x10000)`；
+（`src/crush/CrushWrapper.h:1047`）里是 `(int)(weight * (float)0x10000)`；
 反向 `get_item_weightf`（`h:1024`）是 `(float)get_item_weight(id) / 0x10000`。
 
 > **「CRUSH 权重是 1/1000 精度」在源码里找不到任何依据。**
@@ -705,7 +705,7 @@ static int is_out(const struct crush_map *map,
 这正是 CRUSH 实现「渐进式数据迁移」和「按比例降载」的手法。
 
 中间值不是理论上的，`ceph osd reweight` 就能造出来
-（`src/mon/OSDMonitor.cc:15738`）：
+（`src/mon/OSDMonitor.cc:13472`）：
 
 ```c
     long ww = (int)((double)CEPH_OSD_IN*w);   // CEPH_OSD_IN = 0x10000
@@ -714,7 +714,7 @@ static int is_out(const struct crush_map *map,
 ```
 
 `ceph osd reweight 1 0.5` → `new_weight[1] = 0x8000` →
-`OSDMap::set_weight`（`src/osd/OSDMap.h:751`）→ `osd_weight[1] = 0x8000`
+`OSDMap::set_weight`（`src/osd/OSDMap.h:747`）→ `osd_weight[1] = 0x8000`
 → 这个 OSD 只在**一半的 PG** 里出现。
 
 ### 5.8.3 三种「权重」，别搞混
@@ -723,20 +723,20 @@ Ceph 里至少有三个不同的「权重」，它们互不相干：
 
 | 名字 | 存在哪 | 改它的命令 | 作用 |
 | --- | --- | --- | --- |
-| **crush map 里的 item weight** | `crush_bucket.item_weights` / `crush_bucket.weight`（`src/crush/crush.h:237`/`:344`） | `osd crush reweight` / `osd crush reweight-subtree` | bucket 内部**抽签**的相对权重（straw2 的 λ）。父 bucket 的累计权重会跟着改 |
-| **`OSDMap::osd_weight`** | `src/osd/OSDMap.h:534` | `ceph osd reweight` | 传给 `is_out` 的**参与概率**数组；0 = out。同时也用于 `ceph osd df` 的利用率口径（`get_weightf`，`OSDMap.h:761`） |
+| **crush map 里的 item weight** | `crush_bucket.item_weights` / `crush_bucket.weight`（`src/crush/crush.h:230`/`:342`） | `osd crush reweight` / `osd crush reweight-subtree` | bucket 内部**抽签**的相对权重（straw2 的 λ）。父 bucket 的累计权重会跟着改 |
+| **`OSDMap::osd_weight`** | `src/osd/OSDMap.h:834` | `ceph osd reweight` | 传给 `is_out` 的**参与概率**数组；0 = out。同时也用于 `ceph osd df` 的利用率口径（`get_weightf`，`OSDMap.h:757`） |
 | **crush map 里的 bucket weight** | `crush_bucket.weight` | `osd crush reweight-subtree` | 一个 bucket 下所有子项的**总权重**，用来做父层的加权抽签 |
 
 最容易搞混的是前两个：
 
 ```c
-/* src/mon/OSDMonitor.cc:15753 —— ceph osd reweight */
+/* src/mon/OSDMonitor.cc:13472 —— ceph osd reweight */
     long ww = (int)((double)CEPH_OSD_IN*w);
     pending_inc.new_weight[id] = ww;
 ```
 
 ```c
-/* src/mon/OSDMonitor.cc:14007 —— osd crush reweight */
+/* src/mon/OSDMonitor.cc:11808 —— osd crush reweight */
     err = newcrush.adjust_item_weightf(cct, id, w,
 				       g_conf()->osd_crush_update_weight_set);
     ...
@@ -750,16 +750,16 @@ Ceph 里至少有三个不同的「权重」，它们互不相干：
 
 | 命令 | 位置 |
 | --- | --- |
-| `osd crush reweight` | `src/mon/OSDMonitor.cc:13981` |
-| `osd crush reweight-all` | `src/mon/OSDMonitor.cc:13970` |
-| `osd crush reweight-subtree` | `src/mon/OSDMonitor.cc:14019` |
-| `osd crush weight-set reweight` | `src/mon/OSDMonitor.cc:13589` |
+| `osd crush reweight` | `src/mon/OSDMonitor.cc:11821` |
+| `osd crush reweight-all` | `src/mon/OSDMonitor.cc:11771` |
+| `osd crush reweight-subtree` | `src/mon/OSDMonitor.cc:11820` |
+| `osd crush weight-set reweight` | `src/mon/OSDMonitor.cc:11399` |
 
 ## 5.9 故障域就是 type
 
 ### 5.9.1 type 表
 
-默认的 type 表在 **`OSDMap::_build_crush_types`（`src/osd/OSDMap.cc:5406`）**：
+默认的 type 表在 **`OSDMap::_build_crush_types`（`src/osd/OSDMap.cc:5178`）**：
 
 ```c
 int OSDMap::_build_crush_types(CrushWrapper& crush)
@@ -812,7 +812,7 @@ chooseleaf firstn 0 type host
 - `0` = `CRUSH_CHOOSE_N`（要几个给几个）；
 - **`host` = type id 1**。
 
-规则解释器在 `src/crush/mapper.c:922-938` 把 `arg2` 传给
+规则解释器在 `src/crush/mapper.c:963-979` 把 `arg2` 传给
 `crush_choose_firstn` 的 `type` 参数，然后 §5.6 那段
 `if (itemtype != type)` 就会在「选到 rack 但要 host」时继续下沉。
 
@@ -822,7 +822,7 @@ chooseleaf firstn 0 type host
 对应的配置项：
 
 ```yaml
-# src/common/options/global.yaml.in:2604
+# src/common/options/global.yaml.in:2581
 - name: osd_crush_chooseleaf_type
   type: int
   level: dev
@@ -859,7 +859,7 @@ chooseleaf firstn 0 type host
 
 ### 5.10.1 ① pg_temp：`OSDMap::_get_temp_osds`
 
-`src/osd/OSDMap.cc:3374`。从 `pg_temp`（`src/osd/OSDMap.h:537`，
+`src/osd/OSDMap.cc:406`。从 `pg_temp`（`src/osd/OSDMap.h:1136`，
 `std::shared_ptr<PGTempMap>`）取临时映射，primary 从 `primary_temp`
 （`h:538`）取。
 
@@ -868,8 +868,8 @@ chooseleaf firstn 0 type host
 
 ### 5.10.2 ③ upmap：`OSDMap::_apply_upmap`
 
-`src/osd/OSDMap.cc:3067`。用 `pg_upmap`（`src/osd/OSDMap.h:542`）/
-`pg_upmap_items`（`:543`）/ `pg_upmap_primaries`（`:544`）
+`src/osd/OSDMap.cc:2394`。用 `pg_upmap`（`src/osd/OSDMap.h:541`）/
+`pg_upmap_items`（`:543`）/ `pg_upmap_primaries`（`:543`）
 **覆盖 CRUSH 的结果**——这是 `ceph osd pg-upmap` 的落点。
 
 ```cpp
@@ -893,7 +893,7 @@ void OSDMap::_apply_upmap(const pg_pool_t& pi, pg_t raw_pg, vector<int>*raw) con
 
 ### 5.10.3 ④ 剔除 down：`OSDMap::_raw_to_up_osds`
 
-`src/osd/OSDMap.cc:3135`：
+`src/osd/OSDMap.cc:3047`：
 
 ```c
 void OSDMap::_raw_to_up_osds(const pg_pool_t& pool, const vector<int>& raw,
@@ -926,8 +926,8 @@ void OSDMap::_raw_to_up_osds(const pg_pool_t& pool, const vector<int>& raw,
 
 | 集合 | 是什么 | 由谁产生 |
 | --- | --- | --- |
-| **up** | CRUSH 算出来 + upmap 覆盖 + 剔除 down 之后的「**应该**由谁存」 | `_raw_to_up_osds`（`OSDMap.cc:3135`） |
-| **acting** | **数据当前实际所在** | `pg_temp`；没有 pg_temp 时 **acting = up**（`OSDMap.cc:3531`） |
+| **up** | CRUSH 算出来 + upmap 覆盖 + 剔除 down 之后的「**应该**由谁存」 | `_raw_to_up_osds`（`OSDMap.cc:3047`） |
+| **acting** | **数据当前实际所在** | `pg_temp`；没有 pg_temp 时 **acting = up**（`OSDMap.cc:406`） |
 
 **教科书说的「acting ⊆ up」只在没有 pg_temp、且 CRUSH 结果没变时成立。**
 严格说：
@@ -952,8 +952,8 @@ up = 理想输出，acting = 现实。两者不等时，PG 处在
 - `OSDMap` 里**没有** `pg_up` / `pg_acting` 成员，也没有 `pg_osd_item_t`
   这个结构（全树 `grep -rn "pg_osd_item_t" src/` 零命中）。
 - v22 的 up/acting 是**按需计算**的（`_pg_to_up_acting_osds`），不是常驻表。
-- 常驻的只有 `pg_temp`（`OSDMap.h:537`）、`primary_temp`（`:538`）、
-  `pg_upmap` / `pg_upmap_items` / `pg_upmap_primaries`（`:542`/`:543`/`:544`）。
+- 常驻的只有 `pg_temp`（`OSDMap.h:1136`）、`primary_temp`（`:1136`）、
+  `pg_upmap` / `pg_upmap_items` / `pg_upmap_primaries`（`:1136`/`:1136`/`:1136`）。
 - 聚合统计里的 up/acting **计数**在 mon 侧 `src/mon/PGMap.h:67-97`，
   结构叫 `pg_count`：
 
@@ -975,7 +975,7 @@ up = 理想输出，acting = 现实。两者不等时，PG 处在
 ### 5.11.1 mon 命令 → Paxos → OSDMap 增量
 
 所有 crush 类命令都在 **`OSDMonitor::prepare_command_impl`
-（`src/mon/OSDMonitor.cc:12978`）** 里（v22 没有 `handle_command` 这个名字）。
+（`src/mon/OSDMonitor.cc:10783`）** 里（v22 没有 `handle_command` 这个名字）。
 模式都一样：
 
 ```c
@@ -996,7 +996,7 @@ up = 理想输出，acting = 现实。两者不等时，PG 处在
 
 编码在 `src/osd/OSDMap.cc:659`/`:735`/`:849`，解码在 `:1021`/`:1141`。
 
-`_get_pending_crush`（`src/mon/OSDMonitor.cc:666`）的逻辑：
+`_get_pending_crush`（`src/mon/OSDMonitor.cc:650`）的逻辑：
 
 ```c
 CrushWrapper OSDMonitor::_get_pending_crush()
@@ -1017,7 +1017,7 @@ CrushWrapper OSDMonitor::_get_pending_crush()
 
 ### 5.11.2 `osd crush move` 的本质
 
-`src/mon/OSDMonitor.cc:13765`：
+`src/mon/OSDMonitor.cc:11566`：
 
 ```c
   } else if (prefix == "osd crush move") {
@@ -1037,15 +1037,15 @@ CrushWrapper OSDMonitor::_get_pending_crush()
 
 **「move」的本质**：把 item 从旧 location 的 bucket 里摘掉（detach），
 再挂到新 location 的 bucket 下。
-`CrushWrapper::move_bucket`（`src/crush/CrushWrapper.cc:1387`）里就是
-`detach_bucket`（`:1401`）→ `insert_item`（`:1404`）。
+`CrushWrapper::move_bucket`（`src/crush/CrushWrapper.cc:1260`）里就是
+`detach_bucket`（`:1411`）→ `insert_item`（`:1411`）。
 
 ### 5.11.3 crush_location：OSD 自己上报物理位置
 
 **MON 并不天然知道集群的物理拓扑**。OSD 挂到哪个 host / rack 下，
 得靠 OSD 自己上报。
 
-`ceph::crush::CrushLocation`（`src/crush/CrushLocation.h:21`，
+`ceph::crush::CrushLocation`（`src/crush/CrushLocation.h:36`，
 实现 `src/crush/CrushLocation.cc`）持有
 `std::multimap<std::string,std::string> loc`，三个来源：
 
@@ -1062,7 +1062,7 @@ CrushWrapper OSDMonitor::_get_pending_crush()
 
 配置项在 `src/common/options/global.yaml.in:2475`/`:2479`/`:2483`。
 
-上报路径：`OSD::update_crush_location()`（`src/osd/OSD.cc:4912`）：
+上报路径：`OSD::update_crush_location()`（`src/osd/OSD.cc:4888`）：
 
 ```cpp
   string cmd =
@@ -1074,11 +1074,11 @@ CrushWrapper OSDMonitor::_get_pending_crush()
 ```
 
 → mon 的 `"osd crush create-or-move"`（`src/mon/MonCommands.h:730`）
-→ `CrushWrapper::create_or_move_item`（`src/crush/CrushWrapper.cc:1535`）。
+→ `CrushWrapper::create_or_move_item`（`src/crush/CrushWrapper.cc:1387`）。
 
 > **别把两个「location」搞混**：
 > - `CrushLocation` = **本机（单个 OSD 进程）**的位置，来自 config/hook；
-> - `CrushWrapper::get_full_location(int id)`（`src/crush/CrushWrapper.h:769`）
+> - `CrushWrapper::get_full_location(int id)`（`src/crush/CrushWrapper.h:745`）
 >   = **从 crush map 里查某个 item 的路径**。
 
 ## 5.12 动手：把 CRUSH 看得见
@@ -1086,10 +1086,10 @@ CrushWrapper OSDMonitor::_get_pending_crush()
 ### 5.12.1 从集群侧
 
 ```bash
-ceph osd tree                      # 那棵树（实现在 src/mon/OSDMonitor.cc:6088）
-ceph osd crush dump                # 规则 + 权重（:7416）
-ceph osd crush tree                # 同上另一种格式（:7438）
-ceph osd find osd.1                # 某个 OSD 的完整 location（:6212）
+ceph osd tree                      # 那棵树（实现在 src/mon/OSDMonitor.cc:8275）
+ceph osd crush dump                # 规则 + 权重（:8275）
+ceph osd crush tree                # 同上另一种格式（:8275）
+ceph osd find osd.1                # 某个 OSD 的完整 location（:8275）
 ```
 
 `ceph osd find` 的实现里有一段很能说明问题：
@@ -1116,12 +1116,12 @@ ceph osd find osd.1                # 某个 OSD 的完整 location（:6212）
 | `-d` / `--decompile` | `:476` | 二进制 map → 文本 |
 | `-c` / `--compile` | `:550` | 文本 → 二进制 map |
 | `-t` / `--test` | `:555` | 对一段输入区间做映射测试 |
-| `-s` / `--simulate` | `:558` | 用随机数代替 CRUSH 算法做模拟放置 |
+| `-s` / `--simulate` | `:241` | 用随机数代替 CRUSH 算法做模拟放置 |
 | `--dump` | `:527` | dump map |
 | `--tree` / `--bucket-tree` | `:519` / `:521` | 打印树 |
-| `--check [max_id]` | `:553` | 检查悬空引用 |
+| `--check [max_id]` | `:211` | 检查悬空引用 |
 | `--build --num_osds N layer...` | — | 从零造一张 map |
-| `--show-utilization` | `:529` | OSD 使用率 |
+| `--show-utilization` | `:225` | OSD 使用率 |
 | `--show-statistics` | `:535` | chi² 统计 |
 | `--show-mappings` / `--show-bad-mappings` | `:537` / `:541` | 映射 / 坏映射 |
 
@@ -1150,7 +1150,7 @@ crushtool -s --build --num_osds 8 --layer 2 --layer 3 \
 | 位置 | 是什么 |
 | --- | --- |
 | `CrushTester::test(CephContext *cct)`（`src/crush/CrushTester.cc:440`） | 框架入口，`min_x/max_x` 默认 `[0,1023]` |
-| `src/test/crush/crush.cc` | gtest `unittest_crush`，含 `TEST_F(CRUSHTest, straw2_stddev)`（`:960`） |
+| `src/test/crush/crush.cc` | gtest `unittest_crush`，含 `TEST_F(CRUSHTest, straw2_stddev)`（`src/test/crush/crush.cc:960`） |
 | `src/test/crush/CrushWrapper.cc` | gtest `unittest_crush_wrapper` |
 | `src/test/cli/crushtool/` | shell 级测试 |
 
@@ -1181,25 +1181,25 @@ GDB 里：
 - **CRUSH 在 `src/crush/`，不在 `src/osd/`**；算法在 `src/crush/mapper.c`
   （2,053 行），不在 `src/crush/crush.c`（137 行，只有析构）。
 - **一次 CRUSH 计算的链路**：
-  `_pg_to_up_acting_osds`（`OSDMap.cc:3500`）→ `_pg_to_raw_osds`（`:3037`）
-  → `CrushWrapper::do_rule`（`CrushWrapper.h:1657`）→ `crush_do_rule`
-  （`mapper.c:2017`）→ `crush_do_rule_no_retry`（`:826`）/ `crush_msr_do_rule`
-  （`:1810`）→ `crush_choose_firstn`（`:441`）→ `crush_bucket_choose`（`:368`）。
-- **哈希输入不是 pgid**，是 `pool.raw_pg_to_pps(pg)`（`osd_types.cc:2099`）——
+  `_pg_to_up_acting_osds`（`OSDMap.cc:3388`）→ `_pg_to_raw_osds`（`:2961`）
+  → `CrushWrapper::do_rule`（`CrushWrapper.h:1610`）→ `crush_do_rule`
+  （`mapper.c:1745`）→ `crush_do_rule_no_retry`（`:1732`）/ `crush_msr_do_rule`
+  （`:1745`）→ `crush_choose_firstn`（`:1732`）→ `crush_bucket_choose`（`:1732`）。
+- **哈希输入不是 pgid**，是 `pool.raw_pg_to_pps(pg)`（`osd_types.cc:2032`）——
   它把 pool id 混进去，所以同一个 PG 在不同 pool 落不同的盘。
 - **规则 = step 数组**，opcode 见 `src/crush/crush.h:51-75`。
   默认的 `replicated_rule` 是三步：`take default` → `chooseleaf firstn 0 type host`
   → `emit`。
-- **逐层下降的核心是 `if (itemtype != type)`**（`mapper.c:526`）——
+- **逐层下降的核心是 `if (itemtype != type)`**（`mapper.c:1732`）——
   类型不匹配就下沉一层。外层循环选第几个副本，中层重下降，内层同层换 bucket。
-- **bucket 算法五种**，现在推荐 straw2（`mapper.c:342`）；
-  `bucket_perm_choose`（`:54`）为每个 (x, bucket) 缓存一个置换，
+- **bucket 算法五种**，现在推荐 straw2（`mapper.c:1732`）；
+  `bucket_perm_choose`（`:1732`）为每个 (x, bucket) 缓存一个置换，
   这就是映射稳定性的来源。
 - **权重是 16.16 定点的「参与概率」，不是容量**。
-  `is_out`（`mapper.c:405`）用 `crush_hash32_2(x, item) & 0xffff` 跟它比，
+  `is_out`（`mapper.c:1732`）用 `crush_hash32_2(x, item) & 0xffff` 跟它比，
   小于权重就 in；`ceph osd reweight 1 0.5` 出来的就是 0.5 的参与概率。
 - **故障域就是 type**。默认 12 个 type 在 `OSDMap::_build_crush_types`
-  （`OSDMap.cc:5406`）；没有 `disk`，`pdu`(5) 和 `pod`(6) 是两个。
+  （`OSDMap.cc:406`）；没有 `disk`，`pdu`(5) 和 `pod`(6) 是两个。
 - **up 是目标，acting 是现实**。up = CRUSH + upmap + 剔 down；
   acting 由 `pg_temp` 决定，没有 pg_temp 时等于 up。
   v22 里 up/acting **按需计算**，不再常驻在 `pg_stat_t` 里。
@@ -1221,18 +1221,18 @@ GDB 里：
 | `crush_weight_item` / `in_bucket_weight` | **不存在**。来自 2017 年未合入上游的 CRUSH C++ 重写分支 |
 | `crush_do_rule` 已改名 | **没改名**，只是搬到 `src/crush/mapper.c:2017`，且现在是个分派器 |
 | `struct crush_rule` 有 mask 数组 | **错**。字段叫 `__unused_was_rule_mask_ruleset`（`crush.h:84-91`） |
-| `OSDMap::crush_rules` | **不存在**。规则在 `CrushWrapper` → `crush_map.rules`（`crush.h:367`） |
-| `OSDMap::calc_pg_acting` / `build_pg_mapping` / `_raw_osd_map` | **全不存在**。真身是 `_pg_to_up_acting_osds`（`OSDMap.cc:3500`）、（无）、`_pg_to_raw_osds`（`:3037`） |
+| `OSDMap::crush_rules` | **不存在**。规则在 `CrushWrapper` → `crush_map.rules`（`crush.h:370`） |
+| `OSDMap::calc_pg_acting` / `build_pg_mapping` / `_raw_osd_map` | **全不存在**。真身是 `_pg_to_up_acting_osds`（`OSDMap.cc:3388`）、（无）、`_pg_to_raw_osds`（`:2949`） |
 | `OSDMap` 里有 `pg_up` / `pg_acting`（`vector<pg_osd_item_t>`） | **不存在**。`pg_osd_item_t` 全树零命中；v22 按需计算，常驻的只有 `pg_temp` / `pg_upmap` |
 | `CRUSHWrapper::get_item` / `get_max_weight` | **不存在**。对应 `get_item_id`（`h:438`）、`get_item_weight`（`h:1023`）、`get_bucket_weight`（`h:1381`） |
 | `src/crushtool/` 目录 | **从未作为目录存在**。真实路径 `src/tools/crushtool.cc` |
 | `src/crush/crush.c` 里有 `crush_test` | **没有**。在 `src/crush/CrushTester.cc:440` 和 `src/test/crush/crush.cc` |
-| type 表在 `crush_default_bucket_types` | **该符号不存在**。在 `src/osd/OSDMap.cc:5406`（`_build_crush_types`） |
+| type 表在 `crush_default_bucket_types` | **该符号不存在**。在 `src/osd/OSDMap.cc:5236`（`_build_crush_types`） |
 | type 里有 `disk`；`pdu` 和 `pod` 是一个 | **都错**。12 个 type 里没有 `disk`；`pdu`(5) 与 `pod`(6) 是两个 |
 | 权重是 1/1000 精度 | **错**。内部一律 **16.16 定点**（`0x10000` = 1.0，1/65536） |
 | `osd_weight` 是「容量」或「是否 out」的标志位 | **都不是**。它是 16.16 定点的**参与概率**：`is_out` 用 `hash & 0xffff < weight` 判定，中间值表示按比例参与 |
-| `osd crush reweight` 同时会改 OSDMap 的 `osd_weight` | **不会**。它只改 crush map；`ceph osd reweight`（`OSDMonitor.cc:15738`）才改 `osd_weight` |
+| `osd crush reweight` 同时会改 OSDMap 的 `osd_weight` | **不会**。它只改 crush map；`ceph osd reweight`（`OSDMonitor.cc:11821`）才改 `osd_weight` |
 | `erasure_rule` 定义在 `OSDMonitor.cc` / `OSDMap.cc` | **不准确**。那里只有调用点；规则本体由 EC 插件 `create_rule()` 生成 |
-| mon 处理 crush 命令的函数叫 `handle_command` | **不存在**。是 `OSDMonitor::prepare_command_impl`（`OSDMonitor.cc:12978`） |
+| mon 处理 crush 命令的函数叫 `handle_command` | **不存在**。是 `OSDMonitor::prepare_command_impl`（`OSDMonitor.cc:10783`） |
 | `crush_location` 是 `src/crush/crush_location.c` | **不存在**。是 C++ 类 `ceph::crush::CrushLocation`（`src/crush/CrushLocation.{h,cc}`） |
 | CRUSH 只有一个 `crush_do_rule` | **v22 有两条分支**：`crush_do_rule_no_retry`（老规则）+ `crush_msr_do_rule`（v22 新增 MSR 规则） |

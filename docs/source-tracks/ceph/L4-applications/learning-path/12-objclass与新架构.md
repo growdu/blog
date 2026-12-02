@@ -32,7 +32,7 @@ description: "对象类框架怎么给一个对象加上行为？本章拆开 cl
 > 8. v22 里 `msgr2`、`crimson`、`kv`、`blk`、`neorados` 各自在替换哪一块老代码？
 
 本文所有行号基于 `/work/cwork/ceph`（`main` 分支，
-`v22.0.0-975-g4c8da9d1553`）。
+`v22.0.0`）。
 
 ## 12.1 先看全景
 
@@ -64,12 +64,12 @@ flowchart TD
 
 | 步骤 | 位置 | 说明 |
 | --- | --- | --- |
-| 客户端拼报文 | `src/osdc/Objecter.h:1444` | `call(cname, method, indata)` 填 `CEPH_OSD_OP_CALL` |
-| 报文里的类名 | `src/include/rados.h:628-633` | `op.cls` 里三个 `__u8` + 一个 `__le32` |
-| OSD 校验并预热 | `src/osd/osd_op_util.cc:195` | `OpInfo::set_from_op()` 提前把类打开、方法标志取出来 |
+| 客户端拼报文 | `src/osdc/Objecter.h:1435` | `call(cname, method, indata)` 填 `CEPH_OSD_OP_CALL` |
+| 报文里的类名 | `src/include/rados.h:622-627` | `op.cls` 里三个 `__u8` + 一个 `__le32` |
+| OSD 校验并预热 | `src/osd/osd_op_util.cc:121` | `OpInfo::set_from_op()` 提前把类打开、方法标志取出来 |
 | 找到类 | `src/osd/ClassHandler.h:116` | `open_class()` |
 | 找到方法 | `src/osd/ClassHandler.h:85` | `get_method()` |
-| 真正调用 | `src/osd/PrimaryLogPG.cc:6727` | `method->exec(...)` |
+| 真正调用 | `src/osd/PrimaryLogPG.cc:6405` | `method->exec(...)` |
 | class 能用的 API | `src/osd/objclass.cc` | 787 行，40 个胶水函数 |
 
 ### 12.1.3 三条线索
@@ -95,7 +95,7 @@ Ceph 约定：类名叫 `cas`，磁盘上的文件就叫 `libcls_cas.so`。这�
 #define CLS_PREFIX "libcls_"
 ```
 
-拼路径的代码在 `src/osd/ClassHandler.cc:146-148`：
+拼路径的代码在 `src/osd/ClassHandler.cc:146-139`：
 
 ```cpp
     snprintf(fname, sizeof(fname), "%s/" CLS_PREFIX "%s" CLS_SUFFIX,
@@ -104,7 +104,7 @@ Ceph 约定：类名叫 `cas`，磁盘上的文件就叫 `libcls_cas.so`。这�
 ```
 
 于是 `osd_class_dir` + `libcls_cas.so`。`osd_class_dir` 的默认值是
-`{libdir}/rados-classes`（`src/common/options/osd.yaml.in:701-705`）：
+`{libdir}/rados-classes`（`src/common/options/osd.yaml.in:694-698`）：
 
 ```yaml
 - name: osd_class_dir
@@ -127,7 +127,7 @@ Ceph 约定：类名叫 `cas`，磁盘上的文件就叫 `libcls_cas.so`。这�
 | `osd_class_load_list` | 决定一个类**能不能被加载** | `in_class_list(cname, ...)` |
 | `osd_class_default_list` | 决定一个类**能不能被客户端调用** | 同上，结果存进 `ClassData::allowed` |
 
-默认值一样（`src/common/options/osd.yaml.in:712-725`）：
+默认值一样（`src/common/options/osd.yaml.in:706-719`）：
 
 ```yaml
 - name: osd_class_load_list
@@ -167,7 +167,7 @@ bool ClassHandler::in_class_list(const std::string& cname,
 
 白名单是**空白分隔**的一串名字，不是逗号分隔。这是个容易踩的坑。
 
-`allowed` 这个标记在 `_get_class()` 里被算出来（`src/osd/ClassHandler.cc:132`）：
+`allowed` 这个标记在 `_get_class()` 里被算出来（`src/osd/ClassHandler.cc:115`）：
 
 ```cpp
     cls->allowed = in_class_list(cname, cct->_conf->osd_class_default_list);
@@ -184,13 +184,13 @@ bool ClassHandler::in_class_list(const std::string& cname,
 关键几步：
 
 1. 拼出文件名，`dlopen(fname, RTLD_NOW)`（`src/osd/ClassHandler.cc:151`）。
-2. 找 `class_deps` 符号（`src/osd/ClassHandler.cc:169`）：
+2. 找 `class_deps` 符号（`src/osd/ClassHandler.cc:151`）：
 
 ```cpp
     cls_deps = (cls_deps_t *(*)())dlsym(cls->handle, "class_deps");
 ```
 
-`cls_deps_t` 的定义在 `src/objclass/objclass.h:29-32`：
+`cls_deps_t` 的定义在 `src/objclass/objclass.h:32-35`：
 
 ```cpp
 typedef struct {
@@ -237,7 +237,7 @@ OSD 启动时会把 `osd_class_dir` 整个目录扫一遍（`ClassHandler::open_
 中间的类名是文件名去掉前缀和后缀。
 
 这个函数由 `OSD` 在启动时调用，条件是 `osd_open_classes_on_start`
-（`src/osd/OSD.cc:3890`）：
+（`src/osd/OSD.cc:3860`）：
 
 ```cpp
   if (cct->_conf->osd_open_classes_on_start) {
@@ -254,7 +254,7 @@ OSD 启动时会把 `osd_class_dir` 整个目录扫一遍（`ClassHandler::open_
 - 文件在但打不开（比如依赖的符号找不到）：返回 `-EIO`，日志里带上 `dlerror()`。
 
 `_get_class()` 里如果类不在 `osd_class_load_list` 中，直接返回 `NULL`，
-调用方拿到的是 `-EPERM`（`src/osd/ClassHandler.cc:125`）：
+调用方拿到的是 `-EPERM`（`src/osd/ClassHandler.cc:115`）：
 
 ```cpp
     if (check_allowed && !in_class_list(cname, cct->_conf->osd_class_load_list)) {
@@ -287,7 +287,7 @@ const char *__cls_name = #name;
 CEPH_CLS_API void __cls_init()
 ```
 
-（`src/include/rados/objclass.h:17-27`）
+（`src/include/rados/objclass.h:27-37`）
 
 三个宏各自展开成**一个或几个 C 符号**：
 
@@ -320,7 +320,7 @@ CEPH_CLS_API void __cls_init()
 
 ### 12.3.2 `CLS_INIT` 里发生了什么
 
-以 `cls_hello` 为例（`src/cls/hello/cls_hello.cc:313-360`）：
+以 `cls_hello` 为例（`src/cls/hello/cls_hello.cc:317-364`）：
 
 ```cpp
 CLS_INIT(hello)
@@ -375,7 +375,7 @@ typedef int (*cls_method_cxx_call_t)(cls_method_context_t ctx,
 C++ 版直接用 `bufferlist`，输出往 `outbl` 里 append 就行。
 
 `ClassHandler::ClassMethod` 把两者装进一个 `std::variant`
-（`src/osd/ClassHandler.h:23`）：
+（`src/osd/ClassHandler.h:37`）：
 
 ```cpp
     using func_t = std::variant<cls_method_cxx_call_t, cls_method_call_t>;
@@ -430,7 +430,7 @@ constexpr int CLS_METHOD_PROMOTE = 0x8; /// method cannot be proxied to base tie
 | `WR` | 方法会改对象 | 运行时 `-EIO` |
 | `PROMOTE` | 方法不允许被代理到冷存储层 | 不能被 tiering 代理 |
 
-运行时检查在 `src/osd/PrimaryLogPG.cc:6729-6738`：
+运行时检查在 `src/osd/PrimaryLogPG.cc:6407-6196`：
 
 ```cpp
 	if (ctx->num_read > prev_rd && !(flags & CLS_METHOD_RD)) {
@@ -449,7 +449,7 @@ constexpr int CLS_METHOD_PROMOTE = 0x8; /// method cannot be proxied to base tie
 胶水函数每做一次读或写就往这两个计数器上加一。
 **标志和实际行为不一致，事务会被打掉**，方法返回 `-EIO`。
 
-`cls_hello` 里专门放了两个反例来演示（`src/cls/hello/cls_hello.cc:263-276`）：
+`cls_hello` 里专门放了两个反例来演示（`src/cls/hello/cls_hello.cc:317-330`）：
 
 ```cpp
 static int bad_reader(cls_method_context_t hctx, bufferlist *in, bufferlist *out)
@@ -485,10 +485,10 @@ constexpr auto turn_it_to_11 = ClsMethod<RdWrPromoteTag, ClassId>("turn_it_to_11
 }
 ```
 
-（`src/cls/hello/cls_hello_ops.h:17-31`）
+（`src/cls/hello/cls_hello_ops.h:28-42`）
 
 `ClsMethod<Tag, ClassDef>` 的定义在
-`src/include/rados/cls_traits.hpp:19-26`：
+`src/include/rados/cls_traits.hpp:24-31`：
 
 ```cpp
 template <typename Tag, typename ClassDef>
@@ -504,7 +504,7 @@ struct ClsMethod {
 Tag 的类型（`RdTag` / `WrTag` / `RdWrTag` / `WrPromoteTag` …）
 决定了 flag 的取值，`ClassDef::name` 决定类名。
 
-这个设计的直接收益在客户端侧。`src/include/rados/librados.hpp:364-368`：
+这个设计的直接收益在客户端侧。`src/include/rados/librados.hpp:364-133`：
 
 ```cpp
     template <typename Tag, typename ClassID, typename... Args>
@@ -516,7 +516,7 @@ Tag 的类型（`RdTag` / `WrTag` / `RdWrTag` / `WrPromoteTag` …）
 ```
 
 **把写方法误用到读操作上，编译不过。**
-`IoCtx::exec` 的同步版本也有同样的断言（`src/include/rados/librados.hpp:967-971`）。
+`IoCtx::exec` 的同步版本也有同样的断言（`src/include/rados/librados.hpp:569-573`）。
 
 老代码里这些信息是三份分离的字符串加一个手写的 flag 整数，
 写错了要等到运行时才发现。v22 把它变成了类型系统的一部分。
@@ -529,7 +529,7 @@ Tag 的类型（`RdTag` / `WrTag` / `RdWrTag` / `WrPromoteTag` …）
 ### 12.3.6 PGLS filter
 
 类还可以注册一个 filter，用于 `pgls` 的过滤语法。`cls_hello` 注册了一个
-（`src/cls/hello/cls_hello.cc:279-304`）：
+（`src/cls/hello/cls_hello.cc:317-342`）：
 
 ```cpp
 class PGLSHelloFilter : public PGLSFilter {
@@ -553,7 +553,7 @@ PGLSFilter *hello_filter() { return new PGLSHelloFilter(); }
 
 filter 的类型字符串是 `类名.过滤器名`。客户端用
 `pgls <pool> <prefix> cls.hello.<参数>` 来指定。
-OSD 侧解析在 `src/osd/PrimaryLogPG.cc:1052-1055`：
+OSD 侧解析在 `src/osd/PrimaryLogPG.cc:134-137`：
 
 ```cpp
     const std::string class_name = type.substr(0, dot);
@@ -570,7 +570,7 @@ filter 是 `pgls` 的一个独立入口，不走 `CEPH_OSD_OP_CALL`。
 ### 12.4.1 报文长什么样
 
 客户端侧最终都落到 `Objecter::call()`
-（`src/osdc/Objecter.h:1445-1477`），它转给 `add_call()`
+（`src/osdc/Objecter.h:1435-1467`），它转给 `add_call()`
 （`src/osdc/Objecter.h:234-250`）：
 
 ```cpp
@@ -593,7 +593,7 @@ filter 是 `pgls` 的一个独立入口，不走 `CEPH_OSD_OP_CALL`。
 - `op.cls` 里有 `class_len`、`method_len`、`indata_len` 三个长度字段；
 - `indata` 的**开头**又放了一遍类名和方法名，后面才是真正的参数。
 
-`op.cls` 那几个字段在 `src/include/rados.h:629-634`：
+`op.cls` 那几个字段在 `src/include/rados.h:624-629`：
 
 ```cpp
 		struct {
@@ -609,7 +609,7 @@ filter 是 `pgls` 的一个独立入口，不走 `CEPH_OSD_OP_CALL`。
 
 报文里的 `indata` 布局是「类名 + 方法名 + 参数」三段拼接，
 没有长度分隔，全靠前面的 `class_len` / `method_len` 切。
-OSD 侧解析在 `src/osd/PrimaryLogPG.cc:6694-6696`：
+OSD 侧解析在 `src/osd/PrimaryLogPG.cc:8366-8368`：
 
 ```cpp
 	  bp.copy(op.cls.class_len, cname);
@@ -623,14 +623,14 @@ OSD 侧解析在 `src/osd/PrimaryLogPG.cc:6694-6696`：
 
 同一个 op，OSD 要处理两遍。
 
-**第一遍：`OpInfo::set_from_op()`**（`src/osd/osd_op_util.cc:121` 起，
+**第一遍：`OpInfo::set_from_op()`**（`src/osd/osd_op_util.cc:195` 起，
 `case CEPH_OSD_OP_CALL` 在 `:195`）。
 它在 op 刚进来、还没定位到 PG 的时候，先把类打开、把方法标志查出来：
 
 这里有个**老文章会踩空的地方**：老代码里这个函数叫 `init_op_flags()`，
 v22 里已经改名成 `OpInfo::set_from_op()`。
 
-`src/osd/PrimaryLogPG.cc:6710` 那行注释还写着
+`src/osd/PrimaryLogPG.cc:6388` 那行注释还写着
 `// init_op_flags() already verified this works.`——
 **注释里的函数名在 v22 树里根本不存在**
 （`grep -rn "init_op_flags" src/` 只命中这行注释）。
@@ -687,8 +687,8 @@ v22 里已经改名成 `OpInfo::set_from_op()`。
 如果一个方法既读又写（`RD | WR`），op 就同时带读和写的标志，
 replication 层会按写操作对待它——数据要同步到副本，回 ACK 也要等提交。
 
-**第二遍：`PrimaryLogPG::do_osd_ops()`**（`src/osd/PrimaryLogPG.cc:6509` 起，
-`case CEPH_OSD_OP_CALL` 在 `:6689`）。
+**第二遍：`PrimaryLogPG::do_osd_ops()`**（`src/osd/PrimaryLogPG.cc:6367` 起，
+`case CEPH_OSD_OP_CALL` 在 `:6367`）。
 这才是真正调用方法的地方：
 
 ```cpp
@@ -747,14 +747,14 @@ replication 层会按写操作对待它——数据要同步到副本，回 ACK 
 	osd_op.outdata.claim_append(outdata);
 ```
 
-（`src/osd/PrimaryLogPG.cc:6740-6742`）
+（`src/osd/PrimaryLogPG.cc:6420-6189`）
 
-然后是那段返回值检查（`src/osd/PrimaryLogPG.cc:6729-6738`，前面引过）。
+然后是那段返回值检查（`src/osd/PrimaryLogPG.cc:6420-6196`，前面引过）。
 
 ### 12.4.4 写方法的返回码规矩
 
 这一段规矩在 `cls_hello` 的注释里写得最清楚
-（`src/cls/hello/cls_hello.cc:130-143`）：
+（`src/cls/hello/cls_hello.cc:317-330`）：
 
 ```cpp
   // For write operations, there are two possible outcomes:
@@ -794,7 +794,7 @@ OSD 就无法判断重发的那次和上次是不是同一件事，
   // they will see 0.
 ```
 
-`CEPH_OSD_FLAG_RETURNVEC` 的定义在 `src/include/rados.h:493`：
+`CEPH_OSD_FLAG_RETURNVEC` 的定义在 `src/include/rados.h:489`：
 
 ```c
 	CEPH_OSD_FLAG_RETURNVEC = 0x4000000, /* allow overall result >= 0, and return >= 0 and buffer for each op in opvec */
@@ -817,7 +817,7 @@ OSD 就无法判断重发的那次和上次是不是同一件事，
   op.indata.append(method, op.op.cls.method_len);
 ```
 
-（`src/osd/objclass.cc:43-49`）
+（`src/osd/objclass.cc:48-54`）
 
 区别是：这次 op 是**在 OSD 进程内构造**的，
 不经过网络，直接进 `PrimaryLogPG::do_osd_ops()`。
@@ -832,7 +832,7 @@ OSD 就无法判断重发的那次和上次是不是同一件事，
 ### 12.5.1 上下文是什么
 
 `cls_method_context_t` 在 C 头文件里是 `void *`
-（`src/include/rados/objclass.h:55`），但在 OSD 内部，
+（`src/include/rados/objclass.h:53`），但在 OSD 内部，
 它其实是 `PrimaryLogPG::OpContext *`。
 
 `src/osd/objclass.cc` 里到处在做这个转换，比如
@@ -855,7 +855,7 @@ int cls_cxx_write_full(cls_method_context_t hctx, bufferlist *inbl)
 class 的读写不是调 BlueStore，而是**造一个普通的 OSDOp，
 丢回同一个 PG 上下文里执行**。
 
-`do_osd_ops()` 在 `src/osd/PrimaryLogPG.cc:6509`：
+`do_osd_ops()` 在 `src/osd/PrimaryLogPG.cc:6187`：
 
 ```cpp
 int PrimaryLogPG::do_osd_ops(OpContext *ctx, vector<OSDOp>& ops)
@@ -927,7 +927,7 @@ int cls_cxx_write2(cls_method_context_t hctx, int ofs, int len,
 那个 `op_flags` 就是 `CEPH_OSD_FLAG_IGNORE_CACHE`、
 `CEPH_OSD_FLAG_IGNORE_OVERLAY` 之类的标准 op 标志。
 `cls_rbd` 读对象映射时用了这个
-（`src/cls/rbd/cls_rbd.cc:3502`）：
+（`src/cls/rbd/cls_rbd.cc:1847`）：
 
 ```cpp
   r = cls_cxx_read2(hctx, 0, object_map.get_header_length(), &header_bl,
@@ -976,7 +976,7 @@ omap 相关的 API 是 class 数量最多的一组：
 
 这一组是「一个对象上挂一张键值表」的官方接口。
 `cls_rbd` 几乎所有的元数据都存在这里——它有一对模板函数
-（`src/cls/rbd/cls_rbd.cc:177-224`）：
+（`src/cls/rbd/cls_rbd.cc:609-656`）：
 
 ```cpp
 static int read_key(cls_method_context_t hctx, const string &key, T *out)
@@ -1016,7 +1016,7 @@ key 是字符串，value 是编码过的结构体。
 
 `cls_get_request_origin(hctx, &origin)`（`src/osd/objclass.cc:126`）
 填进发起这次请求的客户端身份。`cls_hello` 拿它记「谁说了 hello」
-（`src/cls/hello/cls_hello.cc:120-126`）：
+（`src/cls/hello/cls_hello.cc:121-127`）：
 
 ```cpp
   entity_inst_t origin;
@@ -1047,13 +1047,13 @@ int cls_cxx_gather(cls_method_context_t hctx, const std::set<std::string> &src_o
 ```
 
 它转给 `PrimaryLogPG::start_cls_gather()`
-（`src/osd/PrimaryLogPG.cc:11330`），那边会：
+（`src/osd/PrimaryLogPG.cc:10750`），那边会：
 
 1. 为每个源对象发一次读 op（`osd->objecter->read(...)`）；
-2. 把这次 gather 登记到 `cls_gather_ops`（`src/osd/PrimaryLogPG.h:1559`）；
+2. 把这次 gather 登记到 `cls_gather_ops`（`src/osd/PrimaryLogPG.h:1719`）；
 3. 等所有读回来之后，通过 `C_gather::finish()` 恢复原来的执行。
 
-对应的数据结构 `CLSGatherOp` 在 `src/osd/PrimaryLogPG.h:272-283`：
+对应的数据结构 `CLSGatherOp` 在 `src/osd/PrimaryLogPG.h:274-285`：
 
 ```cpp
   struct CLSGatherOp {
@@ -1125,10 +1125,10 @@ template for implementing new methods"）。它只有两个文件：
 | `bad_writer` | RD | 反例：声明读，实际写 |
 
 （flag 列来自 `src/cls/hello/cls_hello_ops.h:22-30`，
-注册代码在 `src/cls/hello/cls_hello.cc:343-356`。）
+注册代码在 `src/cls/hello/cls_hello.cc:347-52`。）
 
 `writes_dont_return_data` 是 `write_return_data` 的**旧名字**，
-注册在 `src/cls/hello/cls_hello.cc:347`：
+注册在 `src/cls/hello/cls_hello.cc:147`：
 
 ```cpp
   // legacy alias for this method for pre-octopus clients
@@ -1176,7 +1176,7 @@ static int turn_it_to_11(cls_method_context_t hctx, bufferlist *in, bufferlist *
    `cls_cxx_read` 不会因为读不满而报错。
 
 `cls_hello` 里那句注释把读方法的返回值规矩说清楚了
-（`src/cls/hello/cls_hello.cc:208-210`）：
+（`src/cls/hello/cls_hello.cc:317-319`）：
 
 ```cpp
   // note that our return value need not be the length of the returned
@@ -1213,7 +1213,7 @@ static int chunk_read_refcount(
 }
 ```
 
-（`src/cls/cas/cls_cas.cc:25-47`）
+（`src/cls/cas/cls_cas.cc:31-53`）
 
 xattr 名字定义在 `src/cls/cas/cls_cas_internal.h:14`：
 
@@ -1222,7 +1222,7 @@ xattr 名字定义在 `src/cls/cas/cls_cas_internal.h:14`：
 ```
 
 计数本体是 `chunk_refs_t`，定义在同一个头文件里。
-它是个 `boost::variant`（`src/cls/cas/cls_cas_internal.h:19`），
+它是个 `boost::variant`（`src/cls/cas/cls_cas_internal.h:52`），
 可以有四种形态：
 
 | 类型 | 值 | 含义 |
@@ -1306,7 +1306,7 @@ static int chunk_put_ref(cls_method_context_t hctx,
 
 **元数据存在哪**是这个类最值得学的地方。答案是 **omap**。
 
-`create` 方法（`src/cls/rbd/cls_rbd.cc:823-831`）一次性写 9 个 omap key：
+`create` 方法（`src/cls/rbd/cls_rbd.cc:769-777`）一次性写 9 个 omap key：
 
 ```cpp
   map<string, bufferlist> omap_vals;
@@ -1331,7 +1331,7 @@ v1 格式的老镜像不一样：元数据写在**对象数据开头**，
 #define RBD_HEADER_TEXT		"<<< Rados Block Device Image >>>\n"
 ```
 
-`cls_rbd` 里读它的地方（`src/cls/rbd/cls_rbd.cc:367`）：
+`cls_rbd` 里读它的地方（`src/cls/rbd/cls_rbd.cc:609`）：
 
 ```cpp
       r = cls_cxx_read(hctx, 0, sizeof(RBD_HEADER_TEXT), &header);
@@ -1379,7 +1379,7 @@ v22 树里 `src/cls/` 下有 22 个类：
 class 方法的参数是任意字节串，客户端和 class 两边必须对**同样的字节**
 有同样的解释。Ceph 用的是带版本的结构体编码。
 
-编码用 `ENCODE_START`（`src/include/encoding.h:1535`）：
+编码用 `ENCODE_START`（`src/include/encoding.h:1506`）：
 
 ```cpp
 #define ENCODE_START(v, compat, bl)			     \
@@ -1397,7 +1397,7 @@ class 方法的参数是任意字节串，客户端和 class 两边必须对**�
 长度是关键——解码方能靠它跳过结构体末尾多出来的字节，
 从而实现「加字段不破坏老客户端」。
 
-解码用 `DECODE_START`（`src/include/encoding.h:1744`）：
+解码用 `DECODE_START`（`src/include/encoding.h:1715`）：
 
 ```cpp
 #define DECODE_START(_v, bl)						\
@@ -1449,7 +1449,7 @@ struct cls_cas_chunk_create_or_get_ref_op {
 WRITE_CLASS_ENCODER(cls_cas_chunk_create_or_get_ref_op)
 ```
 
-（`src/cls/cas/cls_cas_ops.h:12-49`）
+（`src/cls/cas/cls_cas_ops.h:49-86`）
 
 四点约定：
 
@@ -1473,7 +1473,7 @@ void cls_version_set(librados::ObjectWriteOperation& op, obj_version& objv)
 }
 ```
 
-（`src/cls/version/cls_version_client.cc:13-20`）
+（`src/cls/version/cls_version_client.cc:13-13`）
 
 同一份结构体定义，两边编进同一个 `.so` 或者各自编一份但保证 ABI 一致。
 
@@ -1513,7 +1513,7 @@ Ceph 的主线代码不是一次大重构完成的，而是**新东西和老东�
 
 v22 里 `src/msg/` 下有两套消息实现：`src/msg/`（老）
 和 `src/msg/async/`（新）。新的那套叫 **AsyncMessenger**
-（`src/msg/async/AsyncMessenger.h:96`）。
+（`src/msg/async/AsyncMessenger.h:107`）。
 
 它的核心特征是**全异步**：连接由 `Stack` / `Event` / `PosixStack`
 驱动（`src/msg/async/Stack.h`、`Event.h`、`PosixStack.h`），
@@ -1574,14 +1574,14 @@ objclass 框架拆成了两半：
 | 分发 | `src/osd/PrimaryLogPG.cc` | `src/crimson/osd/ops_executer.cc` |
 
 `ClassHandler` 被两边共用。crimson OSD 启动时照样调它
-（`src/crimson/osd/osd.cc:168-169`）：
+（`src/crimson/osd/osd.cc:159-160`）：
 
 ```cpp
   if (local_conf()->osd_open_classes_on_start) {
     const int r = ClassHandler::get_instance().open_all_classes();
 ```
 
-调用 class 的地方在 `src/crimson/osd/ops_executer.cc:764`：
+调用 class 的地方在 `src/crimson/osd/ops_executer.cc:758`：
 
 ```cpp
   case CEPH_OSD_OP_CALL:
@@ -1589,7 +1589,7 @@ objclass 框架拆成了两半：
 ```
 
 `do_op_call` 里有一段注释说明了 seastar 特有的坑
-（`src/crimson/osd/ops_executer.cc:60-65`）：
+（`src/crimson/osd/ops_executer.cc:45-50`）：
 
 ```cpp
   // NOTE: opening a class can actually result in dlopen(), and thus
@@ -1604,7 +1604,7 @@ objclass 框架拆成了两半：
 类框架的「缓存已加载的类」这个设计在这里从优化变成了必需。
 
 方法执行被包在 `interruptor::async` 里
-（`src/crimson/osd/ops_executer.cc:92-98`）：
+（`src/crimson/osd/ops_executer.cc:91-97`）：
 
 ```cpp
     [this, method, indata=std::move(indata)]() mutable {
@@ -1649,7 +1649,7 @@ objclass 框架拆成了两半：
 | --- | --- |
 | BlueStore | `src/os/bluestore/BlueStore.h:903`（`KeyValueDB *db`） |
 | BlueStore 的 freelist | `src/os/bluestore/BitmapFreelistManager.h` |
-| monitor | `src/mon/MonitorDBStore.h:49` |
+| monitor | `src/mon/MonitorDBStore.h:44` |
 | monitor 备份 | `src/mon/MonitorBackup.h` |
 
 **它的意义**：BlueStore 的元数据（onode、omap、freelist）
@@ -1697,7 +1697,7 @@ namespace neorados::cls {
 `src/neorados/cls/` 下已经有四个 class 的类型化封装：
 `version.h`、`fifo.h`、`log.h`、`sem_set.h`。
 
-看 `src/neorados/cls/version.h:43-56` 就能明白它比 librados 好在哪：
+看 `src/neorados/cls/version.h:47-52` 就能明白它比 librados 好在哪：
 
 ```cpp
 [[nodiscard]] inline auto set(const obj_version& ver)
@@ -1726,7 +1726,7 @@ namespace neorados::cls {
 `op.exec(::cls::version::method::set, in)` 里的 `method::set`
 就是一个 `ClsMethod<Tag, ClassId>` 常量。
 
-通用调用模板在 `src/neorados/cls/common.h:121-164`，
+通用调用模板在 `src/neorados/cls/common.h:115-85`，
 它把「异步执行 + 解码 + 交给回调」这件事封成一个协程：
 
 ```cpp
@@ -1823,7 +1823,7 @@ ceph config set osd debug objclass 20
 ```
 
 **注意**：老文章里写的 `debug_objclass = 20` 在 v22 里
-**已经不是配置项了**（`src/vstart.sh:1830` 里还留着这一行，
+**已经不是配置项了**（`src/vstart.sh:1829` 里还留着这一行，
 但那是开发脚本）。现在是 `debug objclass = 20`。
 
 ### 12.9.3 调一个内置的类
@@ -1838,7 +1838,7 @@ rados -p <pool> lock get <oid> <lock_name> <cookie> <tag>
 rados -p <pool> lock break <oid> <lock_name> <cookie> <tag>
 ```
 
-这四个子命令的实现在 `src/tools/rados/rados.cc:1250` 起的
+这四个子命令的实现在 `src/tools/rados/rados.cc:1242` 起的
 `do_lock_cmd()` 里，走的是 `rados::cls::lock::`
 （`src/cls/lock/cls_lock_client.cc`）。
 
@@ -1894,7 +1894,7 @@ ioctx.operate(op, &omap, &outdata, &prval);
 (gdb) c
 ```
 
-`PrimaryLogPG.cc:6727` 是 `method->exec(...)` 那一行，
+`PrimaryLogPG.cc:6405` 是 `method->exec(...)` 那一行，
 在这里 `p cname` / `p mname` 能直接看到是哪个类的哪个方法。
 
 ### 12.9.6 源码阅读顺序
@@ -1967,15 +1967,15 @@ ioctx.operate(op, &omap, &outdata, &prval);
 | `CLS_VER(maj,min)` 用来协商类的版本 | 宏还在（`src/include/rados/objclass.h:17`），但 `__cls_ver_maj/min` **全树无人读取** |
 | `CLS_NAME(hello)` 的符号被用来核对类名 | `__cls_name` 也**无人读取**；类名靠 `cls_register(ClassId::name, ...)` 显式传 |
 | 客户端调类要拼「类名 + 方法名 + 参数」 | 还是这样，但 `op.cls` 里**另有一份**长度字段（`src/include/rados.h:629-634`） |
-| 调类用 `Objecter::call(cname, method, in)` | 还在（`src/osdc/Objecter.h:1445`），但 librados 公开接口换成了类型化的 `exec(ClsMethod<Tag, ClassID>&, ...)` |
+| 调类用 `Objecter::call(cname, method, in)` | 还在（`src/osdc/Objecter.h:1435`），但 librados 公开接口换成了类型化的 `exec(ClsMethod<Tag, ClassID>&, ...)` |
 | `debug_objclass = 20` 打开 class 日志 | **这个配置项不存在了**。现在是 `debug objclass = 20`（子系统在 `src/common/subsys.h:49`） |
 | `ceph osd class ls` 能列出对象类 | **v22 没有这个命令**。只能 `ls $(ceph config get osd osd_class_dir)` |
 | class 编译产物在 `build/lib/cls_*.so` | 装到 `{libdir}/rados-classes/libcls_<名字>.so`（`src/cls/CMakeLists.txt:3`），**所有类共用一个 CMakeLists** |
 | `osd_class_load_list` 决定类能否被调用 | 分成两张表：`osd_class_load_list` 管加载，`osd_class_default_list` 管客户端能否调用 |
 | 类之间可以互相调用（`cls_call`） | 还在（`src/osd/objclass.cc:34`），但 **gather 那套 API（`cls_cxx_gather`）没有内置类在用** |
 | class 的 ABI 有版本号，和 OSD 协商 | **没有协商机制**。类的兼容性靠「同一个 Ceph 版本编译」这条约定 |
-| `cls_rbd` 的元数据写在对象头部 | 新格式写在 **omap**（`size` / `features` / `object_prefix` 等 9 个 key，`src/cls/rbd/cls_rbd.cc:823-831`）；对象头部那段文本是 **v1 老格式** |
-| object class 只在经典 OSD 上跑 | crimson 也支持，用**同一份** `ClassHandler`（`src/crimson/osd/osd.cc:168-169`），但胶水层是另一份实现（`src/crimson/osd/objclass.cc`） |
+| `cls_rbd` 的元数据写在对象头部 | 新格式写在 **omap**（`size` / `features` / `object_prefix` 等 9 个 key，`src/cls/rbd/cls_rbd.cc:1544-1552`）；对象头部那段文本是 **v1 老格式** |
+| object class 只在经典 OSD 上跑 | crimson 也支持，用**同一份** `ClassHandler`（`src/crimson/osd/osd.cc:169-170`），但胶水层是另一份实现（`src/crimson/osd/objclass.cc`） |
 | `cls_rgw` 和 `cls_cephfs` 各写一套 | 还在（`src/cls/rgw/cls_rgw.cc` 5522 行，`src/cls/cephfs/cls_cephfs.cc` 218 行） |
 | 客户端调类要自己编码参数 bufferlist | v22 可以用 `cls_*_ops.h` 里的结构体 + `neorados` 的类型化封装（`src/neorados/cls/`） |
 

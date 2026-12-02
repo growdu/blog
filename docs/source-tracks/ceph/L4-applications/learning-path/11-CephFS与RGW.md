@@ -32,7 +32,7 @@ description: "RADOS 只提供对象、原子写、快照和 omap。本章按 v22
 > 8. 桶索引对象叫什么名字？为什么索引更新要走 prepare/complete 两步？
 
 本文所有行号基于 `/work/cwork/ceph`（`main` 分支，
-`v22.0.0-975-g4c8da9d1553`）。
+`v22.0.0`）。
 
 ## 11.1 先看全景
 
@@ -57,7 +57,7 @@ flowchart TD
 三条关键点：
 
 - **两个系统都不直接碰 OSD。** CephFS 的 MDS 用 `Objecter`
-  （`src/mds/MDSRank.h:428`），RGW 用 `librados` 的 `IoCtx`。
+  （`src/mds/MDSRank.h:412`），RGW 用 `librados` 的 `IoCtx`。
   OSD 那侧的语义对它们是黑盒。
 - **两个系统都需要自己解决「多对象一致性」。** RADOS 只保证单对象原子写，
   跨对象要么用对象类（RGW 走这条路），要么用日志 + 单点提交（CephFS 走这条路）。
@@ -85,11 +85,11 @@ flowchart TD
 ### 11.2.1 MDS 自己也用 RADOS
 
 MDS 不是「RADOS 之外」的组件，它是 RADOS 的一个消费者。
-`MDSRank` 持有一个 `Objecter`（`src/mds/MDSRank.h:428`），
+`MDSRank` 持有一个 `Objecter`（`src/mds/MDSRank.h:500`），
 这个 `Objecter` 就是 Ceph 自己的 RADOS 客户端库，和 OSD 说话的那一层。
 
 `MDSRank` 构造函数里对它的配置很能说明 MDS 的角色定位
-（`src/mds/MDSRank.cc:516-518`）：
+（`src/mds/MDSRank.cc:603-605`）：
 
 ```cpp
   objecter->unset_honor_pool_full();
@@ -103,26 +103,26 @@ MDS 不是「RADOS 之外」的组件，它是 RADOS 的一个消费者。
 ### 11.2.2 元数据池与数据池
 
 CephFS 的每个文件系统有两个池角色。定义在 `MDSMap` 里
-（`src/mds/MDSMap.h:615`）：
+（`src/mds/MDSMap.h:652`）：
 
 ```cpp
   int64_t metadata_pool = -1;       // where fs metadata objects go
 ```
 
-`MDSMap::get_metadata_pool()` 就是它的取值口（`src/mds/MDSMap.h:351`），
+`MDSMap::get_metadata_pool()` 就是它的取值口（`src/mds/MDSMap.h:352`），
 `is_data_pool()` 判定一个池是不是数据池（`src/mds/MDSMap.h:355`）：
 
 ```cpp
     return get_enabled() && (is_data_pool(poolid) || metadata_pool == poolid);
 ```
 
-MDS 在启动时把这两个池号记下来（`src/mds/MDSRank.cc:512`）：
+MDS 在启动时把这两个池号记下来（`src/mds/MDSRank.cc:603`）：
 
 ```cpp
   metadata_pool = mdsmap->get_metadata_pool();
 ```
 
-`src/mds/MDSRank.cc:509-511` 的注释说明了为什么可以这样缓存：
+`src/mds/MDSRank.cc:511-513` 的注释说明了为什么可以这样缓存：
 
 ```cpp
   // The metadata pool won't change in the whole life time
@@ -139,7 +139,7 @@ MDS 在启动时把这两个池号记下来（`src/mds/MDSRank.cc:512`）：
 | --- | --- | --- |
 | inode 元数据 | metadata pool | `src/mds/CInode.cc:1294` |
 | 目录项（dentry） | metadata pool 的 dirfrag 对象 omap | `src/mds/CDir.cc:2480` |
-| MDS 日志 | metadata pool 的 Journaler 对象 | `src/mds/MDLog.cc:283` |
+| MDS 日志 | metadata pool 的 Journaler 对象 | `src/mds/MDLog.cc:645` |
 | 快照表（snaptable） | metadata pool 的 `mds_snaptable` | `src/mds/MDSTable.cc:142` |
 | 文件数据 | data pool | `src/mds/CInode.h:92` |
 
@@ -188,7 +188,7 @@ inode 自己没有 frag，所以 frag 恒为 0，后缀是 `.inode`
   object_locator_t oloc(mdcache->mds->get_metadata_pool());
 ```
 
-写的时候用 `write_full` 整块覆盖（`src/mds/CInode.cc:1274-1300`）：
+写的时候用 `write_full` 整块覆盖（`src/mds/CInode.cc:1292-1318`）：
 
 ```cpp
 void CInode::store(MDSContext *fin)
@@ -219,7 +219,7 @@ void CInode::store(MDSContext *fin)
   object_t get_ondisk_object() { 
 ```
 
-底层是 `file_object_t`（`src/include/object.h:79`），
+底层是 `file_object_t`（`src/include/object.h:83`），
 它的 `c_str()` 用的还是同一套格式（`src/include/object.cc:46`）：
 
 ```cpp
@@ -229,7 +229,7 @@ const char *file_object_t::c_str() const {
 ```
 
 omap 的 key 是 `dentry_key_t`，按 hash、name、snapid 三级排序
-（`src/mds/mdstypes.h:388`、`src/mds/mdstypes.h:410-421`）：
+（`src/mds/mdstypes.h:389`、`src/mds/mdstypes.h:390-401`）：
 
 ```cpp
 struct dentry_key_t {
@@ -250,9 +250,9 @@ inline bool operator<(const dentry_key_t& k1, const dentry_key_t& k2)
 
 ### 11.3.4 提交时的顺序：header 最后写
 
-目录提交走 `CDir::_omap_commit_ops`（`src/mds/CDir.cc:2480`）。
+目录提交走 `CDir::_omap_commit_ops`（`src/mds/CDir.cc:2473`）。
 这段代码里最值得看的是 header 的写入时机，注释说得很直白
-（`src/mds/CDir.cc:2524-2535`）：
+（`src/mds/CDir.cc:2473-2484`）：
 
 ```cpp
     /*
@@ -278,7 +278,7 @@ omap 的 header 相当于这个 dirfrag 的「版本号 + 完整性标记」。
 ### 11.3.5 文件数据落盘：file_layout_t
 
 文件数据对象由 `file_layout_t` 描述：object_size、pg_num、pg_per_ostream。
-默认布局在 `src/include/fs_types.h:125`：
+默认布局在 `src/include/fs_types.h:119`：
 
 ```cpp
   static file_layout_t get_default() {
@@ -310,7 +310,7 @@ inode 描述的数据在数据池。
 ### 11.4.1 日志也是 RADOS 对象
 
 MDS 的事务日志不是本地文件，是 RADOS 对象。
-`MDLog::create` 里直接 new 了一个 `Journaler`（`src/mds/MDLog.cc:267`）：
+`MDLog::create` 里直接 new 了一个 `Journaler`（`src/mds/MDLog.cc:283`）：
 
 ```cpp
 void MDLog::create(MDSContext *c)
@@ -328,7 +328,7 @@ void MDLog::create(MDSContext *c)
 注意第三个参数：`mds->get_metadata_pool()`。
 日志和 inode 对象、dirfrag 对象在同一个池里。
 
-日志对象的名字由 `Journaler` 自己拼（`src/osdc/Journaler.h:129` 是类定义）。
+日志对象的名字由 `Journaler` 自己拼（`src/osdc/Journaler.h:191` 是类定义）。
 `Journaler` 维护了一条 header 和若干数据对象，
 header 记录了 write_pos、flush_pos、safe_pos 这些位置信息。
 
@@ -385,7 +385,7 @@ MDS 起来后先进入 `REPLAY` 状态。`MDLog::replay`（`src/mds/MDLog.cc:102
 然后逐条把记录应用到 `MDCache`。这个循环跑在独立的线程里，
 和应用线程共享 `MDCache`，靠 MDS 的锁串行化。
 
-`src/mds/MDLog.cc:1437-1445` 处理了「日志被别人裁掉了」的情况：
+`src/mds/MDLog.cc:1436-1444` 处理了「日志被别人裁掉了」的情况：
 
 ```cpp
       if (r == -ENOENT) {
@@ -402,9 +402,9 @@ standby-replay 发现日志没了就退回去重来，active 则认为文件系�
 v22 里 MDS 多了一套 `MDSTable` 机制，用来管理那些「不止一个 MDS 需要知道」
 的元数据，比如快照表。
 
-`MDSTable` 定义在 `src/mds/MDSTable.h:33`，派生两类：
-`MDSTableServer`（持有权威副本，`src/mds/MDSTableServer.h:31`）和
-`MDSTableClient`（发起查询，`src/mds/MDSTableClient.h:37`）。
+`MDSTable` 定义在 `src/mds/MDSTable.h:38`，派生两类：
+`MDSTableServer`（持有权威副本，`src/mds/MDSTableServer.h:35`）和
+`MDSTableClient`（发起查询，`src/mds/MDSTableClient.h:39`）。
 
 表类型在 `src/mds/mds_table_types.h:25`：
 
@@ -417,10 +417,10 @@ enum {
 
 `TABLE_SNAP` 就是快照表，`TABLE_ANCHOR` 是目录树锚点表
 （v22 里 `MDSRank::get_table_client` 对它直接返回 NULL，
-见 `src/mds/MDSRank.cc:912-918`，说明这一版还没接上）。
+见 `src/mds/MDSRank.cc:909-915`，说明这一版还没接上）。
 
 复制表的协议是 prepare / commit / rollback 三段式
-（`src/mds/mds_table_types.h:40-50`）：
+（`src/mds/mds_table_types.h:39-49`）：
 
 ```cpp
 enum {
@@ -445,7 +445,7 @@ enum {
   mds->objecter->write_full(oid, oloc,
 ```
 
-对象名在 `src/mds/MDSTable.cc:142`：
+对象名在 `src/mds/MDSTable.cc:86`：
 
 ```cpp
 object_t MDSTable::get_object_name() const
@@ -465,7 +465,7 @@ object_t MDSTable::get_object_name() const
 MDSTable 的 prepare/commit 本身也要落到 MDS 的日志上，
 否则崩溃后没法知道表处于什么状态。
 `Server::handle_client_mksnap` 里可以看到这个接线
-（`src/mds/Server.cc:11887`）：
+（`src/mds/Server.cc:11621`）：
 
 ```cpp
     le->metablob.add_table_transaction(TABLE_SNAP, stid);
@@ -542,7 +542,7 @@ flowchart TD
   A --> SP[STOPPING]
 ```
 
-MDS 自己也会校验。`MDSRankDispatcher::handle_mds_map`（`src/mds/MDSRank.cc:2317`）
+MDS 自己也会校验。`MDSRankDispatcher::handle_mds_map`（`src/mds/MDSRank.cc:2311`）
 拿到新 map 后先看状态合不合法：
 
 ```cpp
@@ -561,7 +561,7 @@ MDS 自己也会校验。`MDSRankDispatcher::handle_mds_map`（`src/mds/MDSRank.
 `standby-replay` 的思路是：让第二个 MDS 一直跟着 active MDS 读日志。
 active 挂了，standby 手里已经有一份最新的日志，直接接管。
 
-进入这个状态在 `MDSRank::replay_start`（`src/mds/MDSRank.cc:1814`）：
+进入这个状态在 `MDSRank::replay_start`（`src/mds/MDSRank.cc:1809`）：
 
 ```cpp
 void MDSRank::replay_start()
@@ -573,7 +573,7 @@ void MDSRank::replay_start()
 ```
 
 standby-replay 的 MDS 拿着 `journaler` 跟着读，读到最新的位置后停住。
-`MDSRank::standby_replay_restart`（`src/mds/MDSRank.cc:1880`）负责
+`MDSRank::standby_replay_restart`（`src/mds/MDSRank.cc:1877`）负责
 「重新从头追」：
 
 ```cpp
@@ -585,7 +585,7 @@ void MDSRank::standby_replay_restart()
 ```
 
 standby-replay 和 active 的差别在消息处理上。`handle_mds_map` 里
-有一处专门区分（`src/mds/MDSRank.cc:2366`）：
+有一处专门区分（`src/mds/MDSRank.cc:2311`）：
 
 ```cpp
     } if (state == MDSMap::STATE_STANDBY_REPLAY) {
@@ -602,11 +602,11 @@ standby-replay 用自己的 `mds_gid` 当 messenger 名字，
 
 这一条要专门写，因为很多中文材料还在讲「join_session 握手」。
 在 v22 这棵树上 grep `join_session`、`MDSJoinMessage`、`MDSJoinNotify`，
-命中的是 `rejoin_session_map`（`src/mds/MDCache.h:1459`），
+命中的是 `rejoin_session_map`（`src/mds/MDCache.h:1445`），
 没有 join 消息类型。
 
 v22 的机制换成了客户端会话模型：客户端连上 MDS 时发
-`CEPH_SESSION_OPEN`（`src/include/ceph_fs.h:361`），
+`CEPH_SESSION_OPEN`（`src/include/ceph_fs.h:372`），
 MDS 回复也用同一类消息。服务端处理在
 `Server::finish_force_open_sessions`（`src/mds/Server.cc:1106`）：
 
@@ -625,7 +625,7 @@ MDS 回复也用同一类消息。服务端处理在
 `sseq` 是会话的状态序号，只有序号没变过的会话才会被强制打开。
 这挡住了「客户端已经在关会话了，MDS 又把它打开」这种竞态。
 
-客户端侧对应的是 `Client::handle_client_session`（`src/client/Client.cc:2832`）：
+客户端侧对应的是 `Client::handle_client_session`（`src/client/Client.cc:2702`）：
 
 ```cpp
 void Client::handle_client_session(const MConstRef<MClientSession>& m)
@@ -639,7 +639,7 @@ void Client::handle_client_session(const MConstRef<MClientSession>& m)
 组件在 `src/mds/QuiesceDb.h`、`src/mds/QuiesceDbManager.h:48`
 （`class QuiesceDbManager`）、`src/mds/QuiesceAgent.h:23`
 （`class QuiesceAgent`）。入口是 MDS 的 admin socket 命令，
-`src/mds/MDSRankQuiesce.cc:49`：
+`src/mds/MDSRankQuiesce.cc:538`：
 
 ```cpp
 void MDSRank::command_quiesce_db(const cmdmap_t& cmdmap, asok_finisher on_finish)
@@ -652,11 +652,11 @@ quiesce 状态本身也是复制表的一种，靠 `MDSTable` 的 prepare/commit
 
 | 层次 | 机制 | 位置 |
 | --- | --- | --- |
-| 角色分配 | monitor 的 `FSMap` / `MDSMap` 决定谁是 active | `src/mds/FSMap.cc:470` |
+| 角色分配 | monitor 的 `FSMap` / `MDSMap` 决定谁是 active | `src/mds/FSMap.cc:462` |
 | 状态机 | standby-replay 只能回到 replay，不能直接 active | `src/mds/MDSMap.cc:1120` |
 | 自检 | 非法状态转移直接 respawn | `src/mds/MDSRank.cc:2350-2355` |
 | 日志 | standby-replay 一直跟着读日志，接管时不需要重放全部历史 | `src/mds/MDSRank.cc:1814` |
-| 会话 | 客户端会话按 `state_seq` 校验，不重开已关闭的会话 | `src/mds/Server.cc:1121` |
+| 会话 | 客户端会话按 `state_seq` 校验，不重开已关闭的会话 | `src/mds/Server.cc:443` |
 | 目录树 | 每个子树有唯一 auth MDS，跨 MDS 操作走 migrator | `src/mds/Migrator.cc` |
 
 表格末尾那一行是 CephFS 的多 active 设计：CephFS **支持**多个 active MDS，
@@ -714,16 +714,16 @@ xattr、文件数据。注意目录项本身也是一种「能力」，
 
 ### 11.6.3 capability 存在哪、怎么校验
 
-服务端这一侧，cap 由 `Capability` 类表示（`src/mds/Capability.h:74`）。
+服务端这一侧，cap 由 `Capability` 类表示（`src/mds/Capability.h:136`）。
 它有三个嵌套结构：
 
 | 结构 | 作用 | 位置 |
 | --- | --- | --- |
-| `Capability::Export` | 本 MDS 发出去的 cap | `src/mds/Capability.h:78` |
-| `Capability::Import` | 从别的 MDS 收到的 cap | `src/mds/Capability.h:99` |
-| `Capability::revoke_info` | 撤销记录 | `src/mds/Capability.h:111` |
+| `Capability::Export` | 本 MDS 发出去的 cap | `src/mds/Capability.h:79` |
+| `Capability::Import` | 从别的 MDS 收到的 cap | `src/mds/Capability.h:100` |
+| `Capability::revoke_info` | 撤销记录 | `src/mds/Capability.h:112` |
 
-cap 有个状态机，`src/mds/Capability.h:124-131`：
+cap 有个状态机，`src/mds/Capability.h:124-143`：
 
 ```cpp
   const static unsigned STATE_NOTABLE		= (1<<0);
@@ -737,7 +737,7 @@ cap 有个状态机，`src/mds/Capability.h:124-131`：
 MDS 在授予 cap 时决定它能不能写。
 
 客户端这一侧，cap 存在 `Inode` 的 `caps` 列表里。
-客户端向 MDS 要 cap 的入口是 `Client::get_caps`（`src/client/Client.cc:4171`）：
+客户端向 MDS 要 cap 的入口是 `Client::get_caps`（`src/client/Client.cc:3988`）：
 
 ```cpp
 int Client::get_caps(Fh *fh, int need, int want, int *phave, loff_t endoff)
@@ -750,7 +750,7 @@ int Client::get_caps(Fh *fh, int need, int want, int *phave, loff_t endoff)
 ```
 
 MDS 授予 cap 的报文是 `MClientCaps`，客户端在
-`Client::handle_cap_grant`（`src/client/Client.cc:6325`）里处理：
+`Client::handle_cap_grant`（`src/client/Client.cc:6135`）里处理：
 
 ```cpp
 void Client::handle_cap_grant(MetaSession *session, Inode *in, Cap *cap, const MConstRef<MClientCaps>& m)
@@ -764,8 +764,8 @@ void Client::handle_cap_grant(MetaSession *session, Inode *in, Cap *cap, const M
 老 cap 自动作废。客户端收到新 cap 时会用 `new_caps` 覆盖旧的：
 `check_cap_issue(in, new_caps)`，并把 inode 的属性同步成 MDS 给的版本。
 
-授权本身走 `MDSAuthCaps`（`src/mds/MDSAuthCaps.h:257`）。
-它的核心是 `MDSCapGrant`（`src/mds/MDSAuthCaps.h:233`）：
+授权本身走 `MDSAuthCaps`（`src/mds/MDSAuthCaps.h:260`）。
+它的核心是 `MDSCapGrant`（`src/mds/MDSAuthCaps.h:234`）：
 
 ```cpp
 struct MDSCapGrant {
@@ -801,7 +801,7 @@ lease 就是解决这个的。MDS 告诉客户端：「从现在起 T 秒内，
     mdcache->touch_client_lease(l, pool, now);
 ```
 
-租的对象是目录项，不是 inode。`ClientLease` 结构在 `src/mds/CDentry.h:45`：
+租的对象是目录项，不是 inode。`ClientLease` 结构在 `src/mds/CDentry.h:49`：
 
 ```cpp
 struct ClientLease : public boost::intrusive::set_base_hook<>
@@ -811,7 +811,7 @@ struct ClientLease : public boost::intrusive::set_base_hook<>
 ```
 
 到期或者被撤销时，MDS 发 `MClientLease` 给客户端。
-客户端在 `Client::handle_lease`（`src/client/Client.cc:3848`）里处理：
+客户端在 `Client::handle_lease`（`src/client/Client.cc:3665`）里处理：
 
 ```cpp
   ceph_assert(m->get_action() == CEPH_MDS_LEASE_REVOKE);
@@ -839,7 +839,7 @@ CephFS 的快照目录是 `.snap`。这个名字是配置项
 **它不是文件系统里真实存在的目录。**
 
 客户端在名字解析时把它特殊处理。`Client::_wrap_name`
-（`src/client/Client.cc:1472`）：
+（`src/client/Client.cc:1344`）：
 
 ```cpp
   if (dname == cct->_conf->client_snapdir) {
@@ -851,7 +851,7 @@ CephFS 的快照目录是 `.snap`。这个名字是配置项
 返回 `true` 表示「这个名字我处理了，你别按普通目录项走」。
 
 那它怎么表现得像目录？客户端给它造了一个假 inode。
-`Client::open_snapdir`（`src/client/Client.cc:14842`）：
+`Client::open_snapdir`（`src/client/Client.cc:14584`）：
 
 ```cpp
 InodeRef Client::open_snapdir(const InodeRef& diri)
@@ -878,7 +878,7 @@ InodeRef Client::open_snapdir(const InodeRef& diri)
 
 服务端没有「.snap 目录」这个概念。它存的是「某个目录的某个版本」。
 
-一次 `mksnap` 走 `Server::handle_client_mksnap`（`src/mds/Server.cc:11735`）：
+一次 `mksnap` 走 `Server::handle_client_mksnap`（`src/mds/Server.cc:11621`）：
 
 ```cpp
 void Server::handle_client_mksnap(const MDRequestRef& mdr)
@@ -899,11 +899,11 @@ void Server::handle_client_mksnap(const MDRequestRef& mdr)
 
 快照里的目录项怎么存？答案是**存在同一个 dirfrag 的 omap 里**，
 key 的 snapid 部分不同。`dentry_key_t` 的排序把 snapid 放在最后
-（`src/mds/mdstypes.h:410`），所以同一个目录的不同快照的 dentry
+（`src/mds/mdstypes.h:390`），所以同一个目录的不同快照的 dentry
 在 omap 里是挨着的。
 
 读的时候按 snapid 过滤。`CDir::fetch` 里那段 FIXME 说的正是这件事
-（`src/mds/CDir.cc:1599`）：
+（`src/mds/CDir.cc:1563`）：
 
 ```cpp
   // FIXME: to fetch a snap dentry, we need to get omap key in range
@@ -947,8 +947,8 @@ RGW 是个普通守护进程，入口在 `src/rgw/rgw_main.cc:66`。
   main.init_frontends1(rgw::InstanceType::Daemon, rgw::ProtocolType::HTTP_S3);
 ```
 
-`init_frontends1`（`src/rgw/rgw_appmain.cc:186`）解析 `rgw_frontends` 配置。
-没配的话默认就是 beast（`src/rgw/rgw_appmain.cc:209`）：
+`init_frontends1`（`src/rgw/rgw_appmain.cc:185`）解析 `rgw_frontends` 配置。
+没配的话默认就是 beast（`src/rgw/rgw_appmain.cc:185`）：
 
 ```cpp
     if (frontends.empty()) {
@@ -964,10 +964,10 @@ RGW 有两套请求处理模型。
 
 | 模型 | 描述 | 位置 |
 | --- | --- | --- |
-| beast + boost::asio | 单线程 io_context 上跑协程 | `src/rgw/rgw_asio_frontend.cc:1350` |
-| 旧 `RGWProcess` | 固定大小的 pthread 池 | `src/rgw/rgw_process.h:28` |
+| beast + boost::asio | 单线程 io_context 上跑协程 | `src/rgw/rgw_asio_frontend.cc:1327` |
+| 旧 `RGWProcess` | 固定大小的 pthread 池 | `src/rgw/rgw_process.h:75` |
 
-旧模型的核心是 `RGWProcess`（`src/rgw/rgw_process.h:28`）：
+旧模型的核心是 `RGWProcess`（`src/rgw/rgw_process.h:75`）：
 
 ```cpp
 class RGWProcess {
@@ -980,7 +980,7 @@ protected:
 ```
 
 一个 `ThreadPool` 加一个请求队列。池子大小是 `rgw_thread_pool_size`
-（`src/common/options/rgw.yaml.in:1376`），默认 128：
+（`src/common/options/rgw.yaml.in:1375`），默认 128：
 
 ```yaml
 - name: rgw_thread_pool_size
@@ -991,7 +991,7 @@ protected:
 ```
 
 beast 模型下这个选项还在，但语义变了：请求在协程里跑，
-`rgw_beast_enable_async`（`src/common/options/rgw.yaml.in:2651`）默认打开：
+`rgw_beast_enable_async`（`src/common/options/rgw.yaml.in:2642`）默认打开：
 
 ```yaml
 - name: rgw_beast_enable_async
@@ -1005,7 +1005,7 @@ beast 模型下这个选项还在，但语义变了：请求在协程里跑，
 这个开关的存在本身就是 v22 的一个信号：**协程模型已经成默认**。
 
 前端连接的处理入口是 `handle_connection`
-（`src/rgw/rgw_asio_frontend.cc:254`），签名里能看出协程的痕迹：
+（`src/rgw/rgw_asio_frontend.cc:251`），签名里能看出协程的痕迹：
 
 ```cpp
 void handle_connection(boost::asio::io_context& context,
@@ -1068,7 +1068,7 @@ RGW 的多站点模型是四层嵌套：
 
 ### 11.8.4 每个 zone 一堆 `.rgw.*` 池
 
-zone 的池名字在 `init_zone_pool_names`（`src/rgw/rgw_zone.cc:896`）里定死：
+zone 的池名字在 `init_zone_pool_names`（`src/rgw/rgw_zone.cc:894`）里定死：
 
 ```cpp
   info.domain_root = fix_zone_pool_dup(pools, info.name, ".rgw.meta:root", info.domain_root);
@@ -1098,7 +1098,7 @@ static std::string default_bucket_index_pool_suffix = "rgw.buckets.index";
 CephFS 的池是 `cephfs_metadata` / `cephfs_data` 这种不带点的命名，
 RGW 的池一律带点，这是辨认「这是 RGW 的池」的快速特征。
 
-placement 信息本身在 `RGWZonePlacementInfo`（`src/rgw/rgw_zone_types.h:218`）：
+placement 信息本身在 `RGWZonePlacementInfo`（`src/rgw/rgw_zone_types.h:225`）：
 
 ```cpp
 struct RGWZonePlacementInfo {
@@ -1134,7 +1134,7 @@ op 层（业务逻辑）、存储抽象层（把「读一个对象」翻译成 R
 前端层的入口是 `RGWREST`，它维护一张「URI → handler」的路由表。
 每个 handler 提供 `op_get()` / `op_put()` / `op_post()` / `op_delete()`
 四个虚函数，返回对应的 `RGWOp` 对象
-（`src/rgw/rgw_rest.h:561-565`）：
+（`src/rgw/rgw_rest.h:547-551`）：
 
 ```cpp
   virtual RGWOp *op_get() { return NULL; }
@@ -1146,7 +1146,7 @@ op 层（业务逻辑）、存储抽象层（把「读一个对象」翻译成 R
 
 S3 的实现分两个文件：`rgw_rest_s3.cc` 管 bucket 级和 service 级，
 `rgw_rest_s3.h` 里是各个 op 的 S3 特化类。
-比如 `RGWGetObj_ObjStore_S3`（`src/rgw/rgw_rest_s3.h:39`）
+比如 `RGWGetObj_ObjStore_S3`（`src/rgw/rgw_rest_s3.h:49`）
 继承自通用的 `RGWGetObj_ObjStore`，只在响应格式上有差别。
 
 Swift 的对应实现在 `src/rgw/rgw_rest_swift.cc`。
@@ -1159,8 +1159,8 @@ RGWOp *RGWHandler_REST_Service_SWIFT::op_get()
 }
 ```
 
-`RGWOp` 基类在 `src/rgw/rgw_op.h:219`，虚函数只有一个
-（`src/rgw/rgw_op.h:322`）：
+`RGWOp` 基类在 `src/rgw/rgw_op.h:259`，虚函数只有一个
+（`src/rgw/rgw_op.h:267`）：
 
 ```cpp
   virtual void execute(optional_yield y) = 0;
@@ -1171,11 +1171,11 @@ RGWOp *RGWHandler_REST_Service_SWIFT::op_get()
 ### 11.9.3 op 层
 
 具体 op 有几十个，都在 `src/rgw/rgw_op.h`。
-比如 `RGWGetObj`（`src/rgw/rgw_op.h:431`）、`RGWPutObj`（`src/rgw/rgw_op.h:1309`）、
-`RGWCreateBucket`（`src/rgw/rgw_op.h:1200`）、
-`RGWDeleteObj`（`src/rgw/rgw_op.h:1588`）。
+比如 `RGWGetObj`（`src/rgw/rgw_op.h:488`）、`RGWPutObj`（`src/rgw/rgw_op.h:1358`）、
+`RGWCreateBucket`（`src/rgw/rgw_op.h:1601`）、
+`RGWDeleteObj`（`src/rgw/rgw_op.h:1601`）。
 
-`RGWGetObj::execute`（`src/rgw/rgw_op.cc:2795`）是典型例子：
+`RGWGetObj::execute`（`src/rgw/rgw_op.cc:2793`）是典型例子：
 
 ```cpp
 void RGWGetObj::execute(optional_yield y)
@@ -1187,56 +1187,56 @@ void RGWGetObj::execute(optional_yield y)
   op_ret = get_params(y);
 ```
 
-`s->object` 是 `req_state` 里的成员（`src/rgw/rgw_common.h:1358`）：
+`s->object` 是 `req_state` 里的成员（`src/rgw/rgw_common.h:1475`）：
 
 ```cpp
   std::unique_ptr<rgw::sal::Bucket> bucket;
   std::unique_ptr<rgw::sal::Object> object;
 ```
 
-注意 `bucket` 在前、`object` 在后（`src/rgw/rgw_common.h:1357`）：
+注意 `bucket` 在前、`object` 在后（`src/rgw/rgw_common.h:1515`）：
 对象总是依附于桶的。桶不存在，对象就无从谈起。
 
 ### 11.9.4 sal 层：v22 拆成了两层
 
 这一层的接口在 `src/rgw/rgw_sal.h`。它的顶层是 `rgw::sal::Driver`
-（`src/rgw/rgw_sal.h:320`），下面挂着 `User`、`Bucket`、`Object`
-这些实体（`src/rgw/rgw_sal.h:776`、`src/rgw/rgw_sal.h:880`、`src/rgw/rgw_sal.h:1159`）。
+（`src/rgw/rgw_sal.h:322`），下面挂着 `User`、`Bucket`、`Object`
+这些实体（`src/rgw/rgw_sal.h:1245`、`src/rgw/rgw_sal.h:1245`、`src/rgw/rgw_sal.h:1245`）。
 
 v22 做了一个重要的重构：在这层抽象和具体实现之间，
 又插了一层 `Store*` 类（`src/rgw/rgw_sal_store.h`）：
 
 | 层 | 类 | 位置 |
 | --- | --- | --- |
-| 抽象接口 | `rgw::sal::Driver` | `src/rgw/rgw_sal.h:320` |
-| 抽象接口 | `rgw::sal::Object` | `src/rgw/rgw_sal.h:1159` |
-| 中间层 | `rgw::sal::StoreDriver` | `src/rgw/rgw_sal_store.h:96` |
-| 中间层 | `rgw::sal::StoreObject` | `src/rgw/rgw_sal_store.h:281` |
-| RADOS 实现 | `RadosStore` | `src/rgw/driver/rados/rgw_sal_rados.h:122` |
-| RADOS 实现 | `RadosObject` | `src/rgw/driver/rados/rgw_sal_rados.h:500` |
-| RADOS 实现 | `RadosBucket` | `src/rgw/driver/rados/rgw_sal_rados.h:715` |
+| 抽象接口 | `rgw::sal::Driver` | `src/rgw/rgw_sal.h:322` |
+| 抽象接口 | `rgw::sal::Object` | `src/rgw/rgw_sal.h:1245` |
+| 中间层 | `rgw::sal::StoreDriver` | `src/rgw/rgw_sal_store.h:98` |
+| 中间层 | `rgw::sal::StoreObject` | `src/rgw/rgw_sal_store.h:288` |
+| RADOS 实现 | `RadosStore` | `src/rgw/driver/rados/rgw_sal_rados.h:131` |
+| RADOS 实现 | `RadosObject` | `src/rgw/driver/rados/rgw_sal_rados.h:549` |
+| RADOS 实现 | `RadosBucket` | `src/rgw/driver/rados/rgw_sal_rados.h:722` |
 
 `Store*` 这一层是给「同一个对象可以被不同的后端实现」用的：
 RADOS 是默认后端，但 RGW 还有 dbstore、posix 这些后端可选
 （vstart 的 `--rgw_store` 参数就是选后端的）。
 
-再往下还有一层 `RGWRados`（`src/rgw/driver/rados/rgw_rados.h:345`），
+再往下还有一层 `RGWRados`（`src/rgw/driver/rados/rgw_rados.h:417`），
 它不是 sal 层的东西，是 RADOS 后端内部的低层封装。
 
-里面有 `RGWRados::Object`（`src/rgw/driver/rados/rgw_rados.h:740`）
-和 `RGWRados::Bucket`（`src/rgw/driver/rados/rgw_rados.h:984`）。
+里面有 `RGWRados::Object`（`src/rgw/driver/rados/rgw_rados.h:860`）
+和 `RGWRados::Bucket`（`src/rgw/driver/rados/rgw_rados.h:1089`）。
 
 这一层提供的是「针对一个 RADOS 对象的一次操作」：
 
 | 类 | 做什么 | 位置 |
 | --- | --- | --- |
-| `RGWRados::Object::Read` | 读数据 / 读 xattr | `src/rgw/driver/rados/rgw_rados.h:813` |
-| `RGWRados::Object::Write` | 写数据 + 写 head xattr | `src/rgw/driver/rados/rgw_rados.h:862` |
-| `RGWRados::Object::Delete` | 删对象 | `src/rgw/driver/rados/rgw_rados.h:911` |
-| `RGWRados::Object::Stat` | 只取元数据 | `src/rgw/driver/rados/rgw_rados.h:955` |
+| `RGWRados::Object::Read` | 读数据 / 读 xattr | `src/rgw/driver/rados/rgw_rados.h:853` |
+| `RGWRados::Object::Write` | 写数据 + 写 head xattr | `src/rgw/driver/rados/rgw_rados.h:895` |
+| `RGWRados::Object::Delete` | 删对象 | `src/rgw/driver/rados/rgw_rados.h:945` |
+| `RGWRados::Object::Stat` | 只取元数据 | `src/rgw/driver/rados/rgw_rados.h:974` |
 
 `Write` 里能看到元数据和数据是分开两个字段的
-（`src/rgw/driver/rados/rgw_rados.h:862`）：
+（`src/rgw/driver/rados/rgw_rados.h:895`）：
 
 ```cpp
     struct Write {
@@ -1271,12 +1271,12 @@ RGW 的对象数据在 data pool 里，对象名是原始对象名加一个前�
   真正的数据在别处。
 - **数据对象**：存放对象内容。
 
-`RGWRados::Object::Write::write_meta`（`src/rgw/driver/rados/rgw_rados.cc:3795`）
+`RGWRados::Object::Write::write_meta`（`src/rgw/driver/rados/rgw_rados.cc:3790`）
 写的是 head；数据由 `write_data`（`src/rgw/driver/rados/rgw_rados.h:905`）写。
 
 大对象会变成 manifest（分段清单），由 `RGWObjManifest` 管理，
 入口是 `RGWRados::Object::get_manifest`
-（`src/rgw/driver/rados/rgw_rados.cc:7741`）。
+（`src/rgw/driver/rados/rgw_rados.cc:7698`）。
 
 所以在 data pool 里 `rados ls`，你会看到两类名字：
 key 本身，和带前缀的分段对象。
@@ -1299,7 +1299,7 @@ static string dir_oid_prefix = ".dir.";
 ```
 
 分片之后名字还要加片号。生成规则在
-`src/rgw/services/svc_bi_rados.cc:131-141`：
+`src/rgw/services/svc_bi_rados.cc:130-19`：
 
 ```cpp
 inline std::string
@@ -1333,7 +1333,7 @@ bucket_obj_without_generation(std::string_view bucket_oid_base, uint32_t shard_i
 
 桶索引对象的 **omap** 存「对象名 → 条目」，条目里是对象大小、
 etag、locator、版本号这些。
-条目类型是 `rgw_bucket_dir_entry`（`src/cls/rgw/cls_rgw_types.h:403` 附近）：
+条目类型是 `rgw_bucket_dir_entry`（`src/cls/rgw/cls_rgw_types.h:409` 附近）：
 
 ```cpp
   std::multimap<std::string, rgw_bucket_pending_info> pending_map;
@@ -1342,7 +1342,7 @@ etag、locator、版本号这些。
 这个 `pending_map` 是本章第 11.11 节的主角。
 
 每个条目还带一个版本号 `rgw_bucket_entry_ver`
-（`src/cls/rgw/cls_rgw_types.h:350`）：
+（`src/cls/rgw/cls_rgw_types.h:352`）：
 
 ```cpp
   uint64_t epoch;
@@ -1377,7 +1377,7 @@ RGW 的解法是**两阶段提交**，但两阶段都发生在**桶索引这一�
 
 第一步调对象类的 `bucket_prepare_op`，在索引条目上挂一个「待定操作」。
 实现类 `RGWRados::cls_obj_prepare_op`
-（`src/rgw/driver/rados/rgw_rados.cc:11382`）：
+（`src/rgw/driver/rados/rgw_rados.cc:11271`）：
 
 ```cpp
   ObjectWriteOperation o;
@@ -1389,7 +1389,7 @@ RGW 的解法是**两阶段提交**，但两阶段都发生在**桶索引这一�
 ```
 
 `tag` 是这次事务的唯一标识，由 `Bucket::UpdateIndex::prepare`
-（`src/rgw/driver/rados/rgw_rados.cc:8674`）生成：
+（`src/rgw/driver/rados/rgw_rados.cc:8657`）生成：
 
 ```cpp
   if (write_tag && write_tag->length()) {
@@ -1402,7 +1402,7 @@ RGW 的解法是**两阶段提交**，但两阶段都发生在**桶索引这一�
 ```
 
 服务端（对象类）里，`rgw_bucket_prepare_op`
-（`src/cls/rgw/cls_rgw.cc:1015`）把待定操作塞进 `pending_map`：
+（`src/cls/rgw/cls_rgw.cc:934`）把待定操作塞进 `pending_map`：
 
 ```cpp
   rgw_bucket_pending_info info;
@@ -1424,10 +1424,10 @@ prepare 成功之后，RGW 才去写对象数据和 head xattr。
 
 数据写完，再调 `bucket_complete_op` 把待定操作变成生效。
 `RGWRados::cls_obj_complete_op` 在
-`src/rgw/driver/rados/rgw_rados.cc:11450`。
+`src/rgw/driver/rados/rgw_rados.cc:11339`。
 
 对象类里的实现 `rgw_bucket_complete_op`
-（`src/cls/rgw/cls_rgw.cc:1152`）先摘掉待定项：
+（`src/cls/rgw/cls_rgw.cc:1147`）先摘掉待定项：
 
 ```cpp
   if (op.op_tag.size()) {
@@ -1440,7 +1440,7 @@ prepare 成功之后，RGW 才去写对象数据和 head xattr。
   }
 ```
 
-然后做版本检查（`src/cls/rgw/cls_rgw.cc:1233-1237`）：
+然后做版本检查（`src/cls/rgw/cls_rgw.cc:1228-1232`）：
 
 ```cpp
   } else if (op.ver.pool == entry.ver.pool &&
@@ -1558,7 +1558,7 @@ MON=1 OSD=1 MDS=1 MGR=1 ../src/vstart.sh -n -d
 ```
 
 vstart 会自动建两个池并创建文件系统
-（`src/vstart.sh:1509-1513`）：
+（`src/vstart.sh:1510-1514`）：
 
 ```bash
         local meta_pool="cephfs.${name}.meta"
@@ -1569,16 +1569,16 @@ vstart 会自动建两个池并创建文件系统
 ```
 
 第一个文件系统的名字是 `a`，所以池名是 `cephfs.a.meta` 和 `cephfs.a.data`。
-vstart 还会给 `client.fs` 授权（`src/vstart.sh:1888`）。
+vstart 还会给 `client.fs` 授权（`src/vstart.sh:1512`）。
 
 想同时要一个 standby-replay MDS，加 `-s`
-（`src/vstart.sh:235` 的用法说明）：
+（`src/vstart.sh:230` 的用法说明）：
 
 ```bash
 MON=1 OSD=1 MDS=1 MGR=1 ../src/vstart.sh -n -d -s
 ```
 
-`-s` 会在配置里加这么两行（`src/vstart.sh:1528-1533`）：
+`-s` 会在配置里加这么两行（`src/vstart.sh:1533-1538`）：
 
 ```
         mds standby for rank = $mds
@@ -1622,7 +1622,7 @@ ceph fs subvolume snapshot ls /demo   # v22 用子卷接口
 
 v22 的 CephFS 快照推荐走子卷接口（`ceph fs subvolume snapshot create`），
 因为它能保证快照边界一致；内核客户端的 `mksnap` ioctl 还在
-（`Server::handle_client_mksnap`，`src/mds/Server.cc:11735`），
+（`Server::handle_client_mksnap`，`src/mds/Server.cc:11621`），
 但权限检查更严。
 
 ### 11.13.3 直接在 RADOS 里看 CephFS 的对象
@@ -1642,7 +1642,7 @@ rados -p cephfs.a.meta ls
 ```
 
 日志对象名是 `200.00000000`。MDS 的日志 inode 是
-`MDS_INO_LOG_OFFSET + rank`（`src/mds/MDLog.cc:279`），
+`MDS_INO_LOG_OFFSET + rank`（`src/mds/MDLog.cc:645`），
 `MDS_INO_LOG_OFFSET = 2*MAX_MDS = 512`（`src/mds/mdstypes.h:42`），
 512 的十六进制是 `200`。
 
@@ -1687,7 +1687,7 @@ RGW 起来之后池子就有了：
 ceph osd pool ls | grep rgw
 ```
 
-按 `init_zone_pool_names`（`src/rgw/rgw_zone.cc:896`），
+按 `init_zone_pool_names`（`src/rgw/rgw_zone.cc:894`），
 至少会有 `.rgw.control`、`.rgw.meta:root`、`.rgw.buckets.data`、
 `.rgw.buckets.index`、`.rgw.log` 这几个。
 
@@ -1727,23 +1727,23 @@ rados -p .rgw.buckets.data getomapval <对象名> user.rgw.meta
 | 函数 | 文件:行号 | 断在这里看什么 |
 | --- | --- | --- |
 | `CInode::store` | `src/mds/CInode.cc:1274` | inode 落盘：对象名、数据、目标池 |
-| `CDir::_omap_commit_ops` | `src/mds/CDir.cc:2480` | 目录提交：header 为什么最后写 |
+| `CDir::_omap_commit_ops` | `src/mds/CDir.cc:2473` | 目录提交：header 为什么最后写 |
 | `MDLog::create` | `src/mds/MDLog.cc:267` | 日志对象怎么建起来 |
 | `MDLog::replay` | `src/mds/MDLog.cc:1028` | 重放的起点和终点 |
 | `MDLog::_replay_thread` | `src/mds/MDLog.cc:1418` | 日志循环怎么读 |
-| `MDSRankDispatcher::handle_mds_map` | `src/mds/MDSRank.cc:2317` | 角色变化怎么进来 |
-| `MDSRank::standby_replay_restart` | `src/mds/MDSRank.cc:1880` | standby-replay 怎么追日志 |
+| `MDSRankDispatcher::handle_mds_map` | `src/mds/MDSRank.cc:2311` | 角色变化怎么进来 |
+| `MDSRank::standby_replay_restart` | `src/mds/MDSRank.cc:1877` | standby-replay 怎么追日志 |
 | `Locker::issue_client_lease` | `src/mds/Locker.cc:4560` | lease 的签发条件 |
-| `Server::handle_client_mksnap` | `src/mds/Server.cc:11735` | 快照创建的权限与流程 |
-| `Client::get_caps` | `src/client/Client.cc:4171` | 客户端要 cap 的路径 |
-| `Client::handle_cap_grant` | `src/client/Client.cc:6325` | cap 授予后属性怎么同步 |
-| `Client::open_snapdir` | `src/client/Client.cc:14842` | `.snap` 假目录怎么造 |
-| `RGWGetObj::execute` | `src/rgw/rgw_op.cc:2795` | GET 的完整流程 |
-| `RGWPutObj::execute` | `src/rgw/rgw_op.cc:4868` | PUT 的完整流程 |
-| `RGWRados::Bucket::UpdateIndex::prepare` | `src/rgw/driver/rados/rgw_rados.cc:8674` | 索引 prepare 怎么发起 |
-| `RGWRados::cls_obj_prepare_op` | `src/rgw/driver/rados/rgw_rados.cc:11382` | prepare 的 librados 侧 |
-| `rgw_bucket_prepare_op` | `src/cls/rgw/cls_rgw.cc:939` | pending_map 怎么写 |
-| `rgw_bucket_complete_op` | `src/cls/rgw/cls_rgw.cc:1152` | epoch 检查与提交 |
+| `Server::handle_client_mksnap` | `src/mds/Server.cc:11621` | 快照创建的权限与流程 |
+| `Client::get_caps` | `src/client/Client.cc:3988` | 客户端要 cap 的路径 |
+| `Client::handle_cap_grant` | `src/client/Client.cc:6135` | cap 授予后属性怎么同步 |
+| `Client::open_snapdir` | `src/client/Client.cc:14584` | `.snap` 假目录怎么造 |
+| `RGWGetObj::execute` | `src/rgw/rgw_op.cc:2793` | GET 的完整流程 |
+| `RGWPutObj::execute` | `src/rgw/rgw_op.cc:4848` | PUT 的完整流程 |
+| `RGWRados::Bucket::UpdateIndex::prepare` | `src/rgw/driver/rados/rgw_rados.cc:8657` | 索引 prepare 怎么发起 |
+| `RGWRados::cls_obj_prepare_op` | `src/rgw/driver/rados/rgw_rados.cc:11271` | prepare 的 librados 侧 |
+| `rgw_bucket_prepare_op` | `src/cls/rgw/cls_rgw.cc:934` | pending_map 怎么写 |
+| `rgw_bucket_complete_op` | `src/cls/rgw/cls_rgw.cc:1147` | epoch 检查与提交 |
 
 挂 MDS 断点的命令：
 
@@ -1767,15 +1767,15 @@ gdb -p $(pgrep -f 'ceph-osd')
 按依赖关系排，建议分四轮：
 
 **第一轮：RADOS 那一侧的契约。**
-先读 `src/include/object.h:79`（`file_object_t`）、
-`src/include/fs_types.h:107`（`file_layout_t`）、
+先读 `src/include/object.h:83`（`file_object_t`）、
+`src/include/fs_types.h:116`（`file_layout_t`）、
 `src/include/rados.h:38`（`CEPH_SNAPDIR`）。
 这三个结构决定了 CephFS 侧的命名方式。
 
 **第二轮：CephFS 的内存模型。**
 `src/mds/CDentry.h` → `src/mds/CInode.h` → `src/mds/CDir.h` → `src/mds/MDCache.h`。
 先把这四个类的关系画出来，再看 `MDCache::open_ino`
-（`src/mds/MDCache.cc:9773`）怎么把一个 inode 从池子里读回来。
+（`src/mds/MDCache.cc:9663`）怎么把一个 inode 从池子里读回来。
 
 **第三轮：落盘与日志。**
 `src/mds/CInode.cc:1274`（store）→ `src/mds/CInode.cc:1362`（fetch）→
@@ -1786,30 +1786,30 @@ gdb -p $(pgrep -f 'ceph-osd')
 
 **第四轮：角色与客户端。**
 `src/mds/MDSMap.h:75`（状态枚举）→ `src/mds/MDSMap.cc:1104`（转移校验）→
-`src/mds/MDSRank.cc:2317`（handle_mds_map）。
+`src/mds/MDSRank.cc:2311`（handle_mds_map）。
 
 再往下 `src/mds/MDCache.cc:5630`（rejoin）→
 `src/mds/Server.cc:1106`（force open sessions）。
 
-然后读客户端：`src/client/Client.cc:4171`（get_caps）→
-`src/client/Client.cc:6325`（handle_cap_grant）→
-`src/client/Client.cc:14842`（open_snapdir）。
+然后读客户端：`src/client/Client.cc:3988`（get_caps）→
+`src/client/Client.cc:6135`（handle_cap_grant）→
+`src/client/Client.cc:14584`（open_snapdir）。
 
 RGW 那一半的顺序：
 
 `src/rgw/rgw_main.cc:66` → `src/rgw/rgw_appmain.cc:186` →
-`src/rgw/rgw_asio_frontend.cc:254`（handle_connection）→
+`src/rgw/rgw_asio_frontend.cc:251`（handle_connection）→
 `src/rgw/rgw_rest.h:561`（op_get 虚函数）→ `src/rgw/rgw_rest_s3.cc`（S3 handler）。
 
 再往下 `src/rgw/rgw_op.h:431`（RGWGetObj）→ `src/rgw/rgw_sal.h:320`（sal::Driver）→
-`src/rgw/rgw_sal_store.h:96`（StoreDriver）。
+`src/rgw/rgw_sal_store.h:98`（StoreDriver）。
 
-落到 `src/rgw/driver/rados/rgw_sal_rados.h:122`（RadosStore）→
-`src/rgw/driver/rados/rgw_rados.h:740`（RGWRados::Object）。
+落到 `src/rgw/driver/rados/rgw_sal_rados.h:131`（RadosStore）→
+`src/rgw/driver/rados/rgw_rados.h:594`（RGWRados::Object）。
 
 索引事务那条线单独走：
-`src/rgw/driver/rados/rgw_rados.cc:8674`（prepare）→
-`src/rgw/driver/rados/rgw_rados.cc:11382`（cls_obj_prepare_op）。
+`src/rgw/driver/rados/rgw_rados.cc:8647`（prepare）→
+`src/rgw/driver/rados/rgw_rados.cc:11271`（cls_obj_prepare_op）。
 
 对象类那一侧是 `src/cls/rgw/cls_rgw.cc:939`（prepare op）和
 `src/cls/rgw/cls_rgw.cc:1152`（complete op）。
@@ -1844,12 +1844,12 @@ RGW 那一半的顺序：
 ## 11.14 小结
 
 1. MDS 自己就是 RADOS 客户端，用 `Objecter` 写元数据池，
-   元数据池在一生中不能变（`src/mds/MDSRank.cc:512`）。
+   元数据池在一生中不能变（`src/mds/MDSRank.cc:483`）。
 2. 目录树在内存里是 `CDentry` / `CInode` / `CDir` 三类对象；
    落盘时 inode 进 `<ino>.00000000.inode` 对象，目录项进 dirfrag 对象的 omap，
    文件数据按 `file_layout_t` 的 4 MB 一个对象进数据池。
 3. 目录提交时 omap header 最后写，靠 RADOS 的消息有序性保证不会出现
-   「header 说提交了但内容没写完」（`src/mds/CDir.cc:2524`）。
+   「header 说提交了但内容没写完」（`src/mds/CDir.cc:757`）。
 4. MDS 的日志是 RADOS 对象上的线性字节流，由 `Journaler` 管理，
    崩溃后 `MDLog::replay` 重放已解析好的操作而不是原始请求；
    v22 的 MDS 日志不是 RocksDB。
@@ -1878,24 +1878,24 @@ RGW 那一半的顺序：
 | 快照目录项要按 omap key 范围读 | `src/mds/CDir.cc:1599` 仍是 FIXME，未实现 |
 | `RGWProcess` + `ThreadPool` 是 RGW 唯一的请求模型 | beast + boost::asio 协程是默认（`rgw_beast_enable_async` 默认 true），旧模型仍在但不再是默认 |
 | RGW 有 civetweb 前端 | civetweb 实现已删除，只剩 beast |
-| RGW 的存储抽象是 `RGWSalRados` | 拆成三层：`rgw::sal::Driver` → `rgw::sal::StoreDriver` → `RadosStore`（`src/rgw/rgw_sal_store.h:96`） |
-| 桶索引对象叫 `<bucket_id>.dir` 或 `dir.<bucket_id>` | 叫 `.dir.<bucket_id>`，分片后是 `.dir.<bucket_id>.<gen>.<shard>`（`src/rgw/services/svc_bi_rados.cc:131`） |
+| RGW 的存储抽象是 `RGWSalRados` | 拆成三层：`rgw::sal::Driver` → `rgw::sal::StoreDriver` → `RadosStore`（`src/rgw/rgw_sal_store.h:98`） |
+| 桶索引对象叫 `<bucket_id>.dir` 或 `dir.<bucket_id>` | 叫 `.dir.<bucket_id>`，分片后是 `.dir.<bucket_id>.<gen>.<shard>`（`src/rgw/services/svc_bi_rados.cc:123`） |
 | 桶索引默认 2 的幂次分片 | 默认 11（`src/rgw/rgw_zone_types.h:338`），为了扩容时减少搬迁 |
 | CephFS 的池叫 `cephfs_metadata` / `cephfs_data` | 名字由使用者定；vstart 建的是 `cephfs.a.meta` / `cephfs.a.data`（`src/vstart.sh:1509`） |
 | vstart 是 `src/vstart/vstart.py` | 已删除，换成了 bash 脚本 `src/vstart.sh`，参数用环境变量（`MON=3 OSD=1 MDS=1`） |
 | RGW 的 `RGWObject` 是对象抽象 | 没有这个类；抽象是 `rgw::sal::Object` + `rgw::sal::StoreObject`，实现是 `RadosObject` / `RGWRados::Object` |
-| MDS 的 `TABLE_ANCHOR` 锚点表已经能用 | `MDSRank::get_table_client` 对 `TABLE_ANCHOR` 返回 NULL（`src/mds/MDSRank.cc:912`），还没接上 |
+| MDS 的 `TABLE_ANCHOR` 锚点表已经能用 | `MDSRank::get_table_client` 对 `TABLE_ANCHOR` 返回 NULL（`src/mds/MDSRank.cc:909`），还没接上 |
 
 ### 11.15.1 源码入口清单
 
 | 想弄清的事 | 先打开的文件 |
 | --- | --- |
-| MDS 的元数据落点 | `src/mds/CInode.cc:1274`、`src/mds/CDir.cc:2480` |
-| MDS 日志的读写 | `src/osdc/Journaler.h:129`、`src/mds/MDLog.cc:267` |
-| 角色与故障转移 | `src/mds/MDSMap.cc:1104`、`src/mds/MDSRank.cc:2317` |
+| MDS 的元数据落点 | `src/mds/CInode.cc:461`、`src/mds/CDir.cc:2517` |
+| MDS 日志的读写 | `src/osdc/Journaler.h:28`、`src/mds/MDLog.cc:645` |
+| 角色与故障转移 | `src/mds/MDSMap.cc:1104`、`src/mds/MDSRank.cc:2311` |
 | 客户端能力与租约 | `src/client/Client.cc:4171`、`src/mds/Locker.cc:4560` |
-| 快照目录 | `src/client/Client.cc:14842`、`src/mds/Server.cc:11735` |
-| RGW 请求路径 | `src/rgw/rgw_op.h:431`、`src/rgw/rgw_sal.h:320` |
+| 快照目录 | `src/client/Client.cc:1279`、`src/mds/Server.cc:6680` |
+| RGW 请求路径 | `src/rgw/rgw_op.h:555`、`src/rgw/rgw_sal.h:310` |
 | 桶索引事务 | `src/rgw/driver/rados/rgw_rados.cc:8674`、`src/cls/rgw/cls_rgw.cc:939` |
 | 离线读 CephFS 元数据 | `src/tools/cephfs/cephfs-tool.cc`、`src/tools/cephfs/cephfs-journal-tool.cc` |
 

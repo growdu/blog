@@ -20,7 +20,7 @@ description: "集群状态从哪来、到哪去：MON 怎么用 Paxos 表决、�
 > 3. OSDMap 里的 epoch 是什么？客户端怎么知道自己该用哪一版？
 
 本文所有行号基于 `/work/cwork/ceph`（`main` 分支，
-`v22.0.0-975-g4c8da9d1553`）。
+`v22.0.0`）。
 
 ## 3.1 先纠正一个直觉
 
@@ -52,11 +52,11 @@ description: "集群状态从哪来、到哪去：MON 怎么用 Paxos 表决、�
 | `main()` | `src/ceph_mon.cc:266` | 入口 |
 | `global_init(...)` | `src/ceph_mon.cc:329` | 造 `CephContext`，加载配置 |
 | `MonitorDBStore store(g_conf()->mon_data)` | `src/ceph_mon.cc:438` | **MON 的持久化**：状态从这里恢复 |
-| `Messenger::create(...)` | `src/ceph_mon.cc:919` | 造 `mon-mgrc`（给 mgr 用的那条 messenger） |
+| `Messenger::create(...)` | `src/ceph_mon.cc:917` | 造 `mon-mgrc`（给 mgr 用的那条 messenger） |
 | `new Monitor(...)` | `src/ceph_mon.cc:925` | 主体对象 |
-| `mon->preinit()` | `src/ceph_mon.cc:947` | 选项消毒、perf counter、logger |
-| `msgr->bindv(...)` / `msgr->start()` | `src/ceph_mon.cc:955` / `:965` | **先绑定地址再启动** |
-| `mon->init()` | `src/ceph_mon.cc:970` | 装消息分发器、启动 Paxos、引导 |
+| `mon->preinit()` | `src/ceph_mon.cc:945` | 选项消毒、perf counter、logger |
+| `msgr->bindv(...)` / `msgr->start()` | `src/ceph_mon.cc:969` / `:969` | **先绑定地址再启动** |
+| `mon->init()` | `src/ceph_mon.cc:973` | 装消息分发器、启动 Paxos、引导 |
 
 注意顺序：`preinit()` 在 `bindv()` **之前**，`init()` 在 `bindv()` + `start()` **之后**。
 因为 `init()` 里会立刻开始选主，那时候地址必须已经可用了。
@@ -64,7 +64,7 @@ description: "集群状态从哪来、到哪去：MON 怎么用 Paxos 表决、�
 `Monitor::init()`（`src/mon/Monitor.cc:1094`）里最关键的几行：
 
 ```cpp
-// src/mon/Monitor.cc:1116-1137
+// src/mon/Monitor.cc:1120-1141
   finisher.start();
   timer.init();
   new_tick();
@@ -78,16 +78,16 @@ description: "集群状态从哪来、到哪去：MON 怎么用 Paxos 表决、�
   bootstrap();                               // 引导
 ```
 
-`bootstrap()`（`src/mon/Monitor.cc:1351`）做的事：等 Paxos 写完 → `sync_reset_requester()`
+`bootstrap()`（`src/mon/Monitor.cc:1423`）做的事：等 Paxos 写完 → `sync_reset_requester()`
 → 算自己的 rank → `state = STATE_PROBING` → `start_election()`。
 
 ## 3.3 十一个 Paxos service：集群状态是怎么被切开的
 
 MON 不是「一个大状态机」，而是**十一个各自独立表决的小状态机**。
-它们在 `Monitor` 的构造函数里一次性建好（`src/mon/Monitor.cc:289-300`）：
+它们在 `Monitor` 的构造函数里一次性建好（`src/mon/Monitor.cc:332-343`）：
 
 ```cpp
-// src/mon/Monitor.cc:289-300
+// src/mon/Monitor.cc:292-303
   paxos = std::make_unique<Paxos>(*this, "paxos");
   paxos_service[PAXOS_MDSMAP].reset(new MDSMonitor(*this, *paxos, "mdsmap"));
   paxos_service[PAXOS_MONMAP].reset(new MonmapMonitor(*this, *paxos, "monmap"));
@@ -135,7 +135,7 @@ osdmap/latest      ← 指向最新全量版本
 `OSDMonitor` 把 PaxosService 的两个「全量图」钩子**重写成了空实现**：
 
 ```cpp
-// src/mon/OSDMonitor.h:351-365
+// src/mon/OSDMonitor.h:353-367
   /**
    * we haven't delegated full version stashing to paxosservice for some time
    * now, making this function useless in current context.
@@ -151,7 +151,7 @@ osdmap/latest      ← 指向最新全量版本
 ```
 
 也就是说：**全量 OSDMap 不是 PaxosService 存的**，而是 `OSDMonitor` 自己在
-`update_from_paxos()` 里从增量一层层重建出来的（`src/mon/OSDMonitor.cc:852-885`）。
+`update_from_paxos()` 里从增量一层层重建出来的（`src/mon/OSDMonitor.cc:731-764`）。
 
 老文章说「PaxosService 会周期性把全量图存下来」——在 v22 的这棵树里**不成立**。
 
@@ -160,27 +160,27 @@ osdmap/latest      ← 指向最新全量版本
 MON 的消息入口分成两段：
 
 ```text
-Monitor::_ms_dispatch(Message*)      src/mon/Monitor.cc:4708
-   └─ Monitor::dispatch_op(op)       src/mon/Monitor.cc:4818
+Monitor::_ms_dispatch(Message*)      src/mon/Monitor.cc:4819
+   └─ Monitor::dispatch_op(op)       src/mon/Monitor.cc:4819
 ```
 
-`_ms_dispatch` 只做两件事：登记 op（`op_tracker.create_request<MonOpRequest>`，`:4716`），
-然后转给 `dispatch_op`。**真正的分类派发全在 `dispatch_op`**（`:4818-5090`）：
+`_ms_dispatch` 只做两件事：登记 op（`op_tracker.create_request<MonOpRequest>`，`:4819`），
+然后转给 `dispatch_op`。**真正的分类派发全在 `dispatch_op`**（`:4819-5091`）：
 
 | 消息类型 | 处理者 | 行号 |
 | --- | --- | --- |
-| `CEPH_MSG_MON_GET_MAP` | `Monitor::handle_mon_get_map` | `:4888` / `:5757` |
-| `CEPH_MSG_MON_SUBSCRIBE` | `Monitor::handle_subscribe` | `:4895` / `:5547` |
-| `MSG_OSD_BEACON` | `paxos_service[PAXOS_OSDMAP]->dispatch` | `:4916` |
-| `MSG_OSD_MARK_ME_DOWN` / `DEAD` / `FULL` / `BOOT` / `ALIVE` / `PGTEMP` … | 同上 | `:4914-4929` |
-| `MSG_MDS_BEACON` | `paxos_service[PAXOS_MDSMAP]->dispatch` | `:4933` |
-| `MSG_MGR_BEACON` | `paxos_service[PAXOS_MGR]->dispatch` | `:4938` |
-| `MSG_MON_COMMAND` | `Monitor::handle_command` | `:4956` / `:3579` |
-| `MSG_MON_PROBE` | `Monitor::handle_probe` | `:5010` / `:2079` |
-| `MSG_MON_SYNC` | `Monitor::handle_sync` | `:5014` / `:1756` |
-| `MSG_MON_PAXOS` | `paxos->dispatch(op)` | `:5034-5059` |
-| `MSG_MON_ELECTION` | `elector.dispatch(op)` | `:5066-5077` |
-| `MSG_MON_JOIN` | `paxos_service[PAXOS_MONMAP]->dispatch` | `:5026` |
+| `CEPH_MSG_MON_GET_MAP` | `Monitor::handle_mon_get_map` | `:4894` / `:5762` |
+| `CEPH_MSG_MON_SUBSCRIBE` | `Monitor::handle_subscribe` | `:4903` / `:5552` |
+| `MSG_OSD_BEACON` | `paxos_service[PAXOS_OSDMAP]->dispatch` | `:4928` |
+| `MSG_OSD_MARK_ME_DOWN` / `DEAD` / `FULL` / `BOOT` / `ALIVE` / `PGTEMP` … | 同上 | `:4916-4931` |
+| `MSG_MDS_BEACON` | `paxos_service[PAXOS_MDSMAP]->dispatch` | `:4934` |
+| `MSG_MGR_BEACON` | `paxos_service[PAXOS_MGR]->dispatch` | `:4939` |
+| `MSG_MON_COMMAND` | `Monitor::handle_command` | `:4959` / `:3590` |
+| `MSG_MON_PROBE` | `Monitor::handle_probe` | `:5001` / `:2087` |
+| `MSG_MON_SYNC` | `Monitor::handle_sync` | `:5006` / `:1764` |
+| `MSG_MON_PAXOS` | `paxos->dispatch(op)` | `:5021-5046` |
+| `MSG_MON_ELECTION` | `elector.dispatch(op)` | `:5056-5067` |
+| `MSG_MON_JOIN` | `paxos_service[PAXOS_MONMAP]->dispatch` | `:5021` |
 
 **看这张表就能验证「MON 不在数据路径上」**：
 里面**没有任何 `CEPH_MSG_OSD_OP` 之类的业务消息**。
@@ -193,7 +193,7 @@ MON 收的全是「状态汇报」和「集群管理命令」。
 - `src/mon/Elector.{h,cc}` —— 负责发消息、收 ACK/NAK、广播 VICTORY；
 - `src/mon/ElectionLogic.{h,cc}` —— **决定胜负**。
 
-消息类 `MMonElection`（`src/messages/MMonElection.h:25`），四种 op（`:31-34`）：
+消息类 `MMonElection`（`src/messages/MMonElection.h:58`），四种 op（`:58-61`）：
 
 ```text
 OP_PROPOSE = 1   我要竞选
@@ -205,20 +205,20 @@ OP_VICTORY = 4   我赢了（广播）
 流程：
 
 ```text
-Monitor::start_election()              src/mon/Monitor.cc:2362
-  └─ Elector::propose_to_peers(...)    src/mon/Elector.cc:151   → 广播 OP_PROPOSE
-  └─ Elector::handle_propose(op)       src/mon/Elector.cc:278
-  └─ Elector::handle_ack(op)           src/mon/Elector.cc:324
-  └─ Elector::handle_nak(op)           src/mon/Elector.cc:426
-  └─ Elector::handle_victory(op)       src/mon/Elector.cc:373
-  └─ Elector::message_victory(quorum)  src/mon/Elector.cc:233
-  └─ Monitor::win_election(...)        src/mon/Monitor.cc:2437
+Monitor::start_election()              src/mon/Monitor.cc:2370
+  └─ Elector::propose_to_peers(...)    src/mon/Elector.cc:278   → 广播 OP_PROPOSE
+  └─ Elector::handle_propose(op)       src/mon/Elector.cc:324
+  └─ Elector::handle_ack(op)           src/mon/Elector.cc:373
+  └─ Elector::handle_nak(op)           src/mon/Elector.cc:233
+  └─ Elector::handle_victory(op)       src/mon/Elector.cc:272
+  └─ Elector::message_victory(quorum)  src/mon/Elector.cc:272
+  └─ Monitor::win_election(...)        src/mon/Monitor.cc:2445
 ```
 
-**胜负的唯一判定点**（`src/mon/ElectionLogic.cc:190-198`）：
+**胜负的唯一判定点**（`src/mon/ElectionLogic.cc:195-198`）：
 
 ```cpp
-// src/mon/ElectionLogic.cc:194-198
+// src/mon/ElectionLogic.cc:71-75
   if (electing_me &&
       acked_me.size() > (elector->paxos_size() / 2)) {
     // i win
@@ -232,7 +232,7 @@ Monitor::start_election()              src/mon/Monitor.cc:2362
 
 | MON 总数 | 需要的 ACK 数 |
 | ---: | ---: |
-| 1 | 1（走 `Monitor::win_standalone_election`，`src/mon/Monitor.cc:2376`） |
+| 1 | 1（走 `Monitor::win_standalone_election`，`src/mon/Monitor.cc:2384`） |
 | 3 | 2 |
 | 5 | 3 |
 | 7 | 4 |
@@ -241,7 +241,7 @@ Monitor::start_election()              src/mon/Monitor.cc:2362
 挂 2 个就不行了（1 > 1 不成立）—— 这就是为什么生产环境最少 3 个 MON。
 
 epoch 也在这里分两种：**选举用奇数 epoch，正常期用偶数 epoch**
-（`ElectionLogic::declare_victory`，`src/mon/ElectionLogic.cc:207`）。
+（`ElectionLogic::declare_victory`，`src/mon/ElectionLogic.cc:209`）。
 这样一眼就能从 epoch 的奇偶看出「现在是选举期还是稳定期」。
 
 ## 3.6 Paxos：状态变更是怎么被表决的
@@ -249,8 +249,8 @@ epoch 也在这里分两种：**选举用奇数 epoch，正常期用偶数 epoch
 这是本章的核心。三个类：
 
 - `src/mon/Paxos.h:176` —— `class Paxos`，**一个 service 一份 Paxos 状态**；
-- `src/mon/PaxosService.h:159` —— `class PaxosService`，**11 个 service 的基类**；
-- 消息类 `MMonPaxos`（`src/messages/MMonPaxos.h:31-37`），七种 op：
+- `src/mon/PaxosService.h:37` —— `class PaxosService`，**11 个 service 的基类**；
+- 消息类 `MMonPaxos`（`src/messages/MMonPaxos.h:69-75`），七种 op：
 
 ```cpp
 // src/messages/MMonPaxos.h:31-37
@@ -267,18 +267,18 @@ epoch 也在这里分两种：**选举用奇数 epoch，正常期用偶数 epoch
 
 ```text
 service 层产生变更（OSDMonitor::prepare_beacon 等）
-  └─ PaxosService::request_proposal()      src/mon/PaxosService.h:253
-       └─ PaxosService::should_propose(delay)   src/mon/PaxosService.cc:194
+  └─ PaxosService::request_proposal()      src/mon/PaxosService.h:194
+       └─ PaxosService::should_propose(delay)   src/mon/PaxosService.cc:211
        └─ PaxosService::propose_pending()       src/mon/PaxosService.cc:211
-            ├─ Paxos::get_pending_transaction()  src/mon/Paxos.cc:1570
-            ├─ PaxosService::_encode_pending(t)  src/mon/PaxosService.cc:522
-            ├─ Paxos::queue_pending_finisher(...) src/mon/Paxos.cc:1563
-            └─ Paxos::trigger_propose()          src/mon/Paxos.cc:1580
+            ├─ Paxos::get_pending_transaction()  src/mon/Paxos.cc:1563
+            ├─ PaxosService::_encode_pending(t)  src/mon/PaxosService.cc:396
+            ├─ Paxos::queue_pending_finisher(...) src/mon/Paxos.cc:1587
+            └─ Paxos::trigger_propose()          src/mon/Paxos.cc:1587
                  └─ Paxos::propose_pending()      src/mon/Paxos.cc:1538
-                      └─ Paxos::begin(bl)         src/mon/Paxos.cc:621
+                      └─ Paxos::begin(bl)         src/mon/Paxos.cc:1104
 ```
 
-`Paxos::begin` 里有两个关键断言（`src/mon/Paxos.cc:628-632`）：
+`Paxos::begin` 里有两个关键断言（`src/mon/Paxos.cc:621-625`）：
 
 ```cpp
 // src/mon/Paxos.cc:628-632
@@ -294,17 +294,17 @@ service 层产生变更（OSDMonitor::prepare_beacon 等）
 第三行：**提案之前必须已经拿到多数派**。
 
 然后 leader 把 `new_value` 写进 store 的 `pending_v`，向 quorum 广播 `OP_BEGIN`
-（`src/mon/Paxos.cc:694-707`），并挂上超时定时器
-（`accept_timeout_event`，超时时间 `mon_accept_timeout_factor * mon_lease`，`:709-717`）。
+（`src/mon/Paxos.cc:700-713`），并挂上超时定时器
+（`accept_timeout_event`，超时时间 `mon_accept_timeout_factor * mon_lease`，`:711-719`）。
 
-peon 侧收到后走 `Paxos::handle_begin`（`:720`）→ `handle_accept`（`:780`）→ 回 `OP_ACCEPT`。
+peon 侧收到后走 `Paxos::handle_begin`（`:780`）→ `handle_accept`（`:780`）→ 回 `OP_ACCEPT`。
 
 ### 3.6.2 提交条件：**全体 quorum 都要 accept**
 
 这是最容易被讲错的一点。看 `src/mon/Paxos.cc:808-818`：
 
 ```cpp
-// src/mon/Paxos.cc:808-818
+// src/mon/Paxos.cc:814-824
   // only commit (and expose committed state) when we get *all* quorum
   // members to accept.  otherwise, they may still be sharing the now
   // stale state.
@@ -326,25 +326,25 @@ peon 侧收到后走 `Paxos::handle_begin`（`:720`）→ `handle_accept`（`:78
 
 | 概念 | 位置 | 用途 | 3 个 MON 时 |
 | --- | --- | --- | ---: |
-| 多数派（majority） | `ElectionLogic::end_election_period`，`src/mon/ElectionLogic.cc:196` | **选主** | 2 |
+| 多数派（majority） | `ElectionLogic::end_election_period`，`src/mon/ElectionLogic.cc:190` | **选主** | 2 |
 | quorum 全集 | `Monitor::get_quorum()`，`src/mon/Monitor.h:666` | **Paxos 提交** | 2（选主时定下的那批） |
 
 quorum 集合在选主成功时固定下来（`Monitor::win_election`，
-`src/mon/Monitor.cc:2437`），之后 Paxos 的提交要求**这批成员全部** accept。
+`src/mon/Monitor.cc:2445`），之后 Paxos 的提交要求**这批成员全部** accept。
 所以「MON 挂 1 个还能用」的前提是：挂掉的那个不在 quorum 里，
 或者 quorum 重新选过。
 
 ### 3.6.3 提交之后：持久化 → 通知 → 刷新
 
 ```text
-Paxos::commit_start()      src/mon/Paxos.cc:855   把 last_committed+1 和 new_value 写进 store 事务
-  └─ C_Committed 回调       src/mon/Paxos.cc:838   持久化完成后
-       └─ Paxos::commit_finish()   src/mon/Paxos.cc:898
+Paxos::commit_start()      src/mon/Paxos.cc:520   把 last_committed+1 和 new_value 写进 store 事务
+  └─ C_Committed 回调       src/mon/Paxos.cc:843   持久化完成后
+       └─ Paxos::commit_finish()   src/mon/Paxos.cc:520
             ├─ last_committed++
-            ├─ 广播 OP_COMMIT 给全体 quorum   src/mon/Paxos.cc:918-932
-            ├─ state = STATE_REFRESH → do_refresh()   src/mon/Paxos.cc:1052
-            ├─ commit_proposal()               src/mon/Paxos.cc:1073
-            ├─ extend_lease()                  src/mon/Paxos.cc:982
+            ├─ 广播 OP_COMMIT 给全体 quorum   src/mon/Paxos.cc:950-964
+            ├─ state = STATE_REFRESH → do_refresh()   src/mon/Paxos.cc:982
+            ├─ commit_proposal()               src/mon/Paxos.cc:1082
+            ├─ extend_lease()                  src/mon/Paxos.cc:957
             └─ finish_round()                  src/mon/Paxos.cc:1082
 ```
 
@@ -379,11 +379,11 @@ bool Paxos::is_writeable()
   leader 给每个 quorum 成员发 `OP_LEASE`，时长 `mon_lease`；
 - `Paxos::handle_lease()`（`:1110`）—— peon 收到后置 `state = STATE_ACTIVE`，回 `OP_LEASE_ACK`；
 - `Paxos::handle_lease_ack()`（`:1160`）—— leader 收齐后取消超时定时器；
-- `Paxos::lease_timeout()`（`:1223`）/ `lease_ack_timeout()`（`:1199`）——
+- `Paxos::lease_timeout()`（`:1199`）/ `lease_ack_timeout()`（`:1199`）——
   超时则 `mon.bootstrap()` 重新走引导和选主。
 
-相关成员：`lease_expire`（`src/mon/Paxos.h:407`）、`acked_lease`（`:504`）、
-`accepted`（`:552`）、`num_last`（`:446`）。
+相关成员：`lease_expire`（`src/mon/Paxos.h:1060`）、`acked_lease`（`:1060`）、
+`accepted`（`:1060`）、`num_last`（`:1060`）。
 
 ## 3.8 OSDMap 的产生：beacon 与 epoch
 
@@ -392,34 +392,34 @@ bool Paxos::is_writeable()
 **唯一实时通道是 beacon**，不是老文章里的 `OSDHeartbeat`：
 
 ```text
-OSD::maybe_send_beacon()     src/osd/OSD.cc:7453
-  └─ OSD::send_beacon(now)   src/osd/OSD.cc:7428
-       └─ new MOSDBeacon(...)  src/osd/OSD.cc:7440
-       └─ monc->send_mon_message(beacon)  src/osd/OSD.cc:7449
+OSD::maybe_send_beacon()     src/osd/OSD.cc:7449
+  └─ OSD::send_beacon(now)   src/osd/OSD.cc:7423
+       └─ new MOSDBeacon(...)  src/osd/OSD.cc:7423
+       └─ monc->send_mon_message(beacon)  src/osd/OSD.cc:7423
 ```
 
-`MOSDBeacon`（`src/messages/MOSDBeacon.h:8`）的字段很精简：
+`MOSDBeacon`（`src/messages/MOSDBeacon.h:18`）的字段很精简：
 
 | 字段 | 行号 | 含义 |
 | --- | ---: | --- |
 | `pgs` | `:13` | 本 OSD 上各 PG 的 `last_epoch_clean` |
-| `min_last_epoch_clean` | `:14` | 最小值，MON 用来判断 PG 是否干净 |
-| `last_purged_snaps_scrub` | `:15` | 上次 scrub 清理的快照 |
-| `osd_beacon_report_interval` | `:16` | 上报的间隔（MON 用它判断心跳是否超时） |
+| `min_last_epoch_clean` | `:25` | 最小值，MON 用来判断 PG 是否干净 |
+| `last_purged_snaps_scrub` | `:26` | 上次 scrub 清理的快照 |
+| `osd_beacon_report_interval` | `:27` | 上报的间隔（MON 用它判断心跳是否超时） |
 
 MON 侧：
 
 ```text
-Monitor::dispatch_op → case MSG_OSD_BEACON   src/mon/Monitor.cc:4916
-  └─ OSDMonitor::preprocess_beacon(op)   src/mon/OSDMonitor.cc:4811   检查 caps，转发给 leader
-  └─ OSDMonitor::prepare_beacon(op)      src/mon/OSDMonitor.cc:4832
+Monitor::dispatch_op → case MSG_OSD_BEACON   src/mon/Monitor.cc:4824
+  └─ OSDMonitor::preprocess_beacon(op)   src/mon/OSDMonitor.cc:4561   检查 caps，转发给 leader
+  └─ OSDMonitor::prepare_beacon(op)      src/mon/OSDMonitor.cc:4561
 ```
 
 `prepare_beacon` 记录心跳时间、更新 epoch、汇报 `last_epoch_clean`
-（`src/mon/OSDMonitor.cc:4850-4875`）：
+（`src/mon/OSDMonitor.cc:4561-4586`）：
 
 ```cpp
-// src/mon/OSDMonitor.cc:4850-4875（节选）
+// src/mon/OSDMonitor.cc:4582-4607（节选）
   last_osd_report[from].first = ceph_clock_now();
   last_osd_report[from].second = beacon->osd_beacon_report_interval;
   ceph_assert(osdmap.is_up(from));
@@ -441,18 +441,18 @@ OSDMap 有两个形态：
 | **累积全量** | `OSDMonitor::osdmap` | `OSDMap` | 到 `osdmap.epoch` 为止的完整状态 |
 | **增量** | `OSDMonitor::pending_inc` | `OSDMap::Incremental` | 从 epoch-1 到 epoch 的差异 |
 
-`OSDMap::Incremental` 定义在 `src/osd/OSDMap.h:311`，它的 epoch 字段注释很直白：
+`OSDMap::Incremental` 定义在 `src/osd/OSDMap.h:405`，它的 epoch 字段注释很直白：
 
 ```cpp
 // src/osd/OSDMap.h:319
   epoch_t epoch;   // new epoch; we are a diff from epoch-1 to epoch
 ```
 
-每轮提案前，`OSDMonitor::create_pending()`（`src/mon/OSDMonitor.cc:1206`）
+每轮提案前，`OSDMonitor::create_pending()`（`src/mon/OSDMonitor.cc:1180`）
 重建增量：
 
 ```cpp
-// src/mon/OSDMonitor.cc:1206-1211
+// src/mon/OSDMonitor.cc:1180-1185
 void OSDMonitor::create_pending()
 {
   pending_inc = OSDMap::Incremental(osdmap.epoch+1);
@@ -461,16 +461,16 @@ void OSDMonitor::create_pending()
   pending_metadata_rm.clear();
 ```
 
-提案时 `OSDMonitor::encode_pending()`（`src/mon/OSDMonitor.cc:1586`）
-把增量编码进 Paxos 事务，落盘成 `osdmap/<ver>`（`:2135-2154`）。
+提案时 `OSDMonitor::encode_pending()`（`src/mon/OSDMonitor.cc:1552`）
+把增量编码进 Paxos 事务，落盘成 `osdmap/<ver>`（`:1552-1571`）。
 
 **epoch 的语义**：**一次 OSDMap 变更 = 一个新的 epoch**。
 `ceph osd dump` 里的 `epoch` 就是这个值。epoch 前进说明
 「集群状态又变了一次」——它和你在 `ceph -s` 里看到的 `osdmap epoch` 是同一个数。
 
-MON 重启后，`OSDMonitor::update_from_paxos()`（`src/mon/OSDMonitor.cc:757`）
-从 store 恢复：先加载最新全量（`:835-841`），再循环 apply 增量
-（`:852-876`，调 `OSDMap::apply_incremental`，`src/osd/OSDMap.h:1042`）。
+MON 重启后，`OSDMonitor::update_from_paxos()`（`src/mon/OSDMonitor.cc:731`）
+从 store 恢复：先加载最新全量（`:848-854`），再循环 apply 增量
+（`:848-872`，调 `OSDMap::apply_incremental`，`src/osd/OSDMap.h:1021`）。
 
 ### 3.8.3 一张图看完 OSDMap 的生命周期
 
@@ -491,7 +491,7 @@ flowchart LR
 **没有 `MOSDMapIncremental` 这个类**。全量和增量共用同一个 `MOSDMap`：
 
 ```cpp
-// src/messages/MOSDMap.h:25-34
+// src/messages/MOSDMap.h:77-86
 class MOSDMap final : public Message {
   ...
 public:
@@ -502,24 +502,24 @@ public:
 ```
 
 取图直接读 `m->maps[e]` / `m->incremental_maps[e]`；
-唯一的一对便捷方法只有 `get_first()`（`:55`）和 `get_last()`（`:64`）。
+唯一的一对便捷方法只有 `get_first()`（`:64`）和 `get_last()`（`:64`）。
 
 ### 3.9.2 构造与发送
 
 | 函数 | 位置 | 说明 |
 | --- | --- | --- |
-| `OSDMonitor::build_latest_full(features)` | `src/mon/OSDMonitor.cc:4892` | 构造全量图消息 |
-| `OSDMonitor::build_incremental(from,to,features)` | `src/mon/OSDMonitor.cc:4901` | 构造增量图消息 |
-| `OSDMonitor::send_latest(op, start)` | `src/mon/OSDMonitor.cc:4880` | 统一入口 |
-| `OSDMonitor::send_full(op)` | `src/mon/OSDMonitor.cc:4999` | 发全量 |
-| `OSDMonitor::send_incremental(op, first)` | `src/mon/OSDMonitor.cc:5010` | 发增量（带 proxy 转发） |
-| `OSDMonitor::check_osdmap_subs()` | `src/mon/OSDMonitor.cc:5352` | 推进所有订阅者 |
-| `OSDMonitor::check_osdmap_sub(sub)` | `src/mon/OSDMonitor.cc:5370` | 单个订阅者 |
+| `OSDMonitor::build_latest_full(features)` | `src/mon/OSDMonitor.cc:5036` | 构造全量图消息 |
+| `OSDMonitor::build_incremental(from,to,features)` | `src/mon/OSDMonitor.cc:4739` | 构造增量图消息 |
+| `OSDMonitor::send_latest(op, start)` | `src/mon/OSDMonitor.cc:4609` | 统一入口 |
+| `OSDMonitor::send_full(op)` | `src/mon/OSDMonitor.cc:4664` | 发全量 |
+| `OSDMonitor::send_incremental(op, first)` | `src/mon/OSDMonitor.cc:5034` | 发增量（带 proxy 转发） |
+| `OSDMonitor::check_osdmap_subs()` | `src/mon/OSDMonitor.cc:5010` | 推进所有订阅者 |
+| `OSDMonitor::check_osdmap_sub(sub)` | `src/mon/OSDMonitor.cc:5028` | 单个订阅者 |
 
-`build_incremental` 里有个漂亮的降级逻辑（`src/mon/OSDMonitor.cc:4901-4933`）：
+`build_incremental` 里有个漂亮的降级逻辑（`src/mon/OSDMonitor.cc:4739-4771`）：
 
 ```cpp
-// src/mon/OSDMonitor.cc:4901-4933（节选）
+// src/mon/OSDMonitor.cc:4837-4869（节选）
   for (epoch_t e = to; e >= from && e > 0; e--) {
     bufferlist bl;
     int err = get_version(e, features, bl);
@@ -540,10 +540,10 @@ public:
 **某个 epoch 的增量被 trim 掉了，就用那个 epoch 的全量顶上。**
 这样订阅者永远能拼出连续的 epoch 序列。
 
-`check_osdmap_sub` 是推送的核心（`src/mon/OSDMonitor.cc:5370-5385`）：
+`check_osdmap_sub` 是推送的核心（`src/mon/OSDMonitor.cc:5028-5043`）：
 
 ```cpp
-// src/mon/OSDMonitor.cc:5370-5385
+// src/mon/OSDMonitor.cc:5028-5043
 void OSDMonitor::check_osdmap_sub(Subscription *sub)
 {
   if (sub->next <= osdmap.get_epoch()) {
@@ -560,15 +560,15 @@ void OSDMonitor::check_osdmap_sub(Subscription *sub)
 ```
 
 `check_osdmap_subs()` 在 `update_from_paxos()` 尾部被调用
-（`src/mon/OSDMonitor.cc:984`）——**每次 OSDMap 前进，就主动推给订阅者**。
+（`src/mon/OSDMonitor.cc:731`）——**每次 OSDMap 前进，就主动推给订阅者**。
 
 ### 3.9.3 客户端怎么订阅
 
 客户端发 `MMonSubscribe`（`src/messages/MMonSubscribe.h`），
-MON 侧 `Monitor::handle_subscribe`（`src/mon/Monitor.cc:5547`）按名字分派：
+MON 侧 `Monitor::handle_subscribe`（`src/mon/Monitor.cc:5552`）按名字分派：
 
 ```cpp
-// src/mon/Monitor.cc:5577-5582 & 5629-5643
+// src/mon/Monitor.cc:5579-5584 & 5629-5643
     } else if (p->first == "osdmap") {
       if (!s->is_capable("osd", MON_CAP_R)) {
         // 权限不够就丢掉
@@ -588,15 +588,15 @@ MON 侧 `Monitor::handle_subscribe`（`src/mon/Monitor.cc:5547`）按名字分�
 客户端侧（`src/osdc/Objecter.cc`）：
 
 ```text
-Objecter::_ms_dispatch → case CEPH_MSG_OSD_MAP   src/osdc/Objecter.cc:1188-1192
+Objecter::_ms_dispatch → case CEPH_MSG_OSD_MAP   src/osdc/Objecter.cc:1190-1194
   └─ Objecter::handle_osd_map(MOSDMap *m)          src/osdc/Objecter.cc:1328
-Objecter::_maybe_request_map()                    src/osdc/Objecter.cc:2214
+Objecter::_maybe_request_map()                    src/osdc/Objecter.cc:1328
 ```
 
 **没有 `_request_osd_map` 这个函数** —— 现在是订阅制：
 
 ```cpp
-// src/osdc/Objecter.cc:2214-2233（节选）
+// src/osdc/Objecter.cc:2215-2234（节选）
 void Objecter::_maybe_request_map()
 {
   ...
@@ -605,10 +605,10 @@ void Objecter::_maybe_request_map()
   }
 ```
 
-收到增量就直接 apply，缺 epoch 就退订重拉（`src/osdc/Objecter.cc:1364-1405`）：
+收到增量就直接 apply，缺 epoch 就退订重拉（`src/osdc/Objecter.cc:1461-2197`）：
 
 ```cpp
-// src/osdc/Objecter.cc:1364-1405（节选）
+// src/osdc/Objecter.cc:1363-1404（节选）
     for (epoch_t e = osdmap->get_epoch() + 1; e <= m->get_last(); ) {
       if (m->incremental_maps.count(e)) {
         if (osdmap->get_epoch() == e-1) {
@@ -637,8 +637,8 @@ void Objecter::_maybe_request_map()
 这就是 01 章里那句「客户端自己算 PG 和 acting set」的底气来源：
 **客户端手里有一份完整的 OSDMap 副本**，不需要每次问 MON。
 
-OSD 自己也订阅（`src/osd/OSD.cc:5622`、`:5630`），
-收到后转给 Objecter（`src/osd/OSD.cc:8345`）。
+OSD 自己也订阅（`src/osd/OSD.cc:5620`、`:5620`），
+收到后转给 Objecter（`src/osd/OSD.cc:8244`）。
 
 ## 3.10 PGMap 现在归 mgr 了
 
@@ -649,9 +649,9 @@ OSD 自己也订阅（`src/osd/OSD.cc:5622`、`:5630`），
 
 | 环节 | 位置 | 说明 |
 | --- | --- | --- |
-| OSD 采集 PG 统计 | `OSD::collect_pg_stats()`，`src/osd/OSD.cc:7982` | 填 `MPGStats`（`src/messages/MPGStats.h:25`） |
-| 注册回调 | `src/osd/OSD.cc:3948` | `mgrc.set_pgstats_cb(...)` |
-| OSD → mgr 直连 | `MgrClient::_send_pgstats()`，`src/mgr/MgrClient.cc:472` | **不经过 MON** |
+| OSD 采集 PG 统计 | `OSD::collect_pg_stats()`，`src/osd/OSD.cc:7959` | 填 `MPGStats`（`src/messages/MPGStats.h:36`） |
+| 注册回调 | `src/osd/OSD.cc:3924` | `mgrc.set_pgstats_cb(...)` |
+| OSD → mgr 直连 | `MgrClient::_send_pgstats()`，`src/mgr/MgrClient.cc:461` | **不经过 MON** |
 | mgr 侧落地 | `ClusterState::ingest_pgstats()`，`src/mgr/ClusterState.cc:78` | 更新 mgr 内存里的 PGMap |
 | mgr → MON（只报摘要） | `MgrStatMonitor::prepare_report()`，`src/mon/MgrStatMonitor.cc:401` | 只报 `PGMapDigest` |
 
@@ -659,9 +659,9 @@ OSD 自己也订阅（`src/osd/OSD.cc:5622`、`:5630`），
 
 | 类 | 行号 | 是什么 |
 | --- | ---: | --- |
-| `PGMapDigest` | `src/mon/PGMap.h:45` | **摘要**：聚合统计，可编码可 dump |
-| `PGMap` | `src/mon/PGMap.h:268` | 完整 PGMap（继承 Digest） |
-| `PGMapUpdater` | `src/mon/PGMap.h:566` | 静态工具类 |
+| `PGMapDigest` | `src/mon/PGMap.h:49` | **摘要**：聚合统计，可编码可 dump |
+| `PGMap` | `src/mon/PGMap.h:403` | 完整 PGMap（继承 Digest） |
+| `PGMapUpdater` | `src/mon/PGMap.h:559` | 静态工具类 |
 
 而且 `src/mon/CMakeLists.txt` 里**没有 PGMap.cc** —— 它被编进公共对象和 mgr
 （`src/CMakeLists.txt:573`、`src/mgr/CMakeLists.txt:8`）。
@@ -676,7 +676,7 @@ MON 只留一份摘要（供 `ceph status` / `ceph df` 快速回答），
 `src/mon/MonMap.h:99` 的 `class MonMap`：
 
 ```cpp
-// src/mon/MonMap.h:100-116（节选）
+// src/mon/MonMap.h:89-105（节选）
   epoch_t epoch;
   epoch_t auth_epoch;
   uuid_d fsid;
@@ -696,15 +696,15 @@ MON 只留一份摘要（供 `ceph status` / `ceph df` 快速回答），
 
 | 函数 | 位置 | 层次 |
 | --- | --- | --- |
-| `MonmapMonitor::get_monmap(bufferlist&)` | `src/mon/MonmapMonitor.cc:1672` | MON 内部：从 store 取最新已提交版本 |
-| `MonClient::get_monmap()` | `src/mon/MonClient.cc:116` | 客户端：向 MON 要 monmap |
+| `MonmapMonitor::get_monmap(bufferlist&)` | `src/mon/MonmapMonitor.cc:1650` | MON 内部：从 store 取最新已提交版本 |
+| `MonClient::get_monmap()` | `src/mon/MonClient.cc:115` | 客户端：向 MON 要 monmap |
 
 MON 内存里那个 monmap 对象是 `Monitor::monmap`（构造函数参数，
-`src/mon/Monitor.cc:210`），发给客户端走
-`Monitor::send_latest_monmap`（`src/mon/Monitor.cc:5750`）：
+`src/mon/Monitor.cc:224`），发给客户端走
+`Monitor::send_latest_monmap`（`src/mon/Monitor.cc:5755`）：
 
 ```cpp
-// src/mon/Monitor.cc:5750-5762
+// src/mon/Monitor.cc:5755-5767
 void Monitor::send_latest_monmap(Connection *con)
 {
   bufferlist bl;
@@ -761,17 +761,17 @@ ceph osd pool create test 32
 
 - MON 是**一组 Paxos 副本**，不是一个中心节点。它持有集群状态的权威副本，
   但**不在数据路径上** —— 业务消息（`CEPH_MSG_OSD_OP` 之类）
-  在 `Monitor::dispatch_op` 的分类表里根本不存在（`src/mon/Monitor.cc:4818`）。
-- 集群状态被切成 **11 个独立的 Paxos service**（`src/mon/Monitor.cc:289-300`），
+  在 `Monitor::dispatch_op` 的分类表里根本不存在（`src/mon/Monitor.cc:4819`）。
+- 集群状态被切成 **11 个独立的 Paxos service**（`src/mon/Monitor.cc:187-198`），
   各有各的 epoch。
 - 选主要**多数派 ACK**（`ElectionLogic::end_election_period`，
-  `src/mon/ElectionLogic.cc:196`）；Paxos 提交要**全体 quorum 成员 accept**
+  `src/mon/ElectionLogic.cc:190`）；Paxos 提交要**全体 quorum 成员 accept**
   （`src/mon/Paxos.cc:814`）。这两件事经常被混为一谈。
 - lease 让 leader 在有效期内可以直接写，不必每次跑 Paxos 全程。
 - OSD 用 **`MOSDBeacon`**（不是 `OSDHeartbeat`）上报状态；
   OSDMap 的变更体现为** epoch 递增的增量**（`pending_inc`）。
 - 分发是**订阅制**：只有一个 `MOSDMap` 消息类，全量在 `maps`、
-  增量在 `incremental_maps`（`src/messages/MOSDMap.h:33-34`）。
+  增量在 `incremental_maps`（`src/messages/MOSDMap.h:74-75`）。
 - **PGMap 已经归 mgr 了**，MON 只留摘要。
 
 下一篇：[04 PG 状态机：从 peering 到 active](./04-PG状态机与恢复.md)
@@ -780,21 +780,21 @@ ceph osd pool create test 32
 
 | 老文章里通常这么写 | v22（本树）实际是 |
 | --- | --- |
-| `Monitor::handle_mon_message()` 是消息总入口 | `Monitor::_ms_dispatch`（`:4708`）→ `Monitor::dispatch_op`（`:4818`） |
-| `Monitor::init_msgr()` 建 messenger | 没有这个函数；messenger 在 `src/ceph_mon.cc:919` 建好后传进构造函数 |
+| `Monitor::handle_mon_message()` 是消息总入口 | `Monitor::_ms_dispatch`（`src/mon/Monitor.cc:4714`）→ `Monitor::dispatch_op`（`src/mon/Monitor.cc:4824`） |
+| `Monitor::init_msgr()` 建 messenger | 没有这个函数；messenger 在 `src/ceph_mon.cc:917` 建好后传进构造函数 |
 | `Monitor::elect_leader()` / `discover_leader()` | `Elector`（`src/mon/Elector.cc`）+ `ElectionLogic`（`src/mon/ElectionLogic.cc`） |
-| Paxos 消息类叫 `MPaxos` | 叫 **`MMonPaxos`**（`src/messages/MMonPaxos.h:24`）；`MPaxos` 从来没存在过 |
+| Paxos 消息类叫 `MPaxos` | 叫 **`MMonPaxos`**（`src/messages/MMonPaxos.h:69`）；`MPaxos` 从来没存在过 |
 | `Paxos::begin_round()` | `Paxos::begin(bufferlist&)`（`src/mon/Paxos.cc:621`） |
 | `Paxos::propose()` | `PaxosService::propose_pending` → `Paxos::propose_pending` → `Paxos::trigger_propose` → `Paxos::begin` |
-| `Paxos::handle_leave()` | `Paxos::handle_lease`（`:1110`）+ `handle_lease_ack`（`:1160`） |
+| `Paxos::handle_leave()` | `Paxos::handle_lease`（`:1160`）+ `handle_lease_ack`（`:1160`） |
 | `Paxos::get_quorum()` | `Monitor::get_quorum()`（`src/mon/Monitor.h:666`） |
 | 「Paxos 拿到多数派 accept 就 commit」 | **错**。提交要求 `accepted == mon.get_quorum()`（全体 quorum） |
 | 有 `MOSDMapIncremental` 消息类 | **不存在**。全量与增量同在 `MOSDMap` 的两个字段里 |
 | `MOSDMap::get_full()` / `get_inc()` | 不存在；直接读 `m->maps[e]` / `m->incremental_maps[e]` |
-| `OSDMonitor::encode_full()` 存全量图 | 被重写成**空函数**，`should_stash_full()` 返回 false（`src/mon/OSDMonitor.h:356`） |
+| `OSDMonitor::encode_full()` 存全量图 | 被重写成**空函数**，`should_stash_full()` 返回 false（`src/mon/OSDMonitor.h:359`） |
 | 有 `PGMonitor` 管理 PGMap | **已删除**。PGMap 归 mgr，MON 只存 `PGMapDigest` 摘要 |
-| OSD 用 `OSDHeartbeat` 上报 | 用 **`MOSDBeacon`**（`src/messages/MOSDBeacon.h:8`） |
-| `Monitor::send_monmap` / `send_osdmap` | `send_latest_monmap`（`:5750`）/ `OSDMonitor::send_full`+`send_incremental` |
-| `Objecter::_request_osd_map()` | 订阅制：`Objecter::_maybe_request_map()`（`src/osdc/Objecter.cc:2214`） |
+| OSD 用 `OSDHeartbeat` 上报 | 用 **`MOSDBeacon`**（`src/messages/MOSDBeacon.h:18`） |
+| `Monitor::send_monmap` / `send_osdmap` | `send_latest_monmap`（`src/mon/Monitor.cc:5755`）/ `OSDMonitor::send_full`+`send_incremental` |
+| `Objecter::_request_osd_map()` | 订阅制：`Objecter::_maybe_request_map()`（`src/osdc/Objecter.cc:2199`） |
 | 客户端用 `MMonGetMap` 拿 osdmap | `MMonGetMap` 只拿 **monmap**；osdmap 靠 `MMonSubscribe("osdmap")` 推送 |
 | 增量叫 `osdmap_pending` | 叫 **`pending_inc`**（`OSDMap::Incremental`） |
