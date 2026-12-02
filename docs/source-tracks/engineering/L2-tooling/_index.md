@@ -37,6 +37,7 @@ Make/CMake、单测、调试器、代码注释工具。
 - [bashdb 安装调试](./bashdb安装及调试shell脚本.md)
 - [cunit单元测试使用](./cunit单元测试使用.md)
 - [不得不会的代码注释工具——doxygen](./doxygen使用指南.md)
+- [显卡功能验证：FurMark 压测与 GPU-Z 传感器检测](./gpu-verification/index.md)
 - [netcat(nc)](./nc.md)
 - [shell常用脚本](./shell常用脚本.md)
 - [shell脚本进阶](./shell脚本进阶.md)
