@@ -632,5 +632,7 @@
   "source-tracks/dpdk/L3-datapath/learning-path/06-ethdev与PMD收包路径.md": "2026-12-02 00:00:00",
   "source-tracks/dpdk/L4-modern/learning-path/07-rte-flow硬件卸载.md": "2026-12-02 00:00:00",
   "source-tracks/dpdk/L4-modern/learning-path/08-rte-graph与rte-node.md": "2026-12-02 00:00:00",
-  "source-tracks/dpdk/L4-modern/learning-path/09-rte-eventdev与dispatcher.md": "2026-12-02 00:00:00"
+  "source-tracks/dpdk/L4-modern/learning-path/09-rte-eventdev与dispatcher.md": "2026-12-02 00:00:00",
+  "source-tracks/dpdk/L5-platform/learning-path/10-DPAA2上的DPDK.md": "2026-12-02 00:00:00",
+  "source-tracks/dpdk/L5-platform/learning-path/11-数据面卸载cryptodev-ipsec-bpf.md": "2026-12-02 00:00:00"
 }
