@@ -32,12 +32,20 @@ tags:
 遇到什么、以及拿什么抓手解决。部分阶段还有**第三篇深挖文**，专挑这一层里最容易做错
 的地方拆开讲。
 
+**L1 另有一个「本地部署专题」**，四篇按依赖顺序读：从「这台机器行不行」到「装完真能跑」——
+硬件基线 → 系统选型 → 存储部署 → GPU 软件栈。**这一组的所有版本要求与规格数字都以
+各项目官方文档为准**，核对时间写在每篇的引用节里。
+
 ## 本系列文章
 
 ### L1 开发环境与本地推理
 
 - [开发环境搭建：从零到跑通第一次模型调用](./L1-dev-environment/local-dev-setup/index.md) —— 起步文
 - [本地推理与自托管：选型、部署与硬件账](./L1-dev-environment/local-inference-and-self-hosting/index.md) —— 进阶文
+- [本地部署的硬件基线：显存、内存与系统门槛](./L1-dev-environment/hardware-baseline/index.md) —— 深挖文
+- [操作系统选型：从 Windows 20H2 到 Linux 的迁移决策](./L1-dev-environment/os-selection-and-migration/index.md) —— 深挖文
+- [本地存储的部署清单：从采购到装后验证](./L1-dev-environment/storage-and-disk-layout/index.md) —— 深挖文
+- [本地 GPU 栈落地：驱动、CUDA、vLLM 容器与工具链](./L1-dev-environment/gpu-stack-deployment/index.md) —— 深挖文
 
 ### L2 模型运行时与能力边界
 
