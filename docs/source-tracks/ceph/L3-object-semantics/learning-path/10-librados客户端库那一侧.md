@@ -107,11 +107,11 @@ extern "C" {
 | --- | --- | --- |
 | 集群生命周期 | `rados_create` / `rados_connect` / `rados_shutdown` | `librados.h:515` / `:515` / `:515` |
 | 池上下文 | `rados_ioctx_create` / `rados_ioctx_create2` | `librados.h:783` / `:783` |
-| 同步读写 | `rados_write` / `rados_read` | `librados.h:1582` / `:1582` |
-| 复合操作 | `rados_write_op_create` / `rados_write_op_operate` | `librados.h:361`（typedef） |
-| 异步 | `rados_aio_write_op_operate` / `rados_aio_wait_for_complete` | `librados.h:1931` / `:1931` |
+| 同步读写 | `rados_write` / `rados_read` | `librados.h:1518` / `:1582` |
+| 复合操作 | `rados_write_op_create` / `rados_write_op_operate` | `librados.h:363`（typedef） |
+| 异步 | `rados_aio_write_op_operate` / `rados_aio_wait_for_complete` | `librados.h:3224` / `:1931` |
 
-所有句柄都是不透明指针（`librados.h:186`、`:186`、`:186`、`:186`）：
+所有句柄都是不透明指针（`librados.h:186`、`:222`、`:363`、`:393`）：
 
 ```c
 typedef void *rados_t;            /* 一个集群 */
@@ -285,8 +285,8 @@ C++ 侧对应 `librados::IoCtx::set_namespace`（`librados_cxx.cc:2294`）。
 | 3 | `RadosClient.cc:245` | `monclient.build_initial_monmap()` |
 | 4 | `RadosClient.cc:250` | `Messenger::create_client_messenger(cct, "radosclient")` |
 | 5 | `RadosClient.cc:257` | `set_default_policy(lossy_client(...))` |
-| 6 | `RadosClient.cc:273` | `new Objecter(...)` |
-| 7 | `RadosClient.cc:273` | `objecter->set_honor_pool_migration()` |
+| 6 | `RadosClient.cc:263` | `new Objecter(...)` |
+| 7 | `RadosClient.cc:267` | `objecter->set_balanced_budget()` |
 | 8 | `RadosClient.cc:273` | 挂 dispatcher |
 
 第 8 步的挂载顺序就是消息分发的顺序：
@@ -463,7 +463,7 @@ flowchart TD
 
 | 字段 | 来源 | 意义 |
 | --- | --- | --- |
-| `op->tid` | `Objecter.cc:4020` 分配 | 客户端自己的请求号，回复按它对表 |
+| `op->tid` | `Objecter.cc:2789` 分配 | 客户端自己的请求号，回复按它对表 |
 | `op->target.actual_pgid` | `_calc_target` 算的 | **实际** PG（可能已经被 `ceph_stable_mod` 舍入过） |
 ```
 
@@ -727,8 +727,8 @@ inline bs::error_code osdcode(int r) {
 | --- | --- | --- |
 | OSD 回包 | `Objecter.cc:3401` | int（负 errno） |
 | 转成 error_code | `Objecter.cc:200` `osdcode()` | `error_code` |
-| 完成 op | `Objecter.h:2117` `Op::complete` | 两者都有 |
-| 交给用户 | `Objecter.h:2117` `arg->complete(r)` | **只剩 int** |
+| 完成 op | `Objecter.h:2114` `Op::complete` | 两者都有 |
+| 交给用户 | `Objecter.h:2104` `arg->complete(r)` | **只剩 int** |
 
 **注意最后一行的信息损失**。`Op::complete` 的 `Context*` 分支只调 `arg->complete(r)`，error_code 到这一层就丢了。
 
@@ -1383,7 +1383,7 @@ uint32_t pg_pool_t::raw_hash_to_pg(uint32_t v) const
 		 cct, t->acting[i], crush_location);
 ```
 
-**`get_common_ancestor_distance` 算的是「客户端和这个 OSD 在 CRUSH 树上最近公共祖先的距离」**。客户端位置来自 `crush_location`（`Objecter.cc:3401`）。
+**`get_common_ancestor_distance` 算的是「客户端和这个 OSD 在 CRUSH 树上最近公共祖先的距离」**。客户端位置来自 `crush_location`（`src/osdc/Objecter.h:1734`）。
 
 **为什么写不能打副本？**副本的写入必须由 primary 排序，直接往副本写，版本就可能对不上。
 
@@ -1525,7 +1525,7 @@ C API（`src/include/rados/librados.h`）：
 typedef void (*rados_watchcb_t)(uint8_t opcode, uint64_t ver, void *arg);
 ```
 
-新版还加了错误回调（`librados.h:2379`）：
+新版还加了错误回调（`librados.h:2414`）：
 
 ```c
   typedef void (*rados_watcherrcb_t)(void *pre, uint64_t cookie, int err);
@@ -2044,8 +2044,8 @@ neorados 的测试只有一个文件：`src/test/neorados/test_neorados.cc`。
 
 | 决策 | 在哪 | 依据 |
 | --- | --- | --- |
-| 算 PG 和目标 OSD | `Objecter.cc:3401` | 本地 OSDMap + CRUSH |
-| 读打 primary 还是副本 | `Objecter.cc:3276` | `rados_replica_read_policy` |
+| 算 PG 和目标 OSD | `Objecter.cc:3223` | 本地 OSDMap + CRUSH |
+| 读打 primary 还是副本 | `Objecter.cc:5644` | `rados_replica_read_policy` |
 | 这个 op 要不要重发 | `Objecter.cc:1199` | 新旧 OSDMap 的差异 |
 
 **这三个决策合起来，就是「客户端为什么不用问 MON」的完整答案。**

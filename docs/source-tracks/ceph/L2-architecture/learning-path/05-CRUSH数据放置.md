@@ -868,7 +868,7 @@ chooseleaf firstn 0 type host
 
 ### 5.10.2 ③ upmap：`OSDMap::_apply_upmap`
 
-`src/osd/OSDMap.cc:2394`。用 `pg_upmap`（`src/osd/OSDMap.h:541`）/
+`src/osd/OSDMap.cc:2979`。用 `pg_upmap`（`src/osd/OSDMap.h:541`）/
 `pg_upmap_items`（`:543`）/ `pg_upmap_primaries`（`:543`）
 **覆盖 CRUSH 的结果**——这是 `ceph osd pg-upmap` 的落点。
 
@@ -1199,7 +1199,7 @@ GDB 里：
   `is_out`（`mapper.c:1732`）用 `crush_hash32_2(x, item) & 0xffff` 跟它比，
   小于权重就 in；`ceph osd reweight 1 0.5` 出来的就是 0.5 的参与概率。
 - **故障域就是 type**。默认 12 个 type 在 `OSDMap::_build_crush_types`
-  （`OSDMap.cc:406`）；没有 `disk`，`pdu`(5) 和 `pod`(6) 是两个。
+  （`OSDMap.cc:5185-5186`）；没有 `disk`，`pdu`(5) 和 `pod`(6) 是两个。
 - **up 是目标，acting 是现实**。up = CRUSH + upmap + 剔 down；
   acting 由 `pg_temp` 决定，没有 pg_temp 时等于 up。
   v22 里 up/acting **按需计算**，不再常驻在 `pg_stat_t` 里。

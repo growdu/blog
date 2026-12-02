@@ -184,7 +184,7 @@ bool ClassHandler::in_class_list(const std::string& cname,
 关键几步：
 
 1. 拼出文件名，`dlopen(fname, RTLD_NOW)`（`src/osd/ClassHandler.cc:151`）。
-2. 找 `class_deps` 符号（`src/osd/ClassHandler.cc:151`）：
+2. 找 `class_deps` 符号（`src/osd/ClassHandler.cc:169`）：
 
 ```cpp
     cls_deps = (cls_deps_t *(*)())dlsym(cls->handle, "class_deps");
@@ -623,7 +623,7 @@ OSD 侧解析在 `src/osd/PrimaryLogPG.cc:8366-8368`：
 
 同一个 op，OSD 要处理两遍。
 
-**第一遍：`OpInfo::set_from_op()`**（`src/osd/osd_op_util.cc:195` 起，
+**第一遍：`OpInfo::set_from_op()`**（`src/osd/osd_op_util.cc:121` 起，
 `case CEPH_OSD_OP_CALL` 在 `:195`）。
 它在 op 刚进来、还没定位到 PG 的时候，先把类打开、把方法标志查出来：
 
@@ -687,7 +687,7 @@ v22 里已经改名成 `OpInfo::set_from_op()`。
 如果一个方法既读又写（`RD | WR`），op 就同时带读和写的标志，
 replication 层会按写操作对待它——数据要同步到副本，回 ACK 也要等提交。
 
-**第二遍：`PrimaryLogPG::do_osd_ops()`**（`src/osd/PrimaryLogPG.cc:6367` 起，
+**第二遍：`PrimaryLogPG::do_osd_ops()`**（`src/osd/PrimaryLogPG.cc:6187` 起，
 `case CEPH_OSD_OP_CALL` 在 `:6367`）。
 这才是真正调用方法的地方：
 
@@ -1050,7 +1050,7 @@ int cls_cxx_gather(cls_method_context_t hctx, const std::set<std::string> &src_o
 （`src/osd/PrimaryLogPG.cc:10750`），那边会：
 
 1. 为每个源对象发一次读 op（`osd->objecter->read(...)`）；
-2. 把这次 gather 登记到 `cls_gather_ops`（`src/osd/PrimaryLogPG.h:1719`）；
+2. 把这次 gather 登记到 `cls_gather_ops`（`src/osd/PrimaryLogPG.h:1445`）；
 3. 等所有读回来之后，通过 `C_gather::finish()` 恢复原来的执行。
 
 对应的数据结构 `CLSGatherOp` 在 `src/osd/PrimaryLogPG.h:274-285`：

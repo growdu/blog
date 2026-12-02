@@ -300,7 +300,7 @@ t->setattrs(head_oid, attrs);
 
 - `ObjectStore.h` 里没有 `collection_set_attrs` / `collection_get_attrs`；
 - `ObjectStore::Transaction` 里没有对应的 builder 方法
-  （`Transaction.h:130-185` 只有 `collection_hint`、`collection_move`、
+  （`Transaction.h:1124-1141` 只有 `collection_hint`、`collection_move`、
   `collection_set_bits`）；
 - 枚举里倒是还留着两个 op 编号：
   `OP_COLL_SETATTR = 24`、`OP_COLL_RMATTR = 25`（`Transaction.h:131-132`）；
@@ -1371,8 +1371,8 @@ void Notify::maybe_complete_notify()
 
 回给客户端的包里带着「谁 ack 了、谁没 ack（missed）」。
 
-ack 走 `CEPH_OSD_OP_NOTIFY_ACK`（`PrimaryLogPG.cc:9067-9091`），
-收集到 `ctx->notify_acks`，同样在 `do_osd_op_effects` 里分发。
+ack 走 `CEPH_OSD_OP_NOTIFY_ACK`（`PrimaryLogPG.cc:6874`），
+收集到 `ctx->notify_acks`，同样在 `do_osd_op_effects`（`:9067`）里分发。
 
 有个历史包袱值得一提（`PrimaryLogPG.cc:6891-6190`）：
 
@@ -1496,7 +1496,7 @@ ceph osd dump | grep -i watch
 | 想看什么 | 断在哪 | 期望看到 |
 | --- | --- | --- |
 | 用户 xattr 加上 `_` 前缀 | `PrimaryLogPG.cc:7785` | `name = "_" + aname` |
-| xattr 落到 onode | `BlueStore.cc:14867` | `o->onode.attrs[name.c_str()]` |
+| xattr 落到 onode | `BlueStore.cc:14831` | `o->onode.attrs[name.c_str()]` |
 | omap 的 key 怎么拼 | `BlueStore_objects.cc:1302-1304` | `nid + '.' + userkey` |
 | omap 前缀的选择 | `BlueStore_objects.cc:1257-1269` | 四个 `PREFIX_*` |
 | omap 的区间扫描 | `BlueStore.cc:10503` | `IteratorBounds{head, tail}` |
@@ -1507,7 +1507,7 @@ ceph osd dump | grep -i watch
 | 快照映射读出 | `SnapMapper.cc:204-209` | `os->omap_get_values` |
 | watch 注册 | `PrimaryLogPG.cc:7248-7256` | `oi.watchers[...] = w` |
 | notify 派发 | `PrimaryLogPG.cc:9124-9146` | `start_notify(notif)` |
-| notify 完成 | `Watch.cc:57` | `watchers.empty() \|\| timed_out` |
+| notify 完成 | `src/osd/Watch.cc:194` | `watchers.empty() \|\| timed_out` |
 
 ### 8.7.4 源码阅读顺序
 
@@ -1559,7 +1559,7 @@ ceph osd dump | grep -i watch
   `[head, tail)`——范围查询和范围删除都靠它。
 - **omap 有四套前缀**（`M`/`m`/`p`/`P`），对应
   BULK / PER_POOL / PER_PG 三种布局；新对象用哪种由超级块里的
-  `per_pool_omap` 决定（`BlueStore.cc:2437-2456`）。
+  `per_pool_omap` 决定（`BlueStore.cc:4745-4761`）。
 - **RADOS 快照和存储层无关**：`ObjectStore::snapshot()` 是
   `-EOPNOTSUPP` 的死接口；快照在存储层只体现为「对象 key 里的 snap 字段」。
 - **创建快照不拷数据**，是 O(1) 的映射变更；
@@ -1594,7 +1594,7 @@ ceph osd dump | grep -i watch
 | 存储层支持快照（`ObjectStore::snapshot()`） | **死接口，永远 `-EOPNOTSUPP`**，没有任何实现覆盖它（`ObjectStore.h:791`） |
 | RADOS 快照 = 拷一份数据 | **不拷**。创建快照只改映射，第一次写才懒克隆 |
 | 快照会立刻占一份空间 | **不会**。没被改过的对象，快照的边际成本是 O(1) |
-| 快照对象和普通对象在存储层不一样 | **完全一样**。只是对象 key 里的 snap 字段不同（`BlueStore.cc:479`） |
+| 快照对象和普通对象在存储层不一样 | **完全一样**。只是对象 key 里的 snap 字段不同（`BlueStore.cc:14673`） |
 | 克隆 = 拷数据 | **默认 COW**（`bluestore_clone_cow` 默认 true），只改元数据指向 |
 | 克隆只拷数据部分 | **拷四部分**：data / attrs / omap header / omap entries（`BlueStore.cc:15203-15260`） |
 | 快照映射存在单独的 KV 前缀里 | **存在 omap 里**（`SnapMapper.h:64-71`） |

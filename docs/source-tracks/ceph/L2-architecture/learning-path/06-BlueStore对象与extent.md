@@ -457,7 +457,7 @@ GC 搬数据也要分配空间。）
   拿到一段 `prealloc` 再切给各个 blob。切分在 `:6011-6033`。
 - **分配粒度是 `min_alloc_size`**。`bluestore_min_alloc_size` 这个配置项
   默认是 **0**，意思是「按设备的 rotational 属性自己挑」——
-  `BlueStore::_get_default_min_alloc_size`（`BlueStore.cc:8873`）会看
+  `BlueStore::_get_default_min_alloc_size`（`BlueStore.cc:8862`）会看
   `_use_rotational_settings()` 决定用 `bluestore_min_alloc_size_hdd`
   还是 `bluestore_min_alloc_size_ssd`（**两个默认都是 4_K**，
   `src/common/options/global.yaml.in:4805` / `:4815`）。而且这个值是 **mkfs 时烤进 OSD 的**

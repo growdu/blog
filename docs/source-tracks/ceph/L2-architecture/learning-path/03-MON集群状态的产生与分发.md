@@ -78,7 +78,7 @@ description: "集群状态从哪来、到哪去：MON 怎么用 Paxos 表决、�
   bootstrap();                               // 引导
 ```
 
-`bootstrap()`（`src/mon/Monitor.cc:1423`）做的事：等 Paxos 写完 → `sync_reset_requester()`
+`bootstrap()`（`src/mon/Monitor.cc:1359`）做的事：等 Paxos 写完 → `sync_reset_requester()`
 → 算自己的 rank → `state = STATE_PROBING` → `start_election()`。
 
 ## 3.3 十一个 Paxos service：集群状态是怎么被切开的
@@ -382,7 +382,7 @@ bool Paxos::is_writeable()
 - `Paxos::lease_timeout()`（`:1199`）/ `lease_ack_timeout()`（`:1199`）——
   超时则 `mon.bootstrap()` 重新走引导和选主。
 
-相关成员：`lease_expire`（`src/mon/Paxos.h:1060`）、`acked_lease`（`:1060`）、
+相关成员：`lease_expire`（`src/mon/Paxos.h:407`）、`acked_lease`（`:504`）、
 `accepted`（`:1060`）、`num_last`（`:1060`）。
 
 ## 3.8 OSDMap 的产生：beacon 与 epoch

@@ -274,7 +274,7 @@ CRC 开关是两项配置：`ms_crc_data`（`src/common/options/global.yaml.in:1
 | `CEPH_MSG_PING` | 2 | `ceph_fs.h:136` | 保活探测 |
 | `CEPH_MSG_MON_MAP` | 4 | `ceph_fs.h:139` | MON 广播 osdmap |
 | `CEPH_MSG_AUTH` | 17 | `ceph_fs.h:147` | 向 MON 申请认证票据 |
-| `CEPH_MSG_MDS_MAP` | 21 | `ceph_fs.h:183` | MDS map 分发 |
+| `CEPH_MSG_MDS_MAP` | 21 | `ceph_fs.h:153` | MDS map 分发 |
 | `CEPH_MSG_CLIENT_SESSION` | 22 | `ceph_fs.h:155` | 客户端会话请求 |
 | `CEPH_MSG_CLIENT_CAPS` | 0x310 | `ceph_fs.h:164` | 客户端能力协商 |
 | `CEPH_MSG_OSD_MAP` | 41 | `ceph_fs.h:177` | OSD map |
@@ -291,8 +291,8 @@ CRC 开关是两项配置：`ms_crc_data`（`src/common/options/global.yaml.in:1
 
 | 常量 | 位置 | 说明 |
 | --- | --- | --- |
-| `MSG_MON_COMMAND` | `Message.h:251` | 发给 MON 的命令 |
-| `MSG_MON_COMMAND_ACK` | `Message.h:251` | MON 命令应答 |
+| `MSG_MON_COMMAND` | `Message.h:59` | 发给 MON 的命令 |
+| `MSG_MON_COMMAND_ACK` | `Message.h:60` | MON 命令应答 |
 
 其余内部消息大多定义在各自的头文件里，比如
 `MSG_OSD_SCRUB2` 在 `src/messages/MOSDScrub2.h`，
@@ -488,11 +488,11 @@ bool empty_payload() const { return payload.length() == 0; }
 对象名在 front，键值在 data，很多字段只有真正要处理这条 op 时才需要。
 
 `MOSDOp` 里有 `partial_decode_needed` 和 `final_decode_needed`
-两个 `std::atomic<bool>`（`src/messages/MOSDOp.h:184-186`），
+两个 `std::atomic<bool>`（`src/messages/MOSDOp.h:61-62`），
 注释说「解码只对 pipe reader 抓到的消息需要」
 （`src/messages/MOSDOp.h:184`）。
 
-`MOSDOp::decode_payload` 在 `src/messages/MOSDOp.h:260`，
+`MOSDOp::decode_payload` 在 `src/messages/MOSDOp.h:435`，
 `MOSDOp::encode_payload` 在 `src/messages/MOSDOp.h:260`。
 
 ### 9.4.4 对象 → 字节 → 对象，一次往返
@@ -747,7 +747,7 @@ connection->outgoing_bl.append((char *)&header, sizeof(header));
 ```
 
 `outgoing_bl` 是 `AsyncConnection` 的成员
-（`src/msg/async/AsyncConnection.h:114`），类型是 `ceph::buffer::list`。
+（`src/msg/async/AsyncConnection.h:60`），类型是 `ceph::buffer::list`。
 它是一个**待发缓冲区**，累积了要写出去的字节。
 
 第 6 步有个合并小消息的优化（`src/msg/async/ProtocolV1.cc:1173-1139`）：
@@ -1156,7 +1156,7 @@ struct PriorityDispatcher {
 | `PRIORITY_DEFAULT` | `max() / 2` |
 | `PRIORITY_LOW` | `(max() / 4) * 3` |
 
-注册用两个方法：`add_dispatcher_head`（`src/msg/Messenger.h:447`）
+注册用两个方法：`add_dispatcher_head`（`src/msg/Messenger.h:430`）
 和 `add_dispatcher_tail`（`src/msg/Messenger.h:447`）。
 前者插到列表头，后者插到尾巴——配合优先级做**稳定的同类排序**。
 
@@ -1530,7 +1530,7 @@ if (session_security.get() == NULL) {
 | `ms_deliver_handle_remote_reset` | `src/msg/Messenger.h:846` |
 | `ms_deliver_handle_refused` | `src/msg/Messenger.h:860` |
 
-OSD 实现了其中几个：`OSD::ms_handle_connect`（`src/osd/OSD.cc:6788`）、
+OSD 实现了其中几个：`OSD::ms_handle_connect`（`src/osd/OSD.cc:6744`）、
 `OSD::ms_handle_reset`（`:6836`）、`OSD::ms_handle_refused`（`:7825`）、
 `OSD::ms_handle_fast_authentication`（`:7825`）。
 
@@ -1850,7 +1850,7 @@ if (op->target.actual_pgid != m->get_spg()) {
 | 22 | `src/msg/async/ProtocolV1.cc:1057` | `ms_fast_preprocess` |
 | 23 | `src/msg/async/ProtocolV1.cc:1073` | 快派：`dispatch_queue->fast_dispatch` |
 | 24 | `src/msg/Messenger.h:730` | `Messenger::ms_fast_dispatch` |
-| 25 | `src/osd/OSD.h:2178` | `OSD::ms_can_fast_dispatch` 认下 `CEPH_MSG_OSD_OP` |
+| 25 | `src/osd/OSD.h:2121` | `OSD::ms_can_fast_dispatch` 认下 `CEPH_MSG_OSD_OP` |
 | 26 | `src/osd/OSD.cc:7713` | `OSD::ms_fast_dispatch` |
 
 `OSD::ms_fast_dispatch`（`src/osd/OSD.cc:7713`）是个大 switch，
@@ -1868,8 +1868,8 @@ OpRequestRef op = op_tracker.create_request<OpRequest, Message*>(m);
 | 步 | 位置 | 说明 |
 | --- | --- | --- |
 | 27 | `src/osd/OSD.cc:2439` | `op_tracker.create_request` 建 `OpRequest` |
-| 28 | `src/osd/OSD.cc:10000` | `OSD::enqueue_op` 按 PG 分发 |
-| 29 | `src/osd/OSD.cc:10057` | `OSD::dequeue_op` 从线程池取出 |
+| 28 | `src/osd/OSD.cc:9958` | `OSD::enqueue_op` 按 PG 分发 |
+| 29 | `src/osd/OSD.cc:10016` | `OSD::dequeue_op` 从线程池取出 |
 | 30 | `src/osd/OSD.cc:10048` | `pg->do_request(op, handle)` |
 | 31 | `src/osd/PrimaryLogPG.cc:1830` | `PrimaryLogPG::do_request` |
 | 32 | `src/osd/PrimaryLogPG.cc:2007` | `PrimaryLogPG::do_op_impl` |
@@ -1905,7 +1905,7 @@ void send_message_osd_client(Message *m, const ConnectionRef& con) {
 ```
 
 第 39 步的 `Objecter::ms_fast_dispatch2`
-（`src/osdc/Objecter.cc:1096`）认 `CEPH_MSG_OSD_OPREPLY`
+（`src/osdc/Objecter.cc:1100`）认 `CEPH_MSG_OSD_OPREPLY`
 和 `CEPH_MSG_WATCH_NOTIFY` 两种类型：
 
 ```cpp
@@ -1966,7 +1966,7 @@ bool OSD::ms_dispatch(Message *m)
 （`src/osdc/Objecter.h:2834-2841`）。
 
 所以**客户端收到的回复也是快派的**：在
-`Objecter::ms_dispatch2`（`src/osdc/Objecter.cc:1135`）里，
+`Objecter::ms_dispatch2`（`src/osdc/Objecter.cc:1131`）里，
 `case CEPH_MSG_OSD_OPREPLY:` 直接
 `ceph_abort("should be fast dispatched")`（`src/osdc/Objecter.cc:1135`）。
 
@@ -2074,7 +2074,7 @@ ceph config set osd.0 debug_ms 10
 | 快派还是排队 | `src/msg/async/ProtocolV1.cc:1073` | `fast_dispatch` 还是 `enqueue` |
 | 快派进 handler | `src/osd/OSD.cc:7713` | `OSD::ms_fast_dispatch` 拿到消息 |
 | 慢派进 handler | `src/osd/OSD.cc:7602` | `OSD::ms_dispatch` 拿到消息 |
-| 请求进 PG | `src/osd/OSD.cc:10000` | `OSD::enqueue_op` 入队 |
+| 请求进 PG | `src/osd/OSD.cc:9958` | `OSD::enqueue_op` 入队 |
 | PG 真正干活 | `src/osd/PrimaryLogPG.cc:2601` | `PrimaryLogPG::do_op` |
 
 msgr2 的对照组：`src/msg/async/ProtocolV2.cc:445`（发）、

@@ -606,7 +606,7 @@ standby-replay 用自己的 `mds_gid` 当 messenger 名字，
 没有 join 消息类型。
 
 v22 的机制换成了客户端会话模型：客户端连上 MDS 时发
-`CEPH_SESSION_OPEN`（`src/include/ceph_fs.h:372`），
+`CEPH_SESSION_OPEN`（`src/include/ceph_fs.h:361`），
 MDS 回复也用同一类消息。服务端处理在
 `Server::finish_force_open_sessions`（`src/mds/Server.cc:1106`）：
 
@@ -1172,7 +1172,7 @@ RGWOp *RGWHandler_REST_Service_SWIFT::op_get()
 
 具体 op 有几十个，都在 `src/rgw/rgw_op.h`。
 比如 `RGWGetObj`（`src/rgw/rgw_op.h:488`）、`RGWPutObj`（`src/rgw/rgw_op.h:1358`）、
-`RGWCreateBucket`（`src/rgw/rgw_op.h:1601`）、
+`RGWCreateBucket`（`src/rgw/rgw_op.h:1200`）、
 `RGWDeleteObj`（`src/rgw/rgw_op.h:1601`）。
 
 `RGWGetObj::execute`（`src/rgw/rgw_op.cc:2793`）是典型例子：
@@ -1200,7 +1200,7 @@ void RGWGetObj::execute(optional_yield y)
 ### 11.9.4 sal 层：v22 拆成了两层
 
 这一层的接口在 `src/rgw/rgw_sal.h`。它的顶层是 `rgw::sal::Driver`
-（`src/rgw/rgw_sal.h:322`），下面挂着 `User`、`Bucket`、`Object`
+（`src/rgw/rgw_sal.h:775`），下面挂着 `User`、`Bucket`、`Object`
 这些实体（`src/rgw/rgw_sal.h:1245`、`src/rgw/rgw_sal.h:1245`、`src/rgw/rgw_sal.h:1245`）。
 
 v22 做了一个重要的重构：在这层抽象和具体实现之间，

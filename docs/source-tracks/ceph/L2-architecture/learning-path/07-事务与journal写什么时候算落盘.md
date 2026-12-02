@@ -332,7 +332,7 @@ stateDiagram-v2
 | IO_DONE → KV_QUEUED | `BlueStore.cc:11170` | |
 | KV_QUEUED → KV_SUBMITTED | `BlueStore.cc:11374-11376` | `db->submit_transaction(txc->t)` |
 | KV_SUBMITTED → KV_DONE | `BlueStore.cc:11176-11177` | `_txc_committed_kv(txc)` |
-| KV_DONE → FINISHING → DONE | `BlueStore.cc:11224` / `:11502` | |
+| KV_DONE → FINISHING → DONE | `BlueStore.cc:11179` / `:11194` | |
 
 **这里有一个关键点：`_txc_committed_kv()` 是在 `STATE_KV_SUBMITTED`
 之后才被调用的，而 `STATE_KV_SUBMITTED` 只表示「WAL 写了」，不表示
@@ -441,7 +441,7 @@ WAL 刷出去并 fsync，于是**前面所有记录的持久性一起被兑现**
 
 ### 7.6.2 RocksDB → BlueFS
 
-`RocksDBStore::submit_transaction_sync`（`src/kv/RocksDBStore.cc:1597`）
+`RocksDBStore::submit_transaction_sync`（`src/kv/RocksDBStore.cc:1641`）
 把 `woptions.sync` 设成 `!disableWAL`，然后走 `submit_common`
 （`:1597`）里的 `db->Write(woptions, &_t->bat)`。
 
@@ -852,9 +852,9 @@ ceph daemon osd.0 perf dump | grep bluestore
 | `bluestore.txc_count` | 计数 | 提交的事务数 | `BlueStore.cc:2553` |
 | `bluestore.txc_submit_lat` | 平均 | 从进 `queue_transactions` 到 `_txc_state_proc` 的时间 | `BlueStore.cc:11089` |
 | `bluestore.txc_commit_lat` | 平均 | 从事务创建到 commit 完成（**含 fsync**） | `BlueStore.cc:2550` |
-| `bluestore.kv_flush_lat` | 平均 | kv_sync 线程里设备 flush 的耗时 | `BlueStore.cc:2586` |
+| `bluestore.kv_flush_lat` | 平均 | kv_sync 线程里设备 flush 的耗时 | `BlueStore.cc:2579` |
 | `bluestore.kv_commit_lat` | 平均 | 设备 flush 到提交完成之间的时间 | `BlueStore.cc:2582` |
-| `bluestore.kv_sync_lat` | 平均 | 整个 kv_sync 周期 | `BlueStore.cc:2586` |
+| `bluestore.kv_sync_lat` | 平均 | 整个 kv_sync 周期 | `BlueStore.cc:2585` |
 | `bluestore.kv_final_lat` | 平均 | finalize 线程处理一批的耗时 | `BlueStore.cc:2588` |
 | `bluestore.state_kv_commiting_lat` | 平均 | 事务停在 KV 阶段的时间 | `BlueStore.cc:2519` |
 
