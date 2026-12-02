@@ -32,6 +32,7 @@ DPDK 源码内核：从编译一棵 DPDK 树，到一次收包从描述符变成
 - [数据面主链路](./L3-datapath/_index.md) —— 一个包怎么从网卡描述符变成 mbuf
 - [现代编程模型](./L4-modern/_index.md) —— rte_flow、rte_graph、rte_eventdev 三条路
 - [平台与扩展](./L5-platform/_index.md) —— DPAA2 的玩法，和三条卸载路径的边界
+- [可观测与性能定位](./L6-observability/_index.md) —— 瓶颈出在哪一层，怎么查
 
 每个阶段的章都是**策展章**：一条主线、一个真实问题，**每一段都给出 DPDK 27.03 源码里的
 函数名与文件行号**，读完能直接跳到代码里对应的地方。
@@ -63,3 +64,8 @@ DPDK 源码内核：从编译一棵 DPDK 树，到一次收包从描述符变成
 
 - [DPAA2 上的 DPDK：硬件 mempool 与 DPNI](./L5-platform/learning-path/10-DPAA2上的DPDK.md) —— 起步文
 - [数据面卸载：cryptodev、ipsec 与 eBPF](./L5-platform/learning-path/11-数据面卸载cryptodev-ipsec-bpf.md) —— 进阶文
+
+### L6 可观测与性能定位
+
+- [运行时可观测：telemetry、xstats 与 PMU](./L6-observability/learning-path/12-运行时可观测telemetry-xstats-PMU.md) —— 起步文
+- [性能定位：从现象到根因的分层排查](./L6-observability/learning-path/13-性能定位分层排查.md) —— 进阶文

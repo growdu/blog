@@ -17,7 +17,8 @@
         "dpdk/L2",
         "dpdk/L3",
         "dpdk/L4",
-        "dpdk/L5"
+        "dpdk/L5",
+        "dpdk/L6"
       ],
       "first_read": [
         {
