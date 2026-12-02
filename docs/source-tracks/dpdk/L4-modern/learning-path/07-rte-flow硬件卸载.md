@@ -1,5 +1,5 @@
 ---
-description: "rte_flow 是现代 DPDK 数据面的核心 API：把「匹配什么包」和「对它做什么」这两件事从 CPU 搬到网卡硬件。本文按 27.03 源码讲清 pattern + action 两段式结构、group 与 priority 的组织方式、JUMP 跨组机制、规则的生命周期四步，以及一个常见误解——rte_flow 没有通用的软件兜底。"
+description: "rte_flow 是现代 DPDK 数据面的核心 API：把「匹配什么包」和「对它做什么」从 CPU 搬到网卡硬件。本文讲清 pattern + action 两段式结构、group 与 priority 的组织方式、JUMP 跨组机制、规则的生命周期四步。"
 ---
 
 # 07 rte_flow：把转发逻辑交给网卡

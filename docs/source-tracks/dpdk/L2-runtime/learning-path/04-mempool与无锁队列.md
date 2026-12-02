@@ -1,5 +1,5 @@
 ---
-description: "DPDK 的对象池和无锁队列在 26.11 被重做了一遍：mempool 变成了可插拔驱动，ring 家族多了 RTS / HTS 两种内存序变体。本文按 27.03 源码讲清 mempool 的 per-lcore cache 机制、ring 的头尾推进与内存序、以及「为什么老文章里的 lib/mempool/rte_mempool_ring.c 这个路径已经不存在了」。"
+description: "DPDK 的对象池和无锁队列在 26.11 被重做了一遍：mempool 变成可插拔驱动，ring 家族多了 RTS / HTS 两种内存序变体。本文讲清 per-lcore cache、ring 的头尾推进，以及老文章里的文件路径为什么已经不存在了。"
 ---
 
 # 04 mempool 与无锁队列

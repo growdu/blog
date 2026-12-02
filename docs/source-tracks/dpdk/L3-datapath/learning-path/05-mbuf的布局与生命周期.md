@@ -1,5 +1,5 @@
 ---
-description: "rte_mbuf 是 DPDK 里最核心的数据结构，27.03 把它扁平化了 —— 老文章里的 rte_mbuf_core 与 rte_mbuf_seg 两个结构体已经合并成一个。本文按 27.03 源码逐字段讲清 mbuf 的布局、buf_addr / buf_iova / next 三者互斥的巧思、私有数据怎么挂、以及 indirect mbuf 与分段链的区别。"
+description: "rte_mbuf 是 DPDK 最核心的数据结构，27.03 把它扁平化了 —— 老文章里的 rte_mbuf_core 与 rte_mbuf_seg 已经合并成一个。本文逐字段讲清布局、三个地址字段互斥的巧思、私有数据怎么挂，以及间接 mbuf 与分段链的区别。"
 ---
 
 # 05 mbuf：布局与生命周期
