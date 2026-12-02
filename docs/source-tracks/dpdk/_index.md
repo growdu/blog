@@ -28,6 +28,7 @@ DPDK 源码内核：从编译一棵 DPDK 树，到一次收包从描述符变成
 ## 阶段
 
 - [环境与起步](./L1-getting-started/_index.md) —— 先把这棵树编译起来，把内存模型搞清楚
+- [运行时地基](./L2-runtime/_index.md) —— 进程怎么起来、线程怎么拉起、对象池怎么工作
 
 每个阶段的章都是**策展章**：一条主线、一个真实问题，**每一段都给出 DPDK 27.03 源码里的
 函数名与文件行号**，读完能直接跳到代码里对应的地方。
@@ -38,3 +39,8 @@ DPDK 源码内核：从编译一棵 DPDK 树，到一次收包从描述符变成
 
 - [编译与代码地图](./L1-getting-started/learning-path/01-编译与代码地图.md) —— 起步文
 - [巨页、memzone 与内存模型](./L1-getting-started/learning-path/02-巨页与内存模型.md) —— 进阶文
+
+### L2 运行时地基
+
+- [EAL 启动全流程](./L2-runtime/learning-path/03-EAL启动全流程.md) —— 起步文
+- [mempool 与无锁队列](./L2-runtime/learning-path/04-mempool与无锁队列.md) —— 进阶文
