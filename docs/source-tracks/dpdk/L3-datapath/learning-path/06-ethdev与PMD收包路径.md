@@ -292,7 +292,79 @@ sequenceDiagram
     DRV-->>APP: rx_pkt_burst 返回 mbuf 数组
 ```
 
-## 6.7 本章要点回顾
+## 6.7 一个已经消失的 PMD：KNI
+
+这一节单独讲，因为它是 DPDK 历史上**最有名的一个 PMD**，也因为
+**它已经不在了**。
+
+```
+$ find ~/cwork/dpdk -iname "*kni*"
+（零命中）
+```
+
+KNI（Kernel Network Interface）是 DPDK 提供的一个虚拟网卡驱动：
+让用户态程序收发的包**通过一个内核模块交给内核协议栈**，
+于是同一个网卡上的包，一部分进内核（走内核协议栈），
+一部分留在用户态（DPDK 应用自己处理）—— 这在网关、防火墙场景里很常见。
+
+**它被上游删除了**：
+
+```c
+commit f78c100bc87119c6a94130a6689d773afdaa9d98
+Author: Stephen Hemminger <stephen@networkplumber.org>
+Date:   Tue Aug 1 09:05:00 2023 -0800
+
+    remove KNI
+
+    The KNI driver had design flaws such as calling userspace with kernel
+    mutex held that made it prone to deadlock. The design also introduced
+    security risks because the kernel driver trusted the userspace
+    (DPDK) kni interface. The kernel driver was never reviewed by the
+    upstream kernel community and would never have been accepted.
+
+    And since the Linux kernel API is not stable, it was a continual
+    source of maintenance issues especially with distribution kernels.
+
+    There are better ways to inject packets into the kernel such as
+    virtio_user, tap and XDP drivers. All of these do not need out
+    of tree kernel drivers.
+
+    The deprecation was announced in 22.11 release
+```
+
+删除的规模：**54 个文件、6533 行**。被删掉的包括
+`lib/kni/rte_kni.c`（843 行）、`lib/port/rte_port_kni.c`（515 行）等等。
+
+### 6.7.1 删掉的理由
+
+| 理由 | 说明 |
+| --- | --- |
+| **死锁风险** | 持有内核 mutex 时回调用户态 |
+| **安全问题** | 内核驱动无条件信任用户态传进来的数据 |
+| **进不了主线** | 内核驱动从未被上游内核社区审查，永远不会被接受 |
+| **维护成本** | 内核 API 不稳定，各发行版都要单独跟 |
+
+弃用早在 **22.11** 就宣布了，实际删除在 **23.11**。
+
+### 6.7.2 替代方案
+
+提交信息里点名了三条路，在当前这棵树里都能找到：
+
+| 替代方案 | 目录 | 说明 |
+| --- | --- | --- |
+| **virtio_user** | `drivers/net/virtio/` | 虚拟机里的标准 virtio 通道，主线内核自带 |
+| **tap** | `drivers/net/tap/` | 通过 Linux 的 `/dev/net/tun` 交给内核 |
+| **XDP** | `drivers/net/af_xdp/` | AF_XDP 套接字，绕过内核协议栈直接收发 |
+| （顺带）af_packet | `drivers/net/af_packet/` | 通过 `AF_PACKET` socket |
+
+> **这四条都不需要 out-of-tree 内核模块** —— 这正是删除 KNI 的核心收益。
+>
+> **注意别把两件事搞混**：
+> DPDK 的 KNI（已删）和 **VPP 自己的 KNI 插件**（还在）不是一回事。
+> VPP 的 KNI 走的是它自己的 `libkni` 内核模块，**依然有效** ——
+> 站上「数据面：DPDK · VPP」那条线里的 fastup KNI 设计就属于这一类。
+
+## 6.8 本章要点回顾
 
 1. **`struct rte_eth_dev` 在 `lib/ethdev/ethdev_driver.h:63`**，
    不在 `rte_ethdev.h` 里
@@ -303,7 +375,7 @@ sequenceDiagram
 5. **描述符补位**是零拷贝的关键（`:645` 取替补、`:682` 写回 DMA 地址）
 6. **sw_ring 是网卡侧与应用侧的交接面**，硬件 ring 不可直接读
 
-## 6.8 接下来
+## 6.9 接下来
 
 - **07 章**：rte_flow —— 把「匹配什么包」「对它做什么」这两件事，
   从 CPU 搬到网卡硬件上去做。现代 DPDK 数据面的核心 API。
