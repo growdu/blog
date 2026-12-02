@@ -619,5 +619,7 @@
   "source-tracks/ceph/L3-object-semantics/learning-path/09-Messenger消息怎么在机器之间跑.md": "2026-12-01 00:00:00",
   "source-tracks/ceph/L3-object-semantics/learning-path/10-librados客户端库那一侧.md": "2026-12-01 00:00:00",
   "source-tracks/ceph/L4-applications/learning-path/11-CephFS与RGW.md": "2026-12-01 00:00:00",
-  "source-tracks/ceph/L4-applications/learning-path/12-objclass与新架构.md": "2026-12-01 00:00:00"
+  "source-tracks/ceph/L4-applications/learning-path/12-objclass与新架构.md": "2026-12-01 00:00:00",
+  "source-tracks/ceph/L5-blocks-and-management/learning-path/13-RBD写链路.md": "2026-12-02 00:00:00",
+  "source-tracks/ceph/L5-blocks-and-management/learning-path/14-RBD特性快照与镜像.md": "2026-12-02 00:00:00"
 }

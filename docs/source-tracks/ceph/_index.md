@@ -1,6 +1,6 @@
 ---
 title: "Ceph 源码"
-description: "Ceph 源码 赛道：4 个阶段，由浅入深。"
+description: "Ceph 源码 赛道：5 个阶段，由浅入深。"
 cascade:
   categories:
     - Ceph 源码
@@ -35,14 +35,16 @@ RADOS 之上；无中心的元数据管理、一套 CRUSH 放置算法、一套�
 | 10 | [librados：客户端库那一侧](L3-object-semantics/learning-path/10-librados客户端库那一侧.md) | 客户端 API 怎么变成 PG 定位和 OSD 操作？ |
 | 11 | [CephFS 与 RGW：RADOS 之上加了什么](L4-applications/learning-path/11-CephFS与RGW.md) | 文件存储和对象存储分别在 RADOS 之上加了什么？ |
 | 12 | [objclass / cls 与新架构](L4-applications/learning-path/12-objclass与新架构.md) | 怎么给对象加行为？seastar、crimson、blk 这些新方向在替换什么？ |
+| 13 | [RBD 写链路：一次块写是怎么变成一条 RADOS op 的](L5-blocks-and-management/learning-path/13-RBD写链路.md) | v22 的 librbd 已经重写成三层，块写是怎么变成 RADOS op 的？ |
+| 14 | [RBD 的元数据层：特性位、快照、journal 与镜像](L5-blocks-and-management/learning-path/14-RBD特性快照与镜像.md) | 特性位分几类？快照存了什么？journal 记的是什么？ |
 
 ## 路线图
 
-- [Ceph 源码学习之路：一张全景图 + 12 章路线](L1-getting-started/ceph源码学习之路.md)
+- [Ceph 源码学习之路：一张全景图 + 16 章路线](L1-getting-started/ceph源码学习之路.md)
 
 ## 版本说明
 
-本文基于 Ceph `main` 分支（`v22.0.0`，代号 **vampire**，dev 版本）。
+本文基于 Ceph `v22.0.0` 标签（commit `90b50e9b879`，2026-10-28）。
 Ceph 每年发一个大版本，目录结构会动；引用具体文件时，请以你手上那棵树的
 `git describe` 为准。
 
@@ -52,3 +54,4 @@ Ceph 每年发一个大版本，目录结构会动；引用具体文件时，请
 - [架构与数据路径](./L2-architecture/_index.md)
 - [对象语义与客户端](./L3-object-semantics/_index.md)
 - [上层应用](./L4-applications/_index.md)
+- [块存储、管理面与纠删码](./L5-blocks-and-management/_index.md)
