@@ -629,5 +629,8 @@
   "source-tracks/dpdk/L2-runtime/learning-path/03-EAL启动全流程.md": "2026-12-02 00:00:00",
   "source-tracks/dpdk/L2-runtime/learning-path/04-mempool与无锁队列.md": "2026-12-02 00:00:00",
   "source-tracks/dpdk/L3-datapath/learning-path/05-mbuf的布局与生命周期.md": "2026-12-02 00:00:00",
-  "source-tracks/dpdk/L3-datapath/learning-path/06-ethdev与PMD收包路径.md": "2026-12-02 00:00:00"
+  "source-tracks/dpdk/L3-datapath/learning-path/06-ethdev与PMD收包路径.md": "2026-12-02 00:00:00",
+  "source-tracks/dpdk/L4-modern/learning-path/07-rte-flow硬件卸载.md": "2026-12-02 00:00:00",
+  "source-tracks/dpdk/L4-modern/learning-path/08-rte-graph与rte-node.md": "2026-12-02 00:00:00",
+  "source-tracks/dpdk/L4-modern/learning-path/09-rte-eventdev与dispatcher.md": "2026-12-02 00:00:00"
 }

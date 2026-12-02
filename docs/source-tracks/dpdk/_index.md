@@ -30,6 +30,7 @@ DPDK 源码内核：从编译一棵 DPDK 树，到一次收包从描述符变成
 - [环境与起步](./L1-getting-started/_index.md) —— 先把这棵树编译起来，把内存模型搞清楚
 - [运行时地基](./L2-runtime/_index.md) —— 进程怎么起来、线程怎么拉起、对象池怎么工作
 - [数据面主链路](./L3-datapath/_index.md) —— 一个包怎么从网卡描述符变成 mbuf
+- [现代编程模型](./L4-modern/_index.md) —— rte_flow、rte_graph、rte_eventdev 三条路
 
 每个阶段的章都是**策展章**：一条主线、一个真实问题，**每一段都给出 DPDK 27.03 源码里的
 函数名与文件行号**，读完能直接跳到代码里对应的地方。
@@ -50,3 +51,9 @@ DPDK 源码内核：从编译一棵 DPDK 树，到一次收包从描述符变成
 
 - [mbuf：布局与生命周期](./L3-datapath/learning-path/05-mbuf的布局与生命周期.md) —— 起步文
 - [ethdev 与 PMD：一次收包的完整路径](./L3-datapath/learning-path/06-ethdev与PMD收包路径.md) —— 进阶文
+
+### L4 现代编程模型
+
+- [rte_flow：把转发逻辑交给网卡](./L4-modern/learning-path/07-rte-flow硬件卸载.md) —— 起步文
+- [rte_graph 与 rte_node：把转发逻辑组织成图](./L4-modern/learning-path/08-rte-graph与rte-node.md) —— 进阶文
+- [rte_eventdev 与 dispatcher：事件驱动的数据面](./L4-modern/learning-path/09-rte-eventdev与dispatcher.md) —— 深挖文
