@@ -884,7 +884,7 @@
           "path_prefix": "source-tracks/dpdk/"
         }
       ],
-      "fallback_stage": "L6",
+      "fallback_stage": "L7",
       "stages": [
         {
           "id": "L1",
@@ -949,6 +949,17 @@
           "match": [
             {
               "path_prefix": "source-tracks/dpdk/L6-observability/"
+            }
+          ]
+        },
+        {
+          "id": "L7",
+          "dir": "L7-running",
+          "title": "把 DPDK 跑起来",
+          "goal": "没有真网卡的时候怎么练：vdev 与软件 PMD、多个核怎么分工、以及发包那一侧的 mbuf 所有权怎么交接。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/dpdk/L7-running/"
             }
           ]
         }

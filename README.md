@@ -87,7 +87,7 @@
 | 模块 | 位置 | 干什么 |
 | --- | --- | --- |
 | 内容编译 | `tools/sync-hexo.py` | `docs/` → `source/_posts/` + `source/images/`，重建 front matter，生成分类/标签/关于等页面与旧 URL 的重定向页 |
-| 赛道页 | `tools/build-learning-path.py` | `data/learning-path.json` 的规则表 → `/learning/` 赛道页（13 赛道 / 65 阶段） |
+| 赛道页 | `tools/build-learning-path.py` | `data/learning-path.json` 的规则表 → `/learning/` 赛道页（13 赛道 / 66 阶段） |
 | 成长路线 | `tools/build-journey.py` | `data/journey.json` 的分期 → `/journey/` 成长路线页（5 期主线 + 选修） |
 | 主题补丁 | `tools/patch-theme.py` | marker-based 幂等注入：SEO meta、相关文章、PV、OG 卡片等 |
 | 素材搬运 | `tools/copy-vendor.py` | logo、打赏图 → 主题 `medias/` |
@@ -110,7 +110,7 @@
 | **赛道**（按学科） | `/learning/` | `data/learning-path.json` | `tools/build-learning-path.py` | 「PostgreSQL 这门课该从哪读起」 |
 | **成长路线**（按顺序） | `/journey/` | `data/journey.json` | `tools/build-journey.py` | 「按一条线从头走到尾，先学什么」 |
 
-- **赛道**：13 条赛道 / 65 个阶段。每个阶段写明「读它之前该会什么、读完能做什么、
+- **赛道**：13 条赛道 / 66 个阶段。每个阶段写明「读它之前该会什么、读完能做什么、
   下一篇读哪篇」。
 - **成长路线**：主线**恰好 5 期**（`p1`…`p5`，顺序就是阅读顺序）+ 一段**选修线**
   （`optional`）。每期写清楚这一期的**目标**（goal）、**学完能干什么**（can_do）
@@ -118,7 +118,7 @@
 
 三条规矩：
 
-1. **分期只引用现有阶段，不新增分类**——65 个阶段每个恰好归到一期；阶段标题与
+1. **分期只引用现有阶段，不新增分类**——66 个阶段每个恰好归到一期；阶段标题与
    文章清单全部来自规则表，不复制一份（复制就会多一处会漂移的地方）。
 2. **顺序不是我拍脑袋定的**：每一篇文章的**首次提交日期**固化在
    `data/date-overrides.json`，生成器按「期包含的阶段」把这些文章的年份统计出来。
@@ -357,7 +357,7 @@ python3 tools/sync-hexo.py                 # 先产出内容单元
 python3 tools/check-content-contract.py   # 校验全部内容单元，违规退出码 1
 
 # 内容结构的两根轴（npm run sync 也会跑，这里是单独调）
-python3 tools/build-learning-path.py       # /learning/ 赛道页（13 赛道 / 65 阶段）
+python3 tools/build-learning-path.py       # /learning/ 赛道页（13 赛道 / 66 阶段）
 python3 tools/build-journey.py             # /journey/ 成长路线页（5 期主线 + 选修）
 python3 tools/build-journey.py --check     # 只检查：篇数自洽、站内链接无死链
 
@@ -406,7 +406,7 @@ ffmpeg 这套系统依赖，失败模式是「渲染不出片」而不是「契�
 
 根级 `tests/` 里除了站点的形状契约，还有两条**内容契约**：
 一是**术语守卫**（§2.4，退役词不许回流），二是**赛道页与成长路线页的契约**
-（§2.3，65 个阶段每个恰好归到一期、主线恰好 5 期、篇数自洽）。
+（§2.3，66 个阶段每个恰好归到一期、主线恰好 5 期、篇数自洽）。
 
 ### 给一篇文章声明发布平台
 
@@ -436,7 +436,7 @@ cd publish && python3 -m publishkit.cli schedule weekly --dry-run
 | --- | --- |
 | 站点构建 | 成熟，CI 全自动（2~3 分钟） |
 | 内容契约 | 闸门已进 CI（`contracts.yml`）；624 个内容单元 0 违规 |
-| 内容结构 | 两根轴都已上线：`/learning/` 13 赛道 65 阶段、`/journey/` 5 期主线 + 选修；顺序从提交记录量出来，不是拍脑袋 |
+| 内容结构 | 两根轴都已上线：`/learning/` 13 赛道 66 阶段、`/journey/` 5 期主线 + 选修；顺序从提交记录量出来，不是拍脑袋 |
 | 公众号 | 已实现到**草稿箱**；发表接口无权限（`48001`），自动化边界 = 自动进草稿箱；**已进契约层**（能力声明 + outbox 幂等键）；草稿箱维护四件套（主题白名单 / `dedup` / `rebuild-ledger` / `prune`）已就位 |
 | 头条号 | 出包可用；账号未认证，API 权限开不了，走「出包 + 人工发」 |
 | 视频号 / B 站 | 出包 + 人工发布清单；B 站 `ARC_BASE` 未开通 |

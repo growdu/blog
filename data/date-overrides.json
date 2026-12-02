@@ -636,5 +636,8 @@
   "source-tracks/dpdk/L5-platform/learning-path/10-DPAA2上的DPDK.md": "2026-12-02 00:00:00",
   "source-tracks/dpdk/L5-platform/learning-path/11-数据面卸载cryptodev-ipsec-bpf.md": "2026-12-02 00:00:00",
   "source-tracks/dpdk/L6-observability/learning-path/12-运行时可观测telemetry-xstats-PMU.md": "2026-12-02 00:00:00",
-  "source-tracks/dpdk/L6-observability/learning-path/13-性能定位分层排查.md": "2026-12-02 00:00:00"
+  "source-tracks/dpdk/L6-observability/learning-path/13-性能定位分层排查.md": "2026-12-02 00:00:00",
+  "source-tracks/dpdk/L7-running/learning-path/14-没有网卡怎么练vdev与软件PMD.md": "2026-12-02 00:00:00",
+  "source-tracks/dpdk/L7-running/learning-path/15-线程模型lcore绑核与远程启动.md": "2026-12-02 00:00:00",
+  "source-tracks/dpdk/L7-running/learning-path/16-发送路径tx队列与mbuf所有权.md": "2026-12-02 00:00:00"
 }
