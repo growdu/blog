@@ -875,8 +875,8 @@ gdb --args ceph-mgr -p /tmp/mgr.pid
 - **balancer 已经搬到 Python**（`src/pybind/mgr/balancer/module.py`），
   流程是 plan → optimize → show → execute 两段式，改的是 **pg-upmap**。
 
-下一章讲另一种「用更少的盘换更高冗余」的办法：纠删码。整条路线的章节顺序见
-[Ceph 源码学习之路：一张全景图](../../L1-getting-started/ceph源码学习之路.md)。
+下一章（[16 纠删码：插件、编码分片与恢复](16-纠删码.md)）
+讲另一种「用更少的盘换更高冗余」的办法：纠删码。
 
 ## 15.10 v22 对照表
 
@@ -932,5 +932,4 @@ gdb --args ceph-mgr -p /tmp/mgr.pid
   balancer 改的 pg-upmap 就叠在这一章讲的 CRUSH 结果之上
 - [14 RBD 的元数据层：特性位、快照、journal 与镜像](14-RBD特性快照与镜像.md) —
   上一章
-- [Ceph 源码学习之路：一张全景图](../../L1-getting-started/ceph源码学习之路.md) —
-  整条路线的章节顺序
+- [16 纠删码：插件、编码分片与恢复](16-纠删码.md) — 下一章

@@ -24,3 +24,4 @@ PG 怎么恢复、CRUSH 怎么放置、BlueStore 怎么落盘。
 - [13 RBD 写链路：一次块写是怎么变成一条 RADOS op 的](./learning-path/13-RBD写链路.md)
 - [14 RBD 的元数据层：特性位、快照、journal 与镜像](./learning-path/14-RBD特性快照与镜像.md)
 - [15 MGR 管理面：模块、balancer 与观测](./learning-path/15-MGR管理面.md)
+- [16 纠删码：插件、编码分片与恢复](./learning-path/16-纠删码.md)

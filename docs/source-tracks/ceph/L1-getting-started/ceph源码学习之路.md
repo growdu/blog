@@ -1,12 +1,13 @@
 ---
-description: "Ceph 是分布式存储里少见的一个全样本：三种存储形态跑在同一套 RADOS 上，无中心的元数据管理、一套 CRUSH 放置算法、一套自己实现的网络栈，全摊在同一棵代码树里。这篇是这条源码线的总入口：一张全景图、一份代码地图、一条 12 章的路线，以及该怎么在 30 万行 C++ 里读出一条链路。"
+description: "Ceph 是分布式存储里少见的一个全样本：三种存储形态跑在同一套 RADOS 上，无中心的元数据管理、一套 CRUSH 放置算法、一套自己实现的网络栈，全摊在同一棵代码树里。这篇是这条源码线的总入口：一张全景图、一份代码地图、一条 16 章的路线，以及该怎么在 30 万行 C++ 里读出一条链路。"
 ---
 
-# Ceph 源码学习之路：一张全景图 + 12 章路线
+# Ceph 源码学习之路：一张全景图 + 16 章路线
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |
-| growdu | 初稿：给出 Ceph 的角色全景、`src/` 代码地图、12 章阅读路线，以及编译、GDB、ctags/cscope 的上手方法。 | 2026-11-25 |
+| growdu | 初稿：给出 Ceph 的角色全景、`src/` 代码地图、12 章阅读路线，以及编译、GDB、ctags/cscope 的上手方法。 |
+| growdu | 扩到 16 章：补上 L5「块存储、管理面与纠删码」一站（13 RBD 写链路、14 RBD 元数据层、15 MGR 管理面、16 纠删码），路线表、验收标准与「老文章会踩空」对照表同步扩充。 | 2026-12-02 |
 
 > 本文是「Ceph 源码主线」的总入口。同系列后续：
 >
@@ -22,6 +23,10 @@ description: "Ceph 是分布式存储里少见的一个全样本：三种存储�
 > - [10 librados：客户端库那一侧](../L3-object-semantics/learning-path/10-librados客户端库那一侧.md)
 > - [11 CephFS 与 RGW：RADOS 之上加了什么](../L4-applications/learning-path/11-CephFS与RGW.md)
 > - [12 objclass / cls 与新架构](../L4-applications/learning-path/12-objclass与新架构.md)
+> - [13 RBD 写链路：一次块写是怎么变成一条 RADOS op 的](../L5-blocks-and-management/learning-path/13-RBD写链路.md)
+> - [14 RBD 的元数据层：特性位、快照、journal 与镜像](../L5-blocks-and-management/learning-path/14-RBD特性快照与镜像.md)
+> - [15 MGR 管理面：模块、balancer 与观测](../L5-blocks-and-management/learning-path/15-MGR管理面.md)
+> - [16 纠删码：插件、编码分片与恢复](../L5-blocks-and-management/learning-path/16-纠删码.md)
 
 ## 为什么先读 Ceph
 
@@ -139,7 +144,7 @@ src/
 > `bluestore` 和 `memstore`（`src/os/ObjectStore.cc`）。老文章里讲 FileStore
 > 的部分，只能当历史看。
 
-## 2. 12 章路线
+## 2. 16 章路线
 
 每一章都回答一个具体问题。**读完每一章，你都能回答它标题里的那个问题**，
 这就是这条线的判断标准。
@@ -158,13 +163,18 @@ src/
 | 10 | librados：客户端库那一侧 | 客户端 API 怎么变成 PG 定位和 OSD 操作？ | 对象语义与客户端 |
 | 11 | CephFS 与 RGW | 文件存储和对象存储分别在 RADOS 之上加了什么？ | 上层应用 |
 | 12 | objclass / cls 与新架构 | 怎么给对象加行为？seastar、crimson、blk 这些新方向在替换什么？ | 上层应用 |
+| 13 | RBD 写链路 | 一次块写是怎么变成一条 RADOS op 的？v22 的 librbd 变成什么样了？ | 块存储、管理面与纠删码 |
+| 14 | RBD 的元数据层 | 特性位分几类？快照存了什么？journal 记的是什么？ | 块存储、管理面与纠删码 |
+| 15 | MGR 管理面 | MGR 怎么跑 Python 模块？balancer 怎么算数据分布？ | 块存储、管理面与纠删码 |
+| 16 | 纠删码 | 插件体系怎么工作？PG 怎么被切成 shard？恢复代价在哪？ | 块存储、管理面与纠删码 |
 
-> 这条线分四站：**起步与全景**（这篇总览 + 02）、**架构与数据路径**（01、03–07）、
-> **对象语义与客户端**（08–10）、**上层应用**（11、12）。
+> 这条线分五站：**起步与全景**（这篇总览 + 02）、**架构与数据路径**（01、03–07）、
+> **对象语义与客户端**（08–10）、**上层应用**（11、12）、
+> **块存储、管理面与纠删码**（13–16）。
 > 每一站对应 `data/learning-path.json` 里的一条 `path_prefix` 规则 ——
 > 站不能是空的，那是 CI 会拦的事（见仓库里的 `tests/test_learning_path.py`）。
 >
-> **进度**：12 章全部写完（[01](../L2-architecture/learning-path/01-整体架构与一次写请求的完整链路.md)、
+> **进度**：16 章全部写完（[01](../L2-architecture/learning-path/01-整体架构与一次写请求的完整链路.md)、
 > [02](./learning-path/02-环境编译与代码地图.md)、
 > [03](../L2-architecture/learning-path/03-MON集群状态的产生与分发.md)、
 > [04](../L2-architecture/learning-path/04-PG状态机与恢复.md)、
@@ -175,7 +185,11 @@ src/
 > [09](../L3-object-semantics/learning-path/09-Messenger消息怎么在机器之间跑.md)、
 > [10](../L3-object-semantics/learning-path/10-librados客户端库那一侧.md)、
 > [11](../L4-applications/learning-path/11-CephFS与RGW.md)、
-> [12](../L4-applications/learning-path/12-objclass与新架构.md)）。
+> [12](../L4-applications/learning-path/12-objclass与新架构.md)、
+> [13](../L5-blocks-and-management/learning-path/13-RBD写链路.md)、
+> [14](../L5-blocks-and-management/learning-path/14-RBD特性快照与镜像.md)、
+> [15](../L5-blocks-and-management/learning-path/15-MGR管理面.md)、
+> [16](../L5-blocks-and-management/learning-path/16-纠删码.md)）。
 
 ## 3. 怎么在 Ceph 这棵树上读代码
 
@@ -298,7 +312,7 @@ gdb -p $(pgrep -f ceph-osd | head -1)
 
 ## 4. 这条线的验收标准
 
-走完 12 章，你应该能不看代码回答这几个问题：
+走完 16 章，你应该能不看代码回答这几个问题：
 
 1. 一次 `rados put` 到对象真正落在盘上，中间经过哪几个进程、哪几条消息？
 2. Ceph 的「提交」发生在哪一刻？客户端拿到 ack 时，数据在哪些副本上？
@@ -306,6 +320,10 @@ gdb -p $(pgrep -f ceph-osd | head -1)
 4. CRUSH 算出的 acting set 和 up set 有什么区别？为什么需要两个？
 5. MDS 崩溃后，CephFS 的元数据是怎么恢复的？
 6. seastar 版 Messenger 和 crimson 版 OSD 想替换掉现在的什么？
+7. 一次 RBD 块写会产生几条 RADOS op？object map 在哪？为什么？
+8. RBD 的特性位分几类？哪些是创建时定死、终身不可改的？
+9. MGR 的 active 和 standby 是什么关系？换主时发生了什么？
+10. 纠删码的 k 和 m 是什么？恢复时的读放大是多少？
 
 ## 5. 版本与参考
 
@@ -361,5 +379,16 @@ gdb -p $(pgrep -f ceph-osd | head -1)
 | omap 只有一个前缀 | **四个**：`M` / `m` / `p` / `P`，对应三种布局（`src/os/bluestore/BlueStore.cc:139-142`） |
 | 集合也有 xattr | **v22 没有这个接口**，BlueStore 回 `-EOPNOTSUPP`（`src/os/bluestore/BlueStore.cc:12555`） |
 | watch 是纯内存状态 | **一半落盘**：名单在 `object_info_t::watchers` 里，随 `OI_ATTR` xattr 落盘 |
+| librbd 的 `ImageCtx::write` / `RBDObject` / `AioRequest` / `BufferedWrite` | **都不存在了**。v22 的 librbd 重写成 `api`/`io`/`operation` 三层 |
+| RBD 走 legacy librados（`librados::Objecter`） | **走 neorados**（`neorados::RADOS::execute_` → `osdc::Objecter::mutate`） |
+| RBD 的特性位只有「开/关」两态 | **四组语义**：INCOMPATIBLE / RW_INCOMPATIBLE / MUTABLE / DISABLE_ONLY；层级、条带、分池创建时定死 |
+| RBD 快照要拷数据 | **不拷**。只改 header 的 snaps 列表 + omap 的 `snapshot_<16 位十六进制>` 键 |
+| journal 记的是数据块 | 记的是**操作事件**（20 种类型，`src/librbd/journal/Types.h:28-49`） |
+| balancer 在 `src/mgr/Balancer.cc` | **没有这个文件**。balancer 是纯 Python（`src/pybind/mgr/balancer/module.py`） |
+| MGR 模块都跑在一个线程里 | **每模块一个 OS 线程**；GIL 不可嵌套获取（`src/mgr/Gil.h:56`） |
+| MGR 主备是两个进程 | **一个进程两个状态**；换主时用 `execv` 重启自己（`src/mgr/MgrStandby.cc:439`） |
+| EC profile 是个结构体 | **是 `map<string,string>`**（`src/erasure-code/ErasureCodeInterface.h:168`） |
+| EC profile 里有 `ruleset-failure-domain` | **已退役**，改名 `crush-failure-domain`（`src/mon/OSDMonitor.cc:7954`） |
+| EC 插件都是动态加载的 .so | **isa 是内置插件**；其余走 .so，且版本必须严格等于 `CEPH_GIT_NICE_VER` |
 
 > 完整的对照表在 [01 整体架构与一次写请求的完整链路](../L2-architecture/learning-path/01-整体架构与一次写请求的完整链路.md) 的最后一节。

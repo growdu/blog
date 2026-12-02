@@ -38,6 +38,7 @@ RADOS 之上；无中心的元数据管理、一套 CRUSH 放置算法、一套�
 | 13 | [RBD 写链路：一次块写是怎么变成一条 RADOS op 的](L5-blocks-and-management/learning-path/13-RBD写链路.md) | v22 的 librbd 已经重写成三层，块写是怎么变成 RADOS op 的？ |
 | 14 | [RBD 的元数据层：特性位、快照、journal 与镜像](L5-blocks-and-management/learning-path/14-RBD特性快照与镜像.md) | 特性位分几类？快照存了什么？journal 记的是什么？ |
 | 15 | [MGR 管理面：模块、balancer 与观测](L5-blocks-and-management/learning-path/15-MGR管理面.md) | MGR 怎么跑 Python 模块？balancer 怎么算数据分布？ |
+| 16 | [纠删码：插件、编码分片与恢复](L5-blocks-and-management/learning-path/16-纠删码.md) | 插件体系怎么工作？PG 怎么被切成 shard？恢复代价在哪？ |
 
 ## 路线图
 
