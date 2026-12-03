@@ -683,7 +683,49 @@ def test_the_homepage_column_count_follows_the_card_count(tool):
     assert len(counts) > 1, "列数不随卡片数变化 —— 写死了"
 
 
-def test_the_theme_reads_the_column_count_from_a_variable():
+def test_the_homepage_panel_does_not_double_the_mount_prefix():
+    """模板里的站内链接必须是**原始路径**，前缀交给 url_for 加。
+
+    这不是假想的问题，是真踩过的：镜像站挂在 ``/blog/`` 下，
+    生成器算出来的 ``_rooted_path()`` 已经带了前缀
+    （``/blog/learning/history/``），模板再把它丢给 ``url_for``，
+    就成了 ``/blog/blog/learning/history/`` —— 404。
+    仓库里已经因为同一个原因修过一次（归档赛道链接套两层前缀）。
+
+    所以这里盯两件事：
+
+    1. 模板里 ``url_for('...')`` 的字面量路径**不带**挂载点前缀；
+    2. 模板不拿**数据里已经带前缀**的 url 去 url_for。
+    """
+    panel = HOME_PANEL.read_text(encoding="utf-8")
+    literals = re.findall(r"url_for\(\s*'([^']*)'", panel)
+    assert literals, "模板里一个 url_for 都没找到 —— 解析方式坏了"
+    for path in literals:
+        assert "/blog/" not in path, (
+            "模板里的链接 %s 已经带了挂载点前缀，再经 url_for 会套两层" % path)
+    # 数据里的 url 是生成器用 _rooted_path() 算的，镜像站上已带前缀。
+    assert "url_for(_lpHistory.url)" not in panel, (
+        "首页的历史入口用了数据里已带前缀的 url —— 镜像站上会变成 "
+        "/blog/blog/learning/history/，404")
+    assert "url_for(_lpData.url)" not in panel, (
+        "首页用了数据里已带前缀的 url —— 镜像站上会套两层前缀")
+
+
+def test_the_history_page_links_use_the_same_prefix_convention():
+    """历史页里的赛道链接与总览页的历史入口必须指向同一个地址。
+
+    两处都用生成器的 ``_rooted_path()``（Markdown 链接不经 url_for），
+    所以前缀只加一次。这条守卫盯的是「前缀不会被套两层」。
+    """
+    rules = json.loads(RULES_FILE.read_text(encoding="utf-8"))
+    history_id = (rules.get("history") or {}).get("id", "history")
+    expected = site_root.rooted_path("/learning/%s/" % history_id)
+    assert expected.endswith("/learning/%s/" % history_id), (
+        "历史页的地址形状不对：%s" % expected)
+    assert expected.count("/blog/") <= 1, "前缀套了两层：%s" % expected
+
+
+
     """样式表不许写死列数 —— 它读的是模板给的 ``--lane-columns``。"""
     css = (REPO_ROOT / "themes" / "matery" / "source" / "css" / "tech.css").read_text(
         encoding="utf-8")

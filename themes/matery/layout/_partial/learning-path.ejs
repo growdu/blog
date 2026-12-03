@@ -97,7 +97,13 @@
         （按学科看 / 按顺序走），再塞第三个会把副标题挤成省略号。 %>
     <% if (_lpHistory) { %>
     <p class="learning-path__history">
-      <a href="<%- url_for(_lpHistory.url) %>">
+      <%# 这里必须给 url_for 一个**不带挂载点前缀**的原始路径。
+          数据里的 history.url 是生成器用 _rooted_path() 算的，
+          镜像站上它已经是「/blog/learning/history/」——
+          再丢给 url_for 加一次前缀，就成了「/blog/blog/learning/history/」，
+          404。赛道卡片那几行用的是原始路径（'/learning/' + track.id），
+          这里跟它们保持一致。 %>
+      <a href="<%- url_for('/learning/' + _lpHistory.id + '/') %>">
         历史学习路径<i class="fas fa-arrow-right"></i>
       </a>
       <span class="learning-path__history-note">
