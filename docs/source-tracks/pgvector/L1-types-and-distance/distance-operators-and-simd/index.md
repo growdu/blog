@@ -1,5 +1,5 @@
 ---
-description: "pgvector 的距离算子有三层实现：朴素的 C 循环、编译器自动向量化、以及 AVX-512 / F16C / SVE 的手工 SIMD。本文拆开 vecutils、halfutils、bitutils、sparseutils 四组代码，讲清四种度量的数学定义、target_clones 与函数指针两种分派机制的差别、AVX-512 路径必须靠 CPUID 手工检测的原因，以及稀疏向量那个 O(n+m) 双指针归并。"
+description: "pgvector 的四种距离算子是怎么算出来的？本文拆开 L2、负内积、余弦与 L1 的数学定义，稠密 float4 与稀疏两套实现，target_clones 与函数指针两套 SIMD 分派，以及 AVX-512 怎么手工查 CPUID 判断 OSXSAVE 与 XCR0。"
 ---
 # 距离算子与 SIMD 分派：L2、内积、余弦与 L1 是怎么算出来的
 

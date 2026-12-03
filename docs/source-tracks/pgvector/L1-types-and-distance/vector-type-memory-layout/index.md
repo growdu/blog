@@ -1,5 +1,5 @@
 ---
-description: "pgvector 的四种向量类型不是同一套东西换了个名字：vector 是 varlena 加 float4 数组，halfvec 的元素宽度减半，bit 直接借用 PostgreSQL 的 VarBit，sparsevec 把索引和值拆成两段。本文逐字节拆开这四种布局，讲清 varlena 头、维度上限、稀疏向量的指针算术，以及每种类型在类型契约上各自能做什么、不能做什么。"
+description: "pgvector 的四种向量类型各自躺在什么字节上？本文拆开 vector / halfvec / bit / sparsevec 的内存布局：varlena 头怎么算、offsetof 与 add_size 的尺寸公式、half 的三条编译期路径、bit 复用 VarBit 的大端位序。"
 ---
 # 四种向量类型的内存布局：vector、halfvec、bit 与 sparsevec
 

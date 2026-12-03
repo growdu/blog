@@ -1,5 +1,5 @@
 ---
-description: "pgvector 怎么把自己接进 PostgreSQL 的索引体系？靠 hnswhandler 与 ivfflathandler 两个函数返回的 IndexAmRoutine 结构体。本文讲清这份结构体里几十个标志位各是什么意思、为什么 ANN 索引必须 amcanorderbyop 而 amcanorder 为假、opclass 的合法性怎么由 amvalidate 检查，以及两个索引各自的 GUC 参数（hnsw.ef_search / ivfflat.probes）与成本估算公式。"
+description: "pgvector 怎么把自己挂进 PostgreSQL 的索引框架？本文拆开 IndexAmRoutine 的每个标志位、amcanorderbyop 与 amcanorder 的区别、amvalidate 的签名与 opclass 校验、成本估算里那个硬编码的 0.55。"
 ---
 # 索引访问方法：hnswhandler 与 ivfflathandler 怎么把 ANN 索引接进 PostgreSQL
 

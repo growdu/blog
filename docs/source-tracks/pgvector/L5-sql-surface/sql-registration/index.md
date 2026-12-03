@@ -1,5 +1,5 @@
 ---
-description: "pgvector 往 PostgreSQL 里到底注册了什么？本文按 sql/vector.sql 的 1217 行逐层拆开：三个新类型（外加借用的内置 bit 类型）、I/O 五件套与 typmod 怎么承载 vector(3) 的维度、40 个算子里公共函数与私有实现的命名约定、24 个 operator class 与它们的 FUNCTION 编号、两句 CREATE ACCESS METHOD、23 个 cast 的 IMPLICIT 与 ASSIGNMENT 分工，以及 avg/sum 聚合为什么带 COMBINEFUNC。"
+description: "pgvector 往 PostgreSQL 里到底注册了什么？本文按 sql/vector.sql 逐层拆开：三个新类型与 I/O 五件套、typmod 怎么承载 vector(3)、40 个算子的命名约定、24 个 operator class 与 FUNCTION 编号。"
 ---
 
 # SQL 表面：pgvector 往数据库里注册了什么

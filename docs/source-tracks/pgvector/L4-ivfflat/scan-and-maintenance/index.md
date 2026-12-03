@@ -1,5 +1,5 @@
 ---
-description: "IVFFlat 索引在 pgvector 里怎么被扫、怎么被写、怎么被 vacuum 收拾？本文拆开 probes 与 max_probes 的区别、GetScanLists 怎么用配对堆挑出最近的质心、read stream 怎么把列表页连成顺序读、二叉堆装不下时怎么切换到 tuplesort、迭代扫描为什么是「宽松有序」、插入时 FindInsertPage 为什么要扫全部列表页，以及 vacuum 的 LockBufferForCleanup 与 insertPage 回退保护。"
+description: "IVFFlat 索引在 pgvector 里怎么被扫、怎么被写、怎么被 vacuum 收拾？本文拆开 probes 与 max_probes 的区别、配对堆怎么挑出最近的质心、read stream 怎么顺序读、二叉堆装不下时怎么切 tuplesort、迭代扫描为什么宽松有序。"
 ---
 
 # IVFFlat 的扫描与维护：probes、迭代扫描、插入与 vacuum

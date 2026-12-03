@@ -1,5 +1,5 @@
 ---
-description: "IVFFlat 索引在 pgvector 里是怎么建出来的？本文拆开倒排文件的磁盘形状（元页 / 列表页 / 条目页链）、构建的三个阶段（k-means / 分配 / 装载）、ANALYZE 同款采样、k-means++ 初始化、Elkan 三角不等式加速、k-means 用的距离函数与查询用的不是同一个、归一化的两条路径，以及 tuplesort 怎么把向量按列表聚成块。"
+description: "IVFFlat 索引在 pgvector 里是怎么建出来的？本文拆开倒排文件的磁盘形状（元页 / 列表页 / 条目页链）、构建的三个阶段、ANALYZE 同款采样、k-means++ 初始化、Elkan 三角不等式加速，以及 k-means 用的距离函数与查询用的不是同一个。"
 ---
 
 # IVFFlat 的构建：采样、k-means 选质心与列表分配

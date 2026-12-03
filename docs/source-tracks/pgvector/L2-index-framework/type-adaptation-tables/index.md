@@ -1,5 +1,5 @@
 ---
-description: "HNSW 与 IVFFlat 怎么接受四种不同的向量类型？答案在两张表里：HnswTypeInfo 与 IvfflatTypeInfo。这两张表把「怎么取维度、怎么归一化、怎么检查值、中心点怎么更新」抽象成一组函数指针，索引算法本身因此完全不知道自己在处理 vector 还是 bit。本文拆开这两张表的每个字段，讲清它们怎么被 SQL 层的 support function 选中，以及归一化标志为什么决定了余弦距离能不能用。"
+description: "两种 ANN 索引怎么接住四种向量类型？本文拆开 HnswTypeInfo 与 IvfflatTypeInfo 两张适配表的每个字段：maxDimensions 的字节预算、归一化路径、updateCenter 与 sumCenter 的互逆关系，以及默认 opclass 怎么选表。"
 ---
 # 类型适配表：HnswTypeInfo 与 IvfflatTypeInfo 怎么把四种类型接进索引
 
