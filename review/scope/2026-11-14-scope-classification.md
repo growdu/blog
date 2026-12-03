@@ -7,7 +7,9 @@
 全树 719 → 720 篇，桶 5 技术文章 490 → 491 篇，warn 与 DEP-00 两列仍不变；
 同日重刷「逐赛道分布」表的 warn / DEP-00 两列——这两列自 FIG-01/FIG-02 图示规则加入后就没再全量重算过，
 数值停在旧树上，按它排的审校队列已经不准了）
-- 依据：`tools/review-check.py` 对 `docs/` 全树（720 篇）跑出的信号，加逐篇读原文的判断
+- 2026-12-03 新增 pgvector（pgvector 源码内核）赛道：L1 类型与距离两章、L2 索引骨架与类型适配两章、L3 HNSW 分层图两章；
+全树 727 → 730 篇，桶 1 非内容 128 → 129 篇（多的是三个阶段目录页），桶 5 技术文章 495 → 497 篇，warn 与 DEP-00 两列不变
+- 依据：`tools/review-check.py` 对 `docs/` 全树（730 篇）跑出的信号，加逐篇读原文的判断
 - 目的：把审校范围从「四支柱 282 篇」扩到全树之前，先把**不面向读者的技术文章**筛掉，
   免得把站点目录页、内部工作文档、命令速查表也按技术深度五要素去审。
 
@@ -15,13 +17,13 @@
 
 | 桶 | 含义 | 篇数 | 技术深度五要素 |
 | --- | --- | --- | --- |
-| 1 非内容 | 根本不面向读者：站点目录页、代码仓库说明、内部工作文档、外链指北、只有标题的未成稿 | 128 | 不审 |
+| 1 非内容 | 根本不面向读者：站点目录页、代码仓库说明、内部工作文档、外链指北、只有标题的未成稿 | 129 | 不审 |
 | 2 速查/清单/操作类 | 面向读者，但形态是命令表、步骤、清单，没有成篇解释 | 49 | 不适用 |
 | 3 非技术内容 | 面向读者，但写的是生活、备考、内部规范 | 38 | 不适用 |
 | 4 转载内容 | 标了来源、署名他人的转载稿 | 17 | 不按原创稿审改 |
-| 5 技术文章 | 面向读者的技术解释 | 495 | **审** |
+| 5 技术文章 | 面向读者的技术解释 | 497 | **审** |
 
-**审校工作面 = 495 篇**（桶 5）。桶 2、3 面向读者但不是技术文章，
+**审校工作面 = 497 篇**（桶 5）。桶 2、3 面向读者但不是技术文章，
 可选做表达与结构审，不套五要素；桶 1 不审；桶 4 是转载稿，
 怎么处理（保留标注 / 删除 / 重写）是站长的决定。
 
@@ -67,19 +69,19 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 | linux | 71 | 14 | 7 | 0 | 0 | 50 | 46 | 32 |
 | linux-kernel | 10 | 4 | 0 | 0 | 0 | 6 | 10 | 3 |
 | llm-dev | 35 | 9 | 0 | 0 | 0 | 26 | 16 | 6 |
-| pgvector | 7 | 3 | 0 | 0 | 0 | 4 | 0 | 0 |
+| pgvector | 10 | 4 | 0 | 0 | 0 | 6 | 0 | 0 |
 | platform-meta | 15 | 7 | 0 | 0 | 0 | 8 | 7 | 7 |
 | postgresql | 216 | 14 | 8 | 0 | 0 | 194 | 173 | 30 |
-| **合计** | **727** | **128** | **49** | **38** | **17** | **495** | **529** | **219** |
+| **合计** | **730** | **129** | **49** | **38** | **17** | **497** | **529** | **219** |
 
 ## 排除清单
 
 下面四桶逐篇列出。契约测试守着两件事：清单里的路径不许悬空；审校记录的原文不许落在清单里。
 
-### 桶 1 非内容（128 篇）
+### 桶 1 非内容（129 篇）
 
 
-#### 站点目录页（83 篇）
+#### 站点目录页（84 篇）
 
 - `docs/source-tracks/_index.md`
 - `docs/source-tracks/ai-tools/L1-concepts/_index.md`
@@ -147,6 +149,7 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 - `docs/source-tracks/llm-dev/_index.md`
 - `docs/source-tracks/pgvector/L1-types-and-distance/_index.md`
 - `docs/source-tracks/pgvector/L2-index-framework/_index.md`
+- `docs/source-tracks/pgvector/L3-hnsw/_index.md`
 - `docs/source-tracks/pgvector/_index.md`
 - `docs/source-tracks/platform-meta/L1-platform-overview/_index.md`
 - `docs/source-tracks/platform-meta/L2-content-model/_index.md`

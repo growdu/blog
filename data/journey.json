@@ -123,7 +123,8 @@
         "ceph/L4",
         "ceph/L5",
         "pgvector/L1",
-        "pgvector/L2"
+        "pgvector/L2",
+        "pgvector/L3"
       ],
       "first_read": [
         {
