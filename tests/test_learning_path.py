@@ -683,6 +683,39 @@ def test_the_homepage_column_count_follows_the_card_count(tool):
     assert len(counts) > 1, "列数不随卡片数变化 —— 写死了"
 
 
+def test_the_generated_data_covers_every_article_for_the_archive_lookup(tool, rules,
+                                                                      classified):
+    """归档页的反查表要覆盖**每一篇**文章 —— 当前赛道与历史赛道都得在。
+
+    归档页靠 ``learning.json`` 反查「文章 → 赛道/阶段」：查得到，卡片上
+    才有赛道链接（→ ``/learning/<赛道>/``）、阶段文字和按赛道上色。
+    查不到，那篇文章在归档页上就三样都没有 —— 而站上一半的文章属于
+    历史赛道。
+
+    这条守卫盯的是**覆盖率**：``tracks`` 与 ``history.tracks`` 合起来
+    必须覆盖全站每一篇。2026-12-03 分层时，``tracks`` 一下子少了一半，
+    而当时的守卫只查「模板读了 learning.json」，查不出覆盖率 ——
+    545 篇历史文章会悄悄失去赛道标签。
+    """
+    tracks, _ = classified
+    data = tool.build_data(tracks, sum(t["count"] for t in tracks),
+                           rules.get("history"))
+
+    covered = set()
+    for entry in list(data["tracks"]) + list(data["history"]["tracks"]):
+        for stage in entry["stages"]:
+            for post in stage["posts"]:
+                covered.add(post["url"])
+
+    expected = {p["url"] for t in tracks for s in t["stages"] for p in s["posts"]}
+    missing = expected - covered
+    assert not missing, (
+        "这些文章在归档页的反查表里查不到（没有赛道链接也没有配色）：\n"
+        + "\n".join("  " + url for url in sorted(missing)[:20]))
+    assert len(covered) == len(expected), (
+        "反查表覆盖了 %d 篇，全站有 %d 篇" % (len(covered), len(expected)))
+
+
 def test_the_homepage_panel_does_not_double_the_mount_prefix():
     """模板里的站内链接必须是**原始路径**，前缀交给 url_for 加。
 
@@ -704,11 +737,15 @@ def test_the_homepage_panel_does_not_double_the_mount_prefix():
         assert "/blog/" not in path, (
             "模板里的链接 %s 已经带了挂载点前缀，再经 url_for 会套两层" % path)
     # 数据里的 url 是生成器用 _rooted_path() 算的，镜像站上已带前缀。
-    assert "url_for(_lpHistory.url)" not in panel, (
-        "首页的历史入口用了数据里已带前缀的 url —— 镜像站上会变成 "
-        "/blog/blog/learning/history/，404")
-    assert "url_for(_lpData.url)" not in panel, (
-        "首页用了数据里已带前缀的 url —— 镜像站上会套两层前缀")
+    # 任何拿它去 url_for 的写法（_lpHistory.url、_lpData.history.url…）
+    # 都会套两层 —— 这里按「参数里有 .url 就报错」来拦，不挑写法。
+    calls = re.findall(r"url_for\(([^)]*)\)", panel)
+    assert calls, "模板里一个 url_for 都没找到 —— 解析方式坏了"
+    for argument in calls:
+        assert ".url" not in argument, (
+            "模板里 url_for(%s) 拿的是数据里的 url —— 那是生成器用 "
+            "_rooted_path() 算的，镜像站上已经带前缀，再 url_for 会套两层"
+            % argument.strip())
 
 
 def test_the_history_page_links_use_the_same_prefix_convention():

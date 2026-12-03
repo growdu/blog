@@ -56,20 +56,26 @@
      */
     var _lpData = (site.data && site.data.learning) || null;
     var _lpByUrl = {};
-    if (_lpData && _lpData.tracks) {
-        _lpData.tracks.forEach(function (track) {
-            (track.stages || []).forEach(function (stage) {
-                (stage.posts || []).forEach(function (p) {
-                    _lpByUrl[p.url] = {
-                        trackId: track.id,
-                        trackTitle: track.title,
-                        stageId: stage.id,
-                        stageTitle: stage.title
-                    };
-                });
+    /* 反查表要覆盖**全部**赛道：2026-12-03 起 learning.json 的 tracks
+       只放当前在更新的那几条，历史的那七条在 history.tracks 里。
+       两边都得进这张表 —— 少一半，那半数的文章在归档页上就没有赛道链接、
+       也没有按赛道上色（而归档页上的文章有一半是历史赛道的）。
+       两层的条目同形，所以直接拼起来遍历。 */
+    var _lpAllTracks = _lpData
+      ? (_lpData.tracks || []).concat((((_lpData.history || {}).tracks) || []))
+      : [];
+    _lpAllTracks.forEach(function (track) {
+        (track.stages || []).forEach(function (stage) {
+            (stage.posts || []).forEach(function (p) {
+                _lpByUrl[p.url] = {
+                    trackId: track.id,
+                    trackTitle: track.title,
+                    stageId: stage.id,
+                    stageTitle: stage.title
+                };
             });
         });
-    }
+    });
 
     // post feature image.
     var featureimg = url_for('/medias/featureimages/0.jpg');

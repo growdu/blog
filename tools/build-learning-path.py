@@ -549,12 +549,11 @@ def build_data(tracks: list[dict], total: int, history_meta: dict | None = None)
             "count": sum(t["count"] for t in archived),
             "stage_count": sum(len(t["stages"]) for t in archived),
             "url": _rooted_path("/learning/history/"),
-            "tracks": [{
-                "id": t["id"], "title": t["title"], "icon": t["icon"],
-                "summary": t["summary"], "count": t["count"],
-                "stage_count": len(t["stages"]),
-                "url": _rooted_path("/learning/%s/" % t["id"]),
-            } for t in archived],
+            # 历史赛道的条目与当前赛道**同形**（阶段与文章清单都在）。
+            # 归档页靠这份数据反查「文章 → 赛道/阶段」—— 只给摘要的话，
+            # 那 545 篇历史文章在归档页上就没有赛道链接、也没有配色了。
+            "tracks": [dict(_track_data(t), stage_count=len(t["stages"]))
+                       for t in archived],
         }
     return data
 
