@@ -17,7 +17,12 @@
 
 <%
     var isTocEnable = theme.toc.enable && String(page.toc) !== 'false';
-    var containerClass = isTocEnable ? 'post-container' : 'container';
+    /* 有目录：文档占 70%，目录住右边那 15%。
+       没目录：文档一样占 70%，左右各留 15% —— 目录在不在，
+       文档的宽度和位置都不变。 */
+    var containerClass = isTocEnable
+        ? 'post-container post-container-toc'
+        : 'container post-container post-container-single';
 %>
 
 <main class="<%- containerClass %> content">

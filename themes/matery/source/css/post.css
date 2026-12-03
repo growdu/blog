@@ -87,3 +87,96 @@
     line-height: 48px;
     font-size: 1.4rem;
 }
+
+/* === 文章页版式：文档占 70%，两侧各留 15% =========================
+   之前文章被容器上限卡在屏幕中间（post-container 最多 1250px），
+   1920 的屏上两侧各空出 300 多像素，文档本身只有不到一半宽。
+
+   现在改成按视口算：文档固定占 70%，左边 15%、右边 15%。
+   目录住在右边那 15% 里 —— 目录在不在、两边出现什么，
+   文档的宽度和位置都不变（这是这次改动的全部要求）。
+
+   只在桌面端（≥993px）生效：平板与手机本来就占满，留白不多。
+   ==================================================================== */
+@media only screen and (min-width: 993px) {
+    /* 容器铺满：百分比要落在视口上，不能落在容器上。 */
+    body .post-container-toc {
+        width: 100%;
+        max-width: none;
+        margin: 0;
+    }
+
+    /* 行自带 -0.75rem 负边距，铺满后会溢出视口，这里归零 ——
+       位置改由列自己控制。 */
+    body .post-container > .row {
+        display: flex;
+        align-items: flex-start;
+        margin-left: 0;
+        margin-right: 0;
+    }
+
+    /* 文档：从 15% 开始，宽 70%。 */
+    body .post-container > .row > #main-content {
+        flex: 0 0 70%;
+        width: 70%;
+        margin-left: 15%;
+        margin-right: 0;
+        padding-left: 0;
+        padding-right: 0;
+    }
+
+    /* 目录：右边剩下的那 15%。 */
+    body .post-container > .row > #toc-aside {
+        flex: 0 0 15%;
+        width: 15%;
+        margin-left: 0;
+        margin-right: 0;
+        padding-left: 0;
+        padding-right: 10px;
+    }
+
+    /* 文章卡片本来在 1418px 以上会被内缩 0.75rem（给阴影留地方），
+       这里归零 —— 文档要正好占 70%，不差这 22px。 */
+    body .post-container #artDetail {
+        padding-left: 0;
+        padding-right: 0;
+    }
+
+    /* 目录卡片跟着栏宽走，宽屏上不超过原来的 345px。 */
+    body .post-container .toc-widget {
+        width: 100%;
+        max-width: 345px;
+        padding-left: 0;
+    }
+
+    /* 长目录：一屏放不下时，目录内部自己滚 —— 固定之后下半截
+       否则永远看不到（这个站上几十个条目的长文不少）。 */
+    body .post-container #toc-content {
+        max-height: calc(100vh - 220px);
+    }
+
+    /* 没有目录的文章：文档同样占 70%，左右各 15%。 */
+    body .post-container-single {
+        width: 70%;
+        max-width: none;
+        margin-left: auto;
+        margin-right: auto;
+    }
+
+    /* 右边那 15% 归目录了 —— 悬浮按钮（评论/收藏、目录开关、回顶部）
+       挪到左边那 15% 的空白里，不然会压在目录条目上。 */
+    body.post-page .post-actions {
+        right: auto;
+        left: 20px;
+    }
+
+    body.post-page #floating-toc-btn {
+        right: auto;
+        left: 15px;
+    }
+
+    body.post-page .top-scroll {
+        right: auto;
+        left: 15px;
+    }
+}
