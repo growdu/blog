@@ -110,8 +110,8 @@
     {
       "id": "p5",
       "title": "深水区",
-      "goal": "进到最厚的那块：逻辑复制怎么把 WAL 变成一条可订阅的变更流，解码、重组、Apply、并行四条线各干什么；再加上 Linux 与 Ceph 的源码专项。",
-      "can_do": "说清一个逻辑复制 worker 的完整生命周期、一次 DDL 怎么在变更流里走完，也能讲出 Linux 里一次系统调用、Ceph 里一次写请求各自经过哪些层。",
+      "goal": "进到最厚的那块：逻辑复制怎么把 WAL 变成一条可订阅的变更流，解码、重组、Apply、并行四条线各干什么；再加上 Linux、Ceph 与 pgvector 的源码专项。",
+      "can_do": "说清一个逻辑复制 worker 的完整生命周期、一次 DDL 怎么在变更流里走完，也能讲出 Linux 里一次系统调用、Ceph 里一次写请求、pgvector 里一次距离计算各自经过哪些层。",
       "stages": [
         "postgresql/L7",
         "linux-kernel/L1",
@@ -121,7 +121,8 @@
         "ceph/L2",
         "ceph/L3",
         "ceph/L4",
-        "ceph/L5"
+        "ceph/L5",
+        "pgvector/L1"
       ],
       "first_read": [
         {
