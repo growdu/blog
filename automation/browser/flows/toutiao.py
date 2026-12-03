@@ -36,9 +36,9 @@ __all__ = [
     "inject_images",
 ]
 
-#: 选择器表的默认位置：browser/selectors/toutiao.json。
-#: parents[2]——本文件在 browser/browser/flows/ 下，
-#: parents[0]=flows、parents[1]=browser 包、parents[2]=browser/ 顶层目录。
+#: 选择器表的默认位置：automation/selectors/toutiao.json。
+#: parents[2]——本文件在 automation/browser/flows/ 下，
+#: parents[0]=flows、parents[1]=browser 包、parents[2]=automation/ 顶层目录。
 DEFAULT_SELECTORS_PATH = Path(__file__).resolve().parents[2] / "selectors" / "toutiao.json"
 
 #: 正文里的占位符段落：``<p style="...">【图1】</p>``。
@@ -258,7 +258,7 @@ def build_publish_payload(
 
 @dataclass
 class ToutiaoConfig:
-    """接口表 + 行为开关（读自 browser/selectors/toutiao.json）。"""
+    """接口表 + 行为开关（读自 automation/selectors/toutiao.json）。"""
 
     origin: str = "https://mp.toutiao.com"
     entry_url: str = "https://mp.toutiao.com/profile_v4/manage/draft"
@@ -275,7 +275,7 @@ class ToutiaoConfig:
         if not target.is_file():
             raise ToutiaoError(
                 f"接口表不存在：{target}\n"
-                "照着 browser/selectors/channels.json 的样子补一张。"
+                "照着 automation/selectors/channels.json 的样子补一张。"
             )
         try:
             raw = json.loads(target.read_text(encoding="utf-8"))

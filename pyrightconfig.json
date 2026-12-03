@@ -5,7 +5,7 @@
     "toutiao",
     "channels",
     "bilibili",
-    "browser",
+    "automation",
     "aiv/pipeline"
   ],
   "venvPath": ".",

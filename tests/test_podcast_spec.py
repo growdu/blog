@@ -159,7 +159,7 @@ PLANNED_PATHS = {
 # 否则 `publishkit/episode.py`（模块记法）、`/feed.xml`（站点 URL）、
 # `:year/:month/:day/:title/`（permalink 模板）都会被误判。
 REPO_TOP_DIRS = {
-    "aiv", "bilibili", "browser", "channels", "docs", "douyin",
+    "aiv", "automation", "bilibili", "channels", "docs", "douyin",
     "public", "publish", "review", "scripts", "source", "tests",
     "themes", "tools", "toutiao", "weixin",
 }

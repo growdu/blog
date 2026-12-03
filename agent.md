@@ -29,7 +29,7 @@
 | `aiv/` | 视频生产线：规范、契约、渲染引擎、审校 | 代码 + 规则 | 文案与数字进契约，版式常量留代码 |
 | `publish/` | 发布契约层、能力声明、调度、outbox | 规则 + 状态 | 不认识任何平台 |
 | `weixin/` `toutiao/` `channels/` `bilibili/` | 平台 adapter | 代码 | 只认 TOML 与 manifest JSON |
-| `browser/` | 发布执行器：浏览器自动投稿（选择器 + 流程） | 代码 | 「填表」与「发表」分成两步，见 §4 |
+| `automation/` | 发布执行器：浏览器自动投稿（Python 包名 `browser`，选择器 + 流程） | 代码 | 「填表」与「发表」分成两步，见 §4 |
 | `review/`、`aiv/review/` | 审校规则、一期一条记录、抽帧清单 | 规则 + 记录 | 审校结论落在这里 |
 | `internal/legacy-index/` | 旧分类树的归档 | 归档 | 不是新内容，别往里加东西 |
 | `tests/` | 根级站点契约测试（进 `site-guard.yml`） | 守卫 | 改了结构要跑 |
@@ -154,6 +154,7 @@ python3 weixin/tools/prune-drafts.py                # 清过短 / 重复 / 已�
 浏览器投稿（发布执行器）：
 
 ```bash
+cd automation && \
 python3 -m browser.cli doctor          # 这台机器能不能跑浏览器投稿
 python3 -m browser.cli probe           # 打开视频号助手，扫码，dump 页面结构
 python3 -m browser.cli prepare <EP>    # 上传 + 填表 + 截图，**不发表**

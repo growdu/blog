@@ -18,7 +18,7 @@ class BrowserUnavailable(RuntimeError):
 
 INSTALL_HINT = (
     "装它：\n"
-    "  pip install -r browser/requirements.txt\n"
+    "  pip install -r automation/requirements.txt\n"
     "  python3 -m playwright install chromium        # 下载浏览器\n"
     "  python3 -m playwright install --with-deps chromium   # Linux 上还要补系统依赖（要 root）"
 )

@@ -19,7 +19,7 @@ from pathlib import Path
 
 from browser import pw
 
-# 默认放在包目录旁边的 profile/，由 browser/.gitignore 挡掉。
+# 默认放在包目录旁边的 profile/，由 automation/.gitignore 挡掉。
 DEFAULT_PROFILE_DIR = Path(__file__).resolve().parents[1] / "profile"
 
 # 换机器、换用户时可以指到别处（Linux 上更常见的做法是放 ~/.config/blog-browser）。

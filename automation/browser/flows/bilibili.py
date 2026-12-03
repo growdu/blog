@@ -5,7 +5,7 @@
 创作中心里，随时能改、随时能删。本流程的目标就是后者。
 
 **页面结构不是猜的。** 2026-11-13 用真实账号（growdu）实测过投稿页，
-选择器表放在 `browser/selectors/bilibili.json`——**数据，不是代码**——
+选择器表放在 `automation/selectors/bilibili.json`——**数据，不是代码**——
 页面改版时改 JSON，不用改 Python。
 
 **实测拿到的几条平台规则**（都写进了代码，不是写在注释里）：
@@ -41,9 +41,9 @@ from pathlib import Path
 from browser.driver import ActionError, PageDriver
 from browser.plan import BilibiliPlan
 
-# 选择器表的默认位置：browser/selectors/bilibili.json。
-# 注意是 parents[2]——本文件在 browser/browser/flows/ 下，
-# parents[0]=flows、parents[1]=browser 包、parents[2]=browser/ 顶层目录。
+# 选择器表的默认位置：automation/selectors/bilibili.json。
+# 注意是 parents[2]——本文件在 automation/browser/flows/ 下，
+# parents[0]=flows、parents[1]=browser 包、parents[2]=automation/ 顶层目录。
 DEFAULT_SELECTORS_PATH = Path(__file__).resolve().parents[2] / "selectors" / "bilibili.json"
 
 # B站 的字数限制（数字来自 publish/capabilities/bilibili.toml 的 [limits]，
@@ -121,7 +121,7 @@ class BilibiliConfig:
             raise FlowError(
                 f"选择器表里没有 {group}.{key}。\n"
                 "跑 `python3 -m browser.cli probe-bilibili` 看页面结构，把候选选择器填进 "
-                "browser/selectors/bilibili.json。"
+                "automation/selectors/bilibili.json。"
             )
         return list(values)
 

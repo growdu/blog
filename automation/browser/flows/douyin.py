@@ -44,7 +44,7 @@ __all__ = [
     "public_url",
 ]
 
-#: 选择器表的默认位置：browser/selectors/douyin.json。
+#: 选择器表的默认位置：automation/selectors/douyin.json。
 DEFAULT_SELECTORS_PATH = Path(__file__).resolve().parents[2] / "selectors" / "douyin.json"
 
 #: 作品状态关键词（内容管理列表里每条作品后面的那个状态）。
@@ -66,7 +66,7 @@ class DouyinError(RuntimeError):
 
 @dataclass
 class DouyinConfig:
-    """接口表 + 行为开关（读自 browser/selectors/douyin.json）。"""
+    """接口表 + 行为开关（读自 automation/selectors/douyin.json）。"""
 
     origin: str = "https://creator.douyin.com"
     upload_path: str = "/creator-micro/content/upload"

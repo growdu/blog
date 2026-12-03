@@ -2353,19 +2353,19 @@
       "form": "postid"
     },
     {
-      "file": "browser/browser/plan.py",
+      "file": "automation/browser/plan.py",
       "form": "cid"
     },
     {
-      "file": "browser/browser/plan.py",
+      "file": "automation/browser/plan.py",
       "form": "docs"
     },
     {
-      "file": "browser/browser/plan.py",
+      "file": "automation/browser/plan.py",
       "form": "flat"
     },
     {
-      "file": "browser/browser/plan.py",
+      "file": "automation/browser/plan.py",
       "form": "postid"
     },
     {

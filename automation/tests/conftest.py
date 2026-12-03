@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-BROWSER_ROOT = REPO_ROOT / "browser"
+BROWSER_ROOT = REPO_ROOT / "automation"
 if str(BROWSER_ROOT) not in sys.path:
     sys.path.insert(0, str(BROWSER_ROOT))
 

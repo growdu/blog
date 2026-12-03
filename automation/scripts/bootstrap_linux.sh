@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # 在一台干净的 Linux 机器上装齐「浏览器投稿」要的东西。
 #
-#   sudo bash browser/scripts/bootstrap_linux.sh
+#   sudo bash automation/scripts/bootstrap_linux.sh
 #
 # 装完先自检：
 #
-#   cd browser && python3 -m browser.cli doctor
+#   cd automation && python3 -m browser.cli doctor
 #
 # 装的是：
 #   * 系统工具：python3 + pip、make（可选）、xvfb（纯服务器上跑无头时用）
@@ -84,15 +84,15 @@ cat <<'EOF'
 装完了。下一步：
 
   # 1. 扫码登录（在有显示器的机器上，或用 xvfb-run）
-  cd browser && python3 -m browser.cli probe
+  cd automation && python3 -m browser.cli probe
 
-  # 2. 照着探出来的结构填 browser/selectors/channels.json
+  # 2. 照着探出来的结构填 automation/selectors/channels.json
 
   # 3. 填表（不发表）
-  cd browser && python3 -m browser.cli prepare row-lock
+  cd automation && python3 -m browser.cli prepare row-lock
 
   # 4. 发表
-  cd browser && python3 -m browser.cli submit row-lock
+  cd automation && python3 -m browser.cli submit row-lock
 
 纯服务器（没有显示器）上用 xvfb-run 包一层：
 

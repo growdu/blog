@@ -54,6 +54,11 @@
                   weixin/        toutiao/    channels/    bilibili/
                   （公众号）      （头条号）   （视频号）     （B 站）
                   各自一套 adapter：切片 → 清单 → 出包/API → 人工/自动发布
+                                          │
+                                          ▼
+                                    automation/（发布执行器）
+                                    用 Playwright 驱动真实 Chromium，
+                                    把发布包填进平台后台
 ```
 
 ### 三条产线的分工
@@ -79,6 +84,7 @@
 | **审核层** | `review/`、`aiv/review/` | 审校规则、一期一条记录、抽帧清单 | 只读 `docs/`、`aiv/` 的契约与产物 |
 | **发布契约层** | `publish/publishkit/` | 内容契约 / 能力模型 / manifest / 调度 | **不认识任何平台** |
 | **平台适配层** | `weixin/` `toutiao/` `channels/` `bilibili/` | 平台切片、渲染、出包、发布、状态 | 只认 TOML 与 manifest JSON |
+| **发布执行层** | `automation/` | 用 Playwright 驱动真实 Chromium，把发布包填进平台后台 | 只认 manifest JSON，**不 import 任何 adapter** |
 
 **依赖方向是单向的**：平台层不 import 契约层，契约层不 import 平台层。
 两边唯一的接缝是**同一份 `capabilities/*.toml`** 与**同一份 manifest JSON**。

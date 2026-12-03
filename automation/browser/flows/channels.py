@@ -1,7 +1,7 @@
 """视频号（微信）发布流程。
 
 **页面结构不是猜的。** 2026-11-13 用真实账号（growdu）探过视频号助手的投稿页，
-选择器表放在 `browser/selectors/channels.json`——**数据，不是代码**——
+选择器表放在 `automation/selectors/channels.json`——**数据，不是代码**——
 页面改版时改 JSON，不用改 Python。
 
 **流程分两段，是故意的。**
@@ -38,9 +38,9 @@ from pathlib import Path
 from browser.driver import ActionError, PageDriver
 from browser.plan import PublishPlan
 
-# 选择器表的默认位置：browser/selectors/channels.json。
-# 注意是 parents[2]——本文件在 browser/browser/flows/ 下，
-# parents[0]=flows、parents[1]=browser 包、parents[2]=browser/ 顶层目录。
+# 选择器表的默认位置：automation/selectors/channels.json。
+# 注意是 parents[2]——本文件在 automation/browser/flows/ 下，
+# parents[0]=flows、parents[1]=browser 包、parents[2]=automation/ 顶层目录。
 DEFAULT_SELECTORS_PATH = Path(__file__).resolve().parents[2] / "selectors" / "channels.json"
 
 # 视频号的字数限制。
@@ -123,7 +123,7 @@ class ChannelsConfig:
             raise FlowError(
                 f"选择器表里没有 {group}.{key}。\n"
                 "跑 `python3 -m browser.cli probe` 看页面结构，把候选选择器填进 "
-                "browser/selectors/channels.json。"
+                "automation/selectors/channels.json。"
             )
         return list(values)
 
@@ -418,7 +418,7 @@ class ChannelsFlow:
             raise FlowError(
                 "选择器表里没有 list.entry_item。\n"
                 "跑 `python3 -m browser.cli probe` 看内容管理页的结构，"
-                "把「视频」那个入口的选择器填进 browser/selectors/channels.json。"
+                "把「视频」那个入口的选择器填进 automation/selectors/channels.json。"
             )
         # 列表入口在**首页**的导航里——不在的话先回去
         self._goto_platform_home()
@@ -667,7 +667,7 @@ class ChannelsFlow:
             raise FlowError(
                 "选择器表里没有 list.draft_box_entry。\n"
                 "跑 `python3 -m browser.cli probe` 看内容管理页的结构，"
-                "把「草稿箱」那个入口的选择器填进 browser/selectors/channels.json。"
+                "把「草稿箱」那个入口的选择器填进 automation/selectors/channels.json。"
             )
         # 草稿箱入口在**首页**的导航里——投稿页点不到（2026-11-13 实测踩过）
         self._goto_platform_home()

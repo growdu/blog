@@ -1,5 +1,5 @@
 {
-  "_note": "跑在本地假页面（fixtures/bilibili-post.html）上的选择器表，结构和 browser/selectors/bilibili.json 一一对应——**两边改了一边就要改另一边**，否则测的是另一套结构。",
+  "_note": "跑在本地假页面（fixtures/bilibili-post.html）上的选择器表，结构和 automation/selectors/bilibili.json 一一对应——**两边改了一边就要改另一边**，否则测的是另一套结构。",
 
   "entry_url": "http://127.0.0.1:0/bilibili-post.html",
 

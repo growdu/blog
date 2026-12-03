@@ -690,7 +690,7 @@ def build_parser() -> argparse.ArgumentParser:
                        help="头条号发布包目录，默认 toutiao/out")
     p_tt.add_argument("--outbox-dir", default=None,
                        help="状态快照目录，默认 publish/outbox")
-    p_tt.add_argument("--out", default=None, help="产物目录，默认 browser/out/toutiao")
+    p_tt.add_argument("--out", default=None, help="产物目录，默认 automation/out/toutiao")
     p_tt.add_argument("--cdp", default=None,
                        help="挂到已经在跑的浏览器上，"
                             "例如 http://127.0.0.1:9333（不给就自己起一个）")
@@ -706,7 +706,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_dy.add_argument("--packages-dir", default=None,
                       help="抖音发布包目录，默认 douyin/out")
     p_dy.add_argument("--out", default=None,
-                      help="产物目录，默认 browser/out/douyin/<期号>")
+                      help="产物目录，默认 automation/out/douyin/<期号>")
     p_dy.add_argument("--cdp", default=None,
                       help="挂到已经在跑的浏览器上，"
                            "例如 http://127.0.0.1:9334（不给就自己起一个）")

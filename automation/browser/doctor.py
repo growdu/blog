@@ -39,7 +39,7 @@ def _check_playwright() -> list[Finding]:
     if not pw.is_installed():
         return [Finding("fail", "playwright",
                         "没装 playwright",
-                        "pip install -r browser/requirements.txt")]
+                        "pip install -r automation/requirements.txt")]
     version = pw.installed_version()
     return [Finding("ok", "playwright", f"已装，版本 {version or '未知'}")]
 

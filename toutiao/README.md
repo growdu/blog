@@ -29,9 +29,9 @@
 - **草稿补图也做成了（2026-11-17 实测）**：59 篇有图的草稿，
   图与封面都灌进去了（平台草稿箱 547 条不变，只更新不新建）。
   做法与平台接口的实测形状见 [docs/02-试点记录.md](docs/02-试点记录.md) §R5，
-  工具在 [../browser/browser/flows/toutiao.py](../browser/browser/flows/toutiao.py)：
+  工具在 [../automation/browser/flows/toutiao.py](../automation/browser/flows/toutiao.py)：
   ```bash
-  cd "$(git rev-parse --show-toplevel)"/browser && \
+  cd "$(git rev-parse --show-toplevel)"/automation && \
     python3 -m browser.cli toutiao-images "<content id>" --cdp http://127.0.0.1:9333
   ```
 - **⚠️ 编辑器里没有「保存草稿」按钮**：草稿只有「草稿将自动保存」这一条自动路径。
