@@ -649,5 +649,7 @@
   "source-tracks/pgvector/L3-hnsw/graph-structure-and-insert/index.md": "2026-12-04 00:00:00",
   "source-tracks/pgvector/L3-hnsw/search-and-maintenance/index.md": "2026-12-04 00:00:00",
   "source-tracks/pgvector/L4-ivfflat/kmeans-and-list-layout/index.md": "2026-12-04 00:00:00",
-  "source-tracks/pgvector/L4-ivfflat/scan-and-maintenance/index.md": "2026-12-04 00:00:00"
+  "source-tracks/pgvector/L4-ivfflat/scan-and-maintenance/index.md": "2026-12-04 00:00:00",
+  "source-tracks/pgvector/L5-sql-surface/sql-registration/index.md": "2026-12-04 00:00:00",
+  "source-tracks/pgvector/L5-sql-surface/upgrade-and-operations/index.md": "2026-12-04 00:00:00"
 }

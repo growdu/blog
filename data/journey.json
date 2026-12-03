@@ -125,7 +125,8 @@
         "pgvector/L1",
         "pgvector/L2",
         "pgvector/L3",
-        "pgvector/L4"
+        "pgvector/L4",
+        "pgvector/L5"
       ],
       "first_read": [
         {
