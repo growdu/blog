@@ -647,5 +647,7 @@
   "source-tracks/pgvector/L2-index-framework/type-adaptation-tables/index.md": "2026-12-04 00:00:00",
   "source-tracks/pgvector/L2-index-framework/index-access-methods/index.md": "2026-12-04 00:00:00",
   "source-tracks/pgvector/L3-hnsw/graph-structure-and-insert/index.md": "2026-12-04 00:00:00",
-  "source-tracks/pgvector/L3-hnsw/search-and-maintenance/index.md": "2026-12-04 00:00:00"
+  "source-tracks/pgvector/L3-hnsw/search-and-maintenance/index.md": "2026-12-04 00:00:00",
+  "source-tracks/pgvector/L4-ivfflat/kmeans-and-list-layout/index.md": "2026-12-04 00:00:00",
+  "source-tracks/pgvector/L4-ivfflat/scan-and-maintenance/index.md": "2026-12-04 00:00:00"
 }

@@ -39,6 +39,9 @@ pgvector 源码内核：从四种向量类型的内存布局，到 HNSW 的分�
 ## 阶段
 
 - [类型与距离](./L1-types-and-distance/_index.md) —— 四种向量类型各自躺在什么字节上，四种距离算子怎么算
+- [索引骨架与类型适配](./L2-index-framework/_index.md) —— 两张适配表怎么把四种类型接到两种索引上
+- [HNSW 分层图](./L3-hnsw/_index.md) —— 怎么把向量连成图，怎么在图上找最近的邻居
+- [IVFFlat 倒排](./L4-ivfflat/_index.md) —— 怎么把向量分桶存起来，怎么挑桶去扫
 
 每个阶段的章都是**源码深挖文**：一条主线、一个真实问题，**每一段都给出
 pgvector 0.8.7 源码里的函数名与文件行号**，读完能直接跳到代码里对应的地方。
@@ -49,6 +52,21 @@ pgvector 0.8.7 源码里的函数名与文件行号**，读完能直接跳到代
 
 - [四种向量类型的内存布局：vector、halfvec、bit 与 sparsevec](./L1-types-and-distance/vector-type-memory-layout/index.md) —— 起步文
 - [距离算子与 SIMD 分派：L2、内积、余弦与 L1 是怎么算出来的](./L1-types-and-distance/distance-operators-and-simd/index.md) —— 进阶文
+
+### L2 索引骨架与类型适配
+
+- [类型适配表：HnswTypeInfo 与 IvfflatTypeInfo](./L2-index-framework/type-adaptation-tables/index.md) —— 起步文
+- [索引访问方法：pgvector 怎么把自己挂进 PostgreSQL 的索引框架](./L2-index-framework/index-access-methods/index.md) —— 进阶文
+
+### L3 HNSW 分层图
+
+- [HNSW 的图结构与插入：一个元素怎么变成图上的一个点](./L3-hnsw/graph-structure-and-insert/index.md) —— 起步文
+- [搜索、迭代扫描与 vacuum：一次 ORDER BY 查询怎么走完这张图](./L3-hnsw/search-and-maintenance/index.md) —— 进阶文
+
+### L4 IVFFlat 倒排
+
+- [IVFFlat 的构建：采样、k-means 选质心与列表分配](./L4-ivfflat/kmeans-and-list-layout/index.md) —— 起步文
+- [扫描、插入与 vacuum：这些列表怎么被读和写](./L4-ivfflat/scan-and-maintenance/index.md) —— 进阶文
 
 ## 这条线的读法
 

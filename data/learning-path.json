@@ -474,7 +474,7 @@
           "path_prefix": "source-tracks/pgvector/"
         }
       ],
-      "fallback_stage": "L3",
+      "fallback_stage": "L4",
       "stages": [
         {
           "id": "L1",
@@ -506,6 +506,17 @@
           "match": [
             {
               "path_prefix": "source-tracks/pgvector/L3-hnsw/"
+            }
+          ]
+        },
+        {
+          "id": "L4",
+          "dir": "L4-ivfflat",
+          "title": "IVFFlat 倒排",
+          "goal": "IVFFlat 怎么把向量分桶存起来：元页/列表页/条目页链三块磁盘结构、k-means++ 初始化与 Elkan 三角不等式加速、k-means 与查询用的两个不同距离函数、probes 与迭代扫描、插入路径与 vacuum 回收。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/pgvector/L4-ivfflat/"
             }
           ]
         }
