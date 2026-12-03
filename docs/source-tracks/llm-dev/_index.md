@@ -68,6 +68,7 @@ tags:
 - [Agent、工具调用与推理服务：把能跑的东西变成能上线的服务](./L5-agent-serving/agent-and-inference-serving/index.md) —— 起步文
 - [Agent 的可观测与护栏：多步任务怎么不跑飞](./L5-agent-serving/agent-observability-and-guardrails/index.md) —— 进阶文
 - [多智能体协作：supervisor、专家并行与 handoff](./L5-agent-serving/multi-agent-collaboration/index.md) —— 深挖文
+- [MCP 的扩展体系：规范本体、Skills、Tasks 与 File Uploads](./L5-agent-serving/mcp-protocol-and-extensions/index.md) —— 深挖文
 
 ### L6 评测与成本
 
