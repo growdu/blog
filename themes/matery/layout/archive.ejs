@@ -63,7 +63,6 @@
                     _lpByUrl[p.url] = {
                         trackId: track.id,
                         trackTitle: track.title,
-                        trackUrl: track.url,
                         stageId: stage.id,
                         stageTitle: stage.title
                     };
@@ -173,7 +172,14 @@
                                 <% if (_lp) { %>
                                 <span class="publish-track">
                                     <i class="fas fa-route fa-fw icon-category"></i>
-                                    <a href="<%- url_for(_lp.trackUrl) %>" class="post-category"><%- _lp.trackTitle %></a>
+                                    <%# 赛道链接自己拼路径再交给 url_for() ——
+                                        **不能**直接用 learning.json 里的
+                                        track.url：那个值已经带了挂载点前缀
+                                        （镜像站是 /blog/learning/…），再套
+                                        url_for() 就成了 /blog/blog/learning/…，
+                                        全断。其他模板（learning-path.ejs）也是
+                                        自己拼路径的，这里跟着同一套做法。 %>
+                                    <a href="<%- url_for('/learning/' + _lp.trackId + '/') %>" class="post-category"><%- _lp.trackTitle %></a>
                                     <span class="publish-stage">&rsaquo; <%- _lp.stageId %> <%- _lp.stageTitle %></span>
                                 </span>
                                 <% } %>

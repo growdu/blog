@@ -192,12 +192,33 @@ def test_card_renders_track_and_stage():
     assert TRACK_CLASS in html, "归档卡片上没有 {}".format(TRACK_CLASS)
     assert STAGE_CLASS in html, "归档卡片上没有 {}".format(STAGE_CLASS)
     assert TRACK_LINK_CLASS in html, "归档卡片上的赛道不是链接"
-    # 赛道指向 /learning/<赛道>/
-    assert re.search(r"url_for\(_lp\.trackUrl\)", html), \
-        "赛道链接没有指向 trackUrl（/learning/<赛道>/）"
     # 阶段要出 id 和标题
     assert "_lp.stageId" in html and "_lp.stageTitle" in html, \
         "阶段标签没有同时出 id 和标题"
+
+
+def test_track_link_is_not_double_prefixed():
+    """赛道链接不能套 url_for(learning.json 里的 track.url)。
+
+    **为什么这条必须单独守**：`learning.json` 里的赛道 URL 是
+    ``_rooted_path("/learning/<赛道>/")`` 生成的 —— **已经带了挂载点前缀**
+    （主站 ``/learning/ceph/``，镜像站 ``/blog/learning/ceph/``）。
+    再套一层 ``url_for()`` 就成了 ``/blog/blog/learning/ceph/`` —— **404**。
+
+    而且这个 bug **在主站上看不见**：主站 root 是 ``/``，双前缀拼出来
+    还是 ``/learning/ceph/``，照常工作。只有镜像站（root 是 ``/blog/``）
+    才炸。所以这条断言盯的是「链接自己拼路径再交给 url_for()」，
+    跟其他模板（``learning-path.ejs``）的做法一致。
+    """
+    html = _strip_ejs_comments(_read(ARCHIVE_EJS))
+    assert "url_for(_lp.trackUrl)" not in html, \
+        "赛道链接套了 url_for(learning.json 的 track.url) —— " \
+        "那个值已经带了挂载点前缀，镜像站会拼成 /blog/blog/… 全断"
+    assert re.search(r"url_for\('/learning/' \+ _lp\.trackId \+ '/'\)", html), \
+        "赛道链接应该自己拼路径再交给 url_for()"
+    # 反查表里不该再留 trackUrl（留着就容易被下一个人用错）
+    assert "trackUrl:" not in html, \
+        "反查表里还有 trackUrl —— 它带挂载点前缀，容易被误用"
 
 
 def test_card_has_track_class_for_colouring():
@@ -288,12 +309,46 @@ def test_built_archive_cards_have_track_links():
         assert TRACK_LINK_CLASS in c, "有 {} 的卡片上没有赛道链接".format(TRACK_CLASS)
         assert STAGE_CLASS in c, "有 {} 的卡片上没有阶段".format(TRACK_CLASS)
 
-    # 赛道链接必须指向 /learning/<赛道>/
+    # 赛道链接必须指向 <挂载点>/learning/<赛道>/。
+    #
+    # **不能写死 /learning/**：镜像站的 root 是 /blog/，链接是
+    # /blog/learning/ceph/。所以只看「结尾有没有 /learning/<赛道>/」，
+    # 前缀是几段都行 —— 前缀本身对不对，由另一条
+    # test_built_archive_has_no_double_prefix 管。
     links = re.findall(
-        r'<a href="(/learning/[^"]+)" class="' + TRACK_LINK_CLASS + r'"', html)
+        r'<a href="([^"]+)" class="' + TRACK_LINK_CLASS + r'"', html)
     assert links, "产物里的赛道链接不是指向 /learning/<赛道>/"
     for l in links:
-        assert l.startswith("/learning/"), "赛道链接指错了：{}".format(l)
+        assert "/learning/" in l, "赛道链接指错了：{}".format(l)
+        assert l.endswith("/"), "赛道链接末尾缺斜杠：{}".format(l)
+
+
+def test_built_archive_has_no_double_prefix():
+    """产物里不许有双前缀（``/blog/blog/…``）的站内链接。
+
+    **为什么这条要单独守**：主站的 root 是 ``/``，双前缀拼出来还是
+    ``/learning/ceph/`` —— 照常工作，**主站永远看不出这个 bug**。
+    只有镜像站（root 是 ``/blog/``）才炸成 ``/blog/blog/learning/ceph/``，
+    404。
+
+    这条断言对两种 root 都成立：产物里凡是 ``href`` 以 ``/`` 开头的
+    站内链接，都不该出现同一段前缀连着两次。
+    """
+    if not PUBLIC_ARCHIVE.is_file():
+        import pytest
+
+        pytest.skip("没有 public/archives/index.html（本地没构建，跳过产物复核）")
+    html = _read(PUBLIC_ARCHIVE)
+
+    # 找出所有以 / 开头的 href
+    hrefs = re.findall(r'href="(/[^"]*)"', html)
+    bad = []
+    for h in hrefs:
+        parts = h.split("/")
+        # /blog/blog/... —— 第二段和第三段相同且非空
+        if len(parts) >= 3 and parts[1] and parts[1] == parts[2]:
+            bad.append(h)
+    assert not bad, "产物里有双前缀的站内链接：{}".format(sorted(set(bad))[:10])
 
 
 def test_built_archive_has_ceph_cards():
@@ -310,7 +365,7 @@ def test_built_archive_has_ceph_cards():
     html = _read(PUBLIC_ARCHIVE)
 
     assert "source-tracks/ceph" in html, "归档产物里没有 Ceph 的文章"
-    # Ceph 的卡片要带赛道链接，且链到 /learning/ceph/
+    # Ceph 的卡片要带赛道链接，且链到 <挂载点>/learning/ceph/
     ceph_cards = re.findall(
         r'<div class="card-content article-content">(.*?)</div>\s*</div>',
         html, re.S)
