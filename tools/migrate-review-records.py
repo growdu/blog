@@ -39,8 +39,8 @@ INDEX_FILE = os.path.join(REPO, "review", "INDEX.md")
 
 #: 两轮搬家的表，按时间从早到晚排 —— 后一轮的「旧路径」正是前一轮的「新路径」。
 MOVES_FILES = (
-    os.path.join(REPO, "data", "migration-moves-2026-11-17.json"),
-    os.path.join(REPO, "data", "migration-moves.json"),
+    os.path.join(REPO, "data", "migration", "migration-moves-2026-11-17.json"),
+    os.path.join(REPO, "data", "migration", "migration-moves.json"),
 )
 
 #: `- 原文：docs/<路径>` —— 路径里**可以有空格**（文件名带空格的那些）

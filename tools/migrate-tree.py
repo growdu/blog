@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""按 `data/tree-migration.json` 把 `docs/` 里的文章搬到新目录树。
+"""按 `data/migration/tree-migration.json` 把 `docs/` 里的文章搬到新目录树。
 
 **为什么需要它**：迁移不是「改个目录名」那么便宜。三件事会同时坏掉，
 而这三件事肉眼都看不出来：
@@ -41,7 +41,7 @@ python3 -m pytest tests/ -q
 
 - **只搬 `docs/` 下的东西**。`internal/` 里的文件是「从 docs 移出去、
   不发布」的，脚本只负责搬，不负责判断哪一篇该移出去 ——
-  那是 `data/tree-migration.json` 里的 `out_map` 表说了算。
+  那是 `data/migration/tree-migration.json` 里的 `out_map` 表说了算。
 - **不改文章正文的意思**。脚本只重写链接文字和 front matter 里的
   路径，正文一个字不动。
 - **不提交**。搬完的改动留在工作区，由人看过再提交。
@@ -59,7 +59,7 @@ from urllib.parse import quote, unquote
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCS = os.path.join(REPO, "docs")
-MIGRATION_FILE = "data/tree-migration.json"
+MIGRATION_FILE = "data/migration/tree-migration.json"
 DATE_FILE = "data/date-overrides.json"
 
 # 图片链接（`![]()`）与普通链接分开处理：图片解析到的是**文件**，
@@ -533,7 +533,7 @@ def do_move_out(old_rel, new_rel):
     return "moved"
 
 
-RESOLVED_FILE = "data/migration-moves.json"
+RESOLVED_FILE = "data/migration/migration-moves.json"
 
 
 def load_resolved():

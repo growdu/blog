@@ -271,8 +271,8 @@ def merged_commit_for(slug: str) -> list[str]:
 
 #: 两轮搬家的表，按时间从早到晚排 —— 后一轮的「旧路径」正是前一轮的「新路径」。
 MIGRATION_MOVES_FILES = (
-    "data/migration-moves-2026-11-17.json",
-    "data/migration-moves.json",
+    "data/migration/migration-moves-2026-11-17.json",
+    "data/migration/migration-moves.json",
 )
 
 

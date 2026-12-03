@@ -20,7 +20,7 @@ git log 把结果存下来」这个朴素做法是错的 —— 必须**调用 `
 python3 tools/capture-dates.py --out data/date-overrides.json
 
 # 2. 搬之后：逐篇断言日期没变（不一致就退出码 1）
-python3 tools/capture-dates.py --check data/date-overrides.json --map data/tree-migration.json
+python3 tools/capture-dates.py --check data/date-overrides.json --map data/migration/tree-migration.json
 
 # 3. 单独看某几篇
 python3 tools/capture-dates.py --show docs/source-tracks/engineering/L1-basics/data-struct.md
@@ -85,9 +85,9 @@ def load_map(map_path):
     """读迁移映射，取出「旧路径 → 新路径」的对照。
 
     支持三种形态：
-    - `data/migration-moves.json`（`{"articles": {旧: 新}, ...}`）——
+    - `data/migration/migration-moves.json`（`{"articles": {旧: 新}, ...}`）——
       **搬家时真正用的那张表**，搬完之后唯一可靠的对照
-    - `data/tree-migration.json`（`file_map` / `dir_map` / `out_map`）——
+    - `data/migration/tree-migration.json`（`file_map` / `dir_map` / `out_map`）——
       搬之前用的策展表
     - 单纯的两列对照 `{"old/path.md": "new/path.md"}`
 

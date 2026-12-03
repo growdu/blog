@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""生成 `data/tree-migration.json`：把 `docs/` 重排成「学习路径镜像」的搬运表。
+"""生成 `data/migration/tree-migration.json`：把 `docs/` 重排成「学习路径镜像」的搬运表。
 
 **为什么要有这个脚本**：落点是**算出来的**，不是手抄的。
 设计文档 §4.1 定了落点规则，这里把规则实现一遍，逐篇算出落点，
@@ -8,7 +8,7 @@
 规则改一次，重跑一次这个脚本，搬运表跟着变 ——
 不留「文档里的表」和「脚本算的表」两份真相。
 
-**它自己也是一次性的**：跑完就固化在 `data/tree-migration.json` 里。
+**它自己也是一次性的**：跑完就固化在 `data/migration/tree-migration.json` 里。
 留在仓库里是为了下一次搬家能重跑。
 
 ## 落点规则（§4.1）
@@ -32,7 +32,7 @@ python3 tools/build-tree-migration.py --check   # 只核对，不写文件
 
 ## 输入
 
-- `data/learning-path.pre-tree.json` —— **搬家前**的规则表（用来给每篇文章
+- `data/migration/learning-path.pre-tree.json` —— **搬家前**的规则表（用来给每篇文章
   找到它当时的赛道与阶段；改赛道 id 时，靠它把旧阶段对上新的阶段目录）
 - `data/learning-path.json` —— **搬家后**的规则表（赛道 id、阶段目录、中文名）
 """
@@ -46,9 +46,9 @@ import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCS = os.path.join(REPO, "docs")
-OLD_RULES = os.path.join(REPO, "data", "learning-path.pre-tree.json")
+OLD_RULES = os.path.join(REPO, "data", "migration", "learning-path.pre-tree.json")
 NEW_RULES = os.path.join(REPO, "data", "learning-path.json")
-OUT_FILE = os.path.join(REPO, "data", "tree-migration.json")
+OUT_FILE = os.path.join(REPO, "data", "migration", "tree-migration.json")
 
 #: 整棵不进产物的目录 —— 与 `tools/build-learning-path.py` 的同名集合一致。
 #: 两处必须一样：少一个，多出来的文章就成了「没归类」的噪声。
@@ -634,7 +634,7 @@ def build_ref_rewrites(old_rules, dest):
     是生成的，改了也没用；`.remember/` 之类的本地目录也不入库。
 
     `data/` 整个跳过：那几份 JSON 要么由脚本重新生成
-    （`redirects.json` / `date-overrides.json` / `migration-moves.json`），
+    （`redirects.json` / `date-overrides.json` / `migration/migration-moves.json`），
     要么是历史快照（`retired-taxonomy-paths.json`）。
 
     返回 `[{"file": ..., "form": ...}]`。
