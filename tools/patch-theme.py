@@ -640,7 +640,7 @@ banner_partial_content = (
     '  <div class="cn-region-banner__inner">\n'
     '    <span class="cn-region-banner__icon" aria-hidden="true">🇨🇳</span>\n'
     '    <div class="cn-region-banner__text">\n'
-    "      <strong>检测到你可能在内地</strong>\n"
+    "      <strong>检测到你可能在中国</strong>\n"
     "      <span>建议切换到国内站 <code>growdu.cn</code> 获得更快的访问速度</span>\n"
     "    </div>\n"
     '    <a class="cn-region-banner__btn" href="<%= cnTarget %>" rel="noopener">立即前往</a>\n'
