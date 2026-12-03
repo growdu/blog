@@ -1,0 +1,41 @@
+{
+  "_comment": "pgvector 的 operator class 快照。这份表是「文章里断言的索引能力矩阵」的唯一事实源 —— 守卫拿它跟文章里的表格逐格比对。抄自 pgvector 的 sql/vector.sql，抄写时间与版本见下方 meta。文章写错了矩阵，这里就红。",
+  "meta": {
+    "source": "pgvector sql/vector.sql",
+    "version": "v0.8.7-147-g11d2b80",
+    "commit": "11d2b80",
+    "checked": "2026-12-04",
+    "how_to_refresh": "在 pgvector 源码树里 grep -n 'CREATE OPERATOR CLASS' sql/vector.sql，逐条抄（类型、opclass 名、access method、OPERATOR 1 的算子）。btree 的 opclass（vector_ops / halfvec_ops / sparsevec_ops）不进这张表 —— 它们不是 ANN 索引。改完这份表必须同步改文章里的矩阵，否则守卫会红。"
+  },
+  "opclasses": [
+    {"type": "vector", "name": "vector_l2_ops", "am": "ivfflat", "operator": "<->"},
+    {"type": "vector", "name": "vector_ip_ops", "am": "ivfflat", "operator": "<#>"},
+    {"type": "vector", "name": "vector_cosine_ops", "am": "ivfflat", "operator": "<=>"},
+    {"type": "vector", "name": "vector_l2_ops", "am": "hnsw", "operator": "<->"},
+    {"type": "vector", "name": "vector_ip_ops", "am": "hnsw", "operator": "<#>"},
+    {"type": "vector", "name": "vector_cosine_ops", "am": "hnsw", "operator": "<=>"},
+    {"type": "vector", "name": "vector_l1_ops", "am": "hnsw", "operator": "<+>"},
+    {"type": "halfvec", "name": "halfvec_l2_ops", "am": "ivfflat", "operator": "<->"},
+    {"type": "halfvec", "name": "halfvec_ip_ops", "am": "ivfflat", "operator": "<#>"},
+    {"type": "halfvec", "name": "halfvec_cosine_ops", "am": "ivfflat", "operator": "<=>"},
+    {"type": "halfvec", "name": "halfvec_l2_ops", "am": "hnsw", "operator": "<->"},
+    {"type": "halfvec", "name": "halfvec_ip_ops", "am": "hnsw", "operator": "<#>"},
+    {"type": "halfvec", "name": "halfvec_cosine_ops", "am": "hnsw", "operator": "<=>"},
+    {"type": "halfvec", "name": "halfvec_l1_ops", "am": "hnsw", "operator": "<+>"},
+    {"type": "bit", "name": "bit_hamming_ops", "am": "ivfflat", "operator": "<~>"},
+    {"type": "bit", "name": "bit_hamming_ops", "am": "hnsw", "operator": "<~>"},
+    {"type": "bit", "name": "bit_jaccard_ops", "am": "hnsw", "operator": "<%>"},
+    {"type": "sparsevec", "name": "sparsevec_l2_ops", "am": "hnsw", "operator": "<->"},
+    {"type": "sparsevec", "name": "sparsevec_ip_ops", "am": "hnsw", "operator": "<#>"},
+    {"type": "sparsevec", "name": "sparsevec_cosine_ops", "am": "hnsw", "operator": "<=>"},
+    {"type": "sparsevec", "name": "sparsevec_l1_ops", "am": "hnsw", "operator": "<+>"}
+  ],
+  "operators": {
+    "<->": {"metric": "L2 距离", "function": "l2_distance"},
+    "<#>": {"metric": "负内积", "function": "vector_negative_inner_product"},
+    "<=>": {"metric": "余弦距离", "function": "cosine_distance"},
+    "<+>": {"metric": "L1 距离", "function": "l1_distance"},
+    "<~>": {"metric": "Hamming 距离", "function": "hamming_distance"},
+    "<%>": {"metric": "Jaccard 距离", "function": "jaccard_distance"}
+  }
+}

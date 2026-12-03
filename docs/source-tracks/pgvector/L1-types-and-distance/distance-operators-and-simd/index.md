@@ -54,13 +54,43 @@ pgvector 在这上面用了三层功夫：
 | 度量 | 公式 | pgvector 的函数 | SQL 操作符 |
 | --- | --- | --- | --- |
 | L2 距离 | `‖a - b‖₂` | `l2_distance` | `<->` |
-| L2 平方距离 | `‖a - b‖₂²` | `vector_l2_squared_distance` | `<#>` |
-| 内积 | `a · b` | `inner_product` | `<+>` |
+| L2 平方距离 | `‖a - b‖₂²` | `vector_l2_squared_distance` | **无独立操作符** |
+| 内积 | `a · b` | `inner_product` | **无独立操作符** |
+| 负内积 | `-a · b` | `vector_negative_inner_product` | `<#>` |
 | 余弦距离 | `1 - cos(a, b)` | `cosine_distance` | `<=>` |
-| L1 距离 | `Σ|aᵢ - bᵢ|` | `l1_distance` | — |
+| L1 距离 | `Σ|aᵢ - bᵢ|` | `l1_distance` | `<+>` |
 
-L2 与内积有**负内积**变体（`vector_negative_inner_product`），
-SQL 操作符是 `<+>` 的取反版本（见 `sql/vector.sql`）。
+**SQL 层的操作符比 C 层的函数少**：`inner_product` 与
+`vector_l2_squared_distance` 有函数但**没有操作符**——
+它们只作为 opclass 的 support function 内部使用。
+
+对外暴露的是**负内积**（`<#>`）而不是内积——
+因为索引要的是「越小越近」，负内积正好满足
+（内积越大越近，取负就变成越小越近）。
+
+对照 `sql/vector.sql` 的定义：
+
+```sql
+CREATE OPERATOR <-> (
+	LEFTARG = vector, RIGHTARG = vector, PROCEDURE = l2_distance,
+	COMMUTATOR = '<->'
+);
+
+CREATE OPERATOR <#> (
+	LEFTARG = vector, RIGHTARG = vector, PROCEDURE = vector_negative_inner_product,
+	COMMUTATOR = '<#>'
+);
+
+CREATE OPERATOR <=> (
+	LEFTARG = vector, RIGHTARG = vector, PROCEDURE = cosine_distance,
+	COMMUTATOR = '<=>'
+);
+
+CREATE OPERATOR <+> (
+	LEFTARG = vector, RIGHTARG = vector, PROCEDURE = l1_distance,
+	COMMUTATOR = '<+>'
+);
+```
 
 ### 2.2.2 为什么要有「L2 平方距离」
 
@@ -1194,16 +1224,31 @@ SparsevecCosineSimilarity(SparseVector * a, SparseVector * b)
 
 ## 2.8 四种度量在索引里的选择
 
-这张表是本文的落点，也是 L3 / L4 的引子：
+这张表是本文的落点，也是 L3 / L4 的引子。
+「可用」一列的依据是 `sql/vector.sql` 里的 **operator class 定义**——
+不是「距离函数存不存在」：
 
-| 度量 | 满足三角不等式 | HNSW 可用 | IVFFlat 可用 | 说明 |
-| --- | --- | --- | --- | --- |
-| L2 距离 | ✅ | ✅ | ✅ | 默认选择 |
-| L2 平方距离 | ✅ | ✅ | ✅ | 内部用，省 `sqrt` |
-| 内积（负） | ❌ | ✅ | ✅ | 需要归一化 |
-| 余弦距离 | ❌ | ✅ | ✅ | 需要归一化 |
-| 球面距离 | ✅ | ❌ | ✅ | 只给 k-means 用 |
-| L1 距离 | ✅ | ❌ | ❌ | 只在 SQL 层暴露 |
+| 度量 | SQL 操作符 | 满足三角不等式 | HNSW | IVFFlat | 说明 |
+| --- | --- | --- | --- | --- | --- |
+| L2 距离 | `<->` | ✅ | ✅ | ✅ | 默认选择 |
+| L2 平方距离 | 无 | ✅ | ✅ | ✅ | 内部用，省 `sqrt` |
+| 负内积 | `<#>` | ❌ | ✅ | ✅ | 需要归一化 |
+| 余弦距离 | `<=>` | ❌ | ✅ | ✅ | 需要归一化 |
+| 球面距离 | 无 | ✅ | ❌ | ✅ | 只给 k-means 用 |
+| L1 距离 | `<+>` | ✅ | ✅ | ❌ | 有 `vector_l1_ops` 等 opclass |
+| Hamming | `<~>` | ✅ | ✅ | ✅ | 只对 `bit` |
+| Jaccard | `<%>` | ✅ | ✅ | ❌ | 只对 `bit` |
+
+**「L2 距离」与「L2 平方距离」两行都可用，但它们的 opclass 只有一个**：
+`vector_l2_ops` 的 FUNCTION 1 是 `vector_l2_squared_distance`——
+对外的 `<->` 算子返回的是 `l2_distance`（带 `sqrt`），
+而索引内部用平方距离（排序结果相同，省掉 `sqrt`）。
+
+**「余弦距离」这一行的两个 ✅ 有前提**：
+HNSW 的 `vector_cosine_ops` 有 FUNCTION 2（`vector_norm`），
+所以会归一化；IVFFlat 的版本也有。
+**没有 FUNCTION 2 的 opclass 不做归一化**——
+比如 `vector_ip_ops` 的 HNSW 版本就没有，它假定向量已经是单位向量。
 
 **「HNSW 可用」的真正含义**：HNSW 的图结构依赖距离的**相似性**——
 不需要三角不等式，但需要距离能比较大小。
@@ -1213,12 +1258,18 @@ SparsevecCosineSimilarity(SparseVector * a, SparseVector * b)
 **必须是真度量**——所以 IVFFlat 的余弦版本要先归一化向量，
 然后用**内积**（在单位向量上，内积 = 余弦相似度）。
 
-**L1 距离为什么两个索引都不能用？**
-pgvector 的 SQL 层暴露了 `l1_distance` 函数，但它**没有对应的
-operator class**——`sql/vector.sql` 里没有 `vector_l1_ops`。
+这解释了为什么 `vector_ip_ops` 与 `vector_cosine_ops` 的
+FUNCTION 1 都是 `vector_negative_inner_product`——
+两者在归一化之后是同一个距离。
 
-所以 `CREATE INDEX ... USING hnsw (embedding vector_l1_ops)` 会报
-「operator class does not exist」。
+**L1 距离为什么只有 HNSW？**
+`sql/vector.sql` 里 `vector_l1_ops` / `halfvec_l1_ops` /
+`sparsevec_l1_ops` 三份**都只 `USING hnsw`**。
+
+原因是 IVFFlat 的 k-means 要算「向量到中心点」的距离，
+而 L1 距离在**未归一化**的空间里没有可用的中心点更新方式
+（`IvfflatTypeInfo` 的 `updateCenter` / `sumCenter` 那两个回调
+在 L2 会讲）。HNSW 不需要中心点，所以 L1 能用。
 
 L5 会把 SQL 表面完整摊开。
 

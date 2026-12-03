@@ -28,9 +28,9 @@ description: "pgvector 的四种向量类型不是同一套东西换了个名字
 
 1. **一条记录占多大**——16000 维的 `float4` 向量是 64 KB，这个数直接决定
    TOAST 的行为、`INSERT` 的批次大小、以及一个 100 万行的表要不要拆表；
-2. **索引里存的是什么**——`vector` 和 `halfvec` 的距离算子复杂度不同，
-   但**只有 `vector` 能建 HNSW 索引**（`halfvec` 可以，见 L2），这背后是
-   存储布局逼出来的，不是随便定的；
+2. **索引里存的是什么**——`vector` 与 `halfvec` 的距离算子走的是**两套**
+   SIMD 实现（前者是 float4 的 FMA，后者是 F16C 的 half 转换），
+   索引里存的也是各自的原始类型，不是统一转成一种；
 3. **稀疏向量为什么能存在**——一个 10 亿维、只有 100 个非零项的向量，
    怎么塞进 PostgreSQL 的 varlena 里。
 
@@ -494,8 +494,10 @@ if ((errno == ERANGE && isinf(val)) || (HalfIsInf(x[dim]) && !isinf(val)))
 
 但有一件事是布局决定的：**`halfvec` 的 HNSW 索引里存的仍然是 half 数据**，
 不是转换回 float4 的版本。存储省下来的空间，在索引里也省下来了。
+
 这就是为什么 pgvector 值得为 halfvec 单独写一套 SIMD 实现——
-下一篇讲的 F16C 指令路径，做的就是「批量把 16 个 half 转成 float 并同时算距离」。
+下一篇讲的 F16C 指令路径，做的是「一条 `_mm256_cvtph_ps` 把 8 个 half
+转成 8 个 float，转完立刻算距离」。
 
 ## 1.5 `bit`：不定义自己的结构体
 
@@ -580,9 +582,12 @@ for (; i < a->dim; i++)
 `binary_quantize` 有自己的距离函数（Hamming 与 Jaccard），
 在 `src/bitutils.c` 里实现——下一篇会讲。
 
-**一句话记住 `bit`**：它是四种类型里唯一**不提供距离算子给用户直接调用
-以外的全精度比较**的——`bit` 只能建 HNSW 索引（`hnsw_bit_ops`），
-不能建 IVFFlat（IVFFlat 需要向量语义，没有中心点可比）。
+**一句话记住 `bit`**：它是四种类型里唯一**没有自己的距离函数命名空间**的——
+`hamming_distance` 与 `jaccard_distance` 是全局函数名，
+而 `vector` / `halfvec` / `sparsevec` 各自的距离函数都带类型前缀。
+
+`bit` 的两种索引都建得了（`bit_hamming_ops` 既有 ivfflat 也有 hnsw 版本），
+但 Jaccard 只有 hnsw 版本。
 
 ## 1.6 `sparsevec`：索引段 + 值段的两段式布局
 
@@ -917,17 +922,20 @@ CheckNnz(int nnz, int dim)
 | 存零值 | 允许 | 允许 | 不适用 | **禁止** |
 | 索引有序 | 不适用 | 不适用 | 不适用 | **强制升序** |
 | 索引基数 | 不适用 | 不适用 | 不适用 | **0-based** |
-| 可建 HNSW | ✅ | ✅ | ✅ | ✅（仅 sparsevec_ops） |
-| 可建 IVFFlat | ✅ | ✅ | ❌ | ❌ |
+| 可建 HNSW | ✅ | ✅ | ✅ | ✅ |
+| 可建 IVFFlat | ✅ | ✅ | ✅（仅 Hamming） | ❌ |
 
-最后两行是本文留的扣子：**能不能建某种索引，取决于存储布局**，
-不是取决于「距离算子是否存在」。
+最后两行是本文留的扣子：**能不能建某种索引，不取决于「距离算子是否存在」**，
+而取决于**索引算法需要什么数据形状**。
 
-- `bit` 建不了 IVFFlat：IVFFlat 要算「向量到中心点」的距离，
-  `bit` 的中心点是什么？没有向量语义。
-- `sparsevec` 建不了 IVFFlat：同理，k-means 需要稠密向量空间。
+- `bit` 只能建 IVFFlat 的 Hamming 版本：`sql/vector.sql` 里
+  `bit_hamming_ops` 有 ivfflat 与 hnsw 两份，但 `bit_jaccard_ops`
+  只有 hnsw 一份。Jaccard 距离没有「中心点」的概念，
+  k-means 那套聚不出来。
+- `sparsevec` 建不了 IVFFlat：IVFFlat 的 k-means 需要稠密向量空间，
+  稀疏向量没有中心点。
 
-下一篇讲距离算子时会看到，这个限制在代码里是怎么落地的。
+L5 会把 SQL 表面完整摊开，这里先把边界划出来。
 
 ## 1.8 边界与小结
 

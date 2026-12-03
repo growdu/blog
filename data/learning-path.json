@@ -474,7 +474,7 @@
           "path_prefix": "source-tracks/pgvector/"
         }
       ],
-      "fallback_stage": "L1",
+      "fallback_stage": "L2",
       "stages": [
         {
           "id": "L1",
@@ -484,6 +484,17 @@
           "match": [
             {
               "path_prefix": "source-tracks/pgvector/L1-types-and-distance/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "dir": "L2-index-framework",
+          "title": "索引骨架与类型适配",
+          "goal": "两种索引算法、四种向量类型，靠 HnswTypeInfo 与 IvfflatTypeInfo 两张适配表接起来 —— 再看 hnswhandler 与 ivfflathandler 怎么把索引注册进 PostgreSQL。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/pgvector/L2-index-framework/"
             }
           ]
         }
