@@ -4,6 +4,8 @@
 > 共同的底座是 `docs/` —— 那里是所有内容的唯一真相。
 
 本文件是**仓库级总览**：讲清楚整体架构与模块划分。
+**给 AI 模型看的是 [`agent.md`](agent.md)**——那份是本仓库的操作契约（在哪
+改、跑什么命令、守什么规矩、做完怎么证明），这份是人读的总览。
 想改文章、改样式，看 [`docs/source-tracks/blogging/L2-content/架构.md`](docs/source-tracks/blogging/L2-content/架构.md)（站点构建链路，更细）。
 想改视频、看契约，看 [`aiv/README.md`](aiv/README.md)。
 想改发布逻辑，看 [`publish/spec/00-架构设计.md`](publish/spec/00-架构设计.md) 与
