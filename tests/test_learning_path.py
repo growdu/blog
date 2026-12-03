@@ -104,6 +104,19 @@ def classified(tool, rules, corpus):
     return tool.classify(corpus, rules)
 
 
+def _all_tracks(rules: dict) -> list[dict]:
+    """规则表里的**全部**赛道：当前的 + 历史的。
+
+    2026-12-03 起规则表分两层：``tracks`` 是当前在更新的赛道，
+    ``history.tracks`` 是收进「历史学习路径」的那七条。两条赛道在
+    结构上完全一样，守卫要一起看 —— 不然历史赛道就成了没人管的地带。
+    """
+    tracks = list(rules.get("tracks") or [])
+    history = rules.get("history") or {}
+    tracks.extend(history.get("tracks") or [])
+    return tracks
+
+
 # --------------------------------------------------------------- 1. 覆盖
 
 
@@ -216,13 +229,27 @@ def test_every_article_appears_exactly_once_in_the_rendered_pages(tool, rules,
 
 def test_the_overview_page_lists_every_track(tool, rules, classified):
     """The overview must point at every track -- that's the whole point
-    of having an overview."""
+    of having an overview.
+
+    2026-12-03：总览页只铺开**当前**赛道，历史的那七条收进
+    ``/learning/history/``。所以这里的「每条赛道」指当前那些；
+    历史赛道的入口在历史页上，由另一条守卫盯着。
+    """
     tracks, _ = classified
-    overview = tool.render_overview(tracks, sum(t["count"] for t in tracks))
-    for track in tracks:
+    current = [t for t in tracks if not t["historical"]]
+    archived = [t for t in tracks if t["historical"]]
+    overview = tool.render_overview(current, sum(t["count"] for t in tracks),
+                                    archived, rules.get("history"))
+    for track in current:
         assert "/learning/{}/".format(track["id"]) in overview, (
             "总览页里没有 {} 这条赛道".format(track["id"])
         )
+    # 历史赛道不在总览页上铺开 —— 铺开这一页就变两倍长了。
+    for track in archived:
+        assert "/learning/{}/".format(track["id"]) not in overview, (
+            "总览页里不该铺开历史赛道 {}".format(track["id"])
+        )
+    assert "/learning/history/" in overview, "总览页没有指向历史学习路径的入口"
 
 
 # --------------------------------------------------------------- 3. 规则文件
@@ -232,7 +259,7 @@ def test_the_rules_file_is_well_formed(rules):
     """Track ids and stage ids are unique, stages are ordered, and every
     ``fallback_stage`` points at a stage that exists."""
     assert rules["version"] >= 1
-    tracks = rules["tracks"]
+    tracks = _all_tracks(rules)
     assert len(tracks) >= 2, "赛道太少，学习路径没意义"
 
     track_ids = [t["id"] for t in tracks]
@@ -532,14 +559,20 @@ def test_the_generated_data_describes_every_track(tool, rules, classified):
     它必须给每条赛道都备齐：id / 标题 / 图标 / 简介 / 文章数 / 链接，
     以及阶段清单（每条赛道的阶段数加起来 = 它的文章数）。
     首页面板照着这份数据画，缺一项首页就少一块。
+
+    2026-12-03：首页只画**当前**赛道，历史的那七条装在 ``history`` 里
+    （它们的数据也要给出去 —— 首页那个入口上的数字就是从这儿读的）。
     """
     tracks, _ = classified
-    data = tool.build_data(tracks, sum(t["count"] for t in tracks))
+    data = tool.build_data(tracks, sum(t["count"] for t in tracks),
+                           rules.get("history"))
+    current = [t for t in tracks if not t["historical"]]
+    archived = [t for t in tracks if t["historical"]]
 
     assert data["total"] == sum(t["count"] for t in tracks)
-    assert len(data["tracks"]) == len(tracks)
+    assert len(data["tracks"]) == len(current)
 
-    for entry, track in zip(data["tracks"], tracks):
+    for entry, track in zip(data["tracks"], current):
         assert entry["id"] == track["id"]
         assert entry["title"] == track["title"]
         assert entry["icon"], "赛道 {} 没有图标".format(track["id"])
@@ -550,6 +583,115 @@ def test_the_generated_data_describes_every_track(tool, rules, classified):
         assert sum(s["count"] for s in entry["stages"]) == entry["count"], (
             "赛道 {} 的阶段文章数加起来对不上".format(track["id"])
         )
+
+    # 历史的那一块：条目齐全，篇数加起来 = 历史赛道的总篇数
+    assert "history" in data, "数据里没有历史学习路径这一块"
+    history = data["history"]
+    assert len(history["tracks"]) == len(archived)
+    assert history["count"] == sum(t["count"] for t in archived)
+    assert history["stage_count"] == sum(len(t["stages"]) for t in archived)
+    assert history["url"].endswith("/learning/history/")
+    for entry, track in zip(history["tracks"], archived):
+        assert entry["id"] == track["id"]
+        assert entry["title"] == track["title"]
+        assert entry["count"] == track["count"]
+        assert entry["stage_count"] == len(track["stages"])
+        assert entry["url"].endswith("/learning/{}/".format(track["id"]))
+
+
+# ------------------------------------------- 5.5 历史学习路径（2026-12-03 分组）
+
+
+def test_the_rules_table_splits_current_and_historical_tracks(rules):
+    """规则表分两层：``tracks`` 是当前的，``history.tracks`` 是历史的。
+
+    两层的赛道 id 不能重 —— 重了的话同一篇文章可能被两条规则同时命中，
+    而「先命中先算」意味着谁排在前面谁赢，另一条赛道就悄悄空掉。
+    """
+    current = rules.get("tracks") or []
+    history = rules.get("history") or {}
+    archived = history.get("tracks") or []
+
+    assert current, "规则表里一条当前赛道都没有"
+    assert archived, "规则表里没有历史赛道（history.tracks 是空的）"
+
+    current_ids = {t["id"] for t in current}
+    archived_ids = {t["id"] for t in archived}
+    overlap = current_ids & archived_ids
+    assert not overlap, "这些赛道同时出现在当前和历史两处：{}".format(
+        "、".join(sorted(overlap)))
+
+    assert history.get("title"), "历史学习路径没有标题"
+    assert history.get("summary"), "历史学习路径没有一句话简介"
+
+
+def test_the_history_page_lists_every_historical_track(tool, rules, classified):
+    """历史学习路径那一页要把七条历史赛道都列出来 —— 它们是二级页面。"""
+    tracks, _ = classified
+    archived = [t for t in tracks if t["historical"]]
+    page = tool.render_history(archived, rules.get("history"))
+    for track in archived:
+        assert "/learning/{}/".format(track["id"]) in page, (
+            "历史学习路径页里没有 {} 这条赛道".format(track["id"])
+        )
+        assert track["title"] in page, (
+            "历史学习路径页里没有 {} 的标题".format(track["id"])
+        )
+    assert "/learning/" in page, "历史页没有回到总览的链接"
+
+
+def test_the_homepage_data_hides_the_historical_tracks(tool, rules, classified):
+    """首页数据里不能混进历史赛道。
+
+    首页面板照着 ``tracks`` 画卡片 —— 历史赛道混进去，就等于把
+    「已经不再更新的内容」继续摆在门面上。
+    """
+    tracks, _ = classified
+    data = tool.build_data(tracks, sum(t["count"] for t in tracks),
+                           rules.get("history"))
+    archived_ids = {t["id"] for t in tracks if t["historical"]}
+    home_ids = {t["id"] for t in data["tracks"]}
+    assert not (home_ids & archived_ids), (
+        "首页数据里混进了历史赛道：{}".format(
+            "、".join(sorted(home_ids & archived_ids))))
+
+
+def test_the_homepage_column_count_follows_the_card_count(tool):
+    """首页卡片网格的列数是**算出来的**，不是写死的。
+
+    卡片数会变（加一条赛道、加一个系列），列数写死就会出现
+    「5 + 1」——第二行孤零零一张卡。这条守卫盯两件事：
+
+    1. 挑列数的算法在 2..16 张卡之间**都不产生孤卡**；
+    2. 列数写进数据里，由模板交给样式表 —— 样式表那边读的是变量。
+    """
+    for count in range(2, 17):
+        columns = tool._column_count(count)
+        assert 2 <= columns <= 5, (
+            "{} 张卡选了 {} 列，超出 2..5 的范围".format(count, columns))
+        remainder = count % columns
+        assert remainder != 1, (
+            "{} 张卡排 {} 列，最后一行只剩一张（孤卡）".format(count, columns))
+        rows = -(-count // columns)
+        # 四行是上限：再多面板就自己滚了（overflow: auto），内容不丢，
+        # 只是读者要在面板里滑一下。这个上限到 16 张卡才够用 ——
+        # 今天是 6 张。
+        assert rows <= 4, "{} 张卡排了 {} 行，超出预期".format(count, rows)
+
+    # 列数要跟着卡片数变，不能是一个常数
+    counts = {tool._column_count(n) for n in range(2, 17)}
+    assert len(counts) > 1, "列数不随卡片数变化 —— 写死了"
+
+
+def test_the_theme_reads_the_column_count_from_a_variable():
+    """样式表不许写死列数 —— 它读的是模板给的 ``--lane-columns``。"""
+    css = (REPO_ROOT / "themes" / "matery" / "source" / "css" / "tech.css").read_text(
+        encoding="utf-8")
+    panel = HOME_PANEL.read_text(encoding="utf-8")
+    assert "var(--lane-columns" in css, (
+        "样式表没有读 --lane-columns —— 列数被写死了，加赛道就会排成孤卡")
+    assert "--lane-columns" in panel, (
+        "模板没有把列数交给样式表")
 
 
 def test_the_workflow_builds_the_learning_path_in_both_jobs():

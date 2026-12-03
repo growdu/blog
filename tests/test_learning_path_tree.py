@@ -46,6 +46,18 @@ CATEGORY_CHAIN_LENGTH = 3
 ROOT_CATEGORY = "内容库"
 
 
+def _all_tracks(rules: dict) -> list[dict]:
+    """规则表里的全部赛道：当前的 + 历史的（2026-12-03 起分两层）。
+
+    历史赛道不再是「没人管的」—— 它们只是不再画成首页卡片，
+    配色、目录、分类链该守的一样不少。
+    """
+    tracks = list(rules.get("tracks") or [])
+    history = rules.get("history") or {}
+    tracks.extend(history.get("tracks") or [])
+    return tracks
+
+
 def _read_front_matter(path: Path) -> str:
     text = path.read_text(encoding="utf-8")
     if not text.startswith("---"):
@@ -193,7 +205,7 @@ def test_each_stage_directory_has_exactly_one_path_prefix_rule():
     """
     rules = json.loads(RULES_FILE.read_text(encoding="utf-8"))
     offenders = []
-    for track in rules["tracks"]:
+    for track in _all_tracks(rules):
         for stage in track["stages"]:
             prefixes = [rule for rule in stage.get("match", [])
                         if "path_prefix" in rule]
@@ -217,7 +229,7 @@ def test_every_stage_rule_points_at_a_directory_that_exists():
     """
     rules = json.loads(RULES_FILE.read_text(encoding="utf-8"))
     missing = []
-    for track in rules["tracks"]:
+    for track in _all_tracks(rules):
         for stage in track["stages"]:
             for rule in stage.get("match", []):
                 prefix = rule.get("path_prefix")
@@ -242,7 +254,7 @@ def test_the_stage_prefix_is_the_stage_directory_under_its_track():
     """
     rules = json.loads(RULES_FILE.read_text(encoding="utf-8"))
     offenders = []
-    for track in rules["tracks"]:
+    for track in _all_tracks(rules):
         for stage in track["stages"]:
             expected = "source-tracks/{}/{}/".format(track["id"], stage["dir"])
             for rule in stage.get("match", []):
@@ -276,7 +288,7 @@ def test_no_rule_still_uses_a_path_regex():
                 if key in rule:
                     walk(rule[key], where)
 
-    for track in rules["tracks"]:
+    for track in _all_tracks(rules):
         walk(track.get("track_match"), track["id"])
         for stage in track["stages"]:
             walk(stage.get("match"), f"{track['id']}/{stage['id']}")
@@ -292,17 +304,43 @@ def test_every_track_has_a_lane_card_colour_in_the_theme():
     首页的赛道卡片靠 ``.lane-card--<track.id>`` 取色。
     规则表里加了一条赛道、CSS 里忘了加 —— 那张卡片就退回默认色，
     看起来像「这条赛道没配过」，而页面本身没有任何报错。
+
+    2026-12-03：七条历史赛道移进 ``history.tracks``，但**配色一条都不能少**
+    —— 它们虽然不再画成首页卡片，归档页的卡片还要靠同一个色系标记。
+    所以这里查的是**全部**赛道（当前的 + 历史的）。
     """
     css = (REPO_ROOT / "themes" / "matery" / "source" / "css" / "tech.css").read_text(
         encoding="utf-8"
     )
     rules = json.loads(RULES_FILE.read_text(encoding="utf-8"))
     missing = [
-        track["id"] for track in rules["tracks"]
+        track["id"] for track in _all_tracks(rules)
         if f".lane-card--{track['id']}" not in css
     ]
     assert not missing, (
         "这些赛道在主题 CSS 里没有配色规则（卡片会退回默认色）：\n"
+        + "\n".join("  " + m for m in missing)
+    )
+
+
+def test_every_track_has_an_archive_card_colour_in_the_theme():
+    """归档页的卡片也按赛道上色，这条规则同样不能少。
+
+    归档页用的是 ``.archive-card--<track.id>``（与首页的 ``.lane-card--*``
+    共用 ``--lane-color`` 变量）。历史赛道虽然不再出现在首页，
+    但它的文章照样在归档页里 —— 少了颜色，归档页上这一类文章就没法
+    一眼分辨是哪条赛道的。
+    """
+    css = (REPO_ROOT / "themes" / "matery" / "source" / "css" / "tech.css").read_text(
+        encoding="utf-8"
+    )
+    rules = json.loads(RULES_FILE.read_text(encoding="utf-8"))
+    missing = [
+        track["id"] for track in _all_tracks(rules)
+        if f".archive-card--{track['id']}" not in css
+    ]
+    assert not missing, (
+        "这些赛道在主题 CSS 里没有归档页配色规则：\n"
         + "\n".join("  " + m for m in missing)
     )
 
@@ -380,7 +418,7 @@ def test_every_track_and_stage_directory_has_a_cascade():
     rules = json.loads(RULES_FILE.read_text(encoding="utf-8"))
     cascades = _cascade_categories()
     missing = []
-    for track in rules["tracks"]:
+    for track in _all_tracks(rules):
         for stage in track["stages"]:
             rel = "source-tracks/{}/{}".format(track["id"], stage["dir"])
             if rel not in cascades:

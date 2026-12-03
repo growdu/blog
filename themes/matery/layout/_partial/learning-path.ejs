@@ -8,6 +8,13 @@
   改路径请改 `data/learning-path.json`（规则）后重新生成，
   不要在这里手改文章列表 —— 那样规则和页面就会各说各话。
 
+  **只画当前赛道（2026-12-03 起）**
+  数据里的 `tracks` 现在**只有当前在更新的那几条**；更早写下的七条赛道
+  装在 `history` 里。首页画它们，等于把「已经不再更新的内容」继续摆在
+  门面上 —— 所以首页只画当前的，历史的那部分在面板底下留一个入口
+  （`learning-path__history`），点进去是 `/learning/history/`，
+  那七条赛道是它的二级页面。
+
   **没有数据就不画**
   数据文件是构建产物。没跑生成器（比如本地只跑 `hexo generate`）时
   `site.data.learning` 是空的，这时整个面板不渲染，
@@ -21,6 +28,8 @@
 <%
   var _lpData = (site.data && site.data.learning) || null;
   var _lpTracks = (_lpData && _lpData.tracks) || [];
+  var _lpHistory = (_lpData && _lpData.history) || null;
+  var _lpCurrentCount = _lpTracks.reduce(function (n, t) { return n + (t.count || 0); }, 0);
 %>
 <% if (is_home() && page.current === 1 && _lpTracks.length) { %>
 <section class="learning-path">
@@ -31,21 +40,28 @@
     <div class="section-title">
       <h2><i class="fas fa-compass"></i>&nbsp; 学习路径</h2>
       <p class="section-subtitle">
-        全站 <%= _lpData.total %> 篇文章分成 <%= _lpTracks.length %> 条赛道 —— 每条都排好了顺序，挑一条走
+        <%# 2026-12-03：副标题原来写的是「全站 N 篇文章分成 M 条赛道」。
+            历史赛道拆出去之后，这句话会变成假话 —— M 说的是 6 条赛道，
+            N 却是全站 649 篇（其中 545 篇在那七条历史赛道里）。
+            改成把两笔账分开说：多少在更新，多少收在历史学习路径里。 %>
+        全站 <%= _lpData.total %> 篇文章 —— <%= _lpTracks.length %> 条赛道在持续更新（<%= _lpCurrentCount %> 篇）<% if (_lpHistory) { %>，更早的 <%= _lpHistory.count %> 篇收在历史学习路径里<% } %>
       </p>
       <a class="learning-path__all-link" href="<%- url_for('/learning/') %>">
         按学科看<i class="fas fa-arrow-right"></i>
       </a>
       <%# 2026-11-27：成长路线（/journey/）上线，标题行右边多一个入口。
           两条路看的是**同一批文章**，排法不同：
-          这里按学科（11 条赛道），成长路线按顺序（5 期 + 选修）。
+          这里按学科（当前赛道），成长路线按顺序（5 期 + 选修）。
           不新增行 —— 首页要的是正好一屏，这一行的高度不能变。 %>
       <a class="learning-path__all-link learning-path__all-link--journey" href="<%- url_for('/journey/') %>">
         按顺序走一条路<i class="fas fa-arrow-right"></i>
       </a>
     </div>
 
-    <div class="lane-grid lane-grid--tracks">
+    <%# 列数是**算出来的**（生成器按卡片数挑的），不是写死的：
+        卡片会随赛道增加而变多，列数跟着变，样式表那边读的是这个变量。
+        挑列数的规矩写在 tools/build-learning-path.py 的 _column_count。 %>
+    <div class="lane-grid lane-grid--tracks" style="--lane-columns: <%= _lpData.columns || 3 %>">
       <% _lpTracks.forEach(function (track) {
            var _stages = track.stages || []; %>
       <a class="lane-card lane-card--<%= track.id %>" href="<%- url_for('/learning/' + track.id + '/') %>">
@@ -74,6 +90,21 @@
       </a>
       <% }); %>
     </div>
+
+    <%# 历史学习路径的入口（2026-12-03）：那七条历史赛道不在首页画成卡片，
+        但也不能就此消失 —— 留一行小字指过去，读者想翻旧账时有个去处。
+        这一行放在卡片网格**下面**而不是标题行里：标题行已经有两个入口了
+        （按学科看 / 按顺序走），再塞第三个会把副标题挤成省略号。 %>
+    <% if (_lpHistory) { %>
+    <p class="learning-path__history">
+      <a href="<%- url_for(_lpHistory.url) %>">
+        历史学习路径<i class="fas fa-arrow-right"></i>
+      </a>
+      <span class="learning-path__history-note">
+        更早写下的 <%= _lpHistory.tracks.length %> 条赛道 · <%= _lpHistory.count %> 篇 —— 一篇没删，只是不再更新
+      </span>
+    </p>
+    <% } %>
   </div>
 </section>
 <% } %>

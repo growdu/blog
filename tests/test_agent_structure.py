@@ -199,15 +199,20 @@ def mentioned_scripts(text: str) -> set[str]:
     return {matched.group(1) for matched in SCRIPT_PATTERN.finditer(text)}
 
 
-def navigation_counts() -> tuple[int, int]:
-    """规则表里的赛道数与阶段总数。
+def navigation_counts() -> tuple[int, int, int]:
+    """规则表里的**当前赛道数、历史赛道数、阶段总数**。
+
+    规则表 2026-12-03 起分两层：``tracks`` 是当前在更新的，
+    ``history.tracks`` 是收进「历史学习路径」的那七条。阶段总数没变
+    （还是 66），但「多少条赛道」这个数要分两层说。
 
     独立复算：不 import 任何生成器，避免「生成器改了，守卫跟着改，永远绿」。
     """
     data = json.loads(LEARNING_PATH.read_text(encoding="utf-8"))
-    tracks = data["tracks"]
-    stages = sum(len(track["stages"]) for track in tracks)
-    return len(tracks), stages
+    current = data.get("tracks") or []
+    archived = (data.get("history") or {}).get("tracks") or []
+    stages = sum(len(track["stages"]) for track in current + archived)
+    return len(current), len(archived), stages
 
 
 def stated_count(text: str, pattern: str) -> int:
@@ -259,8 +264,9 @@ def test_mentioned_commands_are_extracted():
 
 def test_navigation_counts_are_recomputed():
     """赛道数与阶段数是从规则表现算的，不是从文档里抄的。"""
-    tracks, stages = navigation_counts()
-    assert tracks >= 1 and stages >= tracks
+    current, archived, stages = navigation_counts()
+    assert current >= 1 and archived >= 1
+    assert stages >= current + archived
 
 
 # -- 集成层：agent.md 与仓库要对得上 ------------------------------------------
@@ -349,17 +355,22 @@ def test_agent_md_covers_the_pipeline_targets():
 def test_agent_md_counts_match_the_rules_table():
     """结构变了，文档里写着的赛道数与阶段数要跟着改。
 
+    赛道分两层说：**多少条在持续更新**、**多少条是历史的**、一共多少阶段。
     阶段数另有一处字面量钉在 ``tests/test_journey_path.py`` 里——
-    那里钉的是「规则表里现在有几个阶段」，这里钉的是「文档说的是不是同一个数」。
-    两处一起变，链路上就没有能悄悄漂过去的地方。
+    那里钉的是「规则表里现在有几个阶段」，这里钉的是「文档说的是不是
+    同一个数」。两处一起变，链路上就没有能悄悄漂过去的地方。
     """
     text = agent_text()
-    tracks, stages = navigation_counts()
-    claimed_tracks = stated_count(text, r"(\d+)\s*条赛道")
+    current, archived, stages = navigation_counts()
+    claimed_current = stated_count(text, r"(\d+)\s*条赛道在持续更新")
+    claimed_archived = stated_count(text, r"(\d+)\s*条历史赛道")
     claimed_stages = stated_count(text, r"(\d+)\s*个阶段")
-    assert claimed_tracks == tracks, (
-        "agent.md 说 %d 条赛道，规则表里是 %d 条——赛道增减了，agent.md 跟着改"
-        % (claimed_tracks, tracks))
+    assert claimed_current == current, (
+        "agent.md 说 %d 条赛道在持续更新，规则表里是 %d 条——赛道增减了，"
+        "agent.md 跟着改" % (claimed_current, current))
+    assert claimed_archived == archived, (
+        "agent.md 说 %d 条历史赛道，规则表里是 %d 条——历史分组变了，"
+        "agent.md 跟着改" % (claimed_archived, archived))
     assert claimed_stages == stages, (
         "agent.md 说 %d 个阶段，规则表里是 %d 个——阶段增减了，agent.md 跟着改"
         % (claimed_stages, stages))

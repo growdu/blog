@@ -100,7 +100,7 @@ python3 tools/build-journey.py             # 生成 /journey/ 成长路线页
 python3 tools/build-journey.py --check     # 只检查：篇数自洽、站内链接无死链
 ```
 
-两根轴回答两个不同的问题：**赛道**（按学科，「PostgreSQL 该从哪读起」）由 `data/learning-path.json` 驱动；**成长路线**（按顺序，「先学什么」）由 `data/journey.json` 驱动。当前是 **13 条赛道 / 66 个阶段**，成长路线主线恰好 **5 期**（`p1`…`p5`）+ 一段选修线（`optional`）。规则：
+两根轴回答两个不同的问题：**赛道**（按学科，「PostgreSQL 该从哪读起」）由 `data/learning-path.json` 驱动；**成长路线**（按顺序，「先学什么」）由 `data/journey.json` 驱动。**6 条赛道在持续更新**，另有 **7 条历史赛道**收在「历史学习路径」下（它们是二级页面，文章一篇没删，只是不再更新）—— 合计 13 条赛道 / 66 个阶段，成长路线主线恰好 **5 期**（`p1`…`p5`）+ 一段选修线（`optional`）。规则：
 
 - 分期只引用现有阶段，**不新增分类**：每个阶段恰好归到一期。
 - 顺序来自**首次提交日期**（固化在 `data/date-overrides.json`），生成器按「期包含的阶段」把年份统计出来。
@@ -191,6 +191,7 @@ CI 的四个工作流各管一段：[`hexo.yml`](.github/workflows/hexo.yml) 构
 9. **不装定时任务**。`publish/deploy/` 里的 cron / launchd 模板是**模板**，不要安装、也不要注册任何定时任务；批量与发布由人手动触发。
 10. **每个 commit 自包含**。一个 commit 必须在「只含该 commit 内容的干净检出」上独立跑通全部测试，不能引用后续 commit 才引入的文件。提交后到隔离 worktree 里再验一遍。
 11. **退役的框架词不许回流**（守卫 `tests/test_terminology.py`，替代词见该文件与 [README.md](README.md) §2.4）。退役词连这份接口文档都不许出现。
+12. **历史赛道不进首页，但也不许消失**。`history.tracks` 里的赛道不出现在首页卡片上，但它们的文章照样归类、`/learning/<id>/` 页面照旧存在、归档页的配色照旧有。搬进历史不等于删。
 
 ---
 
@@ -209,14 +210,16 @@ CI 的四个工作流各管一段：[`hexo.yml`](.github/workflows/hexo.yml) 构
 
 少改一处就会漂移，八处一起改：
 
-1. `data/learning-path.json` —— 赛道里加阶段（`id`、`dir`、`title`、`goal`、`match`）。
+1. `data/learning-path.json` —— 赛道里加阶段（`id`、`dir`、`title`、`goal`、`match`）。**先想清楚加在哪一层**：当前赛道放 `tracks`，历史赛道放 `history.tracks`（`history.tracks` 里的赛道不出现在首页，但文章照样归类、照样有 `/learning/<id>/` 页面）。
 2. `docs/source-tracks/<赛道>/<新阶段>/_index.md` —— 新建分类页（`title` / `description` / `cascade.categories` / `tags`）。
 3. `data/journey.json` —— 把这个阶段**恰好**归到一期。
 4. `data/date-overrides.json` —— 新文章的首次提交日期。
-5. **阶段数** —— 本文件 §5 与 [README.md](README.md) 里写的阶段总数，以及 `tests/test_journey_path.py` 里的字面量，一起改。
+5. **阶段数** —— 本文件 §3.3 与 [README.md](README.md) 里写的阶段总数，以及 `tests/test_journey_path.py` 里的字面量，一起改。
 6. `review/scope/` 台账 —— 记一笔这次结构变更的范围。
-7. `themes/matery/source/css/my.css` —— 新赛道加一条 `.lane-card--<赛道 id>` 配色（改这里，不是 `public/css/my.css`，后者是拷贝；只在**新增赛道**时需要）。
+7. `themes/matery/source/css/tech.css` —— 新赛道加一条 `.lane-card--<赛道 id>` 与一条 `.archive-card--<赛道 id>` 配色（改这里，不是 `public/css/my.css`，后者是拷贝；只在**新增赛道**时需要）。
 8. **跑测试** —— `python3 tools/build-journey.py --check` 与 `python3 -m pytest tests/ -q`。
+
+**新增赛道**时多两件事：① 配色（第 7 步）；② 首页卡片网格的**列数是按卡片数算出来的**，不用手调 —— 生成器自己挑，挑法写在 `tools/build-learning-path.py` 的 `_column_count`。
 
 ### 5.3 出一期视频
 
@@ -264,7 +267,7 @@ cd aiv/pipeline && make test                       # 改了视频线
 | 坑 | 表现 | 怎么办 |
 | --- | --- | --- |
 | 改了 `docs/` 没跑 sync | 页面还是旧的，链接指向不存在的文章 | 跑 `npm run sync` |
-| 改了 `public/css/my.css` | 下次构建就被覆盖 | 改 `themes/matery/source/css/my.css` |
+| 改了 `public/css/my.css` | 下次构建就被覆盖 | 改 `themes/matery/source/css/my.css`；**赛道配色**在 `themes/matery/source/css/tech.css` |
 | 在 `docs/` 下建了 `tests/`、`plans/`、`build/`、`frames/` 之类的目录 | 整棵目录被编译层**静默排除**，文章不会出现在站上 | 这些目录名按**目录名**被排除（不按文件名）；工程内部文档放仓库根或 `review/` |
 | 母稿里 `platforms` 写成缩进标量 | 这篇**静默**不进候选集 | `platforms:` 下面必须是 `- 平台名` 列表 |
 | 跑 `check-content-contract.py` 报「找不到目录」 | 退出码 2 | 先跑 `python3 tools/sync-hexo.py` |

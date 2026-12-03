@@ -367,16 +367,41 @@ def match_any(rules: list[dict], post: dict) -> bool:
 # --- 分类 --------------------------------------------------------------------
 
 
+def all_track_specs(rules: dict) -> list[dict]:
+    """展平：当前赛道的规则表 + 历史赛道的规则表。
+
+    **分类用的是同一份展平列表** —— 历史赛道只是换了个位置，
+    不是另一套规则：它的 id、阶段与匹配规则一个字没改。
+
+    展平后的**顺序变了**（当前在前、历史在后），而匹配规则是
+    「从上往下第一条命中即生效」。所以展平顺序必须验过：守卫
+    ``tests/test_learning_path.py`` 里有一条逐篇对照，把「每篇文章落在
+    哪条赛道的哪个阶段」跟展平前的结果逐条比，差一条就红。
+    """
+    specs = list(rules.get("tracks") or [])
+    history = rules.get("history") or {}
+    specs.extend(history.get("tracks") or [])
+    return specs
+
+
+def history_ids(rules: dict) -> set[str]:
+    """历史赛道的 id 集合。"""
+    history = rules.get("history") or {}
+    return {t["id"] for t in (history.get("tracks") or [])}
+
+
 def classify(posts: list[dict], rules: dict) -> tuple[list[dict], list[dict]]:
     """把每篇文章分到「赛道 + 阶段」。
 
-    返回 ``(tracks, unclassified)``：``tracks`` 是每个赛道的阶段列表，
+    返回 ``(tracks, unclassified)``：``tracks`` 是每个赛道的阶段列表
+    （当前赛道与历史赛道都在里面，靠 ``historical`` 标记区分），
     ``unclassified`` 是没能归到任何赛道的文章。
     """
     tracks = []
     used = set()
+    historical = history_ids(rules)
 
-    for spec in rules["tracks"]:
+    for spec in all_track_specs(rules):
         # 先定赛道：这一条赛道管的文章是哪些。**必须先判赛道再判阶段**——
         # 否则赛道里的兜底阶段（catch_all）会把后面几条赛道的文章也吞掉。
         members = [p for p in posts
@@ -430,6 +455,8 @@ def classify(posts: list[dict], rules: dict) -> tuple[list[dict], list[dict]]:
             "summary": spec.get("summary", ""),
             "audience": spec.get("audience", ""),
             "goal": spec.get("goal", ""),
+            # 这条赛道是不是在「历史学习路径」下面（2026-12-03 起）。
+            "historical": spec["id"] in historical,
             "stages": stages,
             "count": sum(len(s["posts"]) for s in stages),
         })
@@ -460,24 +487,89 @@ def _md_escape(text: str) -> str:
     return out
 
 
-def build_data(tracks: list[dict], total: int) -> dict:
+def _column_count(n: int) -> int:
+    """首页卡片网格排几列 —— 由**卡片数**算出来，不写死。
+
+    写死列数有个具体的坑：卡片数会变（今天 6 条，明天可能加一条 pgvector
+    系列），列数不变就会出现「5 + 1」——第二行孤零零一张卡，右边空四格，
+    看着像漏了内容。所以列数跟着卡片数走。
+
+    挑列数的三条规矩：
+
+    1. 列数落在 **2..5**：少于 2 列卡片太宽，多于 5 列卡片太窄
+       （1440 屏上 5 列约 250px，再窄标题就得折行了）；
+    2. **最后一行不许只剩一张卡**（孤卡看着像漏了内容）；
+    3. 在满足前两条的前提下，**行数越少越好**（面板是一屏，行数少了
+       卡片就高，版面才填得满），行数一样时**空位越少越好**。
+    """
+    if n <= 0:
+        return 1
+    best = None
+    for columns in range(2, 6):
+        if columns > n:
+            continue
+        rows = -(-n // columns)          # 向上取整
+        remainder = n % columns
+        lonely = 10 if remainder == 1 else 0   # 最后一行只剩一张 → 重罚
+        waste = (columns - remainder) % columns  # 最后一行空几格
+        score = (lonely, rows, waste, -columns)
+        if best is None or score < best[0]:
+            best = (score, columns)
+    return best[1] if best else max(2, min(5, n))
+
+
+def build_data(tracks: list[dict], total: int, history_meta: dict | None = None) -> dict:
     """首页面板和总览页用的数据（写进 ``source/_data/learning.json``）。
 
     单独抽出来是为了能直接测：首页面板是照着这份数据画的，
     数据缺一项（图标、简介、链接），首页就少一块。
+
+    **首页只画当前赛道**（2026-12-03 起）：历史赛道在 ``history`` 里，
+    首页面板画它们等于把「更早的、已经不更新的内容」继续摆在门面上。
+    但历史的那份数据也要给出去 —— 首页要留一个入口指向
+    ``/learning/history/``，那个入口上的数字（几条赛道、多少篇）就是从
+    这里读的。
     """
-    return {
+    current = [t for t in tracks if not t.get("historical")]
+    archived = [t for t in tracks if t.get("historical")]
+    data = {
         "total": total,
-        "tracks": [{
-            "id": t["id"], "title": t["title"], "icon": t["icon"],
-            "summary": t["summary"], "count": t["count"],
-            "url": _rooted_path("/learning/%s/" % t["id"]),
-            "stages": [{
-                "id": s["id"], "title": s["title"], "goal": s["goal"],
-                "count": len(s["posts"]),
-                "posts": [{"title": p["title"], "url": p["url"]} for p in s["posts"]],
-            } for s in t["stages"]],
-        } for t in tracks],
+        # 首页卡片网格排几列 —— 由当前赛道数算出来（_column_count）。
+        # 卡片数会变（加一条赛道、加一个系列），列数跟着变，
+        # 样式表那边读的是一个 CSS 变量，不是写死的数字。
+        "columns": _column_count(len(current)),
+        "tracks": [_track_data(t) for t in current],
+    }
+    if archived:
+        meta = history_meta or {}
+        data["history"] = {
+            "id": meta.get("id", "history"),
+            "title": meta.get("title", "历史学习路径"),
+            "summary": meta.get("summary", ""),
+            "count": sum(t["count"] for t in archived),
+            "stage_count": sum(len(t["stages"]) for t in archived),
+            "url": _rooted_path("/learning/history/"),
+            "tracks": [{
+                "id": t["id"], "title": t["title"], "icon": t["icon"],
+                "summary": t["summary"], "count": t["count"],
+                "stage_count": len(t["stages"]),
+                "url": _rooted_path("/learning/%s/" % t["id"]),
+            } for t in archived],
+        }
+    return data
+
+
+def _track_data(track: dict) -> dict:
+    """一条赛道在首页面板里要用的数据。"""
+    return {
+        "id": track["id"], "title": track["title"], "icon": track["icon"],
+        "summary": track["summary"], "count": track["count"],
+        "url": _rooted_path("/learning/%s/" % track["id"]),
+        "stages": [{
+            "id": s["id"], "title": s["title"], "goal": s["goal"],
+            "count": len(s["posts"]),
+            "posts": [{"title": p["title"], "url": p["url"]} for p in s["posts"]],
+        } for s in track["stages"]],
     }
 
 
@@ -498,7 +590,9 @@ def _deep_dive_cell(tracks: list[dict]) -> str:
     return "直接进 [%s](%s) 的 **%s**" % (track["title"], url, label)
 
 
-def render_overview(tracks: list[dict], total: int) -> str:
+def render_overview(tracks: list[dict], total: int,
+                    archived: list[dict] | None = None,
+                    history_meta: dict | None = None) -> str:
     # 站内链接必须带挂载点前缀（主站 /，镜像站 /blog）——
     # 写死的 /learning/ 在镜像站上会 404。参见 tools/site_root.py。
     lines = [
@@ -543,11 +637,69 @@ def render_overview(tracks: list[dict], total: int) -> str:
         for s in t["stages"]:
             lines.append("| **%s** | %s | %d |" % (s["id"], s["title"], len(s["posts"])))
         lines.append("")
+
+    # 历史学习路径（2026-12-03 起）：总览页上**不铺开**那七条赛道 ——
+    # 铺开的话这一页就变成两倍长，而它们已经不在更新序列里了。
+    # 给一个入口，进去是一张二级页面清单。
+    if archived:
+        meta = history_meta or {}
+        history_count = sum(t["count"] for t in archived)
+        history_stages = sum(len(t["stages"]) for t in archived)
+        lines.append("## 历史学习路径")
+        lines.append("")
+        lines.append("更早写下的 **%d 条赛道 / %d 个阶段 / %d 篇** 收在下面这一页。"
+                     % (len(archived), history_stages, history_count))
+        lines.append("文章一篇没删，只是**不再更新**，也不再摆在首页上 —— "
+                     "它们现在是二级页面。")
+        lines.append("")
+        lines.append("[进历史学习路径 →](%s)" % _rooted_path("/learning/history/"))
+        lines.append("")
+
     lines.append("---")
     lines.append("")
     lines.append("这份路径由 `tools/build-learning-path.py` 生成，")
     lines.append("分类规则在仓库根的 `data/learning-path.json`。")
     lines.append("加了新文章却没归类的话，CI 会红。")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def render_history(archived: list[dict], history_meta: dict | None = None) -> str:
+    """历史学习路径的一级页面：列出那七条二级页面。
+
+    这一页**不铺开**每条赛道的阶段表 —— 铺开的话就是七份总览页叠在一起。
+    这里只给每条赛道的「是什么、有多少、在哪」，点进去还是原来那一页。
+    """
+    meta = history_meta or {}
+    lines = [
+        "---",
+        'title: "%s"' % meta.get("title", "历史学习路径"),
+        "date: 2026-01-01 00:00:00",
+        "type: learning",
+        "layout: learning",
+        "---",
+        "",
+        "# %s" % meta.get("title", "历史学习路径"),
+        "",
+        "> %s" % meta.get("summary", ""),
+        "",
+    ]
+    if meta.get("audience"):
+        lines.append("**适合谁**：%s" % meta["audience"])
+        lines.append("")
+    if meta.get("goal"):
+        lines.append("**读完能做什么**：%s" % meta["goal"])
+        lines.append("")
+    lines.append("## %d 条赛道" % len(archived))
+    lines.append("")
+    lines.append("| 赛道 | 阶段 | 文章数 | 是什么 |")
+    lines.append("| --- | ---: | ---: | --- |")
+    for t in archived:
+        lines.append("| [%s](%s) | %d | %d | %s |" % (
+            t["title"], _rooted_path("/learning/%s/" % t["id"]),
+            len(t["stages"]), t["count"], t["summary"]))
+    lines.append("")
+    lines.append("[← 回到学习路径总览](%s)" % _rooted_path("/learning/"))
     lines.append("")
     return "\n".join(lines)
 
@@ -650,7 +802,7 @@ def build(posts_dir: Path = POSTS_DIR, rules_file: Path = RULES_FILE) -> dict:
     posts = read_posts(posts_dir)
     tracks, unclassified = classify(posts, rules)
     return {"posts": posts, "tracks": tracks, "unclassified": unclassified,
-            "total": len(posts)}
+            "total": len(posts), "rules": rules}
 
 
 def main(argv=None) -> int:
@@ -668,6 +820,7 @@ def main(argv=None) -> int:
     result = build()
     tracks = result["tracks"]
     total = result["total"]
+    rules = result["rules"]
 
     # 两套语料（docs/ 和构建产物）必须一致——不一致说明展平规则漂了，
     # 那学习路径覆盖的就是另一批文章。
@@ -718,11 +871,21 @@ def main(argv=None) -> int:
         return 0
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    (OUT_DIR / "index.md").write_text(render_overview(tracks, total), encoding="utf-8")
+    current = [t for t in tracks if not t.get("historical")]
+    archived = [t for t in tracks if t.get("historical")]
+    history_meta = rules.get("history") or {}
+    (OUT_DIR / "index.md").write_text(
+        render_overview(current, total, archived, history_meta), encoding="utf-8")
     for t in tracks:
         d = OUT_DIR / t["id"]
         d.mkdir(parents=True, exist_ok=True)
         (d / "index.md").write_text(render_track(t), encoding="utf-8")
+    # 历史学习路径的一级页面（2026-12-03）：那七条历史赛道是它的二级页面。
+    if archived:
+        d = OUT_DIR / history_meta.get("id", "history")
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "index.md").write_text(
+            render_history(archived, history_meta), encoding="utf-8")
     # 别名页：老赛道地址照旧能进（§8.3）。
     aliases = []
     for t in tracks:
@@ -732,11 +895,15 @@ def main(argv=None) -> int:
             (d / "index.md").write_text(render_alias(alias, t), encoding="utf-8")
             aliases.append(alias)
     DATA_OUT.parent.mkdir(parents=True, exist_ok=True)
-    DATA_OUT.write_text(json.dumps(build_data(tracks, total),
+    DATA_OUT.write_text(json.dumps(build_data(tracks, total, history_meta),
                                    ensure_ascii=False, indent=2), encoding="utf-8")
 
     print("生成：%s/index.md + %d 个赛道页 + %s"
           % (OUT_DIR, len(tracks), DATA_OUT))
+    if archived:
+        print("历史学习路径：%d 条赛道（%d 篇）在 /learning/%s/ 下"
+              % (len(archived), sum(t["count"] for t in archived),
+                 history_meta.get("id", "history")))
     if aliases:
         print("别名页：%s" % "、".join(aliases))
     return 0

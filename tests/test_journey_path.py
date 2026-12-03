@@ -52,10 +52,23 @@ def _journey():
     return _load(JOURNEY_FILE)
 
 
+def _all_tracks() -> list[dict]:
+    """规则表里的全部赛道：当前的 + 历史的。
+
+    2026-12-03 起规则表分两层（``tracks`` 与 ``history.tracks``），
+    但**阶段集合没变** —— 成长路线照旧覆盖全部阶段，包括历史赛道那些。
+    """
+    rules = _rules()
+    tracks = list(rules.get("tracks") or [])
+    history = rules.get("history") or {}
+    tracks.extend(history.get("tracks") or [])
+    return tracks
+
+
 def _all_stages() -> set[tuple[str, str]]:
     """规则表里的全部阶段，``(赛道 id, 阶段 id)``。"""
     out = set()
-    for track in _rules()["tracks"]:
+    for track in _all_tracks():
         for stage in track["stages"]:
             out.add((track["id"], stage["id"]))
     return out
@@ -67,7 +80,7 @@ def _stage_of_path(path: str) -> tuple[str, str] | None:
     母稿路径的形状是 ``source-tracks/<赛道>/<阶段目录>/<文件名>``，
     阶段目录名就是规则表里的 ``dir``。这里按目录前缀认。
     """
-    for track in _rules()["tracks"]:
+    for track in _all_tracks():
         for stage in track["stages"]:
             prefix = "source-tracks/%s/%s/" % (track["id"], stage["dir"])
             if path.startswith(prefix):

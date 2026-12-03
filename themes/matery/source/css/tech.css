@@ -162,7 +162,7 @@ body.DarkMode .learning-page__crumb a:focus-visible {
   color: var(--lp-accent);
 }
 
-/* 首页学习路径面板（9 条赛道）------------------------------------------------
+/* 首页学习路径面板（当前赛道）-------------------------------------------------
    赛道卡片复用了 patch-theme.py 注入的 .lane-grid / .lane-card 类名，
    颜色改用 CSS 变量 --lane-color / --lane-tint：加一条赛道只需要在下面
    加两行变量，不用再写一遍图标、边框、链接三处颜色。
@@ -171,10 +171,17 @@ body.DarkMode .learning-page__crumb a:focus-visible {
    9 张卡是「4 + 4 + 1」，第三行那张会被面板裁掉（面板自己是 overflow:auto，
    所以内容不丢，但读者得在面板里滚一下才看得到最后一条）。
    改成五列：9 张卡是「5 + 4」，两行放下，第一屏看全。
-   窄一点（1200px 以下）退回四列，再窄照旧退回两列 / 一列。 */
+
+   2026-12-03：七条历史赛道移进「历史学习路径」，首页只画当前赛道。
+   **列数改成由数据给的** —— 模板把生成器算出来的列数写进 --lane-columns，
+   这里读变量，不写死。理由很实在：卡片数会变（加一条赛道、加一个系列），
+   列数写死就会出现「5 + 1」—— 第二行孤零零一张卡，右边空四格。
+   挑列数的规矩在 tools/build-learning-path.py 的 _column_count：
+   2..5 列、最后一行不许只剩一张卡、行数越少越好。
+   窄一点（1200px 以下）退回两列，再窄照旧退回一列。 */
 
 .lane-grid--tracks {
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(var(--lane-columns, 3), 1fr);
 }
 
 .lane-grid--tracks .lane-card {
@@ -257,6 +264,53 @@ body.DarkMode .learning-page__crumb a:focus-visible {
   transform: translateX(3px);
 }
 
+/* 历史学习路径的入口行（2026-12-03）
+   七条历史赛道不在首页画成卡片，但也不能就此消失 —— 面板底下留一行，
+   指到 /learning/history/，那七条赛道是它的二级页面。
+
+   这一行是**面板之外**的一行（网格是 flex:1，自己把空间吃满），
+   所以它的高度是从面板里挤出来的：行高压到 1.4，字号 13.5px。 */
+.learning-path__history {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin: 8px 16px 0;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--tech-muted, #5b6670);
+}
+
+.learning-path__history a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: #00796b;
+  text-decoration: none;
+}
+
+.learning-path__history a:hover,
+.learning-path__history a:focus-visible {
+  text-decoration: underline;
+}
+
+.learning-path__history a i {
+  transition: transform .2s ease;
+}
+
+.learning-path__history a:hover i {
+  transform: translateX(3px);
+}
+
+.learning-path__history-note {
+  min-width: 0;
+}
+
+body.DarkMode .learning-path__history a {
+  color: #4db6ac;
+}
+
 /* 赛道配色：每条赛道一个色（--lane-color 描边/图标/链接，--lane-tint 淡底）
    类名跟着 `data/learning-path.json` 的 track.id 走 —— 改了赛道 id，
    这里就得跟着改，否则那张卡片会退回默认色（看起来像没配过）。
@@ -280,7 +334,7 @@ body.DarkMode .learning-page__crumb a:focus-visible {
 
 @media (max-width: 1199px) {
   .lane-grid--tracks {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(2, 1fr);
   }
 }
 
