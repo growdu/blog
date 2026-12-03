@@ -17,8 +17,9 @@
     <%- partial('_partial/post-cover') %>
 
     <%
-        var isTocEnable = theme.toc.enable && String(page.toc) !== 'false';
-        var containerClass = isTocEnable ? 'post-container' : 'container';
+        /* 说说页没有目录栏（不渲染 post-detail-toc），文档一样占 70%，
+           左右各留 15%。 */
+        var containerClass = 'container post-container post-container-single';
     %>
 
     <main class="<%- containerClass %> content">

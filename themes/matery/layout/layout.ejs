@@ -4,8 +4,12 @@
 
 <%# home-page：只有首页第一页有。tech.css 用它把首屏 + 统计条 + 学习路径
     做成正好一屏（不用滚动就能看完 8 条赛道）。其余页面不带这个类，
-    布局完全不受影响。 %>
-<body class="<%- is_home() && page.current === 1 ? 'home-cn-banner home-page' : '' %>">
+    布局完全不受影响。
+    post-page：文章页。文章页的文档占 70%，右侧那 15% 留给目录，
+    悬浮按钮因此挪到左边那 15%（见 post.css）。
+    两个条件写在同一个表达式里：首页的判断必须留在 body class 上，
+    tests/test_home_one_screen.py 就在那儿盯着它。 %>
+<body class="<%- (is_home() && page.current === 1 ? 'home-cn-banner home-page' : '') + (is_post() ? 'post-page' : '') %>">
     <%- partial('_partial/header') %>
 
     <%- partial('_partial/cn-banner', { cnTarget: 'https://growdu.cn/' }) %>
