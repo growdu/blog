@@ -39,7 +39,9 @@ print("Removed default menu from theme config")
 # `/medias/logo.png`, the fox).  _config.matery.yml overrides it to
 # `/medias/logo.jpg`, so we just need to publish the new image under
 # that path inside the theme's source tree.
-src_logo = "1.jpg"
+# The source lives in theme-assets/ (see section 1.6) — one place for
+# every image the theme publishes, instead of loose files at repo root.
+src_logo = os.path.join("theme-assets", "logo.jpg")
 dst_logo = os.path.join(theme_dir, "source", "medias", "logo.jpg")
 if os.path.isfile(src_logo):
     os.makedirs(os.path.dirname(dst_logo), exist_ok=True)
@@ -48,11 +50,11 @@ if os.path.isfile(src_logo):
 else:
     print(f"WARNING: {src_logo} not found, logo not replaced", file=sys.stderr)
 
-# --- 1.5b. Sync profile avatar from 1.jpg ---
+# --- 1.5b. Sync profile avatar from the same logo ---
 # about.ejs renders `theme.profile.avatar` (default `/medias/avatar.jpg`).
-# Reusing the same 1.jpg source keeps the top-nav logo and the about-page
+# Reusing the same source keeps the top-nav logo and the about-page
 # avatar visually consistent and means the user only edits one file.
-src_avatar = "1.jpg"
+src_avatar = os.path.join("theme-assets", "logo.jpg")
 dst_avatar = os.path.join(theme_dir, "source", "medias", "avatar.jpg")
 if os.path.isfile(src_avatar):
     os.makedirs(os.path.dirname(dst_avatar), exist_ok=True)
@@ -66,6 +68,9 @@ else:
 # deserts, ...).  We replace them with computer-industry images generated
 # into ./theme-assets/ so the hero, banner rotation and post thumbnails
 # fit the database-kernel focus of the blog.
+# theme-assets/ is the single home for every image the theme publishes:
+# the tree under it mirrors the theme's source tree, so `theme-assets/
+# reward/weixin.jpg` lands at `/medias/reward/weixin.jpg` on the site.
 THEME_ASSETS_DIR = "theme-assets"
 MEDIAS = os.path.join(theme_dir, "source", "medias")
 if os.path.isdir(THEME_ASSETS_DIR):
@@ -88,11 +93,11 @@ else:
         file=sys.stderr,
     )
 
-# --- 1.7. Publish reward QR codes from repo root ---
+# --- 1.7. Publish reward QR codes ---
 # matery's default reward.ejs partial reads theme.reward.wechat /
 # theme.reward.alipay and renders the corresponding /medias/reward/*
-# images next to the article body.  Copy the user's weixin.jpg /
-# zhifubao.jpg from the repo root into themes/matery/source/medias/reward/
+# images next to the article body.  The QR codes live in
+# theme-assets/reward/; copy them into themes/matery/source/medias/reward/
 # so that the configured paths resolve at build time.
 REWARD_DIR = os.path.join(theme_dir, "source", "medias", "reward")
 reward_pairs = [
@@ -102,7 +107,7 @@ reward_pairs = [
 ]
 reward_copied = []
 for src_name, dst_name in reward_pairs:
-    src = src_name
+    src = os.path.join("theme-assets", "reward", src_name)
     if not os.path.isfile(src):
         print(f"WARNING: {src} not found, skipping", file=sys.stderr)
         continue
