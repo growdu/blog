@@ -1,0 +1,318 @@
+"""归档时间轴的守卫：日期节点按天收拢，卡片上挂着赛道与阶段。
+
+**背景**
+------
+归档页（``/archives/``）是全站唯一按**时间**组织的页面。2026-12-03 之前，
+它有两个毛病：
+
+1. **日期圆点每篇文章重复一次。**
+   模板对每篇文章都输出一个日期圆点。同一天新增二十来篇时（2026-12-02
+   那天一次发了 Ceph L5 四章 + DPDK 十三章 + llm-dev 四章），树上就是一串
+   一模一样的「02」圆点 —— **日期节点被复制了 N 遍**，文章淹没在里面。
+   现在改成「当天第一篇才出圆点」，跟 year / month 的处理一致。
+
+2. **卡片上没有赛道和阶段。**
+   归档卡片原来只有标题、摘要、日期、作者。同一天里新增二十来篇时它们
+   长得一模一样 —— 「这条赛道的这篇文章线」在归档上**既看不出来，也点不
+   进去**。读者问「归档里怎么没有 Ceph 的文章」，根子在这儿：文章确实在
+   树上，但没有一行字告诉读者它是哪条赛道的哪一阶段。
+
+   现在 ``publish-info`` 那一行多了「赛道 › 阶段」：赛道是链接，指向
+   ``/learning/<赛道>/``；阶段没有独立 URL，只出文字。
+
+**为什么这两条要一起守**
+--------------------------------
+它们是同一件事的两面：**日期节点是树的主干，赛道/阶段是树的枝**。
+只修主干（圆点收拢）而不补枝（赛道/阶段），读者仍然认不出文章线；
+只补枝而不修主干，卡片会挤在一堆重复圆点里。
+
+**两条守卫**
+
+- 模板层（无条件跑）：``archive.ejs`` 里日期圆点必须在「日期变了才出」的
+  分支里；没有赛道/阶段反查表、或者反查表按阶段 id 建键，都算失败 ——
+  每条赛道都有 L1，只拿阶段 id 会把不同赛道的 L1 混成同一个。
+- 产物层（有构建产物才跑）：``public/archives/index.html`` 里，
+  **同一天的圆点只能有一个**，且每张卡片都要有赛道链接。
+
+放在根级 ``tests/``，随 ``site-guard.yml`` 进 CI（不构建产物也能跑模板层）。
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+THEME = REPO / "themes" / "matery"
+ARCHIVE_EJS = THEME / "layout" / "archive.ejs"
+TECH_CSS = THEME / "source" / "css" / "tech.css"
+PUBLIC_ARCHIVE = REPO / "public" / "archives" / "index.html"
+
+# 归档页上「赛道 + 阶段」标签的标记类名。
+TRACK_CLASS = "publish-track"
+STAGE_CLASS = "publish-stage"
+TRACK_LINK_CLASS = "post-category"
+# 这一天没有自己的日期圆点时，block 上挂的类名（用来抵消负边距）。
+NO_MARKER_CLASS = "cd-timeline-block--no-marker"
+
+
+def _read(path: Path) -> str:
+    assert path.is_file(), "找不到 {}".format(path)
+    return path.read_text(encoding="utf-8")
+
+
+def _strip_ejs_comments(text: str) -> str:
+    """去掉 ``<%# ... %>`` 注释 —— 注释里的示例不算真的用了这些类名。"""
+    return re.sub(r"<%#.*?%>", "", text, flags=re.S)
+
+
+# --- 模板层 ---------------------------------------------------------------
+
+
+def test_archive_ejs_exists():
+    assert ARCHIVE_EJS.is_file(), "归档模板不见了：{}".format(ARCHIVE_EJS)
+
+
+def test_ejs_compiles():
+    """模板必须能编译。
+
+    **为什么这条最要紧**：EJS 注释（``<%# ... %>``）遇到第一个百分号加尖
+    括号就闭合。注释里如果**写出了 EJS 标签的字面样例**（比如在解释某个
+    坑时举例），那个样例就会把注释提前闭合，后面的尖括号被当成新标签
+    开头 —— 模板编译失败。
+
+    失败的样子很隐蔽：归档页**整个渲染成空**（没有 ``<main>``、没有一张
+    卡片），但构建过程不报错，exit code 是 0。2026-12-03 踩过一次：
+    注释里解释「注释里不能有 EJS 标签」时，示例本身带了标签字面量，
+    把自己坑了。
+    """
+    try:
+        import ejs  # type: ignore
+    except ImportError:
+        import pytest
+
+        pytest.skip("没装 ejs（Node 侧依赖），跳过模板编译检查")
+
+    import subprocess
+
+    r = subprocess.run(
+        ["node", "-e",
+         "const ejs=require('ejs');"
+         "ejs.compile(require('fs').readFileSync(0,'utf8'),{filename:'a.ejs'});"],
+        input=ARCHIVE_EJS.read_text(encoding="utf-8"),
+        text=True, capture_output=True,
+    )
+    assert r.returncode == 0, \
+        "归档模板编译失败（归档页会整个渲染成空）：\n{}".format(r.stderr.strip())
+
+
+def test_no_ejs_tags_inside_ejs_comments():
+    """EJS 注释里不许出现 EJS 标签的字面样例。
+
+    见 ``test_ejs_compiles`` 的说明：注释里的标签字面量会把注释提前闭合。
+    """
+    html = _read(ARCHIVE_EJS)
+    for m in re.finditer(r"<%#", html):
+        start = m.start()
+        end = html.find("%>", start)
+        assert end != -1, "EJS 注释没有闭合"
+        inner = html[start + 3:end]
+        line = html[:start].count("\n") + 1
+        assert "<%" not in inner, \
+            "第 {} 行的 EJS 注释里有标签字面量 —— 注释会提前闭合".format(line)
+
+
+def test_day_marker_is_conditional():
+    """日期圆点必须包在「日期变了才出」的分支里。
+
+    原来是无条件输出（每篇文章一个），同一天新增二十来篇时树上就是一串
+    重复的「02」。这里断言那个 ``cd-timeline-img day`` 的 div 落在条件
+    分支内。
+    """
+    html = _strip_ejs_comments(_read(ARCHIVE_EJS))
+    # 圆点 div 的位置
+    m = re.search(r'<div class="cd-timeline-img day"', html)
+    assert m, "归档模板里找不到日期圆点（cd-timeline-img day）"
+    pos = m.start()
+
+    # 往前找最近的分支开启，往后找对应的闭合 —— 圆点必须在 `if (...) {` 之内。
+    before = html[:pos]
+    after = html[pos:]
+
+    assert "if (_hasDayMarker)" in before.split('<%# year.')[-1] or \
+        "_hasDayMarker" in before[-400:], \
+        "日期圆点不在「_hasDayMarker」条件分支里 —— 同一天会重复出 N 个圆点"
+
+    # 圆点后面要有一个闭合这个分支的标签。
+    tail = after[:600]
+    assert "<% } %>" in tail, "日期圆点后面没有闭合分支的 <% } %>"
+
+
+def test_day_marker_count_matches_distinct_days():
+    """圆点数必须等于不同日期数，而不是文章数。
+
+    这是「一天一个圆点」在模板层的等价说法：模板里圆点 div 的出现次数
+    只能由 ``_hasDayMarker`` 决定一次。
+    """
+    html = _strip_ejs_comments(_read(ARCHIVE_EJS))
+    # 模板里圆点 div 只应该出现一次（循环体内的唯一一处）
+    n = len(re.findall(r'<div class="cd-timeline-img day"', html))
+    assert n == 1, \
+        "归档模板里日期圆点出现了 {} 处 —— 应该在循环体内只写一次，".format(n) + \
+        "由 _hasDayMarker 决定出不出"
+
+
+def test_has_track_lookup_table():
+    """模板必须读 learning.json 建「文章 → 赛道/阶段」反查表。"""
+    html = _strip_ejs_comments(_read(ARCHIVE_EJS))
+    assert "site.data.learning" in html, \
+        "归档模板没读 site.data.learning —— 卡片上没有赛道/阶段"
+    assert "_lpByUrl" in html, "归档模板里没有 _lpByUrl 反查表"
+
+
+def test_lookup_keyed_by_url_not_stage_id():
+    """反查表必须按文章 permalink 建键。
+
+    **为什么**：每条赛道都有 L1、L2 —— 阶段 id 不全局唯一。只拿阶段 id
+    建键会把不同赛道的 L1 混成同一个，ceph 的「起步与全景」和
+    postgresql 的「起步与全景」会串。
+    """
+    html = _strip_ejs_comments(_read(ARCHIVE_EJS))
+    # 反查表的键：p.url（文章 permalink）
+    assert re.search(r"_lpByUrl\[p\.url\]", html), \
+        "反查表没有按文章 permalink（p.url）建键 —— 阶段 id 不全局唯一，会串赛道"
+    # 值里必须同时带赛道 id 和阶段 id
+    assert re.search(r"trackId:\s*track\.id", html), "反查表的值里没有 trackId"
+    assert re.search(r"stageId:\s*stage\.id", html), "反查表的值里没有 stageId"
+
+
+def test_card_renders_track_and_stage():
+    """卡片上要同时有赛道（链接）和阶段（文字）。"""
+    html = _strip_ejs_comments(_read(ARCHIVE_EJS))
+    assert TRACK_CLASS in html, "归档卡片上没有 {}".format(TRACK_CLASS)
+    assert STAGE_CLASS in html, "归档卡片上没有 {}".format(STAGE_CLASS)
+    assert TRACK_LINK_CLASS in html, "归档卡片上的赛道不是链接"
+    # 赛道指向 /learning/<赛道>/
+    assert re.search(r"url_for\(_lp\.trackUrl\)", html), \
+        "赛道链接没有指向 trackUrl（/learning/<赛道>/）"
+    # 阶段要出 id 和标题
+    assert "_lp.stageId" in html and "_lp.stageTitle" in html, \
+        "阶段标签没有同时出 id 和标题"
+
+
+def test_card_has_track_class_for_colouring():
+    """卡片要带赛道类名，CSS 才能按赛道着色。"""
+    html = _strip_ejs_comments(_read(ARCHIVE_EJS))
+    assert "archive-card--" in html, \
+        "卡片上没有 archive-card--<赛道> 类 —— 赛道标签没法按赛道着色"
+
+
+def test_no_marker_class_applied():
+    """没有自己圆点的 block 要加 --no-marker 类。
+
+    圆点是 ``position: absolute`` 挂在竖线上的，卡片靠 ``margin-top: -40px``
+    上移去贴住它。圆点没了，卡片不能照样上移 —— 否则同一天的第二篇起，
+    卡片会整体悬空 40px。
+    """
+    html = _strip_ejs_comments(_read(ARCHIVE_EJS))
+    assert NO_MARKER_CLASS in html, \
+        "模板没给「无圆点」的 block 加 {} 类 —— 卡片会悬空".format(NO_MARKER_CLASS)
+
+
+def test_css_has_no_marker_rule():
+    """CSS 里要有抵消负边距的规则。"""
+    css = _read(TECH_CSS)
+    assert NO_MARKER_CLASS in css, \
+        "tech.css 里没有 {} 的规则".format(NO_MARKER_CLASS)
+    assert re.search(
+        r"{}\s+\.cd-timeline-content\s*\{{[^}}]*margin-top:\s*0".format(
+            re.escape(NO_MARKER_CLASS)),
+        css,
+    ), "tech.css 里没有把无圆点卡片的 margin-top 归零 —— 卡片会悬空"
+
+
+def test_css_has_track_colours():
+    """归档卡片要有自己的赛道配色（跟首页赛道卡片共用 --lane-color）。"""
+    css = _read(TECH_CSS)
+    for track in ("ceph", "postgresql", "dpdk", "llm-dev"):
+        assert ".archive-card--{}".format(track) in css, \
+            "tech.css 里没有 .archive-card--{} 的配色".format(track)
+
+
+# --- 产物层（没有构建产物就跳过）----------------------------------------
+
+
+def test_built_archive_has_one_marker_per_day():
+    """产物里同一天的圆点只能有一个。"""
+    if not PUBLIC_ARCHIVE.is_file():
+        import pytest
+
+        pytest.skip("没有 public/archives/index.html（本地没构建，跳过产物复核）")
+    html = _read(PUBLIC_ARCHIVE)
+
+    blocks = html.split('<div class="cd-timeline-block')[1:]
+    assert blocks, "归档产物里没有 cd-timeline-block"
+
+    # 每块的日期：卡片上的 publish-date 是最可靠的来源
+    days = []
+    for b in blocks:
+        m = re.search(r'class="publish-date">.*?(\d{4}-\d{2}-\d{2})', b, re.S)
+        if m:
+            days.append(m.group(1))
+
+    assert days, "产物里读不出任何 publish-date"
+    # 圆点数 == 不同日期数
+    markers = len(re.findall(r'cd-timeline-img day', html))
+    assert markers == len(set(days)), \
+        "产物里日期圆点有 {} 个，但只有 {} 个不同日期 —— ".format(
+            markers, len(set(days))) + \
+        "同一天出了多个圆点"
+
+
+def test_built_archive_cards_have_track_links():
+    """产物里每张有赛道的卡片都要有赛道链接。"""
+    if not PUBLIC_ARCHIVE.is_file():
+        import pytest
+
+        pytest.skip("没有 public/archives/index.html（本地没构建，跳过产物复核）")
+    html = _read(PUBLIC_ARCHIVE)
+
+    cards = re.findall(r'<div class="card-content article-content">(.*?)</div>\s*</div>',
+                       html, re.S)
+    assert cards, "归档产物里读不出卡片内容"
+
+    with_track = [c for c in cards if TRACK_CLASS in c]
+    assert with_track, "产物里没有一张卡片带 {}".format(TRACK_CLASS)
+
+    for c in with_track:
+        assert TRACK_LINK_CLASS in c, "有 {} 的卡片上没有赛道链接".format(TRACK_CLASS)
+        assert STAGE_CLASS in c, "有 {} 的卡片上没有阶段".format(TRACK_CLASS)
+
+    # 赛道链接必须指向 /learning/<赛道>/
+    links = re.findall(
+        r'<a href="(/learning/[^"]+)" class="' + TRACK_LINK_CLASS + r'"', html)
+    assert links, "产物里的赛道链接不是指向 /learning/<赛道>/"
+    for l in links:
+        assert l.startswith("/learning/"), "赛道链接指错了：{}".format(l)
+
+
+def test_built_archive_has_ceph_cards():
+    """产物里必须有 Ceph 那几章 —— 这是「归档上看得到 Ceph 文章」的直接断言。
+
+    用户报的现象是「归档页没有最近添加的 ceph 的文章」。实测下来文章一直
+    在（挂在 12-02 那组里），但卡片没有赛道标识，22 篇同日的文章长得一模
+    一样，读者认不出来。这条守卫盯的是「在，而且认得出来」。
+    """
+    if not PUBLIC_ARCHIVE.is_file():
+        import pytest
+
+        pytest.skip("没有 public/archives/index.html（本地没构建，跳过产物复核）")
+    html = _read(PUBLIC_ARCHIVE)
+
+    assert "source-tracks/ceph" in html, "归档产物里没有 Ceph 的文章"
+    # Ceph 的卡片要带赛道链接，且链到 /learning/ceph/
+    ceph_cards = re.findall(
+        r'<div class="card-content article-content">(.*?)</div>\s*</div>',
+        html, re.S)
+    ceph_with_link = [c for c in ceph_cards if "/learning/ceph/" in c]
+    assert ceph_with_link, "归档里 Ceph 的卡片没有链到 /learning/ceph/ —— 认不出文章线"

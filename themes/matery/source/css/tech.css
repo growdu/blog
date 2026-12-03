@@ -311,6 +311,90 @@ body.DarkMode .learning-path__all-link:focus-visible {
   background: rgba(77, 182, 172, .20);
 }
 
+/* --- 归档页：日期节点按天收拢 + 卡片上的文章线 ---------------------------
+   2026-12-03：归档页原来有两个毛病，加文章线的时候一起修。
+
+   **一、日期圆点每篇重复**
+   模板原来每篇文章都输出一个日期圆点。同一天新增二十来篇时，树上就是一串
+   一模一样的「02」圆点 —— 日期节点被复制了 N 遍，文章淹没在里面。现在
+   模板改成「当天第一篇才出圆点」，跟 year / month 的处理一致。
+
+   圆点是 `position: absolute` 挂在竖线上的，而卡片靠
+   `margin-top: -40px` 上移去贴住那个圆点。所以圆点没了，卡片不能照样
+   上移 —— 否则同一天的第二篇起，卡片会整体悬空 40px。
+   `.cd-timeline-block--no-marker` 就是给「这一天没有自己的圆点」的
+   那些卡片用的：把负边距抵消掉，位置回到正常流里。 */
+.cd-timeline-block--no-marker .cd-timeline-content {
+  margin-top: 0;
+}
+
+/* **二、卡片上没有赛道和阶段**
+   归档原来只有标题、摘要、日期、作者。同一天里新增二十来篇时它们长得
+   一模一样 —— 「这条赛道的这篇文章线」在归档上既看不出来也点不进去。
+   现在 publish-info 那一行多了「赛道 › 阶段」：赛道是链接，指向
+   /learning/<赛道>/。
+
+   标签放在 publish-info 里是为了不占额外高度 —— 归档一页 30 张卡，
+   多一行就长一屏。
+
+   颜色跟首页赛道卡片共用 --lane-color 变量（上面 .lane-card--* 那一组），
+   这里给归档卡片补一份同名的变量。 */
+.archive-card--postgresql    { --lane-color: #00796b; }
+.archive-card--distributed    { --lane-color: #6a1b9a; }
+.archive-card--ceph           { --lane-color: #00838f; }
+.archive-card--linux-kernel   { --lane-color: #37474f; }
+.archive-card--linux          { --lane-color: #1565c0; }
+.archive-card--dataplane      { --lane-color: #ef6c00; }
+.archive-card--ai-tools       { --lane-color: #c2185b; }
+.archive-card--llm-dev        { --lane-color: #7e57c2; }
+.archive-card--engineering    { --lane-color: #2e7d32; }
+.archive-card--life           { --lane-color: #6d4c41; }
+.archive-card--blogging       { --lane-color: #3949ab; }
+.archive-card--platform-meta  { --lane-color: #b71c1c; }
+.archive-card--dpdk           { --lane-color: #f9a825; }
+
+/* 标签本身：赛道名是个小胶囊，阶段名跟在后面（阶段没有独立 URL，只出文字）。
+
+   窄屏（< 600px）上卡片只有 320px 宽，「Ceph 源码 › L5 块存储、管理面与
+   纠删码」这一串放不下 —— 所以整块允许换行（不 nowrap），但**赛道名
+   胶囊本身不断行**（断成两截的胶囊很难看）。 */
+#cd-timeline .publish-track {
+  display: inline-block;
+  margin-right: 8px;
+  font-size: .82rem;
+  line-height: 1.4;
+}
+
+#cd-timeline .publish-track .post-category {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 10px;
+  color: #fff;
+  background: var(--lane-color, #607d8b);
+  transition: opacity .2s;
+  white-space: nowrap;
+}
+
+#cd-timeline .publish-track .post-category:hover {
+  opacity: .82;
+  color: #fff;
+}
+
+/* 阶段名：浅色文字，不抢赛道的注意力。 */
+#cd-timeline .publish-track .publish-stage {
+  padding-left: 5px;
+  color: #90a4ae;
+}
+
+#cd-timeline .publish-track .icon-category {
+  padding-right: 5px;
+  color: var(--lane-color, #607d8b);
+}
+
+body.DarkMode #cd-timeline .publish-track .publish-stage {
+  color: #90a4ae;
+}
+
 /* --- 首页占满一屏（统计条 + 学习路径）-------------------------------------
    2026-11-18：文章区、「最新一期」、代表作三块删掉之后，首页剩下
    首屏 + 统计条 + 学习路径。目标是这几块正好占满一屏 —— 读者不用滚动

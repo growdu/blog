@@ -26,9 +26,51 @@
         return hash;
     };
 
-    // init year and month variable.
+    // init year, month and day variable.
     var year = '1970';
     var month = '1970-01';
+    var day = '1970-01-01';
+
+    /**
+     * 文章 → 赛道 / 阶段 的反查表。
+     *
+     * **为什么要有它**
+     * 归档页原来只画时间线：卡片上只有标题、摘要、日期、作者。同一天里
+     * 新增二十来篇文章时，它们长得一模一样 —— 「这条赛道的这篇文章线」
+     * 在归档上完全看不出来，也点不进去。补上赛道和阶段两个链接之后，
+     * 每张卡片才同时挂在**时间线**（日期）和**文章线**（赛道 › 阶段）上。
+     *
+     * **数据从哪来**
+     * `tools/build-learning-path.py` 把全站文章按「赛道 + 阶段」归类，生成
+     * `source/_data/learning.json`。键是文章 permalink（**编码后**的，
+     * 与 `url_for(post.path)` 的产出逐字节相同），值是赛道与阶段。
+     *
+     * **阶段 id 不全局唯一**
+     * 每条赛道都有 L1、L2 —— 键必须是 (赛道 id, 阶段 id) 这一对，
+     * 只拿阶段 id 会把不同赛道的 L1 混成同一个。
+     *
+     * **没有数据就不画**
+     * 数据文件是构建产物。没跑生成器时 `site.data.learning` 是空的，
+     * 这时卡片照常渲染，只是没有赛道/阶段标签 —— 不会出现点进去是空的
+     * 入口，也不会因为缺数据就把归档页整个搞坏。
+     */
+    var _lpData = (site.data && site.data.learning) || null;
+    var _lpByUrl = {};
+    if (_lpData && _lpData.tracks) {
+        _lpData.tracks.forEach(function (track) {
+            (track.stages || []).forEach(function (stage) {
+                (stage.posts || []).forEach(function (p) {
+                    _lpByUrl[p.url] = {
+                        trackId: track.id,
+                        trackTitle: track.title,
+                        trackUrl: track.url,
+                        stageId: stage.id,
+                        stageTitle: stage.title
+                    };
+                });
+            });
+        });
+    }
 
     // post feature image.
     var featureimg = url_for('/medias/featureimages/0.jpg');
@@ -37,7 +79,24 @@
 
     <div id="cd-timeline" class="container">
         <% page.posts.each(function(post) { %>
-        <div class="cd-timeline-block">
+        <%
+            // 这一天是不是这一页的第一篇？
+            //
+            // 原来每篇文章都输出一个日期圆点，同一天新增二十来篇时树上就是
+            // 一串一模一样的「02」。现在改成「当天第一篇才出圆点」。
+            //
+            // `_hasDayMarker` 同时决定 block 的类名：没有自己圆点的那些
+            // 卡片要加 `--no-marker`，否则它们的负边距（用来贴住圆点的
+            // margin-top: -40px）会把卡片整体吊在树上（见 tech.css）。
+            var _dayKey = date(post.date, 'YYYY-MM-DD');
+            var _hasDayMarker = (_dayKey != day);
+            if (_hasDayMarker) {
+                day = _dayKey;
+            }
+            // 这篇文章属于哪条赛道的哪个阶段（见上面的反查表）。
+            var _lp = _lpByUrl[url_for(post.path)];
+        %>
+        <div class="cd-timeline-block<% if (!_hasDayMarker) { %> cd-timeline-block--no-marker<% } %>">
 
             <%# year. %>
             <% if (date(post.date, 'YYYY') != year) { %>
@@ -58,13 +117,28 @@
             </div>
             <% } %>
 
-            <%# every day posts. %>
+            <%# every day posts.
+                2026-12-03：原来这个圆点是**每篇文章都出一次**。同一天新增
+                二十来篇时，树上就是一串一模一样的「02」圆点 —— 日期节点被
+                复制了 N 遍，文章淹没在里面。现在改成「当天第一篇才出」，
+                跟 year / month 的处理一致（那两个本来就有去重判断）。
+                判断已经在上面那个 EJS 代码块里做完（`_hasDayMarker`），
+                这里只负责把圆点画出来。
+
+                注意：这段注释里不能写出 EJS 标签的字面样例 —— 注释遇到
+                第一个百分号加尖括号就闭合，后面那个尖括号会被当成新标签
+                开头，模板直接编译失败（归档页会整个渲染成空）。 %>
+            <% if (_hasDayMarker) { %>
             <div class="cd-timeline-img day" data-aos="zoom-in-up">
-                <span><%- date(post.date, 'YYYY-MM-DD').substring(8, 10) %></span>
+                <span><%- _dayKey.substring(8, 10) %></span>
             </div>
+            <% } %>
             <article class="cd-timeline-content" data-aos="fade-up">
                 <div class="article col s12 m6">
-                    <div class="card">
+                    <%# 卡片上的赛道类名（2026-12-03）：`archive-card--<赛道 id>`。
+                        让 CSS 能按赛道给标签上色，跟首页赛道卡片（.lane-card--*）
+                        用同一套 --lane-color 变量。 %>
+                    <div class="card<% if (_lp) { %> archive-card--<%- _lp.trackId %><% } %>">
                         <a href="<%- url_for(post.path) %>">
                             <div class="card-image">
                                 <% if (post.img) { %>
@@ -87,6 +161,22 @@
                                 <% } %>
                             </div>
                             <div class="publish-info">
+                                <%# 赛道 + 阶段（2026-12-03）：文章线。
+                                    放在 publish-info 这一行是为了不占额外高度 ——
+                                    归档一页 30 张卡，多一行就长一屏。
+                                    赛道指向 /learning/赛道/，阶段名在同一页里
+                                    不单独成页（阶段没有独立 URL），所以只出文字。
+                                    `_lp` 在上面那个 EJS 代码块里已经算好。
+
+                                    注意：这段注释里不能出现尖括号的 EJS 标签字面量
+                                    —— 理由同上。 %>
+                                <% if (_lp) { %>
+                                <span class="publish-track">
+                                    <i class="fas fa-route fa-fw icon-category"></i>
+                                    <a href="<%- url_for(_lp.trackUrl) %>" class="post-category"><%- _lp.trackTitle %></a>
+                                    <span class="publish-stage">&rsaquo; <%- _lp.stageId %> <%- _lp.stageTitle %></span>
+                                </span>
+                                <% } %>
                                 <span class="publish-date">
                                     <i class="far fa-clock fa-fw icon-date"></i><%= date(post.date, config.date_format) %>
                                 </span>
