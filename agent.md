@@ -215,7 +215,7 @@ CI 的四个工作流各管一段：[`hexo.yml`](.github/workflows/hexo.yml) 构
 4. `data/date-overrides.json` —— 新文章的首次提交日期。
 5. **阶段数** —— 本文件 §5 与 [README.md](README.md) 里写的阶段总数，以及 `tests/test_journey_path.py` 里的字面量，一起改。
 6. `review/scope/` 台账 —— 记一笔这次结构变更的范围。
-7. `themes/matery/source/css/my.css` —— 新赛道加一条 `.lane-card--<赛道 id>` 配色（改这里，不是 `public/css/my.css`，后者是拷贝）。
+7. `themes/matery/source/css/my.css` —— 新赛道加一条 `.lane-card--<赛道 id>` 配色（改这里，不是 `public/css/my.css`，后者是拷贝；只在**新增赛道**时需要）。
 8. **跑测试** —— `python3 tools/build-journey.py --check` 与 `python3 -m pytest tests/ -q`。
 
 ### 5.3 出一期视频
@@ -265,7 +265,7 @@ cd aiv/pipeline && make test                       # 改了视频线
 | --- | --- | --- |
 | 改了 `docs/` 没跑 sync | 页面还是旧的，链接指向不存在的文章 | 跑 `npm run sync` |
 | 改了 `public/css/my.css` | 下次构建就被覆盖 | 改 `themes/matery/source/css/my.css` |
-| 在 `docs/` 下建了 `tests/`、`plans/`、`build/`、`frames/` 之类的目录 | 构建期被当成文章发布出来 | 这些目录名在编译层被排除，别用；工程内部文档放仓库根或 `review/` |
+| 在 `docs/` 下建了 `tests/`、`plans/`、`build/`、`frames/` 之类的目录 | 整棵目录被编译层**静默排除**，文章不会出现在站上 | 这些目录名按**目录名**被排除（不按文件名）；工程内部文档放仓库根或 `review/` |
 | 母稿里 `platforms` 写成缩进标量 | 这篇**静默**不进候选集 | `platforms:` 下面必须是 `- 平台名` 列表 |
 | 跑 `check-content-contract.py` 报「找不到目录」 | 退出码 2 | 先跑 `python3 tools/sync-hexo.py` |
 | 在 `docs/` 里加 `_index.md` 当文章 | 它是分类页，不是文章 | 文章用别的文件名 |
