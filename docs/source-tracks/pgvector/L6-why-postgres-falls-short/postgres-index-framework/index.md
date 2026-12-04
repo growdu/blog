@@ -540,11 +540,41 @@ AS 'SELECT cube_enlarge($1, gc_to_sec($2), 3)';
 - `word_similarity_dist_op` —— 目标词与查询串之间的词相似度；
 - `strict_word_similarity_dist_op` —— 严格版本，要求词边界对齐。
 
-它们的值域是 `[0, 1]` 之间的相似度分数，方向也和距离相反（越大越像）。
+它们的值域是 `[0, 1]`。**方向上确实是「越小越像」**——
+`contrib/pg_trgm/trgm_op.c:1226` 的实现最后一行是：
+
+```c
+	PG_RETURN_FLOAT4(1.0 - res);
+```
+
+`res` 是词相似度（越大越像），返回的是 `1.0 - res`，
+所以 **0 表示完全一样，1 表示完全不像**。
+
+**这恰恰是最容易踩坑的地方**：方向对了，语义却完全不是几何距离。
+一个「两段文字有多不像」的分数，被写成了看起来像向量距离的符号。
 
 **所以 `<->` 这个符号在 PostgreSQL 生态里至少有两种完全不同的含义**：
 cube 里是欧氏距离，pg_trgm 里是词相似度，pgvector 里又是欧氏距离。
 任何时候看到 `<->`，都得先确认它是哪个扩展注册的。
+
+### 11.4.3 pg_trgm 也走了同一套 KNN 协议
+
+值得补一句：pg_trgm 的 GiST opclass 走的正是 11.2 讲的那套协议。
+
+`contrib/pg_trgm/pg_trgm--1.3.sql:189`：
+
+```sql
+        OPERATOR        2       <-> (text, text) FOR ORDER BY pg_catalog.float_ops,
+```
+
+`pg_trgm--1.3.sql:204` 与 `pg_trgm--1.3--1.4.sql:65` 里还有 `<->>` 与 `<->>>`。
+
+**同一个 `FOR ORDER BY float_ops` 机制，同一个 GiST 的最佳优先遍历，
+被三个扩展各填了一套自己的算子进去**：cube 填几何距离，
+pg_trgm 填词相似度，pgvector 填向量距离。
+
+这印证了 L6 第二篇那句话——**PostgreSQL 给的是协议，不是算法**。
+协议可以复用，算法必须自己写。
 
 ## 11.5 小结：PostgreSQL 给的是协议，不是算法
 

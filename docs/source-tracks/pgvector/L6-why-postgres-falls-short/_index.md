@@ -46,8 +46,8 @@ L1 到 L5 讲的是**pgvector 做了什么**。这一阶段往回退一步，
 | `contrib/pg_trgm/pg_trgm--1.1--1.2.sql` | pg_trgm 的词相似度算子 |
 | `src/hnsw.c` / `src/ivfflat.c` | pgvector 交出的两张 `IndexAmRoutine` |
 
-**版本锚点**：PostgreSQL 侧 `/Users/growduduan/cwork/postgres`，分支 `pa_decode`，
-`git log -1` = `a67dadcc661`；pgvector 侧 `/Users/growduduan/cwork/pgvector`，
+**版本锚点**：PostgreSQL 侧 `/Users/growduduan/cwork/postgres`，分支 `pa_decode`；
+pgvector 侧 `/Users/growduduan/cwork/pgvector`，
 `git describe` = `v0.8.7-147-g11d2b80`，HEAD = `11d2b80`。
 
 ## 三条必须记住的结论
