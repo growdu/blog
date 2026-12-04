@@ -190,7 +190,7 @@ async def with_heartbeat(source, interval=15):
 
 **最常见的答案是关系库**：会话数据本身不大，但你要查「这个用户的所有会话」「上周的对话」，而且多半你已经有 Postgres 了。
 
-> 这个仓库自己的内容就在 Postgres 里，存文章、存审校记录、存各种台账——会话表和它们是同一类东西。具体怎么建表、怎么防越权，可以看 [PostgreSQL 索引与查询](../../../postgresql/L3-index-and-query/_index.md) 那一阶段。
+> 这个仓库自己的内容就在 Postgres 里，存文章、存审校记录、存各种台账——会话表和它们是同一类东西。具体怎么建表、怎么防越权，可以看 [PostgreSQL 源码内核](/learning/postgresql/) 那条线 —— 索引与查询在 L3 那一段。
 
 ### 2.2 表结构：会话和消息分开
 

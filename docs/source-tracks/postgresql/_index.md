@@ -34,14 +34,26 @@ tags:
 
 ## 阶段
 
-- [起步与全景](./L1-getting-started/_index.md) —— 代码怎么摆、一个连接进来对应什么进程
-- [存储引擎：页、文件与内存](./L2-storage-engine/_index.md) —— 数据落在哪、怎么被读进内存
-- [索引与查询管线](./L3-index-and-query/_index.md) —— 一条 SQL 怎么走完解析→执行；索引为什么快
-- [事务、MVCC 与并发](./L4-transaction-mvcc/_index.md) —— 隔离级别靠什么实现、行锁加在哪一层
-- [WAL、checkpoint 与恢复](./L5-wal-and-recovery/_index.md) —— 一次提交落盘了什么、崩了怎么爬起来
-- [复制与高可用](./L6-replication-ha/_index.md) —— 备库怎么追主库、复制槽挡住什么
-- [逻辑复制与流式](./L7-logical-replication/_index.md) —— WAL 怎么变成一条可订阅的变更流
-- [扩展、性能与生态](./L8-extensions-perf/_index.md) —— 扩展怎么写、行存与列存的本质差异
+- [L01 进程启动与代码布局](./L01-main/_index.md) —— 代码怎么摆、一个连接进来对应什么进程
+- [L02 后台进程家族](./L02-postmaster/_index.md) —— postmaster 拉起的每个后台进程各干什么
+- [L03 存储引擎与共享内存](./L03-storage/_index.md) —— 数据落在哪、怎么被读进内存
+- [L04 堆表与元组](./L04-access-heap/_index.md) —— 一行数据在堆表里怎么存、怎么被找到
+- [L05 MVCC 与事务](./L05-access-transam/_index.md) —— 隔离级别靠什么实现、行锁加在哪一层
+- [L06 索引通用层](./L06-access-index/_index.md) —— 索引的通用层怎么把具体实现接进来
+- [L07 B-tree 与 Hash 索引](./L07-access-nbtree/_index.md) —— B-tree 怎么分裂、怎么并发
+- [L08 系统目录](./L08-catalog/_index.md) —— 系统表与它的索引怎么查、怎么缓存
+- [L09 WAL 记录与恢复](./L09-xlog/_index.md) —— 一次提交落盘了什么、崩了怎么爬起来
+- [L10 执行器](./L10-executor/_index.md) —— 一条 SQL 从 parse 到 execute 每一步落在哪个节点
+- [L11 优化器](./L11-optimizer/_index.md) —— 查询树怎么变成执行计划、代价怎么估
+- [L12 内置命令与 DDL](./L12-commands/_index.md) —— 一条 DDL 在命令层、catalog、磁盘之间怎么走完
+- [L13 流复制与高可用](./L13-replication-physical/_index.md) —— 主备之间怎么流复制、复制槽挡住了什么
+- [L14 逻辑复制解码](./L14-replication-logical/_index.md) —— WAL 怎么变成一条可订阅的变更流
+- [L15 订阅端 apply 与 DDL 同步](./L15-replication-apply/_index.md) —— 订阅端怎么 apply、冲突怎么检测
+- [L16 通用工具与缓存](./L16-utils/_index.md) —— 共享内存、锁、latch 这些通用设施怎么被用起来
+- [L17 扩展与插件机制](./L17-extensions/_index.md) —— 一个扩展怎么挂进 PG 的执行路径
+- [L18 列存与外部表](./L18-foreign/_index.md) —— 查询怎么被推到别的引擎去执行
+- [L19 性能剖析与基准](./L19-perf/_index.md) —— 用 flame graph 与 pgbench 定位一个真实的瓶颈
+- [L20 竞品对比与选型（非源码）](./L20-ecosystem/_index.md) —— PostgreSQL 适合什么、不适合什么
 
 每段的页面上是**这一阶段的主线章节表**、延伸阅读与其它材料；
 这里给的是整条线的总表。

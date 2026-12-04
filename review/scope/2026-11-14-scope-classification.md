@@ -18,7 +18,30 @@ DEP-00 219 篇不变
 全树 736 → 739 篇，桶 1 非内容 131 → 132 篇（多的是阶段目录页），桶 5 技术文章 501 → 503 篇，warn 与 DEP-00 两列不变
 - 2026-12-04 pgvector 赛道补 L7「落地与调优」阶段，两章（链路落地 / 召回率与延迟的度量与调参）；
 全树 739 → 742 篇，桶 1 非内容 132 → 133 篇（多的是阶段目录页），桶 5 技术文章 503 → 505 篇，warn 与 DEP-00 两列不变
+- 2026-12-04 **合并两侧**：PostgreSQL 赛道重排成 20 个阶段（见上）与新增 nginx / Redis
+  两条赛道合到一起，全树 736 → 787 篇；五个桶的篇数与「逐赛道分布」表的 warn / DEP-00
+  两列都按合并后的实况重算
 - 依据：`tools/review-check.py` 对 `docs/` 全树（742 篇）跑出的信号，加逐篇读原文的判断
+- 2026-12-04 **PostgreSQL 赛道重排成 20 个阶段的多叉树**（`data/learning-path.json` 的规则表 + 目录整体搬迁）：
+  按 PG 真实 `src/backend/` 一级模块划阶段，8 → 20 个；13 个阶段再拆出 33 个子阶段；
+  叶子分成**主线 / 专题 / 素材**三种角色（14 / 149 / 27）；
+  清理 17 篇（13 空壳 + 2 跑题 + 2 重复），41 篇非上游内容降级素材层不删；
+  204 篇文章 + 44 个附件整体搬到新目录，旧 URL 全部补重定向
+- 2026-12-04 新增两条源码内核赛道：**redis**（Redis 源码内核，8 阶段 16 篇）与
+**nginx**（nginx 源码内核，8 阶段 16 篇）。两条线各带 9 个目录页（1 个赛道根页 + 8 个阶段页），
+全树 736 → 786 篇，桶 1 非内容 131 → 149 篇（多的是这 18 个目录页），
+桶 5 技术文章 501 → 533 篇（新增的 32 篇源码文章）；
+同时**重刷「逐赛道分布」表** —— warn 列原先停在 PostgreSQL 复线之前的数上
+（复线那次在正文记了「440 → 439」，表格里的列却没跟着改），
+这一版把 warn / DEP-00 两列按 `tools/review-check.py` 全量重算
+- 2026-12-04 **赛道次序重排**（`data/learning-path.json` 的 `tracks` 数组）：
+  postgresql → pgvector → llm-dev → linux-kernel → ceph → dpdk → redis → nginx → ai-tools → platform-meta。
+  **只动次序** —— 每条赛道的 `id` / `track_match` / `stages` / `match` 一个字没改，
+  归属与 permalink 全部不变（归属对照守卫 `tests/test_learning_path.py` 逐篇核过）。
+  **全树 786 篇不变，五个桶的篇数一个都不变** —— 顺序不改变任何一篇的形态。
+  落位原则（新增赛道默认排在 `nginx` 之后；`ai-tools` 与 `platform-meta` 永远压在最后）
+  写进了 `agent.md` §4 硬规矩第 13 条
+- 依据：`tools/review-check.py` 对 `docs/` 全树（786 篇）跑出的信号，加逐篇读原文的判断
 - 目的：把审校范围从「四支柱 282 篇」扩到全树之前，先把**不面向读者的技术文章**筛掉，
   免得把站点目录页、内部工作文档、命令速查表也按技术深度五要素去审。
 
@@ -26,13 +49,13 @@ DEP-00 219 篇不变
 
 | 桶 | 含义 | 篇数 | 技术深度五要素 |
 | --- | --- | --- | --- |
-| 1 非内容 | 根本不面向读者：站点目录页、代码仓库说明、内部工作文档、外链指北、只有标题的未成稿 | 140 | 不审 |
+| 1 非内容 | 根本不面向读者：站点目录页、代码仓库说明、内部工作文档、外链指北、只有标题的未成稿 | 158 | 不审 |
 | 2 速查/清单/操作类 | 面向读者，但形态是命令表、步骤、清单，没有成篇解释 | 45 | 不适用 |
 | 3 非技术内容 | 面向读者，但写的是生活、备考、内部规范 | 38 | 不适用 |
 | 4 转载内容 | 标了来源、署名他人的转载稿 | 17 | 不按原创稿审改 |
-| 5 技术文章 | 面向读者的技术解释 | 497 | **审** |
+| 5 技术文章 | 面向读者的技术解释 | 529 | **审** |
 
-**审校工作面 = 497 篇**（桶 5）。桶 2、3 面向读者但不是技术文章，
+**审校工作面 = 529 篇**（桶 5）。桶 2、3 面向读者但不是技术文章，
 可选做表达与结构审，不套五要素；桶 1 不审；桶 4 是转载稿，
 怎么处理（保留标注 / 删除 / 重写）是站长的决定。
 
@@ -62,7 +85,7 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 ## 逐赛道分布
 
 目录重排之后，`docs/` 下只有一条赛道树：内容库 → 赛道 → 阶段。
-「支柱」这个说法没了 —— 支柱是当初的四根柱子，现在是十二条赛道。
+「支柱」这个说法没了 —— 支柱是当初的四根柱子，现在是十六条赛道（10 条在更新 + 6 条历史）。
 
 | 赛道 | 总数 | 非内容 | 速查操作 | 非技术 | 转载 | 技术文章 | warn | DEP-00 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -77,20 +100,22 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 | life | 31 | 6 | 0 | 25 | 0 | 0 | 23 | 5 |
 | linux | 71 | 14 | 7 | 0 | 0 | 50 | 46 | 32 |
 | linux-kernel | 10 | 4 | 0 | 0 | 0 | 6 | 10 | 3 |
-| llm-dev | 35 | 9 | 0 | 0 | 0 | 26 | 17 | 6 |
+| llm-dev | 35 | 9 | 0 | 0 | 0 | 26 | 16 | 6 |
+| nginx | 25 | 9 | 0 | 0 | 0 | 16 | 18 | 3 |
 | pgvector | 22 | 8 | 0 | 0 | 0 | 14 | 1 | 0 |
 | platform-meta | 15 | 7 | 0 | 0 | 0 | 8 | 7 | 7 |
-| postgresql | 211 | 21 | 4 | 0 | 0 | 186 | 176 | 34 |
-| **合计** | **737** | **140** | **45** | **38** | **17** | **497** | **534** | **223** |
+| postgresql | 211 | 21 | 4 | 0 | 0 | 186 | 174 | 34 |
+| redis | 25 | 9 | 0 | 0 | 0 | 16 | 16 | 0 |
+| **合计** | **787** | **158** | **45** | **38** | **17** | **529** | **565** | **226** |
 
 ## 排除清单
 
 下面四桶逐篇列出。契约测试守着两件事：清单里的路径不许悬空；审校记录的原文不许落在清单里。
 
-### 桶 1 非内容（140 篇）
+### 桶 1 非内容（158 篇）
 
 
-#### 站点目录页（100 篇）
+#### 站点目录页（118 篇）
 
 - `docs/source-tracks/_index.md`
 - `docs/source-tracks/ai-tools/L1-concepts/_index.md`
@@ -156,6 +181,15 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 - `docs/source-tracks/llm-dev/L7-app-development/_index.md`
 - `docs/source-tracks/llm-dev/L8-multimodal/_index.md`
 - `docs/source-tracks/llm-dev/_index.md`
+- `docs/source-tracks/nginx/L1-getting-started/_index.md`
+- `docs/source-tracks/nginx/L2-event-model/_index.md`
+- `docs/source-tracks/nginx/L3-memory-and-buffers/_index.md`
+- `docs/source-tracks/nginx/L4-configuration/_index.md`
+- `docs/source-tracks/nginx/L5-http-protocol/_index.md`
+- `docs/source-tracks/nginx/L6-proxy-and-balancing/_index.md`
+- `docs/source-tracks/nginx/L7-static-files-and-cache/_index.md`
+- `docs/source-tracks/nginx/L8-stream-and-extensions/_index.md`
+- `docs/source-tracks/nginx/_index.md`
 - `docs/source-tracks/pgvector/L1-types-and-distance/_index.md`
 - `docs/source-tracks/pgvector/L2-index-framework/_index.md`
 - `docs/source-tracks/pgvector/L3-hnsw/_index.md`
@@ -179,6 +213,15 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 - `docs/source-tracks/postgresql/L13-replication-physical/_index.md`
 - `docs/source-tracks/postgresql/L18-foreign/_index.md`
 - `docs/source-tracks/postgresql/_index.md`
+- `docs/source-tracks/redis/L1-getting-started/_index.md`
+- `docs/source-tracks/redis/L2-memory-and-strings/_index.md`
+- `docs/source-tracks/redis/L3-data-structures/_index.md`
+- `docs/source-tracks/redis/L4-command-execution/_index.md`
+- `docs/source-tracks/redis/L5-networking/_index.md`
+- `docs/source-tracks/redis/L6-persistence-and-replication/_index.md`
+- `docs/source-tracks/redis/L7-cluster-and-ha/_index.md`
+- `docs/source-tracks/redis/L8-extensions-and-observability/_index.md`
+- `docs/source-tracks/redis/_index.md`
 
 - `docs/source-tracks/postgresql/L04-access-heap/_index.md`
 - `docs/source-tracks/postgresql/L05-access-transam/_index.md`

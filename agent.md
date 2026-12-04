@@ -90,7 +90,18 @@ python3 tools/check-content-contract.py    # 校验全部内容单元
 python3 tools/check-content-contract.py docs/   # 直接校验母稿
 ```
 
-退出码：**0 = 无违规；1 = 有违规（CI 失败）；2 = 用法或环境错**（例如没先跑 sync，目录不存在）。改完文章必跑——这是内容层唯一的闸门。
+退出码：**0 = 无违规；1 = 有违规（CI 失败）；2 = 用法或环境错**（例如没先跑 sync，目录不存在）。改完文章必跑——内容契约这一层只有这一道闸门。
+
+### 3.2.1 链接闸门
+
+```bash
+python3 tools/check-internal-links.py --docs-only   # 只查母稿侧
+python3 tools/check-internal-links.py               # 两边都查（产物侧要先 npm run build）
+```
+
+母稿侧断一条就退出码 1，`tests/test_internal_links.py` 也会红（它把「母稿侧零断链」钉住了）。
+产物侧扫的是 `public/` —— 它可能是**上一版**产物（改了 `docs/` 没重跑）。尺子把产物侧的断链分两堆：**母稿里还在用**的（要修的缺陷）与**母稿里已无出处**的（多半是上一版，先跑 `npm run sync && npm run build` 再看这批）。判据是**内容**不是时间戳 —— 文件被 `touch` 过、内容没变，不算过期。
+尺子只认**渲染出来的链接**：代码块与行内代码里的 markdown 不是链接（`blank_code()` 会抹掉它们），别把它们当死链。
 
 ### 3.3 内容结构的两根轴
 
@@ -100,7 +111,7 @@ python3 tools/build-journey.py             # 生成 /journey/ 成长路线页
 python3 tools/build-journey.py --check     # 只检查：篇数自洽、站内链接无死链
 ```
 
-两根轴回答两个不同的问题：**赛道**（按学科，「PostgreSQL 该从哪读起」）由 `data/learning-path.json` 驱动；**成长路线**（按顺序，「先学什么」）由 `data/journey.json` 驱动。**8 条赛道在持续更新**，另有 **6 条历史赛道**收在「历史学习路径」下（它们是二级页面，文章一篇没删，只是不再更新）—— 合计 14 条赛道 / 85 个阶段，成长路线主线恰好 **5 期**（`p1`…`p5`）+ 一段选修线（`optional`）。规则：
+两根轴回答两个不同的问题：**赛道**（按学科，「PostgreSQL 该从哪读起」）由 `data/learning-path.json` 驱动；**成长路线**（按顺序，「先学什么」）由 `data/journey.json` 驱动。**10 条赛道在持续更新**，另有 **6 条历史赛道**收在「历史学习路径」下（它们是二级页面，文章一篇没删，只是不再更新）—— 合计 16 条赛道 / 101 个阶段，成长路线主线恰好 **5 期**（`p1`…`p5`）+ 一段选修线（`optional`）。规则：
 
 - 分期只引用现有阶段，**不新增分类**：每个阶段恰好归到一期。
 - 顺序来自**首次提交日期**（固化在 `data/date-overrides.json`），生成器按「期包含的阶段」把年份统计出来。
@@ -193,6 +204,7 @@ CI 的四个工作流各管一段：[`hexo.yml`](.github/workflows/hexo.yml) 构
 10. **每个 commit 自包含**。一个 commit 必须在「只含该 commit 内容的干净检出」上独立跑通全部测试，不能引用后续 commit 才引入的文件。提交后到隔离 worktree 里再验一遍。
 11. **退役的框架词不许回流**（守卫 `tests/test_terminology.py`，替代词见该文件与 [README.md](README.md) §2.4）。退役词连这份接口文档都不许出现。
 12. **历史赛道不进首页，但也不许消失**。`history.tracks` 里的赛道不出现在首页卡片上，但它们的文章照样归类、`/learning/<id>/` 页面照旧存在、归档页的配色照旧有。搬进历史不等于删。
+13. **新增赛道默认排在 `nginx` 之后**（即 `nginx` 与 `ai-tools` 之间），**除非另有说明**。当前次序是：**postgresql → pgvector → llm-dev（大模型开发）→ linux-kernel（Linux 源码）→ ceph → dpdk → redis → nginx → ai-tools（AI 与工具）→ platform-meta（平台元数据）**。规矩有三条：① 源码内核类赛道排在前面（先难后易、内核在前）；② `pgvector` 紧跟 `postgresql`（内核在前、扩展在后）；③ `ai-tools` 与 `platform-meta` 是**周边/工具型**赛道（讲怎么用工具、怎么造这个站本身），**永远压在最后**。次序写在 `data/learning-path.json` 的 `tracks` 数组里 —— 那个数组的次序就是首页赛道卡片与 `/learning/` 总览页的渲染次序，动它就是动页面。
 
 ---
 
@@ -220,7 +232,7 @@ CI 的四个工作流各管一段：[`hexo.yml`](.github/workflows/hexo.yml) 构
 7. `themes/matery/source/css/tech.css` —— 新赛道加一条 `.lane-card--<赛道 id>` 与一条 `.archive-card--<赛道 id>` 配色（改这里，不是 `public/css/my.css`，后者是拷贝；只在**新增赛道**时需要）。
 8. **跑测试** —— `python3 tools/build-journey.py --check` 与 `python3 -m pytest tests/ -q`。
 
-**新增赛道**时多两件事：① 配色（第 7 步）；② 首页卡片网格的**列数是按卡片数算出来的**，不用手调 —— 生成器自己挑，挑法写在 `tools/build-learning-path.py` 的 `_column_count`。
+**新增赛道**时多三件事：① **落位**（`data/learning-path.json` 的 `tracks` 数组里插在哪 —— 默认插在 `nginx` 之后、`ai-tools` 之前，见 §4 第 13 条）；② 配色（第 7 步）；③ 首页卡片网格的**列数是按卡片数算出来的**，不用手调 —— 生成器自己挑，挑法写在 `tools/build-learning-path.py` 的 `_column_count`。
 
 ### 5.3 出一期视频
 

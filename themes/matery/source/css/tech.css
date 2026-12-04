@@ -235,7 +235,7 @@ body.DarkMode .learning-page__crumb a:focus-visible {
   color: var(--lane-color, #009688);
 }
 
-/* 标题行右边那两条入口（「按学科看」/「按顺序走一条路」）的样式，
+/* 标题行右边那两条入口（「学科分类」/「重走来时路」）的样式，
    单独占一行的 .learning-path__all 外壳 2026-11-18 已删。 */
 .learning-path__all-link {
   display: inline-flex;
@@ -333,6 +333,8 @@ body.DarkMode .learning-path__history a {
 .lane-card--platform-meta  { --lane-color: #b71c1c; --lane-tint: rgba(183, 28, 28, .12); }
 .lane-card--dpdk           { --lane-color: #f9a825; --lane-tint: rgba(249, 168, 37, .12); }
 .lane-card--pgvector       { --lane-color: #5e35b1; --lane-tint: rgba(94, 53, 177, .12); }
+.lane-card--nginx         { --lane-color: #009639; --lane-tint: rgba(0, 150, 57, .12); }
+.lane-card--redis         { --lane-color: #c62828; --lane-tint: rgba(198, 40, 40, .12); }
 
 @media (max-width: 1199px) {
   .lane-grid--tracks {
@@ -409,6 +411,8 @@ body.DarkMode .learning-path__all-link:focus-visible {
 .archive-card--platform-meta  { --lane-color: #b71c1c; }
 .archive-card--dpdk           { --lane-color: #f9a825; }
 .archive-card--pgvector       { --lane-color: #5e35b1; }
+.archive-card--nginx         { --lane-color: #009639; }
+.archive-card--redis         { --lane-color: #c62828; }
 
 /* 标签本身：赛道名是个小胶囊，阶段名跟在后面（阶段没有独立 URL，只出文字）。
 
@@ -639,7 +643,7 @@ body.DarkMode #cd-timeline .publish-track .publish-stage {
     padding: 4px 12px;
     font-size: 15px;
   }
-  /* 标题行右边现在有**两个**入口（按学科看 / 按顺序走一条路）。
+  /* 标题行右边现在有**两个**入口（学科分类 / 重走来时路）。
      auto 外边距只给第一个 —— 两个都给的话，空隙会被平分，
      两个按钮会被顶到两头，中间空一大块。第二个靠 flex 的 gap 隔开。 */
   body.home-page .learning-path .learning-path__all-link--journey {

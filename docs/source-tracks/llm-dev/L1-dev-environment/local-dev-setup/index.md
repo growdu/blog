@@ -157,7 +157,7 @@ ANTHROPIC_API_KEY=
 
 前端产物（打包后的 JS）里的任何字符串，浏览器用户都能看到。把 key 放进去，等于公开。
 
-正确形态是：**浏览器 → 你的后端 → 模型 API**。你的后端持 key，浏览器只跟你的后端说话。这条在 [应用开发与交付](../../L7-app-development/_index.md) 那一阶段会展开讲。
+正确形态是：**浏览器 → 你的后端 → 模型 API**。你的后端持 key，浏览器只跟你的后端说话。这条在 [应用开发入门：把模型接进你的后端](../../L7-app-development/backend-integration/index.md) 那一篇会展开讲。
 
 ### 3.4 更进一步：别用长期 key
 
@@ -501,7 +501,7 @@ except openai.APIStatusError as exc:
 - 一次调用内部发生了什么 → [模型运行时与能力边界](../../L2-model-runtime/llm-request-lifecycle/index.md)
 - 提示怎么写 → [提示词与上下文工程](../../L3-prompt-context/prompt-and-context-engineering/index.md)
 - 自托管的硬件账、显存怎么算、模型怎么选 → [本地推理与自托管](./local-inference-and-self-hosting/index.md)
-- 怎么把模型接进真实产品 → [应用开发与交付](../../L7-app-development/_index.md)
+- 怎么把模型接进真实产品 → [应用开发入门：把模型接进你的后端](../../L7-app-development/backend-integration/index.md)
 
 四条带走的：
 

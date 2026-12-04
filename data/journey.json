@@ -29,8 +29,8 @@
     {
       "id": "p2",
       "title": "看见机器",
-      "goal": "从用户态往下走一层：命令与脚本、进程的地址空间、内核机制、网络协议与抓包，再到 DPDK / VPP 这套用户态数据面。",
-      "can_do": "看懂一个进程为什么占着内存不掉、一次 TCP 连接为什么卡在重传、你抓到的包为什么对不上号。",
+      "goal": "从用户态往下走一层：命令与脚本、进程的地址空间、内核机制、网络协议与抓包，再到 DPDK / VPP 这套用户态数据面与 nginx 这套接入层服务器。",
+      "can_do": "看懂一个进程为什么占着内存不掉、一次 TCP 连接为什么卡在重传、你抓到的包为什么对不上号，也能说清一次请求在 nginx 里从 accept 到响应的完整路径。",
       "stages": [
         "linux/L1",
         "linux/L2",
@@ -47,7 +47,15 @@
         "dpdk/L4",
         "dpdk/L5",
         "dpdk/L6",
-        "dpdk/L7"
+        "dpdk/L7",
+        "nginx/L1",
+        "nginx/L2",
+        "nginx/L3",
+        "nginx/L4",
+        "nginx/L5",
+        "nginx/L6",
+        "nginx/L7",
+        "nginx/L8"
       ],
       "first_read": [
         {
@@ -115,8 +123,8 @@
     {
       "id": "p5",
       "title": "深水区",
-      "goal": "进到最厚的那块：逻辑复制怎么把 WAL 变成一条可订阅的变更流，解码、重组、Apply、并行四条线各干什么；再加上 Linux、Ceph 与 pgvector 的源码专项。",
-      "can_do": "说清一个逻辑复制 worker 的完整生命周期、一次 DDL 怎么在变更流里走完，也能讲出 Linux 里一次系统调用、Ceph 里一次写请求、pgvector 里一次距离计算各自经过哪些层。",
+      "goal": "进到最厚的那块：逻辑复制怎么把 WAL 变成一条可订阅的变更流，解码、重组、Apply、并行四条线各干什么；再加上 Linux、Ceph、pgvector 与 Redis 的源码专项。",
+      "can_do": "说清一个逻辑复制 worker 的完整生命周期、一次 DDL 怎么在变更流里走完，也能讲出 Linux 里一次系统调用、Ceph 里一次写请求、pgvector 里一次距离计算、Redis 里一条命令从字节到回包各自经过哪些层。",
       "stages": [
         "linux-kernel/L1",
         "linux-kernel/L2",
@@ -140,7 +148,15 @@
         "postgresql/L17",
         "postgresql/L18",
         "postgresql/L19",
-        "postgresql/L20"
+        "postgresql/L20",
+        "redis/L1",
+        "redis/L2",
+        "redis/L3",
+        "redis/L4",
+        "redis/L5",
+        "redis/L6",
+        "redis/L7",
+        "redis/L8"
       ],
       "first_read": [
         {
