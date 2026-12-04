@@ -24,7 +24,7 @@ pgvector 源码内核：从四种向量类型的内存布局，到 HNSW 的分�
 怎么接 LangChain），这篇是**源码内核**（那篇里「HNSW 是分层图」这句话，
 在这篇里会变成具体的结构体、具体的插入算法、具体的搜索栈）。
 
-[pgvector-usage]: ../postgresql/L8-extensions-perf/pgvector-deep-dive/index.md
+[pgvector-usage]: ../postgresql/L17-extensions/pgvector-deep-dive/index.md
 
 > **背景篇在 L6**：这条线按「pgvector 内部怎么实现」组织，
 > 但每个实现决定背后都有一个「为什么不复用现成的」的取舍。

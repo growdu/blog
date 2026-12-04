@@ -26,13 +26,13 @@ DEP-00 219 篇不变
 
 | 桶 | 含义 | 篇数 | 技术深度五要素 |
 | --- | --- | --- | --- |
-| 1 非内容 | 根本不面向读者：站点目录页、代码仓库说明、内部工作文档、外链指北、只有标题的未成稿 | 133 | 不审 |
-| 2 速查/清单/操作类 | 面向读者，但形态是命令表、步骤、清单，没有成篇解释 | 49 | 不适用 |
+| 1 非内容 | 根本不面向读者：站点目录页、代码仓库说明、内部工作文档、外链指北、只有标题的未成稿 | 140 | 不审 |
+| 2 速查/清单/操作类 | 面向读者，但形态是命令表、步骤、清单，没有成篇解释 | 45 | 不适用 |
 | 3 非技术内容 | 面向读者，但写的是生活、备考、内部规范 | 38 | 不适用 |
 | 4 转载内容 | 标了来源、署名他人的转载稿 | 17 | 不按原创稿审改 |
-| 5 技术文章 | 面向读者的技术解释 | 505 | **审** |
+| 5 技术文章 | 面向读者的技术解释 | 497 | **审** |
 
-**审校工作面 = 505 篇**（桶 5）。桶 2、3 面向读者但不是技术文章，
+**审校工作面 = 497 篇**（桶 5）。桶 2、3 面向读者但不是技术文章，
 可选做表达与结构审，不套五要素；桶 1 不审；桶 4 是转载稿，
 怎么处理（保留标注 / 删除 / 重写）是站长的决定。
 
@@ -77,20 +77,20 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 | life | 31 | 6 | 0 | 25 | 0 | 0 | 23 | 5 |
 | linux | 71 | 14 | 7 | 0 | 0 | 50 | 46 | 32 |
 | linux-kernel | 10 | 4 | 0 | 0 | 0 | 6 | 10 | 3 |
-| llm-dev | 35 | 9 | 0 | 0 | 0 | 26 | 16 | 6 |
-| pgvector | 22 | 8 | 0 | 0 | 0 | 14 | 0 | 0 |
+| llm-dev | 35 | 9 | 0 | 0 | 0 | 26 | 17 | 6 |
+| pgvector | 22 | 8 | 0 | 0 | 0 | 14 | 1 | 0 |
 | platform-meta | 15 | 7 | 0 | 0 | 0 | 8 | 7 | 7 |
-| postgresql | 216 | 14 | 8 | 0 | 0 | 194 | 173 | 30 |
-| **合计** | **736** | **131** | **49** | **38** | **17** | **501** | **529** | **219** |
+| postgresql | 211 | 21 | 4 | 0 | 0 | 186 | 177 | 35 |
+| **合计** | **737** | **140** | **45** | **38** | **17** | **497** | **535** | **224** |
 
 ## 排除清单
 
 下面四桶逐篇列出。契约测试守着两件事：清单里的路径不许悬空；审校记录的原文不许落在清单里。
 
-### 桶 1 非内容（133 篇）
+### 桶 1 非内容（140 篇）
 
 
-#### 站点目录页（88 篇）
+#### 站点目录页（100 篇）
 
 - `docs/source-tracks/_index.md`
 - `docs/source-tracks/ai-tools/L1-concepts/_index.md`
@@ -171,17 +171,29 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 - `docs/source-tracks/platform-meta/L5-multiplatform/_index.md`
 - `docs/source-tracks/platform-meta/L6-video-line/_index.md`
 - `docs/source-tracks/platform-meta/_index.md`
-- `docs/source-tracks/postgresql/L1-getting-started/_index.md`
-- `docs/source-tracks/postgresql/L2-storage-engine/_index.md`
-- `docs/source-tracks/postgresql/L3-index-and-query/_index.md`
-- `docs/source-tracks/postgresql/L4-transaction-mvcc/_index.md`
-- `docs/source-tracks/postgresql/L5-wal-and-recovery/_index.md`
-- `docs/source-tracks/postgresql/L6-replication-ha/_index.md`
-- `docs/source-tracks/postgresql/L7-logical-replication/_index.md`
-- `docs/source-tracks/postgresql/L8-extensions-perf/_index.md`
+- `docs/source-tracks/postgresql/L01-main/_index.md`
+- `docs/source-tracks/postgresql/L08-catalog/_index.md`
+- `docs/source-tracks/postgresql/L07-access-nbtree/_index.md`
+- `docs/source-tracks/postgresql/L03-storage/_index.md`
+- `docs/source-tracks/postgresql/L02-postmaster/_index.md`
+- `docs/source-tracks/postgresql/L13-replication-physical/_index.md`
+- `docs/source-tracks/postgresql/L18-foreign/_index.md`
 - `docs/source-tracks/postgresql/_index.md`
 
-#### 只有标题的未成稿（24 篇）
+- `docs/source-tracks/postgresql/L04-access-heap/_index.md`
+- `docs/source-tracks/postgresql/L05-access-transam/_index.md`
+- `docs/source-tracks/postgresql/L06-access-index/_index.md`
+- `docs/source-tracks/postgresql/L09-xlog/_index.md`
+- `docs/source-tracks/postgresql/L10-executor/_index.md`
+- `docs/source-tracks/postgresql/L11-optimizer/_index.md`
+- `docs/source-tracks/postgresql/L12-commands/_index.md`
+- `docs/source-tracks/postgresql/L14-replication-logical/_index.md`
+- `docs/source-tracks/postgresql/L15-replication-apply/_index.md`
+- `docs/source-tracks/postgresql/L16-utils/_index.md`
+- `docs/source-tracks/postgresql/L17-extensions/_index.md`
+- `docs/source-tracks/postgresql/L19-perf/_index.md`
+- `docs/source-tracks/postgresql/L20-ecosystem/_index.md`
+#### 只有标题的未成稿（19 篇）
 
 - `docs/source-tracks/engineering/L1-basics/download.md`
 - `docs/source-tracks/distributed/L3-ha-and-dr/Patroni详解.md`
@@ -191,7 +203,6 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 - `docs/source-tracks/distributed/L3-ha-and-dr/主流分布式高可用方案.md`
 - `docs/source-tracks/distributed/L1-foundations/分布式存储需要解决的问题.md`
 - `docs/source-tracks/distributed/L1-foundations/分布式系统设计必知必会.md`
-- `docs/source-tracks/postgresql/L7-logical-replication/ai_coding/逻辑复制支持ddl ai配置流程.md`
 - `docs/source-tracks/dataplane/L3-plugin-dev/vpp插件开发.md`
 - `docs/source-tracks/engineering/L1-basics/pytest/pytest进阶.md`
 - `docs/source-tracks/engineering/L1-basics/rust设计原则.md`
@@ -201,10 +212,6 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 - `docs/source-tracks/linux/L4-networking/mtu路径发现pmtu详解.md`
 - `docs/source-tracks/engineering/L4-web/gui.md`
 - `docs/source-tracks/engineering/L4-web/read-pdfbox-source-code.md`
-- `docs/source-tracks/postgresql/L5-wal-and-recovery/Checkpoint.md`
-- `docs/source-tracks/postgresql/L6-replication-ha/pg_logic_decode.md`
-- `docs/source-tracks/postgresql/L6-replication-ha/pg_slot.md`
-- `docs/source-tracks/postgresql/L2-storage-engine/mm/pg_page.md`
 - `docs/source-tracks/linux/L4-networking/tcp socket必知必会.md`
 - `docs/source-tracks/linux/L5-filesystem/sshfs-win精讲.md`
 
@@ -238,14 +245,12 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 - `docs/source-tracks/linux/L3-kernel-internals/linux内核指北.md`
 - `docs/source-tracks/linux/L3-kernel-internals/uboot指北.md`
 
-### 桶 2 速查/清单/操作类（49 篇）
+### 桶 2 速查/清单/操作类（45 篇）
 
 - `docs/source-tracks/engineering/L1-basics/git.md`
 - `docs/source-tracks/engineering/L1-basics/google.md`
 - `docs/source-tracks/engineering/L1-basics/other.md`
 - `docs/source-tracks/engineering/L1-basics/vim.md`
-- `docs/source-tracks/postgresql/L8-extensions-perf/macos安装mysql.md`
-- `docs/source-tracks/postgresql/L1-getting-started/使用meson编译pg.md`
 - `docs/source-tracks/engineering/L3-container/docker compose管理容器.md`
 - `docs/source-tracks/engineering/L3-container/docker搭建个人镜像仓库.md`
 - `docs/source-tracks/dataplane/L4-testing/fastup模拟UE测试.md`
@@ -273,12 +278,10 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 - `docs/source-tracks/distributed/L2-consensus/openguass升级机制.md`
 - `docs/source-tracks/engineering/L4-web/python.md`
 - `docs/source-tracks/engineering/L4-web/ssh.md`
-- `docs/source-tracks/postgresql/L1-getting-started/code-server调试postgresql.md`
-- `docs/source-tracks/postgresql/L1-getting-started/initdb.md`
-- `docs/source-tracks/postgresql/L1-getting-started/pg_ctl.md`
-- `docs/source-tracks/postgresql/L1-getting-started/pg_complie_and_run.md`
-- `docs/source-tracks/postgresql/L1-getting-started/postgresql源码编译.md`
-- `docs/source-tracks/postgresql/L6-replication-ha/repmgr_cluster.md`
+- `docs/source-tracks/postgresql/L01-main/code-server调试postgresql.md`
+- `docs/source-tracks/postgresql/L01-main/initdb.md`
+- `docs/source-tracks/postgresql/L01-main/pg_ctl.md`
+- `docs/source-tracks/postgresql/L13-replication-physical/repmgr_cluster.md`
 - `docs/source-tracks/engineering/L3-container/codeserver_docker.md`
 - `docs/source-tracks/engineering/L2-tooling/doxygen使用指南.md`
 - `docs/source-tracks/engineering/L2-tooling/shell常用脚本.md`

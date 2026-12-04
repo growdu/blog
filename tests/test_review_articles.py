@@ -34,8 +34,8 @@ COROSYNC = DOCS_ROOT / "source-tracks/distributed/L4-field-notes/corosync-down�
 KNOWN_BARE_URL_ARTICLES = frozenset({
     "docs/source-tracks/ai-tools/L1-concepts/chatgpt使用.md",
     "docs/source-tracks/distributed/L2-consensus/一文读懂openguass dcf网络模块.md",
-    "docs/source-tracks/postgresql/L1-getting-started/database-specialization-taxonomy/index.md",
-    "docs/source-tracks/postgresql/L8-extensions-perf/postgresql-community-gems/index.md",
+    "docs/source-tracks/postgresql/L20-ecosystem/database-specialization-taxonomy/index.md",
+    "docs/source-tracks/postgresql/L20-ecosystem/postgresql-community-gems/index.md",
     "docs/source-tracks/life/L1-learning-method/左耳朵耗子的话——关于技术的一些思考.md",
     "docs/source-tracks/linux/L2-memory-and-linking/ebpf/rust-ebpf编程基础.md",
     "docs/source-tracks/linux/L1-daily-ops/linux下RANDOM和uuid的区别.md",
@@ -532,7 +532,7 @@ def test_only_one_ipv6_article_with_this_title():
 
 # --- PostgreSQL 存储、索引及系统优化、主备切换 -----------------------------
 
-PG_SWITCH = DOCS_ROOT / "source-tracks/postgresql/L6-replication-ha/Postgresql存储、索引及系统优化、主备切换/index.md"
+PG_SWITCH = DOCS_ROOT / "source-tracks/postgresql/L13-replication-physical/Postgresql存储、索引及系统优化、主备切换/index.md"
 
 
 def test_the_pg_article_has_a_clean_title_and_a_visible_version_baseline():
@@ -726,5 +726,5 @@ def test_only_one_pg_article_with_this_title():
         if match and match.group(1).strip() == title:
             same.append(path.relative_to(REPO_ROOT).as_posix())
     assert same == [
-        "docs/source-tracks/postgresql/L6-replication-ha/Postgresql存储、索引及系统优化、主备切换/index.md",
+        "docs/source-tracks/postgresql/L13-replication-physical/Postgresql存储、索引及系统优化、主备切换/index.md",
     ], f"全树有多篇同名文章：{same}"

@@ -120,7 +120,7 @@ def test_every_stage_belongs_to_exactly_one_period():
         "、".join("%s/%s" % s for s in unknown))
     assert not duplicated, "有阶段被分到了不止一期：%s" % (
         "、".join("%s/%s" % s for s in duplicated))
-    assert len(stages) == 73, "规则表里的阶段数变了（现在是 %d），分期表要跟着看" % len(stages)
+    assert len(stages) == 85, "规则表里的阶段数变了（现在是 %d），分期表要跟着看" % len(stages)
 
 
 # --------------------------------------------------------------- 2. 引用存在

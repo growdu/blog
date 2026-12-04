@@ -50,22 +50,22 @@ tags:
 
 | 阶段 | # | 章节 | 回答什么问题 |
 | --- | --- | --- | --- |
-| L1 | 01 | [编译调试与代码布局](./L1-getting-started/learning-path/01-build-and-codebase.md) | 代码树怎么摆？编译出来的是什么？ |
-| L1 | 02 | [进程架构与生命周期](./L1-getting-started/learning-path/02-process-architecture.md) | 一个客户端连接进来，对应的是哪个进程？ |
-| L2 | 04 | [存储抽象层 SMGR](./L2-storage-engine/learning-path/04-storage-abstraction.md) | 数据落在哪一层文件上？谁来 open 它？ |
-| L2 | 05 | [缓冲区管理](./L2-storage-engine/learning-path/05-buffer-manager.md) | 磁盘上的页是怎么被读进内存的？ |
-| L3 | 03 | [查询管线全景](./L3-index-and-query/learning-path/03-query-pipeline.md) | 一条 SQL 从解析到执行，中间经过哪几层？ |
-| L3 | 07 | [B-Tree 索引](./L3-index-and-query/learning-path/07-btree-index.md) | 索引为什么快？它是怎么被访问的？ |
-| L4 | 06 | [堆表与 MVCC](./L4-transaction-mvcc/learning-path/06-heap-and-mvcc.md) | 隔离级别到底靠什么实现？ |
-| L4 | 08 | [事务、锁与并发](./L4-transaction-mvcc/learning-path/08-locks-and-concurrency.md) | 行锁加在哪一层？ |
-| L5 | 09 | [WAL 与恢复](./L5-wal-and-recovery/learning-path/09-wal-and-recovery.md) | 一次提交落盘了什么？ |
-| L5 | 11 | [崩溃恢复深入](./L5-wal-and-recovery/learning-path/11-crash-recovery.md) | 崩了以后是怎么爬起来的？ |
-| L6 | 12 | [物理复制深入](./L6-replication-ha/learning-path/12-physical-replication.md) | 备库是怎么追上主库的？ |
-| L6 | — | [复制槽端到端源码分析](./L6-replication-ha/postgresql-create-replication-slot-deep-dive/index.md) | 复制槽挡住了什么？ |
-| L7 | — | [逻辑复制端到端深度拆解](./L7-logical-replication/postgresql-logical-replication-end-to-end/index.md) | WAL 怎么变成一条可订阅的变更流？ |
-| L7 | 13 | [逻辑复制深入](./L7-logical-replication/learning-path/13-logical-replication.md) | 解码、重组、Apply 各落在哪一段代码里？ |
-| L8 | 10 | [进阶特性](./L8-extensions-perf/learning-path/10-advanced-topics.md) | 扩展怎么写？新特性怎么进内核？ |
-| L8 | 14 | [列存与 cstore_fdw](./L8-extensions-perf/learning-path/14-column-store.md) | 行存与列存的本质差异是什么？ |
+| L1 | 01 | [编译调试与代码布局](./L01-main/learning-path/01-build-and-codebase.md) | 代码树怎么摆？编译出来的是什么？ |
+| L1 | 02 | [进程架构与生命周期](./L01-main/learning-path/02-process-architecture.md) | 一个客户端连接进来，对应的是哪个进程？ |
+| L2 | 04 | [存储抽象层 SMGR](./L03-storage/learning-path/04-storage-abstraction.md) | 数据落在哪一层文件上？谁来 open 它？ |
+| L2 | 05 | [缓冲区管理](./L03-storage/learning-path/05-buffer-manager.md) | 磁盘上的页是怎么被读进内存的？ |
+| L3 | 03 | [查询管线全景](./L10-executor/learning-path/03-query-pipeline.md) | 一条 SQL 从解析到执行，中间经过哪几层？ |
+| L3 | 07 | [B-Tree 索引](./L06-access-index/learning-path/07-btree-index.md) | 索引为什么快？它是怎么被访问的？ |
+| L4 | 06 | [堆表与 MVCC](./L04-access-heap/learning-path/06-heap-and-mvcc.md) | 隔离级别到底靠什么实现？ |
+| L4 | 08 | [事务、锁与并发](./L05-access-transam/learning-path/08-locks-and-concurrency.md) | 行锁加在哪一层？ |
+| L5 | 09 | [WAL 与恢复](./L09-xlog/learning-path/09-wal-and-recovery.md) | 一次提交落盘了什么？ |
+| L5 | 11 | [崩溃恢复深入](./L09-xlog/learning-path/11-crash-recovery.md) | 崩了以后是怎么爬起来的？ |
+| L6 | 12 | [物理复制深入](./L13-replication-physical/learning-path/12-physical-replication.md) | 备库是怎么追上主库的？ |
+| L6 | — | [复制槽端到端源码分析](./L13-replication-physical/postgresql-create-replication-slot-deep-dive/index.md) | 复制槽挡住了什么？ |
+| L7 | — | [逻辑复制端到端深度拆解](./L14-replication-logical/postgresql-logical-replication-end-to-end/index.md) | WAL 怎么变成一条可订阅的变更流？ |
+| L7 | 13 | [逻辑复制深入](./L14-replication-logical/learning-path/13-logical-replication.md) | 解码、重组、Apply 各落在哪一段代码里？ |
+| L8 | 10 | [进阶特性](./L06-access-index/learning-path/10-advanced-topics.md) | 扩展怎么写？新特性怎么进内核？ |
+| L8 | 14 | [列存与 cstore_fdw](./L18-foreign/learning-path/14-column-store.md) | 行存与列存的本质差异是什么？ |
 
 两篇没有章号的（复制槽端到端、逻辑复制端到端）是**补写的两篇**：
 它们补上 L6 与 L7 的起点，原料已经在这条线上，只是体例还没跟上。

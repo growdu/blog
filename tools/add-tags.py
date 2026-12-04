@@ -223,139 +223,139 @@ def main():
     # --- pgsql/ (53 files) ---
     pgsql_tags = {
         # Root - keyword matched
-        'source-tracks/postgresql/L5-wal-and-recovery/wal机制浅析.md': ['WAL'],
-        'source-tracks/postgresql/L6-replication-ha/postgresql——流复制和wal日志（八）.md': ['流复制', 'WAL', '复制'],
-        'source-tracks/postgresql/L6-replication-ha/pg_replication.md': ['复制', '流复制'],
-        'source-tracks/postgresql/L1-getting-started/postgresql启动流程.md': ['启动流程', '源码'],
-        'source-tracks/postgresql/L1-getting-started/postgresql源码编译.md': ['源码编译', '源码'],
-        'source-tracks/postgresql/L1-getting-started/Postgres中postmaster代码解析(--boot和--single).md': ['postmaster', '源码'],
-        'source-tracks/postgresql/L2-storage-engine/pg源码对象管理.md': ['源码'],
-        'source-tracks/postgresql/L8-extensions-perf/pg_io_调优.md': ['性能调优'],
-        'source-tracks/postgresql/L5-wal-and-recovery/数据库崩溃恢复.md': ['崩溃恢复'],
-        'source-tracks/postgresql/L5-wal-and-recovery/checkpoint机制浅析.md': ['Checkpoint'],
-        'source-tracks/postgresql/L1-getting-started/pg_complie_and_run.md': ['源码编译'],
-        'source-tracks/postgresql/L5-wal-and-recovery/PostgreSQL 时间线解析.md': ['PITR'],
-        'source-tracks/postgresql/L1-getting-started/pgsql_main_structure.md': [],
-        'source-tracks/postgresql/L1-getting-started/postgresql基操.md': [],
-        'source-tracks/postgresql/L8-extensions-perf/sql_test.md': [],
-        'source-tracks/postgresql/L3-index-and-query/insert_data.md': [],  # not really executor content without reading it
+        'source-tracks/postgresql/L09-xlog/wal机制浅析.md': ['WAL'],
+        'source-tracks/postgresql/L13-replication-physical/postgresql——流复制和wal日志（八）.md': ['流复制', 'WAL', '复制'],
+        'source-tracks/postgresql/L13-replication-physical/pg_replication.md': ['复制', '流复制'],
+        'source-tracks/postgresql/L01-main/postgresql启动流程.md': ['启动流程', '源码'],
+        'source-tracks/postgresql/L01-main/postgresql源码编译.md': ['源码编译', '源码'],
+        'source-tracks/postgresql/L01-main/Postgres中postmaster代码解析(--boot和--single).md': ['postmaster', '源码'],
+        'source-tracks/postgresql/L16-utils/pg源码对象管理.md': ['源码'],
+        'source-tracks/postgresql/L16-utils/pg_io_调优.md': ['性能调优'],
+        'source-tracks/postgresql/L09-xlog/数据库崩溃恢复.md': ['崩溃恢复'],
+        'source-tracks/postgresql/L02-postmaster/checkpoint机制浅析.md': ['Checkpoint'],
+        'source-tracks/postgresql/L01-main/pg_complie_and_run.md': ['源码编译'],
+        'source-tracks/postgresql/L09-xlog/PostgreSQL 时间线解析.md': ['PITR'],
+        'source-tracks/postgresql/L01-main/pgsql_main_structure.md': [],
+        'source-tracks/postgresql/L01-main/postgresql基操.md': [],
+        'source-tracks/postgresql/L19-perf/sql_test.md': [],
+        'source-tracks/postgresql/L04-access-heap/insert_data.md': [],  # not really executor content without reading it
 
         # replication/
-        'source-tracks/postgresql/L6-replication-ha/postgresql流复制同异步分析.md': ['异步复制', '流复制', '复制'],
-        'source-tracks/postgresql/L6-replication-ha/PostgreSQL 同步流复制原理和代码浅析-阿里云开发者社区.md': ['同步流复制', '流复制', '复制'],
-        'source-tracks/postgresql/L6-replication-ha/pg_slot.md': ['复制槽'],
-        'source-tracks/postgresql/L6-replication-ha/PostgreSQL复制槽实操.md': ['复制槽'],
-        'source-tracks/postgresql/L6-replication-ha/pg_walreceiver.md': ['WalReceiver'],
-        'source-tracks/postgresql/L6-replication-ha/PostgreSQL数据库复制——后台一等公民进程WalReceiver&startup交互_postgressql walreceive线程_肥叔菌的博客-CSDN博客.md': ['WalReceiver'],
-        'source-tracks/postgresql/L6-replication-ha/pg_walsender.md': ['WalSender'],
-        'source-tracks/postgresql/L6-replication-ha/PostgreSQL的后台进程walsender分析 - 关系型数据库 - 亿速云.md': ['WalSender'],
-        'source-tracks/postgresql/L6-replication-ha/pg_replication_keepalive.md': ['keepalive', '流复制'],
-        'source-tracks/postgresql/L6-replication-ha/pg_logic_decode.md': ['逻辑解码', '逻辑复制'],
-        'source-tracks/postgresql/L6-replication-ha/详解完整恢复及基于时间点的恢复.md': ['PITR'],
-        'source-tracks/postgresql/L6-replication-ha/docker搭建Postgresql主备集群.md': ['复制'],
-        'source-tracks/postgresql/L6-replication-ha/postgresql startup处理 - postgresql内核分析 - SegmentFault 思否.md': ['源码'],
-        'source-tracks/postgresql/L6-replication-ha/Postgresql存储、索引及系统优化、主备切换.md': ['MVCC', '性能调优'],
+        'source-tracks/postgresql/L13-replication-physical/postgresql流复制同异步分析.md': ['异步复制', '流复制', '复制'],
+        'source-tracks/postgresql/L13-replication-physical/PostgreSQL 同步流复制原理和代码浅析-阿里云开发者社区.md': ['同步流复制', '流复制', '复制'],
+        'source-tracks/postgresql/L13-replication-physical/pg_slot.md': ['复制槽'],
+        'source-tracks/postgresql/L13-replication-physical/PostgreSQL复制槽实操.md': ['复制槽'],
+        'source-tracks/postgresql/L13-replication-physical/pg_walreceiver.md': ['WalReceiver'],
+        'source-tracks/postgresql/L13-replication-physical/PostgreSQL数据库复制——后台一等公民进程WalReceiver&startup交互_postgressql walreceive线程_肥叔菌的博客-CSDN博客.md': ['WalReceiver'],
+        'source-tracks/postgresql/L13-replication-physical/pg_walsender.md': ['WalSender'],
+        'source-tracks/postgresql/L13-replication-physical/PostgreSQL的后台进程walsender分析 - 关系型数据库 - 亿速云.md': ['WalSender'],
+        'source-tracks/postgresql/L13-replication-physical/pg_replication_keepalive.md': ['keepalive', '流复制'],
+        'source-tracks/postgresql/L13-replication-physical/pg_logic_decode.md': ['逻辑解码', '逻辑复制'],
+        'source-tracks/postgresql/L13-replication-physical/详解完整恢复及基于时间点的恢复.md': ['PITR'],
+        'source-tracks/postgresql/L13-replication-physical/docker搭建Postgresql主备集群.md': ['复制'],
+        'source-tracks/postgresql/L13-replication-physical/postgresql startup处理 - postgresql内核分析 - SegmentFault 思否.md': ['源码'],
+        'source-tracks/postgresql/L13-replication-physical/Postgresql存储、索引及系统优化、主备切换.md': ['MVCC', '性能调优'],
 
         # storage/
-        'source-tracks/postgresql/L2-storage-engine/pgsql_storage.md': ['存储'],
-        'source-tracks/postgresql/L5-wal-and-recovery/full_page_writes.md': ['full_page_writes'],
-        'source-tracks/postgresql/L5-wal-and-recovery/pg_checksum.md': ['pg_checksum'],
-        'source-tracks/postgresql/L2-storage-engine/pg共享内存.md': ['共享内存'],
-        'source-tracks/postgresql/L2-storage-engine/PosgreSQL FSM文件解析 – 蛋挞.md': ['FSM', '存储'],
-        'source-tracks/postgresql/L5-wal-and-recovery/xlog.md': ['WAL'],
-        'source-tracks/postgresql/L2-storage-engine/干货  PostgreSQL数据表文件底层结构布局分析 - 知乎.md': ['存储'],
-        'source-tracks/postgresql/L2-storage-engine/file/pgsql_page.md': ['存储'],
-        'source-tracks/postgresql/L2-storage-engine/mm/pg_page.md': ['共享内存'],
-        'source-tracks/postgresql/L2-storage-engine/mm/pgsql内存管理.md': ['共享内存'],
+        'source-tracks/postgresql/L03-storage/pgsql_storage.md': ['存储'],
+        'source-tracks/postgresql/L09-xlog/full_page_writes.md': ['full_page_writes'],
+        'source-tracks/postgresql/L09-xlog/pg_checksum.md': ['pg_checksum'],
+        'source-tracks/postgresql/L03-storage/pg共享内存.md': ['共享内存'],
+        'source-tracks/postgresql/L03-storage/PosgreSQL FSM文件解析 – 蛋挞.md': ['FSM', '存储'],
+        'source-tracks/postgresql/L09-xlog/xlog.md': ['WAL'],
+        'source-tracks/postgresql/L03-storage/干货  PostgreSQL数据表文件底层结构布局分析 - 知乎.md': ['存储'],
+        'source-tracks/postgresql/L03-storage/file/pgsql_page.md': ['存储'],
+        'source-tracks/postgresql/L16-utils/mm/pg_page.md': ['共享内存'],
+        'source-tracks/postgresql/L03-storage/mm/pgsql内存管理.md': ['共享内存'],
 
         # process/
-        'source-tracks/postgresql/L5-wal-and-recovery/BgWriter.md': ['BgWriter'],
-        'source-tracks/postgresql/L5-wal-and-recovery/Checkpoint.md': ['Checkpoint'],
-        'source-tracks/postgresql/L5-wal-and-recovery/WalWriter.md': ['WalWriter'],
+        'source-tracks/postgresql/L02-postmaster/BgWriter.md': ['BgWriter'],
+        'source-tracks/postgresql/L02-postmaster/Checkpoint.md': ['Checkpoint'],
+        'source-tracks/postgresql/L02-postmaster/WalWriter.md': ['WalWriter'],
 
         # executor/
-        'source-tracks/postgresql/L3-index-and-query/PostgreSQL的insert语句执行过程分析 - 墨天轮.md': ['executor'],
+        'source-tracks/postgresql/L04-access-heap/PostgreSQL的insert语句执行过程分析 - 墨天轮.md': ['executor'],
 
         # debug/
-        'source-tracks/postgresql/L1-getting-started/code-server调试postgresql.md': ['debug'],
+        'source-tracks/postgresql/L01-main/code-server调试postgresql.md': ['debug'],
 
         # ha/
-        'source-tracks/postgresql/L6-replication-ha/repmgr实现原理.md': ['repmgr'],
+        'source-tracks/postgresql/L13-replication-physical/repmgr实现原理.md': ['repmgr'],
 
         # extension/
-        'source-tracks/postgresql/L8-extensions-perf/pgsql扩展.md': ['扩展'],
+        'source-tracks/postgresql/L17-extensions/pgsql扩展.md': ['扩展'],
 
         # kernel/
-        'source-tracks/postgresql/L3-index-and-query/Postgresql触发器详解.md': ['触发器'],
+        'source-tracks/postgresql/L04-access-heap/Postgresql触发器详解.md': ['触发器'],
 
         # repmgr/
-        'source-tracks/postgresql/L6-replication-ha/pgsql_repmgr.md': ['repmgr'],
-        'source-tracks/postgresql/L6-replication-ha/repmgr_cluster.md': ['repmgr'],
+        'source-tracks/postgresql/L13-replication-physical/pgsql_repmgr.md': ['repmgr'],
+        'source-tracks/postgresql/L13-replication-physical/repmgr_cluster.md': ['repmgr'],
 
         # stats/
-        'source-tracks/postgresql/L3-index-and-query/stats.md': ['统计信息'],
+        'source-tracks/postgresql/L07-access-nbtree/stats.md': ['统计信息'],
 
         # pg_command/ - no new tags
-        'source-tracks/postgresql/L1-getting-started/pg_ctl.md': [],
-        'source-tracks/postgresql/L1-getting-started/initdb.md': [],
+        'source-tracks/postgresql/L01-main/pg_ctl.md': [],
+        'source-tracks/postgresql/L01-main/initdb.md': [],
     }
 
     # --- db/ (44 files) ---
     db_tags = {
         # logical_decode/
-        'source-tracks/postgresql/L7-logical-replication/逻辑复制源码分析.md': ['逻辑复制'],
-        'source-tracks/postgresql/L7-logical-replication/postgresql逻辑复制-DML.md': ['逻辑复制'],
-        'source-tracks/postgresql/L7-logical-replication/逻辑复制解惑.md': ['逻辑复制'],
-        'source-tracks/postgresql/L7-logical-replication/逻辑复制支持ddl问题.md': ['逻辑复制', '逻辑解码'],
-        'source-tracks/postgresql/L7-logical-replication/逻辑复制支持DDL需求分析.md': ['逻辑复制'],
-        'source-tracks/postgresql/L7-logical-replication/支持ddl评审相关问题.md': ['逻辑复制', '逻辑解码'],
-        'source-tracks/postgresql/L7-logical-replication/指定列同步对逻辑复制支持DDL的影响.md': ['逻辑复制'],
-        'source-tracks/postgresql/L7-logical-replication/polardb逻辑解码源码解读.md': ['polardb', '逻辑解码'],
-        'source-tracks/postgresql/L7-logical-replication/ai逻辑解码.md': ['逻辑解码'],
-        'source-tracks/postgresql/L7-logical-replication/LogLogicalMessage详解.md': ['LogLogicalMessage', '逻辑解码'],
-        'source-tracks/postgresql/L7-logical-replication/逻辑解码.md': ['逻辑解码'],
-        'source-tracks/postgresql/L7-logical-replication/逻辑解码支持DDL.md': ['逻辑解码', '逻辑复制'],
-        'source-tracks/postgresql/L7-logical-replication/pg15逻辑复制支持DDL.md': ['逻辑复制', '逻辑解码'],
-        'source-tracks/postgresql/L7-logical-replication/pglogical详解.md': ['pglogical', '逻辑复制'],
-        'source-tracks/postgresql/L7-logical-replication/pglogical支持DDL搭建教程.md': ['pglogical', '逻辑复制'],
-        'source-tracks/postgresql/L7-logical-replication/pglogical.so.md': ['pglogical'],
-        'source-tracks/postgresql/L7-logical-replication/逻辑解码DDL-Replay框架设计.md': ['DDL-Replay', '逻辑解码', '双向同步'],
-        'source-tracks/postgresql/L7-logical-replication/逻辑解码ddl replay支持sqlserver模式.md': ['DDL-Replay', '逻辑解码'],
-        'source-tracks/postgresql/L7-logical-replication/DDL.md': ['逻辑解码'],
-        'source-tracks/postgresql/L7-logical-replication/logical_use.md': ['逻辑复制'],
+        'source-tracks/postgresql/L14-replication-logical/逻辑复制源码分析.md': ['逻辑复制'],
+        'source-tracks/postgresql/L14-replication-logical/postgresql逻辑复制-DML.md': ['逻辑复制'],
+        'source-tracks/postgresql/L14-replication-logical/逻辑复制解惑.md': ['逻辑复制'],
+        'source-tracks/postgresql/L14-replication-logical/逻辑复制支持ddl问题.md': ['逻辑复制', '逻辑解码'],
+        'source-tracks/postgresql/L15-replication-apply/逻辑复制支持DDL需求分析.md': ['逻辑复制'],
+        'source-tracks/postgresql/L15-replication-apply/支持ddl评审相关问题.md': ['逻辑复制', '逻辑解码'],
+        'source-tracks/postgresql/L14-replication-logical/指定列同步对逻辑复制支持DDL的影响.md': ['逻辑复制'],
+        'source-tracks/postgresql/L14-replication-logical/polardb逻辑解码源码解读.md': ['polardb', '逻辑解码'],
+        'source-tracks/postgresql/L14-replication-logical/ai逻辑解码.md': ['逻辑解码'],
+        'source-tracks/postgresql/L14-replication-logical/LogLogicalMessage详解.md': ['LogLogicalMessage', '逻辑解码'],
+        'source-tracks/postgresql/L14-replication-logical/逻辑解码.md': ['逻辑解码'],
+        'source-tracks/postgresql/L14-replication-logical/逻辑解码支持DDL.md': ['逻辑解码', '逻辑复制'],
+        'source-tracks/postgresql/L14-replication-logical/pg15逻辑复制支持DDL.md': ['逻辑复制', '逻辑解码'],
+        'source-tracks/postgresql/L14-replication-logical/pglogical详解.md': ['pglogical', '逻辑复制'],
+        'source-tracks/postgresql/L14-replication-logical/pglogical支持DDL搭建教程.md': ['pglogical', '逻辑复制'],
+        'source-tracks/postgresql/L14-replication-logical/pglogical.so.md': ['pglogical'],
+        'source-tracks/postgresql/L14-replication-logical/逻辑解码DDL-Replay框架设计.md': ['DDL-Replay', '逻辑解码', '双向同步'],
+        'source-tracks/postgresql/L15-replication-apply/逻辑解码ddl replay支持sqlserver模式.md': ['DDL-Replay', '逻辑解码'],
+        'source-tracks/postgresql/L14-replication-logical/DDL.md': ['逻辑解码'],
+        'source-tracks/postgresql/L14-replication-logical/logical_use.md': ['逻辑复制'],
         # ai_coding/
-        'source-tracks/postgresql/L7-logical-replication/ai_coding/ddl_design_improve.md': ['DDL-Replay', '逻辑复制', '双向同步'],
-        'source-tracks/postgresql/L7-logical-replication/ai_coding/逻辑复制支持DDLAI提示词.md': ['逻辑复制'],
-        'source-tracks/postgresql/L7-logical-replication/ai_coding/ddl存储生命周期.md': ['逻辑解码', '逻辑复制'],
-        'source-tracks/postgresql/L7-logical-replication/ai_coding/ddl写入wal日志的影响.md': ['逻辑解码', 'WAL'],
-        'source-tracks/postgresql/L7-logical-replication/ai_coding/逻辑复制支持ddl ai配置流程.md': ['逻辑复制'],
-        'source-tracks/postgresql/L7-logical-replication/ai_coding/逻辑复制支持DDL概要设计.md': ['逻辑复制', 'DDL-Replay'],
-        'source-tracks/postgresql/L7-logical-replication/ai_coding/逻辑复制支持同步系统表概要设计.md': ['逻辑复制'],
-        'source-tracks/postgresql/L7-logical-replication/ai_coding/新增逻辑复制同步系统表.md': ['逻辑复制'],
+        'source-tracks/postgresql/L15-replication-apply/ai_coding/ddl_design_improve.md': ['DDL-Replay', '逻辑复制', '双向同步'],
+        'source-tracks/postgresql/L15-replication-apply/ai_coding/逻辑复制支持DDLAI提示词.md': ['逻辑复制'],
+        'source-tracks/postgresql/L15-replication-apply/ai_coding/ddl存储生命周期.md': ['逻辑解码', '逻辑复制'],
+        'source-tracks/postgresql/L15-replication-apply/ai_coding/ddl写入wal日志的影响.md': ['逻辑解码', 'WAL'],
+        'source-tracks/postgresql/L15-replication-apply/ai_coding/逻辑复制支持ddl ai配置流程.md': ['逻辑复制'],
+        'source-tracks/postgresql/L15-replication-apply/ai_coding/逻辑复制支持DDL概要设计.md': ['逻辑复制', 'DDL-Replay'],
+        'source-tracks/postgresql/L15-replication-apply/ai_coding/逻辑复制支持同步系统表概要设计.md': ['逻辑复制'],
+        'source-tracks/postgresql/L15-replication-apply/ai_coding/新增逻辑复制同步系统表.md': ['逻辑复制'],
 
         # sqlserver/ (also add SQLServer category)
-        'source-tracks/postgresql/L7-logical-replication/sqlserver/sqlserver模式逻辑复制支持ddl.md': ['逻辑复制'],
-        'source-tracks/postgresql/L7-logical-replication/sqlserver/逻辑复制同步ddl适配bbf面临的挑战.md': ['逻辑复制'],
-        'source-tracks/postgresql/L7-logical-replication/sqlserver/支持逻辑复制同步ddl适配sqlserver方案.md': ['逻辑复制'],
-        'source-tracks/postgresql/L7-logical-replication/sqlserver/babelfish ddl已知限制.md': [],
-        'source-tracks/postgresql/L7-logical-replication/sqlserver/bbf创建分区表.md': [],
-        'source-tracks/postgresql/L7-logical-replication/sqlserver/内核执行babelfish上下文需要考虑的问题.md': [],
+        'source-tracks/postgresql/L15-replication-apply/sqlserver/sqlserver模式逻辑复制支持ddl.md': ['逻辑复制'],
+        'source-tracks/postgresql/L15-replication-apply/sqlserver/逻辑复制同步ddl适配bbf面临的挑战.md': ['逻辑复制'],
+        'source-tracks/postgresql/L15-replication-apply/sqlserver/支持逻辑复制同步ddl适配sqlserver方案.md': ['逻辑复制'],
+        'source-tracks/postgresql/L15-replication-apply/sqlserver/babelfish ddl已知限制.md': [],
+        'source-tracks/postgresql/L15-replication-apply/sqlserver/bbf创建分区表.md': [],
+        'source-tracks/postgresql/L15-replication-apply/sqlserver/内核执行babelfish上下文需要考虑的问题.md': [],
 
         # postgresql/
-        'source-tracks/postgresql/L1-getting-started/使用meson编译pg.md': ['源码编译'],
-        'source-tracks/postgresql/L1-getting-started/part1.md': ['源码'],
-        'source-tracks/postgresql/L3-index-and-query/pg常用函数.md': [],
+        'source-tracks/postgresql/L01-main/使用meson编译pg.md': ['源码编译'],
+        'source-tracks/postgresql/L01-main/part1.md': ['源码'],
+        'source-tracks/postgresql/L07-access-nbtree/pg常用函数.md': [],
 
         # mysql/ (also add MySQL category)
-        'source-tracks/postgresql/L8-extensions-perf/macos安装mysql.md': [],
+        'source-tracks/postgresql/L18-foreign/macos安装mysql.md': [],
 
         # taos/ (also add TDengine category)
-        'source-tracks/postgresql/L8-extensions-perf/taos基本使用.md': [],
+        'source-tracks/postgresql/L18-foreign/taos基本使用.md': [],
 
         # root
-        'source-tracks/postgresql/L7-logical-replication/ddl同步架构.md': ['双向同步', '逻辑复制', 'DDL-Replay'],
-        'source-tracks/postgresql/L1-getting-started/命名空间.md': ['命名空间'],
-        'source-tracks/postgresql/L1-getting-started/多数据库模式命名空间问题.md': ['命名空间'],
+        'source-tracks/postgresql/L14-replication-logical/ddl同步架构.md': ['双向同步', '逻辑复制', 'DDL-Replay'],
+        'source-tracks/postgresql/L08-catalog/命名空间.md': ['命名空间'],
+        'source-tracks/postgresql/L08-catalog/多数据库模式命名空间问题.md': ['命名空间'],
     }
 
     # --- openguass/ (4 files) ---
@@ -392,19 +392,19 @@ def main():
 
     # --- database/ (1 file) ---
     database_tags = {
-        'source-tracks/postgresql/L8-extensions-perf/polardb竞争力分析.md': ['polardb'],
+        'source-tracks/postgresql/L20-ecosystem/polardb竞争力分析.md': ['polardb'],
     }
 
     # --- Category additions (for MySQL, SQLServer, TDengine pages) ---
     category_additions = {
-        'source-tracks/postgresql/L7-logical-replication/sqlserver/sqlserver模式逻辑复制支持ddl.md': ['SQLServer'],
-        'source-tracks/postgresql/L7-logical-replication/sqlserver/逻辑复制同步ddl适配bbf面临的挑战.md': ['SQLServer'],
-        'source-tracks/postgresql/L7-logical-replication/sqlserver/支持逻辑复制同步ddl适配sqlserver方案.md': ['SQLServer'],
-        'source-tracks/postgresql/L7-logical-replication/sqlserver/babelfish ddl已知限制.md': ['SQLServer'],
-        'source-tracks/postgresql/L7-logical-replication/sqlserver/bbf创建分区表.md': ['SQLServer'],
-        'source-tracks/postgresql/L7-logical-replication/sqlserver/内核执行babelfish上下文需要考虑的问题.md': ['SQLServer'],
-        'source-tracks/postgresql/L8-extensions-perf/macos安装mysql.md': ['MySQL'],
-        'source-tracks/postgresql/L8-extensions-perf/taos基本使用.md': ['TDengine'],
+        'source-tracks/postgresql/L15-replication-apply/sqlserver/sqlserver模式逻辑复制支持ddl.md': ['SQLServer'],
+        'source-tracks/postgresql/L15-replication-apply/sqlserver/逻辑复制同步ddl适配bbf面临的挑战.md': ['SQLServer'],
+        'source-tracks/postgresql/L15-replication-apply/sqlserver/支持逻辑复制同步ddl适配sqlserver方案.md': ['SQLServer'],
+        'source-tracks/postgresql/L15-replication-apply/sqlserver/babelfish ddl已知限制.md': ['SQLServer'],
+        'source-tracks/postgresql/L15-replication-apply/sqlserver/bbf创建分区表.md': ['SQLServer'],
+        'source-tracks/postgresql/L15-replication-apply/sqlserver/内核执行babelfish上下文需要考虑的问题.md': ['SQLServer'],
+        'source-tracks/postgresql/L18-foreign/macos安装mysql.md': ['MySQL'],
+        'source-tracks/postgresql/L18-foreign/taos基本使用.md': ['TDengine'],
     }
 
     # Merge all

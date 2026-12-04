@@ -1,0 +1,1387 @@
+{
+  "dirs": {
+    "L01": "L01-main",
+    "L02": "L02-postmaster",
+    "L03": "L03-storage",
+    "L04": "L04-access-heap",
+    "L05": "L05-access-transam",
+    "L06": "L06-access-index",
+    "L07": "L07-access-nbtree",
+    "L08": "L08-catalog",
+    "L09": "L09-xlog",
+    "L10": "L10-executor",
+    "L11": "L11-optimizer",
+    "L12": "L12-commands",
+    "L13": "L13-replication-physical",
+    "L14": "L14-replication-logical",
+    "L15": "L15-replication-apply",
+    "L16": "L16-utils",
+    "L17": "L17-extensions",
+    "L18": "L18-foreign",
+    "L19": "L19-perf",
+    "L20": "L20-ecosystem"
+  },
+  "moves": {
+    "L01": [
+      [
+        "L1-getting-started/Postgres中postmaster代码解析(--boot和--single).md",
+        "L01-main/Postgres中postmaster代码解析(--boot和--single).md"
+      ],
+      [
+        "L1-getting-started/code-server调试postgresql.md",
+        "L01-main/code-server调试postgresql.md"
+      ],
+      [
+        "L1-getting-started/initdb.md",
+        "L01-main/initdb.md"
+      ],
+      [
+        "L1-getting-started/learning-path/01-build-and-codebase.md",
+        "L01-main/learning-path/01-build-and-codebase.md"
+      ],
+      [
+        "L1-getting-started/learning-path/02-process-architecture.md",
+        "L01-main/learning-path/02-process-architecture.md"
+      ],
+      [
+        "L1-getting-started/meson-pg/index.md",
+        "L01-main/meson-pg/index.md"
+      ],
+      [
+        "L1-getting-started/part1.md",
+        "L01-main/part1.md"
+      ],
+      [
+        "L1-getting-started/pg_complie_and_run.md",
+        "L01-main/pg_complie_and_run.md"
+      ],
+      [
+        "L1-getting-started/pg_ctl.md",
+        "L01-main/pg_ctl.md"
+      ],
+      [
+        "L1-getting-started/pgsql_main_structure.md",
+        "L01-main/pgsql_main_structure.md"
+      ],
+      [
+        "L1-getting-started/postgresql-libpq-mechanism/index.md",
+        "L01-main/postgresql-libpq-mechanism/index.md"
+      ],
+      [
+        "L1-getting-started/postgresql-module-architecture/index.md",
+        "L01-main/postgresql-module-architecture/index.md"
+      ],
+      [
+        "L1-getting-started/postgresql启动流程.md",
+        "L01-main/postgresql启动流程.md"
+      ],
+      [
+        "L1-getting-started/postgresql基操.md",
+        "L01-main/postgresql基操.md"
+      ],
+      [
+        "L1-getting-started/postgresql源码编译.md",
+        "L01-main/postgresql源码编译.md"
+      ],
+      [
+        "L1-getting-started/使用meson编译pg.md",
+        "L01-main/使用meson编译pg.md"
+      ]
+    ],
+    "L02": [
+      [
+        "L1-getting-started/postgresql-background-worker/index.md",
+        "L02-postmaster/postgresql-background-worker/index.md"
+      ],
+      [
+        "L5-wal-and-recovery/BgWriter.md",
+        "L02-postmaster/BgWriter.md"
+      ],
+      [
+        "L5-wal-and-recovery/Checkpoint.md",
+        "L02-postmaster/Checkpoint.md"
+      ],
+      [
+        "L5-wal-and-recovery/WalWriter.md",
+        "L02-postmaster/WalWriter.md"
+      ],
+      [
+        "L5-wal-and-recovery/checkpoint机制浅析.md",
+        "L02-postmaster/checkpoint机制浅析.md"
+      ]
+    ],
+    "L03": [
+      [
+        "L2-storage-engine/PosgreSQL FSM文件解析 – 蛋挞.md",
+        "L03-storage/PosgreSQL FSM文件解析 – 蛋挞.md"
+      ],
+      [
+        "L2-storage-engine/file/pgsql_page.md",
+        "L03-storage/file/pgsql_page.md"
+      ],
+      [
+        "L2-storage-engine/learning-path/04-storage-abstraction.md",
+        "L03-storage/learning-path/04-storage-abstraction.md"
+      ],
+      [
+        "L2-storage-engine/learning-path/05-buffer-manager.md",
+        "L03-storage/learning-path/05-buffer-manager.md"
+      ],
+      [
+        "L2-storage-engine/linux-shared-memory/index.md",
+        "L03-storage/linux-shared-memory/index.md"
+      ],
+      [
+        "L2-storage-engine/mm/pgsql内存管理.md",
+        "L03-storage/mm/pgsql内存管理.md"
+      ],
+      [
+        "L2-storage-engine/pgsql_storage.md",
+        "L03-storage/pgsql_storage.md"
+      ],
+      [
+        "L2-storage-engine/pg共享内存.md",
+        "L03-storage/pg共享内存.md"
+      ],
+      [
+        "L2-storage-engine/postgresql-memory-management/index.md",
+        "L03-storage/postgresql-memory-management/index.md"
+      ],
+      [
+        "L2-storage-engine/postgresql-shared-memory/index.md",
+        "L03-storage/postgresql-shared-memory/index.md"
+      ],
+      [
+        "L2-storage-engine/干货  PostgreSQL数据表文件底层结构布局分析 - 知乎.md",
+        "L03-storage/干货  PostgreSQL数据表文件底层结构布局分析 - 知乎.md"
+      ],
+      [
+        "L4-transaction-mvcc/postgresql-latch-mechanism/index.md",
+        "L03-storage/postgresql-latch-mechanism/index.md"
+      ]
+    ],
+    "L04": [
+      [
+        "L2-storage-engine/postgresql-toast-deep-dive/index.md",
+        "L04-access-heap/postgresql-toast-deep-dive/index.md"
+      ],
+      [
+        "L3-index-and-query/PostgreSQL的insert语句执行过程分析 - 墨天轮.md",
+        "L04-access-heap/PostgreSQL的insert语句执行过程分析 - 墨天轮.md"
+      ],
+      [
+        "L3-index-and-query/Postgresql触发器详解.md",
+        "L04-access-heap/Postgresql触发器详解.md"
+      ],
+      [
+        "L3-index-and-query/insert_data.md",
+        "L04-access-heap/insert_data.md"
+      ],
+      [
+        "L3-index-and-query/postgresql-read-a-row-deep-dive/index.md",
+        "L04-access-heap/postgresql-read-a-row-deep-dive/index.md"
+      ],
+      [
+        "L4-transaction-mvcc/learning-path/06-heap-and-mvcc.md",
+        "L04-access-heap/learning-path/06-heap-and-mvcc.md"
+      ]
+    ],
+    "L05": [
+      [
+        "L4-transaction-mvcc/learning-path/08-locks-and-concurrency.md",
+        "L05-access-transam/learning-path/08-locks-and-concurrency.md"
+      ],
+      [
+        "L4-transaction-mvcc/postgresql-mvcc/index.md",
+        "L05-access-transam/postgresql-mvcc/index.md"
+      ],
+      [
+        "L4-transaction-mvcc/postgresql-row-lock-deep-dive/index.md",
+        "L05-access-transam/postgresql-row-lock-deep-dive/index.md"
+      ],
+      [
+        "L4-transaction-mvcc/postgresql-row-lock/index.md",
+        "L05-access-transam/postgresql-row-lock/index.md"
+      ],
+      [
+        "L4-transaction-mvcc/postgresql-running-xacts-snapshot/index.md",
+        "L05-access-transam/postgresql-running-xacts-snapshot/index.md"
+      ],
+      [
+        "L4-transaction-mvcc/postgresql-transaction-lifecycle/index.md",
+        "L05-access-transam/postgresql-transaction-lifecycle/index.md"
+      ],
+      [
+        "L7-logical-replication/opengauss-csn-total-ordering/index.md",
+        "L05-access-transam/opengauss-csn-total-ordering/index.md"
+      ]
+    ],
+    "L06": [
+      [
+        "L1-getting-started/postgresql-core-features/index.md",
+        "L06-access-index/postgresql-core-features/index.md"
+      ],
+      [
+        "L3-index-and-query/learning-path/07-btree-index.md",
+        "L06-access-index/learning-path/07-btree-index.md"
+      ],
+      [
+        "L8-extensions-perf/learning-path/10-advanced-topics.md",
+        "L06-access-index/learning-path/10-advanced-topics.md"
+      ]
+    ],
+    "L07": [
+      [
+        "L3-index-and-query/pg常用函数.md",
+        "L07-access-nbtree/pg常用函数.md"
+      ],
+      [
+        "L3-index-and-query/postgresql-partition-handling/index.md",
+        "L07-access-nbtree/postgresql-partition-handling/index.md"
+      ],
+      [
+        "L3-index-and-query/postgresql-vs-sqlserver-partitioning/index.md",
+        "L07-access-nbtree/postgresql-vs-sqlserver-partitioning/index.md"
+      ],
+      [
+        "L3-index-and-query/stats.md",
+        "L07-access-nbtree/stats.md"
+      ]
+    ],
+    "L08": [
+      [
+        "L1-getting-started/postgresql-schema-search-path/index.md",
+        "L08-catalog/postgresql-schema-search-path/index.md"
+      ],
+      [
+        "L1-getting-started/命名空间.md",
+        "L08-catalog/命名空间.md"
+      ],
+      [
+        "L1-getting-started/多数据库模式命名空间问题.md",
+        "L08-catalog/多数据库模式命名空间问题.md"
+      ],
+      [
+        "L2-storage-engine/postgresql-catalog-snapshot-deep-dive/index.md",
+        "L08-catalog/postgresql-catalog-snapshot-deep-dive/index.md"
+      ],
+      [
+        "L2-storage-engine/postgresql-catalog-storage/index.md",
+        "L08-catalog/postgresql-catalog-storage/index.md"
+      ],
+      [
+        "L3-index-and-query/postgresql-read-catalog-table/index.md",
+        "L08-catalog/postgresql-read-catalog-table/index.md"
+      ],
+      [
+        "L3-index-and-query/postgresql-syscache-deep-dive/index.md",
+        "L08-catalog/postgresql-syscache-deep-dive/index.md"
+      ],
+      [
+        "L7-logical-replication/postgresql-logical-replication-publish-via-partition-root/index.md",
+        "L08-catalog/postgresql-logical-replication-publish-via-partition-root/index.md"
+      ],
+      [
+        "L7-logical-replication/postgresql-logical-replication-tables-lifecycle/index.md",
+        "L08-catalog/postgresql-logical-replication-tables-lifecycle/index.md"
+      ]
+    ],
+    "L09": [
+      [
+        "L5-wal-and-recovery/PostgreSQL 时间线解析.md",
+        "L09-xlog/PostgreSQL 时间线解析.md"
+      ],
+      [
+        "L5-wal-and-recovery/full_page_writes/index.md",
+        "L09-xlog/full_page_writes/index.md"
+      ],
+      [
+        "L5-wal-and-recovery/learning-path/09-wal-and-recovery.md",
+        "L09-xlog/learning-path/09-wal-and-recovery.md"
+      ],
+      [
+        "L5-wal-and-recovery/learning-path/11-crash-recovery.md",
+        "L09-xlog/learning-path/11-crash-recovery.md"
+      ],
+      [
+        "L5-wal-and-recovery/pg_checksum.md",
+        "L09-xlog/pg_checksum.md"
+      ],
+      [
+        "L5-wal-and-recovery/postgresql-wal-record-types/index.md",
+        "L09-xlog/postgresql-wal-record-types/index.md"
+      ],
+      [
+        "L5-wal-and-recovery/wal机制浅析.md",
+        "L09-xlog/wal机制浅析.md"
+      ],
+      [
+        "L5-wal-and-recovery/xlog.md",
+        "L09-xlog/xlog.md"
+      ],
+      [
+        "L5-wal-and-recovery/数据库崩溃恢复.md",
+        "L09-xlog/数据库崩溃恢复.md"
+      ]
+    ],
+    "L10": [
+      [
+        "L3-index-and-query/learning-path/03-query-pipeline.md",
+        "L10-executor/learning-path/03-query-pipeline.md"
+      ],
+      [
+        "L3-index-and-query/postgresql-rangevar-and-data-structures/index.md",
+        "L10-executor/postgresql-rangevar-and-data-structures/index.md"
+      ],
+      [
+        "L3-index-and-query/postgresql-stream-execution-logic/index.md",
+        "L10-executor/postgresql-stream-execution-logic/index.md"
+      ],
+      [
+        "L4-transaction-mvcc/postgresql-parallel-worker/index.md",
+        "L10-executor/postgresql-parallel-worker/index.md"
+      ]
+    ],
+    "L11": [
+      [
+        "L1-getting-started/postgresql-senior-kernel-developer/index.md",
+        "L11-optimizer/postgresql-senior-kernel-developer/index.md"
+      ],
+      [
+        "L1-getting-started/postgresql-user-capabilities/index.md",
+        "L11-optimizer/postgresql-user-capabilities/index.md"
+      ]
+    ],
+    "L12": [
+      [
+        "L7-logical-replication/postgresql-logical-replication-options/index.md",
+        "L12-commands/postgresql-logical-replication-options/index.md"
+      ]
+    ],
+    "L13": [
+      [
+        "L6-replication-ha/PostgreSQL 同步流复制原理和代码浅析-阿里云开发者社区.md",
+        "L13-replication-physical/PostgreSQL 同步流复制原理和代码浅析-阿里云开发者社区.md"
+      ],
+      [
+        "L6-replication-ha/PostgreSQL复制槽实操.md",
+        "L13-replication-physical/PostgreSQL复制槽实操.md"
+      ],
+      [
+        "L6-replication-ha/PostgreSQL数据库复制——后台一等公民进程WalReceiver&startup交互_postgressql walreceive线程_肥叔菌的博客-CSDN博客.md",
+        "L13-replication-physical/PostgreSQL数据库复制——后台一等公民进程WalReceiver&startup交互_postgressql walreceive线程_肥叔菌的博客-CSDN博客.md"
+      ],
+      [
+        "L6-replication-ha/PostgreSQL的后台进程walsender分析 - 关系型数据库 - 亿速云.md",
+        "L13-replication-physical/PostgreSQL的后台进程walsender分析 - 关系型数据库 - 亿速云.md"
+      ],
+      [
+        "L6-replication-ha/Postgresql存储、索引及系统优化、主备切换/index.md",
+        "L13-replication-physical/Postgresql存储、索引及系统优化、主备切换/index.md"
+      ],
+      [
+        "L6-replication-ha/docker搭建Postgresql主备集群.md",
+        "L13-replication-physical/docker搭建Postgresql主备集群.md"
+      ],
+      [
+        "L6-replication-ha/learning-path/12-physical-replication.md",
+        "L13-replication-physical/learning-path/12-physical-replication.md"
+      ],
+      [
+        "L6-replication-ha/pg_replication.md",
+        "L13-replication-physical/pg_replication.md"
+      ],
+      [
+        "L6-replication-ha/pg_replication_keepalive.md",
+        "L13-replication-physical/pg_replication_keepalive.md"
+      ],
+      [
+        "L6-replication-ha/pg_slot.md",
+        "L13-replication-physical/pg_slot.md"
+      ],
+      [
+        "L6-replication-ha/pg_walreceiver.md",
+        "L13-replication-physical/pg_walreceiver.md"
+      ],
+      [
+        "L6-replication-ha/pg_walsender.md",
+        "L13-replication-physical/pg_walsender.md"
+      ],
+      [
+        "L6-replication-ha/pgsql_repmgr/index.md",
+        "L13-replication-physical/pgsql_repmgr/index.md"
+      ],
+      [
+        "L6-replication-ha/postgresql startup处理 - postgresql内核分析 - SegmentFault 思否.md",
+        "L13-replication-physical/postgresql startup处理 - postgresql内核分析 - SegmentFault 思否.md"
+      ],
+      [
+        "L6-replication-ha/postgresql-create-replication-slot-deep-dive/index.md",
+        "L13-replication-physical/postgresql-create-replication-slot-deep-dive/index.md"
+      ],
+      [
+        "L6-replication-ha/postgresql——流复制和wal日志（八）.md",
+        "L13-replication-physical/postgresql——流复制和wal日志（八）.md"
+      ],
+      [
+        "L6-replication-ha/postgresql流复制同异步分析.md",
+        "L13-replication-physical/postgresql流复制同异步分析.md"
+      ],
+      [
+        "L6-replication-ha/repmgr_cluster.md",
+        "L13-replication-physical/repmgr_cluster.md"
+      ],
+      [
+        "L6-replication-ha/repmgr实现原理.md",
+        "L13-replication-physical/repmgr实现原理.md"
+      ],
+      [
+        "L6-replication-ha/详解完整恢复及基于时间点的恢复.md",
+        "L13-replication-physical/详解完整恢复及基于时间点的恢复.md"
+      ],
+      [
+        "L8-extensions-perf/postgresql-flame-graph/index.md",
+        "L13-replication-physical/postgresql-flame-graph/index.md"
+      ]
+    ],
+    "L14": [
+      [
+        "L7-logical-replication/DDL.md",
+        "L14-replication-logical/DDL.md"
+      ],
+      [
+        "L7-logical-replication/LogLogicalMessage详解.md",
+        "L14-replication-logical/LogLogicalMessage详解.md"
+      ],
+      [
+        "L7-logical-replication/ai逻辑解码.md",
+        "L14-replication-logical/ai逻辑解码.md"
+      ],
+      [
+        "L7-logical-replication/ddl同步架构.md",
+        "L14-replication-logical/ddl同步架构.md"
+      ],
+      [
+        "L7-logical-replication/learning-path/13-logical-replication.md",
+        "L14-replication-logical/learning-path/13-logical-replication.md"
+      ],
+      [
+        "L7-logical-replication/logical_use.md",
+        "L14-replication-logical/logical_use.md"
+      ],
+      [
+        "L7-logical-replication/opengauss-parallel-decoding-design/index.md",
+        "L14-replication-logical/opengauss-parallel-decoding-design/index.md"
+      ],
+      [
+        "L7-logical-replication/pg-recvlogical-deep-dive/index.md",
+        "L14-replication-logical/pg-recvlogical-deep-dive/index.md"
+      ],
+      [
+        "L7-logical-replication/pg15逻辑复制支持DDL.md",
+        "L14-replication-logical/pg15逻辑复制支持DDL.md"
+      ],
+      [
+        "L7-logical-replication/pglogical.so.md",
+        "L14-replication-logical/pglogical.so.md"
+      ],
+      [
+        "L7-logical-replication/pglogical支持DDL搭建教程.md",
+        "L14-replication-logical/pglogical支持DDL搭建教程.md"
+      ],
+      [
+        "L7-logical-replication/pglogical详解/index.md",
+        "L14-replication-logical/pglogical详解/index.md"
+      ],
+      [
+        "L7-logical-replication/pgoutput_change到HeapTupleSatisfiesVisibility调用栈分析/index.md",
+        "L14-replication-logical/pgoutput_change到HeapTupleSatisfiesVisibility调用栈分析/index.md"
+      ],
+      [
+        "L7-logical-replication/polardb逻辑解码源码解读/index.md",
+        "L14-replication-logical/polardb逻辑解码源码解读/index.md"
+      ],
+      [
+        "L7-logical-replication/postgresql-apply-leader-worker-code-analysis/index.md",
+        "L14-replication-logical/postgresql-apply-leader-worker-code-analysis/index.md"
+      ],
+      [
+        "L7-logical-replication/postgresql-apply-parallel-lock-stream/index.md",
+        "L14-replication-logical/postgresql-apply-parallel-lock-stream/index.md"
+      ],
+      [
+        "L7-logical-replication/postgresql-apply-parallel-worker-code-analysis/index.md",
+        "L14-replication-logical/postgresql-apply-parallel-worker-code-analysis/index.md"
+      ],
+      [
+        "L7-logical-replication/postgresql-apply-parallel-worker/index.md",
+        "L14-replication-logical/postgresql-apply-parallel-worker/index.md"
+      ],
+      [
+        "L7-logical-replication/postgresql-logical-replication-add-guc/index.md",
+        "L14-replication-logical/postgresql-logical-replication-add-guc/index.md"
+      ],
+      [
+        "L7-logical-replication/postgresql-logical-replication-apply-parallel-tuning/index.md",
+        "L14-replication-logical/postgresql-logical-replication-apply-parallel-tuning/index.md"
+      ],
+      [
+        "L7-logical-replication/postgresql-logical-replication-catalog-visibility/index.md",
+        "L14-replication-logical/postgresql-logical-replication-catalog-visibility/index.md"
+      ],
+      [
+        "L7-logical-replication/postgresql-logical-replication-ddl-dml-ordering/index.md",
+        "L14-replication-logical/postgresql-logical-replication-ddl-dml-ordering/index.md"
+      ],
+      [
+        "L7-logical-replication/postgresql-logical-replication-ddl-trigger-apply-worker/index.md",
+        "L14-replication-logical/postgresql-logical-replication-ddl-trigger-apply-worker/index.md"
+      ],
+      [
+        "L7-logical-replication/postgresql-logical-replication-docker-setup/index.md",
+        "L14-replication-logical/postgresql-logical-replication-docker-setup/index.md"
+      ],
+      [
+        "L7-logical-replication/postgresql-logical-replication-end-to-end-flow/index.md",
+        "L14-replication-logical/postgresql-logical-replication-end-to-end-flow/index.md"
+      ],
+      [
+        "L7-logical-replication/postgresql-logical-replication-end-to-end/index.md",
+        "L14-replication-logical/postgresql-logical-replication-end-to-end/index.md"
+      ],
+      [
+        "L7-logical-replication/postgresql-logical-replication-lsn-flow/index.md",
+        "L14-replication-logical/postgresql-logical-replication-lsn-flow/index.md"
+      ],
+      [
+        "L7-logical-replication/postgresql-logical-replication-monitoring/index.md",
+        "L14-replication-logical/postgresql-logical-replication-monitoring/index.md"
+      ],
+      [
+        "L7-logical-replication/postgresql-logical-replication-parallel-worker/index.md",
+        "L14-replication-logical/postgresql-logical-replication-parallel-worker/index.md"
+      ],
+      [
+        "L7-logical-replication/postgresql-logical-replication-partitioned-insert-flow/index.md",
+        "L14-replication-logical/postgresql-logical-replication-partitioned-insert-flow/index.md"
+      ],
+      [
+        "L7-logical-replication/postgresql-logical-replication-reorderbuffer-transaction/index.md",
+        "L14-replication-logical/postgresql-logical-replication-reorderbuffer-transaction/index.md"
+      ],
+      [
+        "L7-logical-replication/postgresql-logical-replication-spill-deep-dive/index.md",
+        "L14-replication-logical/postgresql-logical-replication-spill-deep-dive/index.md"
+      ],
+      [
+        "L7-logical-replication/postgresql-logical-replication-stream-publisher/index.md",
+        "L14-replication-logical/postgresql-logical-replication-stream-publisher/index.md"
+      ],
+      [
+        "L7-logical-replication/postgresql-logical-replication-streaming-spill/index.md",
+        "L14-replication-logical/postgresql-logical-replication-streaming-spill/index.md"
+      ],
+      [
+        "L7-logical-replication/postgresql-logical-replication-throughput-benchmark/index.md",
+        "L14-replication-logical/postgresql-logical-replication-throughput-benchmark/index.md"
+      ],
+      [
+        "L7-logical-replication/postgresql-logical-replication-with-partitioned-tables/index.md",
+        "L14-replication-logical/postgresql-logical-replication-with-partitioned-tables/index.md"
+      ],
+      [
+        "L7-logical-replication/postgresql-logical-replication-worker-model/index.md",
+        "L14-replication-logical/postgresql-logical-replication-worker-model/index.md"
+      ],
+      [
+        "L7-logical-replication/postgresql-reorder-buffer-code-analysis/index.md",
+        "L14-replication-logical/postgresql-reorder-buffer-code-analysis/index.md"
+      ],
+      [
+        "L7-logical-replication/postgresql-reorderbuffer-c-function-reference/index.md",
+        "L14-replication-logical/postgresql-reorderbuffer-c-function-reference/index.md"
+      ],
+      [
+        "L7-logical-replication/postgresql-snapbuild-deep-dive/index.md",
+        "L14-replication-logical/postgresql-snapbuild-deep-dive/index.md"
+      ],
+      [
+        "L7-logical-replication/postgresql-snapbuild-find-snapshot-deep-dive/index.md",
+        "L14-replication-logical/postgresql-snapbuild-find-snapshot-deep-dive/index.md"
+      ],
+      [
+        "L7-logical-replication/postgresql逻辑复制-DML/index.md",
+        "L14-replication-logical/postgresql逻辑复制-DML/index.md"
+      ],
+      [
+        "L7-logical-replication/指定列同步对逻辑复制支持DDL的影响.md",
+        "L14-replication-logical/指定列同步对逻辑复制支持DDL的影响.md"
+      ],
+      [
+        "L7-logical-replication/逻辑复制支持ddl问题.md",
+        "L14-replication-logical/逻辑复制支持ddl问题.md"
+      ],
+      [
+        "L7-logical-replication/逻辑复制源码分析.md",
+        "L14-replication-logical/逻辑复制源码分析.md"
+      ],
+      [
+        "L7-logical-replication/逻辑复制解惑.md",
+        "L14-replication-logical/逻辑复制解惑.md"
+      ],
+      [
+        "L7-logical-replication/逻辑解码/index.md",
+        "L14-replication-logical/逻辑解码/index.md"
+      ],
+      [
+        "L7-logical-replication/逻辑解码DDL-Replay框架设计/index.md",
+        "L14-replication-logical/逻辑解码DDL-Replay框架设计/index.md"
+      ],
+      [
+        "L7-logical-replication/逻辑解码支持DDL/index.md",
+        "L14-replication-logical/逻辑解码支持DDL/index.md"
+      ]
+    ],
+    "L15": [
+      [
+        "L7-logical-replication/ai_coding/ddl_design_improve.md",
+        "L15-replication-apply/ai_coding/ddl_design_improve.md"
+      ],
+      [
+        "L7-logical-replication/ai_coding/ddl写入wal日志的影响.md",
+        "L15-replication-apply/ai_coding/ddl写入wal日志的影响.md"
+      ],
+      [
+        "L7-logical-replication/ai_coding/ddl存储生命周期.md",
+        "L15-replication-apply/ai_coding/ddl存储生命周期.md"
+      ],
+      [
+        "L7-logical-replication/ai_coding/新增逻辑复制同步系统表.md",
+        "L15-replication-apply/ai_coding/新增逻辑复制同步系统表.md"
+      ],
+      [
+        "L7-logical-replication/ai_coding/逻辑复制支持DDLAI提示词.md",
+        "L15-replication-apply/ai_coding/逻辑复制支持DDLAI提示词.md"
+      ],
+      [
+        "L7-logical-replication/ai_coding/逻辑复制支持DDL概要设计.md",
+        "L15-replication-apply/ai_coding/逻辑复制支持DDL概要设计.md"
+      ],
+      [
+        "L7-logical-replication/ai_coding/逻辑复制支持ddl ai配置流程.md",
+        "L15-replication-apply/ai_coding/逻辑复制支持ddl ai配置流程.md"
+      ],
+      [
+        "L7-logical-replication/ai_coding/逻辑复制支持同步系统表概要设计.md",
+        "L15-replication-apply/ai_coding/逻辑复制支持同步系统表概要设计.md"
+      ],
+      [
+        "L7-logical-replication/logical_parallel_apply/逻辑复制并行apply依赖冲突检测设计文档.md",
+        "L15-replication-apply/logical_parallel_apply/逻辑复制并行apply依赖冲突检测设计文档.md"
+      ],
+      [
+        "L7-logical-replication/logical_parallel_apply/逻辑复制并行apply接口文档.md",
+        "L15-replication-apply/logical_parallel_apply/逻辑复制并行apply接口文档.md"
+      ],
+      [
+        "L7-logical-replication/logical_parallel_apply/逻辑复制并行apply概要设计文档.md",
+        "L15-replication-apply/logical_parallel_apply/逻辑复制并行apply概要设计文档.md"
+      ],
+      [
+        "L7-logical-replication/pa_decode/概要设计说明书-v2.md",
+        "L15-replication-apply/pa_decode/概要设计说明书-v2.md"
+      ],
+      [
+        "L7-logical-replication/pa_decode/概要设计说明书.md",
+        "L15-replication-apply/pa_decode/概要设计说明书.md"
+      ],
+      [
+        "L7-logical-replication/pa_decode/逻辑复制发布端现状.md",
+        "L15-replication-apply/pa_decode/逻辑复制发布端现状.md"
+      ],
+      [
+        "L7-logical-replication/sqlserver/babelfish ddl已知限制.md",
+        "L15-replication-apply/sqlserver/babelfish ddl已知限制.md"
+      ],
+      [
+        "L7-logical-replication/sqlserver/bbf创建分区表.md",
+        "L15-replication-apply/sqlserver/bbf创建分区表.md"
+      ],
+      [
+        "L7-logical-replication/sqlserver/sqlserver模式逻辑复制支持ddl.md",
+        "L15-replication-apply/sqlserver/sqlserver模式逻辑复制支持ddl.md"
+      ],
+      [
+        "L7-logical-replication/sqlserver/内核执行babelfish上下文需要考虑的问题.md",
+        "L15-replication-apply/sqlserver/内核执行babelfish上下文需要考虑的问题.md"
+      ],
+      [
+        "L7-logical-replication/sqlserver/支持逻辑复制同步ddl适配sqlserver方案.md",
+        "L15-replication-apply/sqlserver/支持逻辑复制同步ddl适配sqlserver方案.md"
+      ],
+      [
+        "L7-logical-replication/sqlserver/逻辑复制同步ddl适配bbf面临的挑战.md",
+        "L15-replication-apply/sqlserver/逻辑复制同步ddl适配bbf面临的挑战.md"
+      ],
+      [
+        "L7-logical-replication/支持ddl评审相关问题.md",
+        "L15-replication-apply/支持ddl评审相关问题.md"
+      ],
+      [
+        "L7-logical-replication/逻辑复制性能测试.md",
+        "L15-replication-apply/逻辑复制性能测试.md"
+      ],
+      [
+        "L7-logical-replication/逻辑复制支持DDL需求分析.md",
+        "L15-replication-apply/逻辑复制支持DDL需求分析.md"
+      ],
+      [
+        "L7-logical-replication/逻辑解码ddl replay支持sqlserver模式.md",
+        "L15-replication-apply/逻辑解码ddl replay支持sqlserver模式.md"
+      ]
+    ],
+    "L16": [
+      [
+        "L2-storage-engine/mm/pg_page.md",
+        "L16-utils/mm/pg_page.md"
+      ],
+      [
+        "L2-storage-engine/pg源码对象管理.md",
+        "L16-utils/pg源码对象管理.md"
+      ],
+      [
+        "L8-extensions-perf/pg-challahscript-tips/index.md",
+        "L16-utils/pg-challahscript-tips/index.md"
+      ],
+      [
+        "L8-extensions-perf/pg_io_调优.md",
+        "L16-utils/pg_io_调优.md"
+      ],
+      [
+        "L8-extensions-perf/postgresql-injection-points-test-framework/index.md",
+        "L16-utils/postgresql-injection-points-test-framework/index.md"
+      ],
+      [
+        "L8-extensions-perf/postgresql-injection-points-test-unreachable/index.md",
+        "L16-utils/postgresql-injection-points-test-unreachable/index.md"
+      ],
+      [
+        "L8-extensions-perf/postgresql-injection-points/index.md",
+        "L16-utils/postgresql-injection-points/index.md"
+      ]
+    ],
+    "L17": [
+      [
+        "L8-extensions-perf/pg-duckdb-deep-dive/index.md",
+        "L17-extensions/pg-duckdb-deep-dive/index.md"
+      ],
+      [
+        "L8-extensions-perf/pg-stat-statements-deep-dive/index.md",
+        "L17-extensions/pg-stat-statements-deep-dive/index.md"
+      ],
+      [
+        "L8-extensions-perf/pgaudit-deep-dive/index.md",
+        "L17-extensions/pgaudit-deep-dive/index.md"
+      ],
+      [
+        "L8-extensions-perf/pgbackrest-deep-dive/index.md",
+        "L17-extensions/pgbackrest-deep-dive/index.md"
+      ],
+      [
+        "L8-extensions-perf/pgcrypto-deep-dive/index.md",
+        "L17-extensions/pgcrypto-deep-dive/index.md"
+      ],
+      [
+        "L8-extensions-perf/pgsql扩展.md",
+        "L17-extensions/pgsql扩展.md"
+      ],
+      [
+        "L8-extensions-perf/pgvector-deep-dive/index.md",
+        "L17-extensions/pgvector-deep-dive/index.md"
+      ],
+      [
+        "L8-extensions-perf/postgis-deep-dive/index.md",
+        "L17-extensions/postgis-deep-dive/index.md"
+      ],
+      [
+        "L8-extensions-perf/timescaledb-columnstore-deep-dive/index.md",
+        "L17-extensions/timescaledb-columnstore-deep-dive/index.md"
+      ],
+      [
+        "L8-extensions-perf/timescaledb-deep-dive/index.md",
+        "L17-extensions/timescaledb-deep-dive/index.md"
+      ]
+    ],
+    "L18": [
+      [
+        "L8-extensions-perf/citus-columnar-deep-dive/index.md",
+        "L18-foreign/citus-columnar-deep-dive/index.md"
+      ],
+      [
+        "L8-extensions-perf/citus-deep-dive/index.md",
+        "L18-foreign/citus-deep-dive/index.md"
+      ],
+      [
+        "L8-extensions-perf/cstore-fdw-deep-dive/index.md",
+        "L18-foreign/cstore-fdw-deep-dive/index.md"
+      ],
+      [
+        "L8-extensions-perf/learning-path/14-column-store.md",
+        "L18-foreign/learning-path/14-column-store.md"
+      ]
+    ],
+    "L19": [
+      [
+        "L8-extensions-perf/benchmarksql使用教程.md",
+        "L19-perf/benchmarksql使用教程.md"
+      ],
+      [
+        "L8-extensions-perf/flame-graph-analysis/index.md",
+        "L19-perf/flame-graph-analysis/index.md"
+      ],
+      [
+        "L8-extensions-perf/pgbench-internals/index.md",
+        "L19-perf/pgbench-internals/index.md"
+      ],
+      [
+        "L8-extensions-perf/sql_test.md",
+        "L19-perf/sql_test.md"
+      ]
+    ],
+    "L20": [
+      [
+        "L1-getting-started/database-selection-dimensions/index.md",
+        "L20-ecosystem/database-selection-dimensions/index.md"
+      ],
+      [
+        "L1-getting-started/database-specialization-taxonomy/index.md",
+        "L20-ecosystem/database-specialization-taxonomy/index.md"
+      ],
+      [
+        "L1-getting-started/postgresql-for-everything/index.md",
+        "L20-ecosystem/postgresql-for-everything/index.md"
+      ],
+      [
+        "L1-getting-started/postgresql-history/index.md",
+        "L20-ecosystem/postgresql-history/index.md"
+      ],
+      [
+        "L8-extensions-perf/pg-dont-do-this/index.md",
+        "L20-ecosystem/pg-dont-do-this/index.md"
+      ],
+      [
+        "L8-extensions-perf/polardb竞争力分析.md",
+        "L20-ecosystem/polardb竞争力分析.md"
+      ],
+      [
+        "L8-extensions-perf/postgresql-community-gems/index.md",
+        "L20-ecosystem/postgresql-community-gems/index.md"
+      ]
+    ]
+  },
+  "assets": {
+    "L5-wal-and-recovery/full_page_writes/pgsql_image/double_write_crash_flow.png": "L09-xlog/full_page_writes/pgsql_image/double_write_crash_flow.png",
+    "L5-wal-and-recovery/full_page_writes/pgsql_image/double_write_flow.png": "L09-xlog/full_page_writes/pgsql_image/double_write_flow.png",
+    "L5-wal-and-recovery/full_page_writes/pgsql_image/pg_double_write_flow.png": "L09-xlog/full_page_writes/pgsql_image/pg_double_write_flow.png",
+    "L6-replication-ha/openGauss 技术架构.pptx": "L13-replication-physical/openGauss 技术架构.pptx",
+    "L6-replication-ha/pgsql_repmgr/pgsql_image/repmgr_structure.png": "L13-replication-physical/pgsql_repmgr/pgsql_image/repmgr_structure.png",
+    "L7-logical-replication/ddl同步架构-html.html": "L14-replication-logical/ddl同步架构-html.html",
+    "L7-logical-replication/image-1.png": "L14-replication-logical/image-1.png",
+    "L7-logical-replication/image-10.png": "L14-replication-logical/image-10.png",
+    "L7-logical-replication/image-11.png": "L14-replication-logical/image-11.png",
+    "L7-logical-replication/image-12.png": "L14-replication-logical/image-12.png",
+    "L7-logical-replication/image-13.png": "L14-replication-logical/image-13.png",
+    "L7-logical-replication/image-14.png": "L14-replication-logical/image-14.png",
+    "L7-logical-replication/image-2.png": "L14-replication-logical/image-2.png",
+    "L7-logical-replication/image-3.png": "L14-replication-logical/image-3.png",
+    "L7-logical-replication/image-4.png": "L14-replication-logical/image-4.png",
+    "L7-logical-replication/image-5.png": "L14-replication-logical/image-5.png",
+    "L7-logical-replication/image-6.png": "L14-replication-logical/image-6.png",
+    "L7-logical-replication/image-7.png": "L14-replication-logical/image-7.png",
+    "L7-logical-replication/image-8.png": "L14-replication-logical/image-8.png",
+    "L7-logical-replication/image-9.png": "L14-replication-logical/image-9.png",
+    "L7-logical-replication/image.png": "L14-replication-logical/image.png",
+    "L7-logical-replication/logical_frame.svg": "L14-replication-logical/logical_frame.svg",
+    "L7-logical-replication/pglogical详解/image-6.png": "L14-replication-logical/pglogical详解/image-6.png",
+    "L7-logical-replication/pglogical详解/image-7.png": "L14-replication-logical/pglogical详解/image-7.png",
+    "L7-logical-replication/polardb逻辑解码源码解读/image-4.png": "L14-replication-logical/polardb逻辑解码源码解读/image-4.png",
+    "L7-logical-replication/polardb逻辑解码源码解读/image-5.png": "L14-replication-logical/polardb逻辑解码源码解读/image-5.png",
+    "L7-logical-replication/postgresql逻辑复制-DML/image-10.png": "L14-replication-logical/postgresql逻辑复制-DML/image-10.png",
+    "L7-logical-replication/postgresql逻辑复制-DML/image-11.png": "L14-replication-logical/postgresql逻辑复制-DML/image-11.png",
+    "L7-logical-replication/postgresql逻辑复制-DML/image-12.png": "L14-replication-logical/postgresql逻辑复制-DML/image-12.png",
+    "L7-logical-replication/postgresql逻辑复制-DML/image-8.png": "L14-replication-logical/postgresql逻辑复制-DML/image-8.png",
+    "L7-logical-replication/postgresql逻辑复制-DML/image-9.png": "L14-replication-logical/postgresql逻辑复制-DML/image-9.png",
+    "L7-logical-replication/postgresql逻辑复制-DML/logical_frame.svg": "L14-replication-logical/postgresql逻辑复制-DML/logical_frame.svg",
+    "L7-logical-replication/sqlserver/output.pptx": "L15-replication-apply/sqlserver/output.pptx",
+    "L7-logical-replication/sqlserver/report.pptx": "L15-replication-apply/sqlserver/report.pptx",
+    "L7-logical-replication/sqlserver/report_restructured_v2.pptx": "L15-replication-apply/sqlserver/report_restructured_v2.pptx",
+    "L7-logical-replication/sqlserver/report_restructured_副本.pptx": "L15-replication-apply/sqlserver/report_restructured_副本.pptx",
+    "L7-logical-replication/sqlserver/sqlserver逻辑复制ddl-html.html": "L15-replication-apply/sqlserver/sqlserver逻辑复制ddl-html.html",
+    "L7-logical-replication/逻辑解码/image-1.png": "L14-replication-logical/逻辑解码/image-1.png",
+    "L7-logical-replication/逻辑解码/image-2.png": "L14-replication-logical/逻辑解码/image-2.png",
+    "L7-logical-replication/逻辑解码/image-3.png": "L14-replication-logical/逻辑解码/image-3.png",
+    "L7-logical-replication/逻辑解码/image.png": "L14-replication-logical/逻辑解码/image.png",
+    "L7-logical-replication/逻辑解码DDL-Replay框架设计/image-13.png": "L14-replication-logical/逻辑解码DDL-Replay框架设计/image-13.png",
+    "L7-logical-replication/逻辑解码DDL-Replay框架设计/image-14.png": "L14-replication-logical/逻辑解码DDL-Replay框架设计/image-14.png",
+    "L7-logical-replication/逻辑解码支持DDL/image.png": "L14-replication-logical/逻辑解码支持DDL/image.png"
+  },
+  "renames": {
+    "source-tracks/postgresql/L1-getting-started/Postgres中postmaster代码解析(--boot和--single).md": "source-tracks/postgresql/L01-main/Postgres中postmaster代码解析(--boot和--single).md",
+    "source-tracks/postgresql/L1-getting-started/code-server调试postgresql.md": "source-tracks/postgresql/L01-main/code-server调试postgresql.md",
+    "source-tracks/postgresql/L1-getting-started/database-selection-dimensions/index.md": "source-tracks/postgresql/L20-ecosystem/database-selection-dimensions/index.md",
+    "source-tracks/postgresql/L1-getting-started/database-specialization-taxonomy/index.md": "source-tracks/postgresql/L20-ecosystem/database-specialization-taxonomy/index.md",
+    "source-tracks/postgresql/L1-getting-started/initdb.md": "source-tracks/postgresql/L01-main/initdb.md",
+    "source-tracks/postgresql/L1-getting-started/learning-path/01-build-and-codebase.md": "source-tracks/postgresql/L01-main/learning-path/01-build-and-codebase.md",
+    "source-tracks/postgresql/L1-getting-started/learning-path/02-process-architecture.md": "source-tracks/postgresql/L01-main/learning-path/02-process-architecture.md",
+    "source-tracks/postgresql/L1-getting-started/meson-pg/index.md": "source-tracks/postgresql/L01-main/meson-pg/index.md",
+    "source-tracks/postgresql/L1-getting-started/part1.md": "source-tracks/postgresql/L01-main/part1.md",
+    "source-tracks/postgresql/L1-getting-started/pg_complie_and_run.md": "source-tracks/postgresql/L01-main/pg_complie_and_run.md",
+    "source-tracks/postgresql/L1-getting-started/pg_ctl.md": "source-tracks/postgresql/L01-main/pg_ctl.md",
+    "source-tracks/postgresql/L1-getting-started/pgsql_main_structure.md": "source-tracks/postgresql/L01-main/pgsql_main_structure.md",
+    "source-tracks/postgresql/L1-getting-started/postgresql-background-worker/index.md": "source-tracks/postgresql/L02-postmaster/postgresql-background-worker/index.md",
+    "source-tracks/postgresql/L1-getting-started/postgresql-core-features/index.md": "source-tracks/postgresql/L06-access-index/postgresql-core-features/index.md",
+    "source-tracks/postgresql/L1-getting-started/postgresql-for-everything/index.md": "source-tracks/postgresql/L20-ecosystem/postgresql-for-everything/index.md",
+    "source-tracks/postgresql/L1-getting-started/postgresql-history/index.md": "source-tracks/postgresql/L20-ecosystem/postgresql-history/index.md",
+    "source-tracks/postgresql/L1-getting-started/postgresql-libpq-mechanism/index.md": "source-tracks/postgresql/L01-main/postgresql-libpq-mechanism/index.md",
+    "source-tracks/postgresql/L1-getting-started/postgresql-module-architecture/index.md": "source-tracks/postgresql/L01-main/postgresql-module-architecture/index.md",
+    "source-tracks/postgresql/L1-getting-started/postgresql-schema-search-path/index.md": "source-tracks/postgresql/L08-catalog/postgresql-schema-search-path/index.md",
+    "source-tracks/postgresql/L1-getting-started/postgresql-senior-kernel-developer/index.md": "source-tracks/postgresql/L11-optimizer/postgresql-senior-kernel-developer/index.md",
+    "source-tracks/postgresql/L1-getting-started/postgresql-user-capabilities/index.md": "source-tracks/postgresql/L11-optimizer/postgresql-user-capabilities/index.md",
+    "source-tracks/postgresql/L1-getting-started/postgresql启动流程.md": "source-tracks/postgresql/L01-main/postgresql启动流程.md",
+    "source-tracks/postgresql/L1-getting-started/postgresql基操.md": "source-tracks/postgresql/L01-main/postgresql基操.md",
+    "source-tracks/postgresql/L1-getting-started/postgresql源码编译.md": "source-tracks/postgresql/L01-main/postgresql源码编译.md",
+    "source-tracks/postgresql/L1-getting-started/使用meson编译pg.md": "source-tracks/postgresql/L01-main/使用meson编译pg.md",
+    "source-tracks/postgresql/L1-getting-started/命名空间.md": "source-tracks/postgresql/L08-catalog/命名空间.md",
+    "source-tracks/postgresql/L1-getting-started/多数据库模式命名空间问题.md": "source-tracks/postgresql/L08-catalog/多数据库模式命名空间问题.md",
+    "source-tracks/postgresql/L2-storage-engine/PosgreSQL FSM文件解析 – 蛋挞.md": "source-tracks/postgresql/L03-storage/PosgreSQL FSM文件解析 – 蛋挞.md",
+    "source-tracks/postgresql/L2-storage-engine/file/pgsql_page.md": "source-tracks/postgresql/L03-storage/file/pgsql_page.md",
+    "source-tracks/postgresql/L2-storage-engine/learning-path/04-storage-abstraction.md": "source-tracks/postgresql/L03-storage/learning-path/04-storage-abstraction.md",
+    "source-tracks/postgresql/L2-storage-engine/learning-path/05-buffer-manager.md": "source-tracks/postgresql/L03-storage/learning-path/05-buffer-manager.md",
+    "source-tracks/postgresql/L2-storage-engine/linux-shared-memory/index.md": "source-tracks/postgresql/L03-storage/linux-shared-memory/index.md",
+    "source-tracks/postgresql/L2-storage-engine/mm/pg_page.md": "source-tracks/postgresql/L16-utils/mm/pg_page.md",
+    "source-tracks/postgresql/L2-storage-engine/mm/pgsql内存管理.md": "source-tracks/postgresql/L03-storage/mm/pgsql内存管理.md",
+    "source-tracks/postgresql/L2-storage-engine/pgsql_storage.md": "source-tracks/postgresql/L03-storage/pgsql_storage.md",
+    "source-tracks/postgresql/L2-storage-engine/pg共享内存.md": "source-tracks/postgresql/L03-storage/pg共享内存.md",
+    "source-tracks/postgresql/L2-storage-engine/pg源码对象管理.md": "source-tracks/postgresql/L16-utils/pg源码对象管理.md",
+    "source-tracks/postgresql/L2-storage-engine/postgresql-catalog-snapshot-deep-dive/index.md": "source-tracks/postgresql/L08-catalog/postgresql-catalog-snapshot-deep-dive/index.md",
+    "source-tracks/postgresql/L2-storage-engine/postgresql-catalog-storage/index.md": "source-tracks/postgresql/L08-catalog/postgresql-catalog-storage/index.md",
+    "source-tracks/postgresql/L2-storage-engine/postgresql-memory-management/index.md": "source-tracks/postgresql/L03-storage/postgresql-memory-management/index.md",
+    "source-tracks/postgresql/L2-storage-engine/postgresql-shared-memory/index.md": "source-tracks/postgresql/L03-storage/postgresql-shared-memory/index.md",
+    "source-tracks/postgresql/L2-storage-engine/postgresql-toast-deep-dive/index.md": "source-tracks/postgresql/L04-access-heap/postgresql-toast-deep-dive/index.md",
+    "source-tracks/postgresql/L2-storage-engine/干货  PostgreSQL数据表文件底层结构布局分析 - 知乎.md": "source-tracks/postgresql/L03-storage/干货  PostgreSQL数据表文件底层结构布局分析 - 知乎.md",
+    "source-tracks/postgresql/L3-index-and-query/PostgreSQL的insert语句执行过程分析 - 墨天轮.md": "source-tracks/postgresql/L04-access-heap/PostgreSQL的insert语句执行过程分析 - 墨天轮.md",
+    "source-tracks/postgresql/L3-index-and-query/Postgresql触发器详解.md": "source-tracks/postgresql/L04-access-heap/Postgresql触发器详解.md",
+    "source-tracks/postgresql/L3-index-and-query/insert_data.md": "source-tracks/postgresql/L04-access-heap/insert_data.md",
+    "source-tracks/postgresql/L3-index-and-query/learning-path/03-query-pipeline.md": "source-tracks/postgresql/L10-executor/learning-path/03-query-pipeline.md",
+    "source-tracks/postgresql/L3-index-and-query/learning-path/07-btree-index.md": "source-tracks/postgresql/L06-access-index/learning-path/07-btree-index.md",
+    "source-tracks/postgresql/L3-index-and-query/pg常用函数.md": "source-tracks/postgresql/L07-access-nbtree/pg常用函数.md",
+    "source-tracks/postgresql/L3-index-and-query/postgresql-partition-handling/index.md": "source-tracks/postgresql/L07-access-nbtree/postgresql-partition-handling/index.md",
+    "source-tracks/postgresql/L3-index-and-query/postgresql-rangevar-and-data-structures/index.md": "source-tracks/postgresql/L10-executor/postgresql-rangevar-and-data-structures/index.md",
+    "source-tracks/postgresql/L3-index-and-query/postgresql-read-a-row-deep-dive/index.md": "source-tracks/postgresql/L04-access-heap/postgresql-read-a-row-deep-dive/index.md",
+    "source-tracks/postgresql/L3-index-and-query/postgresql-read-catalog-table/index.md": "source-tracks/postgresql/L08-catalog/postgresql-read-catalog-table/index.md",
+    "source-tracks/postgresql/L3-index-and-query/postgresql-stream-execution-logic/index.md": "source-tracks/postgresql/L10-executor/postgresql-stream-execution-logic/index.md",
+    "source-tracks/postgresql/L3-index-and-query/postgresql-syscache-deep-dive/index.md": "source-tracks/postgresql/L08-catalog/postgresql-syscache-deep-dive/index.md",
+    "source-tracks/postgresql/L3-index-and-query/postgresql-vs-sqlserver-partitioning/index.md": "source-tracks/postgresql/L07-access-nbtree/postgresql-vs-sqlserver-partitioning/index.md",
+    "source-tracks/postgresql/L3-index-and-query/stats.md": "source-tracks/postgresql/L07-access-nbtree/stats.md",
+    "source-tracks/postgresql/L4-transaction-mvcc/learning-path/06-heap-and-mvcc.md": "source-tracks/postgresql/L04-access-heap/learning-path/06-heap-and-mvcc.md",
+    "source-tracks/postgresql/L4-transaction-mvcc/learning-path/08-locks-and-concurrency.md": "source-tracks/postgresql/L05-access-transam/learning-path/08-locks-and-concurrency.md",
+    "source-tracks/postgresql/L4-transaction-mvcc/postgresql-latch-mechanism/index.md": "source-tracks/postgresql/L03-storage/postgresql-latch-mechanism/index.md",
+    "source-tracks/postgresql/L4-transaction-mvcc/postgresql-mvcc/index.md": "source-tracks/postgresql/L05-access-transam/postgresql-mvcc/index.md",
+    "source-tracks/postgresql/L4-transaction-mvcc/postgresql-parallel-worker/index.md": "source-tracks/postgresql/L10-executor/postgresql-parallel-worker/index.md",
+    "source-tracks/postgresql/L4-transaction-mvcc/postgresql-row-lock-deep-dive/index.md": "source-tracks/postgresql/L05-access-transam/postgresql-row-lock-deep-dive/index.md",
+    "source-tracks/postgresql/L4-transaction-mvcc/postgresql-row-lock/index.md": "source-tracks/postgresql/L05-access-transam/postgresql-row-lock/index.md",
+    "source-tracks/postgresql/L4-transaction-mvcc/postgresql-running-xacts-snapshot/index.md": "source-tracks/postgresql/L05-access-transam/postgresql-running-xacts-snapshot/index.md",
+    "source-tracks/postgresql/L4-transaction-mvcc/postgresql-transaction-lifecycle/index.md": "source-tracks/postgresql/L05-access-transam/postgresql-transaction-lifecycle/index.md",
+    "source-tracks/postgresql/L5-wal-and-recovery/BgWriter.md": "source-tracks/postgresql/L02-postmaster/BgWriter.md",
+    "source-tracks/postgresql/L5-wal-and-recovery/Checkpoint.md": "source-tracks/postgresql/L02-postmaster/Checkpoint.md",
+    "source-tracks/postgresql/L5-wal-and-recovery/PostgreSQL 时间线解析.md": "source-tracks/postgresql/L09-xlog/PostgreSQL 时间线解析.md",
+    "source-tracks/postgresql/L5-wal-and-recovery/WalWriter.md": "source-tracks/postgresql/L02-postmaster/WalWriter.md",
+    "source-tracks/postgresql/L5-wal-and-recovery/checkpoint机制浅析.md": "source-tracks/postgresql/L02-postmaster/checkpoint机制浅析.md",
+    "source-tracks/postgresql/L5-wal-and-recovery/full_page_writes/index.md": "source-tracks/postgresql/L09-xlog/full_page_writes/index.md",
+    "source-tracks/postgresql/L5-wal-and-recovery/full_page_writes/pgsql_image/double_write_crash_flow.png": "source-tracks/postgresql/L09-xlog/full_page_writes/pgsql_image/double_write_crash_flow.png",
+    "source-tracks/postgresql/L5-wal-and-recovery/full_page_writes/pgsql_image/double_write_flow.png": "source-tracks/postgresql/L09-xlog/full_page_writes/pgsql_image/double_write_flow.png",
+    "source-tracks/postgresql/L5-wal-and-recovery/full_page_writes/pgsql_image/pg_double_write_flow.png": "source-tracks/postgresql/L09-xlog/full_page_writes/pgsql_image/pg_double_write_flow.png",
+    "source-tracks/postgresql/L5-wal-and-recovery/learning-path/09-wal-and-recovery.md": "source-tracks/postgresql/L09-xlog/learning-path/09-wal-and-recovery.md",
+    "source-tracks/postgresql/L5-wal-and-recovery/learning-path/11-crash-recovery.md": "source-tracks/postgresql/L09-xlog/learning-path/11-crash-recovery.md",
+    "source-tracks/postgresql/L5-wal-and-recovery/pg_checksum.md": "source-tracks/postgresql/L09-xlog/pg_checksum.md",
+    "source-tracks/postgresql/L5-wal-and-recovery/postgresql-wal-record-types/index.md": "source-tracks/postgresql/L09-xlog/postgresql-wal-record-types/index.md",
+    "source-tracks/postgresql/L5-wal-and-recovery/wal机制浅析.md": "source-tracks/postgresql/L09-xlog/wal机制浅析.md",
+    "source-tracks/postgresql/L5-wal-and-recovery/xlog.md": "source-tracks/postgresql/L09-xlog/xlog.md",
+    "source-tracks/postgresql/L5-wal-and-recovery/数据库崩溃恢复.md": "source-tracks/postgresql/L09-xlog/数据库崩溃恢复.md",
+    "source-tracks/postgresql/L6-replication-ha/PostgreSQL 同步流复制原理和代码浅析-阿里云开发者社区.md": "source-tracks/postgresql/L13-replication-physical/PostgreSQL 同步流复制原理和代码浅析-阿里云开发者社区.md",
+    "source-tracks/postgresql/L6-replication-ha/PostgreSQL复制槽实操.md": "source-tracks/postgresql/L13-replication-physical/PostgreSQL复制槽实操.md",
+    "source-tracks/postgresql/L6-replication-ha/PostgreSQL数据库复制——后台一等公民进程WalReceiver&startup交互_postgressql walreceive线程_肥叔菌的博客-CSDN博客.md": "source-tracks/postgresql/L13-replication-physical/PostgreSQL数据库复制——后台一等公民进程WalReceiver&startup交互_postgressql walreceive线程_肥叔菌的博客-CSDN博客.md",
+    "source-tracks/postgresql/L6-replication-ha/PostgreSQL的后台进程walsender分析 - 关系型数据库 - 亿速云.md": "source-tracks/postgresql/L13-replication-physical/PostgreSQL的后台进程walsender分析 - 关系型数据库 - 亿速云.md",
+    "source-tracks/postgresql/L6-replication-ha/Postgresql存储、索引及系统优化、主备切换/index.md": "source-tracks/postgresql/L13-replication-physical/Postgresql存储、索引及系统优化、主备切换/index.md",
+    "source-tracks/postgresql/L6-replication-ha/docker搭建Postgresql主备集群.md": "source-tracks/postgresql/L13-replication-physical/docker搭建Postgresql主备集群.md",
+    "source-tracks/postgresql/L6-replication-ha/learning-path/12-physical-replication.md": "source-tracks/postgresql/L13-replication-physical/learning-path/12-physical-replication.md",
+    "source-tracks/postgresql/L6-replication-ha/openGauss 技术架构.pptx": "source-tracks/postgresql/L13-replication-physical/openGauss 技术架构.pptx",
+    "source-tracks/postgresql/L6-replication-ha/pg_replication.md": "source-tracks/postgresql/L13-replication-physical/pg_replication.md",
+    "source-tracks/postgresql/L6-replication-ha/pg_replication_keepalive.md": "source-tracks/postgresql/L13-replication-physical/pg_replication_keepalive.md",
+    "source-tracks/postgresql/L6-replication-ha/pg_slot.md": "source-tracks/postgresql/L13-replication-physical/pg_slot.md",
+    "source-tracks/postgresql/L6-replication-ha/pg_walreceiver.md": "source-tracks/postgresql/L13-replication-physical/pg_walreceiver.md",
+    "source-tracks/postgresql/L6-replication-ha/pg_walsender.md": "source-tracks/postgresql/L13-replication-physical/pg_walsender.md",
+    "source-tracks/postgresql/L6-replication-ha/pgsql_repmgr/index.md": "source-tracks/postgresql/L13-replication-physical/pgsql_repmgr/index.md",
+    "source-tracks/postgresql/L6-replication-ha/pgsql_repmgr/pgsql_image/repmgr_structure.png": "source-tracks/postgresql/L13-replication-physical/pgsql_repmgr/pgsql_image/repmgr_structure.png",
+    "source-tracks/postgresql/L6-replication-ha/postgresql startup处理 - postgresql内核分析 - SegmentFault 思否.md": "source-tracks/postgresql/L13-replication-physical/postgresql startup处理 - postgresql内核分析 - SegmentFault 思否.md",
+    "source-tracks/postgresql/L6-replication-ha/postgresql-create-replication-slot-deep-dive/index.md": "source-tracks/postgresql/L13-replication-physical/postgresql-create-replication-slot-deep-dive/index.md",
+    "source-tracks/postgresql/L6-replication-ha/postgresql——流复制和wal日志（八）.md": "source-tracks/postgresql/L13-replication-physical/postgresql——流复制和wal日志（八）.md",
+    "source-tracks/postgresql/L6-replication-ha/postgresql流复制同异步分析.md": "source-tracks/postgresql/L13-replication-physical/postgresql流复制同异步分析.md",
+    "source-tracks/postgresql/L6-replication-ha/repmgr_cluster.md": "source-tracks/postgresql/L13-replication-physical/repmgr_cluster.md",
+    "source-tracks/postgresql/L6-replication-ha/repmgr实现原理.md": "source-tracks/postgresql/L13-replication-physical/repmgr实现原理.md",
+    "source-tracks/postgresql/L6-replication-ha/详解完整恢复及基于时间点的恢复.md": "source-tracks/postgresql/L13-replication-physical/详解完整恢复及基于时间点的恢复.md",
+    "source-tracks/postgresql/L7-logical-replication/DDL.md": "source-tracks/postgresql/L14-replication-logical/DDL.md",
+    "source-tracks/postgresql/L7-logical-replication/LogLogicalMessage详解.md": "source-tracks/postgresql/L14-replication-logical/LogLogicalMessage详解.md",
+    "source-tracks/postgresql/L7-logical-replication/ai_coding/ddl_design_improve.md": "source-tracks/postgresql/L15-replication-apply/ai_coding/ddl_design_improve.md",
+    "source-tracks/postgresql/L7-logical-replication/ai_coding/ddl写入wal日志的影响.md": "source-tracks/postgresql/L15-replication-apply/ai_coding/ddl写入wal日志的影响.md",
+    "source-tracks/postgresql/L7-logical-replication/ai_coding/ddl存储生命周期.md": "source-tracks/postgresql/L15-replication-apply/ai_coding/ddl存储生命周期.md",
+    "source-tracks/postgresql/L7-logical-replication/ai_coding/新增逻辑复制同步系统表.md": "source-tracks/postgresql/L15-replication-apply/ai_coding/新增逻辑复制同步系统表.md",
+    "source-tracks/postgresql/L7-logical-replication/ai_coding/逻辑复制支持DDLAI提示词.md": "source-tracks/postgresql/L15-replication-apply/ai_coding/逻辑复制支持DDLAI提示词.md",
+    "source-tracks/postgresql/L7-logical-replication/ai_coding/逻辑复制支持DDL概要设计.md": "source-tracks/postgresql/L15-replication-apply/ai_coding/逻辑复制支持DDL概要设计.md",
+    "source-tracks/postgresql/L7-logical-replication/ai_coding/逻辑复制支持ddl ai配置流程.md": "source-tracks/postgresql/L15-replication-apply/ai_coding/逻辑复制支持ddl ai配置流程.md",
+    "source-tracks/postgresql/L7-logical-replication/ai_coding/逻辑复制支持同步系统表概要设计.md": "source-tracks/postgresql/L15-replication-apply/ai_coding/逻辑复制支持同步系统表概要设计.md",
+    "source-tracks/postgresql/L7-logical-replication/ai逻辑解码.md": "source-tracks/postgresql/L14-replication-logical/ai逻辑解码.md",
+    "source-tracks/postgresql/L7-logical-replication/ddl同步架构-html.html": "source-tracks/postgresql/L14-replication-logical/ddl同步架构-html.html",
+    "source-tracks/postgresql/L7-logical-replication/ddl同步架构.md": "source-tracks/postgresql/L14-replication-logical/ddl同步架构.md",
+    "source-tracks/postgresql/L7-logical-replication/image-1.png": "source-tracks/postgresql/L14-replication-logical/image-1.png",
+    "source-tracks/postgresql/L7-logical-replication/image-10.png": "source-tracks/postgresql/L14-replication-logical/image-10.png",
+    "source-tracks/postgresql/L7-logical-replication/image-11.png": "source-tracks/postgresql/L14-replication-logical/image-11.png",
+    "source-tracks/postgresql/L7-logical-replication/image-12.png": "source-tracks/postgresql/L14-replication-logical/image-12.png",
+    "source-tracks/postgresql/L7-logical-replication/image-13.png": "source-tracks/postgresql/L14-replication-logical/image-13.png",
+    "source-tracks/postgresql/L7-logical-replication/image-14.png": "source-tracks/postgresql/L14-replication-logical/image-14.png",
+    "source-tracks/postgresql/L7-logical-replication/image-2.png": "source-tracks/postgresql/L14-replication-logical/image-2.png",
+    "source-tracks/postgresql/L7-logical-replication/image-3.png": "source-tracks/postgresql/L14-replication-logical/image-3.png",
+    "source-tracks/postgresql/L7-logical-replication/image-4.png": "source-tracks/postgresql/L14-replication-logical/image-4.png",
+    "source-tracks/postgresql/L7-logical-replication/image-5.png": "source-tracks/postgresql/L14-replication-logical/image-5.png",
+    "source-tracks/postgresql/L7-logical-replication/image-6.png": "source-tracks/postgresql/L14-replication-logical/image-6.png",
+    "source-tracks/postgresql/L7-logical-replication/image-7.png": "source-tracks/postgresql/L14-replication-logical/image-7.png",
+    "source-tracks/postgresql/L7-logical-replication/image-8.png": "source-tracks/postgresql/L14-replication-logical/image-8.png",
+    "source-tracks/postgresql/L7-logical-replication/image-9.png": "source-tracks/postgresql/L14-replication-logical/image-9.png",
+    "source-tracks/postgresql/L7-logical-replication/image.png": "source-tracks/postgresql/L14-replication-logical/image.png",
+    "source-tracks/postgresql/L7-logical-replication/learning-path/13-logical-replication.md": "source-tracks/postgresql/L14-replication-logical/learning-path/13-logical-replication.md",
+    "source-tracks/postgresql/L7-logical-replication/logical_frame.svg": "source-tracks/postgresql/L14-replication-logical/logical_frame.svg",
+    "source-tracks/postgresql/L7-logical-replication/logical_parallel_apply/逻辑复制并行apply依赖冲突检测设计文档.md": "source-tracks/postgresql/L15-replication-apply/logical_parallel_apply/逻辑复制并行apply依赖冲突检测设计文档.md",
+    "source-tracks/postgresql/L7-logical-replication/logical_parallel_apply/逻辑复制并行apply接口文档.md": "source-tracks/postgresql/L15-replication-apply/logical_parallel_apply/逻辑复制并行apply接口文档.md",
+    "source-tracks/postgresql/L7-logical-replication/logical_parallel_apply/逻辑复制并行apply概要设计文档.md": "source-tracks/postgresql/L15-replication-apply/logical_parallel_apply/逻辑复制并行apply概要设计文档.md",
+    "source-tracks/postgresql/L7-logical-replication/logical_use.md": "source-tracks/postgresql/L14-replication-logical/logical_use.md",
+    "source-tracks/postgresql/L7-logical-replication/opengauss-csn-total-ordering/index.md": "source-tracks/postgresql/L05-access-transam/opengauss-csn-total-ordering/index.md",
+    "source-tracks/postgresql/L7-logical-replication/opengauss-parallel-decoding-design/index.md": "source-tracks/postgresql/L14-replication-logical/opengauss-parallel-decoding-design/index.md",
+    "source-tracks/postgresql/L7-logical-replication/pa_decode/概要设计说明书-v2.md": "source-tracks/postgresql/L15-replication-apply/pa_decode/概要设计说明书-v2.md",
+    "source-tracks/postgresql/L7-logical-replication/pa_decode/概要设计说明书.md": "source-tracks/postgresql/L15-replication-apply/pa_decode/概要设计说明书.md",
+    "source-tracks/postgresql/L7-logical-replication/pa_decode/逻辑复制发布端现状.md": "source-tracks/postgresql/L15-replication-apply/pa_decode/逻辑复制发布端现状.md",
+    "source-tracks/postgresql/L7-logical-replication/pg-recvlogical-deep-dive/index.md": "source-tracks/postgresql/L14-replication-logical/pg-recvlogical-deep-dive/index.md",
+    "source-tracks/postgresql/L7-logical-replication/pg15逻辑复制支持DDL.md": "source-tracks/postgresql/L14-replication-logical/pg15逻辑复制支持DDL.md",
+    "source-tracks/postgresql/L7-logical-replication/pglogical.so.md": "source-tracks/postgresql/L14-replication-logical/pglogical.so.md",
+    "source-tracks/postgresql/L7-logical-replication/pglogical支持DDL搭建教程.md": "source-tracks/postgresql/L14-replication-logical/pglogical支持DDL搭建教程.md",
+    "source-tracks/postgresql/L7-logical-replication/pglogical详解/image-6.png": "source-tracks/postgresql/L14-replication-logical/pglogical详解/image-6.png",
+    "source-tracks/postgresql/L7-logical-replication/pglogical详解/image-7.png": "source-tracks/postgresql/L14-replication-logical/pglogical详解/image-7.png",
+    "source-tracks/postgresql/L7-logical-replication/pglogical详解/index.md": "source-tracks/postgresql/L14-replication-logical/pglogical详解/index.md",
+    "source-tracks/postgresql/L7-logical-replication/pgoutput_change到HeapTupleSatisfiesVisibility调用栈分析/index.md": "source-tracks/postgresql/L14-replication-logical/pgoutput_change到HeapTupleSatisfiesVisibility调用栈分析/index.md",
+    "source-tracks/postgresql/L7-logical-replication/polardb逻辑解码源码解读/image-4.png": "source-tracks/postgresql/L14-replication-logical/polardb逻辑解码源码解读/image-4.png",
+    "source-tracks/postgresql/L7-logical-replication/polardb逻辑解码源码解读/image-5.png": "source-tracks/postgresql/L14-replication-logical/polardb逻辑解码源码解读/image-5.png",
+    "source-tracks/postgresql/L7-logical-replication/polardb逻辑解码源码解读/index.md": "source-tracks/postgresql/L14-replication-logical/polardb逻辑解码源码解读/index.md",
+    "source-tracks/postgresql/L7-logical-replication/postgresql-apply-leader-worker-code-analysis/index.md": "source-tracks/postgresql/L14-replication-logical/postgresql-apply-leader-worker-code-analysis/index.md",
+    "source-tracks/postgresql/L7-logical-replication/postgresql-apply-parallel-lock-stream/index.md": "source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-lock-stream/index.md",
+    "source-tracks/postgresql/L7-logical-replication/postgresql-apply-parallel-worker-code-analysis/index.md": "source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-worker-code-analysis/index.md",
+    "source-tracks/postgresql/L7-logical-replication/postgresql-apply-parallel-worker/index.md": "source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-worker/index.md",
+    "source-tracks/postgresql/L7-logical-replication/postgresql-logical-replication-add-guc/index.md": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-add-guc/index.md",
+    "source-tracks/postgresql/L7-logical-replication/postgresql-logical-replication-apply-parallel-tuning/index.md": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-apply-parallel-tuning/index.md",
+    "source-tracks/postgresql/L7-logical-replication/postgresql-logical-replication-catalog-visibility/index.md": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-catalog-visibility/index.md",
+    "source-tracks/postgresql/L7-logical-replication/postgresql-logical-replication-ddl-dml-ordering/index.md": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-ddl-dml-ordering/index.md",
+    "source-tracks/postgresql/L7-logical-replication/postgresql-logical-replication-ddl-trigger-apply-worker/index.md": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-ddl-trigger-apply-worker/index.md",
+    "source-tracks/postgresql/L7-logical-replication/postgresql-logical-replication-docker-setup/index.md": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-docker-setup/index.md",
+    "source-tracks/postgresql/L7-logical-replication/postgresql-logical-replication-end-to-end-flow/index.md": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-end-to-end-flow/index.md",
+    "source-tracks/postgresql/L7-logical-replication/postgresql-logical-replication-end-to-end/index.md": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-end-to-end/index.md",
+    "source-tracks/postgresql/L7-logical-replication/postgresql-logical-replication-lsn-flow/index.md": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-lsn-flow/index.md",
+    "source-tracks/postgresql/L7-logical-replication/postgresql-logical-replication-monitoring/index.md": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-monitoring/index.md",
+    "source-tracks/postgresql/L7-logical-replication/postgresql-logical-replication-options/index.md": "source-tracks/postgresql/L12-commands/postgresql-logical-replication-options/index.md",
+    "source-tracks/postgresql/L7-logical-replication/postgresql-logical-replication-parallel-worker/index.md": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-parallel-worker/index.md",
+    "source-tracks/postgresql/L7-logical-replication/postgresql-logical-replication-partitioned-insert-flow/index.md": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-partitioned-insert-flow/index.md",
+    "source-tracks/postgresql/L7-logical-replication/postgresql-logical-replication-publish-via-partition-root/index.md": "source-tracks/postgresql/L08-catalog/postgresql-logical-replication-publish-via-partition-root/index.md",
+    "source-tracks/postgresql/L7-logical-replication/postgresql-logical-replication-reorderbuffer-transaction/index.md": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-reorderbuffer-transaction/index.md",
+    "source-tracks/postgresql/L7-logical-replication/postgresql-logical-replication-spill-deep-dive/index.md": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-spill-deep-dive/index.md",
+    "source-tracks/postgresql/L7-logical-replication/postgresql-logical-replication-stream-publisher/index.md": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-stream-publisher/index.md",
+    "source-tracks/postgresql/L7-logical-replication/postgresql-logical-replication-streaming-spill/index.md": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-streaming-spill/index.md",
+    "source-tracks/postgresql/L7-logical-replication/postgresql-logical-replication-tables-lifecycle/index.md": "source-tracks/postgresql/L08-catalog/postgresql-logical-replication-tables-lifecycle/index.md",
+    "source-tracks/postgresql/L7-logical-replication/postgresql-logical-replication-throughput-benchmark/index.md": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-throughput-benchmark/index.md",
+    "source-tracks/postgresql/L7-logical-replication/postgresql-logical-replication-with-partitioned-tables/index.md": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-with-partitioned-tables/index.md",
+    "source-tracks/postgresql/L7-logical-replication/postgresql-logical-replication-worker-model/index.md": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-worker-model/index.md",
+    "source-tracks/postgresql/L7-logical-replication/postgresql-reorder-buffer-code-analysis/index.md": "source-tracks/postgresql/L14-replication-logical/postgresql-reorder-buffer-code-analysis/index.md",
+    "source-tracks/postgresql/L7-logical-replication/postgresql-reorderbuffer-c-function-reference/index.md": "source-tracks/postgresql/L14-replication-logical/postgresql-reorderbuffer-c-function-reference/index.md",
+    "source-tracks/postgresql/L7-logical-replication/postgresql-snapbuild-deep-dive/index.md": "source-tracks/postgresql/L14-replication-logical/postgresql-snapbuild-deep-dive/index.md",
+    "source-tracks/postgresql/L7-logical-replication/postgresql-snapbuild-find-snapshot-deep-dive/index.md": "source-tracks/postgresql/L14-replication-logical/postgresql-snapbuild-find-snapshot-deep-dive/index.md",
+    "source-tracks/postgresql/L7-logical-replication/postgresql逻辑复制-DML/image-10.png": "source-tracks/postgresql/L14-replication-logical/postgresql逻辑复制-DML/image-10.png",
+    "source-tracks/postgresql/L7-logical-replication/postgresql逻辑复制-DML/image-11.png": "source-tracks/postgresql/L14-replication-logical/postgresql逻辑复制-DML/image-11.png",
+    "source-tracks/postgresql/L7-logical-replication/postgresql逻辑复制-DML/image-12.png": "source-tracks/postgresql/L14-replication-logical/postgresql逻辑复制-DML/image-12.png",
+    "source-tracks/postgresql/L7-logical-replication/postgresql逻辑复制-DML/image-8.png": "source-tracks/postgresql/L14-replication-logical/postgresql逻辑复制-DML/image-8.png",
+    "source-tracks/postgresql/L7-logical-replication/postgresql逻辑复制-DML/image-9.png": "source-tracks/postgresql/L14-replication-logical/postgresql逻辑复制-DML/image-9.png",
+    "source-tracks/postgresql/L7-logical-replication/postgresql逻辑复制-DML/index.md": "source-tracks/postgresql/L14-replication-logical/postgresql逻辑复制-DML/index.md",
+    "source-tracks/postgresql/L7-logical-replication/postgresql逻辑复制-DML/logical_frame.svg": "source-tracks/postgresql/L14-replication-logical/postgresql逻辑复制-DML/logical_frame.svg",
+    "source-tracks/postgresql/L7-logical-replication/sqlserver/babelfish ddl已知限制.md": "source-tracks/postgresql/L15-replication-apply/sqlserver/babelfish ddl已知限制.md",
+    "source-tracks/postgresql/L7-logical-replication/sqlserver/bbf创建分区表.md": "source-tracks/postgresql/L15-replication-apply/sqlserver/bbf创建分区表.md",
+    "source-tracks/postgresql/L7-logical-replication/sqlserver/output.pptx": "source-tracks/postgresql/L15-replication-apply/sqlserver/output.pptx",
+    "source-tracks/postgresql/L7-logical-replication/sqlserver/report.pptx": "source-tracks/postgresql/L15-replication-apply/sqlserver/report.pptx",
+    "source-tracks/postgresql/L7-logical-replication/sqlserver/report_restructured_v2.pptx": "source-tracks/postgresql/L15-replication-apply/sqlserver/report_restructured_v2.pptx",
+    "source-tracks/postgresql/L7-logical-replication/sqlserver/report_restructured_副本.pptx": "source-tracks/postgresql/L15-replication-apply/sqlserver/report_restructured_副本.pptx",
+    "source-tracks/postgresql/L7-logical-replication/sqlserver/sqlserver模式逻辑复制支持ddl.md": "source-tracks/postgresql/L15-replication-apply/sqlserver/sqlserver模式逻辑复制支持ddl.md",
+    "source-tracks/postgresql/L7-logical-replication/sqlserver/sqlserver逻辑复制ddl-html.html": "source-tracks/postgresql/L15-replication-apply/sqlserver/sqlserver逻辑复制ddl-html.html",
+    "source-tracks/postgresql/L7-logical-replication/sqlserver/内核执行babelfish上下文需要考虑的问题.md": "source-tracks/postgresql/L15-replication-apply/sqlserver/内核执行babelfish上下文需要考虑的问题.md",
+    "source-tracks/postgresql/L7-logical-replication/sqlserver/支持逻辑复制同步ddl适配sqlserver方案.md": "source-tracks/postgresql/L15-replication-apply/sqlserver/支持逻辑复制同步ddl适配sqlserver方案.md",
+    "source-tracks/postgresql/L7-logical-replication/sqlserver/逻辑复制同步ddl适配bbf面临的挑战.md": "source-tracks/postgresql/L15-replication-apply/sqlserver/逻辑复制同步ddl适配bbf面临的挑战.md",
+    "source-tracks/postgresql/L7-logical-replication/指定列同步对逻辑复制支持DDL的影响.md": "source-tracks/postgresql/L14-replication-logical/指定列同步对逻辑复制支持DDL的影响.md",
+    "source-tracks/postgresql/L7-logical-replication/支持ddl评审相关问题.md": "source-tracks/postgresql/L15-replication-apply/支持ddl评审相关问题.md",
+    "source-tracks/postgresql/L7-logical-replication/逻辑复制性能测试.md": "source-tracks/postgresql/L15-replication-apply/逻辑复制性能测试.md",
+    "source-tracks/postgresql/L7-logical-replication/逻辑复制支持DDL需求分析.md": "source-tracks/postgresql/L15-replication-apply/逻辑复制支持DDL需求分析.md",
+    "source-tracks/postgresql/L7-logical-replication/逻辑复制支持ddl问题.md": "source-tracks/postgresql/L14-replication-logical/逻辑复制支持ddl问题.md",
+    "source-tracks/postgresql/L7-logical-replication/逻辑复制源码分析.md": "source-tracks/postgresql/L14-replication-logical/逻辑复制源码分析.md",
+    "source-tracks/postgresql/L7-logical-replication/逻辑复制解惑.md": "source-tracks/postgresql/L14-replication-logical/逻辑复制解惑.md",
+    "source-tracks/postgresql/L7-logical-replication/逻辑解码/image-1.png": "source-tracks/postgresql/L14-replication-logical/逻辑解码/image-1.png",
+    "source-tracks/postgresql/L7-logical-replication/逻辑解码/image-2.png": "source-tracks/postgresql/L14-replication-logical/逻辑解码/image-2.png",
+    "source-tracks/postgresql/L7-logical-replication/逻辑解码/image-3.png": "source-tracks/postgresql/L14-replication-logical/逻辑解码/image-3.png",
+    "source-tracks/postgresql/L7-logical-replication/逻辑解码/image.png": "source-tracks/postgresql/L14-replication-logical/逻辑解码/image.png",
+    "source-tracks/postgresql/L7-logical-replication/逻辑解码/index.md": "source-tracks/postgresql/L14-replication-logical/逻辑解码/index.md",
+    "source-tracks/postgresql/L7-logical-replication/逻辑解码DDL-Replay框架设计/image-13.png": "source-tracks/postgresql/L14-replication-logical/逻辑解码DDL-Replay框架设计/image-13.png",
+    "source-tracks/postgresql/L7-logical-replication/逻辑解码DDL-Replay框架设计/image-14.png": "source-tracks/postgresql/L14-replication-logical/逻辑解码DDL-Replay框架设计/image-14.png",
+    "source-tracks/postgresql/L7-logical-replication/逻辑解码DDL-Replay框架设计/index.md": "source-tracks/postgresql/L14-replication-logical/逻辑解码DDL-Replay框架设计/index.md",
+    "source-tracks/postgresql/L7-logical-replication/逻辑解码ddl replay支持sqlserver模式.md": "source-tracks/postgresql/L15-replication-apply/逻辑解码ddl replay支持sqlserver模式.md",
+    "source-tracks/postgresql/L7-logical-replication/逻辑解码支持DDL/image.png": "source-tracks/postgresql/L14-replication-logical/逻辑解码支持DDL/image.png",
+    "source-tracks/postgresql/L7-logical-replication/逻辑解码支持DDL/index.md": "source-tracks/postgresql/L14-replication-logical/逻辑解码支持DDL/index.md",
+    "source-tracks/postgresql/L8-extensions-perf/benchmarksql使用教程.md": "source-tracks/postgresql/L19-perf/benchmarksql使用教程.md",
+    "source-tracks/postgresql/L8-extensions-perf/citus-columnar-deep-dive/index.md": "source-tracks/postgresql/L18-foreign/citus-columnar-deep-dive/index.md",
+    "source-tracks/postgresql/L8-extensions-perf/citus-deep-dive/index.md": "source-tracks/postgresql/L18-foreign/citus-deep-dive/index.md",
+    "source-tracks/postgresql/L8-extensions-perf/cstore-fdw-deep-dive/index.md": "source-tracks/postgresql/L18-foreign/cstore-fdw-deep-dive/index.md",
+    "source-tracks/postgresql/L8-extensions-perf/flame-graph-analysis/index.md": "source-tracks/postgresql/L19-perf/flame-graph-analysis/index.md",
+    "source-tracks/postgresql/L8-extensions-perf/learning-path/10-advanced-topics.md": "source-tracks/postgresql/L06-access-index/learning-path/10-advanced-topics.md",
+    "source-tracks/postgresql/L8-extensions-perf/learning-path/14-column-store.md": "source-tracks/postgresql/L18-foreign/learning-path/14-column-store.md",
+    "source-tracks/postgresql/L8-extensions-perf/pg-challahscript-tips/index.md": "source-tracks/postgresql/L16-utils/pg-challahscript-tips/index.md",
+    "source-tracks/postgresql/L8-extensions-perf/pg-dont-do-this/index.md": "source-tracks/postgresql/L20-ecosystem/pg-dont-do-this/index.md",
+    "source-tracks/postgresql/L8-extensions-perf/pg-duckdb-deep-dive/index.md": "source-tracks/postgresql/L17-extensions/pg-duckdb-deep-dive/index.md",
+    "source-tracks/postgresql/L8-extensions-perf/pg-stat-statements-deep-dive/index.md": "source-tracks/postgresql/L17-extensions/pg-stat-statements-deep-dive/index.md",
+    "source-tracks/postgresql/L8-extensions-perf/pg_io_调优.md": "source-tracks/postgresql/L16-utils/pg_io_调优.md",
+    "source-tracks/postgresql/L8-extensions-perf/pgaudit-deep-dive/index.md": "source-tracks/postgresql/L17-extensions/pgaudit-deep-dive/index.md",
+    "source-tracks/postgresql/L8-extensions-perf/pgbackrest-deep-dive/index.md": "source-tracks/postgresql/L17-extensions/pgbackrest-deep-dive/index.md",
+    "source-tracks/postgresql/L8-extensions-perf/pgbench-internals/index.md": "source-tracks/postgresql/L19-perf/pgbench-internals/index.md",
+    "source-tracks/postgresql/L8-extensions-perf/pgcrypto-deep-dive/index.md": "source-tracks/postgresql/L17-extensions/pgcrypto-deep-dive/index.md",
+    "source-tracks/postgresql/L8-extensions-perf/pgsql扩展.md": "source-tracks/postgresql/L17-extensions/pgsql扩展.md",
+    "source-tracks/postgresql/L8-extensions-perf/pgvector-deep-dive/index.md": "source-tracks/postgresql/L17-extensions/pgvector-deep-dive/index.md",
+    "source-tracks/postgresql/L8-extensions-perf/polardb竞争力分析.md": "source-tracks/postgresql/L20-ecosystem/polardb竞争力分析.md",
+    "source-tracks/postgresql/L8-extensions-perf/postgis-deep-dive/index.md": "source-tracks/postgresql/L17-extensions/postgis-deep-dive/index.md",
+    "source-tracks/postgresql/L8-extensions-perf/postgresql-community-gems/index.md": "source-tracks/postgresql/L20-ecosystem/postgresql-community-gems/index.md",
+    "source-tracks/postgresql/L8-extensions-perf/postgresql-flame-graph/index.md": "source-tracks/postgresql/L13-replication-physical/postgresql-flame-graph/index.md",
+    "source-tracks/postgresql/L8-extensions-perf/postgresql-injection-points-test-framework/index.md": "source-tracks/postgresql/L16-utils/postgresql-injection-points-test-framework/index.md",
+    "source-tracks/postgresql/L8-extensions-perf/postgresql-injection-points-test-unreachable/index.md": "source-tracks/postgresql/L16-utils/postgresql-injection-points-test-unreachable/index.md",
+    "source-tracks/postgresql/L8-extensions-perf/postgresql-injection-points/index.md": "source-tracks/postgresql/L16-utils/postgresql-injection-points/index.md",
+    "source-tracks/postgresql/L8-extensions-perf/sql_test.md": "source-tracks/postgresql/L19-perf/sql_test.md",
+    "source-tracks/postgresql/L8-extensions-perf/timescaledb-columnstore-deep-dive/index.md": "source-tracks/postgresql/L17-extensions/timescaledb-columnstore-deep-dive/index.md",
+    "source-tracks/postgresql/L8-extensions-perf/timescaledb-deep-dive/index.md": "source-tracks/postgresql/L17-extensions/timescaledb-deep-dive/index.md"
+  },
+  "articles": {
+    "BgWriter.md": "L5-wal-and-recovery/BgWriter.md",
+    "Checkpoint.md": "L5-wal-and-recovery/Checkpoint.md",
+    "DDL.md": "L7-logical-replication/DDL.md",
+    "LogLogicalMessage详解.md": "L7-logical-replication/LogLogicalMessage详解.md",
+    "PosgreSQL FSM文件解析 – 蛋挞.md": "L2-storage-engine/PosgreSQL FSM文件解析 – 蛋挞.md",
+    "PostgreSQL 同步流复制原理和代码浅析-阿里云开发者社区.md": "L6-replication-ha/PostgreSQL 同步流复制原理和代码浅析-阿里云开发者社区.md",
+    "PostgreSQL 时间线解析.md": "L5-wal-and-recovery/PostgreSQL 时间线解析.md",
+    "PostgreSQL复制槽实操.md": "L6-replication-ha/PostgreSQL复制槽实操.md",
+    "PostgreSQL数据库复制——后台一等公民进程WalReceiver&startup交互_postgressql walreceive线程_肥叔菌的博客-CSDN博客.md": "L6-replication-ha/PostgreSQL数据库复制——后台一等公民进程WalReceiver&startup交互_postgressql walreceive线程_肥叔菌的博客-CSDN博客.md",
+    "PostgreSQL的insert语句执行过程分析 - 墨天轮.md": "L3-index-and-query/PostgreSQL的insert语句执行过程分析 - 墨天轮.md",
+    "PostgreSQL的后台进程walsender分析 - 关系型数据库 - 亿速云.md": "L6-replication-ha/PostgreSQL的后台进程walsender分析 - 关系型数据库 - 亿速云.md",
+    "Postgresql存储、索引及系统优化、主备切换/index.md": "L6-replication-ha/Postgresql存储、索引及系统优化、主备切换/index.md",
+    "Postgresql触发器详解.md": "L3-index-and-query/Postgresql触发器详解.md",
+    "Postgres中postmaster代码解析(--boot和--single).md": "L1-getting-started/Postgres中postmaster代码解析(--boot和--single).md",
+    "WalWriter.md": "L5-wal-and-recovery/WalWriter.md",
+    "ai_coding/ddl_design_improve.md": "L7-logical-replication/ai_coding/ddl_design_improve.md",
+    "ai_coding/ddl写入wal日志的影响.md": "L7-logical-replication/ai_coding/ddl写入wal日志的影响.md",
+    "ai_coding/ddl存储生命周期.md": "L7-logical-replication/ai_coding/ddl存储生命周期.md",
+    "ai_coding/新增逻辑复制同步系统表.md": "L7-logical-replication/ai_coding/新增逻辑复制同步系统表.md",
+    "ai_coding/逻辑复制支持DDLAI提示词.md": "L7-logical-replication/ai_coding/逻辑复制支持DDLAI提示词.md",
+    "ai_coding/逻辑复制支持DDL概要设计.md": "L7-logical-replication/ai_coding/逻辑复制支持DDL概要设计.md",
+    "ai_coding/逻辑复制支持ddl ai配置流程.md": "L7-logical-replication/ai_coding/逻辑复制支持ddl ai配置流程.md",
+    "ai_coding/逻辑复制支持同步系统表概要设计.md": "L7-logical-replication/ai_coding/逻辑复制支持同步系统表概要设计.md",
+    "ai逻辑解码.md": "L7-logical-replication/ai逻辑解码.md",
+    "benchmarksql使用教程.md": "L8-extensions-perf/benchmarksql使用教程.md",
+    "checkpoint机制浅析.md": "L5-wal-and-recovery/checkpoint机制浅析.md",
+    "citus-columnar-deep-dive/index.md": "L8-extensions-perf/citus-columnar-deep-dive/index.md",
+    "citus-deep-dive/index.md": "L8-extensions-perf/citus-deep-dive/index.md",
+    "code-server调试postgresql.md": "L1-getting-started/code-server调试postgresql.md",
+    "cstore-fdw-deep-dive/index.md": "L8-extensions-perf/cstore-fdw-deep-dive/index.md",
+    "database-selection-dimensions/index.md": "L1-getting-started/database-selection-dimensions/index.md",
+    "database-specialization-taxonomy/index.md": "L1-getting-started/database-specialization-taxonomy/index.md",
+    "ddl同步架构.md": "L7-logical-replication/ddl同步架构.md",
+    "docker搭建Postgresql主备集群.md": "L6-replication-ha/docker搭建Postgresql主备集群.md",
+    "file/pgsql_page.md": "L2-storage-engine/file/pgsql_page.md",
+    "flame-graph-analysis/index.md": "L8-extensions-perf/flame-graph-analysis/index.md",
+    "full_page_writes/index.md": "L5-wal-and-recovery/full_page_writes/index.md",
+    "initdb.md": "L1-getting-started/initdb.md",
+    "insert_data.md": "L3-index-and-query/insert_data.md",
+    "learning-path/01-build-and-codebase.md": "L1-getting-started/learning-path/01-build-and-codebase.md",
+    "learning-path/02-process-architecture.md": "L1-getting-started/learning-path/02-process-architecture.md",
+    "learning-path/03-query-pipeline.md": "L3-index-and-query/learning-path/03-query-pipeline.md",
+    "learning-path/04-storage-abstraction.md": "L2-storage-engine/learning-path/04-storage-abstraction.md",
+    "learning-path/05-buffer-manager.md": "L2-storage-engine/learning-path/05-buffer-manager.md",
+    "learning-path/06-heap-and-mvcc.md": "L4-transaction-mvcc/learning-path/06-heap-and-mvcc.md",
+    "learning-path/07-btree-index.md": "L3-index-and-query/learning-path/07-btree-index.md",
+    "learning-path/08-locks-and-concurrency.md": "L4-transaction-mvcc/learning-path/08-locks-and-concurrency.md",
+    "learning-path/09-wal-and-recovery.md": "L5-wal-and-recovery/learning-path/09-wal-and-recovery.md",
+    "learning-path/10-advanced-topics.md": "L8-extensions-perf/learning-path/10-advanced-topics.md",
+    "learning-path/11-crash-recovery.md": "L5-wal-and-recovery/learning-path/11-crash-recovery.md",
+    "learning-path/12-physical-replication.md": "L6-replication-ha/learning-path/12-physical-replication.md",
+    "learning-path/13-logical-replication.md": "L7-logical-replication/learning-path/13-logical-replication.md",
+    "learning-path/14-column-store.md": "L8-extensions-perf/learning-path/14-column-store.md",
+    "linux-shared-memory/index.md": "L2-storage-engine/linux-shared-memory/index.md",
+    "logical_parallel_apply/逻辑复制并行apply依赖冲突检测设计文档.md": "L7-logical-replication/logical_parallel_apply/逻辑复制并行apply依赖冲突检测设计文档.md",
+    "logical_parallel_apply/逻辑复制并行apply接口文档.md": "L7-logical-replication/logical_parallel_apply/逻辑复制并行apply接口文档.md",
+    "logical_parallel_apply/逻辑复制并行apply概要设计文档.md": "L7-logical-replication/logical_parallel_apply/逻辑复制并行apply概要设计文档.md",
+    "logical_use.md": "L7-logical-replication/logical_use.md",
+    "macos安装mysql.md": "L8-extensions-perf/macos安装mysql.md",
+    "meson-pg/index.md": "L1-getting-started/meson-pg/index.md",
+    "mm/pg_page.md": "L2-storage-engine/mm/pg_page.md",
+    "mm/pgsql内存管理.md": "L2-storage-engine/mm/pgsql内存管理.md",
+    "opengauss-csn-total-ordering/index.md": "L7-logical-replication/opengauss-csn-total-ordering/index.md",
+    "opengauss-parallel-decoding-design/index.md": "L7-logical-replication/opengauss-parallel-decoding-design/index.md",
+    "pa_decode/概要设计说明书-v2.md": "L7-logical-replication/pa_decode/概要设计说明书-v2.md",
+    "pa_decode/概要设计说明书.md": "L7-logical-replication/pa_decode/概要设计说明书.md",
+    "pa_decode/逻辑复制发布端现状.md": "L7-logical-replication/pa_decode/逻辑复制发布端现状.md",
+    "part1.md": "L1-getting-started/part1.md",
+    "pg-challahscript-tips/index.md": "L8-extensions-perf/pg-challahscript-tips/index.md",
+    "pg-dont-do-this/index.md": "L8-extensions-perf/pg-dont-do-this/index.md",
+    "pg-duckdb-deep-dive/index.md": "L8-extensions-perf/pg-duckdb-deep-dive/index.md",
+    "pg-recvlogical-deep-dive/index.md": "L7-logical-replication/pg-recvlogical-deep-dive/index.md",
+    "pg-stat-statements-deep-dive/index.md": "L8-extensions-perf/pg-stat-statements-deep-dive/index.md",
+    "pg15逻辑复制支持DDL.md": "L7-logical-replication/pg15逻辑复制支持DDL.md",
+    "pg_checksum.md": "L5-wal-and-recovery/pg_checksum.md",
+    "pg_complie_and_run.md": "L1-getting-started/pg_complie_and_run.md",
+    "pg_ctl.md": "L1-getting-started/pg_ctl.md",
+    "pg_io_调优.md": "L8-extensions-perf/pg_io_调优.md",
+    "pg_logic_decode.md": "L6-replication-ha/pg_logic_decode.md",
+    "pg_replication.md": "L6-replication-ha/pg_replication.md",
+    "pg_replication_keepalive.md": "L6-replication-ha/pg_replication_keepalive.md",
+    "pg_slot.md": "L6-replication-ha/pg_slot.md",
+    "pg_walreceiver.md": "L6-replication-ha/pg_walreceiver.md",
+    "pg_walsender.md": "L6-replication-ha/pg_walsender.md",
+    "pgaudit-deep-dive/index.md": "L8-extensions-perf/pgaudit-deep-dive/index.md",
+    "pgbackrest-deep-dive/index.md": "L8-extensions-perf/pgbackrest-deep-dive/index.md",
+    "pgbench-internals/index.md": "L8-extensions-perf/pgbench-internals/index.md",
+    "pgcrypto-deep-dive/index.md": "L8-extensions-perf/pgcrypto-deep-dive/index.md",
+    "pglogical.so.md": "L7-logical-replication/pglogical.so.md",
+    "pglogical支持DDL搭建教程.md": "L7-logical-replication/pglogical支持DDL搭建教程.md",
+    "pglogical详解/index.md": "L7-logical-replication/pglogical详解/index.md",
+    "pgoutput_change到HeapTupleSatisfiesVisibility调用栈分析/index.md": "L7-logical-replication/pgoutput_change到HeapTupleSatisfiesVisibility调用栈分析/index.md",
+    "pgsql_main_structure.md": "L1-getting-started/pgsql_main_structure.md",
+    "pgsql_repmgr/index.md": "L6-replication-ha/pgsql_repmgr/index.md",
+    "pgsql_storage.md": "L2-storage-engine/pgsql_storage.md",
+    "pgsql扩展.md": "L8-extensions-perf/pgsql扩展.md",
+    "pgvector-deep-dive/index.md": "L8-extensions-perf/pgvector-deep-dive/index.md",
+    "pg共享内存.md": "L2-storage-engine/pg共享内存.md",
+    "pg常用函数.md": "L3-index-and-query/pg常用函数.md",
+    "pg源码对象管理.md": "L2-storage-engine/pg源码对象管理.md",
+    "polardb竞争力分析.md": "L8-extensions-perf/polardb竞争力分析.md",
+    "polardb逻辑解码源码解读/index.md": "L7-logical-replication/polardb逻辑解码源码解读/index.md",
+    "postgis-deep-dive/index.md": "L8-extensions-perf/postgis-deep-dive/index.md",
+    "postgresql startup处理 - postgresql内核分析 - SegmentFault 思否.md": "L6-replication-ha/postgresql startup处理 - postgresql内核分析 - SegmentFault 思否.md",
+    "postgresql-apply-leader-worker-code-analysis/index.md": "L7-logical-replication/postgresql-apply-leader-worker-code-analysis/index.md",
+    "postgresql-apply-parallel-lock-stream/index.md": "L7-logical-replication/postgresql-apply-parallel-lock-stream/index.md",
+    "postgresql-apply-parallel-worker-code-analysis/index.md": "L7-logical-replication/postgresql-apply-parallel-worker-code-analysis/index.md",
+    "postgresql-apply-parallel-worker/index.md": "L7-logical-replication/postgresql-apply-parallel-worker/index.md",
+    "postgresql-background-worker/index.md": "L1-getting-started/postgresql-background-worker/index.md",
+    "postgresql-catalog-snapshot-deep-dive/index.md": "L2-storage-engine/postgresql-catalog-snapshot-deep-dive/index.md",
+    "postgresql-catalog-storage/index.md": "L2-storage-engine/postgresql-catalog-storage/index.md",
+    "postgresql-community-gems/index.md": "L8-extensions-perf/postgresql-community-gems/index.md",
+    "postgresql-core-features/index.md": "L1-getting-started/postgresql-core-features/index.md",
+    "postgresql-create-replication-slot-deep-dive/index.md": "L6-replication-ha/postgresql-create-replication-slot-deep-dive/index.md",
+    "postgresql-flame-graph/index.md": "L8-extensions-perf/postgresql-flame-graph/index.md",
+    "postgresql-for-everything/index.md": "L1-getting-started/postgresql-for-everything/index.md",
+    "postgresql-history/index.md": "L1-getting-started/postgresql-history/index.md",
+    "postgresql-injection-points-test-framework/index.md": "L8-extensions-perf/postgresql-injection-points-test-framework/index.md",
+    "postgresql-injection-points-test-unreachable/index.md": "L8-extensions-perf/postgresql-injection-points-test-unreachable/index.md",
+    "postgresql-injection-points/index.md": "L8-extensions-perf/postgresql-injection-points/index.md",
+    "postgresql-latch-mechanism/index.md": "L4-transaction-mvcc/postgresql-latch-mechanism/index.md",
+    "postgresql-libpq-mechanism/index.md": "L1-getting-started/postgresql-libpq-mechanism/index.md",
+    "postgresql-logical-replication-add-guc/index.md": "L7-logical-replication/postgresql-logical-replication-add-guc/index.md",
+    "postgresql-logical-replication-apply-parallel-tuning/index.md": "L7-logical-replication/postgresql-logical-replication-apply-parallel-tuning/index.md",
+    "postgresql-logical-replication-catalog-visibility/index.md": "L7-logical-replication/postgresql-logical-replication-catalog-visibility/index.md",
+    "postgresql-logical-replication-ddl-dml-ordering/index.md": "L7-logical-replication/postgresql-logical-replication-ddl-dml-ordering/index.md",
+    "postgresql-logical-replication-ddl-trigger-apply-worker/index.md": "L7-logical-replication/postgresql-logical-replication-ddl-trigger-apply-worker/index.md",
+    "postgresql-logical-replication-docker-setup/index.md": "L7-logical-replication/postgresql-logical-replication-docker-setup/index.md",
+    "postgresql-logical-replication-end-to-end-flow/index.md": "L7-logical-replication/postgresql-logical-replication-end-to-end-flow/index.md",
+    "postgresql-logical-replication-end-to-end/index.md": "L7-logical-replication/postgresql-logical-replication-end-to-end/index.md",
+    "postgresql-logical-replication-lsn-flow/index.md": "L7-logical-replication/postgresql-logical-replication-lsn-flow/index.md",
+    "postgresql-logical-replication-monitoring/index.md": "L7-logical-replication/postgresql-logical-replication-monitoring/index.md",
+    "postgresql-logical-replication-options/index.md": "L7-logical-replication/postgresql-logical-replication-options/index.md",
+    "postgresql-logical-replication-parallel-worker/index.md": "L7-logical-replication/postgresql-logical-replication-parallel-worker/index.md",
+    "postgresql-logical-replication-partitioned-insert-flow/index.md": "L7-logical-replication/postgresql-logical-replication-partitioned-insert-flow/index.md",
+    "postgresql-logical-replication-publish-via-partition-root/index.md": "L7-logical-replication/postgresql-logical-replication-publish-via-partition-root/index.md",
+    "postgresql-logical-replication-reorderbuffer-transaction/index.md": "L7-logical-replication/postgresql-logical-replication-reorderbuffer-transaction/index.md",
+    "postgresql-logical-replication-spill-deep-dive/index.md": "L7-logical-replication/postgresql-logical-replication-spill-deep-dive/index.md",
+    "postgresql-logical-replication-stream-publisher/index.md": "L7-logical-replication/postgresql-logical-replication-stream-publisher/index.md",
+    "postgresql-logical-replication-streaming-spill/index.md": "L7-logical-replication/postgresql-logical-replication-streaming-spill/index.md",
+    "postgresql-logical-replication-tables-lifecycle/index.md": "L7-logical-replication/postgresql-logical-replication-tables-lifecycle/index.md",
+    "postgresql-logical-replication-throughput-benchmark/index.md": "L7-logical-replication/postgresql-logical-replication-throughput-benchmark/index.md",
+    "postgresql-logical-replication-with-partitioned-tables/index.md": "L7-logical-replication/postgresql-logical-replication-with-partitioned-tables/index.md",
+    "postgresql-logical-replication-worker-model/index.md": "L7-logical-replication/postgresql-logical-replication-worker-model/index.md",
+    "postgresql-memory-management/index.md": "L2-storage-engine/postgresql-memory-management/index.md",
+    "postgresql-module-architecture/index.md": "L1-getting-started/postgresql-module-architecture/index.md",
+    "postgresql-mvcc/index.md": "L4-transaction-mvcc/postgresql-mvcc/index.md",
+    "postgresql-parallel-worker/index.md": "L4-transaction-mvcc/postgresql-parallel-worker/index.md",
+    "postgresql-partition-handling/index.md": "L3-index-and-query/postgresql-partition-handling/index.md",
+    "postgresql-rangevar-and-data-structures/index.md": "L3-index-and-query/postgresql-rangevar-and-data-structures/index.md",
+    "postgresql-read-a-row-deep-dive/index.md": "L3-index-and-query/postgresql-read-a-row-deep-dive/index.md",
+    "postgresql-read-catalog-table/index.md": "L3-index-and-query/postgresql-read-catalog-table/index.md",
+    "postgresql-reorder-buffer-code-analysis/index.md": "L7-logical-replication/postgresql-reorder-buffer-code-analysis/index.md",
+    "postgresql-reorderbuffer-c-function-reference/index.md": "L7-logical-replication/postgresql-reorderbuffer-c-function-reference/index.md",
+    "postgresql-row-lock-deep-dive/index.md": "L4-transaction-mvcc/postgresql-row-lock-deep-dive/index.md",
+    "postgresql-row-lock/index.md": "L4-transaction-mvcc/postgresql-row-lock/index.md",
+    "postgresql-running-xacts-snapshot/index.md": "L4-transaction-mvcc/postgresql-running-xacts-snapshot/index.md",
+    "postgresql-schema-search-path/index.md": "L1-getting-started/postgresql-schema-search-path/index.md",
+    "postgresql-senior-kernel-developer/index.md": "L1-getting-started/postgresql-senior-kernel-developer/index.md",
+    "postgresql-shared-memory/index.md": "L2-storage-engine/postgresql-shared-memory/index.md",
+    "postgresql-snapbuild-deep-dive/index.md": "L7-logical-replication/postgresql-snapbuild-deep-dive/index.md",
+    "postgresql-snapbuild-find-snapshot-deep-dive/index.md": "L7-logical-replication/postgresql-snapbuild-find-snapshot-deep-dive/index.md",
+    "postgresql-stream-execution-logic/index.md": "L3-index-and-query/postgresql-stream-execution-logic/index.md",
+    "postgresql-syscache-deep-dive/index.md": "L3-index-and-query/postgresql-syscache-deep-dive/index.md",
+    "postgresql-toast-deep-dive/index.md": "L2-storage-engine/postgresql-toast-deep-dive/index.md",
+    "postgresql-transaction-lifecycle/index.md": "L4-transaction-mvcc/postgresql-transaction-lifecycle/index.md",
+    "postgresql-user-capabilities/index.md": "L1-getting-started/postgresql-user-capabilities/index.md",
+    "postgresql-vs-sqlserver-partitioning/index.md": "L3-index-and-query/postgresql-vs-sqlserver-partitioning/index.md",
+    "postgresql-wal-record-types/index.md": "L5-wal-and-recovery/postgresql-wal-record-types/index.md",
+    "postgresql——流复制和wal日志（八）.md": "L6-replication-ha/postgresql——流复制和wal日志（八）.md",
+    "postgresql启动流程.md": "L1-getting-started/postgresql启动流程.md",
+    "postgresql基操.md": "L1-getting-started/postgresql基操.md",
+    "postgresql流复制同异步分析.md": "L6-replication-ha/postgresql流复制同异步分析.md",
+    "postgresql源码编译.md": "L1-getting-started/postgresql源码编译.md",
+    "postgresql逻辑复制-DML/index.md": "L7-logical-replication/postgresql逻辑复制-DML/index.md",
+    "repmgr_cluster.md": "L6-replication-ha/repmgr_cluster.md",
+    "repmgr实现原理.md": "L6-replication-ha/repmgr实现原理.md",
+    "sql_test.md": "L8-extensions-perf/sql_test.md",
+    "sqlserver/babelfish ddl已知限制.md": "L7-logical-replication/sqlserver/babelfish ddl已知限制.md",
+    "sqlserver/bbf创建分区表.md": "L7-logical-replication/sqlserver/bbf创建分区表.md",
+    "sqlserver/sqlserver模式逻辑复制支持ddl.md": "L7-logical-replication/sqlserver/sqlserver模式逻辑复制支持ddl.md",
+    "sqlserver/内核执行babelfish上下文需要考虑的问题.md": "L7-logical-replication/sqlserver/内核执行babelfish上下文需要考虑的问题.md",
+    "sqlserver/支持逻辑复制同步ddl适配sqlserver方案.md": "L7-logical-replication/sqlserver/支持逻辑复制同步ddl适配sqlserver方案.md",
+    "sqlserver/逻辑复制同步ddl适配bbf面临的挑战.md": "L7-logical-replication/sqlserver/逻辑复制同步ddl适配bbf面临的挑战.md",
+    "stats.md": "L3-index-and-query/stats.md",
+    "taos基本使用.md": "L8-extensions-perf/taos基本使用.md",
+    "timescaledb-columnstore-deep-dive/index.md": "L8-extensions-perf/timescaledb-columnstore-deep-dive/index.md",
+    "timescaledb-deep-dive/index.md": "L8-extensions-perf/timescaledb-deep-dive/index.md",
+    "wal机制浅析.md": "L5-wal-and-recovery/wal机制浅析.md",
+    "xlog.md": "L5-wal-and-recovery/xlog.md",
+    "使用meson编译pg.md": "L1-getting-started/使用meson编译pg.md",
+    "命名空间.md": "L1-getting-started/命名空间.md",
+    "多数据库模式命名空间问题.md": "L1-getting-started/多数据库模式命名空间问题.md",
+    "干货  PostgreSQL数据表文件底层结构布局分析 - 知乎.md": "L2-storage-engine/干货  PostgreSQL数据表文件底层结构布局分析 - 知乎.md",
+    "指定列同步对逻辑复制支持DDL的影响.md": "L7-logical-replication/指定列同步对逻辑复制支持DDL的影响.md",
+    "支持ddl评审相关问题.md": "L7-logical-replication/支持ddl评审相关问题.md",
+    "数据库崩溃恢复.md": "L5-wal-and-recovery/数据库崩溃恢复.md",
+    "详解完整恢复及基于时间点的恢复.md": "L6-replication-ha/详解完整恢复及基于时间点的恢复.md",
+    "逻辑复制性能测试.md": "L7-logical-replication/逻辑复制性能测试.md",
+    "逻辑复制支持DDL需求分析.md": "L7-logical-replication/逻辑复制支持DDL需求分析.md",
+    "逻辑复制支持ddl问题.md": "L7-logical-replication/逻辑复制支持ddl问题.md",
+    "逻辑复制源码分析.md": "L7-logical-replication/逻辑复制源码分析.md",
+    "逻辑复制解惑.md": "L7-logical-replication/逻辑复制解惑.md",
+    "逻辑解码/index.md": "L7-logical-replication/逻辑解码/index.md",
+    "逻辑解码DDL-Replay框架设计/index.md": "L7-logical-replication/逻辑解码DDL-Replay框架设计/index.md",
+    "逻辑解码ddl replay支持sqlserver模式.md": "L7-logical-replication/逻辑解码ddl replay支持sqlserver模式.md",
+    "逻辑解码支持DDL/index.md": "L7-logical-replication/逻辑解码支持DDL/index.md"
+  }
+}

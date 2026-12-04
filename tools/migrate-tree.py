@@ -997,7 +997,7 @@ def permalink_path(rel):
     `<basename>-html.html`（见 `sync-hexo.py` 的 `process_html_post` ——
     hexo 用文件名推 slug，不加后缀就跟同名 .md 抢 permalink），
     所以它的 permalink 里也有这个后缀。实测站点上的地址是
-    `/2026/07/03/source-tracks/postgresql/L7-logical-replication/sqlserver/sqlserver逻辑复制ddl-html/`，
+    `/2026/07/03/source-tracks/postgresql/L08-catalog/sqlserver/sqlserver逻辑复制ddl-html/`，
     少了后缀的重定向页会指到一个从来不存在的地址。
     """
     base = os.path.basename(rel)
@@ -1102,7 +1102,7 @@ def rewrite_refs(targets, moves, report):
     `targets` 是 `(文件, 路径形态)` 的清单；形态决定拿哪种写法去替换。
 
     `permalink` 形态特殊一些：站内绝对地址带一段日期
-    （`/2023/09/14/source-tracks/postgresql/L1-getting-started/postgresql源码编译/`）。日期在迁移前后不变
+    （`/2023/09/14/source-tracks/postgresql/L01-main/postgresql源码编译/`）。日期在迁移前后不变
     （这正是 `DATE_OVERRIDES` 存在的意义），所以只换路径那一段。
     站上有两种写法 —— 中文未编码的、百分号编码的 —— 两种都要替。
 

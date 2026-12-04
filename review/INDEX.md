@@ -1,8 +1,8 @@
 # 审校进度索引
 
-审校范围：`docs/` 全树（742 篇）里**面向读者的技术文章**（505 篇）。
+审校范围：`docs/` 全树（737 篇）里**面向读者的技术文章**（497 篇）。
 非内容（站点目录页、代码仓库说明、内部工作文档、外链指北、只有标题的未成稿）、
-速查/清单/操作类、非技术内容与**转载稿**共 237 篇已排除——分类与逐篇清单见
+速查/清单/操作类、非技术内容与**转载稿**共 240 篇已排除——分类与逐篇清单见
 [`scope/2026-11-14-scope-classification.md`](scope/2026-11-14-scope-classification.md)。
 
 > 转载稿（正文顶部有 `> 来源:`，署名他人）不按原创稿审改——改写等于改别人的东西。
@@ -132,16 +132,16 @@ mermaid 渲染失败 **109 张，与 2026-11-17 的基线持平**
 
 | 记录 | 赛道 | 状态 | 信号 | 待确认 | 不阻塞 | 批次 |
 | --- | --- | --- | --- | --- | --- | --- |
-| [postgresql-mvcc](source-tracks/postgresql/L4-transaction-mvcc/postgresql-mvcc.md) | postgresql | 已合入 | 0 | 0 | 1 | 试点 |
-| [postgresql-logical-replication-worker-model](source-tracks/postgresql/L7-logical-replication/postgresql-logical-replication-worker-model.md) | postgresql | 已合入 | 0 | 0 | 1 | 试点 |
-| [06-heap-and-mvcc](source-tracks/postgresql/L4-transaction-mvcc/learning-path/06-heap-and-mvcc.md) | postgresql | 已合入 | 1 | 0 | 2 | 试点 |
-| [checkpoint机制浅析](source-tracks/postgresql/L5-wal-and-recovery/checkpoint机制浅析.md) | postgresql | 已合入 | 0 | 0 | 0 | 试点 |
+| [postgresql-mvcc](source-tracks/postgresql/L05-access-transam/postgresql-mvcc.md) | postgresql | 已合入 | 0 | 0 | 1 | 试点 |
+| [postgresql-logical-replication-worker-model](source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-worker-model.md) | postgresql | 已合入 | 0 | 0 | 1 | 试点 |
+| [06-heap-and-mvcc](source-tracks/postgresql/L04-access-heap/learning-path/06-heap-and-mvcc.md) | postgresql | 已合入 | 1 | 0 | 2 | 试点 |
+| [checkpoint机制浅析](source-tracks/postgresql/L02-postmaster/checkpoint机制浅析.md) | postgresql | 已合入 | 0 | 0 | 0 | 试点 |
 | [分布式一致性协议](source-tracks/distributed/L1-foundations/分布式一致性协议.md) | distributed | 已合入 | 0 | 0 | 2 | 试点 |
 | [file](source-tracks/engineering/L1-basics/file.md) | engineering | 已合入 | 0 | 0 | 3 | 1 |
 | [corosync-down网卡仍处于多数派](source-tracks/distributed/L4-field-notes/corosync-down网卡仍处于多数派.md) | distributed | 已合入 | 0 | 0 | 6 | 1 |
 | [tptc](source-tracks/distributed/L3-ha-and-dr/tptc.md) | distributed | 已合入 | 0 | 0 | 8 | 1 |
 | [从原理到实践，彻底告别 IPv6 上网不稳定的问题](source-tracks/linux/L4-networking/从原理到实践，彻底告别 IPv6 上网不稳定的问题.md) | linux | 已合入 | 0 | 0 | 6 | 1 |
-| [Postgresql存储、索引及系统优化、主备切换](source-tracks/postgresql/L6-replication-ha/Postgresql存储、索引及系统优化、主备切换.md) | postgresql | 已合入 | 1 | 0 | 2 | 1 |
+| [Postgresql存储、索引及系统优化、主备切换](source-tracks/postgresql/L13-replication-physical/Postgresql存储、索引及系统优化、主备切换.md) | postgresql | 已合入 | 1 | 0 | 2 | 1 |
 | [raft重要概念](source-tracks/distributed/L2-consensus/raft重要概念.md) | distributed | 建议中 | 2 | 4 | 0 | 2 |
 | [sanlock实现共享corosync共享存储仲裁](source-tracks/distributed/L4-field-notes/sanlock实现共享corosync共享存储仲裁.md) | distributed | 建议中 | 2 | 6 | 0 | 2 |
 | [中移动数据库停库问题分析](source-tracks/distributed/L3-ha-and-dr/中移动数据库停库问题分析.md) | distributed | 建议中 | 2 | 8 | 0 | 2 |

@@ -169,7 +169,7 @@ def read_posts(posts_dir: Path) -> list[dict]:
     permalink。要在这儿重算一遍 sync 的那套逻辑（git 日期、路径扁平化）
     只会造出第二份真相。
 
-    **``.html`` 的文章也在内**：站上有 3 篇是 HTML 写的（``source-tracks/postgresql/L7-logical-replication/ddl同步架构-html``、
+    **``.html`` 的文章也在内**：站上有 3 篇是 HTML 写的（``source-tracks/postgresql/L14-replication-logical/ddl同步架构-html``、
     ``source-tracks/postgresql/logical-replication/sqlserver/sqlserver逻辑复制ddl-html``、``source-tracks/life/L4-hometown/家中对联-html``）。
     它们同样是文章，同样该出现在学习路径里 —— 只收 ``*.md`` 的话，
     学习路径就漏了它们。
@@ -529,6 +529,27 @@ def classify(posts: list[dict], rules: dict) -> tuple[list[dict], list[dict]]:
         # （spine 的计算在 ``classify_stage()`` 里 —— 那里才知道子阶段的
         # 归属，主线可能在子阶段里。）
 
+        # 赛道级主线：一条**跨阶段**的链。
+        #
+        # 阶段级 spine 决定「这一段里哪几篇是主线」（置顶、排序），
+        # 赛道级 spine 决定「整条赛道的主线怎么串起来」。两件事都得有：
+        # 主线 14 篇分布在十几个阶段里，只做段内导航的话，读到
+        # 「崩溃恢复」时根本不知道下一篇是「物理复制」还是本段的某篇
+        # 材料 —— 段内导航解决不了跨段的连续性。
+        track_spine = []
+        track_spine_next = {}
+        for rule in spec.get("spine") or []:
+            rel = rule.get("path_exact")
+            if not rel:
+                continue
+            for p in members:
+                if p["rel"] == rel and p not in track_spine:
+                    track_spine.append(p)
+                    break
+            nxt = rule.get("next")
+            if nxt:
+                track_spine_next[rel] = nxt
+
         tracks.append({
             "id": spec["id"],
             # 老赛道 id。赛道改过名字之后，老地址要还能进（§8.3）。
@@ -541,6 +562,9 @@ def classify(posts: list[dict], rules: dict) -> tuple[list[dict], list[dict]]:
             # 这条赛道是不是在「历史学习路径」下面（2026-12-03 起）。
             "historical": spec["id"] in historical,
             "stages": stages,
+            # 全局主线链：跨阶段的有序文章表 + 显式的后继声明
+            "spine_posts": track_spine,
+            "spine_next": track_spine_next,
             "count": sum(len(s["posts"]) for s in stages),
         })
 
@@ -549,6 +573,29 @@ def classify(posts: list[dict], rules: dict) -> tuple[list[dict], list[dict]]:
 
 
 # --- 渲染 --------------------------------------------------------------------
+
+
+def _spine_nav(post: dict, rels: list[str], by_rel: dict, prev_map: dict,
+               next_map: dict) -> str:
+    """主线文章的前后章导航条。
+
+    主线是**一条链**，读到这篇就要知道上一篇是谁、下一篇是谁 —— 这
+    以前只能靠文件名前缀隐含，现在由规则表明写，渲染出来看得见。
+
+    跨阶段也接得上：主线 14 篇散在十几个阶段里，段内导航只能覆盖
+    其中三段。
+    """
+    rel = post["rel"]
+    nav = []
+    prev_rel = prev_map.get(rel)
+    if prev_rel and prev_rel in by_rel:
+        nav.append("[← 上一篇：%s](%s)" % (
+            _md_escape(by_rel[prev_rel]["title"]), by_rel[prev_rel]["url"]))
+    nxt_rel = next_map.get(rel)
+    if nxt_rel and nxt_rel in by_rel:
+        nav.append("[下一篇：%s →](%s)" % (
+            _md_escape(by_rel[nxt_rel]["title"]), by_rel[nxt_rel]["url"]))
+    return "　".join(nav)
 
 
 def _md_escape(text: str) -> str:
@@ -815,6 +862,18 @@ def render_track(track: dict) -> str:
             s["id"], s["title"], len(s["posts"]), s["goal"]))
     lines.append("")
 
+    # 全局主线链：跨阶段的有序文章表。段内渲染时靠它给出「上一篇 /
+    # 下一篇」—— 主线 14 篇散在十几个阶段里，段内导航接不上。
+    global_spine = track.get("spine_posts") or []
+    global_rels = [p["rel"] for p in global_spine]
+    global_by_rel = {p["rel"]: p for p in global_spine}
+    global_next = track.get("spine_next") or {}
+    # 前驱 = 「谁声明的 next 指向我」。显式声明的后继唯一，前驱也就唯一。
+    global_prev = {}
+    for rel, nxt in global_next.items():
+        if nxt in global_by_rel:
+            global_prev[nxt] = rel
+
     for s in track["stages"]:
         if not s["posts"]:
             continue
@@ -843,6 +902,10 @@ def render_track(track: dict) -> str:
                 cats = " / ".join(p["categories"][:2])
                 lines.append("- [%s](%s) — %s" % (
                     _md_escape(p["title"]), p["url"], cats))
+                nav = _spine_nav(p, global_rels, global_by_rel,
+                                 global_prev, global_next)
+                if nav:
+                    lines.append("  " + nav)
             lines.append("")
             if extra:
                 lines.append("### 其它材料")

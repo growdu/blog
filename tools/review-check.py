@@ -16,7 +16,7 @@
 
 用法::
 
-    python3 tools/review-check.py docs/source-tracks/postgresql/L4-transaction-mvcc/postgresql-mvcc/index.md
+    python3 tools/review-check.py docs/source-tracks/postgresql/L05-access-transam/postgresql-mvcc/index.md
     python3 tools/review-check.py docs/database docs/db --json --out /tmp/s.json
 
 只读：不修改任何被检文件，也不往仓库里写文件。
@@ -800,8 +800,8 @@ RULES.extend([rule_str_01, rule_str_02, rule_str_03, rule_str_04,
 def derive_identity(path: Path, docs_root: Path = DOCS_ROOT) -> tuple[str, str]:
     """Derive ``(pillar, slug)`` from a docs/-relative path.
 
-    ``docs/source-tracks/postgresql/L4-transaction-mvcc/postgresql-mvcc/index.md`` -> ``("database", "postgresql-mvcc")``
-    ``docs/source-tracks/postgresql/L8-extensions-perf/pg-dont-do-this.md``      -> ``("database", "pg-dont-do-this")``
+    ``docs/source-tracks/postgresql/L05-access-transam/postgresql-mvcc/index.md`` -> ``("database", "postgresql-mvcc")``
+    ``docs/source-tracks/postgresql/L20-ecosystem/pg-dont-do-this.md``      -> ``("database", "pg-dont-do-this")``
     ``docs/db/postgresql/xxx.md``             -> ``("db", "postgresql/xxx")``
 
     ``docs_root`` exists so the rule can be exercised on a temporary tree

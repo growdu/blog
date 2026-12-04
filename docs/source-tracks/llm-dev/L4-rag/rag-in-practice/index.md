@@ -145,7 +145,7 @@ RAG 是大模型工程里最容易被做成**玄学**的一环。
 ### 3.3 存哪儿：向量库那一层
 
 存储、索引类型、量化、过滤这些，本文不重复。站内那篇
-[《pgvector 深度解析》](../../../postgresql/L8-extensions-perf/pgvector-deep-dive/index.md)
+[《pgvector 深度解析》](../../../postgresql/L17-extensions/pgvector-deep-dive/index.md)
 讲得更细，直接给出这些要点：
 
 - 四种类型：`vector`（float32）、`halfvec`（float16，存储减半）、`bit`（二值）、
@@ -340,7 +340,7 @@ BM25 top-N  ┐
 
 - 提示怎么写、上下文怎么排 → [提示词与上下文工程](../../L3-prompt-context/prompt-and-context-engineering/index.md)
 - 模型怎么调用外部能力 → [Agent 与工具调用](../../L5-agent-serving/agent-and-inference-serving/index.md)
-- 向量库怎么建、索引怎么选 → [《pgvector 深度解析》](../../../postgresql/L8-extensions-perf/pgvector-deep-dive/index.md)
+- 向量库怎么建、索引怎么选 → [《pgvector 深度解析》](../../../postgresql/L17-extensions/pgvector-deep-dive/index.md)
 
 五条带走的：
 
@@ -361,7 +361,7 @@ BM25 top-N  ┐
 
 | 事实 | 出处 |
 | --- | --- |
-| RRF 融合公式与 `k = 60` 的惯例值 | 站内 [《pgvector 深度解析》· 8.3 RRF](../../../postgresql/L8-extensions-perf/pgvector-deep-dive/index.md) |
+| RRF 融合公式与 `k = 60` 的惯例值 | 站内 [《pgvector 深度解析》· 8.3 RRF](../../../postgresql/L17-extensions/pgvector-deep-dive/index.md) |
 | `vector` / `halfvec` / `bit` / `sparsevec` 四种类型、HNSW 与 IVFFlat 两种索引 | 同上（第三、五章） |
 | 四种距离算子与 `vector_cosine_ops` 等算子类的对应关系 | 同上（第六章） |
 | `hnsw.ef_search` 默认 40 | 同上（4.3 节） |

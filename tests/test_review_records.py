@@ -273,6 +273,8 @@ def merged_commit_for(slug: str) -> list[str]:
 MIGRATION_MOVES_FILES = (
     "data/migration/migration-moves-2026-11-17.json",
     "data/migration/migration-moves.json",
+    # PostgreSQL 赛道重排（2026-12-04，8 个阶段 → 20 个阶段）
+    "data/migration/postgresql-track-moves.json",
 )
 
 
@@ -289,8 +291,11 @@ def _migration_ancestors() -> dict[str, list[str]]:
         path = REPO_ROOT / name
         if not path.is_file():
             continue
-        articles = json.loads(path.read_text(encoding="utf-8"))["articles"]
-        for old, new in articles.items():
+        data = json.loads(path.read_text(encoding="utf-8"))
+        # 新一轮迁移给的是 docs 相对的「旧路径 → 新路径」；前两轮给的是
+        # 「文章 → 它搬到的位置」。两种形态都认。
+        pairs = data.get("renames") or data["articles"]
+        for old, new in pairs.items():
             if new:
                 forward[old] = new
     reverse: dict[str, list[str]] = {}

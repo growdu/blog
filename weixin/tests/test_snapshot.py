@@ -147,7 +147,7 @@ def test_the_snapshot_records_the_canonical_content_id(tmp_path):
     """
     from wechat import cli
 
-    canonical = "source-tracks/postgresql/L1-getting-started/postgresql-core-features"
+    canonical = "source-tracks/postgresql/L06-access-index/postgresql-core-features"
     posts_dir = tmp_path / "source" / "_posts"
     (posts_dir / canonical).parent.mkdir(parents=True)
     (posts_dir / (canonical + ".md")).write_text(_post_md(), encoding="utf-8")
@@ -179,7 +179,7 @@ def test_the_snapshot_and_the_ledger_use_the_same_id(tmp_path):
     """
     from wechat import cli
 
-    canonical = "source-tracks/postgresql/L1-getting-started/postgresql-core-features"
+    canonical = "source-tracks/postgresql/L06-access-index/postgresql-core-features"
     posts_dir = tmp_path / "source" / "_posts"
     (posts_dir / canonical).parent.mkdir(parents=True)
     (posts_dir / (canonical + ".md")).write_text(_post_md(), encoding="utf-8")

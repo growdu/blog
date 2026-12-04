@@ -163,7 +163,7 @@ docs/
 | `docs/dpdk/day1.md` | `docs/source-tracks/dataplane/L1-environment/day1.md` | 顶层散文件，平铺 |
 | `docs/dpdk/l3fwd/index.md` | `docs/source-tracks/dataplane/L1-environment/l3fwd/index.md` | bundle，目录名必须留 |
 | `docs/distributed/foundations/分布式一致性协议.md` | `docs/source-tracks/distributed/L1-foundations/分布式一致性协议.md` | `foundations` 整体落在 L1，去掉一层 |
-| `docs/source-tracks/postgresql/storage-engine/mm/pg_page.md` | `docs/source-tracks/postgresql/L2-storage-engine/mm/pg_page.md` | 系列目录就是阶段目录，不动 |
+| `docs/source-tracks/postgresql/storage-engine/mm/pg_page.md` | `docs/source-tracks/postgresql/L16-utils/mm/pg_page.md` | 系列目录就是阶段目录，不动 |
 
 三个条件缺一不可：
 - 条件 ① 保证「一个来源目录只服务于一个阶段」，扁平后语义不乱；
@@ -174,7 +174,7 @@ docs/
 赛道目录和系列目录。系列目录**本身就是阶段目录**（阶段与系列已经 1:1），
 所以不适用扁平规则：赛道目录保留，系列目录换成带编号的阶段目录。
 `source-tracks/postgresql/storage-engine/mm/pg_page.md`
-→ `source-tracks/postgresql/L2-storage-engine/mm/pg_page.md`。
+→ `source-tracks/postgresql/L16-utils/mm/pg_page.md`。
 
 ### 4.2 零冲突，已验证
 
@@ -320,7 +320,7 @@ docs/
     {
       "id": "L1",
       "title": "起步与全景",
-      "match": [{ "path_prefix": "source-tracks/postgresql/L1-getting-started/" }]
+      "match": [{ "path_prefix": "source-tracks/postgresql/L01-main/" }]
     },
     ...
   ]
@@ -795,7 +795,7 @@ pg = next(t for t in tracks if t["id"] == "postgresql")
 | --- | --- |
 | `review/base/file.md` | `review/source-tracks/engineering/L1-basics/file.md` |
 | `review/distributed/foundations/分布式一致性协议.md` | `review/source-tracks/distributed/L1-foundations/分布式一致性协议.md` |
-| `review/source-tracks/postgresql/transaction-mvcc/postgresql-mvcc.md` | `review/source-tracks/postgresql/L4-transaction-mvcc/postgresql-mvcc.md` |
+| `review/source-tracks/postgresql/transaction-mvcc/postgresql-mvcc.md` | `review/source-tracks/postgresql/L05-access-transam/postgresql-mvcc.md` |
 
 ### 10.2 记录里的「原文」路径要改
 

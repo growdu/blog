@@ -29,7 +29,7 @@ tags:
 2. 再读 [电子科技大学计算机自考复习计划](L2-exam-prep/电子科技大学-计算机-自考-复习计划/index.html)：在已知约束下评估**学历补救路径**
 
 ### 路径 B：留在互联网（PG 内核深度路线）
-- 技术文档请查阅 [docs/source-tracks/postgresql/getting-started/postgresql-senior-kernel-developer](../postgresql/L1-getting-started/postgresql-senior-kernel-developer/index.html) —— **如何成为资深的 PG 内核开发者**（含 18 月路径图 + 36 主题地图 + 12 子系统架构）
+- 技术文档请查阅 [docs/source-tracks/postgresql/getting-started/postgresql-senior-kernel-developer](../postgresql/L11-optimizer/postgresql-senior-kernel-developer/index.html) —— **如何成为资深的 PG 内核开发者**（含 18 月路径图 + 36 主题地图 + 12 子系统架构）
 
 ### 路径 C：周期与个人防线（宏观 → 公司 → 自己 → 家庭）
 1. 先读 [大环境之下：一个数据库内核开发工程师的思考、建议与自处](L3-economy/economic-downturn-strategy/index.html)：**我怎么想 → 给公司的建议 → 我自己的策略**（304 行，只给结论）

@@ -13,7 +13,7 @@ description: "召回率不是玄学，它是一个能被测量的工程问题。
 > - [提示即代码：版本、评测集与回归门禁](../../L3-prompt-context/prompt-as-code/index.md)
 > - [Agent、工具调用与推理服务：把能跑的东西变成能上线的服务](../../L5-agent-serving/agent-and-inference-serving/index.md)
 > - [给大模型系统做评测：离线评测集、判官与回归](../../L6-eval-and-cost/eval-harness/index.md)
-> - 站内 [《pgvector 深度解析》](../../../postgresql/L8-extensions-perf/pgvector-deep-dive/index.md)
+> - 站内 [《pgvector 深度解析》](../../../postgresql/L17-extensions/pgvector-deep-dive/index.md)
 
 上一篇说过一句狠话：**RAG 失败最常见的动作是「换个嵌入模型试试」，而真正该先做的是
 先有评测。**
@@ -203,7 +203,7 @@ A、后半在块 B，而召回只拿到了 A），那就是切块问题，跟嵌
 因为向量空间会把精确字符串抹平，这是嵌入的固有性质，不是模型没调好。关键词检索和
 向量检索的失败方向相反，所以它们是互补的，融合才有意义。
 
-站内那篇 [《pgvector 深度解析》](../../../postgresql/L8-extensions-perf/pgvector-deep-dive/index.md)
+站内那篇 [《pgvector 深度解析》](../../../postgresql/L17-extensions/pgvector-deep-dive/index.md)
 给了完整的混合检索 SQL（`tsvector` + `ts_rank_cd` 与 `<=>` 各取 top-N，按
 `SUM(1.0/(60+rank))` 融合），直接抄那个形状。
 
@@ -286,7 +286,7 @@ IVFFlat 有对应的 `ivfflat.iterative_scan` 与 `ivfflat.max_probes`。
 
 - 生成侧怎么保证「检索到什么就答什么」 → [检索增强实战](../rag-in-practice/index.md)
 - 评测集的方法论（判官、指标、门禁） → [评测体系](../../L6-eval-and-cost/eval-harness/index.md)
-- 向量库怎么建、类型怎么选 → [《pgvector 深度解析》](../../../postgresql/L8-extensions-perf/pgvector-deep-dive/index.md)
+- 向量库怎么建、类型怎么选 → [《pgvector 深度解析》](../../../postgresql/L17-extensions/pgvector-deep-dive/index.md)
 - 提示与检索片段怎么排 → [提示词与上下文工程](../../L3-prompt-context/prompt-and-context-engineering/index.md)
 
 八条带走的：
@@ -320,7 +320,7 @@ IVFFlat 有对应的 `ivfflat.iterative_scan` 与 `ivfflat.max_probes`。
 | 迭代扫描：`hnsw.iterative_scan`（`strict_order` / `relaxed_order`）、`hnsw.max_scan_tuples`、`hnsw.scan_mem_multiplier`、`ivfflat.iterative_scan`、`ivfflat.max_probes` | 同上（0.8 起） |
 | 版本沿革：0.8.0 引入迭代扫描，0.8.x 为修复与内存优化；0.9 计划移除旧版 Postgres 支持 | [pgvector — CHANGELOG](https://github.com/pgvector/pgvector/blob/master/CHANGELOG.md) |
 | 过滤在近似索引之后应用，导致返回行数少于 LIMIT | [pgvector — README（Filtering）](https://github.com/pgvector/pgvector) |
-| BM25 + 向量的混合检索与 RRF 融合 SQL | 站内 [《pgvector 深度解析》· 8.2 / 8.3](../../../postgresql/L8-extensions-perf/pgvector-deep-dive/index.md) |
+| BM25 + 向量的混合检索与 RRF 融合 SQL | 站内 [《pgvector 深度解析》· 8.2 / 8.3](../../../postgresql/L17-extensions/pgvector-deep-dive/index.md) |
 | 四种类型与两种索引的取舍、量化方式 | 同上（第三、五、七章） |
 | 评测集从真实失败起步、代码判官优先于模型判官 | [Anthropic — Agent evals](https://platform.claude.com/docs/en/build-with-claude/agent-evals) |
 | 从日志里挖评测用例、任务级评测 | [OpenAI — Evaluation best practices](https://developers.openai.com/api/docs/guides/evaluation-best-practices) |

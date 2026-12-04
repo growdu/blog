@@ -59,7 +59,7 @@ IVFFlat 的 support function 分两套：
 | 插入 | 改图 | 追加到链尾 |
 
 L3 与 L4 是同一个问题的两条路。读完之后，「该用哪个」的判断依据在
-[PostgreSQL L8 的 pgvector 深度解析](../../postgresql/L8-extensions-perf/pgvector-deep-dive/index.md) 里。
+[PostgreSQL L8 的 pgvector 深度解析](../../postgresql/L17-extensions/pgvector-deep-dive/index.md) 里。
 
 ## 下一阶段
 

@@ -78,16 +78,16 @@ FEATURED_POSTS = {
     "source-tracks/life/L1-learning-method/01-how_to_learn_program.md": 90,
     "source-tracks/distributed/L1-foundations/分布式存储需要解决的问题.md": 85,
     "source-tracks/engineering/L4-web/oh-my-search.md": 80,
-    "source-tracks/postgresql/L7-logical-replication/逻辑解码DDL-Replay框架设计/index.md": 75,
+    "source-tracks/postgresql/L14-replication-logical/逻辑解码DDL-Replay框架设计/index.md": 75,
     "source-tracks/distributed/L2-consensus/一文读懂openguass dcf网络模块.md": 70,
     "source-tracks/distributed/L1-foundations/分布式一致性协议.md": 65,
     "source-tracks/distributed/L1-foundations/分布式系统设计必知必会.md": 60,
-    "source-tracks/postgresql/L1-getting-started/postgresql基操.md": 55,
+    "source-tracks/postgresql/L01-main/postgresql基操.md": 55,
     "source-tracks/linux/L3-kernel-internals/linux内核指北.md": 50,
     "source-tracks/dataplane/L1-environment/dpdk常用接口指北.md": 45,
     "source-tracks/engineering/L3-container/docker基础指北.md": 40,
     "source-tracks/ai-tools/L1-concepts/07_ChatGPT为什么能对话一篇引用17万次的论文.md": 35,
-    "source-tracks/postgresql/L7-logical-replication/逻辑解码/index.md": 30,
+    "source-tracks/postgresql/L14-replication-logical/逻辑解码/index.md": 30,
     "source-tracks/engineering/L1-basics/rust设计原则.md": 25,
     "source-tracks/engineering/L3-container/那些你不得不会的提高工作效率的软件神器.md": 20,
     "source-tracks/linux/L4-networking/从原理到实践，彻底告别 IPv6 上网不稳定的问题.md": 15,
@@ -393,8 +393,8 @@ TOPIC_RULES = {
     },
     "性能调优": {
         "path_contains": [
-            "source-tracks/postgresql/L8-extensions-perf/postgresql-flame-graph",
-            "source-tracks/postgresql/L7-logical-replication/postgresql-logical-replication-apply-parallel-tuning",
+            "source-tracks/postgresql/L13-replication-physical/postgresql-flame-graph",
+            "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-apply-parallel-tuning",
         ],
         "title_contains": [
             "调优",
@@ -447,8 +447,8 @@ TOPIC_RULES = {
             "pg-challahscript-tips",
             "pg-dont-do-this",
             "postgresql-for-everything",
-            "source-tracks/postgresql/L8-extensions-perf/postgresql-injection-points",
-            "source-tracks/postgresql/L8-extensions-perf/postgresql-community-gems",
+            "source-tracks/postgresql/L16-utils/postgresql-injection-points",
+            "source-tracks/postgresql/L20-ecosystem/postgresql-community-gems",
         ],
         "title_contains": [
             "Don't Do This",
@@ -490,7 +490,7 @@ def slugize(name, separator="-"):
 def infer_topics(rel, title):
     """Return the list of topic names a post belongs to.
 
-    rel: docs/-relative path, e.g. 'source-tracks/postgresql/L4-transaction-mvcc/postgresql-mvcc/index.md'.
+    rel: docs/-relative path, e.g. 'source-tracks/postgresql/L05-access-transam/postgresql-mvcc/index.md'.
     title: post title (already extracted).
     """
     matched = []
@@ -1384,7 +1384,7 @@ def rewrite_links(content, rel):
     """Rewrite relative markdown links to absolute Hexo permalinks.
 
     `rel` is the docs/-relative path of the post being processed, e.g.
-    'source-tracks/postgresql/L4-transaction-mvcc/postgresql-mvcc/index.md'.  Relative links of the form
+    'source-tracks/postgresql/L05-access-transam/postgresql-mvcc/index.md'.  Relative links of the form
     [text](./other/index.html) are resolved against the post's own
     docs/ directory and replaced with the target's full permalink so
     that the browser navigation from the rendered page lands on a real

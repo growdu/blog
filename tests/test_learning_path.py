@@ -880,6 +880,74 @@ def test_a_child_stage_never_receives_a_duplicate(tool, rules, classified):
                         .format(p["rel"], stage["id"], c["id"]))
 
 
+def test_the_track_spine_is_one_unbroken_chain(tool, rules, classified):
+    """赛道级主线必须是一条**首尾相接**的链。
+
+    主线 14 篇散在十几个阶段里，读者顺着读的时候最怕读到一半断了 ——
+    「下一篇读什么」没有答案。段内导航解决不了这个：段与段之间还有
+    断点。这里钉住的是**全局**：
+
+    * 第一篇没有前驱，末篇没有后继；
+    * 每篇**恰好**一个前驱、一个后继（首尾除外）；
+    * 没有环；
+    * 后继声明指向的必须是链上的文章。
+    """
+    tracks, _ = classified
+    for track in tracks:
+        spine = track.get("spine_posts") or []
+        if not spine:
+            continue
+        rels = [p["rel"] for p in spine]
+        assert len(set(rels)) == len(rels), (
+            "主线里有重复的文章：{}".format(rels))
+
+        declared = track.get("spine_next") or {}
+        # 谁是谁的前驱
+        successors = {}
+        for rel, nxt in declared.items():
+            assert rel in rels, (
+                "声明了后继的 {} 不在主线上".format(rel))
+            assert nxt in rels, (
+                "主线 {} 的后继 {} 不在主线上".format(rel, nxt))
+            assert nxt not in successors, (
+                "{} 有两个前驱：{} 与 {}".format(nxt, successors[nxt], rel))
+            successors[nxt] = rel
+            assert rels.index(nxt) > rels.index(rel), (
+                "主线 {} 的后继 {} 排在它前面 —— 主线不是有序的"
+                .format(rel, nxt))
+
+        # 首篇无前驱、末篇无后继：两头都封口，链才是完整的
+        first, last = rels[0], rels[-1]
+        assert first not in successors, (
+            "主线第一篇 {} 竟有前驱 {}".format(first, successors[first]))
+        assert last not in declared, (
+            "主线末篇 {} 竟有后继 {}".format(last, declared[last]))
+        # 中间的每一篇都有前驱也有后继
+        for rel in rels[1:-1]:
+            assert rel in successors, (
+                "主线 {} 没有前驱 —— 链断在这里".format(rel))
+            assert rel in declared, (
+                "主线 {} 没有后继 —— 链断在这里".format(rel))
+
+
+def test_the_spine_renders_prev_and_next_links(tool, rules, classified):
+    """主线文章必须渲染出「上一篇 / 下一篇」——关系要看得见。
+
+    改造前 14 篇主线一篇都没声明前驱后继，读者读到中间就断了。
+    """
+    tracks, _ = classified
+    pg = next(t for t in tracks if t["id"] == "postgresql")
+    page = tool.render_track(pg)
+
+    assert "上一篇" in page and "下一篇" in page, (
+        "postgresql 主线没渲染出前后章导航")
+    # 14 篇主线：首篇只有「下一篇」，末篇只有「上一篇」，中间两样都有
+    assert page.count("下一篇") == len(pg["spine_posts"]) - 1, (
+        "「下一篇」的条数不对：链有 {} 篇，应该有 {} 条".format(
+            len(pg["spine_posts"]), len(pg["spine_posts"]) - 1))
+    assert page.count("上一篇") == len(pg["spine_posts"]) - 1
+
+
 def test_the_spine_chain_is_continuous(tool, rules, classified):
     """主线链必须首尾相接：无断链、无环、每篇至多一个后继。
 

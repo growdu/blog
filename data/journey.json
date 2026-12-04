@@ -88,21 +88,26 @@
       "goal": "沿着一条 SQL 的完整轨迹走一遍：存储怎么落页、索引怎么走管线、事务怎么隔离、WAL 怎么写、复制怎么追、扩展怎么写。",
       "can_do": "独立读懂一条 SQL 在 PostgreSQL 里的完整轨迹，能定位一次 WAL 落盘的完整链路，能说清楚 MVCC 与锁的每一个落点。",
       "stages": [
-        "postgresql/L1",
-        "postgresql/L2",
-        "postgresql/L3",
-        "postgresql/L4",
-        "postgresql/L5",
-        "postgresql/L6",
-        "postgresql/L8"
+        "postgresql/L01",
+        "postgresql/L02",
+        "postgresql/L03",
+        "postgresql/L04",
+        "postgresql/L05",
+        "postgresql/L06",
+        "postgresql/L07",
+        "postgresql/L08",
+        "postgresql/L09",
+        "postgresql/L10",
+        "postgresql/L11",
+        "postgresql/L12"
       ],
       "first_read": [
         {
-          "path": "source-tracks/postgresql/L1-getting-started/pgsql_main_structure.md",
+          "path": "source-tracks/postgresql/L01-main/pgsql_main_structure.md",
           "why": "进内核之前得先有一张全局图。这篇是我 2022 年 4 月写的第一篇 PostgreSQL 文章，讲整体结构 —— 后面每个阶段，都是往这张图上填细节。"
         },
         {
-          "path": "source-tracks/postgresql/L5-wal-and-recovery/xlog.md",
+          "path": "source-tracks/postgresql/L09-xlog/xlog.md",
           "why": "WAL 是内核的分水岭：往前是存储和查询，往后是复制和恢复。这一篇把 WAL 的写入链路先打通 —— 读它的时候，顺手把 L5 的其他几篇过一遍。"
         }
       ]
@@ -113,7 +118,6 @@
       "goal": "进到最厚的那块：逻辑复制怎么把 WAL 变成一条可订阅的变更流，解码、重组、Apply、并行四条线各干什么；再加上 Linux、Ceph 与 pgvector 的源码专项。",
       "can_do": "说清一个逻辑复制 worker 的完整生命周期、一次 DDL 怎么在变更流里走完，也能讲出 Linux 里一次系统调用、Ceph 里一次写请求、pgvector 里一次距离计算各自经过哪些层。",
       "stages": [
-        "postgresql/L7",
         "linux-kernel/L1",
         "linux-kernel/L2",
         "linux-kernel/L3",
@@ -128,15 +132,23 @@
         "pgvector/L4",
         "pgvector/L5",
         "pgvector/L6",
-        "pgvector/L7"
+        "pgvector/L7",
+        "postgresql/L13",
+        "postgresql/L14",
+        "postgresql/L15",
+        "postgresql/L16",
+        "postgresql/L17",
+        "postgresql/L18",
+        "postgresql/L19",
+        "postgresql/L20"
       ],
       "first_read": [
         {
-          "path": "source-tracks/postgresql/L7-logical-replication/逻辑解码/index.md",
+          "path": "source-tracks/postgresql/L14-replication-logical/逻辑解码/index.md",
           "why": "深水区的入口。我 2026 年 3 月开这一块的第一篇：先把 WAL 怎么变成一条可订阅的变更流弄明白 —— 解码、重组、Apply、并行，后面几十篇都挂在这条链上。"
         },
         {
-          "path": "source-tracks/postgresql/L7-logical-replication/逻辑复制源码分析.md",
+          "path": "source-tracks/postgresql/L14-replication-logical/逻辑复制源码分析.md",
           "why": "这一期最该慢读的一篇。前面讲清了机制，这篇顺着源码走一遍发送侧的完整链路 —— 读完，你才真的进到深水区。"
         }
       ]

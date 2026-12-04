@@ -480,73 +480,82 @@
           "path_prefix": "video/"
         }
       ],
-      "fallback_stage": "L8",
+      "fallback_stage": "L20",
       "stages": [
         {
-          "id": "L1",
-          "dir": "L1-getting-started",
-          "title": "起步与全景",
-          "goal": "先知道它是什么、怎么跑起来、整体长什么样 —— 这一阶段不碰源码细节。",
+          "id": "L01",
+          "dir": "L01-main",
+          "title": "进程启动与代码布局",
+          "goal": "能在本地编译出带调试符号的 PG，并用 GDB 跟一条 SQL 走完它的入口。",
           "match": [
             {
-              "path_prefix": "source-tracks/postgresql/L1-getting-started/"
+              "path_prefix": "source-tracks/postgresql/L01-main/"
             }
           ],
           "spine": [
             {
-              "path_exact": "source-tracks/postgresql/L1-getting-started/learning-path/01-build-and-codebase"
+              "path_exact": "source-tracks/postgresql/L01-main/learning-path/01-build-and-codebase"
             },
             {
-              "path_exact": "source-tracks/postgresql/L1-getting-started/learning-path/02-process-architecture"
+              "path_exact": "source-tracks/postgresql/L01-main/learning-path/02-process-architecture"
             }
           ]
         },
         {
-          "id": "L2",
-          "dir": "L2-storage-engine",
-          "title": "存储引擎：页、文件与内存",
-          "goal": "数据落在哪、怎么读进来、内存怎么分 —— 存储这一层的地基。",
+          "id": "L02",
+          "dir": "L02-postmaster",
+          "title": "后台进程家族",
+          "goal": "能说清 postmaster 拉起的每个后台进程各干什么、什么时候退出。",
           "match": [
             {
-              "path_prefix": "source-tracks/postgresql/L2-storage-engine/"
+              "path_prefix": "source-tracks/postgresql/L02-postmaster/"
+            }
+          ],
+          "spine": []
+        },
+        {
+          "id": "L03",
+          "dir": "L03-storage",
+          "title": "存储引擎与共享内存",
+          "goal": "能说清一个页从磁盘到 buffer 再到 backend 的全过程，以及页与文件的关系。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L03-storage/"
             }
           ],
           "spine": [
             {
-              "path_exact": "source-tracks/postgresql/L2-storage-engine/learning-path/04-storage-abstraction"
+              "path_exact": "source-tracks/postgresql/L03-storage/learning-path/04-storage-abstraction"
             },
             {
-              "path_exact": "source-tracks/postgresql/L2-storage-engine/learning-path/05-buffer-manager"
+              "path_exact": "source-tracks/postgresql/L03-storage/learning-path/05-buffer-manager"
             }
           ]
         },
         {
-          "id": "L3",
-          "dir": "L3-index-and-query",
-          "title": "索引与查询管线",
-          "goal": "一条 SQL 从解析到执行，中间经过哪些层；索引为什么快。",
+          "id": "L04",
+          "dir": "L04-access-heap",
+          "title": "堆表与元组",
+          "goal": "能说清一行数据在堆表里怎么存、怎么被找到、怎么被改。",
           "match": [
             {
-              "path_prefix": "source-tracks/postgresql/L3-index-and-query/"
+              "path_prefix": "source-tracks/postgresql/L04-access-heap/"
             }
           ],
           "spine": [
             {
-              "path_exact": "source-tracks/postgresql/L3-index-and-query/learning-path/03-query-pipeline"
-            },
-            {
-              "path_exact": "source-tracks/postgresql/L3-index-and-query/learning-path/07-btree-index"
+              "path_exact": "source-tracks/postgresql/L04-access-heap/learning-path/06-heap-and-mvcc"
             }
           ]
         },
         {
-          "id": "L4",
-          "dir": "L4-transaction-mvcc",
-          "title": "事务、MVCC 与并发",
-          "goal": "隔离级别到底靠什么实现，行锁在哪一层加上去的。",
+          "id": "L05",
+          "dir": "L05-access-transam",
+          "title": "MVCC 与事务",
+          "goal": "能说清隔离级别到底靠什么实现、行锁加在哪一层、死锁怎么检测。",
           "match": [
             {
-              "path_prefix": "source-tracks/postgresql/L4-transaction-mvcc/"
+              "path_prefix": "source-tracks/postgresql/L05-access-transam/"
             },
             {
               "path_exact": "video/row-lock"
@@ -557,21 +566,61 @@
           ],
           "spine": [
             {
-              "path_exact": "source-tracks/postgresql/L4-transaction-mvcc/learning-path/06-heap-and-mvcc"
-            },
-            {
-              "path_exact": "source-tracks/postgresql/L4-transaction-mvcc/learning-path/08-locks-and-concurrency"
+              "path_exact": "source-tracks/postgresql/L05-access-transam/learning-path/08-locks-and-concurrency"
             }
           ]
         },
         {
-          "id": "L5",
-          "dir": "L5-wal-and-recovery",
-          "title": "WAL、checkpoint 与恢复",
-          "goal": "一次提交落盘了什么，崩了以后怎么爬起来。",
+          "id": "L06",
+          "dir": "L06-access-index",
+          "title": "索引通用层",
+          "goal": "能说清索引的通用层（am、scan、insert）怎么把具体的索引实现接进来。",
           "match": [
             {
-              "path_prefix": "source-tracks/postgresql/L5-wal-and-recovery/"
+              "path_prefix": "source-tracks/postgresql/L06-access-index/"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L06-access-index/learning-path/07-btree-index"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L06-access-index/learning-path/10-advanced-topics"
+            }
+          ]
+        },
+        {
+          "id": "L07",
+          "dir": "L07-access-nbtree",
+          "title": "B-tree 与 Hash 索引",
+          "goal": "能说清 B-tree 怎么分裂、怎么并发、可见性怎么参与。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L07-access-nbtree/"
+            }
+          ],
+          "spine": []
+        },
+        {
+          "id": "L08",
+          "dir": "L08-catalog",
+          "title": "系统目录",
+          "goal": "能查清一个系统表与它的索引，并说清 syscache 与 relcache 怎么缓存它们。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L08-catalog/"
+            }
+          ],
+          "spine": []
+        },
+        {
+          "id": "L09",
+          "dir": "L09-xlog",
+          "title": "WAL 记录与恢复",
+          "goal": "能说清一次提交落盘了什么、崩了以后靠什么爬起来。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L09-xlog/"
             },
             {
               "path_exact": "video/wal-interleave"
@@ -579,44 +628,96 @@
           ],
           "spine": [
             {
-              "path_exact": "source-tracks/postgresql/L5-wal-and-recovery/learning-path/09-wal-and-recovery"
+              "path_exact": "source-tracks/postgresql/L09-xlog/learning-path/09-wal-and-recovery"
             },
             {
-              "path_exact": "source-tracks/postgresql/L5-wal-and-recovery/learning-path/11-crash-recovery"
+              "path_exact": "source-tracks/postgresql/L09-xlog/learning-path/11-crash-recovery"
             }
           ]
         },
         {
-          "id": "L6",
-          "dir": "L6-replication-ha",
-          "title": "复制与高可用",
-          "goal": "备库怎么追主库、怎么切、复制槽是干什么的。",
+          "id": "L10",
+          "dir": "L10-executor",
+          "title": "执行器",
+          "goal": "能说清一条 SQL 从 parse 到 plan 到 execute 的每一步落在哪个节点。",
           "match": [
             {
-              "path_prefix": "source-tracks/postgresql/L6-replication-ha/"
+              "path_prefix": "source-tracks/postgresql/L10-executor/"
             }
           ],
           "spine": [
             {
-              "path_exact": "source-tracks/postgresql/L6-replication-ha/learning-path/12-physical-replication"
-            },
-            {
-              "path_exact": "source-tracks/postgresql/L6-replication-ha/postgresql-create-replication-slot-deep-dive"
+              "path_exact": "source-tracks/postgresql/L10-executor/learning-path/03-query-pipeline"
             }
           ]
         },
         {
-          "id": "L7",
-          "dir": "L7-logical-replication",
-          "title": "逻辑复制与流式",
-          "note": "站内最厚的一块",
-          "goal": "把 WAL 变成一条可订阅的变更流：解码、重组、Apply、并行。",
+          "id": "L11",
+          "dir": "L11-optimizer",
+          "title": "优化器",
+          "goal": "能说清优化器怎么把查询树变成执行计划、代价是怎么估的。",
           "match": [
             {
-              "path_prefix": "source-tracks/postgresql/L7-logical-replication/"
+              "path_prefix": "source-tracks/postgresql/L11-optimizer/"
+            }
+          ],
+          "spine": []
+        },
+        {
+          "id": "L12",
+          "dir": "L12-commands",
+          "title": "内置命令与 DDL",
+          "goal": "能说清一条 DDL 命令在命令层、catalog、磁盘之间怎么走完一圈。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L12-commands/"
+            }
+          ],
+          "spine": []
+        },
+        {
+          "id": "L13",
+          "dir": "L13-replication-physical",
+          "title": "流复制与高可用",
+          "goal": "能说清主备之间怎么流复制、复制槽挡住了什么、故障怎么切换。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L13-replication-physical/"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L13-replication-physical/learning-path/12-physical-replication"
+            }
+          ]
+        },
+        {
+          "id": "L14",
+          "dir": "L14-replication-logical",
+          "title": "逻辑复制解码",
+          "goal": "能说清 WAL 怎么被解码成变更流、事务怎么被重组。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L14-replication-logical/"
             },
             {
               "path_exact": "video/pg-parallel-decode"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/learning-path/13-logical-replication"
+            }
+          ]
+        },
+        {
+          "id": "L15",
+          "dir": "L15-replication-apply",
+          "title": "订阅端 apply 与 DDL 同步",
+          "goal": "能说清订阅端怎么 apply 一条变更、冲突怎么检测、DDL 怎么同步。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L15-replication-apply/"
             },
             {
               "path_exact": "video/parallel-apply"
@@ -625,33 +726,128 @@
               "path_exact": "video/structured-ddl"
             }
           ],
-          "spine": [
-            {
-              "path_exact": "source-tracks/postgresql/L7-logical-replication/postgresql-logical-replication-end-to-end"
-            },
-            {
-              "path_exact": "source-tracks/postgresql/L7-logical-replication/learning-path/13-logical-replication"
-            }
-          ]
+          "spine": []
         },
         {
-          "id": "L8",
-          "dir": "L8-extensions-perf",
-          "title": "扩展、性能与生态",
-          "goal": "把内核之外的东西补齐：扩展怎么写、扩展生态里有哪些能打的、性能怎么观测和调，以及别的数据库长什么样。",
+          "id": "L16",
+          "dir": "L16-utils",
+          "title": "通用工具与缓存",
+          "goal": "能说清共享内存、锁、latch 这些通用设施怎么被上层用起来。",
           "match": [
             {
-              "path_prefix": "source-tracks/postgresql/L8-extensions-perf/"
+              "path_prefix": "source-tracks/postgresql/L16-utils/"
+            }
+          ],
+          "spine": []
+        },
+        {
+          "id": "L17",
+          "dir": "L17-extensions",
+          "title": "扩展与插件机制",
+          "goal": "能说清一个扩展怎么挂进 PG 的执行路径、钩子机制怎么工作。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L17-extensions/"
+            }
+          ],
+          "spine": []
+        },
+        {
+          "id": "L18",
+          "dir": "L18-foreign",
+          "title": "列存与外部表",
+          "goal": "能说清列存与外部表怎么把查询推到别的引擎去执行。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L18-foreign/"
             }
           ],
           "spine": [
             {
-              "path_exact": "source-tracks/postgresql/L8-extensions-perf/learning-path/10-advanced-topics"
-            },
-            {
-              "path_exact": "source-tracks/postgresql/L8-extensions-perf/learning-path/14-column-store"
+              "path_exact": "source-tracks/postgresql/L18-foreign/learning-path/14-column-store"
             }
           ]
+        },
+        {
+          "id": "L19",
+          "dir": "L19-perf",
+          "title": "性能剖析与基准",
+          "goal": "会用 flame graph 与 pgbench 定位一个真实的性能瓶颈。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L19-perf/"
+            }
+          ],
+          "spine": []
+        },
+        {
+          "id": "L20",
+          "dir": "L20-ecosystem",
+          "title": "竞品对比与选型（非源码）",
+          "goal": "知道 PostgreSQL 适合什么、不适合什么，以及周边生态有哪些选择。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L20-ecosystem/"
+            }
+          ],
+          "spine": []
+        }
+      ],
+      "spine": [
+        {
+          "path_exact": "source-tracks/postgresql/L01-main/learning-path/01-build-and-codebase",
+          "next": "source-tracks/postgresql/L01-main/learning-path/02-process-architecture"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L01-main/learning-path/02-process-architecture",
+          "next": "source-tracks/postgresql/L03-storage/learning-path/04-storage-abstraction"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L03-storage/learning-path/04-storage-abstraction",
+          "next": "source-tracks/postgresql/L03-storage/learning-path/05-buffer-manager"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L03-storage/learning-path/05-buffer-manager",
+          "next": "source-tracks/postgresql/L10-executor/learning-path/03-query-pipeline"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L10-executor/learning-path/03-query-pipeline",
+          "next": "source-tracks/postgresql/L06-access-index/learning-path/07-btree-index"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L06-access-index/learning-path/07-btree-index",
+          "next": "source-tracks/postgresql/L04-access-heap/learning-path/06-heap-and-mvcc"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L04-access-heap/learning-path/06-heap-and-mvcc",
+          "next": "source-tracks/postgresql/L05-access-transam/learning-path/08-locks-and-concurrency"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L05-access-transam/learning-path/08-locks-and-concurrency",
+          "next": "source-tracks/postgresql/L09-xlog/learning-path/09-wal-and-recovery"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L09-xlog/learning-path/09-wal-and-recovery",
+          "next": "source-tracks/postgresql/L09-xlog/learning-path/11-crash-recovery"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L09-xlog/learning-path/11-crash-recovery",
+          "next": "source-tracks/postgresql/L13-replication-physical/learning-path/12-physical-replication"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L13-replication-physical/learning-path/12-physical-replication",
+          "next": "source-tracks/postgresql/L14-replication-logical/learning-path/13-logical-replication"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L14-replication-logical/learning-path/13-logical-replication",
+          "next": "source-tracks/postgresql/L06-access-index/learning-path/10-advanced-topics"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L06-access-index/learning-path/10-advanced-topics",
+          "next": "source-tracks/postgresql/L18-foreign/learning-path/14-column-store"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L18-foreign/learning-path/14-column-store"
         }
       ]
     },

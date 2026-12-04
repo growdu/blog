@@ -150,7 +150,7 @@ Models、Files、Skills，以及 beta 的 Agents、Sessions、Environments。
 
 ## 三、决策二：pgvector 的类型与索引
 
-站内已有 [《pgvector 深度解析》](../../../postgresql/L8-extensions-perf/pgvector-deep-dive/index.md)
+站内已有 [《pgvector 深度解析》](../../../postgresql/L17-extensions/pgvector-deep-dive/index.md)
 讲的是原理与 SQL。这一篇只讲**选型时要拍板的那些数字**。
 
 ### 3.1 四种类型：存储开销与维度上限
@@ -349,7 +349,7 @@ return score
 **RRF 的最大价值是「不需要调权重」。** 传统做法是把 BM25 分数和向量分数加权求和，
 而这两种分数的量纲根本不一样——权重怎么调都是拍脑袋。RRF 只用**排名**，绕开了这个问题。
 
-站内 [《pgvector 深度解析》](../../../postgresql/L8-extensions-perf/pgvector-deep-dive/index.md)
+站内 [《pgvector 深度解析》](../../../postgresql/L17-extensions/pgvector-deep-dive/index.md)
 的 8.2 / 8.3 节有 BM25 + 向量的混合检索与 RRF 融合 SQL 实现。
 
 ### 4.4 OpenAI 的 file_search 是混合检索
@@ -589,7 +589,7 @@ Cohere 官方的一句定位很好用：
 | Cohere Rerank v2 端点、v5.0 / v4.0 / v3.5 模型、`documents` ≤ 1000、`max_tokens_per_doc` 默认 4096、`top_n`、`relevant_spans`（仅 Rerank 5+）、官方定位句 | [Cohere — Rerank](https://docs.cohere.com/docs/rerank)、[API 参考](https://docs.cohere.com/reference/rerank)、[Models](https://docs.cohere.com/docs/models) |
 | 重排器与嵌入模型的定义差异 | [BAAI/bge-reranker-v2-m3 模型卡](https://huggingface.co/BAAI/bge-reranker-v2-m3) |
 | 各专用向量库的官方定位 | [Qdrant](https://qdrant.tech/documentation/overview/what-is-qdrant/)、[Milvus](https://milvus.io/docs/overview.md)、[Weaviate](https://docs.weaviate.io/weaviate)、[Vespa](https://docs.vespa.ai/en/learn/overview.html)、[Elasticsearch](https://www.elastic.co/elasticsearch/hybrid-search) |
-| BM25 + 向量混合检索与 RRF 融合 SQL | 站内 [《pgvector 深度解析》· 8.2 / 8.3](../../../postgresql/L8-extensions-perf/pgvector-deep-dive/index.md) |
+| BM25 + 向量混合检索与 RRF 融合 SQL | 站内 [《pgvector 深度解析》· 8.2 / 8.3](../../../postgresql/L17-extensions/pgvector-deep-dive/index.md) |
 
 > 注：文中 OpenAI 的 MTEB（62.3% / 64.6% / 61.0%）与 MIRACL 分数是 **OpenAI 自报**，
 > 属厂商数据，非第三方榜单实测。

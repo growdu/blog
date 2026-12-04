@@ -383,8 +383,8 @@ def landing_url(content_id: str, date: str, root: str = "") -> str:
     ``= SITE_ROOT + "/" + permalink(content_id)``，permalink 用 Hexo 的
     ``:year/:month/:day/:title/``（``_config.yml`` 的 ``permalink``）：
 
-    >>> landing_url("source-tracks/postgresql/L4-transaction-mvcc/postgresql-row-lock-deep-dive", "2026-10-15")
-    '/2026/10/15/source-tracks/postgresql/L4-transaction-mvcc/postgresql-row-lock-deep-dive/'
+    >>> landing_url("source-tracks/postgresql/L05-access-transam/postgresql-row-lock-deep-dive", "2026-10-15")
+    '/2026/10/15/source-tracks/postgresql/L05-access-transam/postgresql-row-lock-deep-dive/'
 
     ``root`` 是部署挂载点：主站 ``""``，GitHub Pages 镜像 ``"/blog"``。
     """
@@ -416,14 +416,14 @@ def content_id_for_draft(path, drafts_root) -> str:
     ==========================================  ==========================================
     母稿                                        内容单元 id
     ==========================================  ==========================================
-    ``docs/source-tracks/postgresql/L4-        ``source-tracks/postgresql/L4-transaction-mvcc/postgresql-row-lock-deep-dive``
+    ``docs/source-tracks/postgresql/L4-        ``source-tracks/postgresql/L05-access-transam/postgresql-row-lock-deep-dive``
     transaction-mvcc/postgresql-row-lock-
     deep-dive/index.md``
     ``docs/source-tracks/blogging/L1-setup/    ``source-tracks/blogging/L1-setup/博客搭建指南``
     博客搭建指南.md``
     ==========================================  ==========================================
 
-    直接拿母稿路径去后缀会得到 ``source-tracks/postgresql/L4-transaction-mvcc/postgresql-row-lock-deep-dive/index``，
+    直接拿母稿路径去后缀会得到 ``source-tracks/postgresql/L05-access-transam/postgresql-row-lock-deep-dive/index``，
     派生的落地 URL 指向一个**不存在**的页面——所以这一条不能省。
 
     与编译产物的等价性由 ``publish/tests/test_episode.py`` 的集成测试钉住：
