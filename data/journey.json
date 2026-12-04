@@ -141,14 +141,6 @@
         "pgvector/L5",
         "pgvector/L6",
         "pgvector/L7",
-        "postgresql/L13",
-        "postgresql/L14",
-        "postgresql/L15",
-        "postgresql/L16",
-        "postgresql/L17",
-        "postgresql/L18",
-        "postgresql/L19",
-        "postgresql/L20",
         "redis/L1",
         "redis/L2",
         "redis/L3",
@@ -156,7 +148,15 @@
         "redis/L5",
         "redis/L6",
         "redis/L7",
-        "redis/L8"
+        "redis/L8",
+        "postgresql/L13",
+        "postgresql/L14",
+        "postgresql/L15",
+        "postgresql/L16",
+        "postgresql/L17",
+        "postgresql/L18",
+        "postgresql/L19",
+        "postgresql/L20"
       ],
       "first_read": [
         {
