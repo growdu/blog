@@ -1,7 +1,7 @@
 {
   "version": 3,
   "updated": "2026-12-03",
-  "note": "学习路径的分类规则表。**这里是人工策展的部分**，tools/build-learning-path.py 按它把每篇文章落到「赛道 + 阶段」。改这个文件就能改路径，不用改代码。\n\n规则从上往下第一条命中即生效；track_match 决定文章属于哪条赛道，stages[].match 决定落在哪个阶段。\n\n**每篇文章都该有一条自己的规则**：fallback_stage 只是防崩溃的兜底（没有专属规则的文章会落进去），守卫测试 tests/test_learning_path.py 钉住它是空的 —— 加了新文章，就得给它写规则。\n\n2026-11-26：物理目录重排成学习路径的镜像之后，**每个阶段恰好一条 path_prefix 规则**（阶段目录就是规则的地址）。新增阶段就是新增一个目录 + 加一条规则；往已有阶段里加文章，一行规则都不用改。\n\n`platform-meta/`（平台元数据赛道：讲这个站本身怎么造）从「临时挂在博客与自媒体下」升为**独立的第 11 条赛道**，6 个系列各自是一个阶段。\n\n可用的匹配键：path_prefix（前缀）、path_regex（正则）、path_exact（全等）、category（分类）、tag（标签）、title_contains（标题含）、any / all（组合）、catch_all（无条件，只能写在最后一个阶段）。\n\n2026-12-01：新增 `llm-dev`（大模型开发）赛道，排在 `ai-tools` 之后，是第 12 条赛道。4 个阶段各一篇起步文：模型运行时、提示与上下文、检索增强、Agent 与推理服务。\n\n2026-12-01（第二次）：`llm-dev` 加第 5 个阶段 `L5-eval-and-cost`（评测与成本），每个阶段补一篇进阶文 —— 赛道从 4 阶段 4 篇扩到 5 阶段 10 篇，全站阶段数 52 → 53。\n\n2026-12-01（第三次）：`llm-dev` 插到 7 个阶段 —— 新增 `L1-dev-environment`（开发环境与本地推理）与 `L7-app-development`（应用开发与交付），原 L1~L5 顺延为 L2~L6。新阶段各配起步文 + 进阶文，赛道从 5 阶段 10 篇扩到 7 阶段 14 篇，全站阶段数 53 → 55。**重编号改了 10 篇文章的路径**，`data/redirects.json` 里补了对应的 permalink 重定向，旧链接不会 404。\n\n2026-12-01（第四次）：`llm-dev` 加第 8 个阶段 `L8-multimodal`（多模态与实时交互）；另给 L4（向量库与嵌入选型）、L5（多智能体协作）、L6（数据飞轮）、L7（提示注入纵深防御）各补一篇深挖文。赛道从 7 阶段 14 篇扩到 8 阶段 20 篇，全站阶段数 55 → 56。**这次只在末尾追加阶段，没有重编号** —— 已发布文章的 permalink 不变。\n\n2026-11-30：Ceph 赛道补上「对象语义与客户端」（L3：09 Messenger、10 librados）与「上层应用」（L4：11 CephFS 与 RGW、12 objclass/cls 与新架构）两站，各加一条 path_prefix 规则。\n\n2026-12-02：给 `llm-dev` 的 `L1-dev-environment` 加一个**本地部署专题**四篇 —— 硬件基线（显存 / 内存 / 系统门槛三笔账）、操作系统选型（Windows → Linux 的迁移决策与版本对照）、存储部署清单（SATA SSD 的采购 / 接线 / BIOS / 分区 / 验证）、GPU 软件栈落地（驱动 / CUDA / vLLM 容器 / 工具链）。赛道从 8 阶段 20 篇扩到 8 阶段 24 篇，**全站阶段数不变（仍是 58）** —— 只是在已有阶段里加文章，一行匹配规则都不用改，已发布文章的 permalink 也不变。\n\n2026-12-02（第二次）：Ceph 赛道加第 5 个阶段 `L5-blocks-and-management`（块存储、管理面与纠删码），先补两篇 —— 13 RBD 写链路、14 RBD 的元数据层（特性位 / 快照 / journal / 镜像）。赛道从 4 阶段 12 篇扩到 5 阶段 14 篇，全站阶段数 58 → 59。**只在末尾追加阶段，没有重编号** —— 已发布文章的 permalink 不变。\n\n2026-12-02（第三次）：L5 阶段再补两篇 —— 15 MGR 管理面（模块框架 / balancer / 观测）与 16 纠删码（插件体系 / 编码分片 / 恢复）。赛道从 5 阶段 14 篇扩到 5 阶段 16 篇，**全站阶段数不变（仍是 59）** —— 只是在已有阶段里加文章，一行匹配规则都不用改，已发布文章的 permalink 也不变。\n\n2026-12-02（第四次）：新增 `dpdk`（DPDK 源码内核）赛道，**追加在 tracks 数组末尾** —— 首页面板与 `/learning/` 总览页都按数组顺序渲染，所以新赛道排在最后，**不打乱既有 12 条赛道的次序**。这条赛道讲**源码内核**，与既有的 `dataplane`（数据面：DPDK · VPP，环境与项目实践）分工不同：`dataplane` 一篇不动，新赛道独立成线。首阶段 `L1-getting-started`（环境与起步）两篇策展章，锚定 DPDK 27.03.0-rc0 源码树。全站 12 赛道 / 59 阶段 → 13 赛道 / 60 阶段。\n\n2026-12-02（dpdk L2）：`dpdk` 赛道加阶段 `L2-runtime`（运行时地基），2 篇策展章。全站阶段数 60 → 61。\n\n2026-12-02（dpdk L3）：`dpdk` 赛道加阶段 `L3-datapath`（数据面主链路），2 篇策展章。全站阶段数 61 → 62。\n\n2026-12-02（dpdk L4）：`dpdk` 赛道加阶段 `L4-modern`（现代编程模型），3 篇策展章。全站阶段数 62 → 63。\n\n2026-12-02（dpdk L5）：`dpdk` 赛道加阶段 `L5-platform`（平台与扩展），2 篇策展章。全站阶段数 63 → 64。\n\n2026-12-02（dpdk L6）：`dpdk` 赛道加阶段 `L6-observability`（可观测与性能定位），2 篇策展章。全站阶段数 64 → 65。\n\n2026-12-03：`llm-dev` 的 `L5-agent-serving` 加一篇深挖文《MCP 的扩展体系：规范本体、Skills、Tasks 与 File Uploads》——讲 `2026-07-28` 规范本体与官方扩展的分层、扩展的三级生命周期与协商机制、Skills over MCP 的完整性与审批链、Tasks 的句柄语义、File Uploads 的实验状态。赛道从 8 阶段 24 篇扩到 8 阶段 25 篇，**全站阶段数不变** —— 只是在已有阶段里加文章，一行匹配规则都不用改，已发布文章的 permalink 也不变。\n\n2026-12-03：`llm-dev` 的 `L1-dev-environment` 加一篇深挖文《大模型开发的工具地图：哪些要读源码，哪些只要会用》——六层工具全景（每项标清「会用」还是「读源码」）、必须读源码的六个仓库的逐条核验过的入口路径、三种角色的默认技术栈、环境就绪后读代码与写代码的五步法。赛道从 8 阶段 25 篇扩到 8 阶段 26 篇，**全站阶段数不变** —— 只是在已有阶段里加文章，一行匹配规则都不用改，已发布文章的 permalink 也不变。\n\n2026-12-03（历史分组）：学习路径分成**当前赛道**（`tracks`）与**历史学习路径**（`history.tracks`）两层。`postgresql`、`distributed`、`linux`、`dataplane`、`engineering`、`life`、`blogging` 七条赛道整体移进 `history` —— 它们的 id、阶段与匹配规则**一个字没改**，所以每篇文章的归属、permalink 与发布幂等键都不变。变化的只有两件事：① 首页赛道卡片只画 `tracks` 里的六条，历史内容不再出现在首页；② 新增 `/learning/history/` 一级页面，七条历史赛道成为它的二级页面（各自的 `/learning/<id>/` 地址照旧）。**分类展平后的匹配顺序变了**（当前在前、历史在后），所以归属零变化这件事是验过的，不是推的 —— 见 `tests/test_learning_path.py` 的归属对照守卫。",
+  "note": "学习路径的分类规则表。**这里是人工策展的部分**，tools/build-learning-path.py 按它把每篇文章落到「赛道 + 阶段」。改这个文件就能改路径，不用改代码。\n\n规则从上往下第一条命中即生效；track_match 决定文章属于哪条赛道，stages[].match 决定落在哪个阶段。\n\n**每篇文章都该有一条自己的规则**：fallback_stage 只是防崩溃的兜底（没有专属规则的文章会落进去），守卫测试 tests/test_learning_path.py 钉住它是空的 —— 加了新文章，就得给它写规则。\n\n2026-11-26：物理目录重排成学习路径的镜像之后，**每个阶段恰好一条 path_prefix 规则**（阶段目录就是规则的地址）。新增阶段就是新增一个目录 + 加一条规则；往已有阶段里加文章，一行规则都不用改。\n\n`platform-meta/`（平台元数据赛道：讲这个站本身怎么造）从「临时挂在博客与自媒体下」升为**独立的第 11 条赛道**，6 个系列各自是一个阶段。\n\n可用的匹配键：path_prefix（前缀）、path_regex（正则）、path_exact（全等）、category（分类）、tag（标签）、title_contains（标题含）、any / all（组合）、catch_all（无条件，只能写在最后一个阶段）。\n\n2026-12-01：新增 `llm-dev`（大模型开发）赛道，排在 `ai-tools` 之后，是第 12 条赛道。4 个阶段各一篇起步文：模型运行时、提示与上下文、检索增强、Agent 与推理服务。\n\n2026-12-01（第二次）：`llm-dev` 加第 5 个阶段 `L5-eval-and-cost`（评测与成本），每个阶段补一篇进阶文 —— 赛道从 4 阶段 4 篇扩到 5 阶段 10 篇，全站阶段数 52 → 53。\n\n2026-12-01（第三次）：`llm-dev` 插到 7 个阶段 —— 新增 `L1-dev-environment`（开发环境与本地推理）与 `L7-app-development`（应用开发与交付），原 L1~L5 顺延为 L2~L6。新阶段各配起步文 + 进阶文，赛道从 5 阶段 10 篇扩到 7 阶段 14 篇，全站阶段数 53 → 55。**重编号改了 10 篇文章的路径**，`data/redirects.json` 里补了对应的 permalink 重定向，旧链接不会 404。\n\n2026-12-01（第四次）：`llm-dev` 加第 8 个阶段 `L8-multimodal`（多模态与实时交互）；另给 L4（向量库与嵌入选型）、L5（多智能体协作）、L6（数据飞轮）、L7（提示注入纵深防御）各补一篇深挖文。赛道从 7 阶段 14 篇扩到 8 阶段 20 篇，全站阶段数 55 → 56。**这次只在末尾追加阶段，没有重编号** —— 已发布文章的 permalink 不变。\n\n2026-11-30：Ceph 赛道补上「对象语义与客户端」（L3：09 Messenger、10 librados）与「上层应用」（L4：11 CephFS 与 RGW、12 objclass/cls 与新架构）两站，各加一条 path_prefix 规则。\n\n2026-12-02：给 `llm-dev` 的 `L1-dev-environment` 加一个**本地部署专题**四篇 —— 硬件基线（显存 / 内存 / 系统门槛三笔账）、操作系统选型（Windows → Linux 的迁移决策与版本对照）、存储部署清单（SATA SSD 的采购 / 接线 / BIOS / 分区 / 验证）、GPU 软件栈落地（驱动 / CUDA / vLLM 容器 / 工具链）。赛道从 8 阶段 20 篇扩到 8 阶段 24 篇，**全站阶段数不变（仍是 58）** —— 只是在已有阶段里加文章，一行匹配规则都不用改，已发布文章的 permalink 也不变。\n\n2026-12-02（第二次）：Ceph 赛道加第 5 个阶段 `L5-blocks-and-management`（块存储、管理面与纠删码），先补两篇 —— 13 RBD 写链路、14 RBD 的元数据层（特性位 / 快照 / journal / 镜像）。赛道从 4 阶段 12 篇扩到 5 阶段 14 篇，全站阶段数 58 → 59。**只在末尾追加阶段，没有重编号** —— 已发布文章的 permalink 不变。\n\n2026-12-02（第三次）：L5 阶段再补两篇 —— 15 MGR 管理面（模块框架 / balancer / 观测）与 16 纠删码（插件体系 / 编码分片 / 恢复）。赛道从 5 阶段 14 篇扩到 5 阶段 16 篇，**全站阶段数不变（仍是 59）** —— 只是在已有阶段里加文章，一行匹配规则都不用改，已发布文章的 permalink 也不变。\n\n2026-12-02（第四次）：新增 `dpdk`（DPDK 源码内核）赛道，**追加在 tracks 数组末尾** —— 首页面板与 `/learning/` 总览页都按数组顺序渲染，所以新赛道排在最后，**不打乱既有 12 条赛道的次序**。这条赛道讲**源码内核**，与既有的 `dataplane`（数据面：DPDK · VPP，环境与项目实践）分工不同：`dataplane` 一篇不动，新赛道独立成线。首阶段 `L1-getting-started`（环境与起步）两篇策展章，锚定 DPDK 27.03.0-rc0 源码树。全站 12 赛道 / 59 阶段 → 13 赛道 / 60 阶段。\n\n2026-12-02（dpdk L2）：`dpdk` 赛道加阶段 `L2-runtime`（运行时地基），2 篇策展章。全站阶段数 60 → 61。\n\n2026-12-02（dpdk L3）：`dpdk` 赛道加阶段 `L3-datapath`（数据面主链路），2 篇策展章。全站阶段数 61 → 62。\n\n2026-12-02（dpdk L4）：`dpdk` 赛道加阶段 `L4-modern`（现代编程模型），3 篇策展章。全站阶段数 62 → 63。\n\n2026-12-02（dpdk L5）：`dpdk` 赛道加阶段 `L5-platform`（平台与扩展），2 篇策展章。全站阶段数 63 → 64。\n\n2026-12-02（dpdk L6）：`dpdk` 赛道加阶段 `L6-observability`（可观测与性能定位），2 篇策展章。全站阶段数 64 → 65。\n\n2026-12-03：`llm-dev` 的 `L5-agent-serving` 加一篇深挖文《MCP 的扩展体系：规范本体、Skills、Tasks 与 File Uploads》——讲 `2026-07-28` 规范本体与官方扩展的分层、扩展的三级生命周期与协商机制、Skills over MCP 的完整性与审批链、Tasks 的句柄语义、File Uploads 的实验状态。赛道从 8 阶段 24 篇扩到 8 阶段 25 篇，**全站阶段数不变** —— 只是在已有阶段里加文章，一行匹配规则都不用改，已发布文章的 permalink 也不变。\n\n2026-12-03：`llm-dev` 的 `L1-dev-environment` 加一篇深挖文《大模型开发的工具地图：哪些要读源码，哪些只要会用》——六层工具全景（每项标清「会用」还是「读源码」）、必须读源码的六个仓库的逐条核验过的入口路径、三种角色的默认技术栈、环境就绪后读代码与写代码的五步法。赛道从 8 阶段 25 篇扩到 8 阶段 26 篇，**全站阶段数不变** —— 只是在已有阶段里加文章，一行匹配规则都不用改，已发布文章的 permalink 也不变。\n\n2026-12-03（历史分组）：学习路径分成**当前赛道**（`tracks`）与**历史学习路径**（`history.tracks`）两层。`postgresql`、`distributed`、`linux`、`dataplane`、`engineering`、`life`、`blogging` 七条赛道整体移进 `history` —— 它们的 id、阶段与匹配规则**一个字没改**，所以每篇文章的归属、permalink 与发布幂等键都不变。变化的只有两件事：① 首页赛道卡片只画 `tracks` 里的六条，历史内容不再出现在首页；② 新增 `/learning/history/` 一级页面，七条历史赛道成为它的二级页面（各自的 `/learning/<id>/` 地址照旧）。**分类展平后的匹配顺序变了**（当前在前、历史在后），所以归属零变化这件事是验过的，不是推的 —— 见 `tests/test_learning_path.py` 的归属对照守卫。\n\n2026-12-03（PostgreSQL 复线）：`postgresql` 赛道从**历史学习路径**搬回**当前赛道**（`history.tracks` → `tracks`，id、目录、阶段与匹配规则一个字没改，所以每篇文章的归属与 permalink 都不变），排在 `pgvector` 之前 —— PostgreSQL 内核在前，扩展在后，两条线分工清楚。历史赛道因此从**七条**变**六条**（`distributed` / `linux` / `dataplane` / `engineering` / `life` / `blogging`）。\n\n同一天给 `postgresql` 的 8 个阶段各加了一个可选的 `spine` 字段 —— **这一段的主线文章**（每段 2 篇，合计 16 篇）。`spine` 是**独立于 `match` 的另一个键**：`match` 决定「这篇文章落在哪一段」，`spine` 只决定「这一段里哪几篇排在最前面当主线」。渲染时主线文章单独成节「主线章节」置顶，其余列在「其它材料」下面 —— **不改变任何一篇文章的归属**，只是把这一段读法的先后次序摆到明面上。规则用 `path_exact`（精确到文件），不用 `path_prefix` —— `postgresql-logical-replication-end-to-end` 与 `postgresql-logical-replication-end-to-end-flow` 是**两篇不同的文章**，前缀会同时命中两篇。",
   "tracks": [
     {
       "id": "ceph",
@@ -463,6 +463,199 @@
       ]
     },
     {
+      "id": "postgresql",
+      "title": "PostgreSQL 源码内核",
+      "icon": "fas fa-database",
+      "summary": "从「会用 PostgreSQL」到「读得懂、还改得动它的源码」",
+      "audience": "想往数据库内核方向走的人。默认你已经会写 SQL，没读过内核源码。",
+      "goal": "走完这条线，你能独立读懂一条 SQL 在 PostgreSQL 里的完整轨迹，能定位一次 WAL 落盘的完整链路，能说清楚 MVCC 与锁的每一个落点。",
+      "aliases": [
+        "db-internals"
+      ],
+      "track_match": [
+        {
+          "path_prefix": "source-tracks/postgresql/"
+        },
+        {
+          "path_prefix": "video/"
+        }
+      ],
+      "fallback_stage": "L8",
+      "stages": [
+        {
+          "id": "L1",
+          "dir": "L1-getting-started",
+          "title": "起步与全景",
+          "goal": "先知道它是什么、怎么跑起来、整体长什么样 —— 这一阶段不碰源码细节。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L1-getting-started/"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L1-getting-started/learning-path/01-build-and-codebase"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L1-getting-started/learning-path/02-process-architecture"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "dir": "L2-storage-engine",
+          "title": "存储引擎：页、文件与内存",
+          "goal": "数据落在哪、怎么读进来、内存怎么分 —— 存储这一层的地基。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L2-storage-engine/"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L2-storage-engine/learning-path/04-storage-abstraction"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L2-storage-engine/learning-path/05-buffer-manager"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "dir": "L3-index-and-query",
+          "title": "索引与查询管线",
+          "goal": "一条 SQL 从解析到执行，中间经过哪些层；索引为什么快。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L3-index-and-query/"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L3-index-and-query/learning-path/03-query-pipeline"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L3-index-and-query/learning-path/07-btree-index"
+            }
+          ]
+        },
+        {
+          "id": "L4",
+          "dir": "L4-transaction-mvcc",
+          "title": "事务、MVCC 与并发",
+          "goal": "隔离级别到底靠什么实现，行锁在哪一层加上去的。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L4-transaction-mvcc/"
+            },
+            {
+              "path_exact": "video/row-lock"
+            },
+            {
+              "path_exact": "video/csn-total-ordering"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L4-transaction-mvcc/learning-path/06-heap-and-mvcc"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L4-transaction-mvcc/learning-path/08-locks-and-concurrency"
+            }
+          ]
+        },
+        {
+          "id": "L5",
+          "dir": "L5-wal-and-recovery",
+          "title": "WAL、checkpoint 与恢复",
+          "goal": "一次提交落盘了什么，崩了以后怎么爬起来。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L5-wal-and-recovery/"
+            },
+            {
+              "path_exact": "video/wal-interleave"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L5-wal-and-recovery/learning-path/09-wal-and-recovery"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L5-wal-and-recovery/learning-path/11-crash-recovery"
+            }
+          ]
+        },
+        {
+          "id": "L6",
+          "dir": "L6-replication-ha",
+          "title": "复制与高可用",
+          "goal": "备库怎么追主库、怎么切、复制槽是干什么的。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L6-replication-ha/"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L6-replication-ha/learning-path/12-physical-replication"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L6-replication-ha/postgresql-create-replication-slot-deep-dive"
+            }
+          ]
+        },
+        {
+          "id": "L7",
+          "dir": "L7-logical-replication",
+          "title": "逻辑复制与流式",
+          "note": "站内最厚的一块",
+          "goal": "把 WAL 变成一条可订阅的变更流：解码、重组、Apply、并行。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L7-logical-replication/"
+            },
+            {
+              "path_exact": "video/pg-parallel-decode"
+            },
+            {
+              "path_exact": "video/parallel-apply"
+            },
+            {
+              "path_exact": "video/structured-ddl"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L7-logical-replication/postgresql-logical-replication-end-to-end"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L7-logical-replication/learning-path/13-logical-replication"
+            }
+          ]
+        },
+        {
+          "id": "L8",
+          "dir": "L8-extensions-perf",
+          "title": "扩展、性能与生态",
+          "goal": "把内核之外的东西补齐：扩展怎么写、扩展生态里有哪些能打的、性能怎么观测和调，以及别的数据库长什么样。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L8-extensions-perf/"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L8-extensions-perf/learning-path/10-advanced-topics"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L8-extensions-perf/learning-path/14-column-store"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "pgvector",
       "title": "pgvector 源码内核",
       "icon": "fas fa-vector-square",
@@ -560,139 +753,10 @@
     "id": "history",
     "title": "历史学习路径",
     "icon": "fas fa-archive",
-    "summary": "更早写下的七条赛道。文章一篇没删，只是收进了一级页面之下 —— 内容还在，只是不再更新。",
+    "summary": "更早写下的六条赛道。文章一篇没删，只是收进了一级页面之下 —— 内容还在，只是不再更新。",
     "audience": "想翻旧账的人：当年的知识地图还完整地留着，按学科挑一条进去，照着它的阶段表读。",
-    "goal": "这七条赛道曾经是全站的主线，读完任何一条都能拿到一套完整的知识地图。它们现在不更新了，但**已有的内容仍然是可用的** —— 路径只是搬了家，没拆。",
+    "goal": "这六条赛道曾经是全站的主线，读完任何一条都能拿到一套完整的知识地图。它们现在不更新了，但**已有的内容仍然是可用的** —— 路径只是搬了家，没拆。",
     "tracks": [
-      {
-        "id": "postgresql",
-        "title": "PostgreSQL 源码内核",
-        "icon": "fas fa-database",
-        "summary": "从「会用 PostgreSQL」到「读得懂、还改得动它的源码」",
-        "audience": "想往数据库内核方向走的人。默认你已经会写 SQL，没读过内核源码。",
-        "goal": "走完这条线，你能独立读懂一条 SQL 在 PostgreSQL 里的完整轨迹，能定位一次 WAL 落盘的完整链路，能说清楚 MVCC 与锁的每一个落点。",
-        "aliases": [
-          "db-internals"
-        ],
-        "track_match": [
-          {
-            "path_prefix": "source-tracks/postgresql/"
-          },
-          {
-            "path_prefix": "video/"
-          }
-        ],
-        "fallback_stage": "L8",
-        "stages": [
-          {
-            "id": "L1",
-            "dir": "L1-getting-started",
-            "title": "起步与全景",
-            "goal": "先知道它是什么、怎么跑起来、整体长什么样 —— 这一阶段不碰源码细节。",
-            "match": [
-              {
-                "path_prefix": "source-tracks/postgresql/L1-getting-started/"
-              }
-            ]
-          },
-          {
-            "id": "L2",
-            "dir": "L2-storage-engine",
-            "title": "存储引擎：页、文件与内存",
-            "goal": "数据落在哪、怎么读进来、内存怎么分 —— 存储这一层的地基。",
-            "match": [
-              {
-                "path_prefix": "source-tracks/postgresql/L2-storage-engine/"
-              }
-            ]
-          },
-          {
-            "id": "L3",
-            "dir": "L3-index-and-query",
-            "title": "索引与查询管线",
-            "goal": "一条 SQL 从解析到执行，中间经过哪些层；索引为什么快。",
-            "match": [
-              {
-                "path_prefix": "source-tracks/postgresql/L3-index-and-query/"
-              }
-            ]
-          },
-          {
-            "id": "L4",
-            "dir": "L4-transaction-mvcc",
-            "title": "事务、MVCC 与并发",
-            "goal": "隔离级别到底靠什么实现，行锁在哪一层加上去的。",
-            "match": [
-              {
-                "path_prefix": "source-tracks/postgresql/L4-transaction-mvcc/"
-              },
-              {
-                "path_exact": "video/row-lock"
-              },
-              {
-                "path_exact": "video/csn-total-ordering"
-              }
-            ]
-          },
-          {
-            "id": "L5",
-            "dir": "L5-wal-and-recovery",
-            "title": "WAL、checkpoint 与恢复",
-            "goal": "一次提交落盘了什么，崩了以后怎么爬起来。",
-            "match": [
-              {
-                "path_prefix": "source-tracks/postgresql/L5-wal-and-recovery/"
-              },
-              {
-                "path_exact": "video/wal-interleave"
-              }
-            ]
-          },
-          {
-            "id": "L6",
-            "dir": "L6-replication-ha",
-            "title": "复制与高可用",
-            "goal": "备库怎么追主库、怎么切、复制槽是干什么的。",
-            "match": [
-              {
-                "path_prefix": "source-tracks/postgresql/L6-replication-ha/"
-              }
-            ]
-          },
-          {
-            "id": "L7",
-            "dir": "L7-logical-replication",
-            "title": "逻辑复制与流式",
-            "note": "站内最厚的一块",
-            "goal": "把 WAL 变成一条可订阅的变更流：解码、重组、Apply、并行。",
-            "match": [
-              {
-                "path_prefix": "source-tracks/postgresql/L7-logical-replication/"
-              },
-              {
-                "path_exact": "video/pg-parallel-decode"
-              },
-              {
-                "path_exact": "video/parallel-apply"
-              },
-              {
-                "path_exact": "video/structured-ddl"
-              }
-            ]
-          },
-          {
-            "id": "L8",
-            "dir": "L8-extensions-perf",
-            "title": "扩展、性能与生态",
-            "goal": "把内核之外的东西补齐：扩展怎么写、扩展生态里有哪些能打的、性能怎么观测和调，以及别的数据库长什么样。",
-            "match": [
-              {
-                "path_prefix": "source-tracks/postgresql/L8-extensions-perf/"
-              }
-            ]
-          }
-        ]
-      },
       {
         "id": "distributed",
         "title": "分布式与集群",

@@ -22,8 +22,8 @@
 3. 那一行必须是 **flex 容器** —— materialize 的 ``.row`` 是
    ``float: left`` 布局，光写宽度百分比，两列还是并排浮着，位置全乱；
 4. 没有目录的文章（``toc: false``）同样占 70% —— 目录在不在，文档一样宽；
-5. 悬浮按钮（评论/收藏、目录开关、回顶部）离开右边那 15% ——
-   不然它们会压在目录条目上。
+5. 悬浮按钮怎么摆：左边那 15% 归操作条（点赞/收藏/分享），目录开关和
+   回顶部留在右边，且目录卡片要给它俩让出位置。
 
 **为什么只读入库的文件**
 -----------------------
@@ -40,6 +40,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 THEME = REPO / "themes" / "matery"
 POST_CSS = THEME / "source" / "css" / "post.css"
+MATERY_CSS = THEME / "source" / "css" / "matery.css"
+POST_ACTIONS_EJS = THEME / "layout" / "_partial" / "post-actions.ejs"
 POST_EJS = THEME / "layout" / "post.ejs"
 BB_EJS = THEME / "layout" / "bb.ejs"
 LAYOUT_EJS = THEME / "layout" / "layout.ejs"
@@ -166,28 +168,98 @@ def test_the_article_without_toc_is_the_same_width():
     )
 
 
-def test_the_floating_buttons_leave_the_toc_gutter():
-    """悬浮按钮离开右边那 15%。
+def test_the_action_bar_stays_in_the_left_gutter():
+    """点赞/收藏/分享这条操作条留在左边那 15%。
 
-    右边那 15% 归目录了。评论/收藏、目录开关、回顶部这三个按钮原本钉在
-    右边，会正好压在目录条目上 —— 挪到左边那 15% 的空白里。
+    右边那 15% 归目录了，操作条钉在右边会压在目录条目上 —— 它挪到
+    左边那 15% 的空白里。
     """
     css = _desktop_css()
 
-    for selector in ("body.post-page .post-actions",
-                     "body.post-page #floating-toc-btn",
+    block = _rule(css, "body.post-page .post-actions")
+    assert re.search(r"right\s*:\s*auto", block), (
+        "操作条还钉在右边 —— 会压在目录条目上"
+    )
+    assert re.search(r"left\s*:\s*\d", block), (
+        "操作条没有挪到左边"
+    )
+
+
+def test_the_toc_toggle_and_back_to_top_stay_on_the_right():
+    """目录开关和回顶部留在右边。
+
+    这两个按钮本来就在右边（``#floating-toc-btn`` 与 ``.top-scroll``
+    都是 ``right: 15px``），「文档占 70%」那次把它们一起挪到了左边 ——
+    用户要求放回右边：左边只留操作条，右边那 15% 是目录 + 目录开关 +
+    回顶部。
+    """
+    css = _desktop_css()
+
+    for selector in ("body.post-page #floating-toc-btn",
                      "body.post-page .top-scroll"):
-        block = _rule(css, selector)
-        assert re.search(r"right\s*:\s*auto", block), (
-            "{} 还钉在右边 —— 会压在目录条目上".format(selector)
-        )
-        assert re.search(r"left\s*:\s*\d", block), (
-            "{} 没有挪到左边".format(selector)
+        assert selector not in css, (
+            "{} 被挪到左边了 —— 目录开关和回顶部要留在右边".format(selector)
         )
 
+    # 基础规则本身也还钉在右边。
+    toc_btn = _rule(_strip_css_comments(_read(POST_CSS)), "#floating-toc-btn")
+    assert re.search(r"right\s*:\s*15px", toc_btn), (
+        "目录开关不在右边了"
+    )
+    top_scroll = _rule(_strip_css_comments(_read(MATERY_CSS)), ".top-scroll")
+    assert re.search(r"right\s*:\s*15px", top_scroll), (
+        "回顶部按钮不在右边了"
+    )
+
+
+def test_the_toc_leaves_room_for_the_right_hand_buttons():
+    """目录卡片不能压到右下角那组按钮。
+
+    目录开关（48px）和回顶部（48px）在右下角摞着，目录卡片固定下来
+    之后要是比它们还高，就压住了。
+    """
+    css = _desktop_css()
+
+    block = _rule(css, "body .post-container #toc-content")
+    m = re.search(r"max-height\s*:\s*calc\(\s*100vh\s*-\s*(\d+)px\s*\)", block)
+    assert m, (
+        "目录内容没有高度上限 —— 长目录固定之后会盖住右下角的按钮"
+    )
+    reserved = int(m.group(1))
+    # 目录卡片自身要占 210px 左右（卡片内边距 + 标题），右下角那组
+    # 按钮要占 140px —— 留出来的空间得把两者都装下。
+    assert reserved >= 350, (
+        "目录只给右下角的按钮留了 {}px —— 装不下（卡片自己还要 210px）"
+        .format(reserved)
+    )
+
+
+def test_there_is_only_one_back_to_top():
+    """文章页只有一个回顶部箭头。
+
+    原来有两个：左边操作条里一个（白底），右下角主题默认那个红橙
+    渐变的一个。红色那个按用户要求去掉了 —— 配色也换成站内其它
+    按钮的样子，不跟操作条里的白底圆钮打架。
+    """
+    actions = _read(POST_ACTIONS_EJS)
+    assert "fa-arrow-up" not in actions, (
+        "操作条里还有一个回顶部箭头 —— 文章页会同时出现两个"
+    )
+
+    top_scroll = _rule(_strip_css_comments(_read(MATERY_CSS)), ".top-scroll")
+    assert "FF5E3A" not in top_scroll and "FF2A68" not in top_scroll, (
+        "回顶部按钮还是那个红橙渐变 —— 红色那个要去掉"
+    )
+
+
+def test_the_body_gets_the_post_page_class():
+    """``<body>`` 上得有 ``post-page`` 类。
+
+    没有它，上面「操作条挪到左边」那条规则不会生效。
+    """
     layout = _read(LAYOUT_EJS)
     assert "post-page" in layout, (
-        "layout.ejs 没有给文章页加 post-page 类 —— 上面三条规则不会生效"
+        "layout.ejs 没有给文章页加 post-page 类 —— 规则不会生效"
     )
 
 

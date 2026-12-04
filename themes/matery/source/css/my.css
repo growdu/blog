@@ -900,19 +900,21 @@ footer.footer a:hover {
     }
 }
 
-/* === O. 回到顶部按钮 + 阅读进度条 === */
+/* === O. 回到顶部按钮 + 阅读进度条 ===
+   手机上右下角被操作条（点赞/收藏/分享）占着 —— 回顶部排在它上面，
+   两个都在右下角这一列，不叠在一起。 */
 @media (max-width: 600px) {
     .top-scroll {
-        right: 10px !important;
-        bottom: 10px !important;
+        right: 12px !important;
+        bottom: 150px !important;
     }
     .top-scroll .btn-floating {
-        width: 42px !important;
-        height: 30px !important;
+        width: 40px !important;
+        height: 40px !important;
     }
     .top-scroll .btn-floating i {
-        line-height: 30px !important;
-        font-size: 1.4rem !important;
+        line-height: 40px !important;
+        font-size: 1rem !important;
     }
     .reading-progress {
         height: 2px !important;
@@ -938,10 +940,11 @@ footer.footer a:hover {
 /* === Q. 全局平滑滚动 + 选择高亮（保留主题色彩） === */
 html { scroll-behavior: smooth; }
 
-/* === R. 移动端 fixed 元素安全区（避免被手势条遮挡） === */
+/* === R. 移动端 fixed 元素安全区（避免被手势条遮挡） ===
+   150px 是操作条（三个按钮）的高度 —— 手势条留白叠在它下面。 */
 @media (max-width: 600px) {
     .top-scroll {
-        bottom: max(10px, env(safe-area-inset-bottom)) !important;
+        bottom: calc(150px + max(10px, env(safe-area-inset-bottom))) !important;
     }
 }
 /* HOME-CONTENT-PANEL */

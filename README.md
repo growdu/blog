@@ -95,7 +95,7 @@
 | 模块 | 位置 | 干什么 |
 | --- | --- | --- |
 | 内容编译 | `tools/sync-hexo.py` | `docs/` → `source/_posts/` + `source/images/`，重建 front matter，生成分类/标签/关于等页面与旧 URL 的重定向页 |
-| 赛道页 | `tools/build-learning-path.py` | `data/learning-path.json` 的规则表 → `/learning/` 赛道页（7 条当前 + 7 条历史 / 73 阶段） |
+| 赛道页 | `tools/build-learning-path.py` | `data/learning-path.json` 的规则表 → `/learning/` 赛道页（8 条当前 + 6 条历史 / 73 阶段） |
 | 成长路线 | `tools/build-journey.py` | `data/journey.json` 的分期 → `/journey/` 成长路线页（5 期主线 + 选修） |
 | 主题补丁 | `tools/patch-theme.py` | marker-based 幂等注入：SEO meta、相关文章、PV、OG 卡片等 |
 | 素材搬运 | `tools/copy-vendor.py` | logo、打赏图 → 主题 `medias/` |
@@ -118,7 +118,7 @@
 | **赛道**（按学科） | `/learning/` | `data/learning-path.json` | `tools/build-learning-path.py` | 「PostgreSQL 这门课该从哪读起」 |
 | **成长路线**（按顺序） | `/journey/` | `data/journey.json` | `tools/build-journey.py` | 「按一条线从头走到尾，先学什么」 |
 
-- **赛道**：**7 条在持续更新**（首页画出来的就是这七条）+ **7 条历史赛道**
+- **赛道**：**8 条在持续更新**（首页画出来的就是这八条）+ **6 条历史赛道**
   收在「历史学习路径」下 —— 合计 14 条赛道 / 73 个阶段。每个阶段写明「读它之前
   该会什么、读完能做什么、下一篇读哪篇」。
 - **成长路线**：主线**恰好 5 期**（`p1`…`p5`，顺序就是阅读顺序）+ 一段**选修线**
@@ -127,15 +127,22 @@
 
 **当前赛道与历史学习路径**（2026-12-03 起）：
 
-规则表 `data/learning-path.json` 分两层：`tracks` 是当前在更新的七条，
-`history.tracks` 是收进历史的那七条。变化只有两处：
+规则表 `data/learning-path.json` 分两层：`tracks` 是当前在更新的八条，
+`history.tracks` 是收进历史的那六条。变化只有两处：
 
 1. **首页只画当前赛道**。历史内容不再摆在首页上——面板底下留一个入口，
-   指向 `/learning/history/`，那七条赛道是它的**二级页面**（各自的
+   指向 `/learning/history/`，那六条赛道是它的**二级页面**（各自的
    `/learning/<id>/` 地址照旧，老链接不会 404）。
-2. **搬家不改规则**。七条赛道的 id、阶段与匹配规则一个字没改，所以每篇文章的
-   归属、permalink 与发布幂等键都不变。分类展平后的匹配顺序变了（当前在前、
-   历史在后），归属零变化这件事是**逐篇比对验过的**，不是推的。
+2. **搬家不改规则**。这六条赛道当年搬家时，id、阶段与匹配规则一个字没改，所以
+   每篇文章的归属、permalink 与发布幂等键都不变。分类展平后的匹配顺序变了
+   （当前在前、历史在后），归属零变化这件事是**逐篇比对验过的**，不是推的。
+
+**PostgreSQL 复线**（2026-12-03）：`postgresql` 从历史搬回当前赛道，排在
+`pgvector` 之前 —— 内核在前、扩展在后。历史赛道因此从七条变六条。同一段里
+还多了一个可选的 `spine` 字段：**这一段的主线文章**（每段 2 篇，合计 16 篇）。
+`spine` 与 `match` 分工不同 —— `match` 决定「落在哪一段」，`spine` 只决定
+「这一段里哪几篇排在最前面当主线」。渲染时主线单独成节「主线章节」置顶，
+其余列在「其它材料」下面，**不改变任何一篇文章的归属**。
 
 赛道页的列数是**按卡片数算出来的**（`tools/build-learning-path.py` 的
 `_column_count`），不写死：加一条赛道卡片数就变，列数跟着变，且不会出现
@@ -382,7 +389,7 @@ python3 tools/sync-hexo.py                 # 先产出内容单元
 python3 tools/check-content-contract.py   # 校验全部内容单元，违规退出码 1
 
 # 内容结构的两根轴（npm run sync 也会跑，这里是单独调）
-python3 tools/build-learning-path.py       # /learning/ 赛道页（7 条当前 + 7 条历史 / 73 阶段）
+python3 tools/build-learning-path.py       # /learning/ 赛道页（8 条当前 + 6 条历史 / 73 阶段）
 python3 tools/build-journey.py             # /journey/ 成长路线页（5 期主线 + 选修）
 python3 tools/build-journey.py --check     # 只检查：篇数自洽、站内链接无死链
 
@@ -461,7 +468,7 @@ cd publish && python3 -m publishkit.cli schedule weekly --dry-run
 | --- | --- |
 | 站点构建 | 成熟，CI 全自动（2~3 分钟） |
 | 内容契约 | 闸门已进 CI（`contracts.yml`）；646 个内容单元 0 违规 |
-| 内容结构 | 两根轴都已上线：`/learning/` 7 条当前赛道 + 7 条历史（`/learning/history/`）、73 阶段，`/journey/` 5 期主线 + 选修；顺序从提交记录量出来，不是拍脑袋 |
+| 内容结构 | 两根轴都已上线：`/learning/` 8 条当前赛道 + 6 条历史（`/learning/history/`）、73 阶段，`/journey/` 5 期主线 + 选修；顺序从提交记录量出来，不是拍脑袋 |
 | 公众号 | 已实现到**草稿箱**；发表接口无权限（`48001`），自动化边界 = 自动进草稿箱；**已进契约层**（能力声明 + outbox 幂等键）；草稿箱维护四件套（主题白名单 / `dedup` / `rebuild-ledger` / `prune`）已就位 |
 | 头条号 | 出包可用；账号未认证，API 权限开不了，走「出包 + 人工发」 |
 | 视频号 / B 站 | 出包 + 人工发布清单；B 站 `ARC_BASE` 未开通 |
