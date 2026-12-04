@@ -149,10 +149,24 @@
         padding-left: 0;
     }
 
+    /* 目录固定下来之后，宽度不能按视口算 ——
+       ``position: fixed`` 的包含块是视口，``width: 100%`` 会变成整个
+       屏幕宽，卡片就捅出屏幕右边一截（标题和条目都被切掉）。
+       这里把它钉回右边那 15% 的栏宽上。 */
+    body .post-container .toc-widget.toc-fixed {
+        left: auto;
+        right: 10px;
+        width: calc(15% - 10px);
+        max-width: 345px;
+    }
+
     /* 长目录：一屏放不下时，目录内部自己滚 —— 固定之后下半截
-       否则永远看不到（这个站上几十个条目的长文不少）。 */
+       否则永远看不到（这个站上几十个条目的长文不少）。
+
+       高度上限要给右下角那组悬浮按钮留位置：目录开关和回顶部都
+       在右边，目录卡片不能压到它们（下面的 max-height 是算好的）。 */
     body .post-container #toc-content {
-        max-height: calc(100vh - 220px);
+        max-height: calc(100vh - 360px);
     }
 
     /* 没有目录的文章：文档同样占 70%，左右各 15%。 */
@@ -163,20 +177,11 @@
         margin-right: auto;
     }
 
-    /* 右边那 15% 归目录了 —— 悬浮按钮（评论/收藏、目录开关、回顶部）
-       挪到左边那 15% 的空白里，不然会压在目录条目上。 */
+    /* 左边那 15% 空着 —— 点赞/收藏/分享这条操作条放那儿。
+       目录开关和回顶部留在右边（用户的要求）：它们排在目录卡片
+       下方，目录内容的高度上限就是给它们让出来的。 */
     body.post-page .post-actions {
         right: auto;
         left: 20px;
-    }
-
-    body.post-page #floating-toc-btn {
-        right: auto;
-        left: 15px;
-    }
-
-    body.post-page .top-scroll {
-        right: auto;
-        left: 15px;
     }
 }

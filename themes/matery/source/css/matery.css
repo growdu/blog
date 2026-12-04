@@ -1906,26 +1906,45 @@ p.search-result-summary{
     white-space: pre-wrap;
 }
 
-/*回到顶部按钮样式*/
+/*回到顶部按钮样式
+   原来是主题默认的那个红橙渐变，跟站内其它按钮（青绿、圆形）不搭，
+   而且文章页上跟操作条里的上箭头撞成两个回顶部。现在改成跟操作条
+   一样的白底圆钮，悬停变主题色。位置：右下角，跟目录开关一列。*/
 .top-scroll {
     display: none;
     position: fixed;
     right: 15px;
     bottom: 15px;
-    padding-top: 15px;
+    padding-top: 0;
     margin-bottom: 0;
     z-index: 998;
 }
 
 .top-scroll .btn-floating {
-    background: linear-gradient(to bottom right, #FF5E3A 0%, #FF2A68 100%);
     width: 48px;
-    height: 34px;
+    height: 48px;
+    background: rgba(255, 255, 255, 0.85);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    color: #607d8b;
+    border-radius: 50%;
+    border: 1px solid rgba(0, 0, 0, 0.05);
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.10);
+    transition: color .15s ease, transform .15s ease, box-shadow .15s ease;
+}
+
+.top-scroll .btn-floating:hover {
+    color: #009688;
+    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.16);
+    transform: scale(1.06);
 }
 
 .top-scroll .btn-floating i {
-    line-height: 34px;
-    font-size: 1.8rem;
+    /* materialize 把浮动按钮里的图标写死成白色，这里让它跟着按钮走 ——
+       白底按钮配白图标，等于看不见。 */
+    color: inherit;
+    line-height: 48px;
+    font-size: 1.2rem;
 }
 
 @media screen and (min-width: 368px) and (max-width: 767px) {

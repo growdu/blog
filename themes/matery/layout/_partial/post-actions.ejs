@@ -3,7 +3,10 @@
     - Like       (localStorage, count = total of all liked posts on this device)
     - Bookmark   (localStorage; "我的收藏" page lists them)
     - Share      (Web Share API on mobile; copy link fallback)
-    - Back to top
+
+  回到顶部不在这里 —— 它是右边那组悬浮按钮里的一个（``#backTop``，
+  在 ``layout.ejs`` 里），跟目录开关并排放在右下角。原来这条操作条
+  里也有一个上箭头，加上右下角那个，两处同时出现两个回顶部箭头。
 */%>
 
 <%
@@ -23,9 +26,6 @@
   <button class="post-action post-action--share" type="button" aria-label="分享">
     <i class="fas fa-share-alt"></i>
   </button>
-  <a class="post-action post-action--top" href="#top" aria-label="返回顶部">
-    <i class="fas fa-arrow-up"></i>
-  </a>
 </div>
 
 <script>
