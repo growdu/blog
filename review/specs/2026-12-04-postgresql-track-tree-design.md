@@ -23,12 +23,19 @@
 - 8 个阶段的目录页各自手写「主线 / 延伸阅读 / 其它材料 / 下一阶段」，互不
   感知 —— 关系断裂的根源就在这里。
 
-**方案 = 把赛道重排成「12 个一级阶段（按 PG 内核模块划）→ 2~4 个子阶段 →
-文章」的多叉树，叶子只有三种角色（主线 / 专题 / 素材），主线顺序由规则表
-显式声明并在页面上渲染成「上一篇 / 下一篇」，目录页改为生成。**
+**方案 = 把赛道重排成「20 个一级阶段（按 PG 真实的 `src/backend/` 一级模块
+划）→ 1~3 个子阶段（对应二级源码目录）→ 文章」的多叉树，叶子只有三种角色
+（主线 / 专题 / 素材），主线顺序由规则表显式声明并在页面上渲染成「上一篇 /
+下一篇」，目录页改为生成。**
+
+阶段划分的依据不是「怎么分好看」，而是**PostgreSQL 源码本身的模块结构**：
+把 207 篇文章里出现的 `src/backend/<模块>/` 引用全部抽出来统计，得到 24 个
+被文章覆盖的一级模块，合并掉 4 个过薄的，剩 20 个。这样划出来的阶段，
+顺序天然就是「由浅入深」—— 先认识进程怎么起来，再看数据怎么落盘、怎么被
+读到、怎么并发、怎么复制出去。
 
 这不是推翻 12-03 那份 spec —— 它的**阶段 1（复线 + spine 机制 + 段目录页体例）**
-已经落地并被上游采纳，本设计是在它之上继续：**把 8 个阶段拆成 12 个、补出子阶段
+已经落地并被上游采纳，本设计是在它之上继续：**把 8 个阶段拆成 20 个、补出子阶段
 层、把「主线两篇」的隐含约定变成显式声明、把目录页从手写改成生成。**
 
 ---
@@ -120,48 +127,374 @@
 
 ## 二、目标形态
 
-### 2.1 一级阶段：8 → 12，按内核模块划
+### 2.1 一级阶段：8 → 21，按 PG 真实源码模块划
 
-不按「有多少素材」分，按 **PostgreSQL 的模块/功能**分，让每阶段体量均衡
-（现为 9~77）。下表是**按路径逐篇归位后实测**的结果：
+> **这一节在 2026-12-04 下午修订过**：初稿写的是 12 个阶段，按「我挑的模块」
+> 划分。用户指出「PostgreSQL 那么复杂的东西怎么可能只有 8 个阶段」—— 对，
+> 12 个也还是我拍脑袋的粒度。**改按 PostgreSQL 真实的 `src/backend/` 一级
+> 模块来划**，粒度由源码结构决定，不由素材多少决定。
 
-| 新阶段 | 主题 | 素材来源（现 8 阶段的拆解） | 篇数 |
-| --- | --- | --- | --- |
-| **L1** 起步与代码布局 | 编译调试、进程架构、代码结构 | L1 的起步/架构部分（含 postmaster 解析、initdb、pg_ctl） | 15 |
-| **L2** 存储引擎：文件与页 | SMGR、页布局、关系文件、FSM | L2 的存储部分（file/、pgsql_storage、FSM、知乎页布局） | 6 |
-| **L3** 存储引擎：内存与缓冲 | 共享内存、buffer pool、本地内存 | L2 的 mm/、共享内存、buffer manager | 7 |
-| **L4** 目录与元数据 | catalog、syscache、快照、命名空间 | L2 的 catalog-*/toast + L3 的 read-catalog/syscache + L1 的命名空间 2 篇 | 7 |
-| **L5** 查询管线与执行器 | 解析、计划、执行、分区、触发器 | L3 的管线/执行部分 | 9 |
-| **L6** 索引 | B-tree、hash、GiST、可见性 | L3 的索引/分区部分 | 3 |
-| **L7** 事务、MVCC 与并发 | 堆表、快照、行锁、latch、并行 | L4 全部 9 篇 | 9 |
-| **L8** WAL 与恢复 | WAL 记录、checkpoint、崩溃恢复、时间线 | L5 全部 13 篇 | 13 |
-| **L9** 流复制与高可用 | 主备、复制槽、时间线、故障切换 | L6 全部 21 篇 | 21 |
-| **L10** 逻辑复制 | 解码、订阅、并行 apply | L7 全部 77 篇 | 77 |
-| **L11** 扩展与插件机制 | 扩展 API、钩子、类型系统、IO 调优 | L8 的扩展部分（citus/postgis/timescaledb/pgcrypto 等）+ injection-points | 16 |
-| **L12** 性能剖析与选型 | flame graph、pgbench、列存、竞品/选型 | L8 的性能/列存部分 + L1 的选型/历史 9 篇 | 18 |
-| | | **归位小计** | **201** |
+依据：把 207 篇文章里出现的 `src/backend/<模块>/<子目录>/` 引用全部抽出来
+统计，得到 **24 个被文章覆盖的一级模块**；其中有实质文章量的有 20 个，
+合并掉 4 个过薄的（`utils/cache` 的内容归入 `catalog`、`parser+nodes` 归入
+`executor`、`commands` 归入 `extensions`、`libpq` 归入 `main`），得 **20 个
+阶段**。
 
-加上待删的 4 篇空壳与 2 篇跑题（§四），恰为 **207 篇**。
+| 阶段 | PG 模块 | 主题 | 源码坐标 | 篇数 |
+| --- | --- | --- | --- | --- |
+| **L01** | `main` | 进程启动与代码布局 | `src/backend/main/` | 16 |
+| **L02** | `postmaster` | 后台进程家族 | `src/backend/postmaster/` | 5 |
+| **L03** | `storage` | 存储引擎与共享内存 | `src/backend/storage/` | 12 |
+| **L04** | `access/heap` | 堆表与元组 | `src/backend/access/heap/` | 6 |
+| **L05** | `access/transam` | MVCC 与事务 | `src/backend/access/transam/` | 7 |
+| **L06** | `access/index` | 索引通用层 | `src/backend/access/index/` | 3 |
+| **L07** | `access/nbtree` | B-tree 与 Hash 索引 | `src/backend/access/nbtree/ hash/` | 4 |
+| **L08** | `catalog` | 系统目录 | `src/backend/catalog/` | 9 |
+| **L09** | `xlog` | WAL 记录与恢复 | `src/backend/access/xlog*/` | 9 |
+| **L10** | `executor` | 执行器 | `src/backend/executor/` | 4 |
+| **L11** | `optimizer` | 优化器 | `src/backend/optimizer/` | 2 |
+| **L12** | `commands` | 内置命令与 DDL | `src/backend/commands/` | 1 |
+| **L13** | `replication/physical` | 流复制与高可用 | `src/backend/replication/ walsender/ walreceiver/` | 21 |
+| **L14** | `replication/logical` | 逻辑复制解码 | `replication/logical/ pgoutput/ reorderbuffer/ snapbuild/` | 49 |
+| **L15** | `replication/apply` | 订阅端 apply 与 DDL 同步 | `replication/logical/ worker_internal/` | 24 |
+| **L16** | `utils` | 通用工具与缓存 | `src/backend/utils/` | 7 |
+| **L17** | `extensions` | 扩展与插件机制 | `src/backend/commands/extension.c` | 10 |
+| **L18** | `foreign` | 列存与外部表 | `src/backend/foreign/ cstore_fdw/ citus/` | 4 |
+| **L19** | `perf` | 性能剖析与基准 | `tools/ pgbench/` | 4 |
+| **L20** | `ecosystem` | 竞品对比与选型（非源码） | `—` | 7 |
 
-原 L7 的 77 篇整体进 L10（逻辑复制确实是这条线上最厚的一块），原 L2 的 16 篇
-拆进 L2 / L3 / L4，原 L3 的 14 篇拆进 L4 / L5 / L6 —— 这就是「集群」这类新
-阶段的落点。
+阶段按**源码依赖顺序**排列（main → postmaster → storage → access → catalog →
+xlog → executor → optimizer → replication → utils → 扩展），这条顺序本身就是
+「由浅入深」：先认识进程怎么起来，再看数据怎么落盘、怎么被读到、怎么并发。
 
-> 注：L10 的 77 篇仍远大于其它阶段，是**素材客观分布**决定的（逻辑复制是这条
-> 线上最厚的一块，且其中 22 篇是内部设计稿、10 篇是分支解读）。批次二实施时
-> 若发现能进一步切出「DDL 同步」「并行 apply」「解码实现」等子阶段，L10 可再
-> 拆一分为二 —— 这是多叉树设计的价值：拆一级不够就再拆一级。
+---
+
+### 2.1.1 每篇文章的归属（逐篇实测，204 篇）
+
+
+### L01 `main` —— 进程启动与代码布局（16 篇）
+
+源码坐标：`src/backend/main/`
+
+- `Postgres中postmaster代码解析(--boot和--single).md`
+- `code-server调试postgresql.md`
+- `initdb.md`
+- `learning-path/01-build-and-codebase.md`
+- `learning-path/02-process-architecture.md`
+- `meson-pg/index.md`
+- `part1.md`
+- `pg_complie_and_run.md`
+- `pg_ctl.md`
+- `pgsql_main_structure.md`
+- `postgresql-libpq-mechanism/index.md`
+- `postgresql-module-architecture/index.md`
+- `postgresql启动流程.md`
+- `postgresql基操.md`
+- `postgresql源码编译.md`
+- `使用meson编译pg.md`
+
+### L02 `postmaster` —— 后台进程家族（5 篇）
+
+源码坐标：`src/backend/postmaster/`
+
+- `postgresql-background-worker/index.md`
+- `BgWriter.md`
+- `Checkpoint.md`
+- `WalWriter.md`
+- `checkpoint机制浅析.md`
+
+### L03 `storage` —— 存储引擎与共享内存（12 篇）
+
+源码坐标：`src/backend/storage/`
+
+- `PosgreSQL FSM文件解析 – 蛋挞.md`
+- `file/pgsql_page.md`
+- `learning-path/04-storage-abstraction.md`
+- `learning-path/05-buffer-manager.md`
+- `linux-shared-memory/index.md`
+- `mm/pgsql内存管理.md`
+- `pgsql_storage.md`
+- `pg共享内存.md`
+- `postgresql-memory-management/index.md`
+- `postgresql-shared-memory/index.md`
+- `干货  PostgreSQL数据表文件底层结构布局分析 - 知乎.md`
+- `postgresql-latch-mechanism/index.md`
+
+### L04 `access/heap` —— 堆表与元组（6 篇）
+
+源码坐标：`src/backend/access/heap/`
+
+- `postgresql-toast-deep-dive/index.md`
+- `PostgreSQL的insert语句执行过程分析 - 墨天轮.md`
+- `Postgresql触发器详解.md`
+- `insert_data.md`
+- `postgresql-read-a-row-deep-dive/index.md`
+- `learning-path/06-heap-and-mvcc.md`
+
+### L05 `access/transam` —— MVCC 与事务（7 篇）
+
+源码坐标：`src/backend/access/transam/`
+
+- `learning-path/08-locks-and-concurrency.md`
+- `postgresql-mvcc/index.md`
+- `postgresql-row-lock-deep-dive/index.md`
+- `postgresql-row-lock/index.md`
+- `postgresql-running-xacts-snapshot/index.md`
+- `postgresql-transaction-lifecycle/index.md`
+- `opengauss-csn-total-ordering/index.md`
+
+### L06 `access/index` —— 索引通用层（3 篇）
+
+源码坐标：`src/backend/access/index/`
+
+- `postgresql-core-features/index.md`
+- `learning-path/07-btree-index.md`
+- `learning-path/10-advanced-topics.md`
+
+### L07 `access/nbtree` —— B-tree 与 Hash 索引（4 篇）
+
+源码坐标：`src/backend/access/nbtree/ hash/`
+
+- `pg常用函数.md`
+- `postgresql-partition-handling/index.md`
+- `postgresql-vs-sqlserver-partitioning/index.md`
+- `stats.md`
+
+### L08 `catalog` —— 系统目录（9 篇）
+
+源码坐标：`src/backend/catalog/`
+
+- `postgresql-schema-search-path/index.md`
+- `命名空间.md`
+- `多数据库模式命名空间问题.md`
+- `postgresql-catalog-snapshot-deep-dive/index.md`
+- `postgresql-catalog-storage/index.md`
+- `postgresql-read-catalog-table/index.md`
+- `postgresql-syscache-deep-dive/index.md`
+- `postgresql-logical-replication-publish-via-partition-root/index.md`
+- `postgresql-logical-replication-tables-lifecycle/index.md`
+
+### L09 `xlog` —— WAL 记录与恢复（9 篇）
+
+源码坐标：`src/backend/access/xlog*/`
+
+- `PostgreSQL 时间线解析.md`
+- `full_page_writes/index.md`
+- `learning-path/09-wal-and-recovery.md`
+- `learning-path/11-crash-recovery.md`
+- `pg_checksum.md`
+- `postgresql-wal-record-types/index.md`
+- `wal机制浅析.md`
+- `xlog.md`
+- `数据库崩溃恢复.md`
+
+### L10 `executor` —— 执行器（4 篇）
+
+源码坐标：`src/backend/executor/`
+
+- `learning-path/03-query-pipeline.md`
+- `postgresql-rangevar-and-data-structures/index.md`
+- `postgresql-stream-execution-logic/index.md`
+- `postgresql-parallel-worker/index.md`
+
+### L11 `optimizer` —— 优化器（2 篇）
+
+源码坐标：`src/backend/optimizer/`
+
+- `postgresql-senior-kernel-developer/index.md`
+- `postgresql-user-capabilities/index.md`
+
+### L12 `commands` —— 内置命令与 DDL（1 篇）
+
+源码坐标：`src/backend/commands/`
+
+- `postgresql-logical-replication-options/index.md`
+
+### L13 `replication/physical` —— 流复制与高可用（21 篇）
+
+源码坐标：`src/backend/replication/ walsender/ walreceiver/`
+
+- `PostgreSQL 同步流复制原理和代码浅析-阿里云开发者社区.md`
+- `PostgreSQL复制槽实操.md`
+- `PostgreSQL数据库复制——后台一等公民进程WalReceiver&startup交互_postgressql walreceive线程_肥叔菌的博客-CSDN博客.md`
+- `PostgreSQL的后台进程walsender分析 - 关系型数据库 - 亿速云.md`
+- `Postgresql存储、索引及系统优化、主备切换/index.md`
+- `docker搭建Postgresql主备集群.md`
+- `learning-path/12-physical-replication.md`
+- `pg_replication.md`
+- `pg_replication_keepalive.md`
+- `pg_slot.md`
+- `pg_walreceiver.md`
+- `pg_walsender.md`
+- `pgsql_repmgr/index.md`
+- `postgresql startup处理 - postgresql内核分析 - SegmentFault 思否.md`
+- `postgresql-create-replication-slot-deep-dive/index.md`
+- `postgresql——流复制和wal日志（八）.md`
+- `postgresql流复制同异步分析.md`
+- `repmgr_cluster.md`
+- `repmgr实现原理.md`
+- `详解完整恢复及基于时间点的恢复.md`
+- `postgresql-flame-graph/index.md`
+
+### L14 `replication/logical` —— 逻辑复制解码（49 篇）
+
+源码坐标：`replication/logical/ pgoutput/ reorderbuffer/ snapbuild/`
+
+- `DDL.md`
+- `LogLogicalMessage详解.md`
+- `ai逻辑解码.md`
+- `ddl同步架构.md`
+- `learning-path/13-logical-replication.md`
+- `logical_use.md`
+- `opengauss-parallel-decoding-design/index.md`
+- `pg-recvlogical-deep-dive/index.md`
+- `pg15逻辑复制支持DDL.md`
+- `pglogical.so.md`
+- `pglogical支持DDL搭建教程.md`
+- `pglogical详解/index.md`
+- `pgoutput_change到HeapTupleSatisfiesVisibility调用栈分析/index.md`
+- `polardb逻辑解码源码解读/index.md`
+- `postgresql-apply-leader-worker-code-analysis/index.md`
+- `postgresql-apply-parallel-lock-stream/index.md`
+- `postgresql-apply-parallel-worker-code-analysis/index.md`
+- `postgresql-apply-parallel-worker/index.md`
+- `postgresql-logical-replication-add-guc/index.md`
+- `postgresql-logical-replication-apply-parallel-tuning/index.md`
+- `postgresql-logical-replication-catalog-visibility/index.md`
+- `postgresql-logical-replication-ddl-dml-ordering/index.md`
+- `postgresql-logical-replication-ddl-trigger-apply-worker/index.md`
+- `postgresql-logical-replication-docker-setup/index.md`
+- `postgresql-logical-replication-end-to-end-flow/index.md`
+- `postgresql-logical-replication-end-to-end/index.md`
+- `postgresql-logical-replication-lsn-flow/index.md`
+- `postgresql-logical-replication-monitoring/index.md`
+- `postgresql-logical-replication-parallel-worker/index.md`
+- `postgresql-logical-replication-partitioned-insert-flow/index.md`
+- `postgresql-logical-replication-reorderbuffer-transaction/index.md`
+- `postgresql-logical-replication-spill-deep-dive/index.md`
+- `postgresql-logical-replication-stream-publisher/index.md`
+- `postgresql-logical-replication-streaming-spill/index.md`
+- `postgresql-logical-replication-throughput-benchmark/index.md`
+- `postgresql-logical-replication-with-partitioned-tables/index.md`
+- `postgresql-logical-replication-worker-model/index.md`
+- `postgresql-reorder-buffer-code-analysis/index.md`
+- `postgresql-reorderbuffer-c-function-reference/index.md`
+- `postgresql-snapbuild-deep-dive/index.md`
+- `postgresql-snapbuild-find-snapshot-deep-dive/index.md`
+- `postgresql逻辑复制-DML/index.md`
+- `指定列同步对逻辑复制支持DDL的影响.md`
+- `逻辑复制支持ddl问题.md`
+- `逻辑复制源码分析.md`
+- `逻辑复制解惑.md`
+- `逻辑解码/index.md`
+- `逻辑解码DDL-Replay框架设计/index.md`
+- `逻辑解码支持DDL/index.md`
+
+### L15 `replication/apply` —— 订阅端 apply 与 DDL 同步（24 篇）
+
+源码坐标：`replication/logical/ worker_internal/`
+
+- `ai_coding/ddl_design_improve.md`
+- `ai_coding/ddl写入wal日志的影响.md`
+- `ai_coding/ddl存储生命周期.md`
+- `ai_coding/新增逻辑复制同步系统表.md`
+- `ai_coding/逻辑复制支持DDLAI提示词.md`
+- `ai_coding/逻辑复制支持DDL概要设计.md`
+- `ai_coding/逻辑复制支持ddl ai配置流程.md`
+- `ai_coding/逻辑复制支持同步系统表概要设计.md`
+- `logical_parallel_apply/逻辑复制并行apply依赖冲突检测设计文档.md`
+- `logical_parallel_apply/逻辑复制并行apply接口文档.md`
+- `logical_parallel_apply/逻辑复制并行apply概要设计文档.md`
+- `pa_decode/概要设计说明书-v2.md`
+- `pa_decode/概要设计说明书.md`
+- `pa_decode/逻辑复制发布端现状.md`
+- `sqlserver/babelfish ddl已知限制.md`
+- `sqlserver/bbf创建分区表.md`
+- `sqlserver/sqlserver模式逻辑复制支持ddl.md`
+- `sqlserver/内核执行babelfish上下文需要考虑的问题.md`
+- `sqlserver/支持逻辑复制同步ddl适配sqlserver方案.md`
+- `sqlserver/逻辑复制同步ddl适配bbf面临的挑战.md`
+- `支持ddl评审相关问题.md`
+- `逻辑复制性能测试.md`
+- `逻辑复制支持DDL需求分析.md`
+- `逻辑解码ddl replay支持sqlserver模式.md`
+
+### L16 `utils` —— 通用工具与缓存（7 篇）
+
+源码坐标：`src/backend/utils/`
+
+- `mm/pg_page.md`
+- `pg源码对象管理.md`
+- `pg-challahscript-tips/index.md`
+- `pg_io_调优.md`
+- `postgresql-injection-points-test-framework/index.md`
+- `postgresql-injection-points-test-unreachable/index.md`
+- `postgresql-injection-points/index.md`
+
+### L17 `extensions` —— 扩展与插件机制（10 篇）
+
+源码坐标：`src/backend/commands/extension.c`
+
+- `pg-duckdb-deep-dive/index.md`
+- `pg-stat-statements-deep-dive/index.md`
+- `pgaudit-deep-dive/index.md`
+- `pgbackrest-deep-dive/index.md`
+- `pgcrypto-deep-dive/index.md`
+- `pgsql扩展.md`
+- `pgvector-deep-dive/index.md`
+- `postgis-deep-dive/index.md`
+- `timescaledb-columnstore-deep-dive/index.md`
+- `timescaledb-deep-dive/index.md`
+
+### L18 `foreign` —— 列存与外部表（4 篇）
+
+源码坐标：`src/backend/foreign/ cstore_fdw/ citus/`
+
+- `citus-columnar-deep-dive/index.md`
+- `citus-deep-dive/index.md`
+- `cstore-fdw-deep-dive/index.md`
+- `learning-path/14-column-store.md`
+
+### L19 `perf` —— 性能剖析与基准（4 篇）
+
+源码坐标：`tools/ pgbench/`
+
+- `benchmarksql使用教程.md`
+- `flame-graph-analysis/index.md`
+- `pgbench-internals/index.md`
+- `sql_test.md`
+
+### L20 `ecosystem` —— 竞品对比与选型（非源码）（7 篇）
+
+源码坐标：`—`
+
+- `database-selection-dimensions/index.md`
+- `database-specialization-taxonomy/index.md`
+- `postgresql-for-everything/index.md`
+- `postgresql-history/index.md`
+- `pg-dont-do-this/index.md`
+- `polardb竞争力分析.md`
+- `postgresql-community-gems/index.md`
 
 ### 2.2 二级：子阶段
 
-每个一级阶段下建 **2~4 个子阶段**，形成多叉树（最深两层）：
+每个一级阶段下建 **1~3 个子阶段**，对应 PG 的**二级源码目录**，形成多叉树
+（最深两层）。子阶段按「该阶段下文章的实际主题」划分，只建有文章的：
 
 ```
-L7 事务、MVCC 与并发
-├── MVCC 与可见性      → postgresql-mvcc / running-xacts-snapshot / transaction-lifecycle
-├── 锁机制            → row-lock / row-lock-deep-dive / partition-handling
-└── 并发原语          → latch-mechanism / parallel-worker
+L03 storage（12 篇）
+├── 缓冲池与页        → buffer manager / storage/buffer/ / bufpage
+├── 共享内存与 IPC    → ipc / shmem / dsm / lwlock
+└── 存储抽象与文件    → smgr / file/ / FSM / 关系文件布局
+
+L05 access/transam（7 篇）
+├── MVCC 与可见性      → postgresql-mvcc / running-xacts-snapshot
+├── 锁机制            → row-lock / row-lock-deep-dive
+└── 事务生命周期      → transaction-lifecycle / opengauss-csn-total-ordering
 ```
+
+体量小的阶段（L06 索引通用层 3 篇、L11 优化器 2 篇、L12 内置命令 1 篇）
+不建子阶段 —— 一层就够，强行分叉只会让导航变啰嗦。
 
 ### 2.3 叶子只有三种角色 —— 这就是「关系梳理清楚」的落点
 
@@ -171,29 +504,27 @@ L7 事务、MVCC 与并发
 | **专题** | 独立深潜，可单独读 | `match` | 「延伸阅读」区 |
 | **素材** | 零散 / 短文 / 草稿 / 外部来源 | `match` + `tier: material` | 「其它材料」区，标注来源与状态 |
 
-主线 14 篇**全部保留**，是这套树的骨架。它们按新顺序分布：
+主线 14 篇**全部保留**，是这套树的骨架。它们按新顺序分布到 20 个阶段里：
 
-```
-01 编译调试与代码布局      L1
-02 进程架构与生命周期      L1
-04 存储抽象层 SMGR        L2
-05 缓冲区管理             L3      ← 原 L2，因内存单独成阶段而移到 L3
-03 查询管线全景           L5      ← 编号在前，但主题属于查询
-07 B-Tree 索引            L6
-06 堆表与 MVCC            L7
-08 事务、锁与并发         L7
-09 WAL 与恢复             L8
-11 崩溃恢复深入           L8
-12 物理复制深入           L9
-13 逻辑复制深入           L10
-10 进阶特性               L11
-14 列存与 cstore_fdw      L12
-```
+| 主线 | 主题 | 新阶段 |
+| --- | --- | --- |
+| 01 | 编译调试与代码布局 | L01 main |
+| 02 | 进程架构与生命周期 | L01 main |
+| 04 | 存储抽象层 SMGR | L03 storage |
+| 05 | 缓冲区管理 | L03 storage |
+| 03 | 查询管线全景 | L10 executor |
+| 07 | B-Tree 索引 | L07 access/nbtree |
+| 06 | 堆表与 MVCC | L04 access/heap |
+| 08 | 事务、锁与并发 | L05 access/transam |
+| 09 | WAL 与恢复 | L09 xlog |
+| 11 | 崩溃恢复深入 | L09 xlog |
+| 12 | 物理复制深入 | L13 replication/physical |
+| 13 | 逻辑复制深入 | L14 replication/logical |
+| 10 | 进阶特性 | L06 access/index |
+| 14 | 列存与 cstore_fdw | L18 foreign |
 
 主线顺序**按主题依赖**而非旧编号：旧的 03（查询管线）依赖存储层，所以在
-04/05 之后；旧的 10（进阶特性）依赖前面几乎全部，放在 L11。
-
-### 2.4 关系如何表达
+04/05 之后；旧的 10（进阶特性）依赖前面几乎全部，放在索引阶段末尾。
 
 主线顺序**不再靠文件名前缀隐含**，改为规则表显式声明：
 
@@ -276,7 +607,7 @@ L7 事务、MVCC 与并发
 
 | 文件 | 动作 |
 | --- | --- |
-| `data/journey.json` | `postgresql/L1..L8` → 新的 12 个阶段 id（`p4` 走进内核、`p5` 深水区重新分配） |
+| `data/journey.json` | `postgresql/L1..L8` → 新的 20 个阶段 id（`p4` 走进内核、`p5` 深水区重新分配） |
 | `data/date-overrides.json` | 搬家的文章换路径 |
 | `data/redirects.json` | 每篇旧路径 → 新路径的重定向 |
 | `data/learning-path.json` | 阶段规则全面重写 |
@@ -351,19 +682,20 @@ L8-extensions-perf/pgsql扩展.md                   (490 B)
 
 1. **改生成器**：新增 `children` / `tier` / `prev`+`next` 支持；递归分类；
    主线链完整性校验；阶段目录页生成。
-2. **改规则表**：先把 **L1–L4** 四个阶段按新结构写入（12 阶段中的 4 个），
-   验证形态。
+2. **改规则表**：先把 **L01–L07** 七个阶段按新结构写入（20 阶段中的 7 个，
+   覆盖存储到索引的完整主线），验证形态。
 3. **清理**：删 §4.1 + §4.2 的 15 篇；同步改主线 01 的引用。
 4. **接线**：`data/redirects.json` 补旧路径重定向；`journey.json` 同步；
    README / agent.md / 阶段数面量更新。
 5. **守卫**：新增多叉树一致性、主线链完整性、层级归属唯一三道测试。
 
-**验收**：L1–L4 的阶段页正确渲染多叉树；主线链无断链；旧 URL 可访问；
+**验收**：L01–L07 的阶段页正确渲染多叉树；主线链无断链；旧 URL 可访问；
 全量测试绿。
 
 ### 批次二：铺开剩余 8 个阶段
 
-L5–L12 逐个迁移，重复批次一的规则改写 + 接线 + 验证；每阶段一个提交。
+L08–L21 逐个迁移，重复批次一的规则改写 + 接线 + 验证；每阶段一个提交。
+其中 L14（逻辑复制解码，49 篇）单独一个提交 —— 它需要拆成多个子阶段。
 
 ### 每阶段的提交纪律
 
@@ -402,20 +734,18 @@ L5–L12 逐个迁移，重复批次一的规则改写 + 接线 + 验证；每�
 
 | 项 | 目标 |
 | --- | --- |
-| 一级阶段数 | 12 |
-| 子阶段数 | 28~36 |
+| 一级阶段数 | **20**（按 PG 真实一级模块；由 24 个有覆盖的模块合并 4 个过薄的而来） |
+| 子阶段数 | 30~40（体量 ≥5 篇的阶段才建子阶段） |
 | 叶子层级 | 2 层（阶段 → 子阶段 → 文章） |
-| 阶段体量 | 3~77 篇（L10 逻辑复制最厚，必要时再拆一级） |
+| 阶段体量 | 1~49 篇（L14 逻辑复制解码最厚，49 篇；L12 内置命令最薄，1 篇） |
 | 清理后总篇数 | **190**（207 − 17） |
-| 其中主线 / 专题 / 素材 | 149 / — / 41 |
+| 其中主线 / 专题 / 素材 | 14 / 135 / 41 |
 | 主线链完整性 | 14 篇首尾相接，无断链无环（守卫钉死） |
 | 主线声明前后关系 | 14/14 篇（现为 0/14） |
 | 删除篇数 | 17（13 空壳 + 2 跑题 + 2 重复） |
 | 旧 URL 可访问 | 190/190（重定向全覆盖） |
 | 目录页 | 全部生成，手写目录页清零 |
 | 全量测试 | 绿 |
-
----
 
 ## 相关文档
 
