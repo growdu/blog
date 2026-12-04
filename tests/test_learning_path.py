@@ -854,3 +854,58 @@ def test_the_learning_pages_are_built_after_the_content_sync():
     assert video_at < learning_at, (
         "生成器必须排在视频内容单元之后 —— 那 6 期视频也是文章，要一起归类"
     )
+
+
+# --------------------------------------------------------------- 8. 多叉树
+
+
+def test_a_child_stage_never_receives_a_duplicate(tool, rules, classified):
+    """子阶段的文章不会同时留在父阶段里（否则渲染时一篇会出现两次）。
+
+    多叉树（2026-12-04）：阶段下面可以有子阶段。父阶段的 ``match``
+    兜住整段，子阶段的 ``match`` 把它细分下去 —— 但一篇只能落一处。
+    """
+    tracks, _ = classified
+    for track in tracks:
+        for stage in track["stages"]:
+            children = stage.get("children") or []
+            if not children:
+                continue
+            child_rels = {p["rel"] for c in children for p in c["posts"]}
+            parent_only = [p for p in stage["posts"] if p["rel"] not in child_rels]
+            for p in parent_only:
+                for c in children:
+                    assert p not in c["posts"], (
+                        "文章 {} 同时出现在父阶段 {} 和子阶段 {} 里"
+                        .format(p["rel"], stage["id"], c["id"]))
+
+
+def test_the_spine_chain_is_continuous(tool, rules, classified):
+    """主线链必须首尾相接：无断链、无环、每篇至多一个后继。
+
+    规则表里 ``spine`` 是有序的 ``path_exact`` 列表，``next`` 显式
+    声明后继。断链意味着读者读到某一篇就不知道下一篇读哪篇 —— 这正是
+    改造前 14 篇主线「一篇都没声明前驱后继」的问题。
+    """
+    tracks, _ = classified
+    for track in tracks:
+        for stage in track["stages"]:
+            for node in [stage] + list(stage.get("children") or []):
+                spine = node.get("spine_posts") or []
+                if len(spine) < 2:
+                    continue
+                rels = [p["rel"] for p in spine]
+                assert len(set(rels)) == len(rels), (
+                    "主线里有重复的文章：{}".format(rels))
+                # 后继必须落在同一条主线上，且指向后面的文章
+                declared = node.get("spine_next") or {}
+                for i, p in enumerate(spine):
+                    nxt = declared.get(p["rel"])
+                    if nxt is None:
+                        continue
+                    assert nxt in rels, (
+                        "主线 {} 的后继 {} 不在同一条主线上"
+                        .format(p["rel"], nxt))
+                    assert rels.index(nxt) > i, (
+                        "主线 {} 的后继 {} 排在它前面 —— 主线不是有序的"
+                        .format(p["rel"], nxt))

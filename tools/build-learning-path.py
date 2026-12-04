@@ -390,6 +390,81 @@ def history_ids(rules: dict) -> set[str]:
     return {t["id"] for t in (history.get("tracks") or [])}
 
 
+def classify_stage(members: list[dict], spec_stage: dict,
+                   assigned: set) -> dict:
+    """把一篇文章分到一个阶段（含子阶段）。
+
+    阶段与子阶段是**同一套逻辑的递归**（2026-12-04，多叉树）：一个
+    ``spec_stage`` 可以有 ``children``，子阶段的规则先于父阶段生效 ——
+    先命中的先占位。父阶段的 ``match`` 兜住整段，子阶段的 ``match``
+    把它细分下去。
+
+    返回的 stage dict 与阶段同形：``id`` / ``title`` / ``goal`` /
+    ``posts`` / ``spine_posts`` / ``extra_posts`` / ``spine_next`` /
+    ``children``。
+    """
+    hit = [p for p in members
+           if p["rel"] not in assigned
+           and match_any(spec_stage.get("match"), p)]
+    for p in hit:
+        assigned.add(p["rel"])
+    hit.sort(key=sort_key)
+
+    stage = {
+        "id": spec_stage["id"],
+        "title": spec_stage["title"],
+        "goal": spec_stage.get("goal", ""),
+        "posts": hit,
+        # 这篇文章是靠兜底阶段进来的（没写专属规则）——见 classify() 的注释。
+        "fallback_posts": [],
+        "children": [],
+    }
+
+    # 子阶段：递归下去。子阶段的文章**同时**留在父阶段的 posts 里
+    # （父阶段是这一段的汇总），但父阶段渲染时会把它们从「其它材料」
+    # 里去掉，免得同一篇出现两次。
+    child_assigned = set()
+    for spec_child in spec_stage.get("children") or []:
+        child = classify_stage(hit, spec_child, child_assigned)
+        stage["children"].append(child)
+
+    # 主线章节：`spine` 里的文章在这一段里排在最前面。
+    #
+    # `spine` 是**独立于 `match` 的另一个键**：match 决定归属，
+    # spine 只决定读法。加 spine 不改变任何一篇文章的归属。
+    #
+    # 规则用 `path_exact`（精确到文件）而不是 `path_prefix`：前缀会同时
+    # 命中同前缀的**另一篇**文章。
+    spine_rules = spec_stage.get("spine") or []
+    spine_posts = []
+    if spine_rules:
+        # 规则的顺序就是主线的顺序（先起步文，后进阶文）。
+        for rule in spine_rules:
+            for p in stage["posts"]:
+                if p in spine_posts:
+                    continue
+                if match_rule(rule, p):
+                    spine_posts.append(p)
+    stage["spine_posts"] = spine_posts
+
+    # 显式的「后继」声明（2026-12-04）：`{"path_exact": "...", "next": "..."}`。
+    # 主线是一条**链**，读者读到某篇要知道下一篇是哪篇 —— 这以前
+    # 只能靠文件名前缀隐含，现在由规则表明写。
+    spine_next = {}
+    for rule in spine_rules:
+        nxt = rule.get("next")
+        if nxt:
+            spine_next[rule["path_exact"]] = nxt
+    stage["spine_next"] = spine_next
+
+    # 「其它材料」= 这一段的文章减去主线、减去已经落进子阶段的那些。
+    child_rels = {p["rel"] for c in stage["children"] for p in c["posts"]}
+    stage["extra_posts"] = [p for p in stage["posts"]
+                            if p not in spine_posts and p["rel"] not in child_rels]
+
+    return stage
+
+
 def classify(posts: list[dict], rules: dict) -> tuple[list[dict], list[dict]]:
     """把每篇文章分到「赛道 + 阶段」。
 
@@ -414,21 +489,8 @@ def classify(posts: list[dict], rules: dict) -> tuple[list[dict], list[dict]]:
         # 阶段之间**互斥**：一篇文章只落一个阶段。阶段按顺序贪心分配，
         # 先命中先占位 —— 所以规则要按「具体 → 笼统」写。
         assigned = set()
-        for stage in spec["stages"]:
-            hit = [p for p in members
-                   if p["rel"] not in assigned
-                   and match_any(stage.get("match"), p)]
-            for p in hit:
-                assigned.add(p["rel"])
-            hit.sort(key=sort_key)
-            stages.append({
-                "id": stage["id"],
-                "title": stage["title"],
-                "goal": stage.get("goal", ""),
-                "posts": hit,
-                # 这篇文章是靠兜底阶段进来的（没写专属规则）——见下面的注释。
-                "fallback_posts": [],
-            })
+        for spec_stage in spec["stages"]:
+            stages.append(classify_stage(members, spec_stage, assigned))
 
         # 兜底阶段：这条赛道里一条阶段规则都没命中的文章 → 落这儿。
         #
@@ -463,19 +525,9 @@ def classify(posts: list[dict], rules: dict) -> tuple[list[dict], list[dict]]:
         #
         # 这一段跑在兜底**之后**：兜底吸收进来的文章也得算进「其它材料」，
         # 不能凭空从这一段的清单里消失。
-        for spec_stage, stage in zip(spec["stages"], stages):
-            spine_rules = spec_stage.get("spine") or []
-            spine_posts = []
-            if spine_rules:
-                # 规则的顺序就是主线的顺序（先起步文，后进阶文）。
-                for rule in spine_rules:
-                    for p in stage["posts"]:
-                        if p in spine_posts:
-                            continue
-                        if match_rule(rule, p):
-                            spine_posts.append(p)
-            stage["spine_posts"] = spine_posts
-            stage["extra_posts"] = [p for p in stage["posts"] if p not in spine_posts]
+        #
+        # （spine 的计算在 ``classify_stage()`` 里 —— 那里才知道子阶段的
+        # 归属，主线可能在子阶段里。）
 
         tracks.append({
             "id": spec["id"],
