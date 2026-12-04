@@ -1,0 +1,12 @@
+{
+  "automation": "manual",
+  "content_id": "source-tracks/postgresql/L13-replication-physical/pg_walsender",
+  "draft_id": "7708376868755456575",
+  "package_dir": "toutiao/out/source-tracks-postgresql-replication-ha-pg_walsender",
+  "platform": "toutiao",
+  "published_url": null,
+  "reason": "草稿已在头条号后台的草稿箱里，等人工补图并发表",
+  "status": "drafted",
+  "title": "pg_walsender",
+  "updated_at": "2026-11-15T20:43:57+08:00"
+}

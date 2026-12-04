@@ -1,0 +1,12 @@
+{
+  "automation": "manual",
+  "content_id": "source-tracks/postgresql/L13-replication-physical/postgresql——流复制和wal日志（八）",
+  "draft_id": "7708376025205457427",
+  "package_dir": "toutiao/out/source-tracks-postgresql-replication-ha-postgresql——流复制和wal日志（八）",
+  "platform": "toutiao",
+  "published_url": null,
+  "reason": "草稿已在头条号后台的草稿箱里，等人工补图并发表",
+  "status": "drafted",
+  "title": "- 连接设置 Connection Settings -",
+  "updated_at": "2026-11-15T20:43:56+08:00"
+}

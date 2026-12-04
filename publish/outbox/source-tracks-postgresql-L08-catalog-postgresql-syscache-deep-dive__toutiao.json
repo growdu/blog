@@ -1,0 +1,12 @@
+{
+  "automation": "manual",
+  "content_id": "source-tracks/postgresql/L08-catalog/postgresql-syscache-deep-dive",
+  "draft_id": "7708374914029355562",
+  "package_dir": "toutiao/out/source-tracks-postgresql-index-and-query-postgresql-syscache-deep-dive",
+  "platform": "toutiao",
+  "published_url": null,
+  "reason": "草稿已在头条号后台的草稿箱里，等人工补图并发表",
+  "status": "drafted",
+  "title": "PostgreSQL syscache 模块源码深度拆解",
+  "updated_at": "2026-11-15T20:43:47+08:00"
+}

@@ -1,0 +1,12 @@
+{
+  "automation": "manual",
+  "content_id": "source-tracks/postgresql/L20-ecosystem/database-specialization-taxonomy",
+  "draft_id": "7708375182938784297",
+  "package_dir": "toutiao/out/source-tracks-postgresql-getting-started-database-specialization-taxonomy",
+  "platform": "toutiao",
+  "published_url": null,
+  "reason": "草稿已在头条号后台的草稿箱里，等人工补图并发表",
+  "status": "drafted",
+  "title": "为什么要对数据库进行细分：从 RDBMS 到 12",
+  "updated_at": "2026-11-15T20:43:40+08:00"
+}

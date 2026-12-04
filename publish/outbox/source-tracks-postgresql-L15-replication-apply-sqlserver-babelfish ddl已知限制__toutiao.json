@@ -1,0 +1,12 @@
+{
+  "automation": "manual",
+  "content_id": "source-tracks/postgresql/L15-replication-apply/sqlserver/babelfish ddl已知限制",
+  "draft_id": "7708375650519826985",
+  "package_dir": "toutiao/out/source-tracks-postgresql-logical-replication-sqlserver-babelfish ddl已知限制",
+  "platform": "toutiao",
+  "published_url": null,
+  "reason": "草稿已在头条号后台的草稿箱里，等人工补图并发表",
+  "status": "drafted",
+  "title": "Babelfish DDL 同步已知限制与客户使用建议",
+  "updated_at": "2026-11-15T20:43:47+08:00"
+}

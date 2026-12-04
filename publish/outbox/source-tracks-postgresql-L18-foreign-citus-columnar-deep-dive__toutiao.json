@@ -1,0 +1,12 @@
+{
+  "automation": "manual",
+  "content_id": "source-tracks/postgresql/L18-foreign/citus-columnar-deep-dive",
+  "draft_id": "7708374950863831606",
+  "package_dir": "toutiao/out/source-tracks-postgresql-extensions-perf-citus-columnar-deep-dive",
+  "platform": "toutiao",
+  "published_url": null,
+  "reason": "草稿已在头条号后台的草稿箱里，等人工补图并发表",
+  "status": "drafted",
+  "title": "Citus Columnar 深度解析",
+  "updated_at": "2026-11-15T20:43:40+08:00"
+}

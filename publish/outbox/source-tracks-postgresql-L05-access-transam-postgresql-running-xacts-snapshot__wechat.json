@@ -1,0 +1,13 @@
+{
+  "automation": "api_draft",
+  "content_id": "source-tracks/postgresql/L05-access-transam/postgresql-running-xacts-snapshot",
+  "kind": "document",
+  "package_dir": "",
+  "platform": "wechat",
+  "published_url": null,
+  "reason": "已进草稿箱，待人工在公众号后台发表",
+  "retryable": false,
+  "status": "drafted",
+  "title": "PostgreSQL 逻辑复制里 `RUNNING_XACTS` 写入机制与快照 `xmin / xmax / xip` 的演化：源码级深度拆解",
+  "updated_at": "2026-11-23T07:19:41+00:00"
+}

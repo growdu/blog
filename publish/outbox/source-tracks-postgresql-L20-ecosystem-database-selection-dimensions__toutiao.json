@@ -1,0 +1,12 @@
+{
+  "automation": "manual",
+  "content_id": "source-tracks/postgresql/L20-ecosystem/database-selection-dimensions",
+  "draft_id": "7708375187728745002",
+  "package_dir": "toutiao/out/source-tracks-postgresql-getting-started-database-selection-dimensions",
+  "platform": "toutiao",
+  "published_url": null,
+  "reason": "草稿已在头条号后台的草稿箱里，等人工补图并发表",
+  "status": "drafted",
+  "title": "选数据库的时候，我们究竟在选什么 —— 当基础能力都满足时",
+  "updated_at": "2026-11-15T20:43:40+08:00"
+}

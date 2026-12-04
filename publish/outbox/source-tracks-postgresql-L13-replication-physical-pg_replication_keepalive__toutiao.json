@@ -1,0 +1,12 @@
+{
+  "automation": "manual",
+  "content_id": "source-tracks/postgresql/L13-replication-physical/pg_replication_keepalive",
+  "draft_id": "7708376852372439594",
+  "package_dir": "toutiao/out/source-tracks-postgresql-replication-ha-pg_replication_keepalive",
+  "platform": "toutiao",
+  "published_url": null,
+  "reason": "草稿已在头条号后台的草稿箱里，等人工补图并发表",
+  "status": "drafted",
+  "title": "流复制心跳超时问题",
+  "updated_at": "2026-11-15T20:43:57+08:00"
+}

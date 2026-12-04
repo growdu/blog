@@ -1,0 +1,12 @@
+{
+  "automation": "manual",
+  "content_id": "source-tracks/postgresql/L04-access-heap/insert_data",
+  "draft_id": "7708376920399823396",
+  "package_dir": "toutiao/out/source-tracks-postgresql-index-and-query-insert_data",
+  "platform": "toutiao",
+  "published_url": null,
+  "reason": "草稿已在头条号后台的草稿箱里，等人工补图并发表",
+  "status": "drafted",
+  "title": "insert data",
+  "updated_at": "2026-11-15T20:43:56+08:00"
+}

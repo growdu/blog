@@ -1,0 +1,12 @@
+{
+  "automation": "manual",
+  "content_id": "source-tracks/postgresql/L18-foreign/citus-deep-dive",
+  "draft_id": "7708375020568887844",
+  "package_dir": "toutiao/out/source-tracks-postgresql-extensions-perf-citus-deep-dive",
+  "platform": "toutiao",
+  "published_url": null,
+  "reason": "草稿已在头条号后台的草稿箱里，等人工补图并发表",
+  "status": "drafted",
+  "title": "Citus 深度解析：从分布式 SQL 到列存扩展的 PG",
+  "updated_at": "2026-11-15T20:43:40+08:00"
+}

@@ -1,0 +1,12 @@
+{
+  "automation": "manual",
+  "content_id": "source-tracks/postgresql/L19-perf/benchmarksql使用教程",
+  "draft_id": "7708375276920537663",
+  "package_dir": "toutiao/out/source-tracks-postgresql-extensions-perf-benchmarksql使用教程",
+  "platform": "toutiao",
+  "published_url": null,
+  "reason": "草稿已在头条号后台的草稿箱里，等人工补图并发表",
+  "status": "drafted",
+  "title": "BenchmarkSQL 使用教程：从配置到运行机制分析",
+  "updated_at": "2026-11-15T20:43:43+08:00"
+}

@@ -1,0 +1,13 @@
+{
+  "automation": "api_draft",
+  "content_id": "source-tracks/postgresql/L08-catalog/postgresql-catalog-storage",
+  "kind": "document",
+  "package_dir": "",
+  "platform": "wechat",
+  "published_url": null,
+  "reason": "已进草稿箱，待人工在公众号后台发表",
+  "retryable": false,
+  "status": "drafted",
+  "title": "PostgreSQL 元数据存储机制：从磁盘文件到内存缓存，`pg_class` 撑起的整个系统表体系",
+  "updated_at": "2026-11-23T07:16:58+00:00"
+}
