@@ -47,14 +47,16 @@
         全站 <%= _lpData.total %> 篇文章 —— <%= _lpTracks.length %> 条赛道在持续更新（<%= _lpCurrentCount %> 篇）<% if (_lpHistory) { %>，更早的 <%= _lpHistory.count %> 篇收在历史学习路径里<% } %>
       </p>
       <a class="learning-path__all-link" href="<%- url_for('/learning/') %>">
-        按学科看<i class="fas fa-arrow-right"></i>
+        学科分类<i class="fas fa-arrow-right"></i>
       </a>
       <%# 2026-11-27：成长路线（/journey/）上线，标题行右边多一个入口。
           两条路看的是**同一批文章**，排法不同：
           这里按学科（当前赛道），成长路线按顺序（5 期 + 选修）。
-          不新增行 —— 首页要的是正好一屏，这一行的高度不能变。 %>
+          不新增行 —— 首页要的是正好一屏，这一行的高度不能变。
+          2026-12-04：入口文案改成「学科分类」/「重走来时路」——
+          「按学科看 / 按顺序走一条路」两个说法都太像说明文，不像入口。 %>
       <a class="learning-path__all-link learning-path__all-link--journey" href="<%- url_for('/journey/') %>">
-        按顺序走一条路<i class="fas fa-arrow-right"></i>
+        重走来时路<i class="fas fa-arrow-right"></i>
       </a>
     </div>
 
@@ -94,7 +96,7 @@
     <%# 历史学习路径的入口（2026-12-03）：那六条历史赛道不在首页画成卡片，
         但也不能就此消失 —— 留一行小字指过去，读者想翻旧账时有个去处。
         这一行放在卡片网格**下面**而不是标题行里：标题行已经有两个入口了
-        （按学科看 / 按顺序走），再塞第三个会把副标题挤成省略号。 %>
+        （学科分类 / 重走来时路），再塞第三个会把副标题挤成省略号。 %>
     <% if (_lpHistory) { %>
     <p class="learning-path__history">
       <%# 这里必须给 url_for 一个**不带挂载点前缀**的原始路径。
