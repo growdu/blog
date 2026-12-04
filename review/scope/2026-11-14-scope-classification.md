@@ -11,7 +11,9 @@
 L4 IVFFlat 倒排两章、L5 SQL 表面与运维两章；全树 727 → 736 篇，桶 1 非内容 128 → 131 篇（多的是五个阶段目录页），桶 5 技术文章 495 → 501 篇，warn 与 DEP-00 两列不变
 - 2026-12-04 pgvector 赛道补 L6「为什么 PostgreSQL 不够」阶段，两章（PostgreSQL 索引框架的能力边界 / 自己写一个 AM 的代价）；
 全树 736 → 739 篇，桶 1 非内容 131 → 132 篇（多的是阶段目录页），桶 5 技术文章 501 → 503 篇，warn 与 DEP-00 两列不变
-- 依据：`tools/review-check.py` 对 `docs/` 全树（739 篇）跑出的信号，加逐篇读原文的判断
+- 2026-12-04 pgvector 赛道补 L7「落地与调优」阶段，两章（链路落地 / 召回率与延迟的度量与调参）；
+全树 739 → 742 篇，桶 1 非内容 132 → 133 篇（多的是阶段目录页），桶 5 技术文章 503 → 505 篇，warn 与 DEP-00 两列不变
+- 依据：`tools/review-check.py` 对 `docs/` 全树（742 篇）跑出的信号，加逐篇读原文的判断
 - 目的：把审校范围从「四支柱 282 篇」扩到全树之前，先把**不面向读者的技术文章**筛掉，
   免得把站点目录页、内部工作文档、命令速查表也按技术深度五要素去审。
 
@@ -19,13 +21,13 @@ L4 IVFFlat 倒排两章、L5 SQL 表面与运维两章；全树 727 → 736 篇�
 
 | 桶 | 含义 | 篇数 | 技术深度五要素 |
 | --- | --- | --- | --- |
-| 1 非内容 | 根本不面向读者：站点目录页、代码仓库说明、内部工作文档、外链指北、只有标题的未成稿 | 132 | 不审 |
+| 1 非内容 | 根本不面向读者：站点目录页、代码仓库说明、内部工作文档、外链指北、只有标题的未成稿 | 133 | 不审 |
 | 2 速查/清单/操作类 | 面向读者，但形态是命令表、步骤、清单，没有成篇解释 | 49 | 不适用 |
 | 3 非技术内容 | 面向读者，但写的是生活、备考、内部规范 | 38 | 不适用 |
 | 4 转载内容 | 标了来源、署名他人的转载稿 | 17 | 不按原创稿审改 |
-| 5 技术文章 | 面向读者的技术解释 | 503 | **审** |
+| 5 技术文章 | 面向读者的技术解释 | 505 | **审** |
 
-**审校工作面 = 503 篇**（桶 5）。桶 2、3 面向读者但不是技术文章，
+**审校工作面 = 505 篇**（桶 5）。桶 2、3 面向读者但不是技术文章，
 可选做表达与结构审，不套五要素；桶 1 不审；桶 4 是转载稿，
 怎么处理（保留标注 / 删除 / 重写）是站长的决定。
 
@@ -71,7 +73,7 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 | linux | 71 | 14 | 7 | 0 | 0 | 50 | 46 | 32 |
 | linux-kernel | 10 | 4 | 0 | 0 | 0 | 6 | 10 | 3 |
 | llm-dev | 35 | 9 | 0 | 0 | 0 | 26 | 16 | 6 |
-| pgvector | 19 | 7 | 0 | 0 | 0 | 12 | 0 | 0 |
+| pgvector | 22 | 8 | 0 | 0 | 0 | 14 | 0 | 0 |
 | platform-meta | 15 | 7 | 0 | 0 | 0 | 8 | 7 | 7 |
 | postgresql | 216 | 14 | 8 | 0 | 0 | 194 | 173 | 30 |
 | **合计** | **736** | **131** | **49** | **38** | **17** | **501** | **529** | **219** |
@@ -80,10 +82,10 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 
 下面四桶逐篇列出。契约测试守着两件事：清单里的路径不许悬空；审校记录的原文不许落在清单里。
 
-### 桶 1 非内容（132 篇）
+### 桶 1 非内容（133 篇）
 
 
-#### 站点目录页（87 篇）
+#### 站点目录页（88 篇）
 
 - `docs/source-tracks/_index.md`
 - `docs/source-tracks/ai-tools/L1-concepts/_index.md`
@@ -155,6 +157,7 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 - `docs/source-tracks/pgvector/L4-ivfflat/_index.md`
 - `docs/source-tracks/pgvector/L5-sql-surface/_index.md`
 - `docs/source-tracks/pgvector/L6-why-postgres-falls-short/_index.md`
+- `docs/source-tracks/pgvector/L7-deployment-and-tuning/_index.md`
 - `docs/source-tracks/pgvector/_index.md`
 - `docs/source-tracks/platform-meta/L1-platform-overview/_index.md`
 - `docs/source-tracks/platform-meta/L2-content-model/_index.md`

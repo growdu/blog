@@ -73,6 +73,12 @@ L1 到 L4 讲的都是**里面**——类型怎么存、距离怎么算、索引
 
 ## 下一阶段之后
 
-这条线到 L5 为止。往后接的是
-[PostgreSQL 源码内核](../../postgresql/_index.md) 赛道——
+往后还有两个阶段：
+
+- [L6 为什么 PostgreSQL 不够](../L6-why-postgres-falls-short/_index.md) ——
+  退回去讲「在 pgvector 之前，PostgreSQL 自己站在哪里」；
+- [L7 落地与调优](../L7-deployment-and-tuning/_index.md) ——
+  站到外面，看一条真实的链路怎么搭起来、怎么调好。
+
+再往后是 [PostgreSQL 源码内核](../../postgresql/_index.md) 赛道——
 那里讲的是 pgvector 挂靠的那个索引框架本身。

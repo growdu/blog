@@ -653,5 +653,7 @@
   "source-tracks/pgvector/L5-sql-surface/sql-registration/index.md": "2026-12-04 00:00:00",
   "source-tracks/pgvector/L5-sql-surface/upgrade-and-operations/index.md": "2026-12-04 00:00:00",
   "source-tracks/pgvector/L6-why-postgres-falls-short/postgres-index-framework/index.md": "2026-12-04 00:00:00",
-  "source-tracks/pgvector/L6-why-postgres-falls-short/the-price-of-a-new-am/index.md": "2026-12-04 00:00:00"
+  "source-tracks/pgvector/L6-why-postgres-falls-short/the-price-of-a-new-am/index.md": "2026-12-04 00:00:00",
+  "source-tracks/pgvector/L7-deployment-and-tuning/pipeline-from-table-to-monitor/index.md": "2026-12-04 00:00:00",
+  "source-tracks/pgvector/L7-deployment-and-tuning/measuring-and-tuning-recall/index.md": "2026-12-04 00:00:00"
 }

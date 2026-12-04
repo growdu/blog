@@ -49,6 +49,7 @@ pgvector 源码内核：从四种向量类型的内存布局，到 HNSW 的分�
 - [IVFFlat 倒排](./L4-ivfflat/_index.md) —— 怎么把向量分桶存起来，怎么挑桶去扫
 - [SQL 表面与运维](./L5-sql-surface/_index.md) —— 往数据库里注册了什么，扩展怎么升级
 - [为什么 PostgreSQL 不够](./L6-why-postgres-falls-short/_index.md) —— 在 pgvector 之前，PostgreSQL 自己站在哪里
+- [落地与调优](./L7-deployment-and-tuning/_index.md) —— 一条链路怎么搭起来，召回率与延迟怎么量怎么调
 
 每个阶段的章都是**源码深挖文**：一条主线、一个真实问题，**每一段都给出
 pgvector 0.8.7 源码里的函数名与文件行号**，读完能直接跳到代码里对应的地方。
@@ -85,6 +86,11 @@ pgvector 0.8.7 源码里的函数名与文件行号**，读完能直接跳到代
 - [PostgreSQL 的索引框架为什么接不住向量检索](./L6-why-postgres-falls-short/postgres-index-framework/index.md) —— 起步文
 - [pgvector 为什么必须自己写一个索引访问方法](./L6-why-postgres-falls-short/the-price-of-a-new-am/index.md) —— 进阶文
 
+### L7 落地与调优
+
+- [从建表到监控：一条向量检索链路的落地](./L7-deployment-and-tuning/pipeline-from-table-to-monitor/index.md) —— 起步文
+- [召回率与延迟怎么量怎么调](./L7-deployment-and-tuning/measuring-and-tuning-recall/index.md) —— 进阶文
+
 ## 这条线的读法
 
 pgvector 的源码有两个特点，读者一开始容易不适应：
@@ -98,7 +104,8 @@ pgvector 的源码有两个特点，读者一开始容易不适应：
    （纯 C、F16C/SVE、AVX-512），靠 `target_clones` 与函数指针两套机制切换。
    L1 会把这一层拆开——因为它决定了你的 CPU 换代时能不能自动吃到新指令集。
 
-所以这条线的顺序是：**先字节、再算子、再骨架、再算法、再表面，最后回头看起点**。
+所以这条线的顺序是：**先字节、再算子、再骨架、再算法、再表面，回头看起点，最后落到地上**。
 L1 把字节和算子讲完，L2 把两张适配表讲完，
 L3 / L4 分别拆 HNSW 和 IVFFlat 的内部算法，L5 收在 SQL 表面与运维，
-L6 退回去讲「在 pgvector 之前，PostgreSQL 自己站在哪里」。
+L6 退回去讲「在 pgvector 之前，PostgreSQL 自己站在哪里」，
+L7 站到外面，看一条真实的链路怎么搭起来、怎么调好。
