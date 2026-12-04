@@ -10,7 +10,6 @@ linux内核提供在运行时可进行扩展的特性，这意味着当系统启
 内核模块编译后会生成.ko的文件，在linux系统中可以执行如下命令查看模块相关信息。
 
 ```shell
-<<<<<<< HEAD
 
 #加载内核模块
 
@@ -28,16 +27,6 @@ lsmod
 
 modinfo modname
 
-=======
-#加载内核模块
-insmod
-#卸载内核模块
-rmmod
-#列出内核模块
-lsmod
-#查看模块信息
-modinfo modname
->>>>>>> 805efff96212946933afaddb75d65e85df96dac0
 ```
 ## 编写内核模块
 
@@ -56,13 +45,9 @@ modinfo modname
 我们可以在加载内核模块的时候向其传递参数，以让同一代码达到不同的效果。当然我们的参数必须用module_param宏来声明具体如下：
 
 ```c
-<<<<<<< HEAD
 
 module_param（name，type，perm）
 
-=======
-module_param（name，type，perm） 
->>>>>>> 805efff96212946933afaddb75d65e85df96dac0
 ```
 -  name  ： 变量名
 

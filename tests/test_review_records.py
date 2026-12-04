@@ -452,6 +452,46 @@ def test_docs_tree_has_no_review_leakage():
     assert not records, f"docs/ 下出现了审校记录: {records}"
 
 
+def has_git_conflict_block(text: str) -> bool:
+    """文本里有没有一整块 Git 冲突标记。
+
+    三个标记齐了才算——单看一行 ``=======`` 会误伤 Markdown 的
+    setext 标题下划线（标题下面一行 ``=======`` 那是 H1）。
+
+    这是单元级的判据，供上面那条守卫用。
+    """
+    lines = text.split("\n")
+    for i, line in enumerate(lines):
+        if not line.startswith("<<<<<<< "):
+            continue
+        for j in range(i + 1, len(lines)):
+            if lines[j].startswith(">>>>>>> "):
+                if any(l == "=======" for l in lines[i + 1:j]):
+                    return True
+                break
+    return False
+
+
+def test_docs_tree_has_no_git_conflict_markers():
+    """docs/ 会被发布成站点文章，Git 冲突标记绝不能留在里面。
+
+    冲突标记是**工作目录的残留**：合并没解干净就提交了，标记跟着进
+    仓库，再被 sync-hexo.py 原样发布到线上——读者看到的是一段
+    ``<<<<<<< HEAD`` 和两份重复的代码。
+
+    真有一篇：``docs/source-tracks/linux/L3-kernel-internals/`` 下那篇
+    指北，两处冲突块从一次旧合并起就一直留在文件里，别的赛道都没有。
+
+    只查 ``docs/``——``source/_posts/`` 是 sync-hexo.py 生成出来的产物、
+    被 gitignore 掉了，守卫断言的必须是**入库的事实**。
+    """
+    offenders = [p.relative_to(REPO_ROOT).as_posix()
+                 for p in sorted(DOCS_ROOT.rglob("*.md"))
+                 if has_git_conflict_block(
+                     p.read_text(encoding="utf-8", errors="replace"))]
+    assert not offenders, f"docs/ 下有文件留着 Git 冲突标记: {offenders}"
+
+
 def _naive_changed_paths(sha: str, *, extra_env: dict[str, str] | None = None) -> list[str]:
     """The pre-fix way of reading a commit's paths: no ``-z``.
 
