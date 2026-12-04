@@ -19,7 +19,9 @@
    **代码块不算链接**：围栏代码块与行内代码里的 markdown 不会被渲染成
    `<a>`，扫它们只会报假阳性（见 `blank_code()`）。
 2. **产物侧**：`public/**/*.html` 里所有站内 `href`，看它指向的页面在
-   `public/` 里到底存不存在（死链）。
+   `public/` 里到底存不存在（死链）。断链再分两堆：**母稿里还在用**的
+   （要修的缺陷）与**母稿里已无出处**的（产物多半是上一版，见
+   `classify_broken()`）。
 
 用法：
 
@@ -59,6 +61,9 @@ EXTERNAL_SCHEMES = (
 
 #: 围栏代码块的起止标记（``` 或 ~~~）。
 FENCE_MARKERS = ("```", "~~~")
+
+#: 母稿链接键的缓存（扫一遍母稿要读 800 多个文件，别重复扫）。
+_DOCS_LINK_KEYS = None
 
 
 def is_external(target: str) -> bool:
@@ -192,17 +197,130 @@ def check_docs():
     return {"total": total, "external": external, "broken": broken}
 
 
-def _newest_mtime(root: str) -> float:
-    """一棵目录树里最新的文件修改时间（没有就返回 0）。"""
-    newest = 0.0
-    for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames if not d.startswith(".")]
-        for name in filenames:
-            try:
-                newest = max(newest, os.path.getmtime(os.path.join(dirpath, name)))
-            except OSError:
+def _link_key(raw: str) -> str:
+    """一条链接的「末两段」键 —— 用来把产物里的地址和母稿里的写法对上。
+
+    产物里是绝对地址（`/learning/dataplane/_index/`），母稿里是相对路径
+    （`../../../dataplane/_index.md`）—— 中间段数对不上，只有末两段是稳的
+    （阶段 + 文件名）。`index.md` 在产物里不出现（目录 URL 自带），要去掉。
+    """
+    target = decode(raw.split("#", 1)[0].split("?", 1)[0]).strip()
+    if not target:
+        return ""
+    target = target.rstrip("/")
+    if target.endswith(".md"):
+        target = target[:-3]
+    segs = [s for s in target.split("/") if s and s not in (".", "..")]
+    if not segs:
+        return ""
+    if segs[-1] == "index":
+        segs.pop()
+    if not segs:
+        return ""
+    return "/".join(segs[-2:])
+
+
+def _docs_link_key(raw: str, post_dir: str) -> str:
+    """母稿里一条链接的键 —— 尽量按**解析后的文档路径**算，段数才和产物对得上。
+
+    解析得出来就用解析结果（`source-tracks/llm-dev/L1-.../local-dev-setup/index.md`
+    → 键 `L1-.../local-dev-setup`）；解析不出来（目标压根不存在）就退回
+    原始写法（`../不存在的页面.md` → 键 `不存在的页面`）。
+    """
+    target = decode(raw.split("#", 1)[0].split("?", 1)[0]).strip()
+    if not target:
+        return ""
+    if not target.startswith("/"):
+        candidate = os.path.normpath(os.path.join(DOCS, post_dir, target))
+        if candidate.startswith(DOCS) and os.path.isfile(candidate):
+            rel = os.path.relpath(candidate, DOCS).replace(os.sep, "/")
+            segs = rel.split("/")
+            if segs[-1].endswith(".md"):
+                segs[-1] = segs[-1][:-3]
+            if segs[-1] == "index":
+                segs.pop()
+            if segs:
+                return "/".join(segs[-2:])
+    return _link_key(raw)
+
+
+def _docs_link_keys():
+    """母稿里所有链接目标的键 —— 判断「产物里这条链接是不是当前母稿还在用的」的依据。
+
+    扫的就是母稿**当前**的写法（不是 source/ 里的编译结果），所以母稿改了、
+    产物没重跑这件事，尺子看得出来。
+
+    按**末段**建索引：键匹配是段后缀匹配，末段必然相同。
+    """
+    global _DOCS_LINK_KEYS
+    if _DOCS_LINK_KEYS is not None:
+        return _DOCS_LINK_KEYS
+    index = {}
+    for root, dirs, files in os.walk(DOCS):
+        dirs[:] = [d for d in dirs if not d.startswith(".")]
+        for name in sorted(files):
+            if not name.endswith(".md"):
                 continue
-    return newest
+            # `_index.md` 不发布成页面（它只用来往下推分类链），它里面的链接
+            # 不会出现在产物里 —— 拿它当依据会把「产物过期」判错。
+            if name.startswith("_"):
+                continue
+            path = os.path.join(root, name)
+            text = open(path, encoding="utf-8", errors="replace").read()
+            body = blank_code(re.sub(r"^---\n[\s\S]*?\n---\n", "", text))
+            post_dir = os.path.dirname(os.path.relpath(path, DOCS))
+            for m in LINK_RE.finditer(body):
+                raw = m.group(2)
+                if is_external(raw):
+                    continue
+                key = _docs_link_key(raw, post_dir)
+                if key:
+                    index.setdefault(key.split("/")[-1], set()).add(key)
+    _DOCS_LINK_KEYS = index
+    return index
+
+
+def _key_matches(key: str, candidates) -> bool:
+    """这个键是不是在候选键里。
+
+    段后缀匹配：母稿里写的是相对路径（段数少），产物里是绝对地址
+    （前面多出日期、赛道几段）。末两段通常就对得上，只剩一段时
+    （文件名直接挂在目录下的那种）靠后缀匹配兜住。
+    """
+    if not key:
+        return False
+    segs = key.split("/")
+    for candidate in candidates:
+        csegs = candidate.split("/")
+        if len(segs) <= len(csegs):
+            if csegs[-len(segs):] == segs:
+                return True
+        elif segs[-len(csegs):] == csegs:
+            return True
+    return False
+
+
+def classify_broken(broken, known_index):
+    """把产物侧的断链分成两堆。
+
+    - **真断链**：当前母稿里还在用这个目标 —— 母稿写的那个地址在产物里
+      落不到页面上。这是要修的缺陷（例如母稿链到 `_index.md`，而 `_index.md`
+      根本不发布，产物里就是 404）。
+    - **疑似上一版产物**：当前母稿里**找不到出处** —— 母稿早就改掉了，
+      产物还是旧的。2026-12-04 吃过这个亏：docs 里的死链已经修好，
+      本机没跑 `npm run sync` + `npm run build`，尺子把陈年老账当现行缺陷报了。
+
+    判据是**内容**不是时间戳 —— 文件被 `touch` 过、内容没变，不该算过期。
+    """
+    genuine, stale = [], []
+    for item in broken:
+        key = _link_key(item.get("url") or item.get("target", ""))
+        candidates = known_index.get(key.split("/")[-1], ()) if key else ()
+        if _key_matches(key, candidates):
+            genuine.append(item)
+        else:
+            stale.append(item)
+    return genuine, stale
 
 
 def _public_pages():
@@ -224,12 +342,7 @@ def check_public():
     """产物侧：href 指向的页面在 public/ 里存不存在。"""
     pages = _public_pages()
     if not pages:
-        return {"total": 0, "broken": [], "stale": False}
-    # 产物比母稿旧 —— 扫出来的是**上一版**的死链，不是现在的。
-    # 2026-12-04 就吃过这个亏：docs 里的死链早就修好了，只是本机没跑
-    # `npm run sync` + `hexo generate`，public/ 里还是旧页面，
-    # 于是尺子报出 5 条「断链」，全是陈年老账。
-    stale = _newest_mtime(DOCS) > _newest_mtime(PUBLIC)
+        return {"total": 0, "broken": [], "stale_links": [], "stale": False}
     broken = []
     total = 0
     for root, dirs, files in os.walk(PUBLIC):
@@ -271,7 +384,14 @@ def check_public():
                     "target": href,
                     "url": url,
                 })
-    return {"total": total, "broken": broken, "stale": stale}
+    # 断链分两堆：母稿里还在用的（要修）与母稿里已无出处的（产物多半是上一版）。
+    genuine, stale_links = classify_broken(broken, _docs_link_keys())
+    return {
+        "total": total,
+        "broken": genuine,
+        "stale_links": stale_links,
+        "stale": bool(stale_links),
+    }
 
 
 def main():
@@ -296,21 +416,32 @@ def main():
     if not args.docs_only:
         pub = check_public()
         result["public"] = pub
-        print(f"产物侧：站内 href {pub['total']} 条，断链 {len(pub['broken'])} 条")
-        if pub.get("stale"):
-            print("  ⚠ public/ 比 docs/ 旧 —— 扫的是**上一版**产物。"
-                  "先跑 `npm run sync && npx hexo generate` 再看这条结论。")
+        stale_links = pub.get("stale_links") or []
+        print(f"产物侧：站内 href {pub['total']} 条，"
+              f"断链 {len(pub['broken']) + len(stale_links)} 条")
         for item in pub["broken"][: args.max]:
             print(f"  {item['source']}  ->  {item['target']}  ({item['url']})")
         if len(pub["broken"]) > args.max:
             print(f"  …… 还有 {len(pub['broken']) - args.max} 条")
+        if stale_links:
+            print(f"  ⚠ 其中 {len(stale_links)} 条在当前母稿里**找不到出处** —— "
+                  "产物多半是**上一版**。先跑 `npm run sync && npm run build` 再看这批。")
+            for item in stale_links[: args.max]:
+                print(f"    {item['source']}  ->  {item['target']}  ({item['url']})")
+            if len(stale_links) > args.max:
+                print(f"    …… 还有 {len(stale_links) - args.max} 条")
 
     if args.json:
         with open(args.json, "w", encoding="utf-8") as fh:
             json.dump(result, fh, ensure_ascii=False, indent=2)
         print(f"结果写到 {args.json}")
 
-    broken_total = sum(len(v.get("broken", [])) for v in result.values())
+    # 疑似上一版的那些也计入退出码 —— 它们在当前产物里确实是断链，
+    # CI 里产物总是新构建的，那就不可能属于「上一版」，报出来是对的。
+    broken_total = sum(
+        len(v.get("broken", [])) + len(v.get("stale_links", []))
+        for v in result.values()
+    )
     return 1 if broken_total else 0
 
 
