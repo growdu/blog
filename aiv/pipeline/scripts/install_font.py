@@ -123,22 +123,41 @@ def _wait_until_resolved() -> int:
 
 
 def check() -> int:
-    """字体装没装、cairo 认不认。"""
+    """字体装没装、cairo 认不认。
+
+    **内容也要对**：文件在但内容不是仓库里那一份，等于没装——
+    cairo 按族名解析，解析到的是装在系统里的那份，内容不对，
+    跨机版式就对不上，而画面照样生成、没有任何报错。
+    2026-12-04 实测：机器上装的是另一版子集，`--check` 却报
+    「OK 内置字体已就位」，像素基准因此红了一片。
+    """
     directory = target_dir()
     resolved = fonts.font_family()
 
     print(f"字体文件    {', '.join(str(p) for p in FONT_SOURCES)}")
     print(f"安装目标    {directory}")
+    mismatched: list[Path] = []
     for source in FONT_SOURCES:
         target = directory / source.name
         installed = target.is_file()
         same = installed and sha256_of(target) == sha256_of(source)
+        if installed and not same:
+            mismatched.append(target)
         print(f"  {source.name:<28} 已安装 {'是' if installed else '否'}"
               f"{'（sha256 一致）' if same else ''}")
     print(f"cairo 解析  {'认得' if fonts.family_resolves(fonts.BUNDLED_FAMILY) else '认不得'}"
           f"「{fonts.BUNDLED_FAMILY}」")
     print(f"粗体        {'认得（真的 Bold 字形）' if fonts.bold_face_resolves() else '认不得——会合成粗体'}")
     print(f"当前在用    {resolved}")
+
+    if mismatched:
+        print("装在系统里的字体**内容与仓库内置的那份不同**——")
+        for target in mismatched:
+            print(f"  {target}")
+        print("cairo 按族名解析，用的是装在系统里的那份。"
+              "跨机的版式要对得上，就得装同一份文件：")
+        print(f"  python3 {Path(__file__).name}")
+        return 1
 
     if fonts.family_resolves(fonts.BUNDLED_FAMILY) and fonts.bold_face_resolves():
         print("OK 内置字体已就位")
