@@ -90,7 +90,18 @@ python3 tools/check-content-contract.py    # 校验全部内容单元
 python3 tools/check-content-contract.py docs/   # 直接校验母稿
 ```
 
-退出码：**0 = 无违规；1 = 有违规（CI 失败）；2 = 用法或环境错**（例如没先跑 sync，目录不存在）。改完文章必跑——这是内容层唯一的闸门。
+退出码：**0 = 无违规；1 = 有违规（CI 失败）；2 = 用法或环境错**（例如没先跑 sync，目录不存在）。改完文章必跑——内容契约这一层只有这一道闸门。
+
+### 3.2.1 链接闸门
+
+```bash
+python3 tools/check-internal-links.py --docs-only   # 只查母稿侧
+python3 tools/check-internal-links.py               # 两边都查（产物侧要先 npm run build）
+```
+
+母稿侧断一条就退出码 1，`tests/test_internal_links.py` 也会红（它把「母稿侧零断链」钉住了）。
+产物侧扫的是 `public/` —— **它比 `docs/` 旧的时候结论不作数**（尺子会先提醒你重跑 `npm run sync && npm run build`），别拿上一版产物的死链当现行缺陷。
+尺子只认**渲染出来的链接**：代码块与行内代码里的 markdown 不是链接（`blank_code()` 会抹掉它们），别把它们当死链。
 
 ### 3.3 内容结构的两根轴
 

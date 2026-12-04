@@ -16,6 +16,8 @@
    `_resolve_link_target()` 同一套规则解析，解析不到就报出来（附「往上一级
    目录再试一次」的兄弟兜底 —— 那是作者写 `./x/` 想指同级 bundle 时的常见笔误，
    编译期会自愈，所以自愈过的**不算断**）。
+   **代码块不算链接**：围栏代码块与行内代码里的 markdown 不会被渲染成
+   `<a>`，扫它们只会报假阳性（见 `blank_code()`）。
 2. **产物侧**：`public/**/*.html` 里所有站内 `href`，看它指向的页面在
    `public/` 里到底存不存在（死链）。
 
@@ -54,6 +56,9 @@ EXTERNAL_SCHEMES = (
     "http://", "https://", "data:", "mailto:", "tel:", "ftp://",
     "javascript:", "about:", "//", "#",
 )
+
+#: 围栏代码块的起止标记（``` 或 ~~~）。
+FENCE_MARKERS = ("```", "~~~")
 
 
 def is_external(target: str) -> bool:
@@ -95,6 +100,36 @@ def resolves(abs_target: str) -> bool:
     return False
 
 
+def blank_code(body: str) -> str:
+    """把代码块与行内代码抹成空白，**行数不变**。
+
+    为什么要有这一步：代码块里的 markdown **不会**被渲染成链接 ——
+    `f'![]({image_url})'`（pandoc 过滤器那篇）、`[$Partition.[x](order_date) = 3]`
+    （SQL Server 执行计划那篇）、`DatumGetPointer(...)`（syscache 那篇）都是
+    代码，不是链接。以前这把尺子把代码当链接扫，于是每次都报三条**假阳性**，
+    真断链反倒被淹在里面。
+
+    抹成空白而不是删掉 —— 行号要对得上，报错时指得出是哪一行。
+    """
+    out = []
+    fence = None
+    for line in body.split("\n"):
+        stripped = line.lstrip()
+        if fence is None:
+            opened = next((m for m in FENCE_MARKERS if stripped.startswith(m)), None)
+            if opened is not None:
+                fence = opened
+                out.append("")
+                continue
+            # 行内代码：`xxx` 换成等长空白（同一行内，不影响行号）
+            out.append(re.sub(r"`[^`]*`", lambda m: " " * len(m.group(0)), line))
+        else:
+            out.append("")
+            if stripped.startswith(fence):
+                fence = None
+    return "\n".join(out)
+
+
 def _candidate_targets(post_dir: str, raw: str):
     """一条相对链接可能落到哪几个绝对路径上（按优先级）。
 
@@ -129,6 +164,8 @@ def check_docs():
             rel = os.path.relpath(path, DOCS)
             text = open(path, encoding="utf-8", errors="replace").read()
             body = re.sub(r"^---\n[\s\S]*?\n---\n", "", text)
+            # 代码块里的 markdown 不是链接 —— 抹掉再扫（行数不变）。
+            body = blank_code(body)
             post_dir = os.path.dirname(rel)
             for m in LINK_RE.finditer(body):
                 raw = m.group(2)
@@ -155,6 +192,19 @@ def check_docs():
     return {"total": total, "external": external, "broken": broken}
 
 
+def _newest_mtime(root: str) -> float:
+    """一棵目录树里最新的文件修改时间（没有就返回 0）。"""
+    newest = 0.0
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if not d.startswith(".")]
+        for name in filenames:
+            try:
+                newest = max(newest, os.path.getmtime(os.path.join(dirpath, name)))
+            except OSError:
+                continue
+    return newest
+
+
 def _public_pages():
     """产物里存在哪些页面（URL 形式，无扩展名、带尾斜杠）。"""
     pages = set()
@@ -174,7 +224,12 @@ def check_public():
     """产物侧：href 指向的页面在 public/ 里存不存在。"""
     pages = _public_pages()
     if not pages:
-        return {"total": 0, "broken": []}
+        return {"total": 0, "broken": [], "stale": False}
+    # 产物比母稿旧 —— 扫出来的是**上一版**的死链，不是现在的。
+    # 2026-12-04 就吃过这个亏：docs 里的死链早就修好了，只是本机没跑
+    # `npm run sync` + `hexo generate`，public/ 里还是旧页面，
+    # 于是尺子报出 5 条「断链」，全是陈年老账。
+    stale = _newest_mtime(DOCS) > _newest_mtime(PUBLIC)
     broken = []
     total = 0
     for root, dirs, files in os.walk(PUBLIC):
@@ -216,7 +271,7 @@ def check_public():
                     "target": href,
                     "url": url,
                 })
-    return {"total": total, "broken": broken}
+    return {"total": total, "broken": broken, "stale": stale}
 
 
 def main():
@@ -242,6 +297,9 @@ def main():
         pub = check_public()
         result["public"] = pub
         print(f"产物侧：站内 href {pub['total']} 条，断链 {len(pub['broken'])} 条")
+        if pub.get("stale"):
+            print("  ⚠ public/ 比 docs/ 旧 —— 扫的是**上一版**产物。"
+                  "先跑 `npm run sync && npx hexo generate` 再看这条结论。")
         for item in pub["broken"][: args.max]:
             print(f"  {item['source']}  ->  {item['target']}  ({item['url']})")
         if len(pub["broken"]) > args.max:
