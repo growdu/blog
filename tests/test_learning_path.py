@@ -359,7 +359,10 @@ def test_the_rules_only_use_matchers_the_tool_implements(rules):
     """A rule key the matcher doesn't know about is a rule that never
     fires -- it looks like coverage but isn't."""
     known = {"path_prefix", "path_regex", "path_exact", "category", "tag",
-             "title_contains", "any", "all", "catch_all"}
+             "title_contains", "any", "all", "catch_all",
+             # `tier` / `source` 不是匹配器，是**角色标注**：它们跟着
+             # 一条命中的规则走，声明「命中它的文章是素材层、来源是什么」。
+             "tier", "source"}
     unknown = []
 
     def walk(rules_, where):
@@ -977,3 +980,49 @@ def test_the_spine_chain_is_continuous(tool, rules, classified):
                     assert rels.index(nxt) > i, (
                         "主线 {} 的后继 {} 排在它前面 —— 主线不是有序的"
                         .format(p["rel"], nxt))
+
+
+def test_every_leaf_has_exactly_one_role(tool, rules, classified):
+    """叶子只有三种角色：主线 / 专题 / 素材，每篇恰好一个。
+
+    「关系梳理清楚」的落点就在这儿：一篇文章要么在主线上（有前驱
+    与后继），要么是独立深潜的专题，要么是内部设计稿 / 分支解读 /
+    选型对比这类素材。角色不定的文章，读者不知道该怎么读它。
+    """
+    tracks, _ = classified
+    roles = ("spine", "topic", "material")
+    for track in tracks:
+        for stage in track["stages"]:
+            for node in [stage] + list(stage.get("children") or []):
+                for p in node.get("posts") or []:
+                    assert p.get("tier") in roles, (
+                        "{} 的角色是 {!r}，不是三种之一".format(
+                            p["rel"], p.get("tier")))
+
+
+def test_the_spine_articles_are_all_marked_as_spine(tool, rules, classified):
+    """主线上的文章，角色必须是「主线」。
+
+    主线是靠 ``spine`` 声明的；角色标记漏了的话，「主线章节」那一节
+    里会出现没有角色的条目，渲染时会被当成专题排到「延伸阅读」去 ——
+    顺序就乱了。
+    """
+    tracks, _ = classified
+    pg = next(t for t in tracks if t["id"] == "postgresql")
+    spine_rels = {p["rel"] for p in pg["spine_posts"]}
+    assert spine_rels, "postgresql 没有主线文章"
+
+    roles = {}
+    for stage in pg["stages"]:
+        for node in [stage] + list(stage.get("children") or []):
+            for p in node.get("posts") or []:
+                roles[p["rel"]] = p.get("tier")
+
+    wrong = [r for r in spine_rels if roles.get(r) != "spine"]
+    assert not wrong, (
+        "这些主线文章的角色不是「主线」：{}".format(wrong))
+    # 反过来：标成主线的，必须真的在主线上
+    stray = [r for r, role in roles.items()
+             if role == "spine" and r not in spine_rels]
+    assert not stray, (
+        "这些文章标成了「主线」却不在主线链上：{}".format(stray))

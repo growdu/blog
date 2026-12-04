@@ -499,6 +499,85 @@
             {
               "path_exact": "source-tracks/postgresql/L01-main/learning-path/02-process-architecture"
             }
+          ],
+          "children": [
+            {
+              "id": "L01.1",
+              "title": "编译与调试",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/code-server调试postgresql"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/learning-path/01-build-and-codebase"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/meson-pg"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/pg_complie_and_run"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/postgresql源码编译"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/使用meson编译pg"
+                }
+              ],
+              "spine": [
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/learning-path/01-build-and-codebase"
+                }
+              ]
+            },
+            {
+              "id": "L01.2",
+              "title": "进程启动与生命周期",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/initdb"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/learning-path/02-process-architecture"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/part1"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/pg_ctl"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/postgresql启动流程"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/postgresql基操"
+                }
+              ],
+              "spine": [
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/learning-path/02-process-architecture"
+                }
+              ]
+            },
+            {
+              "id": "L01.3",
+              "title": "代码结构与客户端",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/Postgres中postmaster代码解析(--boot和--single)"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/pgsql_main_structure"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/postgresql-libpq-mechanism"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/postgresql-module-architecture"
+                }
+              ],
+              "spine": []
+            }
           ]
         },
         {
@@ -511,7 +590,38 @@
               "path_prefix": "source-tracks/postgresql/L02-postmaster/"
             }
           ],
-          "spine": []
+          "spine": [],
+          "children": [
+            {
+              "id": "L02.1",
+              "title": "后台进程家族",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L02-postmaster/postgresql-background-worker"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L02-postmaster/BgWriter"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L02-postmaster/WalWriter"
+                }
+              ],
+              "spine": []
+            },
+            {
+              "id": "L02.2",
+              "title": "检查点",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L02-postmaster/Checkpoint"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L02-postmaster/checkpoint机制浅析"
+                }
+              ],
+              "spine": []
+            }
+          ]
         },
         {
           "id": "L03",
@@ -530,6 +640,73 @@
             {
               "path_exact": "source-tracks/postgresql/L03-storage/learning-path/05-buffer-manager"
             }
+          ],
+          "children": [
+            {
+              "id": "L03.1",
+              "title": "缓冲池与页",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L03-storage/PosgreSQL FSM文件解析 – 蛋挞"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L03-storage/file/pgsql_page"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L03-storage/learning-path/05-buffer-manager"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L03-storage/干货  PostgreSQL数据表文件底层结构布局分析 - 知乎"
+                }
+              ],
+              "spine": [
+                {
+                  "path_exact": "source-tracks/postgresql/L03-storage/learning-path/05-buffer-manager"
+                }
+              ]
+            },
+            {
+              "id": "L03.2",
+              "title": "共享内存与 IPC",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L03-storage/linux-shared-memory"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L03-storage/mm/pgsql内存管理"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L03-storage/pg共享内存"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L03-storage/postgresql-memory-management"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L03-storage/postgresql-shared-memory"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L03-storage/postgresql-latch-mechanism"
+                }
+              ],
+              "spine": []
+            },
+            {
+              "id": "L03.3",
+              "title": "存储抽象与文件",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L03-storage/learning-path/04-storage-abstraction"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L03-storage/pgsql_storage"
+                }
+              ],
+              "spine": [
+                {
+                  "path_exact": "source-tracks/postgresql/L03-storage/learning-path/04-storage-abstraction"
+                }
+              ]
+            }
           ]
         },
         {
@@ -545,6 +722,44 @@
           "spine": [
             {
               "path_exact": "source-tracks/postgresql/L04-access-heap/learning-path/06-heap-and-mvcc"
+            }
+          ],
+          "children": [
+            {
+              "id": "L04.1",
+              "title": "堆表读写",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L04-access-heap/PostgreSQL的insert语句执行过程分析 - 墨天轮"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L04-access-heap/insert_data"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L04-access-heap/postgresql-read-a-row-deep-dive"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L04-access-heap/learning-path/06-heap-and-mvcc"
+                }
+              ],
+              "spine": [
+                {
+                  "path_exact": "source-tracks/postgresql/L04-access-heap/learning-path/06-heap-and-mvcc"
+                }
+              ]
+            },
+            {
+              "id": "L04.2",
+              "title": "TOAST 与触发器",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L04-access-heap/postgresql-toast-deep-dive"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L04-access-heap/Postgresql触发器详解"
+                }
+              ],
+              "spine": []
             }
           ]
         },
@@ -562,11 +777,64 @@
             },
             {
               "path_exact": "video/csn-total-ordering"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L05-access-transam/opengauss-csn-total-ordering",
+              "tier": "material",
+              "source": "分支源码解读"
             }
           ],
           "spine": [
             {
               "path_exact": "source-tracks/postgresql/L05-access-transam/learning-path/08-locks-and-concurrency"
+            }
+          ],
+          "children": [
+            {
+              "id": "L05.1",
+              "title": "MVCC 与可见性",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L05-access-transam/postgresql-mvcc"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L05-access-transam/postgresql-running-xacts-snapshot"
+                }
+              ],
+              "spine": []
+            },
+            {
+              "id": "L05.2",
+              "title": "锁机制",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L05-access-transam/learning-path/08-locks-and-concurrency"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L05-access-transam/postgresql-row-lock-deep-dive"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L05-access-transam/postgresql-row-lock"
+                }
+              ],
+              "spine": [
+                {
+                  "path_exact": "source-tracks/postgresql/L05-access-transam/learning-path/08-locks-and-concurrency"
+                }
+              ]
+            },
+            {
+              "id": "L05.3",
+              "title": "事务生命周期",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L05-access-transam/postgresql-transaction-lifecycle"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L05-access-transam/opengauss-csn-total-ordering"
+                }
+              ],
+              "spine": []
             }
           ]
         },
@@ -587,7 +855,8 @@
             {
               "path_exact": "source-tracks/postgresql/L06-access-index/learning-path/10-advanced-topics"
             }
-          ]
+          ],
+          "children": []
         },
         {
           "id": "L07",
@@ -599,7 +868,8 @@
               "path_prefix": "source-tracks/postgresql/L07-access-nbtree/"
             }
           ],
-          "spine": []
+          "spine": [],
+          "children": []
         },
         {
           "id": "L08",
@@ -611,7 +881,57 @@
               "path_prefix": "source-tracks/postgresql/L08-catalog/"
             }
           ],
-          "spine": []
+          "spine": [],
+          "children": [
+            {
+              "id": "L08.1",
+              "title": "系统目录与存储",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L08-catalog/postgresql-catalog-snapshot-deep-dive"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L08-catalog/postgresql-catalog-storage"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L08-catalog/postgresql-read-catalog-table"
+                }
+              ],
+              "spine": []
+            },
+            {
+              "id": "L08.2",
+              "title": "缓存与搜索路径",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L08-catalog/postgresql-schema-search-path"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L08-catalog/命名空间"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L08-catalog/多数据库模式命名空间问题"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L08-catalog/postgresql-syscache-deep-dive"
+                }
+              ],
+              "spine": []
+            },
+            {
+              "id": "L08.3",
+              "title": "复制与分区目录",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L08-catalog/postgresql-logical-replication-publish-via-partition-root"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L08-catalog/postgresql-logical-replication-tables-lifecycle"
+                }
+              ],
+              "spine": []
+            }
+          ]
         },
         {
           "id": "L09",
@@ -633,6 +953,57 @@
             {
               "path_exact": "source-tracks/postgresql/L09-xlog/learning-path/11-crash-recovery"
             }
+          ],
+          "children": [
+            {
+              "id": "L09.1",
+              "title": "WAL 写入与记录",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L09-xlog/full_page_writes"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L09-xlog/learning-path/09-wal-and-recovery"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L09-xlog/pg_checksum"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L09-xlog/postgresql-wal-record-types"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L09-xlog/wal机制浅析"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L09-xlog/xlog"
+                }
+              ],
+              "spine": [
+                {
+                  "path_exact": "source-tracks/postgresql/L09-xlog/learning-path/09-wal-and-recovery"
+                }
+              ]
+            },
+            {
+              "id": "L09.2",
+              "title": "崩溃恢复与时间线",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L09-xlog/PostgreSQL 时间线解析"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L09-xlog/learning-path/11-crash-recovery"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L09-xlog/数据库崩溃恢复"
+                }
+              ],
+              "spine": [
+                {
+                  "path_exact": "source-tracks/postgresql/L09-xlog/learning-path/11-crash-recovery"
+                }
+              ]
+            }
           ]
         },
         {
@@ -649,7 +1020,8 @@
             {
               "path_exact": "source-tracks/postgresql/L10-executor/learning-path/03-query-pipeline"
             }
-          ]
+          ],
+          "children": []
         },
         {
           "id": "L11",
@@ -661,7 +1033,8 @@
               "path_prefix": "source-tracks/postgresql/L11-optimizer/"
             }
           ],
-          "spine": []
+          "spine": [],
+          "children": []
         },
         {
           "id": "L12",
@@ -673,7 +1046,8 @@
               "path_prefix": "source-tracks/postgresql/L12-commands/"
             }
           ],
-          "spine": []
+          "spine": [],
+          "children": []
         },
         {
           "id": "L13",
@@ -689,6 +1063,96 @@
             {
               "path_exact": "source-tracks/postgresql/L13-replication-physical/learning-path/12-physical-replication"
             }
+          ],
+          "children": [
+            {
+              "id": "L13.1",
+              "title": "复制原理与协议",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/PostgreSQL 同步流复制原理和代码浅析-阿里云开发者社区"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/learning-path/12-physical-replication"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/pg_replication"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/postgresql——流复制和wal日志（八）"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/postgresql流复制同异步分析"
+                }
+              ],
+              "spine": [
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/learning-path/12-physical-replication"
+                }
+              ]
+            },
+            {
+              "id": "L13.2",
+              "title": "复制槽与 WAL 保留",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/PostgreSQL复制槽实操"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/pg_replication_keepalive"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/pg_slot"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/postgresql-create-replication-slot-deep-dive"
+                }
+              ],
+              "spine": []
+            },
+            {
+              "id": "L13.3",
+              "title": "高可用与运维",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/PostgreSQL数据库复制——后台一等公民进程WalReceiver&startup交互_postgressql walreceive线程_肥叔菌的博客-CSDN博客"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/PostgreSQL的后台进程walsender分析 - 关系型数据库 - 亿速云"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/Postgresql存储、索引及系统优化、主备切换"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/docker搭建Postgresql主备集群"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/pg_walreceiver"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/pg_walsender"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/pgsql_repmgr"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/postgresql startup处理 - postgresql内核分析 - SegmentFault 思否"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/repmgr_cluster"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/repmgr实现原理"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/详解完整恢复及基于时间点的恢复"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/postgresql-flame-graph"
+                }
+              ],
+              "spine": []
+            }
           ]
         },
         {
@@ -702,11 +1166,195 @@
             },
             {
               "path_exact": "video/pg-parallel-decode"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/opengauss-parallel-decoding-design",
+              "tier": "material",
+              "source": "分支源码解读"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/polardb逻辑解码源码解读",
+              "tier": "material",
+              "source": "分支源码解读"
             }
           ],
           "spine": [
             {
               "path_exact": "source-tracks/postgresql/L14-replication-logical/learning-path/13-logical-replication"
+            }
+          ],
+          "children": [
+            {
+              "id": "L14.1",
+              "title": "解码与输出插件",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/LogLogicalMessage详解"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/ai逻辑解码"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/pgoutput_change到HeapTupleSatisfiesVisibility调用栈分析"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-reorderbuffer-transaction"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-stream-publisher"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-reorder-buffer-code-analysis"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-reorderbuffer-c-function-reference"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-snapbuild-deep-dive"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-snapbuild-find-snapshot-deep-dive"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/逻辑解码"
+                }
+              ],
+              "spine": []
+            },
+            {
+              "id": "L14.2",
+              "title": "订阅端与并发 apply",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/pg-recvlogical-deep-dive"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-apply-leader-worker-code-analysis"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-lock-stream"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-worker-code-analysis"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-worker"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-apply-parallel-tuning"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-ddl-trigger-apply-worker"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-end-to-end-flow"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-end-to-end"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-lsn-flow"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-parallel-worker"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-worker-model"
+                }
+              ],
+              "spine": []
+            },
+            {
+              "id": "L14.3",
+              "title": "DDL 同步与流控",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/DDL"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/ddl同步架构"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/learning-path/13-logical-replication"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/logical_use"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/opengauss-parallel-decoding-design"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/pg15逻辑复制支持DDL"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/pglogical.so"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/pglogical支持DDL搭建教程"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/pglogical详解"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/polardb逻辑解码源码解读"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-add-guc"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-catalog-visibility"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-ddl-dml-ordering"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-docker-setup"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-monitoring"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-partitioned-insert-flow"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-spill-deep-dive"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-streaming-spill"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-throughput-benchmark"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-with-partitioned-tables"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql逻辑复制-DML"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/指定列同步对逻辑复制支持DDL的影响"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/逻辑复制支持ddl问题"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/逻辑复制源码分析"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/逻辑复制解惑"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/逻辑解码DDL-Replay框架设计"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/逻辑解码支持DDL"
+                }
+              ],
+              "spine": [
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/learning-path/13-logical-replication"
+                }
+              ]
             }
           ]
         },
@@ -724,9 +1372,204 @@
             },
             {
               "path_exact": "video/structured-ddl"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/ai_coding/ddl_design_improve",
+              "tier": "material",
+              "source": "内部设计稿"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/ai_coding/ddl写入wal日志的影响",
+              "tier": "material",
+              "source": "内部设计稿"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/ai_coding/ddl存储生命周期",
+              "tier": "material",
+              "source": "内部设计稿"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/ai_coding/新增逻辑复制同步系统表",
+              "tier": "material",
+              "source": "内部设计稿"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/ai_coding/逻辑复制支持DDLAI提示词",
+              "tier": "material",
+              "source": "内部设计稿"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/ai_coding/逻辑复制支持DDL概要设计",
+              "tier": "material",
+              "source": "内部设计稿"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/ai_coding/逻辑复制支持ddl ai配置流程",
+              "tier": "material",
+              "source": "内部设计稿"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/ai_coding/逻辑复制支持同步系统表概要设计",
+              "tier": "material",
+              "source": "内部设计稿"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/logical_parallel_apply/逻辑复制并行apply依赖冲突检测设计文档",
+              "tier": "material",
+              "source": "内部设计稿"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/logical_parallel_apply/逻辑复制并行apply接口文档",
+              "tier": "material",
+              "source": "内部设计稿"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/logical_parallel_apply/逻辑复制并行apply概要设计文档",
+              "tier": "material",
+              "source": "内部设计稿"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/pa_decode/概要设计说明书-v2",
+              "tier": "material",
+              "source": "内部设计稿"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/pa_decode/概要设计说明书",
+              "tier": "material",
+              "source": "内部设计稿"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/pa_decode/逻辑复制发布端现状",
+              "tier": "material",
+              "source": "内部设计稿"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/sqlserver/babelfish ddl已知限制",
+              "tier": "material",
+              "source": "内部设计稿"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/sqlserver/bbf创建分区表",
+              "tier": "material",
+              "source": "内部设计稿"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/sqlserver/sqlserver模式逻辑复制支持ddl",
+              "tier": "material",
+              "source": "内部设计稿"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/sqlserver/内核执行babelfish上下文需要考虑的问题",
+              "tier": "material",
+              "source": "内部设计稿"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/sqlserver/支持逻辑复制同步ddl适配sqlserver方案",
+              "tier": "material",
+              "source": "内部设计稿"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/sqlserver/逻辑复制同步ddl适配bbf面临的挑战",
+              "tier": "material",
+              "source": "内部设计稿"
             }
           ],
-          "spine": []
+          "spine": [],
+          "children": [
+            {
+              "id": "L15.1",
+              "title": "AI 驱动的 DDL 设计",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L15-replication-apply/ai_coding/ddl_design_improve"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L15-replication-apply/ai_coding/ddl写入wal日志的影响"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L15-replication-apply/ai_coding/ddl存储生命周期"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L15-replication-apply/ai_coding/新增逻辑复制同步系统表"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L15-replication-apply/ai_coding/逻辑复制支持DDLAI提示词"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L15-replication-apply/ai_coding/逻辑复制支持DDL概要设计"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L15-replication-apply/ai_coding/逻辑复制支持ddl ai配置流程"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L15-replication-apply/ai_coding/逻辑复制支持同步系统表概要设计"
+                }
+              ],
+              "spine": []
+            },
+            {
+              "id": "L15.2",
+              "title": "发布端与并行 apply 设计",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L15-replication-apply/logical_parallel_apply/逻辑复制并行apply依赖冲突检测设计文档"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L15-replication-apply/logical_parallel_apply/逻辑复制并行apply接口文档"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L15-replication-apply/logical_parallel_apply/逻辑复制并行apply概要设计文档"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L15-replication-apply/pa_decode/概要设计说明书-v2"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L15-replication-apply/pa_decode/概要设计说明书"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L15-replication-apply/pa_decode/逻辑复制发布端现状"
+                }
+              ],
+              "spine": []
+            },
+            {
+              "id": "L15.3",
+              "title": "SQL Server 适配与需求",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L15-replication-apply/sqlserver/babelfish ddl已知限制"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L15-replication-apply/sqlserver/bbf创建分区表"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L15-replication-apply/sqlserver/sqlserver模式逻辑复制支持ddl"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L15-replication-apply/sqlserver/内核执行babelfish上下文需要考虑的问题"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L15-replication-apply/sqlserver/支持逻辑复制同步ddl适配sqlserver方案"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L15-replication-apply/sqlserver/逻辑复制同步ddl适配bbf面临的挑战"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L15-replication-apply/支持ddl评审相关问题"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L15-replication-apply/逻辑复制性能测试"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L15-replication-apply/逻辑复制支持DDL需求分析"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L15-replication-apply/逻辑解码ddl replay支持sqlserver模式"
+                }
+              ],
+              "spine": []
+            }
+          ]
         },
         {
           "id": "L16",
@@ -738,7 +1581,44 @@
               "path_prefix": "source-tracks/postgresql/L16-utils/"
             }
           ],
-          "spine": []
+          "spine": [],
+          "children": [
+            {
+              "id": "L16.1",
+              "title": "内存与对象管理",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L16-utils/mm/pg_page"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L16-utils/pg源码对象管理"
+                }
+              ],
+              "spine": []
+            },
+            {
+              "id": "L16.2",
+              "title": "注入点与调试工具",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L16-utils/pg-challahscript-tips"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L16-utils/pg_io_调优"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L16-utils/postgresql-injection-points-test-framework"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L16-utils/postgresql-injection-points-test-unreachable"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L16-utils/postgresql-injection-points"
+                }
+              ],
+              "spine": []
+            }
+          ]
         },
         {
           "id": "L17",
@@ -750,7 +1630,53 @@
               "path_prefix": "source-tracks/postgresql/L17-extensions/"
             }
           ],
-          "spine": []
+          "spine": [],
+          "children": [
+            {
+              "id": "L17.1",
+              "title": "扩展机制",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L17-extensions/pgsql扩展"
+                }
+              ],
+              "spine": []
+            },
+            {
+              "id": "L17.2",
+              "title": "扩展深潜",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L17-extensions/pg-duckdb-deep-dive"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L17-extensions/pg-stat-statements-deep-dive"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L17-extensions/pgaudit-deep-dive"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L17-extensions/pgbackrest-deep-dive"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L17-extensions/pgcrypto-deep-dive"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L17-extensions/pgvector-deep-dive"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L17-extensions/postgis-deep-dive"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L17-extensions/timescaledb-columnstore-deep-dive"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L17-extensions/timescaledb-deep-dive"
+                }
+              ],
+              "spine": []
+            }
+          ]
         },
         {
           "id": "L18",
@@ -766,7 +1692,8 @@
             {
               "path_exact": "source-tracks/postgresql/L18-foreign/learning-path/14-column-store"
             }
-          ]
+          ],
+          "children": []
         },
         {
           "id": "L19",
@@ -778,7 +1705,8 @@
               "path_prefix": "source-tracks/postgresql/L19-perf/"
             }
           ],
-          "spine": []
+          "spine": [],
+          "children": []
         },
         {
           "id": "L20",
@@ -788,9 +1716,81 @@
           "match": [
             {
               "path_prefix": "source-tracks/postgresql/L20-ecosystem/"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L20-ecosystem/database-selection-dimensions",
+              "tier": "material",
+              "source": "选型对比"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L20-ecosystem/database-specialization-taxonomy",
+              "tier": "material",
+              "source": "选型对比"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L20-ecosystem/postgresql-for-everything",
+              "tier": "material",
+              "source": "选型对比"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L20-ecosystem/postgresql-history",
+              "tier": "material",
+              "source": "选型对比"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L20-ecosystem/pg-dont-do-this",
+              "tier": "material",
+              "source": "选型对比"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L20-ecosystem/polardb竞争力分析",
+              "tier": "material",
+              "source": "选型对比"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L20-ecosystem/postgresql-community-gems",
+              "tier": "material",
+              "source": "选型对比"
             }
           ],
-          "spine": []
+          "spine": [],
+          "children": [
+            {
+              "id": "L20.1",
+              "title": "竞品对比与选型",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L20-ecosystem/database-selection-dimensions"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L20-ecosystem/database-specialization-taxonomy"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L20-ecosystem/postgresql-for-everything"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L20-ecosystem/pg-dont-do-this"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L20-ecosystem/polardb竞争力分析"
+                }
+              ],
+              "spine": []
+            },
+            {
+              "id": "L20.2",
+              "title": "历史与生态",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L20-ecosystem/postgresql-history"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L20-ecosystem/postgresql-community-gems"
+                }
+              ],
+              "spine": []
+            }
+          ]
         }
       ],
       "spine": [

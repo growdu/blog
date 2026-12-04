@@ -65,6 +65,35 @@ VIDEO_UNITS = {
     "L15": ["video/parallel-apply", "video/structured-ddl"],
 }
 
+# 素材层：内部设计稿、分支/竞品源码解读、选型对比与历史。
+#
+# 判据是**路径**上的，不读正文 —— 读正文的话，同一篇换个文件名结论
+# 就变了，规则没法复算。三条：
+#   1. 落在内部设计稿目录里（ai_coding / logical_parallel_apply /
+#      pa_decode / sqlserver）；
+#   2. 文件名以分支名开头（opengauss / polardb）；
+#   3. 整个阶段都是选型对比（L20 ecosystem，非源码）。
+MATERIAL_DIR_RE = re.compile(
+    r"/(ai_coding|logical_parallel_apply|pa_decode|sqlserver)/")
+MATERIAL_NAME_RE = re.compile(r"/(opengauss|polardb)")
+MATERIAL_STAGES = {"L20"}
+
+
+def material_source(sid: str, rel: str) -> str | None:
+    """这一篇是不是素材层；是的话给出它的来源（规则可复算，见设计文档 §1.5）。
+
+    来源要标在页面上 —— 读者得知道这篇是内部设计稿还是某个分支的
+    源码解读，来源不同的东西不能混在一起读。
+    """
+    if sid in MATERIAL_STAGES:
+        return "选型对比"
+    if MATERIAL_DIR_RE.search("/" + rel):
+        return "内部设计稿"
+    if MATERIAL_NAME_RE.search("/" + rel):
+        return "分支源码解读"
+    return None
+
+
 # 主线 14 篇：**跨阶段**的一条链。顺序按主题依赖而非旧编号 ——
 # 旧的 03（查询管线）依赖存储层，所以在 04/05 之后；旧的 10（进阶特性）
 # 依赖前面几乎全部，放在索引阶段末尾。
@@ -140,14 +169,67 @@ def main() -> int:
     for rel in SPINE_CHAIN:
         by_stage.setdefault(stage_of[rel], []).append(rel)
 
+    # 子阶段：一级阶段下的逻辑分组，对应 PG 的二级源码目录。
+    # 划分写在 data/postgresql-substages.json（文章路径相对阶段目录），
+    # 这里把它翻译成规则表的 children。
+    substages = json.loads(
+        (REPO / "data/postgresql-substages.json").read_text(encoding="utf-8")
+    )["substages"]
+
+    def rel_of(rel: str) -> str:
+        """文章路径 → 规则表里的 rel（去扩展名、目录型去 /index）。"""
+        s = rel[:-3] if rel.endswith(".md") else rel
+        if s.endswith("/index"):
+            s = s[: -len("/index")]
+        return s
+
+    stage_of_article = {}
+    for sid, items in moves.items():
+        for old_rel, new_rel in items:
+            stage_of_article[new_rel.split("/", 1)[1]] = sid
+
+    # 素材层清单：按可复算的路径规则挑出来
+    material_of = {}
+    for sid, items in moves.items():
+        hits = []
+        for old_rel, new_rel in items:
+            rel = new_rel.split("/", 1)[1]
+            source = material_source(sid, rel)
+            if source:
+                hits.append((rel, source))
+        if hits:
+            material_of[sid] = hits
+
+    children_of = {}
+    for sid, subs in substages.items():
+        children = []
+        for sub in subs:
+            prefix = "source-tracks/postgresql/%s/" % dirs[sid]
+            rels = [prefix + rel_of(a) for a in sub["articles"]]
+            # 子阶段的主线：阶段级主线里落在这一子阶段的那些
+            sub_spine = [r for r in by_stage.get(sid, []) if r in rels]
+            children.append({
+                "id": sub["id"],
+                "title": sub["title"],
+                "match": [{"path_exact": r} for r in rels],
+                "spine": [{"path_exact": r} for r in sub_spine],
+            })
+        children_of[sid] = children
+
     pg["stages"] = [{
         "id": sid,
         "dir": dirs[sid],
         "title": table[sid]["title"],
         "goal": GOALS[sid],
         "match": ([{"path_prefix": "source-tracks/postgresql/%s/" % dirs[sid]}]
-                  + [{"path_exact": v} for v in VIDEO_UNITS.get(sid, [])]),
+                  + [{"path_exact": v} for v in VIDEO_UNITS.get(sid, [])]
+                  + [{"path_exact": "source-tracks/postgresql/%s/%s"
+                      % (dirs[sid], rel_of(a)),
+                      "tier": "material",
+                      "source": source}
+                     for a, source in material_of.get(sid, [])]),
         "spine": [{"path_exact": rel} for rel in by_stage.get(sid, [])],
+        "children": children_of.get(sid, []),
     } for sid in sorted(table)]
     pg["fallback_stage"] = sorted(table)[-1]
     rules_path.write_text(json.dumps(rules, ensure_ascii=False, indent=2),
@@ -161,6 +243,16 @@ def main() -> int:
         d.mkdir(parents=True, exist_ok=True)
         title = table[sid]["title"]
         goal = GOALS[sid]
+        children = children_of.get(sid, [])
+        if children:
+            # 篇数从文章清单数：子阶段的 match 是逐篇精确匹配
+            sub_block = "## 这一段分几块\n\n" + "\n".join(
+                "- **%s %s**（%d 篇）" % (c["id"], c["title"],
+                                          len(c.get("match") or []))
+                for c in children)
+            sub_block += "\n\n"
+        else:
+            sub_block = ""
         (d / "_index.md").write_text(
             "---\n"
             'title: "%s"\n'
@@ -175,8 +267,9 @@ def main() -> int:
             "%s\n\n"
             "> **本阶段的目标**：%s\n\n"
             "这一段对应 PostgreSQL 源码的 `%s` 模块。\n\n"
+            "%s"
             % (title, title, goal, title, title, title, goal, goal,
-               table[sid]["module"]),
+               table[sid]["module"], sub_block),
             encoding="utf-8")
     print("阶段目录页：%d 个" % len(table))
 

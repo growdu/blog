@@ -364,6 +364,40 @@ def match_any(rules: list[dict], post: dict) -> bool:
     return any(match_rule(r, post) for r in rules or [])
 
 
+#: 角色的优先级：主线 > 素材 > 专题。
+#:
+#: 分类是自顶向下跑的（阶段 → 子阶段），子阶段的规则会**再判一次**
+#: 角色。子阶段没有声明 tier 时不该把父阶段判出来的「素材」降回
+#: 「专题」—— 那就等于子阶段的规则把素材层的标记擦掉了。
+TIER_ORDER = {"topic": 0, "material": 1, "spine": 2}
+
+
+def merge_tier(old: str | None, new: str) -> str:
+    """两个角色声明合并成一个：取更「重」的那个。"""
+    if old is None:
+        return new
+    return old if TIER_ORDER.get(old, 0) >= TIER_ORDER.get(new, 0) else new
+
+
+def tier_of(rules: list[dict], post: dict) -> str:
+    """一篇文章的角色：**主线 / 专题 / 素材**。
+
+    叶子只有三种角色，这是「关系梳理清楚」的落点：
+
+    * **主线** —— 有序的连续阅读，有前驱与后继（由 ``spine`` 声明）；
+    * **专题** —— 独立深潜，可以单独读；
+    * **素材** —— 零散 / 短文 / 草稿 / 外部来源（内部设计稿、分支解读、
+      选型对比），不是给读者走的阅读路径。
+
+    规则里带的 ``tier`` 决定「素材」；主线由 ``spine`` 决定；剩下的
+    是专题。优先级：主线 > 素材 > 专题。
+    """
+    for r in rules or []:
+        if r.get("tier") and match_rule(r, post):
+            return r["tier"]
+    return "topic"
+
+
 # --- 分类 --------------------------------------------------------------------
 
 
@@ -410,6 +444,12 @@ def classify_stage(members: list[dict], spec_stage: dict,
         assigned.add(p["rel"])
     hit.sort(key=sort_key)
 
+    # 角色：主线 / 专题 / 素材。主线由 spine 决定，素材由规则上的
+    # ``tier`` 决定，剩下的就是专题。
+    stage_rules = spec_stage.get("match") or []
+    for p in hit:
+        p["tier"] = merge_tier(p.get("tier"), tier_of(stage_rules, p))
+
     stage = {
         "id": spec_stage["id"],
         "title": spec_stage["title"],
@@ -445,6 +485,8 @@ def classify_stage(members: list[dict], spec_stage: dict,
                     continue
                 if match_rule(rule, p):
                     spine_posts.append(p)
+    for p in spine_posts:
+        p["tier"] = "spine"
     stage["spine_posts"] = spine_posts
 
     # 显式的「后继」声明（2026-12-04）：`{"path_exact": "...", "next": "..."}`。
@@ -573,6 +615,59 @@ def classify(posts: list[dict], rules: dict) -> tuple[list[dict], list[dict]]:
 
 
 # --- 渲染 --------------------------------------------------------------------
+
+
+def _render_section(lines: list[str], node: dict, global_rels: list[str],
+                    global_by_rel: dict, global_prev: dict,
+                    global_next: dict) -> None:
+    """渲染一段的「主线章节」与「其它材料」。
+
+    ``node`` 是阶段或子阶段 —— 两者形状相同，所以同一段代码两处用。
+    """
+    spine = node.get("spine_posts") or []
+    extra = node.get("extra_posts")
+    if extra is None:                      # 老数据（没有 spine 的段）
+        extra = list(node.get("posts") or [])
+    if spine:
+        lines.append("#### 主线章节")
+        lines.append("")
+        lines.append("这一段按这个顺序读 —— 其余材料是查阅用的。")
+        lines.append("")
+        for p in spine:
+            cats = " / ".join(p["categories"][:2])
+            lines.append("- [%s](%s) — %s" % (
+                _md_escape(p["title"]), p["url"], cats))
+            nav = _spine_nav(p, global_rels, global_by_rel,
+                             global_prev, global_next)
+            if nav:
+                lines.append("  " + nav)
+        lines.append("")
+
+    # 叶子只有三种角色：**主线**（上面）、**专题**（独立深潜，
+    # 可以单独读）、**素材**（内部设计稿 / 分支解读 / 选型对比，
+    # 不是给读者走的阅读路径）。分开列，读者才知道该怎么读。
+    topics = [p for p in extra if p.get("tier", "topic") == "topic"]
+    materials = [p for p in extra if p.get("tier") == "material"]
+    if topics:
+        lines.append("#### 延伸阅读")
+        lines.append("")
+        for p in topics:
+            cats = " / ".join(p["categories"][:2])
+            lines.append("- [%s](%s) — %s" % (
+                _md_escape(p["title"]), p["url"], cats))
+        lines.append("")
+    if materials:
+        lines.append("#### 其它材料")
+        lines.append("")
+        lines.append("这一组是**素材**：内部设计稿、分支源码解读与选型对比。"
+                     "它们不是阅读路径的一部分，需要时查。")
+        lines.append("")
+        for p in materials:
+            cats = " / ".join(p["categories"][:2])
+            lines.append("- [%s](%s) — %s" % (
+                _md_escape(p["title"]), p["url"], cats))
+        lines.append("")
+    lines.append("")
 
 
 def _spine_nav(post: dict, rels: list[str], by_rel: dict, prev_map: dict,
@@ -854,6 +949,9 @@ def render_track(track: dict) -> str:
         "",
         "## 阶段一览",
         "",
+        "每个阶段下面还有子阶段 —— 一级阶段对应 PostgreSQL 源码的一级"
+        "模块，子阶段对应二级目录。",
+        "",
         "| 阶段 | 主题 | 文章数 | 读完这一阶段，你该能做到 |",
         "| --- | --- | ---: | --- |",
     ]
@@ -861,6 +959,20 @@ def render_track(track: dict) -> str:
         lines.append("| **%s** | %s | %d | %s |" % (
             s["id"], s["title"], len(s["posts"]), s["goal"]))
     lines.append("")
+
+    # 子阶段一览：多叉树的下一层，单独一张表 —— 一级阶段的表塞不下
+    # 二十个阶段的子阶段，挤在一张表里谁也看不清。
+    with_children = [s for s in track["stages"] if s.get("children")]
+    if with_children:
+        lines.append("## 子阶段一览")
+        lines.append("")
+        lines.append("| 阶段 | 子阶段 | 主题 | 文章数 |")
+        lines.append("| --- | --- | --- | ---: |")
+        for s in with_children:
+            for c in s["children"]:
+                lines.append("| %s | **%s** | %s | %d |" % (
+                    s["id"], c["id"], c["title"], len(c["posts"])))
+        lines.append("")
 
     # 全局主线链：跨阶段的有序文章表。段内渲染时靠它给出「上一篇 /
     # 下一篇」—— 主线 14 篇散在十几个阶段里，段内导航接不上。
@@ -889,31 +1001,30 @@ def render_track(track: dict) -> str:
         # 两节的条目形状也一样（`- [标题](地址) — 分类`）：守卫
         # ``tests/test_learning_path.py`` 是按这个形状数篇数的，
         # 形状一变，「每篇文章恰好出现一次」就数不出来了。
-        spine = s.get("spine_posts") or []
-        extra = s.get("extra_posts")
-        if extra is None:                      # 老数据（没有 spine 的段）
-            extra = list(s["posts"])
-        if spine:
-            lines.append("### 主线章节")
-            lines.append("")
-            lines.append("这一段按这个顺序读 —— 其余材料是查阅用的。")
-            lines.append("")
-            for p in spine:
-                cats = " / ".join(p["categories"][:2])
-                lines.append("- [%s](%s) — %s" % (
-                    _md_escape(p["title"]), p["url"], cats))
-                nav = _spine_nav(p, global_rels, global_by_rel,
-                                 global_prev, global_next)
-                if nav:
-                    lines.append("  " + nav)
-            lines.append("")
-            if extra:
+        # 子阶段（多叉树的下一层）。有子阶段时，主线章节与其它材料
+        # 按子阶段分区呈现 —— 阶段级的主线章节就不再单独渲染一遍，
+        # 那会让同一篇文章出现两次。
+        children = s.get("children") or []
+        if children:
+            for c in children:
+                lines.append("### %s · %s" % (c["id"], c["title"]))
+                lines.append("")
+                _render_section(lines, c, global_rels, global_by_rel,
+                                global_prev, global_next)
+            # 不属于任何子阶段的文章（如果有）
+            leftover = s.get("extra_posts") or []
+            if leftover:
                 lines.append("### 其它材料")
                 lines.append("")
-        for p in extra:
-            cats = " / ".join(p["categories"][:2])
-            lines.append("- [%s](%s) — %s" % (
-                _md_escape(p["title"]), p["url"], cats))
+                for p in leftover:
+                    lines.append("- [%s](%s) — %s" % (
+                        _md_escape(p["title"]), p["url"],
+                        " / ".join(p["categories"][:2])))
+                lines.append("")
+            lines.append("")
+            continue
+        _render_section(lines, s, global_rels, global_by_rel,
+                        global_prev, global_next)
         lines.append("")
 
     lines.append("---")

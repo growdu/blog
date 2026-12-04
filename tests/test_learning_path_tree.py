@@ -497,3 +497,88 @@ def test_every_review_record_sits_under_its_article_track():
         "这些审校记录不在原文所属赛道的目录下：\n"
         + "\n".join("  " + o for o in offenders)
     )
+
+
+def test_a_substage_never_receives_a_duplicate_article():
+    """一篇文章只能落进**一个**子阶段。
+
+    子阶段是逻辑分组：文章还在阶段目录里，只是被规则表再分一层。
+    同一篇落进两个子阶段，读者在两处都会看到它 —— 而两处的上下文
+    不同，读起来像两篇不同的文章。
+    """
+    rules = json.loads(RULES_FILE.read_text(encoding="utf-8"))
+    seen: dict[str, str] = {}
+    duplicates = []
+    for track in _all_tracks(rules):
+        for stage in track["stages"]:
+            for child in stage.get("children") or []:
+                for rule in child.get("match") or []:
+                    rel = rule.get("path_exact")
+                    if not rel:
+                        continue
+                    if rel in seen:
+                        duplicates.append(
+                            "{} 同时落在 {} 与 {}".format(
+                                rel, seen[rel], child["id"]))
+                    seen[rel] = child["id"]
+    assert not duplicates, (
+        "这些文章落进了不止一个子阶段：\n"
+        + "\n".join("  " + d for d in duplicates)
+    )
+
+
+def test_every_substage_article_belongs_to_its_parent_stage():
+    """子阶段的文章必须真的属于它的父阶段。
+
+    子阶段的规则是逐篇精确匹配（``path_exact``）—— 一个阶段目录下的
+    文章要分给不同子阶段，前缀没法用。于是就有了一个风险：某篇被
+    写进了子阶段，却压根不在这个阶段目录下。读的人会点进去发现
+    「这一篇不在这一段里」。
+    """
+    rules = json.loads(RULES_FILE.read_text(encoding="utf-8"))
+    offenders = []
+    for track in _all_tracks(rules):
+        for stage in track["stages"]:
+            prefixes = [rule["path_prefix"] for rule in stage.get("match", [])
+                        if "path_prefix" in rule]
+            if len(prefixes) != 1:
+                continue
+            prefix = prefixes[0]
+            for child in stage.get("children") or []:
+                for rule in child.get("match") or []:
+                    rel = rule.get("path_exact")
+                    if rel and not rel.startswith(prefix):
+                        offenders.append(
+                            "{} 的子阶段 {} 收了不属于它的 {}".format(
+                                stage["id"], child["id"], rel))
+    assert not offenders, (
+        "这些文章不在其子阶段所属的阶段里：\n"
+        + "\n".join("  " + o for o in offenders)
+    )
+
+
+def test_every_substage_has_a_title_and_a_unique_id():
+    """子阶段要有标题，id 不能撞。
+
+    id 撞了的话，目录页的锚点会打架，读者点「上一段/下一段」会跳错。
+    """
+    rules = json.loads(RULES_FILE.read_text(encoding="utf-8"))
+    ids: set[str] = set()
+    offenders = []
+    for track in _all_tracks(rules):
+        for stage in track["stages"]:
+            for child in stage.get("children") or []:
+                cid = child.get("id")
+                if not cid:
+                    offenders.append("{}/{} 的子阶段没有 id".format(
+                        track["id"], stage["id"]))
+                    continue
+                if not child.get("title"):
+                    offenders.append("{} 没有标题".format(cid))
+                if cid in ids:
+                    offenders.append("子阶段 id 重复：{}".format(cid))
+                ids.add(cid)
+    assert not offenders, (
+        "子阶段的 id 或标题有问题：\n"
+        + "\n".join("  " + o for o in offenders)
+    )

@@ -1,0 +1,411 @@
+{
+  "_note": "PostgreSQL 赛道的子阶段划分。一级阶段下建 1~3 个子阶段，对应 PG 的二级源码目录。文章的路径相对所属阶段目录。由 tools/rewire-postgresql-track.py 写进规则表的 children —— 子阶段是逻辑分组，文章仍在阶段目录里。",
+  "substages": {
+    "L01": [
+      {
+        "id": "L01.1",
+        "title": "编译与调试",
+        "articles": [
+          "code-server调试postgresql.md",
+          "learning-path/01-build-and-codebase.md",
+          "meson-pg/index.md",
+          "pg_complie_and_run.md",
+          "postgresql源码编译.md",
+          "使用meson编译pg.md"
+        ]
+      },
+      {
+        "id": "L01.2",
+        "title": "进程启动与生命周期",
+        "articles": [
+          "initdb.md",
+          "learning-path/02-process-architecture.md",
+          "part1.md",
+          "pg_ctl.md",
+          "postgresql启动流程.md",
+          "postgresql基操.md"
+        ]
+      },
+      {
+        "id": "L01.3",
+        "title": "代码结构与客户端",
+        "articles": [
+          "Postgres中postmaster代码解析(--boot和--single).md",
+          "pgsql_main_structure.md",
+          "postgresql-libpq-mechanism/index.md",
+          "postgresql-module-architecture/index.md"
+        ]
+      }
+    ],
+    "L02": [
+      {
+        "id": "L02.1",
+        "title": "后台进程家族",
+        "articles": [
+          "postgresql-background-worker/index.md",
+          "BgWriter.md",
+          "WalWriter.md"
+        ]
+      },
+      {
+        "id": "L02.2",
+        "title": "检查点",
+        "articles": [
+          "Checkpoint.md",
+          "checkpoint机制浅析.md"
+        ]
+      }
+    ],
+    "L03": [
+      {
+        "id": "L03.1",
+        "title": "缓冲池与页",
+        "articles": [
+          "PosgreSQL FSM文件解析 – 蛋挞.md",
+          "file/pgsql_page.md",
+          "learning-path/05-buffer-manager.md",
+          "干货  PostgreSQL数据表文件底层结构布局分析 - 知乎.md"
+        ]
+      },
+      {
+        "id": "L03.2",
+        "title": "共享内存与 IPC",
+        "articles": [
+          "linux-shared-memory/index.md",
+          "mm/pgsql内存管理.md",
+          "pg共享内存.md",
+          "postgresql-memory-management/index.md",
+          "postgresql-shared-memory/index.md",
+          "postgresql-latch-mechanism/index.md"
+        ]
+      },
+      {
+        "id": "L03.3",
+        "title": "存储抽象与文件",
+        "articles": [
+          "learning-path/04-storage-abstraction.md",
+          "pgsql_storage.md"
+        ]
+      }
+    ],
+    "L04": [
+      {
+        "id": "L04.1",
+        "title": "堆表读写",
+        "articles": [
+          "PostgreSQL的insert语句执行过程分析 - 墨天轮.md",
+          "insert_data.md",
+          "postgresql-read-a-row-deep-dive/index.md",
+          "learning-path/06-heap-and-mvcc.md"
+        ]
+      },
+      {
+        "id": "L04.2",
+        "title": "TOAST 与触发器",
+        "articles": [
+          "postgresql-toast-deep-dive/index.md",
+          "Postgresql触发器详解.md"
+        ]
+      }
+    ],
+    "L05": [
+      {
+        "id": "L05.1",
+        "title": "MVCC 与可见性",
+        "articles": [
+          "postgresql-mvcc/index.md",
+          "postgresql-running-xacts-snapshot/index.md"
+        ]
+      },
+      {
+        "id": "L05.2",
+        "title": "锁机制",
+        "articles": [
+          "learning-path/08-locks-and-concurrency.md",
+          "postgresql-row-lock-deep-dive/index.md",
+          "postgresql-row-lock/index.md"
+        ]
+      },
+      {
+        "id": "L05.3",
+        "title": "事务生命周期",
+        "articles": [
+          "postgresql-transaction-lifecycle/index.md",
+          "opengauss-csn-total-ordering/index.md"
+        ]
+      }
+    ],
+    "L08": [
+      {
+        "id": "L08.1",
+        "title": "系统目录与存储",
+        "articles": [
+          "postgresql-catalog-snapshot-deep-dive/index.md",
+          "postgresql-catalog-storage/index.md",
+          "postgresql-read-catalog-table/index.md"
+        ]
+      },
+      {
+        "id": "L08.2",
+        "title": "缓存与搜索路径",
+        "articles": [
+          "postgresql-schema-search-path/index.md",
+          "命名空间.md",
+          "多数据库模式命名空间问题.md",
+          "postgresql-syscache-deep-dive/index.md"
+        ]
+      },
+      {
+        "id": "L08.3",
+        "title": "复制与分区目录",
+        "articles": [
+          "postgresql-logical-replication-publish-via-partition-root/index.md",
+          "postgresql-logical-replication-tables-lifecycle/index.md"
+        ]
+      }
+    ],
+    "L09": [
+      {
+        "id": "L09.1",
+        "title": "WAL 写入与记录",
+        "articles": [
+          "full_page_writes/index.md",
+          "learning-path/09-wal-and-recovery.md",
+          "pg_checksum.md",
+          "postgresql-wal-record-types/index.md",
+          "wal机制浅析.md",
+          "xlog.md"
+        ]
+      },
+      {
+        "id": "L09.2",
+        "title": "崩溃恢复与时间线",
+        "articles": [
+          "PostgreSQL 时间线解析.md",
+          "learning-path/11-crash-recovery.md",
+          "数据库崩溃恢复.md"
+        ]
+      }
+    ],
+    "L13": [
+      {
+        "id": "L13.1",
+        "title": "复制原理与协议",
+        "articles": [
+          "PostgreSQL 同步流复制原理和代码浅析-阿里云开发者社区.md",
+          "learning-path/12-physical-replication.md",
+          "pg_replication.md",
+          "postgresql——流复制和wal日志（八）.md",
+          "postgresql流复制同异步分析.md"
+        ]
+      },
+      {
+        "id": "L13.2",
+        "title": "复制槽与 WAL 保留",
+        "articles": [
+          "PostgreSQL复制槽实操.md",
+          "pg_replication_keepalive.md",
+          "pg_slot.md",
+          "postgresql-create-replication-slot-deep-dive/index.md"
+        ]
+      },
+      {
+        "id": "L13.3",
+        "title": "高可用与运维",
+        "articles": [
+          "PostgreSQL数据库复制——后台一等公民进程WalReceiver&startup交互_postgressql walreceive线程_肥叔菌的博客-CSDN博客.md",
+          "PostgreSQL的后台进程walsender分析 - 关系型数据库 - 亿速云.md",
+          "Postgresql存储、索引及系统优化、主备切换/index.md",
+          "docker搭建Postgresql主备集群.md",
+          "pg_walreceiver.md",
+          "pg_walsender.md",
+          "pgsql_repmgr/index.md",
+          "postgresql startup处理 - postgresql内核分析 - SegmentFault 思否.md",
+          "repmgr_cluster.md",
+          "repmgr实现原理.md",
+          "详解完整恢复及基于时间点的恢复.md",
+          "postgresql-flame-graph/index.md"
+        ]
+      }
+    ],
+    "L14": [
+      {
+        "id": "L14.1",
+        "title": "解码与输出插件",
+        "articles": [
+          "LogLogicalMessage详解.md",
+          "ai逻辑解码.md",
+          "pgoutput_change到HeapTupleSatisfiesVisibility调用栈分析/index.md",
+          "postgresql-logical-replication-reorderbuffer-transaction/index.md",
+          "postgresql-logical-replication-stream-publisher/index.md",
+          "postgresql-reorder-buffer-code-analysis/index.md",
+          "postgresql-reorderbuffer-c-function-reference/index.md",
+          "postgresql-snapbuild-deep-dive/index.md",
+          "postgresql-snapbuild-find-snapshot-deep-dive/index.md",
+          "逻辑解码/index.md"
+        ]
+      },
+      {
+        "id": "L14.2",
+        "title": "订阅端与并发 apply",
+        "articles": [
+          "pg-recvlogical-deep-dive/index.md",
+          "postgresql-apply-leader-worker-code-analysis/index.md",
+          "postgresql-apply-parallel-lock-stream/index.md",
+          "postgresql-apply-parallel-worker-code-analysis/index.md",
+          "postgresql-apply-parallel-worker/index.md",
+          "postgresql-logical-replication-apply-parallel-tuning/index.md",
+          "postgresql-logical-replication-ddl-trigger-apply-worker/index.md",
+          "postgresql-logical-replication-end-to-end-flow/index.md",
+          "postgresql-logical-replication-end-to-end/index.md",
+          "postgresql-logical-replication-lsn-flow/index.md",
+          "postgresql-logical-replication-parallel-worker/index.md",
+          "postgresql-logical-replication-worker-model/index.md"
+        ]
+      },
+      {
+        "id": "L14.3",
+        "title": "DDL 同步与流控",
+        "articles": [
+          "DDL.md",
+          "ddl同步架构.md",
+          "learning-path/13-logical-replication.md",
+          "logical_use.md",
+          "opengauss-parallel-decoding-design/index.md",
+          "pg15逻辑复制支持DDL.md",
+          "pglogical.so.md",
+          "pglogical支持DDL搭建教程.md",
+          "pglogical详解/index.md",
+          "polardb逻辑解码源码解读/index.md",
+          "postgresql-logical-replication-add-guc/index.md",
+          "postgresql-logical-replication-catalog-visibility/index.md",
+          "postgresql-logical-replication-ddl-dml-ordering/index.md",
+          "postgresql-logical-replication-docker-setup/index.md",
+          "postgresql-logical-replication-monitoring/index.md",
+          "postgresql-logical-replication-partitioned-insert-flow/index.md",
+          "postgresql-logical-replication-spill-deep-dive/index.md",
+          "postgresql-logical-replication-streaming-spill/index.md",
+          "postgresql-logical-replication-throughput-benchmark/index.md",
+          "postgresql-logical-replication-with-partitioned-tables/index.md",
+          "postgresql逻辑复制-DML/index.md",
+          "指定列同步对逻辑复制支持DDL的影响.md",
+          "逻辑复制支持ddl问题.md",
+          "逻辑复制源码分析.md",
+          "逻辑复制解惑.md",
+          "逻辑解码DDL-Replay框架设计/index.md",
+          "逻辑解码支持DDL/index.md"
+        ]
+      }
+    ],
+    "L15": [
+      {
+        "id": "L15.1",
+        "title": "AI 驱动的 DDL 设计",
+        "articles": [
+          "ai_coding/ddl_design_improve.md",
+          "ai_coding/ddl写入wal日志的影响.md",
+          "ai_coding/ddl存储生命周期.md",
+          "ai_coding/新增逻辑复制同步系统表.md",
+          "ai_coding/逻辑复制支持DDLAI提示词.md",
+          "ai_coding/逻辑复制支持DDL概要设计.md",
+          "ai_coding/逻辑复制支持ddl ai配置流程.md",
+          "ai_coding/逻辑复制支持同步系统表概要设计.md"
+        ]
+      },
+      {
+        "id": "L15.2",
+        "title": "发布端与并行 apply 设计",
+        "articles": [
+          "logical_parallel_apply/逻辑复制并行apply依赖冲突检测设计文档.md",
+          "logical_parallel_apply/逻辑复制并行apply接口文档.md",
+          "logical_parallel_apply/逻辑复制并行apply概要设计文档.md",
+          "pa_decode/概要设计说明书-v2.md",
+          "pa_decode/概要设计说明书.md",
+          "pa_decode/逻辑复制发布端现状.md"
+        ]
+      },
+      {
+        "id": "L15.3",
+        "title": "SQL Server 适配与需求",
+        "articles": [
+          "sqlserver/babelfish ddl已知限制.md",
+          "sqlserver/bbf创建分区表.md",
+          "sqlserver/sqlserver模式逻辑复制支持ddl.md",
+          "sqlserver/内核执行babelfish上下文需要考虑的问题.md",
+          "sqlserver/支持逻辑复制同步ddl适配sqlserver方案.md",
+          "sqlserver/逻辑复制同步ddl适配bbf面临的挑战.md",
+          "支持ddl评审相关问题.md",
+          "逻辑复制性能测试.md",
+          "逻辑复制支持DDL需求分析.md",
+          "逻辑解码ddl replay支持sqlserver模式.md"
+        ]
+      }
+    ],
+    "L16": [
+      {
+        "id": "L16.1",
+        "title": "内存与对象管理",
+        "articles": [
+          "mm/pg_page.md",
+          "pg源码对象管理.md"
+        ]
+      },
+      {
+        "id": "L16.2",
+        "title": "注入点与调试工具",
+        "articles": [
+          "pg-challahscript-tips/index.md",
+          "pg_io_调优.md",
+          "postgresql-injection-points-test-framework/index.md",
+          "postgresql-injection-points-test-unreachable/index.md",
+          "postgresql-injection-points/index.md"
+        ]
+      }
+    ],
+    "L17": [
+      {
+        "id": "L17.1",
+        "title": "扩展机制",
+        "articles": [
+          "pgsql扩展.md"
+        ]
+      },
+      {
+        "id": "L17.2",
+        "title": "扩展深潜",
+        "articles": [
+          "pg-duckdb-deep-dive/index.md",
+          "pg-stat-statements-deep-dive/index.md",
+          "pgaudit-deep-dive/index.md",
+          "pgbackrest-deep-dive/index.md",
+          "pgcrypto-deep-dive/index.md",
+          "pgvector-deep-dive/index.md",
+          "postgis-deep-dive/index.md",
+          "timescaledb-columnstore-deep-dive/index.md",
+          "timescaledb-deep-dive/index.md"
+        ]
+      }
+    ],
+    "L20": [
+      {
+        "id": "L20.1",
+        "title": "竞品对比与选型",
+        "articles": [
+          "database-selection-dimensions/index.md",
+          "database-specialization-taxonomy/index.md",
+          "postgresql-for-everything/index.md",
+          "pg-dont-do-this/index.md",
+          "polardb竞争力分析.md"
+        ]
+      },
+      {
+        "id": "L20.2",
+        "title": "历史与生态",
+        "articles": [
+          "postgresql-history/index.md",
+          "postgresql-community-gems/index.md"
+        ]
+      }
+    ]
+  }
+}

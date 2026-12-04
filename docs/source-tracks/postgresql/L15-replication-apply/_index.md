@@ -16,3 +16,9 @@ tags:
 
 这一段对应 PostgreSQL 源码的 `replication/apply` 模块。
 
+## 这一段分几块
+
+- **L15.1 AI 驱动的 DDL 设计**（8 篇）
+- **L15.2 发布端与并行 apply 设计**（6 篇）
+- **L15.3 SQL Server 适配与需求**（10 篇）
+
