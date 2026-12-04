@@ -8,34 +8,198 @@
     "how_to_refresh": "在 pgvector 源码树里 grep -n 'CREATE OPERATOR CLASS' sql/vector.sql，逐条抄（类型、opclass 名、access method、OPERATOR 1 的算子）。btree 的 opclass（vector_ops / halfvec_ops / sparsevec_ops）不进这张表 —— 它们不是 ANN 索引。改完这份表必须同步改文章里的矩阵，否则守卫会红。"
   },
   "opclasses": [
-    {"type": "vector", "name": "vector_l2_ops", "am": "ivfflat", "operator": "<->"},
-    {"type": "vector", "name": "vector_ip_ops", "am": "ivfflat", "operator": "<#>"},
-    {"type": "vector", "name": "vector_cosine_ops", "am": "ivfflat", "operator": "<=>"},
-    {"type": "vector", "name": "vector_l2_ops", "am": "hnsw", "operator": "<->"},
-    {"type": "vector", "name": "vector_ip_ops", "am": "hnsw", "operator": "<#>"},
-    {"type": "vector", "name": "vector_cosine_ops", "am": "hnsw", "operator": "<=>"},
-    {"type": "vector", "name": "vector_l1_ops", "am": "hnsw", "operator": "<+>"},
-    {"type": "halfvec", "name": "halfvec_l2_ops", "am": "ivfflat", "operator": "<->"},
-    {"type": "halfvec", "name": "halfvec_ip_ops", "am": "ivfflat", "operator": "<#>"},
-    {"type": "halfvec", "name": "halfvec_cosine_ops", "am": "ivfflat", "operator": "<=>"},
-    {"type": "halfvec", "name": "halfvec_l2_ops", "am": "hnsw", "operator": "<->"},
-    {"type": "halfvec", "name": "halfvec_ip_ops", "am": "hnsw", "operator": "<#>"},
-    {"type": "halfvec", "name": "halfvec_cosine_ops", "am": "hnsw", "operator": "<=>"},
-    {"type": "halfvec", "name": "halfvec_l1_ops", "am": "hnsw", "operator": "<+>"},
-    {"type": "bit", "name": "bit_hamming_ops", "am": "ivfflat", "operator": "<~>"},
-    {"type": "bit", "name": "bit_hamming_ops", "am": "hnsw", "operator": "<~>"},
-    {"type": "bit", "name": "bit_jaccard_ops", "am": "hnsw", "operator": "<%>"},
-    {"type": "sparsevec", "name": "sparsevec_l2_ops", "am": "hnsw", "operator": "<->"},
-    {"type": "sparsevec", "name": "sparsevec_ip_ops", "am": "hnsw", "operator": "<#>"},
-    {"type": "sparsevec", "name": "sparsevec_cosine_ops", "am": "hnsw", "operator": "<=>"},
-    {"type": "sparsevec", "name": "sparsevec_l1_ops", "am": "hnsw", "operator": "<+>"}
+    {
+      "type": "vector",
+      "name": "vector_l2_ops",
+      "am": "ivfflat",
+      "operator": "<->"
+    },
+    {
+      "type": "vector",
+      "name": "vector_ip_ops",
+      "am": "ivfflat",
+      "operator": "<#>"
+    },
+    {
+      "type": "vector",
+      "name": "vector_cosine_ops",
+      "am": "ivfflat",
+      "operator": "<=>"
+    },
+    {
+      "type": "vector",
+      "name": "vector_l2_ops",
+      "am": "hnsw",
+      "operator": "<->"
+    },
+    {
+      "type": "vector",
+      "name": "vector_ip_ops",
+      "am": "hnsw",
+      "operator": "<#>"
+    },
+    {
+      "type": "vector",
+      "name": "vector_cosine_ops",
+      "am": "hnsw",
+      "operator": "<=>"
+    },
+    {
+      "type": "vector",
+      "name": "vector_l1_ops",
+      "am": "hnsw",
+      "operator": "<+>"
+    },
+    {
+      "type": "halfvec",
+      "name": "halfvec_l2_ops",
+      "am": "ivfflat",
+      "operator": "<->"
+    },
+    {
+      "type": "halfvec",
+      "name": "halfvec_ip_ops",
+      "am": "ivfflat",
+      "operator": "<#>"
+    },
+    {
+      "type": "halfvec",
+      "name": "halfvec_cosine_ops",
+      "am": "ivfflat",
+      "operator": "<=>"
+    },
+    {
+      "type": "halfvec",
+      "name": "halfvec_l2_ops",
+      "am": "hnsw",
+      "operator": "<->"
+    },
+    {
+      "type": "halfvec",
+      "name": "halfvec_ip_ops",
+      "am": "hnsw",
+      "operator": "<#>"
+    },
+    {
+      "type": "halfvec",
+      "name": "halfvec_cosine_ops",
+      "am": "hnsw",
+      "operator": "<=>"
+    },
+    {
+      "type": "halfvec",
+      "name": "halfvec_l1_ops",
+      "am": "hnsw",
+      "operator": "<+>"
+    },
+    {
+      "type": "bit",
+      "name": "bit_hamming_ops",
+      "am": "ivfflat",
+      "operator": "<~>"
+    },
+    {
+      "type": "bit",
+      "name": "bit_hamming_ops",
+      "am": "hnsw",
+      "operator": "<~>"
+    },
+    {
+      "type": "bit",
+      "name": "bit_jaccard_ops",
+      "am": "hnsw",
+      "operator": "<%>"
+    },
+    {
+      "type": "sparsevec",
+      "name": "sparsevec_l2_ops",
+      "am": "hnsw",
+      "operator": "<->"
+    },
+    {
+      "type": "sparsevec",
+      "name": "sparsevec_ip_ops",
+      "am": "hnsw",
+      "operator": "<#>"
+    },
+    {
+      "type": "sparsevec",
+      "name": "sparsevec_cosine_ops",
+      "am": "hnsw",
+      "operator": "<=>"
+    },
+    {
+      "type": "sparsevec",
+      "name": "sparsevec_l1_ops",
+      "am": "hnsw",
+      "operator": "<+>"
+    }
   ],
   "operators": {
-    "<->": {"metric": "L2 距离", "function": "l2_distance"},
-    "<#>": {"metric": "负内积", "function": "vector_negative_inner_product"},
-    "<=>": {"metric": "余弦距离", "function": "cosine_distance"},
-    "<+>": {"metric": "L1 距离", "function": "l1_distance"},
-    "<~>": {"metric": "Hamming 距离", "function": "hamming_distance"},
-    "<%>": {"metric": "Jaccard 距离", "function": "jaccard_distance"}
+    "<->": {
+      "metric": "L2 距离",
+      "function": "l2_distance"
+    },
+    "<#>": {
+      "metric": "负内积",
+      "function": "vector_negative_inner_product"
+    },
+    "<=>": {
+      "metric": "余弦距离",
+      "function": "cosine_distance"
+    },
+    "<+>": {
+      "metric": "L1 距离",
+      "function": "l1_distance"
+    },
+    "<~>": {
+      "metric": "Hamming 距离",
+      "function": "hamming_distance"
+    },
+    "<%>": {
+      "metric": "Jaccard 距离",
+      "function": "jaccard_distance"
+    }
+  },
+  "foreign": {
+    "_comment": "不属于 pgvector、但本赛道文章会提到的算子与 operator class。每条必须写明归属的扩展、它自己的语义和出处——同一个符号在不同扩展里含义不同：cube 的 <#> 是曼哈顿距离，pgvector 的 <#> 是负内积。归属写错，读者会照着建错索引。",
+    "operators": {
+      "<@>": {
+        "owner": "earthdistance",
+        "meaning": "两个 point 之间的地理距离",
+        "source": "contrib/earthdistance/earthdistance--1.1.sql:93"
+      },
+      "~>": {
+        "owner": "cube",
+        "meaning": "cube 第 coord 个坐标上的值（GiST 的 KNN 按单坐标排序）",
+        "source": "contrib/cube/cube--1.2.sql:273-274"
+      }
+    },
+    "opclasses": {
+      "gist_cube_ops": {
+        "owner": "cube",
+        "meaning": "cube 类型的 GiST opclass，含四个 FOR ORDER BY float_ops 算子",
+        "source": "contrib/cube/cube--1.2.sql:358-374"
+      },
+      "cube_ops": {
+        "owner": "cube",
+        "meaning": "cube 类型的 btree opclass",
+        "source": "contrib/cube/cube--1.2.sql:349-356"
+      }
+    },
+    "same_symbol_elsewhere": {
+      "cube::<#>": {
+        "meaning": "曼哈顿距离（L1）",
+        "source": "contrib/cube/cube--1.2.sql:277-279"
+      },
+      "cube::<->": {
+        "meaning": "欧氏距离（L2）",
+        "source": "contrib/cube/cube--1.2.sql:282-284"
+      },
+      "cube::<=>": {
+        "meaning": "切比雪夫距离（L∞）",
+        "source": "contrib/cube/cube--1.2.sql:287-289"
+      }
+    }
   }
 }

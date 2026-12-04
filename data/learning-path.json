@@ -474,7 +474,7 @@
           "path_prefix": "source-tracks/pgvector/"
         }
       ],
-      "fallback_stage": "L5",
+      "fallback_stage": "L6",
       "stages": [
         {
           "id": "L1",
@@ -528,6 +528,17 @@
           "match": [
             {
               "path_prefix": "source-tracks/pgvector/L5-sql-surface/"
+            }
+          ]
+        },
+        {
+          "id": "L6",
+          "dir": "L6-why-postgres-falls-short",
+          "title": "为什么 PostgreSQL 不够",
+          "goal": "pgvector 出现之前 PostgreSQL 自己站在哪里：六种内置索引访问方法的能力位、系统目录里仅有的八条 ORDER BY 算子为什么全是二维几何、GiST 的 KNN 为什么必然是精确的、cube 的三道天花板；以及五条替代路线各自断在哪、为什么必须自己写一个索引访问方法。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/pgvector/L6-why-postgres-falls-short/"
             }
           ]
         }

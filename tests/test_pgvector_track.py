@@ -220,7 +220,7 @@ def test_every_operator_named_in_the_articles_exists_in_the_snapshot():
        而正文里的 `a < b`、`i < dim` 是比较表达式，不是算子。
     """
     snapshot = _load_snapshot()
-    known = set(snapshot["operators"])
+    known = set(snapshot["operators"]) | set(snapshot["foreign"]["operators"])
 
     offenders = []
 
@@ -300,6 +300,7 @@ def test_every_opclass_named_in_the_articles_exists_in_the_snapshot():
     """
     snapshot = _load_snapshot()
     known = {entry["name"] for entry in snapshot["opclasses"]}
+    known |= set(snapshot["foreign"]["opclasses"])
 
     inline_code_re = re.compile(r"`([^`\n]+)`")
     # **匹配前缀而不是整体** —— 「像 opclass 的形状」的都抓出来，
@@ -317,6 +318,236 @@ def test_every_opclass_named_in_the_articles_exists_in_the_snapshot():
                     article.relative_to(REPO_ROOT), span))
 
     assert not offenders, "文章里出现了快照里没有的 operator class：\n  " + "\n  ".join(
+        offenders
+    )
+
+
+# --------------------------------------------------------------------- 外部符号
+#
+# 2026-12-04 起，L6 阶段讲的是「pgvector 之前 PostgreSQL 自己站在哪里」。
+# 那一段必然要提到**别的扩展**的算子与 operator class：
+# cube 的 `gist_cube_ops`、earthdistance 的 `<@>`。
+#
+# 它们是**真实存在**的名字，只是归属不同——所以不能简单地加进 pgvector 的
+# 快照（那会把「cube 的 <#> 是曼哈顿距离」记成 pgvector 的语义）。
+# 于是快照多了一个 `foreign` 段：每个外部符号都记着**归属**、**语义**、**出处**。
+#
+# 三条新守卫视着它：
+# 1. `foreign` 里每条都得写全归属 / 语义 / 出处（不然就是个_dump 名单）；
+# 2. 文章里用了外部符号，就得在同一篇里点名它属于谁
+#    （不然读者会以为 `<@>` 是 pgvector 的算子）；
+# 3. 「符号 | 实现 | 含义」那张表，每一格都要对得上**该扩展自己的**语义
+#    （cube 的 <#> 写成品里 pgvector 的「负内积」，必须红）。
+
+
+def _mentions_owner(text: str, owner: str) -> bool:
+    """文本里有没有把 ``owner`` 当成一个**独立的词**说出来。
+
+    不能用 ``owner in text`` —— 那会把 ``contrib/cube/cube--1.2.sql``
+    里的路径片段也算成「提到了 cube」。
+    """
+    return re.search(r"(?<![\w/.-])%s(?![\w/.-])" % re.escape(owner), text) is not None
+
+
+def _section_ranges(lines: list[str]) -> list[tuple[int, int]]:
+    """按 Markdown 小节切分正文，返回 ``[(起始行号, 结束行号)]``（不含结束行）。
+
+    认标题要同时满足「以 ``#`` 开头」和「后面跟空格」——
+    代码块里的 ``#define`` 不是标题。代码围栏本身也要跳过。
+    """
+    in_fence = False
+    ranges: list[tuple[int, int]] = []
+    start = 0
+    for i, line in enumerate(lines):
+        if line.strip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        if re.match(r"^#{1,6}\s", line):
+            if i > start:
+                ranges.append((start, i))
+            start = i
+    ranges.append((start, len(lines)))
+    return ranges
+
+
+def _section_scope(lines: list[str], index: int) -> str:
+    """某一行所在的 Markdown 小节（从它的标题到下一个标题之前）。"""
+    for start, end in _section_ranges(lines):
+        if start <= index < end:
+            return "\n".join(lines[start:end])
+    return "\n".join(lines)
+
+
+def _known_owners(snapshot: dict) -> set[str]:
+    """快照里出现过的所有扩展名（pgvector 算一个）。"""
+    owners = {"pgvector"}
+    foreign = snapshot["foreign"]
+    for entry in foreign["operators"].values():
+        owners.add(entry["owner"])
+    for entry in foreign["opclasses"].values():
+        owners.add(entry["owner"])
+    for key in foreign["same_symbol_elsewhere"]:
+        owners.add(key.split("::", 1)[0])
+    return owners
+
+
+def _meanings_by_owner(snapshot: dict) -> dict[str, set[tuple[str, str]]]:
+    """每个扩展自己的 ``{(符号, 含义)}``。"""
+    out: dict[str, set[tuple[str, str]]] = {}
+    for symbol, entry in snapshot["operators"].items():
+        out.setdefault("pgvector", set()).add((symbol, entry["metric"]))
+    foreign = snapshot["foreign"]
+    for symbol, entry in foreign["operators"].items():
+        out.setdefault(entry["owner"], set()).add((symbol, entry["meaning"]))
+    for key, entry in foreign["same_symbol_elsewhere"].items():
+        owner, symbol = key.split("::", 1)
+        out.setdefault(owner, set()).add((symbol, entry["meaning"]))
+    return out
+
+
+def _article_symbol_meaning_tables():
+    """找出文章里「符号 | 实现 | 含义」那类表，连同它上面那行归属说明。
+
+    表长这样：
+
+    | 符号 | 实现 | 含义 |
+    | --- | --- | --- |
+    | `<#>` | `distance_taxicab` | 曼哈顿距离（L1） |
+
+    归属由表**上面最近的一行正文**给出——本赛道里这类表讲的是某个扩展
+    自己的算子，正文会写明是哪个扩展（cube / pgvector）。
+    """
+    results = []
+    for article in sorted(DOCS.rglob("index.md")):
+        lines = article.read_text(encoding="utf-8").splitlines()
+        i = 0
+        while i < len(lines):
+            if not lines[i].strip().startswith("|"):
+                i += 1
+                continue
+            header = [c.strip() for c in lines[i].strip().strip("|").split("|")]
+            if "符号" not in header or not any("含义" in c for c in header):
+                i += 1
+                continue
+            # 表上面最近的一行正文（跳过空行与表格行）
+            caption = ""
+            j = i - 1
+            while j >= 0:
+                stripped = lines[j].strip()
+                if not stripped or stripped.startswith("|"):
+                    j -= 1
+                    continue
+                caption = stripped
+                break
+            # 表体
+            rows = []
+            k = i + 1
+            while k < len(lines) and lines[k].strip().startswith("|"):
+                cells = [c.strip() for c in lines[k].strip().strip("|").split("|")]
+                if not all(set(c) <= set("-: ") for c in cells):
+                    rows.append(cells)
+                k += 1
+            results.append((article, caption, rows))
+            i = k
+    return results
+
+
+def test_foreign_entries_say_who_owns_them():
+    """`foreign` 段里的每条，都得写明归属、语义和出处。
+
+    只列符号不写归属，等于把「cube 的 `<#>`」和「pgvector 的 `<#>`」
+    混成一条——那正是这篇文章要讲清楚的事。
+    """
+    snapshot = _load_snapshot()
+    foreign = snapshot.get("foreign")
+    assert foreign, "快照缺 foreign 段"
+    for section in ("operators", "opclasses"):
+        entries = foreign.get(section)
+        assert entries, "快照的 foreign 段缺 %s" % section
+        for symbol, entry in entries.items():
+            for key in ("owner", "meaning", "source"):
+                assert entry.get(key), (
+                    "foreign.%s 的 %s 缺 %s" % (section, symbol, key))
+    same = foreign.get("same_symbol_elsewhere")
+    assert same, "快照的 foreign 段缺 same_symbol_elsewhere"
+    for key, entry in same.items():
+        assert "::" in key, (
+            "same_symbol_elsewhere 的键要写成「归属::符号」：%s" % key)
+        for field in ("meaning", "source"):
+            assert entry.get(field), (
+                "same_symbol_elsewhere 的 %s 缺 %s" % (key, field))
+
+
+def test_an_article_using_a_foreign_symbol_must_name_its_owner():
+    """用了别的扩展的符号，它所在的小节里必须点名那个扩展。
+
+    否则读者会以为 `<@>`、`gist_cube_ops` 是 pgvector 的一部分。
+    判「有没有点名」按**小节**算，且要求扩展名是**独立的词**——
+    ``contrib/cube/cube--1.2.sql`` 这种路径片段不算。
+    """
+    snapshot = _load_snapshot()
+    foreign = snapshot["foreign"]
+    inline_code_re = re.compile(r"`([^`\n]+)`")
+    operator_re = re.compile(r"^<[^<>\s]+>$")
+    opclass_re = re.compile(r"^[a-z]+_[a-z0-9]+_ops")
+
+    offenders = []
+    for article in sorted(DOCS.rglob("index.md")):
+        lines = article.read_text(encoding="utf-8").splitlines()
+        for i, line in enumerate(lines):
+            for span in inline_code_re.findall(line):
+                span = span.strip()
+                if not (operator_re.match(span) or opclass_re.match(span)):
+                    continue
+                entry = (foreign["operators"].get(span)
+                         or foreign["opclasses"].get(span))
+                if not entry:
+                    continue
+                scope = _section_scope(lines, i)
+                if not _mentions_owner(scope, entry["owner"]):
+                    offenders.append(
+                        "%s:%d: 用了 %s，它所在的小节里没说它属于 %s" % (
+                            article.relative_to(REPO_ROOT), i + 1,
+                            span, entry["owner"]))
+
+    assert not offenders, "文章里用了外部符号却没交代归属：\n  " + "\n  ".join(
+        offenders
+    )
+
+
+def test_symbol_meaning_tables_match_the_snapshot():
+    """「符号 | 实现 | 含义」那两张表，每一格都要对得上**该扩展自己**的语义。
+
+    cube 的 `<#>` 是曼哈顿距离，pgvector 的 `<#>` 是负内积。
+    两张表挨在一起，谁抄谁都会出错——所以要按**归属**逐格核对。
+    """
+    snapshot = _load_snapshot()
+    owners = _known_owners(snapshot)
+    meanings = _meanings_by_owner(snapshot)
+
+    offenders = []
+    for article, caption, rows in _article_symbol_meaning_tables():
+        mentioned = {owner for owner in owners
+                     if _mentions_owner(caption, owner)}
+        if len(mentioned) != 1:
+            offenders.append("%s: 「符号 / 含义」那张表上面没写清归属（找到 %s）" % (
+                article.relative_to(REPO_ROOT),
+                sorted(mentioned) or "一个都没提"))
+            continue
+        owner = next(iter(mentioned))
+        allowed = meanings.get(owner, set())
+        for cells in rows:
+            if len(cells) < 3:
+                continue
+            symbol = cells[0].strip("` ")
+            meaning = cells[2].strip("*` ")
+            if (symbol, meaning) not in allowed:
+                offenders.append("%s: %s 的 %s 写成了「%s」" % (
+                    article.relative_to(REPO_ROOT), owner, symbol, meaning))
+
+    assert not offenders, "「符号 / 含义」表与快照对不上：\n  " + "\n  ".join(
         offenders
     )
 
