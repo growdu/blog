@@ -726,6 +726,119 @@ def test_scope_bucket_counts_are_self_consistent():
         f"索引说技术文章 {stated.group(1)} 篇，桶表里是 {technical} 篇")
 
 
+# --- 逐赛道分布表 ----------------------------------------------------------
+
+# 「内容库首页」是 docs/source-tracks/_index.md 在表里的名字——它不是一条
+# 赛道，是赛道树本身。
+TRACK_HOME = "内容库首页"
+
+# 表里四个桶列，顺序就是桶 1..桶 4。
+TRACK_TABLE_BUCKET_COLUMNS = ("非内容", "速查操作", "非技术", "转载")
+
+
+def scope_track_table() -> dict[str, dict[str, int]]:
+    """范围文档「逐赛道分布」表 → {赛道: {列名: 数}}。"""
+    text = SCOPE_DOC.read_text(encoding="utf-8")
+    section = text.split("## 逐赛道分布", 1)[1].split("\n## ", 1)[0]
+    columns = (["总数"] + list(TRACK_TABLE_BUCKET_COLUMNS)
+               + ["技术文章", "warn", "DEP-00"])
+    out: dict[str, dict[str, int]] = {}
+    for line in section.split("\n"):
+        if not line.startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) != len(columns) + 1:
+            continue
+        name = cells[0].replace("**", "")
+        if name in ("赛道", "---"):
+            continue
+        out[name] = {col: int(value.replace(",", "").replace("**", ""))
+                      for col, value in zip(columns, cells[1:])}
+    return out
+
+
+def docs_by_track() -> dict[str, list[str]]:
+    """docs/ 全树按赛道归类（仓库相对路径）。"""
+    out: dict[str, list[str]] = {}
+    for path in sorted(DOCS_ROOT.rglob("*.md")):
+        rel = path.relative_to(REPO_ROOT).as_posix()
+        parts = rel.split("/")
+        if len(parts) >= 3 and parts[1] == "source-tracks":
+            name = TRACK_HOME if parts[2] == "_index.md" else parts[2]
+        elif len(parts) >= 2:
+            name = parts[1]
+        else:
+            name = "（其它）"
+        out.setdefault(name, []).append(rel)
+    return out
+
+
+@pytest.fixture(scope="session")
+def checker_reports() -> dict[str, dict]:
+    """检查器对 docs/ 全树的报告：source → 报告。跑一次，全会话复用。"""
+    result = subprocess.run(
+        [sys.executable, str(REPO_ROOT / "tools" / "review-check.py"),
+         "docs", "--json"],
+        cwd=REPO_ROOT, capture_output=True, encoding="utf-8", errors="replace")
+    assert result.returncode == 0, result.stdout + result.stderr
+    return {d["source"]: d for d in json.loads(result.stdout)["docs"]}
+
+
+def test_scope_track_distribution_matches_reality(checker_reports):
+    """「逐赛道分布」表的每一列都必须能重算出来。
+
+    这张表记的是审校工作量：每条赛道有多少篇非内容、多少篇要复审、
+    有多少条 warn、几篇还没写够深度。**这些列没人盯着**——桶数有契约
+    测试管，它没有——于是它可以悄悄过期：正文改一篇、目录搬一次，
+    表里的数就还是旧的，而读起来照样通顺。
+
+    真发生过一次：``88880c22`` 给十三个阶段目录页各加了一张
+    「这一段分几块」的表，postgresql 的 DEP-00 少一篇、warn 少一条，
+    表里的数从此是旧的，没有任何测试会红。
+    """
+    table = scope_track_table()
+    assert table, "范围文档里读不到「逐赛道分布」表"
+    assert "合计" in table, "「逐赛道分布」表没有合计行"
+    rows = {name: row for name, row in table.items() if name != "合计"}
+
+    by_track = docs_by_track()
+    assert set(rows) == set(by_track), (
+        "表里的赛道和 docs/ 下的赛道对不上：表里多出 %s，docs/ 里多出 %s"
+        % (sorted(set(rows) - set(by_track)), sorted(set(by_track) - set(rows))))
+
+    sections = scope_bucket_sections()
+    bucket_paths = {}
+    for i, col in enumerate(TRACK_TABLE_BUCKET_COLUMNS, start=1):
+        label = next((l for l in sections if l.startswith("%d " % i)), None)
+        assert label is not None, f"范围文档里找不到桶 {i} 的小节"
+        bucket_paths[col] = set(sections[label][1])
+
+    for track, row in rows.items():
+        rels = by_track[track]
+        assert row["总数"] == len(rels), (
+            f"{track} 的总数对不上：表写 {row['总数']}，docs/ 下实际 {len(rels)} 篇")
+        for col in TRACK_TABLE_BUCKET_COLUMNS:
+            actual = sum(1 for r in rels if r in bucket_paths[col])
+            assert row[col] == actual, (
+                f"{track} 的「{col}」对不上：表写 {row[col]}，实际 {actual} 篇")
+        tech = len(rels) - sum(row[c] for c in TRACK_TABLE_BUCKET_COLUMNS)
+        assert row["技术文章"] == tech, (
+            f"{track} 的技术文章对不上：表写 {row['技术文章']}，"
+            f"总数减四个桶是 {tech}")
+        warn = sum(count_warn_signals(checker_reports[r]) for r in rels)
+        assert row["warn"] == warn, (
+            f"{track} 的 warn 数对不上：表写 {row['warn']}，检查器实跑 {warn} 条")
+        dep0 = sum(1 for r in rels
+                   if checker_reports[r].get("depth", {}).get("DEP-00", 0))
+        assert row["DEP-00"] == dep0, (
+            f"{track} 的 DEP-00 对不上：表写 {row['DEP-00']}，检查器实跑 {dep0} 篇")
+
+    for col, value in table["合计"].items():
+        actual = sum(row[col] for row in rows.values())
+        assert value == actual, (
+            f"合计行的「{col}」对不上：表写 {value}，各赛道相加 {actual}")
+
+
 def test_scope_exclusion_list_points_at_existing_files():
     """排除清单里的路径必须真实存在——清单悬空了，范围就说不清。"""
     assert SCOPE_DOC.exists(), f"缺少范围分类文档 {SCOPE_DOC}"
