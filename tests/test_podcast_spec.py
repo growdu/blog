@@ -18,6 +18,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import re
 import subprocess
@@ -606,6 +607,58 @@ def test_total_compression_ratio_matches_reality():
         f"口播合计漂移：规格 {_number(total_row[2])}，实际 {total_spoken}"
     )
     assert _number(total_row[3]) == pytest.approx(total_chars / total_spoken, abs=1)
+
+
+# --- 刷新脚本与规格的一致性 ------------------------------------------------
+
+
+def _sync_stats_module():
+    """加载 ``tools/sync-podcast-spec-stats.py``。
+
+    文件名带连字符，只能按路径导入，不能 ``import sync-podcast-spec-stats``。
+    """
+    path = REPO / "tools" / "sync-podcast-spec-stats.py"
+    spec = importlib.util.spec_from_file_location("sync_podcast_spec_stats", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_sync_stats_script_resolves_the_same_mother_drafts():
+    """刷新脚本找的母稿，必须和这里写死的那张表指向同一篇。
+
+    同一件事写了两遍：脚本那份存**搬迁前**的路径，靠迁移表换算成当前位置；
+    这里这份存当前位置的字面值。两侧只要有一侧没跟上——比如迁移表的
+    前缀形态变了、或者文章又搬了一次——脚本就会去量另一篇文章的字数，
+    把规格里的数刷成错的，而且不报错。
+
+    这条守卫盯的是「两处独立表述必须一致」，不是「脚本必须等于某张表」：
+    脚本那份的旧路径是它自己的事，这里只需要它算出来的落点是对的。
+    """
+    module = _sync_stats_module()
+    assert set(module.EPISODE_DRAFTS) == set(EPISODE_DRAFTS), (
+        "两处母稿映射的期号集合不一致：脚本 %s，规格 %s"
+        % (sorted(module.EPISODE_DRAFTS), sorted(EPISODE_DRAFTS))
+    )
+    for slug, expected in EPISODE_DRAFTS.items():
+        actual = module.current_draft_path(slug)
+        assert actual == REPO / expected, (
+            f"{slug} 的母稿对不上：脚本解析到 {actual}，规格写的是 {expected}")
+        assert actual.exists(), f"{slug} 的母稿不存在：{actual}"
+
+
+def test_sync_stats_script_reports_which_draft_it_could_not_find():
+    """找不到母稿时，脚本必须报出是哪一篇，而不是甩一个栈。
+
+    换不出来有两种可能：文章被删了，或者搬迁映射没记这一条。
+    报错里只有一句「找不到」的话，排查的人得自己倒推是哪一期。
+    """
+    module = _sync_stats_module()
+    module.EPISODE_DRAFTS = dict(module.EPISODE_DRAFTS)
+    module.EPISODE_DRAFTS["not-a-real-episode"] = "L99-nowhere/nope/index.md"
+    with pytest.raises(SystemExit) as excinfo:
+        module.current_draft_path("not-a-real-episode")
+    assert "nope/index.md" in str(excinfo.value)
 
 
 # --- EV 阈值 --------------------------------------------------------------

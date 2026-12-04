@@ -41,6 +41,11 @@ EPISODE_DRAFTS = {
 }
 
 TRACK_PREFIX = "docs/source-tracks/postgresql/"
+# 搬迁映射表 ``data/migration/postgresql-track-moves.json`` 的 renames
+# 键是**相对 docs/** 的路径（``source-tracks/postgresql/…``），比
+# TRACK_PREFIX 少一个 ``docs/`` 前缀。两种形态在仓库里都出现过，
+# 查表时两种都试。
+TRACK_REL = "source-tracks/postgresql/"
 
 # 期 → 规格里的标签
 LABELS = {
@@ -59,14 +64,32 @@ def current_draft_path(slug: str) -> pathlib.Path:
     path = REPO / TRACK_PREFIX / rel
     if path.exists():
         return path
-    moves = REPO / "data/migration/postgresql-track-moves.json"
-    if moves.is_file():
-        import json
-        renames = json.loads(moves.read_text(encoding="utf-8")).get("renames", {})
-        new_rel = renames.get(TRACK_PREFIX + rel)
-        if new_rel:
-            return REPO / new_rel
+    resolved = _resolve_from_moves(rel)
+    if resolved is not None:
+        return resolved
     raise SystemExit("找不到母稿：%s（搬迁映射里也没有）" % rel)
+
+
+def _resolve_from_moves(rel: str) -> pathlib.Path | None:
+    """按搬迁映射换算母稿当前位置；换不出来就返回 None。
+
+    映射表的键和值都是**相对 docs/** 的路径。键的前缀形态历史上换过
+    一次（带不带 ``docs/``），这里两种都试；值统一剥掉 ``docs/`` 前缀
+    再拼到仓库根下。
+    """
+    moves = REPO / "data/migration/postgresql-track-moves.json"
+    if not moves.is_file():
+        return None
+    import json
+    renames = json.loads(moves.read_text(encoding="utf-8")).get("renames", {})
+    for key in (TRACK_REL + rel, TRACK_PREFIX + rel):
+        new_rel = renames.get(key)
+        if not new_rel:
+            continue
+        if new_rel.startswith("docs/"):
+            new_rel = new_rel[len("docs/"):]
+        return REPO / "docs" / new_rel
+    return None
 
 
 def body_of(path: pathlib.Path) -> str:
