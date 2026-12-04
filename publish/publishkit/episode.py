@@ -416,8 +416,8 @@ def content_id_for_draft(path, drafts_root) -> str:
     ==========================================  ==========================================
     母稿                                        内容单元 id
     ==========================================  ==========================================
-    ``docs/source-tracks/postgresql/L4-        ``source-tracks/postgresql/L05-access-transam/postgresql-row-lock-deep-dive``
-    transaction-mvcc/postgresql-row-lock-
+    ``docs/source-tracks/postgresql/L05-       ``source-tracks/postgresql/L05-access-transam/postgresql-row-lock-deep-dive``
+    access-transam/postgresql-row-lock-
     deep-dive/index.md``
     ``docs/source-tracks/blogging/L1-setup/    ``source-tracks/blogging/L1-setup/博客搭建指南``
     博客搭建指南.md``

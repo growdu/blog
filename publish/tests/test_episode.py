@@ -538,13 +538,13 @@ def test_the_draft_content_id_matches_the_compiled_content_unit(tmp_path):
     run_sync(tmp_path)
 
     from_draft = content_id_for_draft(
-        tmp_path / "docs" / "source-tracks" / "postgresql" / "L4-transaction-mvcc"
+        tmp_path / "docs" / "source-tracks" / "postgresql" / "L05-access-transam"
         / "postgresql-row-lock-deep-dive" / "index.md",
         tmp_path / "docs",
     )
     compiled = (
         tmp_path / "source" / "_posts" / "source-tracks" / "postgresql"
-        / "L4-transaction-mvcc" / "postgresql-row-lock-deep-dive.md"
+        / "L05-access-transam" / "postgresql-row-lock-deep-dive.md"
     )
 
     assert compiled.is_file(), "sync-hexo.py 没有按 index.md 的规则编译"
@@ -562,7 +562,7 @@ def test_the_landing_url_is_derived_from_the_compiled_content_unit(tmp_path):
 
     post = (
         tmp_path / "source" / "_posts" / "source-tracks" / "postgresql"
-        / "L4-transaction-mvcc" / "postgresql-row-lock-deep-dive.md"
+        / "L05-access-transam" / "postgresql-row-lock-deep-dive.md"
     )
     episode = read_episode(post, posts_root=tmp_path / "source" / "_posts")
 

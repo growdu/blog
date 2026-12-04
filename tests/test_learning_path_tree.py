@@ -248,9 +248,9 @@ def test_the_stage_prefix_is_the_stage_directory_under_its_track():
     """阶段的 ``path_prefix`` 必须是 ``source-tracks/<赛道>/<阶段目录>/``。
 
     这一条钉住「规则表里的阶段 id 和磁盘上的目录名是同一个东西」。
-    阶段目录带 ``L1-`` 这样的编号前缀，规则里也必须带 ——
-    不带的话，规则写的是 ``postgresql/getting-started/``，
-    目录却是 ``postgresql/L1-getting-started/``，规则一条都命中不了。
+    阶段目录带 ``L01-`` 这样的编号前缀，规则里也必须带 ——
+    不带的话，规则写的是 ``postgresql/main/``，
+    目录却是 ``postgresql/L01-main/``，规则一条都命中不了。
     """
     rules = json.loads(RULES_FILE.read_text(encoding="utf-8"))
     offenders = []
