@@ -64,7 +64,16 @@ static const struct config_enum_entry ivfflat_iterative_scan_options[] = {
 ```
 
 `src/ivfflat.h:107-111` 对应的枚举也只有两个成员。
-（上游早期版本里的 `strict_order` 在这个提交上已经没有了。）
+
+**`strict_order` 不是「上游早期版本有过、后来没了」——它从来就没有属于过 IVFFlat。**
+同一个提交上，HNSW 那边是三个值（`src/hnsw.c:37-42` 与 `src/hnsw.h:155-160`）：
+`off` / `relaxed_order` / `strict_order`。
+
+两边的历史也对得上：本仓库里 `git log -S "strict_order" -- src/ivfflat.c src/ivfflat.h`
+查不到任何提交；HNSW 那边则是 `961cb17`（"Added iterative search for HNSW"，
+2024-10-10）先加了这个模式、当时叫 `strict`，`2dc392e`（"Updated GUC names"，
+同一天晚两小时）把它改名成 `strict_order`。
+所以这是**两个索引的机制差异**，不是版本回退。
 
 ## 8.2 扫描的入口
 
@@ -446,6 +455,8 @@ ComputeMaxHeapItems(Size memory)
 这正是 `ivfflat.iterative_scan` 只有 `off` 和 `relaxed_order`、
 没有 `strict_order` 的原因：严格有序要求把所有列表都扫完再一起排序，
 那就等于关掉了迭代扫描的意义。
+（HNSW 那边能实现严格有序，靠的是另一套机制——记住上一个距离、
+让候选序列单调不减；细节见 L3 的 [6.4.6](../../L3-hnsw/search-and-maintenance/index.md)。）
 
 **机制小结**：
 
@@ -819,7 +830,8 @@ IVFFlat 的 `probes` 调大也单调提高，但**跳变**——
 5. **装不下就切换到 tuplesort 全量外排**，切换时打
    `ivfflat scan no longer fits into work_mem after %d tuples`（DEBUG1）。
 6. **迭代扫描是每批独立排序**——第一批最远的可能比第二批最近的还远，
-   所以只能保证**宽松有序**。这也是这个版本没有 `strict_order` 的原因。
+   所以只能保证**宽松有序**。这也是 IVFFlat 没有 `strict_order` 的原因
+   （HNSW 有，它用的是另一套机制）。
 7. **查询键为 NULL 时**距离函数换成 `ZeroDistance`，所有距离都是 0，退化成全扫。
 8. **非 MVCC 快照直接报错**——排序期间没法固定住页面。
 9. **插入每次都要扫全部列表页**算最近质心，这是 IVFFlat 插入路径最大的固定成本；
