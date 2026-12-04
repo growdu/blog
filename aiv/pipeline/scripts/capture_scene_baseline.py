@@ -33,6 +33,7 @@ sys.path.insert(0, str(PIPELINE_ROOT))
 from pyv import contract as contract_mod  # noqa: E402
 from pyv import episodes as episodes_mod  # noqa: E402
 from pyv import fonts  # noqa: E402
+from pyv import pixel_env  # noqa: E402
 from pyv.palette import COLORS, hex_to_rgb  # noqa: E402
 
 TIMES = (0.0, 0.45, 0.9)
@@ -126,6 +127,11 @@ def main() -> None:
             # 跨平台比像素是拿噪声当信号，所以**平台不同就跳过**——
             # 跨机的版式由 `tests/test_layout_fingerprint.py` 守。
             "platform": platform.system(),
+            # 基准**还绑在更细的环境上**：同字体同平台，不同 macOS 版本
+            # 渲出来的像素仍可能不同（实测 s06_outro 那一段如此——
+            # 它是唯一画栅格素材的段，栅格化路径随系统而变）。
+            # 记下环境指纹，比像素之前先对一遍，不一致就跳过并说清差在哪。
+            "env": pixel_env.capture_env(),
             # 覆盖了多少段——条数由六期契约推导，加期不用改这里，
             # 但漏抓会红（`tests/test_contract.py` 里有覆盖声称的守卫）。
             "segments": sum(1 for _ in _all_segments()),

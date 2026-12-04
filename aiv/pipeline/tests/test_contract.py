@@ -23,6 +23,7 @@ import cairo
 import pytest
 
 from pyv import contract as contract_mod
+from pyv import pixel_env
 from pyv.params import MissingParam, Params
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -318,6 +319,20 @@ def baseline_frames():
             f"FreeType），跨平台比像素是拿噪声当信号。"
             f"跨机的版式由 tests/test_layout_fingerprint.py 守"
         )
+    # 同字体同平台，**不同 macOS 版本**的像素仍可能不同：栅格素材
+    # （落版头像 JPEG）的解码与缩放走系统那一层。基准记下了抓取时的
+    # 环境指纹，对不上就跳过——并说清楚差在哪一项。
+    baseline_env = data["capture"].get("env") or {}
+    if baseline_env:
+        differences = pixel_env.diff(baseline_env, pixel_env.capture_env())
+        if differences:
+            pytest.skip(
+                "基准是在另一个渲染环境上抓的，当前环境对不上：\n  "
+                + "\n  ".join(differences)
+                + f"\n当前环境：{pixel_env.describe()}"
+                + "\n这种差异不是「画面坏了」——是系统那一层的栅格化不同。"
+                + "跨机的版式由 tests/test_layout_fingerprint.py 守。"
+            )
     return data["frames"]
 
 
