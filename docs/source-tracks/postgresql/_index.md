@@ -1,6 +1,6 @@
 ---
 title: "PostgreSQL 源码内核"
-description: "PostgreSQL 源码内核 赛道：8 个阶段，由浅入深。"
+description: "PostgreSQL 源码内核：从编译调试到存储引擎、查询管线、MVCC、WAL、复制与扩展，一条主线 14 章，每章都给出 PostgreSQL 18 真实源码里的文件、函数与行号。"
 cascade:
   categories:
     - PostgreSQL 源码内核
@@ -10,312 +10,94 @@ tags:
 
 # PostgreSQL 源码内核
 
-PostgreSQL 源码内核 赛道：8 个阶段，由浅入深。
+从编译调试到存储引擎、查询管线、MVCC、WAL、复制与扩展，一条主线 14 章，
+每章都给出 PostgreSQL 18 真实源码里的文件、函数与行号。
 
-## 数据库总览
+这条线讲的是**源码**：PostgreSQL 的每一层到底在做什么、为什么这么设计、
+性能损耗落在哪。
 
-> 数据库相关专题的**总入口**。本页面聚合了博客中所有数据库方向的文章,按主题与深度分层。
+主线是 **14 章**，分 **8 个阶段**：每一段读两篇 —— 一篇起步文、一篇进阶文，
+读完这一段你就多回答得出一个真问题。
+
+和站上另一条 [pgvector 源码内核](../pgvector/_index.md) 赛道**分工不同**：
+那条线讲的是**一个扩展**（pgvector 自己的类型、距离算子与两种 ANN 索引）；
+这条线讲的是**数据库内核**（存储引擎、MVCC、执行器、索引的通用框架）。
+
+> **本线的版本坐标**：主线章节以 **PostgreSQL 18.x** 为准，源码树在
+> `~/cwork/postgresql`，章节里给出的是**文件、函数与行号**。
 >
-> - 想**入门 / 了解全貌** → 看本文"1. 总览"与"2. PostgreSQL — 主题入门"
-> - 想**深入研究 PostgreSQL 内核 / 逻辑复制源码** → 看"3. PostgreSQL — 内核专题"与"4. PostgreSQL — 源码深度拆解"
-> - 想看**openGauss / MySQL / SQL Server / TDengine / BenchmarkSQL 等其他数据库** → 看"5. 其他数据库"与"6. 性能与基准"
-> - 想看**职业规划 / 学习路线 / 内核贡献** → 看"7. 职业与成长"
-
----
-
-## 1. 总览图
-
-```mermaid
-mindmap
-  root((数据库))
-    PostgreSQL
-      主题入门
-        历史
-        MVCC
-        内存管理
-        事务生命周期
-        用户视角
-      逻辑复制
-        end-to-end 全链路
-        LSN 推进
-        spill/streaming
-        catalog 可见性
-        parallel apply
-        监控与参数
-      内核专题
-        锁与并发
-        缓冲池
-        TOAST
-        WAL 记录类型
-        子系统架构
-      源码深度拆解
-        snapbuild.c
-        reorderbuffer.c
-        stream 协议
-        syscache
-        row-lock
-        shared memory
-      扩展
-        citus
-        timescaledb
-        postgis
-        pgvector
-        pgcrypto
-    openGauss
-      架构
-      CSN 全序
-      并行解码
-    MySQL
-    SQL Server
-      Babelfish
-    TDengine
-    BenchmarkSQL
-    性能与基准
-```
-
----
-
-## 2. PostgreSQL — 主题入门(全貌 / 历史 / MVCC / 内存)
-
-| 文章 | 一句话 |
-|---|---|
-| [PostgreSQL 前世今生](L1-getting-started/postgresql-history/index.html) | 1986 Berkeley → 2026 全球基础设施的 39 年演化史 |
-| [PostgreSQL 核心特性全景](L1-getting-started/postgresql-core-features/index.html) | 12 大功能的设计动因 / 实现原理 / 版本演化 |
-| [PostgreSQL 万能论](L1-getting-started/postgresql-for-everything/index.html) | 为什么一家公司可以用它替代 Kafka / Redis / Elastic / ClickHouse |
-| [PostgreSQL MVCC:一条数据是如何拥有"分身术"的](L4-transaction-mvcc/postgresql-mvcc/index.html) | 多版本并发控制的入门 |
-| [PostgreSQL 事务:一次 BEGIN 与 COMMIT 背后的双层世界](L4-transaction-mvcc/postgresql-transaction-lifecycle/index.html) | 事务状态机 |
-| [PostgreSQL 内存管理:一片共享内存,三座分配器,一座缓冲池](L2-storage-engine/postgresql-memory-management/index.html) | AllocSet / Slab / Generation 三套 ctx |
-| [当我们在说"数据库"的时候,我们到底在说什么](L1-getting-started/postgresql-user-capabilities/index.html) | 从用户视角看 PG 的能力与接口 |
-
----
-
-## 3. PostgreSQL — 内核专题(中等深度)
-
-### 3.1 进程 / 子系统
-- [PostgreSQL Background Worker 全解](L1-getting-started/postgresql-background-worker/index.html) — `RegisterBackgroundWorker` → 逻辑复制 4 类 worker
-- [PostgreSQL 并行 Worker 机制全解](L4-transaction-mvcc/postgresql-parallel-worker/index.html) — `ParallelContext` → `ParallelQueryMain`
-- [PostgreSQL 模块架构](L1-getting-started/postgresql-module-architecture/index.html) — 从 `postgres` 二进制到生产级守护
-
-### 3.2 锁 / 并发
-- [PostgreSQL 读一行数据源码级深度拆解](L3-index-and-query/postgresql-read-a-row-deep-dive/index.html) — MVCC 在 9 个环节的落点 + 目录快照 vs 事务快照
-- [PostgreSQL 目录快照源码级深度拆解](L2-storage-engine/postgresql-catalog-snapshot-deep-dive/index.html) — 系统表读取的 MVCC 真相与失效机制
-- [PostgreSQL 行锁机制源码级深度拆解](L4-transaction-mvcc/postgresql-row-lock-deep-dive/index.html) — 4 种锁模式 + xmax + MultiXact
-- [PostgreSQL Latch 机制详解](L4-transaction-mvcc/postgresql-latch-mechanism/index.html) — `SetLatch` → epoll
-
-### 3.3 存储 / 缓冲
-- [PostgreSQL TOAST 机制源码级深度拆解](L2-storage-engine/postgresql-toast-deep-dive/index.html) — 8KB 页面限制 → chunked 分散存储
-- [PostgreSQL 元数据存储机制](L2-storage-engine/postgresql-catalog-storage/index.html) — pg_class 撑起的系统表体系
-
-### 3.4 WAL / 日志
-- [PostgreSQL WAL 记录类型完全指南](L5-wal-and-recovery/postgresql-wal-record-types/index.html) — 21 个 RMGR × 80+ 种记录的源码级拆解
-
-### 3.5 协议 / 客户端
-- [PostgreSQL libpq 机制与缓冲区详解](L1-getting-started/postgresql-libpq-mechanism/index.html)
-
-### 3.6 分区表
-- [PostgreSQL 分区表:从 `PARTITION BY` 到路由热路径](L3-index-and-query/postgresql-partition-handling/index.html) — `PartitionBoundInfo` → `get_partition_for_tuple`
-- [PostgreSQL vs SQL Server 分区表实战](L3-index-and-query/postgresql-vs-sqlserver-partitioning/index.html) — 对比与迁移
-
-### 3.7 数据结构
-- [PostgreSQL 18 内核数据结构全景:RangeVar 与 20+ 个核心数据结构](L3-index-and-query/postgresql-rangevar-and-data-structures/index.html)
-- [PostgreSQL 内核开发:读取一张表的 9 步标准流程](L3-index-and-query/postgresql-read-catalog-table/index.html) — 缓存全景
-
-### 3.8 横向
-- [PostgreSQL 行锁机制深度解析](L4-transaction-mvcc/postgresql-row-lock/index.html) — 老版同主题文章(参见 4.5 节源码深度)
-
----
-
-## 4. PostgreSQL — 逻辑复制专题(27+ 篇)
-
-### 4.1 全链路与基础
-- [pg_recvlogical 源码解析](L7-logical-replication/pg-recvlogical-deep-dive/index.html) — 逻辑解码的「只读消费者」与完整逻辑复制的分水岭
-- [PostgreSQL 逻辑复制全链路](L7-logical-replication/postgresql-logical-replication-end-to-end-flow/index.html) — 真实事务的 9 段全链路追踪
-- [PostgreSQL 逻辑复制表的生命周期](L7-logical-replication/postgresql-logical-replication-tables-lifecycle/index.html) — `pg_replication_slots` → `pg_subscription_rel`
-- [PostgreSQL 逻辑复制 Worker 模型](L7-logical-replication/postgresql-logical-replication-worker-model/index.html) — launcher / apply / tablesync 进程拓扑
-- [PostgreSQL 逻辑复制 `RUNNING_XACTS` 写入机制与快照演化](L4-transaction-mvcc/postgresql-running-xacts-snapshot/index.html) — `xmin / xmax / xip`
-- [PostgreSQL 逻辑复制订阅参数全解](L7-logical-replication/postgresql-logical-replication-options/index.html) — run_as_owner → disable_on_error
-- [PostgreSQL 逻辑复制集群搭建指北(Docker)](L7-logical-replication/postgresql-logical-replication-docker-setup/index.html) — `docker compose` 一键拉起
-
-### 4.2 性能 / 监控
-- [PostgreSQL 逻辑复制的监控](L7-logical-replication/postgresql-logical-replication-monitoring/index.html) — 六张视图 + 一组 SQL
-- [PostgreSQL 逻辑复制性能与速率测试](L7-logical-replication/postgresql-logical-replication-throughput-benchmark/index.html) — 测量模型 + 11 个脚本
-
-### 4.3 Spill 与 Streaming
-- [PostgreSQL 逻辑复制 spill 文件深度剖析](L7-logical-replication/postgresql-logical-replication-spill-deep-dive/index.html) — TPC-C 100WH 实战
-- [PostgreSQL 逻辑复制 streaming 与 spill](L7-logical-replication/postgresql-logical-replication-streaming-spill/index.html) — `<subid>-<xid>.changes` 全程真相
-- [PostgreSQL 逻辑复制的 ReorderBuffer 与事务机制](L7-logical-replication/postgresql-logical-replication-reorderbuffer-transaction/index.html) — 一行 WAL 到一致性变更流
-
-### 4.4 并行 Apply
-- [PostgreSQL 18 逻辑复制的并行解码与并行 Apply](L7-logical-replication/postgresql-logical-replication-parallel-worker/index.html) — 源码全景
-
-### 4.5 DDL 与分区表
-- [PostgreSQL 逻辑复制支持 DDL 之后](L7-logical-replication/postgresql-logical-replication-ddl-dml-ordering/index.html) — DDL 与 DML 的时序难题
-- [PostgreSQL 逻辑复制:DDL 同步后启动 apply worker 同步 DML](L7-logical-replication/postgresql-logical-replication-ddl-trigger-apply-worker/index.html) — 分区表专题
-- [PostgreSQL 逻辑复制与分区表:从 publisher 到 partition leaf 的全链路](L7-logical-replication/postgresql-logical-replication-with-partitioned-tables/index.html)
-- [PostgreSQL 逻辑复制下分区表的 INSERT](L7-logical-replication/postgresql-logical-replication-partitioned-insert-flow/index.html)
-- [`publish_via_partition_root` 的完整行为分析](L7-logical-replication/postgresql-logical-replication-publish-via-partition-root/index.html)
-
-### 4.6 实战 + 工具
-- [PostgreSQL 逻辑复制常用诊断 SQL 与脚本](L3-index-and-query/pg%E5%B8%B8%E7%94%A8%E5%87%BD%E6%95%B0.md) — `pg_stat_*` 系列视图(`pgstat_*`)
-- [PostgreSQL 逻辑复制性能测试总结](L7-logical-replication/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E6%80%A7%E8%83%BD%E6%B5%8B%E8%AF%95.md) — 公开数据对比
-- [PostgreSQL 逻辑复制性能分析:火焰图实战](L8-extensions-perf/postgresql-flame-graph/index.html) — perf + 火焰图定位
-
-### 4.7 内核视角的"为什么不能"与"怎么改"
-- [PostgreSQL 18 新增一个 GUC 参数](L7-logical-replication/postgresql-logical-replication-add-guc/index.html) — 内核开发者视角
-- [PostgreSQL 18 Injection Point 完整指南](L8-extensions-perf/postgresql-injection-points/index.html) — 原理 / API / 实战
-- [Injection Point 与 PG 测试框架集成实战](L8-extensions-perf/postgresql-injection-points-test-framework/index.html)
-- [用 Injection Point 测试无法到达的代码路径](L8-extensions-perf/postgresql-injection-points-test-unreachable/index.html) — 3 种改造模式
-
----
-
-## 5. PostgreSQL — 源码深度拆解(专题目录)
-
-> 本节进入 PG 18 仓库 `~/cwork/postgresql/src` 的源码级深拆。每篇都带 **文件:行号** 标注、**多张 mermaid 图**、可重现的 GDB 路径与输出示例。
+> 章节里出现的「PG 13+」「PG 16+」这类标注是**特性引入版本**，
+> 不是行号锚点 —— 行号一律以 18.x 为准。
 >
-> 详细目录见 [PostgreSQL 源码修炼之路:内核深度拆解专题](/learning/postgresql/)。
-
-### 5.1 逻辑复制 — 入口与全链路
-- [PostgreSQL 18 CREATE_REPLICATION_SLOT 全链路分析](L6-replication-ha/postgresql-create-replication-slot-deep-dive/index.html)
-- [PostgreSQL 逻辑复制端到端深度拆解](L7-logical-replication/postgresql-logical-replication-end-to-end/index.html)
-- [PostgreSQL 逻辑复制 LSN 推进全景](L7-logical-replication/postgresql-logical-replication-lsn-flow/index.html)
-- [PostgreSQL 逻辑复制:catalog 改动、可见性判定与 xmin/xmax 推进全景](L7-logical-replication/postgresql-logical-replication-catalog-visibility/index.html) — **NEW_CID 全链路**
-- [PostgreSQL 18 流式逻辑复制发布端深度解析](L7-logical-replication/postgresql-logical-replication-stream-publisher/index.html)
-- [PostgreSQL 逻辑复制 Stream 执行逻辑源码级拆解](L3-index-and-query/postgresql-stream-execution-logic/index.html) — reorderbuffer 触发 → 订阅端落盘回放
-- [PostgreSQL 逻辑复制性能分析:火焰图实战](L8-extensions-perf/postgresql-flame-graph/index.html)
-
-### 5.2 逻辑复制 — SnapBuild / ReorderBuffer 子系统
-- [PostgreSQL snapbuild.c 深度解析](L7-logical-replication/postgresql-snapbuild-deep-dive/index.html)
-- [PostgreSQL SnapBuildFindSnapshot 深度拆解](L7-logical-replication/postgresql-snapbuild-find-snapshot-deep-dive/index.html)
-- [reorderbuffer.c 源码深度解析](L7-logical-replication/postgresql-reorder-buffer-code-analysis/index.html)
-- [PostgreSQL reorderbuffer.c 函数级源码全集](L7-logical-replication/postgresql-reorderbuffer-c-function-reference/index.html) — **95 函数 / 5615 行逐函数解析**
-
-### 5.3 逻辑复制 — Apply / 并行 Apply
-- [PostgreSQL 逻辑复制 Apply Parallel Worker 运行机制](L7-logical-replication/postgresql-apply-parallel-worker/index.html)
-- [applyparallelworker.c 源码深度解析(1646 行)](L7-logical-replication/postgresql-apply-parallel-worker-code-analysis/index.html)
-- [applyparallelworker.c 之 LA 端源码深度解析](L7-logical-replication/postgresql-apply-leader-worker-code-analysis/index.html)
-- [Apply Parallel Worker 的 lock_stream 与 unlock_stream](L7-logical-replication/postgresql-apply-parallel-lock-stream/index.html)
-- [PostgreSQL 逻辑复制 Apply Parallel Worker 参数调优实战](L7-logical-replication/postgresql-logical-replication-apply-parallel-tuning/index.html)
-
-### 5.4 缓存 / 锁 / 共享内存子系统
-- [PostgreSQL syscache 模块源码深度拆解](L3-index-and-query/postgresql-syscache-deep-dive/index.html) — CatCache / LRU / cache invalidation 全链路
-- [PostgreSQL 行锁机制深度解析](L4-transaction-mvcc/postgresql-row-lock/index.html) — MVCC → 多级锁 → MultiXact
-- [PostgreSQL 共享内存机制](L2-storage-engine/postgresql-shared-memory/index.html) — DSM / DSA / 固定 MemoryContext
-
-### 5.5 学习路径与早期专题
-- [PostgreSQL 源码修炼之路 — 存储引擎内核开发者进阶地图](/learning/postgresql/) — 主线 14 章框架
-- [PostgreSQL 源码修炼之路:内核深度拆解专题](/learning/postgresql/) — 本节完整目录
-
----
-
-## 6. openGauss
-
-| 文章 | 一句话 |
-|---|---|
-| [openGaussCSN 全序保证机制](L7-logical-replication/opengauss-csn-total-ordering/index.html) | 从源码看为什么并行解码能保证全局一致性 |
-| [openGauss 并行解码设计原理](L7-logical-replication/opengauss-parallel-decoding-design/index.html) | 整体架构与并行策略 |
-
-**openGauss 全家桶** —— [完整目录(/learning/distributed/):
-- openGauss DCF 搭建详解
-- openGauss DCF 启动详解
-- openGauss 升级机制
-- openGauss 架构详解
-
----
-
-## 7. PostgreSQL 扩展与生态
-
-| 扩展 | 文章 |
-|---|---|
-| Citus(分布式) | [Citus 深度拆解](L8-extensions-perf/citus-deep-dive/index.html) / [Citus 列存深度拆解](L8-extensions-perf/citus-columnar-deep-dive/index.html) |
-| TimescaleDB(时序) | [TimescaleDB 深度拆解](L8-extensions-perf/timescaledb-deep-dive/index.html) / [TimescaleDB 列存深度拆解](L8-extensions-perf/timescaledb-columnstore-deep-dive/index.html) |
-| PostGIS(地理) | [PostGIS 深度拆解](L8-extensions-perf/postgis-deep-dive/index.html) |
-| pgvector(向量) | [pgvector 深度拆解](L8-extensions-perf/pgvector-deep-dive/index.html) |
-| DuckDB(嵌入式 OLAP) | [DuckDB 深度拆解](L8-extensions-perf/pg-duckdb-deep-dive/index.html) |
-| cstore_fdw(列存 FDW) | [cstore_fdw 深度拆解](L8-extensions-perf/cstore-fdw-deep-dive/index.html) |
-| pgAudit(审计) | [pgAudit 深度拆解](L8-extensions-perf/pgaudit-deep-dive/index.html) |
-| pgBackRest(备份) | [pgBackRest 深度拆解](L8-extensions-perf/pgbackrest-deep-dive/index.html) |
-| pg_stat_statements(性能监控) | [pg_stat_statements 深度拆解](L8-extensions-perf/pg-stat-statements-deep-dive/index.html) |
-| pgBench(基准) | [pgbench internals](L8-extensions-perf/pgbench-internals/index.html) |
-| pgcrypto(加密) | [pgcrypto 深度拆解](L8-extensions-perf/pgcrypto-deep-dive/index.html) |
-| **PolarDB(阿里云)** | [PolarDB 竞争力分析](L8-extensions-perf/polardb竞争力分析.md) |
-| **Babelfish**(SQL Server 兼容) | [Babelfish DDL 已知限制](L7-logical-replication/sqlserver/babelfish%20ddl%E5%B7%B2%E7%9F%A5%E9%99%90%E5%88%B6.md) / [BBF 创建分区表](L7-logical-replication/sqlserver/bbf%E5%88%9B%E5%BB%BA%E5%88%86%E5%8C%BA%E8%A1%A8.md) / [SQL Server 模式逻辑复制支持 DDL](L7-logical-replication/sqlserver/sqlserver%E6%A8%A1%E5%BC%8F%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E6%94%AF%E6%8C%81ddl.md) / [SQL Server 逻辑复制 DDL 文档](L7-logical-replication/sqlserver/sqlserver%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6ddl-html.html) |
-
----
-
-## 8. 其他数据库
-
-| 数据库 | 路径 | 一句话 |
-|---|---|---|
-| MySQL | [docs/db/mysql(/learning/postgresql/) | [macOS 安装 MySQL](L8-extensions-perf/macos%E5%AE%89%E8%A3%85mysql.md) |
-| SQL Server / Babelfish | [docs/db/sqlserver(/learning/postgresql/) | DDL / 分区表 / 兼容性对比 |
-| TDengine | [docs/db/taos(/learning/postgresql/) | [TDengine 基本使用](L8-extensions-perf/taos%E5%9F%BA%E6%9C%AC%E4%BD%BF%E7%94%A8.md) |
-| 跨库对比 | — | [数据库命名空间机制对比](L1-getting-started/%E5%91%BD%E5%90%8D%E7%A9%BA%E9%97%B4.md) / [多数据库模式命名空间问题](L1-getting-started/%E5%A4%9A%E6%95%B0%E6%8D%AE%E5%BA%93%E6%A8%A1%E5%BC%8F%E5%91%BD%E5%90%8D%E7%A9%BA%E9%97%B4%E9%97%AE%E9%A2%98.md) / [数据库选型维度](L1-getting-started/database-selection-dimensions/index.html) |
-| 数据库专精路径 | — | [数据库专精路径分类](L1-getting-started/database-specialization-taxonomy/index.html) |
-
----
-
-## 9. 性能与基准
-
-- [PostgreSQL 逻辑复制性能与速率测试](L7-logical-replication/postgresql-logical-replication-throughput-benchmark/index.html)
-- [PostgreSQL 逻辑复制性能测试总结](L7-logical-replication/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E6%80%A7%E8%83%BD%E6%B5%8B%E8%AF%95.md)
-- [PostgreSQL 逻辑复制性能分析:火焰图实战](L8-extensions-perf/postgresql-flame-graph/index.html)
-- [PostgreSQL 逻辑复制 spill 文件深度剖析:TPC-C 100WH](L7-logical-replication/postgresql-logical-replication-spill-deep-dive/index.html)
-- [BenchmarkSQL 基准测试](/learning/postgresql/)
-- [flame-graph-analysis](L8-extensions-perf/flame-graph-analysis/index.html) — 通用 perf / 火焰图分析
-
----
-
-## 10. 架构与营销物料
-
-- [DDL 同步架构](L7-logical-replication/ddl%E5%90%8C%E6%AD%A5%E6%9E%B6%E6%9E%84.md) — 内核原生支持 DDL 同步的设计文档
-- [DDL 同步架构(美化版)](L7-logical-replication/ddl%E5%90%8C%E6%AD%A5%E6%9E%B6%E6%9E%84-html.html) — HTML 渲染版
-- [AIV 视频生产线](../blogging/L4-video-pipeline/aiv/index.html) — 从口播稿到成片的九个环节、唯一契约与入库边界
-
----
-
-## 11. 职业与成长
-
-- [如何成为资深的 PostgreSQL 内核开发者](L1-getting-started/postgresql-senior-kernel-developer/index.html) — 0 → Committer 的 18 个月路线 + 36 个内核主题地图 + 12 大子系统架构
-- [PostgreSQL 源码修炼之路 — 存储引擎内核开发者进阶地图](/learning/postgresql/) — 主线 14 章框架
-- [PostgreSQL 不要这样用](L8-extensions-perf/pg-dont-do-this/index.html) — 反面教材
-- [PostgreSQL Challahscript 实用技巧](L8-extensions-perf/pg-challahscript-tips/index.html) — SQL / psql 实战技巧
-
----
-
-## 12. 旁支与早期归档
-- [PostgreSQL 部分专题(Part 1)](L1-getting-started/part1.md) — 早期草稿合集
-- [PostgreSQL 常用函数速查](L3-index-and-query/pg%E5%B8%B8%E7%94%A8%E5%87%BD%E6%95%B0.md) — 系统表 / 函数 / 视图
-- [使用 meson 编译 PostgreSQL](L1-getting-started/%E4%BD%BF%E7%94%A8meson%E7%BC%96%E8%AF%91pg.md) — meson build 实战
-- [PostgreSQL 源码修炼之路:内核深度拆解专题](/learning/postgresql/) — 完整专题目录
-- [PostgreSQL 逻辑解码完整目录](/learning/postgresql/) — 早期专题合集
-- [PostgreSQL 共享内存机制(深入版)](L2-storage-engine/linux-shared-memory/index.html)
-- [PostgreSQL 源码修炼之路专题](/learning/postgresql/) — 同上
-
----
-
-## 13. 关联导航
-
-| 页面 | 路径 |
-|---|---|
-| 首页 | [docs/(/) |
-| 数据库深入(旧) | [docs/db/](/learning/postgresql/) |
-| PostgreSQL(旧) | [docs/pgsql/(/learning/postgresql/) |
-| openGauss(旧) | [docs/openguass/(../openguass/index.html) |
-| 分布式与架构 | [docs/distributed/](/learning/distributed/) |
-| Linux 内核 | [docs/source-tracks/linux/](/learning/linux/) |
-
-## 参考
-- PostgreSQL 官方文档 [postgresql.org/docs/18](https://www.postgresql.org/docs/18/)
-- 源码:`~/cwork/postgresql` (PG 18.x) / `~/cwork/openGauss-server`(openGauss 5.x)
-- 内核贡献指南:PostgreSQL CommitFest `commitfest.postgresql.org`
+> 两条补写文（复制槽端到端、逻辑复制端到端）目前仍按各自写作时的版本标注，
+> 统一校准排在下一轮。
 
 ## 阶段
 
-- [起步与全景](./L1-getting-started/_index.md)
-- [存储引擎：页、文件与内存](./L2-storage-engine/_index.md)
-- [索引与查询管线](./L3-index-and-query/_index.md)
-- [事务、MVCC 与并发](./L4-transaction-mvcc/_index.md)
-- [WAL、checkpoint 与恢复](./L5-wal-and-recovery/_index.md)
-- [复制与高可用](./L6-replication-ha/_index.md)
-- [逻辑复制与流式](./L7-logical-replication/_index.md)
-- [扩展、性能与生态](./L8-extensions-perf/_index.md)
+- [起步与全景](./L1-getting-started/_index.md) —— 代码怎么摆、一个连接进来对应什么进程
+- [存储引擎：页、文件与内存](./L2-storage-engine/_index.md) —— 数据落在哪、怎么被读进内存
+- [索引与查询管线](./L3-index-and-query/_index.md) —— 一条 SQL 怎么走完解析→执行；索引为什么快
+- [事务、MVCC 与并发](./L4-transaction-mvcc/_index.md) —— 隔离级别靠什么实现、行锁加在哪一层
+- [WAL、checkpoint 与恢复](./L5-wal-and-recovery/_index.md) —— 一次提交落盘了什么、崩了怎么爬起来
+- [复制与高可用](./L6-replication-ha/_index.md) —— 备库怎么追主库、复制槽挡住什么
+- [逻辑复制与流式](./L7-logical-replication/_index.md) —— WAL 怎么变成一条可订阅的变更流
+- [扩展、性能与生态](./L8-extensions-perf/_index.md) —— 扩展怎么写、行存与列存的本质差异
+
+每段的页面上是**这一阶段的主线章节表**、延伸阅读与其它材料；
+这里给的是整条线的总表。
+
+## 主线章节
+
+| 阶段 | # | 章节 | 回答什么问题 |
+| --- | --- | --- | --- |
+| L1 | 01 | [编译调试与代码布局](./L1-getting-started/learning-path/01-build-and-codebase.md) | 代码树怎么摆？编译出来的是什么？ |
+| L1 | 02 | [进程架构与生命周期](./L1-getting-started/learning-path/02-process-architecture.md) | 一个客户端连接进来，对应的是哪个进程？ |
+| L2 | 04 | [存储抽象层 SMGR](./L2-storage-engine/learning-path/04-storage-abstraction.md) | 数据落在哪一层文件上？谁来 open 它？ |
+| L2 | 05 | [缓冲区管理](./L2-storage-engine/learning-path/05-buffer-manager.md) | 磁盘上的页是怎么被读进内存的？ |
+| L3 | 03 | [查询管线全景](./L3-index-and-query/learning-path/03-query-pipeline.md) | 一条 SQL 从解析到执行，中间经过哪几层？ |
+| L3 | 07 | [B-Tree 索引](./L3-index-and-query/learning-path/07-btree-index.md) | 索引为什么快？它是怎么被访问的？ |
+| L4 | 06 | [堆表与 MVCC](./L4-transaction-mvcc/learning-path/06-heap-and-mvcc.md) | 隔离级别到底靠什么实现？ |
+| L4 | 08 | [事务、锁与并发](./L4-transaction-mvcc/learning-path/08-locks-and-concurrency.md) | 行锁加在哪一层？ |
+| L5 | 09 | [WAL 与恢复](./L5-wal-and-recovery/learning-path/09-wal-and-recovery.md) | 一次提交落盘了什么？ |
+| L5 | 11 | [崩溃恢复深入](./L5-wal-and-recovery/learning-path/11-crash-recovery.md) | 崩了以后是怎么爬起来的？ |
+| L6 | 12 | [物理复制深入](./L6-replication-ha/learning-path/12-physical-replication.md) | 备库是怎么追上主库的？ |
+| L6 | — | [复制槽端到端源码分析](./L6-replication-ha/postgresql-create-replication-slot-deep-dive/index.md) | 复制槽挡住了什么？ |
+| L7 | — | [逻辑复制端到端深度拆解](./L7-logical-replication/postgresql-logical-replication-end-to-end/index.md) | WAL 怎么变成一条可订阅的变更流？ |
+| L7 | 13 | [逻辑复制深入](./L7-logical-replication/learning-path/13-logical-replication.md) | 解码、重组、Apply 各落在哪一段代码里？ |
+| L8 | 10 | [进阶特性](./L8-extensions-perf/learning-path/10-advanced-topics.md) | 扩展怎么写？新特性怎么进内核？ |
+| L8 | 14 | [列存与 cstore_fdw](./L8-extensions-perf/learning-path/14-column-store.md) | 行存与列存的本质差异是什么？ |
+
+两篇没有章号的（复制槽端到端、逻辑复制端到端）是**补写的两篇**：
+它们补上 L6 与 L7 的起点，原料已经在这条线上，只是体例还没跟上。
+
+## 这条线的读法
+
+1. **每一段两篇，先起步后进阶。** 起步文先把这一段的**核心机制**讲清楚，
+   进阶文把它拆到函数一级。先读起步文，别跳。
+
+2. **章号不是阅读顺序。** `01`–`14` 是**文章身份** —— 这 14 章之间有几百处
+   `见 12.11`、`13.22` 这样的节号互引，改号要连带改几百处引用。
+   **阅读顺序由阶段表达**：所以 L3 排的是 `03` 与 `07` ——
+   先走完一条 SQL 的全程，再回头看它怎么落到索引上。
+
+3. **主线之外是材料，不是任务。** 每段的「延伸阅读」是行号引用达标
+   （≥20 处 `path:line`）的深挖文，按子系统拆；再往下的「其它材料」
+   是早期草稿、专题拆解与周边话题 —— **查阅用，不必顺着读**。
+
+4. **每章的落点是源码，不是概念。** 读完一章，你应该能打开
+   `~/cwork/postgresql` 指出对应的文件、函数与行号。
+
+5. **六支视频挂在这一条线上。** 行锁、CSN 全序、WAL 交织、
+   并行解码、并行 Apply、结构化 DDL —— 它们分别落在 L4、L5、L7，
+   是主线章节的补充视角，不是另一条线。
+
+站内还有一个按主题切的入口：[历史学习路径](/learning/history/) 里
+`distributed` / `linux` / `dataplane` / `engineering` / `life` / `blogging`
+六条老赛道仍在（文章一篇没删，只是不再更新）。
+
+## 参考
+
+- PostgreSQL 官方文档：[postgresql.org/docs/18](https://www.postgresql.org/docs/18/)
+- 源码树：`~/cwork/postgresql`（PostgreSQL 18.x）
+- 内核贡献指南：PostgreSQL CommitFest [commitfest.postgresql.org](https://commitfest.postgresql.org/)
+- 这一线在站上的另一面：[pgvector 源码内核](../pgvector/_index.md)（扩展的源码怎么读）

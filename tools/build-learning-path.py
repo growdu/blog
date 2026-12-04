@@ -446,6 +446,37 @@ def classify(posts: list[dict], rules: dict) -> tuple[list[dict], list[dict]]:
             for p in leftover:
                 assigned.add(p["rel"])
 
+        # 主线章节（可选，2026-12-03）：`spine` 里的文章在这一段里**排在最前面**。
+        #
+        # `spine` 是**独立于 `match` 的另一个键**，两件事分开：
+        #   * `match` 决定「这篇文章落在哪一段」—— 归属，靠它；
+        #   * `spine` 只决定「这一段里哪几篇是主线」—— 读法，靠它。
+        #
+        # 所以加 `spine` **不改变任何一篇文章的归属**，只是把这一段的
+        # 先后次序摆到明面上：主线单独成节置顶，其余归到「其它材料」。
+        #
+        # 规则用 `path_exact`（精确到文件）而不是 `path_prefix`：
+        # 前缀会同时命中同前缀的**另一篇**文章 —— 比如
+        # `postgresql-logical-replication-end-to-end` 和
+        # `postgresql-logical-replication-end-to-end-flow` 是两篇，
+        # 用前缀就分不开。
+        #
+        # 这一段跑在兜底**之后**：兜底吸收进来的文章也得算进「其它材料」，
+        # 不能凭空从这一段的清单里消失。
+        for spec_stage, stage in zip(spec["stages"], stages):
+            spine_rules = spec_stage.get("spine") or []
+            spine_posts = []
+            if spine_rules:
+                # 规则的顺序就是主线的顺序（先起步文，后进阶文）。
+                for rule in spine_rules:
+                    for p in stage["posts"]:
+                        if p in spine_posts:
+                            continue
+                        if match_rule(rule, p):
+                            spine_posts.append(p)
+            stage["spine_posts"] = spine_posts
+            stage["extra_posts"] = [p for p in stage["posts"] if p not in spine_posts]
+
         tracks.append({
             "id": spec["id"],
             # 老赛道 id。赛道改过名字之后，老地址要还能进（§8.3）。
@@ -739,7 +770,32 @@ def render_track(track: dict) -> str:
         lines.append("")
         lines.append("%s" % s["goal"])
         lines.append("")
-        for p in s["posts"]:
+        # 段内的两节：**主线章节**与**其它材料**。
+        #
+        # 只有**定义了 `spine` 的段**才分这两节 —— 别的赛道（ceph、llm-dev…）
+        # 一行规则都不用改，渲染出来的页面与之前**逐字节相同**。
+        #
+        # 两节的条目形状也一样（`- [标题](地址) — 分类`）：守卫
+        # ``tests/test_learning_path.py`` 是按这个形状数篇数的，
+        # 形状一变，「每篇文章恰好出现一次」就数不出来了。
+        spine = s.get("spine_posts") or []
+        extra = s.get("extra_posts")
+        if extra is None:                      # 老数据（没有 spine 的段）
+            extra = list(s["posts"])
+        if spine:
+            lines.append("### 主线章节")
+            lines.append("")
+            lines.append("这一段按这个顺序读 —— 其余材料是查阅用的。")
+            lines.append("")
+            for p in spine:
+                cats = " / ".join(p["categories"][:2])
+                lines.append("- [%s](%s) — %s" % (
+                    _md_escape(p["title"]), p["url"], cats))
+            lines.append("")
+            if extra:
+                lines.append("### 其它材料")
+                lines.append("")
+        for p in extra:
             cats = " / ".join(p["categories"][:2])
             lines.append("- [%s](%s) — %s" % (
                 _md_escape(p["title"]), p["url"], cats))

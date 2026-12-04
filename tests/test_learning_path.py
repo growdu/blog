@@ -108,7 +108,7 @@ def _all_tracks(rules: dict) -> list[dict]:
     """规则表里的**全部**赛道：当前的 + 历史的。
 
     2026-12-03 起规则表分两层：``tracks`` 是当前在更新的赛道，
-    ``history.tracks`` 是收进「历史学习路径」的那七条。两条赛道在
+    ``history.tracks`` 是收进「历史学习路径」的那六条。两条赛道在
     结构上完全一样，守卫要一起看 —— 不然历史赛道就成了没人管的地带。
     """
     tracks = list(rules.get("tracks") or [])
@@ -202,6 +202,51 @@ def test_no_article_relies_on_the_fallback_stage(classified):
     )
 
 
+def test_every_spine_rule_points_at_one_article_of_its_own_stage(tool, rules,
+                                                                   classified):
+    """``spine``（主线章节）里的每条规则，必须命中**恰好一篇**本段的文章。
+
+    ``spine`` 是「这一段里哪几篇排在最前面当主线」的清单：文章被改名
+    或搬走之后，规则会**静默失配** —— 页面照样渲染，只是那一段的主线
+    少了文章，读起来像「这段没有主线」。所以这里把它钉死：
+
+    1. 每条规则命中**一篇**（命中 0 篇 = 文章改名了；命中 2 篇 = 规则
+       写成了前缀，撞上了同前缀的另一篇）；
+    2. 命中的那篇**确实属于这一段**（否则「主线」会指向别的段）；
+    3. 主线条数等于规则条数（不多不少）。
+    """
+    tracks, _ = classified
+    specs = {t["id"]: t for t in tool.all_track_specs(rules)}
+    problems = []
+    for track in tracks:
+        spec = specs.get(track["id"])
+        if not spec:
+            continue
+        for spec_stage, stage in zip(spec["stages"], track["stages"]):
+            spine_rules = spec_stage.get("spine") or []
+            if not spine_rules:
+                continue
+            hits = []
+            for rule in spine_rules:
+                matched = [p for p in stage["posts"] if tool.match_rule(rule, p)]
+                if len(matched) != 1:
+                    problems.append("{}/{} 的主线规则命中了 {} 篇：{} → {}".format(
+                        track["id"], stage["id"], len(matched),
+                        rule,
+                        ", ".join(p["rel"] for p in matched) or "（一篇都没有）"))
+                else:
+                    hits.append(matched[0])
+            if len(stage.get("spine_posts") or []) != len(spine_rules):
+                problems.append("{}/{} 的主线是 {} 篇，规则写了 {} 条".format(
+                    track["id"], stage["id"],
+                    len(stage.get("spine_posts") or []), len(spine_rules)))
+    assert not problems, (
+        "主线章节（spine）规则有问题：\n"
+        + "\n".join("  " + line for line in problems)
+        + "\n文章改名了就改规则里的 path_exact（data/learning-path.json）。"
+    )
+
+
 # --------------------------------------------------------------- 2. 渲染
 
 
@@ -231,7 +276,7 @@ def test_the_overview_page_lists_every_track(tool, rules, classified):
     """The overview must point at every track -- that's the whole point
     of having an overview.
 
-    2026-12-03：总览页只铺开**当前**赛道，历史的那七条收进
+    2026-12-03：总览页只铺开**当前**赛道，历史的那六条收进
     ``/learning/history/``。所以这里的「每条赛道」指当前那些；
     历史赛道的入口在历史页上，由另一条守卫盯着。
     """
@@ -560,7 +605,7 @@ def test_the_generated_data_describes_every_track(tool, rules, classified):
     以及阶段清单（每条赛道的阶段数加起来 = 它的文章数）。
     首页面板照着这份数据画，缺一项首页就少一块。
 
-    2026-12-03：首页只画**当前**赛道，历史的那七条装在 ``history`` 里
+    2026-12-03：首页只画**当前**赛道，历史的那六条装在 ``history`` 里
     （它们的数据也要给出去 —— 首页那个入口上的数字就是从这儿读的）。
     """
     tracks, _ = classified
@@ -626,7 +671,7 @@ def test_the_rules_table_splits_current_and_historical_tracks(rules):
 
 
 def test_the_history_page_lists_every_historical_track(tool, rules, classified):
-    """历史学习路径那一页要把七条历史赛道都列出来 —— 它们是二级页面。"""
+    """历史学习路径那一页要把六条历史赛道都列出来 —— 它们是二级页面。"""
     tracks, _ = classified
     archived = [t for t in tracks if t["historical"]]
     page = tool.render_history(archived, rules.get("history"))
