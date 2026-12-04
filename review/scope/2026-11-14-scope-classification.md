@@ -14,7 +14,9 @@ L4 IVFFlat 倒排两章、L5 SQL 表面与运维两章；全树 727 → 736 篇�
 **全树 736 篇不变**，桶 1 非内容 131 篇不变（9 个目录页是重写不是新增），桶 5 技术文章 501 篇不变；
 warn 440 → 439 篇（段根目录页那幅 44 行 mermaid mindmap 触发的 FIG-01 消失），
 DEP-00 219 篇不变
-- 依据：`tools/review-check.py` 对 `docs/` 全树（736 篇）跑出的信号，加逐篇读原文的判断
+- 2026-12-04 新增 nginx（nginx 源码内核）赛道：8 个阶段各两章共 16 篇（环境与起步、事件模型、内存与缓冲、配置系统、HTTP 协议栈、反向代理与负载均衡、静态文件与缓存、stream 与扩展）；
+全树 736 → 761 篇，桶 1 非内容 131 → 140 篇（多的是九个目录页），桶 5 技术文章 501 → 517 篇，warn 529 → 547 篇、DEP-00 219 → 222 篇（按新赛道重算）
+- 依据：`tools/review-check.py` 对 `docs/` 全树（761 篇）跑出的信号，加逐篇读原文的判断
 - 目的：把审校范围从「四支柱 282 篇」扩到全树之前，先把**不面向读者的技术文章**筛掉，
   免得把站点目录页、内部工作文档、命令速查表也按技术深度五要素去审。
 
@@ -22,13 +24,13 @@ DEP-00 219 篇不变
 
 | 桶 | 含义 | 篇数 | 技术深度五要素 |
 | --- | --- | --- | --- |
-| 1 非内容 | 根本不面向读者：站点目录页、代码仓库说明、内部工作文档、外链指北、只有标题的未成稿 | 131 | 不审 |
+| 1 非内容 | 根本不面向读者：站点目录页、代码仓库说明、内部工作文档、外链指北、只有标题的未成稿 | 140 | 不审 |
 | 2 速查/清单/操作类 | 面向读者，但形态是命令表、步骤、清单，没有成篇解释 | 49 | 不适用 |
 | 3 非技术内容 | 面向读者，但写的是生活、备考、内部规范 | 38 | 不适用 |
 | 4 转载内容 | 标了来源、署名他人的转载稿 | 17 | 不按原创稿审改 |
-| 5 技术文章 | 面向读者的技术解释 | 501 | **审** |
+| 5 技术文章 | 面向读者的技术解释 | 517 | **审** |
 
-**审校工作面 = 501 篇**（桶 5）。桶 2、3 面向读者但不是技术文章，
+**审校工作面 = 517 篇**（桶 5）。桶 2、3 面向读者但不是技术文章，
 可选做表达与结构审，不套五要素；桶 1 不审；桶 4 是转载稿，
 怎么处理（保留标注 / 删除 / 重写）是站长的决定。
 
@@ -58,7 +60,7 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 ## 逐赛道分布
 
 目录重排之后，`docs/` 下只有一条赛道树：内容库 → 赛道 → 阶段。
-「支柱」这个说法没了 —— 支柱是当初的四根柱子，现在是十二条赛道。
+「支柱」这个说法没了 —— 支柱是当初的四根柱子，现在是十五条赛道（9 条在更新 + 6 条历史）。
 
 | 赛道 | 总数 | 非内容 | 速查操作 | 非技术 | 转载 | 技术文章 | warn | DEP-00 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -74,19 +76,20 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 | linux | 71 | 14 | 7 | 0 | 0 | 50 | 46 | 32 |
 | linux-kernel | 10 | 4 | 0 | 0 | 0 | 6 | 10 | 3 |
 | llm-dev | 35 | 9 | 0 | 0 | 0 | 26 | 16 | 6 |
+| nginx | 25 | 9 | 0 | 0 | 0 | 16 | 18 | 3 |
 | pgvector | 16 | 6 | 0 | 0 | 0 | 10 | 0 | 0 |
 | platform-meta | 15 | 7 | 0 | 0 | 0 | 8 | 7 | 7 |
 | postgresql | 216 | 14 | 8 | 0 | 0 | 194 | 173 | 30 |
-| **合计** | **736** | **131** | **49** | **38** | **17** | **501** | **529** | **219** |
+| **合计** | **761** | **140** | **49** | **38** | **17** | **517** | **547** | **222** |
 
 ## 排除清单
 
 下面四桶逐篇列出。契约测试守着两件事：清单里的路径不许悬空；审校记录的原文不许落在清单里。
 
-### 桶 1 非内容（131 篇）
+### 桶 1 非内容（140 篇）
 
 
-#### 站点目录页（86 篇）
+#### 站点目录页（95 篇）
 
 - `docs/source-tracks/_index.md`
 - `docs/source-tracks/ai-tools/L1-concepts/_index.md`
@@ -152,6 +155,15 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 - `docs/source-tracks/llm-dev/L7-app-development/_index.md`
 - `docs/source-tracks/llm-dev/L8-multimodal/_index.md`
 - `docs/source-tracks/llm-dev/_index.md`
+- `docs/source-tracks/nginx/L1-getting-started/_index.md`
+- `docs/source-tracks/nginx/L2-event-model/_index.md`
+- `docs/source-tracks/nginx/L3-memory-and-buffers/_index.md`
+- `docs/source-tracks/nginx/L4-configuration/_index.md`
+- `docs/source-tracks/nginx/L5-http-protocol/_index.md`
+- `docs/source-tracks/nginx/L6-proxy-and-balancing/_index.md`
+- `docs/source-tracks/nginx/L7-static-files-and-cache/_index.md`
+- `docs/source-tracks/nginx/L8-stream-and-extensions/_index.md`
+- `docs/source-tracks/nginx/_index.md`
 - `docs/source-tracks/pgvector/L1-types-and-distance/_index.md`
 - `docs/source-tracks/pgvector/L2-index-framework/_index.md`
 - `docs/source-tracks/pgvector/L3-hnsw/_index.md`

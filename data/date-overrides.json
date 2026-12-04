@@ -651,5 +651,21 @@
   "source-tracks/pgvector/L4-ivfflat/kmeans-and-list-layout/index.md": "2026-12-04 00:00:00",
   "source-tracks/pgvector/L4-ivfflat/scan-and-maintenance/index.md": "2026-12-04 00:00:00",
   "source-tracks/pgvector/L5-sql-surface/sql-registration/index.md": "2026-12-04 00:00:00",
-  "source-tracks/pgvector/L5-sql-surface/upgrade-and-operations/index.md": "2026-12-04 00:00:00"
+  "source-tracks/pgvector/L5-sql-surface/upgrade-and-operations/index.md": "2026-12-04 00:00:00",
+  "source-tracks/nginx/L1-getting-started/learning-path/01-编译与代码地图.md": "2026-12-04 00:00:00",
+  "source-tracks/nginx/L1-getting-started/learning-path/02-master与worker进程模型.md": "2026-12-04 00:00:00",
+  "source-tracks/nginx/L2-event-model/learning-path/03-epoll与事件循环.md": "2026-12-04 00:00:00",
+  "source-tracks/nginx/L2-event-model/learning-path/04-连接管理.md": "2026-12-04 00:00:00",
+  "source-tracks/nginx/L3-memory-and-buffers/learning-path/05-内存池与slab分配器.md": "2026-12-04 00:00:00",
+  "source-tracks/nginx/L3-memory-and-buffers/learning-path/06-buffer与chain.md": "2026-12-04 00:00:00",
+  "source-tracks/nginx/L4-configuration/learning-path/07-指令解析.md": "2026-12-04 00:00:00",
+  "source-tracks/nginx/L4-configuration/learning-path/08-server与location的查找.md": "2026-12-04 00:00:00",
+  "source-tracks/nginx/L5-http-protocol/learning-path/09-请求解析.md": "2026-12-04 00:00:00",
+  "source-tracks/nginx/L5-http-protocol/learning-path/10-HTTP2与HTTP3.md": "2026-12-04 00:00:00",
+  "source-tracks/nginx/L6-proxy-and-balancing/learning-path/11-upstream与轮询.md": "2026-12-04 00:00:00",
+  "source-tracks/nginx/L6-proxy-and-balancing/learning-path/12-连接池与调度算法.md": "2026-12-04 00:00:00",
+  "source-tracks/nginx/L7-static-files-and-cache/learning-path/13-静态文件与sendfile.md": "2026-12-04 00:00:00",
+  "source-tracks/nginx/L7-static-files-and-cache/learning-path/14-文件缓存.md": "2026-12-04 00:00:00",
+  "source-tracks/nginx/L8-stream-and-extensions/learning-path/15-stream代理.md": "2026-12-04 00:00:00",
+  "source-tracks/nginx/L8-stream-and-extensions/learning-path/16-DNS日志与编译期选项.md": "2026-12-04 00:00:00"
 }

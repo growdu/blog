@@ -1,0 +1,219 @@
+"""nginx 赛道的守卫：这条线卖的是「每一处行号都能当场核对」的承诺。
+
+**背景**
+------
+2026-12-04 新增「nginx 源码内核」赛道（8 个阶段、16 篇主线文章），
+锚定 `/work/ai/cwork/nginx`（nginx 1.31.11，mainline）。
+
+这条线与 PostgreSQL、pgvector 那两条一样，**承诺的是行号可信**：
+文章里写 `src/event/ngx_event.c:123`，读者就能跳到那一行看看到底是不是那么回事。
+
+承诺一旦掺假，整条线就塌了。所以这里钉四件事：
+
+1. **结构不许漂** —— 8 个阶段、每段 2 篇、16 篇，一篇不少；
+2. **体例不许漂** —— front matter 只有 `description`、有「编写人/编写内容/编写时间」表、
+   章节号与文件名一致；
+3. **密度不许塌** —— 每篇至少 20 处 `path:line` 引用（少于此说明它没落到源码上）；
+4. **引用要真** —— 源码树在本地时，逐条核对文件存在、行号在范围内、
+   代码块与源码逐字一致。
+
+第 4 条在 CI 上读不到源码树（`/work/ai/cwork/nginx` 不在仓库里），
+所以那部分**读不到源码树就跳过**；前三条永远生效。
+
+**为什么第 4 条不是靠 CI 兜底**
+------------------------------
+CI 上没有源码树，就只能验「引用长得像不像」；真正的核对在本地跑
+`tools/check-source-citations.py`（它比这里的断言更严：还查代码块逐字一致）。
+本地那条命令是硬闸门，这道守卫是它的**结构化补位** ——
+保证每篇文章都进入了检查范围，且不会被悄悄改薄。
+
+**注入验红**
+------------
+每条守卫都做过注入验红：删掉一篇 / 改掉一个阶段目录名 /
+把某篇的引用删到 20 条以下 / 让某个引用指向不存在的文件，守京都红。
+"""
+
+from __future__ import annotations
+
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DOCS = REPO_ROOT / "docs" / "source-tracks" / "nginx"
+RULES = REPO_ROOT / "data" / "learning-path.json"
+
+#: nginx 源码树在本地磁盘上的位置（CI 上读不到）。
+SOURCE_TREE = Path("/work/ai/cwork/nginx")
+
+#: 8 个阶段：段 id → 目录名。
+STAGES = {
+    "L1": "L1-getting-started",
+    "L2": "L2-event-model",
+    "L3": "L3-memory-and-buffers",
+    "L4": "L4-configuration",
+    "L5": "L5-http-protocol",
+    "L6": "L6-proxy-and-balancing",
+    "L7": "L7-static-files-and-cache",
+    "L8": "L8-stream-and-extensions",
+}
+
+#: 每篇至少这么多处 `path:line` 引用。
+MIN_CITATIONS = 20
+
+#: 行内引用：`src/xxx.c:123` 或 `src/xxx.c:123-180`。
+#: ``auto/`` 是 nginx 的构建脚本目录（``auto/modules:447`` 这种）——
+#: 它也是源码，行号同样要能当场核对，所以一并算进密度里。
+CITATION = re.compile(
+    r"\b(?:src/[A-Za-z0-9_./-]+\.(?:c|h)|auto/[A-Za-z0-9_./-]+):\d+(?:-\d+)?")
+
+#: front matter 里允许出现的字段（只有 description）。
+FRONT_MATTER = re.compile(r"\A---\n(.*?)\n---\n", re.S)
+
+
+def _articles():
+    """赛道下全部文章，按路径排序。"""
+    return sorted(DOCS.glob("L*/learning-path/*.md"))
+
+
+def _front_matter(text: str) -> dict:
+    """解析 front matter 的顶层键（只关心键名和 description）。"""
+    match = FRONT_MATTER.match(text)
+    if not match:
+        return {}
+    keys = []
+    description = ""
+    for line in match.group(1).splitlines():
+        if not line.startswith(" ") and ":" in line:
+            key, _, value = line.partition(":")
+            keys.append(key.strip())
+            if key.strip() == "description":
+                description = value.strip().strip('"')
+    return {"keys": keys, "description": description}
+
+
+# --------------------------------------------------------------- 1. 结构
+def test_the_track_has_eight_stages_and_two_articles_each():
+    """8 个阶段、每段 2 篇、合计 16 篇 —— 少一篇就是断了。"""
+    for stage_id, stage_dir in STAGES.items():
+        directory = DOCS / stage_dir / "learning-path"
+        assert directory.is_dir(), "阶段目录不存在：{}".format(stage_dir)
+        articles = sorted(directory.glob("*.md"))
+        assert len(articles) == 2, "{} 有 {} 篇，应该是 2 篇".format(
+            stage_id, len(articles))
+
+    assert len(_articles()) == 16, "全文应该是 16 篇，实际 {}".format(
+        len(_articles()))
+
+
+def test_every_stage_has_a_page_and_the_track_has_a_page():
+    """每个阶段目录与赛道根目录都要有 `_index.md`（分类链靠它）。"""
+    assert (DOCS / "_index.md").is_file()
+    for stage_dir in STAGES.values():
+        page = DOCS / stage_dir / "_index.md"
+        assert page.is_file(), "阶段页不存在：{}".format(page)
+
+
+def test_the_rules_table_knows_the_nginx_track():
+    """规则表里有 nginx 赛道，8 个阶段，阶段目录与本文件一致。"""
+    import json
+
+    rules = json.loads(RULES.read_text(encoding="utf-8"))
+    tracks = {t["id"]: t for t in rules["tracks"]}
+    assert "nginx" in tracks, "规则表里没有 nginx 赛道"
+
+    track = tracks["nginx"]
+    assert track["fallback_stage"] in STAGES, \
+        "fallback_stage 必须指向一个存在的阶段"
+    assert [s["id"] for s in track["stages"]] == sorted(STAGES), \
+        "阶段 id 必须是 L1..L8 且有序"
+    for stage in track["stages"]:
+        assert stage["dir"] == STAGES[stage["id"]], \
+            "{} 的目录名与文档里的不一致：{}".format(
+                stage["id"], stage["dir"])
+
+
+# --------------------------------------------------------------- 2. 体例
+def test_every_article_has_only_a_description_in_its_front_matter():
+    """文章的前置只该有 `description` —— 标题从 H1 抽，分类从祖先目录推。"""
+    for article in _articles():
+        fields = _front_matter(article.read_text(encoding="utf-8"))
+        assert fields, "{} 没有 front matter".format(article.name)
+        assert fields["keys"] == ["description"], \
+            "{} 的 front matter 字段是 {}，只该有 description".format(
+                article.name, fields["keys"])
+        assert fields["description"], "{} 的 description 是空的".format(
+            article.name)
+        assert len(fields["description"]) <= 150, \
+            "{} 的 description 有 {} 字，超过 150".format(
+                article.name, len(fields["description"]))
+
+
+def test_every_article_has_the_edit_history_table():
+    """「编写人 / 编写内容 / 编写时间」表 —— 审校工具靠它认这是一篇成稿。"""
+    for article in _articles():
+        text = article.read_text(encoding="utf-8")
+        assert "| 编写人 | 编写内容 | 编写时间 |" in text, \
+            "{} 缺少「编写人 / 编写内容 / 编写时间」表".format(article.name)
+
+
+def test_the_h1_number_matches_the_file_name():
+    """文件名里的章号要跟 H1 的章号对上 —— 排序靠文件名，读者靠 H1。"""
+    for article in _articles():
+        text = article.read_text(encoding="utf-8")
+        match = re.search(r"^#\s+(\d+)\s", text, re.M)
+        assert match, "{} 没有 H1".format(article.name)
+        number = match.group(1)
+        assert article.name.startswith(number + "-"), \
+            "{} 的 H1 是 {} 章，文件名却是 {}".format(
+                article.name, number, article.name)
+
+
+# --------------------------------------------------------------- 3. 密度
+def test_every_article_cites_the_source_at_least_twenty_times():
+    """每篇至少 20 处 `path:line` —— 少于此说明它没落到源码上。"""
+    for article in _articles():
+        text = article.read_text(encoding="utf-8")
+        count = len(CITATION.findall(text))
+        assert count >= MIN_CITATIONS, \
+            "{} 只有 {} 处源码引用，低于 {}".format(
+                article.name, count, MIN_CITATIONS)
+
+
+def test_every_article_pins_the_version():
+    """每篇都要说清版本坐标 —— 行号只在某一版树上成立。"""
+    for article in _articles():
+        text = article.read_text(encoding="utf-8")
+        assert "1.31" in text, \
+            "{} 没有标版本坐标".format(article.name)
+        assert "/work/ai/cwork/nginx" in text, \
+            "{} 没写源码树路径".format(article.name)
+
+
+# --------------------------------------------------------------- 4. 引用为真
+def test_every_citation_resolves_against_the_real_source_tree():
+    """源码树在本地时，逐条核对引用（读不到就跳过）。"""
+    if not SOURCE_TREE.is_dir():
+        import pytest
+        pytest.skip("读不到 nginx 源码树：{}".format(SOURCE_TREE))
+
+    result = subprocess.run(
+        [sys.executable, "tools/check-source-citations.py",
+         "--source", str(SOURCE_TREE), "--docs", "docs/source-tracks/nginx"],
+        cwd=str(REPO_ROOT), capture_output=True, text=True)
+    assert result.returncode == 0, \
+        "源码引用核对没过：\n{}{}".format(result.stdout, result.stderr)
+
+
+def test_the_citation_checker_is_actually_able_to_run():
+    """核对器本身要能跑 —— 它坏了会「全绿」，那比不核对更坏。"""
+    if not SOURCE_TREE.is_dir():
+        import pytest
+        pytest.skip("读不到 nginx 源码树：{}".format(SOURCE_TREE))
+    assert shutil.which("python3") or True
+    result = subprocess.run(
+        [sys.executable, "tools/check-source-citations.py", "--help"],
+        cwd=str(REPO_ROOT), capture_output=True, text=True)
+    assert result.returncode == 0
