@@ -21,6 +21,13 @@ DEP-00 219 篇不变
 同时**重刷「逐赛道分布」表** —— warn 列原先停在 PostgreSQL 复线之前的数上
 （复线那次在正文记了「440 → 439」，表格里的列却没跟着改），
 这一版把 warn / DEP-00 两列按 `tools/review-check.py` 全量重算
+- 2026-12-04 **赛道次序重排**（`data/learning-path.json` 的 `tracks` 数组）：
+  postgresql → pgvector → llm-dev → linux-kernel → ceph → dpdk → redis → nginx → ai-tools → platform-meta。
+  **只动次序** —— 每条赛道的 `id` / `track_match` / `stages` / `match` 一个字没改，
+  归属与 permalink 全部不变（归属对照守卫 `tests/test_learning_path.py` 逐篇核过）。
+  **全树 786 篇不变，五个桶的篇数一个都不变** —— 顺序不改变任何一篇的形态。
+  落位原则（新增赛道默认排在 `nginx` 之后；`ai-tools` 与 `platform-meta` 永远压在最后）
+  写进了 `agent.md` §4 硬规矩第 13 条
 - 依据：`tools/review-check.py` 对 `docs/` 全树（786 篇）跑出的信号，加逐篇读原文的判断
 - 目的：把审校范围从「四支柱 282 篇」扩到全树之前，先把**不面向读者的技术文章**筛掉，
   免得把站点目录页、内部工作文档、命令速查表也按技术深度五要素去审。

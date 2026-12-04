@@ -1,467 +1,8 @@
 {
   "version": 3,
-  "updated": "2026-12-03",
-  "note": "学习路径的分类规则表。**这里是人工策展的部分**，tools/build-learning-path.py 按它把每篇文章落到「赛道 + 阶段」。改这个文件就能改路径，不用改代码。\n\n规则从上往下第一条命中即生效；track_match 决定文章属于哪条赛道，stages[].match 决定落在哪个阶段。\n\n**每篇文章都该有一条自己的规则**：fallback_stage 只是防崩溃的兜底（没有专属规则的文章会落进去），守卫测试 tests/test_learning_path.py 钉住它是空的 —— 加了新文章，就得给它写规则。\n\n2026-11-26：物理目录重排成学习路径的镜像之后，**每个阶段恰好一条 path_prefix 规则**（阶段目录就是规则的地址）。新增阶段就是新增一个目录 + 加一条规则；往已有阶段里加文章，一行规则都不用改。\n\n`platform-meta/`（平台元数据赛道：讲这个站本身怎么造）从「临时挂在博客与自媒体下」升为**独立的第 11 条赛道**，6 个系列各自是一个阶段。\n\n可用的匹配键：path_prefix（前缀）、path_regex（正则）、path_exact（全等）、category（分类）、tag（标签）、title_contains（标题含）、any / all（组合）、catch_all（无条件，只能写在最后一个阶段）。\n\n2026-12-01：新增 `llm-dev`（大模型开发）赛道，排在 `ai-tools` 之后，是第 12 条赛道。4 个阶段各一篇起步文：模型运行时、提示与上下文、检索增强、Agent 与推理服务。\n\n2026-12-01（第二次）：`llm-dev` 加第 5 个阶段 `L5-eval-and-cost`（评测与成本），每个阶段补一篇进阶文 —— 赛道从 4 阶段 4 篇扩到 5 阶段 10 篇，全站阶段数 52 → 53。\n\n2026-12-01（第三次）：`llm-dev` 插到 7 个阶段 —— 新增 `L1-dev-environment`（开发环境与本地推理）与 `L7-app-development`（应用开发与交付），原 L1~L5 顺延为 L2~L6。新阶段各配起步文 + 进阶文，赛道从 5 阶段 10 篇扩到 7 阶段 14 篇，全站阶段数 53 → 55。**重编号改了 10 篇文章的路径**，`data/redirects.json` 里补了对应的 permalink 重定向，旧链接不会 404。\n\n2026-12-01（第四次）：`llm-dev` 加第 8 个阶段 `L8-multimodal`（多模态与实时交互）；另给 L4（向量库与嵌入选型）、L5（多智能体协作）、L6（数据飞轮）、L7（提示注入纵深防御）各补一篇深挖文。赛道从 7 阶段 14 篇扩到 8 阶段 20 篇，全站阶段数 55 → 56。**这次只在末尾追加阶段，没有重编号** —— 已发布文章的 permalink 不变。\n\n2026-11-30：Ceph 赛道补上「对象语义与客户端」（L3：09 Messenger、10 librados）与「上层应用」（L4：11 CephFS 与 RGW、12 objclass/cls 与新架构）两站，各加一条 path_prefix 规则。\n\n2026-12-02：给 `llm-dev` 的 `L1-dev-environment` 加一个**本地部署专题**四篇 —— 硬件基线（显存 / 内存 / 系统门槛三笔账）、操作系统选型（Windows → Linux 的迁移决策与版本对照）、存储部署清单（SATA SSD 的采购 / 接线 / BIOS / 分区 / 验证）、GPU 软件栈落地（驱动 / CUDA / vLLM 容器 / 工具链）。赛道从 8 阶段 20 篇扩到 8 阶段 24 篇，**全站阶段数不变（仍是 58）** —— 只是在已有阶段里加文章，一行匹配规则都不用改，已发布文章的 permalink 也不变。\n\n2026-12-02（第二次）：Ceph 赛道加第 5 个阶段 `L5-blocks-and-management`（块存储、管理面与纠删码），先补两篇 —— 13 RBD 写链路、14 RBD 的元数据层（特性位 / 快照 / journal / 镜像）。赛道从 4 阶段 12 篇扩到 5 阶段 14 篇，全站阶段数 58 → 59。**只在末尾追加阶段，没有重编号** —— 已发布文章的 permalink 不变。\n\n2026-12-02（第三次）：L5 阶段再补两篇 —— 15 MGR 管理面（模块框架 / balancer / 观测）与 16 纠删码（插件体系 / 编码分片 / 恢复）。赛道从 5 阶段 14 篇扩到 5 阶段 16 篇，**全站阶段数不变（仍是 59）** —— 只是在已有阶段里加文章，一行匹配规则都不用改，已发布文章的 permalink 也不变。\n\n2026-12-02（第四次）：新增 `dpdk`（DPDK 源码内核）赛道，**追加在 tracks 数组末尾** —— 首页面板与 `/learning/` 总览页都按数组顺序渲染，所以新赛道排在最后，**不打乱既有 12 条赛道的次序**。这条赛道讲**源码内核**，与既有的 `dataplane`（数据面：DPDK · VPP，环境与项目实践）分工不同：`dataplane` 一篇不动，新赛道独立成线。首阶段 `L1-getting-started`（环境与起步）两篇策展章，锚定 DPDK 27.03.0-rc0 源码树。全站 12 赛道 / 59 阶段 → 13 赛道 / 60 阶段。\n\n2026-12-02（dpdk L2）：`dpdk` 赛道加阶段 `L2-runtime`（运行时地基），2 篇策展章。全站阶段数 60 → 61。\n\n2026-12-02（dpdk L3）：`dpdk` 赛道加阶段 `L3-datapath`（数据面主链路），2 篇策展章。全站阶段数 61 → 62。\n\n2026-12-02（dpdk L4）：`dpdk` 赛道加阶段 `L4-modern`（现代编程模型），3 篇策展章。全站阶段数 62 → 63。\n\n2026-12-02（dpdk L5）：`dpdk` 赛道加阶段 `L5-platform`（平台与扩展），2 篇策展章。全站阶段数 63 → 64。\n\n2026-12-02（dpdk L6）：`dpdk` 赛道加阶段 `L6-observability`（可观测与性能定位），2 篇策展章。全站阶段数 64 → 65。\n\n2026-12-03：`llm-dev` 的 `L5-agent-serving` 加一篇深挖文《MCP 的扩展体系：规范本体、Skills、Tasks 与 File Uploads》——讲 `2026-07-28` 规范本体与官方扩展的分层、扩展的三级生命周期与协商机制、Skills over MCP 的完整性与审批链、Tasks 的句柄语义、File Uploads 的实验状态。赛道从 8 阶段 24 篇扩到 8 阶段 25 篇，**全站阶段数不变** —— 只是在已有阶段里加文章，一行匹配规则都不用改，已发布文章的 permalink 也不变。\n\n2026-12-03：`llm-dev` 的 `L1-dev-environment` 加一篇深挖文《大模型开发的工具地图：哪些要读源码，哪些只要会用》——六层工具全景（每项标清「会用」还是「读源码」）、必须读源码的六个仓库的逐条核验过的入口路径、三种角色的默认技术栈、环境就绪后读代码与写代码的五步法。赛道从 8 阶段 25 篇扩到 8 阶段 26 篇，**全站阶段数不变** —— 只是在已有阶段里加文章，一行匹配规则都不用改，已发布文章的 permalink 也不变。\n\n2026-12-03（历史分组）：学习路径分成**当前赛道**（`tracks`）与**历史学习路径**（`history.tracks`）两层。`postgresql`、`distributed`、`linux`、`dataplane`、`engineering`、`life`、`blogging` 七条赛道整体移进 `history` —— 它们的 id、阶段与匹配规则**一个字没改**，所以每篇文章的归属、permalink 与发布幂等键都不变。变化的只有两件事：① 首页赛道卡片只画 `tracks` 里的六条，历史内容不再出现在首页；② 新增 `/learning/history/` 一级页面，七条历史赛道成为它的二级页面（各自的 `/learning/<id>/` 地址照旧）。**分类展平后的匹配顺序变了**（当前在前、历史在后），所以归属零变化这件事是验过的，不是推的 —— 见 `tests/test_learning_path.py` 的归属对照守卫。\n\n2026-12-03（PostgreSQL 复线）：`postgresql` 赛道从**历史学习路径**搬回**当前赛道**（`history.tracks` → `tracks`，id、目录、阶段与匹配规则一个字没改，所以每篇文章的归属与 permalink 都不变），排在 `pgvector` 之前 —— PostgreSQL 内核在前，扩展在后，两条线分工清楚。历史赛道因此从**七条**变**六条**（`distributed` / `linux` / `dataplane` / `engineering` / `life` / `blogging`）。\n\n同一天给 `postgresql` 的 8 个阶段各加了一个可选的 `spine` 字段 —— **这一段的主线文章**（每段 2 篇，合计 16 篇）。`spine` 是**独立于 `match` 的另一个键**：`match` 决定「这篇文章落在哪一段」，`spine` 只决定「这一段里哪几篇排在最前面当主线」。渲染时主线文章单独成节「主线章节」置顶，其余列在「其它材料」下面 —— **不改变任何一篇文章的归属**，只是把这一段读法的先后次序摆到明面上。规则用 `path_exact`（精确到文件），不用 `path_prefix` —— `postgresql-logical-replication-end-to-end` 与 `postgresql-logical-replication-end-to-end-flow` 是**两篇不同的文章**，前缀会同时命中两篇。\n\n2026-12-04：新增 `nginx`（nginx 源码内核）赛道，**追加在 tracks 数组末尾** —— 首页面板与 `/learning/` 总览页都按数组顺序渲染，所以新赛道排在最后，**不打乱既有赛道次序**。这条线讲 **nginx 1.31.11（mainline，commit e76b6746c）** 的源码内核，锚定源码树 `/work/ai/cwork/nginx`。8 个阶段各两篇（起步文 + 进阶文）共 16 篇：环境与起步、事件模型、内存与缓冲、配置系统、HTTP 协议栈、反向代理与负载均衡、静态文件与缓存、stream 与扩展。分工上与 `dpdk` 互不重叠：dpdk 讲**网卡与报文**（用户态数据面），nginx 讲**接入层服务器**（进程模型、事件循环、内存池、协议栈与反代）。\n\n2026-12-04：新增 `redis`（Redis 源码内核）赛道，**追加在 tracks 数组末尾** —— 首页面板与 `/learning/` 总览页都按数组顺序渲染，所以新赛道排在最后，**不打乱既有赛道的次序**。这条线讲 Redis 8.12 之后那棵 unstable 分支的源码内核，锚定 commit `ff28c55f`。8 个阶段各两篇（起步文 + 进阶文）共 16 篇：环境与起步、内存与字符串底座、数据结构与编码、命令执行与对象、网络与事件循环、持久化与复制、集群与高可用、扩展与可观测。当前赛道 9 条 → 10 条；全站 15 条赛道 / 79 个阶段 → 16 条赛道 / 87 个阶段。**只在末尾追加阶段，没有重编号** —— 已发布文章的 permalink 不变。新增工具 `tools/check-source-citations.py`：逐条核对文章里的 `file:line` 引用在源码树里真实存在、且代码块抄的内容与源码逐字一致 —— 这是这条线的质量闸门。",
+  "updated": "2026-12-04",
+  "note": "学习路径的分类规则表。**这里是人工策展的部分**，tools/build-learning-path.py 按它把每篇文章落到「赛道 + 阶段」。改这个文件就能改路径，不用改代码。\n\n规则从上往下第一条命中即生效；track_match 决定文章属于哪条赛道，stages[].match 决定落在哪个阶段。\n\n**每篇文章都该有一条自己的规则**：fallback_stage 只是防崩溃的兜底（没有专属规则的文章会落进去），守卫测试 tests/test_learning_path.py 钉住它是空的 —— 加了新文章，就得给它写规则。\n\n2026-11-26：物理目录重排成学习路径的镜像之后，**每个阶段恰好一条 path_prefix 规则**（阶段目录就是规则的地址）。新增阶段就是新增一个目录 + 加一条规则；往已有阶段里加文章，一行规则都不用改。\n\n`platform-meta/`（平台元数据赛道：讲这个站本身怎么造）从「临时挂在博客与自媒体下」升为**独立的第 11 条赛道**，6 个系列各自是一个阶段。\n\n可用的匹配键：path_prefix（前缀）、path_regex（正则）、path_exact（全等）、category（分类）、tag（标签）、title_contains（标题含）、any / all（组合）、catch_all（无条件，只能写在最后一个阶段）。\n\n2026-12-01：新增 `llm-dev`（大模型开发）赛道，排在 `ai-tools` 之后，是第 12 条赛道。4 个阶段各一篇起步文：模型运行时、提示与上下文、检索增强、Agent 与推理服务。\n\n2026-12-01（第二次）：`llm-dev` 加第 5 个阶段 `L5-eval-and-cost`（评测与成本），每个阶段补一篇进阶文 —— 赛道从 4 阶段 4 篇扩到 5 阶段 10 篇，全站阶段数 52 → 53。\n\n2026-12-01（第三次）：`llm-dev` 插到 7 个阶段 —— 新增 `L1-dev-environment`（开发环境与本地推理）与 `L7-app-development`（应用开发与交付），原 L1~L5 顺延为 L2~L6。新阶段各配起步文 + 进阶文，赛道从 5 阶段 10 篇扩到 7 阶段 14 篇，全站阶段数 53 → 55。**重编号改了 10 篇文章的路径**，`data/redirects.json` 里补了对应的 permalink 重定向，旧链接不会 404。\n\n2026-12-01（第四次）：`llm-dev` 加第 8 个阶段 `L8-multimodal`（多模态与实时交互）；另给 L4（向量库与嵌入选型）、L5（多智能体协作）、L6（数据飞轮）、L7（提示注入纵深防御）各补一篇深挖文。赛道从 7 阶段 14 篇扩到 8 阶段 20 篇，全站阶段数 55 → 56。**这次只在末尾追加阶段，没有重编号** —— 已发布文章的 permalink 不变。\n\n2026-11-30：Ceph 赛道补上「对象语义与客户端」（L3：09 Messenger、10 librados）与「上层应用」（L4：11 CephFS 与 RGW、12 objclass/cls 与新架构）两站，各加一条 path_prefix 规则。\n\n2026-12-02：给 `llm-dev` 的 `L1-dev-environment` 加一个**本地部署专题**四篇 —— 硬件基线（显存 / 内存 / 系统门槛三笔账）、操作系统选型（Windows → Linux 的迁移决策与版本对照）、存储部署清单（SATA SSD 的采购 / 接线 / BIOS / 分区 / 验证）、GPU 软件栈落地（驱动 / CUDA / vLLM 容器 / 工具链）。赛道从 8 阶段 20 篇扩到 8 阶段 24 篇，**全站阶段数不变（仍是 58）** —— 只是在已有阶段里加文章，一行匹配规则都不用改，已发布文章的 permalink 也不变。\n\n2026-12-02（第二次）：Ceph 赛道加第 5 个阶段 `L5-blocks-and-management`（块存储、管理面与纠删码），先补两篇 —— 13 RBD 写链路、14 RBD 的元数据层（特性位 / 快照 / journal / 镜像）。赛道从 4 阶段 12 篇扩到 5 阶段 14 篇，全站阶段数 58 → 59。**只在末尾追加阶段，没有重编号** —— 已发布文章的 permalink 不变。\n\n2026-12-02（第三次）：L5 阶段再补两篇 —— 15 MGR 管理面（模块框架 / balancer / 观测）与 16 纠删码（插件体系 / 编码分片 / 恢复）。赛道从 5 阶段 14 篇扩到 5 阶段 16 篇，**全站阶段数不变（仍是 59）** —— 只是在已有阶段里加文章，一行匹配规则都不用改，已发布文章的 permalink 也不变。\n\n2026-12-02（第四次）：新增 `dpdk`（DPDK 源码内核）赛道，**追加在 tracks 数组末尾** —— 首页面板与 `/learning/` 总览页都按数组顺序渲染，所以新赛道排在最后，**不打乱既有 12 条赛道的次序**。这条赛道讲**源码内核**，与既有的 `dataplane`（数据面：DPDK · VPP，环境与项目实践）分工不同：`dataplane` 一篇不动，新赛道独立成线。首阶段 `L1-getting-started`（环境与起步）两篇策展章，锚定 DPDK 27.03.0-rc0 源码树。全站 12 赛道 / 59 阶段 → 13 赛道 / 60 阶段。\n\n2026-12-02（dpdk L2）：`dpdk` 赛道加阶段 `L2-runtime`（运行时地基），2 篇策展章。全站阶段数 60 → 61。\n\n2026-12-02（dpdk L3）：`dpdk` 赛道加阶段 `L3-datapath`（数据面主链路），2 篇策展章。全站阶段数 61 → 62。\n\n2026-12-02（dpdk L4）：`dpdk` 赛道加阶段 `L4-modern`（现代编程模型），3 篇策展章。全站阶段数 62 → 63。\n\n2026-12-02（dpdk L5）：`dpdk` 赛道加阶段 `L5-platform`（平台与扩展），2 篇策展章。全站阶段数 63 → 64。\n\n2026-12-02（dpdk L6）：`dpdk` 赛道加阶段 `L6-observability`（可观测与性能定位），2 篇策展章。全站阶段数 64 → 65。\n\n2026-12-03：`llm-dev` 的 `L5-agent-serving` 加一篇深挖文《MCP 的扩展体系：规范本体、Skills、Tasks 与 File Uploads》——讲 `2026-07-28` 规范本体与官方扩展的分层、扩展的三级生命周期与协商机制、Skills over MCP 的完整性与审批链、Tasks 的句柄语义、File Uploads 的实验状态。赛道从 8 阶段 24 篇扩到 8 阶段 25 篇，**全站阶段数不变** —— 只是在已有阶段里加文章，一行匹配规则都不用改，已发布文章的 permalink 也不变。\n\n2026-12-03：`llm-dev` 的 `L1-dev-environment` 加一篇深挖文《大模型开发的工具地图：哪些要读源码，哪些只要会用》——六层工具全景（每项标清「会用」还是「读源码」）、必须读源码的六个仓库的逐条核验过的入口路径、三种角色的默认技术栈、环境就绪后读代码与写代码的五步法。赛道从 8 阶段 25 篇扩到 8 阶段 26 篇，**全站阶段数不变** —— 只是在已有阶段里加文章，一行匹配规则都不用改，已发布文章的 permalink 也不变。\n\n2026-12-03（历史分组）：学习路径分成**当前赛道**（`tracks`）与**历史学习路径**（`history.tracks`）两层。`postgresql`、`distributed`、`linux`、`dataplane`、`engineering`、`life`、`blogging` 七条赛道整体移进 `history` —— 它们的 id、阶段与匹配规则**一个字没改**，所以每篇文章的归属、permalink 与发布幂等键都不变。变化的只有两件事：① 首页赛道卡片只画 `tracks` 里的六条，历史内容不再出现在首页；② 新增 `/learning/history/` 一级页面，七条历史赛道成为它的二级页面（各自的 `/learning/<id>/` 地址照旧）。**分类展平后的匹配顺序变了**（当前在前、历史在后），所以归属零变化这件事是验过的，不是推的 —— 见 `tests/test_learning_path.py` 的归属对照守卫。\n\n2026-12-03（PostgreSQL 复线）：`postgresql` 赛道从**历史学习路径**搬回**当前赛道**（`history.tracks` → `tracks`，id、目录、阶段与匹配规则一个字没改，所以每篇文章的归属与 permalink 都不变），排在 `pgvector` 之前 —— PostgreSQL 内核在前，扩展在后，两条线分工清楚。历史赛道因此从**七条**变**六条**（`distributed` / `linux` / `dataplane` / `engineering` / `life` / `blogging`）。\n\n同一天给 `postgresql` 的 8 个阶段各加了一个可选的 `spine` 字段 —— **这一段的主线文章**（每段 2 篇，合计 16 篇）。`spine` 是**独立于 `match` 的另一个键**：`match` 决定「这篇文章落在哪一段」，`spine` 只决定「这一段里哪几篇排在最前面当主线」。渲染时主线文章单独成节「主线章节」置顶，其余列在「其它材料」下面 —— **不改变任何一篇文章的归属**，只是把这一段读法的先后次序摆到明面上。规则用 `path_exact`（精确到文件），不用 `path_prefix` —— `postgresql-logical-replication-end-to-end` 与 `postgresql-logical-replication-end-to-end-flow` 是**两篇不同的文章**，前缀会同时命中两篇。\n\n2026-12-04：新增 `nginx`（nginx 源码内核）赛道，**追加在 tracks 数组末尾** —— 首页面板与 `/learning/` 总览页都按数组顺序渲染，所以新赛道排在最后，**不打乱既有赛道次序**。这条线讲 **nginx 1.31.11（mainline，commit e76b6746c）** 的源码内核，锚定源码树 `/work/ai/cwork/nginx`。8 个阶段各两篇（起步文 + 进阶文）共 16 篇：环境与起步、事件模型、内存与缓冲、配置系统、HTTP 协议栈、反向代理与负载均衡、静态文件与缓存、stream 与扩展。分工上与 `dpdk` 互不重叠：dpdk 讲**网卡与报文**（用户态数据面），nginx 讲**接入层服务器**（进程模型、事件循环、内存池、协议栈与反代）。\n\n2026-12-04：新增 `redis`（Redis 源码内核）赛道，**追加在 tracks 数组末尾** —— 首页面板与 `/learning/` 总览页都按数组顺序渲染，所以新赛道排在最后，**不打乱既有赛道的次序**。这条线讲 Redis 8.12 之后那棵 unstable 分支的源码内核，锚定 commit `ff28c55f`。8 个阶段各两篇（起步文 + 进阶文）共 16 篇：环境与起步、内存与字符串底座、数据结构与编码、命令执行与对象、网络与事件循环、持久化与复制、集群与高可用、扩展与可观测。当前赛道 9 条 → 10 条；全站 15 条赛道 / 79 个阶段 → 16 条赛道 / 87 个阶段。**只在末尾追加阶段，没有重编号** —— 已发布文章的 permalink 不变。新增工具 `tools/check-source-citations.py`：逐条核对文章里的 `file:line` 引用在源码树里真实存在、且代码块抄的内容与源码逐字一致 —— 这是这条线的质量闸门。\n\n2026-12-04（赛道次序重排）：`tracks` 数组的次序就是**首页赛道卡片与 `/learning/` 总览页的渲染次序**，这次按「先难后易、先内核后周边」重排成 —— **postgresql → pgvector → llm-dev（大模型开发）→ linux-kernel（Linux 源码）→ ceph → dpdk → redis → nginx → ai-tools（AI 与工具）→ platform-meta（平台元数据）**。其中 `pgvector` 紧跟 `postgresql`（PostgreSQL 内核在前、向量扩展在后，沿用 2026-12-03 那次复线的分工）；`ai-tools` 与 `platform-meta` 是两条**周边/工具型**赛道（讲怎么用工具、怎么造这个站本身），**永远压在最后**。\n\n**新赛道的落位原则**：以后新增赛道**默认排在 `nginx` 之后**（也就是 `nginx` 与 `ai-tools` 之间），除非另有说明。这条原则写进了 [agent.md](../../agent.md) §4 硬规矩第 13 条 —— 规则表是「人工策展的部分」，光记在 JSON 里没有约束力。\n\n**只调次序，不动归属**：这次**只重排数组**，每条赛道的 `id` / `track_match` / `stages` / `match` 一个字没改，文章归属与 permalink 全部不变 —— 归属对照守卫 `tests/test_learning_path.py` 会逐篇核对。",
   "tracks": [
-    {
-      "id": "ceph",
-      "title": "Ceph 源码",
-      "icon": "fas fa-layer-group",
-      "summary": "分布式存储的代表作：从一次读写的完整链路，读到 MON、PG、CRUSH 与 BlueStore",
-      "audience": "做存储系统、或者想把「一个分布式存储怎么落地」看明白的人。默认你会 C++，没读过 Ceph 源码。",
-      "goal": "走完这条线，你能说清一次写请求从 librados 走到盘上、再回到客户端的每一步，能独立读懂 Ceph 的集群元数据、数据放置与恢复逻辑。",
-      "track_match": [
-        {
-          "path_prefix": "source-tracks/ceph/"
-        }
-      ],
-      "fallback_stage": "L2",
-      "stages": [
-        {
-          "id": "L1",
-          "dir": "L1-getting-started",
-          "title": "起步与全景",
-          "goal": "先知道 Ceph 是什么、代码怎么摆、这条路线该怎么走 —— 这一阶段不碰具体实现。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/ceph/L1-getting-started/"
-            }
-          ]
-        },
-        {
-          "id": "L2",
-          "dir": "L2-architecture",
-          "title": "架构与数据路径",
-          "goal": "一次读写请求在 Ceph 里怎么流转：客户端、Messenger、OSD、PG、BlueStore。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/ceph/L2-architecture/"
-            }
-          ]
-        },
-        {
-          "id": "L3",
-          "dir": "L3-object-semantics",
-          "title": "对象语义与客户端",
-          "goal": "消息怎么在机器之间跑，客户端库那一侧怎么把一次 API 调用变成一条 OSD 操作。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/ceph/L3-object-semantics/"
-            }
-          ]
-        },
-        {
-          "id": "L4",
-          "dir": "L4-applications",
-          "title": "上层应用",
-          "goal": "文件存储和对象存储分别在 RADOS 之上加了什么；对象类框架和新的架构方向在替换什么。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/ceph/L4-applications/"
-            }
-          ]
-        },
-        {
-          "id": "L5",
-          "dir": "L5-blocks-and-management",
-          "title": "块存储、管理面与纠删码",
-          "goal": "RADOS 之上怎么长出块存储、管理面和纠删码：一次块写怎么变成 RADOS op，镜像的元数据怎么工作，MGR 跑着什么模块，纠删码怎么用更少的盘换更高的冗余。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/ceph/L5-blocks-and-management/"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "linux-kernel",
-      "title": "Linux 源码",
-      "icon": "fas fa-microchip",
-      "summary": "从一次系统调用的完整链路，读到进程调度、内存管理、VFS 与块层",
-      "audience": "想读懂内核、或者想把「系统卡了」「IO 慢」追到内核里的人。默认你会 C，没读过内核源码。",
-      "goal": "走完这条线，你能说清一次 write 从用户态走到盘上、再回到用户态的每一步，能用 GDB 和 perf 把一个系统级问题定位到具体的内核函数。",
-      "track_match": [
-        {
-          "path_prefix": "source-tracks/linux-kernel/"
-        }
-      ],
-      "fallback_stage": "L2",
-      "stages": [
-        {
-          "id": "L1",
-          "dir": "L1-getting-started",
-          "title": "起步与全景",
-          "goal": "先知道内核长什么样、代码怎么摆、这条路线该怎么走 —— 这一阶段不碰具体实现。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/linux-kernel/L1-getting-started/"
-            }
-          ]
-        },
-        {
-          "id": "L2",
-          "dir": "L2-architecture",
-          "title": "架构与数据路径",
-          "goal": "一次系统调用在 Linux 里怎么流转：入口、VFS、块层；外加进程、调度、内存三条主线。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/linux-kernel/L2-architecture/"
-            }
-          ]
-        },
-        {
-          "id": "L3",
-          "dir": "L3-process-memory",
-          "title": "进程与内存",
-          "goal": "进程与线程在内核里怎么工作：fork 复制了什么、execve 怎么换掉进程镜像、缺页与 COW 怎么把内存管起来、EEVDF 又怎么在核之间调度它们。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/linux-kernel/L3-process-memory/"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "ai-tools",
-      "title": "AI 与工具",
-      "icon": "fas fa-robot",
-      "summary": "先弄懂 AI 怎么工作，再把它变成你自己的杠杆",
-      "audience": "想把 AI 用进日常工作的人。默认你会用搜索和浏览器，还没系统用过 AI。",
-      "goal": "走完这条线，你知道 AI 到底怎么做到的，能挑出该用的那一款工具，也知道自己被它替代的是哪一段工作。",
-      "track_match": [
-        {
-          "path_prefix": "source-tracks/ai-tools/"
-        }
-      ],
-      "fallback_stage": "L4",
-      "stages": [
-        {
-          "id": "L1",
-          "dir": "L1-concepts",
-          "title": "AI 是什么、怎么工作的",
-          "goal": "先弄懂它到底怎么做到的 —— 不神秘化，也不妖魔化。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/ai-tools/L1-concepts/"
-            }
-          ]
-        },
-        {
-          "id": "L2",
-          "dir": "L2-toolbox",
-          "title": "AI 工具箱",
-          "goal": "把它接进你的日常：装好、配好、知道它能替人做哪一步。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/ai-tools/L2-toolbox/"
-            }
-          ]
-        },
-        {
-          "id": "L3",
-          "dir": "L3-leverage",
-          "title": "把 AI 变成杠杆",
-          "goal": "从「用 AI 干活」到「靠 AI 放大自己的能力」—— 同样的时间，产出差一个量级。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/ai-tools/L3-leverage/"
-            }
-          ]
-        },
-        {
-          "id": "L4",
-          "dir": "L4-video-platform",
-          "title": "AI 视频平台设计",
-          "goal": "AI 生成视频的平台怎么设计：竞品怎么拆、选型怎么定、架构怎么搭。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/ai-tools/L4-video-platform/"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "llm-dev",
-      "title": "大模型开发",
-      "icon": "fas fa-brain",
-      "summary": "把大模型做成一个能上线的系统：开发环境、模型运行时、提示与上下文、检索增强、Agent 与推理服务、评测与成本、应用开发、多模态与实时交互",
-      "audience": "想把大模型接进产品的人。默认你会写代码，没系统做过模型工程。",
-      "goal": "走完这条线，你知道环境怎么搭、一次调用内部发生了什么，能写出稳定的提示与检索流程，也能把一个能跑的 Agent 变成敢上线的服务——并且知道它到底变好了没有、这一整套要花多少钱、最后怎么接进真实产品交付出去，以及怎么让它看得见、听得见、说得出来。",
-      "track_match": [
-        {
-          "path_prefix": "source-tracks/llm-dev/"
-        }
-      ],
-      "fallback_stage": "L4",
-      "stages": [
-        {
-          "id": "L1",
-          "dir": "L1-dev-environment",
-          "title": "开发环境与本地推理",
-          "goal": "先把环境跑起来：依赖与密钥怎么管、本地模型怎么跑、第一次请求怎么发出去，以及每个平台的坑分别在哪；要自托管的话，还有硬件基线、系统选型、存储部署与 GPU 软件栈四篇实操。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/llm-dev/L1-dev-environment/"
-            }
-          ]
-        },
-        {
-          "id": "L2",
-          "dir": "L2-model-runtime",
-          "title": "模型运行时与能力边界",
-          "goal": "先搞清楚一次调用内部发生了什么，以及模型的天花板在哪 —— 分清该调提示、该换模型、还是该换架构。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/llm-dev/L2-model-runtime/"
-            }
-          ]
-        },
-        {
-          "id": "L3",
-          "dir": "L3-prompt-context",
-          "title": "提示词与上下文工程",
-          "goal": "把需求变成模型能稳定执行的任务：提示的结构、输出契约、上下文预算与前缀缓存。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/llm-dev/L3-prompt-context/"
-            }
-          ]
-        },
-        {
-          "id": "L4",
-          "dir": "L4-rag",
-          "title": "检索增强与向量",
-          "goal": "把私有知识接进模型：切块、嵌入、召回、重排，以及「检索到什么就答什么」这条硬约束。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/llm-dev/L4-rag/"
-            }
-          ]
-        },
-        {
-          "id": "L5",
-          "dir": "L5-agent-serving",
-          "title": "Agent、工具调用与推理服务",
-          "goal": "从能跑到上线：工具调用的协议与权限、编排的三个上限、推理服务的旋钮与观测。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/llm-dev/L5-agent-serving/"
-            }
-          ]
-        },
-        {
-          "id": "L6",
-          "dir": "L6-eval-and-cost",
-          "title": "评测与成本",
-          "goal": "怎么证明它变好了、算清每一分钱：离线评测集与回归门禁、token 成本模型、模型分流与批处理。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/llm-dev/L6-eval-and-cost/"
-            }
-          ]
-        },
-        {
-          "id": "L7",
-          "dir": "L7-app-development",
-          "title": "应用开发与交付",
-          "goal": "把模型接进真实产品：后端怎么封装、流式怎么落到界面、会话怎么存、上线后怎么运维。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/llm-dev/L7-app-development/"
-            }
-          ]
-        },
-        {
-          "id": "L8",
-          "dir": "L8-multimodal",
-          "title": "多模态与实时交互",
-          "goal": "让模型看得见、听得见、说得出来：图像与文档怎么送进去、token 代价怎么算、语音与实时对话怎么接。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/llm-dev/L8-multimodal/"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "platform-meta",
-      "title": "平台元数据",
-      "icon": "fas fa-cogs",
-      "summary": "这个站自己是怎么造出来的：内容模型、构建流水线、多平台分发、视频生产线。",
-      "audience": "想动手做一个内容站、或者想改这条流水线的人。",
-      "goal": "走完这条线，你知道一篇文章从母稿到页面要过哪几道工序，也能自己加一条产线。",
-      "track_match": [
-        {
-          "path_prefix": "source-tracks/platform-meta/"
-        }
-      ],
-      "fallback_stage": "L6",
-      "stages": [
-        {
-          "id": "L1",
-          "dir": "L1-platform-overview",
-          "title": "平台总览",
-          "goal": "先看全局：这个仓库有哪几条产线，一篇内容从哪进、从哪出。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/platform-meta/L1-platform-overview/"
-            }
-          ]
-        },
-        {
-          "id": "L2",
-          "dir": "L2-content-model",
-          "title": "内容模型",
-          "goal": "一个内容单元由哪些字段组成：哪些是白名单、哪些是推导出来的、哪些不许出现。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/platform-meta/L2-content-model/"
-            }
-          ]
-        },
-        {
-          "id": "L3",
-          "dir": "L3-build-pipeline",
-          "title": "构建流水线",
-          "goal": "从 `docs/` 到 `public/`：同步、分类链、重定向、静态资源各走哪一步。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/platform-meta/L3-build-pipeline/"
-            }
-          ]
-        },
-        {
-          "id": "L4",
-          "dir": "L4-info-architecture",
-          "title": "信息架构",
-          "goal": "分类树怎么长出来、分类与学习路径为什么是两条轴、物理目录怎么排。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/platform-meta/L4-info-architecture/"
-            }
-          ]
-        },
-        {
-          "id": "L5",
-          "dir": "L5-multiplatform",
-          "title": "多平台分发",
-          "goal": "同一份内容怎么发到公众号、知乎、视频号，各平台各有什么规矩。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/platform-meta/L5-multiplatform/"
-            }
-          ]
-        },
-        {
-          "id": "L6",
-          "dir": "L6-video-line",
-          "title": "视频生产线",
-          "goal": "视频从脚本到成片走哪几道工序，期号与内容契约怎么约束它。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/platform-meta/L6-video-line/"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "dpdk",
-      "title": "DPDK 源码内核",
-      "icon": "fas fa-gauge-high",
-      "summary": "DPDK 的每一层到底在做什么：内存、队列、报文、网卡、卸载，一个真实问题一个主线。",
-      "audience": "写网络设备、高性能网关，或者想把 VPP/DPDK 的行为讲清楚的人。默认你会 C，知道网卡和队列是什么。",
-      "goal": "走完这条线，你能指着 DPDK 27.03 的源码说清一次收包从描述符到 mbuf 的完整路径，能讲明白 mempool、ring、rte_flow 各自解决什么问题，也能判断一个性能瓶颈出在 EAL、内存、驱动还是硬件卸载。",
-      "track_match": [
-        {
-          "path_prefix": "source-tracks/dpdk/"
-        }
-      ],
-      "fallback_stage": "L7",
-      "stages": [
-        {
-          "id": "L1",
-          "dir": "L1-getting-started",
-          "title": "环境与起步",
-          "goal": "先把这棵树编译起来，把内存模型搞清楚 —— 后面每一章都要在这棵树上指认函数。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/dpdk/L1-getting-started/"
-            }
-          ]
-        },
-        {
-          "id": "L2",
-          "dir": "L2-runtime",
-          "title": "运行时地基",
-          "goal": "进程怎么起来、线程怎么拉起、对象池和无锁队列怎么工作 —— 把运行时这一层拆开。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/dpdk/L2-runtime/"
-            }
-          ]
-        },
-        {
-          "id": "L3",
-          "dir": "L3-datapath",
-          "title": "数据面主链路",
-          "goal": "一个包从网卡描述符变成 mbuf 的完整路径 —— mbuf 的布局、ethdev 的设备模型、PMD 的收包实现。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/dpdk/L3-datapath/"
-            }
-          ]
-        },
-        {
-          "id": "L4",
-          "dir": "L4-modern",
-          "title": "现代编程模型",
-          "goal": "DPDK 的三种数据面编程方式：rte_flow 下规则到硬件、rte_graph 组织成图、rte_eventdev 按订阅分发。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/dpdk/L4-modern/"
-            }
-          ]
-        },
-        {
-          "id": "L5",
-          "dir": "L5-platform",
-          "title": "平台与扩展",
-          "goal": "DPAA2 的硬件 mempool 与硬件解析，以及 cryptodev / ipsec / eBPF 三条卸载路径的边界。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/dpdk/L5-platform/"
-            }
-          ]
-        },
-        {
-          "id": "L6",
-          "dir": "L6-observability",
-          "title": "可观测与性能定位",
-          "goal": "瓶颈出在哪一层，怎么查：telemetry 与 xstats 怎么用，五层排查流程怎么走。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/dpdk/L6-observability/"
-            }
-          ]
-        },
-        {
-          "id": "L7",
-          "dir": "L7-running",
-          "title": "把 DPDK 跑起来",
-          "goal": "没有真网卡的时候怎么练：vdev 与软件 PMD、多个核怎么分工、以及发包那一侧的 mbuf 所有权怎么交接。",
-          "match": [
-            {
-              "path_prefix": "source-tracks/dpdk/L7-running/"
-            }
-          ]
-        }
-      ]
-    },
     {
       "id": "postgresql",
       "title": "PostgreSQL 源码内核",
@@ -727,6 +268,323 @@
       ]
     },
     {
+      "id": "llm-dev",
+      "title": "大模型开发",
+      "icon": "fas fa-brain",
+      "summary": "把大模型做成一个能上线的系统：开发环境、模型运行时、提示与上下文、检索增强、Agent 与推理服务、评测与成本、应用开发、多模态与实时交互",
+      "audience": "想把大模型接进产品的人。默认你会写代码，没系统做过模型工程。",
+      "goal": "走完这条线，你知道环境怎么搭、一次调用内部发生了什么，能写出稳定的提示与检索流程，也能把一个能跑的 Agent 变成敢上线的服务——并且知道它到底变好了没有、这一整套要花多少钱、最后怎么接进真实产品交付出去，以及怎么让它看得见、听得见、说得出来。",
+      "track_match": [
+        {
+          "path_prefix": "source-tracks/llm-dev/"
+        }
+      ],
+      "fallback_stage": "L4",
+      "stages": [
+        {
+          "id": "L1",
+          "dir": "L1-dev-environment",
+          "title": "开发环境与本地推理",
+          "goal": "先把环境跑起来：依赖与密钥怎么管、本地模型怎么跑、第一次请求怎么发出去，以及每个平台的坑分别在哪；要自托管的话，还有硬件基线、系统选型、存储部署与 GPU 软件栈四篇实操。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/llm-dev/L1-dev-environment/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "dir": "L2-model-runtime",
+          "title": "模型运行时与能力边界",
+          "goal": "先搞清楚一次调用内部发生了什么，以及模型的天花板在哪 —— 分清该调提示、该换模型、还是该换架构。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/llm-dev/L2-model-runtime/"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "dir": "L3-prompt-context",
+          "title": "提示词与上下文工程",
+          "goal": "把需求变成模型能稳定执行的任务：提示的结构、输出契约、上下文预算与前缀缓存。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/llm-dev/L3-prompt-context/"
+            }
+          ]
+        },
+        {
+          "id": "L4",
+          "dir": "L4-rag",
+          "title": "检索增强与向量",
+          "goal": "把私有知识接进模型：切块、嵌入、召回、重排，以及「检索到什么就答什么」这条硬约束。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/llm-dev/L4-rag/"
+            }
+          ]
+        },
+        {
+          "id": "L5",
+          "dir": "L5-agent-serving",
+          "title": "Agent、工具调用与推理服务",
+          "goal": "从能跑到上线：工具调用的协议与权限、编排的三个上限、推理服务的旋钮与观测。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/llm-dev/L5-agent-serving/"
+            }
+          ]
+        },
+        {
+          "id": "L6",
+          "dir": "L6-eval-and-cost",
+          "title": "评测与成本",
+          "goal": "怎么证明它变好了、算清每一分钱：离线评测集与回归门禁、token 成本模型、模型分流与批处理。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/llm-dev/L6-eval-and-cost/"
+            }
+          ]
+        },
+        {
+          "id": "L7",
+          "dir": "L7-app-development",
+          "title": "应用开发与交付",
+          "goal": "把模型接进真实产品：后端怎么封装、流式怎么落到界面、会话怎么存、上线后怎么运维。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/llm-dev/L7-app-development/"
+            }
+          ]
+        },
+        {
+          "id": "L8",
+          "dir": "L8-multimodal",
+          "title": "多模态与实时交互",
+          "goal": "让模型看得见、听得见、说得出来：图像与文档怎么送进去、token 代价怎么算、语音与实时对话怎么接。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/llm-dev/L8-multimodal/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "linux-kernel",
+      "title": "Linux 源码",
+      "icon": "fas fa-microchip",
+      "summary": "从一次系统调用的完整链路，读到进程调度、内存管理、VFS 与块层",
+      "audience": "想读懂内核、或者想把「系统卡了」「IO 慢」追到内核里的人。默认你会 C，没读过内核源码。",
+      "goal": "走完这条线，你能说清一次 write 从用户态走到盘上、再回到用户态的每一步，能用 GDB 和 perf 把一个系统级问题定位到具体的内核函数。",
+      "track_match": [
+        {
+          "path_prefix": "source-tracks/linux-kernel/"
+        }
+      ],
+      "fallback_stage": "L2",
+      "stages": [
+        {
+          "id": "L1",
+          "dir": "L1-getting-started",
+          "title": "起步与全景",
+          "goal": "先知道内核长什么样、代码怎么摆、这条路线该怎么走 —— 这一阶段不碰具体实现。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/linux-kernel/L1-getting-started/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "dir": "L2-architecture",
+          "title": "架构与数据路径",
+          "goal": "一次系统调用在 Linux 里怎么流转：入口、VFS、块层；外加进程、调度、内存三条主线。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/linux-kernel/L2-architecture/"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "dir": "L3-process-memory",
+          "title": "进程与内存",
+          "goal": "进程与线程在内核里怎么工作：fork 复制了什么、execve 怎么换掉进程镜像、缺页与 COW 怎么把内存管起来、EEVDF 又怎么在核之间调度它们。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/linux-kernel/L3-process-memory/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ceph",
+      "title": "Ceph 源码",
+      "icon": "fas fa-layer-group",
+      "summary": "分布式存储的代表作：从一次读写的完整链路，读到 MON、PG、CRUSH 与 BlueStore",
+      "audience": "做存储系统、或者想把「一个分布式存储怎么落地」看明白的人。默认你会 C++，没读过 Ceph 源码。",
+      "goal": "走完这条线，你能说清一次写请求从 librados 走到盘上、再回到客户端的每一步，能独立读懂 Ceph 的集群元数据、数据放置与恢复逻辑。",
+      "track_match": [
+        {
+          "path_prefix": "source-tracks/ceph/"
+        }
+      ],
+      "fallback_stage": "L2",
+      "stages": [
+        {
+          "id": "L1",
+          "dir": "L1-getting-started",
+          "title": "起步与全景",
+          "goal": "先知道 Ceph 是什么、代码怎么摆、这条路线该怎么走 —— 这一阶段不碰具体实现。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/ceph/L1-getting-started/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "dir": "L2-architecture",
+          "title": "架构与数据路径",
+          "goal": "一次读写请求在 Ceph 里怎么流转：客户端、Messenger、OSD、PG、BlueStore。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/ceph/L2-architecture/"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "dir": "L3-object-semantics",
+          "title": "对象语义与客户端",
+          "goal": "消息怎么在机器之间跑，客户端库那一侧怎么把一次 API 调用变成一条 OSD 操作。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/ceph/L3-object-semantics/"
+            }
+          ]
+        },
+        {
+          "id": "L4",
+          "dir": "L4-applications",
+          "title": "上层应用",
+          "goal": "文件存储和对象存储分别在 RADOS 之上加了什么；对象类框架和新的架构方向在替换什么。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/ceph/L4-applications/"
+            }
+          ]
+        },
+        {
+          "id": "L5",
+          "dir": "L5-blocks-and-management",
+          "title": "块存储、管理面与纠删码",
+          "goal": "RADOS 之上怎么长出块存储、管理面和纠删码：一次块写怎么变成 RADOS op，镜像的元数据怎么工作，MGR 跑着什么模块，纠删码怎么用更少的盘换更高的冗余。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/ceph/L5-blocks-and-management/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dpdk",
+      "title": "DPDK 源码内核",
+      "icon": "fas fa-gauge-high",
+      "summary": "DPDK 的每一层到底在做什么：内存、队列、报文、网卡、卸载，一个真实问题一个主线。",
+      "audience": "写网络设备、高性能网关，或者想把 VPP/DPDK 的行为讲清楚的人。默认你会 C，知道网卡和队列是什么。",
+      "goal": "走完这条线，你能指着 DPDK 27.03 的源码说清一次收包从描述符到 mbuf 的完整路径，能讲明白 mempool、ring、rte_flow 各自解决什么问题，也能判断一个性能瓶颈出在 EAL、内存、驱动还是硬件卸载。",
+      "track_match": [
+        {
+          "path_prefix": "source-tracks/dpdk/"
+        }
+      ],
+      "fallback_stage": "L7",
+      "stages": [
+        {
+          "id": "L1",
+          "dir": "L1-getting-started",
+          "title": "环境与起步",
+          "goal": "先把这棵树编译起来，把内存模型搞清楚 —— 后面每一章都要在这棵树上指认函数。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/dpdk/L1-getting-started/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "dir": "L2-runtime",
+          "title": "运行时地基",
+          "goal": "进程怎么起来、线程怎么拉起、对象池和无锁队列怎么工作 —— 把运行时这一层拆开。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/dpdk/L2-runtime/"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "dir": "L3-datapath",
+          "title": "数据面主链路",
+          "goal": "一个包从网卡描述符变成 mbuf 的完整路径 —— mbuf 的布局、ethdev 的设备模型、PMD 的收包实现。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/dpdk/L3-datapath/"
+            }
+          ]
+        },
+        {
+          "id": "L4",
+          "dir": "L4-modern",
+          "title": "现代编程模型",
+          "goal": "DPDK 的三种数据面编程方式：rte_flow 下规则到硬件、rte_graph 组织成图、rte_eventdev 按订阅分发。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/dpdk/L4-modern/"
+            }
+          ]
+        },
+        {
+          "id": "L5",
+          "dir": "L5-platform",
+          "title": "平台与扩展",
+          "goal": "DPAA2 的硬件 mempool 与硬件解析，以及 cryptodev / ipsec / eBPF 三条卸载路径的边界。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/dpdk/L5-platform/"
+            }
+          ]
+        },
+        {
+          "id": "L6",
+          "dir": "L6-observability",
+          "title": "可观测与性能定位",
+          "goal": "瓶颈出在哪一层，怎么查：telemetry 与 xstats 怎么用，五层排查流程怎么走。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/dpdk/L6-observability/"
+            }
+          ]
+        },
+        {
+          "id": "L7",
+          "dir": "L7-running",
+          "title": "把 DPDK 跑起来",
+          "goal": "没有真网卡的时候怎么练：vdev 与软件 PMD、多个核怎么分工、以及发包那一侧的 mbuf 所有权怎么交接。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/dpdk/L7-running/"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "redis",
       "title": "Redis 源码内核",
       "icon": "fas fa-database",
@@ -929,6 +787,148 @@
           "match": [
             {
               "path_prefix": "source-tracks/nginx/L8-stream-and-extensions/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ai-tools",
+      "title": "AI 与工具",
+      "icon": "fas fa-robot",
+      "summary": "先弄懂 AI 怎么工作，再把它变成你自己的杠杆",
+      "audience": "想把 AI 用进日常工作的人。默认你会用搜索和浏览器，还没系统用过 AI。",
+      "goal": "走完这条线，你知道 AI 到底怎么做到的，能挑出该用的那一款工具，也知道自己被它替代的是哪一段工作。",
+      "track_match": [
+        {
+          "path_prefix": "source-tracks/ai-tools/"
+        }
+      ],
+      "fallback_stage": "L4",
+      "stages": [
+        {
+          "id": "L1",
+          "dir": "L1-concepts",
+          "title": "AI 是什么、怎么工作的",
+          "goal": "先弄懂它到底怎么做到的 —— 不神秘化，也不妖魔化。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/ai-tools/L1-concepts/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "dir": "L2-toolbox",
+          "title": "AI 工具箱",
+          "goal": "把它接进你的日常：装好、配好、知道它能替人做哪一步。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/ai-tools/L2-toolbox/"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "dir": "L3-leverage",
+          "title": "把 AI 变成杠杆",
+          "goal": "从「用 AI 干活」到「靠 AI 放大自己的能力」—— 同样的时间，产出差一个量级。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/ai-tools/L3-leverage/"
+            }
+          ]
+        },
+        {
+          "id": "L4",
+          "dir": "L4-video-platform",
+          "title": "AI 视频平台设计",
+          "goal": "AI 生成视频的平台怎么设计：竞品怎么拆、选型怎么定、架构怎么搭。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/ai-tools/L4-video-platform/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "platform-meta",
+      "title": "平台元数据",
+      "icon": "fas fa-cogs",
+      "summary": "这个站自己是怎么造出来的：内容模型、构建流水线、多平台分发、视频生产线。",
+      "audience": "想动手做一个内容站、或者想改这条流水线的人。",
+      "goal": "走完这条线，你知道一篇文章从母稿到页面要过哪几道工序，也能自己加一条产线。",
+      "track_match": [
+        {
+          "path_prefix": "source-tracks/platform-meta/"
+        }
+      ],
+      "fallback_stage": "L6",
+      "stages": [
+        {
+          "id": "L1",
+          "dir": "L1-platform-overview",
+          "title": "平台总览",
+          "goal": "先看全局：这个仓库有哪几条产线，一篇内容从哪进、从哪出。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/platform-meta/L1-platform-overview/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "dir": "L2-content-model",
+          "title": "内容模型",
+          "goal": "一个内容单元由哪些字段组成：哪些是白名单、哪些是推导出来的、哪些不许出现。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/platform-meta/L2-content-model/"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "dir": "L3-build-pipeline",
+          "title": "构建流水线",
+          "goal": "从 `docs/` 到 `public/`：同步、分类链、重定向、静态资源各走哪一步。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/platform-meta/L3-build-pipeline/"
+            }
+          ]
+        },
+        {
+          "id": "L4",
+          "dir": "L4-info-architecture",
+          "title": "信息架构",
+          "goal": "分类树怎么长出来、分类与学习路径为什么是两条轴、物理目录怎么排。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/platform-meta/L4-info-architecture/"
+            }
+          ]
+        },
+        {
+          "id": "L5",
+          "dir": "L5-multiplatform",
+          "title": "多平台分发",
+          "goal": "同一份内容怎么发到公众号、知乎、视频号，各平台各有什么规矩。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/platform-meta/L5-multiplatform/"
+            }
+          ]
+        },
+        {
+          "id": "L6",
+          "dir": "L6-video-line",
+          "title": "视频生产线",
+          "goal": "视频从脚本到成片走哪几道工序，期号与内容契约怎么约束它。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/platform-meta/L6-video-line/"
             }
           ]
         }

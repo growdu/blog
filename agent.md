@@ -193,6 +193,7 @@ CI 的四个工作流各管一段：[`hexo.yml`](.github/workflows/hexo.yml) 构
 10. **每个 commit 自包含**。一个 commit 必须在「只含该 commit 内容的干净检出」上独立跑通全部测试，不能引用后续 commit 才引入的文件。提交后到隔离 worktree 里再验一遍。
 11. **退役的框架词不许回流**（守卫 `tests/test_terminology.py`，替代词见该文件与 [README.md](README.md) §2.4）。退役词连这份接口文档都不许出现。
 12. **历史赛道不进首页，但也不许消失**。`history.tracks` 里的赛道不出现在首页卡片上，但它们的文章照样归类、`/learning/<id>/` 页面照旧存在、归档页的配色照旧有。搬进历史不等于删。
+13. **新增赛道默认排在 `nginx` 之后**（即 `nginx` 与 `ai-tools` 之间），**除非另有说明**。当前次序是：**postgresql → pgvector → llm-dev（大模型开发）→ linux-kernel（Linux 源码）→ ceph → dpdk → redis → nginx → ai-tools（AI 与工具）→ platform-meta（平台元数据）**。规矩有三条：① 源码内核类赛道排在前面（先难后易、内核在前）；② `pgvector` 紧跟 `postgresql`（内核在前、扩展在后）；③ `ai-tools` 与 `platform-meta` 是**周边/工具型**赛道（讲怎么用工具、怎么造这个站本身），**永远压在最后**。次序写在 `data/learning-path.json` 的 `tracks` 数组里 —— 那个数组的次序就是首页赛道卡片与 `/learning/` 总览页的渲染次序，动它就是动页面。
 
 ---
 
@@ -220,7 +221,7 @@ CI 的四个工作流各管一段：[`hexo.yml`](.github/workflows/hexo.yml) 构
 7. `themes/matery/source/css/tech.css` —— 新赛道加一条 `.lane-card--<赛道 id>` 与一条 `.archive-card--<赛道 id>` 配色（改这里，不是 `public/css/my.css`，后者是拷贝；只在**新增赛道**时需要）。
 8. **跑测试** —— `python3 tools/build-journey.py --check` 与 `python3 -m pytest tests/ -q`。
 
-**新增赛道**时多两件事：① 配色（第 7 步）；② 首页卡片网格的**列数是按卡片数算出来的**，不用手调 —— 生成器自己挑，挑法写在 `tools/build-learning-path.py` 的 `_column_count`。
+**新增赛道**时多三件事：① **落位**（`data/learning-path.json` 的 `tracks` 数组里插在哪 —— 默认插在 `nginx` 之后、`ai-tools` 之前，见 §4 第 13 条）；② 配色（第 7 步）；③ 首页卡片网格的**列数是按卡片数算出来的**，不用手调 —— 生成器自己挑，挑法写在 `tools/build-learning-path.py` 的 `_column_count`。
 
 ### 5.3 出一期视频
 
