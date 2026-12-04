@@ -120,7 +120,7 @@ SELECT
 ### 14.2.1 两个 MATERIALIZED 是必须的
 
 `MATERIALIZED` 强制 PostgreSQL **真的把 CTE 的结果算出来并存下来**，
-而不是把它当���个可以拉进外层查询的子查询。
+而不是把它当成一个可以拉进外层查询的子查询。
 
 不写 `MATERIALIZED`，PostgreSQL 12 以后默认会把没有副作用的 CTE
 **就地展开**（inlining）——那样 `approx` 和 `exact` 会被揉进同一个查询计划，

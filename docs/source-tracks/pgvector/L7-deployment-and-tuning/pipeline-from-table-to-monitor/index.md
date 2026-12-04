@@ -196,7 +196,7 @@ IVFFlat 建索引时先做 k-means，而 k-means 需要样本。
 
 **这就是「建索引时机」的第一条硬规则：IVFFlat 等表里有数据了再建。**
 
-HNSW 没有这个问题——它不需要训练，���表也能建。
+HNSW 没有这个问题——它不需要训练，空表也能建。
 README 里那句「an index can be created without any data in the table
 since there isn't a training step like IVFFlat」说的就是这件事。
 
