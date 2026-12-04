@@ -334,6 +334,7 @@ body.DarkMode .learning-path__history a {
 .lane-card--dpdk           { --lane-color: #f9a825; --lane-tint: rgba(249, 168, 37, .12); }
 .lane-card--pgvector       { --lane-color: #5e35b1; --lane-tint: rgba(94, 53, 177, .12); }
 .lane-card--nginx         { --lane-color: #009639; --lane-tint: rgba(0, 150, 57, .12); }
+.lane-card--redis         { --lane-color: #c62828; --lane-tint: rgba(198, 40, 40, .12); }
 
 @media (max-width: 1199px) {
   .lane-grid--tracks {
@@ -411,6 +412,7 @@ body.DarkMode .learning-path__all-link:focus-visible {
 .archive-card--dpdk           { --lane-color: #f9a825; }
 .archive-card--pgvector       { --lane-color: #5e35b1; }
 .archive-card--nginx         { --lane-color: #009639; }
+.archive-card--redis         { --lane-color: #c62828; }
 
 /* 标签本身：赛道名是个小胶囊，阶段名跟在后面（阶段没有独立 URL，只出文字）。
 
