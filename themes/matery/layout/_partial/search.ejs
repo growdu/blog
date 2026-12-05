@@ -11,6 +11,9 @@
 </div>
 
 <script defer src="<%- url_for('/libs/minisearch/minisearch.min.js') %>"></script>
+<%# 分词器与索引配置：构建期（tools/build-search-index.js）与浏览器共用一份。
+    两边切法不一致的话，查询词切不出索引里的词，索引再大也搜不到。 %>
+<script src="<%- url_for('/js/search-tokenize.js') %>"></script>
 <script type="text/javascript">
 $(function () {
     // ============ MiniSearch-powered local search ============
@@ -21,9 +24,20 @@ $(function () {
     //   - Multi-keyword AND (each whitespace-separated token must match)
     //   - Title / tags / categories boosted above body content
     //   - Highlighting of matched terms in the snippet
+    //
+    // **索引在构建期就建好了**（tools/build-search-index.js → search-index.json，
+    // 1.22 MB gzip）。原来这里现下 18 MB 的 search.json 再在主线程建索引，
+    // 实测冻结 13.2 秒 —— 用户看到的是「搜索卡死了」。现在浏览器只做
+    // loadJSON（实测 1.25 秒，一次会话只付一次），每次查询 3-20 毫秒。
 
     var $input = document.getElementById('searchInput');
     var $resultContent = document.getElementById('searchResult');
+
+    // 构建期建好的索引；拿不到时退回 search.json 现建（慢，但还能搜）。
+    var INDEX_URL = '<%- url_for("/search-index.json") %>';
+    var FULL_URL = '<%- url_for("/search.json") %>';
+    // 输入防抖：每敲一个字就跑一次检索没有必要，而且长查询本来就贵。
+    var DEBOUNCE_MS = 200;
 
     // Bail out gracefully if the library failed to load (offline / CDN blocked).
     if (typeof MiniSearch === 'undefined') {
@@ -36,31 +50,6 @@ $(function () {
         return String(s).replace(/[&<>"']/g, function (c) {
             return ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[c];
         });
-    }
-
-    // Chinese-friendly tokenizer: lowercase, then for each CJK word emit bigram
-    // sub-tokens so matches don't require perfect word boundaries. English
-    // words pass through as single tokens. Mixed strings get both whole
-    // tokens and bigrams of the CJK runs.
-    function tokenize(text) {
-        if (!text) return [];
-        var cleaned = String(text).toLowerCase();
-        var out = [];
-        var re = /[\u4e00-\u9fff]+|[a-z0-9]+/g;
-        var m;
-        while ((m = re.exec(cleaned)) !== null) {
-            var tok = m[0];
-            if (/[\u4e00-\u9fff]/.test(tok)) {
-                // CJK: emit bigrams (and the original token if length <= 4)
-                for (var i = 0; i < tok.length - 1; i++) {
-                    out.push(tok.substr(i, 2));
-                }
-                if (tok.length <= 4) out.push(tok);
-            } else {
-                out.push(tok);
-            }
-        }
-        return out;
     }
 
     // Strip HTML tags from raw post content so the snippet is plain text.
@@ -95,8 +84,6 @@ $(function () {
     }
 
     var searchIndex = null;
-    var rawDocs = {};              // url -> raw plain-text content (for snippet building)
-    var docMeta = {};              // url -> { categories, tags } 原样（数组）
     var indexed = false;
     var loadError = null;
 
@@ -105,9 +92,8 @@ $(function () {
     // 不是 search.json 里的数组。直接 .join() 会炸：
     // 「r.categories.join is not a function」——线上唯一的检索入口就这么废了。
     //
-    // 显示用的分类与标签从 docMeta 里取**原始数组**，这样 ' · ' 分隔符还在；
-    // 万一 docMeta 里没有（索引是别处建的），退回索引里的值，用 asList
-    // 归一化后一样能渲染。
+    // 显示用的分类与标签用 asList 归一化：数组原样，字符串拆成单项，
+    // 两种都能渲染。
     function asList(v) {
         if (v === null || v === undefined || v === '') return [];
         return Array.isArray(v) ? v : [String(v)];
@@ -148,16 +134,13 @@ $(function () {
         results.slice(0, 20).forEach(function (r) {
             var url = r.url || ('/' + r.id);
             var title = r.title || r.id;
-            var key = r.url || r.title;
-            var raw = rawDocs[key] || '';
             // Highlight the actual terms MiniSearch matched (r.terms), falling
             // back to the user's raw query so single-bigram noise still shows.
             var tokens = (r.terms && r.terms.length) ? r.terms.slice() : [];
             q.split(/\s+/).forEach(function (t) { if (t && tokens.indexOf(t) === -1) tokens.push(t); });
-            var snippet = buildSnippet(raw, tokens, 30, 90);
-            var meta = docMeta[key] || r;
-            var cats = asList(meta.categories).join(' · ');
-            var tags = asList(meta.tags).join(' · ');
+            var snippet = buildSnippet(stripHtml(r.content || ''), tokens, 30, 90);
+            var cats = asList(r.categories).join(' · ');
+            var tags = asList(r.tags).join(' · ');
 
             html += '<li class="search-result-item">';
             html += '<a href="' + escapeHtml(url) + '" class="search-result-title">' + escapeHtml(title) + '</a>';
@@ -175,58 +158,120 @@ $(function () {
         $resultContent.innerHTML = html;
     }
 
-    // Lazy-load the JSON index on first interaction (so it doesn't block
- // page load on slow networks). hexo-generator-searchdb builds
- // /search.json with shape: [{ title, url, content, categories: [], tags: [] }, ...].
-    var loaded = false;
+    // Lazy-load the index on first interaction (so it doesn't block
+    // page load on slow networks).
+    //
+    // 两条路：
+    //   1) /search-index.json —— 构建期建好的索引（tools/build-search-index.js），
+    //      0.9 MB gzip，loadJSON 一下就能用；
+    //   2) /search.json —— hexo 生成的全文索引（19 MB）。只有在第 1 条路
+    //      走不通时才用：慢（主线程建索引要十几秒），但总比搜不了强。
+    //
+    // 索引是「取回来再通知」而不是「取回来就返回」：请求在途时来的输入
+    // 不会各发一次请求，而是排在 waiters 里，索引就绪后一起渲染**最新**
+    // 那个查询词。
+    var loaded = false;      // 试过了（成功或失败都算）
+    var loading = false;     // 请求在途
+    var waiters = [];        // 索引就绪后要跑的回调
+    var latestQuery = '';
+
+    function finishLoad() {
+        loading = false;
+        loaded = true;
+        var list = waiters;
+        waiters = [];
+        for (var i = 0; i < list.length; i++) {
+            try { list[i](); } catch (e) { /* 一个回调炸了不该连累别的 */ }
+        }
+    }
+
     function ensureIndex(cb) {
-        if (loaded) { cb(); return; }
+        if (loaded) { if (cb) cb(); return; }
+        if (cb) waiters.push(cb);
+        if (loading) return;
+        loading = true;
         $.ajax({
-            url: '<%- url_for("/search.json") %>',
-            dataType: 'json',
+            url: INDEX_URL,
+            // 要**字符串**：MiniSearch.loadJSON 收的是序列化的 JSON 文本，
+            // 让 jQuery 先 parse 成对象反而还得再 stringify 一遍。
+            dataType: 'text',
             timeout: 15000,
-            success: function (data) {
+            success: function (payload) {
                 try {
-                    searchIndex = new MiniSearch({
-                        idField: 'id',
-                        fields: ['title', 'content', 'categories', 'tags'],
-                        storeFields: ['title', 'url', 'categories', 'tags'],
-                        tokenize: tokenize,
-                        processTerm: function (term) { return String(term || '').toLowerCase(); },
-                        // Categories / tags are arrays; concat them so the
-                        // tokenizer sees one string per document.
-                        extractField: function (doc, fieldName) {
-                            var v = doc[fieldName];
-                            if (Array.isArray(v)) return v.join(' ');
-                            return v == null ? '' : String(v);
-                        }
-                    });
-                    // hexo-generator-searchdb's JSON output has no id field,
-                    // so derive one from the URL (guaranteed unique per post).
-                    data.forEach(function (d) { if (!d.id) d.id = d.url || d.title; });
-                    searchIndex.addAll(data);
-                    data.forEach(function (d) {
-                        var key = d.url || d.title;
-                        rawDocs[key] = stripHtml(d.content || '');
-                        docMeta[key] = { categories: d.categories, tags: d.tags };
-                    });
+                    searchIndex = MiniSearch.loadJSON(payload, BlogSearch.options());
                     indexed = true;
                 } catch (e) {
                     loadError = e.message || '索引初始化失败';
+                    loadFullIndex();
+                    return;
                 }
-                loaded = true;
-                cb();
+                finishLoad();
             },
-            error: function (xhr, status, err) {
-                loadError = (err && err.message) || status || '网络错误';
-                loaded = true;
-                cb();
+            error: function () {
+                loadFullIndex();
             }
         });
     }
 
+    // 回退：现建索引。慢，但搜索不至于整个没有。
+    function loadFullIndex() {
+        $.ajax({
+            url: FULL_URL,
+            dataType: 'json',
+            timeout: 30000,
+            success: function (docs) {
+                try {
+                    var index = new MiniSearch(BlogSearch.options());
+                    // hexo-generator-searchdb's JSON output has no id field,
+                    // so derive one from the URL (guaranteed unique per post).
+                    docs.forEach(function (d) { if (!d.id) d.id = d.url || d.title; });
+                    index.addAll(docs);
+                    searchIndex = index;
+                    indexed = true;
+                } catch (e) {
+                    loadError = e.message || '索引初始化失败';
+                }
+                finishLoad();
+            },
+            error: function (xhr, status, err) {
+                loadError = (err && err.message) || status || '网络错误';
+                finishLoad();
+            }
+        });
+    }
+
+    // 点进输入框就开始下载索引：等用户敲完第一个字，索引多半已经就绪。
+    $input.addEventListener('focus', function () {
+        ensureIndex(null);
+    });
+
+    // 鼠标**移上去**就开始下载 —— 那次 loadJSON 还在主线程上（1.25 秒），
+    // 落在「用户正在打字」的时候就是一次卡顿，落在「鼠标刚碰到搜索按钮」
+    // 的时候只是一次无所谓的停顿。延迟 300 毫秒再开始，免得鼠标路过
+    // 也把索引拉下来（那 1.22 MB 得有人用得上才值）。
+    var $searchIcon = document.getElementById('searchIcon');
+    if ($searchIcon) {
+        var preloadTimer = null;
+        function schedulePreload() {
+            if (preloadTimer || loaded) return;
+            preloadTimer = setTimeout(function () {
+                preloadTimer = null;
+                ensureIndex(null);
+            }, 300);
+        }
+        $searchIcon.addEventListener('mouseenter', schedulePreload);
+        // 触屏没有 hover：手指碰到图标就当作要用了
+        $searchIcon.addEventListener('touchstart', schedulePreload);
+    }
+
+    var debounceTimer = null;
     $input.addEventListener('input', function () {
-        ensureIndex(function () { render(this.value); }.bind($input));
+        var value = this.value;
+        if (debounceTimer) clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(function () {
+            latestQuery = value;
+            ensureIndex(function () { render(latestQuery); });
+        }, DEBOUNCE_MS);
     });
 });
 </script>

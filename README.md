@@ -366,7 +366,7 @@
 ```bash
 # 站点
 npm run sync          # docs → source：内容编译 + 赛道页 + 成长路线页 + 发布索引
-npm run build         # hexo generate
+npm run build         # hexo generate + 建搜索索引
 npm run server        # 本地预览
 
 # AIV 视频（cd aiv/pipeline）

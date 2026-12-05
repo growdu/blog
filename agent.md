@@ -76,7 +76,7 @@
 
 ```bash
 npm run sync      # docs → source：内容编译 + 赛道页 + 成长路线页 + 视频页 + 发布索引
-npm run build     # hexo generate：构建站点到 public/
+npm run build     # hexo generate + 建搜索索引：构建站点到 public/
 npm run server    # 本地预览
 ```
 

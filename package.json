@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "build": "hexo generate",
+    "build": "hexo generate && node tools/build-search-index.js",
     "server": "hexo server",
     "sync": "python3 tools/sync-hexo.py && python3 tools/build-video-pages.py && python3 tools/build-learning-path.py && python3 tools/build-journey.py && python3 tools/build-publish-index.py"
   },

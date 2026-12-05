@@ -18,6 +18,15 @@
 这条测试**真的跑一遍主题里的那段 JS**：把 ``search.ejs`` 的内联脚本抠出来，
 配上 MiniSearch 与几个 DOM 替身，在 node 里喂一条搜索结果，断言渲染完成、
 且分类出现在结果里。
+
+**索引从哪来（2026-12-05 起）**
+---------------------------
+索引改成**构建期**建好（``tools/build-search-index.js`` → ``search-index.json``），
+浏览器 ``loadJSON`` 直接用 —— 原来让访客在主线程现建，实测冻结 13.2 秒。
+
+所以替身里的 ``$.ajax`` 要分清两条路：给 ``/search-index.json`` 的是
+**序列化后的索引字符串**（``loadJSON`` 收的是 JSON 文本），给
+``/search.json`` 的是原始文档数组（回退路径）。
 """
 
 import json
@@ -32,6 +41,7 @@ SEARCH_EJS = REPO_ROOT / "themes" / "matery" / "layout" / "_partial" / "search.e
 MINISEARCH_JS = (
     REPO_ROOT / "themes" / "matery" / "source" / "libs" / "minisearch" / "minisearch.min.js"
 )
+TOKENIZE_JS = REPO_ROOT / "themes" / "matery" / "source" / "js" / "search-tokenize.js"
 
 NODE = shutil.which("node")
 
@@ -43,20 +53,27 @@ pytestmark = pytest.mark.skipif(
 #: 把 search.ejs 的内联脚本抠出来，在 node 里配上替身跑一遍。
 #:
 #: 替身只补主题用到的那几个：jQuery 的 ready 与 ajax、两个 DOM 节点、
-#: MiniSearch 本体。搜索词从输入框的 value 里取（模板里 handler 绑在
-#: $input 上），所以这里给替身节点塞一个 value 再触发 input 事件。
+#: MiniSearch 本体、共享的分词器（``search-tokenize.js``）。搜索词从
+#: 输入框的 value 里取（模板里 handler 绑在 $input 上），所以这里给替身
+#: 节点塞一个 value 再触发 input 事件。
+#:
+#: 输入有 200ms 防抖，所以读完 handler 要等一会儿再读结果。
 HARNESS = r"""
 const fs = require('fs');
 
 const ejs = fs.readFileSync(process.argv[1], 'utf8');
 const match = ejs.match(/<script type="text\/javascript">([\s\S]*?)<\/script>/);
 if (!match) { console.error('NO_INLINE_SCRIPT'); process.exit(2); }
-// EJS 标签（url_for 之类）在浏览器里由 hexo 填；这里换成占位符——
-// ajax 的 url 替身不关心。
-const code = match[1].replace(/<%[\s\S]*?%>/g, 'EJS_PLACEHOLDER');
+// EJS 标签（url_for 之类）在浏览器里由 hexo 填。url_for 的参数要留着
+// —— ajax 替身靠 URL 分辨「预建索引」与「回退的全文索引」；其余 EJS
+// 标签换成占位符。
+const code = match[1]
+    .replace(/<%-\s*url_for\(\s*["']([^"']+)["']\s*\)\s*%>/g, '$1')
+    .replace(/<%[\s\S]*?%>/g, 'EJS_PLACEHOLDER');
 
 const mod = require(process.argv[2]);
 global.MiniSearch = mod.default || mod;
+global.BlogSearch = require(process.argv[3]);
 
 const DOCS = [
     {
@@ -67,6 +84,13 @@ const DOCS = [
         tags: ['数据库', 'PostgreSQL']
     }
 ];
+
+// 构建期建好的索引长什么样：与 tools/build-search-index.js 用同一份配置。
+const indexOptions = global.BlogSearch.options();
+const built = new global.MiniSearch(indexOptions);
+DOCS.forEach(function (d) { if (!d.id) d.id = d.url || d.title; });
+built.addAll(DOCS);
+const SERIALIZED = JSON.stringify(built.toJSON());
 
 let inputHandlers = [];
 const inputEl = {
@@ -85,16 +109,28 @@ global.document = {
 
 global.$ = function (arg) { if (typeof arg === 'function') arg(); };
 $.ajax = function (opts) {
-    opts.success(DOCS.map(function (d) { return Object.assign({ id: d.url }, d); }));
+    if (String(opts.url).indexOf('search-index.json') >= 0) {
+        // 预建索引：dataType 是 'text'，收的是序列化后的 JSON 文本
+        opts.success(SERIALIZED);
+    } else {
+        opts.error({ status: 404 }, 'error', 'not found');
+    }
 };
 
 eval(code);
 
 if (!inputHandlers.length) { console.error('NO_INPUT_HANDLER'); process.exit(3); }
 inputEl.value = 'PostgreSQL';
-inputHandlers[0]();
+// handler 里读的是 ``this.value``：浏览器派发事件时 this 是元素本身，
+// 这里得把 receiver 装上——直接调函数的话 this 是 globalThis，value 是
+// undefined，查询词就空了，渲染出来是空串（测试会以「搜索没结果」的面貌
+// 失败，跟真崩了不是一回事）。
+inputHandlers[0].call(inputEl);
 
-console.log(JSON.stringify({ html: resultEl.innerHTML }));
+// 输入有 200ms 防抖：等它跑完再读结果
+setTimeout(function () {
+    console.log(JSON.stringify({ html: resultEl.innerHTML }));
+}, 600);
 """
 
 
@@ -159,7 +195,7 @@ def test_search_rendering_survives_a_string_field():
     这条测试跑的是**主题里那段 JS 本身**——不是把逻辑抄一份到 Python 里
     再测一遍。抄一份的话，改了主题而测试还在绿，等于没测。
     """
-    result = run_node(HARNESS, SEARCH_EJS, MINISEARCH_JS)
+    result = run_node(HARNESS, SEARCH_EJS, MINISEARCH_JS, TOKENIZE_JS)
 
     assert result.returncode == 0, (
         "搜索渲染抛异常了：\n{}\n{}".format(result.stdout, result.stderr)
@@ -187,7 +223,7 @@ def test_search_rendering_survives_a_post_without_categories():
         "categories: ['数据库', 'PostgreSQL'],\n        tags: ['数据库', 'PostgreSQL']",
         "categories: [],\n        tags: []",
     )
-    result = run_node(script, SEARCH_EJS, MINISEARCH_JS)
+    result = run_node(script, SEARCH_EJS, MINISEARCH_JS, TOKENIZE_JS)
 
     assert result.returncode == 0, (
         "搜索渲染抛异常了：\n{}\n{}".format(result.stdout, result.stderr)

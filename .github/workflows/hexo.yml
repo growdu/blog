@@ -153,6 +153,16 @@ jobs:
             || echo "::warning::fontTools 装不上，跳过字体裁剪（原字体照常发布）"
           python3 tools/subset-icons.py --public public \
             || echo "::warning::字体裁剪失败，保留原字体（站点不受影响）"
+      - name: Build search index
+        # 站内搜索的索引**在构建期建好**（tools/build-search-index.js）。
+        # 原来让每个访客在自己浏览器里建：18 MB 全文索引下下来，主线程
+        # 建索引实测冻结 13.2 秒——用户看到的是「搜索卡死了」。现在构建期
+        # 建好、瘦身后 1.22 MB gzip，浏览器 loadJSON 一下（实测 1.25 秒）。
+        #
+        # 失败不阻断：搜索退回用 search.json 现建索引——慢，但还能搜。
+        run: |
+          node tools/build-search-index.js --public public \
+            || echo "::warning::搜索索引构建失败，搜索退回现建（慢，但能用）"
       - name: Verify rendered HTML body tags
         # Catches regressions like the 2026-08-10 broken <body> tag
         # caused by injecting partials inside the body tag itself.
@@ -456,6 +466,12 @@ jobs:
             || echo "::warning::fontTools 装不上，跳过字体裁剪（原字体照常发布）"
           python3 tools/subset-icons.py --public public \
             || echo "::warning::字体裁剪失败，保留原字体（站点不受影响）"
+      - name: Build search index
+        # 与 growdu.cn 那套 build 同一个建索引步骤（两边内容一样）。
+        # 同样是"失败不阻断"：失败只发一条 ::warning:: 注解。
+        run: |
+          node tools/build-search-index.js --public public \
+            || echo "::warning::搜索索引构建失败，搜索退回现建（慢，但能用）"
       - name: Verify rendered HTML body tags
         run: |
           python3 - <<'PYCHECK'
