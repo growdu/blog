@@ -435,6 +435,7 @@
   "source-tracks/dpdk/L7-running/learning-path/16-发送路径tx队列与mbuf所有权.md": "2026-12-02 00:00:00",
   "source-tracks/llm-dev/L5-agent-serving/mcp-protocol-and-extensions/index.md": "2026-12-03 00:00:00",
   "source-tracks/llm-dev/L1-dev-environment/dev-toolchain-map/index.md": "2026-12-03 00:00:00",
+  "source-tracks/llm-dev/L1-dev-environment/nvcc-and-cuda-compilation/index.md": "2026-12-05 00:00:00",
   "source-tracks/pgvector/L1-types-and-distance/vector-type-memory-layout/index.md": "2026-12-04 00:00:00",
   "source-tracks/pgvector/L1-types-and-distance/distance-operators-and-simd/index.md": "2026-12-04 00:00:00",
   "source-tracks/pgvector/L2-index-framework/type-adaptation-tables/index.md": "2026-12-04 00:00:00",
