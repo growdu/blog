@@ -31,6 +31,15 @@ Font Awesome 全集几千个字形，一个图标少一个，文件大小几乎�
    豆腐块（框里一个叉）。所以这里除了 class 属性，还把文本里出现的
    图标类一并收进来（族靠码位反查：哪个字体的 cmap 里有这个码位就是
    哪个族）。
+5. **裁过的字体必须换 URL**，否则老访客永远看不到新图标。nginx 对字体
+   也是 ``expires 30d; immutable``，而字体的 URL 是稳的
+   （``/libs/awesome/webfonts/fa-solid-900.ttf``）。首页那七个习惯里
+   新加的 ``fa-microscope`` 只在**新**的裁剪结果里，老访客手里那份旧
+   字体没有这个字形——页面上就是一个框里一个叉。
+   断链要断**两级**：字体文件自己的 URL（CSS 里 ``url(../webfonts/xxx.ttf)``）
+   带上版本号；引用那份 CSS 的 HTML 也要换版本号 —— 否则老访客连**新的
+   CSS** 都拿不到（CSS 的 ``?v=`` 取的是主题 source 里那份，而 source
+   没被裁），里面新的字体 URL 他压根看不见。两级都断了，缓存链才断干净。
 
 怎么做
 ------
@@ -39,7 +48,9 @@ Font Awesome 全集几千个字形，一个图标少一个，文件大小几乎�
 2. 从构建产物 ``public/**/*.html`` 和主题模板里找出真正用到的图标类，
    并从**同一段 class** 里认出字体族；
 3. 把脚本里动态换上去的图标（class 属性里扫不到的那些）补进来；
-4. 用 fontTools 把每个字体裁到用到的码位，原地替换 ``public`` 里的字体文件。
+4. 用 fontTools 把每个字体裁到用到的码位，原地替换 ``public`` 里的字体文件；
+5. 给裁过的字体算一个**稳定**的版本号，写进 CSS 里的 ``url()``；
+6. 把 HTML 里指向那份 CSS 的 ``?v=`` 换成「构建产物里那份 CSS」的哈希。
 
 用法::
 
@@ -52,6 +63,7 @@ Font Awesome 全集几千个字形，一个图标少一个，文件大小几乎�
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import re
 import sys
@@ -298,6 +310,84 @@ def _patch_css(css_path: Path, names: list[str]) -> int:
     return total
 
 
+def _font_version(original: bytes, codepoints: set[int]) -> str:
+    """裁完的字体该配什么版本号。
+
+    **不能直接取裁后文件的字节哈希**：fontTools 每次保存都会把 ``head``
+    里的 modified 刷成当前时间，同样的图标集合、两次构建，裁出来的字节
+    也不一样。版本号每次都变 = 每次构建都换 URL = 30 天长缓存白做。
+
+    所以版本号取「**原字体的字节** + **保留的码位集合**」的哈希：
+      * 同样的输入 → 同样的版本号（构建之间稳定）；
+      * 多了一个图标（码位集合变了）→ 版本号变 → URL 变 → 老访客重新取；
+      * 换了 Font Awesome 版本（原字体字节变了）→ 版本号变。
+
+    码位按升序排列再拼，保证同一集合永远得到同一串字节。
+    """
+    payload = original + b"".join(
+        cp.to_bytes(4, "big") for cp in sorted(codepoints)
+    )
+    return hashlib.sha1(payload).hexdigest()[:8]
+
+
+def _version_font_urls(css_path: Path, versions: dict[str, str]) -> int:
+    """给 CSS 里指向裁过字体的 ``url()`` 加上版本号。
+
+    字体文件的 URL 是稳的，而 nginx 对字体是 ``immutable`` + 30 天：
+    同一个 URL 的新内容老访客根本不会去取。加了 ``?v=`` 之后，字体内容
+    一变 URL 就变，老访客必须重新取——新图标这才看得见。
+
+    没被裁的字体（v4compatibility 之类）**不加**版本号：它们的内容不会
+    变，加了只是白白让 URL 变一次。
+    """
+    text = css_path.read_text(encoding="utf-8")
+    total = 0
+    for name, version in versions.items():
+        # 已有的 ``?v=`` 一并吃掉：这份 CSS 可能是上一次构建留下的
+        # （同一份产物上跑第二次），旧版本号必须被替换掉，不能留在那儿。
+        pattern = re.compile(
+            r"(url\(\.\./webfonts/" + re.escape(name) + r"\.ttf)"
+            r"(\?v=[0-9a-f]+)?(\))"
+        )
+        text, count = pattern.subn(r"\1?v=" + version + r"\3", text)
+        total += count
+    if total:
+        css_path.write_text(text, encoding="utf-8")
+    return total
+
+
+def _reversion_html(public: Path, css_rel: str, version: str) -> int:
+    """把 HTML 里指向那份 CSS 的 ``?v=`` 换成「构建产物里那份 CSS」的哈希。
+
+    为什么非改不可：主题的 ``?v=`` 是 ``asset-version.js`` 按 **source**
+    目录里那个文件算的，而裁剪改的是 ``public`` 里的副本。两者的哈希从此
+    不同——HTML 上那个 ``?v=`` 指的还是老哈希，老访客就不会重新取 CSS，
+    CSS 里新加的字体 URL 他压根看不见。改图标还是豆腐块。
+
+    所以这里按**实际发出去的那个文件**重算一遍。内容没变的话哈希一样，
+    长缓存继续有效；内容变了 URL 才变。
+    """
+    # 整段（路径 + 原有查询串）一起换掉，而不是只换 ``?v=``：
+    # 那个 URL 上要是带着别的查询参数（``?ver=1`` 之类），只换 ``?v=``
+    # 会拼出 ``all.min.css?v=xxx?ver=1`` 这种坏 URL。
+    # 后面那个否定前瞻是防 ``all.min.css.map`` 这类**别的文件**被当成
+    # 同一个 URL 改了。
+    pattern = re.compile(
+        re.escape(css_rel) + r"(\?[^\"'<> ]*)?(?![A-Za-z0-9_.\-])"
+    )
+    total = 0
+    for path in public.rglob("*.html"):
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        new_text, count = pattern.subn(css_rel + "?v=" + version, text)
+        if count and new_text != text:
+            path.write_text(new_text, encoding="utf-8")
+            total += count
+    return total
+
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -407,6 +497,7 @@ def main() -> int:
     total_after = 0
     staged: list[tuple[Path, Path]] = []
     subsetted: list[str] = []
+    font_versions: dict[str, str] = {}
     try:
         for family, keep in per_family.items():
             name = _FAMILY_FILES[family]
@@ -432,6 +523,9 @@ def main() -> int:
                     f"（例如 {[hex(c) for c in missing_in_original[:5]]}）"
                     f"——字体族判断错了，裁下去只会得到空白图标"
                 )
+
+            # 版本号要在替换之前算：它取的是**原字体**的字节。
+            font_versions[name] = _font_version(src.read_bytes(), keep)
 
             tmp = src.with_suffix(src.suffix + ".subset")
             _subset_font(src, tmp, keep)
@@ -480,6 +574,30 @@ def main() -> int:
                 f"  {css_path.name}: 摘掉 {patched} 处 woff2 引用，"
                 "浏览器改用裁过的 TTF"
             )
+
+            # 裁过的字体内容变了，URL 必须跟着变：nginx 对字体是
+            # ``immutable`` + 30 天，URL 不变的话老访客手里那份旧字体
+            # 永远留着——新加的图标就成了框里一个叉。
+            versioned = _version_font_urls(css_path, font_versions)
+            print(
+                f"  {css_path.name}: {versioned} 处字体 URL 带上版本号"
+                f"（{' '.join(sorted(font_versions.values()))}）"
+            )
+
+            # CSS 改了，引用它的 HTML 也得换版本号 —— HTML 上那个 ``?v=``
+            # 是按主题 source 里那份 CSS 算的，而裁剪改的是 public 里的
+            # 副本。不换，老访客连新 CSS 都拿不到。
+            try:
+                css_rel = css_path.relative_to(public).as_posix()
+            except ValueError:
+                css_rel = ""
+            if css_rel:
+                css_hash = hashlib.sha1(css_path.read_bytes()).hexdigest()[:8]
+                reversioned = _reversion_html(public, css_rel, css_hash)
+                print(
+                    f"  {reversioned} 处 HTML 引用改成 "
+                    f"{css_rel}?v={css_hash}"
+                )
     except Exception as exc:  # noqa: BLE001 - 构建期要给出可读的失败原因
         for _, tmp in staged:
             if tmp.exists():
