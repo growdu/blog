@@ -117,6 +117,49 @@ def _all_tracks(rules: dict) -> list[dict]:
     return tracks
 
 
+def _display_limit(rules: dict, track: dict) -> int | None:
+    """规则表给这条赛道写的展示上限（没写就是 ``None`` = 全铺）。"""
+    specs = {s["id"]: s for s in _all_tracks(rules)}
+    return (specs.get(track["id"]) or {}).get("display_stages")
+
+
+def _shown_and_rest(rules: dict, track: dict) -> tuple[list[dict], list[dict]]:
+    """这条赛道在学习路径上**铺开**的阶段，和**被收起来**的阶段。
+
+    上限从**规则表**里读，**不 import 生成器的实现** —— 守卫要能抓住
+    ``_display_stages()`` 本身的错（从被测代码 import 阈值，生成器一
+    改守卫跟着改，永远绿）。
+
+    规则表里的 ``display_stages`` 就是「路径只铺到第几段」。
+    **只切展示**：文章归属、permalink、归档页的反查表一个都不变 ——
+    被收起来的阶段去了同赛道的「全部文章」页，文章照常发布、照常可达。
+    """
+    specs = {s["id"]: s for s in _all_tracks(rules)}
+    spec = specs.get(track["id"]) or {}
+    all_stages = track.get("stages") or []
+    assert len(all_stages) == len(spec.get("stages") or []), (
+        "赛道 {} 的阶段数与规则表对不上：{} vs {}".format(
+            track["id"], len(all_stages), len(spec.get("stages") or [])))
+    limit = spec.get("display_stages")
+    shown = all_stages[:limit] if limit else all_stages
+    return shown, all_stages[len(shown):]
+
+
+def _rendered_spine_rels(spec_stage: dict) -> list[str]:
+    """这一段在路径页上**真的会渲染出主线章节**的那些文章。
+
+    有子阶段时，段级 ``spine`` 不单独渲染（同一篇会出现两次）—— 渲染的
+    是各子阶段的主线。这条只认规则表，不看渲染结果。
+    """
+    children = spec_stage.get("children") or []
+    if children:
+        rels = []
+        for child in children:
+            rels += _rendered_spine_rels(child)
+        return rels
+    return [r["path_exact"] for r in (spec_stage.get("spine") or [])]
+
+
 # --------------------------------------------------------------- 1. 覆盖
 
 
@@ -252,24 +295,200 @@ def test_every_spine_rule_points_at_one_article_of_its_own_stage(tool, rules,
 
 def test_every_article_appears_exactly_once_in_the_rendered_pages(tool, rules,
                                                                  corpus, classified):
-    """The rendered track pages list every article exactly once.
+    """每一篇文章在**某一页**上恰好出现一次。
 
     Coverage in the classifier is not enough: a renderer that drops a
     post (or prints it twice) would still pass the classifier's checks
     while the page a reader sees is wrong.
+
+    2026-12-05：赛道可以在规则表里写 ``display_stages`` —— 学习路径
+    **只铺开前几段**，剩下的阶段收进「全部文章」页。于是「每篇恰好一次」
+    的口径变成**按页分开**：
+
+    1. **路径页**：只列铺开的阶段，一篇不少、一篇不多；被收起来的阶段
+       的文章在路径页上**一篇都不许出现**（漏出来 = 「路径」名不副实，
+       而且首页那张卡片会跟这里对不上）；
+    2. **全部文章页**：列这条赛道的**每一篇**，每篇恰好一次。
+
+    两页合起来，全站每一篇仍然可达 —— 文章一篇没删。
     """
     tracks, _ = classified
-    rendered = []
+    path_listed = []
+    all_listed = []
     for track in tracks:
-        rendered.append(tool.render_track(track))
-    body = "\n".join(rendered)
+        shown, rest = _shown_and_rest(rules, track)
+        page = tool.render_track(track)
+        listed = re.findall(r"^- \[[^\]]*\]\(([^)]*)\)", page, re.M)
 
-    listed = re.findall(r"^- \[[^\]]*\]\(([^)]*)\)", body, re.M)
-    assert len(listed) == len(corpus), (
-        "赛道页里列了 {} 篇文章，语料是 {} 篇".format(len(listed), len(corpus))
-    )
-    assert len(set(listed)) == len(listed), "赛道页里有文章被列了不止一次"
-    assert set(listed) == {p["url"] for p in corpus}
+        assert len(listed) == len(set(listed)), (
+            "赛道 {} 的路径页里有文章被列了不止一次".format(track["id"]))
+
+        shown_urls = {p["url"] for s in shown for p in s["posts"]}
+        rest_urls = {p["url"] for s in rest for p in s["posts"]}
+        assert set(listed) == shown_urls, (
+            "赛道 {} 的路径页列的文章和「铺开的阶段」对不上：\n"
+            "  多列了：{}\n"
+            "  少列了：{}".format(
+                track["id"],
+                "\n    ".join(sorted(set(listed) - shown_urls)[:10]) or "（无）",
+                "\n    ".join(sorted(shown_urls - set(listed))[:10]) or "（无）",
+            ))
+        leaked = rest_urls & set(listed)
+        assert not leaked, (
+            "赛道 {} 的路径页上漏出了被收起来的阶段的文章：\n  {}".format(
+                track["id"], "\n  ".join(sorted(leaked)[:10])))
+
+        path_listed += listed
+
+        if rest:
+            all_page = tool.render_track_all(track)
+            listed_all = re.findall(r"^- \[[^\]]*\]\(([^)]*)\)", all_page, re.M)
+            assert len(listed_all) == len(set(listed_all)), (
+                "赛道 {} 的「全部文章」页里有文章被列了不止一次".format(
+                    track["id"]))
+            track_urls = {p["url"] for s in track["stages"] for p in s["posts"]}
+            assert set(listed_all) == track_urls, (
+                "赛道 {} 的「全部文章」页没把这条例赛道的文章列全：\n"
+                "  差 {} 篇 / 多 {} 篇".format(
+                    track["id"],
+                    len(track_urls - set(listed_all)),
+                    len(set(listed_all) - track_urls)))
+            all_listed += listed_all
+
+    # 全站每一篇仍然可达：要么在路径页上，要么在「全部文章」页上。
+    covered = set(path_listed) | set(all_listed)
+    assert covered == {p["url"] for p in corpus}, (
+        "这些文章在路径页与全部文章页上都没出现（文章不可达）：\n  {}".format(
+            "\n  ".join(sorted({p["url"] for p in corpus} - covered)[:20])))
+
+
+def test_the_path_page_never_exceeds_the_display_limit(tool, rules, classified):
+    """路径页上铺开的阶段数，不许超过规则表里写的上限。
+
+    ``display_stages`` 是「路径只铺到第几段」的唯一开关。守卫盯三件事：
+
+    1. 上限是**正整数**，且不超过这条赛道的阶段总数（写大了等于没收）；
+    2. 路径页上的**一级阶段标题**恰好等于铺开的阶段数（不多不少）；
+    3. 路径页上**不许出现**被收起阶段的标题 —— 阶段表、阶段一览、
+       子阶段一览三处都不许漏。
+
+    第 3 条是「只切展示」这条契约的正面：被收起的阶段**只**出现在
+    「全部文章」页与总览页的汇总行里。
+    """
+    tracks, _ = classified
+    problems = []
+    for track in tracks:
+        shown, rest = _shown_and_rest(rules, track)
+        limit = _display_limit(rules, track)
+        if limit is not None:
+            if not isinstance(limit, int) or limit < 1:
+                problems.append("赛道 {} 的 display_stages 不是一个正整数："
+                                "{!r}".format(track["id"], limit))
+                continue
+            if limit > len(track["stages"]):
+                problems.append(
+                    "赛道 {} 的 display_stages={} 超过了它的阶段总数 {}".format(
+                        track["id"], limit, len(track["stages"])))
+        page = tool.render_track(track)
+        headings = re.findall(r"^## (L\d+) · ", page, re.M)
+        if len(headings) != len(shown):
+            problems.append("赛道 {} 的路径页上有 {} 个阶段标题，铺开的阶段是 "
+                            "{} 个".format(track["id"], len(headings), len(shown)))
+        leaked = [s["id"] for s in rest
+                  if re.search(r"^## %s · " % re.escape(s["id"]), page, re.M)]
+        if leaked:
+            problems.append("赛道 {} 的路径页上出现了被收起的阶段：{}".format(
+                track["id"], "、".join(leaked)))
+    assert not problems, "学习路径的展示上限有问题：\n" + "\n".join(
+        "  " + p for p in problems)
+
+
+def test_the_hidden_articles_are_reachable_from_the_all_articles_page(tool, rules,
+                                                                     classified):
+    """被收起来的阶段的文章，必须在「全部文章」页上**一篇不少**。
+
+    这是「只切展示，不动数据」的底线：文章照常发布、照常可达，只是
+    不再是「路径」上的一站。没被收起的赛道不需要这一页 —— 它的路径页
+    本来就是全部。
+    """
+    tracks, _ = classified
+    for track in tracks:
+        shown, rest = _shown_and_rest(rules, track)
+        if not rest:
+            assert _display_limit(rules, track) is None, (
+                "赛道 {} 收了阶段（display_stages={}），但页面生成器没给"
+                "它建「全部文章」页".format(track["id"],
+                                        _display_limit(rules, track)))
+            continue
+        page = tool.render_track_all(track)
+        listed = re.findall(r"^- \[[^\]]*\]\(([^)]*)\)", page, re.M)
+        rest_urls = {p["url"] for s in rest for p in s["posts"]}
+        missing = rest_urls - set(listed)
+        assert not missing, (
+            "赛道 {} 的被收起阶段里有 {} 篇没上「全部文章」页：\n  {}".format(
+                track["id"], len(missing), "\n  ".join(sorted(missing)[:10])))
+
+
+def test_the_all_articles_page_is_linked_from_the_path_and_the_overview(tool,
+                                                                        rules,
+                                                                        classified):
+    """「全部文章」页不能是**孤岛** —— 路径页与总览页都得指着它。
+
+    收了阶段以后，被收起来的那 12 个阶段在路径页上只留一行汇总。
+    读者要能从那一行点进去看到清单 —— 所以两处链接都得在：
+
+    1. 路径页上出现「全部文章」的链接（不止一次：提示块 + 尾节）；
+    2. 总览页的赛道地图里，「更多阶段」那一行指向同一个地址。
+    """
+    tracks, _ = classified
+    current = [t for t in tracks if not t["historical"]]
+    overview = tool.render_overview(current, sum(t["count"] for t in tracks),
+                                    [t for t in tracks if t["historical"]],
+                                    rules.get("history"))
+    problems = []
+    for track in tracks:
+        shown, rest = _shown_and_rest(rules, track)
+        if not rest:
+            continue
+        url = tool._track_all_url(track)
+        page = tool.render_track(track)
+        if url not in page:
+            problems.append("赛道 {} 的路径页上没有指向 {} 的链接".format(
+                track["id"], url))
+        if url not in overview:
+            problems.append("总览页上没有指向 {} 的链接".format(url))
+    assert not problems, "「全部文章」页成了孤岛：\n" + "\n".join(
+        "  " + p for p in problems)
+
+
+def test_the_all_articles_page_is_written_where_hexo_wants_it(tool, rules,
+                                                              classified):
+    """「全部文章」页必须写成 ``all/index.md``，不能是 ``all.md``。
+
+    这是真踩过的坑：Hexo 对 ``source/`` 里的 ``.md`` **直接产同名
+    ``.html``** —— ``all.md`` 出来的是 ``public/…/all.html``，地址成了
+    ``/learning/postgresql/all.html``；而路径页与总览页链的是
+    ``/learning/postgresql/all/``，那个地址 404。套一层目录才
+    ``index.html`` → ``/learning/postgresql/all/``。
+
+    赛道页本身也是同一个道理（``index.md`` → ``index.html`` →
+    ``/learning/postgresql/``）。
+    """
+    tracks, _ = classified
+    for track in tracks:
+        shown, rest = _shown_and_rest(rules, track)
+        if not rest:
+            continue
+        path = tool.track_all_source_path(track)
+        parts = path.parts
+        assert parts[-2:] == ("all", "index.md"), (
+            "赛道 {} 的「全部文章」页写到了 {} —— 要是 .md 直接放目录里，"
+            "Hexo 会产 all.html，地址变成 …/all.html，链过去 404".format(
+                track["id"], path))
+        # 链接的地址与文件的位置必须对得上。
+        assert tool._track_all_url(track).endswith("/all/"), (
+            "赛道 {} 的「全部文章」页地址不对：{}".format(
+                track["id"], tool._track_all_url(track)))
 
 
 def test_the_overview_page_lists_every_track(tool, rules, classified):
@@ -327,8 +546,18 @@ def test_the_rules_file_is_well_formed(rules):
         fallback = track.get("fallback_stage")
         assert fallback in stage_ids, (
             "赛道 {} 的 fallback_stage 指向了不存在的阶段 {}".format(
-                track["id"], fallback)
-        )
+                track["id"], fallback))
+
+        # ``display_stages`` 是可选项：写了就是「学习路径只铺开前几段」。
+        # 写成 0、负数或非整数会让路径页空掉；写得比阶段总数大等于没收。
+        limit = track.get("display_stages")
+        if limit is not None:
+            assert isinstance(limit, int) and not isinstance(limit, bool), (
+                "赛道 {} 的 display_stages 必须是整数：{!r}".format(
+                    track["id"], limit))
+            assert 1 <= limit <= len(stage_ids), (
+                "赛道 {} 的 display_stages={} 超出 1..{} 的范围".format(
+                    track["id"], limit, len(stage_ids)))
 
 
 def test_catch_all_only_in_the_last_stage(rules):
@@ -491,6 +720,29 @@ def test_the_homepage_panel_is_driven_by_the_generated_data():
         )
 
 
+def test_the_homepage_card_respects_the_display_limit():
+    """首页那张赛道卡片必须按**展示上限**截阶段列表。
+
+    2026-12-05：postgresql 有 20 个阶段、53 条子阶段。首页卡片在高屏
+    布局（≥1200×900）下会把**全部**阶段竖排（那个布局把「+N 个阶段」
+    的角标藏掉了）—— 20 行的卡片会把首页撑成两屏。
+
+    所以模板必须照着数据里的 ``display_stage_count`` 截。这条守卫盯
+    的是**模板真的用了这个上限**：数据里有 ``display_stage_count``
+    却不读它，等于没收。
+    """
+    text = HOME_PANEL.read_text(encoding="utf-8")
+    assert "display_stage_count" in text, (
+        "首页面板没读 display_stage_count —— 赛道卡片会把全部阶段都竖排出来")
+    limit_vars = set(re.findall(r"var\s+(\w+)\s*=[^;]*display_stage_count", text))
+    assert limit_vars, (
+        "首页面板读了 display_stage_count 却没把它存进变量 —— 模板写法变了")
+    slices = re.findall(r"\.slice\(([^)]*)\)", text)
+    assert slices, "首页面板里一个 slice 都没找到 —— 解析方式坏了"
+    assert any(any(v in s for v in limit_vars) for s in slices), (
+        "首页面板没有按展示上限截阶段列表（slice 的参数里没有上限变量）")
+
+
 def test_article_titles_carry_no_yaml_escape(classified):
     """标题里不该留着 YAML 的转义反斜杠。
 
@@ -645,6 +897,39 @@ def test_the_generated_data_describes_every_track(tool, rules, classified):
         assert entry["count"] == track["count"]
         assert entry["stage_count"] == len(track["stages"])
         assert entry["url"].endswith("/learning/{}/".format(track["id"]))
+
+
+def test_the_generated_data_keeps_the_full_stage_list_and_reports_the_limit(tool,
+                                                                           rules,
+                                                                           classified):
+    """``learning.json`` 里两样东西，一样不能少、一样不能多。
+
+    2026-12-05 起 ``learning.json`` 多了 ``display_stage_count`` ——
+    首页卡片照着它截阶段列表。但**数据里的 ``stages`` 必须仍是全部**：
+
+    * 归档页靠它反查每篇文章的赛道与阶段（少一段 = 那篇文章在归档页上
+      没赛道链接、没配色）；
+    * 首页卡片拿它画阶段牌 —— 那是**展示**的上限，与数据无关。
+
+    两条别搞混：数据全，展示少。守卫把这两条分别钉死。
+    """
+    tracks, _ = classified
+    data = tool.build_data(tracks, sum(t["count"] for t in tracks),
+                           rules.get("history"))
+    entries = {e["id"]: e for e in data["tracks"]}
+    for track in tracks:
+        if track["historical"]:
+            continue
+        entry = entries[track["id"]]
+        assert len(entry["stages"]) == len(track["stages"]), (
+            "赛道 {} 在数据里只剩 {} 个阶段（全部 {} 个）—— 归档页会有一批"
+            "文章查不到赛道".format(track["id"], len(entry["stages"]),
+                                  len(track["stages"])))
+        expected = tool._display_stages(track)
+        assert entry["display_stage_count"] == len(expected), (
+            "赛道 {} 的 display_stage_count={}，规则表说的是 {}".format(
+                track["id"], entry["display_stage_count"], len(expected)))
+        assert entry["display_stage_count"] <= len(entry["stages"])
 
 
 # ------------------------------------------- 5.5 历史学习路径（2026-12-03 分组）
@@ -937,6 +1222,12 @@ def test_the_spine_renders_prev_and_next_links(tool, rules, classified):
     """主线文章必须渲染出「上一篇 / 下一篇」——关系要看得见。
 
     改造前 14 篇主线一篇都没声明前驱后继，读者读到中间就断了。
+
+    2026-12-05：赛道收了阶段（``display_stages``）以后，路径页上只有
+    **铺开的那几段**的主线会渲染出来 —— 链还是那条 14 篇的链，但链上
+    落在收起阶段里的文章不在这一页。所以条数按**这一页上真正渲染了的
+    主线**算：链尾在收起阶段里时，最后一篇可见主线照样有「下一篇」
+    （它指向链上的下一篇，那篇文章照常发布、照常可达）。
     """
     tracks, _ = classified
     pg = next(t for t in tracks if t["id"] == "postgresql")
@@ -944,11 +1235,34 @@ def test_the_spine_renders_prev_and_next_links(tool, rules, classified):
 
     assert "上一篇" in page and "下一篇" in page, (
         "postgresql 主线没渲染出前后章导航")
-    # 14 篇主线：首篇只有「下一篇」，末篇只有「上一篇」，中间两样都有
-    assert page.count("下一篇") == len(pg["spine_posts"]) - 1, (
-        "「下一篇」的条数不对：链有 {} 篇，应该有 {} 条".format(
-            len(pg["spine_posts"]), len(pg["spine_posts"]) - 1))
-    assert page.count("上一篇") == len(pg["spine_posts"]) - 1
+
+    # 期望值从**规则表**算，不看渲染结果 —— 守卫要能抓住渲染器的错。
+    spec = next(s for s in _all_tracks(rules) if s["id"] == "postgresql")
+    chain = spec.get("spine") or []
+    nxt = {r["path_exact"]: r["next"] for r in chain if r.get("next")}
+    prev = {v: k for k, v in nxt.items()}
+
+    shown, _ = _shown_and_rest(rules, pg)
+    shown_ids = {s["id"] for s in shown}
+    rendered = []
+    for stage_spec in spec["stages"]:
+        if stage_spec["id"] in shown_ids:
+            rendered += _rendered_spine_rels(stage_spec)
+    assert rendered, "规则表里没有可渲染的主线 —— 解析方式坏了"
+
+    expected_next = sum(1 for r in rendered if r in nxt)
+    expected_prev = sum(1 for r in rendered if r in prev)
+    assert page.count("下一篇") == expected_next, (
+        "「下一篇」的条数不对：这一页上渲染的主线有 {} 条后继，页面里有 "
+        "{} 条".format(expected_next, page.count("下一篇")))
+    assert page.count("上一篇") == expected_prev, (
+        "「上一篇」的条数不对：这一页上渲染的主线有 {} 条前驱，页面里有 "
+        "{} 条".format(expected_prev, page.count("上一篇")))
+
+    # 链是首尾相接的：链头没有前驱，链尾没有后继。
+    head = chain[0]["path_exact"]
+    tail = chain[-1]["path_exact"]
+    assert head not in prev and tail not in nxt, "主线的头尾不对"
 
 
 def test_the_spine_chain_is_continuous(tool, rules, classified):

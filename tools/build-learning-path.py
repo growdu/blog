@@ -601,6 +601,9 @@ def classify(posts: list[dict], rules: dict) -> tuple[list[dict], list[dict]]:
             "summary": spec.get("summary", ""),
             "audience": spec.get("audience", ""),
             "goal": spec.get("goal", ""),
+            # 学习路径里铺开几个阶段（规则表里的 ``display_stages``）。
+            # **只切展示**：归属、permalink、``learning.json`` 都不受影响。
+            "display_stages": spec.get("display_stages"),
             # 这条赛道是不是在「历史学习路径」下面（2026-12-03 起）。
             "historical": spec["id"] in historical,
             "stages": stages,
@@ -784,11 +787,18 @@ def build_data(tracks: list[dict], total: int, history_meta: dict | None = None)
 
 
 def _track_data(track: dict) -> dict:
-    """一条赛道在首页面板里要用的数据。"""
+    """一条赛道在首页面板里要用的数据。
+
+    ``stages`` 里是**全部**阶段 —— 归档页靠它反查每篇文章的赛道与阶段
+    （见 tests/test_learning_path.py 的归档反查守卫），少一段就有文章
+    在归档页上没标签、没配色。首页面板画几张阶段牌由
+    ``display_stage_count`` 决定 —— 那是**展示**的上限，与数据无关。
+    """
     return {
         "id": track["id"], "title": track["title"], "icon": track["icon"],
         "summary": track["summary"], "count": track["count"],
         "url": _rooted_path("/learning/%s/" % track["id"]),
+        "display_stage_count": len(_display_stages(track)),
         "stages": [{
             "id": s["id"], "title": s["title"], "goal": s["goal"],
             "count": len(s["posts"]),
@@ -858,8 +868,15 @@ def render_overview(tracks: list[dict], total: int,
         lines.append("")
         lines.append("| 阶段 | 主题 | 文章数 |")
         lines.append("| --- | --- | ---: |")
-        for s in t["stages"]:
+        all_stages = t.get("stages") or []
+        shown = _display_stages(t)
+        for s in shown:
             lines.append("| **%s** | %s | %d |" % (s["id"], s["title"], len(s["posts"])))
+        rest = all_stages[len(shown):]
+        if rest:
+            lines.append("| [**%s**](%s) | 更多阶段（不在路径上） | %d |" % (
+                _stage_range(rest), _track_all_url(t),
+                _stage_post_count(rest)))
         lines.append("")
 
     # 历史学习路径（2026-12-03 起）：总览页上**不铺开**那七条赛道 ——
@@ -928,7 +945,69 @@ def render_history(archived: list[dict], history_meta: dict | None = None) -> st
     return "\n".join(lines)
 
 
+def _display_stages(track: dict) -> list[dict]:
+    """这条赛道在学习路径里铺开哪几个阶段。
+
+    **只切展示，不动数据**：文章归属、permalink、``learning.json``
+    （归档页靠它反查每篇文章的赛道与阶段）一个都不变。规则表里给赛道
+    写 ``display_stages`` 就是「路径只铺到第几段」。
+
+    没有这个键的赛道照旧全铺 —— 别的赛道本来就没那么长。
+    """
+    limit = track.get("display_stages")
+    stages = track.get("stages") or []
+    if not limit:
+        return stages
+    return stages[:limit]
+
+
+def _stage_range(stages: list[dict]) -> str:
+    """一段连续阶段 id 的写法：``L09–L20``（只有一个就是它自己）。"""
+    ids = [s["id"] for s in stages]
+    if len(ids) == 1:
+        return ids[0]
+    return "%s–%s" % (ids[0], ids[-1])
+
+
+def _stage_post_count(stages: list[dict]) -> int:
+    """这些阶段一共有多少篇。
+
+    父阶段的 ``posts`` 里**含着**子阶段的文章（父阶段是这一段的汇总），
+    所以直接求和不会重复计数。
+    """
+    return sum(len(s["posts"]) for s in stages)
+
+
+def _track_all_url(track: dict) -> str:
+    """这条赛道「全部文章」页的地址。"""
+    return _rooted_path("/learning/%s/all/" % track["id"])
+
+
+def track_all_source_path(track: dict) -> Path:
+    """「全部文章」页在 ``source/`` 里的路径。
+
+    **必须是 ``all/index.md``，不能是 ``all.md``** —— 这是踩过的坑：
+    Hexo 对 ``source/`` 里的 ``.md`` **直接产同名 ``.html``**
+    （``all.md`` → ``all.html``，地址成了 ``/learning/postgresql/all.html``），
+    套一层目录才是 ``/learning/postgresql/all/``。赛道页本身也一样：
+    ``index.md`` → ``index.html`` → ``/learning/postgresql/``。
+    """
+    return OUT_DIR / track["id"] / "all" / "index.md"
+
+
 def render_track(track: dict) -> str:
+    """一条赛道的学习路径页。
+
+    **只铺开前几个阶段**（规则表里的 ``display_stages``）：赛道可能比
+    别的长得多，全铺开的话路径页会长到没法用 —— 而「路径」是给
+    「从头读到尾」用的，不是全部文章的目录。被收起来的阶段去了同赛道
+    的「全部文章」页：文章一篇没删，只是不再是路径上的一站。
+    """
+    all_stages = track.get("stages") or []
+    shown = _display_stages(track)
+    rest = all_stages[len(shown):]
+    has_children = any(s.get("children") for s in all_stages)
+
     lines = [
         "---",
         'title: "%s · 学习路径"' % track["title"],
@@ -949,20 +1028,31 @@ def render_track(track: dict) -> str:
         "",
         "## 阶段一览",
         "",
-        "每个阶段下面还有子阶段 —— 一级阶段对应 PostgreSQL 源码的一级"
-        "模块，子阶段对应二级目录。",
-        "",
-        "| 阶段 | 主题 | 文章数 | 读完这一阶段，你该能做到 |",
-        "| --- | --- | ---: | --- |",
     ]
-    for s in track["stages"]:
+    if has_children:
+        lines.append("每个阶段下面还有子阶段 —— 一级阶段对应源码的一级模块，"
+                     "子阶段对应二级目录。")
+    else:
+        lines.append("这条赛道分成 %d 个阶段。" % len(all_stages))
+    lines.append("")
+    lines.append("| 阶段 | 主题 | 文章数 | 读完这一阶段，你该能做到 |")
+    lines.append("| --- | --- | ---: | --- |")
+    for s in shown:
         lines.append("| **%s** | %s | %d | %s |" % (
             s["id"], s["title"], len(s["posts"]), s["goal"]))
     lines.append("")
 
+    if rest:
+        lines.append("> 学习路径铺到 **%s** 为止。后面 %s 共 %d 个阶段、%d 篇是"
+                     "**延伸内容**，不在路径上 —— 文章照常发布，清单见"
+                     "[这条赛道的全部文章](%s)。"
+                     % (shown[-1]["id"], _stage_range(rest), len(rest),
+                        _stage_post_count(rest), _track_all_url(track)))
+        lines.append("")
+
     # 子阶段一览：多叉树的下一层，单独一张表 —— 一级阶段的表塞不下
     # 二十个阶段的子阶段，挤在一张表里谁也看不清。
-    with_children = [s for s in track["stages"] if s.get("children")]
+    with_children = [s for s in shown if s.get("children")]
     if with_children:
         lines.append("## 子阶段一览")
         lines.append("")
@@ -986,7 +1076,7 @@ def render_track(track: dict) -> str:
         if nxt in global_by_rel:
             global_prev[nxt] = rel
 
-    for s in track["stages"]:
+    for s in shown:
         if not s["posts"]:
             continue
         lines.append("## %s · %s" % (s["id"], s["title"]))
@@ -1026,6 +1116,87 @@ def render_track(track: dict) -> str:
         _render_section(lines, s, global_rels, global_by_rel,
                         global_prev, global_next)
         lines.append("")
+
+    if rest:
+        lines.append("## 后面还有 %d 个阶段" % len(rest))
+        lines.append("")
+        lines.append("**%s** 这 %d 个阶段、%d 篇不在路径上 —— 它们是延伸内容，"
+                     "按需查阅：" % (_stage_range(rest), len(rest),
+                                    _stage_post_count(rest)))
+        lines.append("")
+        lines.append("- 文章照常发布、照常可达（[归档页](%s) 按时间翻）；"
+                     % _rooted_path("/archives/"))
+        lines.append("- 全部文章的清单见[这条赛道的全部文章](%s)。"
+                     % _track_all_url(track))
+        lines.append("")
+
+    lines.append("---")
+    lines.append("")
+    lines.append("[← 回到学习路径总览](%s)" % _rooted_path("/learning/"))
+    lines.append("")
+    return "\n".join(lines)
+
+
+def render_track_all(track: dict) -> str:
+    """这条赛道的全部文章 —— 学习路径只铺前几段时的兜底页。
+
+    **路径是给「从头读到尾」用的**，全站文章清单是另一件事。赛道长了
+    （二十个阶段、两百篇）以后，路径页全铺开会长到没法用 —— 所以路径
+    页只铺前几段，剩下的文章在这一页按阶段列全。文章一篇没删，只是
+    换个地方看。
+    """
+    stages = track.get("stages") or []
+    shown = _display_stages(track)
+    lines = [
+        "---",
+        'title: "%s · 全部文章"' % track["title"],
+        "date: 2026-01-01 00:00:00",
+        "type: learning",
+        "layout: learning",
+        'crumb_label: "%s"' % track["title"],
+        'crumb_path: "/learning/%s/"' % track["id"],
+        "---",
+        "",
+        "# %s · 全部文章" % track["title"],
+        "",
+        "这条赛道一共 **%d 个阶段 / %d 篇**。学习路径只铺到 **%s** 为止 —— "
+        "这里是全部，按阶段列全。"
+        % (len(stages), track["count"], shown[-1]["id"] if shown else "—"),
+        "",
+        "[← 回到这条赛道的学习路径](%s)"
+        % _rooted_path("/learning/%s/" % track["id"]),
+        "",
+        "| 阶段 | 主题 | 文章数 |",
+        "| --- | --- | ---: |",
+    ]
+    for s in stages:
+        lines.append("| **%s** | %s | %d |" % (
+            s["id"], s["title"], len(s["posts"])))
+    lines.append("")
+
+    def _list_posts(posts: list[dict]) -> None:
+        for p in posts:
+            lines.append("- [%s](%s) — %s" % (
+                _md_escape(p["title"]), p["url"],
+                " / ".join(p["categories"][:2])))
+        lines.append("")
+
+    for s in stages:
+        lines.append("## %s · %s" % (s["id"], s["title"]))
+        lines.append("")
+        children = s.get("children") or []
+        if children:
+            for c in children:
+                lines.append("### %s · %s" % (c["id"], c["title"]))
+                lines.append("")
+                _list_posts(c["posts"])
+            leftover = s.get("extra_posts") or []
+            if leftover:
+                lines.append("### 其它材料")
+                lines.append("")
+                _list_posts(leftover)
+        else:
+            _list_posts(s["posts"])
 
     lines.append("---")
     lines.append("")
@@ -1161,6 +1332,12 @@ def main(argv=None) -> int:
         d = OUT_DIR / t["id"]
         d.mkdir(parents=True, exist_ok=True)
         (d / "index.md").write_text(render_track(t), encoding="utf-8")
+        # 「全部文章」页只给**收了阶段**的赛道建 —— 没收的赛道，路径页
+        # 本来就是全部。
+        if len(_display_stages(t)) != len(t.get("stages") or []):
+            p = track_all_source_path(t)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(render_track_all(t), encoding="utf-8")
     # 历史学习路径的一级页面（2026-12-03）：那七条历史赛道是它的二级页面。
     if archived:
         d = OUT_DIR / history_meta.get("id", "history")

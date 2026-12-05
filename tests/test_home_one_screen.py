@@ -214,6 +214,11 @@ def test_the_track_card_folds_the_stages_into_a_plus_n_chip():
 
     首页只列第一个阶段，后面折成「+N 个阶段」；完整的阶段表在
     ``/learning/<track>/`` 那一页。
+
+    2026-12-05：N 数的是**这张卡上实际列出来的**阶段 —— 赛道可以在
+    规则表里写 ``display_stages`` 把路径收到前几段，卡片跟着截，角标
+    就不能还按阶段的总数报（否则会报一个跟卡片对不上的数）。
+    所以这里盯的是：**角标的 N 与截断用的数是同一个**。
     """
     template = _read(LEARNING_PATH)
 
@@ -223,9 +228,15 @@ def test_the_track_card_folds_the_stages_into_a_plus_n_chip():
     assert "lane-card__stage-title" in template, (
         "阶段标题没有单独包一层 —— 首页没法只留阶段编号"
     )
-    assert re.search(r"_stages\.length\s*-\s*1", template), (
-        "「+N 个阶段」里的 N 应该是阶段总数减一"
-    )
+
+    chips = re.findall(
+        r"lane-card__stage--rest.*?\+<%=\s*([\w.]+)\s*-\s*1\s*%>", template)
+    assert chips, "「+N 个阶段」角标里的 N 没找到 —— 模板写法变了"
+    bounds = re.findall(r"\.slice\(\s*0\s*,\s*([\w.]+)\s*\)", template)
+    assert bounds, "首页面板里没找到截阶段列表的 slice"
+    assert set(c.strip() for c in chips) <= set(b.strip() for b in bounds), (
+        "「+N 个阶段」角标的 N（{}）和卡片实际列出的阶段数（{}）对不上".format(
+            chips, bounds))
 
 
 def test_the_homepage_folds_the_stages_when_the_screen_is_short():
