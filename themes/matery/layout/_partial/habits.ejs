@@ -1,0 +1,58 @@
+<%/*
+  「七个习惯」那一条 —— 首页上的第二段（统计条与学习路径之间）。
+
+  **它说的是什么**
+  这个站不是一个「知识点仓库」，它想让人养成的其实是七件事：
+  学习、编程、看源码、调试、跑起来、产品化 —— 外加第七件：
+  **让 AI 把前六件都变成习惯**。前六件是手艺，第七件是杠杆；
+  所以第七格在版面上是加宽、带强调色的那一个（capstone）。
+
+  **为什么放在首页的这个位置**
+  首页正文的顺序是一条叙事：
+    统计条   → 「这站有多少东西」
+    习惯条   → 「这站想让你养成什么」
+    学习路径 → 「从哪儿开始」
+  少了中间那条，前后的关系是断的：读者看到一堆赛道，不知道该拿它们干什么。
+
+  **数据从哪来**
+  `data/habits.json`（仓库根），由 `tools/sync-hexo.py` 复制到
+  `source/_data/habits.json`，hexo 挂成 `site.data.habits`。
+  模板只负责画 —— **改文案改 JSON**，别在这里硬编码。
+
+  **没有数据就不画**
+  没跑 `npm run sync` 时 `site.data.habits` 是空的，这一整条不渲染，
+  免得出现一个点进去什么都没有的入口（跟学习路径面板一个待遇）。
+
+  **不带 data-aos**
+  首页是「正好一屏」的固定版面，AOS 的入场位移会让页面在动画期间比
+  视口高出一截，滚动条闪一下、内容跳一下（见 tests/test_home_first_screen.py）。
+*/%>
+<%
+  var _hbData = (site.data && site.data.habits) || null;
+  var _hbSteps = (_hbData && _hbData.steps) || [];
+%>
+<% if (is_home() && page.current === 1 && _hbSteps.length) { %>
+<section class="home-habits">
+  <div class="container">
+    <div class="habits">
+      <div class="habits__lead">
+        <span class="habits__lead-text"><%= _hbData.lead %></span>
+        <span class="habits__lead-title"><%= _hbData.title %></span>
+      </div>
+      <ol class="habits__ladder">
+        <% _hbSteps.forEach(function (step) { %>
+        <li class="habits__step<%= step.capstone ? ' habits__step--capstone' : '' %>">
+          <a href="<%- url_for(step.href) %>">
+            <span class="habits__idx"><%= step.index %></span>
+            <span class="habits__body">
+              <span class="habits__verb"><i class="<%= step.icon %>"></i><%= step.verb %></span>
+              <span class="habits__hint"><%= step.hint %></span>
+            </span>
+          </a>
+        </li>
+        <% }); %>
+      </ol>
+    </div>
+  </div>
+</section>
+<% } %>

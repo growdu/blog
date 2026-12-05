@@ -107,6 +107,18 @@
   </div>
 </section>
 
+<%# ============== 七个习惯（在统计条与学习路径之间） ==============
+    2026-12-04：首页正文变成三段 ——
+      统计条   「这站有多少东西」
+      习惯条   「这站想让你养成什么」
+      学习路径 「从哪儿开始」
+    少了中间那条，前后的关系是断的：读者看到一堆赛道，不知道该拿它们干什么。
+
+    这一段**不在** .home-content 里面 —— 它要跟统计条一样是 body 的直接
+    子元素：首页那个 flex 列（body.home-page）按「统计条 / 习惯条 / 学习路径」
+    三段分高度，套进去就变成学习路径的一部分了。 %>
+<%- partial('_partial/habits') %>
+
 <section class="home-content">
   <div class="container">
     <%- partial('_partial/learning-path') %>

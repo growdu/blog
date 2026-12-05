@@ -2158,6 +2158,31 @@ def copy_view_counts_snapshot(src_dir=None, repo_root=None):
     return dest
 
 
+def copy_habits_snapshot(src_dir=None, repo_root=None):
+    """把仓库根的 data/habits.json 复制到 source/_data/。
+
+    跟 :func:`copy_view_counts_snapshot` 一个道理：hexo 只把
+    ``source/_data/`` 里的 json 挂到 ``site.data`` 上（键名是文件名去掉
+    后缀，即 ``habits``）。首页那一条「七个习惯」的内容放在数据文件里，
+    模板只负责画 —— 改文案不用碰主题模板。
+
+    源文件不在就返回 None：这份表是**可选**的，缺了不该把整次同步带崩
+    （首页那条带子就不渲染，跟学习路径面板一个待遇）。
+    """
+    if src_dir is None:
+        src_dir = SRC
+    if repo_root is None:
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    src = os.path.join(repo_root, "data", "habits.json")
+    if not os.path.isfile(src):
+        return None
+    dest_dir = os.path.join(src_dir, "_data")
+    os.makedirs(dest_dir, exist_ok=True)
+    dest = os.path.join(dest_dir, "habits.json")
+    shutil.copyfile(src, dest)
+    return dest
+
+
 def main():
     # Preserve custom pages (source/all/, source/recommended/) across regeneration
     import tempfile
@@ -2529,6 +2554,14 @@ footer a:hover{color:var(--c1)}
         print("Copied data/view-counts.json -> %s" % _vc_dest)
     else:
         print("WARNING: data/view-counts.json not found — 侧栏不显示阅读量")
+
+    # 首页「七个习惯」那一带的内容（data/habits.json）。
+    # 同样要复制到 source/_data/，hexo 才会把它挂到 site.data.habits 上。
+    _hb_dest = copy_habits_snapshot()
+    if _hb_dest:
+        print("Copied data/habits.json -> %s" % _hb_dest)
+    else:
+        print("WARNING: data/habits.json not found — 首页不画「七个习惯」")
 
     # 2026-11-18：/database/ 与 /projects/ 两个落地页删掉了。
     # 旧 URL 不能 404（书签、搜索引擎、别人的博客都还链着），所以原地

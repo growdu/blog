@@ -359,6 +359,149 @@ body.DarkMode .lane-card__stage {
   background: rgba(255, 255, 255, .06);
 }
 
+/* --- 首页「七个习惯」那一条 ------------------------------------------------
+   2026-12-04：首页正文多了一段，在统计条与学习路径之间。三段是一条叙事：
+     统计条   「这站有多少东西」
+     习惯条   「这站想让你养成什么」
+     学习路径 「从哪儿开始」
+   少了中间那条，前后是断的 —— 读者看到一堆赛道，不知道该拿它们干什么。
+
+   七格里，**最后一格（AI）是加宽、带强调色的**：前六格是手艺，第七格是
+   杠杆 ——「让前六件都成为习惯」。它在版面上宽出一格，是这句话的说法。
+
+   内容在 data/habits.json（sync-hexo 复制到 source/_data/），模板只负责画。 */
+.home-habits {
+  padding: 8px 0 2px;
+}
+
+.habits {
+  display: flex;
+  align-items: stretch;
+  gap: 14px;
+}
+
+/* 左边那一小列：「这个站想让你养成的 / 七个习惯」。 */
+.habits__lead {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  line-height: 1.35;
+  color: var(--tech-muted, #5b6670);
+  font-size: 13px;
+}
+.habits__lead-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: #37474f;
+}
+
+.habits__ladder {
+  flex: 1 1 auto;
+  display: grid;
+  /* 前六格一样宽，第七格（AI）宽出一截 —— 版面要能看出它是收口的那一格。 */
+  grid-template-columns: repeat(6, minmax(0, 1fr)) 1.7fr;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.habits__step a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 100%;
+  padding: 6px 12px;
+  border: 1px solid var(--tech-rule, rgba(31, 41, 51, .14));
+  border-radius: 4px;
+  color: inherit;
+  transition: border-color .2s, box-shadow .2s, transform .2s;
+}
+.habits__step a:hover {
+  border-color: var(--habit-accent, #009688);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .08);
+  transform: translateY(-1px);
+}
+
+/* 序号圈 + 右边一列（动作在上、做法在下）。两行排布是因为一行的写法
+   放不下 —— 「复现，定位到根因」八个字会被挤成「复现，定…」。 */
+.habits__idx {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--habit-accent, #607d8b);
+  border-radius: 50%;
+  color: var(--habit-accent, #607d8b);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.habits__body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.habits__verb {
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.habits__verb i {
+  margin-right: 5px;
+  color: var(--habit-accent, #607d8b);
+}
+
+.habits__hint {
+  font-size: 12.5px;
+  color: var(--tech-muted, #5b6670);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 第七格：AI。用 ai-tools 赛道那个粉色，认得出是同一样东西。 */
+.habits__step--capstone {
+  --habit-accent: #c2185b;
+}
+.habits__step--capstone a {
+  border-color: rgba(194, 24, 91, .35);
+  background: rgba(194, 24, 91, .06);
+}
+.habits__step--capstone .habits__verb {
+  font-size: 16px;
+}
+
+body.DarkMode .home-habits .habits__lead-title {
+  color: #eceff1;
+}
+body.DarkMode .home-habits .habits__step a {
+  border-color: rgba(255, 255, 255, .12);
+}
+body.DarkMode .home-habits .habits__step--capstone a {
+  border-color: rgba(194, 24, 91, .45);
+  background: rgba(194, 24, 91, .12);
+}
+
+@media (max-width: 992px) {
+  .habits {
+    flex-direction: column;
+    gap: 8px;
+  }
+  .habits__ladder {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .habits__ladder {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 body.DarkMode .learning-path__all-link {
   color: #4db6ac;
   background: rgba(77, 182, 172, .12);
@@ -567,6 +710,18 @@ body.DarkMode #cd-timeline .publish-track .publish-stage {
   body.home-page .stat-card { padding: 9px 8px; }
   body.home-page .stat-num { font-size: 22px; margin-bottom: 2px; }
   body.home-page .stat-label { font-size: 13px; }
+
+  /* --- 习惯条：统计条与学习路径之间 -------------------------------------- */
+  body.home-page .home-habits {
+    /* 固定高度（不跟学习路径面板分）：它就那么一行，弹性布局里让它
+       随内容定高，剩下的一屏全给赛道卡片。 */
+    flex: 0 0 auto;
+    padding: 6px 0 0;
+  }
+  body.home-page .habits__step a {
+    padding: 6px 10px;
+  }
+
 
   /* --- 下面那块：学习路径 ------------------------------------------------ */
   body.home-page .home-content {

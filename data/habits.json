@@ -1,0 +1,57 @@
+{
+  "_comment": "首页「七个习惯」那一带的内容。改文案改这里，别改模板。模板只负责画。",
+  "lead": "这个站想让你养成的",
+  "title": "七个习惯",
+  "steps": [
+    {
+      "index": 1,
+      "verb": "学习",
+      "hint": "每天读一点",
+      "href": "/learning/",
+      "icon": "fas fa-book-open"
+    },
+    {
+      "index": 2,
+      "verb": "编程",
+      "hint": "写出来，跑得通",
+      "href": "/learning/llm-dev/",
+      "icon": "fas fa-code"
+    },
+    {
+      "index": 3,
+      "verb": "看源码",
+      "hint": "追一条调用链",
+      "href": "/learning/postgresql/",
+      "icon": "fas fa-microscope"
+    },
+    {
+      "index": 4,
+      "verb": "调试",
+      "hint": "复现，定位到根因",
+      "href": "/learning/dpdk/",
+      "icon": "fas fa-bug"
+    },
+    {
+      "index": 5,
+      "verb": "跑起来",
+      "hint": "先在本机跑通",
+      "href": "/learning/redis/",
+      "icon": "fas fa-play"
+    },
+    {
+      "index": 6,
+      "verb": "产品化",
+      "hint": "从能跑到能交付",
+      "href": "/learning/platform-meta/",
+      "icon": "fas fa-cube"
+    },
+    {
+      "index": 7,
+      "verb": "AI",
+      "hint": "让前六件都成为习惯",
+      "href": "/learning/ai-tools/",
+      "icon": "fas fa-robot",
+      "capstone": true
+    }
+  ]
+}
