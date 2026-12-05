@@ -156,7 +156,7 @@ SELECT pg_size_pretty(
 
 ### 3.1 Publisher：`pg_stat_replication`（WAL sender 视角）
 
-源：`src/backend/catalog/system_views.sql:906`
+源：`src/backend/catalog/system_views.sql:906`，取数函数是 `pg_stat_get_wal_senders`（`src/backend/replication/walsender.c:3995`）
 
 ```sql
 CREATE VIEW pg_stat_replication AS
@@ -172,6 +172,8 @@ CREATE VIEW pg_stat_replication AS
         LEFT JOIN pg_authid AS U ON (S.usesysid = U.oid);
 ```
 
+逻辑复制的进度由 `WalSndUpdateProgress`（`src/backend/replication/walsender.c:1693`）写进逻辑解码上下文；apply worker 侧则是 `UpdateWorkerStats`（`src/backend/replication/logical/worker.c:3596`）。
+
 `pg_stat_replication` 看不到**逻辑**复制的 walsender（它是物理复制专用视图）——**逻辑复制下 publisher 端用的是 `pg_stat_wal_receiver` 镜像 + `pg_replication_slots`**。所以**对逻辑复制而言 publisher 实际可用的指标**：
 
 
@@ -185,7 +187,7 @@ CREATE VIEW pg_stat_replication AS
 
 ### 3.2 Subscriber：`pg_stat_subscription`（apply worker 视角）
 
-源：`src/backend/catalog/system_views.sql:979`
+源：`src/backend/catalog/system_views.sql:979`，视图背后的取数函数是 `pg_stat_get_subscription_stats`（`src/backend/utils/adt/pgstatfuncs.c:2184`）
 
 ```sql
 CREATE VIEW pg_stat_subscription AS
@@ -224,7 +226,7 @@ CREATE VIEW pg_stat_subscription AS
 
 ### 3.3 Slot：`pg_stat_replication_slots`（reorder buffer 内部计数）
 
-源：`src/backend/catalog/system_views.sql:1045`
+源：`src/backend/catalog/system_views.sql:1045`，取数走 `pg_stat_get_replication_slot()`，计数由 `src/backend/utils/activity/pgstat.c:693` 的 `pgstat_report_stat` 汇总
 
 ```sql
 CREATE VIEW pg_stat_replication_slots AS
@@ -256,8 +258,8 @@ typedef struct PgStat_StatReplSlotEntry {
 ```
 
 **Reorder buffer 的两类计数**（`src/backend/replication/logical/reorderbuffer.c`）：
-- **spill**：buffer 满了，落盘到磁盘。`spill_bytes += size; spillCount += 1` 出现在 `reorderbuffer.c:4036`；
-- **stream**：buffer 没满，直接流式投递给 decoder。`streamBytes += stream_bytes` 出现在 `reorderbuffer.c:4408`，`streamBytes` 计算在 rbtree-kept事务视图里。
+- **spill**：buffer 满了，落盘到磁盘。`spill_bytes += size; spillCount += 1` 出现在 `src/backend/replication/logical/reorderbuffer.c:4036`；
+- **stream**：buffer 没满，直接流式投递给 decoder。`streamBytes += stream_bytes` 出现在 `src/backend/replication/logical/reorderbuffer.c:4408`，`streamBytes` 计算在 rbtree-kept事务视图里。
 
 ```c
 /* src/backend/replication/logical/reorderbuffer.c:4310-4410 - 节选 */
@@ -940,8 +942,8 @@ sequenceDiagram
 
 每个箭头背后都有源文件——比如：
 
-- `L → W` 出栈到 walsender：源 `src/backend/replication/walsender.c:1750 NeedToWaitForStandbys()`；
-- `S → SubP` apply：`src/backend/replication/logical/worker.c:4818 ApplyWorkerMain` 主循环；
+- `L → W` 出栈到 walsender：源 `src/backend/replication/walsender.c:1783 NeedToWaitForStandbys()`；
+- `S → SubP` apply：`src/backend/replication/logical/worker.c:4852 ApplyWorkerMain` 主循环；
 - `L → UpdateDecodingStats`：`src/backend/replication/logical/reorderbuffer.c:4036 / 4408`。
 
 ---
@@ -1089,25 +1091,25 @@ if __name__ == '__main__':
 - `src/backend/catalog/system_views.sql:1384 (CREATE VIEW pg_stat_subscription_stats)` —— 错误与冲突计数
 
 **统计结构体：**
-- `src/include/pgstat.h:387 (PgStat_StatReplSlotEntry)` —— 8 列 spill/stream/total 计数器
-- `src/include/pgstat.h:415 (PgStat_StatSubEntry)` —— apply_error / sync_error / conflict 计数
+- `src/include/pgstat.h:389 (PgStat_StatReplSlotEntry)` —— 8 列 spill/stream/total 计数器
+- `src/include/pgstat.h:414 (PgStat_StatSubEntry)` —— apply_error / sync_error / conflict 计数
 - `src/include/catalog/pg_proc.dat:5693 / 5696 / 5661 (注册 pg_stat_get_*)` —— 视图背后函数注册
 
 **WAL sender 的发送进度：**
-- `src/backend/replication/walsender.c:1750 (NeedToWaitForStandbys)` —— walsender 等待条件
-- `src/backend/replication/walsender.c:1790+` —— WalSndUpdateProgress + send_reply
+- `src/backend/replication/walsender.c:1783 (NeedToWaitForStandbys)` —— walsender 等待条件
+- `src/backend/replication/walsender.c:1693+` —— WalSndUpdateProgress + send_reply
 
 **Reorder buffer 的 spill / stream：**
 - `src/backend/replication/logical/reorderbuffer.c:389 (buffer->spillBytes = 0)` —— 初始化
 - `src/backend/replication/logical/reorderbuffer.c:4036 (rb->spillBytes += size)` —— 落盘点
 - `src/backend/replication/logical/reorderbuffer.c:4312 (Size stream_bytes)` —— stream 变量
-- `src/backend/replication/logical/reorderbuffer.c:4401 (stream_bytes = txn->total_size)` —— stream 起点
+- `src/backend/replication/logical/reorderbuffer.c:4454 (stream_bytes = txn->total_size)` —— stream 起点
 - `src/backend/replication/logical/reorderbuffer.c:4408 (rb->streamBytes += stream_bytes)` —— stream 累加
 
 **Apply worker：**
-- `src/backend/replication/logical/worker.c:4818 (ApplyWorkerMain)` —— apply worker 入口
+- `src/backend/replication/logical/worker.c:4852 (ApplyWorkerMain)` —— apply worker 入口
 - `src/backend/replication/logical/worker.c:1131/1198/2295/3819 (pgstat_report_stat)` —— 进度上报点
-- `src/backend/replication/logical/worker.c:3838 (send_feedback)` —— 反馈给 publisher
+- `src/backend/replication/logical/worker.c:3876 (send_feedback)` —— 反馈给 publisher
 
 **LSN 函数：**
 - `src/backend/utils/adt/pg_lsn.c:224 (pg_lsn_mi)` —— LSN 减法，内部就是 lsn1 - lsn2 字节

@@ -238,6 +238,14 @@ PG 的 SQL 入口除了标准语句外，还有几个独有的"超能力语句"�
 | `SHOW name` / `RESET name` | GUC 操作 | 不进 SQL，直接读配置 |
 | `SET LOCAL ...` | 事务级 GUC | 改配置仅本事务生效 |
 
+这些语句最终都汇到同一个分派点：`standard_ProcessUtility`
+（`src/backend/tcop/utility.c:543`），复杂语句再落到 `ProcessUtilitySlow`
+（`src/backend/tcop/utility.c:1092`）。
+
+两个具体的例子——
+`VACUUM` 在 `src/backend/commands/vacuum.c:500`，`EXPLAIN` 在
+`src/backend/commands/explain.c:176`。
+
 ### 3.2 系统目录 —— 数据库自身的"系统表"
 
 PG 把自己的元数据也存在表里——这叫 **system catalog**。用户可以查、可以 JOIN（多数情况下不能改）。最常用的 10 张：
@@ -364,7 +372,9 @@ SET LOCAL statement_timeout = '5s';
 | 复制 | `max_replication_slots` | 10 | 看 logical rep |
 | 复制 | `wal_level` | `replica` | logical rep 改 `logical` |
 
-源码注册在 `~/cwork/postgresql/src/backend/utils/misc/guc.c:3000+ (DefineCustomXXXVariable)`。
+源码注册在 `src/backend/utils/misc/guc.c:5224`（`DefineCustomStringVariable`）；
+
+同族的 `DefineCustomIntVariable` 在 `src/backend/utils/misc/guc.c:5164`、`DefineCustomEnumVariable` 在 `src/backend/utils/misc/guc.c:5249`。
 
 ### 3.6 客户端协议 —— libpq / wire protocol / LISTEN/NOTIFY
 
@@ -415,7 +425,7 @@ PG 提供了 4 类扩展入口：
 - `pg_cron` —— 定时任务
 - `wal2json` / `test_decoding` —— logical rep output plugin
 
-源码注册机制在 `~/cwork/postgresql/src/backend/commands/extension.c:1500+ (CreateExtension)`。
+源码注册机制在 `src/backend/commands/extension.c:2224`（`CreateExtension`）。
 
 ---
 
@@ -462,12 +472,12 @@ flowchart TB
 
 | 层 | 输入 | 输出 | 关键文件 |
 | --- | --- | --- | --- |
-| ① Parser | 文本 SQL | parse tree（语法树） | `src/backend/parser/parser.c:235 (raw_parser)` |
-| ② Analyzer | parse tree | query tree（带类型 / 权限 / 语义） | `src/backend/parser/analyze.c:289 (parse_analyze)` |
-| ③ Rewriter | query tree | 改写后的 query tree（展开视图 / 应用 RLS 规则） | `src/backend/rewrite/rewriteHandler.c:3800 (ApplyRetrieveRule)` |
-| ④ Planner | query tree | plan tree（最优执行计划） | `src/backend/optimizer/plan/` |
-| ⑤ Executor | plan tree | 逐行结果（迭代器模型） | `src/backend/executor/execMain.c:265 (ExecutorRun)` |
-| ⑥ Access Method | row 请求 | 物理读 / 写（`heap_getnext`、`btgettuple` 等） | `src/backend/access/heap/`、`src/backend/access/nbtree/` |
+| ① Parser | 文本 SQL | parse tree（语法树） | `src/backend/parser/parser.c:42 (raw_parser)` |
+| ② Analyzer | parse tree | query tree（带类型 / 权限 / 语义） | `src/backend/parser/analyze.c:105 (parse_analyze_fixedparams)` |
+| ③ Rewriter | query tree | 改写后的 query tree（展开视图 / 应用 RLS 规则） | `src/backend/rewrite/rewriteHandler.c:1746 (ApplyRetrieveRule)` |
+| ④ Planner | query tree | plan tree（最优执行计划） | `src/backend/optimizer/plan/planner.c:327 (standard_planner)` |
+| ⑤ Executor | plan tree | 逐行结果（迭代器模型） | `src/backend/executor/execMain.c:297 (ExecutorRun)` |
+| ⑥ Access Method | row 请求 | 物理读 / 写（`heap_getnext`、`_bt_first` 等） | `src/backend/access/heap/heapam.c:1341 (heap_getnext)`、`src/backend/access/nbtree/nbtsearch.c:887 (_bt_first)` |
 | ⑦ Disk | 字节流 | 实际数据文件 | `$PGDATA/base/<dboid>/<relfilenode>` |
 
 **用户看到的"结果"是第 ⑤ 层吐出来的**——但它背后有 ⑥⑦ 两层在 I/O。用户调优索引、加 buffer pool，都是在优化 ⑥⑦ 两层；用户写更聪明的 SQL，是让 ④ 优化器选更好的执行计划。
@@ -711,7 +721,7 @@ COPY (SELECT * FROM orders WHERE created_at > '2026-08-01')
 TO '/tmp/aug_orders.csv' WITH (FORMAT csv);
 ```
 
-**入口**：DML 风格的 COPY 语句。源码 `src/backend/commands/copy.c:2000+`。
+**入口**：DML 风格的 COPY 语句。PG 18 已把 COPY 拆成 `src/backend/commands/copyfrom.c` 与 `src/backend/commands/copyto.c`，语句入口是 `src/backend/tcop/utility.c:738` 的 `DoCopy`。
 
 ### 5.5 LISTEN / NOTIFY
 
@@ -792,7 +802,7 @@ CREATE INDEX docs_embedding_idx ON docs USING hnsw (embedding vector_cosine_ops)
 SELECT id FROM docs ORDER BY embedding <=> $1 LIMIT 10;
 ```
 
-**入口**：DDL 风格的 CREATE EXTENSION。源码 `src/backend/commands/extension.c:1500+`。
+**入口**：DDL 风格的 CREATE EXTENSION。源码 `src/backend/commands/extension.c:2224`。
 "**。
 
 ---
@@ -1026,7 +1036,7 @@ SELECT pg_try_advisory_lock(12345); -- 非阻塞尝试
 
 可以用来做"同一时刻只有 1 个 cron 跑"——不需要 Redis。
 
-源码 `~/cwork/postgresql/src/backend/storage/lmgr/proc.c:2000+`。
+源码 `src/backend/utils/adt/lockfuncs.c:700`（`pg_try_advisory_lock_int8`）。
 
 ### 11.2 event trigger
 
@@ -1099,16 +1109,16 @@ CREATE INDEX big_table_created_idx ON big_table USING BRIN (created_at);
 - `src/backend/parser/parser.c` —— ① Parser
 - `src/backend/parser/analyze.c` —— ② Analyzer
 - `src/backend/rewrite/rewriteHandler.c` —— ③ Rewriter
-- `src/backend/optimizer/plan/planmain.c:120 (standard_planner)` —— ④ Planner/Optimizer
+- `src/backend/optimizer/plan/planner.c:327 (standard_planner)` —— ④ Planner/Optimizer
 - `src/backend/executor/execMain.c` —— ⑤ Executor
-- `src/backend/access/heap/heapam.c:200 (heap_getnext)` —— ⑥ Heap Access Method
-- `src/backend/access/nbtree/nbtinsert.c:425 (_bt_insertonpg)` —— ⑥ BTree Access Method
+- `src/backend/access/heap/heapam.c:1341 (heap_getnext)` —— ⑥ Heap Access Method
+- `src/backend/access/nbtree/nbtinsert.c:1105 (_bt_insertonpg)` —— ⑥ BTree Access Method
 - `src/backend/utils/misc/guc.c` —— GUC 注册中心
 - `src/backend/catalog/system_views.sql` —— 系统视图定义
-- `src/include/catalog/pg_class.h:109 (FormData_pg_class)` / `pg_attribute.h` / `pg_proc.h` / `pg_type.h` —— 系统 catalog 表头
+- `src/include/catalog/pg_class.h:145 (FormData_pg_class)` / `pg_attribute.h` / `pg_proc.h` / `pg_type.h` —— 系统 catalog 表头
 - `src/include/catalog/pg_proc.dat` —— 系统函数注册
 - `src/backend/commands/extension.c` —— 扩展机制
-- `src/backend/libpq/pqcomm.c:1200+ (pq_sendtypedmsg)` —— wire protocol
+- `src/backend/libpq/pqformat.c:326 (pq_begintypsend)` —— wire protocol（PG 18 重构了 wire 协议收发，旧的 `pq_sendtypedmsg` 已不存在）
 
 ### 同系列前文
 

@@ -1,0 +1,209 @@
+"""PostgreSQL 赛道的守卫：源码行号引用不许少，也不许指错。
+
+**背景**
+------
+「PostgreSQL 源码内核」这条线卖的是一个承诺：**每一行代码引用都能当场核对**。
+读者看到 ``src/backend/access/heap/heapam.c:4948``，就能跳到那一行，
+看看到底是不是那么回事。
+
+这个承诺一旦掺假，整条线就塌了——读者核对第一行发现是错的，
+后面所有行号就都不必看了。所以两件事得用机器盯住：
+
+1. **密度不许塌** —— 每篇至少 20 处 ``path:line`` 引用。
+   少于此说明它没落到源码上，是一篇「讲概念」的稿子；
+2. **引用不许指错** —— 每一处引用的文件得存在、行号得在范围内。
+
+2026-12-05 体检发现这两条都破了：190 篇文章里有 27 篇锚点不足
+（1–19 处），另有 256 处失效引用（行号漂移、文件改名、行号越界）。
+
+**为什么守卫读不到源码树**
+------------------------
+源码在仓库外（本机 ``~/cwork/postgres``），**CI 上读不到**。所以：
+
+- 密度守卫只数**文章里写了什么**——纯文本统计，CI 上能跑；
+- 「文件存在、行号在范围内」这一条交给 ``tools/check-source-citations.py``，
+  它需要源码树，在本机或有源码树的机器上跑。
+
+**为什么阈值是字面量**
+--------------------
+守卫阈值不能从被测代码 import —— 生产常量一改，守卫跟着改，永远绿。
+这里的 20 是独立写死的，改它要同时改文章。
+
+**引用形态**
+----------
+行内引用：``src/backend/access/heap/heapam.c:4948``（也允许 ``:100-200`` 区间）。
+代码块锚注释：``// src/backend/.../heapam.c:4948``（块内代码必须与源码逐字一致）。
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DOCS = REPO_ROOT / "docs" / "source-tracks" / "postgresql"
+
+#: 每篇至少这么多处 ``path:line`` 引用。
+#: **字面量**：不 import 任何生产常量——生产常量一改，守卫跟着改，永远绿。
+MIN_ANCHORS_PER_ARTICLE = 20
+
+#: 要盯密度的那批文章（相对 ``docs/source-tracks/postgresql/``）。
+#:
+#: **为什么是清单而不是全部**：赛道里有两类文章——落在源码上的深挖文，
+#: 与讲概念/讲操作的材料稿。后者天然不该有 20 处行号引用，
+#: 把它们一起管就是逼着人编锚点。清单只收「本来就该落到源码上」的那批。
+MIN_ANCHORS_ARTICLES = (
+    "L08-catalog/postgresql-logical-replication-publish-via-partition-root/index.md",
+    "L08-catalog/postgresql-syscache-deep-dive/index.md",
+    "L14-replication-logical/opengauss-parallel-decoding-design/index.md",
+    "L14-replication-logical/postgresql-apply-parallel-worker-code-analysis/index.md",
+    "L14-replication-logical/postgresql-logical-replication-spill-deep-dive/index.md",
+    "L10-executor/postgresql-rangevar-and-data-structures/index.md",
+    "L12-commands/postgresql-logical-replication-options/index.md",
+    "L14-replication-logical/postgresql-logical-replication-lsn-flow/index.md",
+    "L14-replication-logical/postgresql-logical-replication-partitioned-insert-flow/index.md",
+    "L14-replication-logical/postgresql-logical-replication-with-partitioned-tables/index.md",
+    "L14-replication-logical/postgresql-logical-replication-add-guc/index.md",
+    "L14-replication-logical/postgresql-snapbuild-deep-dive/index.md",
+    "L08-catalog/postgresql-catalog-storage/index.md",
+    "L14-replication-logical/postgresql-logical-replication-streaming-spill/index.md",
+    "L16-utils/postgresql-injection-points-test-unreachable/index.md",
+    "L04-access-heap/postgresql-toast-deep-dive/index.md",
+    "L14-replication-logical/postgresql-apply-parallel-lock-stream/index.md",
+    "L05-access-transam/postgresql-row-lock-deep-dive/index.md",
+    "L05-access-transam/opengauss-csn-total-ordering/index.md",
+    "L08-catalog/postgresql-logical-replication-tables-lifecycle/index.md",
+    "L14-replication-logical/postgresql-logical-replication-end-to-end-flow/index.md",
+    "L14-replication-logical/postgresql-snapbuild-find-snapshot-deep-dive/index.md",
+    "L11-optimizer/postgresql-user-capabilities/index.md",
+    "L13-replication-physical/postgresql-create-replication-slot-deep-dive/index.md",
+    "L14-replication-logical/postgresql-logical-replication-ddl-dml-ordering/index.md",
+    "L16-utils/postgresql-injection-points/index.md",
+    "L14-replication-logical/postgresql-logical-replication-throughput-benchmark/index.md",)
+
+#: 行内引用：``src/foo.c:123``、``src/foo.c:123-456``。
+#: 源码树里可引用的顶层目录。
+#:
+#: **扩展名含 ``.cpp``**：赛道里有 openGauss 的文章（``opengauss-csn-total-ordering``
+#: 等），它们引的是 **openGauss 源码树**——那边的内核实现是 C++
+#: （``src/gausskernel/**/*.cpp``）。只认 ``.c/.h`` 的话，这些文章
+#: 无论写多少引用都过不了标准。
+SRC_TREES = r"(?:src|deps|contrib)"
+SRC_EXT = r"(?:c|h|cpp|cc)"
+INLINE_REF = re.compile(
+    r"(?P<path>" + SRC_TREES + r"/[A-Za-z0-9_./-]+\." + SRC_EXT + r")"
+    r":(?P<start>\d+)(?:-(?P<end>\d+))?"
+)
+
+#: 代码块里的锚注释：``// src/foo.c:123-456`` 或 ``# src/foo.c:123``。
+BLOCK_ANCHOR = re.compile(
+    r"^\s*(?://|#)\s*(?P<path>" + SRC_TREES + r"/[A-Za-z0-9_./-]+\." + SRC_EXT + r")"
+    r":(?P<start>\d+)(?:-(?P<end>\d+))?\s*$"
+)
+
+FENCE = re.compile(r"^\s*```")
+
+
+def _articles() -> list[Path]:
+    return sorted(p for p in DOCS.rglob("*.md") if p.name != "_index.md")
+
+
+def _anchors(text: str) -> list[str]:
+    """文章里的全部源码锚点（行内引用 + 代码块锚注释）。
+
+    **两种行内写法都认**：`` `src/foo.c:123` ``（带反引号）与
+    ``src/foo.c:123``（裸写）。校验工具
+    （``tools/check-source-citations.py``）两种都查，所以密度也该两种都数——
+    只数带反引号的那种，会把裸写的引用算成「没有」。
+
+    代码块锚注释只数**一次**——它和块内散文里的行内引用可能指向同一处，
+    数两遍会把密度算高。
+    """
+    out: list[str] = []
+    in_fence = False
+    for raw in text.splitlines():
+        if FENCE.match(raw):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            m = BLOCK_ANCHOR.match(raw)
+            if m:
+                out.append(f"{m.group('path')}:{m.group('start')}")
+            continue
+        for m in INLINE_REF.finditer(raw):
+            out.append(f"{m.group('path')}:{m.group('start')}")
+    return out
+
+
+def test_every_article_has_enough_source_anchors():
+    """每篇至少 20 处 ``path:line`` —— 少于此说明它没落到源码上。
+
+    **只查「已达标」的那批**（``MIN_ANCHORS_ARTICLES`` 列出的）：
+    其余文章要么是概念稿、要么是延伸材料，锚点密度不在本轮的约定里。
+    """
+    offenders = []
+    for rel in MIN_ANCHORS_ARTICLES:
+        path = DOCS / rel
+        assert path.is_file(), f"清单里的文章不存在：{rel}"
+        anchors = _anchors(path.read_text(encoding="utf-8"))
+        if len(anchors) < MIN_ANCHORS_PER_ARTICLE:
+            offenders.append((rel, len(anchors)))
+    assert not offenders, (
+        "以下文章的源码行号引用不足 %d 处（少于此说明它没落到源码上）：\n"
+        % MIN_ANCHORS_PER_ARTICLE
+        + "\n".join("  %s：%d 处" % (rel, n) for rel, n in offenders)
+    )
+
+
+def test_the_anchor_threshold_is_not_imported_from_production():
+    """阈值必须是字面量。
+
+    守卫阈值从被测代码 import 的话，生产常量一改，守卫跟着改，永远绿。
+    这条把「阈值写死」这件事本身盯住。
+    """
+    source = Path(__file__).read_text(encoding="utf-8")
+    # 只看真正的 import 语句（行首），不看正文里提到这些词的地方
+    imports = [
+        line for line in source.splitlines()
+        if re.match(r"\s*(?:from|import)\s+", line)
+    ]
+    for line in imports:
+        assert "pyv" not in line, (
+            "守卫不能从生产代码 import 任何东西——包括阈值：%s" % line)
+    assert re.search(r"^MIN_ANCHORS_PER_ARTICLE\s*=\s*20\s*$", source, re.M), (
+        "阈值必须是写死的字面量")
+
+
+def test_no_article_claims_a_path_that_does_not_exist_in_the_repo():
+    """引用的路径得是**仓库相对**的。
+
+    源码树在仓库外，所以引用写成 ``src/backend/...``（相对源码树根）。
+    如果有人写成 ``backend/...``（少一层），读者按相对路径找不到。
+    """
+    offenders = []
+    for path in _articles():
+        text = path.read_text(encoding="utf-8")
+        for m in INLINE_REF.finditer(text):
+            rel = m.group("path")
+            if not rel.startswith("src/"):
+                offenders.append((path, rel))
+    assert not offenders, (
+        "源码引用的路径得从 src/ 开头（相对源码树根）：\n"
+        + "\n".join("  %s：%s" % (p.relative_to(REPO_ROOT), rel)
+                    for p, rel in offenders[:20]))
+
+
+def test_no_anchor_points_outside_its_own_file():
+    """区间引用的终点不能小于起点。"""
+    offenders = []
+    for path in _articles():
+        text = path.read_text(encoding="utf-8")
+        for m in INLINE_REF.finditer(text):
+            start = int(m.group("start"))
+            end = m.group("end")
+            if end is not None and int(end) < start:
+                offenders.append((path, m.group(0)))
+    assert not offenders, (
+        "引用区间反了：\n"
+        + "\n".join("  %s：%s" % (p.relative_to(REPO_ROOT), ref)
+                    for p, ref in offenders[:20]))

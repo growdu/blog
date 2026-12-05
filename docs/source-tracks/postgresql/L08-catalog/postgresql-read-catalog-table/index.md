@@ -862,7 +862,7 @@ HeapTuple SearchCatCache(CatCache *cache, Datum v1, Datum v2, Datum v3, Datum v4
 void ReleaseCatCache(HeapTuple tuple);
 
 /* 无效化：被 invalidation 机制调用 */
-void CatalogCacheFlushRelation(Relation rel);
+void CatalogCacheFlushCatalog(Oid catId);
 ```
 
 **CatCache 的限制**：主键最多 4 列——超过要用 `SearchSysCacheList`（多值查询）。
@@ -1370,7 +1370,7 @@ CommandCounterIncrement();   /* 一次 */
 - `src/backend/utils/cache/syscache.c:404 (SearchSysCacheLockedCopy1)` — 锁定版副本
 - `src/backend/utils/cache/syscache.c:425 (SearchSysCacheExists)` — 只检查存在
 - `src/backend/utils/cache/syscache.c:519 (SearchSysCacheExistsAttName)` — 跳过 attisdropped
-- `src/backend/utils/cache/catcache.c (SearchCatCache / ReleaseCatCache / CatalogCacheFlushRelation)` — CatCache 底层
+- `src/backend/utils/cache/catcache.c (SearchCatCache / ReleaseCatCache / CatalogCacheFlushCatalog)` — CatCache 底层
 - `src/backend/utils/cache/relcache.c (RelationIdGetRelation / RelationBuildDesc / RelationCacheInvalidateEntry)` — RelationCache
 - `src/backend/utils/cache/plancache.c (CachedPlan / GetCachedPlan / SaveCachedPlan)` — PlanCache
 - `src/backend/utils/cache/inval.c (CacheInvalidateHeapTuple / AcceptInvalidationMessages / AtEOXact_Inval)` — invalidation

@@ -9,7 +9,7 @@ description: "\"我的 pg_replslot/<slot>/ 目录下堆了 500 多万个 .spill 
 | --- | --- | --- |
 | growdu | 初稿，结合 PostgreSQL 18 dev 源码 + TPC-C 100WH 实战案例 | 2026-08-26 |
 
-> 本文是「PostgreSQL 逻辑复制系列」的延伸篇。配套源码版本：PostgreSQL 18 dev（`~/cwork/postgresql`）。同系列前文：
+> 本文是「PostgreSQL 逻辑复制系列」的延伸篇。配套源码版本：PostgreSQL 18.7（REL_18_7，`~/cwork/postgres`）。同系列前文：
 >
 > - [PostgreSQL 逻辑复制表的生命周期：从 `pg_replication_slots` 到 `pg_subscription_rel` 的全景图](../../L08-catalog/postgresql-logical-replication-tables-lifecycle/index.html)
 > - [PostgreSQL 逻辑复制的 worker 模型：launcher、apply worker、tablesync worker 的进程拓扑](../postgresql-logical-replication-worker-model/index.html)
@@ -72,9 +72,10 @@ flowchart LR
 **关键源码**：
 
 - 协议握手入口（subscriber）：
-  - `set_stream_options` 在 `src/backend/replication/logical/worker.c:4437`，根据订阅 `streaming=` 的值设 `streaming_str`，决定用 `parallel` 还是 `on`。
+  - `set_stream_options` 在 `src/backend/replication/logical/worker.c:4475`，根据订阅 `streaming=` 的值设 `streaming_str`，决定用 `parallel` 还是 `on`。
 - 协议握手入口（publisher）：
   - `pgoutput` 在 `src/backend/replication/pgoutput/pgoutput.c` 里把 `ReorderBufferTXN` 的 changes 用 `stream_*` 协议包拆开发送。
+  - 协议版本门槛：`LOGICALREP_PROTO_STREAM_PARALLEL_VERSION_NUM` 定义在 `src/include/replication/logicalproto.h:44`；订阅端的 `streaming` 三档常量在 `src/include/catalog/pg_subscription.h:165`（`OFF`）、`src/include/catalog/pg_subscription.h:171`（`ON`）、`src/include/catalog/pg_subscription.h:177`（`PARALLEL`）。
 
 > "**streaming=on/off/parallel**" 是订阅侧的标志，落到 publisher 行为上等价于"是否启用 `STREAM` 协议消息"。**无论 `streaming` 怎么开，`ReorderBuffer` 依然可能 spill**；**无论怎么开，subscriber 依然可能把 stream 块落本地文件**。
 
@@ -87,31 +88,66 @@ flowchart LR
 
 ### 2.1 它做的三个决策
 
-`ReorderBuffer` (`reorderbuffer.c`) 在排了所有已解码但还没发出的事务（"to top txn"，即 `txn->toptxn`）后，每进一段数据（每条 WAL change 之后，都会调用 `ReorderBufferQueueChange`），就在函数 `ReorderBufferCheckMemoryLimit` 里跑这个判断（`src/backend/replication/logical/reorderbuffer.c:3905`）：
+`ReorderBuffer` (`reorderbuffer.c`) 在排了所有已解码但还没发出的事务（"to top txn"，即 `txn->toptxn`）后，每进一段数据（每条 WAL change 之后，都会调用 `ReorderBufferQueueChange`），就在函数 `ReorderBufferCheckMemoryLimit`（`src/backend/replication/logical/reorderbuffer.c:4025`）里跑这个判断（`src/backend/replication/logical/reorderbuffer.c:4047`）：
 
 ```c
-// 来源：~/cwork/postgresql/src/backend/replication/logical/reorderbuffer.c:3905
-while (rb->size >= logical_decoding_work_mem * (Size) 1024 ||
-       (debug_logical_replication_streaming == DEBUG_LOGICAL_REP_STREAMING_IMMEDIATE &&
-        rb->size > 0))
-{
-    /* Pick the largest non-aborted transaction and evict it from memory
-       by streaming, if possible. Otherwise, spill to disk. */
-    if (ReorderBufferCanStartStreaming(rb) &&
-        (txn = ReorderBufferLargestStreamableTopTXN(rb)) != NULL)
-    {
-        ...
-        ReorderBufferStreamTXN(rb, txn);  /* 流式：在线发出 */
-    }
-    else
-    {
-        txn = ReorderBufferLargestTXN(rb);
-        ...
-        ReorderBufferSerializeTXN(rb, txn);  /* 非流式：落盘到 xid-*.spill */
-    }
+// src/backend/replication/logical/reorderbuffer.c:4047-4099
+	while (rb->size >= logical_decoding_work_mem * (Size) 1024 ||
+		   (debug_logical_replication_streaming == DEBUG_LOGICAL_REP_STREAMING_IMMEDIATE &&
+			rb->size > 0))
+	{
+		/*
+		 * Pick the largest non-aborted transaction and evict it from memory
+		 * by streaming, if possible.  Otherwise, spill to disk.
+		 */
+		if (ReorderBufferCanStartStreaming(rb) &&
+			(txn = ReorderBufferLargestStreamableTopTXN(rb)) != NULL)
+		{
+			/* we know there has to be one, because the size is not zero */
+			Assert(txn && rbtxn_is_toptxn(txn));
+			Assert(txn->total_size > 0);
+			Assert(rb->size >= txn->total_size);
+
+			/* skip the transaction if aborted */
+			if (ReorderBufferCheckAndTruncateAbortedTXN(rb, txn))
+				continue;
+
+			ReorderBufferStreamTXN(rb, txn);
+		}
+		else
+		{
+			/*
+			 * Pick the largest transaction (or subtransaction) and evict it
+			 * from memory by serializing it to disk.
+			 */
+			txn = ReorderBufferLargestTXN(rb);
+
+			/* we know there has to be one, because the size is not zero */
+			Assert(txn);
+			Assert(txn->size > 0);
+			Assert(rb->size >= txn->size);
+
+			/* skip the transaction if aborted */
+			if (ReorderBufferCheckAndTruncateAbortedTXN(rb, txn))
+				continue;
+
+			ReorderBufferSerializeTXN(rb, txn);
+		}
+
+		/*
+		 * After eviction, the transaction should have no entries in memory,
+		 * and should use 0 bytes for changes.
+		 */
+		Assert(txn->size == 0);
+		Assert(txn->nentries_mem == 0);
+	}
+
+	/* We must be under the memory limit now. */
+	Assert(rb->size < logical_decoding_work_mem * (Size) 1024);
 }
-Assert(rb->size < logical_decoding_work_mem * (Size) 1024);
 ```
+
+**两个分支的具体落点**：`ReorderBufferStreamTXN` 在 `src/backend/replication/logical/reorderbuffer.c:4067` 被调用（发 STREAM 协议，内存归零、`RBTXN_IS_STREAMED` 置位）；`ReorderBufferSerializeTXN` 在 `src/backend/replication/logical/reorderbuffer.c:4086` 被调用（落盘 `xid-*.spill`，`RBTXN_IS_SERIALIZED` 置位）。两个淘汰对象的选取分别是 `ReorderBufferLargestStreamableTopTXN`（`src/backend/replication/logical/reorderbuffer.c:3975`）与 `ReorderBufferLargestTXN`（`src/backend/replication/logical/reorderbuffer.c:3934`）。
 
 **为什么是 `>=` 这个阈值时决策**：因为 `logical_decoding_work_mem` 是个内存"水坝"，**超过就泄洪**：要么 stream 出去，要么 spill 到磁盘。两种泄洪在源码上**互斥**，因为 binary assignment：
 
@@ -134,32 +170,40 @@ stateDiagram-v2
 
 ### 2.2 streaming 与 spill 的判定函数
 
-能不能流？是 `ReorderBufferCanStream`、`ReorderBufferCanStartStreaming` 两个内联函数的合体判定（`src/backend/replication/logical/reorderbuffer.c:4273`）：
+能不能流？是 `ReorderBufferCanStream`、`ReorderBufferCanStartStreaming` 两个内联函数的合体判定（`src/backend/replication/logical/reorderbuffer.c:4415`）：
 
 ```c
-// 来源：~/cwork/postgresql/src/backend/replication/logical/reorderbuffer.c:4273
+// src/backend/replication/logical/reorderbuffer.c:4413-4443
+/* Returns true, if the output plugin supports streaming, false, otherwise. */
 static inline bool
 ReorderBufferCanStream(ReorderBuffer *rb)
 {
-    LogicalDecodingContext *ctx = rb->private_data;
-    return ctx->streaming;
+	LogicalDecodingContext *ctx = rb->private_data;
+
+	return ctx->streaming;
 }
 
+/* Returns true, if the streaming can be started now, false, otherwise. */
 static inline bool
 ReorderBufferCanStartStreaming(ReorderBuffer *rb)
 {
-    LogicalDecodingContext *ctx = rb->private_data;
-    SnapBuild  *builder = ctx->snapshot_builder;
+	LogicalDecodingContext *ctx = rb->private_data;
+	SnapBuild  *builder = ctx->snapshot_builder;
 
-    /* snapshot 必须稳定 */
-    if (SnapBuildCurrentState(builder) < SNAPBUILD_CONSISTENT)
-        return false;
+	/* We can't start streaming unless a consistent state is reached. */
+	if (SnapBuildCurrentState(builder) < SNAPBUILD_CONSISTENT)
+		return false;
 
-    if (ReorderBufferCanStream(rb) &&
-        !SnapBuildXactNeedsSkip(builder, ctx->reader->ReadRecPtr))
-        return true;
+	/*
+	 * We can't start streaming immediately even if the streaming is enabled
+	 * because we previously decoded this transaction and now just are
+	 * restarting.
+	 */
+	if (ReorderBufferCanStream(rb) &&
+		!SnapBuildXactNeedsSkip(builder, ctx->reader->ReadRecPtr))
+		return true;
 
-    return false;
+	return false;
 }
 ```
 
@@ -167,21 +211,31 @@ ReorderBufferCanStartStreaming(ReorderBuffer *rb)
 
 > `SnapBuildXactNeedsSkip` 是 `subskiplsn` 决定的："下一个要跳的 WAL 里，如果刚好包含这个事务的某条 record，那么跳过它，**不要试图 streaming**"。因为同时 streaming 和 skip 不存在，这块跳过路径会**频繁触发 spill**（这是另一个经常被忽视的 spill 源头）。
 
+`ReorderBufferCanStartStreaming` 的两个 false 分支在源码里是硬编码的：`SnapBuildCurrentState(builder) < SNAPBUILD_CONSISTENT`（快照未稳定，`src/backend/replication/logical/reorderbuffer.c:4430`）与 `SnapBuildXactNeedsSkip(...)`（命中 skip LSN，`src/backend/replication/logical/reorderbuffer.c:4439`）。
+
 ### 2.3 spill 文件的命名与内容布局
 
-走 spill 分支时，`ReorderBufferSerializeTXN`（`reorderbuffer.c:3963`）落到磁盘的文件路径由 `ReorderBufferSerializedPath` 决定（`reorderbuffer.c:4889`）：
+走 spill 分支时，`ReorderBufferSerializeTXN`（`src/backend/replication/logical/reorderbuffer.c:4105`）落到磁盘的文件路径由 `ReorderBufferSerializedPath` 决定（`src/backend/replication/logical/reorderbuffer.c:5031`）：
 
 ```c
-// 来源：~/cwork/postgresql/src/backend/replication/logical/reorderbuffer.c:4889
-ReorderBufferSerializedPath(char *path, ReplicationSlot *slot,
-                            TransactionId xid, XLogSegNo segno)
+// src/backend/replication/logical/reorderbuffer.c:5025-5043
+/*
+ * Given a replication slot, transaction ID and segment number, fill in the
+ * corresponding spill file into 'path', which is a caller-owned buffer of size
+ * at least MAXPGPATH.
+ */
+static void
+ReorderBufferSerializedPath(char *path, ReplicationSlot *slot, TransactionId xid,
+							XLogSegNo segno)
 {
-    XLogRecPtr  recptr;
-    XLogSegNoOffsetToRecPtr(segno, 0, wal_segment_size, recptr);
-    snprintf(path, MAXPGPATH, "%s/%s/xid-%u-lsn-%X-%X.spill",
-             PG_REPLSLOT_DIR,
-             NameStr(MyReplicationSlot->data.name),
-             xid, LSN_FORMAT_ARGS(recptr));
+	XLogRecPtr	recptr;
+
+	XLogSegNoOffsetToRecPtr(segno, 0, wal_segment_size, recptr);
+
+	snprintf(path, MAXPGPATH, "%s/%s/xid-%u-lsn-%X-%X.spill",
+			 PG_REPLSLOT_DIR,
+			 NameStr(MyReplicationSlot->data.name),
+			 xid, LSN_FORMAT_ARGS(recptr));
 }
 ```
 
@@ -205,66 +259,113 @@ flowchart TB
 
 `xid-*.spill` 文件有 `O_CREAT|O_WRONLY|O_APPEND` 模式追加，外加 `Spill file per WAL segment` 的约束。每个文件内是一串 `ReorderBufferDiskChange` 头部 + payload 的连续记录。
 
-### 2.4 spill 文件的清理：truncate 不是 delete
+### 2.4 spill 文件的清理：REL_18_7 是逐个 unlink，不是 truncate
 
-这部分尤其关键。spill 文件被 `ReorderBufferCleanupTXN` / `ReorderBufferTruncateTXN` 关闭时，**是 truncate 到 txn 最新的 final_lsn 处**，而不是整文件 delete：
+这部分尤其关键。**REL_18_7 的 spill 文件在 txn 收尾时是被删除的，不是被截断的**：`ReorderBufferCleanupTXN` / `ReorderBufferTruncateTXN` 都会走到 `ReorderBufferRestoreCleanup`，后者按 `first_segno..last_segno` 逐个 `unlink()` 掉 `.spill` 文件。早期 PG 的这段路径是 truncate 到 txn 最新的 final_lsn 处——"truncate 而非 delete"的说法来自那时。
 
-源码 `src/backend/replication/logical/reorderbuffer.c:1655`：
+源码 `src/backend/replication/logical/reorderbuffer.c:1657`：
 
 ```c
-ReorderBufferTruncateTXN(ReorderBuffer *rb, ReorderBufferTXN *txn,
-                          bool txn_prepared)
-{
-    ...
-    /* remove entries spilled to disk */
-    if (rbtxn_is_serialized(txn))
-    {
-        ...
-        for (off = 0; off < changes->nentry; off++)
-        {
-            ReorderBufferDiskChange *change = changes->entries[off];
+// src/backend/replication/logical/reorderbuffer.c:1743-1760
+	/* If this txn is serialized then clean the disk space. */
+	if (rbtxn_is_serialized(txn))
+	{
+		ReorderBufferRestoreCleanup(rb, txn);
+		txn->txn_flags &= ~RBTXN_IS_SERIALIZED;
 
-            ...
-            /* truncates from current start to the end */
-            if (ftruncate(fd, sz) != 0)
-                ereport(ERROR, ...);
-        }
-    }
-    ...
+		/*
+		 * We set this flag to indicate if the transaction is ever serialized.
+		 * We need this to accurately update the stats as otherwise the same
+		 * transaction can be counted as serialized multiple times.
+		 */
+		txn->txn_flags |= RBTXN_IS_SERIALIZED_CLEAR;
+	}
+
+	/* also reset the number of entries in the transaction */
+	txn->nentries_mem = 0;
+	txn->nentries = 0;
 }
 ```
 
-> 那么 .spill 文件**何时被彻底删除**？两种情况：
+> **REL_18_7 的实际行为**：这段路径里**没有 `ftruncate`**，也没有"截断到 final_lsn"这回事。`ReorderBufferTruncateTXN` 调的是 `ReorderBufferRestoreCleanup`（`src/backend/replication/logical/reorderbuffer.c:4962`），后者按 `first_segno..last_segno` **逐个 `unlink()`** 掉 `.spill` 文件：
 >
-> 1. **整个 slot 被 drop**：`ReorderBufferCleanupSerializedTXNs` (`reorderbuffer.c:4803`) 在 `ReorderBufferFree` (`reorderbuffer.c:427`) 里调用，扫掉整个 slot 名目录。
-> 2. **walsender 重启**：`StartupReorderBuffer` (`reorderbuffer.c:4907`) 在 slot 启动时**只清不属于自己的 spill 文件**——这是 startup cleanup。
+> ```c
+> // src/backend/replication/logical/reorderbuffer.c:4962-4982
+> static void
+> ReorderBufferRestoreCleanup(ReorderBuffer *rb, ReorderBufferTXN *txn)
+> {
+> 	XLogSegNo	first;
+> 	XLogSegNo	cur;
+> 	XLogSegNo	last;
+>
+> 	Assert(txn->first_lsn != InvalidXLogRecPtr);
+> 	Assert(txn->final_lsn != InvalidXLogRecPtr);
+>
+> 	XLByteToSeg(txn->first_lsn, first, wal_segment_size);
+> 	XLByteToSeg(txn->final_lsn, last, wal_segment_size);
+>
+> 	/* iterate over all possible filenames, and delete them */
+> 	for (cur = first; cur <= last; cur++)
+> 	{
+> 		char		path[MAXPGPATH];
+>
+> 		ReorderBufferSerializedPath(path, MyReplicationSlot, txn->xid, cur);
+> 		if (unlink(path) != 0 && errno != ENOENT)
+> 			ereport(ERROR,
+> 					(errcode_for_file_access(),
+> 					 errmsg("could not remove file \"%s\": %m", path)));
+> 	}
+> }
+> ```
+>
+> 所以准确的说法是：**commit/abort 时 `.spill` 文件是被删除的，不是被截断的**；"truncate 而非 delete"描述的是更早期 PG 的实现。
+
+> 那么 .spill 文件**何时被彻底删除**？三种情况：
+>
+> 1. **该 txn 收尾时（commit / abort / stream 结束）**：`ReorderBufferRestoreCleanup` 按 `first_segno..last_segno` 逐个 `unlink()`（见上）。这是**每个 txn 自己**的那几个文件——正在跑的 slot 也会走这条路。
+> 2. **整个 slot 被 drop**：`ReorderBufferCleanupSerializedTXNs` (`src/backend/replication/logical/reorderbuffer.c:4992`) 在 `ReorderBufferFree` (`src/backend/replication/logical/reorderbuffer.c:418`) 里调用，扫掉整个 slot 名目录。
+> 3. **walsender 重启**：`StartupReorderBuffer` (`src/backend/replication/logical/reorderbuffer.c:5049`) 在 slot 启动时**只清不属于自己的 spill 文件**——这是 startup cleanup。
 
 `StartupReorderBuffer` 完整逻辑：
 
 ```c
-// 来源：~/cwork/postgresql/src/backend/replication/logical/reorderbuffer.c:4907
-void StartupReorderBuffer(void)
+// src/backend/replication/logical/reorderbuffer.c:5044-5072
+/*
+ * Delete all data spilled to disk after we've restarted/crashed. It will be
+ * recreated when the respective slots are reused.
+ */
+void
+StartupReorderBuffer(void)
 {
-    DIR           *logical_dir;
-    struct dirent *logical_de;
+	DIR		   *logical_dir;
+	struct dirent *logical_de;
 
-    logical_dir = AllocateDir(PG_REPLSLOT_DIR);
-    while ((logical_de = ReadDir(logical_dir, PG_REPLSLOT_DIR)) != NULL)
-    {
-        if (strcmp(logical_de->d_name, ".") == 0 ||
-            strcmp(logical_de->d_name, "..") == 0)
-            continue;
+	logical_dir = AllocateDir(PG_REPLSLOT_DIR);
+	while ((logical_de = ReadDir(logical_dir, PG_REPLSLOT_DIR)) != NULL)
+	{
+		if (strcmp(logical_de->d_name, ".") == 0 ||
+			strcmp(logical_de->d_name, "..") == 0)
+			continue;
 
-        /* if it cannot be a slot, skip the directory */
-        ...
-    }
-    ...
+		/* if it cannot be a slot, skip the directory */
+		if (!ReplicationSlotValidateName(logical_de->d_name, DEBUG2))
+			continue;
+
+		/*
+		 * ok, has to be a surviving logical slot, iterate and delete
+		 * everything starting with xid-*
+		 */
+		ReorderBufferCleanupSerializedTXNs(logical_de->d_name);
+	}
+	FreeDir(logical_dir);
 }
 ```
 
-> **结论 1**：`xid-*.spill` 文件**只有** slot drop 或 instance restart 才会被清理。
+> 注意 `StartupReorderBuffer` 的匹配条件是 slot 目录里 **`xid-*` 前缀**的文件（`ReorderBufferCleanupSerializedTXNs` 里 `strncmp(spill_de->d_name, "xid", 3) == 0`，`src/backend/replication/logical/reorderbuffer.c:5009`）——订阅侧的 `<subid>-<xid>.changes` 不在这个前缀里，**启动时不会被清**。
+
+> **结论 1**：`xid-*.spill` 文件在**该 txn 收尾时**（commit / abort / stream 结束）就会被删掉；slot drop 与 instance restart 只是兜底，把**残留**的也扫掉。
 >
-> **结论 2**：运行时只有 walsender 在跑、txn commit/abort 时才能 truncate 内容，**不会**删除文件。所以观察"pg_replslot 目录逐渐变大"是**正常现象**——除非积攒速度异常高（下面 §6 我们用 TPC-C 100WH 说明）。
+> **结论 2**：`.spill` 文件跟着 txn 走——txn 一收尾就删，所以 slot 目录**不会**因为历史事务堆积而一直变大。看到目录在涨，说明**当前**有大事务还处于 serialized（已落盘）未收尾的状态，这本身是**正常现象**——除非积攒速度异常高（下面 §6 我们用 TPC-C 100WH 说明）。
 
 
 ---
@@ -296,126 +397,177 @@ sequenceDiagram
 
 但现实路径往往不是这样。`pa_send_data` 在源代码里有一个**10 秒硬超时**：
 
-源码 `src/backend/replication/logical/applyparallelworker.c:1153`：
+源码 `src/backend/replication/logical/applyparallelworker.c:1162`：
 
 ```c
-// 来源：~/cwork/postgresql/src/backend/replication/logical/applyparallelworker.c:1153
+// src/backend/replication/logical/applyparallelworker.c:1161-1218
+bool
 pa_send_data(ParallelApplyWorkerInfo *winfo, Size nbytes, const void *data)
 {
-    int         rc;
-    shm_mq_result result;
-    TimestampTz startTime = 0;
+	int			rc;
+	shm_mq_result result;
+	TimestampTz startTime = 0;
 
-    Assert(!IsTransactionState());
-    Assert(!winfo->serialize_changes);
+	Assert(!IsTransactionState());
+	Assert(!winfo->serialize_changes);
 
-    if (unlikely(debug_logical_replication_streaming == DEBUG_LOGICAL_REP_STREAMING_IMMEDIATE))
-        return false;                          /* debug 模式直接 fail */
+	/*
+	 * We don't try to send data to parallel worker for 'immediate' mode. This
+	 * is primarily used for testing purposes.
+	 */
+	if (unlikely(debug_logical_replication_streaming == DEBUG_LOGICAL_REP_STREAMING_IMMEDIATE))
+		return false;
 
+/*
+ * This timeout is a bit arbitrary but testing revealed that it is sufficient
+ * to send the message unless the parallel apply worker is waiting on some
+ * lock or there is a serious resource crunch. See the comments atop this file
+ * to know why we are using a non-blocking way to send the message.
+ */
 #define SHM_SEND_RETRY_INTERVAL_MS 1000
-#define SHM_SEND_TIMEOUT_MS  (10000 - SHM_SEND_RETRY_INTERVAL_MS)
+#define SHM_SEND_TIMEOUT_MS		(10000 - SHM_SEND_RETRY_INTERVAL_MS)
 
-    for (;;)
-    {
-        result = shm_mq_send(winfo->mq_handle, nbytes, data, true, true);
+	for (;;)
+	{
+		result = shm_mq_send(winfo->mq_handle, nbytes, data, true, true);
 
-        if (result == SHM_MQ_SUCCESS)
-            return true;
-        else if (result == SHM_MQ_DETACHED)
-            ereport(ERROR, ...);
+		if (result == SHM_MQ_SUCCESS)
+			return true;
+		else if (result == SHM_MQ_DETACHED)
+			ereport(ERROR,
+					(errcode(ERRCODE_OBJECT_NOT_IN_PREREQUISITE_STATE),
+					 errmsg("could not send data to shared-memory queue")));
 
-        Assert(result == SHM_MQ_WOULD_BLOCK);
+		Assert(result == SHM_MQ_WOULD_BLOCK);
 
-        /* Wait before retrying. */
-        rc = WaitLatch(MyLatch,
-                       WL_LATCH_SET | WL_TIMEOUT | WL_EXIT_ON_PM_DEATH,
-                       SHM_SEND_RETRY_INTERVAL_MS,
-                       WAIT_EVENT_LOGICAL_APPLY_SEND_DATA);
-        ...
-        if (startTime == 0)
-            startTime = GetCurrentTimestamp();
-        else if (TimestampDifferenceExceeds(startTime, GetCurrentTimestamp(),
-                                            SHM_SEND_TIMEOUT_MS))
-            return false;                      /* ← 10s 超时，返回 false */
-    }
+		/* Wait before retrying. */
+		rc = WaitLatch(MyLatch,
+					   WL_LATCH_SET | WL_TIMEOUT | WL_EXIT_ON_PM_DEATH,
+					   SHM_SEND_RETRY_INTERVAL_MS,
+					   WAIT_EVENT_LOGICAL_APPLY_SEND_DATA);
+
+		if (rc & WL_LATCH_SET)
+		{
+			ResetLatch(MyLatch);
+			CHECK_FOR_INTERRUPTS();
+		}
+
+		if (startTime == 0)
+			startTime = GetCurrentTimestamp();
+		else if (TimestampDifferenceExceeds(startTime, GetCurrentTimestamp(),
+											SHM_SEND_TIMEOUT_MS))
+			return false;
+	}
 }
 ```
+
+> 10 秒这个数字**硬编码在宏里**，不是 GUC：`SHM_SEND_RETRY_INTERVAL_MS` 在 `src/backend/replication/logical/applyparallelworker.c:1184`，`SHM_SEND_TIMEOUT_MS` 在 `src/backend/replication/logical/applyparallelworker.c:1185`，超时返回 false 的那一行在 `src/backend/replication/logical/applyparallelworker.c:1216`。
 
 `pa_send_data` 返回 false 时，"**事务从今往后落到磁盘文件**"。这是 `pa_switch_to_partial_serialize` 的语义：
 
-源码 `src/backend/replication/logical/applyparallelworker.c:1218`：
+源码 `src/backend/replication/logical/applyparallelworker.c:1227`：
 
 ```c
-// 来源：~/cwork/postgresql/src/backend/replication/logical/applyparallelworker.c:1218
+// src/backend/replication/logical/applyparallelworker.c:1220-1253
+/*
+ * Switch to PARTIAL_SERIALIZE mode for the current transaction -- this means
+ * that the current data and any subsequent data for this transaction will be
+ * serialized to a file. This is done to prevent possible deadlocks with
+ * another parallel apply worker (refer to the comments atop this file).
+ */
+void
 pa_switch_to_partial_serialize(ParallelApplyWorkerInfo *winfo,
-                               bool stream_locked)
+							   bool stream_locked)
 {
-    ereport(LOG,
-            (errmsg("logical replication apply worker will serialize the remaining changes of remote transaction %u to a file",
-                    winfo->shared->xid)));
+	ereport(LOG,
+			(errmsg("logical replication apply worker will serialize the remaining changes of remote transaction %u to a file",
+					winfo->shared->xid)));
 
-    /* The parallel apply worker could be stuck for some reason (say waiting
-       on some lock by other backend), so stop trying to send data directly to
-       it and start serializing data to the file instead. */
-    winfo->serialize_changes = true;                      /* 关键 */
-    stream_start_internal(winfo->shared->xid, true);      /* 打开 .changes 文件 */
-    if (!stream_locked)
-        pa_lock_stream(winfo->shared->xid, AccessExclusiveLock);
-    pa_set_fileset_state(winfo->shared, FS_SERIALIZE_IN_PROGRESS);
+	/*
+	 * The parallel apply worker could be stuck for some reason (say waiting
+	 * on some lock by other backend), so stop trying to send data directly to
+	 * it and start serializing data to the file instead.
+	 */
+	winfo->serialize_changes = true;
+
+	/* Initialize the stream fileset. */
+	stream_start_internal(winfo->shared->xid, true);
+
+	/*
+	 * Acquires the stream lock if not already to make sure that the parallel
+	 * apply worker will wait for the leader to release the stream lock until
+	 * the end of the transaction.
+	 */
+	if (!stream_locked)
+		pa_lock_stream(winfo->shared->xid, AccessExclusiveLock);
+
+	pa_set_fileset_state(winfo->shared, FS_SERIALIZE_IN_PROGRESS);
 }
 ```
+
+> 三个关键动作分别落在：`winfo->serialize_changes = true`（`src/backend/replication/logical/applyparallelworker.c:1239`，这是"partial serialize"标志位）、`stream_start_internal(...)`（`src/backend/replication/logical/applyparallelworker.c:1242`，**打开 `.changes` 文件**）、`pa_set_fileset_state(..., FS_SERIALIZE_IN_PROGRESS)`（`src/backend/replication/logical/applyparallelworker.c:1252`）。
 
 这个函数在 `worker.c` 里被调用了 6 处（每个 streaming 块的入口都做一次判定）：
 
 ```
-~/cwork/postgresql/src/backend/replication/logical/worker.c:615   apply_handle_stream_prepare 前
-~/cwork/postgresql/src/backend/replication/logical/worker.c:1349  during stream_prepare
-~/cwork/postgresql/src/backend/replication/logical/worker.c:1568  during stream_start (repeat segment)
-~/cwork/postgresql/src/backend/replication/logical/worker.c:1682  during stream_stop
-~/cwork/postgresql/src/backend/replication/logical/worker.c:1928  during stream_abort
-~/cwork/postgresql/src/backend/replication/logical/worker.c:2201  during stream_commit
+src/backend/replication/logical/worker.c:614   apply_handle_stream_prepare 前
+src/backend/replication/logical/worker.c:1366  during stream_prepare
+src/backend/replication/logical/worker.c:1585  during stream_start (repeat segment)
+src/backend/replication/logical/worker.c:1699  during stream_stop
+src/backend/replication/logical/worker.c:1945  during stream_abort
+src/backend/replication/logical/worker.c:2218  during stream_commit
 ```
 
 每次 `pa_send_data` 返回 false 一次，本事务**就**开始 partial-serialize。**接下来同一个 `stream_*` 块**全部走 `stream_write_change` 写文件。注意**已经有部分 change 通过 SHM queue 发给并行 worker 了**——这就是 `partial_serialize` 命名的由来。
 
 ### 3.2 `.changes` 文件的格式：每条都是 `[size][action][payload]`
 
-`stream_write_change` 的精确格式 (`worker.c:4391`)：
+`stream_write_change` 的精确格式 (`src/backend/replication/logical/worker.c:4429`)：
 
 ```c
-// 来源：~/cwork/postgresql/src/backend/replication/logical/worker.c:4391
+// src/backend/replication/logical/worker.c:4428-4448
+static void
 stream_write_change(char action, StringInfo s)
 {
-    int     len;
+	int			len;
 
-    Assert(stream_fd != NULL);
+	Assert(stream_fd != NULL);
 
-    /* total on-disk size, including the action type character */
-    len = (s->len - s->cursor) + sizeof(char);
+	/* total on-disk size, including the action type character */
+	len = (s->len - s->cursor) + sizeof(char);
 
-    /* first write the size */
-    BufFileWrite(stream_fd, &len, sizeof(len));
+	/* first write the size */
+	BufFileWrite(stream_fd, &len, sizeof(len));
 
-    /* then the action */
-    BufFileWrite(stream_fd, &action, sizeof(action));
+	/* then the action */
+	BufFileWrite(stream_fd, &action, sizeof(action));
 
-    /* and finally the remaining part of the buffer (after the XID) */
-    len = (s->len - s->cursor);
-    BufFileWrite(stream_fd, &s->data[s->cursor], len);
+	/* and finally the remaining part of the buffer (after the XID) */
+	len = (s->len - s->cursor);
+
+	BufFileWrite(stream_fd, &s->data[s->cursor], len);
 }
 ```
 
 **6 个字节都是固定开销**。每条记录 ≈ `4`（size） + `1`（action） + 实际 payload 字节。如果一个 stream 块里 N 条 SQL 操作，就会写 N 条记录。
 
-文件名：`changes_filename` + `subxact_filename`（`worker.c:4289, ~4280`）：
+文件名：`changes_filename` + `subxact_filename`（`src/backend/replication/logical/worker.c:4328` / `src/backend/replication/logical/worker.c:4321`）：
 
 ```c
-static inline void changes_filename(char *path, Oid subid, TransactionId xid)
+// src/backend/replication/logical/worker.c:4319-4331
+/* format filename for file containing the info about subxacts */
+static inline void
+subxact_filename(char *path, Oid subid, TransactionId xid)
 {
-    snprintf(path, MAXPGPATH, "%u-%u.changes", subid, xid);
+	snprintf(path, MAXPGPATH, "%u-%u.subxacts", subid, xid);
 }
 
-/* subxact_filename 类似：%u-%u.subxacts */
+/* format filename for file containing serialized changes */
+static inline void
+changes_filename(char *path, Oid subid, TransactionId xid)
+{
+	snprintf(path, MAXPGPATH, "%u-%u.changes", subid, xid);
+}
 ```
 
 > 文件结构：`<subscription_oid>-<top_xid>.changes`，事务级。
@@ -432,29 +584,31 @@ static inline void changes_filename(char *path, Oid subid, TransactionId xid)
 
 | 调者 | 触发条件 |
 | --- | --- |
-| `apply_handle_stream_prepare` (`worker.c:1330`) | stream_prepare 完整提交时 |
-| `apply_handle_stream_abort` (`worker.c:1753`) | stream_abort 完成 rollback |
-| `apply_handle_stream_commit` (`worker.c:2182`) | stream_commit 完整 commit 时（LEADER_APPLY 分支） |
-| `pa_free_worker` (`applyparallelworker.c:607`) | parallel worker 退出 |
+| `apply_handle_stream_prepare` (`src/backend/replication/logical/worker.c:1347`) | stream_prepare 完整提交时 |
+| `apply_handle_stream_abort` (`src/backend/replication/logical/worker.c:1770`) | stream_abort 完成 rollback |
+| `apply_handle_stream_commit` (`src/backend/replication/logical/worker.c:2199`) | stream_commit 完整 commit 时（LEADER_APPLY 分支） |
+| `pa_free_worker` (`src/backend/replication/logical/applyparallelworker.c:556`) | parallel worker 退出 |
 
 > **观察**：`stream_stop` 时**不清理**。`<.changes>` 文件在 stream_stop 时**已经写完**，要 commit/abort/prepare 三个位置之一才会被删。
 >
 > 后果：**同事务的 partial-serialize → 完整读 + apply 起来 → cleanup** 这个链条只会被**一次**事务终止事件触发。如果中途发生 apply worker crash，那 .changes 文件会**成为孤儿**。这就是把 apply worker 不间断运行数日会观察到的"垃圾文件"来源。
 
-`stream_cleanup_files` 内（`worker.c:4304`）：
+`stream_cleanup_files` 内（`src/backend/replication/logical/worker.c:4342`）：
 
 ```c
+// src/backend/replication/logical/worker.c:4341-4353
+void
 stream_cleanup_files(Oid subid, TransactionId xid)
 {
-    char path[MAXPGPATH];
+	char		path[MAXPGPATH];
 
-    /* Delete the changes file. */
-    changes_filename(path, subid, xid);
-    BufFileDeleteFileSet(MyLogicalRepWorker->stream_fileset, path, false);
+	/* Delete the changes file. */
+	changes_filename(path, subid, xid);
+	BufFileDeleteFileSet(MyLogicalRepWorker->stream_fileset, path, false);
 
-    /* Delete the subxact file, if it exists. */
-    subxact_filename(path, subid, xid);
-    BufFileDeleteFileSet(MyLogicalRepWorker->stream_fileset, path, true);
+	/* Delete the subxact file, if it exists. */
+	subxact_filename(path, subid, xid);
+	BufFileDeleteFileSet(MyLogicalRepWorker->stream_fileset, path, true);
 }
 ```
 
@@ -478,12 +632,12 @@ PostgreSQL 给出三个观测点，分别观察 publisher 与 subscriber 的 spi
 CREATE VIEW pg_stat_replication_slots AS
     SELECT
             s.slot_name,
-            s.spill_txns,     -- 至少 spill 过一次的 txn 数
-            s.spill_count,    -- 累计 spill 调用次数
-            s.spill_bytes,    -- 累计 spill 字节
-            s.stream_txns,    -- 至少 stream 一次的 txn 数
-            s.stream_count,   -- 累计 stream 段数
-            s.stream_bytes,   -- 累计 stream 字节
+            s.spill_txns,
+            s.spill_count,
+            s.spill_bytes,
+            s.stream_txns,
+            s.stream_count,
+            s.stream_bytes,
             s.total_txns,
             s.total_bytes,
             s.stats_reset
@@ -492,6 +646,8 @@ CREATE VIEW pg_stat_replication_slots AS
     WHERE r.datoid IS NOT NULL; -- excluding physical slots
 ```
 
+> 字段含义：`spill_txns` 是**独立事务数**（至少 spill 过一次的 txn 数），`spill_count` 是**累计 spill 次数**，`spill_bytes` 是累计 spill 字节；`stream_txns` / `stream_count` / `stream_bytes` 是对应的 streaming 侧计数。两组计数在 `src/backend/replication/logical/reorderbuffer.c:4177`（`spillCount` / `spillBytes` 累加）与 `src/backend/replication/logical/reorderbuffer.c:4181`（`spillTxns` 去重累加）更新。
+>
 > 这些计数只统计 **publisher 端**，通过 `LogicalDecodingContext->win->in` walsender 报告上来。**subscriber 端的 partial-serialize 文件不计入**——需要第 4.3 节。
 
 ### 4.2 subscriber：`pg_stat_subscription`（看 spill 在 subscriber 这边的痕迹）
@@ -502,17 +658,17 @@ CREATE VIEW pg_stat_replication_slots AS
 -- 来源：~/cwork/postgresql/src/backend/catalog/system_views.sql:979
 CREATE VIEW pg_stat_subscription AS
     SELECT
-        su.oid AS subid,
-        su.subname,
-        st.worker_type,
-        st.pid,
-        st.leader_pid,           -- parallel apply worker 就有
-        st.relid,                -- tablesync worker 有
-        st.received_lsn,
-        st.last_msg_send_time,
-        st.last_msg_receipt_time,
-        st.latest_end_lsn,
-        st.latest_end_time
+            su.oid AS subid,
+            su.subname,
+            st.worker_type,
+            st.pid,
+            st.leader_pid,
+            st.relid,
+            st.received_lsn,
+            st.last_msg_send_time,
+            st.last_msg_receipt_time,
+            st.latest_end_lsn,
+            st.latest_end_time
     FROM pg_subscription su
             LEFT JOIN pg_stat_get_subscription(NULL) st
                       ON (st.subid = su.oid);
@@ -555,24 +711,26 @@ ORDER BY latest_end_time DESC;
 
 | GUC | 默认 | 影响 | 文件 |
 | --- | --- | --- | --- |
-| `logical_decoding_work_mem` | **64 MB**（PG 15+） | `rb->size >= logical_decoding_work_mem * 1024` 触发 spill/stream 决策 | `backend/utils/misc/guc_tables.c:2604` |
-| `streaming` 选项 | `'on'` | 出版端是否拆 stream 协议；`reorderbuffer.c` 的 `ReorderBufferCanStream` | `include/catalog/pg_subscription.h:165–177` |
-| `max_parallel_apply_workers_per_subscription` | `2` | 最多同时并行 apply 多少个 streaming tx；超出 → leader 自己 apply | `include/replication/logicallauncher.h:17` |
+| `logical_decoding_work_mem` | **64 MB**（PG 15+） | `rb->size >= logical_decoding_work_mem * 1024` 触发 spill/stream 决策 | `src/backend/utils/misc/guc_tables.c:2613` |
+| `streaming` 选项 | `'on'` | 出版端是否拆 stream 协议；`reorderbuffer.c` 的 `ReorderBufferCanStream` | `src/include/catalog/pg_subscription.h:165` |
+| `max_parallel_apply_workers_per_subscription` | `2` | 最多同时并行 apply 多少个 streaming tx；超出 → leader 自己 apply | `src/include/replication/logicallauncher.h:17` |
 | `parallel_leader_participates` | `off` (PG 17+) – 似乎不存在，简单略过 | — | — |
-| `subskiplsn` | `NULL` | 若设置，且 txn 跳过的 WAL 在 sub-xid 内，将阻止 streaming → spill | `subscriptioncmds.c` |
+| `subskiplsn` | `NULL` | 若设置，且 txn 跳过的 WAL 在 sub-xid 内，将阻止 streaming → spill | `src/backend/commands/subscriptioncmds.c:1579` |
+
+`logical_decoding_work_mem` 这个变量本体定义在 `src/backend/replication/logical/reorderbuffer.c:225`，声明在 `src/include/replication/reorderbuffer.h:27`；GUC 表项（默认值 65536 KB = 64 MB）在 `src/backend/utils/misc/guc_tables.c:2613`。`subskiplsn` 落到 catalog 里是在 `src/backend/commands/subscriptioncmds.c:1579`，而真正判它的是 publisher 端的 `SnapBuildXactNeedsSkip`（`src/backend/replication/logical/snapbuild.c:304`）。
 
 源码上的硬数值有两处：
 
 ```c
-// 1. logical_decoding_work_mem → reorderbuffer.c:3905
+// 1. logical_decoding_work_mem → src/backend/replication/logical/reorderbuffer.c:4047
 while (rb->size >= logical_decoding_work_mem * (Size) 1024 || ...)
 
-// 2. pa_send_data 10s 超时 → applyparallelworker.c:1175
+// 2. pa_send_data 10s 超时 → src/backend/replication/logical/applyparallelworker.c:1184
 #define SHM_SEND_RETRY_INTERVAL_MS 1000
 #define SHM_SEND_TIMEOUT_MS   (10000 - SHM_SEND_RETRY_INTERVAL_MS)
 ```
 
-后者写在 `applyparallelworker.c:1175` 的那个 10000ms 是**硬编码**，**不在 GUC**。改它需要修源码 + 重新部署。
+后者写在 `src/backend/replication/logical/applyparallelworker.c:1184` 的那个 10000ms 是**硬编码**，**不在 GUC**。改它需要修源码 + 重新部署。
 
 ```mermaid
 flowchart LR
@@ -637,22 +795,41 @@ flowchart LR
 
 ### 6.3 致命巧合：10s 硬超时 + 高并发 OLTP
 
-把 `pa_send_data` 的设计放回源码：
+把 `pa_send_data` 的设计放回源码（超时判定在 `src/backend/replication/logical/applyparallelworker.c:1214`，`shm_mq_send` 在 `src/backend/replication/logical/applyparallelworker.c:1189`）：
 
 ```c
-// 来源：~/cwork/postgresql/src/backend/replication/logical/applyparallelworker.c:1153-1198
-pa_send_data(...)
-{
-    for (;;)
-    {
-        result = shm_mq_send(...);
-        if (result == SHM_MQ_SUCCESS) return true;
-        ...
-        if (TimestampDifferenceExceeds(startTime, GetCurrentTimestamp(),
-                                        SHM_SEND_TIMEOUT_MS))
-            return false;
-    }
-}
+// src/backend/replication/logical/applyparallelworker.c:1187-1217
+	for (;;)
+	{
+		result = shm_mq_send(winfo->mq_handle, nbytes, data, true, true);
+
+		if (result == SHM_MQ_SUCCESS)
+			return true;
+		else if (result == SHM_MQ_DETACHED)
+			ereport(ERROR,
+					(errcode(ERRCODE_OBJECT_NOT_IN_PREREQUISITE_STATE),
+					 errmsg("could not send data to shared-memory queue")));
+
+		Assert(result == SHM_MQ_WOULD_BLOCK);
+
+		/* Wait before retrying. */
+		rc = WaitLatch(MyLatch,
+					   WL_LATCH_SET | WL_TIMEOUT | WL_EXIT_ON_PM_DEATH,
+					   SHM_SEND_RETRY_INTERVAL_MS,
+					   WAIT_EVENT_LOGICAL_APPLY_SEND_DATA);
+
+		if (rc & WL_LATCH_SET)
+		{
+			ResetLatch(MyLatch);
+			CHECK_FOR_INTERRUPTS();
+		}
+
+		if (startTime == 0)
+			startTime = GetCurrentTimestamp();
+		else if (TimestampDifferenceExceeds(startTime, GetCurrentTimestamp(),
+											SHM_SEND_TIMEOUT_MS))
+			return false;
+	}
 ```
 
 `pa_send_data` 在 SHM queue 满、`shm_mq_send` 返回 `SHM_MQ_WOULD_BLOCK` 时等待。但**它只是等待**——它**不知道** parallel worker **为什么**满——可能是：
@@ -912,22 +1089,30 @@ flowchart TB
 
 ## 十二、参考资料
 
-- PostgreSQL 18 dev 源码：`~/cwork/postgresql/src/`
-  - `backend/replication/logical/reorderbuffer.c:3905` (CheckMemoryLimit 入口)
-  - `backend/replication/logical/reorderbuffer.c:4273` (`ReorderBufferCanStream`)
-  - `backend/replication/logical/reorderbuffer.c:4889` (spill 文件路径生成)
-  - `backend/replication/logical/reorderbuffer.c:4907` (`StartupReorderBuffer`)
-  - `backend/replication/logical/worker.c:4437` (`set_stream_options`)
-  - `backend/replication/logical/worker.c:4391` (`stream_write_change`, spill 格式)
-  - `backend/replication/logical/worker.c:4289` (`changes_filename`)
-  - `backend/replication/logical/worker.c:4304` (`stream_cleanup_files`)
-  - `backend/replication/logical/applyparallelworker.c:1153` (`pa_send_data`, 10s 硬超时)
-  - `backend/replication/logical/applyparallelworker.c:1218` (`pa_switch_to_partial_serialize`)
-  - `backend/utils/misc/guc_tables.c:2604` (`logical_decoding_work_mem` 定义)
-  - `backend/catalog/system_views.sql:906 / 979 / 1045`（三种观测视图）
-  - `include/catalog/pg_subscription.h:165–177`（`LOGICALREP_STREAM_*` 三档）
-  - `include/replication/logicalproto.h:42`（`LOGICALREP_PROTO_STREAM_PARALLEL_VERSION_NUM`）
-  - `include/replication/logicallauncher.h:17`（`max_parallel_apply_workers_per_subscription` 声明）
+- PostgreSQL 18.7（REL_18_7）源码：`~/cwork/postgres/src/`
+  - `src/backend/replication/logical/reorderbuffer.c:4025` (`ReorderBufferCheckMemoryLimit`)
+  - `src/backend/replication/logical/reorderbuffer.c:4047` (内存阈值判定 `rb->size >= logical_decoding_work_mem * 1024`)
+  - `src/backend/replication/logical/reorderbuffer.c:4067` / `:4086` (stream 分支 / spill 分支调用点)
+  - `src/backend/replication/logical/reorderbuffer.c:4105` (`ReorderBufferSerializeTXN` 写文件)
+  - `src/backend/replication/logical/reorderbuffer.c:4415` (`ReorderBufferCanStream`)
+  - `src/backend/replication/logical/reorderbuffer.c:4424` (`ReorderBufferCanStartStreaming`)
+  - `src/backend/replication/logical/reorderbuffer.c:4962` (`ReorderBufferRestoreCleanup`，commit 时 unlink `.spill`)
+  - `src/backend/replication/logical/reorderbuffer.c:4992` (`ReorderBufferCleanupSerializedTXNs`，slot 启动删 spill)
+  - `src/backend/replication/logical/reorderbuffer.c:5031` (spill 文件路径生成)
+  - `src/backend/replication/logical/reorderbuffer.c:5049` (`StartupReorderBuffer`)
+  - `src/backend/replication/logical/worker.c:4342` (`stream_cleanup_files`)
+  - `src/backend/replication/logical/worker.c:4321` (`subxact_filename`)
+  - `src/backend/replication/logical/worker.c:4328` (`changes_filename`)
+  - `src/backend/replication/logical/worker.c:4429` (`stream_write_change`, spill 格式)
+  - `src/backend/replication/logical/worker.c:4475` (`set_stream_options`)
+  - `src/backend/replication/logical/applyparallelworker.c:1162` (`pa_send_data`, 10s 硬超时)
+  - `src/backend/replication/logical/applyparallelworker.c:1227` (`pa_switch_to_partial_serialize`)
+  - `src/backend/utils/misc/guc_tables.c:2613` (`logical_decoding_work_mem` 定义)
+  - `src/backend/catalog/system_views.sql:979 / 1045`（`pg_stat_subscription` / `pg_stat_replication_slots`）
+  - `src/backend/catalog/system_views.sql:1384`（`pg_stat_subscription_stats`）
+  - `src/include/catalog/pg_subscription.h:165`（`LOGICALREP_STREAM_*` 三档）
+  - `src/include/replication/logicalproto.h:44`（`LOGICALREP_PROTO_STREAM_PARALLEL_VERSION_NUM`）
+  - `src/include/replication/logicallauncher.h:17`（`max_parallel_apply_workers_per_subscription` 声明）
 
 - 同系列前文：
   - [PostgreSQL 逻辑复制表的生命周期：从 `pg_replication_slots` 到 `pg_subscription_rel` 的全景图](../../L08-catalog/postgresql-logical-replication-tables-lifecycle/index.html)

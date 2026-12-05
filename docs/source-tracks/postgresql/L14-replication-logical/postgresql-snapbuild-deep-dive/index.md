@@ -20,7 +20,7 @@ description: "逻辑解码的核心矛盾:我们要在 WAL 记录中\"还原\"�
 
 # PostgreSQL snapbuild.c 深度解析:逻辑复制"目录快照"子系统全栈拆解
 
-> 配套源码:`~/cwork/postgresql/src/backend/replication/logical/snapbuild.c`(PG 18 主干,2076 行)
+> 配套源码:`~/cwork/postgresql/src/backend/replication/logical/snapbuild.c`(REL_18_7,2116 行)
 >
 > 读完本文你会理解:
 > 1. **为什么逻辑复制需要独立的"目录快照"机制** —— 不能用普通 MVCC 快照
@@ -62,7 +62,7 @@ description: "逻辑解码的核心矛盾:我们要在 WAL 记录中\"还原\"�
 | **xip 语义** | `xip` = 正在运行的事务 | `xip` = **已提交且修改了 catalog** 的事务 |
 | **subxip 跟踪** | 需要 suboverflow 防护 | 因为只看"已提交",**不关心子事务 overflow** |
 
-snapbuild.c 的设计哲学(见文件顶部 25-50 行):
+snapbuild.c 的设计哲学(见文件顶部 `src/backend/replication/logical/snapbuild.c:29` 起的注释):
 
 > 复用 Hot Standby 的基础设施,但**只对 catalog 表**做可见性判断;**通过 replication slot 防止 catalog 行被 vacuum 删掉**;**只跟踪"已提交且改了 catalog"的事务**(而不是普通快照的"正在运行")。
 
@@ -96,7 +96,7 @@ flowchart TB
 
 ## 二、核心数据结构 `SnapBuild` / `SnapBuildOnDisk`
 
-> 完整定义见 `src/include/replication/snapbuild_internal.h:35-170`
+> 完整定义见 `src/include/replication/snapbuild_internal.h:26-158`
 
 ### 2.1 `SnapBuild`(运行期状态)
 
@@ -162,14 +162,20 @@ snapbuild 的快照和普通 MVCC 快照**反着**:
 - snapbuild: `xip` = "已提交且改 catalog",可见 = `xid < xmin OR xid IN xip`
 
 ```c
-/* 见 snapbuild.c:399-405 */
-snapshot->xmin = builder->xmin;
-snapshot->xmax = builder->xmax;
-snapshot->xip = (TransactionId *) ((char *) snapshot + sizeof(SnapshotData));
-snapshot->xcnt = builder->committed.xcnt;
-memcpy(snapshot->xip, builder->committed.xip,
-       builder->committed.xcnt * sizeof(TransactionId));
-qsort(snapshot->xip, snapshot->xcnt, sizeof(TransactionId), xidComparator);
+// src/backend/replication/logical/snapbuild.c:405-417
+	snapshot->xmin = builder->xmin;
+	snapshot->xmax = builder->xmax;
+
+	/* store all transactions to be treated as committed by this snapshot */
+	snapshot->xip =
+		(TransactionId *) ((char *) snapshot + sizeof(SnapshotData));
+	snapshot->xcnt = builder->committed.xcnt;
+	memcpy(snapshot->xip,
+		   builder->committed.xip,
+		   builder->committed.xcnt * sizeof(TransactionId));
+
+	/* sort so we can bsearch() */
+	qsort(snapshot->xip, snapshot->xcnt, sizeof(TransactionId), xidComparator);
 ```
 
 ### 2.3 `catchange` 子结构:仅在恢复时用
@@ -181,7 +187,7 @@ qsort(snapshot->xip, snapshot->xcnt, sizeof(TransactionId), xidComparator);
 为了在 **slot 重启 / 系统重启** 后能从磁盘恢复,`SnapBuild` 的状态需要持久化:
 
 ```c
-/* 见 snapbuild.c:1467-1469 */
+// src/backend/replication/logical/snapbuild.c:1514-1515
 #define SNAPBUILD_MAGIC 0x51A1E001
 #define SNAPBUILD_VERSION 6
 ```
@@ -215,13 +221,36 @@ qsort(snapshot->xip, snapshot->xcnt, sizeof(TransactionId), xidComparator);
 ### 2.5 状态机:`SnapBuildState` 枚举
 
 ```c
-/* 见 src/include/replication/snapbuild.h:23-49 */
+// src/include/replication/snapbuild.h:22-51
 typedef enum
 {
-    SNAPBUILD_START = -1,            /* 初始:什么都不能做 */
-    SNAPBUILD_BUILDING_SNAPSHOT = 0, /* 收集已提交 tx,构造初始快照 */
-    SNAPBUILD_FULL_SNAPSHOT = 1,     /* 有完整快照,新 tx 可解码 */
-    SNAPBUILD_CONSISTENT = 2,        /* 完全一致:老 tx 也都结束 */
+	/*
+	 * Initial state, we can't do much yet.
+	 */
+	SNAPBUILD_START = -1,
+
+	/*
+	 * Collecting committed transactions, to build the initial catalog
+	 * snapshot.
+	 */
+	SNAPBUILD_BUILDING_SNAPSHOT = 0,
+
+	/*
+	 * We have collected enough information to decode tuples in transactions
+	 * that started after this.
+	 *
+	 * Once we reached this we start to collect changes. We cannot apply them
+	 * yet, because they might be based on transactions that were still
+	 * running when FULL_SNAPSHOT was reached.
+	 */
+	SNAPBUILD_FULL_SNAPSHOT = 1,
+
+	/*
+	 * Found a point after SNAPBUILD_FULL_SNAPSHOT where all transactions that
+	 * were running at that point finished. Till we reach that we hold off
+	 * calling any commit callbacks.
+	 */
+	SNAPBUILD_CONSISTENT = 2,
 } SnapBuildState;
 ```
 
@@ -252,7 +281,7 @@ stateDiagram-v2
     CONSISTENT --> START: 重启 / slot 重建<br/>(不在代码里,用户层面)
 ```
 
-### 3.2 文字描述(对应 snapbuild.c:55-94 的图)
+### 3.2 文字描述(对应 snapbuild.c:66-96 的图)
 
 ```
    +-----------------+
@@ -295,9 +324,9 @@ stateDiagram-v2
 
 | 文件 | 行数 | 作用 |
 |------|------|------|
-| `src/backend/replication/logical/snapbuild.c` | 2076 | 主实现 |
-| `src/include/replication/snapbuild.h` | 80 | 对外 API 声明 |
-| `src/include/replication/snapbuild_internal.h` | 174 | 内部结构 + 序列化 API |
+| `src/backend/replication/logical/snapbuild.c` | 2116 | 主实现 |
+| `src/include/replication/snapbuild.h` | 101 | 对外 API 声明 |
+| `src/include/replication/snapbuild_internal.h` | 199 | 内部结构 + 序列化 API |
 
 **模块依赖**:
 
@@ -330,7 +359,7 @@ flowchart LR
 
 ## 五、生命周期管理(5 个函数)
 
-### 5.1 `AllocateSnapshotBuilder`(snapbuild.c:185)
+### 5.1 `AllocateSnapshotBuilder`(src/backend/replication/logical/snapbuild.c:185)
 
 **作用**:创建一个新的 `SnapBuild` 上下文,初始化所有子结构。
 
@@ -352,7 +381,7 @@ SnapBuild *AllocateSnapshotBuilder(ReorderBuffer *reorder,
 | `in_slot_creation` | 是否还在 slot 创建阶段(影响是否尝试恢复) |
 | `two_phase_at` | 两阶段解码启用点 |
 
-**关键流程**(snapbuild.c:199-220):
+**关键流程**(snapbuild.c:196-224):
 
 ```mermaid
 flowchart TD
@@ -373,7 +402,7 @@ flowchart TD
 
 **`includes_all_transactions = true`** 的含义:在到达 CONSISTENT 之前,我们跟踪"所有"提交(为了能导出快照)。一旦放过一个不需要跟踪的提交,这个 flag 就变 false,**之后不能 export snapshot 了**。
 
-### 5.2 `FreeSnapshotBuilder`(snapbuild.c:233)
+### 5.2 `FreeSnapshotBuilder`(src/backend/replication/logical/snapbuild.c:233)
 
 **作用**:释放 `SnapBuild` 及其私有内存池。
 
@@ -381,11 +410,11 @@ flowchart TD
 void FreeSnapshotBuilder(SnapBuild *builder);
 ```
 
-**关键细节**(snapbuild.c:237-247):
+**关键细节**(snapbuild.c:237-245):
 - **先释放 snapshot**:调 `SnapBuildSnapDecRefcount` 触发 `SnapBuildFreeSnapshot`(含 `Assert(!snap->copied)`、`Assert(snap->active_count == 0)`、`Assert(snap->regd_count == 0)` 等不变性)
 - **再删 context**:`MemoryContextDelete(context)` 会批量释放 builder 内部所有指针(包括 `committed.xip`、`catchange.xip`)
 
-### 5.3 `SnapBuildCurrentState`(snapbuild.c:277)
+### 5.3 `SnapBuildCurrentState`(src/backend/replication/logical/snapbuild.c:277)
 
 ```c
 SnapBuildState SnapBuildCurrentState(SnapBuild *builder);
@@ -393,7 +422,7 @@ SnapBuildState SnapBuildCurrentState(SnapBuild *builder);
 
 **作用**:单行返回 `builder->state`。**外部代码靠这个判断是否可以分发快照**(state >= SNAPBUILD_FULL_SNAPSHOT 才可)。
 
-### 5.4 `SnapBuildGetTwoPhaseAt` / `SnapBuildSetTwoPhaseAt`(snapbuild.c:286-301)
+### 5.4 `SnapBuildGetTwoPhaseAt` / `SnapBuildSetTwoPhaseAt`(src/backend/replication/logical/snapbuild.c:286 / src/backend/replication/logical/snapbuild.c:295)
 
 **作用**:2PC(two-phase commit)解码启用点的 getter/setter。
 
@@ -401,7 +430,7 @@ SnapBuildState SnapBuildCurrentState(SnapBuild *builder);
 - 若 LSN < `two_phase_at`:不发送 prepared 事务
 - 若 LSN >= `two_phase_at`:完整发送 prepared + commit prepared
 
-### 5.5 `SnapBuildXactNeedsSkip`(snapbuild.c:304)
+### 5.5 `SnapBuildXactNeedsSkip`(src/backend/replication/logical/snapbuild.c:304)
 
 ```c
 bool SnapBuildXactNeedsSkip(SnapBuild *builder, XLogRecPtr ptr);
@@ -409,18 +438,18 @@ bool SnapBuildXactNeedsSkip(SnapBuild *builder, XLogRecPtr ptr);
 
 **作用**:判断给定 LSN 处的事务是否需要被跳过(因为它早于 `start_decoding_at`)。
 
-**实现**(snapbuild.c:309):
+**实现**(snapbuild.c:306):
 ```c
 return ptr < builder->start_decoding_at;
 ```
 
-**调用场景**:reorder buffer 主循环在 `ReorderBufferProcessXactData` 里对每条事务的结束 LSN 调一次,决定是否 decode。
+**调用场景**:reorder buffer 主循环在 `ReorderBufferProcessTXN` 里对每条事务的结束 LSN 调一次,决定是否 decode。
 
 ---
 
 ## 六、快照的构建与发布(6 个函数)
 
-### 6.1 `SnapBuildBuildSnapshot`(snapbuild.c:360)
+### 6.1 `SnapBuildBuildSnapshot`(src/backend/replication/logical/snapbuild.c:366)
 
 **作用**:**核心**。从 `builder` 当前的 `committed.xip` 构造一个 `SnapshotData`。
 
@@ -430,7 +459,7 @@ static Snapshot SnapBuildBuildSnapshot(SnapBuild *builder);
 
 **前提**:`builder->state >= SNAPBUILD_FULL_SNAPSHOT`(否则快照无效)。
 
-**完整流程**(snapbuild.c:360-438):
+**完整流程**(snapbuild.c:366-436):
 
 ```mermaid
 flowchart TD
@@ -460,7 +489,7 @@ flowchart TD
 - `SnapBuildCommitTxn`(commit 后重新构建)
 - `SnapBuildRestore`(恢复后重新构建)
 
-### 6.2 `SnapBuildInitialSnapshot`(snapbuild.c:440)
+### 6.2 `SnapBuildInitialSnapshot`(src/backend/replication/logical/snapbuild.c:446)
 
 **作用**:**导出场景**。把 builder 持有的"反向 MVCC 快照"转换为"正向 MVCC 快照"。
 
@@ -468,7 +497,7 @@ flowchart TD
 Snapshot SnapBuildInitialSnapshot(SnapBuild *builder);
 ```
 
-**关键不变量**(`Assert` 在 snapbuild.c:446-462):
+**关键不变量**(`Assert` 在 `src/backend/replication/logical/snapbuild.c:454`):
 - 必须在 `XACT_REPEATABLE_READ` 隔离级
 - `builder->building_full_snapshot` 必须为 true
 - 状态必须 = `SNAPBUILD_CONSISTENT`
@@ -515,7 +544,7 @@ flowchart TD
 
 **为什么这么慢**? 因为要遍历每一个 xid。在 xid 空间很大时很费时。
 
-### 6.3 `SnapBuildExportSnapshot`(snapbuild.c:539)
+### 6.3 `SnapBuildExportSnapshot`(src/backend/replication/logical/snapbuild.c:579)
 
 **作用**:把快照**导出**为名称,供 `SET TRANSACTION SNAPSHOT 'xxx'` 引用。
 
@@ -552,13 +581,13 @@ sequenceDiagram
 - **`SavedResourceOwnerDuringExport`**:导出时要开新事务,会覆盖 `CurrentResourceOwner`,所以要先保存
 - **必须 `REPEATABLE READ + READ ONLY`**:确保 import 端能在同一 xmin 下读一致视图
 
-### 6.4 `SnapBuildClearExportedSnapshot`(snapbuild.c:600) / `SnapBuildResetExportedSnapshotState`(snapbuild.c:627)
+### 6.4 `SnapBuildClearExportedSnapshot`(src/backend/replication/logical/snapbuild.c:640) / `SnapBuildResetExportedSnapshotState`(src/backend/replication/logical/snapbuild.c:667)
 
 **前者**:事务 abort 时清掉导出状态,恢复 `CurrentResourceOwner`。
 
 **后者**:整个 session 失败 / 异常退出时重置(`SavedResourceOwnerDuringExport = NULL`, `ExportInProgress = false`)。
 
-### 6.5 `SnapBuildGetOrBuildSnapshot`(snapbuild.c:579)
+### 6.5 `SnapBuildGetOrBuildSnapshot`(src/backend/replication/logical/snapbuild.c:619)
 
 ```c
 Snapshot SnapBuildGetOrBuildSnapshot(SnapBuild *builder);
@@ -570,7 +599,7 @@ Snapshot SnapBuildGetOrBuildSnapshot(SnapBuild *builder);
 
 **Assert**:`builder->state == SNAPBUILD_CONSISTENT` —— 不在 CONSISTENT 状态不应该被调用(否则会构造出错误快照)。
 
-### 6.6 `SnapBuildSnapIncRefcount` / `SnapBuildSnapDecRefcount`(snapbuild.c:316 / 328)
+### 6.6 `SnapBuildSnapIncRefcount` / `SnapBuildSnapDecRefcount`(src/backend/replication/logical/snapbuild.c:316 / src/backend/replication/logical/snapbuild.c:328)
 
 **作用**:快照引用计数管理(snapbuild 私有)。
 
@@ -588,7 +617,7 @@ Snapshot SnapBuildGetOrBuildSnapshot(SnapBuild *builder);
 
 ## 七、commit / change / cid 处理(4 个函数)
 
-### 7.1 `SnapBuildProcessChange`(snapbuild.c:639)
+### 7.1 `SnapBuildProcessChange`(src/backend/replication/logical/snapbuild.c:679)
 
 **作用**:处理单条 heap 变更,根据当前 builder 状态决定是否记录。
 
@@ -598,7 +627,7 @@ bool SnapBuildProcessChange(SnapBuild *builder, TransactionId xid, XLogRecPtr ls
 
 **返回值**:`true` = 这条 change 应该被保留;`false` = 应该丢弃。
 
-**完整流程**(snapbuild.c:643-687):
+**完整流程**(snapbuild.c:679-721):
 
 ```mermaid
 flowchart TD
@@ -627,7 +656,7 @@ flowchart TD
 
 **为什么要 IncRefcount 两次**? 一次给 builder 自己,一次给 reorder buffer 里的 xid。两个消费者各持一份。
 
-### 7.2 `SnapBuildProcessNewCid`(snapbuild.c:689)
+### 7.2 `SnapBuildProcessNewCid`(src/backend/replication/logical/snapbuild.c:729)
 
 **作用**:处理 `XLOG_HEAP2_NEW_CID` 记录,把 catalog 改动的 cmin/cmax/combocid 信息存入 reorder buffer。
 
@@ -636,7 +665,7 @@ void SnapBuildProcessNewCid(SnapBuild *builder, TransactionId xid,
                              XLogRecPtr lsn, xl_heap_new_cid *xlrec);
 ```
 
-**完整流程**(snapbuild.c:691-728):
+**完整流程**(snapbuild.c:729-760):
 
 ```mermaid
 flowchart TD
@@ -666,7 +695,7 @@ flowchart TD
 
 **`cid + 1` 的含义**:`cid` 是"刚分配的命令 id",下一个命令用 `cid+1`。
 
-### 7.3 `SnapBuildCommitTxn`(snapbuild.c:940)
+### 7.3 `SnapBuildCommitTxn`(src/backend/replication/logical/snapbuild.c:980)
 
 **作用**:**最重要**的事务提交处理。判断事务是否改了 catalog,以及是否需要更新 builder。
 
@@ -675,7 +704,7 @@ void SnapBuildCommitTxn(SnapBuild *builder, XLogRecPtr lsn, TransactionId xid,
                          int nsubxacts, TransactionId *subxacts, uint32 xinfo);
 ```
 
-**完整流程**(snapbuild.c:940-1100):
+**完整流程**(snapbuild.c:980-1139):
 
 ```mermaid
 flowchart TD
@@ -727,7 +756,7 @@ flowchart TD
     style A fill:#dcfce7,stroke:#15803d,color:#000
 ```
 
-**5 个 bool 变量的语义**(snapbuild.c:949-955):
+**5 个 bool 变量的语义**(snapbuild.c:985-989):
 
 | 变量 | 含义 |
 |------|------|
@@ -752,7 +781,7 @@ if (needs_timetravel && xmax >= builder->xmax)
 - 重新构建
 - 分发给所有 in-progress 事务
 
-### 7.4 `SnapBuildXidHasCatalogChanges`(snapbuild.c:1106)
+### 7.4 `SnapBuildXidHasCatalogChanges`(src/backend/replication/logical/snapbuild.c:1146)
 
 ```c
 static inline bool SnapBuildXidHasCatalogChanges(SnapBuild *builder, TransactionId xid, uint32 xinfo);
@@ -760,14 +789,14 @@ static inline bool SnapBuildXidHasCatalogChanges(SnapBuild *builder, Transaction
 
 **作用**:`SnapBuildCommitTxn` 的辅助判断。
 
-**判断逻辑**(snapbuild.c:1108-1124):
+**判断逻辑**(snapbuild.c:1149-1162):
 1. **先查 reorder buffer**:`ReorderBufferXidHasCatalogChanges`(看是否有 `XLOG_HEAP2_NEW_CID` 记录)
 2. **次查 xinfo**:`XACT_XINFO_HAS_INVALS` 位(commit 记录里有 invalidation 消息)
 3. **最后查 catchange**:`bsearch` 在 `catchange.xip` 里找(从磁盘恢复时用)
 
 三步依次 fallback,任一为真就认为改过 catalog。
 
-### 7.5 `SnapBuildDistributeSnapshotAndInval`(snapbuild.c:731)
+### 7.5 `SnapBuildDistributeSnapshotAndInval`(src/backend/replication/logical/snapbuild.c:771)
 
 **作用**:把新快照 + invalidation 消息分发给所有 in-progress 事务(在 commit 后)。
 
@@ -803,7 +832,7 @@ flowchart TD
 
 ## 八、xl_running_xacts 推进与状态机驱动(3 个函数)
 
-### 8.1 `SnapBuildProcessRunningXacts`(snapbuild.c:1136)
+### 8.1 `SnapBuildProcessRunningXacts`(src/backend/replication/logical/snapbuild.c:1176)
 
 **作用**:**状态机的总驱动器**。每条 `xl_running_xacts` 记录都触发一次。
 
@@ -849,13 +878,13 @@ flowchart TD
 3. **slot 的 catalog 保护**:`LogicalIncreaseXminForSlot` 通知 slot,xmin 已经推进 → vacuum 可以回收 catalog 行
 4. **重启点**:取最早 in-progress 事务的 `restart_decoding_lsn` 作为下次重启时的起点
 
-**`xmax` 不在这里推进**!因为 `xmax` 只在 `SnapBuildCommitTxn` 里推进(只关心 catalog 改动的事务)。这意味着 **`xmax` 可能 < `xmin`**,这是合法状态(见 snapbuild.c:1170-1177 的注释)。
+**`xmax` 不在这里推进**!因为 `xmax` 只在 `SnapBuildCommitTxn` 里推进(只关心 catalog 改动的事务)。这意味着 **`xmax` 可能 < `xmin`**,这是合法状态(见 `src/backend/replication/logical/snapbuild.c:1202` 的注释)。
 
-### 8.2 `SnapBuildFindSnapshot`(snapbuild.c:1238)
+### 8.2 `SnapBuildFindSnapshot`(src/backend/replication/logical/snapbuild.c:1278)
 
 **作用**:**核心状态转换**。看完一条 `xl_running_xacts`,决定如何推进。
 
-**4 种路径**(snapbuild.c:1238-1430):
+**4 种路径**(snapbuild.c:1278-1461):
 
 ```mermaid
 flowchart TD
@@ -904,7 +933,7 @@ flowchart TD
 
 **`SnapBuildWaitSnapshot` 作用**:遍历 `running->xids[]`,对所有 < cutoff 的 xid 调 `XactLockTableWait`(等它们结束)。这**不强制要求**,但**触发 `LogStandbySnapshot` 让新 running_xacts 尽快生成**(避免在 bgwriter/checkpointer 之前卡太久)。
 
-### 8.3 `SnapBuildWaitSnapshot`(snapbuild.c:1435)
+### 8.3 `SnapBuildWaitSnapshot`(src/backend/replication/logical/snapbuild.c:1475)
 
 ```c
 static void SnapBuildWaitSnapshot(xl_running_xacts *running, TransactionId cutoff);
@@ -918,7 +947,7 @@ static void SnapBuildWaitSnapshot(xl_running_xacts *running, TransactionId cutof
 
 ## 九、快照序列化与恢复(5 个函数)
 
-### 9.1 `SnapBuildSerializationPoint`(snapbuild.c:1484)
+### 9.1 `SnapBuildSerializationPoint`(src/backend/replication/logical/snapbuild.c:1524)
 
 **作用**:公共 API,根据状态决定是 serialize 还是 restore。
 
@@ -936,11 +965,11 @@ else
 
 **调用场景**:`LogicalConfirmReceivedLocation` 在确认下游 LSN 后调一次。
 
-### 9.2 `SnapBuildSerialize`(snapbuild.c:1497)
+### 9.2 `SnapBuildSerialize`(src/backend/replication/logical/snapbuild.c:1537)
 
 **作用**:把 builder 当前状态写到 `%X-%X.snap` 文件。
 
-**完整流程**(snapbuild.c:1497-1740):
+**完整流程**(snapbuild.c:1537-1772):
 
 ```mermaid
 flowchart TD
@@ -984,11 +1013,11 @@ flowchart TD
 - **NULL 化内存指针**:`context`/`snapshot`/`reorder` 内存地址写到磁盘无用,留 NULL 避免反序列化时误用
 - **性能**:`pgstat_report_wait_start(WAIT_EVENT_SNAPBUILD_WRITE/SYNC)` 让用户能监控延迟
 
-### 9.3 `SnapBuildRestoreSnapshot`(snapbuild.c:1742)
+### 9.3 `SnapBuildRestoreSnapshot`(src/backend/replication/logical/snapbuild.c:1782)
 
 **作用**:从磁盘 `.snap` 文件读出 `SnapBuildOnDisk`,验证魔数 / 版本 / checksum。
 
-**流程**(snapbuild.c:1742-1839):
+**流程**(snapbuild.c:1782-1874):
 
 ```mermaid
 flowchart TD
@@ -1029,11 +1058,11 @@ flowchart TD
 1. magic / version 必须匹配
 2. 整个文件计算 CRC32C,与磁盘存的比较
 
-### 9.4 `SnapBuildRestore`(snapbuild.c:1841)
+### 9.4 `SnapBuildRestore`(src/backend/replication/logical/snapbuild.c:1881)
 
 **作用**:把磁盘文件恢复成 builder 状态。
 
-**流程**(snapbuild.c:1841-1931):
+**流程**(snapbuild.c:1881-1967):
 
 ```mermaid
 flowchart TD
@@ -1072,7 +1101,7 @@ flowchart TD
 - **只接受 CONSISTENT 快照**:避免复杂的"哪个快照更先进"判断
 - **替换 committed.xip 时 pfree 旧数组**:但磁盘的 ondisk 数组"接管"(转移所有权)
 
-### 9.5 `SnapBuildRestoreContents`(snapbuild.c:1933)
+### 9.5 `SnapBuildRestoreContents`(src/backend/replication/logical/snapbuild.c:1973)
 
 ```c
 static void SnapBuildRestoreContents(int fd, void *dest, Size size, const char *path);
@@ -1084,11 +1113,11 @@ static void SnapBuildRestoreContents(int fd, void *dest, Size size, const char *
 
 ## 十、Checkpoint 与清理(2 个函数)
 
-### 10.1 `CheckPointSnapBuild`(snapbuild.c:1970)
+### 10.1 `CheckPointSnapBuild`(src/backend/replication/logical/snapbuild.c:2010)
 
 **作用**:checkpoint 时清理不需要的 `.snap` 文件。
 
-**完整流程**(snapbuild.c:1970-2056):
+**完整流程**(snapbuild.c:2010-2092):
 
 ```mermaid
 flowchart TD
@@ -1128,7 +1157,7 @@ flowchart TD
 
 **为什么 checkpoint 触发**? 因为这是 PG 标准的"周期性维护点",执行不阻塞核心路径(只遍历 + unlink)。
 
-### 10.2 `SnapBuildSnapshotExists`(snapbuild.c:2058)
+### 10.2 `SnapBuildSnapshotExists`(src/backend/replication/logical/snapbuild.c:2098)
 
 ```c
 bool SnapBuildSnapshotExists(XLogRecPtr lsn);
@@ -1253,7 +1282,7 @@ sequenceDiagram
     SB->>SB: SnapBuildFindSnapshot<br/>(b 路径被 in_slot_creation 屏蔽,<br/>直接走 c-1)
 ```
 
-**注意**:`in_slot_creation=true` 时 **不会**尝试从磁盘恢复(snapbuild.c:1300 的 `else if` 条件),因为创建 slot 时还没决定解码起点。
+**注意**:`in_slot_creation=true` 时 **不会**尝试从磁盘恢复(snapbuild.c:1364 的 `else if` 条件),因为创建 slot 时还没决定解码起点。
 
 ### 12.2 场景 2:catalog 改动事务的并发可见性
 
@@ -1358,41 +1387,41 @@ sequenceDiagram
 | `SnapBuildXactNeedsSkip` | snapbuild.c:304 | 判断事务 LSN 是否早于 start_decoding_at |
 | `SnapBuildSnapIncRefcount` | snapbuild.c:316 | 快照引用 +1 |
 | `SnapBuildSnapDecRefcount` | snapbuild.c:328 | 快照引用 -1,降到 0 时释放 |
-| `SnapBuildBuildSnapshot` | snapbuild.c:360 | 从 committed.xip 构造 SNAPSHOT_HISTORIC_MVCC |
-| `SnapBuildInitialSnapshot` | snapbuild.c:440 | 把 HISTORIC 转为普通 MVCC(导出) |
-| `SnapBuildExportSnapshot` | snapbuild.c:539 | 开新事务,导出快照名 |
-| `SnapBuildGetOrBuildSnapshot` | snapbuild.c:579 | 取或建快照(分发) |
-| `SnapBuildClearExportedSnapshot` | snapbuild.c:600 | abort 导出事务,恢复 resource owner |
-| `SnapBuildResetExportedSnapshotState` | snapbuild.c:627 | session 失败时重置导出状态 |
-| `SnapBuildProcessChange` | snapbuild.c:639 | 处理单条 heap 变更,分发 snapshot |
-| `SnapBuildProcessNewCid` | snapbuild.c:689 | 处理 NEW_CID 记录,入 reorder buffer |
-| `SnapBuildDistributeSnapshotAndInval` | snapbuild.c:731 | 把新 snapshot 分发给 in-progress 事务 |
-| `SnapBuildAddCommittedTxn` | snapbuild.c:829 | 加一个 xid 到 committed.xip(翻倍扩容) |
-| `SnapBuildPurgeOlderTxn` | snapbuild.c:863 | 删掉 < xmin 的 committed/catchange xid |
-| `SnapBuildCommitTxn` | snapbuild.c:940 | 处理 commit 记录,决定是否需要新快照 |
-| `SnapBuildXidHasCatalogChanges` | snapbuild.c:1106 | 查 reorder/xinfo/catchange 三个数据源 |
-| `SnapBuildProcessRunningXacts` | snapbuild.c:1136 | 状态机总驱动,每条 running_xacts 调一次 |
-| `SnapBuildFindSnapshot` | snapbuild.c:1238 | 核心状态转换函数 |
-| `SnapBuildWaitSnapshot` | snapbuild.c:1435 | 等老 xid 结束,触发新 running_xacts |
-| `SnapBuildSerializationPoint` | snapbuild.c:1484 | 公共 API,决定 serialize 或 restore |
-| `SnapBuildSerialize` | snapbuild.c:1497 | 写 %X-%X.snap 到磁盘 |
-| `SnapBuildRestoreSnapshot` | snapbuild.c:1742 | 读 .snap 文件,验证魔数/version/checksum |
-| `SnapBuildRestore` | snapbuild.c:1841 | 把磁盘状态恢复到 builder |
-| `SnapBuildRestoreContents` | snapbuild.c:1933 | 底层 read 封装 |
-| `CheckPointSnapBuild` | snapbuild.c:1970 | checkpoint 时清理旧 .snap 文件 |
-| `SnapBuildSnapshotExists` | snapbuild.c:2058 | stat 检查 .snap 文件是否存在 |
+| `SnapBuildBuildSnapshot` | snapbuild.c:366 | 从 committed.xip 构造 SNAPSHOT_HISTORIC_MVCC |
+| `SnapBuildInitialSnapshot` | snapbuild.c:446 | 把 HISTORIC 转为普通 MVCC(导出) |
+| `SnapBuildExportSnapshot` | snapbuild.c:579 | 开新事务,导出快照名 |
+| `SnapBuildGetOrBuildSnapshot` | snapbuild.c:619 | 取或建快照(分发) |
+| `SnapBuildClearExportedSnapshot` | snapbuild.c:640 | abort 导出事务,恢复 resource owner |
+| `SnapBuildResetExportedSnapshotState` | snapbuild.c:667 | session 失败时重置导出状态 |
+| `SnapBuildProcessChange` | snapbuild.c:679 | 处理单条 heap 变更,分发 snapshot |
+| `SnapBuildProcessNewCid` | snapbuild.c:729 | 处理 NEW_CID 记录,入 reorder buffer |
+| `SnapBuildDistributeSnapshotAndInval` | snapbuild.c:771 | 把新 snapshot 分发给 in-progress 事务 |
+| `SnapBuildAddCommittedTxn` | snapbuild.c:869 | 加一个 xid 到 committed.xip(翻倍扩容) |
+| `SnapBuildPurgeOlderTxn` | snapbuild.c:903 | 删掉 < xmin 的 committed/catchange xid |
+| `SnapBuildCommitTxn` | snapbuild.c:980 | 处理 commit 记录,决定是否需要新快照 |
+| `SnapBuildXidHasCatalogChanges` | snapbuild.c:1146 | 查 reorder/xinfo/catchange 三个数据源 |
+| `SnapBuildProcessRunningXacts` | snapbuild.c:1176 | 状态机总驱动,每条 running_xacts 调一次 |
+| `SnapBuildFindSnapshot` | snapbuild.c:1278 | 核心状态转换函数 |
+| `SnapBuildWaitSnapshot` | snapbuild.c:1475 | 等老 xid 结束,触发新 running_xacts |
+| `SnapBuildSerializationPoint` | snapbuild.c:1524 | 公共 API,决定 serialize 或 restore |
+| `SnapBuildSerialize` | snapbuild.c:1537 | 写 %X-%X.snap 到磁盘 |
+| `SnapBuildRestoreSnapshot` | snapbuild.c:1782 | 读 .snap 文件,验证魔数/version/checksum |
+| `SnapBuildRestore` | snapbuild.c:1881 | 把磁盘状态恢复到 builder |
+| `SnapBuildRestoreContents` | snapbuild.c:1973 | 底层 read 封装 |
+| `CheckPointSnapBuild` | snapbuild.c:2010 | checkpoint 时清理旧 .snap 文件 |
+| `SnapBuildSnapshotExists` | snapbuild.c:2098 | stat 检查 .snap 文件是否存在 |
 
-**总函数数**:32 个(其中 5 个 `static` 内部函数 + 27 个对外 API 或辅助 API)。
+**总函数数**:32 个(其中 12 个 `static` 内部函数 + 20 个对外 API)。
 
 **对应数据结构**:
-- `SnapBuild`:`src/include/replication/snapbuild_internal.h:35-170`
-- `SnapBuildOnDisk`:`src/include/replication/snapbuild_internal.h:194-211`
-- `SnapBuildState`:`src/include/replication/snapbuild.h:23-49`
+- `SnapBuild`:`src/include/replication/snapbuild_internal.h`(第 26-158 行)
+- `SnapBuildOnDisk`:`src/include/replication/snapbuild_internal.h`(第 175-194 行)
+- `SnapBuildState`:`src/include/replication/snapbuild.h`(第 22-51 行)
 
 **关键宏**:
-- `SNAPBUILD_MAGIC = 0x51A1E001`:snapbuild.c:1467
-- `SNAPBUILD_VERSION = 6`:snapbuild.c:1469
-- `SnapBuildOnDiskConstantSize`、`SnapBuildOnDiskNotChecksummedSize`:snapbuild.c:1461-1465
+- `SNAPBUILD_MAGIC = 0x51A1E001`:snapbuild.c:1514
+- `SNAPBUILD_VERSION = 6`:snapbuild.c:1515
+- `SnapBuildOnDiskConstantSize`、`SnapBuildOnDiskNotChecksummedSize`:snapbuild.c:1509-1512
 
 ---
 
@@ -1400,9 +1429,9 @@ sequenceDiagram
 
 ### 14.1 源码
 
-- 配套源码:`~/cwork/postgresql/src/backend/replication/logical/snapbuild.c`(2076 行)
-- 头文件:`src/include/replication/snapbuild.h`(80 行,对外 API)
-- 头文件:`src/include/replication/snapbuild_internal.h`(174 行,数据结构)
+- 配套源码:`~/cwork/postgresql/src/backend/replication/logical/snapbuild.c`(2116 行)
+- 头文件:`src/include/replication/snapbuild.h`(101 行,对外 API)
+- 头文件:`src/include/replication/snapbuild_internal.h`(199 行,数据结构)
 - 协作模块:`src/backend/replication/logical/reorderbuffer.c`(reorder buffer)
 - 系统层:`src/backend/storage/ipc/standby.c`(`XactLockTableWait` 实现)
 - 文件:`src/backend/storage/file/fd.c`(`OpenTransientFile` 等)

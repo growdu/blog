@@ -422,10 +422,10 @@ stateDiagram-v2
 
 | `srsubstate` 字符 | 由谁写 | 写时填 `srsublsn` 为 | 关键源码引用 | 含义 |
 | --- | --- | --- | --- | --- |
-| `'i'` | `MakeSubscription` (`CREATE SUBSCRIPTION`) 或 `AlterSubscription_refresh` | `InvalidXLogRecPtr`（即 NULL） | `subscriptioncmds.c:602`、`subscriptioncmds.c:888` | 等待首次同步 |
-| `'d'` | tablesync worker 启动后立即 self-update | 当前 `origin_startpos` | `tablesync.c:300-340` | 正在做 COPY 表 |
-| `'s'`（**SYNCDONE**） | tablesync worker 在 `process_syncing_tables_for_sync` 中、`relstate` 走到 `CATCHUP` 后 | `current_lsn`（apply 当前位置） | `tablesync.c:294-419` | 表数据追到 apply 位置，但 apply 还没追上这一行 |
-| `'r'`（**READY**） | apply worker 在 `process_syncing_tables_for_apply` 中、当 `current_lsn >= rstate->lsn` | `current_lsn` | `tablesync.c:455-510` | 已经"纳入常规 apply"，catalog 这侧不再单独追踪 |
+| `'i'` | `CreateSubscription` (`CREATE SUBSCRIPTION`) 或 `AlterSubscription_refresh` | `InvalidXLogRecPtr`（即 NULL） | `src/backend/commands/subscriptioncmds.c:846`、`src/backend/commands/subscriptioncmds.c:846` | 等待首次同步 |
+| `'d'` | tablesync worker 启动后立即 self-update | 当前 `origin_startpos` | `src/backend/replication/logical/tablesync.c:300-340` | 正在做 COPY 表 |
+| `'s'`（**SYNCDONE**） | tablesync worker 在 `process_syncing_tables_for_sync` 中、`relstate` 走到 `CATCHUP` 后 | `current_lsn`（apply 当前位置） | `src/backend/replication/logical/tablesync.c:294-419` | 表数据追到 apply 位置，但 apply 还没追上这一行 |
+| `'r'`（**READY**） | apply worker 在 `process_syncing_tables_for_apply` 中、当 `current_lsn >= rstate->lsn` | `current_lsn` | `src/backend/replication/logical/tablesync.c:418-473` | 已经"纳入常规 apply"，catalog 这侧不再单独追踪 |
 
 > **为什么 `'s' → 'r'` 还要 apply worker 再做一次转换？** 因为"tablesync 把状态标记为 SYNCDONE"，是把"某个时刻 apply 的位置"写到 `srsublsn` 里，但**apply 本身还没追上**——只有 apply 真正消费到那一点的 LSN 时，它才会把 catalog 这行推到 `'r'`。这样作：保证最终一致性。
 
@@ -588,7 +588,7 @@ CREATE VIEW pg_stat_subscription_stats AS
 | --- | --- | --- | --- |
 | `pg_subscription_rel` | catalog 表（落盘） | `UpdateSubscriptionRelState` | `GetSubscriptionRelState` |
 | `LogicalRepWorker[]` | 共享内存数组（fast） | `logicalrep_worker_launch` / `logicalrep_worker_attach` | `pg_stat_get_subscription` |
-| `pg_subscription` | catalog 表 + process-local `MySubscription` 副本 | `MakeSubscription` / `UpdateSubscription` | `GetSubscription` |
+| `pg_subscription` | catalog 表 + process-local `MySubscription` 副本 | `CreateSubscription` / `UpdateSubscriptionRelState` | `GetSubscription` |
 
 > **核心结论**：在 subscriber 端，"**catalog 写完到共享内存看到 worker 启动**"，中间有一段**时间窗**——这个时间窗里三种状态都可能错位。
 
@@ -1025,12 +1025,12 @@ flowchart TB
 
 - PostgreSQL 18 dev 源码：`~/cwork/postgresql/src/`
   - 系统视图（`backend/catalog/system_views.sql:906, 979, 1019, 1384`）
-  - 系统表头文件（`include/catalog/pg_publication.h:18`、`pg_subscription.h:42`、`pg_subscription_rel.h:60`）
-  - worker & launcher（`backend/replication/logical/launcher.c:1132, 1301`、`include/replication/worker_internal.h:13`）
-  - tablesync（`backend/replication/logical/tablesync.c:418, 1679, 1721, 1747`）
-  - apply worker（`backend/replication/logical/worker.c:4546, 4613`）
-  - subscription commands（`backend/commands/subscriptioncmds.c:588, 820`）
-  - subscription catalog（`backend/catalog/pg_subscription.c:72, 321, 511`）
+  - 系统表头文件（`src/include/catalog/pg_publication.h:18`、`src/include/catalog/pg_subscription.h:42`、`src/include/catalog/pg_subscription_rel.h:60`）
+  - worker & launcher（`src/backend/replication/logical/launcher.c:1132, 1301`、`src/include/replication/worker_internal.h:13`）
+  - tablesync（`src/backend/replication/logical/tablesync.c:418, 1679, 1721, 1747`）
+  - apply worker（`src/backend/replication/logical/worker.c:4546, 4613`）
+  - subscription commands（`src/backend/commands/subscriptioncmds.c:588, 820`）
+  - subscription catalog（`src/backend/catalog/pg_subscription.c:72, 321, 511`）
 - 同系列博文：
   - [PostgreSQL 逻辑复制的 worker 模型：launcher、apply worker、tablesync worker 的进程拓扑](../../L14-replication-logical/postgresql-logical-replication-worker-model/index.html)
   - [PostgreSQL 逻辑复制订阅参数全解：从 run_as_owner 到 disable_on_error](../../L12-commands/postgresql-logical-replication-options/index.html)

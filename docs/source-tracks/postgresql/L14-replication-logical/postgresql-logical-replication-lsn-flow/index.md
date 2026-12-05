@@ -66,6 +66,8 @@ typedef uint64 XLogRecPtr;
 -- 格式化为 "高32位/低32位" 字符串,如 "0/16A0F80"
 ```
 
+`XLogRecPtr` 的 typedef 在 `src/include/access/xlogdefs.h:21`；`pg_lsn` 是 SQL 层的同构类型（`src/include/utils/builtins.h`）。
+
 **`%X/%X` 格式化**:`LSN_FORMAT_ARGS(lsn)` 展开为 `(uint32)(lsn>>32), (uint32)lsn`,所以:
 - `0/16A0F80` = `0x00000000 << 32 | 0x0016A0F80` = `0x16A0F80` = `23,823,744`
 - `1/7000060` = `0x1 << 32 | 0x07000060` = `4294967296 + 117440608` = 实际上 LSN 跨越了第一个 4GB 边界
@@ -222,10 +224,14 @@ pg_wal/
 ### 3.3 Insert/Flush LSN 推进
 
 ```c
+/* xloginsert.h */
+extern XLogRecPtr XLogInsert(RmgrId rmid, uint8 info);
+
 /* xlog.c */
-XLogRecPtr XLogInsert(RmgrId rmid, uint8 info);
 XLogRecPtr XLogFlush(XLogRecPtr record);
 ```
+
+声明在 `src/include/access/xloginsert.h:48`，实现 `XLogInsert` 在 `src/backend/access/transam/xloginsert.c:474`；`XLogFlush` 在 `src/backend/access/transam/xlog.c:2777`。
 
 **Insert 推进**:
 - 每次 `XLogInsert` 返回新插入记录的 **EndRecPtr**
@@ -235,54 +241,102 @@ XLogRecPtr XLogFlush(XLogRecPtr record);
 **Flush 推进**:
 - `XLogFlush(record)` 调 `pg_fsync`
 - `XLogCtl->lastFlushedLsn` 推进到 record 末尾
-- bgwriter 周期(默认 200ms)调一次 `XLogBackgroundFlush`
+- bgwriter 周期(默认 200ms)调一次 `XLogBackgroundFlush`(`src/backend/access/transam/xlog.c:2965`)
 
 **关键函数**:
-- `GetInsertRecPtr()`:全局 Insert LSN
-- `GetFlushRecPtr()`:全局 Flush LSN
-- `GetRedoRecPtr()`:checkpoint 起点(最老的 redo 记录)
+- `GetInsertRecPtr()`(`src/backend/access/transam/xlog.c:6516`):全局 Insert LSN
+- `GetFlushRecPtr()`(`src/backend/access/transam/xlog.c:6533`):全局 Flush LSN
+- `GetRedoRecPtr()`(`src/backend/access/transam/xlog.c:6471`):checkpoint 起点(最老的 redo 记录)
 
 ---
 
 ## 四、复制槽的 LSN 字段详解
 
-### 4.1 `ReplicationSlotPersistentData` 的 LSN 字段(slot.h)
+### 4.1 `ReplicationSlotPersistentData` 的 LSN 字段(`src/include/replication/slot.h:70`)
 
 ```c
+// src/include/replication/slot.h:70-137
 typedef struct ReplicationSlotPersistentData
 {
-    NameData    name;
-    Oid         database;
-    ReplicationSlotPersistency persistency;
-    bool        two_phase;
-    XLogRecPtr  two_phase_at;        /* 2PC 启用点 */
-    bool        failover;
-    bool        synced;
+	/* The slot's identifier */
+	NameData	name;
 
-    /* 失效原因 */
-    ReplicationSlotInvalidationCause invalidated;
-    XLogRecPtr  invalidation_lsn;    /* 失效 LSN */
-    TimestampTz invalidation_time;
+	/* database the slot is active on */
+	Oid			database;
 
-    /* 主要 LSN */
-    XLogRecPtr  restart_lsn;         /* 重点 1 */
-    XLogRecPtr  confirmed_flush;     /* 重点 2 */
-    TransactionId catalog_xmin;     /* 重点 3 */
+	/*
+	 * The slot's behaviour when being dropped (or restored after a crash).
+	 */
+	ReplicationSlotPersistency persistency;
 
-    /* Plugin 名 */
-    NameData    plugin;
+	/*
+	 * xmin horizon for data
+	 *
+	 * NB: This may represent a value that hasn't been written to disk yet;
+	 * see notes for effective_xmin, below.
+	 */
+	TransactionId xmin;
+
+	/*
+	 * xmin horizon for catalog tuples
+	 *
+	 * NB: This may represent a value that hasn't been written to disk yet;
+	 * see notes for effective_xmin, below.
+	 */
+	TransactionId catalog_xmin;
+
+	/* oldest LSN that might be required by this replication slot */
+	XLogRecPtr	restart_lsn;
+
+	/* RS_INVAL_NONE if valid, or the reason for having been invalidated */
+	ReplicationSlotInvalidationCause invalidated;
+
+	/*
+	 * Oldest LSN that the client has acked receipt for.  This is used as the
+	 * start_lsn point in case the client doesn't specify one, and also as a
+	 * safety measure to jump forwards in case the client specifies a
+	 * start_lsn that's further in the past than this value.
+	 */
+	XLogRecPtr	confirmed_flush;
+
+	/*
+	 * LSN at which we enabled two_phase commit for this slot or LSN at which
+	 * we found a consistent point at the time of slot creation.
+	 */
+	XLogRecPtr	two_phase_at;
+
+	/*
+	 * Allow decoding of prepared transactions?
+	 */
+	bool		two_phase;
+
+	/* plugin name */
+	NameData	plugin;
+
+	/*
+	 * Was this slot synchronized from the primary server?
+	 */
+	char		synced;
+
+	/*
+	 * Is this a failover slot (sync candidate for standbys)? Only relevant
+	 * for logical slots on the primary server.
+	 */
+	bool		failover;
 } ReplicationSlotPersistentData;
 ```
 
+> PG 18 的这个结构里**没有** `invalidation_lsn` / `invalidation_time`——PG 17 起改用一个 `invalidated` 枚举（`src/include/replication/slot.h:103`）表达失效原因，失效 LSN 不再落盘。原文写的 `xmin` 字段（`src/include/replication/slot.h:89`）在 PG 18 仍然存在。
+
 ### 4.2 5 个核心 LSN/xid 字段
 
-| 字段 | 类型 | 含义 | 推进者 |
-|------|------|------|--------|
-| `restart_lsn` | `XLogRecPtr` | slot 阻止此点之前 WAL 被回收 | `LogicalIncreaseRestartDecodingForSlot`、`ReplicationSlotReserveWal` |
-| `confirmed_flush` | `XLogRecPtr` | 订阅者已 apply 并 confirm 的位置 | `LogicalConfirmReceivedLocation` |
-| `catalog_xmin` | `TransactionId` | 防 VACUUM 删 catalog 行的 xid 下限 | `ReplicationSlotsComputeRequiredXmin` |
-| `two_phase_at` | `XLogRecPtr` | 2PC 启用点(< 此 LSN 的 prepared 不发) | `CreateReplicationSlot` / `SnapBuildSetTwoPhaseAt` |
-| `invalidation_lsn` | `XLogRecPtr` | 失效时的 LSN | `ReplicationSlotMarkDirty` |
+| 字段 | 类型 | 位置 | 含义 | 推进者 |
+|------|------|------|------|--------|
+| `restart_lsn` | `XLogRecPtr` | `src/include/replication/slot.h:100` | slot 阻止此点之前 WAL 被回收 | `LogicalIncreaseRestartDecodingForSlot`(`src/backend/replication/logical/logical.c:1841`)、`ReplicationSlotReserveWal`(`src/backend/replication/slot.c:1573`) |
+| `confirmed_flush` | `XLogRecPtr` | `src/include/replication/slot.h:111` | 订阅者已 apply 并 confirm 的位置 | `LogicalConfirmReceivedLocation`(`src/backend/replication/logical/logical.c:1917`) |
+| `catalog_xmin` | `TransactionId` | `src/include/replication/slot.h:97` | 防 VACUUM 删 catalog 行的 xid 下限 | `ReplicationSlotsComputeRequiredXmin`(`src/backend/replication/slot.c:1153`) |
+| `two_phase_at` | `XLogRecPtr` | `src/include/replication/slot.h:117` | 2PC 启用点(< 此 LSN 的 prepared 不发) | `CreateReplicationSlot` / `SnapBuildSetTwoPhaseAt`(`src/backend/replication/logical/snapbuild.c:295`) |
+| `invalidated` | `ReplicationSlotInvalidationCause` | `src/include/replication/slot.h:103` | 失效原因(枚举) | `ReplicationSlotMarkDirty`(`src/backend/replication/slot.c:1111`) |
 
 ### 4.3 `restart_lsn` 推进
 
@@ -290,24 +344,59 @@ typedef struct ReplicationSlotPersistentData
 1. 收到新 `xl_running_xacts` 记录时,有 in-progress 事务:`txn->restart_decoding_lsn`
 2. 稳态时,无 in-progress 事务:`last_serialized_snapshot`
 
-**推进函数**(snapbuild.c:1221-1232):
-```c
-/* 找到最老的 in-progress 事务,取其 restart_decoding_lsn */
-txn = ReorderBufferGetOldestTXN(builder->reorder);
-if (txn != NULL && txn->restart_decoding_lsn != InvalidXLogRecPtr)
-    LogicalIncreaseRestartDecodingForSlot(lsn, txn->restart_decoding_lsn);
+**推进函数**(`src/backend/replication/logical/snapbuild.c:1253`):
 
-/* 没有 in-progress 事务,使用最近的 serialize 快照 */
-else if (txn == NULL &&
-         builder->reorder->current_restart_decoding_lsn != InvalidXLogRecPtr &&
-         builder->last_serialized_snapshot != InvalidXLogRecPtr)
-    LogicalIncreaseRestartDecodingForSlot(lsn, builder->last_serialized_snapshot);
+```c
+// src/backend/replication/logical/snapbuild.c:1247-1264
+	txn = ReorderBufferGetOldestTXN(builder->reorder);
+
+	/*
+	 * oldest ongoing txn might have started when we didn't yet serialize
+	 * anything because we hadn't reached a consistent state yet.
+	 */
+	if (txn != NULL && txn->restart_decoding_lsn != InvalidXLogRecPtr)
+		LogicalIncreaseRestartDecodingForSlot(lsn, txn->restart_decoding_lsn);
+
+	/*
+	 * No in-progress transaction, can reuse the last serialized snapshot if
+	 * we have one.
+	 */
+	else if (txn == NULL &&
+			 builder->reorder->current_restart_decoding_lsn != InvalidXLogRecPtr &&
+			 builder->last_serialized_snapshot != InvalidXLogRecPtr)
+		LogicalIncreaseRestartDecodingForSlot(lsn,
+											  builder->last_serialized_snapshot);
 ```
 
-**`LogicalIncreaseRestartDecodingForSlot`(slot.c)**:
+**`LogicalIncreaseRestartDecodingForSlot`**(`src/backend/replication/logical/logical.c:1841`,**不在 slot.c**):
 - 内部 `max(new, current)` 取大
 - `SpinLockAcquire(&slot->mutex)`
 - `slot->data.restart_lsn = max(slot->data.restart_lsn, lsn)`(注意:这里的 `lsn` 是入参,可能是 `new_value`)
+
+```c
+// src/backend/replication/logical/logical.c:1852-1872
+	SpinLockAcquire(&slot->mutex);
+
+	/* don't overwrite if have a newer restart lsn */
+	if (restart_lsn <= slot->data.restart_lsn)
+	{
+		SpinLockRelease(&slot->mutex);
+	}
+
+	/*
+	 * We might have already flushed far enough to directly accept this lsn,
+	 * in this case there is no need to check for existing candidate LSNs
+	 */
+	else if (current_lsn <= slot->data.confirmed_flush)
+	{
+		slot->candidate_restart_valid = current_lsn;
+		slot->candidate_restart_lsn = restart_lsn;
+		SpinLockRelease(&slot->mutex);
+
+		/* our candidate can directly be used */
+		updated_lsn = true;
+	}
+```
 
 **关键不变量**:`restart_lsn` **从不回退**(只在原值上 `max`)
 
@@ -315,44 +404,43 @@ else if (txn == NULL &&
 
 **推进条件**:订阅者通过 `standby_status_update` 消息反馈
 
-**walsender 处理**(walsender.c `ProcessStandbyReplyMessage`):
-```c
-writePtr = pq_getmsgint64(&reply_message);
-flushPtr = pq_getmsgint64(&reply_message);
-applyPtr = pq_getmsgint64(&reply_message);
+**walsender 处理**(`src/backend/replication/walsender.c:2455` 的 `ProcessStandbyReplyMessage`):
 
-/* 注意:这里 applyPtr 等于回写的 LSN */
-if (applyPtr > slot->data.confirmed_flush)
-    LogicalConfirmReceivedLocation(applyPtr);
+```c
+// src/backend/replication/walsender.c:2473-2477
+	writePtr = pq_getmsgint64(&reply_message);
+	flushPtr = pq_getmsgint64(&reply_message);
+	applyPtr = pq_getmsgint64(&reply_message);
+	replyTime = pq_getmsgint64(&reply_message);
+	replyRequested = pq_getmsgbyte(&reply_message);
 ```
 
-**`LogicalConfirmReceivedLocation`(logical.c)**:
-```c
-SpinLockAcquire(&slot->mutex);
-if (lsn > slot->data.confirmed_flush)
-    slot->data.confirmed_flush = lsn;
-SpinLockRelease(&slot->mutex);
+**`LogicalConfirmReceivedLocation`**(`src/backend/replication/logical/logical.c:1917`):
 
-ReplicationSlotMarkDirty();
-ReplicationSlotSave();  /* 写 pg_replslot/<name> */
+```c
+// src/backend/replication/logical/logical.c:1945-1946
+		if (lsn > MyReplicationSlot->data.confirmed_flush)
+			MyReplicationSlot->data.confirmed_flush = lsn;
 ```
 
 **关键不变量**:`confirmed_flush >= restart_lsn`(否则重启会找不到起点)
 
 ### 4.5 `catalog_xmin` 推进
 
-**推进条件**:`ReplicationSlotsComputeRequiredXmin`(定期 / 提交时调)
+**推进条件**:`ReplicationSlotsComputeRequiredXmin`(`src/backend/replication/slot.c:1153`,定期 / 提交时调)
 
 ```c
 /* 取所有 slot 的 candidate_catalog_xmin 最大值 */
 agg_catalog_xmin = max(all slots' candidate_catalog_xmin);
 ```
 
-**`GetOldestSafeDecodingTransactionId`**(`proc.c`):
+**`GetOldestSafeDecodingTransactionId`**(`src/backend/storage/ipc/procarray.c:2950`):
 - 遍历所有运行中的 xid
 - 返回 `oldestRunningXid` 或 `InvalidTransactionId`(无 running)
 
 ### 4.6 `slot` 数据结构(运行时)额外的 LSN
+
+运行时结构 `ReplicationSlot` 在 `src/include/replication/slot.h:155`：
 
 ```c
 /* 在运行时结构(不在 persistent) */
@@ -365,9 +453,14 @@ typedef struct ReplicationSlot
     XLogRecPtr  candidate_restart_valid;   /* 何时该候选生效 */
     XLogRecPtr  last_saved_confirmed_flush;
     XLogRecPtr  last_saved_restart_lsn;
-    XLogRecPtr  invalidate_on_rollback_at;  /* 事务回滚时若已推进到此则失效 */
 } ReplicationSlot;
 ```
+
+对应的真实位置：`candidate_xmin_lsn` 在 `src/include/replication/slot.h:201`，`candidate_restart_valid` 在 `src/include/replication/slot.h:202`，
+
+`candidate_restart_lsn` 在 `src/include/replication/slot.h:203`，`last_saved_confirmed_flush` 在 `src/include/replication/slot.h:210`，`last_saved_restart_lsn` 在 `src/include/replication/slot.h:224`。
+
+> PG 18 的 `ReplicationSlot` 里**没有** `invalidate_on_rollback_at` 这个字段——失效原因只有 `data.invalidated` 一个枚举。
 
 这些是**候选值**,在事务 commit 时被 atomic promote 到 `data`。
 
@@ -378,7 +471,7 @@ typedef struct ReplicationSlot
 ### 5.1 静态变量与 WalSnd 结构
 
 ```c
-/* walsender.c */
+/* src/backend/replication/walsender.c */
 static XLogRecPtr sentPtr = InvalidXLogRecPtr;        /* 已发到网络 */
 static XLogRecPtr sendTimeLineValidUpto = InvalidXLogRecPtr;
 static XLogRecPtr flushPtr = InvalidXLogRecPtr;       /* 本地静态缓存 */
@@ -394,59 +487,82 @@ typedef struct WalSnd
 } WalSnd;
 ```
 
+真实位置：`sentPtr` 在 `src/backend/replication/walsender.c:170`，`sendTimeLineValidUpto` 在 `src/backend/replication/walsender.c:164`，`flushPtr`（函数内 static）在 `src/backend/replication/walsender.c:3471`；
+
+共享内存结构 `WalSnd` 定义在 `src/include/replication/walsender_private.h:41`。
+
 ### 5.2 8 个关键 LSN(walsender 视角)
 
 | LSN | 含义 | 推进者 | 时机 |
 |-----|------|--------|------|
-| `sentPtr`(静态) | walsender 已发到网络的最大 LSN | `XLogSendLogical` / `XLogSendPhysical` | 每次发送数据后 |
-| `reader->ReadRecPtr` | XLogReader 当前正在读的 LSN | `XLogReadRecord` | 每读一条 record |
+| `sentPtr`(静态) | walsender 已发到网络的最大 LSN | `XLogSendLogical`(`src/backend/replication/walsender.c:3460`) / `XLogSendPhysical`(`src/backend/replication/walsender.c:3150`) | 每次发送数据后 |
+| `reader->ReadRecPtr` | XLogReader 当前正在读的 LSN | `XLogReadRecord`(`src/backend/access/transam/xlogreader.c:393`) | 每读一条 record |
 | `reader->EndRecPtr` | 当前 record 的结束 LSN | `XLogReadRecord` | 每读一条 record |
 | `reader->PrevRecPtr` | 前一条 record 的 LSN | `XLogReadRecord` | 每读一条 record |
-| `XLogRecPtr lastLsnInRecord` | LogicalDecodingContext 内的当前 record 起始 LSN | `LogicalDecodingProcessRecord` | 每处理一条 |
+| `XLogRecPtr lastLsnInRecord` | LogicalDecodingContext 内的当前 record 起始 LSN | `LogicalDecodingProcessRecord`(`src/backend/replication/logical/decode.c:88`) | 每处理一条 |
 | `MyWalSnd->sentPtr` | 共享内存中已发位置 | `sentPtr` 同步 | 每次发送 |
-| `MyWalSnd->write/flush/apply` | 订阅者反馈 | `ProcessStandbyReplyMessage` | 收到 standby status update |
-| `WalSndCaughtUp` (bool) | walsender 是否"追上"了 publisher | `WalSndWaitForWal` | 等待新 WAL 时 |
+| `MyWalSnd->write/flush/apply` | 订阅者反馈 | `ProcessStandbyReplyMessage`(`src/backend/replication/walsender.c:2455`) | 收到 standby status update |
+| `WalSndCaughtUp` (bool) | walsender 是否"追上"了 publisher | `WalSndWaitForWal`(`src/backend/replication/walsender.c:1843`) | 等待新 WAL 时 |
 
 ### 5.3 `sentPtr` 推进的关键代码
 
-**物理发送**(`XLogSendPhysical`,walsender.c:3400-3410):
-```c
-sentPtr = endptr;  /* endptr = record LSN + total_len */
+**物理发送**(`XLogSendPhysical`,`src/backend/replication/walsender.c:3150`):
 
-SpinLockAcquire(&walsnd->mutex);
-walsnd->sentPtr = sentPtr;
-SpinLockRelease(&walsnd->mutex);
+```c
+// src/backend/replication/walsender.c:3434-3443
+	sentPtr = endptr;
+
+	/* Update shared memory status */
+	{
+		WalSnd	   *walsnd = MyWalSnd;
+
+		SpinLockAcquire(&walsnd->mutex);
+		walsnd->sentPtr = sentPtr;
+		SpinLockRelease(&walsnd->mutex);
+	}
 ```
 
-**逻辑发送**(`XLogSendLogical`,walsender.c:3465-3469):
+**逻辑发送**(`XLogSendLogical`,`src/backend/replication/walsender.c:3460`):
+
 ```c
-LogicalDecodingProcessRecord(logical_decoding_ctx, logical_decoding_ctx->reader);
+// src/backend/replication/walsender.c:3495-3505
+		LogicalDecodingProcessRecord(logical_decoding_ctx, logical_decoding_ctx->reader);
 
-sentPtr = logical_decoding_ctx->reader->EndRecPtr;
+		sentPtr = logical_decoding_ctx->reader->EndRecPtr;
+	}
 
-/* flushPtr 推进 */
-if (flushPtr == InvalidXLogRecPtr || logical_decoding_ctx->reader->EndRecPtr >= flushPtr)
-    flushPtr = logical_decoding_ctx->reader->EndRecPtr;
+	/*
+	 * If first time through in this session, initialize flushPtr.  Otherwise,
+	 * we only need to update flushPtr if EndRecPtr is past it.
+	 */
+	if (flushPtr == InvalidXLogRecPtr ||
+		logical_decoding_ctx->reader->EndRecPtr >= flushPtr)
 ```
 
 ### 5.4 `WalSndPrepareWrite` / `WalSndWriteData` 中的 LSN
 
+`src/backend/replication/walsender.c:1570`（**在 walsender.c，不在 logical.c**）:
+
 ```c
-/* logical.c:1540 */
+// src/backend/replication/walsender.c:1569-1587
 static void
-WalSndPrepareWrite(LogicalDecodingContext *ctx, XLogRecPtr lsn, TransactionId xid,
-                   bool last_write)
+WalSndPrepareWrite(LogicalDecodingContext *ctx, XLogRecPtr lsn, TransactionId xid, bool last_write)
 {
-    /* 如果不是 last_write,lsn 设为 Invalid,避免 sync rep 误判 */
-    if (!last_write)
-        lsn = InvalidXLogRecPtr;
+	/* can't have sync rep confused by sending the same LSN several times */
+	if (!last_write)
+		lsn = InvalidXLogRecPtr;
 
-    resetStringInfo(ctx->out);
+	resetStringInfo(ctx->out);
 
-    pq_sendbyte(ctx->out, 'w');
-    pq_sendint64(ctx->out, lsn);  /* dataStart */
-    pq_sendint64(ctx->out, lsn);  /* walEnd */
-    pq_sendint64(ctx->out, 0);    /* sendtime 占位 */
+	pq_sendbyte(ctx->out, 'w');
+	pq_sendint64(ctx->out, lsn);	/* dataStart */
+	pq_sendint64(ctx->out, lsn);	/* walEnd */
+
+	/*
+	 * Fill out the sendtime later, just as it's done in XLogSendPhysical, but
+	 * reserve space here.
+	 */
+	pq_sendint64(ctx->out, 0);	/* sendtime */
 }
 ```
 
@@ -455,24 +571,40 @@ WalSndPrepareWrite(LogicalDecodingContext *ctx, XLogRecPtr lsn, TransactionId xi
 - `last_write = false` 时:`lsn = InvalidXLogRecPtr` —— **中途写的数据不计入 sync rep 反馈**
 - 只有 transaction commit 的 `lsn` 会触发 `MyWalSnd->write/flush/apply` 推进
 
-**`WalSndWriteData`** 实际写 `pq_putmessage_noblock('d', ...)`,把缓冲数据发到网络。
+**`WalSndWriteData`**（`src/backend/replication/walsender.c:1597`）实际写 `pq_putmessage_noblock('d', ...)`,把缓冲数据发到网络（`src/backend/replication/walsender.c:1614`）。
+
+> PG 18 的插件侧写接口换成了 `LogicalOutputPluginWriterPrepareWrite` / `LogicalOutputPluginWriterWrite` / `LogicalOutputPluginWriterUpdateProgress`（`src/include/replication/logical.h:19-31`），`LogicalDecodingContext` 里对应三个回调字段在 `src/include/replication/logical.h:64-66`；walsender 侧的实现就是上面这三个 `WalSnd*` 函数，由 `src/backend/replication/logical/logical.c:198` 的 `StartupDecodingContext` 传进去。
 
 ### 5.5 `WalSndUpdateProgress` 中的 LSN
 
+`src/backend/replication/walsender.c:1693`:
+
 ```c
-/* walsender.c:1663 */
+// src/backend/replication/walsender.c:1692-1715
 static void
-WalSndUpdateProgress(LogicalDecodingContext *ctx, XLogRecPtr lsn,
-                     TransactionId xid, bool skipped_xact)
+WalSndUpdateProgress(LogicalDecodingContext *ctx, XLogRecPtr lsn, TransactionId xid,
+					 bool skipped_xact)
 {
-    if (ctx->end_xact)
-    {
-        LagTrackerWrite(lsn, now);  /* 跟踪 lag */
-    }
-    /* 跳过空事务时,发 keepalive */
-    if (skipped_xact && SyncRepRequested() && ...)
-        WalSndKeepalive(false, lsn);
-}
+	static TimestampTz sendTime = 0;
+	TimestampTz now = GetCurrentTimestamp();
+	bool		pending_writes = false;
+	bool		end_xact = ctx->end_xact;
+
+	/*
+	 * Track lag no more than once per WALSND_LOGICAL_LAG_TRACK_INTERVAL_MS to
+	 * avoid flooding the lag tracker when we commit frequently.
+	 *
+	 * We don't have a mechanism to get the ack for any LSN other than end
+	 * xact LSN from the downstream. So, we track lag only for end of
+	 * transaction LSN.
+	 */
+#define WALSND_LOGICAL_LAG_TRACK_INTERVAL_MS	1000
+	if (end_xact && TimestampDifferenceExceeds(sendTime, now,
+										   WALSND_LOGICAL_LAG_TRACK_INTERVAL_MS))
+	{
+		LagTrackerWrite(lsn, now);
+		sendTime = now;
+	}
 ```
 
 **关键点**:`end_xact = true` 才更新 lag tracker —— 避免每次空 change 都污染 lag 数据。
@@ -500,20 +632,35 @@ flowchart TD
 
 ### 5.7 `MyWalSnd->write/flush/apply` 推进
 
-**`ProcessStandbyReplyMessage`**(walsender.c:2430-2490):
-```c
-writePtr = pq_getmsgint64(&reply_message);
-flushPtr = pq_getmsgint64(&reply_message);
-applyPtr = pq_getmsgint64(&reply_message);
-replyTime = pq_getmsgint64(&reply_message);
-replyRequested = pq_getmsgbyte(&reply_message);
+**`ProcessStandbyReplyMessage`**(`src/backend/replication/walsender.c:2455`):
 
-SpinLockAcquire(&walsnd->mutex);
-walsnd->write = writePtr;
-walsnd->flush = flushPtr;
-walsnd->apply = applyPtr;
-/* ... */
-SpinLockRelease(&walsnd->mutex);
+```c
+// src/backend/replication/walsender.c:2532-2543
+		SpinLockAcquire(&walsnd->mutex);
+		walsnd->write = writePtr;
+		walsnd->flush = flushPtr;
+		walsnd->apply = applyPtr;
+		if (writeLag != -1 || clearLagTimes)
+			walsnd->writeLag = writeLag;
+		if (flushLag != -1 || clearLagTimes)
+			walsnd->flushLag = flushLag;
+		if (applyLag != -1 || clearLagTimes)
+			walsnd->applyLag = applyLag;
+		walsnd->replyTime = replyTime;
+		SpinLockRelease(&walsnd->mutex);
+```
+
+反馈到复制槽在 `src/backend/replication/walsender.c:2552`：
+
+```c
+// src/backend/replication/walsender.c:2552-2558
+	if (MyReplicationSlot && flushPtr != InvalidXLogRecPtr)
+	{
+		if (SlotIsLogical(MyReplicationSlot))
+			LogicalConfirmReceivedLocation(flushPtr);
+		else
+			PhysicalConfirmReceivedLocation(flushPtr);
+	}
 ```
 
 **关键观察**:`write/flush/apply` 都是订阅者**自己说的** —— walsender 不验证。
@@ -530,6 +677,8 @@ MyWalSnd->sentPtr = sentPtr;
 SpinLockRelease(&MyWalSnd->mutex);
 ```
 
+真实位置：`src/backend/replication/walsender.c:3537`（逻辑发送路径）与 `src/backend/replication/walsender.c:3440`（物理发送路径）。
+
 **触发同步的时机**:`WalSndLoop` 每次循环末尾,或 `ProcessRepliesIfAny`。
 
 ---
@@ -538,8 +687,9 @@ SpinLockRelease(&MyWalSnd->mutex);
 
 ### 6.1 worker 的 LSN 字段
 
+`src/include/replication/worker_internal.h:37`（结构体定义在头文件里，不在 `worker.c`）:
+
 ```c
-/* src/backend/replication/logical/worker.c */
 typedef struct LogicalRepWorker
 {
     Oid         subid;
@@ -550,31 +700,38 @@ typedef struct LogicalRepWorker
 } LogicalRepWorker;
 ```
 
+真实位置：`last_lsn` 在 `src/include/replication/worker_internal.h:90`，`reply_lsn` 在 `src/include/replication/worker_internal.h:93`。
+
 ### 6.2 4 个 LSN 字段
 
 | 字段 | 含义 | 推进 |
 |------|------|------|
-| `MyLogicalRepWorker->last_lsn` | worker 内部已处理位置 | `UpdateWorkerStats` |
-| `MyLogicalRepWorker->reply_lsn` | 已回写给 walsender 的位置 | `UpdateWorkerStats` |
-| `replorigin_session_origin_lsn` | 当前 origin 的 LSN | `replorigin_session_origin` |
-| `commit_data.commit_lsn` (临时) | 当前事务 commit 消息里的 LSN | 解析 msg |
+| `MyLogicalRepWorker->last_lsn` | worker 内部已处理位置 | `UpdateWorkerStats`(`src/backend/replication/logical/worker.c:3596`) |
+| `MyLogicalRepWorker->reply_lsn` | 已回写给 walsender 的位置 | `UpdateWorkerStats`(`src/backend/replication/logical/worker.c:3596`) |
+| `replorigin_session_origin_lsn` | 当前 origin 的 LSN | `replorigin_session_origin`(`src/backend/replication/logical/worker.c:2301`) |
+| `commit_data.commit_lsn` (临时) | 当前事务 commit 消息里的 LSN | 解析 msg(`src/backend/replication/logical/proto.c:107`) |
 
 ### 6.3 `last_lsn` / `reply_lsn` 推进
 
-**`UpdateWorkerStats`**(worker.c:3558):
+**`UpdateWorkerStats`**(`src/backend/replication/logical/worker.c:3596`):
+
 ```c
+// src/backend/replication/logical/worker.c:3595-3606
 static void
 UpdateWorkerStats(XLogRecPtr last_lsn, TimestampTz send_time, bool reply)
 {
-    SpinLockAcquire(&MyLogicalRepWorker->relmutex);
-    MyLogicalRepWorker->last_lsn = last_lsn;
-    if (send_time != 0)
-        MyLogicalRepWorker->send_time = send_time;
-    if (reply)
-        MyLogicalRepWorker->reply_lsn = last_lsn;
-    SpinLockRelease(&MyLogicalRepWorker->relmutex);
+	MyLogicalRepWorker->last_lsn = last_lsn;
+	MyLogicalRepWorker->last_send_time = send_time;
+	MyLogicalRepWorker->last_recv_time = GetCurrentTimestamp();
+	if (reply)
+	{
+		MyLogicalRepWorker->reply_lsn = last_lsn;
+		MyLogicalRepWorker->reply_time = send_time;
+	}
 }
 ```
+
+> PG 18 的 `UpdateWorkerStats` **不再持有 `relmutex` 自旋锁**——PG 17 起 worker 的统计字段只在本进程内写（`relmutex` 字段还留在 `src/include/replication/worker_internal.h:67`，但 `worker.c` 里已经没有任何 `SpinLockAcquire(&MyLogicalRepWorker->relmutex)` 调用）。
 
 **调用时机**:每次 worker 处理完一条 message 调一次
 
@@ -592,25 +749,26 @@ case 'C': /* COMMIT */
 ```
 
 **关键 LSN**:
-- `commit_data->commit_lsn`:订阅者拿到这个值后,**apply 完后发 feedback msg**
-- `commit_data->end_lsn`:change 流的末尾 LSN
+- `commit_data->commit_lsn`:订阅者拿到这个值后,**apply 完后发 feedback msg**（解析在 `src/backend/replication/logical/proto.c:107`）
+- `commit_data->end_lsn`:change 流的末尾 LSN（解析在 `src/backend/replication/logical/proto.c:108`）
 
 ### 6.5 worker 反馈(write/flush/apply)
 
-```c
-/* worker.c:apply_dispatch + 之后 */
-WalSndSetKeepalive... 
-SendFeedback(...);
-```
+worker 用 `send_feedback`（`src/backend/replication/logical/worker.c:3876`）把三个 LSN 回给 walsender：
 
-**`SendFeedback` 内容**:
 ```c
-pq_sendint64(buf, last_lsn);     /* writePtr = 实际写入位置 */
-pq_sendint64(buf, flushPtr);     /* flushPtr = fsync 后位置 */
-pq_sendint64(buf, applyPtr);     /* applyPtr = 已 apply 的位置 */
+// src/backend/replication/logical/worker.c:3937-3942
+	pq_sendbyte(reply_message, 'r');
+	pq_sendint64(reply_message, recvpos);	/* write */
+	pq_sendint64(reply_message, flushpos);	/* flush */
+	pq_sendint64(reply_message, writepos);	/* apply */
+	pq_sendint64(reply_message, now);	/* sendTime */
+	pq_sendbyte(reply_message, requestReply);	/* replyRequested */
 ```
 
 **注意**:`write/flush/apply` 三者**在订阅者端都可能是同一个值**(物理复制时 `walreceiver` 区分三者,逻辑复制 worker 通常 `write=flush=apply=last_lsn`)。
+
+没有未决事务时,`src/backend/replication/logical/worker.c:3907` 直接把 `flushpos = writepos = recvpos`。
 
 ---
 
@@ -723,18 +881,18 @@ sequenceDiagram
 
 | LSN | 推进函数 | 触发时机 | 锁 |
 |-----|----------|----------|-----|
-| Insert LSN | `XLogInsert` 内部 | 每次 backend 写 WAL | 短时间 WALInsertLock |
-| Flush LSN | `XLogFlush` | 显式调用 / bgwriter 周期 | WALWriteLock |
-| `reader->ReadRecPtr` | `XLogReadRecord` | walsender 每次读 record | 无 |
+| Insert LSN | `XLogInsert` 内部(`src/backend/access/transam/xloginsert.c:474`) | 每次 backend 写 WAL | 短时间 WALInsertLock |
+| Flush LSN | `XLogFlush`(`src/backend/access/transam/xlog.c:2777`) | 显式调用 / bgwriter 周期 | WALWriteLock |
+| `reader->ReadRecPtr` | `XLogReadRecord`(`src/backend/access/transam/xlogreader.c:393`) | walsender 每次读 record | 无 |
 | `reader->EndRecPtr` | `XLogReadRecord` | 同上 | 无 |
-| `sentPtr` (静态) | `XLogSendLogical/Physical` | 每次发送 | 无 |
-| `MyWalSnd->sentPtr` | `WalSndUpdateProgress` 等 | 每次发送 | `MyWalSnd->mutex` |
-| `MyWalSnd->write/flush/apply` | `ProcessStandbyReplyMessage` | 收到 feedback | `MyWalSnd->mutex` |
-| `slot->data.restart_lsn` | `LogicalIncreaseRestartDecodingForSlot` | 每次 running_xacts + CheckPointSnapBuild | `slot->mutex` |
-| `slot->data.confirmed_flush` | `LogicalConfirmReceivedLocation` | 收到 feedback | `slot->mutex` |
-| `slot->data.catalog_xmin` | `ReplicationSlotsComputeRequiredXmin` | 提交时 / 显式调 | `ReplicationSlotControlLock` + `ProcArrayLock` |
-| `MyLogicalRepWorker->last_lsn` | `UpdateWorkerStats` | worker 处理完每条 msg | `relmutex` |
-| `MyLogicalRepWorker->reply_lsn` | `UpdateWorkerStats(reply=true)` | worker 发 feedback 时 | `relmutex` |
+| `sentPtr` (静态) | `XLogSendLogical`(`src/backend/replication/walsender.c:3460`)/`XLogSendPhysical`(`src/backend/replication/walsender.c:3150`) | 每次发送 | 无 |
+| `MyWalSnd->sentPtr` | 发送路径同步(`src/backend/replication/walsender.c:3538`) | 每次发送 | `MyWalSnd->mutex` |
+| `MyWalSnd->write/flush/apply` | `ProcessStandbyReplyMessage`(`src/backend/replication/walsender.c:2455`) | 收到 feedback | `MyWalSnd->mutex` |
+| `slot->data.restart_lsn` | `LogicalIncreaseRestartDecodingForSlot`(`src/backend/replication/logical/logical.c:1841`) | 每次 running_xacts + CheckPointSnapBuild | `slot->mutex` |
+| `slot->data.confirmed_flush` | `LogicalConfirmReceivedLocation`(`src/backend/replication/logical/logical.c:1917`) | 收到 feedback | `slot->mutex` |
+| `slot->data.catalog_xmin` | `ReplicationSlotsComputeRequiredXmin`(`src/backend/replication/slot.c:1153`) | 提交时 / 显式调 | `ReplicationSlotControlLock` + `ProcArrayLock` |
+| `MyLogicalRepWorker->last_lsn` | `UpdateWorkerStats`(`src/backend/replication/logical/worker.c:3596`) | worker 处理完每条 msg | 无(PG 17 起不再持锁) |
+| `MyLogicalRepWorker->reply_lsn` | `UpdateWorkerStats(reply=true)` | worker 发 feedback 时 | 无(PG 17 起不再持锁) |
 
 ### 8.2 LSN 推进的并发性
 
@@ -762,52 +920,98 @@ flowchart LR
 
 ### 8.3 关键的"取大"语义
 
-**`LogicalIncreaseXminForSlot`**(slot.c):
+**`LogicalIncreaseXminForSlot`**(`src/backend/replication/logical/logical.c:1773`,**不在 slot.c**):
+
 ```c
-SpinLockAcquire(&slot->mutex);
-if (xmin_horizon > slot->effective_xmin)
-    slot->effective_xmin = xmin_horizon;
-SpinLockRelease(&slot->mutex);
+// src/backend/replication/logical/logical.c:1783-1822
+	SpinLockAcquire(&slot->mutex);
+
+	/*
+	 * don't overwrite if we already have a newer xmin. This can happen if we
+	 * restart decoding in a slot.
+	 */
+	if (TransactionIdPrecedesOrEquals(xmin, slot->data.catalog_xmin))
+	{
+	}
+
+	/*
+	 * If the client has already confirmed up to this lsn, we directly can
+	 * mark this as accepted. This can happen if we restart decoding in a
+	 * slot.
+	 */
+	else if (current_lsn <= slot->data.confirmed_flush)
+	{
+		slot->candidate_catalog_xmin = xmin;
+		slot->candidate_xmin_lsn = current_lsn;
+
+		/* our candidate can directly be used */
+		updated_xmin = true;
+	}
+
+	/*
+	 * Only increase if the previous values have been applied, otherwise we
+	 * might never end up updating if the receiver acks too slowly.
+	 */
+	else if (slot->candidate_xmin_lsn == InvalidXLogRecPtr)
+	{
+		slot->candidate_catalog_xmin = xmin;
+		slot->candidate_xmin_lsn = current_lsn;
+
+		/*
+		 * Log new xmin at an appropriate log level after releasing the
+		 * spinlock.
+		 */
+		got_new_xmin = true;
+	}
+	SpinLockRelease(&slot->mutex);
 ```
 
-**`LogicalConfirmReceivedLocation`**(logical.c):
+**`LogicalConfirmReceivedLocation`**(`src/backend/replication/logical/logical.c:1917`):
+
 ```c
-SpinLockAcquire(&slot->mutex);
-if (lsn > slot->data.confirmed_flush)
-    slot->data.confirmed_flush = lsn;
-SpinLockRelease(&slot->mutex);
+// src/backend/replication/logical/logical.c:1945-1946
+		if (lsn > MyReplicationSlot->data.confirmed_flush)
+			MyReplicationSlot->data.confirmed_flush = lsn;
 ```
 
-**`LogicalIncreaseRestartDecodingForSlot`**(slot.c):
+**`LogicalIncreaseRestartDecodingForSlot`**(`src/backend/replication/logical/logical.c:1841`):
+
 ```c
-SpinLockAcquire(&slot->mutex);
-if (lsn > slot->data.restart_lsn)
-    slot->data.restart_lsn = lsn;
-SpinLockRelease(&slot->mutex);
+// src/backend/replication/logical/logical.c:1854-1858
+	/* don't overwrite if have a newer restart lsn */
+	if (restart_lsn <= slot->data.restart_lsn)
+	{
+		SpinLockRelease(&slot->mutex);
+	}
 ```
 
-**`ReplicationSlotMarkDirty`**(slot.c):
+**`ReplicationSlotMarkDirty`**(`src/backend/replication/slot.c:1111`):
+
 ```c
-slot->just_dirtied = true;
-slot->dirty = true;
+// src/backend/replication/slot.c:1117-1120
+	SpinLockAcquire(&slot->mutex);
+	MyReplicationSlot->just_dirtied = true;
+	MyReplicationSlot->dirty = true;
+	SpinLockRelease(&slot->mutex);
 ```
 
-**`ReplicationSlotSave`**(slot.c):
+**`ReplicationSlotSave`**(`src/backend/replication/slot.c:1093`):
+
 ```c
-if (slot->dirty)
-{
-    /* 写盘 + 更新 last_saved_* */
-    slot->last_saved_restart_lsn = slot->data.restart_lsn;
-    slot->last_saved_confirmed_flush = slot->data.confirmed_flush;
-    slot->dirty = false;
-}
+// src/backend/replication/slot.c:1097-1100
+	Assert(MyReplicationSlot != NULL);
+
+	sprintf(path, "%s/%s", PG_REPLSLOT_DIR, NameStr(MyReplicationSlot->data.name));
+	SaveSlotToPath(MyReplicationSlot, path, ERROR);
 ```
 
-**`UpdateWorkerStats`**:
+**`UpdateWorkerStats`**(`src/backend/replication/logical/worker.c:3596`):
+
 ```c
-SpinLockAcquire(&MyLogicalRepWorker->relmutex);
-MyLogicalRepWorker->last_lsn = last_lsn;  /* 直接赋值,不取大 */
-SpinLockRelease(&MyLogicalRepWorker->relmutex);
+// src/backend/replication/logical/worker.c:3598-3600
+	MyLogicalRepWorker->last_lsn = last_lsn;
+	MyLogicalRepWorker->last_send_time = send_time;
+	MyLogicalRepWorker->last_recv_time = GetCurrentTimestamp();
 ```
 
 **为什么 UpdateWorkerStats 不取大**?因为 worker 内部 LSN 是"已经处理完的位置",**天然单调**。
@@ -850,9 +1054,10 @@ SpinLockRelease(&walsnd->mutex);
 
 这些是简单的 uint64 比较。但**注意**:`XLogRecPtr` 跨 4GB 边界时,简单数值比较会错(因为 `1/0 < 0/16A0F80`)。
 
-**安全的比较宏**(`xlog_internal.h`):
+**安全的比较宏**(`src/include/access/xlog_internal.h:103`):
+
 ```c
-#define XLogSegNoOffsetToRecPtr(segno, offset, wal_bytes_per_seg) ...
+#define XLogSegNoOffsetToRecPtr(segno, offset, wal_segsz_bytes, dest) ...
 ```
 
 按 segment 算的"回环"版本。
@@ -887,18 +1092,25 @@ SpinLockRelease(&walsnd->mutex);
 
 **场景**:WAL 被回收(slot 阻止不及),`restart_lsn` 已经小于实际可读位置
 
-**失效原因**(slot.h:46-56):
+**失效原因**(`src/include/replication/slot.h:51-62`):
+
 ```c
+// src/include/replication/slot.h:51-62
 typedef enum ReplicationSlotInvalidationCause
 {
-    RS_INVAL_NONE = 0,
-    RS_INVAL_WAL_REMOVED = (1 << 0),      /* 必要 WAL 已被回收 */
-    RS_INVAL_OVERSIZE = (1 << 1),         /* 超过 max_slot_wal_keep_size */
-    RS_INVAL_INCOMPATIBLE_TUPLE = ...,
-    RS_INVAL_INCOMPATIBLE_DB = ...,
-    /* ... */
+	RS_INVAL_NONE = 0,
+	/* required WAL has been removed */
+	RS_INVAL_WAL_REMOVED = (1 << 0),
+	/* required rows have been removed */
+	RS_INVAL_HORIZON = (1 << 1),
+	/* wal_level insufficient for slot */
+	RS_INVAL_WAL_LEVEL = (1 << 2),
+	/* idle slot timeout has occurred */
+	RS_INVAL_IDLE_TIMEOUT = (1 << 3),
 } ReplicationSlotInvalidationCause;
 ```
+
+> PG 18 的枚举里**没有** `RS_INVAL_OVERSIZE` / `RS_INVAL_INCOMPATIBLE_TUPLE` / `RS_INVAL_INCOMPATIBLE_DB` 这几个值——超限的 slot 直接报错终止，不走"失效"这条路。
 
 **失效时**:`slot->data.invalidated = RS_INVAL_WAL_REMOVED`,**`restart_lsn` 标记为失效**。
 
@@ -925,55 +1137,56 @@ publisher 重启
 
 | 位置 | 字段 | 类型 | 含义 |
 |------|------|------|------|
-| `slot.h:60-100` | `data.restart_lsn` | `XLogRecPtr` | slot 阻止 WAL 回收的最小 LSN |
-| `slot.h:60-100` | `data.confirmed_flush` | `XLogRecPtr` | 订阅者已 apply 位置 |
-| `slot.h:60-100` | `data.catalog_xmin` | `TransactionId` | catalog 保护 xid |
-| `slot.h:60-100` | `data.two_phase_at` | `XLogRecPtr` | 2PC 启用 LSN |
-| `slot.c:200+` | `effective_xmin` | `TransactionId` | 实际生效的 xmin |
-| `slot.c:200+` | `effective_catalog_xmin` | `TransactionId` | 实际生效 catalog xmin |
-| `slot.c:200+` | `candidate_xmin_lsn` | `XLogRecPtr` | 候选值 LSN |
-| `slot.c:200+` | `candidate_restart_lsn` | `XLogRecPtr` | 候选 restart |
-| `slot.c:200+` | `candidate_restart_valid` | `XLogRecPtr` | 候选生效 LSN |
-| `slot.c:200+` | `last_saved_confirmed_flush` | `XLogRecPtr` | 上次 save 的位置 |
-| `slot.c:200+` | `last_saved_restart_lsn` | `XLogRecPtr` | 上次 save 的位置 |
+| `src/include/replication/slot.h:100` | `data.restart_lsn` | `XLogRecPtr` | slot 阻止 WAL 回收的最小 LSN |
+| `src/include/replication/slot.h:111` | `data.confirmed_flush` | `XLogRecPtr` | 订阅者已 apply 位置 |
+| `src/include/replication/slot.h:97` | `data.catalog_xmin` | `TransactionId` | catalog 保护 xmin |
+| `src/include/replication/slot.h:117` | `data.two_phase_at` | `XLogRecPtr` | 2PC 启用 LSN |
+| `src/include/replication/slot.h:181` | `effective_xmin` | `TransactionId` | 实际生效的 xmin |
+| `src/include/replication/slot.h:182` | `effective_catalog_xmin` | `TransactionId` | 实际生效 catalog xmin |
+| `src/include/replication/slot.h:201` | `candidate_xmin_lsn` | `XLogRecPtr` | 候选值 LSN |
+| `src/include/replication/slot.h:203` | `candidate_restart_lsn` | `XLogRecPtr` | 候选 restart |
+| `src/include/replication/slot.h:202` | `candidate_restart_valid` | `XLogRecPtr` | 候选生效 LSN |
+| `src/include/replication/slot.h:210` | `last_saved_confirmed_flush` | `XLogRecPtr` | 上次 save 的位置 |
+| `src/include/replication/slot.h:224` | `last_saved_restart_lsn` | `XLogRecPtr` | 上次 save 的位置 |
 
 ### 11.2 walsender 的 LSN 变量
 
 | 位置 | 变量 | 含义 |
 |------|------|------|
-| `walsender.c:170` | `sentPtr`(静态) | 已发到网络 |
-| `walsender.c:164` | `sendTimeLineValidUpto` | timeline 切换点 |
-| `walsender.c:3439` | `flushPtr`(静态) | 本地 flush 缓存 |
-| `walsender.h:48-65` | `WalSnd.sentPtr` | 共享内存 sent |
-| `walsender.h:48-65` | `WalSnd.write` | 订阅者 writePtr |
-| `walsender.h:48-65` | `WalSnd.flush` | 订阅者 flushPtr |
-| `walsender.h:48-65` | `WalSnd.apply` | 订阅者 applyPtr |
+| `src/backend/replication/walsender.c:170` | `sentPtr`(静态) | 已发到网络 |
+| `src/backend/replication/walsender.c:164` | `sendTimeLineValidUpto` | timeline 切换点 |
+| `src/backend/replication/walsender.c:3471` | `flushPtr`(静态) | 本地 flush 缓存 |
+| `src/include/replication/walsender_private.h:46` | `WalSnd.sentPtr` | 共享内存 sent |
+| `src/include/replication/walsender_private.h:55` | `WalSnd.write` | 订阅者 writePtr |
+| `src/include/replication/walsender_private.h:56` | `WalSnd.flush` | 订阅者 flushPtr |
+| `src/include/replication/walsender_private.h:57` | `WalSnd.apply` | 订阅者 applyPtr |
 
 ### 11.3 订阅端 worker 的 LSN 字段
 
 | 位置 | 字段 | 含义 |
 |------|------|------|
-| `worker.c` | `MyLogicalRepWorker->last_lsn` | 已处理 LSN |
-| `worker.c` | `MyLogicalRepWorker->reply_lsn` | 已反馈 LSN |
-| `worker.c:2164` | `commit_data.commit_lsn` | msg 里的 commit 位置 |
-| `worker.c:1192` | `commit_data.end_lsn` | change 流末尾 |
-| `worker.c:1247` | `rollback_data.rollback_end_lsn` | rollback 位置 |
+| `src/include/replication/worker_internal.h:90` | `MyLogicalRepWorker->last_lsn` | 已处理 LSN |
+| `src/include/replication/worker_internal.h:93` | `MyLogicalRepWorker->reply_lsn` | 已反馈 LSN |
+| `src/backend/replication/logical/proto.c:107` | `commit_data.commit_lsn` | msg 里的 commit 位置 |
+| `src/backend/replication/logical/proto.c:108` | `commit_data.end_lsn` | change 流末尾 |
+| `src/backend/replication/logical/proto.c:338` | `rollback_data.rollback_end_lsn` | rollback 位置 |
 
 ### 11.4 关键推进函数
 
 | 函数 | 位置 | 推进 |
 |------|------|------|
-| `XLogInsert` | `xlog.c` | Insert LSN |
-| `XLogFlush` | `xlog.c` | Flush LSN |
-| `XLogReadRecord` | `xlogreader.c` | reader.ReadRecPtr / EndRecPtr |
-| `XLogSendLogical` | `walsender.c:3428` | sentPtr |
-| `ProcessStandbyReplyMessage` | `walsender.c:2430` | MyWalSnd->write/flush/apply |
-| `LogicalConfirmReceivedLocation` | `logical.c` | confirmed_flush |
-| `LogicalIncreaseRestartDecodingForSlot` | `slot.c` | restart_lsn |
-| `LogicalIncreaseXminForSlot` | `slot.c` | effective_xmin |
-| `ReplicationSlotsComputeRequiredXmin` | `slot.c` | catalog_xmin |
-| `UpdateWorkerStats` | `worker.c:3558` | last_lsn / reply_lsn |
-| `SendFeedback` | `worker.c` | 反馈 write/flush/apply |
+| `XLogInsert` | `src/backend/access/transam/xloginsert.c:474` | Insert LSN |
+| `XLogFlush` | `src/backend/access/transam/xlog.c:2777` | Flush LSN |
+| `XLogReadRecord` | `src/backend/access/transam/xlogreader.c:393` | reader.ReadRecPtr / EndRecPtr |
+| `XLogSendLogical` | `src/backend/replication/walsender.c:3460` | sentPtr |
+| `XLogSendPhysical` | `src/backend/replication/walsender.c:3150` | sentPtr |
+| `ProcessStandbyReplyMessage` | `src/backend/replication/walsender.c:2455` | MyWalSnd->write/flush/apply |
+| `LogicalConfirmReceivedLocation` | `src/backend/replication/logical/logical.c:1917` | confirmed_flush |
+| `LogicalIncreaseRestartDecodingForSlot` | `src/backend/replication/logical/logical.c:1841` | restart_lsn |
+| `LogicalIncreaseXminForSlot` | `src/backend/replication/logical/logical.c:1773` | effective_xmin |
+| `ReplicationSlotsComputeRequiredXmin` | `src/backend/replication/slot.c:1153` | catalog_xmin |
+| `UpdateWorkerStats` | `src/backend/replication/logical/worker.c:3596` | last_lsn / reply_lsn |
+| `send_feedback` | `src/backend/replication/logical/worker.c:3876` | 反馈 write/flush/apply |
 
 ### 11.5 SQL 视图暴露的 LSN
 
@@ -1001,13 +1214,19 @@ FROM pg_stat_replication;
 
 ### 12.1 源码
 
-- WAL 底层:`src/backend/access/transam/xlog.c`
-- WAL Reader:`src/backend/access/transam/xlogreader.c`
-- 复制槽结构:`src/include/replication/slot.h:60-100`
-- 复制槽操作:`src/backend/replication/slot.c`
-- WAL sender:`src/backend/replication/walsender.c`
-- 共享内存 WAL snder:`src/include/replication/walsender_private.h:48-65`
-- 订阅端 worker:`src/backend/replication/logical/worker.c`
+- WAL 底层:`src/backend/access/transam/xlog.c:2777`(`XLogFlush`)
+- WAL 插入:`src/backend/access/transam/xloginsert.c:474`(`XLogInsert`)
+- WAL Reader:`src/backend/access/transam/xlogreader.c:393`(`XLogReadRecord`)
+- LSN 类型定义:`src/include/access/xlogdefs.h:21`(`XLogRecPtr`)
+- 复制槽结构:`src/include/replication/slot.h:70-137`(`ReplicationSlotPersistentData`)
+- 复制槽运行时结构:`src/include/replication/slot.h:155`(`ReplicationSlot`)
+- 复制槽操作:`src/backend/replication/slot.c:1093`(`ReplicationSlotSave`)
+- 逻辑解码协调:`src/backend/replication/logical/logical.c:1917`(`LogicalConfirmReceivedLocation`)
+- PG18 插件写接口:`src/include/replication/logical.h:19-31`(`LogicalOutputPluginWriter*`)
+- WAL sender:`src/backend/replication/walsender.c:2455`(`ProcessStandbyReplyMessage`)
+- 共享内存 WAL snder:`src/include/replication/walsender_private.h:41`(`WalSnd`)
+- 订阅端 worker:`src/backend/replication/logical/worker.c:3596`(`UpdateWorkerStats`)
+- 订阅端 worker 结构:`src/include/replication/worker_internal.h:37`(`LogicalRepWorker`)
 - 复制协议:`src/backend/replication/libpqwalreceiver.c`
 
 ### 12.2 站内文章

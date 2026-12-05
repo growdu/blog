@@ -7,8 +7,11 @@ episode_subtitle: aiv/字幕-结构化DDL.md
 episode_duration_s: "34.128"
 episode_license: "PostgreSQL BSD"
 episode_sources:
+  - src/backend/catalog/pg_publication.c
   - src/backend/commands/tablecmds.c
+  - src/backend/replication/logical/logical.c
   - src/backend/replication/logical/logicalddl.c
+  - src/backend/replication/logical/proto.c
   - src/backend/replication/logical/reorderbuffer.c
   - src/backend/replication/logical/worker.c
   - src/backend/replication/pgoutput/pgoutput.c
@@ -50,6 +53,10 @@ description: "我先给你看一个会让你半夜被报警叫醒的场景："
 - `~/cwork/postgresql/src/include/nodes/parsenodes.h`
 - `~/cwork/postgresql/src/include/catalog/pg_publication_sync.h`
 - `~/cwork/babelfish_extensions/contrib/babelfishpg_tsql/src/pltsql_partition.c`
+
+> **⚠️ 源码版本坐标**：本文写的是 `feat(logical-ddl)` **特性分支**上的实现，**不是** REL_18_7 发行版。分支上的 `logicalddl.c` / `logicalddl.h` / `pg_publication_sync.h` 在 REL_18_7 里**不存在**，本文因此**不给这三个文件标行号**——那个分支演化很快，行号随时会漂，标了反而误导。
+>
+> 本文里**其余所有** `src/...:行号` 引用都对着 **REL_18_7**（commit `f5c41f6681c910b3f69951bf6fb97c6d74605d25`），可以逐条核对。
 
 ---
 
@@ -172,7 +179,7 @@ flowchart TB
 
 ## 三、核心数据结构：`LogicalDDLCommand`
 
-`src/include/replication/logicalddl.h:25`：
+`src/include/replication/logicalddl.h`（**这个文件只在 `feat(logical-ddl)` 分支上，REL_18_7 发行版里没有**）：
 
 ```c
 typedef enum ReplicableDDLKind
@@ -191,7 +198,7 @@ typedef enum ReplicableDDLKind
 } ReplicableDDLKind;
 ```
 
-`src/include/replication/logicalddl.h:65`：
+`src/include/replication/logicalddl.h`（同前，**分支文件，REL_18_7 里没有**）：
 
 ```c
 typedef struct LogicalDDLCommand
@@ -227,7 +234,7 @@ typedef struct LogicalDDLCommand
 - **`pubnames`**：**用 publication 名字，不用 OID**。因为 publication OID 是发布端本地标识，订阅端必须靠名字匹配自己订阅的 publication 集合。
 - **`source`**：区分 automatic（`ProcessUtility` 自动捕获）与 manual（`pg_emit_logical_ddl()` 显式调用）。这是**入口分离**，不是"挂起执行"——二者一旦进入复制流，行为完全一致。
 
-`src/include/catalog/pg_publication_sync.h:32`：
+`src/include/catalog/pg_publication_sync.h`（**分支文件，REL_18_7 里没有**）：
 
 ```c
 CATALOG(pg_publication_sync,6120,PublicationSyncRelationId) BKI_SHARED_RELATION
@@ -311,7 +318,7 @@ MaybeCaptureLogicalDDL(pstmt, queryString, context, &address, address.objectId);
 2. `MaybeCaptureLogicalDDL` 自己再次过滤（看下面第 11 节）。
 3. `MaybeCaptureLogicalDDL` 不区分是 TOP-LEVEL 还是 sub-command（`AlterTable` 的多个 sub-command 会**只在 ALTER TABLE 整体完成后调用一次**——这一点至关重要，我们后面在分区表专题里再展开）。
 
-`src/backend/replication/logical/logicalddl.c:188`（`extract_stmt_sql`）做了一件容易被忽略、但对**顺序正确性**很关键的事：
+`src/backend/replication/logical/logicalddl.c` 里的 `extract_stmt_sql`（**分支文件，REL_18_7 里没有**）做了一件容易被忽略、但对**顺序正确性**很关键的事：
 
 ```c
 /*
@@ -346,6 +353,8 @@ foreach(lc, raw_parsetree_list)
 ---
 
 ## 五、写入层：`LogLogicalDDLMessage` → transactional logical message
+
+逻辑消息的承载结构是 `LogicalDecodingContext`（`src/backend/replication/logical/logical.c:593` 的 `CreateDecodingContext` 创建），它同时装着 reorder buffer 与事务快照。
 
 `src/backend/replication/logical/logicalddl.c` 中的 `LogLogicalDDLMessage`（commit `444416efeaa` 起的系列实现）干的就是这件事：
 
@@ -385,7 +394,7 @@ transactional message 把 message **绑到事务**上，事务不 commit，messa
 
 ## 六、排序层：ReorderBuffer + pgoutput
 
-`src/backend/replication/logical/reorderbuffer.c` 是 PG 的逻辑复制排序核心。这里只讲跟 DDL 时序相关的两点：
+`src/backend/replication/logical/reorderbuffer.c` 是 PG 的逻辑复制排序核心（REL_18_7 里 5757 行）。这里只讲跟 DDL 时序相关的两点：
 
 ### 6.1 事务内顺序：来自 WAL 写入顺序
 
@@ -399,15 +408,19 @@ transactional message 把 message **绑到事务**上，事务不 commit，messa
 
 ### 6.2 跨事务顺序：来自 commit LSN
 
-`ReorderBufferCommit` 按 `commit_lsn` 排序多个事务的输出。DDL/DML 在跨事务层面的"谁先 commit 谁先 apply"，由这个 `commit_lsn` 决定。
+`ReorderBufferCommit`（`src/backend/replication/logical/reorderbuffer.c:2887`）按 `commit_lsn` 排序多个事务的输出。DDL/DML 在跨事务层面的"谁先 commit 谁先 apply"，由这个 `commit_lsn` 决定。
 
 这是**第一版方案"DDL 写普通表"的乱序来源**——它把 DDL message 的写入（`INSERT INTO pg_publication_sync`）当成普通 DML change 进 WAL，而 DML change 的 commit LSN 与原始 DDL 的 commit LSN **并不一致**（因为 DDL 已经 commit 之后，DDL 写 `pg_publication_sync` 的 WAL 是后来的事务）。所以"DDL 已 commit / DML 还没 commit"的场景被第一版方案错误表达为"DML 的 commit LSN < DDL message 的 commit LSN"——apply worker 按后者排序，反而把 DML 排在了 DDL 之前。
 
 > transactional logical message 之所以能解决，就是因为它**绑在 DDL 自己的事务上**——message 的 commit LSN 就是 DDL 所在事务的 commit LSN，与同事务 DML 的 commit LSN 是同一个。
 
+事务快照由 `ReorderBufferSetBaseSnapshot`（`src/backend/replication/logical/reorderbuffer.c:3445`）建立——**DDL 与 DML 共享同一个快照**，这是同事务内两者可见性一致的前提。
+
 ---
 
 ## 七、pgoutput 层：消息分发
+
+pgoutput 把 change 写成 wire format，入口分别是 `logicalrep_write_insert`（`src/backend/replication/logical/proto.c:403`）与 `logicalrep_write_update`（`src/backend/replication/logical/proto.c:450`）。
 
 `src/backend/replication/pgoutput/pgoutput.c:1728`：
 
@@ -456,6 +469,8 @@ if (publish &&
 ---
 
 ## 八、apply worker：`apply_handle_message`
+
+apply worker 的主循环在 `ApplyWorkerMain`（`src/backend/replication/logical/worker.c:4852`），它从 decoding context 取 change 再交给下面的消息处理。
 
 `src/backend/replication/logical/worker.c:2362`：
 
@@ -547,7 +562,7 @@ apply_handle_message(StringInfo s)
 2. **`search_path` 被强制设成 `public, pg_catalog`**。这是为了规避 `normalized_sql` 里万一漏掉 schema 限定的问题——`pg_catalog` 是 PG 系统表，至少不会让系统函数失效。但**这也意味着 subscriber 上用户 DDL 里如果想引用非 public schema，必须靠 `normalized_sql` 自己写全**。
 3. **没有 catalog cache 强制刷新**。`SPI_execute` 内部触发的 `sinval` 只会更新 **apply worker 自己 backend 的** `SInvalBackend` 队列。其他订阅端 backend（如果并行 apply worker / 业务后端）的 catalog cache 不会立即失效——这是跨 backend 的可见性窗口，第十三节会专门讲。
 
-`src/backend/replication/logical/worker.c:2407` 还对 DML 路径补了一个**状态兜底**——这是 `apply_handle_insert` 的补丁：
+`src/backend/replication/logical/worker.c:2405` 还对 DML 路径补了一个**状态兜底**——这是 `apply_handle_insert` 的补丁：
 
 ```c
 /* For DDL-replicated tables, relation state may be absent from
@@ -848,6 +863,8 @@ T4: HEAP_UPDATE 失败 → 无 WAL
 
 **为什么分区表比普通表难 N 倍？** 因为普通表的 DDL 只改 1 张表的 catalog，分区表的 DDL **同时改多张表的 catalog + 改 pg_inherits + 触发 pg_constraint 重新生成 + 改 partition descriptor 缓存**——这是**跨表、跨 catalog、跨 backend 缓存**的操作。
 
+建表本身走 `DefineRelation`（`src/backend/commands/tablecmds.c:778`），它一次事务里要落好几张 catalog 表的改动——**这正是 DDL 与 DML 抢锁的高发区**。发布侧枚举分区表用 `GetPublicationRelations`（`src/backend/catalog/pg_publication.c:784`），它按 `PublicationPartOpt` 决定要不要把分区一并发布。
+
 ### 11.1 `CREATE TABLE parent PARTITION BY ...` 与 leaf
 
 ```sql
@@ -982,7 +999,7 @@ case AT_AttachPartition:
     break;
 ```
 
-进入 `ATExecAttachPartition`（`src/backend/commands/tablecmds.c:20252`），它会做一堆验证：
+进入 `ATExecAttachPartition`（`src/backend/commands/tablecmds.c:21000`），它会做一堆验证：
 
 ```c
 /* A partition can only have one parent */
@@ -1033,7 +1050,7 @@ T1 LSN 100, T2 LSN 110, T3 LSN 120
 ```
 
 `pubviaroot=false`：pgoutput 发 [2] 时 `relid = orders_cn` 的 OID。
-`pubviaroot=true`：pgoutput 发 [2] 时 `relid = orders` 的 OID，subscriber 端 `apply_handle_insert` 走 `apply_handle_tuple_routing`（`worker.c:2963`），重新在 subscriber 上跑 `ExecFindPartition`——subscriber 上 `orders_cn` 还没 ATTACH 进 `orders` 的 partdesc（如果 [1] 还没 apply），`ExecFindPartition` 会失败。
+`pubviaroot=true`：pgoutput 发 [2] 时 `relid = orders` 的 OID，subscriber 端 `apply_handle_insert` 走 `apply_handle_tuple_routing`（`src/backend/replication/logical/worker.c:3004`），重新在 subscriber 上跑 `ExecFindPartition`——subscriber 上 `orders_cn` 还没 ATTACH 进 `orders` 的 partdesc（如果 [1] 还没 apply），`ExecFindPartition` 会失败。
 
 **所以对 `pubviaroot=true` 模式，时序更严**——必须保证 [1] 已经 apply 之后才能 apply [2]。
 

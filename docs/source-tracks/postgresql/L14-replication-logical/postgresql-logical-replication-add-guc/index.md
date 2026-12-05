@@ -53,7 +53,7 @@ flowchart TB
 
 ### 1.1 Context(生效级别)
 
-源码位置:`src/include/utils/guc.h:71-79`。
+源码位置:`src/include/utils/guc.h:71-80`。
 
 ```c
 typedef enum
@@ -85,16 +85,20 @@ flowchart LR
 
 ### 1.2 Flags(标记位)
 
-源码位置:`src/include/utils/guc.h`(定义集合)。
+源码位置:`src/include/utils/guc.h:214-230`(flags 定义全集)。
 
 常用:
 
 | Flag | 含义 |
 |------|------|
-| `GUC_NOT_IN_SAMPLE` | 不出现在 `postgresql.conf.sample`(开发选项) |
-| `GUC_SUPERUSER_ONLY` | 仅 superuser 可 `SHOW` |
-| `GUC_DISALLOW_IN_AUTO_FILE` | 不允许在 `postgresql.auto.conf` 改 |
+| `GUC_NOT_IN_SAMPLE`(`src/include/utils/guc.h:221`) | 不出现在 `postgresql.conf.sample`(开发选项) |
+| `GUC_SUPERUSER_ONLY`(`src/include/utils/guc.h:224`) | 仅 superuser 可 `SHOW` |
+| `GUC_DISALLOW_IN_AUTO_FILE`(`src/include/utils/guc.h:227`) | 不允许在 `postgresql.auto.conf` 改 |
 | `GUC_ALLOW_IN_CONFLICT_TBL` | 冲突恢复时仍可应用 |
+
+> PG 18 的 flags 全集在 `src/include/utils/guc.h:214-230`,**没有** `GUC_ALLOW_IN_CONFLICT_TBL` 这个标记位——冲突相关的开关是 `src/backend/replication/logical/conflict.c` 里的 GUC,不走 `guc.h` 的通用 flags 位。
+>
+> 反过来,自定义变量在框架侧是**先占位、后注册**:`src/backend/utils/misc/guc.c:1199` 给未注册的 custom 变量打上 `GUC_NOT_IN_SAMPLE | GUC_CUSTOM_PLACEHOLDER`。
 
 ### 1.3 Hook(check + assign)
 
@@ -102,6 +106,8 @@ flowchart LR
 typedef bool (*GucBoolCheckHook)(bool *newval, void **extra, GucSource source);
 typedef void (*GucBoolAssignHook)(bool newval, void *extra);
 ```
+
+两个 typedef 分别在 `src/include/utils/guc.h:183` 和 `src/include/utils/guc.h:189`。
 
 - **check_hook**:校验新值是否合法(返回 false 报错)
 - **assign_hook**:值变更时执行副作用(触发动作)
@@ -150,13 +156,13 @@ flowchart TB
 
 | 方式 | 用在哪 | 例子 |
 |------|--------|------|
-| **静态数组** | `guc_tables.c` 末尾的大表 | `max_logical_replication_workers` |
+| **静态数组** | `guc_tables.c` 末尾的大表 | `max_logical_replication_workers`(`src/backend/utils/misc/guc_tables.c:3362`) |
 | **函数调用** | `DefineCustomBoolVariable` 等 | **扩展 / 模块化代码** |
 
-源码位置:`src/backend/utils/misc/guc.c:5138`。
+源码位置:`src/backend/utils/misc/guc.c:5138`(函数定义行)。
 
 ```c
-// src/backend/utils/misc/guc.c:5138
+// src/backend/utils/misc/guc.c:5137-5147
 void
 DefineCustomBoolVariable(const char *name,
                          const char *short_desc,
@@ -169,6 +175,10 @@ DefineCustomBoolVariable(const char *name,
                          GucBoolAssignHook assign_hook,
                          GucShowHook show_hook)
 ```
+
+同族函数还有 `DefineCustomIntVariable`(`src/backend/utils/misc/guc.c:5164`)和 `DefineCustomStringVariable`(`src/backend/utils/misc/guc.c:5224`);
+
+三者最终都走 `init_custom_variable`(`src/backend/utils/misc/guc.c:4876`)。
 
 **我们的选择**:**用 `DefineCustomBoolVariable`**。SQL Server DDL 同步是 Babelfish 模块特性,不是 PG 内核通用参数,函数调用方式更内聚。
 
@@ -196,16 +206,16 @@ flowchart TB
 
 **具体位置**:
 
-- **声明**:`src/include/replication/logicallauncher.h`(已有 `max_logical_replication_workers` 等声明)
-- **定义**:`src/backend/replication/logical/launcher.c`(已有 `max_logical_replication_workers` 等定义)
-- **注册调用**:`launcher.c::LauncherMain()` 启动路径
-- **使用**:`worker.c::apply_dispatch()` 或新建 `sqlserver_ddl_sync.c`
+- **声明**:`src/include/replication/logicallauncher.h:15`(已有 `max_logical_replication_workers` 等声明,新变量紧跟其后)
+- **定义**:`src/backend/replication/logical/launcher.c:50`(已有 `max_logical_replication_workers` 等定义)
+- **注册调用**:`src/backend/replication/logical/launcher.c:1132` 的 `ApplyLauncherMain()` 启动路径
+- **使用**:`src/backend/replication/logical/worker.c:3406` 的 `apply_dispatch()` 或新建 `sqlserver_ddl_sync.c`
 
 ---
 
 ## 四、Step 1:头文件声明
 
-源码位置:`src/include/replication/logicallauncher.h`。
+源码位置:`src/include/replication/logicallauncher.h:15`。
 
 ```c
 // src/include/replication/logicallauncher.h
@@ -235,7 +245,7 @@ extern PGDLLIMPORT bool enable_sqlserver_ddl_sync_debug;
 
 ## 五、Step 2:变量定义
 
-源码位置:`src/backend/replication/logical/launcher.c`。
+源码位置:`src/backend/replication/logical/launcher.c:50`。
 
 ```c
 // src/backend/replication/logical/launcher.c
@@ -263,9 +273,9 @@ bool enable_sqlserver_ddl_sync_debug = false;
 
 ## 六、Step 3:注册 GUC
 
-源码位置:`src/backend/replication/logical/launcher.c::LauncherMain()`。
+源码位置:`src/backend/replication/logical/launcher.c:1132` 的 `ApplyLauncherMain()`。
 
-在 `LauncherMain` 早期、其他 `DefineCustomXXXVariable` 调用附近添加:
+在 `ApplyLauncherMain` 早期、其他 `DefineCustomXXXVariable` 调用附近添加:
 
 ```c
 // src/backend/replication/logical/launcher.c
@@ -316,7 +326,7 @@ LauncherMain(void)
 
 ### 6.2 `gettext_noop` 是什么
 
-源码位置:`src/include/utils/elog.h` 或 `src/include/gettext.h`。
+源码位置:`src/include/c.h:1185`(PG 的 `gettext_noop` 定义在这里,不在 `elog.h`)。
 
 ```c
 #define gettext_noop(x) (x)
@@ -328,7 +338,7 @@ LauncherMain(void)
 
 ## 七、Step 4:在 DDL 同步路径使用 GUC
 
-源码位置:`src/backend/replication/logical/worker.c::apply_dispatch()`。
+源码位置:`src/backend/replication/logical/worker.c:3406` 的 `apply_dispatch()`。
 
 ### 7.1 在 DDL 处理入口插入调试分支
 
@@ -663,9 +673,11 @@ bool enable_sqlserver_ddl_sync_debug = false;
 
 `GUC_NOT_IN_SAMPLE` 只控制**是否在 `postgresql.conf.sample` 中出现**,**不影响 `pg_settings` 视图**。用户依然能 `SHOW` 和 `SET`。
 
+框架侧的判定在 `src/backend/utils/misc/guc.c:1508`:`GUC_NO_SHOW_ALL` 依赖 `GUC_NOT_IN_SAMPLE`,两者要一起给。
+
 ### 坑 5:`DefineCustomBoolVariable` 调用时机
 
-源码 `src/backend/utils/misc/guc.c:4888`:
+源码 `src/backend/utils/misc/guc.c:4893`:
 
 ```c
 if (context == PGC_POSTMASTER &&
@@ -739,6 +751,8 @@ check_sqlserver_ddl_sync_debug_mode(int *newval, void **extra, GucSource source)
 }
 ```
 
+`GUC_check_errdetail` 宏定义在 `src/include/utils/guc.h:481`,它把 errdetail 文本挂到全局 `GUC_check_errdetail_string`(`src/backend/utils/misc/guc.c:82`),由 GUC 框架在报错时取用(`src/backend/utils/misc/guc.c:6831`)。
+
 ### 12.2 加 assign_hook
 
 当 GUC 值改变时,触发某些动作:
@@ -789,14 +803,20 @@ DefineCustomBoolVariable(
 
 | 关注点 | 文件 | 行/函数 |
 |--------|------|---------|
-| `GucContext` 枚举 | `src/include/utils/guc.h` | L71-79 |
-| `DefineCustomBoolVariable` | `src/backend/utils/misc/guc.c` | L5138 |
-| `init_custom_variable` | `src/backend/utils/misc/guc.c` | L4876 |
-| GUC 静态数组注册(对比) | `src/backend/utils/misc/guc_tables.c` | L3353-3390 |
-| `debug_logical_replication_streaming` 参考实现 | `src/backend/utils/misc/guc_tables.c` | L5418 |
-| `apply_dispatch` 主调度 | `src/backend/replication/logical/worker.c` | L3368 |
-| `LogicalRepMsgType` 枚举 | `src/include/replication/logicalproto.h` | L57 |
-| launcher 变量定义 | `src/backend/replication/logical/launcher.c` | L50-52 |
+| `GucContext` 枚举 | `src/include/utils/guc.h:71-80` | `GucContext` |
+| flags 全集 | `src/include/utils/guc.h:214-230` | `GUC_*` 位定义 |
+| `GucBoolCheckHook` / `GucBoolAssignHook` | `src/include/utils/guc.h:183`、`src/include/utils/guc.h:189` | hook typedef |
+| `DefineCustomBoolVariable` | `src/backend/utils/misc/guc.c:5138` | GUC 注册模板 |
+| `DefineCustomIntVariable` | `src/backend/utils/misc/guc.c:5164` | int 版注册 |
+| `init_custom_variable` | `src/backend/utils/misc/guc.c:4876` | 自定义变量初始化 |
+| `PGC_POSTMASTER` 早期注册检查 | `src/backend/utils/misc/guc.c:4893` | `init_custom_variable` 内 |
+| GUC 静态数组注册(对比) | `src/backend/utils/misc/guc_tables.c:3362` | `max_logical_replication_workers` |
+| `debug_logical_replication_streaming` 参考实现 | `src/backend/utils/misc/guc_tables.c:5450` | enum 型 GUC 范例 |
+| `apply_dispatch` 主调度 | `src/backend/replication/logical/worker.c:3406` | 消息分发入口 |
+| `LogicalRepMsgType` 枚举 | `src/include/replication/logicalproto.h:57` | wire 消息类型 |
+| launcher 变量定义 | `src/backend/replication/logical/launcher.c:50-52` | 三个 worker 数 GUC |
+| launcher 入口 | `src/backend/replication/logical/launcher.c:1132` | `ApplyLauncherMain()` |
+| 逻辑复制 GUC 变量声明 | `src/include/replication/logicallauncher.h:15-17` | `extern PGDLLIMPORT` |
 | `PGRT` 错误回调宏 | `src/include/utils/errcontext.h` | 全文 |
 | 测试框架 | `src/test/subscription/` | 全文 |
 
@@ -914,8 +934,8 @@ diff --git a/src/test/subscription/t/sqlserver_ddl_sync_debug.sql b/src/test/sub
 ## 十五、参考
 
 - PG 源码:`~/cwork/postgresql`
-- `src/backend/utils/misc/guc.c::DefineCustomBoolVariable` —— GUC 注册模板
-- `src/include/utils/guc.h` —— GucContext / Flags 全集
+- `src/backend/utils/misc/guc.c:5138` 的 `DefineCustomBoolVariable` —— GUC 注册模板
+- `src/include/utils/guc.h:71-80` —— GucContext 枚举;flags 全集在 `src/include/utils/guc.h:214-230`
 - `src/backend/access/heap/README.tuplock` —— 注释写法的参考样本
-- `src/backend/replication/logical/launcher.c::LauncherMain` —— 内核 GUC 注册范例
+- `src/backend/replication/logical/launcher.c:1132` 的 `ApplyLauncherMain` —— 内核 GUC 注册范例
 - [PostgreSQL 官方文档 - Customized GUC Parameters](https://www.postgresql.org/docs/18/runtime-config-custom.html)

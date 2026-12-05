@@ -1563,7 +1563,7 @@ void bbf_create_partition_tables(CreateStmt *stmt) {
         partition_stmt = create_partition_stmt(physical_schema_name, relname);
         ...
     }
-    /* 3. 走 PG 原生 ProcessUtility → DefinePartition → partition_bounds_create */
+    /* 3. 走 PG 原生 ProcessUtility → DefineRelation → CreateInheritance → RelationBuildPartitionDesc → partition_bounds_create */
 }
 ```
 

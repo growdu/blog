@@ -177,7 +177,7 @@ classDiagram
 |---|---|---|
 | `xid` / `toplevel_xid` / `toptxn` | 事务标识 + 父子关系 | `ReorderBufferTXNByXid` / `ReorderBufferAssignChild` |
 | `first_lsn` / `final_lsn` / `end_lsn` | LSN 锚点 | WAL 解码时各阶段 |
-| `base_snapshot` / `base_snapshot_lsn` | 起始快照 | `SnapBuildSetTxnBaseSnapshot` (snapbuild) |
+| `base_snapshot` / `base_snapshot_lsn` | 起始快照 | `ReorderBufferSetBaseSnapshot`（snapbuild.c:716） |
 | `changes` (dlist) | 变更链表 | `ReorderBufferQueueChange` |
 | `tuplecids` / `tuplecid_hash` | catalog tuple cmin/cmap 映射 | `SnapBuildProcessNewTuple` (snapbuild) |
 | `toast_hash` | TOAST 重组缓存 | `ReorderBufferToastAppendChunk` |

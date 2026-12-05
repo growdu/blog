@@ -43,15 +43,15 @@ description: "源码位置:src/backend/utils/misc/guc_tables.c:2604,src/include/
 源码位置:`src/backend/utils/misc/guc_tables.c:2604`,`src/include/replication/reorderbuffer.h:27`。
 
 ```c
-// src/backend/utils/misc/guc_tables.c:2604
-{"logical_decoding_work_mem", PGC_USERSET, RESOURCES_MEM,
-    gettext_noop("Sets the maximum memory to be used for logical decoding."),
-    gettext_noop("This much memory can be used by each internal "
-                 "reorder buffer before spilling to disk."),
-    GUC_UNIT_KB
-},
-&logical_decoding_work_mem,
-65536, 64, MAX_KILOBYTES,
+// src/backend/utils/misc/guc_tables.c:2613-2620
+		{"logical_decoding_work_mem", PGC_USERSET, RESOURCES_MEM,
+			gettext_noop("Sets the maximum memory to be used for logical decoding."),
+			gettext_noop("This much memory can be used by each internal "
+						 "reorder buffer before spilling to disk."),
+			GUC_UNIT_KB
+		},
+		&logical_decoding_work_mem,
+		65536, 64, MAX_KILOBYTES,
 ```
 
 **默认值是 64MB,我们配成 64KB(小 1024 倍)**。这并不是"减少内存使用"那么简单——它直接决定了 **Reorder Buffer 何时触发 streaming**。
@@ -75,8 +75,19 @@ flowchart LR
 源码位置:`src/backend/replication/logical/worker.c:4455-4475`(订阅端发起)。
 
 ```c
-// src/backend/replication/logical/worker.c:4455
-options->proto.logical.streaming_str = "parallel";
+// src/backend/replication/logical/worker.c:4499-4510
+	if (server_version >= 160000 &&
+		MySubscription->stream == LOGICALREP_STREAM_PARALLEL)
+	{
+		options->proto.logical.streaming_str = "parallel";
+		MyLogicalRepWorker->parallel_apply = true;
+	}
+	else if (server_version >= 140000 &&
+			 MySubscription->stream != LOGICALREP_STREAM_OFF)
+	{
+		options->proto.logical.streaming_str = "on";
+		MyLogicalRepWorker->parallel_apply = false;
+	}
 ```
 
 注意:**`streaming` 是订阅端的订阅选项**,但通过 logical replication protocol **传递给发布端**,决定 **pgoutput 插件输出哪些协议消息**。
@@ -90,14 +101,14 @@ options->proto.logical.streaming_str = "parallel";
 源码 `src/backend/replication/logical/logical.c:238`:
 
 ```c
-// src/backend/replication/logical/logical.c:238
-ctx->streaming = (ctx->callbacks.stream_start_cb != NULL) ||
-                 (ctx->callbacks.stream_stop_cb != NULL) ||
-                 (ctx->callbacks.stream_abort_cb != NULL) ||
-                 (ctx->callbacks.stream_commit_cb != NULL) ||
-                 (ctx->callbacks.stream_change_cb != NULL) ||
-                 (ctx->callbacks.stream_message_cb != NULL) ||
-                 ...
+// src/backend/replication/logical/logical.c:331-337
+	ctx->streaming = (ctx->callbacks.stream_start_cb != NULL) ||
+		(ctx->callbacks.stream_stop_cb != NULL) ||
+		(ctx->callbacks.stream_abort_cb != NULL) ||
+		(ctx->callbacks.stream_commit_cb != NULL) ||
+		(ctx->callbacks.stream_change_cb != NULL) ||
+		(ctx->callbacks.stream_message_cb != NULL) ||
+		(ctx->callbacks.stream_truncate_cb != NULL);
 ```
 
 ### 1.3 输出插件的 6 个 stream callback
@@ -105,13 +116,34 @@ ctx->streaming = (ctx->callbacks.stream_start_cb != NULL) ||
 源码位置:`src/include/replication/output_plugin.h:235`、`src/backend/replication/pgoutput/pgoutput.c:278`。
 
 ```c
-// src/backend/replication/pgoutput/pgoutput.c:278
-cb->stream_start_cb = pgoutput_stream_start;
-cb->stream_change_cb = pgoutput_stream_change;
-cb->stream_stop_cb = pgoutput_stream_stop;
-cb->stream_abort_cb = pgoutput_stream_abort;
-cb->stream_commit_cb = pgoutput_stream_commit;
-cb->stream_prepare_cb = pgoutput_stream_prepare_txn;
+// src/backend/replication/pgoutput/pgoutput.c:261-287
+_PG_output_plugin_init(OutputPluginCallbacks *cb)
+{
+	cb->startup_cb = pgoutput_startup;
+	cb->begin_cb = pgoutput_begin_txn;
+	cb->change_cb = pgoutput_change;
+	cb->truncate_cb = pgoutput_truncate;
+	cb->message_cb = pgoutput_message;
+	cb->commit_cb = pgoutput_commit_txn;
+
+	cb->begin_prepare_cb = pgoutput_begin_prepare_txn;
+	cb->prepare_cb = pgoutput_prepare_txn;
+	cb->commit_prepared_cb = pgoutput_commit_prepared_txn;
+	cb->rollback_prepared_cb = pgoutput_rollback_prepared_txn;
+	cb->filter_by_origin_cb = pgoutput_origin_filter;
+	cb->shutdown_cb = pgoutput_shutdown;
+
+	/* transaction streaming */
+	cb->stream_start_cb = pgoutput_stream_start;
+	cb->stream_stop_cb = pgoutput_stream_stop;
+	cb->stream_abort_cb = pgoutput_stream_abort;
+	cb->stream_commit_cb = pgoutput_stream_commit;
+	cb->stream_change_cb = pgoutput_change;
+	cb->stream_message_cb = pgoutput_message;
+	cb->stream_truncate_cb = pgoutput_truncate;
+	/* transaction streaming - two-phase commit */
+	cb->stream_prepare_cb = pgoutput_stream_prepare_txn;
+}
 ```
 
 **6 个 callback 对应 6 类协议消息**:
@@ -212,17 +244,63 @@ sequenceDiagram
 源码位置:`src/backend/replication/logical/reorderbuffer.c::ReorderBufferQueueChange()`(L860 附近)。
 
 ```c
-// src/backend/replication/logical/reorderbuffer.c:860
-void
+// src/backend/replication/logical/reorderbuffer.c:811-867
 ReorderBufferQueueChange(ReorderBuffer *rb, TransactionId xid, XLogRecPtr lsn,
-                         ReorderBufferChange *change, bool toast_insert)
+						 ReorderBufferChange *change, bool toast_insert)
 {
-    ...
-    rb->size += sz;        // 累积内存
-    txn->size += sz;
-    txn->total_size += sz;
-    
-    ReorderBufferCheckMemoryLimit(rb);   // ← 每次都检查
+	ReorderBufferTXN *txn;
+
+	txn = ReorderBufferTXNByXid(rb, xid, true, NULL, lsn, true);
+
+	/*
+	 * If we have detected that the transaction is aborted while streaming the
+	 * previous changes or by checking its CLOG, there is no point in
+	 * collecting further changes for it.
+	 */
+	if (rbtxn_is_aborted(txn))
+	{
+		/*
+		 * We don't need to update memory accounting for this change as we
+		 * have not added it to the queue yet.
+		 */
+		ReorderBufferFreeChange(rb, change, false);
+		return;
+	}
+
+	/*
+	 * The changes that are sent downstream are considered streamable.  We
+	 * remember such transactions so that only those will later be considered
+	 * for streaming.
+	 */
+	if (change->action == REORDER_BUFFER_CHANGE_INSERT ||
+		change->action == REORDER_BUFFER_CHANGE_UPDATE ||
+		change->action == REORDER_BUFFER_CHANGE_DELETE ||
+		change->action == REORDER_BUFFER_CHANGE_INTERNAL_SPEC_INSERT ||
+		change->action == REORDER_BUFFER_CHANGE_TRUNCATE ||
+		change->action == REORDER_BUFFER_CHANGE_MESSAGE)
+	{
+		ReorderBufferTXN *toptxn = rbtxn_get_toptxn(txn);
+
+		toptxn->txn_flags |= RBTXN_HAS_STREAMABLE_CHANGE;
+	}
+
+	change->lsn = lsn;
+	change->txn = txn;
+
+	Assert(InvalidXLogRecPtr != lsn);
+	dlist_push_tail(&txn->changes, &change->node);
+	txn->nentries++;
+	txn->nentries_mem++;
+
+	/* update memory accounting information */
+	ReorderBufferChangeMemoryUpdate(rb, change, NULL, true,
+									ReorderBufferChangeSize(change));
+
+	/* process partial change */
+	ReorderBufferProcessPartialChange(rb, txn, change, toast_insert);
+
+	/* check the memory limits and evict something if needed */
+	ReorderBufferCheckMemoryLimit(rb);
 }
 ```
 
@@ -231,34 +309,81 @@ ReorderBufferQueueChange(ReorderBuffer *rb, TransactionId xid, XLogRecPtr lsn,
 源码位置:`src/backend/replication/logical/reorderbuffer.c:3883`。
 
 ```c
-// src/backend/replication/logical/reorderbuffer.c:3883
-static void
+// src/backend/replication/logical/reorderbuffer.c:4025-4099
 ReorderBufferCheckMemoryLimit(ReorderBuffer *rb)
 {
-    /*
-     * Bail out if debug_logical_replication_streaming is buffered and we
-     * haven't exceeded the memory limit.
-     */
-    if (debug_logical_replication_streaming == DEBUG_LOGICAL_REP_STREAMING_BUFFERED &&
-        rb->size < logical_decoding_work_mem * (Size) 1024)
-        return;
+	ReorderBufferTXN *txn;
 
-    while (rb->size >= logical_decoding_work_mem * (Size) 1024 ||
-           (debug_logical_replication_streaming == DEBUG_LOGICAL_REP_STREAMING_IMMEDIATE &&
-            rb->size > 0))
-    {
-        if (ReorderBufferCanStartStreaming(rb) &&
-            (txn = ReorderBufferLargestStreamableTopTXN(rb)) != NULL)
-        {
-            ...
-            ReorderBufferStreamTXN(rb, txn);   // ← 核心!
-        }
-        else
-        {
-            // 否则 spill 到磁盘
-            ReorderBufferSerializeTXN(rb, txn);
-        }
-    }
+	/*
+	 * Bail out if debug_logical_replication_streaming is buffered and we
+	 * haven't exceeded the memory limit.
+	 */
+	if (debug_logical_replication_streaming == DEBUG_LOGICAL_REP_STREAMING_BUFFERED &&
+		rb->size < logical_decoding_work_mem * (Size) 1024)
+		return;
+
+	/*
+	 * If debug_logical_replication_streaming is immediate, loop until there's
+	 * no change. Otherwise, loop until we reach under the memory limit. One
+	 * might think that just by evicting the largest (sub)transaction we will
+	 * come under the memory limit based on assumption that the selected
+	 * transaction is at least as large as the most recent change (which
+	 * caused us to go over the memory limit). However, that is not true
+	 * because a user can reduce the logical_decoding_work_mem to a smaller
+	 * value before the most recent change.
+	 */
+	while (rb->size >= logical_decoding_work_mem * (Size) 1024 ||
+		   (debug_logical_replication_streaming == DEBUG_LOGICAL_REP_STREAMING_IMMEDIATE &&
+			rb->size > 0))
+	{
+		/*
+		 * Pick the largest non-aborted transaction and evict it from memory
+		 * by streaming, if possible.  Otherwise, spill to disk.
+		 */
+		if (ReorderBufferCanStartStreaming(rb) &&
+			(txn = ReorderBufferLargestStreamableTopTXN(rb)) != NULL)
+		{
+			/* we know there has to be one, because the size is not zero */
+			Assert(txn && rbtxn_is_toptxn(txn));
+			Assert(txn->total_size > 0);
+			Assert(rb->size >= txn->total_size);
+
+			/* skip the transaction if aborted */
+			if (ReorderBufferCheckAndTruncateAbortedTXN(rb, txn))
+				continue;
+
+			ReorderBufferStreamTXN(rb, txn);
+		}
+		else
+		{
+			/*
+			 * Pick the largest transaction (or subtransaction) and evict it
+			 * from memory by serializing it to disk.
+			 */
+			txn = ReorderBufferLargestTXN(rb);
+
+			/* we know there has to be one, because the size is not zero */
+			Assert(txn);
+			Assert(txn->size > 0);
+			Assert(rb->size >= txn->size);
+
+			/* skip the transaction if aborted */
+			if (ReorderBufferCheckAndTruncateAbortedTXN(rb, txn))
+				continue;
+
+			ReorderBufferSerializeTXN(rb, txn);
+		}
+
+		/*
+		 * After eviction, the transaction should have no entries in memory,
+		 * and should use 0 bytes for changes.
+		 */
+		Assert(txn->size == 0);
+		Assert(txn->nentries_mem == 0);
+	}
+
+	/* We must be under the memory limit now. */
+	Assert(rb->size < logical_decoding_work_mem * (Size) 1024);
 }
 ```
 
@@ -276,32 +401,41 @@ ReorderBufferCheckMemoryLimit(ReorderBuffer *rb)
 源码位置:`src/backend/replication/logical/reorderbuffer.c:3833`。
 
 ```c
-// src/backend/replication/logical/reorderbuffer.c:3833
-static ReorderBufferTXN *
+// src/backend/replication/logical/reorderbuffer.c:3975-4009
 ReorderBufferLargestStreamableTopTXN(ReorderBuffer *rb)
 {
-    dlist_iter  iter;
-    Size        largest_size = 0;
-    ReorderBufferTXN *largest = NULL;
+	dlist_iter	iter;
+	Size		largest_size = 0;
+	ReorderBufferTXN *largest = NULL;
 
-    dlist_foreach(iter, &rb->txns_by_base_snapshot_lsn)
-    {
-        ReorderBufferTXN *txn;
-        txn = dlist_container(ReorderBufferTXN, base_snapshot_node, iter.cur);
+	/* Find the largest top-level transaction having a base snapshot. */
+	dlist_foreach(iter, &rb->txns_by_base_snapshot_lsn)
+	{
+		ReorderBufferTXN *txn;
 
-        if (rbtxn_has_partial_change(txn) ||
-            !rbtxn_has_streamable_change(txn) ||
-            rbtxn_is_aborted(txn))
-            continue;
+		txn = dlist_container(ReorderBufferTXN, base_snapshot_node, iter.cur);
 
-        if ((largest == NULL || txn->total_size > largest_size) &&
-            (txn->total_size > 0))
-        {
-            largest = txn;
-            largest_size = txn->total_size;
-        }
-    }
-    return largest;
+		/* must not be a subtxn */
+		Assert(!rbtxn_is_known_subxact(txn));
+		/* base_snapshot must be set */
+		Assert(txn->base_snapshot != NULL);
+
+		/* Don't consider these kinds of transactions for eviction. */
+		if (rbtxn_has_partial_change(txn) ||
+			!rbtxn_has_streamable_change(txn) ||
+			rbtxn_is_aborted(txn))
+			continue;
+
+		/* Find the largest of the eviction candidates. */
+		if ((largest == NULL || txn->total_size > largest_size) &&
+			(txn->total_size > 0))
+		{
+			largest = txn;
+			largest_size = txn->total_size;
+		}
+	}
+
+	return largest;
 }
 ```
 
@@ -318,38 +452,118 @@ ReorderBufferLargestStreamableTopTXN(ReorderBuffer *rb)
 源码位置:`src/backend/replication/logical/reorderbuffer.c:4308`。
 
 ```c
-// src/backend/replication/logical/reorderbuffer.c:4308
-static void
+// src/backend/replication/logical/reorderbuffer.c:4450-4561
 ReorderBufferStreamTXN(ReorderBuffer *rb, ReorderBufferTXN *txn)
 {
-    Snapshot    snapshot_now;
-    CommandId   command_id;
-    Size        stream_bytes;
-    bool        txn_is_streamed;
+	Snapshot	snapshot_now;
+	CommandId	command_id;
+	Size		stream_bytes;
+	bool		txn_is_streamed;
 
-    /* 1. 准备 snapshot */
-    if (txn->snapshot_now == NULL) {
-        // 第一次 stream:遍历子事务并组装 snapshot
-        ...
-        command_id = FirstCommandId;
-        snapshot_now = ReorderBufferCopySnap(rb, txn->base_snapshot, txn, command_id);
-    } else {
-        // 后续 stream:复用之前的 snapshot,加入新子事务
-        ...
-    }
+	/* We can never reach here for a subtransaction. */
+	Assert(rbtxn_is_toptxn(txn));
 
-    txn_is_streamed = rbtxn_is_streamed(txn);
-    stream_bytes = txn->total_size;
+	/*
+	 * We can't make any assumptions about base snapshot here, similar to what
+	 * ReorderBufferCommit() does. That relies on base_snapshot getting
+	 * transferred from subxact in ReorderBufferCommitChild(), but that was
+	 * not yet called as the transaction is in-progress.
+	 *
+	 * So just walk the subxacts and use the same logic here. But we only need
+	 * to do that once, when the transaction is streamed for the first time.
+	 * After that we need to reuse the snapshot from the previous run.
+	 *
+	 * Unlike DecodeCommit which adds xids of all the subtransactions in
+	 * snapshot's xip array via SnapBuildCommitTxn, we can't do that here but
+	 * we do add them to subxip array instead via ReorderBufferCopySnap. This
+	 * allows the catalog changes made in subtransactions decoded till now to
+	 * be visible.
+	 */
+	if (txn->snapshot_now == NULL)
+	{
+		dlist_iter	subxact_i;
 
-    /* 2. 处理并发送变更给输出插件 */
-    ReorderBufferProcessTXN(rb, txn, InvalidXLogRecPtr, snapshot_now,
-                            command_id, true);   // ← streaming=true!
+		/* make sure this transaction is streamed for the first time */
+		Assert(!rbtxn_is_streamed(txn));
 
-    /* 3. 更新统计 */
-    rb->streamCount += 1;
-    rb->streamBytes += stream_bytes;
-    rb->streamTxns += (txn_is_streamed) ? 0 : 1;
-    UpdateDecodingStats((LogicalDecodingContext *) rb->private_data);
+		/* at the beginning we should have invalid command ID */
+		Assert(txn->command_id == InvalidCommandId);
+
+		dlist_foreach(subxact_i, &txn->subtxns)
+		{
+			ReorderBufferTXN *subtxn;
+
+			subtxn = dlist_container(ReorderBufferTXN, node, subxact_i.cur);
+			ReorderBufferTransferSnapToParent(txn, subtxn);
+		}
+
+		/*
+		 * If this transaction has no snapshot, it didn't make any changes to
+		 * the database till now, so there's nothing to decode.
+		 */
+		if (txn->base_snapshot == NULL)
+		{
+			Assert(txn->ninvalidations == 0);
+			return;
+		}
+
+		command_id = FirstCommandId;
+		snapshot_now = ReorderBufferCopySnap(rb, txn->base_snapshot,
+											 txn, command_id);
+	}
+	else
+	{
+		/* the transaction must have been already streamed */
+		Assert(rbtxn_is_streamed(txn));
+
+		/*
+		 * Nah, we already have snapshot from the previous streaming run. We
+		 * assume new subxacts can't move the LSN backwards, and so can't beat
+		 * the LSN condition in the previous branch (so no need to walk
+		 * through subxacts again). In fact, we must not do that as we may be
+		 * using snapshot half-way through the subxact.
+		 */
+		command_id = txn->command_id;
+
+		/*
+		 * We can't use txn->snapshot_now directly because after the last
+		 * streaming run, we might have got some new sub-transactions. So we
+		 * need to add them to the snapshot.
+		 */
+		snapshot_now = ReorderBufferCopySnap(rb, txn->snapshot_now,
+											 txn, command_id);
+
+		/* Free the previously copied snapshot. */
+		Assert(txn->snapshot_now->copied);
+		ReorderBufferFreeSnap(rb, txn->snapshot_now);
+		txn->snapshot_now = NULL;
+	}
+
+	/*
+	 * Remember this information to be used later to update stats. We can't
+	 * update the stats here as an error while processing the changes would
+	 * lead to the accumulation of stats even though we haven't streamed all
+	 * the changes.
+	 */
+	txn_is_streamed = rbtxn_is_streamed(txn);
+	stream_bytes = txn->total_size;
+
+	/* Process and send the changes to output plugin. */
+	ReorderBufferProcessTXN(rb, txn, InvalidXLogRecPtr, snapshot_now,
+							command_id, true);
+
+	rb->streamCount += 1;
+	rb->streamBytes += stream_bytes;
+
+	/* Don't consider already streamed transaction. */
+	rb->streamTxns += (txn_is_streamed) ? 0 : 1;
+
+	/* update the decoding stats */
+	UpdateDecodingStats((LogicalDecodingContext *) rb->private_data);
+
+	Assert(dlist_is_empty(&txn->changes));
+	Assert(txn->nentries == 0);
+	Assert(txn->nentries_mem == 0);
 }
 ```
 
@@ -392,31 +606,606 @@ flowchart TB
 **关键代码片段**(精简):
 
 ```c
-// src/backend/replication/logical/reorderbuffer.c:2282
-while ((change = ReorderBufferIterTXNNext(rb, iterstate)) != NULL)
+// src/backend/replication/logical/reorderbuffer.c:2214-2813
+ReorderBufferProcessTXN(ReorderBuffer *rb, ReorderBufferTXN *txn,
+						XLogRecPtr commit_lsn,
+						volatile Snapshot snapshot_now,
+						volatile CommandId command_id,
+						bool streaming)
 {
-    if (prev_lsn == InvalidXLogRecPtr)
-    {
-        /* 第一个变更:发 STREAM_START */
-        if (streaming)
-        {
-            txn->origin_id = change->origin_id;
-            rb->stream_start(rb, txn, change->lsn);   // ← pgoutput_stream_start
-            stream_started = true;
-        }
-    }
+	bool		using_subtxn;
+	MemoryContext ccxt = CurrentMemoryContext;
+	ReorderBufferIterTXNState *volatile iterstate = NULL;
+	volatile XLogRecPtr prev_lsn = InvalidXLogRecPtr;
+	ReorderBufferChange *volatile specinsert = NULL;
+	volatile bool stream_started = false;
+	ReorderBufferTXN *volatile curtxn = NULL;
 
-    /* 处理 INSERT/UPDATE/DELETE 等 */
-    ...
-    rb->stream_change(rb, txn, change);   // ← pgoutput_stream_change
-    ...
-}
+	/* build data to be able to lookup the CommandIds of catalog tuples */
+	ReorderBufferBuildTupleCidHash(rb, txn);
 
-/* 循环结束,发 STREAM_STOP */
-if (stream_started)
-{
-    rb->stream_stop(rb, txn, prev_lsn);   // ← pgoutput_stream_stop
-    stream_started = false;
+	/* setup the initial snapshot */
+	SetupHistoricSnapshot(snapshot_now, txn->tuplecid_hash);
+
+	/*
+	 * Decoding needs access to syscaches et al., which in turn use
+	 * heavyweight locks and such. Thus we need to have enough state around to
+	 * keep track of those.  The easiest way is to simply use a transaction
+	 * internally.  That also allows us to easily enforce that nothing writes
+	 * to the database by checking for xid assignments.
+	 *
+	 * When we're called via the SQL SRF there's already a transaction
+	 * started, so start an explicit subtransaction there.
+	 */
+	using_subtxn = IsTransactionOrTransactionBlock();
+
+	PG_TRY();
+	{
+		ReorderBufferChange *change;
+		int			changes_count = 0;	/* used to accumulate the number of
+										 * changes */
+
+		if (using_subtxn)
+			BeginInternalSubTransaction(streaming ? "stream" : "replay");
+		else
+			StartTransactionCommand();
+
+		/*
+		 * We only need to send begin/begin-prepare for non-streamed
+		 * transactions.
+		 */
+		if (!streaming)
+		{
+			if (rbtxn_is_prepared(txn))
+				rb->begin_prepare(rb, txn);
+			else
+				rb->begin(rb, txn);
+		}
+
+		ReorderBufferIterTXNInit(rb, txn, &iterstate);
+		while ((change = ReorderBufferIterTXNNext(rb, iterstate)) != NULL)
+		{
+			Relation	relation = NULL;
+			Oid			reloid;
+
+			CHECK_FOR_INTERRUPTS();
+
+			/*
+			 * We can't call start stream callback before processing first
+			 * change.
+			 */
+			if (prev_lsn == InvalidXLogRecPtr)
+			{
+				if (streaming)
+				{
+					txn->origin_id = change->origin_id;
+					rb->stream_start(rb, txn, change->lsn);
+					stream_started = true;
+				}
+			}
+
+			/*
+			 * Enforce correct ordering of changes, merged from multiple
+			 * subtransactions. The changes may have the same LSN due to
+			 * MULTI_INSERT xlog records.
+			 */
+			Assert(prev_lsn == InvalidXLogRecPtr || prev_lsn <= change->lsn);
+
+			prev_lsn = change->lsn;
+
+			/*
+			 * Set the current xid to detect concurrent aborts. This is
+			 * required for the cases when we decode the changes before the
+			 * COMMIT record is processed.
+			 */
+			if (streaming || rbtxn_is_prepared(change->txn))
+			{
+				curtxn = change->txn;
+				SetupCheckXidLive(curtxn->xid);
+			}
+
+			switch (change->action)
+			{
+				case REORDER_BUFFER_CHANGE_INTERNAL_SPEC_CONFIRM:
+
+					/*
+					 * Confirmation for speculative insertion arrived. Simply
+					 * use as a normal record. It'll be cleaned up at the end
+					 * of INSERT processing.
+					 */
+					if (specinsert == NULL)
+						elog(ERROR, "invalid ordering of speculative insertion changes");
+					Assert(specinsert->data.tp.oldtuple == NULL);
+					change = specinsert;
+					change->action = REORDER_BUFFER_CHANGE_INSERT;
+
+					/* intentionally fall through */
+				case REORDER_BUFFER_CHANGE_INSERT:
+				case REORDER_BUFFER_CHANGE_UPDATE:
+				case REORDER_BUFFER_CHANGE_DELETE:
+					Assert(snapshot_now);
+
+					reloid = RelidByRelfilenumber(change->data.tp.rlocator.spcOid,
+												  change->data.tp.rlocator.relNumber);
+
+					/*
+					 * Mapped catalog tuple without data, emitted while
+					 * catalog table was in the process of being rewritten. We
+					 * can fail to look up the relfilenumber, because the
+					 * relmapper has no "historic" view, in contrast to the
+					 * normal catalog during decoding. Thus repeated rewrites
+					 * can cause a lookup failure. That's OK because we do not
+					 * decode catalog changes anyway. Normally such tuples
+					 * would be skipped over below, but we can't identify
+					 * whether the table should be logically logged without
+					 * mapping the relfilenumber to the oid.
+					 */
+					if (reloid == InvalidOid &&
+						change->data.tp.newtuple == NULL &&
+						change->data.tp.oldtuple == NULL)
+						goto change_done;
+					else if (reloid == InvalidOid)
+						elog(ERROR, "could not map filenumber \"%s\" to relation OID",
+							 relpathperm(change->data.tp.rlocator,
+										 MAIN_FORKNUM).str);
+
+					relation = RelationIdGetRelation(reloid);
+
+					if (!RelationIsValid(relation))
+						elog(ERROR, "could not open relation with OID %u (for filenumber \"%s\")",
+							 reloid,
+							 relpathperm(change->data.tp.rlocator,
+										 MAIN_FORKNUM).str);
+
+					if (!RelationIsLogicallyLogged(relation))
+						goto change_done;
+
+					/*
+					 * Ignore temporary heaps created during DDL unless the
+					 * plugin has asked for them.
+					 */
+					if (relation->rd_rel->relrewrite && !rb->output_rewrites)
+						goto change_done;
+
+					/*
+					 * For now ignore sequence changes entirely. Most of the
+					 * time they don't log changes using records we
+					 * understand, so it doesn't make sense to handle the few
+					 * cases we do.
+					 */
+					if (relation->rd_rel->relkind == RELKIND_SEQUENCE)
+						goto change_done;
+
+					/* user-triggered change */
+					if (!IsToastRelation(relation))
+					{
+						ReorderBufferToastReplace(rb, txn, relation, change);
+						ReorderBufferApplyChange(rb, txn, relation, change,
+												 streaming);
+
+						/*
+						 * Only clear reassembled toast chunks if we're sure
+						 * they're not required anymore. The creator of the
+						 * tuple tells us.
+						 */
+						if (change->data.tp.clear_toast_afterwards)
+							ReorderBufferToastReset(rb, txn);
+					}
+					/* we're not interested in toast deletions */
+					else if (change->action == REORDER_BUFFER_CHANGE_INSERT)
+					{
+						/*
+						 * Need to reassemble the full toasted Datum in
+						 * memory, to ensure the chunks don't get reused till
+						 * we're done remove it from the list of this
+						 * transaction's changes. Otherwise it will get
+						 * freed/reused while restoring spooled data from
+						 * disk.
+						 */
+						Assert(change->data.tp.newtuple != NULL);
+
+						dlist_delete(&change->node);
+						ReorderBufferToastAppendChunk(rb, txn, relation,
+													  change);
+					}
+
+			change_done:
+
+					/*
+					 * If speculative insertion was confirmed, the record
+					 * isn't needed anymore.
+					 */
+					if (specinsert != NULL)
+					{
+						ReorderBufferFreeChange(rb, specinsert, true);
+						specinsert = NULL;
+					}
+
+					if (RelationIsValid(relation))
+					{
+						RelationClose(relation);
+						relation = NULL;
+					}
+					break;
+
+				case REORDER_BUFFER_CHANGE_INTERNAL_SPEC_INSERT:
+
+					/*
+					 * Speculative insertions are dealt with by delaying the
+					 * processing of the insert until the confirmation record
+					 * arrives. For that we simply unlink the record from the
+					 * chain, so it does not get freed/reused while restoring
+					 * spooled data from disk.
+					 *
+					 * This is safe in the face of concurrent catalog changes
+					 * because the relevant relation can't be changed between
+					 * speculative insertion and confirmation due to
+					 * CheckTableNotInUse() and locking.
+					 */
+
+					/* clear out a pending (= failed) speculative insertion */
+					if (specinsert != NULL)
+					{
+						ReorderBufferFreeChange(rb, specinsert, true);
+						specinsert = NULL;
+					}
+
+					/* and memorize the pending insertion */
+					dlist_delete(&change->node);
+					specinsert = change;
+					break;
+
+				case REORDER_BUFFER_CHANGE_INTERNAL_SPEC_ABORT:
+
+					/*
+					 * Abort for speculative insertion arrived. So cleanup the
+					 * specinsert tuple and toast hash.
+					 *
+					 * Note that we get the spec abort change for each toast
+					 * entry but we need to perform the cleanup only the first
+					 * time we get it for the main table.
+					 */
+					if (specinsert != NULL)
+					{
+						/*
+						 * We must clean the toast hash before processing a
+						 * completely new tuple to avoid confusion about the
+						 * previous tuple's toast chunks.
+						 */
+						Assert(change->data.tp.clear_toast_afterwards);
+						ReorderBufferToastReset(rb, txn);
+
+						/* We don't need this record anymore. */
+						ReorderBufferFreeChange(rb, specinsert, true);
+						specinsert = NULL;
+					}
+					break;
+
+				case REORDER_BUFFER_CHANGE_TRUNCATE:
+					{
+						int			i;
+						int			nrelids = change->data.truncate.nrelids;
+						int			nrelations = 0;
+						Relation   *relations;
+
+						relations = palloc0(nrelids * sizeof(Relation));
+						for (i = 0; i < nrelids; i++)
+						{
+							Oid			relid = change->data.truncate.relids[i];
+							Relation	rel;
+
+							rel = RelationIdGetRelation(relid);
+
+							if (!RelationIsValid(rel))
+								elog(ERROR, "could not open relation with OID %u", relid);
+
+							if (!RelationIsLogicallyLogged(rel))
+							{
+								RelationClose(rel);
+								continue;
+							}
+
+							relations[nrelations++] = rel;
+						}
+
+						/* Apply the truncate. */
+						ReorderBufferApplyTruncate(rb, txn, nrelations,
+												   relations, change,
+												   streaming);
+
+						for (i = 0; i < nrelations; i++)
+							RelationClose(relations[i]);
+
+						break;
+					}
+
+				case REORDER_BUFFER_CHANGE_MESSAGE:
+					ReorderBufferApplyMessage(rb, txn, change, streaming);
+					break;
+
+				case REORDER_BUFFER_CHANGE_INVALIDATION:
+					/* Execute the invalidation messages locally */
+					ReorderBufferExecuteInvalidations(change->data.inval.ninvalidations,
+													  change->data.inval.invalidations);
+					break;
+
+				case REORDER_BUFFER_CHANGE_INTERNAL_SNAPSHOT:
+					/* get rid of the old */
+					TeardownHistoricSnapshot(false);
+
+					if (snapshot_now->copied)
+					{
+						ReorderBufferFreeSnap(rb, snapshot_now);
+						snapshot_now =
+							ReorderBufferCopySnap(rb, change->data.snapshot,
+												  txn, command_id);
+					}
+
+					/*
+					 * Restored from disk, need to be careful not to double
+					 * free. We could introduce refcounting for that, but for
+					 * now this seems infrequent enough not to care.
+					 */
+					else if (change->data.snapshot->copied)
+					{
+						snapshot_now =
+							ReorderBufferCopySnap(rb, change->data.snapshot,
+												  txn, command_id);
+					}
+					else
+					{
+						snapshot_now = change->data.snapshot;
+					}
+
+					/* and continue with the new one */
+					SetupHistoricSnapshot(snapshot_now, txn->tuplecid_hash);
+					break;
+
+				case REORDER_BUFFER_CHANGE_INTERNAL_COMMAND_ID:
+					Assert(change->data.command_id != InvalidCommandId);
+
+					if (command_id < change->data.command_id)
+					{
+						command_id = change->data.command_id;
+
+						if (!snapshot_now->copied)
+						{
+							/* we don't use the global one anymore */
+							snapshot_now = ReorderBufferCopySnap(rb, snapshot_now,
+																 txn, command_id);
+						}
+
+						snapshot_now->curcid = command_id;
+
+						TeardownHistoricSnapshot(false);
+						SetupHistoricSnapshot(snapshot_now, txn->tuplecid_hash);
+					}
+
+					break;
+
+				case REORDER_BUFFER_CHANGE_INTERNAL_TUPLECID:
+					elog(ERROR, "tuplecid value in changequeue");
+					break;
+			}
+
+			/*
+			 * It is possible that the data is not sent to downstream for a
+			 * long time either because the output plugin filtered it or there
+			 * is a DDL that generates a lot of data that is not processed by
+			 * the plugin. So, in such cases, the downstream can timeout. To
+			 * avoid that we try to send a keepalive message if required.
+			 * Trying to send a keepalive message after every change has some
+			 * overhead, but testing showed there is no noticeable overhead if
+			 * we do it after every ~100 changes.
+			 */
+#define CHANGES_THRESHOLD 100
+
+			if (++changes_count >= CHANGES_THRESHOLD)
+			{
+				rb->update_progress_txn(rb, txn, prev_lsn);
+				changes_count = 0;
+			}
+		}
+
+		/* speculative insertion record must be freed by now */
+		Assert(!specinsert);
+
+		/* clean up the iterator */
+		ReorderBufferIterTXNFinish(rb, iterstate);
+		iterstate = NULL;
+
+		/*
+		 * Update total transaction count and total bytes processed by the
+		 * transaction and its subtransactions. Ensure to not count the
+		 * streamed transaction multiple times.
+		 *
+		 * Note that the statistics computation has to be done after
+		 * ReorderBufferIterTXNFinish as it releases the serialized change
+		 * which we have already accounted in ReorderBufferIterTXNNext.
+		 */
+		if (!rbtxn_is_streamed(txn))
+			rb->totalTxns++;
+
+		rb->totalBytes += txn->total_size;
+
+		/*
+		 * Done with current changes, send the last message for this set of
+		 * changes depending upon streaming mode.
+		 */
+		if (streaming)
+		{
+			if (stream_started)
+			{
+				rb->stream_stop(rb, txn, prev_lsn);
+				stream_started = false;
+			}
+		}
+		else
+		{
+			/*
+			 * Call either PREPARE (for two-phase transactions) or COMMIT (for
+			 * regular ones).
+			 */
+			if (rbtxn_is_prepared(txn))
+			{
+				Assert(!rbtxn_sent_prepare(txn));
+				rb->prepare(rb, txn, commit_lsn);
+				txn->txn_flags |= RBTXN_SENT_PREPARE;
+			}
+			else
+				rb->commit(rb, txn, commit_lsn);
+		}
+
+		/* this is just a sanity check against bad output plugin behaviour */
+		if (GetCurrentTransactionIdIfAny() != InvalidTransactionId)
+			elog(ERROR, "output plugin used XID %u",
+				 GetCurrentTransactionId());
+
+		/*
+		 * Remember the command ID and snapshot for the next set of changes in
+		 * streaming mode.
+		 */
+		if (streaming)
+			ReorderBufferSaveTXNSnapshot(rb, txn, snapshot_now, command_id);
+		else if (snapshot_now->copied)
+			ReorderBufferFreeSnap(rb, snapshot_now);
+
+		/* cleanup */
+		TeardownHistoricSnapshot(false);
+
+		/*
+		 * Aborting the current (sub-)transaction as a whole has the right
+		 * semantics. We want all locks acquired in here to be released, not
+		 * reassigned to the parent and we do not want any database access
+		 * have persistent effects.
+		 */
+		AbortCurrentTransaction();
+
+		/* make sure there's no cache pollution */
+		if (rbtxn_distr_inval_overflowed(txn))
+		{
+			Assert(txn->ninvalidations_distributed == 0);
+			InvalidateSystemCaches();
+		}
+		else
+		{
+			ReorderBufferExecuteInvalidations(txn->ninvalidations, txn->invalidations);
+			ReorderBufferExecuteInvalidations(txn->ninvalidations_distributed,
+											  txn->invalidations_distributed);
+		}
+
+		if (using_subtxn)
+			RollbackAndReleaseCurrentSubTransaction();
+
+		/*
+		 * We are here due to one of the four reasons: 1. Decoding an
+		 * in-progress txn. 2. Decoding a prepared txn. 3. Decoding of a
+		 * prepared txn that was (partially) streamed. 4. Decoding a committed
+		 * txn.
+		 *
+		 * For 1, we allow truncation of txn data by removing the changes
+		 * already streamed but still keeping other things like invalidations,
+		 * snapshot, and tuplecids. For 2 and 3, we indicate
+		 * ReorderBufferTruncateTXN to do more elaborate truncation of txn
+		 * data as the entire transaction has been decoded except for commit.
+		 * For 4, as the entire txn has been decoded, we can fully clean up
+		 * the TXN reorder buffer.
+		 */
+		if (streaming || rbtxn_is_prepared(txn))
+		{
+			if (streaming)
+				ReorderBufferMaybeMarkTXNStreamed(rb, txn);
+
+			ReorderBufferTruncateTXN(rb, txn, rbtxn_is_prepared(txn));
+			/* Reset the CheckXidAlive */
+			CheckXidAlive = InvalidTransactionId;
+		}
+		else
+			ReorderBufferCleanupTXN(rb, txn);
+	}
+	PG_CATCH();
+	{
+		MemoryContext ecxt = MemoryContextSwitchTo(ccxt);
+		ErrorData  *errdata = CopyErrorData();
+
+		/* TODO: Encapsulate cleanup from the PG_TRY and PG_CATCH blocks */
+		if (iterstate)
+			ReorderBufferIterTXNFinish(rb, iterstate);
+
+		TeardownHistoricSnapshot(true);
+
+		/*
+		 * Force cache invalidation to happen outside of a valid transaction
+		 * to prevent catalog access as we just caught an error.
+		 */
+		AbortCurrentTransaction();
+
+		/* make sure there's no cache pollution */
+		if (rbtxn_distr_inval_overflowed(txn))
+		{
+			Assert(txn->ninvalidations_distributed == 0);
+			InvalidateSystemCaches();
+		}
+		else
+		{
+			ReorderBufferExecuteInvalidations(txn->ninvalidations, txn->invalidations);
+			ReorderBufferExecuteInvalidations(txn->ninvalidations_distributed,
+											  txn->invalidations_distributed);
+		}
+
+		if (using_subtxn)
+			RollbackAndReleaseCurrentSubTransaction();
+
+		/* Free the specinsert change before freeing the ReorderBufferTXN */
+		if (specinsert != NULL)
+		{
+			ReorderBufferFreeChange(rb, specinsert, true);
+			specinsert = NULL;
+		}
+
+		/*
+		 * The error code ERRCODE_TRANSACTION_ROLLBACK indicates a concurrent
+		 * abort of the (sub)transaction we are streaming or preparing. We
+		 * need to do the cleanup and return gracefully on this error, see
+		 * SetupCheckXidLive.
+		 *
+		 * This error code can be thrown by one of the callbacks we call
+		 * during decoding so we need to ensure that we return gracefully only
+		 * when we are sending the data in streaming mode and the streaming is
+		 * not finished yet or when we are sending the data out on a PREPARE
+		 * during a two-phase commit.
+		 */
+		if (errdata->sqlerrcode == ERRCODE_TRANSACTION_ROLLBACK &&
+			(stream_started || rbtxn_is_prepared(txn)))
+		{
+			/* curtxn must be set for streaming or prepared transactions */
+			Assert(curtxn);
+
+			/* Cleanup the temporary error state. */
+			FlushErrorState();
+			FreeErrorData(errdata);
+			errdata = NULL;
+
+			/* Remember the transaction is aborted. */
+			Assert(!rbtxn_is_committed(curtxn));
+			curtxn->txn_flags |= RBTXN_IS_ABORTED;
+
+			/* Mark the transaction is streamed if appropriate */
+			if (stream_started)
+				ReorderBufferMaybeMarkTXNStreamed(rb, txn);
+
+			/* Reset the TXN so that it is allowed to stream remaining data. */
+			ReorderBufferResetTXN(rb, txn, snapshot_now,
+								  command_id, prev_lsn);
+		}
+		else
+		{
+			ReorderBufferCleanupTXN(rb, txn);
+			MemoryContextSwitchTo(ecxt);
+			PG_RE_THROW();
+		}
+	}
+	PG_END_TRY();
 }
 ```
 
@@ -425,53 +1214,98 @@ if (stream_started)
 源码位置:`src/backend/replication/logical/reorderbuffer.c:2813`、`ReorderBufferCommit` 在 L2874。
 
 ```c
-// src/backend/replication/logical/reorderbuffer.c:2813
-static void
+// src/backend/replication/logical/reorderbuffer.c:2826-2879
 ReorderBufferReplay(ReorderBufferTXN *txn,
-                    ReorderBuffer *rb, TransactionId xid,
-                    XLogRecPtr commit_lsn, XLogRecPtr end_lsn,
-                    TimestampTz commit_time,
-                    RepOriginId origin_id, XLogRecPtr origin_lsn)
+					ReorderBuffer *rb, TransactionId xid,
+					XLogRecPtr commit_lsn, XLogRecPtr end_lsn,
+					TimestampTz commit_time,
+					RepOriginId origin_id, XLogRecPtr origin_lsn)
 {
-    txn->final_lsn = commit_lsn;
-    txn->end_lsn = end_lsn;
-    txn->xact_time.commit_time = commit_time;
-    txn->origin_id = origin_id;
-    txn->origin_lsn = origin_lsn;
+	Snapshot	snapshot_now;
+	CommandId	command_id = FirstCommandId;
 
-    /* 如果之前已经被 stream 过,走 stream commit 路径 */
-    if (rbtxn_is_streamed(txn))
-    {
-        ReorderBufferStreamCommit(rb, txn);
-        return;
-    }
-    ...
+	txn->final_lsn = commit_lsn;
+	txn->end_lsn = end_lsn;
+	txn->xact_time.commit_time = commit_time;
+	txn->origin_id = origin_id;
+	txn->origin_lsn = origin_lsn;
+
+	/*
+	 * If the transaction was (partially) streamed, we need to commit it in a
+	 * 'streamed' way. That is, we first stream the remaining part of the
+	 * transaction, and then invoke stream_commit message.
+	 *
+	 * Called after everything (origin ID, LSN, ...) is stored in the
+	 * transaction to avoid passing that information directly.
+	 */
+	if (rbtxn_is_streamed(txn))
+	{
+		ReorderBufferStreamCommit(rb, txn);
+		return;
+	}
+
+	/*
+	 * If this transaction has no snapshot, it didn't make any changes to the
+	 * database, so there's nothing to decode.  Note that
+	 * ReorderBufferCommitChild will have transferred any snapshots from
+	 * subtransactions if there were any.
+	 */
+	if (txn->base_snapshot == NULL)
+	{
+		Assert(txn->ninvalidations == 0);
+
+		/*
+		 * Removing this txn before a commit might result in the computation
+		 * of an incorrect restart_lsn. See SnapBuildProcessRunningXacts.
+		 */
+		if (!rbtxn_is_prepared(txn))
+			ReorderBufferCleanupTXN(rb, txn);
+		return;
+	}
+
+	snapshot_now = txn->base_snapshot;
+
+	/* Process and send the changes to output plugin. */
+	ReorderBufferProcessTXN(rb, txn, commit_lsn, snapshot_now,
+							command_id, false);
 }
 ```
 
 源码位置:`ReorderBufferStreamCommit`(L1980):
 
 ```c
-// src/backend/replication/logical/reorderbuffer.c:1980
-static void
+// src/backend/replication/logical/reorderbuffer.c:1984-2015
 ReorderBufferStreamCommit(ReorderBuffer *rb, ReorderBufferTXN *txn)
 {
-    Assert(rbtxn_is_streamed(txn));
+	/* we should only call this for previously streamed transactions */
+	Assert(rbtxn_is_streamed(txn));
 
-    /* 1. 先 stream 剩余的变更 */
-    ReorderBufferStreamTXN(rb, txn);
+	ReorderBufferStreamTXN(rb, txn);
 
-    /* 2. 发送 STREAM_COMMIT 或 STREAM_PREPARE */
-    if (rbtxn_is_prepared(txn))
-    {
-        rb->stream_prepare(rb, txn, txn->final_lsn);
-        ReorderBufferTruncateTXN(rb, txn, true);
-    }
-    else
-    {
-        rb->stream_commit(rb, txn, txn->final_lsn);    // ← pgoutput_stream_commit
-        ReorderBufferCleanupTXN(rb, txn);
-    }
+	if (rbtxn_is_prepared(txn))
+	{
+		/*
+		 * Note, we send stream prepare even if a concurrent abort is
+		 * detected. See DecodePrepare for more information.
+		 */
+		Assert(!rbtxn_sent_prepare(txn));
+		rb->stream_prepare(rb, txn, txn->final_lsn);
+		txn->txn_flags |= RBTXN_SENT_PREPARE;
+
+		/*
+		 * This is a PREPARED transaction, part of a two-phase commit. The
+		 * full cleanup will happen as part of the COMMIT PREPAREDs, so now
+		 * just truncate txn by removing changes and tuplecids.
+		 */
+		ReorderBufferTruncateTXN(rb, txn, true);
+		/* Reset the CheckXidAlive */
+		CheckXidAlive = InvalidTransactionId;
+	}
+	else
+	{
+		rb->stream_commit(rb, txn, txn->final_lsn);
+		ReorderBufferCleanupTXN(rb, txn);
+	}
 }
 ```
 
@@ -486,45 +1320,52 @@ ReorderBufferStreamCommit(ReorderBuffer *rb, ReorderBufferTXN *txn)
 源码位置:`src/backend/replication/pgoutput/pgoutput.c:1838`。
 
 ```c
-// src/backend/replication/pgoutput/pgoutput.c:1838
-static void
+// src/backend/replication/pgoutput/pgoutput.c:1838-1864
 pgoutput_stream_start(struct LogicalDecodingContext *ctx,
-                      ReorderBufferTXN *txn)
+					  ReorderBufferTXN *txn)
 {
-    PGOutputData *data = (PGOutputData *) ctx->output_plugin_private;
-    bool send_replication_origin = txn->origin_id != InvalidRepOriginId;
+	PGOutputData *data = (PGOutputData *) ctx->output_plugin_private;
+	bool		send_replication_origin = txn->origin_id != InvalidRepOriginId;
 
-    Assert(!data->in_streaming);
+	/* we can't nest streaming of transactions */
+	Assert(!data->in_streaming);
 
-    /* 后续段(非 first)不再带 origin */
-    if (rbtxn_is_streamed(txn))
-        send_replication_origin = false;
+	/*
+	 * If we already sent the first stream for this transaction then don't
+	 * send the origin id in the subsequent streams.
+	 */
+	if (rbtxn_is_streamed(txn))
+		send_replication_origin = false;
 
-    OutputPluginPrepareWrite(ctx, !send_replication_origin);
-    logicalrep_write_stream_start(ctx->out, txn->xid, !rbtxn_is_streamed(txn));
+	OutputPluginPrepareWrite(ctx, !send_replication_origin);
+	logicalrep_write_stream_start(ctx->out, txn->xid, !rbtxn_is_streamed(txn));
 
-    send_repl_origin(ctx, txn->origin_id, InvalidXLogRecPtr,
-                     send_replication_origin);
+	send_repl_origin(ctx, txn->origin_id, InvalidXLogRecPtr,
+					 send_replication_origin);
 
-    OutputPluginWrite(ctx, true);
+	OutputPluginWrite(ctx, true);
 
-    data->in_streaming = true;
+	/* we're streaming a chunk of transaction now */
+	data->in_streaming = true;
 }
 ```
 
 **协议层**(src/backend/replication/logical/proto.c:1061):
 
 ```c
-// src/backend/replication/logical/proto.c:1061
-void
+// src/backend/replication/logical/proto.c:1061-1073
 logicalrep_write_stream_start(StringInfo out,
-                              TransactionId xid, bool first_segment)
+							  TransactionId xid, bool first_segment)
 {
-    pq_sendbyte(out, LOGICAL_REP_MSG_STREAM_START);   // 'S'
+	pq_sendbyte(out, LOGICAL_REP_MSG_STREAM_START);
 
-    Assert(TransactionIdIsValid(xid));
-    pq_sendint32(out, xid);
-    pq_sendbyte(out, first_segment ? 1 : 0);
+	Assert(TransactionIdIsValid(xid));
+
+	/* transaction ID (we're starting to stream, so must be valid) */
+	pq_sendint32(out, xid);
+
+	/* 1 if this is the first streaming segment for this xid */
+	pq_sendbyte(out, first_segment ? 1 : 0);
 }
 ```
 
@@ -587,20 +1428,21 @@ pgoutput_stream_change(struct LogicalDecodingContext *ctx,
 源码位置:`src/backend/replication/pgoutput/pgoutput.c:1875`。
 
 ```c
-// src/backend/replication/pgoutput/pgoutput.c:1875
-static void
+// src/backend/replication/pgoutput/pgoutput.c:1870-1884
 pgoutput_stream_stop(struct LogicalDecodingContext *ctx,
-                     ReorderBufferTXN *txn)
+					 ReorderBufferTXN *txn)
 {
-    PGOutputData *data = (PGOutputData *) ctx->output_plugin_private;
+	PGOutputData *data = (PGOutputData *) ctx->output_plugin_private;
 
-    Assert(data->in_streaming);
+	/* we should be streaming a transaction */
+	Assert(data->in_streaming);
 
-    OutputPluginPrepareWrite(ctx, true);
-    logicalrep_write_stream_stop(ctx->out);   // ← 'E'
-    OutputPluginWrite(ctx, true);
+	OutputPluginPrepareWrite(ctx, true);
+	logicalrep_write_stream_stop(ctx->out);
+	OutputPluginWrite(ctx, true);
 
-    data->in_streaming = false;
+	/* we've stopped streaming a transaction */
+	data->in_streaming = false;
 }
 ```
 
@@ -619,45 +1461,53 @@ pgoutput_stream_stop(struct LogicalDecodingContext *ctx,
 源码位置:`src/backend/replication/pgoutput/pgoutput.c:1924`。
 
 ```c
-// src/backend/replication/pgoutput/pgoutput.c:1924
-static void
+// src/backend/replication/pgoutput/pgoutput.c:1924-1944
 pgoutput_stream_commit(struct LogicalDecodingContext *ctx,
-                       ReorderBufferTXN *txn,
-                       XLogRecPtr commit_lsn)
+					   ReorderBufferTXN *txn,
+					   XLogRecPtr commit_lsn)
 {
-    PGOutputData *data PG_USED_FOR_ASSERTS_ONLY =
-        (PGOutputData *) ctx->output_plugin_private;
+	PGOutputData *data PG_USED_FOR_ASSERTS_ONLY = (PGOutputData *) ctx->output_plugin_private;
 
-    Assert(!data->in_streaming);          // ← 关键:commit 在 streaming 之外!
-    Assert(rbtxn_is_streamed(txn));
+	/*
+	 * The commit should happen outside streaming block, even for streamed
+	 * transactions. The transaction has to be marked as streamed, though.
+	 */
+	Assert(!data->in_streaming);
+	Assert(rbtxn_is_streamed(txn));
 
-    OutputPluginUpdateProgress(ctx, false);
-    OutputPluginPrepareWrite(ctx, true);
-    logicalrep_write_stream_commit(ctx->out, txn, commit_lsn);
-    OutputPluginWrite(ctx, true);
+	OutputPluginUpdateProgress(ctx, false);
 
-    cleanup_rel_sync_cache(txn->xid, true);
+	OutputPluginPrepareWrite(ctx, true);
+	logicalrep_write_stream_commit(ctx->out, txn, commit_lsn);
+	OutputPluginWrite(ctx, true);
+
+	cleanup_rel_sync_cache(txn->xid, true);
 }
 ```
 
 **协议层**:
 
 ```c
-// src/backend/replication/logical/proto.c:1104
-void
+// src/backend/replication/logical/proto.c:1104-1123
 logicalrep_write_stream_commit(StringInfo out, ReorderBufferTXN *txn,
-                               XLogRecPtr commit_lsn)
+							   XLogRecPtr commit_lsn)
 {
-    uint8 flags = 0;
-    pq_sendbyte(out, LOGICAL_REP_MSG_STREAM_COMMIT);   // 'c'
+	uint8		flags = 0;
 
-    Assert(TransactionIdIsValid(txn->xid));
+	pq_sendbyte(out, LOGICAL_REP_MSG_STREAM_COMMIT);
 
-    pq_sendint32(out, txn->xid);
-    pq_sendbyte(out, flags);
-    pq_sendint64(out, commit_lsn);
-    pq_sendint64(out, txn->end_lsn);
-    pq_sendint64(out, txn->xact_time.commit_time);
+	Assert(TransactionIdIsValid(txn->xid));
+
+	/* transaction ID */
+	pq_sendint32(out, txn->xid);
+
+	/* send the flags field (unused for now) */
+	pq_sendbyte(out, flags);
+
+	/* send fields */
+	pq_sendint64(out, commit_lsn);
+	pq_sendint64(out, txn->end_lsn);
+	pq_sendint64(out, txn->xact_time.commit_time);
 }
 ```
 
@@ -693,31 +1543,33 @@ sequenceDiagram
 源码位置:`src/backend/replication/pgoutput/pgoutput.c:1891`。
 
 ```c
-// src/backend/replication/pgoutput/pgoutput.c:1891
-static void
+// src/backend/replication/pgoutput/pgoutput.c:1891-1917
 pgoutput_stream_abort(struct LogicalDecodingContext *ctx,
-                      ReorderBufferTXN *txn,
-                      XLogRecPtr abort_lsn)
+					  ReorderBufferTXN *txn,
+					  XLogRecPtr abort_lsn)
 {
-    ReorderBufferTXN *toptxn;
-    PGOutputData *data = (PGOutputData *) ctx->output_plugin_private;
-    bool write_abort_info = (data->streaming == LOGICALREP_STREAM_PARALLEL);
+	ReorderBufferTXN *toptxn;
+	PGOutputData *data = (PGOutputData *) ctx->output_plugin_private;
+	bool		write_abort_info = (data->streaming == LOGICALREP_STREAM_PARALLEL);
 
-    /* abort 也要在 streaming 块外 */
-    Assert(!data->in_streaming);
-    Assert(rbtxn_is_streamed(txn));
+	/*
+	 * The abort should happen outside streaming block, even for streamed
+	 * transactions. The transaction has to be marked as streamed, though.
+	 */
+	Assert(!data->in_streaming);
 
-    toptxn = rbtxn_is_toptxn(txn) ? txn : rbtxn_get_toptxn(txn);
+	/* determine the toplevel transaction */
+	toptxn = rbtxn_get_toptxn(txn);
 
-    OutputPluginPrepareWrite(ctx, true);
-    if (write_abort_info)
-        logicalrep_write_stream_abort(ctx->out, xid, abort_lsn);
-    else
-        pq_sendbyte(ctx->out, LOGICAL_REP_MSG_STREAM_ABORT);
-    OutputPluginWrite(ctx, true);
+	Assert(rbtxn_is_streamed(toptxn));
 
-    /* 清理 relation cache */
-    cleanup_rel_sync_cache(txn->xid, true);
+	OutputPluginPrepareWrite(ctx, true);
+	logicalrep_write_stream_abort(ctx->out, toptxn->xid, txn->xid, abort_lsn,
+								  txn->xact_time.abort_time, write_abort_info);
+
+	OutputPluginWrite(ctx, true);
+
+	cleanup_rel_sync_cache(toptxn->xid, false);
 }
 ```
 
@@ -739,18 +1591,20 @@ pgoutput_stream_abort(struct LogicalDecodingContext *ctx,
 源码位置:`src/backend/replication/pgoutput/pgoutput.c:1955`。
 
 ```c
-// src/backend/replication/pgoutput/pgoutput.c:1955
-static void
+// src/backend/replication/pgoutput/pgoutput.c:1952-1965
 pgoutput_stream_prepare_txn(LogicalDecodingContext *ctx,
-                            ReorderBufferTXN *txn,
-                            XLogRecPtr prepare_lsn)
+							ReorderBufferTXN *txn,
+							XLogRecPtr prepare_lsn)
 {
-    Assert(rbtxn_is_streamed(txn));
+	Assert(rbtxn_is_streamed(txn));
 
-    OutputPluginUpdateProgress(ctx, false);
-    OutputPluginPrepareWrite(ctx, true);
-    logicalrep_write_stream_prepare(ctx->out, txn, prepare_lsn);
-    OutputPluginWrite(ctx, true);
+	OutputPluginUpdateProgress(ctx, false);
+	OutputPluginPrepareWrite(ctx, true);
+	logicalrep_write_stream_prepare(ctx->out, txn, prepare_lsn);
+	OutputPluginWrite(ctx, true);
+
+	/* Schema cache updates at PREPARE survive ROLLBACK PREPARED. */
+	cleanup_rel_sync_cache(txn->xid, true);
 }
 ```
 
@@ -765,18 +1619,53 @@ pgoutput_stream_prepare_txn(LogicalDecodingContext *ctx,
 逻辑层在 RB 和 pgoutput 之间加了一个 wrapper 层,做事务隔离、错误捕获、上下文保护:
 
 ```c
-// src/backend/replication/logical/logical.c:1269
-static void
+// src/backend/replication/logical/logical.c:1364-1410
 stream_start_cb_wrapper(ReorderBuffer *cache, ReorderBufferTXN *txn,
-                         XLogRecPtr first_lsn)
+						XLogRecPtr first_lsn)
 {
-    LogicalDecodingContext *ctx = cache->private_data;
-    ...
-    OutputPluginBegin(ctx, txn);
+	LogicalDecodingContext *ctx = cache->private_data;
+	LogicalErrorCallbackState state;
+	ErrorContextCallback errcallback;
 
-    ctx->callbacks.stream_start_cb(ctx, txn);
+	Assert(!ctx->fast_forward);
 
-    OutputPluginEnd(ctx, txn);
+	/* We're only supposed to call this when streaming is supported. */
+	Assert(ctx->streaming);
+
+	/* Push callback + info on the error context stack */
+	state.ctx = ctx;
+	state.callback_name = "stream_start";
+	state.report_location = first_lsn;
+	errcallback.callback = output_plugin_error_callback;
+	errcallback.arg = &state;
+	errcallback.previous = error_context_stack;
+	error_context_stack = &errcallback;
+
+	/* set output state */
+	ctx->accept_writes = true;
+	ctx->write_xid = txn->xid;
+
+	/*
+	 * Report this message's lsn so replies from clients can give an
+	 * up-to-date answer. This won't ever be enough (and shouldn't be!) to
+	 * confirm receipt of this transaction, but it might allow another
+	 * transaction's commit to be confirmed with one message.
+	 */
+	ctx->write_location = first_lsn;
+
+	ctx->end_xact = false;
+
+	/* in streaming mode, stream_start_cb is required */
+	if (ctx->callbacks.stream_start_cb == NULL)
+		ereport(ERROR,
+				(errcode(ERRCODE_OBJECT_NOT_IN_PREREQUISITE_STATE),
+				 errmsg("logical streaming requires a %s callback",
+						"stream_start_cb")));
+
+	ctx->callbacks.stream_start_cb(ctx, txn);
+
+	/* Pop the error context stack */
+	error_context_stack = errcallback.previous;
 }
 ```
 
@@ -967,10 +1856,82 @@ debug_logical_replication_streaming = immediate
 源码位置:`src/backend/utils/misc/guc_tables.c:5418`、`src/backend/replication/logical/reorderbuffer.c:3870`。
 
 ```c
-// src/backend/replication/logical/reorderbuffer.c:3890
-if (debug_logical_replication_streaming == DEBUG_LOGICAL_REP_STREAMING_BUFFERED &&
-    rb->size < logical_decoding_work_mem * (Size) 1024)
-    return;
+// src/backend/replication/logical/reorderbuffer.c:4025-4099
+ReorderBufferCheckMemoryLimit(ReorderBuffer *rb)
+{
+	ReorderBufferTXN *txn;
+
+	/*
+	 * Bail out if debug_logical_replication_streaming is buffered and we
+	 * haven't exceeded the memory limit.
+	 */
+	if (debug_logical_replication_streaming == DEBUG_LOGICAL_REP_STREAMING_BUFFERED &&
+		rb->size < logical_decoding_work_mem * (Size) 1024)
+		return;
+
+	/*
+	 * If debug_logical_replication_streaming is immediate, loop until there's
+	 * no change. Otherwise, loop until we reach under the memory limit. One
+	 * might think that just by evicting the largest (sub)transaction we will
+	 * come under the memory limit based on assumption that the selected
+	 * transaction is at least as large as the most recent change (which
+	 * caused us to go over the memory limit). However, that is not true
+	 * because a user can reduce the logical_decoding_work_mem to a smaller
+	 * value before the most recent change.
+	 */
+	while (rb->size >= logical_decoding_work_mem * (Size) 1024 ||
+		   (debug_logical_replication_streaming == DEBUG_LOGICAL_REP_STREAMING_IMMEDIATE &&
+			rb->size > 0))
+	{
+		/*
+		 * Pick the largest non-aborted transaction and evict it from memory
+		 * by streaming, if possible.  Otherwise, spill to disk.
+		 */
+		if (ReorderBufferCanStartStreaming(rb) &&
+			(txn = ReorderBufferLargestStreamableTopTXN(rb)) != NULL)
+		{
+			/* we know there has to be one, because the size is not zero */
+			Assert(txn && rbtxn_is_toptxn(txn));
+			Assert(txn->total_size > 0);
+			Assert(rb->size >= txn->total_size);
+
+			/* skip the transaction if aborted */
+			if (ReorderBufferCheckAndTruncateAbortedTXN(rb, txn))
+				continue;
+
+			ReorderBufferStreamTXN(rb, txn);
+		}
+		else
+		{
+			/*
+			 * Pick the largest transaction (or subtransaction) and evict it
+			 * from memory by serializing it to disk.
+			 */
+			txn = ReorderBufferLargestTXN(rb);
+
+			/* we know there has to be one, because the size is not zero */
+			Assert(txn);
+			Assert(txn->size > 0);
+			Assert(rb->size >= txn->size);
+
+			/* skip the transaction if aborted */
+			if (ReorderBufferCheckAndTruncateAbortedTXN(rb, txn))
+				continue;
+
+			ReorderBufferSerializeTXN(rb, txn);
+		}
+
+		/*
+		 * After eviction, the transaction should have no entries in memory,
+		 * and should use 0 bytes for changes.
+		 */
+		Assert(txn->size == 0);
+		Assert(txn->nentries_mem == 0);
+	}
+
+	/* We must be under the memory limit now. */
+	Assert(rb->size < logical_decoding_work_mem * (Size) 1024);
+}
 ```
 
 设为 `immediate` 时,每条变更后立即触发 stream,可以用来**压力测试和验证流式路径**。

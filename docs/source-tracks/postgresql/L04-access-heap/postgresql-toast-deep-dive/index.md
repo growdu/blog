@@ -756,7 +756,7 @@ graph TB
 
 ### 7.3 4 阶段源码（**关键片段**）
 
-**位置**：`heaptoast.c:158-310`
+**位置**：`src/backend/access/heap/heaptoast.c:158-310`
 
 ```c
 /* Round 1: 找最大字段, EXTENDED 压缩 */
@@ -842,7 +842,7 @@ toast_save_datum(Relation rel, Datum value,
                  struct varlena *oldexternal, int options);
 ```
 
-**调用方**：`toast_tuple_externalize`（`toast_helper.c:178`）
+**调用方**：`toast_tuple_externalize`（`src/backend/access/table/toast_helper.c:256`）
 
 ```c
 void
@@ -874,7 +874,7 @@ graph TB
 
 ### 8.3 toast_save_datum 关键源码（**核心**）
 
-**位置**：`toast_internals.c:119-360`
+**位置**：`src/backend/access/common/toast_internals.c:119-360`
 
 ```c
 Datum
@@ -997,7 +997,7 @@ toast_save_datum(Relation rel, Datum value,
 
 ### 8.4 chunk 大小计算
 
-**位置**：`heaptoast.h:99-103`
+**位置**：`src/include/access/heaptoast.h:99-103`
 
 ```c
 #define EXTERN_TUPLES_PER_PAGE	4	/* 每页 4 个 TOAST tuple */
@@ -1122,7 +1122,7 @@ graph TB
 
 ### 9.3 toast_fetch_datum 源码（**核心**）
 
-**位置**：`detoast.c:343-394`
+**位置**：`src/backend/access/common/detoast.c:343-394`
 
 ```c
 static struct varlena *
@@ -1730,20 +1730,20 @@ BEGIN; SELECT * FROM t WHERE id = 1;  -- 不 commit
 
 | 函数 | 路径 | 作用 |
 |---|---|---|
-| `heap_toast_insert_or_update` | `heaptoast.c:96` | INSERT/UPDATE 的 4 阶段算法 |
-| `toast_save_datum` | `toast_internals.c:119` | 单 datum 的 TOAST 化 |
+| `heap_toast_insert_or_update` | `src/backend/access/heap/heaptoast.c:96` | INSERT/UPDATE 的 4 阶段算法 |
+| `toast_save_datum` | `src/backend/access/common/toast_internals.c:120` | 单 datum 的 TOAST 化 |
 | `toast_delete_datum` | `toast_internals.c:~415` | 单 datum 的 TOAST 删除 |
 | `toast_tuple_init` | `toast_helper.c:~80` | 准备 TOAST 元数据 |
 | `toast_tuple_find_biggest_attribute` | `toast_helper.c` | 找最大字段 |
 | `toast_tuple_try_compression` | `toast_helper.c` | 尝试压缩 |
-| `toast_tuple_externalize` | `toast_helper.c:178` | 外置 |
+| `toast_tuple_externalize` | `src/backend/access/table/toast_helper.c:256` | 外置 |
 | `detoast_external_attr` | `detoast.c:~40` | 读取入口 |
-| `toast_fetch_datum` | `detoast.c:343` | 全读 TOAST |
-| `toast_fetch_datum_slice` | `detoast.c:396` | 切片读 |
-| `heap_fetch_toast_slice` | `heaptoast.c:626` | heap 实现切片 |
+| `toast_fetch_datum` | `src/backend/access/common/detoast.c:352` | 全读 TOAST |
+| `toast_fetch_datum_slice` | `src/backend/access/common/detoast.c:405` | 切片读 |
+| `heap_fetch_toast_slice` | `src/backend/access/heap/heaptoast.c:639` | heap 实现切片 |
 | `needs_toast_table` | `toasting.c` | 判断是否需要 TOAST |
-| `pglz_compress_datum` | `toast_compression.c:40` | PGLZ 压缩 |
-| `pglz_decompress_datum` | `toast_compression.c:82` | PGLZ 解压 |
+| `pglz_compress_datum` | `src/backend/access/common/toast_compression.c:41` | PGLZ 压缩 |
+| `pglz_decompress_datum` | `src/backend/access/common/toast_compression.c:87` | PGLZ 解压 |
 | `lz4_compress_datum` | `toast_compression.c` | LZ4 压缩 |
 
 ---
@@ -1752,13 +1752,13 @@ BEGIN; SELECT * FROM t WHERE id = 1;  -- 不 commit
 
 | 常量 | 字节 | 来源 |
 |---|---|---|
-| `TOAST_TUPLES_PER_PAGE` | 4 | `heaptoast.h:55` |
+| `TOAST_TUPLES_PER_PAGE` | 4 | `src/include/access/heaptoast.h:55` |
 | `TOAST_TUPLE_THRESHOLD` | ~2032 | `MaximumBytesPerTuple(4)` |
 | `TOAST_TUPLE_TARGET` | ~2032 | 同上 |
-| `TOAST_TUPLES_PER_PAGE_MAIN` | 1 | `heaptoast.h:73` |
+| `TOAST_TUPLES_PER_PAGE_MAIN` | 1 | `src/include/access/heaptoast.h:73` |
 | `TOAST_TUPLE_TARGET_MAIN` | ~8160 | `MaximumBytesPerTuple(1)` |
 | `TOAST_INDEX_TARGET` | ~512 | `MaxHeapTupleSize/16` |
-| `TOAST_MAX_CHUNK_SIZE` | ~1996 | `heaptoast.h:103` |
+| `TOAST_MAX_CHUNK_SIZE` | ~1996 | `src/include/access/heaptoast.h:103` |
 | `TOAST_POINTER_SIZE` | 19 | `sizeof(varatt_external) + 1` |
 | `VARHDRSZ` | 4 | `sizeof(varattrib_4b)` |
 | `VARHDRSZ_SHORT` | 1 | `sizeof(varattrib_1b)` |

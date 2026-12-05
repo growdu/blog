@@ -35,6 +35,13 @@ episode_sources:
   - src/include/access/xact.h
   - src/include/nodes/lockoptions.h
   - src/include/storage/lock.h
+  - src/backend/access/heap/heapam_handler.c
+  - src/backend/access/heap/heapam_visibility.c
+  - src/backend/access/transam/xact.c
+  - src/backend/executor/execMain.c
+  - src/backend/storage/lmgr/deadlock.c
+  - src/backend/storage/lmgr/lock.c
+  - src/include/access/tableam.h
 episode_repro:
   - "SELECT * FROM users WHERE id = 1 FOR UPDATE;"
   - "SELECT * FROM users WHERE id = 1 FOR UPDATE NOWAIT;"
@@ -165,19 +172,20 @@ graph TB
 
 ### 2.1 锁模式定义
 
-**位置**：`src/include/nodes/lockoptions.h:14-30`
+**位置**：`src/include/nodes/lockoptions.h:49-59`
 
 ```c
+// src/include/nodes/lockoptions.h:49-59
 typedef enum LockTupleMode
 {
-    /* SELECT FOR KEY SHARE */
-    LockTupleKeyShare,
-    /* SELECT FOR SHARE */
-    LockTupleShare,
-    /* SELECT FOR NO KEY UPDATE, and UPDATEs that don't modify key columns */
-    LockTupleNoKeyExclusive,
-    /* SELECT FOR UPDATE, UPDATEs that modify key columns, and DELETE */
-    LockTupleExclusive,
+	/* SELECT FOR KEY SHARE */
+	LockTupleKeyShare,
+	/* SELECT FOR SHARE */
+	LockTupleShare,
+	/* SELECT FOR NO KEY UPDATE, and UPDATEs that don't modify key columns */
+	LockTupleNoKeyExclusive,
+	/* SELECT FOR UPDATE, UPDATEs that modify key columns, and DELETE */
+	LockTupleExclusive,
 } LockTupleMode;
 ```
 
@@ -207,9 +215,30 @@ DELETE FROM users WHERE id = 1;
 
 **判断 key 列的标准**：
 ```c
-extern bool HeapTupleIsOnlyKeyUpdated(Relation relation,
-                                       Bitmapset *key_attrs,
-                                       Bitmapset *updated_attrs);
+// src/backend/executor/execMain.c:2552-2574
+ * ExecUpdateLockMode -- find the appropriate UPDATE tuple lock mode for a
+ * given ResultRelInfo
+ */
+LockTupleMode
+ExecUpdateLockMode(EState *estate, ResultRelInfo *relinfo)
+{
+	Bitmapset  *keyCols;
+	Bitmapset  *updatedCols;
+
+	/*
+	 * Compute lock mode to use.  If columns that are part of the key have not
+	 * been modified, then we can use a weaker lock, allowing for better
+	 * concurrency.
+	 */
+	updatedCols = ExecGetAllUpdatedCols(relinfo, estate);
+	keyCols = RelationGetIndexAttrBitmap(relinfo->ri_RelationDesc,
+										 INDEX_ATTR_BITMAP_KEY);
+
+	if (bms_overlap(keyCols, updatedCols))
+		return LockTupleExclusive;
+
+	return LockTupleNoKeyExclusive;
+}
 ```
 
 ### 2.4 锁强度层级
@@ -237,31 +266,57 @@ graph LR
 
 ### 2.5 锁模式对应的 LOCKMODE（用于 lmgr 锁）
 
-**位置**：`heapam.c:139-156`
+**位置**：`src/backend/access/heap/heapam.c:126-155`
 
 ```c
-static const struct {
-    LOCKMODE mask;
-    int lockstatus;
-    int updstatus;
-} tupleLockExtraInfo[MaxLockTupleMode + 1] = {
-    /* LockTupleKeyShare */
-    { AccessShareLock, MultiXactStatusForKeyShare, -1 },
-    /* LockTupleShare */
-    { RowShareLock,    MultiXactStatusForShare,    -1 },
-    /* LockTupleNoKeyExclusive */
-    { ExclusiveLock,   MultiXactStatusForNoKeyUpdate, MultiXactStatusNoKeyUpdate },
-    /* LockTupleExclusive */
-    { AccessExclusiveLock, MultiXactStatusForUpdate, MultiXactStatusUpdate }
+// src/backend/access/heap/heapam.c:126-155
+static const struct
+{
+	LOCKMODE	hwlock;
+	int			lockstatus;
+	int			updstatus;
+}
+
+			tupleLockExtraInfo[MaxLockTupleMode + 1] =
+{
+	{							/* LockTupleKeyShare */
+		AccessShareLock,
+		MultiXactStatusForKeyShare,
+		-1						/* KeyShare does not allow updating tuples */
+	},
+	{							/* LockTupleShare */
+		RowShareLock,
+		MultiXactStatusForShare,
+		-1						/* Share does not allow updating tuples */
+	},
+	{							/* LockTupleNoKeyExclusive */
+		ExclusiveLock,
+		MultiXactStatusForNoKeyUpdate,
+		MultiXactStatusNoKeyUpdate
+	},
+	{							/* LockTupleExclusive */
+		AccessExclusiveLock,
+		MultiXactStatusForUpdate,
+		MultiXactStatusUpdate
+	}
 };
 ```
 
 **为什么 KeyShare / Share 不允许 update**？
 ```c
-/* heap_update 调用 */
-*update_indexes = ...;
-table_tuple_lock(relation, &tp.tup, GetCurrentCommandId(true), lockmode,
-                  LockWaitBlock, true /* follow_updates */, &tp.locked_tup, &tp.buf);
+// src/backend/access/heap/heapam.c:3818-3829
+	/* Fill in transaction status data */
+
+	/*
+	 * If the tuple we're updating is locked, we need to preserve the locking
+	 * info in the old tuple's Xmax.  Prepare a new Xmax value for this.
+	 */
+	compute_new_xmax_infomask(HeapTupleHeaderGetRawXmax(oldtup.t_data),
+							  oldtup.t_data->t_infomask,
+							  oldtup.t_data->t_infomask2,
+							  xid, *lockmode, true,
+							  &xmax_old_tuple, &infomask_old_tuple,
+							  &infomask2_old_tuple);
 ```
 
 `lockmode = LockTupleNoKeyExclusive` 或 `LockTupleExclusive`，**取决于是否改 key**。
@@ -290,20 +345,77 @@ table_tuple_lock(relation, &tp.tup, GetCurrentCommandId(true), lockmode,
 **位置**：`compute_new_xmax_infomask` 中通过 `DoesMultiXactIdConflict` 检查：
 
 ```c
-/* multixact.c DoesMultiXactIdConflict（伪代码） */
-bool DoesMultiXactIdConflict(MultiXactId multi, uint16 infomask,
-                              LockTupleMode mode, int *conflict_member)
+// src/backend/access/heap/heapam.c:7873-7943
+static bool
+DoesMultiXactIdConflict(MultiXactId multi, uint16 infomask,
+						LockTupleMode lockmode, bool *current_is_member)
 {
-    MultiXactMember *members;
-    nmembers = GetMultiXactIdMembers(multi, &members, ...);
+	int			nmembers;
+	MultiXactMember *members;
+	bool		result = false;
+	LOCKMODE	wanted = tupleLockExtraInfo[lockmode].hwlock;
 
-    for (i = 0; i < nmembers; i++) {
-        if (TransactionIdIsCurrentTransactionId(members[i].xid))
-            continue;  /* 自己的事务不冲突 */
-        if (TUPLOCK_from_mxstatus(members[i].status) >= mode)
-            return true;  /* 冲突 */
-    }
-    return false;
+	if (HEAP_LOCKED_UPGRADED(infomask))
+		return false;
+
+	nmembers = GetMultiXactIdMembers(multi, &members, false,
+									 HEAP_XMAX_IS_LOCKED_ONLY(infomask));
+	if (nmembers >= 0)
+	{
+		int			i;
+
+		for (i = 0; i < nmembers; i++)
+		{
+			TransactionId memxid;
+			LOCKMODE	memlockmode;
+
+			if (result && (current_is_member == NULL || *current_is_member))
+				break;
+
+			memlockmode = LOCKMODE_from_mxstatus(members[i].status);
+
+			/* ignore members from current xact (but track their presence) */
+			memxid = members[i].xid;
+			if (TransactionIdIsCurrentTransactionId(memxid))
+			{
+				if (current_is_member != NULL)
+					*current_is_member = true;
+				continue;
+			}
+			else if (result)
+				continue;
+
+			/* ignore members that don't conflict with the lock we want */
+			if (!DoLockModesConflict(memlockmode, wanted))
+				continue;
+
+			if (ISUPDATE_from_mxstatus(members[i].status))
+			{
+				/* ignore aborted (or crashed) updaters */
+				if (!TransactionIdIsInProgress(memxid) &&
+					!TransactionIdDidCommit(memxid))
+					continue;
+			}
+			else
+			{
+				/* ignore lockers-only that are no longer in progress */
+				if (!TransactionIdIsInProgress(memxid))
+					continue;
+			}
+
+			/*
+			 * Whatever remains are either live lockers that conflict with our
+			 * wanted lock, and updaters that are not aborted.  Those conflict
+			 * with what we want.  Set up to return true, but keep going to
+			 * look for the current transaction among the multixact members,
+			 * if needed.
+			 */
+			result = true;
+		}
+		pfree(members);
+	}
+
+	return result;
 }
 ```
 
@@ -312,11 +424,15 @@ bool DoesMultiXactIdConflict(MultiXactId multi, uint16 infomask,
 **3 种 LockWaitPolicy**：
 
 ```c
+// src/include/nodes/lockoptions.h:36-44
 typedef enum LockWaitPolicy
 {
-    LockWaitBlock,    /* 等待直到拿到 */
-    LockWaitSkip,     /* 拿不到返回 TM_WouldBlock */
-    LockWaitError,    /* 拿不到返回 ERROR */
+	/* Wait for the lock to become available (default behavior) */
+	LockWaitBlock,
+	/* Skip rows that can't be locked (SKIP LOCKED) */
+	LockWaitSkip,
+	/* Raise an error if a row cannot be locked (NOWAIT) */
+	LockWaitError,
 } LockWaitPolicy;
 ```
 
@@ -362,12 +478,25 @@ graph TB
 
 ### 4.1 t_infomask 的 4 个行锁 bit
 
-**位置**：`src/include/access/htup_details.h:78-95`
+**位置**：`src/include/access/htup_details.h:218-233`
 
 ```c
+// src/include/access/htup_details.h:218-233
 #define HEAP_XMAX_KEYSHR_LOCK	0x0010	/* xmax is a key-shared locker */
+#define HEAP_COMBOCID			0x0020	/* t_cid is a combo CID */
 #define HEAP_XMAX_EXCL_LOCK		0x0040	/* xmax is exclusive locker */
 #define HEAP_XMAX_LOCK_ONLY		0x0080	/* xmax, if valid, is only a locker */
+
+ /* xmax is a shared locker */
+#define HEAP_XMAX_SHR_LOCK	(HEAP_XMAX_EXCL_LOCK | HEAP_XMAX_KEYSHR_LOCK)
+
+#define HEAP_LOCK_MASK	(HEAP_XMAX_SHR_LOCK | HEAP_XMAX_EXCL_LOCK | \
+						 HEAP_XMAX_KEYSHR_LOCK)
+#define HEAP_XMIN_COMMITTED		0x0100	/* t_xmin committed */
+#define HEAP_XMIN_INVALID		0x0200	/* t_xmin invalid/aborted */
+#define HEAP_XMIN_FROZEN		(HEAP_XMIN_COMMITTED|HEAP_XMIN_INVALID)
+#define HEAP_XMAX_COMMITTED		0x0400	/* t_xmax committed */
+#define HEAP_XMAX_INVALID		0x0800	/* t_xmax invalid/aborted */
 #define HEAP_XMAX_IS_MULTI		0x1000	/* t_xmax is a MultiXactId */
 ```
 
@@ -384,11 +513,17 @@ graph TB
 ### 4.3 xmax 的两种含义
 
 ```c
+// src/include/access/htup_details.h:122-132
 typedef struct HeapTupleFields
 {
-    TransactionId t_xmin;   /* 插入者 */
-    TransactionId t_xmax;   /* 删除者 / 锁者 */
-    CommandId     t_field3; /* cmin/cmax */
+	TransactionId t_xmin;		/* inserting xact ID */
+	TransactionId t_xmax;		/* deleting or locking xact ID */
+
+	union
+	{
+		CommandId	t_cid;		/* inserting or deleting command ID, or both */
+		TransactionId t_xvac;	/* old-style VACUUM FULL xact ID */
+	}			t_field3;
 } HeapTupleFields;
 ```
 
@@ -418,11 +553,12 @@ graph LR
 **HEAP_XMAX_IS_LOCKED_ONLY 判定**：
 
 ```c
+// src/include/access/htup_details.h:261-266
 static inline bool
 HEAP_XMAX_IS_LOCKED_ONLY(uint16 infomask)
 {
-    return (infomask & HEAP_XMAX_LOCK_ONLY) ||
-           (infomask & (HEAP_XMAX_IS_MULTI | HEAP_LOCK_MASK)) == HEAP_XMAX_EXCL_LOCK;
+	return (infomask & HEAP_XMAX_LOCK_ONLY) ||
+		(infomask & (HEAP_XMAX_IS_MULTI | HEAP_LOCK_MASK)) == HEAP_XMAX_EXCL_LOCK;
 }
 ```
 
@@ -458,32 +594,36 @@ graph TB
 
 ## 五、`compute_new_xmax_infomask` 状态机
 
-`compute_new_xmax_infomask` 是**整个行锁机制的核心调度器**。它接收 4 个输入，做 5 个 case 分支，输出 4 个输出。理解这一步 = 理解整个 PG 行锁的 80%。
+`compute_new_xmax_infomask` 是**整个行锁机制的核心调度器**。它接收 6 个输入，做 6 个分支，输出 3 个输出。理解这一步 = 理解整个 PG 行锁的 80%。
 
-### 5.1 函数签名与 4 个输入
+### 5.1 函数签名与 6 个输入
 
-**源码位置**：`src/backend/access/heap/heapam.c:83-127`
+**源码位置**：`src/backend/access/heap/heapam.c:5568-5574`
 
 ```c
+// src/backend/access/heap/heapam.c:5568-5574
 static void
-compute_new_xmax_infomask(TransactionId xmax, TransactionId add_to_xmax,
-                           MultiXactStatus *new_multixact_status,
-                           LockTupleMode mode, bool is_update,
-                           TransactionId *result_xmax,
-                           uint16 *result_infomask,
-                           bool *result_multi);
+compute_new_xmax_infomask(TransactionId xmax, uint16 old_infomask,
+						  uint16 old_infomask2, TransactionId add_to_xmax,
+						  LockTupleMode mode, bool is_update,
+						  TransactionId *result_xmax, uint16 *result_infomask,
+						  uint16 *result_infomask2)
+{
 ```
 
-| 参数 | 含义 |
-|---|---|
-| `xmax` | 当前行上的旧 xmax（=0 表示无锁） |
-| `add_to_xmax` | 当前事务的 XID（"加锁者"） |
-| `new_multixact_status` | out: 模式 status（KX, S, NKX, X）|
-| `mode` | 本次请求的锁模式（KeyShare/Share/NoKeyExclusive/Exclusive）|
-| `is_update` | 是否在 UPDATE（true → 锁一定会触发 KEY_UPDATED 决策）|
-| `result_xmax` | out: 新 xmax |
-| `result_infomask` | out: 新 t_infomask bit 组合 |
-| `result_multi` | out: 是否用 MultiXactId |
+| 参数 | 方向 | 含义 |
+|---|---|---|
+| `xmax` | in | 当前行上的旧 xmax（0 表示无锁） |
+| `old_infomask` | in | 当前行的 `t_infomask` |
+| `old_infomask2` | in | 当前行的 `t_infomask2`（`HEAP_KEYS_UPDATED` 在这里） |
+| `add_to_xmax` | in | 当前事务的 XID（"加锁者"） |
+| `mode` | in | 本次请求的锁模式（KeyShare/Share/NoKeyExclusive/Exclusive）|
+| `is_update` | in | 走"锁"路径（false）还是"更新者"路径（true）|
+| `result_xmax` | out | 新 xmax（单个 XID 或 MultiXactId） |
+| `result_infomask` | out | 新 `t_infomask` bit 组合 |
+| `result_infomask2` | out | 新 `t_infomask2` bit 组合 |
+
+> 📌 PG 18 的签名里**没有 `result_multi`**：是否变成 MultiXactId 不由返回值显式给出，而是靠 `result_xmax` 是不是 MultiXactId、以及 `result_infomask` 里有没有 `HEAP_XMAX_IS_MULTI` 来看。后者由 `src/backend/access/heap/heapam.c:7725` 的 `GetMultiXactIdHintBits` 填。
 
 ### 5.2 4 个 case 决策树
 
@@ -520,52 +660,112 @@ flowchart TD
     classDef input fill:#dbeafe,stroke:#1e40af
 ```
 
+**PG 18 源码里的实际分支顺序**（`compute_new_xmax_infomask` 的 `if / else if` 链，与上面的逻辑图一一对应）：
+
+| 顺序 | 条件 | 源码行 | 走向 |
+|---|---|---|---|
+| 1 | `old_infomask & HEAP_XMAX_INVALID` | `src/backend/access/heap/heapam.c:5584` | 无旧 locker，直接写自己的 XID |
+| 2 | `old_infomask & HEAP_XMAX_IS_MULTI` | `src/backend/access/heap/heapam.c:5628` | 已有 MultiXact → `MultiXactIdExpand` |
+| 3 | `old_infomask & HEAP_XMAX_COMMITTED` | `src/backend/access/heap/heapam.c:5686` | 旧 updater 已提交 → 保留它 + 新建 multi |
+| 4 | `TransactionIdIsInProgress(xmax)` | `src/backend/access/heap/heapam.c:5710` | 异事务活跃 → 新建 multi |
+| 5 | `!HEAP_XMAX_IS_LOCKED_ONLY && TransactionIdDidCommit(xmax)` | `src/backend/access/heap/heapam.c:5792` | 旧 updater 已提交且不是 locker → 新建 multi |
+| 6 | else | `src/backend/access/heap/heapam.c:5817` | 事务刚好结束 → 当作没锁过，`goto l5` |
+
+> 📌 注意分支 2（IS_MULTI）在分支 4（in-progress）**之前**判断，所以"xmax 是 MultiXactId"永远不会被误判成"单事务持锁"。同事务再锁（`xmax == add_to_xmax`）不是独立分支，而是嵌在分支 4 里（`src/backend/access/heap/heapam.c:5764`）。
+
 ### 5.3 Case 1: Invalid（行未被锁过）—— 最常见路径
 
 ```c
-case HEAPTUPLE_DEAD_XMAX_IS_INVALID:  /* = 0 */
-    /* 行从未被锁过 */
-    *result_multi = false;
-    *result_xmax = add_to_xmax;
-    *result_infomask = ...;  /* 见下表 */
-    new_infomask |= HEAP_XMAX_LOCK_ONLY;
-    if (mode == LockTupleExclusive)
-    {
-        if (is_update)
-            new_infomask |= HEAP_KEYS_UPDATED;  /* UPDATE 改 key 列 */
-    }
-    break;
+// src/backend/access/heap/heapam.c:5584-5627
+	if (old_infomask & HEAP_XMAX_INVALID)
+	{
+		/*
+		 * No previous locker; we just insert our own TransactionId.
+		 *
+		 * Note that it's critical that this case be the first one checked,
+		 * because there are several blocks below that come back to this one
+		 * to implement certain optimizations; old_infomask might contain
+		 * other dirty bits in those cases, but we don't really care.
+		 */
+		if (is_update)
+		{
+			new_xmax = add_to_xmax;
+			if (mode == LockTupleExclusive)
+				new_infomask2 |= HEAP_KEYS_UPDATED;
+		}
+		else
+		{
+			new_infomask |= HEAP_XMAX_LOCK_ONLY;
+			switch (mode)
+			{
+				case LockTupleKeyShare:
+					new_xmax = add_to_xmax;
+					new_infomask |= HEAP_XMAX_KEYSHR_LOCK;
+					break;
+				case LockTupleShare:
+					new_xmax = add_to_xmax;
+					new_infomask |= HEAP_XMAX_SHR_LOCK;
+					break;
+				case LockTupleNoKeyExclusive:
+					new_xmax = add_to_xmax;
+					new_infomask |= HEAP_XMAX_EXCL_LOCK;
+					break;
+				case LockTupleExclusive:
+					new_xmax = add_to_xmax;
+					new_infomask |= HEAP_XMAX_EXCL_LOCK;
+					new_infomask2 |= HEAP_KEYS_UPDATED;
+					break;
+				default:
+					new_xmax = InvalidTransactionId;	/* silence compiler */
+					elog(ERROR, "invalid lock mode");
+			}
+		}
+	}
 ```
 
 **Case 1 输出 infomask**：
 
 | mode | is_update | 新 infomask（bit 组合） |
 |---|---|---|
-| KeyShare | true | `KEYSHR_LOCK \| LOCK_ONLY` (0x0090) |
 | KeyShare | false | `KEYSHR_LOCK \| LOCK_ONLY` (0x0090) |
-| Share | true | `SHR_LOCK \| LOCK_ONLY` (0x0020) |
-| Share | false | `SHR_LOCK \| LOCK_ONLY` (0x0020) |
-| NoKeyExclusive | true | `EXCL_LOCK \| LOCK_ONLY` (0x00C0) |
+| Share | false | `SHR_LOCK \| LOCK_ONLY` (0x00D0) |
 | NoKeyExclusive | false | `EXCL_LOCK \| LOCK_ONLY` (0x00C0) |
-| Exclusive | **true** | `EXCL_LOCK \| LOCK_ONLY \| KEYS_UPDATED` (0x01C0) |
-| Exclusive | **false** | `EXCL_LOCK \| LOCK_ONLY` (0x00C0) |
+| Exclusive | false | `EXCL_LOCK \| LOCK_ONLY` (0x00C0) |
+| 任意 | true | 不加任何锁位；仅当 mode == LockTupleExclusive 时 `result_infomask2` 带 `HEAP_KEYS_UPDATED` (0x2000) |
 
 **关键点**：
-- `LOCK_ONLY`（0x0080）总是被设置 → 区别于 UPDATE 留下的 `HEAP_XMIN_INVALID` 等
-- `KEY_UPDATED` 只在 **LockTupleExclusive + is_update** 时设置
+- `LOCK_ONLY`（0x0080）只在**纯加锁**路径（`is_update=false`）被设置 → 区别于 UPDATE 留下的 `HEAP_XMIN_INVALID` 等
+- `KEY_UPDATED` 只在 **LockTupleExclusive + is_update** 时设置，而且它落在 `t_infomask2` 而不是 `t_infomask`
 - **`is_update` 只在 `LockTupleExclusive` 模式时被尊重**（其他模式被忽略）
+
+> 📌 **PG 18 的细节**：`is_update=true` 走的是"我是这个行的 updater"路径——`new_infomask` **一个锁位都不加**（xmax 表示更新者/删除者，不是 locker），只有 `mode == LockTupleExclusive` 才给 `result_infomask2` 打上 `HEAP_KEYS_UPDATED`。
+> `heap_lock_tuple` 走的是纯加锁路径（`src/backend/access/heap/heapam.c:5382` 传 `is_update=false`）；`heap_update` 则在 `src/backend/access/heap/heapam.c:3824`（updater 语义）和 `src/backend/access/heap/heapam.c:3943`（临时锁住旧版本）各调一次。
 
 ### 5.4 Case 2: xmax == 自己（同事务再锁）—— 锁升级
 
 ```c
-case HEAPTUPLE_LIVE_XMAX_IS_ADD_TO_XMAX:  /* = 1 */
-    /* 同事务已锁过本行，升级 */
-    *result_multi = false;
-    *result_xmax = xmax;  /* 不变 */
-    old_infomask = ...;
-    /* 计算新 infomask：在旧基础上 union 新模式 */
-    ...
-    break;
+// src/backend/access/heap/heapam.c:5764-5784
+		if (xmax == add_to_xmax)
+		{
+			/*
+			 * Note that it's not possible for the original tuple to be
+			 * updated: we wouldn't be here because the tuple would have been
+			 * invisible and we wouldn't try to update it.  As a subtlety,
+			 * this code can also run when traversing an update chain to lock
+			 * future versions of a tuple.  But we wouldn't be here either,
+			 * because the add_to_xmax would be different from the original
+			 * updater.
+			 */
+			Assert(HEAP_XMAX_IS_LOCKED_ONLY(old_infomask));
+
+			/* acquire the strongest of both */
+			if (mode < old_mode)
+				mode = old_mode;
+			/* mustn't touch is_update */
+
+			old_infomask |= HEAP_XMAX_INVALID;
+			goto l5;
+		}
 ```
 
 **锁升级规则**：
@@ -604,30 +804,78 @@ graph LR
 **源码位运算**（节选）：
 
 ```c
-/* 取当前最强锁 */
-strongest = HEAP_XMAX_LOCK_ONLY;
-if (mode == LockTupleShare || mode == LockTupleExclusive)
-    strongest |= HEAP_XMAX_SHR_LOCK;
-else if (mode == LockTupleKeyShare)
-    strongest |= HEAP_XMAX_KEYSHR_LOCK;
-else if (mode == LockTupleNoKeyExclusive)
-    strongest |= HEAP_XMAX_EXCL_LOCK;
+// src/backend/access/heap/heapam.c:202-218
+/*
+ * This table maps tuple lock strength values for each particular
+ * MultiXactStatus value.
+ */
+static const int MultiXactStatusLock[MaxMultiXactStatus + 1] =
+{
+	LockTupleKeyShare,			/* ForKeyShare */
+	LockTupleShare,				/* ForShare */
+	LockTupleNoKeyExclusive,	/* ForNoKeyUpdate */
+	LockTupleExclusive,			/* ForUpdate */
+	LockTupleNoKeyExclusive,	/* NoKeyUpdate */
+	LockTupleExclusive			/* Update */
+};
 
-/* 与旧 infomask 取或升级 */
-new_infomask |= strongest;
-if (is_update || /* 已在原锁中有 KEY_UPDATED */)
-    new_infomask |= HEAP_KEYS_UPDATED;
+/* Get the LockTupleMode for a given MultiXactStatus */
+#define TUPLOCK_from_mxstatus(status) \
+			(MultiXactStatusLock[(status)])
 ```
 
 ### 5.5 Case 3: xmax ∈ 活跃 XID（异事务持锁）—— 协作路径
 
 ```c
-case HEAPTUPLE_LIVE_XMAX_IS_OTHER_XID:  /* = 2 */
-    /* 异事务持锁 → 检查兼容性 */
-    ... /* 见 §三 4×4 矩阵 */
-    /* 不兼容：放弃，让 heap_lock_tuple 重试走 MultiXact 路径 */
-    /* 兼容：新 infomask = 旧 infomask */
-    break;
+// src/backend/access/heap/heapam.c:5710-5757
+	else if (TransactionIdIsInProgress(xmax))
+	{
+		/*
+		 * If the XMAX is a valid, in-progress TransactionId, then we need to
+		 * create a new MultiXactId that includes both the old locker or
+		 * updater and our own TransactionId.
+		 */
+		MultiXactStatus new_status;
+		MultiXactStatus old_status;
+		LockTupleMode old_mode;
+
+		if (HEAP_XMAX_IS_LOCKED_ONLY(old_infomask))
+		{
+			if (HEAP_XMAX_IS_KEYSHR_LOCKED(old_infomask))
+				old_status = MultiXactStatusForKeyShare;
+			else if (HEAP_XMAX_IS_SHR_LOCKED(old_infomask))
+				old_status = MultiXactStatusForShare;
+			else if (HEAP_XMAX_IS_EXCL_LOCKED(old_infomask))
+			{
+				if (old_infomask2 & HEAP_KEYS_UPDATED)
+					old_status = MultiXactStatusForUpdate;
+				else
+					old_status = MultiXactStatusForNoKeyUpdate;
+			}
+			else
+			{
+				/*
+				 * LOCK_ONLY can be present alone only when a page has been
+				 * upgraded by pg_upgrade.  But in that case,
+				 * TransactionIdIsInProgress() should have returned false.  We
+				 * assume it's no longer locked in this case.
+				 */
+				elog(WARNING, "LOCK_ONLY found for Xid in progress %u", xmax);
+				old_infomask |= HEAP_XMAX_INVALID;
+				old_infomask &= ~HEAP_XMAX_LOCK_ONLY;
+				goto l5;
+			}
+		}
+		else
+		{
+			/* it's an update, but which kind? */
+			if (old_infomask2 & HEAP_KEYS_UPDATED)
+				old_status = MultiXactStatusUpdate;
+			else
+				old_status = MultiXactStatusNoKeyUpdate;
+		}
+
+		old_mode = TUPLOCK_from_mxstatus(old_status);
 ```
 
 **协作模式（不同事务同锁）**：
@@ -658,14 +906,65 @@ sequenceDiagram
 ### 5.6 Case 4: xmax = MultiXactId（已有多个事务锁过）—— 多事务叠加
 
 ```c
-case HEAPTUPLE_LIVE_XMAX_IS_MULTI:  /* = 3 */
-    /* 多事务共享：申请新 MultiXact */
-    new_multixact = MultiXactIdExpand((MultiXactId) xmax,
-                                       add_to_xmax, status);
-    *result_multi = true;
-    *result_xmax = new_multixact;
-    *result_infomask = old_infomask | HEAP_XMAX_IS_MULTI;
-    break;
+// src/backend/access/heap/heapam.c:5628-5685
+	else if (old_infomask & HEAP_XMAX_IS_MULTI)
+	{
+		MultiXactStatus new_status;
+
+		/*
+		 * Currently we don't allow XMAX_COMMITTED to be set for multis, so
+		 * cross-check.
+		 */
+		Assert(!(old_infomask & HEAP_XMAX_COMMITTED));
+
+		/*
+		 * A multixact together with LOCK_ONLY set but neither lock bit set
+		 * (i.e. a pg_upgraded share locked tuple) cannot possibly be running
+		 * anymore.  This check is critical for databases upgraded by
+		 * pg_upgrade; both MultiXactIdIsRunning and MultiXactIdExpand assume
+		 * that such multis are never passed.
+		 */
+		if (HEAP_LOCKED_UPGRADED(old_infomask))
+		{
+			old_infomask &= ~HEAP_XMAX_IS_MULTI;
+			old_infomask |= HEAP_XMAX_INVALID;
+			goto l5;
+		}
+
+		/*
+		 * If the XMAX is already a MultiXactId, then we need to expand it to
+		 * include add_to_xmax; but if all the members were lockers and are
+		 * all gone, we can do away with the IS_MULTI bit and just set
+		 * add_to_xmax as the only locker/updater.  If all lockers are gone
+		 * and we have an updater that aborted, we can also do without a
+		 * multi.
+		 *
+		 * The cost of doing GetMultiXactIdMembers would be paid by
+		 * MultiXactIdExpand if we weren't to do this, so this check is not
+		 * incurring extra work anyhow.
+		 */
+		if (!MultiXactIdIsRunning(xmax, HEAP_XMAX_IS_LOCKED_ONLY(old_infomask)))
+		{
+			if (HEAP_XMAX_IS_LOCKED_ONLY(old_infomask) ||
+				!TransactionIdDidCommit(MultiXactIdGetUpdateXid(xmax,
+																old_infomask)))
+			{
+				/*
+				 * Reset these bits and restart; otherwise fall through to
+				 * create a new multi below.
+				 */
+				old_infomask &= ~HEAP_XMAX_IS_MULTI;
+				old_infomask |= HEAP_XMAX_INVALID;
+				goto l5;
+			}
+		}
+
+		new_status = get_mxact_status_for_lock(mode, is_update);
+
+		new_xmax = MultiXactIdExpand((MultiXactId) xmax, add_to_xmax,
+									 new_status);
+		GetMultiXactIdHintBits(new_xmax, &new_infomask, &new_infomask2);
+	}
 ```
 
 **MultiXactExpand 内部**：
@@ -735,47 +1034,56 @@ stateDiagram-v2
     Note right of MultiXact_Expand: 每个事务持有的是<br/>MultiXactId, 不是 XID
 ```
 
-### 5.8 `result_multi` 标志的传播
+### 5.8 "是不是 MultiXact" 这个标志的传播
 
-| 输入 | `result_multi=false` | `result_multi=true` |
+> 📌 PG 18 的 `compute_new_xmax_infomask` **没有 `result_multi` 这个 out 参数**（旧版本才有）。PG 18 用两样东西表达同一件事：
+> 1. `*result_xmax` 是普通 XID 还是 MultiXactId；
+> 2. `*result_infomask` 里有没有 `HEAP_XMAX_IS_MULTI`（由 `src/backend/access/heap/heapam.c:7725` 的 `GetMultiXactIdHintBits` 填）。
+
+| 分支 | `result_xmax` | `result_infomask` 带 `HEAP_XMAX_IS_MULTI`？ |
 |---|---|---|
-| Case 1 Invalid | ✓ | — |
-| Case 2 SelfLocked | ✓ | — |
-| Case 3 OtherLocked | ✓ | — |
-| Case 4 MultiXact | — | ✓ |
-| Conflict 重试（heap_lock_tuple 第 2 趟）| — | ✓ |
+| 分支 1 Invalid（`src/backend/access/heap/heapam.c:5584`） | `add_to_xmax` | 否 |
+| 分支 2 IS_MULTI（`src/backend/access/heap/heapam.c:5628`） | 新 MultiXactId | 是 |
+| 分支 3 COMMITTED（`src/backend/access/heap/heapam.c:5686`） | 新 MultiXactId | 是 |
+| 分支 4 in-progress（`src/backend/access/heap/heapam.c:5710`） | 新 MultiXactId | 是 |
+| 分支 5 committed-updater（`src/backend/access/heap/heapam.c:5792`） | 新 MultiXactId | 是 |
+| 分支 6 else（`src/backend/access/heap/heapam.c:5817`） | 回到分支 1 | 否 |
 
-**`result_multi` 决定**：
+**这两个信号决定**：
 - `*result_xmax = add_to_xmax` → heap_xmax = 单 XID
 - `*result_xmax = new_multi_id` → heap_xmax = MultiXactId
 - `*result_infomask` 是否带 `HEAP_XMAX_IS_MULTI`
 
 ### 5.9 `tupleLockExtraInfo` 静态表 —— mode → LOCKMODE + status
 
-**源码位置**：`src/backend/access/heap/heapam.c:139-156`
+映射表本身在 `src/backend/access/heap/heapam.c:126-155`（§2.5 已贴出），真正把它读出来的是这个静态函数：
 
 ```c
-static const struct
+// src/backend/access/heap/heapam.c:4745-4760
+static MultiXactStatus
+get_mxact_status_for_lock(LockTupleMode mode, bool is_update)
 {
-    LOCKMODE    lockmode;            /* 对应表级锁模式 */
-    bool        multi_moderequired;  /* 是否需要 MULTIXACT */
-    int         multi_status;        /* MultiXact 中的 status */
-} tupleLockExtraInfo[N_LOCKTUPLemodes] = {
-    [LockTupleKeyShare]     = { ShareLock, false, -1 },
-    [LockTupleShare]        = { ShareRowExclusiveLock, false, -1 },
-    [LockTupleNoKeyExclusive] = { ExclusiveLock, true, MultiXactStatusForKeyShare },
-    [LockTupleNoKeyExclusive] = { ExclusiveLock, true, MultiXactStatusForNoKeyUpdate },
-    [LockTupleExclusive]    = { ExclusiveLock, true, MultiXactStatusForNoKeyUpdate },
-    ...  /* 真实表更长 */
-};
+	int			retval;
+
+	if (is_update)
+		retval = tupleLockExtraInfo[mode].updstatus;
+	else
+		retval = tupleLockExtraInfo[mode].lockstatus;
+
+	if (retval == -1)
+		elog(ERROR, "invalid lock tuple mode %d/%s", mode,
+			 is_update ? "true" : "false");
+
+	return (MultiXactStatus) retval;
+}
 ```
 
-| `LockTupleMode` | LOCKMODE | multi |
-|---|---|---|
-| `LockTupleKeyShare` | `ShareLock` | 不需要 MultiXact |
-| `LockTupleShare` | `ShareRowExclusiveLock` | 不需要 |
-| `LockTupleNoKeyExclusive` | `ExclusiveLock` | 需要（FOR KEY SHARE 成员）|
-| `LockTupleExclusive` | `ExclusiveLock` | 需要（FOR UPDATE 成员）|
+| `LockTupleMode` | LOCKMODE（`hwlock`） | lockstatus | updstatus |
+|---|---|---|---|
+| `LockTupleKeyShare` | `AccessShareLock` | `MultiXactStatusForKeyShare` | `-1`（不允许更新）|
+| `LockTupleShare` | `RowShareLock` | `MultiXactStatusForShare` | `-1`（不允许更新）|
+| `LockTupleNoKeyExclusive` | `ExclusiveLock` | `MultiXactStatusForNoKeyUpdate` | `MultiXactStatusNoKeyUpdate` |
+| `LockTupleExclusive` | `AccessExclusiveLock` | `MultiXactStatusForUpdate` | `MultiXactStatusUpdate` |
 
 **重大意义**：
 - **`LockTupleNoKeyExclusive` 与 `LockTupleExclusive` 的 status 在 MultiXact 中可能都是 "ForUpdate"**（如果在本事务中请求 Exclusive 且其他事务仅有 KeyShare，会变成 MultiXact 包含 2 种 status：`{T1=KeyShare, T2=ForUpdate}`）
@@ -798,13 +1106,9 @@ static const struct
 
 ### 5.11 状态机与事务结束的协奏
 
-**事务 COMMIT/ABORT 时**（在 xact.c 中）：
+**事务 COMMIT/ABORT 时**：事务结束时由 `src/backend/storage/ipc/procarray.c:667` 的 `ProcArrayEndTransaction` 收尾，随后 lmgr 释放该进程持有的全部锁（`src/backend/storage/lmgr/lock.c:2276` 的 `LockReleaseAll`）。
 
-```c
-/* procarray.c::XactLockTableInsert / ProcArrayEndTransaction */
-if (lock_tag.locktag_type == LOCKTAG_TUPLE)
-    ...  /* 释放 tuple-level 锁 */
-```
+行锁本身并不在 lmgr 里单独记账——tuple 锁只写在 `t_infomask` / `t_xmax` 上，事务结束时它们靠"该 XID 已提交/已中止"这个事实自动失效，lmgr 侧释放的是**等锁用的虚拟事务锁**（`LOCKTAG_TRANSACTION`，定义在 `src/include/storage/lock.h:143`）。
 
 **结合 MultiXactId SLRU 清理**：
 
@@ -869,24 +1173,28 @@ T2: SELECT * FROM users WHERE id = 1 FOR KEY SHARE;  -- 怎么办?
 **位置**：`pg_multixact` 系统表（slru）+ `MultiXactMember`
 
 ```c
+// src/include/access/multixact.h:56-60
 typedef struct MultiXactMember
 {
-    TransactionId xid;       /* 事务 ID */
-    MultiXactStatus status; /* 锁类型 */
+	TransactionId xid;
+	MultiXactStatus status;
 } MultiXactMember;
 ```
 
 ### 6.3 6 种 MultiXactStatus
 
 ```c
-typedef enum MultiXactStatus
+// src/include/access/multixact.h:37-47
+typedef enum
 {
-    MultiXactStatusForKeyShare    = 0x00,  /* FOR KEY SHARE */
-    MultiXactStatusForShare       = 0x01,  /* FOR SHARE */
-    MultiXactStatusForNoKeyUpdate = 0x02,  /* FOR NO KEY UPDATE */
-    MultiXactStatusForUpdate      = 0x03,  /* FOR UPDATE */
-    MultiXactStatusNoKeyUpdate    = 0x04,  /* 真改了非 key 列 */
-    MultiXactStatusUpdate         = 0x05,  /* 真改了 / DELETE */
+	MultiXactStatusForKeyShare = 0x00,
+	MultiXactStatusForShare = 0x01,
+	MultiXactStatusForNoKeyUpdate = 0x02,
+	MultiXactStatusForUpdate = 0x03,
+	/* an update that doesn't touch "key" columns */
+	MultiXactStatusNoKeyUpdate = 0x04,
+	/* other updates, and delete */
+	MultiXactStatusUpdate = 0x05,
 } MultiXactStatus;
 ```
 
@@ -918,83 +1226,29 @@ graph TB
 
 ### 6.6 compute_new_xmax_infomask 完整算法
 
-**位置**：`heapam.c:83-127`
+**位置**：`src/backend/access/heap/heapam.c:5568`
 
 ```c
-static void
-compute_new_xmax_infomask(TransactionId xmax, uint16 old_infomask,
-                          uint16 old_infomask2, TransactionId add_to_xmax,
-                          LockTupleMode mode, bool is_update,
-                          TransactionId *result_xmax, uint16 *result_infomask,
-                          uint16 *result_infomask2)
-{
-    TransactionId new_xmax;
-    uint16 new_infomask, new_infomask2;
+// src/backend/access/heap/heapam.c:5579-5584
+	Assert(TransactionIdIsCurrentTransactionId(add_to_xmax));
 
 l5:
-    new_infomask = 0;
-    new_infomask2 = 0;
-
-    if (old_infomask & HEAP_XMAX_INVALID)
-    {
-        /* Case 1: 无现有锁, 直接插入 */
-        if (is_update) {
-            new_xmax = add_to_xmax;
-            if (mode == LockTupleExclusive)
-                new_infomask2 |= HEAP_KEYS_UPDATED;
-        } else {
-            new_infomask |= HEAP_XMAX_LOCK_ONLY;
-            switch (mode) {
-                case LockTupleKeyShare:
-                    new_xmax = add_to_xmax;
-                    new_infomask |= HEAP_XMAX_KEYSHR_LOCK;
-                    break;
-                case LockTupleShare:
-                    new_xmax = add_to_xmax;
-                    new_infomask |= HEAP_XMAX_SHR_LOCK;
-                    break;
-                case LockTupleNoKeyExclusive:
-                    new_xmax = add_to_xmax;
-                    new_infomask |= HEAP_XMAX_EXCL_LOCK;
-                    break;
-                case LockTupleExclusive:
-                    new_xmax = add_to_xmax;
-                    new_infomask |= HEAP_XMAX_EXCL_LOCK;
-                    new_infomask2 |= HEAP_KEYS_UPDATED;
-                    break;
-            }
-        }
-    }
-    else if (old_infomask & HEAP_XMAX_IS_MULTI)
-    {
-        /* Case 2: 现有多事务 */
-        ...
-    }
-    else if (TransactionIdEquals(xmax, add_to_xmax))
-    {
-        /* Case 3: 同事务, 升级锁 */
-        ...
-    }
-    else if (TransactionIdIsValid(xmax))
-    {
-        /* Case 4: 异事务, 创建 MultiXact */
-        ...
-    }
-    ...
-}
+	new_infomask = 0;
+	new_infomask2 = 0;
+	if (old_infomask & HEAP_XMAX_INVALID)
 ```
 
 ### 6.7 5 种 xmax 状态的决策表
 
 | 当前 xmax | is_update | mode | 新 xmax | 新 infomask |
 |---|---|---|---|---|
-| Invalid (0) | update | LockTupleExclusive | add_to_xmax | EXCL_LOCK + KEY_UPDATED |
 | Invalid (0) | lock | LockTupleKeyShare | add_to_xmax | KEYSHR_LOCK + LOCK_ONLY |
 | Invalid (0) | lock | LockTupleShare | add_to_xmax | SHR_LOCK + LOCK_ONLY |
 | Invalid (0) | lock | LockTupleNoKeyExclusive | add_to_xmax | EXCL_LOCK + LOCK_ONLY |
-| Invalid (0) | lock | LockTupleExclusive | add_to_xmax | EXCL_LOCK + KEY_UPDATED + LOCK_ONLY |
-| = add_to_xmax（同事务）| — | 升级更强 | + 多列合并 | 升级 bit |
-| = 其他 XID（异事务）| — | — | 申请新 MultiXact | IS_MULTI |
+| Invalid (0) | lock | LockTupleExclusive | add_to_xmax | EXCL_LOCK + LOCK_ONLY |
+| Invalid (0) | update | LockTupleExclusive | add_to_xmax | 无锁位；infomask2 带 KEYS_UPDATED |
+| = add_to_xmax（同事务）| — | 升级更强 | 取最强后重算 | 重新按 case 1 算 |
+| = 其他 XID（异事务活跃）| — | — | 申请新 MultiXact | IS_MULTI |
 | = MultiXactId | — | — | 申请新 MultiXact | IS_MULTI |
 
 
@@ -1002,22 +1256,20 @@ l5:
 
 `heap_lock_tuple` 是**行锁的"加锁器"**，上层 `ExecLockRows`、`UPDATE`、`DELETE` 都最终调用它。它接受 1 个目标 tuple、1 个 `LockTupleMode`、3 个等待策略，最终返回 `TM_Result`（OK / Updated / BeingModified / Deleted / LockedInval等）。
 
+> 📌 PG 18 的签名里**没有 `EState *estate`**，也**没有 `uint8 flags` / `TU_UpdateIndexes *` 这些 out 参数**：函数只负责"把这一行锁上"并把 buffer 交还调用方。跨版本追踪（`follow_updates`）由上层 `table_tuple_lock` → `src/backend/access/heap/heapam_handler.c:362` 的 `heapam_tuple_lock` 负责，EPQ 也在那一层之上完成。
+
 ### 7.1 函数签名
 
-**源码位置**：`src/backend/access/heap/heapam.c:4575`
+**源码位置**：`src/backend/access/heap/heapam.c:4793`
 
 ```c
+// src/backend/access/heap/heapam.c:4793-4798
 TM_Result
-heap_lock_tuple(Relation relation,
-                HeapTuple tup,        /* 当前行 */
-                EState *estate,       /* executor 状态（用于 qual 检查）*/
-                LockTupleMode mode,
-                LockWaitPolicy wait_policy,
-                uint8 flags,          /* 标志组合 */
-                bool *follow_updates, /* out: 行被 UPDATE 了的话 */
-                HeapTuple *new_updated_xtuple, /* out: 新版本 */
-                Buffer *buffer,       /* out: 新版本的 buffer */
-                TU_UpdateIndexes *update_indexes);
+heap_lock_tuple(Relation relation, HeapTuple tuple,
+				CommandId cid, LockTupleMode mode, LockWaitPolicy wait_policy,
+				bool follow_updates,
+				Buffer *buffer, TM_FailureData *tmfd)
+{
 ```
 
 **3 个 `LockWaitPolicy`**：
@@ -1092,43 +1344,55 @@ flowchart TD
 ### 7.3 Step 1-2：Pin vmbuffer + LockBuffer
 
 ```c
-/* Step 1-2 关键源码 */
-Buffer      vmbuffer = InvalidBuffer;  /* visibility map */
-Buffer      buffer   = InvalidBuffer;  /* main heap page */
+// src/backend/access/heap/heapam.c:4816-4836
+	*buffer = ReadBuffer(relation, ItemPointerGetBlockNumber(tid));
+	block = ItemPointerGetBlockNumber(tid);
+	page = BufferGetPage(*buffer);
 
-/* Pin vmbuffer for visibility map */
-visibilitymap_pin(rel, target_tid, &vmbuffer);
+	/*
+	 * Before locking the buffer, pin the visibility map page if it appears to
+	 * be necessary.  Since we haven't got the lock yet, someone else might be
+	 * in the middle of changing this, so we'll need to recheck after we have
+	 * the lock.
+	 */
+	if (PageIsAllVisible(page))
+		visibilitymap_pin(relation, block, &vmbuffer);
 
-/* Lock buffer for SHARE - 看 row 的当前状态 */
-buffer = ReadBufferExtended(rel, MAIN_FORKNUM,
-                             ItemPointerGetBlockNumber(target_tid),
-                             RBM_NORMAL, NULL);
-LockBuffer(buffer, BUFFER_LOCK_SHARE);
+	LockBuffer(*buffer, BUFFER_LOCK_EXCLUSIVE);
+
+	lp = PageGetItemId(page, ItemPointerGetOffsetNumber(tid));
+	Assert(ItemIdIsNormal(lp));
+
+	tuple->t_data = (HeapTupleHeader) PageGetItem(page, lp);
+	tuple->t_len = ItemIdGetLength(lp);
+	tuple->t_tableOid = RelationGetRelid(relation);
 ```
 
-**为什么用 BUFFER_LOCK_SHARE**：
-- 行锁只读 page 内容，必须是 SHARE 锁
-- SHARE 允许多个事务并发读取同一页
+> 📌 **PG 18 的变化**：这里**不是** `BUFFER_LOCK_SHARE`，而是 `BUFFER_LOCK_EXCLUSIVE`（`src/backend/access/heap/heapam.c:4829`）。行锁要写 `t_infomask` / `t_xmax`，所以从一开始就独占这个 page。
+> 独占只持续到"决定要不要等"为止：等锁期间会把 buffer 放掉（`src/backend/access/heap/heapam.c:4868`），醒来后重新 `LockBuffer(EXCLUSIVE)` 再复查一遍。
+
+**为什么用 page 级独占锁**：
+- 行锁要改 tuple header，必须能独占 page
 - 任何 DDL（VACUUM FULL、`ALTER TABLE`）需要 ACCESS EXCLUSIVE 的 page 锁，会被阻塞 → 行锁保护 DDL 不破坏正在用的行
 
 ### 7.4 Step 5：HTSU（HeapTupleSatisfiesUpdate）
 
 ```c
-result = HeapTupleSatisfiesUpdate(tup, cur_epoch, cur_xact, buffer,
-                                   estate->es_snapshot,
-                                   /* wait=false */
-                                   false /* checking_serializeability */);
+// src/backend/access/heap/heapam.c:4838-4839
+l3:
+	result = HeapTupleSatisfiesUpdate(tuple, cid, *buffer);
 ```
 
-| 返回值 | 含义 | 后续动作 |
+| 返回值（`TM_Result`，定义在 `src/include/access/tableam.h:71`） | 含义 | 后续动作 |
 |---|---|---|
-| `HeapTupleInvisible` | 看不见（快照外）| 错误退出 |
-| `HeapTupleMayBeUpdated` | 可见可更新 | 进入 Step 9（加锁）|
-| `HeapTupleBeingUpdated` | 正在被另一事务更新 | Step 6 处理等待 |
-| `HeapTupleSelfUpdated` | 自己 UPDATE 过 | 算 dead 路径 |
-| `HeapTupleMayBeUpdated` 老路径 | 可见可更新 | Step 9 |
-| `HeapTupleUpdated` | 该行已被 UPDATE（旧版本）| Step 7 EvalPlanQual |
-| `HeapTupleDeleted` | 已被 DELETE | Step 8a |
+| `TM_Ok` | 可见可更新 | 进入 Step 9（加锁）|
+| `TM_Invisible` | 看不见（快照外）| `goto out_locked`（ON CONFLICT 场景）|
+| `TM_SelfModified` | 本命令已改过这行 | 走 failed 分支 |
+| `TM_BeingModified` | 正在被另一事务改 | Step 6 处理等待 |
+| `TM_Updated` | 该行已被 UPDATE（旧版本）| Step 7 EvalPlanQual |
+| `TM_Deleted` | 已被 DELETE | Step 8a |
+
+> 📌 PG 18 里 `HeapTupleSatisfiesUpdate`（`src/backend/access/heap/heapam_visibility.c:458`）返回的是 **`TM_Result`**，不是老版本的 `HeapTupleMayBeUpdated` / `HeapTupleInvisible` 那一套枚举——那套枚举在 PG 10 就已经并进 `TM_Result` 了。
 
 **MVCC 与行锁的交界点**：HTSU 用快照判断可见性，行锁用 `t_infomask` + `t_xmax` 判断状态。两者关注点不同：
 - HTSU：快照 → 看到的是哪个版本
@@ -1137,33 +1401,24 @@ result = HeapTupleSatisfiesUpdate(tup, cur_epoch, cur_xact, buffer,
 ### 7.5 Step 6：TM_BeingModified 分发
 
 ```c
-case HeapTupleBeingUpdated:
-{
-    TransactionId xwait;
-    uint16      infomask;
+// src/backend/access/heap/heapam.c:4852-4868
+	else if (result == TM_BeingModified ||
+			 result == TM_Updated ||
+			 result == TM_Deleted)
+	{
+		TransactionId xwait;
+		uint16		infomask;
+		uint16		infomask2;
+		bool		require_sleep;
+		ItemPointerData t_ctid;
 
-    /* 取出 t_xmax + t_infomask */
-    xwait = HeapTupleHeaderGetRawXmax(tuple->t_data);
-    infomask = tuple->t_data->t_infomask;
+		/* must copy state data before unlocking buffer */
+		xwait = HeapTupleHeaderGetRawXmax(tuple->t_data);
+		infomask = tuple->t_data->t_infomask;
+		infomask2 = tuple->t_data->t_infomask2;
+		ItemPointerCopy(&tuple->t_data->t_ctid, &t_ctid);
 
-    /* 是 MultiXact 吗？ */
-    if (infomask & HEAP_XMAX_IS_MULTI)
-    {
-        MultiXactStatus status;
-        /* 查 pg_multixact 拿该事务在本 multi 中的 status */
-        status = get_mxact_status_for_seqwait(relation, xwait,
-                                              &members, ...);
-        result = MultiXactIdWait(xwait, status, infomask,
-                                  wait_policy, &remaining,
-                                  allow_lock_release);
-    }
-    else
-    {
-        /* 单事务版：等 xwait 结束 */
-        result = XactLockTableWait(xwait, wait_policy, &remaining,
-                                    HBUFFER_IS_USED_FOR_SEQSCAN);
-    }
-}
+		LockBuffer(*buffer, BUFFER_LOCK_UNLOCK);
 ```
 
 **3 种 wait_policy 流转**：
@@ -1194,47 +1449,63 @@ sequenceDiagram
 ### 7.6 Step 9-10：写 infomask + WAL
 
 ```c
-/* Step 9-10 关键源码 */
-START_CRIT_SECTION();
-{
-    HeapTupleHeader tuple = tup->t_data;
-    uint16      old_infomask, new_infomask;
-    TransactionId old_xmax, new_xmax;
-    bool        new_multi;
+// src/backend/access/heap/heapam.c:5363-5410
+	xmax = HeapTupleHeaderGetRawXmax(tuple->t_data);
+	old_infomask = tuple->t_data->t_infomask;
 
-    /* 重新读（其实已被 LockBuffer 锁住） */
-    old_infomask = tuple->t_infomask;
-    old_xmax     = HeapTupleHeaderGetRawXmax(tuple);
+	/*
+	 * If this is the first possibly-multixact-able operation in the current
+	 * transaction, set my per-backend OldestMemberMXactId setting. We can be
+	 * certain that the transaction will never become a member of any older
+	 * MultiXactIds than that.  (We have to do this even if we end up just
+	 * using our own TransactionId below, since some other backend could
+	 * incorporate our XID into a MultiXact immediately afterwards.)
+	 */
+	MultiXactIdSetOldestMember();
 
-    /* §五 compute_new_xmax_infomask */
-    compute_new_xmax_infomask(old_xmax, add_to_xmax, &status,
-                              mode, is_update,
-                              &new_xmax, &new_infomask, &new_multi);
+	/*
+	 * Compute the new xmax and infomask to store into the tuple.  Note we do
+	 * not modify the tuple just yet, because that would leave it in the wrong
+	 * state if multixact.c elogs.
+	 */
+	compute_new_xmax_infomask(xmax, old_infomask, tuple->t_data->t_infomask2,
+							  GetCurrentTransactionId(), mode, false,
+							  &xid, &new_infomask, &new_infomask2);
 
-    if (old_xmax != new_xmax || old_infomask != new_infomask)
-    {
-        /* 锁升级或改变 → 写 WAL */
-        if (RelationNeedsWAL(rel))
-            log_heap_lock(rel, tuple, &oldtup, xid, mode,
-                          old_xmax, old_infomask, new_xmax,
-                          new_infomask, new_multi);
+	/* Lock VM buffer before entering critical section */
+	if (PageIsAllVisible(page))
+	{
+		LockBuffer(vmbuffer, BUFFER_LOCK_EXCLUSIVE);
+		unlock_vmbuffer = true;
+	}
 
-        /* 实际写回 tuple */
-        HeapTupleHeaderSetRawXmax(tuple, new_xmax);
-        tuple->t_infomask = new_infomask;
-        tuple->t_infomask2 = new_infomask2;
-        /* MarkDirty → 标记脏页 */
-        MarkBufferDirty(buffer);
-    }
-}
-END_CRIT_SECTION();
-UnlockTupleTuplock(rel, &tup, mode, ...);
+	START_CRIT_SECTION();
+
+	/*
+	 * Store transaction information of xact locking the tuple.
+	 *
+	 * Note: Cmax is meaningless in this context, so don't set it; this avoids
+	 * possibly generating a useless combo CID.  Moreover, if we're locking a
+	 * previously updated tuple, it's important to preserve the Cmax.
+	 *
+	 * Also reset the HOT UPDATE bit, but only if there's no update; otherwise
+	 * we would break the HOT chain.
+	 */
+	tuple->t_data->t_infomask &= ~HEAP_XMAX_BITS;
+	tuple->t_data->t_infomask2 &= ~HEAP_KEYS_UPDATED;
+	tuple->t_data->t_infomask |= new_infomask;
+	tuple->t_data->t_infomask2 |= new_infomask2;
+	if (HEAP_XMAX_IS_LOCKED_ONLY(new_infomask))
+		HeapTupleHeaderClearHotUpdated(tuple->t_data);
+	HeapTupleHeaderSetXmax(tuple->t_data, xid);
 ```
 
 **关键点**：
 - `START_CRIT_SECTION/END_CRIT_SECTION` 包裹写 → **不允许中断**，保证 WAL + page 写入原子性
 - `RelationNeedsWAL`：表是普通表（非 catalog 表且已注册 heap_insert 路径）
-- WAL 记录 `XLOG_HEAP_LOCK`：含前后 xmax/infomask，备机回放时调 `heap_lock_tuple` 重做
+- WAL 记录 `XLOG_HEAP_LOCK`（记录格式见 `src/include/access/heapam_xlog.h:39`）：含前后 xmax/infomask，备机回放时重做
+
+> 📌 **PG 18 里没有 `log_heap_lock()` 这个函数**：行锁的 WAL 记录是**内联**在 `heap_lock_tuple` 里的（`src/backend/access/heap/heapam.c:5445` 起，`XLogInsert(RM_HEAP_ID, XLOG_HEAP_LOCK)`）。
 
 ### 7.7 步骤 5 的 `EvalPlanQual` 跨版本机制
 
@@ -1265,16 +1536,16 @@ sequenceDiagram
 
 `heap_lock_tuple` 在 source 中由多个表驱动，注释中常见的 helper：
 
-| 函数 | 步骤 | 作用 |
-|---|---|---|
-| `LockAcquire` | Step 6 (Block) | 进 lmgr 等待 |
-| `XactLockTableWait` | Step 6 (单事务) | 等单事务结束 |
-| `MultiXactIdWait` | Step 6 (multi) | 等 multi 中本事务位结束 |
-| `compute_new_xmax_infomask` | Step 9 | 算新 infomask |
-| `log_heap_lock` | Step 10 | 写 XLOG_HEAP_LOCK |
-| `LockBuffer` | Step 1 | page-level buffer 锁 |
-| `EvalPlanQual` | Step 7 | 跨 UPDATE 版本 |
-| `MarkBufferDirty` | Step 10 | 脏页标记 |
+| 函数 | 步骤 | 作用 | 源码位置 |
+|---|---|---|---|
+| `LockAcquire` | Step 6 (Block) | 进 lmgr 等待 | `src/backend/storage/lmgr/lock.c` |
+| `XactLockTableWait` | Step 6 (单事务) | 等单事务结束 | `src/backend/storage/lmgr/lmgr.c:662` |
+| `MultiXactIdWait` | Step 6 (multi) | 等 multi 里冲突的成员结束 | `src/backend/access/heap/heapam.c:8053` |
+| `compute_new_xmax_infomask` | Step 9 | 算新 infomask | `src/backend/access/heap/heapam.c:5568` |
+| `XLogInsert(RM_HEAP_ID, XLOG_HEAP_LOCK)` | Step 10 | 写 XLOG_HEAP_LOCK | `src/backend/access/heap/heapam.c:5465` |
+| `LockBuffer` | Step 1 | page-level buffer 锁 | `src/backend/access/heap/heapam.c:4829` |
+| `EvalPlanQual` | Step 7 | 跨 UPDATE 版本（上一层） | `src/backend/executor/execMain.c:2675` |
+| `MarkBufferDirty` | Step 10 | 脏页标记 | `src/backend/access/heap/heapam.c:5431` |
 
 ### 7.9 §7 小结
 
@@ -1306,24 +1577,45 @@ sequenceDiagram
 **源码位置**：`src/backend/storage/lmgr/lmgr.c:663`（不在 xact.c）
 
 ```c
-LockWaitResult
-XactLockTableWait(TransactionId xwait, LockWaitPolicy wait_policy,
-                  bool log_signal_failure,
-                  /* ignored if not isolation-specific */
-                  bool allow_lock_release);
-
+// src/backend/storage/lmgr/lmgr.c:662-699
+void
+XactLockTableWait(TransactionId xid, Relation rel, ItemPointer ctid,
+				  XLTW_Oper oper)
 {
-    LOCKTAG      tag;
+	LOCKTAG		tag;
+	XactLockTableWaitInfo info;
+	ErrorContextCallback callback;
+	bool		first = true;
 
-    SET_LOCKTAG_TRANSACTION(tag, xwait);
+	/*
+	 * If an operation is specified, set up our verbose error context
+	 * callback.
+	 */
+	if (oper != XLTW_None)
+	{
+		Assert(RelationIsValid(rel));
+		Assert(ItemPointerIsValid(ctid));
 
-    return LockAcquire(&tag, ShareLock,
-                       /* sessionLock */ false,
-                       /* dontWait */ (wait_policy == LockWaitSkip ||
-                                       wait_policy == LockWaitError),
-                       /* allow_autocommit_lock_release */ allow_lock_release,
-                       /* report_error */ wait_policy == LockWaitError);
-}
+		info.rel = rel;
+		info.ctid = ctid;
+		info.oper = oper;
+
+		callback.callback = XactLockTableWaitErrorCb;
+		callback.arg = &info;
+		callback.previous = error_context_stack;
+		error_context_stack = &callback;
+	}
+
+	for (;;)
+	{
+		Assert(TransactionIdIsValid(xid));
+		Assert(!TransactionIdEquals(xid, GetTopTransactionIdIfAny()));
+
+		SET_LOCKTAG_TRANSACTION(tag, xid);
+
+		(void) LockAcquire(&tag, ShareLock, false, false);
+
+		LockRelease(&tag, ShareLock, false);
 ```
 
 **抽象**：把"等待事务"映射为"等待一个 tag = `LOCKTAG_TRANSACTION` 的虚拟锁"。事务结束时（COMMIT/ABORT）由 `ProcArrayEndTransaction` 调 `LockReleaseAll` 释放该锁。
@@ -1368,65 +1660,104 @@ sequenceDiagram
 | 场景 | `Block` | `Skip` | `Error` |
 |---|---|---|---|
 | 等到持锁事务结束 | ✓（block）| ✗（立即跳过）| ✗（立即报错）|
-| 返回值 | `TM_Ok`（成功后）| `TM_BeingModified` | ERROR 抛出 |
-| 错误码 | — | — | `'tuple concurrently updated'` |
+| 返回值 | `TM_Ok`（成功后）| `TM_WouldBlock` | ERROR 抛出 |
+| 错误码 | — | — | `ERRCODE_LOCK_NOT_AVAILABLE` |
+
+> 📌 PG 18 里 `SKIP LOCKED` 拿不到锁时返回的是 **`TM_WouldBlock`**（不是老版本的 `TM_BeingModified`），见 `src/backend/access/heap/heapam.c:5239`。`NOWAIT` 抛的 ERROR 文案是 `could not obtain lock on row in relation "%s"`。
 
 **SKIP LOCKED 实现**：
 
 ```c
-case HeapTupleBeingUpdated:
-{
-    if (wait_policy == LockWaitSkip)
-    {
-        /* 不等，立即返回 */
-        result = TM_BeingModified;
-        break;
-    }
-    ...
-}
+// src/backend/access/heap/heapam.c:5238-5246
+					case LockWaitSkip:
+						if (!ConditionalXactLockTableWait(xwait, false))
+						{
+							result = TM_WouldBlock;
+							/* recovery code expects to have buffer lock held */
+							LockBuffer(*buffer, BUFFER_LOCK_EXCLUSIVE);
+							goto failed;
+						}
+						break;
 ```
 
 ### 8.4 `MultiXactIdWait`：等 MultiXact 中特定成员
 
-**源码位置**：`src/backend/access/transam/multixact.c`（约 1100 行附近）
+**源码位置**：`src/backend/access/heap/heapam.c:8053`（`MultiXactIdWait` 本身只是包装，主体在 `src/backend/access/heap/heapam.c:7974` 的 `Do_MultiXactIdWait`）
+
+> 📌 **PG 18 里 `MultiXactIdWait` 不在 `multixact.c`**，它是 `heapam.c` 里的静态函数——因为只有堆访问层知道"这个 multi 是 lock-only 还是含 updater"，而这直接决定等待策略。
 
 ```c
-bool
-MultiXactIdWait(MultiXactId multi, MultiXactStatus status, uint16 infomask,
-                LockWaitPolicy policy, uint32 *remaining,
-                bool allow_lock_release);
-
+// src/backend/access/heap/heapam.c:7974-8040
+static bool
+Do_MultiXactIdWait(MultiXactId multi, MultiXactStatus status,
+				   uint16 infomask, bool nowait,
+				   Relation rel, ItemPointer ctid, XLTW_Oper oper,
+				   int *remaining, bool logLockFailure)
 {
-    int         remain;
-    bool        busy = true;
-    MultiXactMember *members;
-    int         nmembers;
+	bool		result = true;
+	MultiXactMember *members;
+	int			nmembers;
+	int			remain = 0;
 
-    /* 取该 multi 当前所有活成员 */
-    nmembers = GetMultiXactIdMembers(multi, &members, false,
-                                     HEAP_XMAX_IS_LOCKED_ONLY(infomask));
+	/* for pre-pg_upgrade tuples, no need to sleep at all */
+	nmembers = HEAP_LOCKED_UPGRADED(infomask) ? -1 :
+		GetMultiXactIdMembers(multi, &members, false,
+							  HEAP_XMAX_IS_LOCKED_ONLY(infomask));
 
-    /* 仅检查 "status" 标记的那条 */
-    for (i = 0; i < nmembers; i++)
-    {
-        if (members[i].status == status)
-        {
-            if (TransactionIdIsInProgress(members[i].xid))
-            {
-                /* 还没结束 → 等 */
-                busy = (XactLockTableWait(members[i].xid, policy,
-                                          ... /* log_signal_failure */ false) !=
-                        LOCKACQUIRE_OK);
-                if (!busy) continue;  /* 检查下一个 */
-                else break;
-            }
-        }
-    }
-    ...
+	if (nmembers >= 0)
+	{
+		int			i;
+
+		for (i = 0; i < nmembers; i++)
+		{
+			TransactionId memxid = members[i].xid;
+			MultiXactStatus memstatus = members[i].status;
+
+			if (TransactionIdIsCurrentTransactionId(memxid))
+			{
+				remain++;
+				continue;
+			}
+
+			if (!DoLockModesConflict(LOCKMODE_from_mxstatus(memstatus),
+									 LOCKMODE_from_mxstatus(status)))
+			{
+				if (remaining && TransactionIdIsInProgress(memxid))
+					remain++;
+				continue;
+			}
+
+			/*
+			 * This member conflicts with our multi, so we have to sleep (or
+			 * return failure, if asked to avoid waiting.)
+			 *
+			 * Note that we don't set up an error context callback ourselves,
+			 * but instead we pass the info down to XactLockTableWait.  This
+			 * might seem a bit wasteful because the context is set up and
+			 * tore down for each member of the multixact, but in reality it
+			 * should be barely noticeable, and it avoids duplicate code.
+			 */
+			if (nowait)
+			{
+				result = ConditionalXactLockTableWait(memxid, logLockFailure);
+				if (!result)
+					break;
+			}
+			else
+				XactLockTableWait(memxid, rel, ctid, oper);
+		}
+
+		pfree(members);
+	}
+
+	if (remaining)
+		*remaining = remain;
+
+	return result;
 }
 ```
 
-**实际行为**：扫描所有成员中 `status` 匹配者，逐一 XactLockTableWait。**有一个还活着**就继续等。
+**实际行为**：扫描所有成员，对每个成员用 `DoLockModesConflict` 判断它和请求的锁模式是否冲突；**只有冲突且还活着的成员**才会被等。
 
 ### 8.5 MultiXactIdWait 状态图
 
@@ -1479,11 +1810,13 @@ sequenceDiagram
 
 | 等待 API | 头文件 | 源文件 | 行 |
 |---|---|---|---|
-| `XactLockTableWait` | `xact.h` | `src/backend/storage/lmgr/lmgr.c` | 663 |
-| `MultiXactIdWait` | `multixact.h` | `src/backend/access/transam/multixact.c` | ~1100 |
-| `LockAcquire` | `lock.h` | `src/backend/storage/lmgr/lmgr.c` | 基础 |
-| `ProcArrayEndTransaction` | `procarray.h` | `src/backend/storage/ipc/procarray.c` | 末尾回调用 |
-| `LockReleaseAll` | `lock.h` | `src/backend/storage/lmgr/lmgr.c` | LOCALLOCK 优化相关 |
+| `XactLockTableWait` | `lmgr.h` | `src/backend/storage/lmgr/lmgr.c` | 662 |
+| `ConditionalXactLockTableWait` | `lmgr.h` | `src/backend/storage/lmgr/lmgr.c` | 739 |
+| `MultiXactIdWait` | （静态，无头文件）| `src/backend/access/heap/heapam.c` | 8053 |
+| `Do_MultiXactIdWait` | （静态）| `src/backend/access/heap/heapam.c` | 7974 |
+| `LockAcquire` | `lock.h` | `src/backend/storage/lmgr/lock.c` | 基础 |
+| `ProcArrayEndTransaction` | `procarray.h` | `src/backend/storage/ipc/procarray.c` | 667 |
+| `LockReleaseAll` | `lock.h` | `src/backend/storage/lmgr/lock.c` | 2276 |
 
 ### 8.8 §8 小结
 
@@ -1491,8 +1824,8 @@ sequenceDiagram
 |---|---|---|
 | 等单事务（FOR UPDATE 被 FOR SHARE 阻）| `XactLockTableWait` | t_infomask 无 IS_MULTI |
 | 等 MultiXact 中某成员 | `MultiXactIdWait` | t_infomask 有 IS_MULTI |
-| NOWAIT | 上面 + `dontWait=true` | Skip/Error policy |
-| SKIP LOCKED | 上面 + `report_error=false` | Skip policy |
+| NOWAIT | 上面 + `Conditional*Wait` | Error policy |
+| SKIP LOCKED | 上面 + `Conditional*Wait` | Skip policy |
 
 注意：PG 的等待**全部走 lmgr**（即 8.1 的事务锁），没有专门的 tuple-wait 机制。这是**早期设计**：把行锁抽象为"虚拟事务锁"，所有等待都通过 lmgr 的 queue 调度，统一管理。
 
@@ -1552,40 +1885,38 @@ SELECT * FROM users WHERE id = 1 FOR UPDATE;
 **执行器**：
 
 ```c
-/* nodeLockRows.c */
-ExecLockRows(PlanState *pstate)
-{
-    ...
-    for (;;)
-    {
-        HeapTuple  t;
-        TupleTableSlot *slot;
-        EPQState   epqstate;
+// src/backend/executor/nodeLockRows.c:159-189
+		/* okay, try to lock (and fetch) the tuple */
+		tid = *((ItemPointer) DatumGetPointer(datum));
+		switch (erm->markType)
+		{
+			case ROW_MARK_EXCLUSIVE:
+				lockmode = LockTupleExclusive;
+				break;
+			case ROW_MARK_NOKEYEXCLUSIVE:
+				lockmode = LockTupleNoKeyExclusive;
+				break;
+			case ROW_MARK_SHARE:
+				lockmode = LockTupleShare;
+				break;
+			case ROW_MARK_KEYSHARE:
+				lockmode = LockTupleKeyShare;
+				break;
+			default:
+				elog(ERROR, "unsupported rowmark type");
+				lockmode = LockTupleNoKeyExclusive; /* keep compiler quiet */
+				break;
+		}
 
-        t = ExecProcNode(outerNode);  /* 读下一行 */
-        ...
-        /* heap_lock_tuple 是核心调用 */
-        test = heap_lock_tuple(relation, t, estate, my_mode,
-                                my_wait_policy, flags, &did_update,
-                                &new_updated_xtuple, &buffer,
-                                &update_indexes);
-        switch (test)
-        {
-            case TM_Ok:
-                /* 没冲突，锁成功 */
-                break;
-            case TM_Updated:
-                /* 行被 UPDATE，但 evalPlanQual 仍匹配 */
-                /* 用 v2 替换 v1, 继续加锁 */
-                ...
-                break;
-            case TM_Deleted:
-            case TM_BeingModified:
-                /* 跳过 */
-                break;
-        }
-    }
-}
+		lockflags = TUPLE_LOCK_FLAG_LOCK_UPDATE_IN_PROGRESS;
+		if (!IsolationUsesXactSnapshot())
+			lockflags |= TUPLE_LOCK_FLAG_FIND_LAST_VERSION;
+
+		test = table_tuple_lock(erm->relation, &tid, estate->es_snapshot,
+								markSlot, estate->es_output_cid,
+								lockmode, erm->waitPolicy,
+								lockflags,
+								&tmfd);
 ```
 
 **对应表**：
@@ -1604,70 +1935,45 @@ ExecLockRows(PlanState *pstate)
 **执行器**：
 
 ```c
-/* nodeModifyTable.c */
-ExecUpdate(...)
-{
-    ...
-    /* 是 UPDATE 而非 INSERT 的话 */
-    result = heap_update(relation, ...,
-                          /* lockmode */ mode,   /* LockTupleNoKeyExclusive 优先 */
-                          /* wait_policy */ my_wait_policy,
-                          ...);
-}
+// src/backend/executor/nodeModifyTable.c:2305-2320
+	 * Note: if es_crosscheck_snapshot isn't InvalidSnapshot, we check that
+	 * the row to be updated is visible to that snapshot, and throw a
+	 * can't-serialize error if not. This is a special-case behavior needed
+	 * for referential integrity updates in transaction-snapshot mode
+	 * transactions.
+	 */
+	result = table_tuple_update(resultRelationDesc, tupleid, slot,
+								estate->es_output_cid,
+								estate->es_snapshot,
+								estate->es_crosscheck_snapshot,
+								true /* wait for commit */ ,
+								&context->tmfd, &updateCxt->lockmode,
+								&updateCxt->updateIndexes);
 
-/* heapam.c */
-heap_update(...)
-{
-    TM_Result   result;
-    ...
-
-    /* heap_lock_tuple 的 "is_update=true" 版 */
-    result = heap_lock_tuple(relation, &oldtup, ...,
-                             LockTupleNoKeyExclusive, /* 或 LockTupleExclusive */
-                             ...);
-
-    if (result != TM_Ok)
-    {
-        switch (result)
-        {
-            case TM_Updated:
-                EvalPlanQual  /* EPQ 重做 */
-                break;
-            case TM_BeingModified:
-                /* 等 or skip or error */
-                break;
-        }
-    }
-
-    /* 实际写新版本 */
-    if (!HeapTupleIsHeapOnly(tup))
-        RelationSetIndexList ...;
-
-    newtup = heap_form_tuple(relation, new_values, isnull);
-    HeapTupleSetOid(newtup, ...);
-
-    newtup->t_data->t_ctid = ...;  /* 指向自身 */
-    newtup->t_data->t_infomask = HEAP_XMAX_INVALID;  /* 新版本无锁 */
-
-    /* INSERT 链：写新页 + WAL */
-    RelationPutHeapTuple(relation, ...);
+	return result;
 }
 ```
 
-**UPDATE 的模式选择**：
+**UPDATE 的模式选择**（`src/backend/executor/nodeModifyTable.c:2767`）：
 
 ```c
-/* ExecBuildUpdateProjection → ExecUpdate */
-if (node->cmdType == CMD_UPDATE &&
-    ExecUpdateLockMode(node->rtindex, &lockmode))
-{
-    ...
-}
-/* ExecUpdateLockMode 在 plan 阶段决定 lockmode */
-if (key columns changing)
-    lockmode = LockTupleExclusive;     /* 更新 key 列 */
-else
-    lockmode = LockTupleNoKeyExclusive; /* 不更新 key 列 */
+// src/backend/executor/nodeModifyTable.c:2765-2780
+	Assert(!resultRelInfo->ri_needLockTagTuple);
+
+	/* Determine lock mode to use */
+	lockmode = ExecUpdateLockMode(context->estate, resultRelInfo);
+
+	/*
+	 * Lock tuple for update.  Don't follow updates when tuple cannot be
+	 * locked without doing so.  A row locking conflict here means our
+	 * previous conclusion that the tuple is conclusively committed is not
+	 * true anymore.
+	 */
+	test = table_tuple_lock(relation, conflictTid,
+							context->estate->es_snapshot,
+							existing, context->estate->es_output_cid,
+							lockmode, LockWaitBlock, 0,
+							&tmfd);
 ```
 
 **改 key 列 vs 不改 key 列**：
@@ -1677,38 +1983,30 @@ else
 | `UPDATE t SET name = 'a' WHERE id = 1` | `LockTupleNoKeyExclusive` | FK 引用不变 → 不阻 FOR KEY SHARE |
 | `UPDATE t SET id = 2 WHERE name = 'a'` | `LockTupleExclusive` | FK 引用可能变 → 阻 FOR KEY SHARE |
 
-**关键技术**：PG 18 在 `ExecUpdateLockMode` 中分析 `RETURNING` 列表 + `SET` 子句，提早决定 mode。涉及 `EvalPlanQual`，是 plan 阶段优化的体现。
+**关键技术**：PG 18 的 `ExecUpdateLockMode`（`src/backend/executor/execMain.c:2556`）在**执行期**用 `ExecGetAllUpdatedCols()` 取出本次真正被 `SET` 改掉的列，
+
+再和索引 key 列的 Bitmapset 求交——交非空才用 `LockTupleExclusive`，否则用 `LockTupleNoKeyExclusive`。
+
+它不看 `RETURNING` 列表，也不发生在 plan 阶段。
 
 ### 9.4 DELETE 链：heap_delete → compute_new_xmax_infomask
 
 **触发**：`DELETE FROM t WHERE id = 1`
 
 ```c
-/* nodeModifyTable.c */
-ExecDelete(...)
+// src/backend/executor/nodeModifyTable.c:1507-1519
+ExecDeleteAct(ModifyTableContext *context, ResultRelInfo *resultRelInfo,
+			  ItemPointer tupleid, bool changingPart)
 {
-    ...
-    result = heap_delete(relation, ...,
-                          /* lockmode */ mode,
-                          /* wait_policy */ my_wait_policy,
-                          ...);
-}
+	EState	   *estate = context->estate;
 
-/* heapam.c */
-heap_delete(...)
-{
-    ...
-    result = heap_lock_tuple(relation, &tup, ...,
-                              LockTupleExclusive,
-                              LockWaitBlock,
-                              /* flags */ ...);
-    ...
-    /* 标记为 dead（xmax = 自己，KEY_UPDATED = false） */
-    tup->t_data->t_infomask &= ~HEAP_XMAX_LOCK_ONLY;
-    tup->t_data->t_infomask |= HEAP_XMAX_INVALID;
-
-    /* WAL */
-    XLogInsert(RM_HEAP, XLOG_HEAP_DELETE, ...);
+	return table_tuple_delete(resultRelInfo->ri_RelationDesc, tupleid,
+							  estate->es_output_cid,
+							  estate->es_snapshot,
+							  estate->es_crosscheck_snapshot,
+							  true /* wait for commit */ ,
+							  &context->tmfd,
+							  changingPart);
 }
 ```
 
@@ -1779,7 +2077,7 @@ sequenceDiagram
     Note over FKTrigger: SELECT 1 FROM parent<br/>WHERE id = NEW.fk_id<br/>FOR KEY SHARE
     FKTrigger->>Parent: ExecLockRows(<br/>mode=KeyShare,<br/>wait=Block)
     Parent->>Parent: heap_lock_tuple(<br/>mode=KeyShare)
-    Parent->>Parent: HTSU = MayBeUpdated<br/>+ compute_new_xmax_infomask<br/>+ 写 t_infomask = KEYSHR_LOCK
+    Parent->>Parent: HTSU = TM_Ok<br/>+ compute_new_xmax_infomask<br/>+ 写 t_infomask = KEYSHR_LOCK
     Parent-->>FKTrigger: TM_Ok
     FKTrigger-->>Child: trigger 完成,允许 INSERT
 ```
@@ -1818,27 +2116,54 @@ CREATE VIEW pg_locks AS
 ```
 
 ```c
+// src/backend/utils/adt/lockfuncs.c:92-120
 Datum
 pg_lock_status(PG_FUNCTION_ARGS)
 {
-    /* 构建 16 列元组 */
-    values[0] = CStringGetTextDatum(locallock->lock.tag.locktag_type_string);
-    values[1] = ObjectIdGetDatum(locallock->lock.tag.locktag_db.oid);
-    values[2] = RelationGetRelid(...);
-    values[3] = BlockNumberGetDatum(blkno);
-    values[4] = ItemPointerGetDatum(tid);
-    values[5] = TransactionIdGetDatum(vxid);
-    values[6] = TransactionIdGetDatum(xid);
-    values[7] = OidGetDatum(classid);
-    values[8] = OidGetDatum(objid);
-    values[9] = Int32GetDatum(objsubid);
-    values[10] = PointerGetDatum(vxip);
-    values[11] = UInt32GetDatum(pid);
-    values[12] = CStringGetTextDatum(mode_name);  /* lockmode 名字符串 */
-    values[13] = BoolGetDatum(granted);
-    values[14] = BoolGetDatum(fastpath);
-    values[15] = ...;
-}
+	FuncCallContext *funcctx;
+	PG_Lock_Status *mystatus;
+	LockData   *lockData;
+	PredicateLockData *predLockData;
+
+	if (SRF_IS_FIRSTCALL())
+	{
+		TupleDesc	tupdesc;
+		MemoryContext oldcontext;
+
+		/* create a function context for cross-call persistence */
+		funcctx = SRF_FIRSTCALL_INIT();
+
+		/*
+		 * switch to memory context appropriate for multiple function calls
+		 */
+		oldcontext = MemoryContextSwitchTo(funcctx->multi_call_memory_ctx);
+
+		/* build tupdesc for result tuples */
+		/* this had better match function's declaration in pg_proc.h */
+		tupdesc = CreateTemplateTupleDesc(NUM_LOCK_STATUS_COLUMNS);
+		TupleDescInitEntry(tupdesc, (AttrNumber) 1, "locktype",
+						   TEXTOID, -1, 0);
+		TupleDescInitEntry(tupdesc, (AttrNumber) 2, "database",
+						   OIDOID, -1, 0);
+		TupleDescInitEntry(tupdesc, (AttrNumber) 3, "relation",
+```
+
+函数体后半段把 lmgr 的 `LockData` 摊平成视图的每一列:
+
+```c
+// src/backend/utils/adt/lockfuncs.c:355-366
+		values[10] = VXIDGetDatum(instance->vxid.procNumber, instance->vxid.localTransactionId);
+		if (instance->pid != 0)
+			values[11] = Int32GetDatum(instance->pid);
+		else
+			nulls[11] = true;
+		values[12] = CStringGetTextDatum(GetLockmodeName(instance->locktag.locktag_lockmethodid, mode));
+		values[13] = BoolGetDatum(granted);
+		values[14] = BoolGetDatum(instance->fastpath);
+		if (!granted && instance->waitStart != 0)
+			values[15] = TimestampTzGetDatum(instance->waitStart);
+		else
+			nulls[15] = true;
 ```
 
 ### 11.2 16 列定义表
@@ -2005,7 +2330,9 @@ AND    NOT granted
 AND    mode LIKE '%key%' OR mode LIKE '%share%';
 ```
 
-通过 `MultiXactId` 字段（PG 16+ 在 `pg_locks` 加上额外列），可以查出 multi 等待。本节不再展开。
+通过 `MultiXactId` 字段可以查出 multi 等待。本节不再展开。
+
+> 📌 **更正**：`pg_locks` **没有** `MultiXactId` 这一列。视图只有 16 列（列定义见 `src/backend/utils/adt/lockfuncs.c:117` 起），MultiXact 的成员要靠 `pg_get_multixact_members()` 之类的接口或直接读 `pg_multixact` 目录才看得到。
 
 ### 11.8 §11 小结
 
@@ -2216,21 +2543,21 @@ sequenceDiagram
 
 ### 13.2 单行可以接受的 MultiXact 成员数
 
+PG 18 **没有**"单行最多 8 个 member"这个限制。MultiXact 的成员是往同一个 SLRU 成员组里追加的,源码里相关的位宽常量只有每个成员占用的 bit 数:
+
 ```c
-/* 多于 8 个 member 则不再继续加，OldestXmin 之上的所有 member 都是 alive */
-#define MAX_MULTIXACT_MEMBER_THRESHOLD 8 /* 默认值 */
+// src/backend/access/transam/multixact.c:143-145
+#define MXACT_MEMBER_BITS_PER_XACT			8
+#define MXACT_MEMBER_FLAGS_PER_BYTE			1
+#define MXACT_MEMBER_XACT_BITMASK	((1 << MXACT_MEMBER_BITS_PER_XACT) - 1)
 ```
 
-源码：
-```c
-/* multixact.c */
-#define MAX_MULTIXACT_MEMBERS_THRESHOLD 8
-```
+**成员数的实际约束**：
+- 读成员走 `GetMultiXactIdMembers`(`src/backend/access/transam/multixact.c:1483`),成员越多读得越久
+- SLRU 段不够用时由 `src/backend/access/transam/multixact.c:2765` 的 `ExtendMultiXactMember` 扩展新段,**不会拒绝加成员**
+- 防止 SLRU 无限增长靠的是 **multi-vacuum 回收**:超过 `multiVacLimit` 后 `src/backend/access/transam/multixact.c:2637` 会立刻拉起 autovacuum launcher 去回收旧 multi
 
-**超过 8 member 的影响**：不是"拒绝"，而是：
-- `GetMultiXactIdMembers` 会做范围裁剪，把早结束（早于 LastRecentXmin）的成员丢弃
-- 防止 SLRU 无限增长
-- 若 member > 4096（极度罕见），PG 16+ 会主动清空 → `MultiXactId` 释放
+> 📌 换句话说:限制 SLRU 增长的是**回收**,不是**单行成员数上限**。
 
 ### 13.3 行锁与 MultiXact SLRU 的关系
 
@@ -2432,22 +2759,48 @@ INSERT INTO orders(user_id) VALUES (1);
 **源码**：
 
 ```c
-/* multi.c */
-MultiXactIdWait(...)
-{
-    ...
-    members = GetMultiXactIdMembers(multi, ...);
-    /* members = [(T1, ForUpdate), (T2, ForKeyShare)] */
+// src/backend/access/heap/heapam.c:7994-8034
+		for (i = 0; i < nmembers; i++)
+		{
+			TransactionId memxid = members[i].xid;
+			MultiXactStatus memstatus = members[i].status;
 
-    for (i = 0; i < nmembers; i++) {
-        if (members[i].status == MultiXactStatusForKeyShare) {
-            /* 只检查 status 是 KeyShare 的 */
-            if (TransactionIdIsInProgress(members[i].xid))
-                /* T2 还在，则等 T2 (不是 T1) */
-                busy = (XactLockTableWait(members[i].xid, ...) == LOCKACQUIRE_OK);
-        }
-    }
-}
+			if (TransactionIdIsCurrentTransactionId(memxid))
+			{
+				remain++;
+				continue;
+			}
+
+			if (!DoLockModesConflict(LOCKMODE_from_mxstatus(memstatus),
+									 LOCKMODE_from_mxstatus(status)))
+			{
+				if (remaining && TransactionIdIsInProgress(memxid))
+					remain++;
+				continue;
+			}
+
+			/*
+			 * This member conflicts with our multi, so we have to sleep (or
+			 * return failure, if asked to avoid waiting.)
+			 *
+			 * Note that we don't set up an error context callback ourselves,
+			 * but instead we pass the info down to XactLockTableWait.  This
+			 * might seem a bit wasteful because the context is set up and
+			 * tore down for each member of the multixact, but in reality it
+			 * should be barely noticeable, and it avoids duplicate code.
+			 */
+			if (nowait)
+			{
+				result = ConditionalXactLockTableWait(memxid, logLockFailure);
+				if (!result)
+					break;
+			}
+			else
+				XactLockTableWait(memxid, rel, ctid, oper);
+		}
+
+		pfree(members);
+	}
 ```
 
 **关键**：**等的是 T2，不是 T1**。如果 T1 已经 commit 而 T2 还活，T3 等 T2。
@@ -2463,14 +2816,15 @@ UPDATE users SET name = 'newname' WHERE id = 1;
 -- 不需要 Exclusive, 自动选 NoKeyExclusive
 ```
 
-**源码**（plan 阶段）：
+**源码**（`src/backend/executor/execMain.c:2570`，执行期决定）：
 
 ```c
-/* planner 决定 lockmode */
-if (key columns changing)
-    lockmode = LockTupleExclusive;
-else
-    lockmode = LockTupleNoKeyExclusive;
+// src/backend/executor/execMain.c:2570-2574
+	if (bms_overlap(keyCols, updatedCols))
+		return LockTupleExclusive;
+
+	return LockTupleNoKeyExclusive;
+}
 ```
 
 **对比**：若 `UPDATE users SET id = 2 WHERE id = 1` → 改 key → 自动升 Exclusive → **阻塞** FK 验证的 FOR KEY SHARE。
@@ -2491,11 +2845,29 @@ SELECT * FROM users WHERE id = 1 FOR SHARE;
 **源码**：
 
 ```c
-/* 子事务用同一个 xid 在 t_xmax 上 */
-/* 多 sub-xact 共享一个 xid，但加了 MultiXactId 自己的 "subxid" 标记 */
+// src/backend/access/transam/xact.c:995-1012
+	/*
+	 * We will return true for the Xid of the current subtransaction, any of
+	 * its subcommitted children, any of its parents, or any of their
+	 * previously subcommitted children.  However, a transaction being aborted
+	 * is no longer "current", even though it may still have an entry on the
+	 * state stack.
+	 */
+	for (s = CurrentTransactionState; s != NULL; s = s->parent)
+	{
+		int			low,
+					high;
+
+		if (s->state == TRANS_ABORT)
+			continue;
+		if (!FullTransactionIdIsValid(s->fullTransactionId))
+			continue;			/* it can't have any child XIDs either */
+		if (TransactionIdEquals(xid, XidFromFullTransactionId(s->fullTransactionId)))
+			return true;
 ```
 
-**SubTransactionId 是 PG 18 之前最重要的复杂度来源之一**。PG 16+ 已部分优化：subtx 在同一事务内**复用 xid**，但其 sub-xact status 是独立维护的。
+> 📌 **PG 18 的事实更正**：子事务**有自己的 XID**，不与父事务共享。`src/backend/access/transam/xact.c:455` 的 `GetCurrentTransactionId()` 返回的是**当前 subxact** 的 XID（必要时现分配），tuple header 里写的就是它；MultiXact 的成员 XID 同样是 subxid。
+> "同一个事务再锁一次"的判定靠 `TransactionIdIsCurrentTransactionId()` 沿事务状态栈往上走——它认得当前 subxid、它的父事务、以及已 subcommit 的子事务，但**已中止的 subxact 不算 current**。
 
 ### 14.7 案例 7：SKIP LOCKED 用作任务队列
 
@@ -2526,22 +2898,21 @@ SELECT * FROM users WHERE id = 1 FOR UPDATE NOWAIT;
 **源码**：
 
 ```c
-/* heap_lock_tuple 第 6 步 */
-case HeapTupleBeingUpdated:
-    if (wait_policy == LockWaitError)
-    {
-        /* 立即抛错 */
-        ereport(ERROR,
-            (errcode(ERRCODE_LOCK_NOT_AVAILABLE),
-             errmsg("could not obtain lock on row in relation \"%s\"",
-                    RelationGetRelationName(relation))));
-    }
+// src/backend/access/heap/heapam.c:5247-5253
+					case LockWaitError:
+						if (!ConditionalXactLockTableWait(xwait, log_lock_failures))
+							ereport(ERROR,
+									(errcode(ERRCODE_LOCK_NOT_AVAILABLE),
+									 errmsg("could not obtain lock on row in relation \"%s\"",
+											RelationGetRelationName(relation))));
+						break;
 ```
 
 **注意**：
 - `lock_timeout` 是另一类超时，是 **`SET lock_timeout='1s'`**
 - `NOWAIT` 是直接抛锁不可获错误（区分于超时）
 - 提示文本 "could not obtain lock on row" 是 PG 唯一特征，看到即 NOWAIT/timeout 区分
+- MultiXact 分支里同样的错误在 `src/backend/access/heap/heapam.c:5207`；上面贴的是单事务分支
 
 ### 14.9 §14 小结
 
@@ -2827,20 +3198,32 @@ WHERE (locktype = 'tuple'
 **症状**：以为 `infomask` 中 `0x0080` 是错位。
 
 **真相**：
-- `HEAP_XMAX_IS_LOCKED_ONLY` = 0x0080
+- `0x0080` 是 **`HEAP_XMAX_LOCK_ONLY`** 这个宏（`src/include/access/htup_details.h:221`）
+- `HEAP_XMAX_IS_LOCKED_ONLY` **不是宏，是一个内联函数**（`src/include/access/htup_details.h:261`），它把 `HEAP_XMAX_LOCK_ONLY` 和"xmax 是多事务且带 EXCL_LOCK"两种情况都算作"只锁没改"
 - 含义：当前 xmax 是"只加锁没改"的（KeyShare/Share/NoKeyUpdate/Update 隐含）
 - **不是** UPDATE 留下的标记，是显式 lock 加的标记
 
 **误读后果**：自研 PG 工具/wal2json 解析时将 0x0080 当作 "xmax is lock only" 错误的 state，实际是 "lock only mode"。
 
-**正确读法**：
+**正确读法**（`src/backend/access/heap/heapam_visibility.c:1530` 的 `HeapTupleHeaderIsOnlyLocked` 还会额外检查 updater 是否已中止）：
 
 ```c
-if (tuple->t_infomask & HEAP_XMAX_IS_LOCKED_ONLY) {
-    /* 是 'lock only' (SELECT FOR UPDATE / SHARE 等) */
-    /* 不是 UPDATE 留下的 marking */
-    ...
-}
+// src/backend/access/heap/heapam_visibility.c:1530-1544
+bool
+HeapTupleHeaderIsOnlyLocked(HeapTupleHeader tuple)
+{
+	TransactionId xmax;
+
+	/* if there's no valid Xmax, then there's obviously no update either */
+	if (tuple->t_infomask & HEAP_XMAX_INVALID)
+		return true;
+
+	if (tuple->t_infomask & HEAP_XMAX_LOCK_ONLY)
+		return true;
+
+	/* invalid xmax means no update */
+	if (!TransactionIdIsValid(HeapTupleHeaderGetRawXmax(tuple)))
+		return true;
 ```
 
 ### 16.3 陷阱 3：MultiXactId wraparound
@@ -2851,8 +3234,14 @@ if (tuple->t_infomask & HEAP_XMAX_IS_LOCKED_ONLY) {
 
 源码：
 ```c
-/* multixact.c */
-#define MultiXactIdPrecedes(a, b)  (((int32)(a) - (int32)(b)) < 0)
+// src/backend/access/transam/multixact.c:3517-3523
+bool
+MultiXactIdPrecedes(MultiXactId multi1, MultiXactId multi2)
+{
+	int32		diff = (int32) (multi1 - multi2);
+
+	return (diff < 0);
+}
 ```
 
 **wraparound 处理**：
@@ -2881,10 +3270,23 @@ SELECT * FROM pg_locks;  -- 仍有 user[1] 的锁?
 **真相**：
 
 ```c
-/* subtx 有自己的 subTransactionId (subxid), 但其 xid 是父事务 */
+// src/backend/access/transam/xact.c:454-462
+TransactionId
+GetCurrentTransactionId(void)
+{
+	TransactionState s = CurrentTransactionState;
+
+	if (!FullTransactionIdIsValid(s->fullTransactionId))
+		AssignTransactionId(s);
+	return XidFromFullTransactionId(s->fullTransactionId);
+}
 ```
 
-Subtransaction 与父事务**共享 xid**，但**锁的释放**是按 `MyXactFlags`，不按 `MySubTransactionId`。`ROLLBACK TO SAVEPOINT` 不会释放父 xid 持有的锁。
+Subtransaction 与父事务**不共享 xid**——subxact 有自己的 XID，tuple header 里写的就是它。
+
+`ROLLBACK TO SAVEPOINT` 会做两件事，层次不同：
+- **lmgr 层的锁**：随子事务的 ResourceOwner 一起释放（`src/backend/access/transam/xact.c:5366` 的 `ResourceOwnerRelease(s->curTransactionOwner, RESOURCE_RELEASE_LOCKS, ...)`）
+- **tuple header 层的锁位**（`t_infomask` / `t_xmax` 里的那位 subxid）：**不会回退**，但它已经失效了——`TransactionIdIsCurrentTransactionId`（`src/backend/access/transam/xact.c:995`）遇到已 abort 的 subxact 会跳过它，别的事务因此认为这行没被锁
 
 **解决**：
 - 在 subtx 中的显式锁应**避免** if 短事务
@@ -2962,40 +3364,58 @@ FOR SHARE 锁 与 DELETE/Exclusive → 不兼容
 
 | 文件 | 行号 | 内容 |
 |---|---|---|
-| `src/include/nodes/lockoptions.h` | 14 | `LockTupleMode` 4 种枚举 |
-| `src/include/access/htup_details.h` | 78-95 | `HEAP_XMAX_KEYSHR/SHR/EXCL/LOCK_ONLY/IS_MULTI` bit |
-| `src/include/access/htup_details.h` | 1-50 | `HeapTupleHeaderData` 结构 |
-| `src/include/access/heapam.h` | 95-150 | `heap_lock_tuple` / `heap_lock_updated_tuple` 公共 API |
-| `src/include/access/multixact.h` | 全部 | `MultiXactMember`, `MultiXactStatus` 6 种 |
-| `src/include/access/xact.h` | 80-110 | `LockWaitPolicy` 3 种 |
-| `src/include/storage/lock.h` | 全部 | `LOCKTAG_*` 锁标签 |
+| `src/include/nodes/lockoptions.h` | 36-44 | `LockWaitPolicy` 3 种 |
+| `src/include/nodes/lockoptions.h` | 49-59 | `LockTupleMode` 4 种枚举 |
+| `src/include/access/htup_details.h` | 122-132 | `HeapTupleFields` 结构（xmin/xmax/cid） |
+| `src/include/access/htup_details.h` | 167 | `HeapTupleHeaderData` 结构 |
+| `src/include/access/htup_details.h` | 218-233 | `HEAP_XMAX_KEYSHR/SHR/EXCL/LOCK_ONLY/IS_MULTI` bit |
+| `src/include/access/htup_details.h` | 261-314 | `HEAP_XMAX_IS_*_LOCKED` / `HEAP_XMAX_IS_LOCKED_ONLY` |
+| `src/include/access/htup_details.h` | 325 | `HEAP_KEYS_UPDATED`（在 infomask2） |
+| `src/include/access/heapam.h` | 414 | `HeapTupleHeaderIsOnlyLocked` 公共 API |
+| `src/include/access/multixact.h` | 37-47 | `MultiXactStatus` 6 种 |
+| `src/include/access/multixact.h` | 56-60 | `MultiXactMember` 结构 |
+| `src/include/access/tableam.h` | 72 | `TM_Result` 枚举 |
+| `src/include/access/tableam.h` | 262-266 | `TUPLE_LOCK_FLAG_*` |
+| `src/include/storage/lock.h` | 142-143 | `LOCKTAG_TUPLE` / `LOCKTAG_TRANSACTION` |
 
 ### 17.2 实现文件
 
 | 文件 | 行号 | 内容 |
 |---|---|---|
-| `src/backend/access/heap/heapam.c` | 83-127 | `compute_new_xmax_infomask` 实现（§五） |
-| `src/backend/access/heap/heapam.c` | 139-156 | `tupleLockExtraInfo` 静态映射表（§5.9） |
-| `src/backend/access/heap/heapam.c` | 4575-5280 | `heap_lock_tuple` 10 步实现（§七） |
-| `src/backend/access/heap/heapam.c` | 5400-5500 | `heap_lock_updated_tuple`（EPQ 路径） |
-| `src/backend/access/transam/multixact.c` | 1-50 | 全局 multi 状态、SLRU 句柄 |
+| `src/backend/access/heap/heapam.c` | 126-155 | `tupleLockExtraInfo` 静态映射表（§2.5） |
+| `src/backend/access/heap/heapam.c` | 206-218 | `MultiXactStatusLock` 反向映射 |
+| `src/backend/access/heap/heapam.c` | 4745-4760 | `get_mxact_status_for_lock`（§5.9） |
+| `src/backend/access/heap/heapam.c` | 4793-5505 | `heap_lock_tuple` 完整实现（§七） |
+| `src/backend/access/heap/heapam.c` | 5568-5832 | `compute_new_xmax_infomask` 实现（§五） |
+| `src/backend/access/heap/heapam.c` | 5941 | `heap_lock_updated_tuple_rec`（EPQ 路径） |
+| `src/backend/access/heap/heapam.c` | 6316 | `heap_lock_updated_tuple` |
+| `src/backend/access/heap/heapam.c` | 7725 | `GetMultiXactIdHintBits` |
+| `src/backend/access/heap/heapam.c` | 7873 | `DoesMultiXactIdConflict`（§3.2） |
+| `src/backend/access/heap/heapam.c` | 7974 | `Do_MultiXactIdWait`（§8.4） |
+| `src/backend/access/heap/heapam_handler.c` | 362 | `heapam_tuple_lock`（tableam 入口，EPQ 跨版本） |
+| `src/backend/access/heap/heapam_visibility.c` | 458 | `HeapTupleSatisfiesUpdate`（§7.4） |
+| `src/backend/access/heap/heapam_visibility.c` | 1530 | `HeapTupleHeaderIsOnlyLocked` |
+| `src/backend/access/transam/multixact.c` | 479 | `MultiXactIdCreate` |
 | `src/backend/access/transam/multixact.c` | 532 | `MultiXactIdExpand` 申请 multi（§5.6） |
-| `src/backend/access/transam/multixact.c` | 1100-1200 | `MultiXactIdWait` 实现（§8.4） |
-| `src/backend/access/transam/multixact.c` | 1471 | `GetMultiXactIdMembers` |
-| `src/backend/storage/lmgr/lmgr.c` | 663 | `XactLockTableWait`（§8.1） |
-| `src/backend/storage/lmgr/lmgr.c` | 基础 | `LockAcquire` / `LockReleaseAll` |
-| `src/backend/storage/ipc/procarray.c` | 末尾 | `ProcArrayEndTransaction` → 触发 LockReleaseAll |
+| `src/backend/access/transam/multixact.c` | 1483 | `GetMultiXactIdMembers` |
+| `src/backend/access/transam/multixact.c` | 3518 | `MultiXactIdPrecedes`（§16.3） |
+| `src/backend/storage/lmgr/lmgr.c` | 662 | `XactLockTableWait`（§8.1） |
+| `src/backend/storage/lmgr/lock.c` | 2276 | `LockReleaseAll` |
+| `src/backend/storage/lmgr/deadlock.c` | 220 | `DeadLockCheck` |
+| `src/backend/storage/ipc/procarray.c` | 667 | `ProcArrayEndTransaction` → 触发 LockReleaseAll |
 | `src/backend/utils/adt/lockfuncs.c` | 93 | `pg_lock_status` 函数（16 列定义）|
-| `src/backend/executor/nodeLockRows.c` | 全文 | `ExecLockRows`（§9.2） |
-| `src/backend/executor/nodeModifyTable.c` | UPDATE 部分 | `ExecUpdate` `ExecDelete`（§9.3-9.4） |
+| `src/backend/executor/execMain.c` | 2556 | `ExecUpdateLockMode` |
+| `src/backend/executor/execMain.c` | 2675 | `EvalPlanQual` |
+| `src/backend/executor/nodeLockRows.c` | 38 | `ExecLockRows`（§9.2） |
+| `src/backend/executor/nodeModifyTable.c` | 1587 / 2469 | `ExecDelete` / `ExecUpdate`（§9.3-9.4） |
 
 ### 17.3 WAL 相关
 
 | 文件 | 行号 | 内容 |
 |---|---|---|
-| `src/backend/access/heap/heapam.c` | `log_heap_lock` | XLOG_HEAP_LOCK 写入 |
+| `src/backend/access/heap/heapam.c` | 5445-5471 | XLOG_HEAP_LOCK 写入（内联在 `heap_lock_tuple` 里）|
 | `src/backend/access/rmgrdesc/heapdesc.c` | 全文 | WAL record 描述符（用于 pg_waldump）|
-| `src/include/access/heapam_xlog.h` | 全部 | XLOG_HEAP_LOCK 记录格式 |
+| `src/include/access/heapam_xlog.h` | 39 | XLOG_HEAP_LOCK 记录格式 |
 
 ### 17.4 PG 18 关键文件
 
@@ -3006,8 +3426,8 @@ PG 18 在行锁方面有数项优化，包括：
 - Catalog 表额外的 fast-path
 
 **PG 18 新增文件 / 重要修改**：
-- `src/backend/access/transam/multixact.c` 在 [multi-vacuum-improvement]
-- `src/backend/executor/nodeModifyTable.c` 新增 `ExecUpdateLockMode` 优化
+- `src/backend/access/transam/multixact.c` 的 multi-vacuum 改进
+- `src/backend/executor/execMain.c:2556` 的 `ExecUpdateLockMode`——UPDATE 的锁模式在执行期按"实际改了哪些列"决定
 
 ### 17.5 SQL 函数 / catalog
 

@@ -84,9 +84,10 @@ psql -c "SELECT * FROM pg_available_extensions WHERE name = 'injection_points';"
 # 应能看到
 ```
 
-源码 `src/include/utils/injection_point.h:13`:
+源码 `src/include/utils/injection_point.h:14`:
 
 ```c
+// src/include/utils/injection_point.h:14-27
 /*
  * Injection points require --enable-injection-points.
  */
@@ -114,7 +115,7 @@ psql -c "SELECT * FROM pg_available_extensions WHERE name = 'injection_points';"
 
 ### 3.1 共享内存 + 本地缓存 + lock-free 协议
 
-源码位置:`src/backend/utils/misc/injection_point.c`。
+源码位置:`src/backend/utils/misc/injection_point.c`(共享内存控制块 `InjectionPointsCtl` 在 `src/backend/utils/misc/injection_point.c:83`)。
 
 ```mermaid
 flowchart TB
@@ -143,34 +144,39 @@ flowchart TB
     classDef cache fill:#dbeafe,stroke:#1d4ed8,color:#000
 ```
 
-**每个 entry 的结构**:
+**每个 entry 的结构**(`InjectionPointEntry` 定义在 `src/backend/utils/misc/injection_point.c:41`):
 
 ```c
-// src/backend/utils/misc/injection_point.c:41
-typedef struct InjectionPointEntry
-{
-    pg_atomic_uint64 generation;       // 偶数=空,奇数=占用
-    char        name[64];
-    char        library[128];
-    char        function[128];
-    char        private_data[1024];    // opaque,传给回调
-} InjectionPointEntry;
+// src/backend/utils/misc/injection_point.c:61-72
+	pg_atomic_uint64 generation;
 
-#define MAX_INJECTION_POINTS 128
+	char		name[INJ_NAME_MAXLEN];	/* point name */
+	char		library[INJ_LIB_MAXLEN];	/* library */
+	char		function[INJ_FUNC_MAXLEN];	/* function */
+
+	/*
+	 * Opaque data area that modules can use to pass some custom data to
+	 * callbacks, registered when attached.
+	 */
+	char		private_data[INJ_PRIVATE_MAXLEN];
+} InjectionPointEntry;
 ```
+
+数组上限 `#define MAX_INJECTION_POINTS 128`(`src/backend/utils/misc/injection_point.c:74`)。
 
 **关键设计**:
 
-1. **共享内存数组**(`entries[128]`):所有 backend 可见
-2. **本地缓存**(HTAB in TopMemoryContext):避免每次查共享内存
-3. **lock-free 读**:通过 `pg_atomic_uint64 generation` 计数器
-4. **写需要 LWLock**(`InjectionPointLock`)
+1. **共享内存数组**(`entries[128]`,`src/backend/utils/misc/injection_point.c:86`):所有 backend 可见
+2. **本地缓存**(HTAB in TopMemoryContext,`src/backend/utils/misc/injection_point.c:136`):避免每次查共享内存
+3. **lock-free 读**:通过 `pg_atomic_uint64 generation` 计数器(`src/backend/utils/misc/injection_point.c:61`)
+4. **写需要 LWLock**(`InjectionPointLock`,`src/backend/utils/misc/injection_point.c:302`)
 
 ### 3.2 lock-free 协议
 
-源码位置:`src/backend/utils/misc/injection_point.c:41-58`(注释完整)。
+源码位置:`src/backend/utils/misc/injection_point.c:43-61`(注释完整)。
 
 ```c
+// src/backend/utils/misc/injection_point.c:43-61
 /*
  * Because injection points need to be usable without LWLocks, we use a
  * generation counter on each entry to allow safe, lock-free reading.
@@ -242,6 +248,8 @@ INJECTION_POINT_CACHED("multixact-create-from-members", NULL);
 
 如果在临界区中 **获取 LWLock 查共享内存**,会**自死锁**。所以 InjectionPointRun 路径完全 lock-free——只读共享内存 + 本地缓存。
 
+PG 内核的做法是:进临界区前先 `INJECTION_POINT_LOAD`(`src/backend/access/transam/multixact.c:904`)把回调加载进本地缓存,临界区内只调 `INJECTION_POINT_CACHED`(`src/backend/access/transam/multixact.c:920`)。
+
 **两种缓存**:
 
 | 宏 | 调用路径 | 适用场景 |
@@ -255,26 +263,27 @@ INJECTION_POINT_CACHED("multixact-create-from-members", NULL);
 
 ### 4.1 C API
 
-源码位置:`src/include/utils/injection_point.h`、`src/backend/utils/misc/injection_point.c`。
+源码位置:`src/include/utils/injection_point.h`(C 声明从 `src/include/utils/injection_point.h:36` 开始)、`src/backend/utils/misc/injection_point.c`。
 
-| 函数 | 用途 |
-|------|------|
-| `InjectionPointAttach(name, library, function, private_data, private_data_size)` | 注册一个新的注入点 |
-| `InjectionPointDetach(name)` | 移除注入点,返回 bool |
-| `InjectionPointRun(name, arg)` | 执行注入点(查共享内存 → 缓存 → 回调) |
-| `InjectionPointLoad(name)` | 仅加载到本地缓存,不执行(预热) |
-| `InjectionPointCached(name, arg)` | 仅从本地缓存执行(lock-free 路径) |
-| `IsInjectionPointAttached(name)` | 检查注入点是否已注册 |
-| `InjectionPointShmemSize()` | 共享内存大小 |
-| `InjectionPointShmemInit()` | 共享内存初始化 |
+| 函数 | 用途 | 源码位置 |
+|------|------|---------|
+| `InjectionPointAttach(name, library, function, private_data, private_data_size)` | 注册一个新的注入点 | `src/backend/utils/misc/injection_point.c:273` |
+| `InjectionPointDetach(name)` | 移除注入点,返回 bool | `src/backend/utils/misc/injection_point.c:362` |
+| `InjectionPointRun(name, arg)` | 执行注入点(查共享内存 → 缓存 → 回调) | `src/backend/utils/misc/injection_point.c:545` |
+| `InjectionPointLoad(name)` | 仅加载到本地缓存,不执行(预热) | `src/backend/utils/misc/injection_point.c:532` |
+| `InjectionPointCached(name, arg)` | 仅从本地缓存执行(lock-free 路径) | `src/backend/utils/misc/injection_point.c:562` |
+| `IsInjectionPointAttached(name)` | 检查注入点是否已注册 | `src/backend/utils/misc/injection_point.c:579` |
+| `InjectionPointShmemSize()` | 共享内存大小 | `src/backend/utils/misc/injection_point.c:233` |
+| `InjectionPointShmemInit()` | 共享内存初始化 | `src/backend/utils/misc/injection_point.c:249` |
 
 ### 4.2 宏(代码路径内调用)
 
-源码位置:`src/include/utils/injection_point.h:16`。
+源码位置:`src/include/utils/injection_point.h:18`。
 
 ```c
-#define INJECTION_POINT_LOAD(name)        InjectionPointLoad(name)
-#define INJECTION_POINT(name, arg)        InjectionPointRun(name, arg)
+// src/include/utils/injection_point.h:18-21
+#define INJECTION_POINT_LOAD(name) InjectionPointLoad(name)
+#define INJECTION_POINT(name, arg) InjectionPointRun(name, arg)
 #define INJECTION_POINT_CACHED(name, arg) InjectionPointCached(name, arg)
 #define IS_INJECTION_POINT_ATTACHED(name) IsInjectionPointAttached(name)
 ```
@@ -326,69 +335,137 @@ PG 18 内核已有 **18+ 个内置注入点**。下面是按模块整理的全�
 
 ### 5.1 事务与多事务
 
-| 注入点 | 文件 | 行 | 用途 |
-|--------|------|-----|------|
-| `multixact-create-from-members` | `multixact.c` | L904 / L920 | 测试 multixact 创建(`LOAD` + `CACHED`) |
+| 注入点 | 源码位置 | 用途 |
+|--------|---------|------|
+| `multixact-create-from-members` | `src/backend/access/transam/multixact.c:904` / `src/backend/access/transam/multixact.c:920` | 测试 multixact 创建(`LOAD` + `CACHED`) |
+| `commit-before-clog-update` | `src/backend/access/transam/xact.c:1352` / `src/backend/access/transam/xact.c:1512` | 测试 clog 更新(`LOAD` + `CACHED`) |
+| `transaction-abort-after-clog` | `src/backend/access/transam/xact.c:1891` | 测试事务 abort 之后置 clog |
 
 源码 `src/backend/access/transam/multixact.c:920`:
 
 ```c
+// src/backend/access/transam/multixact.c:920
 INJECTION_POINT_CACHED("multixact-create-from-members", NULL);
 ```
 
 ### 5.2 WAL 与 checkpoint
 
-| 注入点 | 文件 | 行 | 用途 |
-|--------|------|-----|------|
-| `checkpoint-before-old-wal-removal` | `xlog.c` | L7351 | 测试 checkpoint 慢 |
-| `create-restart-point` | `xlog.c` | L7737 | 测试 restart point |
-| `restartpoint-before-slot-invalidation` | `xlog.c` | L7815 | 测试 restartpoint 时槽失效 |
+| 注入点 | 源码位置 | 用途 |
+|--------|---------|------|
+| `promotion-after-wal-segment-cleanup` | `src/backend/access/transam/xlog.c:6178` | 测试 promotion 后清理 WAL 段 |
+| `checkpoint-before-old-wal-removal` | `src/backend/access/transam/xlog.c:7347` | 测试 checkpoint 慢 |
+| `create-restart-point` | `src/backend/access/transam/xlog.c:7733` | 测试 restart point |
+| `restartpoint-before-slot-invalidation` | `src/backend/access/transam/xlog.c:7810` | 测试 restartpoint 时槽失效 |
 
 ### 5.3 Heap 与索引
 
-| 注入点 | 文件 | 行 | 用途 |
-|--------|------|-----|------|
-| `heap_update-before-pin` | `heapam.c` | L3339 | 测试 heap update 路径 |
-| `heap_lock_updated_tuple` | `heapam.c` | L6052 | 测试行锁升级 |
-| `inplace-before-pin` | `genam.c` | L854 | 测试 inplace update |
-| `gin-leave-leaf-split-incomplete` | `ginbtree.c` | L688 | 测试 GIN leaf split 失败 |
-| `gin-leave-internal-split-incomplete` | `ginbtree.c` | L690 | 测试 GIN internal split 失败 |
-| `gin-finish-incomplete-split` | `ginbtree.c` | L781 | 测试 GIN 续 split |
+| 注入点 | 源码位置 | 用途 |
+|--------|---------|------|
+| `heap_update-before-pin` | `src/backend/access/heap/heapam.c:3427` | 测试 heap update 路径 |
+| `heap_lock_updated_tuple` | `src/backend/access/heap/heapam.c:6322` | 测试行锁升级 |
+| `inplace-before-pin` | `src/backend/access/index/genam.c:854` | 测试 inplace update |
+| `reindex-conc-index-safe` | `src/backend/commands/indexcmds.c:3991` | 测试并发重建索引(判定安全) |
+| `reindex-conc-index-not-safe` | `src/backend/commands/indexcmds.c:3993` | 测试并发重建索引(判定不安全) |
+| `reindex-conc-index-built` | `src/backend/commands/indexcmds.c:4201` | 测试并发重建索引完成 |
+| `gin-leave-leaf-split-incomplete` | `src/backend/access/gin/ginbtree.c:688` | 测试 GIN leaf split 失败 |
+| `gin-leave-internal-split-incomplete` | `src/backend/access/gin/ginbtree.c:690` | 测试 GIN internal split 失败 |
+| `gin-finish-incomplete-split` | `src/backend/access/gin/ginbtree.c:781` | 测试 GIN 续 split |
+| `hash-split-before-relocation` | `src/backend/access/hash/hashpage.c:1110` | 测试 hash split 重定位 |
+| `hash-finish-incomplete-split` | `src/backend/access/hash/hashpage.c:1461` | 测试 hash 续 split |
 
 ### 5.4 后台进程与生命周期
 
-| 注入点 | 文件 | 行 | 用途 |
-|--------|------|-----|------|
-| `autovacuum-worker-start` | `autovacuum.c` | L1921 | 测试 autovacuum 启动 |
-| `backend-initialize` | `backend_startup.c` | L237 | 测试 backend 启动 |
-| `backend-initialize-v2-error` | `backend_startup.c` | L238 | 故意让 backend 启动失败 |
+| 注入点 | 源码位置 | 用途 |
+|--------|---------|------|
+| `autovacuum-worker-start` | `src/backend/postmaster/autovacuum.c:1921` | 测试 autovacuum 启动 |
+| `backend-initialize` | `src/backend/tcop/backend_startup.c:252` | 测试 backend 启动 |
+| `backend-initialize-v2-error` | `src/backend/tcop/backend_startup.c:253` | 故意让 backend 启动失败 |
+| `init-pre-auth` | `src/backend/utils/init/postinit.c:743` | 测试认证前初始化 |
+| `backend-ssl-startup` | `src/backend/libpq/be-secure.c:134` | 测试 SSL 握手 |
+| `backend-gssapi-startup` | `src/backend/libpq/be-secure-gssapi.c:510` | 测试 GSSAPI 握手 |
 
-源码 `src/backend/tcop/backend_startup.c:236-238`:
+源码 `src/backend/tcop/backend_startup.c:251-263`:
 
 ```c
+// src/backend/tcop/backend_startup.c:251-263
 #ifdef USE_INJECTION_POINTS
-INJECTION_POINT("backend-initialize", NULL);
-if (IS_INJECTION_POINT_ATTACHED("backend-initialize-v2-error"))
-    elog(ERROR, "error from injection point");
+	INJECTION_POINT("backend-initialize", NULL);
+	if (IS_INJECTION_POINT_ATTACHED("backend-initialize-v2-error"))
+	{
+		/*
+		 * This simulates an early error from a pre-v14 server, which used the
+		 * version 2 protocol for any errors that occurred before processing
+		 * the startup packet.
+		 */
+		FrontendProtocol = PG_PROTOCOL(2, 0);
+		elog(FATAL, "protocol version 2 error triggered");
+	}
 #endif
 ```
 
 ### 5.5 超时机制
 
-源码 `src/backend/tcop/postgres.c:3484-3510`:
+| 注入点 | 源码位置 | 用途 |
+|--------|---------|------|
+| `idle-in-transaction-session-timeout` | `src/backend/tcop/postgres.c:3488` | 测试 idle in transaction 超时 |
+| `transaction-timeout` | `src/backend/tcop/postgres.c:3501` | 测试事务超时 |
+| `idle-session-timeout` | `src/backend/tcop/postgres.c:3514` | 测试 idle session 超时 |
+
+三个注入点分散在 `src/backend/tcop/postgres.c` 的三处超时分支里,以 idle in transaction 为例:
 
 ```c
-INJECTION_POINT("idle-in-transaction-session-timeout", NULL);
-INJECTION_POINT("transaction-timeout", NULL);
-INJECTION_POINT("idle-session-timeout", NULL);
+// src/backend/tcop/postgres.c:3485-3492
+		IdleInTransactionSessionTimeoutPending = false;
+		if (IdleInTransactionSessionTimeout > 0)
+		{
+			INJECTION_POINT("idle-in-transaction-session-timeout", NULL);
+			ereport(FATAL,
+					(errcode(ERRCODE_IDLE_IN_TRANSACTION_SESSION_TIMEOUT),
+					 errmsg("terminating connection due to idle-in-transaction timeout")));
+		}
 ```
 
 ### 5.6 复制与槽管理
 
-| 注入点 | 文件 | 行 | 用途 |
-|--------|------|-----|------|
-| `slot-timeout-inval` | `slot.c` | L1794 | 测试槽超时失效 |
-| `logical-replication-slot-advance-segment` | `logical.c` | L1901 | 测试逻辑复制槽推进 |
+| 注入点 | 源码位置 | 用途 |
+|--------|---------|------|
+| `slot-timeout-inval` | `src/backend/replication/slot.c:1804` | 测试槽超时失效 |
+| `logical-replication-slot-advance-segment` | `src/backend/replication/logical/logical.c:1996` | 测试逻辑复制槽推进 |
+| `apply-update-before-open-indices` | `src/backend/replication/logical/worker.c:2699` | 测试 apply worker 打开索引之前 |
+
+### 5.7 聚合与执行器
+
+| 注入点 | 源码位置 | 用途 |
+|--------|---------|------|
+| `hash-aggregate-oversize-table` | `src/backend/executor/nodeAgg.c:1492` | 测试 HashAgg 哈希表超限 |
+| `hash-aggregate-spill-1000` | `src/backend/executor/nodeAgg.c:1882` | 测试 HashAgg 落盘 |
+| `hash-aggregate-enter-spill-mode` | `src/backend/executor/nodeAgg.c:1913` | 测试进入落盘模式 |
+| `hash-aggregate-process-batch` | `src/backend/executor/nodeAgg.c:2742` | 测试批次处理 |
+| `hash-aggregate-single-partition` | `src/backend/executor/nodeAgg.c:2994` | 测试单分区模式 |
+| `check-exclusion-or-unique-constraint-conflict` | `src/backend/executor/execIndexing.c:930` | 测试唯一/排他约束冲突 |
+
+### 5.8 VACUUM、TOAST 与缓存
+
+| 注入点 | 源码位置 | 用途 |
+|--------|---------|------|
+| `vacuum-index-cleanup-auto` | `src/backend/commands/vacuum.c:2221` | 测试索引清理(自动判定) |
+| `vacuum-index-cleanup-disabled` | `src/backend/commands/vacuum.c:2223` | 测试索引清理(禁用) |
+| `vacuum-index-cleanup-enabled` | `src/backend/commands/vacuum.c:2225` | 测试索引清理(启用) |
+| `vacuum-truncate-auto` | `src/backend/commands/vacuum.c:2260` | 测试 truncate(自动判定) |
+| `vacuum-truncate-disabled` | `src/backend/commands/vacuum.c:2262` | 测试 truncate(禁用) |
+| `vacuum-truncate-enabled` | `src/backend/commands/vacuum.c:2264` | 测试 truncate(启用) |
+| `toast-save-datum-indexes-opened` | `src/backend/access/common/toast_internals.c:164` | 测试 TOAST 索引打开 |
+| `catcache-list-miss-systable-scan-started` | `src/backend/utils/cache/catcache.c:1940` | 测试 catalog cache 扫描 |
+| `transaction-end-process-inval` | `src/backend/utils/cache/inval.c:1210` | 测试事务结束时的 inval 处理 |
+| `typecache-before-rel-type-cache-insert` | `src/backend/utils/cache/typcache.c:3075` | 测试 type cache 插入 |
+
+### 5.9 AIO 与备库
+
+| 注入点 | 源码位置 | 用途 |
+|--------|---------|------|
+| `aio-process-completion-before-shared` | `src/backend/storage/aio/aio.c:538` | 测试 AIO 完成回传之前 |
+| `aio-worker-after-reopen` | `src/backend/storage/aio/method_worker.c:536` | 测试 AIO worker 重开之后 |
+| `skip-log-running-xacts` | `src/backend/storage/ipc/standby.c:1292` | 测试备库跳过 running xacts 日志 |
 
 ---
 
@@ -398,9 +475,10 @@ INJECTION_POINT("idle-session-timeout", NULL);
 
 ### 6.1 创建 extension
 
-源码 `src/test/modules/injection_points/injection_points.control`:
+源码 `src/test/modules/injection_points/injection_points.control:1`:
 
 ```
+// src/test/modules/injection_points/injection_points.control:1-4
 comment = 'Test code for injection points'
 default_version = '1.0'
 module_pathname = '$libdir/injection_points'
@@ -413,19 +491,19 @@ relocatable = true
 CREATE EXTENSION injection_points;
 ```
 
-这会注册 9 个 SQL 函数(`injection_points--1.0.sql`):
+这会注册 9 个 SQL 函数(`src/test/modules/injection_points/injection_points--1.0.sql:11`):
 
-| 函数 | 用途 |
-|------|------|
-| `injection_points_attach(name, action)` | attach 一个注入点 |
-| `injection_points_load(name)` | 预热缓存 |
-| `injection_points_run(name, arg)` | 触发 |
-| `injection_points_cached(name, arg)` | 从缓存触发 |
-| `injection_points_wakeup(name)` | 唤醒等待的注入点 |
-| `injection_points_set_local()` | 标记为本地(进程退出时自动清理) |
-| `injection_points_detach(name)` | 移除 |
-| `injection_points_stats_numcalls(name)` | 读取统计 |
-| `injection_points_stats_fixed()` | 读取固定计数 |
+| 函数 | 用途 | 实现位置 |
+|------|------|---------|
+| `injection_points_attach(name, action)` | attach 一个注入点 | `src/test/modules/injection_points/injection_points.c:343` |
+| `injection_points_load(name)` | 预热缓存 | `src/test/modules/injection_points/injection_points.c:390` |
+| `injection_points_run(name, arg)` | 触发 | `src/test/modules/injection_points/injection_points.c:408` |
+| `injection_points_cached(name, arg)` | 从缓存触发 | `src/test/modules/injection_points/injection_points.c:431` |
+| `injection_points_wakeup(name)` | 唤醒等待的注入点 | `src/test/modules/injection_points/injection_points.c:454` |
+| `injection_points_set_local()` | 标记为本地(进程退出时自动清理) | `src/test/modules/injection_points/injection_points.c:494` |
+| `injection_points_detach(name)` | 移除 | `src/test/modules/injection_points/injection_points.c:516` |
+| `injection_points_stats_numcalls(name)` | 读取统计 | `src/test/modules/injection_points/injection_stats.c:188` |
+| `injection_points_stats_fixed()` | 读取固定计数 | `src/test/modules/injection_points/injection_stats_fixed.c:173` |
 
 ### 6.2 SQL 示例:触发一个注入点
 
@@ -445,33 +523,32 @@ SELECT injection_points_detach('my-custom-point');
 
 ### 6.3 异步测试:wait + wakeup 协议
 
-源码 `injection_points.c` 中实现的 `injection_wait` callback:
+源码 `injection_points.c` 中实现的 `injection_wait` callback(定义在 `src/test/modules/injection_points/injection_points.c:272`),核心是等 `inj_state->wait_counts[]` 被 `injection_points_wakeup()` 改掉:
 
 ```c
-// src/test/modules/injection_points/injection_points.c
-static void
-injection_wait(const char *name, const void *private_data, void *arg)
-{
-    /* 阻塞,直到 injection_points_wakeup() 被调用 */
-    ConditionVariablePrepareSleep();
-    while (true)
-    {
-        SpinLockAcquire(&inj_state->lock);
-        for (int i = 0; i < INJ_MAX_WAIT; i++)
-        {
-            if (strcmp(name, inj_state->name[i]) == 0 &&
-                inj_state->wait_counts[i] > 0)
-            {
-                inj_state->wait_counts[i]--;
-                SpinLockRelease(&inj_state->lock);
-                ConditionVariableCancelSleep();
-                return;
-            }
-        }
-        SpinLockRelease(&inj_state->lock);
+// src/test/modules/injection_points/injection_points.c:314-336
+	/* And sleep.. */
+	ConditionVariablePrepareToSleep(&inj_state->wait_point);
+	PG_ENSURE_ERROR_CLEANUP(injection_wait_cleanup, Int32GetDatum(index));
+	{
+		for (;;)
+		{
+			uint32		new_wait_counts;
 
-        ConditionVariableSleep(&inj_state->wait_point);
-    }
+			SpinLockAcquire(&inj_state->lock);
+			new_wait_counts = inj_state->wait_counts[index];
+			SpinLockRelease(&inj_state->lock);
+
+			if (old_wait_counts != new_wait_counts)
+				break;
+			ConditionVariableSleep(&inj_state->wait_point, injection_wait_event);
+		}
+		ConditionVariableCancelSleep();
+	}
+	PG_END_ENSURE_ERROR_CLEANUP(injection_wait_cleanup, Int32GetDatum(index));
+
+	/* Remove this injection point from the waiters. */
+	injection_wait_cleanup(0, Int32GetDatum(index));
 }
 ```
 
@@ -491,19 +568,27 @@ SELECT injection_points_detach('test-wait');
 
 ### 6.4 本地化注入点(并发安全)
 
-源码 `injection_points.c::injection_points_set_local()`:
+源码 `injection_points.c::injection_points_set_local()`(`src/test/modules/injection_points/injection_points.c:494`):
 
 ```c
+// src/test/modules/injection_points/injection_points.c:492-509
 PG_FUNCTION_INFO_V1(injection_points_set_local);
 Datum
 injection_points_set_local(PG_FUNCTION_ARGS)
 {
-    /* 标记后续注入点只在当前进程生效 */
-    injection_point_local = true;
+	/* Enable flag to add a runtime condition based on this process ID */
+	injection_point_local = true;
 
-    /* 注册进程退出钩子,自动清理 */
-    before_shmem_exit(injection_points_cleanup, (Datum) 0);
-    ...
+	if (inj_state == NULL)
+		injection_init_shmem();
+
+	/*
+	 * Register a before_shmem_exit callback to remove any injection points
+	 * linked to this process.
+	 */
+	before_shmem_exit(injection_points_cleanup, (Datum) 0);
+
+	PG_RETURN_VOID();
 }
 ```
 
@@ -518,13 +603,17 @@ SELECT injection_points_attach('my-point', 'notice');
 
 **用途**:**让并行测试套件不互相干扰**(每个 backend 的注入点只对自己有效)。
 
-源码 `injection_points.c::InjectionPointCondition`:
+源码 `injection_points.c::InjectionPointCondition`(定义在 `src/test/modules/injection_points/injection_points.h:24`,枚举在 `src/test/modules/injection_points/injection_points.h:18`):
 
 ```c
+// src/test/modules/injection_points/injection_points.h:24-31
 typedef struct InjectionPointCondition
 {
-    InjectionPointConditionType type;  // ALWAYS 或 PID
-    int pid;
+	/* Type of the condition */
+	InjectionPointConditionType type;
+
+	/* ID of the process where the injection point is allowed to run */
+	int			pid;
 } InjectionPointCondition;
 ```
 
@@ -694,15 +783,18 @@ SELECT injection_points_stats_numcalls('my_point');
 -- 7
 ```
 
-源码 `injection_stats.c` 的 `PgStatShared_InjectionPoint`:
+源码 `injection_stats.c` 的 `PgStatShared_InjectionPoint`(`src/test/modules/injection_points/injection_stats.c:31`):
 
 ```c
+// src/test/modules/injection_points/injection_stats.c:31-35
 typedef struct PgStatShared_InjectionPoint
 {
-    PgStatShared_Common header;
-    PgStat_StatInjEntry stats;   // numcalls
+	PgStatShared_Common header;
+	PgStat_StatInjEntry stats;
 } PgStatShared_InjectionPoint;
 ```
+
+其中 `PgStat_StatInjEntry` 只有一个 `numcalls` 计数器(`src/test/modules/injection_points/injection_stats.c:26`)。
 
 ---
 
@@ -710,34 +802,37 @@ typedef struct PgStatShared_InjectionPoint
 
 ### 11.1 内存限制
 
-源码 `src/backend/utils/misc/injection_point.c:73`:
+源码 `src/backend/utils/misc/injection_point.c:74`:
 
 ```c
+// src/backend/utils/misc/injection_point.c:74
 #define MAX_INJECTION_POINTS 128
 ```
 
-**最多 128 个并发注入点**——超出会报 `too many injection points`。
+**最多 128 个并发注入点**——超出会报 `too many injection points`(`src/backend/utils/misc/injection_point.c:325`)。
 
 ### 11.2 名字长度限制
 
-源码 `src/backend/utils/misc/injection_point.c:36`:
+源码 `src/backend/utils/misc/injection_point.c:35-38`:
 
 ```c
-#define INJ_NAME_MAXLEN     64
-#define INJ_LIB_MAXLEN      128
-#define INJ_FUNC_MAXLEN     128
-#define INJ_PRIVATE_MAXLEN  1024
+// src/backend/utils/misc/injection_point.c:35-38
+#define INJ_NAME_MAXLEN 64
+#define INJ_LIB_MAXLEN 128
+#define INJ_FUNC_MAXLEN 128
+#define INJ_PRIVATE_MAXLEN 1024
 ```
 
 **字段长度超限**会报 `injection point name too long`。
 
 ### 11.3 同一名字的注入点只能 attach 一次
 
-源码 `src/backend/utils/misc/injection_point.c:316`:
+源码 `src/backend/utils/misc/injection_point.c:319`:
 
 ```c
-else if (strcmp(entry->name, name) == 0)
-    elog(ERROR, "injection point "%s" already defined", name);
+// src/backend/utils/misc/injection_point.c:319-320
+		else if (strcmp(entry->name, name) == 0)
+			elog(ERROR, "injection point \"%s\" already defined", name);
 ```
 
 ### 11.4 二进制协议层无影响
@@ -746,42 +841,52 @@ else if (strcmp(entry->name, name) == 0)
 
 ### 11.5 未启用构建的零开销
 
-源码 `src/include/utils/injection_point.h:20`:
+源码 `src/include/utils/injection_point.h:22`:
 
 ```c
+// src/include/utils/injection_point.h:22-27
 #else
+#define INJECTION_POINT_LOAD(name) ((void) name)
 #define INJECTION_POINT(name, arg) ((void) name)
 #define INJECTION_POINT_CACHED(name, arg) ((void) name)
+#define IS_INJECTION_POINT_ATTACHED(name) (false)
+#endif
 ```
 
 宏直接展开成 `(void) name`,**编译器会消除**。
 
 ### 11.6 临界区的限制
 
-`INJECTION_POINT_CACHED` 只能在 **已 load 过** 的注入点用,否则本地缓存找不到,直接跳过。源码 `src/backend/utils/misc/injection_point.c:566`:
+`INJECTION_POINT_CACHED` 只能在 **已 load 过** 的注入点用,否则本地缓存找不到,直接跳过。源码 `src/backend/utils/misc/injection_point.c:562`:
 
 ```c
+// src/backend/utils/misc/injection_point.c:561-573
 void
 InjectionPointCached(const char *name, void *arg)
 {
-    InjectionPointCacheEntry *cache_entry;
+#ifdef USE_INJECTION_POINTS
+	InjectionPointCacheEntry *cache_entry;
 
-    cache_entry = injection_point_cache_get(name);
-    if (cache_entry)
-        cache_entry->callback(name, cache_entry->private_data, arg);
-    /* 找不到直接跳过,不报错 */
+	cache_entry = injection_point_cache_get(name);
+	if (cache_entry)
+		cache_entry->callback(name, cache_entry->private_data, arg);
+#else
+	elog(ERROR, "Injection points are not supported by this build");
+#endif
 }
 ```
 
-**对策**:在临界区前调用 `INJECTION_POINT_LOAD(name)` 预热。
+**对策**:在临界区前调用 `INJECTION_POINT_LOAD(name)` 预热(`src/backend/utils/misc/injection_point.c:532`)。
 
 ### 11.7 跨进程 attach
 
-源码 `src/backend/utils/misc/injection_point.c:289`(参数校验):
+源码 `src/backend/utils/misc/injection_point.c:288`(参数校验):
 
 ```c
-if (strlen(library) >= INJ_LIB_MAXLEN)
-    elog(ERROR, "injection point library %s too long...");
+// src/backend/utils/misc/injection_point.c:288-290
+	if (strlen(library) >= INJ_LIB_MAXLEN)
+		elog(ERROR, "injection point library %s too long (maximum of %u characters)",
+			 library, INJ_LIB_MAXLEN - 1);
 ```
 
 `library` 是 **PG 共享库名**(不是文件路径),比如 `injection_points`。attach 时通过 `load_external_function()` 动态加载并解析 `function` 符号。
@@ -826,27 +931,29 @@ flowchart TB
 
 ## 十三、源码速查
 
-| 关注点 | 文件 | 行/函数 |
-|--------|------|---------|
-| 头文件 | `src/include/utils/injection_point.h` | 全文 |
-| 实现 | `src/backend/utils/misc/injection_point.c` | 全文 |
-| `InjectionPointEntry` 结构 | `injection_point.c` | L41 |
-| `InjectionPointsCtl` 结构 | `injection_point.c` | L83 |
-| `InjectionPointAttach` | `injection_point.c` | L273 |
-| `InjectionPointDetach` | `injection_point.c` | L362 |
-| `InjectionPointCacheRefresh` | `injection_point.c` | L417 |
-| `InjectionPointRun` | `injection_point.c` | L545 |
-| `InjectionPointCached` | `injection_point.c` | L566 |
-| `IsInjectionPointAttached` | `injection_point.c` | L579 |
-| 测试 extension | `src/test/modules/injection_points/` | 全文 |
-| 9 个 SQL 函数 | `injection_points--1.0.sql` | 全文 |
-| 多事务注入点 | `src/backend/access/transam/multixact.c` | L904, L920 |
-| Checkpoint 注入点 | `src/backend/access/transam/xlog.c` | L7351, L7737, L7815 |
-| Heap 注入点 | `src/backend/access/heap/heapam.c` | L3339, L6052 |
-| GIN 注入点 | `src/backend/access/gin/ginbtree.c` | L686, L781 |
-| Autovacuum 注入点 | `src/backend/postmaster/autovacuum.c` | L1921 |
-| Backend 启动注入点 | `src/backend/tcop/backend_startup.c` | L236-238 |
-| 逻辑复制注入点 | `src/backend/replication/logical/logical.c` | L1901 |
+| 关注点 | 源码位置 |
+|--------|---------|
+| 头文件(宏与 API 声明) | `src/include/utils/injection_point.h` |
+| 实现 | `src/backend/utils/misc/injection_point.c` |
+| `InjectionPointEntry` 结构 | `src/backend/utils/misc/injection_point.c:41` |
+| `InjectionPointsCtl` 结构 | `src/backend/utils/misc/injection_point.c:83` |
+| 本地缓存 HTAB | `src/backend/utils/misc/injection_point.c:110` |
+| `InjectionPointAttach` | `src/backend/utils/misc/injection_point.c:273` |
+| `InjectionPointDetach` | `src/backend/utils/misc/injection_point.c:362` |
+| `InjectionPointCacheRefresh` | `src/backend/utils/misc/injection_point.c:422` |
+| `InjectionPointLoad` | `src/backend/utils/misc/injection_point.c:532` |
+| `InjectionPointRun` | `src/backend/utils/misc/injection_point.c:545` |
+| `InjectionPointCached` | `src/backend/utils/misc/injection_point.c:562` |
+| `IsInjectionPointAttached` | `src/backend/utils/misc/injection_point.c:579` |
+| 测试 extension | `src/test/modules/injection_points/` |
+| 9 个 SQL 函数 | `src/test/modules/injection_points/injection_points--1.0.sql:11` |
+| 多事务注入点 | `src/backend/access/transam/multixact.c:904`、`src/backend/access/transam/multixact.c:920` |
+| Checkpoint 注入点 | `src/backend/access/transam/xlog.c:7347`、`src/backend/access/transam/xlog.c:7733`、`src/backend/access/transam/xlog.c:7810` |
+| Heap 注入点 | `src/backend/access/heap/heapam.c:3427`、`src/backend/access/heap/heapam.c:6322` |
+| GIN 注入点 | `src/backend/access/gin/ginbtree.c:688`、`src/backend/access/gin/ginbtree.c:781` |
+| Autovacuum 注入点 | `src/backend/postmaster/autovacuum.c:1921` |
+| Backend 启动注入点 | `src/backend/tcop/backend_startup.c:252`、`src/backend/tcop/backend_startup.c:253` |
+| 逻辑复制注入点 | `src/backend/replication/logical/logical.c:1996` |
 
 ---
 

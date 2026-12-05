@@ -104,7 +104,7 @@ PostgreSQL 选的是 **C**。
 ### 2.1 源码里的四张面孔
 
 ```c
-/* src/backend/utils/time/snapmgr.c:139 */
+/* src/backend/utils/time/snapmgr.c:140 */
 static SnapshotData CurrentSnapshotData = {SNAPSHOT_MVCC};
 static SnapshotData SecondarySnapshotData = {SNAPSHOT_MVCC};
 static SnapshotData CatalogSnapshotData = {SNAPSHOT_MVCC};
@@ -182,7 +182,7 @@ flowchart TB
 快照有三套引用计数体系，**互不相通**：
 
 ```c
-/* src/backend/utils/time/snapmgr.c:76 */
+/* src/backend/utils/time/snapmgr.c:63 */
  *
  * Registered snapshots
  * --------------------
@@ -215,7 +215,7 @@ flowchart TB
 2. 它的释放是**手工**的 —— `InvalidateCatalogSnapshot` 里显式 `pairingheap_remove`。
 
 ```c
-/* src/backend/utils/time/snapmgr.c:454 */
+/* src/backend/utils/time/snapmgr.c:453 */
 void
 InvalidateCatalogSnapshot(void)
 {
@@ -235,7 +235,7 @@ InvalidateCatalogSnapshot(void)
 ### 3.1 入口函数
 
 ```c
-/* src/backend/utils/time/snapmgr.c:384 */
+/* src/backend/utils/time/snapmgr.c:383 */
 Snapshot
 GetCatalogSnapshot(Oid relid)
 {
@@ -260,7 +260,7 @@ GetCatalogSnapshot(Oid relid)
 ### 3.2 正常路径的核心逻辑
 
 ```c
-/* src/backend/utils/time/snapmgr.c:406 */
+/* src/backend/utils/time/snapmgr.c:405 */
 Snapshot
 GetNonHistoricCatalogSnapshot(Oid relid)
 {
@@ -344,7 +344,7 @@ table_beginscan_catalog(relation, nkeys, key)
 ```
 
 ```c
-/* src/backend/access/table/tableam.c:113 */
+/* src/backend/access/table/tableam.c:112 */
 TableScanDesc
 table_beginscan_catalog(Relation relation, int nkeys, struct ScanKeyData *key)
 {
@@ -417,7 +417,7 @@ flowchart LR
 ### 4.2 失效点 1-2：取事务快照前必须先作废
 
 ```c
-/* src/backend/utils/time/snapmgr.c:296 */
+/* src/backend/utils/time/snapmgr.c:292 */
 	/* First call in transaction? */
 	if (!FirstSnapshotSet)
 	{
@@ -492,7 +492,7 @@ SELECT * FROM pg_class ...;     -- 用目录快照读
 ### 4.4 失效点 4：InvalidateSystemCachesExtended
 
 ```c
-/* src/backend/utils/cache/inval.c:785 */
+/* src/backend/utils/cache/inval.c:784 */
 void
 InvalidateSystemCachesExtended(bool debug_discard)
 {
@@ -523,7 +523,7 @@ InvalidateSystemCachesExtended(bool debug_discard)
 这是**最核心**的失效路径 —— 每收到一条与当前数据库相关的失效消息，就作废目录快照：
 
 ```c
-/* src/backend/utils/cache/inval.c:823 */
+/* src/backend/utils/cache/inval.c:822 */
 void
 LocalExecuteInvalidationMessage(SharedInvalidationMessage *msg)
 {
@@ -671,7 +671,7 @@ flowchart TB
 ### 5.1 写路径：DDL 改系统表
 
 ```c
-/* src/backend/catalog/indexing.c:233 */
+/* src/backend/catalog/indexing.c:232 */
 void
 CatalogTupleInsert(Relation heapRel, HeapTuple tup)
 {
@@ -693,7 +693,7 @@ CatalogTupleInsert(Relation heapRel, HeapTuple tup)
 ### 5.2 失效消息的注册：两种类型
 
 ```c
-/* src/backend/utils/cache/catcache.c:2376 */
+/* src/backend/utils/cache/catcache.c:2386 */
 void
 PrepareToInvalidateCacheTuple(Relation relation,
 							  HeapTuple tuple,
@@ -750,7 +750,7 @@ PrepareToInvalidateCacheTuple(Relation relation,
 ### 5.3 快照失效消息
 
 ```c
-/* src/backend/utils/cache/inval.c:672 */
+/* src/backend/utils/cache/inval.c:671 */
 static void
 RegisterSnapshotInvalidation(InvalidationInfo *info, Oid dbId, Oid relId)
 {
@@ -761,7 +761,7 @@ RegisterSnapshotInvalidation(InvalidationInfo *info, Oid dbId, Oid relId)
 ### 5.4 提交时发送消息
 
 ```c
-/* src/backend/utils/cache/inval.c:1199 */
+/* src/backend/utils/cache/inval.c:1198 */
 void
 AtEOXact_Inval(bool isCommit)
 {
@@ -811,7 +811,7 @@ AtEOXact_Inval(bool isCommit)
 ### 5.5 接收端处理
 
 ```c
-/* src/backend/utils/cache/inval.c:930 */
+/* src/backend/utils/cache/inval.c:929 */
 void
 AcceptInvalidationMessages(void)
 {
@@ -863,7 +863,7 @@ sequenceDiagram
 ### 5.7 catcache 的失效粒度：按哈希值
 
 ```c
-/* src/backend/utils/cache/catcache.c:625 */
+/* src/backend/utils/cache/catcache.c:635 */
 void
 CatCacheInvalidate(CatCache *cache, uint32 hashValue)
 {
@@ -1010,7 +1010,7 @@ flowchart TB
 ### 7.1 名单与理由
 
 ```c
-/* src/backend/utils/cache/syscache.c:711 */
+/* src/backend/utils/cache/syscache.c:710 */
 /*
  * Certain relations that do not have system caches send snapshot invalidation
  * messages in lieu of catcache messages.  This is for the benefit of
@@ -1125,7 +1125,7 @@ RelationHasSysCache(Oid relid)
 ### 7.6 SysCacheInvalidate：清 catcache 条目
 
 ```c
-/* src/backend/utils/cache/syscache.c:698 */
+/* src/backend/utils/cache/syscache.c:697 */
 void
 SysCacheInvalidate(int cacheId, uint32 hashValue)
 {
@@ -1221,7 +1221,7 @@ flowchart TB
 ### 9.1 一个源码里的问号
 
 ```c
-/* src/backend/utils/time/snapmgr.c:486 */
+/* src/backend/utils/time/snapmgr.c:483 */
 /*
  * SnapshotSetCommandId
  *		Propagate CommandCounterIncrement into the static snapshots, if set
@@ -1300,7 +1300,7 @@ T1: CREATE TABLE t
 这是关键问题。让我看 `CacheInvalidateHeapTuple` 的调用时机：
 
 ```c
-/* src/backend/utils/cache/inval.c:1571 */
+/* src/backend/utils/cache/inval.c:1570 */
 void
 CacheInvalidateHeapTuple(Relation relation,
 						 HeapTuple tuple,
@@ -2315,7 +2315,7 @@ SearchSysCache → SearchCatCacheInternal → 命中？
 **`pg_policy` 是最值得注意的一个**：行级安全（RLS）策略存在 `pg_policy` 里，而 `RelationGetRowSecurityDesc` 每次构建 relcache 的 RLS 描述时都要扫这张表：
 
 ```c
-/* src/backend/commands/policy.c:224 */
+/* src/backend/commands/policy.c:1293 */
 	catalog = table_open(PolicyRelationId, AccessShareLock);
 
 	ScanKeyInit(&skey,

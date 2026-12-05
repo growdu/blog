@@ -857,7 +857,7 @@ PG 18 的默认是 2，通常足够；但以下场景建议上 4-8：
 - `src/backend/replication/logical/launcher.c:1301 (pg_stat_get_subscription)` —— 视图背后函数
 - `src/include/catalog/pg_proc.dat:5696` —— 函数注册
 
-**PG 16 引入 parallel apply 的提交参考：** 文档级说明 `doc/src/sgml/release-18.sgml:2735` 已记`Fix mishandling of lock timeout signals in parallel apply workers`——是 PG 18 专门修的 lock 路径优化。
+**PG 16 引入 parallel apply 的提交参考：** 文档级说明 `doc/src/sgml/release-18.sgml:13630` 已记`Fix mishandling of lock timeout signals in parallel apply workers`——是 PG 18 专门修的 lock 路径优化。
 
 ---
 

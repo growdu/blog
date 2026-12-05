@@ -58,7 +58,7 @@ episode_repro:
   - "SELECT pg_get_committed_csn(xid); -- 通过 CSNLog 反查"
   - "SELECT * FROM pg_stat_replication;"
   - "SELECT * FROM pg_stat_subscription;"
-description: "CommitSeqNo 是 openGauss 在 src/include/c.h:528 定义的核心类型:"
+description: "CommitSeqNo 是 openGauss 在 src/include/c.h:491 定义的核心类型:"
 ---
 
 # openGauss 通过 CSN 保证全序的源码级深度分析:从 nextCommitSeqNo 原子计数到订阅端 CSN 校验
@@ -101,10 +101,10 @@ description: "CommitSeqNo 是 openGauss 在 src/include/c.h:528 定义的核心�
 
 ### 1.1 类型定义
 
-`CommitSeqNo` 是 openGauss 在 `src/include/c.h:528` 定义的核心类型:
+`CommitSeqNo` 是 openGauss 在 `src/include/c.h:491` 定义的核心类型:
 
 ```c
-/* src/include/c.h:528 */
+/* src/include/c.h:491 */
 typedef uint64 CommitSeqNo;
 #define InvalidCommitSeqNo ((CommitSeqNo)0)
 ```
@@ -190,10 +190,12 @@ typedef struct VariableCacheData {
 
 **关键属性**:`pg_atomic_uint64` 保证读写的原子性,所有 backend 进程(主+备+并行解码 worker)共享同一个计数器。
 
-### 2.2 初始化(`src/gausskernel/storage/access/transam/xlog.cpp:7083`)
+取号入口是 `getLocalNextCSN`（`src/gausskernel/storage/access/transam/xact.cpp:1357`），它做的是一次原子自增；GTM 模式下的全局分配走 `UpdateNextMaxKnownCSN`（`src/gausskernel/storage/access/transam/xact.cpp:1362`）。
+
+### 2.2 初始化(`src/gausskernel/storage/access/transam/xlog.cpp:6631`)
 
 ```c
-/* src/gausskernel/storage/access/transam/xlog.cpp:7083 */
+/* src/gausskernel/storage/access/transam/xlog.cpp:6631 */
 t_thrd.xact_cxt.ShmemVariableCache->nextCommitSeqNo = COMMITSEQNO_FIRST_NORMAL + 1;  // = 4
 t_thrd.xact_cxt.ShmemVariableCache->xlogMaxCSN = t_thrd.xact_cxt.ShmemVariableCache->nextCommitSeqNo - 1;  // = 3
 ```
@@ -299,10 +301,10 @@ flowchart TB
 
 ## 三、CSN 如何进入 WAL:COMMIT 记录、HEAP_INSERT/UPDATE/DELETE 各自的写入路径
 
-### 3.1 COMMIT 记录的 csn 字段(`src/include/access/xact.h:171`)
+### 3.1 COMMIT 记录的 csn 字段(`src/include/access/xact.h:155`)
 
 ```c
-/* src/include/access/xact.h:171 */
+/* src/include/access/xact.h:155 */
 typedef struct xl_xact_commit {
     TimestampTz xact_time;        // commit 时间戳
     uint64 csn;                   // ← 核心:commit sequence number
@@ -877,6 +879,8 @@ if (r->xmin_csn != InvalidCommitSeqNo && ActiveSnapshotSet()) {
 
 ### 7.4 Tuple 的 xmin_csn 字段(`src/include/utils/rel_gs.h:106`)
 
+> 判「是否在提交中」用的是 `COMMITSEQNO_IS_INPROGRESS`（`src/include/access/transam.h:214`），它把 CSN 的低若干位当标志位用——这也是 CSN 值域里要留出特殊值的原因。
+
 ```c
 /* src/include/utils/rel_gs.h:106 */
 typedef struct RelationData {
@@ -1274,15 +1278,15 @@ SELECT * FROM pg_stat_subscription;
 
 ### 13.2 openGauss 源码
 
-- `~/cwork/openGauss-server/src/include/c.h:528` - CommitSeqNo 定义
+- `~/cwork/openGauss-server/src/include/c.h:491` - CommitSeqNo 定义
 - `~/cwork/openGauss-server/src/include/access/transam.h:160-225` - ShmemVariableCache + CSN 常量
 - `~/cwork/openGauss-server/src/include/access/xact.h:155-200` - xl_xact_commit 结构
-- `~/cwork/openGauss-server/src/gausskernel/storage/access/transam/xact.cpp:1370-1647` - CSN 分配 + WAL 写
-- `~/cwork/openGauss-server/src/gausskernel/storage/access/transam/csnlog.cpp:100-1600` - CSNLog SLRU
+- `~/cwork/openGauss-server/src/gausskernel/storage/access/transam/xact.cpp:1357-1407` - CSN 分配 + WAL 写
+- `~/cwork/openGauss-server/src/gausskernel/storage/access/transam/csnlog.cpp:112-506` - CSNLog SLRU
 - `~/cwork/openGauss-server/src/gausskernel/storage/access/transam/transam.cpp:107-665` - CSN 查询/写入
-- `~/cwork/openGauss-server/src/gausskernel/storage/access/heap/heapam.cpp:2945-3112` - LogCSN
+- `~/cwork/openGauss-server/src/gausskernel/storage/access/heap/heapam.cpp:2887-3054` - LogCSN
 - `~/cwork/openGauss-server/src/gausskernel/storage/replication/logical/proto.cpp:48-69` - BEGIN 协议
-- `~/cwork/openGauss-server/src/gausskernel/storage/replication/logical/worker.cpp:147,552` - apply worker CSN
+- `~/cwork/openGauss-server/src/gausskernel/storage/replication/logical/worker.cpp:140,483` - apply worker CSN
 - `~/cwork/openGauss-server/src/gausskernel/storage/replication/logical/parallel_decode.cpp:848,934` - worker CSN 复制
 - `~/cwork/openGauss-server/src/gausskernel/storage/replication/logical/logical_parse.cpp:304,548` - reader CSN 解析
 

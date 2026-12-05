@@ -24,7 +24,7 @@ description: "PG 原版逻辑复制采用单线程顺序解码(参考 ~/cwork/po
 
 # openGauss 并行解码设计原理深度拆解:reader + 多 worker + CSN 三层架构的源码级剖析
 
-> 配套源码:`~/cwork/openGauss-server/src/gausskernel/storage/replication/logical/`(openGauss 2.x / 3.x,4250 行并行解码核心代码 + 继承自 PostgreSQL 的逻辑复制框架)
+> 配套源码:`~/cwork/openGauss-server/`(openGauss **v5.0.5**,tag `v5.0.5`,commit `08fdae524`),并行解码核心代码在 `src/gausskernel/storage/replication/logical/`(约 3335 行) + 继承自 PostgreSQL 的逻辑复制框架。本文所有 `src/...` 行号都相对 **openGauss 源码树根**;与 PostgreSQL 对照处另行标注 `src/backend/...`
 >
 > 读完本文你会理解:
 > 1. **为什么需要并行解码**:PG 原版单线程解码在大事务、热点的瓶颈,openGauss 的优化动机
@@ -64,7 +64,7 @@ description: "PG 原版逻辑复制采用单线程顺序解码(参考 ~/cwork/po
 
 ### 1.1 PostgreSQL 原版单线程解码的工作模型
 
-PG 原版逻辑复制采用单线程顺序解码(参考 `~/cwork/postgresql/src/backend/replication/logical/reorderbuffer.c` 5615 行、`decode.c` 1316 行):
+PG 原版逻辑复制采用单线程顺序解码(参考 `src/backend/replication/logical/reorderbuffer.c:4025` 的 `ReorderBufferCheckMemoryLimit`、`src/backend/replication/logical/decode.c:88` 的 `LogicalDecodingProcessRecord`):
 
 ```
 ┌───────────────────────────────────────────────────────┐
@@ -171,7 +171,7 @@ flowchart TB
 **关键观察**:
 - **Reader 只有一个**:WAL 的读取必须是单线程,因为 XLogReader 的 page cache 是非线程安全的
 - **Worker 是 N 个**:`parallel_decode_num` 控制,默认根据 CPU 核数自动选
-- **Walsender 一个**:`XLogSendParallelLogical`(`walsender.cpp:5199`)轮询所有 worker 的 LogicalLogQueue
+- **Walsender 一个**:`XLogSendParallelLogical`(`src/gausskernel/storage/replication/walsender.cpp:5014`)轮询所有 worker 的 LogicalLogQueue
 - **reorder buffer 一个**:但通过 **全局 free 链表**(`freeChangeHead`/`freeTupleHead`/`freeLogicalLogHead`)实现无锁内存复用
 
 ### 2.2 数据生命周期
@@ -186,10 +186,10 @@ WAL byte → XLogRecord → Change (reorder buffer) → logicalLog → walsender
 
 | 阶段 | 数据结构 | 大小 | 文件 |
 |---|---|---|---|
-| WAL 字节 | `XLogRecord` | 不定 | xlogreader.h |
-| Reader 解析后 | `ParallelReorderBufferChange` | sizeof + tuples | parallel_reorderbuffer.h:111 |
-| Worker 解码后 | `logicalLog` | sizeof + out StringInfo | parallel_reorderbuffer.h:46 |
-| Walsender 输出 | StringInfo `ctx->out` | 累积 | logical.h:71 |
+| WAL 字节 | `XLogRecord` | 不定 | `src/include/access/xlogreader.h` |
+| Reader 解析后 | `ParallelReorderBufferChange` | sizeof + tuples | `src/include/replication/parallel_reorderbuffer.h:111` |
+| Worker 解码后 | `logicalLog` | sizeof + out StringInfo | `src/include/replication/parallel_reorderbuffer.h:43` |
+| Walsender 输出 | StringInfo `ctx->out` | 累积 | `src/include/replication/logical.h:178` |
 
 ### 2.3 模块依赖
 
@@ -231,43 +231,57 @@ flowchart LR
 
 ### 3.1 CSN 的定义
 
-`CommitSeqNo` 是 openGauss 在 `src/include/c.h:528` 定义的核心类型:
+`CommitSeqNo` 是 openGauss 在 `src/include/c.h:491` 定义的核心类型:
 
 ```c
-/* src/include/c.h:528 */
+// src/include/c.h:488-493
+/*
+ * CommitSeqNo is currently an LSN, but keep use a separate datatype for clarity.
+ */
 typedef uint64 CommitSeqNo;
+
 #define InvalidCommitSeqNo ((CommitSeqNo)0)
 ```
 
-它是一个**全局单调递增的 64 位整数**,在每个事务 commit 时分配。分配入口在 `xact.cpp:1372`:
+它是一个**全局单调递增的 64 位整数**,在每个事务 commit 时分配。分配入口在 `src/gausskernel/storage/access/transam/xact.cpp:1357`:
 
 ```c
-/* src/gausskernel/storage/access/transam/xact.cpp:1372 */
+// src/gausskernel/storage/access/transam/xact.cpp:1357-1360
 CommitSeqNo getLocalNextCSN()
 {
     return pg_atomic_fetch_add_u64(&t_thrd.xact_cxt.ShmemVariableCache->nextCommitSeqNo, 1);
 }
 ```
 
-`ShmemVariableCache->nextCommitSeqNo`(`transam.h:160`)是一个共享内存原子变量,**保证所有 backend 拿到的 CSN 全局单调**。
+`ShmemVariableCache->nextCommitSeqNo`(`src/include/access/transam.h:160`)是一个共享内存原子变量,**保证所有 backend 拿到的 CSN 全局单调**。
 
 ### 3.2 CSN 写入 XLOG
 
-事务 commit 时,CSN 与 commit 记录一起刷入 WAL。看 `logical_parse.cpp:312`:
+事务 commit 时,CSN 与 commit 记录一起刷入 WAL。看 `src/gausskernel/storage/replication/logical/logical_parse.cpp:321`:
 
 ```c
-/* src/gausskernel/storage/replication/logical/logical_parse.cpp:312 */
-change->csn = csn;  // 来自 xlrec->csn(XLOG 中读取)
+// src/gausskernel/storage/replication/logical/logical_parse.cpp:319-324
+    change->action = PARALLEL_REORDER_BUFFER_CHANGE_COMMIT;
+    change->xid = xid;
+    change->csn = csn;
+    change->lsn = ctx->reader->ReadRecPtr;
+    change->finalLsn = buf->origptr;
+    change->endLsn = buf->endptr;
 ```
 
 而在 reader 解析 INSERT/UPDATE 时,CSN 直接从 WAL 头部读取(每条 DML 也携带 CSN):
 
 ```c
-/* src/gausskernel/storage/replication/logical/logical_parse.cpp:548 */
-xlrec = (xl_heap_insert *)GetXlrec(r);
-CommitSeqNo curCSN = *(CommitSeqNo *)((char *)xlrec + SizeOfHeapInsert);
-...
-change->data.tp.snapshotcsn = curCSN;  // 写进 change
+// src/gausskernel/storage/replication/logical/logical_parse.cpp:539-540
+    xlrec = (xl_heap_insert *)GetXlrec(r);
+    CommitSeqNo curCSN = *(CommitSeqNo *)((char *)xlrec + SizeOfHeapInsert);
+```
+
+写进 change 的动作在 `src/gausskernel/storage/replication/logical/logical_parse.cpp:578`：
+
+```c
+// src/gausskernel/storage/replication/logical/logical_parse.cpp:578-578
+    change->data.tp.snapshotcsn = curCSN;
 ```
 
 也就是说:**每条 INSERT/UPDATE/DELETE 都带一个 CSN**,这个 CSN 表示"这条记录在哪个快照版本下是可见的"。
@@ -283,25 +297,26 @@ PG 原版用 `SerializableSnapshot` + `SnapBuild` 状态机保证全序。openGa
 | 并发事务相对顺序 | snapshot 全序 | CSN 全序 |
 | Reader 决定显示 | (snapshot.xmin, snapshot.xmax) | (snapshot.csn) |
 
-**关键调用**(`parallel_decode.cpp:772`):
+**关键调用**(`src/gausskernel/storage/replication/logical/parallel_decode.cpp:772`):
 
 ```c
-/* src/gausskernel/storage/replication/logical/parallel_decode.cpp:772 */
-Snapshot GetLocalSnapshot(MemoryContext ctx)
-{
-    ...
+// src/gausskernel/storage/replication/logical/parallel_decode.cpp:769-772
+    if (u_sess->utils_cxt.HistoricSnapshot == NULL) {
+        u_sess->utils_cxt.HistoricSnapshot = GetLocalSnapshot(ctx->context);
+    }
     u_sess->utils_cxt.HistoricSnapshot->snapshotcsn = change->data.tp.snapshotcsn;
-    ...
-}
 ```
+
+`GetLocalSnapshot` 的定义在 `src/gausskernel/storage/replication/logical/parallel_decode.cpp:734`。
 
 把 change 携带的 `snapshotcsn` 注入 HistoricSnapshot 的 `snapshotcsn` 字段,后续的 HeapTuple 可见性判断用这个 CSN。
 
 ### 3.4 CSN 与 logicalLog 的对应关系
 
-`logicalLog` 结构体(`parallel_reorderbuffer.h:46`)自带 CSN 字段:
+`logicalLog` 结构体(`src/include/replication/parallel_reorderbuffer.h:43`)自带 CSN 字段:
 
 ```c
+// src/include/replication/parallel_reorderbuffer.h:43-60
 typedef struct logicalLog {
     StringInfo out;
     XLogRecPtr lsn;
@@ -311,7 +326,7 @@ typedef struct logicalLog {
     TransactionId oldestXmin;
     dlist_node node;
     LogicalLogType type;
-    CommitSeqNo csn;          // ← 核心:commit/abort/running xacts 都携带
+    CommitSeqNo csn;
     int nsubxacts;
     TransactionId *subXids;
     TimestampTz commitTime;
@@ -351,7 +366,7 @@ sequenceDiagram
 
 ## 四、核心数据结构:ParallelReorderBuffer 全套展开
 
-### 4.1 ParallelReorderBuffer(parallel_reorderbuffer.h:230)
+### 4.1 ParallelReorderBuffer(`src/include/replication/parallel_reorderbuffer.h:299`)
 
 ```c
 struct ParallelReorderBuffer {
@@ -393,7 +408,7 @@ struct ParallelReorderBuffer {
 - 不再有 `streaming` 字段(openGauss 暂未支持 streaming)
 - 增加了 `current_restart_decoding_lsn`(由 running_xacts 推送)
 
-### 4.2 ParallelReorderBufferTXN(parallel_reorderbuffer.h:179)
+### 4.2 ParallelReorderBufferTXN(`src/include/replication/parallel_reorderbuffer.h:155`)
 
 ```c
 typedef struct ParallelReorderBufferTXN {
@@ -441,7 +456,7 @@ typedef struct ParallelReorderBufferTXN {
 - `serialized`:超阈值后 spill 到磁盘
 - `restart_decoding_lsn`:running_xacts 推送
 
-### 4.3 ParallelReorderBufferChange(parallel_reorderbuffer.h:111)
+### 4.3 ParallelReorderBufferChange(`src/include/replication/parallel_reorderbuffer.h:111`)
 
 ```c
 typedef struct ParallelReorderBufferChange {
@@ -484,7 +499,7 @@ typedef struct ParallelReorderBufferChange {
 - `data.tp.snapshotcsn` 是 openGauss 引入,每条 DML 记录都携带
 - `freeNext` 是全局 free 链表指针(见下文池化机制)
 
-### 4.4 ParallelReorderBufferChangeType 枚举(parallel_reorderbuffer.h:70)
+### 4.4 ParallelReorderBufferChangeType 枚举(`src/include/replication/parallel_reorderbuffer.h:68`)
 
 ```c
 enum ParallelReorderBufferChangeType {
@@ -510,7 +525,7 @@ PG 原版 `ReorderBufferChangeType` 只有 INSERT/UPDATE/DELETE/COMMIT/ABORT/INV
 - `CHANGE_CONFIRM_FLUSH`(订阅者 confirm 走 logicalLog 通道)
 - `ASSIGNMENT`(subxact 关联走 logicalLog 通道)
 
-### 4.5 logicalLog(parallel_reorderbuffer.h:46)
+### 4.5 logicalLog(`src/include/replication/parallel_reorderbuffer.h:43`)
 
 ```c
 typedef struct logicalLog {
@@ -547,11 +562,11 @@ enum LogicalLogType {
 
 **逻辑读取路径**:
 - worker 从 `changeQueue` 取 `ParallelReorderBufferChange`
-- 调用 `ParallelDecodeChange`(`parallel_decode.cpp:901`)分发
+- 调用 `ParallelDecodeChange`(`src/gausskernel/storage/replication/logical/parallel_decode.cpp:901`)分发
 - 产出 `logicalLog` 推入 `LogicalLogQueue`
 - walsender 从 `LogicalLogQueue` 取出,按 type 处理
 
-### 4.6 LogicalDispatcher(logical.h:246)
+### 4.6 LogicalDispatcher(`src/include/replication/logical.h:246`)
 
 这是整个并行解码的**全局控制器**:
 
@@ -587,7 +602,9 @@ typedef struct LogicalDispatcher {
 extern LogicalDispatcher g_Logicaldispatcher[];           // 全局数组,slotId 索引
 ```
 
-**全局数组**:`g_Logicaldispatcher[]`(`legal.sh:131`)是 openGauss 全局的 dispatcher 表,最多 20 个 slot(`parallel_decode.cpp:971`:`const uint32 slotNum = 20;`)。
+**全局数组**:`g_Logicaldispatcher[]`(`src/gausskernel/storage/replication/logical/logical.cpp:69`)是 openGauss 全局的 dispatcher 表,
+
+最多 20 个 slot(`src/gausskernel/storage/replication/logical/parallel_decode.cpp:971`:`const uint32 slotNum = 20;`)。
 
 ---
 
@@ -599,13 +616,63 @@ extern LogicalDispatcher g_Logicaldispatcher[];           // 全局数组,slotId
 
 ### 5.2 池化的实现
 
-全局池位于 `g_Logicaldispatcher[slotId].freeLogicalLogHead`:
+全局池位于 `g_Logicaldispatcher[slotId].freeLogicalLogHead`(`src/include/replication/logical.h:260`,所属的 `LogicalDispatcher` 结构起于 `src/include/replication/logical.h:246`):
 
-- 取:`GetLogicalLog(worker)`(`parallel_decode.cpp:623`)
-- 还:`FreeLogicalLog(rb, logChange, slotId, nocache)`(`parallel_decode.cpp:685`)
+- 取:`GetLogicalLog(worker)`(`src/gausskernel/storage/replication/logical/parallel_decode.cpp:623`)
+- 还:`FreeLogicalLog(rb, logChange, slotId, nocache)`(`src/gausskernel/storage/replication/logical/parallel_decode.cpp:685`)
 
 ```c
-/* src/gausskernel/storage/replication/logical/parallel_decode.cpp:623 */
+// src/gausskernel/storage/replication/logical/parallel_decode.cpp:623-665
+logicalLog* GetLogicalLog(ParallelDecodeWorker *worker)
+{
+    logicalLog *logChange = NULL;
+    MemoryContext oldCtx;
+    int slotId = worker->slotId;
+    do {
+        if (worker->freeGetLogicalLogHead!= NULL) {
+            logChange = worker->freeGetLogicalLogHead;
+            worker->freeGetLogicalLogHead = worker->freeGetLogicalLogHead->freeNext;
+        } else {
+            logicalLog *head = (logicalLog *)pg_atomic_exchange_uintptr(
+                (uintptr_t *)&g_Logicaldispatcher[slotId].freeLogicalLogHead, (uintptr_t)NULL);
+            if (head != NULL) {
+                logChange = head;
+                worker->freeGetLogicalLogHead = head->freeNext;
+            } else {
+                (void)pg_atomic_add_fetch_u32(&g_Logicaldispatcher[slotId].curLogNum, 1);
+                oldCtx = MemoryContextSwitchTo(g_instance.comm_cxt.pdecode_cxt[slotId].logicalLogCtx);
+                logChange = (logicalLog *)palloc0(sizeof(logicalLog));
+                logChange->out = NULL;
+                logChange->freeNext = NULL;
+                MemoryContextSwitchTo(oldCtx);
+            }
+        }
+    } while (logChange == NULL);
+
+    logChange->type = LOGICAL_LOG_EMPTY;
+    logChange->toast_hash = NULL;
+    logChange->nsubxacts = 0;
+    logChange->subXids = NULL;
+    if (logChange->out != NULL && logChange->out->data != NULL) {
+        resetStringInfo(logChange->out);
+    } else if (logChange->out != NULL && logChange->out->data == NULL) {
+        oldCtx = MemoryContextSwitchTo(g_instance.comm_cxt.pdecode_cxt[slotId].logicalLogCtx);
+        initStringInfo(logChange->out);
+        MemoryContextSwitchTo(oldCtx);
+    } else {
+        oldCtx = MemoryContextSwitchTo(g_instance.comm_cxt.pdecode_cxt[slotId].logicalLogCtx);
+        logChange->out = makeStringInfo();
+        MemoryContextSwitchTo(oldCtx);
+    }
+    return logChange;
+}
+```
+
+> 三级取用顺序：**worker 本地 cache**（`worker->freeGetLogicalLogHead`）→ **全局 free 链表**（`g_Logicaldispatcher[slotId].freeLogicalLogHead`，靠 `pg_atomic_exchange_uintptr` 无锁摘链）→ 都没有才 `palloc0` 新分配并把 `curLogNum` 加一。归还路径 `FreeLogicalLog` 在 `src/gausskernel/storage/replication/logical/parallel_decode.cpp:685`。
+
+原来那段（示意）是这样：
+
+```c
 logicalLog* GetLogicalLog(ParallelDecodeWorker *worker)
 {
     int slotId = worker->slotId;
@@ -632,7 +699,7 @@ logicalLog* GetLogicalLog(ParallelDecodeWorker *worker)
 }
 ```
 
-**回收时**(`parallel_decode.cpp:685`):
+**回收时**(`src/gausskernel/storage/replication/logical/parallel_decode.cpp:685`):
 
 ```c
 void FreeLogicalLog(ParallelReorderBuffer *rb, logicalLog *logChange, int slotId, bool nocache)
@@ -666,7 +733,7 @@ palloc0(sizeof(logicalLog) + StringInfoData)  ← 新分配
 | `cached_transactions` | `g_max_cached_txns = 512` | 超过直接 `pfree` |
 | `LogicalLogQueue` 容量 | `parallel_queue_size`(默认 128) | 满则 spin + `pg_usleep(100us)` |
 
-### 5.5 LogicalQueue 实现(`logical_queue.cpp`)
+### 5.5 LogicalQueue 实现(`src/gausskernel/storage/replication/logical/logical_queue.cpp`)
 
 并行解码的核心是 `LogicalQueue`,一个**无锁 MPSC(多生产者单消费者)环形队列**:
 
@@ -683,8 +750,8 @@ typedef struct LogicalQueue {
 } LogicalQueue;
 ```
 
-- **写入**(多生产者,worker):`LogicalQueuePut`(`logical_queue.cpp:72`)用 CAS 推进 `writeHead`
-- **读取**(单消费者,walsender):`LogicalQueueTop` + `LogicalQueuePop`(`logical_queue.cpp:114`+`140`)推进 `readTail`
+- **写入**(多生产者,worker):`LogicalQueuePut`(`src/gausskernel/storage/replication/logical/logical_queue.cpp:72`)用 CAS 推进 `writeHead`
+- **读取**(单消费者,walsender):`LogicalQueueTop` + `LogicalQueuePop`(`src/gausskernel/storage/replication/logical/logical_queue.cpp:114`+`src/gausskernel/storage/replication/logical/logical_queue.cpp:140`)推进 `readTail`
 - **背压**:满时 spin 10 次后 `pg_usleep(100us)`(`queueWaitTime = 100L`)
 
 ```mermaid
@@ -716,29 +783,43 @@ sequenceDiagram
 
 ### 6.1 入口路径
 
-`walsender.cpp:2321` 检测到客户端发出 `START_REPLICATION` 且 `parallelDecodeNum > 1`,进入并行解码:
+`src/gausskernel/storage/replication/walsender.cpp:2285` 检测到客户端发出 `START_REPLICATION` 且 `parallelDecodeNum > 1`,进入并行解码:
 
 ```c
-/* src/gausskernel/storage/replication/walsender.cpp:2321 */
-case T_StartReplicationCmd: {
-    StartReplicationCmd *cmd = (StartReplicationCmd *)cmd_node;
-    int parallelDecodeNum = ParseParallelDecodeNumOnly(cmd->options);
-    ...
-    } else if (t_thrd.proc->workingVersionNum >= PARALLEL_DECODE_VERSION_NUM && parallelDecodeNum > 1) {
-        ...
-        StartLogicalLogWorkers(..., cmd->slotname, cmd->options, parallelDecodeNum);
-        MarkPostmasterChildNormal();
-        StartParallelLogicalReplication(cmd);
-    }
-}
+// src/gausskernel/storage/replication/walsender.cpp:2285-2309
+        case T_StartReplicationCmd: {
+            StartReplicationCmd *cmd = (StartReplicationCmd *)cmd_node;
+            int parallelDecodeNum = ParseParallelDecodeNumOnly(cmd->options);
+            if (cmd->kind == REPLICATION_KIND_PHYSICAL) {
+                StartReplication(cmd);
+                /* break out of the loop */
+                repCxt->replicationStarted = true;
+            } else if (t_thrd.proc->workingVersionNum >= PARALLEL_DECODE_VERSION_NUM && parallelDecodeNum > 1) {
+                /* if the slot does not exist,the walsender exit */
+                if (!isLogicalSlotExist(cmd->slotname)) {
+                    ereport(ERROR, (errmodule(MOD_LOGICAL_DECODE), errcode(ERRCODE_LOG),
+                        errmsg("Invalid logical replication slot %s.", cmd->slotname), errdetail("N/A"),
+                        errcause("Replication slot does not exist."),
+                        erraction("Create the replication slot first.")));
+                }
+                StartLogicalLogWorkers(u_sess->proc_cxt.MyProcPort->user_name,
+                    u_sess->proc_cxt.MyProcPort->database_name, cmd->slotname, cmd->options, parallelDecodeNum);
+                MarkPostmasterChildNormal();
+                StartParallelLogicalReplication(cmd);
+            } else {
+                MarkPostmasterChildNormal();
+                StartLogicalReplication(cmd);
+            }
+            break;
+        }
 ```
 
-`StartLogicalLogWorkers`(`parallel_decode_worker.cpp:994`)做三件事:
+`StartLogicalLogWorkers`(`src/gausskernel/storage/replication/logical/parallel_decode_worker.cpp:994`)做三件事:
 1. 申请 slotId(`GetLogicalDispatcher`,最多 20 个)
 2. 启动 N 个 worker 线程(`StartLogicalDecodeWorkers`)
 3. 启动 reader 线程(`CreateLogicalReadWorker` + `StartDecodeReadWorker`)
 
-### 6.2 reader 线程入口(`parallel_decode_worker.cpp:1202`)
+### 6.2 reader 线程入口(`src/gausskernel/storage/replication/logical/parallel_decode_worker.cpp:1198`)
 
 ```c
 void LogicalReadWorkerMain(void* point)
@@ -755,7 +836,7 @@ void LogicalReadWorkerMain(void* point)
 }
 ```
 
-### 6.3 主循环(`LogicalReadRecordMain` parallel_decode_worker.cpp:1250)
+### 6.3 主循环(`LogicalReadRecordMain` `src/gausskernel/storage/replication/logical/parallel_decode_worker.cpp:1246`)
 
 ```c
 void LogicalReadRecordMain(ParallelDecodeReaderWorker *worker)
@@ -788,7 +869,7 @@ void LogicalReadRecordMain(ParallelDecodeReaderWorker *worker)
 }
 ```
 
-### 6.4 解析入口(`ParseProcessRecord` logical_parse.cpp:1224)
+### 6.4 解析入口(`ParseProcessRecord` `src/gausskernel/storage/replication/logical/logical_parse.cpp:1202`)
 
 按 rmgr_id 分发到具体的 Parse 函数:
 
@@ -814,7 +895,7 @@ void ParseProcessRecord(ParallelLogicalDecodingContext *ctx, XLogReaderState *re
 }
 ```
 
-### 6.5 轮询分发:PutChangeQueue(logical_parse.cpp:75)
+### 6.5 轮询分发:PutChangeQueue(`src/gausskernel/storage/replication/logical/logical_parse.cpp:75`)
 
 **这是并行解码的核心调度逻辑**:
 
@@ -868,7 +949,7 @@ flowchart LR
 
 ## 七、worker 线程主循环:从 change 到 logicalLog
 
-### 7.1 worker 创建(`CreateLogicalDecodeWorker` parallel_decode_worker.cpp:1179)
+### 7.1 worker 创建(`CreateLogicalDecodeWorker` `src/gausskernel/storage/replication/logical/parallel_decode_worker.cpp:1175`)
 
 ```c
 ParallelDecodeWorker *CreateLogicalDecodeWorker(int id, char* dbUser, char* dbName, char* slotname, int slotId)
@@ -883,7 +964,7 @@ ParallelDecodeWorker *CreateLogicalDecodeWorker(int id, char* dbUser, char* dbNa
 }
 ```
 
-### 7.2 worker 入口(`ParallelDecodeWorkerMain` parallel_decode_worker.cpp:1074)
+### 7.2 worker 入口(`ParallelDecodeWorkerMain` `src/gausskernel/storage/replication/logical/parallel_decode_worker.cpp:1074`)
 
 ```c
 void ParallelDecodeWorkerMain(void* point)
@@ -934,7 +1015,7 @@ void ParallelDecodeWorkerMain(void* point)
 }
 ```
 
-### 7.3 核心解码 `ParallelDecodeChange`(parallel_decode.cpp:901)
+### 7.3 核心解码 `ParallelDecodeChange`(`src/gausskernel/storage/replication/logical/parallel_decode.cpp:901`)
 
 ```c
 logicalLog* ParallelDecodeChange(ParallelReorderBufferChange* change, ParallelLogicalDecodingContext* ctx,
@@ -995,7 +1076,7 @@ logicalLog* ParallelDecodeChange(ParallelReorderBufferChange* change, ParallelLo
 }
 ```
 
-### 7.4 IUD 输出:`getIUDLogicalLog`(parallel_decode.cpp:762)
+### 7.4 IUD 输出:`getIUDLogicalLog`(`src/gausskernel/storage/replication/logical/parallel_decode.cpp:762`)
 
 ```c
 logicalLog* getIUDLogicalLog(ParallelReorderBufferChange* change, ParallelLogicalDecodingContext* ctx,
@@ -1051,7 +1132,7 @@ flowchart TB
 
 ## 八、walsender 主循环:轮询 logicalLog + 重组 + 发送
 
-### 8.1 入口(`StartParallelLogicalReplication` walsender.cpp:1638)
+### 8.1 入口(`StartParallelLogicalReplication` `src/gausskernel/storage/replication/walsender.cpp:1603`)
 
 ```c
 static void StartParallelLogicalReplication(StartReplicationCmd *cmd)
@@ -1074,7 +1155,7 @@ static void StartParallelLogicalReplication(StartReplicationCmd *cmd)
 }
 ```
 
-### 8.2 主循环(`XLogSendParallelLogical` walsender.cpp:5199)
+### 8.2 主循环(`XLogSendParallelLogical` `src/gausskernel/storage/replication/walsender.cpp:5014`)
 
 ```c
 static void XLogSendParallelLogical(void)
@@ -1111,7 +1192,7 @@ static void XLogSendParallelLogical(void)
 }
 ```
 
-### 8.3 按 type 分发:`LogicalLogHandle`(walsender.cpp:5097)
+### 8.3 按 type 分发:`LogicalLogHandle`(`src/gausskernel/storage/replication/walsender.cpp:4912`)
 
 ```c
 void LogicalLogHandle(ParallelReorderBuffer *prb, logicalLog *logChange)
@@ -1173,7 +1254,7 @@ void LogicalLogHandle(ParallelReorderBuffer *prb, logicalLog *logChange)
 }
 ```
 
-### 8.4 关键:`LogicalLogHandleAbortOrCommit`(walsender.cpp:5046)
+### 8.4 关键:`LogicalLogHandleAbortOrCommit`(`src/gausskernel/storage/replication/walsender.cpp:4861`)
 
 这是**全唯一与 XLOG** 的核心桥梁:
 
@@ -1214,7 +1295,7 @@ static void LogicalLogHandleAbortOrCommit(ParallelReorderBuffer *prb, logicalLog
 }
 ```
 
-### 8.5 `ParallelReorderBufferCommit`(parallel_reorderbuffer.cpp:1625)
+### 8.5 `ParallelReorderBufferCommit`(`src/gausskernel/storage/replication/logical/parallel_reorderbuffer.cpp:1613`)
 
 按 LSN 全序遍历 TXN 的 changes,调用 output plugin 输出:
 
@@ -1403,66 +1484,79 @@ PG 原版的 TOAST 处理在 `reorder buffer` 阶段(读 XL 记录的 block data
 openGauss 把 TOAST 处理**提前到 reader 阶段**:
 
 ```c
-/* src/gausskernel/storage/replication/logical/logical_parse.cpp:574 */
-bool needFree = SplicingToastTuple(change, ctx, &needDecode, istoast, true, true, slotId);
-if (needDecode) {
-    PutChangeQueue(slotId, change);
-}
-if (needFree) {
-    ParallelFreeChange(change, slotId);
+// src/gausskernel/storage/replication/logical/logical_parse.cpp:578-589
+    change->data.tp.snapshotcsn = curCSN;
+    change->data.tp.clear_toast_afterwards = true;
+
+    bool needFree = SplicingToastTuple(change, ctx, &needDecode, istoast, true, true, slotId);
+
+    if (needDecode) {
+        PutChangeQueue(slotId, change);
+    }
+    if (needFree) {
+        ParallelFreeChange(change, slotId);
+    }
 }
 ```
 
-`SplicingToastTuple`(`logical_parse.cpp` 内的工具函数)把 toast chunk 在 reader 阶段就还原成完整 tuple,**worker 拿到的 change.data.tp.newtuple 已经是 toast 还原后的**。
+`SplicingToastTuple`(`src/gausskernel/storage/replication/logical/logical_parse.cpp:185` 内的工具函数)把 toast chunk 在 reader 阶段就还原成完整 tuple,**worker 拿到的 change.data.tp.newtuple 已经是 toast 还原后的**。
 
 **优势**:worker 不需要再做 TOAST 还原重活,纯 CPU 密集的解码工作量大幅下降。
 
-### 10.2 TOAST 缺失处理:`ReportToastChunkMissing`(parallel_reorderbuffer.cpp:1614)
+### 10.2 TOAST 缺失处理:`ReportToastChunkMissing`(`src/gausskernel/storage/replication/logical/parallel_reorderbuffer.cpp:1602`)
 
 如果 TOAST chunk 在 spill 到磁盘后丢失(被 checkpoint 截走),`ParallelReorderBufferCommit` 会产出 `LOGICAL_LOG_MISSING_CHUNK`,然后:
 
 ```c
+// src/gausskernel/storage/replication/logical/parallel_reorderbuffer.cpp:1602-1608
 static void ReportToastChunkMissing(void)
 {
-    ereport(WARNING, (errmodule(MOD_LOGICAL_DECODE),
-        errmsg("logical replication skipped missing TOAST chunk")));
+    ereport(ERROR, (errmodule(MOD_LOGICAL_DECODE), errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
+        errmsg("parallel decode toast chunk missing"),
+        errdetail("N/A"), errcause("Toast file damaged."),
+        erraction("Contact engineer to recover toast files.")));
 }
 ```
 
-直接跳过整个 TXN 并报警告。
+> **v5.0.5 的实际行为**：这里报的是 **`ERROR`**（`ERRCODE_FEATURE_NOT_SUPPORTED`），**不是 WARNING**——toast 文件损坏时整个解码直接失败，需要人工恢复 toast 文件；调用点在 `src/gausskernel/storage/replication/logical/parallel_reorderbuffer.cpp:1646`。
 
 ### 10.3 uheap 增值
 
 uheap 是 openGauss 引入的 in-place update 存储引擎(类似 MySQL 的 undo log)。它的 DML 与 heap 不同:
 
 ```c
-/* src/gausskernel/storage/replication/logical/logical_parse.cpp:599 */
-void ParseUInsert(...) {
-    XlUHeapInsert *xlrec = (XlUHeapInsert *)UGetXlrec(r);
+// src/gausskernel/storage/replication/logical/logical_parse.cpp:596-603
+void ParseUInsert(ParallelLogicalDecodingContext *ctx, XLogRecordBuffer *buf, ParallelDecodeReaderWorker *worker)
+{
+    XLogReaderState *r = buf->record;
+    XlUHeapInsert *xlrec = NULL;
+    ParallelReorderBufferChange *change = NULL;
+    RelFileNode target_node = {0, 0, 0, 0, 0};
+    xlrec = (XlUHeapInsert *)UGetXlrec(r);
     CommitSeqNo curCSN = *(CommitSeqNo *)((char *)xlrec + SizeOfUHeapInsert);
-    change->action = PARALLEL_REORDER_BUFFER_CHANGE_UINSERT;
-    change->data.tp.snapshotcsn = curCSN;
-    ...
-}
 ```
+
+写回 change 的那一行在 `src/gausskernel/storage/replication/logical/logical_parse.cpp:633`（`change->data.tp.snapshotcsn = curCSN;`）。
 
 update 还需要处理 undo tuple + delta(`xlrec->flags & XLZ_HAS_UPDATE_UNDOTUPLE`):
 
 ```c
-/* src/gausskernel/storage/replication/logical/logical_parse.cpp:805 */
-if (xlrec->flags & XLZ_HAS_UPDATE_UNDOTUPLE) {
-    if (!hasToast) {
-        change->data.tp.oldtuple = ParallelReorderBufferGetTupleBuf(...);
-        if (!isInplaceUpdate) {
-            DecodeXLogTuple(dataOld, tuplelenOld, change->data.tp.oldtuple, false);
-        } else if ((xlrec->flags & XLOG_UHEAP_CONTAINS_OLD_HEADER) != 0) {
-            int undoXorDeltaSize = *(int *)dataOld;
-            dataOld += sizeof(int) + undoXorDeltaSize;
-            tuplelenOld -= sizeof(int) + undoXorDeltaSize;
-            DecodeXLogTuple(dataOld, tuplelenOld, change->data.tp.oldtuple, false);
-        }
-    }
-}
+// src/gausskernel/storage/replication/logical/logical_parse.cpp:788-802
+    if (xlrec->flags & XLZ_HAS_UPDATE_UNDOTUPLE) {
+        if (!hasToast) {
+            change->data.tp.oldtuple = ParallelReorderBufferGetTupleBuf(ctx->reorder, tuplelenOld, worker, false);
+            if (!isInplaceUpdate) {
+                DecodeXLogTuple(dataOld, tuplelenOld, change->data.tp.oldtuple, false);
+            } else if ((xlrec->flags & XLOG_UHEAP_CONTAINS_OLD_HEADER) != 0) {
+                int undoXorDeltaSize = *(int *)dataOld;
+                dataOld += sizeof(int) + undoXorDeltaSize;
+                tuplelenOld -= sizeof(int) + undoXorDeltaSize;
+                DecodeXLogTuple(dataOld, tuplelenOld, change->data.tp.oldtuple, false);
+            } else {
+                ereport(LOG, (errmodule(MOD_LOGICAL_DECODE),
+                    errmsg("current tuple is not fully logged, don't decode it")));
+                return;
+            }
 ```
 
 ---
@@ -1766,99 +1860,101 @@ SELECT * FROM gs_get_parallel_decode_status('my_slot');
 | 文件 | 行数 | 作用 |
 |---|---|---|
 | `src/gausskernel/storage/replication/logical/parallel_decode.cpp` | 1057 | 主框架:`ParallelDecodeChange` 分发 |
-| `src/gausskernel/storage/replication/logical/parallel_decode_worker.cpp` | 1347 | worker 创建 + 线程入口 |
-| `src/gausskernel/storage/replication/logical/parallel_reorderbuffer.cpp` | 1846 | reorder buffer 并行版本 |
-| `src/gausskernel/storage/replication/logical/logical_queue.cpp` | 150+ | 无锁 MPSC 队列 |
-| `src/gausskernel/storage/replication/logical/logical_parse.cpp` | 1374 | reader 解析所有 rmgr |
-| `src/include/replication/parallel_decode.h` | 68 | 主 API |
+| `src/gausskernel/storage/replication/logical/parallel_decode_worker.cpp` | 1343 | worker 创建 + 线程入口 |
+| `src/gausskernel/storage/replication/logical/parallel_reorderbuffer.cpp` | 1834 | reorder buffer 并行版本 |
+| `src/gausskernel/storage/replication/logical/logical_queue.cpp` | 158 | 无锁 MPSC 队列 |
+| `src/gausskernel/storage/replication/logical/logical_parse.cpp` | 1371 | reader 解析所有 rmgr |
+| `src/gausskernel/storage/replication/logical/logical.cpp` | 364+ | 控制器(`LogicalDispatcher`) |
+| `src/gausskernel/storage/replication/walsender.cpp` | 7377 | walsender 主循环 + 协议 |
+| `src/include/replication/parallel_decode.h` | 75 | 主 API |
 | `src/include/replication/parallel_reorderbuffer.h` | 401 | 数据结构 |
 | `src/include/replication/parallel_decode_worker.h` | 61 | worker API |
-| `src/include/replication/logical_queue.h` | 61 | 队列 API |
-| `src/include/replication/logical.h` | 360+ | 控制器(`LogicalDispatcher`) |
+| `src/include/replication/logical_queue.h` | 60 | 队列 API |
+| `src/include/replication/logical.h` | 364 | 控制器(`LogicalDispatcher`) |
 
 ### 14.2 关键函数速查表
 
 | 函数 | 文件:行号 | 作用 |
 |---|---|---|
-| `ParallelDecodeChange` | parallel_decode.cpp:901 | worker 端 change → logicalLog 主分发 |
-| `ParallelDecodeCommitOrAbort` | parallel_decode.cpp:848 | 产出 COMMIT/ABORT logicalLog |
-| `ParallelDecodeAssignment` | parallel_decode.cpp:878 | 产出 ASSIGNMENT logicalLog |
-| `getIUDLogicalLog` | parallel_decode.cpp:762 | IUD → logicalLog(按 decode_style) |
-| `GetLogicalLog` | parallel_decode.cpp:623 | 从池取 logicalLog |
-| `FreeLogicalLog` | parallel_decode.cpp:685 | 归还到池 |
-| `GetLocalSnapshot` | parallel_decode.cpp:734 | 从 change 取 snapshotcsn |
-| `GetParallelDecodeStatus` | parallel_decode.cpp:969 | gs_get_parallel_decode_status 后端 |
-| `LogicalReadRecordMain` | parallel_decode_worker.cpp:1250 | reader 主循环 |
-| `LogicalReadWorkerMain` | parallel_decode_worker.cpp:1202 | reader 线程入口 |
-| `ParallelDecodeWorkerMain` | parallel_decode_worker.cpp:1074 | worker 线程入口 |
-| `CreateLogicalDecodeWorker` | parallel_decode_worker.cpp:1179 | 创建 worker |
-| `CreateLogicalReadWorker` | parallel_decode_worker.cpp:307 | 创建 reader |
-| `StartLogicalLogWorkers` | parallel_decode_worker.cpp:994 | 启动整个并行解码 |
-| `StartLogicalDecodeWorkers` | parallel_decode_worker.cpp:265 | 启动 N 个 worker |
-| `ParseParallelDecodeNum` | parallel_decode_worker.cpp:873 | 解析 `parallel_decode_num` 选项 |
-| `GetDecodeParallelism` | parallel_decode_worker.cpp:402 | 取并行度 |
-| `GetParallelQueueSize` | parallel_decode_worker.cpp:407 | 取队列容量 |
-| `ParallelReorderBufferAllocate` | parallel_reorderbuffer.cpp:1774 | 分配 RB |
-| `ParallelReorderBufferGetTXN` | parallel_reorderbuffer.cpp:270 | 取/分配 TXN(带 slab) |
-| `ParallelReorderBufferGetTupleBuf` | parallel_reorderbuffer.cpp:214 | 取 tupleBuf(带 slab) |
-| `ParallelReorderBufferQueueChange` | parallel_reorderbuffer.cpp:103 | 把 logicalLog 入 RB |
-| `ParallelReorderBufferCommit` | parallel_reorderbuffer.cpp:1625 | 按 LSN 输出 TXN |
-| `ParallelReorderBufferCleanupTXN` | parallel_reorderbuffer.cpp:786 | 清理 TXN(含 subxact) |
-| `ParallelReorderBufferChildAssignment` | parallel_reorderbuffer.cpp:1840 | 处理 subxact 关联 |
-| `ParallelReorderBufferSerializeTXN` | parallel_reorderbuffer.cpp:867 | spill TXN 到磁盘 |
-| `ParallelReorderBufferRestoreChanges` | parallel_reorderbuffer.cpp:1001 | 从磁盘恢复 |
-| `ParallelReorderBufferForget` | parallel_reorderbuffer.cpp:1416 | 丢弃 TXN |
-| `ParallelOutputBegin` | parallel_reorderbuffer.cpp:1498 | 输出 BEGIN |
-| `ParallelOutputCommit` | parallel_reorderbuffer.cpp:1565 | 输出 COMMIT |
-| `ParallelReorderBufferIterTXNInit` | parallel_reorderbuffer.cpp:1212 | 初始化迭代器(binaryheap) |
-| `ParallelReorderBufferIterTXNNext` | parallel_reorderbuffer.cpp:1314 | 按 LSN 全序取下一个 change |
-| `ToastTupleReplace` | parallel_reorderbuffer.cpp:639 | TOAST 还原 |
-| `ParallelReorderBufferUpdateMemory` | parallel_reorderbuffer.cpp:89 | 更新 RB 内存统计 |
-| `LogicalQueueCreate` | logical_queue.cpp:44 | 创建无锁队列 |
-| `LogicalQueuePut` | logical_queue.cpp:72 | 推入 |
-| `LogicalQueueTop` | logical_queue.cpp:114 | 取出(不消费) |
-| `LogicalQueuePop` | logical_queue.cpp:140 | 消费 |
-| `PutChangeQueue` | logical_parse.cpp:75 | reader 轮询入队 |
-| `ParseCommitXlog` | logical_parse.cpp:304 | 解析 XLOG_XACT_COMMIT |
-| `ParseAbortXlog` | logical_parse.cpp:343 | 解析 XLOG_XACT_ABORT |
-| `ParseInsertXlog` | logical_parse.cpp:536 | 解析 XLOG_HEAP_INSERT |
-| `ParseUpdateXlog` | logical_parse.cpp:654 | 解析 XLOG_HEAP_UPDATE |
-| `ParseDeleteXlog` | logical_parse.cpp:831 | 解析 XLOG_HEAP_DELETE |
-| `ParseNewCid` | logical_parse.cpp:469 | 解析 XLOG_HEAP2_NEW_CID |
-| `ParseAssignmentLog` | logical_parse.cpp:1265 | 解析 XLOG_XACT_ASSIGNMENT |
-| `ParseXactOp` | logical_parse.cpp:1287 | 解析所有 RM_XACT_ID |
-| `ParseHeapOp` | logical_parse.cpp:402 | 解析所有 RM_HEAP_ID |
-| `ParseHeap3Op` | logical_parse.cpp:477 | 解析所有 RM_HEAP3_ID |
-| `ParseUInsert` | logical_parse.cpp:599 | 解析 XLOG_UHEAP_INSERT |
-| `ParseUUpdate` | logical_parse.cpp:745 | 解析 XLOG_UHEAP_UPDATE |
-| `ParseUDelete` | logical_parse.cpp:895 | 解析 XLOG_UHEAP_DELETE |
-| `ParseRunningXactsXlog` | logical_parse.cpp:1154 | 解析 XLOG_RUNNING_XACTS |
-| `ParseProcessRecord` | logical_parse.cpp:1224 | reader 主分发 |
-| `ParallelStartupDecodingContext` | logical.cpp:253 | 并行版 StartupDecodingContext |
-| `ParallelCreateDecodingContext` | logical.cpp:568 | 创建并行解码 ctx |
-| `logical_read_xlog_page` | walsender.cpp:1273 | WAL 读取回调 |
-| `XLogSendParallelLogical` | walsender.cpp:5199 | walsender 并行版主循环 |
-| `XLogSendLogical` | walsender.cpp:5278 | walsender 单线程版主循环 |
-| `LogicalLogHandle` | walsender.cpp:5097 | 按 logicalLog.type 分发 |
-| `LogicalLogHandleAbortOrCommit` | walsender.cpp:5046 | COMMIT/ABORT 处理 |
-| `StartParallelLogicalReplication` | walsender.cpp:1638 | 并行解码入口 |
-| `WalSndWriteDataHelper` | walsender.cpp:1920 | 写网络发送 |
-| `WalSndPrepareWriteHelper` | walsender.cpp:1944 | 准备发送 |
+| `ParallelDecodeChange` | `src/gausskernel/storage/replication/logical/parallel_decode.cpp:901` | worker 端 change → logicalLog 主分发 |
+| `ParallelDecodeCommitOrAbort` | `src/gausskernel/storage/replication/logical/parallel_decode.cpp:848` | 产出 COMMIT/ABORT logicalLog |
+| `ParallelDecodeAssignment` | `src/gausskernel/storage/replication/logical/parallel_decode.cpp:878` | 产出 ASSIGNMENT logicalLog |
+| `getIUDLogicalLog` | `src/gausskernel/storage/replication/logical/parallel_decode.cpp:762` | IUD → logicalLog(按 decode_style) |
+| `GetLogicalLog` | `src/gausskernel/storage/replication/logical/parallel_decode.cpp:623` | 从池取 logicalLog |
+| `FreeLogicalLog` | `src/gausskernel/storage/replication/logical/parallel_decode.cpp:685` | 归还到池 |
+| `GetLocalSnapshot` | `src/gausskernel/storage/replication/logical/parallel_decode.cpp:734` | 从 change 取 snapshotcsn |
+| `GetParallelDecodeStatus` | `src/gausskernel/storage/replication/logical/parallel_decode.cpp:969` | gs_get_parallel_decode_status 后端 |
+| `LogicalReadRecordMain` | `src/gausskernel/storage/replication/logical/parallel_decode_worker.cpp:1246` | reader 主循环 |
+| `LogicalReadWorkerMain` | `src/gausskernel/storage/replication/logical/parallel_decode_worker.cpp:1198` | reader 线程入口 |
+| `ParallelDecodeWorkerMain` | `src/gausskernel/storage/replication/logical/parallel_decode_worker.cpp:1074` | worker 线程入口 |
+| `CreateLogicalDecodeWorker` | `src/gausskernel/storage/replication/logical/parallel_decode_worker.cpp:1175` | 创建 worker |
+| `CreateLogicalReadWorker` | `src/gausskernel/storage/replication/logical/parallel_decode_worker.cpp:307` | 创建 reader |
+| `StartLogicalLogWorkers` | `src/gausskernel/storage/replication/logical/parallel_decode_worker.cpp:994` | 启动整个并行解码 |
+| `StartLogicalDecodeWorkers` | `src/gausskernel/storage/replication/logical/parallel_decode_worker.cpp:265` | 启动 N 个 worker |
+| `ParseParallelDecodeNum` | `src/gausskernel/storage/replication/logical/parallel_decode_worker.cpp:873` | 解析 `parallel_decode_num` 选项 |
+| `GetDecodeParallelism` | `src/gausskernel/storage/replication/logical/parallel_decode_worker.cpp:402` | 取并行度 |
+| `GetParallelQueueSize` | `src/gausskernel/storage/replication/logical/parallel_decode_worker.cpp:407` | 取队列容量 |
+| `ParallelReorderBufferAllocate` | `src/gausskernel/storage/replication/logical/parallel_reorderbuffer.cpp:1762` | 分配 RB |
+| `ParallelReorderBufferGetTXN` | `src/gausskernel/storage/replication/logical/parallel_reorderbuffer.cpp:270` | 取/分配 TXN(带 slab) |
+| `ParallelReorderBufferGetTupleBuf` | `src/gausskernel/storage/replication/logical/parallel_reorderbuffer.cpp:214` | 取 tupleBuf(带 slab) |
+| `ParallelReorderBufferQueueChange` | `src/gausskernel/storage/replication/logical/parallel_reorderbuffer.cpp:103` | 把 logicalLog 入 RB |
+| `ParallelReorderBufferCommit` | `src/gausskernel/storage/replication/logical/parallel_reorderbuffer.cpp:1613` | 按 LSN 输出 TXN |
+| `ParallelReorderBufferCleanupTXN` | `src/gausskernel/storage/replication/logical/parallel_reorderbuffer.cpp:786` | 清理 TXN(含 subxact) |
+| `ParallelReorderBufferChildAssignment` | `src/gausskernel/storage/replication/logical/parallel_reorderbuffer.cpp:1828` | 处理 subxact 关联 |
+| `ParallelReorderBufferSerializeTXN` | `src/gausskernel/storage/replication/logical/parallel_reorderbuffer.cpp:867` | spill TXN 到磁盘 |
+| `ParallelReorderBufferRestoreChanges` | `src/gausskernel/storage/replication/logical/parallel_reorderbuffer.cpp:1001` | 从磁盘恢复 |
+| `ParallelReorderBufferForget` | `src/gausskernel/storage/replication/logical/parallel_reorderbuffer.cpp:1416` | 丢弃 TXN |
+| `ParallelOutputBegin` | `src/gausskernel/storage/replication/logical/parallel_reorderbuffer.cpp:1498` | 输出 BEGIN |
+| `ParallelOutputCommit` | `src/gausskernel/storage/replication/logical/parallel_reorderbuffer.cpp:1553` | 输出 COMMIT |
+| `ParallelReorderBufferIterTXNInit` | `src/gausskernel/storage/replication/logical/parallel_reorderbuffer.cpp:1212` | 初始化迭代器(binaryheap) |
+| `ParallelReorderBufferIterTXNNext` | `src/gausskernel/storage/replication/logical/parallel_reorderbuffer.cpp:1314` | 按 LSN 全序取下一个 change |
+| `ToastTupleReplace` | `src/gausskernel/storage/replication/logical/parallel_reorderbuffer.cpp:639` | TOAST 还原 |
+| `ParallelReorderBufferUpdateMemory` | `src/gausskernel/storage/replication/logical/parallel_reorderbuffer.cpp:89` | 更新 RB 内存统计 |
+| `LogicalQueueCreate` | `src/gausskernel/storage/replication/logical/logical_queue.cpp:44` | 创建无锁队列 |
+| `LogicalQueuePut` | `src/gausskernel/storage/replication/logical/logical_queue.cpp:72` | 推入 |
+| `LogicalQueueTop` | `src/gausskernel/storage/replication/logical/logical_queue.cpp:114` | 取出(不消费) |
+| `LogicalQueuePop` | `src/gausskernel/storage/replication/logical/logical_queue.cpp:140` | 消费 |
+| `PutChangeQueue` | `src/gausskernel/storage/replication/logical/logical_parse.cpp:75` | reader 轮询入队 |
+| `ParseCommitXlog` | `src/gausskernel/storage/replication/logical/logical_parse.cpp:304` | 解析 XLOG_XACT_COMMIT |
+| `ParseAbortXlog` | `src/gausskernel/storage/replication/logical/logical_parse.cpp:343` | 解析 XLOG_XACT_ABORT |
+| `ParseInsertXlog` | `src/gausskernel/storage/replication/logical/logical_parse.cpp:533` | 解析 XLOG_HEAP_INSERT |
+| `ParseUpdateXlog` | `src/gausskernel/storage/replication/logical/logical_parse.cpp:651` | 解析 XLOG_HEAP_UPDATE |
+| `ParseDeleteXlog` | `src/gausskernel/storage/replication/logical/logical_parse.cpp:828` | 解析 XLOG_HEAP_DELETE |
+| `ParseNewCid` | `src/gausskernel/storage/replication/logical/logical_parse.cpp:467` | 解析 XLOG_HEAP2_NEW_CID |
+| `ParseAssignmentLog` | `src/gausskernel/storage/replication/logical/logical_parse.cpp:1249` | 解析 XLOG_XACT_ASSIGNMENT |
+| `ParseXactOp` | `src/gausskernel/storage/replication/logical/logical_parse.cpp:1272` | 解析所有 RM_XACT_ID |
+| `ParseHeapOp` | `src/gausskernel/storage/replication/logical/logical_parse.cpp:405` | 解析所有 RM_HEAP_ID |
+| `ParseHeap3Op` | `src/gausskernel/storage/replication/logical/logical_parse.cpp:477` | 解析所有 RM_HEAP3_ID |
+| `ParseUInsert` | `src/gausskernel/storage/replication/logical/logical_parse.cpp:596` | 解析 XLOG_UHEAP_INSERT |
+| `ParseUUpdate` | `src/gausskernel/storage/replication/logical/logical_parse.cpp:742` | 解析 XLOG_UHEAP_UPDATE |
+| `ParseUDelete` | `src/gausskernel/storage/replication/logical/logical_parse.cpp:892` | 解析 XLOG_UHEAP_DELETE |
+| `ParseRunningXactsXlog` | `src/gausskernel/storage/replication/logical/logical_parse.cpp:1173` | 解析 XLOG_RUNNING_XACTS |
+| `ParseProcessRecord` | `src/gausskernel/storage/replication/logical/logical_parse.cpp:1202` | reader 主分发 |
+| `ParallelStartupDecodingContext` | `src/gausskernel/storage/replication/logical/logical.cpp:244` | 并行版 StartupDecodingContext |
+| `ParallelCreateDecodingContext` | `src/gausskernel/storage/replication/logical/logical.cpp:556` | 创建并行解码 ctx |
+| `logical_read_xlog_page` | `src/gausskernel/storage/replication/walsender.cpp:1239` | WAL 读取回调 |
+| `XLogSendParallelLogical` | `src/gausskernel/storage/replication/walsender.cpp:5014` | walsender 并行版主循环 |
+| `XLogSendLogical` | `src/gausskernel/storage/replication/walsender.cpp:5093` | walsender 单线程版主循环 |
+| `LogicalLogHandle` | `src/gausskernel/storage/replication/walsender.cpp:4912` | 按 logicalLog.type 分发 |
+| `LogicalLogHandleAbortOrCommit` | `src/gausskernel/storage/replication/walsender.cpp:4861` | COMMIT/ABORT 处理 |
+| `StartParallelLogicalReplication` | `src/gausskernel/storage/replication/walsender.cpp:1603` | 并行解码入口 |
+| `WalSndWriteDataHelper` | `src/gausskernel/storage/replication/walsender.cpp:1885` | 写网络发送 |
+| `WalSndPrepareWriteHelper` | `src/gausskernel/storage/replication/walsender.cpp:1856` | 准备发送 |
 
 ### 14.3 关键常量
 
 | 常量 | 值 | 出处 |
 |---|---|---|
-| `max_decode_cache_num` | 100000 | parallel_reorderbuffer.cpp |
-| `g_max_cached_txns` | 512 | parallel_reorderbuffer.cpp |
-| `g_batch_unit_length` | 1MB | parallel_reorderbuffer.cpp |
-| `DEFAULT_PARALLEL_QUEUE_SIZE` | 128 | logical_queue.h |
-| `MAX_PARALLEL_QUEUE_SIZE` | 1024 | logical_queue.h |
-| `MIN_PARALLEL_QUEUE_SIZE` | 2 | logical_queue.h |
-| `slotNum`(全局 dispatcher 数) | 20 | parallel_decode.cpp |
-| `PARALLEL_DECODE_VERSION_NUM` | 92092 | logical.h |
-| `queueWaitTime` | 100us | logical_queue.cpp |
-| `gMaxCnt`(spin 次数) | 10 | logical_queue.cpp |
+| `max_decode_cache_num` | 100000 | `src/include/replication/parallel_reorderbuffer.h:400` |
+| `g_max_cached_txns` | 512 | `src/gausskernel/storage/replication/logical/parallel_reorderbuffer.cpp:84` |
+| `g_batch_unit_length` | 1MB | `src/gausskernel/storage/replication/logical/parallel_reorderbuffer.cpp:81` |
+| `DEFAULT_PARALLEL_QUEUE_SIZE` | 128 | `src/include/replication/logical_queue.h:32` |
+| `MAX_PARALLEL_QUEUE_SIZE` | 1024 | `src/include/replication/logical_queue.h:33` |
+| `MIN_PARALLEL_QUEUE_SIZE` | 2 | `src/include/replication/logical_queue.h:34` |
+| `slotNum`(全局 dispatcher 数) | 20 | `src/gausskernel/storage/replication/logical/logical.cpp:69` |
+| `PARALLEL_DECODE_VERSION_NUM` | 92092 | `src/include/miscadmin.h:85` |
+| `queueWaitTime` | 100us | `src/gausskernel/storage/replication/logical/logical_queue.cpp:42` |
+| `gMaxCnt`(spin 次数) | 10 | `src/gausskernel/storage/replication/logical/logical_queue.cpp:40` |
 
 ### 14.4 关键数据结构 size(估算)
 

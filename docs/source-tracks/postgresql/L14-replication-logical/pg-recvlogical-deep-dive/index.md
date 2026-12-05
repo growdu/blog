@@ -1166,7 +1166,7 @@ COMMIT PREPARED 'test', txid 694
 | 槽的确认位置推进 | `src/backend/replication/logical/logical.c:1902-1983` | `LogicalConfirmReceivedLocation()` |
 | restart_lsn 候选机制 | `src/backend/replication/logical/logical.c:1825-1896` | `LogicalIncreaseRestartDecodingForSlot()` |
 | 输出插件 API | `src/include/replication/output_plugin.h:216-243` | `OutputPluginCallbacks` |
-| 解码上下文结构 | `src/include/replication/logical.h:33-176` | `LogicalDecodingContext` |
+| 解码上下文结构 | `src/include/replication/logical.h:33-115` | `LogicalDecodingContext` |
 | 逻辑复制协议消息码 | `src/include/replication/logicalproto.h:59-77` | `LOGICAL_REP_MSG_*` |
 | 协议编码 | `src/backend/replication/logical/proto.c` | `logicalrep_write_*` |
 | pgoutput 插件 | `src/backend/replication/pgoutput/pgoutput.c` | 逐条消息写出的二进制协议 |

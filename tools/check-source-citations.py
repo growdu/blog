@@ -27,6 +27,13 @@
 
 默认只查 ``docs/source-tracks/redis``。加 ``--docs`` 可以查别的赛道。
 
+``--source`` 可以给多次 —— 一组文章里混着引用不同源码树的情况时用：
+
+    python3 tools/check-source-citations.py \
+        --source /work/ai/cwork/postgres \
+        --source /work/ai/cwork/openGauss-server \
+        --docs docs/source-tracks/postgresql
+
 退出码：``0`` = 全部对得上；``1`` = 有失效引用；``2`` = 用法或环境错。
 
 **它读不懂「引用了哪个文件」时怎么办**
@@ -48,7 +55,10 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 #: 源码树的根下有哪些子目录可以引用。
 #: ``auto`` 是 nginx 的构建脚本目录（``auto/modules``、``auto/options`` …），
 #: 2026-12-04 为 nginx 赛道加进来 —— 它同样是**源码**，行号同样要能当场核对。
-SRC_TREES = r"(?:src|deps|modules|scripts|tests|tools|utils|auto)"
+#: ``doc`` 排在最前：``doc/src/sgml/xxx.sgml`` 这种路径要整体匹配，
+#: 否则正则会从中间的 ``src/`` 截断成 ``src/sgml/xxx.sgml``——
+#: 那个路径在源码树里不存在（文档在 ``doc/`` 下），于是误报「文件不存在」。
+SRC_TREES = r"(?:doc|src|deps|modules|scripts|tests|tools|utils|auto)"
 
 #: 散文里的行内引用：``src/dict.c:160``、``src/dict.c:160-180``、
 #: ``src/Makefile:82``，也允许带 ``deps/`` 前缀。
@@ -80,18 +90,38 @@ def _read_source(path: Path) -> list[str] | None:
 
 
 class Checker:
-    def __init__(self, source_root: Path, docs_root: Path):
-        self.source_root = source_root
+    def __init__(self, source_roots: list[Path], docs_root: Path):
+        self.source_roots = source_roots
         self.docs_root = docs_root
-        self._cache: dict[str, list[str] | None] = {}
+        self._cache: dict[str, list[tuple[Path, list[str]]]] = {}
         self._repo_paths: set[str] = set()
         self.problems: list[tuple[Path, int, str]] = []
 
     # -- 源码侧 -----------------------------------------------------------
-    def source_lines(self, rel: str) -> list[str] | None:
+    def source_candidates(self, rel: str) -> list[tuple[Path, list[str]]]:
+        """这个路径在**哪些**源码树里存在？返回 [(根目录, 文件内容)]。
+
+        赛道里有一篇文章（openGauss 并行解码）引的是 openGauss 的源码树，
+        路径是 ``src/gausskernel/...``；同一目录下还有引 PostgreSQL 源码的。
+        所以「源码树」是**一组**根目录，不是一个。
+
+        而且有些文件**两棵树都有**（``src/include/c.h``、``src/include/replication/logical.h``），
+        内容却不同 —— 所以「这个引用对不对」要问的是：
+        **在至少一棵树上对不对**。
+        """
         if rel not in self._cache:
-            self._cache[rel] = _read_source(self.source_root / rel)
+            found: list[tuple[Path, list[str]]] = []
+            for root in self.source_roots:
+                lines = _read_source(root / rel)
+                if lines is not None:
+                    found.append((root, lines))
+            self._cache[rel] = found
         return self._cache[rel]
+
+    def source_lines(self, rel: str) -> list[str] | None:
+        """第一棵含有该文件的树的内容（老接口，保留给只关心「文件在不在」的调用方）。"""
+        candidates = self.source_candidates(rel)
+        return candidates[0][1] if candidates else None
 
     def is_repo_path(self, rel: str) -> bool:
         """这个路径指的是**本仓库**的文件（不是源码树里的）？
@@ -110,30 +140,36 @@ class Checker:
                     start: int, end: int, what: str) -> bool:
         if self.is_repo_path(rel):
             return True
-        lines = self.source_lines(rel)
-        if lines is None:
+        candidates = self.source_candidates(rel)
+        if not candidates:
             self.problems.append(
                 (doc, line_no, "源码文件不存在：{}（{}）".format(rel, what)))
             return False
-        if start < 1 or start > len(lines):
+        # 有多棵源码树时：**在至少一棵树上行号在范围内**就算过。
+        oob = []
+        for root, lines in candidates:
+            if start < 1 or start > len(lines):
+                oob.append((root, len(lines)))
+                continue
+            if end is not None:
+                if end < start:
+                    oob.append((root, len(lines)))
+                    continue
+                if end > len(lines):
+                    oob.append((root, len(lines)))
+                    continue
+            return True
+        root, total = oob[0]
+        if end is not None and end < start:
             self.problems.append(
-                (doc, line_no,
-                 "行号越界：{}:{}（文件只有 {} 行）—— {}".format(
-                     rel, start, len(lines), what)))
+                (doc, line_no, "行号区间反了：{}:{}-{} —— {}".format(
+                    rel, start, end, what)))
             return False
-        if end is not None:
-            if end < start:
-                self.problems.append(
-                    (doc, line_no,
-                     "行号区间反了：{}:{}-{} —— {}".format(rel, start, end, what)))
-                return False
-            if end > len(lines):
-                self.problems.append(
-                    (doc, line_no,
-                     "行号越界：{}:{}-{}（文件只有 {} 行）—— {}".format(
-                         rel, start, end, len(lines), what)))
-                return False
-        return True
+        self.problems.append(
+            (doc, line_no,
+             "行号越界：{}:{}（文件只有 {} 行）—— {}".format(
+                 rel, start, total, what)))
+        return False
 
     # -- 文档侧 -----------------------------------------------------------
     def check_doc(self, doc: Path) -> None:
@@ -178,58 +214,78 @@ class Checker:
     def _check_block(self, doc: Path, block_start: int,
                      anchor: tuple[str, int, int | None],
                      block: list[tuple[int, str]]) -> None:
-        """代码块的内容要和锚注释指向的源码逐字一致（忽略缩进）。"""
+        """代码块的内容要和锚注释指向的源码逐字一致（忽略缩进）。
+
+        有多棵源码树时，**在任意一棵树上逐字对得上**就算过 ——
+        同一路径在两棵树里内容不同，文章引的是哪棵就核对哪棵。
+        """
         rel, start, end = anchor
-        lines = self.source_lines(rel)
-        if lines is None:
+        candidates = self.source_candidates(rel)
+        if not candidates:
             self.problems.append(
                 (doc, block_start, "源码文件不存在：{}（代码块锚注释）".format(rel)))
-            return
-        stop = end if end is not None else start + len(block) - 1
-        if start < 1 or stop > len(lines):
-            self.problems.append(
-                (doc, block_start,
-                 "行号越界：{}:{}-{}（文件只有 {} 行）".format(
-                     rel, start, stop, len(lines))))
             return
 
         # 去掉代码块里的锚注释行本身，以及空行
         code = [(no, txt) for no, txt in block if not ANCHOR.match(txt)]
         code = [(no, txt) for no, txt in code if txt.strip()]
-        expected = lines[start - 1:stop]
-        # 期望区间里的空行跳过
-        expected = [t for t in expected if t.strip()]
 
-        if len(code) != len(expected):
+        best_mismatch: tuple[int, str, str] | None = None
+        best_total = 0
+        stop = end if end is not None else start + len(block) - 1
+        for root, lines in candidates:
+            if start < 1 or stop > len(lines):
+                continue
+            expected = lines[start - 1:stop]
+            # 期望区间里的空行跳过
+            expected = [t for t in expected if t.strip()]
+            if len(code) != len(expected):
+                best_mismatch = None
+                best_total = len(expected)
+                continue
+            mismatch = None
+            for (no, txt), want in zip(code, expected):
+                if _norm(txt) != _norm(want):
+                    mismatch = (no, txt.strip()[:100], want.strip()[:100])
+                    break
+            if mismatch is None:
+                return  # 逐字对上了 —— 过
+            if best_mismatch is None:
+                best_mismatch = mismatch
+        # 一棵树都没对上
+        if best_mismatch is not None:
+            no, txt, want = best_mismatch
             self.problems.append(
-                (doc, block_start,
-                 "代码块与源码行数对不上：{}:{} 抄了 {} 行，源码那 {} 行有 {} 行非空".format(
-                     rel, start, len(code), start, stop, len(expected))))
+                (doc, no,
+                 "代码块与源码不一致：{}:{}\n      文章：{}\n      源码：{}".format(
+                     rel, start, txt, want)))
             return
-
-        for (no, txt), want in zip(code, expected):
-            if _norm(txt) != _norm(want):
-                self.problems.append(
-                    (doc, no,
-                     "代码块与源码不一致：{}:{}\n      文章：{}\n      源码：{}".format(
-                         rel, start, txt.strip()[:100], want.strip()[:100])))
+        self.problems.append(
+            (doc, block_start,
+             "代码块与源码行数对不上：{}:{} 抄了 {} 行，源码那 {} 行有 {} 行非空".format(
+                 rel, start, len(code), start, stop, best_total)))
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="核对文章里的源码引用")
-    parser.add_argument("--source", default="/work/ai/cwork/redis",
-                        help="源码树根目录")
+    parser.add_argument("--source", action="append", default=None,
+                        metavar="DIR",
+                        help="源码树根目录；可以给多次（一篇文章引不同源码树时用）")
     parser.add_argument("--docs", default="docs/source-tracks/redis",
                         help="要检查的文章目录（相对仓库根）")
     parser.add_argument("--quiet", action="store_true",
                         help="只报结果，不逐条打印通过的引用")
     args = parser.parse_args()
 
-    source_root = Path(args.source)
-    if not source_root.is_dir():
-        print("源码树不存在：{}".format(source_root), file=sys.stderr)
-        return 2
+    sources = args.source or ["/work/ai/cwork/redis"]
+    source_roots: list[Path] = []
+    for one in sources:
+        root = Path(one)
+        if not root.is_dir():
+            print("源码树不存在：{}".format(root), file=sys.stderr)
+            return 2
+        source_roots.append(root)
 
     docs_root = Path(args.docs)
     if not docs_root.is_absolute():
@@ -243,7 +299,7 @@ def main() -> int:
         print("文章目录里没有文章：{}".format(docs_root), file=sys.stderr)
         return 2
 
-    checker = Checker(source_root, docs_root)
+    checker = Checker(source_roots, docs_root)
     for doc in docs:
         checker.check_doc(doc)
 

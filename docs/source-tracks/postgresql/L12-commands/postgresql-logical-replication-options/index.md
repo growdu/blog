@@ -21,7 +21,7 @@ description: "CREATE SUBSCRIPTION 那一长串 WITH (...) 参数，每个都对�
 
 `pg_subscription` 是订阅的"身份证"，每个订阅对应一行。所有 `WITH (...)` 参数都映射到这表的列：
 
-源码 `src/include/catalog/pg_subscription.h:42`：
+源码 `src/include/catalog/pg_subscription.h:43`：
 
 ```c
 CATALOG(pg_subscription, 6100, SubscriptionRelationId) BKI_SHARED_RELATION
@@ -52,10 +52,10 @@ CATALOG(pg_subscription, 6100, SubscriptionRelationId) BKI_SHARED_RELATION
 }
 ```
 
-对应的内存结构 `Subscription`：
+对应的内存结构 `Subscription` 定义在 `src/include/catalog/pg_subscription.h:109`，其中 `disableonerr` 在 `src/include/catalog/pg_subscription.h:125`、`runasowner` 在 `src/include/catalog/pg_subscription.h:129`：
 
 ```c
-/* src/include/catalog/pg_subscription.h:108 */
+/* src/include/catalog/pg_subscription.h:109 */
 typedef struct Subscription {
     Oid       oid;
     Oid       dbid;
@@ -85,7 +85,7 @@ typedef struct Subscription {
   CREATE SUBSCRIPTION foo WITH (run_as_owner=true, disable_on_error=false)
         │
         ▼
-  src/backend/commands/subscriptioncmds.c:275
+  src/backend/commands/subscriptioncmds.c:281
         │
         ├─ opts->disableonerr = true
         └─ opts->runasowner = true
@@ -98,8 +98,8 @@ typedef struct Subscription {
   apply worker 启动时通过 syscache 读到 MySubscription
         │
         ▼
-  worker.c:2427  run_as_owner = MySubscription->runasowner
-  worker.c:4523  if (MySubscription->disableonerr) DisableSubscriptionAndExit()
+  worker.c:2444  run_as_owner = MySubscription->runasowner
+  worker.c:4560  if (MySubscription->disableonerr) DisableSubscriptionAndExit()
 ```
 
 接下来我们逐个参数深入。
@@ -112,7 +112,7 @@ typedef struct Subscription {
 
 这是**最容易被忽视**的参数，也是**最危险**的一个。
 
-PG 的默认行为（`run_as_owner = false`）：
+PG 的默认行为（`run_as_owner = false`，默认值在 `src/backend/commands/subscriptioncmds.c:162` 写死）：
 
 ```text
   订阅 owner：alice（被授予 REPLICATION、CREATE 等权限）
@@ -124,7 +124,7 @@ PG 的默认行为（`run_as_owner = false`）：
        → 完成后切回 alice
 ```
 
-源码 `src/backend/replication/logical/worker.c:2427`（apply_handle_insert）：
+源码 `src/backend/replication/logical/worker.c:2444`（`apply_handle_insert`，函数定义在 `src/backend/replication/logical/worker.c:2405`）：
 
 ```c
 run_as_owner = MySubscription->runasowner;
@@ -136,6 +136,8 @@ if (!run_as_owner)
 if (!run_as_owner)
     RestoreUserContext(&ucxt);
 ```
+
+切换身份的那一行是 `src/backend/replication/logical/worker.c:2446`，切回来的是 `src/backend/replication/logical/worker.c:2483`——两者严格配对，中间整段 INSERT/UPDATE/DELETE 都在目标表 owner 的身份下执行。
 
 `SwitchToUntrustedUser` 实际就是 `SET ROLE table_owner`。意思是：
 
@@ -153,9 +155,11 @@ if (!run_as_owner)
 
 源码里的逻辑：`if (!run_as_owner) SwitchToUntrustedUser(...)`——`run_as_owner` 为真就**跳过这步**。
 
+参数本身在 `src/backend/commands/subscriptioncmds.c:299` 从 `WITH (...)` 里解析出来，最后落到 `pg_subscription.subrunasowner`（写入点在 `src/backend/commands/subscriptioncmds.c:697`）。
+
 ### 2.3 安全影响：差异巨大
 
-官方文档 `doc/src/sgml/logical-replication.sgml:2320` 的话（原文）：
+官方文档 `doc/src/sgml/logical-replication.sgml`（Security 一节，第 2329 行起）的话（原文）：
 
 > If the subscription has been configured with `run_as_owner = true`, then no user switching will occur. Instead, all operations will be performed with the permissions of the subscription owner. ... However, this also means that any user who owns a table into which replication is happening can execute arbitrary code with the privileges of the subscription owner. For example, they could do this by simply attaching a trigger to one of the tables which they own.
 
@@ -218,7 +222,7 @@ ALTER SUBSCRIPTION sub ENABLE;
 
 ### 3.1 默认行为：错了继续跑
 
-`disable_on_error = false`（默认）意味着 apply worker 抛错后：
+`disable_on_error = false`（默认值写死在 `src/backend/commands/subscriptioncmds.c:158`）意味着 apply worker 抛错后：
 
 ```text
   apply worker 在某个事务里碰到错误
@@ -232,75 +236,141 @@ ALTER SUBSCRIPTION sub ENABLE;
             从上次成功的位置重放（因为 origin 进度没前进）
 ```
 
-源码 `worker.c:4508`：
+源码 `src/backend/replication/logical/worker.c:4544`（`start_apply` 的 PG_TRY / PG_CATCH 外壳）：
 
 ```c
-PG_TRY();
-{
-    LogicalRepApplyLoop(origin_startpos);
-}
-PG_CATCH();
-{
-    /* 重置 origin 进度 */
-    replorigin_reset(0, (Datum) 0);
+// src/backend/replication/logical/worker.c:4546-4573
+	PG_TRY();
+	{
+		LogicalRepApplyLoop(origin_startpos);
+	}
+	PG_CATCH();
+	{
+		/*
+		 * Reset the origin state to prevent the advancement of origin
+		 * progress if we fail to apply. Otherwise, this will result in
+		 * transaction loss as that transaction won't be sent again by the
+		 * server.
+		 */
+		replorigin_reset(0, (Datum) 0);
 
-    if (MySubscription->disableonerr)
-        DisableSubscriptionAndExit();
-    else
-    {
-        AbortOutOfAnyTransaction();
-        pgstat_report_subscription_error(MySubscription->oid, !am_tablesync_worker());
-        PG_RE_THROW();
-    }
-}
+		if (MySubscription->disableonerr)
+			DisableSubscriptionAndExit();
+		else
+		{
+			/*
+			 * Report the worker failed while applying changes. Abort the
+			 * current transaction so that the stats message is sent in an
+			 * idle state.
+			 */
+			AbortOutOfAnyTransaction();
+			pgstat_report_subscription_error(MySubscription->oid, !am_tablesync_worker());
+
+			PG_RE_THROW();
+		}
 ```
+
+重置 origin 进度的那一行是 `src/backend/replication/logical/worker.c:4558`，判断 `disable_on_error` 的是 `src/backend/replication/logical/worker.c:4560`——默认走 `else` 分支，把错误原样抛回顶层。
 
 > ⚠️ **反复失败就会陷入"拉起-崩溃-拉起-崩溃"循环**。生产上没人希望这样。
 
 ### 3.2 disable_on_error = true：错了就停
 
-源码 `worker.c:4838` 的 `DisableSubscriptionAndExit`：
+`WITH (disable_on_error = true)` 在 `src/backend/commands/subscriptioncmds.c:281` 被解析进 `opts->disableonerr`，最终写进 `pg_subscription.subdisableonerr`。
+
+源码 `src/backend/replication/logical/worker.c:4872` 的 `DisableSubscriptionAndExit`：
 
 ```c
+// src/backend/replication/logical/worker.c:4871-4913
 void
 DisableSubscriptionAndExit(void)
 {
-    HOLD_INTERRUPTS();
-    EmitErrorReport();
-    AbortOutOfAnyTransaction();
-    FlushErrorState();
-    RESUME_INTERRUPTS();
+	/*
+	 * Emit the error message, and recover from the error state to an idle
+	 * state
+	 */
+	HOLD_INTERRUPTS();
 
-    /* 上报统计 */
-    pgstat_report_subscription_error(MyLogicalRepWorker->subid,
-                                     !am_tablesync_worker());
+	EmitErrorReport();
+	AbortOutOfAnyTransaction();
+	FlushErrorState();
 
-    /* 在新事务里更新 pg_subscription.subenabled = false */
-    StartTransactionCommand();
-    PushActiveSnapshot(GetTransactionSnapshot());
-    DisableSubscription(MySubscription->oid);  /* 改 subenabled = false */
-    PopActiveSnapshot();
-    CommitTransactionCommand();
+	RESUME_INTERRUPTS();
 
-    /* log 一条 */
-    ereport(LOG,
-            errmsg("subscription \"%s\" has been disabled because of an error",
-                   MySubscription->name));
+	/* Report the worker failed during either table synchronization or apply */
+	pgstat_report_subscription_error(MyLogicalRepWorker->subid,
+									 !am_tablesync_worker());
 
-    proc_exit(0);  /* 干净退出 */
+	/* Disable the subscription */
+	StartTransactionCommand();
+
+	/*
+	 * Updating pg_subscription might involve TOAST table access, so ensure we
+	 * have a valid snapshot.
+	 */
+	PushActiveSnapshot(GetTransactionSnapshot());
+
+	DisableSubscription(MySubscription->oid);
+	PopActiveSnapshot();
+	CommitTransactionCommand();
+
+	/* Ensure we remove no-longer-useful entry for worker's start time */
+	if (am_leader_apply_worker())
+		ApplyLauncherForgetWorkerStartTime(MyLogicalRepWorker->subid);
+
+	/* Notify the subscription has been disabled and exit */
+	ereport(LOG,
+			errmsg("subscription \"%s\" has been disabled because of an error",
+				   MySubscription->name));
+
+	proc_exit(0);
 }
 ```
 
-`DisableSubscription` 干了什么（`pg_subscription.c:200`）？
+干净退出（`proc_exit(0)`）在 `src/backend/replication/logical/worker.c:4912`；改 catalog 的那一行是 `src/backend/replication/logical/worker.c:4899`。
+
+`DisableSubscription` 干了什么（`src/backend/catalog/pg_subscription.c:200`）？
 
 ```c
-void DisableSubscription(Oid subid)
+// src/backend/catalog/pg_subscription.c:199-233
+void
+DisableSubscription(Oid subid)
 {
-    /* 更新 pg_subscription.subenabled = false */
-    /* 留着 subslotname、subconninfo 等其他字段不动 */
-    /* 不删 slot，不释放 worker，由后续 ALTER SUBSCRIPTION ... ENABLE 重新启用 */
+	Relation	rel;
+	bool		nulls[Natts_pg_subscription];
+	bool		replaces[Natts_pg_subscription];
+	Datum		values[Natts_pg_subscription];
+	HeapTuple	tup;
+
+	/* Look up the subscription in the catalog */
+	rel = table_open(SubscriptionRelationId, RowExclusiveLock);
+	tup = SearchSysCacheCopy1(SUBSCRIPTIONOID, ObjectIdGetDatum(subid));
+
+	if (!HeapTupleIsValid(tup))
+		elog(ERROR, "cache lookup failed for subscription %u", subid);
+
+	LockSharedObject(SubscriptionRelationId, subid, 0, AccessShareLock);
+
+	/* Form a new tuple. */
+	memset(values, 0, sizeof(values));
+	memset(nulls, false, sizeof(nulls));
+	memset(replaces, false, sizeof(replaces));
+
+	/* Set the subscription to disabled. */
+	values[Anum_pg_subscription_subenabled - 1] = BoolGetDatum(false);
+	replaces[Anum_pg_subscription_subenabled - 1] = true;
+
+	/* Update the catalog */
+	tup = heap_modify_tuple(tup, RelationGetDescr(rel), values, nulls,
+							replaces);
+	CatalogTupleUpdate(rel, &tup->t_self, tup);
+	heap_freetuple(tup);
+
+	table_close(rel, NoLock);
 }
 ```
+
+它只动 `subenabled` 一列——赋值在 `src/backend/catalog/pg_subscription.c:223`，其余列（`subslotname`、`subconninfo` 等）原样不动。slot 不删、worker 不释放，由后续 `ALTER SUBSCRIPTION ... ENABLE` 重新启用。
 
 ### 3.3 一图看清流程
 
@@ -371,7 +441,7 @@ ALTER SUBSCRIPTION sub ENABLE;
 
 ### 4.1 binary：数据格式
 
-源码 `pg_subscription.h:60`：`bool subbinary`，默认 `false`。
+源码 `src/include/catalog/pg_subscription.h:60`：`bool subbinary`，默认 `false`（默认值写在 `src/backend/commands/subscriptioncmds.c:152`）。
 
 ```text
   binary = false（默认）
@@ -401,14 +471,14 @@ WHERE typname IN ('point', 'interval', 'jsonb', 'uuid');
 
 ### 4.2 streaming：流式未提交事务
 
-源码 `pg_subscription.h:163`：
+源码 `src/include/catalog/pg_subscription.h:165` 起，三个常量分别是 `LOGICALREP_STREAM_OFF`（第 165 行）、`LOGICALREP_STREAM_ON`（第 171 行）、`LOGICALREP_STREAM_PARALLEL`（第 177 行）：
 ```c
 #define LOGICALREP_STREAM_OFF       'f'   /* 完全解码后再发送 */
 #define LOGICALREP_STREAM_ON        't'   /* 流式，写临时文件，COMMIT 后 apply */
 #define LOGICALREP_STREAM_PARALLEL  'p'   /* 并行 apply worker 边收边应用 */
 ```
 
-默认值：`parallel`（PG 16+）。
+默认值：`parallel`（PG 16+），见 `src/backend/commands/subscriptioncmds.c:154`。
 
 ```text
   streaming = off (f)
@@ -433,7 +503,7 @@ WHERE typname IN ('point', 'interval', 'jsonb', 'uuid');
 
 ### 4.3 two_phase：两阶段提交
 
-源码 `pg_subscription.h:62`：`char subtwophasestate`，三态：
+源码 `src/include/catalog/pg_subscription.h:66`：`char subtwophasestate`，三态（常量定义在 `src/include/catalog/pg_subscription.h:148` 起）：
 
 ```c
 #define LOGICALREP_TWOPHASE_STATE_DISABLED  'd'
@@ -459,14 +529,17 @@ WHERE typname IN ('point', 'interval', 'jsonb', 'uuid');
 
 **关键限制**：PG 必须等到 initial table sync 完成才能真正启用两阶段。在那之前 state 是 `pending`，即使你 `two_phase = true`：
 
-源码 `worker.c:84-105` 注释：
+源码注释（`src/backend/replication/logical/worker.c:63` 起的 "TWO_PHASE TRANSACTIONS" 一节）：
 
-```
+```c
+// src/backend/replication/logical/worker.c:79-82
  * To avoid this, and similar prepare confusions the subscription's two_phase
  * commit is enabled only after the initial sync is over. The two_phase option
- * starts in PENDING state and is automatically upgraded to ENABLED once all
- * tables have completed the initial sync.
+ * has been implemented as a tri-state with values DISABLED, PENDING, and
+ * ENABLED.
 ```
+
+**翻译**：为了避免这类（以及类似的）prepare 混乱，订阅的两阶段提交只有在初始同步结束之后才真正启用；`two_phase` 选项被实现成 DISABLED / PENDING / ENABLED 三个状态。
 
 ```sql
 -- 查看实际两阶段状态
@@ -479,9 +552,11 @@ FROM pg_subscription;
 --   e = enabled（已启用）
 ```
 
+真正把状态从 PENDING 升到 ENABLED 的代码在 `src/backend/replication/logical/worker.c:4652`——它要等所有 tablesync 都到 READY 之后，才以 `two_phase = true` 启动流式并回写 `pg_subscription.subtwophasestate`。
+
 ### 4.4 failover：HA 同步 slot
 
-源码 `pg_subscription.h:76, 132`：和订阅一起，关联 slot 也设置 `failover = true`，让 slot 的状态可以被同步到物理备机。
+源码 `src/include/catalog/pg_subscription.h:76`（内存结构里的对应字段在 `src/include/catalog/pg_subscription.h:130`）：和订阅一起，关联 slot 也设置 `failover = true`，让 slot 的状态可以被同步到物理备机。
 
 ```text
   failover = false（默认）
@@ -494,42 +569,67 @@ FROM pg_subscription;
     订阅可以无中断地继续在新主上工作
 ```
 
-`CREATE SUBSCRIPTION` 时 `failover = true` 会让 PG 自动在 publisher 端把 slot 也创建成 failover-enabled。源码 `subscriptioncmds.c` 处理 `failover` 字段时会调 `ReplicationSlotCreate` 带 `failover = true`。
+`CREATE SUBSCRIPTION` 时 `failover = true` 会让 PG 自动在 publisher 端把 slot 也创建成 failover-enabled。
+
+源码 `src/backend/commands/subscriptioncmds.c:809` 处理 `failover` 字段时会调 `walrcv_create_slot` 并把 `opts.failover` 一路传下去，
+
+publisher 端真正建 slot 的实现是 `src/backend/replication/libpqwalreceiver/libpqwalreceiver.c:976`。
 
 ### 4.5 origin：多源复制
 
-源码 `pg_subscription.h:95`：默认 `LOGICALREP_ORIGIN_ANY = "any"`。
+源码 `src/include/catalog/pg_subscription.h:95`：`text suborigin`，默认 `LOGICALREP_ORIGIN_ANY = "any"`（常量定义在 `src/include/catalog/pg_subscription.h:162`）。
 
 ```text
   origin = any（默认）
-    subscriber 接受所有变更，无论是否带 origin（即使是它自己产生的变更）
+    订阅端要求 publisher 发送**所有**变更，无论是否带 origin（即使是它自己产生的变更）
 
   origin = none
-    只接受没有 origin 标记的变更（即来自"源 publisher"的"）
+    订阅端要求 publisher **只发没有 origin 标记**的变更（即来自"源 publisher"的）
     适用：把两个集群互相同步时防止回环
 ```
 
-**双活复制**的典型配置：
+**取值范围只有 `'none'` 和 `'any'`**：PG 18.7 的订阅 `origin` 传别的值会直接报错——`src/backend/commands/subscriptioncmds.c:327` 抛 `unrecognized origin value`。
+
+源码注释（`src/backend/commands/subscriptioncmds.c:319`）说明它之所以做成字符串类型，是**为了将来版本能支持按用户指定的 origin 名过滤**：
+
+```c
+// src/backend/commands/subscriptioncmds.c:319-324
+			/*
+			 * Even though the "origin" parameter allows only "none" and "any"
+			 * values, it is implemented as a string type so that the
+			 * parameter can be extended in future versions to support
+			 * filtering using origin names specified by the user.
+			 */
+```
+
+**双活复制**的典型配置（PG 18.7 能跑通的形式）：
 
 ```sql
 -- 集群 A 上：
 CREATE SUBSCRIPTION sub_b
     CONNECTION 'host=clusterB ...'
     PUBLICATION pub_for_a
-    WITH (origin = 'cluster_a');  -- 拒收来自 cluster_a 的变更
+    WITH (origin = 'none');  -- 只要没有 origin 标记的变更
 
 -- 集群 B 上：
 CREATE SUBSCRIPTION sub_a
     CONNECTION 'host=clusterA ...'
     PUBLICATION pub_for_b
-    WITH (origin = 'cluster_b');  -- 拒收来自 cluster_b 的变更
+    WITH (origin = 'none');  -- 同上
 ```
 
-`pgoutput` 插件在发送时给每条 change 打上 origin 标签，subscriber 端 `logical/relation.c` 根据 `origin` 参数过滤。
+过滤**发生在 publisher 端**，不在订阅端，链路是：
+
+1. 订阅端 apply worker 把 `MySubscription->origin` 放进连接参数（`src/backend/replication/logical/worker.c:4518`）；
+2. `src/backend/replication/libpqwalreceiver/libpqwalreceiver.c:663` 把它拼进 `START_REPLICATION` 命令的 `origin '...'`；
+3. publisher 端 pgoutput 的 startup 回调解析这批选项（`src/backend/replication/pgoutput/pgoutput.c:490` 调 `parse_output_parameters`），在 `src/backend/replication/pgoutput/pgoutput.c:409` 落成 `publish_no_origin` 标志；
+4. 每条 WAL 记录在 `src/backend/replication/logical/decode.c:608`（逻辑消息）与 `src/backend/replication/logical/decode.c:926`（事务）等处过一次 `FilterByOrigin`，最终调到 `src/backend/replication/pgoutput/pgoutput.c:1767` 的 `pgoutput_origin_filter`——`publish_no_origin` 为真且这条记录带 origin，就跳过。
+
+所以 `logical/relation.c` 与 origin 过滤无关：PG 18.7 的 `pg_publication` 里**没有 `origin` 列**，`CREATE PUBLICATION` 也没有 origin 选项——origin 只有订阅端这一个入口，语义是**请求 publisher 别发带 origin 的变更**，而不是订阅端自己按名字筛。
 
 ### 4.6 password_required：安全护栏
 
-源码 `pg_subscription.h:69`：`bool subpasswordrequired`，默认 `true`。
+源码 `src/include/catalog/pg_subscription.h:71`：`bool subpasswordrequired`，默认 `true`。
 
 ```text
   password_required = true（默认）
@@ -539,6 +639,10 @@ CREATE SUBSCRIPTION sub_a
   password_required = false（仅 superuser 可设）
     允许 trust 连接（极不安全，仅限 dev 环境）
 ```
+
+`password_required = false` 的"仅 superuser"限制写在 `src/backend/commands/subscriptioncmds.c:631`；
+
+apply worker 侧决定连 publisher 时要不要密码的那一行是 `src/backend/replication/logical/worker.c:4620`（订阅 owner 本身是 superuser 时豁免）。
 
 文档原文：
 
@@ -554,7 +658,7 @@ CREATE SUBSCRIPTION sub
 
 ### 4.7 synchronous_commit：apply 端的刷盘策略
 
-源码 `pg_subscription.h:108`：`char *subsynccommit`，默认 `off`。
+源码 `src/include/catalog/pg_subscription.h:89`：`text subsynccommit`（内存结构里是 `char *synccommit`，见 `src/include/catalog/pg_subscription.h:136`），默认 `off`。
 
 ```text
   synchronous_commit = off（默认）
@@ -575,7 +679,7 @@ CREATE SUBSCRIPTION sub
 
 ### 4.8 copy_data：初始同步是否拷数据
 
-源码在 `subscriptioncmds.c`，行为：
+源码在 `src/backend/commands/subscriptioncmds.c`（默认值在第 148 行，解析在第 222 行），行为：
 
 ```text
   copy_data = true（默认）
@@ -802,13 +906,13 @@ ALTER SUBSCRIPTION sub SET (synchronous_commit = 'local');
 
 ## 参考资料
 
-- PostgreSQL 18 dev 源码：
+- PostgreSQL 18.7 源码（REL_18_7）：
   - `src/include/catalog/pg_subscription.h` — `pg_subscription` 系统表 + `Subscription` 内存结构
-  - `src/backend/replication/logical/worker.c` — `run_as_owner` (L2427)、`disable_on_error` (L4508)、`DisableSubscriptionAndExit` (L4838)
-  - `src/backend/commands/subscriptioncmds.c` — 参数解析（L275 `disable_on_error`、L290 `run_as_owner`）
+  - `src/backend/replication/logical/worker.c` — `run_as_owner` (L2444)、`disable_on_error` (L4560)、`DisableSubscriptionAndExit` (L4872)
+  - `src/backend/commands/subscriptioncmds.c` — 参数解析（L281 `disable_on_error`、L299 `run_as_owner`）
   - `src/backend/catalog/pg_subscription.c` — `DisableSubscription` 实现（L200）
-  - `src/include/catalog/pg_subscription.h` — `LOGICALREP_STREAM_*` 常量（L163-165）、`LOGICALREP_TWOPHASE_STATE_*`（L145-147）
+  - `src/include/catalog/pg_subscription.h` — `LOGICALREP_STREAM_*` 常量（L165-177）、`LOGICALREP_TWOPHASE_STATE_*`（L148-150）
 - 官方文档：
   - `doc/src/sgml/ref/create_subscription.sgml` — 所有参数语义
-  - `doc/src/sgml/logical-replication.sgml:2259` — Security 章节（`run_as_owner` 风险）
+  - `doc/src/sgml/logical-replication.sgml` — Security 章节（第 2259 行起，`run_as_owner` 风险）
 - [PostgreSQL Documentation — Logical Replication](https://www.postgresql.org/docs/current/logical-replication.html)

@@ -173,15 +173,15 @@ flowchart LR
 源码位置:`src/include/replication/reorderbuffer.h:27`、`src/backend/utils/misc/guc_tables.c:2604`。
 
 ```c
-// src/backend/utils/misc/guc_tables.c:2604
-{"logical_decoding_work_mem", PGC_USERSET, RESOURCES_MEM,
-    gettext_noop("Sets the maximum memory to be used for logical decoding."),
-    gettext_noop("This much memory can be used by each internal "
-                 "reorder buffer before spilling to disk."),
-    GUC_UNIT_KB
-},
-&logical_decoding_work_mem,
-65536, 64, MAX_KILOBYTES,
+// src/backend/utils/misc/guc_tables.c:2613-2620
+		{"logical_decoding_work_mem", PGC_USERSET, RESOURCES_MEM,
+			gettext_noop("Sets the maximum memory to be used for logical decoding."),
+			gettext_noop("This much memory can be used by each internal "
+						 "reorder buffer before spilling to disk."),
+			GUC_UNIT_KB
+		},
+		&logical_decoding_work_mem,
+		65536, 64, MAX_KILOBYTES,
 ```
 
 它控制的是 **Publisher 端 reorder buffer 的内存上限**——当一个大事务在 Publisher 端解码时,如果内存用满,会**溢出到磁盘**(`pg_replication_slots.overflowed_txns` 累计)。这个参数和 PA 的关系是:
@@ -274,15 +274,15 @@ DEBUG_LOGICAL_REP_STREAMING_BUFFERED, debug_logical_replication_streaming_option
 源码位置:`src/backend/replication/logical/launcher.c:50`、`src/backend/utils/misc/guc_tables.c:3353`。
 
 ```c
-// src/backend/utils/misc/guc_tables.c:3353
-{"max_logical_replication_workers",
-    PGC_POSTMASTER,
-    REPLICATION_SUBSCRIBERS,
-    gettext_noop("Maximum number of logical replication worker processes."),
-    NULL,
-},
-&max_logical_replication_workers,
-4, 0, MAX_BACKENDS,
+// src/backend/utils/misc/guc_tables.c:3362-3369
+		{"max_logical_replication_workers",
+			PGC_POSTMASTER,
+			REPLICATION_SUBSCRIBERS,
+			gettext_noop("Maximum number of logical replication worker processes."),
+			NULL,
+		},
+		&max_logical_replication_workers,
+		4, 0, MAX_BACKENDS,
 ```
 
 `LogicalRepCtx->workers[]` 是一个定长数组,长度就是这个 GUC 值。它是 **三类 worker 的总和**:
@@ -311,10 +311,9 @@ max_logical_replication_workers
 源码逻辑在 `launcher.c::apply_worker_count`/`launcher.c:421-438`:
 
 ```c
-// src/backend/replication/logical/launcher.c:421
-if (is_parallel_apply_worker &&
-    nparallelapplyworkers >= max_parallel_apply_workers_per_subscription)
-    continue;
+// src/backend/replication/logical/launcher.c:421-422
+	if (is_parallel_apply_worker &&
+		nparallelapplyworkers >= max_parallel_apply_workers_per_subscription)
 ```
 
 如果超了会报:
@@ -326,15 +325,15 @@ if (is_parallel_apply_worker &&
 源码位置:`src/backend/replication/logical/launcher.c:52`、`src/backend/utils/misc/guc_tables.c:3377`。
 
 ```c
-// src/backend/utils/misc/guc_tables.c:3377
-{"max_parallel_apply_workers_per_subscription",
-    PGC_SIGHUP,
-    REPLICATION_SUBSCRIBERS,
-    gettext_noop("Maximum number of parallel apply workers per subscription."),
-    NULL,
-},
-&max_parallel_apply_workers_per_subscription,
-2, 0, MAX_PARALLEL_WORKER_LIMIT,
+// src/backend/utils/misc/guc_tables.c:3386-3393
+		{"max_parallel_apply_workers_per_subscription",
+			PGC_SIGHUP,
+			REPLICATION_SUBSCRIBERS,
+			gettext_noop("Maximum number of parallel apply workers per subscription."),
+			NULL,
+		},
+		&max_parallel_apply_workers_per_subscription,
+		2, 0, MAX_PARALLEL_WORKER_LIMIT,
 ```
 
 它是 **每个订阅** 同时在跑的 PA 上限。这个值有两个隐藏含义:
@@ -343,27 +342,24 @@ if (is_parallel_apply_worker &&
 2. **Worker Pool 保留上限**:源码 `applyparallelworker.c:578` 注释明确说:
 
 ```c
-// src/backend/replication/logical/applyparallelworker.c:578
-/*
- * Stop the worker if there are enough workers in the pool.
- *
- * XXX Additionally, we also stop the worker if the leader apply worker
- * serialize part of the transaction data due to a send timeout. This is
- * because the message could be partially written to the queue and there
- * is no way to clean the queue other than resending the message until it
- * succeeds. Instead of trying to send the data which anyway would have
- * been serialized and then letting the parallel apply worker deal with
- * the spurious message, we stop the worker.
- */
-if (winfo->serialize_changes ||
-    list_length(ParallelApplyWorkerPool) >
-    (max_parallel_apply_workers_per_subscription / 2))
-{
-    logicalrep_pa_worker_stop(winfo);
-    pa_free_worker_info(winfo);
-
-    return;
-}
+// src/backend/replication/logical/applyparallelworker.c:565-581
+	/*
+	 * Stop the worker if there are enough workers in the pool.
+	 *
+	 * XXX Additionally, we also stop the worker if the leader apply worker
+	 * serialize part of the transaction data due to a send timeout. This is
+	 * because the message could be partially written to the queue and there
+	 * is no way to clean the queue other than resending the message until it
+	 * succeeds. Instead of trying to send the data which anyway would have
+	 * been serialized and then letting the parallel apply worker deal with
+	 * the spurious message, we stop the worker.
+	 */
+	if (winfo->serialize_changes ||
+		list_length(ParallelApplyWorkerPool) >
+		(max_parallel_apply_workers_per_subscription / 2))
+	{
+		logicalrep_pa_worker_stop(winfo);
+		pa_free_worker_info(winfo);
 ```
 
 源码注释 `XXX This worker pool threshold is arbitrary and we can provide a GUC variable for this in the future if required.`——**未来可能开放为 GUC**,目前是硬编码 `GUC/2`。
@@ -456,19 +452,19 @@ flowchart TB
 源码逻辑在 `worker.c:540-560`:
 
 ```c
-// src/backend/replication/logical/worker.c:540
-if (server_version >= 160000 &&
-    MySubscription->stream == LOGICALREP_STREAM_PARALLEL)
-{
-    options->proto.logical.streaming_str = "parallel";
-    MyLogicalRepWorker->parallel_apply = true;
-}
-else if (server_version >= 140000 &&
-         MySubscription->stream != LOGICALREP_STREAM_OFF)
-{
-    options->proto.logical.streaming_str = "on";
-    MyLogicalRepWorker->parallel_apply = false;
-}
+// src/backend/replication/logical/worker.c:4499-4510
+	if (server_version >= 160000 &&
+		MySubscription->stream == LOGICALREP_STREAM_PARALLEL)
+	{
+		options->proto.logical.streaming_str = "parallel";
+		MyLogicalRepWorker->parallel_apply = true;
+	}
+	else if (server_version >= 140000 &&
+			 MySubscription->stream != LOGICALREP_STREAM_OFF)
+	{
+		options->proto.logical.streaming_str = "on";
+		MyLogicalRepWorker->parallel_apply = false;
+	}
 ```
 
 #### 修改方法
@@ -542,33 +538,50 @@ text        suborigin BKI_DEFAULT(LOGICALREP_ORIGIN_ANY);
 10, 0, INT_MAX / 1000,
 ```
 
-源码在 `worker.c:3769-3800` 用到这两个参数:
+源码在 `src/backend/replication/logical/worker.c:3805` 起用这两个参数（PG 18.7 的真实实现）：
 
 ```c
-// src/backend/replication/logical/worker.c:3769
-/*
- * If the elapsed time since the last response from the server
- * is more than wal_receiver_timeout / 2, ping the server.
- * Also send status update at least once per
- * wal_receiver_status_interval since the last update we sent,
- * ...
- */
-if (last_recv_timestamp <= 0)
-    last_recv_timestamp = now;
-elapsed = TimestampDifferenceMilliseconds(last_recv_timestamp, now);
-if (wal_receiver_timeout > 0 &&
-    elapsed > (wal_receiver_timeout / 2))
-{
-    if (!ping_sent)
-    {
-        walrcv_ping(LogRepWorkerWalRcvConn);
-        ping_sent = true;
-    }
-    else if (elapsed >= wal_receiver_timeout)
-    {
-        ereport(ERROR, ...);
-    }
-}
+// src/backend/replication/logical/worker.c:3805-3844
+			/*
+			 * We didn't receive anything new. If we haven't heard anything
+			 * from the server for more than wal_receiver_timeout / 2, ping
+			 * the server. Also, if it's been longer than
+			 * wal_receiver_status_interval since the last update we sent,
+			 * send a status update to the primary anyway, to report any
+			 * progress in applying WAL.
+			 */
+			bool		requestReply = false;
+
+			/*
+			 * Check if time since last receive from primary has reached the
+			 * configured limit.
+			 */
+			if (wal_receiver_timeout > 0)
+			{
+				TimestampTz now = GetCurrentTimestamp();
+				TimestampTz timeout;
+
+				timeout =
+					TimestampTzPlusMilliseconds(last_recv_timestamp,
+												wal_receiver_timeout);
+
+				if (now >= timeout)
+					ereport(ERROR,
+							(errcode(ERRCODE_CONNECTION_FAILURE),
+							 errmsg("terminating logical replication worker due to timeout")));
+
+				/* Check to see if it's time for a ping. */
+				if (!ping_sent)
+				{
+					timeout = TimestampTzPlusMilliseconds(last_recv_timestamp,
+														  (wal_receiver_timeout / 2));
+					if (now >= timeout)
+					{
+						requestReply = true;
+						ping_sent = true;
+					}
+				}
+			}
 ```
 
 #### 调优建议
@@ -603,11 +616,10 @@ PA 的内存消耗**没有显式的 GUC**,但有三处隐性约束,这一节讲�
 
 ### 5.1 每个 PA 一个独立 DSM 段
 
-源码位置:`src/backend/replication/logical/applyparallelworker.c:30-50` 注释 + `pa_setup_dsm()`。
+源码位置:`src/backend/replication/logical/applyparallelworker.c:46` 的注释 + `pa_setup_dsm()`（`src/backend/replication/logical/applyparallelworker.c:327`）。
 
 ```c
-// src/backend/replication/logical/applyparallelworker.c:30
-/*
+// src/backend/replication/logical/applyparallelworker.c:46-59
  * The leader apply worker will create a separate dynamic shared memory segment
  * when each parallel apply worker starts. The reason for this design is that
  * we cannot predict how many workers will be needed. It may be possible to
@@ -621,7 +633,7 @@ PA 的内存消耗**没有显式的 GUC**,但有三处隐性约束,这一节讲�
  * reported via elog/ereport) from the parallel apply worker to leader apply
  * worker; (c) necessary information to be shared among parallel apply workers
  * and the leader apply worker (i.e. members of ParallelApplyWorkerShared).
- */
+ *
 ```
 
 每个 PA 一个 DSM 段,段内含:
@@ -656,20 +668,29 @@ if (winfo->serialize_changes ||
 源码位置:`src/backend/replication/logical/applyparallelworker.c:1218`。
 
 ```c
-// src/backend/replication/logical/applyparallelworker.c:1218
-pa_switch_to_partial_serialize(ParallelApplyWorkerInfo *winfo, bool last_segment)
+// src/backend/replication/logical/applyparallelworker.c:1226-1240
+void
+pa_switch_to_partial_serialize(ParallelApplyWorkerInfo *winfo,
+							   bool stream_locked)
 {
-    ...
-    stream_start_internal(winfo->shared->xid, true);
-    ...
-}
+	ereport(LOG,
+			(errmsg("logical replication apply worker will serialize the remaining changes of remote transaction %u to a file",
+					winfo->shared->xid)));
+
+	/*
+	 * The parallel apply worker could be stuck for some reason (say waiting
+	 * on some lock by other backend), so stop trying to send data directly to
+	 * it and start serializing data to the file instead.
+	 */
+	winfo->serialize_changes = true;
+
 ```
 
-`worker.c:615` 和 `worker.c:1349` 在发送超时时调用:
+`src/backend/replication/logical/worker.c:614` 和 `src/backend/replication/logical/worker.c:1366` 在发送超时时调用:
 
 ```c
-// src/backend/replication/logical/worker.c:615
-pa_switch_to_partial_serialize(winfo, false);
+// src/backend/replication/logical/worker.c:614-614
+			pa_switch_to_partial_serialize(winfo, false);
 ```
 
 这表示 **shm_mq 写不进去时,LA 会把后续变更序列化到文件,由 PA 在事务末尾从文件读取**。这正是上一篇文章提到的 spill 文件来源之一。

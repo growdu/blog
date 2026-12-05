@@ -490,7 +490,7 @@ static void WaitEventAdjustEpoll(WaitEventSet *set, WaitEvent *event, int action
 ### 3.7 WaitEventSetWaitBlock：epoll 实现
 
 ```c
-/* src/backend/storage/ipc/waiteventset.c:1180 */
+/* src/backend/storage/ipc/waiteventset.c:206 */
 static inline int WaitEventSetWaitBlock(WaitEventSet *set, int cur_timeout,
                                         WaitEvent *occurred_events, int nevents)
 {

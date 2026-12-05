@@ -46,28 +46,32 @@ description: "源码位置:src/backend/replication/logical/applyparallelworker.c
 
 ## 一、反直觉的代码
 
-源码位置:`src/backend/replication/logical/applyparallelworker.c:1598`。
+源码位置:`src/backend/replication/logical/applyparallelworker.c:1607`。
 
 ```c
-// src/backend/replication/logical/applyparallelworker.c:1598
+// src/backend/replication/logical/applyparallelworker.c:1606-1628
 void
 pa_decr_and_wait_stream_block(void)
 {
-    Assert(am_parallel_apply_worker());
+	Assert(am_parallel_apply_worker());
 
-    if (pg_atomic_read_u32(&MyParallelShared->pending_stream_count) == 0)
-    {
-        if (pa_has_spooled_message_pending())
-            return;
+	/*
+	 * It is only possible to not have any pending stream chunks when we are
+	 * applying spooled messages.
+	 */
+	if (pg_atomic_read_u32(&MyParallelShared->pending_stream_count) == 0)
+	{
+		if (pa_has_spooled_message_pending())
+			return;
 
-        elog(ERROR, "invalid pending streaming chunk 0");
-    }
+		elog(ERROR, "invalid pending streaming chunk 0");
+	}
 
-    if (pg_atomic_sub_fetch_u32(&MyParallelShared->pending_stream_count, 1) == 0)
-    {
-        pa_lock_stream(MyParallelShared->xid, AccessShareLock);
-        pa_unlock_stream(MyParallelShared->xid, AccessShareLock);   // ← 立刻释放!
-    }
+	if (pg_atomic_sub_fetch_u32(&MyParallelShared->pending_stream_count, 1) == 0)
+	{
+		pa_lock_stream(MyParallelShared->xid, AccessShareLock);
+		pa_unlock_stream(MyParallelShared->xid, AccessShareLock);
+	}
 }
 ```
 
@@ -103,9 +107,15 @@ flowchart LR
 
 **通过 `pa_lock_stream` 强制等一下**(获得就释放,几乎瞬间完成),**让 lmgr 知道**"PA 当前在等 LA"。这样死锁检测器才能在 LMGR 内部跑它的图算法。
 
-源码注释(`applyparallelworker.c:60-110`)有完整说明:
+源码注释(`src/backend/replication/logical/applyparallelworker.c:60-156` 这整段 "Locking Considerations")有完整说明:
 
-> "We have a risk of deadlock due to concurrently applying the transactions in parallel mode that were independent on the publisher side but became dependent on the subscriber side due to the different database structures (like schema of subscription tables, constraints, etc.) on each side."
+> "We have a risk of deadlock due to concurrently applying the transactions in parallel mode that were independent on the publisher side but became dependent on the subscriber side due to the different database structures (like schema of subscription tables, constraints, etc.) on each side."（`src/backend/replication/logical/applyparallelworker.c:62`）
+
+这段注释把三种死锁场景逐一写清楚了，锚点分别是：场景 1 在 `src/backend/replication/logical/applyparallelworker.c:79`、
+
+场景 2 在 `src/backend/replication/logical/applyparallelworker.c:105`、场景 3 在 `src/backend/replication/logical/applyparallelworker.c:136`；
+
+两种锁的说明在 `src/backend/replication/logical/applyparallelworker.c:149`。
 
 ---
 
@@ -147,7 +157,7 @@ flowchart LR
 
 **有 lock_stream 时**:
 
-源码 `applyparallelworker.c:88-92`:
+源码 `src/backend/replication/logical/applyparallelworker.c:87`:
 
 > "In order for lmgr to detect this, we have LA acquire a session lock on the remote transaction (by pa_lock_stream()) and have PA wait on the lock before trying to receive the next stream of changes."
 
@@ -173,7 +183,7 @@ T2 (LA): 等待 PA 的 unique key 锁
 
 **场景**:两个并行 worker,各自处理一个事务,但事务之间有依赖(commit 顺序保证)。
 
-源码 `applyparallelworker.c:106-115`:
+源码 `src/backend/replication/logical/applyparallelworker.c:108`:
 
 > "In this scenario, PA-2 is waiting for PA-1 to complete its transaction while PA-1 is waiting for subsequent input from LA. Also, LA is waiting for PA-2 to complete its transaction in order to preserve the commit order."
 
@@ -193,13 +203,13 @@ flowchart LR
 
 ### 场景 3:shm_mq 缓冲区满
 
-源码 `applyparallelworker.c:135-145`:
+源码 `src/backend/replication/logical/applyparallelworker.c:138`:
 
 > "In the previous scenario, if the shm_mq buffer between LA and PA-2 is full, LA has to wait to send messages, and this wait doesn't appear in lmgr."
 
 **问题**:shm_mq 写满时,LA 等待 PA 消费,**但 lmgr 不知道这个等待**(因为它是应用层等待)。
 
-**解决方案**(源码注释):
+**解决方案**(源码注释 `src/backend/replication/logical/applyparallelworker.c:142`):
 
 > "To avoid this wait, we use a non-blocking write and wait with a timeout. If the timeout is exceeded, the LA will serialize all the pending messages to a file and indicate PA-2 that it needs to read that file for the remaining messages. Then LA will start waiting for commit as in the previous case which will detect deadlock if any."
 
@@ -223,7 +233,7 @@ sequenceDiagram
 
 ## 四、lock_stream 的精确时序
 
-源码 `applyparallelworker.c:78-95`(节选):
+源码 `src/backend/replication/logical/applyparallelworker.c:89`(节选):
 
 > "LA will acquire the lock in AccessExclusive mode before sending the STREAM_STOP and will release it if already acquired after sending the STREAM_START, STREAM_ABORT (for toplevel transaction), STREAM_PREPARE, and STREAM_COMMIT. The PA will acquire the lock in AccessShare mode after processing STREAM_STOP and STREAM_ABORT (for subtransaction) and then release the lock immediately after acquiring it."
 
@@ -279,26 +289,33 @@ lmgr 等待边:                    [PA → LA]    (在 PA 获得前)
 
 ### 5.1 LockTag 的构成
 
-源码 `src/backend/storage/lmgr/lmgr.c:1209`、`src/include/storage/lock.h`(`SET_LOCKTAG_APPLY_TRANSACTION`):
+源码 `src/backend/storage/lmgr/lmgr.c:1209`、`src/include/storage/lock.h:283`(`SET_LOCKTAG_APPLY_TRANSACTION`):
 
 ```c
-// src/include/storage/lock.h
-#define SET_LOCKTAG_APPLY_TRANSACTION(locktag, dboid, suboid, xid, objid)     ((locktag).locktag_field1 = (dboid),      (locktag).locktag_field2 = (suboid),      (locktag).locktag_field3 = (xid),      (locktag).locktag_field4 = (objid),      (locktag).locktag_type = LOCKTAG_APPLY_TRANSACTION,      (locktag).locktag_lockmethodid = DEFAULT_LOCKMETHOD)
+// src/include/storage/lock.h:283-290
+#define SET_LOCKTAG_APPLY_TRANSACTION(locktag,dboid,suboid,xid,objid) \
+	((locktag).locktag_field1 = (dboid), \
+	 (locktag).locktag_field2 = (suboid), \
+	 (locktag).locktag_field3 = (xid), \
+	 (locktag).locktag_field4 = (objid), \
+	 (locktag).locktag_type = LOCKTAG_APPLY_TRANSACTION, \
+	 (locktag).locktag_lockmethodid = DEFAULT_LOCKMETHOD)
 ```
 
 | 字段 | 值 | 含义 |
 |------|---|------|
-| `locktag_type` | `LOCKTAG_APPLY_TRANSACTION` | 标识这是"apply 事务锁" |
+| `locktag_type` | `LOCKTAG_APPLY_TRANSACTION` | 标识这是"apply 事务锁"（枚举定义在 `src/include/storage/lock.h:149`） |
 | `locktag_field1` | 数据库 OID | 区分不同 database |
 | `locktag_field2` | subscription OID | 区分不同 sub |
 | `locktag_field3` | 远端事务 XID | 区分不同事务 |
 | `locktag_field4` | `PARALLEL_APPLY_LOCK_STREAM` (0) 或 `PARALLEL_APPLY_LOCK_XACT` (1) | **区分两种锁** |
 
-源码 `applyparallelworker.c:209`:
+源码 `src/backend/replication/logical/applyparallelworker.c:209`:
 
 ```c
-#define PARALLEL_APPLY_LOCK_STREAM   0
-#define PARALLEL_APPLY_LOCK_XACT     1
+// src/backend/replication/logical/applyparallelworker.c:209-210
+#define PARALLEL_APPLY_LOCK_STREAM	0
+#define PARALLEL_APPLY_LOCK_XACT	1
 ```
 
 ### 5.2 实现
@@ -306,23 +323,24 @@ lmgr 等待边:                    [PA → LA]    (在 PA 获得前)
 源码 `src/backend/storage/lmgr/lmgr.c:1209`:
 
 ```c
+// src/backend/storage/lmgr/lmgr.c:1208-1221
 void
 LockApplyTransactionForSession(Oid suboid, TransactionId xid, uint16 objid,
-                               LOCKMODE lockmode)
+							   LOCKMODE lockmode)
 {
-    LOCKTAG    tag;
+	LOCKTAG		tag;
 
-    SET_LOCKTAG_APPLY_TRANSACTION(tag,
-                                  MyDatabaseId,
-                                  suboid,
-                                  xid,
-                                  objid);
+	SET_LOCKTAG_APPLY_TRANSACTION(tag,
+								  MyDatabaseId,
+								  suboid,
+								  xid,
+								  objid);
 
-    (void) LockAcquire(&tag, lockmode, true, false);
-    //                                                  ↑↑↑
-    //                                  sessionLock=true, dontWait=false
+	(void) LockAcquire(&tag, lockmode, true, false);
 }
 ```
+
+> 末行 `LockAcquire(&tag, lockmode, true, false)` 的两个布尔参数依次是 **`sessionLock=true`**、**`dontWait=false`** —— 也就是"session 级、阻塞等待"。对应的释放函数是 `UnlockApplyTransactionForSession`（`src/backend/storage/lmgr/lmgr.c:1227`），它调 `LockRelease(&tag, lockmode, true)`。
 
 **两个关键参数**:
 
@@ -333,7 +351,7 @@ LockApplyTransactionForSession(Oid suboid, TransactionId xid, uint16 objid,
 
 **为什么是 session lock?**
 
-源码注释 `lmgr.c:1200-1208`:
+源码注释 `src/backend/storage/lmgr/lmgr.c:1201-1207`:
 
 > "Obtain a session-level lock on a transaction being applied on a logical replication subscriber. See LockRelationIdForSession for notes about session-level locks."
 
@@ -354,31 +372,36 @@ flowchart TB
 
 ### 5.3 `pa_lock_stream` 包装
 
-源码 `applyparallelworker.c:1547-1558`:
+源码 `src/backend/replication/logical/applyparallelworker.c:1556`:
 
 ```c
+// src/backend/replication/logical/applyparallelworker.c:1555-1567
 void
 pa_lock_stream(TransactionId xid, LOCKMODE lockmode)
 {
-    LockApplyTransactionForSession(MyLogicalRepWorker->subid, xid,
-                                   PARALLEL_APPLY_LOCK_STREAM, lockmode);
+	LockApplyTransactionForSession(MyLogicalRepWorker->subid, xid,
+								   PARALLEL_APPLY_LOCK_STREAM, lockmode);
 }
 
 void
 pa_unlock_stream(TransactionId xid, LOCKMODE lockmode)
 {
-    UnlockApplyTransactionForSession(MyLogicalRepWorker->subid, xid,
-                                     PARALLEL_APPLY_LOCK_STREAM, lockmode);
+	UnlockApplyTransactionForSession(MyLogicalRepWorker->subid, xid,
+									 PARALLEL_APPLY_LOCK_STREAM, lockmode);
 }
 ```
 
 **作用**:把 `(subid, xid, objid=STREAM, lockmode)` 组合成一个 lock tag,调用 lmgr。
 
+对应的 XACT 版本是 `pa_lock_transaction` / `pa_unlock_transaction`（`src/backend/replication/logical/applyparallelworker.c:1589` / `src/backend/replication/logical/applyparallelworker.c:1596`），
+
+它们只是把 `objid` 换成 `PARALLEL_APPLY_LOCK_XACT`。
+
 ---
 
 ## 六、两种锁的对比:`STREAM` vs `XACT`
 
-源码 `applyparallelworker.c:60-145` 注释中详细对比了两种锁。
+源码 `src/backend/replication/logical/applyparallelworker.c:60-156` 注释中详细对比了两种锁。
 
 | 维度 | `PARALLEL_APPLY_LOCK_STREAM` | `PARALLEL_APPLY_LOCK_XACT` |
 |------|---------------------------|---------------------------|
@@ -390,7 +413,7 @@ pa_unlock_stream(TransactionId xid, LOCKMODE lockmode)
 
 ### 6.1 STREAM LOCK 的角色
 
-源码 `applyparallelworker.c:80-92`:
+源码 `src/backend/replication/logical/applyparallelworker.c:89`:
 
 > "LA will acquire the lock in AccessExclusive mode before sending the STREAM_STOP and will release it if already acquired after sending the STREAM_START..."
 
@@ -403,7 +426,7 @@ flowchart LR
 
 ### 6.2 XACT LOCK 的角色
 
-源码 `applyparallelworker.c:115-130`:
+源码 `src/backend/replication/logical/applyparallelworker.c:117`:
 
 > "PA will acquire this lock in AccessExclusive mode before executing the first message of the transaction and release it at the xact end. LA will acquire this lock in AccessShare mode at transaction finish commands and release it immediately."
 
@@ -449,32 +472,58 @@ sequenceDiagram
 
 ### 6.3 源码位置
 
+LA 等 PA 完成事务的入口是 `pa_wait_for_xact_finish`（`src/backend/replication/logical/applyparallelworker.c:1290`）：
+
 ```c
-// src/backend/replication/logical/applyparallelworker.c:1281
+// src/backend/replication/logical/applyparallelworker.c:1289-1306
+static void
 pa_wait_for_xact_finish(ParallelApplyWorkerInfo *winfo)
 {
-    /* 1. 等 PA 拿到 XACT lock(PARALLEL_TRANS_STARTED) */
-    pa_wait_for_xact_state(winfo, PARALLEL_TRANS_STARTED);
+	/*
+	 * Wait until the parallel apply worker set the state to
+	 * PARALLEL_TRANS_STARTED which means it has acquired the transaction
+	 * lock. This is to prevent leader apply worker from acquiring the
+	 * transaction lock earlier than the parallel apply worker.
+	 */
+	pa_wait_for_xact_state(winfo, PARALLEL_TRANS_STARTED);
 
-    /* 2. 等 PA 释放 XACT lock(AccessShare 拿到立刻放) */
-    pa_lock_transaction(winfo->shared->xid, AccessShareLock);
-    pa_unlock_transaction(winfo->shared->xid, AccessShareLock);
-    ...
-}
+	/*
+	 * Wait for the transaction lock to be released. This is required to
+	 * detect deadlock among leader and parallel apply workers. Refer to the
+	 * comments atop this file.
+	 */
+	pa_lock_transaction(winfo->shared->xid, AccessShareLock);
+	pa_unlock_transaction(winfo->shared->xid, AccessShareLock);
 ```
+
+> 两步分别对应文章里的说法：第 1 步等 PA 拿到 XACT lock（`PARALLEL_TRANS_STARTED`），第 2 步在 LA 侧以 `AccessShareLock` 拿一下再立刻放——**这一下就是"LA → PA"那条等待边**。
+
+PA 侧拿 XACT lock 的地方**不在** `applyparallelworker.c`，而在 leader 侧的 STREAM_START 分支 `src/backend/replication/logical/worker.c:1609`：
 
 ```c
-// src/backend/replication/logical/applyparallelworker.c:1296
-/* PA 在开始 apply 第一个 change 前,拿 XACT lock */
-pa_lock_transaction(winfo->shared->xid, AccessShareLock);
-pa_unlock_transaction(winfo->shared->xid, AccessShareLock);
+// src/backend/replication/logical/worker.c:1605-1617
+		case TRANS_PARALLEL_APPLY:
+			if (first_segment)
+			{
+				/* Hold the lock until the end of the transaction. */
+				pa_lock_transaction(MyParallelShared->xid, AccessExclusiveLock);
+				pa_set_xact_state(MyParallelShared, PARALLEL_TRANS_STARTED);
+
+				/*
+				 * Signal the leader apply worker, as it may be waiting for
+				 * us.
+				 */
+				logicalrep_worker_wakeup(MyLogicalRepWorker->subid, InvalidOid);
+			}
 ```
+
+> 注意是 **`AccessExclusiveLock`**（PA 持）与 **`AccessShareLock`**（LA 等）——方向和 STREAM lock 正好相反，这就是第六章表格里那两行的来源。PA 侧释放这个锁的三个位置：`src/backend/replication/logical/worker.c:1407`（STREAM PREPARE）、`src/backend/replication/logical/applyparallelworker.c:1462`（STREAM ABORT）、`src/backend/replication/logical/worker.c:2251`（STREAM COMMIT）。
 
 ---
 
 ## 七、为什么不能用 `XactLockTableWait()`
 
-源码 `applyparallelworker.c:131-134`:
+源码 `src/backend/replication/logical/applyparallelworker.c:131`:
 
 > "One might think we can use XactLockTableWait(), but XactLockTableWait() considers PREPARED TRANSACTION as still in progress which means the lock won't be released even after the parallel apply worker has prepared the transaction."
 
@@ -499,7 +548,7 @@ flowchart LR
 
 ## 八、实战:看一个完整的 PA 调用流程
 
-源码 `worker.c:1718`、`applyparallelworker.c:1598` 调用链:
+源码 `src/backend/replication/logical/worker.c:1735`、`src/backend/replication/logical/applyparallelworker.c:1607` 调用链:
 
 ```mermaid
 sequenceDiagram
@@ -522,22 +571,24 @@ sequenceDiagram
 
 | 位置 | 调用 | 作用 |
 |------|------|------|
-| `applyparallelworker.c:680-681` | `pa_lock_stream + pa_unlock_stream` | 处理一个 chunk 后的"心跳" |
-| `applyparallelworker.c:1241` | `pa_lock_stream(xid, AccessExclusiveLock)` | LA 准备发 STREAM_STOP |
-| `applyparallelworker.c:1296-1297` | `pa_lock_transaction + pa_unlock_transaction` | PA 在事务开始时声明 |
-| `applyparallelworker.c:1616-1617` | `pa_lock_stream + pa_unlock_stream` | 处理 STREAM_ABORT |
-| `applyparallelworker.c:1633` | `pa_unlock_stream(ExclusiveLock)` | LA 完成发 STREAM_START 后释放 |
-| `worker.c:1551` | `pa_unlock_stream(ExclusiveLock)` | LA 释放 stream lock |
-| `worker.c:1592` | `pa_lock_transaction(ExclusiveLock)` | LA 等 commit 顺序时获取 |
-| `worker.c:1670` | `pa_lock_stream(ExclusiveLock)` | LA 在某个路径下获取 |
-| `worker.c:1718` | `pa_decr_and_wait_stream_block()` | PA 处理完一个 chunk 后等下一批 |
-| `worker.c:1891-1893` | `pa_unlock_stream + pa_lock_stream` | STREAM_ABORT 路径下重新调整锁 |
+| `src/backend/replication/logical/applyparallelworker.c:680` | `pa_lock_stream + pa_unlock_stream` | 处理一个 chunk 后的"心跳" |
+| `src/backend/replication/logical/worker.c:1687` | `pa_lock_stream(xid, AccessExclusiveLock)` | LA 准备发 STREAM_STOP |
+| `src/backend/replication/logical/worker.c:1609` | `pa_lock_transaction(ExclusiveLock)` | PA 在事务开始时声明（并置 `PARALLEL_TRANS_STARTED`） |
+| `src/backend/replication/logical/applyparallelworker.c:1625` | `pa_lock_stream + pa_unlock_stream` | PA 处理完一批 chunk 后插入等待边 |
+| `src/backend/replication/logical/applyparallelworker.c:1642` | `pa_unlock_stream(ExclusiveLock)` | `pa_xact_finish` 里 LA 释放 stream lock |
+| `src/backend/replication/logical/worker.c:1568` | `pa_unlock_stream(ExclusiveLock)` | LA 释放 stream lock（发完 STREAM_START） |
+| `src/backend/replication/logical/worker.c:1609` | `pa_lock_transaction(ExclusiveLock)` | PA 持 XACT lock 到事务结束 |
+| `src/backend/replication/logical/worker.c:1687` | `pa_lock_stream(ExclusiveLock)` | LA 在 STREAM_STOP 路径下获取 |
+| `src/backend/replication/logical/worker.c:1735` | `pa_decr_and_wait_stream_block()` | PA 处理完一个 chunk 后等下一批 |
+| `src/backend/replication/logical/worker.c:1908` / `:1910` | `pa_unlock_stream + pa_lock_stream` | STREAM_ABORT 路径下重新调整锁 |
 
 ---
 
 ## 九、监控与诊断
 
 ### 9.1 看到锁等待
+
+`pg_locks.locktype` 里那个 `'applytransaction'` 字符串来自 `src/backend/utils/adt/lockfuncs.c:40`（`LOCKTAG_APPLY_TRANSACTION` 的显示名），对应的等待事件名在 `src/backend/utils/activity/wait_event_names.txt:429`。
 
 ```sql
 -- 查看当前 PG 进程的锁状态
@@ -619,17 +670,20 @@ flowchart TB
 
 | 关注点 | 文件 | 行/位置 |
 |--------|------|---------|
-| **完整注释(必读)** | `src/backend/replication/logical/applyparallelworker.c` | **L60-160** |
-| `PARALLEL_APPLY_LOCK_STREAM/XACT` 常量 | `src/backend/replication/logical/applyparallelworker.c` | L209-210 |
-| `pa_lock_stream` 实现 | `src/backend/replication/logical/applyparallelworker.c` | L1547 |
-| `pa_unlock_stream` 实现 | `src/backend/replication/logical/applyparallelworker.c` | L1554 |
-| `pa_lock_transaction` 实现 | `src/backend/replication/logical/applyparallelworker.c` | L1580 |
-| `pa_decr_and_wait_stream_block` | `src/backend/replication/logical/applyparallelworker.c` | L1598 |
-| `pa_wait_for_xact_finish` | `src/backend/replication/logical/applyparallelworker.c` | L1281 |
-| `LockApplyTransactionForSession` | `src/backend/storage/lmgr/lmgr.c` | L1209 |
-| `SET_LOCKTAG_APPLY_TRANSACTION` | `src/include/storage/lock.h` | (宏定义) |
-| `LOCKTAG_APPLY_TRANSACTION` | `src/include/storage/lock.h` | (enum) |
-| Worker 端调用点 | `src/backend/replication/logical/worker.c` | L1551, 1592, 1670, 1718, 1891 |
+| **完整注释(必读)** | `src/backend/replication/logical/applyparallelworker.c:60` | **L60-156** |
+| `PARALLEL_APPLY_LOCK_STREAM/XACT` 常量 | `src/backend/replication/logical/applyparallelworker.c:209` | L209-210 |
+| `pa_lock_stream` 实现 | `src/backend/replication/logical/applyparallelworker.c:1556` | L1556 |
+| `pa_unlock_stream` 实现 | `src/backend/replication/logical/applyparallelworker.c:1563` | L1563 |
+| `pa_lock_transaction` 实现 | `src/backend/replication/logical/applyparallelworker.c:1589` | L1589 |
+| `pa_unlock_transaction` 实现 | `src/backend/replication/logical/applyparallelworker.c:1596` | L1596 |
+| `pa_decr_and_wait_stream_block` | `src/backend/replication/logical/applyparallelworker.c:1607` | L1607 |
+| `pa_wait_for_xact_finish` | `src/backend/replication/logical/applyparallelworker.c:1290` | L1290 |
+| `pa_xact_finish` | `src/backend/replication/logical/applyparallelworker.c:1634` | L1634 |
+| `LockApplyTransactionForSession` | `src/backend/storage/lmgr/lmgr.c:1209` | L1209 |
+| `UnlockApplyTransactionForSession` | `src/backend/storage/lmgr/lmgr.c:1227` | L1227 |
+| `SET_LOCKTAG_APPLY_TRANSACTION` | `src/include/storage/lock.h:283` | L283-290 |
+| `LOCKTAG_APPLY_TRANSACTION` | `src/include/storage/lock.h:149` | (enum) |
+| Worker 端调用点 | `src/backend/replication/logical/worker.c:1568` | L1568, 1609, 1687, 1735, 1908 |
 
 ---
 
@@ -638,5 +692,5 @@ flowchart TB
 - 配套前文:
   - [PostgreSQL 18 Apply Parallel Worker 运行机制](https://growdu.github.io/blog/db/postgresql/postgresql-apply-parallel-worker/)
   - [Apply Parallel Worker 参数调优实战](https://growdu.github.io/blog/db/postgresql/postgresql-logical-replication-apply-parallel-tuning/)
-- 必读源码注释:`src/backend/replication/logical/applyparallelworker.c` L60-160(完整死锁防护说明)
+- 必读源码注释:`src/backend/replication/logical/applyparallelworker.c:60` L60-156(完整死锁防护说明)
 - [PostgreSQL 文档 - Locking Considerations](https://www.postgresql.org/docs/18/explicit-locking.html)

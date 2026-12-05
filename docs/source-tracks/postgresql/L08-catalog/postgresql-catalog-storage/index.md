@@ -140,7 +140,7 @@ flowchart LR
 
 1. **② 和 ③ 只在 `initdb` 时跑一次**。`postgres.bki` 是烧出来的，`initdb` 通过 `postgres --boot`（bootstrap 模式）执行 BKI 命令。
 2. **④ 在每次 postmaster 启动时跑**。共享 catalog（如 `pg_database` / `pg_authid`）由 postmaster 加载到 shared cache；本地 catalog（如 `pg_class` / `pg_attribute`）由各 backend 在首次连接数据库时加载。
-3. **⑤ 是每条 query 的必经之路**。`table_open(relationOid, lockmode)` 是 access/table/table.c:40 的入口，95% 的内核代码从这里起步。
+3. **⑤ 是每条 query 的必经之路**。`table_open(relationOid, lockmode)` 是 `src/backend/access/table/table.c:40` 的入口，95% 的内核代码从这里起步。
 
 下面 6 节，我们**自下而上**走一遍这个金字塔。
 
@@ -218,11 +218,11 @@ $PGDATA/
 Oid			relfilenode BKI_DEFAULT(0);
 ```
 
-mapped relation 的实现在 `src/backend/utils/cache/relmapper.c`，主要函数：
+mapped relation 的实现在 `src/backend/utils/cache/relmapper.c`，主要函数（PG 18 起 "filenode" 改称 "filenumber"，函数名也跟着改了）：
 
-- `RelationMapOidToFilenode(oid, filenode, shared)`：把 OID 写到 `pg_filenode.map`
-- `RelationMapFilenodeToOid(filenode, isshared, &oid)`：反过来查
-- `RelationMapUpdateMapFile(...)`：fsync 整个 map 文件
+- `RelationMapOidToFilenumber(relationId, shared)`（`src/backend/utils/cache/relmapper.c:165`）：把 OID 写到 `pg_filenode.map`
+- `RelationMapFilenumberToOid(filenumber, isshared)`（`src/backend/utils/cache/relmapper.c:218`）：反过来查
+- `RelationMapUpdateMap(...)`（`src/backend/utils/cache/relmapper.c:325`）：更新整个 map 文件
 
 ```mermaid
 flowchart LR
@@ -241,11 +241,11 @@ flowchart LR
 
 `pg_class.relisshared = true` 标记"这个 catalog 跨所有数据库共享"——`pg_authid` / `pg_database` / `pg_replication_origin` 都是。它们的物理文件落在 `global/`。
 
-`pg_class` 还有一个隐藏字段 `relispinned`（PG 18 里叫 `relnailed` / `rd_isnailed`），标记"这个 catalog 是 pinned，不能 `VACUUM FULL` / `REINDEX` / `CLUSTER`"。所有 bootstrap catalog 都 nailed。源码在 `src/backend/utils/cache/relcache.c` 的 `RelationBuildDesc` 里强制设置。
+`pg_class` 曾经有一个隐藏字段 `relispinned`，标记"这个 catalog 是 pinned，不能 `VACUUM FULL` / `REINDEX` / `CLUSTER`"。所有 bootstrap catalog 都 nailed。**PG 18 的 `pg_class` 里已经没有这一列**——nailed 只活在 relcache 的 `rd_isnailed` 标志上：普通表在 `src/backend/utils/cache/relcache.c:1211` 被置为 false，bootstrap catalog 则在 `src/backend/utils/cache/relcache.c:1974` 被置为 true。
 
 ```mermaid
 flowchart TB
-    A["pg_class.relisshared<br/>+ relispinned / rd_isnailed"] -->|"true + true"| B["global/<filenode><br/>跨库 + pinned<br/>(pg_authid / pg_database)"]
+    A["pg_class.relisshared<br/>+ rd_isnailed"] -->|"true + true"| B["global/<filenode><br/>跨库 + pinned<br/>(pg_authid / pg_database)"]
     A -->|"false + true"| C["base/<oid>/<filenode><br/>单库 + pinned<br/>(pg_class / pg_attribute)"]
     A -->|"false + false"| D["base/<oid>/<filenode><br/>单库 + 普通<br/>(用户表 t1)"]
     A -->|"true + false"| F["shared/<br/>跨库但不 pinned<br/>(pg_subscription / pg_replication_origin)"]
@@ -285,7 +285,7 @@ PostgreSQL 的 catalog 在代码里以**两套等价表示**存在：
 
 ### 5.1 `.h` 文件：定义 C 结构体
 
-`src/include/catalog/pg_class.h` 是 `pg_class` 的"结构体声明"：
+`src/include/catalog/pg_class.h` 是 `pg_class` 的"结构体声明"（`CATALOG(pg_class,1259,...)` 在 `src/include/catalog/pg_class.h:32`）：
 
 ```c
 CATALOG(pg_class,1259,RelationRelationId) BKI_BOOTSTRAP BKI_ROWTYPE_OID(83,RelationRelation_Rowtype_Id) BKI_SCHEMA_MACRO
@@ -454,38 +454,43 @@ postgres --boot -x 0 -r 0 \
 # 解析 postgres.bki，执行 create / open / insert / declare index / build indices
 ```
 
-源码入口在 `src/backend/bootstrap/bootstrap.c:BootstrapMain`：
+源码入口在 `src/backend/bootstrap/bootstrap.c:198`（PG 18 里这个函数叫 `BootstrapModeMain`）：
 
 ```c
-void
-BootstrapMain(int argc, char *argv[])
-{
-    ...
-    /* 解析 BKI 脚本 */
-    boot_yyparse();
-    ...
-}
+// src/backend/bootstrap/bootstrap.c:386-391
+	 * Process bootstrap input.
+	 */
+	StartTransactionCommand();
+	boot_yyparse(scanner);
+	CommitTransactionCommand();
+
 ```
 
-执行 `insert OID = 1247 ( pg_type ... )` 时，调 `src/backend/catalog/catalog.c:InsertOneObject`：
+执行 `insert OID = 1247 ( pg_type ... )` 时，调的是 `src/backend/bootstrap/bootstrap.c:629` 的 `InsertOneTuple`（PG 18 起 BKI 的 insert 走 bootstrap.c，`src/backend/catalog/catalog.c` 里已经没有 `InsertOneObject`）：
 
 ```c
+// src/backend/bootstrap/bootstrap.c:628-643
 void
-InsertOneObject(char *objectType, char *objectName, ...)
+InsertOneTuple(void)
 {
-    /* 1. 找到 catalog 表的 Relation */
-    catalog = heap_openr(objectName, NoLock);
+	HeapTuple	tuple;
+	TupleDesc	tupDesc;
+	int			i;
 
-    /* 2. 构造 HeapTuple */
-    tuple = heap_form_tuple(catalog->rd_att, values, nulls);
+	elog(DEBUG4, "inserting row with %d columns", numattr);
 
-    /* 3. 直接 heap_insert */
-    heap_insert(catalog, tuple, GetCurrentCommandId(true), 0, true);
-    /* 注意：bootstrap 不写 WAL，不写 CLOG */
-}
+	tupDesc = CreateTupleDesc(numattr, attrtypes);
+	tuple = heap_form_tuple(tupDesc, values, Nulls);
+	pfree(tupDesc);				/* just free's tupDesc, not the attrtypes */
+
+	simple_heap_insert(boot_reldesc, tuple);
+	heap_freetuple(tuple);
+	elog(DEBUG4, "row inserted");
 ```
 
 > **bootstrap 模式不需要事务**。`heap_insert` 传 `bootstrap=true`，跳过 WAL，直接改 heap 文件。这也是为什么 `initdb` 极快——不需要走完整 MVCC / WAL / CLOG 流程。
+
+> **REL_18_7 的实际写法**：BKI 的 insert 走 `simple_heap_insert`（`src/backend/bootstrap/bootstrap.c:641`），外面其实包在 `StartTransactionCommand()` / `CommitTransactionCommand()` 里（`src/backend/bootstrap/bootstrap.c:388`）——跳过的是 WAL，不是事务本身。
 
 ---
 
@@ -495,7 +500,7 @@ InsertOneObject(char *objectType, char *objectName, ...)
 
 ### 6.1 全字段速览
 
-源码 `src/include/catalog/pg_class.h`，字段列表（按声明顺序）：
+源码 `src/include/catalog/pg_class.h`，字段列表（按声明顺序，结构体到 `src/include/catalog/pg_class.h:145` 结束）：
 
 | 字段 | 类型 | 含义 |
 | --- | --- | --- |
@@ -539,7 +544,7 @@ InsertOneObject(char *objectType, char *objectName, ...)
 
 ### 6.2 `relkind` 枚举：11 种关系类型
 
-源码 `src/include/catalog/pg_class.h:167-185`：
+源码 `src/include/catalog/pg_class.h:167-176`：
 
 ```c
 #define RELKIND_RELATION          'r'    /* ordinary table */
@@ -574,7 +579,7 @@ mindmap
       f RELKIND_FOREIGN_TABLE
 ```
 
-`pg_class.h` 还提供 4 个 helper 宏判断关系类型的能力：
+`pg_class.h` 还提供 4 个 helper 宏判断关系类型的能力（`RELKIND_HAS_STORAGE` 在 `src/include/catalog/pg_class.h:200`）：
 
 ```c
 #define RELKIND_HAS_STORAGE(relkind) \
@@ -622,7 +627,7 @@ WHERE relname LIKE 'users%';
 **对应到 `pg_class` 里的 3 行**：
 
 ```text
-oid=16384, relname='users', relkind='r', relfilenode=16384, relnatts=3, relhasindex=t, relpersistence='p', reltablespace=0, relispopulated=t, relispinned=f
+oid=16384, relname='users', relkind='r', relfilenode=16384, relnatts=3, relhasindex=t, relpersistence='p', reltablespace=0, relispopulated=t
 oid=16387, relname='users_pkey', relkind='i', relfilenode=16387, relam=403 (btree)
 oid=16389, relname='pg_toast_16384', relkind='t', relfilenode=16389, reltoastrelid=0（指向 users=16384）
 ```
@@ -712,7 +717,7 @@ flowchart LR
 
 ### 7.2 字段级的细节：`pg_attribute`
 
-`pg_attribute` 描述表的每一列。源码 `src/include/catalog/pg_attribute.h`：
+`pg_attribute` 描述表的每一列。源码 `src/include/catalog/pg_attribute.h`（结构体到 `src/include/catalog/pg_attribute.h:186` 结束）：
 
 | 字段 | 含义 |
 | --- | --- |
@@ -743,7 +748,7 @@ flowchart LR
 
 ### 7.3 字段级的细节：`pg_type`
 
-`pg_type` 描述**所有数据类型**——内置类型、数组类型、复合类型、范围、域、enum。源码 `src/include/catalog/pg_type.h`：
+`pg_type` 描述**所有数据类型**——内置类型、数组类型、复合类型、范围、域、enum。源码 `src/include/catalog/pg_type.h`（结构体到 `src/include/catalog/pg_type.h:254` 结束）：
 
 | 字段 | 含义 |
 | --- | --- |
@@ -773,7 +778,7 @@ flowchart LR
 
 ### 7.4 字段级的细节：`pg_index`
 
-`pg_index` 描述索引。源码 `src/include/catalog/pg_index.h`：
+`pg_index` 描述索引。源码 `src/include/catalog/pg_index.h`（结构体到 `src/include/catalog/pg_index.h:63` 结束）：
 
 | 字段 | 含义 |
 | --- | --- |
@@ -799,7 +804,7 @@ flowchart LR
 
 ### 7.5 字段级的细节：`pg_proc`
 
-`pg_proc` 描述函数 / 聚合 / 窗口 / 触发器函数。源码 `src/include/catalog/pg_proc.h`：
+`pg_proc` 描述函数 / 聚合 / 窗口 / 触发器函数。源码 `src/include/catalog/pg_proc.h`（结构体到 `src/include/catalog/pg_proc.h:129` 结束）：
 
 | 字段 | 含义 |
 | --- | --- |
@@ -944,7 +949,7 @@ gantt
 
 ### 9.2 `RelationCacheInitialize` 三阶段
 
-源码 `src/backend/utils/cache/relcache.c`：
+源码 `src/backend/utils/cache/relcache.c`（三个阶段分别在 `src/backend/utils/cache/relcache.c:4058`、`src/backend/utils/cache/relcache.c:4104`、`src/backend/utils/cache/relcache.c:4163`）：
 
 ```c
 /* Phase 1：把 hash table / dlist 初始化为空 */
@@ -974,7 +979,7 @@ void RelationCacheInitializePhase3(void)
 }
 ```
 
-`formrdesc` 是 bootstrap 时期的"hardcoded RelationDesc"——在还没读到磁盘的 `pg_class` 时，硬塞一个内存里的 `Relation` 结构，避免循环依赖。源码 `src/backend/utils/cache/relcache.c:1894`：
+`formrdesc` 是 bootstrap 时期的"hardcoded RelationDesc"——在还没读到磁盘的 `pg_class` 时，硬塞一个内存里的 `Relation` 结构，避免循环依赖。源码 `src/backend/utils/cache/relcache.c:1949`：
 
 ```c
 static void
@@ -986,7 +991,7 @@ formrdesc(const char *relationName, Oid relationReltype, ...)
     relp->relnamespace = PG_CATALOG_NAMESPACE;
     relp->relkind = RELKIND_RELATION;
     relp->relisshared = ...;
-    relp->relispinned = true;
+    relation->rd_isnailed = true;   /* PG 18：nailed 只在 relcache 上，没有 pg_class 列 */
     relp->relfilenode = 0;  /* mapped */
     relp->relam = HEAP_TABLE_AM_OID;
 
@@ -1009,7 +1014,7 @@ formrdesc(const char *relationName, Oid relationReltype, ...)
 
 这个文件在 `initdb` 末尾生成，启动时优先读它，**几百毫秒**就能把 relcache 全部装好。
 
-源码 `src/backend/utils/cache/relcache.c:load_relcache_init_file`：
+源码 `src/backend/utils/cache/relcache.c:6223` 的 `load_relcache_init_file`：
 
 ```c
 static bool
@@ -1142,7 +1147,7 @@ relcache.c:RelationBuildDesc
 
 ### 10.3 `Relation` 数据结构全解
 
-`src/include/utils/relcache.h`：
+`src/include/utils/rel.h`（PG 18 把 `RelationData` 从 relcache.h 挪到了 rel.h，定义在 `src/include/utils/rel.h:55`）：
 
 ```c
 typedef struct RelationData
@@ -1185,7 +1190,7 @@ typedef struct RelationData
 
 ### 10.4 `TupleDesc` 数据结构全解
 
-`src/include/access/tupdesc.h`：
+`src/include/access/tupdesc.h`（`TupleDescData` 定义在 `src/include/access/tupdesc.h:136`）：
 
 ```c
 typedef struct TupleDescData
@@ -1236,7 +1241,7 @@ PostgreSQL 在 `RelationCache` 之上还有 `SysCache` 和 `CatCache` 两层，�
 ```mermaid
 flowchart TB
     A["SQL / 内核代码"] --> B["SysCache<br/>(SearchSysCache* 系列)<br/>专门为 pg_class / pg_proc / pg_type 等 60+ 系统表<br/>按 OID 或 name 检索"]
-    B --> C["CatCache<br/>(SearchCatCache / CatalogCacheFlushRelation)<br/>底层哈希实现<br/>SysCache 的底层依赖"]
+    B --> C["CatCache<br/>(SearchCatCache / CatalogCacheFlushCatalog)<br/>底层哈希实现<br/>SysCache 的底层依赖"]
     A --> D["RelationCache<br/>(table_open / RelationIdGetRelation)<br/>专门为 Relation 结构体缓存<br/>不依赖 SysCache"]
     A -.->|"PlanCache (plancache.c)<br/>缓存 prepared statement / cached plan"| E
 
@@ -1251,9 +1256,9 @@ flowchart TB
     style F fill:#fee2e2,stroke:#b91c1c
 ```
 
-### 11.1 `SysCache`：60+ 预编译缓存表
+### 11.1 `SysCache`：85 个预编译缓存表
 
-源码 `src/backend/utils/cache/syscache.c:InitCatalogCache`：
+源码 `src/backend/utils/cache/syscache.c:110` 的 `InitCatalogCache`：
 
 ```c
 struct cachedesc cacheinfo[SysCacheSize] = {
@@ -1281,10 +1286,10 @@ struct cachedesc cacheinfo[SysCacheSize] = {
 };
 ```
 
-`SysCacheSize` 是个常量，PG 18 是 **60+**。每个 `SysCache` 由 `MAKE_SYSCACHE` 宏声明，源码 `src/include/catalog/pg_class.h:163`：
+`SysCacheSize` 是个常量，由 `src/backend/catalog/genbki.pl:829` 按 `MAKE_SYSCACHE` 的声明条数生成，PG 18 是 **85**。每个 `SysCache` 由 `MAKE_SYSCACHE` 宏声明，源码 `src/include/catalog/pg_class.h:162`：
 
 ```c
-MAKE_SYSCACHE(RELRELATION,    pg_class_oid_index,     64);     /* by OID */
+MAKE_SYSCACHE(RELOID,            pg_class_oid_index,     128);    /* by OID */
 MAKE_SYSCACHE(RELNAMENSP,     pg_class_relname_nsp_index, 128); /* by name + namespace */
 ```
 
@@ -1296,7 +1301,7 @@ MAKE_SYSCACHE(RELNAMENSP,     pg_class_relname_nsp_index, 128); /* by name + nam
 | `index` | 用哪个 index 做 lookup |
 | `size` | hash bucket 数（必须 2 的幂） |
 
-**`SysCache` API 一览**（`src/backend/utils/cache/syscache.c`）：
+**`SysCache` API 一览**（`src/backend/utils/cache/syscache.c`，`SearchSysCache1` 在第 221 行）：
 
 ```c
 HeapTuple SearchSysCache(int cacheId, Datum key1, Datum key2, Datum key3, Datum key4);
@@ -1341,7 +1346,7 @@ tuple = SearchSysCache3(PROCNAMEARGSNSP,
 
 ### 11.2 `CatCache`：SysCache 的底层实现
 
-源码 `src/backend/utils/cache/catcache.c`：
+源码 `src/include/utils/catcache.h:44`（`CatCache` 结构体定义在头文件里，实现在 `src/backend/utils/cache/catcache.c`）：
 
 ```c
 typedef struct catcache
@@ -1399,7 +1404,7 @@ typedef struct RelCacheKey
 static HTAB *RelationIdCache;          /* hash table，由 HASHCTL 初始化 */
 ```
 
-**关键路径**（`src/backend/utils/cache/relcache.c:RelationIdGetRelation`）：
+**关键路径**（`src/backend/utils/cache/relcache.c:2154` 的 `RelationIdGetRelation`）：
 
 ```c
 Relation
@@ -1423,7 +1428,7 @@ RelationIdGetRelation(Oid relationId)
 | 维度 | `RelationCache` | `SysCache` | `CatCache` |
 | --- | --- | --- | --- |
 | 缓存内容 | `Relation` 结构体 | HeapTuple + refcount | HeapTuple + refcount |
-| 数量 | ~每库 1k~10k 个 | 60+ 类（固定） | 60+ 个（与 SysCache 一一对应） |
+| 数量 | ~每库 1k~10k 个 | 85 类（固定） | 85 个（与 SysCache 一一对应） |
 | key | (dbOid, relOid) | OID / name / name+nsp / ... | 同 SysCache |
 | API | `RelationIdGetRelation` | `SearchSysCache*` | `SearchCatCache`（一般不直接用） |
 | 失效粒度 | 单 Relation | 整张 catalog | 整张 catalog |
@@ -1440,7 +1445,7 @@ mindmap
       miss 走 RelationBuildDesc
     SysCache
       缓存 catalog HeapTuple
-      60+ 预定义 catcache
+      85 个预定义 catcache
       API 丰富 SearchSysCache*
       包裹 include / exclude catalog
     CatCache
@@ -1487,22 +1492,22 @@ sequenceDiagram
     Client1->>CatMod: 1. 执行 DDL
     CatMod->>CatMod: 2. heap_insert pg_class<br/>heap_insert pg_attribute
     CatMod->>CatMod: 3. CommandCounterIncrement
-    CatMod->>SI: 4. CacheInvalidateHeapTuple<br/>CacheRegisterRelcache
+    CatMod->>SI: 4. CacheInvalidateHeapTuple<br/>CacheInvalidateRelcache
     SI-->>Other: 5. 接收 SIGUSR1 / 周期 poll
     Other->>Other: 6. AcceptInvalidationMessages
-    Other->>Cache: 7. RelationCacheInvalidateEntry<br/>CatalogCacheFlushRelation
+    Other->>Cache: 7. RelationCacheInvalidateEntry<br/>CatalogCacheFlushCatalog
     Cache->>Cache: 8. 标记 rd_isvalid=false<br/>下一次访问触发 RelationBuildDesc
     Other-->>Client1: 9. 下一次访问拿到新元数据
 ```
 
 ### 12.3 关键函数
 
-源码 `src/backend/utils/cache/inval.c`：
+源码 `src/backend/utils/cache/inval.c`（`CacheInvalidateHeapTuple` 在 `src/backend/utils/cache/inval.c:1571`，`AcceptInvalidationMessages` 在 `src/backend/utils/cache/inval.c:930`，`AtEOXact_Inval` 在 `src/backend/utils/cache/inval.c:1199`）：
 
 | 函数 | 职责 |
 | --- | --- |
 | `CacheInvalidateHeapTuple(relation, tuple)` | 把 catalog tuple 改动入队 |
-| `CacheRegisterRelcache(relid)` | 把 Relation 失效入队 |
+| `RegisterRelcacheInvalidation(relid)` | 把 Relation 失效入队（inval.c 内部 static） |
 | `CacheInvalidateRelcache(relation)` | 把 Relation 失效入队（带 relation） |
 | `CacheInvalidateRelcacheAll()` | 全量失效（极少用） |
 | `AcceptInvalidationMessages()` | 后端处理消息队列 |
@@ -1516,10 +1521,13 @@ sequenceDiagram
 
 ```text
 CommandCounterIncrement
-  ├── AtCCI_LocalCacheInvalidation  (本 backend)
-  │   ├── RelationCacheInvalidateEntry
-  │   ├── CatalogCacheFlushRelation
-  │   └── ...
+  ├── AtCCI_LocalCache  (本 backend)
+  │   ├── AtCCI_RelationMap
+  │   └── CommandEndInvalidationMessages
+  │       └── LocalExecuteInvalidationMessage
+  │           ├── RelationCacheInvalidateEntry
+  │           ├── CatalogCacheFlushCatalog
+  │           └── ...
   └── CacheInvalidateHeapTupleOrIndex ← 间接触发 SI 消息
 ```
 
@@ -1533,7 +1541,7 @@ CommandCounterIncrement
 
 ### 13.1 `VACUUM` 读 `pg_class`
 
-源码 `src/backend/commands/vacuum.c:vacuum`：
+源码 `src/backend/commands/vacuum.c:500` 的 `vacuum`：
 
 ```c
 // 9 步流程骨架
@@ -1558,7 +1566,7 @@ CommitTransactionCommand();
 
 ### 13.2 `ANALYZE` 读 `pg_statistic`
 
-源码 `src/backend/commands/analyze.c`：
+源码 `src/backend/commands/analyze.c:109` 的 `analyze_rel`：
 
 ```c
 relid = RelationGetRelid(rel);   /* 当前要 analyze 的表 */
@@ -1572,7 +1580,7 @@ while (HeapTupleIsValid(tup = systable_getnext(scan))) {
 
 ### 13.3 autovacuum worker 选表
 
-源码 `src/backend/postmaster/autovacuum.c`：
+源码 `src/backend/postmaster/autovacuum.c:1885` 的 `do_autovacuum`：
 
 ```c
 /* autovacuum worker 启动后，从 AutoVacuumShmem->av_startingWorker
@@ -1587,7 +1595,7 @@ if (!rel->rd_rel->relisshared && rel->rd_rel->relkind == RELKIND_RELATION) {
 
 ### 13.4 逻辑复制 launcher 读 `pg_subscription`
 
-源码 `src/backend/replication/logical/launcher.c`：
+源码 `src/backend/replication/logical/launcher.c:128`：
 
 ```c
 rel = table_open(SubscriptionRelationId, AccessShareLock);
@@ -1603,7 +1611,7 @@ while (HeapTupleIsValid(tup = systable_getnext(scan))) {
 
 ### 13.5 `pg_dump` 读 `pg_class` / `pg_namespace`
 
-源码 `src/bin/pg_dump/pg_dump.c`：
+源码 `src/bin/pg_dump/common.c:98` 的 `getSchemaData`：
 
 ```c
 /* 1. 读 pg_namespace 拿所有 schema */
@@ -1667,7 +1675,7 @@ flowchart LR
 | 陷阱 | 后果 | 解决办法 |
 | --- | --- | --- |
 | 直接 `table_open(pg_class)` 然后 long-running scan | 阻塞所有 DDL，撑大 `pg_class.relfrozenxid` | 用 `SearchSysCache1(RELOID)` 单独查 |
-| 改 `pg_class.relispinned` | 直接让 `pg_class` 被 `VACUUM FULL` 拖死 | 不要碰 `pg_class` 的 nailed 字段 |
+| 改 `pg_class` 的 nailed 标志（relcache 的 `rd_isnailed`） | 直接让 `pg_class` 被 `VACUUM FULL` 拖死 | 不要碰 `pg_class` 的 nailed 字段 |
 | 跨 backend 修改 catalog 不发 SI 消息 | 其他 backend 永远读旧元数据 | 必须用 `CacheInvalidateHeapTuple` |
 | 在 `AtEOXact_Inval` 前 commit | 缓存消息丢失 | commit 在最后 |
 | `CommandCounterIncrement` 在 long-lived 事务里频繁调用 | DDL 后缓存击穿风暴 | 一次性构造一坨 DDL 后再 CCI |
@@ -1692,7 +1700,7 @@ flowchart TB
 
     subgraph "缓存层"
         E["RelIdCacheEnt hash<br/>(RelationCache)"]
-        F["CatCache[SysCacheSize]<br/>(60+ 预编译缓存)"]
+        F["CatCache[SysCacheSize]<br/>(85 个预编译缓存)"]
         G["Relation 结构体<br/>(rd_rel + rd_att + rd_am)"]
     end
 
@@ -1762,9 +1770,8 @@ flowchart TB
 - `src/include/catalog/*.h` (60+ ×) — 各 catalog 的 C 结构体
 
 **Bootstrap 执行：**
-- `src/backend/bootstrapping/boot.c` — bootstrap 模式主入口
-- `src/backend/bootstrap/bootstrap.c:BootstrapMain` — BKI 脚本执行
-- `src/backend/catalog/catalog.c:InsertOneObject` — BKI insert 命令实现
+- `src/backend/bootstrap/bootstrap.c` — bootstrap 模式主入口（PG 18 里叫 `BootstrapModeMain`；老的 `src/backend/bootstrapping/boot.c` 已不存在）
+- `src/backend/bootstrap/bootstrap.c` — BKI 脚本执行（`InsertOneTuple`；老的 `catalog.c:InsertOneObject` 已不存在）
 - `src/backend/storage/buffer/bufmgr.c` — bootstrap 时跳 WAL / over-log
 
 **物理存储 / 数据目录：**
@@ -1774,45 +1781,45 @@ flowchart TB
 - `src/backend/storage/file/relpath.c` — base/global/ 子目录路径生成
 
 **启动期缓存初始化：**
-- `src/backend/utils/cache/relcache.c:RelationCacheInitialize` — Phase 1
-- `src/backend/utils/cache/relcache.c:RelationCacheInitializePhase2` — Phase 2
-- `src/backend/utils/cache/relcache.c:RelationCacheInitializePhase3` — Phase 3
-- `src/backend/utils/cache/relcache.c:load_relcache_init_file` — `pg_internal.init` 加载
-- `src/backend/utils/cache/relcache.c:formrdesc` — hardcoded Relation for nailed catalog
-- `src/backend/utils/cache/syscache.c:InitCatalogCache` — CatCache 全量初始化
-- `src/backend/utils/cache/syscache.c:InitCatalogCachePhase2` — Phase 2 完成
-- `src/backend/utils/cache/syscache.c:InitCatalogCachePhase2` — 启动收尾
+- `src/backend/utils/cache/relcache.c` — `RelationCacheInitialize` — Phase 1
+- `src/backend/utils/cache/relcache.c` — `RelationCacheInitializePhase2` — Phase 2
+- `src/backend/utils/cache/relcache.c` — `RelationCacheInitializePhase3` — Phase 3
+- `src/backend/utils/cache/relcache.c` — `load_relcache_init_file` — `pg_internal.init` 加载
+- `src/backend/utils/cache/relcache.c` — `formrdesc` — hardcoded Relation for nailed catalog
+- `src/backend/utils/cache/syscache.c` — `InitCatalogCache` — CatCache 全量初始化
+- `src/backend/utils/cache/syscache.c:180` — `InitCatalogCachePhase2` — Phase 2 完成
 
 **运行时缓存：**
-- `src/backend/utils/cache/relcache.c:RelationIdGetRelation` — 入口
-- `src/backend/utils/cache/relcache.c:RelationBuildDesc` — miss 后重建
-- `src/backend/utils/cache/relcache.c:ScanPgRelation` — 走 pg_class_oid_index 读 pg_class
-- `src/backend/utils/cache/relcache.c:AllocateRelationDesc` — 构造 Relation
-- `src/backend/utils/cache/relcache.c:RelationBuildTupleDesc` — 拼 TupleDesc
-- `src/backend/utils/cache/relcache.c:RelationCacheInsert` — 入 hash
+- `src/backend/utils/cache/relcache.c` — `RelationIdGetRelation` — 入口
+- `src/backend/utils/cache/relcache.c:1114` — `RelationBuildDesc` — miss 后重建
+- `src/backend/utils/cache/relcache.c:341` — `ScanPgRelation` — 走 pg_class_oid_index 读 pg_class
+- `src/backend/utils/cache/relcache.c:414` — `AllocateRelationDesc` — 构造 Relation
+- `src/backend/utils/cache/relcache.c:526` — `RelationBuildTupleDesc` — 拼 TupleDesc
+- `src/backend/utils/cache/relcache.c:129` — `RelIdCacheEnt` — relcache 的 hash 表项
+- `src/backend/utils/cache/relcache.c` — `RelationCacheInsert` — 入 hash（是个宏）
 
-- `src/backend/utils/cache/syscache.c:SearchSysCache` — 4 key 通用版
+- `src/backend/utils/cache/syscache.c:208` — `SearchSysCache` — 4 key 通用版
 - `src/backend/utils/cache/syscache.c:SearchSysCache1` / `:SearchSysCache2` / `:SearchSysCache3` / `:SearchSysCache4`
 - `src/backend/utils/cache/syscache.c:SearchSysCacheCopy` — palloc'd 副本
 - `src/backend/utils/cache/syscache.c:SearchSysCacheLocked1` — 不加 refcount
 - `src/backend/utils/cache/syscache.c:ReleaseSysCache` — 释放
 
-- `src/backend/utils/cache/catcache.c:SearchCatCache` — CatCache 底层 hash 查
-- `src/backend/utils/cache/catcache.c:CatalogCacheFlushRelation` — 整 catalog flush
+- `src/backend/utils/cache/catcache.c:1351` — `SearchCatCache` — CatCache 底层 hash 查
+- `src/backend/utils/cache/catcache.c:636` — `CatCacheInvalidate` — 整 catalog flush（PG 18 里已无 `CatalogCacheFlushRelation`）
 
 **invalidation：**
-- `src/backend/utils/cache/inval.c:CacheInvalidateHeapTuple` — catalog 改动入队
-- `src/backend/utils/cache/inval.c:CacheRegisterRelcache` — Relation 失效入队
-- `src/backend/utils/cache/inval.c:AcceptInvalidationMessages` — 后端收消息
-- `src/backend/utils/cache/inval.c:AtEOXact_Inval` — 事务结束收尾
-- `src/backend/utils/cache/inval.c:CommandCounterIncrement` — CCI 触发本地 invalidation
+- `src/backend/utils/cache/inval.c` — `CacheInvalidateHeapTuple` — catalog 改动入队
+- `src/backend/utils/cache/inval.c:1691` — `CacheInvalidateRelcacheByRelid` — Relation 失效入队（PG 18 里已无 `CacheRegisterRelcache`）
+- `src/backend/utils/cache/inval.c` — `AcceptInvalidationMessages` — 后端收消息
+- `src/backend/utils/cache/inval.c` — `AtEOXact_Inval` — 事务结束收尾
+- `src/backend/access/transam/xact.c:1101` — `CommandCounterIncrement` — CCI 触发本地 invalidation
 
 **真实生产案例：**
 - `src/backend/commands/vacuum.c` — `vacuum` 读 `pg_class`
 - `src/backend/commands/analyze.c` — `analyze` 读 `pg_statistic`
-- `src/backend/postmaster/autovacuum.c:2241` / `:2545` — autovacuum worker 选表
+- `src/backend/postmaster/autovacuum.c:2004` — autovacuum worker 选表（relkind 判断）
 - `src/backend/replication/logical/launcher.c` — 逻辑复制 launcher 读 `pg_subscription`
-- `src/bin/pg_dump/pg_dump.c:getSchemaData` — `pg_dump` 读 `pg_class`/`pg_namespace`
+- `src/bin/pg_dump/common.c:getSchemaData` — `pg_dump` 读 `pg_class`/`pg_namespace`
 
 **结构体定义：**
 - `src/include/catalog/pg_class.h` — `FormData_pg_class` + RELKIND 枚举
@@ -1824,7 +1831,7 @@ flowchart TB
 - `src/include/catalog/pg_am.h` — `FormData_pg_am`
 - `src/include/catalog/pg_authid.h` — `FormData_pg_authid`
 - `src/include/catalog/pg_database.h` — `FormData_pg_database`
-- `src/include/utils/relcache.h` — `RelationData` / `RelIdCacheEnt` / `RelCacheKey`
+- `src/include/utils/rel.h` — `RelationData`（`RelIdCacheEnt` 在 `src/backend/utils/cache/relcache.c`，PG 18 不再有 `RelCacheKey`）
 - `src/include/access/tupdesc.h` — `TupleDescData` / `FormData_pg_attribute`
 
 ---

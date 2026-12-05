@@ -34,28 +34,50 @@ description: "主要源码路径： - ~/cwork/postgresql/src/include/catalog/pg_
 
 ### 2.1 `pg_publication` 系统表
 
-`src/include/catalog/pg_publication.h:56`：
+`src/include/catalog/pg_publication.h:29`（catalog 结构定义），`pubviaroot` 那一列在 `src/include/catalog/pg_publication.h:56`：
 
 ```c
+// src/include/catalog/pg_publication.h:29-63
 CATALOG(pg_publication,6104,PublicationRelationId)
 {
-    Oid         oid;
-    NameData    pubname;
-    Oid         pubowner BKI_DEFAULT(InvalidOid);
+	Oid			oid;			/* oid */
 
-    bool        puballtables;
-    bool        pubinsert BKI_DEFAULT(t);
-    bool        pubupdate BKI_DEFAULT(t);
-    bool        pubdelete BKI_DEFAULT(t);
-    bool        pubtruncate BKI_DEFAULT(t);
-    bool        pubviaroot BKI_DEFAULT(f);     /* ★ 这一列 */
+	NameData	pubname;		/* name of the publication */
 
-    NameData    pubnamespace;
-    ...
+	Oid			pubowner BKI_LOOKUP(pg_authid); /* publication owner */
+
+	/*
+	 * indicates that this is special publication which should encompass all
+	 * tables in the database (except for the unlogged and temp ones)
+	 */
+	bool		puballtables;
+
+	/* true if inserts are published */
+	bool		pubinsert;
+
+	/* true if updates are published */
+	bool		pubupdate;
+
+	/* true if deletes are published */
+	bool		pubdelete;
+
+	/* true if truncates are published */
+	bool		pubtruncate;
+
+	/* true if partition changes are published using root schema */
+	bool		pubviaroot;
+
+	/*
+	 * 'n'(none) if generated column data should not be published. 's'(stored)
+	 * if stored generated column data should be published.
+	 */
+	char		pubgencols;
 } FormData_pg_publication;
 ```
 
 `pubviaroot` 是 publication 一行的 boolean 列，**默认 false**（从 PG 13 引入）。
+
+> PG 18 里这一列的注释是 "true if partition changes are published using root schema"。这一张 catalog **没有** `pubnamespace` 列（schema 归属在 `pg_publication_namespace`），`pubowner` 用的是 `BKI_LOOKUP(pg_authid)` 而不是 `BKI_DEFAULT(InvalidOid)`；PG 18 还多了一列 `pubgencols`（生成列发布策略）。
 
 ### 2.2 设置语法
 
@@ -69,29 +91,32 @@ CREATE PUBLICATION pub_orders
 ALTER PUBLICATION pub_orders SET (publish_via_partition_root = true);
 ```
 
-源码 `publicationcmds.c:158`：
+源码 `src/backend/commands/publicationcmds.c:158`：
 
 ```c
-else if (strcmp(defel->defname, "publish_via_partition_root") == 0)
-{
-    if (*publish_via_partition_root_given)
-        ereport(ERROR, ...);
-    *publish_via_partition_root_given = true;
-    *publish_via_partition_root = defGetBoolean(defel);
-}
+// src/backend/commands/publicationcmds.c:158-164
+		else if (strcmp(defel->defname, "publish_via_partition_root") == 0)
+		{
+			if (*publish_via_partition_root_given)
+				errorConflictingDefElem(defel, pstate);
+			*publish_via_partition_root_given = true;
+			*publish_via_partition_root = defGetBoolean(defel);
+		}
 ```
 
 > 唯一约束：每个 publication 只能设一次；不能同条 SQL 里"重复设置"。
 
 ### 2.3 关联枚举：`PublicationPartOpt`
 
-`pg_publication.h:158`：
+`src/include/catalog/pg_publication.h:157`：
 
 ```c
-typedef enum PublicationPartOpt {
-    PUBLICATION_PART_ROOT,     /* 父表 OID */
-    PUBLICATION_PART_LEAF,     /* leaf OID */
-    PUBLICATION_PART_ALL       /* 父表 + 所有 leaf */
+// src/include/catalog/pg_publication.h:157-162
+typedef enum PublicationPartOpt
+{
+	PUBLICATION_PART_ROOT,
+	PUBLICATION_PART_LEAF,
+	PUBLICATION_PART_ALL,
 } PublicationPartOpt;
 ```
 
@@ -105,44 +130,62 @@ typedef enum PublicationPartOpt {
 
 ### 2.4 `GetPublicationRelations` 内的转换
 
-`pg_publication.c:1158`（`GetRelationPublications` 或类似函数里）：
+`src/backend/catalog/pg_publication.c:1179`（`pg_get_publication_tables()` 里把 publication 展开成成员表清单的那段）：
 
 ```c
-if (pub_elem->alltables)
-    pub_elem_tables = GetAllTablesPublicationRelations(pub_elem->pubviaroot);
-else
-{
-    List *relids;
-    List *schemarelids;
-    relids = GetPublicationRelations(pub_elem->oid,
-                                     pub_elem->pubviaroot ?
-                                     PUBLICATION_PART_ROOT :
-                                     PUBLICATION_PART_LEAF);
-    schemarelids = GetAllSchemaPublicationRelations(pub_elem->oid,
-                                                   pub_elem->pubviaroot ?
-                                                   PUBLICATION_PART_ROOT :
-                                                   PUBLICATION_PART_LEAF);
-    pub_elem_tables = list_concat_unique_oid(relids, schemarelids);
-}
+// src/backend/catalog/pg_publication.c:1179-1195
+			if (pub_elem->alltables)
+				pub_elem_tables = GetAllTablesPublicationRelations(pub_elem->pubviaroot);
+			else
+			{
+				List	   *relids,
+						   *schemarelids;
+
+				relids = GetPublicationRelations(pub_elem->oid,
+												 pub_elem->pubviaroot ?
+												 PUBLICATION_PART_ROOT :
+												 PUBLICATION_PART_LEAF);
+				schemarelids = GetAllSchemaPublicationRelations(pub_elem->oid,
+																pub_elem->pubviaroot ?
+																PUBLICATION_PART_ROOT :
+																PUBLICATION_PART_LEAF);
+				pub_elem_tables = list_concat_unique_oid(relids, schemarelids);
+			}
 ```
 
-`GetPubPartitionOptionRelations`（`pg_publication.c:305`）内部：
+被调用的三个函数分别是 `GetAllTablesPublicationRelations`（`src/backend/catalog/pg_publication.c:868`）、
+
+`GetPublicationRelations`（`src/backend/catalog/pg_publication.c:784`）、`GetAllSchemaPublicationRelations`（`src/backend/catalog/pg_publication.c:1050`）。
+
+`GetPubPartitionOptionRelations`（`src/backend/catalog/pg_publication.c:311`）内部：
 
 ```c
-if (get_rel_relkind(relid) == RELKIND_PARTITIONED_TABLE &&
-    pub_partopt != PUBLICATION_PART_ROOT) {
-    List *all_parts = find_all_inheritors(relid, NoLock, NULL);
-    if (pub_partopt == PUBLICATION_PART_ALL)
-        result = list_concat(result, all_parts);
-    else if (pub_partopt == PUBLICATION_PART_LEAF) {
-        foreach(lc, all_parts) {
-            Oid partOid = lfirst_oid(lc);
-            if (get_rel_relkind(partOid) != RELKIND_PARTITIONED_TABLE)
-                result = lappend_oid(result, partOid);
-        }
-    }
-} else
-    result = lappend_oid(result, relid);
+// src/backend/catalog/pg_publication.c:314-338
+	if (get_rel_relkind(relid) == RELKIND_PARTITIONED_TABLE &&
+		pub_partopt != PUBLICATION_PART_ROOT)
+	{
+		List	   *all_parts = find_all_inheritors(relid, NoLock,
+													NULL);
+
+		if (pub_partopt == PUBLICATION_PART_ALL)
+			result = list_concat(result, all_parts);
+		else if (pub_partopt == PUBLICATION_PART_LEAF)
+		{
+			ListCell   *lc;
+
+			foreach(lc, all_parts)
+			{
+				Oid			partOid = lfirst_oid(lc);
+
+				if (get_rel_relkind(partOid) != RELKIND_PARTITIONED_TABLE)
+					result = lappend_oid(result, partOid);
+			}
+		}
+		else
+			Assert(false);
+	}
+	else
+		result = lappend_oid(result, relid);
 ```
 
 > **关键不变量**：当 `pubviaroot = true` 且你 `FOR TABLE orders` 时，**只返 `orders` 自己的 OID**——不会返回任何 leaf。当 `pubviaroot = false` 时，**返回所有 leaf OID**，不返回 `orders`。
@@ -153,63 +196,113 @@ if (get_rel_relkind(relid) == RELKIND_PARTITIONED_TABLE &&
 
 ### 3.1 入口：`get_rel_sync_entry`
 
-`pgoutput.c:2052` 是入口。每当 publisher 的 `pgoutput_change` 收到一条 change，都会调到：
+`src/backend/replication/pgoutput/pgoutput.c:2055` 是入口。每当 publisher 的 `pgoutput_change` 收到一条 change，都会调到（调用点 `src/backend/replication/pgoutput/pgoutput.c:1508`）。
+
+函数体里和 `pubviaroot` 相关的三段：
+
+**（a）`FOR ALL TABLES` 分支**（`src/backend/replication/pgoutput/pgoutput.c:2207`）：
 
 ```c
-static RelationSyncEntry *
-get_rel_sync_entry(PGOutputData *data, Relation relation) {
-    ...
-    foreach(lc, data->publications) {
-        Publication *pub = (Publication *) lfirst(lc);
-        Oid pub_relid = relid;
-        int ancestor_level = 0;
+// src/backend/replication/pgoutput/pgoutput.c:2207-2217
+			if (pub->alltables)
+			{
+				publish = true;
+				if (pub->pubviaroot && am_partition)
+				{
+					List	   *ancestors = get_partition_ancestors(relid);
 
-        if (pub->alltables) {
-            publish = true;
-            if (pub->pubviaroot && am_partition) {
-                List *ancestors = get_partition_ancestors(relid);
-                pub_relid = llast_oid(ancestors);   /* 最高层祖先 */
-                ancestor_level = list_length(ancestors);
-            }
-        }
+					pub_relid = llast_oid(ancestors);
+					ancestor_level = list_length(ancestors);
+				}
+			}
+```
 
-        if (!publish) {
-            bool ancestor_published = false;
-            if (am_partition) {
-                Oid ancestor;
-                int level;
-                List *ancestors = get_partition_ancestors(relid);
-                ancestor = GetTopMostAncestorInPublication(pub->oid,
-                                                          ancestors, &level);
-                if (ancestor != InvalidOid) {
-                    ancestor_published = true;
-                    if (pub->pubviaroot) {
-                        pub_relid = ancestor;
-                        ancestor_level = level;
-                    }
-                }
-            }
-            if (list_member_oid(pubids, pub->oid) ||
-                list_member_oid(schemaPubids, pub->oid) ||
-                ancestor_published)
-                publish = true;
-        }
+**（b）祖先判定**（`src/backend/replication/pgoutput/pgoutput.c:2235`）：
 
-        /* ★ 关键判断 */
-        if (publish &&
-            (relkind != RELKIND_PARTITIONED_TABLE || pub->pubviaroot)) {
-            entry->pubactions.pubinsert |= pub->pubactions.pubinsert;
-            ...
-            entry->publish_as_relid = pub_relid;  /* ★ 决定发出去的 relid */
-        }
-    }
-    return entry;
-}
+```c
+// src/backend/replication/pgoutput/pgoutput.c:2229-2254
+				if (am_partition)
+				{
+					Oid			ancestor;
+					int			level;
+					List	   *ancestors = get_partition_ancestors(relid);
+
+					ancestor = GetTopMostAncestorInPublication(pub->oid,
+															   ancestors,
+															   &level);
+
+					if (ancestor != InvalidOid)
+					{
+						ancestor_published = true;
+						if (pub->pubviaroot)
+						{
+							pub_relid = ancestor;
+							ancestor_level = level;
+						}
+					}
+				}
+
+				if (list_member_oid(pubids, pub->oid) ||
+					list_member_oid(schemaPubids, pub->oid) ||
+					ancestor_published)
+					publish = true;
+			}
+```
+
+**（c）最终赋值**（`src/backend/replication/pgoutput/pgoutput.c:2264`）：
+
+```c
+// src/backend/replication/pgoutput/pgoutput.c:2264-2306
+			if (publish &&
+				(relkind != RELKIND_PARTITIONED_TABLE || pub->pubviaroot))
+			{
+				entry->pubactions.pubinsert |= pub->pubactions.pubinsert;
+				entry->pubactions.pubupdate |= pub->pubactions.pubupdate;
+				entry->pubactions.pubdelete |= pub->pubactions.pubdelete;
+				entry->pubactions.pubtruncate |= pub->pubactions.pubtruncate;
+
+				/*
+				 * We want to publish the changes as the top-most ancestor
+				 * across all publications. So we need to check if the already
+				 * calculated level is higher than the new one. If yes, we can
+				 * ignore the new value (as it's a child). Otherwise the new
+				 * value is an ancestor, so we keep it.
+				 */
+				if (publish_ancestor_level > ancestor_level)
+					continue;
+
+				/*
+				 * If we found an ancestor higher up in the tree, discard the
+				 * list of publications through which we replicate it, and use
+				 * the new ancestor.
+				 */
+				if (publish_ancestor_level < ancestor_level)
+				{
+					publish_as_relid = pub_relid;
+					publish_ancestor_level = ancestor_level;
+
+					/* reset the publication list for this relation */
+					rel_publications = NIL;
+				}
+				else
+				{
+					/* Same ancestor level, has to be the same OID. */
+					Assert(publish_as_relid == pub_relid);
+				}
+
+				/* Track publications for this ancestor. */
+				rel_publications = lappend(rel_publications, pub);
+			}
+		}
+
+		entry->publish_as_relid = publish_as_relid;
 ```
 
 两个关键决策点：
 
 #### 决策点 1：是否要 publish
+
+`src/backend/replication/pgoutput/pgoutput.c:2264`：
 
 ```c
 if (publish &&
@@ -226,8 +319,10 @@ if (publish &&
 
 #### 决策点 2：以哪个 relid 上报
 
+`src/backend/replication/pgoutput/pgoutput.c:2306`：
+
 ```c
-entry->publish_as_relid = pub_relid;
+entry->publish_as_relid = publish_as_relid;
 ```
 
 `pub_relid` 的赋值逻辑：
@@ -238,9 +333,9 @@ entry->publish_as_relid = pub_relid;
 
 #### 决策点 3：祖先选择去重
 
+`src/backend/replication/pgoutput/pgoutput.c:2279`：
+
 ```c
-/* We want to publish the changes as the top-most ancestor across all
-   publications. */
 if (publish_ancestor_level > ancestor_level)
     continue;
 if (publish_ancestor_level < ancestor_level) {
@@ -255,7 +350,7 @@ if (publish_ancestor_level < ancestor_level) {
 
 ### 3.2 用 `publish_as_relid` 发出 change
 
-`pgoutput_change`（`pgoutput.c:1482`）：
+`pgoutput_change`（`src/backend/replication/pgoutput/pgoutput.c:1482`）：
 
 ```c
 relentry = get_rel_sync_entry(data, relation);   /* 拿到 publish_as_relid */
@@ -277,7 +372,9 @@ logicalrep_write_insert(out, rel);
 
 ### 3.3 schema 消息：`LOGICAL_REP_MSG_RELATION`
 
-`pgoutput_send_relation` 也会用 `publish_as_relid` 作为 schema 消息的 `relid` 字段。所以 subscriber 端收到的 schema 是"publisher 端以哪个 OID 上报"的那张表的 schema。
+`maybe_send_schema`（`src/backend/replication/pgoutput/pgoutput.c:725`）也会用 `publish_as_relid` 作为 schema 消息的 `relid` 字段——祖先的 schema 先发（`src/backend/replication/pgoutput/pgoutput.c:776`），再发 relation 自己的。
+
+所以 subscriber 端收到的 schema 是"publisher 端以哪个 OID 上报"的那张表的 schema。
 
 ---
 
@@ -285,14 +382,28 @@ logicalrep_write_insert(out, rel);
 
 ### 4.1 `logicalrep_rel_open` 用 `remoteid` 找本地的 rel
 
-`relation.c:380`：
+`src/backend/replication/logical/relation.c:349`：
 
 ```c
-entry = (LogicalRepRelMapEntry *) hash_search(LogicalRepRelMap, ...);
-entry->localrel = table_open(relid, NoLock);
-CheckSubscriptionRelkind(entry->localrel->rd_rel->relkind, ...);
-entry->localreloid = relid;
+// src/backend/replication/logical/relation.c:414-428
+		/* Try to find and lock the relation by name. */
+		relid = RangeVarGetRelid(makeRangeVar(remoterel->nspname,
+											  remoterel->relname, -1),
+								 lockmode, true);
+		if (!OidIsValid(relid))
+			ereport(ERROR,
+					(errcode(ERRCODE_OBJECT_NOT_IN_PREREQUISITE_STATE),
+					 errmsg("logical replication target relation \"%s.%s\" does not exist",
+							remoterel->nspname, remoterel->relname)));
+		entry->localrel = table_open(relid, NoLock);
+		entry->localreloid = relid;
+
+		/* Check that the relation can be replicated into. */
+		CheckSubscriptionTargetRel(entry->localreloid,
+								   remoterel->nspname, remoterel->relname);
 ```
+
+缓存查找在 `src/backend/replication/logical/relation.c:359`（`hash_search(LogicalRepRelMap, &remoteid, ...)`），`localrel` 的打开在 `src/backend/replication/logical/relation.c:380`。
 
 - `remoteid` = publisher 发出来的 `relid`（可能是 leaf 或 root）。
 - `relid` = 在 **subscriber 本地 catalog** 用 `remoteid` lookup 出来的 OID。
@@ -300,17 +411,22 @@ entry->localreloid = relid;
 
 ### 4.2 `apply_handle_insert` 的关键分支
 
-`worker.c:2448`：
+`src/backend/replication/logical/worker.c:2405`（分支本体在 `src/backend/replication/logical/worker.c:2465`）：
 
 ```c
-if (rel->localrel->rd_rel->relkind == RELKIND_PARTITIONED_TABLE)
-    apply_handle_tuple_routing(edata, remoteslot, NULL, CMD_INSERT);
-else {
-    ResultRelInfo *relinfo = edata->targetRelInfo;
-    ExecOpenIndices(relinfo, false);
-    apply_handle_insert_internal(edata, relinfo, remoteslot);
-    ExecCloseIndices(relinfo);
-}
+// src/backend/replication/logical/worker.c:2464-2475
+	/* For a partitioned table, insert the tuple into a partition. */
+	if (rel->localrel->rd_rel->relkind == RELKIND_PARTITIONED_TABLE)
+		apply_handle_tuple_routing(edata,
+								   remoteslot, NULL, CMD_INSERT);
+	else
+	{
+		ResultRelInfo *relinfo = edata->targetRelInfo;
+
+		ExecOpenIndices(relinfo, false);
+		apply_handle_insert_internal(edata, relinfo, remoteslot);
+		ExecCloseIndices(relinfo);
+	}
 ```
 
 这里 `rel->localrel` 是 subscriber 端按 `remoteid` 查到的 relation。
@@ -328,27 +444,49 @@ else {
 
 ### 4.3 `apply_handle_tuple_routing` 内部
 
+`src/backend/replication/logical/worker.c:3004`：
+
 ```c
-partrelinfo = ExecFindPartition(mtstate, relinfo, proute, remoteslot, estate);
+// src/backend/replication/logical/worker.c:3036-3071
+	Assert(remoteslot != NULL);
+	oldctx = MemoryContextSwitchTo(GetPerTupleMemoryContext(estate));
+	partrelinfo = ExecFindPartition(mtstate, relinfo, proute,
+									remoteslot, estate);
+	Assert(partrelinfo != NULL);
+	partrel = partrelinfo->ri_RelationDesc;
 
-/* 检查 leaf relkind */
-CheckSubscriptionRelkind(partrel->rd_rel->relkind, ...);
+	/*
+	 * Check for supported relkind.  We need this since partitions might be of
+	 * unsupported relkinds; and the set of partitions can change, so checking
+	 * at CREATE/ALTER SUBSCRIPTION would be insufficient.
+	 */
+	CheckSubscriptionTargetRel(RelationGetRelid(partrel),
+							   get_namespace_name(RelationGetNamespace(partrel)),
+							   RelationGetRelationName(partrel));
 
-/* attr map 翻译: 父表 slot → leaf slot */
-remoteslot_part = partrelinfo->ri_PartitionTupleSlot;
-if (remoteslot_part == NULL)
-    remoteslot_part = table_slot_create(partrel, &estate->es_tupleTable);
-map = ExecGetRootToChildMap(partrelinfo, estate);
-if (map != NULL)
-    remoteslot_part = execute_attr_map_slot(attrmap, remoteslot, remoteslot_part);
-else {
-    remoteslot_part = ExecCopySlot(remoteslot_part, remoteslot);
-    slot_getallattrs(remoteslot_part);
-}
-
-/* 落到 leaf */
-apply_handle_insert_internal(edata, partrelinfo, remoteslot_part);
+	/*
+	 * To perform any of the operations below, the tuple must match the
+	 * partition's rowtype. Convert if needed or just copy, using a dedicated
+	 * slot to store the tuple in any case.
+	 */
+	remoteslot_part = partrelinfo->ri_PartitionTupleSlot;
+	if (remoteslot_part == NULL)
+		remoteslot_part = table_slot_create(partrel, &estate->es_tupleTable);
+	map = ExecGetRootToChildMap(partrelinfo, estate);
+	if (map != NULL)
+	{
+		attrmap = map->attrMap;
+		remoteslot_part = execute_attr_map_slot(attrmap, remoteslot,
+												remoteslot_part);
+	}
+	else
+	{
+		remoteslot_part = ExecCopySlot(remoteslot_part, remoteslot);
+		slot_getallattrs(remoteslot_part);
+	}
 ```
+
+> PG 18 的 leaf 二次校验走的是 `CheckSubscriptionTargetRel(RelationGetRelid(partrel), ...)`（`src/backend/replication/logical/worker.c:3048`），它内部转调 `CheckSubscriptionRelkind`（`src/backend/executor/execReplication.c:953`）——PG 17 及以前是直接调 `CheckSubscriptionRelkind(partrel->rd_rel->relkind, ...)`。
 
 这条路径**完全不依赖** publisher 端 leaf 的 OID——只依赖 subscriber 端本地 partition tree 的拓扑。
 
@@ -401,18 +539,18 @@ ALTER PUBLICATION pub_orders ADD TABLE orders_p1;  /* 这一行会被去重 */
 ALTER PUBLICATION pub_orders SET (publish_via_partition_root = true);
 ```
 
-`pgoutput.c` 的祖先去重逻辑（`pgoutput.c:2207`）：
+`pgoutput.c` 的祖先去重逻辑（`src/backend/replication/pgoutput/pgoutput.c:2287`）：
 
 ```c
-foreach(lc, data->publications) {
-    ...
-    if (publish_ancestor_level < ancestor_level) {
-        publish_as_relid = pub_relid;
-        publish_ancestor_level = ancestor_level;
-        /* reset the publication list for this relation */
-        rel_publications = NIL;
-    }
-}
+// src/backend/replication/pgoutput/pgoutput.c:2287-2294
+				if (publish_ancestor_level < ancestor_level)
+				{
+					publish_as_relid = pub_relid;
+					publish_ancestor_level = ancestor_level;
+
+					/* reset the publication list for this relation */
+					rel_publications = NIL;
+				}
 ```
 
 > `orders_p1` 被 `orders` "覆盖"——所有 leaf 都会按"祖先最高层"为 `orders` 来发。所以**挂 leaf 那行其实是冗余的**。
@@ -474,23 +612,34 @@ publisher 上 `CREATE TABLE orders_p3 PARTITION OF orders ...` 之后，subscrib
 `pg_publication_rel.prqual`（row filter）是按 `(publish_as_relid, pubid)` 存的：
 
 ```c
-/* publicationcmds.c:300 */
-if (pubviaroot && relation->rd_rel->relispartition) {
-    publish_as_relid = GetTopMostAncestorInPublication(pubid, ancestors, NULL);
-    ...
-}
-rftuple = SearchSysCache2(PUBLICATIONRELMAP,
-                          ObjectIdGetDatum(publish_as_relid),
-                          ObjectIdGetDatum(pubid));
+// src/backend/commands/publicationcmds.c:301-312
+	if (pubviaroot && relation->rd_rel->relispartition)
+	{
+		publish_as_relid
+			= GetTopMostAncestorInPublication(pubid, ancestors, NULL);
+
+		if (!OidIsValid(publish_as_relid))
+			publish_as_relid = relid;
+	}
+
+	rftuple = SearchSysCache2(PUBLICATIONRELMAP,
+							  ObjectIdGetDatum(publish_as_relid),
+							  ObjectIdGetDatum(pubid));
 ```
 
 也就是说，如果你给 `orders_p3` 设了 row filter `WHERE amount > 100`，**实际生效的是发布到 `orders` 父表的同一 row filter**——而不是直接挂在 `orders_p3` 上。
 
-`publicationcmds.c:247` 注释：
+`src/backend/commands/publicationcmds.c:293` 注释：
 
 ```c
-* If pubviaroot is true, we are validating the row filter of the parent
-  (publish_as_relid) and applying it to the child (relation).
+	/*
+	 * For a partition, if pubviaroot is true, find the topmost ancestor that
+	 * is published via this publication as we need to use its row filter
+	 * expression to filter the partition's changes.
+	 *
+	 * Note that even though the row filter used is for an ancestor, the
+	 * REPLICA IDENTITY used will be for the actual child table.
+	 */
 ```
 
 ---
@@ -707,17 +856,17 @@ SELECT srrelid::regclass AS tbl, srsubstate, srsublsn
 
 当前 `pubviaroot` 是 publication 级。要 per-table：
 
-1. `pg_publication.h`：`pg_publication_rel` 加 `pubviaroot_per_table` 列。
-2. `pg_publication.c`：`GetPublicationRelations` 接受 `relid` 参数，按 relid 决定 root / leaf。
-3. `pgoutput.c:2207`：`get_rel_sync_entry` 改成查 `pg_publication_rel` 而不是 `pg_publication`。
+1. `src/include/catalog/pg_publication.h`：`pg_publication_rel` 加 `pubviaroot_per_table` 列。
+2. `src/backend/catalog/pg_publication.c:784`：`GetPublicationRelations` 接受 `relid` 参数，按 relid 决定 root / leaf。
+3. `src/backend/replication/pgoutput/pgoutput.c:2055`：`get_rel_sync_entry` 改成查 `pg_publication_rel` 而不是 `pg_publication`。
 4. catalog bump：触发 `pg_upgrade` 兼容代码。
 
 ### 12.2 想让 `pubviaroot` 支持更细的"祖先层选择"
 
 比如"以中间层 partition 节点为 relid"：
 
-1. `GetTopMostAncestorInPublication` 接受 `max_level` 参数。
-2. `pgoutput.c` 提供 GUC `publish_via_partition_root_max_level`（`pub` 级）。
+1. `GetTopMostAncestorInPublication`（`src/backend/catalog/pg_publication.c:355`）接受 `max_level` 参数。
+2. `src/backend/replication/pgoutput/pgoutput.c` 提供 GUC `publish_via_partition_root_max_level`（`pub` 级）。
 3. subscriber 端 apply worker 要支持"对应中间层"的 routing——这会复杂很多。
 
 ### 12.3 Babelfish 模式下让 `pubviaroot` 与 partition function 自动绑定
@@ -739,18 +888,18 @@ SELECT srrelid::regclass AS tbl, srsubstate, srsublsn
 
 | 模块 | 影响 |
 | --- | --- |
-| `pg_publication` catalog | `pubviaroot` 列存哪 |
-| `pg_publication.c` | `GetPublicationRelations` 用 `PublicationPartOpt` 决定返 root / leaf |
-| `publicationcmds.c` | `CREATE/ALTER PUBLICATION` 语法解析 |
-| `pgoutput.c` | `get_rel_sync_entry` 决定 `publish_as_relid` |
-| `pgoutput.c` | `pgoutput_change` 用 `publish_as_relid` 发 change |
-| `worker.c` | `apply_handle_insert` 按 `localrel->relkind` 分支 |
-| `worker.c` | `apply_handle_tuple_routing` 决定是否走 routing |
-| `execPartition.c` | `ExecFindPartition` 真正找 leaf |
-| `relation.c` | `LogicalRepRelMap` 的 `attrmap` 在 root 模式下的翻译 |
-| `execReplication.c` | `CheckSubscriptionRelkind` 二次校验 |
-| `partcache.c` | `RelationBuildPartitionKey` 提供 routing 用的 key |
-| `partbounds.c` | `partition_*_bsearch` 真正算 partidx |
+| `pg_publication` catalog | `pubviaroot` 列存哪（`src/include/catalog/pg_publication.h:56`） |
+| `src/backend/catalog/pg_publication.c:784` | `GetPublicationRelations` 用 `PublicationPartOpt` 决定返 root / leaf |
+| `src/backend/commands/publicationcmds.c:158` | `CREATE/ALTER PUBLICATION` 语法解析 |
+| `src/backend/replication/pgoutput/pgoutput.c:2055` | `get_rel_sync_entry` 决定 `publish_as_relid` |
+| `src/backend/replication/pgoutput/pgoutput.c:1482` | `pgoutput_change` 用 `publish_as_relid` 发 change |
+| `src/backend/replication/logical/worker.c:2405` | `apply_handle_insert` 按 `localrel->relkind` 分支 |
+| `src/backend/replication/logical/worker.c:3004` | `apply_handle_tuple_routing` 决定是否走 routing |
+| `src/backend/executor/execPartition.c:265` | `ExecFindPartition` 真正找 leaf |
+| `src/backend/replication/logical/relation.c:437` | `LogicalRepRelMap` 的 `attrmap` 在 root 模式下的翻译 |
+| `src/backend/executor/execReplication.c:953` | `CheckSubscriptionRelkind` 二次校验 |
+| `src/backend/utils/cache/partcache.c:78` | `RelationBuildPartitionKey` 提供 routing 用的 key |
+| `src/backend/partitioning/partbounds.c:3695` | `partition_range_datum_bsearch` 真正算 partidx |
 
 这一篇把它们**整合在一起**，给出一个完整的"pubviaroot = true 之后，所有代码路径都怎么走"的图。
 

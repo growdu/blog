@@ -161,7 +161,7 @@ flowchart TB
 一条 SQL 到达后端进程后，第一件事不是解析，而是**确认自己在哪个事务里**：
 
 ```c
-/* src/backend/access/transam/xact.c:3059 */
+/* src/backend/access/transam/xact.c:3077 */
 void
 StartTransactionCommand(void)
 {
@@ -183,7 +183,7 @@ StartTransactionCommand(void)
 关键点：**这一步还没有任何快照**。MVCC 快照不是"事务开始时"取的，而是**第一次有语句真的需要看数据时**才取。这在 PostgreSQL 里叫 `FirstSnapshotSet`。
 
 ```c
-/* src/backend/utils/time/snapmgr.c:271 */
+/* src/backend/utils/time/snapmgr.c:270 */
 Snapshot
 GetTransactionSnapshot(void)
 {
@@ -230,7 +230,7 @@ GetTransactionSnapshot(void)
 真正干活的是 `GetSnapshotData`：
 
 ```c
-/* src/backend/storage/ipc/procarray.c:2175 */
+/* src/backend/storage/ipc/procarray.c:2174 */
 Snapshot
 GetSnapshotData(Snapshot snapshot)
 {
@@ -279,7 +279,7 @@ it is considered running or not.
 `GetSnapshotData` 里有个容易被跳过的优化 —— `GetSnapshotDataReuse`：
 
 ```c
-/* src/backend/storage/ipc/procarray.c:2095 */
+/* src/backend/storage/ipc/procarray.c:2094 */
 static bool
 GetSnapshotDataReuse(Snapshot snapshot)
 {
@@ -314,7 +314,7 @@ GetSnapshotDataReuse(Snapshot snapshot)
 快照建好之后要压栈：
 
 ```c
-/* src/backend/utils/time/snapmgr.c:680 */
+/* src/backend/utils/time/snapmgr.c:679 */
 void
 PushActiveSnapshot(Snapshot snapshot)
 {
@@ -424,7 +424,7 @@ sequenceDiagram
 ### 5.2 解析阶段就发起了快照
 
 ```c
-/* src/backend/tcop/postgres.c:1163 */
+/* src/backend/tcop/postgres.c:1158 */
 		/*
 		 * Set up a snapshot if parse analysis/planning will need one.
 		 */
@@ -478,7 +478,7 @@ PostgreSQL 读系统表有三条路径，从快到慢：
 ### 5.4 第 1 层：catcache 命中
 
 ```c
-/* src/backend/utils/cache/syscache.c:208 */
+/* src/backend/utils/cache/syscache.c:207 */
 HeapTuple
 SearchSysCache(int cacheId,
 			   Datum key1,
@@ -498,7 +498,7 @@ SearchSysCache(int cacheId,
 catcache 的核心是 `SearchCatCacheInternal`：
 
 ```c
-/* src/backend/utils/cache/catcache.c:1391 */
+/* src/backend/utils/cache/catcache.c:1401 */
 static inline HeapTuple
 SearchCatCacheInternal(CatCache *cache, int nkeys, Datum v1, ...)
 {
@@ -539,7 +539,7 @@ SearchCatCacheInternal(CatCache *cache, int nkeys, Datum v1, ...)
 ### 5.5 第 3 层：未命中时的兜底扫描 —— 这里 MVCC 正式登场
 
 ```c
-/* src/backend/utils/cache/catcache.c:1499 */
+/* src/backend/utils/cache/catcache.c:1509 */
 static pg_noinline HeapTuple
 SearchCatCacheMiss(CatCache *cache, int nkeys, uint32 hashValue,
 				   Index hashIndex, Datum v1, Datum v2, Datum v3, Datum v4)
@@ -573,7 +573,7 @@ SearchCatCacheMiss(CatCache *cache, int nkeys, uint32 hashValue,
 再看 `systable_beginscan` 怎么处理 NULL：
 
 ```c
-/* src/backend/access/index/genam.c:388 */
+/* src/backend/access/index/genam.c:387 */
 SysScanDesc
 systable_beginscan(Relation heapRelation,
 				   Oid indexId,
@@ -622,7 +622,7 @@ systable_beginscan(Relation heapRelation,
 `systable_getnext` 走索引路径：
 
 ```c
-/* src/backend/access/index/genam.c:514 */
+/* src/backend/access/index/genam.c:513 */
 HeapTuple
 systable_getnext(SysScanDesc sysscan)
 {
@@ -667,7 +667,7 @@ systable_getnext(SysScanDesc sysscan)
 回到 `GetCatalogSnapshot`：
 
 ```c
-/* src/backend/utils/time/snapmgr.c:384 */
+/* src/backend/utils/time/snapmgr.c:383 */
 Snapshot
 GetCatalogSnapshot(Oid relid)
 {
@@ -719,7 +719,7 @@ GetNonHistoricCatalogSnapshot(Oid relid)
 区别在于**生命周期**和**失效时机**：
 
 ```c
-/* src/backend/utils/time/snapmgr.c:454 */
+/* src/backend/utils/time/snapmgr.c:453 */
 void
 InvalidateCatalogSnapshot(void)
 {
@@ -814,7 +814,7 @@ T1: SELECT * FROM pg_class WHERE relname='t';
 规划器要做选择性估算，就得读 `pg_statistic`：
 
 ```c
-/* src/backend/utils/adt/selfuncs.c:5712 */
+/* src/backend/utils/adt/selfuncs.c:5750 */
 		vardata->statsTuple = SearchSysCache3(STATRELATTINH,
 											  ObjectIdGetDatum(rte->relid),
 											  Int16GetDatum(var->varattno),
@@ -827,7 +827,7 @@ T1: SELECT * FROM pg_class WHERE relname='t';
 relcache 初始化读 `pg_opclass` 也是同一套路：
 
 ```c
-/* src/backend/utils/cache/relcache.c:1755 */
+/* src/backend/utils/cache/relcache.c:1810 */
 	scan = systable_beginscan(rel, OpclassOidIndexId, indexOK,
 							  NULL, 1, skey);
 ```
@@ -843,7 +843,7 @@ relcache 初始化读 `pg_opclass` 也是同一套路：
 ### 7.1 打开表
 
 ```c
-/* src/backend/executor/nodeSeqscan.c:51 */
+/* src/backend/executor/nodeSeqscan.c:50 */
 static TupleTableSlot *
 SeqNext(SeqScanState *node)
 {
@@ -898,7 +898,7 @@ GetTransactionSnapshot()
 ### 7.2 两种 table_beginscan
 
 ```c
-/* src/include/access/tableam.h:875 */
+/* src/include/access/tableam.h:874 */
 static inline TableScanDesc
 table_beginscan(Relation rel, Snapshot snapshot,
 				int nkeys, struct ScanKeyData *key)
@@ -913,7 +913,7 @@ table_beginscan(Relation rel, Snapshot snapshot,
 对比目录扫描版本：
 
 ```c
-/* src/backend/access/table/tableam.c:113 */
+/* src/backend/access/table/tableam.c:112 */
 TableScanDesc
 table_beginscan_catalog(Relation relation, int nkeys, struct ScanKeyData *key)
 {
@@ -937,7 +937,7 @@ table_beginscan_catalog(Relation relation, int nkeys, struct ScanKeyData *key)
 ### 7.3 快照的注册与生命周期
 
 ```c
-/* src/backend/utils/time/snapmgr.c:822 */
+/* src/backend/utils/time/snapmgr.c:821 */
 Snapshot
 RegisterSnapshot(Snapshot snapshot)
 ```
@@ -969,7 +969,7 @@ flowchart LR
 ### 8.2 heapgettup：逐行过闸门
 
 ```c
-/* src/backend/access/heap/heapam.c:899 */
+/* src/backend/access/heap/heapam.c:901 */
 static void
 heapgettup(HeapScanDesc scan, ScanDirection dir, int nkeys, ScanKey key)
 {
@@ -1081,7 +1081,7 @@ LockBuffer(cbuf, BUFFER_LOCK_UNLOCK) ← 立刻解锁
 ### 9.1 七路分派
 
 ```c
-/* src/backend/access/heap/heapam_visibility.c:1776 */
+/* src/backend/access/heap/heapam_visibility.c:1777 */
 bool
 HeapTupleSatisfiesVisibility(HeapTuple htup, Snapshot snapshot, Buffer buffer)
 {
@@ -1144,7 +1144,7 @@ typedef enum SnapshotType
 这是全文最核心的函数：
 
 ```c
-/* src/backend/access/heap/heapam_visibility.c:960 */
+/* src/backend/access/heap/heapam_visibility.c:959 */
 static bool
 HeapTupleSatisfiesMVCC(HeapTuple htup, Snapshot snapshot, Buffer buffer)
 {
@@ -1359,7 +1359,7 @@ return false;   ← xmax 已提交且在快照前提交 → 不可见
 ### 9.5 XidInMVCCSnapshot：三级短路
 
 ```c
-/* src/backend/utils/time/snapmgr.c:1870 */
+/* src/backend/utils/time/snapmgr.c:1904 */
 bool
 XidInMVCCSnapshot(TransactionId xid, Snapshot snapshot)
 {
@@ -1487,7 +1487,7 @@ flowchart TB
 ### 10.3 index_fetch_heap
 
 ```c
-/* src/backend/access/index/indexam.c:679 */
+/* src/backend/access/index/indexam.c:678 */
 bool
 index_fetch_heap(IndexScanDesc scan, TupleTableSlot *slot)
 {
@@ -1521,7 +1521,7 @@ index_fetch_heap(IndexScanDesc scan, TupleTableSlot *slot)
 ### 10.4 heapam_index_fetch_tuple
 
 ```c
-/* src/backend/access/heap/heapam_handler.c:115 */
+/* src/backend/access/heap/heapam_handler.c:114 */
 static bool
 heapam_index_fetch_tuple(struct IndexFetchTableData *scan,
 						 ItemPointer tid,
@@ -1563,7 +1563,7 @@ heapam_index_fetch_tuple(struct IndexFetchTableData *scan,
 ### 10.5 heap_hot_search_buffer：沿 HOT 链找可见版本
 
 ```c
-/* src/backend/access/heap/heapam.c:1717 */
+/* src/backend/access/heap/heapam.c:1719 */
 bool
 heap_hot_search_buffer(ItemPointer tid, Relation relation, Buffer buffer,
 					   Snapshot snapshot, HeapTuple heapTuple,
@@ -1719,7 +1719,7 @@ Index Only Scan 的想法很直接：**如果索引里已经包含所有需要�
 ### 11.2 代码
 
 ```c
-/* src/backend/executor/nodeIndexonlyscan.c:337 */
+/* src/backend/executor/nodeIndexonlyscan.c:341 */
 static TupleTableSlot *
 ExecIndexOnlyScan(PlanState *pstate)
 {
@@ -1734,7 +1734,7 @@ ExecIndexOnlyScan(PlanState *pstate)
 `IndexOnlyNext` 的核心：
 
 ```c
-/* src/backend/executor/nodeIndexonlyscan.c:161 */
+/* src/backend/executor/nodeIndexonlyscan.c:162 */
 		if (!VM_ALL_VISIBLE(scandesc->heapRelation,
 							ItemPointerGetBlockNumber(tid),
 							&node->ioss_VMBuffer))
@@ -1860,7 +1860,7 @@ TOAST 表 pg_toast.pg_toast_12345 的行（page 7）：
 ### 12.2 detoast 时用的快照
 
 ```c
-/* src/backend/access/common/toast_internals.c:638 */
+/* src/backend/access/common/toast_internals.c:640 */
 Snapshot
 get_toast_snapshot(void)
 {
@@ -1884,7 +1884,7 @@ SnapshotData SnapshotToastData = {SNAPSHOT_TOAST};
 ### 12.3 HeapTupleSatisfiesToast：TOAST 专用语义
 
 ```c
-/* src/backend/access/heap/heapam_visibility.c:362 */
+/* src/backend/access/heap/heapam_visibility.c:361 */
 static bool
 HeapTupleSatisfiesToast(HeapTuple htup, Snapshot snapshot, Buffer buffer)
 {
@@ -1917,7 +1917,7 @@ HeapTupleSatisfiesToast(HeapTuple htup, Snapshot snapshot, Buffer buffer)
 ### 12.4 SnapshotAny 在 TOAST 里的另一处用法
 
 ```c
-/* src/backend/access/common/toast_internals.c:487 */
+/* src/backend/access/common/toast_internals.c:490 */
 								   true, SnapshotAny, 1, &toastkey);
 ```
 
@@ -1979,7 +1979,7 @@ SnapshotData SnapshotToastData = {SNAPSHOT_TOAST};
 ### 13.3 SnapshotAny：什么时候可以"不要 MVCC"
 
 ```c
-/* src/backend/access/heap/heapam_visibility.c:340 */
+/* src/backend/access/heap/heapam_visibility.c:339 */
 static bool
 HeapTupleSatisfiesAny(HeapTuple htup, Snapshot snapshot, Buffer buffer)
 {

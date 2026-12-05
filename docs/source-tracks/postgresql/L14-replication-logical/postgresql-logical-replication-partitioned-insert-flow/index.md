@@ -68,73 +68,90 @@ flowchart LR
 `src/backend/replication/pgoutput/pgoutput.c:1482`：
 
 ```c
-static void pgoutput_change(LogicalDecodingContext *ctx, ReorderBufferTXN *txn,
-                            Relation relation, ReorderBufferChange *change) {
-    ...
-    PGOutputData *data = (PGOutputData *) ctx->output_plugin_private;
-    ...
-    /* 1. 拿到 / 缓存 schema 入口 */
-    relentry = get_rel_sync_entry(data, relation);
+// src/backend/replication/pgoutput/pgoutput.c:1508-1523
+	relentry = get_rel_sync_entry(data, relation);
 
-    /* 2. 如果该 relation / action 在 publication 里没被订阅, 直接返回 */
-    if (!relentry->pubactions.pubinsert)
-        return;
-
-    /* 3. schema 还没发过 -> 先发 LOGICAL_REP_MSG_RELATION */
-    if (!relentry->schema_sent)
-        pgoutput_send_relation(ctx, relentry, ...);
-
-    /* 4. 发 INSERT 消息本体 */
-    OutputPluginPrepareWrite(ctx, true);
-    logicalrep_write_insert(ctx->out, rel);
-    OutputPluginWrite(ctx, true);
-}
+	/* First check the table filter */
+	switch (action)
+	{
+		case REORDER_BUFFER_CHANGE_INSERT:
+			if (!relentry->pubactions.pubinsert)
+				return;
+			break;
+		case REORDER_BUFFER_CHANGE_UPDATE:
+			if (!relentry->pubactions.pubupdate)
+				return;
+			break;
+		case REORDER_BUFFER_CHANGE_DELETE:
+			if (!relentry->pubactions.pubdelete)
+				return;
 ```
+
+发消息本体（`src/backend/replication/pgoutput/pgoutput.c:1604`）：
+
+```c
+// src/backend/replication/pgoutput/pgoutput.c:1604-1615-1614
+	maybe_send_schema(ctx, change, relation, relentry);
+
+	OutputPluginPrepareWrite(ctx, true);
+
+	/* Send the data */
+	switch (action)
+	{
+		case REORDER_BUFFER_CHANGE_INSERT:
+			logicalrep_write_insert(ctx->out, xid, targetrel, new_slot,
+									data->binary, relentry->columns,
+									relentry->include_gencols_type);
+			break;
+```
+
+写完收尾（`src/backend/replication/pgoutput/pgoutput.c:1630`）：
+
+```c
+// src/backend/replication/pgoutput/pgoutput.c:1630-1630
+	OutputPluginWrite(ctx, true);
+```
+
+> PG 18 里发 schema 的函数叫 `maybe_send_schema`（`src/backend/replication/pgoutput/pgoutput.c:725`）→ `send_relation_and_attrs`（`src/backend/replication/pgoutput/pgoutput.c:796`），没有 PG 17 之前的 `pgoutput_send_relation`。`OutputPluginPrepareWrite` / `OutputPluginWrite` 本身还在（`src/backend/replication/logical/logical.c:787` 和 `src/backend/replication/logical/logical.c:800`），但它们背后的回调类型在 PG 18 已经换成 `LogicalOutputPluginWriterPrepareWrite` / `LogicalOutputPluginWriterWrite`（`src/include/replication/logical.h:19-25`）。
 
 ### 2.2 关键：`get_rel_sync_entry` 的祖先选择
 
-`pgoutput.c:2052`：
+`src/backend/replication/pgoutput/pgoutput.c:2055`：
 
 ```c
-static RelationSyncEntry *
-get_rel_sync_entry(PGOutputData *data, Relation relation) {
-    ...
-    entry->publish_as_relid = publish_as_relid;   /* 重点: 是 leaf 还是 父表 */
+// src/backend/replication/pgoutput/pgoutput.c:2295-2306
+				else
+				{
+					/* Same ancestor level, has to be the same OID. */
+					Assert(publish_as_relid == pub_relid);
+				}
 
-    /* 同一 relation 在 schema rename 时会被 invalidate 掉, 这里重建 */
-    ...
-}
+				/* Track publications for this ancestor. */
+				rel_publications = lappend(rel_publications, pub);
+			}
+		}
+
+		entry->publish_as_relid = publish_as_relid;
 ```
 
-`publish_as_relid` 的计算（`pgoutput.c:2200` 一带）：
+`publish_as_relid` 的计算（`src/backend/replication/pgoutput/pgoutput.c:2207` 一带）：
 
 ```c
-foreach(lc, publist) {
-    Publication *pub = (Publication *) lfirst(lc);
-    Oid pub_relid = entry->publish_as_relid;
-    int ancestor_level = 0;
+// src/backend/replication/pgoutput/pgoutput.c:2207-2217
+			if (pub->alltables)
+			{
+				publish = true;
+				if (pub->pubviaroot && am_partition)
+				{
+					List	   *ancestors = get_partition_ancestors(relid);
 
-    /* 沿 pg_partition_ancestors 找 */
-    if (rel_is_partof_partition) {
-        foreach(ancestor, ancestors) {
-            int level = ...;
-            if (level > ancestor_level) {
-                pub_relid = ancestor;
-                ancestor_level = level;
-            }
-        }
-    }
-
-    /* 关键判断 */
-    if (publish &&
-        (relkind != RELKIND_PARTITIONED_TABLE || pub->pubviaroot)) {
-        ...
-        entry->pubactions.pubinsert |= pub->pubactions.pubinsert;
-        ...
-        entry->publish_as_relid = pub_relid;
-    }
-}
+					pub_relid = llast_oid(ancestors);
+					ancestor_level = list_length(ancestors);
+				}
+			}
 ```
+
+祖先选择靠 `GetTopMostAncestorInPublication`（调用点 `src/backend/replication/pgoutput/pgoutput.c:2235`，实现在 `src/backend/catalog/pg_publication.c:355`）——**不是**沿 `pg_partition_ancestors` 自己循环，而是问 publication "它包含了哪些祖先"。
 
 **结论**：
 
@@ -147,19 +164,32 @@ foreach(lc, publist) {
 
 ### 2.3 决定 leaf 还是 root 后，调 `logicalrep_write_insert`
 
-`proto.c:408`：
+`src/backend/replication/logical/proto.c:403`：
 
 ```c
-void logicalrep_write_insert(StringInfo out, Relation rel) {
-    pq_sendbyte(out, LOGICAL_REP_MSG_INSERT);  /* 'I' */
+// src/backend/replication/logical/proto.c:402-420
+void
+logicalrep_write_insert(StringInfo out, TransactionId xid, Relation rel,
+						TupleTableSlot *newslot, bool binary,
+						Bitmapset *columns,
+						PublishGencolsType include_gencols_type)
+{
+	pq_sendbyte(out, LOGICAL_REP_MSG_INSERT);
 
-    /* 1. 写 relation OID (32 bit) */
-    pq_sendint32(out, RelationGetRelid(rel));
+	/* transaction ID (if not valid, we're not streaming) */
+	if (TransactionIdIsValid(xid))
+		pq_sendint32(out, xid);
 
-    /* 2. 写 tuple data: N 列 × (datum OID + data) */
-    /*    列顺序按 rel->rd_att (本地 schema) */
+	/* use Oid as relation identifier */
+	pq_sendint32(out, RelationGetRelid(rel));
+
+	pq_sendbyte(out, 'N');		/* new tuple follows */
+	logicalrep_write_tuple(out, rel, newslot, binary, columns,
+						   include_gencols_type);
 }
 ```
+
+> PG 18 的 `logicalrep_write_insert` 签名比 PG 14 多了 `xid`、`newslot`、`binary`、`columns`、`include_gencols_type` 五个参数——写的是**已经填好的 slot**，不是 relation。
 
 `rel` 是从 `get_rel_sync_entry` 里拿到的 `publish_as_relid`——可能是 leaf 也可能是父表。如果父表，写出的列顺序就是**父表**的列顺序（subscriber 端 `apply_handle_insert` 拿这个 slot 做 attr map 翻译）。
 
@@ -177,19 +207,24 @@ BEGIN                                (LOGICAL_REP_MSG_BEGIN 'B')
 COMMIT <commit_lsn>                 (LOGICAL_REP_MSG_COMMIT 'C')
 ```
 
-每个 `INSERT` 消息体结构（`proto.c:428` 的 `logicalrep_read_insert` 反序列化）：
+消息类型枚举在 `src/include/replication/logicalproto.h:57`（`'B'` / `'C'` / `'I'` / `'U'` / `'R'` …）。
+
+每个 `INSERT` 消息体结构（`src/backend/replication/logical/proto.c:428` 的 `logicalrep_read_insert` 反序列化）：
 
 ```c
-typedef struct LogicalRepTupleData {
-    char       flags;            /* 'B' = binary, 'N' = null bitmap only */
-    TransactionId xid;
-    Bitmapset  *inherited_columns;  /* 列被 leaf 继承 */
-    int         ntuple_attrs;
-    /* 后面跟 ntuple_attrs 个 Datum */
+// src/include/replication/logicalproto.h:84-92
+typedef struct LogicalRepTupleData
+{
+	/* Array of StringInfos, one per column; some may be unused */
+	StringInfoData *colvalues;
+	/* Array of markers for null/unchanged/text/binary, one per column */
+	char	   *colstatus;
+	/* Length of above arrays */
+	int			ncols;
 } LogicalRepTupleData;
 ```
 
-`inherited_columns` 是关键——它标识哪些列是 leaf 从祖先继承的（apply 端做 attr map 时靠这个判断）。
+> **PG 18 已经没有 `inherited_columns` 这个字段了**——它在 PG 15 被删掉了。现在的 `LogicalRepTupleData` 只有 `colvalues` / `colstatus` / `ncols` 三样，`colstatus[i]` 取 `LOGICALREP_COLUMN_NULL` / `UNCHANGED` / `TEXT` / `BINARY`（`src/include/replication/logicalproto.h:96-99`）四个值之一。也就是说"哪些列是继承来的"这个信息在 PG 18 的 wire protocol 里**不再单独编码**——未发送的列由 subscriber 端按默认值补齐。
 
 ---
 
@@ -197,98 +232,102 @@ typedef struct LogicalRepTupleData {
 
 ### 3.1 主入口：`apply_handle_insert`
 
-`worker.c:2388`：
+`src/backend/replication/logical/worker.c:2405`：
 
 ```c
-static void apply_handle_insert(StringInfo s) {
-    if (is_skipping_changes() ||                       /* 跳过模式: 出版端 origin 同 sub subid */
-        handle_streamed_transaction(LOGICAL_REP_MSG_INSERT, s))  /* 大事务流式事务 */
-        return;
+// src/backend/replication/logical/worker.c:2421-2438
+	if (is_skipping_changes() ||
+		handle_streamed_transaction(LOGICAL_REP_MSG_INSERT, s))
+		return;
 
-    begin_replication_step();    /* 起事务 / 准备 expr context */
+	begin_replication_step();
 
-    relid = logicalrep_read_insert(s, &newtup);   /* 从 wire 解析 */
-    rel = logicalrep_rel_open(relid, RowExclusiveLock);   /* 拿 local relmap */
+	relid = logicalrep_read_insert(s, &newtup);
+	rel = logicalrep_rel_open(relid, RowExclusiveLock);
+	if (!should_apply_changes_for_rel(rel))
+	{
+		/*
+		 * The relation can't become interesting in the middle of the
+		 * transaction so it's safe to unlock it.
+		 */
+		logicalrep_rel_close(rel, RowExclusiveLock);
+		end_replication_step();
+		return;
+	}
+```
 
-    if (!should_apply_changes_for_rel(rel)) {    /* state != READY 且未追上 */
-        logicalrep_rel_close(rel, RowExclusiveLock);
-        end_replication_step();
-        return;
-    }
+取 slot 与填默认值（`src/backend/replication/logical/worker.c:2454`）：
 
-    /* run_as_owner = subscription 用户的开关 (run_as_owner) */
-    run_as_owner = MySubscription->runasowner;
-    if (!run_as_owner)
-        SwitchToUntrustedUser(rel->localrel->rd_rel->relowner, &ucxt);
+```c
+// src/backend/replication/logical/worker.c:2454-2462
+	remoteslot = ExecInitExtraTupleSlot(estate,
+										RelationGetDescr(rel->localrel),
+										&TTSOpsVirtual);
 
-    /* 初始化 ApplyExecutionData + EState + remoteslot */
-    edata = create_edata_for_relation(rel);
-    estate = edata->estate;
-    remoteslot = ExecInitExtraTupleSlot(estate,
-                                        RelationGetDescr(rel->localrel),
-                                        &TTSOpsVirtual);
-
-    /* 把远程 tuple 落到 slot */
-    MemoryContextSwitchTo(GetPerTupleMemoryContext(estate));
-    slot_store_data(remoteslot, rel, &newtup);
-    slot_fill_defaults(rel, estate, remoteslot);
-    MemoryContextSwitchTo(oldcxt);
-
-    /* ★ 关键分支: 父表 vs leaf */
-    if (rel->localrel->rd_rel->relkind == RELKIND_PARTITIONED_TABLE)
-        apply_handle_tuple_routing(edata, remoteslot, NULL, CMD_INSERT);
-    else {
-        ResultRelInfo *relinfo = edata->targetRelInfo;
-        ExecOpenIndices(relinfo, false);
-        apply_handle_insert_internal(edata, relinfo, remoteslot);
-        ExecCloseIndices(relinfo);
-    }
-
-    finish_edata(edata);
-    ...
-}
+	/* Process and store remote tuple in the slot */
+	oldctx = MemoryContextSwitchTo(GetPerTupleMemoryContext(estate));
+	slot_store_data(remoteslot, rel, &newtup);
+	slot_fill_defaults(rel, estate, remoteslot);
+	MemoryContextSwitchTo(oldctx);
 ```
 
 注意几个细节：
 
-1. **`should_apply_changes_for_rel`**（`worker.c:461`）：检查 `pg_subscription_rel.srsubstate` 是否允许 apply。状态机里 `READY` 或 `SYNCDONE` 且 `lsn <= remote_final_lsn` 才允许。否则**直接丢弃，不报错**——这是 DML 在 tablesync 阶段不重放的保证。
+1. **`should_apply_changes_for_rel`**（`src/backend/replication/logical/worker.c:460`）：检查 `pg_subscription_rel.srsubstate` 是否允许 apply。状态机里 `READY` 或 `SYNCDONE` 且 `lsn <= remote_final_lsn` 才允许。否则**直接丢弃，不报错**——这是 DML 在 tablesync 阶段不重放的保证。
 2. **`slot_store_data`**：把从 wire 解出来的 `LogicalRepTupleData` 转成 `TupleTableSlot`。如果 `rel` 是父表，slot 用的是**父表的 TupleDesc**（列顺序是父表的列顺序，包括列继承的列）。
 3. **`slot_fill_defaults`**：补齐订阅端默认值（如果 publisher 用了 DEFAULT column sync）。
 
 ### 3.2 `create_edata_for_relation`：构造 `ModifyTableState`
 
-虽然 `apply_handle_insert` 是顺序处理的，但 `apply_handle_tuple_routing` 要求一个 `ModifyTableState`：
+虽然 `apply_handle_insert` 是顺序处理的，但 `apply_handle_tuple_routing` 要求一个 `ModifyTableState`。实现见 `src/backend/replication/logical/worker.c:644`：
 
 ```c
-static ApplyExecutionData *
-create_edata_for_relation(LogicalRepRelMapEntry *rel) {
-    ApplyExecutionData *edata;
-    edata = (ApplyExecutionData *) palloc0(sizeof(ApplyExecutionData));
-    edata->targetRel = rel;
-    edata->targetRelInfo = makeNode(ResultRelInfo);
+// src/backend/replication/logical/worker.c:652-674
+	edata = (ApplyExecutionData *) palloc0(sizeof(ApplyExecutionData));
+	edata->targetRel = rel;
 
-    /* EState */
-    edata->estate = CreateExecutorState();
-    ExecInitRangeTable(edata->estate, list_make1(rel->localrel));
+	edata->estate = estate = CreateExecutorState();
 
-    /* targetRelInfo 关联 Relation */
-    edata->targetRelInfo->ri_RelationDesc = rel->localrel;
+	rte = makeNode(RangeTblEntry);
+	rte->rtekind = RTE_RELATION;
+	rte->relid = RelationGetRelid(rel->localrel);
+	rte->relkind = rel->localrel->rd_rel->relkind;
+	rte->rellockmode = AccessShareLock;
 
-    return edata;
-}
+	addRTEPermissionInfo(&perminfos, rte);
+
+	ExecInitRangeTable(estate, list_make1(rte), perminfos,
+					   bms_make_singleton(1));
+
+	edata->targetRelInfo = resultRelInfo = makeNode(ResultRelInfo);
+
+	/*
+	 * Use Relation opened by logicalrep_rel_open() instead of opening it
+	 * again.
+	 */
+	InitResultRelInfo(resultRelInfo, rel->localrel, 1, NULL, 0);
 ```
+
+> PG 18 的 `create_edata_for_relation` 比 PG 14 多了 `RangeTblEntry` + `perminfos`（`addRTEPermissionInfo`）这一段——PG 16 引入的并行 apply 需要按权限信息建 RTE。
 
 ### 3.3 关键代码点：父表 vs leaf 分支
 
+`src/backend/replication/logical/worker.c:2465`：
+
 ```c
-if (rel->localrel->rd_rel->relkind == RELKIND_PARTITIONED_TABLE)
-    apply_handle_tuple_routing(edata, remoteslot, NULL, CMD_INSERT);
-else {
-    ResultRelInfo *relinfo = edata->targetRelInfo;
-    ExecOpenIndices(relinfo, false);
-    apply_handle_insert_internal(edata, relinfo, remoteslot);
-    ExecCloseIndices(relinfo);
-}
+// src/backend/replication/logical/worker.c:2464-2475
+	/* For a partitioned table, insert the tuple into a partition. */
+	if (rel->localrel->rd_rel->relkind == RELKIND_PARTITIONED_TABLE)
+		apply_handle_tuple_routing(edata,
+								   remoteslot, NULL, CMD_INSERT);
+	else
+	{
+		ResultRelInfo *relinfo = edata->targetRelInfo;
+
+		ExecOpenIndices(relinfo, false);
+		apply_handle_insert_internal(edata, relinfo, remoteslot);
+		ExecCloseIndices(relinfo);
+	}
 ```
 
 **只有父表**才走 tuple routing。Leaf 走直接 `apply_handle_insert_internal`（普通路径）。
@@ -297,78 +336,77 @@ else {
 
 ## 四、`apply_handle_tuple_routing` 详解
 
-`worker.c:2963`：
+`src/backend/replication/logical/worker.c:3004`：
 
 ```c
-static void
-apply_handle_tuple_routing(ApplyExecutionData *edata,
-                           TupleTableSlot *remoteslot,
-                           LogicalRepTupleData *newtup,
-                           CmdType operation) {
-    EState *estate = edata->estate;
-    LogicalRepRelMapEntry *relmapentry = edata->targetRel;
-    ResultRelInfo *relinfo = edata->targetRelInfo;
-    Relation parentrel = relinfo->ri_RelationDesc;
-    ModifyTableState *mtstate;
-    PartitionTupleRouting *proute;
-    ResultRelInfo *partrelinfo;
-    Relation partrel;
-    TupleTableSlot *remoteslot_part;
-    TupleConversionMap *map;
-    AttrMap *attrmap = NULL;
+// src/backend/replication/logical/worker.c:3023-3041
+	/* ModifyTableState is needed for ExecFindPartition(). */
+	edata->mtstate = mtstate = makeNode(ModifyTableState);
+	mtstate->ps.plan = NULL;
+	mtstate->ps.state = estate;
+	mtstate->operation = operation;
+	mtstate->resultRelInfo = relinfo;
 
-    /* 1. 构造 ModifyTableState (ExecFindPartition 需要) */
-    edata->mtstate = mtstate = makeNode(ModifyTableState);
-    mtstate->ps.plan = NULL;
-    mtstate->ps.state = estate;
-    mtstate->operation = operation;
-    mtstate->resultRelInfo = relinfo;
+	/* ... as is PartitionTupleRouting. */
+	edata->proute = proute = ExecSetupPartitionTupleRouting(estate, parentrel);
 
-    /* 2. 构造 PartitionTupleRouting (建骨架, 递归建每层 PartitionDispatch) */
-    edata->proute = proute = ExecSetupPartitionTupleRouting(estate, parentrel);
-
-    /* 3. ExecFindPartition 找到 leaf */
-    oldctx = MemoryContextSwitchTo(GetPerTupleMemoryContext(estate));
-    partrelinfo = ExecFindPartition(mtstate, relinfo, proute, remoteslot, estate);
-    Assert(partrelinfo != NULL);
-    partrel = partrelinfo->ri_RelationDesc;
-
-    /* 4. ★ 检查 leaf relkind (apply 时再校验一次) */
-    CheckSubscriptionRelkind(partrel->rd_rel->relkind,
-                             get_namespace_name(RelationGetNamespace(partrel)),
-                             RelationGetRelationName(partrel));
-
-    /* 5. ★ attr map 翻译: 父表 slot → 子表 slot */
-    remoteslot_part = partrelinfo->ri_PartitionTupleSlot;
-    if (remoteslot_part == NULL)
-        remoteslot_part = table_slot_create(partrel, &estate->es_tupleTable);
-    map = ExecGetRootToChildMap(partrelinfo, estate);
-    if (map != NULL) {
-        attrmap = map->attrMap;
-        remoteslot_part = execute_attr_map_slot(attrmap, remoteslot,
-                                                remoteslot_part);
-    } else {
-        remoteslot_part = ExecCopySlot(remoteslot_part, remoteslot);
-        slot_getallattrs(remoteslot_part);
-    }
-    MemoryContextSwitchTo(oldctx);
-
-    /* 6. 真正插入 (走 leaf 的 ResultRelInfo) */
-    switch (operation) {
-        case CMD_INSERT:
-            apply_handle_insert_internal(edata, partrelinfo, remoteslot_part);
-            break;
-        case CMD_DELETE:
-            apply_handle_delete_internal(edata, partrelinfo, remoteslot_part, ...);
-            break;
-        case CMD_UPDATE:
-            apply_handle_update_internal(edata, partrelinfo, remoteslot_part, ...);
-            break;
-    }
-}
+	/*
+	 * Find the partition to which the "search tuple" belongs.
+	 */
+	Assert(remoteslot != NULL);
+	oldctx = MemoryContextSwitchTo(GetPerTupleMemoryContext(estate));
+	partrelinfo = ExecFindPartition(mtstate, relinfo, proute,
+									remoteslot, estate);
+	Assert(partrelinfo != NULL);
+	partrel = partrelinfo->ri_RelationDesc;
 ```
 
+二次校验（`src/backend/replication/logical/worker.c:3048`）：
+
+```c
+// src/backend/replication/logical/worker.c:3043-3050
+	/*
+	 * Check for supported relkind.  We need this since partitions might be of
+	 * unsupported relkinds; and the set of partitions can change, so checking
+	 * at CREATE/ALTER SUBSCRIPTION would be insufficient.
+	 */
+	CheckSubscriptionTargetRel(RelationGetRelid(partrel),
+							   get_namespace_name(RelationGetNamespace(partrel)),
+							   RelationGetRelationName(partrel));
+```
+
+attr map 翻译（`src/backend/replication/logical/worker.c:3057`）：
+
+```c
+// src/backend/replication/logical/worker.c:3052-3072
+	/*
+	 * To perform any of the operations below, the tuple must match the
+	 * partition's rowtype. Convert if needed or just copy, using a dedicated
+	 * slot to store the tuple in any case.
+	 */
+	remoteslot_part = partrelinfo->ri_PartitionTupleSlot;
+	if (remoteslot_part == NULL)
+		remoteslot_part = table_slot_create(partrel, &estate->es_tupleTable);
+	map = ExecGetRootToChildMap(partrelinfo, estate);
+	if (map != NULL)
+	{
+		attrmap = map->attrMap;
+		remoteslot_part = execute_attr_map_slot(attrmap, remoteslot,
+												remoteslot_part);
+	}
+	else
+	{
+		remoteslot_part = ExecCopySlot(remoteslot_part, remoteslot);
+		slot_getallattrs(remoteslot_part);
+	}
+	MemoryContextSwitchTo(oldctx);
+```
+
+> PG 18 的 leaf 二次校验走的是 `CheckSubscriptionTargetRel(RelationGetRelid(partrel), ...)`（`src/backend/replication/logical/worker.c:3048`），它内部转调 `CheckSubscriptionRelkind`（`src/backend/executor/execReplication.c:953`）——PG 17 及以前是直接调 `CheckSubscriptionRelkind(partrel->rd_rel->relkind, ...)`。
+
 ### 4.1 构造 `ModifyTableState` + `PartitionTupleRouting`
+
+`src/backend/replication/logical/worker.c:3023`：
 
 ```c
 edata->mtstate = mtstate = makeNode(ModifyTableState);
@@ -379,72 +417,94 @@ mtstate->resultRelInfo = relinfo;
 edata->proute = proute = ExecSetupPartitionTupleRouting(estate, parentrel);
 ```
 
-`ExecSetupPartitionTupleRouting` 内部会**递归建好所有层级的 `PartitionDispatch`**：
+`ExecSetupPartitionTupleRouting`（`src/backend/executor/execPartition.c:218`）内部会**递归建好所有层级的 `PartitionDispatch`**：
 
 ```c
-/* execPartition.c */
-proute = palloc0(sizeof(PartitionTupleRouting));
-proute->partition_root = rel;
-proute->memcxt = CurrentMemoryContext;
+// src/backend/executor/execPartition.c:218-243
+ExecSetupPartitionTupleRouting(EState *estate, Relation rel)
+{
+	PartitionTupleRouting *proute;
 
-/* 递归: 这一层 + 所有中间层都建好 Dispatch */
-ExecInitPartitionDispatchInfo(estate, proute, RelationGetRelid(rel),
-                              NULL, 0, NULL);
-return proute;
+	/*
+	 * Here we attempt to expend as little effort as possible in setting up
+	 * the PartitionTupleRouting.  Each partition's ResultRelInfo is built on
+	 * demand, only when we actually need to route a tuple to that partition.
+	 * The reason for this is that a common case is for INSERT to insert a
+	 * single tuple into a partitioned table and this must be fast.
+	 */
+	proute = (PartitionTupleRouting *) palloc0(sizeof(PartitionTupleRouting));
+	proute->partition_root = rel;
+	proute->memcxt = CurrentMemoryContext;
+	/* Rest of members initialized by zeroing */
+
+	/*
+	 * Initialize this table's PartitionDispatch object.  Here we pass in the
+	 * parent as NULL as we don't need to care about any parent of the target
+	 * partitioned table.
+	 */
+	ExecInitPartitionDispatchInfo(estate, proute, RelationGetRelid(rel),
+								  NULL, 0, NULL);
+
+	return proute;
+}
 ```
+
+递归入口是 `ExecInitPartitionDispatchInfo`（`src/backend/executor/execPartition.c:1102`）。
 
 > **每次 INSERT 到父表都重新构造一次**。这是有意的——`PartitionTupleRouting` 不重用，`proute->partition_root` 指向的 Relation 是当前 `logicalrep_rel_open` 拿到的，跨 message 不能跨事务跨 Relation 复用。
 
 ### 4.2 `ExecFindPartition`：复用内核 partition routing
 
+`src/backend/executor/execPartition.c:265`：
+
 ```c
 partrelinfo = ExecFindPartition(mtstate, relinfo, proute, remoteslot, estate);
 ```
 
-这条调用和普通 INSERT（不走逻辑复制）走的是**完全相同**的代码——`FormPartitionKeyDatum` + `get_partition_for_tuple` + `partition_*_bsearch`：
+这条调用和普通 INSERT（不走逻辑复制）走的是**完全相同**的代码——`FormPartitionKeyDatum`（`src/backend/executor/execPartition.c:1302`）+ `get_partition_for_tuple`（`src/backend/executor/execPartition.c:1399`）+ `partition_*_bsearch`（`src/backend/partitioning/partbounds.c`）：
 
 ```c
-/* 1. 抽 key (支持表达式 key + attr 重映射) */
-ecxt->ecxt_scantuple = remoteslot;
-FormPartitionKeyDatum(dispatch, remoteslot, estate, values, isnull);
+// src/backend/executor/execPartition.c:1552-1565
+				bound_offset = partition_range_datum_bsearch(key->partsupfunc,
+														 key->partcollation,
+														 boundinfo,
+														 key->partnatts,
+														 values,
+														 &equal);
 
-/* 2. 按 strategy 二分 / 哈希 */
-switch (key->strategy) {
-    case PARTITION_STRATEGY_HASH:
-        rowHash = compute_partition_hash_value(...);
-        partidx = boundinfo->indexes[rowHash % ndatums];
-        break;
-    case PARTITION_STRATEGY_LIST:
-        partidx = partition_list_bsearch(boundinfo, key->partsupfunc[0],
-                                          key->partcollation[0], values[0]);
-        break;
-    case PARTITION_STRATEGY_RANGE:
-        partidx = partition_range_datum_bsearch(boundinfo, key->partnatts,
-                                                 values, isnull, key->partsupfunc,
-                                                 key->partcollation,
-                                                 key->parttyplen, key->parttypbyval);
-        break;
-}
-
-/* 3. 叶子? 返回 rri; 中间层? 继续下钻 */
+				/*
+				 * The bound at bound_offset is less than or equal to the
+				 * tuple value, so the bound at offset+1 is the upper bound of
+				 * the partition we're looking for, if there actually exists
+				 * one.
+				 */
+				part_index = boundinfo->indexes[bound_offset + 1];
 ```
-
-> 详细算法拆解见 [PostgreSQL 分区表：从一行 `PARTITION BY` 到路由热路径的全链路拆解](../../L07-access-nbtree/postgresql-partition-handling/index.html)。
 
 ### 4.3 `CheckSubscriptionRelkind`：leaf 二次校验
 
+`src/backend/replication/logical/worker.c:3048`：
+
 ```c
-CheckSubscriptionRelkind(partrel->rd_rel->relkind,
-                         get_namespace_name(RelationGetNamespace(partrel)),
-                         RelationGetRelationName(partrel));
+CheckSubscriptionTargetRel(RelationGetRelid(partrel),
+						   get_namespace_name(RelationGetNamespace(partrel)),
+						   RelationGetRelationName(partrel));
 ```
 
-`execReplication.c:877`：
+`src/backend/executor/execReplication.c:953`：
 
 ```c
-void CheckSubscriptionRelkind(char relkind, const char *nspname, const char *relname) {
-    if (relkind != RELKIND_RELATION && relkind != RELKIND_PARTITIONED_TABLE)
-        ereport(ERROR, ...);
+// src/backend/executor/execReplication.c:952-962
+void
+CheckSubscriptionRelkind(char relkind, const char *nspname,
+						 const char *relname)
+{
+	if (relkind != RELKIND_RELATION && relkind != RELKIND_PARTITIONED_TABLE)
+		ereport(ERROR,
+				(errcode(ERRCODE_WRONG_OBJECT_TYPE),
+				 errmsg("cannot use relation \"%s.%s\" as logical replication target",
+						nspname, relname),
+				 errdetail_relkind_not_supported(relkind)));
 }
 ```
 
@@ -455,6 +515,8 @@ void CheckSubscriptionRelkind(char relkind, const char *nspname, const char *rel
 - 所以每次落到 leaf 都校验一次——保证 INSERT 永远只写 `RELKIND_RELATION` 或 `RELKIND_PARTITIONED_TABLE`。
 
 ### 4.4 attr map 翻译
+
+`src/backend/replication/logical/worker.c:3057`：
 
 ```c
 remoteslot_part = partrelinfo->ri_PartitionTupleSlot;
@@ -484,19 +546,25 @@ if (map != NULL) {
 
 ### 4.5 `apply_handle_insert_internal` 实际落盘
 
-```c
-static void apply_handle_insert_internal(ApplyExecutionData *edata,
-                                        ResultRelInfo *relinfo,
-                                        TupleTableSlot *remoteslot) {
-    EState *estate = edata->estate;
-    Assert(relinfo->ri_IndexRelationDescs != NULL ||
-           !relinfo->ri_RelationDesc->rd_rel->relhasindex ||
-           RelationGetIndexList(relinfo->ri_RelationDesc) == NIL);
-    Assert(relinfo->ri_onConflictArbiterIndexes == NIL);
+`src/backend/replication/logical/worker.c:2496`：
 
-    InitConflictIndexes(relinfo);
-    TargetPrivilegesCheck(relinfo->ri_RelationDesc, ACL_INSERT);
-    ExecSimpleRelationInsert(relinfo, estate, remoteslot);
+```c
+// src/backend/replication/logical/worker.c:2499-2514
+{
+	EState	   *estate = edata->estate;
+
+	/* Caller should have opened indexes already. */
+	Assert(relinfo->ri_IndexRelationDescs != NULL ||
+		   !relinfo->ri_RelationDesc->rd_rel->relhasindex ||
+		   RelationGetIndexList(relinfo->ri_RelationDesc) == NIL);
+
+	/* Caller will not have done this bit. */
+	Assert(relinfo->ri_onConflictArbiterIndexes == NIL);
+	InitConflictIndexes(relinfo);
+
+	/* Do the insert. */
+	TargetPrivilegesCheck(relinfo->ri_RelationDesc, ACL_INSERT);
+	ExecSimpleRelationInsert(relinfo, estate, remoteslot);
 }
 ```
 
@@ -518,19 +586,32 @@ ExecSimpleRelationInsert
 
 ### 5.1 publisher vs subscriber 的 schema 一致性
 
-`relmapentry->attrmap`（在 `logicalrep_rel_open` 里构建，`relation.c:380` 一带）：
+`relmapentry->attrmap`（在 `logicalrep_rel_open` 里构建，`src/backend/replication/logical/relation.c:437` 一带）：
 
 ```c
-for (i = 0; i < desc->natts; i++) {
-    Form_pg_attribute attr = TupleDescAttr(desc, i);
-    if (attr->attisdropped) {
-        entry->attrmap->attnums[i] = -1;
-        continue;
-    }
-    attnum = logicalrep_rel_att_by_name(remoterel, NameStr(attr->attname));
-    entry->attrmap->attnums[i] = attnum;
-    ...
-}
+// src/backend/replication/logical/relation.c:435-456
+		desc = RelationGetDescr(entry->localrel);
+		oldctx = MemoryContextSwitchTo(LogicalRepRelMapContext);
+		entry->attrmap = make_attrmap(desc->natts);
+		MemoryContextSwitchTo(oldctx);
+
+		/* check and report missing attrs, if any */
+		missingatts = bms_add_range(NULL, 0, remoterel->natts - 1);
+		for (i = 0; i < desc->natts; i++)
+		{
+			int			attnum;
+			Form_pg_attribute attr = TupleDescAttr(desc, i);
+
+			if (attr->attisdropped)
+			{
+				entry->attrmap->attnums[i] = -1;
+				continue;
+			}
+
+			attnum = logicalrep_rel_att_by_name(remoterel,
+												NameStr(attr->attname));
+
+			entry->attrmap->attnums[i] = attnum;
 ```
 
 这是**双层 attr map**：
@@ -553,12 +634,14 @@ PG 14+ 推荐**第二种**——只需要在 subscriber 端建父表，所有 le
 
 DML 在 tablesync 还没完成时**已经被 publisher 发出来了**——subscriber apply worker 收到怎么办？
 
+`src/backend/replication/logical/worker.c:480`：
+
 ```c
-/* should_apply_changes_for_rel 在 worker.c:461 */
-case WORKERTYPE_APPLY:
-    return (rel->state == SUBREL_STATE_READY ||
-            (rel->state == SUBREL_STATE_SYNCDONE &&
-             rel->statelsn <= remote_final_lsn));
+// src/backend/replication/logical/worker.c:479-482
+		case WORKERTYPE_APPLY:
+			return (rel->state == SUBREL_STATE_READY ||
+					(rel->state == SUBREL_STATE_SYNCDONE &&
+					 rel->statelsn <= remote_final_lsn));
 ```
 
 - `state != READY` 且 `state != SYNCDONE`（即 `INIT` / `DATASYNC` / `CATCHUP`）：**直接 return，丢弃 change，不报错**。
@@ -567,21 +650,37 @@ case WORKERTYPE_APPLY:
 
 这就是为什么 subscriber 端的 leaf 在 tablesync 还没跑完时收到的 DML **不会**写到 leaf——它们直接被丢弃，由 tablesync worker 的 COPY 把基线数据拉过来之后，再从 `remote_lsn` 开始 apply。
 
-### 5.4 `inherited_columns` 标志位
+### 5.4 列状态标志位：`colstatus`
 
-`LogicalRepTupleData.inherited_columns` 告诉 subscriber 端"这一列的 value 是从祖先继承的（不是 publisher 端 INSERT 显式给的）"。这影响 `slot_store_data` 怎么处理：
+PG 18 的 `LogicalRepTupleData` **没有** `inherited_columns` 字段（它在 PG 15 被删掉了）。取而代之的是每列一个 `colstatus` 字节，取值见 `src/include/replication/logicalproto.h:96-99`：
+
+- `LOGICALREP_COLUMN_NULL`（`'n'`）：该列为 NULL。
+- `LOGICALREP_COLUMN_UNCHANGED`（`'u'`）：UPDATE 时该列未被修改，**wire 上不带值**。
+- `LOGICALREP_COLUMN_TEXT`（`'t'`）/ `LOGICALREP_COLUMN_BINARY`（`'b'`）：文本 / 二进制形式。
+
+解析在 `logicalrep_read_tuple`（`src/backend/replication/logical/proto.c:861`）：
 
 ```c
-/* worker.c logicalrep_read_tuple */
-for (i = 0; i < ntuple_attrs; i++) {
-    if (bms_is_member(i, inherited_columns)) {
-        /* 这列没显式发, 让 slot 走 DEFAULT */
-        values[i] = (Datum) 0;
-        nulls[i] = true;
-    }
-    ...
-}
+// src/backend/replication/logical/proto.c:882-895
+		kind = pq_getmsgbyte(in);
+		tuple->colstatus[i] = kind;
+
+		switch (kind)
+		{
+			case LOGICALREP_COLUMN_NULL:
+				/* nothing more to do */
+				break;
+			case LOGICALREP_COLUMN_UNCHANGED:
+				/* we don't receive the value of an unchanged column */
+				break;
+			case LOGICALREP_COLUMN_TEXT:
+			case LOGICALREP_COLUMN_BINARY:
+				len = pq_getmsgint(in, 4);	/* read length */
 ```
+
+落到 slot 由 `slot_store_data`（`src/backend/replication/logical/worker.c:794`）完成——它按 `rel->attrmap->attnums[i]` 逐列查 `colstatus`，只有 `TEXT` / `BINARY` 才调输入函数填值（`src/backend/replication/logical/worker.c:826`）。
+
+> 这在多级嵌套分区里很重要——只有真正被 INSERT 显式赋值的列才在 wire 上出现，其他列由 subscriber 端默认值补齐（`slot_fill_defaults`，`src/backend/replication/logical/worker.c:737`）。
 
 > 这在多级嵌套分区里很重要——只有真正被 INSERT 显式赋值的列才在 wire 上出现，其他列由 subscriber 端默认值补齐。
 
@@ -623,18 +722,39 @@ apply_handle_tuple_routing
 
 ## 七、`LogicalRepRelMap` 缓存层
 
-`src/backend/replication/logical/relation.c:353`：
+`src/include/replication/logicalrelation.h:19`：
 
 ```c
-typedef struct LogicalRepRelMapEntry {
-    LogicalRepRelation remoterel;   /* 从 publisher 端拉过来的 schema */
-    Relation localrel;              /* subscriber 端的 Relation (可能被 close 后无效) */
-    AttrMap *attrmap;               /* publisher 列号 → subscriber 列号 */
-    ...
+// src/include/replication/logicalrelation.h:19-44
+typedef struct LogicalRepRelMapEntry
+{
+	LogicalRepRelation remoterel;	/* key is remoterel.remoteid */
+
+	/*
+	 * Validity flag -- when false, revalidate all derived info at next
+	 * logicalrep_rel_open.  (While the localrel is open, we assume our lock
+	 * on that rel ensures the info remains good.)
+	 */
+	bool		localrelvalid;
+
+	/* Mapping to local relation. */
+	Oid			localreloid;	/* local relation id */
+	Relation	localrel;		/* relcache entry (NULL when closed) */
+	AttrMap    *attrmap;		/* map of local attributes to remote ones */
+	bool		updatable;		/* Can apply updates/deletes? */
+	bool		idxisreplident; /* is localindexoid the relation's replica
+								 * identity or primary key, rather than an
+								 * index usable for a REPLICA IDENTITY FULL
+								 * remote relation? */
+	Oid			localindexoid;	/* which index to use, or InvalidOid if none */
+
+	/* Sync state. */
+	char		state;
+	XLogRecPtr	statelsn;
 } LogicalRepRelMapEntry;
 ```
 
-缓存键：`(remoteid, dbid)`，全局 `HTAB *LogicalRepRelMap`。
+缓存键是 `remoterel.remoteid`，全局 `HTAB *LogicalRepRelMap`（`src/backend/replication/logical/relation.c:36`，创建于 `src/backend/replication/logical/relation.c:120`）。
 
 ### 7.1 失效场景
 
@@ -642,57 +762,55 @@ typedef struct LogicalRepRelMapEntry {
 - subscriber 端 relcache flush（任何 DDL）→ 同上。
 - `localrel` 被 close 后指针失效 → apply worker 用 `localrelvalid` 标志。
 
-源码 `relation.c:380` 的 `logicalrep_relmap_update`：
+失效回调是 `logicalrep_relmap_invalidate_cb`（`src/backend/replication/logical/relation.c:64`），它把对应 entry 的 `localrelvalid` 置 false（`src/backend/replication/logical/relation.c:83`）。
+
+`logicalrep_relmap_update`（`src/backend/replication/logical/relation.c:164`）：
 
 ```c
-/* 该函数在 apply worker / tablesync worker 收到 LOGICAL_REP_MSG_RELATION 时调 */
-void logicalrep_relmap_update(LogicalRepRelation *remoterel) {
-    /* 如果已有缓存, 释放; 重新构造 */
-    entry = ...;
-    entry->remoterel = *remoterel;
-    /* localrel 暂时为 NULL, 第一次 apply 时 lazy 打开 */
-}
+// src/backend/replication/logical/relation.c:177-183
+	entry = hash_search(LogicalRepRelMap, &remoterel->remoteid,
+						HASH_ENTER, &found);
+
+	if (found)
+		logicalrep_relmap_free_entry(entry);
+
+	memset(entry, 0, sizeof(LogicalRepRelMapEntry));
 ```
 
 ### 7.2 分区表的 partition map cache
 
-`relation.c:633`：
+`src/backend/replication/logical/relation.c:614`：
 
 ```c
-LogicalRepPartMap = hash_create("logicalrep partition map cache", 64, ...);
+// src/backend/replication/logical/relation.c:614-615
+	LogicalRepPartMap = hash_create("logicalrep partition map cache", 64, &ctl,
+									HASH_ELEM | HASH_BLOBS | HASH_CONTEXT);
 ```
 
 为每个 leaf OID 缓存一份 `LogicalRepPartMapEntry`：
 
 ```c
-typedef struct LogicalRepPartMapEntry {
-    Oid partoid;
-    LogicalRepRelMapEntry relmapentry;  /* 复用 root 的 schema, 只换 attrmap */
+// src/backend/replication/logical/relation.c:51-55
+typedef struct LogicalRepPartMapEntry
+{
+	Oid			partoid;		/* LogicalRepPartMap's key */
+	LogicalRepRelMapEntry relmapentry;
 } LogicalRepPartMapEntry;
 ```
 
-`logicalrep_partition_open`（`relation.c:633`）：
+`logicalrep_partition_open`（`src/backend/replication/logical/relation.c:634`）：
 
 ```c
-LogicalRepRelMapEntry *
-logicalrep_partition_open(LogicalRepRelMapEntry *root,
-                         Relation partrel, AttrMap *map) {
-    /* 1. 在 LogicalRepPartMap 找 partoid */
-    part_entry = hash_search(LogicalRepPartMap, &partOid, HASH_ENTER, &found);
-    entry = &part_entry->relmapentry;
+// src/backend/replication/logical/relation.c:645-653
+	if (LogicalRepPartMap == NULL)
+		logicalrep_partmap_init();
 
-    /* 2. 首次创建 */
-    if (!found) {
-        memset(part_entry, 0, sizeof(LogicalRepPartMapEntry));
-        part_entry->partoid = partOid;
-        /* 3. 复用 root 的 schema 信息 */
-        entry->remoterel = root->remoterel;
-        /* 4. attrmap 用 leaf 的 */
-        entry->attrmap = copy_attrmap(map);
-    }
-    entry->localrel = partrel;
-    return entry;
-}
+	/* Search for existing entry. */
+	part_entry = (LogicalRepPartMapEntry *) hash_search(LogicalRepPartMap,
+														&partOid,
+														HASH_ENTER, &found);
+
+	entry = &part_entry->relmapentry;
 ```
 
 注意：
@@ -843,7 +961,7 @@ PG 16 引入了实验性的"自动建 leaf"功能：
 
 | 文件 | 改动 |
 | --- | --- |
-| `src/backend/executor/execPartition.c` | `ExecFindPartition` 拿到 partidx 后，先检查 leaf 是否存在；不存在则调 `DefinePartition` 自动建 |
+| `src/backend/executor/execPartition.c` | `ExecFindPartition` 拿到 partidx 后，先检查 leaf 是否存在；不存在则直接报 `no partition of relation ... found for row`（`src/backend/executor/execPartition.c:330`）——PG 18 **不会**自动建叶子分区 |
 | `src/backend/catalog/partition.c` | 提供"按 PG partitioned_table 的子树建 leaf"的 helper |
 | `src/backend/replication/logical/worker.c` | `apply_handle_tuple_routing` 在路由前 / 路由后通知 apply worker "建 leaf 的策略" |
 
