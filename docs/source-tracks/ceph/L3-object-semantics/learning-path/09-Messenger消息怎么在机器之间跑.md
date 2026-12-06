@@ -29,8 +29,8 @@ description: "一条 Ceph 消息从 send 到对端 handler 经过哪些层？按
 > 3. 客户端调 `send` 之后消息在哪些队列里排过队？收到字节之后组帧是怎么做的？`Dispatcher` 和 `DispatchQueue` 分别归谁？
 > 4. CephX 认证和线上压缩各发生在哪一步？一条 `MOSDOp` 从 `Objecter` 到 OSD 的 handler 完整经过哪些函数？
 
-本文所有行号基于 `/work/cwork/ceph`（`main` 分支，
-`git describe` = `v22.0.0`）。
+本文所有行号基于 `/work/cwork/ceph`（`v22.0.0` 标签，
+commit `90b50e9b879`，2026-10-28）。
 所有 `文件:行号` 都是在这一棵树上 grep / sed 出来的；
 凡是本树里不存在的符号（例如某些老文章提到的 `ceph_msg_type`），
 正文会明确写出来，并收进末尾的 v22 对照表。
@@ -380,7 +380,7 @@ default:
 
 顺带说清 `src/msg/msg_fmt.h`：这个文件只有 26 行，
 内容是给 `entity_name_t` 写的 fmtlib 格式化器
-（`src/msg/msg_fmt.h:15-27`），用来把 `osd.3` 打印成字符串。
+（`src/msg/msg_fmt.h:14-26`），用来把 `osd.3` 打印成字符串。
 **它和帧格式没有任何关系**，尽管名字很像。
 
 ### 9.3.4 消息类的继承关系
@@ -750,7 +750,7 @@ connection->outgoing_bl.append((char *)&header, sizeof(header));
 （`src/msg/async/AsyncConnection.h:60`），类型是 `ceph::buffer::list`。
 它是一个**待发缓冲区**，累积了要写出去的字节。
 
-第 6 步有个合并小消息的优化（`src/msg/async/ProtocolV1.cc:1173-1139`）：
+第 6 步有个合并小消息的优化（`src/msg/async/ProtocolV1.cc:1173-1179`）：
 
 ```cpp
 if ((bl.length() <= ASYNC_COALESCE_THRESHOLD) && (bl.get_num_buffers() > 1)) {
@@ -1579,7 +1579,7 @@ switch (peer_type) {
 `get_min_compression_size` 同理（`src/msg/compressor_registry.h:45-53`），
 OSD 用 `ms_osd_compress_min_size`，其他对端返回 0（表示不压缩）。
 
-`get_mode` 的实现（`src/msg/compressor_registry.cc:112-129`）：
+`get_mode` 的实现（`src/msg/compressor_registry.cc:112-128`）：
 
 ```cpp
 if (is_secure && !ms_compress_secure) {
@@ -1703,7 +1703,7 @@ return !did_bind || get_myaddrs().has_msgr2();
 ```
 
 没绑定就用 msgr2，绑定了就看本地地址里有没有 v2 地址。
-注释解释了为什么不能不对称（`src/msg/async/AsyncMessenger.cc:894-891`）：
+注释解释了为什么不能不对称（`src/msg/async/AsyncMessenger.cc:887-893`）：
 一端用 v2 连、另一端用 v1 连回来，连接竞争检测会失效。
 
 ### 9.10.2 `src/crimson/net/` 是什么
@@ -2091,7 +2091,7 @@ msgr2 的对照组：`src/msg/async/ProtocolV2.cc:445`（发）、
 4. `src/msg/async/ProtocolV1.cc:282` 到 `:282`：msgr1 的发，40 分钟。
 5. `src/msg/async/ProtocolV1.cc:282` 到 `:282`：msgr1 的收，40 分钟。
 6. `src/msg/async/Protocol.h:77-97`：续传宏，读懂上面两段状态机，15 分钟。
-7. `src/msg/DispatchQueue.cc:178-274` 和 `src/msg/Messenger.h:715-760`：派发分工，25 分钟。
+7. `src/msg/DispatchQueue.cc:158-216` 和 `src/msg/Messenger.h:715-760`：派发分工，25 分钟。
 8. `src/osd/OSD.cc:7713` 与 `src/osd/OSD.cc:10000`：接到 OSD 之后，20 分钟。
 
 ### 9.12.5 相关的测试文件

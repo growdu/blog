@@ -44,7 +44,8 @@
 linux-kernel  ``linux-v7.4-rc3``                          文章按 v7.4-rc3 写
 postgresql   ``postgres-rel18_7``                        文章按 REL_18_7 重写
 pgvector      ``pgvector`` **加** ``postgres-rel18_7``     有几篇引的是 PG 的路径
-ceph / redis  主树即可                                     master 与 release tag 同价
+ceph         ``ceph-v22.0.0``                             文章按 v22.0.0 写，主树已 +1994 提交
+redis        主树即可
 nginx / dpdk  主树即可
 ============  ==========================================  ==========================
 
@@ -58,6 +59,16 @@ nginx / dpdk  主树即可
 
     git -C /work/ai/cwork/postgres worktree add \
         --detach /work/ai/cwork/postgres-rel18_7 REL_18_7
+
+``/work/ai/cwork/ceph`` 主树是 **v22.0.0 之后 1994 个提交**
+（``v22.0.0-1994-g2a4f9fdbfd0``），而 ceph 赛道的代码块是按
+**v22.0.0** 写的 —— 拿主树去核会报出**十几处**失效引用，
+那些是版本漂移，不是文章写错。换成 v22.0.0 树之后是 0 处。
+
+要重建那棵树：
+
+    git -C /work/ai/cwork/ceph worktree add \
+        --detach /work/ai/cwork/ceph-v22.0.0 v22.0.0
 
 退出码：``0`` = 全部对得上；``1`` = 有失效引用；``2`` = 用法或环境错。
 

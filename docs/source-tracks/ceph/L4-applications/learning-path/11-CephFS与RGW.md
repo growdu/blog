@@ -31,8 +31,8 @@ description: "RADOS 只提供对象、原子写、快照和 omap。本章按 v22
 > 7. RGW 的一个 PUT 请求，经过哪几层才落到 librados？
 > 8. 桶索引对象叫什么名字？为什么索引更新要走 prepare/complete 两步？
 
-本文所有行号基于 `/work/cwork/ceph`（`main` 分支，
-`v22.0.0`）。
+本文所有行号基于 `/work/cwork/ceph`（`v22.0.0` 标签，
+commit `90b50e9b879`，2026-10-28）。
 
 ## 11.1 先看全景
 
@@ -1299,7 +1299,7 @@ static string dir_oid_prefix = ".dir.";
 ```
 
 分片之后名字还要加片号。生成规则在
-`src/rgw/services/svc_bi_rados.cc:130-19`：
+`src/rgw/services/svc_bi_rados.cc:129-142`：
 
 ```cpp
 inline std::string
