@@ -152,7 +152,7 @@ PG 18 里这三层的行号是确定的：
 | 第二层 | `src/backend/replication/walreceiver.c:497` | 一次流复制的完整生命周期 |
 | 第三层 | `src/backend/replication/walreceiver.c:538` | 把 socket 里的数据一条条抠出来 |
 
-需要订正原文的一处描述：原文说「第一层循环是控制循环，负责挂起和监听 socket 是否有数据到来」，但在 PG 18 里，**挂起与监听 socket 发生在第三层循环末尾**的 `WaitLatchOrSocket()` 里（`src/backend/replication/walreceiver.c:600` 附近）。
+需要订正原文的一处描述：原文说「第一层循环是控制循环，负责挂起和监听 socket 是否有数据到来」，但在 PG 18 里，**挂起与监听 socket 发生在第三层循环末尾**的 `WaitLatchOrSocket()` 里（`src/backend/replication/walreceiver.c:604`）。
 
 第一层真正干的是「重连 + 等新指令」，等指令靠的是 `WalRcvWaitForStartPosition()`（`src/backend/replication/walreceiver.c:731`）。
 
