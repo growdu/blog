@@ -24,6 +24,23 @@
 - 「文件存在、行号在范围内」这一条交给 ``tools/check-source-citations.py``，
   它需要源码树，在本机或有源码树的机器上跑。
 
+**用哪棵树：REL_18_7，不是主树**
+------------------------------
+本机 ``cwork/postgres`` 主树是 **REL_19_BETA1**，而这个赛道的代码块是按
+**REL_18_7** 重写过的（见上面那段体检记录）。**用主树去核会报出 989 处
+「失效引用」，其中绝大多数只是版本漂移** —— 不是文章写错。
+
+    python3 tools/check-source-citations.py \
+        --source /work/ai/cwork/postgres-rel18_7 \
+        --docs docs/source-tracks/postgresql
+
+换成 REL_18_7 之后剩 189 处，其中 184 处引的是 openGauss 的路径
+（``src/gausskernel/...``）—— 本机没有 openGauss 树，属于环境缺失。
+那棵树用 git worktree 建：
+
+    git -C /work/ai/cwork/postgres worktree add \
+        --detach /work/ai/cwork/postgres-rel18_7 REL_18_7
+
 **为什么阈值是字面量**
 --------------------
 守卫阈值不能从被测代码 import —— 生产常量一改，守卫跟着改，永远绿。

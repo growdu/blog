@@ -30,9 +30,34 @@
 ``--source`` 可以给多次 —— 一组文章里混着引用不同源码树的情况时用：
 
     python3 tools/check-source-citations.py \
-        --source /work/ai/cwork/postgres \
+        --source /work/ai/cwork/postgres-rel18_7 \
         --source /work/ai/cwork/openGauss-server \
         --docs docs/source-tracks/postgresql
+
+**每条赛道要用哪棵源码树，别用错版本**（2026-12-06 实测）
+----------------------------------------------------------
+行号是**对着某个版本**写下来的 —— 用错版本核，出来的「失效引用」大半是假的。
+
+============  ==========================================  ==========================
+赛道          该用哪棵树                                    备注
+============  ==========================================  ==========================
+linux-kernel  ``linux-v7.4-rc3``                          文章按 v7.4-rc3 写
+postgresql   ``postgres-rel18_7``                        文章按 REL_18_7 重写
+pgvector      ``pgvector`` **加** ``postgres-rel18_7``     有几篇引的是 PG 的路径
+ceph / redis  主树即可                                     master 与 release tag 同价
+nginx / dpdk  主树即可
+============  ==========================================  ==========================
+
+``/work/ai/cwork/postgres`` 主树是 **REL_19_BETA1**，而 postgresql 赛道的
+代码块是按 **REL_18_7** 重写过的 —— 拿主树去核会报出 **989 处**失效引用，
+其中绝大多数只是版本漂移。换成 REL_18_7 之后只剩 189 处。
+那 189 处里的 184 处引的是 openGauss 的路径（``src/gausskernel/...``），
+本机**没有 openGauss 树**，属于环境缺失，不是文章写错。
+
+要重建那棵树：
+
+    git -C /work/ai/cwork/postgres worktree add \
+        --detach /work/ai/cwork/postgres-rel18_7 REL_18_7
 
 退出码：``0`` = 全部对得上；``1`` = 有失效引用；``2`` = 用法或环境错。
 
