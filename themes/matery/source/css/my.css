@@ -672,11 +672,53 @@ footer.footer a:hover {
 
 /* === F. 文章内代码块 + 表格 + 图片 + iframe === */
 @media (max-width: 600px) {
+    /* 代码块顶部要留出一条「窗口图标」专用带子。
+       桌面端靠 matery.css 的 `pre { padding: 2rem 1rem 1rem 3rem }`
+       预留了顶部留白（根字号 15px，2rem = 30px），红黄绿三点、复制按钮、
+       语言标签、收起箭头
+       都画在这条带子里；移动端这里原本写的是 `padding: 10px 12px`，
+       顶部留白被抹平 → 第一个代码行正好从 y=10 开始，
+       而三点在 y=12~24、复制按钮 y=10~25、语言标签 y=17 ——
+       全都压在第一行代码上。留 30px 就够了。 */
     #articleContent pre[class*="language-"] {
         font-size: 12px !important;
-        padding: 10px 12px !important;
+        padding: 30px 12px 12px !important;
         margin: 12px 0 !important;
         border-radius: 4px !important;
+    }
+    /* 窄屏上把窗口图标缩小一点，往上挪，别跟代码抢地方 */
+    #articleContent .code-area::after {
+        width: 10px !important;
+        height: 10px !important;
+        margin-top: 8px !important;
+        left: 10px !important;
+        box-shadow: 15px 0 #ffbd2e, 30px 0 #27c93f !important;
+        -webkit-box-shadow: 15px 0 #ffbd2e, 30px 0 #27c93f !important;
+    }
+    /* 复制按钮 */
+    #articleContent .code_copy {
+        top: 4px !important;
+        right: 24px !important;
+        font-size: 13px !important;
+    }
+    /* 语言标签 */
+    #articleContent .code_lang {
+        top: 8px !important;
+        right: 48px !important;
+        font-size: 13px !important;
+    }
+    /* 收起/展开箭头 */
+    #articleContent .code-expand {
+        top: 2px !important;
+        padding: 4px !important;
+        font-size: 12px !important;
+    }
+    /* 「复制成功」提示：桌面端会动画到 top:30px，正好压在第一行代码上。
+       移动端把它钉在顶部带子里、挪到语言标签左边。 */
+    #articleContent .codecopy_notice {
+        top: 6px !important;
+        right: 60px !important;
+        font-size: 12px !important;
     }
     #articleContent :not(pre) > code {
         font-size: 12px !important;
@@ -1678,11 +1720,13 @@ body.DarkMode #searchResult .search-empty strong { color: #ffb74d; }
 /* ============================================================
    Mermaid 图表：控制 SVG 尺寸，避免图变得极长或字变得不可读
    背景：mermaid 输出的 SVG 只有 width=100% + 内联 max-width，
-        高度完全不受限，深图会按原始像素高度展开；
-        同时深图被硬压到 75vh 后字号只剩 3~6px。
-   解决：layout.ejs 里的 classifyMermaidDiagrams() 统一计算每张图的
-        缩放比，底线 0.7（字号不低于 10.5px），超出视口的图
-        固定像素尺寸并让容器滚动。
+        高度完全不受限；而 SVG 的宽高比是锁死的 —— CSS 里一旦写了
+        max-height，preserveAspectRatio 会把画面缩到视口里居中，
+        宽出来的两边全成空白（移动端上 977px 宽的图只剩中间
+        554px 的一小块，看着就像「没渲染」）。
+   解决：layout.ejs 里的 fitMermaidDiagrams() 按 viewBox 统一计算
+        每张图的缩放比并把宽高都钉成像素值，底线 0.7（字号不低于
+        10.5px）；塞不进栏宽的图保持原始尺寸，容器横向平移。
    注意：这里不用 !important，否则 JS 写的 inline 尺寸会被压住。
    ============================================================ */
 .mermaid {
@@ -1692,34 +1736,32 @@ body.DarkMode #searchResult .search-empty strong { color: #ffb74d; }
     text-align: center;
 }
 
+/*
+   兜底样式：JS 没跑到时的样子。
+   正常路径下 SVG 的宽高都由 JS 按 viewBox 钉死，这条会被 inline 盖掉。
+   这里不再写 max-height —— 那正是把深图压成一条细线的元凶。
+*/
 .mermaid svg {
     width: 100%;
-    max-height: 75vh;
     height: auto;
     display: block;
     margin: 0 auto;
 }
 
 /*
-   超宽 / 超高的图（多为 sequenceDiagram，只能纵向排）：
-   固定为 JS 算出的像素尺寸，容器内双向滚动。
-   字保持 15px 清晰，代价是要滚动。
+   超宽的图（塞不进栏宽的那种，JS 会加上这个类）：
+   宽高已按 viewBox 钉死，容器只负责横向平移；
+   纵向不设限高，由页面自己滚，免得「框里套框」。
 */
 .mermaid.mermaid--scroll {
-    max-height: 75vh;
-    overflow: auto;
-}
-
-.mermaid.mermaid--scroll svg {
-    width: auto;
-    max-width: none;
     max-height: none;
-    height: auto;
+    overflow-x: auto;
 }
 
 /*
    mindmap 是横向树，强制铺满宽度会被压成一条（1439x53 -> 742x27，
-   等效字号只剩 7px）。它保持原始尺寸 + 容器横向滚动。
+   等效字号只剩 7px）。它保持原始尺寸 + 容器横向滚动，
+   fitMermaidDiagrams() 也特意跳过它，不去改它的尺寸。
 */
 .mermaid:has(g[class^="mindmap"]) svg {
     width: auto !important;
@@ -1730,9 +1772,6 @@ body.DarkMode #searchResult .search-empty strong { color: #ffb74d; }
 @media screen and (max-width: 768px) {
     .mermaid {
         font-size: 12px;
-    }
-    .mermaid svg {
-        max-height: 70vh;
     }
 }
 /* EPISODE-BLOCK */
