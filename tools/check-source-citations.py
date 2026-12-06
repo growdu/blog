@@ -73,6 +73,10 @@ KERNEL_TREES = (
     "kernel", "drivers", "include", "arch", "mm", "fs", "block",
     "net", "init", "lib", "sound", "ipc", "crypto", "security",
     "Documentation", "firmware", "virt", "certs",
+    # 2026-12-06：L7「内核工程实践」那三篇开始引 `rust/`（Rust for Linux）
+    # 与 `io_uring/` 下的源码 —— 这两个目录此前不在白名单里，那些引用
+    # **从来没被核过**，和 contrib 当年的情况一样。现在纳入核查范围。
+    "rust", "io_uring",
 )
 
 
@@ -245,6 +249,18 @@ class Checker:
                     if m:
                         end = int(m.group("end")) if m.group("end") else None
                         anchor = (m.group("path"), int(m.group("start")), end)
+                    else:
+                        # 2026-12-06 修：标了「节选」的锚注释此前**匹配不上**
+                        # 普通锚正则（它多一段「（节选…）」），于是 `elided`
+                        # 这个标志永远是 False —— 那些块不是被当成节选放过，
+                        # 而是**整个没被查**：既没比内容，也没查行号在不在射程内。
+                        # docstring 里承诺的「只核对文件与行号存在」根本没兑现。
+                        # 现在显式认它：命中就记下 elided=True。
+                        me = self.anchor_elided.match(raw)
+                        if me:
+                            end = int(me.group("end")) if me.group("end") else None
+                            anchor = (me.group("path"), int(me.group("start")), end)
+                            elided = True
                 continue
 
             # 散文里的行内引用
