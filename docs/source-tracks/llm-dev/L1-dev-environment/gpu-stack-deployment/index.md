@@ -258,6 +258,11 @@ docker run --rm --gpus all nvidia/cuda:13.0.0-base-ubuntu24.04 nvidia-smi
 
 **这个参数的调整逻辑在 [本地推理与自托管](../local-inference-and-self-hosting/index.md) 里有完整的账，本文不重复。**
 
+> **版本提醒（2026-12-05 补）**：上面的 0.9 是 **v0.33.0** 的默认值。**v0.34.0 起
+> extensible KV cache 默认开启，该参数默认变成 1.0**，官方 release notes 的建议是
+> 「多数情况下直接把它从配置里删掉」。最新口径见
+> [vLLM、PyTorch 与 Ollama：本地推理的三层栈](../../L2-model-runtime/local-inference-stack/index.md)。
+
 ### 4.5 一个容易忽略的挂载点
 
 **模型文件必须在容器里可见**，否则 vLLM 会去 Hugging Face 现拉一遍（浪费带宽，还可能拉的是另一个量化版本）。上面命令里的 `-v /data/models:/models` 就是干这个的。
