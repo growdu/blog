@@ -430,7 +430,7 @@ try_to_wake_up
 `sched_balance_trigger`（`kernel/sched/fair.c:15047`）干的事很朴素：
 
 ```c
-// kernel/sched/fair.c:15047
+// kernel/sched/fair.c:15047（节选，省略了函数头的注释）
 void sched_balance_trigger(struct rq *rq)
 {
         if (unlikely(on_null_domain(rq) || !cpu_active(cpu_of(rq))))

@@ -129,6 +129,8 @@
         "linux-kernel/L1",
         "linux-kernel/L2",
         "linux-kernel/L3",
+        "linux-kernel/L4",
+        "linux-kernel/L5",
         "ceph/L1",
         "ceph/L2",
         "ceph/L3",

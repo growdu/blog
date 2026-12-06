@@ -237,7 +237,7 @@ arch/x86/boot/compressed/head_64.S:473
 ```
 
 ```c
-// arch/x86/boot/compressed/misc.c:407
+// arch/x86/boot/compressed/misc.c:407-407
 asmlinkage __visible void *extract_kernel(void *rmode, unsigned char *output)
 ```
 
@@ -275,7 +275,7 @@ SYM_DATA(initial_code,	.quad x86_64_start_kernel)
 C 入口是 `arch/x86/kernel/head64.c`：
 
 ```c
-// arch/x86/kernel/head64.c:222
+// arch/x86/kernel/head64.c:222（节选，省略了中间的编译期检查）
 asmlinkage __visible void __init __noreturn x86_64_start_kernel(char * real_mode_data)
 {
 	/* ... */
@@ -286,7 +286,7 @@ asmlinkage __visible void __init __noreturn x86_64_start_kernel(char * real_mode
 	/* ... */
 }
 
-// arch/x86/kernel/head64.c:294
+// arch/x86/kernel/head64.c:294（节选，省略了中间的检查）
 void __init __noreturn x86_64_start_reservations(char *real_mode_data)
 {
 	/* ... */
@@ -596,7 +596,7 @@ initramfs 是一个 **cpio 归档**，内核在启动早期把它解包进 rootf
 解包的入口是 `populate_rootfs`，用 `rootfs_initcall` 登记：
 
 ```c
-// init/initramfs.c:790
+// init/initramfs.c:790-799
 static int __init populate_rootfs(void)
 {
 	initramfs_cookie = async_schedule_domain(do_populate_rootfs, NULL,
@@ -606,7 +606,7 @@ static int __init populate_rootfs(void)
 		wait_for_initramfs();
 	return 0;
 }
-rootfs_initcall(populate_rootfs);          /* :799 */
+rootfs_initcall(populate_rootfs);
 ```
 
 注意它用的是 `async_schedule_domain` —— **initramfs 解包是异步的**，
@@ -687,9 +687,9 @@ init_umount(".", MNT_DETACH);
 `kernel_execve` 开头有一道检查：
 
 ```c
-// fs/exec.c:1966
+// fs/exec.c:1966（节选，省略了中间的准备工作）
 int kernel_execve(const char *kernel_filename,
-		  const char __user *const *argv, const char __user *const *envp)
+		  const char *const *argv, const char *const *envp)
 {
 	int retval;
 

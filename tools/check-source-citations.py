@@ -64,18 +64,52 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 #: 等于那些行号从没被核过 —— 现在纳入核查范围。
 SRC_TREES = r"(?:doc|src|contrib|deps|modules|scripts|tests|tools|utils|auto)"
 
-#: 散文里的行内引用：``src/dict.c:160``、``src/dict.c:160-180``、
-#: ``src/Makefile:82``，也允许带 ``deps/`` 前缀。
-INLINE_REF = re.compile(
-    r"(?P<path>" + SRC_TREES + r"/[A-Za-z0-9_./-]+)"
-    r":(?P<start>\d+)(?:-(?P<end>\d+))?"
+#: Linux 内核树的一级目录。**默认不启用** —— 内核树的路径（``kernel/``、
+#: ``drivers/``、``include/``、``arch/`` …）和上面那批前缀长得太像，
+#: 全局加进去会让别的赛道（DPDK 用 ``lib/``、``drivers/``）的引用
+#: 被拿去内核树里找 —— 找不到就误报「源码文件不存在」。
+#: 所以走 ``--extra-prefix`` 按次显式加，见 main()。
+KERNEL_TREES = (
+    "kernel", "drivers", "include", "arch", "mm", "fs", "block",
+    "net", "init", "lib", "sound", "ipc", "crypto", "security",
+    "Documentation", "firmware", "virt", "certs",
 )
 
-#: 代码块里的锚注释：``// src/dict.c:160-180`` 或 ``# src/dict.c:160``
-ANCHOR = re.compile(
-    r"^\s*(?://|#)\s*(?P<path>" + SRC_TREES + r"/[A-Za-z0-9_./-]+)"
-    r":(?P<start>\d+)(?:-(?P<end>\d+))?\s*$"
-)
+
+def build_patterns(extra_prefixes=None):
+    """按本次要查的源码树，编出「行内引用」与「锚注释」两套正则。
+
+    ``extra_prefixes`` 是**这次额外认的**一级目录名（Linux 内核树用
+    ``kernel`` / ``drivers`` / ``include`` …）。它只影响本次运行 ——
+    别的赛道照旧只认 :data:`SRC_TREES` 那一批。
+    """
+    trees = SRC_TREES
+    extras = [p for p in (extra_prefixes or []) if p]
+    if extras:
+        trees = r"(?:" + SRC_TREES + r"|" + "|".join(re.escape(p) for p in extras) + r")"
+    inline_ref = re.compile(
+        r"(?P<path>" + trees + r"/[A-Za-z0-9_./-]+)"
+        r":(?P<start>\d+)(?:-(?P<end>\d+))?"
+    )
+    anchor = re.compile(
+        r"^\s*(?://|#)\s*(?P<path>" + trees + r"/[A-Za-z0-9_./-]+)"
+        r":(?P<start>\d+)(?:-(?P<end>\d+))?\s*$"
+    )
+    #: **节选**锚注释：``// kernel/fork.c:916（节选，省略了中间几行）``。
+    #:
+    #: 有些代码块是**摘录**而不是**逐字抄录** —— 里面留着 ``/* ... */``
+    #: 的省略号、作者自己加的中文注释、为了讲课重排过的语句。
+    #: 这类块**本来就不该**跟源码逐字比：它要讲的是结构，不是原文。
+    #:
+    #: 硬套逐字核对会逼着文章把讲义改成原文（可读性就没了），
+    #: 或者干脆不写锚注释（那行号就再也没被核过）。所以这里给它一个
+    #: **明说的**身份：标了「节选」的块，只核对「这个文件在这个行号
+    #: 存在」，**不**核对逐字一致 —— 而行号本身照样在射程内。
+    anchor_elided = re.compile(
+        r"^\s*(?://|#)\s*(?P<path>" + trees + r"/[A-Za-z0-9_./-]+)"
+        r":(?P<start>\d+)(?:-(?P<end>\d+))?\s*（节选[^）]*）\s*$"
+    )
+    return inline_ref, anchor, anchor_elided
 
 #: 代码围栏
 FENCE = re.compile(r"^\s*```")
@@ -94,9 +128,12 @@ def _read_source(path: Path) -> list[str] | None:
 
 
 class Checker:
-    def __init__(self, source_roots: list[Path], docs_root: Path):
+    def __init__(self, source_roots: list[Path], docs_root: Path,
+                 extra_prefixes=None):
         self.source_roots = source_roots
         self.docs_root = docs_root
+        self.inline_ref, self.anchor, self.anchor_elided = build_patterns(
+            extra_prefixes)
         self._cache: dict[str, list[tuple[Path, list[str]]]] = {}
         self._repo_paths: set[str] = set()
         self.problems: list[tuple[Path, int, str]] = []
@@ -192,24 +229,26 @@ class Checker:
                     fence_lines = []
                     fence_start = idx
                     anchor = None
+                    elided = False
                 else:
                     # 收尾：校验这个代码块
                     in_fence = False
                     if anchor is not None:
-                        self._check_block(doc, fence_start, anchor, fence_lines)
+                        self._check_block(doc, fence_start, anchor, fence_lines,
+                                          elided)
                 continue
 
             if in_fence:
                 fence_lines.append((idx, raw))
                 if anchor is None:
-                    m = ANCHOR.match(raw)
+                    m = self.anchor.match(raw)
                     if m:
                         end = int(m.group("end")) if m.group("end") else None
                         anchor = (m.group("path"), int(m.group("start")), end)
                 continue
 
             # 散文里的行内引用
-            for m in INLINE_REF.finditer(raw):
+            for m in self.inline_ref.finditer(raw):
                 rel = m.group("path")
                 start = int(m.group("start"))
                 end = int(m.group("end")) if m.group("end") else None
@@ -217,13 +256,20 @@ class Checker:
 
     def _check_block(self, doc: Path, block_start: int,
                      anchor: tuple[str, int, int | None],
-                     block: list[tuple[int, str]]) -> None:
+                     block: list[tuple[int, str]],
+                     elided: bool = False) -> None:
         """代码块的内容要和锚注释指向的源码逐字一致（忽略缩进）。
 
         有多棵源码树时，**在任意一棵树上逐字对得上**就算过 ——
         同一路径在两棵树里内容不同，文章引的是哪棵就核对哪棵。
+
+        标了「节选」的块只核对**行号在射程内**：它是摘录、不是逐字抄录，
+        比内容没有意义（见 :func:`build_patterns` 里那段说明）。
         """
         rel, start, end = anchor
+        if elided:
+            self.check_range(doc, block_start, rel, start, end, "节选锚注释")
+            return
         candidates = self.source_candidates(rel)
         if not candidates:
             self.problems.append(
@@ -231,7 +277,8 @@ class Checker:
             return
 
         # 去掉代码块里的锚注释行本身，以及空行
-        code = [(no, txt) for no, txt in block if not ANCHOR.match(txt)]
+        code = [(no, txt) for no, txt in block
+                if not self.anchor.match(txt) and not self.anchor_elided.match(txt)]
         code = [(no, txt) for no, txt in code if txt.strip()]
 
         best_mismatch: tuple[int, str, str] | None = None
@@ -280,7 +327,18 @@ def main() -> int:
                         help="要检查的文章目录（相对仓库根）")
     parser.add_argument("--quiet", action="store_true",
                         help="只报结果，不逐条打印通过的引用")
+    parser.add_argument("--extra-prefix", action="append", default=None,
+                        metavar="DIR",
+                        help=("额外认的一级目录名，可给多次。Linux 内核树用 "
+                              "--kernel-tree 一步到位"))
+    parser.add_argument("--kernel-tree", action="store_true",
+                        help=("按 Linux 内核树的一级目录扩展可识别的引用前缀"
+                              "（kernel / drivers / include / arch …）"))
     args = parser.parse_args()
+
+    extra = list(args.extra_prefix or [])
+    if args.kernel_tree:
+        extra.extend(KERNEL_TREES)
 
     sources = args.source or ["/work/ai/cwork/redis"]
     source_roots: list[Path] = []
@@ -303,7 +361,7 @@ def main() -> int:
         print("文章目录里没有文章：{}".format(docs_root), file=sys.stderr)
         return 2
 
-    checker = Checker(source_roots, docs_root)
+    checker = Checker(source_roots, docs_root, extra)
     for doc in docs:
         checker.check_doc(doc)
 

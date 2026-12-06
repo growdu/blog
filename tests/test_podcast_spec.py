@@ -137,8 +137,12 @@ EV_SPEECH_RATE = 7.19
 #                    实测值落到 26,734）；
 #          → 26,326（2026-12-06 「大模型开发」赛道加 L0「岗位地图与能力自测」阶段与一篇长文，
 #                    语料 789 → 791 篇：新增一篇长文 + 一个阶段目录页，分位点从 710 挪到 711，
-#                    新增两篇都排在原分位点之下，于是 p90 回到 26,326）
-EV_DRAFT_P90 = 26326
+#                    新增两篇都排在原分位点之下，于是 p90 回到 26,326）；
+#          → 27,788（2026-12-06 「Linux 源码内核」赛道加 L4「驱动模块与设备模型」与
+#                    L5「GPU 驱动专题」两个阶段、七篇长文，语料 791 → 800 篇：
+#                    分位点从 711 挪到 720，七篇长文全部排在原分位点之上，
+#                    把分布顶起来，实测值落到 27,788）
+EV_DRAFT_P90 = 27788
 
 # --- 长视频三档的阈值（契约八 §3.1）--------------------------------------
 #
@@ -887,11 +891,31 @@ def test_the_six_episode_repro_lists_are_not_empty():
             )
 
 
+def _tracked_docs_md() -> list[Path]:
+    """`docs/` 下**已入库**的 Markdown 文件。
+
+    为什么不用 `rglob("*.md")`：本仓库是几个会话共用的工作区，
+    别人的新稿会先以未跟踪文件的形式躺在 `docs/` 里 —— 那不是**已发布**的语料。
+    EV-06 的 p90 是规格里的一个手写事实源，它描述的是**站点真正发出去的**分布；
+    拿工作区里别人还没提交的稿子去量，测出来的数就既不属于任何一个 commit，
+    也没法在干净检出上复现（`agent.md` §4 硬规矩第 10 条：每个 commit 自包含）。
+
+    所以这里按 `git ls-files` 取**索引里已登记**的路径 ——
+    索引里有什么，语料里就有什么，与工作区里还飘着谁的草稿无关。
+    """
+    out = subprocess.run(
+        ["git", "ls-files", "-z", "--", "docs/"],
+        cwd=REPO, capture_output=True, check=True,
+    )
+    names = [n for n in out.stdout.decode("utf-8").split("\0") if n.endswith(".md")]
+    return [REPO / n for n in names]
+
+
 def test_draft_p90_constant_matches_the_docs_distribution():
-    """EV-06 的 p90 必须等于 `docs/` 全树字数的实际 p90。"""
+    """EV-06 的 p90 必须等于 `docs/` 已入库语料字数的实际 p90。"""
     lengths = sorted(
         _dense_chars(_body_of(path))
-        for path in (REPO / "docs").rglob("*.md")
+        for path in _tracked_docs_md()
     )
     assert len(lengths) > 100, "docs/ 语料异常少，分布不可信"
     p90 = lengths[int(len(lengths) * 0.9)]
@@ -901,7 +925,8 @@ def test_draft_p90_constant_matches_the_docs_distribution():
 
     rows = _markdown_table(_spec_text(), "指标")
     row = _row_with(rows, 0, "EV-06")
-    assert "26,326" in row[3], f"EV-06 的依据栏必须写出 26,326，实为：{row[3]!r}"
+    assert f"{EV_DRAFT_P90:,}" in row[3], (
+        f"EV-06 的依据栏必须写出 {EV_DRAFT_P90:,}，实为：{row[3]!r}")
 
 
 # --- 平台矩阵 -------------------------------------------------------------
