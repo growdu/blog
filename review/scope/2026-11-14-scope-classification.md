@@ -54,12 +54,12 @@ DEP-00 219 篇不变
 | 桶 | 含义 | 篇数 | 技术深度五要素 |
 | --- | --- | --- | --- |
 | 1 非内容 | 根本不面向读者：站点目录页、代码仓库说明、内部工作文档、外链指北、只有标题的未成稿 | 158 | 不审 |
-| 2 速查/清单/操作类 | 面向读者，但形态是命令表、步骤、清单，没有成篇解释 | 45 | 不适用 |
+| 2 速查/清单/操作类 | 面向读者，但形态是命令表、步骤、清单，没有成篇解释 | 41 | 不适用 |
 | 3 非技术内容 | 面向读者，但写的是生活、备考、内部规范 | 38 | 不适用 |
 | 4 转载内容 | 标了来源、署名他人的转载稿 | 17 | 不按原创稿审改 |
-| 5 技术文章 | 面向读者的技术解释 | 531 | **审** |
+| 5 技术文章 | 面向读者的技术解释 | 535 | **审** |
 
-**审校工作面 = 531 篇**（桶 5）。桶 2、3 面向读者但不是技术文章，
+**审校工作面 = 535 篇**（桶 5）。桶 2、3 面向读者但不是技术文章，
 可选做表达与结构审，不套五要素；桶 1 不审；桶 4 是转载稿，
 怎么处理（保留标注 / 删除 / 重写）是站长的决定。
 
@@ -108,9 +108,9 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 | nginx | 25 | 9 | 0 | 0 | 0 | 16 | 18 | 3 |
 | pgvector | 22 | 8 | 0 | 0 | 0 | 14 | 1 | 0 |
 | platform-meta | 15 | 7 | 0 | 0 | 0 | 8 | 7 | 7 |
-| postgresql | 211 | 21 | 4 | 0 | 0 | 186 | 174 | 34 |
+| postgresql | 211 | 21 | 0 | 0 | 0 | 190 | 165 | 24 |
 | redis | 25 | 9 | 0 | 0 | 0 | 16 | 16 | 0 |
-| **合计** | **789** | **158** | **45** | **38** | **17** | **531** | **566** | **226** |
+| **合计** | **789** | **158** | **41** | **38** | **17** | **535** | **557** | **216** |
 
 ## 排除清单
 
@@ -292,7 +292,7 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 - `docs/source-tracks/linux/L3-kernel-internals/linux内核指北.md`
 - `docs/source-tracks/linux/L3-kernel-internals/uboot指北.md`
 
-### 桶 2 速查/清单/操作类（45 篇）
+### 桶 2 速查/清单/操作类（41 篇）
 
 - `docs/source-tracks/engineering/L1-basics/git.md`
 - `docs/source-tracks/engineering/L1-basics/google.md`
@@ -325,10 +325,6 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 - `docs/source-tracks/distributed/L2-consensus/openguass升级机制.md`
 - `docs/source-tracks/engineering/L4-web/python.md`
 - `docs/source-tracks/engineering/L4-web/ssh.md`
-- `docs/source-tracks/postgresql/L01-main/code-server调试postgresql.md`
-- `docs/source-tracks/postgresql/L01-main/initdb.md`
-- `docs/source-tracks/postgresql/L01-main/pg_ctl.md`
-- `docs/source-tracks/postgresql/L13-replication-physical/repmgr_cluster.md`
 - `docs/source-tracks/engineering/L3-container/codeserver_docker.md`
 - `docs/source-tracks/engineering/L2-tooling/doxygen使用指南.md`
 - `docs/source-tracks/engineering/L2-tooling/shell常用脚本.md`

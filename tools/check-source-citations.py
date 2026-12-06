@@ -58,7 +58,11 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 #: ``doc`` 排在最前：``doc/src/sgml/xxx.sgml`` 这种路径要整体匹配，
 #: 否则正则会从中间的 ``src/`` 截断成 ``src/sgml/xxx.sgml``——
 #: 那个路径在源码树里不存在（文档在 ``doc/`` 下），于是误报「文件不存在」。
-SRC_TREES = r"(?:doc|src|deps|modules|scripts|tests|tools|utils|auto)"
+#: ``contrib`` 是 PostgreSQL / openGauss 官方扩展的源码目录
+#: （``contrib/pageinspect/``、``contrib/pg_stat_statements/`` …），
+#: 2026-12-06 加进来：此前 contrib 引用**根本不被扫到**，
+#: 等于那些行号从没被核过 —— 现在纳入核查范围。
+SRC_TREES = r"(?:doc|src|contrib|deps|modules|scripts|tests|tools|utils|auto)"
 
 #: 散文里的行内引用：``src/dict.c:160``、``src/dict.c:160-180``、
 #: ``src/Makefile:82``，也允许带 ``deps/`` 前缀。

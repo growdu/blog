@@ -95,6 +95,16 @@ INLINE_REF = re.compile(
     r":(?P<start>\d+)(?:-(?P<end>\d+))?"
 )
 
+#: 引用路径允许的源码树顶层目录（前缀）。
+#:
+#: **字面量**：不 import 任何生产常量。
+#:
+#: **为什么有 ``contrib/``**：PostgreSQL 官方扩展的源码就在那儿
+#: （``contrib/pageinspect/``、``contrib/pg_stat_statements/``），
+#: openGauss 那边同样有 ``contrib/``。引用它们是正当的 ——
+#: 守卫要拦的是「少一层」（``backend/...``），不是「只许 src/」。
+SRC_ROOTS = ("src/", "contrib/", "deps/")
+
 #: 代码块里的锚注释：``// src/foo.c:123-456`` 或 ``# src/foo.c:123``。
 BLOCK_ANCHOR = re.compile(
     r"^\s*(?://|#)\s*(?P<path>" + SRC_TREES + r"/[A-Za-z0-9_./-]+\." + SRC_EXT + r")"
@@ -175,17 +185,23 @@ def test_the_anchor_threshold_is_not_imported_from_production():
 
 
 def test_no_article_claims_a_path_that_does_not_exist_in_the_repo():
-    """引用的路径得是**仓库相对**的。
+    """引用的路径得带**源码树的顶层目录**。
 
     源码树在仓库外，所以引用写成 ``src/backend/...``（相对源码树根）。
     如果有人写成 ``backend/...``（少一层），读者按相对路径找不到。
+
+    **为什么不止 ``src/``**：PostgreSQL 源码树的顶层不止 ``src/``——
+    官方扩展的源码在 ``contrib/``（``contrib/pageinspect/``、
+    ``contrib/pg_stat_statements/`` …），openGauss 那边也有 ``contrib/``。
+    引用它们是正当的，而且 pgvector 赛道早就在引 ``contrib/cube/...``。
+    这条守卫要拦的是「少一层」，不是「只许 src/」。
     """
     offenders = []
     for path in _articles():
         text = path.read_text(encoding="utf-8")
         for m in INLINE_REF.finditer(text):
             rel = m.group("path")
-            if not rel.startswith("src/"):
+            if not rel.startswith(SRC_ROOTS):
                 offenders.append((path, rel))
     assert not offenders, (
         "源码引用的路径得从 src/ 开头（相对源码树根）：\n"

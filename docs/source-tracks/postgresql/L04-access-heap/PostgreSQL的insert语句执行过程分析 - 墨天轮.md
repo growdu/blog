@@ -1,5 +1,5 @@
 ---
-description: "用 gdb 断点演示一条 insert 语句在 PostgreSQL 里的完整执行流程：解析、执行计划，到真正写进堆文件。"
+description: "转载 2022 年墨天轮的 insert 执行流程 gdb 演示（PG 12 截图），并把 exec_simple_query、PortalRun、heap_insert 等断点逐个对到 PostgreSQL 18（REL_18_7）源码的具体行号。"
 ---
 [首页](https://www.modb.pro/) / PostgreSQL的insert语句执行过程分析
 
@@ -79,3 +79,272 @@ c继续执行一直到结束
 ![](https://js-cdn.modb.cc/image/svgs/star.png)
 
 获得了212次收藏
+
+---
+
+## 补充：把这条 gdb 链路对到 PostgreSQL 18
+
+> 上面整节是 2022 年 3 月的墨天轮原稿，转载自 modb.pro，正文一字未改，截图跑的是 PostgreSQL 12。
+> 以下是本站补的原创部分：把原稿那几个断点在 **PostgreSQL 18（源码 `REL_18_7`）** 里的确切位置逐个对上，并补上截图里没有的落盘与 WAL 环节。
+
+### 断点对照表
+
+| 原稿断点 | PG 18 的位置（REL_18_7） | 相对 PG 12 的变化 |
+| --- | --- | --- |
+| `exec_simple_query` | `src/backend/tcop/postgres.c:1012` | 所在文件从 `src/backend/access/transam/postgres.c` 整体挪到了 `src/backend/tcop/postgres.c` |
+| `PortalRun` | `src/backend/tcop/pquery.c:689` | 仍在 `tcop/pquery.c`，只是行号变了 |
+| `PortalRunMulti` | `src/backend/tcop/pquery.c:1189` | 同上 |
+| `ProcessQuery` | `src/backend/tcop/pquery.c:137` | 同上 |
+| `ExecutorStart` | `src/backend/executor/execMain.c:122` | 仍在 `executor/execMain.c` |
+| `InitPlan` | `src/backend/executor/execMain.c:836` | 同上 |
+| `ExecutorRun` | `src/backend/executor/execMain.c:297` | 同上，插件 hook 机制仍在 |
+| `standard_ExecutorRun` | `src/backend/executor/execMain.c:307` | 同上 |
+| `ExecutePlan` | `src/backend/executor/execMain.c:1676` | 同上 |
+| `heap_insert` | `src/backend/access/heap/heapam.c:2083` | 上游多了一层 table AM 抽象 |
+| `index_insert` | `src/backend/access/index/indexam.c:213` | 从 `heapam.c` 搬到了 `index/indexam.c` |
+
+表里 PG 18 的行号都对着 `REL_18_7` 核过（`git -C ~/cwork/postgres rev-parse HEAD` = `f5c41f6`）。
+在 PG 12～14 上行号会不同，但函数名基本没变，这是定位老文章断点的边界条件。
+
+### 一、进程模型没变，变的是文件位置
+
+原稿描述的进程链在 PG 18 里一字不差地成立：postmaster 监听连接、fork 出 backend。
+`main()` 落到 `src/backend/main/main.c:227` 的 `PostmasterMain()`，它定义在 `src/backend/postmaster/postmaster.c:493`。
+
+`ServerLoop()` 在 `src/backend/postmaster/postmaster.c:1652`，每来一个连接就 fork，
+真正的 backend 由 `BackendStartup()` 在 `src/backend/postmaster/postmaster.c:3531` 拉起来。
+
+backend 进程的入口 `PostgresMain()` 在 `src/backend/tcop/postgres.c:4192`。
+
+**注意这个位置**：PG 12 时代它和 `exec_simple_query` 一起待在 `src/backend/access/transam/postgres.c`，
+PG 15 起被拆进了 `src/backend/tcop/postgres.c`。
+
+照着老文章里的路径去 grep 一定会扑空。
+
+### 二、exec_simple_query 到 PortalRun：解析、计划、Portal
+
+`exec_simple_query()` 的定义在 `src/backend/tcop/postgres.c:1012`。
+
+它先调 `pg_analyze_and_rewrite_fixedparams()`（调用点 `src/backend/tcop/postgres.c:1190`）做语法分析与重写，
+再调 `pg_plan_queries()`（调用点 `src/backend/tcop/postgres.c:1193`）生成执行计划。
+
+计划准备好之后建 Portal：`CreatePortal()` 在 `src/backend/tcop/postgres.c:1216`，
+`PortalDefineQuery()` 在 `src/backend/tcop/postgres.c:1225`，`PortalStart()` 在 `src/backend/tcop/postgres.c:1235`。
+
+真正把控制权交出去的是这一行：
+
+```c
+// src/backend/tcop/postgres.c:1274-1279
+		(void) PortalRun(portal,
+						 FETCH_ALL,
+						 true,	/* always top level */
+						 receiver,
+						 receiver,
+						 &qc);
+```
+
+`PortalRun()` 定义在 `src/backend/tcop/pquery.c:689`，它按 `portal->strategy` 分派。
+`insert` 走的是 `PORTAL_MULTI_QUERY` 分支，那里调 `PortalRunMulti()`，定义在 `src/backend/tcop/pquery.c:1189`。
+
+`PortalRunMulti()` 遍历 portal 里的语句，对每条可计划的语句调 `ProcessQuery()`。
+原稿说「Portal 是查询执行器的四个主要子模块之一」，这句在 PG 18 依然准确：
+Portal 管的是「这条语句要不要跑、以什么方式跑、跑几次」，不是执行本身。
+
+### 三、ProcessQuery：建 QueryDesc，起执行器
+
+`ProcessQuery()` 在 `src/backend/tcop/pquery.c:137`，它做三件事：
+
+1. `CreateQueryDesc()`（`src/backend/tcop/pquery.c:149`）把计划、快照、目标 DestReceiver 打包成 `QueryDesc`；
+2. `ExecutorStart()`（调用点 `src/backend/tcop/pquery.c:156`）初始化 `EState` 和计划状态树；
+3. `ExecutorRun()`（调用点 `src/backend/tcop/pquery.c:161`）把计划跑完。
+
+原稿说「ExecutorStart 函数调用 InitPlan 初始化计划状态树」，这句要补一句：
+`InitPlan()` 现在在 `src/backend/executor/execMain.c:836`，它是 `standard_ExecutorStart()` 内部的一步。
+
+而 `standard_ExecutorStart` 是 `ExecutorStart` 在没有插件 hook 时的默认实现。
+
+```c
+// src/backend/executor/execMain.c:134-137
+	if (ExecutorStart_hook)
+		(*ExecutorStart_hook) (queryDesc, eflags);
+	else
+		standard_ExecutorStart(queryDesc, eflags);
+```
+
+这正是原稿提到的 hook 机制。四个 hook 变量在 `src/backend/executor/execMain.c:68` 起，
+pg_show_plans 这类扩展正是挂在这里。PG 18 仍然保留了这套机制，扩展不需要改代码。
+
+### 四、ExecutorRun 到 ExecutePlan：hook 与执行循环
+
+`ExecutorRun()` 定义在 `src/backend/executor/execMain.c:297`，形态和 `ExecutorStart` 一模一样：先看 hook，没有就走标准实现。
+
+```c
+// src/backend/executor/execMain.c:297-304
+ExecutorRun(QueryDesc *queryDesc,
+			ScanDirection direction, uint64 count)
+{
+	if (ExecutorRun_hook)
+		(*ExecutorRun_hook) (queryDesc, direction, count);
+	else
+		standard_ExecutorRun(queryDesc, direction, count);
+}
+```
+
+`standard_ExecutorRun()` 在 `src/backend/executor/execMain.c:307`，
+它切到 per-query 内存上下文，最后调 `ExecutePlan()`，定义在 `src/backend/executor/execMain.c:1676`。
+
+`ExecutePlan()` 是真正的执行循环：拉起子计划节点、把元组往上送。
+`insert` 的执行计划顶端是 `ModifyTable` 节点，它负责逐行调用 `ExecInsert()`——
+定义在 `src/backend/executor/nodeModifyTable.c:847`。
+
+原稿最后那幅整栈截图停在 `ExecutePlan()`，再往下其实还有半截。下面补上。
+
+### 五、真正落盘：table AM → heap_insert → WAL
+
+PG 12 时代 `ExecInsert()` 直接调 `heap_insert()`。PG 18 里中间插了一层 table AM 抽象，
+所以断 `heap_insert` 之前会多出两层栈帧。
+
+`ExecInsert()` 里的插入点：
+
+```c
+// src/backend/executor/nodeModifyTable.c:1233-1235
+			table_tuple_insert(resultRelationDesc, slot,
+							   estate->es_output_cid,
+							   0, NULL);
+```
+
+`table_tuple_insert()` 现在是 `src/include/access/tableam.h:1367` 里的一个 static inline，
+它只做一件事：通过 `rel->rd_tableam->tuple_insert` 派发到具体表的 AM。
+
+堆表的实现是 `heapam_tuple_insert()`，在 `src/backend/access/heap/heapam_handler.c:244`：
+
+```c
+// src/backend/access/heap/heapam_handler.c:244-248
+heapam_tuple_insert(Relation relation, TupleTableSlot *slot, CommandId cid,
+					int options, BulkInsertState bistate)
+{
+	bool		shouldFree = true;
+	HeapTuple	tuple = ExecFetchSlotHeapTuple(slot, true, &shouldFree);
+```
+
+它把 slot 里的元组取出来，交给真正的堆插入函数 `heap_insert()`，定义在 `src/backend/access/heap/heapam.c:2083`。
+
+```c
+// src/backend/access/heap/heapam.c:2083-2086
+heap_insert(Relation relation, HeapTuple tup, CommandId cid,
+			int options, BulkInsertState bistate)
+{
+	TransactionId xid = GetCurrentTransactionId();
+```
+
+`heap_insert()` 做的事：填元组头、按需 TOAST、找目标页、把元组写进页里。
+
+WAL 记录也在这个函数里就地生成——`XLogBeginInsert()` 在 `src/backend/access/heap/heapam.c:2223`，
+`XLogInsert(RM_HEAP_ID, info)` 在 `src/backend/access/heap/heapam.c:2250`。
+
+```c
+// src/backend/access/heap/heapam.c:2223-2224
+		XLogBeginInsert();
+		XLogRegisterData(&xlrec, SizeOfHeapInsert);
+```
+
+**关键区别**：这条 WAL 记录写出去时，数据还在自己的事务里，别人看不到。
+`insert` 返回 `INSERT 0 1` 那一刻事务还没提交，只有 commit 之后数据才对外可见。
+
+### 六、索引：index_insert 与 nbtree 的 btinsert
+
+堆行写完之后要写索引。`ExecInsert()` 里紧跟着调 `ExecInsertIndexTuples()`，
+定义在 `src/backend/executor/execIndexing.c:311`，它对每个索引调一次 `index_insert()`。
+
+`index_insert()` 现在住在 `src/backend/access/index/indexam.c:213`——PG 12 时代它在 `heapam.c` 里，
+后来被拆到了 `index/indexam.c` 这个新文件。
+
+```c
+// src/backend/access/index/indexam.c:213-216
+index_insert(Relation indexRelation,
+			 Datum *values,
+			 bool *isnull,
+			 ItemPointer heap_t_ctid,
+```
+
+`index_insert()` 本身只是个分发器，真正的活交给索引 AM 的 `aminsert`。
+b-tree 的实现是 `btinsert()`，在 `src/backend/access/nbtree/nbtree.c:208`。
+
+所以 PG 18 里一条 `insert` 的完整落盘链路是：
+
+```
+ExecInsert (nodeModifyTable.c:847)
+  └─ table_tuple_insert (tableam.h:1367)
+       └─ heapam_tuple_insert (heapam_handler.c:244)
+            └─ heap_insert (heapam.c:2083)  →  XLogInsert (heapam.c:2250)
+  └─ ExecInsertIndexTuples (execIndexing.c:311)
+       └─ index_insert (indexam.c:213)
+            └─ btinsert (nbtree.c:208)
+```
+
+### 七、在 PG 18 上重跑这套 gdb
+
+下面是可直接照抄的步骤。注意 `pg_backend_pid()` 取的是 backend 进程，
+附加到 postmaster 是命不中任何断点的——这是新手最常踩的一步。
+
+```sql
+-- 在 psql 里
+SELECT pg_backend_pid();
+```
+
+```shell
+# 在另一个终端
+gdb -p <backend pid>
+(gdb) break exec_simple_query
+(gdb) break PortalRun
+(gdb) break ProcessQuery
+(gdb) break heap_insert
+(gdb) continue
+```
+
+断点命中后用 `bt` 看栈、用 `frame N` 加 `p 变量名` 看参数。
+`exec_simple_query()` 的第一个参数就是原始 SQL 文本。
+
+**验证断点是不是真的生效**：在 `heap_insert` 上挂上之后，执行一条 insert 并 commit，
+再去查 `pg_current_wal_lsn()`，确认 LSN 往前走且 WAL 里有对应的 heap insert 记录。
+
+### 八、取舍与代价
+
+用 gdb 附加 backend 的代价很实在：backend 会被挂住，客户端那边就一直等着，
+超时就断连。所以它只适合排查单条语句，不适合压测。
+
+生产环境更常见的替代方案是 `auto_explain`——它把执行计划写进日志，代价小得多，
+但只能看到计划，看不到 C 层的调用链。
+
+要区分「计划选错了」还是「执行器慢」，`EXPLAIN (ANALYZE, BUFFERS)` 加上
+`log_min_duration_statement` 通常就够；只有怀疑到存储层或 WAL 行为时，才值得上 gdb。
+
+相比 `auto_explain`，gdb 的独有价值是能看清 `heap_insert` 里 WAL 记录生成、
+页内插入顺序这类细节——这些在 SQL 层是看不见的。
+
+### 九、坑与校验
+
+**坑一：路径过期。** 照着老文章 grep `src/backend/access/transam/postgres.c` 一定扑空，
+PG 18 里这个文件已经不存在。先 `ls src/backend/tcop/` 确认。
+
+**坑二：断在错误的协议路径。** `exec_simple_query()` 只处理 simple query protocol。
+
+如果客户端用扩展查询协议（带参数的 prepared statement），走的是
+`exec_execute_message()`，定义在 `src/backend/tcop/postgres.c:2112`，
+那里在 `src/backend/tcop/postgres.c:2277` 直接调 `PortalRun()`，绕过了 `exec_simple_query`。
+
+**坑三：以为数据已经可见。** `heap_insert` 返回不等于数据可读，
+事务提交之前别的会话看不到这一行。要验证可见性，得用另一个会话查。
+
+**坑四：把堆插入当成原子的。** 索引插入在堆插入之后，两个索引都写完命令才返回。
+任何一个索引唯一冲突都会让整条语句回滚。
+
+### 小结
+
+原稿的 gdb 链路在 PG 18 里依然成立，只是断点位置换了地方：
+`exec_simple_query` 跟着文件搬到了 `src/backend/tcop/postgres.c`，
+`index_insert` 搬到了 `src/backend/access/index/indexam.c`，
+堆插入前面多了一层 table AM 抽象。
+
+记住三段：**Portal 决定怎么跑，Executor 负责跑，heap/index AM 负责落盘。**
+在这三段上各挂一个断点，基本能覆盖一条 insert 的全部关键路径。
