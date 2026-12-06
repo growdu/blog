@@ -8,6 +8,8 @@ description: "PostgreSQL 18 逻辑复制的数据面全链路：从 WAL 记录�
 
 postgresql逻辑复制采用发布者订阅者模式，并且发布者和订阅者之间是多对多的关系。
 
+本文讲清**增量 DML 从源库 WAL 到订阅端落库的完整路径**，以及这条路径上的四条一致性边界：事务原子性、顺序保证、快照与长事务的阻塞、冲突检测。目标是看完能自己定位「数据为什么没过去 / 为什么晚了 / 为什么冲突了」。
+
 逻辑复制架构如下所示：
 
 ![](./logical_frame.svg)
@@ -273,7 +275,9 @@ ReorderBuffer 是整个解码器的内存中枢。它的职责是：**把同一�
 - **pgoutput**：复制协议的标准实现，也就是逻辑复制真正用的那个。`pgoutput_change()` 在 `src/backend/replication/pgoutput/pgoutput.c:1482`。
 - **test_decoding**：给人看的文本输出，在 `contrib/test_decoding/test_decoding.c:65`（`pg_decode_change`）。
 
-pgoutput 的 `change_cb` 做三件事：查表是否可发布（`is_publishable_relation`）、查这次动作是否被 publication 允许（`relentry->pubactions.pubinsert` 等）、然后把 tuple 塞进 slot 调 `logicalrep_write_insert()`（`src/backend/replication/logical/proto.c:403`）。
+pgoutput 的 `change_cb` 做三件事：查表是否可发布（`is_publishable_relation`）、查这次动作是否被 publication 允许（`relentry->pubactions.pubinsert` 等）、把 tuple 塞进 slot。
+
+然后调 `logicalrep_write_insert()`（`src/backend/replication/logical/proto.c:403`）。
 
 ```c
 // src/backend/replication/logical/proto.c:402-420
@@ -319,9 +323,9 @@ logicalrep_write_insert(StringInfo out, TransactionId xid, Relation rel,
 
 `LOGICAL_REP_MSG_MESSAGE` 被忽略这件事很关键：它说明通用 logical message（`pg_logical_emit_message`）虽然能走通解码和输出，但在标准逻辑复制订阅端不会被执行。第三方方案（比如把 DDL 编成 message 传过去）要生效，就必须在订阅端另做一条执行路径，而不是指望原生 apply worker。
 
-`apply_handle_insert()`（`src/backend/replication/logical/worker.c:2405`）的落库过程是：读关系 ID → `logicalrep_rel_open()` 打开本地表 → 建 executor state → 把远端 tuple 塞进 slot → 若是分区表走 `apply_handle_tuple_routing()` 路由到具体分区。
+`apply_handle_insert()`（`src/backend/replication/logical/worker.c:2405`）的落库过程是：读关系 ID → `logicalrep_rel_open()` 打开本地表 → 建 executor state → 把远端 tuple 塞进 slot。
 
-否则 `ExecOpenIndices` + `apply_handle_insert_internal()` 直接插。
+若是分区表走 `apply_handle_tuple_routing()` 路由到具体分区，否则 `ExecOpenIndices` + `apply_handle_insert_internal()` 直接插。
 
 ## 四条一致性边界
 
@@ -526,7 +530,9 @@ CREATE SUBSCRIPTION sub CONNECTION 'host=pub port=5432 dbname=app user=repl'
 
 **逻辑复制 vs 双向复制**
 
-双向复制靠 origin 机制避免回环：每个订阅有自己的 origin（`CREATE SUBSCRIPTION ... WITH (origin = '...')`），源端发现变更的 origin 就是自己时直接过滤掉（`FilterByOrigin()`，`src/backend/replication/logical/decode.c:574`）。代价是**冲突检测成为日常运维负担**，因为现在有两条写入路径。
+双向复制靠 origin 机制避免回环：每个订阅有自己的 origin（`CREATE SUBSCRIPTION ... WITH (origin = '...')`），源端发现变更的 origin 就是自己时直接过滤掉（`FilterByOrigin()`，`src/backend/replication/logical/decode.c:574`）。
+
+代价是**冲突检测成为日常运维负担**，因为现在有两条写入路径。
 
 **pgoutput vs 第三方插件**
 

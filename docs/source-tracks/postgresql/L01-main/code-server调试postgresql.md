@@ -134,7 +134,7 @@ postmaster 会 fork 出大量子进程，gdb 默认**不跟随** fork，子进�
 
 postmaster 真正 fork 的地方是 `fork_process()`（`src/backend/postmaster/fork_process.c:33`）。子进程里再通过 `child_process_kinds[child_type].main_fn()`（`src/backend/postmaster/launch_backend.c:290`）跳到各自的主函数。
 
-想看清「这个 PID 到底是哪个进程」，在 `launch_backend.c:290` 打断点最直接——`child_type` 就是答案。
+想看清「这个 PID 到底是哪个进程」，在 `src/backend/postmaster/launch_backend.c:290` 打断点最直接——`child_type` 就是答案。
 
 ## 取舍
 

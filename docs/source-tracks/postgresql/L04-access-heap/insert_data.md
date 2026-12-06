@@ -24,7 +24,7 @@ PostgresMain-->exec_simple_query-->PortalRun-->PortalRunMulti-->ProcessQuery-->
 本文针对 **PostgreSQL 18.x**（源码 `REL_18_7`，commit `f5c41f6681c910b3f69951bf6fb97c6d74605d25`）。
 
 PG 18 里 `ExecInsert()` 已经不在 `execMain.c` 而在 `src/backend/executor/nodeModifyTable.c:847`
-（`execMain.c:2244` 现在只是一句提到 `ExecInsert()` 的注释）。
+（`src/backend/executor/execMain.c:2244` 现在只是一句提到 `ExecInsert()` 的注释）。
 
 `heapam_tuple_insert` 则搬到了 `src/backend/access/heap/heapam_handler.c:244`。
 下面所有行号都以 PG 18 为准。
@@ -140,15 +140,15 @@ ExecInsert(ModifyTableContext *context,
 
 | 阶段 | 代码位置 | 做什么 | 失败后果 |
 | --- | --- | --- | --- |
-| 1. 分区路由 | `nodeModifyTable.c:869` | 分区表要先找到目标叶子分区 | 报错 |
-| 2. BEFORE ROW 触发器 | `nodeModifyTable.c:910` | 触发器可改写这一行 | 返回 `NULL` 则跳过该行 |
-| 3. INSTEAD OF 触发器 / 生成列 | `nodeModifyTable.c:914` | 视图走 INSTEAD OF；表走生成列计算 | 返回 `NULL` 则跳过 |
-| 4. RLS WITH CHECK + 约束检查 | `nodeModifyTable.c:1089` | 行安全策略、NOT NULL、CHECK | 报错 |
-| 5. 插入堆元组 | `nodeModifyTable.c:1233` | 真正写页 | 报错 |
-| 6. 插入索引项 | `nodeModifyTable.c:1239` | 每个索引一条 | 唯一冲突报错 |
-| 7. AFTER ROW 触发器 | `nodeModifyTable.c:1281` | 排队，不改数据 | 报错 |
-| 8. WITH CHECK OPTION | `nodeModifyTable.c:1301` | 父视图的检查选项 | 报错 |
-| 9. RETURNING | `nodeModifyTable.c:1338` | 计算返回列表 | 报错 |
+| 1. 分区路由 | `src/backend/executor/nodeModifyTable.c:869` | 分区表要先找到目标叶子分区 | 报错 |
+| 2. BEFORE ROW 触发器 | `src/backend/executor/nodeModifyTable.c:910` | 触发器可改写这一行 | 返回 `NULL` 则跳过该行 |
+| 3. INSTEAD OF 触发器 / 生成列 | `src/backend/executor/nodeModifyTable.c:914` | 视图走 INSTEAD OF；表走生成列计算 | 返回 `NULL` 则跳过 |
+| 4. RLS WITH CHECK + 约束检查 | `src/backend/executor/nodeModifyTable.c:1089` | 行安全策略、NOT NULL、CHECK | 报错 |
+| 5. 插入堆元组 | `src/backend/executor/nodeModifyTable.c:1233` | 真正写页 | 报错 |
+| 6. 插入索引项 | `src/backend/executor/nodeModifyTable.c:1239` | 每个索引一条 | 唯一冲突报错 |
+| 7. AFTER ROW 触发器 | `src/backend/executor/nodeModifyTable.c:1281` | 排队，不改数据 | 报错 |
+| 8. WITH CHECK OPTION | `src/backend/executor/nodeModifyTable.c:1301` | 父视图的检查选项 | 报错 |
+| 9. RETURNING | `src/backend/executor/nodeModifyTable.c:1338` | 计算返回列表 | 报错 |
 
 **顺序很关键**：约束检查在插入**之前**，WITH CHECK OPTION 在插入**之后**。
 后者是 SQL 标准的硬性要求 —— 带 `WITH CHECK OPTION` 的视图，行必须先真正写进去，
