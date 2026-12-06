@@ -111,7 +111,7 @@ python3 tools/build-journey.py             # 生成 /journey/ 成长路线页
 python3 tools/build-journey.py --check     # 只检查：篇数自洽、站内链接无死链
 ```
 
-两根轴回答两个不同的问题：**赛道**（按学科，「PostgreSQL 该从哪读起」）由 `data/learning-path.json` 驱动；**成长路线**（按顺序，「先学什么」）由 `data/journey.json` 驱动。**10 条赛道在持续更新**，另有 **6 条历史赛道**收在「历史学习路径」下（它们是二级页面，文章一篇没删，只是不再更新）—— 合计 16 条赛道 / 104 个阶段，成长路线主线恰好 **5 期**（`p1`…`p5`）+ 一段选修线（`optional`）。规则：
+两根轴回答两个不同的问题：**赛道**（按学科，「PostgreSQL 该从哪读起」）由 `data/learning-path.json` 驱动；**成长路线**（按顺序，「先学什么」）由 `data/journey.json` 驱动。**11 条赛道在持续更新**，另有 **6 条历史赛道**收在「历史学习路径」下（它们是二级页面，文章一篇没删，只是不再更新）—— 合计 17 条赛道 / 110 个阶段，成长路线主线恰好 **5 期**（`p1`…`p5`）+ 一段选修线（`optional`）。规则：
 
 - 分期只引用现有阶段，**不新增分类**：每个阶段恰好归到一期。
 - 顺序来自**首次提交日期**（固化在 `data/date-overrides.json`），生成器按「期包含的阶段」把年份统计出来。
@@ -204,7 +204,7 @@ CI 的四个工作流各管一段：[`hexo.yml`](.github/workflows/hexo.yml) 构
 10. **每个 commit 自包含**。一个 commit 必须在「只含该 commit 内容的干净检出」上独立跑通全部测试，不能引用后续 commit 才引入的文件。提交后到隔离 worktree 里再验一遍。
 11. **退役的框架词不许回流**（守卫 `tests/test_terminology.py`，替代词见该文件与 [README.md](README.md) §2.4）。退役词连这份接口文档都不许出现。
 12. **历史赛道不进首页，但也不许消失**。`history.tracks` 里的赛道不出现在首页卡片上，但它们的文章照样归类、`/learning/<id>/` 页面照旧存在、归档页的配色照旧有。搬进历史不等于删。
-13. **新增赛道默认排在 `nginx` 之后**（即 `nginx` 与 `ai-tools` 之间），**除非另有说明**。当前次序是：**llm-dev（大模型开发）→ postgresql → pgvector → linux-kernel（Linux 源码）→ ceph → dpdk → redis → nginx → ai-tools（AI 与工具）→ platform-meta（平台元数据）**。规矩有三条：① `llm-dev`（大模型开发）**排最前** —— 读者多半是从大模型这条线进站的，先给能直接用的那条；② 其余赛道按**先难后易、内核在前**排 —— 源码内核类（`postgresql` / `pgvector` / `linux-kernel` / `ceph` / `dpdk` / `redis` / `nginx`）聚在前半段，`pgvector` 紧跟 `postgresql`（内核在前、扩展在后）；③ `ai-tools` 与 `platform-meta` 是**周边/工具型**赛道（讲怎么用工具、怎么造这个站本身），**永远压在最后**。次序写在 `data/learning-path.json` 的 `tracks` 数组里 —— 那个数组的次序就是首页赛道卡片与 `/learning/` 总览页的渲染次序，动它就是动页面。
+13. **新增赛道默认排在 `nginx` 之后**（即 `nginx` 与 `ai-tools` 之间），**除非另有说明**。当前次序是：**llm-dev（大模型开发）→ gpu-systems（算力与系统 · GPU 编程）→ postgresql → pgvector → linux-kernel（Linux 源码）→ ceph → dpdk → redis → nginx → ai-tools（AI 与工具）→ platform-meta（平台元数据）**。规矩有四条：① `llm-dev`（大模型开发）**排最前** —— 读者多半是从大模型这条线进站的，先给能直接用的那条；② `gpu-systems`（GPU 编程）**紧跟 `llm-dev`** —— 它是 `llm-dev` 的**地基**（为什么 vLLM 快、为什么一张 24 GB 卡能塞下 7B 模型），先应用后底层，同一条 AI 主题连着读下来不用跳转；③ 其余赛道按**先难后易、内核在前**排 —— 源码内核类（`postgresql` / `pgvector` / `linux-kernel` / `ceph` / `dpdk` / `redis` / `nginx`）聚在前半段，`pgvector` 紧跟 `postgresql`（内核在前、扩展在后）；④ `ai-tools` 与 `platform-meta` 是**周边/工具型**赛道（讲怎么用工具、怎么造这个站本身），**永远压在最后**。次序写在 `data/learning-path.json` 的 `tracks` 数组里 —— 那个数组的次序就是首页赛道卡片与 `/learning/` 总览页的渲染次序，动它就是动页面。
 
 ---
 

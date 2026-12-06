@@ -35,6 +35,9 @@ SCOPE = REPO / "review" / "scope" / "2026-11-14-scope-classification.md"
 INDEX = REPO / "review" / "INDEX.md"
 
 BUCKETS = ["桶 1", "桶 2", "桶 3", "桶 4"]
+# 赛道根目录页在「逐赛道分布」表里的行名 —— 与守卫
+# tests/test_review_records.py 的 TRACK_HOME 取同一个名字
+TRACK_HOME = "内容库首页"
 REPRINT_MARKER_RE = re.compile(r"^> 来源:", re.M)
 PATH_RE = re.compile(r"^- `(docs/[^`]+)`$", re.M)
 
@@ -264,7 +267,9 @@ def _per_track(kept: dict[str, list[str]]) -> dict[str, dict] | None:
         parts = rel.split("/")
         # docs/source-tracks/<赛道>/... 或 docs/<赛道>/...
         if len(parts) >= 3 and parts[1] == "source-tracks":
-            track = parts[2]
+            # 赛道根目录页不是一条赛道 —— 跟守卫
+            # （tests/test_review_records.py 的 TRACK_HOME）取同一个名字
+            track = TRACK_HOME if parts[2] == "_index.md" else parts[2]
         elif len(parts) >= 2:
             track = parts[1]
         else:
@@ -304,10 +309,18 @@ def _per_track(kept: dict[str, list[str]]) -> dict[str, dict] | None:
 
 
 def _rewrite_track_table(text: str, per_track: dict[str, dict]) -> str:
-    """把「逐赛道分布」表的每一行按实况重写。"""
+    """把「逐赛道分布」表的每一行按实况重写。
+
+    新增赛道时表里会**多出一条**行 —— 光改已有行不够，
+    少一条就会被 `tests/test_review_records.py` 的
+    「表里的赛道和 docs/ 下的赛道对不上」守卫判红。
+    新行按赛道名的字典序插到对应的位置上（表里的赛道行本来就是字典序）。
+    """
     lines = text.split("\n")
     out = []
     in_table = False
+    # 表里还没有、但 docs/ 下已经有的赛道 —— 按字典序排好，等着插进去
+    pending = sorted(set(per_track) - _table_track_names(text))
     for line in lines:
         if line.startswith("| 赛道 |"):
             in_table = True
@@ -320,6 +333,10 @@ def _rewrite_track_table(text: str, per_track: dict[str, dict]) -> str:
                 total = {k: sum(v[k] for v in per_track.values())
                          for k in ("total", "桶 1", "桶 2", "桶 3", "桶 4",
                                    "tech", "warn", "dep0")}
+                # 合计行之前，把还没插进去的赛道行补齐
+                for extra in pending:
+                    out.append(_track_row(extra, per_track[extra]))
+                pending = []
                 out.append("| **合计** | **%d** | **%d** | **%d** | **%d** | "
                            "**%d** | **%d** | **%d** | **%d** |"
                            % (total["total"], total["桶 1"], total["桶 2"],
@@ -333,14 +350,43 @@ def _rewrite_track_table(text: str, per_track: dict[str, dict]) -> str:
             if d is None:
                 out.append(line)
                 continue
-            out.append("| %s | %d | %d | %d | %d | %d | %d | %d | %d |"
-                       % (name, d["total"], d["桶 1"], d["桶 2"], d["桶 3"],
-                          d["桶 4"], d["tech"], d["warn"], d["dep0"]))
+            # 把字典序排在这个赛道之前、还没插进去的新赛道行先插上
+            # （「内容库首页」是表里固定的第一行，不参与字典序）
+            while pending and pending[0] < name and name != TRACK_HOME:
+                extra = pending.pop(0)
+                out.append(_track_row(extra, per_track[extra]))
+            out.append(_track_row(name, d))
             continue
         if in_table and not line.startswith("|"):
             in_table = False
         out.append(line)
     return "\n".join(out)
+
+
+def _track_row(name: str, d: dict) -> str:
+    return "| %s | %d | %d | %d | %d | %d | %d | %d | %d |" % (
+        name, d["total"], d["桶 1"], d["桶 2"], d["桶 3"],
+        d["桶 4"], d["tech"], d["warn"], d["dep0"])
+
+
+def _table_track_names(text: str) -> set[str]:
+    """表里已经列出的赛道名（不含表头、合计行与手写行）。"""
+    names = set()
+    in_table = False
+    for line in text.split("\n"):
+        if line.startswith("| 赛道 |"):
+            in_table = True
+            continue
+        if in_table and line.startswith("|"):
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            name = cells[0].replace("**", "")
+            if name in ("---", "合计"):
+                continue
+            names.add(name)
+            continue
+        if in_table and not line.startswith("|"):
+            in_table = False
+    return names
 
 
 if __name__ == "__main__":

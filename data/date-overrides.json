@@ -680,5 +680,14 @@
   "source-tracks/redis/L6-persistence-and-replication/learning-path/11-RDB与AOF.md": "2026-12-04 00:00:00",
   "source-tracks/redis/L6-persistence-and-replication/learning-path/12-复制链路从PSYNC到增量.md": "2026-12-04 00:00:00",
   "source-tracks/redis/L8-extensions-and-observability/learning-path/15-脚本与模块LuaFUNCTION与ModuleAPI.md": "2026-12-04 00:00:00",
-  "source-tracks/llm-dev/L0-job-map/job-map-and-skill-matrix/index.md": "2026-12-06 00:00:00"
+  "source-tracks/llm-dev/L0-job-map/job-map-and-skill-matrix/index.md": "2026-12-06 00:00:00",
+  "source-tracks/gpu-systems/L1-cpu-to-gpu/cpu-to-gpu-paradigm/index.md": "2026-12-06 00:00:00",
+  "source-tracks/gpu-systems/L2-cuda-kernel/first-cuda-kernel/index.md": "2026-12-06 00:00:00",
+  "source-tracks/gpu-systems/L3-perf-tuning/perf-analysis-and-kernel-tuning/index.md": "2026-12-06 00:00:00",
+  "source-tracks/gpu-systems/L4-training-parallel/training-parallelism-and-memory/index.md": "2026-12-06 00:00:00",
+  "source-tracks/gpu-systems/L5-inference-serving/inference-optimization-and-scheduling/index.md": "2026-12-06 00:00:00",
+  "source-tracks/gpu-systems/L6-cluster-scheduling/cluster-communication-and-scheduling/index.md": "2026-12-06 00:00:00",
+  "source-tracks/gpu-systems/L3-perf-tuning/matmul-optimization-tiles-and-tensor-cores/index.md": "2026-12-06 00:00:00",
+  "source-tracks/gpu-systems/L5-inference-serving/flashattention-and-pagedattention/index.md": "2026-12-06 00:00:00",
+  "source-tracks/gpu-systems/L6-cluster-scheduling/gpu-cluster-operations-runbook/index.md": "2026-12-06 00:00:00"
 }
