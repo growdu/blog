@@ -672,5 +672,6 @@
   "source-tracks/redis/L8-extensions-and-observability/learning-path/16-可观测与性能定位.md": "2026-12-04 00:00:00",
   "source-tracks/redis/L6-persistence-and-replication/learning-path/11-RDB与AOF.md": "2026-12-04 00:00:00",
   "source-tracks/redis/L6-persistence-and-replication/learning-path/12-复制链路从PSYNC到增量.md": "2026-12-04 00:00:00",
-  "source-tracks/redis/L8-extensions-and-observability/learning-path/15-脚本与模块LuaFUNCTION与ModuleAPI.md": "2026-12-04 00:00:00"
+  "source-tracks/redis/L8-extensions-and-observability/learning-path/15-脚本与模块LuaFUNCTION与ModuleAPI.md": "2026-12-04 00:00:00",
+  "source-tracks/llm-dev/L0-job-map/job-map-and-skill-matrix/index.md": "2026-12-06 00:00:00"
 }
