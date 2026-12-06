@@ -207,8 +207,19 @@ class Checker:
         root, total = oob[0]
         if end is not None and end < start:
             self.problems.append(
-                (doc, line_no, "行号区间反了：{}:{}-{} —— {}".format(
-                    rel, start, end, what)))
+                (doc, line_no,
+                 "行号区间反了：{}:{}-{} —— {}".format(
+                     rel, start, end, what)))
+            return False
+        # 2026-12-06 修：越界时把**区间**整段报出来。
+        # 原来只报 start，于是「src/msg/msg_fmt.h:15-27（文件只有 26 行）」
+        # 被说成「行号越界：msg_fmt.h:15」—— 15 明明在射程内，
+        # 越界的是**结尾**那个 27。报出来的是错的行号，排查的人会被带偏。
+        if end is not None and end > total:
+            self.problems.append(
+                (doc, line_no,
+                 "行号越界：{}:{}-{}（文件只有 {} 行，**结尾**越界）—— {}".format(
+                     rel, start, end, total, what)))
             return False
         self.problems.append(
             (doc, line_no,
