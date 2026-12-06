@@ -31,8 +31,10 @@
 - 模板层（无条件跑）：``archive.ejs`` 里日期圆点必须在「日期变了才出」的
   分支里；没有赛道/阶段反查表、或者反查表按阶段 id 建键，都算失败 ——
   每条赛道都有 L1，只拿阶段 id 会把不同赛道的 L1 混成同一个。
-- 产物层（有构建产物才跑）：``public/archives/index.html`` 里，
-  **同一天的圆点只能有一个**，且每张卡片都要有赛道链接。
+- 产物层（有构建产物才跑）：归档产物里，**同一天的圆点只能有一个**，
+  且每张卡片都要有赛道链接。这层要看**整个归档**（第 1 页 + 所有翻页）——
+  ``per_page`` 一调，最新的那批文章就被挤到第 2 页去了，只看第 1 页
+  会把「文章明明在」误报成「文章不见了」。
 
 放在根级 ``tests/``，随 ``site-guard.yml`` 进 CI（不构建产物也能跑模板层）。
 """
@@ -59,6 +61,29 @@ NO_MARKER_CLASS = "cd-timeline-block--no-marker"
 def _read(path: Path) -> str:
     assert path.is_file(), "找不到 {}".format(path)
     return path.read_text(encoding="utf-8")
+
+
+def _archive_pages():
+    """归档的第 1 页 **加上所有翻页**。
+
+    产物层守卫要看**整个**归档，不能只看第 1 页 —— ``per_page`` 一调，
+    最新那批文章就被挤到第 2 页去了（2026-12-06 实测：ceph 那 17 篇
+    散在第 2、3 页上，第 1 页一篇也没有）。只看第 1 页的守卫会误报
+    「归档里没有 Ceph 的文章」，而文章明明在。
+
+    返回按页序排好的产物路径列表。
+    """
+    pages = []
+    if PUBLIC_ARCHIVE.is_file():
+        pages.append(PUBLIC_ARCHIVE)
+    pagedir = PUBLIC_ARCHIVE.parent / "page"
+    if pagedir.is_dir():
+        for d in sorted(pagedir.iterdir(),
+                        key=lambda p: int(p.name) if p.name.isdigit() else 0):
+            f = d / "index.html"
+            if f.is_file():
+                pages.append(f)
+    return pages
 
 
 def _strip_ejs_comments(text: str) -> str:
@@ -269,25 +294,27 @@ def test_built_archive_has_one_marker_per_day():
         import pytest
 
         pytest.skip("没有 public/archives/index.html（本地没构建，跳过产物复核）")
-    html = _read(PUBLIC_ARCHIVE)
 
-    blocks = html.split('<div class="cd-timeline-block')[1:]
-    assert blocks, "归档产物里没有 cd-timeline-block"
+    for page in _archive_pages():
+        html = _read(page)
 
-    # 每块的日期：卡片上的 publish-date 是最可靠的来源
-    days = []
-    for b in blocks:
-        m = re.search(r'class="publish-date">.*?(\d{4}-\d{2}-\d{2})', b, re.S)
-        if m:
-            days.append(m.group(1))
+        blocks = html.split('<div class="cd-timeline-block')[1:]
+        assert blocks, "归档产物 {} 里没有 cd-timeline-block".format(page.name)
 
-    assert days, "产物里读不出任何 publish-date"
-    # 圆点数 == 不同日期数
-    markers = len(re.findall(r'cd-timeline-img day', html))
-    assert markers == len(set(days)), \
-        "产物里日期圆点有 {} 个，但只有 {} 个不同日期 —— ".format(
-            markers, len(set(days))) + \
-        "同一天出了多个圆点"
+        # 每块的日期：卡片上的 publish-date 是最可靠的来源
+        days = []
+        for b in blocks:
+            m = re.search(r'class="publish-date">.*?(\d{4}-\d{2}-\d{2})', b, re.S)
+            if m:
+                days.append(m.group(1))
+
+        assert days, "产物 {} 里读不出任何 publish-date".format(page.name)
+        # 圆点数 == 不同日期数
+        markers = len(re.findall(r'cd-timeline-img day', html))
+        assert markers == len(set(days)), \
+            "产物 {} 里日期圆点有 {} 个，但只有 {} 个不同日期 —— ".format(
+                page.name, markers, len(set(days))) + \
+            "同一天出了多个圆点"
 
 
 def test_built_archive_cards_have_track_links():
@@ -296,31 +323,44 @@ def test_built_archive_cards_have_track_links():
         import pytest
 
         pytest.skip("没有 public/archives/index.html（本地没构建，跳过产物复核）")
-    html = _read(PUBLIC_ARCHIVE)
 
-    cards = re.findall(r'<div class="card-content article-content">(.*?)</div>\s*</div>',
-                       html, re.S)
-    assert cards, "归档产物里读不出卡片内容"
+    seen_cards = 0
+    seen_links = 0
+    seen_with_track = 0
+    for page in _archive_pages():
+        html = _read(page)
 
-    with_track = [c for c in cards if TRACK_CLASS in c]
-    assert with_track, "产物里没有一张卡片带 {}".format(TRACK_CLASS)
+        cards = re.findall(
+            r'<div class="card-content article-content">(.*?)</div>\s*</div>',
+            html, re.S)
+        assert cards, "归档产物 {} 里读不出卡片内容".format(page.name)
+        seen_cards += len(cards)
 
-    for c in with_track:
-        assert TRACK_LINK_CLASS in c, "有 {} 的卡片上没有赛道链接".format(TRACK_CLASS)
-        assert STAGE_CLASS in c, "有 {} 的卡片上没有阶段".format(TRACK_CLASS)
+        with_track = [c for c in cards if TRACK_CLASS in c]
+        seen_with_track += len(with_track)
 
-    # 赛道链接必须指向 <挂载点>/learning/<赛道>/。
-    #
-    # **不能写死 /learning/**：镜像站的 root 是 /blog/，链接是
-    # /blog/learning/ceph/。所以只看「结尾有没有 /learning/<赛道>/」，
-    # 前缀是几段都行 —— 前缀本身对不对，由另一条
-    # test_built_archive_has_no_double_prefix 管。
-    links = re.findall(
-        r'<a href="([^"]+)" class="' + TRACK_LINK_CLASS + r'"', html)
-    assert links, "产物里的赛道链接不是指向 /learning/<赛道>/"
-    for l in links:
-        assert "/learning/" in l, "赛道链接指错了：{}".format(l)
-        assert l.endswith("/"), "赛道链接末尾缺斜杠：{}".format(l)
+        for c in with_track:
+            assert TRACK_LINK_CLASS in c, \
+                "{} 的卡片上没有赛道链接（{}）".format(page.name, TRACK_CLASS)
+            assert STAGE_CLASS in c, \
+                "{} 的卡片上没有阶段（{}）".format(page.name, TRACK_CLASS)
+
+        # 赛道链接必须指向 <挂载点>/learning/<赛道>/。
+        #
+        # **不能写死 /learning/**：镜像站的 root 是 /blog/，链接是
+        # /blog/learning/ceph/。所以只看「结尾有没有 /learning/<赛道>/」，
+        # 前缀是几段都行 —— 前缀本身对不对，由另一条
+        # test_built_archive_has_no_double_prefix 管。
+        links = re.findall(
+            r'<a href="([^"]+)" class="' + TRACK_LINK_CLASS + r'"', html)
+        seen_links += len(links)
+        for l in links:
+            assert "/learning/" in l, "赛道链接指错了：{}".format(l)
+            assert l.endswith("/"), "赛道链接末尾缺斜杠：{}".format(l)
+
+    assert seen_cards, "归档产物里一张卡片都读不出来"
+    assert seen_with_track, "产物里没有一张卡片带 {}".format(TRACK_CLASS)
+    assert seen_links, "产物里的赛道链接不是指向 /learning/<赛道>/"
 
 
 def test_built_archive_has_no_double_prefix():
@@ -338,17 +378,21 @@ def test_built_archive_has_no_double_prefix():
         import pytest
 
         pytest.skip("没有 public/archives/index.html（本地没构建，跳过产物复核）")
-    html = _read(PUBLIC_ARCHIVE)
 
-    # 找出所有以 / 开头的 href
-    hrefs = re.findall(r'href="(/[^"]*)"', html)
-    bad = []
-    for h in hrefs:
-        parts = h.split("/")
-        # /blog/blog/... —— 第二段和第三段相同且非空
-        if len(parts) >= 3 and parts[1] and parts[1] == parts[2]:
-            bad.append(h)
-    assert not bad, "产物里有双前缀的站内链接：{}".format(sorted(set(bad))[:10])
+    for page in _archive_pages():
+        html = _read(page)
+
+        # 找出所有以 / 开头的 href
+        hrefs = re.findall(r'href="(/[^"]*)"', html)
+        bad = []
+        for h in hrefs:
+            parts = h.split("/")
+            # /blog/blog/... —— 第二段和第三段相同且非空
+            if len(parts) >= 3 and parts[1] and parts[1] == parts[2]:
+                bad.append(h)
+        assert not bad, \
+            "产物 {} 里有双前缀的站内链接：{}".format(
+                page.name, sorted(set(bad))[:10])
 
 
 def test_built_archive_has_ceph_cards():
@@ -357,17 +401,31 @@ def test_built_archive_has_ceph_cards():
     用户报的现象是「归档页没有最近添加的 ceph 的文章」。实测下来文章一直
     在（挂在 12-02 那组里），但卡片没有赛道标识，22 篇同日的文章长得一模
     一样，读者认不出来。这条守卫盯的是「在，而且认得出来」。
+
+    **翻页也要看**：归档按 ``per_page`` 分页，最新的那批文章会被挤到
+    第 2 页去（2026-12-06 实测：ceph 那 17 篇散在第 2、3 页，第 1 页
+    一篇也没有）。只看第 1 页就会误报「归档里没有 Ceph 的文章」。
     """
     if not PUBLIC_ARCHIVE.is_file():
         import pytest
 
         pytest.skip("没有 public/archives/index.html（本地没构建，跳过产物复核）")
-    html = _read(PUBLIC_ARCHIVE)
 
-    assert "source-tracks/ceph" in html, "归档产物里没有 Ceph 的文章"
-    # Ceph 的卡片要带赛道链接，且链到 <挂载点>/learning/ceph/
-    ceph_cards = re.findall(
-        r'<div class="card-content article-content">(.*?)</div>\s*</div>',
-        html, re.S)
-    ceph_with_link = [c for c in ceph_cards if "/learning/ceph/" in c]
-    assert ceph_with_link, "归档里 Ceph 的卡片没有链到 /learning/ceph/ —— 认不出文章线"
+    pages = _archive_pages()
+    hit = []
+    for page in pages:
+        html = _read(page)
+        if "source-tracks/ceph" not in html:
+            continue
+        # Ceph 的卡片要带赛道链接，且链到 <挂载点>/learning/ceph/
+        ceph_cards = re.findall(
+            r'<div class="card-content article-content">(.*?)</div>\s*</div>',
+            html, re.S)
+        ceph_with_link = [c for c in ceph_cards if "/learning/ceph/" in c]
+        hit.append((page, len(ceph_with_link)))
+
+    assert hit, \
+        "归档产物里没有 Ceph 的文章（第 1 页到第 {} 页都翻过了）".format(len(pages))
+    with_link = [(p, n) for p, n in hit if n]
+    assert with_link, \
+        "归档里 Ceph 的卡片没有链到 /learning/ceph/ —— 认不出文章线"
