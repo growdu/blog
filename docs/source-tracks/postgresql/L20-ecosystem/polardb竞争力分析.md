@@ -27,7 +27,7 @@ description: "PolarDB-PG 与原生 PostgreSQL 的逐条机制对比：共享存�
 | PolarDB-PG | openGauss 系内核 + 共享存储 | 1 主 N 只读，共享存储 | PostgreSQL + 共享存储 |
 | PolarDB for MySQL | MySQL 内核 + 共享存储 | 1 主 N 只读，共享存储 | MySQL + 共享存储 |
 
-本文只谈第二行与原生 PostgreSQL 的逐条差异。另外三行（PolarDB-X vs OceanBase）留在文末原文照录里，因为那是另一组问题。
+本文只谈第二行与原生 PostgreSQL 的逐条差异。第一行（PolarDB-X vs OceanBase）留在文末原文照录里，因为那是另一组问题。
 
 ## 三、PolarDB-PG 的架构差异点：共享存储
 

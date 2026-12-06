@@ -21,7 +21,7 @@ description: "PostgreSQL 的测试分三套：pg_regress 对拍 sql/expected/res
 
 三者不能互相替代。一条 `pg_regress` 用例永远测不出「A 事务持锁时 B 事务会不会等」，因为 pg_regress 每个用例只有一个连接。
 
-（原文写的是 TPC-C 性能基准，那是另一类「测试」。本文补的是 PostgreSQL 源码自带的这套功能测试机制，TPC 部分保留在文末附录里。）
+原文写的是 TPC-C 性能基准，那是另一类「测试」。本文补的是 PostgreSQL 源码自带的这套功能测试机制，TPC 部分原样保留在文末附录里。
 
 ## pg_regress 的对拍机制
 
@@ -40,13 +40,13 @@ description: "PostgreSQL 的测试分三套：pg_regress 对拍 sql/expected/res
 
 这条要特别点出来：老资料里常写的 `runRegressionTests`、`initializeResultFiles`、`makeRegressionDiff` 这几个函数名，在 PG 18 的源码里**已经不存在了**。
 
-（原文写的是「对拍逻辑都在 pg_regress.c 的 `runRegressionTests` 里」，PG 18 里其实是拆成了 `pg_regress.c` 负责通用流程、`pg_regress_main.c` 负责 psql 驱动。）
+PG 18 把 pg_regress 拆成了两半：`src/test/regress/pg_regress.c` 负责通用流程（调度、对比、收尾），`src/test/regress/pg_regress_main.c` 负责 psql 这一侧的驱动。
 
 核心流程是 `regression_main()`（`src/test/regress/pg_regress.c:2069`），它按顺序调三个函数。
 
 先 `initialize_environment()`（`src/test/regress/pg_regress.c:723`）准备环境，再 `run_schedule()`（`src/test/regress/pg_regress.c:1643`）跑调度表，最后 `open_result_files()`（`src/test/regress/pg_regress.c:1916`）建输出文件。
 
-拆分的动机来自 ECPG 测试驱动重写：psql 那一半被单独拎出来，好让别的驱动复用另一半的调度、对比、收尾逻辑。
+拆分的动机来自 ECPG 测试驱动重写：为了让 ECPG 的测试驱动在 MSVC 上不依赖 shell，psql 那一半被单独拎出来，ECPG 那边复用剩下的一半。
 
 ### 实际跑的是什么：一条 psql 命令
 
@@ -178,7 +178,7 @@ make -C src/test/perl check PROVE_TESTS="t/001_basic.pl"
 
 `src/test/perl/README` 说得很清楚：那目录放的是**共享基础设施**（`PostgreSQL::Test::Cluster` 等 Perl 模块），真正的测试脚本分散在各组件自己的 `t/` 目录下，比如 `src/bin/psql/t/001_basic.pl`、`src/test/recovery/t/001_stream_rep.pl`。
 
-（顺带纠正一个常见误解：PG 18 里**没有** `src/test/tap/` 这个目录。TAP 用例是按组件分散的 `t/` 目录，`src/test/tap/` 是某些新版本/分支上的布局，REL_18_7 上不存在。）
+（顺带纠正一个常见误解：REL_18_7 上**没有** `src/test/tap/` 这个目录。TAP 用例是按组件分散在各自的 `t/` 目录下，共享基础设施放在 `src/test/perl/`。）
 
 ## 失败怎么读
 

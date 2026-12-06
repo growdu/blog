@@ -282,7 +282,7 @@ LogLogicalMessage                         ← 写 WAL（底层）
 rmgr 定义那一行同样可以核：
 
 ```c
-// src/include/access/rmgrlist.h:49
+// src/include/access/rmgrlist.h:49-49
 PG_RMGR(RM_LOGICALMSG_ID, "LogicalMessage", logicalmsg_redo, logicalmsg_desc, logicalmsg_identify, NULL, NULL, NULL, logicalmsg_decode)
 ```
 
