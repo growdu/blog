@@ -40,6 +40,11 @@ BUCKETS = ["桶 1", "桶 2", "桶 3", "桶 4"]
 TRACK_HOME = "内容库首页"
 REPRINT_MARKER_RE = re.compile(r"^> 来源:", re.M)
 PATH_RE = re.compile(r"^- `(docs/[^`]+)`$", re.M)
+#: 台账正文里那句「现在是 N 条赛道（M 条在更新 + H 条历史）」——
+#: 赛道数会变（新增赛道），手改迟早漏掉，所以按规则表现算。
+TRACK_COUNT_PROSE_RE = re.compile(
+    r"现在是[零一二三四五六七八九十百\d]+条赛道"
+    r"（\d+\s*条在更新\s*\+\s*\d+\s*条历史）")
 
 
 # --- 机械判据 --------------------------------------------------------------
@@ -232,6 +237,9 @@ def main() -> int:
     if per_track is not None:
         new_text = SCOPE.read_text(encoding="utf-8")
         new_text = _rewrite_track_table(new_text, per_track)
+        # 表里的行会自动补，正文那句「现在是 N 条赛道」也得跟上 ——
+        # 新增赛道时最容易漏的就是这一句（表补了，散文还停在老数字）。
+        new_text = _rewrite_track_prose(new_text)
         if not args.dry_run:
             SCOPE.write_text(new_text, encoding="utf-8")
         print("逐赛道分布：%d 条赛道已重算" % len(per_track))
@@ -361,6 +369,26 @@ def _rewrite_track_table(text: str, per_track: dict[str, dict]) -> str:
             in_table = False
         out.append(line)
     return "\n".join(out)
+
+
+def _rewrite_track_prose(text: str) -> str:
+    """把「现在是 N 条赛道（M 条在更新 + H 条历史）」按规则表现算。
+
+    赛道数来自 `data/learning-path.json`：`tracks` 是当前赛道，
+    `history.tracks` 是历史学习路径。台账的表由 `_rewrite_track_table`
+    自动补行，正文这句手写就容易漏 —— 补上一句，让两处同源。
+    """
+    try:
+        rules = json.loads(
+            (REPO / "data" / "learning-path.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return text
+    current = len(rules.get("tracks", []))
+    history = len(rules.get("history", {}).get("tracks", []))
+    return TRACK_COUNT_PROSE_RE.sub(
+        "现在是 %d 条赛道（%d 条在更新 + %d 条历史）"
+        % (current + history, current, history),
+        text)
 
 
 def _track_row(name: str, d: dict) -> str:
