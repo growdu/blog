@@ -42,19 +42,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Review gate
-        # 出稿关卡：本次改动的文章必须已经有审校记录（review/）。
-        #
-        # 放在**部署流水线**里而不是只放在 contracts.yml，是因为这里才是
-        # 真正「发出去」的地方——contracts.yml 红了站点照旧发布。
-        # 没审过的文章不该上线，所以这道关卡必须卡在上传产物之前。
-        #
-        # 基点：push 事件用 ``github.event.before``（上一次 master），
-        # PR 用 base.sha。两者都取不到时工具自己退回 origin/master。
-        run: |
-          BASE="${{ github.event.pull_request.base.sha }}"
-          [ -n "$BASE" ] || BASE="${{ github.event.before }}"
-          python3 tools/check-review-gate.py --base "$BASE"
       - name: Inject Gitalk secrets
         env:
           # growdu.cn 域名使用 GITALK_CN_* 凭据

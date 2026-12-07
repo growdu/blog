@@ -30,7 +30,7 @@
 | `publish/` | 发布契约层、能力声明、调度、outbox | 规则 + 状态 | 不认识任何平台 |
 | `weixin/` `toutiao/` `channels/` `bilibili/` | 平台 adapter | 代码 | 只认 TOML 与 manifest JSON |
 | `automation/` | 发布执行器：浏览器自动投稿（Python 包名 `browser`，选择器 + 流程） | 代码 | 「填表」与「发表」分成两步，见 §4 |
-| `review/`、`aiv/review/` | 审校规则、一期一条记录、抽帧清单 | 规则 + 记录 | 审校结论落在这里 |
+| `review/`、`aiv/review/` | 审校规则、逐篇/逐期的记录、抽帧清单 | 规则 + 记录 | 审校结论落在这里 |
 | `internal/legacy-index/` | 旧分类树的归档 | 归档 | 不是新内容，别往里加东西 |
 | `tests/` | 根级站点契约测试（进 `site-guard.yml`） | 守卫 | 改了结构要跑 |
 | `source/`、`public/` | Hexo 源与构建产物 | **产物** | CI 现生成，别碰、别提交 |
@@ -182,13 +182,13 @@ python3 -m pytest tests/ -q                 # 根级站点契约测试（进 sit
 python3 -m pytest publish/tests -q          # 发布契约层
 python3 -m pytest weixin/tests -q           # 公众号 adapter
 cd aiv/pipeline && make test                # 视频线全量（含真的合成出一段成片）
-python3 tools/check-review-gate.py         # 出稿关卡：本次改过的文章必须审过
+python3 tools/review-check.py docs/         # 审校信号：给改稿排优先级
 ```
 
-**出稿关卡**（`tools/check-review-gate.py`）守的是「文章能不能没审就进主干」。
-它只看**本次改动**涉及的文章——存量债不归它管。每篇都要有一条审校记录
-（状态至少到「建议中」），否则非零退出。它同时跑在部署工作流里，
-所以没审过的文章不会被发到线上。
+**审校信号**（`tools/review-check.py`）是**改稿的判据**，不是发布闸门。
+它只出信号、不下结论，也不参与任何发布判定——发布只看内容契约。
+用法是拿它的输出给「先改哪几篇」排优先级，改完的稿子写一份审校记录
+到 `review/source-tracks/`（规范见 [review/README.md](review/README.md)）。
 
 CI 的四个工作流各管一段：[`hexo.yml`](.github/workflows/hexo.yml) 构建部署 · [`contracts.yml`](.github/workflows/contracts.yml) 内容契约 + 契约层/头条/公众号测试 · [`aiv-pipeline.yml`](.github/workflows/aiv-pipeline.yml) 在 Ubuntu 上真跑视频线 · [`site-guard.yml`](.github/workflows/site-guard.yml) 根级 `tests/`（**不阻塞部署**，挂了只报注解）。
 
@@ -211,7 +211,7 @@ CI 的四个工作流各管一段：[`hexo.yml`](.github/workflows/hexo.yml) 构
 11. **退役的框架词不许回流**（守卫 `tests/test_terminology.py`，替代词见该文件与 [README.md](README.md) §2.4）。退役词连这份接口文档都不许出现。
 12. **历史赛道不进首页，但也不许消失**。`history.tracks` 里的赛道不出现在首页卡片上，但它们的文章照样归类、`/learning/<id>/` 页面照旧存在、归档页的配色照旧有。搬进历史不等于删。
 13. **新增赛道默认排在 `nginx` 之后**（即 `nginx` 与 `ai-tools` 之间），**除非另有说明**。当前次序是：**postgresql → pgvector → llm-dev（大模型开发）→ linux-kernel（Linux 源码）→ ceph → dpdk → redis → nginx → ai-tools（AI 与工具）→ platform-meta（平台元数据）**。规矩有三条：① 源码内核类赛道排在前面（先难后易、内核在前）；② `pgvector` 紧跟 `postgresql`（内核在前、扩展在后）；③ `ai-tools` 与 `platform-meta` 是**周边/工具型**赛道（讲怎么用工具、怎么造这个站本身），**永远压在最后**。次序写在 `data/learning-path.json` 的 `tracks` 数组里 —— 那个数组的次序就是首页赛道卡片与 `/learning/` 总览页的渲染次序，动它就是动页面。
-14. **改过的文章必须审过**。本次提交新增或修改的文章，要有一份审校记录（`review/source-tracks/<赛道>/<阶段>/<slug>.md`，状态至少到「建议中」）。守卫 `tools/check-review-gate.py` 会在部署流水线里拦住没审过的文章。**不是**「审完才能写」——是「审完才能提交」；写稿照常写，提交前补一份审校记录就行。
+14. **审校是改稿，不是发版流程**。`review/` 服务的是「把现有文章改得更像人写的」：规范、机器信号、逐篇记录与改稿。**它不参与发布判定**——发布只看内容契约。审校记录不是上线的许可证，改好的正文才是。
 
 ---
 
@@ -224,12 +224,12 @@ CI 的四个工作流各管一段：[`hexo.yml`](.github/workflows/hexo.yml) 构
 3. **H1 之后**紧跟「编写人 / 编写内容 / 编写时间」三列表——「编写内容」写清这篇讲什么、依据是什么、什么时候核验过。
 4. **要进发布候选集**就在 front matter 写 `platforms:` 列表；不写就不进任何平台。
 5. **固化日期**：把首次提交日期写进 `data/date-overrides.json`。
-6. **过审校**（不许跳）——规范见 [review/README.md](review/README.md)：
-   1. 跑机器信号：`python3 tools/review-check.py <文章>`；
-   2. 按 README 的七步流程判断，产出记录到 `review/source-tracks/<赛道>/<阶段>/<slug>.md`，状态「建议中」；
-   3. 按记录里的建议改正文，改完把状态改成「已合入」；
-   4. 记录里的「目标读者 / 一句话定位 / 核心判断」必须填满——空着就是没想清楚。
-7. **收尾**：`npm run sync` → `python3 tools/check-content-contract.py` → `python3 tools/check-review-gate.py` → `python3 -m pytest tests/ -q`。
+6. **自检**（写完自己过一遍，不是审批）——判据见 [review/README.md](review/README.md) 的「读者友好度」一节：
+   - 主旨一句话说得清吗？（就是记录模板里的「一句话定位」与「核心判断」）
+   - 术语先解释后使用了吗？台阶之间的跨度合不合适？
+   - 结尾把读者送到下一篇了吗？
+   - 机器信号跑一遍 `python3 tools/review-check.py <文章>`：命中 `AIF-06`（加粗过密）或 `SEQ-01`（说了「下一篇」却没给链接）就改掉。
+7. **收尾**：`npm run sync` → `python3 tools/check-content-contract.py` → `python3 -m pytest tests/ -q`。
 
 #### 新文章的骨架
 
