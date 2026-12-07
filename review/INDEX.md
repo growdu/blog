@@ -19,7 +19,7 @@
 | 记录 | 审校记录；点进去是逐条建议 |
 | 赛道 | 原文所在的那条赛道（`docs/source-tracks/` 下的一级目录） |
 | 状态 | 待审 → 审校中 → 建议中 → 已确认 → 已合入 |
-| 信号 | 检查器给出的 warn 级信号条数（warn 规则共 8 条，所以是 0~8；全树实测最高 3 条） |
+| 信号 | 检查器给出的 warn 级信号条数（warn 规则共 10 条，所以是 0~10；全树实测最高 4 条） |
 | 待确认 | 「事实待核」里还没销掉的条目数——状态为「已合入」时必须是 0 |
 | 不阻塞 | 标了「不适用」的条目数：事实本身还没核实，但本次改动没碰它，不卡合并 |
 | 批次 | 试点 / 1 / 2 … |
@@ -29,8 +29,22 @@
 
 ## 进度
 
-已审 18 篇（首批试点：数据库内核四支柱 5 篇），批次 1 按信号密度新增 5 篇，
-批次 2 按信号密度清完 cluster 支柱的 2 信号队列（8 篇，已核空）。
+已审 33 篇（首批试点：数据库内核四支柱 5 篇），批次 1 按信号密度新增 5 篇，
+批次 2 按信号密度清完 cluster 支柱的 2 信号队列（8 篇，已核空），
+批次 3 开新赛道（nginx 源码内核）：`03 epoll 与事件循环`、`01 编译与代码地图`、
+`02 master 与 worker 进程模型`、`04 连接管理`、`05 内存池与 slab 分配器`、
+`06 buffer 与 chain`、`07 指令解析`、`08 server 与 location 的查找`、
+`09 请求解析`、`10 HTTP/2 与 HTTP/3`、`11 upstream 与轮询`、`12 连接池与调度算法`、
+`13 静态文件与 sendfile`、`14 文件缓存`、`15 stream 代理`、
+`16 DNS、日志与编译期选项` 十六篇**已全部改完**
+——按「读者友好度」一节做的**整篇改稿**（机器信号分别 3 warn + 1 info、
+1 warn + 1 info、3 warn + 1 info、1 warn + 2 info、3 warn + 1 info、
+2 warn + 2 info、1 warn + 1 info、1 warn + 2 info、1 warn + 1 info、
+1 warn + 1 info、2 warn + 1 info、3 warn + 1 info、2 warn + 1 info、
+2 warn + 1 info、3 warn + 1 info、1 warn + 1 info → 0）。
+`SEQ` 规则的后继判定修好之后，nginx 赛道又查出 **9 篇**真问题——
+文章确实说了「下一篇讲 X」却没给链接（05、07、09、10、11、12、13、14、15），
+批次 3 按篇号顺序继续往后推。
 同标题的两对文章已各自合并为一篇：`corosync-down网卡仍处于多数派`（并掉 `-1` 版）
 与 `两地三中心`（并掉 `tptc_improve`）——站点上不再保留重复的第二篇。
 范围扩到全树后按信号密度排序继续——排序依据见范围分类文档的「逐赛道分布」。
@@ -150,3 +164,19 @@ mermaid 渲染失败 **109 张，与 2026-11-17 的基线持平**
 | [corosync qnet挂死场景分析解决](source-tracks/distributed/L4-field-notes/corosync qnet挂死场景分析解决.md) | distributed | 建议中 | 2 | 7 | 0 | 2 |
 | [从两地三中心到OceanBase的多地多中心 - 墨天轮](source-tracks/distributed/L3-ha-and-dr/从两地三中心到OceanBase的多地多中心 - 墨天轮.md) | distributed | 建议中 | 2 | 8 | 0 | 2 |
 | [一文读懂openguass dcf网络模块](source-tracks/distributed/L2-consensus/一文读懂openguass dcf网络模块.md) | distributed | 建议中 | 3 | 7 | 0 | 2 |
+| [03-epoll与事件循环](source-tracks/nginx/L2-event-model/learning-path/03-epoll与事件循环.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
+| [01-编译与代码地图](source-tracks/nginx/L1-getting-started/learning-path/01-编译与代码地图.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
+| [02-master与worker进程模型](source-tracks/nginx/L1-getting-started/learning-path/02-master与worker进程模型.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
+| [04-连接管理](source-tracks/nginx/L2-event-model/learning-path/04-连接管理.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
+| [05-内存池与slab分配器](source-tracks/nginx/L3-memory-and-buffers/learning-path/05-内存池与slab分配器.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
+| [06-buffer与chain](source-tracks/nginx/L3-memory-and-buffers/learning-path/06-buffer与chain.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
+| [07-指令解析](source-tracks/nginx/L4-configuration/learning-path/07-指令解析.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
+| [08-server与location的查找](source-tracks/nginx/L4-configuration/learning-path/08-server与location的查找.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
+| [09-请求解析](source-tracks/nginx/L5-http-protocol/learning-path/09-请求解析.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
+| [10-HTTP2与HTTP3](source-tracks/nginx/L5-http-protocol/learning-path/10-HTTP2与HTTP3.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
+| [11-upstream与轮询](source-tracks/nginx/L6-proxy-and-balancing/learning-path/11-upstream与轮询.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
+| [12-连接池与调度算法](source-tracks/nginx/L6-proxy-and-balancing/learning-path/12-连接池与调度算法.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
+| [13-静态文件与sendfile](source-tracks/nginx/L7-static-files-and-cache/learning-path/13-静态文件与sendfile.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
+| [14-文件缓存](source-tracks/nginx/L7-static-files-and-cache/learning-path/14-文件缓存.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
+| [15-stream代理](source-tracks/nginx/L8-stream-and-extensions/learning-path/15-stream代理.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
+| [16-DNS日志与编译期选项](source-tracks/nginx/L8-stream-and-extensions/learning-path/16-DNS日志与编译期选项.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |

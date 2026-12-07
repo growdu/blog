@@ -44,14 +44,21 @@ description: "一个请求怎么找到该走的虚拟主机和 location：Host �
 两步的关键区别：**第一步换的是 `r->srv_conf` 和 `r->loc_conf`（整台 server 的），
 第二步换的只是 `r->loc_conf`（单个 location 的）**。
 
+两个词先说清楚：**虚拟主机**就是一个 `server{}`——同一个 IP:端口上可能挂着
+好几十个 `server{}`，nginx 按 `Host` 头挑出该用哪一个；
+**phase** 是请求处理的一个阶段（8.7 有全景表），一个请求会依次穿过它们。
+
 ## 8.2 第一步：选中虚拟主机
 
 ### 8.2.1 Host 头从哪来
 
-`Host` 头由 `ngx_http_process_host()`（`src/http/ngx_http_request.c:1866`）处理：
-先判重（`src/http/ngx_http_request.c:1874`，两个 `Host` 头直接 400），再校验
-合法性（`ngx_http_validate_host()`，`src/http/ngx_http_request.c:2277`），
+`Host` 头由 `ngx_http_process_host()`（`src/http/ngx_http_request.c:1866`）处理。
+
+先判重（`src/http/ngx_http_request.c:1874`，两个 `Host` 头直接 400），
+再校验合法性（`ngx_http_validate_host()`，`src/http/ngx_http_request.c:2277`）。
+
 最后调 `ngx_http_set_virtual_server()`（`src/http/ngx_http_request.c:2475`）选主机。
+
 请求行里带 host 的写法（`GET http://a.com/ HTTP/1.1`）已在
 `src/http/ngx_http_request.c:1197` 选过一次，这里不重复选。
 
@@ -81,9 +88,11 @@ description: "一个请求怎么找到该走的虚拟主机和 location：Host �
 ```
 
 哈希表是**启动时建好的**：`ngx_http_server_names()`
-（`src/http/ngx_http.c:1594`）遍历每个 `server{}` 的 `server_name` 数组，用
-`NGX_HASH_WILDCARD_KEY` 把 `*.example.com` 这类通配名也收进去
-（`src/http/ngx_http.c:1637-1639`）；重名的名字会打一条警告（`src/http/ngx_http.c:1651-1655`）。
+（`src/http/ngx_http.c:1594`）遍历每个 `server{}` 的 `server_name` 数组，
+用 `NGX_HASH_WILDCARD_KEY` 把 `*.example.com` 这类通配名也收进去
+（`src/http/ngx_http.c:1637-1639`）。
+
+重名的名字会打一条警告（`src/http/ngx_http.c:1651-1655`）。
 
 哈希没查到，才轮到**正则** `server_name`（`~^...$`）挨个试
 （`src/http/ngx_http_request.c:2620-2634`）。两者都没命中就是
@@ -136,14 +145,21 @@ description: "一个请求怎么找到该走的虚拟主机和 location：Host �
 
 ### 8.3.1 为什么要分四类
 
-因为它们**查找代价完全不同**：精确和前缀走**红黑树**（`static_locations`），对数时间；
-正则走**线性遍历**（`regex_locations`），要挨个跑 PCRE；谓词只是读一个变量的值。
+因为它们**查找代价完全不同**：精确和前缀走**红黑树**（`static_locations`），
+对数时间；正则走**线性遍历**（`regex_locations`），要挨个跑 PCRE；
+谓词只是读一个变量的值。
 
-所以 nginx 把它们分开放，查找时**先便宜的、后贵的**。建树在
-`ngx_http_init_locations()`（`src/http/ngx_http.c:671`）：先用
+（红黑树是一种自平衡二叉搜索树——每比一次就砍掉一半候选，所以 n 个 location
+的查找是 log n 步。PCRE 是 Perl 兼容的正则引擎，`location ~ ^/a` 里 `^/a`
+那段就是交给它的模式。）
+
+所以 nginx 把它们分开放，查找时**先便宜的、后贵的**。
+
+建树在 `ngx_http_init_locations()`（`src/http/ngx_http.c:671`）：先用
 `ngx_http_cmp_locations()`（`src/http/ngx_http.c:971`）排序，规则里写死了
-「命名、谓词、正则统统排到最后」（`src/http/ngx_http.c:998-1040`），然后
-分别装进三个数组（`src/http/ngx_http.c:756-833`），剩下的静态 location
+「命名、谓词、正则统统排到最后」（`src/http/ngx_http.c:998-1040`）。
+
+然后分别装进三个数组（`src/http/ngx_http.c:756-833`），剩下的静态 location
 再由 `ngx_http_init_static_location_trees()`（`src/http/ngx_http.c:835`）建树。
 
 ## 8.4 location 的匹配算法
@@ -196,15 +212,18 @@ location（`src/http/ngx_http_core_module.c:1468-1471`）。
 
 静态树没命中（`NGX_DECLINED`）或者嵌套里也没命中，才轮到正则：
 `noregex == 0 && pclcf->regex_locations` 时挨个跑 `ngx_http_regex_exec()`
-（`src/http/ngx_http_core_module.c:1481-1488`），命中就把 `r->loc_conf`
-换成它、再递归找它的嵌套 location（`src/http/ngx_http_core_module.c:1490-1498`）。
+（`src/http/ngx_http_core_module.c:1481-1488`）。
+
+命中就把 `r->loc_conf` 换成它、再递归找它的嵌套 location
+（`src/http/ngx_http_core_module.c:1490-1498`）。
 
 `noregex` 为真就跳过整段正则 —— 这正是 `^~` 的作用（`src/http/ngx_http_core_module.c:3222-3225`）。
 
 正则也没命中，才轮到谓词 location：`pclcf->predicate_locations` 挨个读变量值
-（`src/http/ngx_http_core_module.c:1509-1521`）。`predicate` 存的是**变量下标 + 1**
-（`src/http/ngx_http_core_module.c:3293`），取值时要 `-1` 还原；变量值为空
-或 `"0"` 就算不匹配。
+（`src/http/ngx_http_core_module.c:1509-1521`）。
+
+`predicate` 存的是**变量下标 + 1**（`src/http/ngx_http_core_module.c:3293`），
+取值时要 `-1` 还原；变量值为空或 `"0"` 就算不匹配。
 
 命名 location **不在查找链上** —— 它只能被内部跳转命中，查找代码在
 `ngx_http_named_location()`（`src/http/ngx_http_core_module.c:2677`）里。
@@ -234,11 +253,14 @@ location（`src/http/ngx_http_core_module.c:1468-1471`）。
 ## 8.5 `if` 什么时候求值
 
 `if` **不是**一个 location —— 它是 rewrite 模块的一条指令
-（`src/http/modules/ngx_http_rewrite_module.c:531`）：造一个**匿名的伪
-location**（`clcf->noname = 1`）、把块里的指令编译成**脚本码**、
-求值时条件成立就把 `r->loc_conf` 换成这个伪 location 的。
+（`src/http/modules/ngx_http_rewrite_module.c:531`）。
 
-第 1 步在 `ngx_http_rewrite_if()` 里：
+它做三件事：造一个**匿名的伪 location**（`clcf->noname = 1`）、
+把块里的指令编译成**脚本码**（rewrite 模块自己的一套指令序列表示，
+跟 VM 字节码是一个路子）、求值时条件成立就把 `r->loc_conf` 换成这个伪
+location 的。
+
+解析阶段在 `ngx_http_rewrite_if()` 里：
 
 ```c
 // src/http/modules/ngx_http_rewrite_module.c:581-588
@@ -252,12 +274,14 @@ location**（`clcf->noname = 1`）、把块里的指令编译成**脚本码**、
     }
 ```
 
-第 3 步在 `ngx_http_script_if_code()`（`src/http/ngx_http_script.c:1608`）：
+求值阶段在 `ngx_http_script_if_code()`（`src/http/ngx_http_script.c:1608`）：
 条件成立就把 `r->loc_conf` 换成 `code->loc_conf`
 （`src/http/ngx_http_script.c:1619-1626`），不成立就跳过整块（`src/http/ngx_http_script.c:1632`）。
 
 **什么时候求值**？rewrite 模块在 `postconfiguration` 里把同一个处理器注册到
-**两个** phase（`src/http/modules/ngx_http_rewrite_module.c:271`）：
+**两个** phase（`src/http/modules/ngx_http_rewrite_module.c:271`）——
+`postconfiguration` 是模块的一个初始化钩子，在配置解析全部结束之后才跑，
+往 phase 里挂处理器正是在这个钩子里做的：
 
 ```c
 // src/http/modules/ngx_http_rewrite_module.c:279-284
@@ -282,7 +306,8 @@ location**（`clcf->noname = 1`）、把块里的指令编译成**脚本码**、
 
 > **坑**：`server{}` 里的 `if` **不能**用来决定「用哪个 location」——
 > 它跑的时候 location 还没选，它能做的是改 `$uri`、改响应码。
-> 想要「按条件选 location」，正解是 `map` 配 `try_files`，
+> 想要「按条件选 location」，正解是 `map` 配 `try_files`
+> （`map` 把一个变量的值映射成另一个值，用它来挑 `try_files` 的候选路径），
 > 或者用 `location $var { }` 这种谓词 location。
 
 ## 8.6 `try_files` 落在哪
@@ -306,9 +331,10 @@ location**（`clcf->noname = 1`）、把块里的指令编译成**脚本码**、
 
 它在 PRECONTENT 里做的事分两种。
 
-**① 前面的候选文件存在** → 改写 `r->uri`，然后 `NGX_DECLINED` 放行，让后面的
-内容处理器（通常是 static 模块）去发这个文件
+**① 前面的候选文件存在** → 改写 `r->uri`，然后 `NGX_DECLINED` 放行，
+让后面的内容处理器（通常是 static 模块）去发这个文件
 （`src/http/modules/ngx_http_try_files_module.c:294-299`）。
+
 **② 候选全都不存在** → 走最后一个候选，它有两种走法：
 
 ```c
@@ -371,7 +397,26 @@ FIND_CONFIG 这一格是本篇的核心，它的第一句就是选 location
 - **`try_files`** 在 PRECONTENT：命中就改 `r->uri` 放行，不中就内部重定向或跳
   命名 location，**触发 location 重选**。
 
-## 参考
+## 8.9 排查清单：请求走错地方先看什么
+
+| 现象 | 先看什么 | 本文哪一节 |
+| --- | --- | --- |
+| 请求落到了默认 server | `Host` 头对不对；`server_name` 是不是写成了正则 | 8.2.2 |
+| `location /a` 没生效，命中了正则 | 前缀命中返回 `NGX_AGAIN`，后面还会试正则 | 8.4.1 |
+| `location = /a` 和 `location /a` 行为不一致 | 精确命中直接返回，前缀命中还要往下找 | 8.4.2 |
+| `server{}` 里的 `if` 改不了 location | 它跑在 SERVER_REWRITE，那时还没选 location | 8.5 |
+| `try_files` 绕回了自己 | 内部重定向会让 location 重选，路径别再被匹配上 | 8.6 |
+| 同一个域名打到了不同 server | 有没有重名的 `server_name` | 8.2.2 |
+
+## 8.10 下一篇
+
+下一阶段 L5「HTTP 协议」：location 选好了、配置也生效了，接下来 nginx 怎么
+把一个 HTTP 请求**解析**成能执行的结构 —— 请求行、请求头、`Content-Length`
+与 chunked 是怎么被读进来的。
+
+继续读：[请求解析](../../L5-http-protocol/learning-path/09-请求解析.md)
+
+## 参考资料
 
 - 源码树：`/work/ai/cwork/nginx`（nginx 1.31.11，HEAD `e76b6746c`）
 - 关键落点：`src/http/ngx_http_request.c`（Host 头与虚拟主机）、

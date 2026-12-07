@@ -11,6 +11,11 @@ description: "buffer 怎么描述一段数据、chain 怎么把 buf 串起来、
 > 上一章讲了内存怎么切出来，这一章讲**切出来的内存怎么装数据**。nginx 的
 > 数据单位是 **buffer（下称 buf）**，多个 buf 用 **chain** 串起来。
 >
+> 这篇只做一件事：把一段数据在 nginx 里的完整旅程走一遍——
+> **从 socket 读进来，到 `writev()` 写出去，中间怎么被装进 buf、串成链。**
+> 这篇的问题里最该先想明白的是：**nginx 为什么要在 buf 之上再加一层 chain，
+> 而不是直接用 buf 数组？**
+>
 > 读完之后你应该能回答：
 > 1. buf 是什么？`ngx_buf_t` 里那两组指针各管什么？
 > 2. chain 是什么？为什么 nginx 要多一层 chain，而不是直接用 buf 数组？
@@ -45,10 +50,11 @@ struct ngx_buf_s {
 - **`start` / `end` 是内存的边界** —— buf 挂在哪段内存上，分配完就不动了。
 - **`pos` / `last` 是数据的边界** —— 有效数据到哪了。
 
-**关键点：数据可以不在 `start`/`end` 之间。** 一个 buf 可以指向**别的**内存，
-`pos`/`last` 指哪都行，只要 `last >= pos` —— 这就是零拷贝转发的基础。buf 也能
-表示**文件里的数据**（`file_pos`/`file_last` 加句柄 `file`）；同一时刻要么内存
-要么文件，`ngx_buf_size()` 判断走哪边：
+**关键点：数据可以不在 `start`/`end` 之间。** 一个 buf 可以指向别的内存，
+`pos`/`last` 指哪都行，只要 `last >= pos` —— 这就是零拷贝转发的基础。
+
+buf 也能表示文件里的数据（`file_pos`/`file_last` 加句柄 `file`）；同一时刻
+要么内存要么文件，`ngx_buf_size()` 判断走哪边：
 
 ```c
 // src/core/ngx_buf.h:136-138
@@ -74,9 +80,11 @@ struct ngx_buf_s {
 | `last_buf` | 这是最后一块数据 |
 | `last_in_chain` | 这是链上最后一个 buf |
 
-`shadow` 是 buf 的「影子」：**同一个 buf 的两种视图**。一个 buf 既有文件视图
+`shadow` 是 buf 的「影子」：同一个 buf 的两种视图。一个 buf 既有文件视图
 又有内存视图时，`shadow` 指向另一个 buf，后者用 `last_shadow` 标记自己是影子。
-典型用户是 SSI 过滤器：文件 buf 被 SSI 指令替换成内存内容，原文件 buf 成影子。
+
+典型用户是 SSI 过滤器（SSI = Server Side Includes，服务端包含）：
+文件 buf 被 SSI 指令替换成内存内容，原文件 buf 成影子。
 
 `ngx_create_temp_buf()`（`src/core/ngx_buf.c:12-44`）是创建 buf 的标准做法：
 先 `ngx_calloc_buf()` 拿清零结构体，再分配内存摆好指针 —— 注意 `pos` 和 `last`
@@ -129,7 +137,7 @@ struct ngx_chain_s {
 
 链上还有两个特殊成员：`ngx_chain_t **free`（空闲链表）和 `ngx_chain_t **busy`
 （已用链表），挂在 `ngx_http_request_body_t` 里（`src/http/ngx_http_request.h:304-317`）：
-`bufs` 是**攒好的请求体**，`free` 是回收站，`busy` 是处理中、暂不能回收的。
+`bufs` 是攒好的请求体，`free` 是回收站，`busy` 是处理中、暂不能回收的。
 
 ### 6.2.2 分配与回收：free 链表
 
@@ -166,24 +174,31 @@ struct ngx_chain_s {
     }
 ```
 
-规则很直接（`src/http/ngx_http_request_body.c:175-193`）：**不是 chunked** 且
-剩余长度 `rb->rest` 比缓冲区小，就把缓冲区缩到刚好装下剩余数据，**读多少要
-多少**；否则用 `client_body_buffer_size`（默认 16KB，见
-`src/http/ngx_http_core_module.c:3513`）。chunked 长度未知，只能用固定大小
-的缓冲区。
+规则很直接（`src/http/ngx_http_request_body.c:175-193`）：不是 chunked 且
+剩余长度 `rb->rest` 比缓冲区小，就把缓冲区缩到刚好装下剩余数据，读多少要
+多少；否则用 `client_body_buffer_size`（默认 16KB，见
+`src/http/ngx_http_core_module.c:3513`）。
 
-**注意 `rb->buf` 是**一个** buf，不是链。** 它是读请求体时反复复用的那块内存
+chunked 是 HTTP 的分块传输编码（`Transfer-Encoding: chunked`）——
+请求头里不写总长度，每个块自带长度，客户端读到末尾才结束。所以它长度未知，
+只能用固定大小的缓冲区。
+
+**注意 `rb->buf` 是一个 buf，不是链。** 它是读请求体时反复复用的那块内存
 —— 数据先堆在这一个 buf 里，再被 filter 链切到真正的链上。
 
 **读循环**在 `ngx_http_do_read_client_request_body()`
-（`src/http/ngx_http_request_body.c:362-406`）：**读进 `rb->buf` → 塞进一条
-单节点的链 → 交给 filter 链**，每读满一块就交一次。
+（`src/http/ngx_http_request_body.c:362-406`）：读进 `rb->buf` → 塞进一条
+单节点的链 → 交给 filter 链，每读满一块就交一次。
+
+这里的 filter 链是 nginx 处理请求体的一串过滤器：数据先过 length_filter 或
+chunked_filter，再过 save_filter 落到 `rb->bufs`。6.3.2 展开。
 
 两个要点：`size = rb->buf->end - rb->buf->last` 是**剩余空间**，
 `rest = rb->rest - (rb->buf->last - rb->buf->pos)` 是**还欠多少**，两者取小，
-所以永远读不满一块就停；读完后 `rb->buf` 会被**重置**
-（`src/http/ngx_http_request_body.c:363-364`），下一轮接着用同一块内存 ——
-**这就是为什么它不需要是链。**
+所以永远读不满一块就停。
+
+读完后 `rb->buf` 会被**重置**（`src/http/ngx_http_request_body.c:363-364`），
+下一轮接着用同一块内存 —— **这就是为什么它不需要是链。**
 
 ### 6.3.2 三个 filter
 
@@ -215,7 +230,7 @@ ngx_http_request_body_filter(ngx_http_request_t *r, ngx_chain_t *in)
 
 ### 6.3.3 save_filter：链的终点
 
-save_filter 干两件事：**把链整理进 `rb->bufs`**，以及**决定要不要落盘**。
+save_filter 干两件事：把链整理进 `rb->bufs`，以及决定要不要落盘。
 
 整理链的部分（`src/http/ngx_http_request_body.c:1338-1346`）非常朴素 —— 给每个
 输入 buf 配一个链节（`ngx_alloc_chain_link()`），挂到 `rb->bufs` 尾巴上，
@@ -275,10 +290,14 @@ save_filter 干两件事：**把链整理进 `rb->bufs`**，以及**决定要不
 
 输出链攒好了，交给 `ngx_chain_writer()`
 （`src/core/ngx_output_chain.c:668-822`），它做最后一件事：把链交给连接的
-`send_chain` 回调（`src/core/ngx_output_chain.c:790-798`）。unix 上
-`c->send_chain` 就是 `ngx_writev_chain()`
+`send_chain` 回调（`src/core/ngx_output_chain.c:790-798`）。
+
+unix 上 `c->send_chain` 就是 `ngx_writev_chain()`
 （`src/os/unix/ngx_writev_chain.c:74-119`），它把链**转成 iovec 数组**，然后
 一次 `writev()` 写出去。
+
+iovec 是 `writev()` 的参数结构：一个「内存地址 + 长度」的组合，
+一组 iovec 就是一次 `writev()` 能写出去的多个片段。
 
 转换函数 `ngx_chain_to_iovec()`（`src/os/unix/ngx_files.c:347-391`）的合并规则
 是**地址连续**：
@@ -302,7 +321,7 @@ save_filter 干两件事：**把链整理进 `rb->bufs`**，以及**决定要不
         }
 ```
 
-`prev` 记着上一个 iovec 结尾的地址，**等于当前 buf 的 `pos`** 就说明两块内存
+`prev` 记着上一个 iovec 结尾的地址，等于当前 buf 的 `pos` 就说明两块内存
 挨着，可合并成一个 iovec（`iov_len` 直接加）；不连续就新开一个。
 
 这个规则有实际意义：**请求体链上的 buf 常常是连续的一段内存**（length_filter
@@ -314,8 +333,9 @@ save_filter 干两件事：**把链整理进 `rb->bufs`**，以及**决定要不
 
 **请求体落盘**由 `client_body_in_file_only` 控制
 （`src/http/ngx_http_core_module.c:1377-1382`）：打开它就设
-`r->request_body_in_file_only = 1`，请求体**从头到尾只走文件**。落盘在
-`ngx_http_write_request_body()`（`src/http/ngx_http_request_body.c:549-590`）：
+`r->request_body_in_file_only = 1`，请求体**从头到尾只走文件**。
+
+落盘在 `ngx_http_write_request_body()`（`src/http/ngx_http_request_body.c:549-590`）：
 懒创建 `ngx_temp_file_t`，第一次写时才建文件，之后用
 `ngx_write_chain_to_temp_file()`（`src/core/ngx_file.c:112-141`）写入。
 
@@ -369,7 +389,25 @@ save_filter 干两件事：**把链整理进 `rb->bufs`**，以及**决定要不
 - **临时文件缓冲有两条独立路径**：请求体（`client_body_in_file_only`，二选一）
   与上游响应（`proxy_buffering`，并存）。
 
-## 参考
+## 6.7 排查清单：数据出问题先看什么
+
+| 现象 | 先看什么 | 本文哪一节 |
+| --- | --- | --- |
+| 请求体内容乱码或串了 | length_filter 切的是不是只改了 `pos` 切点 | 6.3.2 |
+| 读大文件时内存暴涨 | `client_body_in_file_only` 有没有开 | 6.5.1 |
+| 临时文件涨得比预期快 | `proxy_max_temp_file_size` 和 `proxy_buffering` 怎么配的 | 6.5.1 |
+| 上游响应被截断 | `rb->bufs` 里挂的是内存 buf 还是文件 buf | 6.5.2 |
+| 写出去的响应很碎 | buf 的地址是不是连续的（决定 iovec 能不能合并） | 6.4.2 |
+| 段错误发生在刚建好的 buf 上 | 是不是用了 `ngx_alloc_buf()` 而没分配数据内存 | 6.1.1 |
+
+## 6.8 下一篇
+
+下一阶段 L4「配置与查找」：内存切出来、数据也串好了，接下来 nginx 怎么把
+一份配置文件变成一棵查找树 —— `server` 与 `location` 到底是怎么被匹配上的。
+
+继续读：[指令解析](../../L4-configuration/learning-path/07-指令解析.md)
+
+## 参考资料
 
 - 源码树：`/work/ai/cwork/nginx`（nginx 1.31.11，HEAD `e76b6746c`）
 - buffer 与 chain：`src/core/ngx_buf.h`、`src/core/ngx_buf.c`

@@ -11,6 +11,10 @@ description: "HTTP/2 的帧与 stream 在 nginx 里怎么落地，HTTP/3 的 QUI
 > 上一章拆的是 HTTP/1.1：一条连接、一个请求、一个顺序状态机。
 > 这一章做对照 —— **HTTP/2 把这套结构换成了什么，HTTP/3 又把什么换掉了**。
 >
+> 这篇只做一件事：**把 HTTP/2 与 HTTP/3 各自换掉了什么，对照着摆清楚**。
+> **为什么 nginx 换协议不用重写请求处理？** 答案是两套协议只各管
+> 「把字节变成请求对象」这一段，后面的 location 查找、上游、内容处理全是共用的。
+>
 > 读完之后你应该能回答：
 > 1. HTTP/2 的多路复用，在 nginx 的代码里具体落在哪个结构体上？
 > 2. HTTP/2 的帧解析状态机放在哪？它和 HTTP/1.1 的请求行解析器是什么关系？
@@ -50,11 +54,17 @@ HTTP/3:    QUIC 连接 ═╤═ stream 1
 ```
 
 **关键洞察**：HTTP/2 和 HTTP/3 的请求处理**几乎共用同一套 HTTP 语义代码**。
-HTTP/2 在 `src/http/v2/`，HTTP/3 在 `src/http/v3/`，
-但它们最终都调用同一个 `ngx_http_process_request()`
-（`src/http/ngx_http_request.c:2126`）——
+
+HTTP/2 在 `src/http/v2/`，HTTP/3 在 `src/http/v3/`，但它们最终都调用同一个
+`ngx_http_process_request()`（`src/http/ngx_http_request.c:2126`）。
+
 也就是说，**location 查找、上游、内容处理这些逻辑是共享的**，
 两套协议各自只负责「把字节变成 `ngx_http_request_t`」这一段。
+
+（表格里的 `h2c` 是 HTTP/2 连接结构的简称，完整类型是
+`ngx_http_v2_connection_t`；`st` 则是 HTTP/3 侧的 stream 结构。
+后文的 QUIC 连接靠一个**连接 ID**（connection id）标识——它不依赖四元组，
+所以 QUIC 换源端口也能认出同一条连接，这是 HTTP/3 复用连接的手段。）
 
 > 这就是为什么 nginx 加 HTTP/2 的改动量比想象中小：
 > 它没有重写请求处理，只是换了一个**前端**。
@@ -235,8 +245,9 @@ ngx_http_v2_state_head(ngx_http_v2_connection_t *h2c, u_char *pos, u_char *end)
 **载荷不完整怎么办**：`ngx_http_v2_state_save()`
 （`src/http/v2/ngx_http_v2.c:2670`）把当前状态和已读的那点字节
 存进 `h2c->state.buffer`（16 字节，`NGX_HTTP_V2_STATE_BUFFER_SIZE`），
-返回去等下一次可读事件。下次进来先把这 16 字节拼回去
-（`src/http/v2/ngx_http_v2.c:397`：
+返回去等下一次可读事件。
+
+下次进来先把这 16 字节拼回去（`src/http/v2/ngx_http_v2.c:397`：
 `end = ngx_cpymem(p, h2c->state.buffer, h2c->state.buffer_used);`）。
 
 ### 10.2.4 stream：多路复用的落点
@@ -332,6 +343,7 @@ stream 的创建在 `ngx_http_v2_create_stream()`（`src/http/v2/ngx_http_v2.c:3
 
 **为什么要造假连接**？因为 HTTP 主干代码（写过滤器、上游模块、
 日志模块）全都认 `r->connection` 是一个真连接。
+
 造一个 `ngx_connection_t` 的**浅拷贝**（`ngx_memcpy(fc, h2c->connection, ...)`），
 再把 `read` / `write` 换成 stream 自己的事件，
 主干代码就完全不用知道自己在 HTTP/2 上跑。
@@ -499,7 +511,8 @@ HTTP/2 有**两级流控**：
 
 收数据的一侧在 `ngx_http_v2_state_data()`（`src/http/v2/ngx_http_v2.c:923`）：
 先用连接级窗口卡一道 —— 超过 `h2c->recv_window` 直接
-`FLOW_CTRL_ERROR`（`src/http/v2/ngx_http_v2.c:977`）；
+`FLOW_CTRL_ERROR`（`src/http/v2/ngx_http_v2.c:977`）。
+
 再扣窗口，**窗口低于上限的 1/4 就发 WINDOW_UPDATE 补回来**
 （`src/http/v2/ngx_http_v2.c:983`：
 `if (h2c->recv_window < NGX_HTTP_V2_MAX_WINDOW / 4)`）。
@@ -625,11 +638,11 @@ ngx_quic_get_stream(ngx_connection_t *c, uint64_t id)
 **stream id 的位含义**（RFC 9000 §2.1，nginx 里是
 `NGX_QUIC_STREAM_SERVER_INITIATED` = `0x01`、
 `NGX_QUIC_STREAM_UNIDIRECTIONAL` = `0x02`，
-见 `src/event/quic/ngx_event_quic.h:43`）：
-最低位是**发起方**（0 = 客户端，1 = 服务端），
-次低位是**方向**（0 = 双向，1 = 单向）。
-所以客户端发起的双向流 id 是 0、4、8……（每次 +4），
-客户端发起的单向流是 2、6、10……。
+见 `src/event/quic/ngx_event_quic.h:43`）：最低位是**发起方**
+（0 = 客户端，1 = 服务端）。
+
+次低位是**方向**（0 = 双向，1 = 单向）。所以客户端发起的双向流 id 是
+0、4、8……（每次 +4），客户端发起的单向流是 2、6、10……。
 
 nginx 里到处用 `id >> 2` 把这个四进制序号还原成「第几个流」
 （`src/http/v3/ngx_http_v3_request.c:200`：
@@ -725,10 +738,12 @@ ngx_http_v3_init_stream(ngx_connection_t *c)
 | 单向流 | `ngx_http_v3_init_uni_stream()`（`src/http/v3/ngx_http_v3_uni.c:26`） |
 | 双向流 | `ngx_http_v3_init_request_stream()`（`src/http/v3/ngx_http_v3_request.c:180`） |
 
-**单向流**在 HTTP/3 里是**控制流**：
-QPACK 的编码器/解码器流、SETTINGS 确认流都走这里。
+**单向流**在 HTTP/3 里是**控制流**：QPACK 的编码器/解码器流、
+SETTINGS 确认流都走这里。
+
 `ngx_http_v3_init_uni_stream()` 按流类型分派到不同处理器
-（`src/http/v3/ngx_http_v3_uni.c:105` 的 `ngx_http_v3_register_uni_stream()`），
+（`src/http/v3/ngx_http_v3_uni.c:105` 的 `ngx_http_v3_register_uni_stream()`）。
+
 读的时候走 `ngx_http_v3_uni_read_handler()`（`src/http/v3/ngx_http_v3_uni.c:173`），
 再调 `ngx_http_v3_parse_uni()`（`src/http/v3/ngx_http_v3_parse.c:1895`）解帧。
 
@@ -808,7 +823,8 @@ QPACK 的编码器/解码器流、SETTINGS 确认流都走这里。
 
 QPACK 的解码在 `ngx_http_v3_parse_decoder()`
 （`src/http/v3/ngx_http_v3_parse.c:1706`）和 `ngx_http_v3_parse_field_rep()`
-（`src/http/v3/ngx_http_v3_parse.c:499`）等一堆函数里，
+（`src/http/v3/ngx_http_v3_parse.c:499`）等一堆函数里。
+
 动态表在 `src/http/v3/ngx_http_v3_table.c`。
 
 ### 10.3.6 输出：HTTP/3 帧怎么发出去
@@ -830,6 +846,7 @@ HTTP/2 长度是固定 3 字节，HTTP/3 用 1-8 字节的变长整数，
 数据进了 QUIC 流之后，最终的出口是
 `ngx_quic_stream_send_chain()`（`src/event/quic/ngx_event_quic_streams.c:954`）——
 它挂在流的 `send_chain` 上（`src/event/quic/ngx_event_quic_streams.c:767`）。
+
 再往下由 QUIC 层负责加密、编号、组包，
 经 `ngx_sendmsg()`（`src/event/quic/ngx_event_quic_output.c:472`）发出去。
 
@@ -1063,7 +1080,25 @@ QUIC 连接不受 `worker_connections` 的**直接**限制 ——
 下一篇进 L6「反向代理与负载均衡」：
 upstream 怎么选后端、连接怎么复用、四种调度算法各按什么挑。
 
-## 参考
+## 10.7 排查清单：HTTP/2 与 HTTP/3 出问题先看什么
+
+| 现象 | 先看什么 | 本文哪一节 |
+| --- | --- | --- |
+| HTTP/2 请求偶发 400 | 前言嗅探与帧状态机的载荷拼接（16 字节那块） | 10.2.1 / 10.2.3 |
+| HTTP/2 请求体传不上去 | 流控窗口与 WINDOW_UPDATE 的阈值 | 10.2.8 |
+| HTTP/2 的请求行看着不对 | 伪头拼出来的那条假请求行 | 10.2.5 |
+| HTTP/3 连不上 | UDP 包按地址哈希分给哪条 QUIC 连接 | 10.3.2 |
+| HTTP/3 的头解不出来 | QPACK 动态表与解码器流 | 10.3.5 |
+| 上游报「too many open files」 | `worker_connections` 在 HTTP/2 下要重新换算 | 10.5.3 |
+
+## 10.8 下一篇
+
+下一篇进 L6「反向代理与负载均衡」：请求解析完了、location 也选好了，
+接下来 nginx 怎么把请求**转给上游**，又是怎么在多个后端之间挑一个。
+
+继续读：[upstream 与轮询](../../L6-proxy-and-balancing/learning-path/11-upstream与轮询.md)
+
+## 参考资料
 
 - 源码树：`/work/ai/cwork/nginx`（nginx 1.31.11，HEAD `e76b6746c`）
 - RFC 7540：Hypertext Transfer Protocol Version 2

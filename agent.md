@@ -30,7 +30,7 @@
 | `publish/` | 发布契约层、能力声明、调度、outbox | 规则 + 状态 | 不认识任何平台 |
 | `weixin/` `toutiao/` `channels/` `bilibili/` | 平台 adapter | 代码 | 只认 TOML 与 manifest JSON |
 | `automation/` | 发布执行器：浏览器自动投稿（Python 包名 `browser`，选择器 + 流程） | 代码 | 「填表」与「发表」分成两步，见 §4 |
-| `review/`、`aiv/review/` | 审校规则、一期一条记录、抽帧清单 | 规则 + 记录 | 审校结论落在这里 |
+| `review/`、`aiv/review/` | 审校规则、逐篇/逐期的记录、抽帧清单 | 规则 + 记录 | 审校结论落在这里 |
 | `internal/legacy-index/` | 旧分类树的归档 | 归档 | 不是新内容，别往里加东西 |
 | `tests/` | 根级站点契约测试（进 `site-guard.yml`） | 守卫 | 改了结构要跑 |
 | `source/`、`public/` | Hexo 源与构建产物 | **产物** | CI 现生成，别碰、别提交 |
@@ -182,7 +182,13 @@ python3 -m pytest tests/ -q                 # 根级站点契约测试（进 sit
 python3 -m pytest publish/tests -q          # 发布契约层
 python3 -m pytest weixin/tests -q           # 公众号 adapter
 cd aiv/pipeline && make test                # 视频线全量（含真的合成出一段成片）
+python3 tools/review-check.py docs/         # 审校信号：给改稿排优先级
 ```
+
+**审校信号**（`tools/review-check.py`）是**改稿的判据**，不是发布闸门。
+它只出信号、不下结论，也不参与任何发布判定——发布只看内容契约。
+用法是拿它的输出给「先改哪几篇」排优先级，改完的稿子写一份审校记录
+到 `review/source-tracks/`（规范见 [review/README.md](review/README.md)）。
 
 CI 的四个工作流各管一段：[`hexo.yml`](.github/workflows/hexo.yml) 构建部署 · [`contracts.yml`](.github/workflows/contracts.yml) 内容契约 + 契约层/头条/公众号测试 · [`aiv-pipeline.yml`](.github/workflows/aiv-pipeline.yml) 在 Ubuntu 上真跑视频线 · [`site-guard.yml`](.github/workflows/site-guard.yml) 根级 `tests/`（**不阻塞部署**，挂了只报注解）。
 
@@ -205,6 +211,7 @@ CI 的四个工作流各管一段：[`hexo.yml`](.github/workflows/hexo.yml) 构
 11. **退役的框架词不许回流**（守卫 `tests/test_terminology.py`，替代词见该文件与 [README.md](README.md) §2.4）。退役词连这份接口文档都不许出现。
 12. **历史赛道不进首页，但也不许消失**。`history.tracks` 里的赛道不出现在首页卡片上，但它们的文章照样归类、`/learning/<id>/` 页面照旧存在、归档页的配色照旧有。搬进历史不等于删。
 13. **新增赛道默认排在 `nginx` 之后**（即 `nginx` 与 `ai-tools` 之间），**除非另有说明**。当前次序是：**llm-dev（大模型开发）→ gpu-systems（算力与系统 · GPU 编程）→ postgresql → pgvector → linux-kernel（Linux 源码）→ ceph → dpdk → spdk → redis → nginx → ai-tools（AI 与工具）→ platform-meta（平台元数据）**。规矩有四条：① `llm-dev`（大模型开发）**排最前** —— 读者多半是从大模型这条线进站的，先给能直接用的那条；② `gpu-systems`（GPU 编程）**紧跟 `llm-dev`** —— 它是 `llm-dev` 的**地基**（为什么 vLLM 快、为什么一张 24 GB 卡能塞下 7B 模型），先应用后底层，同一条 AI 主题连着读下来不用跳转；③ 其余赛道按**先难后易、内核在前**排 —— 源码内核类（`postgresql` / `pgvector` / `linux-kernel` / `ceph` / `dpdk` / `spdk` / `redis` / `nginx`）聚在前半段，`pgvector` 紧跟 `postgresql`（内核在前、扩展在后），`spdk` 紧跟 `dpdk`（同一类「用户态接管机器」的源码内核线，挨着读顺畅）；④ `ai-tools` 与 `platform-meta` 是**周边/工具型**赛道（讲怎么用工具、怎么造这个站本身），**永远压在最后**。次序写在 `data/learning-path.json` 的 `tracks` 数组里 —— 那个数组的次序就是首页赛道卡片与 `/learning/` 总览页的渲染次序，动它就是动页面。**已用过的例外**：`spdk`（SPDK 源码内核，2026-12-07）排在 `dpdk` 之后，而不是默认的 `nginx` 之后。
+14. **审校是改稿，不是发版流程**。`review/` 服务的是「把现有文章改得更像人写的」：规范、机器信号、逐篇记录与改稿。**它不参与发布判定**——发布只看内容契约。审校记录不是上线的许可证，改好的正文才是。
 
 ---
 
@@ -217,7 +224,30 @@ CI 的四个工作流各管一段：[`hexo.yml`](.github/workflows/hexo.yml) 构
 3. **H1 之后**紧跟「编写人 / 编写内容 / 编写时间」三列表——「编写内容」写清这篇讲什么、依据是什么、什么时候核验过。
 4. **要进发布候选集**就在 front matter 写 `platforms:` 列表；不写就不进任何平台。
 5. **固化日期**：把首次提交日期写进 `data/date-overrides.json`。
-6. **收尾**：`npm run sync` → `python3 tools/check-content-contract.py` → `python3 -m pytest tests/ -q`。
+6. **自检**（写完自己过一遍，不是审批）——判据见 [review/README.md](review/README.md) 的「读者友好度」一节：
+   - 主旨一句话说得清吗？（就是记录模板里的「一句话定位」与「核心判断」）
+   - 术语先解释后使用了吗？台阶之间的跨度合不合适？
+   - 结尾把读者送到下一篇了吗？
+   - 机器信号跑一遍 `python3 tools/review-check.py <文章>`：命中 `AIF-06`（加粗过密）或 `SEQ-01`（说了「下一篇」却没给链接）就改掉。
+7. **收尾**：`npm run sync` → `python3 tools/check-content-contract.py` → `python3 -m pytest tests/ -q`。
+
+#### 新文章的骨架
+
+按这个形状写，审校时「主旨明确」「引出下一篇」两条就不用返工：
+
+| 段 | 写什么 | 审校时看什么 |
+| --- | --- | --- |
+| 钩子 | 一个具体场景，或一个反直觉的结论 | 读者第一眼知道这篇跟他有关 |
+| 一句话主旨 | 这篇替读者解决什么难题 | `STR-02` 不命中；主旨贯穿各章 |
+| 读者起点 | 本文假设你已经知道什么、还不知道什么 | 「循序渐进」 |
+| 展开 | 每节一个具体例子；术语先解释后使用 | 「通俗易懂」 |
+| 取舍 | 为什么这么做、别的方案为什么没选 | `DEP-04` |
+| 结尾 | 可带走的产物 + **把读者送到下一篇** | `STR-03` / `SEQ-01` |
+
+**「送到下一篇」怎么写**：照**同一阶段目录页（`_index.md`）的章节表**——
+那张表里链接出现的先后，就是读者应该读的先后。结尾给链接，或者给一句
+「理解了这条链，下一篇看 X 就顺下来了」并附上入口。两样都没有，
+读者读完就走了（检查器报 `SEQ-02`）。
 
 ### 5.2 新增一个阶段（八处接线）
 

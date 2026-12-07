@@ -3,7 +3,7 @@
 - 原文：docs/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-worker-model/index.md
 - 范围：全文
 - 目标读者：正在给分区表做逻辑复制、需要搞清楚要起多少 worker 的 DBA 与开发者
-- 一句话答案（文章自己的）：**一个 subscription 永远只有一个 apply worker**，分区表加多少叶子都不增加；能并行的是初始同步阶段的 tablesync worker
+- 一句话定位：**一个 subscription 永远只有一个 apply worker**，分区表加多少叶子都不增加；能并行的是初始同步阶段的 tablesync worker
 - 核心判断：分区表的并行化被 PG 交给了内核的 partition routing，而不是靠堆 apply worker——所以 worker 数与分区数无关
 - 审校状态：已合入
 

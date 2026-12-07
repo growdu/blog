@@ -11,6 +11,11 @@ description: "nginx 的心脏长什么样：worker 的事件循环如何醒来�
 > nginx 不是「一个线程一个请求」，是**一个线程管成千上万条连接**。
 > 所有请求的推进，最后都挂在同一个函数上：`ngx_process_events_and_timers()`。
 >
+> 这篇只做一件事：把这个函数拆开。
+> **一个 worker 进程凭什么能同时管住上万条连接、还不漏掉超时任务？**
+> 答案全在这一个函数里，而它本身只有几十行。本文按「什么时候醒、
+> 醒来做什么」的顺序把它讲完——读完你就能自己去读 `src/event/ngx_event.c` 了。
+>
 > 读完之后你应该能回答：
 > 1. worker 进程的主循环长什么样？一次迭代做了哪几件事？
 > 2. 定时器没有独立的线程，它凭什么能准时把 worker 叫醒？
@@ -79,13 +84,24 @@ master 只做三件事：读配置、fork worker、发信号。真正干活的�
 
 | # | 做什么 | 在哪 | 为什么这么排 |
 | --- | --- | --- | --- |
-| 1 | 查 rbtree 算睡眠时长 | `src/event/ngx_event.c:205` | 睡多久取决于最近的那个定时器 |
+| 1 | 查定时器树算睡眠时长 | `src/event/ngx_event.c:205` | 睡多久取决于最近的那个定时器（那棵树见 3.3） |
 | 2 | 抢 accept mutex | `src/event/ngx_event.c:224` | 多 worker 共享监听 fd 时要排队 |
 | 3 | 处理 next 队列，超时改成 0 | `src/event/ngx_event.c:241` | 有活要干就别睡了 |
 | 4 | `ngx_process_events()` 去睡 | `src/event/ngx_event.c:248` | `epoll_wait()` 在这里 |
 | 5 | 处理 accept 事件队列 | `src/event/ngx_event.c:255` | accept 单独一个队列，优先级高 |
 | 6 | 释放 accept mutex | `src/event/ngx_event.c:258` | accept 做完就还锁 |
 | 7 | 过期定时器 + 处理普通队列 | `src/event/ngx_event.c:261` | 收尾 |
+
+表里有三个词第一次出现，先说清楚：
+
+- **accept mutex（接收互斥锁）**：多个 worker 共享同一个监听 socket 时，
+  同一时刻只让一个 worker 去 accept。没有这把锁，epoll 会把「有新连接」
+  通知给**每个** worker，同一个连接被反复唤醒，唤醒量放大 N 倍。
+- **next 队列**：`ngx_posted_events`——「这一轮先记下来、下一轮再处理」的
+  事件暂存处。用它是为了把耗时的活（accept、SSL 握手）挪出主循环，
+  别让正在睡觉的 worker 被拖住。
+- **accept 队列**：同样是暂存队列，但只装 accept 事件，而且优先级更高
+  （原因见 3.5.2）。
 
 > **坑（很多二手资料都讲反了）**
 >
@@ -103,17 +119,19 @@ master 只做三件事：读配置、fork worker、发信号。真正干活的�
 
 nginx 没有 `timerfd`，没有 `timer_create`，没有独立的定时器线程。它的定时器
 就是**一棵按到期时间排序的红黑树**，根在 `ngx_event_timer_rbtree`
-（`src/event/ngx_event_timer.c:13`）。树上的节点不是独立结构体，而是**内嵌在
-`ngx_event_t` 里的 `ngx_rbtree_node_t`**（`src/event/ngx_event.h:97`）——
-一个连接本来就有 read/write 两个事件，定时器直接长在事件上，不要时整个事件
-一起释放。
+（`src/event/ngx_event_timer.c:13`）。
+
+树上的节点不是独立结构体，而是**内嵌在 `ngx_event_t` 里的
+`ngx_rbtree_node_t`**（`src/event/ngx_event.h:97`）——一个连接本来就有
+read/write 两个事件，定时器直接长在事件上，不要时整个事件一起释放。
 
 ### 3.3.1 挂上去与问「能睡多久」
 
 `ngx_add_timer()` 是 `ngx_event_add_timer()` 的宏别名
-（`src/event/ngx_event.h:381`），本体是个 `static ngx_inline`。它先算到期时刻
-`key = ngx_current_msec + timer`，再和旧的到期时间比一比：差值绝对值不到
-`NGX_TIMER_LAZY_DELAY` 就**直接用旧的，不动树**
+（`src/event/ngx_event.h:381`），本体是个 `static ngx_inline`。
+
+它先算到期时刻 `key = ngx_current_msec + timer`，再和旧的到期时间比一比：
+差值绝对值不到 `NGX_TIMER_LAZY_DELAY` 就**直接用旧的，不动树**
 （`src/event/ngx_event_timer.h:66-73`）。
 
 `NGX_TIMER_LAZY_DELAY` 是 300 毫秒（`src/event/ngx_event_timer.h:19`）。对绝大多数连接
@@ -145,9 +163,24 @@ nginx 没有 `timerfd`，没有 `timer_create`，没有独立的定时器线程�
 
 ## 3.4 epoll 后端：注册、注销、水平还是边缘
 
+先把两个词说清楚，后面的代码才读得懂：
+
+- **水平触发（LT，Level-Triggered）**：只要 socket 的接收缓冲区里**还有数据**，
+  内核每次 `epoll_wait()` 都会告诉你「这个 fd 可读」。你读不干净，它就一直报。
+- **边缘触发（ET，Edge-Triggered）**：只在**状态发生变化**的那一刻通知一次。
+  比如缓冲区从 0 字节变成 100 字节，报一次；你读了 60 字节，缓冲区从 100 变成 40
+  ——**不报**。
+
+一句话记法：**水平触发是「现在还有货」，边缘触发是「刚刚进货了」。**
+
+nginx 的主路径用水平触发。代价是同一批数据会被重复通知，收益是**不用自己
+记账「上次读到哪了」**——水平触发下，只要缓冲区里还有东西，它就一定还会报。
+边缘触发则要求你一次读到 `EAGAIN`，否则剩下的数据可能就永远不再通知你了。
+
 `src/event/modules/ngx_epoll_module.c` 里有一排 `ngx_event_actions` 函数指针：
-上层只认 `ngx_add_event()` 这种抽象动作，具体落到哪个系统调用由后端决定。epoll
-后端初始化时把这排指针装到全局
+上层只认 `ngx_add_event()` 这种抽象动作，具体落到哪个系统调用由后端决定。
+
+epoll 后端初始化时把这排指针装到全局
 （`src/event/modules/ngx_epoll_module.c:369-377`），同时设好 `ngx_event_flags` ——
 这几个 bit 是事件层的「方言表」（`src/event/ngx_event.h:179-213`）：
 
@@ -175,13 +208,16 @@ nginx 没有 `timerfd`，没有 `timer_create`，没有独立的定时器线程�
     }
 ```
 
-这里有个容易看漏的设计：**nginx 的 read / write 是两个独立的 `ngx_event_t`，但
-epoll 里一个 fd 只有一个注册项。** 所以 nginx 得自己记住「这个 fd 现在注册了哪些
-方向」——办法是看**对方**事件的 `active` 位：如果 `c->write->active` 为真，说明
-fd 已经在 epoll 里了，那就用 `EPOLL_CTL_MOD` 把新方向**并进去**（`events |= prev`）。
+这里有个容易看漏的设计：**nginx 的 read / write 是两个独立的 `ngx_event_t`，
+但 epoll 里一个 fd 只有一个注册项。**
+
+所以 nginx 得自己记住「这个 fd 现在注册了哪些方向」——办法是看**对方**事件的
+`active` 位：如果 `c->write->active` 为真，说明 fd 已经在 epoll 里了，
+那就用 `EPOLL_CTL_MOD` 把新方向**并进去**（`events |= prev`）。
 
 注册的事件掩码来自 `NGX_READ_EVENT` / `NGX_WRITE_EVENT`，在 epoll 平台上是
 `EPOLLIN|EPOLLRDHUP` 和 `EPOLLOUT`（`src/event/ngx_event.h:327-328`）。
+
 **注意里面没有 `EPOLLET`。** 也就是说 **nginx 的 epoll 主路径是水平触发**：
 数据没读完，内核还会一直报，nginx 读一次处理不完，原样还回去即可。
 
@@ -190,9 +226,10 @@ fd 已经在 epoll 里了，那就用 `EPOLL_CTL_MOD` 把新方向**并进去**�
 connection」的一次查表；多出来的最低位是 `instance`，用来识别过期事件（见 3.5.1）。
 
 注销走 `ngx_epoll_del_event()`（`src/event/modules/ngx_epoll_module.c:642-697`），
-有一处**优化**（`src/event/modules/ngx_epoll_module.c:657-660`）：关连接时内核本来
-就会把 fd 从 epoll 队列里摘掉，所以 nginx 不多做一次 `EPOLL_CTL_DEL` 系统调用，
-只把 `active` 位清掉。
+有一处**优化**（`src/event/modules/ngx_epoll_module.c:657-660`）。
+
+关连接时内核本来就会把 fd 从 epoll 队列里摘掉，所以 nginx 不多做一次
+`EPOLL_CTL_DEL` 系统调用，只把 `active` 位清掉。
 
 ### 3.4.2 唯一的边缘触发路径
 
@@ -236,8 +273,10 @@ connection」的一次查表；多出来的最低位是 `instance`，用来识�
 
 拿到 `event_list` 之后逐条处理，第一件事是**剔除过期事件**
 （`src/event/modules/ngx_epoll_module.c:836-854`）：把 `data.ptr` 里的指针和
-`instance` 位拆开，如果 `c->fd == -1` 或者 `rev->instance` 和当初注册进去的那个
-对不上，说明这条事件指向的是**已经被关掉的连接**，直接 `continue` 扔掉。
+`instance` 位拆开。
+
+如果 `c->fd == -1` 或者 `rev->instance` 和当初注册进去的那个对不上，
+说明这条事件指向的是**已经被关掉的连接**，直接 `continue` 扔掉。
 
 **为什么需要这道过滤？** `epoll_wait()` 一次返回 100 个事件，nginx 处理到第 3 个
 时那个连接被关掉了、fd 也被 close 了，但 `event_list` 里第 50 条还指着它 ——
@@ -250,9 +289,11 @@ instance 塞进指针最低位，派发时对比，**对不上就是过期事件
 ### 3.5.2 再把事件派发出去
 
 `EPOLLERR` / `EPOLLHUP` 不会单独触发 read/write handler，nginx 强行把它们并进
-`EPOLLIN|EPOLLOUT`（`src/event/modules/ngx_epoll_module.c:862-873`），这样至少有
-一个活着的 handler 会被调用，它内部再 `getsockopt(SO_ERROR)` 拿真正的错误码。
-然后是读事件的派发（`src/event/modules/ngx_epoll_module.c:891-902`）：
+`EPOLLIN|EPOLLOUT`（`src/event/modules/ngx_epoll_module.c:862-873`）。
+
+这样至少有一个活着的 handler 会被调用，它内部再 `getsockopt(SO_ERROR)`
+拿真正的错误码。然后是读事件的派发
+（`src/event/modules/ngx_epoll_module.c:891-902`）：
 
 ```c
 // src/event/modules/ngx_epoll_module.c:891-902
@@ -276,30 +317,38 @@ instance 塞进指针最低位，派发时对比，**对不上就是过期事件
 nginx 也不会去处理它。
 
 `flags & NGX_POST_EVENTS` 什么时候是开的？看 `src/event/ngx_event.c:219-239`：
-多 worker 共享监听套接字时（`accept_mutex on`），一旦抢到锁就置上这个 flag，于是
-所有事件**先入队、后统一处理**。这么做是为了**公平**：抢到锁的 worker 先收集事件
-再挨个处理，处理完就放锁；不排队的话它会一路同步处理完，别人只能干等。
+多 worker 共享监听套接字时（`accept_mutex on`），一旦抢到锁就置上这个 flag，
+于是所有事件**先入队、后统一处理**。
+
+这么做是为了**公平**：抢到锁的 worker 先收集事件再挨个处理，处理完就放锁；
+不排队的话它会一路同步处理完，别人只能干等。
+
 入队之后由 `ngx_event_process_posted()`
-（`src/event/ngx_event_posted.c:18-36`）统一执行，它被调**两次** —— 一次处理 accept
-队列，一次处理普通队列，分开是为了让 accept 优先。
+（`src/event/ngx_event_posted.c:18-36`）统一执行，它被调**两次** —— 一次处理
+accept 队列，一次处理普通队列，分开是为了让 accept 优先。
 
 ## 3.6 `ngx_event_t`：一串标志位各是什么意思
 
+前面几节反复出现 `rev->ready`、`wev->active`、`ev->timedout`——它们都是
+`ngx_event_t` 上的位标志。这节把它们一次讲全。
+
 事件层的核心结构体是 `ngx_event_t`（`src/event/ngx_event.h:19-67`），它只有一个
-`void *data` 加上一堆位标志。为什么全是位标志？因为 `ngx_event_t` 是**按数量预分配**
-的 —— `worker_connections` 有多少就有多少个（`src/event/ngx_event.c:758-768`），
+`void *data` 加上一堆位标志。
+
+为什么全是位标志？因为 `ngx_event_t` 是**按数量预分配**的 ——
+`worker_connections` 有多少就有多少个（`src/event/ngx_event.c:758-768`），
 把状态压成 bit，内存才省得下来。关键标志逐个拆解：
 
 | 标志 | 含义 | 谁写它 |
 | --- | --- | --- |
-| `active` | **这个方向已经注册进内核了** | `ngx_epoll_add_event()` / `del_event()` |
-| `ready` | 上次读/写**没读干净**，可能还有数据 | 事件循环置 1，`ngx_recv()` 读到 `EAGAIN` 时清 0 |
-| `timedout` | **这个事件是被定时器叫醒的** | `ngx_event_expire_timers()` 置 1 |
+| `active` | 这个方向已经注册进内核了 | `ngx_epoll_add_event()` / `del_event()` |
+| `ready` | 上次读/写没读干净，可能还有数据 | 事件循环置 1，`ngx_recv()` 读到 `EAGAIN` 时清 0 |
+| `timedout` | 这个事件是被定时器叫醒的 | `ngx_event_expire_timers()` 置 1 |
 | `timer_set` | 这个事件在 rbtree 上挂了定时器 | `ngx_event_add_timer()` / `del_timer()` |
-| `delayed` | **这次读写被主动推迟了** | 限速 / 延迟发送逻辑 |
+| `delayed` | 这次读写被主动推迟了 | 限速 / 延迟发送逻辑 |
 | `eof` / `error` | 读到文件末尾 / 出错了 | IO 层 |
 | `pending_eof` | 内核报告对端半关闭，但数据可能还没读完 | 见到 `EPOLLRDHUP` 时置 1 |
-| `closed` | **这个 `ngx_event_t` 是空闲的、可以复用** | 初始化置 1，复用时清 0 |
+| `closed` | 这个 `ngx_event_t` 是空闲的、可以复用 | 初始化置 1，复用时清 0 |
 | `instance` | 连接复用的代数，用来识别过期事件 | `ngx_get_connection()` 每次取反 |
 
 > **坑：`ready` 不是「有数据」，是「上次没读完」**
@@ -368,10 +417,27 @@ add** 一次即可。
 - `ready` 是「上次没读完」；`timedout` 是「被定时器叫醒的」；
   `delayed` 是「被主动推迟」，而它**不在** `ngx_handle_read_event()` 里。
 
-下一篇讲**连接管理**：连接是怎么被 accept 出来的、connect 失败之后怎么重连、连接是
-怎么被关掉的、lingering close 是干什么的。
+## 3.9 排查清单：事件循环出问题时先看什么
 
-## 参考
+想自己跟一遍循环：在 `src/os/unix/ngx_process_cycle.c` 的
+`ngx_worker_process_cycle()` 打断点，看一次迭代里 `ngx_process_events_and_timers()`
+被调用的顺序与它返回前后的日志。
+
+事件循环的问题很少是「逻辑写错了」，多半是「某件事没人叫醒」。按这个顺序查：
+
+| 现象 | 先看什么 | 本文哪一节 |
+| --- | --- | --- |
+| 定时器没按时跑 | 事件的 `timedout` 位有没有被置上 | 3.3.2 |
+| 事件被丢掉 / 打到已释放的连接 | `rev->instance` 与注册时对不对得上 | 3.5.1 |
+| 写出去的数据卡住不动 | `wev->delayed` 是不是被限速逻辑置上了 | 3.6 |
+| 读事件反复被触发 | `rev->ready` 有没有在 `EAGAIN` 时清 0 | 3.6 |
+
+## 3.10 下一篇
+
+下一篇讲[连接管理](./04-连接管理.md)：连接是怎么被 accept 出来的、
+connect 失败之后怎么重连、连接是怎么被关掉的、lingering close 是干什么的。
+
+## 参考资料
 
 - 源码树：`/work/ai/cwork/nginx`（nginx 1.31.11，HEAD `e76b6746c`）
 - 关键文件：`src/event/ngx_event.c`（事件循环骨架）、`src/event/ngx_event.h`
