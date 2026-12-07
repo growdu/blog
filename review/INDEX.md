@@ -29,12 +29,13 @@
 
 ## 进度
 
-已审 21 篇（首批试点：数据库内核四支柱 5 篇），批次 1 按信号密度新增 5 篇，
+已审 22 篇（首批试点：数据库内核四支柱 5 篇），批次 1 按信号密度新增 5 篇，
 批次 2 按信号密度清完 cluster 支柱的 2 信号队列（8 篇，已核空），
 批次 3 开新赛道（nginx 源码内核）：`03 epoll 与事件循环`、`01 编译与代码地图`、
-`02 master 与 worker 进程模型`、`04 连接管理` 四篇已改完——按「读者友好度」
-一节做的**整篇改稿**（机器信号分别 3 warn + 1 info、1 warn + 1 info、
-3 warn + 1 info、1 warn + 2 info → 0）。
+`02 master 与 worker 进程模型`、`04 连接管理`、`05 内存池与 slab 分配器`
+五篇已改完——按「读者友好度」一节做的**整篇改稿**（机器信号分别
+3 warn + 1 info、1 warn + 1 info、3 warn + 1 info、1 warn + 2 info、
+3 warn + 1 info → 0）。
 `SEQ` 规则的后继判定修好之后，nginx 赛道又查出 **9 篇**真问题——
 文章确实说了「下一篇讲 X」却没给链接（05、07、09、10、11、12、13、14、15），
 批次 3 按篇号顺序继续往后推。
@@ -161,3 +162,4 @@ mermaid 渲染失败 **109 张，与 2026-11-17 的基线持平**
 | [01-编译与代码地图](source-tracks/nginx/L1-getting-started/learning-path/01-编译与代码地图.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
 | [02-master与worker进程模型](source-tracks/nginx/L1-getting-started/learning-path/02-master与worker进程模型.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
 | [04-连接管理](source-tracks/nginx/L2-event-model/learning-path/04-连接管理.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
+| [05-内存池与slab分配器](source-tracks/nginx/L3-memory-and-buffers/learning-path/05-内存池与slab分配器.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
