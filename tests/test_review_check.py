@@ -904,3 +904,23 @@ def test_seq_ignores_an_article_without_a_successor(tmp_path):
         "# 阶段\n\n- [甲](./01-a.md)\n")
     rules = rules_for(module, paths["01-a.md"], docs)
     assert "SEQ-01" not in rules and "SEQ-02" not in rules, f"没有后继却报了：{rules}"
+
+
+def test_aif_06_counts_bold_that_spans_lines(tmp_path):
+    """回归：跨行的粗体要计入密度。
+
+    粗体里套了源码路径就会折行——``**内嵌在
+    `ngx_event_t` 里的 `ngx_rbtree_node_t`**``。早先的正则不吃换行，
+    把一整段跨行的粗体漏掉了，于是密度被系统性低估：判据与眼睛看到的
+    不是一回事。
+    """
+    module = load_tool()
+    text = "# 标题\n\n" + "".join(
+        f"这是第 {i} 段，里面有**一个加粗的词**，\n"
+        f"还有**另一个加粗的词**，都折行了。\n\n"
+        for i in range(8))
+    path = tmp_path / "index.md"
+    path.write_text(text, encoding="utf-8")
+    doc = module.load_doc(path)
+    rules = {s.rule for s in module.check_doc(doc).signals}
+    assert "AIF-06" in rules, f"跨行的粗体没被计入：{rules}"
