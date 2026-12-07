@@ -37,6 +37,9 @@
    规范写「核心机制总结」，语料里就得有「核心机制总结」这个章节。
 6. 守卫本身要会报警：把退役词塞进一段文本，检测函数必须报出来
    （否则它可能只是一段永远绿的代码）。
+7. **豁免要被守住**：唯一豁免的是「记录这次退役的那篇文章」，
+   豁免是逐文件列举的（不是目录级放宽），而且这份文件必须真的
+   引用了退役词 —— 否则豁免该删掉，不该留着。
 
 这个测试**不需要构建产物**：语料直接从 `docs/` 读，不碰网络。
 放在根级 `tests/`，随 `site-guard.yml` 进 CI。
@@ -59,6 +62,26 @@ METHOD_TERM = "方法论"
 
 # 人格规范承诺的收尾栏目名。
 CLOSING_SECTION = "核心机制总结"
+
+# 唯一一份豁免：**记录这次退役的那篇文章本身**。
+#
+# 这不是「给守卫开后门」，而是这份契约的一个例外条款：
+# 一篇讲「某个框架词为什么退役、按语义分流成哪两个词」的文章，
+# 如果不许写出那个词本身，就没法讲清楚退役的是什么。
+#
+# 豁免是**逐文件列举**的，不是目录级或前缀级的 ——
+# 豁免一旦能按目录放宽，守卫就等于没有。
+# 所以这里只有一条路径，而且下面有一条断言钉住它：
+# 豁免里的文件必须**真的**引用了退役词（否则这份豁免就是多余的，
+# 该删掉而不是留着）；同时这个列表不许变长。
+RETIREMENT_RECORD = (
+    "docs/source-tracks/platform-meta/L4-info-architecture/terminology-guard.md",
+)
+
+
+def exempt_files() -> list[Path]:
+    """可以引用退役词的文件（只有记录退役的那一篇）。"""
+    return [REPO / rel for rel in RETIREMENT_RECORD]
 
 
 def docs_files() -> list[Path]:
@@ -112,13 +135,40 @@ def test_method_words_are_read_from_the_source():
 
 
 def test_docs_have_no_retired_term():
-    """站点语料里不许再出现退役词。"""
+    """站点语料里不许再出现退役词。
+
+    唯一的例外是**记录这次退役的那一篇文章**（见 ``RETIREMENT_RECORD``）——
+    它必须能写出那个词，否则讲不清退役的是什么。
+    """
+    exempt = {p.resolve() for p in exempt_files()}
     offenders = []
     for path in docs_files():
+        if path.resolve() in exempt:
+            continue
         for number in find_retired_term(path.read_text(encoding="utf-8")):
             offenders.append("{}:{}".format(path.relative_to(REPO), number))
     assert not offenders, "退役词「{}」还在这些位置：\n  {}".format(
         RETIRED_TERM, "\n  ".join(offenders))
+
+
+def test_the_exemption_is_justified_and_stays_small():
+    """豁免本身要被守住：它必须真的用得上，而且不许变长。
+
+    两条：
+
+    * 豁免里的文件必须**真的**引用了退役词 —— 否则这份豁免是多余的，
+      该删掉，而不是留着（留着就等于给后人开了一扇可以越走越宽的门）；
+    * 豁免清单不许超过一条 —— 「记录退役的那一篇」只该有一篇。
+    """
+    assert len(RETIREMENT_RECORD) == 1, (
+        "退役词豁免只该有一条（记录退役的那篇文章），现在有 {} 条".format(
+            len(RETIREMENT_RECORD)))
+    for path in exempt_files():
+        assert path.exists(), "豁免的文件不存在：{}".format(path)
+        found = find_retired_term(path.read_text(encoding="utf-8"))
+        assert found, (
+            "豁免的这份文件里没有退役词了 —— 豁免应该删掉，"
+            "而不是继续留着（{}）".format(path.relative_to(REPO)))
 
 
 def test_persona_spec_has_no_retired_term():

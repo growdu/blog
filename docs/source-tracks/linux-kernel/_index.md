@@ -1,6 +1,6 @@
 ---
 title: "Linux 源码"
-description: "Linux 源码 赛道：7 个阶段，由浅入深。"
+description: "Linux 源码 赛道：9 个阶段，由浅入深。"
 cascade:
   categories:
     - Linux 源码
@@ -10,7 +10,7 @@ tags:
 
 # Linux 源码
 
-Linux 源码 赛道：7 个阶段，由浅入深。
+Linux 源码 赛道：9 个阶段，由浅入深。
 
 Linux 内核是所有「系统级」知识的交汇点：进程怎么被调度、内存怎么被管住、
 文件怎么落到盘上、系统调用怎么进内核 —— 这四件事在同一个代码树里，
@@ -30,8 +30,16 @@ Linux 内核是所有「系统级」知识的交汇点：进程怎么被调度�
 第七阶段 `L7` 收掉主线的最后三章（内核工程实践）：**并发与锁**（内核里的几十种锁怎么选）、
 **观测与调试**（perf、ftrace、bpftrace、crash、eBPF）、
 **现代内核的变化**（Rust、io_uring、RISC-V 与多架构）。
-读完这一站，12 章主线就齐了 —— 机制怎么工作、怎么并发地工作、怎么把它观测出来，
-以及内核这十几年换掉了什么。
+读完这一站，主线里「怎么并发地工作、怎么把它观测出来、
+以及内核这十几年换掉了什么」这三块也齐了。
+
+第八阶段 `L8` 读**内核被打断**的那半边：前面十二章都是内核**主动**发生的事
+（系统调用、缺页、调度），这一站读**被动**发生的四种 —— 硬件中断怎么进内核、
+信号怎么送到进程手上、时钟与定时器怎么安排「过一会儿」、`epoll` 怎么把一堆 fd 攒起来等。
+四种打断最后收敛到同一件事：**让某个任务停下，换另一个上**。
+
+第九阶段 `L9` 往外扩一层，看**容器**怎么拼出来：namespace 管「看得见什么」，
+cgroup 管「能用多少」，两者合起来才让一个容器看起来像一台独立机器。
 
 > 站里另有一条「[Linux 与网络](/categories/PostgreSQL%20%E6%BA%90%E7%A0%81%E5%86%85%E6%A0%B8/)」专题线，讲的是**怎么用**
 > （命令、内存工具、网络协议、抓包、内核模块怎么写）。
@@ -39,7 +47,7 @@ Linux 内核是所有「系统级」知识的交汇点：进程怎么被调度�
 
 ## 路线图
 
-- [Linux 源码学习之路：一张全景图 + 12 章路线](L1-getting-started/linux源码学习之路.md)
+- [Linux 源码学习之路：一张全景图 + 18 章路线](L1-getting-started/linux源码学习之路.md)
 
 ## 版本说明
 
@@ -66,3 +74,5 @@ python3 tools/check-source-citations.py \
 - [GPU 驱动专题](./L5-gpu-driver/_index.md)
 - [文件与 I/O](./L6-file-io/_index.md)
 - [内核工程实践](./L7-engineering-practice/_index.md)
+- [中断、信号与事件机制](./L8-interrupts-signals-events/_index.md)
+- [容器隔离：namespace 与 cgroup](./L9-containers/_index.md)

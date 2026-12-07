@@ -90,7 +90,7 @@ flowchart LR
 发消息本体（`src/backend/replication/pgoutput/pgoutput.c:1604`）：
 
 ```c
-// src/backend/replication/pgoutput/pgoutput.c:1604-1615-1614
+// src/backend/replication/pgoutput/pgoutput.c:1604-1615
 	maybe_send_schema(ctx, change, relation, relentry);
 
 	OutputPluginPrepareWrite(ctx, true);

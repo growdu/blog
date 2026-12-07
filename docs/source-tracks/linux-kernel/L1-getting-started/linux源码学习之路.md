@@ -1,12 +1,12 @@
 ---
-description: "Linux 内核是所有系统级知识的交汇点：进程怎么被调度、内存怎么被管住、文件怎么落到盘上、系统调用怎么进内核 —— 这四件事在同一个代码树里。这篇是这条源码线的总入口：一张全景图、一份代码地图、一条 12 章的路线，以及怎么在几千万行 C 里读懂一个函数。"
+description: "Linux 内核是所有系统级知识的交汇点：进程怎么被调度、内存怎么被管住、文件怎么落到盘上、系统调用怎么进内核 —— 这四件事在同一个代码树里。这篇是这条源码线的总入口：一张全景图、一份代码地图、一条 18 章的路线，以及怎么在几千万行 C 里读懂一个函数。"
 ---
 
-# Linux 源码学习之路：一张全景图 + 12 章路线
+# Linux 源码学习之路：一张全景图 + 18 章路线
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |
-| growdu | 初稿：给出内核的分层全景、顶层代码地图、12 章阅读路线，以及编译、QEMU 启动、GDB、rg/ctags/cscope 的上手方法。 | 2026-11-25 |
+| growdu | 初稿：给出内核的分层全景、顶层代码地图、18 章阅读路线，以及编译、QEMU 启动、GDB、rg/ctags/cscope 的上手方法。 | 2026-11-25 |
 
 > 本文是「Linux 源码主线」的总入口。同系列后续：
 >
@@ -23,7 +23,7 @@ description: "Linux 内核是所有系统级知识的交汇点：进程怎么被
 - **文件与 I/O**：`open`/`read`/`write` 走的是同一条 VFS 路径吗，
   页缓存和回写（writeback）为什么能让「写完了」不等于「落盘了」。
 - **同步与并发**：内核里的锁有几十种，`spin_lock` 和 `mutex` 的区别不是「一个自旋一个睡眠」这么简单。
-- **调度**：CFS 是怎么算优先级的，负载均衡在什么时机发生。
+- **调度**：EEVDF（今天这棵树里的公平调度器）是怎么算优先级的，负载均衡在什么时机发生。
 
 内核还有一个别的项目没有的性质：**它必须同时满足性能和可维护性**。
 所以你能在里面看到几乎所有软件工程 trade-off 的实物 —— 热路径上为了性能
@@ -136,7 +136,7 @@ Linux 内核里**没有「线程」这个独立概念**：
 > **读内核的通用技巧**：先读 `include/` 里的**结构体**，再读 `kernel/`、`mm/`、`fs/`
 > 里的**函数**。结构体是名词，函数是动词 —— 先把名词认全，动词就好找了。
 
-## 2. 12 章路线
+## 2. 18 章路线
 
 | # | 章节 | 放在哪一站 |
 | --- | --- | --- |
@@ -152,16 +152,28 @@ Linux 内核里**没有「线程」这个独立概念**：
 | 10 | 并发与锁：内核里的几十种锁怎么选 | 内核工程实践 |
 | 11 | 观测与调试：perf、ftrace、bpftrace、crash、eBPF | 内核工程实践 |
 | 12 | 现代内核的变化：Rust、io_uring、RISC-V 与多架构 | 内核工程实践 |
+| 13 | 中断与异常处理：设备怎么把内核喊醒 | 中断、信号与事件机制 |
+| 14 | 信号：进程之间怎么打信号 | 中断、信号与事件机制 |
+| 15 | 时钟与定时器：内核怎么知道现在几点 | 中断、信号与事件机制 |
+| 16 | 事件机制：epoll 与 eventfd/signalfd/timerfd | 中断、信号与事件机制 |
+| 17 | namespace：容器怎么给自己一套视图 | 容器隔离：namespace 与 cgroup |
+| 18 | cgroup：容器怎么给自己一套配额 | 容器隔离：namespace 与 cgroup |
 
 > 01、02、03、04、05 已写完（架构与数据路径、进程与内存两站）；
 > 06、07、08、09 也已写完（文件与 I/O 一站）；
-> 10、11、12 也已写完（内核工程实践一站）—— **主线 12 章到此齐了**。
+> 10、11、12 已写完（内核工程实践一站）；
+> 13、14、15、16 也已写完（中断、信号与事件机制一站）；
+> 17、18 也已写完（容器隔离一站）—— **主线 18 章到此齐了**。
+>
+> 13~18 补的是前十二章没正面讲的那半边：**内核被打断的四种方式**
+> （硬件中断、进程信号、时钟定时器、fd 事件），
+> 以及容器怎么用 namespace 与 cgroup 把这两套已有机制拼出一个「独立机器」。
 
 ### 两条支线：D（驱动）与 G（GPU）
 
-上面 12 章是**主线**：从系统调用一路走到内核的各个子系统。
+上面 18 章是**主线**：从系统调用一路走到内核的各个子系统。
 内核还有一条更贴近硬件的支线 —— **驱动**。它单独用字母编号，
-好跟主线的章节号区分开（主线 12 章走完了，支线是从 D1 开始的）：
+好跟主线的章节号区分开（主线 18 章走完了，支线是从 D1 开始的）：
 
 | # | 章节 | 放在哪一站 |
 | --- | --- | --- |
@@ -426,8 +438,36 @@ perf report
 
 ## 下一章
 
+**主线**（18 章，按顺序读）：
+
 - [01 整体架构与一次系统调用的完整链路](../L2-architecture/learning-path/01-整体架构与一次系统调用的完整链路.md)
 - [02 编译与启动：从 `start_kernel` 到第一个用户态进程](../L2-architecture/learning-path/02-编译与启动-从start_kernel到第一个用户态进程.md)
 - [03 进程与线程：fork、clone、exec 到底做了什么](../L3-process-memory/learning-path/03-进程与线程-fork-clone-exec到底做了什么.md)
 - [04 内存管理：地址空间、缺页、页分配器](../L3-process-memory/learning-path/04-内存管理-地址空间缺页页分配器.md)
 - [05 调度器：EEVDF、负载均衡与上下文切换](../L3-process-memory/learning-path/05-调度器-EEVDF负载均衡与上下文切换.md)
+- [06 VFS：一次 `open` 的完整链路与 inode/dentry](../L6-file-io/learning-path/06-VFS-一次open的完整链路与inode-dentry.md)
+- [07 页缓存与回写：为什么「写完了」不等于「落盘了」](../L6-file-io/learning-path/07-页缓存与回写-写完了不等于落盘.md)
+- [08 块层与 I/O 调度：bio、request、blk-mq](../L6-file-io/learning-path/08-块层与IO调度-bio-request-blk-mq.md)
+- [09 网络协议栈：一次 `sendto` 的完整链路](../L6-file-io/learning-path/09-网络协议栈-一次sendto的完整链路.md)
+- [10 并发与锁：内核里的几十种锁怎么选](../L7-engineering-practice/learning-path/10-并发与锁-内核里的几十种锁怎么选.md)
+- [11 观测与调试：perf、ftrace、bpftrace、crash、eBPF](../L7-engineering-practice/learning-path/11-观测与调试-perf-ftrace-bpftrace-crash-eBPF.md)
+- [12 现代内核的变化：Rust、io_uring、RISC-V 与多架构](../L7-engineering-practice/learning-path/12-现代内核的变化-Rust-io_uring-RISC-V与多架构.md)
+- [13 中断与异常处理：设备怎么把内核喊醒](../L8-interrupts-signals-events/learning-path/13-中断与异常处理-设备怎么把内核喊醒.md)
+- [14 信号：进程之间怎么打信号](../L8-interrupts-signals-events/learning-path/14-信号-进程之间怎么打信号.md)
+- [15 时钟与定时器：内核怎么知道现在几点](../L8-interrupts-signals-events/learning-path/15-时钟与定时器-内核怎么知道现在几点.md)
+- [16 事件机制：epoll 与 eventfd/signalfd/timerfd](../L8-interrupts-signals-events/learning-path/16-事件机制-epoll与eventfd-signalfd-timerfd.md)
+- [17 namespace：容器怎么给自己一套视图](../L9-containers/learning-path/17-namespace-容器怎么给自己一套视图.md)
+- [18 cgroup：容器怎么给自己一套配额](../L9-containers/learning-path/18-cgroup-容器怎么给自己一套配额.md)
+
+**支线 D（驱动）**：
+
+- [D1 驱动模块：从 `module_init` 到字符设备](../L4-driver-modules/learning-path/D1-驱动模块-从module_init到字符设备.md)
+- [D2 设备模型：驱动是怎么被绑到设备上的](../L4-driver-modules/learning-path/D2-设备模型-驱动绑定与probe是怎么被调用的.md)
+
+**支线 G（GPU）**：
+
+- [G1 GPU 硬件与 PCIe 枚举：BAR、MMIO 与中断](../L5-gpu-driver/learning-path/G1-GPU硬件与PCIe枚举-BAR-MMIO与中断.md)
+- [G2 DRM 框架：从 `/dev/dri` 到一次 ioctl](../L5-gpu-driver/learning-path/G2-DRM框架-从dev-dri到一次ioctl.md)
+- [G3 显存与 GEM：GPU 内存怎么被分配、映射与共享](../L5-gpu-driver/learning-path/G3-显存与GEM-GPU内存怎么被分配和共享.md)
+- [G4 命令提交与调度：一次 GPU 任务是怎么下发的](../L5-gpu-driver/learning-path/G4-命令提交与调度-一次GPU任务是怎么下发的.md)
+- [G5 两条 GPU 驱动路线：amdgpu 与 NVIDIA 专有驱动](../L5-gpu-driver/learning-path/G5-两条GPU驱动路线-amdgpu与NVIDIA专有驱动.md)
