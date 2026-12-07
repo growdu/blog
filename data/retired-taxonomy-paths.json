@@ -1,6 +1,8 @@
 [
   "categories/BenchmarkSQL 基准测试",
   "categories/Linux",
+  "categories/信息架构",
+  "categories/构建流水线",
   "categories/PostgreSQL",
   "categories/PostgreSQL 共享内存机制(深入版)",
   "categories/PostgreSQL 源码修炼之路",

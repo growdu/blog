@@ -2269,8 +2269,8 @@
         {
           "id": "L3",
           "dir": "L3-build-pipeline",
-          "title": "构建流水线",
-          "goal": "从 `docs/` 到 `public/`：同步、分类链、重定向、静态资源各走哪一步。",
+          "title": "构建流水线与质量闸门",
+          "goal": "从 `docs/` 到 `public/`：同步、分类链、重定向、静态资源各走哪一步；以及源码引用这类承诺怎么让机器守着。",
           "match": [
             {
               "path_prefix": "source-tracks/platform-meta/L3-build-pipeline/"
@@ -2280,8 +2280,8 @@
         {
           "id": "L4",
           "dir": "L4-info-architecture",
-          "title": "信息架构",
-          "goal": "分类树怎么长出来、分类与学习路径为什么是两条轴、物理目录怎么排。",
+          "title": "信息架构与内容治理",
+          "goal": "分类树怎么长出来、分类与学习路径为什么是两条轴、物理目录怎么排；以及「机器替人记」的规则怎么落地。",
           "match": [
             {
               "path_prefix": "source-tracks/platform-meta/L4-info-architecture/"
@@ -2292,7 +2292,7 @@
           "id": "L5",
           "dir": "L5-multiplatform",
           "title": "多平台分发",
-          "goal": "同一份内容怎么发到公众号、知乎、视频号，各平台各有什么规矩。",
+          "goal": "同一份内容怎么发到公众号、头条号、抖音、视频号、B 站，各平台各有什么规矩；自动化为什么停在草稿箱。",
           "match": [
             {
               "path_prefix": "source-tracks/platform-meta/L5-multiplatform/"
@@ -2303,7 +2303,7 @@
           "id": "L6",
           "dir": "L6-video-line",
           "title": "视频生产线",
-          "goal": "视频从脚本到成片走哪几道工序，期号与内容契约怎么约束它。",
+          "goal": "视频从脚本到成片走哪几道工序，期号页与母稿怎么绑在一起；以及两层的审校闭环怎么把「信号」变成「结论」。",
           "match": [
             {
               "path_prefix": "source-tracks/platform-meta/L6-video-line/"
