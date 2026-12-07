@@ -32,6 +32,7 @@ description: "nginx 的名字怎么变成 IP：解析器为什么是异步状态
 配置期这条路的核心只有一句 `getaddrinfo()`（`src/core/ngx_inet.c:1141`）：
 拿到地址就返回，拿不到就报 `host not found`（`src/core/ngx_inet.c:1142`）。
 它**阻塞**。在配置期可以接受 —— 这一刻 nginx 还没开始服务，没有并发要照顾。
+
 但有两个后果：**启动慢**（配置里几十个域名就慢几十次），
 **结果写死**（解析到的 IP 被存进 upstream 的 peer 列表，DNS 后面改了 nginx 不知道）。
 
@@ -48,7 +49,9 @@ description: "nginx 的名字怎么变成 IP：解析器为什么是异步状态
 **nginx 是事件驱动的，一个 worker 同时管着成千上万条连接。**
 解析一个域名要阻塞 3 秒，这 3 秒里这个 worker 什么都干不了。
 所以运行期的解析被设计成一个**状态机**：发起 → 记下状态 → 干别的去 → 报文回来 → 回调收尾。
-状态存在两个结构体里。**`ngx_resolver_ctx_t`**（`src/core/ngx_resolver.h:197`）是一次解析请求的上下文：
+状态存在两个结构体里。
+
+**`ngx_resolver_ctx_t`**（`src/core/ngx_resolver.h:197`）是一次解析请求的上下文：
 
 ```c
 // src/core/ngx_resolver.h:197-201
@@ -74,7 +77,9 @@ struct ngx_resolver_ctx_s {
 
 `ngx_resolve_start()`（`src/core/ngx_resolver.c:395`）第一段是**快路径** ——
 `temp->name` 本身就是个 IPv4 字面量时，直接塞进 ctx 并返回，`ctx->quick = 1`
-（`src/core/ngx_resolver.c:413`），**根本不发 DNS 报文**。resolver 没配 `resolver` 时
+（`src/core/ngx_resolver.c:413`），**根本不发 DNS 报文**。
+
+resolver 没配 `resolver` 时
 返回 `NGX_NO_RESOLVER`，调用方据此报「no resolver defined」。
 
 `ngx_resolve_name()`（`src/core/ngx_resolver.c:434`）是入口，它调
@@ -111,10 +116,15 @@ struct ngx_resolver_ctx_s {
 
 发包在 `ngx_resolver_send_query()`（`src/core/ngx_resolver.c:1294`），
 `rn->tcp` 决定走 TCP 还是 UDP，默认 UDP，被截断（TC 位）时改走 TCP。
+
 响应**异步到达**，触发读事件，处理函数是 `ngx_resolver_udp_read()`
 （`src/core/ngx_resolver.c:1595`），把报文交给 `ngx_resolver_process_response()`
-（`src/core/ngx_resolver.c:1760`）。后者先剥 DNS 头部 —— 头部字段是**大端**的，
-所以代码里到处是 `(response->xxx_hi << 8) + response->xxx_lo`；剥完按类型分派：
+（`src/core/ngx_resolver.c:1760`）。
+
+后者先剥 DNS 头部 —— 头部字段是**大端**的，
+所以代码里到处是 `(response->xxx_hi << 8) + response->xxx_lo`；
+
+剥完按类型分派：
 A/AAAA 走 `ngx_resolver_process_a()`，SRV 走 `ngx_resolver_process_srv()`，
 PTR 走 `ngx_resolver_process_ptr()`（分派点在 `src/core/ngx_resolver.c:1895`）。
 
@@ -143,17 +153,23 @@ PTR 走 `ngx_resolver_process_ptr()`（分派点在 `src/core/ngx_resolver.c:189
 
 地址拿到后，resolver 把挂在 `rn->waiting` 上的所有 ctx 依次唤醒
 （`src/core/ngx_resolver.c:2466`），对每个 ctx 调 `ctx->handler(ctx)` ——
-就是调用方当初挂上的回调。以 stream proxy 为例，挂的是
+就是调用方当初挂上的回调。
+
+以 stream proxy 为例，挂的是
 `ngx_stream_proxy_resolve_handler`（挂载点在 `src/stream/ngx_stream_proxy_module.c:604`）。
 解析完成后 `rn->valid` 被设成 `now + ttl`（`src/core/ngx_resolver.c:2461`），
 这个节点就进了 rbtree 缓存。
 
 ### 16.2.4 超时也是同一个出口
 
-DNS 服务器要是不回，就靠定时器。`ngx_resolver_set_timeout()`
-（`src/core/ngx_resolver.c:4129`）给每个 ctx 挂一个定时器，到点触发
-`ngx_resolver_timeout_handler()`（`src/core/ngx_resolver.c:4153`）：
+DNS 服务器要是不回，就靠定时器。
+
+`ngx_resolver_set_timeout()`
+（`src/core/ngx_resolver.c:4129`）给每个 ctx 挂一个定时器。
+
+到点触发 `ngx_resolver_timeout_handler()`（`src/core/ngx_resolver.c:4153`）：
 它把 `ctx->state` 置成 `NGX_RESOLVE_TIMEDOUT`，然后照样调 `ctx->handler(ctx)`。
+
 超时也走 `ctx->handler(ctx)` —— **和成功路径同一个出口**：
 成功、超时、失败、缓存命中，四条路对调用方是同一个形状。
 
@@ -193,6 +209,7 @@ DNS 服务器要是不回，就靠定时器。`ngx_resolver_set_timeout()`
 
 先比级别 —— 级别不够就**连格式化都不做**。这是热路径上的重要优化：
 debug 关着的时候，一行 `ngx_log_debug0()` 只是几次整数比较。
+
 真正的活儿在 `ngx_log_error_core()`（`src/core/ngx_log.c:96`），
 它在**栈上**拼一条完整消息 —— `errstr` 是栈上 2048 字节的缓冲
 （`NGX_MAX_ERROR_STR`，`src/core/ngx_log.h:79`）：
@@ -208,6 +225,7 @@ debug 关着的时候，一行 `ngx_log_debug0()` 只是几次整数比较。
 拼完直接 write。`ngx_write_fd()` 就是一层薄薄的 `write()` 包装，
 **error log 没有缓冲**，一条一条落盘。
 两个细节：`log->writer` 非空时不走文件（`src/core/ngx_log.c:167`），这是给 syslog 留的钩子；
+
 磁盘满了（`ENOSPC`）时记下 `disk_full_time`，**接下来一秒内跳过所有写入**
 （`src/core/ngx_log.c:172`）—— 否则磁盘满会让 nginx 卡死在写日志上。
 
@@ -216,8 +234,10 @@ debug 关着的时候，一行 `ngx_log_debug0()` 只是几次整数比较。
 > nginx 被 OOM kill 的时候，最后那几行最关键的错误就丢了。
 
 级别定义在 `src/core/ngx_log.h:17`，从 `NGX_LOG_EMERG`（1）到 `NGX_LOG_DEBUG`（8）。
+
 debug 还分**子系统**：`NGX_LOG_DEBUG_CORE`、`NGX_LOG_DEBUG_EVENT`、
 `NGX_LOG_DEBUG_HTTP`、`NGX_LOG_DEBUG_STREAM`（`src/core/ngx_log.h:26`）。
+
 它们是位掩码，可以叠加 —— `debug_connection core event http stream;` 能同时开四个。
 
 `ngx_log_open_default()`（`src/core/ngx_log.c:402`）在配置解析完之后给 cycle 装一个
@@ -239,8 +259,10 @@ LOG phase 处理器。它的关键设计是：**每个请求的行长事先算�
 ```
 
 `op[i].getlen` 就是 `ngx_http_log_variable_getlen()`
-（`src/http/modules/ngx_http_log_module.c:1017`）：`ngx_http_log_escape(NULL, ...)`
-传 NULL 进去，表示「**只算长度不真转义**」，最后返回 `value->len + len * 3`
+（`src/http/modules/ngx_http_log_module.c:1017`）。
+
+`ngx_http_log_escape(NULL, ...)` 传 NULL 进去，表示「**只算长度不真转义**」，
+最后返回 `value->len + len * 3`
 （`src/http/modules/ngx_http_log_module.c:1032`）。
 
 算完长度才决定往哪写，首选是**文件自己的缓冲区**（`src/http/modules/ngx_http_log_module.c:329`）：
@@ -250,12 +272,14 @@ LOG phase 处理器。它的关键设计是：**每个请求的行长事先算�
 注意 `ngx_add_timer(buffer->event, buffer->flush)`
 （`src/http/modules/ngx_http_log_module.c:345`）：
 **缓冲区满了或者定时器到期，才真正 write**。
+
 这就是 `access_log ... buffer=64k flush=1s;` 两个参数的作用 ——
 `buffer=` 定缓冲区大小（`src/http/modules/ngx_http_log_module.c:1485`），
 `flush=` 定定时器周期（`src/http/modules/ngx_http_log_module.c:1500`）。
 
 如果这一行**比整个缓冲区还大**，缓冲区分不开，就退回到每个请求单独 `ngx_pnalloc`
 一块内存，直接写（`src/http/modules/ngx_http_log_module.c:370`）。
+
 `ngx_http_log_flush()`（`src/http/modules/ngx_http_log_module.c:732`）是真正落盘那一步，
 写完把 `buffer->pos` 拨回 `buffer->start`，缓冲区复用。
 
@@ -291,7 +315,9 @@ stream 侧有一份**几乎完全一样**的实现 `ngx_stream_log_handler()`
 
 **第一关 `auto/options`**：`--with-stream` 在 `auto/options:342` 被翻译成一个变量，
 默认值是 `STREAM=NO`（`auto/options:126`）—— **不写 `--with-stream`，整个 stream
-子系统根本不会被编译**。这跟「配了 `stream {}` 块但启动报 unknown directive」是同一件事。
+子系统根本不会被编译**。
+
+这跟「配了 `stream {}` 块但启动报 unknown directive」是同一件事。
 
 **第二关 `auto/modules`**：`auto/modules:1121` 开始是 stream 的全部 ——
 
@@ -335,9 +361,12 @@ extern char          *ngx_module_names[];
 **这个数组是编译期定死的**。二进制里有什么模块，`ngx_modules[]` 里就有什么，
 一条不多一条不少。运行时 `ngx_count_modules()` 给每个模块编号，
 `ngx_init_modules()` 按顺序调它们的 `init_module` 钩子。
+
 模块结构体 `ngx_module_t` 定义在 `src/core/ngx_module.h:223`，`type` 字段区分模块种类
 （`NGX_HTTP_MODULE`、`NGX_STREAM_MODULE`、`NGX_MAIL_MODULE`），`ctx` 指向该模块自己的
-配置结构，`commands` 是它的指令表。第 01 章说过「`init_module` 在 reload 时也会跑」——
+配置结构，`commands` 是它的指令表。
+
+第 01 章说过「`init_module` 在 reload 时也会跑」——
 所以 `ngx_init_modules()` 每次加载配置后都要重来一遍。
 
 | 阶段 | 产物 | 作用 |
@@ -356,20 +385,55 @@ extern char          *ngx_module_names[];
 
 - **名字解析分两段**：配置期借 libc 的 `getaddrinfo()`（同步阻塞，
   `src/core/ngx_inet.c:1121`）；运行期自己发 DNS 报文（异步）。
+
 - **运行期的解析是状态机**：状态存在 `ngx_resolver_ctx_t`（一次请求）
   和 `ngx_resolver_node_t`（一个域名）里，多个请求靠 `rn->waiting` 链表汇成一个
   DNS 查询。成功、超时、失败、缓存命中，走的都是同一个出口 `ctx->handler(ctx)`。
+
 - **DNS 报文是自己拆的**：`ngx_resolver_process_response()` 剥头，
   `ngx_resolver_process_a()` 扫两遍应答区（先数地址再取地址），
   `htonl()` 把网络序转回主机序。
 - **两种日志，两条路**：error log 在栈上拼好直接 write（无缓冲）；
+
   access log 先用 `getlen` 算出行长再写进文件缓冲区，缓冲区满了或
   `flush=` 定时器到点才落盘。
+
 - **模块是编译期选出来的**：`auto/options` 定开关，
   `auto/modules` 定源文件，`auto/make` 生成 `objs/ngx_modules.c`，
   最终落到 `ngx_modules[]` 这个编译期定死的数组。
 
-## 参考
+## 16.6 排查清单：解析、日志、编译三类问题先看什么
+
+| 现象 | 先看什么 | 本文哪一节 |
+| --- | --- | --- |
+| hosts 里配了但 nginx 解析不出来 | 配置期走 libc、运行期走 nginx 自己的 resolver，两套行为可能不一致 | 16.1 |
+| 改了 DNS 记录 nginx 不生效 | 运行期的结果被写死进 peer 列表，或 resolver 缓存要等 TTL | 16.1、16.2.4 |
+| 域名解析把 worker 卡住几秒 | 配置期 `getaddrinfo()` 是同步阻塞的 | 16.1 |
+| 报 "no resolver defined" | 没配 `resolver` 指令 | 16.2.1 |
+| 一个域名并发查询打出很多 DNS 包 | 缓存没命中时会新建 rn，`rn->waiting` 只在同一域名上合并 | 16.2.1 |
+| 启动报 "unknown directive" | 编译时没开对应子系统（`STREAM=NO`） | 16.4 |
+| 动态模块的指令不认 | 动态模块必须先 `load_module` | 16.4 |
+| `tail -f` 看不到刚发生的请求 | access log 开 `buffer=` 后不再实时落盘 | 16.3.3 |
+| 日志少了几条 | 同上，延迟一个 flush 周期 | 16.3.3 |
+| error log 把磁盘写满后 nginx 卡住 | 满盘时 nginx 会跳过一秒内的写入，是保护不是 bug | 16.3.1 |
+| 看不到 debug 日志 | debug 是按子系统的位掩码，要显式指定 | 16.3.1 |
+
+## 16.7 这一系列读到这里
+
+这是 nginx 源码内核赛道的最后一篇。十六篇串下来，覆盖的是一条完整的链路：
+
+- **编译期**：01 编译与代码地图、16 编译期选项
+- **进程与事件**：02 master 与 worker、03 epoll、04 连接管理
+- **内存**：05 内存池与 slab、06 buffer 与 chain
+- **配置**：07 指令解析、08 server 与 location 的查找
+- **请求处理**：09 请求解析、10 HTTP/2 与 HTTP/3
+- **反代**：11 upstream 与轮询、12 连接池与调度算法
+- **静态文件**：13 sendfile、14 文件缓存
+- **扩展**：15 stream 代理、16 DNS 与日志
+
+想回头查某个具体机制，按上面的分组翻；想先看整体骨架，读 01 和 16。
+
+## 参考资料
 
 - 源码树：`/work/ai/cwork/nginx`（nginx 1.31.11，HEAD `e76b6746c`）
 - 相关章节：[15 stream 代理](./15-stream代理.md)、

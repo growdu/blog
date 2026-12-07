@@ -29,18 +29,19 @@
 
 ## 进度
 
-已审 32 篇（首批试点：数据库内核四支柱 5 篇），批次 1 按信号密度新增 5 篇，
+已审 33 篇（首批试点：数据库内核四支柱 5 篇），批次 1 按信号密度新增 5 篇，
 批次 2 按信号密度清完 cluster 支柱的 2 信号队列（8 篇，已核空），
 批次 3 开新赛道（nginx 源码内核）：`03 epoll 与事件循环`、`01 编译与代码地图`、
 `02 master 与 worker 进程模型`、`04 连接管理`、`05 内存池与 slab 分配器`、
 `06 buffer 与 chain`、`07 指令解析`、`08 server 与 location 的查找`、
 `09 请求解析`、`10 HTTP/2 与 HTTP/3`、`11 upstream 与轮询`、`12 连接池与调度算法`、
-`13 静态文件与 sendfile`、`14 文件缓存`、`15 stream 代理` 十五篇已改完
+`13 静态文件与 sendfile`、`14 文件缓存`、`15 stream 代理`、
+`16 DNS、日志与编译期选项` 十六篇**已全部改完**
 ——按「读者友好度」一节做的**整篇改稿**（机器信号分别 3 warn + 1 info、
 1 warn + 1 info、3 warn + 1 info、1 warn + 2 info、3 warn + 1 info、
 2 warn + 2 info、1 warn + 1 info、1 warn + 2 info、1 warn + 1 info、
 1 warn + 1 info、2 warn + 1 info、3 warn + 1 info、2 warn + 1 info、
-2 warn + 1 info、3 warn + 1 info → 0）。
+2 warn + 1 info、3 warn + 1 info、1 warn + 1 info → 0）。
 `SEQ` 规则的后继判定修好之后，nginx 赛道又查出 **9 篇**真问题——
 文章确实说了「下一篇讲 X」却没给链接（05、07、09、10、11、12、13、14、15），
 批次 3 按篇号顺序继续往后推。
@@ -178,3 +179,4 @@ mermaid 渲染失败 **109 张，与 2026-11-17 的基线持平**
 | [13-静态文件与sendfile](source-tracks/nginx/L7-static-files-and-cache/learning-path/13-静态文件与sendfile.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
 | [14-文件缓存](source-tracks/nginx/L7-static-files-and-cache/learning-path/14-文件缓存.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
 | [15-stream代理](source-tracks/nginx/L8-stream-and-extensions/learning-path/15-stream代理.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
+| [16-DNS日志与编译期选项](source-tracks/nginx/L8-stream-and-extensions/learning-path/16-DNS日志与编译期选项.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
