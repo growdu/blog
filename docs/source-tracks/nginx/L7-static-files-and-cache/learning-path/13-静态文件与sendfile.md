@@ -395,9 +395,12 @@ extern ssize_t sendfile(int s, int fd, int32_t *offset, size_t size);
 
 那 2GB 的限制在现代 Linux 上由谁管？由 `NGX_SENDFILE_MAXSIZE` 管
 （`src/os/unix/ngx_linux_sendfile_chain.c:46`），值 `2147483647L`。
+
 原因写在同文件的注释里（`src/os/unix/ngx_linux_sendfile_chain.c:40-44`）：
 Linux 2.6.16 之后 `sendfile()` 会**悄悄把 count 参数截到 2G 减一页大小**，
-哪怕你在 64 位平台上。所以 nginx 自己先把这个上限算出来，
+哪怕你在 64 位平台上。
+
+所以 nginx 自己先把这个上限算出来，
 在 `src/os/unix/ngx_linux_sendfile_chain.c:70-74` 那里钳位。
 
 注意这两个 2GB 是**不同的东西**：
@@ -407,6 +410,7 @@ Linux 2.6.16 之后 `sendfile()` 会**悄悄把 count 参数截到 2G 减一页�
 
 而 `NGX_HAVE_SENDFILE_NODISKIO` 指的是 `sendfile(SF_NODISKIO)` 这个标志。
 FreeBSD 有它，Linux 没有（`auto/os/freebsd:50` 是唯一定义它的地方）。
+
 Linux 上如果拿 `O_DIRECT` 的 fd 去 sendfile，
 读出来的内容是**绕过 page cache 的、和文件内容可能不一致**的
 （文件正在被直接写盘，page cache 里是旧数据）——
@@ -453,7 +457,9 @@ Linux 上如果拿 `O_DIRECT` 的 fd 去 sendfile，
 
 注意这里 `sendfile = ctx->sendfile && !ctx->directio` ——
 **`ctx->directio` 是输出链自己的标志位**，跟 `buf->file->directio`
-是两个东西。`ctx->directio` 在 `ngx_output_chain_align_file_buf()`
+是两个东西。
+
+`ctx->directio` 在 `ngx_output_chain_align_file_buf()`
 里被置位（`src/core/ngx_output_chain.c:390`），表示
 「这次要按 `O_DIRECT` 的对齐要求准备用户态 buffer」。
 
@@ -613,7 +619,9 @@ buffer 之后」才会被走到。也就是说：
 
 原生 AIO 还有个硬伤：一次 `io_submit` 只提交一个 iocb
 （`src/os/unix/ngx_linux_aio_read.c:111` 的 `io_submit(ngx_aio_ctx, 1, piocb)`），
-没有批量提交。而且 `ngx_file_aio` 是个全局开关，
+没有批量提交。
+
+而且 `ngx_file_aio` 是个全局开关，
 `io_submit` 返回 `ENOSYS` 时会被永久关掉
 （`src/os/unix/ngx_linux_aio_read.c:128-131`）：
 
@@ -873,10 +881,29 @@ ngx_http_try_files_init(ngx_conf_t *cf)
 - `try_files` 在 **precontent phase**，只做存在性探测和 URI 改写，
   真正发文件的还是 content phase 的 static。
 
+## 13.9 排查清单：静态文件慢或行为不对先看什么
+
+| 现象 | 先看什么 | 本文哪一节 |
+| --- | --- | --- |
+| `sendfile on` 配了但 CPU 没降 | sendfile 默认是关的，要显式 `sendfile on;` | 13.3.2 |
+| sendfile 配了完全没生效 | 编译时系统 `sendfile(2)` 不可用 → `NGX_IO_SENDFILE` 这位没有 | 13.3.2 |
+| 开了 `directio` 后 sendfile 形同虚设 | `O_DIRECT` 的 fd 不能 sendfile，directio 自动赢 | 13.5 |
+| 开了 aio 之后小文件反而变慢 | 开了 aio sendfile 这条路就断了，两者是互斥的 | 13.4.2 |
+| `aio on` 在容器里没效果 | `io_submit` 返回 `ENOSYS` 会永久关掉 `ngx_file_aio` | 13.4.3 |
+| 大文件发出去把 worker 卡死 | `sendfile_max_chunk` 默认 2MB，切块就是为了让出 worker | 13.3.4 |
+| 目录访问列不出文件 | static / index / autoindex 三个模块的先后顺序 | 13.1 |
+| `try_files` 之后 404 | try_files 在 precontent phase，只改 `r->uri`，发文件的还是 static | 13.6 |
+| 同一个请求 stat 了两次 | try_files 的 `test_only` 探测也会填 open file cache | 13.6 |
+| 静态文件比反代慢 | 反代多一整层网络往返和两次用户态拷贝 | 13.7 |
+
+## 13.10 下一篇
+
 下一篇讲**文件缓存**：file cache 缓存什么、open file cache 缓存什么、
 两者的 key 怎么算、什么时候会绕过缓存、缓存怎么失效。
 
-## 参考
+继续读：[文件缓存](./14-文件缓存.md)
+
+## 参考资料
 
 - 源码树：`/work/ai/cwork/nginx`（nginx 1.31.11，HEAD `e76b6746c`）
 - 主要落点：
