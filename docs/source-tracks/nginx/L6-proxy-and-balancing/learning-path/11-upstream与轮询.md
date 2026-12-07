@@ -29,14 +29,18 @@ description: "upstream 组在配置期怎么建起来、请求怎么从 location
 ### 11.1.1 upstream 组是怎么建起来的
 
 `upstream` 是块指令，处理函数 `ngx_http_upstream()`
-（`src/http/ngx_http_upstream.c:6406`）第一件事就是调 `ngx_http_upstream_add()`，为这个块
-申请一份 **srv_conf**。传给它的权限位（`src/http/ngx_http_upstream.c:6425`）声明「这个 upstream 块允许被改写
+（`src/http/ngx_http_upstream.c:6406`）第一件事就是调 `ngx_http_upstream_add()`，
+为这个块申请一份 **srv_conf**（就是上一篇说的那三层配置数组里的一层）。
+
+传给它的权限位（`src/http/ngx_http_upstream.c:6425`）声明「这个 upstream 块允许被改写
 哪些属性」—— `CREATE`、`MODIFY`、`WEIGHT`、`MAX_CONNS`、`MAX_FAILS`、
-`FAIL_TIMEOUT`、`DOWN`、`BACKUP`（前缀都是 `NGX_HTTP_UPSTREAM_`）。需要权限位是因为
-`proxy_pass` 直接写域名时，nginx 会**隐式地**造一个 upstream 组
-（`src/http/ngx_http_upstream.c:6905`）；`ngx_http_upstream_add()` 会先按名字找一遍
-（`src/http/ngx_http_upstream.c:6859`），所以 `upstream backend {}` 与
-`proxy_pass http://backend/` 指的是**同一份** srv_conf。
+`FAIL_TIMEOUT`、`DOWN`、`BACKUP`（前缀都是 `NGX_HTTP_UPSTREAM_`）。
+
+需要权限位是因为 `proxy_pass` 直接写域名时，nginx 会隐式地造一个 upstream 组
+（`src/http/ngx_http_upstream.c:6905`）。
+
+`ngx_http_upstream_add()` 会先按名字找一遍（`src/http/ngx_http_upstream.c:6859`），
+所以 `upstream backend {}` 与 `proxy_pass http://backend/` 指的是**同一份** srv_conf。
 
 
 srv_conf 里那个 `peer` 字段（`src/http/ngx_http_upstream.h:136`）是整个 upstream
@@ -56,8 +60,10 @@ srv_conf 里那个 `peer` 字段（`src/http/ngx_http_upstream.h:136`）是整�
 
 `upstream` 块里的每个 `server` 指令由 `ngx_http_upstream_server()`
 （`src/http/ngx_http_upstream.c:6523`）处理，往 srv_conf 的 `servers` 数组里压一个
-`ngx_http_upstream_server_t`（`src/http/ngx_http_upstream.h:122`），里面记着
-`weight`、`max_conns`、`max_fails`、`fail_timeout`、`down`、`backup`。
+`ngx_http_upstream_server_t`（`src/http/ngx_http_upstream.h:122`）。
+
+里面记着 `weight`、`max_conns`、`max_fails`、`fail_timeout`、`down`、`backup`。
+
 默认值在 `src/http/ngx_http_upstream.c:6546-6549`：`weight = 1`、`max_conns = 0`、
 `max_fails = 1`、`fail_timeout = 10`。
 
@@ -76,30 +82,41 @@ srv_conf 里那个 `peer` 字段（`src/http/ngx_http_upstream.h:136`）是整�
 
 配置解析完，nginx 调 `ngx_http_upstream_init_main_conf()`
 （`src/http/ngx_http_upstream.c:7348`），对**每一个** upstream 组调它自己的
-`init_upstream`（`src/http/ngx_http_upstream.c:7364`）。那里是个三目运算符
-（`src/http/ngx_http_upstream.c:7364-7365`）：`peer.init_upstream` 为空就退回
-`ngx_http_upstream_init_round_robin`。**没设 `init_upstream` 就用轮询**。而
-`ngx_http_upstream_init_round_robin()`
+`init_upstream`（`src/http/ngx_http_upstream.c:7364`）。
+
+那里是个三目运算符（`src/http/ngx_http_upstream.c:7364-7365`）：
+`peer.init_upstream` 为空就退回 `ngx_http_upstream_init_round_robin`。
+**没设 `init_upstream` 就用轮询**。
+
+而 `ngx_http_upstream_init_round_robin()`
 （`src/http/ngx_http_upstream_round_robin.c:37`）是默认实现，第一件事就是把自己塞进
 `peer.init` 槽（`src/http/ngx_http_upstream_round_robin.c:51`），于是每个请求开始时都会
 调到它，由它来设 `peer.get`。
 
 它接着算出总数与总权重，建 peer 池：`peers->single = (n == 1)`、
 `peers->number = n`、`peers->weighted = (w != n)`、`peers->total_weight = w`
-（`src/http/ngx_http_upstream_round_robin.c:156-159`）。`single` / `weighted`
-是**性能优化**：`single` 表示只有一台机器，走捷径不用遍历链表；
-`weighted` 表示权重全相等，算法可以简化。然后逐个 server 填 peer
-（`src/http/ngx_http_upstream_round_robin.c:215`），把 `weight` 同时写进
-`weight` 和 `effective_weight`，而 `current_weight` 置 0
-（`src/http/ngx_http_upstream_round_robin.c:219-221`）。**`effective_weight` 初值
-等于 `weight`，而 `current_weight` 初值是 0** —— 这两个字段是轮询的核心，§11.3 展开。
-一个 `server` 指令可能解析出多个地址（`naddrs > 1`），每个地址都变成一个独立的
-peer 节点，所以 **peer 数量可能大于 server 数量**。最后 `us->peer.data = peers`
-（`src/http/ngx_http_upstream_round_robin.c:242`）把池子挂上。
+（`src/http/ngx_http_upstream_round_robin.c:156-159`）。
 
-三层结构到此成型：**组级**是 `ngx_http_upstream_srv_conf_t`（一个 upstream 一份，里面有
-`servers[]` 配置数组和 `peer` 钩子）；**配置态**是 `ngx_http_upstream_server_t`
-（权重、max_fails…）；**运行态**是 `ngx_http_upstream_rr_peers_t` 链表上挂的若干
+`single` / `weighted` 是**性能优化**：`single` 表示只有一台机器，走捷径不用遍历链表；
+`weighted` 表示权重全相等，算法可以简化。
+
+然后逐个 server 填 peer（`src/http/ngx_http_upstream_round_robin.c:215`），
+把 `weight` 同时写进 `weight` 和 `effective_weight`，而 `current_weight` 置 0
+（`src/http/ngx_http_upstream_round_robin.c:219-221`）。
+
+**`effective_weight` 初值等于 `weight`，而 `current_weight` 初值是 0** ——
+这两个字段是轮询的核心，§11.3 展开。
+
+一个 `server` 指令可能解析出多个地址（`naddrs > 1`），每个地址都变成一个独立的
+peer 节点，所以 **peer 数量可能大于 server 数量**。
+
+最后 `us->peer.data = peers`（`src/http/ngx_http_upstream_round_robin.c:242`）把池子挂上。
+
+三层结构到此成型：**组级**是 `ngx_http_upstream_srv_conf_t`（一个 upstream 一份，
+里面有 `servers[]` 配置数组和 `peer` 钩子）；**配置态**是 `ngx_http_upstream_server_t`
+（权重、max_fails…）。
+
+**运行态**是 `ngx_http_upstream_rr_peers_t` 链表上挂的若干
 `ngx_http_upstream_rr_peer_t`。
 
 > **坑**：这一整套 peer 池是**配置期一次性建好的，运行期只读结构、只改计数**。所以
@@ -171,28 +188,35 @@ peer 节点，所以 **peer 数量可能大于 server 数量**。最后 `us->pee
 
 这条链上 **proxy 模块**只出现在两个位置：`ngx_http_proxy_handler()`
 （`src/http/modules/ngx_http_proxy_module.c:876`）里装 `u->create_request` 与
-`u->process_header`，以及 `ngx_http_read_client_request_body()`
-（`src/http/modules/ngx_http_proxy_module.c:970`）读完请求体之后的回调；其余全是
-`src/http/ngx_http_upstream.c` 里的通用逻辑。
+`u->process_header`。
+
+另一个是 `ngx_http_read_client_request_body()`
+（`src/http/modules/ngx_http_proxy_module.c:970`）读完请求体之后的回调。
+
+其余全是 `src/http/ngx_http_upstream.c` 里的通用逻辑。
 
 三个必须记住的**分工点**：请求体读完后 `u->create_request(r)`
-（`src/http/ngx_http_upstream.c:675`）由 proxy 模块把请求改写成后端格式；紧接着
-`uscf->peer.init(r, uscf)`（`src/http/ngx_http_upstream.c:854`）装上 `peer.get` /
-`peer.free`；真正选后端发生在 `pc->get(pc, pc->data)`
+（`src/http/ngx_http_upstream.c:675`）由 proxy 模块把请求改写成后端格式。
+
+紧接着 `uscf->peer.init(r, uscf)`（`src/http/ngx_http_upstream.c:854`）装上
+`peer.get` / `peer.free`；真正选后端发生在 `pc->get(pc, pc->data)`
 （`src/event/ngx_event_connect.c:34`）—— 调度算法在这里跑。
 
 > **坑**：`create_request` 在 `peer.init` **之前**调用（`src/http/ngx_http_upstream.c:675`
 > vs `:854`）。顺序有讲究：先把请求改写完，装调度器时才知道要去哪个地址。调试时按这个
 > 顺序断点，一次能看清两件事。
 
-那个 `peer.init` 就是整个调度体系的入口。它的默认实现
-`ngx_http_upstream_init_round_robin_peer()`
-（`src/http/ngx_http_upstream_round_robin.c:515`）做三件事：分配本请求的 `rr_peer_data`、
-分配 `tried` 位图、装上 `peer.get` 和 `peer.free`
-（`src/http/ngx_http_upstream_round_robin.c:564`）。位图的分配是个巧思
-（`src/http/ngx_http_upstream_round_robin.c:551-554`）：后端不超过 8 台（64 位机器上
-`8 * sizeof(uintptr_t) = 64`）时，**位图就藏在 `rrp->data` 指针里，不额外分配**；
-超过 8 台才去 pool 里要内存。
+那个 `peer.init` 就是整个调度体系的入口。
+
+它的默认实现 `ngx_http_upstream_init_round_robin_peer()`
+（`src/http/ngx_http_upstream_round_robin.c:515`）做三件事。
+
+分配本请求的 `rr_peer_data`、分配 `tried` 位图、装上 `peer.get` 和 `peer.free`
+（`src/http/ngx_http_upstream_round_robin.c:564`）。
+
+位图的分配是个巧思（`src/http/ngx_http_upstream_round_robin.c:551-554`）：
+后端不超过 8 台（64 位机器上 `8 * sizeof(uintptr_t) = 64`）时，
+**位图就藏在 `rrp->data` 指针里，不额外分配**；超过 8 台才去 pool 里要内存。
 
 ## 11.3 轮询表是怎么维护的
 
@@ -207,10 +231,11 @@ peer 结构体（`src/http/ngx_http_upstream_round_robin.h:47`）里有三个容
 | `current_weight`（`:53`） | 每次选择都动 | 「当前累计权重」—— 算法用它做比较 |
 
 选一个后端的核心循环在 `ngx_http_upstream_get_peer()`
-（`src/http/ngx_http_upstream_round_robin.c:811`），逐个 peer 走。它有四道
-**准入门禁**：`tried` 位（本请求已经试过它）、`peer->down`（配置里写了 `down`）、
-`max_fails` 门禁（失败超限且还在 fail_timeout 窗口里）、`max_conns` 门禁
-（并发连接数到顶）。过了门禁才开始算权重：
+（`src/http/ngx_http_upstream_round_robin.c:811`），逐个 peer 走。
+
+它有四道**准入门禁**：`tried` 位（本请求已经试过它）、`peer->down`（配置里写了
+`down`）、`max_fails` 门禁（失败超限且还在 fail_timeout 窗口里）、
+`max_conns` 门禁（并发连接数到顶）。过了门禁才开始算权重：
 
 ```c
 // src/http/ngx_http_upstream_round_robin.c:883-893
@@ -233,21 +258,28 @@ peer 结构体（`src/http/ngx_http_upstream_round_robin.h:47`）里有三个容
 
 最后挑 `current_weight` 最大的那个，选完之后立刻把它减掉这一轮的总权重
 （`src/http/ngx_http_upstream_round_robin.c:906-910`，`best->current_weight -= total;`）。
+
 `-= total` 让被选中的 peer 的累计权重「欠债」，下一轮它就轮到不了，直到别人欠的债还清。
+
 这就是**平滑加权轮询**：权重 3 : 1 的两台机器，比例是 3:1，但**不是**「3 个 1 个 3 个
-1 个」那种生硬的循环，而是把请求尽量摊匀。紧接着 `rrp->tried[n] |= m`
-（`src/http/ngx_http_upstream_round_robin.c:922`）打标记：这个请求已经用过这台了。
+1 个」那种生硬的循环，而是把请求尽量摊匀。
+
+紧接着 `rrp->tried[n] |= m`（`src/http/ngx_http_upstream_round_robin.c:922`）打标记：
+这个请求已经用过这台了。
 
 ### 11.3.2 单台机器与 backup 组
 
 `peers->single` 为真时，`get_round_robin_peer()`
-（`src/http/ngx_http_upstream_round_robin.c:697`）走捷径：只要那台没 down、没超 max_conns
-就直接用（`src/http/ngx_http_upstream_round_robin.c:727`）。`server ... backup;` 的机器会被
-单独装进**第二组** peer 池，主组挂在 `peers->next` 上；主组一个都不行时，
-`get_round_robin_peer()` 会切到 backup 组重试
+（`src/http/ngx_http_upstream_round_robin.c:697`）走捷径：只要那台没 down、
+没超 max_conns 就直接用（`src/http/ngx_http_upstream_round_robin.c:727`）。
+
+`server ... backup;` 的机器会被单独装进第二组 peer 池，主组挂在 `peers->next` 上。
+
+主组一个都不行时，`get_round_robin_peer()` 会切到 backup 组重试
 （`src/http/ngx_http_upstream_round_robin.c:772`），并且**把位图清空**
-（`src/http/ngx_http_upstream_round_robin.c:783-785`，`rrp->tried[i] = 0;`）—— 也就是说
-backup 组的机器可以跟主组重复：主组某台试过了，backup 那台照样能试。
+（`src/http/ngx_http_upstream_round_robin.c:783-785`，`rrp->tried[i] = 0;`）。
+
+也就是说 backup 组的机器可以跟主组重复：主组某台试过了，backup 那台照样能试。
 
 ## 11.4 后端挂了怎么被摘掉
 
@@ -274,16 +306,20 @@ backup 组的机器可以跟主组重复：主组某台试过了，backup 那台
                               "upstream server temporarily disabled");
 ```
 
-四条动作：`peer->fails++`（失败计数加一）；`peer->checked = now`（**记录「最后一次确认
-失败的时间」**）；`effective_weight -= weight / max_fails`（权重降一级，默认 1 次就降
-`weight/1`，直接归零）；`fails = 0`（else 分支，
+四条动作：`peer->fails++`（失败计数加一）；`peer->checked = now`
+（**记录「最后一次确认失败的时间」**）；`effective_weight -= weight / max_fails`
+（权重降一级，默认 1 次就降 `weight/1`，直接归零）。
+
+第四个动作是 `fails = 0`（else 分支，
 `src/http/ngx_http_upstream_round_robin.c:1080`，请求成功就把失败计数清零）。
 
 「摘掉一台后端」其实是两件事叠加：**门禁**（§11.3.1 里的第三道 `continue` 让它不被
-选中，时间到了自动恢复）加上**降权**（`effective_weight` 被扣掉）。默认 `max_fails=1`
-时，第一次失败就把 `effective_weight` 扣到 0，这台机器在接下来的 10 秒里既不被选中、
-权重也是 0 —— **等价于被摘掉**。日志里那行 `upstream server temporarily disabled`
-就是这时候打的。
+选中，时间到了自动恢复）加上**降权**（`effective_weight` 被扣掉）。
+
+默认 `max_fails=1` 时，第一次失败就把 `effective_weight` 扣到 0，这台机器在接下来的
+10 秒里既不被选中、权重也是 0 —— **等价于被摘掉**。
+
+日志里那行 `upstream server temporarily disabled` 就是这时候打的。
 
 > **坑**：`peer->fails` 和 `peer->checked` 是**分开**的。`checked` 是「最近一次失败的
 > 时间」，`accessed` 是「最近一次被访问的时间」。选择时的门禁条件是
@@ -296,35 +332,48 @@ backup 组的机器可以跟主组重复：主组某台试过了，backup 那台
 
 失败之后换一台重试，逻辑在 `ngx_http_upstream_next()`
 （`src/http/ngx_http_upstream.c:4613`），那里按状态码决定 `state` 取哪个值
-（`src/http/ngx_http_upstream.c:4628-4635`）：**403 / 404 不算这台机器的错**（它好好地
-回答了），所以只记 `NGX_PEER_NEXT`，不增加 `fails`；其他情况才记 `NGX_PEER_FAILED`，
-触发 §11.4.1 的降权。
+（`src/http/ngx_http_upstream.c:4628-4635`）。
+
+**403 / 404 不算这台机器的错**（它好好地回答了），所以只记 `NGX_PEER_NEXT`，
+不增加 `fails`；其他情况才记 `NGX_PEER_FAILED`，触发 §11.4.1 的降权。
 
 `next_upstream` 是一个位掩码，默认值在
 `src/http/modules/ngx_http_proxy_module.c:3849-3853`，只有
 `NGX_HTTP_UPSTREAM_FT_ERROR` 和 `NGX_HTTP_UPSTREAM_FT_TIMEOUT` 两位。
+
 可选位定义在 `src/http/ngx_http_upstream.h:20`，除了这两个还有
 `NGX_HTTP_UPSTREAM_FT_INVALID_HEADER`（后端返回非法响应头）、一串
 `NGX_HTTP_UPSTREAM_FT_HTTP_500` / `502` / `503` / `504` / `403` / `404` / `429`
-（对应状态码），以及两个内部位 `NGX_HTTP_UPSTREAM_FT_NON_IDEMPOTENT`
-（请求不幂等）和 `NGX_HTTP_UPSTREAM_FT_NOLIVE`（没有活着的后端）。
+（对应状态码）。
+
+还有两个内部位：`NGX_HTTP_UPSTREAM_FT_NON_IDEMPOTENT`（请求不幂等）和
+`NGX_HTTP_UPSTREAM_FT_NOLIVE`（没有活着的后端）。
 
 > **坑**：默认配置下，**后端返回 502 时 nginx 不会换后端重试**。要让它重试得显式写
 > `proxy_next_upstream error timeout http_502 http_503 http_504;`。这是最常见的
 > 「反代不 failover」的原因。
 
 另外还有一道非幂等保护，在 `ngx_http_upstream_test_next()`
-（`src/http/ngx_http_upstream.c:2805`）：`u->request_sent` 且方法属于
-`NGX_HTTP_POST|NGX_HTTP_LOCK|NGX_HTTP_PATCH` 时，掩码里会被加上
-`NGX_HTTP_UPSTREAM_FT_NON_IDEMPOTENT`（`src/http/ngx_http_upstream.c:2821-2827`）。
-**请求已经发出去、而且方法不是幂等的，就不重试** —— 重发一次可能等于下单两次。
+（`src/http/ngx_http_upstream.c:2805`）。
+
+`u->request_sent` 且方法属于 `NGX_HTTP_POST|NGX_HTTP_LOCK|NGX_HTTP_PATCH` 时，
+掩码里会被加上 `NGX_HTTP_UPSTREAM_FT_NON_IDEMPOTENT`
+（`src/http/ngx_http_upstream.c:2821-2827`）。
+
+（幂等 = 同一个请求执行一次和执行多次，效果一样。`GET` 是幂等的，`POST`
+通常不是——重发一次可能等于下单两次。）
+
+**请求已经发出去、而且方法不是幂等的，就不重试。**
 
 ## 11.5 一台慢后端为什么能拖垮整个 nginx
 
 **nginx 没有主动健康检查**。开源版里 `health_check` 指令不存在 ——
 `grep -rn "health_check" src/` 只匹配到两个结构体里的位域定义
-（`src/http/ngx_http_request.h:580`、`src/stream/ngx_stream.h:296`），真正的 `health_check`
-指令是 **nginx Plus** 的功能。于是开源版里，一台「变慢但没断」的后端会这样拖垮全局：
+（`src/http/ngx_http_request.h:580`、`src/stream/ngx_stream.h:296`）。
+
+真正的 `health_check` 指令是 **nginx Plus** 的功能。
+
+于是开源版里，一台「变慢但没断」的后端会这样拖垮全局：
 
 1. 它的请求开始**超时**，而不是失败。超时走 `NGX_HTTP_UPSTREAM_FT_TIMEOUT`，
    默认在 `next_upstream` 里 —— **会换后端重试**。但**这一次请求仍然占着连接不放**，
@@ -332,7 +381,7 @@ backup 组的机器可以跟主组重复：主组某台试过了，backup 那台
    `src/http/modules/ngx_http_proxy_module.c:3737-3738`）。而重试会**成倍放大**
    请求量：1 个客户端请求 → N 台后端各试一次 → 后端收到的流量是 N 倍。
    **越慢的后端，越是被重试得多**。
-2. 连接是从**同一个池子**里取的。客户端连接和到后端的连接共用
+2. 连接是从同一个池子里取的。客户端连接和到后端的连接共用
    `ngx_cycle->free_connections`，`ngx_get_connection()`
    （`src/core/ngx_connection.c:1207`）是唯一的入口。池子空了就是那条
    `worker_connections are not enough` 的错误日志（`src/core/ngx_connection.c:1227`）。
@@ -342,9 +391,9 @@ backup 组的机器可以跟主组重复：主组某台试过了，backup 那台
 于是链条是：**后端变慢 → 请求挂住 60 秒 → 连接池被占满 → 新连接全部被拒**。
 慢的那一台，拖垮的是整个 worker。
 
-> **坑**：这是反代最经典的故障模式，而且**日志上看不出来**。后端日志里只有零星几个
-> 请求，nginx 日志里 `worker_connections are not enough` 一片 —— 原因是**慢请求堆积在
-> nginx 这一侧**，后端根本没收到。
+> **坑**：这是反代最经典的故障模式，而且日志上看不出来。后端日志里只有零星几个
+> 请求，nginx 日志里 `worker_connections are not enough` 一片 —— 原因是慢请求堆积在
+> nginx 这一侧，后端根本没收到。
 >
 > 缓解手段：调小 `proxy_read_timeout`、调小 `proxy_next_upstream_tries`
 > （`src/http/ngx_http_upstream.c:862` 那个判断就是用它裁剪 `peer.tries`），
@@ -364,10 +413,25 @@ backup 组的机器可以跟主组重复：主组某台试过了，backup 那台
   **没有探测包**。
 - `next_upstream` 默认只有 error + timeout，不含 502/503；非幂等请求（POST）发出去后不重试。
 
+## 11.7 排查清单：反代出问题先看什么
+
+| 现象 | 先看什么 | 本文哪一节 |
+| --- | --- | --- |
+| 后端返回 502 却不重试 | `proxy_next_upstream` 默认只有 error + timeout，不含 502 | 11.4.2 |
+| POST 请求永远不重试 | 非幂等保护：请求已发出且方法不幂等 | 11.4.2 |
+| 后端摘掉 10 秒后又回来 | `fail_timeout` 是冷却时间，不是健康检查间隔 | 11.4.1 |
+| reload 后流量分布抖一下 | peer 池是配置期建好的，运行期只改计数 | 11.1.3 |
+| `worker_connections are not enough` | 慢后端把连接池占满，重试还会成倍放大请求量 | 11.5 |
+| 配了 `upstream` 但 `proxy_pass` 不认 | `proxy_pass` 写域名时 nginx 隐式造的是同一份 srv_conf | 11.1.1 |
+
+## 11.8 下一篇
+
 下一篇讲 **连接池与调度算法**：keepalive 连接池怎么管、空闲连接什么时候被回收、
 五种调度算法各按什么挑后端。
 
-## 参考
+继续读：[连接池与调度算法](./12-连接池与调度算法.md)
+
+## 参考资料
 
 - 源码树：`/work/ai/cwork/nginx`（nginx 1.31.11，mainline，HEAD `e76b6746c`）
 - 核心文件：`src/http/ngx_http_upstream.c`（upstream 主体）、
