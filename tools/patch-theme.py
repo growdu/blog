@@ -314,6 +314,9 @@ inject_js = (
       When
       the resulting scale would drop the text below ~13px we instead keep
       the natural size and let the container scroll horizontally.
+      The size is pinned in BOTH directions: an SVG's aspect ratio is
+      locked, so a CSS max-height would squash the drawing into a thin
+      strip in the middle of the box and leave the rest blank.
    2. Clicking a diagram opens it at its natural size in an overlay.     */
 function fitMermaidDiagrams() {
   var root = document.getElementById('articleContent');
@@ -350,29 +353,38 @@ function fitMermaidDiagrams() {
       container.className += ' mermaid-broken';
       continue;
     }
-    /* Remember mermaid's own cap (inline max-width = natural width) so it
-       can be restored: dropping it would let a narrow diagram stretch to
-       the full column width. */
-    if (!box.getAttribute('data-mermaid-maxw')) {
-      box.setAttribute('data-mermaid-maxw', svg.style.maxWidth || '');
-    }
+    /* mindmap 是一棵横向的树：my.css 用 !important 把它钉在原始尺寸上
+       （铺满栏宽会被压成一条 12px 高的细线），这里别去动它。 */
+    if (svg.querySelector && svg.querySelector('g[class^="mindmap"]')) continue;
     var vb = (svg.getAttribute('viewBox') || '').split(/[\\s,]+/);
     var natW = parseFloat(vb[2]);
+    var natH = parseFloat(vb[3]);
     var avail = box.clientWidth;
-    if (!natW || !avail) continue;
-    if (avail / natW >= MIN_SCALE) {
-      /* fits (or nearly fits): keep mermaid's natural cap and let the
-         width="100%" attribute shrink it to the column if needed */
-      svg.style.width = '';
-      svg.style.maxWidth = box.getAttribute('data-mermaid-maxw');
-      box.style.textAlign = '';
-    } else {
-      /* shrinking further would make the text illegible -> keep the
-         natural size and scroll horizontally.  text-align has to be reset
-         to left, otherwise the overflow on the left side is unreachable. */
-      svg.style.width = natW + 'px';
-      svg.style.maxWidth = 'none';
+    if (!natW || !natH || !avail) continue;
+    /* 缩放比：塞得进栏宽就等比缩（字号不低于 15px*0.7≈10.5px），
+       塞不下就保持原始尺寸，让容器横向平移看全图。 */
+    var scale = Math.min(1, avail / natW);
+    if (scale < MIN_SCALE) scale = 1;
+    var w = Math.floor(natW * scale);
+    var h = Math.floor(natH * scale);
+    /* 宽高都钉成像素值。SVG 的宽高比是锁死的：只限宽不限高的话，CSS 里的
+       max-height 会把画面压扁——preserveAspectRatio 会把图缩到视口里居中，
+       宽出来的两边全成空白。移动端最明显：977px 宽的图被画成 554px 宽的
+       一小块，还推到了屏幕右边，看上去就是「没渲染」。 */
+    svg.style.width = w + 'px';
+    svg.style.height = h + 'px';
+    svg.style.maxWidth = 'none';
+    svg.style.maxHeight = 'none';
+    /* 容器不再自己限高：纵向由页面滚，免得出现「框里套框」的双重滚动
+       （窄屏上 overscroll-behavior:contain 会把读者卡在框里出不来）。 */
+    box.style.maxHeight = 'none';
+    if (w > avail) {
+      /* 超宽：保持原始尺寸，容器横向平移。text-align 必须改成 left，
+         否则左边那截够不着。 */
+      box.classList.add('mermaid--scroll');
       box.style.textAlign = 'left';
+    } else {
+      box.style.textAlign = '';
     }
   }
 }
@@ -1167,11 +1179,53 @@ page_responsive_css = r"""
     }
 }
 @media (max-width: 600px) {
+    /* 代码块顶部要留出一条「窗口图标」专用带子。
+       桌面端靠 matery.css 的 `pre { padding: 2rem 1rem 1rem 3rem }`
+       预留了顶部留白（根字号 15px，2rem = 30px），红黄绿三点、复制按钮、
+       语言标签、收起箭头
+       都画在这条带子里；移动端这里原本写的是 `padding: 10px 12px`，
+       顶部留白被抹平 → 第一个代码行正好从 y=10 开始，
+       而三点在 y=12~24、复制按钮 y=10~25、语言标签 y=17 ——
+       全都压在第一行代码上。留 30px 就够了。 */
     #articleContent pre[class*="language-"] {
         font-size: 12px !important;
-        padding: 10px 12px !important;
+        padding: 30px 12px 12px !important;
         margin: 12px 0 !important;
         border-radius: 4px !important;
+    }
+    /* 窄屏上把窗口图标缩小一点，往上挪，别跟代码抢地方 */
+    #articleContent .code-area::after {
+        width: 10px !important;
+        height: 10px !important;
+        margin-top: 8px !important;
+        left: 10px !important;
+        box-shadow: 15px 0 #ffbd2e, 30px 0 #27c93f !important;
+        -webkit-box-shadow: 15px 0 #ffbd2e, 30px 0 #27c93f !important;
+    }
+    /* 复制按钮 */
+    #articleContent .code_copy {
+        top: 4px !important;
+        right: 24px !important;
+        font-size: 13px !important;
+    }
+    /* 语言标签 */
+    #articleContent .code_lang {
+        top: 8px !important;
+        right: 48px !important;
+        font-size: 13px !important;
+    }
+    /* 收起/展开箭头 */
+    #articleContent .code-expand {
+        top: 2px !important;
+        padding: 4px !important;
+        font-size: 12px !important;
+    }
+    /* 「复制成功」提示：桌面端会动画到 top:30px，正好压在第一行代码上。
+       移动端把它钉在顶部带子里、挪到语言标签左边。 */
+    #articleContent .codecopy_notice {
+        top: 6px !important;
+        right: 60px !important;
+        font-size: 12px !important;
     }
     #articleContent :not(pre) > code {
         font-size: 12px !important;

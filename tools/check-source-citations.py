@@ -30,9 +30,45 @@
 ``--source`` 可以给多次 —— 一组文章里混着引用不同源码树的情况时用：
 
     python3 tools/check-source-citations.py \
-        --source /work/ai/cwork/postgres \
+        --source /work/ai/cwork/postgres-rel18_7 \
         --source /work/ai/cwork/openGauss-server \
         --docs docs/source-tracks/postgresql
+
+**每条赛道要用哪棵源码树，别用错版本**（2026-12-06 实测）
+----------------------------------------------------------
+行号是**对着某个版本**写下来的 —— 用错版本核，出来的「失效引用」大半是假的。
+
+============  ==========================================  ==========================
+赛道          该用哪棵树                                    备注
+============  ==========================================  ==========================
+linux-kernel  ``linux-v7.4-rc3``                          文章按 v7.4-rc3 写
+postgresql   ``postgres-rel18_7``                        文章按 REL_18_7 重写
+pgvector      ``pgvector`` **加** ``postgres-rel18_7``     有几篇引的是 PG 的路径
+ceph         ``ceph-v22.0.0``                             文章按 v22.0.0 写，主树已 +1994 提交
+redis        主树即可
+nginx / dpdk  主树即可
+============  ==========================================  ==========================
+
+``/work/ai/cwork/postgres`` 主树是 **REL_19_BETA1**，而 postgresql 赛道的
+代码块是按 **REL_18_7** 重写过的 —— 拿主树去核会报出 **989 处**失效引用，
+其中绝大多数只是版本漂移。换成 REL_18_7 之后只剩 189 处。
+那 189 处里的 184 处引的是 openGauss 的路径（``src/gausskernel/...``），
+本机**没有 openGauss 树**，属于环境缺失，不是文章写错。
+
+要重建那棵树：
+
+    git -C /work/ai/cwork/postgres worktree add \
+        --detach /work/ai/cwork/postgres-rel18_7 REL_18_7
+
+``/work/ai/cwork/ceph`` 主树是 **v22.0.0 之后 1994 个提交**
+（``v22.0.0-1994-g2a4f9fdbfd0``），而 ceph 赛道的代码块是按
+**v22.0.0** 写的 —— 拿主树去核会报出**十几处**失效引用，
+那些是版本漂移，不是文章写错。换成 v22.0.0 树之后是 0 处。
+
+要重建那棵树：
+
+    git -C /work/ai/cwork/ceph worktree add \
+        --detach /work/ai/cwork/ceph-v22.0.0 v22.0.0
 
 退出码：``0`` = 全部对得上；``1`` = 有失效引用；``2`` = 用法或环境错。
 
@@ -64,18 +100,56 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 #: 等于那些行号从没被核过 —— 现在纳入核查范围。
 SRC_TREES = r"(?:doc|src|contrib|deps|modules|scripts|tests|tools|utils|auto)"
 
-#: 散文里的行内引用：``src/dict.c:160``、``src/dict.c:160-180``、
-#: ``src/Makefile:82``，也允许带 ``deps/`` 前缀。
-INLINE_REF = re.compile(
-    r"(?P<path>" + SRC_TREES + r"/[A-Za-z0-9_./-]+)"
-    r":(?P<start>\d+)(?:-(?P<end>\d+))?"
+#: Linux 内核树的一级目录。**默认不启用** —— 内核树的路径（``kernel/``、
+#: ``drivers/``、``include/``、``arch/`` …）和上面那批前缀长得太像，
+#: 全局加进去会让别的赛道（DPDK 用 ``lib/``、``drivers/``）的引用
+#: 被拿去内核树里找 —— 找不到就误报「源码文件不存在」。
+#: 所以走 ``--extra-prefix`` 按次显式加，见 main()。
+KERNEL_TREES = (
+    "kernel", "drivers", "include", "arch", "mm", "fs", "block",
+    "net", "init", "lib", "sound", "ipc", "crypto", "security",
+    "Documentation", "firmware", "virt", "certs",
+    # 2026-12-06：L7「内核工程实践」那三篇开始引 `rust/`（Rust for Linux）
+    # 与 `io_uring/` 下的源码 —— 这两个目录此前不在白名单里，那些引用
+    # **从来没被核过**，和 contrib 当年的情况一样。现在纳入核查范围。
+    "rust", "io_uring",
 )
 
-#: 代码块里的锚注释：``// src/dict.c:160-180`` 或 ``# src/dict.c:160``
-ANCHOR = re.compile(
-    r"^\s*(?://|#)\s*(?P<path>" + SRC_TREES + r"/[A-Za-z0-9_./-]+)"
-    r":(?P<start>\d+)(?:-(?P<end>\d+))?\s*$"
-)
+
+def build_patterns(extra_prefixes=None):
+    """按本次要查的源码树，编出「行内引用」与「锚注释」两套正则。
+
+    ``extra_prefixes`` 是**这次额外认的**一级目录名（Linux 内核树用
+    ``kernel`` / ``drivers`` / ``include`` …）。它只影响本次运行 ——
+    别的赛道照旧只认 :data:`SRC_TREES` 那一批。
+    """
+    trees = SRC_TREES
+    extras = [p for p in (extra_prefixes or []) if p]
+    if extras:
+        trees = r"(?:" + SRC_TREES + r"|" + "|".join(re.escape(p) for p in extras) + r")"
+    inline_ref = re.compile(
+        r"(?P<path>" + trees + r"/[A-Za-z0-9_./-]+)"
+        r":(?P<start>\d+)(?:-(?P<end>\d+))?"
+    )
+    anchor = re.compile(
+        r"^\s*(?://|#)\s*(?P<path>" + trees + r"/[A-Za-z0-9_./-]+)"
+        r":(?P<start>\d+)(?:-(?P<end>\d+))?\s*$"
+    )
+    #: **节选**锚注释：``// kernel/fork.c:916（节选，省略了中间几行）``。
+    #:
+    #: 有些代码块是**摘录**而不是**逐字抄录** —— 里面留着 ``/* ... */``
+    #: 的省略号、作者自己加的中文注释、为了讲课重排过的语句。
+    #: 这类块**本来就不该**跟源码逐字比：它要讲的是结构，不是原文。
+    #:
+    #: 硬套逐字核对会逼着文章把讲义改成原文（可读性就没了），
+    #: 或者干脆不写锚注释（那行号就再也没被核过）。所以这里给它一个
+    #: **明说的**身份：标了「节选」的块，只核对「这个文件在这个行号
+    #: 存在」，**不**核对逐字一致 —— 而行号本身照样在射程内。
+    anchor_elided = re.compile(
+        r"^\s*(?://|#)\s*(?P<path>" + trees + r"/[A-Za-z0-9_./-]+)"
+        r":(?P<start>\d+)(?:-(?P<end>\d+))?\s*（节选[^）]*）\s*$"
+    )
+    return inline_ref, anchor, anchor_elided
 
 #: 代码围栏
 FENCE = re.compile(r"^\s*```")
@@ -94,9 +168,12 @@ def _read_source(path: Path) -> list[str] | None:
 
 
 class Checker:
-    def __init__(self, source_roots: list[Path], docs_root: Path):
+    def __init__(self, source_roots: list[Path], docs_root: Path,
+                 extra_prefixes=None):
         self.source_roots = source_roots
         self.docs_root = docs_root
+        self.inline_ref, self.anchor, self.anchor_elided = build_patterns(
+            extra_prefixes)
         self._cache: dict[str, list[tuple[Path, list[str]]]] = {}
         self._repo_paths: set[str] = set()
         self.problems: list[tuple[Path, int, str]] = []
@@ -166,8 +243,19 @@ class Checker:
         root, total = oob[0]
         if end is not None and end < start:
             self.problems.append(
-                (doc, line_no, "行号区间反了：{}:{}-{} —— {}".format(
-                    rel, start, end, what)))
+                (doc, line_no,
+                 "行号区间反了：{}:{}-{} —— {}".format(
+                     rel, start, end, what)))
+            return False
+        # 2026-12-06 修：越界时把**区间**整段报出来。
+        # 原来只报 start，于是「src/msg/msg_fmt.h:15-27（文件只有 26 行）」
+        # 被说成「行号越界：msg_fmt.h:15」—— 15 明明在射程内，
+        # 越界的是**结尾**那个 27。报出来的是错的行号，排查的人会被带偏。
+        if end is not None and end > total:
+            self.problems.append(
+                (doc, line_no,
+                 "行号越界：{}:{}-{}（文件只有 {} 行，**结尾**越界）—— {}".format(
+                     rel, start, end, total, what)))
             return False
         self.problems.append(
             (doc, line_no,
@@ -192,24 +280,38 @@ class Checker:
                     fence_lines = []
                     fence_start = idx
                     anchor = None
+                    elided = False
                 else:
                     # 收尾：校验这个代码块
                     in_fence = False
                     if anchor is not None:
-                        self._check_block(doc, fence_start, anchor, fence_lines)
+                        self._check_block(doc, fence_start, anchor, fence_lines,
+                                          elided)
                 continue
 
             if in_fence:
                 fence_lines.append((idx, raw))
                 if anchor is None:
-                    m = ANCHOR.match(raw)
+                    m = self.anchor.match(raw)
                     if m:
                         end = int(m.group("end")) if m.group("end") else None
                         anchor = (m.group("path"), int(m.group("start")), end)
+                    else:
+                        # 2026-12-06 修：标了「节选」的锚注释此前**匹配不上**
+                        # 普通锚正则（它多一段「（节选…）」），于是 `elided`
+                        # 这个标志永远是 False —— 那些块不是被当成节选放过，
+                        # 而是**整个没被查**：既没比内容，也没查行号在不在射程内。
+                        # docstring 里承诺的「只核对文件与行号存在」根本没兑现。
+                        # 现在显式认它：命中就记下 elided=True。
+                        me = self.anchor_elided.match(raw)
+                        if me:
+                            end = int(me.group("end")) if me.group("end") else None
+                            anchor = (me.group("path"), int(me.group("start")), end)
+                            elided = True
                 continue
 
             # 散文里的行内引用
-            for m in INLINE_REF.finditer(raw):
+            for m in self.inline_ref.finditer(raw):
                 rel = m.group("path")
                 start = int(m.group("start"))
                 end = int(m.group("end")) if m.group("end") else None
@@ -217,13 +319,20 @@ class Checker:
 
     def _check_block(self, doc: Path, block_start: int,
                      anchor: tuple[str, int, int | None],
-                     block: list[tuple[int, str]]) -> None:
+                     block: list[tuple[int, str]],
+                     elided: bool = False) -> None:
         """代码块的内容要和锚注释指向的源码逐字一致（忽略缩进）。
 
         有多棵源码树时，**在任意一棵树上逐字对得上**就算过 ——
         同一路径在两棵树里内容不同，文章引的是哪棵就核对哪棵。
+
+        标了「节选」的块只核对**行号在射程内**：它是摘录、不是逐字抄录，
+        比内容没有意义（见 :func:`build_patterns` 里那段说明）。
         """
         rel, start, end = anchor
+        if elided:
+            self.check_range(doc, block_start, rel, start, end, "节选锚注释")
+            return
         candidates = self.source_candidates(rel)
         if not candidates:
             self.problems.append(
@@ -231,7 +340,8 @@ class Checker:
             return
 
         # 去掉代码块里的锚注释行本身，以及空行
-        code = [(no, txt) for no, txt in block if not ANCHOR.match(txt)]
+        code = [(no, txt) for no, txt in block
+                if not self.anchor.match(txt) and not self.anchor_elided.match(txt)]
         code = [(no, txt) for no, txt in code if txt.strip()]
 
         best_mismatch: tuple[int, str, str] | None = None
@@ -280,7 +390,18 @@ def main() -> int:
                         help="要检查的文章目录（相对仓库根）")
     parser.add_argument("--quiet", action="store_true",
                         help="只报结果，不逐条打印通过的引用")
+    parser.add_argument("--extra-prefix", action="append", default=None,
+                        metavar="DIR",
+                        help=("额外认的一级目录名，可给多次。Linux 内核树用 "
+                              "--kernel-tree 一步到位"))
+    parser.add_argument("--kernel-tree", action="store_true",
+                        help=("按 Linux 内核树的一级目录扩展可识别的引用前缀"
+                              "（kernel / drivers / include / arch …）"))
     args = parser.parse_args()
+
+    extra = list(args.extra_prefix or [])
+    if args.kernel_tree:
+        extra.extend(KERNEL_TREES)
 
     sources = args.source or ["/work/ai/cwork/redis"]
     source_roots: list[Path] = []
@@ -303,7 +424,7 @@ def main() -> int:
         print("文章目录里没有文章：{}".format(docs_root), file=sys.stderr)
         return 2
 
-    checker = Checker(source_roots, docs_root)
+    checker = Checker(source_roots, docs_root, extra)
     for doc in docs:
         checker.check_doc(doc)
 

@@ -38,8 +38,8 @@ description: "一次 rados_write 怎么变成发往 OSD 的消息、又怎么变
 >    `rados_osd_op_timeout` 到了、`-EAGAIN` 来了，各会发生什么？
 > 4. 客户端怎么知道对象属于哪个 PG？这一步为什么不需要问 MON？
 
-本文所有行号基于 `/work/cwork/ceph`（`main` 分支，
-`v22.0.0`）。
+本文所有行号基于 `/work/cwork/ceph`（`v22.0.0` 标签，
+commit `90b50e9b879`，2026-10-28）。
 
 ## 10.1 先看全景：客户端这一侧的五层
 
@@ -57,7 +57,7 @@ flowchart TD
     MS --> OSD["OSD"]
 ```
 
-`src/librados/librados_c.cc:95-29` 有一段注释把这个结构画了出来：
+`src/librados/librados_c.cc:93-98` 有一段注释把这个结构画了出来：
 
 ```cpp
  * RadosClient and the related classes are the internal implementation of librados.
@@ -644,7 +644,7 @@ enum class osdc_errc {
   handler_failed
 };
 ```
-九个值，注释很直白。配套的 `boost::system` 特化在 `src/osdc/error_code.h:49-57`：
+九个值，注释很直白。配套的 `boost::system` 特化在 `src/osdc/error_code.h:36-43`：
 
 ```cpp
 namespace boost::system {
@@ -656,7 +656,7 @@ struct is_error_code_enum<::osdc_errc> {
 template<>
 struct is_error_condition_enum<::osdc_errc> {
 ```
-第一行说「`osdc_errc` 可以隐式转成 `error_code`」，第二行说「`osdc_errc` **不能**隐式转成 `error_condition`」——所以 `make_error_code`（`src/osdc/error_code.h:54`）和 `make_error_condition`（`:54`）是两条不同的路。
+第一行说「`osdc_errc` 可以隐式转成 `error_code`」，第二行说「`osdc_errc` **不能**隐式转成 `error_condition`」——所以 `make_error_code`（`src/osdc/error_code.h:49`）和 `make_error_condition`（`:54`）是两条不同的路。
 
 ### 10.6.3 `osdc_error_category`：三张映射表
 
@@ -778,7 +778,7 @@ C++ API 侧还有一个细节：`librados::IoCtx::write` 抛异常吗？**不抛
 ```
 注意 `if` 里的条件：默认 `rados_osd_op_timeout = 0`，`timeout_deadline` 是空的，**永远不超时**。
 
-`src/osdc/Objecter.cc:2600-2558` 的注释说了三件事：deadline 在 in-flight 预算之后才起算；定时器等 tid 分配之后才挂；**tid 的顺序必须和发送顺序一致**。
+`src/osdc/Objecter.cc:2522-2535` 的注释说了三件事：deadline 在 in-flight 预算之后才起算；定时器等 tid 分配之后才挂；**tid 的顺序必须和发送顺序一致**。
 
 定时器的挂载在 `_maybe_arm_op_timeout`（`src/osdc/Objecter.cc:2565`）：
 
@@ -864,7 +864,7 @@ void Objecter::_maybe_arm_op_timeout(Op *op)
 | 分层重定向 | OSD 回 `-EBUSY` + redirect | **是** | 冷热分层 |
 | 写完再发一次 | 配置开启 + 写 op | **否** | 防「OSD 回了假成功」 |
 
-**只有前两条换 tid。**`src/osdc/Objecter.cc:3098-2554` 的注释明确说了这一点。
+**只有前两条换 tid。**`src/osdc/Objecter.cc:2522-2535` 的注释明确说了这一点。
 
 ### 10.7.5 请求被挂起（blocked）与 pause 标志
 

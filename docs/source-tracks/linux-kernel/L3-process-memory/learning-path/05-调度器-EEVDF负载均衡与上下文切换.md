@@ -430,7 +430,7 @@ try_to_wake_up
 `sched_balance_trigger`（`kernel/sched/fair.c:15047`）干的事很朴素：
 
 ```c
-// kernel/sched/fair.c:15047
+// kernel/sched/fair.c:15047（节选，省略了函数头的注释）
 void sched_balance_trigger(struct rq *rq)
 {
         if (unlikely(on_null_domain(rq) || !cpu_active(cpu_of(rq))))
@@ -593,7 +593,7 @@ gdb /work/cwork/linux/vmlinux
 
 ## 5.13 下一章
 
-下一章是 **06 VFS：一次 `open` 的完整链路与 inode/dentry**（尚未写完）。
+下一章是 **[06 VFS：一次 `open` 的完整链路与 inode/dentry](../../L6-file-io/learning-path/06-VFS-一次open的完整链路与inode-dentry.md)**。
 先回 [学习路线](../../L1-getting-started/linux源码学习之路.md) 看全貌。
 
 下一章离开调度，进入文件系统：`open` 怎么把路径字符串变成 `struct file`、

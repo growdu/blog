@@ -25,8 +25,8 @@ description: "一次写什么时候才算「落盘」？按 v22 真实代码讲�
 > 6. deferred write 是什么？它凭什么能打破上一条的顺序？
 > 7. 客户端收到写成功，是 BlueStore 说的，还是 OSD 说的？
 
-本文所有行号基于 `/work/cwork/ceph`（`main` 分支，
-`v22.0.0`）。
+本文所有行号基于 `/work/cwork/ceph`（`v22.0.0` 标签，
+commit `90b50e9b879`，2026-10-28）。
 
 ## 7.1 「journal」这个词，在 v22 有四层含义
 
@@ -36,7 +36,7 @@ description: "一次写什么时候才算「落盘」？按 v22 真实代码讲�
 | 层 | 是什么 | v22 状态 | 证据 |
 | --- | --- | --- | --- |
 | OSD 的 op journal | FileStore 时代那块独立的 journal 设备，OSD op 先写它 | **整个没了** | `src/os/ObjectStore.cc:52-54` |
-| ObjectStore 的 journal 接口 | 基类上的 `needs_journal()` 等接口 | **接口还在，BlueStore 全答「不要」** | `src/os/bluestore/BlueStore.h:1649-1645` |
+| ObjectStore 的 journal 接口 | 基类上的 `needs_journal()` 等接口 | **接口还在，BlueStore 全答「不要」** | `src/os/bluestore/BlueStore.h:1649-1651` |
 | RocksDB 的 WAL | RocksDB 自己的 redo log，元数据的原子性靠它 | **在，而且是唯一的元数据原子性来源** | `src/kv/RocksDBStore.cc:1641-1646` |
 | BlueFS 的 metadata log | BlueFS 自己的元数据日志，ino=1 | **在** | `src/os/bluestore/BlueFS.cc:3808` |
 
@@ -81,7 +81,7 @@ std::unique_ptr<ObjectStore> ObjectStore::create(
 
 ### 7.1.2 接口还在，但 BlueStore 全说「不要」
 
-`src/os/bluestore/BlueStore.h:1649-1592`：
+`src/os/bluestore/BlueStore.h:1649-1651`：
 
 ```cpp
   bool needs_journal() override { return false; };
@@ -763,7 +763,7 @@ deferred 这条路径平时根本不走——它主要是为机械盘准备的�
 这个等待在 `ReplicatedBackend` 里。
 
 提交时把所有 acting 副本都塞进等待集合
-（`src/osd/ReplicatedBackend.cc:638-345`）：
+（`src/osd/ReplicatedBackend.cc:638-640`）：
 
 ```cpp
   op.waiting_for_commit.insert(

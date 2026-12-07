@@ -18,8 +18,8 @@ description: "一个 PG 怎么变成一组 OSD？按 v22 的真实结构讲清 C
 > 3. `osd_weight` 到底是「容量」还是「概率」？`up` 和 `acting` 差在哪？
 > 4. 我改了 crush map，是谁把它算成新的 OSD 映射的？
 
-本文所有行号基于 `/work/cwork/ceph`（`main` 分支，
-`v22.0.0`）。
+本文所有行号基于 `/work/cwork/ceph`（`v22.0.0` 标签，
+commit `90b50e9b879`，2026-10-28）。
 
 ## 5.1 先纠正三个「结构性错误」
 
@@ -142,7 +142,7 @@ flowchart TD
 **这就是老文章里 `OSDMap::calc_pg_acting` 的真身**：
 
 ```cpp
-// src/osd/OSDMap.cc:3955
+// src/osd/OSDMap.cc:3362-3408（节选）
 void OSDMap::_pg_to_up_acting_osds(
   const pg_t& pg, vector<int> *up, int *up_primary,
   vector<int> *acting, int *acting_primary,
@@ -175,7 +175,7 @@ void OSDMap::_pg_to_up_acting_osds(
 ### 5.3.2 全树唯一一处 `crush->do_rule(...)`
 
 ```cpp
-// src/osd/OSDMap.cc:1961
+// src/osd/OSDMap.cc:2949-2967（节选）
 void OSDMap::_pg_to_raw_osds(
   const pg_pool_t& pool, pg_t pg, vector<int> *osds, ps_t *ppps) const
 {
@@ -204,7 +204,7 @@ grep -rn "crush->do_rule" src/     # 只有 OSDMap.cc:2961 这一处
 ### 5.3.3 `CrushWrapper::do_rule`：C++ 到 C 的桥
 
 ```cpp
-// src/crush/CrushWrapper.h:1602
+// src/crush/CrushWrapper.h:1601-1618（节选）
   template<typename WeightVector>
   void do_rule(int rule, int x, std::vector<int>& out, int maxout,
 	       const WeightVector& weight,
@@ -822,7 +822,7 @@ chooseleaf firstn 0 type host
 对应的配置项：
 
 ```yaml
-# src/common/options/global.yaml.in:2581
+# src/common/options/global.yaml.in:2581-2589
 - name: osd_crush_chooseleaf_type
   type: int
   level: dev

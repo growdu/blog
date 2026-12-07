@@ -1,6 +1,6 @@
 ---
 title: "Linux 源码"
-description: "Linux 源码 赛道：3 个阶段，由浅入深。"
+description: "Linux 源码 赛道：7 个阶段，由浅入深。"
 cascade:
   categories:
     - Linux 源码
@@ -10,7 +10,7 @@ tags:
 
 # Linux 源码
 
-Linux 源码 赛道：3 个阶段，由浅入深。
+Linux 源码 赛道：7 个阶段，由浅入深。
 
 Linux 内核是所有「系统级」知识的交汇点：进程怎么被调度、内存怎么被管住、
 文件怎么落到盘上、系统调用怎么进内核 —— 这四件事在同一个代码树里，
@@ -18,6 +18,20 @@ Linux 内核是所有「系统级」知识的交汇点：进程怎么被调度�
 
 这条线按「**先看全景，再跟一条链路**」的顺序走：先把内核的分层和代码地图摸清楚，
 然后跟着一次 `write` 从用户态一路走到盘上，再一层层往下拆。
+
+最后两个阶段往下再走一层，走到**硬件**那一侧：内核怎么跟设备说话
+（模块机制与设备模型），以及这条路上最长的一条分支 —— **GPU 驱动**。
+
+第六阶段 `L6` 把**主线**的前半程补完：前面几站读的是内核各部分怎么工作，
+这一站把它们接起来 —— 数据从用户态到设备的全程。
+存储那条路（VFS → 页缓存与回写 → 块层）与网络那条路（socket → TCP/IP → 设备）
+并排放着看：同一个骨架，不同的子系统。
+
+第七阶段 `L7` 收掉主线的最后三章（内核工程实践）：**并发与锁**（内核里的几十种锁怎么选）、
+**观测与调试**（perf、ftrace、bpftrace、crash、eBPF）、
+**现代内核的变化**（Rust、io_uring、RISC-V 与多架构）。
+读完这一站，12 章主线就齐了 —— 机制怎么工作、怎么并发地工作、怎么把它观测出来，
+以及内核这十几年换掉了什么。
 
 > 站里另有一条「[Linux 与网络](/categories/PostgreSQL%20%E6%BA%90%E7%A0%81%E5%86%85%E6%A0%B8/)」专题线，讲的是**怎么用**
 > （命令、内存工具、网络协议、抓包、内核模块怎么写）。
@@ -34,8 +48,21 @@ Linux 内核是所有「系统级」知识的交汇点：进程怎么被调度�
 请以你手上那棵树的 `git describe` 为准 —— 本文末尾有一张
 「老文章会踩空的地方」对照表。
 
+驱动与 GPU 这两个阶段的文章同样基于 `v7.4.0-rc3`，行号与上面几篇**同源**，
+可以对着同一棵树读。文件与 I/O（L6）、内核工程实践（L7）两站也一样。核对方式是：
+
+```bash
+python3 tools/check-source-citations.py \
+    --source /work/ai/cwork/linux-v7.4-rc3 \
+    --docs docs/source-tracks/linux-kernel --kernel-tree
+```
+
 ## 阶段
 
 - [起步与全景](./L1-getting-started/_index.md)
 - [架构与数据路径](./L2-architecture/_index.md)
 - [进程与内存](./L3-process-memory/_index.md)
+- [驱动模块与设备模型](./L4-driver-modules/_index.md)
+- [GPU 驱动专题](./L5-gpu-driver/_index.md)
+- [文件与 I/O](./L6-file-io/_index.md)
+- [内核工程实践](./L7-engineering-practice/_index.md)

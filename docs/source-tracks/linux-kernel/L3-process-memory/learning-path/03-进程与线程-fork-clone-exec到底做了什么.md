@@ -90,7 +90,7 @@ flowchart TD
 `fork` 的入口是个系统调用定义（`kernel/fork.c:2879`）：
 
 ```c
-// kernel/fork.c:2879
+// kernel/fork.c:2879（节选，省略了 nommu 分支里的注释）
 SYSCALL_DEFINE0(fork)
 {
 #ifdef CONFIG_MMU
@@ -185,7 +185,7 @@ SYSCALL_DEFINE0(fork)
 `dup_task_struct`（`kernel/fork.c:916`）干的事：
 
 ```c
-// kernel/fork.c:916
+// kernel/fork.c:916（节选，省略了错误处理分支）
 static struct task_struct *dup_task_struct(struct task_struct *orig, int node)
 {
 	struct task_struct *tsk;
@@ -223,7 +223,7 @@ static struct task_struct *dup_task_struct(struct task_struct *orig, int node)
 `copy_mm`（`kernel/fork.c:1575`）是 `fork` 里最容易被高估成本的一步：
 
 ```c
-// kernel/fork.c:1598
+// kernel/fork.c:1598（节选，省略了 dup_mm 失败的返回）
 	if (clone_flags & CLONE_VM) {
 		mmget(oldmm);
 		mm = oldmm;
@@ -304,7 +304,7 @@ static int copy_files(u64 clone_flags, struct task_struct *tsk, int no_files)
 `fork` 的最后一步 `copy_thread`（x86 在 `arch/x86/kernel/process.c:170`）决定了**子任务被调度器选中时，从哪开始执行**。
 
 ```c
-// arch/x86/kernel/process.c:170
+// arch/x86/kernel/process.c:170（节选，省略了局部变量的声明）
 int copy_thread(struct task_struct *p, const struct kernel_clone_args *args)
 {
 	/* ... */

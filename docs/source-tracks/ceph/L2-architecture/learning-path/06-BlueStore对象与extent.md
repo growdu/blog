@@ -23,8 +23,8 @@ description: "RADOS 对象在盘上长什么样？按 v22 的真实结构讲清 
 > 3. 空间是怎么被分配出去的？allocator 和 freelist manager 是一回事吗？
 > 4. `ceph osd write` 返回成功的那一刻，数据在哪儿？
 
-本文所有行号基于 `/work/cwork/ceph`（`main` 分支，
-`v22.0.0`）。
+本文所有行号基于 `/work/cwork/ceph`（`v22.0.0` 标签，
+commit `90b50e9b879`，2026-10-28）。
 
 ## 6.1 先纠正四个「结构性错误」
 

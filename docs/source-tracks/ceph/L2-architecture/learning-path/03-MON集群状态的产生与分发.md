@@ -19,8 +19,8 @@ description: "集群状态从哪来、到哪去：MON 怎么用 Paxos 表决、�
 > 2. 3 个 MON 里挂了 1 个，还能不能选出 leader？
 > 3. OSDMap 里的 epoch 是什么？客户端怎么知道自己该用哪一版？
 
-本文所有行号基于 `/work/cwork/ceph`（`main` 分支，
-`v22.0.0`）。
+本文所有行号基于 `/work/cwork/ceph`（`v22.0.0` 标签，
+commit `90b50e9b879`，2026-10-28）。
 
 ## 3.1 先纠正一个直觉
 
@@ -64,7 +64,7 @@ description: "集群状态从哪来、到哪去：MON 怎么用 Paxos 表决、�
 `Monitor::init()`（`src/mon/Monitor.cc:1094`）里最关键的几行：
 
 ```cpp
-// src/mon/Monitor.cc:1120-1141
+// src/mon/Monitor.cc:1116-1135（节选）
   finisher.start();
   timer.init();
   new_tick();
@@ -87,7 +87,7 @@ MON 不是「一个大状态机」，而是**十一个各自独立表决的小�
 它们在 `Monitor` 的构造函数里一次性建好（`src/mon/Monitor.cc:332-343`）：
 
 ```cpp
-// src/mon/Monitor.cc:292-303
+// src/mon/Monitor.cc:289-301
   paxos = std::make_unique<Paxos>(*this, "paxos");
   paxos_service[PAXOS_MDSMAP].reset(new MDSMonitor(*this, *paxos, "mdsmap"));
   paxos_service[PAXOS_MONMAP].reset(new MonmapMonitor(*this, *paxos, "monmap"));
@@ -135,7 +135,7 @@ osdmap/latest      ← 指向最新全量版本
 `OSDMonitor` 把 PaxosService 的两个「全量图」钩子**重写成了空实现**：
 
 ```cpp
-// src/mon/OSDMonitor.h:353-367
+// src/mon/OSDMonitor.h:349-361（节选）
   /**
    * we haven't delegated full version stashing to paxosservice for some time
    * now, making this function useless in current context.
@@ -218,7 +218,7 @@ Monitor::start_election()              src/mon/Monitor.cc:2370
 **胜负的唯一判定点**（`src/mon/ElectionLogic.cc:195-198`）：
 
 ```cpp
-// src/mon/ElectionLogic.cc:71-75
+// src/mon/ElectionLogic.cc:195-198
   if (electing_me &&
       acked_me.size() > (elector->paxos_size() / 2)) {
     // i win
@@ -281,7 +281,7 @@ service 层产生变更（OSDMonitor::prepare_beacon 等）
 `Paxos::begin` 里有两个关键断言（`src/mon/Paxos.cc:621-625`）：
 
 ```cpp
-// src/mon/Paxos.cc:628-632
+// src/mon/Paxos.cc:627-632
   ceph_assert(mon.is_leader());
   ceph_assert(is_updating() || is_updating_previous());
 
@@ -304,7 +304,7 @@ peon 侧收到后走 `Paxos::handle_begin`（`:780`）→ `handle_accept`（`:78
 这是最容易被讲错的一点。看 `src/mon/Paxos.cc:808-818`：
 
 ```cpp
-// src/mon/Paxos.cc:814-824
+// src/mon/Paxos.cc:809-819
   // only commit (and expose committed state) when we get *all* quorum
   // members to accept.  otherwise, they may still be sharing the now
   // stale state.
@@ -360,7 +360,7 @@ Paxos::commit_start()      src/mon/Paxos.cc:520   把 last_committed+1 和 new_v
 MON 会成为瓶颈。所以 Ceph 用了 **lease**：
 
 ```cpp
-// src/mon/Paxos.cc:1522-1536
+// src/mon/Paxos.cc:1522-1536（节选）
 bool Paxos::is_lease_valid()
 {
   return ((mon.get_quorum().size() == 1)
@@ -441,10 +441,10 @@ OSDMap 有两个形态：
 | **累积全量** | `OSDMonitor::osdmap` | `OSDMap` | 到 `osdmap.epoch` 为止的完整状态 |
 | **增量** | `OSDMonitor::pending_inc` | `OSDMap::Incremental` | 从 epoch-1 到 epoch 的差异 |
 
-`OSDMap::Incremental` 定义在 `src/osd/OSDMap.h:405`，它的 epoch 字段注释很直白：
+`OSDMap::Incremental` 定义在 `src/osd/OSDMap.h:311`，它的 epoch 字段注释很直白：
 
 ```cpp
-// src/osd/OSDMap.h:319
+// src/osd/OSDMap.h:319-319
   epoch_t epoch;   // new epoch; we are a diff from epoch-1 to epoch
 ```
 
@@ -491,7 +491,7 @@ flowchart LR
 **没有 `MOSDMapIncremental` 这个类**。全量和增量共用同一个 `MOSDMap`：
 
 ```cpp
-// src/messages/MOSDMap.h:77-86
+// src/messages/MOSDMap.h:25-34（节选）
 class MOSDMap final : public Message {
   ...
 public:
@@ -508,18 +508,18 @@ public:
 
 | 函数 | 位置 | 说明 |
 | --- | --- | --- |
-| `OSDMonitor::build_latest_full(features)` | `src/mon/OSDMonitor.cc:5036` | 构造全量图消息 |
-| `OSDMonitor::build_incremental(from,to,features)` | `src/mon/OSDMonitor.cc:4739` | 构造增量图消息 |
+| `OSDMonitor::build_latest_full(features)` | `src/mon/OSDMonitor.cc:4621` | 构造全量图消息 |
+| `OSDMonitor::build_incremental(from,to,features)` | `src/mon/OSDMonitor.cc:4630` | 构造增量图消息 |
 | `OSDMonitor::send_latest(op, start)` | `src/mon/OSDMonitor.cc:4609` | 统一入口 |
 | `OSDMonitor::send_full(op)` | `src/mon/OSDMonitor.cc:4664` | 发全量 |
-| `OSDMonitor::send_incremental(op, first)` | `src/mon/OSDMonitor.cc:5034` | 发增量（带 proxy 转发） |
+| `OSDMonitor::send_incremental(op, first)` | `src/mon/OSDMonitor.cc:4671` | 发增量（带 proxy 转发） |
 | `OSDMonitor::check_osdmap_subs()` | `src/mon/OSDMonitor.cc:5010` | 推进所有订阅者 |
 | `OSDMonitor::check_osdmap_sub(sub)` | `src/mon/OSDMonitor.cc:5028` | 单个订阅者 |
 
-`build_incremental` 里有个漂亮的降级逻辑（`src/mon/OSDMonitor.cc:4739-4771`）：
+`build_incremental` 里有个漂亮的降级逻辑（`src/mon/OSDMonitor.cc:4630-4662`）：
 
 ```cpp
-// src/mon/OSDMonitor.cc:4837-4869（节选）
+// src/mon/OSDMonitor.cc:4638-4660（节选）
   for (epoch_t e = to; e >= from && e > 0; e--) {
     bufferlist bl;
     int err = get_version(e, features, bl);
@@ -543,7 +543,7 @@ public:
 `check_osdmap_sub` 是推送的核心（`src/mon/OSDMonitor.cc:5028-5043`）：
 
 ```cpp
-// src/mon/OSDMonitor.cc:5028-5043
+// src/mon/OSDMonitor.cc:5028-5042（节选）
 void OSDMonitor::check_osdmap_sub(Subscription *sub)
 {
   if (sub->next <= osdmap.get_epoch()) {
@@ -568,7 +568,7 @@ void OSDMonitor::check_osdmap_sub(Subscription *sub)
 MON 侧 `Monitor::handle_subscribe`（`src/mon/Monitor.cc:5552`）按名字分派：
 
 ```cpp
-// src/mon/Monitor.cc:5579-5584 & 5629-5643
+// src/mon/Monitor.cc:5578-5641（节选）
     } else if (p->first == "osdmap") {
       if (!s->is_capable("osd", MON_CAP_R)) {
         // 权限不够就丢掉
@@ -588,15 +588,15 @@ MON 侧 `Monitor::handle_subscribe`（`src/mon/Monitor.cc:5552`）按名字分�
 客户端侧（`src/osdc/Objecter.cc`）：
 
 ```text
-Objecter::_ms_dispatch → case CEPH_MSG_OSD_MAP   src/osdc/Objecter.cc:1190-1194
+Objecter::_ms_dispatch → case CEPH_MSG_OSD_MAP   src/osdc/Objecter.cc:1188-1191
   └─ Objecter::handle_osd_map(MOSDMap *m)          src/osdc/Objecter.cc:1328
-Objecter::_maybe_request_map()                    src/osdc/Objecter.cc:1328
+Objecter::_maybe_request_map()                    src/osdc/Objecter.cc:2199
 ```
 
 **没有 `_request_osd_map` 这个函数** —— 现在是订阅制：
 
 ```cpp
-// src/osdc/Objecter.cc:2215-2234（节选）
+// src/osdc/Objecter.cc:2199-2218（节选）
 void Objecter::_maybe_request_map()
 {
   ...
@@ -605,10 +605,10 @@ void Objecter::_maybe_request_map()
   }
 ```
 
-收到增量就直接 apply，缺 epoch 就退订重拉（`src/osdc/Objecter.cc:1461-2197`）：
+收到增量就直接 apply，缺 epoch 就退订重拉（`src/osdc/Objecter.cc:1365-1462`，重拉走 `_maybe_request_map()`，`src/osdc/Objecter.cc:2199-2218`）：
 
 ```cpp
-// src/osdc/Objecter.cc:1363-1404（节选）
+// src/osdc/Objecter.cc:1365-1462（节选）
     for (epoch_t e = osdmap->get_epoch() + 1; e <= m->get_last(); ) {
       if (m->incremental_maps.count(e)) {
         if (osdmap->get_epoch() == e-1) {
@@ -676,7 +676,7 @@ MON 只留一份摘要（供 `ceph status` / `ceph df` 快速回答），
 `src/mon/MonMap.h:99` 的 `class MonMap`：
 
 ```cpp
-// src/mon/MonMap.h:89-105（节选）
+// src/mon/MonMap.h:99-155（节选）
   epoch_t epoch;
   epoch_t auth_epoch;
   uuid_d fsid;
@@ -704,7 +704,7 @@ MON 内存里那个 monmap 对象是 `Monitor::monmap`（构造函数参数，
 `Monitor::send_latest_monmap`（`src/mon/Monitor.cc:5755`）：
 
 ```cpp
-// src/mon/Monitor.cc:5755-5767
+// src/mon/Monitor.cc:5755-5760
 void Monitor::send_latest_monmap(Connection *con)
 {
   bufferlist bl;

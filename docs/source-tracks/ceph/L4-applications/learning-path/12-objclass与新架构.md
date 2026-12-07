@@ -31,8 +31,8 @@ description: "对象类框架怎么给一个对象加上行为？本章拆开 cl
 > 7. `cls_cas` 到底解决什么问题？为什么它需要「读多个对象再一起决定」的能力？
 > 8. v22 里 `msgr2`、`crimson`、`kv`、`blk`、`neorados` 各自在替换哪一块老代码？
 
-本文所有行号基于 `/work/cwork/ceph`（`main` 分支，
-`v22.0.0`）。
+本文所有行号基于 `/work/cwork/ceph`（`v22.0.0` 标签，
+commit `90b50e9b879`，2026-10-28）。
 
 ## 12.1 先看全景
 
@@ -95,7 +95,7 @@ Ceph 约定：类名叫 `cas`，磁盘上的文件就叫 `libcls_cas.so`。这�
 #define CLS_PREFIX "libcls_"
 ```
 
-拼路径的代码在 `src/osd/ClassHandler.cc:146-139`：
+拼路径的代码在 `src/osd/ClassHandler.cc:146-148`：
 
 ```cpp
     snprintf(fname, sizeof(fname), "%s/" CLS_PREFIX "%s" CLS_SUFFIX,
@@ -320,7 +320,7 @@ CEPH_CLS_API void __cls_init()
 
 ### 12.3.2 `CLS_INIT` 里发生了什么
 
-以 `cls_hello` 为例（`src/cls/hello/cls_hello.cc:317-364`）：
+以 `cls_hello` 为例（`src/cls/hello/cls_hello.cc:313-360`）：
 
 ```cpp
 CLS_INIT(hello)
@@ -430,7 +430,7 @@ constexpr int CLS_METHOD_PROMOTE = 0x8; /// method cannot be proxied to base tie
 | `WR` | 方法会改对象 | 运行时 `-EIO` |
 | `PROMOTE` | 方法不允许被代理到冷存储层 | 不能被 tiering 代理 |
 
-运行时检查在 `src/osd/PrimaryLogPG.cc:6407-6196`：
+运行时检查在 `src/osd/PrimaryLogPG.cc:6407-6416`：
 
 ```cpp
 	if (ctx->num_read > prev_rd && !(flags & CLS_METHOD_RD)) {
@@ -449,7 +449,7 @@ constexpr int CLS_METHOD_PROMOTE = 0x8; /// method cannot be proxied to base tie
 胶水函数每做一次读或写就往这两个计数器上加一。
 **标志和实际行为不一致，事务会被打掉**，方法返回 `-EIO`。
 
-`cls_hello` 里专门放了两个反例来演示（`src/cls/hello/cls_hello.cc:317-330`）：
+`cls_hello` 里专门放了两个反例来演示（`src/cls/hello/cls_hello.cc:263-276`）：
 
 ```cpp
 static int bad_reader(cls_method_context_t hctx, bufferlist *in, bufferlist *out)
@@ -485,10 +485,10 @@ constexpr auto turn_it_to_11 = ClsMethod<RdWrPromoteTag, ClassId>("turn_it_to_11
 }
 ```
 
-（`src/cls/hello/cls_hello_ops.h:28-42`）
+（`src/cls/hello/cls_hello_ops.h:22-31`）
 
 `ClsMethod<Tag, ClassDef>` 的定义在
-`src/include/rados/cls_traits.hpp:24-31`：
+`src/include/rados/cls_traits.hpp:19-26`：
 
 ```cpp
 template <typename Tag, typename ClassDef>
@@ -504,7 +504,7 @@ struct ClsMethod {
 Tag 的类型（`RdTag` / `WrTag` / `RdWrTag` / `WrPromoteTag` …）
 决定了 flag 的取值，`ClassDef::name` 决定类名。
 
-这个设计的直接收益在客户端侧。`src/include/rados/librados.hpp:364-133`：
+这个设计的直接收益在客户端侧。`src/include/rados/librados.hpp:364-369`：
 
 ```cpp
     template <typename Tag, typename ClassID, typename... Args>
@@ -747,14 +747,14 @@ replication 层会按写操作对待它——数据要同步到副本，回 ACK 
 	osd_op.outdata.claim_append(outdata);
 ```
 
-（`src/osd/PrimaryLogPG.cc:6420-6189`）
+（`src/osd/PrimaryLogPG.cc:6418-6420`）
 
-然后是那段返回值检查（`src/osd/PrimaryLogPG.cc:6420-6196`，前面引过）。
+然后是那段返回值检查（`src/osd/PrimaryLogPG.cc:6407-6416`，前面引过）。
 
 ### 12.4.4 写方法的返回码规矩
 
 这一段规矩在 `cls_hello` 的注释里写得最清楚
-（`src/cls/hello/cls_hello.cc:317-330`）：
+（`src/cls/hello/cls_hello.cc:130-143`）：
 
 ```cpp
   // For write operations, there are two possible outcomes:
@@ -1125,10 +1125,10 @@ template for implementing new methods"）。它只有两个文件：
 | `bad_writer` | RD | 反例：声明读，实际写 |
 
 （flag 列来自 `src/cls/hello/cls_hello_ops.h:22-30`，
-注册代码在 `src/cls/hello/cls_hello.cc:347-52`。）
+注册代码在 `src/cls/hello/cls_hello.cc:343-356`。）
 
 `writes_dont_return_data` 是 `write_return_data` 的**旧名字**，
-注册在 `src/cls/hello/cls_hello.cc:147`：
+注册在 `src/cls/hello/cls_hello.cc:346-347`：
 
 ```cpp
   // legacy alias for this method for pre-octopus clients
@@ -1726,7 +1726,7 @@ namespace neorados::cls {
 `op.exec(::cls::version::method::set, in)` 里的 `method::set`
 就是一个 `ClsMethod<Tag, ClassId>` 常量。
 
-通用调用模板在 `src/neorados/cls/common.h:115-85`，
+通用调用模板在 `src/neorados/cls/common.h:115-129`，
 它把「异步执行 + 解码 + 交给回调」这件事封成一个协程：
 
 ```cpp

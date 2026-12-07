@@ -27,8 +27,8 @@ description: "omap、快照、xattr、watch/notify 分别由谁实现、落在�
 > 6. watch 重启 OSD 之后还在吗？哪部分在，哪部分不在？
 > 7. 这四种语义，分别是谁实现的？
 
-本文所有行号基于 `/work/cwork/ceph`（`main` 分支，
-`v22.0.0`）。
+本文所有行号基于 `/work/cwork/ceph`（`v22.0.0` 标签，
+commit `90b50e9b879`，2026-10-28）。
 
 ## 8.1 一个 RADOS 对象有四个部分
 
@@ -353,7 +353,7 @@ value 大小则完全不限制（`osd_max_attr_size = 0` 时跳过检查，
 ### 8.3.1 key 的构造
 
 omap 的每一条 entry 都是一条**独立的 RocksDB key**。key 的构造在
-`src/os/bluestore/BlueStore_objects.cc:1276-35`：
+`src/os/bluestore/BlueStore_objects.cc:1276-1292`：
 
 ```cpp
 void bluestore::Onode::calc_omap_key(uint8_t flags,
