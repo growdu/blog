@@ -832,16 +832,24 @@ def block_kind(doc: Doc, line: int) -> str:
 
 # --- 系列衔接：把读者送到下一篇 -------------------------------------------
 #
-# 「下一篇」是哪一篇，不能猜。真相源有两个，分层用：
+# 「下一篇」是哪一篇，不能猜。真相源有三个，分层用：
 #
-# 1. **阶段目录页的章节表**（``_index.md``）：redis / nginx / dpdk / ceph /
-#    pgvector / llm-dev 这些赛道逐篇列出了文章，链接在页面里出现的先后
-#    就是读者应该读的先后。
-# 2. **同目录里的序号前缀**：``01-`` / ``02-`` … 逐篇编号的目录
+# 1. **赛道顶层索引页的章节表**（``docs/source-tracks/<赛道>/_index.md``）：
+#    nginx 的「主线章节」表、redis / dpdk / pgvector / llm-dev 的「本系列
+#    文章」、ceph 的「已写章节」——都是**跨阶段**的一条完整主线，链接出现的
+#    先后就是读者应该读的先后。
+# 2. **阶段目录页的章节表**（阶段目录下的 ``_index.md``）：阶段内逐篇列出
+#    文章的场合用它。
+# 3. **同目录里的序号前缀**：``01-`` / ``02-`` … 逐篇编号的目录
 #    （postgresql 的 ``learning-path/``、linux-kernel 等），文件名里的序号
 #    就是顺序。
 #
-# 两个都判不出来 → 这篇文章没有「下一篇」，不报信号。宁可漏报，不猜。
+# 三个都判不出来 → 这篇文章没有「下一篇」，不报信号。宁可漏报，不猜。
+#
+# **目录页不是文章**：``_index.md`` 是目录，不是读的一篇。早期版本把索引页
+# 页尾的「← 回到 X 源码内核」也算进序列，于是每个赛道的**阶段末篇**都把
+# 目录页当成了「下一篇」（实测全树 17 篇：nginx 8、redis 8、pgvector 1）。
+# 现在只收真正的文章，目录页一律不算。
 
 #: 结尾把读者送走的自然语言说法。
 GUIDE_WORDS = ("下一篇", "下一章", "下一节", "接下来看", "接下来讲",
@@ -860,6 +868,9 @@ NUM_PREFIX_RE = re.compile(r"^(\d+)[-_]")
 #: 阶段目录页的链接表按文件缓存——同一阶段的几十篇文章读的是同一张表。
 _INDEX_CACHE: dict = {}
 
+#: 列表项（``- `` / ``* `` / ``1. ``）的表格行与列表项。
+_LIST_ITEM_RE = re.compile(r"^([-*+]|\d+\.)\s")
+
 
 def _stage_index(doc: Doc) -> Path | None:
     """文章所在阶段的目录页——向上找第一个带 ``_index.md`` 的目录。"""
@@ -877,18 +888,49 @@ def _stage_index(doc: Doc) -> Path | None:
     return None
 
 
-def _linked_articles(index_path: Path) -> list[Path]:
-    """阶段目录页里逐篇列出的文章，按链接出现的先后。"""
-    cached = _INDEX_CACHE.get(index_path)
+def _track_root(doc: Doc) -> Path | None:
+    """文章所在赛道的根目录（``docs/source-tracks/<赛道>/``）。
+
+    赛道的顶层索引页列着**跨阶段**的一条完整主线——只有它能回答
+    「这一阶段的最后一篇，下一篇是哪篇」。
+    """
+    root = doc.docs_root.resolve()
+    try:
+        rel = doc.path.resolve().relative_to(root)
+    except ValueError:
+        return None
+    parts = rel.parts
+    if len(parts) < 2 or parts[0] != "source-tracks":
+        return None
+    return (root / parts[0] / parts[1]).resolve()
+
+
+def _chapter_links(index_path: Path, scope: Path) -> list[Path]:
+    """索引页里逐篇列出的**文章**，按链接出现的先后。
+
+    只收「表格行」与「列表项」里的链接：索引页正文里散落的链接
+    （比如「下一阶段」那段里提一句别的篇目）不是章节表的一部分。
+    目录页（``_index.md``）一律不算——它是目录，不是读的一篇。
+    """
+    cached = _INDEX_CACHE.get((index_path, scope))
     if cached is not None:
         return cached
     out: list[Path] = []
-    text = index_path.read_text(encoding="utf-8", errors="replace")
-    for m in SEQ_LINK_RE.finditer(text):
-        target = (index_path.parent / unquote(m.group(1))).resolve()
-        if target.is_file() and target.suffix == ".md" and target not in out:
-            out.append(target)
-    _INDEX_CACHE[index_path] = out
+    if index_path.is_file():
+        text = index_path.read_text(encoding="utf-8", errors="replace")
+        for line in text.split("\n"):
+            stripped = line.strip()
+            if stripped.startswith(">") or stripped.startswith("<!--"):
+                continue
+            if not (stripped.startswith("|") or _LIST_ITEM_RE.match(stripped)):
+                continue
+            for m in SEQ_LINK_RE.finditer(stripped):
+                target = (index_path.parent / unquote(m.group(1))).resolve()
+                if (target.suffix == ".md" and target.is_file()
+                        and target.name != "_index.md"
+                        and scope in target.parents and target not in out):
+                    out.append(target)
+    _INDEX_CACHE[(index_path, scope)] = out
     return out
 
 
@@ -909,15 +951,32 @@ def _numbered_siblings(path: Path) -> list[Path]:
 
 
 def natural_successor(doc: Doc) -> Path | None:
-    """这篇文章的「下一篇」——判不出来就返回 None（不猜）。"""
+    """这篇文章的「下一篇」——判不出来就返回 None（不猜）。
+
+    真相源分三层，从能定整条主线的往下退：
+
+    1. **赛道顶层索引页的章节表**——跨阶段的一条完整主线。
+    2. **阶段目录页的章节表**——阶段内的顺序。
+    3. **同目录里的序号前缀**——``01-`` / ``02-`` 逐篇编号的目录。
+    """
     target = doc.path.resolve()
-    index = _stage_index(doc)
-    if index is not None:
-        sequence = _linked_articles(index)
+
+    track = _track_root(doc)
+    if track is not None:
+        sequence = _chapter_links(track / "_index.md", track)
         if target in sequence:
             i = sequence.index(target)
             if i + 1 < len(sequence):
                 return sequence[i + 1]
+
+    index = _stage_index(doc)
+    if index is not None:
+        sequence = _chapter_links(index, index.parent.resolve())
+        if target in sequence:
+            i = sequence.index(target)
+            if i + 1 < len(sequence):
+                return sequence[i + 1]
+
     sequence = _numbered_siblings(doc.path)
     if target in sequence:
         i = sequence.index(target)

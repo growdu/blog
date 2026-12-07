@@ -906,6 +906,128 @@ def test_seq_ignores_an_article_without_a_successor(tmp_path):
     assert "SEQ-01" not in rules and "SEQ-02" not in rules, f"没有后继却报了：{rules}"
 
 
+def test_seq_does_not_treat_a_directory_page_as_the_next_article(tmp_path):
+    """回归：目录页（``_index.md``）不是「下一篇」。
+
+    赛道顶层索引页的「## 阶段」小节是一串**列表项**，每一项链的是
+    阶段目录页（``_index.md``）。早期版本把这类链接也收进章节序列，
+    于是**每个赛道的阶段末篇**都把目录页认成了「下一篇」——实测全树
+    17 篇（nginx 8、redis 8、pgvector 1）。读者点进去看到的是目录，
+    不是下一篇文章。
+
+    这条用例断言章节序列里**没有目录页**：它们排在真文章前面，
+    一旦混进来，后面每一篇的后继都会错位。
+    """
+    module, docs, paths = make_track(
+        tmp_path,
+        {"L1": {"01-a.md": "# 甲\n\n正文。\n\n## 小结\n\n到这里结束。\n"},
+         "L2": {"02-b.md": "# 乙\n\n正文。\n"}},
+        "# 阶段\n\n- [L1](./L1/_index.md)\n- [L2](./L2/_index.md)\n\n"
+        "## 主线章节\n\n| # | 章节 |\n| --- | --- |\n"
+        "| 01 | [甲](./L1/01-a.md) |\n| 02 | [乙](./L2/02-b.md) |\n")
+    track = docs / "source-tracks" / "demo"
+    sequence = module._chapter_links(track / "_index.md", track.resolve())
+    names = [p.name for p in sequence]
+    assert names == ["01-a.md", "02-b.md"], (
+        f"章节序列里混进了目录页：{names}")
+
+    doc = module.load_doc(paths["L1/01-a.md"], docs_root=docs)
+    successor = module.natural_successor(doc)
+    assert successor is not None and successor.name == "02-b.md", (
+        f"后继认错了：{successor}")
+
+
+def make_track(tmp_path: Path, stages: dict, track_index_body: str | None):
+    """搭一棵跨阶段的临时赛道树。
+
+    ``stages`` 是 {阶段目录名: {文章文件名: 正文}}；
+    ``track_index_body`` 是赛道顶层索引页的正文（``None`` 表示没有）。
+    """
+    module = load_tool()
+    docs = tmp_path / "docs"
+    track = docs / "source-tracks" / "demo"
+    track.mkdir(parents=True)
+    paths = {}
+    for stage_name, articles in stages.items():
+        stage = track / stage_name
+        stage.mkdir(parents=True)
+        for name, body in articles.items():
+            p = stage / name
+            p.write_text(body, encoding="utf-8")
+            paths[f"{stage_name}/{name}"] = p
+        (stage / "_index.md").write_text(
+            "# 阶段\n\n" + "".join(f"- [{n}](./{n})\n" for n in articles),
+            encoding="utf-8")
+    if track_index_body is not None:
+        (track / "_index.md").write_text(track_index_body, encoding="utf-8")
+    return module, docs, paths
+
+
+def test_seq_crosses_stage_boundaries(tmp_path):
+    """单元：阶段末篇的「下一篇」在**下一阶段**——跨阶段接力。
+
+    nginx 16 篇里 8 篇是阶段末篇（02、04、06 …）。只认同阶段目录页的话，
+    它们全都没有后继，于是「说了要送走却没给链接」这类真问题一个都查不出来。
+    赛道顶层索引页的章节表列的是**整条主线**，它是跨阶段的真相源。
+    """
+    module, docs, paths = make_track(
+        tmp_path,
+        {"L1": {"01-a.md": "# 甲\n\n正文。\n\n## 小结\n\n到这里结束。\n"},
+         "L2": {"02-b.md": "# 乙\n\n正文。\n"}},
+        "# 主线章节\n\n| # | 章节 |\n| --- | --- |\n"
+        "| 01 | [甲](./L1/01-a.md) |\n| 02 | [乙](./L2/02-b.md) |\n")
+    doc = module.load_doc(paths["L1/01-a.md"], docs_root=docs)
+    successor = module.natural_successor(doc)
+    assert successor is not None, "跨阶段的后继没认出来"
+    assert successor.name == "02-b.md", f"跨阶段后继认错了：{successor.name}"
+
+
+def test_seq_prefers_the_track_chapter_table_over_the_stage_one(tmp_path):
+    """单元：赛道顶层章节表优先于阶段目录页。
+
+    两张表都在的时候，顶层那张说的是**整条主线**——阶段表只看得到本阶段。
+    顶层表把顺序说清楚了，就以它为准。
+    """
+    module, docs, paths = make_track(
+        tmp_path,
+        {"L1": {"01-a.md": "# 甲\n\n正文。\n\n## 小结\n\n到这里结束。\n"},
+         "L2": {"02-b.md": "# 乙\n\n正文。\n"}},
+        "# 主线章节\n\n| # | 章节 |\n| --- | --- |\n"
+        "| 01 | [甲](./L1/01-a.md) |\n| 02 | [乙](./L2/02-b.md) |\n")
+    doc = module.load_doc(paths["L1/01-a.md"], docs_root=docs)
+    assert module.natural_successor(doc).name == "02-b.md"
+
+    # 把顶层表去掉，阶段表仍然能认出阶段内的后继
+    (docs / "source-tracks" / "demo" / "_index.md").unlink()
+    module2, docs2, paths2 = make_track(
+        tmp_path / "second",
+        {"L1": {"01-a.md": "# 甲\n\n正文。\n\n## 小结\n\n到这里结束。\n"},
+         "L2": {"02-b.md": "# 乙\n\n正文。\n"}},
+        None)
+    doc2 = module2.load_doc(paths2["L1/01-a.md"], docs_root=docs2)
+    assert module2.natural_successor(doc2) is None, (
+        "阶段末篇在没有顶层表时不该有后继")
+
+
+def test_seq_ignores_links_in_prose(tmp_path):
+    """单元：正文里散落的链接不算章节表的一部分。
+
+    索引页的「下一阶段」那段会提一句别的篇目（ceph、pgvector 都有），
+    那是叙述，不是「按这个顺序读」的声明。只收表格行与列表项里的链接。
+    """
+    module, docs, paths = make_track(
+        tmp_path,
+        {"L1": {"01-a.md": "# 甲\n\n正文。\n\n## 小结\n\n到这里结束。\n"},
+         "L2": {"02-b.md": "# 乙\n\n正文。\n"}},
+        "# 主线章节\n\n| # | 章节 |\n| --- | --- |\n"
+        "| 01 | [甲](./L1/01-a.md) |\n\n"
+        "## 下一阶段\n\nL2 会讲 [乙](./L2/02-b.md) 里的东西。\n")
+    doc = module.load_doc(paths["L1/01-a.md"], docs_root=docs)
+    successor = module.natural_successor(doc)
+    assert successor is None, (
+        f"正文里散落的链接被当成了章节表：{successor}")
+
+
 def test_aif_06_counts_bold_that_spans_lines(tmp_path):
     """回归：跨行的粗体要计入密度。
 
