@@ -94,6 +94,9 @@ class Doc:
     blocks: list[Block]
     signals: list[Signal] = field(default_factory=list)
     depth: dict = field(default_factory=dict)
+    #: ``docs/`` 的根。判断「下一篇」时用它给向上查找划边界——
+    #: 否则临时目录里的文件会一路往上找到文件系统根。
+    docs_root: Path = DOCS_ROOT
 
     @property
     def rel_path(self) -> str:
@@ -256,6 +259,37 @@ def rule_aif_05(doc: Doc) -> list[Signal]:
 
 
 RULES.extend([rule_aif_01, rule_aif_02, rule_aif_03, rule_aif_04, rule_aif_05])
+
+
+#: 一段里几处加粗算「加粗过密」。
+#:
+#: 实测（2026-12-07，全树 535 篇工作面）：已审的 18 篇里 1 篇过线（5.6%），
+#: 未审的 517 篇里 158 篇过线（30.6%）。这是少数能把「审过的」和「没审的」
+#: 区分开的统计特征——LLM 生成的文本习惯在每段里挑一个词加粗，人写的技术文
+#: 章不会。
+BOLD_PER_PARAGRAPH = 1.5
+
+#: 加粗跨行的情况很少见，跨行的粗体不计数（宁可漏报，不要把代码块里的
+#: ``**`` 当成正文加粗）。
+BOLD_RE = re.compile(r"\*\*[^*\n]+\*\*")
+
+
+def rule_aif_06(doc: Doc) -> list[Signal]:
+    """每段都挑一个词加粗 —— LLM 输出的典型节奏。
+
+    这条只报密度，不报哪一句加粗不对：加粗本身是排版手段，
+    「该加粗的地方没加」要人看上下文。
+    """
+    bold = sum(len(BOLD_RE.findall(b.text)) for b in doc.blocks if b.kind != CODE)
+    paras = len(doc.paragraphs())
+    if paras == 0:
+        return []
+    density = bold / paras
+    if density < BOLD_PER_PARAGRAPH:
+        return []
+    return [Signal("AIF-06", "warn", 1, "",
+                   f"{bold} 处加粗 / {paras} 段 = {density:.2f} 处每段"
+                   f"（阈值 {BOLD_PER_PARAGRAPH}）")]
 
 
 # --- 技术深度五要素 ---------------------------------------------------------
@@ -792,9 +826,174 @@ def block_kind(doc: Doc, line: int) -> str:
     return ""
 
 
+# --- 系列衔接：把读者送到下一篇 -------------------------------------------
+#
+# 「下一篇」是哪一篇，不能猜。真相源有两个，分层用：
+#
+# 1. **阶段目录页的章节表**（``_index.md``）：redis / nginx / dpdk / ceph /
+#    pgvector / llm-dev 这些赛道逐篇列出了文章，链接在页面里出现的先后
+#    就是读者应该读的先后。
+# 2. **同目录里的序号前缀**：``01-`` / ``02-`` … 逐篇编号的目录
+#    （postgresql 的 ``learning-path/``、linux-kernel 等），文件名里的序号
+#    就是顺序。
+#
+# 两个都判不出来 → 这篇文章没有「下一篇」，不报信号。宁可漏报，不猜。
+
+#: 结尾把读者送走的自然语言说法。
+GUIDE_WORDS = ("下一篇", "下一章", "下一节", "接下来看", "接下来讲",
+               "后面看", "后面讲", "接着看", "接着讲", "往下看",
+               "就顺下来了", "顺下来了", "转下一站")
+
+#: 结尾的观察窗口（行）。够装下「最后一段 + 收尾产物」。
+TAIL_LINES = 60
+
+#: 只匹配 markdown 链接（不含图片），只取链接目标。
+#: 与上面的 ``MD_LINK_RE`` 分开：那个带两个捕获组（图片标记 + 目标），
+#: 用来做「相对链接可达性」；这里要的是「目标是什么」，且不要图片。
+SEQ_LINK_RE = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)")
+NUM_PREFIX_RE = re.compile(r"^(\d+)[-_]")
+
+#: 阶段目录页的链接表按文件缓存——同一阶段的几十篇文章读的是同一张表。
+_INDEX_CACHE: dict = {}
+
+
+def _stage_index(doc: Doc) -> Path | None:
+    """文章所在阶段的目录页——向上找第一个带 ``_index.md`` 的目录。"""
+    root = doc.docs_root.resolve()
+    try:
+        doc.path.resolve().relative_to(root)
+    except ValueError:
+        return None
+    for parent in doc.path.resolve().parents:
+        candidate = parent / "_index.md"
+        if candidate.is_file():
+            return candidate
+        if parent == root:
+            break
+    return None
+
+
+def _linked_articles(index_path: Path) -> list[Path]:
+    """阶段目录页里逐篇列出的文章，按链接出现的先后。"""
+    cached = _INDEX_CACHE.get(index_path)
+    if cached is not None:
+        return cached
+    out: list[Path] = []
+    text = index_path.read_text(encoding="utf-8", errors="replace")
+    for m in SEQ_LINK_RE.finditer(text):
+        target = (index_path.parent / unquote(m.group(1))).resolve()
+        if target.is_file() and target.suffix == ".md" and target not in out:
+            out.append(target)
+    _INDEX_CACHE[index_path] = out
+    return out
+
+
+def _numbered_siblings(path: Path) -> list[Path]:
+    """同目录里 ``NN-`` 前缀的文章，按序号排序。"""
+    out: list[tuple[int, Path]] = []
+    try:
+        entries = list(path.parent.iterdir())
+    except OSError:
+        return []
+    for entry in entries:
+        if not entry.is_file() or entry.suffix != ".md":
+            continue
+        m = NUM_PREFIX_RE.match(entry.name)
+        if m:
+            out.append((int(m.group(1)), entry.resolve()))
+    return [p for _, p in sorted(out)]
+
+
+def natural_successor(doc: Doc) -> Path | None:
+    """这篇文章的「下一篇」——判不出来就返回 None（不猜）。"""
+    target = doc.path.resolve()
+    index = _stage_index(doc)
+    if index is not None:
+        sequence = _linked_articles(index)
+        if target in sequence:
+            i = sequence.index(target)
+            if i + 1 < len(sequence):
+                return sequence[i + 1]
+    sequence = _numbered_siblings(doc.path)
+    if target in sequence:
+        i = sequence.index(target)
+        if i + 1 < len(sequence):
+            return sequence[i + 1]
+    return None
+
+
+def _tail_lines(doc: Doc) -> list[tuple[int, str]]:
+    """结尾窗口，带行号。"""
+    start = max(0, len(doc.lines) - TAIL_LINES)
+    return [(i + 1, doc.lines[i]) for i in range(start, len(doc.lines))]
+
+
+def _tail_guide(doc: Doc) -> tuple[int, str] | None:
+    """结尾窗口里把读者送走的说法（行号 + 原句）。"""
+    for line_no, line in _tail_lines(doc):
+        for word in GUIDE_WORDS:
+            if word in line:
+                return line_no, line.strip()
+    return None
+
+
+def _tail_links_to(doc: Doc, target: Path) -> bool:
+    """结尾窗口里有没有链接指向 ``target``。"""
+    base = doc.path.parent
+    for _, line in _tail_lines(doc):
+        for m in SEQ_LINK_RE.finditer(line):
+            link = m.group(1).split("#")[0]
+            if not link:
+                continue
+            if (base / unquote(link)).resolve() == target:
+                return True
+    return False
+
+
+def rule_seq_01(doc: Doc) -> list[Signal]:
+    """结尾把读者送走了，却没给链接——意图有、落地缺。
+
+    实测（2026-12-07）：全树 535 篇里 20 篇是这个形态，全部集中在最近
+    产出的 ``learning-path`` 系列（nginx 11、pgvector 3、ceph 3、redis 2、
+    dpdk 1）。它们用自然语言说了「下一篇看 X」，但没给链接——读者得自己
+    回去翻目录页。
+    """
+    successor = natural_successor(doc)
+    if successor is None:
+        return []
+    guide = _tail_guide(doc)
+    if guide is None:
+        return []
+    if _tail_links_to(doc, successor):
+        return []
+    line_no, text = guide
+    return [Signal("SEQ-01", "warn", line_no, doc.excerpt(line_no),
+                   f"结尾说了「{text[:40]}」，但没有链到它的下一篇"
+                   f"（{successor.name}）——读者得自己回去翻目录")]
+
+
+def rule_seq_02(doc: Doc) -> list[Signal]:
+    """有下一篇，结尾既没说也没链——读者读完不知道该往哪走。
+
+    这是存量债：全树 277 篇有自然后继，其中 243 篇落在这个形态。
+    报成 info，不进进度表的「信号」列——它是「还没做」的清单，
+    不是「这里有问题」。
+    """
+    successor = natural_successor(doc)
+    if successor is None:
+        return []
+    if _tail_guide(doc) is not None:
+        return []
+    if _tail_links_to(doc, successor):
+        return []
+    return [Signal("SEQ-02", "info", 1, "",
+                   f"有下一篇（{successor.name}），但结尾既没引出也没链接")]
+
+
 RULES.extend([rule_str_01, rule_str_02, rule_str_03, rule_str_04,
               rule_str_05, rule_met_01, rule_met_02,
-              rule_fig_01, rule_fig_02])
+              rule_fig_01, rule_fig_02,
+              rule_aif_06, rule_seq_01, rule_seq_02])
 
 
 def derive_identity(path: Path, docs_root: Path = DOCS_ROOT) -> tuple[str, str]:
@@ -942,18 +1141,18 @@ def collect_files(paths: list[str]) -> list[Path]:
     return unique
 
 
-def load_doc(path: Path) -> Doc:
+def load_doc(path: Path, docs_root: Path = DOCS_ROOT) -> Doc:
     raw = path.read_text(encoding="utf-8", errors="replace")
     lines = raw.split("\n")
     blocks = parse_blocks(lines)
-    pillar, slug = derive_identity(path)
+    pillar, slug = derive_identity(path, docs_root)
     title = ""
     for block in blocks:
         if block.kind == HEADING:
             title = block.text
             break
     return Doc(path=path, pillar=pillar, slug=slug, title=title,
-               text=raw, lines=lines, blocks=blocks)
+               text=raw, lines=lines, blocks=blocks, docs_root=docs_root)
 
 
 def check_doc(doc: Doc) -> Doc:

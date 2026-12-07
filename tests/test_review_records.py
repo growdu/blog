@@ -1090,3 +1090,42 @@ def test_problem_categories_include_guidance():
     """
     readme = (REVIEW_ROOT / "README.md").read_text(encoding="utf-8")
     assert "引导" in readme, "README 的问题类别表里少了「引导」"
+
+
+def test_readme_aif_06_threshold_matches_the_checker():
+    """单元：README 写的加粗密度阈值必须等于检查器里的常量。
+
+    阈值是实测标定出来的，不是拍的。README 是人照着看的，检查器是机器
+    照着判的——两边各说一套，同一篇文章就有两套结论。
+    """
+    module = load_checker()
+    readme = (REVIEW_ROOT / "README.md").read_text(encoding="utf-8")
+    stated = None
+    for line in readme.split("\n"):
+        stripped = line.strip()
+        if not stripped.startswith("| `AIF-06`"):
+            continue
+        cells = [c.strip() for c in stripped.strip("|").split("|")]
+        match = re.search(r"超过\s*([\d.]+)", cells[2])
+        assert match, f"阈值列没写清数字：{stripped}"
+        stated = float(match.group(1))
+        break
+    assert stated is not None, "README 的阈值表里没有 AIF-06 那一行"
+    assert stated == module.BOLD_PER_PARAGRAPH, (
+        f"BOLD_PER_PARAGRAPH 漂移了：README 写 {stated}，"
+        f"检查器是 {module.BOLD_PER_PARAGRAPH}")
+
+
+def test_readme_states_the_tail_window():
+    """单元：README 得写明「结尾窗口」是多少行。
+
+    窗口宽度是作者判断「我的引出语算不算在结尾」时的依据。
+    规范里不写，人就只能猜检查器到底看多远。
+    """
+    module = load_checker()
+    readme = (REVIEW_ROOT / "README.md").read_text(encoding="utf-8")
+    match = re.search(r"结尾最后\s*(\d+)\s*行", readme)
+    assert match, "README 没写明「结尾窗口」是多少行"
+    assert int(match.group(1)) == module.TAIL_LINES, (
+        f"TAIL_LINES 漂移了：README 写 {match.group(1)}，"
+        f"检查器是 {module.TAIL_LINES}")

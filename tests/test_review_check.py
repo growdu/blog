@@ -725,3 +725,182 @@ def test_the_text_report_shows_the_total_figure_count(tmp_path):
     module.REPO_ROOT = tmp_path
     rendered = module.render_text([doc])
     assert "图 2（mermaid 1 + 图片 1）" in rendered
+
+
+# --- AIF-06：加粗密度 ----------------------------------------------------
+
+
+def test_aif_06_flags_bold_saturation(tmp_path):
+    """单元：每段都挑一个词加粗，要报出来。
+
+    这是少数能把「审过的」和「没审的」区分开的统计特征：实测全树
+    789 篇里，已审的 18 篇一篇都没过线，未审的有 18.2% 过线。
+    """
+    module = load_tool()
+    text = "# 标题\n\n" + "".join(
+        f"这是第 {i} 段，里面有**一个加粗的词**和**另一个加粗的词**，"
+        f"用来把段落撑起来。\n\n"
+        for i in range(8))
+    path = tmp_path / "index.md"
+    path.write_text(text, encoding="utf-8")
+    doc = module.load_doc(path)
+    rules = {s.rule for s in module.check_doc(doc).signals}
+    assert "AIF-06" in rules, f"加粗过密没报出来：{rules}"
+
+
+def test_aif_06_accepts_ordinary_bolding(tmp_path):
+    """单元：偶尔加粗一次不算加粗过密。"""
+    module = load_tool()
+    text = ("# 标题\n\n开头提一句**要点**，后面是正常的技术说明文字，"
+            "一段只讲一件事，说清楚就够，不需要每个段落都强调一次。\n\n"
+            "第二段继续说机制，不加粗。\n\n第三段也不加粗。\n\n"
+            "第四段还是不加粗。\n\n第五段收尾，不加粗。\n")
+    path = tmp_path / "index.md"
+    path.write_text(text, encoding="utf-8")
+    doc = module.load_doc(path)
+    rules = {s.rule for s in module.check_doc(doc).signals}
+    assert "AIF-06" not in rules, f"正常加粗被误报了：{rules}"
+
+
+def test_aif_06_ignores_bold_inside_code_blocks(tmp_path):
+    """单元：代码块里的 ``**`` 不是正文加粗，不该计进密度。
+
+    ``**kwargs`` 这种写法在 Python 代码里到处都是；算进去会把
+    代码密集的文章全判成加粗过密。
+    """
+    module = load_tool()
+    text = ("# 标题\n\n" + "".join(
+        f"第 {i} 段普通说明文字，不加粗。\n\n```python\n"
+        f"def f{i}(**kwargs):\n    return kwargs\n```\n\n"
+        for i in range(8)))
+    path = tmp_path / "index.md"
+    path.write_text(text, encoding="utf-8")
+    doc = module.load_doc(path)
+    rules = {s.rule for s in module.check_doc(doc).signals}
+    assert "AIF-06" not in rules, f"代码块里的 ** 被算成正文加粗：{rules}"
+
+
+# --- SEQ-01 / SEQ-02：把读者送到下一篇 ----------------------------------
+
+
+def make_stage(tmp_path: Path, articles: dict, index_body: str | None):
+    """搭一棵临时的赛道树，返回 (docs_root, 文章路径字典)。
+
+    ``articles`` 是 {文件名: 正文}；``index_body`` 是阶段目录页的正文
+    （``None`` 表示这个阶段没有目录页）。
+    """
+    module = load_tool()
+    docs = tmp_path / "docs"
+    stage = docs / "source-tracks" / "demo" / "L1"
+    stage.mkdir(parents=True)
+    paths = {}
+    for name, body in articles.items():
+        p = stage / name
+        p.write_text(body, encoding="utf-8")
+        paths[name] = p
+    if index_body is not None:
+        (stage / "_index.md").write_text(index_body, encoding="utf-8")
+    return module, docs, paths
+
+
+def rules_for(module, path: Path, docs: Path):
+    doc = module.load_doc(path, docs_root=docs)
+    return {s.rule for s in module.check_doc(doc).signals}
+
+
+def test_seq_01_flags_a_guide_without_a_link(tmp_path):
+    """单元：结尾说了「下一篇看 X」却没有链接——意图有、落地缺。"""
+    body = ("# 第一篇\n\n正文。\n\n## 小结\n\n"
+            "理解了这条链，**下一篇讲 master 与 worker 进程模型**，"
+            "这两个进程分别干什么。\n")
+    module, docs, paths = make_stage(
+        tmp_path,
+        {"01-a.md": body, "02-b.md": "# 第二篇\n\n正文。\n"},
+        "# 阶段\n\n- [第一篇](./01-a.md)\n- [第二篇](./02-b.md)\n")
+    rules = rules_for(module, paths["01-a.md"], docs)
+    assert "SEQ-01" in rules, f"有引出语没链接没报出来：{rules}"
+
+
+def test_seq_01_accepts_a_guide_with_a_link(tmp_path):
+    """单元：引出语 + 链接都在，不报。"""
+    body = ("# 第一篇\n\n正文。\n\n## 小结\n\n"
+            "下一篇看 [第二篇](./02-b.md)，讲的是 master 与 worker。\n")
+    module, docs, paths = make_stage(
+        tmp_path,
+        {"01-a.md": body, "02-b.md": "# 第二篇\n\n正文。\n"},
+        "# 阶段\n\n- [第一篇](./01-a.md)\n- [第二篇](./02-b.md)\n")
+    rules = rules_for(module, paths["01-a.md"], docs)
+    assert "SEQ-01" not in rules, f"引出语配了链接还报：{rules}"
+
+
+def test_seq_02_flags_a_missing_handoff(tmp_path):
+    """单元：有下一篇，结尾既没引出也没链——读者不知道往哪走。"""
+    body = ("# 第一篇\n\n正文。\n\n## 小结\n\n"
+            "到这里就结束了。\n")
+    module, docs, paths = make_stage(
+        tmp_path,
+        {"01-a.md": body, "02-b.md": "# 第二篇\n\n正文。\n"},
+        "# 阶段\n\n- [第一篇](./01-a.md)\n- [第二篇](./02-b.md)\n")
+    rules = rules_for(module, paths["01-a.md"], docs)
+    assert "SEQ-02" in rules, f"没有交接没报出来：{rules}"
+
+
+def test_seq_02_does_not_fire_when_the_guide_already_carried_the_point(tmp_path):
+    """单元：说了「下一篇」但没链接，报 SEQ-01 而不是 SEQ-02。"""
+    body = ("# 第一篇\n\n正文。\n\n## 小结\n\n"
+            "下一篇讲的是别的事，这里点到为止。\n")
+    module, docs, paths = make_stage(
+        tmp_path,
+        {"01-a.md": body, "02-b.md": "# 第二篇\n\n正文。\n"},
+        "# 阶段\n\n- [第一篇](./01-a.md)\n- [第二篇](./02-b.md)\n")
+    rules = rules_for(module, paths["01-a.md"], docs)
+    assert "SEQ-01" in rules, f"该报 SEQ-01：{rules}"
+    assert "SEQ-02" not in rules, f"SEQ-01 与 SEQ-02 同时报了：{rules}"
+
+
+def test_seq_uses_the_stage_chapter_table_for_reading_order(tmp_path):
+    """单元：「下一篇」按阶段目录页章节表里的先后判定。
+
+    章节表是阅读顺序的真相源：链接在页面里出现的先后，就是读者应该
+    读的先后。这里故意让文件名顺序（01、02）与章节表顺序（02、01）
+    相反——按文件名猜就会把后继认错。
+    """
+    body = ("# 甲\n\n正文。\n\n## 小结\n\n"
+            "接下来看另一篇，顺序按章节表来。\n")
+    module, docs, paths = make_stage(
+        tmp_path,
+        {"01-a.md": body, "02-b.md": "# 乙\n\n正文。\n"},
+        "# 阶段\n\n- [乙](./02-b.md)\n- [甲](./01-a.md)\n")
+    doc = module.load_doc(paths["01-a.md"], docs_root=docs)
+    successor = module.natural_successor(doc)
+    assert successor is not None, "章节表里明明有下一篇"
+    assert successor.name == "02-b.md", f"后继认错了：{successor.name}"
+
+
+def test_seq_uses_numbered_siblings_when_there_is_no_chapter_table(tmp_path):
+    """单元：阶段没有目录页时，按同目录的序号前缀判定后继。
+
+    postgresql 的 ``learning-path/`` 就是这个形态——文章带 ``01-``、
+    ``02-`` 序号，目录页只列子阶段组。
+    """
+    body = "# 甲\n\n正文。\n\n## 小结\n\n到这里结束。\n"
+    module, docs, paths = make_stage(
+        tmp_path,
+        {"01-a.md": body, "02-b.md": "# 乙\n\n正文。\n"},
+        None)
+    rules = rules_for(module, paths["01-a.md"], docs)
+    assert "SEQ-02" in rules, f"按序号前缀没认出后继：{rules}"
+
+
+def test_seq_ignores_an_article_without_a_successor(tmp_path):
+    """单元：没有「下一篇」的文章不报信号。
+
+    阶段页只列了它一篇，它就是最后一篇——没有下一站可送，不该报。
+    """
+    body = "# 甲\n\n正文。\n\n## 小结\n\n到这里结束。\n"
+    module, docs, paths = make_stage(
+        tmp_path,
+        {"01-a.md": body},
+        "# 阶段\n\n- [甲](./01-a.md)\n")
+    rules = rules_for(module, paths["01-a.md"], docs)
+    assert "SEQ-01" not in rules and "SEQ-02" not in rules, f"没有后继却报了：{rules}"
