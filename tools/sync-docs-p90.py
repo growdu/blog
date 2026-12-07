@@ -108,15 +108,40 @@ def main() -> int:
 
     # 规格 08：EV-06 行里的「**≥ 旧值**」「**p90 = 旧值**」，末尾断言行里的
     # 「断言 p90 == 旧值」。这三处说的都是**当前值**。
-    for pattern in (r"\*\*≥ {}\*\*".format(re.escape(old_pretty)),
-                    r"\*\*p90 = {}\*\*".format(re.escape(old_pretty)),
-                    r"p90 == {}".format(re.escape(old_pretty))):
-        n += sub_all(SPEC_IP, pattern, pattern.replace(old_pretty, new_pretty))
+    #
+    # 表格单元格里的星号是**转义**过的（`\*\*≥ 29,680\*\*`），所以除了裸星号
+    # 那两种写法，还要各配一份转义写法 —— 2026-12-07 就是漏了转义那一份：
+    # 脚本只报了「已刷新 3 处」，规格 08 的 EV-06 行其实还留着旧值，
+    # 守卫 tests/test_podcast_spec.py 当场判红才发现。
+    #
+    # 一处转义星号在正则里是 `\\\*`（三个反斜杠）。写成两个反斜杠的 `\\*`
+    # 会变成「零个或多个反斜杠」—— 看着像对，其实悄悄匹配不上，所以抽成常量。
+    # 替换用 lambda：repl 里带反斜杠会被 re.sub 当成转义序列再解释一遍。
+    esc = r"\\\*"
+    old = re.escape(old_pretty)
+    swap = lambda m: m.group(0).replace(old_pretty, new_pretty)
 
-    # 规格 09：EV-06 行里的「母稿字数 ≥ 旧值」，以及「（当前 **旧值**）」。
-    for pattern in (r"母稿字数 ≥ {}".format(re.escape(old_pretty)),
-                    r"（当前 \*\*{}\*\*）".format(re.escape(old_pretty))):
-        n += sub_all(SPEC_TIERS, pattern, pattern.replace(old_pretty, new_pretty))
+    def refresh(path, patterns):
+        hits = 0
+        for pattern in patterns:
+            hits += sub_all(path, pattern, swap)
+        return hits
+
+    n += refresh(SPEC_IP, (
+        r"\*\*≥ {}\*\*".format(old),
+        r"\*\*p90 = {}\*\*".format(old),
+        r"p90 == {}".format(old),
+        r"{0}{0}≥ {1}{0}{0}".format(esc, old),
+        r"{0}{0}p90 = {1}{0}{0}".format(esc, old),
+    ))
+
+    # 规格 09：EV-06 行里的「母稿字数 ≥ 旧值」，以及「（当前 **旧值**）」——
+    # 后者是转义写法，同样各配一份。
+    n += refresh(SPEC_TIERS, (
+        r"母稿字数 ≥ {}".format(old),
+        r"（当前 \*\*{}\*\*）".format(old),
+        r"（当前 {0}{0}{1}{0}{0}）".format(esc, old),
+    ))
 
     print("已刷新 {} 处（测试常量 + 两份规格）。".format(n))
     print("提醒：规格里的 p90 **变更史**由人补一句 —— "

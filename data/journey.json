@@ -133,6 +133,8 @@
         "linux-kernel/L5",
         "linux-kernel/L6",
         "linux-kernel/L7",
+        "linux-kernel/L8",
+        "linux-kernel/L9",
         "ceph/L1",
         "ceph/L2",
         "ceph/L3",
