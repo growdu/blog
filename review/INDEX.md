@@ -152,4 +152,5 @@ mermaid 渲染失败 **109 张，与 2026-11-17 的基线持平**
 | [corosync qnet挂死场景分析解决](source-tracks/distributed/L4-field-notes/corosync qnet挂死场景分析解决.md) | distributed | 建议中 | 2 | 7 | 0 | 2 |
 | [从两地三中心到OceanBase的多地多中心 - 墨天轮](source-tracks/distributed/L3-ha-and-dr/从两地三中心到OceanBase的多地多中心 - 墨天轮.md) | distributed | 建议中 | 2 | 8 | 0 | 2 |
 | [一文读懂openguass dcf网络模块](source-tracks/distributed/L2-consensus/一文读懂openguass dcf网络模块.md) | distributed | 建议中 | 3 | 7 | 0 | 2 |
-| [03-epoll与事件循环](source-tracks/nginx/L2-event-model/03-epoll与事件循环.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
+| [03-epoll与事件循环](source-tracks/nginx/L2-event-model/learning-path/03-epoll与事件循环.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
+| [01-编译与代码地图](source-tracks/nginx/L1-getting-started/learning-path/01-编译与代码地图.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
