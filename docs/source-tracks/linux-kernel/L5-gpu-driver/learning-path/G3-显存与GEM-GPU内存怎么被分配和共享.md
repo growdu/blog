@@ -2121,7 +2121,7 @@ cat /sys/kernel/debug/dri/0/amdgpu_gem_info
 
 ---
 
-## 小结与落点
+## G3.11 小结与落点
 
 这一篇的核心链条是：
 
@@ -2141,3 +2141,14 @@ TTM（放哪儿） → GEM（用户态怎么引用） → amdgpu（具体怎么�
 | 「两个进程共享显存是不是拷贝了」 | `amdgpu_gem_info` 里看是不是同一个 GEM object；`drm_gem_prime_import_dev()` 的 `drm_gem_is_prime_exported_dma_buf()` 分支（`drivers/gpu/drm/drm_prime.c:977`） |
 | 「GPU 地址空间不够用 / VMID 耗尽」 | `AMDGPU_NUM_VMID` = 16（`drivers/gpu/drm/amd/amdgpu/amdgpu_ids.h:36`） |
 | 「系统内存也不够」 | `/proc/meminfo` 的 `CmaFree`、`MemAvailable`；`kernel/dma/contiguous.c:415` 的 CMA 路径 |
+
+## G3.12 下一章
+
+下一章是 **[G4 命令提交与调度：一次 GPU 任务是怎么下发的](G4-命令提交与调度-一次GPU任务是怎么下发的.md)**。
+先回 [学习路线](../../L1-getting-started/linux源码学习之路.md) 看全貌。
+
+这一章解决的是「显存从哪来」，下一章解决「活怎么干」：用户态把一串命令
+包进 ring buffer、敲一下 doorbell，内核的 `drm_sched` 怎么排队列、
+怎么把命令包翻译成硬件能懂的格式、中断回来之后 fence 怎么告诉用户态「这批活干完了」。
+
+读完下一章，显存和命令就接上了 —— 那是 GPU 这条线真正跑起来的样子。

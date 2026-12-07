@@ -23,7 +23,7 @@ description: "Linux 内核是所有系统级知识的交汇点：进程怎么被
 - **文件与 I/O**：`open`/`read`/`write` 走的是同一条 VFS 路径吗，
   页缓存和回写（writeback）为什么能让「写完了」不等于「落盘了」。
 - **同步与并发**：内核里的锁有几十种，`spin_lock` 和 `mutex` 的区别不是「一个自旋一个睡眠」这么简单。
-- **调度**：CFS 是怎么算优先级的，负载均衡在什么时机发生。
+- **调度**：EEVDF（今天这棵树里的公平调度器）是怎么算优先级的，负载均衡在什么时机发生。
 
 内核还有一个别的项目没有的性质：**它必须同时满足性能和可维护性**。
 所以你能在里面看到几乎所有软件工程 trade-off 的实物 —— 热路径上为了性能
@@ -426,8 +426,30 @@ perf report
 
 ## 下一章
 
+**主线**（12 章，按顺序读）：
+
 - [01 整体架构与一次系统调用的完整链路](../L2-architecture/learning-path/01-整体架构与一次系统调用的完整链路.md)
 - [02 编译与启动：从 `start_kernel` 到第一个用户态进程](../L2-architecture/learning-path/02-编译与启动-从start_kernel到第一个用户态进程.md)
 - [03 进程与线程：fork、clone、exec 到底做了什么](../L3-process-memory/learning-path/03-进程与线程-fork-clone-exec到底做了什么.md)
 - [04 内存管理：地址空间、缺页、页分配器](../L3-process-memory/learning-path/04-内存管理-地址空间缺页页分配器.md)
 - [05 调度器：EEVDF、负载均衡与上下文切换](../L3-process-memory/learning-path/05-调度器-EEVDF负载均衡与上下文切换.md)
+- [06 VFS：一次 `open` 的完整链路与 inode/dentry](../L6-file-io/learning-path/06-VFS-一次open的完整链路与inode-dentry.md)
+- [07 页缓存与回写：为什么「写完了」不等于「落盘了」](../L6-file-io/learning-path/07-页缓存与回写-写完了不等于落盘.md)
+- [08 块层与 I/O 调度：bio、request、blk-mq](../L6-file-io/learning-path/08-块层与IO调度-bio-request-blk-mq.md)
+- [09 网络协议栈：一次 `sendto` 的完整链路](../L6-file-io/learning-path/09-网络协议栈-一次sendto的完整链路.md)
+- [10 并发与锁：内核里的几十种锁怎么选](../L7-engineering-practice/learning-path/10-并发与锁-内核里的几十种锁怎么选.md)
+- [11 观测与调试：perf、ftrace、bpftrace、crash、eBPF](../L7-engineering-practice/learning-path/11-观测与调试-perf-ftrace-bpftrace-crash-eBPF.md)
+- [12 现代内核的变化：Rust、io_uring、RISC-V 与多架构](../L7-engineering-practice/learning-path/12-现代内核的变化-Rust-io_uring-RISC-V与多架构.md)
+
+**支线 D（驱动）**：
+
+- [D1 驱动模块：从 `module_init` 到字符设备](../L4-driver-modules/learning-path/D1-驱动模块-从module_init到字符设备.md)
+- [D2 设备模型：驱动是怎么被绑到设备上的](../L4-driver-modules/learning-path/D2-设备模型-驱动绑定与probe是怎么被调用的.md)
+
+**支线 G（GPU）**：
+
+- [G1 GPU 硬件与 PCIe 枚举：BAR、MMIO 与中断](../L5-gpu-driver/learning-path/G1-GPU硬件与PCIe枚举-BAR-MMIO与中断.md)
+- [G2 DRM 框架：从 `/dev/dri` 到一次 ioctl](../L5-gpu-driver/learning-path/G2-DRM框架-从dev-dri到一次ioctl.md)
+- [G3 显存与 GEM：GPU 内存怎么被分配、映射与共享](../L5-gpu-driver/learning-path/G3-显存与GEM-GPU内存怎么被分配和共享.md)
+- [G4 命令提交与调度：一次 GPU 任务是怎么下发的](../L5-gpu-driver/learning-path/G4-命令提交与调度-一次GPU任务是怎么下发的.md)
+- [G5 两条 GPU 驱动路线：amdgpu 与 NVIDIA 专有驱动](../L5-gpu-driver/learning-path/G5-两条GPU驱动路线-amdgpu与NVIDIA专有驱动.md)

@@ -2254,3 +2254,15 @@ gcc -o /tmp/rn /tmp/rn.c && /tmp/rn
 | 想知道 minor 号怎么来的 | `DRM_MINOR_LIMIT()`（`drivers/gpu/drm/drm_drv.c:138`）+ `dmesg | grep "on minor"` |
 
 下一篇（G3）会顺着这条链路往下走：`drm_ioctl` 落到驱动之后，显存是怎么被分配的，GEM 对象怎么变成用户态 mmap 到的地址，以及 GPU 页表项的每一位到底是什么意思。
+
+## G2.13 下一章
+
+下一章是 **[G3 显存与 GEM：GPU 内存怎么被分配、映射与共享](G3-显存与GEM-GPU内存怎么被分配和共享.md)**。
+先回 [学习路线](../../L1-getting-started/linux源码学习之路.md) 看全貌。
+
+这一章走的是 ioctl 派发之后的路：`drm_ioctl` 落到驱动之后，
+`drm_gem_alloc_object` 怎么造出一个 buffer 对象，TTM 与 GEM 两层内存管理器
+各自负责什么，用户态 `mmap` 之后那个地址背后站着哪一张页表，
+以及两块卡之间怎么通过 dma-buf 共享同一份显存。
+
+读完下一章，你就知道「显存」这两个字在源码里到底对应哪几个结构体。
