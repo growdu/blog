@@ -77,6 +77,32 @@ nginx / dpdk  主树即可
 散文里写 ``src/dict.c:160`` —— 直接查。
 代码块里抄了源码 —— 块首必须有 ``// src/xxx.c:起始行-结束行`` 这样的锚注释，
 没有锚注释的代码块**不查**（那是示意代码，不是引用）。
+
+**根级文件：``Makefile`` / ``Kconfig``**
+------------------------------------
+源码树**根目录**下的文件没有目录前缀（``Makefile:131-135``），而路径正则
+长的是「一级目录 + / + 路径」—— 根级文件因此**认不出来**。
+认不出来不等于报错：闸门只会把整个代码块**跳过**，那块代码从此没被核过。
+
+2026-12-07 实测：内核树的 ``# Makefile:131-135``（D1 引外部模块那段）、
+redis 的 ``# Makefile:1-2``、``# Makefile:113-116`` 三处全是这种。
+redis 那两处一核就露出**真漂移** —— 文章引的是旧版 redis 的 Makefile，
+注释文本早就改了，因为从来没被核过。
+
+所以根级文件按赛道显式声明：
+
+    # 内核树：--kernel-tree 自带 Makefile / Kconfig
+    python3 tools/check-source-citations.py \\
+        --source /work/ai/cwork/linux-v7.4-rc3 \\
+        --docs docs/source-tracks/linux-kernel --kernel-tree
+
+    # 别的树用 --root-file 点名
+    python3 tools/check-source-citations.py \\
+        --source /work/ai/cwork/redis \\
+        --docs docs/source-tracks/redis --root-file Makefile
+
+根级文件不进全局默认：``Makefile`` 这类名字太泛，全局认会把别的赛道的
+引用误判成源码引用。
 """
 
 from __future__ import annotations
@@ -115,24 +141,42 @@ KERNEL_TREES = (
     "rust", "io_uring",
 )
 
+#: Linux 内核树**根目录**下的文件。2026-12-07 加进来。
+#:
+#: 根级文件没有目录前缀，而正则里的路径长这样：「一级目录 + / + 路径」。
+#: 于是 ``# Makefile:131-135`` 这种锚**认不出来** —— 认不出来不等于报错，
+#: 闸门只会把整个代码块**跳过**，那块代码从此没被核过（D1 引内核根
+#: Makefile 的那段就是如此）。redis 赛道的 ``# Makefile:1-2`` 同病。
+#: 根级文件按赛道显式声明，不进全局默认：``Makefile`` 这类名字太泛，
+#: 全局认会把别的赛道的引用误判成源码引用。
+KERNEL_ROOT_FILES = ("Makefile", "Kconfig")
 
-def build_patterns(extra_prefixes=None):
+
+def build_patterns(extra_prefixes=None, root_files=None):
     """按本次要查的源码树，编出「行内引用」与「锚注释」两套正则。
 
     ``extra_prefixes`` 是**这次额外认的**一级目录名（Linux 内核树用
     ``kernel`` / ``drivers`` / ``include`` …）。它只影响本次运行 ——
     别的赛道照旧只认 :data:`SRC_TREES` 那一批。
+
+    ``root_files`` 是这次额外认的**根级文件**名（内核树的 ``Makefile``、
+    ``Kconfig``）。它们没有目录前缀，得在路径正则里单独开一条分支。
     """
     trees = SRC_TREES
     extras = [p for p in (extra_prefixes or []) if p]
     if extras:
         trees = r"(?:" + SRC_TREES + r"|" + "|".join(re.escape(p) for p in extras) + r")"
+    roots = [f for f in (root_files or []) if f]
+    path_alt = r"(?:" + trees + r"/[A-Za-z0-9_./-]+"
+    if roots:
+        path_alt += r"|(?:" + "|".join(re.escape(f) for f in roots) + r")"
+    path_alt += r")"
     inline_ref = re.compile(
-        r"(?P<path>" + trees + r"/[A-Za-z0-9_./-]+)"
+        r"(?P<path>" + path_alt + r")"
         r":(?P<start>\d+)(?:-(?P<end>\d+))?"
     )
     anchor = re.compile(
-        r"^\s*(?://|#)\s*(?P<path>" + trees + r"/[A-Za-z0-9_./-]+)"
+        r"^\s*(?://|#)\s*(?P<path>" + path_alt + r")"
         r":(?P<start>\d+)(?:-(?P<end>\d+))?\s*$"
     )
     #: **节选**锚注释：``// kernel/fork.c:916（节选，省略了中间几行）``。
@@ -169,11 +213,11 @@ def _read_source(path: Path) -> list[str] | None:
 
 class Checker:
     def __init__(self, source_roots: list[Path], docs_root: Path,
-                 extra_prefixes=None):
+                 extra_prefixes=None, root_files=None):
         self.source_roots = source_roots
         self.docs_root = docs_root
         self.inline_ref, self.anchor, self.anchor_elided = build_patterns(
-            extra_prefixes)
+            extra_prefixes, root_files)
         self._cache: dict[str, list[tuple[Path, list[str]]]] = {}
         self._repo_paths: set[str] = set()
         self.problems: list[tuple[Path, int, str]] = []
@@ -396,12 +440,19 @@ def main() -> int:
                               "--kernel-tree 一步到位"))
     parser.add_argument("--kernel-tree", action="store_true",
                         help=("按 Linux 内核树的一级目录扩展可识别的引用前缀"
-                              "（kernel / drivers / include / arch …）"))
+                              "（kernel / drivers / include / arch …），"
+                              "并认下根级文件（Makefile / Kconfig）"))
+    parser.add_argument("--root-file", action="append", default=None,
+                        metavar="NAME",
+                        help=("额外认的源码树根级文件名，可给多次"
+                              "（例如 redis 赛道的 Makefile）"))
     args = parser.parse_args()
 
     extra = list(args.extra_prefix or [])
+    roots = list(args.root_file or [])
     if args.kernel_tree:
         extra.extend(KERNEL_TREES)
+        roots.extend(KERNEL_ROOT_FILES)
 
     sources = args.source or ["/work/ai/cwork/redis"]
     source_roots: list[Path] = []
@@ -424,7 +475,7 @@ def main() -> int:
         print("文章目录里没有文章：{}".format(docs_root), file=sys.stderr)
         return 2
 
-    checker = Checker(source_roots, docs_root, extra)
+    checker = Checker(source_roots, docs_root, extra, roots)
     for doc in docs:
         checker.check_doc(doc)
 

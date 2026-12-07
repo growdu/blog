@@ -159,7 +159,7 @@ EEVDF 的两条准则（`kernel/sched/fair.c:1115`）：
 `pick_eevdf`（`kernel/sched/fair.c:1130`）就是干这个的：
 
 ```c
-// kernel/sched/fair.c:1130（简化）
+// kernel/sched/fair.c:1130（节选，已简化）
 static struct sched_entity *pick_eevdf(struct cfs_rq *cfs_rq, bool protect)
 {
 	...
@@ -194,7 +194,7 @@ static struct sched_entity *pick_eevdf(struct cfs_rq *cfs_rq, bool protect)
 三个量之间的关系是这样的（`update_deadline`，`kernel/sched/fair.c:1232`）：
 
 ```c
-// kernel/sched/fair.c:1232（简化）
+// kernel/sched/fair.c:1232（节选，已简化）
 static bool update_deadline(struct cfs_rq *cfs_rq, struct sched_entity *se)
 {
 	if (vruntime_cmp(se->vruntime, "<", se->deadline))
@@ -229,10 +229,10 @@ resched = update_deadline(cfs_rq, curr);
 
 ## 5.5 schedule() → __schedule：一次切换的全过程
 
-`__schedule`（`kernel/sched/core.c:7211`）是切换的主体。它的骨架（简化）：
+`__schedule`（`kernel/sched/core.c:7211`）是切换的主体。它的骨架（节选，已简化）：
 
 ```c
-// kernel/sched/core.c:7211（简化）
+// kernel/sched/core.c:7211（节选，已简化）
 static void __sched notrace __schedule(int sched_mode)
 {
 	struct task_struct *prev, *next;
@@ -296,7 +296,7 @@ static __always_inline void __schedule_loop(int sched_mode)
 它做的事情可以按顺序拆成四步：
 
 ```c
-// kernel/sched/core.c:5525（简化）
+// kernel/sched/core.c:5525（节选，已简化）
 context_switch(struct rq *rq, struct task_struct *prev,
                struct task_struct *next, struct rq_flags *rf)
 {
