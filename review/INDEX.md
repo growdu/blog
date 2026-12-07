@@ -29,10 +29,14 @@
 
 ## 进度
 
-已审 19 篇（首批试点：数据库内核四支柱 5 篇），批次 1 按信号密度新增 5 篇，
+已审 20 篇（首批试点：数据库内核四支柱 5 篇），批次 1 按信号密度新增 5 篇，
 批次 2 按信号密度清完 cluster 支柱的 2 信号队列（8 篇，已核空），
-批次 3 开新赛道（nginx 源码内核）：第一篇 `03 epoll 与事件循环` 已改完——
-按「读者友好度」一节做的首次**整篇改稿**（机器信号 3 warn + 1 info → 0）。
+批次 3 开新赛道（nginx 源码内核）：`03 epoll 与事件循环`、`01 编译与代码地图`、
+`02 master 与 worker 进程模型` 三篇已改完——按「读者友好度」一节做的
+**整篇改稿**（机器信号分别 3 warn + 1 info、2 warn、3 warn + 1 info → 0）。
+`SEQ` 规则的后继判定修好之后，nginx 赛道又查出 **9 篇**真问题——
+文章确实说了「下一篇讲 X」却没给链接（05、07、09、10、11、12、13、14、15），
+批次 3 按篇号顺序继续往后推。
 同标题的两对文章已各自合并为一篇：`corosync-down网卡仍处于多数派`（并掉 `-1` 版）
 与 `两地三中心`（并掉 `tptc_improve`）——站点上不再保留重复的第二篇。
 范围扩到全树后按信号密度排序继续——排序依据见范围分类文档的「逐赛道分布」。
@@ -154,3 +158,4 @@ mermaid 渲染失败 **109 张，与 2026-11-17 的基线持平**
 | [一文读懂openguass dcf网络模块](source-tracks/distributed/L2-consensus/一文读懂openguass dcf网络模块.md) | distributed | 建议中 | 3 | 7 | 0 | 2 |
 | [03-epoll与事件循环](source-tracks/nginx/L2-event-model/learning-path/03-epoll与事件循环.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
 | [01-编译与代码地图](source-tracks/nginx/L1-getting-started/learning-path/01-编译与代码地图.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
+| [02-master与worker进程模型](source-tracks/nginx/L1-getting-started/learning-path/02-master与worker进程模型.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
