@@ -1005,3 +1005,88 @@ def test_readme_documents_the_readability_dimensions():
     # 问题类别：审校记录里的「优先修改」条目要靠它归类
     for category in ("结构", "表达", "事实", "图表", "可读性"):
         assert category in readme, f"README 的问题类别表里少了「{category}」"
+
+
+#: 审校记录里必须有人写的三个字段。
+#:
+#: 「机器能判的不让人写」——但这三个机器判不了：读者是谁、这篇解决什么、
+#: 全文靠什么串起来，都要人来答。它们空着，记录就只是一张空壳。
+THESIS_FIELDS = ("目标读者", "一句话定位", "核心判断")
+
+
+def record_field(path: Path, label: str) -> str:
+    """取记录里 ``- <label>：`` 的值，跨行的续行也算。
+
+    字段值可以折行（上一行以逗号结尾，下一行缩进接着写），只看单行
+    会把续行丢掉——「读者是谁」恰恰经常写在第二行。
+    """
+    lines = path.read_text(encoding="utf-8").split("\n")
+    prefix = f"- {label}："
+    for index, line in enumerate(lines):
+        if not line.strip().startswith(prefix):
+            continue
+        parts = [line.strip()[len(prefix):].strip()]
+        for follow in lines[index + 1:]:
+            stripped = follow.strip()
+            if not stripped:
+                break
+            if follow.startswith((" ", "\t")) and not stripped.startswith(("- ", "#")):
+                parts.append(stripped)
+                continue
+            break
+        return " ".join(p for p in parts if p).strip()
+    return ""
+
+
+def test_records_state_their_thesis_and_reader():
+    """单元：目标读者 / 一句话定位 / 核心判断不能空着。
+
+    「主旨明确」这件事机器判不了（读者是人是机器判的），但**写没写**
+    能判。空着就是没想清楚，而没想清楚的文章不该被标成「已合入」。
+    """
+    for path in record_files():
+        for label in THESIS_FIELDS:
+            value = record_field(path, label)
+            assert value, (
+                f"{path.name} 的「{label}」是空的——"
+                f"先想清楚这篇写给谁、解决什么、靠什么串起来，再审")
+
+
+def test_readme_documents_the_reader_friendly_requirements():
+    """单元：README 得写明读者友好度的五项要求。
+
+    审校是给人看的：读者多半第一次接触这个主题，文章得负责把他带过去。
+    这五项要求不写进规范，审校时就没有依据，「读起来闷」「不知道该接着
+    看什么」都不是可以提给作者的意见。
+    """
+    readme = (REVIEW_ROOT / "README.md").read_text(encoding="utf-8")
+    assert "## 读者友好度" in readme, "README 少了「读者友好度」一节"
+    for keyword in ("通俗易懂", "循序渐进", "引人入胜", "主旨明确", "引出下一篇"):
+        assert keyword in readme, f"README 没写明「{keyword}」这条要求"
+    # 「引出下一篇」靠阶段目录页的章节表判定，规范里必须说清真相源
+    assert "_index.md" in readme, (
+        "README 没写明「下一篇」按哪张表判定（阶段目录页的章节表）")
+
+
+def test_readme_says_length_is_not_a_quality_proxy():
+    """单元：README 必须写明「长度不是质量代理」。
+
+    仓库里有一条 5000 字的篇幅守卫。守卫本身只管「短得没法读」，
+    但它一旦被当成质量指标，就会逼着把速查表灌成深挖文——而实测数据
+    （扩写批次的加粗密度反而更低、句长更自然）说明灌水不是 AI 味的来源。
+    规范里不写清这一点，下一个人还会拿字数当质量。
+    """
+    readme = (REVIEW_ROOT / "README.md").read_text(encoding="utf-8")
+    assert "长度不是质量代理" in readme, (
+        "README 没写明「长度不是质量代理」——篇幅守卫只管下限，不判质量")
+
+
+def test_problem_categories_include_guidance():
+    """单元：问题类别里要有「引导」这一类。
+
+    「读者读完不知道该接着看哪篇」原来塞在「可读性」里，于是它跟
+    「排版好不好看」混在一起，审校时被当成美观问题而不是断链问题。
+    单列一类，它才有自己的位置。
+    """
+    readme = (REVIEW_ROOT / "README.md").read_text(encoding="utf-8")
+    assert "引导" in readme, "README 的问题类别表里少了「引导」"
