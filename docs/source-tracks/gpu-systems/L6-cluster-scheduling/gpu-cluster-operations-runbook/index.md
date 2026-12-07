@@ -474,7 +474,7 @@ affinity:
 
 Topology Manager 会做**拓扑感知的 CPU/内存/GPU 分配**，
 保证一个容器的 CPU 与 GPU 落在同一个 NUMA 域上。
-**这对单卡推理的延迟影响很大**（跨 NUMA 访问内存会显著变慢）。
+**这对单卡推理的延迟影响很大**（跨 NUMA 访问内存要走节点间互连，延迟更高、带宽更低）。
 
 **④ Volcano / Gang 调度**
 
@@ -784,7 +784,7 @@ MFU = (6 × N_params × tokens_per_step / step_time) / peak_flops
 
 ---
 
-## 引用
+## 参考资料
 
 本文涉及的工具、配置项、指标与算法口径，取自以下官方来源（核对时间：2026-12-06）：
 

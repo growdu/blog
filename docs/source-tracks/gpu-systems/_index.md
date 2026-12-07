@@ -36,16 +36,18 @@ AI Infra 与平台。应用开发岗用不到这么深，但至少要懂第一�
 每个阶段**至少两篇**：**起步文**讲清这一层是什么、怎么用；**进阶文**讲这一层在生产里会
 遇到什么、以及拿什么抓手解决；**深挖文**钻进某一处最硬的骨头，把它拆到能自己动手写。
 
-当前六个阶段都有**起步文**打底，L3 / L5 / L6 另有**深挖文**。
+当前六个阶段都有**起步文**打底；L1 / L2 另有**进阶文**，L3 / L4 / L5 / L6 另有**深挖文**。
 后面的**进阶文**与更多**深挖文**按同样的读法补齐。
 
 ### L1 GPU 编程入门：从 CPU 到 GPU
 
 - [从 CPU 到 GPU：并行思维的三次转向](./L1-cpu-to-gpu/cpu-to-gpu-paradigm/index.md) —— 起步文
+- [主机与设备之间的数据搬运：为什么你的 kernel 在等 PCIe](./L1-cpu-to-gpu/host-device-transfer-overlap/index.md) —— 进阶文
 
 ### L2 写你的第一个 CUDA kernel
 
 - [写你的第一个 CUDA kernel：从向量加到分块归约](./L2-cuda-kernel/first-cuda-kernel/index.md) —— 起步文
+- [把一个 kernel 写对：精度、竞态、占用率与调试清单](./L2-cuda-kernel/kernel-correctness-and-debugging/index.md) —— 进阶文
 
 ### L3 性能分析与算子调优
 
@@ -55,6 +57,7 @@ AI Infra 与平台。应用开发岗用不到这么深，但至少要懂第一�
 ### L4 训练并行与显存优化
 
 - [训练并行与显存优化：把一张卡放不下的模型，切给多张卡](./L4-training-parallel/training-parallelism-and-memory/index.md) —— 起步文
+- [流水线并行的气泡账：从 1F1B 到零气泡与 DualPipe](./L4-training-parallel/pipeline-bubble-and-scheduling/index.md) —— 深挖文
 
 ### L5 推理优化与调度
 

@@ -16,3 +16,4 @@ tags:
 ## 本系列文章
 
 - [从 CPU 到 GPU：并行思维的三次转向](./cpu-to-gpu-paradigm/index.md) —— 起步文
+- [主机与设备之间的数据搬运：为什么你的 kernel 在等 PCIe](./host-device-transfer-overlap/index.md) —— 进阶文

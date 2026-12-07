@@ -16,3 +16,4 @@ tags:
 ## 本系列文章
 
 - [写你的第一个 CUDA kernel：从向量加到分块归约](./first-cuda-kernel/index.md) —— 起步文
+- [把一个 kernel 写对：精度、竞态、占用率与调试清单](./kernel-correctness-and-debugging/index.md) —— 进阶文

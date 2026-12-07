@@ -707,5 +707,8 @@
   "source-tracks/platform-meta/L4-info-architecture/history-tracks-and-display-stages.md": "2026-12-07 00:00:00",
   "source-tracks/platform-meta/L4-info-architecture/terminology-guard.md": "2026-12-07 00:00:00",
   "source-tracks/platform-meta/L5-multiplatform/draft-box-and-browser-publisher.md": "2026-12-07 00:00:00",
-  "source-tracks/platform-meta/L6-video-line/episode-page-and-review-loop.md": "2026-12-07 00:00:00"
+  "source-tracks/platform-meta/L6-video-line/episode-page-and-review-loop.md": "2026-12-07 00:00:00",
+  "source-tracks/gpu-systems/L1-cpu-to-gpu/host-device-transfer-overlap/index.md": "2026-12-07 06:26:18",
+  "source-tracks/gpu-systems/L2-cuda-kernel/kernel-correctness-and-debugging/index.md": "2026-12-07 06:26:18",
+  "source-tracks/gpu-systems/L4-training-parallel/pipeline-bubble-and-scheduling/index.md": "2026-12-07 06:26:18"
 }

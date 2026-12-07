@@ -388,7 +388,9 @@ float w = tile_p[threadIdx.x][0];
 
 **最经典的例子是 FlashAttention**：朴素的 attention 要把
 `Q·Kᵀ` 的完整矩阵（seq_len × seq_len）写进显存，再 softmax，再乘 V ——
-显存占用 O(n²)，访存量 O(n²)。FlashAttention 分块计算，
+显存占用 O(n²)，访存量 O(n²)。
+
+FlashAttention 分块计算，
 **softmax 的归约统计量在线维护**，中间矩阵**从不落显存** ——
 访存量降到 O(n)，显存占用降到 O(n)。
 
@@ -531,7 +533,7 @@ tile 大小 × 每线程工作量 ≤ 寄存器容量
 
 ---
 
-## 引用
+## 参考资料
 
 本文涉及的工具、指标与接口，取自以下官方来源（核对时间：2026-12-06）：
 

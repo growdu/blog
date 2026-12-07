@@ -312,7 +312,8 @@ FA2 的做法是**在 warp 之间做 softmax 的分工**，
 ### 3.4 FA2 的实际意义
 
 FA2 是**工程上最常用的一代**：PyTorch 的 `scaled_dot_product_attention`
-（SDPA）提供了多个后端（flash attention、memory-efficient、math、cuDNN 等），
+（SDPA）提供了多个后端（flash attention、memory-efficient、math、cuDNN 等）。
+
 其中 **flash attention 后端走的就是 FlashAttention-2**；
 HuggingFace 的 `attn_implementation="flash_attention_2"` 也一样。
 
@@ -365,7 +366,7 @@ Hadamard 变换会把元素「打散」，让数值分布更均匀，
 **从而在 FP8 的窄动态范围里表示得更好**。
 
 Hadamard 变换还有一个性质：**它近似正交** ——
-`HᵀH ≈ I`，所以它**不改变向量的范数**，也不会显著改变 attention 的数值结果。
+`HᵀH ≈ I`，所以它**不改变向量的范数**；Q 与 K 同时做变换后，`Q·Kᵀ` 的内积也近似不变，attention 的数值结果只差舍入误差。
 
 代价：Hadamard 变换本身要花计算（一个快速变换，O(n log n)）。
 **收益要大于这个开销时才值得用** —— 论文的实验显示在 FP8 下总体是赚的。
@@ -467,8 +468,8 @@ vLLM 把它叫 **Automatic Prefix Caching（APC）**，并做了开关。
 - **共享 system prompt / few-shot 示例**：所有请求共享同一段前缀。
 - **RAG / 检索增强**：多个请求共享同一批文档前缀。
 
-**这也是为什么 vLLM 的 APC 在 agent、多轮对话场景里效果显著** ——
-对话越长，命中率越高。
+**这也是为什么 vLLM 的 APC 主要在 agent、多轮对话场景里见效** ——
+对话越长，共享前缀越长，命中率越高。
 
 **注意一个反直觉的点**：多轮对话里，**cache hit 率高并不意味着 TTFT 一定低** ——
 因为**被缓存的 KV 本身也要从显存读一遍**。
@@ -643,7 +644,7 @@ PagedAttention 的前缀缓存是刚需，
 
 ---
 
-## 引用
+## 参考资料
 
 本文涉及的机制、数字与实现口径，取自以下来源（核对时间：2026-12-06）：
 
