@@ -43,7 +43,7 @@ drivers/mempool/
 ```
 
 > **这一条对读者的直接影响**：你在 18.11 的文章里看到
-> `lib/mempool/rte_mempool_ring.c:79`，现在去树里找会扑空 ——
+> `lib/mempool/rte_mempool_ring.c`，现在去树里找会扑空 ——
 > 文件搬家了，去 `drivers/mempool/ring/`。
 
 ### 4.1.1 驱动是怎么注册的

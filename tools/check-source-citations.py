@@ -46,8 +46,22 @@ postgresql   ``postgres-rel18_7``                        文章按 REL_18_7 重�
 pgvector      ``pgvector`` **加** ``postgres-rel18_7``     有几篇引的是 PG 的路径
 ceph         ``ceph-v22.0.0``                             文章按 v22.0.0 写，主树已 +1994 提交
 redis        主树即可
-nginx / dpdk  主树即可
+nginx        主树即可
+dpdk         主树即可
+spdk         ``/work/ai/cwork/spdk``                     文章按 27.01.0-pre 写
 ============  ==========================================  ==========================
+
+**每条赛道的一级目录名** —— 闸门只认 :data:`SRC_TREES` 里那批前缀，
+源码树根下**别的**目录（``lib/``、``include/``、``module/`` …）里的路径
+认不出来就**整条不查**：不报错，也不比内容 —— 那块代码从此没人核过。
+
+所以每条赛道自己的一级目录名记在 :data:`TRACK_PREFIXES` 里，
+**按 ``--docs`` 指向的目录自动套用**（见 :func:`_track_id`）。
+不靠命令行上补 ``--extra-prefix`` —— 靠记性补的东西迟早会漏，
+而漏了的后果是「闸门绿着，内容没人核」。
+
+2026-12-07 实测：DPDK 赛道此前**从来没被核过**（``lib/`` / ``drivers/``
+不在白名单里），闸门报「全部核对通过」；补上前缀后立刻报出一处真失效引用。
 
 ``/work/ai/cwork/postgres`` 主树是 **REL_19_BETA1**，而 postgresql 赛道的
 代码块是按 **REL_18_7** 重写过的 —— 拿主树去核会报出 **989 处**失效引用，
@@ -151,6 +165,48 @@ KERNEL_TREES = (
 #: 全局认会把别的赛道的引用误判成源码引用。
 KERNEL_ROOT_FILES = ("Makefile", "Kconfig")
 
+#: **每条赛道自己的一级目录名** —— 源码树根下那些目录里的路径，
+#: 闸门得认，否则那一整片引用**一概不核**。
+#:
+#: 键是赛道 id（``docs/source-tracks/<id>/``），值是额外认的一级目录名。
+#: 按 ``--docs`` 指向的目录**自动**套用（见 main() 里的 :func:`_track_id`），
+#: 不靠人记得在命令行上补 ``--extra-prefix`` —— 靠记性补的东西迟早会漏，
+#: 而漏了的后果是**闸门绿着，内容没人核**。
+#:
+#: 2026-12-07 加这张表是因为 DPDK 那条线踩出来的坑：
+#: ``lib/`` / ``drivers/`` 不在 :data:`SRC_TREES` 里，于是 DPDK 赛道的
+#: 源码引用**从来没被核过** —— 闸门报「全部核对通过」，绿得毫无意义。
+#: 补上前缀后它立刻报出一处真失效引用（老文章里 ``rte_mempool_ring.c``
+#: 搬家前的路径），已修。
+#:
+#: 这些名字**不进全局默认**：``lib`` / ``include`` / ``app`` 太泛，
+#: 全局认会把别的赛道的引用拿去别的树里找 —— 找不到就误报。
+TRACK_PREFIXES = {
+    "dpdk": ("lib", "drivers", "examples", "app", "config"),
+    "spdk": ("lib", "include", "module", "app", "mk", "test", "proto", "ocf"),
+}
+
+#: 每条赛道的**根级文件**名 —— 跟 :data:`TRACK_PREFIXES` 一个道理，
+#: 按赛道显式声明，不进全局默认（``Makefile`` 这类名字太泛）。
+#:
+#: SPDK 树的根级 ``Makefile`` 定义了整个构建的顶层目录清单
+#: （``DIRS-y += lib`` / ``module`` / ``app`` …），L1 那篇「编译与代码地图」
+#: 引的就是它。根级文件没有目录前缀，路径正则长的是「一级目录 + / + 路径」，
+#: 认不出来 → 闸门会把整个代码块**跳过**，那块代码从此没人核过。
+TRACK_ROOT_FILES = {
+    "spdk": ("Makefile",),
+}
+
+
+def _track_id(docs_root: Path) -> str | None:
+    """从文章目录反推赛道 id：``docs/source-tracks/<id>/…`` → ``<id>``。"""
+    parts = docs_root.resolve().parts
+    if "source-tracks" in parts:
+        i = parts.index("source-tracks")
+        if i + 1 < len(parts):
+            return parts[i + 1]
+    return None
+
 
 def build_patterns(extra_prefixes=None, root_files=None):
     """按本次要查的源码树，编出「行内引用」与「锚注释」两套正则。
@@ -190,7 +246,7 @@ def build_patterns(extra_prefixes=None, root_files=None):
     #: **明说的**身份：标了「节选」的块，只核对「这个文件在这个行号
     #: 存在」，**不**核对逐字一致 —— 而行号本身照样在射程内。
     anchor_elided = re.compile(
-        r"^\s*(?://|#)\s*(?P<path>" + trees + r"/[A-Za-z0-9_./-]+)"
+        r"^\s*(?://|#)\s*(?P<path>" + path_alt + r")"
         r":(?P<start>\d+)(?:-(?P<end>\d+))?\s*（节选[^）]*）\s*$"
     )
     return inline_ref, anchor, anchor_elided
@@ -474,6 +530,13 @@ def main() -> int:
     if not docs:
         print("文章目录里没有文章：{}".format(docs_root), file=sys.stderr)
         return 2
+
+    # 这条赛道**自己的一级目录名**自动补上 —— 补的是「源码树根下那些
+    # 目录里的路径也得被认」，不然那一整片引用压根不扫，闸门绿得没有意义。
+    track = _track_id(docs_root)
+    if track:
+        extra.extend(p for p in TRACK_PREFIXES.get(track, ()) if p not in extra)
+        roots.extend(f for f in TRACK_ROOT_FILES.get(track, ()) if f not in roots)
 
     checker = Checker(source_roots, docs_root, extra, roots)
     for doc in docs:

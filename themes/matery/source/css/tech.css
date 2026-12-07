@@ -332,6 +332,7 @@ body.DarkMode .learning-path__history a {
 .lane-card--blogging       { --lane-color: #3949ab; --lane-tint: rgba(57, 73, 171, .12); }
 .lane-card--platform-meta  { --lane-color: #b71c1c; --lane-tint: rgba(183, 28, 28, .12); }
 .lane-card--dpdk           { --lane-color: #f9a825; --lane-tint: rgba(249, 168, 37, .12); }
+.lane-card--spdk           { --lane-color: #f4511e; --lane-tint: rgba(244, 81, 30, .12); }
 .lane-card--pgvector       { --lane-color: #5e35b1; --lane-tint: rgba(94, 53, 177, .12); }
 .lane-card--nginx         { --lane-color: #009639; --lane-tint: rgba(0, 150, 57, .12); }
 .lane-card--redis         { --lane-color: #c62828; --lane-tint: rgba(198, 40, 40, .12); }
@@ -554,6 +555,7 @@ body.DarkMode .learning-path__all-link:focus-visible {
 .archive-card--blogging       { --lane-color: #3949ab; }
 .archive-card--platform-meta  { --lane-color: #b71c1c; }
 .archive-card--dpdk           { --lane-color: #f9a825; }
+.archive-card--spdk           { --lane-color: #f4511e; }
 .archive-card--pgvector       { --lane-color: #5e35b1; }
 .archive-card--nginx         { --lane-color: #009639; }
 .archive-card--redis         { --lane-color: #c62828; }
