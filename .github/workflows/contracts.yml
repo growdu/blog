@@ -65,6 +65,15 @@ jobs:
         # 这些以前只有跑发布层才响，现在在流水线上就响。
         run: python3 tools/check-content-contract.py
 
+      - name: Review gate
+        # 出稿关卡：本次改动的文章必须已经有审校记录（review/）。
+        # 同一道关卡也接在部署流水线（hexo.yml）里——这里管的是「合并前
+        # 就看见」，那里管的是「没审过的不许上线」。
+        run: |
+          BASE="${{ github.event.pull_request.base.sha }}"
+          [ -n "$BASE" ] || BASE="${{ github.event.before }}"
+          python3 tools/check-review-gate.py --base "$BASE"
+
       - name: Contract layer tests
         run: python3 -m pytest publish/tests -q
 
