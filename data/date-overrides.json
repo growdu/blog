@@ -696,5 +696,11 @@
   "source-tracks/gpu-systems/L6-cluster-scheduling/cluster-communication-and-scheduling/index.md": "2026-12-06 00:00:00",
   "source-tracks/gpu-systems/L3-perf-tuning/matmul-optimization-tiles-and-tensor-cores/index.md": "2026-12-06 00:00:00",
   "source-tracks/gpu-systems/L5-inference-serving/flashattention-and-pagedattention/index.md": "2026-12-06 00:00:00",
-  "source-tracks/gpu-systems/L6-cluster-scheduling/gpu-cluster-operations-runbook/index.md": "2026-12-06 00:00:00"
+  "source-tracks/gpu-systems/L6-cluster-scheduling/gpu-cluster-operations-runbook/index.md": "2026-12-06 00:00:00",
+  "source-tracks/linux-kernel/L8-interrupts-signals-events/learning-path/13-中断与异常处理-设备怎么把内核喊醒.md": "2026-12-07 03:50:41",
+  "source-tracks/linux-kernel/L8-interrupts-signals-events/learning-path/14-信号-进程之间怎么打信号.md": "2026-12-07 03:50:41",
+  "source-tracks/linux-kernel/L8-interrupts-signals-events/learning-path/15-时钟与定时器-内核怎么知道现在几点.md": "2026-12-07 03:50:41",
+  "source-tracks/linux-kernel/L8-interrupts-signals-events/learning-path/16-事件机制-epoll与eventfd-signalfd-timerfd.md": "2026-12-07 03:50:41",
+  "source-tracks/linux-kernel/L9-containers/learning-path/17-namespace-容器怎么给自己一套视图.md": "2026-12-07 03:50:41",
+  "source-tracks/linux-kernel/L9-containers/learning-path/18-cgroup-容器怎么给自己一套配额.md": "2026-12-07 03:50:41"
 }
