@@ -8,42 +8,48 @@
       "verb": "学习",
       "hint": "每天读一点",
       "href": "/learning/",
-      "icon": "fas fa-book-open"
+      "icon": "fas fa-book-open",
+      "links": [{"label":"全部学习路径","href":"/learning/"},{"label":"重走来时路","href":"/journey/"}]
     },
     {
       "index": 2,
       "verb": "编程",
       "hint": "写出来，跑得通",
       "href": "/learning/llm-dev/",
-      "icon": "fas fa-code"
+      "icon": "fas fa-code",
+      "links": [{"label":"大模型开发","href":"/learning/llm-dev/"},{"label":"GPU 编程","href":"/learning/gpu-systems/"}]
     },
     {
       "index": 3,
       "verb": "看源码",
       "hint": "追一条调用链",
       "href": "/learning/postgresql/",
-      "icon": "fas fa-microscope"
+      "icon": "fas fa-microscope",
+      "links": [{"label":"PostgreSQL","href":"/learning/postgresql/"},{"label":"Redis","href":"/learning/redis/"},{"label":"Linux 内核","href":"/learning/linux-kernel/"},{"label":"Ceph","href":"/learning/ceph/"},{"label":"DPDK","href":"/learning/dpdk/"},{"label":"SPDK","href":"/learning/spdk/"},{"label":"nginx","href":"/learning/nginx/"},{"label":"pgvector","href":"/learning/pgvector/"}]
     },
     {
       "index": 4,
       "verb": "调试",
       "hint": "复现，定位到根因",
       "href": "/learning/dpdk/",
-      "icon": "fas fa-bug"
+      "icon": "fas fa-bug",
+      "links": [{"label":"DPDK 源码","href":"/learning/dpdk/"},{"label":"大模型评测","href":"/learning/llm-dev/"}]
     },
     {
       "index": 5,
       "verb": "跑起来",
       "hint": "先在本机跑通",
       "href": "/learning/redis/",
-      "icon": "fas fa-play"
+      "icon": "fas fa-play",
+      "links": [{"label":"Redis","href":"/learning/redis/"},{"label":"GPU 编程","href":"/learning/gpu-systems/"},{"label":"SPDK","href":"/learning/spdk/"},{"label":"nginx","href":"/learning/nginx/"}]
     },
     {
       "index": 6,
       "verb": "产品化",
       "hint": "从能跑到能交付",
       "href": "/learning/platform-meta/",
-      "icon": "fas fa-cube"
+      "icon": "fas fa-cube",
+      "links": [{"label":"平台元数据","href":"/learning/platform-meta/"},{"label":"大模型应用开发","href":"/learning/llm-dev/"}]
     },
     {
       "index": 7,
@@ -51,7 +57,8 @@
       "hint": "让前六件都变成 AI 自动化",
       "href": "/learning/ai-tools/",
       "icon": "fas fa-robot",
-      "capstone": true
+      "capstone": true,
+      "links": [{"label":"AI 与工具","href":"/learning/ai-tools/"},{"label":"大模型开发","href":"/learning/llm-dev/"}]
     }
   ]
 }

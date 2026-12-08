@@ -426,6 +426,58 @@ body.DarkMode .lane-card__stage {
   transform: translateY(-1px);
 }
 
+/* Habit cards disclose curated next steps without navigating away. */
+.habits__toggle {
+  width: 100%;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 12px;
+  border: 1px solid var(--tech-rule, rgba(31, 41, 51, .14));
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.habits__toggle:hover, .habits__toggle:focus-visible {
+  border-color: var(--habit-accent, #009688);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .08);
+}
+.habits__toggle:focus-visible { outline: 2px solid #009688; outline-offset: 2px; }
+.habits__chevron { margin-left: auto; font-size: 12px; transition: transform .18s ease; }
+.habits__toggle[aria-expanded="true"] .habits__chevron { transform: rotate(180deg); }
+.habits__links {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px 10px 40px;
+  border: 1px solid var(--tech-rule, rgba(31, 41, 51, .14));
+  border-top: 0;
+  border-radius: 0 0 4px 4px;
+  background: rgba(0, 150, 136, .045);
+}
+.habits__links[hidden] { display: none; }
+.habits__links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 7px 10px;
+  border-radius: 18px;
+  background: rgba(0, 150, 136, .10);
+  color: #00796b;
+  line-height: 1.4;
+}
+.habits__links a:hover, .habits__links a:focus-visible { background: rgba(0, 150, 136, .18); }
+.habits__step--capstone .habits__links { background: rgba(194, 24, 91, .05); }
+body.DarkMode .habits__toggle { border-color: rgba(255,255,255,.18); }
+body.DarkMode .habits__links { border-color: rgba(255,255,255,.15); background: rgba(255,255,255,.04); }
+body.DarkMode .habits__links a { color: #80cbc4; background: rgba(128,203,196,.12); }
+@media (prefers-reduced-motion: reduce) { .habits__chevron { transition: none; } }
+
 /* 序号圈 + 右边一列（动作在上、做法在下）。两行排布是因为一行的写法
    放不下 —— 「复现，定位到根因」八个字会被挤成「复现，定…」。 */
 .habits__idx {
