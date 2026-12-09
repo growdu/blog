@@ -17,7 +17,8 @@ description: "从 make defconfig 到 /sbin/init：.config → Kbuild → vmlinux
 
 ## 2.1 全景：启动分成五段
 
-先给一张图，后面每一节展开其中一段。
+先给两张图，后面每一节展开其中一段。第一张是从固件一路交接到 `start_kernel`，
+第二张是 `start_kernel` 之后怎么分出 pid 0/1/2。
 
 ```mermaid
 flowchart TD
@@ -28,7 +29,13 @@ flowchart TD
     E --> F[x86_64_start_kernel<br/>head64.c:222]
     F --> G[x86_64_start_reservations<br/>head64.c:294]
     G --> H[start_kernel<br/>init/main.c:1044]
-    H --> I[rest_init<br/>init/main.c:738]
+```
+
+进了 `start_kernel` 之后，剩下的事情就是从无到有造出前三个任务：
+
+```mermaid
+flowchart TD
+    H[start_kernel<br/>init/main.c:1044] --> I[rest_init<br/>init/main.c:738]
     I --> J[pid 1 kernel_init]
     I --> K[pid 2 kthreadd]
     I --> L[pid 0 idle<br/>cpu_startup_entry]
@@ -46,7 +53,7 @@ flowchart TD
 | 4 | `start_kernel` 单核初始化 | 单核、中断时开时关 | 调度器能跑，但还没有用户态 |
 | 5 | `rest_init` → pid 1 | 多核开始上线，init 线程执行 `execve` | 系统里出现第一个用户态进程 |
 
-注意这张图的顺序里**没有「内核线程先跑起来」这件事**。pid 1 是 `start_kernel` 的**最后一步** `rest_init`（`init/main.c:738`）克隆出来的，
+注意这两张图的顺序里**没有「内核线程先跑起来」这件事**。pid 1 是 `start_kernel` 的**最后一步** `rest_init`（`init/main.c:738`）克隆出来的，
 它自己也是个内核线程，然后自己调用 `execve()` 变成 `/sbin/init`。所以「内核线程变用户态进程」不是黑魔法，是 `execve` 的返回值。
 
 ## 2.2 先把内核编出来
@@ -91,6 +98,7 @@ make ARCH=x86_64 -j"$(nproc)"
 
 注意这两条路径是**分开的**：`autoconf.h` 里有没有某个宏决定 C 代码里 `#ifdef CONFIG_XXX` 是否成立；
 `auto.conf` 里有没有 `CONFIG_XXX=y` 决定 `Makefile` 里 `obj-$(CONFIG_XXX)` 是否编进 vmlinux。
+
 **这两边必须一致，否则会出现「代码编进去了但没被 #include，或者代码没编进但 Makefile 以为编了」这种诡异现象。**
 
 > **注意**：`include/generated/` 整个目录是构建产物，**干净的源码树里没有**。

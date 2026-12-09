@@ -49,6 +49,7 @@ redis        主树即可
 nginx        主树即可
 dpdk         主树即可
 spdk         ``/work/ai/cwork/spdk``                     文章按 27.01.0-pre 写
+vllm         ``/work/ai/cwork/vllm``                     文章按 v0.35.0rc0-219-ge9316b5bd7 写（V1 引擎）
 ============  ==========================================  ==========================
 
 **每条赛道的一级目录名** —— 闸门只认 :data:`SRC_TREES` 里那批前缀，
@@ -184,6 +185,15 @@ KERNEL_ROOT_FILES = ("Makefile", "Kconfig")
 TRACK_PREFIXES = {
     "dpdk": ("lib", "drivers", "examples", "app", "config"),
     "spdk": ("lib", "include", "module", "app", "mk", "test", "proto", "ocf"),
+    # 2026-12-07：vLLM 赛道。树的顶层是 ``vllm/``（Python 包）与 ``csrc/``
+    # （CUDA / C++ 算子），外加 ``rust/``、``examples/``、``benchmarks/`` …
+    # —— 一个都不在 :data:`SRC_TREES` 里，不补就等于这条线的源码引用
+    # **一概不核**（和 DPDK 当年一样，闸门会绿得毫无意义）。
+    # ``tools/`` / ``tests/`` / ``utils/`` 已在全局默认里，不用重复列。
+    "vllm": (
+        "vllm", "csrc", "rust", "examples", "benchmarks",
+        "cmake", "docker", "requirements", "docs",
+    ),
 }
 
 #: 每条赛道的**根级文件**名 —— 跟 :data:`TRACK_PREFIXES` 一个道理，
@@ -195,6 +205,13 @@ TRACK_PREFIXES = {
 #: 认不出来 → 闸门会把整个代码块**跳过**，那块代码从此没人核过。
 TRACK_ROOT_FILES = {
     "spdk": ("Makefile",),
+    # vLLM 的构建入口全在根级：``pyproject.toml``（依赖与构建后端）、
+    # ``setup.py`` / ``CMakeLists.txt``（CUDA 扩展怎么编）。L1 那篇
+    # 「编译与代码地图」引的就是它们。
+    "vllm": (
+        "pyproject.toml", "setup.py", "CMakeLists.txt", "MANIFEST.in",
+        "mkdocs.yaml", "rust-toolchain.toml",
+    ),
 }
 
 

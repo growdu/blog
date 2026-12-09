@@ -21,7 +21,8 @@ description: "一次 openat 从系统调用入口到 struct file 落地，要穿
 
 ## 6.1 全景：一次 open 从用户态走到文件系统
 
-先把整条路铺开，再逐段拆。
+先把整条路铺开，再逐段拆。整条链分两张图看：第一张从用户态走到 `path_openat`，
+第二张是 `path_openat` 内部从查 inode 一路到把 fd 返回给用户态。
 
 ```mermaid
 flowchart TD
@@ -31,6 +32,13 @@ flowchart TD
     D --> E["getname_flags：拷成 struct filename<br/>fs/namei.c:228"]
     E --> F["do_file_open<br/>fs/namei.c:5035"]
     F --> G["path_openat<br/>fs/namei.c:4996"]
+```
+
+进了 `path_openat` 之后，路分成「查 inode」和「造 file」两支：
+
+```mermaid
+flowchart TD
+    G["path_openat<br/>fs/namei.c:4996"]
     G --> H["path_init + link_path_walk<br/>fs/namei.c:2683 / fs/namei.c:2584"]
     H --> I["lookup_fast：RCU 快速查 dcache<br/>fs/namei.c:1849"]
     H --> J["lookup_open → lookup_slow → i_op->lookup<br/>fs/namei.c:4437 / fs/namei.c:1935"]
@@ -42,7 +50,7 @@ flowchart TD
     O --> P["返回 fd 给用户态"]
 ```
 
-这张图里有三个岔口值得先记住：
+这两张图里有三个岔口值得先记住：
 
 | 岔口 | 位置 | 分什么 |
 | --- | --- | --- |
@@ -53,7 +61,9 @@ flowchart TD
 **一句话概括整条链**：用户态给的只是一段路径字符串和一个标志位；内核把它切成一段段名字，
 一段段名字去 dcache 里查（查不到就问具体文件系统），最终落成一个 `struct inode`；
 然后 VFS 拿这个 inode 造出一个 `struct file`，再把这个 file 装进本进程的 fd 表，
-把 fd 号返回给用户态。**路径解析解决「哪个 inode」，file 构造解决「怎么用它」，fd 表解决「用户态怎么再找到它」。**
+把 fd 号返回给用户态。
+
+**路径解析解决「哪个 inode」，file 构造解决「怎么用它」，fd 表解决「用户态怎么再找到它」。**
 
 > **注意**：老文章里 `open` 的入口常写成 `do_filp_open()`，这棵树里**没有这个函数**。
 > 现在是 `do_file_open()`（`fs/namei.c:5035`）和 `do_file_open_root()`（`fs/namei.c:5054`）。
@@ -86,6 +96,7 @@ struct path {
 `f_path`、`nd->path`、`nd->root` 全是这个二元组。
 
 `struct vfsmount`（`include/linux/mount.h:58`）也只有四个字段：
+
 根 dentry、所属 super_block、标志位，以及 `mnt_idmap` —— 后者是这棵树里
 idmapped mount 的载体，权限检查时一路传下去的 `const struct mnt_idmap *idmap`
 就是从 `mnt_idmap()`（`include/linux/mount.h:65`）取出来的。
@@ -136,7 +147,9 @@ struct file {
 | `f_ref` | `include/linux/fs.h:1296` | 引用计数（`file_ref_t`） |
 
 `f_path` 与 `f_inode` **不是冗余**：`f_path.dentry->d_inode` 是「通过这条路径看到的 inode」，
-`f_inode` 是「打开那一刻拿到的 inode」。`file_dentry()`（`include/linux/fs.h:1362`）
+`f_inode` 是「打开那一刻拿到的 inode」。
+
+`file_dentry()`（`include/linux/fs.h:1362`）
 里直接 `WARN_ON_ONCE` 断言两者一致 —— overlayfs 当年用「假路径」把两者拆开，
 那套 hack 已被内核判为「不该存在」。
 
@@ -203,7 +216,9 @@ struct dentry {
 
 **dentry 与 inode 是多对一。** 一个 inode 可以有多个 dentry —— 这正是硬链接的机制：
 `/usr/bin/gcc` 和 `/usr/bin/cc` 是两个不同的 dentry（名字不同），
-但指向同一个 inode（`i_ino` 相同、`i_nlink` 为 2）。反过来，**一个 dentry 只能指向一个 inode**。
+但指向同一个 inode（`i_ino` 相同、`i_nlink` 为 2）。
+
+反过来，**一个 dentry 只能指向一个 inode**。
 所以「按路径找文件」和「按 inode 认文件」是两件事：前者走 dcache，后者走 inode 哈希表。
 
 「负 dentry」（`d_inode == NULL`）是「查过、确认不存在」的缓存。
@@ -269,6 +284,7 @@ VFS 不认识 ext4，也不认识 tmpfs。它只认识这张函数表（`include
 | `->show_fdinfo` | `include/linux/fs.h:1953` | 决定 `/proc/<pid>/fdinfo` 里多出来的几行 |
 
 `struct inode_operations`（`include/linux/fs.h:2001`）是另一张表，管的是「目录项与 inode 的转换」：
+
 `->lookup`（`include/linux/fs.h:2002`）问文件系统「这个目录里有没有这个名字」，
 `->get_link`（`include/linux/fs.h:2003`）读符号链接的目标，
 `->atomic_open`（`include/linux/fs.h:2031`）把「查找 + 创建 + 打开」合成一次原子操作。
@@ -324,7 +340,9 @@ struct nameidata {
 | `dfd` | `fs/namei.c:754` | `openat` 的第一个参数（目录 fd） |
 
 `nd->last` 的类型值得注意：它现在是 `struct qstr`（**长度 + 哈希 + 名字指针**），
-不是「一段还没切开的字符串」。也就是说，**路径字符串是在 `link_path_walk` 里被逐段切开的**，
+不是「一段还没切开的字符串」。
+
+也就是说，**路径字符串是在 `link_path_walk` 里被逐段切开的**，
 每切一段就立刻算出它的哈希值填进 `nd->last` —— 后面的 dcache 查询直接用这个哈希，
 不用重新扫一遍字符串。这是「第二次 open 快得多」的第一层原因（见 6.4）。
 
@@ -514,7 +532,9 @@ static struct file *path_openat(struct nameidata *nd,
 ```
 
 注意这个 `while` 循环的形状：`link_path_walk` 处理**除最后一段以外**的所有段；
-`open_last_lookups` 处理**最后一段**。如果最后一段是符号链接，
+`open_last_lookups` 处理**最后一段**。
+
+如果最后一段是符号链接，
 `open_last_lookups` 会返回一个新的路径字符串（非 NULL），于是循环再跑一轮 `link_path_walk`。
 **这就是「一次路径解析分成几段」的准确答案：分成「中间段」和「最后一段」两类，
 最后一段若是符号链接会触发新一轮解析。**
@@ -829,7 +849,8 @@ void d_invalidate(struct dentry *dentry)
 ```
 
 它先在锁里 `__d_drop(dentry)`（从哈希表摘除）；负 dentry 到此为止（没有 inode 就没有子树要收缩）；
-对正 dentry，它等 `d_set_mounted_lock` 那一轮 seqlock 结束，
+对正 dentry，它等 `d_set_mounted_lock` 那一轮 seqlock 结束。
+
 然后先 `shrink_dcache_parent(dentry)`（`fs/dcache.c:1814`）收缩父目录的子树，
 再一轮轮地 `d_walk()` 找出挂在它下面的子挂载、`detach_mounts()` 摘掉，
 摘到过的还要再收缩一次父目录。**摘链和收缩是分开的：先让 dentry 从 dcache 里消失，
@@ -856,7 +877,9 @@ void d_invalidate(struct dentry *dentry)
 ```
 
 两个 dentry 的 `d_parent` 相同（都在 `/usr/bin` 下），`d_name` 不同（`gcc` / `cc`），
-但 `d_inode` 指向同一个 inode。它们通过 inode 的 `i_dentry` 别名链表
+但 `d_inode` 指向同一个 inode。
+
+它们通过 inode 的 `i_dentry` 别名链表
 （`include/linux/fs.h:838`）串起来，链表节点就是 dentry 里的 `d_alias`
 （`include/linux/dcache.h:130`）。
 
@@ -1117,9 +1140,11 @@ out:
 
 老文章里这两步是分开写的（`get_unused_fd()` 然后 `fd_install()`），
 中间有一段「fd 已分配但还没装 file」的窗口期 —— 那段时间里这个 fd 号是「占用但打不开」的。
+
 `FD_ADD` 用一个带 `__cleanup` 的 `struct fd_prepare` 守卫把这段窗口收窄了：
 先在守卫的初始化里分配 fd（`get_unused_fd_flags()`，失败时 fd 为负、
 `file` 置 NULL），再由 `fd_publish()`（`include/linux/file.h:196`）调 `fd_install()` 装表。
+
 中途任何一条 `return` 路径都会触发 `__cleanup` 把 fd 还回去。
 
 **这也是「为什么 `open` 失败时不会漏 fd」的新答案**：
@@ -1128,7 +1153,8 @@ out:
 ### 6.6.3 `/proc/<pid>/fd` 与 `fdinfo`
 
 `/proc/<pid>/fd/` 是一个目录，readdir 的实现是 `proc_readfd_common`（`fs/proc/fd.c:243`），
-它从 `ctx->pos` 开始逐个 fd 调 `fget_task_next()`（`fs/file.c:1283`），
+它从 `ctx->pos` 开始逐个 fd 调 `fget_task_next()`（`fs/file.c:1283`）。
+
 后者在 RCU 读侧里顺着 `fdt->fd[]` 找下一个非空的槽位，
 再为这个 fd 号生成一个 dentry（名字就是十进制的 fd 号）。
 **注意它扫的是整个 fd 数组而不是 `open_fds` 位图** —— fd 号很稀疏时，
@@ -1357,12 +1383,15 @@ int security_file_open(struct file *file)
 `handle_truncate`（`fs/namei.c:4296`）还会调 `security_file_truncate()` 这个 LSM 钩子。
 
 **`O_APPEND` 不在 open 时生效，它是个「每次写都追加」的属性。**
+
 这棵树里没有 `FMODE_APPEND` 这个标志位了 —— 标志被转换成了 `IOCB_APPEND`
 （`iocb_flags()`，`include/linux/fs.h:3445`），存在 `f->f_iocb_flags` 里
 （`fs/open.c:1017` 就是那句 `f->f_iocb_flags = iocb_flags(f);`）。
+
 于是**每次写 I/O 的时候**，构造 `kiocb` 会把 `f_iocb_flags` 拷进 `ki_flags`
 （`init_sync_kiocb()`，`include/linux/fs.h:2196`），
 `kiocb->ki_flags` 上就带着 `IOCB_APPEND`。
+
 真正「把写位置定到文件末尾」的地方是 `generic_write_checks_count()`
 （`fs/read_write.c:1730`）：
 
@@ -1472,6 +1501,7 @@ ino:	131089
 逐行：`pos: 0` 是刚打开、还没读；`flags: 0100000` 是八进制的 `O_LARGEFILE`
 （`0x8000`，也就是 `1 << 15`）—— 64 位系统上内核会强制带上这个标志
 （`fs/open.c:1463` 的 `flags |= O_LARGEFILE;`）。
+
 注意这里**没有** `O_CLOEXEC`，因为 `exec 7<` 打开的 fd 不会自动带 `O_CLOEXEC`；
 `mnt_id` 是挂载点编号；`ino` 是 inode 号。
 
@@ -1559,11 +1589,14 @@ grep dentry /proc/sys/fs/dentry-state
 
 **读老文章的心法**：VFS 的**大框架**（inode / dentry / super_block / file 四件套、
 dcache 缓存、fd 表）从 2.6 时代到今天没变过，这部分老文章仍然可信。
+
 真正会踩空的是**函数名和结构体位置**：这棵树里 VFS 经历了
 「去 `filp` 化」「`sget` 拆成 `sget_fc`」「`struct super_block` 拆文件」
 「`nameidata` 私有化」「`FMODE_APPEND` 退役」等一系列改动。
+
 读这棵树时先认四处：`path_openat`（`fs/namei.c:4996`）、`lookup_fast`（`fs/namei.c:1849`）、
 `do_dentry_open`（`fs/open.c:939`）、`alloc_fd`（`fs/file.c:646`）；
+
 看到 `do_filp_open`、`d_alloc_anchor`、`shrink_dcache_forget`、`sget`、`FMODE_APPEND`
 就当是老文章。
 

@@ -24,7 +24,10 @@ description: "一次 GPU 任务怎么从 ioctl 变成 GPU 能吃的命令包：A
 ## G4.1 全景：一次提交要闯过几道关
 
 这一篇涉及的文件横跨三块：`amdgpu/`（AMDGPU 驱动本体）、`scheduler/`（DRM 通用调度器）、
-`amdkfd/`（HSA 计算队列）。先把全景摊开，后面每节再往里钻。
+`amdkfd/`（HSA 计算队列）。先把全景摊开，后面每节再往里钻。链路很长，分三张图摆。
+
+第一张是「提交」这一段：用户态的一次 ioctl 进来，内核把 chunk 解析、校验、
+锁定页表、登记依赖，最后把 job 交给调度器。
 
 ```mermaid
 flowchart TD
@@ -35,23 +38,33 @@ flowchart TD
     E --> F["amdgpu_cs_patch_ibs<br/>amdgpu_cs.c:1047<br/>把 IB 的 dword 搬进内核缓冲"]
     F --> G["amdgpu_cs_vm_handling<br/>amdgpu_cs.c:1121<br/>amdgpu_vm_update_pdes"]
     G --> H["amdgpu_cs_sync_rings<br/>amdgpu_cs.c:1219<br/>登记依赖 fence"]
-    H --> I["amdgpu_cs_submit<br/>amdgpu_cs.c:1296<br/>drm_sched_job_arm"]
-    I --> J["drm_sched_entity_push_job<br/>drivers/gpu/drm/scheduler/sched_entity.c:619"]
+```
+
+第二张是「下发」这一段：job 被调度器取出来，amdgpu 把它写进 ring。
+
+```mermaid
+flowchart TD
+    I["amdgpu_cs_submit<br/>amdgpu_cs.c:1296<br/>drm_sched_job_arm"] --> J["drm_sched_entity_push_job<br/>drivers/gpu/drm/scheduler/sched_entity.c:619"]
     J --> K["drm_sched_run_job_work<br/>drivers/gpu/drm/scheduler/sched_main.c:1014"]
     K --> L["amdgpu_job_run<br/>drivers/gpu/drm/amd/amdgpu/amdgpu_job.c:424"]
     L --> M["amdgpu_ib_schedule<br/>drivers/gpu/drm/amd/amdgpu/amdgpu_ib.c:120"]
     M --> N["amdgpu_ring_alloc<br/>amdgpu_ring.c:86<br/>预留 ring 空间"]
     N --> O["amdgpu_ring_emit_ib<br/>gfx_v12_0.c:4528<br/>写 PACKET3_INDIRECT_BUFFER"]
     O --> P["amdgpu_ring_commit<br/>amdgpu_ring.c:154<br/>mb() + set_wptr"]
-    P --> Q["doorbell!<br/>gfx_v12_0.c:4467<br/>WDOORBELL64(wptr)"]
-    Q --> R["GPU 取包执行"]
+```
+
+第三张是「回话」这一段：敲完 doorbell 之后，GPU 执行、中断、fence 信号一路回到用户态。
+
+```mermaid
+flowchart TD
+    Q["doorbell!<br/>gfx_v12_0.c:4467<br/>WDOORBELL64(wptr)"] --> R["GPU 取包执行"]
     R --> S["中断<br/>amdgpu_irq_handler<br/>amdgpu_irq.c:235"]
     S --> T["amdgpu_fence_process<br/>amdgpu_fence.c:207"]
     T --> U["dma_fence_signal<br/>amdgpu_fence.c:243"]
     U --> V["用户态 dma_fence_wait<br/>DRM_IOCTL_AMDGPU_WAIT_CS<br/>amdgpu_cs.c:1526"]
 ```
 
-这张图要盯住三处「换手」：
+这三张图要盯住三处「换手」：
 
 1. **用户态 → 内核态**：`amdgpu_cs_ioctl`（`drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c:1443`）。
    这是唯一一次系统调用。后面 11.2–11.3 讲的「两趟」全在这一次调用**内部**。
@@ -262,6 +275,7 @@ static int amdgpu_cs_p1_ib(struct amdgpu_cs_parser *p,
 
 `amdgpu_cs_job_idx`（`amdgpu_cs.c:90`）拿 `ip_type` / `ip_instance` / `ring` 找到
 「这条命令要投给哪个 `drm_sched_entity`」，并把 entity 记进 `p->entities[]`。
+
 如果这个 entity 已经在 `p->entities[]` 里，就复用；否则 gang 规模加一。
 **gang 的规模、每个 entity 有几条 IB，到这一趟走完才知道。**
 
@@ -332,6 +346,7 @@ static int amdgpu_cs_pass2(struct amdgpu_cs_parser *p)
 ```
 
 `amdgpu_cs_p2_ib`（`drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c:364`）做三件事：检查这个 ring 能不能接用户提交
+
 （`ring->no_user_submission`，`drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c:385`）、检查 IB 长度有没有超出 PACKET3 的表达范围
 （`drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c:411`）、
 给 IB 分配一块内核缓冲：
@@ -429,6 +444,7 @@ static int amdgpu_cs_pass2(struct amdgpu_cs_parser *p)
 
 `amdgpu_ring_alloc`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ring.c:86`）把
 `ring->count_dw` 设成这个预算，`ring->wptr_old` 记下旧位置。
+
 之后每写一个 dword，`amdgpu_ring_write`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ring.h:510`）
 都会 `ring->count_dw--`。如果写超了，`amdgpu_ring_commit` 会报：
 
@@ -555,7 +571,8 @@ static void gfx_v12_0_ring_set_wptr_gfx(struct amdgpu_ring *ring)
 ```
 
 `WDOORBELL64` 展开成 `amdgpu_mm_wdoorbell64`（`drivers/gpu/drm/amd/amdgpu/amdgpu_doorbell.h:400`，
-实现在 `drivers/gpu/drm/amd/amdgpu/amdgpu_doorbell_mgr.c:103`），
+实现在 `drivers/gpu/drm/amd/amdgpu/amdgpu_doorbell_mgr.c:103`）。
+
 往 doorbell BAR 的第 `doorbell_index` 个 qword 位置写 `ring->wptr`。
 
 老 ASIC（GFX6）没有独立的 doorbell BAR，直接写 CP 寄存器：
@@ -664,7 +681,9 @@ opcode 常量从 `cikd.h:236` 开始列：��� `PACKET3_NOP` = 0x10、
 
 **这里有一个必须说清的事实：本树的内核不再生成 GFX 绘图命令。**
 `amdgpu_emit_packet3`、`amdgpu_emit_wait_for_idle`、`amdgpu_emit_write_mm_registers`
-这些函数在整棵树上 grep 为空。原因是 AMDGPU 驱动早年做过一次大重构：
+这些函数在整棵树上 grep 为空。
+
+原因是 AMDGPU 驱动早年做过一次大重构：
 把「画一个三角形」翻译成命令包这件事，从内核搬到了用户态（Mesa 的 `amdgpu_shader_io`）。
 内核现在只做三件事：**搬运用户的字节、盖上 VMID、敲 doorbell**。
 
@@ -729,10 +748,12 @@ static void gfx_v12_0_ring_emit_fence(struct amdgpu_ring *ring, u64 addr,
 按上面的分工，**shader binary 的地址是用户态写进 IB 的**，内核不解析 IB 内容。
 
 对 GFX ring，IB 甚至不是内核的内存：`amdgpu_cs_p2_ib` 里
-`amdgpu_ib_get(..., ring->funcs->parse_cs ? chunk_ib->ib_bytes : 0, ...)`，
+`amdgpu_ib_get(..., ring->funcs->parse_cs ? chunk_ib->ib_bytes : 0, ...)`。
+
 GFX ring 的 `parse_cs` 为真，所以内核会分配一块 SA BO 并把用户态的 IB 拷进去
 （`amdgpu_cs_patch_ibs`，`drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c:1047`，里面那句
 `memcpy(ib->ptr, kptr, ib->length_dw * 4)`）。
+
 但 `ib->gpu_addr` 仍然被设成用户态给的 `va_start`：
 
 ```c
@@ -763,7 +784,9 @@ GPU 拿到它之后，由 GART/UTCL2 里的页表把它翻译成物理地址。
 
 `amdgpu_cs_vm_handling`（`amdgpu_cs.c:1121`）这一段做的事就是上一篇讲的那套：
 `amdgpu_vm_clear_freed`（`:1150`）、`amdgpu_vm_bo_update`（`:1154`、`:1165`、`:1185`）、
-`amdgpu_vm_update_pdes`（`:1199`）。做完还要把「页表更新完成」这件事挂进
+`amdgpu_vm_update_pdes`（`:1199`）。
+
+做完还要把「页表更新完成」这件事挂进
 `p->sync`，这样 job 不会在页表生效前就跑。
 
 最后把页表基址塞进 job：
@@ -814,7 +837,9 @@ static int amdgpu_device_init_schedulers(struct amdgpu_device *adev)
 ```
 
 `drm_sched_init`（`drivers/gpu/drm/scheduler/sched_main.c:1100`）把这套参数收进去，
-并给每个优先级建一个 `drm_sched_rq`。超时时间按 IP 类型区分
+并给每个优先级建一个 `drm_sched_rq`。
+
+超时时间按 IP 类型区分
 （`amdgpu_device.c:2313`–`:2330`：GFX 用 `adev->gfx_timeout`，
 COMPUTE 用 `adev->compute_timeout`，SDMA 用 `adev->sdma_timeout`），
 credit limit 用 `ring->num_hw_submission`（`:2333`）。
@@ -875,7 +900,8 @@ static struct dma_fence *amdgpu_job_run(struct drm_sched_job *sched_job)
 }
 ```
 
-注意它的返回值语义：**`run_job` 返回的 fence 就是「硬件完成」的那个 fence**，
+注意它的返回值语义：**`run_job` 返回的 fence 就是「硬件完成」的那个 fence**。
+
 调度器会 `dma_fence_add_callback` 到它身上，等它 signal 时回调
 `drm_sched_job_done`（`drivers/gpu/drm/scheduler/sched_main.c:162`），
 把 job 的 `s_fence->finished` 也 signal 掉。
@@ -1474,6 +1500,7 @@ KFD（`drivers/gpu/drm/amd/amdkfd/`）是 ROCm 的计算栈内核模块，amdgpu
 
 两者通过 `struct kfd2kgd_calls`（`drivers/gpu/drm/amd/include/kgd_kfd_interface.h:221`）
 这个函数表耦合。KFD 调 `kfd2kgd->hqd_load(...)` 让 amdgpu 真正把队列写进硬件寄存器；
+
 amdgpu 调 `kgd2kfd_interrupt(...)`（`amdgpu_amdkfd.h:461`）把中断转给 KFD。
 
 ### G4.9.2 KFD 怎么创建队列
@@ -1765,6 +1792,7 @@ perf trace -e amdgpu:amdgpu_cs_ioctl,amdgpu:amdgpu_sched_run_job -a
 
 **读老文章的心法**：AMDGPU 的命令提交路径在 2023 年做过一次**结构性重写**。
 「内核构造命令包」这个前提整个消失了——现在内核是搬运工加门卫。
+
 认三个新东西就不会迷路：`amdgpu_cs_chunk`（内核侧的 chunk 表示，
 `drivers/gpu/drm/amd/amdgpu/amdgpu_cs.h:37`）、`drm_sched_job_arm`、
 `amdgpu_fence_process`。
@@ -1855,7 +1883,7 @@ cat /sys/class/kfd/kfd/topology/nodes/*/properties | head -30
 
 ## G4.15 下一章
 
-这一篇讲的是「把活交给 GPU」；下一篇（G5）把镜头拉开，看清同一个 Linux 上
+这一篇讲的是「把活交给 GPU」；下一篇（[G5](./G5-两条GPU驱动路线-amdgpu与NVIDIA专有驱动.md)）把镜头拉开，看清同一个 Linux 上
 **GPU 驱动为什么有好几种形态**：树内的 DRM 开源路线（amdgpu / i915 / xe / nouveau）
 与树外的厂商专有模块（`nvidia.ko`）各自长什么样、怎么选、怎么排。
 

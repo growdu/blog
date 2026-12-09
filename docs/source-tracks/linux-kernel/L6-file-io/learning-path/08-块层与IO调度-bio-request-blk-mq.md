@@ -28,6 +28,9 @@ description: "块层把 bio 翻译成 request，blk-mq 用软队列和硬件队�
 | **我要读写设备的哪几个扇区？** | 块层 | `struct request` |
 | **这些请求按什么顺序、什么时候下发？** | blk-mq + elevator + 驱动 | `struct blk_mq_hw_ctx` / `struct request_queue` |
 
+整条链路分三段看：提交（bio 变成 request）、排队与派发（request 交给驱动）、
+完成（中断回来把 bio 收掉）。第一段：
+
 ```mermaid
 flowchart TD
     A["页缓存脏页<br/>fs/buffer.c"] --> B["submit_bio<br/>block/blk-core.c:960"]
@@ -37,14 +40,26 @@ flowchart TD
     E --> F["blk_mq_insert_request<br/>block/blk-mq.c:2616"]
     F --> G["elevator 排队<br/>block/mq-deadline.c:620"]
     G --> H["blk_mq_run_hw_queue<br/>block/blk-mq.c:2345"]
-    H --> I["blk_mq_sched_dispatch_requests<br/>block/blk-mq-sched.c:317"]
+```
+
+request 进队列之后，排队、派发、一直到敲设备门铃是第二段：
+
+```mermaid
+flowchart TD
+    H["blk_mq_run_hw_queue<br/>block/blk-mq.c:2345"] --> I["blk_mq_sched_dispatch_requests<br/>block/blk-mq-sched.c:317"]
     I --> J["blk_mq_dispatch_rq_list<br/>block/blk-mq.c:2109"]
     J --> K["q->mq_ops->queue_rq<br/>block/blk-mq.c:2141"]
     K --> L["nvme_queue_rq<br/>drivers/nvme/host/pci.c:1663"]
     L --> M["nvme_write_sq_db 门铃<br/>drivers/nvme/host/pci.c:724"]
     M --> N["nvme_irq<br/>drivers/nvme/host/pci.c:1862"]
     N --> O["nvme_handle_cqe<br/>drivers/nvme/host/pci.c:1789"]
-    O --> P["nvme_complete_rq<br/>drivers/nvme/host/core.c:513"]
+```
+
+第三段是设备做完之后中断回来的完成路径：
+
+```mermaid
+flowchart TD
+    O["nvme_handle_cqe<br/>drivers/nvme/host/pci.c:1789"] --> P["nvme_complete_rq<br/>drivers/nvme/host/core.c:513"]
     O --> P2["blk_mq_complete_request_remote<br/>block/blk-mq.c:1308"]
     P2 --> P3["BLOCK_SOFTIRQ<br/>block/blk-mq.c:5372"]
     P --> R["blk_mq_end_request<br/>block/blk-mq.c:1165"]
@@ -53,7 +68,7 @@ flowchart TD
     S --> T["bio_endio<br/>block/bio.c:1863"]
 ```
 
-这张图看起来是一条直线，其实中间有两条岔路，恰好是本章要讲清楚的地方：
+这三张图连起来看起来是一条直线，其实中间有两条岔路，恰好是本章要讲清楚的地方：
 
 1. **岔路一（拆分与合并）**：一个 bio 的长度可能超过设备单次传输上限（`max_sectors_kb`），
    必须拆成多个 request；反过来，两个挨着的 bio 如果扇区连续，也可以合并成一个 request。
@@ -775,6 +790,7 @@ struct queue_limits {
 
 `chunk_sectors` 是「一次可以合并成一个大请求的最大扇区数」，
 `max_sectors` 是「单个 request 的扇区上限」。超了就得拆。
+
 拆分的判断从 `bio_split_io_at`（`block/blk-merge.c:371`）开始，
 它遍历 bio 的段数组（`bio_for_each_bvec`），累加字节数，
 一旦超过 `max_bytes` 或者段数超过 `lim->max_segments` 就停。
@@ -1118,7 +1134,8 @@ QUEUE_LIM_RO_ENTRY(queue_io_opt, "optimal_io_size");
 
 ## 8.6 完成路径：中断到 `bio_endio`
 
-请求发下去以后，数据会从设备回来。NVMe 的路径是：
+请求发下去以后，数据会从设备回来。NVMe 的路径分两段：中断里先把 CQE 变成
+`nvme_complete_rq`，再从那里走到 `bio_endio`。
 
 ```mermaid
 flowchart TD
@@ -1126,6 +1143,13 @@ flowchart TD
     B --> C["nvme_handle_cqe<br/>drivers/nvme/host/pci.c:1789"]
     C --> D["nvme_find_rq<br/>drivers/nvme/host/nvme.h:700"]
     D --> E["nvme_complete_rq<br/>drivers/nvme/host/core.c:513"]
+```
+
+拿到 `nvme_complete_rq` 之后，本地完成和远程完成两条支线再汇到 `bio_endio`：
+
+```mermaid
+flowchart TD
+    E["nvme_complete_rq<br/>drivers/nvme/host/core.c:513"]
     E --> F["nvme_complete_rq<br/>drivers/nvme/host/core.c:513"]
     E --> G["blk_mq_complete_request_remote<br/>block/blk-mq.c:1308"]
     G --> K["BLOCK_SOFTIRQ<br/>block/blk-mq.c:5372"]
@@ -1988,9 +2012,11 @@ $ blkparse /tmp/trace.dat | head -20
 
 **读老文章的心法**：块层的**大框架**（bio → request → blk-mq → 驱动 → 完成）
 从 2.6 到现在基本没变，变的都是名字和细节。
+
 读这棵树时认四样东西：`struct bio` 的 `bi_iter`、`struct request` 的 `mq_hctx`、
 `hctx->tags` / `hctx->sched_tags` 两级 tag、以及
 `q->elevator->type->ops` 这一套 elevator 接口。
+
 看到 `blk_mq_map_request`、`__blk_mq_dispatch`、`blk_mq_complete_rq`、
 `nvme_sqe`、`nvme_cqe` 就当是老文章。
 

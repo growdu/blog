@@ -66,6 +66,7 @@ idle_sched_class      最低：没别的可跑时跑 idle
 
 这张顺序表在 `kernel/sched/sched.h:2902`–`2906` 有一组 `extern` 声明，实际的「谁高谁低」由链接段
 `__sched_class_highest`/`__sched_class_lowest`（`include/asm-generic/vmlinux.lds.h:155`）排定。
+
 `kernel/sched/core.c:8927` 的 `BUG_ON` 钉死了顺序：`fair` 必须在 `ext` 之上，`ext` 必须在 `idle` 之上。
 
 普通进程（你在 shell 里敲出来的几乎所有东西）都在 `fair_sched_class` 里。
@@ -80,8 +81,10 @@ idle_sched_class      最低：没别的可跑时跑 idle
 | 19 | 15 |
 
 这张表在 `kernel/sched/core.c:10608`。nice 每降一级，权重大约涨 1.25 倍（相邻两项比值约 1.25）——
-这就是「nice 值差 1，CPU 份额差约 25%」的由来。nice 的合法范围是 `-20..19`
-（`include/linux/sched/prio.h:5`），`SCHED_NORMAL` 的编号是 0（`include/uapi/linux/sched.h:124`）。
+这就是「nice 值差 1，CPU 份额差约 25%」的由来。
+
+nice 的合法范围是 `-20..19`（`include/linux/sched/prio.h:5`），
+`SCHED_NORMAL` 的编号是 0（`include/uapi/linux/sched.h:124`）。
 
 `calc_delta_fair`（`kernel/sched/fair.c:303`）把「实际跑了多久」换算成「虚拟时间跑了多久」：
 权重越大，同样的实际时间换算出的虚拟时间越小 —— 于是高权重任务在同一个「虚拟时间」刻度上跑得更多。
@@ -188,7 +191,9 @@ static struct sched_entity *pick_eevdf(struct cfs_rq *cfs_rq, bool protect)
 
 「合格」的判定在 `entity_eligible`（`kernel/sched/fair.c:961`）→ `vruntime_eligible`
 （`kernel/sched/fair.c:916`）：把实体的 vruntime 和队列的加权平均虚拟时间（`sum_w_vruntime` / `sum_weight`）比，
-不低于平均线就算合格。树按 deadline 排序（`tasks_timeline`），同时在每个节点上维护 `min_vruntime` 做剪枝，
+不低于平均线就算合格。
+
+树按 deadline 排序（`tasks_timeline`），同时在每个节点上维护 `min_vruntime` 做剪枝，
 所以挑选是 O(log n)。EEVDF 的注释里把这一点写得很清楚（`kernel/sched/fair.c:1112` 那段）。
 
 三个量之间的关系是这样的（`update_deadline`，`kernel/sched/fair.c:1232`）：
@@ -263,6 +268,7 @@ pick_again:
 
 挑任务的分派在 `__pick_next_task`（`kernel/sched/core.c:6204`）—— 开了 `CONFIG_SCHED_CORE` 时，
 外面还包一层 `pick_next_task`（`kernel/sched/core.c:6296`）先处理 core scheduling。
+
 `__pick_next_task` 有一个快速路径：如果当前任务的调度类不高于 fair，且 `nr_running == cfs.h_nr_queued`
 （也就是所有可跑任务都在 fair 队列里），就直接调 `pick_task_fair`，跳过逐类遍历。
 否则才 `for_each_active_class` 一类一类问下去。
@@ -444,7 +450,9 @@ void sched_balance_trigger(struct rq *rq)
 ```
 
 注意它是 **`raise_softirq`，不是当场搬** —— 负载均衡被推迟到软中断里做，因为搬任务要抢多个 rq 的锁、
-还要发 IPI，太重，不能占着中断上下文干。软中断的处理函数在
+还要发 IPI，太重，不能占着中断上下文干。
+
+软中断的处理函数在
 `open_softirq(SCHED_SOFTIRQ, sched_balance_softirq)`（`kernel/sched/fair.c:15979`）注册，
 实体是 `sched_balance_softirq`（`kernel/sched/fair.c:15024`）：
 
@@ -588,6 +596,7 @@ gdb /work/cwork/linux/vmlinux
 
 **读老文章的心法**：调度的**大框架**（rq / cfs_rq / sched_class / 负载均衡）还有效，
 但 **CFS → EEVDF 这一步是算法级的替换**，函数名和字段都跟着变了。
+
 读这棵树时认三样东西：`se->deadline`、`se->slice`、`entity_eligible`；
 看到 `min_vruntime` 或 `sched_slice` 就当是老文章。
 

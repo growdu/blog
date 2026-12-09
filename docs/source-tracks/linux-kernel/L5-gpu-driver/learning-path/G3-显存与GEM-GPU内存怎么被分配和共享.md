@@ -36,13 +36,17 @@ description: "显存有哪几种、TTM 怎么管 placement 与换页、GEM 怎�
 
 GPU 页表之所以必须存在，根子也在这里：**GPU 是一个独立指令流里的独立执行单元，它不认识 CPU 的 CR3**。CPU 页表是给 CPU 的 MMU 用的，格式、权限位、TLB 刷新语义都是 CPU 私有的。GPU 要访问内存，就必须有自己的翻译机制和自己的 TLB。
 
-这也是「显存不足时可以拿系统内存顶上」的**硬件前提**：GPU 的 MMU（AMD 叫 GMC，Graphics Memory Controller）必须支持多级页表，且页表项能指向「非显存」的物理地址。amdgpu 里这件事的入口是 `amdgpu_ttm_tt_pde_flags()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c:1447`）—— 它把「这个 buffer 现在在系统内存里」这件事翻译成一个页表项标志位 `AMDGPU_PTE_SYSTEM`。
+这也是「显存不足时可以拿系统内存顶上」的**硬件前提**：GPU 的 MMU（AMD 叫 GMC，Graphics Memory Controller）必须支持多级页表，且页表项能指向「非显存」的物理地址。
+
+amdgpu 里这件事的入口是 `amdgpu_ttm_tt_pde_flags()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c:1447`）—— 它把「这个 buffer 现在在系统内存里」这件事翻译成一个页表项标志位 `AMDGPU_PTE_SYSTEM`。
 
 > 顺带说清 GTT 名字的来历：它本来是 **Graphics Address Translation Table**，指 GPU 里那张「GART」（Graphics Address Relocation Table）—— 一张由驱动用软件维护的、指向系统内存的二级页表。在老架构里 GART 是一张固定大小的硬件表；后来 GPU 有了自己的多级页表，GART 就退化成了「GTT 窗口」这个概念。amdgpu 里 `adev->gmc.gart_size` 是 GART 表的大小，`adev->gmc.gart_size >> PAGE_SHIFT` 正好是 GTT 的页数（`drivers/gpu/drm/amd/amdgpu/amdgpu_gtt_mgr.c:389`）。
 
 ## G3.2 全景：一次显存分配到底经过哪几层
 
-先看整条链路，后面逐段拆。
+先看整条链路，后面逐段拆。链路太长，分三张图摆。
+
+第一张是「请求」这一段：从用户态 ioctl 一路走到 TTM 决定这个 BO 要校验。
 
 ```mermaid
 flowchart TD
@@ -53,22 +57,30 @@ flowchart TD
     E --> F[amdgpu_bo_placement_from_domain<br/>amdgpu_object.c:112]
     F --> G[ttm_bo_init_reserved<br/>ttm_bo.c:1184]
     G --> H[ttm_bo_validate<br/>ttm_bo.c:1073]
-    H --> I[ttm_bo_alloc_resource<br/>ttm_bo.c:961]
-    I --> J[ttm_bo_alloc_at_place<br/>ttm_bo.c:519]
+```
+
+第二张是「落到哪」这一段：TTM 按 placement 找到对应的 manager，物理资源在这里真正分配出来。
+
+```mermaid
+flowchart TD
+    I[ttm_bo_alloc_resource<br/>ttm_bo.c:961] --> J[ttm_bo_alloc_at_place<br/>ttm_bo.c:519]
     J --> K[ttm_resource_alloc<br/>ttm_resource.c:421]
     K --> L{manager 的 alloc 回调}
     L -->|TTM_PL_VRAM| M[amdgpu_vram_mgr_new<br/>amdgpu_vram_mgr.c:444]
     L -->|TTM_PL_TT| N[amdgpu_gtt_mgr_new<br/>amdgpu_gtt_mgr.c:138]
     L -->|TTM_PL_SYSTEM| O[ttm_tt_create / ttm_pool_alloc<br/>ttm_tt.c:68]
-    M --> P[GPU 页表：amdgpu_vm_ptes_update<br/>amdgpu_vm_pt.c:817]
-    N --> P
-    O --> P
-    P --> Q[amdgpu_gmc_set_pte_pde<br/>amdgpu_gmc.c:170]
+```
+
+第三张是「让 GPU 能访问它」这一段：不管物理资源落在哪个 manager，最后都要登记进 GPU 页表，再回到用户态的 handle。
+
+```mermaid
+flowchart TD
+    P[GPU 页表：amdgpu_vm_ptes_update<br/>amdgpu_vm_pt.c:817] --> Q[amdgpu_gmc_set_pte_pde<br/>amdgpu_gmc.c:170]
     Q --> R[drm_gem_handle_create<br/>drm_gem.c:554]
     R --> S[用户态拿到 handle]
 ```
 
-这张图里最值得注意的一点：**「分配一块 buffer」和「让 GPU 能访问它」是两件事**。前者是 TTM 的事（拿到一块物理资源），后者是页表的事（把物理资源登记进某个地址空间）。中间还要经过一次「搬移」——资源可能在分配时落在系统内存，也可能后来被换进 VRAM。
+这三张图里最值得注意的一点：**「分配一块 buffer」和「让 GPU 能访问它」是两件事**。前者是 TTM 的事（拿到一块物理资源），后者是页表的事（把物理资源登记进某个地址空间）。中间还要经过一次「搬移」——资源可能在分配时落在系统内存，也可能后来被换进 VRAM。
 
 ## G3.3 TTM：一个跨厂商的内存管理器框架
 
@@ -481,7 +493,9 @@ out_no_lock:
 - **write-combined（`ttm_write_combined`）**：GPU 写内存直接写到内存，不进 cache。适合「大块顺序写」，读会慢。
 - **uncached（`ttm_uncached`）**：完全不 cache。
 
-`ttm_pool` 就是按 (NUMA 节点 × 缓存属性 × order) 维护的页池，`struct ttm_pool`（`include/drm/ttm/ttm_pool.h:69`）里是 `caching[TTM_NUM_CACHING_TYPES].orders[NR_PAGE_ORDERS]` 这样一个二维数组。缓存属性的切换用 x86 的 `set_pages_array_wc()` / `set_pages_array_uc()`：
+`ttm_pool` 就是按 (NUMA 节点 × 缓存属性 × order) 维护的页池，`struct ttm_pool`（`include/drm/ttm/ttm_pool.h:69`）里是 `caching[TTM_NUM_CACHING_TYPES].orders[NR_PAGE_ORDERS]` 这样一个二维数组。
+
+缓存属性的切换用 x86 的 `set_pages_array_wc()` / `set_pages_array_uc()`：
 
 ```c
 // drivers/gpu/drm/ttm/ttm_pool.c:269-288
@@ -1161,7 +1175,9 @@ int amdgpu_bo_kmap(struct amdgpu_bo *bo, void **ptr)
 	return 0;
 ```
 
-`ttm_bo_kmap()` 会按 buffer 当前所在的位置选不同的映射方式：系统内存用 `vmap`/`kmap`，VRAM 用 `ioremap`（因为 VRAM 在 PCI 空间里，不能用普通映射）。`amdgpu_bo_kptr()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_object.c:874`）最后调 `ttm_kmap_obj_virtual()` 拿到地址。
+`ttm_bo_kmap()` 会按 buffer 当前所在的位置选不同的映射方式：系统内存用 `vmap`/`kmap`，VRAM 用 `ioremap`（因为 VRAM 在 PCI 空间里，不能用普通映射）。
+
+`amdgpu_bo_kptr()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_object.c:874`）最后调 `ttm_kmap_obj_virtual()` 拿到地址。
 
 **路径二：用户态 mmap**——`amdgpu_gem_object_mmap()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c:385`）转给 `drm_gem_ttm_mmap()`（`drivers/gpu/drm/drm_gem_ttm_helper.c:101`），后者调 `ttm_bo_mmap_obj()` 建立 VMA。
 
@@ -1442,7 +1458,11 @@ int amdgpu_gmc_set_pte_pde(struct amdgpu_device *adev, void *cpu_pt_addr,
 | bit 6 | `WRITEABLE` | 可写 |
 | bit 7-11 | `FRAG` | **fragment size**：把页粒度从 4KB 放大到 `1 << (12 + frag)`，且这一段**物理上必须连续**。硬件 L1 TLB 可以只存一条 PTE 就覆盖整个 fragment，TLB 压力大时吞吐提升明显 |
 
-FRAG 这一位的细节在 `amdgpu_vm_pte_fragment()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_vm_pt.c:754`）的注释里写得很清楚：MC 的 L1 TLB 支持可变大小的页，fragment 字段非零时粒度从 4KB 变成 `1 << (12 + frag)`，**fragment 范围内的所有 PTE 共用同一组标志位，且假定物理连续**；L2 TLB 把小 fragment 和大 fragment 分到两个不对称的分区里，大 fragment 缓存大得多，所以驱动尽量用大的 fragment——前提是用户态把虚拟地址和分配大小都按 fragment 尺寸对齐。
+FRAG 这一位的细节在 `amdgpu_vm_pte_fragment()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_vm_pt.c:754`）的注释里写得很清楚：
+
+MC 的 L1 TLB 支持可变大小的页，fragment 字段非零时粒度从 4KB 变成 `1 << (12 + frag)`，**fragment 范围内的所有 PTE 共用同一组标志位，且假定物理连续**；
+
+L2 TLB 把小 fragment 和大 fragment 分到两个不对称的分区里，大 fragment 缓存大得多，所以驱动尽量用大的 fragment——前提是用户态把虚拟地址和分配大小都按 fragment 尺寸对齐。
 
 值得注意的是源码里的两个约束：`params->pages_addr` 非零时直接 `*frag = 0`（**系统内存的页不连续，用不了 fragment**）；Vega10 之前 fragment 只影响 L1，之后 L2 直接由 walker 喂入小/大/巨型页。
 
@@ -1488,7 +1508,11 @@ uint64_t amdgpu_ttm_tt_pde_flags(struct ttm_tt *ttm, struct ttm_resource *mem)
 - **`AMDGPU_PTE_SYSTEM` 的判据是「内存类型」**：`TTM_PL_TT`（GTT，系统内存）、DOORBELL、PREEMPT、MMIO_REMAP 这些**本来就在系统内存/PCI 空间**的落点，一律置 SYSTEM；VRAM 正常情况下不置（GPU 访问显存是本地访问，不走 PCIe），**只有 SPM（Special Purpose Memory）场景例外**——SPM 把部分系统内存映射给 GPU 用，此时要置 SYSTEM。
 - **`AMDGPU_PTE_SNOOPED` 的判据是「缓存属性」**：只有当这块内存被标记为 `ttm_cached` 时才置 snoop。也就是说：**snoop = 这一页在 GPU 侧是 cacheable 的，且与 CPU 的 cache 保持一致性**。不置 snoop 意味着 GPU 用 uncached / write-combined 方式访问——**GPU 写完 CPU 立刻读会拿到旧值**，除非有 fence 加内存屏障。
 
-这个设计的现实约束是：GPU 走 PCIe 访问系统内存时，PCIe 写通常是 posted write，不保证 CPU 能立刻看到。让 GPU 走 uncached 路径可以避免 GPU 侧缓存 PCIe 流量；让 CPU 侧走 uncached（WC/UC）可以避免 CPU 缓存里的旧数据。**两边都 uncached 就不需要 snoop 机制**——这就是 `ttm_write_combined` 这个缓存属性存在的理由。
+这个设计的现实约束是：GPU 走 PCIe 访问系统内存时，PCIe 写通常是 posted write，不保证 CPU 能立刻看到。
+
+让 GPU 走 uncached 路径可以避免 GPU 侧缓存 PCIe 流量；让 CPU 侧走 uncached（WC/UC）可以避免 CPU 缓存里的旧数据。
+
+**两边都 uncached 就不需要 snoop 机制**——这就是 `ttm_write_combined` 这个缓存属性存在的理由。
 
 对应的 PTE 标志计算在 `amdgpu_ttm_tt_pte_flags()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c:1488`），它加上读写权限：
 
@@ -1781,7 +1805,11 @@ struct drm_gem_object *amdgpu_gem_prime_import(struct drm_device *dev,
 
 这一点必须写准，因为它决定了性能预期。
 
-**同设备共享时**：进程 A 导出、进程 B 导入，全程**零拷贝**。B 拿到的 GEM object 就是 A 的那个（同一个 `drm_gem_object`），数据在显存里的同一块物理页。B 要访问，只需要在**自己的 `amdgpu_vm` 里**给这块 BO 建一个新的 GPU 虚拟地址映射（`amdgpu_vm_bo_map()`，`drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c:1876`），并往自己的页表里写 PTE。
+**同设备共享时**：进程 A 导出、进程 B 导入，全程**零拷贝**。
+
+B 拿到的 GEM object 就是 A 的那个（同一个 `drm_gem_object`），数据在显存里的同一块物理页。
+
+B 要访问，只需要在**自己的 `amdgpu_vm` 里**给这块 BO 建一个新的 GPU 虚拟地址映射（`amdgpu_vm_bo_map()`，`drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c:1876`），并往自己的页表里写 PTE。
 
 「各自有一套句柄」的意思是：
 
@@ -1797,7 +1825,11 @@ struct drm_gem_object *amdgpu_gem_prime_import(struct drm_device *dev,
 
 **跨设备时**：数据可能需要搬运（通过 PCIe P2P 或系统内存中转），但这由 dma-buf 的 `peer2peer` 协商结果决定，不是 PRIME 机制本身强制拷贝。
 
-**跨 API（Vulkan ↔ OpenGL）为什么能共享**：因为 Vulkan 和 OpenGL 都跑在同一个 DRM 驱动上，用的是同一套 GEM/TTM 抽象。Vulkan 创建一个 buffer，导出成 dma-buf；OpenGL 用 `eglImageTargetRenderbufferStorage` / `GL_OES_EGL_image` 导入这个 dma-buf。**两边看到的是同一个 `drm_gem_object`，同一个物理页**。
+**跨 API（Vulkan ↔ OpenGL）为什么能共享**：因为 Vulkan 和 OpenGL 都跑在同一个 DRM 驱动上，用的是同一套 GEM/TTM 抽象。
+
+Vulkan 创建一个 buffer，导出成 dma-buf；OpenGL 用 `eglImageTargetRenderbufferStorage` / `GL_OES_EGL_image` 导入这个 dma-buf。
+
+**两边看到的是同一个 `drm_gem_object`，同一个物理页**。
 
 这也解释了为什么 Vulkan 的 `VK_EXT_external_memory_fd` 和 OpenGL 的 `GL_OES_EGL_image` 是配套的：它们都是 dma-buf 的胶水层。
 
@@ -1918,7 +1950,9 @@ cat /sys/class/drm/card0/device/mem_info_gtt_total
 cat /sys/class/drm/card0/device/mem_info_gtt_used
 ```
 
-这些节点由 `drivers/gpu/drm/amd/amdgpu/amdgpu_vram_mgr.c:209` 和 `drivers/gpu/drm/amd/amdgpu/amdgpu_gtt_mgr.c:76` 注册。**`mem_info_vis_vram_used` 接近 `mem_info_vis_vram_total` 是显示问题的第一嫌疑**——可见区被占满，新来的显示 buffer 就没地方放。
+这些节点由 `drivers/gpu/drm/amd/amdgpu/amdgpu_vram_mgr.c:209` 和 `drivers/gpu/drm/amd/amdgpu/amdgpu_gtt_mgr.c:76` 注册。
+
+**`mem_info_vis_vram_used` 接近 `mem_info_vis_vram_total` 是显示问题的第一嫌疑**——可见区被占满，新来的显示 buffer 就没地方放。
 
 ### G3.9.2 内核日志
 
@@ -1944,7 +1978,9 @@ dmesg | grep -i -E "amdgpu|ttm|gtt"
 cat /sys/kernel/debug/dri/0/amdgpu_gem_info
 ```
 
-这个节点由 `amdgpu_debugfs_gem_init()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c:1425`）创建，内容是按进程分组列出每个 GEM 对象的 id 和详细信息（`amdgpu_bo_print_info()`，`drivers/gpu/drm/amd/amdgpu/amdgpu_object.c:1667`）。**「哪个进程吃掉了显存」这个问题，答案在这个文件里。**
+这个节点由 `amdgpu_debugfs_gem_init()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c:1425`）创建，内容是按进程分组列出每个 GEM 对象的 id 和详细信息（`amdgpu_bo_print_info()`，`drivers/gpu/drm/amd/amdgpu/amdgpu_object.c:1667`）。
+
+**「哪个进程吃掉了显存」这个问题，答案在这个文件里。**
 
 ```bash
 # 页表映射情况
@@ -2019,7 +2055,11 @@ struct page *dma_alloc_contiguous(struct device *dev, size_t size, gfp_t gfp)
 }
 ```
 
-注意这个函数的签名是 `struct device *dev`——**它接受的是通用设备，不是 DRM 设备**。而且里面有一条重要约束：`size <= PAGE_SIZE` 直接返回 NULL——**一页大小的分配根本不走 CMA**，因为单页内的地址天然连续，没必要浪费 CMA 内存。函数体里 `if (dev->cma_area)` 说明**设备专属的 CMA 区域优先**，其次是 per-NUMA CMA，最后才回落到全局默认 CMA。
+注意这个函数的签名是 `struct device *dev`——**它接受的是通用设备，不是 DRM 设备**。
+
+而且里面有一条重要约束：`size <= PAGE_SIZE` 直接返回 NULL——**一页大小的分配根本不走 CMA**，因为单页内的地址天然连续，没必要浪费 CMA 内存。
+
+函数体里 `if (dev->cma_area)` 说明**设备专属的 CMA 区域优先**，其次是 per-NUMA CMA，最后才回落到全局默认 CMA。
 
 - **amdgpu 的显存（VRAM）不走 CMA**。VRAM 是显卡自己的 DRAM，用 DRM buddy 分配器管理（`amdgpu_vram_mgr_new()`）。
 - 但 **amdgpu 的部分系统内存分配走 DMA API**，会间接触达 CMA。例如 IH（中断处理）ring：

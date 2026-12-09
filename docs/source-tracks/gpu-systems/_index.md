@@ -58,6 +58,7 @@ AI Infra 与平台。应用开发岗用不到这么深，但至少要懂第一�
 
 - [训练并行与显存优化：把一张卡放不下的模型，切给多张卡](./L4-training-parallel/training-parallelism-and-memory/index.md) —— 起步文
 - [流水线并行的气泡账：从 1F1B 到零气泡与 DualPipe](./L4-training-parallel/pipeline-bubble-and-scheduling/index.md) —— 深挖文
+- [并行网格怎么排：TP / PP / DP / EP 四个度各占哪一维](./L4-training-parallel/device-mesh-tp-pp-dp/index.md) —— 深挖文
 
 ### L5 推理优化与调度
 

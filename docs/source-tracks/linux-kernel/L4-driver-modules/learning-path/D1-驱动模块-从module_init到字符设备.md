@@ -23,7 +23,8 @@ description: "驱动模块是怎么进内核的：.ko 的 ELF 形状、insmod �
 
 ## D1.1 全景：一条命令背后的十步
 
-先把整条链路摆出来。这一章讲的东西串起来是这样一条路径：
+先把整条链路摆出来。这一章讲的东西串起来是这样一条路径，分两张图：
+第一张从源码走到符号解析，第二张从模块成形走到设备节点出现。
 
 ```mermaid flowchart TD
     A["源码 foo.c<br/>obj-m += foo.o"] --> B["foo.o + foo.mod.o<br/>scripts/Makefile.modfinal:50"]
@@ -33,7 +34,12 @@ description: "驱动模块是怎么进内核的：.ko 的 ELF 形状、insmod �
     E --> F["load_module(info,uargs,flags)<br/>kernel/module/main.c:3452"]
     F --> G["simplify_symbols<br/>kernel/module/main.c:1541"]
     G --> H["resolve_symbol<br/>kernel/module/main.c:1272"]
-    H --> I["complete_formation<br/>kernel/module/main.c:3337"]
+```
+
+符号解析完，模块才真正成形，接着走到 init 函数和字符设备注册：
+
+```mermaid flowchart TD
+    H["resolve_symbol<br/>kernel/module/main.c:1272"] --> I["complete_formation<br/>kernel/module/main.c:3337"]
     I --> J["do_init_module<br/>kernel/module/main.c:3104"]
     J --> K["do_one_initcall(mod->init)<br/>init/main.c:1409"]
     K --> L["alloc_chrdev_region<br/>fs/char_dev.c:233"]
@@ -41,7 +47,7 @@ description: "驱动模块是怎么进内核的：.ko 的 ELF 形状、insmod �
     M --> N["device_create → devtmpfs_create_node<br/>drivers/base/core.c:3737"]
 ```
 
-这张图里最值得注意的一条线是 `E → F → J`：用户态只有一次系统调用，内核侧却要走完
+这两张图里最值得注意的一条线是 `E → F → J`：用户态只有一次系统调用，内核侧却要走完
 「ELF 校验 → 符号解析 → 重定位 → 状态迁移 → 调用 init」这一整条流水线；
 任何一步失败，用户态拿到的都是一个负 errno。
 
@@ -250,7 +256,9 @@ SECTIONS {
 ```
 
 这一小段代码解释了一个关键问题：**内核怎么知道该调用哪个 init 函数？**
-答案是 —— 不是内核「知道」，而是模块**自己说**。modpost 在生成这段代码时，
+答案是 —— 不是内核「知道」，而是模块**自己说**。
+
+modpost 在生成这段代码时，
 已经通过符号表认出了 `init_module` 和 `cleanup_module` 这两个符号
 （`scripts/mod/modpost.c:666` 附近），于是把它们的地址填进 `struct module` 的
 `init` / `exit` 指针。
@@ -294,6 +302,7 @@ SYSCALL_DEFINE3(finit_module, int, fd, const char __user *, uargs, int, flags)
 
 `finit_module` 传的是**文件描述符**，比老式的 `init_module`（传整块内存）省事：
 内核可以直接用 `kernel_read_file` 把文件读进来，不用先 `copy_from_user` 搬一大块。
+
 `insmod` 走的是 `finit_module`；`init_module`（`kernel/module/main.c:3670`）
 是历史接口，现在基本没人用了。
 
@@ -349,6 +358,7 @@ static int load_module(struct load_info *info, const char __user *uargs,
 这一步在硬件上对应的是：模块的代码最终要跑在**可执行内存**里。
 x86 上有 NX 位，x86_64 上有 `CONFIG_STRICT_KERNEL_RWX`，
 内核必须显式把代码段映射成可执行、数据段映射成不可执行。
+
 `module_enable_rodata_ro` / `module_enable_data_nx` / `module_enable_text_rox`
 这三个调用（`kernel/module/main.c:3352-3360`）就是在做这件事。
 模块代码和内核代码一样，要享受同一套内存保护策略。
@@ -402,7 +412,8 @@ static int module_unload_init(struct module *mod)
 判断「能不能卸」就是判断计数是不是只剩那个 base。
 
 **第六步，找节并解析 modinfo。** `find_module_sections`（`kernel/module/main.c:3527`）
-把 `__param` / `__ksymtab` 等段的地址挂到 `struct module` 上，
+把 `__param` / `__ksymtab` 等段的地址挂到 `struct module` 上。
+
 `setup_modinfo`（`kernel/module/main.c:3536`）从 `.modinfo` 里读出 license、author 等字段。
 
 **第八步，符号解析。** `simplify_symbols`（`kernel/module/main.c:3541`）。
@@ -626,7 +637,9 @@ initcall 就是这套机制。`include/linux/init.h:306-311` 定义了各级：
 
 **第四，可回收。** init 相关的内存（`MOD_INIT_TEXT` / `MOD_INIT_DATA` /
 `MOD_INIT_RODATA`）在 init 跑完后是可以释放的 —— 初始化代码用完就没用了，
-留着白占内存。`do_init_module` 里把它们的地址记在 `freeinit` 里，
+留着白占内存。
+
+`do_init_module` 里把它们的地址记在 `freeinit` 里，
 `do_free_init`（`kernel/module/main.c:3069`）在 `synchronize_rcu()` 之后才真正释放，
 确保没有 CPU 还在跑里面的代码。
 
@@ -974,7 +987,9 @@ static char *get_modinfo(const struct load_info *info, const char *tag)
 
 顺便说，`MODULE_LICENSE` 的第三个用途是**兼容性检查**：`check_modinfo` 拿模块的
 license 跟 `license_is_gpl_compatible` 对照，不兼容就打污点
-（`kernel/module/main.c:1782`）。所以 `MODULE_LICENSE("GPL")` 不只是「声明」，
+（`kernel/module/main.c:1782`）。
+
+所以 `MODULE_LICENSE("GPL")` 不只是「声明」，
 它是**功能性的**：不写或者写错，模块就用不了 GPL-only 的符号，
 还会让整个内核被标记为 tainted。
 
@@ -1230,7 +1245,9 @@ static ssize_t param_attr_show(const struct module_attribute *mattr,
 
 注释里说得很清楚：「This actually copies the string when it's set (unlike type charp)」。
 `charp` 类型传的是指针，用户态给的值会**指到用户进程的空间**，
-驱动要用 `copy_from_user` 自己拷；`module_param_string` 则是内核在 `set` 时
+驱动要用 `copy_from_user` 自己拷。
+
+`module_param_string` 则是内核在 `set` 时
 直接把字符串拷进你给的缓冲区，缓冲区大小你自己定。
 
 参数说明用 `MODULE_PARM_DESC`（`include/linux/moduleparam.h:46`）：
@@ -1311,6 +1328,7 @@ EXPORT_SYMBOL(module_put);
 `struct file_operations` 的第一个字段是 `owner`（`include/linux/fs.h:1924`）。
 每次 `open()` 字符设备，`chrdev_open`（`fs/char_dev.c:372`）都会
 `fops_get(p->ops)` 拿一次引用，`release` 时 `fops_put` 放掉。
+
 这就是为什么「有人打开了你的设备节点」会导致模块卸不掉。
 
 ### D1.8.2 `delete_module` 的三道关卡
@@ -2279,9 +2297,11 @@ ls /sys/module/<模块名>/holders/
 都是一个负 errno；最后 `do_init_module` 调 `mod->init`，成功则状态变 `LIVE`。
 
 **`module_init` 的两个定义**是这个设计的关键：`include/linux/module.h:89`
-是编进内核的版本，走 initcall 分级；`include/linux/module.h:131` 是可加载模块的版本，
-靠 `__attribute__((alias))` 造出名为 `init_module` 的符号，
+是编进内核的版本，走 initcall 分级；`include/linux/module.h:131` 是可加载模块的版本。
+
+后者靠 `__attribute__((alias))` 造出名为 `init_module` 的符号，
 让 modpost 能认出它、让 `.gnu.linkonce.this_module` 能填上函数指针。
+
 用 initcall 而不是 `__attribute__((constructor))`，
 是为了拿到**分级顺序**、**可返回的错误码**、**链接脚本控制**和**内存可回收**这四样东西。
 
@@ -2295,8 +2315,10 @@ ls /sys/module/<模块名>/holders/
 
 **字符设备**这边要分清四组东西：
 `alloc_chrdev_region`（动态要号）vs `register_chrdev_region`（静态登记已知号）、
-`cdev_init`（填结构体）vs `cdev_add`（注册到系统）vs `cdev_del`（注销）、
+`cdev_init`（填结构体）vs `cdev_add`（注册到系统）vs `cdev_del`（注销）。
+
 `/proc/devices`（看号段表）vs `/dev/xxx`（看节点）。
+
 节点本身是 devtmpfs 通过 `device_add` → `devtmpfs_create_node` 自动建的，
 前提是驱动建了 class 和 device。
 
@@ -2306,7 +2328,9 @@ ls /sys/module/<模块名>/holders/
 先回 [学习路线](../../L1-getting-started/linux源码学习之路.md) 看全貌。
 
 这一章把驱动写完了、模块也加载了，但**板子上那块硬件还没被认领** ——
-`insmod` 成功只说明代码进了内核，不代表它开始工作。下一章讲设备模型：
+`insmod` 成功只说明代码进了内核，不代表它开始工作。
+
+下一章讲设备模型：
 `kobject` / `device` / `driver` / `bus` / `class` 这五个角色怎么组织，
 设备怎么被枚举出来，驱动和设备凭什么能对上号（`alias=` 匹配），
 `probe` 在什么时机被调用，以及 `-EPROBE_DEFER` 怎么把依赖顺序理顺。

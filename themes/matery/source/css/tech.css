@@ -318,7 +318,11 @@ body.DarkMode .learning-path__history a {
    2026-11-26 目录重排：db-internals → postgresql，linux-network → linux。
    2026-12-01 新增 llm-dev（大模型开发）赛道。
    2026-12-02 新增 dpdk（DPDK 源码内核）赛道 —— 琥珀色，与 dataplane 的橙
-   刻意拉开一档：两条线都是 DPDK related，但一张是「环境与实践」，一张是「源码内核」。 */
+   刻意拉开一档：两条线都是 DPDK related，但一张是「环境与实践」，一张是「源码内核」。
+   2026-12-07 新增 vllm（vLLM 源码内核）赛道 —— 橄榄绿（#558b2f）。它排在
+   gpu-systems（青）之后、紧挨着 llm-dev（紫），这两个邻居已经把冷色占满了，
+   所以往黄绿那一档走；与 engineering 的深绿、nginx 的绿都隔着明显的色相，
+   也不会跟未配置时的默认青（#009688）撞。 */
 .lane-card--postgresql    { --lane-color: #00796b; --lane-tint: rgba(0, 121, 107, .12); }
 .lane-card--distributed    { --lane-color: #6a1b9a; --lane-tint: rgba(106, 27, 154, .12); }
 .lane-card--ceph           { --lane-color: #00838f; --lane-tint: rgba(0, 131, 143, .12); }
@@ -337,6 +341,7 @@ body.DarkMode .learning-path__history a {
 .lane-card--nginx         { --lane-color: #009639; --lane-tint: rgba(0, 150, 57, .12); }
 .lane-card--redis         { --lane-color: #c62828; --lane-tint: rgba(198, 40, 40, .12); }
 .lane-card--gpu-systems   { --lane-color: #00bcd4; --lane-tint: rgba(0, 188, 212, .12); }
+.lane-card--vllm          { --lane-color: #558b2f; --lane-tint: rgba(85, 139, 47, .12); }
 
 @media (max-width: 1199px) {
   .lane-grid--tracks {
@@ -612,6 +617,7 @@ body.DarkMode .learning-path__all-link:focus-visible {
 .archive-card--nginx         { --lane-color: #009639; }
 .archive-card--redis         { --lane-color: #c62828; }
 .archive-card--gpu-systems   { --lane-color: #00bcd4; }
+.archive-card--vllm          { --lane-color: #558b2f; }
 
 /* 标签本身：赛道名是个小胶囊，阶段名跟在后面（阶段没有独立 URL，只出文字）。
 

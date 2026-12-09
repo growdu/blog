@@ -62,7 +62,7 @@ flowchart TD
 └──────────────────┘
 ```
 
-区别只在**共享了什么**，由 `clone_flags` 决定：
+区别只在共享了什么，由 `clone_flags` 决定：
 
 | flag | 共享什么 | 少了它 = 复制什么 |
 | --- | --- | --- |
@@ -81,7 +81,7 @@ flowchart TD
 - `CLONE_SIGHAND` 蕴含 `CLONE_VM`（`kernel/fork.c:2064` 有检查），`CLONE_THREAD` 蕴含 `CLONE_SIGHAND` ——
   所以「共享信号处理方式但不共享地址空间」这种组合是**不合法**的，代码直接拒绝。
 
-> **注意**：`struct task_struct` 本体在 `include/linux/sched.h:836`（上一章 1.2 节说过，
+> 注意：`struct task_struct` 本体在 `include/linux/sched.h:836`（上一章 1.2 节说过，
 > 它从 `include/linux/sched/task.h` 搬走了）。而 `getpid()` 返回的是 **tgid**（线程组 id），
 > `gettid()` 返回的才是 **pid**（任务自己的 id）—— 这就是「线程组内所有线程 getpid 相同」的原因。
 
@@ -105,7 +105,7 @@ SYSCALL_DEFINE0(fork)
 }
 ```
 
-注意 `fork` **没有设置任何共享 flag** —— 所以它造出来的是个「独立地址空间的任务」。
+注意 `fork` 没有设置任何共享 flag —— 所以它造出来的是个「独立地址空间的任务」。
 
 往下是三个关键函数：
 
@@ -174,7 +174,7 @@ SYSCALL_DEFINE0(fork)
   而内核栈是 `dup_task_struct` 分配的。
 - `alloc_pid` 放在最后附近，是因为 pid 分配失败要回滚前面所有已复制的东西。
 
-> **注意**：这个顺序在老文章里经常是「`copy_process` 里调了 40 个 `copy_xxx`，看都看不过来」。
+> 注意：这个顺序在老文章里经常是「`copy_process` 里调了 40 个 `copy_xxx`，看都看不过来」。
 > 其实你只要记住**三类东西**：
 > ① 复制结构（`dup_task_struct`）、② 按 flag 决定共享还是复制（`copy_files`/`copy_mm`/...）、
 > ③ 架构相关的收尾（`copy_thread`）。
@@ -214,7 +214,7 @@ static struct task_struct *dup_task_struct(struct task_struct *orig, int node)
 所以新任务和父任务的**内核栈是两回事** —— 这解释了为什么上一章 1.3 节说「系统调用的现场压在内核栈上」：
 每个任务有自己的内核栈，`fork` 之后父子各用各的。
 
-> **注意**：`arch_dup_task_struct` 是**架构相关**的。x86 的版本在 `arch/x86/kernel/process.c:105`，
+> 注意：`arch_dup_task_struct` 是**架构相关**的。x86 的版本在 `arch/x86/kernel/process.c:105`，
 > 它复制 `thread_struct`（保存的寄存器、FS/GS base、io_bitmap 等）和 x86 特有的字段。
 > 别的架构有自己的版本。读代码时先确认你在看哪个架构的实现。
 
@@ -250,7 +250,7 @@ static struct task_struct *dup_task_struct(struct task_struct *orig, int node)
 所以 **`fork` 之后，只有被写过的页才会被复制**。一个典型的 shell 里，`bash` fork 出子进程，
 子进程立刻 `execve`（换掉整个地址空间）—— 这中间**一次物理页都没复制过**。
 
-> **注意**：COW 的「写保护」是在 **PTE 层面**做的，不是 VMA 层面。
+> 注意：COW 的「写保护」是在 **PTE 层面**做的，不是 VMA 层面。
 > 所以 `fork` 的开销和进程占用的**虚拟地址空间大小**成正比（VMA 数量、页表条目数），
 > 和它实际用了多少物理内存关系不大 —— 但也不是零：一个几百万 VMA 的大进程 fork 会很慢，
 > 这就是 PostgreSQL 等大进程会禁用 `fork`（用 `posix_spawn` 或 `clone` 变体）的原因。
@@ -295,7 +295,7 @@ static int copy_files(u64 clone_flags, struct task_struct *tsk, int no_files)
 2. **为什么线程之间 `close()` 一个 fd 别人不受影响、但 `open()` 同一个文件可能拿到同一个 fd 号**
    —— fd 表共享（`CLONE_FILES`），但每个 fd 号指向的 `file` 是同一个，引用计数管理生命周期。
 
-> **注意**：`copy_files` 复制的是 `files_struct`（fd 表），不是每个 `struct file`。
+> 注意：`copy_files` 复制的是 `files_struct`（fd 表），不是每个 `struct file`。
 > `struct file` 是共享引用计数的 —— 复制 fd 表时只是 `get_file()` 每个 `file`。
 > 所以两个进程可以各有一个 fd 指向同一个 `file`，`f_count` 是 2。
 
@@ -338,7 +338,7 @@ ret_from_fork_asm          arch/x86/entry/entry_64.S:228
 **这就是为什么子进程里 `fork() == 0` 而父进程里 `fork() == pid`：**
 内核用同一个返回地址把子任务送进用户态，靠 `regs->ax` 区分父子。
 
-> **注意**：`ret_from_fork` 在 `arch/x86/kernel/process.c:151`，
+> 注意：`ret_from_fork` 在 `arch/x86/kernel/process.c:151`，
 > 它对**所有**从 `fork` 出来的任务生效，包括内核线程（`kthreadd`、工作队列那些）。
 > 内核线程的 `fn` 是内核函数，`fn(fn_arg)` 在内核态跑；跑完之后 `regs->ax = 0`，
 > 然后 `syscall_exit_to_user_mode` —— 对内核线程来说这行基本不会真正执行到用户态，
@@ -368,7 +368,9 @@ SYSCALL_DEFINE0(vfork)
 
 `CLONE_VFORK` 让父进程在 `kernel_clone` 里 `init_completion(&vfork)`（`kernel/fork.c:2817`），
 子进程 `execve` 或退出时 `complete(&vfork_done)`（`fs/exec.c` 的 `exec_mmap` 路径里），
-父进程才从 `kernel_clone` 返回。这期间父进程**卡在 `kernel_clone` 里出不去**。
+父进程才从 `kernel_clone` 返回。
+
+这期间父进程**卡在 `kernel_clone` 里出不去**。
 
 `clone3`（`kernel/fork.c:3080`）相比 `clone` 的改进是**参数可扩展**：
 
@@ -381,7 +383,7 @@ SYSCALL_DEFINE2(clone3, struct clone_args __user *, uargs, size_t, size)
 `clone3` 用一个结构体，内核按 `size` 判断字段存不存在 —— 加字段**不破坏 ABI**。
 glibc 2.34 起 `pthread_create` 底层就是 `clone3`。
 
-> **注意**：`clone` 在源码里有多份 `SYSCALL_DEFINE5`（`kernel/fork.c:2908` 起），
+> 注意：`clone` 在源码里有多份 `SYSCALL_DEFINE5`（`kernel/fork.c:2908` 起），
 > 那是按架构 ABI 差异生成的（`CONFIG_CLONE_BACKWARDS`、`CLONE_BACKWARDS2`、`CLONE_BACKWARDS3`），
 > 不是四个不同的函数。**它们的实现体是同一个 `kernel_clone`**，参数顺序不同而已。
 > 别在源码里找「`clone` 的定义」找到好几份就懵了。
@@ -428,7 +430,7 @@ glibc 2.34 起 `pthread_create` 底层就是 `clone3`。
 所以 `execve` 之后 `getpid()` 返回值不变、`task_struct` 指针不变，
 但 `mm`、代码、数据、堆、栈全换了。这也是为什么 `execve` 失败时旧进程还在（`point_of_no_return` 之前还能回滚）。
 
-> **注意**：`execve` **不复制任何东西**，也不创建任务。
+> 注意：`execve` **不复制任何东西**，也不创建任务。
 > 老文章里「`execve` 会 `fork` 一个子进程」的说法**是错的** —— `fork` 和 `execve` 是两个独立系统调用，
 > 用户态要「创建并运行新程序」必须两个都调（`system()`、`posix_spawn()` 在用户态把它们拼起来）。
 > 内核里没有「创建进程并 execve」的单一入口（除了 `usermodehelper` 那种特殊情况）。

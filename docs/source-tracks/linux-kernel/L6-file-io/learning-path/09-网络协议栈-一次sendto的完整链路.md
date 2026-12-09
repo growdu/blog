@@ -30,6 +30,8 @@ description: "一次 sendto 从系统调用走到网卡：socket 层、sk_buff�
 `sendto` 的系统调用号是 **44**（`arch/x86/entry/syscalls/syscall_64.tbl:56`），
 `socket` 是 41，`sendmsg` 是 46。
 
+整条链分三段看：系统调用到 socket 层、传输层到 netfilter、IP 层到驱动。
+
 ```mermaid
 flowchart TD
     A["sendto()<br/>net/socket.c:2286"] --> B["__sys_sendto<br/>net/socket.c:2248"]
@@ -37,6 +39,13 @@ flowchart TD
     C --> D["sock_sendmsg_nosec<br/>net/socket.c:798"]
     D --> E["inet_sendmsg<br/>net/ipv4/af_inet.c:857"]
     E --> F["prot->sendmsg<br/>tcp_sendmsg / udp_sendmsg"]
+```
+
+进了 `prot->sendmsg` 才分 TCP / UDP 两条支线，两条最后都汇到 IP 层：
+
+```mermaid
+flowchart TD
+    F["prot->sendmsg<br/>tcp_sendmsg / udp_sendmsg"]
     F --> G1["tcp_sendmsg_locked<br/>net/ipv4/tcp.c:1122"]
     F --> G2["udp_sendmsg<br/>net/ipv4/udp.c:1256"]
     G1 --> H["tcp_write_xmit<br/>net/ipv4/tcp_output.c:3028"]
@@ -44,7 +53,13 @@ flowchart TD
     G2 --> I
     I --> J["ip_local_out<br/>net/ipv4/ip_output.c:125"]
     J --> K["nf_hook(NF_INET_LOCAL_OUT)<br/>net/ipv4/ip_output.c:119"]
-    K --> L["dst_output to ip_output<br/>net/ipv4/ip_output.c:427"]
+```
+
+过了 netfilter 的 `LOCAL_OUT` 钩子，剩下的都是 IP 层往下交到设备：
+
+```mermaid
+flowchart TD
+    K["nf_hook(NF_INET_LOCAL_OUT)<br/>net/ipv4/ip_output.c:119"] --> L["dst_output to ip_output<br/>net/ipv4/ip_output.c:427"]
     L --> M["ip_finish_output then neigh_output<br/>net/ipv4/ip_output.c:317"]
     M --> N["__dev_queue_xmit<br/>net/core/dev.c:4989"]
     N --> O["q->enqueue 排进 qdisc"]
@@ -64,7 +79,7 @@ flowchart TD
 | 6 | netfilter | `nf_hook` | `struct nf_hook_state` / `struct nf_hook_ops` |
 | 7 | 设备层 | `__dev_queue_xmit` | `struct net_device` / `struct Qdisc` |
 
-**这张图里最该先记住的一点**：`sendto` 的数据要经过**两次**「排队」，
+**这三张图里最该先记住的一点**：`sendto` 的数据要经过**两次**「排队」，
 一次在内核协议栈内部（TCP 的发送队列），一次在设备侧（qdisc）。
 真正把包交给网卡驱动的那一步（`ndo_start_xmit`）离用户态已经很远了。
 
@@ -264,12 +279,15 @@ enum {
 ```
 
 **注意这个位置**：老文章几乎都写「`TCP_ESTABLISHED` 在 `include/uapi/linux/tcp.h`」。
+
 在这棵树里，`include/uapi/linux/tcp.h` 只剩 `struct tcphdr` 了，状态枚举搬到了
 内核内部的 `include/net/tcp_states.h:13` —— `TCP_LISTEN`、`TCP_CLOSE_WAIT` 这些也都搬了。
 
 状态机本身是**用位图加速判断**的：同一份头文件里还有一组 `TCPF_*` 常量
 （`include/net/tcp_states.h:34` 的匿名枚举），
-把每个状态对应成一个 `1 << TCP_xxx` 的位。代码里于是可以写
+把每个状态对应成一个 `1 << TCP_xxx` 的位。
+
+代码里于是可以写
 `((1 << sk->sk_state) & ~(TCPF_ESTABLISHED | TCPF_CLOSE_WAIT))`
 来判断「当前状态是不是这两个之一」（`net/ipv4/tcp.c:1205`），
 一次位与就代替了两次比较。
@@ -761,6 +779,7 @@ void __tcp_push_pending_frames(struct sock *sk, unsigned int cur_mss,
 所以 IPv4 的 TCP 包，最终是从 `ip_queue_xmit` 交出去的。
 
 **这就是「TCP 与 UDP 的交棒点」**：
+
 TCP 走 `tcp_write_xmit` → `__tcp_transmit_skb` → `queue_xmit` → `ip_queue_xmit`；
 UDP 走 `udp_sendmsg` → `udp_send_skb` → `ip_send_skb` → `ip_local_out`。
 两条路在 IP 层汇合，但 TCP 多了一层「发送队列 + 窗口 + 拥塞控制」。
@@ -804,6 +823,7 @@ GSO 的信息记在 `skb_shinfo(skb)->gso_segs`（段数）和 `gso_size`（每�
 `struct tcp_congestion_ops` 就是网络版的「设备驱动表」：
 每个拥塞控制算法注册一张表，内核在 `tcp_assign_congestion_control`
 （`net/ipv4/tcp_cong.c:216`）里把它挂到 `net->ipv4.tcp_congestion_control`。
+
 换个拥塞控制算法不需要重编内核 —— `sysctl net.ipv4.tcp_congestion_control`
 就是干这个的（`net/ipv4/sysctl_net_ipv4.c:237`）。
 
@@ -1008,6 +1028,7 @@ EXPORT_SYMBOL(ip_output);
 
 三选一：**GSO 包**（交给网卡切）、**超 MTU 的包**（IP 分片）、
 **普通包**（走 `ip_finish_output2`，`net/ipv4/ip_output.c:199`）。
+
 `ip_finish_output2` 最后调 `neigh_output`（`include/net/neighbour.h:541`）——
 查 ARP 表、填以太头、然后 `dev_queue_xmit`。
 
@@ -1029,6 +1050,7 @@ EXPORT_SYMBOL(ip_send_check);
 `ip_fast_csum` 是一个只做 16 位折叠累加的快速版本。
 **注意它在 `__ip_local_out` 里就被调用了**（`net/ipv4/ip_output.c:109`），
 也就是在 netfilter 的 `LOCAL_OUT` 钩子**之前**。
+
 所以如果你用 iptables 改了 IP 头的某些字段（比如 TTL），
 校验和就失效了 —— 内核不会重算。这也是为什么改 TTL 的规则要用
 `--ttl-set` 配合内核的 checksum fixup 才能正常工作。
@@ -1085,7 +1107,9 @@ static inline int nf_hook(u_int8_t pf, unsigned int hook, struct net *net,
 ```
 
 **最上面那三行是这一节最值得注意的**：内核用 **static key（跳转标签）**
-做「钩子优化」。如果某个网络命名空间里一个钩子都没注册，
+做「钩子优化」。
+
+如果某个网络命名空间里一个钩子都没注册，
 `nf_hooks_needed[pf][hook]` 这个静态分支预测标志就是「关」的，
 `nf_hook` 直接 `return 1` —— **一丁点额外开销都没有**。
 一台没装任何防火墙的机器，netfilter 的开销几乎为零，就是靠这个。
@@ -1137,6 +1161,7 @@ static int __net_init netfilter_net_init(struct net *net)
 连接跟踪（conntrack）的优先级是 `NF_IP_PRI_CONNTRACK`，
 nat 是 `NF_IP_PRI_NAT_SRC` / `NF_IP_PRI_NAT_DST`，
 过滤表是 `NF_IP_PRI_FILTER`（`net/ipv4/netfilter/iptable_filter.c:28`）。
+
 **优先级小的先跑**，所以 conntrack 一定在 filter 之前 ——
 filter 要用连接跟踪的信息，必须等 conntrack 先记完账。
 
@@ -1439,6 +1464,7 @@ NAPI 的做法是「一次中断处理一批包」，用吞吐换延迟。
 第 5 步的「按协议号分发」是这样做的：每个协议注册一张 `struct packet_type`，
 IPv4 的 TCP 是 `net_hotdata.tcp_protocol`（在 `net/ipv4/af_inet.c:1942` 通过
 `inet_add_protocol` 注册，`net/ipv4/protocol.c:32`）。
+
 `__netif_receive_skb_core` 遍历 `ptype_all` 链表，
 找到 `type == skb->protocol` 的那一项，调它的 `->func`：
 
@@ -1669,7 +1695,9 @@ gdb /work/ai/cwork/linux-v7.4-rc3/vmlinux
 | 默认 qdisc 是 `pfifo_fast` | **仍然是**（`net/sched/sch_generic.c:37`），但可由 `CONFIG_DEFAULT_NET_SCH` 改成 `fq_codel` 等（`net/sched/Kconfig:469`） |
 
 **读老文章的心法**：网络协议栈的**大框架**（socket → 传输层 → IP → netfilter → qdisc → 驱动）
-二十年来基本没变，变的是三样东西：**结构体的位置**（`sock.h` 搬家、
+二十年来基本没变，变的是三样东西：
+
+**结构体的位置**（`sock.h` 搬家、
 `msghdr` 换了数据描述符）、**函数名的分拆**（加锁壳和实现分开、
 `tcp_push_pending_frames` 一分为二）、**页的处理方式**（folio 化）。
 所以读的时候，把老文章当**路线图**用，把行号和函数名全部当**待核对项**。
@@ -1681,6 +1709,7 @@ gdb /work/ai/cwork/linux-v7.4-rc3/vmlinux
 先回 [学习路线](../../L1-getting-started/linux源码学习之路.md) 看全貌。
 
 这一章里其实已经碰到了好几把锁，只是没展开讲：
+
 `__dev_queue_xmit` 里的 `rcu_read_lock_bh()`（`net/core/dev.c:5014`）、
 qdisc 的 `qdisc_lock()`（`net/core/dev.c:4395`）、
 TCP 的 `lock_sock(sk)`（`net/ipv4/tcp.c:1464`）、

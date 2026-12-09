@@ -43,8 +43,11 @@ description: "从 PCIe 枚举讲到 GPU 的 BAR、MMIO 映射、用户态 mmap �
 
 ## G1.1 全景：一张 GPU 从总线到用户态的路
 
-先把整条路摊开，再一段段往下钻。下面这张图是本篇的主干，
-节点上的 `文件:行号` 都是可以在上面那棵树里当场核对的：
+先把整条路摊开，再一段段往下钻。下面这两张图是本篇的主干，
+节点上的 `文件:行号` 都是可以在上面那棵树里当场核对的。
+
+第一张图只讲「地址空间怎么被映射进来」这一段，从固件写 BAR 寄存器
+一路走到内核拿到 `void __iomem *`：
 
 ```mermaid
 flowchart TD
@@ -54,7 +57,15 @@ flowchart TD
     D --> E["打开 MEM 解码 pci_enable_device_mem<br/>drivers/pci/pci.c:2161"]
     E --> F["登记占用 pci_request_regions<br/>drivers/pci/pci.c:4045"]
     F --> G["映射进内核 ioremap / pci_iomap<br/>drivers/pci/iomap.c:29"]
-    G --> H["readl / writel 访问<br/>include/asm-generic/io.h:224"]
+```
+
+第二张图接着往下讲：映射进来之后，内核自己用 `readl`/`writel` 读写这段地址，
+amdgpu 再把它切给各个 IP 块、并从这里分出用户态 mmap 的那条路，
+中断向量也在这一步申请：
+
+```mermaid
+flowchart TD
+    G["映射进内核 ioremap / pci_iomap<br/>drivers/pci/iomap.c:29"] --> H["readl / writel 访问<br/>include/asm-generic/io.h:224"]
     H --> I["amdgpu: BAR5 映射成 rmmio<br/>drivers/gpu/drm/amd/amdgpu/amdgpu_device.c:3936"]
     I --> J["按 IP 块切段 reg_offset<br/>drivers/gpu/drm/amd/amdgpu/amdgpu_discovery.c:2017"]
     I --> K["用户态 mmap 走 drm_gem_mmap<br/>drivers/gpu/drm/drm_gem.c:1379"]
@@ -705,6 +716,7 @@ amdgpu 读 VBIOS 的代码在 `drivers/gpu/drm/amd/amdgpu/amdgpu_bios.c:273`，
 **桥是这里的关键角色。** 一条 PCIe 链路的两端各有各的地址视图：
 显卡那边的 BAR 地址是「相对于显卡这一侧的桥」的，
 CPU 看到的却是「系统全局地址」。桥（PCI-to-PCI bridge）负责做地址翻译。
+
 如果一段地址超出了桥的窗口容量，桥就转发不了 ——
 这就是为什么同一张卡插在不同插槽上，`lspci` 显示的 BAR 地址可能完全不同，
 而能力集也可能不一样（桥的每一段都有最大带宽和窗口上限）。
@@ -723,7 +735,9 @@ CPU 看到的却是「系统全局地址」。桥（PCI-to-PCI bridge）负责�
 
 `IORESOURCE_UNSET` 尤其值得注意：`pci_assign_resource()` 一开始就给它打上
 （`drivers/pci/setup-res.c:388`），分配成功后再清掉
-（`drivers/pci/setup-res.c:414`）。这样任何时刻都能从标志位看出
+（`drivers/pci/setup-res.c:414`）。
+
+这样任何时刻都能从标志位看出
 「这段资源的地址定了没」，`pci_enable_resources()`
 （`drivers/pci/setup-res.c:488`）就是靠这个标志来拒绝使能一个还没分配好的设备。
 
@@ -776,6 +790,7 @@ void __iomem *devm_ioremap_resource(struct device *dev,
 它在 `ioremap()` 的基础上做了三件事：
 **（1）检查资源是不是内存型**（`__devm_ioremap_resource()` 在
 `lib/devres.c:134` 检查 `resource_type(res) != IORESOURCE_MEM`）；
+
 **（2）用 `devm_` 托管**——设备解绑时自动 `iounmap`，不会泄漏；
 **（3）把资源标记成「已映射」**（`res->flags |= IORESOURCE_MAPPED`）。
 
@@ -836,6 +851,7 @@ void __iomem *pci_iomap_range(struct pci_dev *dev,
 所谓「`pci_iomap` 在 PCI 子系统里做资源记账」，具体指的就是：
 **它通过 `pci_resource_start()` / `pci_resource_len()` / `pci_resource_flags()`
 这组宏去读 `dev->resource[bar]`，而不是让调用方自己维护一份地址表。**
+
 这样映射的地址天然和内核资源树里的那段资源是同一个东西，
 不会出现「映射了 A 设备地址却以为是 B 设备」的低级错误。
 
@@ -1073,6 +1089,7 @@ UC = UnCacheable（不可缓存），WC = Write Combining（写合并），WT = 
 **内核还提供了一套 tracepoint 来观察 MMIO**，
 定义在 `include/trace/events/rwmmio.h`，四个事件分别是
 `rwmmio_read` / `rwmmio_post_read` / `rwmmio_write` / `rwmmio_post_write`。
+
 `readl()` 里那两行 `rwmmio_tracepoint_enabled()` 检查就是它们的入口。
 排查「驱动到底在读哪个寄存器」这类问题时，这是最直接的证据来源
 （G1.10.6 节会实际用一下）。
@@ -1644,7 +1661,9 @@ MSI/MSI-X 的本质是「**写内存触发中断**」，所以它天然支持多
 
 ### G1.7.2 分配向量：pci_alloc_irq_vectors
 
-驱动通过 `pci_alloc_irq_vectors()` 申请向量。这棵树里它住在
+驱动通过 `pci_alloc_irq_vectors()` 申请向量。
+
+这棵树里它住在
 **`drivers/pci/msi/api.c`**（不是老路径 `drivers/pci/msi/msi.c`），
 实现在 `drivers/pci/msi/api.c:232`，真正干活的是
 `pci_alloc_irq_vectors_affinity()`（`drivers/pci/msi/api.c:252`）：
@@ -1752,9 +1771,13 @@ int amdgpu_irq_add_domain(struct amdgpu_device *adev)
 所以这是一个 256 级的 linear domain。
 
 **注意一个容易搞错的地方**：`irq_domain_add_irq()` 这个 API
-**在这棵树里已经不存在了**。新代码用 `irq_domain_alloc_irqs()`
+**在这棵树里已经不存在了**。
+
+新代码用 `irq_domain_alloc_irqs()`
 （`include/linux/irqdomain.h:624`，转调 `__irq_domain_alloc_irqs()`
-在 `kernel/irq/irqdomain.c:1701`）或者 `irq_create_mapping()`
+在 `kernel/irq/irqdomain.c:1701`）
+
+或者 `irq_create_mapping()`
 （`include/linux/irqdomain.h:498`，实现在 `kernel/irq/irqdomain.c:827`）。
 
 amdgpu 用的是后者，因为它要的是「按需映射某一个 src_id」：
@@ -1986,9 +2009,11 @@ EOP（End Of Packet）中断就是按 pipe 报的，
 **为什么要做软件解复用？** 因为 PCIe 的 posted write 语义下，
 中断本质上就是一次内存写。如果每个小事件都触发一次中断，
 在几千个队列的场景下 CPU 会淹没在中断里。
+
 而且驱动往往还要在中断上下文里做很轻的事（置一个位、唤醒等待者），
 把它推迟到 work 里处理更划算 —— 注意 `amdgpu_irq_init()` 里那五个
-`INIT_WORK`（`drivers/gpu/drm/amd/amdgpu/amdgpu_irq.c:383-387`），
+`INIT_WORK`（`drivers/gpu/drm/amd/amdgpu/amdgpu_irq.c:383-387`）。
+
 ih1 / ih2 / ih_soft / ih_psp / ih_ualink 这五个 IH 环各自有独立的 work，
 处理被推迟到进程上下文。
 
@@ -2042,6 +2067,7 @@ linear 域有一个副作用值得记住：**没被使用的 src_id 也占掉一
 
 **那 virq 到底是谁的？** virq 就是 Linux 的中断号，
 `/proc/interrupts` 里显示的就是它。
+
 `generic_handle_domain_irq(adev->irq.domain, src_id)`
 （`drivers/gpu/drm/amd/amdgpu/amdgpu_irq.c:558`）的作用是：
 把硬件的这个 src_id 翻译成 virq，再调用注册在这个 virq 上的处理函数。
@@ -2131,7 +2157,8 @@ D3hot 是「主电还在、时钟可能停了」，D3cold 是「主电断了」�
 
 驱动侧的入口是 **runtime PM**。PCI 核心提供了
 `pci_pm_runtime_suspend()`（`drivers/pci/pci-driver.c:1377`）、
-`pci_pm_runtime_resume()`（`drivers/pci/pci-driver.c:1434`）、
+`pci_pm_runtime_resume()`（`drivers/pci/pci-driver.c:1434`）。
+
 `pci_pm_runtime_idle()`（`drivers/pci/pci-driver.c:1464`），
 挂在 `pci_dev_pm_ops`（`drivers/pci/pci-driver.c:1482`）上。
 
@@ -2276,6 +2303,7 @@ RAS 报致命错误时，走的是和普通作业超时一样的恢复通道，
 复位方式的选择见 `amdgpu_reset_get_desc()`
 （`drivers/gpu/drm/amd/amdgpu/amdgpu_reset.c:325`），
 `AMDGPU_RAS_GPU_RESET_MODE1_RESET` / `MODE2_RESET`
+
 （`drivers/gpu/drm/amd/amdgpu/amdgpu_ras.h:392-393`）说明
 **连 RAS 错误本身都有两种复位强度**。
 
@@ -2312,6 +2340,7 @@ GPU 的省电不只有 D3cold 一个层次，实际上有好几层可以同时�
 **ASPM（Active State Power Management）** 指 PCIe 链路本身的省电机制：
 链路空闲时进入 L1（降低链路速率甚至关掉），有流量时回到 L0。
 它需要链路两端协商，所以是「设备 + 桥 + 根端口」三方的事。
+
 内核里的入口是 `pcie_aspm_powersave_config_link()`，
 在 `do_pci_enable_device()` 里被调用。
 
@@ -2441,6 +2470,7 @@ done
 **动手验证 64 位 BAR 的「高半截在下一个 BAR」：**
 如果 BAR4（0x20）的低两位是 `01`（bit0=1 表示 I/O？不对）——
 正确的判据是 bit2:1 == 0b10（`PCI_BASE_ADDRESS_MEM_TYPE_64` = 0x04）。
+
 用上面的循环对比 BAR4 和 BAR5 的值，如果 BAR5 的高位是 BAR4 的高位加上偏移，
 那就说明它们是一对 64 位 BAR。
 
@@ -2600,6 +2630,7 @@ dmesg | grep -iE "using MSI|irq initialized"
 `dev_dbg(adev->dev, "using MSI/MSI-X.\n");` 和
 `drivers/gpu/drm/amd/amdgpu/amdgpu_irq.c:405` 的
 `dev_dbg(adev->dev, "irq initialized.\n");`。
+
 **如果「using MSI」那行没出现，说明 MSI 没使能成功，驱动退回了 INTx** ——
 这在排查「中断延迟高」或者「中断号和其他设备冲突」时是个关键线索。
 

@@ -1,12 +1,12 @@
 ---
-description: "Linux 内核是所有系统级知识的交汇点：进程怎么被调度、内存怎么被管住、文件怎么落到盘上、系统调用怎么进内核 —— 这四件事在同一个代码树里。这篇是这条源码线的总入口：一张全景图、一份代码地图、一条 18 章的路线，以及怎么在几千万行 C 里读懂一个函数。"
+description: "Linux 内核是所有系统级知识的交汇点：进程怎么被调度、内存怎么被管住、文件怎么落到盘上、系统调用怎么进内核 —— 这四件事在同一个代码树里。这篇是这条源码线的总入口：一张全景图、一份代码地图、一条 30 章的路线，以及怎么在几千万行 C 里读懂一个函数。"
 ---
 
-# Linux 源码学习之路：一张全景图 + 18 章路线
+# Linux 源码学习之路：一张全景图 + 30 章路线
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |
-| growdu | 初稿：给出内核的分层全景、顶层代码地图、18 章阅读路线，以及编译、QEMU 启动、GDB、rg/ctags/cscope 的上手方法。 | 2026-11-25 |
+| growdu | 初稿：给出内核的分层全景、顶层代码地图、30 章阅读路线，以及编译、QEMU 启动、GDB、rg/ctags/cscope 的上手方法。 | 2026-11-25 |
 
 > 本文是「Linux 源码主线」的总入口。同系列后续：
 >
@@ -98,28 +98,28 @@ Linux 内核里**没有「线程」这个独立概念**：
 
 | 目录 | 干什么 | 文件数 |
 | --- | --- | --- |
-| `arch/` | **架构相关**：x86 的中断向量表、页表、上下文切换汇编都在这 | 9214 |
-| `include/` | **头文件**：`include/linux/` 是内核 API，`include/uapi/` 是给用户空间的 | 6773 |
-| `kernel/` | **内核核心**：进程（fork/signal）、调度（sched/）、锁、time、rcu、trace | 670 |
-| `mm/` | **内存管理**：虚拟内存、缺页、页缓存、页分配器、swap | 197 |
-| `fs/` | **文件系统**：VFS（open/namei/inotify/…）+ ext4、btrfs、nfs、overlayfs… | 2184 |
-| `net/` | **网络协议栈**：socket、TCP/IP、netfilter、无线 | 1733 |
-| `block/` | **块层**：bio、请求队列、blk-mq 调度器 | 98 |
-| `drivers/` | **设备驱动**：字符/网络/块/图形/USB…（最大的一个目录） | 34423 |
-| `lib/` | **通用库**：字符串、校验和、排序、CRC、klist… | 748 |
-| `crypto/` | **加密算法**：AES、sha256… 以及 AF_ALG | 166 |
-| `security/` | **安全**：SELinux、LSM、integrity | 273 |
-| `sound/` | **音频**：ALSA | 2752 |
-| `ipc/` | **进程间通信**：System V IPC、消息队列、共享内存 | 12 |
-| `io_uring/` | **现代异步 I/O**：`io_uring` 与 `IORING_OP_*` | 89 |
-| `rust/` | **Rust 驱动框架**：Rust for Linux 基础设施 | 73 |
-| `init/` | **启动**：`start_kernel`、init 进程 | 13 |
-| `usr/` | **initramfs**：用户空间工具的源码（`/bin/busybox` 等） | 13 |
-| `virt/` | **虚拟化**：KVM guest 侧的 guest 代码 | 16 |
-| `scripts/` | **构建与检查工具**：kconfig、kallsyms、checkpatch、coccinelle、tags | 118 |
-| `Documentation/` | **文档**：`.rst` 源码，**每个子系统都有** | （不是 C 代码） |
-| `samples/` | **示例代码**：kprobes、ftrace、BPF… | 174 |
-| `tools/` | **用户态工具**：perf、bpftool、selftests、libbpf | 5332 |
+| `arch/` | 架构相关：x86 的中断向量表、页表、上下文切换汇编都在这 | 9214 |
+| `include/` | 头文件：`include/linux/` 是内核 API，`include/uapi/` 是给用户空间的 | 6773 |
+| `kernel/` | 内核核心：进程（fork/signal）、调度（sched/）、锁、time、rcu、trace | 670 |
+| `mm/` | 内存管理：虚拟内存、缺页、页缓存、页分配器、swap | 197 |
+| `fs/` | 文件系统：VFS（open/namei/inotify/…）+ ext4、btrfs、nfs、overlayfs… | 2184 |
+| `net/` | 网络协议栈：socket、TCP/IP、netfilter、无线 | 1733 |
+| `block/` | 块层：bio、请求队列、blk-mq 调度器 | 98 |
+| `drivers/` | 设备驱动：字符/网络/块/图形/USB…（最大的一个目录） | 34423 |
+| `lib/` | 通用库：字符串、校验和、排序、CRC、klist… | 748 |
+| `crypto/` | 加密算法：AES、sha256… 以及 AF_ALG | 166 |
+| `security/` | 安全：SELinux、LSM、integrity | 273 |
+| `sound/` | 音频：ALSA | 2752 |
+| `ipc/` | 进程间通信：System V IPC、消息队列、共享内存 | 12 |
+| `io_uring/` | 现代异步 I/O：`io_uring` 与 `IORING_OP_*` | 89 |
+| `rust/` | Rust 驱动框架：Rust for Linux 基础设施 | 73 |
+| `init/` | 启动：`start_kernel`、init 进程 | 13 |
+| `usr/` | initramfs：用户空间工具的源码（`/bin/busybox` 等） | 13 |
+| `virt/` | 虚拟化：KVM guest 侧的 guest 代码 | 16 |
+| `scripts/` | 构建与检查工具：kconfig、kallsyms、checkpatch、coccinelle、tags | 118 |
+| `Documentation/` | 文档：`.rst` 源码，每个子系统都有 | （不是 C 代码） |
+| `samples/` | 示例代码：kprobes、ftrace、BPF… | 174 |
+| `tools/` | 用户态工具：perf、bpftool、selftests、libbpf | 5332 |
 
 几个必须知道的地标文件（**不是**「入口」，而是「地图」）：
 
@@ -136,7 +136,7 @@ Linux 内核里**没有「线程」这个独立概念**：
 > **读内核的通用技巧**：先读 `include/` 里的**结构体**，再读 `kernel/`、`mm/`、`fs/`
 > 里的**函数**。结构体是名词，函数是动词 —— 先把名词认全，动词就好找了。
 
-## 2. 18 章路线
+## 2. 30 章路线
 
 | # | 章节 | 放在哪一站 |
 | --- | --- | --- |
@@ -158,22 +158,42 @@ Linux 内核里**没有「线程」这个独立概念**：
 | 16 | 事件机制：epoll 与 eventfd/signalfd/timerfd | 中断、信号与事件机制 |
 | 17 | namespace：容器怎么给自己一套视图 | 容器隔离：namespace 与 cgroup |
 | 18 | cgroup：容器怎么给自己一套配额 | 容器隔离：namespace 与 cgroup |
+| 19 | 内存回收：kswapd、直接回收与 LRU 页面老化 | 内存回收与 swap |
+| 20 | swap：换出换入怎么落到盘上 | 内存回收与 swap |
+| 21 | OOM killer：内存不够时内核怎么选人 | 内存回收与 swap |
+| 22 | LSM：一次系统调用的安全检查路径 | 内核安全：LSM、SELinux 与密钥 |
+| 23 | SELinux：标签、策略与强制访问控制 | 内核安全：LSM、SELinux 与密钥 |
+| 24 | 密钥、加密与审计：keyring、crypto API 与 audit | 内核安全：LSM、SELinux 与密钥 |
+| 25 | KVM：一条指令怎么变成 VM exit | 虚拟化：KVM 与 virtio |
+| 26 | EPT 与内存虚拟化 | 虚拟化：KVM 与 virtio |
+| 27 | virtio 与 vCPU：设备与调度 | 虚拟化：KVM 与 virtio |
+| 28 | netfilter 钩子与 conntrack | 网络数据面：netfilter、TC 与 socket 调优 |
+| 29 | TC：qdisc 与流量整形 | 网络数据面：netfilter、TC 与 socket 调优 |
+| 30 | socket 缓冲区与收发路径调优 | 网络数据面：netfilter、TC 与 socket 调优 |
 
 > 01、02、03、04、05 已写完（架构与数据路径、进程与内存两站）；
 > 06、07、08、09 也已写完（文件与 I/O 一站）；
 > 10、11、12 已写完（内核工程实践一站）；
 > 13、14、15、16 也已写完（中断、信号与事件机制一站）；
-> 17、18 也已写完（容器隔离一站）—— **主线 18 章到此齐了**。
+> 17、18 也已写完（容器隔离一站）；
+> 19~30 也已写完（内存回收与 swap、内核安全、虚拟化、网络数据面四站）——
+> **主线 30 章到此齐了**。
 >
 > 13~18 补的是前十二章没正面讲的那半边：**内核被打断的四种方式**
 > （硬件中断、进程信号、时钟定时器、fd 事件），
 > 以及容器怎么用 namespace 与 cgroup 把这两套已有机制拼出一个「独立机器」。
+>
+> 19~30 再往下走一层，四个方向各三章：
+> 内存不够之后内核怎么把页收回来、换出去、最后杀进程（19~21）；
+> 一次系统调用怎么被 LSM 与 SELinux 检查、密钥与审计落在哪（22~24）；
+> KVM 怎么把一条指令变成 VM exit、EPT 与 virtio 怎么撑起一台虚拟机（25~27）；
+> 一个包怎么穿过 netfilter 与 TC、socket 缓冲区怎么调（28~30）。
 
 ### 两条支线：D（驱动）与 G（GPU）
 
-上面 18 章是**主线**：从系统调用一路走到内核的各个子系统。
+上面 30 章是**主线**：从系统调用一路走到内核的各个子系统。
 内核还有一条更贴近硬件的支线 —— **驱动**。它单独用字母编号，
-好跟主线的章节号区分开（主线 18 章走完了，支线是从 D1 开始的）：
+好跟主线的章节号区分开（主线 30 章走完了，支线是从 D1 开始的）：
 
 | # | 章节 | 放在哪一站 |
 | --- | --- | --- |
@@ -438,7 +458,7 @@ perf report
 
 ## 下一章
 
-**主线**（18 章，按顺序读）：
+**主线**（30 章，按顺序读）：
 
 - [01 整体架构与一次系统调用的完整链路](../L2-architecture/learning-path/01-整体架构与一次系统调用的完整链路.md)
 - [02 编译与启动：从 `start_kernel` 到第一个用户态进程](../L2-architecture/learning-path/02-编译与启动-从start_kernel到第一个用户态进程.md)
@@ -458,6 +478,18 @@ perf report
 - [16 事件机制：epoll 与 eventfd/signalfd/timerfd](../L8-interrupts-signals-events/learning-path/16-事件机制-epoll与eventfd-signalfd-timerfd.md)
 - [17 namespace：容器怎么给自己一套视图](../L9-containers/learning-path/17-namespace-容器怎么给自己一套视图.md)
 - [18 cgroup：容器怎么给自己一套配额](../L9-containers/learning-path/18-cgroup-容器怎么给自己一套配额.md)
+- [19 内存回收：kswapd、直接回收与 LRU 页面老化](../L10-memory-reclaim/learning-path/19-内存回收-kswapd直接回收与LRU页面老化.md)
+- [20 swap：换出换入怎么落到盘上](../L10-memory-reclaim/learning-path/20-swap-换出换入怎么落到盘上.md)
+- [21 OOM killer：内存不够时内核怎么选人](../L10-memory-reclaim/learning-path/21-OOM-killer-内存不够时内核怎么选人.md)
+- [22 LSM：一次系统调用的安全检查路径](../L11-security/learning-path/22-LSM-一次系统调用的安全检查路径.md)
+- [23 SELinux：标签、策略与强制访问控制](../L11-security/learning-path/23-SELinux-标签策略与强制访问控制.md)
+- [24 密钥、加密与审计：keyring、crypto API 与 audit](../L11-security/learning-path/24-密钥加密与审计-keyring-crypto-audit.md)
+- [25 KVM：一条指令怎么变成 VM exit](../L12-virtualization/learning-path/25-KVM-一条指令怎么变成VM-exit.md)
+- [26 EPT 与内存虚拟化](../L12-virtualization/learning-path/26-EPT与内存虚拟化.md)
+- [27 virtio 与 vCPU：设备与调度](../L12-virtualization/learning-path/27-virtio与vCPU-设备与调度.md)
+- [28 netfilter 钩子与 conntrack](../L13-network-datapath/learning-path/28-netfilter钩子与conntrack.md)
+- [29 TC：qdisc 与流量整形](../L13-network-datapath/learning-path/29-TC-qdisc与流量整形.md)
+- [30 socket 缓冲区与收发路径调优](../L13-network-datapath/learning-path/30-socket缓冲区与收发路径调优.md)
 
 **支线 D（驱动）**：
 

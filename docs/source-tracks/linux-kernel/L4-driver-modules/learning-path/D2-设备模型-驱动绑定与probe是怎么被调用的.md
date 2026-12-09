@@ -34,7 +34,8 @@ description: "设备与驱动怎么绑定、probe 怎么被调用：kobject/devi
   内核把它挂到 PCI 总线的驱动链表上，然后拿表里的 ID 逐个设备比对；对上了，
   就调这个驱动的 `probe` 回调。
 
-两条路会在 `bus_probe_device()` 那儿汇合。整个路径长这样：
+两条路会在 `bus_probe_device()` 那儿汇合。整个路径分三段：设备怎么进到 sysfs、
+谁触发匹配与 probe、probe 内部又做了什么。
 
 ```mermaid
 flowchart TD
@@ -47,8 +48,13 @@ flowchart TD
     B --> H["kobject_uevent(KOBJ_ADD)<br/>drivers/base/core.c:3744"]
     H --> I["kobject_uevent_env()<br/>lib/kobject_uevent.c:476"]
     I --> J["netlink_broadcast() → udev<br/>lib/kobject_uevent.c:331"]
-    B --> K["dev_set_ready_to_probe() + bus_probe_device()<br/>drivers/base/core.c:3775"]
-    K --> L["device_initial_probe()<br/>drivers/base/dd.c:1181"]
+```
+
+设备进了 sysfs 之后，`bus_probe_device()` 开始给它找驱动：
+
+```mermaid
+flowchart TD
+    K["dev_set_ready_to_probe() + bus_probe_device()<br/>drivers/base/core.c:3775"] --> L["device_initial_probe()<br/>drivers/base/dd.c:1181"]
     L --> M["__device_attach()<br/>drivers/base/dd.c:1101"]
     M --> N["__device_attach_driver()<br/>drivers/base/dd.c:990"]
     N --> O["driver_match_device()<br/>drivers/base/base.h:172"]
@@ -56,13 +62,19 @@ flowchart TD
     N --> Q["driver_probe_device()<br/>drivers/base/dd.c:893"]
     Q --> R["__driver_probe_device()<br/>drivers/base/dd.c:828"]
     R --> S["really_probe()<br/>drivers/base/dd.c:653"]
-    S --> T["call_driver_probe()<br/>drivers/base/dd.c:622"]
+```
+
+进到 `really_probe()` 之后，剩下的就是调驱动的 `probe`、绑定成功：
+
+```mermaid
+flowchart TD
+    S["really_probe()<br/>drivers/base/dd.c:653"] --> T["call_driver_probe()<br/>drivers/base/dd.c:622"]
     T --> U["pci_device_probe() → drv->probe()<br/>drivers/pci/pci-driver.c:496"]
     S --> V["driver_bound()<br/>drivers/base/dd.c:447"]
     V --> W["软链 /sys/bus/pci/drivers/…/0000:03:00.0<br/>drivers/base/dd.c:484"]
 ```
 
-图里有两个入口值得先记住，因为它们对应两种完全不同的场景：
+这几张图里有两个入口值得先记住，因为它们对应两种完全不同的场景：
 
 | 入口 | 触发者 | 典型场景 |
 | --- | --- | --- |
@@ -237,6 +249,7 @@ I2C 总线填的是 `i2c_match_device`，platform 总线填的是 `platform_matc
 
 `driver_override` 这一格（`include/linux/device/bus.h:110`）是个布尔开关：总线
 声明支持「用名字强制指定驱动」，才会给设备加上 `driver_override` 这个 sysfs 属性。
+
 PCI 总线打开了它（`drivers/pci/pci-driver.c:1792`），platform 总线也打开了
 （`drivers/base/platform.c:1581`）。
 
@@ -529,7 +542,9 @@ static const struct pci_device_id *pci_match_device(struct pci_driver *drv,
 **硬件层面这对应什么？** PCI 配置空间的偏移 0x00 是 `Vendor ID`（2 字节）和
 `Device ID`（2 字节），偏移 0x2C/0x2E 是 `Subsystem Vendor ID` / `Subsystem ID`，
 偏移 0x09 的高字节是 `Class Code`。驱动里的 ID 表就是把配置空间的这几个字段
-硬编码成一张查找表。内核读配置空间（`pci_read_config_byte`）拿到值，
+硬编码成一张查找表。
+
+内核读配置空间（`pci_read_config_byte`）拿到值，
 然后线性扫表 —— 一个几百项的表在启动时扫几百次，代价完全可以接受。
 
 ### D2.4.3 设备树与 ACPI 的匹配
@@ -576,8 +591,9 @@ ID 表匹配，也必须被排除，否则会出现两个驱动都以为自己�
 
 设置 override 的内核接口是 `__device_set_driver_override()`
 （`drivers/base/dd.c:380`），但用户一般不直接调它，而是通过 sysfs 属性
-`driver_override` —— 该属性由 `driver_override_store()`（`drivers/base/bus.c:507`）
-提供，而它只有当总线声明了 `bus->driver_override` 时才会被挂上
+`driver_override` —— 该属性由 `driver_override_store()`（`drivers/base/bus.c:507`）提供。
+
+而它只有当总线声明了 `bus->driver_override` 时才会被挂上
 （`drivers/base/bus.c:577`）。
 
 用户态用法：
@@ -924,7 +940,9 @@ re_probe:
 
 `device_set_driver` 这一步的时机很讲究：**它在驱动自己的 `probe` 之前就把
 `dev->driver` 设上了**。这样一来，即使驱动的 `probe` 失败，设备也还「知道」
-自己归谁管，内核能正确地做清理。反过来说，`dev->driver != NULL` 并不代表
+自己归谁管，内核能正确地做清理。
+
+反过来说，`dev->driver != NULL` 并不代表
 probe 成功 —— 判断绑定成功的标志是 `driver` 软链存在，或者
 `device_is_bound()`（`drivers/base/dd.c:441`）为真。
 
@@ -973,7 +991,9 @@ probe 成功 —— 判断绑定成功的标志是 `driver` 软链存在，或�
 ```
 
 **注意 `ret = -ret;`**（`drivers/base/dd.c:722`）—— probe 失败后，返回值被取反，
-变成**正数**。这是一个很容易踩的坑：`really_probe()` 返回正数表示失败，
+变成**正数**。
+
+这是一个很容易踩的坑：`really_probe()` 返回正数表示失败，
 返回 0 表示成功。而 `call_driver_probe()` 内部返回的还是原始的负 errno。
 `driver_probe_device()` 的返回值因此是「正数 = 失败，0 = 成功」。
 
@@ -1051,9 +1071,12 @@ static int call_driver_probe(struct device *dev, const struct device_driver *drv
 ```
 
 **注意 `dev->bus->probe` 优先于 `drv->probe`。** 总线可以「截胡」——PCI 总线的
-`probe` 回调是 `pci_device_probe()`（`drivers/pci/pci-driver.c:496`），
+`probe` 回调是 `pci_device_probe()`（`drivers/pci/pci-driver.c:496`）。
+
 它先做 PCI 特有的检查（是不是 SR-IOV VF、能不能 probe），再转手调
-`pci_call_probe()` → 驱动的 `drv->probe(pdev, id)`。这个中转层让总线能统一处理
+`pci_call_probe()` → 驱动的 `drv->probe(pdev, id)`。
+
+这个中转层让总线能统一处理
 「驱动 probe 之前该做什么」，比如 PCIe 的 runtime PM、SR-IOV 的特殊逻辑。
 
 ## D2.6 probe 的返回值与 `-EPROBE_DEFER`
@@ -1120,7 +1143,9 @@ work 本身是 `static DECLARE_WORK(deferred_probe_work, deferred_probe_work_fun
 
 **谁来触发重试？** 关键是 `driver_deferred_probe_trigger()`（`drivers/base/dd.c:177`）。
 任何「某个设备刚刚 probe 成功」的事件都会调它，把 pending 列表里的设备搬到
-active 列表、重新排队 work。`driver_bound()` 里就有一句
+active 列表、重新排队 work。
+
+`driver_bound()` 里就有一句
 `driver_deferred_probe_trigger()`（`drivers/base/dd.c:467`）。
 
 所以延迟 probe 的实际机制是：**谁先就绪谁喊一嗓子，大家再试一轮。**
@@ -1163,7 +1188,9 @@ static void deferred_probe_timeout_work_func(struct work_struct *work)
 
 `deferred_probe_initcall()`（`drivers/base/dd.c:341`）是个 `late_initcall`，
 它负责把延迟 probe 打开（`driver_deferred_probe_enable = true`）并做第一轮重试，
-同时安排超时工作项。**延迟 probe 被刻意推迟到 `late_initcall` 才全面展开**，
+同时安排超时工作项。
+
+**延迟 probe 被刻意推迟到 `late_initcall` 才允许所有设备开始重试**，
 免得跟大批设备的正常 probe 抢 CPU。
 
 ### D2.6.4 哪些依赖会造成 defer
@@ -1390,12 +1417,16 @@ threaded IRQ 的模型是两级：
 | hard handler | 在中断上下文（关中断、不能睡眠）执行，只做最少的事：读寄存器、清中断源 |
 | thread handler | 在进程上下文（kthread）执行，可以睡眠、可以拿锁 |
 
-调用 `request_irq()` 时 handler 是 primary（hard），thread_fn 是 NULL；
+调用 `request_irq()` 时 handler 是 primary（hard），thread_fn 是 NULL。
+
 调用 `request_threaded_irq()` 时如果 handler 是 NULL，内核会装一个默认的
-primary handler（`irq_default_primary_handler()`，`kernel/irq/manage.c:999`），把真正的活儿交给 thread_fn。
+primary handler（`irq_default_primary_handler()`，`kernel/irq/manage.c:999`），
+把真正的活儿交给 thread_fn。
 
 **工程上为什么重要？** 大量设备的 IRQ handler 需要睡眠 —— 要拿 mutex、要分配内存、
-要访问可能睡眠的子系统（`copy_to_user` 之类）。老式的 hard handler 里干这些事
+要访问可能睡眠的子系统（`copy_to_user` 之类）。
+
+老式的 hard handler 里干这些事
 会触发 "sleeping function called from invalid context" 警告甚至死锁。
 threaded IRQ 之后，驱动可以放心地在 thread_fn 里做重活。
 
@@ -1405,6 +1436,7 @@ threaded IRQ 之后，驱动可以放心地在 thread_fn 里做重活。
 **关于 `request_irq_sync`**：这个 API 在早期内核里存在，用来「同步地」请求中断
 （确保 handler 在返回前已经就绪）。但它在这棵源码树里**已经不存在** ——
 全树 grep 不到 `request_irq_sync`。老文章里提到它的地方需要更正。
+
 现在需要类似语义时，正确的做法是用 `request_threaded_irq()` 明确指定
 thread handler，或者依赖 `IRQF_ONESHOT` + 正确的中断屏蔽序列。
 
@@ -1543,11 +1575,14 @@ EXPORT_SYMBOL(pci_alloc_irq_vectors_affinity);
 分配顺序是 **MSI-X → MSI → INTx**（`PCI_IRQ_MSIX` / `PCI_IRQ_MSI` /
 `PCI_IRQ_INTX` 三个标志定义在 `include/linux/pci.h:1178-1181`）。
 拿到向量数之后，用 `pci_irq_vector(dev, nr)` 取出第 nr 个向量对应的
-**Linux virq**，再交给 `request_threaded_irq()`。
+**Linux virq**。
+
+再交给 `request_threaded_irq()`。
 
 硬件上这一切落在 PCI 配置空间的 MSI-X 能力结构（偏移 0x40）和设备 MMIO 里的
 MSI-X 表格（每项 16 字节：消息地址 8 字节 + 数据 4 字节 + 向量控制 4 字节）。
 每个 MSI-X 表项就存着「这个向量触发时，往这个地址写这个数据」。
+
 内核把它实现成一个 irq_domain：`ops->alloc` 分配 virq 并写表项，
 `ops->map` 把它挂到 `pci_msix_prepare_desc()`（`drivers/pci/msi/irqdomain.c:170`）
 描述的 `msi_desc` 上。
@@ -1759,7 +1794,8 @@ int __pci_register_driver(struct pci_driver *drv, struct module *owner,
 ```
 
 `driver_register()`（`drivers/base/driver.c:150`）接着调 `bus_add_driver()`
-（`drivers/base/bus.c:746`），后者把驱动挂进 `sp->klist_drivers`，
+（`drivers/base/bus.c:746`），后者把驱动挂进 `sp->klist_drivers`。
+
 并且 —— 如果总线开了自动 probe —— 调 `driver_attach()`（`drivers/base/dd.c:1315`）
 回头扫一遍已有的设备。这就是「驱动后加载」的那条路径。
 
@@ -1941,6 +1977,7 @@ dmesg | grep -i "defer\|probe" | tail -20
 上一章（D1）讲的是驱动模块本身的加载与卸载：`insmod` 一个 `.ko` 到底触发了哪些动作、
 符号解析怎么走、`init_module` 和 `module_init` 有什么区别、以及模块怎么被安全地
 卸载（`rmmod` 时正在跑的中断怎么办）。
+
 这一章接着往下走一层：模块加载完之后，**内核怎么知道板子上有块设备、
 又是怎么把它交给某个驱动的**。先回 [学习路线](../../L1-getting-started/linux源码学习之路.md) 看全貌。
 

@@ -119,7 +119,9 @@ TRACE_EVENT(sched_switch,
 
 注意 `TP_STRUCT__entry` 里**只有 `prev_comm` / `prev_pid` / `prev_prio` /
 `prev_state` / `next_comm` / `next_pid` / `next_prio`** 这七个字段 ——
-`prev` 和 `next` 指针本身不会被记录。这是内核的硬规矩：**tracepoint 不得把内核指针
+`prev` 和 `next` 指针本身不会被记录。
+
+这是内核的硬规矩：**tracepoint 不得把内核指针
 写进事件数据**，否则普通用户读 tracefs 就能拿到内核地址。
 
 ### 11.2.2 tracepoint 与 probe 的差别
@@ -176,7 +178,9 @@ struct tracepoint {
 ```
 
 这里已经能看出 v7.4 的一个变化：`static_call_key` 和 `static_call_tramp`
-两个字段是**探针派发的新通道**。老的 tracepoint 只有一个 `funcs` 链表，
+两个字段是**探针派发的新通道**。
+
+老的 tracepoint 只有一个 `funcs` 链表，
 新内核引入了 static call —— 探针数量少时走 static call（一次间接调用，
 可被 CPU 的分支预测器命中），探针多时退回 `funcs` 链表遍历。
 这是 `perf` 的 tracepoint 事件和 ftrace 的事件订阅能共存的关键。
@@ -653,7 +657,9 @@ int kprobe_int3_handler(struct pt_regs *regs)
 
 内核还做了 **kprobe 优化（kprobe optimization）**：如果被探测的函数第一条
 指令可以相对跳转，kprobe 会把它改成一个 5 字节的相对 `jmp`，直接跳到
-kprobe 的 trampoline，跳过 `int3` 的陷入开销。这能把命中开销从「几微秒」
+kprobe 的 trampoline，跳过 `int3` 的陷入开销。
+
+这能把命中开销从「几微秒」
 降到「几百纳秒」。但**有 `post_handler` 的 kprobe 不能优化**
 （`kernel/kprobes.c:947` 一带），因为优化后的路径没法在返回时做事。
 
@@ -970,7 +976,9 @@ perf 把 tracepoint 当成一种特殊的事件源。事件名的格式是
 
 注意 `PERF_SAMPLE_RAW`：tracepoint 的负载是**原始事件数据**，perf 不解析它，
 而是靠 `events/<类别>/<事件>/format` 描述的字段布局，在**离线**（report 时）
-才解析成字段名。这就是为什么 `perf record -e sched:sched_switch` 出来的
+才解析成字段名。
+
+这就是为什么 `perf record -e sched:sched_switch` 出来的
 `perf.data` 在别的机器上也能读 —— 只要那个机器也有同样的 tracefs format 文件。
 
 命令行的解析走 `tools/perf/util/parse-events.y:371` 这条规则：
@@ -2117,7 +2125,7 @@ crash> eval *((struct task_struct *)0xffff88003d840000)->comm
 crash> list -H mm->mmap->vm_next -s vm_end,vm_start
 ```
 
-`eval` 之所以强大，是因为 crash 拿着 vmlinux 的完整类型信息，
+`eval` 能直接写 C 表达式，是因为 crash 拿着 vmlinux 的完整类型信息，
 能按 DWARF 把 `->` 和 `[]` 翻译成实际的内存偏移。
 **这等于在内核里跑 gdb，但是断在崩溃之后。**
 
@@ -2905,7 +2913,9 @@ gdb ./vmlinux /var/crash/vmcore
 
 **读老文章的心法**：观测手段的**大框架**（tracepoint → ftrace →
 perf → eBPF → crash）从 2.6 到现在基本没变，变的是**文件名、文件位置、
-接口形态和实现细节**。读这棵树时认准四样东西：
+接口形态和实现细节**。
+
+读这棵树时认准四样东西：
 `include/trace/events/` 下的 `TRACE_EVENT` 定义、
 `include/linux/tracepoint.h` 生成的 `struct tracepoint`、
 `kernel/bpf/verifier.c` 的静态分析规则、

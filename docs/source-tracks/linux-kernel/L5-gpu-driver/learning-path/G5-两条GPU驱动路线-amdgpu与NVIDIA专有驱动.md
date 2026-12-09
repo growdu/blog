@@ -28,6 +28,8 @@ description: "同一台 Linux 上 GPU 驱动为什么有多种形态：树内 DR
 先把链路摆开。前面几篇讲过模块加载、设备模型、PCIe/BAR、DRM 框架、显存与页表、
 命令提交与调度，这一篇要回答的是**分叉点在哪**。
 
+第一张图是主干：从 PCI 枚举到「树内 DRM 驱动认领这个设备、注册出 `/dev/dri` 节点」。
+
 ```mermaid
 flowchart TD
     A["PCI 枚举<br/>drivers/pci/pci-driver.c:1651 pci_uevent"] --> B["pci_match_device<br/>drivers/pci/pci-driver.c:190"]
@@ -40,7 +42,6 @@ flowchart TD
     F --> I["i915<br/>drivers/gpu/drm/i915/i915_pci.c:1030"]
     F --> J["xe<br/>drivers/gpu/drm/xe/xe_pci.c:1492"]
     F --> K["nouveau<br/>drivers/gpu/drm/nouveau/nouveau_drm.c:1483"]
-    F --> L["nvidia.ko（树外）"]
     G --> M["drm_dev_register<br/>drivers/gpu/drm/drm_drv.c:1078"]
     H --> M
     I --> M
@@ -48,15 +49,23 @@ flowchart TD
     K --> M
     M --> N["/dev/dri/cardN + renderDN<br/>drivers/gpu/drm/drm_sysfs.c:551"]
     M --> O["/sys/kernel/debug/dri/<uniq><br/>drivers/gpu/drm/drm_debugfs.c:401"]
-    F --> Q["DRM_ACCEL 驱动<br/>drivers/accel/amdxdna/amdxdna_pci_drv.c:492"]
-    Q --> R["/dev/accel/accelN<br/>drivers/gpu/drm/drm_sysfs.c:564"]
-    Q --> S["/sys/kernel/debug/accel/<uniq><br/>drivers/gpu/drm/drm_debugfs.c:302"]
-    G --> T["amdkfd（同一个 .ko）<br/>drivers/gpu/drm/amd/amdkfd/kfd_chardev.c:56"]
-    T --> U["/dev/kfd<br/>drivers/gpu/drm/amd/amdkfd/kfd_chardev.c:154"]
-    L --> P["/dev/nvidiactl / nvidia0 / nvidia-uvm<br/>（树外：走自己的 ioctl，不经 DRM）"]
 ```
 
-这张图里有五个关键点，后面每一节都会回到它：
+第二张图是同一个分叉点上的另外三条出口：树外的 `nvidia.ko`、树内但不走 DRM 主设备号的
+`DRM_ACCEL` 驱动、以及 amdgpu 里的 amdkfd。
+
+```mermaid
+flowchart TD
+    F{"哪个 pci_driver 先来?"} --> L["nvidia.ko（树外）"]
+    F --> Q["DRM_ACCEL 驱动<br/>drivers/accel/amdxdna/amdxdna_pci_drv.c:492"]
+    G["amdgpu<br/>drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c:3196"] --> T["amdkfd（同一个 .ko）<br/>drivers/gpu/drm/amd/amdkfd/kfd_chardev.c:56"]
+    L --> P["/dev/nvidiactl / nvidia0 / nvidia-uvm<br/>（树外：走自己的 ioctl，不经 DRM）"]
+    Q --> R["/dev/accel/accelN<br/>drivers/gpu/drm/drm_sysfs.c:564"]
+    Q --> S["/sys/kernel/debug/accel/<uniq><br/>drivers/gpu/drm/drm_debugfs.c:302"]
+    T --> U["/dev/kfd<br/>drivers/gpu/drm/amd/amdkfd/kfd_chardev.c:154"]
+```
+
+这两张图里有五个关键点，后面每一节都会回到它：
 
 1. **分叉发生在 `pci_match_device`（`drivers/pci/pci-driver.c:190`）**，也就是「哪个
    `pci_driver` 先认领这个设备」。内核不区分「开源」和「闭源」——它只区分
@@ -286,7 +295,8 @@ NVIDIA 的专有驱动不是「一个 ko」，而是一组 ko 加一组用户态
   而不得不让专有驱动**再注册一个 DRM 设备**。
 
 换句话说：**专有驱动为了融入 Linux 的图形栈，被迫在 DRM 框架里插一脚**。
-这带来一个直接后果——**装 `nvidia-drm` 之后，`/dev/dri/card0` 会出现**，
+这带来一个直接后果——**装 `nvidia-drm` 之后，`/dev/dri/card0` 会出现**。
+
 于是「这台机器上到底是树内还是树外？」这个问题，
 光看 `ls /dev/dri/` 是答不准的。**得看 `lspci -k` 里 "Kernel driver in use"
 到底是 `nvidia` 还是 `nouveau`**（12.9.1）。
@@ -530,6 +540,7 @@ kernel::module_auxiliary_driver! {
 这里有个值得学的设计：**auxiliary bus**。`nova-core` 自己是那个**直接绑定 PCI
 设备**的一级驱动（`drivers/gpu/nova-core/driver.rs:94` 的 `impl pci::Driver for
 NovaCoreDriver`，配套的 `pci_device_table!` 在 `:70-92`，只认 NVIDIA 的
+
 VGA / 3D class）。它 probe 完之后通过 auxiliary bus 注册一个「从设备」，
 `nova-drm` 作为二级驱动挂到那个从设备上。树里的文档解释了
 为什么要这么设计（`Documentation/gpu/nova/index.rst:21-24`）：
@@ -541,6 +552,7 @@ VGA / 3D class）。它 probe 完之后通过 auxiliary bus 注册一个「从�
 即：**PCI 设备只有 nova-core 认领**，它负责 BAR、Falcon、GSP、MM、IRQ 这些
 「GPU 本身」的事情，然后通过 auxiliary bus 暴露一组 API
 （`NovaCoreApi`，`drivers/gpu/nova-core/api.rs:25`）；
+
 二级驱动通过 auxiliary bus 拿到这个 API，不直接碰硬件。将来 vGPU 的
 VFIO 驱动也能复用它——这就是分层的现实收益。
 
@@ -978,9 +990,11 @@ NVKM_LAYOUT_INST(NVKM_ENGINE_NVENC   , struct nvkm_nvenc   ,    nvenc, 4)
 
 **subdev**（`drivers/gpu/drm/nouveau/nvkm/subdev/` + `drivers/gpu/drm/nouveau/include/nvkm/subdev/`）：
 GPU 上的**固件协处理器**和**全局管理器**。
+
 目录里能看到：`acr`（ACR，认证并加载固件）、`gsp`（GPU System Processor，
 新卡的通用固件协处理器）、`fsp`（Falcon Security Processor，负责校验并引导
-GSP 固件本身）、`fb`（framebuffer）、`mmu`（显存管理单元）、
+GSP 固件本身）、`fb`（framebuffer）、`mmu`（显存管理单元）。
+
 `pci`、`therm`、`volt`、`clk`、`ltc`（二级缓存）、`top`、`bar`（BAR 管理）、
 `bus`、`mc`、`pmu`、`vfn`（虚拟功能）等。
 
@@ -1162,7 +1176,9 @@ drivers/gpu/drm/nouveau/nouveau_boa0b5.c
 后者更容易看出硬件差异。
 
 顺便一提，老文章里说的 `nv04_bo_driver`、`nv50_bo_driver` 这些结构体**在现代
-nouveau 里已经不存在了**——现在是 `drivers/gpu/drm/nouveau/nouveau_bo.c:995-1031`
+nouveau 里已经不存在了**。
+
+现在是 `drivers/gpu/drm/nouveau/nouveau_bo.c:995-1031`
 里一张静态分发表，加上一个 `struct ttm_device_funcs nouveau_bo_driver`
 （`nouveau_bo.c:1490`）。
 
@@ -1914,9 +1930,12 @@ amdgpu 侧怎么把资源交给 KFD，看 `amdgpu_amdkfd_device_init`
 作业就报 device lost」时该看的地方。
 
 **回到 12.8.1 的那个问题**：为什么「发行版自带的 amdgpu 太旧，跑不了新版 ROCm」
-是常见问题？现在答案很具体了——因为 `amdkfd` 和 amdgpu 是**同一个 `.ko`**，
+是常见问题？现在答案很具体了——因为 `amdkfd` 和 amdgpu 是**同一个 `.ko`**。
+
 发行版那个旧模块里的 KFD 握手结构体（`kgd2kfd_shared_resources`）和队列
-语义跟新版 ROCm 用户态库期望的不一样。**你没法只升级 ROCm 的用户态库**，
+语义跟新版 ROCm 用户态库期望的不一样。
+
+**你没法只升级 ROCm 的用户态库**，
 必须连内核模块一起换——而内核模块一换，就牵扯到 DKMS、内核头文件、
 Secure Boot 签名这一整套。
 
@@ -2006,6 +2025,7 @@ struct amdgpu_xcp_mgr_funcs {
 树里的实现在 `drivers/gpu/drm/amd/amdgpu/amdgpu_ualink.c`（编译进 amdgpu 模块，
 见 `drivers/gpu/drm/amd/amdgpu/Makefile:287`），配套的
 `drivers/gpu/drm/amd/amdgpu/ualink_v1_0.c` 是协议版本 1.0 的实现。
+
 头文件里能看出协议的形状——比如节点状态机
 （`drivers/gpu/drm/amd/amdgpu/amdgpu_ualink.h:79`）：
 
@@ -2025,6 +2045,7 @@ enum AMDGPU_UALINK_NODE_STATE {
 
 **这一节为什么值得单写？** 因为它把「开放 vs 专有」这个问题从**驱动代码**
 推到了**硬件互联**这一层。前面的所有讨论都是「谁写内核模块」，而 UALink
+
 问的是「卡与卡之间的协议由谁定义」。这个问题上，两边都在往开放靠——
 NVIDIA 参与了 UALink 联盟（**树外事实**），而 XCP 的推动方 AMD 把参考
 实现放进了树里（`drivers/gpu/drm/amd/amdxcp/`）。
@@ -2178,7 +2199,8 @@ Kconfig 里两边的说明是对称的（`drivers/gpu/drm/i915/Kconfig:59-87` �
 ```
 
 `TAINT_FORCED_MODULE` 是另一条路——那是 `insmod -f` 强塞模块时
-`try_to_force_load()` 打的（`kernel/module/main.c:1119-1129`），
+`try_to_force_load()` 打的（`kernel/module/main.c:1119-1129`）。
+
 和 GPU 驱动的 force_probe 不是一回事。xe 那边的 force_probe
 （`drivers/gpu/drm/xe/xe_pci.c:1161-1171`）**不打污点**，
 只是 `dev_info` 提示一句——两边在这一步上并不对称。
@@ -2511,9 +2533,12 @@ dmesg | grep -iE 'lockdown|signature|key'
 
 树里的机制：`CONFIG_MODULE_SIG`（`kernel/module/Kconfig:252`）打开后，
 模块必须签名才能加载；`CONFIG_MODULE_SIG_FORCE`（`kernel/module/Kconfig:274`）
-更进一步，**无签名模块一律拒绝**。检查发生在
+更进一步，**无签名模块一律拒绝**。
+
+检查发生在
 `kernel/module/signing.c:70` 的 `module_sig_check`，在
-`kernel/module/main.c:3472` 被调用——**先做签名检查，再做 ELF 合法性检查**，
+`kernel/module/main.c:3472` 被调用——**先做签名检查，再做 ELF 合法性检查**。
+
 注释说得很清楚这是为了「最小化损坏模块在签名检查前造成问题的机会」
 （`kernel/module/main.c:3460-3466`）。
 
@@ -2870,18 +2895,22 @@ echo "内核要求: $(uname -r)"
 | `dmesg` 里 GPU 的调试信息都在 `/sys/kernel/debug/dri/` | 加速器在**另一个根目录** `/sys/kernel/debug/accel/`（`drivers/gpu/drm/drm_debugfs.c:298`） |
 
 **读老文章的心法**：GPU 驱动的**框架层**（DRM、TTM、scheduler）思路还算稳定，
-但**每个厂商的实现层改名很频繁**。nouveau 早年是一堆 `nvXX_*.c` 的大文件，
+但**每个厂商的实现层改名很频繁**。nouveau 早年是一堆 `nvXX_*.c` 的大文件。
+
 后来拆成 nvkm/nvif 两层；amdgpu 从「按 ASIC 型号」改成「按 IP 版本」；
 Intel 从 i915 单一驱动变成 i915 + xe 两套。
+
 **读任何 GPU 驱动代码前，先花十分钟看它的目录结构和 Kconfig**——
 那比读函数体更能告诉你「这个驱动是什么年代、什么架构、什么思路」。
 
 ## G5.12 下一章
 
 至此「Linux 源码」赛道的**驱动模块 + GPU 驱动**两个阶段全部结束。
+
 从模块加载（`kernel/module/main.c`）到设备模型（`drivers/base/`）、
 PCIe 与 BAR、DRM 框架（`drivers/gpu/drm/`）、显存与页表（TTM / GMMU）、
-命令提交与调度（`drm_sched`），最后到这一篇的「多条路线怎么选」——
+命令提交与调度（`drm_sched`），最后到这一篇的「多条路线怎么选」。
+
 **读懂一块卡从 PCI 枚举到 GPU 跑起来的完整链路，需要的知识已经闭环了**。
 
 后面如果继续这条线，可以考虑的方向是：
@@ -2894,6 +2923,7 @@ PCIe 与 BAR、DRM 框架（`drivers/gpu/drm/`）、显存与页表（TTM / GMMU
   （IOMMU、`dma_buf`、SVM/UVM 的页表同步机制）。
 
 想动手的话，先跑一遍 12.9.8 的脚本，然后去 `Documentation/gpu/` 翻一翻 ——
-`Documentation/gpu/drivers.rst` 是这棵树里所有 GPU 驱动文档的目录页，
+`Documentation/gpu/drivers.rst` 是这棵树里所有 GPU 驱动文档的目录页。
+
 `Documentation/gpu/amdgpu/driver-core.rst` 是 amdgpu 架构讲得最清楚的一篇，
 `Documentation/gpu/nova/core/interrupts.rst` 则是了解 NVIDIA 新路线的最佳入口。
