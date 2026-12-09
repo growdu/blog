@@ -737,15 +737,15 @@
   "source-tracks/spdk/L6-production/learning-path/11-应用层与JSON-RPC控制面.md": "2026-12-07 07:20:03",
   "source-tracks/spdk/L6-production/learning-path/12-性能调优与分层排查.md": "2026-12-07 07:20:03",
   "source-tracks/vllm/L1-getting-started/learning-path/01-编译与代码地图.md": "2026-12-08 21:14:05",
-  "source-tracks/vllm/L1-getting-started/learning-path/02-一次请求的完整路径.md": "2026-12-08 21:14:05",
+  "source-tracks/vllm/L1-getting-started/learning-path/02-一次请求的完整路径.md": "2026-12-08 22:02:22",
   "source-tracks/vllm/L2-engine-scheduling/learning-path/03-引擎与进程模型.md": "2026-12-08 21:14:05",
-  "source-tracks/vllm/L2-engine-scheduling/learning-path/04-调度器与连续批处理.md": "2026-12-08 21:14:05",
+  "source-tracks/vllm/L2-engine-scheduling/learning-path/04-调度器与连续批处理.md": "2026-12-08 22:02:22",
   "source-tracks/vllm/L3-kv-cache/learning-path/05-显存账与block管理.md": "2026-12-08 21:14:05",
-  "source-tracks/vllm/L3-kv-cache/learning-path/06-前缀缓存与抢占换出.md": "2026-12-08 21:14:05",
+  "source-tracks/vllm/L3-kv-cache/learning-path/06-前缀缓存与抢占换出.md": "2026-12-08 22:02:22",
   "source-tracks/vllm/L4-model-execution/learning-path/07-模型加载与权重.md": "2026-12-08 21:14:05",
-  "source-tracks/vllm/L4-model-execution/learning-path/08-attention后端与算子.md": "2026-12-08 21:14:05",
+  "source-tracks/vllm/L4-model-execution/learning-path/08-attention后端与算子.md": "2026-12-08 22:02:22",
   "source-tracks/vllm/L5-distributed/learning-path/09-张量并行与通信.md": "2026-12-08 21:14:05",
-  "source-tracks/vllm/L5-distributed/learning-path/10-流水线并行与多机.md": "2026-12-08 21:14:05",
+  "source-tracks/vllm/L5-distributed/learning-path/10-流水线并行与多机.md": "2026-12-08 22:02:22",
   "source-tracks/vllm/L6-serving-tuning/learning-path/11-服务化与流式输出.md": "2026-12-08 21:14:05",
-  "source-tracks/vllm/L6-serving-tuning/learning-path/12-性能调优与分层排查.md": "2026-12-08 21:14:05"
+  "source-tracks/vllm/L6-serving-tuning/learning-path/12-性能调优与分层排查.md": "2026-12-08 22:02:22"
 }
