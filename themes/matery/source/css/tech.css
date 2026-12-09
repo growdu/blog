@@ -361,6 +361,12 @@ body.DarkMode .learning-path__history a {
   }
 }
 
+/* 桌面端顶部导航固定悬浮，原先首页统计条从导航后方起排，数字行被
+   导航栏盖住。为首页统计区预留导航栏高度，避免首行内容落在遮挡层下。 */
+@media (min-width: 993px) {
+  body.home-page .home-stats { padding-top: 72px; }
+}
+
 body.DarkMode .lane-card__stage {
   color: #b0bec5;
   background: rgba(255, 255, 255, .06);
@@ -772,6 +778,16 @@ body.DarkMode #cd-timeline .publish-track .publish-stage {
   body.home-page .stat-card { padding: 9px 8px; }
   body.home-page .stat-num { font-size: 22px; margin-bottom: 2px; }
   body.home-page .stat-label { font-size: 13px; }
+
+  /* 窄屏中统计条紧邻固定导航栏；给数字和标签完整的行高与上下空间，
+     避免首行被导航阴影/卡片裁切边缘压住。 */
+  @media (max-width: 600px) {
+    body.home-page .home-stats { padding-top: 12px; }
+    body.home-page .stats-banner { margin-top: 2px; }
+    body.home-page .stat-card { min-height: 58px; padding: 10px 4px; }
+    body.home-page .stat-num { line-height: 1.35; }
+    body.home-page .stat-label { line-height: 1.4; font-size: 11px; }
+  }
 
   /* --- 习惯条：统计条与学习路径之间 -------------------------------------- */
   body.home-page .home-habits {
