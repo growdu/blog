@@ -1,0 +1,19 @@
+<%#
+  首页星空：一层固定、铺满视口的 CSS 星点，缓慢往下飘。
+
+  只在首页第一页渲染（调用点在 index.ejs，那里判断 is_home() && page.current === 1）。
+  纯装饰：aria-hidden，pointer-events: none，z-index 为负 —— 永远在内容底下，
+  不挡文字、不挡点击，也不吃滚动。
+
+  为什么用 CSS 而不是画布/脚本：
+  * 十来个 <i>，transform 动画走合成器，一次构建、零运行时；
+  * 样式全在 tech.css（「新样式只放 tech.css」），资源维护说明见
+    docs/source-tracks/blogging/L2-content/架构.md「首页的动漫装饰」；
+  * prefers-reduced-motion 下动画直接关掉（见 tech.css 同名媒体查询）。
+
+  星点位置、大小、节奏都由 tech.css 里按 nth-child 设定，模板里不写内联样式。
+%>
+<div class="home-stars" aria-hidden="true">
+  <i></i><i></i><i></i><i></i><i></i><i></i>
+  <i></i><i></i><i></i><i></i><i></i><i></i>
+</div>

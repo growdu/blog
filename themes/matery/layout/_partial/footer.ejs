@@ -1,4 +1,12 @@
 <footer class="page-footer bg-color">
+    <%# 首页动漫装饰（2026-12-09）：人物立牌是页脚的绝对定位子元素 ——
+        挂在这里而不是首页正文里，脚才踩得住页脚这条线（首页正文的最后
+        一块是学习路径，一屏版面下页脚不一定贴着视口底边）。只在首页第一页：
+        翻页页、文章页、赛道页一概不渲染。说明见 docs/source-tracks/
+        blogging/L2-content/架构.md「首页的动漫装饰」。 %>
+    <% if (is_home() && page.current === 1) { %>
+        <%- partial('_partial/home-anime') %>
+    <% } %>
     <% if (theme.music.enable && theme.music.fixed) { %>
         <%- partial('_widget/music') %>
     <% } %>

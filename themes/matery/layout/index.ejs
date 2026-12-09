@@ -7,4 +7,10 @@
   导航栏 —— 紧跟在站名「growdu」后面，见 _partial/header.ejs。
 %>
 <%- partial('_partial/home-content') %>
+<%# 首页星空（2026-12-09）：一层固定、铺满视口的 CSS 星点，只在首页第一页。
+    纯装饰、z-index 为负，永远在内容底下。说明见 docs/source-tracks/
+    blogging/L2-content/架构.md「首页的动漫装饰」。 %>
+<% if (is_home() && page.current === 1) { %>
+<%- partial('_partial/home-stars') %>
+<% } %>
 <%- partial('_partial/bg-video') %>

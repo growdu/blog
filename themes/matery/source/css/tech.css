@@ -1121,3 +1121,165 @@ body.DarkMode #cd-timeline .publish-track .publish-stage {
   white-space: nowrap;
 }
 
+
+/* --- 首页动漫装饰：星空 + 人物立牌（2026-12-09）-----------------------------
+
+   设计意图、资源位置与维护方式见 docs/source-tracks/blogging/L2-content/
+   架构.md「首页的动漫装饰」。这里只记实现上的几条约束：
+
+   * 人物挂在 <footer> 上（position: absolute），脚踩页脚底边。页脚是全宽
+     深色带，版权那块收在 860px 居中 —— 桌面宽度下右侧基本是空的。
+     为什么挂在页脚而不是首页正文：正文最后一块是学习路径，而「正好一屏」
+     的版面里页脚不一定贴着视口底边，挂在正文上人物会浮在页脚下面那截
+     灰底上。
+   * 人物不许压卡片。桌面窄于 1720px 时学习路径面板一直铺到页脚上沿，
+     没有可以站人的侧边 —— 这时候缩成「页脚高度的小立牌」；≥1720px
+     才放大，高度由两侧空白算出来（见下面那条媒体查询）；手机
+     （< 993px）整块隐藏。
+   * ≥1720px 时首页容器从 1560px 收到 1440px：2026-11-23 把首页放宽到
+     1560px 是因为「两边空白太多」；现在那两块空白里站着人，空白就成了
+     有内容的留白。五列卡片在 1440px 下每张仍有约 265px，字不折行。
+   * 星星是固定层、z-index 为负：永远在内容（面板、卡片、页脚）底下，
+     只落在 body 的背景上；pointer-events: none，不挡文字、点击和滚动。
+   * prefers-reduced-motion 下星星停在原地（不再飘落）；人物本来就不动。
+   * 颜色走主题变量：浅色模式青绿色低透明度（底色 #eaeaea），暗色模式
+     亮青（暗色底上是主题自带的 .stars-con 星空层，我们的星点压在它上面、
+     内容下面）。
+   ---------------------------------------------------------------------- */
+
+footer.page-footer {
+  position: relative;
+}
+
+.home-anime {
+  position: absolute;
+  right: 18px;
+  bottom: 4px;
+  /* 桌面窄于 1720px 的小立牌：跟页脚的高差不多，站在版权的右边。 */
+  height: 84px;
+  z-index: 1;
+  pointer-events: none;
+  user-select: none;
+}
+
+.home-anime picture,
+.home-anime img {
+  display: block;
+  height: 100%;
+  width: auto;
+}
+
+/* 人物脚下的一团青色柔光：暗色模式下人物是深蓝衣服，直接贴在深色页脚上
+   会和背景糊在一起；这团光把轮廓托起来。亮度很低，浅色模式下几乎看不见。 */
+.home-anime::before {
+  content: "";
+  position: absolute;
+  left: -18%;
+  right: -18%;
+  bottom: -6%;
+  height: 62%;
+  background: radial-gradient(ellipse at 50% 100%,
+      rgba(0, 188, 212, .20) 0%,
+      rgba(0, 188, 212, .08) 45%,
+      transparent 72%);
+  z-index: -1;
+}
+
+@media (min-width: 1720px) {
+  /* 把两侧的空白让给人物。首页容器在 94% / 1560px 那套里，这里单独收窄 ——
+     只收窄首页，别的页面（文章页是另一套宽度）不受影响。 */
+  body.home-page .container {
+    max-width: 1440px;
+  }
+
+  body.home-page .home-anime {
+    right: 18px;
+    bottom: 0;
+    /* 高度 = 两侧空白 × 1.5（图宽:高 = 2:3），封顶 316px。
+       1720px 视口下两侧各 140px，人物 122×183；1920px 下两侧各 240px，
+       人物 211×316。任何时候都不越进面板。 */
+    height: min(316px, calc((100vw - 1440px) * 0.75 - 27px));
+  }
+}
+
+/* 手机：人物整块隐藏，星星减到一半（窄屏上星星一多就碎）。 */
+@media (max-width: 992px) {
+  /* 这两条不带 body.home-page 前缀：装饰本来就只在首页渲染。
+     顺带一个硬约束 —— tests/test_home_one_screen.py 要求「凡是含
+     body.home-page 的媒体查询都得是 min-width」，那是给「占满一屏」
+     那套布局定的规矩，装饰不该被卷进去。 */
+  .home-anime {
+    display: none;
+  }
+  .home-stars i:nth-child(n + 7) {
+    display: none;
+  }
+}
+
+/* --- 星空 ------------------------------------------------------------------ */
+
+body.home-page {
+  --home-star-color: rgba(0, 150, 136, .34);
+}
+
+body.DarkMode.home-page {
+  --home-star-color: rgba(139, 226, 226, .52);
+}
+
+.home-stars {
+  position: fixed;
+  inset: 0;
+  /* 负 z-index：压在 body 背景之上、所有内容之下。 */
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.home-stars i {
+  position: absolute;
+  top: var(--top, 20%);
+  left: var(--x, 10%);
+  width: var(--size, 8px);
+  height: var(--size, 8px);
+  background: var(--home-star-color);
+  /* 四角星：不是圆点 —— 圆点看着像脏东西，四角星才像「星」。 */
+  clip-path: polygon(50% 0%, 60% 40%, 100% 50%, 60% 60%,
+                     50% 100%, 40% 60%, 0% 50%, 40% 40%);
+  opacity: .9;
+  animation: home-star-drift var(--dur, 44s) linear infinite;
+  animation-delay: var(--delay, 0s);
+  will-change: transform;
+}
+
+/* 从视口上沿外一点点开始，落到下沿外一点点。速度按 --dur（46~66 秒），
+   每颗星的左右漂移量按 --sway —— 慢、稀、不抢注意力。 */
+@keyframes home-star-drift {
+  from {
+    transform: translate3d(0, -8vh, 0);
+  }
+  to {
+    transform: translate3d(var(--sway, 0px), 112vh, 0);
+  }
+}
+
+/* 十二颗星的落点 / 大小 / 节奏。位置错开、大小错开，别排成一列。 */
+.home-stars i:nth-child(1)  { --x: 6%;  --top: 8%;  --size: 9px;  --dur: 46s; --delay: -12s; --sway: 26px; }
+.home-stars i:nth-child(2)  { --x: 15%; --top: 30%; --size: 6px;  --dur: 58s; --delay: -40s; --sway: -18px; }
+.home-stars i:nth-child(3)  { --x: 23%; --top: 55%; --size: 11px; --dur: 52s; --delay: -26s; --sway: 30px; }
+.home-stars i:nth-child(4)  { --x: 32%; --top: 72%; --size: 7px;  --dur: 64s; --delay: -8s;  --sway: -24px; }
+.home-stars i:nth-child(5)  { --x: 44%; --top: 12%; --size: 8px;  --dur: 49s; --delay: -33s; --sway: 16px; }
+.home-stars i:nth-child(6)  { --x: 52%; --top: 44%; --size: 6px;  --dur: 62s; --delay: -55s; --sway: -20px; }
+.home-stars i:nth-child(7)  { --x: 61%; --top: 68%; --size: 10px; --dur: 55s; --delay: -18s; --sway: 22px; }
+.home-stars i:nth-child(8)  { --x: 70%; --top: 88%; --size: 7px;  --dur: 60s; --delay: -45s; --sway: -26px; }
+.home-stars i:nth-child(9)  { --x: 79%; --top: 25%; --size: 9px;  --dur: 47s; --delay: -6s;  --sway: 18px; }
+.home-stars i:nth-child(10) { --x: 87%; --top: 60%; --size: 6px;  --dur: 57s; --delay: -29s; --sway: -14px; }
+.home-stars i:nth-child(11) { --x: 94%; --top: 82%; --size: 8px;  --dur: 51s; --delay: -50s; --sway: 20px; }
+.home-stars i:nth-child(12) { --x: 48%; --top: 38%; --size: 7px;  --dur: 66s; --delay: -21s; --sway: -22px; }
+
+/* 减少动态效果：星星停在 --top / --x 标好的原地，不再飘落。
+   人物本来就不动，不用另外处理。 */
+@media (prefers-reduced-motion: reduce) {
+  .home-stars i {
+    animation: none;
+  }
+}
