@@ -1,5 +1,5 @@
 ---
-description: "virtio 设备怎么被 guest 看到（virtio-pci 配置空间与 feature 协商）、vring 三个环的结构、kick 与 notify 两半怎么落到 ioeventfd 和 irqfd、vhost 与 vhost-user 为什么更快，以及 vCPU 线程怎么被调度：halt-polling、PAUSE-loop exiting、定向让出与 preempted 通知。"
+description: "virtio 设备怎么被 guest 看到、vring 三个环的结构、kick 与 notify 怎么落到 ioeventfd 和 irqfd、vhost 为什么更快，以及 vCPU 线程怎么被调度：halt-polling、PAUSE-loop exiting 与定向让出。"
 ---
 
 # 27 virtio 与 vCPU：设备与调度

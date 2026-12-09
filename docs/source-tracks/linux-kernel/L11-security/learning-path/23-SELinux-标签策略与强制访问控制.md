@@ -1338,4 +1338,4 @@ static void sel_mark_immutable(struct dentry *root, const char *name)
 
 三者之间有实际的接缝——`ALG_SET_KEY_BY_KEY_SERIAL` 让 AF_ALG 直接用 keyring 里的密钥，SELinux 的 `key` 类权限又决定谁能往 keyring 里放东西。
 
-下一篇：[24 密钥、加密与审计：keyring、crypto API 与 audit](./24-密钥加密与审计-keyring-crypto-audit.md)
+这一站到此结束。下一站进入虚拟化：[25 KVM：一条指令怎么变成 VM exit](../../L12-virtualization/learning-path/25-KVM-一条指令怎么变成VM-exit.md)。

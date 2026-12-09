@@ -483,13 +483,11 @@ perf report
 - [21 OOM killer：内存不够时内核怎么选人](../L10-memory-reclaim/learning-path/21-OOM-killer-内存不够时内核怎么选人.md)
 - [22 LSM：一次系统调用的安全检查路径](../L11-security/learning-path/22-LSM-一次系统调用的安全检查路径.md)
 - [23 SELinux：标签、策略与强制访问控制](../L11-security/learning-path/23-SELinux-标签策略与强制访问控制.md)
-- [24 密钥、加密与审计：keyring、crypto API 与 audit](../L11-security/learning-path/24-密钥加密与审计-keyring-crypto-audit.md)
 - [25 KVM：一条指令怎么变成 VM exit](../L12-virtualization/learning-path/25-KVM-一条指令怎么变成VM-exit.md)
 - [26 EPT 与内存虚拟化](../L12-virtualization/learning-path/26-EPT与内存虚拟化.md)
 - [27 virtio 与 vCPU：设备与调度](../L12-virtualization/learning-path/27-virtio与vCPU-设备与调度.md)
 - [28 netfilter 钩子与 conntrack](../L13-network-datapath/learning-path/28-netfilter钩子与conntrack.md)
 - [29 TC：qdisc 与流量整形](../L13-network-datapath/learning-path/29-TC-qdisc与流量整形.md)
-- [30 socket 缓冲区与收发路径调优](../L13-network-datapath/learning-path/30-socket缓冲区与收发路径调优.md)
 
 **支线 D（驱动）**：
 

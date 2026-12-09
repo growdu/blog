@@ -1,5 +1,5 @@
 ---
-description: "把 KV cache 的显存账算平：一个 token 在一层占多少字节、vLLM 怎么把显存切成固定大小的 block、谁来分配、空闲 block 怎么串成链表、block table 怎么交到 attention 后端手上，以及显存不够时调度器看到的到底是什么信号。全部锚定 vllm/v1/ 的真实代码。"
+description: "把 KV cache 的显存账算平：一个 token 在一层占多少字节、vLLM 怎么把显存切成固定大小的 block、谁来分配、空闲 block 怎么串成链表、block table 怎么交到 attention 后端，以及显存不够时调度器看到的信号。"
 ---
 
 # 05 显存账与 block 管理
@@ -10,7 +10,7 @@ description: "把 KV cache 的显存账算平：一个 token 在一层占多少�
 
 > 这是这条线的第 5 章，也是 L3「KV cache 与显存」的起步文。
 > PagedAttention 的**原理**（为什么按页切显存、怎么省掉外部碎片）
-> 在站上另一条线 [FlashAttention 与 PagedAttention 深入](../../gpu-systems/L5-inference-serving/flashattention-and-pagedattention/index.md)
+> 在站上另一条线 [FlashAttention 与 PagedAttention 深入](../../../gpu-systems/L5-inference-serving/flashattention-and-pagedattention/index.md)
 > 已经讲过；这一篇只讲**它落到 vLLM 代码里长什么样**。
 >
 > 读完之后你应该能回答：
@@ -801,6 +801,6 @@ block 数           = 可用 KV 显存 / 一个 block 字节      （整除，�
 - **06 章**：[前缀缓存、抢占与换出](./06-前缀缓存与抢占换出.md) ——
   跑完的请求留下的 KV 怎么被后来的请求复用（block 哈希怎么算、命中后引用计数怎么变），
   以及显存被抢光时 vLLM 到底怎么办。
-- **07 章**：[模型加载与权重](../L4-model-execution/learning-path/07-模型加载与权重.md) ——
+- **07 章**：[模型加载与权重](../../L4-model-execution/learning-path/07-模型加载与权重.md) ——
   回到 L4，看权重是怎么进到显存里的 —— 那是这笔显存账里
   `non_kv_cache_memory` 的主要来源。

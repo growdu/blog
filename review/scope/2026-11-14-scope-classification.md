@@ -71,7 +71,13 @@ DEP-00 219 篇不变
   **两笔合计**：全树 816 → 825 篇（+9 = 七篇正文 + 两个阶段目录页），
   桶 1 非内容 168 → 170 篇（多的是那两个阶段目录页），
   桶 5 技术文章 552 → 559 篇；linux-kernel 的 warn 27 → 39 条、DEP-00 5 → 6 篇；
-- 依据：`tools/review-check.py` 对 `docs/` 全树（825 篇）跑出的信号，加逐篇读原文的判断
+- 2026-12-08 **补齐 `c89e475b` 留下的接线**：`gpu-systems` 补 3 篇深挖文、`linux-kernel`
+  补 L10–L13 四个阶段（10 篇正文 + 4 个阶段目录页）、新增 `vllm` 赛道
+  （6 个阶段 12 篇正文 + 7 个目录页）。**全树 860 → 896 篇**，
+  桶 1 非内容 179 → 190 篇（多的是 11 个目录页），桶 5 技术文章 585 → 610 篇；
+  「逐赛道分布」表按全量重算：warn 692 → 676 条、DEP-00 224 → 232 篇
+  （linux-kernel 与 gpu-systems 的 warn 下降，是删掉了两条指向未成稿章节的断链）；
+- 依据：`tools/review-check.py` 对 `docs/` 全树（896 篇）跑出的信号，加逐篇读原文的判断
 - 目的：把审校范围从「四支柱 282 篇」扩到全树之前，先把**不面向读者的技术文章**筛掉，
   免得把站点目录页、内部工作文档、命令速查表也按技术深度五要素去审。
 
@@ -79,13 +85,13 @@ DEP-00 219 篇不变
 
 | 桶 | 含义 | 篇数 | 技术深度五要素 |
 | --- | --- | --- | --- |
-| 1 非内容 | 根本不面向读者：站点目录页、代码仓库说明、内部工作文档、外链指北、只有标题的未成稿 | 179 | 不审 |
+| 1 非内容 | 根本不面向读者：站点目录页、代码仓库说明、内部工作文档、外链指北、只有标题的未成稿 | 190 | 不审 |
 | 2 速查/清单/操作类 | 面向读者，但形态是命令表、步骤、清单，没有成篇解释 | 41 | 不适用 |
 | 3 非技术内容 | 面向读者，但写的是生活、备考、内部规范 | 38 | 不适用 |
 | 4 转载内容 | 标了来源、署名他人的转载稿 | 17 | 不按原创稿审改 |
-| 5 技术文章 | 面向读者的技术解释 | 585 | **审** |
+| 5 技术文章 | 面向读者的技术解释 | 610 | **审** |
 
-**审校工作面 = 585 篇**（桶 5）。桶 2、3 面向读者但不是技术文章，
+**审校工作面 = 610 篇**（桶 5）。桶 2、3 面向读者但不是技术文章，
 可选做表达与结构审，不套五要素；桶 1 不审；桶 4 是转载稿，
 怎么处理（保留标注 / 删除 / 重写）是站长的决定。
 
@@ -115,7 +121,7 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 ## 逐赛道分布
 
 目录重排之后，`docs/` 下只有一条赛道树：内容库 → 赛道 → 阶段。
-「支柱」这个说法没了 —— 支柱是当初的四根柱子，现在是 17 条赛道（11 条在更新 + 6 条历史）。
+「支柱」这个说法没了 —— 支柱是当初的四根柱子，现在是 19 条赛道（13 条在更新 + 6 条历史）。
 
 | 赛道 | 总数 | 非内容 | 速查操作 | 非技术 | 转载 | 技术文章 | warn | DEP-00 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -127,10 +133,10 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 | distributed | 69 | 12 | 1 | 0 | 0 | 56 | 56 | 31 |
 | dpdk | 24 | 8 | 0 | 0 | 0 | 16 | 16 | 4 |
 | engineering | 115 | 23 | 24 | 0 | 0 | 68 | 93 | 61 |
-| gpu-systems | 19 | 7 | 0 | 0 | 0 | 12 | 15 | 7 |
+| gpu-systems | 22 | 7 | 0 | 0 | 0 | 15 | 16 | 7 |
 | life | 31 | 6 | 0 | 25 | 0 | 0 | 42 | 5 |
 | linux | 71 | 14 | 7 | 0 | 0 | 50 | 46 | 32 |
-| linux-kernel | 36 | 10 | 0 | 0 | 0 | 26 | 47 | 8 |
+| linux-kernel | 50 | 14 | 0 | 0 | 0 | 36 | 12 | 11 |
 | llm-dev | 39 | 10 | 0 | 0 | 0 | 29 | 26 | 7 |
 | nginx | 25 | 9 | 0 | 0 | 0 | 16 | 4 | 3 |
 | pgvector | 22 | 8 | 0 | 0 | 0 | 14 | 3 | 0 |
@@ -138,16 +144,17 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 | postgresql | 211 | 21 | 0 | 0 | 0 | 190 | 178 | 17 |
 | redis | 25 | 9 | 0 | 0 | 0 | 16 | 20 | 0 |
 | spdk | 19 | 7 | 0 | 0 | 0 | 12 | 14 | 4 |
-| **合计** | **860** | **179** | **41** | **38** | **17** | **585** | **692** | **224** |
+| vllm | 19 | 7 | 0 | 0 | 0 | 12 | 18 | 5 |
+| **合计** | **896** | **190** | **41** | **38** | **17** | **610** | **676** | **232** |
 
 ## 排除清单
 
 下面四桶逐篇列出。契约测试守着两件事：清单里的路径不许悬空；审校记录的原文不许落在清单里。
 
-### 桶 1 非内容（179 篇）
+### 桶 1 非内容（190 篇）
 
 
-#### 站点目录页（139 篇）
+#### 站点目录页（150 篇）
 
 
 - `docs/source-tracks/_index.md`
@@ -290,6 +297,18 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 - `docs/source-tracks/spdk/L5-network/_index.md`
 - `docs/source-tracks/spdk/L6-production/_index.md`
 - `docs/source-tracks/spdk/_index.md`
+- `docs/source-tracks/linux-kernel/L10-memory-reclaim/_index.md`
+- `docs/source-tracks/linux-kernel/L11-security/_index.md`
+- `docs/source-tracks/linux-kernel/L12-virtualization/_index.md`
+- `docs/source-tracks/linux-kernel/L13-network-datapath/_index.md`
+- `docs/source-tracks/vllm/_index.md`
+- `docs/source-tracks/vllm/L1-getting-started/_index.md`
+- `docs/source-tracks/vllm/L2-engine-scheduling/_index.md`
+- `docs/source-tracks/vllm/L3-kv-cache/_index.md`
+- `docs/source-tracks/vllm/L4-model-execution/_index.md`
+- `docs/source-tracks/vllm/L5-distributed/_index.md`
+- `docs/source-tracks/vllm/L6-serving-tuning/_index.md`
+
 #### 只有标题的未成稿（19 篇）
 
 
