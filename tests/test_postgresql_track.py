@@ -78,6 +78,7 @@ MIN_ANCHORS_ARTICLES = (
     "L10-executor/postgresql-rangevar-and-data-structures/index.md",
     "L12-commands/postgresql-logical-replication-options/index.md",
     "L14-replication-logical/postgresql-logical-replication-lsn-flow/index.md",
+    "L14-replication-logical/postgresql-logical-replication-slot-lsn-advance/index.md",
     "L14-replication-logical/postgresql-logical-replication-partitioned-insert-flow/index.md",
     "L14-replication-logical/postgresql-logical-replication-with-partitioned-tables/index.md",
     "L14-replication-logical/postgresql-logical-replication-add-guc/index.md",

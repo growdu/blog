@@ -467,7 +467,7 @@ cd publish && python3 -m publishkit.cli schedule weekly --dry-run
 | 模块 | 状态 |
 | --- | --- |
 | 站点构建 | 成熟，CI 全自动（2~3 分钟） |
-| 内容契约 | 闸门已进 CI（`contracts.yml`）；753 个内容单元 0 违规 |
+| 内容契约 | 闸门已进 CI（`contracts.yml`）；755 个内容单元 0 违规 |
 | 内容结构 | 两根轴都已上线：`/learning/` 13 条当前赛道 + 6 条历史（`/learning/history/`）、130 阶段，`/journey/` 5 期主线 + 选修；顺序从提交记录量出来，不是拍脑袋 |
 | 公众号 | 已实现到**草稿箱**；发表接口无权限（`48001`），自动化边界 = 自动进草稿箱；**已进契约层**（能力声明 + outbox 幂等键）；草稿箱维护四件套（主题白名单 / `dedup` / `rebuild-ledger` / `prune`）已就位 |
 | 头条号 | 出包可用；账号未认证，API 权限开不了，走「出包 + 人工发」 |
