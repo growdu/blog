@@ -66,11 +66,14 @@
     <div class="lane-grid lane-grid--tracks" style="--lane-columns: <%= _lpData.columns || 3 %>">
       <% _lpTracks.forEach(function (track) {
            var _stages = track.stages || [];
-           /* display_stage_count 是这条赛道在**学习路径里**铺开几个阶段
-              （规则表里的 display_stages）。数据里 stages 仍是全部 ——
-              归档页靠它反查每篇文章的赛道与阶段。赛道长了以后卡片不该
-              竖排二十行，所以这里按展示上限截。 */
-           var _shown = track.display_stage_count || _stages.length; %>
+           /* home_stage_limit 是首页**这张卡片**铺到第几段（规则表里的
+              home_stage_limit，2026-12-09 起）。数据里 stages 仍是全部 ——
+              归档页靠它反查每篇文章的赛道与阶段。超出上限的阶段不丢：
+              折在「更多 N 个阶段」里，点击展开/收起（见面板底部的脚本）。
+              它与 display_stages 互不牵扯 —— 那个键管的是**路径页**铺几段，
+              这张卡片归 home_stage_limit 管。 */
+           var _shown = track.home_stage_limit || _stages.length;
+           var _hidden = _stages.length - _shown; %>
       <a class="lane-card lane-card--<%= track.id %>" href="<%- url_for('/learning/' + track.id + '/') %>">
         <div class="lane-card__head">
           <i class="<%= track.icon %> lane-card__icon"></i>
@@ -85,14 +88,32 @@
               <span class="lane-card__stage-title"><%= stage.title %></span>
             </li>
           <% }); %>
-          <%# 「+N 个阶段」——首页的卡片只放得下第一个阶段，后面几个折成
-              一个数字（完整阶段表在 /learning/<track>/ 那一页）。
+          <%# 超出 home_stage_limit 的阶段牌（--extra）：默认由 CSS 藏起，
+              点「更多」时随展开态显示。不删不折号 —— 折叠是**展示**，
+              数据里一个不少（归档页反查靠它）。
+              「+N 个阶段」角标 —— 小屏/中屏布局只露第一个阶段，剩下的
+              折成这一个数字（完整阶段表在 /learning/<track>/ 那一页）。
               2026-11-18：首页要做成正好一屏，八张卡各列出全部阶段的话
-              卡片高度翻三倍，页面就得滚两屏。
-              2026-12-05：N 数的是**展示上限里**没露出来的那些 ——
-              规则表给赛道收了阶段时，卡片不该报一个跟路径页对不上的数。 %>
+              卡片高度翻三倍，页面就得滚两屏。 %>
+          <% _stages.slice(_shown).forEach(function (stage) { %>
+            <li class="lane-card__stage lane-card__stage--extra">
+              <span class="lane-card__stage-id"><%= stage.id %></span>
+              <span class="lane-card__stage-title"><%= stage.title %></span>
+            </li>
+          <% }); %>
           <% if (_shown > 1) { %>
             <li class="lane-card__stage lane-card__stage--rest">+<%= _shown - 1 %> 个阶段</li>
+          <% } %>
+          <%# 「更多 N 个阶段」——高屏布局（≥1200×900，全部阶段竖排的那个）
+              里超出上限的折叠开关。小屏上它被「只露第一个阶段」的规则藏掉
+              （那里的入口是 +N 角标和卡片本身）。卡片本身是一个 <a>：
+              脚本里必须 preventDefault，不然点开关就直接跳去赛道页了。 %>
+          <% if (_hidden > 0) { %>
+            <li class="lane-card__stage lane-card__stage--more" role="button"
+                tabindex="0" aria-expanded="false">
+              <span class="lane-card__stage-more-label" data-label="更多 <%= _hidden %> 个阶段">更多 <%= _hidden %> 个阶段</span>
+              <i class="fas fa-chevron-down"></i>
+            </li>
           <% } %>
         </ul>
         <span class="lane-card__more">从这条赛道开始 <i class="fas fa-arrow-right"></i></span>
@@ -120,6 +141,38 @@
       </span>
     </p>
     <% } %>
+
+    <%# 「更多 N 个阶段」的展开/收起（2026-12-09）。内联脚本随面板走：
+        面板只在首页渲染，脚本也只在首页存在，不进全站资源。
+        事件挂在 li 上而不是委托到 ul —— 面板只此一处，不值得为它架
+        委托；点击必须 preventDefault，因为整张卡片是一个 <a>。 %>
+    <script>
+      (function () {
+        var nodes = document.querySelectorAll('.lane-card__stage--more');
+        for (var i = 0; i < nodes.length; i++) {
+          (function (btn) {
+            var toggle = function (e) {
+              e.preventDefault();
+              e.stopPropagation();
+              var card = btn.closest('.lane-card');
+              if (!card) return;
+              var open = card.classList.toggle('lane-card--expanded');
+              btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+              var label = btn.querySelector('.lane-card__stage-more-label');
+              if (label) {
+                label.textContent = open
+                  ? '收起'
+                  : (label.getAttribute('data-label') || label.textContent);
+              }
+            };
+            btn.addEventListener('click', toggle);
+            btn.addEventListener('keydown', function (e) {
+              if (e.key === 'Enter' || e.key === ' ') toggle(e);
+            });
+          })(nodes[i]);
+        }
+      })();
+    </script>
   </div>
 </section>
 <% } %>

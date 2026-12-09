@@ -604,6 +604,11 @@ def classify(posts: list[dict], rules: dict) -> tuple[list[dict], list[dict]]:
             # 学习路径里铺开几个阶段（规则表里的 ``display_stages``）。
             # **只切展示**：归属、permalink、``learning.json`` 都不受影响。
             "display_stages": spec.get("display_stages"),
+            # 首页卡片铺到第几段（规则表里的 ``home_stage_limit``，
+            # 2026-12-09 起）。只影响首页那张卡片 —— 超出的阶段折进
+            # 「更多」里点击展开；与路径页铺开段数（``display_stages``）
+            # 互不牵扯。
+            "home_stage_limit": spec.get("home_stage_limit"),
             # 这条赛道是不是在「历史学习路径」下面（2026-12-03 起）。
             "historical": spec["id"] in historical,
             "stages": stages,
@@ -791,14 +796,16 @@ def _track_data(track: dict) -> dict:
 
     ``stages`` 里是**全部**阶段 —— 归档页靠它反查每篇文章的赛道与阶段
     （见 tests/test_learning_path.py 的归档反查守卫），少一段就有文章
-    在归档页上没标签、没配色。首页面板画几张阶段牌由
-    ``display_stage_count`` 决定 —— 那是**展示**的上限，与数据无关。
+    在归档页上没标签、没配色。首页卡片把超出 ``home_stage_limit`` 的
+    阶段折进「更多」（点击展开）—— 那是**首页展示**的上限，与数据无关；
+    路径页铺开哪几段由规则表的 ``display_stages`` 管，两者互不牵扯
+    （2026-12-09 起 ``postgresql`` 用后者管路径页、前者管首页）。
     """
     return {
         "id": track["id"], "title": track["title"], "icon": track["icon"],
         "summary": track["summary"], "count": track["count"],
         "url": _rooted_path("/learning/%s/" % track["id"]),
-        "display_stage_count": len(_display_stages(track)),
+        "home_stage_limit": track.get("home_stage_limit"),
         "stages": [{
             "id": s["id"], "title": s["title"], "goal": s["goal"],
             "count": len(s["posts"]),

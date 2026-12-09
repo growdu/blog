@@ -235,6 +235,13 @@ body.DarkMode .learning-page__crumb a:focus-visible {
   color: var(--lane-color, #009688);
 }
 
+/* 超出首页折叠上限（home_stage_limit）的阶段牌（--extra）与「更多」
+   开关（--more，2026-12-09）：基础状态全部藏起。移动端只该看到上限内
+   的那几个阶段牌；高屏布局（≥1200×900）在下面单独放开 --more 开关
+   和展开态。 */
+.lane-card__stage--extra,
+.lane-card__stage--more { display: none; }
+
 /* 标题行右边那两条入口（「学科分类」/「重走来时路」）的样式，
    单独占一行的 .learning-path__all 外壳 2026-11-18 已删。 */
 .learning-path__all-link {
@@ -1027,8 +1034,10 @@ body.DarkMode #cd-timeline .publish-track .publish-stage {
     padding-right: 24px;
   }
   /* 全部阶段都露出来，「+N 个阶段」那个角标就没用了（它数的是被折起来
-     的阶段，现在一个都没折）。 */
-  body.home-page .lane-card__stages .lane-card__stage:not(.lane-card__stage--rest) {
+     的阶段，现在一个都没折）。
+     2026-12-09：超出 home_stage_limit 的阶段牌（--extra）不在「全部露出」
+     之列 —— 它们折在「更多」里，点开才显示（下面的展开态规则）。 */
+  body.home-page .lane-card__stages .lane-card__stage:not(.lane-card__stage--rest):not(.lane-card__stage--extra) {
     display: inline-flex;
   }
   body.home-page .lane-card__stage--rest { display: none; }
@@ -1036,6 +1045,30 @@ body.DarkMode #cd-timeline .publish-track .publish-stage {
     flex: 1 1 auto;
     max-height: 44px;
     padding: 2px 8px;
+  }
+  /* 「更多 N 个阶段」开关：只有高屏布局需要它（小屏被「只露第一个阶段」
+     的规则藏掉，基础规则里也默认藏）。虚线框跟「+N 个阶段」角标一个
+     长相，但它是可点的控件，不是标签。 */
+  body.home-page .lane-card__stage--more {
+    display: inline-flex;
+    justify-content: center;
+    color: var(--tech-muted);
+    background: transparent;
+    border: 1px dashed var(--tech-rule);
+    cursor: pointer;
+    flex-shrink: 0;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  body.home-page .lane-card__stage--more i { transition: transform .18s ease; }
+  /* 展开态：超出的阶段牌按普通阶段牌排；开关文字已由脚本换成「收起」，
+     箭头转 180°。展开后卡片变高，网格行跟着长高，面板自己滚（上面的
+     overflow: auto），整页照旧一屏。 */
+  body.home-page .lane-card--expanded .lane-card__stage--extra {
+    display: inline-flex;
+  }
+  body.home-page .lane-card--expanded .lane-card__stage--more i {
+    transform: rotate(180deg);
   }
 }
 

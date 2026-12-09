@@ -110,6 +110,16 @@ difficulty: 3
 
 ## 三、`display_stages`：路径只铺开前几段
 
+> **2026-12-09 更新**：`postgresql` 撤掉了 `display_stages` —— 路径页
+> （`/learning/postgresql/`）从此**完整铺开全部 20 个阶段**，同赛道的
+> 「全部文章」页随之不再生成（路径页本来就是全部了）。首页那张卡片的
+> 截断改由新键 **`home_stage_limit`** 管：超出上限的阶段折进一个
+> 「更多 N 个阶段」，点击展开/收起。从此两个键分了工 ——
+> `display_stages` 管**路径页**铺几段（机制保留，当前没有赛道在用），
+> `home_stage_limit` 只管**首页卡片**。本节往下讲的是
+> `display_stages` 的机制与当年那次取舍，例子里的 postgresql 数字
+> 是 2026-12-05 ~ 12-09 期间的历史状态。
+
 赛道会长。`postgresql` 这条赛道有 **20 个阶段、198 篇**，
 全铺开的话路径页有 115 个标题——首页那张赛道卡片要竖排 20 行。
 一个「路径」页面长得像目录，就不再是路径了。
@@ -161,11 +171,17 @@ difficulty: 3
 
 ### 为什么 homepage 卡片也要有上限
 
-同一个 `display_stages` 还被首页赛道卡片读：
+> **2026-12-09 起换了开关**：首页卡片不再读 `display_stage_count`，
+> 改读 `home_stage_limit` —— 超出上限的阶段牌折进「更多 N 个阶段」，
+> 点击展开/收起（守卫：`test_the_homepage_card_respects_the_home_stage_limit`）。
+> 这样「路径页铺几段」与「首页卡片铺几段」各归各的键，
+> postgresql 全铺路径页的同时，首页卡片照旧收着。下面是当年的做法。
+
+当年 `display_stages` 还被首页赛道卡片读：
 `data/learning.json` 里每条赛道带一个 `display_stage_count`，
 卡片只显示这个数，不显示 20。
 
-这条守卫叫 `test_the_homepage_card_respects_the_display_limit`，
+守卫叫 `test_the_homepage_card_respects_the_display_limit`，
 和 `test_the_path_page_never_exceeds_the_display_limit` 是一对。
 理由是同一条：**路径与卡片是给人看导航的，不是清单**。
 
