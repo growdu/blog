@@ -630,6 +630,7 @@
   "source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-worker-code-analysis/index.md": "2026-09-16 18:02:17",
   "source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-worker/index.md": "2026-09-11 10:42:09",
   "source-tracks/postgresql/L14-replication-logical/postgresql-apply-vs-client-dml/index.md": "2026-12-09 04:12:56",
+  "source-tracks/postgresql/L14-replication-logical/postgresql-apply-worker-autonomous-transaction/index.md": "2026-12-10 04:21:02",
   "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-add-guc/index.md": "2026-09-14 10:13:07",
   "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-apply-parallel-tuning/index.md": "2026-09-11 11:31:03",
   "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-catalog-visibility/index.md": "2026-10-20 12:13:29",
