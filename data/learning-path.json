@@ -1491,6 +1491,11 @@
               "source": "选型对比"
             },
             {
+              "path_exact": "source-tracks/postgresql/L20-ecosystem/postgresql-vs-oracle-sqlserver-ddl",
+              "tier": "material",
+              "source": "选型对比"
+            },
+            {
               "path_exact": "source-tracks/postgresql/L20-ecosystem/polardb竞争力分析",
               "tier": "material",
               "source": "选型对比"
@@ -1518,6 +1523,9 @@
                 },
                 {
                   "path_exact": "source-tracks/postgresql/L20-ecosystem/pg-dont-do-this"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L20-ecosystem/postgresql-vs-oracle-sqlserver-ddl"
                 },
                 {
                   "path_exact": "source-tracks/postgresql/L20-ecosystem/polardb竞争力分析"
