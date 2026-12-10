@@ -1,5 +1,5 @@
 ---
-description: "restart_lsn 只走「候选→确认→提拔」三步，confirmed_flush_lsn 是所有确认路径的唯一汇聚点。本文按 REL_18_7 源码逐函数拆开这两条管线：谁在何时改写、何时落盘、卡住时症状是什么。"
+description: "restart_lsn 只走「候选→确认→提拔」三步，confirmed_flush_lsn 是所有确认路径的唯一汇聚点。本文按 REL_18_7 源码逐函数拆开这两条推进流程：谁在何时改写、何时落盘、卡住时症状是什么。"
 tldr: "restart_lsn 由解码端从 RUNNING_XACTS 提候选、订阅端反馈触发提拔；confirmed_flush 在 LogicalConfirmReceivedLocation 单调前进，提拔即落盘，纯确认只攒内存。"
 difficulty: 3
 ---
@@ -8,7 +8,7 @@ difficulty: 3
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |
-| growdu | 初稿，逐函数拆解两条推进管线，结合 PostgreSQL 18.7（REL_18_7）源码 | 2026-12-09 |
+| growdu | 初稿，逐函数拆解两条推进流程，结合 PostgreSQL 18.7（REL_18_7）源码 | 2026-12-09 |
 
 > 本文是「PostgreSQL 逻辑复制系列」的槽位 LSN 专题。配套源码版本：PostgreSQL 18.7（REL_18_7，本机 `/work/ai/cwork/postgres-rel18_7`）。同系列相关前文：
 >
@@ -23,7 +23,7 @@ difficulty: 3
 1. `pg_replication_slots` 里 `confirmed_flush_lsn` 一直在走，`restart_lsn` 却**纹丝不动**，WAL 目录越堆越大，`wal_status` 从 reserved 变成 extended；
 2. 反过来，`restart_lsn` 追上来了一大截，主库一崩、重启之后再看，`confirmed_flush_lsn` **退回**了一个 checkpoint 之前的旧位置，订阅端重推一堆已经收到过的变更。
 
-这两个现象都不是 bug，而是同一个设计的两面：**这两个字段走的根本不是同一条推进管线，落盘节奏也完全不同**。`confirmed_flush_lsn` 的内存值可以随反馈随时前进，落盘是「攒着」的；`restart_lsn` 必须经过「候选→确认→提拔」三步，提拔瞬间就 fsync 到槽文件。理解了这两条管线的所有参与者和每一步的触发条件，上面两个现象、以及「为什么我的槽把 WAL 咬得这么死」，就都能自己从源码推出答案。
+这两个现象都不是 bug，而是同一个设计的两面：**这两个字段走的根本不是同一条推进流程，落盘节奏也完全不同**。`confirmed_flush_lsn` 的内存值可以随反馈随时前进，落盘是「攒着」的；`restart_lsn` 必须经过「候选→确认→提拔」三步，提拔瞬间就 fsync 到槽文件。理解了这两条流程的所有参与者和每一步的触发条件，上面两个现象、以及「为什么我的槽把 WAL 咬得这么死」，就都能自己从源码推出答案。
 
 **一句话主旨**：`confirmed_flush_lsn` 是所有确认路径汇聚的**单调水床**——不管谁推进它，都汇入 `LogicalConfirmReceivedLocation` 一个函数；`restart_lsn` 是**两段式委托**——解码端只能写「候选」，订阅端确认到指定位置后才由同一个函数「提拔」转正。
 
@@ -553,7 +553,7 @@ out:
 
 现在可以精确回答第 0 节的现象二了：**崩溃重启后 `confirmed_flush_lsn` 回退，回退到的是「最近一次落盘」的值**——可能是最近一次提拔（连带写入）、或上一个 checkpoint（若当时槽是 dirty 的）、或上一次优雅关停。干净关停几乎不退；崩溃最多退回最后一次提拔/checkpoint，退多少取决于攒批窗口里攒了多少确认。至于 `restart_lsn`，它只在提拔时前进、提拔即落盘，所以崩溃后**从不回退**。
 
-把两条管线的完整时序串成一张表：
+把两条流程的完整时序串成一张表：
 
 | 步骤 | 执行者 | 写的字段 | 落盘？ |
 | --- | --- | --- | --- |
@@ -636,7 +636,7 @@ DecodeTXNNeedSkip(LogicalDecodingContext *ctx, XLogRecordBuffer *buf,
 
 ### 6.2 槽推进 API 为什么「必须消化 WAL」
 
-3.3 节引用的那段注释值得单独展开：`pg_replication_slot_advance` 不能只把 `confirmed_flush` 拨到目标位置，因为 `restart_lsn` 的推进依赖解码过程跑完中间的 WAL——要经历「重放 `RUNNING_XACTS` → 提候选 → 确认 → 提拔」整条管线，新 `restart_lsn` 才会诞生。函数因此以 `fast_forward` 模式把中间的 WAL 真的读一遍（变更不产出，快照与候选照常更新），最后才确认 `moveto`（`logical.c:2256-2274`）：
+3.3 节引用的那段注释值得单独展开：`pg_replication_slot_advance` 不能只把 `confirmed_flush` 拨到目标位置，因为 `restart_lsn` 的推进依赖解码过程跑完中间的 WAL——要经历「重放 `RUNNING_XACTS` → 提候选 → 确认 → 提拔」整条流程，新 `restart_lsn` 才会诞生。函数因此以 `fast_forward` 模式把中间的 WAL 真的读一遍（变更不产出，快照与候选照常更新），最后才确认 `moveto`（`logical.c:2256-2274`）：
 
 ```c
 // src/backend/replication/logical/logical.c:2256-2274（节选，省略了注释细节）
@@ -715,7 +715,7 @@ SELECT application_name, write_lag, flush_lag, replay_lag, reply_time
 FROM pg_stat_replication;
 ```
 
-**模式一：`restart_lsn` 不动，`confirmed_flush_lsn` 在走。** 裂口持续增大、`wal_status` 变 extended/keepalive。两类原因：长事务咬住候选值（查 `pg_stat_activity` 里 `xact_start` 最老的事务），或反馈跟不上提议节奏（查 `pg_stat_replication` 的 lag 列与 `wal_receiver_status_interval`）。源码侧分别是候选生产被钉死（4.1 节）与分支四丢弃（4.2 节）。临时手段是对该槽执行 `pg_replication_slot_advance`——但它走完整解码管线（6.2 节），长裂口时本身就慢。
+**模式一：`restart_lsn` 不动，`confirmed_flush_lsn` 在走。** 裂口持续增大、`wal_status` 变 extended/keepalive。两类原因：长事务咬住候选值（查 `pg_stat_activity` 里 `xact_start` 最老的事务），或反馈跟不上提议节奏（查 `pg_stat_replication` 的 lag 列与 `wal_receiver_status_interval`）。源码侧分别是候选生产被钉死（4.1 节）与分支四丢弃（4.2 节）。临时手段是对该槽执行 `pg_replication_slot_advance`——但它要走完整个解码流程（6.2 节），长裂口时本身就慢。
 
 **模式二：两个字段都不动。** 没人确认。`active = f`（消费者掉线）或订阅端停了。此时 `confirmed_flush` 停是显然的；`restart_lsn` 停是必然的——没有确认就永远没有提拔，两字段在语义上是一根绳上的（第 5.1 节的转正条件）。
 

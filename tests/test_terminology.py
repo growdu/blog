@@ -41,6 +41,22 @@
    豁免是逐文件列举的（不是目录级放宽），而且这份文件必须真的
    引用了退役词 —— 否则豁免该删掉，不该留着。
 
+**第二份契约：禁词「管线」**
+------------------------
+
+2026-12-10 决定：「管线」全域禁用。它不是退役框架词——没有替代词表、
+没有收尾栏目那套语义分流，就是一颗**禁词**：pipeline 的硬译，纯 AI 味，
+人写的中文按语境说「流程」「路径」「链路」，硬件语境说「执行单元」
+（《人格规范》§5.4，检测器编号 `persona.no-ai-flavor`）。
+
+1. `docs/` 语料不许出现它，**没有语料级豁免**——退役词豁免的那篇记录文章
+   自己也把两处「AI 管线」改写了。
+2. 唯一能出现它的地方是「禁令自己」：规范正本与发布副本里写禁令的那一行，
+   逐文件豁免（``BAN_STATEMENT_FILES``），且每处出现必须与
+   `persona.no-ai-flavor` 编号同物理行——散文里多出一处就红。
+3. 检测器的 `AI_FLAVOR_WORDS` 必须真的装着它：规范禁了，机器得认得。
+4. 禁词检测函数也要能报警（守卫自己必须会失败）。
+
 这个测试**不需要构建产物**：语料直接从 `docs/` 读，不碰网络。
 放在根级 `tests/`，随 `site-guard.yml` 进 CI。
 """
@@ -79,6 +95,27 @@ RETIREMENT_RECORD = (
 )
 
 
+# -- 第二类:禁词 --------------------------------------------------------------
+#
+# 「管线」不是退役框架词(它没有替代词表、没有收尾栏目那套语义分流),
+# 而是一颗**禁词**:pipeline 的硬译,纯 AI 味——人写的中文技术文章
+# 按语境说「流程」「路径」「链路」,硬件语境说「执行单元」。
+# 规范出处:《人格规范》§5.4,检测器编号 `persona.no-ai-flavor`。
+#
+# 它和「心智模型」豁免悖论同构:禁令自己必须写出这个词,
+# 所以唯一能出现它的地方,是「写禁令的那一行」。
+# 豁免同样逐文件列举,而且文件里的每一处出现都必须带规则编号,
+# 否则就是有人绕开禁令、在散文里用了它。
+BANNED_TERM = "管线"
+
+# 禁令所在的文件:规范正本 + 与它字节一致的发布副本
+# (两份字节一致由 aiv/pipeline/tests/test_publish_copy.py 钉住)。
+BAN_STATEMENT_FILES = (
+    "aiv/人格规范.md",
+    "docs/source-tracks/blogging/L4-video-pipeline/aiv/人格规范.md",
+)
+
+
 def exempt_files() -> list[Path]:
     """可以引用退役词的文件（只有记录退役的那一篇）。"""
     return [REPO / rel for rel in RETIREMENT_RECORD]
@@ -89,30 +126,40 @@ def docs_files() -> list[Path]:
     return sorted(DOCS.rglob("*.md"))
 
 
+def find_term(text: str, term: str) -> list[int]:
+    """文本里出现 ``term`` 的行号（从 1 开始）。"""
+    return [number for number, line in enumerate(text.split("\n"), 1)
+            if term in line]
+
+
 def find_retired_term(text: str) -> list[int]:
     """文本里还带着退役词的行号（从 1 开始）。
 
     单独抽成函数，是为了让「守卫会不会报警」这条契约能被单独验证——
     否则整条守卫有可能因为写错而永远绿。
     """
-    return [number for number, line in enumerate(text.split("\n"), 1)
-            if RETIRED_TERM in line]
+    return find_term(text, RETIRED_TERM)
 
 
-def method_words() -> tuple[str, ...]:
-    """从人格检测器源码里读出触发词表。
+def tuple_constant(name: str) -> tuple:
+    """从人格检测器源码里读出一个元组常量。
 
     用 `ast` 读而不是正则扫文本：词表是一个**元组常量**，读出来就能
-    断言「旧词不在里面、新词在里面」，而不会因为注释里提到旧词就误判。
+    断言「在不在里面」，而不会因为注释里提到某个词就误判。
     """
     tree = ast.parse(PERSONA_CODE.read_text(encoding="utf-8"))
     for node in ast.walk(tree):
         if not isinstance(node, ast.Assign):
             continue
         for target in node.targets:
-            if isinstance(target, ast.Name) and target.id == "METHOD_WORDS":
+            if isinstance(target, ast.Name) and target.id == name:
                 return ast.literal_eval(node.value)
-    raise AssertionError("persona.py 里找不到 METHOD_WORDS 定义")
+    raise AssertionError("persona.py 里找不到 {} 定义".format(name))
+
+
+def method_words() -> tuple[str, ...]:
+    """人格检测器的「方法论」触发词表（见 ``tuple_constant``）。"""
+    return tuple_constant("METHOD_WORDS")
 
 
 # -- 单元层：一段文本、一张词表 ------------------------------------------------
@@ -211,3 +258,58 @@ def test_persona_spec_and_corpus_agree_on_the_closing_section():
     assert any(CLOSING_SECTION in heading for heading in headings), (
         "语料里没有任何文章用「{}」当章节标题，规范与语料对不上".format(
             CLOSING_SECTION))
+
+
+# -- 禁词契约：「管线」全域禁用 ------------------------------------------------
+
+
+def test_banned_term_is_found_in_a_text():
+    """禁词检测函数要能报警——否则下面那些断言全是空的。"""
+    assert find_term("这里没有那个词", BANNED_TERM) == []
+    assert find_term("第一行正常\n第二行说{}了".format(BANNED_TERM),
+                     BANNED_TERM) == [2]
+
+
+def test_docs_have_no_banned_term():
+    """语料里不许出现禁词——它不是被叙述的对象，是机器腔的残留。
+
+    唯一例外是「禁令自己」：人格规范正本与发布副本里写禁令的那一行
+    （见 ``BAN_STATEMENT_FILES``，逐文件豁免）。
+    """
+    exempt = {(REPO / rel).resolve() for rel in BAN_STATEMENT_FILES}
+    offenders = []
+    for path in docs_files():
+        if path.resolve() in exempt:
+            continue
+        for number in find_term(path.read_text(encoding="utf-8"), BANNED_TERM):
+            offenders.append("{}:{}".format(path.relative_to(REPO), number))
+    assert not offenders, "禁词「{}」还在这些位置：\n  {}".format(
+        BANNED_TERM, "\n  ".join(offenders))
+
+
+def test_the_ban_statement_is_the_only_place_its_word_may_appear():
+    """豁免要被守住：两份规范里，「管线」只许出现在写禁令的那一行。
+
+    每一处出现都必须与 ``persona.no-ai-flavor`` 编号同物理行——
+    禁令行之外哪怕多出一处，都是有人绕开禁令、在散文里用了它。
+    """
+    assert len(BAN_STATEMENT_FILES) == 2, (
+        "禁词豁免只该有两份（规范正本 + 字节一致的发布副本），"
+        "现在有 {} 条".format(len(BAN_STATEMENT_FILES)))
+    for rel in BAN_STATEMENT_FILES:
+        path = REPO / rel
+        assert path.is_file(), "禁令所在的文件不存在：{}".format(rel)
+        text = path.read_text(encoding="utf-8")
+        lines = find_term(text, BANNED_TERM)
+        assert lines, (
+            "{} 里已经没有禁词了——禁令被删了？豁免该跟着删，而不是留着".format(rel))
+        for number in lines:
+            line = text.split("\n")[number - 1]
+            assert "no-ai-flavor" in line, (
+                "{}:{} 的「{}」不在禁令行上（行里没有 persona.no-ai-flavor 编号）"
+                .format(rel, number, BANNED_TERM))
+
+
+def test_detector_carries_the_banned_word():
+    """检测器的 AI 味词表必须真的装着禁词——规范禁了，机器得认得。"""
+    assert BANNED_TERM in tuple_constant("AI_FLAVOR_WORDS")

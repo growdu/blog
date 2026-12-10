@@ -21,7 +21,7 @@ description: "一条 Ceph 消息从 send 到对端 handler 经过哪些层？按
 > - 还要兼容。线上跑的机器可能有老版本，帧格式不能随便改。
 >
 > 这些要求在 v22 里被拆进了好几层：`Messenger` 管策略，`Connection` 管会话，
-> `Protocol` 管线上格式，`Dispatcher` 管谁能处理，`DispatchQueue` 管排队和线程。
+> `Protocol` 管报文格式，`Dispatcher` 管谁能处理，`DispatchQueue` 管排队和线程。
 >
 > 读完你应该能回答：
 > 1. 一条消息在线上长什么样？msgr1 和 msgr2 的帧结构差在哪？消息类型编号由谁登记？

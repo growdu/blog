@@ -472,7 +472,7 @@ flowchart TD
     style ALL fill:#ffccbc
 ```
 
-### 10.19.4 Logical Decoding 数据管线
+### 10.19.4 Logical Decoding 数据链路
 
 ```mermaid
 flowchart LR

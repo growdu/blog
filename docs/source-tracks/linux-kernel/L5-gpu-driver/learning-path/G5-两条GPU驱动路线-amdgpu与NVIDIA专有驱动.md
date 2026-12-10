@@ -1351,7 +1351,7 @@ SDMA 5.x IP，但 GC 版本不同。所以驱动不按「芯片型号」组织�
 | SMU | System Management Unit，**电源管理微控制器**，管时钟、电压、电源轨 | |
 | DCN | Display Controller Next，显示控制器 | |
 | SDMA | System DMA，多用途 DMA 引擎，内核用它做分页和 GPU 页表更新 | |
-| GC | Graphics and Compute，3D 管线 + shader 块 + CP 微控制器（ME/PFP/CE/MEC）+ RLC | 最大的块 |
+| GC | Graphics and Compute，3D 图形引擎 + shader 块 + CP 微控制器（ME/PFP/CE/MEC）+ RLC | 最大的块 |
 | VCN | Video Core Next，多媒体引擎，编解码 | |
 
 > **为什么 PSP 和 SMU 要单列？** 因为它们是**固件控制的**。PSP 负责验证和加载

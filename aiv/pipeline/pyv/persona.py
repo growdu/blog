@@ -36,6 +36,7 @@ RULE_IDS = (
     "persona.no-hype",
     "persona.no-brand-self",
     "persona.no-absolute",
+    "persona.no-ai-flavor",
     "persona.domain",
     "persona.evidence",
     "persona.boundary",
@@ -63,6 +64,12 @@ BRAND_SELF_WORDS = (
 ABSOLUTE_WORDS = (
     "一定", "必然", "100%", "绝对", "永远不会", "完全不可能", "百分之百",
     "无一例外", "任何情况下都",
+)
+
+# AI 味直译词（《人格规范》§5.4）——「管线」是 pipeline 的硬译，
+# 人写的中文技术文章按语境说「流程」「路径」「链路」，硬件语境说「执行单元」
+AI_FLAVOR_WORDS = (
+    "管线",
 )
 
 # 能力域关键词。键名与《人格规范》§3.1 表格的第一列同名。
@@ -325,6 +332,20 @@ def _rule_no_absolute(sentences: list[str]) -> list[Finding]:
     return findings
 
 
+def _rule_no_ai_flavor(sentences: list[str]) -> list[Finding]:
+    findings: list[Finding] = []
+    for index, sentence in enumerate(sentences, 1):
+        for word in AI_FLAVOR_WORDS:
+            if word in sentence:
+                findings.append(Finding(
+                    "persona.no-ai-flavor", ERROR,
+                    f"第 {index} 句含 AI 味直译词「{word}」——按语境说「流程」「路径」或「链路」",
+                    index,
+                ))
+                break
+    return findings
+
+
 def _rule_domain(sentences: list[str]) -> list[Finding]:
     """技术主题必须落在能力边界之内。
 
@@ -454,6 +475,7 @@ _RULES = (
     _rule_no_hype,
     _rule_no_brand_self,
     _rule_no_absolute,
+    _rule_no_ai_flavor,
     _rule_domain,
     _rule_evidence,
     _rule_boundary,

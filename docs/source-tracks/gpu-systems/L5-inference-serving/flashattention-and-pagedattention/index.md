@@ -238,7 +238,7 @@ HBM 访存 ≈ Q、K、V、O 的读写 + 额外读一次 K/V（因为每个行�
 
 论文的核心论证不光是省显存，还有 **HBM ↔ SRAM 的 IO 次数**。
 
-在 SRAM 里做 FLOPs 是在「Tensor Core / FMA 管线」里做；
+在 SRAM 里做 FLOPs 是在「Tensor Core / FMA 执行单元」里做；
 数据在 HBM 与 SRAM 之间搬运由 **Load/Store 指令**发起，
 代价大约是算一次 FLOP 的**几十倍**。
 

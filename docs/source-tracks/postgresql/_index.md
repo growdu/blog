@@ -1,6 +1,6 @@
 ---
 title: "PostgreSQL 源码内核"
-description: "PostgreSQL 源码内核：从编译调试到存储引擎、查询管线、MVCC、WAL、复制与扩展，一条主线 14 章，每章都给出 PostgreSQL 18 真实源码里的文件、函数与行号。"
+description: "PostgreSQL 源码内核：从编译调试到存储引擎、查询执行、MVCC、WAL、复制与扩展，一条主线 14 章，每章都给出 PostgreSQL 18 真实源码里的文件、函数与行号。"
 cascade:
   categories:
     - PostgreSQL 源码内核
@@ -10,7 +10,7 @@ tags:
 
 # PostgreSQL 源码内核
 
-从编译调试到存储引擎、查询管线、MVCC、WAL、复制与扩展，一条主线 14 章，
+从编译调试到存储引擎、查询执行、MVCC、WAL、复制与扩展，一条主线 14 章，
 每章都给出 PostgreSQL 18 真实源码里的文件、函数与行号。
 
 这条线讲的是**源码**：PostgreSQL 的每一层到底在做什么、为什么这么设计、
@@ -66,7 +66,7 @@ tags:
 | L1 | 02 | [进程架构与生命周期](./L01-main/learning-path/02-process-architecture.md) | 一个客户端连接进来，对应的是哪个进程？ |
 | L2 | 04 | [存储抽象层 SMGR](./L03-storage/learning-path/04-storage-abstraction.md) | 数据落在哪一层文件上？谁来 open 它？ |
 | L2 | 05 | [缓冲区管理](./L03-storage/learning-path/05-buffer-manager.md) | 磁盘上的页是怎么被读进内存的？ |
-| L3 | 03 | [查询管线全景](./L10-executor/learning-path/03-query-pipeline.md) | 一条 SQL 从解析到执行，中间经过哪几层？ |
+| L3 | 03 | [查询执行全景](./L10-executor/learning-path/03-query-pipeline.md) | 一条 SQL 从解析到执行，中间经过哪几层？ |
 | L3 | 07 | [B-Tree 索引](./L06-access-index/learning-path/07-btree-index.md) | 索引为什么快？它是怎么被访问的？ |
 | L4 | 06 | [堆表与 MVCC](./L04-access-heap/learning-path/06-heap-and-mvcc.md) | 隔离级别到底靠什么实现？ |
 | L4 | 08 | [事务、锁与并发](./L05-access-transam/learning-path/08-locks-and-concurrency.md) | 行锁加在哪一层？ |

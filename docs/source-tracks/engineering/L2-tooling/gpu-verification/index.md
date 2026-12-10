@@ -597,7 +597,7 @@ furmark --demo furmark-gl --p1080 --gpu-monitor-print --gpuz-print
 
 | | OpenGL 版 | Vulkan 版 |
 | --- | --- | --- |
-| 覆盖的问题 | 驱动 OpenGL 实现、传统光栅管线 | 驱动 Vulkan 实现、显式内存管理 |
+| 覆盖的问题 | 驱动 OpenGL 实现、传统光栅化流程 | 驱动 Vulkan 实现、显式内存管理 |
 | 常见差异 | 老驱动在 OpenGL 上兼容性更好 | Vulkan 上更容易暴露驱动 bug |
 
 官方 changelog 里有多条 Vulkan 相关的修复记录，例如 2.10.2.0 修了

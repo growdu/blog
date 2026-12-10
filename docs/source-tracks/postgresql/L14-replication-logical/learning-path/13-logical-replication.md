@@ -486,7 +486,7 @@ gdb --args ./install/bin/postgres -D /tmp/pga
 
 ## 13.18 图示
 
-### 13.18.1 Logical Decoding 完整管线
+### 13.18.1 Logical Decoding 完整流程
 
 ```mermaid
 flowchart LR

@@ -450,7 +450,7 @@ static struct cftype cgroup_base_files[] = {
 | 文件 | 作用 |
 | --- | --- |
 | `cgroup.procs` | 读：组里的进程；写：把进程挪进来 |
-| `cgroup.threads` | 同上，但只管线程（threaded 子树用） |
+| `cgroup.threads` | 同上，但只作用于线程（threaded 子树用） |
 | `cgroup.controllers` | 读：**这里能用**哪些控制器 |
 | `cgroup.subtree_control` | 读/写：**给子 cgroup 开**哪些控制器 |
 | `cgroup.type` | `domain` / `domain threaded` / `threaded` |
