@@ -61,14 +61,21 @@ def _strip_css_comments(css: str) -> str:
 
 
 def _home_page_block(css: str) -> str:
-    """把 tech.css 里 ``body.home-page`` 那段规则抠出来。
+    """把 tech.css 里铺「一屏首页」的那段规则抠出来。
 
-    抠的是**选择器所在的媒体查询块** —— 「这段规则只在宽屏生效」这件事
-    本身就是要守的，抠选择器会把它漏掉。
+    抠的是**定义一屏填充布局的那个媒体查询块**（``body.home-page`` 定高
+    ``100dvh`` 的那条）—— 「这段规则只在宽屏生效」这件事本身就是要守的，
+    抠选择器会把它漏掉。
+
+    2026-12-10 换锚点：5a1c4ad8 给统计条加导航避让时，在大布局块**前面**
+    又插了一条小的 ``body.home-page`` 规则（72px 那条），「第一个含
+    ``body.home-page`` 的块」从此不再是布局块 —— 九条守卫全体只读到那条
+    两行的小块。锚点改成填充布局的签名（定高 ``100dvh``），谁在前面都
+    不会再认错。
     """
     css = _strip_css_comments(css)
     for _query, block in _media_blocks(css):
-        if "body.home-page" in block:
+        if re.search(r"body\.home-page\s*\{[^}]*height:\s*100dvh", block, re.S):
             return block
     return ""
 
@@ -76,7 +83,10 @@ def _home_page_block(css: str) -> str:
 def _media_blocks(css: str):
     """把 css 里的 ``@media`` 块拆成 (查询条件, 块内容)。
 
-    只认一层嵌套 —— tech.css 里的媒体查询里没有再套媒体查询。
+    括号深度计数，嵌套的 ``@media`` 也会被当成独立条目再 yield 一次
+    （查询条件是它自己的）。2026-12-10：tech.css 里的嵌套媒体查询已清空
+    （那个「≥993px 且 ≤600px」的死块搬出去了），这里保留深度计数以防
+    再有人嵌套。
     """
     for m in re.finditer(r"@media([^{]*)\{", css):
         query = m.group(1).strip()
@@ -158,18 +168,33 @@ def test_the_fill_layout_is_scoped_to_wide_viewports():
     **下限是 993px 不是 1100px**：1100px 以下整段不生效的话，1024px
     那种「半屏窗口」的宽度上首页要滚将近一屏，而导航栏是固定的 ——
     页面一滚，统计条就滑到导航栏底下，跟导航栏里那句定位压在一起。
+
+    **2026-12-10 换判据**：原来「凡含 ``body.home-page`` 的块都必须挂
+    min-width」——5a1c4ad8 之后这判据自己就错了：统计条在窄屏上有自己
+    的小间距规则（≤600px 档），它们不是填充布局，不该被这条守卫拦。
+    判据改成锚**填充布局的签名**（``body.home-page`` 定高 ``100dvh``）：
+    带签名的块必须挂 min-width ≥ 993；只有 max-width 的窄屏块里不许混进
+    签名。
     """
     css = _strip_css_comments(_read(TECH_CSS))
 
-    queries = [q for q, block in _media_blocks(css) if "body.home-page" in block]
-    assert queries, "找不到 body.home-page 那段所在的媒体查询"
+    def _is_fill(block: str) -> bool:
+        return bool(re.search(
+            r"body\.home-page\s*\{[^}]*height:\s*100dvh", block, re.S))
 
-    for query in queries:
-        assert "min-width" in query, (
-            "那段布局没有 min-width 限制：{}".format(query)
-        )
-        width = int(re.search(r"min-width:\s*(\d+)px", query).group(1))
+    fill = [(q, b) for q, b in _media_blocks(css) if _is_fill(b)]
+    assert fill, "找不到一屏填充布局所在的媒体块 —— 签名（100dvh）没了？"
+
+    for query, _block in fill:
+        m = re.search(r"min-width:\s*(\d+)px", query)
+        assert m, "填充布局块没有 min-width 限制：{}".format(query)
+        width = int(m.group(1))
         assert width >= 993, "宽屏门槛太低了：{}px".format(width)
+
+    for query, block in _media_blocks(css):
+        if "max-width" in query and "min-width" not in query:
+            assert not _is_fill(block), (
+                "窄屏块里混进了一屏填充布局：{}".format(query))
 
 
 def test_the_learning_path_scrolls_itself_instead_of_the_page():
@@ -495,16 +520,43 @@ def test_the_homepage_type_is_big_enough_to_read():
 
 
 def test_the_top_of_the_homepage_is_compressed():
-    """统计条上面和下面的留白要收紧。
+    """统计条上下的留白：宽屏给固定导航让位，矮屏继续收紧。
 
-    用户原话：「顶部也太长」。统计条上下的留白各收一收，省下来的高度
-    给下面的卡片 —— 一屏还是一屏，但卡片更高、网格上沿更靠上。
+    用户原话：「顶部也太长」—— 原契约是统一 ≤8px。2026-12-10 重钉
+    （5a1c4ad8 之后）：桌面端导航**固定悬浮**，统计条从导航后方起排的
+    话数字行整个被盖住 —— 宽屏的顶部留白改成导航避让的 72px，这是
+    有意的取舍，不再往 8px 压；矮屏（视口 <800px）一屏预算更紧，
+    4px 的收紧照旧；统计条**下面**的留白 ≤8px 也照旧。
+
+    两条留白按「文件里最后一条同查询规则生效」的级联口径钉 —— 谁在
+    同查询块里再加一条 padding-top，守卫盯的是**实际生效**的那条。
     """
-    block = _home_page_block(_read(TECH_CSS))
+    css = _strip_css_comments(_read(TECH_CSS))
 
-    top = _px(_decl(block, "body.home-page .home-stats", "padding-top"))
-    assert top <= 8, "统计条上面的留白还是 {}px —— 顶部太长".format(top)
+    def _effective_padding_top(query: str) -> float:
+        """同查询块里最后一条 ``.home-stats`` padding-top（级联生效值）。"""
+        values = []
+        for q, block in _media_blocks(css):
+            if q == query:
+                m = re.search(
+                    r"body\.home-page \.home-stats\s*\{[^}]*?"
+                    r"padding-top:\s*([\d.]+)px", block, re.S)
+                if m:
+                    values.append(float(m.group(1)))
+        assert values, "查询 {} 里没有 .home-stats 的 padding-top".format(query)
+        return values[-1]
 
+    wide = _effective_padding_top("(min-width: 993px)")
+    assert 56 <= wide <= 96, (
+        "宽屏顶部留白 {}px —— 要给固定导航让位（约 72px），别回到贴着顶".format(wide)
+    )
+
+    short = _effective_padding_top("(min-width: 993px) and (max-height: 800px)")
+    assert short <= 8, (
+        "矮屏顶部留白 {}px —— 一屏预算在矮屏上更紧，别放宽".format(short)
+    )
+
+    block = _home_page_block(css)
     margin = _decl(block, "body.home-page .stats-banner", "margin")
     bottom = _px(margin.split()[-1])
     assert bottom <= 8, "统计条下面的留白还是 {}px —— 顶部太长".format(bottom)
