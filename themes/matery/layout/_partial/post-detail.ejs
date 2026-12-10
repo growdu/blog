@@ -140,6 +140,20 @@ if (page.episode) {
         </div>
     </div>
 
+    <%# 文章页「御剑伴读」手机档（2026-12-10，< 993px 显示）：悬浮人物在这档
+        隐藏，改用正文之后的紧凑祝贺卡——图文并排、不弹窗、不自动滚动到视口，
+        评论与推荐照常在下面。文字是可访问文本，不画在图形里。 %>
+    <div class="read-fairy-card">
+        <div class="read-fairy-card__stage" aria-hidden="true">
+            <picture class="read-fairy-card__img">
+                <source srcset="<%- url_for('/images/xianxia-fairy-congrats.webp') %>" type="image/webp">
+                <img src="<%- url_for('/images/xianxia-fairy-congrats.png') %>"
+                     width="420" height="630" alt="" loading="lazy" decoding="async">
+            </picture>
+        </div>
+        <p class="read-fairy-card__text">你好厉害</p>
+    </div>
+
     <% if (theme.gitalk && theme.gitalk.enable) { %>
         <%- partial('_partial/post-publish') %>
         <%- partial('_partial/video-embed') %>

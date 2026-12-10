@@ -43,3 +43,104 @@
     });
 </script>
 <% } %>
+
+<%# 文章页「御剑伴读」（2026-12-10，设计见 review/specs/2026-12-10-article-reading-fairy-design.md）：
+    桌面端固定层——正文进入视口后以御剑加速图陪读，沿正文侧边随进度缓慢下移；
+    正文末尾（哨兵越过 70% 视口线）切点赞图 +「你好厉害」气泡；滚回正文切回陪读
+    （0.70/0.92 两条触发线之间留迟滞带，临界点不闪烁）；越过文末 40px 仙女离场。
+    手机（< 993px）这层隐藏，由 post-detail.ejs 里的祝贺卡接棒。
+    文末图首屏不加载（data-src，进入阅读态才预载）；动效只动 transform/opacity；
+    目录页把仙女让到左侧 15% 留白（结构上就不可能盖住右侧目录）。
+    脚本整体 try/catch：装饰失败不出现，正文、目录、评论一概不受影响。 %>
+<% if (is_post()) { %>
+<div class="read-fairy read-fairy--float read-fairy--hidden">
+    <span class="read-fairy__bubble">你好厉害</span>
+    <div class="read-fairy__stage" aria-hidden="true">
+        <picture class="read-fairy__img read-fairy__img--flight">
+            <source srcset="<%- url_for('/images/xianxia-fairy-flight.webp') %>" type="image/webp">
+            <img src="<%- url_for('/images/xianxia-fairy-flight.png') %>"
+                 width="420" height="630" alt="" decoding="async">
+        </picture>
+        <%# 文末图不写死 src：进入阅读态后由脚本回填（首屏不加载不解码） %>
+        <picture class="read-fairy__img read-fairy__img--done"
+                 data-src-webp="<%- url_for('/images/xianxia-fairy-congrats.webp') %>"
+                 data-src="<%- url_for('/images/xianxia-fairy-congrats.png') %>">
+            <img width="420" height="630" alt="" decoding="async">
+        </picture>
+    </div>
+</div>
+<script>
+(function () {
+    'use strict';
+    try {
+        var widget = document.querySelector('.read-fairy--float');
+        var content = document.getElementById('articleContent');
+        if (!widget || !content) return;
+
+        /* 文末哨兵：挂在正文真正的结尾（#articleContent 内），
+           不拿评论区、推荐文章或页脚当判断条件。 */
+        var sentinel = document.createElement('div');
+        sentinel.className = 'read-fairy__sentinel';
+        content.appendChild(sentinel);
+
+        var donePicture = widget.querySelector('.read-fairy__img--done');
+        var doneLoaded = false;
+        function preloadDone() {
+            if (doneLoaded) return;
+            doneLoaded = true;
+            var img = donePicture.querySelector('img');
+            var source = donePicture.querySelector('source');
+            if (source) source.srcset = donePicture.getAttribute('data-src-webp') || '';
+            img.src = donePicture.getAttribute('data-src') || '';
+        }
+
+        var state = 'hidden';
+        var lastStep = -1;
+        var ticking = false;
+
+        function setState(next) {
+            if (next === state) return;
+            widget.classList.remove('read-fairy--hidden', 'read-fairy--reading',
+                                    'read-fairy--done', 'read-fairy--gone');
+            widget.classList.add('read-fairy--' + next);
+            if (next === 'reading') preloadDone();
+            state = next;
+        }
+
+        function update() {
+            ticking = false;
+            var vh = window.innerHeight || document.documentElement.clientHeight;
+            var cRect = content.getBoundingClientRect();
+            var sRect = sentinel.getBoundingClientRect();
+
+            /* 正文还没进视口：不显示，别抢标题、封面和摘要的焦点。 */
+            if (cRect.top > vh) { setState('hidden'); return; }
+
+            /* 阅读进度 0→1 映射成五档下移（0.2 一步）：档位变化才写 CSS 变量，
+               档间由 transition 平滑 —— 不是高频逐帧追踪。 */
+            var span = sRect.top - cRect.top;
+            var p = span > 0 ? Math.min(1, Math.max(0, (vh - cRect.top) / span)) : 1;
+            var step = Math.round(p * 5) / 5;
+            if (step !== lastStep) {
+                lastStep = step;
+                widget.style.setProperty('--read-fairy-drift', (step * 110) + 'px');
+            }
+
+            /* 状态机：done 触发线 0.70、回滚线 0.92（迟滞带）；gone 离场线
+               是文末再往上 40px、回来线 20px。 */
+            if (sRect.top < -40) setState('gone');
+            else if (state === 'gone' ? sRect.top < 20 : sRect.top < vh * 0.70) setState('done');
+            else if (sRect.top >= vh * 0.92) setState('reading');
+            else if (state === 'hidden') setState('reading');
+        }
+
+        function onScroll() {
+            if (!ticking) { ticking = true; requestAnimationFrame(update); }
+        }
+        window.addEventListener('scroll', onScroll, { passive: true });
+        window.addEventListener('resize', onScroll, { passive: true });
+        update();
+    } catch (e) { /* 装饰失败不影响正文、目录、进度或评论 */ }
+})();
+</script>
+<% } %>

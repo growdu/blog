@@ -1507,3 +1507,198 @@ body.DarkMode.home-page {
     animation: none;
   }
 }
+
+/* --- 文章页「御剑伴读」（2026-12-10） --------------------------------- */
+
+body.post-page {
+  --read-fairy-bubble-bg: rgba(255, 255, 255, .96);
+  --read-fairy-bubble-border: rgba(31, 41, 51, .14);
+  --read-fairy-bubble-text: #455a64;
+}
+
+body.DarkMode.post-page {
+  --read-fairy-bubble-bg: rgba(30, 39, 44, .96);
+  --read-fairy-bubble-border: rgba(223, 230, 234, .16);
+  --read-fairy-bubble-text: #cfd8dc;
+}
+
+/* 文末哨兵：零高度，只给脚本一个「正文真正结束」的坐标。 */
+.read-fairy__sentinel {
+  height: 0;
+  margin: 0;
+  padding: 0;
+}
+
+/* 桌面端悬浮人物：正文列（70%）外侧的留白里，视口右下、工具按钮上方。
+   基准隐藏，状态由脚本切换（hidden → reading → done ⇄ reading → gone）。 */
+.read-fairy--float {
+  position: fixed;
+  right: 18px;
+  bottom: 150px;
+  width: clamp(150px, 12vw, 190px);
+  z-index: 900;
+  pointer-events: none;
+  user-select: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .5s ease, visibility .5s ease, transform .6s ease;
+}
+
+/* 目录文章：右侧 15% 是目录的地盘（toc-fixed 钉在 right: 10px）——
+   仙女让到左侧 15% 留白，结构上不可能盖住目录。 */
+main.post-container-toc ~ .read-fairy--float {
+  right: auto;
+  left: 18px;
+}
+
+.read-fairy--float.read-fairy--reading,
+.read-fairy--float.read-fairy--done {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* 离场：向阅读过的一侧滑出（左侧站位就向左滑）。 */
+.read-fairy--float.read-fairy--gone {
+  opacity: 0;
+  transform: translateX(48px);
+}
+
+main.post-container-toc ~ .read-fairy--float.read-fairy--gone {
+  transform: translateX(-48px);
+}
+
+/* 阶段性下移：脚本写 --read-fairy-drift（0→110px 五档），档间靠
+   transition 平滑 —— 设计明确不做高频逐帧追踪。 */
+.read-fairy__stage {
+  position: relative;
+  transform: translateY(var(--read-fairy-drift, 0px));
+  transition: transform .8s ease-out;
+}
+
+.read-fairy__img {
+  margin: 0;
+  transition: opacity .5s ease;
+}
+
+.read-fairy__img img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* 两张图叠在同一个舞台：陪读图基准可见，点赞图绝对定位、切换时交叉淡入。 */
+.read-fairy__img--done {
+  position: absolute;
+  left: 50%;
+  bottom: -12px;
+  transform: translateX(-46%);
+  opacity: 0;
+}
+
+.read-fairy__img--done img {
+  width: clamp(170px, 13.5vw, 210px);
+}
+
+.read-fairy--done .read-fairy__img--flight {
+  opacity: 0;
+}
+
+.read-fairy--done .read-fairy__img--done {
+  opacity: 1;
+}
+
+/* 「你好厉害」气泡：真文本在 aria-hidden 之外；离开 done 态就收起来，
+   不抢焦点、不用 live announcement。 */
+.read-fairy__bubble {
+  position: absolute;
+  bottom: calc(100% - 30px);
+  left: 0;
+  padding: 8px 14px;
+  font-size: 14px;
+  line-height: 1.4;
+  white-space: nowrap;
+  color: var(--read-fairy-bubble-text);
+  background: var(--read-fairy-bubble-bg);
+  border: 1px solid var(--read-fairy-bubble-border);
+  border-radius: 12px 12px 12px 2px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .08);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(8px);
+  transition: opacity .5s ease .15s, transform .5s ease .15s, visibility .5s ease .15s;
+}
+
+.read-fairy--done .read-fairy__bubble {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
+
+/* 目录文章站位在左，气泡跟着改朝右开口。 */
+main.post-container-toc ~ .read-fairy--float .read-fairy__bubble {
+  left: auto;
+  right: 0;
+  border-radius: 12px 12px 2px 12px;
+}
+
+/* 手机（< 993px）：悬浮人物整层隐藏，换成正文之后的紧凑祝贺卡。 */
+@media (max-width: 992px) {
+  .read-fairy--float {
+    display: none;
+  }
+
+  .read-fairy-card {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    margin: 10px 0 4px;
+    padding: 14px 18px;
+  }
+
+  .read-fairy-card__stage {
+    flex: 0 0 auto;
+    width: 110px;
+  }
+
+  .read-fairy-card__img {
+    margin: 0;
+  }
+
+  .read-fairy-card__img img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .read-fairy-card__text {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--read-fairy-bubble-text);
+  }
+}
+
+@media (min-width: 993px) {
+  .read-fairy-card {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .read-fairy__stage,
+  .read-fairy__img,
+  .read-fairy__bubble,
+  .read-fairy--float {
+    transition: none;
+  }
+
+  /* 飞行下移停用；状态切换（换点赞图）照常。 */
+  .read-fairy__stage {
+    transform: none;
+  }
+
+  .read-fairy--float.read-fairy--gone {
+    transform: none;
+  }
+}
