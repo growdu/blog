@@ -15,12 +15,14 @@ integration-plan.md``）要把一张动漫人物插画和一层轻量星星动�
 2. **左右各站一个**（2026-12-10 起双侧）：左侧是同一张图的水平镜像；
    脚下之间沿页脚底边有一条「心电图」折线，立牌头顶有一颗小心 ——
    心形 + 折线 = 站点还活着，呼应页脚的「本站已运行 N 天」；
-3. 纯装饰 —— ``aria-hidden``、图片 ``alt`` 留空、不含链接；
-4. 资源在主题静态目录里，而且被压过（webp 优先、png 兜底；两张都别回到
+3. **御剑飞行的仙女 ×2**（2026-12-10）：fixed 层钉在顶部「天空带」，
+   两只相向横穿，手写 SVG 剪影、颜色走主题变量；
+4. 纯装饰 —— ``aria-hidden``、图片 ``alt`` 留空、不含链接；
+5. 资源在主题静态目录里，而且被压过（webp 优先、png 兜底；两张都别回到
    原图那种 2 MB 的体量）；
-5. 手机隐藏人物与折线、星星减半；
-6. ``prefers-reduced-motion`` 下星星与心形都停住；
-7. 装饰层不吃指针事件，星星压在内容底下（负 z-index）。
+6. 手机隐藏人物、折线与仙女层，星星减半；
+7. ``prefers-reduced-motion`` 下星星、心形停住，仙女停在天空带两端；
+8. 装饰层不吃指针事件，星星与仙女都压在内容底下（负 z-index）。
 
 放在根级 ``tests/``，随 ``site-guard.yml`` 进 CI。
 """
@@ -38,6 +40,7 @@ INDEX_EJS = LAYOUT / "index.ejs"
 FOOTER = PARTIAL / "footer.ejs"
 ANIME = PARTIAL / "home-anime.ejs"
 STARS = PARTIAL / "home-stars.ejs"
+FAIRIES = PARTIAL / "home-fairies.ejs"
 TECH_CSS = THEME / "source" / "css" / "tech.css"
 IMAGES = THEME / "source" / "images"
 
@@ -113,6 +116,7 @@ def test_no_other_template_renders_the_decoration():
     calls = {
         "home-anime": [],
         "home-stars": [],
+        "home-fairies": [],
     }
     for ejs in sorted(LAYOUT.rglob("*.ejs")):
         text = _strip_ejs_comments(_read(ejs))
@@ -128,6 +132,9 @@ def test_no_other_template_renders_the_decoration():
     assert calls["home-stars"] == [
         "themes/matery/layout/index.ejs"
     ], calls["home-stars"]
+    assert calls["home-fairies"] == [
+        "themes/matery/layout/index.ejs"
+    ], calls["home-fairies"]
 
 
 # --- 1.5 左右对称 + 心电图母题（2026-12-10） -------------------------------
@@ -153,7 +160,106 @@ def test_the_mascot_stands_on_both_sides():
         "立牌里没有心形元素 —— 心电图母题缺了一半")
 
 
-# --- 2. 纯装饰 --------------------------------------------------------------
+# --- 1.6 御剑飞行的仙女（2026-12-10） --------------------------------------
+
+
+def test_the_stars_guard_covers_the_fairy_layer_too():
+    """仙女层与星空同一套层语义：fixed、负 z-index、不吃点击、overflow 裁边。
+
+    ``.home-fairies`` 在文件里出现两次（手机块的 ``display: none`` +
+    本体规则），这里取**含 fixed 的那条**本体规则来断言。
+    """
+    css = _tech_css()
+    decls = [
+        m.group(1)
+        for m in re.finditer(re.escape(".home-fairies") + r"\s*\{([^}]*)\}", css, re.S)
+    ]
+    assert decls, "tech.css 里没有 .home-fairies 的规则"
+    fixed = [d for d in decls if re.search(r"position:\s*fixed", d)]
+    assert fixed, "仙女层不是 fixed —— 会跟着页面滚，飞出天空带"
+    decl = fixed[0]
+    assert re.search(r"z-index:\s*-1", decl), (
+        "仙女层 z-index 不是负的 —— 会飞到统计卡和导航栏前面")
+    assert re.search(r"overflow:\s*hidden", decl), (
+        "仙女层没有 overflow: hidden —— 飞出视口的帧会造出横向滚动条")
+    assert re.search(r"pointer-events:\s*none", decl), (
+        "仙女层没有 pointer-events: none —— 它会挡住顶部区域的点击")
+
+
+def test_two_fairies_fly_in_opposite_directions():
+    """两只仙女相向横穿：一只向右、一只向左，速度与高度错开。
+
+    动效**只动 transform**（横移在外层、上下浮动在内层 svg）——
+    动 left/top 会每帧触发布局，一屏版面经不起这种抖动。
+    """
+    css = _tech_css()
+    east = _rule(css, ".home-fairy--east")
+    west = _rule(css, ".home-fairy--west")
+    east_anim = re.search(r"animation:\s*home-fairy-east\s+(\d+)s", east)
+    west_anim = re.search(r"animation:\s*home-fairy-west\s+(\d+)s", west)
+    assert east_anim and west_anim, "两只仙女都没有横穿的动画"
+    assert east_anim.group(1) != west_anim.group(1), (
+        "两只速度一样 —— 会保持固定距离并排飞，看着像巡逻")
+    assert "top" in east and "top" in west, "两只没有各自的高度"
+
+    assert re.search(r"@keyframes home-fairy-east\s*\{[^}]*translateX", css, re.S), (
+        "向右飞的位移关键帧没了")
+    assert re.search(r"@keyframes home-fairy-west\s*\{[^}]*translateX", css, re.S), (
+        "向左飞的位移关键帧没了")
+
+    bob = re.search(r"\.home-fairy svg\s*\{[^}]*animation:\s*home-fairy-bob", css, re.S)
+    assert bob, "内层的上下浮动没了 —— 只平移不浮，像滑轨不像飞"
+
+
+def test_the_fairies_park_when_motion_is_reduced():
+    """减少动态偏好下，两只仙女停在天空带两端，不再横穿。"""
+    css = _tech_css()
+    relaxed = [
+        block for query, block in _media_blocks(css)
+        if "prefers-reduced-motion: reduce" in query
+    ]
+    assert any(
+        re.search(r"\.home-fairy--east\s*\{[^}]*animation:\s*none", block, re.S)
+        for block in relaxed
+    ), "向右飞的仙女在减少动态偏好下没停"
+    assert any(
+        re.search(r"\.home-fairy--west\s*\{[^}]*animation:\s*none", block, re.S)
+        for block in relaxed
+    ), "向左飞的仙女在减少动态偏好下没停"
+    # 停下之后得停在**画面里**：横移清零、位置落回天空带两端。
+    assert any(
+        re.search(r"\.home-fairy--east\s*\{[^}]*left:\s*\d+%", block, re.S)
+        for block in relaxed
+    ), "向东的仙女停在了画外（left 还是负值）—— 读者一只都看不到"
+    assert any(
+        re.search(r"\.home-fairy--west\s*\{[^}]*right:\s*\d+%", block, re.S)
+        for block in relaxed
+    ), "向西的仙女停在了画外 —— 没把 left 换成 right 落回画面里"
+
+
+def test_the_fairy_ink_is_themed():
+    """剪影颜色走主题变量：亮/暗各一值，不许写死色号。"""
+    css = _tech_css()
+    assert re.search(r"--home-fairy-color:\s*rgba\(", css), (
+        "没有 --home-fairy-color 变量 —— 剪影颜色写死就切不了暗色")
+    for selector in (".home-fairy .ink", ".home-fairy .ink-line"):
+        decl = _rule(css, selector)
+        assert re.search(r"var\(--home-fairy-color\)", decl), (
+            "{} 没有走 --home-fairy-color".format(selector))
+    assert re.search(r"body\.DarkMode\.home-page\s*\{[^}]*--home-fairy-color", css, re.S), (
+        "暗色模式没有自己的仙女颜色")
+
+
+def test_phones_hide_the_fairy_layer():
+    """手机上整层隐藏（窄屏顶部塞不下飞行表演）。"""
+    css = _tech_css()
+    phone = [
+        block for query, block in _media_blocks(css)
+        if "max-width: 992px" in query and "home-fairies" in block
+    ]
+    assert phone and re.search(
+        r"\.home-fairies\s*\{[^}]*display:\s*none", phone[0], re.S), (
+        "手机那一档没有把仙女层藏起来")
 
 
 def test_the_left_mascot_is_a_mirrored_twin():

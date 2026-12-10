@@ -1328,6 +1328,9 @@ body.DarkMode.home-page {
   .home-anime__baseline {
     display: none;
   }
+  .home-fairies {
+    display: none;
+  }
   .home-stars i:nth-child(n + 7) {
     display: none;
   }
@@ -1400,6 +1403,107 @@ body.DarkMode.home-page {
     animation: none;
   }
   .home-anime__heart {
+    animation: none;
+  }
+}
+
+/* --- 御剑飞行的仙女（顶部天空带，2026-12-10） --------------------------- */
+
+body.home-page {
+  --home-fairy-color: rgba(15, 118, 110, .42);
+}
+
+body.DarkMode.home-page {
+  --home-fairy-color: rgba(139, 226, 226, .38);
+}
+
+/* 与星空同一套层语义：fixed、负 z-index、overflow 裁掉飞出视口的部分。
+   只钉住顶部那截「天空带」（导航栏与统计条之间，y ≈ 64–134px），
+   仙女从内容**底下**飞过，碰到不透明的统计卡就从卡后面钻过去。 */
+.home-fairies {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 240px;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.home-fairy {
+  position: absolute;
+  width: 130px;
+}
+
+.home-fairy svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  /* 内层管上下浮动（外层管横移 —— 两个动画拆在父子两层，互不打架）。 */
+  animation: home-fairy-bob 7s ease-in-out infinite;
+}
+
+.home-fairy .ink {
+  fill: var(--home-fairy-color);
+  stroke: var(--home-fairy-color);
+}
+
+.home-fairy .ink-line {
+  fill: none;
+  stroke: var(--home-fairy-color);
+}
+
+/* 向右飞：俯身驭剑。负 delay 让开场时她已经在半路上。 */
+.home-fairy--east {
+  top: 64px;
+  left: -160px;
+  animation: home-fairy-east 80s linear infinite;
+  animation-delay: -18s;
+}
+
+/* 向左飞：回望扬袖。更小（远一档）、更慢，方向相反。 */
+.home-fairy--west {
+  top: 74px;
+  left: calc(100vw + 40px);
+  width: 104px;
+  animation: home-fairy-west 104s linear infinite;
+  animation-delay: -52s;
+}
+
+.home-fairy--west svg {
+  animation-duration: 8.5s;
+  animation-delay: -3.4s;
+}
+
+@keyframes home-fairy-east {
+  from { transform: translateX(0); }
+  to   { transform: translateX(calc(100vw + 340px)); }
+}
+
+@keyframes home-fairy-west {
+  from { transform: translateX(0); }
+  to   { transform: translateX(calc(-100vw - 340px)); }
+}
+
+@keyframes home-fairy-bob {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-10px); }
+}
+
+/* 减少动态效果：两只仙女停在天空带两端（一左一右，像落在云头歇脚），
+   不再横穿。 */
+@media (prefers-reduced-motion: reduce) {
+  .home-fairy--east {
+    left: 9%;
+    animation: none;
+  }
+  .home-fairy--west {
+    left: auto;
+    right: 7%;
+    animation: none;
+  }
+  .home-fairy svg {
     animation: none;
   }
 }

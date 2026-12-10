@@ -66,3 +66,13 @@
 3. **手机档**：折线跟人物一起隐藏；**reduced-motion**：心形停浮（与星星同一档）。
 
 验收：hexo 构建产物核对（左右各一、折线、双心形、CSS 七条新规则全在）；`tests/test_home_anime.py` 13 → 17 条全绿；`tests/` 全量 802 绿。守卫与说明同步更新（`test_home_anime.py`、`docs/.../L2-content/架构.md`「首页的动漫装饰」）。
+
+## 实施记录（2026-12-10 第二次追加）：御剑飞行的仙女 ×2
+
+顶部「天空带」（导航栏与统计条之间）加两只相向横穿的驭剑仙女：
+
+1. **画法是手写 SVG 剪影**（水墨风、单色、走 `--home-fairy-color` 亮/暗变量，矢量几 KB）——本机没有位图生成产线（`mcode-tools` CLI 与 skill 都不在），SVG 是当下能落地且与四角星点同一装饰语言的画法；以后换位图立绘只需把 partial 里的 `<svg>` 换 `<picture>`，外层逻辑全部不动。剪影在 /tmp 工作目录经 `rsvg-convert` 光栅化后逐稿目检迭代（头部独立、脚按剑身斜率踩实、披帛留白）。
+2. **层与动效**：`home-fairies.ejs`（fixed 层、z-index -1、overflow hidden、pointer-events none，与星空同语义）；两只相向（`--east` 俯身驭剑 80s / `--west` 回望扬袖 104s），负 delay 开场即在半路；动效只动 transform（横移外层 + 浮动内层 svg）；手机整层隐藏；reduced-motion 停在天空带两端。
+3. **守卫**：`test_home_anime.py` 17 → 22 条（层语义、相向且速度错开、只动 transform、减速停画面内、剪影吃主题变量、手机隐藏）。
+
+验收：`tests/` 全量 811 绿；hexo 产物核对两只仙女与关键帧齐全。

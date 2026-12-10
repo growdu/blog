@@ -13,4 +13,10 @@
 <% if (is_home() && page.current === 1) { %>
 <%- partial('_partial/home-stars') %>
 <% } %>
+<%# 御剑飞行的仙女（2026-12-10）：两只相向飞过顶部「天空带」，同一个
+    is_home 条件。说明见 docs/source-tracks/blogging/L2-content/架构.md
+    「首页的动漫装饰」。 %>
+<% if (is_home() && page.current === 1) { %>
+<%- partial('_partial/home-fairies') %>
+<% } %>
 <%- partial('_partial/bg-video') %>
