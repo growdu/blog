@@ -89,6 +89,7 @@ MIN_ANCHORS_ARTICLES = (
     "L04-access-heap/postgresql-toast-deep-dive/index.md",
     "L14-replication-logical/postgresql-apply-parallel-lock-stream/index.md",
     "L14-replication-logical/postgresql-apply-vs-client-dml/index.md",
+    "L05-access-transam/postgresql-autonomous-transaction/index.md",
     "L05-access-transam/postgresql-row-lock-deep-dive/index.md",
     "L05-access-transam/opengauss-csn-total-ordering/index.md",
     "L08-catalog/postgresql-logical-replication-tables-lifecycle/index.md",
