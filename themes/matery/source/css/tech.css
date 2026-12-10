@@ -1204,11 +1204,21 @@ footer.page-footer {
   position: absolute;
   right: 18px;
   bottom: 4px;
-  /* 桌面窄于 1720px 的小立牌：跟页脚的高差不多，站在版权的右边。 */
+  /* 桌面窄于 1720px 的小立牌：跟页脚的高差不多，站在页脚两端。
+     2026-12-10：从「右侧一个」改成左右各一个（--left 镜像同一张图），
+     中档宽度下页脚两侧各有 170px 左右的空地（内容 860px 居中），站得下。 */
   height: 84px;
   z-index: 1;
   pointer-events: none;
   user-select: none;
+}
+
+/* 左侧立牌：同一张图水平镜像 —— 姿态对称，零新资源。
+   头顶那颗心形是左右对称的字形，镜像不变形。 */
+.home-anime--left {
+  right: auto;
+  left: 18px;
+  transform: scaleX(-1);
 }
 
 .home-anime picture,
@@ -1234,6 +1244,56 @@ footer.page-footer {
   z-index: -1;
 }
 
+/* 头顶的一颗小心：「心电图」母题的一半（另一半是页脚底边的折线）。
+   Font Awesome 的心形字形，缓慢上下浮；颜色走主题变量，亮/暗各一个值。 */
+body.home-page {
+  --home-heart-color: rgba(233, 30, 99, .55);
+}
+
+body.DarkMode.home-page {
+  --home-heart-color: rgba(255, 138, 168, .5);
+}
+
+.home-anime__heart {
+  position: absolute;
+  top: -7%;
+  right: 14%;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--home-heart-color);
+  animation: home-heart-float 6s ease-in-out infinite;
+}
+
+@keyframes home-heart-float {
+  0%, 100% { transform: translateY(0); opacity: .75; }
+  50%      { transform: translateY(-9px); opacity: 1; }
+}
+
+/* 两个立牌脚下之间的一条「心电图」折线：沿页脚底边走，中间一记心跳。
+   折线 + 心形 = 站点还活着，呼应页脚的「本站已运行 N 天」。
+   颜色复用星空变量（亮/暗都有现成的低对比值）；vector-effect 让
+   preserveAspectRatio="none" 的拉伸不把线宽拉花。z-index 0：压在人物
+   （z-index 1）脚下、页脚内容之上 —— 一条 2px 的线，谁也不挡。 */
+.home-anime__baseline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 44px;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.home-anime__baseline polyline {
+  fill: none;
+  stroke: var(--home-star-color);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
 @media (min-width: 1720px) {
   /* 把两侧的空白让给人物。首页容器在 94% / 1560px 那套里，这里单独收窄 ——
      只收窄首页，别的页面（文章页是另一套宽度）不受影响。 */
@@ -1246,8 +1306,13 @@ footer.page-footer {
     bottom: 0;
     /* 高度 = 两侧空白 × 1.5（图宽:高 = 2:3），封顶 316px。
        1720px 视口下两侧各 140px，人物 122×183；1920px 下两侧各 240px，
-       人物 211×316。任何时候都不越进面板。 */
+       人物 211×316。任何时候都不越进面板。左右两个立牌共用这个公式。 */
     height: min(316px, calc((100vw - 1440px) * 0.75 - 27px));
+  }
+
+  body.home-page .home-anime--left {
+    right: auto;
+    left: 18px;
   }
 }
 
@@ -1258,6 +1323,9 @@ footer.page-footer {
      body.home-page 的媒体查询都得是 min-width」，那是给「占满一屏」
      那套布局定的规矩，装饰不该被卷进去。 */
   .home-anime {
+    display: none;
+  }
+  .home-anime__baseline {
     display: none;
   }
   .home-stars i:nth-child(n + 7) {
@@ -1325,10 +1393,13 @@ body.DarkMode.home-page {
 .home-stars i:nth-child(11) { --x: 94%; --top: 82%; --size: 8px;  --dur: 51s; --delay: -50s; --sway: 20px; }
 .home-stars i:nth-child(12) { --x: 48%; --top: 38%; --size: 7px;  --dur: 66s; --delay: -21s; --sway: -22px; }
 
-/* 减少动态效果：星星停在 --top / --x 标好的原地，不再飘落。
-   人物本来就不动，不用另外处理。 */
+/* 减少动态效果：星星停在 --top / --x 标好的原地，不再飘落；
+   立牌头顶的心形也不浮了。人物本来就不动，不用另外处理。 */
 @media (prefers-reduced-motion: reduce) {
   .home-stars i {
+    animation: none;
+  }
+  .home-anime__heart {
     animation: none;
   }
 }

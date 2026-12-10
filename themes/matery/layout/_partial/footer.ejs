@@ -1,11 +1,19 @@
 <footer class="page-footer bg-color">
-    <%# 首页动漫装饰（2026-12-09）：人物立牌是页脚的绝对定位子元素 ——
-        挂在这里而不是首页正文里，脚才踩得住页脚这条线（首页正文的最后
-        一块是学习路径，一屏版面下页脚不一定贴着视口底边）。只在首页第一页：
-        翻页页、文章页、赛道页一概不渲染。说明见 docs/source-tracks/
-        blogging/L2-content/架构.md「首页的动漫装饰」。 %>
+    <%# 首页动漫装饰（2026-12-09 接入，2026-12-10 改左右对称）：人物立牌是
+        页脚的绝对定位子元素 —— 挂在这里而不是首页正文里，脚才踩得住页脚
+        这条线（首页正文的最后一块是学习路径，一屏版面下页脚不一定贴着
+        视口底边）。左右各站一个（左侧是同一张图的水平镜像），脚下之间沿
+        页脚底边走一条「心电图」折线 —— 心形 + 折线 = 站点还活着，呼应
+        「本站已运行 N 天」。只在首页第一页：翻页页、文章页、赛道页一概
+        不渲染。说明见 docs/source-tracks/blogging/L2-content/架构.md
+        「首页的动漫装饰」。 %>
     <% if (is_home() && page.current === 1) { %>
-        <%- partial('_partial/home-anime') %>
+        <%- partial('_partial/home-anime', { side: 'left' }) %>
+        <%- partial('_partial/home-anime', { side: 'right' }) %>
+        <svg class="home-anime__baseline" aria-hidden="true"
+             viewBox="0 0 1200 44" preserveAspectRatio="none">
+            <polyline points="0,41 430,41 498,41 534,41 546,25 559,44 571,30 582,41 660,41 760,41 1200,41"/>
+        </svg>
     <% } %>
     <% if (theme.music.enable && theme.music.fixed) { %>
         <%- partial('_widget/music') %>

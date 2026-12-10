@@ -12,12 +12,15 @@ integration-plan.md``）要把一张动漫人物插画和一层轻量星星动�
 **这里守的几件事**：
 
 1. 只在首页第一页渲染 —— 翻页页、文章页、赛道页、趋势页都不出现；
-2. 纯装饰 —— ``aria-hidden``、图片 ``alt`` 留空、不含链接；
-3. 资源在主题静态目录里，而且被压过（webp 优先、png 兜底；两张都别回到
+2. **左右各站一个**（2026-12-10 起双侧）：左侧是同一张图的水平镜像；
+   脚下之间沿页脚底边有一条「心电图」折线，立牌头顶有一颗小心 ——
+   心形 + 折线 = 站点还活着，呼应页脚的「本站已运行 N 天」；
+3. 纯装饰 —— ``aria-hidden``、图片 ``alt`` 留空、不含链接；
+4. 资源在主题静态目录里，而且被压过（webp 优先、png 兜底；两张都别回到
    原图那种 2 MB 的体量）；
-4. 手机隐藏人物、星星减半；
-5. ``prefers-reduced-motion`` 下星星停住；
-6. 装饰层不吃指针事件，星星压在内容底下（负 z-index）。
+5. 手机隐藏人物与折线、星星减半；
+6. ``prefers-reduced-motion`` 下星星与心形都停住；
+7. 装饰层不吃指针事件，星星压在内容底下（负 z-index）。
 
 放在根级 ``tests/``，随 ``site-guard.yml`` 进 CI。
 """
@@ -94,7 +97,7 @@ def _guard(text: str, call: str) -> str:
 
 
 def test_the_mascot_is_rendered_only_on_the_first_home_page():
-    cond = _guard(_read(FOOTER), "partial('_partial/home-anime')")
+    cond = _guard(_read(FOOTER), "partial('_partial/home-anime'")
     assert "is_home()" in cond, "人物没挂在 is_home() 下：{}".format(cond)
     assert "page.current === 1" in cond, "人物没挂在首页第一页下：{}".format(cond)
 
@@ -114,7 +117,9 @@ def test_no_other_template_renders_the_decoration():
     for ejs in sorted(LAYOUT.rglob("*.ejs")):
         text = _strip_ejs_comments(_read(ejs))
         for name in calls:
-            if "partial('_partial/{}')".format(name) in text:
+            # home-anime 的调用带 side 参数（partial('...', { side: ... })），
+            # 匹配到「partial('...name...'」前缀为止。
+            if "partial('_partial/{}'".format(name) in text:
                 calls[name].append(ejs.relative_to(REPO).as_posix())
 
     assert calls["home-anime"] == [
@@ -125,7 +130,97 @@ def test_no_other_template_renders_the_decoration():
     ], calls["home-stars"]
 
 
+# --- 1.5 左右对称 + 心电图母题（2026-12-10） -------------------------------
+
+
+def test_the_mascot_stands_on_both_sides():
+    """页脚上左右各一个立牌：一个传 side: 'left'，一个传 side: 'right'。
+
+    单侧站立会让页脚左轻右重 —— 对称才有「一对」的安定感。
+    partial 内部用 ``side || 'right'`` 兜底，类名拼成 ``home-anime--<side>``。
+    """
+    footer = _strip_ejs_comments(_read(FOOTER))
+    assert "partial('_partial/home-anime', { side: 'left' })" in footer, (
+        "footer 里没有左侧立牌的调用 —— 只有右边一个，页脚左轻右重")
+    assert "partial('_partial/home-anime', { side: 'right' })" in footer, (
+        "footer 里没有右侧立牌的调用")
+
+    markup = _read(ANIME)
+    assert "home-anime--<%= side || 'right' %>" in markup, (
+        "立牌类名没有按 side 拼（home-anime--<%= side || 'right' %>）—— "
+        "左右两个会叠在同一边")
+    assert 'home-anime__heart' in markup, (
+        "立牌里没有心形元素 —— 心电图母题缺了一半")
+
+
 # --- 2. 纯装饰 --------------------------------------------------------------
+
+
+def test_the_left_mascot_is_a_mirrored_twin():
+    """左侧立牌是同一张图的水平镜像：left: 18px + scaleX(-1)，零新资源。"""
+    css = _tech_css()
+    decl = _rule(css, ".home-anime--left")
+    assert re.search(r"transform:\s*scaleX\(-1\)", decl), (
+        "左侧立牌没有镜像 —— 左右两个会是一模一样的姿态，不像一对")
+    assert re.search(r"left:\s*18px", decl), (
+        "左侧立牌没有贴到页脚左端")
+    assert re.search(r"right:\s*auto", decl), (
+        "左侧立牌没关掉基类的 right: 18px —— 会被同时钉在两边")
+
+
+def test_the_ecg_baseline_is_decorative_and_colored_by_the_theme():
+    """脚下的「心电图」折线：纯装饰、吃主题变量、手机上藏掉。
+
+    - svg 带 aria-hidden（footer.ejs），polyline 只画线不填色；
+    - CSS 里 pointer-events: none（不吃点击）、描边色复用星空变量
+      （亮/暗模式各有现成的低对比值，不用另配一套）；
+    - 窄屏那个块里跟着人物一起 display: none。
+    """
+    footer = _strip_ejs_comments(_read(FOOTER))
+    assert 'class="home-anime__baseline"' in footer, (
+        "footer 里没有心电图折线 —— 心电图母题缺了另一半")
+    assert 'aria-hidden="true"' in footer, "折线没有 aria-hidden"
+    assert "home-anime__baseline" in footer and "<polyline" in footer, (
+        "折线块里没有 polyline")
+
+    css = _tech_css()
+    decl = _rule(css, ".home-anime__baseline")
+    assert re.search(r"pointer-events:\s*none", decl), (
+        "折线没有 pointer-events: none —— 它会挡住页脚的点击")
+    assert re.search(r"position:\s*absolute", decl), (
+        "折线不是绝对定位 —— 会占掉页脚的高度")
+
+    line = _rule(css, ".home-anime__baseline polyline")
+    assert re.search(r"stroke:\s*var\(--home-star-color\)", line), (
+        "折线描边没有复用星空变量 —— 亮/暗模式要各配一套色了")
+    assert re.search(r"fill:\s*none", line), "折线会填成实心色块"
+
+    phone = [
+        block for query, block in _media_blocks(css)
+        if "max-width: 992px" in query and "home-anime__baseline" in block
+    ]
+    assert phone and re.search(
+        r"\.home-anime__baseline\s*\{[^}]*display:\s*none", phone[0], re.S), (
+        "手机那一档没有把折线藏起来")
+
+
+def test_the_heart_floats_but_stops_for_reduced_motion():
+    """立牌头顶的心形：缓慢漂浮，``prefers-reduced-motion`` 下停住。"""
+    css = _tech_css()
+    decl = _rule(css, ".home-anime__heart")
+    assert re.search(r"animation:\s*home-heart-float", decl), (
+        "心形没有漂浮动画 —— 它是「心电图」里跳动的那一半")
+    assert re.search(r"color:\s*var\(--home-heart-color\)", decl), (
+        "心形颜色没有走主题变量 —— 亮/暗模式要各配一套色了")
+
+    relaxed = [
+        block for query, block in _media_blocks(css)
+        if "prefers-reduced-motion: reduce" in query
+    ]
+    assert any(
+        re.search(r"\.home-anime__heart\s*\{[^}]*animation:\s*none", block, re.S)
+        for block in relaxed
+    ), "减少动态偏好下心形的动画没停"
 
 
 def test_the_mascot_is_decorative():
@@ -212,7 +307,7 @@ def _rule(css: str, selector: str) -> str:
 
 def test_the_decoration_never_swallows_clicks():
     css = _tech_css()
-    for selector in (".home-stars ", ".home-anime"):
+    for selector in (".home-stars ", ".home-anime", ".home-anime__baseline"):
         decl = _rule(css, selector.strip())
         assert re.search(r"pointer-events:\s*none", decl), (
             "{} 没有 pointer-events: none —— 它会挡住点击".format(selector.strip())

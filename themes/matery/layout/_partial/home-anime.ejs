@@ -2,8 +2,9 @@
   首页动漫人物立牌（装饰用）。
 
   只在首页第一页渲染，调用点在 footer.ejs —— 人物是 <footer> 的绝对定位子元素：
-  页脚是全宽深色带，桌面宽度下右侧基本是空的（版权那块收在 860px 居中），
-  人物站在页脚右端，脚落在页脚底边上。
+  页脚是全宽深色带，桌面宽度下内容收在 860px 居中，两端各有空地。
+  2026-12-10 起左右各站一个（调用时传 side: 'left' / 'right'）：左侧是同一张图
+  的水平镜像（CSS transform，零新资源），对称才有「一对」的安定感。
 
   为什么不挂在首页正文上：首页正文最后一块是学习路径，而「正好一屏」的版面里
   页脚不一定贴着视口底边（截图里页脚下面还留着一截灰底）。挂在正文上，
@@ -13,14 +14,19 @@
   人物一大就会压住卡片（计划里明确不许挡卡片）。所以桌面窄于 1720px 时
   人物缩成页脚高度的「小立牌」，手机（< 993px）整块隐藏 —— 见 tech.css。
 
+  头顶那颗小心是「心电图」母题的一半（另一半是页脚底边的折线，见
+  footer.ejs 的 .home-anime__baseline）：心形 + 折线 = 站点还活着，呼应
+  页脚的「本站已运行 N 天」。心形是左右对称的字形，左侧镜像不会把它变反。
+
   纯装饰：aria-hidden、alt 留空，不承载任何链接或导航信息。
   资源：themes/matery/source/images/home-mascot-anime.{webp,png}
         （webp 129 KB / png 152 KB，720×1080，由 1024×1536 原图缩放量化而来）。
 %>
-<div class="home-anime" aria-hidden="true">
+<div class="home-anime home-anime--<%= side || 'right' %>" aria-hidden="true">
   <picture>
     <source srcset="<%- url_for('/images/home-mascot-anime.webp') %>" type="image/webp">
     <img src="<%- url_for('/images/home-mascot-anime.png') %>"
          width="720" height="1080" alt="" decoding="async">
   </picture>
+  <i class="fas fa-heart home-anime__heart"></i>
 </div>

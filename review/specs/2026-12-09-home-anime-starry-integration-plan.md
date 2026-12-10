@@ -56,3 +56,13 @@
 - 人物脚下像素扫描：页脚底边 y≈992，人物也止于 992 —— 脚下没有缺口；
 - 手机端无横向滚动，人物隐藏、星点减半；
 - `tests/test_home_anime.py` 13 条全绿；`tests/` 其余 795 条里只有 `test_review_records.py` 的 3 条红（llm-dev 台账写 39、`docs/` 实际 40 —— HEAD 的「add vllm guide」加文章时没重算台账，与本计划无关）。
+
+## 实施记录（2026-12-10 追加）：左右对称 + 心电图母题
+
+原方案只在页脚右端站一个立牌，页脚左轻右重。这次改动：
+
+1. **人物左右各一个**：`footer.ejs` 调两次 partial 传 `side: 'left' / 'right'`，左侧是同一张图的水平镜像（`scaleX(-1)`，零新资源）；宽屏档的空白换算公式左右共用。中档（993–1719px）两端各一个 84px 小立牌。
+2. **「心电图」母题**：心形 + 折线捏成一个语义 —— 脚下之间沿页脚底边一条 SVG 心跳折线（`.home-anime__baseline`，描边复用星空变量 `--home-star-color`，`vector-effect: non-scaling-stroke` 防拉伸花线），立牌头顶各一颗缓慢浮动的小心（`fa-heart` 字形，`--home-heart-color` 亮/暗各一值）—— 呼应页脚「本站已运行 N 天」（站还活着）。
+3. **手机档**：折线跟人物一起隐藏；**reduced-motion**：心形停浮（与星星同一档）。
+
+验收：hexo 构建产物核对（左右各一、折线、双心形、CSS 七条新规则全在）；`tests/test_home_anime.py` 13 → 17 条全绿；`tests/` 全量 802 绿。守卫与说明同步更新（`test_home_anime.py`、`docs/.../L2-content/架构.md`「首页的动漫装饰」）。
