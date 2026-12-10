@@ -550,6 +550,9 @@
                   "path_exact": "source-tracks/postgresql/L05-access-transam/learning-path/08-locks-and-concurrency"
                 },
                 {
+                  "path_exact": "source-tracks/postgresql/L05-access-transam/postgresql-lock-levels"
+                },
+                {
                   "path_exact": "source-tracks/postgresql/L05-access-transam/postgresql-row-lock-deep-dive"
                 },
                 {
