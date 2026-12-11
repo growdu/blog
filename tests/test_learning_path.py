@@ -1341,3 +1341,21 @@ def test_the_spine_articles_are_all_marked_as_spine(tool, rules, classified):
              if role == "spine" and r not in spine_rels]
     assert not stray, (
         "这些文章标成了「主线」却不在主线链上：{}".format(stray))
+
+
+def test_the_stage_table_links_to_the_stage_anchors(tool, classified):
+    """路径页「阶段一览」表里的每个 Lxx 都是本页锚点链接。
+
+    阶段表是目录 —— 目录条目应该能点，点了一步跳到那一站的详情
+    （2026-12-10 三级导航的系列级补全；锚点 ``<a id="stage-<id>">``
+    由 render_track 在每个阶段标题前输出）。
+    """
+    tracks, _ = classified
+    for track in tracks:
+        page = tool.render_track(track)
+        for s in track["stages"]:
+            if not s["posts"]:
+                continue
+            assert "[**{0}**](#stage-{0})".format(s["id"]) in page, (
+                "赛道 {} 的阶段表里 {} 不是锚点链接 —— 目录条目点不动".format(
+                    track["id"], s["id"]))
