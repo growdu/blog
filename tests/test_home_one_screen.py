@@ -244,15 +244,15 @@ def test_the_layout_adapts_to_short_and_tall_screens():
 
 
 def test_the_track_cards_show_clickable_stages_and_a_series_link():
-    """首页精选卡 = 三级导航的首页级：整卡进系列，阶段牌直达该阶段锚点。
+    """首页精选卡 = 三级导航的首页级：整卡进系列页，阶段牌直达系列页。
 
     2026-12-10 第三次迭代：卡从 ``<a>`` 换成 ``<div>`` + **拉伸链接**
     （``lane-card__link`` 铺满整卡）—— 阶段牌是真链接（``<a>`` 套
     ``<a>`` 浏览器不认，拉伸链接就是为了让牌能嵌进来）。守卫盯四件事：
 
     1. 拉伸链接存在且指向系列页 —— 整卡可点这个动作没丢；
-    2. 阶段牌是带锚点的真链接（``#stage-<%= stage.id %>``）——
-       「点某个 L1 跳到那个阶段」靠它；
+    2. 阶段牌是**真链接**，目标是系列独立页（``/learning/<id>/<stage>/``）——
+       「点某个 L1 跳到那个系列」靠它；
     3. 「更多 N 个阶段」开关存在 —— 超出上限的阶段在卡内展开；
     4. 数据源是 ``tracks``（全部当前赛道）—— 不精选，13 条照旧展示。
     """
@@ -260,10 +260,8 @@ def test_the_track_cards_show_clickable_stages_and_a_series_link():
 
     assert 'class="lane-card__link"' in template, (
         "卡上没有拉伸链接 —— 整卡「进入系列」会失效")
-    assert re.search(
-        r'href="<%- url_for\(\'/learning/\' \+ track\.id \+ \'/\'\) %>#stage-<%= stage\.id %>"',
-        template), (
-        "阶段牌没有带锚点的链接 —— 「点某个 L1 跳到那个阶段」不成立")
+    assert "url_for('/learning/' + track.id + '/' + stage.id + '/')" in template, (
+        "阶段牌没有链到系列独立页 —— 「点某个 L1 跳到那个系列」不成立")
     assert "lane-card__stage--more" in template, (
         "卡上没有「更多 N 个阶段」开关 —— 超出上限的阶段看不到")
     assert "_lpData.tracks" in template, (

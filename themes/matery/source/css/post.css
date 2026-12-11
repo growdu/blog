@@ -211,3 +211,46 @@
 .post-breadcrumb span {
     color: #546e7a;
 }
+
+/* === 系列感知上下篇(2026-12-10 三级导航) ================================ */
+.post-series-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 18px 0 6px;
+}
+
+.post-series-nav__item {
+    flex: 1 1 30%;
+    min-width: 200px;
+    padding: 10px 14px;
+    border: 1px solid rgba(0, 150, 136, .25);
+    border-radius: 8px;
+    color: inherit;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    transition: border-color .15s ease, background-color .15s ease;
+}
+
+.post-series-nav__item:hover {
+    border-color: #009688;
+    background: rgba(0, 150, 136, .05);
+    color: inherit;
+}
+
+.post-series-nav__label {
+    font-size: 12px;
+    color: #78909c;
+}
+
+.post-series-nav__title {
+    font-size: 14px;
+    font-weight: 600;
+    color: #009688;
+}
+
+.post-series-nav__item--home {
+    flex: 0 0 auto;
+    justify-content: center;
+}

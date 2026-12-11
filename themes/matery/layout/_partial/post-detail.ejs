@@ -282,3 +282,27 @@ if (page.episode) {
 <% } %>
 
 <%- partial('_partial/codeblock') %>
+
+<%# 系列感知上下篇(2026-12-10 三级导航):按知识树的登记顺序,
+    而非时间序。数据来自 runtime 发射的面包屑索引(prev/next 字段);
+    不在索引里的页面(新文章未抓、视频页)不渲染。 %>
+<% if (_kbEntry && (_kbEntry.prev || _kbEntry.next)) { %>
+<div class="post-series-nav">
+    <% if (_kbEntry.prev) { %>
+    <a class="post-series-nav__item" href="<%- url_for(_kbEntry.prev.url) %>">
+        <span class="post-series-nav__label">← 系列上一篇</span>
+        <span class="post-series-nav__title"><%= _kbEntry.prev.title %></span>
+    </a>
+    <% } %>
+    <a class="post-series-nav__item post-series-nav__item--home" href="<%- url_for(_kbEntry.series_url) %>">
+        <span class="post-series-nav__label">返回系列</span>
+        <span class="post-series-nav__title"><%= _kbEntry.series_title %></span>
+    </a>
+    <% if (_kbEntry.next) { %>
+    <a class="post-series-nav__item post-series-nav__item--next" href="<%- url_for(_kbEntry.next.url) %>">
+        <span class="post-series-nav__label">系列下一篇 →</span>
+        <span class="post-series-nav__title"><%= _kbEntry.next.title %></span>
+    </a>
+    <% } %>
+</div>
+<% } %>

@@ -1040,7 +1040,8 @@ def render_track(track: dict) -> str:
     shown = _display_stages(track)
     rest = all_stages[len(shown):]
     has_children = any(s.get("children") for s in all_stages)
-    meta = _collection_meta(track["id"])
+    cid = track["id"]
+    meta = _collection_meta(cid)
 
     lines = [
         "---",
@@ -1105,10 +1106,11 @@ def render_track(track: dict) -> str:
     lines.append("| 阶段 | 主题 | 文章数 | 读完这一阶段，你该能做到 |")
     lines.append("| --- | --- | ---: | --- |")
     for s in shown:
-        # Lxx 是本页锚点链接（#stage-<id>，锚点由上文输出）——
-        # 阶段表是目录，目录条目要能一步跳到那一站的详情（三级导航系列级）。
-        lines.append("| [**%s**](#stage-%s) | %s | %d | %s |" % (
-            s["id"], s["id"], s["title"], len(s["posts"]), s["goal"]))
+        # Lxx 链到**系列独立页**（/learning/<cid>/<sid>/，由
+        # build-knowledge.py pages 生成）—— 三级导航系列级。
+        lines.append("| [**%s**](%s) | %s | %d | %s |" % (
+            s["id"], _rooted_path("/learning/%s/%s/" % (cid, s["id"])),
+            s["title"], len(s["posts"]), s["goal"]))
     lines.append("")
 
     if rest:

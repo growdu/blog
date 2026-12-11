@@ -99,6 +99,8 @@ def _make_ok_tree(kb: Path, docs: Path) -> None:
             "id": "L01",
             "collection_id": "demo",
             "title": "入门",
+            "summary": "从 hello 开始",
+            "learning_goal": "学完这一系列，你能跑通第一个 demo",
             "order": 0,
             "status": "active",
         }, ensure_ascii=False),
@@ -371,3 +373,64 @@ def test_the_post_breadcrumb_reads_the_runtime_index():
     css = Path(REPO / "themes/matery/source/css/post.css").read_text(
         encoding="utf-8")
     assert ".post-breadcrumb" in css, "面包屑没有样式"
+
+
+# --- 6. 系列独立页(Phase 2 收尾) --------------------------------------------
+
+
+def test_the_pages_mode_generates_series_pages(tmp_path):
+    """pages 子命令:每个系列一页,含面包屑/文档路线/前后系列/返回入口。"""
+    tool = _load_tool()
+    kb = tmp_path / "kb"
+    docs = tmp_path / "docs"
+    out = tmp_path / "learning"
+    _make_ok_tree(kb, docs)
+    assert tool.cmd_pages(["--kb", str(kb), "--out", str(out)]) == 0
+
+    page = out / "demo" / "L01" / "index.md"
+    assert page.is_file(), "系列页没有生成"
+    text = page.read_text(encoding="utf-8")
+    assert "# L01 · 入门" in text, "系列页缺标题"
+    assert "学完这一系列" in text, "系列页缺学习目标"
+    assert "[Hello](/2026/01/01/hello/)" in text, "文档路线缺已发布文档"
+    assert "返回 Demo 合集" in text and "浏览全部系列" in text, (
+        "系列页缺返回/总览入口")
+
+
+def test_the_series_page_marks_roles_and_navigates(tmp_path):
+    """role 区分主线/选读;前后系列导航按 series_order。"""
+    tool = _load_tool()
+    kb = tmp_path / "kb"
+    docs = tmp_path / "docs"
+    out = tmp_path / "learning"
+    _make_ok_tree(kb, docs)
+    reg_path = kb / "content" / "documents" / "demo-L01.json"
+    reg = json.loads(reg_path.read_text(encoding="utf-8"))
+    (docs / "source-tracks" / "demo" / "L01" / "second.md").write_text(
+        "# second\n", encoding="utf-8")
+    reg["items"] = [
+        {"id": "hello", "title": "Hello",
+         "source": "docs/source-tracks/demo/L01/hello.md",
+         "permalink": "/2026/01/01/hello/", "order": 0,
+         "role": "core", "status": "published"},
+        {"id": "second", "title": "Second",
+         "source": "docs/source-tracks/demo/L01/second.md",
+         "permalink": "/2026/01/02/second/", "order": 10,
+         "role": "optional", "status": "published"},
+    ]
+    reg_path.write_text(json.dumps(reg, ensure_ascii=False), encoding="utf-8")
+    assert tool.cmd_pages(["--kb", str(kb), "--out", str(out)]) == 0
+    text = (out / "demo" / "L01" / "index.md").read_text(encoding="utf-8")
+    assert "（选读）" in text, "选读文档没有标记"
+    assert "主线" in text, "路线段没有主线标识"
+
+
+def test_the_article_page_has_series_prev_next():
+    """文章页有系列感知的上下篇(按登记顺序,非时间序)。"""
+    detail = _read(REPO / "themes/matery/layout/_partial/post-detail.ejs")
+    assert "post-series-nav" in detail, "文章页缺系列上下篇导航"
+    assert "_kbEntry.prev" in detail and "_kbEntry.next" in detail, (
+        "上下篇没有读索引的 prev/next")
+    css = Path(REPO / "themes/matery/source/css/post.css").read_text(
+        encoding="utf-8")
+    assert ".post-series-nav" in css, "系列上下篇没有样式"

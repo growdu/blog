@@ -727,14 +727,14 @@ def test_the_homepage_panel_renders_every_track_with_clickable_stages():
     （``/learning/``）→ 系列页（L1–Lxx）。守卫盯三件事：
 
     1. 模板的数据源是 ``tracks``（全部当前赛道）—— 不精选；
-    2. 卡上的阶段牌带锚点链接（点某个 L1 直达系列页里那个阶段）；
+    2. 卡上的阶段牌链到**系列独立页**（点某个 L1 跳到那个系列的页面）；
     3. 每张卡有「进入系列」提示与整卡链接（拉伸链接）。
     """
     text = HOME_PANEL.read_text(encoding="utf-8")
     assert "_lpData.tracks" in text, (
         "首页面板没有读 tracks —— 全部当前赛道都要展示")
-    assert "#stage-<%= stage.id %>" in text, (
-        "阶段牌没有带阶段锚点 —— 「点某个 L1 跳到那个阶段」不成立")
+    assert "stage.id + '/'" in text, (
+        "阶段牌没有链到系列独立页 —— 「点某个 L1 跳到那个系列」不成立")
     assert "进入系列" in text, "卡上没有「进入系列」提示"
     assert "lane-card__link" in text, (
         "卡上没有拉伸链接 —— 整卡「进入系列」失效")
@@ -1352,12 +1352,11 @@ def test_the_spine_articles_are_all_marked_as_spine(tool, rules, classified):
         "这些文章标成了「主线」却不在主线链上：{}".format(stray))
 
 
-def test_the_stage_table_links_to_the_stage_anchors(tool, classified):
-    """路径页「阶段一览」表里的每个 Lxx 都是本页锚点链接。
+def test_the_stage_table_links_to_the_series_pages(tool, classified):
+    """路径页「阶段一览」表里的每个 Lxx 都链到**系列独立页**。
 
-    阶段表是目录 —— 目录条目应该能点，点了一步跳到那一站的详情
-    （2026-12-10 三级导航的系列级补全；锚点 ``<a id="stage-<id>">``
-    由 render_track 在每个阶段标题前输出）。
+    三级导航系列级：阶段表是目录，目录条目直达
+    ``/learning/<合集>/<系列>/``（由 tools/build-knowledge.py pages 生成）。
     """
     tracks, _ = classified
     for track in tracks:
@@ -1365,9 +1364,9 @@ def test_the_stage_table_links_to_the_stage_anchors(tool, classified):
         for s in track["stages"]:
             if not s["posts"]:
                 continue
-            assert "[**{0}**](#stage-{0})".format(s["id"]) in page, (
-                "赛道 {} 的阶段表里 {} 不是锚点链接 —— 目录条目点不动".format(
-                    track["id"], s["id"]))
+            assert "[**{0}**](/learning/{1}/{0}/)".format(
+                s["id"], track["id"]) in page, (
+                "赛道 {} 的阶段表里 {} 没有链到系列页".format(track["id"], s["id"]))
 
 
 def test_the_collection_page_renders_the_pilot_editorial_sections(tool, classified):

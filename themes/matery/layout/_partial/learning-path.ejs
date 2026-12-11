@@ -14,8 +14,9 @@
   **卡片形态（2026-12-10 三级导航定稿）**
   系列名 + 一句价值说明 + 文章数 + 「进入系列」提示，整卡可点击，
   目标是该系列页 `/learning/<id>/`；卡上阶段牌（前 `home_stage_limit`
-  个）是独立链接，直达系列页里该阶段的锚点，超出上限的折进
-  「更多 N 个阶段」点击在卡内展开。新增系列不需要动这个模板。
+  个）是独立链接，**直达该阶段的独立系列页** `/learning/<id>/<stage>/`，
+  超出上限的折进「更多 N 个阶段」点击在卡内展开。新增系列不需要动
+  这个模板。
 
   **只画当前赛道（2026-12-03 起）**
   更早写下的六条赛道住在 `history` 里，首页只留一行入口指到
@@ -86,7 +87,7 @@
           <% _stages.forEach(function (stage, i) {
                var folded = i >= _limit; %>
           <li class="lane-card__stage<%= folded ? ' lane-card__stage--extra' : '' %>">
-            <a href="<%- url_for('/learning/' + track.id + '/') %>#stage-<%= stage.id %>"<%= folded ? ' tabindex="-1" aria-hidden="true"' : '' %>>
+            <a href="<%- url_for('/learning/' + track.id + '/' + stage.id + '/') %>"<%= folded ? ' tabindex="-1" aria-hidden="true"' : '' %>>
               <span class="lane-card__stage-id"><%= stage.id %></span>
               <span class="lane-card__stage-title"><%= stage.title %></span>
             </a>

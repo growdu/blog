@@ -535,6 +535,126 @@ def _flat_from_file(rel_with_ext: str) -> str:
 # --- runtime:发面包屑索引给文章页（Phase 2） ---------------------------------
 
 
+
+
+# --- pages:系列独立页（Phase 2 收尾） ----------------------------------------
+
+
+def cmd_pages(argv=None) -> int:
+    """从知识树生成系列独立页（``source/learning/<cid>/<sid>/index.md``）。
+
+    系列页 = 三级导航的第三级（§5.4）：面包屑、系列目标、按登记顺序的
+    文档路线（role 区分主线/选读/参考）、前后系列导航、返回合集。
+    不动合集页与文章 permalink；学习路径规则仍由 build-learning-path 管。
+    """
+    ap = argparse.ArgumentParser(description="生成系列独立页")
+    ap.add_argument("--kb", default=str(KB_DIR))
+    ap.add_argument("--out", default=str(REPO_ROOT / "source" / "learning"))
+    args = ap.parse_args(argv)
+
+    content = Path(args.kb) / "content"
+    out_root = Path(args.out)
+    n_pages = 0
+    for cpath in sorted((content / "collections").glob("*.json")):
+        coll = _load_json(cpath)
+        if "__error__" in coll:
+            print("警告：{} 解析失败，跳过".format(cpath.name))
+            continue
+        cid = coll.get("id")
+        ctitle = coll.get("title", cid)
+        csummary = coll.get("summary", "")
+        for sid in coll.get("series_order") or []:
+            spath = content / "series" / "{}-{}.json".format(cid, sid)
+            series = _load_json(spath)
+            if "__error__" in series:
+                continue
+            dpath = content / "documents" / "{}-{}.json".format(cid, sid)
+            registry = _load_json(dpath)
+            if "__error__" in registry:
+                continue
+            items = sorted(
+                (it for it in registry.get("items") or []
+                 if it.get("status") != "draft"),
+                key=lambda it: (it.get("order") or 0))
+
+            def _role_label(role):
+                return {"optional": "选读", "reference": "参考"}.get(role, "主线")
+
+            groups = {}
+            for it in items:
+                groups.setdefault(_role_label(it.get("role")), []).append(it)
+
+            lines = [
+                "---",
+                'title: "{} · {} · 学习系列"'.format(ctitle, series.get("title", sid)),
+                "date: 2026-01-01 00:00:00",
+                "type: learning",
+                "layout: learning",
+                "---",
+                "",
+                "[← 返回 {} 合集]({})".format(ctitle, "/learning/{}/".format(cid)),
+                "",
+                "# {} · {}".format(sid, series.get("title", sid)),
+                "",
+            ]
+            if series.get("summary"):
+                lines += ["> {}".format(series["summary"]), ""]
+            if series.get("learning_goal"):
+                lines += ["**学完这一系列，你能做到**：{}".format(
+                    series["learning_goal"]), ""]
+
+            order = groups.get("主线") or []
+            for label in ("选读", "参考"):
+                if groups.get(label):
+                    order += groups[label]
+            if order:
+                lines += ["## 文档路线", ""]
+                lines += ["按阅读顺序（{} 篇；未标（选读）/（参考）的为主线）：".format(
+                    len(order)), ""]
+                for it in order:
+                    role_label = _role_label(it.get("role"))
+                    prefix = "" if role_label == "主线" else "（{}）".format(role_label)
+                    summary = it.get("summary") or ""
+                    tail = " — {}".format(summary) if summary else ""
+                    lines.append("- [{}{}]({}){}{}".format(
+                        it.get("title", it.get("id")), prefix,
+                        it.get("permalink") or "#", tail,
+                        ""))
+                lines.append("")
+
+            # 前后系列（按合集的 series_order）
+            sids = coll.get("series_order") or []
+            try:
+                pos = sids.index(sid)
+            except ValueError:
+                pos = -1
+            nav = []
+            if pos > 0:
+                prev_sid = sids[pos - 1]
+                prev_series = _load_json(
+                    content / "series" / "{}-{}.json".format(cid, prev_sid))
+                nav.append("[← 上一系列：{}](/learning/{}/{}/)".format(
+                    prev_series.get("title", prev_sid), cid, prev_sid))
+            if pos + 1 < len(sids):
+                next_sid = sids[pos + 1]
+                next_series = _load_json(
+                    content / "series" / "{}-{}.json".format(cid, next_sid))
+                nav.append("[下一系列：{} →](/learning/{}/{}/)".format(
+                    next_series.get("title", next_sid), cid, next_sid))
+            if nav:
+                lines += ["---", "", " | ".join(nav), ""]
+            lines += ["---", "", "[← 返回 {} 合集]({}) | [浏览全部系列](/learning/)".format(
+                ctitle, "/learning/{}/".format(cid)), ""]
+
+            page_dir = out_root / cid / sid
+            page_dir.mkdir(parents=True, exist_ok=True)
+            (page_dir / "index.md").write_text(
+                "\n".join(lines) + "\n", encoding="utf-8")
+            n_pages += 1
+    print("Wrote {} series pages".format(n_pages))
+    return 0
+
+
 def cmd_runtime(argv=None) -> int:
     """把知识树编译成文章页用的运行时数据（``source/_data/``）。
 
@@ -565,7 +685,11 @@ def cmd_runtime(argv=None) -> int:
             registry = _load_json(dpath)
             if "__error__" in registry:
                 continue
-            for item in registry.get("items") or []:
+            items_all = registry.get("items") or []
+            published = [
+                it for it in items_all if it.get("status") != "draft"
+            ]
+            for pos, item in enumerate(published):
                 if item.get("status") != "published":
                     continue
                 perma = (item.get("permalink") or "").strip()
@@ -581,12 +705,29 @@ def cmd_runtime(argv=None) -> int:
                 if key in index:
                     duplicates.append(key)
                     continue
+
+                def _neighbor(offset):
+                    j = pos + offset
+                    while 0 <= j < len(published):
+                        nb = published[j]
+                        if nb.get("status") == "published" and nb.get("permalink"):
+                            return {
+                                "title": nb.get("title", ""),
+                                "url": urllib.parse.unquote(nb["permalink"]),
+                            }
+                        j += offset
+                    return None
+
                 index[key] = {
                     "collection_title": coll.get("title", cid),
                     "collection_url": "/learning/{}/".format(cid),
                     "series_title": "{} · {}".format(sid, series.get("title", sid)),
                     "series_id": sid,
                     "series_url": "/learning/{}/".format(cid),
+                    "series_page": "/learning/{}/{}/".format(cid, sid),
+                    # 系列感知上下篇：按登记顺序（draft 不占位）。
+                    "prev": _neighbor(-1),
+                    "next": _neighbor(1),
                 }
     outdir = Path(args.out)
     outdir.mkdir(parents=True, exist_ok=True)
@@ -617,6 +758,9 @@ def main(argv=None) -> int:
     r = sub.add_parser("runtime", help="发文章页的面包屑索引")
     r.add_argument("--kb", default=None)
     r.add_argument("--out", default=None)
+    pg = sub.add_parser("pages", help="生成系列独立页")
+    pg.add_argument("--kb", default=None)
+    pg.add_argument("--out", default=None)
     v = sub.add_parser("validate", help="校验知识树")
     v.add_argument("--kb", default=None)
     v.add_argument("--docs", default=None)
@@ -632,6 +776,8 @@ def main(argv=None) -> int:
         return cmd_validate(rest)
     if args.cmd == "runtime":
         return cmd_runtime(rest)
+    if args.cmd == "pages":
+        return cmd_pages(rest)
     return 2
 
 
