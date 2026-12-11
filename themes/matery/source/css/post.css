@@ -254,3 +254,45 @@
     flex: 0 0 auto;
     justify-content: center;
 }
+
+/* 前后系列：同一合集里读完这一段接着读哪一段 */
+.post-series-sibling {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 6px 0 18px;
+}
+
+.post-series-sibling__item {
+    flex: 1 1 30%;
+    min-width: 200px;
+    padding: 10px 14px;
+    border: 1px dashed rgba(0, 150, 136, .25);
+    border-radius: 8px;
+    color: inherit;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    transition: border-color .15s ease, background-color .15s ease;
+}
+
+.post-series-sibling__item:hover {
+    border-color: #009688;
+    background: rgba(0, 150, 136, .05);
+    color: inherit;
+}
+
+.post-series-sibling__label {
+    font-size: 12px;
+    color: #78909c;
+}
+
+.post-series-sibling__title {
+    font-size: 14px;
+    font-weight: 600;
+    color: #00796b;
+}
+
+.post-series-sibling__item--next {
+    text-align: right;
+}

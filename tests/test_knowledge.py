@@ -367,8 +367,52 @@ def test_the_runtime_emitter_builds_the_breadcrumb_index(tmp_path):
     entry = index["/2026/01/01/hello"]
     assert entry["collection_title"] == "Demo"
     assert entry["series_id"] == "L01"
-    assert entry["series_url"] == "/learning/demo/"
+    # 系列链接指向系列独立页（第三级），合集页锚点只作回退
+    assert entry["series_url"] == "/learning/demo/L01/", "系列链接没指独立页"
+    assert entry["series_anchor_url"] == "/learning/demo/#stage-L01", (
+        "回退锚点不对")
     assert "/2026/01/04/draft" not in index, "draft 文档不该进索引"
+
+
+def test_the_runtime_index_carries_the_neighbouring_series(tmp_path):
+    """文章页的「上一系列 / 下一系列」按合集的 series_order 给出。"""
+    tool = _load_tool()
+    kb = tmp_path / "kb"
+    docs = tmp_path / "docs"
+    data_out = tmp_path / "_data"
+    _make_ok_tree(kb, docs)
+    # 加第二个系列与它的文档
+    (docs / "source-tracks" / "demo" / "L02").mkdir(parents=True, exist_ok=True)
+    (docs / "source-tracks" / "demo" / "L02" / "second.md").write_text(
+        "# second\n", encoding="utf-8")
+    coll_path = kb / "content" / "collections" / "demo.json"
+    coll = json.loads(coll_path.read_text(encoding="utf-8"))
+    coll["series_order"] = ["L01", "L02"]
+    coll_path.write_text(json.dumps(coll, ensure_ascii=False), encoding="utf-8")
+    (kb / "content" / "series" / "demo-L02.json").write_text(
+        json.dumps({"id": "L02", "collection_id": "demo", "title": "进阶",
+                    "summary": "再进一步", "learning_goal": "再进一步",
+                    "order": 10, "status": "active"}, ensure_ascii=False),
+        encoding="utf-8")
+    (kb / "content" / "documents" / "demo-L02.json").write_text(
+        json.dumps({"series_id": "L02", "collection_id": "demo", "items": [
+            {"id": "second", "title": "Second",
+             "source": "docs/source-tracks/demo/L02/second.md",
+             "permalink": "/2026/01/02/second/", "order": 0,
+             "role": "core", "status": "published"}]},
+            ensure_ascii=False), encoding="utf-8")
+
+    assert tool.cmd_runtime(["--kb", str(kb), "--out", str(data_out)]) == 0
+    index = json.loads((data_out / "knowledge-breadcrumb.json")
+                       .read_text(encoding="utf-8"))["pages"]
+    first = index["/2026/01/01/hello"]
+    assert first["prev_series"] is None, "第一个系列不该有上一个"
+    assert first["next_series"]["url"] == "/learning/demo/L02/", (
+        "下一系列没按 series_order 给出")
+    second = index["/2026/01/02/second"]
+    assert second["prev_series"]["url"] == "/learning/demo/L01/", (
+        "上一个系列没按 series_order 给出")
+    assert second["next_series"] is None, "最后一个系列不该有下一个"
 
 
 def test_the_post_breadcrumb_reads_the_runtime_index():
@@ -380,6 +424,16 @@ def test_the_post_breadcrumb_reads_the_runtime_index():
     css = Path(REPO / "themes/matery/source/css/post.css").read_text(
         encoding="utf-8")
     assert ".post-breadcrumb" in css, "面包屑没有样式"
+
+
+def test_the_post_page_links_to_the_series_page_and_its_neighbours():
+    """文章页的「系列」指系列独立页，并给出前后系列。"""
+    detail = _read(REPO / "themes/matery/layout/_partial/post-detail.ejs")
+    assert "_kbEntry.series_url" in detail, "文章页的系列链接没指系列独立页"
+    assert "post-series-sibling" in detail, "文章页缺前后系列导航"
+    css = Path(REPO / "themes/matery/source/css/post.css").read_text(
+        encoding="utf-8")
+    assert ".post-series-sibling" in css, "前后系列没有样式"
 
 
 # --- 6. 系列独立页(Phase 2 收尾) --------------------------------------------
@@ -399,7 +453,8 @@ def test_the_pages_mode_generates_series_pages(tmp_path):
     text = page.read_text(encoding="utf-8")
     assert "# L01 · 入门" in text, "系列页缺标题"
     assert "学完这一系列" in text, "系列页缺学习目标"
-    assert "### 起步" in text, "子阶段分组没有渲染"
+    assert "### L01.1 · 起步" in text, "子阶段分组没有渲染"
+    assert '<a id="stage-L01.1"></a>' in text, "子阶段没有锚点"
     assert "学完能做什么：跑通第一个页面" in text, "子阶段目标没有渲染"
     assert "★ [Hello](/2026/01/01/hello/) — 问候与开始" in text, (
         "主线标记或摘要没有渲染")

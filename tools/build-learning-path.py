@@ -1123,6 +1123,8 @@ def render_track(track: dict) -> str:
 
     # 子阶段一览：多叉树的下一层，单独一张表 —— 一级阶段的表塞不下
     # 二十个阶段的子阶段，挤在一张表里谁也看不清。
+    # 子阶段链到**系列独立页里的那个子阶段**（stage-<id> 锚点）——
+    # 四级导航（合集 → 系列 → 子阶段 → 文档）由此闭合。
     with_children = [s for s in shown if s.get("children")]
     if with_children:
         lines.append("## 子阶段一览")
@@ -1131,8 +1133,11 @@ def render_track(track: dict) -> str:
         lines.append("| --- | --- | --- | ---: |")
         for s in with_children:
             for c in s["children"]:
-                lines.append("| %s | **%s** | %s | %d |" % (
-                    s["id"], c["id"], c["title"], len(c["posts"])))
+                lines.append("| %s | [**%s**](%s) | %s | %d |" % (
+                    s["id"], c["id"],
+                    _rooted_path("/learning/%s/%s/#stage-%s" % (
+                        cid, s["id"], c["id"])),
+                    c["title"], len(c["posts"])))
         lines.append("")
 
     # 全局主线链：跨阶段的有序文章表。段内渲染时靠它给出「上一篇 /

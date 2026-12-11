@@ -691,12 +691,15 @@ def cmd_pages(argv=None) -> int:
                         # 系列根本没有子阶段的，不分组。
                         if not sub_stages:
                             continue
-                        key = (9999, "其它材料")
-                        slot = buckets.setdefault(key, {"goal": "", "items": []})
-                    else:
-                        key = (st.get("order") or 0, st.get("title") or stage_id)
+                        key = (9999, "", "其它材料")
                         slot = buckets.setdefault(
-                            key, {"goal": st.get("goal") or "", "items": []})
+                            key, {"goal": "", "items": [], "stage_id": ""})
+                    else:
+                        key = (st.get("order") or 0, stage_id,
+                               st.get("title") or stage_id)
+                        slot = buckets.setdefault(
+                            key, {"goal": st.get("goal") or "", "items": [],
+                                  "stage_id": stage_id})
                     slot["items"].append(it)
 
                 def _emit_item(it):
@@ -712,7 +715,15 @@ def cmd_pages(argv=None) -> int:
                 if buckets:
                     for gkey in sorted(buckets):
                         ginfo = buckets[gkey]
-                        lines += ["### {}".format(gkey[1]), ""]
+                        # 子阶段有自己的锚点（stage-<id>）：合集页的「子阶段
+                        # 一览」直接链到这里，四级导航因此闭合。
+                        if ginfo["stage_id"]:
+                            lines += ['<a id="stage-{}"></a>'.format(
+                                ginfo["stage_id"])]
+                            lines += ["### {} · {}".format(
+                                ginfo["stage_id"], gkey[2]), ""]
+                        else:
+                            lines += ["### {}".format(gkey[2]), ""]
                         if ginfo["goal"]:
                             lines += ["> 学完能做什么：{}".format(ginfo["goal"]), ""]
                         # 组内主线（★）置顶，其余按登记顺序。
@@ -781,7 +792,8 @@ def cmd_runtime(argv=None) -> int:
         if "__error__" in coll or coll.get("status") == "archived":
             continue
         cid = coll.get("id")
-        for sid in coll.get("series_order") or []:
+        series_order = coll.get("series_order") or []
+        for sid in series_order:
             spath = content / "series" / "{}-{}.json".format(cid, sid)
             series = _load_json(spath)
             if "__error__" in series:
@@ -790,6 +802,30 @@ def cmd_runtime(argv=None) -> int:
             registry = _load_json(dpath)
             if "__error__" in registry:
                 continue
+            # 前后系列（按合集的 series_order）——文章页的「上一系列 /
+            # 下一系列」用；缺了就少一个方向，不编。
+            try:
+                spos = series_order.index(sid)
+            except ValueError:
+                spos = -1
+
+            def _series_neighbor(offset, _cid=cid, _order=series_order,
+                                 _pos=spos):
+                j = _pos + offset
+                if not (0 <= j < len(_order)):
+                    return None
+                nb_sid = _order[j]
+                nb = _load_json(content / "series" /
+                                "{}-{}.json".format(_cid, nb_sid))
+                if "__error__" in nb:
+                    return None
+                return {
+                    "title": "{} · {}".format(nb_sid, nb.get("title", nb_sid)),
+                    "url": "/learning/{}/{}/".format(_cid, nb_sid),
+                }
+
+            prev_series = _series_neighbor(-1)
+            next_series = _series_neighbor(1)
             items_all = registry.get("items") or []
             published = [
                 it for it in items_all if it.get("status") != "draft"
@@ -828,11 +864,16 @@ def cmd_runtime(argv=None) -> int:
                     "collection_url": "/learning/{}/".format(cid),
                     "series_title": "{} · {}".format(sid, series.get("title", sid)),
                     "series_id": sid,
-                    "series_url": "/learning/{}/".format(cid),
-                    "series_page": "/learning/{}/{}/".format(cid, sid),
+                    # 系列独立页（Phase 2 的第三级）：/learning/<合集>/<系列>/
+                    "series_url": "/learning/{}/{}/".format(cid, sid),
+                    # 合集页里的阶段锚点 —— 没有独立页时的回退位置。
+                    "series_anchor_url": "/learning/{}/#stage-{}".format(cid, sid),
                     # 系列感知上下篇：按登记顺序（draft 不占位）。
                     "prev": _neighbor(-1),
                     "next": _neighbor(1),
+                    # 前后系列：文章页的「上一系列 / 下一系列」。
+                    "prev_series": prev_series,
+                    "next_series": next_series,
                 }
     outdir = Path(args.out)
     outdir.mkdir(parents=True, exist_ok=True)

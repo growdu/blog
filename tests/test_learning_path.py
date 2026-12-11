@@ -1369,6 +1369,27 @@ def test_the_stage_table_links_to_the_series_pages(tool, classified):
                 "赛道 {} 的阶段表里 {} 没有链到系列页".format(track["id"], s["id"]))
 
 
+def test_the_substage_table_links_into_the_series_page(tool, classified):
+    """「子阶段一览」表链到系列页里**那个子阶段**的锚点。
+
+    四级导航闭合：合集页 → 系列页 → 子阶段 → 文档。锚点由
+    tools/build-knowledge.py pages 生成（``<a id="stage-<子阶段 id>">``）。
+    """
+    tracks, _ = classified
+    checked = 0
+    for track in tracks:
+        page = tool.render_track(track)
+        for s in track["stages"]:
+            for c in s.get("children") or []:
+                link = "[**{0}**](/learning/{1}/{2}/#stage-{0})".format(
+                    c["id"], track["id"], s["id"])
+                assert link in page, (
+                    "赛道 {} 的子阶段表里 {} 没有链到系列页的子阶段锚点".format(
+                        track["id"], c["id"]))
+                checked += 1
+    assert checked, "规则表里一个子阶段都没有 —— 这条守卫白跑了"
+
+
 def test_the_collection_page_renders_the_pilot_editorial_sections(tool, classified):
     """合集主页的策展段落（§5.3）：边界/先修/相邻合集，缺数据则降级。
 

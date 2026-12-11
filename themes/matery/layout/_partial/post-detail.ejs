@@ -31,7 +31,9 @@
     <div class="post-breadcrumb" aria-label="所在位置">
         <a href="<%- url_for(_kbEntry.collection_url) %>"><%= _kbEntry.collection_title %></a>
         <i class="fas fa-angle-right"></i>
-        <a href="<%- url_for(_kbEntry.series_url) %>#stage-<%= _kbEntry.series_id %>"><%= _kbEntry.series_title %></a>
+        <%# 系列链接指向**系列独立页**（/learning/<合集>/<系列>/，Phase 2
+            落地的第三级）；没有独立页的旧数据退回合集页里的阶段锚点。 %>
+        <a href="<%- url_for(_kbEntry.series_url || _kbEntry.series_anchor_url) %>"><%= _kbEntry.series_title %></a>
         <i class="fas fa-angle-right"></i>
         <span>本文</span>
     </div>
@@ -282,7 +284,7 @@ if (page.episode) {
         <span class="post-series-nav__title"><%= _kbEntry.prev.title %></span>
     </a>
     <% } %>
-    <a class="post-series-nav__item post-series-nav__item--home" href="<%- url_for(_kbEntry.series_url) %>">
+    <a class="post-series-nav__item post-series-nav__item--home" href="<%- url_for(_kbEntry.series_url || _kbEntry.series_anchor_url) %>">
         <span class="post-series-nav__label">返回系列</span>
         <span class="post-series-nav__title"><%= _kbEntry.series_title %></span>
     </a>
@@ -290,6 +292,26 @@ if (page.episode) {
     <a class="post-series-nav__item post-series-nav__item--next" href="<%- url_for(_kbEntry.next.url) %>">
         <span class="post-series-nav__label">系列下一篇 →</span>
         <span class="post-series-nav__title"><%= _kbEntry.next.title %></span>
+    </a>
+    <% } %>
+</div>
+<% } %>
+
+<%# 前后系列（Phase 2 收尾）：文章页在系列内部之外，还给出**同合集的
+    上一个/下一个系列** —— 读完一段接着读哪一段，按合集的 series_order。
+    数据来自 runtime 索引的 prev_series / next_series。 %>
+<% if (_kbEntry && (_kbEntry.prev_series || _kbEntry.next_series)) { %>
+<div class="post-series-sibling">
+    <% if (_kbEntry.prev_series) { %>
+    <a class="post-series-sibling__item" href="<%- url_for(_kbEntry.prev_series.url) %>">
+        <span class="post-series-sibling__label">← 上一系列</span>
+        <span class="post-series-sibling__title"><%= _kbEntry.prev_series.title %></span>
+    </a>
+    <% } %>
+    <% if (_kbEntry.next_series) { %>
+    <a class="post-series-sibling__item post-series-sibling__item--next" href="<%- url_for(_kbEntry.next_series.url) %>">
+        <span class="post-series-sibling__label">下一系列 →</span>
+        <span class="post-series-sibling__title"><%= _kbEntry.next_series.title %></span>
     </a>
     <% } %>
 </div>
