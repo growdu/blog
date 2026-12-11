@@ -14,11 +14,18 @@ tags:
 
 > **本阶段的目标**：能说清主备之间怎么流复制、复制槽挡住了什么、故障怎么切换。
 
-这一段对应 PostgreSQL 源码的 `replication/physical` 模块。
+这一段对应 PostgreSQL 源码的 `replication` 模块 —— 物理复制的实现在 `src/backend/replication/`（`walsender.c`、`walreceiver.c`、`slot.c`）。
 
 ## 这一段分几块
 
 - **L13.1 复制原理与协议**（5 篇）
-- **L13.2 复制槽与 WAL 保留**（4 篇）
-- **L13.3 高可用与运维**（12 篇）
+- **L13.2 复制槽与 WAL 保留**（3 篇）
+- **L13.3 高可用与运维**（11 篇）
 
+## 主线章节
+
+| 章 | 章节 | 回答什么问题 |
+| --- | --- | --- |
+| 12 | [物理复制深入](./learning-path/12-physical-replication.md) | 备库是怎么追上主库的？ |
+
+> 主线一共 25 章，顺序见[这条线的落地页](../_index.md)。

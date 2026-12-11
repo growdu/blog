@@ -1,10 +1,10 @@
 ---
-description: "优化器把 Query 变成 Plan 的全过程：RelOptInfo 与 Path 两套结构、候选路径从哪来、代价模型怎么算、add_path 凭什么淘汰路径、PG 18 的两阶段连接代价、以及代价模型在哪里会失手。锚定 REL_18_7 源码。"
-tldr: "优化器的活是「在一堆候选执行方案里挑一个」。RelOptInfo 描述关系，Path 描述方案，costsize.c 给方案标价，add_path 用支配关系淘汰，create_plan 把胜出的 Path 翻成 Plan 树。代价模型建立在统计信息与缓存命中假设上，假设偏了就选错计划——所以读优化器源码，先读它假设了什么。"
+description: "优化器怎么把 Query 变成 Plan：RelOptInfo 与 Path 两套结构、候选路径从哪来、代价模型怎么算、add_path 凭什么淘汰路径，以及代价模型在哪里会失手。锚定 REL_18_7 源码。"
+tldr: "RelOptInfo 描述关系，Path 描述方案，costsize.c 给方案标价，add_path 用支配关系淘汰，create_plan 把胜出的 Path 翻成 Plan 树。"
 difficulty: 3
 ---
 
-# 优化器：从 Query 到 Plan——代价模型、路径选择与连接算法
+# 18 优化器：从 Query 到 Plan——代价模型、路径选择与连接算法
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

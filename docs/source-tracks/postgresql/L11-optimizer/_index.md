@@ -16,3 +16,10 @@ tags:
 
 这一段对应 PostgreSQL 源码的 `optimizer` 模块。
 
+## 主线章节
+
+| 章 | 章节 | 回答什么问题 |
+| --- | --- | --- |
+| 18 | [优化器：从 Query 到 Plan](./learning-path/18-optimizer-cost-model.md) | 代价是怎么估的？路径是怎么选出来的？ |
+
+> 主线一共 25 章，顺序见[这条线的落地页](../_index.md)。

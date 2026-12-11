@@ -104,7 +104,20 @@ MIN_ANCHORS_ARTICLES = (
     "L13-replication-physical/postgresql-create-replication-slot-deep-dive/index.md",
     "L14-replication-logical/postgresql-logical-replication-ddl-dml-ordering/index.md",
     "L16-utils/postgresql-injection-points/index.md",
-    "L14-replication-logical/postgresql-logical-replication-throughput-benchmark/index.md",)
+    "L14-replication-logical/postgresql-logical-replication-throughput-benchmark/index.md",
+    # 本轮新写 / 重写的 11 篇主线章：主线定位就是「落到源码上」，
+    # 全部纳入密度守卫。
+    "L02-postmaster/learning-path/15-background-processes.md",
+    "L06-access-index/learning-path/20-index-am-framework.md",
+    "L07-access-nbtree/learning-path/16-btree-hash-internals.md",
+    "L08-catalog/learning-path/17-catalog-caches.md",
+    "L11-optimizer/learning-path/18-optimizer-cost-model.md",
+    "L12-commands/learning-path/19-ddl-execution-path.md",
+    "L15-replication-apply/learning-path/23-subscription-apply-and-ddl-sync.md",
+    "L16-utils/learning-path/24-memory-contexts.md",
+    "L16-utils/learning-path/25-injection-points-and-debugging.md",
+    "L17-extensions/learning-path/21-extension-mechanism.md",
+    "L19-perf/learning-path/22-performance-profiling.md",)
 
 #: 行内引用：``src/foo.c:123``、``src/foo.c:123-456``。
 #: 源码树里可引用的顶层目录。

@@ -16,3 +16,10 @@ tags:
 
 这一段对应 PostgreSQL 源码的 `foreign` 模块。
 
+## 主线章节
+
+| 章 | 章节 | 回答什么问题 |
+| --- | --- | --- |
+| 14 | [列存与 cstore_fdw](./learning-path/14-column-store.md) | 行存与列存的本质差异是什么？ |
+
+> 主线一共 25 章，顺序见[这条线的落地页](../_index.md)。

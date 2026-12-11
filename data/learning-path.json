@@ -252,15 +252,6 @@
                 },
                 {
                   "path_exact": "source-tracks/postgresql/L01-main/meson-pg"
-                },
-                {
-                  "path_exact": "source-tracks/postgresql/L01-main/pg_complie_and_run"
-                },
-                {
-                  "path_exact": "source-tracks/postgresql/L01-main/postgresql源码编译"
-                },
-                {
-                  "path_exact": "source-tracks/postgresql/L01-main/使用meson编译pg"
                 }
               ],
               "spine": [
@@ -285,9 +276,6 @@
                 },
                 {
                   "path_exact": "source-tracks/postgresql/L01-main/pg_ctl"
-                },
-                {
-                  "path_exact": "source-tracks/postgresql/L01-main/postgresql启动流程"
                 },
                 {
                   "path_exact": "source-tracks/postgresql/L01-main/postgresql基操"
@@ -342,6 +330,9 @@
               "title": "后台进程家族",
               "match": [
                 {
+                  "path_exact": "source-tracks/postgresql/L02-postmaster/learning-path/15-background-processes"
+                },
+                {
                   "path_exact": "source-tracks/postgresql/L02-postmaster/postgresql-background-worker"
                 },
                 {
@@ -351,16 +342,17 @@
                   "path_exact": "source-tracks/postgresql/L02-postmaster/WalWriter"
                 }
               ],
-              "spine": [],
+              "spine": [
+                {
+                  "path_exact": "source-tracks/postgresql/L02-postmaster/learning-path/15-background-processes"
+                }
+              ],
               "goal": "能分别说出 BgWriter、WalWriter、autovacuum 等后台进程的职责、触发时机与退出条件。"
             },
             {
               "id": "L02.2",
               "title": "检查点",
               "match": [
-                {
-                  "path_exact": "source-tracks/postgresql/L02-postmaster/Checkpoint"
-                },
                 {
                   "path_exact": "source-tracks/postgresql/L02-postmaster/checkpoint机制浅析"
                 }
@@ -614,6 +606,9 @@
           ],
           "spine": [
             {
+              "path_exact": "source-tracks/postgresql/L06-access-index/learning-path/20-index-am-framework"
+            },
+            {
               "path_exact": "source-tracks/postgresql/L06-access-index/learning-path/07-btree-index"
             },
             {
@@ -632,7 +627,11 @@
               "path_prefix": "source-tracks/postgresql/L07-access-nbtree/"
             }
           ],
-          "spine": [],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L07-access-nbtree/learning-path/16-btree-hash-internals"
+            }
+          ],
           "children": []
         },
         {
@@ -669,6 +668,9 @@
               "title": "缓存与搜索路径",
               "match": [
                 {
+                  "path_exact": "source-tracks/postgresql/L08-catalog/learning-path/17-catalog-caches"
+                },
+                {
                   "path_exact": "source-tracks/postgresql/L08-catalog/postgresql-schema-search-path"
                 },
                 {
@@ -681,7 +683,11 @@
                   "path_exact": "source-tracks/postgresql/L08-catalog/postgresql-syscache-deep-dive"
                 }
               ],
-              "spine": [],
+              "spine": [
+                {
+                  "path_exact": "source-tracks/postgresql/L08-catalog/learning-path/17-catalog-caches"
+                }
+              ],
               "goal": "能说清 syscache 命中与未命中各走哪条路径，以及 search_path 怎么解析一个表名。"
             },
             {
@@ -757,9 +763,6 @@
               "title": "崩溃恢复与时间线",
               "match": [
                 {
-                  "path_exact": "source-tracks/postgresql/L09-xlog/PostgreSQL 时间线解析"
-                },
-                {
                   "path_exact": "source-tracks/postgresql/L09-xlog/learning-path/11-crash-recovery"
                 },
                 {
@@ -802,7 +805,11 @@
               "path_prefix": "source-tracks/postgresql/L11-optimizer/"
             }
           ],
-          "spine": [],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L11-optimizer/learning-path/18-optimizer-cost-model"
+            }
+          ],
           "children": []
         },
         {
@@ -815,7 +822,11 @@
               "path_prefix": "source-tracks/postgresql/L12-commands/"
             }
           ],
-          "spine": [],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L12-commands/learning-path/19-ddl-execution-path"
+            }
+          ],
           "children": []
         },
         {
@@ -872,9 +883,6 @@
                   "path_exact": "source-tracks/postgresql/L13-replication-physical/pg_replication_keepalive"
                 },
                 {
-                  "path_exact": "source-tracks/postgresql/L13-replication-physical/pg_slot"
-                },
-                {
                   "path_exact": "source-tracks/postgresql/L13-replication-physical/postgresql-create-replication-slot-deep-dive"
                 }
               ],
@@ -911,9 +919,6 @@
                 },
                 {
                   "path_exact": "source-tracks/postgresql/L13-replication-physical/repmgr_cluster"
-                },
-                {
-                  "path_exact": "source-tracks/postgresql/L13-replication-physical/repmgr实现原理"
                 },
                 {
                   "path_exact": "source-tracks/postgresql/L13-replication-physical/详解完整恢复及基于时间点的恢复"
@@ -1191,11 +1196,6 @@
               "source": "内部设计稿"
             },
             {
-              "path_exact": "source-tracks/postgresql/L15-replication-apply/ai_coding/逻辑复制支持ddl ai配置流程",
-              "tier": "material",
-              "source": "内部设计稿"
-            },
-            {
               "path_exact": "source-tracks/postgresql/L15-replication-apply/ai_coding/逻辑复制支持同步系统表概要设计",
               "tier": "material",
               "source": "内部设计稿"
@@ -1217,11 +1217,6 @@
             },
             {
               "path_exact": "source-tracks/postgresql/L15-replication-apply/pa_decode/概要设计说明书-v2",
-              "tier": "material",
-              "source": "内部设计稿"
-            },
-            {
-              "path_exact": "source-tracks/postgresql/L15-replication-apply/pa_decode/概要设计说明书",
               "tier": "material",
               "source": "内部设计稿"
             },
@@ -1254,11 +1249,6 @@
               "path_exact": "source-tracks/postgresql/L15-replication-apply/sqlserver/支持逻辑复制同步ddl适配sqlserver方案",
               "tier": "material",
               "source": "内部设计稿"
-            },
-            {
-              "path_exact": "source-tracks/postgresql/L15-replication-apply/sqlserver/逻辑复制同步ddl适配bbf面临的挑战",
-              "tier": "material",
-              "source": "内部设计稿"
             }
           ],
           "spine": [],
@@ -1286,9 +1276,6 @@
                   "path_exact": "source-tracks/postgresql/L15-replication-apply/ai_coding/逻辑复制支持DDL概要设计"
                 },
                 {
-                  "path_exact": "source-tracks/postgresql/L15-replication-apply/ai_coding/逻辑复制支持ddl ai配置流程"
-                },
-                {
                   "path_exact": "source-tracks/postgresql/L15-replication-apply/ai_coding/逻辑复制支持同步系统表概要设计"
                 }
               ],
@@ -1310,9 +1297,6 @@
                 },
                 {
                   "path_exact": "source-tracks/postgresql/L15-replication-apply/pa_decode/概要设计说明书-v2"
-                },
-                {
-                  "path_exact": "source-tracks/postgresql/L15-replication-apply/pa_decode/概要设计说明书"
                 },
                 {
                   "path_exact": "source-tracks/postgresql/L15-replication-apply/pa_decode/逻辑复制发布端现状"
@@ -1341,9 +1325,6 @@
                   "path_exact": "source-tracks/postgresql/L15-replication-apply/sqlserver/支持逻辑复制同步ddl适配sqlserver方案"
                 },
                 {
-                  "path_exact": "source-tracks/postgresql/L15-replication-apply/sqlserver/逻辑复制同步ddl适配bbf面临的挑战"
-                },
-                {
                   "path_exact": "source-tracks/postgresql/L15-replication-apply/支持ddl评审相关问题"
                 },
                 {
@@ -1358,6 +1339,21 @@
               ],
               "spine": [],
               "goal": "能说清把 DDL 同步适配到 SQL Server 模式时遇到的约束与已知限制。"
+            },
+            {
+              "id": "L15.4",
+              "title": "订阅端 apply 与 DDL 同步（源码）",
+              "goal": "能说清订阅端怎么 apply 一条变更、冲突怎么检测、DDL 怎么同步。",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L15-replication-apply/learning-path/23-subscription-apply-and-ddl-sync"
+                }
+              ],
+              "spine": [
+                {
+                  "path_exact": "source-tracks/postgresql/L15-replication-apply/learning-path/23-subscription-apply-and-ddl-sync"
+                }
+              ]
             }
           ]
         },
@@ -1365,7 +1361,7 @@
           "id": "L16",
           "dir": "L16-utils",
           "title": "通用工具与缓存",
-          "goal": "能说清共享内存、锁、latch 这些通用设施怎么被上层用起来。",
+          "goal": "能说清进程私有内存怎么被管住，以及调试工具怎么在运行时打断内核。",
           "match": [
             {
               "path_prefix": "source-tracks/postgresql/L16-utils/"
@@ -1378,19 +1374,23 @@
               "title": "内存与对象管理",
               "match": [
                 {
-                  "path_exact": "source-tracks/postgresql/L16-utils/mm/pg_page"
-                },
-                {
-                  "path_exact": "source-tracks/postgresql/L16-utils/pg源码对象管理"
+                  "path_exact": "source-tracks/postgresql/L16-utils/learning-path/24-memory-contexts"
                 }
               ],
-              "spine": [],
-              "goal": "能说清 PostgreSQL 自己的内存上下文与页分配是怎么给上层用的。"
+              "spine": [
+                {
+                  "path_exact": "source-tracks/postgresql/L16-utils/learning-path/24-memory-contexts"
+                }
+              ],
+              "goal": "能说清内存上下文树怎么管住进程的私有内存，palloc 分配的内存谁来回收。"
             },
             {
               "id": "L16.2",
               "title": "注入点与调试工具",
               "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L16-utils/learning-path/25-injection-points-and-debugging"
+                },
                 {
                   "path_exact": "source-tracks/postgresql/L16-utils/pg-challahscript-tips"
                 },
@@ -1407,8 +1407,12 @@
                   "path_exact": "source-tracks/postgresql/L16-utils/postgresql-injection-points"
                 }
               ],
-              "spine": [],
-              "goal": "能用注入点在指定代码位置停下来，并说清这套测试框架怎么用。"
+              "spine": [
+                {
+                  "path_exact": "source-tracks/postgresql/L16-utils/learning-path/25-injection-points-and-debugging"
+                }
+              ],
+              "goal": "能用注入点在指定代码位置停下来，并说清这套测试框架与只读观测入口怎么用。"
             }
           ]
         },
@@ -1429,10 +1433,14 @@
               "title": "扩展机制",
               "match": [
                 {
-                  "path_exact": "source-tracks/postgresql/L17-extensions/pgsql扩展"
+                  "path_exact": "source-tracks/postgresql/L17-extensions/learning-path/21-extension-mechanism"
                 }
               ],
-              "spine": [],
+              "spine": [
+                {
+                  "path_exact": "source-tracks/postgresql/L17-extensions/learning-path/21-extension-mechanism"
+                }
+              ],
               "goal": "能说清一个扩展从 SQL 安装到挂进执行路径要经过哪几步。"
             },
             {
@@ -1493,13 +1501,17 @@
           "id": "L19",
           "dir": "L19-perf",
           "title": "性能剖析与基准",
-          "goal": "会用 flame graph 与 pgbench 定位一个真实的性能瓶颈。",
+          "goal": "会定位一个真实的性能瓶颈：EXPLAIN、等待事件、锁观测与 perf 各管一段。",
           "match": [
             {
               "path_prefix": "source-tracks/postgresql/L19-perf/"
             }
           ],
-          "spine": [],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L19-perf/learning-path/22-performance-profiling"
+            }
+          ],
           "children": []
         },
         {
@@ -1612,6 +1624,10 @@
         },
         {
           "path_exact": "source-tracks/postgresql/L01-main/learning-path/02-process-architecture",
+          "next": "source-tracks/postgresql/L02-postmaster/learning-path/15-background-processes"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L02-postmaster/learning-path/15-background-processes",
           "next": "source-tracks/postgresql/L03-storage/learning-path/04-storage-abstraction"
         },
         {
@@ -1620,14 +1636,30 @@
         },
         {
           "path_exact": "source-tracks/postgresql/L03-storage/learning-path/05-buffer-manager",
+          "next": "source-tracks/postgresql/L16-utils/learning-path/24-memory-contexts"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L16-utils/learning-path/24-memory-contexts",
           "next": "source-tracks/postgresql/L10-executor/learning-path/03-query-pipeline"
         },
         {
           "path_exact": "source-tracks/postgresql/L10-executor/learning-path/03-query-pipeline",
+          "next": "source-tracks/postgresql/L11-optimizer/learning-path/18-optimizer-cost-model"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L11-optimizer/learning-path/18-optimizer-cost-model",
+          "next": "source-tracks/postgresql/L06-access-index/learning-path/20-index-am-framework"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L06-access-index/learning-path/20-index-am-framework",
           "next": "source-tracks/postgresql/L06-access-index/learning-path/07-btree-index"
         },
         {
           "path_exact": "source-tracks/postgresql/L06-access-index/learning-path/07-btree-index",
+          "next": "source-tracks/postgresql/L07-access-nbtree/learning-path/16-btree-hash-internals"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L07-access-nbtree/learning-path/16-btree-hash-internals",
           "next": "source-tracks/postgresql/L04-access-heap/learning-path/06-heap-and-mvcc"
         },
         {
@@ -1636,6 +1668,14 @@
         },
         {
           "path_exact": "source-tracks/postgresql/L05-access-transam/learning-path/08-locks-and-concurrency",
+          "next": "source-tracks/postgresql/L08-catalog/learning-path/17-catalog-caches"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L08-catalog/learning-path/17-catalog-caches",
+          "next": "source-tracks/postgresql/L12-commands/learning-path/19-ddl-execution-path"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L12-commands/learning-path/19-ddl-execution-path",
           "next": "source-tracks/postgresql/L09-xlog/learning-path/09-wal-and-recovery"
         },
         {
@@ -1652,14 +1692,30 @@
         },
         {
           "path_exact": "source-tracks/postgresql/L14-replication-logical/learning-path/13-logical-replication",
+          "next": "source-tracks/postgresql/L15-replication-apply/learning-path/23-subscription-apply-and-ddl-sync"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L15-replication-apply/learning-path/23-subscription-apply-and-ddl-sync",
           "next": "source-tracks/postgresql/L06-access-index/learning-path/10-advanced-topics"
         },
         {
           "path_exact": "source-tracks/postgresql/L06-access-index/learning-path/10-advanced-topics",
+          "next": "source-tracks/postgresql/L17-extensions/learning-path/21-extension-mechanism"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L17-extensions/learning-path/21-extension-mechanism",
           "next": "source-tracks/postgresql/L18-foreign/learning-path/14-column-store"
         },
         {
-          "path_exact": "source-tracks/postgresql/L18-foreign/learning-path/14-column-store"
+          "path_exact": "source-tracks/postgresql/L18-foreign/learning-path/14-column-store",
+          "next": "source-tracks/postgresql/L16-utils/learning-path/25-injection-points-and-debugging"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L16-utils/learning-path/25-injection-points-and-debugging",
+          "next": "source-tracks/postgresql/L19-perf/learning-path/22-performance-profiling"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L19-perf/learning-path/22-performance-profiling"
         }
       ]
     },
