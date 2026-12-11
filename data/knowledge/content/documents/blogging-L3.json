@@ -1,0 +1,33 @@
+{
+  "series_id": "L3",
+  "collection_id": "blogging",
+  "items": [
+    {
+      "id": "L3-distribution-视频嵌入指南",
+      "title": "视频嵌入指南",
+      "source": "docs/source-tracks/blogging/L3-distribution/视频嵌入指南.md",
+      "permalink": "/2026/08/11/source-tracks/blogging/L3-distribution/%E8%A7%86%E9%A2%91%E5%B5%8C%E5%85%A5%E6%8C%87%E5%8D%97/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-distribution-同步到公众号方案",
+      "title": "同步到公众号方案",
+      "source": "docs/source-tracks/blogging/L3-distribution/同步到公众号方案.md",
+      "permalink": "/2026/08/18/source-tracks/blogging/L3-distribution/%E5%90%8C%E6%AD%A5%E5%88%B0%E5%85%AC%E4%BC%97%E5%8F%B7%E6%96%B9%E6%A1%88/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-distribution-blog-to-wechat",
+      "title": "从 Hexo 博客到公众号与视频号：一次发布，自动分发两个平台",
+      "source": "docs/source-tracks/blogging/L3-distribution/blog-to-wechat/index.md",
+      "permalink": "/2026/11/09/source-tracks/blogging/L3-distribution/blog-to-wechat/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

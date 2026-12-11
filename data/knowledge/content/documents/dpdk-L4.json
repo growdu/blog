@@ -1,0 +1,33 @@
+{
+  "series_id": "L4",
+  "collection_id": "dpdk",
+  "items": [
+    {
+      "id": "L4-modern-learning-path-07-rte-flow硬件卸载",
+      "title": "07 rte_flow：把转发逻辑交给网卡",
+      "source": "docs/source-tracks/dpdk/L4-modern/learning-path/07-rte-flow硬件卸载.md",
+      "permalink": "/2026/12/02/source-tracks/dpdk/L4-modern/learning-path/07-rte-flow%E7%A1%AC%E4%BB%B6%E5%8D%B8%E8%BD%BD/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-modern-learning-path-08-rte-graph与rte-node",
+      "title": "08 rte_graph 与 rte_node：把转发逻辑组织成图",
+      "source": "docs/source-tracks/dpdk/L4-modern/learning-path/08-rte-graph与rte-node.md",
+      "permalink": "/2026/12/02/source-tracks/dpdk/L4-modern/learning-path/08-rte-graph%E4%B8%8Erte-node/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-modern-learning-path-09-rte-eventdev与dispatcher",
+      "title": "09 rte_eventdev 与 dispatcher：事件驱动的数据面",
+      "source": "docs/source-tracks/dpdk/L4-modern/learning-path/09-rte-eventdev与dispatcher.md",
+      "permalink": "/2026/12/02/source-tracks/dpdk/L4-modern/learning-path/09-rte-eventdev%E4%B8%8Edispatcher/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

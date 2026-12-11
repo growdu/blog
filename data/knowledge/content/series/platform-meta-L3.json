@@ -1,0 +1,9 @@
+{
+  "id": "L3",
+  "collection_id": "platform-meta",
+  "title": "构建流水线与质量闸门",
+  "summary": "从 `docs/` 到 `public/`：同步、分类链、重定向、静态资源各走哪一步；以及源码引用这类承诺怎么让机器守着。",
+  "learning_goal": "从 `docs/` 到 `public/`：同步、分类链、重定向、静态资源各走哪一步；以及源码引用这类承诺怎么让机器守着。",
+  "order": 20,
+  "status": "active"
+}

@@ -1,0 +1,33 @@
+{
+  "series_id": "L3",
+  "collection_id": "platform-meta",
+  "items": [
+    {
+      "id": "L3-build-pipeline-docs-to-public-pipeline",
+      "title": "从母稿到页面",
+      "source": "docs/source-tracks/platform-meta/L3-build-pipeline/docs-to-public-pipeline.md",
+      "permalink": "/2026/11/17/source-tracks/platform-meta/L3-build-pipeline/docs-to-public-pipeline/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-build-pipeline-source-citation-gate",
+      "title": "源码引用闸门",
+      "source": "docs/source-tracks/platform-meta/L3-build-pipeline/source-citation-gate.md",
+      "permalink": "/2026/12/07/source-tracks/platform-meta/L3-build-pipeline/source-citation-gate/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-build-pipeline-content-wiring-manual",
+      "title": "加一篇文章、开一条赛道：接线手册",
+      "source": "docs/source-tracks/platform-meta/L3-build-pipeline/content-wiring-manual.md",
+      "permalink": "/2026/12/08/source-tracks/platform-meta/L3-build-pipeline/content-wiring-manual/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

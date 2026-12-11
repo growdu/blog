@@ -1,0 +1,9 @@
+{
+  "id": "L8",
+  "collection_id": "redis",
+  "title": "扩展与可观测",
+  "summary": "不改内核怎么加功能：Lua 与 FUNCTION 两套脚本机制的差别、Module API 怎么把函数指针按名字交给模块、自定义数据类型与内存计量；以及线上出问题时先看哪个 INFO 字段、再敲哪条诊断命令。",
+  "learning_goal": "不改内核怎么加功能：Lua 与 FUNCTION 两套脚本机制的差别、Module API 怎么把函数指针按名字交给模块、自定义数据类型与内存计量；以及线上出问题时先看哪个 INFO 字段、再敲哪条诊断命令。",
+  "order": 70,
+  "status": "active"
+}

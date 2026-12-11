@@ -1,0 +1,24 @@
+{
+  "series_id": "L7",
+  "collection_id": "pgvector",
+  "items": [
+    {
+      "id": "L7-deployment-and-tuning-measuring-and-tuning-recall",
+      "title": "召回率与延迟怎么量怎么调",
+      "source": "docs/source-tracks/pgvector/L7-deployment-and-tuning/measuring-and-tuning-recall/index.md",
+      "permalink": "/2026/12/04/source-tracks/pgvector/L7-deployment-and-tuning/measuring-and-tuning-recall/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L7-deployment-and-tuning-pipeline-from-table-to-monitor",
+      "title": "从建表到监控：一条向量检索链路的落地",
+      "source": "docs/source-tracks/pgvector/L7-deployment-and-tuning/pipeline-from-table-to-monitor/index.md",
+      "permalink": "/2026/12/04/source-tracks/pgvector/L7-deployment-and-tuning/pipeline-from-table-to-monitor/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

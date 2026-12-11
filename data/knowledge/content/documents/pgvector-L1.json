@@ -1,0 +1,24 @@
+{
+  "series_id": "L1",
+  "collection_id": "pgvector",
+  "items": [
+    {
+      "id": "L1-types-and-distance-distance-operators-and-simd",
+      "title": "距离算子与 SIMD 分派：L2、内积、余弦与 L1 是怎么算出来的",
+      "source": "docs/source-tracks/pgvector/L1-types-and-distance/distance-operators-and-simd/index.md",
+      "permalink": "/2026/12/04/source-tracks/pgvector/L1-types-and-distance/distance-operators-and-simd/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L1-types-and-distance-vector-type-memory-layout",
+      "title": "四种向量类型的内存布局：vector、halfvec、bit 与 sparsevec",
+      "source": "docs/source-tracks/pgvector/L1-types-and-distance/vector-type-memory-layout/index.md",
+      "permalink": "/2026/12/04/source-tracks/pgvector/L1-types-and-distance/vector-type-memory-layout/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

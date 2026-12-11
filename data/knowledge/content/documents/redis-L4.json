@@ -1,0 +1,24 @@
+{
+  "series_id": "L4",
+  "collection_id": "redis",
+  "items": [
+    {
+      "id": "L4-command-execution-learning-path-07-命令表与命令查找",
+      "title": "07 命令表：480 个 JSON 怎么变成命令",
+      "source": "docs/source-tracks/redis/L4-command-execution/learning-path/07-命令表与命令查找.md",
+      "permalink": "/2026/12/04/source-tracks/redis/L4-command-execution/learning-path/07-%E5%91%BD%E4%BB%A4%E8%A1%A8%E4%B8%8E%E5%91%BD%E4%BB%A4%E6%9F%A5%E6%89%BE/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-command-execution-learning-path-08-一次命令的完整生命周期",
+      "title": "08 一次命令的完整生命周期",
+      "source": "docs/source-tracks/redis/L4-command-execution/learning-path/08-一次命令的完整生命周期.md",
+      "permalink": "/2026/12/04/source-tracks/redis/L4-command-execution/learning-path/08-%E4%B8%80%E6%AC%A1%E5%91%BD%E4%BB%A4%E7%9A%84%E5%AE%8C%E6%95%B4%E7%94%9F%E5%91%BD%E5%91%A8%E6%9C%9F/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

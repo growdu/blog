@@ -1,0 +1,24 @@
+{
+  "series_id": "L5",
+  "collection_id": "gpu-systems",
+  "items": [
+    {
+      "id": "L5-inference-serving-flashattention-and-pagedattention",
+      "title": "FlashAttention 与 PagedAttention 深入：把显存账算平的两把刀",
+      "source": "docs/source-tracks/gpu-systems/L5-inference-serving/flashattention-and-pagedattention/index.md",
+      "permalink": "/2026/12/06/source-tracks/gpu-systems/L5-inference-serving/flashattention-and-pagedattention/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L5-inference-serving-inference-optimization-and-scheduling",
+      "title": "推理优化与调度：让模型答得快、答得起",
+      "source": "docs/source-tracks/gpu-systems/L5-inference-serving/inference-optimization-and-scheduling/index.md",
+      "permalink": "/2026/12/06/source-tracks/gpu-systems/L5-inference-serving/inference-optimization-and-scheduling/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

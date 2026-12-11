@@ -1,0 +1,51 @@
+{
+  "series_id": "L2",
+  "collection_id": "ai-tools",
+  "items": [
+    {
+      "id": "L2-toolbox-01-ai常用工具和开发框架",
+      "title": "01-ai常用工具和开发框架",
+      "source": "docs/source-tracks/ai-tools/L2-toolbox/01-ai常用工具和开发框架.md",
+      "permalink": "/2025/05/17/source-tracks/ai-tools/L2-toolbox/01-ai%E5%B8%B8%E7%94%A8%E5%B7%A5%E5%85%B7%E5%92%8C%E5%BC%80%E5%8F%91%E6%A1%86%E6%9E%B6/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-toolbox-20_外网与AI工具使用指南",
+      "title": "中国开发者的外网与 AI 工具箱：Google、YouTube、ChatGPT、Claude、MiniMax、ZCode、MiniMax Design 实战指南",
+      "source": "docs/source-tracks/ai-tools/L2-toolbox/20_外网与AI工具使用指南.md",
+      "permalink": "/2026/10/25/source-tracks/ai-tools/L2-toolbox/20_%E5%A4%96%E7%BD%91%E4%B8%8EAI%E5%B7%A5%E5%85%B7%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-toolbox-22_普通人谷歌与AI使用培训教程",
+      "title": "普通人谷歌与 AI 使用培训教程：从打不开外网到会查 SCI、会用 AI 的完整实操课",
+      "source": "docs/source-tracks/ai-tools/L2-toolbox/22_普通人谷歌与AI使用培训教程.md",
+      "permalink": "/2026/10/25/source-tracks/ai-tools/L2-toolbox/22_%E6%99%AE%E9%80%9A%E4%BA%BA%E8%B0%B7%E6%AD%8C%E4%B8%8EAI%E4%BD%BF%E7%94%A8%E5%9F%B9%E8%AE%AD%E6%95%99%E7%A8%8B/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-toolbox-claude安装教程",
+      "title": "claude安装教程",
+      "source": "docs/source-tracks/ai-tools/L2-toolbox/claude安装教程/index.md",
+      "permalink": "/2026/03/11/source-tracks/ai-tools/L2-toolbox/claude%E5%AE%89%E8%A3%85%E6%95%99%E7%A8%8B/",
+      "order": 30,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-toolbox-claude配置",
+      "title": "claude配置",
+      "source": "docs/source-tracks/ai-tools/L2-toolbox/claude配置.md",
+      "permalink": "/2026/07/09/source-tracks/ai-tools/L2-toolbox/claude%E9%85%8D%E7%BD%AE/",
+      "order": 40,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

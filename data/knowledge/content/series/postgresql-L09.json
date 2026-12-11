@@ -1,0 +1,9 @@
+{
+  "id": "L09",
+  "collection_id": "postgresql",
+  "title": "WAL 记录与恢复",
+  "summary": "能说清一次提交落盘了什么、崩了以后靠什么爬起来。",
+  "learning_goal": "能说清一次提交落盘了什么、崩了以后靠什么爬起来。",
+  "order": 80,
+  "status": "active"
+}

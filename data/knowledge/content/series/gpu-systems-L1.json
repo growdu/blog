@@ -1,0 +1,9 @@
+{
+  "id": "L1",
+  "collection_id": "gpu-systems",
+  "title": "GPU 编程入门：从 CPU 到 GPU",
+  "summary": "先把 GPU 的执行模型、内存模型、编程模型讲清楚：为什么把 CPU 的循环原样搬过去通常慢几十倍，以及三次思维转向该怎么改。",
+  "learning_goal": "先把 GPU 的执行模型、内存模型、编程模型讲清楚：为什么把 CPU 的循环原样搬过去通常慢几十倍，以及三次思维转向该怎么改。",
+  "order": 0,
+  "status": "active"
+}

@@ -1,0 +1,33 @@
+{
+  "series_id": "L12",
+  "collection_id": "linux-kernel",
+  "items": [
+    {
+      "id": "L12-virtualization-learning-path-25-KVM-一条指令怎么变成VM-exit",
+      "title": "25 KVM：一条指令怎么变成 VM exit",
+      "source": "docs/source-tracks/linux-kernel/L12-virtualization/learning-path/25-KVM-一条指令怎么变成VM-exit.md",
+      "permalink": "/2026/12/08/source-tracks/linux-kernel/L12-virtualization/learning-path/25-KVM-%E4%B8%80%E6%9D%A1%E6%8C%87%E4%BB%A4%E6%80%8E%E4%B9%88%E5%8F%98%E6%88%90VM-exit/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L12-virtualization-learning-path-26-EPT与内存虚拟化",
+      "title": "26 EPT 与内存虚拟化",
+      "source": "docs/source-tracks/linux-kernel/L12-virtualization/learning-path/26-EPT与内存虚拟化.md",
+      "permalink": "/2026/12/08/source-tracks/linux-kernel/L12-virtualization/learning-path/26-EPT%E4%B8%8E%E5%86%85%E5%AD%98%E8%99%9A%E6%8B%9F%E5%8C%96/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L12-virtualization-learning-path-27-virtio与vCPU-设备与调度",
+      "title": "27 virtio 与 vCPU：设备与调度",
+      "source": "docs/source-tracks/linux-kernel/L12-virtualization/learning-path/27-virtio与vCPU-设备与调度.md",
+      "permalink": "/2026/12/08/source-tracks/linux-kernel/L12-virtualization/learning-path/27-virtio%E4%B8%8EvCPU-%E8%AE%BE%E5%A4%87%E4%B8%8E%E8%B0%83%E5%BA%A6/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

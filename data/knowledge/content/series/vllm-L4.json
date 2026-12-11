@@ -1,0 +1,9 @@
+{
+  "id": "L4",
+  "collection_id": "vllm",
+  "title": "模型执行与算子",
+  "summary": "权重怎么加载、attention 后端怎么按硬件挑、paged attention 与 CUDA 算子怎么接上。",
+  "learning_goal": "权重怎么加载、attention 后端怎么按硬件挑、paged attention 与 CUDA 算子怎么接上。",
+  "order": 30,
+  "status": "active"
+}

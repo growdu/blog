@@ -1,0 +1,60 @@
+{
+  "series_id": "L2",
+  "collection_id": "ceph",
+  "items": [
+    {
+      "id": "L2-architecture-learning-path-01-整体架构与一次写请求的完整链路",
+      "title": "01 整体架构与一次写请求的完整链路",
+      "source": "docs/source-tracks/ceph/L2-architecture/learning-path/01-整体架构与一次写请求的完整链路.md",
+      "permalink": "/2026/11/25/source-tracks/ceph/L2-architecture/learning-path/01-%E6%95%B4%E4%BD%93%E6%9E%B6%E6%9E%84%E4%B8%8E%E4%B8%80%E6%AC%A1%E5%86%99%E8%AF%B7%E6%B1%82%E7%9A%84%E5%AE%8C%E6%95%B4%E9%93%BE%E8%B7%AF/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-architecture-learning-path-03-MON集群状态的产生与分发",
+      "title": "03 MON：集群状态是怎么产生和分发的",
+      "source": "docs/source-tracks/ceph/L2-architecture/learning-path/03-MON集群状态的产生与分发.md",
+      "permalink": "/2026/11/26/source-tracks/ceph/L2-architecture/learning-path/03-MON%E9%9B%86%E7%BE%A4%E7%8A%B6%E6%80%81%E7%9A%84%E4%BA%A7%E7%94%9F%E4%B8%8E%E5%88%86%E5%8F%91/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-architecture-learning-path-04-PG状态机与恢复",
+      "title": "04 PG 状态机：从 peering 到 active",
+      "source": "docs/source-tracks/ceph/L2-architecture/learning-path/04-PG状态机与恢复.md",
+      "permalink": "/2026/11/26/source-tracks/ceph/L2-architecture/learning-path/04-PG%E7%8A%B6%E6%80%81%E6%9C%BA%E4%B8%8E%E6%81%A2%E5%A4%8D/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-architecture-learning-path-05-CRUSH数据放置",
+      "title": "05 CRUSH：数据怎么落到这些盘上",
+      "source": "docs/source-tracks/ceph/L2-architecture/learning-path/05-CRUSH数据放置.md",
+      "permalink": "/2026/11/26/source-tracks/ceph/L2-architecture/learning-path/05-CRUSH%E6%95%B0%E6%8D%AE%E6%94%BE%E7%BD%AE/",
+      "order": 30,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-architecture-learning-path-06-BlueStore对象与extent",
+      "title": "06 BlueStore：对象怎么变成 extent",
+      "source": "docs/source-tracks/ceph/L2-architecture/learning-path/06-BlueStore对象与extent.md",
+      "permalink": "/2026/11/26/source-tracks/ceph/L2-architecture/learning-path/06-BlueStore%E5%AF%B9%E8%B1%A1%E4%B8%8Eextent/",
+      "order": 40,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-architecture-learning-path-07-事务与journal写什么时候算落盘",
+      "title": "07 事务与 journal：一次写什么时候算「落盘」",
+      "source": "docs/source-tracks/ceph/L2-architecture/learning-path/07-事务与journal写什么时候算落盘.md",
+      "permalink": "/2026/11/26/source-tracks/ceph/L2-architecture/learning-path/07-%E4%BA%8B%E5%8A%A1%E4%B8%8Ejournal%E5%86%99%E4%BB%80%E4%B9%88%E6%97%B6%E5%80%99%E7%AE%97%E8%90%BD%E7%9B%98/",
+      "order": 50,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "id": "L11",
+  "collection_id": "postgresql",
+  "title": "优化器",
+  "summary": "能说清优化器怎么把查询树变成执行计划、代价是怎么估的。",
+  "learning_goal": "能说清优化器怎么把查询树变成执行计划、代价是怎么估的。",
+  "order": 100,
+  "status": "active"
+}

@@ -1,0 +1,114 @@
+{
+  "series_id": "L01",
+  "collection_id": "postgresql",
+  "items": [
+    {
+      "id": "L01-main-learning-path-01-build-and-codebase",
+      "title": "01 编译调试与代码布局",
+      "source": "docs/source-tracks/postgresql/L01-main/learning-path/01-build-and-codebase.md",
+      "permalink": "/2026/08/18/source-tracks/postgresql/L01-main/learning-path/01-build-and-codebase/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L01-main-learning-path-02-process-architecture",
+      "title": "02 进程架构与生命周期",
+      "source": "docs/source-tracks/postgresql/L01-main/learning-path/02-process-architecture.md",
+      "permalink": "/2026/08/18/source-tracks/postgresql/L01-main/learning-path/02-process-architecture/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L01-main-pgsql_main_structure",
+      "title": "pgsql架构",
+      "source": "docs/source-tracks/postgresql/L01-main/pgsql_main_structure.md",
+      "permalink": "/2022/04/13/source-tracks/postgresql/L01-main/pgsql_main_structure/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L01-main-initdb",
+      "title": "initdb",
+      "source": "docs/source-tracks/postgresql/L01-main/initdb.md",
+      "permalink": "/2022/06/13/source-tracks/postgresql/L01-main/initdb/",
+      "order": 30,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L01-main-pg_ctl",
+      "title": "pg_ctl",
+      "source": "docs/source-tracks/postgresql/L01-main/pg_ctl.md",
+      "permalink": "/2022/06/13/source-tracks/postgresql/L01-main/pg_ctl/",
+      "order": 40,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L01-main-postgresql基操",
+      "title": "postgresql基本操作与基本对象",
+      "source": "docs/source-tracks/postgresql/L01-main/postgresql基操.md",
+      "permalink": "/2023/05/17/source-tracks/postgresql/L01-main/postgresql%E5%9F%BA%E6%93%8D/",
+      "order": 50,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L01-main-Postgres中postmaster代码解析(--boot和--single)",
+      "title": "Postgres中postmaster代码解析(--boot和--single)",
+      "source": "docs/source-tracks/postgresql/L01-main/Postgres中postmaster代码解析(--boot和--single).md",
+      "permalink": "/2023/06/25/source-tracks/postgresql/L01-main/Postgres%E4%B8%ADpostmaster%E4%BB%A3%E7%A0%81%E8%A7%A3%E6%9E%90%28--boot%E5%92%8C--single%29/",
+      "order": 60,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L01-main-code-server调试postgresql",
+      "title": "code-server调试postgresql",
+      "source": "docs/source-tracks/postgresql/L01-main/code-server调试postgresql.md",
+      "permalink": "/2024/07/04/source-tracks/postgresql/L01-main/code-server%E8%B0%83%E8%AF%95postgresql/",
+      "order": 70,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L01-main-part1",
+      "title": "postgresql源码阅读（一）",
+      "source": "docs/source-tracks/postgresql/L01-main/part1.md",
+      "permalink": "/2024/07/31/source-tracks/postgresql/L01-main/part1/",
+      "order": 80,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L01-main-meson-pg",
+      "title": "用 Meson 编译 PostgreSQL：从配置到回归测试的完整命令清单",
+      "source": "docs/source-tracks/postgresql/L01-main/meson-pg/index.md",
+      "permalink": "/2026/08/20/source-tracks/postgresql/L01-main/meson-pg/",
+      "order": 90,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L01-main-postgresql-module-architecture",
+      "title": "从 `postgres` 二进制到生产级守护 —— PostgreSQL 最外层模块与启动全流程拆解",
+      "source": "docs/source-tracks/postgresql/L01-main/postgresql-module-architecture/index.md",
+      "permalink": "/2026/09/02/source-tracks/postgresql/L01-main/postgresql-module-architecture/",
+      "order": 100,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L01-main-postgresql-libpq-mechanism",
+      "title": "PostgreSQL libpq 机制与缓冲区详解",
+      "source": "docs/source-tracks/postgresql/L01-main/postgresql-libpq-mechanism/index.md",
+      "permalink": "/2026/09/23/source-tracks/postgresql/L01-main/postgresql-libpq-mechanism/",
+      "order": 110,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

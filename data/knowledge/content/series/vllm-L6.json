@@ -1,0 +1,9 @@
+{
+  "id": "L6",
+  "collection_id": "vllm",
+  "title": "服务化与调优",
+  "summary": "引擎怎么变成 OpenAI 兼容的服务，以及一次性能问题怎么从排队、调度、显存、算子到通信分层排查。",
+  "learning_goal": "引擎怎么变成 OpenAI 兼容的服务，以及一次性能问题怎么从排队、调度、显存、算子到通信分层排查。",
+  "order": 50,
+  "status": "active"
+}

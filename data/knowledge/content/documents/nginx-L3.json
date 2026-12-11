@@ -1,0 +1,24 @@
+{
+  "series_id": "L3",
+  "collection_id": "nginx",
+  "items": [
+    {
+      "id": "L3-memory-and-buffers-learning-path-05-内存池与slab分配器",
+      "title": "05 内存池与 slab 分配器",
+      "source": "docs/source-tracks/nginx/L3-memory-and-buffers/learning-path/05-内存池与slab分配器.md",
+      "permalink": "/2026/12/04/source-tracks/nginx/L3-memory-and-buffers/learning-path/05-%E5%86%85%E5%AD%98%E6%B1%A0%E4%B8%8Eslab%E5%88%86%E9%85%8D%E5%99%A8/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-memory-and-buffers-learning-path-06-buffer与chain",
+      "title": "06 buffer 与 chain",
+      "source": "docs/source-tracks/nginx/L3-memory-and-buffers/learning-path/06-buffer与chain.md",
+      "permalink": "/2026/12/04/source-tracks/nginx/L3-memory-and-buffers/learning-path/06-buffer%E4%B8%8Echain/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

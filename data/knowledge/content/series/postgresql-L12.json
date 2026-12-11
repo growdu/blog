@@ -1,0 +1,9 @@
+{
+  "id": "L12",
+  "collection_id": "postgresql",
+  "title": "内置命令与 DDL",
+  "summary": "能说清一条 DDL 命令在命令层、catalog、磁盘之间怎么走完一圈。",
+  "learning_goal": "能说清一条 DDL 命令在命令层、catalog、磁盘之间怎么走完一圈。",
+  "order": 110,
+  "status": "active"
+}

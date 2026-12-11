@@ -1,0 +1,24 @@
+{
+  "series_id": "L04",
+  "collection_id": "linux-kernel",
+  "items": [
+    {
+      "id": "L4-driver-modules-learning-path-D1-驱动模块-从module_init到字符设备",
+      "title": "D1 驱动模块：从 module_init 到字符设备",
+      "source": "docs/source-tracks/linux-kernel/L4-driver-modules/learning-path/D1-驱动模块-从module_init到字符设备.md",
+      "permalink": "/2026/12/06/source-tracks/linux-kernel/L4-driver-modules/learning-path/D1-%E9%A9%B1%E5%8A%A8%E6%A8%A1%E5%9D%97-%E4%BB%8Emodule_init%E5%88%B0%E5%AD%97%E7%AC%A6%E8%AE%BE%E5%A4%87/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-driver-modules-learning-path-D2-设备模型-驱动绑定与probe是怎么被调用的",
+      "title": "D2 设备模型：驱动是怎么被绑到设备上的",
+      "source": "docs/source-tracks/linux-kernel/L4-driver-modules/learning-path/D2-设备模型-驱动绑定与probe是怎么被调用的.md",
+      "permalink": "/2026/12/06/source-tracks/linux-kernel/L4-driver-modules/learning-path/D2-%E8%AE%BE%E5%A4%87%E6%A8%A1%E5%9E%8B-%E9%A9%B1%E5%8A%A8%E7%BB%91%E5%AE%9A%E4%B8%8Eprobe%E6%98%AF%E6%80%8E%E4%B9%88%E8%A2%AB%E8%B0%83%E7%94%A8%E7%9A%84/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

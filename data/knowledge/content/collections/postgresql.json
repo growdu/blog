@@ -1,0 +1,44 @@
+{
+  "id": "postgresql",
+  "title": "PostgreSQL 源码内核",
+  "subtitle": "",
+  "summary": "从「会用 PostgreSQL」到「读得懂、还改得动它的源码」",
+  "scope": {
+    "includes": [],
+    "excludes": []
+  },
+  "audience": [
+    "想往数据库内核方向走的人。默认你已经会写 SQL，没读过内核源码。"
+  ],
+  "prerequisites": [],
+  "outcomes": [
+    "走完这条线，你能独立读懂一条 SQL 在 PostgreSQL 里的完整轨迹，能定位一次 WAL 落盘的完整链路，能说清楚 MVCC 与锁的每一个落点。"
+  ],
+  "status": "active",
+  "series_order": [
+    "L01",
+    "L02",
+    "L03",
+    "L04",
+    "L05",
+    "L06",
+    "L07",
+    "L08",
+    "L09",
+    "L10",
+    "L11",
+    "L12",
+    "L13",
+    "L14",
+    "L15",
+    "L16",
+    "L17",
+    "L18",
+    "L19",
+    "L20"
+  ],
+  "recommended_start_series": "L01",
+  "related_collections": [],
+  "updated_at": "2026-12-11",
+  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。"
+}

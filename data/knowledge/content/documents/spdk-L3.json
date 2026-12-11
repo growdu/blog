@@ -1,0 +1,24 @@
+{
+  "series_id": "L3",
+  "collection_id": "spdk",
+  "items": [
+    {
+      "id": "L3-nvme-learning-path-05-NVMe控制器与队列对",
+      "title": "05 NVMe 控制器与队列对",
+      "source": "docs/source-tracks/spdk/L3-nvme/learning-path/05-NVMe控制器与队列对.md",
+      "permalink": "/2026/12/07/source-tracks/spdk/L3-nvme/learning-path/05-NVMe%E6%8E%A7%E5%88%B6%E5%99%A8%E4%B8%8E%E9%98%9F%E5%88%97%E5%AF%B9/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-nvme-learning-path-06-一次NVMe读请求的完整路径",
+      "title": "06 一次 NVMe 读请求的完整路径",
+      "source": "docs/source-tracks/spdk/L3-nvme/learning-path/06-一次NVMe读请求的完整路径.md",
+      "permalink": "/2026/12/07/source-tracks/spdk/L3-nvme/learning-path/06-%E4%B8%80%E6%AC%A1NVMe%E8%AF%BB%E8%AF%B7%E6%B1%82%E7%9A%84%E5%AE%8C%E6%95%B4%E8%B7%AF%E5%BE%84/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

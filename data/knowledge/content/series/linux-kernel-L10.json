@@ -1,0 +1,9 @@
+{
+  "id": "L10",
+  "collection_id": "linux-kernel",
+  "title": "内存回收与 swap",
+  "summary": "内存不够时内核怎么兜底：kswapd 与直接回收怎么分工、LRU 页怎么老化、匿名页怎么换出换入、OOM killer 怎么选人。",
+  "learning_goal": "内存不够时内核怎么兜底：kswapd 与直接回收怎么分工、LRU 页怎么老化、匿名页怎么换出换入、OOM killer 怎么选人。",
+  "order": 90,
+  "status": "active"
+}

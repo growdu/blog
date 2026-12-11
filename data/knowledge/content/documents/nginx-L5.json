@@ -1,0 +1,24 @@
+{
+  "series_id": "L5",
+  "collection_id": "nginx",
+  "items": [
+    {
+      "id": "L5-http-protocol-learning-path-09-请求解析",
+      "title": "09 请求解析",
+      "source": "docs/source-tracks/nginx/L5-http-protocol/learning-path/09-请求解析.md",
+      "permalink": "/2026/12/04/source-tracks/nginx/L5-http-protocol/learning-path/09-%E8%AF%B7%E6%B1%82%E8%A7%A3%E6%9E%90/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L5-http-protocol-learning-path-10-HTTP2与HTTP3",
+      "title": "10 HTTP/2 与 HTTP/3",
+      "source": "docs/source-tracks/nginx/L5-http-protocol/learning-path/10-HTTP2与HTTP3.md",
+      "permalink": "/2026/12/04/source-tracks/nginx/L5-http-protocol/learning-path/10-HTTP2%E4%B8%8EHTTP3/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

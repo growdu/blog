@@ -1,0 +1,9 @@
+{
+  "id": "L06",
+  "collection_id": "postgresql",
+  "title": "索引通用层",
+  "summary": "能说清索引的通用层（am、scan、insert）怎么把具体的索引实现接进来。",
+  "learning_goal": "能说清索引的通用层（am、scan、insert）怎么把具体的索引实现接进来。",
+  "order": 50,
+  "status": "active"
+}

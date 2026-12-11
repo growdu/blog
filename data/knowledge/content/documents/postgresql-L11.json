@@ -1,0 +1,24 @@
+{
+  "series_id": "L11",
+  "collection_id": "postgresql",
+  "items": [
+    {
+      "id": "L11-optimizer-postgresql-user-capabilities",
+      "title": "当我们在说\"数据库\"的时候，我们到底在说什么 —— 从用户的视角拆解 PostgreSQL 的能力与接口",
+      "source": "docs/source-tracks/postgresql/L11-optimizer/postgresql-user-capabilities/index.md",
+      "permalink": "/2026/09/01/source-tracks/postgresql/L11-optimizer/postgresql-user-capabilities/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L11-optimizer-postgresql-senior-kernel-developer",
+      "title": "如何成为资深的 PostgreSQL 内核开发者：从 0 到 Committer 的 18 个月路线 + 36 个内核主题地图 + 12 大子系统架构",
+      "source": "docs/source-tracks/postgresql/L11-optimizer/postgresql-senior-kernel-developer/index.md",
+      "permalink": "/2026/10/14/source-tracks/postgresql/L11-optimizer/postgresql-senior-kernel-developer/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

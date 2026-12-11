@@ -1,0 +1,33 @@
+{
+  "series_id": "L7",
+  "collection_id": "llm-dev",
+  "items": [
+    {
+      "id": "L7-app-development-backend-integration",
+      "title": "应用开发入门：把模型接进你的后端",
+      "source": "docs/source-tracks/llm-dev/L7-app-development/backend-integration/index.md",
+      "permalink": "/2026/12/01/source-tracks/llm-dev/L7-app-development/backend-integration/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L7-app-development-production-hardening",
+      "title": "生产化：流式、会话存储与多租户",
+      "source": "docs/source-tracks/llm-dev/L7-app-development/production-hardening/index.md",
+      "permalink": "/2026/12/01/source-tracks/llm-dev/L7-app-development/production-hardening/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L7-app-development-prompt-injection-defense",
+      "title": "提示注入纵深防御：从威胁模型到六层防线",
+      "source": "docs/source-tracks/llm-dev/L7-app-development/prompt-injection-defense/index.md",
+      "permalink": "/2026/12/01/source-tracks/llm-dev/L7-app-development/prompt-injection-defense/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

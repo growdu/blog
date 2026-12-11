@@ -1,0 +1,15 @@
+{
+  "series_id": "L2",
+  "collection_id": "platform-meta",
+  "items": [
+    {
+      "id": "L2-content-model-content-unit-and-contract",
+      "title": "内容单元与内容契约",
+      "source": "docs/source-tracks/platform-meta/L2-content-model/content-unit-and-contract.md",
+      "permalink": "/2026/11/17/source-tracks/platform-meta/L2-content-model/content-unit-and-contract/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

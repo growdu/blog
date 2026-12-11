@@ -1,0 +1,9 @@
+{
+  "id": "L4",
+  "collection_id": "gpu-systems",
+  "title": "训练并行与显存优化",
+  "summary": "训练怎么切：数据并行、张量并行、流水线并行、序列并行与专家并行各自切什么、通信代价多大；ZeRO 与 FSDP 怎么把显存账算平；MFU 怎么读。",
+  "learning_goal": "训练怎么切：数据并行、张量并行、流水线并行、序列并行与专家并行各自切什么、通信代价多大；ZeRO 与 FSDP 怎么把显存账算平；MFU 怎么读。",
+  "order": 30,
+  "status": "active"
+}

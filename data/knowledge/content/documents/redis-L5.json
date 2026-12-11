@@ -1,0 +1,24 @@
+{
+  "series_id": "L5",
+  "collection_id": "redis",
+  "items": [
+    {
+      "id": "L5-networking-learning-path-09-RESP协议与连接层",
+      "title": "09 RESP 协议与连接层",
+      "source": "docs/source-tracks/redis/L5-networking/learning-path/09-RESP协议与连接层.md",
+      "permalink": "/2026/12/04/source-tracks/redis/L5-networking/learning-path/09-RESP%E5%8D%8F%E8%AE%AE%E4%B8%8E%E8%BF%9E%E6%8E%A5%E5%B1%82/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L5-networking-learning-path-10-事件循环与IO多线程",
+      "title": "10 事件循环与 IO 多线程",
+      "source": "docs/source-tracks/redis/L5-networking/learning-path/10-事件循环与IO多线程.md",
+      "permalink": "/2026/12/04/source-tracks/redis/L5-networking/learning-path/10-%E4%BA%8B%E4%BB%B6%E5%BE%AA%E7%8E%AF%E4%B8%8EIO%E5%A4%9A%E7%BA%BF%E7%A8%8B/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

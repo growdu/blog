@@ -1,0 +1,9 @@
+{
+  "id": "L5",
+  "collection_id": "spdk",
+  "title": "网络与 NVMe-oF",
+  "summary": "socket 抽象层怎么把普通 socket 变成可轮询的异步对象，以及 NVMe-oF 目标端怎么用它把一块盘变成一个服务。",
+  "learning_goal": "socket 抽象层怎么把普通 socket 变成可轮询的异步对象，以及 NVMe-oF 目标端怎么用它把一块盘变成一个服务。",
+  "order": 40,
+  "status": "active"
+}

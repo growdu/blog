@@ -1,0 +1,9 @@
+{
+  "id": "L5",
+  "collection_id": "redis",
+  "title": "网络与事件循环",
+  "summary": "一个字节怎么变成一条命令、答案怎么写回 socket：RESP2 与 RESP3 的类型标记与 HELLO 协商、连接层怎么把 socket/TLS/unix 抽象成一套、事件循环怎么调度文件事件与时间事件，以及这棵树新设计的 IO 线程到底下放了哪一段。",
+  "learning_goal": "一个字节怎么变成一条命令、答案怎么写回 socket：RESP2 与 RESP3 的类型标记与 HELLO 协商、连接层怎么把 socket/TLS/unix 抽象成一套、事件循环怎么调度文件事件与时间事件，以及这棵树新设计的 IO 线程到底下放了哪一段。",
+  "order": 40,
+  "status": "active"
+}

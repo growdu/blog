@@ -1,0 +1,9 @@
+{
+  "id": "L4",
+  "collection_id": "pgvector",
+  "title": "IVFFlat 倒排",
+  "summary": "IVFFlat 怎么把向量分桶存起来：元页/列表页/条目页链三块磁盘结构、k-means++ 初始化与 Elkan 三角不等式加速、k-means 与查询用的两个不同距离函数、probes 与迭代扫描、插入路径与 vacuum 回收。",
+  "learning_goal": "IVFFlat 怎么把向量分桶存起来：元页/列表页/条目页链三块磁盘结构、k-means++ 初始化与 Elkan 三角不等式加速、k-means 与查询用的两个不同距离函数、probes 与迭代扫描、插入路径与 vacuum 回收。",
+  "order": 30,
+  "status": "active"
+}

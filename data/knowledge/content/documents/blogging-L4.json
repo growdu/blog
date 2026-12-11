@@ -1,0 +1,96 @@
+{
+  "series_id": "L4",
+  "collection_id": "blogging",
+  "items": [
+    {
+      "id": "L4-video-pipeline-video",
+      "title": "video",
+      "source": "docs/source-tracks/blogging/L4-video-pipeline/video.md",
+      "permalink": "/2023/09/16/source-tracks/blogging/L4-video-pipeline/video/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-video-pipeline-aiv",
+      "title": "AIV 视频生产线：九个环节、唯一契约与入库边界",
+      "source": "docs/source-tracks/blogging/L4-video-pipeline/aiv/index.md",
+      "permalink": "/2026/11/09/source-tracks/blogging/L4-video-pipeline/aiv/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-video-pipeline-aiv-character-README",
+      "title": "Growdu 模型形象（3D 卡通小象）",
+      "source": "docs/source-tracks/blogging/L4-video-pipeline/aiv/character/README.md",
+      "permalink": "/2026/11/11/source-tracks/blogging/L4-video-pipeline/aiv/character/README/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-video-pipeline-aiv-形象与音色规范",
+      "title": "AIV 模型形象与音色规范",
+      "source": "docs/source-tracks/blogging/L4-video-pipeline/aiv/形象与音色规范.md",
+      "permalink": "/2026/11/11/source-tracks/blogging/L4-video-pipeline/aiv/%E5%BD%A2%E8%B1%A1%E4%B8%8E%E9%9F%B3%E8%89%B2%E8%A7%84%E8%8C%83/",
+      "order": 30,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-video-pipeline-aiv-brand-README",
+      "title": "DBMedia · Growdu 品牌片头 / 片尾",
+      "source": "docs/source-tracks/blogging/L4-video-pipeline/aiv/brand/README.md",
+      "permalink": "/2026/11/11/source-tracks/blogging/L4-video-pipeline/aiv/brand/README/",
+      "order": 40,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-video-pipeline-aiv-brand-scripts-README",
+      "title": "README",
+      "source": "docs/source-tracks/blogging/L4-video-pipeline/aiv/brand/scripts/README.md",
+      "permalink": "/2026/11/11/source-tracks/blogging/L4-video-pipeline/aiv/brand/scripts/README/",
+      "order": 50,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-video-pipeline-aiv-voice-README",
+      "title": "Growdu 音色",
+      "source": "docs/source-tracks/blogging/L4-video-pipeline/aiv/voice/README.md",
+      "permalink": "/2026/11/11/source-tracks/blogging/L4-video-pipeline/aiv/voice/README/",
+      "order": 60,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-video-pipeline-aiv-人格规范",
+      "title": "Growdu 人格规范",
+      "source": "docs/source-tracks/blogging/L4-video-pipeline/aiv/人格规范.md",
+      "permalink": "/2026/11/11/source-tracks/blogging/L4-video-pipeline/aiv/%E4%BA%BA%E6%A0%BC%E8%A7%84%E8%8C%83/",
+      "order": 70,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-video-pipeline-aiv-music-README",
+      "title": "Growdu 背景音乐库",
+      "source": "docs/source-tracks/blogging/L4-video-pipeline/aiv/music/README.md",
+      "permalink": "/2026/11/11/source-tracks/blogging/L4-video-pipeline/aiv/music/README/",
+      "order": 80,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-video-pipeline-aiv-背景音乐规范",
+      "title": "Growdu 背景音乐规范",
+      "source": "docs/source-tracks/blogging/L4-video-pipeline/aiv/背景音乐规范.md",
+      "permalink": "/2026/11/11/source-tracks/blogging/L4-video-pipeline/aiv/%E8%83%8C%E6%99%AF%E9%9F%B3%E4%B9%90%E8%A7%84%E8%8C%83/",
+      "order": 90,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

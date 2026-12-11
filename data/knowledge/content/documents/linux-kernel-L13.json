@@ -1,0 +1,24 @@
+{
+  "series_id": "L13",
+  "collection_id": "linux-kernel",
+  "items": [
+    {
+      "id": "L13-network-datapath-learning-path-28-netfilter钩子与conntrack",
+      "title": "28 netfilter 钩子与 conntrack",
+      "source": "docs/source-tracks/linux-kernel/L13-network-datapath/learning-path/28-netfilter钩子与conntrack.md",
+      "permalink": "/2026/12/08/source-tracks/linux-kernel/L13-network-datapath/learning-path/28-netfilter%E9%92%A9%E5%AD%90%E4%B8%8Econntrack/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L13-network-datapath-learning-path-29-TC-qdisc与流量整形",
+      "title": "29 TC：qdisc 与流量整形",
+      "source": "docs/source-tracks/linux-kernel/L13-network-datapath/learning-path/29-TC-qdisc与流量整形.md",
+      "permalink": "/2026/12/08/source-tracks/linux-kernel/L13-network-datapath/learning-path/29-TC-qdisc%E4%B8%8E%E6%B5%81%E9%87%8F%E6%95%B4%E5%BD%A2/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

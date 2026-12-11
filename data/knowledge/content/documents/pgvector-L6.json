@@ -1,0 +1,24 @@
+{
+  "series_id": "L6",
+  "collection_id": "pgvector",
+  "items": [
+    {
+      "id": "L6-why-postgres-falls-short-postgres-index-framework",
+      "title": "PostgreSQL 的索引框架为什么接不住向量检索",
+      "source": "docs/source-tracks/pgvector/L6-why-postgres-falls-short/postgres-index-framework/index.md",
+      "permalink": "/2026/12/04/source-tracks/pgvector/L6-why-postgres-falls-short/postgres-index-framework/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L6-why-postgres-falls-short-the-price-of-a-new-am",
+      "title": "pgvector 为什么必须自己写一个索引访问方法",
+      "source": "docs/source-tracks/pgvector/L6-why-postgres-falls-short/the-price-of-a-new-am/index.md",
+      "permalink": "/2026/12/04/source-tracks/pgvector/L6-why-postgres-falls-short/the-price-of-a-new-am/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

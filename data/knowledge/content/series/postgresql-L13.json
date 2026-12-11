@@ -1,0 +1,9 @@
+{
+  "id": "L13",
+  "collection_id": "postgresql",
+  "title": "流复制与高可用",
+  "summary": "能说清主备之间怎么流复制、复制槽挡住了什么、故障怎么切换。",
+  "learning_goal": "能说清主备之间怎么流复制、复制槽挡住了什么、故障怎么切换。",
+  "order": 120,
+  "status": "active"
+}

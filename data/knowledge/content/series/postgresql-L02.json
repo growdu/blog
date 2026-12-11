@@ -1,0 +1,9 @@
+{
+  "id": "L02",
+  "collection_id": "postgresql",
+  "title": "后台进程家族",
+  "summary": "能说清 postmaster 拉起的每个后台进程各干什么、什么时候退出。",
+  "learning_goal": "能说清 postmaster 拉起的每个后台进程各干什么、什么时候退出。",
+  "order": 10,
+  "status": "active"
+}

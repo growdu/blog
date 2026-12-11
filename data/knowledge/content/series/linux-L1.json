@@ -1,0 +1,9 @@
+{
+  "id": "L1",
+  "collection_id": "linux",
+  "title": "Linux 入门与日常操作",
+  "summary": "命令、目录、脚本、SSH —— 每天都要用的那部分先扎实。",
+  "learning_goal": "命令、目录、脚本、SSH —— 每天都要用的那部分先扎实。",
+  "order": 0,
+  "status": "archived"
+}

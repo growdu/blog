@@ -1,0 +1,42 @@
+{
+  "series_id": "L5",
+  "collection_id": "ceph",
+  "items": [
+    {
+      "id": "L5-blocks-and-management-learning-path-13-RBD写链路",
+      "title": "13 RBD 写链路：一次块写是怎么变成一条 RADOS op 的",
+      "source": "docs/source-tracks/ceph/L5-blocks-and-management/learning-path/13-RBD写链路.md",
+      "permalink": "/2026/12/02/source-tracks/ceph/L5-blocks-and-management/learning-path/13-RBD%E5%86%99%E9%93%BE%E8%B7%AF/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L5-blocks-and-management-learning-path-14-RBD特性快照与镜像",
+      "title": "14 RBD 的元数据层：特性位、快照、journal 与镜像",
+      "source": "docs/source-tracks/ceph/L5-blocks-and-management/learning-path/14-RBD特性快照与镜像.md",
+      "permalink": "/2026/12/02/source-tracks/ceph/L5-blocks-and-management/learning-path/14-RBD%E7%89%B9%E6%80%A7%E5%BF%AB%E7%85%A7%E4%B8%8E%E9%95%9C%E5%83%8F/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L5-blocks-and-management-learning-path-15-MGR管理面",
+      "title": "15 MGR 管理面：模块、balancer 与观测",
+      "source": "docs/source-tracks/ceph/L5-blocks-and-management/learning-path/15-MGR管理面.md",
+      "permalink": "/2026/12/02/source-tracks/ceph/L5-blocks-and-management/learning-path/15-MGR%E7%AE%A1%E7%90%86%E9%9D%A2/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L5-blocks-and-management-learning-path-16-纠删码",
+      "title": "16 纠删码：插件、编码分片与恢复",
+      "source": "docs/source-tracks/ceph/L5-blocks-and-management/learning-path/16-纠删码.md",
+      "permalink": "/2026/12/02/source-tracks/ceph/L5-blocks-and-management/learning-path/16-%E7%BA%A0%E5%88%A0%E7%A0%81/",
+      "order": 30,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

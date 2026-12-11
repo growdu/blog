@@ -1,0 +1,24 @@
+{
+  "series_id": "L3",
+  "collection_id": "llm-dev",
+  "items": [
+    {
+      "id": "L3-prompt-context-prompt-and-context-engineering",
+      "title": "提示词与上下文工程：把需求变成模型能稳定执行的任务",
+      "source": "docs/source-tracks/llm-dev/L3-prompt-context/prompt-and-context-engineering/index.md",
+      "permalink": "/2026/12/01/source-tracks/llm-dev/L3-prompt-context/prompt-and-context-engineering/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-prompt-context-prompt-as-code",
+      "title": "提示即代码：版本、评测集与回归门禁",
+      "source": "docs/source-tracks/llm-dev/L3-prompt-context/prompt-as-code/index.md",
+      "permalink": "/2026/12/01/source-tracks/llm-dev/L3-prompt-context/prompt-as-code/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "id": "platform-meta",
+  "title": "平台元数据",
+  "subtitle": "",
+  "summary": "这个站自己是怎么造出来的：内容模型、构建流水线、多平台分发、视频生产线。",
+  "scope": {
+    "includes": [],
+    "excludes": []
+  },
+  "audience": [
+    "想动手做一个内容站、或者想改这条流水线的人。"
+  ],
+  "prerequisites": [],
+  "outcomes": [
+    "走完这条线，你知道一篇文章从母稿到页面要过哪几道工序，也能自己加一条产线。"
+  ],
+  "status": "active",
+  "series_order": [
+    "L1",
+    "L2",
+    "L3",
+    "L4",
+    "L5",
+    "L6"
+  ],
+  "recommended_start_series": "L1",
+  "related_collections": [],
+  "updated_at": "2026-12-11",
+  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。"
+}

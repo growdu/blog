@@ -1,0 +1,9 @@
+{
+  "id": "L2",
+  "collection_id": "linux",
+  "title": "内存与动态链接",
+  "summary": "进程地址空间、分配器、库的装载与链接 —— 程序为什么会 OOM。",
+  "learning_goal": "进程地址空间、分配器、库的装载与链接 —— 程序为什么会 OOM。",
+  "order": 10,
+  "status": "archived"
+}

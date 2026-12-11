@@ -1,0 +1,15 @@
+{
+  "series_id": "L12",
+  "collection_id": "postgresql",
+  "items": [
+    {
+      "id": "L12-commands-postgresql-logical-replication-options",
+      "title": "PostgreSQL 逻辑复制订阅参数全解：从 run_as_owner 到 disable_on_error",
+      "source": "docs/source-tracks/postgresql/L12-commands/postgresql-logical-replication-options/index.md",
+      "permalink": "/2026/08/21/source-tracks/postgresql/L12-commands/postgresql-logical-replication-options/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

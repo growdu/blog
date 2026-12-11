@@ -1,0 +1,24 @@
+{
+  "series_id": "L3",
+  "collection_id": "ai-tools",
+  "items": [
+    {
+      "id": "L3-leverage-18_AI是你的杠杆但前提是你自己得会",
+      "title": "AI 是你的杠杆——但前提是你自己得会",
+      "source": "docs/source-tracks/ai-tools/L3-leverage/18_AI是你的杠杆但前提是你自己得会.md",
+      "permalink": "/2026/09/02/source-tracks/ai-tools/L3-leverage/18_AI%E6%98%AF%E4%BD%A0%E7%9A%84%E6%9D%A0%E6%9D%86%E4%BD%86%E5%89%8D%E6%8F%90%E6%98%AF%E4%BD%A0%E8%87%AA%E5%B7%B1%E5%BE%97%E4%BC%9A/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-leverage-19_AI是你的杠杆普通人也能用的AI实战教程",
+      "title": "AI 是你的杠杆 —— 普通人也能用的 AI 实战教程",
+      "source": "docs/source-tracks/ai-tools/L3-leverage/19_AI是你的杠杆普通人也能用的AI实战教程.md",
+      "permalink": "/2026/09/08/source-tracks/ai-tools/L3-leverage/19_AI%E6%98%AF%E4%BD%A0%E7%9A%84%E6%9D%A0%E6%9D%86%E6%99%AE%E9%80%9A%E4%BA%BA%E4%B9%9F%E8%83%BD%E7%94%A8%E7%9A%84AI%E5%AE%9E%E6%88%98%E6%95%99%E7%A8%8B/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

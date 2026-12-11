@@ -1,0 +1,28 @@
+{
+  "id": "life",
+  "title": "人生与成长",
+  "subtitle": "",
+  "summary": "学习方法、学业备考、经济周期与城市 —— 作为一个人的那部分",
+  "scope": {
+    "includes": [],
+    "excludes": []
+  },
+  "audience": [
+    "任何一个读者。这条赛道不需要技术背景。"
+  ],
+  "prerequisites": [],
+  "outcomes": [
+    "走完这条线，你能有一套自己的复习/学习方法，并对当下的经济周期和自己的处境有一个不靠情绪的判断。"
+  ],
+  "status": "archived",
+  "series_order": [
+    "L1",
+    "L2",
+    "L3",
+    "L4"
+  ],
+  "recommended_start_series": "L1",
+  "related_collections": [],
+  "updated_at": "2026-12-11",
+  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。"
+}

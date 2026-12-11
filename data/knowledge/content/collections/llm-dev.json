@@ -1,0 +1,33 @@
+{
+  "id": "llm-dev",
+  "title": "大模型开发",
+  "subtitle": "",
+  "summary": "把大模型做成一个能上线的系统：开发环境、模型运行时、提示与上下文、检索增强、Agent 与推理服务、评测与成本、应用开发、多模态与实时交互",
+  "scope": {
+    "includes": [],
+    "excludes": []
+  },
+  "audience": [
+    "想把大模型接进产品的人。默认你会写代码，没系统做过模型工程。"
+  ],
+  "prerequisites": [],
+  "outcomes": [
+    "走完这条线，你知道环境怎么搭、一次调用内部发生了什么，能写出稳定的提示与检索流程，也能把一个能跑的 Agent 变成敢上线的服务——并且知道它到底变好了没有、这一整套要花多少钱、最后怎么接进真实产品交付出去，以及怎么让它看得见、听得见、说得出来。"
+  ],
+  "status": "active",
+  "series_order": [
+    "L0",
+    "L1",
+    "L2",
+    "L3",
+    "L4",
+    "L5",
+    "L6",
+    "L7",
+    "L8"
+  ],
+  "recommended_start_series": "L0",
+  "related_collections": [],
+  "updated_at": "2026-12-11",
+  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。"
+}

@@ -1,0 +1,24 @@
+{
+  "series_id": "L7",
+  "collection_id": "nginx",
+  "items": [
+    {
+      "id": "L7-static-files-and-cache-learning-path-13-静态文件与sendfile",
+      "title": "13 静态文件与 sendfile",
+      "source": "docs/source-tracks/nginx/L7-static-files-and-cache/learning-path/13-静态文件与sendfile.md",
+      "permalink": "/2026/12/04/source-tracks/nginx/L7-static-files-and-cache/learning-path/13-%E9%9D%99%E6%80%81%E6%96%87%E4%BB%B6%E4%B8%8Esendfile/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L7-static-files-and-cache-learning-path-14-文件缓存",
+      "title": "14 文件缓存",
+      "source": "docs/source-tracks/nginx/L7-static-files-and-cache/learning-path/14-文件缓存.md",
+      "permalink": "/2026/12/04/source-tracks/nginx/L7-static-files-and-cache/learning-path/14-%E6%96%87%E4%BB%B6%E7%BC%93%E5%AD%98/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

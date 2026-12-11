@@ -1,0 +1,24 @@
+{
+  "series_id": "L02",
+  "collection_id": "linux-kernel",
+  "items": [
+    {
+      "id": "L2-architecture-learning-path-01-整体架构与一次系统调用的完整链路",
+      "title": "01 整体架构与一次系统调用的完整链路",
+      "source": "docs/source-tracks/linux-kernel/L2-architecture/learning-path/01-整体架构与一次系统调用的完整链路.md",
+      "permalink": "/2026/11/25/source-tracks/linux-kernel/L2-architecture/learning-path/01-%E6%95%B4%E4%BD%93%E6%9E%B6%E6%9E%84%E4%B8%8E%E4%B8%80%E6%AC%A1%E7%B3%BB%E7%BB%9F%E8%B0%83%E7%94%A8%E7%9A%84%E5%AE%8C%E6%95%B4%E9%93%BE%E8%B7%AF/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-architecture-learning-path-02-编译与启动-从start_kernel到第一个用户态进程",
+      "title": "02 编译与启动：从 `start_kernel` 到第一个用户态进程",
+      "source": "docs/source-tracks/linux-kernel/L2-architecture/learning-path/02-编译与启动-从start_kernel到第一个用户态进程.md",
+      "permalink": "/2026/11/26/source-tracks/linux-kernel/L2-architecture/learning-path/02-%E7%BC%96%E8%AF%91%E4%B8%8E%E5%90%AF%E5%8A%A8-%E4%BB%8Estart_kernel%E5%88%B0%E7%AC%AC%E4%B8%80%E4%B8%AA%E7%94%A8%E6%88%B7%E6%80%81%E8%BF%9B%E7%A8%8B/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

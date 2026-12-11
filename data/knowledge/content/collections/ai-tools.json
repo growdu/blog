@@ -1,0 +1,28 @@
+{
+  "id": "ai-tools",
+  "title": "AI 与工具",
+  "subtitle": "",
+  "summary": "先弄懂 AI 怎么工作，再把它变成你自己的杠杆",
+  "scope": {
+    "includes": [],
+    "excludes": []
+  },
+  "audience": [
+    "想把 AI 用进日常工作的人。默认你会用搜索和浏览器，还没系统用过 AI。"
+  ],
+  "prerequisites": [],
+  "outcomes": [
+    "走完这条线，你知道 AI 到底怎么做到的，能挑出该用的那一款工具，也知道自己被它替代的是哪一段工作。"
+  ],
+  "status": "active",
+  "series_order": [
+    "L1",
+    "L2",
+    "L3",
+    "L4"
+  ],
+  "recommended_start_series": "L1",
+  "related_collections": [],
+  "updated_at": "2026-12-11",
+  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。"
+}

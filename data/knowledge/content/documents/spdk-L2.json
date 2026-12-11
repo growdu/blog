@@ -1,0 +1,24 @@
+{
+  "series_id": "L2",
+  "collection_id": "spdk",
+  "items": [
+    {
+      "id": "L2-runtime-learning-path-03-线程与事件循环",
+      "title": "03 线程与事件循环：谁在跑这个回调",
+      "source": "docs/source-tracks/spdk/L2-runtime/learning-path/03-线程与事件循环.md",
+      "permalink": "/2026/12/07/source-tracks/spdk/L2-runtime/learning-path/03-%E7%BA%BF%E7%A8%8B%E4%B8%8E%E4%BA%8B%E4%BB%B6%E5%BE%AA%E7%8E%AF/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-runtime-learning-path-04-ring与mempool",
+      "title": "04 无锁底座：ring 与 mempool 住在哪",
+      "source": "docs/source-tracks/spdk/L2-runtime/learning-path/04-ring与mempool.md",
+      "permalink": "/2026/12/07/source-tracks/spdk/L2-runtime/learning-path/04-ring%E4%B8%8Emempool/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

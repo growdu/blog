@@ -1,0 +1,33 @@
+{
+  "series_id": "L06",
+  "collection_id": "postgresql",
+  "items": [
+    {
+      "id": "L06-access-index-learning-path-07-btree-index",
+      "title": "07 B-Tree 索引",
+      "source": "docs/source-tracks/postgresql/L06-access-index/learning-path/07-btree-index.md",
+      "permalink": "/2026/08/18/source-tracks/postgresql/L06-access-index/learning-path/07-btree-index/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L06-access-index-learning-path-10-advanced-topics",
+      "title": "10 进阶特性",
+      "source": "docs/source-tracks/postgresql/L06-access-index/learning-path/10-advanced-topics.md",
+      "permalink": "/2026/08/18/source-tracks/postgresql/L06-access-index/learning-path/10-advanced-topics/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L06-access-index-postgresql-core-features",
+      "title": "PostgreSQL 核心特性全景：12 大功能的设计动因、实现原理与版本演化",
+      "source": "docs/source-tracks/postgresql/L06-access-index/postgresql-core-features/index.md",
+      "permalink": "/2026/09/29/source-tracks/postgresql/L06-access-index/postgresql-core-features/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

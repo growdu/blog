@@ -1,0 +1,51 @@
+{
+  "series_id": "L4",
+  "collection_id": "platform-meta",
+  "items": [
+    {
+      "id": "L4-info-architecture-category-restructure-and-learning-path",
+      "title": "分类不是导航，学习路径才是",
+      "source": "docs/source-tracks/platform-meta/L4-info-architecture/category-restructure-and-learning-path.md",
+      "permalink": "/2026/11/17/source-tracks/platform-meta/L4-info-architecture/category-restructure-and-learning-path/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-info-architecture-docs-tree-to-learning-path-mirror",
+      "title": "把 `docs/` 的目录重排成学习路径的镜像",
+      "source": "docs/source-tracks/platform-meta/L4-info-architecture/docs-tree-to-learning-path-mirror.md",
+      "permalink": "/2026/11/26/source-tracks/platform-meta/L4-info-architecture/docs-tree-to-learning-path-mirror/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-info-architecture-journey-path-growth-order",
+      "title": "把 705 篇文章排成一条线",
+      "source": "docs/source-tracks/platform-meta/L4-info-architecture/journey-path-growth-order.md",
+      "permalink": "/2026/11/27/source-tracks/platform-meta/L4-info-architecture/journey-path-growth-order/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-info-architecture-history-tracks-and-display-stages",
+      "title": "只切展示，不动归属",
+      "source": "docs/source-tracks/platform-meta/L4-info-architecture/history-tracks-and-display-stages.md",
+      "permalink": "/2026/12/07/source-tracks/platform-meta/L4-info-architecture/history-tracks-and-display-stages/",
+      "order": 30,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-info-architecture-terminology-guard",
+      "title": "一个词退役，怎么让它别再回来",
+      "source": "docs/source-tracks/platform-meta/L4-info-architecture/terminology-guard.md",
+      "permalink": "/2026/12/07/source-tracks/platform-meta/L4-info-architecture/terminology-guard/",
+      "order": 40,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

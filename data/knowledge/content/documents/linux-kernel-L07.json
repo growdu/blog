@@ -1,0 +1,33 @@
+{
+  "series_id": "L07",
+  "collection_id": "linux-kernel",
+  "items": [
+    {
+      "id": "L7-engineering-practice-learning-path-10-并发与锁-内核里的几十种锁怎么选",
+      "title": "10 并发与锁：内核里的几十种锁怎么选",
+      "source": "docs/source-tracks/linux-kernel/L7-engineering-practice/learning-path/10-并发与锁-内核里的几十种锁怎么选.md",
+      "permalink": "/2026/12/06/source-tracks/linux-kernel/L7-engineering-practice/learning-path/10-%E5%B9%B6%E5%8F%91%E4%B8%8E%E9%94%81-%E5%86%85%E6%A0%B8%E9%87%8C%E7%9A%84%E5%87%A0%E5%8D%81%E7%A7%8D%E9%94%81%E6%80%8E%E4%B9%88%E9%80%89/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L7-engineering-practice-learning-path-11-观测与调试-perf-ftrace-bpftrace-crash-eBPF",
+      "title": "11 观测与调试：perf、ftrace、bpftrace、crash、eBPF",
+      "source": "docs/source-tracks/linux-kernel/L7-engineering-practice/learning-path/11-观测与调试-perf-ftrace-bpftrace-crash-eBPF.md",
+      "permalink": "/2026/12/06/source-tracks/linux-kernel/L7-engineering-practice/learning-path/11-%E8%A7%82%E6%B5%8B%E4%B8%8E%E8%B0%83%E8%AF%95-perf-ftrace-bpftrace-crash-eBPF/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L7-engineering-practice-learning-path-12-现代内核的变化-Rust-io_uring-RISC-V与多架构",
+      "title": "12 现代内核的变化：Rust、io_uring、RISC-V 与多架构",
+      "source": "docs/source-tracks/linux-kernel/L7-engineering-practice/learning-path/12-现代内核的变化-Rust-io_uring-RISC-V与多架构.md",
+      "permalink": "/2026/12/06/source-tracks/linux-kernel/L7-engineering-practice/learning-path/12-%E7%8E%B0%E4%BB%A3%E5%86%85%E6%A0%B8%E7%9A%84%E5%8F%98%E5%8C%96-Rust-io_uring-RISC-V%E4%B8%8E%E5%A4%9A%E6%9E%B6%E6%9E%84/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "series_id": "L6",
+  "collection_id": "spdk",
+  "items": [
+    {
+      "id": "L6-production-learning-path-11-应用层与JSON-RPC控制面",
+      "title": "11 应用层与 JSON-RPC 控制面",
+      "source": "docs/source-tracks/spdk/L6-production/learning-path/11-应用层与JSON-RPC控制面.md",
+      "permalink": "/2026/12/07/source-tracks/spdk/L6-production/learning-path/11-%E5%BA%94%E7%94%A8%E5%B1%82%E4%B8%8EJSON-RPC%E6%8E%A7%E5%88%B6%E9%9D%A2/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L6-production-learning-path-12-性能调优与分层排查",
+      "title": "12 性能调优：一次排查怎么分层走",
+      "source": "docs/source-tracks/spdk/L6-production/learning-path/12-性能调优与分层排查.md",
+      "permalink": "/2026/12/07/source-tracks/spdk/L6-production/learning-path/12-%E6%80%A7%E8%83%BD%E8%B0%83%E4%BC%98%E4%B8%8E%E5%88%86%E5%B1%82%E6%8E%92%E6%9F%A5/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

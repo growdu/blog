@@ -1,0 +1,33 @@
+{
+  "series_id": "L6",
+  "collection_id": "gpu-systems",
+  "items": [
+    {
+      "id": "L6-cluster-scheduling-cluster-communication-and-scheduling",
+      "title": "集群通信与算力调度：多卡、多机、多集群",
+      "source": "docs/source-tracks/gpu-systems/L6-cluster-scheduling/cluster-communication-and-scheduling/index.md",
+      "permalink": "/2026/12/06/source-tracks/gpu-systems/L6-cluster-scheduling/cluster-communication-and-scheduling/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L6-cluster-scheduling-gpu-cluster-operations-runbook",
+      "title": "GPU 集群的落地手册：通信调优、故障排查与容量规划",
+      "source": "docs/source-tracks/gpu-systems/L6-cluster-scheduling/gpu-cluster-operations-runbook/index.md",
+      "permalink": "/2026/12/06/source-tracks/gpu-systems/L6-cluster-scheduling/gpu-cluster-operations-runbook/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L6-cluster-scheduling-gpudirect-rdma-and-data-pipeline",
+      "title": "数据怎么喂进 GPU：主机、网卡、存储三条路的瓶颈",
+      "source": "docs/source-tracks/gpu-systems/L6-cluster-scheduling/gpudirect-rdma-and-data-pipeline/index.md",
+      "permalink": "/2026/12/08/source-tracks/gpu-systems/L6-cluster-scheduling/gpudirect-rdma-and-data-pipeline/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

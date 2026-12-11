@@ -1,0 +1,9 @@
+{
+  "id": "L5",
+  "collection_id": "ceph",
+  "title": "块存储、管理面与纠删码",
+  "summary": "RADOS 之上怎么长出块存储、管理面和纠删码：一次块写怎么变成 RADOS op，镜像的元数据怎么工作，MGR 跑着什么模块，纠删码怎么用更少的盘换更高的冗余。",
+  "learning_goal": "RADOS 之上怎么长出块存储、管理面和纠删码：一次块写怎么变成 RADOS op，镜像的元数据怎么工作，MGR 跑着什么模块，纠删码怎么用更少的盘换更高的冗余。",
+  "order": 40,
+  "status": "active"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "L5",
+  "collection_id": "gpu-systems",
+  "title": "推理优化与调度",
+  "summary": "推理怎么省：KV cache 的账与 PagedAttention、连续批处理与分块 prefill、量化怎么选、Prefill/Decode 分离与投机解码，以及 TTFT / TPOT / Goodput 怎么读。",
+  "learning_goal": "推理怎么省：KV cache 的账与 PagedAttention、连续批处理与分块 prefill、量化怎么选、Prefill/Decode 分离与投机解码，以及 TTFT / TPOT / Goodput 怎么读。",
+  "order": 40,
+  "status": "active"
+}

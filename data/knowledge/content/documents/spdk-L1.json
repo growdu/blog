@@ -1,0 +1,24 @@
+{
+  "series_id": "L1",
+  "collection_id": "spdk",
+  "items": [
+    {
+      "id": "L1-getting-started-learning-path-01-编译与代码地图",
+      "title": "01 编译与代码地图",
+      "source": "docs/source-tracks/spdk/L1-getting-started/learning-path/01-编译与代码地图.md",
+      "permalink": "/2026/12/07/source-tracks/spdk/L1-getting-started/learning-path/01-%E7%BC%96%E8%AF%91%E4%B8%8E%E4%BB%A3%E7%A0%81%E5%9C%B0%E5%9B%BE/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L1-getting-started-learning-path-02-初始化全流程",
+      "title": "02 初始化全流程：没有 EAL 的 SPDK 怎么接管机器",
+      "source": "docs/source-tracks/spdk/L1-getting-started/learning-path/02-初始化全流程.md",
+      "permalink": "/2026/12/07/source-tracks/spdk/L1-getting-started/learning-path/02-%E5%88%9D%E5%A7%8B%E5%8C%96%E5%85%A8%E6%B5%81%E7%A8%8B/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

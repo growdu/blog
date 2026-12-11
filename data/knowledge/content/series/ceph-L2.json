@@ -1,0 +1,9 @@
+{
+  "id": "L2",
+  "collection_id": "ceph",
+  "title": "架构与数据路径",
+  "summary": "一次读写请求在 Ceph 里怎么流转：客户端、Messenger、OSD、PG、BlueStore。",
+  "learning_goal": "一次读写请求在 Ceph 里怎么流转：客户端、Messenger、OSD、PG、BlueStore。",
+  "order": 10,
+  "status": "active"
+}

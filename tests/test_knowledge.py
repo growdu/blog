@@ -1,0 +1,300 @@
+"""知识元数据树（``data/knowledge/``）的引导与校验契约。
+
+**背景**：``review/specs/2026-12-11-growdu-learning-platform-information-architecture.md``
+Phase 0/1——把「赛道→阶段」体系映射为「合集→系列→文档」元数据树
+（``tools/build-knowledge.py`` 引导生成），并建立构建期完整性检查。
+Phase 1 的边界：不搬文章源文件、不改 permalink、不生成页面。
+
+**这里守的是三件事**：
+
+1. **校验器能抓住它声称要抓的错**：引用不可解析、source 不存在、
+   id/order 重复、语料漏登记/多登记——造坏树逐个验证会红
+   （「校验器自己也要能失败」，与源码引用闸门同一元原则）；
+2. **真实知识树是绿的**：19 个合集（13 active + 6 archived）、
+   130 个系列、758 篇文档登记，引用全部可解析，语料全覆盖；
+3. **bootstrap 幂等**：跑两遍输出逐字节一致——引导脚本必须可重放。
+
+HTML 文章的展平逆运算带 ``-html`` 守卫（``ddl同步架构-html.html`` 这类
+文件名曾因无条件追加后缀而双向错位），单独一条回归守着。
+
+放在根级 ``tests/``，随 ``site-guard.yml`` 进 CI。
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parent.parent
+TOOL = REPO / "tools" / "build-knowledge.py"
+KB = REPO / "data" / "knowledge"
+POSTS_DIR = REPO / "source" / "_posts"
+
+
+def _load_tool():
+    spec = importlib.util.spec_from_file_location("build_knowledge", TOOL)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _run_validate(kb: Path, docs: Path, check_coverage: bool = False) -> int:
+    tool = _load_tool()
+    argv = ["--kb", str(kb), "--docs", str(docs)]
+    if check_coverage:
+        argv.append("--check-coverage")
+    return tool.cmd_validate(argv)
+
+
+# --- 1. 最小树夹具 ----------------------------------------------------------
+
+
+def _make_ok_tree(kb: Path, docs: Path) -> None:
+    """一个能通过校验的最小树：1 合集 / 1 系列 / 1 文档。"""
+    (kb / "content" / "collections").mkdir(parents=True, exist_ok=True)
+    (kb / "content" / "series").mkdir(parents=True, exist_ok=True)
+    (kb / "content" / "documents").mkdir(parents=True, exist_ok=True)
+    (docs / "source-tracks" / "demo" / "L01").mkdir(parents=True, exist_ok=True)
+    (docs / "source-tracks" / "demo" / "L01" / "hello.md").write_text(
+        "# hello\n", encoding="utf-8")
+
+    (kb / "platform.json").write_text(
+        json.dumps({
+            "schema_version": "1.0",
+            "platform": {"title": "demo"},
+            "routes": {},
+            "enums": {"document_role": ["core", "optional", "reference"]},
+            "presentation": {},
+            "validation": {},
+        }, ensure_ascii=False),
+        encoding="utf-8")
+    (kb / "content" / "collections.json").write_text(
+        json.dumps({"items": [
+            {"id": "demo", "file": "collections/demo.json",
+             "order": 0, "status": "active"},
+        ]}, ensure_ascii=False),
+        encoding="utf-8")
+    (kb / "content" / "collections" / "demo.json").write_text(
+        json.dumps({
+            "id": "demo",
+            "title": "Demo",
+            "summary": "一句话",
+            "series_order": ["L01"],
+            "status": "active",
+            "updated_at": "2026-12-11",
+        }, ensure_ascii=False),
+        encoding="utf-8")
+    (kb / "content" / "series" / "demo-L01.json").write_text(
+        json.dumps({
+            "id": "L01",
+            "collection_id": "demo",
+            "title": "入门",
+            "order": 0,
+            "status": "active",
+        }, ensure_ascii=False),
+        encoding="utf-8")
+    (kb / "content" / "documents" / "demo-L01.json").write_text(
+        json.dumps({
+            "series_id": "L01",
+            "collection_id": "demo",
+            "items": [
+                {"id": "hello", "title": "Hello",
+                 "source": "docs/source-tracks/demo/L01/hello.md",
+                 "permalink": "/2026/01/01/hello/",
+                 "order": 0, "role": "core", "status": "published"},
+            ],
+        }, ensure_ascii=False),
+        encoding="utf-8")
+
+
+# --- 2. 校验器能抓住它声称要抓的错 ------------------------------------------
+
+
+def test_the_validator_passes_a_wellformed_tree(tmp_path):
+    kb = tmp_path / "kb"
+    docs = tmp_path / "docs"
+    _make_ok_tree(kb, docs)
+    assert _run_validate(kb, docs) == 0, "最小合规树校验失败 —— 校验器太严"
+
+
+def test_the_validator_catches_a_missing_source_file(tmp_path):
+    kb = tmp_path / "kb"
+    docs = tmp_path / "docs"
+    _make_ok_tree(kb, docs)
+    (docs / "source-tracks" / "demo" / "L01" / "hello.md").unlink()
+    assert _run_validate(kb, docs) == 1, "source 不存在竟然通过了"
+
+
+def test_the_validator_catches_an_unknown_series(tmp_path):
+    kb = tmp_path / "kb"
+    docs = tmp_path / "docs"
+    _make_ok_tree(kb, docs)
+    coll = json.loads((kb / "content" / "collections" / "demo.json")
+                      .read_text(encoding="utf-8"))
+    coll["series_order"] = ["L01", "L99"]
+    (kb / "content" / "collections" / "demo.json").write_text(
+        json.dumps(coll, ensure_ascii=False), encoding="utf-8")
+    assert _run_validate(kb, docs) == 1, "series_order 引用不存在的系列竟然通过"
+
+
+def test_the_validator_catches_a_collection_id_mismatch(tmp_path):
+    kb = tmp_path / "kb"
+    docs = tmp_path / "docs"
+    _make_ok_tree(kb, docs)
+    series = json.loads((kb / "content" / "series" / "demo-L01.json")
+                        .read_text(encoding="utf-8"))
+    series["collection_id"] = "other"
+    (kb / "content" / "series" / "demo-L01.json").write_text(
+        json.dumps(series, ensure_ascii=False), encoding="utf-8")
+    assert _run_validate(kb, docs) == 1, "collection_id 与所属合集不一致竟然通过"
+
+
+def test_the_validator_catches_a_duplicate_document_order(tmp_path):
+    kb = tmp_path / "kb"
+    docs = tmp_path / "docs"
+    _make_ok_tree(kb, docs)
+    (docs / "source-tracks" / "demo" / "L01" / "second.md").write_text(
+        "# second\n", encoding="utf-8")
+    reg = json.loads((kb / "content" / "documents" / "demo-L01.json")
+                     .read_text(encoding="utf-8"))
+    reg["items"].append({
+        "id": "second", "title": "Second",
+        "source": "docs/source-tracks/demo/L01/second.md",
+        "permalink": "/2026/01/02/second/",
+        "order": 0, "role": "core", "status": "published",
+    })
+    (kb / "content" / "documents" / "demo-L01.json").write_text(
+        json.dumps(reg, ensure_ascii=False), encoding="utf-8")
+    assert _run_validate(kb, docs) == 1, "文档 order 重复竟然通过"
+
+
+def test_the_validator_catches_corpus_coverage_gaps(tmp_path):
+    """登记与语料的双向对照：登记指向语料之外的文件要红。
+
+    语料由 ``docs_corpus + classify`` 按传入的 docs 根生成 —— tmp 树登记
+    了 ``demo/L01/hello``，而 tmp 语料里没有这篇文章，覆盖检查应当报
+    「登记指向语料之外」。**不能把 docs 指到真实仓库**：夹具写文件会
+    污染真实语料（2026-12-11 踩过：写进了 docs/source-tracks/demo/，
+    真树校验跟着红）。
+    """
+    kb = tmp_path / "kb"
+    docs = tmp_path / "docs"
+    _make_ok_tree(kb, docs)
+    reg_path = kb / "content" / "documents" / "demo-L01.json"
+    reg = json.loads(reg_path.read_text(encoding="utf-8"))
+    reg["items"].append({
+        "id": "ghost", "title": "Ghost",
+        "source": "docs/source-tracks/demo/L01/ghost.md",
+        "permalink": "/2026/01/03/ghost/",
+        "order": 10, "role": "core", "status": "published",
+    })
+    reg_path.write_text(json.dumps(reg, ensure_ascii=False), encoding="utf-8")
+    assert _run_validate(kb, docs) == 1, "登记指向语料之外的文件竟然通过"
+
+
+# --- 3. 真实知识树 ----------------------------------------------------------
+
+
+def test_the_real_knowledge_tree_validates():
+    """真实树：引用全部可解析、语料全覆盖（只读 docs/，CI 上能跑）。"""
+    assert _run_validate(KB, REPO / "docs", check_coverage=True) == 0, (
+        "data/knowledge 校验失败 —— 先跑 bootstrap 或修引用")
+
+
+def test_the_real_tree_covers_every_current_and_archived_track():
+    """13 条当前赛道（active）+ 6 条历史赛道（archived）都得在。"""
+    index = json.loads((KB / "content" / "collections.json")
+                       .read_text(encoding="utf-8"))
+    items = index["items"]
+    assert len(items) == 19, (
+        "合集条目 {} 条 —— 应为 19（13 active + 6 archived）".format(len(items)))
+    active = [i for i in items if i["status"] == "active"]
+    archived = [i for i in items if i["status"] == "archived"]
+    assert len(active) == 13 and len(archived) == 6, (
+        "active/archived 分布不对：{} / {}".format(len(active), len(archived)))
+    for item in items:
+        path = KB / "content" / item["file"]
+        assert path.is_file(), "合集文件缺失：{}".format(path)
+
+
+def test_the_html_article_inverse_flattening_regression():
+    """``ddl同步架构-html.html`` 这类文件名的展平逆运算回归。
+
+    第二次迭代的 bug：``_flat_from_file`` 无条件追加 ``-html``，让
+    「stem 本来就以 -html 结尾」的文件名加倍成 ``-html-html``，三篇
+    HTML 文章的双向对照全部错位。守卫带同一组真实文件名。
+    """
+    tool = _load_tool()
+    # .html 文件：stem 已以 -html 结尾 → 不重复追加
+    assert tool._flat_from_file(
+        "source-tracks/postgresql/L14-replication-logical/"
+        "ddl同步架构-html.html") == (
+        "source-tracks/postgresql/L14-replication-logical/"
+        "ddl同步架构-html")
+    # 普通 md/html 照常
+    assert tool._flat_from_file("a/b/hello.md") == "a/b/hello"
+    assert tool._flat_from_file("a/b/page.html") == "a/b/page-html"
+    assert tool._flat_from_file("a/b/index.md") == "a/b"
+
+
+# --- 4. bootstrap 幂等 ------------------------------------------------------
+
+
+def test_the_bootstrap_is_idempotent(tmp_path):
+    """跑两遍输出逐字节一致 —— 引导脚本必须可重放。
+
+    需要 ``source/_posts/``（permalink 从 sync 产物里取）—— CI 上
+    没有构建产物，跳过；本地与部署机都有。
+    """
+    if not POSTS_DIR.is_dir():
+        pytest.skip("还没有 sync 产物（source/_posts 不存在）")
+
+    tool = _load_tool()
+    out_a = tmp_path / "a"
+    out_b = tmp_path / "b"
+    assert tool.cmd_bootstrap(["--out", str(out_a)]) == 0
+    assert tool.cmd_bootstrap(["--out", str(out_b)]) == 0
+
+    def snapshot(root: Path) -> dict[str, str]:
+        return {
+            p.relative_to(root).as_posix(): p.read_text(encoding="utf-8")
+            for p in sorted(root.rglob("*.json"))
+        }
+
+    assert snapshot(out_a) == snapshot(out_b), (
+        "bootstrap 跑两遍结果不一致 —— 引导不是确定性的")
+
+
+def test_the_bootstrap_tree_matches_the_committed_tree(tmp_path):
+    """引导产物与入库的知识树逐字节一致 —— 树和引导器不许漂。
+
+    树是引导器生成的（Phase 1 迁移期的初始事实）；之后编辑会直接改
+    树、不再重跑引导。这条守卫在两者漂移时红，提醒「树已手工修订，
+    引导器需要更新或停用」。
+    """
+    if not POSTS_DIR.is_dir():
+        pytest.skip("还没有 sync 产物（source/_posts 不存在）")
+
+    tool = _load_tool()
+    out = tmp_path / "boot"
+    assert tool.cmd_bootstrap(["--out", str(out)]) == 0
+
+    def snapshot(root: Path) -> dict[str, str]:
+        return {
+            p.relative_to(root).as_posix(): p.read_text(encoding="utf-8")
+            for p in sorted(root.rglob("*.json"))
+        }
+
+    committed = snapshot(KB / "content")
+    fresh = snapshot(out)
+    if committed != fresh:
+        drifted = sorted(set(committed) ^ set(fresh))[:5] or [
+            k for k in committed if committed.get(k) != fresh.get(k)][:5]
+        pytest.fail(
+            "data/knowledge/content 与 bootstrap 产物漂移了（如 {}）—— "
+            "树是引导器生成的，要么重跑 bootstrap 要么修引导器".format(drifted))

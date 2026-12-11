@@ -1,0 +1,9 @@
+{
+  "id": "L4",
+  "collection_id": "distributed",
+  "title": "实战与故障现场",
+  "summary": "真在机房里踩过的坑：仲裁怎么配、网络割裂了怎么办、多地多中心怎么落。",
+  "learning_goal": "真在机房里踩过的坑：仲裁怎么配、网络割裂了怎么办、多地多中心怎么落。",
+  "order": 30,
+  "status": "archived"
+}

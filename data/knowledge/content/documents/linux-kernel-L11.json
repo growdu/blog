@@ -1,0 +1,24 @@
+{
+  "series_id": "L11",
+  "collection_id": "linux-kernel",
+  "items": [
+    {
+      "id": "L11-security-learning-path-22-LSM-一次系统调用的安全检查路径",
+      "title": "22 LSM：一次系统调用的安全检查路径",
+      "source": "docs/source-tracks/linux-kernel/L11-security/learning-path/22-LSM-一次系统调用的安全检查路径.md",
+      "permalink": "/2026/12/08/source-tracks/linux-kernel/L11-security/learning-path/22-LSM-%E4%B8%80%E6%AC%A1%E7%B3%BB%E7%BB%9F%E8%B0%83%E7%94%A8%E7%9A%84%E5%AE%89%E5%85%A8%E6%A3%80%E6%9F%A5%E8%B7%AF%E5%BE%84/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L11-security-learning-path-23-SELinux-标签策略与强制访问控制",
+      "title": "23 SELinux：标签、策略与强制访问控制",
+      "source": "docs/source-tracks/linux-kernel/L11-security/learning-path/23-SELinux-标签策略与强制访问控制.md",
+      "permalink": "/2026/12/08/source-tracks/linux-kernel/L11-security/learning-path/23-SELinux-%E6%A0%87%E7%AD%BE%E7%AD%96%E7%95%A5%E4%B8%8E%E5%BC%BA%E5%88%B6%E8%AE%BF%E9%97%AE%E6%8E%A7%E5%88%B6/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

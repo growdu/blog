@@ -1,0 +1,9 @@
+{
+  "id": "L10",
+  "collection_id": "postgresql",
+  "title": "执行器",
+  "summary": "能说清一条 SQL 从 parse 到 plan 到 execute 的每一步落在哪个节点。",
+  "learning_goal": "能说清一条 SQL 从 parse 到 plan 到 execute 的每一步落在哪个节点。",
+  "order": 90,
+  "status": "active"
+}

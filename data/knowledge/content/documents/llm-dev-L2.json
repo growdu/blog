@@ -1,0 +1,33 @@
+{
+  "series_id": "L2",
+  "collection_id": "llm-dev",
+  "items": [
+    {
+      "id": "L2-model-runtime-llm-request-lifecycle",
+      "title": "一次 API 调用里发生了什么：从分词到采样的完整链路",
+      "source": "docs/source-tracks/llm-dev/L2-model-runtime/llm-request-lifecycle/index.md",
+      "permalink": "/2026/12/01/source-tracks/llm-dev/L2-model-runtime/llm-request-lifecycle/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-model-runtime-model-selection-and-fine-tuning",
+      "title": "模型选型与微调：什么时候该自己训一个模型",
+      "source": "docs/source-tracks/llm-dev/L2-model-runtime/model-selection-and-fine-tuning/index.md",
+      "permalink": "/2026/12/01/source-tracks/llm-dev/L2-model-runtime/model-selection-and-fine-tuning/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-model-runtime-local-inference-stack",
+      "title": "vLLM、PyTorch 与 Ollama：本地推理的三层栈",
+      "source": "docs/source-tracks/llm-dev/L2-model-runtime/local-inference-stack/index.md",
+      "permalink": "/2026/12/05/source-tracks/llm-dev/L2-model-runtime/local-inference-stack/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

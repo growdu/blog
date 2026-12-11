@@ -1,0 +1,9 @@
+{
+  "id": "L5",
+  "collection_id": "dpdk",
+  "title": "平台与扩展",
+  "summary": "DPAA2 的硬件 mempool 与硬件解析，以及 cryptodev / ipsec / eBPF 三条卸载路径的边界。",
+  "learning_goal": "DPAA2 的硬件 mempool 与硬件解析，以及 cryptodev / ipsec / eBPF 三条卸载路径的边界。",
+  "order": 40,
+  "status": "active"
+}

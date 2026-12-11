@@ -1,0 +1,28 @@
+{
+  "id": "blogging",
+  "title": "博客与自媒体",
+  "subtitle": "",
+  "summary": "把内容变成作品：建站、排版、传播、视频生产线",
+  "scope": {
+    "includes": [],
+    "excludes": []
+  },
+  "audience": [
+    "想把自己的输出沉淀下来、并且让更多人看到的人。"
+  ],
+  "prerequisites": [],
+  "outcomes": [
+    "走完这条线，你能独立搭起一个自己的站点，把一篇文章同时变成图文、音频和视频，并且知道它们各自该怎么写。"
+  ],
+  "status": "archived",
+  "series_order": [
+    "L1",
+    "L2",
+    "L3",
+    "L4"
+  ],
+  "recommended_start_series": "L1",
+  "related_collections": [],
+  "updated_at": "2026-12-11",
+  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。"
+}

@@ -1,0 +1,87 @@
+{
+  "series_id": "L17",
+  "collection_id": "postgresql",
+  "items": [
+    {
+      "id": "L17-extensions-postgis-deep-dive",
+      "title": "PostGIS 深度解析：从 OGC Simple Features 到 PG 18 时代的 GIS 引擎",
+      "source": "docs/source-tracks/postgresql/L17-extensions/postgis-deep-dive/index.md",
+      "permalink": "/2026/09/29/source-tracks/postgresql/L17-extensions/postgis-deep-dive/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L17-extensions-pgvector-deep-dive",
+      "title": "pgvector 深度解析：从 ANN 索引到 RAG 时代的向量数据库核心",
+      "source": "docs/source-tracks/postgresql/L17-extensions/pgvector-deep-dive/index.md",
+      "permalink": "/2026/09/29/source-tracks/postgresql/L17-extensions/pgvector-deep-dive/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L17-extensions-timescaledb-deep-dive",
+      "title": "TimescaleDB 深度解析：从时间分区到列存压缩的 PG 时序数据库扩展",
+      "source": "docs/source-tracks/postgresql/L17-extensions/timescaledb-deep-dive/index.md",
+      "permalink": "/2026/10/09/source-tracks/postgresql/L17-extensions/timescaledb-deep-dive/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L17-extensions-pg-stat-statements-deep-dive",
+      "title": "pg_stat_statements 深度解析：从 query hash 到 pg_stat_* 生态的查询统计扩展",
+      "source": "docs/source-tracks/postgresql/L17-extensions/pg-stat-statements-deep-dive/index.md",
+      "permalink": "/2026/10/10/source-tracks/postgresql/L17-extensions/pg-stat-statements-deep-dive/",
+      "order": 30,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L17-extensions-pgaudit-deep-dive",
+      "title": "pgAudit 深度解析：从 log_statement 到 PG 审计标准的合规扩展",
+      "source": "docs/source-tracks/postgresql/L17-extensions/pgaudit-deep-dive/index.md",
+      "permalink": "/2026/10/10/source-tracks/postgresql/L17-extensions/pgaudit-deep-dive/",
+      "order": 40,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L17-extensions-pgcrypto-deep-dive",
+      "title": "pgcrypto 深度解析：从 md5 到 OpenSSL 集成的 PG 加密扩展",
+      "source": "docs/source-tracks/postgresql/L17-extensions/pgcrypto-deep-dive/index.md",
+      "permalink": "/2026/10/10/source-tracks/postgresql/L17-extensions/pgcrypto-deep-dive/",
+      "order": 50,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L17-extensions-pgbackrest-deep-dive",
+      "title": "pgBackRest 深度解析：从 pg_basebackup 到企业级备份恢复的 Go 实现",
+      "source": "docs/source-tracks/postgresql/L17-extensions/pgbackrest-deep-dive/index.md",
+      "permalink": "/2026/10/10/source-tracks/postgresql/L17-extensions/pgbackrest-deep-dive/",
+      "order": 60,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L17-extensions-timescaledb-columnstore-deep-dive",
+      "title": "TimescaleDB Columnstore（hypercore）深度解析：时序列存压缩的 hybrid engine",
+      "source": "docs/source-tracks/postgresql/L17-extensions/timescaledb-columnstore-deep-dive/index.md",
+      "permalink": "/2026/10/10/source-tracks/postgresql/L17-extensions/timescaledb-columnstore-deep-dive/",
+      "order": 70,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L17-extensions-pg-duckdb-deep-dive",
+      "title": "pg_duckdb 深度解析：从 OLTP 到 OLAP hybrid query 的 DuckDB 内嵌扩展",
+      "source": "docs/source-tracks/postgresql/L17-extensions/pg-duckdb-deep-dive/index.md",
+      "permalink": "/2026/10/10/source-tracks/postgresql/L17-extensions/pg-duckdb-deep-dive/",
+      "order": 80,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

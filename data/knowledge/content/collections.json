@@ -1,0 +1,118 @@
+{
+  "items": [
+    {
+      "id": "llm-dev",
+      "file": "collections/llm-dev.json",
+      "order": 0,
+      "status": "active"
+    },
+    {
+      "id": "gpu-systems",
+      "file": "collections/gpu-systems.json",
+      "order": 10,
+      "status": "active"
+    },
+    {
+      "id": "postgresql",
+      "file": "collections/postgresql.json",
+      "order": 20,
+      "status": "active"
+    },
+    {
+      "id": "pgvector",
+      "file": "collections/pgvector.json",
+      "order": 30,
+      "status": "active"
+    },
+    {
+      "id": "linux-kernel",
+      "file": "collections/linux-kernel.json",
+      "order": 40,
+      "status": "active"
+    },
+    {
+      "id": "ceph",
+      "file": "collections/ceph.json",
+      "order": 50,
+      "status": "active"
+    },
+    {
+      "id": "dpdk",
+      "file": "collections/dpdk.json",
+      "order": 60,
+      "status": "active"
+    },
+    {
+      "id": "spdk",
+      "file": "collections/spdk.json",
+      "order": 70,
+      "status": "active"
+    },
+    {
+      "id": "redis",
+      "file": "collections/redis.json",
+      "order": 80,
+      "status": "active"
+    },
+    {
+      "id": "nginx",
+      "file": "collections/nginx.json",
+      "order": 90,
+      "status": "active"
+    },
+    {
+      "id": "vllm",
+      "file": "collections/vllm.json",
+      "order": 100,
+      "status": "active"
+    },
+    {
+      "id": "ai-tools",
+      "file": "collections/ai-tools.json",
+      "order": 110,
+      "status": "active"
+    },
+    {
+      "id": "platform-meta",
+      "file": "collections/platform-meta.json",
+      "order": 120,
+      "status": "active"
+    },
+    {
+      "id": "distributed",
+      "file": "collections/distributed.json",
+      "order": 130,
+      "status": "archived"
+    },
+    {
+      "id": "linux",
+      "file": "collections/linux.json",
+      "order": 140,
+      "status": "archived"
+    },
+    {
+      "id": "dataplane",
+      "file": "collections/dataplane.json",
+      "order": 150,
+      "status": "archived"
+    },
+    {
+      "id": "engineering",
+      "file": "collections/engineering.json",
+      "order": 160,
+      "status": "archived"
+    },
+    {
+      "id": "life",
+      "file": "collections/life.json",
+      "order": 170,
+      "status": "archived"
+    },
+    {
+      "id": "blogging",
+      "file": "collections/blogging.json",
+      "order": 180,
+      "status": "archived"
+    }
+  ]
+}

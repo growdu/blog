@@ -1,0 +1,78 @@
+{
+  "series_id": "L4",
+  "collection_id": "dataplane",
+  "items": [
+    {
+      "id": "L4-testing-fastup发包测试说明文档",
+      "title": "fastgtpu发包测试说明文档",
+      "source": "docs/source-tracks/dataplane/L4-testing/fastup发包测试说明文档.md",
+      "permalink": "/2022/11/20/source-tracks/dataplane/L4-testing/fastup%E5%8F%91%E5%8C%85%E6%B5%8B%E8%AF%95%E8%AF%B4%E6%98%8E%E6%96%87%E6%A1%A3/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-testing-fastup时间规划",
+      "title": "fastp时间规划",
+      "source": "docs/source-tracks/dataplane/L4-testing/fastup时间规划.md",
+      "permalink": "/2022/11/20/source-tracks/dataplane/L4-testing/fastup%E6%97%B6%E9%97%B4%E8%A7%84%E5%88%92/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-testing-fastup模拟UE测试",
+      "title": "fastup模拟UE测试",
+      "source": "docs/source-tracks/dataplane/L4-testing/fastup模拟UE测试.md",
+      "permalink": "/2022/11/20/source-tracks/dataplane/L4-testing/fastup%E6%A8%A1%E6%8B%9FUE%E6%B5%8B%E8%AF%95/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-testing-fastup测试优化完成情况",
+      "title": "fastup测试优化完成情况",
+      "source": "docs/source-tracks/dataplane/L4-testing/fastup测试优化完成情况.md",
+      "permalink": "/2022/11/20/source-tracks/dataplane/L4-testing/fastup%E6%B5%8B%E8%AF%95%E4%BC%98%E5%8C%96%E5%AE%8C%E6%88%90%E6%83%85%E5%86%B5/",
+      "order": 30,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-testing-fastup测试报告",
+      "title": "shofastup测试",
+      "source": "docs/source-tracks/dataplane/L4-testing/fastup测试报告/index.md",
+      "permalink": "/2022/11/20/source-tracks/dataplane/L4-testing/fastup%E6%B5%8B%E8%AF%95%E6%8A%A5%E5%91%8A/",
+      "order": 40,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-testing-vpp多网口转发",
+      "title": "vpp多网口转发",
+      "source": "docs/source-tracks/dataplane/L4-testing/vpp多网口转发.md",
+      "permalink": "/2022/11/20/source-tracks/dataplane/L4-testing/vpp%E5%A4%9A%E7%BD%91%E5%8F%A3%E8%BD%AC%E5%8F%91/",
+      "order": 50,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-testing-fatsup-cpu间转发测试报告",
+      "title": "fatsup cpu间转发测试报告",
+      "source": "docs/source-tracks/dataplane/L4-testing/fatsup-cpu间转发测试报告/index.md",
+      "permalink": "/2026/07/27/source-tracks/dataplane/L4-testing/fatsup-cpu%E9%97%B4%E8%BD%AC%E5%8F%91%E6%B5%8B%E8%AF%95%E6%8A%A5%E5%91%8A/",
+      "order": 60,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-testing-vpp-ip分片测试验证",
+      "title": "fastup ip分片测试验证",
+      "source": "docs/source-tracks/dataplane/L4-testing/vpp-ip分片测试验证/index.md",
+      "permalink": "/2026/07/27/source-tracks/dataplane/L4-testing/vpp-ip%E5%88%86%E7%89%87%E6%B5%8B%E8%AF%95%E9%AA%8C%E8%AF%81/",
+      "order": 70,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

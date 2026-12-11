@@ -1,0 +1,9 @@
+{
+  "id": "L2",
+  "collection_id": "platform-meta",
+  "title": "内容模型",
+  "summary": "一个内容单元由哪些字段组成：哪些是白名单、哪些是推导出来的、哪些不许出现。",
+  "learning_goal": "一个内容单元由哪些字段组成：哪些是白名单、哪些是推导出来的、哪些不许出现。",
+  "order": 10,
+  "status": "active"
+}

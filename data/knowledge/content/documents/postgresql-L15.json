@@ -1,0 +1,204 @@
+{
+  "series_id": "L15",
+  "collection_id": "postgresql",
+  "items": [
+    {
+      "id": "L15-replication-apply-逻辑复制支持DDL需求分析",
+      "title": "逻辑复制支持DDL需求分析",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/逻辑复制支持DDL需求分析.md",
+      "permalink": "/2026/03/11/source-tracks/postgresql/L15-replication-apply/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E6%94%AF%E6%8C%81DDL%E9%9C%80%E6%B1%82%E5%88%86%E6%9E%90/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L15-replication-apply-ai_coding-ddl_design_improve",
+      "title": "逻辑复制DDL支持详细设计方案",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/ai_coding/ddl_design_improve.md",
+      "permalink": "/2026/04/14/source-tracks/postgresql/L15-replication-apply/ai_coding/ddl_design_improve/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L15-replication-apply-ai_coding-ddl写入wal日志的影响",
+      "title": "一、结论（先说清楚）",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/ai_coding/ddl写入wal日志的影响.md",
+      "permalink": "/2026/04/14/source-tracks/postgresql/L15-replication-apply/ai_coding/ddl%E5%86%99%E5%85%A5wal%E6%97%A5%E5%BF%97%E7%9A%84%E5%BD%B1%E5%93%8D/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L15-replication-apply-ai_coding-ddl存储生命周期",
+      "title": "1. 设计选择",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/ai_coding/ddl存储生命周期.md",
+      "permalink": "/2026/04/14/source-tracks/postgresql/L15-replication-apply/ai_coding/ddl%E5%AD%98%E5%82%A8%E7%94%9F%E5%91%BD%E5%91%A8%E6%9C%9F/",
+      "order": 30,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L15-replication-apply-ai_coding-逻辑复制支持DDLAI提示词",
+      "title": "逻辑复制支持DDLAI提示词",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/ai_coding/逻辑复制支持DDLAI提示词.md",
+      "permalink": "/2026/04/14/source-tracks/postgresql/L15-replication-apply/ai_coding/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E6%94%AF%E6%8C%81DDLAI%E6%8F%90%E7%A4%BA%E8%AF%8D/",
+      "order": 40,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L15-replication-apply-ai_coding-逻辑复制支持DDL概要设计",
+      "title": "逻辑复制支持DDL概要设计",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/ai_coding/逻辑复制支持DDL概要设计.md",
+      "permalink": "/2026/04/14/source-tracks/postgresql/L15-replication-apply/ai_coding/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E6%94%AF%E6%8C%81DDL%E6%A6%82%E8%A6%81%E8%AE%BE%E8%AE%A1/",
+      "order": 50,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L15-replication-apply-支持ddl评审相关问题",
+      "title": "支持ddl评审相关问题",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/支持ddl评审相关问题.md",
+      "permalink": "/2026/04/14/source-tracks/postgresql/L15-replication-apply/%E6%94%AF%E6%8C%81ddl%E8%AF%84%E5%AE%A1%E7%9B%B8%E5%85%B3%E9%97%AE%E9%A2%98/",
+      "order": 60,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L15-replication-apply-ai_coding-新增逻辑复制同步系统表",
+      "title": "PostgreSQL 逻辑复制支持系统表同步详细设计文档",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/ai_coding/新增逻辑复制同步系统表.md",
+      "permalink": "/2026/07/03/source-tracks/postgresql/L15-replication-apply/ai_coding/%E6%96%B0%E5%A2%9E%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E5%90%8C%E6%AD%A5%E7%B3%BB%E7%BB%9F%E8%A1%A8/",
+      "order": 70,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L15-replication-apply-ai_coding-逻辑复制支持同步系统表概要设计",
+      "title": "逻辑复制支持同步系统表概要设计",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/ai_coding/逻辑复制支持同步系统表概要设计.md",
+      "permalink": "/2026/07/03/source-tracks/postgresql/L15-replication-apply/ai_coding/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E6%94%AF%E6%8C%81%E5%90%8C%E6%AD%A5%E7%B3%BB%E7%BB%9F%E8%A1%A8%E6%A6%82%E8%A6%81%E8%AE%BE%E8%AE%A1/",
+      "order": 80,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L15-replication-apply-sqlserver-babelfish ddl已知限制",
+      "title": "Babelfish DDL 同步已知限制与客户使用建议",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/sqlserver/babelfish ddl已知限制.md",
+      "permalink": "/2026/07/03/source-tracks/postgresql/L15-replication-apply/sqlserver/babelfish%20ddl%E5%B7%B2%E7%9F%A5%E9%99%90%E5%88%B6/",
+      "order": 90,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L15-replication-apply-sqlserver-sqlserver模式逻辑复制支持ddl",
+      "title": "sqlserver模式逻辑复制支持ddl",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/sqlserver/sqlserver模式逻辑复制支持ddl.md",
+      "permalink": "/2026/07/03/source-tracks/postgresql/L15-replication-apply/sqlserver/sqlserver%E6%A8%A1%E5%BC%8F%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E6%94%AF%E6%8C%81ddl/",
+      "order": 100,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L15-replication-apply-sqlserver-sqlserver逻辑复制ddl-html",
+      "title": "SQLServer模式逻辑复制DDL支持 - 架构分析",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/sqlserver/sqlserver逻辑复制ddl-html.html",
+      "permalink": "/2026/07/03/source-tracks/postgresql/L15-replication-apply/sqlserver/sqlserver%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6ddl-html/",
+      "order": 110,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L15-replication-apply-sqlserver-内核执行babelfish上下文需要考虑的问题",
+      "title": "内核执行 Babelfish 上下文需要考虑的问题",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/sqlserver/内核执行babelfish上下文需要考虑的问题.md",
+      "permalink": "/2026/07/03/source-tracks/postgresql/L15-replication-apply/sqlserver/%E5%86%85%E6%A0%B8%E6%89%A7%E8%A1%8Cbabelfish%E4%B8%8A%E4%B8%8B%E6%96%87%E9%9C%80%E8%A6%81%E8%80%83%E8%99%91%E7%9A%84%E9%97%AE%E9%A2%98/",
+      "order": 120,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L15-replication-apply-sqlserver-支持逻辑复制同步ddl适配sqlserver方案",
+      "title": "支持逻辑复制同步 DDL 适配 SQL Server 方案",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/sqlserver/支持逻辑复制同步ddl适配sqlserver方案.md",
+      "permalink": "/2026/07/03/source-tracks/postgresql/L15-replication-apply/sqlserver/%E6%94%AF%E6%8C%81%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E5%90%8C%E6%AD%A5ddl%E9%80%82%E9%85%8Dsqlserver%E6%96%B9%E6%A1%88/",
+      "order": 130,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L15-replication-apply-逻辑解码ddl replay支持sqlserver模式",
+      "title": "逻辑解码ddl replay支持sqlserver模式",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/逻辑解码ddl replay支持sqlserver模式.md",
+      "permalink": "/2026/07/03/source-tracks/postgresql/L15-replication-apply/%E9%80%BB%E8%BE%91%E8%A7%A3%E7%A0%81ddl%20replay%E6%94%AF%E6%8C%81sqlserver%E6%A8%A1%E5%BC%8F/",
+      "order": 140,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L15-replication-apply-sqlserver-bbf创建分区表",
+      "title": "逻辑复制适配sqlserver模式分区表问题分析",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/sqlserver/bbf创建分区表.md",
+      "permalink": "/2026/07/09/source-tracks/postgresql/L15-replication-apply/sqlserver/bbf%E5%88%9B%E5%BB%BA%E5%88%86%E5%8C%BA%E8%A1%A8/",
+      "order": 150,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L15-replication-apply-logical_parallel_apply-逻辑复制并行apply依赖冲突检测设计文档",
+      "title": "TWPA 依赖冲突检测设计文档",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/logical_parallel_apply/逻辑复制并行apply依赖冲突检测设计文档.md",
+      "permalink": "/2026/09/07/source-tracks/postgresql/L15-replication-apply/logical_parallel_apply/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E5%B9%B6%E8%A1%8Capply%E4%BE%9D%E8%B5%96%E5%86%B2%E7%AA%81%E6%A3%80%E6%B5%8B%E8%AE%BE%E8%AE%A1%E6%96%87%E6%A1%A3/",
+      "order": 160,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L15-replication-apply-logical_parallel_apply-逻辑复制并行apply接口文档",
+      "title": "逻辑复制并行 Apply 用户接口文档",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/logical_parallel_apply/逻辑复制并行apply接口文档.md",
+      "permalink": "/2026/09/07/source-tracks/postgresql/L15-replication-apply/logical_parallel_apply/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E5%B9%B6%E8%A1%8Capply%E6%8E%A5%E5%8F%A3%E6%96%87%E6%A1%A3/",
+      "order": 170,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L15-replication-apply-logical_parallel_apply-逻辑复制并行apply概要设计文档",
+      "title": "TWPA 概要设计文档",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/logical_parallel_apply/逻辑复制并行apply概要设计文档.md",
+      "permalink": "/2026/09/07/source-tracks/postgresql/L15-replication-apply/logical_parallel_apply/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E5%B9%B6%E8%A1%8Capply%E6%A6%82%E8%A6%81%E8%AE%BE%E8%AE%A1%E6%96%87%E6%A1%A3/",
+      "order": 180,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L15-replication-apply-pa_decode-逻辑复制发布端现状",
+      "title": "逻辑复制发布端现状",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/pa_decode/逻辑复制发布端现状.md",
+      "permalink": "/2026/10/21/source-tracks/postgresql/L15-replication-apply/pa_decode/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E5%8F%91%E5%B8%83%E7%AB%AF%E7%8E%B0%E7%8A%B6/",
+      "order": 190,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L15-replication-apply-pa_decode-概要设计说明书-v2",
+      "title": "PostgreSQL 18 逻辑复制并行解码概要设计说明书",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/pa_decode/概要设计说明书-v2.md",
+      "permalink": "/2026/11/09/source-tracks/postgresql/L15-replication-apply/pa_decode/%E6%A6%82%E8%A6%81%E8%AE%BE%E8%AE%A1%E8%AF%B4%E6%98%8E%E4%B9%A6-v2/",
+      "order": 200,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L15-replication-apply-逻辑复制性能测试",
+      "title": "PostgreSQL Logical Replication Benchmark Suite",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/逻辑复制性能测试.md",
+      "permalink": "/2026/11/09/source-tracks/postgresql/L15-replication-apply/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E6%80%A7%E8%83%BD%E6%B5%8B%E8%AF%95/",
+      "order": 210,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

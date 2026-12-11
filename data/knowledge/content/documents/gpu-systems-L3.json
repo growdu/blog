@@ -1,0 +1,33 @@
+{
+  "series_id": "L3",
+  "collection_id": "gpu-systems",
+  "items": [
+    {
+      "id": "L3-perf-tuning-matmul-optimization-tiles-and-tensor-cores",
+      "title": "矩阵乘的三代优化：从一行代码到打满 Tensor Core",
+      "source": "docs/source-tracks/gpu-systems/L3-perf-tuning/matmul-optimization-tiles-and-tensor-cores/index.md",
+      "permalink": "/2026/12/06/source-tracks/gpu-systems/L3-perf-tuning/matmul-optimization-tiles-and-tensor-cores/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-perf-tuning-perf-analysis-and-kernel-tuning",
+      "title": "性能分析与算子调优：先说清慢在哪，再动手",
+      "source": "docs/source-tracks/gpu-systems/L3-perf-tuning/perf-analysis-and-kernel-tuning/index.md",
+      "permalink": "/2026/12/06/source-tracks/gpu-systems/L3-perf-tuning/perf-analysis-and-kernel-tuning/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-perf-tuning-dsl-and-library-kernels",
+      "title": "不写 CUDA 也能写 kernel：Triton、CuTe DSL 与库路线",
+      "source": "docs/source-tracks/gpu-systems/L3-perf-tuning/dsl-and-library-kernels/index.md",
+      "permalink": "/2026/12/08/source-tracks/gpu-systems/L3-perf-tuning/dsl-and-library-kernels/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

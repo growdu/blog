@@ -1,0 +1,15 @@
+{
+  "series_id": "L1",
+  "collection_id": "platform-meta",
+  "items": [
+    {
+      "id": "L1-platform-overview-one-repo-three-pipelines",
+      "title": "一个仓库，三条产线",
+      "source": "docs/source-tracks/platform-meta/L1-platform-overview/one-repo-three-pipelines.md",
+      "permalink": "/2026/11/17/source-tracks/platform-meta/L1-platform-overview/one-repo-three-pipelines/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

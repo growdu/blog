@@ -1,0 +1,132 @@
+{
+  "series_id": "L3",
+  "collection_id": "linux",
+  "items": [
+    {
+      "id": "L3-kernel-internals-gcc attribute指北",
+      "title": "gcc attribute指北",
+      "source": "docs/source-tracks/linux/L3-kernel-internals/gcc attribute指北.md",
+      "permalink": "/2022/11/20/source-tracks/linux/L3-kernel-internals/gcc%20attribute%E6%8C%87%E5%8C%97/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-kernel-internals-kconfig和kbuild指北",
+      "title": "kconfig和kbuild指北",
+      "source": "docs/source-tracks/linux/L3-kernel-internals/kconfig和kbuild指北.md",
+      "permalink": "/2022/11/20/source-tracks/linux/L3-kernel-internals/kconfig%E5%92%8Ckbuild%E6%8C%87%E5%8C%97/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-kernel-internals-linux ptp指北",
+      "title": "linux ptp指北",
+      "source": "docs/source-tracks/linux/L3-kernel-internals/linux ptp指北.md",
+      "permalink": "/2022/11/20/source-tracks/linux/L3-kernel-internals/linux%20ptp%E6%8C%87%E5%8C%97/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-kernel-internals-linux socket编程指北",
+      "title": "linux socket编程指北",
+      "source": "docs/source-tracks/linux/L3-kernel-internals/linux socket编程指北.md",
+      "permalink": "/2022/11/20/source-tracks/linux/L3-kernel-internals/linux%20socket%E7%BC%96%E7%A8%8B%E6%8C%87%E5%8C%97/",
+      "order": 30,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-kernel-internals-linuxUIO指北",
+      "title": "linux UIO指北",
+      "source": "docs/source-tracks/linux/L3-kernel-internals/linuxUIO指北.md",
+      "permalink": "/2022/11/20/source-tracks/linux/L3-kernel-internals/linuxUIO%E6%8C%87%E5%8C%97/",
+      "order": 40,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-kernel-internals-linux内核指北",
+      "title": "linux内核指北",
+      "source": "docs/source-tracks/linux/L3-kernel-internals/linux内核指北.md",
+      "permalink": "/2022/11/20/source-tracks/linux/L3-kernel-internals/linux%E5%86%85%E6%A0%B8%E6%8C%87%E5%8C%97/",
+      "order": 50,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-kernel-internals-linux内核模块指北",
+      "title": "linux内核模块指北",
+      "source": "docs/source-tracks/linux/L3-kernel-internals/linux内核模块指北.md",
+      "permalink": "/2022/11/20/source-tracks/linux/L3-kernel-internals/linux%E5%86%85%E6%A0%B8%E6%A8%A1%E5%9D%97%E6%8C%87%E5%8C%97/",
+      "order": 60,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-kernel-internals-linux字符设备指北",
+      "title": "linux字符设备指北",
+      "source": "docs/source-tracks/linux/L3-kernel-internals/linux字符设备指北.md",
+      "permalink": "/2022/11/20/source-tracks/linux/L3-kernel-internals/linux%E5%AD%97%E7%AC%A6%E8%AE%BE%E5%A4%87%E6%8C%87%E5%8C%97/",
+      "order": 70,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-kernel-internals-linux数据预取",
+      "title": "linux数据预取",
+      "source": "docs/source-tracks/linux/L3-kernel-internals/linux数据预取.md",
+      "permalink": "/2022/11/20/source-tracks/linux/L3-kernel-internals/linux%E6%95%B0%E6%8D%AE%E9%A2%84%E5%8F%96/",
+      "order": 80,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-kernel-internals-linux系统接口",
+      "title": "linux常用系统接口",
+      "source": "docs/source-tracks/linux/L3-kernel-internals/linux系统接口.md",
+      "permalink": "/2022/11/20/source-tracks/linux/L3-kernel-internals/linux%E7%B3%BB%E7%BB%9F%E6%8E%A5%E5%8F%A3/",
+      "order": 90,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-kernel-internals-linux锁指北",
+      "title": "linux锁指北",
+      "source": "docs/source-tracks/linux/L3-kernel-internals/linux锁指北.md",
+      "permalink": "/2022/11/20/source-tracks/linux/L3-kernel-internals/linux%E9%94%81%E6%8C%87%E5%8C%97/",
+      "order": 100,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-kernel-internals-uboot指北",
+      "title": "uboot指北",
+      "source": "docs/source-tracks/linux/L3-kernel-internals/uboot指北.md",
+      "permalink": "/2022/11/20/source-tracks/linux/L3-kernel-internals/uboot%E6%8C%87%E5%8C%97/",
+      "order": 110,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-kernel-internals-kernel-qemu-busybox调试linux",
+      "title": "qemu-busybox调试linux",
+      "source": "docs/source-tracks/linux/L3-kernel-internals/kernel/qemu-busybox调试linux.md",
+      "permalink": "/2024/07/03/source-tracks/linux/L3-kernel-internals/kernel/qemu-busybox%E8%B0%83%E8%AF%95linux/",
+      "order": 120,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-kernel-internals-cpu-affinity-top-guide",
+      "title": "Linux CPU 绑核与 top 详解:从原理到实战",
+      "source": "docs/source-tracks/linux/L3-kernel-internals/cpu-affinity-top-guide/index.md",
+      "permalink": "/2026/09/16/source-tracks/linux/L3-kernel-internals/cpu-affinity-top-guide/",
+      "order": 130,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

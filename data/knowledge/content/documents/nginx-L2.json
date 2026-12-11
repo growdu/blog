@@ -1,0 +1,24 @@
+{
+  "series_id": "L2",
+  "collection_id": "nginx",
+  "items": [
+    {
+      "id": "L2-event-model-learning-path-03-epoll与事件循环",
+      "title": "03 epoll 与事件循环",
+      "source": "docs/source-tracks/nginx/L2-event-model/learning-path/03-epoll与事件循环.md",
+      "permalink": "/2026/12/04/source-tracks/nginx/L2-event-model/learning-path/03-epoll%E4%B8%8E%E4%BA%8B%E4%BB%B6%E5%BE%AA%E7%8E%AF/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-event-model-learning-path-04-连接管理",
+      "title": "04 连接管理",
+      "source": "docs/source-tracks/nginx/L2-event-model/learning-path/04-连接管理.md",
+      "permalink": "/2026/12/04/source-tracks/nginx/L2-event-model/learning-path/04-%E8%BF%9E%E6%8E%A5%E7%AE%A1%E7%90%86/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

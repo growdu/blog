@@ -1,0 +1,9 @@
+{
+  "id": "L6",
+  "collection_id": "gpu-systems",
+  "title": "集群通信与算力调度",
+  "summary": "多卡到多机：NCCL 的集合通信与拓扑、分层归约、Kubernetes 上的 GPU Operator 与 gang 调度与拓扑感知，以及故障、掉卡与成本怎么管。",
+  "learning_goal": "多卡到多机：NCCL 的集合通信与拓扑、分层归约、Kubernetes 上的 GPU Operator 与 gang 调度与拓扑感知，以及故障、掉卡与成本怎么管。",
+  "order": 50,
+  "status": "active"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "L2",
+  "collection_id": "nginx",
+  "title": "事件模型",
+  "summary": "一个连接进来之后，事件循环怎么醒、怎么跑、怎么睡；连接是怎么被 accept 出来、又怎么连出去的。",
+  "learning_goal": "一个连接进来之后，事件循环怎么醒、怎么跑、怎么睡；连接是怎么被 accept 出来、又怎么连出去的。",
+  "order": 10,
+  "status": "active"
+}

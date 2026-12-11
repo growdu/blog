@@ -1,0 +1,9 @@
+{
+  "id": "L4",
+  "collection_id": "engineering",
+  "title": "Web、前端与搜索",
+  "summary": "前端框架、页面技术栈、Elasticsearch 文件搜索，以及上网和检索的工具。",
+  "learning_goal": "前端框架、页面技术栈、Elasticsearch 文件搜索，以及上网和检索的工具。",
+  "order": 30,
+  "status": "archived"
+}

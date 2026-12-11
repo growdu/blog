@@ -1,0 +1,69 @@
+{
+  "series_id": "L3",
+  "collection_id": "life",
+  "items": [
+    {
+      "id": "L3-economy-A股股票筛选规则",
+      "title": "A股股票筛选规则",
+      "source": "docs/source-tracks/life/L3-economy/A股股票筛选规则.md",
+      "permalink": "/2026/07/29/source-tracks/life/L3-economy/A%E8%82%A1%E8%82%A1%E7%A5%A8%E7%AD%9B%E9%80%89%E8%A7%84%E5%88%99/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-economy-area",
+      "title": "窗户面积计算",
+      "source": "docs/source-tracks/life/L3-economy/area.md",
+      "permalink": "/2026/10/21/source-tracks/life/L3-economy/area/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-economy-zhuangxiu",
+      "title": "装修款项统计",
+      "source": "docs/source-tracks/life/L3-economy/zhuangxiu.md",
+      "permalink": "/2026/10/21/source-tracks/life/L3-economy/zhuangxiu/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-economy-self-host",
+      "title": "自托管服务全家桶：从原文方案到可复制实操手册",
+      "source": "docs/source-tracks/life/L3-economy/self-host/index.md",
+      "permalink": "/2026/10/23/source-tracks/life/L3-economy/self-host/",
+      "order": 30,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-economy-economic-downturn-strategy",
+      "title": "大环境之下：一个数据库内核开发工程师的思考、建议与自处",
+      "source": "docs/source-tracks/life/L3-economy/economic-downturn-strategy/index.md",
+      "permalink": "/2026/10/28/source-tracks/life/L3-economy/economic-downturn-strategy/",
+      "order": 40,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-economy-economic-downturn-deep-dive",
+      "title": "经济下行周期下的数据库内核工程师：深度版 —— 十四项关键读数、八条建议与指标看板",
+      "source": "docs/source-tracks/life/L3-economy/economic-downturn-deep-dive/index.md",
+      "permalink": "/2026/10/28/source-tracks/life/L3-economy/economic-downturn-deep-dive/",
+      "order": 50,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-economy-media-account",
+      "title": "数据库技术自媒体运营手册：把 100 篇源码文档变成 5 个平台的持续内容",
+      "source": "docs/source-tracks/life/L3-economy/media-account/index.md",
+      "permalink": "/2026/11/09/source-tracks/life/L3-economy/media-account/",
+      "order": 60,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

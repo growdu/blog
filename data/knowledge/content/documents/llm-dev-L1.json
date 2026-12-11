@@ -1,0 +1,87 @@
+{
+  "series_id": "L1",
+  "collection_id": "llm-dev",
+  "items": [
+    {
+      "id": "L1-dev-environment-local-dev-setup",
+      "title": "开发环境搭建：从零到跑通第一次模型调用",
+      "source": "docs/source-tracks/llm-dev/L1-dev-environment/local-dev-setup/index.md",
+      "permalink": "/2026/12/01/source-tracks/llm-dev/L1-dev-environment/local-dev-setup/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L1-dev-environment-local-inference-and-self-hosting",
+      "title": "本地推理与自托管：选型、部署与硬件账",
+      "source": "docs/source-tracks/llm-dev/L1-dev-environment/local-inference-and-self-hosting/index.md",
+      "permalink": "/2026/12/01/source-tracks/llm-dev/L1-dev-environment/local-inference-and-self-hosting/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L1-dev-environment-gpu-stack-deployment",
+      "title": "本地 GPU 栈落地：驱动、CUDA、vLLM 容器与工具链",
+      "source": "docs/source-tracks/llm-dev/L1-dev-environment/gpu-stack-deployment/index.md",
+      "permalink": "/2026/12/02/source-tracks/llm-dev/L1-dev-environment/gpu-stack-deployment/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L1-dev-environment-hardware-baseline",
+      "title": "本地部署的硬件基线：显存、内存与系统门槛",
+      "source": "docs/source-tracks/llm-dev/L1-dev-environment/hardware-baseline/index.md",
+      "permalink": "/2026/12/02/source-tracks/llm-dev/L1-dev-environment/hardware-baseline/",
+      "order": 30,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L1-dev-environment-os-selection-and-migration",
+      "title": "操作系统选型：从 Windows 20H2 到 Linux 的迁移决策",
+      "source": "docs/source-tracks/llm-dev/L1-dev-environment/os-selection-and-migration/index.md",
+      "permalink": "/2026/12/02/source-tracks/llm-dev/L1-dev-environment/os-selection-and-migration/",
+      "order": 40,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L1-dev-environment-storage-and-disk-layout",
+      "title": "本地存储的部署清单：从采购到装后验证",
+      "source": "docs/source-tracks/llm-dev/L1-dev-environment/storage-and-disk-layout/index.md",
+      "permalink": "/2026/12/02/source-tracks/llm-dev/L1-dev-environment/storage-and-disk-layout/",
+      "order": 50,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L1-dev-environment-dev-toolchain-map",
+      "title": "大模型开发的工具地图：哪些要读源码，哪些只要会用",
+      "source": "docs/source-tracks/llm-dev/L1-dev-environment/dev-toolchain-map/index.md",
+      "permalink": "/2026/12/03/source-tracks/llm-dev/L1-dev-environment/dev-toolchain-map/",
+      "order": 60,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L1-dev-environment-nvcc-and-cuda-compilation",
+      "title": "nvcc 是什么：CUDA 从 .cu 到 SASS 的编译流水线",
+      "source": "docs/source-tracks/llm-dev/L1-dev-environment/nvcc-and-cuda-compilation/index.md",
+      "permalink": "/2026/12/05/source-tracks/llm-dev/L1-dev-environment/nvcc-and-cuda-compilation/",
+      "order": 70,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L1-dev-environment-ubuntu26_nvidia12gb_vllm_opencode_deployment_guide",
+      "title": "Ubuntu 26.04 + NVIDIA 12GB：个人 AI Coding 环境部署手册",
+      "source": "docs/source-tracks/llm-dev/L1-dev-environment/ubuntu26_nvidia12gb_vllm_opencode_deployment_guide.md",
+      "permalink": "/2026/12/09/source-tracks/llm-dev/L1-dev-environment/ubuntu26_nvidia12gb_vllm_opencode_deployment_guide/",
+      "order": 80,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

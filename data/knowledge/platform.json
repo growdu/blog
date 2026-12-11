@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0",
+  "platform": {
+    "title": "growdu 专业技术学习地图",
+    "default_language": "zh-CN",
+    "default_timezone": "Asia/Shanghai"
+  },
+  "routes": {
+    "collection_index": "/learning/",
+    "collection": "/learning/{collection_id}/",
+    "series": "/learning/{collection_id}/{series_id}/",
+    "document_permalink_source": "front_matter",
+    "compat_note": "Phase 1/2 期间合集页沿用现有 /learning/<id>/ 地址（设计 §3.1：不破坏已收录 URL）；series 路由是 Phase 2 的目标态，当前系列以锚点段落存在于合集页内"
+  },
+  "enums": {
+    "content_status": ["draft", "active", "maintained", "archived"],
+    "document_role": ["core", "optional", "reference"],
+    "document_type": ["guide", "tutorial", "source-reading", "lab", "reference", "case-study"],
+    "series_phase_kind": ["foundation", "usage", "mechanism", "engineering", "extension"]
+  },
+  "presentation": {
+    "home_collection_display": "all-current",
+    "home_featured_collection_limit": 13,
+    "show_archived_in_default_listing": false,
+    "show_document_word_count": true,
+    "show_estimated_minutes": true,
+    "show_breadcrumbs": true,
+    "collection_series_order_source": "collection.series_order",
+    "series_document_order_source": "document.order"
+  },
+  "validation": {
+    "require_one_primary_series_per_document": true,
+    "require_document_permalink": true,
+    "require_stage_order": true,
+    "allow_cross_collection_references": true,
+    "fail_on_unknown_parent_id": true
+  }
+}

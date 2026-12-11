@@ -1,0 +1,42 @@
+{
+  "series_id": "L5",
+  "collection_id": "llm-dev",
+  "items": [
+    {
+      "id": "L5-agent-serving-agent-and-inference-serving",
+      "title": "Agent、工具调用与推理服务：把能跑的东西变成能上线的服务",
+      "source": "docs/source-tracks/llm-dev/L5-agent-serving/agent-and-inference-serving/index.md",
+      "permalink": "/2026/12/01/source-tracks/llm-dev/L5-agent-serving/agent-and-inference-serving/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L5-agent-serving-agent-observability-and-guardrails",
+      "title": "Agent 的可观测与护栏：多步任务怎么不跑飞",
+      "source": "docs/source-tracks/llm-dev/L5-agent-serving/agent-observability-and-guardrails/index.md",
+      "permalink": "/2026/12/01/source-tracks/llm-dev/L5-agent-serving/agent-observability-and-guardrails/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L5-agent-serving-multi-agent-collaboration",
+      "title": "多智能体协作：supervisor、专家并行与 handoff",
+      "source": "docs/source-tracks/llm-dev/L5-agent-serving/multi-agent-collaboration/index.md",
+      "permalink": "/2026/12/01/source-tracks/llm-dev/L5-agent-serving/multi-agent-collaboration/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L5-agent-serving-mcp-protocol-and-extensions",
+      "title": "MCP 的扩展体系：规范本体、Skills、Tasks 与 File Uploads",
+      "source": "docs/source-tracks/llm-dev/L5-agent-serving/mcp-protocol-and-extensions/index.md",
+      "permalink": "/2026/12/03/source-tracks/llm-dev/L5-agent-serving/mcp-protocol-and-extensions/",
+      "order": 30,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

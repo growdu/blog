@@ -1,0 +1,42 @@
+{
+  "series_id": "L08",
+  "collection_id": "linux-kernel",
+  "items": [
+    {
+      "id": "L8-interrupts-signals-events-learning-path-13-中断与异常处理-设备怎么把内核喊醒",
+      "title": "13 中断与异常处理：设备怎么把内核喊醒",
+      "source": "docs/source-tracks/linux-kernel/L8-interrupts-signals-events/learning-path/13-中断与异常处理-设备怎么把内核喊醒.md",
+      "permalink": "/2026/12/07/source-tracks/linux-kernel/L8-interrupts-signals-events/learning-path/13-%E4%B8%AD%E6%96%AD%E4%B8%8E%E5%BC%82%E5%B8%B8%E5%A4%84%E7%90%86-%E8%AE%BE%E5%A4%87%E6%80%8E%E4%B9%88%E6%8A%8A%E5%86%85%E6%A0%B8%E5%96%8A%E9%86%92/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L8-interrupts-signals-events-learning-path-14-信号-进程之间怎么打信号",
+      "title": "14 信号：进程之间怎么打信号",
+      "source": "docs/source-tracks/linux-kernel/L8-interrupts-signals-events/learning-path/14-信号-进程之间怎么打信号.md",
+      "permalink": "/2026/12/07/source-tracks/linux-kernel/L8-interrupts-signals-events/learning-path/14-%E4%BF%A1%E5%8F%B7-%E8%BF%9B%E7%A8%8B%E4%B9%8B%E9%97%B4%E6%80%8E%E4%B9%88%E6%89%93%E4%BF%A1%E5%8F%B7/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L8-interrupts-signals-events-learning-path-15-时钟与定时器-内核怎么知道现在几点",
+      "title": "15 时钟与定时器：内核怎么知道现在几点",
+      "source": "docs/source-tracks/linux-kernel/L8-interrupts-signals-events/learning-path/15-时钟与定时器-内核怎么知道现在几点.md",
+      "permalink": "/2026/12/07/source-tracks/linux-kernel/L8-interrupts-signals-events/learning-path/15-%E6%97%B6%E9%92%9F%E4%B8%8E%E5%AE%9A%E6%97%B6%E5%99%A8-%E5%86%85%E6%A0%B8%E6%80%8E%E4%B9%88%E7%9F%A5%E9%81%93%E7%8E%B0%E5%9C%A8%E5%87%A0%E7%82%B9/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L8-interrupts-signals-events-learning-path-16-事件机制-epoll与eventfd-signalfd-timerfd",
+      "title": "16 事件机制：epoll 与 eventfd、signalfd、timerfd",
+      "source": "docs/source-tracks/linux-kernel/L8-interrupts-signals-events/learning-path/16-事件机制-epoll与eventfd-signalfd-timerfd.md",
+      "permalink": "/2026/12/07/source-tracks/linux-kernel/L8-interrupts-signals-events/learning-path/16-%E4%BA%8B%E4%BB%B6%E6%9C%BA%E5%88%B6-epoll%E4%B8%8Eeventfd-signalfd-timerfd/",
+      "order": 30,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

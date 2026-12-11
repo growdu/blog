@@ -1,0 +1,9 @@
+{
+  "id": "L7",
+  "collection_id": "redis",
+  "title": "集群与高可用",
+  "summary": "怎么分片、怎么发现故障、怎么切主：Cluster 的槽位与 MOVED/ASK 重定向、PFAIL 与 FAIL 两级故障判定、这棵树新引入的 shard 与原子槽位迁移；Sentinel 的 S_DOWN/O_DOWN 状态机与选主打分。",
+  "learning_goal": "怎么分片、怎么发现故障、怎么切主：Cluster 的槽位与 MOVED/ASK 重定向、PFAIL 与 FAIL 两级故障判定、这棵树新引入的 shard 与原子槽位迁移；Sentinel 的 S_DOWN/O_DOWN 状态机与选主打分。",
+  "order": 60,
+  "status": "active"
+}

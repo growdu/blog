@@ -1,0 +1,9 @@
+{
+  "id": "L03",
+  "collection_id": "postgresql",
+  "title": "存储引擎与共享内存",
+  "summary": "能说清一个页从磁盘到 buffer 再到 backend 的全过程，以及页与文件的关系。",
+  "learning_goal": "能说清一个页从磁盘到 buffer 再到 backend 的全过程，以及页与文件的关系。",
+  "order": 20,
+  "status": "active"
+}

@@ -1,0 +1,15 @@
+{
+  "series_id": "L0",
+  "collection_id": "llm-dev",
+  "items": [
+    {
+      "id": "L0-job-map-job-map-and-skill-matrix",
+      "title": "大模型与 AI 岗位地图：招聘要求反推的能力矩阵与自测",
+      "source": "docs/source-tracks/llm-dev/L0-job-map/job-map-and-skill-matrix/index.md",
+      "permalink": "/2026/12/06/source-tracks/llm-dev/L0-job-map/job-map-and-skill-matrix/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

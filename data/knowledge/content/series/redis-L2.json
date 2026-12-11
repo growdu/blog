@@ -1,0 +1,9 @@
+{
+  "id": "L2",
+  "collection_id": "redis",
+  "title": "内存与字符串底座",
+  "summary": "Redis 的省内存全靠自己记账、自己管字符串：zmalloc 怎么在没有 malloc_usable_size 时记住每块内存多大、used_memory 怎么用 per-thread slot 无锁记账、OOM 来了谁接管；sds 的五种头怎么选类型、一次扩容是 realloc 还是 memcpy。",
+  "learning_goal": "Redis 的省内存全靠自己记账、自己管字符串：zmalloc 怎么在没有 malloc_usable_size 时记住每块内存多大、used_memory 怎么用 per-thread slot 无锁记账、OOM 来了谁接管；sds 的五种头怎么选类型、一次扩容是 realloc 还是 memcpy。",
+  "order": 10,
+  "status": "active"
+}

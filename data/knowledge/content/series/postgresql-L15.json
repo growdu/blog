@@ -1,0 +1,9 @@
+{
+  "id": "L15",
+  "collection_id": "postgresql",
+  "title": "订阅端 apply 与 DDL 同步",
+  "summary": "能说清订阅端怎么 apply 一条变更、冲突怎么检测、DDL 怎么同步。",
+  "learning_goal": "能说清订阅端怎么 apply 一条变更、冲突怎么检测、DDL 怎么同步。",
+  "order": 140,
+  "status": "active"
+}

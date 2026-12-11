@@ -1,0 +1,24 @@
+{
+  "series_id": "L4",
+  "collection_id": "ceph",
+  "items": [
+    {
+      "id": "L4-applications-learning-path-11-CephFS与RGW",
+      "title": "11 CephFS 与 RGW：RADOS 之上加了什么",
+      "source": "docs/source-tracks/ceph/L4-applications/learning-path/11-CephFS与RGW.md",
+      "permalink": "/2026/12/01/source-tracks/ceph/L4-applications/learning-path/11-CephFS%E4%B8%8ERGW/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-applications-learning-path-12-objclass与新架构",
+      "title": "12 objclass / cls 与新架构",
+      "source": "docs/source-tracks/ceph/L4-applications/learning-path/12-objclass与新架构.md",
+      "permalink": "/2026/12/01/source-tracks/ceph/L4-applications/learning-path/12-objclass%E4%B8%8E%E6%96%B0%E6%9E%B6%E6%9E%84/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

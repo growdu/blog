@@ -1,0 +1,24 @@
+{
+  "series_id": "L4",
+  "collection_id": "vllm",
+  "items": [
+    {
+      "id": "L4-model-execution-learning-path-07-模型加载与权重",
+      "title": "07 模型加载与权重",
+      "source": "docs/source-tracks/vllm/L4-model-execution/learning-path/07-模型加载与权重.md",
+      "permalink": "/2026/12/08/source-tracks/vllm/L4-model-execution/learning-path/07-%E6%A8%A1%E5%9E%8B%E5%8A%A0%E8%BD%BD%E4%B8%8E%E6%9D%83%E9%87%8D/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-model-execution-learning-path-08-attention后端与算子",
+      "title": "08 Attention 后端与 CUDA 算子",
+      "source": "docs/source-tracks/vllm/L4-model-execution/learning-path/08-attention后端与算子.md",
+      "permalink": "/2026/12/08/source-tracks/vllm/L4-model-execution/learning-path/08-attention%E5%90%8E%E7%AB%AF%E4%B8%8E%E7%AE%97%E5%AD%90/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

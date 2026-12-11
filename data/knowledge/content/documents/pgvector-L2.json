@@ -1,0 +1,24 @@
+{
+  "series_id": "L2",
+  "collection_id": "pgvector",
+  "items": [
+    {
+      "id": "L2-index-framework-index-access-methods",
+      "title": "索引访问方法：hnswhandler 与 ivfflathandler 怎么把 ANN 索引接进 PostgreSQL",
+      "source": "docs/source-tracks/pgvector/L2-index-framework/index-access-methods/index.md",
+      "permalink": "/2026/12/04/source-tracks/pgvector/L2-index-framework/index-access-methods/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-index-framework-type-adaptation-tables",
+      "title": "类型适配表：HnswTypeInfo 与 IvfflatTypeInfo 怎么把四种类型接进索引",
+      "source": "docs/source-tracks/pgvector/L2-index-framework/type-adaptation-tables/index.md",
+      "permalink": "/2026/12/04/source-tracks/pgvector/L2-index-framework/type-adaptation-tables/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

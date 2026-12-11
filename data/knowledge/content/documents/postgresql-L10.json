@@ -1,0 +1,42 @@
+{
+  "series_id": "L10",
+  "collection_id": "postgresql",
+  "items": [
+    {
+      "id": "L10-executor-learning-path-03-query-pipeline",
+      "title": "03 查询执行全景",
+      "source": "docs/source-tracks/postgresql/L10-executor/learning-path/03-query-pipeline.md",
+      "permalink": "/2026/08/18/source-tracks/postgresql/L10-executor/learning-path/03-query-pipeline/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L10-executor-postgresql-parallel-worker",
+      "title": "PostgreSQL 18 并行 Worker 机制全解：从 `ParallelContext` 到 `ParallelQueryMain` 的全链路",
+      "source": "docs/source-tracks/postgresql/L10-executor/postgresql-parallel-worker/index.md",
+      "permalink": "/2026/09/04/source-tracks/postgresql/L10-executor/postgresql-parallel-worker/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L10-executor-postgresql-rangevar-and-data-structures",
+      "title": "PostgreSQL 18 内核数据结构全景：RangeVar 与 20+ 个核心数据结构源码级拆解",
+      "source": "docs/source-tracks/postgresql/L10-executor/postgresql-rangevar-and-data-structures/index.md",
+      "permalink": "/2026/10/13/source-tracks/postgresql/L10-executor/postgresql-rangevar-and-data-structures/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L10-executor-postgresql-stream-execution-logic",
+      "title": "PostgreSQL 逻辑复制 Stream 执行逻辑源码级拆解：从 reorderbuffer 触发到订阅端落盘回放",
+      "source": "docs/source-tracks/postgresql/L10-executor/postgresql-stream-execution-logic/index.md",
+      "permalink": "/2026/10/27/source-tracks/postgresql/L10-executor/postgresql-stream-execution-logic/",
+      "order": 30,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "id": "distributed",
+  "title": "分布式与集群",
+  "subtitle": "",
+  "summary": "一致性协议、高可用选型，以及那些真在机房里的故障现场",
+  "scope": {
+    "includes": [],
+    "excludes": []
+  },
+  "audience": [
+    "做数据库/中间件高可用，或者想搞懂 Raft、DCF 这类协议的人。"
+  ],
+  "prerequisites": [],
+  "outcomes": [
+    "走完这条线，你能说清一套分布式方案在网络分区下会怎么退化，能自己判断什么时候该上 Paxos/Raft，什么时候同步复制就够。"
+  ],
+  "status": "archived",
+  "series_order": [
+    "L1",
+    "L2",
+    "L3",
+    "L4"
+  ],
+  "recommended_start_series": "L1",
+  "related_collections": [],
+  "updated_at": "2026-12-11",
+  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。"
+}

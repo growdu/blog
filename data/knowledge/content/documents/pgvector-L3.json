@@ -1,0 +1,24 @@
+{
+  "series_id": "L3",
+  "collection_id": "pgvector",
+  "items": [
+    {
+      "id": "L3-hnsw-graph-structure-and-insert",
+      "title": "HNSW 的图结构与插入：一个元素怎么变成图上的一个点",
+      "source": "docs/source-tracks/pgvector/L3-hnsw/graph-structure-and-insert/index.md",
+      "permalink": "/2026/12/04/source-tracks/pgvector/L3-hnsw/graph-structure-and-insert/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-hnsw-search-and-maintenance",
+      "title": "搜索、迭代扫描与 vacuum：一次 ORDER BY 查询怎么走完这张图",
+      "source": "docs/source-tracks/pgvector/L3-hnsw/search-and-maintenance/index.md",
+      "permalink": "/2026/12/04/source-tracks/pgvector/L3-hnsw/search-and-maintenance/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

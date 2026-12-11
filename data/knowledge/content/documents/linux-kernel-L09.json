@@ -1,0 +1,24 @@
+{
+  "series_id": "L09",
+  "collection_id": "linux-kernel",
+  "items": [
+    {
+      "id": "L9-containers-learning-path-17-namespace-容器怎么给自己一套视图",
+      "title": "17 namespace：容器怎么给自己一套视图",
+      "source": "docs/source-tracks/linux-kernel/L9-containers/learning-path/17-namespace-容器怎么给自己一套视图.md",
+      "permalink": "/2026/12/07/source-tracks/linux-kernel/L9-containers/learning-path/17-namespace-%E5%AE%B9%E5%99%A8%E6%80%8E%E4%B9%88%E7%BB%99%E8%87%AA%E5%B7%B1%E4%B8%80%E5%A5%97%E8%A7%86%E5%9B%BE/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L9-containers-learning-path-18-cgroup-容器怎么给自己一套配额",
+      "title": "18 cgroup：容器怎么给自己一套配额",
+      "source": "docs/source-tracks/linux-kernel/L9-containers/learning-path/18-cgroup-容器怎么给自己一套配额.md",
+      "permalink": "/2026/12/07/source-tracks/linux-kernel/L9-containers/learning-path/18-cgroup-%E5%AE%B9%E5%99%A8%E6%80%8E%E4%B9%88%E7%BB%99%E8%87%AA%E5%B7%B1%E4%B8%80%E5%A5%97%E9%85%8D%E9%A2%9D/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

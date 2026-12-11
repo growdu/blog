@@ -1,0 +1,9 @@
+{
+  "id": "L2",
+  "collection_id": "gpu-systems",
+  "title": "写你的第一个 CUDA kernel",
+  "summary": "动手写：搭一个能编译能跑的最小项目，写出合并访存的向量加、warp shuffle 与共享内存两级归约，并第一次用 nsys / ncu 量时间。",
+  "learning_goal": "动手写：搭一个能编译能跑的最小项目，写出合并访存的向量加、warp shuffle 与共享内存两级归约，并第一次用 nsys / ncu 量时间。",
+  "order": 10,
+  "status": "active"
+}

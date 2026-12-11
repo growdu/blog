@@ -1,0 +1,267 @@
+{
+  "series_id": "L2",
+  "collection_id": "engineering",
+  "items": [
+    {
+      "id": "L2-tooling-c-work-readme",
+      "title": "preview",
+      "source": "docs/source-tracks/engineering/L2-tooling/c-work/readme.md",
+      "permalink": "/2018/10/02/source-tracks/engineering/L2-tooling/c-work/readme/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-tooling-c-work-ticket-readme",
+      "title": "readme",
+      "source": "docs/source-tracks/engineering/L2-tooling/c-work/ticket/readme.md",
+      "permalink": "/2018/10/02/source-tracks/engineering/L2-tooling/c-work/ticket/readme/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-tooling-java-work-readme",
+      "title": "preview",
+      "source": "docs/source-tracks/engineering/L2-tooling/java-work/readme.md",
+      "permalink": "/2018/10/02/source-tracks/engineering/L2-tooling/java-work/readme/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-tooling-shell-work-readme",
+      "title": "preview",
+      "source": "docs/source-tracks/engineering/L2-tooling/shell-work/readme.md",
+      "permalink": "/2018/10/02/source-tracks/engineering/L2-tooling/shell-work/readme/",
+      "order": 30,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-tooling-c-sharp-work-readme",
+      "title": "preview",
+      "source": "docs/source-tracks/engineering/L2-tooling/c-sharp-work/readme.md",
+      "permalink": "/2018/10/02/source-tracks/engineering/L2-tooling/c-sharp-work/readme/",
+      "order": 40,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-tooling-c-work-simple-editor-preview",
+      "title": "功能",
+      "source": "docs/source-tracks/engineering/L2-tooling/c-work/simple-editor/preview.md",
+      "permalink": "/2018/10/02/source-tracks/engineering/L2-tooling/c-work/simple-editor/preview/",
+      "order": 50,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-tooling-shell-work-vim-readme",
+      "title": "readme",
+      "source": "docs/source-tracks/engineering/L2-tooling/shell-work/vim/readme.md",
+      "permalink": "/2018/10/21/source-tracks/engineering/L2-tooling/shell-work/vim/readme/",
+      "order": 60,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-tooling-JavaScript-work-readme",
+      "title": "JavaScript",
+      "source": "docs/source-tracks/engineering/L2-tooling/JavaScript-work/readme.md",
+      "permalink": "/2018/11/01/source-tracks/engineering/L2-tooling/JavaScript-work/readme/",
+      "order": 70,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-tooling-assemble-work-readme",
+      "title": "This is about assemble.",
+      "source": "docs/source-tracks/engineering/L2-tooling/assemble-work/readme.md",
+      "permalink": "/2018/11/01/source-tracks/engineering/L2-tooling/assemble-work/readme/",
+      "order": 80,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-tooling-gui-work-readme",
+      "title": "readme",
+      "source": "docs/source-tracks/engineering/L2-tooling/gui-work/readme.md",
+      "permalink": "/2018/11/01/source-tracks/engineering/L2-tooling/gui-work/readme/",
+      "order": 90,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-tooling-html-work-readme",
+      "title": "html",
+      "source": "docs/source-tracks/engineering/L2-tooling/html-work/readme.md",
+      "permalink": "/2018/11/01/source-tracks/engineering/L2-tooling/html-work/readme/",
+      "order": 100,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-tooling-nc",
+      "title": "netcat(nc)",
+      "source": "docs/source-tracks/engineering/L2-tooling/nc.md",
+      "permalink": "/2019/01/06/source-tracks/engineering/L2-tooling/nc/",
+      "order": 110,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-tooling-shell常用脚本",
+      "title": "shell常用脚本",
+      "source": "docs/source-tracks/engineering/L2-tooling/shell常用脚本.md",
+      "permalink": "/2022/11/04/source-tracks/engineering/L2-tooling/shell%E5%B8%B8%E7%94%A8%E8%84%9A%E6%9C%AC/",
+      "order": 120,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-tooling-cunit单元测试使用",
+      "title": "cunit单元测试使用",
+      "source": "docs/source-tracks/engineering/L2-tooling/cunit单元测试使用.md",
+      "permalink": "/2023/02/10/source-tracks/engineering/L2-tooling/cunit%E5%8D%95%E5%85%83%E6%B5%8B%E8%AF%95%E4%BD%BF%E7%94%A8/",
+      "order": 130,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-tooling-doxygen使用指南",
+      "title": "不得不会的代码注释工具——doxygen",
+      "source": "docs/source-tracks/engineering/L2-tooling/doxygen使用指南.md",
+      "permalink": "/2023/02/10/source-tracks/engineering/L2-tooling/doxygen%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97/",
+      "order": 140,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-tooling-不得不会的代码注释工具——doxygen",
+      "title": "不得不会的代码注释工具——doxygen",
+      "source": "docs/source-tracks/engineering/L2-tooling/不得不会的代码注释工具——doxygen.md",
+      "permalink": "/2023/02/10/source-tracks/engineering/L2-tooling/%E4%B8%8D%E5%BE%97%E4%B8%8D%E4%BC%9A%E7%9A%84%E4%BB%A3%E7%A0%81%E6%B3%A8%E9%87%8A%E5%B7%A5%E5%85%B7%E2%80%94%E2%80%94doxygen/",
+      "order": 150,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-tooling-你一定要知道的黑客小技巧",
+      "title": "你一定要知道的黑客小技巧",
+      "source": "docs/source-tracks/engineering/L2-tooling/你一定要知道的黑客小技巧.md",
+      "permalink": "/2023/02/10/source-tracks/engineering/L2-tooling/%E4%BD%A0%E4%B8%80%E5%AE%9A%E8%A6%81%E7%9F%A5%E9%81%93%E7%9A%84%E9%BB%91%E5%AE%A2%E5%B0%8F%E6%8A%80%E5%B7%A7/",
+      "order": 160,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-tooling-Shell脚本的简单排错法及调试程序bashdb",
+      "title": "Shell脚本的简单排错法及调试程序bashdb",
+      "source": "docs/source-tracks/engineering/L2-tooling/Shell脚本的简单排错法及调试程序bashdb.md",
+      "permalink": "/2023/06/08/source-tracks/engineering/L2-tooling/Shell%E8%84%9A%E6%9C%AC%E7%9A%84%E7%AE%80%E5%8D%95%E6%8E%92%E9%94%99%E6%B3%95%E5%8F%8A%E8%B0%83%E8%AF%95%E7%A8%8B%E5%BA%8Fbashdb/",
+      "order": 170,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-tooling-bashdb安装及调试shell脚本",
+      "title": "bashdb 安装调试",
+      "source": "docs/source-tracks/engineering/L2-tooling/bashdb安装及调试shell脚本.md",
+      "permalink": "/2023/06/08/source-tracks/engineering/L2-tooling/bashdb%E5%AE%89%E8%A3%85%E5%8F%8A%E8%B0%83%E8%AF%95shell%E8%84%9A%E6%9C%AC/",
+      "order": 180,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-tooling-如何调试bash脚本",
+      "title": "如何调试Bash脚本",
+      "source": "docs/source-tracks/engineering/L2-tooling/如何调试bash脚本.md",
+      "permalink": "/2023/06/08/source-tracks/engineering/L2-tooling/%E5%A6%82%E4%BD%95%E8%B0%83%E8%AF%95bash%E8%84%9A%E6%9C%AC/",
+      "order": 190,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-tooling-faq汇总",
+      "title": "faq汇总",
+      "source": "docs/source-tracks/engineering/L2-tooling/faq汇总.md",
+      "permalink": "/2023/06/08/source-tracks/engineering/L2-tooling/faq%E6%B1%87%E6%80%BB/",
+      "order": 200,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-tooling-shell脚本进阶",
+      "title": "shell脚本进阶",
+      "source": "docs/source-tracks/engineering/L2-tooling/shell脚本进阶.md",
+      "permalink": "/2023/07/21/source-tracks/engineering/L2-tooling/shell%E8%84%9A%E6%9C%AC%E8%BF%9B%E9%98%B6/",
+      "order": 210,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-tooling-vim + ctags + cscope = 强大的IDE_ctags cscope",
+      "title": "vim + ctags + cscope = 强大的IDE_ctags cscope",
+      "source": "docs/source-tracks/engineering/L2-tooling/vim + ctags + cscope = 强大的IDE_ctags cscope.md",
+      "permalink": "/2023/08/23/source-tracks/engineering/L2-tooling/vim%20%2B%20ctags%20%2B%20cscope%20%3D%20%E5%BC%BA%E5%A4%A7%E7%9A%84IDE_ctags%20cscope/",
+      "order": 220,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-tooling-texlive安装",
+      "title": "texlive安装",
+      "source": "docs/source-tracks/engineering/L2-tooling/texlive安装.md",
+      "permalink": "/2023/10/19/source-tracks/engineering/L2-tooling/texlive%E5%AE%89%E8%A3%85/",
+      "order": 230,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-tooling-pandoc自定义过滤器",
+      "title": "pandoc自定义过滤器",
+      "source": "docs/source-tracks/engineering/L2-tooling/pandoc自定义过滤器/index.md",
+      "permalink": "/2024/09/15/source-tracks/engineering/L2-tooling/pandoc%E8%87%AA%E5%AE%9A%E4%B9%89%E8%BF%87%E6%BB%A4%E5%99%A8/",
+      "order": 240,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-tooling-docusaurus自定义渲染内容",
+      "title": "docusaurus自定义渲染内容",
+      "source": "docs/source-tracks/engineering/L2-tooling/docusaurus自定义渲染内容.md",
+      "permalink": "/2024/09/18/source-tracks/engineering/L2-tooling/docusaurus%E8%87%AA%E5%AE%9A%E4%B9%89%E6%B8%B2%E6%9F%93%E5%86%85%E5%AE%B9/",
+      "order": 250,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-tooling-docusaurus文档编译为pdf",
+      "title": "docusaurus文档编译为pdf",
+      "source": "docs/source-tracks/engineering/L2-tooling/docusaurus文档编译为pdf.md",
+      "permalink": "/2025/05/17/source-tracks/engineering/L2-tooling/docusaurus%E6%96%87%E6%A1%A3%E7%BC%96%E8%AF%91%E4%B8%BApdf/",
+      "order": 260,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-tooling-opc",
+      "title": "opc",
+      "source": "docs/source-tracks/engineering/L2-tooling/opc.md",
+      "permalink": "/2026/07/09/source-tracks/engineering/L2-tooling/opc/",
+      "order": 270,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-tooling-gpu-verification",
+      "title": "显卡功能验证：FurMark 压测与 GPU-Z 传感器检测",
+      "source": "docs/source-tracks/engineering/L2-tooling/gpu-verification/index.md",
+      "permalink": "/2026/12/02/source-tracks/engineering/L2-tooling/gpu-verification/",
+      "order": 280,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "id": "L01",
+  "collection_id": "postgresql",
+  "title": "进程启动与代码布局",
+  "summary": "能在本地编译出带调试符号的 PG，并用 GDB 跟一条 SQL 走完它的入口。",
+  "learning_goal": "能在本地编译出带调试符号的 PG，并用 GDB 跟一条 SQL 走完它的入口。",
+  "order": 0,
+  "status": "active"
+}

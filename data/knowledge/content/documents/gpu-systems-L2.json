@@ -1,0 +1,24 @@
+{
+  "series_id": "L2",
+  "collection_id": "gpu-systems",
+  "items": [
+    {
+      "id": "L2-cuda-kernel-first-cuda-kernel",
+      "title": "写你的第一个 CUDA kernel：从向量加到分块归约",
+      "source": "docs/source-tracks/gpu-systems/L2-cuda-kernel/first-cuda-kernel/index.md",
+      "permalink": "/2026/12/06/source-tracks/gpu-systems/L2-cuda-kernel/first-cuda-kernel/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-cuda-kernel-kernel-correctness-and-debugging",
+      "title": "把一个 kernel 写对：精度、竞态、占用率与调试清单",
+      "source": "docs/source-tracks/gpu-systems/L2-cuda-kernel/kernel-correctness-and-debugging/index.md",
+      "permalink": "/2026/12/07/source-tracks/gpu-systems/L2-cuda-kernel/kernel-correctness-and-debugging/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

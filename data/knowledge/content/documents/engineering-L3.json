@@ -1,0 +1,141 @@
+{
+  "series_id": "L3",
+  "collection_id": "engineering",
+  "items": [
+    {
+      "id": "L3-container-codeserver_docker",
+      "title": "codeserver_docker",
+      "source": "docs/source-tracks/engineering/L3-container/codeserver_docker.md",
+      "permalink": "/2022/05/16/source-tracks/engineering/L3-container/codeserver_docker/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-container-docker_communication_with_host",
+      "title": "docker与宿主机共享内存通信",
+      "source": "docs/source-tracks/engineering/L3-container/docker_communication_with_host.md",
+      "permalink": "/2022/05/23/source-tracks/engineering/L3-container/docker_communication_with_host/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-container-code-server",
+      "title": "code-server安装",
+      "source": "docs/source-tracks/engineering/L3-container/code-server.md",
+      "permalink": "/2022/10/25/source-tracks/engineering/L3-container/code-server/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-container-docker与宿主机共享内存通信",
+      "title": "docker与宿主机共享内存通信",
+      "source": "docs/source-tracks/engineering/L3-container/docker与宿主机共享内存通信/index.md",
+      "permalink": "/2022/11/20/source-tracks/engineering/L3-container/docker%E4%B8%8E%E5%AE%BF%E4%B8%BB%E6%9C%BA%E5%85%B1%E4%BA%AB%E5%86%85%E5%AD%98%E9%80%9A%E4%BF%A1/",
+      "order": 30,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-container-docker基础指北",
+      "title": "docker基础指北",
+      "source": "docs/source-tracks/engineering/L3-container/docker基础指北.md",
+      "permalink": "/2022/11/20/source-tracks/engineering/L3-container/docker%E5%9F%BA%E7%A1%80%E6%8C%87%E5%8C%97/",
+      "order": 40,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-container-docker安装talebook",
+      "title": "docker安装talebook",
+      "source": "docs/source-tracks/engineering/L3-container/docker安装talebook.md",
+      "permalink": "/2023/05/17/source-tracks/engineering/L3-container/docker%E5%AE%89%E8%A3%85talebook/",
+      "order": 50,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-container-kali搭建docker",
+      "title": "[kali](https://so.csdn.net/so/search?q=kali&spm=1001.2101.3001.7020)搭建docker",
+      "source": "docs/source-tracks/engineering/L3-container/kali搭建docker.md",
+      "permalink": "/2023/05/17/source-tracks/engineering/L3-container/kali%E6%90%AD%E5%BB%BAdocker/",
+      "order": 60,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-container-那些你不得不会的提高工作效率的软件神器",
+      "title": "那些你不得不会的提高工作效率的软件神器",
+      "source": "docs/source-tracks/engineering/L3-container/那些你不得不会的提高工作效率的软件神器.md",
+      "permalink": "/2023/05/26/source-tracks/engineering/L3-container/%E9%82%A3%E4%BA%9B%E4%BD%A0%E4%B8%8D%E5%BE%97%E4%B8%8D%E4%BC%9A%E7%9A%84%E6%8F%90%E9%AB%98%E5%B7%A5%E4%BD%9C%E6%95%88%E7%8E%87%E7%9A%84%E8%BD%AF%E4%BB%B6%E7%A5%9E%E5%99%A8/",
+      "order": 70,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-container-Jellyfin+Kodi打造个人媒体中心",
+      "title": "Jellyfin+Kodi打造个人媒体中心",
+      "source": "docs/source-tracks/engineering/L3-container/Jellyfin+Kodi打造个人媒体中心.md",
+      "permalink": "/2023/06/08/source-tracks/engineering/L3-container/Jellyfin%2BKodi%E6%89%93%E9%80%A0%E4%B8%AA%E4%BA%BA%E5%AA%92%E4%BD%93%E4%B8%AD%E5%BF%83/",
+      "order": 80,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-container-docker搭建C语言开发环境",
+      "title": "docker搭建C语言开发环境",
+      "source": "docs/source-tracks/engineering/L3-container/docker搭建C语言开发环境.md",
+      "permalink": "/2023/09/14/source-tracks/engineering/L3-container/docker%E6%90%AD%E5%BB%BAC%E8%AF%AD%E8%A8%80%E5%BC%80%E5%8F%91%E7%8E%AF%E5%A2%83/",
+      "order": 90,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-container-docker搭建个人镜像仓库",
+      "title": "docker搭建个人镜像仓库",
+      "source": "docs/source-tracks/engineering/L3-container/docker搭建个人镜像仓库.md",
+      "permalink": "/2023/10/25/source-tracks/engineering/L3-container/docker%E6%90%AD%E5%BB%BA%E4%B8%AA%E4%BA%BA%E9%95%9C%E5%83%8F%E4%BB%93%E5%BA%93/",
+      "order": 100,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-container-使用github作为docker镜像存储仓库",
+      "title": "使用github作为docker镜像存储仓库",
+      "source": "docs/source-tracks/engineering/L3-container/使用github作为docker镜像存储仓库.md",
+      "permalink": "/2024/01/22/source-tracks/engineering/L3-container/%E4%BD%BF%E7%94%A8github%E4%BD%9C%E4%B8%BAdocker%E9%95%9C%E5%83%8F%E5%AD%98%E5%82%A8%E4%BB%93%E5%BA%93/",
+      "order": 110,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-container-docker容器权限设置--cap-add  --cap-drop  privileged - 进击的davis - 博客园",
+      "title": "docker容器权限设置--cap-add  --cap-drop  privileged - 进击的davis - 博客园",
+      "source": "docs/source-tracks/engineering/L3-container/docker容器权限设置--cap-add  --cap-drop  privileged - 进击的davis - 博客园.md",
+      "permalink": "/2024/02/06/source-tracks/engineering/L3-container/docker%E5%AE%B9%E5%99%A8%E6%9D%83%E9%99%90%E8%AE%BE%E7%BD%AE--cap-add%20%20--cap-drop%20%20privileged%20-%20%E8%BF%9B%E5%87%BB%E7%9A%84davis%20-%20%E5%8D%9A%E5%AE%A2%E5%9B%AD/",
+      "order": 120,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-container-docker设置容器独立ip",
+      "title": "docker设置容器独立ip（linux下虚拟机设置独立ip）",
+      "source": "docs/source-tracks/engineering/L3-container/docker设置容器独立ip.md",
+      "permalink": "/2024/03/15/source-tracks/engineering/L3-container/docker%E8%AE%BE%E7%BD%AE%E5%AE%B9%E5%99%A8%E7%8B%AC%E7%AB%8Bip/",
+      "order": 130,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-container-docker compose管理容器",
+      "title": "docker compose管理容器",
+      "source": "docs/source-tracks/engineering/L3-container/docker compose管理容器.md",
+      "permalink": "/2025/08/03/source-tracks/engineering/L3-container/docker%20compose%E7%AE%A1%E7%90%86%E5%AE%B9%E5%99%A8/",
+      "order": 140,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

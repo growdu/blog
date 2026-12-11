@@ -1,0 +1,9 @@
+{
+  "id": "L2",
+  "collection_id": "pgvector",
+  "title": "索引骨架与类型适配",
+  "summary": "两种索引算法、四种向量类型，靠 HnswTypeInfo 与 IvfflatTypeInfo 两张适配表接起来 —— 再看 hnswhandler 与 ivfflathandler 怎么把索引注册进 PostgreSQL。",
+  "learning_goal": "两种索引算法、四种向量类型，靠 HnswTypeInfo 与 IvfflatTypeInfo 两张适配表接起来 —— 再看 hnswhandler 与 ivfflathandler 怎么把索引注册进 PostgreSQL。",
+  "order": 10,
+  "status": "active"
+}

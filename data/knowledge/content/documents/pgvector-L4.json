@@ -1,0 +1,24 @@
+{
+  "series_id": "L4",
+  "collection_id": "pgvector",
+  "items": [
+    {
+      "id": "L4-ivfflat-kmeans-and-list-layout",
+      "title": "IVFFlat 的构建：采样、k-means 选质心与列表分配",
+      "source": "docs/source-tracks/pgvector/L4-ivfflat/kmeans-and-list-layout/index.md",
+      "permalink": "/2026/12/04/source-tracks/pgvector/L4-ivfflat/kmeans-and-list-layout/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-ivfflat-scan-and-maintenance",
+      "title": "IVFFlat 的扫描与维护：probes、迭代扫描、插入与 vacuum",
+      "source": "docs/source-tracks/pgvector/L4-ivfflat/scan-and-maintenance/index.md",
+      "permalink": "/2026/12/04/source-tracks/pgvector/L4-ivfflat/scan-and-maintenance/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

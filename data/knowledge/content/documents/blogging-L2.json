@@ -1,0 +1,33 @@
+{
+  "series_id": "L2",
+  "collection_id": "blogging",
+  "items": [
+    {
+      "id": "L2-content-架构",
+      "title": "仓库架构",
+      "source": "docs/source-tracks/blogging/L2-content/架构.md",
+      "permalink": "/2026/08/06/source-tracks/blogging/L2-content/%E6%9E%B6%E6%9E%84/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-content-同名文章-html-与-md-版本管理",
+      "title": "同名文章：HTML 与 MD 版本管理",
+      "source": "docs/source-tracks/blogging/L2-content/同名文章-html-与-md-版本管理.md",
+      "permalink": "/2026/08/11/source-tracks/blogging/L2-content/%E5%90%8C%E5%90%8D%E6%96%87%E7%AB%A0-html-%E4%B8%8E-md-%E7%89%88%E6%9C%AC%E7%AE%A1%E7%90%86/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-content-mermaid图渲染问题诊断与修复",
+      "title": "Mermaid 图渲染问题诊断与修复：为什么图那么长、为什么不会自动重排",
+      "source": "docs/source-tracks/blogging/L2-content/mermaid图渲染问题诊断与修复.md",
+      "permalink": "/2026/11/13/source-tracks/blogging/L2-content/mermaid%E5%9B%BE%E6%B8%B2%E6%9F%93%E9%97%AE%E9%A2%98%E8%AF%8A%E6%96%AD%E4%B8%8E%E4%BF%AE%E5%A4%8D/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

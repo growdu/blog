@@ -1,0 +1,30 @@
+{
+  "id": "gpu-systems",
+  "title": "算力与系统 · GPU 编程",
+  "subtitle": "",
+  "summary": "从 CPU 编程转向 GPU 编程：并行思维的三次转向、写第一个 CUDA kernel、性能分析与算子调优、训练并行与显存优化、推理优化与调度、集群通信与算力调度",
+  "scope": {
+    "includes": [],
+    "excludes": []
+  },
+  "audience": [
+    "想把模型跑在 GPU 上、跑快、跑省的人。默认你会写代码，没碰过 GPU。"
+  ],
+  "prerequisites": [],
+  "outcomes": [
+    "走完这条线，你知道 GPU 的执行模型和内存模型是怎么反着来的，能独立写出一个正确且不慢的 CUDA kernel，能用 ncu 说清一个 kernel 慢在哪，能算清训练和推理的显存账并选对并行策略与优化手段，最后能把多卡多机的集群管起来——并且知道每一层优化最终换算成「每美元多少 token」。"
+  ],
+  "status": "active",
+  "series_order": [
+    "L1",
+    "L2",
+    "L3",
+    "L4",
+    "L5",
+    "L6"
+  ],
+  "recommended_start_series": "L1",
+  "related_collections": [],
+  "updated_at": "2026-12-11",
+  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。"
+}

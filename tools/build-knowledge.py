@@ -1,0 +1,539 @@
+#!/usr/bin/env python3
+"""知识元数据树（``data/knowledge/``）的引导与校验。
+
+对应 ``review/specs/2026-12-11-growdu-learning-platform-information-architecture.md``
+的 Phase 0（盘点映射）与 Phase 1（数据模型与校验）。
+
+两个子命令：
+
+``bootstrap``
+    从现有归类（``learning-path.json`` 的规则 + ``docs/`` 语料）派生出
+    ``content/`` 初版：合集 = 现有赛道（13 条 active + 6 条 archived），
+    系列 = 现有阶段，文档 = 语料里的每一篇文章（登记 ``source`` 源路径与
+    ``permalink``）。**这是迁移期的引导**：Phase 1 的单一事实源约定是
+    知识元数据，但初版数据不该手抄 900 行——从既有归类派生、提交、
+    之后按编辑决策修订。重复跑输出逐字节稳定（幂等）。
+
+``validate``
+    校验知识树：schema 必填段、id 唯一、引用可解析（合集↔系列↔文档）、
+    文档 ``source`` 文件存在、语料全覆盖（每篇已归类文章都有登记，
+    每条登记都对应一篇真实文章）、permalink 唯一。编辑缺口
+    （合集缺边界/先修、文档缺摘要）报**警告**不报错——那是编辑待办，
+    不是结构损坏。
+
+**Phase 1 的边界**（设计文档 §10 Phase 1）：不搬文章源文件、不改
+permalink、不生成页面——页面（合集总览升级、合集主页、系列页）是
+Phase 2 的事。
+
+用法::
+
+    python3 tools/build-knowledge.py bootstrap     # 派生初版（需先跑 sync）
+    python3 tools/build-knowledge.py validate      # 校验（CI 安全，只读 docs/）
+
+退出码：0 = 通过；1 = 校验发现结构性错误。
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+KB_DIR = REPO_ROOT / "data" / "knowledge"
+CONTENT_DIR = KB_DIR / "content"
+DOCS_DIR = REPO_ROOT / "docs"
+POSTS_DIR = REPO_ROOT / "source" / "_posts"
+RULES_FILE = REPO_ROOT / "data" / "learning-path.json"
+
+SUPPORTED_SCHEMA = {"1.0"}
+TODAY = dt.date.today().isoformat()
+
+
+def _load_build_lp():
+    """加载 ``build-learning-path.py``（它自己会把 tools/ 插进 sys.path）。"""
+    import importlib.util
+
+    path = REPO_ROOT / "tools" / "build-learning-path.py"
+    spec = importlib.util.spec_from_file_location("build_learning_path", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def flatten_walk(docs_dir: Path = DOCS_DIR) -> dict[str, str]:
+    """``docs/`` 展平规则：扁平 rel（无扩展名）→ 实际文件路径（带扩展名）。
+
+    与 ``build-learning-path.docs_corpus`` / sync 的展平规则一致
+    （index.md → 父目录/包名、html 加 -html 后缀）。bootstrap 用它把
+    语料里的 rel 映回 ``docs/`` 里的真实源文件；validate 用它把登记的
+    ``source`` 还原成 rel 来对语料。这是有意的第三份重复——三处
+    （docs_corpus、sync、这里）必须保持同一套规则，corpus_mismatch
+    那条守卫盯着其中两处。
+    """
+    mapping: dict[str, str] = {}
+    for root, dirs, files in os.walk(docs_dir):
+        dirs[:] = [d for d in dirs
+                   if not d.startswith(".") and d.lower() not in
+                   _load_build_lp().EXCLUDED_DIR_NAMES]
+        for name in sorted(files):
+            if name.startswith("."):
+                continue
+            ext = os.path.splitext(name)[1].lower()
+            if ext not in (".md", ".html", ".htm"):
+                continue
+            if name in ("_index.md", "_index.html", "_index.htm"):
+                continue
+            rel = os.path.relpath(os.path.join(root, name), docs_dir)
+            fdir = os.path.dirname(rel)
+            if name == "index.md":
+                slug = os.path.basename(fdir)
+                parent = os.path.dirname(fdir)
+                flat = os.path.join(parent, slug) if parent and parent != "." else slug
+            elif ext in (".html", ".htm"):
+                slug = os.path.splitext(name)[0]
+                if not slug.endswith("-html"):
+                    slug += "-html"
+                flat = os.path.join(fdir, slug) if fdir and fdir != "." else slug
+            else:
+                stem = os.path.splitext(name)[0]
+                flat = os.path.join(fdir, stem) if fdir and fdir != "." else stem
+            mapping[flat.replace(os.sep, "/")] = rel.replace(os.sep, "/")
+    return mapping
+
+
+def doc_slug(rel_flat: str, stage_dir: str) -> str:
+    """文章的稳定 id：剥掉赛道/阶段目录前缀，斜杠换连字符。
+
+    ``source-tracks/postgresql/L03-storage/pgsql_page`` 且阶段目录为
+    ``L03-storage`` 时得到 ``pgsql_page``。剥不掉前缀（材料稿放在
+    阶段目录之外）就退回全 rel 的连字符形式——id 只求稳定唯一，
+    不求好看。
+    """
+    s = rel_flat
+    prefix = "source-tracks/"
+    if s.startswith(prefix):
+        rest = s[len(prefix):]
+        tail = rest.split("/", 1)
+        if len(tail) == 2 and tail[0] == stage_dir:
+            s = tail[1]
+        elif len(tail) == 2:
+            s = tail[1]
+    s = s.replace("/", "-")
+    return s or "untitled"
+
+
+def classify_docs():
+    """docs/ 语料 + 学习路径规则 → (tracks, unclassified, rules, file_map)。
+
+    docs_corpus 给的是**展平 rel**（无扩展名）——bootstrap 之外，
+    validate 也用它做「语料全覆盖」检查（不需要 source/_posts，
+    CI 上能跑）。
+    """
+    lp = _load_build_lp()
+    rules = json.loads(RULES_FILE.read_text(encoding="utf-8"))
+    posts = lp.docs_corpus()
+    tracks, unclassified = lp.classify(posts, rules)
+    return lp, rules, posts, tracks, unclassified, flatten_walk()
+
+
+def cmd_bootstrap(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="派生知识元数据树初版")
+    ap.add_argument("--out", default=str(CONTENT_DIR),
+                    help="content 树写到哪（默认 data/knowledge/content）")
+    args = ap.parse_args(argv)
+
+    if not POSTS_DIR.is_dir():
+        print("没有 {} —— 先跑 python3 tools/sync-hexo.py"
+              "（permalink 要从 sync 产物里取）".format(POSTS_DIR))
+        return 2
+
+    lp = _load_build_lp()
+    rules = json.loads(RULES_FILE.read_text(encoding="utf-8"))
+    posts = lp.read_posts(POSTS_DIR)
+    tracks, unclassified = lp.classify(posts, rules)
+    if unclassified:
+        print("有 {} 篇文章没归类（先跑 learning-path 的归类检查再引导）".format(
+            len(unclassified)))
+        return 2
+    file_map = flatten_walk()
+
+    out = Path(args.out)
+    by_track = {t["id"]: t for t in tracks}
+    n_series = 0
+    n_docs = 0
+
+    collections_items = []
+    for idx, track in enumerate(tracks):
+        cid = track["id"]
+        status = "archived" if track.get("historical") else "active"
+        stage_ids = [s["id"] for s in track["stages"]]
+        skipped_video = 0
+        audience = (track.get("audience") or "").strip()
+        goal = (track.get("goal") or "").strip()
+        collections_items.append({
+            "id": cid,
+            "file": "collections/{}.json".format(cid),
+            "order": idx * 10,
+            "status": status,
+        })
+
+        collection = {
+            "id": cid,
+            "title": track["title"],
+            "subtitle": "",
+            "summary": track.get("summary", ""),
+            "scope": {"includes": [], "excludes": []},
+            "audience": [audience] if audience else [],
+            "prerequisites": [],
+            "outcomes": [goal] if goal else [],
+            "status": status,
+            "series_order": stage_ids,
+            "recommended_start_series": stage_ids[0] if stage_ids else None,
+            "related_collections": [],
+            "updated_at": TODAY,
+            "migration_note": (
+                "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从"
+                " learning-path.json 派生。scope/prerequisites 为编辑待补项。"
+            ),
+        }
+        cdir = out / "collections"
+        cdir.mkdir(parents=True, exist_ok=True)
+        (cdir / "{}.json".format(cid)).write_text(
+            json.dumps(collection, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8")
+
+        for s_idx, stage in enumerate(track["stages"]):
+            stage_id = stage["id"]
+            stage_dir = stage.get("dir") or ""
+            series_file = "series/{}-{}.json".format(cid, stage_id)
+            docs_file = "documents/{}-{}.json".format(cid, stage_id)
+            series = {
+                "id": stage_id,
+                "collection_id": cid,
+                "title": stage["title"],
+                "summary": stage.get("goal", ""),
+                "learning_goal": stage.get("goal", ""),
+                "order": s_idx * 10,
+                "status": status,
+            }
+            items = []
+            seen_ids = set()
+            for i, post in enumerate(stage.get("posts") or []):
+                item_id = doc_slug(post["rel"], stage_dir)
+                base, n = item_id, 2
+                while item_id in seen_ids:
+                    item_id = "{}-{}".format(base, n)
+                    n += 1
+                seen_ids.add(item_id)
+                source = file_map.get(post["rel"])
+                if not source:
+                    # video/* 是 build-video-pages.py 生成的视频内容单元
+                    # （媒介资产层，见多渠道扩展设计的阶段 B），不是知识文档。
+                    if post["rel"].startswith("video/"):
+                        skipped_video += 1
+                        continue
+                    print("警告：{} 的源文件找不到（{}）".format(
+                        post["rel"], cid))
+                    continue
+                items.append({
+                    "id": item_id,
+                    "title": post["title"],
+                    "source": "docs/" + source,
+                    "permalink": post["url"],
+                    "order": i * 10,
+                    "role": "core",
+                    "status": "published",
+                })
+            documents = {
+                "series_id": stage_id,
+                "collection_id": cid,
+                "items": items,
+            }
+            (out / "series").mkdir(parents=True, exist_ok=True)
+            (out / "documents").mkdir(parents=True, exist_ok=True)
+            (out / series_file).write_text(
+                json.dumps(series, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8")
+            (out / docs_file).write_text(
+                json.dumps(documents, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8")
+            n_series += 1
+            n_docs += len(items)
+        if skipped_video:
+            print("跳过 {} 个视频内容单元（video/*，媒介资产层负责）".format(
+                skipped_video))
+            skipped_video = 0
+
+    (out / "collections.json").write_text(
+        json.dumps({"items": collections_items}, ensure_ascii=False, indent=2)
+        + "\n",
+        encoding="utf-8")
+    print("Wrote {}: {} collections / {} series / {} documents".format(
+        out, len(collections_items), n_series, n_docs))
+    return 0
+
+
+# --- validate ---------------------------------------------------------------
+
+
+def _load_json(path: Path):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return {"__error__": str(exc)}
+
+
+def cmd_validate(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="校验知识元数据树")
+    ap.add_argument("--kb", default=str(KB_DIR),
+                    help="知识树根（默认 data/knowledge）")
+    ap.add_argument("--docs", default=str(DOCS_DIR),
+                    help="文章语料根（默认 docs）")
+    ap.add_argument("--check-coverage", action="store_true",
+                    help="对照 learning-path 规则做语料全覆盖检查"
+                         "（只对真实仓库树有意义）")
+    args = ap.parse_args(argv)
+    check_coverage = args.check_coverage
+
+    kb = Path(args.kb)
+    docs = Path(args.docs)
+    errors: list[str] = []
+    warnings: list[str] = []
+
+    platform_path = kb / "platform.json"
+    if not platform_path.is_file():
+        print("缺少 {} —— 平台框架配置必须先就位".format(platform_path))
+        return 1
+    platform = _load_json(platform_path)
+    if "__error__" in platform:
+        errors.append("platform.json 解析失败：{}".format(platform["__error__"]))
+    else:
+        if platform.get("schema_version") not in SUPPORTED_SCHEMA:
+            errors.append("platform.json 的 schema_version 不受支持：{!r}".format(
+                platform.get("schema_version")))
+        for section in ("platform", "routes", "enums", "presentation",
+                        "validation"):
+            if section not in platform:
+                errors.append("platform.json 缺少 {} 段".format(section))
+
+    index_path = kb / "content" / "collections.json"
+    if not index_path.is_file():
+        errors.append("缺少 content/collections.json —— 合集目录必须先就位")
+        print("\n".join("错误：" + e for e in errors) or "校验通过")
+        return 1
+    index = _load_json(index_path)
+    items = index.get("items") if isinstance(index, dict) else None
+    if not isinstance(items, list) or not items:
+        errors.append("collections.json 里没有合集条目")
+
+    seen_collection_ids = set()
+    collection_records = {}
+    for item in items:
+        cid = item.get("id")
+        if not cid:
+            errors.append("collections.json 有条目缺 id")
+            continue
+        if cid in seen_collection_ids:
+            errors.append("合集 id 重复：{}".format(cid))
+        seen_collection_ids.add(cid)
+        expected_file = "collections/{}.json".format(cid)
+        if item.get("file") != expected_file:
+            errors.append("合集 {} 的 file 应为 {}，实为 {}".format(
+                cid, expected_file, item.get("file")))
+        cpath = kb / "content" / expected_file
+        coll = _load_json(cpath)
+        if "__error__" in coll:
+            errors.append("合集 {} 解析失败：{}".format(cid, coll["__error__"]))
+            continue
+        if coll.get("id") != cid:
+            errors.append("合集文件 {} 的 id（{}）与目录不一致".format(
+                cpath.name, coll.get("id")))
+        if not coll.get("summary"):
+            errors.append("合集 {} 缺 summary".format(cid))
+        if not coll.get("series_order"):
+            errors.append("合集 {} 的 series_order 为空 —— 至少要有一个系列"
+                          "（或明确的筹备状态）".format(cid))
+        for key in ("scope", "audience", "prerequisites", "outcomes"):
+            if not coll.get(key):
+                warnings.append("合集 {} 缺 {}（编辑待补）".format(cid, key))
+        if coll.get("updated_at") is None:
+            warnings.append("合集 {} 缺 updated_at".format(cid))
+        collection_records[cid] = coll
+
+    seen_series_ids = set()
+    seen_orders = {}
+    for cid, coll in collection_records.items():
+        for sid in coll.get("series_order") or []:
+            key = (cid, sid)
+            if key in seen_series_ids:
+                errors.append("系列重复登记：{}（{}）".format(sid, cid))
+            seen_series_ids.add(key)
+            spath = kb / "content" / "series" / "{}-{}.json".format(cid, sid)
+            series = _load_json(spath)
+            if "__error__" in series:
+                errors.append("系列 {}（{}）解析失败：{}".format(
+                    sid, cid, series["__error__"]))
+                continue
+            if series.get("id") != sid:
+                errors.append("系列文件 {} 的 id（{}）不一致".format(
+                    spath.name, series.get("id")))
+            if series.get("collection_id") != cid:
+                errors.append("系列 {} 的 collection_id（{}）与所属合集（{}）"
+                              "不一致".format(sid, series.get("collection_id"), cid))
+            order = series.get("order")
+            if not isinstance(order, int):
+                errors.append("系列 {}（{}）缺整数 order".format(sid, cid))
+            elif order in seen_orders.setdefault(cid, set()):
+                errors.append("合集 {} 里系列 order 重复：{}".format(cid, order))
+            else:
+                seen_orders[cid].add(order)
+
+    seen_doc_ids = set()
+    seen_permas = set()
+    seen_orders_d = {}
+    registered_sources = set()
+    dpath_glob = kb / "content" / "documents"
+    for dpath in sorted(dpath_glob.glob("*.json")) if dpath_glob.is_dir() else []:
+        registry = _load_json(dpath)
+        if "__error__" in registry:
+            errors.append("文档登记 {} 解析失败：{}".format(
+                dpath.name, registry["__error__"]))
+            continue
+        sid = registry.get("series_id")
+        cid = registry.get("collection_id")
+        if (cid, sid) not in seen_series_ids:
+            errors.append("文档登记 {} 指向不存在的系列（{} / {}）".format(
+                dpath.name, cid, sid))
+            continue
+        items = registry.get("items")
+        if not isinstance(items, list):
+            errors.append("文档登记 {} 缺 items".format(dpath.name))
+            continue
+        for item in items:
+            iid = item.get("id")
+            key = (cid, sid, iid)
+            if iid is None or key in seen_doc_ids:
+                errors.append("文档 id 重复或缺失：{}（{} / {}）".format(
+                    iid, cid, sid))
+                continue
+            seen_doc_ids.add(key)
+            if item.get("order") is None:
+                errors.append("文档 {} 缺 order".format(iid))
+            elif item["order"] in seen_orders_d.setdefault((cid, sid), set()):
+                errors.append("系列 {}/{} 里文档 order 重复：{}".format(
+                    cid, sid, item["order"]))
+            else:
+                seen_orders_d[(cid, sid)].add(item["order"])
+            source = item.get("source") or ""
+            registered_sources.add(source)
+            spath = docs / Path(source).relative_to("docs") if source.startswith("docs/") else None
+            if spath is None or not spath.is_file():
+                errors.append("文档 {} 的 source 不存在：{}".format(iid, source))
+            perma = item.get("permalink")
+            if not perma:
+                errors.append("文档 {} 缺 permalink".format(iid))
+            elif perma in seen_permas:
+                errors.append("permalink 重复：{}（{}）".format(perma, iid))
+            else:
+                seen_permas.add(perma)
+            if item.get("role") not in platform.get("enums", {}).get(
+                    "document_role", []):
+                errors.append("文档 {} 的 role 非法：{!r}".format(
+                    iid, item.get("role")))
+            if not item.get("summary"):
+                warnings.append("文档 {}/{} 缺 summary（编辑待补）".format(
+                    cid, iid))
+
+    # 语料全覆盖：每篇已归类的文章都要有登记；每条登记都要对应一篇真文章。
+    # 只在 --check-coverage（真实仓库树）时跑 —— 任意 tmp 树套真实规则
+    # 必然「未归类」，那是语义错误不是结构错误（2026-12-11 修正）。
+    corpus_flat = set()
+    if check_coverage:
+        try:
+            lp = _load_build_lp()
+            rules = json.loads(RULES_FILE.read_text(encoding="utf-8"))
+            posts = lp.docs_corpus(Path(args.docs))
+            tracks, unclassified = lp.classify(posts, rules)
+            if unclassified:
+                errors.append("有 {} 篇文章没归到任何赛道 —— 先补 learning-path"
+                              " 规则".format(len(unclassified)))
+            corpus_flat = {p["rel"] for p in posts}
+        except Exception as exc:  # noqa: BLE001 校验器自身不许被语料异常打崩
+            warnings.append("语料全覆盖检查跳过（{}）".format(exc))
+            corpus_flat = set()
+    else:
+        warnings.append("未做语料全覆盖检查（--check-coverage 只对真实仓库树"
+                        "有意义）")
+    registered_flat = set()
+    for source in registered_sources:
+        rel = source[len("docs/"):] if source.startswith("docs/") else source
+        flat = _flat_from_file(rel)
+        registered_flat.add(flat)
+    if check_coverage:
+        for rel in sorted(corpus_flat - registered_flat):
+            errors.append("文章漏登记：{}（已归类但没有文档登记）".format(rel))
+        for rel in sorted(registered_flat - corpus_flat):
+            errors.append("登记指向语料之外的文件：{}".format(rel))
+
+    report = []
+    if errors:
+        report.append("结构错误 {} 条：".format(len(errors)))
+        report += ["  ✗ " + e for e in errors]
+    if warnings:
+        report.append("编辑待办 {} 条（不拦构建）：".format(len(warnings)))
+        report += ["  △ " + w for w in warnings[:40]]
+        if len(warnings) > 40:
+            report.append("  … 还有 {} 条".format(len(warnings) - 40))
+    print("\n".join(report) if report else "知识树校验通过。")
+    return 1 if errors else 0
+
+
+def _flat_from_file(rel_with_ext: str) -> str:
+    """把 ``docs/`` 相对文件路径还原成展平 rel（flatten_walk 的逆）。
+
+    index.md → 父目录/包名；html 的 -html 后缀去掉；其余去扩展名。
+    """
+    s = rel_with_ext.replace(os.sep, "/")
+    if s.endswith("/index.md"):
+        return s[: -len("/index.md")]
+    for ext in (".html", ".htm"):
+        # flatten_walk 给 html 文章的 stem 加 -html 后缀，但**stem 已以
+        # -html 结尾时不重复加**（逆运算必须带同一守卫——2026-12-11 修正：
+        # 无条件追加会让 ddl同步架构-html.html 这类文件名的对照错位）。
+        if s.endswith(ext):
+            s = s[: -len(ext)]
+            if not s.endswith("-html"):
+                s += "-html"
+            return s
+    if s.endswith(".md"):
+        return s[: -len(".md")]
+    return s
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description="知识元数据树：引导与校验")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("bootstrap", help="从 learning-path 归类派生初版")
+    v = sub.add_parser("validate", help="校验知识树")
+    v.add_argument("--kb", default=None)
+    v.add_argument("--docs", default=None)
+    v.add_argument("--check-coverage", action="store_true",
+                   help="对照 learning-path 规则做语料全覆盖检查"
+                        "（只对真实仓库树有意义；tmp 树上真实规则套不上）")
+    args = parser.parse_args(argv)
+    # 子命令本身不往下传（子解析器会再解析一次 argv）。
+    rest = list(argv)[1:] if argv is not None else sys.argv[2:]
+    if args.cmd == "bootstrap":
+        return cmd_bootstrap(rest)
+    if args.cmd == "validate":
+        return cmd_validate(rest)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,24 @@
+{
+  "series_id": "L5",
+  "collection_id": "spdk",
+  "items": [
+    {
+      "id": "L5-network-learning-path-09-socket抽象层与网络出口",
+      "title": "09 socket 抽象层：SPDK 的网络出口",
+      "source": "docs/source-tracks/spdk/L5-network/learning-path/09-socket抽象层与网络出口.md",
+      "permalink": "/2026/12/07/source-tracks/spdk/L5-network/learning-path/09-socket%E6%8A%BD%E8%B1%A1%E5%B1%82%E4%B8%8E%E7%BD%91%E7%BB%9C%E5%87%BA%E5%8F%A3/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L5-network-learning-path-10-NVMe-oF与nvmf目标端",
+      "title": "10 NVMe-oF：把一块盘变成一个服务",
+      "source": "docs/source-tracks/spdk/L5-network/learning-path/10-NVMe-oF与nvmf目标端.md",
+      "permalink": "/2026/12/07/source-tracks/spdk/L5-network/learning-path/10-NVMe-oF%E4%B8%8Envmf%E7%9B%AE%E6%A0%87%E7%AB%AF/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

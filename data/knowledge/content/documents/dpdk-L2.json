@@ -1,0 +1,24 @@
+{
+  "series_id": "L2",
+  "collection_id": "dpdk",
+  "items": [
+    {
+      "id": "L2-runtime-learning-path-03-EAL启动全流程",
+      "title": "03 EAL 启动全流程",
+      "source": "docs/source-tracks/dpdk/L2-runtime/learning-path/03-EAL启动全流程.md",
+      "permalink": "/2026/12/02/source-tracks/dpdk/L2-runtime/learning-path/03-EAL%E5%90%AF%E5%8A%A8%E5%85%A8%E6%B5%81%E7%A8%8B/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-runtime-learning-path-04-mempool与无锁队列",
+      "title": "04 mempool 与无锁队列",
+      "source": "docs/source-tracks/dpdk/L2-runtime/learning-path/04-mempool与无锁队列.md",
+      "permalink": "/2026/12/02/source-tracks/dpdk/L2-runtime/learning-path/04-mempool%E4%B8%8E%E6%97%A0%E9%94%81%E9%98%9F%E5%88%97/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

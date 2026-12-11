@@ -1,0 +1,33 @@
+{
+  "series_id": "L7",
+  "collection_id": "dpdk",
+  "items": [
+    {
+      "id": "L7-running-learning-path-14-没有网卡怎么练vdev与软件PMD",
+      "title": "14 没有网卡怎么练：vdev 与软件 PMD",
+      "source": "docs/source-tracks/dpdk/L7-running/learning-path/14-没有网卡怎么练vdev与软件PMD.md",
+      "permalink": "/2026/12/02/source-tracks/dpdk/L7-running/learning-path/14-%E6%B2%A1%E6%9C%89%E7%BD%91%E5%8D%A1%E6%80%8E%E4%B9%88%E7%BB%83vdev%E4%B8%8E%E8%BD%AF%E4%BB%B6PMD/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L7-running-learning-path-15-线程模型lcore绑核与远程启动",
+      "title": "15 线程模型：lcore、绑核与远程启动",
+      "source": "docs/source-tracks/dpdk/L7-running/learning-path/15-线程模型lcore绑核与远程启动.md",
+      "permalink": "/2026/12/02/source-tracks/dpdk/L7-running/learning-path/15-%E7%BA%BF%E7%A8%8B%E6%A8%A1%E5%9E%8Blcore%E7%BB%91%E6%A0%B8%E4%B8%8E%E8%BF%9C%E7%A8%8B%E5%90%AF%E5%8A%A8/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L7-running-learning-path-16-发送路径tx队列与mbuf所有权",
+      "title": "16 发送路径：tx 队列与 mbuf 所有权",
+      "source": "docs/source-tracks/dpdk/L7-running/learning-path/16-发送路径tx队列与mbuf所有权.md",
+      "permalink": "/2026/12/02/source-tracks/dpdk/L7-running/learning-path/16-%E5%8F%91%E9%80%81%E8%B7%AF%E5%BE%84tx%E9%98%9F%E5%88%97%E4%B8%8Embuf%E6%89%80%E6%9C%89%E6%9D%83/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

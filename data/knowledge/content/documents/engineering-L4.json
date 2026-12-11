@@ -1,0 +1,321 @@
+{
+  "series_id": "L4",
+  "collection_id": "engineering",
+  "items": [
+    {
+      "id": "L4-web-pdfParse",
+      "title": "2018-09-26",
+      "source": "docs/source-tracks/engineering/L4-web/pdfParse.md",
+      "permalink": "/2018/10/01/source-tracks/engineering/L4-web/pdfParse/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-gui",
+      "title": "ubuntu change themes and icons",
+      "source": "docs/source-tracks/engineering/L4-web/gui.md",
+      "permalink": "/2018/10/21/source-tracks/engineering/L4-web/gui/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-python",
+      "title": "python notice",
+      "source": "docs/source-tracks/engineering/L4-web/python.md",
+      "permalink": "/2018/10/21/source-tracks/engineering/L4-web/python/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-ssh",
+      "title": "ssh opreation",
+      "source": "docs/source-tracks/engineering/L4-web/ssh.md",
+      "permalink": "/2018/10/21/source-tracks/engineering/L4-web/ssh/",
+      "order": 30,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-Csharp",
+      "title": "Csharp计算线程运行时间",
+      "source": "docs/source-tracks/engineering/L4-web/Csharp.md",
+      "permalink": "/2018/10/22/source-tracks/engineering/L4-web/Csharp/",
+      "order": 40,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-java",
+      "title": "java 基础",
+      "source": "docs/source-tracks/engineering/L4-web/java.md",
+      "permalink": "/2018/10/22/source-tracks/engineering/L4-web/java/",
+      "order": 50,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-pdf-coordinate",
+      "title": "pdf坐标变换",
+      "source": "docs/source-tracks/engineering/L4-web/pdf-coordinate.md",
+      "permalink": "/2018/10/22/source-tracks/engineering/L4-web/pdf-coordinate/",
+      "order": 60,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-read-pdfbox-source-code",
+      "title": "pdfbox源码阅读",
+      "source": "docs/source-tracks/engineering/L4-web/read-pdfbox-source-code.md",
+      "permalink": "/2018/10/22/source-tracks/engineering/L4-web/read-pdfbox-source-code/",
+      "order": 70,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-regexp",
+      "title": "正则表达式",
+      "source": "docs/source-tracks/engineering/L4-web/regexp.md",
+      "permalink": "/2018/10/22/source-tracks/engineering/L4-web/regexp/",
+      "order": 80,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-devExpress",
+      "title": "devExpress控件使用",
+      "source": "docs/source-tracks/engineering/L4-web/devExpress.md",
+      "permalink": "/2018/10/31/source-tracks/engineering/L4-web/devExpress/",
+      "order": 90,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-pdf",
+      "title": "pdf",
+      "source": "docs/source-tracks/engineering/L4-web/pdf.md",
+      "permalink": "/2018/10/31/source-tracks/engineering/L4-web/pdf/",
+      "order": 100,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-vue开发环境搭建",
+      "title": "vue开发环境搭建",
+      "source": "docs/source-tracks/engineering/L4-web/vue开发环境搭建.md",
+      "permalink": "/2022/12/01/source-tracks/engineering/L4-web/vue%E5%BC%80%E5%8F%91%E7%8E%AF%E5%A2%83%E6%90%AD%E5%BB%BA/",
+      "order": 110,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-leanote使用教程",
+      "title": "leanote使用教程",
+      "source": "docs/source-tracks/engineering/L4-web/leanote使用教程.md",
+      "permalink": "/2023/02/10/source-tracks/engineering/L4-web/leanote%E4%BD%BF%E7%94%A8%E6%95%99%E7%A8%8B/",
+      "order": 120,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-python环境搭建",
+      "title": "python环境搭建",
+      "source": "docs/source-tracks/engineering/L4-web/python环境搭建.md",
+      "permalink": "/2023/02/10/source-tracks/engineering/L4-web/python%E7%8E%AF%E5%A2%83%E6%90%AD%E5%BB%BA/",
+      "order": 130,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-15 个提高 Google 搜索效率的小技巧 - 少数派",
+      "title": "15 个提高 Google 搜索效率的小技巧 - 少数派",
+      "source": "docs/source-tracks/engineering/L4-web/15 个提高 Google 搜索效率的小技巧 - 少数派.md",
+      "permalink": "/2023/05/26/source-tracks/engineering/L4-web/15%20%E4%B8%AA%E6%8F%90%E9%AB%98%20Google%20%E6%90%9C%E7%B4%A2%E6%95%88%E7%8E%87%E7%9A%84%E5%B0%8F%E6%8A%80%E5%B7%A7%20-%20%E5%B0%91%E6%95%B0%E6%B4%BE/",
+      "order": 140,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-一文教你选择局域网文件服务器",
+      "title": "一文教你选择局域网文件服务器",
+      "source": "docs/source-tracks/engineering/L4-web/一文教你选择局域网文件服务器.md",
+      "permalink": "/2023/06/08/source-tracks/engineering/L4-web/%E4%B8%80%E6%96%87%E6%95%99%E4%BD%A0%E9%80%89%E6%8B%A9%E5%B1%80%E5%9F%9F%E7%BD%91%E6%96%87%E4%BB%B6%E6%9C%8D%E5%8A%A1%E5%99%A8/",
+      "order": 150,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-go_web",
+      "title": "rest api",
+      "source": "docs/source-tracks/engineering/L4-web/go_web.md",
+      "permalink": "/2023/06/25/source-tracks/engineering/L4-web/go_web/",
+      "order": 160,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-Search UI with Elasticsearch  Elastic docs --- 使用 Elasticsearch 的搜索用户界面 弹性文档",
+      "title": "Search UI with Elasticsearch  Elastic docs --- 使用 Elasticsearch 的搜索用户界面 弹性文档",
+      "source": "docs/source-tracks/engineering/L4-web/Search UI with Elasticsearch  Elastic docs --- 使用 Elasticsearch 的搜索用户界面 弹性文档.md",
+      "permalink": "/2023/08/12/source-tracks/engineering/L4-web/Search%20UI%20with%20Elasticsearch%20%20Elastic%20docs%20---%20%E4%BD%BF%E7%94%A8%20Elasticsearch%20%E7%9A%84%E6%90%9C%E7%B4%A2%E7%94%A8%E6%88%B7%E7%95%8C%E9%9D%A2%20%E5%BC%B9%E6%80%A7%E6%96%87%E6%A1%A3/",
+      "order": 170,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-react app教程",
+      "title": "react app教程",
+      "source": "docs/source-tracks/engineering/L4-web/react app教程.md",
+      "permalink": "/2023/08/22/source-tracks/engineering/L4-web/react%20app%E6%95%99%E7%A8%8B/",
+      "order": 180,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-手把手教你通过ElasticSearch、FSCrawler及 SearchUI搭建文件搜索引擎",
+      "title": "安装- npm install# 运行- npm1.2.3.4.",
+      "source": "docs/source-tracks/engineering/L4-web/手把手教你通过ElasticSearch、FSCrawler及 SearchUI搭建文件搜索引擎.md",
+      "permalink": "/2023/09/14/source-tracks/engineering/L4-web/%E6%89%8B%E6%8A%8A%E6%89%8B%E6%95%99%E4%BD%A0%E9%80%9A%E8%BF%87ElasticSearch%E3%80%81FSCrawler%E5%8F%8A%20SearchUI%E6%90%AD%E5%BB%BA%E6%96%87%E4%BB%B6%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/",
+      "order": 190,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-cargo构建",
+      "title": "cargo教程",
+      "source": "docs/source-tracks/engineering/L4-web/cargo构建.md",
+      "permalink": "/2023/09/16/source-tracks/engineering/L4-web/cargo%E6%9E%84%E5%BB%BA/",
+      "order": 200,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-gitbook教程",
+      "title": "gitbook教程",
+      "source": "docs/source-tracks/engineering/L4-web/gitbook教程.md",
+      "permalink": "/2023/09/16/source-tracks/engineering/L4-web/gitbook%E6%95%99%E7%A8%8B/",
+      "order": 210,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-html简单教程",
+      "title": "html简单教程",
+      "source": "docs/source-tracks/engineering/L4-web/html简单教程.md",
+      "permalink": "/2023/09/16/source-tracks/engineering/L4-web/html%E7%AE%80%E5%8D%95%E6%95%99%E7%A8%8B/",
+      "order": 220,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-oh-my-search",
+      "title": "oh-my-search",
+      "source": "docs/source-tracks/engineering/L4-web/oh-my-search.md",
+      "permalink": "/2023/10/25/source-tracks/engineering/L4-web/oh-my-search/",
+      "order": 230,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-oh-my-code",
+      "title": "oh-my-code",
+      "source": "docs/source-tracks/engineering/L4-web/oh-my-code.md",
+      "permalink": "/2024/02/05/source-tracks/engineering/L4-web/oh-my-code/",
+      "order": 240,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-5种回到顶部的写法从实现到增强 - 小火柴的蓝色理想 - 博客园",
+      "title": "5种回到顶部的写法从实现到增强 - 小火柴的蓝色理想 - 博客园",
+      "source": "docs/source-tracks/engineering/L4-web/5种回到顶部的写法从实现到增强 - 小火柴的蓝色理想 - 博客园.md",
+      "permalink": "/2024/02/06/source-tracks/engineering/L4-web/5%E7%A7%8D%E5%9B%9E%E5%88%B0%E9%A1%B6%E9%83%A8%E7%9A%84%E5%86%99%E6%B3%95%E4%BB%8E%E5%AE%9E%E7%8E%B0%E5%88%B0%E5%A2%9E%E5%BC%BA%20-%20%E5%B0%8F%E7%81%AB%E6%9F%B4%E7%9A%84%E8%93%9D%E8%89%B2%E7%90%86%E6%83%B3%20-%20%E5%8D%9A%E5%AE%A2%E5%9B%AD/",
+      "order": 250,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-vue项目开发流程",
+      "title": "vue项目开发流程",
+      "source": "docs/source-tracks/engineering/L4-web/vue项目开发流程.md",
+      "permalink": "/2024/04/12/source-tracks/engineering/L4-web/vue%E9%A1%B9%E7%9B%AE%E5%BC%80%E5%8F%91%E6%B5%81%E7%A8%8B/",
+      "order": 260,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-从登陆注册开始",
+      "title": "vue从登陆注册开始",
+      "source": "docs/source-tracks/engineering/L4-web/从登陆注册开始.md",
+      "permalink": "/2024/04/14/source-tracks/engineering/L4-web/%E4%BB%8E%E7%99%BB%E9%99%86%E6%B3%A8%E5%86%8C%E5%BC%80%E5%A7%8B/",
+      "order": 270,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-vue后端api开发",
+      "title": "vue后端api开发",
+      "source": "docs/source-tracks/engineering/L4-web/vue后端api开发.md",
+      "permalink": "/2024/04/15/source-tracks/engineering/L4-web/vue%E5%90%8E%E7%AB%AFapi%E5%BC%80%E5%8F%91/",
+      "order": 280,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-es_search_ui",
+      "title": "安装- npm install# 运行- npm1.2.3.4.",
+      "source": "docs/source-tracks/engineering/L4-web/es_search_ui.md",
+      "permalink": "/2024/08/11/source-tracks/engineering/L4-web/es_search_ui/",
+      "order": 290,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-搭建npm离线仓库",
+      "title": "搭建npm离线仓库",
+      "source": "docs/source-tracks/engineering/L4-web/搭建npm离线仓库.md",
+      "permalink": "/2024/09/15/source-tracks/engineering/L4-web/%E6%90%AD%E5%BB%BAnpm%E7%A6%BB%E7%BA%BF%E4%BB%93%E5%BA%93/",
+      "order": 300,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-CORS相关问题",
+      "title": "CORS相关问题",
+      "source": "docs/source-tracks/engineering/L4-web/CORS相关问题.md",
+      "permalink": "/2025/04/17/source-tracks/engineering/L4-web/CORS%E7%9B%B8%E5%85%B3%E9%97%AE%E9%A2%98/",
+      "order": 310,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-tauri将docusruaus网站打包成桌面应用",
+      "title": "tauri将docusruaus网站打包成桌面应用",
+      "source": "docs/source-tracks/engineering/L4-web/tauri将docusruaus网站打包成桌面应用.md",
+      "permalink": "/2025/08/02/source-tracks/engineering/L4-web/tauri%E5%B0%86docusruaus%E7%BD%91%E7%AB%99%E6%89%93%E5%8C%85%E6%88%90%E6%A1%8C%E9%9D%A2%E5%BA%94%E7%94%A8/",
+      "order": 320,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-clash-meta-mihomo-install-guide",
+      "title": "Clash Meta(mihomo)客户端全平台安装与订阅配置教程",
+      "source": "docs/source-tracks/engineering/L4-web/clash-meta-mihomo-install-guide.md",
+      "permalink": "/2026/09/07/source-tracks/engineering/L4-web/clash-meta-mihomo-install-guide/",
+      "order": 330,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-web-clash-meta-user-guide",
+      "title": "Clash 客户端配置小白教程：3 步学会用代理上网",
+      "source": "docs/source-tracks/engineering/L4-web/clash-meta-user-guide.md",
+      "permalink": "/2026/09/07/source-tracks/engineering/L4-web/clash-meta-user-guide/",
+      "order": 340,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

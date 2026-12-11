@@ -1,0 +1,9 @@
+{
+  "id": "L7",
+  "collection_id": "nginx",
+  "title": "静态文件与缓存",
+  "summary": "静态文件怎么被送出去、file cache 怎么存、open file cache 怎么省系统调用。",
+  "learning_goal": "静态文件怎么被送出去、file cache 怎么存、open file cache 怎么省系统调用。",
+  "order": 60,
+  "status": "active"
+}

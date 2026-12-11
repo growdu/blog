@@ -1,0 +1,24 @@
+{
+  "series_id": "L8",
+  "collection_id": "redis",
+  "items": [
+    {
+      "id": "L8-extensions-and-observability-learning-path-15-脚本与模块LuaFUNCTION与ModuleAPI",
+      "title": "15 脚本与模块：Lua、FUNCTION 与 Module API",
+      "source": "docs/source-tracks/redis/L8-extensions-and-observability/learning-path/15-脚本与模块LuaFUNCTION与ModuleAPI.md",
+      "permalink": "/2026/12/04/source-tracks/redis/L8-extensions-and-observability/learning-path/15-%E8%84%9A%E6%9C%AC%E4%B8%8E%E6%A8%A1%E5%9D%97LuaFUNCTION%E4%B8%8EModuleAPI/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L8-extensions-and-observability-learning-path-16-可观测与性能定位",
+      "title": "16 可观测与性能定位",
+      "source": "docs/source-tracks/redis/L8-extensions-and-observability/learning-path/16-可观测与性能定位.md",
+      "permalink": "/2026/12/04/source-tracks/redis/L8-extensions-and-observability/learning-path/16-%E5%8F%AF%E8%A7%82%E6%B5%8B%E4%B8%8E%E6%80%A7%E8%83%BD%E5%AE%9A%E4%BD%8D/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

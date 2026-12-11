@@ -1,0 +1,42 @@
+{
+  "series_id": "L02",
+  "collection_id": "postgresql",
+  "items": [
+    {
+      "id": "L02-postmaster-BgWriter",
+      "title": "BgWriter",
+      "source": "docs/source-tracks/postgresql/L02-postmaster/BgWriter.md",
+      "permalink": "/2022/04/22/source-tracks/postgresql/L02-postmaster/BgWriter/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L02-postmaster-WalWriter",
+      "title": "WalWriter",
+      "source": "docs/source-tracks/postgresql/L02-postmaster/WalWriter.md",
+      "permalink": "/2022/04/22/source-tracks/postgresql/L02-postmaster/WalWriter/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L02-postmaster-checkpoint机制浅析",
+      "title": "PostgreSQL Checkpoint 机制浅析",
+      "source": "docs/source-tracks/postgresql/L02-postmaster/checkpoint机制浅析.md",
+      "permalink": "/2023/05/17/source-tracks/postgresql/L02-postmaster/checkpoint%E6%9C%BA%E5%88%B6%E6%B5%85%E6%9E%90/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L02-postmaster-postgresql-background-worker",
+      "title": "PostgreSQL Background Worker 全解：从 RegisterBackgroundWorker 到 4 类逻辑复制 worker",
+      "source": "docs/source-tracks/postgresql/L02-postmaster/postgresql-background-worker/index.md",
+      "permalink": "/2026/09/04/source-tracks/postgresql/L02-postmaster/postgresql-background-worker/",
+      "order": 30,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

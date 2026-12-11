@@ -1,0 +1,24 @@
+{
+  "series_id": "L5",
+  "collection_id": "dpdk",
+  "items": [
+    {
+      "id": "L5-platform-learning-path-10-DPAA2上的DPDK",
+      "title": "10 DPAA2 上的 DPDK：硬件 mempool 与 DPNI",
+      "source": "docs/source-tracks/dpdk/L5-platform/learning-path/10-DPAA2上的DPDK.md",
+      "permalink": "/2026/12/02/source-tracks/dpdk/L5-platform/learning-path/10-DPAA2%E4%B8%8A%E7%9A%84DPDK/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L5-platform-learning-path-11-数据面卸载cryptodev-ipsec-bpf",
+      "title": "11 数据面卸载：cryptodev、ipsec 与 eBPF",
+      "source": "docs/source-tracks/dpdk/L5-platform/learning-path/11-数据面卸载cryptodev-ipsec-bpf.md",
+      "permalink": "/2026/12/02/source-tracks/dpdk/L5-platform/learning-path/11-%E6%95%B0%E6%8D%AE%E9%9D%A2%E5%8D%B8%E8%BD%BDcryptodev-ipsec-bpf/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

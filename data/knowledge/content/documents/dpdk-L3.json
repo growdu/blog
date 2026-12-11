@@ -1,0 +1,24 @@
+{
+  "series_id": "L3",
+  "collection_id": "dpdk",
+  "items": [
+    {
+      "id": "L3-datapath-learning-path-05-mbuf的布局与生命周期",
+      "title": "05 mbuf：布局与生命周期",
+      "source": "docs/source-tracks/dpdk/L3-datapath/learning-path/05-mbuf的布局与生命周期.md",
+      "permalink": "/2026/12/02/source-tracks/dpdk/L3-datapath/learning-path/05-mbuf%E7%9A%84%E5%B8%83%E5%B1%80%E4%B8%8E%E7%94%9F%E5%91%BD%E5%91%A8%E6%9C%9F/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-datapath-learning-path-06-ethdev与PMD收包路径",
+      "title": "06 ethdev 与 PMD：一次收包的完整路径",
+      "source": "docs/source-tracks/dpdk/L3-datapath/learning-path/06-ethdev与PMD收包路径.md",
+      "permalink": "/2026/12/02/source-tracks/dpdk/L3-datapath/learning-path/06-ethdev%E4%B8%8EPMD%E6%94%B6%E5%8C%85%E8%B7%AF%E5%BE%84/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

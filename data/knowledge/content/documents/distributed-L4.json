@@ -1,0 +1,105 @@
+{
+  "series_id": "L4",
+  "collection_id": "distributed",
+  "items": [
+    {
+      "id": "L4-field-notes-repmgr网络割裂问题",
+      "title": "repmgr网络割裂问题",
+      "source": "docs/source-tracks/distributed/L4-field-notes/repmgr网络割裂问题.md",
+      "permalink": "/2022/06/13/source-tracks/distributed/L4-field-notes/repmgr%E7%BD%91%E7%BB%9C%E5%89%B2%E8%A3%82%E9%97%AE%E9%A2%98/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-field-notes-corosync-cmap使用指南",
+      "title": "corosync-cmap使用指南",
+      "source": "docs/source-tracks/distributed/L4-field-notes/corosync-cmap使用指南.md",
+      "permalink": "/2022/10/25/source-tracks/distributed/L4-field-notes/corosync-cmap%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-field-notes-corosync-qdevice使用",
+      "title": "corosync-qdevice使用",
+      "source": "docs/source-tracks/distributed/L4-field-notes/corosync-qdevice使用.md",
+      "permalink": "/2022/10/25/source-tracks/distributed/L4-field-notes/corosync-qdevice%E4%BD%BF%E7%94%A8/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-field-notes-corosync-qnetd投票机制",
+      "title": "corosync-qnetd投票机制",
+      "source": "docs/source-tracks/distributed/L4-field-notes/corosync-qnetd投票机制.md",
+      "permalink": "/2022/10/25/source-tracks/distributed/L4-field-notes/corosync-qnetd%E6%8A%95%E7%A5%A8%E6%9C%BA%E5%88%B6/",
+      "order": 30,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-field-notes-corosync使用",
+      "title": "corosync使用",
+      "source": "docs/source-tracks/distributed/L4-field-notes/corosync使用.md",
+      "permalink": "/2022/10/25/source-tracks/distributed/L4-field-notes/corosync%E4%BD%BF%E7%94%A8/",
+      "order": 40,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-field-notes-corosync编程指南",
+      "title": "corosync编程指南",
+      "source": "docs/source-tracks/distributed/L4-field-notes/corosync编程指南.md",
+      "permalink": "/2022/10/25/source-tracks/distributed/L4-field-notes/corosync%E7%BC%96%E7%A8%8B%E6%8C%87%E5%8D%97/",
+      "order": 50,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-field-notes-corosync qnet挂死场景分析解决",
+      "title": "corosync qnet挂死场景分析解决",
+      "source": "docs/source-tracks/distributed/L4-field-notes/corosync qnet挂死场景分析解决.md",
+      "permalink": "/2023/05/17/source-tracks/distributed/L4-field-notes/corosync%20qnet%E6%8C%82%E6%AD%BB%E5%9C%BA%E6%99%AF%E5%88%86%E6%9E%90%E8%A7%A3%E5%86%B3/",
+      "order": 60,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-field-notes-一台主机运行多个corosync代码分析",
+      "title": "一台主机运行多个corosync代码分析",
+      "source": "docs/source-tracks/distributed/L4-field-notes/一台主机运行多个corosync代码分析.md",
+      "permalink": "/2023/05/17/source-tracks/distributed/L4-field-notes/%E4%B8%80%E5%8F%B0%E4%B8%BB%E6%9C%BA%E8%BF%90%E8%A1%8C%E5%A4%9A%E4%B8%AAcorosync%E4%BB%A3%E7%A0%81%E5%88%86%E6%9E%90/",
+      "order": 70,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-field-notes-sanlock实现共享corosync共享存储仲裁",
+      "title": "sanlock实现共享corosync共享存储仲裁",
+      "source": "docs/source-tracks/distributed/L4-field-notes/sanlock实现共享corosync共享存储仲裁.md",
+      "permalink": "/2023/08/12/source-tracks/distributed/L4-field-notes/sanlock%E5%AE%9E%E7%8E%B0%E5%85%B1%E4%BA%ABcorosync%E5%85%B1%E4%BA%AB%E5%AD%98%E5%82%A8%E4%BB%B2%E8%A3%81/",
+      "order": 80,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-field-notes-多地多中心方案调研",
+      "title": "多地多中心方案调研",
+      "source": "docs/source-tracks/distributed/L4-field-notes/多地多中心方案调研/index.md",
+      "permalink": "/2025/04/16/source-tracks/distributed/L4-field-notes/%E5%A4%9A%E5%9C%B0%E5%A4%9A%E4%B8%AD%E5%BF%83%E6%96%B9%E6%A1%88%E8%B0%83%E7%A0%94/",
+      "order": 90,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-field-notes-corosync-down网卡仍处于多数派",
+      "title": "corosync down网卡仍处于多数派问题分析",
+      "source": "docs/source-tracks/distributed/L4-field-notes/corosync-down网卡仍处于多数派/index.md",
+      "permalink": "/2026/07/27/source-tracks/distributed/L4-field-notes/corosync-down%E7%BD%91%E5%8D%A1%E4%BB%8D%E5%A4%84%E4%BA%8E%E5%A4%9A%E6%95%B0%E6%B4%BE/",
+      "order": 100,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

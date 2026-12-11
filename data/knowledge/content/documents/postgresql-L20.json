@@ -1,0 +1,78 @@
+{
+  "series_id": "L20",
+  "collection_id": "postgresql",
+  "items": [
+    {
+      "id": "L20-ecosystem-polardb竞争力分析",
+      "title": "polardb竞争力分析",
+      "source": "docs/source-tracks/postgresql/L20-ecosystem/polardb竞争力分析.md",
+      "permalink": "/2025/08/03/source-tracks/postgresql/L20-ecosystem/polardb%E7%AB%9E%E4%BA%89%E5%8A%9B%E5%88%86%E6%9E%90/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L20-ecosystem-postgresql-for-everything",
+      "title": "PostgreSQL 万能论：为什么一家公司可以用它替代 Kafka、Redis、Elastic 与 ClickHouse",
+      "source": "docs/source-tracks/postgresql/L20-ecosystem/postgresql-for-everything/index.md",
+      "permalink": "/2026/08/21/source-tracks/postgresql/L20-ecosystem/postgresql-for-everything/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L20-ecosystem-pg-dont-do-this",
+      "title": "PostgreSQL \"Don't Do This\" 完整中文版",
+      "source": "docs/source-tracks/postgresql/L20-ecosystem/pg-dont-do-this/index.md",
+      "permalink": "/2026/08/21/source-tracks/postgresql/L20-ecosystem/pg-dont-do-this/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L20-ecosystem-database-selection-dimensions",
+      "title": "选数据库的时候，我们究竟在选什么 —— 当基础能力都满足时，哪些维度让数据库\"脱颖而出\"",
+      "source": "docs/source-tracks/postgresql/L20-ecosystem/database-selection-dimensions/index.md",
+      "permalink": "/2026/09/02/source-tracks/postgresql/L20-ecosystem/database-selection-dimensions/",
+      "order": 30,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L20-ecosystem-database-specialization-taxonomy",
+      "title": "为什么要对数据库进行细分：从 RDBMS 到 12 类专用数据库的全景图",
+      "source": "docs/source-tracks/postgresql/L20-ecosystem/database-specialization-taxonomy/index.md",
+      "permalink": "/2026/09/02/source-tracks/postgresql/L20-ecosystem/database-specialization-taxonomy/",
+      "order": 40,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L20-ecosystem-postgresql-history",
+      "title": "PostgreSQL 前世今生：从 1986 Berkeley 实验室到 2025 全球基础设施，一条开源数据库的 39 年演化史",
+      "source": "docs/source-tracks/postgresql/L20-ecosystem/postgresql-history/index.md",
+      "permalink": "/2026/09/29/source-tracks/postgresql/L20-ecosystem/postgresql-history/",
+      "order": 50,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L20-ecosystem-postgresql-community-gems",
+      "title": "PostgreSQL 社区精髓资源汇总:从官方文档到内核贡献者博客的\"一键直达\"清单",
+      "source": "docs/source-tracks/postgresql/L20-ecosystem/postgresql-community-gems/index.md",
+      "permalink": "/2026/10/16/source-tracks/postgresql/L20-ecosystem/postgresql-community-gems/",
+      "order": 60,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L20-ecosystem-postgresql-vs-oracle-sqlserver-ddl",
+      "title": "PostgreSQL vs SQL Server vs Oracle:DDL 语法差异全景——大小写、引号与特殊符号",
+      "source": "docs/source-tracks/postgresql/L20-ecosystem/postgresql-vs-oracle-sqlserver-ddl/index.md",
+      "permalink": "/2026/12/10/source-tracks/postgresql/L20-ecosystem/postgresql-vs-oracle-sqlserver-ddl/",
+      "order": 70,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

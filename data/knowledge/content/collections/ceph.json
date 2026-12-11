@@ -1,0 +1,29 @@
+{
+  "id": "ceph",
+  "title": "Ceph 源码",
+  "subtitle": "",
+  "summary": "分布式存储的代表作：从一次读写的完整链路，读到 MON、PG、CRUSH 与 BlueStore",
+  "scope": {
+    "includes": [],
+    "excludes": []
+  },
+  "audience": [
+    "做存储系统、或者想把「一个分布式存储怎么落地」看明白的人。默认你会 C++，没读过 Ceph 源码。"
+  ],
+  "prerequisites": [],
+  "outcomes": [
+    "走完这条线，你能说清一次写请求从 librados 走到盘上、再回到客户端的每一步，能独立读懂 Ceph 的集群元数据、数据放置与恢复逻辑。"
+  ],
+  "status": "active",
+  "series_order": [
+    "L1",
+    "L2",
+    "L3",
+    "L4",
+    "L5"
+  ],
+  "recommended_start_series": "L1",
+  "related_collections": [],
+  "updated_at": "2026-12-11",
+  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。"
+}

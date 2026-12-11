@@ -1,0 +1,51 @@
+{
+  "series_id": "L05",
+  "collection_id": "linux-kernel",
+  "items": [
+    {
+      "id": "L5-gpu-driver-learning-path-G1-GPU硬件与PCIe枚举-BAR-MMIO与中断",
+      "title": "G1 GPU 硬件与 PCIe 枚举：BAR、MMIO 与中断",
+      "source": "docs/source-tracks/linux-kernel/L5-gpu-driver/learning-path/G1-GPU硬件与PCIe枚举-BAR-MMIO与中断.md",
+      "permalink": "/2026/12/06/source-tracks/linux-kernel/L5-gpu-driver/learning-path/G1-GPU%E7%A1%AC%E4%BB%B6%E4%B8%8EPCIe%E6%9E%9A%E4%B8%BE-BAR-MMIO%E4%B8%8E%E4%B8%AD%E6%96%AD/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L5-gpu-driver-learning-path-G2-DRM框架-从dev-dri到一次ioctl",
+      "title": "G2 DRM 框架：从 /dev/dri 到一次 ioctl",
+      "source": "docs/source-tracks/linux-kernel/L5-gpu-driver/learning-path/G2-DRM框架-从dev-dri到一次ioctl.md",
+      "permalink": "/2026/12/06/source-tracks/linux-kernel/L5-gpu-driver/learning-path/G2-DRM%E6%A1%86%E6%9E%B6-%E4%BB%8Edev-dri%E5%88%B0%E4%B8%80%E6%AC%A1ioctl/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L5-gpu-driver-learning-path-G3-显存与GEM-GPU内存怎么被分配和共享",
+      "title": "G3 显存与 GEM：GPU 内存怎么被分配、映射与共享",
+      "source": "docs/source-tracks/linux-kernel/L5-gpu-driver/learning-path/G3-显存与GEM-GPU内存怎么被分配和共享.md",
+      "permalink": "/2026/12/06/source-tracks/linux-kernel/L5-gpu-driver/learning-path/G3-%E6%98%BE%E5%AD%98%E4%B8%8EGEM-GPU%E5%86%85%E5%AD%98%E6%80%8E%E4%B9%88%E8%A2%AB%E5%88%86%E9%85%8D%E5%92%8C%E5%85%B1%E4%BA%AB/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L5-gpu-driver-learning-path-G4-命令提交与调度-一次GPU任务是怎么下发的",
+      "title": "G4 命令提交与调度：一次 GPU 任务是怎么下发的",
+      "source": "docs/source-tracks/linux-kernel/L5-gpu-driver/learning-path/G4-命令提交与调度-一次GPU任务是怎么下发的.md",
+      "permalink": "/2026/12/06/source-tracks/linux-kernel/L5-gpu-driver/learning-path/G4-%E5%91%BD%E4%BB%A4%E6%8F%90%E4%BA%A4%E4%B8%8E%E8%B0%83%E5%BA%A6-%E4%B8%80%E6%AC%A1GPU%E4%BB%BB%E5%8A%A1%E6%98%AF%E6%80%8E%E4%B9%88%E4%B8%8B%E5%8F%91%E7%9A%84/",
+      "order": 30,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L5-gpu-driver-learning-path-G5-两条GPU驱动路线-amdgpu与NVIDIA专有驱动",
+      "title": "G5 两条 GPU 驱动路线：amdgpu 与 NVIDIA 专有驱动",
+      "source": "docs/source-tracks/linux-kernel/L5-gpu-driver/learning-path/G5-两条GPU驱动路线-amdgpu与NVIDIA专有驱动.md",
+      "permalink": "/2026/12/06/source-tracks/linux-kernel/L5-gpu-driver/learning-path/G5-%E4%B8%A4%E6%9D%A1GPU%E9%A9%B1%E5%8A%A8%E8%B7%AF%E7%BA%BF-amdgpu%E4%B8%8ENVIDIA%E4%B8%93%E6%9C%89%E9%A9%B1%E5%8A%A8/",
+      "order": 40,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

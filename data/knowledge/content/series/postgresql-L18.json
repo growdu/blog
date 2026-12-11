@@ -1,0 +1,9 @@
+{
+  "id": "L18",
+  "collection_id": "postgresql",
+  "title": "列存与外部表",
+  "summary": "能说清列存与外部表怎么把查询推到别的引擎去执行。",
+  "learning_goal": "能说清列存与外部表怎么把查询推到别的引擎去执行。",
+  "order": 170,
+  "status": "active"
+}

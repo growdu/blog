@@ -1,0 +1,60 @@
+{
+  "series_id": "L1",
+  "collection_id": "life",
+  "items": [
+    {
+      "id": "L1-learning-method-00-intro",
+      "title": "编程之路",
+      "source": "docs/source-tracks/life/L1-learning-method/00-intro.md",
+      "permalink": "/2025/04/16/source-tracks/life/L1-learning-method/00-intro/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L1-learning-method-01-how_to_learn_program",
+      "title": "如何学习编程",
+      "source": "docs/source-tracks/life/L1-learning-method/01-how_to_learn_program.md",
+      "permalink": "/2025/04/16/source-tracks/life/L1-learning-method/01-how_to_learn_program/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L1-learning-method-02-elevate_thinking",
+      "title": "提升思维的方式",
+      "source": "docs/source-tracks/life/L1-learning-method/02-elevate_thinking.md",
+      "permalink": "/2026/09/28/source-tracks/life/L1-learning-method/02-elevate_thinking/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L1-learning-method-左耳朵耗子的话——关于技术的一些思考",
+      "title": "左耳朵耗子的话——关于技术的一些思考",
+      "source": "docs/source-tracks/life/L1-learning-method/左耳朵耗子的话——关于技术的一些思考.md",
+      "permalink": "/2025/04/16/source-tracks/life/L1-learning-method/%E5%B7%A6%E8%80%B3%E6%9C%B5%E8%80%97%E5%AD%90%E7%9A%84%E8%AF%9D%E2%80%94%E2%80%94%E5%85%B3%E4%BA%8E%E6%8A%80%E6%9C%AF%E7%9A%84%E4%B8%80%E4%BA%9B%E6%80%9D%E8%80%83/",
+      "order": 30,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L1-learning-method-寻康杯备战方案",
+      "title": "寻康杯 · 备战方案",
+      "source": "docs/source-tracks/life/L1-learning-method/寻康杯备战方案.md",
+      "permalink": "/2026/10/21/source-tracks/life/L1-learning-method/%E5%AF%BB%E5%BA%B7%E6%9D%AF%E5%A4%87%E6%88%98%E6%96%B9%E6%A1%88/",
+      "order": 40,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L1-learning-method-寻康杯实战操作手册",
+      "title": "寻康杯 · 佘山社区 实战操作手册（详版）",
+      "source": "docs/source-tracks/life/L1-learning-method/寻康杯实战操作手册.md",
+      "permalink": "/2026/10/21/source-tracks/life/L1-learning-method/%E5%AF%BB%E5%BA%B7%E6%9D%AF%E5%AE%9E%E6%88%98%E6%93%8D%E4%BD%9C%E6%89%8B%E5%86%8C/",
+      "order": 50,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

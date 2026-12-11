@@ -1,0 +1,24 @@
+{
+  "series_id": "L1",
+  "collection_id": "nginx",
+  "items": [
+    {
+      "id": "L1-getting-started-learning-path-01-编译与代码地图",
+      "title": "01 编译与代码地图",
+      "source": "docs/source-tracks/nginx/L1-getting-started/learning-path/01-编译与代码地图.md",
+      "permalink": "/2026/12/04/source-tracks/nginx/L1-getting-started/learning-path/01-%E7%BC%96%E8%AF%91%E4%B8%8E%E4%BB%A3%E7%A0%81%E5%9C%B0%E5%9B%BE/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L1-getting-started-learning-path-02-master与worker进程模型",
+      "title": "02 master 与 worker 进程模型",
+      "source": "docs/source-tracks/nginx/L1-getting-started/learning-path/02-master与worker进程模型.md",
+      "permalink": "/2026/12/04/source-tracks/nginx/L1-getting-started/learning-path/02-master%E4%B8%8Eworker%E8%BF%9B%E7%A8%8B%E6%A8%A1%E5%9E%8B/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

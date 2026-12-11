@@ -1,0 +1,30 @@
+{
+  "id": "spdk",
+  "title": "SPDK 源码内核",
+  "subtitle": "",
+  "summary": "SPDK 的每一层到底在做什么：初始化、线程、无锁队列、NVMe 控制器、块设备抽象、socket 抽象层与 NVMe-oF，一个真实问题一条主线。",
+  "scope": {
+    "includes": [],
+    "excludes": []
+  },
+  "audience": [
+    "写存储引擎、NVMe-oF 网关，或者想把 SPDK 的行为讲清楚的人。默认你会 C，知道 PCIe、NVMe 和块设备大概是什么。"
+  ],
+  "prerequisites": [],
+  "outcomes": [
+    "走完这条线，你能指着 SPDK 27.01 的源码说清一次读请求从 bdev 到 NVMe 控制器再回到应用的完整路径，讲明白 spdk_thread、ring、mempool 各自解决什么问题，也能判断一个性能瓶颈出在初始化、内存注册、队列深度还是设备本身。"
+  ],
+  "status": "active",
+  "series_order": [
+    "L1",
+    "L2",
+    "L3",
+    "L4",
+    "L5",
+    "L6"
+  ],
+  "recommended_start_series": "L1",
+  "related_collections": [],
+  "updated_at": "2026-12-11",
+  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。"
+}

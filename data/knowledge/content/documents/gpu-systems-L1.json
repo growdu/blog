@@ -1,0 +1,24 @@
+{
+  "series_id": "L1",
+  "collection_id": "gpu-systems",
+  "items": [
+    {
+      "id": "L1-cpu-to-gpu-cpu-to-gpu-paradigm",
+      "title": "从 CPU 到 GPU：并行思维的三次转向",
+      "source": "docs/source-tracks/gpu-systems/L1-cpu-to-gpu/cpu-to-gpu-paradigm/index.md",
+      "permalink": "/2026/12/06/source-tracks/gpu-systems/L1-cpu-to-gpu/cpu-to-gpu-paradigm/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L1-cpu-to-gpu-host-device-transfer-overlap",
+      "title": "主机与设备之间的数据搬运：为什么你的 kernel 在等 PCIe",
+      "source": "docs/source-tracks/gpu-systems/L1-cpu-to-gpu/host-device-transfer-overlap/index.md",
+      "permalink": "/2026/12/07/source-tracks/gpu-systems/L1-cpu-to-gpu/host-device-transfer-overlap/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

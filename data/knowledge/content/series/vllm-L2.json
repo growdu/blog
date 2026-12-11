@@ -1,0 +1,9 @@
+{
+  "id": "L2",
+  "collection_id": "vllm",
+  "title": "引擎与调度",
+  "summary": "前端进程和 EngineCore 进程怎么分工，以及调度器怎么把请求排进 batch：连续批处理、分块 prefill 与抢占信号。",
+  "learning_goal": "前端进程和 EngineCore 进程怎么分工，以及调度器怎么把请求排进 batch：连续批处理、分块 prefill 与抢占信号。",
+  "order": 10,
+  "status": "active"
+}

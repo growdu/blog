@@ -1,0 +1,24 @@
+{
+  "series_id": "L5",
+  "collection_id": "pgvector",
+  "items": [
+    {
+      "id": "L5-sql-surface-sql-registration",
+      "title": "SQL 表面：pgvector 往数据库里注册了什么",
+      "source": "docs/source-tracks/pgvector/L5-sql-surface/sql-registration/index.md",
+      "permalink": "/2026/12/04/source-tracks/pgvector/L5-sql-surface/sql-registration/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L5-sql-surface-upgrade-and-operations",
+      "title": "升级与运维：43 个脚本、版本号陷阱与重建索引",
+      "source": "docs/source-tracks/pgvector/L5-sql-surface/upgrade-and-operations/index.md",
+      "permalink": "/2026/12/04/source-tracks/pgvector/L5-sql-surface/upgrade-and-operations/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

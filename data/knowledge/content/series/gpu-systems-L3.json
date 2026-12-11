@@ -1,0 +1,9 @@
+{
+  "id": "L3",
+  "collection_id": "gpu-systems",
+  "title": "性能分析与算子调优",
+  "summary": "用 ncu 说清一个 kernel 慢在哪：Roofline 判据、占用率的真实含义、warp 停顿原因，然后按结论改——合并访存、向量化访存、寄存器压力、共享内存分块、算子融合、Tensor Core。",
+  "learning_goal": "用 ncu 说清一个 kernel 慢在哪：Roofline 判据、占用率的真实含义、warp 停顿原因，然后按结论改——合并访存、向量化访存、寄存器压力、共享内存分块、算子融合、Tensor Core。",
+  "order": 20,
+  "status": "active"
+}

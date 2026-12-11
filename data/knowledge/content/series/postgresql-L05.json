@@ -1,0 +1,9 @@
+{
+  "id": "L05",
+  "collection_id": "postgresql",
+  "title": "MVCC 与事务",
+  "summary": "能说清隔离级别到底靠什么实现、行锁加在哪一层、死锁怎么检测。",
+  "learning_goal": "能说清隔离级别到底靠什么实现、行锁加在哪一层、死锁怎么检测。",
+  "order": 40,
+  "status": "active"
+}

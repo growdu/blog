@@ -1,0 +1,24 @@
+{
+  "series_id": "L3",
+  "collection_id": "redis",
+  "items": [
+    {
+      "id": "L3-data-structures-learning-path-05-kvstore与dict键空间",
+      "title": "05 kvstore 与 dict：键空间的三层结构",
+      "source": "docs/source-tracks/redis/L3-data-structures/learning-path/05-kvstore与dict键空间.md",
+      "permalink": "/2026/12/04/source-tracks/redis/L3-data-structures/learning-path/05-kvstore%E4%B8%8Edict%E9%94%AE%E7%A9%BA%E9%97%B4/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-data-structures-learning-path-06-紧凑编码与编码转换",
+      "title": "06 紧凑编码：listpack / quicklist / intset 与编码转换",
+      "source": "docs/source-tracks/redis/L3-data-structures/learning-path/06-紧凑编码与编码转换.md",
+      "permalink": "/2026/12/04/source-tracks/redis/L3-data-structures/learning-path/06-%E7%B4%A7%E5%87%91%E7%BC%96%E7%A0%81%E4%B8%8E%E7%BC%96%E7%A0%81%E8%BD%AC%E6%8D%A2/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

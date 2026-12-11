@@ -1,0 +1,24 @@
+{
+  "series_id": "L6",
+  "collection_id": "platform-meta",
+  "items": [
+    {
+      "id": "L6-video-line-visual-storyboard-contract",
+      "title": "画面上写什么，谁说了算",
+      "source": "docs/source-tracks/platform-meta/L6-video-line/visual-storyboard-contract.md",
+      "permalink": "/2026/11/17/source-tracks/platform-meta/L6-video-line/visual-storyboard-contract/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L6-video-line-episode-page-and-review-loop",
+      "title": "期号页与审校闭环",
+      "source": "docs/source-tracks/platform-meta/L6-video-line/episode-page-and-review-loop.md",
+      "permalink": "/2026/12/07/source-tracks/platform-meta/L6-video-line/episode-page-and-review-loop/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

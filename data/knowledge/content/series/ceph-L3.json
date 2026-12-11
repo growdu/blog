@@ -1,0 +1,9 @@
+{
+  "id": "L3",
+  "collection_id": "ceph",
+  "title": "对象语义与客户端",
+  "summary": "消息怎么在机器之间跑，客户端库那一侧怎么把一次 API 调用变成一条 OSD 操作。",
+  "learning_goal": "消息怎么在机器之间跑，客户端库那一侧怎么把一次 API 调用变成一条 OSD 操作。",
+  "order": 20,
+  "status": "active"
+}

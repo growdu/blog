@@ -1,0 +1,51 @@
+{
+  "series_id": "L16",
+  "collection_id": "postgresql",
+  "items": [
+    {
+      "id": "L16-utils-pg_io_调优",
+      "title": "pg_io_调优",
+      "source": "docs/source-tracks/postgresql/L16-utils/pg_io_调优.md",
+      "permalink": "/2022/04/25/source-tracks/postgresql/L16-utils/pg_io_%E8%B0%83%E4%BC%98/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L16-utils-pg-challahscript-tips",
+      "title": "真希望有人早点告诉我的 Postgres 经验",
+      "source": "docs/source-tracks/postgresql/L16-utils/pg-challahscript-tips/index.md",
+      "permalink": "/2026/08/21/source-tracks/postgresql/L16-utils/pg-challahscript-tips/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L16-utils-postgresql-injection-points",
+      "title": "PostgreSQL 18 Injection Point 完整指南:原理、API 与实战",
+      "source": "docs/source-tracks/postgresql/L16-utils/postgresql-injection-points/index.md",
+      "permalink": "/2026/09/15/source-tracks/postgresql/L16-utils/postgresql-injection-points/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L16-utils-postgresql-injection-points-test-unreachable",
+      "title": "用 Injection Point 测试无法到达的代码路径:3 种改造模式 + 实战",
+      "source": "docs/source-tracks/postgresql/L16-utils/postgresql-injection-points-test-unreachable/index.md",
+      "permalink": "/2026/09/15/source-tracks/postgresql/L16-utils/postgresql-injection-points-test-unreachable/",
+      "order": 30,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L16-utils-postgresql-injection-points-test-framework",
+      "title": "Injection Point 与 PG 测试框架集成实战:从 Makefile 到 .spec 完整链路",
+      "source": "docs/source-tracks/postgresql/L16-utils/postgresql-injection-points-test-framework/index.md",
+      "permalink": "/2026/09/15/source-tracks/postgresql/L16-utils/postgresql-injection-points-test-framework/",
+      "order": 40,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

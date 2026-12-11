@@ -1,0 +1,42 @@
+{
+  "series_id": "L1",
+  "collection_id": "blogging",
+  "items": [
+    {
+      "id": "L1-setup-博客搭建指南",
+      "title": "博客搭建指南",
+      "source": "docs/source-tracks/blogging/L1-setup/博客搭建指南.md",
+      "permalink": "/2026/07/28/source-tracks/blogging/L1-setup/%E5%8D%9A%E5%AE%A2%E6%90%AD%E5%BB%BA%E6%8C%87%E5%8D%97/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L1-setup-部署到服务器",
+      "title": "部署到服务器方案",
+      "source": "docs/source-tracks/blogging/L1-setup/部署到服务器.md",
+      "permalink": "/2026/08/06/source-tracks/blogging/L1-setup/%E9%83%A8%E7%BD%B2%E5%88%B0%E6%9C%8D%E5%8A%A1%E5%99%A8/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L1-setup-阿里云ECS选购指南",
+      "title": "阿里云 ECS 选购指南",
+      "source": "docs/source-tracks/blogging/L1-setup/阿里云ECS选购指南.md",
+      "permalink": "/2026/09/02/source-tracks/blogging/L1-setup/%E9%98%BF%E9%87%8C%E4%BA%91ECS%E9%80%89%E8%B4%AD%E6%8C%87%E5%8D%97/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L1-setup-重构方案",
+      "title": "growdu.cn 重构方案：知识库 + 二次创作中台",
+      "source": "docs/source-tracks/blogging/L1-setup/重构方案.md",
+      "permalink": "/2026/11/15/source-tracks/blogging/L1-setup/%E9%87%8D%E6%9E%84%E6%96%B9%E6%A1%88/",
+      "order": 30,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

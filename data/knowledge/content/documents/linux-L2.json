@@ -1,0 +1,96 @@
+{
+  "series_id": "L2",
+  "collection_id": "linux",
+  "items": [
+    {
+      "id": "L2-memory-and-linking-linux cache指北",
+      "title": "linux cache指北",
+      "source": "docs/source-tracks/linux/L2-memory-and-linking/linux cache指北.md",
+      "permalink": "/2022/11/20/source-tracks/linux/L2-memory-and-linking/linux%20cache%E6%8C%87%E5%8C%97/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-memory-and-linking-linux内存管理指北",
+      "title": "linux内存管理指北",
+      "source": "docs/source-tracks/linux/L2-memory-and-linking/linux内存管理指北.md",
+      "permalink": "/2022/11/20/source-tracks/linux/L2-memory-and-linking/linux%E5%86%85%E5%AD%98%E7%AE%A1%E7%90%86%E6%8C%87%E5%8C%97/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-memory-and-linking-linux巨页内存指北",
+      "title": "linux巨页内存指北",
+      "source": "docs/source-tracks/linux/L2-memory-and-linking/linux巨页内存指北.md",
+      "permalink": "/2022/11/20/source-tracks/linux/L2-memory-and-linking/linux%E5%B7%A8%E9%A1%B5%E5%86%85%E5%AD%98%E6%8C%87%E5%8C%97/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-memory-and-linking-内存管理之dlmalloc",
+      "title": "内存管理之dlmalloc",
+      "source": "docs/source-tracks/linux/L2-memory-and-linking/内存管理之dlmalloc.md",
+      "permalink": "/2022/11/20/source-tracks/linux/L2-memory-and-linking/%E5%86%85%E5%AD%98%E7%AE%A1%E7%90%86%E4%B9%8Bdlmalloc/",
+      "order": 30,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-memory-and-linking-linux生成coredump",
+      "title": "linux生成coredump",
+      "source": "docs/source-tracks/linux/L2-memory-and-linking/linux生成coredump.md",
+      "permalink": "/2023/09/16/source-tracks/linux/L2-memory-and-linking/linux%E7%94%9F%E6%88%90coredump/",
+      "order": 40,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-memory-and-linking-不得不知道的linux库的装载、链接",
+      "title": "不得不知道的linux库的装载、链接",
+      "source": "docs/source-tracks/linux/L2-memory-and-linking/不得不知道的linux库的装载、链接.md",
+      "permalink": "/2024/02/05/source-tracks/linux/L2-memory-and-linking/%E4%B8%8D%E5%BE%97%E4%B8%8D%E7%9F%A5%E9%81%93%E7%9A%84linux%E5%BA%93%E7%9A%84%E8%A3%85%E8%BD%BD%E3%80%81%E9%93%BE%E6%8E%A5/",
+      "order": 50,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-memory-and-linking-ebpf-ebpf基础",
+      "title": "ebpf基础",
+      "source": "docs/source-tracks/linux/L2-memory-and-linking/ebpf/ebpf基础.md",
+      "permalink": "/2025/11/29/source-tracks/linux/L2-memory-and-linking/ebpf/ebpf%E5%9F%BA%E7%A1%80/",
+      "order": 60,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-memory-and-linking-ebpf-rust-ebpf编程基础",
+      "title": "rust ebpf编程",
+      "source": "docs/source-tracks/linux/L2-memory-and-linking/ebpf/rust-ebpf编程基础.md",
+      "permalink": "/2025/11/29/source-tracks/linux/L2-memory-and-linking/ebpf/rust-ebpf%E7%BC%96%E7%A8%8B%E5%9F%BA%E7%A1%80/",
+      "order": 70,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-memory-and-linking-ebpf-oltp",
+      "title": "otlp",
+      "source": "docs/source-tracks/linux/L2-memory-and-linking/ebpf/oltp.md",
+      "permalink": "/2025/12/02/source-tracks/linux/L2-memory-and-linking/ebpf/oltp/",
+      "order": 80,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-memory-and-linking-ebpf-pg-ferret",
+      "title": "pg-ferret",
+      "source": "docs/source-tracks/linux/L2-memory-and-linking/ebpf/pg-ferret.md",
+      "permalink": "/2025/12/02/source-tracks/linux/L2-memory-and-linking/ebpf/pg-ferret/",
+      "order": 90,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

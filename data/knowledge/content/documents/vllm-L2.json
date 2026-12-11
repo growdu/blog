@@ -1,0 +1,24 @@
+{
+  "series_id": "L2",
+  "collection_id": "vllm",
+  "items": [
+    {
+      "id": "L2-engine-scheduling-learning-path-03-引擎与进程模型",
+      "title": "03 引擎与进程模型",
+      "source": "docs/source-tracks/vllm/L2-engine-scheduling/learning-path/03-引擎与进程模型.md",
+      "permalink": "/2026/12/08/source-tracks/vllm/L2-engine-scheduling/learning-path/03-%E5%BC%95%E6%93%8E%E4%B8%8E%E8%BF%9B%E7%A8%8B%E6%A8%A1%E5%9E%8B/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-engine-scheduling-learning-path-04-调度器与连续批处理",
+      "title": "04 调度器与连续批处理",
+      "source": "docs/source-tracks/vllm/L2-engine-scheduling/learning-path/04-调度器与连续批处理.md",
+      "permalink": "/2026/12/08/source-tracks/vllm/L2-engine-scheduling/learning-path/04-%E8%B0%83%E5%BA%A6%E5%99%A8%E4%B8%8E%E8%BF%9E%E7%BB%AD%E6%89%B9%E5%A4%84%E7%90%86/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

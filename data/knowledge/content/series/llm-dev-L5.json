@@ -1,0 +1,9 @@
+{
+  "id": "L5",
+  "collection_id": "llm-dev",
+  "title": "Agent、工具调用与推理服务",
+  "summary": "从能跑到上线：工具调用的协议与权限、编排的三个上限、推理服务的旋钮与观测。",
+  "learning_goal": "从能跑到上线：工具调用的协议与权限、编排的三个上限、推理服务的旋钮与观测。",
+  "order": 50,
+  "status": "active"
+}

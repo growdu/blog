@@ -1,0 +1,9 @@
+{
+  "id": "L06",
+  "collection_id": "linux-kernel",
+  "title": "文件与 I/O",
+  "summary": "把主线的存储 I/O 那条路走完：路径怎么变成 inode 与 dentry、数据写进去之后在页缓存里待多久、回写之后请求怎么走块层到设备；再横向看网络那条路 —— 一次 sendto 怎么走到网卡。",
+  "learning_goal": "把主线的存储 I/O 那条路走完：路径怎么变成 inode 与 dentry、数据写进去之后在页缓存里待多久、回写之后请求怎么走块层到设备；再横向看网络那条路 —— 一次 sendto 怎么走到网卡。",
+  "order": 50,
+  "status": "active"
+}

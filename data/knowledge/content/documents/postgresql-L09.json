@@ -1,0 +1,78 @@
+{
+  "series_id": "L09",
+  "collection_id": "postgresql",
+  "items": [
+    {
+      "id": "L09-xlog-learning-path-09-wal-and-recovery",
+      "title": "09 WAL 与恢复",
+      "source": "docs/source-tracks/postgresql/L09-xlog/learning-path/09-wal-and-recovery.md",
+      "permalink": "/2026/08/18/source-tracks/postgresql/L09-xlog/learning-path/09-wal-and-recovery/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L09-xlog-learning-path-11-crash-recovery",
+      "title": "11 崩溃恢复深入",
+      "source": "docs/source-tracks/postgresql/L09-xlog/learning-path/11-crash-recovery.md",
+      "permalink": "/2026/08/18/source-tracks/postgresql/L09-xlog/learning-path/11-crash-recovery/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L09-xlog-pg_checksum",
+      "title": "pg_checksum",
+      "source": "docs/source-tracks/postgresql/L09-xlog/pg_checksum.md",
+      "permalink": "/2022/05/16/source-tracks/postgresql/L09-xlog/pg_checksum/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L09-xlog-xlog",
+      "title": "xlog",
+      "source": "docs/source-tracks/postgresql/L09-xlog/xlog.md",
+      "permalink": "/2022/05/16/source-tracks/postgresql/L09-xlog/xlog/",
+      "order": 30,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L09-xlog-full_page_writes",
+      "title": "数据库数据完整性问题（块折断）",
+      "source": "docs/source-tracks/postgresql/L09-xlog/full_page_writes/index.md",
+      "permalink": "/2022/06/13/source-tracks/postgresql/L09-xlog/full_page_writes/",
+      "order": 40,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L09-xlog-wal机制浅析",
+      "title": "wal机制浅析",
+      "source": "docs/source-tracks/postgresql/L09-xlog/wal机制浅析.md",
+      "permalink": "/2023/05/17/source-tracks/postgresql/L09-xlog/wal%E6%9C%BA%E5%88%B6%E6%B5%85%E6%9E%90/",
+      "order": 50,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L09-xlog-数据库崩溃恢复",
+      "title": "数据库崩溃恢复",
+      "source": "docs/source-tracks/postgresql/L09-xlog/数据库崩溃恢复.md",
+      "permalink": "/2023/05/17/source-tracks/postgresql/L09-xlog/%E6%95%B0%E6%8D%AE%E5%BA%93%E5%B4%A9%E6%BA%83%E6%81%A2%E5%A4%8D/",
+      "order": 60,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L09-xlog-postgresql-wal-record-types",
+      "title": "PostgreSQL WAL 记录类型完全指南：21 个 RMGR × 80+ 种记录的源码级拆解",
+      "source": "docs/source-tracks/postgresql/L09-xlog/postgresql-wal-record-types/index.md",
+      "permalink": "/2026/10/12/source-tracks/postgresql/L09-xlog/postgresql-wal-record-types/",
+      "order": 70,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

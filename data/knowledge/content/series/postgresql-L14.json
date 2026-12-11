@@ -1,0 +1,9 @@
+{
+  "id": "L14",
+  "collection_id": "postgresql",
+  "title": "逻辑复制解码",
+  "summary": "能说清 WAL 怎么被解码成变更流、事务怎么被重组。",
+  "learning_goal": "能说清 WAL 怎么被解码成变更流、事务怎么被重组。",
+  "order": 130,
+  "status": "active"
+}

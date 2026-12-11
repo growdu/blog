@@ -1,0 +1,9 @@
+{
+  "id": "L16",
+  "collection_id": "postgresql",
+  "title": "通用工具与缓存",
+  "summary": "能说清共享内存、锁、latch 这些通用设施怎么被上层用起来。",
+  "learning_goal": "能说清共享内存、锁、latch 这些通用设施怎么被上层用起来。",
+  "order": 150,
+  "status": "active"
+}

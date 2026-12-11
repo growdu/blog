@@ -1,0 +1,42 @@
+{
+  "series_id": "L19",
+  "collection_id": "postgresql",
+  "items": [
+    {
+      "id": "L19-perf-sql_test",
+      "title": "sql_test",
+      "source": "docs/source-tracks/postgresql/L19-perf/sql_test.md",
+      "permalink": "/2022/04/25/source-tracks/postgresql/L19-perf/sql_test/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L19-perf-benchmarksql使用教程",
+      "title": "BenchmarkSQL 使用教程：从配置到运行机制分析",
+      "source": "docs/source-tracks/postgresql/L19-perf/benchmarksql使用教程.md",
+      "permalink": "/2026/08/19/source-tracks/postgresql/L19-perf/benchmarksql%E4%BD%BF%E7%94%A8%E6%95%99%E7%A8%8B/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L19-perf-pgbench-internals",
+      "title": "pgbench 源码全解：一个 C 文件如何撑起 PostgreSQL 官方压测工具",
+      "source": "docs/source-tracks/postgresql/L19-perf/pgbench-internals/index.md",
+      "permalink": "/2026/09/03/source-tracks/postgresql/L19-perf/pgbench-internals/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L19-perf-flame-graph-analysis",
+      "title": "火焰图怎么看:从一张图到优化方向的完整方法论",
+      "source": "docs/source-tracks/postgresql/L19-perf/flame-graph-analysis/index.md",
+      "permalink": "/2026/09/11/source-tracks/postgresql/L19-perf/flame-graph-analysis/",
+      "order": 30,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

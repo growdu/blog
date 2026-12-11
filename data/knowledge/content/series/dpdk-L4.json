@@ -1,0 +1,9 @@
+{
+  "id": "L4",
+  "collection_id": "dpdk",
+  "title": "现代编程模型",
+  "summary": "DPDK 的三种数据面编程方式：rte_flow 下规则到硬件、rte_graph 组织成图、rte_eventdev 按订阅分发。",
+  "learning_goal": "DPDK 的三种数据面编程方式：rte_flow 下规则到硬件、rte_graph 组织成图、rte_eventdev 按订阅分发。",
+  "order": 30,
+  "status": "active"
+}

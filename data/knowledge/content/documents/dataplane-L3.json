@@ -1,0 +1,96 @@
+{
+  "series_id": "L3",
+  "collection_id": "dataplane",
+  "items": [
+    {
+      "id": "L3-plugin-dev-cdu_nxp2160_ptp1588v2实现方案",
+      "title": "cdu_nxp2160_ptp1588v2实现方案",
+      "source": "docs/source-tracks/dataplane/L3-plugin-dev/cdu_nxp2160_ptp1588v2实现方案.md",
+      "permalink": "/2022/11/20/source-tracks/dataplane/L3-plugin-dev/cdu_nxp2160_ptp1588v2%E5%AE%9E%E7%8E%B0%E6%96%B9%E6%A1%88/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-plugin-dev-fastgtpu配置及cli说明文档",
+      "title": "fastgtpu配置及cli说明文档",
+      "source": "docs/source-tracks/dataplane/L3-plugin-dev/fastgtpu配置及cli说明文档.md",
+      "permalink": "/2022/11/20/source-tracks/dataplane/L3-plugin-dev/fastgtpu%E9%85%8D%E7%BD%AE%E5%8F%8Acli%E8%AF%B4%E6%98%8E%E6%96%87%E6%A1%A3/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-plugin-dev-fastupkni功能测试",
+      "title": "fastupkni功能测试",
+      "source": "docs/source-tracks/dataplane/L3-plugin-dev/fastupkni功能测试.md",
+      "permalink": "/2022/11/20/source-tracks/dataplane/L3-plugin-dev/fastupkni%E5%8A%9F%E8%83%BD%E6%B5%8B%E8%AF%95/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-plugin-dev-fastup插件加载",
+      "title": "fastgtpu插件加载",
+      "source": "docs/source-tracks/dataplane/L3-plugin-dev/fastup插件加载.md",
+      "permalink": "/2022/11/20/source-tracks/dataplane/L3-plugin-dev/fastup%E6%8F%92%E4%BB%B6%E5%8A%A0%E8%BD%BD/",
+      "order": 30,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-plugin-dev-fastup适配ptp方案",
+      "title": "vpp适配ptp方案",
+      "source": "docs/source-tracks/dataplane/L3-plugin-dev/fastup适配ptp方案.md",
+      "permalink": "/2022/11/20/source-tracks/dataplane/L3-plugin-dev/fastup%E9%80%82%E9%85%8Dptp%E6%96%B9%E6%A1%88/",
+      "order": 40,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-plugin-dev-vpp",
+      "title": "vpp",
+      "source": "docs/source-tracks/dataplane/L3-plugin-dev/vpp.md",
+      "permalink": "/2022/11/20/source-tracks/dataplane/L3-plugin-dev/vpp/",
+      "order": 50,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-plugin-dev-vpp使用",
+      "title": "vpp使用",
+      "source": "docs/source-tracks/dataplane/L3-plugin-dev/vpp使用.md",
+      "permalink": "/2022/11/20/source-tracks/dataplane/L3-plugin-dev/vpp%E4%BD%BF%E7%94%A8/",
+      "order": 60,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-plugin-dev-vpp使用kni",
+      "title": "vpp使用kni",
+      "source": "docs/source-tracks/dataplane/L3-plugin-dev/vpp使用kni.md",
+      "permalink": "/2022/11/20/source-tracks/dataplane/L3-plugin-dev/vpp%E4%BD%BF%E7%94%A8kni/",
+      "order": 70,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-plugin-dev-vpp插件开发",
+      "title": "vpp插件开发",
+      "source": "docs/source-tracks/dataplane/L3-plugin-dev/vpp插件开发.md",
+      "permalink": "/2022/11/20/source-tracks/dataplane/L3-plugin-dev/vpp%E6%8F%92%E4%BB%B6%E5%BC%80%E5%8F%91/",
+      "order": 80,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L3-plugin-dev-fastup-kni设计实现说明文档",
+      "title": "fastup kni设计实现说明文档",
+      "source": "docs/source-tracks/dataplane/L3-plugin-dev/fastup-kni设计实现说明文档/index.md",
+      "permalink": "/2026/07/27/source-tracks/dataplane/L3-plugin-dev/fastup-kni%E8%AE%BE%E8%AE%A1%E5%AE%9E%E7%8E%B0%E8%AF%B4%E6%98%8E%E6%96%87%E6%A1%A3/",
+      "order": 90,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

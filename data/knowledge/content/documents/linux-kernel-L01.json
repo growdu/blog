@@ -1,0 +1,15 @@
+{
+  "series_id": "L01",
+  "collection_id": "linux-kernel",
+  "items": [
+    {
+      "id": "L1-getting-started-linux源码学习之路",
+      "title": "Linux 源码学习之路：一张全景图 + 30 章路线",
+      "source": "docs/source-tracks/linux-kernel/L1-getting-started/linux源码学习之路.md",
+      "permalink": "/2026/11/25/source-tracks/linux-kernel/L1-getting-started/linux%E6%BA%90%E7%A0%81%E5%AD%A6%E4%B9%A0%E4%B9%8B%E8%B7%AF/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

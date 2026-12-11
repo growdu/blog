@@ -1,0 +1,24 @@
+{
+  "series_id": "L1",
+  "collection_id": "redis",
+  "items": [
+    {
+      "id": "L1-getting-started-learning-path-01-源码树地图与构建",
+      "title": "01 源码树地图：一棵 23 万行的 C 树怎么读",
+      "source": "docs/source-tracks/redis/L1-getting-started/learning-path/01-源码树地图与构建.md",
+      "permalink": "/2026/12/04/source-tracks/redis/L1-getting-started/learning-path/01-%E6%BA%90%E7%A0%81%E6%A0%91%E5%9C%B0%E5%9B%BE%E4%B8%8E%E6%9E%84%E5%BB%BA/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L1-getting-started-learning-path-02-启动全流程与配置系统",
+      "title": "02 启动全流程与配置系统",
+      "source": "docs/source-tracks/redis/L1-getting-started/learning-path/02-启动全流程与配置系统.md",
+      "permalink": "/2026/12/04/source-tracks/redis/L1-getting-started/learning-path/02-%E5%90%AF%E5%8A%A8%E5%85%A8%E6%B5%81%E7%A8%8B%E4%B8%8E%E9%85%8D%E7%BD%AE%E7%B3%BB%E7%BB%9F/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

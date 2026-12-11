@@ -1,0 +1,24 @@
+{
+  "series_id": "L8",
+  "collection_id": "llm-dev",
+  "items": [
+    {
+      "id": "L8-multimodal-multimodal-input",
+      "title": "多模态输入：图像、文档与音频怎么送进模型",
+      "source": "docs/source-tracks/llm-dev/L8-multimodal/multimodal-input/index.md",
+      "permalink": "/2026/12/01/source-tracks/llm-dev/L8-multimodal/multimodal-input/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L8-multimodal-realtime-and-voice",
+      "title": "实时交互与语音：Realtime API 与流式音频",
+      "source": "docs/source-tracks/llm-dev/L8-multimodal/realtime-and-voice/index.md",
+      "permalink": "/2026/12/01/source-tracks/llm-dev/L8-multimodal/realtime-and-voice/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

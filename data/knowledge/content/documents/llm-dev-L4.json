@@ -1,0 +1,33 @@
+{
+  "series_id": "L4",
+  "collection_id": "llm-dev",
+  "items": [
+    {
+      "id": "L4-rag-embedding-and-vector-db",
+      "title": "向量库与嵌入模型选型：索引类型、维度、距离与重建",
+      "source": "docs/source-tracks/llm-dev/L4-rag/embedding-and-vector-db/index.md",
+      "permalink": "/2026/12/01/source-tracks/llm-dev/L4-rag/embedding-and-vector-db/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-rag-rag-in-practice",
+      "title": "检索增强实战：分块、嵌入、重排，与「检索到什么就答什么」",
+      "source": "docs/source-tracks/llm-dev/L4-rag/rag-in-practice/index.md",
+      "permalink": "/2026/12/01/source-tracks/llm-dev/L4-rag/rag-in-practice/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L4-rag-retrieval-quality-engineering",
+      "title": "检索质量工程：用评测集把召回率拉到九成",
+      "source": "docs/source-tracks/llm-dev/L4-rag/retrieval-quality-engineering/index.md",
+      "permalink": "/2026/12/01/source-tracks/llm-dev/L4-rag/retrieval-quality-engineering/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

@@ -1,0 +1,114 @@
+{
+  "series_id": "L2",
+  "collection_id": "life",
+  "items": [
+    {
+      "id": "L2-exam-prep-腾冲事业编-公务员备考计划",
+      "title": "腾冲事业编 / 公务员备考计划：从 10 年程序员到体制内的转型",
+      "source": "docs/source-tracks/life/L2-exam-prep/腾冲事业编-公务员备考计划/index.md",
+      "permalink": "/2026/10/13/source-tracks/life/L2-exam-prep/%E8%85%BE%E5%86%B2%E4%BA%8B%E4%B8%9A%E7%BC%96-%E5%85%AC%E5%8A%A1%E5%91%98%E5%A4%87%E8%80%83%E8%AE%A1%E5%88%92/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-exam-prep-电子科技大学-计算机-自考-复习计划",
+      "title": "电子科技大学计算机自考：以 HFUT 机械本科为起点补一个 B0809 学位",
+      "source": "docs/source-tracks/life/L2-exam-prep/电子科技大学-计算机-自考-复习计划/index.md",
+      "permalink": "/2026/10/13/source-tracks/life/L2-exam-prep/%E7%94%B5%E5%AD%90%E7%A7%91%E6%8A%80%E5%A4%A7%E5%AD%A6-%E8%AE%A1%E7%AE%97%E6%9C%BA-%E8%87%AA%E8%80%83-%E5%A4%8D%E4%B9%A0%E8%AE%A1%E5%88%92/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-exam-prep-math-methods",
+      "title": "高考数学：中等水平者的做题方法与学习路径",
+      "source": "docs/source-tracks/life/L2-exam-prep/math-methods/index.md",
+      "permalink": "/2026/11/06/source-tracks/life/L2-exam-prep/math-methods/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-exam-prep-math-paper2",
+      "title": "全国卷二逐题拆解：一个普通高三学生的答题思路与考场操作",
+      "source": "docs/source-tracks/life/L2-exam-prep/math-paper2/index.md",
+      "permalink": "/2026/11/08/source-tracks/life/L2-exam-prep/math-paper2/",
+      "order": 30,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-exam-prep-english-roots",
+      "title": "高考英语：用词根词缀把猜词变成认词",
+      "source": "docs/source-tracks/life/L2-exam-prep/english-roots/index.md",
+      "permalink": "/2026/11/11/source-tracks/life/L2-exam-prep/english-roots/",
+      "order": 40,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-exam-prep-yunnan-policy",
+      "title": "云南高考：政策与科目划分（2026 官方口径）",
+      "source": "docs/source-tracks/life/L2-exam-prep/yunnan-policy/index.md",
+      "permalink": "/2026/11/11/source-tracks/life/L2-exam-prep/yunnan-policy/",
+      "order": 50,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-exam-prep-yunnan-apply",
+      "title": "云南高考报考指南：选校、选专业与各类特殊计划（2026 官方口径）",
+      "source": "docs/source-tracks/life/L2-exam-prep/yunnan-apply/index.md",
+      "permalink": "/2026/11/11/source-tracks/life/L2-exam-prep/yunnan-apply/",
+      "order": 60,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-exam-prep-physics-methods",
+      "title": "高考物理：模型方法与考场操作（2026 云南卷口径）",
+      "source": "docs/source-tracks/life/L2-exam-prep/physics-methods/index.md",
+      "permalink": "/2026/11/11/source-tracks/life/L2-exam-prep/physics-methods/",
+      "order": 70,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-exam-prep-chemistry-methods",
+      "title": "高考化学：云南卷的结构、赋分策略与考场操作（2026 口径）",
+      "source": "docs/source-tracks/life/L2-exam-prep/chemistry-methods/index.md",
+      "permalink": "/2026/11/11/source-tracks/life/L2-exam-prep/chemistry-methods/",
+      "order": 80,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-exam-prep-biology-methods",
+      "title": "高考生物：模块化记忆与实验探究应答（2026 云南卷口径）",
+      "source": "docs/source-tracks/life/L2-exam-prep/biology-methods/index.md",
+      "permalink": "/2026/11/11/source-tracks/life/L2-exam-prep/biology-methods/",
+      "order": 90,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-exam-prep-politics-methods",
+      "title": "高考政治：七本教材定位与材料应答（2026 云南卷口径）",
+      "source": "docs/source-tracks/life/L2-exam-prep/politics-methods/index.md",
+      "permalink": "/2026/11/12/source-tracks/life/L2-exam-prep/politics-methods/",
+      "order": 100,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L2-exam-prep-geography-methods",
+      "title": "高考地理：情境判读与因果链作答（2026 云南卷口径）",
+      "source": "docs/source-tracks/life/L2-exam-prep/geography-methods/index.md",
+      "permalink": "/2026/11/12/source-tracks/life/L2-exam-prep/geography-methods/",
+      "order": 110,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

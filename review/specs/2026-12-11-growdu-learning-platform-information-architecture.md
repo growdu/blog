@@ -515,3 +515,49 @@ data/knowledge/
 读者可从搜索中的一篇具体文档进入，立即看懂它属于哪个系列和合集；可沿系列由浅入深读完一个子模块；可回到合集理解全局并选择下一个模块；最终通过多个合集的关系发现自己的能力结构和下一步学习方向。
 
 编辑者新增内容时，只需按元数据将文档放入正确的合集、系列、阶段和阅读角色，页面、导航、面包屑、搜索和能力图谱即可从同一套结构中更新。
+
+---
+
+## 实施记录（2026-12-11）：Phase 0 盘点映射 + Phase 1 数据模型与校验
+
+**Phase 0（映射决策，按 §10 不凭名字推断）**：
+
+- **现有 13 条当前赛道 → 全部映射为合集**，其阶段（130 个）→ 系列；
+  6 条历史赛道 → **archived 合集**（可访问，不进默认精选）。
+  映射是机械的（保结构零损失），「某些赛道其实是别的合集的子模块」
+  记为**降格候选**留待编辑决策：`pgvector`（PostgreSQL 的向量扩展模块
+  候选）、`ceph / dpdk / spdk`（分布式与存储域的系列候选）、
+  `ai-tools / platform-meta`（非学科知识内容，层级候选）。
+  降格一旦执行要改 collection/series 层级与路由，本期不动。
+- **URL 兼容**：合集页沿用 `/learning/<id>/`（platform.json routes 的
+  compat_note 记录了 Phase 2 目标态与迁移要求）；文章 permalink 冻结。
+- **数据主键**：合集 id = 现 track id；系列 id = 现阶段 id；文档 id =
+  去赛道/阶段目录前缀、斜杠转连字符的 slug（系列内去重）。
+- **内容状态**：13 active / 6 archived（draft/maintained 枚举保留）。
+- **视频内容单元**（6 个 `video/*` 页，`build-video-pages.py` 生成）：
+  **不属于知识文档**——它们是多渠道扩展设计里的媒介资产，文档登记
+  跳过并说明，登记权归媒介层（扩展设计阶段 B）。
+
+**Phase 1（落地物）**：
+
+- `data/knowledge/platform.json`：schema 1.0、路由（含 compat_note）、
+  枚举、展示规则（`home_collection_display: all-current`——首页展示
+  全部合集，不是精选 6 条）、校验开关。
+- `data/knowledge/content/`：**19 collections / 130 series / 758 documents**
+  （280 个 JSON），由 `tools/build-knowledge.py bootstrap` 从现有归类
+  派生（幂等，跑两遍逐字节一致；已提交的树与引导产物一致性有守卫）。
+- `tools/build-knowledge.py validate`：结构性校验（schema 段、id 唯一、
+  合集↔系列↔文档引用、source 文件存在、permalink 唯一、role 枚举）+
+  `--check-coverage` 语料全覆盖（对照 learning-path 规则，仅真实树）；
+  编辑缺口（合集缺边界/先修 777 条中的大多数、文档缺 summary）报
+  **警告不拦构建**。bootstrap 的已知坑已修：html 文章展平逆运算的
+  `-html` 后缀守卫（`ddl同步架构-html.html` 曾双向错位）。
+- 守卫 `tests/test_knowledge.py` 11 条：校验器抓错验证（source 缺失/
+  引用不可解析/id order 重复/语料多登记，各造坏树逐个红）、真实树绿、
+  19+6 分布、html 逆展平回归、bootstrap 幂等与树一致。
+- 引导器的一个坑：测试夹具曾把 demo 文件写进**真实 docs/** 污染语料
+  （真树校验跟着红）——夹具一律用 tmp 目录，已在测试注释里记录。
+
+**Phase 1 未做（留给 Phase 2）**：合集页/系列页生成、`/learning/` 升级、
+777 条编辑待办（合集边界/先修/成果、文档摘要——需要内容策展，建议
+分批补）。

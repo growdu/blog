@@ -1,0 +1,42 @@
+{
+  "series_id": "L18",
+  "collection_id": "postgresql",
+  "items": [
+    {
+      "id": "L18-foreign-learning-path-14-column-store",
+      "title": "14 列存与 cstore_fdw",
+      "source": "docs/source-tracks/postgresql/L18-foreign/learning-path/14-column-store.md",
+      "permalink": "/2026/08/18/source-tracks/postgresql/L18-foreign/learning-path/14-column-store/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L18-foreign-citus-deep-dive",
+      "title": "Citus 深度解析：从分布式 SQL 到列存扩展的 PG 集群引擎",
+      "source": "docs/source-tracks/postgresql/L18-foreign/citus-deep-dive/index.md",
+      "permalink": "/2026/10/09/source-tracks/postgresql/L18-foreign/citus-deep-dive/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L18-foreign-cstore-fdw-deep-dive",
+      "title": "cstore_fdw 深度解析：从 Hydra 到 Citus Columnar 的列存 FDW 鼻祖",
+      "source": "docs/source-tracks/postgresql/L18-foreign/cstore-fdw-deep-dive/index.md",
+      "permalink": "/2026/10/10/source-tracks/postgresql/L18-foreign/cstore-fdw-deep-dive/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L18-foreign-citus-columnar-deep-dive",
+      "title": "Citus Columnar 深度解析：从 cstore_fdw 到 Table AM 的 PG 原生列存扩展",
+      "source": "docs/source-tracks/postgresql/L18-foreign/citus-columnar-deep-dive/index.md",
+      "permalink": "/2026/10/10/source-tracks/postgresql/L18-foreign/citus-columnar-deep-dive/",
+      "order": 30,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "series_id": "L6",
+  "collection_id": "llm-dev",
+  "items": [
+    {
+      "id": "L6-eval-and-cost-cost-model-and-routing",
+      "title": "算清大模型的账：token 成本、单位经济学与模型分流",
+      "source": "docs/source-tracks/llm-dev/L6-eval-and-cost/cost-model-and-routing/index.md",
+      "permalink": "/2026/12/01/source-tracks/llm-dev/L6-eval-and-cost/cost-model-and-routing/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L6-eval-and-cost-data-flywheel",
+      "title": "数据飞轮：从生产日志到可回归的评测集",
+      "source": "docs/source-tracks/llm-dev/L6-eval-and-cost/data-flywheel/index.md",
+      "permalink": "/2026/12/01/source-tracks/llm-dev/L6-eval-and-cost/data-flywheel/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L6-eval-and-cost-eval-harness",
+      "title": "给大模型系统做评测：离线评测集、判官与回归",
+      "source": "docs/source-tracks/llm-dev/L6-eval-and-cost/eval-harness/index.md",
+      "permalink": "/2026/12/01/source-tracks/llm-dev/L6-eval-and-cost/eval-harness/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

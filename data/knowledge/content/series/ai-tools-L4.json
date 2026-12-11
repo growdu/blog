@@ -1,0 +1,9 @@
+{
+  "id": "L4",
+  "collection_id": "ai-tools",
+  "title": "AI 视频平台设计",
+  "summary": "AI 生成视频的平台怎么设计：竞品怎么拆、选型怎么定、架构怎么搭。",
+  "learning_goal": "AI 生成视频的平台怎么设计：竞品怎么拆、选型怎么定、架构怎么搭。",
+  "order": 30,
+  "status": "active"
+}

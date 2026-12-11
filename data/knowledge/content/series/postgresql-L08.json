@@ -1,0 +1,9 @@
+{
+  "id": "L08",
+  "collection_id": "postgresql",
+  "title": "系统目录",
+  "summary": "能查清一个系统表与它的索引，并说清 syscache 与 relcache 怎么缓存它们。",
+  "learning_goal": "能查清一个系统表与它的索引，并说清 syscache 与 relcache 怎么缓存它们。",
+  "order": 70,
+  "status": "active"
+}

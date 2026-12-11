@@ -1,0 +1,9 @@
+{
+  "id": "L02",
+  "collection_id": "linux-kernel",
+  "title": "架构与数据路径",
+  "summary": "一次系统调用在 Linux 里怎么流转：入口、VFS、块层；外加进程、调度、内存三条主线。",
+  "learning_goal": "一次系统调用在 Linux 里怎么流转：入口、VFS、块层；外加进程、调度、内存三条主线。",
+  "order": 10,
+  "status": "active"
+}

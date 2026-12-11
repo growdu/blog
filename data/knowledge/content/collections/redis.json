@@ -1,0 +1,32 @@
+{
+  "id": "redis",
+  "title": "Redis 源码内核",
+  "subtitle": "",
+  "summary": "Redis 的每一层到底在做什么：内存、字符串、编码、命令、网络、持久化、集群、扩展，一个真实问题一条主线。",
+  "scope": {
+    "includes": [],
+    "excludes": []
+  },
+  "audience": [
+    "用 Redis 写业务、或者想把 Redis 的行为讲清楚的人。默认你会 C，知道哈希表和 socket 是什么；没读过 Redis 的代码。"
+  ],
+  "prerequisites": [],
+  "outcomes": [
+    "走完这条线，你能指着 Redis unstable 分支的源码说清一条命令从字节到执行再到回包的完整路径，能讲明白小对象为什么省内存、编码什么时候转换、数据怎么落盘又怎么复制、槽位怎么分片故障怎么转移，也能判断一个线上问题该先看哪个 INFO 字段。"
+  ],
+  "status": "active",
+  "series_order": [
+    "L1",
+    "L2",
+    "L3",
+    "L4",
+    "L5",
+    "L6",
+    "L7",
+    "L8"
+  ],
+  "recommended_start_series": "L1",
+  "related_collections": [],
+  "updated_at": "2026-12-11",
+  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。"
+}

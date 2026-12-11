@@ -1,0 +1,87 @@
+{
+  "series_id": "L05",
+  "collection_id": "postgresql",
+  "items": [
+    {
+      "id": "L05-access-transam-learning-path-08-locks-and-concurrency",
+      "title": "08 事务、锁与并发",
+      "source": "docs/source-tracks/postgresql/L05-access-transam/learning-path/08-locks-and-concurrency.md",
+      "permalink": "/2026/08/18/source-tracks/postgresql/L05-access-transam/learning-path/08-locks-and-concurrency/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L05-access-transam-postgresql-mvcc",
+      "title": "PostgreSQL MVCC：一条数据是如何拥有\"分身术\"的",
+      "source": "docs/source-tracks/postgresql/L05-access-transam/postgresql-mvcc/index.md",
+      "permalink": "/2026/08/20/source-tracks/postgresql/L05-access-transam/postgresql-mvcc/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L05-access-transam-postgresql-transaction-lifecycle",
+      "title": "PostgreSQL 事务：一次 BEGIN 与 COMMIT 背后的双层世界",
+      "source": "docs/source-tracks/postgresql/L05-access-transam/postgresql-transaction-lifecycle/index.md",
+      "permalink": "/2026/08/20/source-tracks/postgresql/L05-access-transam/postgresql-transaction-lifecycle/",
+      "order": 20,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L05-access-transam-postgresql-row-lock",
+      "title": "PostgreSQL 行锁机制深度解析:从 MVCC 到多级锁的完整链路",
+      "source": "docs/source-tracks/postgresql/L05-access-transam/postgresql-row-lock/index.md",
+      "permalink": "/2026/09/11/source-tracks/postgresql/L05-access-transam/postgresql-row-lock/",
+      "order": 30,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L05-access-transam-postgresql-running-xacts-snapshot",
+      "title": "PostgreSQL 逻辑复制里 `RUNNING_XACTS` 写入机制与快照 `xmin / xmax / xip` 的演化：源码级深度拆解",
+      "source": "docs/source-tracks/postgresql/L05-access-transam/postgresql-running-xacts-snapshot/index.md",
+      "permalink": "/2026/10/10/source-tracks/postgresql/L05-access-transam/postgresql-running-xacts-snapshot/",
+      "order": 40,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L05-access-transam-postgresql-row-lock-deep-dive",
+      "title": "PostgreSQL 行锁机制源码级深度拆解：4 种锁模式 + xmax + MultiXact 的完整链路",
+      "source": "docs/source-tracks/postgresql/L05-access-transam/postgresql-row-lock-deep-dive/index.md",
+      "permalink": "/2026/10/15/source-tracks/postgresql/L05-access-transam/postgresql-row-lock-deep-dive/",
+      "order": 50,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L05-access-transam-opengauss-csn-total-ordering",
+      "title": "openGauss 通过 CSN 保证全序的源码级深度分析:从 nextCommitSeqNo 原子计数到订阅端 CSN 校验",
+      "source": "docs/source-tracks/postgresql/L05-access-transam/opengauss-csn-total-ordering/index.md",
+      "permalink": "/2026/10/19/source-tracks/postgresql/L05-access-transam/opengauss-csn-total-ordering/",
+      "order": 60,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L05-access-transam-postgresql-autonomous-transaction",
+      "title": "PostgreSQL 自治事务：一个进程一条事务的铁律，和它为什么只属于 backend",
+      "source": "docs/source-tracks/postgresql/L05-access-transam/postgresql-autonomous-transaction/index.md",
+      "permalink": "/2026/12/10/source-tracks/postgresql/L05-access-transam/postgresql-autonomous-transaction/",
+      "order": 90,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L05-access-transam-postgresql-lock-levels",
+      "title": "PostgreSQL 三级锁与八级锁:锁栈全景——从自旋锁到 ACCESS EXCLUSIVE",
+      "source": "docs/source-tracks/postgresql/L05-access-transam/postgresql-lock-levels/index.md",
+      "permalink": "/2026/12/10/source-tracks/postgresql/L05-access-transam/postgresql-lock-levels/",
+      "order": 100,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

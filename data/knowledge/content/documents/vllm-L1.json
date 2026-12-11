@@ -1,0 +1,24 @@
+{
+  "series_id": "L1",
+  "collection_id": "vllm",
+  "items": [
+    {
+      "id": "L1-getting-started-learning-path-01-编译与代码地图",
+      "title": "01 编译与代码地图",
+      "source": "docs/source-tracks/vllm/L1-getting-started/learning-path/01-编译与代码地图.md",
+      "permalink": "/2026/12/08/source-tracks/vllm/L1-getting-started/learning-path/01-%E7%BC%96%E8%AF%91%E4%B8%8E%E4%BB%A3%E7%A0%81%E5%9C%B0%E5%9B%BE/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L1-getting-started-learning-path-02-一次请求的完整路径",
+      "title": "02 一次请求的完整路径",
+      "source": "docs/source-tracks/vllm/L1-getting-started/learning-path/02-一次请求的完整路径.md",
+      "permalink": "/2026/12/08/source-tracks/vllm/L1-getting-started/learning-path/02-%E4%B8%80%E6%AC%A1%E8%AF%B7%E6%B1%82%E7%9A%84%E5%AE%8C%E6%95%B4%E8%B7%AF%E5%BE%84/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}

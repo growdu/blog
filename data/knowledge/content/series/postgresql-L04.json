@@ -1,0 +1,9 @@
+{
+  "id": "L04",
+  "collection_id": "postgresql",
+  "title": "堆表与元组",
+  "summary": "能说清一行数据在堆表里怎么存、怎么被找到、怎么被改。",
+  "learning_goal": "能说清一行数据在堆表里怎么存、怎么被找到、怎么被改。",
+  "order": 30,
+  "status": "active"
+}

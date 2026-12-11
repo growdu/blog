@@ -1,0 +1,9 @@
+{
+  "id": "L4",
+  "collection_id": "redis",
+  "title": "命令执行与对象",
+  "summary": "命令怎么被找到、怎么被检查、怎么被执行、什么时候被拒：480 个命令 JSON 怎么生成 commands.def，命令表怎么建怎么查，processCommand 到 call 这条链上有哪些关卡，以及过期与淘汰这两个后台机制怎么配合。",
+  "learning_goal": "命令怎么被找到、怎么被检查、怎么被执行、什么时候被拒：480 个命令 JSON 怎么生成 commands.def，命令表怎么建怎么查，processCommand 到 call 这条链上有哪些关卡，以及过期与淘汰这两个后台机制怎么配合。",
+  "order": 30,
+  "status": "active"
+}

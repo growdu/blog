@@ -1,0 +1,24 @@
+{
+  "series_id": "L8",
+  "collection_id": "nginx",
+  "items": [
+    {
+      "id": "L8-stream-and-extensions-learning-path-15-stream代理",
+      "title": "15 stream 代理",
+      "source": "docs/source-tracks/nginx/L8-stream-and-extensions/learning-path/15-stream代理.md",
+      "permalink": "/2026/12/04/source-tracks/nginx/L8-stream-and-extensions/learning-path/15-stream%E4%BB%A3%E7%90%86/",
+      "order": 0,
+      "role": "core",
+      "status": "published"
+    },
+    {
+      "id": "L8-stream-and-extensions-learning-path-16-DNS日志与编译期选项",
+      "title": "16 DNS、日志与编译期选项",
+      "source": "docs/source-tracks/nginx/L8-stream-and-extensions/learning-path/16-DNS日志与编译期选项.md",
+      "permalink": "/2026/12/04/source-tracks/nginx/L8-stream-and-extensions/learning-path/16-DNS%E6%97%A5%E5%BF%97%E4%B8%8E%E7%BC%96%E8%AF%91%E6%9C%9F%E9%80%89%E9%A1%B9/",
+      "order": 10,
+      "role": "core",
+      "status": "published"
+    }
+  ]
+}
