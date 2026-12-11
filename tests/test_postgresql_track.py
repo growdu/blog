@@ -70,6 +70,7 @@ MIN_ANCHORS_PER_ARTICLE = 20
 #: 与讲概念/讲操作的材料稿。后者天然不该有 20 处行号引用，
 #: 把它们一起管就是逼着人编锚点。清单只收「本来就该落到源码上」的那批。
 MIN_ANCHORS_ARTICLES = (
+    "L01-main/postgresql-core-architecture/index.md",
     "L08-catalog/postgresql-logical-replication-publish-via-partition-root/index.md",
     "L08-catalog/postgresql-syscache-deep-dive/index.md",
     "L14-replication-logical/opengauss-parallel-decoding-design/index.md",

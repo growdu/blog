@@ -313,6 +313,9 @@
                 },
                 {
                   "path_exact": "source-tracks/postgresql/L01-main/postgresql-module-architecture"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/postgresql-core-architecture"
                 }
               ],
               "spine": []
