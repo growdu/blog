@@ -87,6 +87,7 @@ MIN_ANCHORS_ARTICLES = (
     "L14-replication-logical/postgresql-logical-replication-streaming-spill/index.md",
     "L16-utils/postgresql-injection-points-test-unreachable/index.md",
     "L04-access-heap/postgresql-toast-deep-dive/index.md",
+    "L04-access-heap/postgresql-toast-wal-logical-replication/index.md",
     "L14-replication-logical/postgresql-apply-parallel-lock-stream/index.md",
     "L14-replication-logical/postgresql-apply-vs-client-dml/index.md",
     "L14-replication-logical/postgresql-apply-worker-autonomous-transaction/index.md",
