@@ -658,6 +658,7 @@
   "source-tracks/postgresql/L14-replication-logical/postgresql-reorderbuffer-c-function-reference/index.md": "2026-10-20 13:12:44",
   "source-tracks/postgresql/L14-replication-logical/postgresql-snapbuild-deep-dive/index.md": "2026-10-16 16:17:55",
   "source-tracks/postgresql/L14-replication-logical/postgresql-snapbuild-find-snapshot-deep-dive/index.md": "2026-10-19 10:30:54",
+  "source-tracks/postgresql/L14-replication-logical/postgresql-subscriber-process-model/index.md": "2026-12-11 03:28:37",
   "source-tracks/postgresql/L14-replication-logical/postgresql逻辑复制-DML/index.md": "2026-07-27 10:40:11",
   "source-tracks/postgresql/L14-replication-logical/指定列同步对逻辑复制支持DDL的影响.md": "2026-04-14 16:24:53",
   "source-tracks/postgresql/L14-replication-logical/逻辑复制支持ddl问题.md": "2026-07-03 10:30:31",

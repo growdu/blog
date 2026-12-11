@@ -1017,6 +1017,9 @@
                 },
                 {
                   "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-apply-worker-autonomous-transaction"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-subscriber-process-model"
                 }
               ],
               "spine": []

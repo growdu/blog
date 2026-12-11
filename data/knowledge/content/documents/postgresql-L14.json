@@ -478,6 +478,15 @@
       "order": 530,
       "role": "core",
       "status": "published"
+    },
+    {
+      "id": "L14-replication-logical-postgresql-subscriber-process-model",
+      "title": "逻辑复制订阅端核心模型:apply worker、backend 与 postmaster 的三个坐标",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-subscriber-process-model/index.md",
+      "permalink": "/2026/12/11/source-tracks/postgresql/L14-replication-logical/postgresql-subscriber-process-model/",
+      "order": 540,
+      "role": "core",
+      "status": "published"
     }
   ]
 }
