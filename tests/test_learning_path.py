@@ -1368,3 +1368,37 @@ def test_the_stage_table_links_to_the_stage_anchors(tool, classified):
             assert "[**{0}**](#stage-{0})".format(s["id"]) in page, (
                 "赛道 {} 的阶段表里 {} 不是锚点链接 —— 目录条目点不动".format(
                     track["id"], s["id"]))
+
+
+def test_the_collection_page_renders_the_pilot_editorial_sections(tool, classified):
+    """合集主页的策展段落（§5.3）：边界/先修/相邻合集，缺数据则降级。
+
+    Phase 2 试点：postgresql 的 collection JSON 填了边界、先修与相邻合集
+    （pgvector 延伸 / linux-kernel 先修），页面对应渲染；没有策展数据的
+    合集（redis）这些段落整段不渲染 —— 不编内容。
+    """
+    tracks, _ = classified
+    by_id = {t["id"]: t for t in tracks}
+
+    pg_page = tool.render_track(by_id["postgresql"])
+    assert "## 主题边界" in pg_page, "试点合集缺主题边界段"
+    assert "架构与进程" in pg_page and "SQL 零基础语法入门" in pg_page, (
+        "主题边界段没有覆盖 include/exclude")
+    assert "## 先修知识" in pg_page and "熟悉 Linux 命令行" in pg_page, (
+        "试点合集缺先修知识段")
+    assert "## 相邻合集" in pg_page and "pgvector" in pg_page, (
+        "试点合集缺相邻合集段")
+    assert "已归档" not in pg_page, "active 合集不该出现归档标记"
+
+    redis_page = tool.render_track(by_id["redis"])
+    assert "## 主题边界" not in redis_page and "## 先修知识" not in redis_page, (
+        "redis 没有策展数据 —— 边界/先修段不该出现（不编内容）")
+
+
+def test_archived_collections_carry_an_archive_marker(tool, classified):
+    """归档合集的页面要有明确的归档标记（维护状态 §5.3）。"""
+    tracks, _ = classified
+    archived = [t for t in tracks if t.get("historical")]
+    assert archived, "fixture 里没有历史赛道"
+    page = tool.render_track(archived[0])
+    assert "已归档" in page, "归档合集的页面没有归档标记"

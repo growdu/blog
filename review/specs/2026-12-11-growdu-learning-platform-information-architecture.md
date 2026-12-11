@@ -561,3 +561,37 @@ data/knowledge/
 **Phase 1 未做（留给 Phase 2）**：合集页/系列页生成、`/learning/` 升级、
 777 条编辑待办（合集边界/先修/成果、文档摘要——需要内容策展，建议
 分批补）。
+
+---
+
+## 实施记录（2026-12-11 第二次追加）：Phase 2 页面模板（PostgreSQL 试点）
+
+**落地物**：
+
+1. **合集主页升级（`render_track`）**：按 §5.3 增加三个数据驱动的段落——
+   「主题边界」（scope includes/excludes）、「先修知识」（prerequisites）、
+   「相邻合集」（related_collections，先修/延伸标记 + 指向相邻合集页）；
+   头部增加副标题与维护状态行（active 标最近更新日期、archived 标
+   「不再更新」）。数据源 = `data/knowledge/content/collections/<id>.json`，
+   **缺数据的段落整段不渲染**（不编内容）；没有策展数据的合集降级为
+   原阶段路线版。试点 postgresql 的边界/先修/相邻已就地策展
+   （scope 11 项 include + 3 项 exclude、先修 3 条、相邻 pgvector/linux-kernel）。
+2. **文档页面包屑（§5.5）**：`post-detail.ejs` 顶部「合集 > 系列 > 本文」。
+   数据链：`build-knowledge.py runtime` 把 content 树编译成
+   `source/_data/knowledge-breadcrumb.json`（键 = rooted permalink，428 页，
+   未发布/历史/视频页排除；撞键报错），模板按 ``page.url`` 对齐查表。
+   `npm run sync` 链路已挂 runtime 步骤。样式在 `post.css`
+   （**用 div 不用 nav**——Materialize 按元素名抢样式，`test_content_nav_
+   not_materialize_navbar` 当场拦下，守卫起作用的一次）。
+3. **系列目录增强**：阶段一览表的 Lxx 已是锚点链接（前一轮），
+   即 §5.3 的「系列目录」——系列 = 阶段的兼容态下，表行就是系列条目。
+
+**有意的边界（仍是兼容态）**：系列页尚未拆分为独立 URL
+（`/learning/<cid>/<sid>/`），阶段详情仍以锚点段落住在合集页内
+（platform.json compat_note 记录）；系列感知的上下篇导航未做
+（现有 prev-next 是时间序）。这两项是 Phase 2 的尾巴，
+拆分时机与 §3.1 的 301 方案一起决策。
+
+**验收**：`tests/` 全量 845 绿（新增 6 条：合集页策展段落/归档标记/
+runtime 发射器/面包屑模板/CSS）；构建产物核对（postgres 试点页三个
+新段落 + 428 页面包屑索引）；契约 0 违规。

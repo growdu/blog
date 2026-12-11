@@ -1,16 +1,36 @@
 {
   "id": "postgresql",
   "title": "PostgreSQL 源码内核",
-  "subtitle": "",
+  "subtitle": "从使用者到源码贡献者的数据库学习地图",
   "summary": "从「会用 PostgreSQL」到「读得懂、还改得动它的源码」",
   "scope": {
-    "includes": [],
-    "excludes": []
+    "includes": [
+      "架构与进程",
+      "存储与索引",
+      "事务与并发（MVCC/锁）",
+      "查询执行与优化器",
+      "WAL 与崩溃恢复",
+      "流复制与高可用",
+      "逻辑复制与解码",
+      "系统目录",
+      "扩展与插件机制",
+      "性能剖析与基准",
+      "工具生态"
+    ],
+    "excludes": [
+      "SQL 零基础语法入门",
+      "MySQL/Oracle 等其他数据库内核",
+      "纯 DBA 运维手册"
+    ]
   },
   "audience": [
     "想往数据库内核方向走的人。默认你已经会写 SQL，没读过内核源码。"
   ],
-  "prerequisites": [],
+  "prerequisites": [
+    "熟悉 Linux 命令行",
+    "具备基础 C 语言阅读能力",
+    "理解关系数据库基本概念"
+  ],
   "outcomes": [
     "走完这条线，你能独立读懂一条 SQL 在 PostgreSQL 里的完整轨迹，能定位一次 WAL 落盘的完整链路，能说清楚 MVCC 与锁的每一个落点。"
   ],
@@ -38,7 +58,18 @@
     "L20"
   ],
   "recommended_start_series": "L01",
-  "related_collections": [],
+  "related_collections": [
+    {
+      "id": "pgvector",
+      "relation": "extension",
+      "label": "继续学习 PostgreSQL 向量扩展"
+    },
+    {
+      "id": "linux-kernel",
+      "relation": "prerequisite",
+      "label": "补齐 Linux 内核基础"
+    }
+  ],
   "updated_at": "2026-12-11",
-  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。"
+  "migration_note": "结构由 learning-path.json 派生（tools/build-knowledge.py bootstrap）；scope/prerequisites/related_collections 为编辑字段，就地策展。"
 }

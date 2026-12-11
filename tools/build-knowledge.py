@@ -41,6 +41,7 @@ import json
 import os
 import re
 import sys
+import urllib.parse
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -182,6 +183,15 @@ def cmd_bootstrap(argv=None) -> int:
             "status": status,
         })
 
+        # 编辑字段就地保留：重跑引导只重派生结构（id/标题/简介/系列顺序/
+        # 状态），不冲掉手工策展（边界、先修、相邻合集、更新时间）。
+        cpath = out / "collections" / "{}.json".format(cid)
+        existing = {}
+        if cpath.is_file():
+            try:
+                existing = json.loads(cpath.read_text(encoding="utf-8")) or {}
+            except ValueError:
+                existing = {}
         collection = {
             "id": cid,
             "title": track["title"],
@@ -196,11 +206,17 @@ def cmd_bootstrap(argv=None) -> int:
             "recommended_start_series": stage_ids[0] if stage_ids else None,
             "related_collections": [],
             "updated_at": TODAY,
-            "migration_note": (
-                "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从"
-                " learning-path.json 派生。scope/prerequisites 为编辑待补项。"
-            ),
         }
+        if "migration_note" not in existing:
+            collection["migration_note"] = (
+                "结构由 learning-path.json 派生（tools/build-knowledge.py"
+                " bootstrap）；scope/prerequisites/related_collections 为"
+                "编辑字段，就地策展。")
+        for key in ("subtitle", "scope", "prerequisites", "outcomes",
+                    "audience", "related_collections", "updated_at",
+                    "migration_note"):
+            if key in existing and existing[key] not in (None, [], ""):
+                collection[key] = existing[key]
         cdir = out / "collections"
         cdir.mkdir(parents=True, exist_ok=True)
         (cdir / "{}.json".format(cid)).write_text(
@@ -515,10 +531,92 @@ def _flat_from_file(rel_with_ext: str) -> str:
     return s
 
 
+
+# --- runtime:发面包屑索引给文章页（Phase 2） ---------------------------------
+
+
+def cmd_runtime(argv=None) -> int:
+    """把知识树编译成文章页用的运行时数据（``source/_data/``）。
+
+    现在只有一份：面包屑索引 ``knowledge-breadcrumb.json``——
+    键 = 文档的 rooted permalink（与 hexo 的 ``page.url`` 加前导斜杠
+    后一致），值 = 合集/系列标题与系列页地址。post.ejs 用它渲染
+    「合集 > 系列 > 本文」面包屑。放进 sync 链路即可自动刷新。
+    """
+    ap = argparse.ArgumentParser(description="发知识树的运行时数据")
+    ap.add_argument("--kb", default=str(KB_DIR))
+    ap.add_argument("--out", default=str(REPO_ROOT / "source" / "_data"))
+    args = ap.parse_args(argv)
+
+    content = Path(args.kb) / "content"
+    index: dict[str, dict] = {}
+    duplicates: list[str] = []
+    for cpath in sorted((content / "collections").glob("*.json")):
+        coll = _load_json(cpath)
+        if "__error__" in coll or coll.get("status") == "archived":
+            continue
+        cid = coll.get("id")
+        for sid in coll.get("series_order") or []:
+            spath = content / "series" / "{}-{}.json".format(cid, sid)
+            series = _load_json(spath)
+            if "__error__" in series:
+                continue
+            dpath = content / "documents" / "{}-{}.json".format(cid, sid)
+            registry = _load_json(dpath)
+            if "__error__" in registry:
+                continue
+            for item in registry.get("items") or []:
+                if item.get("status") != "published":
+                    continue
+                perma = (item.get("permalink") or "").strip()
+                if not perma:
+                    continue
+                # hexo 的 page.url 是**解码**形态（中文不编码）；快照里的
+                # permalink 来自 _permalink()，是编码形态 —— 键必须与
+                # page.url 同一形态，否则面包屑一个都匹配不上
+                # （2026-12-11 首次构建实测 0 匹配）。
+                perma = urllib.parse.unquote(perma)
+                key = perma if perma.startswith("/") else "/" + perma
+                key = key.rstrip("/") if key != "/" else key
+                if key in index:
+                    duplicates.append(key)
+                    continue
+                index[key] = {
+                    "collection_title": coll.get("title", cid),
+                    "collection_url": "/learning/{}/".format(cid),
+                    "series_title": "{} · {}".format(sid, series.get("title", sid)),
+                    "series_id": sid,
+                    "series_url": "/learning/{}/".format(cid),
+                }
+    outdir = Path(args.out)
+    outdir.mkdir(parents=True, exist_ok=True)
+    out = outdir / "knowledge-breadcrumb.json"
+    payload = {
+        "_comment": (
+            "文章页面包屑索引。tools/build-knowledge.py runtime 从"
+            " data/knowledge/content/ 编译；键 = rooted permalink。"
+            "未发布的文档不出现在索引里。重跑 sync 即刷新。"
+        ),
+        "generated_at": dt.date.today().isoformat(),
+        "pages": index,
+    }
+    out.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8")
+    print("Wrote {} ({} pages)".format(out, len(index)))
+    if duplicates:
+        print("警告：{} 个 permalink 撞键（保留第一个）：{}".format(
+            len(duplicates), duplicates[:5]))
+    return 1 if duplicates else 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="知识元数据树：引导与校验")
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("bootstrap", help="从 learning-path 归类派生初版")
+    r = sub.add_parser("runtime", help="发文章页的面包屑索引")
+    r.add_argument("--kb", default=None)
+    r.add_argument("--out", default=None)
     v = sub.add_parser("validate", help="校验知识树")
     v.add_argument("--kb", default=None)
     v.add_argument("--docs", default=None)
@@ -532,6 +630,8 @@ def main(argv=None) -> int:
         return cmd_bootstrap(rest)
     if args.cmd == "validate":
         return cmd_validate(rest)
+    if args.cmd == "runtime":
+        return cmd_runtime(rest)
     return 2
 
 

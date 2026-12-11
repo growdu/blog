@@ -1012,6 +1012,22 @@ def track_all_source_path(track: dict) -> Path:
     return OUT_DIR / track["id"] / "all" / "index.md"
 
 
+def _collection_meta(cid: str):
+    """合集页的策展元数据（``data/knowledge/content/collections/<id>.json``）。
+
+    Phase 1 落地的知识元数据（引用一致性由 tools/build-knowledge.py
+    validate 校验）。没有这份数据或解析失败时返回 ``None`` —— 合集页
+    降级为只有阶段路线的版本，不编内容（编辑待办由 validate 报警告）。
+    """
+    path = REPO_ROOT / "data" / "knowledge" / "content" / "collections" / "{}.json".format(cid)
+    if not path.is_file():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:
+        return None
+
+
 def render_track(track: dict) -> str:
     """一条赛道的学习路径页。
 
@@ -1024,6 +1040,7 @@ def render_track(track: dict) -> str:
     shown = _display_stages(track)
     rest = all_stages[len(shown):]
     has_children = any(s.get("children") for s in all_stages)
+    meta = _collection_meta(track["id"])
 
     lines = [
         "---",
@@ -1035,14 +1052,47 @@ def render_track(track: dict) -> str:
         "",
         "# %s" % track["title"],
         "",
+    ]
+    if meta and meta.get("subtitle"):
+        lines += ["> *%s*" % meta["subtitle"], ""]
+    lines += [
         "> %s" % track["summary"],
         "",
         "**适合谁**：%s" % track["audience"],
         "",
         "**读完能做什么**：%s" % track["goal"],
         "",
+    ]
+    if meta:
+        updated = meta.get("updated_at") or ""
+        status = meta.get("status") or ""
+        if status == "archived":
+            lines += ["> **这条合集已归档**：内容照常可访问，但不再更新。", ""]
+        elif updated:
+            lines += ["> 维护状态：持续更新 · 最近更新 %s。" % updated, ""]
+    lines += [
         "[← 回到学习路径总览](%s)" % _rooted_path("/learning/"),
         "",
+    ]
+    if meta:
+        includes = (meta.get("scope") or {}).get("includes") or []
+        excludes = (meta.get("scope") or {}).get("excludes") or []
+        prereq = meta.get("prerequisites") or []
+        if includes or excludes:
+            lines += ["## 主题边界", ""]
+            if includes:
+                lines += ["它覆盖：", ""]
+                lines += ["- %s" % x for x in includes]
+                lines.append("")
+            if excludes:
+                lines += ["它不覆盖（别带着错误预期进来）：", ""]
+                lines += ["- %s" % x for x in excludes]
+                lines.append("")
+        if prereq:
+            lines += ["## 先修知识", ""]
+            lines += ["- %s" % x for x in prereq]
+            lines.append("")
+    lines += [
         "## 阶段一览",
         "",
     ]
@@ -1150,6 +1200,23 @@ def render_track(track: dict) -> str:
                      % _rooted_path("/archives/"))
         lines.append("- 全部文章的清单见[这条赛道的全部文章](%s)。"
                      % _track_all_url(track))
+        lines.append("")
+
+    # 相邻合集（§5.3 第 9 项）：先修/延伸/相关，形成跨合集学习路径。
+    # 数据缺失时整段不渲染 —— 不编造关系。
+    related = (meta or {}).get("related_collections") or []
+    if related:
+        lines += ["## 相邻合集", ""]
+        for r in related:
+            rid = r.get("id") or ""
+            rmeta = _collection_meta(rid)
+            rtitle = (rmeta or {}).get("title") or rid
+            label = r.get("label") or (rmeta or {}).get("summary") or ""
+            kind = r.get("relation") or ""
+            kind_label = {"prerequisite": "先修", "extension": "延伸"}.get(kind, "相关")
+            lines.append("- {}：[{}]({}) —— {}".format(
+                kind_label, rtitle,
+                _rooted_path("/learning/{}/".format(rid)), label))
         lines.append("")
 
     lines.append("---")

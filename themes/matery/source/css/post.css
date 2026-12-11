@@ -185,3 +185,29 @@
         left: 20px;
     }
 }
+
+/* === 文章页面包屑：合集 > 系列 > 本文（2026-12-10 三级导航） ============== */
+.post-breadcrumb {
+    font-size: 13px;
+    color: #78909c;
+    margin: 0 0 10px;
+    padding-left: 4px;
+}
+
+.post-breadcrumb a {
+    color: #009688;
+    font-weight: 600;
+}
+
+.post-breadcrumb a:hover {
+    text-decoration: underline;
+}
+
+.post-breadcrumb i {
+    margin: 0 6px;
+    font-size: 11px;
+}
+
+.post-breadcrumb span {
+    color: #546e7a;
+}

@@ -18,6 +18,36 @@
        : '—';
    }; %>
 <div id="artDetail">
+
+
+
+    <%# 三级导航的文档级面包屑（Phase 2）：合集 > 系列 > 本文。
+        数据来自构建期快照 knowledge-breadcrumb.json（键 = rooted
+        permalink，与 page.url 加前导斜杠后对齐）。不在索引里的页面
+        （新文章未抓、历史合集、视频页）不渲染。 %>
+    <% var _kbIndex = (site.data && site.data['knowledge-breadcrumb']) || null;
+       var _u = page.url || '';
+       var _kbNorm = function (k) {
+         return k.replace(/index\.html$/, '').replace(/\/+$/, '');
+       };
+       var _kbTry = function (k) {
+         if (!k) return null;
+         var kk = _kbNorm(k);
+         return _kbIndex[kk] || _kbIndex[decodeURIComponent(kk)] || null;
+       };
+       var _kbEntry = _kbTry('/' + _u)
+         || _kbTry('/' + encodeURI(_u))
+         || null; %>
+
+    <% if (_kbEntry) { %>
+    <div class="post-breadcrumb" aria-label="所在位置">
+        <a href="<%- url_for(_kbEntry.collection_url) %>"><%= _kbEntry.collection_title %></a>
+        <i class="fas fa-angle-right"></i>
+        <a href="<%- url_for(_kbEntry.series_url) %>#stage-<%= _kbEntry.series_id %>"><%= _kbEntry.series_title %></a>
+        <i class="fas fa-angle-right"></i>
+        <span>本文</span>
+    </div>
+    <% } %>
     <div class="card">
         <div class="card-content article-info">
             <%# 2026-11-19：分类名与标签 chip 退休了 —— 标签/分类这套页面

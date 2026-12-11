@@ -23,6 +23,7 @@ HTML 文章的展平逆运算带 ``-html`` 守卫（``ddl同步架构-html.html`
 from __future__ import annotations
 
 import importlib.util
+import re
 import json
 import shutil
 from pathlib import Path
@@ -33,6 +34,10 @@ REPO = Path(__file__).resolve().parent.parent
 TOOL = REPO / "tools" / "build-knowledge.py"
 KB = REPO / "data" / "knowledge"
 POSTS_DIR = REPO / "source" / "_posts"
+
+
+def _read(path: Path) -> str:
+    return Path(path).read_text(encoding="utf-8")
 
 
 def _load_tool():
@@ -270,12 +275,14 @@ def test_the_bootstrap_is_idempotent(tmp_path):
         "bootstrap 跑两遍结果不一致 —— 引导不是确定性的")
 
 
-def test_the_bootstrap_tree_matches_the_committed_tree(tmp_path):
-    """引导产物与入库的知识树逐字节一致 —— 树和引导器不许漂。
+def test_the_bootstrap_tree_matches_the_committed_structure(tmp_path):
+    """引导产物的**结构**与入库的知识树一致；编辑字段只查存在。
 
-    树是引导器生成的（Phase 1 迁移期的初始事实）；之后编辑会直接改
-    树、不再重跑引导。这条守卫在两者漂移时红，提醒「树已手工修订，
-    引导器需要更新或停用」。
+    分两层守：结构字段（id/标题/简介/状态/系列顺序——由规则表决定）
+    必须逐字节一致；编辑字段（subtitle/scope/prerequisites/related_
+    collections/migration_note）是**就地策展**的手工内容——引导器
+    重跑不能复现它们，也**不许冲掉它们**（那会静默丢掉策展）。
+    需要 ``source/_posts/``，CI 上跳过。
     """
     if not POSTS_DIR.is_dir():
         pytest.skip("还没有 sync 产物（source/_posts 不存在）")
@@ -284,17 +291,83 @@ def test_the_bootstrap_tree_matches_the_committed_tree(tmp_path):
     out = tmp_path / "boot"
     assert tool.cmd_bootstrap(["--out", str(out)]) == 0
 
-    def snapshot(root: Path) -> dict[str, str]:
+    EDITORIAL = ("subtitle", "scope", "prerequisites", "outcomes",
+                 "related_collections", "updated_at", "migration_note")
+
+    def files(root: Path) -> dict[str, str]:
         return {
             p.relative_to(root).as_posix(): p.read_text(encoding="utf-8")
             for p in sorted(root.rglob("*.json"))
         }
 
-    committed = snapshot(KB / "content")
-    fresh = snapshot(out)
-    if committed != fresh:
-        drifted = sorted(set(committed) ^ set(fresh))[:5] or [
-            k for k in committed if committed.get(k) != fresh.get(k)][:5]
-        pytest.fail(
-            "data/knowledge/content 与 bootstrap 产物漂移了（如 {}）—— "
-            "树是引导器生成的，要么重跑 bootstrap 要么修引导器".format(drifted))
+    committed = files(KB / "content")
+    fresh = files(out)
+    assert set(committed) == set(fresh), (
+        "文件集不一致：{}".format(sorted(set(committed) ^ set(fresh))[:5]))
+
+    for rel in committed:
+        c_doc = json.loads(committed[rel])
+        f_doc = json.loads(fresh[rel])
+        if rel.startswith("collections/"):
+            structural = ("id", "title", "summary", "status", "series_order",
+                          "recommended_start_series", "audience", "outcomes")
+            for key in structural:
+                assert c_doc.get(key) == f_doc.get(key), (
+                    "{} 的结构字段 {} 漂移：树 {!r} vs 引导 {!r}".format(
+                        rel, key, c_doc.get(key), f_doc.get(key)))
+            for key in EDITORIAL:
+                assert key in c_doc, (
+                    "{} 缺编辑字段 {} —— 策展内容被冲掉了".format(rel, key))
+        else:
+            # series/documents 目前没有编辑字段，整文件必须一致
+            assert committed[rel] == fresh[rel], (
+                "{} 的内容漂移了".format(rel))
+
+
+# --- 5. runtime：面包屑索引与文章页模板（Phase 2） --------------------------
+
+
+def test_the_runtime_emitter_builds_the_breadcrumb_index(tmp_path):
+    """runtime 把已发布文档编译成 permalink → 合集/系列 索引。
+
+    只收 active 合集的 published 文档；键的归一口径 = 前导斜杠 + 去尾斜杠
+    （与模板里 '/' + page.url 对齐）。
+    """
+    tool = _load_tool()
+    kb = tmp_path / "kb"
+    docs = tmp_path / "docs"
+    data_out = tmp_path / "_data"
+    _make_ok_tree(kb, docs)
+
+    # 追加一篇 draft：不进索引
+    reg_path = kb / "content" / "documents" / "demo-L01.json"
+    reg = json.loads(reg_path.read_text(encoding="utf-8"))
+    reg["items"].append({
+        "id": "draft-doc", "title": "Draft",
+        "source": "docs/source-tracks/demo/L01/draft.md",
+        "permalink": "/2026/01/04/draft/",
+        "order": 10, "role": "optional", "status": "draft",
+    })
+    reg_path.write_text(json.dumps(reg, ensure_ascii=False), encoding="utf-8")
+
+    rc = tool.cmd_runtime(["--kb", str(kb), "--out", str(data_out)])
+    assert rc == 0, "runtime 发射器失败"
+    index = json.loads((data_out / "knowledge-breadcrumb.json")
+                       .read_text(encoding="utf-8"))["pages"]
+    assert "/2026/01/01/hello" in index, "已发布文档没进索引"
+    entry = index["/2026/01/01/hello"]
+    assert entry["collection_title"] == "Demo"
+    assert entry["series_id"] == "L01"
+    assert entry["series_url"] == "/learning/demo/"
+    assert "/2026/01/04/draft" not in index, "draft 文档不该进索引"
+
+
+def test_the_post_breadcrumb_reads_the_runtime_index():
+    """文章页模板：读运行时索引、渲染三级面包屑。"""
+    detail = _read(REPO / "themes/matery/layout/_partial/post-detail.ejs")
+    assert "knowledge-breadcrumb" in detail, (
+        "文章页没有读面包屑索引 —— 三级导航缺文档级")
+    assert "post-breadcrumb" in detail, "文章页没有面包屑导航标记"
+    css = Path(REPO / "themes/matery/source/css/post.css").read_text(
+        encoding="utf-8")
+    assert ".post-breadcrumb" in css, "面包屑没有样式"
