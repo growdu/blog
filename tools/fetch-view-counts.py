@@ -183,6 +183,45 @@ def fetch_page(api_key, code, start, end, offset=0, limit=PAGE_LIMIT) -> dict:
     return json.loads(body)
 
 
+def fetch_site_visitors(api_key, code, start, end):
+    """站点级「去重访客数」的尽力而为抓取（总访问人数）。
+
+    ``/api/v0/stats`` 返回按天的 ``[[日期, 访客数], ...]``（有的版本带
+    ``total_unique``）——**逐日累加得到的是「访客·日」总和**：跨天同一位
+    访客会被重复计入，GoatCounter 的 API 没有全期去重的端点。这个近似值
+    够「总访问人数」这一格用；接口形状变了/异常/取到 0，返回 ``None``，
+    首页那一格回退成「—」占位符。
+    """
+    query = urllib.parse.urlencode({"start": start, "end": end, "daily": "true"})
+    url = API_BASE.format(code=code) + "/stats?" + query
+    request = urllib.request.Request(
+        url,
+        headers={
+            "Authorization": "Bearer " + api_key,
+            "Accept": "application/json",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except (OSError, ValueError) as exc:
+        print("警告：站点访客数抓取失败（{}）—— 总访问人数这一格将显示占位符".format(exc))
+        return None
+    if isinstance(payload, dict):
+        total_unique = payload.get("total_unique")
+        if isinstance(total_unique, int):
+            return total_unique
+    rows = payload.get("stats") if isinstance(payload, dict) else None
+    total = 0
+    if isinstance(rows, list):
+        for row in rows:
+            if isinstance(row, list) and len(row) >= 2 and isinstance(row[1], int):
+                total += row[1]
+            elif isinstance(row, dict) and isinstance(row.get("count"), int):
+                total += row["count"]
+    return total if total > 0 else None
+
+
 def fetch_counts(api_key, code, start=DEFAULT_START, end=None, max_pages=MAX_PAGES) -> dict:
     """把 GoatCounter 上所有路径的 PV 抓回来。
 
@@ -264,6 +303,10 @@ def main(argv=None) -> int:
 
     end = args.end or _now_iso()
     counts = fetch_counts(api_key, code, args.start, end)
+    total_pv = sum(counts.values())
+    # 站点级总数：PV 是全部路径 PV 的累加（精确）；UV 是按日访客数的
+    # 尽力而为近似（取不到就 None，首页那格回退占位符）。
+    site_uv = fetch_site_visitors(api_key, code, args.start, end)
 
     out = Path(args.out)
     old_counts = {}
@@ -300,18 +343,27 @@ def main(argv=None) -> int:
             "sync-hexo.py 复制到 source/_data/，hexo 挂到 site.data 上。"
             "counts 为空 = 还没抓过——页面会退回按 top 排序，"
             "不会显示任何假的数字。"
+            "site.pv = 全部路径 PV 累加（精确），site.uv = 按日访客数累加"
+            "（近似，跨天同访客会重复计）；两者喂给首页「总访问量 / 总访问"
+            "人数」两格——不蒜子的统计 API 已经下线，那两格曾因此永远显示"
+            "占位符。刷新：手动触发 Refresh view counts 工作流。"
         ),
         "source": "goatcounter",
         "generated_at": _now_iso(),
         "start": args.start,
         "end": end,
         "counts": dict(sorted(counts.items())),
+        "site": {"pv": total_pv, "uv": site_uv},
     }
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(
         json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
-    print("Wrote {} ({} paths)".format(out, len(counts)))
+    print(
+        "Wrote {} ({} paths, site pv={} uv={})".format(
+            out, len(counts), total_pv, site_uv
+        )
+    )
     return 0
 
 

@@ -345,3 +345,102 @@ def test_the_refresh_workflow_is_pinned_to_master_and_runs_the_tests():
     assert "ref: master" in text, "checkout 没有钉在 master 上"
     assert "pytest" in text, "推 master 之前没有跑测试"
     assert "workflow_dispatch" in text, "只剩自动触发就不是「手动刷新」了"
+
+
+
+
+def _read(path: Path) -> str:
+    return Path(path).read_text(encoding="utf-8")
+
+
+class _FakeResponse:
+    """urlopen 的最小假响应（支持 with 协议）。"""
+
+    def __init__(self, body: bytes):
+        self._body = body
+
+    def read(self) -> bytes:
+        return self._body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+
+
+# --- 4. 站点级总数（总访问量 / 总访问人数，2026-12-11） ----------------------
+
+
+def test_fetch_site_visitors_sums_the_daily_rows():
+    """``/api/v0/stats`` 的按天访客数逐日累加（近似去重访客数）。
+
+    接口形状按 GoatCounter 的返回钉死：``{"stats": [[日期, 访客数], ...]}``；
+    有的版本带 ``total_unique``，优先取它。
+    """
+    import unittest.mock
+
+    fetcher = _load_fetcher()
+
+    daily = {"stats": [["2026-12-01", 30], ["2026-12-02", 52], ["2026-12-03", 18]]}
+    with unittest.mock.patch.object(
+        fetcher.urllib.request, "urlopen",
+        return_value=_FakeResponse(json.dumps(daily).encode()),
+    ):
+        assert fetcher.fetch_site_visitors("key", "growdu", "s", "e") == 100
+
+    with_total = {"total_unique": 77, "stats": daily["stats"]}
+    with unittest.mock.patch.object(
+        fetcher.urllib.request, "urlopen",
+        return_value=_FakeResponse(json.dumps(with_total).encode()),
+    ):
+        assert fetcher.fetch_site_visitors("key", "growdu", "s", "e") == 77
+
+
+def test_fetch_site_visitors_degrades_to_none_on_bad_payload():
+    """接口形状变了/异常时返回 None —— 首页那格回退「—」，不编数字。"""
+    import unittest.mock
+
+    fetcher = _load_fetcher()
+
+    with unittest.mock.patch.object(
+        fetcher.urllib.request, "urlopen",
+        return_value=_FakeResponse(b"not json"),
+    ):
+        assert fetcher.fetch_site_visitors("key", "growdu", "s", "e") is None
+
+    with unittest.mock.patch.object(
+        fetcher.urllib.request, "urlopen", side_effect=OSError("boom")
+    ):
+        assert fetcher.fetch_site_visitors("key", "growdu", "s", "e") is None
+
+
+# --- 5. 首页两格与文章页阅读量：读快照，不再依赖死掉的不蒜子 ----------------
+
+
+def test_the_counter_cards_read_the_snapshot_not_busuanzi():
+    """首页两格读 GoatCounter 快照；不蒜子的 id 和脚本全部清场。
+
+    不蒜子的统计 API 已下线（脚本文件能下载、计数接口不返回数据），
+    「总访问量 / 总访问人数」两格曾因此永远显示「—」。
+    """
+    home = _read(REPO_ROOT / "themes/matery/layout/_partial/home-content.ejs")
+    assert "site.data['view-counts']" in home, (
+        "首页统计卡没有读 view-counts 快照 —— 两格会永远显示「—」")
+    assert "site.pv" in home and "site.uv" in home, (
+        "统计卡没有读 site.pv / site.uv")
+    assert "busuanzi_value" not in home, (
+        "首页还留着不蒜子的 id —— 脚本已经填不上它们了")
+
+    footer = _read(REPO_ROOT / "themes/matery/layout/_partial/footer.ejs")
+    assert "busuanzi.pure.mini.js" not in footer, (
+        "footer 还在加载不蒜子的脚本 —— 计数 API 已下线，这是个死请求")
+
+
+def test_the_post_readcount_reads_the_snapshot():
+    """文章页信息栏的「阅读量」也来自快照（构建期静态值）。"""
+    detail = _read(REPO_ROOT / "themes/matery/layout/_partial/post-detail.ejs")
+    assert "_viewCountFor" in detail, "文章页没有读快照的取值助手"
+    assert "busuanzi_value_page_pv" not in detail, (
+        "文章页还留着不蒜子的阅读量 id —— 它永远填不上")

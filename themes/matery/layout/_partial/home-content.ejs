@@ -33,10 +33,15 @@
   它们是「这站有多少人看过」的答案，跟「有多少篇文章」是同一层级的
   事实，应该并排摆在最上面。
 
-  这两个数是不蒜子的脚本在浏览器里填的，脚本按**固定的 id** 找元素
-  （busuanzi_value_site_pv / busuanzi_value_site_uv）—— 一个页面里
-  同名的 id 只能有一个，脚本只会填到第一个。所以首页这两格用的就是
-  footer 那两个 id，首页的 footer 就不再重复渲染一次（见 footer.ejs）。
+  **2026-12-11**：这两格的来源从「不蒜子运行时脚本」换成了「GoatCounter
+  构建期快照」。不蒜子（busuanzi）的统计 API 已经下线——脚本文件还能
+  下载，计数接口不返回任何数据，这两格因此空了半年、永远显示占位符。
+  现在读 ``data/view-counts.json`` 快照里的站点总数（``site.pv`` = 全部
+  路径 PV 累加，精确；``site.uv`` = 按日访客数累加，跨天同访客会重复计
+  的近似值），**构建期**写死进页面——刷新方式：手动触发「Refresh view
+  counts」工作流（需要 GOATCOUNTER_API_KEY），或本地跑
+  ``GOATCOUNTER_API_KEY=xxx python3 tools/fetch-view-counts.py``。
+  没抓过快照时显示占位符「—」。
 
   **这两段都不带 data-aos**：首页是一个「正好一屏」的固定版面，AOS 的
   fade-up 会把内容整体往下挪 100px 再淡入 —— 那 100px 让页面在动画
@@ -73,6 +78,15 @@
 %>
 
 <%# ============== Stats banner（在最上面） ============== %>
+<%# 站点计数（总访问量 / 总访问人数）：读 GoatCounter 快照（构建期静态值，
+    刷新入口见下方「2026-12-11」说明）。没抓过快照时两张卡显示「—」。 %>
+<% var _vc = (site.data && site.data['view-counts']) || null;
+   var _vcSite = (_vc && _vc.site) || null;
+   var _fmtN = function (n) {
+     return (typeof n === 'number' && n >= 0)
+       ? String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+       : '—';
+   }; %>
 <section class="home-stats">
   <div class="container">
     <div class="stats-banner">
@@ -96,11 +110,11 @@
           id 只能有一个，首页的 footer 因此不再重复渲染，见 footer.ejs）。
           脚本没加载出来之前先显示一个占位符。 %>
       <div class="stat-card stat-card--counter">
-        <div class="stat-num"><span id="busuanzi_value_site_pv">—</span></div>
+        <div class="stat-num"><%= _fmtN(_vcSite && _vcSite.pv) %></div>
         <div class="stat-label"><%- __('siteTotalVisits') %></div>
       </div>
       <div class="stat-card stat-card--counter">
-        <div class="stat-num"><span id="busuanzi_value_site_uv">—</span></div>
+        <div class="stat-num"><%= _fmtN(_vcSite && _vcSite.uv) %></div>
         <div class="stat-label"><%- __('siteTotalVisitors') %></div>
       </div>
     </div>
