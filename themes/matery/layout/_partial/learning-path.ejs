@@ -57,11 +57,15 @@
       </a>
     </div>
 
-    <%# 列数由生成器按**精选卡数**算出来（_column_count），样式表读这个变量。
-        精选 6 条时正好 3 列 × 2 行。 %>
+    <%# 列数由生成器按**卡片数**算出来（_column_count），样式表读这个变量。
+        上限 4 列（2026-12-10：一排放五个太密）；卡片数除以列数余 1 时，
+        最后一张卡（按排序规矩恰好是压底的 platform-meta）跨整行
+        （lane-card--span），不出孤卡。 %>
     <div class="lane-grid lane-grid--tracks" style="--lane-columns: <%= _lpData.columns || 3 %>">
       <% var _limit = _lpData.home_stage_limit || 8;
-         _lpTracks.forEach(function (track) {
+         var _cols = _lpData.columns || 3;
+         var _spanLast = _lpTracks.length % _cols === 1;
+         _lpTracks.forEach(function (track, _idx) {
            var _stages = track.stages || [];
            var _hidden = Math.max(0, _stages.length - _limit); %>
       <%# 三级导航的首页级（2026-12-10）：整卡 = 进入系列（拉伸链接盖住整卡）；
@@ -69,7 +73,7 @@
           （/learning/<id>/#stage-<id>）；超出上限的阶段折进「更多 N 个阶段」，
           点击在卡内展开全部。卡片从 <a> 换成 <div> 就是为了让阶段牌能嵌
           真链接 —— <a> 套 <a> 浏览器不认。 %>
-      <div class="lane-card lane-card--<%= track.id %>">
+      <div class="lane-card lane-card--<%= track.id %><%= _spanLast && _idx === _lpTracks.length - 1 ? ' lane-card--span' : '' %>">
         <a class="lane-card__link" href="<%- url_for('/learning/' + track.id + '/') %>"
            aria-label="进入系列：<%= track.title %>"></a>
         <div class="lane-card__head">

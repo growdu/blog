@@ -719,32 +719,33 @@ def _md_escape(text: str) -> str:
 def _column_count(n: int) -> int:
     """首页卡片网格排几列 —— 由**卡片数**算出来，不写死。
 
-    写死列数有个具体的坑：卡片数会变（今天 6 条，明天可能加一条 pgvector
-    系列），列数不变就会出现「5 + 1」——第二行孤零零一张卡，右边空四格，
-    看着像漏了内容。所以列数跟着卡片数走。
+    写死列数有个具体的坑：卡片数会变（今天 13 条，明天可能加一条 pgvector
+    系列），列数不变就会漂。所以列数跟着卡片数走。
 
     挑列数的三条规矩：
 
-    1. 列数落在 **2..5**：少于 2 列卡片太宽，多于 5 列卡片太窄
-       （1440 屏上 5 列约 250px，再窄标题就得折行了）；
-    2. **最后一行不许只剩一张卡**（孤卡看着像漏了内容）；
-    3. 在满足前两条的前提下，**行数越少越好**（面板是一屏，行数少了
-       卡片就高，版面才填得满），行数一样时**空位越少越好**。
+    1. 列数落在 **2..4**：少于 2 列卡片太宽，多于 4 列一排放五个太多
+       （2026-12-10 从 2..5 收到 2..4：13 条赛道时 5 列一排五张，
+       读者反馈太密）；卡片数除以列数**余 1** 的场合由模板兜底 ——
+       最后一张卡（按排序规矩恰好是压底的 platform-meta）跨整行
+       （``lane-card--span``），不算孤卡；
+    2. **行数越少越好**（面板是一屏，行数少了卡片就高，版面才填得满），
+    3. 行数一样时**空位越少越好**。
     """
     if n <= 0:
         return 1
     best = None
-    for columns in range(2, 6):
+    for columns in range(2, 5):
         if columns > n:
             continue
         rows = -(-n // columns)          # 向上取整
         remainder = n % columns
-        lonely = 10 if remainder == 1 else 0   # 最后一行只剩一张 → 重罚
+        # 余 1 不再罚：最后一张卡跨整行（见模板 lane-card--span）
         waste = (columns - remainder) % columns  # 最后一行空几格
-        score = (lonely, rows, waste, -columns)
+        score = (rows, waste, -columns)
         if best is None or score < best[0]:
             best = (score, columns)
-    return best[1] if best else max(2, min(5, n))
+    return best[1] if best else max(2, min(4, n))
 
 
 def build_data(tracks: list[dict], total: int, history_meta: dict | None = None,

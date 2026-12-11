@@ -1576,6 +1576,12 @@ main.post-container-toc ~ .read-fairy--float .read-fairy__bubble {
   position: relative;
 }
 
+/* 卡片数除以列数余 1 时，最后一张卡（按排序规矩是压底的 platform-meta）
+   跨整行 —— 不出孤卡，2026-12-10 列数上限收到 4 时引入。 */
+.lane-grid--tracks .lane-card--span {
+  grid-column: 1 / -1;
+}
+
 /* 拉伸链接：一个铺满卡片的透明 <a>，承载「进入系列」这个整卡动作。 */
 .lane-card__link {
   position: absolute;

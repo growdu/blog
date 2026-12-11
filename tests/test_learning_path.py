@@ -993,23 +993,32 @@ def test_the_homepage_data_hides_the_historical_tracks(tool, rules, classified):
 def test_the_homepage_column_count_follows_the_card_count(tool):
     """首页卡片网格的列数是**算出来的**，不是写死的。
 
-    卡片数会变（加一条赛道、加一个系列），列数写死就会出现
-    「5 + 1」——第二行孤零零一张卡。这条守卫盯两件事：
+    卡片数会变（加一条赛道、加一个系列），列数写死就会漂。这条守卫盯三件事：
 
-    1. 挑列数的算法在 2..16 张卡之间**都不产生孤卡**；
-    2. 列数写进数据里，由模板交给样式表 —— 样式表那边读的是变量。
+    1. 挑列数的算法在 2..16 张卡之间都落在 **2..4**（2026-12-10 收上限：
+       一排放五个太密，读者反馈）；
+    2. 卡片数除以列数**余 1** 时，最后一张卡（按排序规矩是压底的
+       platform-meta）跨整行（模板 ``lane-card--span``）—— 不算孤卡，
+       但跨行机制必须真的在模板和样式表里；
+    3. 列数写进数据里，由模板交给样式表 —— 样式表那边读的是变量。
     """
+    ejs = (REPO_ROOT / "themes" / "matery" / "layout"
+           / "_partial" / "learning-path.ejs").read_text(encoding="utf-8")
+    css = (REPO_ROOT / "themes" / "matery" / "source" / "css" / "tech.css").read_text(
+        encoding="utf-8")
+    assert "lane-card--span" in ejs, (
+        "模板里没有 lane-card--span —— 余 1 时最后一张卡不跨整行，会出孤卡")
+    assert ".lane-card--span" in css, (
+        "样式表里没有 .lane-card--span 规则 —— 模板的跨行类名没有落地")
+
     for count in range(2, 17):
         columns = tool._column_count(count)
-        assert 2 <= columns <= 5, (
-            "{} 张卡选了 {} 列，超出 2..5 的范围".format(count, columns))
-        remainder = count % columns
-        assert remainder != 1, (
-            "{} 张卡排 {} 列，最后一行只剩一张（孤卡）".format(count, columns))
+        assert 2 <= columns <= 4, (
+            "{} 张卡选了 {} 列，超出 2..4 的范围".format(count, columns))
         rows = -(-count // columns)
         # 四行是上限：再多面板就自己滚了（overflow: auto），内容不丢，
         # 只是读者要在面板里滑一下。这个上限到 16 张卡才够用 ——
-        # 今天是 6 张。
+        # 今天是 13 条赛道（第 13 张跨整行）。
         assert rows <= 4, "{} 张卡排了 {} 行，超出预期".format(count, rows)
 
     # 列数要跟着卡片数变，不能是一个常数
