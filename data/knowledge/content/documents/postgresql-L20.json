@@ -73,6 +73,15 @@
       "order": 70,
       "role": "core",
       "status": "published"
+    },
+    {
+      "id": "L20-ecosystem-heterogeneous-db-sync-approaches-and-tools",
+      "title": "异构数据库数据同步:四种方式与常用工具的原理",
+      "source": "docs/source-tracks/postgresql/L20-ecosystem/heterogeneous-db-sync-approaches-and-tools/index.md",
+      "permalink": "/2026/12/11/source-tracks/postgresql/L20-ecosystem/heterogeneous-db-sync-approaches-and-tools/",
+      "order": 80,
+      "role": "core",
+      "status": "published"
     }
   ]
 }

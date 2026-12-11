@@ -1508,6 +1508,11 @@
               "source": "选型对比"
             },
             {
+              "path_exact": "source-tracks/postgresql/L20-ecosystem/heterogeneous-db-sync-approaches-and-tools",
+              "tier": "material",
+              "source": "选型对比"
+            },
+            {
               "path_exact": "source-tracks/postgresql/L20-ecosystem/polardb竞争力分析",
               "tier": "material",
               "source": "选型对比"
@@ -1538,6 +1543,9 @@
                 },
                 {
                   "path_exact": "source-tracks/postgresql/L20-ecosystem/postgresql-vs-oracle-sqlserver-ddl"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L20-ecosystem/heterogeneous-db-sync-approaches-and-tools"
                 },
                 {
                   "path_exact": "source-tracks/postgresql/L20-ecosystem/polardb竞争力分析"
