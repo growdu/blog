@@ -1,23 +1,23 @@
 <%/*
   首页「学习路径」区 = 合集导航 + 精选系列（2026-12-10 改版，设计见
-  review/specs/2026-12-10-home-learning-collection-navigation-design.md）。
+  review/specs/2026-12-10-home-learning-collection-navigation-design.md，
+  2026-12-10 定稿：全部 13 条当前赛道照旧展示，不精选）。
 
   **数据从哪来**
   `tools/build-learning-path.py` 按 `data/learning-path.json` 归类全站文章，
-  生成 `source/_data/learning.json`。首页只画 `featured` 里的**精选系列**
-  （策展清单 `home_featured`，4–6 条，按清单顺序）——首页是「合集导航 +
-  精选介绍」，不再是全部系列的穷举；完整目录在 `/learning/`，
-  历史系列走 `/learning/history/`。改路径请改规则表后重新生成，
-  不要在这里手改清单 —— 规则和页面各说各话就坏了。
+  生成 `source/_data/learning.json`。首页画**全部当前赛道**（不精选——
+  曾试过 4–6 条策展精选，按用户决定回退），每张卡带可点阶段牌与
+  「更多」展开；完整目录在 `/learning/`，历史系列走 `/learning/history/`。
+  改路径请改规则表后重新生成，不要在这里手改清单 —— 规则和页面
+  各说各话就坏了。
 
-  **卡片形态（2026-12-10 起）**
+  **卡片形态（2026-12-10 三级导航定稿）**
   系列名 + 一句价值说明 + 文章数 + 「进入系列」提示，整卡可点击，
-  目标是该系列页 `/learning/<id>/`。卡片**不再列阶段清单**——阶段目录
-  是系列页自己的职责（2026-12-09 那版「阶段牌 + 更多 N 个阶段折叠」
-  随这次改版退役）。新增系列不需要动这个模板：总览页自动纳入，
-  首页精选由规则表的策展清单控制。
+  目标是该系列页 `/learning/<id>/`；卡上阶段牌（前 `home_stage_limit`
+  个）是独立链接，直达系列页里该阶段的锚点，超出上限的折进
+  「更多 N 个阶段」点击在卡内展开。新增系列不需要动这个模板。
 
-  **只画当前赛道的精选（2026-12-03 / 2026-12-10）**
+  **只画当前赛道（2026-12-03 起）**
   更早写下的六条赛道住在 `history` 里，首页只留一行入口指到
   `/learning/history/`。
 
@@ -32,11 +32,11 @@
 */%>
 <%
   var _lpData = (site.data && site.data.learning) || null;
-  var _lpFeatured = (_lpData && _lpData.featured) || [];
+  var _lpTracks = (_lpData && _lpData.tracks) || [];
   var _lpHistory = (_lpData && _lpData.history) || null;
   var _lpCurrentCount = ((_lpData && _lpData.tracks) || []).reduce(function (n, t) { return n + (t.count || 0); }, 0);
 %>
-<% if (is_home() && page.current === 1 && _lpFeatured.length) { %>
+<% if (is_home() && page.current === 1 && _lpTracks.length) { %>
 <section class="learning-path">
   <div class="container">
     <%# 标题行：左边标题 + 副标题，右边两个入口 ——「浏览全部系列」去合集
@@ -61,7 +61,7 @@
         精选 6 条时正好 3 列 × 2 行。 %>
     <div class="lane-grid lane-grid--tracks" style="--lane-columns: <%= _lpData.columns || 3 %>">
       <% var _limit = _lpData.home_stage_limit || 8;
-         _lpFeatured.forEach(function (track) {
+         _lpTracks.forEach(function (track) {
            var _stages = track.stages || [];
            var _hidden = Math.max(0, _stages.length - _limit); %>
       <%# 三级导航的首页级（2026-12-10）：整卡 = 进入系列（拉伸链接盖住整卡）；

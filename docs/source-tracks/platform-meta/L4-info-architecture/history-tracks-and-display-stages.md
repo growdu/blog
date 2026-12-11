@@ -110,9 +110,10 @@ difficulty: 3
 
 ## 三、`display_stages`：路径只铺开前几段
 
-> **2026-12-10 更新（第三次迭代后的最终形态）**：首页改版成**精选导航**
-> （设计：`review/specs/2026-12-10-home-learning-collection-navigation-design.md`）
-> —— 首页只画规则表 `home_featured` 精选的 6 个系列卡；卡上**保留阶段牌**
+> **2026-12-10 更新（第三次迭代后的最终形态）**：首页改版为**三级导航**
+> （设计：`review/specs/2026-12-10-home-learning-collection-navigation-design.md`；
+> 曾试过 4–6 条策展精选，按用户决定回退——**全部 13 条当前赛道照旧展示**）
+> —— 每张卡上**保留阶段牌**
 > （上限回到 `home_stage_limit`，但升为**全局默认**：规则表顶层一键管全部
 > 精选卡），且**每个阶段牌可点**——直达系列页里该阶段的锚点
 > （`render_track` 在每个阶段标题前输出 `<a id="stage-<id>">`）；
@@ -184,7 +185,7 @@ difficulty: 3
 
 > **2026-12-10 第三次迭代后的答案**：上限还需要，而且升级了 ——
 > `home_stage_limit` 从单赛道键升为**规则表顶层的全局默认**（8），
-> 对全部精选卡生效；阶段牌不再是死标签，而是**链接**（直达系列页里
+> 对全部 13 张卡生效；阶段牌不再是死标签，而是**链接**（直达系列页里
 > 该阶段的锚点）；「更多」展开的超额阶段牌同样是链接。
 > 守卫：`test_the_track_cards_show_clickable_stages_and_a_series_link`、
 > `test_the_stage_chips_have_their_layering_and_expand_state`、

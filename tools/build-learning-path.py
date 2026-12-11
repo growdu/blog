@@ -748,7 +748,6 @@ def _column_count(n: int) -> int:
 
 
 def build_data(tracks: list[dict], total: int, history_meta: dict | None = None,
-               featured_ids: list[str] | None = None,
                home_stage_limit: int | None = None) -> dict:
     """首页面板和总览页用的数据（写进 ``source/_data/learning.json``）。
 
@@ -761,12 +760,10 @@ def build_data(tracks: list[dict], total: int, history_meta: dict | None = None,
     ``/learning/history/``，那个入口上的数字（几条赛道、多少篇）就是从
     这里读的。
 
-    **首页只画精选赛道**（2026-12-10 起，设计见
-    ``review/specs/2026-12-10-home-learning-collection-navigation-design.md``）：
-    ``featured_ids`` 是规则表 ``home_featured`` 里的策展清单（4–6 个系列 id），
-    首页按这个顺序画卡；清单里的 id 不存在（系列下线/改名）时**安全跳过**
-    并打构建警告，不让首页跟着开天窗。完整目录在 ``/learning/``，
-    ``tracks`` 仍然一份不少地给出去。
+    **首页画全部当前赛道**（2026-12-10 定稿：曾试过 4–6 条精选
+    （``home_featured`` 策展清单），按用户决定回退——13 条全部照旧展示；
+    保留的是三级导航：卡上阶段牌可点直达该阶段锚点、「更多」卡内展开）。
+    完整目录在 ``/learning/``，历史系列在 ``/learning/history/``。
 
     **卡上的阶段牌**（2026-12-10 第三次迭代）：精选卡展示前
     ``home_stage_limit`` 个阶段牌（超出折进「更多」，点击展开全部），
@@ -777,28 +774,14 @@ def build_data(tracks: list[dict], total: int, history_meta: dict | None = None,
     current = [t for t in tracks if not t.get("historical")]
     archived = [t for t in tracks if t.get("historical")]
 
-    by_id = {t["id"]: t for t in current}
-    unknown = [fid for fid in (featured_ids or []) if fid not in by_id]
-    for fid in unknown:
-        print("警告：home_featured 里的系列 id 不存在，已跳过：{}".format(fid))
-    picked = [by_id[fid] for fid in (featured_ids or []) if fid in by_id]
-    if not picked:
-        # 策展清单缺失/全失效：回退到当前赛道的前六条，别让首页开天窗。
-        picked = current[:6]
-        print("警告：home_featured 未配置或全部失效，首页精选回退为"
-              "当前赛道前 {} 条".format(len(picked)))
-    if not 4 <= len(picked) <= 6:
-        print("警告：首页精选现有 {} 条，建议保持 4–6 条".format(len(picked)))
-
     data = {
         "total": total,
-        # 首页卡片网格排几列 —— 由**精选卡数**算出来（_column_count）。
-        # 2026-12-10 起首页只画精选，列数跟着精选数走。
-        "columns": _column_count(len(picked)),
+        # 首页卡片网格排几列 —— 由当前赛道数算出来（_column_count），
+        # 列数落在 2..5 且最后一行不留孤卡。
+        "columns": _column_count(len(current)),
         # 卡上阶段牌的上限（全局默认）：超出折进「更多」，点击展开全部。
         "home_stage_limit": home_stage_limit,
-        "featured": [_track_data(t) for t in picked],
-        # tracks 仍是全部当前赛道（总览页/归档反查用），不是首页的渲染清单。
+        # tracks = 全部当前赛道：首页画它们，总览页与归档反查也用它们。
         "tracks": [_track_data(t) for t in current],
     }
     if archived:
@@ -1390,7 +1373,6 @@ def main(argv=None) -> int:
             aliases.append(alias)
     DATA_OUT.parent.mkdir(parents=True, exist_ok=True)
     DATA_OUT.write_text(json.dumps(build_data(tracks, total, history_meta,
-                                              rules.get("home_featured"),
                                               rules.get("home_stage_limit")),
                                    ensure_ascii=False, indent=2), encoding="utf-8")
 

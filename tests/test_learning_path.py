@@ -720,21 +720,19 @@ def test_the_homepage_panel_is_driven_by_the_generated_data():
         )
 
 
-def test_the_homepage_panel_renders_the_curated_featured_tracks():
-    """首页面板只画 ``featured`` 精选系列（三级导航的首页级）。
+def test_the_homepage_panel_renders_every_track_with_clickable_stages():
+    """首页面板画全部当前赛道，卡上阶段牌可点直达该阶段锚点。
 
-    2026-12-10 改版（设计：home-learning-collection-navigation-design.md，
-    第三次迭代补上可点阶段牌）：首页是「合集导航 + 精选介绍」，不再穷举
-    全部赛道 —— 全部目录在 ``/learning/``。守卫盯三件事：
+    2026-12-10 三级导航定稿：首页（合集入口 + 全部系列卡）→ 合集
+    （``/learning/``）→ 系列页（L1–Lxx）。守卫盯三件事：
 
-    1. 模板的数据源是 ``featured``（规则表 ``home_featured`` 的策展清单），
-       不是 ``tracks`` 全量 —— 否则合集区随系列数无限增长；
+    1. 模板的数据源是 ``tracks``（全部当前赛道）—— 不精选；
     2. 卡上的阶段牌带锚点链接（点某个 L1 直达系列页里那个阶段）；
     3. 每张卡有「进入系列」提示与整卡链接（拉伸链接）。
     """
     text = HOME_PANEL.read_text(encoding="utf-8")
-    assert "_lpData.featured" in text, (
-        "首页面板没有读 featured —— 会把全部赛道铺回首页")
+    assert "_lpData.tracks" in text, (
+        "首页面板没有读 tracks —— 全部当前赛道都要展示")
     assert "#stage-<%= stage.id %>" in text, (
         "阶段牌没有带阶段锚点 —— 「点某个 L1 跳到那个阶段」不成立")
     assert "进入系列" in text, "卡上没有「进入系列」提示"
@@ -898,26 +896,23 @@ def test_the_generated_data_describes_every_track(tool, rules, classified):
         assert entry["url"].endswith("/learning/{}/".format(track["id"]))
 
 
-def test_the_generated_data_keeps_all_tracks_and_the_featured_list(tool,
-                                                                   rules,
-                                                                   classified):
-    """``learning.json`` 里两份清单，一份不能少、一份不能走样。
-
-    2026-12-10 起（设计：home-learning-collection-navigation-design.md）：
+def test_the_generated_data_keeps_all_tracks_and_the_stage_limit(tool,
+                                                                 rules,
+                                                                 classified):
+    """``learning.json``：赛道一份不少，阶段一段不少，上限原样透传。
 
     * ``tracks`` 必须是**全部当前赛道**、每条的 ``stages`` 必须是全部阶段
       —— 总览页按 tracks 列目录，归档页按 stages 反查每篇文章的赛道与
       颜色，少一段就有一篇文章查不到归属；
-    * ``featured`` 按 ``home_featured`` 的策展清单**同序**挑选；清单里
-      失效的 id 安全跳过（生成器打警告），首页不为下线系列开天窗。
+    * ``home_stage_limit``（卡上阶段牌的全局上限）原样透传，模板和
+      「更多 N 个阶段」都按它折。
 
-    两条别搞混：目录全，首页精。守卫把这两条分别钉死。
+    两条别搞混：数据全，展示的牌少。守卫把这两条分别钉死。
     """
     tracks, _ = classified
     current = [t for t in tracks if not t.get("historical")]
-    featured_ids = rules.get("home_featured") or []
     data = tool.build_data(tracks, sum(t["count"] for t in tracks),
-                           rules.get("history"), featured_ids,
+                           rules.get("history"),
                            rules.get("home_stage_limit"))
 
     assert len(data["tracks"]) == len(current), (
@@ -931,14 +926,6 @@ def test_the_generated_data_keeps_all_tracks_and_the_featured_list(tool,
             "文章查不到赛道".format(track["id"], len(entry["stages"]),
                                   len(track["stages"])))
 
-    known_ids = {t["id"] for t in current}
-    expected = [fid for fid in featured_ids if fid in known_ids]
-    got = [e["id"] for e in data["featured"]]
-    assert got == expected, (
-        "featured 与规则表策展清单不一致：got {}，expected {}".format(
-            got, expected))
-    assert 4 <= len(got) <= 6, (
-        "首页精选有 {} 条 —— 设计建议保持 4–6 条".format(len(got)))
     # 卡上阶段牌的上限（全局默认）原样透传，模板/守卫都按它折「更多」。
     limit = rules.get("home_stage_limit")
     assert data.get("home_stage_limit") == limit, (

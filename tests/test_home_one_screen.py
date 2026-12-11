@@ -254,7 +254,7 @@ def test_the_track_cards_show_clickable_stages_and_a_series_link():
     2. 阶段牌是带锚点的真链接（``#stage-<%= stage.id %>``）——
        「点某个 L1 跳到那个阶段」靠它；
     3. 「更多 N 个阶段」开关存在 —— 超出上限的阶段在卡内展开；
-    4. 数据源仍是 ``featured``（策展清单），不是全部赛道。
+    4. 数据源是 ``tracks``（全部当前赛道）—— 不精选，13 条照旧展示。
     """
     template = _read(LEARNING_PATH)
 
@@ -266,9 +266,8 @@ def test_the_track_cards_show_clickable_stages_and_a_series_link():
         "阶段牌没有带锚点的链接 —— 「点某个 L1 跳到那个阶段」不成立")
     assert "lane-card__stage--more" in template, (
         "卡上没有「更多 N 个阶段」开关 —— 超出上限的阶段看不到")
-    assert "_lpData.featured" in template, (
-        "首页面板没有读 featured —— 会把全部赛道铺回首页，合集区随系列数"
-        "无限增长")
+    assert "_lpData.tracks" in template, (
+        "首页面板没有读 tracks —— 全部当前赛道都要展示")
     assert "进入系列" in template, "卡上没有「进入系列」提示 —— 去向不明"
 
 
