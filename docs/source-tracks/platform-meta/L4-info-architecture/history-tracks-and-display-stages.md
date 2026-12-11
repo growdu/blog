@@ -110,11 +110,16 @@ difficulty: 3
 
 ## 三、`display_stages`：路径只铺开前几段
 
-> **2026-12-10 更新**：首页改版成**精选导航**（设计：
-> `review/specs/2026-12-10-home-learning-collection-navigation-design.md`）
-> —— 首页只画规则表 `home_featured` 精选的 6 个系列卡，卡上**不再列
-> 阶段清单**，`home_stage_limit` 与「更多 N 个阶段」折叠交互随之退役。
-> 阶段目录是系列页自己的职责；完整系列目录在 `/learning/`。
+> **2026-12-10 更新（第三次迭代后的最终形态）**：首页改版成**精选导航**
+> （设计：`review/specs/2026-12-10-home-learning-collection-navigation-design.md`）
+> —— 首页只画规则表 `home_featured` 精选的 6 个系列卡；卡上**保留阶段牌**
+> （上限回到 `home_stage_limit`，但升为**全局默认**：规则表顶层一键管全部
+> 精选卡），且**每个阶段牌可点**——直达系列页里该阶段的锚点
+> （`render_track` 在每个阶段标题前输出 `<a id="stage-<id>">`）；
+> 超出上限的阶段折进「更多 N 个阶段」，点击在卡内展开全部。
+> 导航从此三级：首页（合集入口 + 精选卡）→ 合集（`/learning/` 全目录）→
+> 系列页（L1–Lxx 全量与介绍）。`display_stages` 管**路径页**铺几段
+> （机制保留，当前没有赛道在用）。
 > 2026-12-09 那次「postgresql 路径页全铺」的结论不变。
 
 > **2026-12-09 更新（已被 12-10 改版部分取代）**：`postgresql` 撤掉了 `display_stages` —— 路径页
@@ -177,11 +182,15 @@ difficulty: 3
 
 ### 为什么 homepage 卡片也要有上限
 
-> **2026-12-10 起整段退役**：首页改精选导航后，卡片上**不再有阶段牌**，
-> 「卡片要不要折阶段」这个问题不存在了。守卫换成
-> `test_the_homepage_panel_renders_the_curated_featured_tracks`
-> （盯精选数据源与卡上无阶段）+ `test_the_stage_chip_css_is_retired`
-> （盯僵尸样式不再回来）。下面是当年两代做法的记录。
+> **2026-12-10 第三次迭代后的答案**：上限还需要，而且升级了 ——
+> `home_stage_limit` 从单赛道键升为**规则表顶层的全局默认**（8），
+> 对全部精选卡生效；阶段牌不再是死标签，而是**链接**（直达系列页里
+> 该阶段的锚点）；「更多」展开的超额阶段牌同样是链接。
+> 守卫：`test_the_track_cards_show_clickable_stages_and_a_series_link`、
+> `test_the_stage_chips_have_their_layering_and_expand_state`、
+> `test_the_homepage_panel_renders_the_curated_featured_tracks`。
+> 下面是前两代做法的记录（第二代的「更多」展开交互沿用至今，
+> 第一代的单赛道配置已被全局键取代）。
 
 **第二代（2026-12-09 ~ 12-10）**：首页卡片不读 `display_stage_count`，
 改读 `home_stage_limit` —— 超出上限的阶段牌折进「更多 N 个阶段」，

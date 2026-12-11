@@ -60,6 +60,15 @@ def _strip_css_comments(css: str) -> str:
     return re.sub(r"/\*.*?\*/", "", css, flags=re.S)
 
 
+
+
+def _rule(css: str, selector: str) -> str:
+    """取某条规则的声明体（选择器后紧跟 ``{``，不会撞上更长选择器）。"""
+    m = re.search(re.escape(selector) + r"\s*\{([^}]*)\}", css, re.S)
+    assert m, "tech.css 里没有 {} 这条规则".format(selector)
+    return m.group(1)
+
+
 def _home_page_block(css: str) -> str:
     """把 tech.css 里铺「一屏首页」的那段规则抠出来。
 
@@ -231,43 +240,62 @@ def test_the_layout_adapts_to_short_and_tall_screens():
     )
 
 
-# --- 3. 首页精选卡：无阶段清单、整卡直达系列页（2026-12-10 改版） ----------
+# --- 3. 首页精选卡：阶段牌可点直达 + 更多展开（2026-12-10 三级导航） -------
 
 
-def test_the_track_cards_are_stageless_links_to_their_series():
-    """首页精选卡 = 系列名 + 一句简介 + 「进入系列」，整卡直达系列页。
+def test_the_track_cards_show_clickable_stages_and_a_series_link():
+    """首页精选卡 = 三级导航的首页级：整卡进系列，阶段牌直达该阶段锚点。
 
-    2026-12-10 改版（设计：home-learning-collection-navigation-design.md）：
-    阶段目录是**系列页**自己的职责，首页卡不再列任何阶段清单 —— 以前那套
-    「阶段牌 + +N 角标 + 更多折叠」整个退役。数据源是 ``featured``
-    （规则表 ``home_featured`` 的策展清单），不是全部赛道。
+    2026-12-10 第三次迭代：卡从 ``<a>`` 换成 ``<div>`` + **拉伸链接**
+    （``lane-card__link`` 铺满整卡）—— 阶段牌是真链接（``<a>`` 套
+    ``<a>`` 浏览器不认，拉伸链接就是为了让牌能嵌进来）。守卫盯四件事：
+
+    1. 拉伸链接存在且指向系列页 —— 整卡可点这个动作没丢；
+    2. 阶段牌是带锚点的真链接（``#stage-<%= stage.id %>``）——
+       「点某个 L1 跳到那个阶段」靠它；
+    3. 「更多 N 个阶段」开关存在 —— 超出上限的阶段在卡内展开；
+    4. 数据源仍是 ``featured``（策展清单），不是全部赛道。
     """
     template = _read(LEARNING_PATH)
 
-    assert "lane-card__stage" not in template, (
-        "首页卡上又出现阶段标记了 —— 阶段目录归系列页，首页卡只留标题、"
-        "简介和「进入系列」")
-    assert "lane-card--expanded" not in template, (
-        "折叠脚本标记还在 —— 折叠交互随阶段清单一起退役了")
+    assert 'class="lane-card__link"' in template, (
+        "卡上没有拉伸链接 —— 整卡「进入系列」会失效")
+    assert re.search(
+        r'href="<%- url_for\(\'/learning/\' \+ track\.id \+ \'/\'\) %>#stage-<%= stage\.id %>"',
+        template), (
+        "阶段牌没有带锚点的链接 —— 「点某个 L1 跳到那个阶段」不成立")
+    assert "lane-card__stage--more" in template, (
+        "卡上没有「更多 N 个阶段」开关 —— 超出上限的阶段看不到")
     assert "_lpData.featured" in template, (
         "首页面板没有读 featured —— 会把全部赛道铺回首页，合集区随系列数"
         "无限增长")
     assert "进入系列" in template, "卡上没有「进入系列」提示 —— 去向不明"
-    assert re.search(
-        r'href="<%- url_for\(\'/learning/\' \+ track\.id \+ \'/\'\) %>"', template
-    ), "精选卡的链接目标不是它自己的系列页"
 
 
-def test_the_stage_chip_css_is_retired():
-    """阶段角标的全家样式（``.lane-card__stage*``）随改版退役。
-
-    模板已经不产出阶段牌，样式留着就是僵尸；这条守卫把「样式也得一起删」
-    钉住 —— 谁把阶段清单加回首页卡，会先因为没样式而露馅。
-    """
+def test_the_stage_chips_have_their_layering_and_expand_state():
+    """层级与展开态：拉伸链接在 z1、阶段牌/开关在 z2；extras 默认藏、
+    展开态放出来；开关的箭头随展开翻转。"""
     css = _strip_css_comments(_read(TECH_CSS))
-    assert not re.search(r"\.lane-card__stage", css), (
-        "tech.css 里还有 .lane-card__stage 的样式 —— 模板已经不产出阶段牌，"
-        "留着就是僵尸样式")
+
+    link = _rule(css, ".lane-card__link")
+    assert re.search(r"position:\s*absolute", link) and re.search(
+        r"z-index:\s*1", link), (
+        "拉伸链接没有铺满整卡（absolute + z-index 1）—— 整卡可点失效")
+
+    stages = _rule(css, ".lane-card__stages")
+    assert re.search(r"z-index:\s*2", stages), (
+        "阶段牌列表没有压过拉伸链接（z-index 2）—— 点击会被整卡链接抢走")
+
+    assert re.search(
+        r"\.lane-card__stage--extra\s*\{[^}]*display:\s*none", css), (
+        "折叠的阶段牌默认没藏 —— 上限限制形同虚设")
+    assert re.search(
+        r"\.lane-card--expanded\s+\.lane-card__stage--extra\s*\{[^}]*"
+        r"display:\s*inline-flex", css, re.S), (
+        "展开态没有把折叠的阶段牌放出来 —— 「更多」点了没反应")
+    assert re.search(
+        r"\.lane-card--expanded\s+\.lane-card__stage--more i\s*\{[^}]*rotate", css, re.S), (
+        "展开后开关箭头没翻转 —— 开合状态看不出区别")
 
 
 def test_tall_screens_give_the_cards_a_shorter_desc_budget():

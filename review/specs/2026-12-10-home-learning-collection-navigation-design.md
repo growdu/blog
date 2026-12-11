@@ -98,3 +98,34 @@ gpu-systems / vllm / linux-kernel / redis）；`build_data` 增 `featured_ids`
 
 **验收**：`tests/` 全量 824 绿；契约 760 单元 0 违规、断链 0、journey 绿；
 `learning.json` 核对（featured 6 条同序、columns 3、tracks 13 全量）。
+
+## 实施记录（2026-12-10 第二次追加）：三级导航补全
+
+首轮实现把首页卡上的阶段清单删过头了（用户反馈：L1–L8 还是要展示，
+且要能点）。第三次迭代补全为**三级导航**：
+
+1. **首页级**：精选卡保留阶段牌（上限回到 `home_stage_limit`，升为
+   规则表**顶层全局默认**：8，对全部精选卡生效）；每个阶段牌是链接，
+   直达系列页里该阶段的锚点；超出上限折进「更多 N 个阶段」，点击在
+   卡内展开全部（折叠牌同样是链接）。
+2. **合集级**：`/learning/` 全目录（原本就满足）。
+3. **系列级**：`render_track` 在每个阶段标题前输出
+   `<a id="stage-<id>">`，作为阶段牌的落点；整卡仍直达系列页看
+   L1–Lxx 全量与介绍。
+
+**工程关键**：卡从 `<a>` 换成 `<div>` + **拉伸链接**
+（`lane-card__link` 铺满整卡、z-index 1）—— `<a>` 套 `<a>` 浏览器不认；
+阶段牌/「更多」开关 z-index 2，点击落在自己身上，「更多」因此不再需要
+preventDefault（上一版的内联脚本相应简化）；折叠牌 `tabindex="-1"` +
+`aria-hidden`，展开后可 Tab、可读。
+
+**守卫换代**：`test_the_track_cards_are_stageless_links_to_their_series` →
+`test_the_track_cards_show_clickable_stages_and_a_series_link`（拉伸链接、
+带锚点的阶段牌、更多开关、featured 数据源）+
+`test_the_stage_chips_have_their_layering_and_expand_state`（层级 z1/z2、
+藏/放/翻转）；`test_the_homepage_panel_renders_the_curated_featured_tracks`
+改盯锚点链接与拉伸链接；数据守卫补 `home_stage_limit` 全局透传。
+
+**验收**：`tests/` 全量 824 绿；契约 0 违规、断链 0、journey 绿；
+`learning.json` 核对（limit 8、featured 6 同序）；系列页锚点抽查
+（postgresql 生成页含 `stage-L01` / `stage-L14`）。

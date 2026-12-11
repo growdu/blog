@@ -721,26 +721,25 @@ def test_the_homepage_panel_is_driven_by_the_generated_data():
 
 
 def test_the_homepage_panel_renders_the_curated_featured_tracks():
-    """首页面板只画 ``featured`` 精选系列，卡上没有阶段清单。
+    """首页面板只画 ``featured`` 精选系列（三级导航的首页级）。
 
-    2026-12-10 改版（设计：home-learning-collection-navigation-design.md）：
-    首页是「合集导航 + 精选介绍」，不再穷举全部赛道、不再列阶段 ——
-    全部目录在 ``/learning/``，阶段目录在系列页。守卫盯三件事：
+    2026-12-10 改版（设计：home-learning-collection-navigation-design.md，
+    第三次迭代补上可点阶段牌）：首页是「合集导航 + 精选介绍」，不再穷举
+    全部赛道 —— 全部目录在 ``/learning/``。守卫盯三件事：
 
     1. 模板的数据源是 ``featured``（规则表 ``home_featured`` 的策展清单），
        不是 ``tracks`` 全量 —— 否则合集区随系列数无限增长；
-    2. 卡上没有阶段标记（阶段清单悄悄回来 = 设计回退）；
-    3. 每张卡有「进入系列」提示，链接目标是自己那页。
+    2. 卡上的阶段牌带锚点链接（点某个 L1 直达系列页里那个阶段）；
+    3. 每张卡有「进入系列」提示与整卡链接（拉伸链接）。
     """
     text = HOME_PANEL.read_text(encoding="utf-8")
     assert "_lpData.featured" in text, (
         "首页面板没有读 featured —— 会把全部赛道铺回首页")
-    assert "lane-card__stage" not in text, (
-        "首页卡上又出现阶段清单了 —— 阶段目录归系列页")
+    assert "#stage-<%= stage.id %>" in text, (
+        "阶段牌没有带阶段锚点 —— 「点某个 L1 跳到那个阶段」不成立")
     assert "进入系列" in text, "卡上没有「进入系列」提示"
-    assert re.search(
-        r'href="<%- url_for\(\'/learning/\' \+ track\.id \+ \'/\'\) %>"', text
-    ), "精选卡的链接目标不是它自己的系列页"
+    assert "lane-card__link" in text, (
+        "卡上没有拉伸链接 —— 整卡「进入系列」失效")
 
 
 def test_article_titles_carry_no_yaml_escape(classified):
@@ -918,7 +917,8 @@ def test_the_generated_data_keeps_all_tracks_and_the_featured_list(tool,
     current = [t for t in tracks if not t.get("historical")]
     featured_ids = rules.get("home_featured") or []
     data = tool.build_data(tracks, sum(t["count"] for t in tracks),
-                           rules.get("history"), featured_ids)
+                           rules.get("history"), featured_ids,
+                           rules.get("home_stage_limit"))
 
     assert len(data["tracks"]) == len(current), (
         "learning.json 的 tracks 是 {} 条，当前赛道有 {} 条 —— 总览页目录"
@@ -939,6 +939,11 @@ def test_the_generated_data_keeps_all_tracks_and_the_featured_list(tool,
             got, expected))
     assert 4 <= len(got) <= 6, (
         "首页精选有 {} 条 —— 设计建议保持 4–6 条".format(len(got)))
+    # 卡上阶段牌的上限（全局默认）原样透传，模板/守卫都按它折「更多」。
+    limit = rules.get("home_stage_limit")
+    assert data.get("home_stage_limit") == limit, (
+        "home_stage_limit={!r}，规则表说的是 {!r}".format(
+            data.get("home_stage_limit"), limit))
 
 
 # ------------------------------------------- 5.5 历史学习路径（2026-12-03 分组）

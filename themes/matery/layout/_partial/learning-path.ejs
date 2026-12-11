@@ -60,20 +60,79 @@
     <%# 列数由生成器按**精选卡数**算出来（_column_count），样式表读这个变量。
         精选 6 条时正好 3 列 × 2 行。 %>
     <div class="lane-grid lane-grid--tracks" style="--lane-columns: <%= _lpData.columns || 3 %>">
-      <% _lpFeatured.forEach(function (track) { %>
-      <a class="lane-card lane-card--<%= track.id %>" href="<%- url_for('/learning/' + track.id + '/') %>">
+      <% var _limit = _lpData.home_stage_limit || 8;
+         _lpFeatured.forEach(function (track) {
+           var _stages = track.stages || [];
+           var _hidden = Math.max(0, _stages.length - _limit); %>
+      <%# 三级导航的首页级（2026-12-10）：整卡 = 进入系列（拉伸链接盖住整卡）；
+          卡上的阶段牌是**独立链接**，直达系列页里该阶段的锚点
+          （/learning/<id>/#stage-<id>）；超出上限的阶段折进「更多 N 个阶段」，
+          点击在卡内展开全部。卡片从 <a> 换成 <div> 就是为了让阶段牌能嵌
+          真链接 —— <a> 套 <a> 浏览器不认。 %>
+      <div class="lane-card lane-card--<%= track.id %>">
+        <a class="lane-card__link" href="<%- url_for('/learning/' + track.id + '/') %>"
+           aria-label="进入系列：<%= track.title %>"></a>
         <div class="lane-card__head">
           <i class="<%= track.icon %> lane-card__icon"></i>
           <h3 class="lane-card__title"><%= track.title %></h3>
           <span class="lane-card__count"><%= track.count %> 篇</span>
         </div>
         <p class="lane-card__desc"><%= track.summary %></p>
-        <%# 「进入系列 →」：整卡本来就是链接，这行是把去向说明白 ——
-            点击去的是这个系列的详情页，不是合集目录。 %>
+        <ul class="lane-card__stages">
+          <% _stages.forEach(function (stage, i) {
+               var folded = i >= _limit; %>
+          <li class="lane-card__stage<%= folded ? ' lane-card__stage--extra' : '' %>">
+            <a href="<%- url_for('/learning/' + track.id + '/') %>#stage-<%= stage.id %>"<%= folded ? ' tabindex="-1" aria-hidden="true"' : '' %>>
+              <span class="lane-card__stage-id"><%= stage.id %></span>
+              <span class="lane-card__stage-title"><%= stage.title %></span>
+            </a>
+          </li>
+          <% }); %>
+          <% if (_hidden > 0) { %>
+          <li class="lane-card__stage lane-card__stage--more" role="button"
+              tabindex="0" aria-expanded="false">
+            <span class="lane-card__more-label" data-label="更多 <%= _hidden %> 个阶段">更多 <%= _hidden %> 个阶段</span>
+            <i class="fas fa-chevron-down"></i>
+          </li>
+          <% } %>
+        </ul>
         <span class="lane-card__more">进入系列 <i class="fas fa-arrow-right"></i></span>
-      </a>
+      </div>
       <% }); %>
     </div>
+
+    <%# 「更多 N 个阶段」展开/收起（2026-12-10）：内联脚本随面板走，只在
+        首页存在。卡片现在是 <div> + 拉伸链接 —— 开关的 z-index 在拉伸
+        链接之上，点击落在开关身上，不再需要 preventDefault；
+        键盘 Enter/空格 照常可操作。 %>
+    <script>
+      (function () {
+        var nodes = document.querySelectorAll('.lane-card__stage--more');
+        for (var i = 0; i < nodes.length; i++) {
+          (function (btn) {
+            var toggle = function () {
+              var card = btn.closest('.lane-card');
+              if (!card) return;
+              var open = card.classList.toggle('lane-card--expanded');
+              btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+              var label = btn.querySelector('.lane-card__more-label');
+              if (label) {
+                label.textContent = open
+                  ? '收起'
+                  : (label.getAttribute('data-label') || label.textContent);
+              }
+            };
+            btn.addEventListener('click', toggle);
+            btn.addEventListener('keydown', function (e) {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                toggle();
+              }
+            });
+          })(nodes[i]);
+        }
+      })();
+    </script>
 
     <%# 历史学习路径的入口（2026-12-03）：那六条历史赛道不在首页画成卡片，
         但也不能就此消失 —— 留一行小字指过去，读者想翻旧账时有个去处。

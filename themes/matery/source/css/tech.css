@@ -1565,3 +1565,108 @@ main.post-container-toc ~ .read-fairy--float .read-fairy__bubble {
     transform: none;
   }
 }
+
+/* --- 首页精选卡：阶段牌回归 + 拉伸链接（2026-12-10 第三次迭代） --------
+   三级导航的首页级：整卡 = 进入系列；阶段牌 = 直达系列页里该阶段的锚点
+   （render_track 在每个阶段标题前输出 <a id="stage-<id>">）；超出上限的
+   阶段折进「更多 N 个阶段」，点击在卡内展开全部。
+   卡从 <a> 换成 <div>：阶段牌是真链接，<a> 套 <a> 浏览器不认。 */
+
+.lane-grid--tracks .lane-card {
+  position: relative;
+}
+
+/* 拉伸链接：一个铺满卡片的透明 <a>，承载「进入系列」这个整卡动作。 */
+.lane-card__link {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+}
+
+.lane-card__link:focus-visible {
+  outline: 3px solid var(--lane-color, #009688);
+  outline-offset: 2px;
+}
+
+.lane-card__stages {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  /* 压过拉伸链接（z-index 1）：阶段牌是真链接，点击要落在牌上。 */
+  position: relative;
+  z-index: 2;
+}
+
+.lane-card__stage a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #546e7a;
+  background: rgba(0, 0, 0, .04);
+  border-radius: 6px;
+  padding: 3px 8px;
+  transition: color .15s ease, background-color .15s ease;
+}
+
+.lane-card__stage a:hover {
+  color: var(--lane-color, #009688);
+  background: var(--lane-tint, rgba(0, 150, 136, .12));
+}
+
+body.DarkMode .lane-card__stage a {
+  color: #b0bec5;
+  background: rgba(255, 255, 255, .06);
+}
+
+.lane-card__stage-id {
+  font-weight: 700;
+  color: var(--lane-color, #009688);
+}
+
+/* 超出上限的阶段牌（--extra）：默认藏起，点「更多」随展开态放出；
+   折叠时不进 Tab 序、不进读屏（模板里 tabindex="-1" + aria-hidden）。 */
+.lane-card__stage--extra {
+  display: none;
+}
+
+.lane-card--expanded .lane-card__stage--extra {
+  display: inline-flex;
+}
+
+/* 「更多 N 个阶段」开关：虚线框、可点控件，z-index 同阶段牌 ——
+   在拉伸链接之上，点击不会被整卡链接抢走。 */
+.lane-card__stage--more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  padding: 3px 8px;
+  color: var(--lane-color, #009688);
+  background: transparent;
+  border: 1px dashed var(--lane-color, #009688);
+  border-radius: 6px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.lane-card__stage--more i {
+  transition: transform .18s ease;
+}
+
+.lane-card--expanded .lane-card__stage--more i {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lane-card__stage--more i {
+    transition: none;
+  }
+}

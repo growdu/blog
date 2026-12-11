@@ -748,7 +748,8 @@ def _column_count(n: int) -> int:
 
 
 def build_data(tracks: list[dict], total: int, history_meta: dict | None = None,
-               featured_ids: list[str] | None = None) -> dict:
+               featured_ids: list[str] | None = None,
+               home_stage_limit: int | None = None) -> dict:
     """首页面板和总览页用的数据（写进 ``source/_data/learning.json``）。
 
     单独抽出来是为了能直接测：首页面板是照着这份数据画的，
@@ -766,6 +767,12 @@ def build_data(tracks: list[dict], total: int, history_meta: dict | None = None,
     首页按这个顺序画卡；清单里的 id 不存在（系列下线/改名）时**安全跳过**
     并打构建警告，不让首页跟着开天窗。完整目录在 ``/learning/``，
     ``tracks`` 仍然一份不少地给出去。
+
+    **卡上的阶段牌**（2026-12-10 第三次迭代）：精选卡展示前
+    ``home_stage_limit`` 个阶段牌（超出折进「更多」，点击展开全部），
+    每个阶段牌是链接 —— 直达系列页里该阶段的锚点（``#stage-<id>``，
+    由 ``render_track`` 在每个阶段标题前输出）。上限是**全局默认**，
+    不再按赛道单独配置。
     """
     current = [t for t in tracks if not t.get("historical")]
     archived = [t for t in tracks if t.get("historical")]
@@ -788,6 +795,8 @@ def build_data(tracks: list[dict], total: int, history_meta: dict | None = None,
         # 首页卡片网格排几列 —— 由**精选卡数**算出来（_column_count）。
         # 2026-12-10 起首页只画精选，列数跟着精选数走。
         "columns": _column_count(len(picked)),
+        # 卡上阶段牌的上限（全局默认）：超出折进「更多」，点击展开全部。
+        "home_stage_limit": home_stage_limit,
         "featured": [_track_data(t) for t in picked],
         # tracks 仍是全部当前赛道（总览页/归档反查用），不是首页的渲染清单。
         "tracks": [_track_data(t) for t in current],
@@ -1103,6 +1112,9 @@ def render_track(track: dict) -> str:
     for s in shown:
         if not s["posts"]:
             continue
+        # 阶段锚点：首页精选卡上的阶段牌直接链到这里（/learning/<id>/#stage-<id>），
+        # 2026-12-10 三级导航的最后一级。裸 HTML 在 markdown 里原样保留。
+        lines.append('<a id="stage-%s"></a>' % s["id"])
         lines.append("## %s · %s" % (s["id"], s["title"]))
         lines.append("")
         lines.append("%s" % s["goal"])
@@ -1378,7 +1390,8 @@ def main(argv=None) -> int:
             aliases.append(alias)
     DATA_OUT.parent.mkdir(parents=True, exist_ok=True)
     DATA_OUT.write_text(json.dumps(build_data(tracks, total, history_meta,
-                                              rules.get("home_featured")),
+                                              rules.get("home_featured"),
+                                              rules.get("home_stage_limit")),
                                    ensure_ascii=False, indent=2), encoding="utf-8")
 
     print("生成：%s/index.md + %d 个赛道页 + %s"
