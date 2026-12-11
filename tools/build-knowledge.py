@@ -142,6 +142,31 @@ def classify_docs():
     return lp, rules, posts, tracks, unclassified, flatten_walk()
 
 
+#: 文档级**策展**字段：引导器重跑时原样保留，不重新派生、不冲掉。
+DOC_EDITORIAL_FIELDS = ("summary", "group", "spine")
+
+
+def _existing_doc_items(out: Path, cid: str, stage_id: str) -> dict:
+    """既有文档树里，文档 id → 它自己的字段。
+
+    读的是**要写的那个目录**（`--out`）下的旧文件——就地重跑引导时
+    策展就在那里；引导到空目录时读到空表，什么都不保留。
+    """
+    path = Path(out) / "documents" / "{}-{}.json".format(cid, stage_id)
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    items = {}
+    for item in data.get("items") or []:
+        doc_id = item.get("id")
+        if doc_id:
+            items[doc_id] = item
+    return items
+
+
 def cmd_bootstrap(argv=None) -> int:
     ap = argparse.ArgumentParser(description="派生知识元数据树初版")
     ap.add_argument("--out", default=str(CONTENT_DIR),
@@ -239,6 +264,20 @@ def cmd_bootstrap(argv=None) -> int:
             }
             items = []
             seen_ids = set()
+            # 文档级的策展字段**就地保留**：重跑引导只重派生结构
+            # （id / 标题 / permalink / 顺序 / 角色 / 状态），
+            # 不冲掉手工策展的 summary（文章摘要）、group（子阶段归属）
+            # 与 spine（是否在主线上）。
+            #
+            # **为什么它们是策展而不是派生**：summary 由 `validate` 明确
+            # 报「缺 summary（编辑待补）」——它是**逐步补的**，不是算出来的；
+            # group 与 spine 虽能从规则表推出来，但多叉树迁移是**按阶段
+            # 一段一段落的**，只有落过的阶段才有。没落的阶段不补，也不假装有。
+            #
+            # 不保留的后果很具体：谁重跑一次 bootstrap，L01 那 13 篇的
+            # summary 与 group 就被静默抹掉，而守卫只查结构字段——
+            # 页面照常渲染，策展悄悄没了。
+            existing_items = _existing_doc_items(out, cid, stage_id)
             for i, post in enumerate(stage.get("posts") or []):
                 item_id = doc_slug(post["rel"], stage_dir)
                 base, n = item_id, 2
@@ -256,7 +295,7 @@ def cmd_bootstrap(argv=None) -> int:
                     print("警告：{} 的源文件找不到（{}）".format(
                         post["rel"], cid))
                     continue
-                items.append({
+                item = {
                     "id": item_id,
                     "title": post["title"],
                     "source": "docs/" + source,
@@ -264,7 +303,12 @@ def cmd_bootstrap(argv=None) -> int:
                     "order": i * 10,
                     "role": "core",
                     "status": "published",
-                })
+                }
+                for key in DOC_EDITORIAL_FIELDS:
+                    value = existing_items.get(item_id, {}).get(key)
+                    if value not in (None, "", [], {}):
+                        item[key] = value
+                items.append(item)
             documents = {
                 "series_id": stage_id,
                 "collection_id": cid,

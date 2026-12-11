@@ -296,6 +296,14 @@ def test_the_bootstrap_tree_matches_the_committed_structure(tmp_path):
     EDITORIAL = ("subtitle", "scope", "prerequisites", "outcomes",
                  "related_collections", "updated_at", "migration_note")
 
+    #: 文档级**策展**字段：就地保留，引导器重跑不许冲掉。
+    #: （`summary` 由 validate 报「编辑待补」——它是逐步补的，不是算出来的。）
+    DOC_EDITORIAL = ("summary", "group", "spine")
+
+    #: 文档的**结构**字段：由规则表与语料决定，必须逐字一致。
+    DOC_STRUCTURAL = ("id", "title", "source", "permalink", "order",
+                       "role", "status")
+
     def files(root: Path) -> dict[str, str]:
         return {
             p.relative_to(root).as_posix(): p.read_text(encoding="utf-8")
@@ -320,10 +328,70 @@ def test_the_bootstrap_tree_matches_the_committed_structure(tmp_path):
             for key in EDITORIAL:
                 assert key in c_doc, (
                     "{} 缺编辑字段 {} —— 策展内容被冲掉了".format(rel, key))
+        elif rel.startswith("documents/"):
+            # 文档条目分两层：**结构字段**由规则表与语料决定，必须逐字一致；
+            # **策展字段**（summary / group / spine）是就地策展的手工内容，
+            # 引导到空目录时复现不出来——它们由「就地重跑不许冲掉」那条
+            # 测试守着，不在这里拿空目录的结果比。
+            c_items = {i["id"]: i for i in c_doc.get("items", [])}
+            f_items = {i["id"]: i for i in f_doc.get("items", [])}
+            assert set(c_items) == set(f_items), (
+                "{} 的条目集不一致：{}".format(
+                    rel, sorted(set(c_items) ^ set(f_items))[:5]))
+            for doc_id, c_item in c_items.items():
+                for key in DOC_STRUCTURAL:
+                    assert c_item.get(key) == f_items[doc_id].get(key), (
+                        "{} 的文档 {} 结构字段 {} 漂移：树 {!r} vs 引导 {!r}"
+                        .format(rel, doc_id, key, c_item.get(key),
+                                f_items[doc_id].get(key)))
         else:
-            # series/documents 目前没有编辑字段，整文件必须一致
+            # series 目前没有编辑字段，整文件必须一致
             assert committed[rel] == fresh[rel], (
                 "{} 的内容漂移了".format(rel))
+
+
+def test_bootstrap_in_place_keeps_the_curated_document_fields(tmp_path):
+    """就地重跑引导，**不许冲掉**文档级策展字段。
+
+    **为什么这条要单独立一条。** 引导到空目录时复现不出策展内容，
+    那是设计如此（策展是手工的）。但**就地**重跑就不一样了：它要写回
+    同一棵树，要是把 summary / group / spine 抹掉，页面照常渲染，
+    策展悄悄没了——没有任何一条报错。
+
+    所以判据是：就地重跑一遍之后，那些字段**还在**，值**没变**。
+
+    **在副本上跑。** 就地引导会写回那棵树——测试要是直接对着仓库里的
+    `data/knowledge/content/` 跑，一次测试就把入库文件改了（注入缺陷
+    试出来的时候就是这么把树冲掉的）。所以先复制一份到 tmp_path。
+    """
+    if not POSTS_DIR.is_dir():
+        pytest.skip("还没有 sync 产物（source/_posts 不存在）")
+
+    tool = _load_tool()
+    tree = tmp_path / "content"
+    shutil.copytree(KB / "content", tree)
+
+    assert tool.cmd_bootstrap(["--out", str(tree)]) == 0
+
+    curated = {}
+    for path in sorted((tree / "documents").glob("*.json")):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        for item in data.get("items", []):
+            for key in ("summary", "group", "spine"):
+                if key in item:
+                    curated[(path.name, item["id"], key)] = item[key]
+    assert curated, "树里一条策展字段都没有——这条测试就白跑了"
+
+    # 再就地跑一次：策展必须原样还在
+    assert tool.cmd_bootstrap(["--out", str(tree)]) == 0
+    for (file_name, doc_id, key), value in curated.items():
+        path = tree / "documents" / file_name
+        data = json.loads(path.read_text(encoding="utf-8"))
+        items = {i["id"]: i for i in data.get("items", [])}
+        assert doc_id in items, "{} 的文档 {} 没了".format(file_name, doc_id)
+        assert items[doc_id].get(key) == value, (
+            "{} 的文档 {} 的 {} 被冲掉了：树 {!r} vs 引导后 {!r}".format(
+                file_name, doc_id, key, value, items[doc_id].get(key)))
 
 
 # --- 5. runtime：面包屑索引与文章页模板（Phase 2） --------------------------
