@@ -25,4 +25,4 @@
 | 17 | 关键帧 | 19.833s | s04 | openGauss 的三层线程拓扑 / reader / 读 WAL / worker / walsender / 收口输出 / reader 只有一个线程，WAL 页缓存不能并发 | reader 读 WAL worker 并行 | `17_key_19.833.png` |
 | 18 | 关键帧 | 29.208s | s05 | openGauss 上本地压测 / 串行解码 / 并行解码 / 2–5 倍 / 整体性能提升 / 数字来自我自己的本地压测，不是官方基准 | openGauss 本地压测 2–5 倍 | `18_key_29.208.png` |
 | 19 | 关键帧 | 32.625s | s06 | 并行解码 · 多核吞吐 / 异构数据同步场景，实用性很高 / 独立开发者 · growdu | 异构数据同步场景实用性很高 | `19_key_32.625.png` |
-| 20 | 关键帧 | 35.375s | brand_outro | — | — | `20_key_35.375.png` |
+| 20 | 关键帧 | 35.333s | brand_outro | — | — | `20_key_35.333.png` |

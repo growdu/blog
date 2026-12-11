@@ -25,4 +25,4 @@
 | 17 | 关键帧 | 20.000s | s04 | 冲不冲突，看一张矩阵 / 已经持有 / 我要申请 / KEY / SHARE / SHARE / NO KEY / UPDATE / EXCLUSIVE / 兼容 / 冲突 / 颜色 = 冲不冲突 / 最弱那一行，除了最强者谁都挡不住 | — | `17_key_20.000.png` |
 | 18 | 关键帧 | 26.458s | s05 | 锁不另起结构，就存在元组头里 / 元组头 / t_xmin / t_xmax / t_infomask / HEAP_XMAX_KEYSHR_LOCK / 0x0010 / HEAP_XMAX_EXCL_LOCK / 0x0040 / HEAP_XMAX_LOCK_ONLY / 0x0080 / HEAP_XMAX_IS_MULTI / 0x1000 / 只是锁住了，行没删 / 行真的被改了 / MultiXact / 多个事务锁同一行 / xmax 只装得下一个事务，装不下就换它 | 锁藏在元组头里 | `18_key_26.458.png` |
 | 19 | 关键帧 | 34.875s | s06 | 写与写之间 / 上游 PostgreSQL 的公开机制 / 独立开发者 · growdu | 上游的公开机制 | `19_key_34.875.png` |
-| 20 | 关键帧 | 38.125s | brand_outro | — | — | `20_key_38.125.png` |
+| 20 | 关键帧 | 38.083s | brand_outro | — | — | `20_key_38.083.png` |
