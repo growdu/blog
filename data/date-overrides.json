@@ -448,6 +448,7 @@
   "source-tracks/llm-dev/L1-dev-environment/dev-toolchain-map/index.md": "2026-12-03 00:00:00",
   "source-tracks/llm-dev/L1-dev-environment/gpu-stack-deployment/index.md": "2026-12-02 00:00:00",
   "source-tracks/llm-dev/L1-dev-environment/hardware-baseline/index.md": "2026-12-02 00:00:00",
+  "source-tracks/llm-dev/L1-dev-environment/hf-vllm-claude-pipeline/index.md": "2026-12-11 03:10:50",
   "source-tracks/llm-dev/L1-dev-environment/local-dev-setup/index.md": "2026-12-01 00:00:00",
   "source-tracks/llm-dev/L1-dev-environment/local-inference-and-self-hosting/index.md": "2026-12-01 00:00:00",
   "source-tracks/llm-dev/L1-dev-environment/nvcc-and-cuda-compilation/index.md": "2026-12-05 00:00:00",

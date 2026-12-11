@@ -82,6 +82,15 @@
       "order": 80,
       "role": "core",
       "status": "published"
+    },
+    {
+      "id": "L1-dev-environment-hf-vllm-claude-pipeline",
+      "title": "HF 下载模型、vLLM 启动服务、Claude 接入:一条链路的每个名词与参数",
+      "source": "docs/source-tracks/llm-dev/L1-dev-environment/hf-vllm-claude-pipeline/index.md",
+      "permalink": "/2026/12/11/source-tracks/llm-dev/L1-dev-environment/hf-vllm-claude-pipeline/",
+      "order": 90,
+      "role": "core",
+      "status": "published"
     }
   ]
 }
