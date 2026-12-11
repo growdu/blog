@@ -9,7 +9,8 @@
       "permalink": "/2026/12/08/source-tracks/linux-kernel/L13-network-datapath/learning-path/28-netfilter%E9%92%A9%E5%AD%90%E4%B8%8Econntrack/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "跟一个 IPv4 包走完 netfilter 的五个钩子：钩子表怎么排优先级、iptables 与 nftables 各自落在内核哪一行、conntrack 状态表怎么挂在钩子上、表满时丢的到底是哪个包。"
     },
     {
       "id": "L13-network-datapath-learning-path-29-TC-qdisc与流量整形",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/08/source-tracks/linux-kernel/L13-network-datapath/learning-path/29-TC-qdisc%E4%B8%8E%E6%B5%81%E9%87%8F%E6%95%B4%E5%BD%A2/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "从 __dev_queue_xmit 跟到 qdisc 的 enqueue/dequeue：pfifo_fast、fq_codel、htb 各自怎么排队，u32/flower/bpf 怎么分类，tbf 与 police 怎么限速，以及换 qdisc 为什么会改延迟。"
     }
   ]
 }

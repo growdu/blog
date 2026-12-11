@@ -9,7 +9,8 @@
       "permalink": "/2026/11/17/source-tracks/platform-meta/L3-build-pipeline/docs-to-public-pipeline/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "一次 push 之后，docs/ 里的 markdown 怎么变成 public/ 里的页面？内容编译、双轨部署、CI 门禁各干什么，以及这条线上真实踩过的五个坑。"
     },
     {
       "id": "L3-build-pipeline-source-citation-gate",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/07/source-tracks/platform-meta/L3-build-pipeline/source-citation-gate/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "「每一行代码引用都能当场核对」这个承诺怎么用机器守住？源码引用闸门查三件事、体检脚本查什么，以及四类静默跳过——它们才是引用失效的真正来源。"
     },
     {
       "id": "L3-build-pipeline-content-wiring-manual",
@@ -27,7 +29,8 @@
       "permalink": "/2026/12/08/source-tracks/platform-meta/L3-build-pipeline/content-wiring-manual/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "往已有阶段加一篇、赛道里加一个阶段、开一条新赛道——各自要接哪几根线、按什么顺序、哪些坑踩过一次就够：一份照着走的接线手册。"
     }
   ]
 }

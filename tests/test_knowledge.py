@@ -103,6 +103,10 @@ def _make_ok_tree(kb: Path, docs: Path) -> None:
             "learning_goal": "学完这一系列，你能跑通第一个 demo",
             "order": 0,
             "status": "active",
+            "stages": [
+                {"id": "L01.1", "order": 0, "title": "起步",
+                 "goal": "跑通第一个页面"},
+            ],
         }, ensure_ascii=False),
         encoding="utf-8")
     (kb / "content" / "documents" / "demo-L01.json").write_text(
@@ -113,7 +117,10 @@ def _make_ok_tree(kb: Path, docs: Path) -> None:
                 {"id": "hello", "title": "Hello",
                  "source": "docs/source-tracks/demo/L01/hello.md",
                  "permalink": "/2026/01/01/hello/",
-                 "order": 0, "role": "core", "status": "published"},
+                 "order": 0, "role": "core", "status": "published",
+                 "summary": "问候与开始",
+                 "stage_id": "L01.1",
+                 "spine": True},
             ],
         }, ensure_ascii=False),
         encoding="utf-8")
@@ -392,7 +399,12 @@ def test_the_pages_mode_generates_series_pages(tmp_path):
     text = page.read_text(encoding="utf-8")
     assert "# L01 · 入门" in text, "系列页缺标题"
     assert "学完这一系列" in text, "系列页缺学习目标"
-    assert "[Hello](/2026/01/01/hello/)" in text, "文档路线缺已发布文档"
+    assert "### 起步" in text, "子阶段分组没有渲染"
+    assert "学完能做什么：跑通第一个页面" in text, "子阶段目标没有渲染"
+    assert "★ [Hello](/2026/01/01/hello/) — 问候与开始" in text, (
+        "主线标记或摘要没有渲染")
+    assert "其它材料" not in text or "### 其它材料" in text, (
+        "分组渲染异常")
     assert "返回 Demo 合集" in text and "浏览全部系列" in text, (
         "系列页缺返回/总览入口")
 
@@ -423,6 +435,48 @@ def test_the_series_page_marks_roles_and_navigates(tmp_path):
     text = (out / "demo" / "L01" / "index.md").read_text(encoding="utf-8")
     assert "（选读）" in text, "选读文档没有标记"
     assert "主线" in text, "路线段没有主线标识"
+
+
+def test_a_series_without_substages_renders_a_flat_list(tmp_path):
+    """没有子阶段的系列不硬凑分组标题——平铺，不出现「其它材料」。"""
+    tool = _load_tool()
+    kb = tmp_path / "kb"
+    docs = tmp_path / "docs"
+    out = tmp_path / "learning"
+    _make_ok_tree(kb, docs)
+    spath = kb / "content" / "series" / "demo-L01.json"
+    series = json.loads(spath.read_text(encoding="utf-8"))
+    series.pop("stages")
+    spath.write_text(json.dumps(series, ensure_ascii=False), encoding="utf-8")
+    assert tool.cmd_pages(["--kb", str(kb), "--out", str(out)]) == 0
+    text = (out / "demo" / "L01" / "index.md").read_text(encoding="utf-8")
+    assert "其它材料" not in text, "没有子阶段的系列不该出现「其它材料」分组"
+    assert "- ★ [Hello](/2026/01/01/hello/)" in text, "文档没有平铺渲染"
+
+
+def test_the_validator_catches_an_unknown_stage_id(tmp_path):
+    """文档的 stage_id 必须能在自己系列的子阶段里解析（双向引用一致）。"""
+    kb = tmp_path / "kb"
+    docs = tmp_path / "docs"
+    _make_ok_tree(kb, docs)
+    reg_path = kb / "content" / "documents" / "demo-L01.json"
+    reg = json.loads(reg_path.read_text(encoding="utf-8"))
+    reg["items"][0]["stage_id"] = "L01.9"
+    reg_path.write_text(json.dumps(reg, ensure_ascii=False), encoding="utf-8")
+    assert _run_validate(kb, docs) == 1, "stage_id 指向不存在的子阶段竟然通过"
+
+
+def test_the_validator_catches_a_duplicate_substage_order(tmp_path):
+    """同一系列里子阶段 order 不能重复（渲染次序要有唯一依据）。"""
+    kb = tmp_path / "kb"
+    docs = tmp_path / "docs"
+    _make_ok_tree(kb, docs)
+    spath = kb / "content" / "series" / "demo-L01.json"
+    series = json.loads(spath.read_text(encoding="utf-8"))
+    series["stages"].append({"id": "L01.2", "order": 0, "title": "再来一段",
+                              "goal": ""})
+    spath.write_text(json.dumps(series, ensure_ascii=False), encoding="utf-8")
+    assert _run_validate(kb, docs) == 1, "子阶段 order 重复竟然通过"
 
 
 def test_the_article_page_has_series_prev_next():

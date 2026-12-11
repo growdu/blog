@@ -5,5 +5,19 @@
   "summary": "能说清一次提交落盘了什么、崩了以后靠什么爬起来。",
   "learning_goal": "能说清一次提交落盘了什么、崩了以后靠什么爬起来。",
   "order": 80,
-  "status": "active"
+  "status": "active",
+  "stages": [
+    {
+      "id": "L09.1",
+      "order": 0,
+      "title": "WAL 写入与记录",
+      "goal": "能说清一条 WAL 记录长什么样、怎么写进 WAL buffer，又怎么被刷到磁盘。"
+    },
+    {
+      "id": "L09.2",
+      "order": 10,
+      "title": "崩溃恢复与时间线",
+      "goal": "能说清崩溃后 redo 从哪个检查点开始，以及时间线切换在恢复里扮演什么角色。"
+    }
+  ]
 }

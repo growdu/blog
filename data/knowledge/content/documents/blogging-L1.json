@@ -9,7 +9,8 @@
       "permalink": "/2026/07/28/source-tracks/blogging/L1-setup/%E5%8D%9A%E5%AE%A2%E6%90%AD%E5%BB%BA%E6%8C%87%E5%8D%97/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "日常维护手册。仓库的总体布局、一次 push 之后的构建链路、各模块职责，详见 架构.md。本文只讲怎么动。"
     },
     {
       "id": "L1-setup-部署到服务器",
@@ -18,7 +19,8 @@
       "permalink": "/2026/08/06/source-tracks/blogging/L1-setup/%E9%83%A8%E7%BD%B2%E5%88%B0%E6%9C%8D%E5%8A%A1%E5%99%A8/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "把博客从 GitHub Pages 迁移到个人服务器 growdu.cn，CI 自动构建并通过 rsync over SSH 部署。总体布局、构建链路见 架构.md，日常维护见 博客搭建指南.md。本文只讲部署。"
     },
     {
       "id": "L1-setup-阿里云ECS选购指南",
@@ -27,7 +29,8 @@
       "permalink": "/2026/09/02/source-tracks/blogging/L1-setup/%E9%98%BF%E9%87%8C%E4%BA%91ECS%E9%80%89%E8%B4%AD%E6%8C%87%E5%8D%97/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "云服务器（Elastic Compute Service，简称 ECS）是云厂商卖给你的虚拟服务器。和传统物理机相比，它的好处是："
     },
     {
       "id": "L1-setup-重构方案",
@@ -36,7 +39,8 @@
       "permalink": "/2026/11/15/source-tracks/blogging/L1-setup/%E9%87%8D%E6%9E%84%E6%96%B9%E6%A1%88/",
       "order": 30,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "站点要同时服务两类消费："
     }
   ]
 }

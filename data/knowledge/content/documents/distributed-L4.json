@@ -9,7 +9,8 @@
       "permalink": "/2022/06/13/source-tracks/distributed/L4-field-notes/repmgr%E7%BD%91%E7%BB%9C%E5%89%B2%E8%A3%82%E9%97%AE%E9%A2%98/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "repmgr 在网络割裂场景下的问题：分布式存储里，主备之间失联时该由谁说了算。"
     },
     {
       "id": "L4-field-notes-corosync-cmap使用指南",
@@ -18,7 +19,8 @@
       "permalink": "/2022/10/25/source-tracks/distributed/L4-field-notes/corosync-cmap%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "cmap是corosync的内存key/value存储。cmap提供了如下功能："
     },
     {
       "id": "L4-field-notes-corosync-qdevice使用",
@@ -27,7 +29,8 @@
       "permalink": "/2022/10/25/source-tracks/distributed/L4-field-notes/corosync-qdevice%E4%BD%BF%E7%94%A8/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "qdevice要用途是让群集能够承受大于标准仲裁规则所允许的节点故障数量。在分布式一致性协议中，基于多数派quorum的协议解决脑裂等问题，因而当集群存活节点挂死超过一半时，集群将无法对外提供服务。qdevice提供仲裁机制，使集群在多数节点挂掉后仍然能提供服务。典型的如双节点集群发生网络分区后，…"
     },
     {
       "id": "L4-field-notes-corosync-qnetd投票机制",
@@ -36,7 +39,8 @@
       "permalink": "/2022/10/25/source-tracks/distributed/L4-field-notes/corosync-qnetd%E6%8A%95%E7%A5%A8%E6%9C%BA%E5%88%B6/",
       "order": 30,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "corosync-qnetd是corosync的第三方仲裁机制，当corosync出现网络分区时，集群内部无法选择出quorate一方时，就会借助corosync-qnetd来进行辅助投票。"
     },
     {
       "id": "L4-field-notes-corosync使用",
@@ -45,7 +49,8 @@
       "permalink": "/2022/10/25/source-tracks/distributed/L4-field-notes/corosync%E4%BD%BF%E7%94%A8/",
       "order": 40,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "corosync编译依赖libqb和kronosnet。"
     },
     {
       "id": "L4-field-notes-corosync编程指南",
@@ -54,7 +59,8 @@
       "permalink": "/2022/10/25/source-tracks/distributed/L4-field-notes/corosync%E7%BC%96%E7%A8%8B%E6%8C%87%E5%8D%97/",
       "order": 50,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "corosync编译依赖libqb和kronosnet。基于ubuntu20.04编译。"
     },
     {
       "id": "L4-field-notes-corosync qnet挂死场景分析解决",
@@ -63,7 +69,8 @@
       "permalink": "/2023/05/17/source-tracks/distributed/L4-field-notes/corosync%20qnet%E6%8C%82%E6%AD%BB%E5%9C%BA%E6%99%AF%E5%88%86%E6%9E%90%E8%A7%A3%E5%86%B3/",
       "order": 60,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "qnet挂死场景的矛盾点："
     },
     {
       "id": "L4-field-notes-一台主机运行多个corosync代码分析",
@@ -72,7 +79,8 @@
       "permalink": "/2023/05/17/source-tracks/distributed/L4-field-notes/%E4%B8%80%E5%8F%B0%E4%B8%BB%E6%9C%BA%E8%BF%90%E8%A1%8C%E5%A4%9A%E4%B8%AAcorosync%E4%BB%A3%E7%A0%81%E5%88%86%E6%9E%90/",
       "order": 70,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "corosync当前设计为一台机器只能运行一个corosyc实例，无法部署多个，是由如下两个部分决定的："
     },
     {
       "id": "L4-field-notes-sanlock实现共享corosync共享存储仲裁",
@@ -81,7 +89,8 @@
       "permalink": "/2023/08/12/source-tracks/distributed/L4-field-notes/sanlock%E5%AE%9E%E7%8E%B0%E5%85%B1%E4%BA%ABcorosync%E5%85%B1%E4%BA%AB%E5%AD%98%E5%82%A8%E4%BB%B2%E8%A3%81/",
       "order": 80,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "为了使corosync集群支持少数派运行模式，需要引入第三方仲裁，同时为了节约机器资源，使用共享存储作为第三方仲裁。需要一种基于共享存储的算法机制来保证在corosync集群出现网络分区或者故障时，仲裁能给其中一个分区投票，使corosync集群继续供服务，并保证数据一致性。"
     },
     {
       "id": "L4-field-notes-多地多中心方案调研",
@@ -90,7 +99,8 @@
       "permalink": "/2025/04/16/source-tracks/distributed/L4-field-notes/%E5%A4%9A%E5%9C%B0%E5%A4%9A%E4%B8%AD%E5%BF%83%E6%96%B9%E6%A1%88%E8%B0%83%E7%A0%94/",
       "order": 90,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "商业银行数据中心监管指引明确规定了商业银行数据中心的要求。"
     },
     {
       "id": "L4-field-notes-corosync-down网卡仍处于多数派",
@@ -99,7 +109,8 @@
       "permalink": "/2026/07/27/source-tracks/distributed/L4-field-notes/corosync-down%E7%BD%91%E5%8D%A1%E4%BB%8D%E5%A4%84%E4%BA%8E%E5%A4%9A%E6%95%B0%E6%B4%BE/",
       "order": 100,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "网卡 down 掉以后，corosync 已经和另外两个节点失去联系，却仍然报告自己是 quorate。 于是 fence 不动作，主库不停，跨中心的 observer 又把主库切到了灾备中心； 等网络恢复，两个中心各有一个主库。"
     }
   ]
 }

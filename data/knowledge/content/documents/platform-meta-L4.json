@@ -9,7 +9,8 @@
       "permalink": "/2026/11/17/source-tracks/platform-meta/L4-info-architecture/category-restructure-and-learning-path/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "主题轴与教学轴为什么不能合并：分类树整套退休之后还剩下什么，两根轴各自回答什么问题，以及物理顺序不等于学习顺序这条分界的代价。"
     },
     {
       "id": "L4-info-architecture-docs-tree-to-learning-path-mirror",
@@ -18,7 +19,8 @@
       "permalink": "/2026/11/26/source-tracks/platform-meta/L4-info-architecture/docs-tree-to-learning-path-mirror/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "物理目录怎么从学科切法搬成规则表的镜像：规则表里 218 条 path_exact 从哪来，四样跟着一起动的东西，以及靠什么验证它没漂回去。"
     },
     {
       "id": "L4-info-architecture-journey-path-growth-order",
@@ -27,7 +29,8 @@
       "permalink": "/2026/11/27/source-tracks/platform-meta/L4-info-architecture/journey-path-growth-order/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "705 篇文章怎么排成一条从头走到尾的线：五期主线加一段选修，按走过的顺序排，不新增任何分类。分期是人写的，但它成不成立是算出来的 —— 期乘以年的矩阵就是证据。"
     },
     {
       "id": "L4-info-architecture-history-tracks-and-display-stages",
@@ -36,7 +39,8 @@
       "permalink": "/2026/12/07/source-tracks/platform-meta/L4-info-architecture/history-tracks-and-display-stages/",
       "order": 30,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "三个只改「怎么展示」、不改「属于哪」的开关：历史赛道分层、display_stages 收起、spine 主线链。以及为什么它们必须分开于 match 这一个键。"
     },
     {
       "id": "L4-info-architecture-terminology-guard",
@@ -45,7 +49,8 @@
       "permalink": "/2026/12/07/source-tracks/platform-meta/L4-info-architecture/terminology-guard/",
       "order": 40,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "一个框架词退役了，怎么让它别再回来？语义分流成两个更具体的词之后，语料、规范正本、检测器三处为什么必须一起改，以及守卫自己怎么证明它会报警。"
     }
   ]
 }

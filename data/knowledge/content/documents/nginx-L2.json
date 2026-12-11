@@ -9,7 +9,8 @@
       "permalink": "/2026/12/04/source-tracks/nginx/L2-event-model/learning-path/03-epoll%E4%B8%8E%E4%BA%8B%E4%BB%B6%E5%BE%AA%E7%8E%AF/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "nginx 的心脏长什么样：worker 的事件循环如何醒来、定时器怎么和 IO 事件共存、epoll 是水平触发还是边缘触发，以及 ngx_event_t 上每个标志位的真实含义。行号基于 1.31.11 实测。"
     },
     {
       "id": "L2-event-model-learning-path-04-连接管理",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/04/source-tracks/nginx/L2-event-model/learning-path/04-%E8%BF%9E%E6%8E%A5%E7%AE%A1%E7%90%86/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "一条连接在 nginx 里的完整一生：accept 怎么把 fd 变成连接对象、槽位从哪来、connect 失败后如何换后端、关闭时按什么顺序拆卸，以及 lingering close 到底在等什么。行号基于 1.31.11 实测。"
     }
   ]
 }

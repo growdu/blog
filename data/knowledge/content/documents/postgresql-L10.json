@@ -9,7 +9,9 @@
       "permalink": "/2026/08/18/source-tracks/postgresql/L10-executor/learning-path/03-query-pipeline/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "src/backend/tcop/postgres.c:exec_simple_query(const char *query_string) 是简单查询协议（Q 消息）的入口。流程：",
+      "spine": true
     },
     {
       "id": "L10-executor-postgresql-parallel-worker",
@@ -18,7 +20,8 @@
       "permalink": "/2026/09/04/source-tracks/postgresql/L10-executor/postgresql-parallel-worker/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "提到 PostgreSQL 并行，第一反应往往是\\\"加 max_parallel_workers_per_gather 就完事了\\\"。但实际生产里我们会遇到一堆反直觉的问题："
     },
     {
       "id": "L10-executor-postgresql-rangevar-and-data-structures",
@@ -27,7 +30,8 @@
       "permalink": "/2026/10/13/source-tracks/postgresql/L10-executor/postgresql-rangevar-and-data-structures/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PG 内核的代码风格和\\\"面向对象/面向接口\\\"的现代语言不一样——它用 C 写，几乎没有继承、没有接口，每个子系统就是一组紧密耦合的结构体 + 一组函数。所有模块的边界都靠结构体字段来划。"
     },
     {
       "id": "L10-executor-postgresql-stream-execution-logic",
@@ -36,7 +40,8 @@
       "permalink": "/2026/10/27/source-tracks/postgresql/L10-executor/postgresql-stream-execution-logic/",
       "order": 30,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "普通（非流式）逻辑复制的复制单位是事务："
     }
   ]
 }

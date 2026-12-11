@@ -9,7 +9,8 @@
       "permalink": "/2026/12/04/source-tracks/nginx/L1-getting-started/learning-path/01-%E7%BC%96%E8%AF%91%E4%B8%8E%E4%BB%A3%E7%A0%81%E5%9C%B0%E5%9B%BE/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "读 nginx 源码之前先把实验台搭起来：这棵 268 个 .c 的树怎么用 ./configure 编译、objs/ 里生成了什么、src/ 六个目录各管什么，以及三条能立刻上手的读码入口。命令与行号基于 1.31.11 实测。"
     },
     {
       "id": "L1-getting-started-learning-path-02-master与worker进程模型",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/04/source-tracks/nginx/L1-getting-started/learning-path/02-master%E4%B8%8Eworker%E8%BF%9B%E7%A8%8B%E6%A8%A1%E5%9E%8B/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "nginx 的 master 与 worker 各干什么？为什么 worker 数通常等于 CPU 核数？reload 时旧 worker 怎么优雅退场、服务为什么不断？worker 崩了谁来兜底？行号基于 1.31.11 实测。"
     }
   ]
 }

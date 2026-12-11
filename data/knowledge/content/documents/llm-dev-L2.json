@@ -9,7 +9,8 @@
       "permalink": "/2026/12/01/source-tracks/llm-dev/L2-model-runtime/llm-request-lifecycle/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "一次 API 调用不是「问一句、答一句」：它是分词、前向、采样、流式回传、计费五段流水线。本文把这五段拆开讲，顺带说清 token 怎么算、上下文窗口为什么是预算、解码参数在哪儿失效，以及模型做不到的三件事。"
     },
     {
       "id": "L2-model-runtime-model-selection-and-fine-tuning",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/01/source-tracks/llm-dev/L2-model-runtime/model-selection-and-fine-tuning/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "什么时候该换模型、什么时候该自己训一个模型？本文把选型维度、提示→检索→微调的决策阶梯、LoRA 与 QLoRA 的实际代价、数据准备的坑和灾难性遗忘讲清楚，并给出一条能落地的判断路径。"
     },
     {
       "id": "L2-model-runtime-local-inference-stack",
@@ -27,7 +29,8 @@
       "permalink": "/2026/12/05/source-tracks/llm-dev/L2-model-runtime/local-inference-stack/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "vLLM、PyTorch、Ollama 三个名字常被混着讲，其实分属三层。本文讲清各自的定位与边界、各自提供的功能、怎么装怎么用，以及模型格式不通用、OpenAI 兼容不等于能力等价、CUDA 变体容易错位这三个真问题。"
     }
   ]
 }

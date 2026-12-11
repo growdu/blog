@@ -9,7 +9,8 @@
       "permalink": "/2025/05/17/source-tracks/ai-tools/L2-toolbox/01-ai%E5%B8%B8%E7%94%A8%E5%B7%A5%E5%85%B7%E5%92%8C%E5%BC%80%E5%8F%91%E6%A1%86%E6%9E%B6/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "MCP的目标，就是让AI像访问网页一样，轻松访问各种数据和功能。"
     },
     {
       "id": "L2-toolbox-20_外网与AI工具使用指南",
@@ -18,7 +19,8 @@
       "permalink": "/2026/10/25/source-tracks/ai-tools/L2-toolbox/20_%E5%A4%96%E7%BD%91%E4%B8%8EAI%E5%B7%A5%E5%85%B7%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "在展开之前,先把七个工具的定位摆清楚,免得你装了一堆结果不知道该用哪个。"
     },
     {
       "id": "L2-toolbox-22_普通人谷歌与AI使用培训教程",
@@ -27,7 +29,8 @@
       "permalink": "/2026/10/25/source-tracks/ai-tools/L2-toolbox/22_%E6%99%AE%E9%80%9A%E4%BA%BA%E8%B0%B7%E6%AD%8C%E4%B8%8EAI%E4%BD%BF%E7%94%A8%E5%9F%B9%E8%AE%AD%E6%95%99%E7%A8%8B/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "这一讲的目的不是让大家懂技术,而是让学员理解\\\"为什么\\\",后面学 Clash 时才不会觉得是在做一件 mysteriously 的事。"
     },
     {
       "id": "L2-toolbox-claude安装教程",
@@ -36,7 +39,8 @@
       "permalink": "/2026/03/11/source-tracks/ai-tools/L2-toolbox/claude%E5%AE%89%E8%A3%85%E6%95%99%E7%A8%8B/",
       "order": 30,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "当前openclaw（龙虾）比较火，但是配置比较复杂，可以先安装claude进行体验。"
     },
     {
       "id": "L2-toolbox-claude配置",
@@ -45,7 +49,8 @@
       "permalink": "/2026/07/09/source-tracks/ai-tools/L2-toolbox/claude%E9%85%8D%E7%BD%AE/",
       "order": 40,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "Claude Code 的插件配置：怎么用 marketplace 添加插件源、怎么安装 superpowers，以及常用的插件命令。"
     }
   ]
 }

@@ -9,7 +9,8 @@
       "permalink": "/2026/12/06/source-tracks/linux-kernel/L6-file-io/learning-path/06-VFS-%E4%B8%80%E6%AC%A1open%E7%9A%84%E5%AE%8C%E6%95%B4%E9%93%BE%E8%B7%AF%E4%B8%8Einode-dentry/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "一次 openat 从系统调用入口到 struct file 落地，要穿过哪些函数与结构体？本文按 v7.4 源码树拆开 VFS 的六个核心结构体、路径解析的快慢两段、dentry 缓存、super_block 与挂载、fd 表、权限与打开标志，行号可逐条核对。"
     },
     {
       "id": "L6-file-io-learning-path-07-页缓存与回写-写完了不等于落盘",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/06/source-tracks/linux-kernel/L6-file-io/learning-path/07-%E9%A1%B5%E7%BC%93%E5%AD%98%E4%B8%8E%E5%9B%9E%E5%86%99-%E5%86%99%E5%AE%8C%E4%BA%86%E4%B8%8D%E7%AD%89%E4%BA%8E%E8%90%BD%E7%9B%98/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "一次 write 之后数据到底在哪：页缓存的数据结构、读写路径、脏页回写框架与阈值参数，以及 fsync 一族接口的差别。"
     },
     {
       "id": "L6-file-io-learning-path-08-块层与IO调度-bio-request-blk-mq",
@@ -27,7 +29,8 @@
       "permalink": "/2026/12/06/source-tracks/linux-kernel/L6-file-io/learning-path/08-%E5%9D%97%E5%B1%82%E4%B8%8EIO%E8%B0%83%E5%BA%A6-bio-request-blk-mq/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "块层把 bio 翻译成 request，blk-mq 用软队列和硬件队列派发请求，elevator 决定下发顺序，NVMe 用 SQE/CQE 和门铃跑完全程。行号基于 v7.4 树。"
     },
     {
       "id": "L6-file-io-learning-path-09-网络协议栈-一次sendto的完整链路",
@@ -36,7 +39,8 @@
       "permalink": "/2026/12/06/source-tracks/linux-kernel/L6-file-io/learning-path/09-%E7%BD%91%E7%BB%9C%E5%8D%8F%E8%AE%AE%E6%A0%88-%E4%B8%80%E6%AC%A1sendto%E7%9A%84%E5%AE%8C%E6%95%B4%E9%93%BE%E8%B7%AF/",
       "order": 30,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "一次 sendto 从系统调用走到网卡：socket 层、sk_buff、TCP/UDP 发送、netfilter 钩子、qdisc 与驱动逐层拆开，每处给出 v7.4.0-rc3 树里的真实行号。"
     }
   ]
 }

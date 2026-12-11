@@ -9,7 +9,8 @@
       "permalink": "/2026/12/08/source-tracks/linux-kernel/L12-virtualization/learning-path/25-KVM-%E4%B8%80%E6%9D%A1%E6%8C%87%E4%BB%A4%E6%80%8E%E4%B9%88%E5%8F%98%E6%88%90VM-exit/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "KVM 怎么把 guest 里的一条指令变成一次 VM exit：三个 ioctl 各自建了什么、vCPU 为什么就是一个线程、vcpu_enter_guest 进 guest 前后各做了什么、VMX 退出原因码怎么分派、MMIO 为什么必须退回 QEMU，以及为什么绝大多数指令根本不退出。"
     },
     {
       "id": "L12-virtualization-learning-path-26-EPT与内存虚拟化",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/08/source-tracks/linux-kernel/L12-virtualization/learning-path/26-EPT%E4%B8%8E%E5%86%85%E5%AD%98%E8%99%9A%E6%8B%9F%E5%8C%96/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "guest 物理地址怎么落到 host 物理页：EPT violation 的处理链、tdp_mmu 与 shadow page table 的分工、MMU notifier 怎么和内存回收联动，以及气球与 free page reporting 怎么把空闲内存还给 host。"
     },
     {
       "id": "L12-virtualization-learning-path-27-virtio与vCPU-设备与调度",
@@ -27,7 +29,8 @@
       "permalink": "/2026/12/08/source-tracks/linux-kernel/L12-virtualization/learning-path/27-virtio%E4%B8%8EvCPU-%E8%AE%BE%E5%A4%87%E4%B8%8E%E8%B0%83%E5%BA%A6/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "virtio 设备怎么被 guest 看到、vring 三个环的结构、kick 与 notify 怎么落到 ioeventfd 和 irqfd、vhost 为什么更快，以及 vCPU 线程怎么被调度：halt-polling、PAUSE-loop exiting 与定向让出。"
     }
   ]
 }

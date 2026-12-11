@@ -9,7 +9,8 @@
       "permalink": "/2026/12/01/source-tracks/llm-dev/L7-app-development/backend-integration/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "把模型接进后端，第一步不是调 SDK，是先决定几件事：密钥放哪、多轮上下文放哪、输出要不要结构化、流式要不要。本文按这个顺序走一遍，给出后端封装的最小形态、两个 API 在结构化输出与会话状态上的具体差异、以及一份可直接抄的接口设计清单。"
     },
     {
       "id": "L7-app-development-production-hardening",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/01/source-tracks/llm-dev/L7-app-development/production-hardening/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "能跑不等于能上线。这一篇讲生产化的四件事：流式在真实部署里会遇到的缓冲、断连、重连问题；会话存储怎么选、怎么防越权；多租户怎么隔离与限额；以及流式失败时怎么降级兜底。"
     },
     {
       "id": "L7-app-development-prompt-injection-defense",
@@ -27,7 +29,8 @@
       "permalink": "/2026/12/01/source-tracks/llm-dev/L7-app-development/prompt-injection-defense/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "提示注入没法彻底防。这一篇讲官方给的两类威胁模型、OWASP 2026 版的风险编号变化、六层纵深防御（输入隔离、来源标记、工具输出预筛、最小权限、输出处理、持续监测），以及为什么 moderation 不是注入检测器。"
     }
   ]
 }

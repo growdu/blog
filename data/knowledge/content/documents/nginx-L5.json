@@ -9,7 +9,8 @@
       "permalink": "/2026/12/04/source-tracks/nginx/L5-http-protocol/learning-path/09-%E8%AF%B7%E6%B1%82%E8%A7%A3%E6%9E%90/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "一个 HTTP/1.1 请求在 nginx 里怎么从裸字节变成 ngx_http_request_t：请求行的字节状态机、请求头的哈希分派、缓冲区满了怎么办、chunked 请求体怎么解、keepalive 又是怎么判断的。"
     },
     {
       "id": "L5-http-protocol-learning-path-10-HTTP2与HTTP3",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/04/source-tracks/nginx/L5-http-protocol/learning-path/10-HTTP2%E4%B8%8EHTTP3/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "HTTP/2 的帧与 stream 在 nginx 里怎么落地，HTTP/3 的 QUIC 怎么被接住，以及两者的状态机分别挪到了哪里——为什么 worker_connections 在 HTTP/2 下要重新算。"
     }
   ]
 }

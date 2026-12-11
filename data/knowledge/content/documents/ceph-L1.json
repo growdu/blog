@@ -9,7 +9,8 @@
       "permalink": "/2026/11/26/source-tracks/ceph/L1-getting-started/learning-path/02-%E7%8E%AF%E5%A2%83%E7%BC%96%E8%AF%91%E4%B8%8E%E4%BB%A3%E7%A0%81%E5%9C%B0%E5%9B%BE/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "读 Ceph 源码之前先把实验台搭起来：这棵 30 万行的 C++ 树怎么编译、怎么用 vstart 起一个本地集群、代码地图怎么摆、以及在 179 种消息类、上百个子目录里怎么用 ripgrep 和 ctags 定位一个函数。本文的所有命令与行号都基于 Ceph main 分支实测。"
     },
     {
       "id": "L1-getting-started-ceph源码学习之路",
@@ -18,7 +19,8 @@
       "permalink": "/2026/11/25/source-tracks/ceph/L1-getting-started/ceph%E6%BA%90%E7%A0%81%E5%AD%A6%E4%B9%A0%E4%B9%8B%E8%B7%AF/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "Ceph 是分布式存储里少见的一个全样本：三种存储形态跑在同一套 RADOS 上，无中心的元数据管理、一套 CRUSH 放置算法、一套自己实现的网络栈，全摊在同一棵代码树里。这篇是这条源码线的总入口：一张全景图、一份代码地图、一条 16 章的路线，以及该怎么在 30 万行 C++ 里读出一条链路。"
     }
   ]
 }

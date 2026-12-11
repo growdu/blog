@@ -9,7 +9,8 @@
       "permalink": "/2026/12/04/source-tracks/pgvector/L3-hnsw/graph-structure-and-insert/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "HNSW 索引在 pgvector 里怎么长成一张图？本文拆开元素元组与邻接元组的磁盘布局、层级怎么随机分配（对数分布）、邻居怎么挑（论文的 Algorithm 4 与 closer 缓存）、插入时怎么用页锁挡住并发、以及元素元组与邻接元组分两个页存放的原因。"
     },
     {
       "id": "L3-hnsw-search-and-maintenance",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/04/source-tracks/pgvector/L3-hnsw/search-and-maintenance/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "HNSW 怎么把一次 ORDER BY 查询变成近似最近邻？本文拆开论文 Algorithm 5 的搜索流程、ef_search 怎么决定候选队列大小、迭代扫描（strict / relaxed）怎么在过滤掉太多行后继续凑数、以及 vacuum 的五遍修复流程怎么把图里的死点与断边修好。"
     }
   ]
 }

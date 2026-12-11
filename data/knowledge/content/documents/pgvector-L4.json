@@ -9,7 +9,8 @@
       "permalink": "/2026/12/04/source-tracks/pgvector/L4-ivfflat/kmeans-and-list-layout/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "IVFFlat 索引在 pgvector 里是怎么建出来的？本文拆开倒排文件的磁盘形状（元页 / 列表页 / 条目页链）、构建的三个阶段、ANALYZE 同款采样、k-means++ 初始化、Elkan 三角不等式加速，以及 k-means 用的距离函数与查询用的不是同一个。"
     },
     {
       "id": "L4-ivfflat-scan-and-maintenance",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/04/source-tracks/pgvector/L4-ivfflat/scan-and-maintenance/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "IVFFlat 索引在 pgvector 里怎么被扫、怎么被写、怎么被 vacuum 收拾？本文拆开 probes 与 max_probes 的区别、配对堆怎么挑出最近的质心、read stream 怎么顺序读、二叉堆装不下时怎么切 tuplesort、迭代扫描为什么宽松有序。"
     }
   ]
 }

@@ -9,7 +9,9 @@
       "permalink": "/2025/08/03/source-tracks/postgresql/L20-ecosystem/polardb%E7%AB%9E%E4%BA%89%E5%8A%9B%E5%88%86%E6%9E%90/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PolarDB-PG 与原生 PostgreSQL 的逐条机制对比：共享存储与本地存储在主备切换、vacuum、DDL 锁上的真实差别，一写多读的 LSN 屏障，以及 PG 18 的内核跟进速度与扩展生态。带可核验的源码锚点与选型边界，不给营销结论。",
+      "stage_id": "L20.1"
     },
     {
       "id": "L20-ecosystem-postgresql-for-everything",
@@ -18,7 +20,9 @@
       "permalink": "/2026/08/21/source-tracks/postgresql/L20-ecosystem/postgresql-for-everything/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "\\\"宇宙的终极答案不是 42，而是 PostgreSQL。\\\"",
+      "stage_id": "L20.1"
     },
     {
       "id": "L20-ecosystem-pg-dont-do-this",
@@ -27,7 +31,9 @@
       "permalink": "/2026/08/21/source-tracks/postgresql/L20-ecosystem/pg-dont-do-this/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "这是一份常见错误的清单——按主题分章，每条都说清楚\\\"为什么不要\\\"和\\\"什么时候才可以用\\\"。",
+      "stage_id": "L20.1"
     },
     {
       "id": "L20-ecosystem-database-selection-dimensions",
@@ -36,7 +42,9 @@
       "permalink": "/2026/09/02/source-tracks/postgresql/L20-ecosystem/database-selection-dimensions/",
       "order": 30,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "上一篇我们列了 PG 给你的 5 + 7 + 8 张清单——能存能取、能查能改、能事务能复制能扩展。但这其实是所有数据库都能给到你的\\\"地板能力\\\"。MySQL 能、Oracle 能、SQL Server 能、MongoDB 能（某种程度）、甚至 SQLite 都能。",
+      "stage_id": "L20.1"
     },
     {
       "id": "L20-ecosystem-database-specialization-taxonomy",
@@ -45,7 +53,9 @@
       "permalink": "/2026/09/02/source-tracks/postgresql/L20-ecosystem/database-specialization-taxonomy/",
       "order": 40,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "上一篇我们说：所有数据库都能给\\\"基础能力\\\"——CRUD、事务、索引、复制。那为什么我们还需要时序数据库、图数据库、文档数据库、向量数据库这一大堆\\\"专用数据库\\\"？",
+      "stage_id": "L20.1"
     },
     {
       "id": "L20-ecosystem-postgresql-history",
@@ -54,7 +64,9 @@
       "permalink": "/2026/09/29/source-tracks/postgresql/L20-ecosystem/postgresql-history/",
       "order": 50,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "很多人对 PostgreSQL 的印象是\\\"那个比 MySQL 更严肃的 SQL 数据库\\\"。但如果你只看版本号，会以为它就是从 1996 年某个 1.0 起步的普通开源项目。事实上，PostgreSQL 是从 1970s 数据库研究浪潮中走出来的一条\\\"主线程\\\"，跟 System R、Ingr…",
+      "stage_id": "L20.2"
     },
     {
       "id": "L20-ecosystem-postgresql-community-gems",
@@ -63,7 +75,9 @@
       "permalink": "/2026/10/16/source-tracks/postgresql/L20-ecosystem/postgresql-community-gems/",
       "order": 60,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PostgreSQL 社区经过 30+ 年沉淀 留下来的精华资源:每一个都经历过时间检验、每一个都在新人邮件列表里被一而再、再而三地引用。我按照\\\"内核开发者视角\\\"把它们分类好,每条资源给出:",
+      "stage_id": "L20.2"
     },
     {
       "id": "L20-ecosystem-postgresql-vs-oracle-sqlserver-ddl",
@@ -72,7 +86,9 @@
       "permalink": "/2026/12/10/source-tracks/postgresql/L20-ecosystem/postgresql-vs-oracle-sqlserver-ddl/",
       "order": 70,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "三库 DDL 语法差异全景:标识符大小写折叠方向、引号符号矩阵、$ # @ 的特殊含义、schema 的三种世界观,以及 CREATE/ALTER/INDEX/视图/序列/TRUNCATE 的逐语句差异表。",
+      "stage_id": "L20.1"
     },
     {
       "id": "L20-ecosystem-heterogeneous-db-sync-approaches-and-tools",
@@ -81,7 +97,9 @@
       "permalink": "/2026/12/11/source-tracks/postgresql/L20-ecosystem/heterogeneous-db-sync-approaches-and-tools/",
       "order": 80,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "异构数据库数据同步全景:全量/触发器/时间戳/日志解析四种方式的原理与取舍,GoldenGate、SQL Server 复制与 CDC、Debezium、Flink CDC、DataX、SymmetricDS 的工作机制,全量+增量的衔接点(SCN/LSN)与选型矩阵。",
+      "stage_id": "L20.1"
     }
   ]
 }

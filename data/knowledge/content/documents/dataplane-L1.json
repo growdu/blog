@@ -9,7 +9,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L1-environment/day1/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "VFIO是一个可以安全的把设备I/O、中断、DMA等暴露到用户空间（userspace），从而可以在用户空间完成设备驱动的框架。用户空间直接设备访问，虚拟机设备分配可以获得更高的IO性能。"
     },
     {
       "id": "L1-environment-dpdk之kni使用",
@@ -18,7 +19,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L1-environment/dpdk%E4%B9%8Bkni%E4%BD%BF%E7%94%A8/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "和igb uio模块一样，kni模块分成内核以及用户态代码，内核模块在编译出来之后为rte_kni.ko，首先插入内核，dpdk提供了一个用户态的例子。首先看下kni内核模块代码,在kni_misc.c中，ko代码入口为"
     },
     {
       "id": "L1-environment-dpdk常用接口指北",
@@ -27,7 +29,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L1-environment/dpdk%E5%B8%B8%E7%94%A8%E6%8E%A5%E5%8F%A3%E6%8C%87%E5%8C%97/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "基于dpdk18.11版本，其他版本注意区别。"
     },
     {
       "id": "L1-environment-dpdk相关",
@@ -36,7 +39,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L1-environment/dpdk%E7%9B%B8%E5%85%B3/",
       "order": 30,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "DPDK全称为Date planedevelopment kit，是一个用来进行包数据处理加速的软件库"
     },
     {
       "id": "L1-environment-l3fwd",
@@ -45,7 +49,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L1-environment/l3fwd/",
       "order": 40,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "核心网（x86机器）使用pktgen发包到nxpls2160（arm机器），nxp通过dpdk l3fwd进行转发。"
     },
     {
       "id": "L1-environment-linux大页内存",
@@ -54,7 +59,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L1-environment/linux%E5%A4%A7%E9%A1%B5%E5%86%85%E5%AD%98/",
       "order": 50,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "HugePages是通过使用大页内存来取代传统的4kb内存页面，使得管理虚拟地址数变少，加快了从虚拟地址到物理地址的映射以及通过摒弃内存页面的换入换出以提高内存的整体性能。"
     },
     {
       "id": "L1-environment-lx2160使用dpdk",
@@ -63,7 +69,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L1-environment/lx2160%E4%BD%BF%E7%94%A8dpdk/",
       "order": 60,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "底层驱动同事负责在操作系统启动的时候同时启动网卡，其中dpni.3为对外的10G网卡，是我们需要使用的网卡。"
     },
     {
       "id": "L1-environment-nxp测试报告",
@@ -72,7 +79,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L1-environment/nxp%E6%B5%8B%E8%AF%95%E6%8A%A5%E5%91%8A/",
       "order": 70,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "测试验证fastup在nxp2160 10G网口上的收发包能力。"
     },
     {
       "id": "L1-environment-nxp运行vpp",
@@ -81,7 +89,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L1-environment/nxp%E8%BF%90%E8%A1%8Cvpp/",
       "order": 80,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "运行成功，但存在如下报错："
     },
     {
       "id": "L1-environment-pktgen",
@@ -90,7 +99,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L1-environment/pktgen/",
       "order": 90,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "DPDK 的 pktgen 怎么用：拉源码、按 x86 与 arm64-dpaa2 两套环境编译，以及把脚本和二进制部署到目标板子。"
     },
     {
       "id": "L1-environment-pktgen编译使用",
@@ -99,7 +109,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L1-environment/pktgen%E7%BC%96%E8%AF%91%E4%BD%BF%E7%94%A8/",
       "order": 100,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "pktgen 的编译步骤：x86 与 arm 两条交叉编译链路的环境变量与 make config 用法。"
     },
     {
       "id": "L1-environment-ptpclient",
@@ -108,7 +119,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L1-environment/ptpclient/",
       "order": 110,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "ptpclient 的功能边界：目前实现了哪些 PTP 能力，以及基站设备侧和完整功能各自要求什么。"
     },
     {
       "id": "L1-environment-vpp使用说明文档",
@@ -117,7 +129,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L1-environment/vpp%E4%BD%BF%E7%94%A8%E8%AF%B4%E6%98%8E%E6%96%87%E6%A1%A3/",
       "order": 120,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "先将vpp_arm64.tar.gz复制到目标机器上进行解压，解压后的目录结构如下："
     },
     {
       "id": "L1-environment-vpp开发指南",
@@ -126,7 +139,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L1-environment/vpp%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97/",
       "order": 130,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "vpp二次开发一般都是基于vpp框架进行插件开发。具体友包含以下几个方面："
     },
     {
       "id": "L1-environment-vpp日志系统",
@@ -135,7 +149,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L1-environment/vpp%E6%97%A5%E5%BF%97%E7%B3%BB%E7%BB%9F/",
       "order": 140,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "在dpdk插件中可以使用vpp封装的dpdk日志打印接口："
     },
     {
       "id": "L1-environment-vpp调试指北",
@@ -144,7 +159,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L1-environment/vpp%E8%B0%83%E8%AF%95%E6%8C%87%E5%8C%97/",
       "order": 150,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "常用程序调试有如下几种方式："
     },
     {
       "id": "L1-environment-交叉编译",
@@ -153,7 +169,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L1-environment/%E4%BA%A4%E5%8F%89%E7%BC%96%E8%AF%91/",
       "order": 160,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "交叉编译实践：以 gdb 为例，从 x86 编到 arm32/arm64 的 configure 参数怎么写。"
     },
     {
       "id": "L1-environment-抓包",
@@ -162,7 +179,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L1-environment/%E6%8A%93%E5%8C%85/",
       "order": 170,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "编译完成后在arm64-dpaa-linuxapp-gcc目录下生成库和二进制。"
     },
     {
       "id": "L1-environment-用户态驱动-UIOVFIO",
@@ -171,7 +189,8 @@
       "permalink": "/2026/07/27/source-tracks/dataplane/L1-environment/%E7%94%A8%E6%88%B7%E6%80%81%E9%A9%B1%E5%8A%A8-UIOVFIO/",
       "order": 180,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "硬件设备可以根据功能分为网络设备，块设备，字符设备，或者根据与CPU相连的方式分为PCI设备，USB设备等。它们被不同的内核子系统支持。这些标准的设备的驱动编写较为容易而且容易维护。很容易加入主内核源码树。但是，又有很多设备难以划分到这些子系统中，比如I/O卡，现场总线接口或者定制的FPGA。"
     }
   ]
 }

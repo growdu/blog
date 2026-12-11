@@ -9,7 +9,8 @@
       "permalink": "/2026/12/02/source-tracks/dpdk/L3-datapath/learning-path/05-mbuf%E7%9A%84%E5%B8%83%E5%B1%80%E4%B8%8E%E7%94%9F%E5%91%BD%E5%91%A8%E6%9C%9F/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "rte_mbuf 是 DPDK 最核心的数据结构，27.03 把它扁平化了 —— 老文章里的 rte_mbuf_core 与 rte_mbuf_seg 已经合并成一个。本文逐字段讲清布局、三个地址字段互斥的巧思、私有数据怎么挂，以及间接 mbuf 与分段链的区别。"
     },
     {
       "id": "L3-datapath-learning-path-06-ethdev与PMD收包路径",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/02/source-tracks/dpdk/L3-datapath/learning-path/06-ethdev%E4%B8%8EPMD%E6%94%B6%E5%8C%85%E8%B7%AF%E5%BE%84/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "一个包从网卡的接收描述符变成 mbuf，中间到底发生了什么？本文按 27.03 源码把这条链路拆开：ethdev 的设备模型、rte_eth_rx_burst 的四行、fast-path ops 怎么装上去、PCI 设备怎么变成端口，并以 i40e 为例逐行读 i40e_recv_pkts()。"
     }
   ]
 }

@@ -9,7 +9,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L2-architecture/dpdk%E6%97%A0%E9%94%81%E9%98%9F%E5%88%97%E5%AE%9E%E7%8E%B0/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "rte_ring是dpdk内部提供的一种无锁队列实现。"
     },
     {
       "id": "L2-architecture-vpp buffer接口",
@@ -18,7 +19,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L2-architecture/vpp%20buffer%E6%8E%A5%E5%8F%A3/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "VPP 的 buffer 接口：vlib_buffer_t 的结构，为什么用 union 以及 cacheline 对齐是怎么回事。"
     },
     {
       "id": "L2-architecture-vpp vector指北",
@@ -27,7 +29,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L2-architecture/vpp%20vector%E6%8C%87%E5%8C%97/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "VPP 的 vector 是什么：本质上是动态可变大小的数组，以及它在数据面编程里怎么用。"
     },
     {
       "id": "L2-architecture-vpp与dpdk的关系",
@@ -36,7 +39,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L2-architecture/vpp%E4%B8%8Edpdk%E7%9A%84%E5%85%B3%E7%B3%BB/",
       "order": 30,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "dpdk作为vpp的一个插件，主要用来从网卡收发包。"
     },
     {
       "id": "L2-architecture-vpp主要数据结构",
@@ -45,7 +49,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L2-architecture/vpp%E4%B8%BB%E8%A6%81%E6%95%B0%E6%8D%AE%E7%BB%93%E6%9E%84/",
       "order": 40,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "vpp最顶层结构，其中包含了vpp执行的绝大部分信息，后续注册加载都是填充该数据结构。执行都需要从该数据结构中获取相关信息。"
     },
     {
       "id": "L2-architecture-vpp代码流程图",
@@ -54,7 +59,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L2-architecture/vpp%E4%BB%A3%E7%A0%81%E6%B5%81%E7%A8%8B%E5%9B%BE/",
       "order": 50,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "常规程序都是从main函数开始执行，main函数执行完后程序退出。但vpp利用gcc的 \\\\__attribute__((constructor))特性，使很多函数都在main函数之前执行。主要是插件的配置、注册等操作。当然这些配置和注册操作只是告诉vpp有哪些插件和配置，具体的注册加载执行还需要…"
     },
     {
       "id": "L2-architecture-vpp抓包",
@@ -63,7 +69,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L2-architecture/vpp%E6%8A%93%E5%8C%85/",
       "order": 60,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "vpp支持抓包，对报文抓取后保存到文件中，并通过wireshark分析报文。"
     }
   ]
 }

@@ -9,7 +9,8 @@
       "permalink": "/2026/12/07/source-tracks/linux-kernel/L8-interrupts-signals-events/learning-path/13-%E4%B8%AD%E6%96%AD%E4%B8%8E%E5%BC%82%E5%B8%B8%E5%A4%84%E7%90%86-%E8%AE%BE%E5%A4%87%E6%80%8E%E4%B9%88%E6%8A%8A%E5%86%85%E6%A0%B8%E5%96%8A%E9%86%92/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "设备怎么把内核喊醒：硬件中断从 IDT 进来、在内核栈上跑完 handler；哪些活儿不能睡就得留给软中断，哪些能睡就交给线程化中断；缺页异常走的是另一条入口。"
     },
     {
       "id": "L8-interrupts-signals-events-learning-path-14-信号-进程之间怎么打信号",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/07/source-tracks/linux-kernel/L8-interrupts-signals-events/learning-path/14-%E4%BF%A1%E5%8F%B7-%E8%BF%9B%E7%A8%8B%E4%B9%8B%E9%97%B4%E6%80%8E%E4%B9%88%E6%89%93%E4%BF%A1%E5%8F%B7/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "信号怎么从内核送到进程手上：pending 与 shared_pending 两套队列怎么排队、位图怎么记录、递送时机在哪、SIGKILL 为什么拦不住、实时信号与 sigqueue 怎么排队、ERESTART 与 EINTR 那套重启协议。行号基于 v7.4 树。"
     },
     {
       "id": "L8-interrupts-signals-events-learning-path-15-时钟与定时器-内核怎么知道现在几点",
@@ -27,7 +29,8 @@
       "permalink": "/2026/12/07/source-tracks/linux-kernel/L8-interrupts-signals-events/learning-path/15-%E6%97%B6%E9%92%9F%E4%B8%8E%E5%AE%9A%E6%97%B6%E5%99%A8-%E5%86%85%E6%A0%B8%E6%80%8E%E4%B9%88%E7%9F%A5%E9%81%93%E7%8E%B0%E5%9C%A8%E5%87%A0%E7%82%B9/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "内核怎么知道现在几点：clocksource 怎么读硬件计数器换算成纳秒、timekeeper 怎么用 seqcount 做无锁读、jiffies 与内核 HZ、user HZ 怎么换算、tick 怎么推进 jiffies、hrtimer 怎么接管时钟中断、vDSO 怎么让用户态拿到时间。"
     },
     {
       "id": "L8-interrupts-signals-events-learning-path-16-事件机制-epoll与eventfd-signalfd-timerfd",
@@ -36,7 +39,8 @@
       "permalink": "/2026/12/07/source-tracks/linux-kernel/L8-interrupts-signals-events/learning-path/16-%E4%BA%8B%E4%BB%B6%E6%9C%BA%E5%88%B6-epoll%E4%B8%8Eeventfd-signalfd-timerfd/",
       "order": 30,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "epoll 到底快在哪：注册一次、就绪链表攒着；epitem 挂在红黑树、就绪链表、被监听 fd 的等待队列三处；rdllist 与 ovflist 怎么配合无锁扫描；ET 与 LT 差在哪；eventfd、signalfd、timerfd 三个通知 fd。"
     }
   ]
 }

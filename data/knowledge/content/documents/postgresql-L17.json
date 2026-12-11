@@ -9,7 +9,9 @@
       "permalink": "/2026/09/29/source-tracks/postgresql/L17-extensions/postgis-deep-dive/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PostGIS 不是简单的\\\"PG 加几何函数\\\"，而是 PG 历史上第一个非贡献者、内核之外的\\\"超级扩展\\\"——它有自己的数据类型、自己的索引、自己的函数库、自己的类型转换、自己的栅格子系统、自己的拓扑子系统、自己的点云子系统。",
+      "stage_id": "L17.2"
     },
     {
       "id": "L17-extensions-pgvector-deep-dive",
@@ -18,7 +20,9 @@
       "permalink": "/2026/09/29/source-tracks/postgresql/L17-extensions/pgvector-deep-dive/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "2024 年开始，\\\"AI 数据库\\\"成为新热点：Qdrant、Milvus、Weaviate、Pinecone 这些专用向量数据库 vs PG + pgvector 的\\\"一库多用\\\"模型，争论不下。",
+      "stage_id": "L17.2"
     },
     {
       "id": "L17-extensions-timescaledb-deep-dive",
@@ -27,7 +31,9 @@
       "permalink": "/2026/10/09/source-tracks/postgresql/L17-extensions/timescaledb-deep-dive/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "时序数据是 PG 最不擅长的一类：写入密集、范围查询、按时间衰减、聚合占比高。10 年前要写时序就得选 InfluxDB / OpenTSDB。",
+      "stage_id": "L17.2"
     },
     {
       "id": "L17-extensions-pg-stat-statements-deep-dive",
@@ -36,7 +42,9 @@
       "permalink": "/2026/10/10/source-tracks/postgresql/L17-extensions/pg-stat-statements-deep-dive/",
       "order": 30,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "pg_stat_statements 是 PG 8.0 (2005) 进入 contrib 的官方统计扩展，到现在仍是 99% PG 监控工具的\\\"数据源\\\"。它是 PG 自己的\\\"slow query log + 性能数据采集\\\"。",
+      "stage_id": "L17.2"
     },
     {
       "id": "L17-extensions-pgaudit-deep-dive",
@@ -45,7 +53,9 @@
       "permalink": "/2026/10/10/source-tracks/postgresql/L17-extensions/pgaudit-deep-dive/",
       "order": 40,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "pgAudit 靠 PostgreSQL 预留的钩子拿到语句、对象与权限证据：本文对照 PostgreSQL 18.7 源码逐个核实钩子的定义与调用点，讲清 DML、DDL 与对象访问各自的捕获路径、配置语义、敏感数据取舍，以及怎么用自己的数据量出开销。",
+      "stage_id": "L17.2"
     },
     {
       "id": "L17-extensions-pgcrypto-deep-dive",
@@ -54,7 +64,9 @@
       "permalink": "/2026/10/10/source-tracks/postgresql/L17-extensions/pgcrypto-deep-dive/",
       "order": 50,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PG 8.0 (2005) 之前没有内置加密函数。pgcrypto 是 2000 年进入 contrib 的\\\"安全工具箱\\\"，25 年演化到 v1.3，对接 OpenSSL 3.x，是 99% PG 部署的加密核心。",
+      "stage_id": "L17.2"
     },
     {
       "id": "L17-extensions-pgbackrest-deep-dive",
@@ -63,7 +75,9 @@
       "permalink": "/2026/10/10/source-tracks/postgresql/L17-extensions/pgbackrest-deep-dive/",
       "order": 60,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PG 自带 pg_basebackup + pg_dump 能解决 70% 的备份需求。剩下 30%（增量备份 + 并行恢复 + 加密 + S3 + 监控）要靠 pgBackRest——它是 PG 备份领域事实标准，Crunchy Data / EDB / AWS RDS 都用它。",
+      "stage_id": "L17.2"
     },
     {
       "id": "L17-extensions-timescaledb-columnstore-deep-dive",
@@ -72,7 +86,9 @@
       "permalink": "/2026/10/10/source-tracks/postgresql/L17-extensions/timescaledb-columnstore-deep-dive/",
       "order": 70,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "TimescaleDB 2.10 (2023) 引入了 hypercore columnar storage——把\\\"行存 + 列存\\\"在同一张 hypertable 上混合：最近数据行存快速写入，老数据列存压缩查询。这是PG 时序生态里最聪明的 hybrid 引擎。",
+      "stage_id": "L17.2"
     },
     {
       "id": "L17-extensions-pg-duckdb-deep-dive",
@@ -81,7 +97,9 @@
       "permalink": "/2026/10/10/source-tracks/postgresql/L17-extensions/pg-duckdb-deep-dive/",
       "order": 80,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PG + DuckDB 是 2024 年最热的\\\"hybrid OLTP/OLAP\\\"组合——MotherDuck / Hydra 联合开发的 pg_duckdb 让 PG 进程内嵌 DuckDB 列存引擎，对外提供统一 SQL。",
+      "stage_id": "L17.2"
     }
   ]
 }

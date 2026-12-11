@@ -9,7 +9,8 @@
       "permalink": "/2026/12/07/source-tracks/spdk/L6-production/learning-path/11-%E5%BA%94%E7%94%A8%E5%B1%82%E4%B8%8EJSON-RPC%E6%8E%A7%E5%88%B6%E9%9D%A2/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "SPDK 的应用层就是 app/ 目录里的一堆小程序，控制面则是一套跑在 Unix domain socket 上的 JSON-RPC 2.0。这篇讲一次 RPC 请求怎么走完全程、方法怎么注册、状态机怎么管，以及 27.01 里 schema 驱动的那套新变化。行号基于 27.01.0-pre。"
     },
     {
       "id": "L6-production-learning-path-12-性能调优与分层排查",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/07/source-tracks/spdk/L6-production/learning-path/12-%E6%80%A7%E8%83%BD%E8%B0%83%E4%BC%98%E4%B8%8E%E5%88%86%E5%B1%82%E6%8E%92%E6%9F%A5/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "SPDK 的性能问题要分层定位：应用回调、bdev 队列深度、NVMe 队列对、内存与 NUMA、设备本身，五层各给「看什么、说明什么、下一步查哪一层」。行号基于 27.01.0-pre。"
     }
   ]
 }

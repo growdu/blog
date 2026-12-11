@@ -9,7 +9,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L3-plugin-dev/cdu_nxp2160_ptp1588v2%E5%AE%9E%E7%8E%B0%E6%96%B9%E6%A1%88/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "ptp1588v2是一套软件协议标准，借助于软硬件时间戳来进行时间同步。因而其需要两方面的支持："
     },
     {
       "id": "L3-plugin-dev-fastgtpu配置及cli说明文档",
@@ -18,7 +19,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L3-plugin-dev/fastgtpu%E9%85%8D%E7%BD%AE%E5%8F%8Acli%E8%AF%B4%E6%98%8E%E6%96%87%E6%A1%A3/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "vpp加载时会读取startup.conf的配置，fastgtpu的配置如下："
     },
     {
       "id": "L3-plugin-dev-fastupkni功能测试",
@@ -27,7 +29,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L3-plugin-dev/fastupkni%E5%8A%9F%E8%83%BD%E6%B5%8B%E8%AF%95/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "scl保持多版本gcc兼容，并支持切换gcc版本进行编译。"
     },
     {
       "id": "L3-plugin-dev-fastup插件加载",
@@ -36,7 +39,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L3-plugin-dev/fastup%E6%8F%92%E4%BB%B6%E5%8A%A0%E8%BD%BD/",
       "order": 30,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "fastgtpu 插件的加载与初始化：VLIB 初始化函数、线程创建、udp 端口注册、发包队列与收包回调的调用链。"
     },
     {
       "id": "L3-plugin-dev-fastup适配ptp方案",
@@ -45,7 +49,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L3-plugin-dev/fastup%E9%80%82%E9%85%8Dptp%E6%96%B9%E6%A1%88/",
       "order": 40,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "vpp主要在5G小基站侧基于dpdk用于收发包处理。而中国移动对基站侧的ptp协议实现要求如下："
     },
     {
       "id": "L3-plugin-dev-vpp",
@@ -54,7 +59,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L3-plugin-dev/vpp/",
       "order": 50,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "VPP(Vector Packet Processing )(向量包处理)库。"
     },
     {
       "id": "L3-plugin-dev-vpp使用",
@@ -63,7 +69,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L3-plugin-dev/vpp%E4%BD%BF%E7%94%A8/",
       "order": 60,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "vpp通过文件读取配置，通过-c指定文件名称读取。"
     },
     {
       "id": "L3-plugin-dev-vpp使用kni",
@@ -72,7 +79,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L3-plugin-dev/vpp%E4%BD%BF%E7%94%A8kni/",
       "order": 70,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "在dpdk插件的main.c通过判断/dev/kni是否存在来确定rte_kni模块是否加载。"
     },
     {
       "id": "L3-plugin-dev-vpp插件开发",
@@ -81,7 +89,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L3-plugin-dev/vpp%E6%8F%92%E4%BB%B6%E5%BC%80%E5%8F%91/",
       "order": 80,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "vpp 插件开发笔记（内容还在整理）。"
     },
     {
       "id": "L3-plugin-dev-fastup-kni设计实现说明文档",
@@ -90,7 +99,8 @@
       "permalink": "/2026/07/27/source-tracks/dataplane/L3-plugin-dev/fastup-kni%E8%AE%BE%E8%AE%A1%E5%AE%9E%E7%8E%B0%E8%AF%B4%E6%98%8E%E6%96%87%E6%A1%A3/",
       "order": 90,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "当前5G小基站CDU控制面和数据面需要使用两个网口与核心网进行通信。但对于CDU而言，控制面数据量较小，且属于突发性流量；而数据面数据量较大，为持续性流量。相对于数据面来说，控制面流量几乎可以忽略不计。在当前设计中，控制面却需要占用一张网卡，这带来了巨大的资源消耗和维护成本。"
     }
   ]
 }

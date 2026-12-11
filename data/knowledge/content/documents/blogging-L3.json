@@ -9,7 +9,8 @@
       "permalink": "/2026/08/11/source-tracks/blogging/L3-distribution/%E8%A7%86%E9%A2%91%E5%B5%8C%E5%85%A5%E6%8C%87%E5%8D%97/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "matery 主题自带的视频能力盘点 + 4 种主流嵌入方式的一步步操作。所有改动都在仓库里 git commit + push 后，CI 自动构建并部署到 growdu.cn。"
     },
     {
       "id": "L3-distribution-同步到公众号方案",
@@ -18,7 +19,8 @@
       "permalink": "/2026/08/18/source-tracks/blogging/L3-distribution/%E5%90%8C%E6%AD%A5%E5%88%B0%E5%85%AC%E4%BC%97%E5%8F%B7%E6%96%B9%E6%A1%88/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "把博客内容自动/半自动地发布到「growdu」微信公众号。本文先讲清楚微信公众号生态对程序化发布的硬约束，再给两套技术路线对比，最后给推荐方案与具体实施步骤。"
     },
     {
       "id": "L3-distribution-blog-to-wechat",
@@ -27,7 +29,8 @@
       "permalink": "/2026/11/09/source-tracks/blogging/L3-distribution/blog-to-wechat/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "改造之前，得先承认一件事：这个博客的发布链路已经是一条完整的 CI 流水线，不是\\\"手动 hexo g\\\"。搞清楚了这一点，才知道该往哪里接。"
     }
   ]
 }

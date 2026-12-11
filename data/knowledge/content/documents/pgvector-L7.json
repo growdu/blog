@@ -9,7 +9,8 @@
       "permalink": "/2026/12/04/source-tracks/pgvector/L7-deployment-and-tuning/measuring-and-tuning-recall/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "召回率怎么量、延迟怎么量、参数怎么调？本文定义 recall@k 并给出两种拿到精确答案的办法，再讲 ef_search、ef_construction、m、lists、probes 各自的调参因果链与 ef_construction ≥ 2 × m 的硬约束，最后给出量化取舍与一条能跑的调参循环。"
     },
     {
       "id": "L7-deployment-and-tuning-pipeline-from-table-to-monitor",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/04/source-tracks/pgvector/L7-deployment-and-tuning/pipeline-from-table-to-monitor/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "一条向量检索链路怎么落地？本文讲清建表与灌数据的顺序、索引什么时候建、过滤为什么只能放在扫描之后、迭代扫描的两个终止条件、分区与多租户隔离、vacuum 的代价，以及监控要看哪几个数。"
     }
   ]
 }

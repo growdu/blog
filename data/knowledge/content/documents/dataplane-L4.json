@@ -9,7 +9,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L4-testing/fastup%E5%8F%91%E5%8C%85%E6%B5%8B%E8%AF%95%E8%AF%B4%E6%98%8E%E6%96%87%E6%A1%A3/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "fastgtpu作为vpp的一个插件，只能被动收包，无法主动发包，需对其进行发包适配。"
     },
     {
       "id": "L4-testing-fastup时间规划",
@@ -18,7 +19,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L4-testing/fastup%E6%97%B6%E9%97%B4%E8%A7%84%E5%88%92/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "fastup测试优化具体划分为如下步骤："
     },
     {
       "id": "L4-testing-fastup模拟UE测试",
@@ -27,7 +29,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L4-testing/fastup%E6%A8%A1%E6%8B%9FUE%E6%B5%8B%E8%AF%95/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "先在同一个docker上启动模拟phy和模拟UE，同时抓下一个全流程的包，后续用于pktgen打流回放。"
     },
     {
       "id": "L4-testing-fastup测试优化完成情况",
@@ -36,7 +39,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L4-testing/fastup%E6%B5%8B%E8%AF%95%E4%BC%98%E5%8C%96%E5%AE%8C%E6%88%90%E6%83%85%E5%86%B5/",
       "order": 30,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "fastup 性能测试与优化的进度表：每项任务的计划用时、实际完成时间与完成情况。"
     },
     {
       "id": "L4-testing-fastup测试报告",
@@ -45,7 +49,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L4-testing/fastup%E6%B5%8B%E8%AF%95%E6%8A%A5%E5%91%8A/",
       "order": 40,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "需要使用专门的交叉工具编译，交叉编译工具文件为fsl-qoriq-glibc-x86_64-fsl-toolchain-aarch64-toolchain-2.5.sh，使用如下命令安装："
     },
     {
       "id": "L4-testing-vpp多网口转发",
@@ -54,7 +59,8 @@
       "permalink": "/2022/11/20/source-tracks/dataplane/L4-testing/vpp%E5%A4%9A%E7%BD%91%E5%8F%A3%E8%BD%AC%E5%8F%91/",
       "order": 50,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "vpp接管两个网口，当前需实现功能从网口1进来的流量由网口2发送出去。"
     },
     {
       "id": "L4-testing-fatsup-cpu间转发测试报告",
@@ -63,7 +69,8 @@
       "permalink": "/2026/07/27/source-tracks/dataplane/L4-testing/fatsup-cpu%E9%97%B4%E8%BD%AC%E5%8F%91%E6%B5%8B%E8%AF%95%E6%8A%A5%E5%91%8A/",
       "order": 60,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "cpub对外网口1接入数据包，经mac层转发到cpub对内网口2，经mac层转发到cpua对内网口1进行业务逻辑处理。在cpub上未进行业务处理，在cpub上报文仅到达mac层。"
     },
     {
       "id": "L4-testing-vpp-ip分片测试验证",
@@ -72,7 +79,8 @@
       "permalink": "/2026/07/27/source-tracks/dataplane/L4-testing/vpp-ip%E5%88%86%E7%89%87%E6%B5%8B%E8%AF%95%E9%AA%8C%E8%AF%81/",
       "order": 70,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "fastup后续需考虑大包，会涉及到ip分片，需要分析验证fastup是否支持分片报文重组，以及大包分片发送。"
     }
   ]
 }

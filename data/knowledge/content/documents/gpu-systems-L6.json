@@ -9,7 +9,8 @@
       "permalink": "/2026/12/06/source-tracks/gpu-systems/L6-cluster-scheduling/cluster-communication-and-scheduling/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "多卡到多机：NCCL 的五种集合通信各传什么、拓扑怎么影响性能；K8s 上的 GPU Operator、Volcano 调度与拓扑感知；以及 GPU 故障、掉卡与成本该怎么管。"
     },
     {
       "id": "L6-cluster-scheduling-gpu-cluster-operations-runbook",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/06/source-tracks/gpu-systems/L6-cluster-scheduling/gpu-cluster-operations-runbook/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "GPU 集群的落地手册：集合通信怎么调、训练卡死怎么定位、拓扑感知调度怎么配、告警怎么设、容量与成本怎么算 —— 一份按故障类型组织的 runbook。"
     },
     {
       "id": "L6-cluster-scheduling-gpudirect-rdma-and-data-pipeline",
@@ -27,7 +29,8 @@
       "permalink": "/2026/12/08/source-tracks/gpu-systems/L6-cluster-scheduling/gpudirect-rdma-and-data-pipeline/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "训练里数据怎么喂进 GPU：主机到设备、设备到网卡、存储到显存三条路各自卡在哪；GPUDirect RDMA 与 GPUDirect Storage 绕过了什么、什么时候反而更慢；DataLoader 与 checkpoint 怎么配才不拖住训练。"
     }
   ]
 }

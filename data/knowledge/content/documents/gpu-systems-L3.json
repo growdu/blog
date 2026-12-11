@@ -9,7 +9,8 @@
       "permalink": "/2026/12/06/source-tracks/gpu-systems/L3-perf-tuning/matmul-optimization-tiles-and-tensor-cores/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "手写矩阵乘的三代优化：朴素实现为什么慢、共享内存分块与双缓冲怎么救、向量化访存与 Tensor Core 怎么接上，以及一条完整的「矩阵乘打满 Tensor Core」的路线。"
     },
     {
       "id": "L3-perf-tuning-perf-analysis-and-kernel-tuning",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/06/source-tracks/gpu-systems/L3-perf-tuning/perf-analysis-and-kernel-tuning/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "用 Nsight Compute 说清一个 kernel 慢在哪：访存受限还是计算受限、占用率多少、瓶颈在哪个流水线；然后按结论改 —— 合并访存、向量化访存、寄存器压力与展开、共享内存分块、Tensor Core。"
     },
     {
       "id": "L3-perf-tuning-dsl-and-library-kernels",
@@ -27,7 +29,8 @@
       "permalink": "/2026/12/08/source-tracks/gpu-systems/L3-perf-tuning/dsl-and-library-kernels/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "不手写 CUDA 也能写 kernel：Triton 的 tile 级编程模型、CuTe DSL 的布局代数、cuBLASLt 的启发式搜索与 epilogue 融合，以及三条路线各自卡在哪、什么时候该换。"
     }
   ]
 }

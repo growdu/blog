@@ -9,7 +9,8 @@
       "permalink": "/2026/12/04/source-tracks/nginx/L6-proxy-and-balancing/learning-path/11-upstream%E4%B8%8E%E8%BD%AE%E8%AF%A2/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "upstream 组在配置期怎么建起来、请求怎么从 location 一路走到后端、轮询表怎么维护、后端挂了怎么被摘掉。proxy 与 upstream 两个模块的分工也在这一章讲清楚。"
     },
     {
       "id": "L6-proxy-and-balancing-learning-path-12-连接池与调度算法",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/04/source-tracks/nginx/L6-proxy-and-balancing/learning-path/12-%E8%BF%9E%E6%8E%A5%E6%B1%A0%E4%B8%8E%E8%B0%83%E5%BA%A6%E7%AE%97%E6%B3%95/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "keepalive 连接池在内存里长什么样、空闲连接什么时候被回收、hash/ip_hash/least_conn/least_time/random 各按什么挑后端，以及 zone 与 sticky 两个特例。开源自带被动健康检查，没有主动探测。"
     }
   ]
 }

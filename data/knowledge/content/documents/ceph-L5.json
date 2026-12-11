@@ -9,7 +9,8 @@
       "permalink": "/2026/12/02/source-tracks/ceph/L5-blocks-and-management/learning-path/13-RBD%E5%86%99%E9%93%BE%E8%B7%AF/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "一次 rbd 写是怎么变成一条 RADOS op 的？本章顺着 v22 重写后的 librbd 走一遍：api::Io 公开 API、ImageDispatchSpec 调度、WriteBlockImageDispatch 的写阻塞、object map 的写放大，最后落到 neorados。"
     },
     {
       "id": "L5-blocks-and-management-learning-path-14-RBD特性快照与镜像",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/02/source-tracks/ceph/L5-blocks-and-management/learning-path/14-RBD%E7%89%B9%E6%80%A7%E5%BF%AB%E7%85%A7%E4%B8%8E%E9%95%9C%E5%83%8F/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "v22 的 RBD 元数据层怎么工作？本章讲特性位（features）的四组语义与开启链路、快照创建的七步与 object map 快照、journal 的十态状态机与 replay、镜像的 promote/demote，附 v22 对照表。"
     },
     {
       "id": "L5-blocks-and-management-learning-path-15-MGR管理面",
@@ -27,7 +29,8 @@
       "permalink": "/2026/12/02/source-tracks/ceph/L5-blocks-and-management/learning-path/15-MGR%E7%AE%A1%E7%90%86%E9%9D%A2/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "MGR 是 Ceph 的管理面：它跑 30 多个 Python 模块，做 balancer、dashboard、告警与编排。本章讲 active/standby 两个角色怎么切换、PyModule 的加载与「每模块一线程」的模型、GIL 约束、模块能拿到哪些状态与接口，附 v22 对照表。"
     },
     {
       "id": "L5-blocks-and-management-learning-path-16-纠删码",
@@ -36,7 +39,8 @@
       "permalink": "/2026/12/02/source-tracks/ceph/L5-blocks-and-management/learning-path/16-%E7%BA%A0%E5%88%A0%E7%A0%81/",
       "order": 30,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "纠删码怎么用更少的盘换更高的冗余？本章讲 v22 的插件体系（jerasure / isa / lrc / shec / clay）、profile 怎么被 MON 解析校验、PG 怎么被切成 shard、编解码的调用链与恢复时的读放大，附 v22 对照表。"
     }
   ]
 }

@@ -9,7 +9,8 @@
       "permalink": "/2026/12/04/source-tracks/redis/L5-networking/learning-path/09-RESP%E5%8D%8F%E8%AE%AE%E4%B8%8E%E8%BF%9E%E6%8E%A5%E5%B1%82/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "RESP2/RESP3 类型标记与 HELLO 3 协商、命令解析路径、addReply 回复原语、输出缓冲三种形态与 client-output-buffer-limit、connection 抽象层、CLIENT_* 状态位、阻塞与 pubsub 共存。"
     },
     {
       "id": "L5-networking-learning-path-10-事件循环与IO多线程",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/04/source-tracks/redis/L5-networking/learning-path/10-%E4%BA%8B%E4%BB%B6%E5%BE%AA%E7%8E%AF%E4%B8%8EIO%E5%A4%9A%E7%BA%BF%E7%A8%8B/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "「Redis 是单线程」只对了一半：命令执行是单线程的，网络读写、落盘、内存回收都另有线程。本文按源码讲清 ae 事件循环的骨架、serverCron 的定时语义、beforeSleep/afterSleep 的心跳，以及这棵树全新的 IO 线程设计与 Redis 7 的差异。"
     }
   ]
 }

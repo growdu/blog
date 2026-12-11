@@ -9,7 +9,8 @@
       "permalink": "/2026/12/08/source-tracks/vllm/L5-distributed/learning-path/09-%E5%BC%A0%E9%87%8F%E5%B9%B6%E8%A1%8C%E4%B8%8E%E9%80%9A%E4%BF%A1/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "一张卡放不下之后怎么切：列切与行切各切哪一维、MLP 与 attention 为什么这么切、一次 forward 做几次 all-reduce、vLLM 自定义 all-reduce 为什么比 NCCL 快、什么条件下退回 NCCL。行号对着 v0.35.0rc0-219 实测。"
     },
     {
       "id": "L5-distributed-learning-path-10-流水线并行与多机",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/08/source-tracks/vllm/L5-distributed/learning-path/10-%E6%B5%81%E6%B0%B4%E7%BA%BF%E5%B9%B6%E8%A1%8C%E4%B8%8E%E5%A4%9A%E6%9C%BA/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "层数太多、一张卡放不下时，怎么把模型按层劈到多个 stage：rank 怎么排、模型层怎么切、pipeline 怎么调度与填气泡、PP 与 TP/DP 怎么组合、多机进程怎么起、KV cache 怎么跨 stage 与跨机传。行号对着 v0.35.0rc0-219 核过。"
     }
   ]
 }

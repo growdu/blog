@@ -9,7 +9,8 @@
       "permalink": "/2026/08/21/source-tracks/postgresql/L12-commands/postgresql-logical-replication-options/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "CREATE SUBSCRIPTION 那一长串 WITH (...) 参数，每个都对应 pg_subscription 系统表里的一列，背后是 apply worker 一段真实的代码分支。"
     }
   ]
 }

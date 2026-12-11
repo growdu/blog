@@ -9,7 +9,8 @@
       "permalink": "/2026/12/07/source-tracks/spdk/L5-network/learning-path/09-socket%E6%8A%BD%E8%B1%A1%E5%B1%82%E4%B8%8E%E7%BD%91%E7%BB%9C%E5%87%BA%E5%8F%A3/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "SPDK 27.01 的树里没有网卡层，它的网络出口是一套可替换的 socket 抽象层。这篇讲 spdk_net_impl 插件接口、sock_group 的轮询模型、两种接进事件循环的方式，以及 NVMe-oF 的 TCP 传输怎么吃这一层。行号基于 27.01.0-pre。"
     },
     {
       "id": "L5-network-learning-path-10-NVMe-oF与nvmf目标端",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/07/source-tracks/spdk/L5-network/learning-path/10-NVMe-oF%E4%B8%8Envmf%E7%9B%AE%E6%A0%87%E7%AB%AF/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "SPDK 27.01 的 NVMe-oF 目标端是怎么搭起来的：tgt、subsystem、namespace、qpair 四层对象各管什么，transport 怎么做成可插拔的方法表，TCP 传输如何落到 socket 抽象层，一次读请求怎么从 socket 走到 bdev 再走回来。"
     }
   ]
 }

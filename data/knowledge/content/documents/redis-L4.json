@@ -9,7 +9,8 @@
       "permalink": "/2026/12/04/source-tracks/redis/L4-command-execution/learning-path/07-%E5%91%BD%E4%BB%A4%E8%A1%A8%E4%B8%8E%E5%91%BD%E4%BB%A4%E6%9F%A5%E6%89%BE/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "Redis 的命令元数据不再是手写 C 数组，而是 480 个 JSON 生成出的 commands.def；本文讲清生成链路、命令表结构、字典查找与子命令、flag 与 ACL 类别、key_specs 的表达力。"
     },
     {
       "id": "L4-command-execution-learning-path-08-一次命令的完整生命周期",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/04/source-tracks/redis/L4-command-execution/learning-path/08-%E4%B8%80%E6%AC%A1%E5%91%BD%E4%BB%A4%E7%9A%84%E5%AE%8C%E6%95%B4%E7%94%9F%E5%91%BD%E5%91%A8%E6%9C%9F/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "一条命令从字节到字节的完整路径：解析与预处理、processCommand 的十几道关卡、call() 的执行与记账、传播与过期键的处理，每一处都对着源码行号。"
     }
   ]
 }

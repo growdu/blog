@@ -5,5 +5,19 @@
   "summary": "能说清一个扩展怎么挂进 PG 的执行路径、钩子机制怎么工作。",
   "learning_goal": "能说清一个扩展怎么挂进 PG 的执行路径、钩子机制怎么工作。",
   "order": 160,
-  "status": "active"
+  "status": "active",
+  "stages": [
+    {
+      "id": "L17.1",
+      "order": 0,
+      "title": "扩展机制",
+      "goal": "能说清一个扩展从 SQL 安装到挂进执行路径要经过哪几步。"
+    },
+    {
+      "id": "L17.2",
+      "order": 10,
+      "title": "扩展深潜",
+      "goal": "能读一个真实扩展的源码，说清它挂在 PostgreSQL 的哪个钩子上、代价在哪。"
+    }
+  ]
 }

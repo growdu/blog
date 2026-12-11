@@ -9,7 +9,8 @@
       "permalink": "/2026/12/07/source-tracks/spdk/L3-nvme/learning-path/05-NVMe%E6%8E%A7%E5%88%B6%E5%99%A8%E4%B8%8E%E9%98%9F%E5%88%97%E5%AF%B9/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "SPDK 27.01 的 NVMe 驱动怎么组织的：一个控制器、admin 队列对和若干 IO 队列对、doorbell 在哪、poll group 是什么、以及和 2023 年前那套 API 名字上的差别。行号基于 27.01.0-pre。"
     },
     {
       "id": "L3-nvme-learning-path-06-一次NVMe读请求的完整路径",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/07/source-tracks/spdk/L3-nvme/learning-path/06-%E4%B8%80%E6%AC%A1NVMe%E8%AF%BB%E8%AF%B7%E6%B1%82%E7%9A%84%E5%AE%8C%E6%95%B4%E8%B7%AF%E5%BE%84/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "一次 NVMe 读请求从 bdev 走进控制器、敲下 doorbell、再从 CQ 走回应用的完整路径：每一步对应哪个文件哪一行，以及中途会遇到的排队、拆分与重试。"
     }
   ]
 }

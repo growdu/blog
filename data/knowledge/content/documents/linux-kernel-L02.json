@@ -9,7 +9,8 @@
       "permalink": "/2026/11/25/source-tracks/linux-kernel/L2-architecture/learning-path/01-%E6%95%B4%E4%BD%93%E6%9E%B6%E6%9E%84%E4%B8%8E%E4%B8%80%E6%AC%A1%E7%B3%BB%E7%BB%9F%E8%B0%83%E7%94%A8%E7%9A%84%E5%AE%8C%E6%95%B4%E9%93%BE%E8%B7%AF/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "一次 write 从用户态走到盘上、再回到用户态，每一步在 v7.4 树里对应哪个文件哪一行：syscall 指令、entry_SYSCALL_64、pt_regs、系统调用表、vfs_write、ext4 的 iomap 写路径、页缓存回写、blk_mq 派发，加上进程、调度、内存三条主线。"
     },
     {
       "id": "L2-architecture-learning-path-02-编译与启动-从start_kernel到第一个用户态进程",
@@ -18,7 +19,8 @@
       "permalink": "/2026/11/26/source-tracks/linux-kernel/L2-architecture/learning-path/02-%E7%BC%96%E8%AF%91%E4%B8%8E%E5%90%AF%E5%8A%A8-%E4%BB%8Estart_kernel%E5%88%B0%E7%AC%AC%E4%B8%80%E4%B8%AA%E7%94%A8%E6%88%B7%E6%80%81%E8%BF%9B%E7%A8%8B/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "从 make defconfig 到 /sbin/init：.config → Kbuild → vmlinux → bzImage 的构建流水线，以及 bootloader → 自解压 → start_kernel → rest_init → kernel_init 的启动链，行号见 v7.4 树"
     }
   ]
 }

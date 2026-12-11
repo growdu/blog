@@ -9,7 +9,8 @@
       "permalink": "/2022/11/20/source-tracks/linux/L2-memory-and-linking/linux%20cache%E6%8C%87%E5%8C%97/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "计算机中数据存取满足“二八定律”(局部性原理)，为了以较低的成本大幅提高性能，现代cpu都有cache。cpu cache已经发展到了三级缓存结构，基本上现在买的个人电脑都是L3结构。其中L1和L2cache为每个核独有，L3则所有核共享。"
     },
     {
       "id": "L2-memory-and-linking-linux内存管理指北",
@@ -18,7 +19,8 @@
       "permalink": "/2022/11/20/source-tracks/linux/L2-memory-and-linking/linux%E5%86%85%E5%AD%98%E7%AE%A1%E7%90%86%E6%8C%87%E5%8C%97/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "内存是一段连续的地址单元，linux内核接管内存管理后，会将内存划分为内核区和用户区。因而内存管理就分为两个层面："
     },
     {
       "id": "L2-memory-and-linking-linux巨页内存指北",
@@ -27,7 +29,8 @@
       "permalink": "/2022/11/20/source-tracks/linux/L2-memory-and-linking/linux%E5%B7%A8%E9%A1%B5%E5%86%85%E5%AD%98%E6%8C%87%E5%8C%97/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "巨页的实现，涉及到两个模块：hugetlb和hugetlbfs。"
     },
     {
       "id": "L2-memory-and-linking-内存管理之dlmalloc",
@@ -36,7 +39,8 @@
       "permalink": "/2022/11/20/source-tracks/linux/L2-memory-and-linking/%E5%86%85%E5%AD%98%E7%AE%A1%E7%90%86%E4%B9%8Bdlmalloc/",
       "order": 30,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "内存管理之 dlmalloc：allocator 与系统堆的关系，以及一块内存从申请到映射上物理页的全过程。"
     },
     {
       "id": "L2-memory-and-linking-linux生成coredump",
@@ -45,7 +49,8 @@
       "permalink": "/2023/09/16/source-tracks/linux/L2-memory-and-linking/linux%E7%94%9F%E6%88%90coredump/",
       "order": 40,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "可以看到本机未开启core dump。执行如下命令开启，并且不限制core文件大小。"
     },
     {
       "id": "L2-memory-and-linking-不得不知道的linux库的装载、链接",
@@ -54,7 +59,8 @@
       "permalink": "/2024/02/05/source-tracks/linux/L2-memory-and-linking/%E4%B8%8D%E5%BE%97%E4%B8%8D%E7%9F%A5%E9%81%93%E7%9A%84linux%E5%BA%93%E7%9A%84%E8%A3%85%E8%BD%BD%E3%80%81%E9%93%BE%E6%8E%A5/",
       "order": 50,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "在计算机世界里，一直有一个和现实世界一样非常重要的概念，那就是地址。就像是某个国家某个地点，才能找到某个人一样。 同样地，在计算机世界里，同样需要地址，在这样的地址能够找到某个文件或者某个符号。 换句话说，在计算机世界里，你要找到某个文件、某个进程、某个函数做某件事情，都需要知道他的地址。 在最上…"
     },
     {
       "id": "L2-memory-and-linking-ebpf-ebpf基础",
@@ -63,7 +69,8 @@
       "permalink": "/2025/11/29/source-tracks/linux/L2-memory-and-linking/ebpf/ebpf%E5%9F%BA%E7%A1%80/",
       "order": 60,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "使用下面的makefile进行编译："
     },
     {
       "id": "L2-memory-and-linking-ebpf-rust-ebpf编程基础",
@@ -72,7 +79,8 @@
       "permalink": "/2025/11/29/source-tracks/linux/L2-memory-and-linking/ebpf/rust-ebpf%E7%BC%96%E7%A8%8B%E5%9F%BA%E7%A1%80/",
       "order": 70,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "用 Rust 写 eBPF 程序：aya 框架的下载依赖、编译与加载，一步步走通。"
     },
     {
       "id": "L2-memory-and-linking-ebpf-oltp",
@@ -81,7 +89,8 @@
       "permalink": "/2025/12/02/source-tracks/linux/L2-memory-and-linking/ebpf/oltp/",
       "order": 80,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "otlp，全称是opentelemetry protocol，主要用于可观测性领域。（trace、metrics、logs）"
     },
     {
       "id": "L2-memory-and-linking-ebpf-pg-ferret",
@@ -90,7 +99,8 @@
       "permalink": "/2025/12/02/source-tracks/linux/L2-memory-and-linking/ebpf/pg-ferret/",
       "order": 90,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "pg-ferret主要跟踪如下信息："
     }
   ]
 }

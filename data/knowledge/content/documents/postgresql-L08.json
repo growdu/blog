@@ -9,7 +9,9 @@
       "permalink": "/2026/07/03/source-tracks/postgresql/L08-catalog/%E5%91%BD%E5%90%8D%E7%A9%BA%E9%97%B4/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "本文档对比主流数据库（PostgreSQL、Oracle、MySQL、SQL Server）的 schema/命名空间机制。",
+      "stage_id": "L08.2"
     },
     {
       "id": "L08-catalog-多数据库模式命名空间问题",
@@ -18,7 +20,9 @@
       "permalink": "/2026/07/03/source-tracks/postgresql/L08-catalog/%E5%A4%9A%E6%95%B0%E6%8D%AE%E5%BA%93%E6%A8%A1%E5%BC%8F%E5%91%BD%E5%90%8D%E7%A9%BA%E9%97%B4%E9%97%AE%E9%A2%98/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PostgreSQL 的 search_path 可以设置多个 schema，但其他数据库如 Oracle 的 ALTER SESSION SET CURRENT_SCHEMA = ZXF 只能设置一个。这在一条 SQL 包含多个 schema 的场景下，无法进行直接转换。",
+      "stage_id": "L08.2"
     },
     {
       "id": "L08-catalog-postgresql-logical-replication-publish-via-partition-root",
@@ -27,7 +31,9 @@
       "permalink": "/2026/08/24/source-tracks/postgresql/L08-catalog/postgresql-logical-replication-publish-via-partition-root/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "主要源码路径： - ~/cwork/postgresql/src/include/catalog/pg_publication.h - ~/cwork/postgresql/src/backend/catalog/pg_publication.c - ~/cwork/postgresql/src/…",
+      "stage_id": "L08.3"
     },
     {
       "id": "L08-catalog-postgresql-logical-replication-tables-lifecycle",
@@ -36,7 +42,9 @@
       "permalink": "/2026/08/26/source-tracks/postgresql/L08-catalog/postgresql-logical-replication-tables-lifecycle/",
       "order": 30,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "如果你正处理\\\"我这表卡在 i 状态好久没动了\\\"、\\\"apply worker 看 pg_stat_subscription 但表就是不同步\\\"、\\\"库里堆了一堆 sub_xxx_sync_xxxx slot 怎么办\\\"这些事——本文就是给你写的。",
+      "stage_id": "L08.3"
     },
     {
       "id": "L08-catalog-postgresql-read-catalog-table",
@@ -45,7 +53,9 @@
       "permalink": "/2026/09/04/source-tracks/postgresql/L08-catalog/postgresql-read-catalog-table/",
       "order": 40,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PostgreSQL 内核开发中最常见的任务之一是：\\\"在某段 C 代码里读一张表（多半是 catalog 表）的几行 tuple\\\"。这听起来简单，实际上涉及事务控制、MVCC 快照、relation cache、catalog cache、AM 抽象、heap scan、buffer pin、…",
+      "stage_id": "L08.1"
     },
     {
       "id": "L08-catalog-postgresql-catalog-storage",
@@ -54,7 +64,9 @@
       "permalink": "/2026/09/29/source-tracks/postgresql/L08-catalog/postgresql-catalog-storage/",
       "order": 50,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PG 里\\\"一张表的元数据\\\"听起来像一个很小的概念——无非是列名、类型、所有者。但只要你打开 src/include/catalog/ 看一下 60 多个 pg_*.dat / pg_*.h 文件，就会发现这是整个 PostgreSQL 内核里最大的一坨代码：从磁盘到内存，从冷启动到热运行，从一…",
+      "stage_id": "L08.1"
     },
     {
       "id": "L08-catalog-postgresql-syscache-deep-dive",
@@ -63,7 +75,9 @@
       "permalink": "/2026/10/20/source-tracks/postgresql/L08-catalog/postgresql-syscache-deep-dive/",
       "order": 60,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PostgreSQL 内核有几大缓存模块,职责分明:",
+      "stage_id": "L08.2"
     },
     {
       "id": "L08-catalog-postgresql-catalog-snapshot-deep-dive",
@@ -72,7 +86,9 @@
       "permalink": "/2026/10/27/source-tracks/postgresql/L08-catalog/postgresql-catalog-snapshot-deep-dive/",
       "order": 70,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "先看一段看起来平平无奇、但每个 PG 内核开发者都踩过的代码：",
+      "stage_id": "L08.1"
     },
     {
       "id": "L08-catalog-postgresql-schema-search-path",
@@ -81,7 +97,9 @@
       "permalink": "/2026/11/10/source-tracks/postgresql/L08-catalog/postgresql-schema-search-path/",
       "order": 80,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "schema 常被理解为“表的目录”。这不够准确。",
+      "stage_id": "L08.2"
     }
   ]
 }

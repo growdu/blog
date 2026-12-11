@@ -9,7 +9,9 @@
       "permalink": "/2026/08/18/source-tracks/postgresql/L18-foreign/learning-path/14-column-store/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PG 的设计目标是 通用 OLTP： - 单条 SQL 经常涉及多列 - 高并发更新 - MVCC per-tuple",
+      "spine": true
     },
     {
       "id": "L18-foreign-citus-deep-dive",
@@ -18,7 +20,8 @@
       "permalink": "/2026/10/09/source-tracks/postgresql/L18-foreign/citus-deep-dive/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "把 PG 变成\\\"分布式 OLTP\\\"是 14 年来业界最大野心之一。Citus 用 PG 扩展的方式实现了分布式——不 fork 内核、不重写 parser、不破坏 SQL 兼容性，只是把 SQL 通过 plan / execute 路由到 worker 节点。"
     },
     {
       "id": "L18-foreign-cstore-fdw-deep-dive",
@@ -27,7 +30,8 @@
       "permalink": "/2026/10/10/source-tracks/postgresql/L18-foreign/cstore-fdw-deep-dive/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PG 生态里最早做\\\"列存\\\"的扩展是 Hydra 商业版（2014），后来开源为 cstore_fdw（2016），又被 Citus 5.0+ 集成进 columnar extension（2017）。它是 PG 列存 FDW 的鼻祖。"
     },
     {
       "id": "L18-foreign-citus-columnar-deep-dive",
@@ -36,7 +40,8 @@
       "permalink": "/2026/10/10/source-tracks/postgresql/L18-foreign/citus-columnar-deep-dive/",
       "order": 30,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "本文回答 4 个问题："
     }
   ]
 }

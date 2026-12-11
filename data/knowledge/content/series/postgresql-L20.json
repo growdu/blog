@@ -5,5 +5,19 @@
   "summary": "知道 PostgreSQL 适合什么、不适合什么，以及周边生态有哪些选择。",
   "learning_goal": "知道 PostgreSQL 适合什么、不适合什么，以及周边生态有哪些选择。",
   "order": 190,
-  "status": "active"
+  "status": "active",
+  "stages": [
+    {
+      "id": "L20.1",
+      "order": 0,
+      "title": "竞品对比与选型",
+      "goal": "能按几个维度对比主流数据库，并判断一个场景该不该用 PostgreSQL。"
+    },
+    {
+      "id": "L20.2",
+      "order": 10,
+      "title": "历史与生态",
+      "goal": "能说出 PostgreSQL 的关键历史节点，并按需求找到社区里对应的成熟扩展。"
+    }
+  ]
 }

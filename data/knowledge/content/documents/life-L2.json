@@ -9,7 +9,8 @@
       "permalink": "/2026/10/13/source-tracks/life/L2-exam-prep/%E8%85%BE%E5%86%B2%E4%BA%8B%E4%B8%9A%E7%BC%96-%E5%85%AC%E5%8A%A1%E5%91%98%E5%A4%87%E8%80%83%E8%AE%A1%E5%88%92/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "❌ 慎报：外交部、商务部、中央办公厅（400:1）"
     },
     {
       "id": "L2-exam-prep-电子科技大学-计算机-自考-复习计划",
@@ -18,7 +19,8 @@
       "permalink": "/2026/10/13/source-tracks/life/L2-exam-prep/%E7%94%B5%E5%AD%90%E7%A7%91%E6%8A%80%E5%A4%A7%E5%AD%A6-%E8%AE%A1%E7%AE%97%E6%9C%BA-%E8%87%AA%E8%80%83-%E5%A4%8D%E4%B9%A0%E8%AE%A1%E5%88%92/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "你的核心约束（先把这些写死）："
     },
     {
       "id": "L2-exam-prep-math-methods",
@@ -27,7 +29,8 @@
       "permalink": "/2026/11/06/source-tracks/life/L2-exam-prep/math-methods/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "\\\"中等水平\\\"不是一个统一的人，三种中等生的提分路径完全不同。先做诊断，再选方法，否则会用错力气。"
     },
     {
       "id": "L2-exam-prep-math-paper2",
@@ -36,7 +39,8 @@
       "permalink": "/2026/11/08/source-tracks/life/L2-exam-prep/math-paper2/",
       "order": 30,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "2026 全国二卷，19 题，150 分，120 分钟："
     },
     {
       "id": "L2-exam-prep-english-roots",
@@ -45,7 +49,8 @@
       "permalink": "/2026/11/11/source-tracks/life/L2-exam-prep/english-roots/",
       "order": 40,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "以新高考卷结构为例（满分 150 分）："
     },
     {
       "id": "L2-exam-prep-yunnan-policy",
@@ -54,7 +59,8 @@
       "permalink": "/2026/11/11/source-tracks/life/L2-exam-prep/yunnan-policy/",
       "order": 50,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "把每门再选科目全体考生的原始分从高到低排序，划成 5 个等级，按比例分配人数，再线性转换到分数区间："
     },
     {
       "id": "L2-exam-prep-yunnan-apply",
@@ -63,7 +69,8 @@
       "permalink": "/2026/11/11/source-tracks/life/L2-exam-prep/yunnan-apply/",
       "order": 60,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "大多数考生把\\\"报考\\\"理解成一道题：我考了多少分，能上哪所学校。这个模型漏掉了至少一半的变量。真实的报考是三笔账同时结算。"
     },
     {
       "id": "L2-exam-prep-physics-methods",
@@ -72,7 +79,8 @@
       "permalink": "/2026/11/11/source-tracks/life/L2-exam-prep/physics-methods/",
       "order": 70,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "这是本篇最重要的一句话，不理解它，后面的方法全是隔靴搔痒。"
     },
     {
       "id": "L2-exam-prep-chemistry-methods",
@@ -81,7 +89,8 @@
       "permalink": "/2026/11/11/source-tracks/life/L2-exam-prep/chemistry-methods/",
       "order": 80,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "化学、生物、思想政治、地理是再选科目，成绩按等级赋分计入总分："
     },
     {
       "id": "L2-exam-prep-biology-methods",
@@ -90,7 +99,8 @@
       "permalink": "/2026/11/11/source-tracks/life/L2-exam-prep/biology-methods/",
       "order": 90,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "生物是再选科目，走等级赋分——和化学同一套规则。"
     },
     {
       "id": "L2-exam-prep-politics-methods",
@@ -99,7 +109,8 @@
       "permalink": "/2026/11/12/source-tracks/life/L2-exam-prep/politics-methods/",
       "order": 100,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "数学要算、物理要算、化学要配平、生物要写遗传图解、地理要算数——政治一分都不用算。这意味着它的每一个失分点，都只能由「表达」来解释。别的科失分你会说「我算错了」「我没想到」，政治失分你只能承认一件事：我没把答案写成它要的那个样子。"
     },
     {
       "id": "L2-exam-prep-geography-methods",
@@ -108,7 +119,8 @@
       "permalink": "/2026/11/12/source-tracks/life/L2-exam-prep/geography-methods/",
       "order": 110,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "选择 48 分考的是读图与定位：从等高线、剖面图、流程图、坐标图里抠出信息，判断「是什么、在哪里、为什么」。"
     }
   ]
 }

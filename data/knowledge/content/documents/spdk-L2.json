@@ -9,7 +9,8 @@
       "permalink": "/2026/12/07/source-tracks/spdk/L2-runtime/learning-path/03-%E7%BA%BF%E7%A8%8B%E4%B8%8E%E4%BA%8B%E4%BB%B6%E5%BE%AA%E7%8E%AF/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "SPDK 27.01 的线程模型长什么样：spdk_thread 不是 OS 线程，reactor 才是；poller 怎么被调度、消息怎么在核间流动、以及 app 线程是怎么被接管成主 reactor 的。行号基于 27.01.0-pre。"
     },
     {
       "id": "L2-runtime-learning-path-04-ring与mempool",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/07/source-tracks/spdk/L2-runtime/learning-path/04-ring%E4%B8%8Emempool/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "SPDK 27.01 里的 ring 和 mempool 已经不是 SPDK 自己的数据结构了：它们住在 env 抽象层底下，底下就是 DPDK 的 rte_ring 和 rte_mempool。SPDK 自己写的那部分缓冲区管理是 iobuf。行号基于 27.01.0-pre。"
     }
   ]
 }

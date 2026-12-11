@@ -9,7 +9,8 @@
       "permalink": "/2026/12/04/source-tracks/redis/L8-extensions-and-observability/learning-path/15-%E8%84%9A%E6%9C%AC%E4%B8%8E%E6%A8%A1%E5%9D%97LuaFUNCTION%E4%B8%8EModuleAPI/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "EVAL 怎么在 Lua 沙箱里跑、SCRIPT LOAD 与 FUNCTION LOAD 差在哪、模块怎么 dlopen 进来并把命令塞进命令表、模块内存怎么算进 used_memory、这棵树新加的 keymeta 元数据类又是什么。"
     },
     {
       "id": "L8-extensions-and-observability-learning-path-16-可观测与性能定位",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/04/source-tracks/redis/L8-extensions-and-observability/learning-path/16-%E5%8F%AF%E8%A7%82%E6%B5%8B%E4%B8%8E%E6%80%A7%E8%83%BD%E5%AE%9A%E4%BD%8D/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "INFO 的每个 section 报什么、内存那几个数字从哪来、SLOWLOG 与 LATENCY 怎么分工、热点与大 key 用哪个工具找，末尾给一张线上故障排查决策表。"
     }
   ]
 }

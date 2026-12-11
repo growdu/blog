@@ -9,7 +9,8 @@
       "permalink": "/2026/12/01/source-tracks/llm-dev/L8-multimodal/multimodal-input/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "图像、PDF、音频怎么送进模型？这一篇把两家的多模态输入协议逐字段对齐：image_url 在两个 API 里形状不同、base64 前缀各家习惯不同、图像 token 有两套算法、PDF 有视觉与文本两条路线、引用与音频的边界在哪。"
     },
     {
       "id": "L8-multimodal-realtime-and-voice",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/01/source-tracks/llm-dev/L8-multimodal/realtime-and-voice/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "语音对话怎么做？这一篇讲实时交互的三条传输（WebSocket / WebRTC / SIP）、Realtime 的会话与密钥机制、会话上限与重连的现实、以及 Anthropic 为何不做语音。"
     }
   ]
 }

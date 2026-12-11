@@ -9,7 +9,8 @@
       "permalink": "/2026/12/06/source-tracks/linux-kernel/L7-engineering-practice/learning-path/10-%E5%B9%B6%E5%8F%91%E4%B8%8E%E9%94%81-%E5%86%85%E6%A0%B8%E9%87%8C%E7%9A%84%E5%87%A0%E5%8D%81%E7%A7%8D%E9%94%81%E6%80%8E%E4%B9%88%E9%80%89/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "原子操作、内存序、自旋锁、互斥锁、rwsem、percpu-rwsem、seqlock、RCU、refcount、percpu_ref 逐个拆到结构体字段，给出每种锁的适用场景、选型决策表与 lockdep 排查手段。行号基于 v7.4 树。"
     },
     {
       "id": "L7-engineering-practice-learning-path-11-观测与调试-perf-ftrace-bpftrace-crash-eBPF",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/06/source-tracks/linux-kernel/L7-engineering-practice/learning-path/11-%E8%A7%82%E6%B5%8B%E4%B8%8E%E8%B0%83%E8%AF%95-perf-ftrace-bpftrace-crash-eBPF/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "内核给了你一整层观测手段：tracepoint、kprobe、perf、eBPF、/proc、debugfs、crash。这一章讲每层能看什么、开销多大、什么时候该用哪一层，以及怎么把 perf 与 ftrace 组合起来定位真正的性能问题。行号基于 v7.4 树。"
     },
     {
       "id": "L7-engineering-practice-learning-path-12-现代内核的变化-Rust-io_uring-RISC-V与多架构",
@@ -27,7 +29,8 @@
       "permalink": "/2026/12/06/source-tracks/linux-kernel/L7-engineering-practice/learning-path/12-%E7%8E%B0%E4%BB%A3%E5%86%85%E6%A0%B8%E7%9A%84%E5%8F%98%E5%8C%96-Rust-io_uring-RISC-V%E4%B8%8E%E5%A4%9A%E6%9E%B6%E6%9E%84/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "内核这十几年换掉的东西：Rust 进了内核、io_uring 把系统调用换成提交队列、RISC-V 等新架构不断加入。本文按 v7.4 源码树拆开 rust/ 目录与 module! 宏、io_uring 的三个系统调用与 opcode 表、SBI 与 RISC-V 特权级，和 sched_ext。"
     }
   ]
 }

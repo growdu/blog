@@ -5,5 +5,25 @@
   "summary": "能说清主备之间怎么流复制、复制槽挡住了什么、故障怎么切换。",
   "learning_goal": "能说清主备之间怎么流复制、复制槽挡住了什么、故障怎么切换。",
   "order": 120,
-  "status": "active"
+  "status": "active",
+  "stages": [
+    {
+      "id": "L13.1",
+      "order": 0,
+      "title": "复制原理与协议",
+      "goal": "能说清 walsender 与 walreceiver 之间的复制协议，以及同步与异步的差别落在哪一步。"
+    },
+    {
+      "id": "L13.2",
+      "order": 10,
+      "title": "复制槽与 WAL 保留",
+      "goal": "能说清复制槽挡住了什么，槽积压 WAL 怎么排查与清理。"
+    },
+    {
+      "id": "L13.3",
+      "order": 20,
+      "title": "高可用与运维",
+      "goal": "能搭出主备集群，并说清故障切换时 standby 是怎么被提升为主库的。"
+    }
+  ]
 }

@@ -9,7 +9,8 @@
       "permalink": "/2026/12/06/source-tracks/linux-kernel/L5-gpu-driver/learning-path/G1-GPU%E7%A1%AC%E4%BB%B6%E4%B8%8EPCIe%E6%9E%9A%E4%B8%BE-BAR-MMIO%E4%B8%8E%E4%B8%AD%E6%96%AD/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "从 PCIe 枚举讲到 GPU 的 BAR、MMIO 映射、用户态 mmap 与中断分发，逐层落到 v7.4.0-rc3 内核树的具体函数与行号。"
     },
     {
       "id": "L5-gpu-driver-learning-path-G2-DRM框架-从dev-dri到一次ioctl",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/06/source-tracks/linux-kernel/L5-gpu-driver/learning-path/G2-DRM%E6%A1%86%E6%9E%B6-%E4%BB%8Edev-dri%E5%88%B0%E4%B8%80%E6%AC%A1ioctl/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "DRM 框架怎么把 GPU 变成 /dev/dri 下的设备节点，一次 ioctl 怎么从用户态走到内核处理函数。行号基于 v7.4-rc3 源码树。"
     },
     {
       "id": "L5-gpu-driver-learning-path-G3-显存与GEM-GPU内存怎么被分配和共享",
@@ -27,7 +29,8 @@
       "permalink": "/2026/12/06/source-tracks/linux-kernel/L5-gpu-driver/learning-path/G3-%E6%98%BE%E5%AD%98%E4%B8%8EGEM-GPU%E5%86%85%E5%AD%98%E6%80%8E%E4%B9%88%E8%A2%AB%E5%88%86%E9%85%8D%E5%92%8C%E5%85%B1%E4%BA%AB/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "显存有哪几种、TTM 怎么管 placement 与换页、GEM 怎么把 buffer 交给用户态、GPU 页表项每一位的含义、PRIME/dma-buf 怎么让两个进程共用同一块显存。行号基于 v7.4 树。"
     },
     {
       "id": "L5-gpu-driver-learning-path-G4-命令提交与调度-一次GPU任务是怎么下发的",
@@ -36,7 +39,8 @@
       "permalink": "/2026/12/06/source-tracks/linux-kernel/L5-gpu-driver/learning-path/G4-%E5%91%BD%E4%BB%A4%E6%8F%90%E4%BA%A4%E4%B8%8E%E8%B0%83%E5%BA%A6-%E4%B8%80%E6%AC%A1GPU%E4%BB%BB%E5%8A%A1%E6%98%AF%E6%80%8E%E4%B9%88%E4%B8%8B%E5%8F%91%E7%9A%84/",
       "order": 30,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "一次 GPU 任务怎么从 ioctl 变成 GPU 能吃的命令包：AMDGPU_CS 的两趟解析、ring buffer 与 doorbell、PACKET3 与虚拟地址、drm_sched 排队、fence signal 与用户态等待，行号基于 v7.4 树。"
     },
     {
       "id": "L5-gpu-driver-learning-path-G5-两条GPU驱动路线-amdgpu与NVIDIA专有驱动",
@@ -45,7 +49,8 @@
       "permalink": "/2026/12/06/source-tracks/linux-kernel/L5-gpu-driver/learning-path/G5-%E4%B8%A4%E6%9D%A1GPU%E9%A9%B1%E5%8A%A8%E8%B7%AF%E7%BA%BF-amdgpu%E4%B8%8ENVIDIA%E4%B8%93%E6%9C%89%E9%A9%B1%E5%8A%A8/",
       "order": 40,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "同一台 Linux 上 GPU 驱动为什么有多种形态：树内 DRM 开源路线（amdgpu / i915 / xe / nouveau）与树外专有模块（nvidia.ko）的对比，NVIDIA 开源化与 nova 新驱动，附排查顺序与动手清单。行号基于 v7.4 树。"
     }
   ]
 }

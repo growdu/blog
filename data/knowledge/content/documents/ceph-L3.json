@@ -9,7 +9,8 @@
       "permalink": "/2026/11/26/source-tracks/ceph/L3-object-semantics/learning-path/08-RADOS%E5%AF%B9%E8%B1%A1%E8%AF%AD%E4%B9%89/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "omap、快照、xattr、watch/notify 分别由谁实现、落在哪一层？按 v22 真实代码讲清 RADOS 对象的四个部分、omap 的四套 KV 前缀、快照的 snap 重映射与懒克隆、watch 的内存态与持久化边界。"
     },
     {
       "id": "L3-object-semantics-learning-path-09-Messenger消息怎么在机器之间跑",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/01/source-tracks/ceph/L3-object-semantics/learning-path/09-Messenger%E6%B6%88%E6%81%AF%E6%80%8E%E4%B9%88%E5%9C%A8%E6%9C%BA%E5%99%A8%E4%B9%8B%E9%97%B4%E8%B7%91/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "一条 Ceph 消息从 send 到对端 handler 经过哪些层？按 v22 源码拆开：帧格式、类型编号与注册、encode/decode 虚函数、收发路径、Dispatcher 与 DispatchQueue 的分工、CephX 与压缩，以及一条 MOSDOp 的完整调用链。"
     },
     {
       "id": "L3-object-semantics-learning-path-10-librados客户端库那一侧",
@@ -27,7 +29,8 @@
       "permalink": "/2026/12/01/source-tracks/ceph/L3-object-semantics/learning-path/10-librados%E5%AE%A2%E6%88%B7%E7%AB%AF%E5%BA%93%E9%82%A3%E4%B8%80%E4%BE%A7/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "一次 rados_write 怎么变成发往 OSD 的消息、又怎么变成用户手里的返回值？按 v22 源码讲清 librados 的分层：C API 与 C++ API 各自负责什么、RadosClient 与 IoCtxImpl 怎么分工、同步与异步路径在哪等待、错误码怎么回传、超时重试怎么触发。"
     }
   ]
 }

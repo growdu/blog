@@ -9,7 +9,10 @@
       "permalink": "/2026/08/18/source-tracks/postgresql/L04-access-heap/learning-path/06-heap-and-mvcc/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "t_xmin 是 创建事务，t_xmax 是 删除/锁事务。当 t_xmax != 0 且对应事务未提交时，tuple 还在；提交后才真正“死掉”。",
+      "stage_id": "L04.1",
+      "spine": true
     },
     {
       "id": "L04-access-heap-insert_data",
@@ -18,7 +21,9 @@
       "permalink": "/2022/04/25/source-tracks/postgresql/L04-access-heap/insert_data/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PostgreSQL 18 一条 INSERT 的完整源码路径：从 ExecutePlan 驱动执行器，到 ModifyTable 的 ExecInsert 分阶段处理，再到 table AM 抽象下的 heap_insert 落盘、索引插入与 TOAST 触发路径，含可见性检查与验证方法。",
+      "stage_id": "L04.1"
     },
     {
       "id": "L04-access-heap-PostgreSQL的insert语句执行过程分析 - 墨天轮",
@@ -27,7 +32,9 @@
       "permalink": "/2023/05/17/source-tracks/postgresql/L04-access-heap/PostgreSQL%E7%9A%84insert%E8%AF%AD%E5%8F%A5%E6%89%A7%E8%A1%8C%E8%BF%87%E7%A8%8B%E5%88%86%E6%9E%90%20-%20%E5%A2%A8%E5%A4%A9%E8%BD%AE/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "转载 2022 年墨天轮的 insert 执行流程 gdb 演示（PG 12 截图），并把 exec_simple_query、PortalRun、heap_insert 等断点逐个对到 PostgreSQL 18（REL_18_7）源码的具体行号。",
+      "stage_id": "L04.1"
     },
     {
       "id": "L04-access-heap-Postgresql触发器详解",
@@ -36,7 +43,9 @@
       "permalink": "/2024/02/19/source-tracks/postgresql/L04-access-heap/Postgresql%E8%A7%A6%E5%8F%91%E5%99%A8%E8%AF%A6%E8%A7%A3/",
       "order": 30,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "从源码讲清 PostgreSQL 18 触发器：pg_trigger 与 pg_proc 的关系、行级与语句级的分发路径、AFTER 触发器的事件队列与延迟约束触发器的提交期触发，以及 INSTEAD OF 触发器在视图上的改写路径。",
+      "stage_id": "L04.2"
     },
     {
       "id": "L04-access-heap-postgresql-toast-deep-dive",
@@ -45,7 +54,9 @@
       "permalink": "/2026/10/14/source-tracks/postgresql/L04-access-heap/postgresql-toast-deep-dive/",
       "order": 40,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PostgreSQL 的 Heap Page 默认 8KB（BLCKSZ）。一个 tuple 必须完整 fit 在单个 page 内。但变长字段（varlena：text / varchar / bytea / jsonb / array / numeric）理论上无大小限制。",
+      "stage_id": "L04.2"
     },
     {
       "id": "L04-access-heap-postgresql-read-a-row-deep-dive",
@@ -54,7 +65,9 @@
       "permalink": "/2026/10/26/source-tracks/postgresql/L04-access-heap/postgresql-read-a-row-deep-dive/",
       "order": 50,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "想象你在一家极简的图书馆。规则很怪：",
+      "stage_id": "L04.1"
     },
     {
       "id": "L04-access-heap-postgresql-toast-wal-logical-replication",
@@ -63,7 +76,9 @@
       "permalink": "/2026/12/10/source-tracks/postgresql/L04-access-heap/postgresql-toast-wal-logical-replication/",
       "order": 60,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "TOAST 与普通表的五项行为差异(共享语义/可见性/MVCC 耦合/VACUUM 跟随/按需读取),以及对 WAL 与逻辑复制的内核影响:WAL 放大系数、pgoutput 的 'u' 标记、订阅端未变列取本地值。全部对 REL_18_7 源码。",
+      "stage_id": "L04.2"
     }
   ]
 }

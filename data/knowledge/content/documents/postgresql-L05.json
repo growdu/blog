@@ -9,7 +9,10 @@
       "permalink": "/2026/08/18/source-tracks/postgresql/L05-access-transam/learning-path/08-locks-and-concurrency/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "src/backend/access/transam/xact.c 维护一个当前 backend 的 MyXactFlags 和状态：",
+      "stage_id": "L05.2",
+      "spine": true
     },
     {
       "id": "L05-access-transam-postgresql-mvcc",
@@ -18,7 +21,9 @@
       "permalink": "/2026/08/20/source-tracks/postgresql/L05-access-transam/postgresql-mvcc/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "想象一下，你正坐在一家 24 小时营业的自助图书馆里。顾客们进进出出，有人想改书里的一段话，有人想删掉某一页。如果每改一次都要把整本书收回柜台、贴上封条、再发出去，那这家图书馆基本就瘫痪了。",
+      "stage_id": "L05.1"
     },
     {
       "id": "L05-access-transam-postgresql-transaction-lifecycle",
@@ -27,7 +32,9 @@
       "permalink": "/2026/08/20/source-tracks/postgresql/L05-access-transam/postgresql-transaction-lifecycle/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "如果你只学过 SQL，看到事务大概是这样的：",
+      "stage_id": "L05.3"
     },
     {
       "id": "L05-access-transam-postgresql-row-lock",
@@ -36,7 +43,9 @@
       "permalink": "/2026/09/11/source-tracks/postgresql/L05-access-transam/postgresql-row-lock/",
       "order": 30,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "和其他数据库(InnoDB 的 record lock)不同,PG 的行锁不是一个独立的数据结构,而是建立在 MVCC 多版本之上的\\\"乐观锁\\\":",
+      "stage_id": "L05.2"
     },
     {
       "id": "L05-access-transam-postgresql-running-xacts-snapshot",
@@ -45,7 +54,9 @@
       "permalink": "/2026/10/10/source-tracks/postgresql/L05-access-transam/postgresql-running-xacts-snapshot/",
       "order": 40,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "逻辑复制里最容易出 bug 的事不是 decode（pgoutput 已经写得相当稳定），也不是 apply（无脑 INSERT/UPDATE/DELETE），而是 snapshot 怎么从 WAL 里\\\"长\\\"出来——也就是 RUNNING_XACTS + SnapBuild 状态机 + xmi…",
+      "stage_id": "L05.1"
     },
     {
       "id": "L05-access-transam-postgresql-row-lock-deep-dive",
@@ -54,7 +65,9 @@
       "permalink": "/2026/10/15/source-tracks/postgresql/L05-access-transam/postgresql-row-lock-deep-dive/",
       "order": 50,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PostgreSQL 用 MVCC（Multi-Version Concurrency Control）解决读-写冲突：",
+      "stage_id": "L05.2"
     },
     {
       "id": "L05-access-transam-opengauss-csn-total-ordering",
@@ -63,7 +76,9 @@
       "permalink": "/2026/10/19/source-tracks/postgresql/L05-access-transam/opengauss-csn-total-ordering/",
       "order": 60,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "CommitSeqNo 是 openGauss 在 src/include/c.h:491 定义的核心类型:",
+      "stage_id": "L05.3"
     },
     {
       "id": "L05-access-transam-postgresql-autonomous-transaction",
@@ -72,7 +87,9 @@
       "permalink": "/2026/12/10/source-tracks/postgresql/L05-access-transam/postgresql-autonomous-transaction/",
       "order": 90,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PostgreSQL 至今没有原生自治事务,根子在「一个进程同时只有一个活动事务」这条架构铁律上。本文按 REL_18_7 源码拆解这条铁律的每一处证据,并回答:为什么自治事务只建议在 backend 会话里用 dblink 做,而不建议在 bg worker 里做。",
+      "stage_id": "L05.3"
     },
     {
       "id": "L05-access-transam-postgresql-lock-levels",
@@ -81,7 +98,9 @@
       "permalink": "/2026/12/10/source-tracks/postgresql/L05-access-transam/postgresql-lock-levels/",
       "order": 100,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "「三级锁」与「八级锁」的源码级拆解:自旋锁/LWLock/重量级锁构成锁栈三级,八级是重量级表锁的八个模式。逐级给出实现、等待方式、死锁检测与可观测性,附八级冲突矩阵与逐级使用场景。",
+      "stage_id": "L05.2"
     }
   ]
 }

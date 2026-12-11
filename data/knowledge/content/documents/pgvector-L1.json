@@ -9,7 +9,8 @@
       "permalink": "/2026/12/04/source-tracks/pgvector/L1-types-and-distance/distance-operators-and-simd/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "pgvector 的四种距离算子是怎么算出来的？本文拆开 L2、负内积、余弦与 L1 的数学定义，稠密 float4 与稀疏两套实现，target_clones 与函数指针两套 SIMD 分派，以及 AVX-512 怎么手工查 CPUID 判断 OSXSAVE 与 XCR0。"
     },
     {
       "id": "L1-types-and-distance-vector-type-memory-layout",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/04/source-tracks/pgvector/L1-types-and-distance/vector-type-memory-layout/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "pgvector 的四种向量类型各自躺在什么字节上？本文拆开 vector / halfvec / bit / sparsevec 的内存布局：varlena 头怎么算、offsetof 与 add_size 的尺寸公式、half 的三条编译期路径、bit 复用 VarBit 的大端位序。"
     }
   ]
 }

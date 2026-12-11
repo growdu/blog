@@ -9,7 +9,8 @@
       "permalink": "/2026/11/17/source-tracks/platform-meta/L1-platform-overview/one-repo-three-pipelines/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "growdu.cn 不是一篇博客，是一个内容工厂：三条产线共用一个底座，依赖单向，自动化故意停在半路。这篇讲清楚它是什么、为什么这么设计，以及六种「为什么不用现成方案」。"
     }
   ]
 }

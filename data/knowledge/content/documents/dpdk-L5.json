@@ -9,7 +9,8 @@
       "permalink": "/2026/12/02/source-tracks/dpdk/L5-platform/learning-path/10-DPAA2%E4%B8%8A%E7%9A%84DPDK/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "DPAA2 是 NXP 的数据面加速架构，DPDK 在它上面有一套完全不同于 x86 的玩法：硬件 mempool、DPNI 硬件解析、QBMAN 取帧、多 portal 通道。本文把 drivers/net/dpaa2 与 drivers/mempool/dpaa2 拆开看。"
     },
     {
       "id": "L5-platform-learning-path-11-数据面卸载cryptodev-ipsec-bpf",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/02/source-tracks/dpdk/L5-platform/learning-path/11-%E6%95%B0%E6%8D%AE%E9%9D%A2%E5%8D%B8%E8%BD%BDcryptodev-ipsec-bpf/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "DPDK 有三条把工作交给硬件的路：cryptodev 做加密、ipsec 做 IPsec 协议栈、bpf 把一段 C 代码 JIT 成机器码。本文按 27.03 源码讲清 ipsec 与 cryptodev 的分工边界、eBPF 的加载与执行机制，以及「硬件卸载不等于不用 CPU」的边界在哪。"
     }
   ]
 }

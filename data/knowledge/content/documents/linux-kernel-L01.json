@@ -9,7 +9,8 @@
       "permalink": "/2026/11/25/source-tracks/linux-kernel/L1-getting-started/linux%E6%BA%90%E7%A0%81%E5%AD%A6%E4%B9%A0%E4%B9%8B%E8%B7%AF/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "Linux 内核是所有系统级知识的交汇点：进程怎么被调度、内存怎么被管住、文件怎么落到盘上、系统调用怎么进内核 —— 这四件事在同一个代码树里。这篇是这条源码线的总入口：一张全景图、一份代码地图、一条 30 章的路线，以及怎么在几千万行 C 里读懂一个函数。"
     }
   ]
 }

@@ -9,7 +9,8 @@
       "permalink": "/2026/12/06/source-tracks/gpu-systems/L1-cpu-to-gpu/cpu-to-gpu-paradigm/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "把 CPU 的循环原样搬到 GPU 上通常慢几十倍。这篇讲清原因：执行模型、内存模型、编程模型三次转向，以及 SM / warp / Tensor Core / 三级内存的硬件地图，和一条可执行的迁移路径。"
     },
     {
       "id": "L1-cpu-to-gpu-host-device-transfer-overlap",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/07/source-tracks/gpu-systems/L1-cpu-to-gpu/host-device-transfer-overlap/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "数据搬运比计算慢多少、为什么 pageable 内存让 cudaMemcpyAsync 变同步、pinned 内存怎么开、双缓冲与流怎么把拷贝藏进计算、DataLoader 该怎么配、统一内存什么时候别用。"
     }
   ]
 }

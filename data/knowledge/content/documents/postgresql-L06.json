@@ -9,7 +9,9 @@
       "permalink": "/2026/08/18/source-tracks/postgresql/L06-access-index/learning-path/07-btree-index/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PG 的 IndexTuple 是 按需长度，根据 key 个数和大小决定。INDEXTUPLE_SIZE / index_deform_tuple 负责序列化与反序列化。",
+      "spine": true
     },
     {
       "id": "L06-access-index-learning-path-10-advanced-topics",
@@ -18,7 +20,9 @@
       "permalink": "/2026/08/18/source-tracks/postgresql/L06-access-index/learning-path/10-advanced-topics/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PG 10+ 是 linear hash（按 bucket 顺序扩展）：",
+      "spine": true
     },
     {
       "id": "L06-access-index-postgresql-core-features",
@@ -27,7 +31,8 @@
       "permalink": "/2026/09/29/source-tracks/postgresql/L06-access-index/postgresql-core-features/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "很多人会问：PostgreSQL 现在到底有什么功能？"
     }
   ]
 }

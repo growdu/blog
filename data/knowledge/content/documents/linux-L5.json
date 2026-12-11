@@ -9,7 +9,8 @@
       "permalink": "/2024/01/25/source-tracks/linux/L5-filesystem/lvm%E8%AF%A6%E8%A7%A3/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "LVM（Logical Volume Manager）逻辑卷管理，是在硬盘分区和文件系统之间添加的一个逻辑层，为文件系统屏蔽下层硬盘分区布局，并提供一个抽象的盘卷，在盘卷上建立文件系统。它提供了一种灵活的方式来管理和操作磁盘空间，使管理员能够动态地创建、调整大小、合并和移动逻辑卷，而无需中断系统。"
     },
     {
       "id": "L5-filesystem-samba服务深度定制",
@@ -18,7 +19,8 @@
       "permalink": "/2024/02/05/source-tracks/linux/L5-filesystem/samba%E6%9C%8D%E5%8A%A1%E6%B7%B1%E5%BA%A6%E5%AE%9A%E5%88%B6/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "在 Windows 7 中，您可以通过修改注册表来指定 Samba 服务器的端口。"
     },
     {
       "id": "L5-filesystem-sshfs-win精讲",
@@ -27,7 +29,8 @@
       "permalink": "/2024/02/05/source-tracks/linux/L5-filesystem/sshfs-win%E7%B2%BE%E8%AE%B2/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "sshfs-win 精讲笔记（内容还在整理）。"
     },
     {
       "id": "L5-filesystem-windows的139、445端口到底在做什么",
@@ -36,7 +39,8 @@
       "permalink": "/2024/02/05/source-tracks/linux/L5-filesystem/windows%E7%9A%84139%E3%80%81445%E7%AB%AF%E5%8F%A3%E5%88%B0%E5%BA%95%E5%9C%A8%E5%81%9A%E4%BB%80%E4%B9%88/",
       "order": 30,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "NBT 协议（NetBIOS over TCP/IP）是一种用于在 TCP/IP 网络上实现 NetBIOS 服务的协议。 NBT使用137（UDP）、138（UDP）和139（TCP）来实现基于TCP/IP的NETBIOS网际互联。 而139端口的作用就是获得NETBIOS/SMB服务（即Net…"
     },
     {
       "id": "L5-filesystem-win10实现非标（非445）端口访问samba服务_smb服务能使用其他端口吗-CSDN博客",
@@ -45,7 +49,8 @@
       "permalink": "/2024/02/06/source-tracks/linux/L5-filesystem/win10%E5%AE%9E%E7%8E%B0%E9%9D%9E%E6%A0%87%EF%BC%88%E9%9D%9E445%EF%BC%89%E7%AB%AF%E5%8F%A3%E8%AE%BF%E9%97%AEsamba%E6%9C%8D%E5%8A%A1_smb%E6%9C%8D%E5%8A%A1%E8%83%BD%E4%BD%BF%E7%94%A8%E5%85%B6%E4%BB%96%E7%AB%AF%E5%8F%A3%E5%90%97-CSDN%E5%8D%9A%E5%AE%A2/",
       "order": 40,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "在 Windows 10 上访问使用非标准端口的 Samba 服务：为什么默认的 445 端口用不了，以及该怎么配置。"
     },
     {
       "id": "L5-filesystem-nfs详解",
@@ -54,7 +59,8 @@
       "permalink": "/2024/03/01/source-tracks/linux/L5-filesystem/nfs%E8%AF%A6%E8%A7%A3/",
       "order": 50,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "NFS是Network File System的缩写，即网络文件系统，是一种使用于分散式文件系统的协定。功能是通过网络让不同的机器、不同的操作系统能够彼此分享个别的数据，让应用程序在客户端通过网络访问位于服务器磁盘中的数据，是在类Unix系统间实现磁盘文件共享的一种方法。"
     }
   ]
 }

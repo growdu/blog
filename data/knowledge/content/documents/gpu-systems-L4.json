@@ -9,7 +9,8 @@
       "permalink": "/2026/12/06/source-tracks/gpu-systems/L4-training-parallel/training-parallelism-and-memory/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "训练怎么切：数据并行、张量并行、流水线并行、序列并行与专家并行各自解决什么问题；ZeRO 与 FSDP 怎么把显存账从「全量」变成「三分之一」；以及显存到底花在哪。"
     },
     {
       "id": "L4-training-parallel-pipeline-bubble-and-scheduling",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/07/source-tracks/gpu-systems/L4-training-parallel/pipeline-bubble-and-scheduling/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "流水线并行的气泡账：1F1B 的 (p−1)/m 怎么数出来、交错式怎么除以 v、零气泡怎么把反向拆成 B 与 W、DualPipe 怎么两头喂；再讲怎么用 profiler 实测气泡、五种常见错配，以及气泡-显存-通信这个三角怎么取舍。"
     },
     {
       "id": "L4-training-parallel-device-mesh-tp-pp-dp",
@@ -27,7 +29,8 @@
       "permalink": "/2026/12/08/source-tracks/gpu-systems/L4-training-parallel/device-mesh-tp-pp-dp/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "并行网格怎么排：TP / PP / DP / EP 四个度各占哪一维、通信量差几个数量级、带宽口径怎么读、rank 怎么映射成坐标，以及五种常见错配怎么查怎么改。"
     }
   ]
 }

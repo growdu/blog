@@ -9,7 +9,8 @@
       "permalink": "/2026/12/04/source-tracks/pgvector/L5-sql-surface/sql-registration/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "pgvector 往 PostgreSQL 里到底注册了什么？本文按 sql/vector.sql 逐层拆开：三个新类型与 I/O 五件套、typmod 怎么承载 vector(3)、40 个算子的命名约定、24 个 operator class 与 FUNCTION 编号。"
     },
     {
       "id": "L5-sql-surface-upgrade-and-operations",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/04/source-tracks/pgvector/L5-sql-surface/upgrade-and-operations/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "pgvector 的扩展怎么升级、什么时候要重建索引？本文拆开 43 个升级脚本构成的链、sql/vector.sql 在开发期其实是「下一个发布版」的脚本这个版本号陷阱、0.8.7 到 0.9.0 的升级脚本为什么只有 7 行、跨版本升级为什么不需要 REINDEX。"
     }
   ]
 }

@@ -9,7 +9,8 @@
       "permalink": "/2026/12/08/source-tracks/vllm/L3-kv-cache/learning-path/05-%E6%98%BE%E5%AD%98%E8%B4%A6%E4%B8%8Eblock%E7%AE%A1%E7%90%86/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "把 KV cache 的显存账算平：一个 token 在一层占多少字节、vLLM 怎么把显存切成固定大小的 block、谁来分配、空闲 block 怎么串成链表、block table 怎么交到 attention 后端，以及显存不够时调度器看到的信号。"
     },
     {
       "id": "L3-kv-cache-learning-path-06-前缀缓存与抢占换出",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/08/source-tracks/vllm/L3-kv-cache/learning-path/06-%E5%89%8D%E7%BC%80%E7%BC%93%E5%AD%98%E4%B8%8E%E6%8A%A2%E5%8D%A0%E6%8D%A2%E5%87%BA/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "前缀缓存与抢占回收：block hash 的链式算法与 NONE_HASH 种子、命中判定为什么能提前 break、allocate_slots 的分配与 None 信号、free queue 的淘汰序、V1 为何只剩重算这一种抢占，以及命中率的统计口径。行号基于 v0.35.0rc0-219。"
     }
   ]
 }

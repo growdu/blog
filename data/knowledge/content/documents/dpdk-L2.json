@@ -9,7 +9,8 @@
       "permalink": "/2026/12/02/source-tracks/dpdk/L2-runtime/learning-path/03-EAL%E5%90%AF%E5%8A%A8%E5%85%A8%E6%B5%81%E7%A8%8B/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "DPDK 程序启动时到底发生了什么：rte_eal_init 里的十五步各自在干什么、参数怎么被 rte_argparse 解析、IOVA 模式怎么定、网卡怎么被枚举和探测、以及 lcore 线程怎么拉起来。本文按 27.03 源码逐步走完这条链路，并标出三处已经被上游删掉的老 API。"
     },
     {
       "id": "L2-runtime-learning-path-04-mempool与无锁队列",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/02/source-tracks/dpdk/L2-runtime/learning-path/04-mempool%E4%B8%8E%E6%97%A0%E9%94%81%E9%98%9F%E5%88%97/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "DPDK 的对象池和无锁队列在 26.11 被重做了一遍：mempool 变成可插拔驱动，ring 家族多了 RTS / HTS 两种内存序变体。本文讲清 per-lcore cache、ring 的头尾推进，以及老文章里的文件路径为什么已经不存在了。"
     }
   ]
 }

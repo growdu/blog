@@ -9,7 +9,8 @@
       "permalink": "/2022/10/25/source-tracks/postgresql/L07-access-nbtree/stats/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PostgreSQL 优化器统计信息深挖：ANALYZE 的两阶段采样与 Vitter 蓄水池算法、pg_statistic 里 MCV/直方图/相关性三类统计槽怎么算出来、规划器怎么消费，以及采样偏差与 n_distinct 高估这些坑。"
     },
     {
       "id": "L07-access-nbtree-pg常用函数",
@@ -18,7 +19,8 @@
       "permalink": "/2026/03/11/source-tracks/postgresql/L07-access-nbtree/pg%E5%B8%B8%E7%94%A8%E5%87%BD%E6%95%B0/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PG 常用函数：DefineCustom*Variable、RegisterBackgroundWorker 的注册机制，nextval 系列、generate_series、date_trunc/to_char、string_agg、regexp_replace、jsonb 的实现与坑。"
     },
     {
       "id": "L07-access-nbtree-postgresql-partition-handling",
@@ -27,7 +29,8 @@
       "permalink": "/2026/08/24/source-tracks/postgresql/L07-access-nbtree/postgresql-partition-handling/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "想象你是一家快递公司的调度总监。每天有几百万个包裹要按目的地分拣。一开始你让所有快递员把包裹堆在一张巨大的桌子上，靠肉眼找路线——等找到时客户已经催单催到爆。"
     },
     {
       "id": "L07-access-nbtree-postgresql-vs-sqlserver-partitioning",
@@ -36,7 +39,8 @@
       "permalink": "/2026/08/24/source-tracks/postgresql/L07-access-nbtree/postgresql-vs-sqlserver-partitioning/",
       "order": 30,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "不管你最终用 PostgreSQL 还是 SQL Server，分区的根本动机都一样：单表太大带来的连锁反应。"
     }
   ]
 }

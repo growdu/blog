@@ -228,6 +228,21 @@ def cmd_bootstrap(argv=None) -> int:
             stage_dir = stage.get("dir") or ""
             series_file = "series/{}-{}.json".format(cid, stage_id)
             docs_file = "documents/{}-{}.json".format(cid, stage_id)
+            # 子阶段与主线标记：runtime 阶段自带 children(含各自的
+            # posts)与 spine_posts(已解析的主线文章)——子阶段写进系列文件的
+            # stages，文档只登记 stage_id（不重复子阶段的事实，见设计 §4.3）。
+            child_of = {}
+            sub_stages = []
+            for c_idx, ch in enumerate(stage.get("children") or []):
+                sub_stages.append({
+                    "id": ch.get("id"),
+                    "order": c_idx * 10,
+                    "title": ch.get("title", ""),
+                    "goal": ch.get("goal", ""),
+                })
+                for p2 in ch.get("posts") or []:
+                    child_of[p2["rel"]] = ch.get("id")
+            spine_rels = {p2["rel"] for p2 in stage.get("spine_posts") or []}
             series = {
                 "id": stage_id,
                 "collection_id": cid,
@@ -237,6 +252,8 @@ def cmd_bootstrap(argv=None) -> int:
                 "order": s_idx * 10,
                 "status": status,
             }
+            if sub_stages:
+                series["stages"] = sub_stages
             items = []
             seen_ids = set()
             for i, post in enumerate(stage.get("posts") or []):
@@ -256,7 +273,20 @@ def cmd_bootstrap(argv=None) -> int:
                     print("警告：{} 的源文件找不到（{}）".format(
                         post["rel"], cid))
                     continue
-                items.append({
+                meta_desc = ""
+                try:
+                    text = (DOCS_DIR / source).read_text(
+                        encoding="utf-8", errors="replace")
+                    m = re.match(r"^---\s*\n(.*?)\n---", text, re.S)
+                    if m:
+                        dm = re.search(
+                            r"^description:\s*[\"']?(.*?)[\"']?\s*$",
+                            m.group(1), re.M)
+                        if dm:
+                            meta_desc = dm.group(1).strip()
+                except OSError:
+                    pass
+                item = {
                     "id": item_id,
                     "title": post["title"],
                     "source": "docs/" + source,
@@ -264,7 +294,16 @@ def cmd_bootstrap(argv=None) -> int:
                     "order": i * 10,
                     "role": "core",
                     "status": "published",
-                })
+                    # 摘要抽自文章自己的 description(757/758 篇有)——
+                    # 不是编出来的,是文章 front matter 的原文。
+                    "summary": meta_desc,
+                }
+                grp = child_of.get(post["rel"])
+                if grp:
+                    item["stage_id"] = grp
+                if post["rel"] in spine_rels:
+                    item["spine"] = True
+                items.append(item)
             documents = {
                 "series_id": stage_id,
                 "collection_id": cid,
@@ -383,6 +422,7 @@ def cmd_validate(argv=None) -> int:
 
     seen_series_ids = set()
     seen_orders = {}
+    series_stage_ids = {}
     for cid, coll in collection_records.items():
         for sid in coll.get("series_order") or []:
             key = (cid, sid)
@@ -408,6 +448,27 @@ def cmd_validate(argv=None) -> int:
                 errors.append("合集 {} 里系列 order 重复：{}".format(cid, order))
             else:
                 seen_orders[cid].add(order)
+            # 子阶段：id 唯一、order 唯一、标题非空
+            stage_ids = set()
+            stage_orders = set()
+            for st in series.get("stages") or []:
+                stid = st.get("id")
+                if not stid:
+                    errors.append("系列 {}（{}）的子阶段缺 id".format(sid, cid))
+                    continue
+                if stid in stage_ids:
+                    errors.append("系列 {}（{}）子阶段 id 重复：{}".format(
+                        sid, cid, stid))
+                stage_ids.add(stid)
+                if not st.get("title"):
+                    errors.append("系列 {}（{}）子阶段 {} 缺标题".format(
+                        sid, cid, stid))
+                st_order = st.get("order")
+                if st_order in stage_orders:
+                    errors.append("系列 {}（{}）子阶段 order 重复：{}".format(
+                        sid, cid, st_order))
+                stage_orders.add(st_order)
+            series_stage_ids[(cid, sid)] = stage_ids
 
     seen_doc_ids = set()
     seen_permas = set()
@@ -461,6 +522,12 @@ def cmd_validate(argv=None) -> int:
                     "document_role", []):
                 errors.append("文档 {} 的 role 非法：{!r}".format(
                     iid, item.get("role")))
+            stage_id = item.get("stage_id")
+            if stage_id is not None:
+                known = series_stage_ids.get((cid, sid))
+                if known is not None and stage_id not in known:
+                    errors.append("文档 {} 的 stage_id（{}）不在系列 {}/{} 的"
+                                  "子阶段里".format(iid, stage_id, cid, sid))
             if not item.get("summary"):
                 warnings.append("文档 {}/{} 缺 summary（编辑待补）".format(
                     cid, iid))
@@ -597,7 +664,7 @@ def cmd_pages(argv=None) -> int:
                 "# {} · {}".format(sid, series.get("title", sid)),
                 "",
             ]
-            if series.get("summary"):
+            if series.get("summary") and series["summary"] != series.get("learning_goal"):
                 lines += ["> {}".format(series["summary"]), ""]
             if series.get("learning_goal"):
                 lines += ["**学完这一系列，你能做到**：{}".format(
@@ -609,18 +676,56 @@ def cmd_pages(argv=None) -> int:
                     order += groups[label]
             if order:
                 lines += ["## 文档路线", ""]
-                lines += ["按阅读顺序（{} 篇；未标（选读）/（参考）的为主线）：".format(
+                lines += ["共 {} 篇；★ = 系列主线（先读），（选读）/（参考）= 按需。".format(
                     len(order)), ""]
+                # 子阶段分组：分组的事实住在系列文件的 stages 里，文档只带
+                # stage_id。没有子阶段的系列不硬凑分组标题——直接平铺。
+                sub_stages = {s.get("id"): s for s in series.get("stages") or []
+                              if s.get("id")}
+                buckets = {}
                 for it in order:
+                    stage_id = it.get("stage_id")
+                    st = sub_stages.get(stage_id) if stage_id else None
+                    if st is None:
+                        # 系列有子阶段却没归到任何一个的，落「其它材料」；
+                        # 系列根本没有子阶段的，不分组。
+                        if not sub_stages:
+                            continue
+                        key = (9999, "其它材料")
+                        slot = buckets.setdefault(key, {"goal": "", "items": []})
+                    else:
+                        key = (st.get("order") or 0, st.get("title") or stage_id)
+                        slot = buckets.setdefault(
+                            key, {"goal": st.get("goal") or "", "items": []})
+                    slot["items"].append(it)
+
+                def _emit_item(it):
                     role_label = _role_label(it.get("role"))
                     prefix = "" if role_label == "主线" else "（{}）".format(role_label)
+                    star = "★ " if it.get("spine") else ""
                     summary = it.get("summary") or ""
                     tail = " — {}".format(summary) if summary else ""
-                    lines.append("- [{}{}]({}){}{}".format(
-                        it.get("title", it.get("id")), prefix,
-                        it.get("permalink") or "#", tail,
-                        ""))
-                lines.append("")
+                    return "- {}[{}{}]({}){}{}".format(
+                        star, it.get("title", it.get("id")), prefix,
+                        it.get("permalink") or "#", tail, "")
+
+                if buckets:
+                    for gkey in sorted(buckets):
+                        ginfo = buckets[gkey]
+                        lines += ["### {}".format(gkey[1]), ""]
+                        if ginfo["goal"]:
+                            lines += ["> 学完能做什么：{}".format(ginfo["goal"]), ""]
+                        # 组内主线（★）置顶，其余按登记顺序。
+                        gitems = sorted(ginfo["items"],
+                                        key=lambda it: (not it.get("spine"),
+                                                        it.get("order") or 0))
+                        for it in gitems:
+                            lines.append(_emit_item(it))
+                        lines.append("")
+                else:
+                    for it in order:
+                        lines.append(_emit_item(it))
+                    lines.append("")
 
             # 前后系列（按合集的 series_order）
             sids = coll.get("series_order") or []

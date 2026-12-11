@@ -9,7 +9,8 @@
       "permalink": "/2026/12/04/source-tracks/pgvector/L2-index-framework/index-access-methods/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "pgvector 怎么把自己挂进 PostgreSQL 的索引框架？本文拆开 IndexAmRoutine 的每个标志位、amcanorderbyop 与 amcanorder 的区别、amvalidate 的签名与 opclass 校验、成本估算里那个硬编码的 0.55。"
     },
     {
       "id": "L2-index-framework-type-adaptation-tables",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/04/source-tracks/pgvector/L2-index-framework/type-adaptation-tables/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "两种 ANN 索引怎么接住四种向量类型？本文拆开 HnswTypeInfo 与 IvfflatTypeInfo 两张适配表的每个字段：maxDimensions 的字节预算、归一化路径、updateCenter 与 sumCenter 的互逆关系，以及默认 opclass 怎么选表。"
     }
   ]
 }

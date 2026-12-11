@@ -9,7 +9,8 @@
       "permalink": "/2026/12/06/source-tracks/linux-kernel/L4-driver-modules/learning-path/D1-%E9%A9%B1%E5%8A%A8%E6%A8%A1%E5%9D%97-%E4%BB%8Emodule_init%E5%88%B0%E5%AD%97%E7%AC%A6%E8%AE%BE%E5%A4%87/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "驱动模块是怎么进内核的：.ko 的 ELF 形状、insmod 到 module_init 的链路、module_init 的两个定义与 initcall 排序、模块状态机、符号导出与 GPL 约束、模块参数、卸载的引用计数，以及字符设备的 major/minor、cdev。行号基于 v7.4 树。"
     },
     {
       "id": "L4-driver-modules-learning-path-D2-设备模型-驱动绑定与probe是怎么被调用的",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/06/source-tracks/linux-kernel/L4-driver-modules/learning-path/D2-%E8%AE%BE%E5%A4%87%E6%A8%A1%E5%9E%8B-%E9%A9%B1%E5%8A%A8%E7%BB%91%E5%AE%9A%E4%B8%8Eprobe%E6%98%AF%E6%80%8E%E4%B9%88%E8%A2%AB%E8%B0%83%E7%94%A8%E7%9A%84/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "设备与驱动怎么绑定、probe 怎么被调用：kobject/device/driver/bus/class、sysfs 与 uevent、bus 匹配、override、device_add→really_probe、-EPROBE_DEFER、devres、MSI-X。行号基于 v7.4 树。"
     }
   ]
 }

@@ -5,5 +5,25 @@
   "summary": "能在本地编译出带调试符号的 PG，并用 GDB 跟一条 SQL 走完它的入口。",
   "learning_goal": "能在本地编译出带调试符号的 PG，并用 GDB 跟一条 SQL 走完它的入口。",
   "order": 0,
-  "status": "active"
+  "status": "active",
+  "stages": [
+    {
+      "id": "L01.1",
+      "order": 0,
+      "title": "编译与调试",
+      "goal": "能在本地用 Meson 编出带调试符号的 PostgreSQL，并在 GDB 里于 initdb 的入口断下来。"
+    },
+    {
+      "id": "L01.2",
+      "order": 10,
+      "title": "进程启动与生命周期",
+      "goal": "能说清 initdb 与 pg_ctl 各自拉起了哪些进程，postmaster 又怎么把一个请求交给 backend。"
+    },
+    {
+      "id": "L01.3",
+      "order": 20,
+      "title": "代码结构与客户端",
+      "goal": "能画出 src/ 下的目录分工，并用一次 libpq 连接走通客户端到服务端的报文路径。"
+    }
+  ]
 }

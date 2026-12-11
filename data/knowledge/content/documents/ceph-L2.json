@@ -9,7 +9,8 @@
       "permalink": "/2026/11/25/source-tracks/ceph/L2-architecture/learning-path/01-%E6%95%B4%E4%BD%93%E6%9E%B6%E6%9E%84%E4%B8%8E%E4%B8%80%E6%AC%A1%E5%86%99%E8%AF%B7%E6%B1%82%E7%9A%84%E5%AE%8C%E6%95%B4%E9%93%BE%E8%B7%AF/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "一次 rados put 到底发生了什么：从 librados 的 API 入口，到客户端算出 PG 与 acting set，到 MOSDOp 消息发出，再到 OSD 收包、PG 组事务、副本复制、BlueStore 落盘，最后 ack 回到客户端。本文按 v22 的真实符号逐段走一遍这条链路。"
     },
     {
       "id": "L2-architecture-learning-path-03-MON集群状态的产生与分发",
@@ -18,7 +19,8 @@
       "permalink": "/2026/11/26/source-tracks/ceph/L2-architecture/learning-path/03-MON%E9%9B%86%E7%BE%A4%E7%8A%B6%E6%80%81%E7%9A%84%E4%BA%A7%E7%94%9F%E4%B8%8E%E5%88%86%E5%8F%91/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "集群状态从哪来、到哪去：MON 怎么用 Paxos 表决、怎么选主、OSD 怎么用 beacon 把状态报上去、OSDMap 怎么变成 epoch 增量、又是怎么推给客户端和 OSD 的。本文按 v22 的真实符号逐段走一遍 MON 这条控制面。"
     },
     {
       "id": "L2-architecture-learning-path-04-PG状态机与恢复",
@@ -27,7 +29,8 @@
       "permalink": "/2026/11/26/source-tracks/ceph/L2-architecture/learning-path/04-PG%E7%8A%B6%E6%80%81%E6%9C%BA%E4%B8%8E%E6%81%A2%E5%A4%8D/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PG 从 peering 到 active 再回到 degraded，中间发生了什么？本文按 v22 的真实结构讲清三件事：状态机在 src/osd/PeeringState.cc（boost::statechart）、acting set 怎么选、恢复与 backfill 怎么一步步推进。"
     },
     {
       "id": "L2-architecture-learning-path-05-CRUSH数据放置",
@@ -36,7 +39,8 @@
       "permalink": "/2026/11/26/source-tracks/ceph/L2-architecture/learning-path/05-CRUSH%E6%95%B0%E6%8D%AE%E6%94%BE%E7%BD%AE/",
       "order": 30,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "一个 PG 怎么变成一组 OSD？按 v22 的真实结构讲清 CRUSH：源码在 src/crush/，哈希输入是 placement seed 不是 pgid，权重是 16.16 定点的「参与概率」，以及 up 到 acting 的三步后处理。"
     },
     {
       "id": "L2-architecture-learning-path-06-BlueStore对象与extent",
@@ -45,7 +49,8 @@
       "permalink": "/2026/11/26/source-tracks/ceph/L2-architecture/learning-path/06-BlueStore%E5%AF%B9%E8%B1%A1%E4%B8%8Eextent/",
       "order": 40,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "RADOS 对象在盘上长什么样？按 v22 的真实结构讲清 BlueStore：没有 journal 的设计、Onode→Extent→Blob 三层对象模型、v22 可插拔的 allocator 家族、RocksDB 与 BlueFS 的分工，以及一次写到底什么时候才算落盘。"
     },
     {
       "id": "L2-architecture-learning-path-07-事务与journal写什么时候算落盘",
@@ -54,7 +59,8 @@
       "permalink": "/2026/11/26/source-tracks/ceph/L2-architecture/learning-path/07-%E4%BA%8B%E5%8A%A1%E4%B8%8Ejournal%E5%86%99%E4%BB%80%E4%B9%88%E6%97%B6%E5%80%99%E7%AE%97%E8%90%BD%E7%9B%98/",
       "order": 50,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "一次写什么时候才算「落盘」？按 v22 真实代码讲清 journal 的四层含义、ObjectStore 事务的三个回调、BlueStore 的 11 态事务机、RocksDB WAL → BlueFS → 块设备的三级落盘链路、数据先于元数据的顺序约束，以及客户端 ack 究竟在哪一刻发出。"
     }
   ]
 }

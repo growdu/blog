@@ -9,7 +9,8 @@
       "permalink": "/2026/12/04/source-tracks/nginx/L4-configuration/learning-path/07-%E6%8C%87%E4%BB%A4%E8%A7%A3%E6%9E%90/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "一个配置文件怎么变成一棵运行期可查询的树：tokenizer 怎么切词、指令怎么分派到模块、NGX_CONF_TAKE1 是什么意思、include 怎么递归展开。行号基于 nginx 1.31.11。"
     },
     {
       "id": "L4-configuration-learning-path-08-server与location的查找",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/04/source-tracks/nginx/L4-configuration/learning-path/08-server%E4%B8%8Elocation%E7%9A%84%E6%9F%A5%E6%89%BE/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "一个请求怎么找到该走的虚拟主机和 location：Host 头如何选出 server、location 的四类形态与匹配顺序、if 在哪个阶段求值、try_files 落在哪个 phase。行号基于 nginx 1.31.11。"
     }
   ]
 }

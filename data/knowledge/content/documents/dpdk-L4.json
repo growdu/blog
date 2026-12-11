@@ -9,7 +9,8 @@
       "permalink": "/2026/12/02/source-tracks/dpdk/L4-modern/learning-path/07-rte-flow%E7%A1%AC%E4%BB%B6%E5%8D%B8%E8%BD%BD/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "rte_flow 是现代 DPDK 数据面的核心 API：把「匹配什么包」和「对它做什么」从 CPU 搬到网卡硬件。本文讲清 pattern + action 两段式结构、group 与 priority 的组织方式、JUMP 跨组机制、规则的生命周期四步。"
     },
     {
       "id": "L4-modern-learning-path-08-rte-graph与rte-node",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/02/source-tracks/dpdk/L4-modern/learning-path/08-rte-graph%E4%B8%8Erte-node/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "rte_graph 把转发逻辑组织成一张图：DPDK 负责调度这张图上的节点，你只管连边。本文按 27.03 源码讲清 graph 与 node 的分工、节点怎么注册、16 个内置节点分别干什么、26.11 那次调度算法改写，以及 rte_graph 和 rte_node 两套 API 名字的关系。"
     },
     {
       "id": "L4-modern-learning-path-09-rte-eventdev与dispatcher",
@@ -27,7 +29,8 @@
       "permalink": "/2026/12/02/source-tracks/dpdk/L4-modern/learning-path/09-rte-eventdev%E4%B8%8Edispatcher/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "rte_eventdev 是 DPDK 的第三种编程模型：包不再属于某个队列，而是被投递给订阅它的处理者。本文讲清 device 与 adapter 的分工、事件环怎么把网卡包接进来、rx adapter 内部仍在轮询这个关键事实，以及 lib/dispatcher。"
     }
   ]
 }

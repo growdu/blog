@@ -9,7 +9,8 @@
       "permalink": "/2026/12/06/source-tracks/gpu-systems/L5-inference-serving/flashattention-and-pagedattention/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "Attention 的两场革命：FlashAttention 怎么用分块与在线 softmax 把 N² 的显存账变成 O(N)，PagedAttention 怎么用块表与写时复制把 KV cache 的碎片与浪费压到几个百分点。"
     },
     {
       "id": "L5-inference-serving-inference-optimization-and-scheduling",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/06/source-tracks/gpu-systems/L5-inference-serving/inference-optimization-and-scheduling/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "推理怎么省、怎么快：KV cache 的账、连续批处理与分页、PagedAttention、量化怎么选、Prefill/Decode 分离与投机解码，以及 TTFT / TPOT / Goodput 这几个指标怎么读。"
     }
   ]
 }

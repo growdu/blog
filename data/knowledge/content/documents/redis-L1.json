@@ -9,7 +9,8 @@
       "permalink": "/2026/12/04/source-tracks/redis/L1-getting-started/learning-path/01-%E6%BA%90%E7%A0%81%E6%A0%91%E5%9C%B0%E5%9B%BE%E4%B8%8E%E6%9E%84%E5%BB%BA/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "23 万行 C 代码怎么不迷路：Redis 源码树的目录分工、顶层 Makefile 与 src/Makefile 的三层构建关系、480 个命令 JSON 的代码生成链，以及四处名字对不上的坑。"
     },
     {
       "id": "L1-getting-started-learning-path-02-启动全流程与配置系统",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/04/source-tracks/redis/L1-getting-started/learning-path/02-%E5%90%AF%E5%8A%A8%E5%85%A8%E6%B5%81%E7%A8%8B%E4%B8%8E%E9%85%8D%E7%BD%AE%E7%B3%BB%E7%BB%9F/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "Redis 从 main() 到进入事件循环的完整启动时序，以及配置系统怎么把 redis.conf 的每一行变成运行时状态：标准配置表、命令行覆盖规则、启动期系统检查、线程延后初始化的原因。"
     }
   ]
 }

@@ -9,7 +9,10 @@
       "permalink": "/2026/08/18/source-tracks/postgresql/L14-replication-logical/learning-path/13-logical-replication/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "物理复制的限制（见 12.11）让逻辑复制成为必然： - 跨大版本：物理格式不兼容（pg_upgrade 也不支持跨多版本）；逻辑只关心 row data - 表级粒度：只想复制某些表 - 异构数据：要把变化同步到 Kafka / Redis / Snowflake - 双向同步：多写模型（log…",
+      "stage_id": "L14.3",
+      "spine": true
     },
     {
       "id": "L14-replication-logical-逻辑解码",
@@ -18,7 +21,9 @@
       "permalink": "/2026/03/03/source-tracks/postgresql/L14-replication-logical/%E9%80%BB%E8%BE%91%E8%A7%A3%E7%A0%81/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "逻辑解码把 WAL 还原成行级变更事件。本文从 PostgreSQL 18.7 源码讲透其核心机制：输出插件接口、pg_logical_slot_get_changes 的两条读路径、快照与 xmin 冻结、reorder buffer 的内存上限与落盘，以及各插件的取舍。",
+      "stage_id": "L14.1"
     },
     {
       "id": "L14-replication-logical-DDL",
@@ -27,7 +32,9 @@
       "permalink": "/2026/03/06/source-tracks/postgresql/L14-replication-logical/DDL/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "逻辑复制里的 DDL 难题：PostgreSQL 原生逻辑复制只复制 DML 不复制 DDL。本文对照 PG 18 源码讲清协议为什么没有 DDL 消息、订阅端为什么必须先手工建 schema，以及 pglogical、PolarDB、openGauss 各方案怎么补这块。",
+      "stage_id": "L14.3"
     },
     {
       "id": "L14-replication-logical-ai逻辑解码",
@@ -36,7 +43,9 @@
       "permalink": "/2026/03/06/source-tracks/postgresql/L14-replication-logical/ai%E9%80%BB%E8%BE%91%E8%A7%A3%E7%A0%81/",
       "order": 30,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "基于对PolarDB源码和PostgreSQL LogLogicalMessage 机制的分析，以下是DDL自动传输的实现原理详解：",
+      "stage_id": "L14.1"
     },
     {
       "id": "L14-replication-logical-pglogical详解",
@@ -45,7 +54,9 @@
       "permalink": "/2026/03/06/source-tracks/postgresql/L14-replication-logical/pglogical%E8%AF%A6%E8%A7%A3/",
       "order": 40,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "pglogical 是挂在 PostgreSQL 逻辑解码框架上的第三方插件。本文从 OutputPluginCallbacks 接口面讲清它怎么填回调、怎么自带 DDL 通道、origin 过滤与冲突处理怎么落地，以及 PG 18 上怎么验证。",
+      "stage_id": "L14.3"
     },
     {
       "id": "L14-replication-logical-polardb逻辑解码源码解读",
@@ -54,7 +65,9 @@
       "permalink": "/2026/03/06/source-tracks/postgresql/L14-replication-logical/polardb%E9%80%BB%E8%BE%91%E8%A7%A3%E7%A0%81%E6%BA%90%E7%A0%81%E8%A7%A3%E8%AF%BB/",
       "order": 50,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PolarDB 共享存储下 DDL 靠 WAL 里的 DDL 锁做集群级同步，而原生逻辑解码不产出可解析的 DDL 记录。本文从 PostgreSQL 18.7 的输出插件接口面讲清这条链路该怎么接、怎么验证。",
+      "stage_id": "L14.3"
     },
     {
       "id": "L14-replication-logical-逻辑解码支持DDL",
@@ -63,7 +76,9 @@
       "permalink": "/2026/03/06/source-tracks/postgresql/L14-replication-logical/%E9%80%BB%E8%BE%91%E8%A7%A3%E7%A0%81%E6%94%AF%E6%8C%81DDL/",
       "order": 60,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PostgreSQL 原生 logical decoding 解不出 DDL，因为 output plugin 回调里没有 DDL 这一类；本文讲清底层能力为什么够不着 DDL，以及 pglogical、PolarDB、openGauss 各自怎么绕过去、代价是什么。",
+      "stage_id": "L14.3"
     },
     {
       "id": "L14-replication-logical-pg15逻辑复制支持DDL",
@@ -72,7 +87,9 @@
       "permalink": "/2026/03/11/source-tracks/postgresql/L14-replication-logical/pg15%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E6%94%AF%E6%8C%81DDL/",
       "order": 70,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "那么可以设计一套 “最小侵入内核”的实现方案。我按 接口层 → catalog → WAL → decoding → apply worker → 执行DDL 的完整链路讲清楚。",
+      "stage_id": "L14.3"
     },
     {
       "id": "L14-replication-logical-pglogical.so",
@@ -81,7 +98,9 @@
       "permalink": "/2026/03/11/source-tracks/postgresql/L14-replication-logical/pglogical.so/",
       "order": 80,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "pglogical 是 PostgreSQL 上常用的第三方逻辑复制扩展。本文从 PostgreSQL 18.7 源码讲清它怎么被加载：dlopen 与 magic block、CREATE EXTENSION 的 SQL 层、输出插件接口，以及 DDL 的 logical message 通道。",
+      "stage_id": "L14.3"
     },
     {
       "id": "L14-replication-logical-pglogical支持DDL搭建教程",
@@ -90,7 +109,9 @@
       "permalink": "/2026/03/11/source-tracks/postgresql/L14-replication-logical/pglogical%E6%94%AF%E6%8C%81DDL%E6%90%AD%E5%BB%BA%E6%95%99%E7%A8%8B/",
       "order": 90,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "使用如下命令初始化数据库：",
+      "stage_id": "L14.3"
     },
     {
       "id": "L14-replication-logical-LogLogicalMessage详解",
@@ -99,7 +120,9 @@
       "permalink": "/2026/04/14/source-tracks/postgresql/L14-replication-logical/LogLogicalMessage%E8%AF%A6%E8%A7%A3/",
       "order": 100,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "本文面向需要理解 PostgreSQL 逻辑复制/逻辑解码链路的开发人员，解释 LogLogicalMessage 的定位、内部实现、设计初衷和工程使用方式。",
+      "stage_id": "L14.1"
     },
     {
       "id": "L14-replication-logical-logical_use",
@@ -108,7 +131,9 @@
       "permalink": "/2026/04/14/source-tracks/postgresql/L14-replication-logical/logical_use/",
       "order": 110,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "本文通过实际操作演示 PostgreSQL 15 逻辑复制的完整流程，重点展示： - WAL（Write-Ahead Logging）日志的生成与解析 - LSN（Log Sequence Number）的推进机制 - 事务（Transaction）与 WAL 的关系 - 快照（Snapshot）…",
+      "stage_id": "L14.3"
     },
     {
       "id": "L14-replication-logical-指定列同步对逻辑复制支持DDL的影响",
@@ -117,7 +142,9 @@
       "permalink": "/2026/04/14/source-tracks/postgresql/L14-replication-logical/%E6%8C%87%E5%AE%9A%E5%88%97%E5%90%8C%E6%AD%A5%E5%AF%B9%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E6%94%AF%E6%8C%81DDL%E7%9A%84%E5%BD%B1%E5%93%8D/",
       "order": 120,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "列级复制与 DDL 复制叠加时的边界问题：只同步部分列时，加列、删列、改类型如何破坏两端 schema 一致性，以及 PG 18 里列映射的真实机制与两种设计取舍。",
+      "stage_id": "L14.3"
     },
     {
       "id": "L14-replication-logical-逻辑复制源码分析",
@@ -126,7 +153,9 @@
       "permalink": "/2026/04/14/source-tracks/postgresql/L14-replication-logical/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E6%BA%90%E7%A0%81%E5%88%86%E6%9E%90/",
       "order": 130,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "逻辑复制与物理复制使用相同的发送框架，都在walsender中进行发送。整体流程大致如下：",
+      "stage_id": "L14.3"
     },
     {
       "id": "L14-replication-logical-逻辑复制解惑",
@@ -135,7 +164,9 @@
       "permalink": "/2026/04/14/source-tracks/postgresql/L14-replication-logical/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E8%A7%A3%E6%83%91/",
       "order": 140,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "在初次写入数据的时候，ddl写到了系统表，dml先写入日志，然后apply成数据。 当前逻辑复制的原理是根据lsn读取wal日志，将wal日志decode成sql，然后发送目标端。",
+      "stage_id": "L14.3"
     },
     {
       "id": "L14-replication-logical-ddl同步架构",
@@ -144,7 +175,9 @@
       "permalink": "/2026/07/03/source-tracks/postgresql/L14-replication-logical/ddl%E5%90%8C%E6%AD%A5%E6%9E%B6%E6%9E%84/",
       "order": 150,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "逻辑复制同步 DDL 的完整链路：发布端在 ProcessUtility 拦截、编码成逻辑消息进 WAL，订阅端解码并重放；讲清为什么不能直接传 SQL 文本，以及 DDL 与 DML 的顺序保证从哪来。",
+      "stage_id": "L14.3"
     },
     {
       "id": "L14-replication-logical-逻辑复制支持ddl问题",
@@ -153,7 +186,9 @@
       "permalink": "/2026/07/03/source-tracks/postgresql/L14-replication-logical/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E6%94%AF%E6%8C%81ddl%E9%97%AE%E9%A2%98/",
       "order": 160,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "黎哥， 目前apply的流程基本跑通了。但是在做的过程中发现使用新增系统表这种方式总感觉比较奇怪，侵入性修改很严重。 然后后面我又查了下资料和社区的讨论，发现社区之前就预留了写逻辑日志的接口LogLogicalMessage，可以直接利用LogLogicalMessage来写入自定义的wal日志，…",
+      "stage_id": "L14.3"
     },
     {
       "id": "L14-replication-logical-postgresql逻辑复制-DML",
@@ -162,7 +197,9 @@
       "permalink": "/2026/07/27/source-tracks/postgresql/L14-replication-logical/postgresql%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6-DML/",
       "order": 170,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PostgreSQL 18 逻辑复制的数据面全链路：从 WAL 记录、logical decoding 解码、pgoutput 组装复制协议消息，到订阅端 apply worker 落库；重点讲清事务原子性、顺序保证、快照阻塞与冲突检测四条一致性边界。",
+      "stage_id": "L14.3"
     },
     {
       "id": "L14-replication-logical-逻辑解码DDL-Replay框架设计",
@@ -171,7 +208,9 @@
       "permalink": "/2026/07/27/source-tracks/postgresql/L14-replication-logical/%E9%80%BB%E8%BE%91%E8%A7%A3%E7%A0%81DDL-Replay%E6%A1%86%E6%9E%B6%E8%AE%BE%E8%AE%A1/",
       "order": 180,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "逻辑解码的 DDL 回放框架设计：一条 DDL 从源库执行到订阅端重放，ReorderBuffer 如何保证事务内 DDL 与 DML 的顺序、事务提交边界、对象已存在的幂等处理，以及失败重试的语义。",
+      "stage_id": "L14.3"
     },
     {
       "id": "L14-replication-logical-ddl同步架构-html",
@@ -180,7 +219,8 @@
       "permalink": "/2026/08/11/source-tracks/postgresql/L14-replication-logical/ddl%E5%90%8C%E6%AD%A5%E6%9E%B6%E6%9E%84-html/",
       "order": 190,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": ""
     },
     {
       "id": "L14-replication-logical-postgresql-logical-replication-with-partitioned-tables",
@@ -189,7 +229,9 @@
       "permalink": "/2026/08/24/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-with-partitioned-tables/",
       "order": 200,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "主要源码路径： - ~/cwork/postgresql/src/backend/replication/logical/worker.c - ~/cwork/postgresql/src/backend/replication/logical/tablesync.c - ~/cwork/post…",
+      "stage_id": "L14.3"
     },
     {
       "id": "L14-replication-logical-postgresql-logical-replication-worker-model",
@@ -198,7 +240,9 @@
       "permalink": "/2026/08/24/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-worker-model/",
       "order": 210,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "主要源码路径： - ~/cwork/postgresql/src/backend/replication/logical/launcher.c - ~/cwork/postgresql/src/backend/replication/logical/worker.c - ~/cwork/postg…",
+      "stage_id": "L14.2"
     },
     {
       "id": "L14-replication-logical-postgresql-logical-replication-ddl-trigger-apply-worker",
@@ -207,7 +251,9 @@
       "permalink": "/2026/08/24/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-ddl-trigger-apply-worker/",
       "order": 220,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "主要源码路径： - ~/cwork/postgresql/src/backend/replication/logical/worker.c - ~/cwork/postgresql/src/backend/replication/logical/tablesync.c - ~/cwork/post…",
+      "stage_id": "L14.2"
     },
     {
       "id": "L14-replication-logical-postgresql-logical-replication-partitioned-insert-flow",
@@ -216,7 +262,9 @@
       "permalink": "/2026/08/24/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-partitioned-insert-flow/",
       "order": 230,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "主要源码路径： - ~/cwork/postgresql/src/backend/replication/pgoutput/pgoutput.c - ~/cwork/postgresql/src/backend/replication/logical/proto.c - ~/cwork/postg…",
+      "stage_id": "L14.3"
     },
     {
       "id": "L14-replication-logical-postgresql-logical-replication-streaming-spill",
@@ -225,7 +273,9 @@
       "permalink": "/2026/08/26/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-streaming-spill/",
       "order": 240,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "\\\"我的 pg_replslot/<slot>/ 目录下堆了 500 多万个 .spill 文件，磁盘快炸了；监控看到 streaming=on/parallel 已经开了，我以为 streaming 就是流式，就不会 spill。\\\"",
+      "stage_id": "L14.3"
     },
     {
       "id": "L14-replication-logical-postgresql-logical-replication-spill-deep-dive",
@@ -234,7 +284,9 @@
       "permalink": "/2026/08/26/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-spill-deep-dive/",
       "order": 250,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "在逻辑复制的生态里，spill 是一个高频混淆词。试图搜过 PostgreSQL 官方文档的读者会发现一个尴尬的事实：",
+      "stage_id": "L14.3"
     },
     {
       "id": "L14-replication-logical-postgresql-logical-replication-monitoring",
@@ -243,7 +295,9 @@
       "permalink": "/2026/08/28/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-monitoring/",
       "order": 260,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "监控逻辑复制这件事，\\\"看 pg_stat_subscription 一眼够不够？\\\"——不够。原因有三：",
+      "stage_id": "L14.3"
     },
     {
       "id": "L14-replication-logical-postgresql-logical-replication-reorderbuffer-transaction",
@@ -252,7 +306,9 @@
       "permalink": "/2026/08/28/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-reorderbuffer-transaction/",
       "order": 270,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "很多人以为逻辑复制就是\\\"publisher 解码 WAL → subscriber 重放\\\"——把它想成一份 tcpdump -X + psql -f。但只要你想过一次\\\"如果事务在 publisher 上回滚了，subscriber 怎么办？\\\"、\\\"如果 publisher 写到一半崩了，重…",
+      "stage_id": "L14.1"
     },
     {
       "id": "L14-replication-logical-postgresql-logical-replication-ddl-dml-ordering",
@@ -261,7 +317,9 @@
       "permalink": "/2026/08/31/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-ddl-dml-ordering/",
       "order": 280,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "我先给你看一个会让你半夜被报警叫醒的场景：",
+      "stage_id": "L14.3"
     },
     {
       "id": "L14-replication-logical-postgresql-logical-replication-docker-setup",
@@ -270,7 +328,9 @@
       "permalink": "/2026/09/01/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-docker-setup/",
       "order": 290,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PostgreSQL 的逻辑复制（Logical Replication）自 10.0 起成为内核能力，基于 发布（Publication）/ 订阅（Subscription） 模型，把发布端表的 WAL 解码为逻辑变更（pgoutput 插件），由订阅端 apply worker 回放。",
+      "stage_id": "L14.3"
     },
     {
       "id": "L14-replication-logical-postgresql-logical-replication-throughput-benchmark",
@@ -279,7 +339,9 @@
       "permalink": "/2026/09/03/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-throughput-benchmark/",
       "order": 300,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "想测 PostgreSQL 逻辑复制的吞吐率，第一直觉是\\\"找一个叫 logical-replication-benchmark 的工具\\\"——没有。PostgreSQL 官方仓库里没有这种独立 benchmark；pg_logicalbench / logical-replication-ben…",
+      "stage_id": "L14.3"
     },
     {
       "id": "L14-replication-logical-postgresql-logical-replication-parallel-worker",
@@ -288,7 +350,9 @@
       "permalink": "/2026/09/03/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-parallel-worker/",
       "order": 310,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "看到\\\"PG 逻辑复制并行\\\"这几个字，很多人会想到两种东西：",
+      "stage_id": "L14.2"
     },
     {
       "id": "L14-replication-logical-postgresql-apply-parallel-worker",
@@ -297,7 +361,9 @@
       "permalink": "/2026/09/11/source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-worker/",
       "order": 320,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PG 16 引入的 streaming=parallel 选项允许单个大事务在 apply 阶段被切分为多个 stream,并行地由多个 worker 进程同时处理,极大加速大事务的同步延迟。",
+      "stage_id": "L14.2"
     },
     {
       "id": "L14-replication-logical-postgresql-logical-replication-apply-parallel-tuning",
@@ -306,7 +372,9 @@
       "permalink": "/2026/09/11/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-apply-parallel-tuning/",
       "order": 330,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PG 16 引入 streaming=parallel 之后,逻辑复制的吞吐上了一个量级,但随之而来的是大量可调旋钮——开多了打爆内存、抢占锁导致死锁、Worker 池溢出、spill 文件暴涨……这篇文章把 PG 18 上 Apply Parallel Worker(以下简称 PA)涉及的所有可…",
+      "stage_id": "L14.2"
     },
     {
       "id": "L14-replication-logical-postgresql-logical-replication-add-guc",
@@ -315,7 +383,9 @@
       "permalink": "/2026/09/14/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-add-guc/",
       "order": 340,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PG 的 GUC(Grand Unified Configuration)是 一切配置参数的总称。在内核开发者眼里,一个 GUC 由 5 部分组成:",
+      "stage_id": "L14.3"
     },
     {
       "id": "L14-replication-logical-postgresql-logical-replication-stream-publisher",
@@ -324,7 +394,9 @@
       "permalink": "/2026/09/14/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-stream-publisher/",
       "order": 350,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "源码位置:src/backend/utils/misc/guc_tables.c:2604,src/include/replication/reorderbuffer.h:27。",
+      "stage_id": "L14.1"
     },
     {
       "id": "L14-replication-logical-postgresql-apply-parallel-lock-stream",
@@ -333,7 +405,9 @@
       "permalink": "/2026/09/16/source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-lock-stream/",
       "order": 360,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "源码位置:src/backend/replication/logical/applyparallelworker.c:1598。",
+      "stage_id": "L14.2"
     },
     {
       "id": "L14-replication-logical-postgresql-apply-parallel-worker-code-analysis",
@@ -342,7 +416,9 @@
       "permalink": "/2026/09/16/source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-worker-code-analysis/",
       "order": 370,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "源码位置:src/backend/replication/logical/applyparallelworker.c(1655 行)。",
+      "stage_id": "L14.2"
     },
     {
       "id": "L14-replication-logical-postgresql-apply-leader-worker-code-analysis",
@@ -351,7 +427,9 @@
       "permalink": "/2026/09/16/source-tracks/postgresql/L14-replication-logical/postgresql-apply-leader-worker-code-analysis/",
       "order": 380,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "applyparallelworker.c 表面上是一个 1646 行的文件,但里面同时承载了 两套截然不同的角色:",
+      "stage_id": "L14.2"
     },
     {
       "id": "L14-replication-logical-postgresql-reorder-buffer-code-analysis",
@@ -360,7 +438,9 @@
       "permalink": "/2026/09/17/source-tracks/postgresql/L14-replication-logical/postgresql-reorder-buffer-code-analysis/",
       "order": 390,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PostgreSQL 的逻辑复制链路:",
+      "stage_id": "L14.1"
     },
     {
       "id": "L14-replication-logical-postgresql-logical-replication-end-to-end-flow",
@@ -369,7 +449,9 @@
       "permalink": "/2026/10/10/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-end-to-end-flow/",
       "order": 400,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "本文很长，推荐读法：",
+      "stage_id": "L14.2"
     },
     {
       "id": "L14-replication-logical-postgresql-snapbuild-deep-dive",
@@ -378,7 +460,9 @@
       "permalink": "/2026/10/16/source-tracks/postgresql/L14-replication-logical/postgresql-snapbuild-deep-dive/",
       "order": 410,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "逻辑解码的核心矛盾:我们要在 WAL 记录中\\\"还原\\\"当时的元组,但元组中的 tid 是 catalog 表的(系统表),而 catalog 表本身也在被并发修改。要读 catalog 的历史版本,只能靠 MVCC 快照。",
+      "stage_id": "L14.1"
     },
     {
       "id": "L14-replication-logical-postgresql-logical-replication-end-to-end",
@@ -387,7 +471,9 @@
       "permalink": "/2026/10/19/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-end-to-end/",
       "order": 420,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "逻辑复制的本质是:把 publisher 的 WAL 字节流,通过一系列\\\"翻译\\\",变成订阅者能直接 apply 的 SQL 操作流。翻译过程涉及 6 层协作。",
+      "stage_id": "L14.2"
     },
     {
       "id": "L14-replication-logical-postgresql-snapbuild-find-snapshot-deep-dive",
@@ -396,7 +482,9 @@
       "permalink": "/2026/10/19/source-tracks/postgresql/L14-replication-logical/postgresql-snapbuild-find-snapshot-deep-dive/",
       "order": 430,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "由 LogStandbySnapshot()(src/backend/storage/ipc/standby.c:1282)周期生成: - bgwriter 周期 15s - checkpointer 在 CHECKPOINT 前 - SnapBuildWaitSnapshot 等老 xid 结束",
+      "stage_id": "L14.1"
     },
     {
       "id": "L14-replication-logical-postgresql-logical-replication-lsn-flow",
@@ -405,7 +493,9 @@
       "permalink": "/2026/10/19/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-lsn-flow/",
       "order": 440,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "每个 segment 16MB(wal_segment_size,默认)。段文件名编码 LSN 的高地址: - 000000010000000000000003 表示 timeline 1,起始 LSN 0/03000000",
+      "stage_id": "L14.2"
     },
     {
       "id": "L14-replication-logical-opengauss-parallel-decoding-design",
@@ -414,7 +504,9 @@
       "permalink": "/2026/10/19/source-tracks/postgresql/L14-replication-logical/opengauss-parallel-decoding-design/",
       "order": 450,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PG 原版逻辑复制采用单线程顺序解码(参考 ~/cwork/postgresql/src/backend/replication/logical/reorderbuffer.c 5615 行、decode.c 1316 行):",
+      "stage_id": "L14.3"
     },
     {
       "id": "L14-replication-logical-postgresql-logical-replication-catalog-visibility",
@@ -423,7 +515,9 @@
       "permalink": "/2026/10/20/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-catalog-visibility/",
       "order": 460,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PostgreSQL 逻辑复制的 catalog 改动如何影响可见性判定，以及 xmin/xmax 是怎么推进的——一篇源码级的全景分析。",
+      "stage_id": "L14.3"
     },
     {
       "id": "L14-replication-logical-postgresql-reorderbuffer-c-function-reference",
@@ -432,7 +526,9 @@
       "permalink": "/2026/10/20/source-tracks/postgresql/L14-replication-logical/postgresql-reorderbuffer-c-function-reference/",
       "order": 470,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "为能读懂本文: - 看完 postgresql-reorder-buffer-code-analysis 这篇 1321 行架构综述,可以建立顶层方法论 - SnapshotData、pairingheap、HTAB、Slab、GenerationMemoryContext、dlist_*、dc…",
+      "stage_id": "L14.1"
     },
     {
       "id": "L14-replication-logical-pgoutput_change到HeapTupleSatisfiesVisibility调用栈分析",
@@ -441,7 +537,9 @@
       "permalink": "/2026/10/21/source-tracks/postgresql/L14-replication-logical/pgoutput_change%E5%88%B0HeapTupleSatisfiesVisibility%E8%B0%83%E7%94%A8%E6%A0%88%E5%88%86%E6%9E%90/",
       "order": 480,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "逻辑复制的工作流是一个三层流水线：",
+      "stage_id": "L14.1"
     },
     {
       "id": "L14-replication-logical-pg-recvlogical-deep-dive",
@@ -450,7 +548,9 @@
       "permalink": "/2026/11/26/source-tracks/postgresql/L14-replication-logical/pg-recvlogical-deep-dive/",
       "order": 500,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "逐行拆解 pg_recvlogical 与它背后的 walsender、输出插件、复制槽推进机制，并讲清它与完整逻辑复制（订阅者 apply）到底差在哪。",
+      "stage_id": "L14.2"
     },
     {
       "id": "L14-replication-logical-postgresql-logical-replication-slot-lsn-advance",
@@ -459,7 +559,9 @@
       "permalink": "/2026/12/09/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-slot-lsn-advance/",
       "order": 510,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "restart_lsn 只走「候选→确认→提拔」三步，confirmed_flush_lsn 是所有确认路径的唯一汇聚点。本文按 REL_18_7 源码逐函数拆开这两条推进流程：谁在何时改写、何时落盘、卡住时症状是什么。",
+      "stage_id": "L14.1"
     },
     {
       "id": "L14-replication-logical-postgresql-apply-vs-client-dml",
@@ -468,7 +570,9 @@
       "permalink": "/2026/12/09/source-tracks/postgresql/L14-replication-logical/postgresql-apply-vs-client-dml/",
       "order": 520,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "客户端执行一条 INSERT 要过词法、语义、计划器十几道关卡,订阅端 apply 收到的却是协议字节流里的成品元组。本文按 REL_18_7 源码逐函数对照两条路径,并回答:靠触发器在 DML 里执行的 DDL,订阅端会不会跟着执行。",
+      "stage_id": "L14.2"
     },
     {
       "id": "L14-replication-logical-postgresql-apply-worker-autonomous-transaction",
@@ -477,7 +581,9 @@
       "permalink": "/2026/12/10/source-tracks/postgresql/L14-replication-logical/postgresql-apply-worker-autonomous-transaction/",
       "order": 530,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "apply worker 想执行自治事务(独立提交的审计、失败留痕、触发器自治写),五处要先适配:错误模型分层、借进程的路径、origin 进度与幂等键、退出清理、replica 角色语义。全部以 REL_18_7 源码为据。",
+      "stage_id": "L14.2"
     },
     {
       "id": "L14-replication-logical-postgresql-subscriber-process-model",
@@ -486,7 +592,9 @@
       "permalink": "/2026/12/11/source-tracks/postgresql/L14-replication-logical/postgresql-subscriber-process-model/",
       "order": 540,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "订阅端进程模型源码拆解:postmaster 拉起 launcher 与 apply worker 的两条路径,apply worker 与普通 backend 在入口循环、认证、协议方向、信号、错误模型、PGPROC 标识上的逐项差异,以及进程预算池与重启语义。按 REL_18_7 逐处锚定。",
+      "stage_id": "L14.2"
     }
   ]
 }

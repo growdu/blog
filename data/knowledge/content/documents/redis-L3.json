@@ -9,7 +9,8 @@
       "permalink": "/2026/12/04/source-tracks/redis/L3-data-structures/learning-path/05-kvstore%E4%B8%8Edict%E9%94%AE%E7%A9%BA%E9%97%B4/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "键空间在这棵树里是三层：redisDb 持有 kvstore，kvstore 持有一组按槽位切分的 dict，dict 底层是新的 bucket + child bucket 链。本文把三层逐个拆开，讲清槽位怎么定、键怎么落位、rehash 怎么走。"
     },
     {
       "id": "L3-data-structures-learning-path-06-紧凑编码与编码转换",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/04/source-tracks/redis/L3-data-structures/learning-path/06-%E7%B4%A7%E5%87%91%E7%BC%96%E7%A0%81%E4%B8%8E%E7%BC%96%E7%A0%81%E8%BD%AC%E6%8D%A2/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "listpack / quicklist / intset 的字节布局与切分规则，hash / set / zset 各自的编码形态，转换阈值从哪来，以及 8.x 才有的 B+ tree zset。"
     }
   ]
 }

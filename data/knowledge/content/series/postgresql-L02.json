@@ -5,5 +5,19 @@
   "summary": "能说清 postmaster 拉起的每个后台进程各干什么、什么时候退出。",
   "learning_goal": "能说清 postmaster 拉起的每个后台进程各干什么、什么时候退出。",
   "order": 10,
-  "status": "active"
+  "status": "active",
+  "stages": [
+    {
+      "id": "L02.1",
+      "order": 0,
+      "title": "后台进程家族",
+      "goal": "能分别说出 BgWriter、WalWriter、autovacuum 等后台进程的职责、触发时机与退出条件。"
+    },
+    {
+      "id": "L02.2",
+      "order": 10,
+      "title": "检查点",
+      "goal": "能解释一次检查点做了什么、脏页怎么被写回，以及检查点与 WAL 刷盘谁先谁后。"
+    }
+  ]
 }

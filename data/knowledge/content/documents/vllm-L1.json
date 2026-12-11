@@ -9,7 +9,8 @@
       "permalink": "/2026/12/08/source-tracks/vllm/L1-getting-started/learning-path/01-%E7%BC%96%E8%AF%91%E4%B8%8E%E4%BB%A3%E7%A0%81%E5%9C%B0%E5%9B%BE/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "读 vLLM 源码前先搭实验台：pip 的包与源码树是什么关系、pyproject.toml / setup.py / CMakeLists.txt 各管什么、csrc/ 的 CUDA 扩展怎么编，以及 vllm/v1/ 的四层目录与 V0 老路径。行号基于 v0.35.0rc0-219 实测。"
     },
     {
       "id": "L1-getting-started-learning-path-02-一次请求的完整路径",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/08/source-tracks/vllm/L1-getting-started/learning-path/02-%E4%B8%80%E6%AC%A1%E8%AF%B7%E6%B1%82%E7%9A%84%E5%AE%8C%E6%95%B4%E8%B7%AF%E5%BE%84/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "一条 OpenAI chat 请求从 HTTP 进 vLLM 前端，经 renderer、AsyncLLM、ZMQ、Scheduler、GPUModelRunner、Sampler，到 detokenizer 与 SSE 回包的全链路，逐段给出函数名与行号。"
     }
   ]
 }

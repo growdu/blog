@@ -9,7 +9,8 @@
       "permalink": "/2026/12/04/source-tracks/redis/L6-persistence-and-replication/learning-path/11-RDB%E4%B8%8EAOF/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "RDB 是二进制快照，AOF 是增量日志（base 段默认是 RDB）。这棵树里 RDB 版本号是 17，过期时间写进 key 元数据而不是独立的 expires 表；AOF 用 manifest 把 base 和 incr 串起来。本文讲两者的磁盘格式、fork 快照、fsync 策略与启动加载。"
     },
     {
       "id": "L6-persistence-and-replication-learning-path-12-复制链路从PSYNC到增量",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/04/source-tracks/redis/L6-persistence-and-replication/learning-path/12-%E5%A4%8D%E5%88%B6%E9%93%BE%E8%B7%AF%E4%BB%8EPSYNC%E5%88%B0%E5%A2%9E%E9%87%8F/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "复制链路是 Redis 里最绕的一段协议。本文按源码把副本连上主节点、握手、PSYNC、全量与增量、积压缓冲区、升主这一整条链路走一遍，并标出这棵树相对 7.x 多出来的东西。"
     }
   ]
 }

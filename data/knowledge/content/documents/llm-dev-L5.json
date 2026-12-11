@@ -9,7 +9,8 @@
       "permalink": "/2026/12/01/source-tracks/llm-dev/L5-agent-serving/agent-and-inference-serving/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "模型不执行任何东西，它只会写下一份结构化的调用请求。这一篇讲工具调用的四步循环与三家协议差异、工具描述怎么写、权限与提示注入怎么防、Agent 的三个上限，以及自己部署模型时 vLLM 的旋钮和观测指标。"
     },
     {
       "id": "L5-agent-serving-agent-observability-and-guardrails",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/01/source-tracks/llm-dev/L5-agent-serving/agent-observability-and-guardrails/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "Agent 的失败不报错：它绕路、多花钱、悄悄答错。本文讲三层可观测（span、轨迹树、成本归因）、OpenTelemetry GenAI 语义约定该发哪些属性、六道护栏各自拦什么，以及 Agent 特有的七种跑飞方式与对应的兜底设计。"
     },
     {
       "id": "L5-agent-serving-multi-agent-collaboration",
@@ -27,7 +29,8 @@
       "permalink": "/2026/12/01/source-tracks/llm-dev/L5-agent-serving/multi-agent-collaboration/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "什么时候该上多智能体？这一篇用 Anthropic 的官方工程文章和 OpenAI Agents SDK 的实际 API 讲清三种编排形态（supervisor / handoff / agent-as-tool）、成本倍数从哪来、上下文怎么隔离，以及哪些任务官方明确说别用多智能体。"
     },
     {
       "id": "L5-agent-serving-mcp-protocol-and-extensions",
@@ -36,7 +39,8 @@
       "permalink": "/2026/12/03/source-tracks/llm-dev/L5-agent-serving/mcp-protocol-and-extensions/",
       "order": 30,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "MCP 的规范本体和扩展是两回事。这一篇用官方扩展总览、2026-07-28 规范 changelog 与三个扩展的规范原文，讲清扩展的生命周期与协商机制、Skills over MCP 的完整性校验链、Tasks 的句柄语义、File Uploads 的实验状态，以及无状态化地基对实现方的影响。"
     }
   ]
 }

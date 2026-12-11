@@ -9,7 +9,8 @@
       "permalink": "/2026/09/01/source-tracks/postgresql/L11-optimizer/postgresql-user-capabilities/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "打开 psql，输入 \\\\?，屏幕会列出几十个反斜杠命令；输入 \\\\d 能看表，输入 SELECT version(); 能拿到版本号。这些动作背后是一台正在等你下命令的\\\"机器\\\"——但它到底是什么？"
     },
     {
       "id": "L11-optimizer-postgresql-senior-kernel-developer",
@@ -18,7 +19,8 @@
       "permalink": "/2026/10/14/source-tracks/postgresql/L11-optimizer/postgresql-senior-kernel-developer/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "先定义 \\\"资深\\\"——不要被 \\\"老员工 / 工龄 10 年\\\" 等同。"
     }
   ]
 }

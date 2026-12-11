@@ -9,7 +9,8 @@
       "permalink": "/2026/12/04/source-tracks/pgvector/L6-why-postgres-falls-short/postgres-index-framework/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PostgreSQL 内置六种索引访问方法，没有一种是为近似最近邻设计的。本文逐条核对 pg_am.dat、各 AM 的能力位、GiST 的 KNN 协议与 contrib/cube 的实现，说明 PostgreSQL 给出的是框架而不是算法。"
     },
     {
       "id": "L6-why-postgres-falls-short-the-price-of-a-new-am",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/04/source-tracks/pgvector/L6-why-postgres-falls-short/the-price-of-a-new-am/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "复用现成的索引行不行？本文拆解五条替代路线各自的断点，重点是 GiST 的 union 不变量与 HNSW、IVFFlat 的冲突；再算清自己写一个索引访问方法的代价：回调清单、跨 PostgreSQL 大版本的兼容分支，以及最难的那部分。"
     }
   ]
 }

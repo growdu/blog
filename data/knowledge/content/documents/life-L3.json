@@ -9,7 +9,8 @@
       "permalink": "/2026/07/29/source-tracks/life/L3-economy/A%E8%82%A1%E8%82%A1%E7%A5%A8%E7%AD%9B%E9%80%89%E8%A7%84%E5%88%99/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "选股不是单条规则，而是由粗到细的漏斗，建议按以下顺序逐层过滤："
     },
     {
       "id": "L3-economy-area",
@@ -18,7 +19,8 @@
       "permalink": "/2026/10/21/source-tracks/life/L3-economy/area/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "自建房玻璃窗户面积汇总：每扇窗的长宽数量与面积换算，公式是面积(cm²) = 长 × 宽 × 数量。"
     },
     {
       "id": "L3-economy-zhuangxiu",
@@ -27,7 +29,8 @@
       "permalink": "/2026/10/21/source-tracks/life/L3-economy/zhuangxiu/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "装修款项统计：材料费、油漆、雕刻、玻璃、木工工钱等各项开销的明细。"
     },
     {
       "id": "L3-economy-self-host",
@@ -36,7 +39,8 @@
       "permalink": "/2026/10/23/source-tracks/life/L3-economy/self-host/",
       "order": 30,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "原文最有价值的不是那 28 个服务清单，而是他反复强调的 4 条判断原则。清单会过时，原则不会。"
     },
     {
       "id": "L3-economy-economic-downturn-strategy",
@@ -45,7 +49,8 @@
       "permalink": "/2026/10/28/source-tracks/life/L3-economy/economic-downturn-strategy/",
       "order": 40,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "我不想预测 GDP 明年是 4.2% 还是 3.8%，那种精确度是假的。我只说我能观察到的结构。"
     },
     {
       "id": "L3-economy-economic-downturn-deep-dive",
@@ -54,7 +59,8 @@
       "permalink": "/2026/10/28/source-tracks/life/L3-economy/economic-downturn-deep-dive/",
       "order": 50,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "写经济分析不是我的专业。写内核才是。"
     },
     {
       "id": "L3-economy-media-account",
@@ -63,7 +69,8 @@
       "permalink": "/2026/11/09/source-tracks/life/L3-economy/media-account/",
       "order": 60,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "运营的第一步不是\\\"我想做什么内容\\\"，是把已有的东西数一遍。很多人做自媒体失败在第一步就错了——从零想选题，结果想出来的东西和自己已有的 100 篇文档毫无关系，做不到 50 篇就放弃了。"
     }
   ]
 }

@@ -11,12 +11,7 @@
       "role": "core",
       "status": "published",
       "summary": "PG 18 已默认走 meson。文档与脚本也都在跟进。",
-      "group": {
-        "order": 0,
-        "id": "L01.1",
-        "title": "编译与调试",
-        "goal": ""
-      },
+      "stage_id": "L01.1",
       "spine": true
     },
     {
@@ -28,12 +23,7 @@
       "role": "core",
       "status": "published",
       "summary": "入口：src/backend/main/main.c:main()。",
-      "group": {
-        "order": 1,
-        "id": "L01.2",
-        "title": "进程启动与生命周期",
-        "goal": ""
-      },
+      "stage_id": "L01.2",
       "spine": true
     },
     {
@@ -45,12 +35,7 @@
       "role": "core",
       "status": "published",
       "summary": "pgsql主程序结构深挖：postgres 入口的 dispatch 分支、postmaster 的 PMState 状态机与进程家族、backend 从 fork 到 PostgresMain 的完整启动链，每个结论都落到 PG 18.7 源码行号。",
-      "group": {
-        "order": 2,
-        "id": "L01.3",
-        "title": "代码结构与客户端",
-        "goal": ""
-      }
+      "stage_id": "L01.3"
     },
     {
       "id": "L01-main-initdb",
@@ -61,12 +46,7 @@
       "role": "core",
       "status": "published",
       "summary": "initdb 如何在空目录里造出一个可用的 PostgreSQL 集群：目录骨架、模板库、引导模式，以及 postgres --boot 的完整调用链与 gdb 复现。",
-      "group": {
-        "order": 1,
-        "id": "L01.2",
-        "title": "进程启动与生命周期",
-        "goal": ""
-      }
+      "stage_id": "L01.2"
     },
     {
       "id": "L01-main-pg_ctl",
@@ -77,12 +57,7 @@
       "role": "core",
       "status": "published",
       "summary": "pg_ctl 怎么启停 PostgreSQL：fork + exec /bin/sh 拉起 postmaster，靠 postmaster.pid 第 8 行的状态行握手等待，附 gdb 复现与常见坑。",
-      "group": {
-        "order": 1,
-        "id": "L01.2",
-        "title": "进程启动与生命周期",
-        "goal": ""
-      }
+      "stage_id": "L01.2"
     },
     {
       "id": "L01-main-postgresql基操",
@@ -93,12 +68,7 @@
       "role": "core",
       "status": "published",
       "summary": "postgresql基本操作与基本对象：从 psql 连库、查数据库 OID、定位表文件到看懂 oid→relfilenode→文件路径这条链，每条命令背后发生了什么源码机制、什么时候用、踩什么坑。",
-      "group": {
-        "order": 1,
-        "id": "L01.2",
-        "title": "进程启动与生命周期",
-        "goal": ""
-      }
+      "stage_id": "L01.2"
     },
     {
       "id": "L01-main-Postgres中postmaster代码解析(--boot和--single)",
@@ -109,12 +79,7 @@
       "role": "core",
       "status": "published",
       "summary": "之前我的一些文章都是在说Postgres的一些查询相关的代码。但是对于Postgres服务端是如何启动，后台进程是如何加载，服务端在哪里以及如何监听客户端的连接都没有一个清晰的逻辑。那么今天我来说说Postgres中的postmaster模块的代码，试着解答这些问题。",
-      "group": {
-        "order": 2,
-        "id": "L01.3",
-        "title": "代码结构与客户端",
-        "goal": ""
-      }
+      "stage_id": "L01.3"
     },
     {
       "id": "L01-main-code-server调试postgresql",
@@ -125,12 +90,7 @@
       "role": "core",
       "status": "published",
       "summary": "在容器里用 code-server 搭一套 PostgreSQL 远程调试环境：拉镜像、编译带调试符号的源码、跑通 initdb 与 pg_ctl，并给出 gdb 断点位置与排坑清单。",
-      "group": {
-        "order": 0,
-        "id": "L01.1",
-        "title": "编译与调试",
-        "goal": ""
-      }
+      "stage_id": "L01.1"
     },
     {
       "id": "L01-main-part1",
@@ -141,12 +101,7 @@
       "role": "core",
       "status": "published",
       "summary": "这个代码片段的主要目的是在程序启动时进行一些特定平台的初始化，并保存原始的 argv[] 数组以便在设置进程标题时使用。以下是详细解析：",
-      "group": {
-        "order": 1,
-        "id": "L01.2",
-        "title": "进程启动与生命周期",
-        "goal": ""
-      }
+      "stage_id": "L01.2"
     },
     {
       "id": "L01-main-meson-pg",
@@ -157,12 +112,7 @@
       "role": "core",
       "status": "published",
       "summary": "PostgreSQL 自 16 起把构建系统从 autotools 迁到了 Meson + Ninja。如果你还在用 ./configure && make，新版本会直接劝退——configure 文件已经没了。这一篇把\\\"用 Meson 把 PostgreSQL 17/18 源码变成可用二进制、…",
-      "group": {
-        "order": 0,
-        "id": "L01.1",
-        "title": "编译与调试",
-        "goal": ""
-      }
+      "stage_id": "L01.1"
     },
     {
       "id": "L01-main-postgresql-module-architecture",
@@ -173,12 +123,7 @@
       "role": "core",
       "status": "published",
       "summary": "打开终端敲一行 pg_ctl start，几秒后看到 database system is ready to accept connections。这几秒钟里，一台进程工厂刚刚开业：",
-      "group": {
-        "order": 2,
-        "id": "L01.3",
-        "title": "代码结构与客户端",
-        "goal": ""
-      }
+      "stage_id": "L01.3"
     },
     {
       "id": "L01-main-postgresql-libpq-mechanism",
@@ -189,12 +134,7 @@
       "role": "core",
       "status": "published",
       "summary": "想象你正坐在一家只能容纳一桌客人的小餐厅里。厨房只有一个炉子，但每天要接待几十位客人。老板不愿意花大钱雇十个厨师，于是发明了一套\\\"接力\\\"流程：客人坐下前先填一份菜单，写好之后交给厨房；厨房不是一道菜做完再接下一道，而是把今天的菜单攒成一摞，按\\\"出餐顺序\\\"一份一份炒；炒好了用小窗口递出去；客…",
-      "group": {
-        "order": 2,
-        "id": "L01.3",
-        "title": "代码结构与客户端",
-        "goal": ""
-      }
+      "stage_id": "L01.3"
     },
     {
       "id": "L01-main-postgresql-core-architecture",
@@ -205,12 +145,7 @@
       "role": "core",
       "status": "published",
       "summary": "站在架构视角看 PostgreSQL:六个设计不变量(一连接一进程、页为组织单位、永不原地覆盖、先写日志、一切皆表、扩展内建),分层地图,一条 SQL 的旅程,这些设计的代价,以及整个源码系列的阅读地图。按 REL_18_7 锚定。",
-      "group": {
-        "order": 2,
-        "id": "L01.3",
-        "title": "代码结构与客户端",
-        "goal": ""
-      }
+      "stage_id": "L01.3"
     }
   ]
 }

@@ -5,5 +5,25 @@
   "summary": "能说清一个页从磁盘到 buffer 再到 backend 的全过程，以及页与文件的关系。",
   "learning_goal": "能说清一个页从磁盘到 buffer 再到 backend 的全过程，以及页与文件的关系。",
   "order": 20,
-  "status": "active"
+  "status": "active",
+  "stages": [
+    {
+      "id": "L03.1",
+      "order": 0,
+      "title": "缓冲池与页",
+      "goal": "能画出 8KB 页的页头与元组布局，说清一个读请求怎么在缓冲池里找到目标页。"
+    },
+    {
+      "id": "L03.2",
+      "order": 10,
+      "title": "共享内存与 IPC",
+      "goal": "能说清共享内存段怎么创建与附着，latch 与 spinlock 分别解决什么并发问题。"
+    },
+    {
+      "id": "L03.3",
+      "order": 20,
+      "title": "存储抽象与文件",
+      "goal": "能说清 relation、文件节点与 segment 之间的映射关系，以及存储抽象层为什么存在。"
+    }
+  ]
 }

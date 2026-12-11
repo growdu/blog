@@ -9,7 +9,8 @@
       "permalink": "/2026/12/07/source-tracks/spdk/L4-bdev/learning-path/07-bdev%E5%9D%97%E8%AE%BE%E5%A4%87%E6%8A%BD%E8%B1%A1%E5%B1%82/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "SPDK 的 bdev 怎么把 NVMe、blob、lvol、raid 统一成一个块设备接口：两个核心结构体、注册表与名字唯一性、claim/open/close 三件套，以及一次读请求从入口到后端 submit_request 的完整路径。行号基于 27.01.0-pre。"
     },
     {
       "id": "L4-bdev-learning-path-08-虚拟块设备blob-lvol-raid",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/07/source-tracks/spdk/L4-bdev/learning-path/08-%E8%99%9A%E6%8B%9F%E5%9D%97%E8%AE%BE%E5%A4%87blob-lvol-raid/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "blob、lvol、raid 这三个虚拟块设备怎么在下层 bdev 之上再合成一层：blob 的写时复制、lvol 的按需分配、raid 的条带与副本，外加三者的空间账与 JSON-RPC 入口。"
     }
   ]
 }

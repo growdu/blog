@@ -9,7 +9,8 @@
       "permalink": "/2026/09/02/source-tracks/ai-tools/L3-leverage/18_AI%E6%98%AF%E4%BD%A0%E7%9A%84%E6%9D%A0%E6%9D%86%E4%BD%86%E5%89%8D%E6%8F%90%E6%98%AF%E4%BD%A0%E8%87%AA%E5%B7%B1%E5%BE%97%E4%BC%9A/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "听起来像老生常谈。但写代码这件事，我越做越发现，很多人用 AI 的姿势是完全反的——把不会的交给 AI，把自己变成 AI 的附庸。"
     },
     {
       "id": "L3-leverage-19_AI是你的杠杆普通人也能用的AI实战教程",
@@ -18,7 +19,8 @@
       "permalink": "/2026/09/08/source-tracks/ai-tools/L3-leverage/19_AI%E6%98%AF%E4%BD%A0%E7%9A%84%E6%9D%A0%E6%9D%86%E6%99%AE%E9%80%9A%E4%BA%BA%E4%B9%9F%E8%83%BD%E7%94%A8%E7%9A%84AI%E5%AE%9E%E6%88%98%E6%95%99%E7%A8%8B/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "不是吓你 —— 是事实。这不是程序员才要面对的事,而是每一个会用电脑、会用手机、会用 Office 的人,都会被卷入的浪潮。"
     }
   ]
 }

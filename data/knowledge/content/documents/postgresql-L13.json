@@ -9,7 +9,10 @@
       "permalink": "/2026/08/18/source-tracks/postgresql/L13-replication-physical/learning-path/12-physical-replication/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "每个 standby 都： 1. wal receiver 连到 primary（PG 17+ 默认连 5432；早期连单独的 replication 端口） 2. 接收 WAL，流式写到本地 pg_wal 3. startup process replay WAL（与 crash recover…",
+      "stage_id": "L13.1",
+      "spine": true
     },
     {
       "id": "L13-replication-physical-pgsql_repmgr",
@@ -18,7 +21,9 @@
       "permalink": "/2022/04/13/source-tracks/postgresql/L13-replication-physical/pgsql_repmgr/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "repmgr 是 EDB 维护的 PostgreSQL 复制管理工具，由 repmgr 命令行与 repmgrd 守护进程组成。本文讲清节点分类、选举机制、扩展元数据表，并对照 PG 18 源码说明每个动作最终落到内核的哪条复制命令。",
+      "stage_id": "L13.3"
     },
     {
       "id": "L13-replication-physical-pg_replication",
@@ -27,7 +32,9 @@
       "permalink": "/2022/04/28/source-tracks/postgresql/L13-replication-physical/pg_replication/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "逻辑复制是将数据重新执行一次insert、update或delete。逻辑复制则允许在数据层面复制，并在安全性上提供更细粒度的控制。",
+      "stage_id": "L13.1"
     },
     {
       "id": "L13-replication-physical-pg_walsender",
@@ -36,7 +43,9 @@
       "permalink": "/2022/04/29/source-tracks/postgresql/L13-replication-physical/pg_walsender/",
       "order": 30,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "walsender分析分为两部分，",
+      "stage_id": "L13.3"
     },
     {
       "id": "L13-replication-physical-pg_replication_keepalive",
@@ -45,7 +54,9 @@
       "permalink": "/2022/05/23/source-tracks/postgresql/L13-replication-physical/pg_replication_keepalive/",
       "order": 40,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "对照 PostgreSQL 18.7 源码拆解流复制的三层保活机制：walsender 的 wal_sender_timeout、walreceiver 的 wal_receiver_timeout，以及 TCP 层 keepalive，并给出大数据量下心跳超时拆链的成因分析与调参取舍。",
+      "stage_id": "L13.2"
     },
     {
       "id": "L13-replication-physical-pg_walreceiver",
@@ -54,7 +65,9 @@
       "permalink": "/2022/05/23/source-tracks/postgresql/L13-replication-physical/pg_walreceiver/",
       "order": 50,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "walreceiver 是备库上拉取 WAL 的独立进程。本文对着 PG 18.7 源码讲清它怎么被 startup 拉起、怎么从 socket 里抠出 WAL 与心跳、write/flush/apply 三个位置怎么算，以及保活超时该怎么观察和验证。",
+      "stage_id": "L13.3"
     },
     {
       "id": "L13-replication-physical-repmgr_cluster",
@@ -63,7 +76,9 @@
       "permalink": "/2022/06/13/source-tracks/postgresql/L13-replication-physical/repmgr_cluster/",
       "order": 60,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "用 repmgr 搭建 PostgreSQL 一主一备：编译 repmgr、写 repmgr.conf、primary register、standby clone 与 register，并对照 PG 18 源码说明每一步背后发生了什么、怎么验证、有哪些坑。",
+      "stage_id": "L13.3"
     },
     {
       "id": "L13-replication-physical-PostgreSQL 同步流复制原理和代码浅析-阿里云开发者社区",
@@ -72,7 +87,9 @@
       "permalink": "/2023/05/17/source-tracks/postgresql/L13-replication-physical/PostgreSQL%20%E5%90%8C%E6%AD%A5%E6%B5%81%E5%A4%8D%E5%88%B6%E5%8E%9F%E7%90%86%E5%92%8C%E4%BB%A3%E7%A0%81%E6%B5%85%E6%9E%90-%E9%98%BF%E9%87%8C%E4%BA%91%E5%BC%80%E5%8F%91%E8%80%85%E7%A4%BE%E5%8C%BA/",
       "order": 70,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "数据库ACID里面的D，持久化。 指的是对于用户来说提交的事务，数据是可靠的，即使数据库crash了，在硬件完好的情况下，也能恢复回来。 PostgreSQL是怎么做到的呢，看一幅图，画得比较丑，凑合看吧。 假设一个事务，对数据库做了一些操作，并且产生了一些脏数据，首先这些脏数据会在数据库的sha…",
+      "stage_id": "L13.1"
     },
     {
       "id": "L13-replication-physical-PostgreSQL数据库复制——后台一等公民进程WalReceiver&startup交互_postgressql walreceive线程_肥叔菌的博客-CSDN博客",
@@ -81,7 +98,9 @@
       "permalink": "/2023/05/17/source-tracks/postgresql/L13-replication-physical/PostgreSQL%E6%95%B0%E6%8D%AE%E5%BA%93%E5%A4%8D%E5%88%B6%E2%80%94%E2%80%94%E5%90%8E%E5%8F%B0%E4%B8%80%E7%AD%89%E5%85%AC%E6%B0%91%E8%BF%9B%E7%A8%8BWalReceiver%26startup%E4%BA%A4%E4%BA%92_postgressql%20walreceive%E7%BA%BF%E7%A8%8B_%E8%82%A5%E5%8F%94%E8%8F%8C%E7%9A%84%E5%8D%9A%E5%AE%A2-CSDN%E5%8D%9A%E5%AE%A2/",
       "order": 80,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "walsender进程是用来发送WAL日志记录的，执行顺序如下：",
+      "stage_id": "L13.3"
     },
     {
       "id": "L13-replication-physical-PostgreSQL的后台进程walsender分析 - 关系型数据库 - 亿速云",
@@ -90,7 +109,9 @@
       "permalink": "/2023/05/17/source-tracks/postgresql/L13-replication-physical/PostgreSQL%E7%9A%84%E5%90%8E%E5%8F%B0%E8%BF%9B%E7%A8%8Bwalsender%E5%88%86%E6%9E%90%20-%20%E5%85%B3%E7%B3%BB%E5%9E%8B%E6%95%B0%E6%8D%AE%E5%BA%93%20-%20%E4%BA%BF%E9%80%9F%E4%BA%91/",
       "order": 90,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "这篇文章主要介绍“PostgreSQL的后台进程walsender分析”，在日常操作中，相信很多人在PostgreSQL的后台进程walsender分析问题上存在疑惑，小编查阅了各式资料，整理出简单好用的操作方法，希望对大家解答”PostgreSQL的后台进程walsender分析”的疑惑有所帮助…",
+      "stage_id": "L13.3"
     },
     {
       "id": "L13-replication-physical-postgresql startup处理 - postgresql内核分析 - SegmentFault 思否",
@@ -99,7 +120,9 @@
       "permalink": "/2023/05/17/source-tracks/postgresql/L13-replication-physical/postgresql%20startup%E5%A4%84%E7%90%86%20-%20postgresql%E5%86%85%E6%A0%B8%E5%88%86%E6%9E%90%20-%20SegmentFault%20%E6%80%9D%E5%90%A6/",
       "order": 100,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "本文主要介绍postgresql 的startup处理流程。startup发生在一个client连接server端时，server与client建立连接，并创建对应的backend process。后续就可以进行正常的消息交互了。",
+      "stage_id": "L13.3"
     },
     {
       "id": "L13-replication-physical-postgresql流复制同异步分析",
@@ -108,7 +131,9 @@
       "permalink": "/2023/05/17/source-tracks/postgresql/L13-replication-physical/postgresql%E6%B5%81%E5%A4%8D%E5%88%B6%E5%90%8C%E5%BC%82%E6%AD%A5%E5%88%86%E6%9E%90/",
       "order": 110,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "流复制的同步与异步，核心是 synchronous_commit 与 synchronous_standby_names 这两个参数。本文对着 PG 18.7 源码拆开同步等待链路、优先级与 quorum 两种算法、复制槽与同步复制的关系，以及异步复制下真实的数据丢失窗口。",
+      "stage_id": "L13.1"
     },
     {
       "id": "L13-replication-physical-详解完整恢复及基于时间点的恢复",
@@ -117,7 +142,9 @@
       "permalink": "/2023/07/21/source-tracks/postgresql/L13-replication-physical/%E8%AF%A6%E8%A7%A3%E5%AE%8C%E6%95%B4%E6%81%A2%E5%A4%8D%E5%8F%8A%E5%9F%BA%E4%BA%8E%E6%97%B6%E9%97%B4%E7%82%B9%E7%9A%84%E6%81%A2%E5%A4%8D/",
       "order": 120,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PG 18 恢复与 PITR 源码剖析：archive_command 与 restore_command 的镜像、recovery.signal 进入归档恢复、recovery_target_time / xid / lsn 的停止点逻辑、recovery_target_action 的取舍。",
+      "stage_id": "L13.3"
     },
     {
       "id": "L13-replication-physical-postgresql——流复制和wal日志（八）",
@@ -126,7 +153,9 @@
       "permalink": "/2024/02/06/source-tracks/postgresql/L13-replication-physical/postgresql%E2%80%94%E2%80%94%E6%B5%81%E5%A4%8D%E5%88%B6%E5%92%8Cwal%E6%97%A5%E5%BF%97%EF%BC%88%E5%85%AB%EF%BC%89/",
       "order": 130,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PostgreSQL通过wal日志来传送的方式有两种：基于文件的日志传送和流复制。 不同于基于文件的日志传送，流复制的关键在于“流”，所谓流，就是没有界限的一串数据，类似于合理的水流，是连成一片的。因此流复制允许一台后备服务器比使用基于文件的日志传送更能保持为最新的状态。 比如我们有一个大文件要从…",
+      "stage_id": "L13.1"
     },
     {
       "id": "L13-replication-physical-docker搭建Postgresql主备集群",
@@ -135,7 +164,9 @@
       "permalink": "/2024/02/21/source-tracks/postgresql/L13-replication-physical/docker%E6%90%AD%E5%BB%BAPostgresql%E4%B8%BB%E5%A4%87%E9%9B%86%E7%BE%A4/",
       "order": 140,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "用 docker-compose 拉起 PostgreSQL 一主一备：补齐 wal_level / max_wal_senders / primary_conninfo 的源码依据、pg_basebackup -R 到底写了什么、容器化的坑，以及怎么验证复制真的通了。",
+      "stage_id": "L13.3"
     },
     {
       "id": "L13-replication-physical-Postgresql存储、索引及系统优化、主备切换",
@@ -144,7 +175,9 @@
       "permalink": "/2024/02/23/source-tracks/postgresql/L13-replication-physical/Postgresql%E5%AD%98%E5%82%A8%E3%80%81%E7%B4%A2%E5%BC%95%E5%8F%8A%E7%B3%BB%E7%BB%9F%E4%BC%98%E5%8C%96%E3%80%81%E4%B8%BB%E5%A4%87%E5%88%87%E6%8D%A2/",
       "order": 150,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "本文讲三件事：数据在磁盘上长什么样（存储结构）、索引怎么选、系统层面怎么调，最后落到主备集群怎么搭、怎么切。",
+      "stage_id": "L13.3"
     },
     {
       "id": "L13-replication-physical-PostgreSQL复制槽实操",
@@ -153,7 +186,9 @@
       "permalink": "/2024/07/04/source-tracks/postgresql/L13-replication-physical/PostgreSQL%E5%A4%8D%E5%88%B6%E6%A7%BD%E5%AE%9E%E6%93%8D/",
       "order": 160,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "看下官网的解释，复制槽提供了一种办法确保主库不会“删除”还未发送到备库的WAL日志，也不会删除备库需要的多版本，即使备库掉线。",
+      "stage_id": "L13.2"
     },
     {
       "id": "L13-replication-physical-postgresql-flame-graph",
@@ -162,7 +197,9 @@
       "permalink": "/2026/09/07/source-tracks/postgresql/L13-replication-physical/postgresql-flame-graph/",
       "order": 170,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "性能问题五花八门 ——\\\"慢\\\"可能意味着完全不同的东西。先把\\\"性能\\\"分清楚:",
+      "stage_id": "L13.3"
     },
     {
       "id": "L13-replication-physical-postgresql-create-replication-slot-deep-dive",
@@ -171,7 +208,9 @@
       "permalink": "/2026/10/19/source-tracks/postgresql/L13-replication-physical/postgresql-create-replication-slot-deep-dive/",
       "order": 180,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "CREATE_REPLICATION_SLOT 在 PostgreSQL 中有 两条完全不同的代码路径,使用场景截然不同:",
+      "stage_id": "L13.2"
     }
   ]
 }

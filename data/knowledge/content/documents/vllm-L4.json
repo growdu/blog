@@ -9,7 +9,8 @@
       "permalink": "/2026/12/08/source-tracks/vllm/L4-model-execution/learning-path/07-%E6%A8%A1%E5%9E%8B%E5%8A%A0%E8%BD%BD%E4%B8%8E%E6%9D%83%E9%87%8D/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "权重怎么从磁盘进显存：loader 入口与 --load-format 的 15 种取值、safetensors 的 mmap 懒加载、张量并行下权重怎么按 rank 切片、AWQ/GPTQ/FP8 的 scale 存在哪，以及「加载慢」通常卡在哪一步。行号基于 v0.35.0rc0-219 实测。"
     },
     {
       "id": "L4-model-execution-learning-path-08-attention后端与算子",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/08/source-tracks/vllm/L4-model-execution/learning-path/08-attention%E5%90%8E%E7%AB%AF%E4%B8%8E%E7%AE%97%E5%AD%90/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "vLLM V1 attention 后端选择与 kernel 落地：55 个枚举、平台优先级、AttentionBackend/metadata、FlashAttention/Triton 的 paged prefill/decode、block table，以及 csrc 算子调用链。"
     }
   ]
 }

@@ -9,7 +9,8 @@
       "permalink": "/2022/06/13/source-tracks/distributed/L3-ha-and-dr/Patroni%E8%AF%A6%E8%A7%A3/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "Patroni 笔记：PostgreSQL 高可用方案里负责选主、故障切换与配置同步的那个组件（内容还在整理）。"
     },
     {
       "id": "L3-ha-and-dr-主流分布式高可用方案",
@@ -18,7 +19,8 @@
       "permalink": "/2022/06/13/source-tracks/distributed/L3-ha-and-dr/%E4%B8%BB%E6%B5%81%E5%88%86%E5%B8%83%E5%BC%8F%E9%AB%98%E5%8F%AF%E7%94%A8%E6%96%B9%E6%A1%88/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "主流分布式高可用方案的分类与取舍（内容还在整理）。"
     },
     {
       "id": "L3-ha-and-dr-分布式数据库高可用方案设计",
@@ -27,7 +29,8 @@
       "permalink": "/2022/06/13/source-tracks/distributed/L3-ha-and-dr/%E5%88%86%E5%B8%83%E5%BC%8F%E6%95%B0%E6%8D%AE%E5%BA%93%E9%AB%98%E5%8F%AF%E7%94%A8%E6%96%B9%E6%A1%88%E8%AE%BE%E8%AE%A1/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "通俗的来说，分布式数据库高可用要求即使仅存一个集群节点，也需要对外提供服务。"
     },
     {
       "id": "L3-ha-and-dr-基于corosync的分布式应用程序开发方案分析",
@@ -36,7 +39,8 @@
       "permalink": "/2023/02/10/source-tracks/distributed/L3-ha-and-dr/%E5%9F%BA%E4%BA%8Ecorosync%E7%9A%84%E5%88%86%E5%B8%83%E5%BC%8F%E5%BA%94%E7%94%A8%E7%A8%8B%E5%BA%8F%E5%BC%80%E5%8F%91%E6%96%B9%E6%A1%88%E5%88%86%E6%9E%90/",
       "order": 30,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "综上所述，并结合实际使用场景中遇到的各种问题，可得出如下结论："
     },
     {
       "id": "L3-ha-and-dr-两地三中心技术指标分析",
@@ -45,7 +49,8 @@
       "permalink": "/2023/03/14/source-tracks/distributed/L3-ha-and-dr/%E4%B8%A4%E5%9C%B0%E4%B8%89%E4%B8%AD%E5%BF%83%E6%8A%80%E6%9C%AF%E6%8C%87%E6%A0%87%E5%88%86%E6%9E%90/",
       "order": 40,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "延迟主要和网络系统（网络硬件等）以及距离有关。"
     },
     {
       "id": "L3-ha-and-dr-中移动数据库停库问题分析",
@@ -54,7 +59,8 @@
       "permalink": "/2023/06/06/source-tracks/distributed/L3-ha-and-dr/%E4%B8%AD%E7%A7%BB%E5%8A%A8%E6%95%B0%E6%8D%AE%E5%BA%93%E5%81%9C%E5%BA%93%E9%97%AE%E9%A2%98%E5%88%86%E6%9E%90/",
       "order": 50,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "同城双中心，主中心数据库停库，且未触发中心间切换。"
     },
     {
       "id": "L3-ha-and-dr-调整corosync网络波动时间操作文档",
@@ -63,7 +69,8 @@
       "permalink": "/2023/06/08/source-tracks/distributed/L3-ha-and-dr/%E8%B0%83%E6%95%B4corosync%E7%BD%91%E7%BB%9C%E6%B3%A2%E5%8A%A8%E6%97%B6%E9%97%B4%E6%93%8D%E4%BD%9C%E6%96%87%E6%A1%A3/",
       "order": 60,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "调整允许的corosync网络波动时间仅需修改repmgr.conf配置文件，重启kbha和repmgrd进程，无需停止数据库，也不影响上层业务运行。按如下步骤修改配置并重启服务，经过本次修改重启后，允许的网络波动时间将从20秒增加到50秒。"
     },
     {
       "id": "L3-ha-and-dr-kingbase两地三中心日常巡检",
@@ -72,7 +79,8 @@
       "permalink": "/2023/09/11/source-tracks/distributed/L3-ha-and-dr/kingbase%E4%B8%A4%E5%9C%B0%E4%B8%89%E4%B8%AD%E5%BF%83%E6%97%A5%E5%B8%B8%E5%B7%A1%E6%A3%80/",
       "order": 70,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "两地三中心运行一段时间后，需要定期巡检，观察集群状态是否正常，若有异常，需确认异常原因并及时处理。 ## 确认集群是否正常"
     },
     {
       "id": "L3-ha-and-dr-从两地三中心到OceanBase的多地多中心 - 墨天轮",
@@ -81,7 +89,8 @@
       "permalink": "/2023/11/09/source-tracks/distributed/L3-ha-and-dr/%E4%BB%8E%E4%B8%A4%E5%9C%B0%E4%B8%89%E4%B8%AD%E5%BF%83%E5%88%B0OceanBase%E7%9A%84%E5%A4%9A%E5%9C%B0%E5%A4%9A%E4%B8%AD%E5%BF%83%20-%20%E5%A2%A8%E5%A4%A9%E8%BD%AE/",
       "order": 80,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "在金融行业，“两地三中心”是一个基本的合规要求，本文简单介绍一下金融行业容灾架构的\\\"两地三中心\\\"究竟是指什么，然后说明OceanBase实现的\\\"两地三中心\\\"甚至\\\"多地多中心\\\"有什么特点。"
     },
     {
       "id": "L3-ha-and-dr-tptc",
@@ -90,7 +99,8 @@
       "permalink": "/2023/12/13/source-tracks/distributed/L3-ha-and-dr/tptc/",
       "order": 90,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "一个中心整个机房被一束光纤挖断，数据库集群还在，数据也还在，客户端却连不上了； 或者反过来——中心之间那条链路抖动了一下，两个中心都认为自己还是主库， 于是同一个库同时有了两个写入方。前一种是「少了一半」，后一种是「多了半个」。"
     },
     {
       "id": "L3-ha-and-dr-ha元信息常见存储方式",
@@ -99,7 +109,8 @@
       "permalink": "/2024/02/05/source-tracks/distributed/L3-ha-and-dr/ha%E5%85%83%E4%BF%A1%E6%81%AF%E5%B8%B8%E8%A7%81%E5%AD%98%E5%82%A8%E6%96%B9%E5%BC%8F/",
       "order": 100,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "mysql MHA(Master High Availability)是mysql高可用一套相对成熟的解决方案。MHA 由 MHA 管理器和 MHA 节点组成。"
     },
     {
       "id": "L3-ha-and-dr-业界高可用解决方案",
@@ -108,7 +119,8 @@
       "permalink": "/2024/02/05/source-tracks/distributed/L3-ha-and-dr/%E4%B8%9A%E7%95%8C%E9%AB%98%E5%8F%AF%E7%94%A8%E8%A7%A3%E5%86%B3%E6%96%B9%E6%A1%88/",
       "order": 110,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "业界主流高可用方案的横向对照：Oracle RAC、Amazon Aurora、OceanBase 各自怎么做多活与容灾。"
     },
     {
       "id": "L3-ha-and-dr-oracle_site_guard详解",
@@ -117,7 +129,8 @@
       "permalink": "/2024/02/06/source-tracks/distributed/L3-ha-and-dr/oracle_site_guard%E8%AF%A6%E8%A7%A3/",
       "order": 120,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "Oracle Site Guard 是一个数据保护解决方案，用于实现数据中心级别的灾难恢复和故障转移。它可以保护 Oracle 数据库、应用服务器、中间件以及整个操作系统。"
     },
     {
       "id": "L3-ha-and-dr-oracle_maa架构详解",
@@ -126,7 +139,8 @@
       "permalink": "/2024/07/04/source-tracks/distributed/L3-ha-and-dr/oracle_maa%E6%9E%B6%E6%9E%84%E8%AF%A6%E8%A7%A3/",
       "order": 130,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "oracle maa架构分为青铜、白银、黄金、铂金四个级别，其中黄金又有四种实现方式。这里按照az（可用区，一般是同一个机房，组成一个数据库集群）、region（区域，一般是不同的城市，可能会有多个可用区）、rto、rpo来进行统计，其统计结果如下（从现有架构图中来看，oracle最多有4个可用区…"
     },
     {
       "id": "L3-ha-and-dr-haproxy使用extern-check支持伪双写配置验证",
@@ -135,7 +149,8 @@
       "permalink": "/2026/01/15/source-tracks/distributed/L3-ha-and-dr/haproxy%E4%BD%BF%E7%94%A8extern-check%E6%94%AF%E6%8C%81%E4%BC%AA%E5%8F%8C%E5%86%99%E9%85%8D%E7%BD%AE%E9%AA%8C%E8%AF%81/",
       "order": 140,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "将如下配置文件添加到postgresql.conf,"
     },
     {
       "id": "L3-ha-and-dr-haproxy支持postgresql伪双写",
@@ -144,7 +159,8 @@
       "permalink": "/2026/01/15/source-tracks/distributed/L3-ha-and-dr/haproxy%E6%94%AF%E6%8C%81postgresql%E4%BC%AA%E5%8F%8C%E5%86%99/",
       "order": 150,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "要达到双写，其实就是把备库收到的请求都转发或者路由到主库，这又分为两种方式:"
     },
     {
       "id": "L3-ha-and-dr-postgresql伪双写",
@@ -153,7 +169,8 @@
       "permalink": "/2026/01/15/source-tracks/distributed/L3-ha-and-dr/postgresql%E4%BC%AA%E5%8F%8C%E5%86%99/",
       "order": 160,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "选择haproxy来实现。"
     },
     {
       "id": "L3-ha-and-dr-事务管理",
@@ -162,7 +179,8 @@
       "permalink": "/2026/03/03/source-tracks/distributed/L3-ha-and-dr/%E4%BA%8B%E5%8A%A1%E7%AE%A1%E7%90%86/",
       "order": 170,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "事务并发引发的问题如下："
     }
   ]
 }

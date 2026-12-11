@@ -9,7 +9,8 @@
       "permalink": "/2026/12/04/source-tracks/redis/L2-memory-and-strings/learning-path/03-zmalloc%E4%B8%8E%E5%86%85%E5%AD%98%E8%AE%B0%E8%B4%A6/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "Redis 不直接用 malloc：zmalloc 用 PREFIX_SIZE 手写内存头记住每块分配的真实大小，用 per-thread slot 累加出 used_memory，OOM 交给统一 handler。"
     },
     {
       "id": "L2-memory-and-strings-learning-path-04-sds字符串",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/04/source-tracks/redis/L2-memory-and-strings/learning-path/04-sds%E5%AD%97%E7%AC%A6%E4%B8%B2/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "Redis 为什么不用 char* 存字符串？本文拆开 sds 的五种头、类型选择阈值与贪心扩容的完整过程，说明长度 O(1)、二进制安全、内存自动记账这三件事是怎么同时做到的。"
     }
   ]
 }

@@ -9,7 +9,8 @@
       "permalink": "/2026/12/08/source-tracks/linux-kernel/L10-memory-reclaim/learning-path/19-%E5%86%85%E5%AD%98%E5%9B%9E%E6%94%B6-kswapd%E7%9B%B4%E6%8E%A5%E5%9B%9E%E6%94%B6%E4%B8%8ELRU%E9%A1%B5%E9%9D%A2%E8%80%81%E5%8C%96/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "内存用了 90% 为什么不是问题：四条水位线怎么决定 kswapd 什么时候醒，直接回收为什么卡住的是业务线程，LRU 的 active/inactive 两条链怎么老化，shrink_node 到 shrink_folio_list 这条链每一步在做什么。"
     },
     {
       "id": "L10-memory-reclaim-learning-path-20-swap-换出换入怎么落到盘上",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/08/source-tracks/linux-kernel/L10-memory-reclaim/learning-path/20-swap-%E6%8D%A2%E5%87%BA%E6%8D%A2%E5%85%A5%E6%80%8E%E4%B9%88%E8%90%BD%E5%88%B0%E7%9B%98%E4%B8%8A/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "swap 的完整往返：swp_entry 怎么编码成 PTE、folio_alloc_swap 怎么占槽、swap_writeout 怎么攒批提交到块层、do_swap_page 换入走同步还是预读、zram 与 zswap 各站在哪一环。"
     },
     {
       "id": "L10-memory-reclaim-learning-path-21-OOM-killer-内存不够时内核怎么选人",
@@ -27,7 +29,8 @@
       "permalink": "/2026/12/08/source-tracks/linux-kernel/L10-memory-reclaim/learning-path/21-OOM-killer-%E5%86%85%E5%AD%98%E4%B8%8D%E5%A4%9F%E6%97%B6%E5%86%85%E6%A0%B8%E6%80%8E%E4%B9%88%E9%80%89%E4%BA%BA/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "OOM killer 怎么选人：__alloc_pages_may_oom 的五道闸、oom_badness 的算分公式与 oom_score_adj 的权重、全局与 memcg OOM 的差别、oom_reaper 为什么更快还内存、dmesg 里 OOM 日志怎么读。"
     }
   ]
 }

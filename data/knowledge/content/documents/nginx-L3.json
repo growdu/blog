@@ -9,7 +9,8 @@
       "permalink": "/2026/12/04/source-tracks/nginx/L3-memory-and-buffers/learning-path/05-%E5%86%85%E5%AD%98%E6%B1%A0%E4%B8%8Eslab%E5%88%86%E9%85%8D%E5%99%A8/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "nginx 的内存几乎不还给系统：一块内存怎么被切成 pool、ngx_palloc 的三条路径、ngx_pfree 到底做什么，以及 slab 怎么在共享内存里分配小块对象。行号基于 1.31.11 实测。"
     },
     {
       "id": "L3-memory-and-buffers-learning-path-06-buffer与chain",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/04/source-tracks/nginx/L3-memory-and-buffers/learning-path/06-buffer%E4%B8%8Echain/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "buffer 怎么描述一段数据、chain 怎么把 buf 串起来、请求体如何被读成一条链、输出链如何写出去，以及临时文件缓冲在什么时候出现。行号基于 nginx 1.31.11 实测。"
     }
   ]
 }

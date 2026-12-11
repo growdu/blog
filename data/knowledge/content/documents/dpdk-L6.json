@@ -9,7 +9,8 @@
       "permalink": "/2026/12/02/source-tracks/dpdk/L6-observability/learning-path/12-%E8%BF%90%E8%A1%8C%E6%97%B6%E5%8F%AF%E8%A7%82%E6%B5%8Btelemetry-xstats-PMU/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "怎么在不重启程序的情况下看清 DPDK 的运行状态？本文按 27.03 源码讲清 telemetry 的注册模型与 Unix socket 访问方式、ethdev 注册的那批 /ethdev/* 命令、xstats 与标准 stats 的区别，以及 PMU 计数与 perf 的配合。"
     },
     {
       "id": "L6-observability-learning-path-13-性能定位分层排查",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/02/source-tracks/dpdk/L6-observability/learning-path/13-%E6%80%A7%E8%83%BD%E5%AE%9A%E4%BD%8D%E5%88%86%E5%B1%82%E6%8E%92%E6%9F%A5/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PPS 上不去、延迟高、丢包 —— 怎么在十分钟内定位到是哪一层的问题？本文把前十二章的机制串成一套分层排查流程：配置层、包层、队列层、CPU 层、NUMA 层，每层给出具体的观测手段、判断依据和对应的修法，附一份可以直接照着走的检查清单。"
     }
   ]
 }

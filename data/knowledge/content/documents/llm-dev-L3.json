@@ -9,7 +9,8 @@
       "permalink": "/2026/12/01/source-tracks/llm-dev/L3-prompt-context/prompt-and-context-engineering/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "提示词是模型运行时里你唯一能完全控制的那一段。本文讲提示的四个槽位与三条规矩、输出契约怎么写、上下文预算怎么分配、前缀缓存怎么命中，以及 Anthropic 的 context_management 与 OpenAI 自动缓存各自的边界。"
     },
     {
       "id": "L3-prompt-context-prompt-as-code",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/01/source-tracks/llm-dev/L3-prompt-context/prompt-as-code/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "提示词一旦上线，它就是代码：有版本、有 diff、有人评审、有回滚。本文讲提示该住在哪、改提示要遵守什么纪律、怎么把评测变成 CI 里的回归门禁，以及灰度与回滚怎么做，顺带说清为什么评测集不能托管在厂商控制台上。"
     }
   ]
 }

@@ -9,7 +9,8 @@
       "permalink": "/2026/12/01/source-tracks/ceph/L4-applications/learning-path/11-CephFS%E4%B8%8ERGW/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "RADOS 只提供对象、原子写、快照和 omap。本章按 v22 源码拆开 CephFS 与 RGW 在上面加的两套系统：CephFS 的目录树、权限、capability 与 MDS 事务日志，RGW 的 S3 协议、桶索引与对象版本，以及元数据落在哪个池、日志怎么保证崩溃一致。"
     },
     {
       "id": "L4-applications-learning-path-12-objclass与新架构",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/01/source-tracks/ceph/L4-applications/learning-path/12-objclass%E4%B8%8E%E6%96%B0%E6%9E%B6%E6%9E%84/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "对象类框架怎么给一个对象加上行为？本章拆开 cls_hello、cls_cas、cls_rbd 三个真实类，讲清 .so 怎么被装载、方法怎么注册、一次 CALL 怎么进到 OSD 里、事务边界画在哪；再讲 msgr2、crimson、kv/blk、neorados 各自在替换什么。"
     }
   ]
 }

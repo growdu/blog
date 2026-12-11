@@ -9,7 +9,8 @@
       "permalink": "/2026/12/01/source-tracks/llm-dev/L6-eval-and-cost/cost-model-and-routing/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "成本不是一个数，是一条链：单次调用的输入/输出/缓存读写、一次任务的累加、每个成功任务的单位成本。本文讲清 Anthropic 的缓存倍率与回本点、推理 token 与工具开销怎么进账、Agent 为什么账单会失控、模型分流的三种做法，以及省钱的三层。"
     },
     {
       "id": "L6-eval-and-cost-data-flywheel",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/01/source-tracks/llm-dev/L6-eval-and-cost/data-flywheel/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "评测集从哪来？这一篇讲数据飞轮的四个环节：生产日志挖用例、边界用例三类桶、评测集成熟度怎么分级、以及把评测结果送回提示与模型的闭环。重点是评测平台本身正在换代。"
     },
     {
       "id": "L6-eval-and-cost-eval-harness",
@@ -27,7 +29,8 @@
       "permalink": "/2026/12/01/source-tracks/llm-dev/L6-eval-and-cost/eval-harness/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "评测是这套系统的「事实来源」。本文讲怎么定义「做对了」、评测集从哪来、代码判官与模型判官的分界线、模型判官的位置与冗长偏差怎么控、离线与在线评测各管什么，以及为什么分数不是目的。"
     }
   ]
 }

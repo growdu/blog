@@ -9,7 +9,8 @@
       "permalink": "/2026/12/04/source-tracks/redis/L7-cluster-and-ha/learning-path/13-RedisCluster%E6%A7%BD%E4%BD%8D%E4%B8%8E%E9%87%8D%E5%AE%9A%E5%90%91/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "Redis Cluster 在这棵 unstable 树里被拆成 cluster.c、cluster_legacy.c、cluster_asm.c 三层。本文讲清 16384 个槽位怎么算、shard 是什么、MOVED 与 ASK 的区别，以及 PFAIL 与 FAIL 两级故障判定。"
     },
     {
       "id": "L7-cluster-and-ha-learning-path-14-Sentinel与故障切换",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/04/source-tracks/redis/L7-cluster-and-ha/learning-path/14-Sentinel%E4%B8%8E%E6%95%85%E9%9A%9C%E5%88%87%E6%8D%A2/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "Sentinel 只做主从架构下的故障转移：它用 SDOWN/ODOWN 两级判定发现主节点挂了，达成 quorum 后选新主、发 SLAVEOF NO ONE 提升它，再让其余从节点改指向。"
     }
   ]
 }

@@ -9,7 +9,8 @@
       "permalink": "/2026/12/01/source-tracks/llm-dev/L1-dev-environment/local-dev-setup/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "把大模型的开发环境搭起来：依赖用什么管、密钥放哪、本地跑哪个运行时、第一次请求怎么发出去。本文按「装依赖 → 管密钥 → 选运行时 → 发第一请求」的顺序走一遍，把每一步的官方依据和常见坑都标出来。"
     },
     {
       "id": "L1-dev-environment-local-inference-and-self-hosting",
@@ -18,7 +19,8 @@
       "permalink": "/2026/12/01/source-tracks/llm-dev/L1-dev-environment/local-inference-and-self-hosting/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "自托管不是「省点 API 钱」，是拿显存、并发和运维能力去换。本文讲清三件事：本地跑模型要占多少显存（权重、KV cache、量化各自怎么算）、三种本地运行时各自的真实边界、以及自托管到底在什么场景下划算。"
     },
     {
       "id": "L1-dev-environment-gpu-stack-deployment",
@@ -27,7 +29,8 @@
       "permalink": "/2026/12/02/source-tracks/llm-dev/L1-dev-environment/gpu-stack-deployment/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "驱动、CUDA、容器、工具链四层套在一起，任何一层版本对不上，装出来的东西就不是同一个东西。本文按 Ubuntu 与各项目官方文档走完流程：驱动怎么装、CUDA 与驱动为何解耦、vLLM 官方镜像怎么用、llama.cpp 与 Ollama 怎么编译运行，并给出一张集中标出版本坑的兼容矩阵。"
     },
     {
       "id": "L1-dev-environment-hardware-baseline",
@@ -36,7 +39,8 @@
       "permalink": "/2026/12/02/source-tracks/llm-dev/L1-dev-environment/hardware-baseline/",
       "order": 30,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "买机器之前先把三笔账算清楚：显存装不装得下、内存留不留得住、系统版本卡不卡住驱动。本文用各项目官方文档把门槛列成对照表，再拿一台具体的消费级配置逐项对账，标出哪些能做、哪些是硬边界、哪些靠加内存就能救。"
     },
     {
       "id": "L1-dev-environment-os-selection-and-migration",
@@ -45,7 +49,8 @@
       "permalink": "/2026/12/02/source-tracks/llm-dev/L1-dev-environment/os-selection-and-migration/",
       "order": 40,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "换操作系统这件事，先问是不是必须换，再问换成哪个版本，最后才问单系统还是双系统。本文用各项目官方文档把 Linux 的真实收益、Windows 的版本门槛、Ubuntu 各版本的支持矩阵摊成对照表，并给出一台 12GB 显存消费级配置的具体选型结论与迁移路线。"
     },
     {
       "id": "L1-dev-environment-storage-and-disk-layout",
@@ -54,7 +59,8 @@
       "permalink": "/2026/12/02/source-tracks/llm-dev/L1-dev-environment/storage-and-disk-layout/",
       "order": 50,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "加一块盘要过五道关：采购、接线、BIOS、分区、验证。本文照着华硕 B560M-T 的官方规格与丝印写成可执行的清单：为什么 SATA SSD 在这台机器上是最优解、AHCI 与 RST 怎么切才不会开不了机、1TB 与 2TB 怎么分区、装完怎么确认链路真跑满了。"
     },
     {
       "id": "L1-dev-environment-dev-toolchain-map",
@@ -63,7 +69,8 @@
       "permalink": "/2026/12/03/source-tracks/llm-dev/L1-dev-environment/dev-toolchain-map/",
       "order": 60,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "大模型开发的工具栈不是一张购物清单。这一篇把常用开源工具按层摆开，讲清哪些只要会用、哪些必须读源码（附逐条核验过的仓库路径），给出三种角色的默认技术栈，以及机器就绪后读代码和写代码的五步法。"
     },
     {
       "id": "L1-dev-environment-nvcc-and-cuda-compilation",
@@ -72,7 +79,8 @@
       "permalink": "/2026/12/05/source-tracks/llm-dev/L1-dev-environment/nvcc-and-cuda-compilation/",
       "order": 70,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "nvcc 不是编译器，是编译器驱动。这篇把一条 .cu 文件的编译旅程走完：nvcc 拆源、cicc 生成 PTX、ptxas 生成 SASS、fatbinary 打包、宿主编译器收尾；讲清虚拟架构与真实架构、PTX 与驱动 JIT、分离编译多出的那一步，以及几个能直接用来排错的命令。"
     },
     {
       "id": "L1-dev-environment-ubuntu26_nvidia12gb_vllm_opencode_deployment_guide",
@@ -81,7 +89,8 @@
       "permalink": "/2026/12/09/source-tracks/llm-dev/L1-dev-environment/ubuntu26_nvidia12gb_vllm_opencode_deployment_guide/",
       "order": 80,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": ""
     },
     {
       "id": "L1-dev-environment-hf-vllm-claude-pipeline",
@@ -90,7 +99,8 @@
       "permalink": "/2026/12/11/source-tracks/llm-dev/L1-dev-environment/hf-vllm-claude-pipeline/",
       "order": 90,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "HF 拉模型、vLLM 起服务、Claude Code 连本地模型:一条链路里每个名词、命令、参数、环境变量逐个拆解。下载缓存目录结构、vLLM 显存账与启动参数、Anthropic 协议到 OpenAI 协议的翻译层,全部讲透。"
     }
   ]
 }

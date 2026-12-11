@@ -5,5 +5,25 @@
   "summary": "能说清订阅端怎么 apply 一条变更、冲突怎么检测、DDL 怎么同步。",
   "learning_goal": "能说清订阅端怎么 apply 一条变更、冲突怎么检测、DDL 怎么同步。",
   "order": 140,
-  "status": "active"
+  "status": "active",
+  "stages": [
+    {
+      "id": "L15.1",
+      "order": 0,
+      "title": "AI 驱动的 DDL 设计",
+      "goal": "能读懂一份 DDL 同步的概要设计，说清设计里最关键的数据结构与生命周期。"
+    },
+    {
+      "id": "L15.2",
+      "order": 10,
+      "title": "发布端与并行 apply 设计",
+      "goal": "能说清并行 apply 的接口设计与依赖冲突检测是怎么做的。"
+    },
+    {
+      "id": "L15.3",
+      "order": 20,
+      "title": "SQL Server 适配与需求",
+      "goal": "能说清把 DDL 同步适配到 SQL Server 模式时遇到的约束与已知限制。"
+    }
+  ]
 }

@@ -9,7 +9,8 @@
       "permalink": "/2022/04/25/source-tracks/postgresql/L19-perf/sql_test/",
       "order": 0,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "PostgreSQL 的测试分三套：pg_regress 对拍 sql/expected/results，isolationtester 跑多会话交错，Perl TAP 测进程行为。本文讲清三套机制的源码位置、怎么跑、怎么读 regression.diffs，以及改源码时该跑哪一套。"
     },
     {
       "id": "L19-perf-benchmarksql使用教程",
@@ -18,7 +19,8 @@
       "permalink": "/2026/08/19/source-tracks/postgresql/L19-perf/benchmarksql%E4%BD%BF%E7%94%A8%E6%95%99%E7%A8%8B/",
       "order": 10,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "BenchmarkSQL 是一个基于 Java 的数据库基准测试工具，主要用于模拟 TPC-C 规范定义的电商订单处理业务。它通过 JDBC 驱动连接数据库，因此除了 PostgreSQL，也可以通过适配驱动测试其他关系型数据库。"
     },
     {
       "id": "L19-perf-pgbench-internals",
@@ -27,7 +29,8 @@
       "permalink": "/2026/09/03/source-tracks/postgresql/L19-perf/pgbench-internals/",
       "order": 20,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "提到 PostgreSQL 的压测工具，几乎所有人第一反应都是 pgbench。但 pgbench 到底是什么？它如何跑起来？它在客户端到底干了什么？它怎么用三套不同的 libpq API 把 SQL 扔给 server？它的状态机长什么样？"
     },
     {
       "id": "L19-perf-flame-graph-analysis",
@@ -36,7 +39,8 @@
       "permalink": "/2026/09/11/source-tracks/postgresql/L19-perf/flame-graph-analysis/",
       "order": 30,
       "role": "core",
-      "status": "published"
+      "status": "published",
+      "summary": "火焰图(Flame Graph)是 Brendan Gregg 在 2011 年提出的一种调用栈可视化方式。它把 profiler(perf、async-profiler、bpftrace...)采样的调用栈数据,渲染成一张\\\"金字塔\\\":"
     }
   ]
 }
