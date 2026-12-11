@@ -110,13 +110,19 @@ difficulty: 3
 
 ## 三、`display_stages`：路径只铺开前几段
 
-> **2026-12-09 更新**：`postgresql` 撤掉了 `display_stages` —— 路径页
+> **2026-12-10 更新**：首页改版成**精选导航**（设计：
+> `review/specs/2026-12-10-home-learning-collection-navigation-design.md`）
+> —— 首页只画规则表 `home_featured` 精选的 6 个系列卡，卡上**不再列
+> 阶段清单**，`home_stage_limit` 与「更多 N 个阶段」折叠交互随之退役。
+> 阶段目录是系列页自己的职责；完整系列目录在 `/learning/`。
+> 2026-12-09 那次「postgresql 路径页全铺」的结论不变。
+
+> **2026-12-09 更新（已被 12-10 改版部分取代）**：`postgresql` 撤掉了 `display_stages` —— 路径页
 > （`/learning/postgresql/`）从此**完整铺开全部 20 个阶段**，同赛道的
 > 「全部文章」页随之不再生成（路径页本来就是全部了）。首页那张卡片的
-> 截断改由新键 **`home_stage_limit`** 管：超出上限的阶段折进一个
-> 「更多 N 个阶段」，点击展开/收起。从此两个键分了工 ——
-> `display_stages` 管**路径页**铺几段（机制保留，当前没有赛道在用），
-> `home_stage_limit` 只管**首页卡片**。本节往下讲的是
+> 截断曾改由新键 **`home_stage_limit`** 管（12-10 随首页精选改版退役）。
+> `display_stages` 管**路径页**铺几段（机制保留，当前没有赛道在用）。
+> 本节往下讲的是
 > `display_stages` 的机制与当年那次取舍，例子里的 postgresql 数字
 > 是 2026-12-05 ~ 12-09 期间的历史状态。
 
@@ -171,11 +177,23 @@ difficulty: 3
 
 ### 为什么 homepage 卡片也要有上限
 
-> **2026-12-09 起换了开关**：首页卡片不再读 `display_stage_count`，
-> 改读 `home_stage_limit` —— 超出上限的阶段牌折进「更多 N 个阶段」，
-> 点击展开/收起（守卫：`test_the_homepage_card_respects_the_home_stage_limit`）。
-> 这样「路径页铺几段」与「首页卡片铺几段」各归各的键，
-> postgresql 全铺路径页的同时，首页卡片照旧收着。下面是当年的做法。
+> **2026-12-10 起整段退役**：首页改精选导航后，卡片上**不再有阶段牌**，
+> 「卡片要不要折阶段」这个问题不存在了。守卫换成
+> `test_the_homepage_panel_renders_the_curated_featured_tracks`
+> （盯精选数据源与卡上无阶段）+ `test_the_stage_chip_css_is_retired`
+> （盯僵尸样式不再回来）。下面是当年两代做法的记录。
+
+**第二代（2026-12-09 ~ 12-10）**：首页卡片不读 `display_stage_count`，
+改读 `home_stage_limit` —— 超出上限的阶段牌折进「更多 N 个阶段」，
+点击展开/收起。这样「路径页铺几段」与「首页卡片铺几段」各归各的键，
+postgresql 全铺路径页的同时，首页卡片照旧收着。
+
+**第一代（2026-12-05 起）**：`display_stages` 同时被首页赛道卡片读，
+`data/learning.json` 里每条赛道带一个 `display_stage_count`，
+卡片只显示这个数，不显示 20。守卫叫
+`test_the_homepage_card_respects_the_display_limit`，
+和 `test_the_path_page_never_exceeds_the_display_limit` 是一对。
+理由是同一条：**路径与卡片是给人看导航的，不是清单**。
 
 当年 `display_stages` 还被首页赛道卡片读：
 `data/learning.json` 里每条赛道带一个 `display_stage_count`，

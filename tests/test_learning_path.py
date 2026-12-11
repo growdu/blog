@@ -720,44 +720,27 @@ def test_the_homepage_panel_is_driven_by_the_generated_data():
         )
 
 
-def test_the_homepage_card_respects_the_home_stage_limit():
-    """首页那张赛道卡片必须按 ``home_stage_limit`` 折叠，且折叠要有出口。
+def test_the_homepage_panel_renders_the_curated_featured_tracks():
+    """首页面板只画 ``featured`` 精选系列，卡上没有阶段清单。
 
-    2026-12-09：postgresql 撤掉 ``display_stages``（路径页全铺 20 个阶段），
-    首页卡片改由 ``home_stage_limit`` 管：上限内的阶段照常铺，超出的折进
-    「更多 N 个阶段」，点击展开/收起。这条守卫盯三件事：
+    2026-12-10 改版（设计：home-learning-collection-navigation-design.md）：
+    首页是「合集导航 + 精选介绍」，不再穷举全部赛道、不再列阶段 ——
+    全部目录在 ``/learning/``，阶段目录在系列页。守卫盯三件事：
 
-    1. 模板**真的读了** ``home_stage_limit`` 并用它截 —— 数据里有上限
-       却不读，等于没收（20 行的卡片会把首页撑成两屏）；
-    2. 超出的阶段**不丢也不散**：模板里必须有 ``--extra``（折叠的阶段牌）
-       与 ``--more``（展开开关）—— 阶段牌直接渲染出来而没有开关，
-       折叠就是空话；
-    3. CSS 两端都接上了：默认藏起 ``--extra``，展开态
-       （``lane-card--expanded``）放出来 —— 模板有开关、样式没有展开态，
-       「更多」点了没反应。
+    1. 模板的数据源是 ``featured``（规则表 ``home_featured`` 的策展清单），
+       不是 ``tracks`` 全量 —— 否则合集区随系列数无限增长；
+    2. 卡上没有阶段标记（阶段清单悄悄回来 = 设计回退）；
+    3. 每张卡有「进入系列」提示，链接目标是自己那页。
     """
     text = HOME_PANEL.read_text(encoding="utf-8")
-    assert "home_stage_limit" in text, (
-        "首页面板没读 home_stage_limit —— 赛道卡片会把全部阶段都竖排出来")
-    limit_vars = set(re.findall(r"var\s+(\w+)\s*=[^;]*home_stage_limit", text))
-    assert limit_vars, (
-        "首页面板读了 home_stage_limit 却没把它存进变量 —— 模板写法变了")
-    slices = re.findall(r"\.slice\(([^)]*)\)", text)
-    assert slices, "首页面板里一个 slice 都没找到 —— 解析方式坏了"
-    assert any(any(v in s for v in limit_vars) for s in slices), (
-        "首页面板没有按折叠上限截阶段列表（slice 的参数里没有上限变量）")
-    for needle in ("lane-card__stage--extra", "lane-card__stage--more"):
-        assert needle in text, (
-            "首页面板里没有 %s —— 折叠的阶段没有出口" % needle)
-    css = (REPO_ROOT / "themes" / "matery" / "source" / "css"
-           / "tech.css").read_text(encoding="utf-8")
+    assert "_lpData.featured" in text, (
+        "首页面板没有读 featured —— 会把全部赛道铺回首页")
+    assert "lane-card__stage" not in text, (
+        "首页卡上又出现阶段清单了 —— 阶段目录归系列页")
+    assert "进入系列" in text, "卡上没有「进入系列」提示"
     assert re.search(
-        r"\.lane-card__stage--extra[^{]*\{[^}]*display:\s*none", css), (
-        "tech.css 默认没有藏起 --extra —— 折叠没生效，首页会直接竖排全部阶段")
-    assert re.search(
-        r"\.lane-card--expanded\s+\.lane-card__stage--extra[^{]*\{"
-        r"[^}]*display:\s*inline-flex", css), (
-        "tech.css 没有展开态规则 —— 「更多」点了没反应")
+        r'href="<%- url_for\(\'/learning/\' \+ track\.id \+ \'/\'\) %>"', text
+    ), "精选卡的链接目标不是它自己的系列页"
 
 
 def test_article_titles_carry_no_yaml_escape(classified):
@@ -916,39 +899,46 @@ def test_the_generated_data_describes_every_track(tool, rules, classified):
         assert entry["url"].endswith("/learning/{}/".format(track["id"]))
 
 
-def test_the_generated_data_keeps_the_full_stage_list_and_reports_the_limit(tool,
-                                                                           rules,
-                                                                           classified):
-    """``learning.json`` 里两样东西，一样不能少、一样不能多。
+def test_the_generated_data_keeps_all_tracks_and_the_featured_list(tool,
+                                                                   rules,
+                                                                   classified):
+    """``learning.json`` 里两份清单，一份不能少、一份不能走样。
 
-    ``learning.json`` 带一个 ``home_stage_limit``（2026-12-09 起）——
-    首页卡片照着它把超出的阶段折进「更多」。但**数据里的 ``stages``
-    必须仍是全部**：
+    2026-12-10 起（设计：home-learning-collection-navigation-design.md）：
 
-    * 归档页靠它反查每篇文章的赛道与阶段（少一段 = 那篇文章在归档页上
-      没赛道链接、没配色）；
-    * 首页卡片拿它画阶段牌 —— 折叠是**首页展示**的上限，与数据无关；
-      路径页铺几段归 ``display_stages`` 管，两者互不牵扯。
+    * ``tracks`` 必须是**全部当前赛道**、每条的 ``stages`` 必须是全部阶段
+      —— 总览页按 tracks 列目录，归档页按 stages 反查每篇文章的赛道与
+      颜色，少一段就有一篇文章查不到归属；
+    * ``featured`` 按 ``home_featured`` 的策展清单**同序**挑选；清单里
+      失效的 id 安全跳过（生成器打警告），首页不为下线系列开天窗。
 
-    两条别搞混：数据全，展示少。守卫把这两条分别钉死。
+    两条别搞混：目录全，首页精。守卫把这两条分别钉死。
     """
     tracks, _ = classified
-    specs = {s["id"]: s for s in _all_tracks(rules)}
+    current = [t for t in tracks if not t.get("historical")]
+    featured_ids = rules.get("home_featured") or []
     data = tool.build_data(tracks, sum(t["count"] for t in tracks),
-                           rules.get("history"))
+                           rules.get("history"), featured_ids)
+
+    assert len(data["tracks"]) == len(current), (
+        "learning.json 的 tracks 是 {} 条，当前赛道有 {} 条 —— 总览页目录"
+        "不全".format(len(data["tracks"]), len(current)))
     entries = {e["id"]: e for e in data["tracks"]}
-    for track in tracks:
-        if track["historical"]:
-            continue
+    for track in current:
         entry = entries[track["id"]]
         assert len(entry["stages"]) == len(track["stages"]), (
             "赛道 {} 在数据里只剩 {} 个阶段（全部 {} 个）—— 归档页会有一批"
             "文章查不到赛道".format(track["id"], len(entry["stages"]),
                                   len(track["stages"])))
-        expected = (specs.get(track["id"]) or {}).get("home_stage_limit")
-        assert entry.get("home_stage_limit") == expected, (
-            "赛道 {} 的 home_stage_limit={!r}，规则表说的是 {!r}".format(
-                track["id"], entry.get("home_stage_limit"), expected))
+
+    known_ids = {t["id"] for t in current}
+    expected = [fid for fid in featured_ids if fid in known_ids]
+    got = [e["id"] for e in data["featured"]]
+    assert got == expected, (
+        "featured 与规则表策展清单不一致：got {}，expected {}".format(
+            got, expected))
+    assert 4 <= len(got) <= 6, (
+        "首页精选有 {} 条 —— 设计建议保持 4–6 条".format(len(got)))
 
 
 # ------------------------------------------- 5.5 历史学习路径（2026-12-03 分组）

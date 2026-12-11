@@ -231,61 +231,51 @@ def test_the_layout_adapts_to_short_and_tall_screens():
     )
 
 
-# --- 3. 卡片在首页只列第一个阶段 --------------------------------------------
+# --- 3. 首页精选卡：无阶段清单、整卡直达系列页（2026-12-10 改版） ----------
 
 
-def test_the_track_card_folds_the_stages_into_a_plus_n_chip():
-    """八张卡各列全部阶段的话卡片高度翻三倍。
+def test_the_track_cards_are_stageless_links_to_their_series():
+    """首页精选卡 = 系列名 + 一句简介 + 「进入系列」，整卡直达系列页。
 
-    首页只列第一个阶段，后面折成「+N 个阶段」；完整的阶段表在
-    ``/learning/<track>/`` 那一页。
-
-    2026-12-05：N 数的是**这张卡上实际列出来的**阶段 —— 赛道可以在
-    规则表里写 ``display_stages`` 把路径收到前几段，卡片跟着截，角标
-    就不能还按阶段的总数报（否则会报一个跟卡片对不上的数）。
-    所以这里盯的是：**角标的 N 与截断用的数是同一个**。
+    2026-12-10 改版（设计：home-learning-collection-navigation-design.md）：
+    阶段目录是**系列页**自己的职责，首页卡不再列任何阶段清单 —— 以前那套
+    「阶段牌 + +N 角标 + 更多折叠」整个退役。数据源是 ``featured``
+    （规则表 ``home_featured`` 的策展清单），不是全部赛道。
     """
     template = _read(LEARNING_PATH)
 
-    assert "lane-card__stage--rest" in template, (
-        "learning-path.ejs 里没有「+N 个阶段」那个角标"
-    )
-    assert "lane-card__stage-title" in template, (
-        "阶段标题没有单独包一层 —— 首页没法只留阶段编号"
-    )
-
-    chips = re.findall(
-        r"lane-card__stage--rest.*?\+<%=\s*([\w.]+)\s*-\s*1\s*%>", template)
-    assert chips, "「+N 个阶段」角标里的 N 没找到 —— 模板写法变了"
-    bounds = re.findall(r"\.slice\(\s*0\s*,\s*([\w.]+)\s*\)", template)
-    assert bounds, "首页面板里没找到截阶段列表的 slice"
-    assert set(c.strip() for c in chips) <= set(b.strip() for b in bounds), (
-        "「+N 个阶段」角标的 N（{}）和卡片实际列出的阶段数（{}）对不上".format(
-            chips, bounds))
-
-
-def test_the_homepage_folds_the_stages_when_the_screen_is_short():
-    """卡片不够高的时候，首页只留第一个阶段（和「+N 个阶段」那个角标）。
-
-    竖着列出全部阶段是高屏那一档的事（见下一条测试）：卡片只有 90px 高
-    的时候，八个阶段列不下。
-    """
-    block = _home_page_block(_read(TECH_CSS))
-
+    assert "lane-card__stage" not in template, (
+        "首页卡上又出现阶段标记了 —— 阶段目录归系列页，首页卡只留标题、"
+        "简介和「进入系列」")
+    assert "lane-card--expanded" not in template, (
+        "折叠脚本标记还在 —— 折叠交互随阶段清单一起退役了")
+    assert "_lpData.featured" in template, (
+        "首页面板没有读 featured —— 会把全部赛道铺回首页，合集区随系列数"
+        "无限增长")
+    assert "进入系列" in template, "卡上没有「进入系列」提示 —— 去向不明"
     assert re.search(
-        r"\.lane-card__stage:not\(:first-child\):not\(\.lane-card__stage--rest\)",
-        block,
-    ), "首页没有把第一个以外的阶段藏起来"
+        r'href="<%- url_for\(\'/learning/\' \+ track\.id \+ \'/\'\) %>"', template
+    ), "精选卡的链接目标不是它自己的系列页"
 
 
-def test_tall_screens_list_every_stage_instead_of_the_plus_n_chip():
-    """高屏（视口 900px 以上）：卡片里竖着列出全部阶段。
+def test_the_stage_chip_css_is_retired():
+    """阶段角标的全家样式（``.lane-card__stage*``）随改版退役。
 
-    卡片被拉高到 280px，里面只有标题、简介和一个角标的话，卡片中间空一
-    大块 —— 看着像漏了内容。列出阶段，空出来的地方就是阶段本身。
+    模板已经不产出阶段牌，样式留着就是僵尸；这条守卫把「样式也得一起删」
+    钉住 —— 谁把阶段清单加回首页卡，会先因为没样式而露馅。
+    """
+    css = _strip_css_comments(_read(TECH_CSS))
+    assert not re.search(r"\.lane-card__stage", css), (
+        "tech.css 里还有 .lane-card__stage 的样式 —— 模板已经不产出阶段牌，"
+        "留着就是僵尸样式")
 
-    守三件事：折叠的阶段在高屏被放出来、「+N 个阶段」角标收起来（一个阶段
-    都没折，角标是多余的）、阶段竖着排（横着排的话卡片中间还是空的）。
+
+def test_tall_screens_give_the_cards_a_shorter_desc_budget():
+    """高屏（视口 900px 以上）：卡片被拉高，简介放开成两行。
+
+    2026-12-10 改版后卡上没有阶段清单了，卡片内容就是标题、简介和
+    「进入系列」—— 高屏上把简介放开成两行（≥993×800 那一档已经是 2 行，
+    这里确认它没有被更高一档收回去），让被拉高的卡片不至于中间空一块。
     """
     css = _strip_css_comments(_read(TECH_CSS))
     tall = [
@@ -293,19 +283,12 @@ def test_tall_screens_list_every_stage_instead_of_the_plus_n_chip():
         for query, block in _media_blocks(css)
         if "body.home-page" in block and "min-height: 900px" in query
     ]
-    assert tall, "没有针对高屏（视口 900px 以上）的排版"
-    block = tall[0]
-
-    assert re.search(
-        r"\.lane-card__stages\s+\.lane-card__stage:not\(\.lane-card__stage--rest\)",
-        block,
-    ), "高屏那一档没有把折叠的阶段放出来"
-    assert re.search(r"\.lane-card__stage--rest\s*\{[^}]*display:\s*none", block), (
-        "高屏那一档还留着「+N 个阶段」角标 —— 一个阶段都没折，角标是多余的"
-    )
-    assert re.search(
-        r"\.lane-card__stages\s*\{[^}]*flex-direction:\s*column", block, re.S
-    ), "高屏那一档的阶段没有竖着排 —— 卡片中间还是空的"
+    if not tall:
+        return  # 没有更高一档的特殊排版时，≥993×800 那档的 2 行直接生效
+    for block in tall:
+        assert not re.search(
+            r"\.lane-card__desc\s*\{[^}]*-webkit-line-clamp:\s*1", block), (
+            "高屏那一档把简介收回一行 —— 卡片被拉高后中间会空一大块")
 
 
 def test_narrow_windows_lay_the_cards_out_in_two_columns():
@@ -498,8 +481,8 @@ def test_the_homepage_type_is_big_enough_to_read():
     """卡片和统计条上的字不能是小字。
 
     用户原话：「中间的内容太小了」，后来又追了一句「学习路径的文字可以再
-    大一些」。首页的卡片标题 18px、简介 15px、阶段角标 13.5px，
-    统计数字 22px，段落标题 24px。
+    大一些」。首页的卡片标题 18px、简介 15px、「进入系列」13px（2026-12-10
+    起替代退役的阶段角标 13.5px 档），统计数字 22px，段落标题 24px。
 
     这里守的是**下限**：再往小压，首页就回到「看不清」的状态了。
     """
@@ -508,7 +491,7 @@ def test_the_homepage_type_is_big_enough_to_read():
     floors = [
         ("body.home-page .lane-card__title", 18),
         ("body.home-page .lane-card__desc", 15),
-        ("body.home-page .lane-card__stage", 13.5),
+        ("body.home-page .lane-card__more", 13),
         ("body.home-page .stat-num", 22),
         ("body.home-page .learning-path .section-title h2", 24),
     ]

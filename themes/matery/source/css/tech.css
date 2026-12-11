@@ -209,40 +209,11 @@ body.DarkMode .learning-page__crumb a:focus-visible {
   background: var(--lane-tint, rgba(0, 150, 136, .12));
 }
 
-.lane-card__stages {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 12px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
+/* 首页精选卡不再列阶段清单（2026-12-10 改版）：阶段目录是系列页自己的
+   职责，卡上只剩标题、简介、「进入系列」。原来那套阶段角标样式全家
+   随改版退役（含暗色模式那条）。 */
 
-.lane-card__stage {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: #546e7a;
-  background: rgba(0, 0, 0, .04);
-  border-radius: 6px;
-  padding: 3px 8px;
-}
-
-.lane-card__stage-id {
-  font-weight: 700;
-  color: var(--lane-color, #009688);
-}
-
-/* 超出首页折叠上限（home_stage_limit）的阶段牌（--extra）与「更多」
-   开关（--more，2026-12-09）：基础状态全部藏起。移动端只该看到上限内
-   的那几个阶段牌；高屏布局（≥1200×900）在下面单独放开 --more 开关
-   和展开态。 */
-.lane-card__stage--extra,
-.lane-card__stage--more { display: none; }
-
-/* 标题行右边那两条入口（「学科分类」/「重走来时路」）的样式，
+/* 标题行右边那两条入口（「浏览全部系列」/「重走来时路」）的样式，
    单独占一行的 .learning-path__all 外壳 2026-11-18 已删。 */
 .learning-path__all-link {
   display: inline-flex;
@@ -368,9 +339,8 @@ body.DarkMode .learning-path__history a {
   }
 }
 
-body.DarkMode .lane-card__stage {
+body.DarkMode .lane-card__desc {
   color: #b0bec5;
-  background: rgba(255, 255, 255, .06);
 }
 
 /* --- 首页「七个习惯」那一条 ------------------------------------------------
@@ -940,53 +910,16 @@ body.DarkMode #cd-timeline .publish-track .publish-stage {
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
-  /* 阶段角标排成一行：第一行放不下的话让第一个角标里的标题省略，
-     不换行 —— 换行会把卡片撑高，两行卡片一屏就放不下。
-     margin-top:auto —— 角标钉在卡片底部，标题和简介留在顶部。 */
-  body.home-page .lane-card__stages {
-    flex-wrap: nowrap;
-    margin-top: auto;
-    margin-bottom: 0;
-    gap: 6px;
-    /* 右边给卡片右下角那个箭头让出位置，别压在「+N 个阶段」上。 */
-    padding-right: 20px;
-    overflow: hidden;
-  }
-  body.home-page .lane-card__stage {
-    font-size: 13.5px;
-    padding: 3px 8px;
-    min-width: 0;
-    overflow: hidden;
-  }
-  body.home-page .lane-card__stage-title {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  body.home-page .lane-card__stage--rest { flex-shrink: 0; }
-
-  /* 卡片本身就是一个链接（<a>），「从这条赛道开始」那行字是重复的提示 ——
-     首页把它收成右下角一个小箭头，那 22px 的高度让给卡片内容。 */
+  /* 「进入系列 →」：卡上唯一的行动提示，钉在卡片底部（整卡本来就是
+     链接，这行把去向说明白 —— 去的是这个系列的详情页）。
+     2026-12-10 起它是可见文字，不再是藏起来的纯箭头；
+     margin-top:auto 让它沉到卡底，简介再长也不叠。 */
   body.home-page .lane-card__more {
-    position: absolute;
-    right: 16px;
-    bottom: 10px;
-    margin: 0;
-    font-size: 0;
-    line-height: 1;
+    margin-top: auto;
+    font-size: 13px;
+    line-height: 1.2;
   }
-  body.home-page .lane-card__more i { font-size: 15px; }
-
-  /* 八张卡各列全部阶段的话，卡片高度翻三倍、页面要滚两屏。
-     首页只留第一个阶段，后面折成「+N 个阶段」（完整阶段表在赛道页）。 */
-  body.home-page .lane-card__stage:not(:first-child):not(.lane-card__stage--rest) {
-    display: none;
-  }
-  body.home-page .lane-card__stage--rest {
-    color: var(--tech-muted);
-    background: transparent;
-    border: 1px dashed var(--tech-rule);
-  }
+  body.home-page .lane-card__more i { font-size: 11px; }
 }
 
 /* 窄屏（≤600px）统计条的小间距与行高：数字和标签给完整的行高与上下
@@ -1007,81 +940,11 @@ body.DarkMode #cd-timeline .publish-track .publish-stage {
   body.home-page .lane-card__desc { -webkit-line-clamp: 2; }
 }
 
-/* 高屏（视口 900px 高以上、1200px 宽以上，1920×1080 的桌面）：八张卡排
-   4 列 × 2 行的话，
-   每张卡有 240px 以上 —— 这时候把**全部阶段**竖着列出来（不是只留第一个
-   阶段 + 「+N 个阶段」角标）。
-
-   为什么：卡片被拉高到 280px，里面却只有标题、简介和一个角标 —— 卡的
-   中间空一大块，看着像漏了内容。把阶段列出来，空出来的地方就是阶段本身。
-   阶段行按卡片的高度平分（flex: 1），卡片越高行越高，最多 40px 一行。
-
-   放不下的时候（比如视口刚好 900px）：面板自己滚（overflow: auto），
-   页面照旧不滚 —— 滚的是面板，不是整页。 */
-@media (min-width: 1200px) and (min-height: 900px) {
-  /* 简介只留一行：竖着列阶段已经占了不少高度，简介一多卡片就放不下。 */
-  body.home-page .lane-card__desc { -webkit-line-clamp: 1; }
-
-  body.home-page .lane-card__stages {
-    flex-direction: column;
-    align-items: stretch;
-    flex: 1 1 auto;
-    /* 基础规则里是 margin-top: auto（角标钉在卡片底部）—— 竖排的时候
-       改成跟着简介走，让阶段把卡片剩下的高度填满。 */
-    margin-top: 6px;
-    gap: 3px;
-    /* 右边给卡片右下角那个箭头让出位置。 */
-    padding-right: 24px;
-  }
-  /* 全部阶段都露出来，「+N 个阶段」那个角标就没用了（它数的是被折起来
-     的阶段，现在一个都没折）。
-     2026-12-09：超出 home_stage_limit 的阶段牌（--extra）不在「全部露出」
-     之列 —— 它们折在「更多」里，点开才显示（下面的展开态规则）。 */
-  body.home-page .lane-card__stages .lane-card__stage:not(.lane-card__stage--rest):not(.lane-card__stage--extra) {
-    display: inline-flex;
-  }
-  body.home-page .lane-card__stage--rest { display: none; }
-  body.home-page .lane-card__stage {
-    flex: 1 1 auto;
-    max-height: 44px;
-    padding: 2px 8px;
-  }
-  /* 「更多 N 个阶段」开关：只有高屏布局需要它（小屏被「只露第一个阶段」
-     的规则藏掉，基础规则里也默认藏）。虚线框跟「+N 个阶段」角标一个
-     长相，但它是可点的控件，不是标签。 */
-  body.home-page .lane-card__stage--more {
-    display: inline-flex;
-    justify-content: center;
-    color: var(--tech-muted);
-    background: transparent;
-    border: 1px dashed var(--tech-rule);
-    cursor: pointer;
-    flex-shrink: 0;
-    user-select: none;
-    -webkit-user-select: none;
-  }
-  body.home-page .lane-card__stage--more i { transition: transform .18s ease; }
-  /* 展开态：超出的阶段牌按普通阶段牌排；开关文字已由脚本换成「收起」，
-     箭头转 180°。展开后卡片变高，网格行跟着长高，面板自己滚（上面的
-     overflow: auto），整页照旧一屏。 */
-  body.home-page .lane-card--expanded .lane-card__stage--extra {
-    display: inline-flex;
-  }
-  body.home-page .lane-card--expanded .lane-card__stage--more i {
-    transform: rotate(180deg);
-  }
-}
-
 /* 中屏：视口不够高（< 900px）**或者**窗口不够宽（< 1200px）的时候，
-   4 列 × 2 行的话每张卡只有 150px 高 —— 标题、简介、角标挤在一起，
-   看不清。改成 2 列 × 4 行：卡片变宽变矮，一行放得下标题、简介和第一个
-   阶段，八张卡正好占满面板。
-
-   窄窗口（1024px 那种半屏）也走这一条：4 列的话每张卡只有 230px 宽，
-   中文标题会折成三四行，卡片高得离谱，一屏装不下。
-
-   卡里只列第一个阶段（高屏那一段的「全部阶段」在这里用不上：卡片只有
-   90px 高，列不下）。 */
+   3 列网格的话每张卡太窄 —— 中文标题会折成三四行。改成 2 列 × 3 行：
+   卡片变宽变矮，一行放得下标题、简介和「进入系列」。
+   （2026-12-10：首页改 6 张精选卡，3 列 × 2 行是这个档收窄前的默认；
+   这段只在 993–1199 / 矮于 900px 时把它收成 2 列。） */
 @media (min-width: 993px) and (max-width: 1199px),
        (min-width: 1100px) and (max-height: 899px) {
   body.home-page .lane-grid--tracks {

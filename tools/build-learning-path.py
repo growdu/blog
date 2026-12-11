@@ -603,12 +603,8 @@ def classify(posts: list[dict], rules: dict) -> tuple[list[dict], list[dict]]:
             "goal": spec.get("goal", ""),
             # 学习路径里铺开几个阶段（规则表里的 ``display_stages``）。
             # **只切展示**：归属、permalink、``learning.json`` 都不受影响。
+            # 2026-12-10：当前没有赛道在用（首页已改精选导航，不再列阶段）。
             "display_stages": spec.get("display_stages"),
-            # 首页卡片铺到第几段（规则表里的 ``home_stage_limit``，
-            # 2026-12-09 起）。只影响首页那张卡片 —— 超出的阶段折进
-            # 「更多」里点击展开；与路径页铺开段数（``display_stages``）
-            # 互不牵扯。
-            "home_stage_limit": spec.get("home_stage_limit"),
             # 这条赛道是不是在「历史学习路径」下面（2026-12-03 起）。
             "historical": spec["id"] in historical,
             "stages": stages,
@@ -751,7 +747,8 @@ def _column_count(n: int) -> int:
     return best[1] if best else max(2, min(5, n))
 
 
-def build_data(tracks: list[dict], total: int, history_meta: dict | None = None) -> dict:
+def build_data(tracks: list[dict], total: int, history_meta: dict | None = None,
+               featured_ids: list[str] | None = None) -> dict:
     """首页面板和总览页用的数据（写进 ``source/_data/learning.json``）。
 
     单独抽出来是为了能直接测：首页面板是照着这份数据画的，
@@ -762,15 +759,37 @@ def build_data(tracks: list[dict], total: int, history_meta: dict | None = None)
     但历史的那份数据也要给出去 —— 首页要留一个入口指向
     ``/learning/history/``，那个入口上的数字（几条赛道、多少篇）就是从
     这里读的。
+
+    **首页只画精选赛道**（2026-12-10 起，设计见
+    ``review/specs/2026-12-10-home-learning-collection-navigation-design.md``）：
+    ``featured_ids`` 是规则表 ``home_featured`` 里的策展清单（4–6 个系列 id），
+    首页按这个顺序画卡；清单里的 id 不存在（系列下线/改名）时**安全跳过**
+    并打构建警告，不让首页跟着开天窗。完整目录在 ``/learning/``，
+    ``tracks`` 仍然一份不少地给出去。
     """
     current = [t for t in tracks if not t.get("historical")]
     archived = [t for t in tracks if t.get("historical")]
+
+    by_id = {t["id"]: t for t in current}
+    unknown = [fid for fid in (featured_ids or []) if fid not in by_id]
+    for fid in unknown:
+        print("警告：home_featured 里的系列 id 不存在，已跳过：{}".format(fid))
+    picked = [by_id[fid] for fid in (featured_ids or []) if fid in by_id]
+    if not picked:
+        # 策展清单缺失/全失效：回退到当前赛道的前六条，别让首页开天窗。
+        picked = current[:6]
+        print("警告：home_featured 未配置或全部失效，首页精选回退为"
+              "当前赛道前 {} 条".format(len(picked)))
+    if not 4 <= len(picked) <= 6:
+        print("警告：首页精选现有 {} 条，建议保持 4–6 条".format(len(picked)))
+
     data = {
         "total": total,
-        # 首页卡片网格排几列 —— 由当前赛道数算出来（_column_count）。
-        # 卡片数会变（加一条赛道、加一个系列），列数跟着变，
-        # 样式表那边读的是一个 CSS 变量，不是写死的数字。
-        "columns": _column_count(len(current)),
+        # 首页卡片网格排几列 —— 由**精选卡数**算出来（_column_count）。
+        # 2026-12-10 起首页只画精选，列数跟着精选数走。
+        "columns": _column_count(len(picked)),
+        "featured": [_track_data(t) for t in picked],
+        # tracks 仍是全部当前赛道（总览页/归档反查用），不是首页的渲染清单。
         "tracks": [_track_data(t) for t in current],
     }
     if archived:
@@ -796,16 +815,14 @@ def _track_data(track: dict) -> dict:
 
     ``stages`` 里是**全部**阶段 —— 归档页靠它反查每篇文章的赛道与阶段
     （见 tests/test_learning_path.py 的归档反查守卫），少一段就有文章
-    在归档页上没标签、没配色。首页卡片把超出 ``home_stage_limit`` 的
-    阶段折进「更多」（点击展开）—— 那是**首页展示**的上限，与数据无关；
-    路径页铺开哪几段由规则表的 ``display_stages`` 管，两者互不牵扯
-    （2026-12-09 起 ``postgresql`` 用后者管路径页、前者管首页）。
+    在归档页上没标签、没配色。2026-12-10 起首页改**精选导航**：卡片
+    不再画阶段清单（系列阶段目录留在 ``/learning/<id>/`` 自己那一页），
+    ``stages`` 纯粹服务于归档反查。
     """
     return {
         "id": track["id"], "title": track["title"], "icon": track["icon"],
         "summary": track["summary"], "count": track["count"],
         "url": _rooted_path("/learning/%s/" % track["id"]),
-        "home_stage_limit": track.get("home_stage_limit"),
         "stages": [{
             "id": s["id"], "title": s["title"], "goal": s["goal"],
             "count": len(s["posts"]),
@@ -1360,7 +1377,8 @@ def main(argv=None) -> int:
             (d / "index.md").write_text(render_alias(alias, t), encoding="utf-8")
             aliases.append(alias)
     DATA_OUT.parent.mkdir(parents=True, exist_ok=True)
-    DATA_OUT.write_text(json.dumps(build_data(tracks, total, history_meta),
+    DATA_OUT.write_text(json.dumps(build_data(tracks, total, history_meta,
+                                              rules.get("home_featured")),
                                    ensure_ascii=False, indent=2), encoding="utf-8")
 
     print("生成：%s/index.md + %d 个赛道页 + %s"

@@ -1,24 +1,29 @@
 <%/*
-  学习路径面板 —— 首页上的赛道入口（赛道数由数据决定，这里不写死）。
+  首页「学习路径」区 = 合集导航 + 精选系列（2026-12-10 改版，设计见
+  review/specs/2026-12-10-home-learning-collection-navigation-design.md）。
 
   **数据从哪来**
-  `tools/build-learning-path.py` 把全站文章按「赛道 + 阶段」归类，生成
-  `source/_data/learning.json`。这个模板只负责把赛道画出来：
-  赛道数、文章数、简介、阶段顺序都从数据里读，**不写死在模板里**。
-  改路径请改 `data/learning-path.json`（规则）后重新生成，
-  不要在这里手改文章列表 —— 那样规则和页面就会各说各话。
+  `tools/build-learning-path.py` 按 `data/learning-path.json` 归类全站文章，
+  生成 `source/_data/learning.json`。首页只画 `featured` 里的**精选系列**
+  （策展清单 `home_featured`，4–6 条，按清单顺序）——首页是「合集导航 +
+  精选介绍」，不再是全部系列的穷举；完整目录在 `/learning/`，
+  历史系列走 `/learning/history/`。改路径请改规则表后重新生成，
+  不要在这里手改清单 —— 规则和页面各说各话就坏了。
 
-  **只画当前赛道（2026-12-03 起）**
-  数据里的 `tracks` 现在**只有当前在更新的那几条**；更早写下的六条赛道
-  装在 `history` 里。首页画它们，等于把「已经不再更新的内容」继续摆在
-  门面上 —— 所以首页只画当前的，历史的那部分在面板底下留一个入口
-  （`learning-path__history`），点进去是 `/learning/history/`，
-  那六条赛道是它的二级页面。
+  **卡片形态（2026-12-10 起）**
+  系列名 + 一句价值说明 + 文章数 + 「进入系列」提示，整卡可点击，
+  目标是该系列页 `/learning/<id>/`。卡片**不再列阶段清单**——阶段目录
+  是系列页自己的职责（2026-12-09 那版「阶段牌 + 更多 N 个阶段折叠」
+  随这次改版退役）。新增系列不需要动这个模板：总览页自动纳入，
+  首页精选由规则表的策展清单控制。
+
+  **只画当前赛道的精选（2026-12-03 / 2026-12-10）**
+  更早写下的六条赛道住在 `history` 里，首页只留一行入口指到
+  `/learning/history/`。
 
   **没有数据就不画**
-  数据文件是构建产物。没跑生成器（比如本地只跑 `hexo generate`）时
-  `site.data.learning` 是空的，这时整个面板不渲染，
-  免得出现一个点进去什么都没有的入口。
+  数据文件是构建产物。没跑生成器时 `site.data.learning` 是空的，
+  这时整个面板不渲染。
 
   **不带 data-aos（2026-11-19）**
   面板只出现在首页上，而首页是「正好一屏」的固定版面：AOS 的 fade-up
@@ -27,53 +32,35 @@
 */%>
 <%
   var _lpData = (site.data && site.data.learning) || null;
-  var _lpTracks = (_lpData && _lpData.tracks) || [];
+  var _lpFeatured = (_lpData && _lpData.featured) || [];
   var _lpHistory = (_lpData && _lpData.history) || null;
-  var _lpCurrentCount = _lpTracks.reduce(function (n, t) { return n + (t.count || 0); }, 0);
+  var _lpCurrentCount = ((_lpData && _lpData.tracks) || []).reduce(function (n, t) { return n + (t.count || 0); }, 0);
 %>
-<% if (is_home() && page.current === 1 && _lpTracks.length) { %>
+<% if (is_home() && page.current === 1 && _lpFeatured.length) { %>
 <section class="learning-path">
   <div class="container">
-    <%# 标题行：左边标题 + 副标题，右边「看完整的学习地图」。
-        2026-11-18：这条链接原来单独占一行（32px），首页要做成正好一屏，
-        就挪到标题行右边去了 —— 位置一样好找，高度省下来给卡片。 %>
+    <%# 标题行：左边标题 + 副标题，右边两个入口 ——「浏览全部系列」去合集
+        总览（/learning/），「重走来时路」去成长路线（/journey/）。
+        2026-12-10：原来那条叫「学科分类」，按新设计改叫「浏览全部系列」
+        —— 它就是完整合集目录的入口，名字要把去向说清楚。 %>
     <div class="section-title">
       <h2><i class="fas fa-compass"></i>&nbsp; 学习路径</h2>
       <p class="section-subtitle">
-        <%# 2026-12-03：副标题原来写的是「全站 N 篇文章分成 M 条赛道」。
-            历史赛道拆出去之后，这句话会变成假话 —— M 说的是当前赛道数，
-            N 却是全站几百篇（其中一大半收在历史赛道里）。
-            改成把两笔账分开说：多少在更新，多少收在历史学习路径里。 %>
-        全站 <%= _lpData.total %> 篇文章 —— <%= _lpTracks.length %> 条赛道在持续更新（<%= _lpCurrentCount %> 篇）<% if (_lpHistory) { %>，更早的 <%= _lpHistory.count %> 篇收在历史学习路径里<% } %>
+        内容按系列组织，每个系列提供分阶段的阅读路线 ——
+        全站 <%= _lpData.total %> 篇文章，<%= ((_lpData.tracks) || []).length %> 个系列在持续更新（<%= _lpCurrentCount %> 篇）<% if (_lpHistory) { %>，更早的 <%= _lpHistory.count %> 篇收在历史学习路径里<% } %>。
       </p>
       <a class="learning-path__all-link" href="<%- url_for('/learning/') %>">
-        学科分类<i class="fas fa-arrow-right"></i>
+        浏览全部系列<i class="fas fa-arrow-right"></i>
       </a>
-      <%# 2026-11-27：成长路线（/journey/）上线，标题行右边多一个入口。
-          两条路看的是**同一批文章**，排法不同：
-          这里按学科（当前赛道），成长路线按顺序（5 期 + 选修）。
-          不新增行 —— 首页要的是正好一屏，这一行的高度不能变。
-          2026-12-04：入口文案改成「学科分类」/「重走来时路」——
-          「按学科看 / 按顺序走一条路」两个说法都太像说明文，不像入口。 %>
       <a class="learning-path__all-link learning-path__all-link--journey" href="<%- url_for('/journey/') %>">
         重走来时路<i class="fas fa-arrow-right"></i>
       </a>
     </div>
 
-    <%# 列数是**算出来的**（生成器按卡片数挑的），不是写死的：
-        卡片会随赛道增加而变多，列数跟着变，样式表那边读的是这个变量。
-        挑列数的规矩写在 tools/build-learning-path.py 的 _column_count。 %>
+    <%# 列数由生成器按**精选卡数**算出来（_column_count），样式表读这个变量。
+        精选 6 条时正好 3 列 × 2 行。 %>
     <div class="lane-grid lane-grid--tracks" style="--lane-columns: <%= _lpData.columns || 3 %>">
-      <% _lpTracks.forEach(function (track) {
-           var _stages = track.stages || [];
-           /* home_stage_limit 是首页**这张卡片**铺到第几段（规则表里的
-              home_stage_limit，2026-12-09 起）。数据里 stages 仍是全部 ——
-              归档页靠它反查每篇文章的赛道与阶段。超出上限的阶段不丢：
-              折在「更多 N 个阶段」里，点击展开/收起（见面板底部的脚本）。
-              它与 display_stages 互不牵扯 —— 那个键管的是**路径页**铺几段，
-              这张卡片归 home_stage_limit 管。 */
-           var _shown = track.home_stage_limit || _stages.length;
-           var _hidden = _stages.length - _shown; %>
+      <% _lpFeatured.forEach(function (track) { %>
       <a class="lane-card lane-card--<%= track.id %>" href="<%- url_for('/learning/' + track.id + '/') %>">
         <div class="lane-card__head">
           <i class="<%= track.icon %> lane-card__icon"></i>
@@ -81,58 +68,20 @@
           <span class="lane-card__count"><%= track.count %> 篇</span>
         </div>
         <p class="lane-card__desc"><%= track.summary %></p>
-        <ul class="lane-card__stages">
-          <% _stages.slice(0, _shown).forEach(function (stage) { %>
-            <li class="lane-card__stage">
-              <span class="lane-card__stage-id"><%= stage.id %></span>
-              <span class="lane-card__stage-title"><%= stage.title %></span>
-            </li>
-          <% }); %>
-          <%# 超出 home_stage_limit 的阶段牌（--extra）：默认由 CSS 藏起，
-              点「更多」时随展开态显示。不删不折号 —— 折叠是**展示**，
-              数据里一个不少（归档页反查靠它）。
-              「+N 个阶段」角标 —— 小屏/中屏布局只露第一个阶段，剩下的
-              折成这一个数字（完整阶段表在 /learning/<track>/ 那一页）。
-              2026-11-18：首页要做成正好一屏，八张卡各列出全部阶段的话
-              卡片高度翻三倍，页面就得滚两屏。 %>
-          <% _stages.slice(_shown).forEach(function (stage) { %>
-            <li class="lane-card__stage lane-card__stage--extra">
-              <span class="lane-card__stage-id"><%= stage.id %></span>
-              <span class="lane-card__stage-title"><%= stage.title %></span>
-            </li>
-          <% }); %>
-          <% if (_shown > 1) { %>
-            <li class="lane-card__stage lane-card__stage--rest">+<%= _shown - 1 %> 个阶段</li>
-          <% } %>
-          <%# 「更多 N 个阶段」——高屏布局（≥1200×900，全部阶段竖排的那个）
-              里超出上限的折叠开关。小屏上它被「只露第一个阶段」的规则藏掉
-              （那里的入口是 +N 角标和卡片本身）。卡片本身是一个 <a>：
-              脚本里必须 preventDefault，不然点开关就直接跳去赛道页了。 %>
-          <% if (_hidden > 0) { %>
-            <li class="lane-card__stage lane-card__stage--more" role="button"
-                tabindex="0" aria-expanded="false">
-              <span class="lane-card__stage-more-label" data-label="更多 <%= _hidden %> 个阶段">更多 <%= _hidden %> 个阶段</span>
-              <i class="fas fa-chevron-down"></i>
-            </li>
-          <% } %>
-        </ul>
-        <span class="lane-card__more">从这条赛道开始 <i class="fas fa-arrow-right"></i></span>
+        <%# 「进入系列 →」：整卡本来就是链接，这行是把去向说明白 ——
+            点击去的是这个系列的详情页，不是合集目录。 %>
+        <span class="lane-card__more">进入系列 <i class="fas fa-arrow-right"></i></span>
       </a>
       <% }); %>
     </div>
 
     <%# 历史学习路径的入口（2026-12-03）：那六条历史赛道不在首页画成卡片，
         但也不能就此消失 —— 留一行小字指过去，读者想翻旧账时有个去处。
-        这一行放在卡片网格**下面**而不是标题行里：标题行已经有两个入口了
-        （学科分类 / 重走来时路），再塞第三个会把副标题挤成省略号。 %>
+        这一行放在卡片网格**下面**而不是标题行里：标题行已经有两个入口了。
+        这里必须给 url_for 一个**不带挂载点前缀**的原始路径（与赛道卡片
+        一致），镜像站上才不会拼出 /blog/blog/。 %>
     <% if (_lpHistory) { %>
     <p class="learning-path__history">
-      <%# 这里必须给 url_for 一个**不带挂载点前缀**的原始路径。
-          数据里的 history.url 是生成器用 _rooted_path() 算的，
-          镜像站上它已经是「/blog/learning/history/」——
-          再丢给 url_for 加一次前缀，就成了「/blog/blog/learning/history/」，
-          404。赛道卡片那几行用的是原始路径（'/learning/' + track.id），
-          这里跟它们保持一致。 %>
       <a href="<%- url_for('/learning/' + _lpHistory.id + '/') %>">
         历史学习路径<i class="fas fa-arrow-right"></i>
       </a>
@@ -141,38 +90,6 @@
       </span>
     </p>
     <% } %>
-
-    <%# 「更多 N 个阶段」的展开/收起（2026-12-09）。内联脚本随面板走：
-        面板只在首页渲染，脚本也只在首页存在，不进全站资源。
-        事件挂在 li 上而不是委托到 ul —— 面板只此一处，不值得为它架
-        委托；点击必须 preventDefault，因为整张卡片是一个 <a>。 %>
-    <script>
-      (function () {
-        var nodes = document.querySelectorAll('.lane-card__stage--more');
-        for (var i = 0; i < nodes.length; i++) {
-          (function (btn) {
-            var toggle = function (e) {
-              e.preventDefault();
-              e.stopPropagation();
-              var card = btn.closest('.lane-card');
-              if (!card) return;
-              var open = card.classList.toggle('lane-card--expanded');
-              btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-              var label = btn.querySelector('.lane-card__stage-more-label');
-              if (label) {
-                label.textContent = open
-                  ? '收起'
-                  : (label.getAttribute('data-label') || label.textContent);
-              }
-            };
-            btn.addEventListener('click', toggle);
-            btn.addEventListener('keydown', function (e) {
-              if (e.key === 'Enter' || e.key === ' ') toggle(e);
-            });
-          })(nodes[i]);
-        }
-      })();
-    </script>
   </div>
 </section>
 <% } %>
