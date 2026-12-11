@@ -33,15 +33,9 @@
   它们是「这站有多少人看过」的答案，跟「有多少篇文章」是同一层级的
   事实，应该并排摆在最上面。
 
-  **2026-12-11**：这两格的来源从「不蒜子运行时脚本」换成了「GoatCounter
-  构建期快照」。不蒜子（busuanzi）的统计 API 已经下线——脚本文件还能
-  下载，计数接口不返回任何数据，这两格因此空了半年、永远显示占位符。
-  现在读 ``data/view-counts.json`` 快照里的站点总数（``site.pv`` = 全部
-  路径 PV 累加，精确；``site.uv`` = 按日访客数累加，跨天同访客会重复计
-  的近似值），**构建期**写死进页面——刷新方式：手动触发「Refresh view
-  counts」工作流（需要 GOATCOUNTER_API_KEY），或本地跑
-  ``GOATCOUNTER_API_KEY=xxx python3 tools/fetch-view-counts.py``。
-  没抓过快照时显示占位符「—」。
+  **2026-12-11**：站点总访问量与访问人数由不蒜子（Busuanzi）在浏览器端
+  实时填充。保持 ``busuanzi_value_site_pv`` / ``busuanzi_value_site_uv``
+  这组固定 ID；统计脚本由 ``patch-theme.py`` 注入，单页只加载一次。
 
   **这两段都不带 data-aos**：首页是一个「正好一屏」的固定版面，AOS 的
   fade-up 会把内容整体往下挪 100px 再淡入 —— 那 100px 让页面在动画
@@ -78,15 +72,7 @@
 %>
 
 <%# ============== Stats banner（在最上面） ============== %>
-<%# 站点计数（总访问量 / 总访问人数）：读 GoatCounter 快照（构建期静态值，
-    刷新入口见下方「2026-12-11」说明）。没抓过快照时两张卡显示「—」。 %>
-<% var _vc = (site.data && site.data['view-counts']) || null;
-   var _vcSite = (_vc && _vc.site) || null;
-   var _fmtN = function (n) {
-     return (typeof n === 'number' && n >= 0)
-       ? String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
-       : '—';
-   }; %>
+<%# Busuanzi 通过固定 ID 填入站点 PV / UV；两个卡片只在首页出现一次。 %>
 <section class="home-stats">
   <div class="container">
     <div class="stats-banner">
@@ -104,17 +90,14 @@
       </a>
       <%# 2026-11-19：「个分类」那块退休了 —— 分类页整个删掉了，
           留着它就是一个链到 /categories/ 的死链。 %>
-      <%# 2026-11-20：总访问数 / 总访问人数 也摆到最上面。
-          这两格的值由不蒜子的脚本在浏览器里填 —— 脚本按固定的 id 找
-          元素，所以这里用的就是 footer 那两个 id（同一个页面里同名的
-          id 只能有一个，首页的 footer 因此不再重复渲染，见 footer.ejs）。
-          脚本没加载出来之前先显示一个占位符。 %>
+      <%# 站点 PV / UV 由不蒜子脚本按固定 ID 填值；页脚只负责加载脚本，
+          不再渲染同名 ID，避免重复节点。脚本未返回前保留「—」占位符。 %>
       <div class="stat-card stat-card--counter">
-        <div class="stat-num"><%= _fmtN(_vcSite && _vcSite.pv) %></div>
+        <div class="stat-num"><span id="busuanzi_container_site_pv" style="display:none"><span id="busuanzi_value_site_pv">—</span></span></div>
         <div class="stat-label"><%- __('siteTotalVisits') %></div>
       </div>
       <div class="stat-card stat-card--counter">
-        <div class="stat-num"><%= _fmtN(_vcSite && _vcSite.uv) %></div>
+        <div class="stat-num"><span id="busuanzi_container_site_uv" style="display:none"><span id="busuanzi_value_site_uv">—</span></span></div>
         <div class="stat-label"><%- __('siteTotalVisitors') %></div>
       </div>
     </div>

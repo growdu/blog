@@ -1992,28 +1992,15 @@ if os.path.isfile(_bg_content):
 # 侧栏就在 layout.ejs 里，带着折叠开关那一份。抄本删掉，只留一份。
 
 
-# --- 6. Footer scripts: busuanzi.pure.mini.js + GoatCounter embed ---
-# The <div class="busuanzi-footer-count"> PV/UV display block that an
-# earlier version of this script injected after </footer> is GONE:
-# the .copy-right container itself already renders the same stats, so
-# a second <div> immediately below the copyright line was redundant.
-# What stays here are the script tags only:
-#   * busuanzi.pure.mini.js — fills in the per-page PV span that
-#     section 7 injects into post-meta.ejs (and any busuanzi_value_*
-#     spans the .copy-right container still carries from earlier
-#     commits).
-#   * GoatCounter embed script — silent tracker; counts are visible at
-#     growdu.goatcounter.com.  SaaS CORS blocks the JSON endpoint, so
-#     we never display its numbers on the page.
+# --- 6. Footer scripts: Busuanzi ---
+# A legacy footer PV/UV block was removed; the homepage owns those IDs and
+# article pages own their page-PV ID. The footer loads Busuanzi once.
 # Idempotent via the 'busuanzi-scripts-injected' marker.  The legacy
 # marker 'busuanzi-footer-injected' (and any <div> it left behind) is
 # stripped on every run so we converge on the new layout.
 stats_block = r"""<%# busuanzi-scripts-injected %>
 <% if (theme.siteCounter && theme.siteCounter.enable) { %>
-<script async src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
-<% } %>
-<% if (theme.siteCounter && theme.siteCounter.enable && theme.goatcounter && theme.goatcounter.code) { %>
-<script src="//gc.zgo.at/count.js" data-goatcounter="https://<%= theme.goatcounter.code %>.goatcounter.com/count" async></script>
+<script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
 <% } %>"""
 
 footer_path = os.path.join(theme_dir, "layout", "_partial", "footer.ejs")
@@ -2042,7 +2029,7 @@ if os.path.isfile(footer_path):
             )
         else:
             print(
-                f"Busuanzi/GoatCounter scripts already present in "
+                f"Busuanzi script already present in "
                 f"{os.path.relpath(footer_path, theme_dir)}"
             )
         if legacy_n:
@@ -2056,13 +2043,13 @@ if os.path.isfile(footer_path):
         if "</footer>" in fc:
             fc = fc.replace("</footer>", "</footer>\n" + stats_block, 1)
             print(
-                f"Injected busuanzi/GoatCounter scripts after </footer> in "
+                f"Injected Busuanzi script after </footer> in "
                 f"{os.path.relpath(footer_path, theme_dir)}"
             )
         else:
             fc = fc.rstrip() + "\n" + stats_block
             print(
-                f"Appended busuanzi/GoatCounter scripts at end of "
+                f"Appended Busuanzi script at end of "
                 f"{os.path.relpath(footer_path, theme_dir)} (no </footer> found)"
             )
         with open(footer_path, "w", encoding="utf-8") as f:
@@ -2071,47 +2058,7 @@ else:
     print("WARNING: footer.ejs not found at " + footer_path)
 
 
-# --- 7. Per-page busuanzi reading count in post-meta.ejs ---
-# matery's default post-meta.ejs only renders date / categories / tags.
-# We append a busuanzi_value_page_pv span; the value is filled by the
-# busuanzi.pure.mini.js script that's already loaded in section 6 (we
-# don't load a second script — busuanzi is idempotent but the network
-# round-trip is wasted).  busuanzi keys the page PV by location.path,
-# so this works on the home page, archives, tags, etc. too.
-post_meta_path = os.path.join(theme_dir, "layout", "_partial", "post-meta.ejs")
-if os.path.isfile(post_meta_path):
-    with open(post_meta_path, encoding="utf-8") as f:
-        pmc = f.read()
-    if "busuanzi-page-pv-injected" in pmc:
-        print("Busuanzi per-page PV already in post-meta.ejs")
-    else:
-        # Inject right BEFORE the closing </div> of post-meta.ejs so
-        # the span sits at the end of the existing meta line.  If the
-        # file ends without a </div>, fall back to appending at EOF.
-        inject = (
-            "<%# busuanzi-page-pv-injected %>\n"
-            "<% if (theme.siteCounter && theme.siteCounter.enable) { %>\n"
-            '&nbsp;<i class="fa fa-eye"></i>&nbsp;阅读:&nbsp;'
-            '<span id="busuanzi_value_page_pv">…</span>\n'
-            "<% } %>\n"
-        )
-        m = re.search(r"</div>\s*\Z", pmc)
-        if m:
-            pmc = pmc[: m.start()] + inject + pmc[m.start() :]
-            with open(post_meta_path, "w", encoding="utf-8") as f:
-                f.write(pmc)
-            print("Inserted busuanzi per-page PV before </div> in post-meta.ejs")
-        else:
-            with open(post_meta_path, "w", encoding="utf-8") as f:
-                f.write(pmc.rstrip() + "\n" + inject)
-            print(
-                "Appended busuanzi per-page PV at end of post-meta.ejs (no trailing </div>)"
-            )
-else:
-    print("WARNING: post-meta.ejs not found — per-page PV not wired")
-
-
-# --- 8. Reading-time speed + unit '分钟' (instead of matery's default '分') ---
+# --- 7. Reading-time speed + unit '分钟' (instead of matery's default '分') ---
 # Two small edits:
 #   (a) languages/zh-CN.yml: change `Minutes: 分` to `Minutes: 分钟` so the
 #       unit shown after the minutes value reads naturally in Chinese

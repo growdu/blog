@@ -2134,34 +2134,10 @@ def collect_index_posts(posts_root, meta_cats=META_CATS):
     return records
 
 
-def copy_view_counts_snapshot(src_dir=None, repo_root=None):
-    """把仓库根的 data/view-counts.json 复制到 source/_data/。
-
-    hexo 只把 ``source/_data/`` 里的 json 挂到 ``site.data`` 上（键名是
-    文件名去掉后缀，即 ``view-counts``）。不复制的话，模板里的
-    ``site.data['view-counts']`` 永远是 undefined，侧栏与首页那个 tab
-    拿不到任何真实阅读量。
-
-    源文件不在就返回 None——快照是**可选**的，缺了不该把整次同步带崩。
-    """
-    if src_dir is None:
-        src_dir = SRC
-    if repo_root is None:
-        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    src = os.path.join(repo_root, "data", "view-counts.json")
-    if not os.path.isfile(src):
-        return None
-    dest_dir = os.path.join(src_dir, "_data")
-    os.makedirs(dest_dir, exist_ok=True)
-    dest = os.path.join(dest_dir, "view-counts.json")
-    shutil.copyfile(src, dest)
-    return dest
-
-
 def copy_habits_snapshot(src_dir=None, repo_root=None):
     """把仓库根的 data/habits.json 复制到 source/_data/。
 
-    跟 :func:`copy_view_counts_snapshot` 一个道理：hexo 只把
+    跟其他快照复制函数一个道理：hexo 只把
     ``source/_data/`` 里的 json 挂到 ``site.data`` 上（键名是文件名去掉
     后缀，即 ``habits``）。首页那一条「七个习惯」的内容放在数据文件里，
     模板只负责画 —— 改文案不用碰主题模板。
@@ -2542,18 +2518,6 @@ footer a:hover{color:var(--c1)}
         with open(lite_path, "w", encoding="utf-8") as f:
             json.dump(lite, f, ensure_ascii=False, separators=(",", ":"))
         print("Wrote search-lite.json (%d items)" % len(lite))
-
-    # 真实阅读量快照（GoatCounter 的 PV）。
-    #
-    # 真相在仓库根的 data/view-counts.json —— tools/fetch-view-counts.py
-    # 抓的。source/ 是 gitignore 的，所以必须复制到 source/_data/，
-    # hexo 才会把它挂到 site.data 上
-    # （键名是 'view-counts'，模板里读 site.data['view-counts']）。
-    _vc_dest = copy_view_counts_snapshot()
-    if _vc_dest:
-        print("Copied data/view-counts.json -> %s" % _vc_dest)
-    else:
-        print("WARNING: data/view-counts.json not found — 侧栏不显示阅读量")
 
     # 首页「七个习惯」那一带的内容（data/habits.json）。
     # 同样要复制到 source/_data/，hexo 才会把它挂到 site.data.habits 上。

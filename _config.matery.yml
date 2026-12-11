@@ -137,26 +137,14 @@ wordcount:
   enable: true
   post_wordcount: true
 
-# Site-level + per-page PV/UV via GoatCounter (https://www.goatcounter.com).
-# Register a free account, point it at https://growdu.cn/, and
-# paste your personal code (the slug in your *.goatcounter.com URL) below.
-# Leave empty to disable.
-goatcounter:
-  code: 'growdu'
-# Toggles the counter block in patch-theme.py section 6 / 7.
+# Toggles Busuanzi site-wide and per-page counters injected by patch-theme.py.
 siteCounter:
   enable: true
 
-# Backwards-compatible flag kept so the theme's default footer.ejs does not
-# try to load the busuanzi.pure.mini.js script (we inject our own counter).
+# Keep Matery's local Busuanzi loader disabled; patch-theme.py injects the
+# official loader once, avoiding a duplicate request.
 busuanziStatistics:
   enable: false
-  # Render the PV / UV spans inside <div class="copy-right"> right after
-  # the copyright line.  The actual busuanzi.pure.mini.js loader is
-  # injected by patch-theme.py section 6 — keep `enable: false` above so
-  # we don't double-load the script.
-  totalTraffic: true
-  totalNumberOfvisitors: true
 
 postInfo:
   readCount: true

@@ -16,7 +16,6 @@
 | `date-overrides.json` | 每篇文章的发布日期（搬家前固化的，防止 git 日期漂移） | `tools/capture-dates.py --out` | 一般不动 |
 | `redirects.json` | 旧 URL → 新 URL 的重定向表 | `tools/migrate-tree.py`（迁移时重写） | 能 —— 带日期的键要手工补 |
 | `retired-taxonomy-paths.json` | 历史上用过、现在没有文章归进去的分类名 | 人写 | 能 |
-| `view-counts.json` | GoatCounter 的真实阅读量快照 | `tools/fetch-view-counts.py`（CI 手动触发） | **不能** —— 抓出来的 |
 
 > 重定向表里的**带日期的键**（`2022/10/25/…` 那种）是手工补的：合并重复文章时，
 > 新文件的日期对不上旧 URL 的日期段，得手写日期才落得准。`tools/migrate-tree.py`

@@ -1,22 +1,5 @@
 <!-- 文章内容详情 -->
-<%# 阅读量（2026-12-11）：来自 GoatCounter 快照（data/view-counts.json，
-    构建期静态值）。不蒜子的统计 API 已下线，原来的运行时脚本永远填不上
-    这一格。键的归一口径与 tools/fetch-view-counts.py 的 normalize_path
-    一致（去 index.html / 去首尾斜杠）；快照里没有的路径（新文章未抓到）
-    显示「—」。刷新：手动触发 Refresh view counts 工作流。 %>
-<% var _vcData = (site.data && site.data['view-counts']) || null;
-   var _vcCounts = (_vcData && _vcData.counts) || {};
-   var _viewCountFor = function (path) {
-     var s = String(path || '').trim();
-     if (s.indexOf('/') === 0) s = s.slice(1);
-     if (s.slice(-11) === '/index.html') s = s.slice(0, -11);
-     else if (s === 'index.html') s = '';
-     while (s.slice(-1) === '/') s = s.slice(0, -1);
-     var n = _vcCounts[s];
-     return (typeof n === 'number')
-       ? String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
-       : '—';
-   }; %>
+<%# 文章阅读量由不蒜子脚本按当前 URL 填入 page_pv。 %>
 <div id="artDetail">
 
 
@@ -87,7 +70,7 @@
                 <% if (theme.postInfo.readCount && theme.siteCounter && theme.siteCounter.enable) { %>
                     <div class="info-break-policy">
                         <i class="far fa-eye fa-fw"></i><%- __('readCount') %>:&nbsp;&nbsp;
-                        <span class="white-color"><%= _viewCountFor(page.path) %></span>
+                        <span class="white-color"><span id="busuanzi_value_page_pv">—</span></span>
                     </div>
 				<% } %>
             </div>

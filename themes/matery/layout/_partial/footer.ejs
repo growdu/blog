@@ -50,12 +50,7 @@
                         class="white-color"><%= totalcount(site) %></span></span>
             <% } %>
             <% let socialClass = '' %>
-            <%# 2026-12-11：footer 里的「总访问量 / 总访问人数」两格整个移除
-                —— 它们靠不蒜子的脚本填值，而不蒜子的统计 API 已经下线
-                （脚本文件能下载、计数接口不返回数据），这两格自 2026-11-30
-                起就一直空着。真实计数早已迁到 GoatCounter；站点总数现在由
-                首页统计条从构建期快照读（见 home-content.ejs 的
-                「2026-12-11」说明）。 %>
+            <%# 站点访问统计仅在首页统计条展示，避免同页重复 Busuanzi ID。 %>
 
             <!-- 运行天数提醒. -->
             <% if (theme.time.enable) { %>
@@ -176,12 +171,9 @@
 <% } %>
 
 </footer>
-<%# busuanzi-scripts-injected（2026-12-11：不蒜子的脚本整个移除——它的
-    统计 API 已经下线，这个脚本除了一个永远等不到回应的请求之外什么也
-    不做。站点计数由 GoatCounter 承担，真实数字走构建期快照，
-    见 home-content.ejs 的「2026-12-11」说明。） %>
-<% if (theme.siteCounter && theme.siteCounter.enable && theme.goatcounter && theme.goatcounter.code) { %>
-<script src="//gc.zgo.at/count.js" data-goatcounter="https://<%= theme.goatcounter.code %>.goatcounter.com/count" async></script>
+<%# busuanzi-scripts-injected：站点 PV/UV 与文章 PV 共用这一份脚本。 %>
+<% if (theme.siteCounter && theme.siteCounter.enable) { %>
+<script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
 <% } %>
 
 <div class="progress-bar"></div>
