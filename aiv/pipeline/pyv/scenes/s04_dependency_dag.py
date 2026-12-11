@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 from pyv import easing
+from pyv import layout
 from pyv import scene_layout
 from pyv.draw import arrow, rounded_rect, stroke_rect, text
 from pyv.palette import COLORS
@@ -21,6 +22,21 @@ REQUIRED = ("title", "window_label", "nodes", "node_notes", "edges", "caption")
 
 # 节点配色：按列交替
 NODE_COLORS = ("#F6AD55", "#F6AD55", "#4FD1C5", "#4FD1C5")
+
+# 淡入节奏（场景进度）
+#
+# **收得快一点**：原来第二条边要到 t=0.79 才亮齐，而这一段
+# 「有依赖的连一条边」这句收束句没有出场的时间，只能从 t=0 就写死着
+# ——观众先读到结论，再等证据。
+# 现在最后一条边 t=0.50 亮齐，收束句随后浮出，亮透之后还剩三秒多。
+# 节点
+NODE_DELAY = 0.06
+NODE_STAGGER = 0.06
+NODE_SPEED = 5.0
+# 边（就是箭头）
+EDGE_DELAY = 0.24
+EDGE_STAGGER = 0.06
+EDGE_SPEED = 5.0
 
 # 竖版：窗口与节点格子的版式常量
 V_WIN_TOP_RATIO = 0.156     # 窗口上沿（相对画面高度）
@@ -40,6 +56,38 @@ def node_positions(nodes: list[str], w: int, h: int) -> dict[str, tuple[float, f
         row, col = divmod(index, 2)
         out[node] = (cols[col], rows[row])
     return out
+
+
+def _node_appear(t: float, index: int) -> float:
+    """第 index 个节点的不透明度。"""
+    return easing.ease_out_cubic(
+        max(0.0, min(1.0,
+                     (t - NODE_DELAY - NODE_STAGGER * index) * NODE_SPEED)))
+
+
+def _edge_delay(index: int, dst_index: int) -> float:
+    """这条边最早能亮的时刻：**不早于它指着的那块节点**。
+
+    箭头指着下一步，就得跟着下一步亮——边先亮、节点还没出来，箭头
+    就是悬空指着空气（见 `tests/test_closing_caption.py` 那条守卫）。
+    """
+    return max(EDGE_DELAY + EDGE_STAGGER * index,
+               NODE_DELAY + NODE_STAGGER * dst_index)
+
+
+def _edge_appear(t: float, index: int, dst_index: int) -> float:
+    """第 index 条边（箭头）的不透明度。"""
+    return easing.ease_out_cubic(
+        max(0.0, min(1.0, (t - _edge_delay(index, dst_index)) * EDGE_SPEED)))
+
+
+def closing_ready(nodes: list[str], edges: list[tuple[str, str]]) -> float:
+    """收束句最早能出场的时刻：画面上最后一样东西亮齐之后。"""
+    last = NODE_DELAY + NODE_STAGGER * max(0, len(nodes) - 1) + 1.0 / NODE_SPEED
+    for index, (_, dst) in enumerate(edges):
+        dst_index = nodes.index(dst) if dst in nodes else 0
+        last = max(last, _edge_delay(index, dst_index) + 1.0 / EDGE_SPEED)
+    return last
 
 
 def render(ctx, t: float, w: int, h: int, params=None) -> None:
@@ -69,9 +117,7 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
     for index, (src, dst) in enumerate(edges):
         if src not in positions or dst not in positions:
             continue
-        appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - 0.34 - index * 0.12) * 3.0))
-        )
+        appear = _edge_appear(t, index, nodes.index(dst))
         sx, sy = positions[src]
         dx, dy = positions[dst]
         arrow(ctx, sx + node_w, sy + node_h / 2, dx, dy + node_h / 2,
@@ -80,9 +126,7 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
     # ---- 节点 ----
     for index, node in enumerate(nodes):
         sx, sy = positions[node]
-        appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - 0.10 - index * 0.08) * 3.0))
-        )
+        appear = _node_appear(t, index)
         color = NODE_COLORS[index % len(NODE_COLORS)]
         rounded_rect(ctx, sx, sy, node_w, node_h, 12, color, alpha=appear)
         text(ctx, node, sx + node_w / 2, sy + node_h * 0.68, 40, "#FFFFFF",
@@ -91,7 +135,10 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
             text(ctx, notes[index], sx + node_w / 2, sy + node_h + h * 0.045, 30,
                  COLORS["primary"], anchor="center", alpha=appear)
 
-    text(ctx, p["caption"], w * 0.06, h * 0.86, 44, COLORS["primary"])
+    # 收束句等最后一条边亮齐再落下来
+    closing = layout.closing_alpha(t, closing_ready(nodes, edges))
+    text(ctx, p["caption"], w * 0.06, h * 0.86, 44, COLORS["primary"],
+         alpha=closing)
 
 
 def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
@@ -131,9 +178,7 @@ def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
     for index, (src, dst) in enumerate(edges):
         if src not in positions or dst not in positions:
             continue
-        appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - 0.34 - index * 0.12) * 3.0))
-        )
+        appear = _edge_appear(t, index, nodes.index(dst))
         sx, sy = positions[src]
         dx, dy = positions[dst]
         arrow(ctx, sx + node_w, sy + node_h / 2, dx, dy + node_h / 2,
@@ -142,9 +187,7 @@ def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
     # ---- 节点 ----
     for index, node in enumerate(nodes):
         sx, sy = positions[node]
-        appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - 0.10 - index * 0.08) * 3.0))
-        )
+        appear = _node_appear(t, index)
         color = NODE_COLORS[index % len(NODE_COLORS)]
         rounded_rect(ctx, sx, sy, node_w, node_h, 12, color, alpha=appear)
         scene_layout.line(ctx, node, sx + node_w / 2, sy + node_h * 0.68,

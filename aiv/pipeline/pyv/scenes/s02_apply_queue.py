@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 from pyv import easing
+from pyv import layout
 from pyv import scene_layout
 from pyv.draw import arrow, rounded_rect, stroke_rect, text
 from pyv.palette import COLORS
@@ -25,9 +26,14 @@ REQUIRED = ("title", "publisher_label", "publisher_sub", "apply_label", "apply_s
 MARKER_COLORS = ("#F6AD55", "#4FD1C5", "#8FAADC", "#E9A0DC")
 
 # 队列里芯片逐个淡入的时序（场景进度）
-CHIP_DELAY = 0.12
-CHIP_STAGGER = 0.10
-CHIP_SPEED = 3.2
+#
+# **收得快一点**：原来第四条事务要到 t=0.73 才亮齐，而这一段
+# 「并行的是接收，不是事务之间」这句收束句没有出场的时间，只能从
+# t=0 就写死着——观众先读到结论，再等证据。
+# 现在第四条事务 t=0.49 亮齐，收束句随后浮出，亮透之后还剩近三秒。
+CHIP_DELAY = 0.08
+CHIP_STAGGER = 0.07
+CHIP_SPEED = 5.0
 
 
 def _chip_appear(t: float, index: int) -> float:
@@ -35,6 +41,11 @@ def _chip_appear(t: float, index: int) -> float:
     return easing.ease_out_cubic(
         max(0.0, min(1.0,
                      (t - CHIP_DELAY - CHIP_STAGGER * index) * CHIP_SPEED)))
+
+
+def closing_ready(count: int) -> float:
+    """收束句最早能出场的时刻：队列里最后一条事务亮齐之后。"""
+    return CHIP_DELAY + CHIP_STAGGER * max(0, count - 1) + 1.0 / CHIP_SPEED
 
 
 def render(ctx, t: float, w: int, h: int, params=None) -> None:
@@ -100,7 +111,10 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
     stroke_rect(ctx, queue_x - w * 0.012, queue_y - h * 0.012,
                 queue_w + w * 0.024, h * 0.37, 12, "#DCE1E8", 3, 0.9)
 
-    text(ctx, p["caption"], w * 0.06, h * 0.86, 44, COLORS["primary"])
+    # 收束句等队列里最后一条事务亮齐再落下来
+    closing = layout.closing_alpha(t, closing_ready(len(txn_ids)))
+    text(ctx, p["caption"], w * 0.06, h * 0.86, 44, COLORS["primary"],
+         alpha=closing)
 
 
 def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:

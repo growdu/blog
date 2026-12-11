@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 from pyv import easing
+from pyv import layout
 from pyv import scene_layout
 from pyv.draw import rounded_rect, text
 from pyv.palette import COLORS
@@ -34,6 +35,20 @@ TICK_Y = 0.70
 RANGE_LOW = 2
 RANGE_HIGH = 5
 CALL_OUT_X = 0.80
+
+# 三样东西的淡入节奏（场景进度）
+#
+# **收得快一点**：原来并行的区间条要到 t=0.65 才亮齐，收束句「数字来自我
+# 自己的本地压测」只能从 t=0 就写死着——观众先读到结论，再等证据。
+# 现在三样都在 t=0.55 前亮齐，收束句随后浮出，亮透之后还剩两秒多。
+BAR_SPEED = 2.5
+BAND_DELAY = 0.15
+CALLOUT_SPEED = 3.0
+
+
+def closing_ready() -> float:
+    """收束句最早能出场的时刻：并行的区间条亮齐之后。"""
+    return BAND_DELAY + 1.0 / BAR_SPEED
 
 
 def scale(unit: float, x0: float) -> dict:
@@ -66,7 +81,7 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
     # 串行：一条整条，1 倍
     text(ctx, p["serial_label"], s["x0"], h * SERIAL_LABEL_Y, 34, COLORS["primary"])
     rounded_rect(ctx, s["x0"], h * SERIAL_Y, unit, h * BAR_H, 10, "#DCE1E8")
-    grow = easing.ease_out_cubic(max(0.0, min(1.0, t * 2.0)))
+    grow = easing.ease_out_cubic(max(0.0, min(1.0, t * BAR_SPEED)))
     rounded_rect(ctx, s["x0"], h * SERIAL_Y, unit * grow, h * BAR_H, 10,
                  COLORS["primary"])
 
@@ -76,7 +91,7 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
     band_w = s["range_end"] - s["range_x"]
     rounded_rect(ctx, s["range_x"], h * PARALLEL_Y, band_w, h * BAR_H, 10,
                  COLORS["secondary"], alpha=0.28)
-    grow2 = easing.ease_out_cubic(max(0.0, min(1.0, (t - 0.15) * 2.0)))
+    grow2 = easing.ease_out_cubic(max(0.0, min(1.0, (t - BAND_DELAY) * BAR_SPEED)))
     rounded_rect(ctx, s["range_x"], h * PARALLEL_Y, band_w * grow2, h * BAR_H, 10,
                  COLORS["secondary"], alpha=0.9)
 
@@ -91,13 +106,16 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
              anchor="center")
 
     # 右侧强调数字：数字落在句子末尾，得在场景结束前完全显出来
-    scale_in = easing.ease_out_cubic(max(0.0, min(1.0, (t - 0.15) * 2.5)))
+    scale_in = easing.ease_out_cubic(max(0.0, min(1.0, (t - BAND_DELAY) * CALLOUT_SPEED)))
     text(ctx, p["callout"], w * CALL_OUT_X, h * 0.44, 132, COLORS["accent"],
          anchor="center", bold=True, alpha=scale_in)
     text(ctx, p["callout_sub"], w * CALL_OUT_X, h * 0.56, 36, COLORS["primary"],
          anchor="center", alpha=scale_in)
 
-    text(ctx, p["caption"], w * 0.06, h * 0.86, 44, COLORS["primary"])
+    # 收束句最后才出：并行的区间条亮齐之后才浮出（见 layout.closing_alpha）
+    closing = layout.closing_alpha(t, closing_ready())
+    text(ctx, p["caption"], w * 0.06, h * 0.86, 44, COLORS["primary"],
+         alpha=closing)
 
 
 def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
@@ -120,7 +138,7 @@ def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
     hero_y = h * 0.140
     hero_h = h * 0.140
     rounded_rect(ctx, left, hero_y, max_width, hero_h, 16, "#F2F5F9")
-    scale_in = easing.ease_out_cubic(max(0.0, min(1.0, (t - 0.15) * 2.5)))
+    scale_in = easing.ease_out_cubic(max(0.0, min(1.0, (t - BAND_DELAY) * CALLOUT_SPEED)))
     scene_layout.line(ctx, p["callout"], left + w * 0.030, hero_y + h * 0.075,
                       max_width - w * 0.060, 132, COLORS["accent"], bold=True,
                       alpha=scale_in)
@@ -138,7 +156,7 @@ def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
     scene_layout.line(ctx, p["serial_label"], left, h * 0.320, max_width, 40,
                       COLORS["primary"])
     rounded_rect(ctx, left, h * 0.337, unit, h * 0.065, 10, "#DCE1E8")
-    grow = easing.ease_out_cubic(max(0.0, min(1.0, t * 2.0)))
+    grow = easing.ease_out_cubic(max(0.0, min(1.0, t * BAR_SPEED)))
     rounded_rect(ctx, left, h * 0.337, unit * grow, h * 0.065, 10,
                  COLORS["primary"])
 
@@ -148,7 +166,7 @@ def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
     band_w = range_end - range_x
     rounded_rect(ctx, range_x, h * 0.447, band_w, h * 0.065, 10,
                  COLORS["secondary"], alpha=0.28)
-    grow2 = easing.ease_out_cubic(max(0.0, min(1.0, (t - 0.15) * 2.0)))
+    grow2 = easing.ease_out_cubic(max(0.0, min(1.0, (t - BAND_DELAY) * BAR_SPEED)))
     rounded_rect(ctx, range_x, h * 0.447, band_w * grow2, h * 0.065, 10,
                  COLORS["secondary"], alpha=0.9)
 

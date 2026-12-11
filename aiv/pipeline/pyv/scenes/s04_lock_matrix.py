@@ -19,6 +19,7 @@ import math
 import cairo
 
 from pyv import easing
+from pyv import layout
 from pyv import scene_layout
 from pyv.draw import rounded_rect, text
 from pyv.palette import COLORS
@@ -41,6 +42,24 @@ HEADER_Y_RATIO = 0.275
 AXIS_Y_RATIO = 0.225
 LEGEND_Y_RATIO = 0.775
 
+# 点亮时序（场景进度）
+#
+# **收得快一点**：原来 16 格里的最后一格要到 t=0.863 才亮齐，图例那一行
+# 更晚，要到 t=0.953——收束句「最弱那一行，除了最强者谁都挡不住」
+# 只能从 t=0 就写死着，观众先读到结论、再等证据。现在 16 格 t=0.48
+# 前亮齐、图例 t=0.62 亮齐，收束句随后浮出，亮透之后还剩一秒多。
+#
+# **格子的深浅不算「亮没亮」**：矩阵里放行是浅青、排队是浅橙，颜色
+# 说的是两种结论，不是两种亮度——两格都同样地淡入。
+HEADER_DELAY = 0.08
+HEADER_STAGGER = 0.04
+HEADER_SPEED = 6.0
+CELL_DELAY = 0.16
+CELL_STEP = 0.010
+CELL_SPEED = 6.0
+LEGEND_DELAY = 0.48
+LEGEND_SPEED = 7.0
+
 # 竖版：矩阵的版式常量（比例相对画面高度；宽度相对内容区宽度）
 V_AXIS_Y_RATIO = 0.133       # 两个轴说明的基线
 V_HEADER_Y_RATIO = 0.159     # 上面一排的第一行基线
@@ -52,6 +71,13 @@ V_CELL_LEFT_RATIO = 0.268    # 矩阵左沿（相对内容区宽度）
 V_CELL_GAP_RATIO = 0.013     # 格子之间的列距（相对内容区宽度）
 V_LABEL_RIGHT_RATIO = 0.248  # 左边一列标签的右沿（相对内容区宽度）
 V_LEGEND_Y_RATIO = 0.615     # 图例的基线
+
+
+def closing_ready(count: int) -> float:
+    """收束句最早能出场的时刻：最后一格与图例都亮齐之后。"""
+    cells = CELL_DELAY + CELL_STEP * max(0, count - 1) + 1.0 / CELL_SPEED
+    legend = LEGEND_DELAY + 1.0 / LEGEND_SPEED
+    return max(cells, legend)
 
 
 def _draw_dot(ctx, cx: float, cy: float, radius: float, alpha: float) -> None:
@@ -103,7 +129,8 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
     gap = w * CELL_GAP_RATIO
     for index, lines in enumerate(labels[:4]):
         appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - 0.10 - index * 0.05) * 3.2))
+            max(0.0, min(1.0,
+                         (t - HEADER_DELAY - HEADER_STAGGER * index) * HEADER_SPEED))
         )
         cx = w * CELL_X_RATIO + index * (cell_w + gap) + cell_w / 2
         base = h * HEADER_Y_RATIO
@@ -117,7 +144,8 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
     cell_h = h * CELL_H_RATIO
     for index, lines in enumerate(labels[:4]):
         appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - 0.10 - index * 0.05) * 3.2))
+            max(0.0, min(1.0,
+                         (t - HEADER_DELAY - HEADER_STAGGER * index) * HEADER_SPEED))
         )
         cy = row_y0 + index * step + cell_h / 2
         # 标签可能有两行（「KEY SHARE」拆成两行才放得下），
@@ -135,7 +163,9 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
     for row in range(4):
         for col in range(4):
             appear = easing.ease_out_cubic(
-                max(0.0, min(1.0, (t - 0.22 - (row * 4 + col) * 0.022) * 3.2))
+                max(0.0, min(1.0,
+                             (t - CELL_DELAY - (row * 4 + col) * CELL_STEP)
+                             * CELL_SPEED))
             )
             x = w * CELL_X_RATIO + col * (cell_w + gap)
             y = row_y0 + row * step
@@ -149,7 +179,8 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
                 _draw_cross(ctx, cx, cy, cell_h * 0.16, appear)
 
     # ---- 图例 ----
-    appear = easing.ease_out_cubic(max(0.0, min(1.0, (t - 0.62) * 3.0)))
+    appear = easing.ease_out_cubic(
+        max(0.0, min(1.0, (t - LEGEND_DELAY) * LEGEND_SPEED)))
     ly = h * LEGEND_Y_RATIO
     swatch = h * 0.035
     rounded_rect(ctx, w * 0.06, ly - swatch, swatch, swatch, 5, OK_FILL,
@@ -167,7 +198,10 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
     text(ctx, p["legend_label"], x2 + swatch + w * 0.012 + w * 0.075, ly, 30,
          COLORS["secondary"], alpha=appear)
 
-    text(ctx, p["caption"], w * 0.06, h * 0.86, 44, COLORS["primary"])
+    # 收束句最后才出：16 格与图例都亮齐之后它才浮出（见 layout.closing_alpha）
+    closing = layout.closing_alpha(t, closing_ready(len(matrix) * len(matrix[0])))
+    text(ctx, p["caption"], w * 0.06, h * 0.86, 44, COLORS["primary"],
+         alpha=closing)
 
 
 def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
@@ -207,7 +241,8 @@ def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
     header_y = h * V_HEADER_Y_RATIO
     for index, lines in enumerate(labels[:4]):
         appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - 0.10 - index * 0.05) * 3.2))
+            max(0.0, min(1.0,
+                         (t - HEADER_DELAY - HEADER_STAGGER * index) * HEADER_SPEED))
         )
         for line_index, line in enumerate(lines[:2]):
             scene_layout.line(ctx, line, centers[index],
@@ -219,7 +254,8 @@ def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
     label_right = left + width * V_LABEL_RIGHT_RATIO
     for index, lines in enumerate(labels[:4]):
         appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - 0.10 - index * 0.05) * 3.2))
+            max(0.0, min(1.0,
+                         (t - HEADER_DELAY - HEADER_STAGGER * index) * HEADER_SPEED))
         )
         cy = cell_top + index * step + cell_h / 2
         # 标签可能有两行（「KEY SHARE」拆成两行才放得下），
@@ -237,7 +273,9 @@ def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
     for row in range(4):
         for col in range(4):
             appear = easing.ease_out_cubic(
-                max(0.0, min(1.0, (t - 0.22 - (row * 4 + col) * 0.022) * 3.2))
+                max(0.0, min(1.0,
+                             (t - CELL_DELAY - (row * 4 + col) * CELL_STEP)
+                             * CELL_SPEED))
             )
             x = cell_left + col * (cell_w + gap)
             y = cell_top + row * step
@@ -251,7 +289,8 @@ def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
                 _draw_cross(ctx, cx, cy, cell_h * 0.16, appear)
 
     # ---- 图例 ----
-    appear = easing.ease_out_cubic(max(0.0, min(1.0, (t - 0.62) * 3.0)))
+    appear = easing.ease_out_cubic(
+        max(0.0, min(1.0, (t - LEGEND_DELAY) * LEGEND_SPEED)))
     ly = h * V_LEGEND_Y_RATIO
     swatch = cell_h * 0.29
     rounded_rect(ctx, left, ly - swatch, swatch, swatch, 5, OK_FILL,

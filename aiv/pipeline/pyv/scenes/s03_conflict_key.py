@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 from pyv import easing
+from pyv import layout
 from pyv import scene_layout
 from pyv.draw import arrow, rounded_rect, stroke_rect, text
 from pyv.palette import COLORS
@@ -25,6 +26,67 @@ REQUIRED = ("title", "table_label", "row_labels", "hot_index", "key_title",
 
 # 两条事务的颜色
 TXN_COLORS = ("#F6AD55", "#4FD1C5")
+
+# 淡入节奏（场景进度）
+#
+# **收得快一点**：原来判定面板里的结论句要到 t=0.83 才亮齐，而这一段
+# 「同一行就得排队，不能一起做」这句收束句没有出场的时间，只能从
+# t=0 就写死着——观众先读到结论，再等证据。
+# 现在结论句 t=0.61 亮齐，收束句随后浮出，亮透之后还剩两秒多。
+# 两条事务的芯片
+CHIP_DELAY = 0.06
+CHIP_STAGGER = 0.06
+CHIP_SPEED = 4.5
+# 冲突键的要素（表 / 索引 / 键值）
+PART_DELAY = 0.16
+PART_STAGGER = 0.06
+PART_SPEED = 4.5
+# 「冲突」标记
+BADGE_DELAY = 0.36
+BADGE_SPEED = 5.0
+# 判定面板里的结论句
+CONCLUSION_DELAY = 0.44
+CONCLUSION_SPEED = 6.0
+
+
+def _chip_appear(t: float, index: int) -> float:
+    """第 index 条事务芯片的不透明度。"""
+    return easing.ease_out_cubic(
+        max(0.0, min(1.0,
+                     (t - CHIP_DELAY - CHIP_STAGGER * index) * CHIP_SPEED)))
+
+
+def _part_appear(t: float, index: int) -> float:
+    """第 index 个要素（表 / 索引 / 键值）的不透明度。"""
+    return easing.ease_out_cubic(
+        max(0.0, min(1.0,
+                     (t - PART_DELAY - PART_STAGGER * index) * PART_SPEED)))
+
+
+def _badge_appear(t: float) -> float:
+    """「冲突」标记的不透明度。"""
+    return easing.ease_out_cubic(
+        max(0.0, min(1.0, (t - BADGE_DELAY) * BADGE_SPEED)))
+
+
+def _conclusion_appear(t: float) -> float:
+    """判定面板里那句结论的不透明度。"""
+    return easing.ease_out_cubic(
+        max(0.0, min(1.0, (t - CONCLUSION_DELAY) * CONCLUSION_SPEED)))
+
+
+def closing_ready(parts: int) -> float:
+    """收束句最早能出场的时刻：画面上最后一样东西亮齐之后。
+
+    **要取最大值**：结论句通常最后亮齐，但要素再多时要素自己就会更晚
+    ——收束句等的是**全部**东西，不是其中一样。
+    """
+    return max(
+        CHIP_DELAY + CHIP_STAGGER + 1.0 / CHIP_SPEED,
+        PART_DELAY + PART_STAGGER * max(0, parts - 1) + 1.0 / PART_SPEED,
+        BADGE_DELAY + 1.0 / BADGE_SPEED,
+        CONCLUSION_DELAY + 1.0 / CONCLUSION_SPEED,
+    )
 
 
 def hot_row(row_labels: list[str], hot_index: int) -> str:
@@ -70,9 +132,7 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
     for index, txn_id in enumerate((str(p["txn_a"]), str(p["txn_b"]))):
         chip_x = tbl_x + w * 0.02 + index * w * 0.18
         chip_y = h * 0.63
-        appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - 0.12 - index * 0.12) * 3.0))
-        )
+        appear = _chip_appear(t, index)
         rounded_rect(ctx, chip_x, chip_y, w * 0.14, h * 0.075, 10,
                      TXN_COLORS[index], alpha=appear)
         text(ctx, txn_id, chip_x + w * 0.07, chip_y + h * 0.052, 34, "#FFFFFF",
@@ -92,9 +152,7 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
 
     for index, (part, value) in enumerate(zip(parts, values)):
         row_y = key_y + h * 0.115 + index * h * 0.095
-        appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - 0.28 - index * 0.10) * 3.0))
-        )
+        appear = _part_appear(t, index)
         rounded_rect(ctx, key_x + w * 0.025, row_y, w * 0.085, h * 0.065, 9,
                      COLORS["secondary"], alpha=appear)
         text(ctx, part, key_x + w * 0.0675, row_y + h * 0.044, 30, "#FFFFFF",
@@ -103,20 +161,23 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
              "#FFFFFF", bold=True, alpha=appear)
 
     # 结论
-    appear = easing.ease_out_cubic(max(0.0, min(1.0, (t - 0.50) * 3.0)))
+    appear = _conclusion_appear(t)
     text(ctx, p["key_conclusion"], key_x + w * 0.025, key_y + key_h - h * 0.045,
          32, COLORS["secondary"], alpha=appear)
 
     # ---- 冲突标记 ----
     badge_x = key_x + key_w - w * 0.115
     badge_y = key_y + h * 0.026
-    appear = easing.ease_out_cubic(max(0.0, min(1.0, (t - 0.42) * 3.5)))
+    appear = _badge_appear(t)
     rounded_rect(ctx, badge_x, badge_y, w * 0.09, h * 0.055, 9,
                  COLORS["problem"], alpha=appear)
     text(ctx, p["conflict_label"], badge_x + w * 0.045, badge_y + h * 0.038, 32,
          "#FFFFFF", anchor="center", bold=True, alpha=appear)
 
-    text(ctx, p["caption"], w * 0.06, h * 0.86, 44, COLORS["primary"])
+    # 收束句等判定面板里的结论句亮齐再落下来
+    closing = layout.closing_alpha(t, closing_ready(len(parts)))
+    text(ctx, p["caption"], w * 0.06, h * 0.86, 44, COLORS["primary"],
+         alpha=closing)
 
 
 def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
@@ -165,9 +226,7 @@ def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
     chip_x0 = left + (full_w - (chip_w * 2 + 50)) / 2
     for index, txn_id in enumerate((str(p["txn_a"]), str(p["txn_b"]))):
         chip_x = chip_x0 + index * (chip_w + 50)
-        appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - 0.12 - index * 0.12) * 3.0))
-        )
+        appear = _chip_appear(t, index)
         rounded_rect(ctx, chip_x, chip_y, chip_w, chip_h, 10,
                      TXN_COLORS[index], alpha=appear)
         scene_layout.line(ctx, txn_id, chip_x + chip_w / 2, chip_y + 52,
@@ -186,9 +245,7 @@ def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
 
     for index, (part, value) in enumerate(zip(parts, values)):
         row_y = key_y + 130 + index * 100
-        appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - 0.28 - index * 0.10) * 3.0))
-        )
+        appear = _part_appear(t, index)
         rounded_rect(ctx, left + 30, row_y, 180, 64, 9, COLORS["secondary"],
                      alpha=appear)
         scene_layout.line(ctx, part, left + 120, row_y + 46, 160, 32,
@@ -197,7 +254,7 @@ def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
                           40, "#FFFFFF", bold=True, alpha=appear)
 
     # 结论
-    appear = easing.ease_out_cubic(max(0.0, min(1.0, (t - 0.50) * 3.0)))
+    appear = _conclusion_appear(t)
     scene_layout.line(ctx, p["key_conclusion"], left + 30, key_y + key_h - 58,
                       full_w - 60, 34, COLORS["secondary"], alpha=appear)
 
@@ -205,7 +262,7 @@ def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
     badge_w, badge_h = 150, 58
     badge_x = left + full_w - 30 - badge_w
     badge_y = key_y + 34
-    appear = easing.ease_out_cubic(max(0.0, min(1.0, (t - 0.42) * 3.5)))
+    appear = _badge_appear(t)
     rounded_rect(ctx, badge_x, badge_y, badge_w, badge_h, 9,
                  COLORS["problem"], alpha=appear)
     scene_layout.line(ctx, p["conflict_label"], badge_x + badge_w / 2,

@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 from pyv import easing
+from pyv import layout
 from pyv import scene_layout
 from pyv.draw import arrow, rounded_rect, stroke_rect, text
 from pyv.palette import COLORS
@@ -31,6 +32,24 @@ CHIP_A_X_RATIO, CHIP_B_X_RATIO = 0.04, 0.80
 CHIP_Y_RATIO = 0.27
 CONCL_X_RATIO, CONCL_Y_RATIO = 0.22, 0.70
 CONCL_W_RATIO, CONCL_H_RATIO = 0.56, 0.075
+
+# 两个事务与结论框的点亮时序（场景进度）
+#
+# **收得快一点**：原来结论框要到 t=0.813 才亮齐，收束句「读互不打扰，
+# 写却会互相覆盖」只能从 t=0 就写死着——观众先读到结论，再等证据。
+# 现在结论框 t=0.62 前亮齐，收束句随后浮出，亮透之后还剩一秒多。
+CHIP_DELAY = 0.10
+CHIP_STAGGER = 0.16
+CHIP_SPEED = 4.0
+CONCL_DELAY = 0.42
+CONCL_SPEED = 5.0
+
+
+def closing_ready() -> float:
+    """收束句最早能出场的时刻：两个事务与结论框都亮齐之后。"""
+    chips = CHIP_DELAY + CHIP_STAGGER + 1.0 / CHIP_SPEED
+    conclusion = CONCL_DELAY + 1.0 / CONCL_SPEED
+    return max(chips, conclusion)
 
 
 def render(ctx, t: float, w: int, h: int, params=None) -> None:
@@ -66,7 +85,8 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
          (str(p["txn_b"]), str(p["write_b"]), CHIP_B_X_RATIO))
     ):
         appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - 0.10 - index * 0.16) * 3.0))
+            max(0.0, min(1.0,
+                         (t - CHIP_DELAY - CHIP_STAGGER * index) * CHIP_SPEED))
         )
         chip_x = w * x_ratio
         rounded_rect(ctx, chip_x, chip_y, chip_w, chip_h, 10,
@@ -85,7 +105,8 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
               TXN_COLORS[index], 5, 18, alpha=0.9 * appear)
 
     # ---- 结论 ----
-    appear = easing.ease_out_cubic(max(0.0, min(1.0, (t - 0.48) * 3.0)))
+    appear = easing.ease_out_cubic(
+        max(0.0, min(1.0, (t - CONCL_DELAY) * CONCL_SPEED)))
     concl_x, concl_y = w * CONCL_X_RATIO, h * CONCL_Y_RATIO
     concl_w, concl_h = w * CONCL_W_RATIO, h * CONCL_H_RATIO
     rounded_rect(ctx, concl_x, concl_y, concl_w, concl_h, 12,
@@ -93,7 +114,11 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
     text(ctx, p["conclusion"], concl_x + concl_w / 2, concl_y + concl_h * 0.66,
          34, "#FFFFFF", anchor="center", bold=True, alpha=appear)
 
-    text(ctx, p["caption"], w * 0.06, h * 0.86, 44, COLORS["primary"])
+    # 收束句最后才出：结论框亮齐之后它才浮出（见 layout.closing_alpha）——
+    # 从 t=0 就写死是「结论早于证据」。
+    closing = layout.closing_alpha(t, closing_ready())
+    text(ctx, p["caption"], w * 0.06, h * 0.86, 44, COLORS["primary"],
+         alpha=closing)
 
 
 def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
@@ -113,7 +138,8 @@ def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
             (str(p["txn_a"]), str(p["write_a"]), 250.0),
             (str(p["txn_b"]), str(p["write_b"]), 810.0))):
         appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - 0.10 - index * 0.16) * 3.0))
+            max(0.0, min(1.0,
+                         (t - CHIP_DELAY - CHIP_STAGGER * index) * CHIP_SPEED))
         )
         rounded_rect(ctx, left, y, content_w, bar_h, 14, "#F2F5F9",
                      alpha=appear)
@@ -141,7 +167,8 @@ def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
           TXN_COLORS[1], 5, 18, alpha=0.9)
 
     # ---- 结论 ----
-    appear = easing.ease_out_cubic(max(0.0, min(1.0, (t - 0.48) * 3.0)))
+    appear = easing.ease_out_cubic(
+        max(0.0, min(1.0, (t - CONCL_DELAY) * CONCL_SPEED)))
     concl_y, concl_h = 1030.0, 120.0
     rounded_rect(ctx, left, concl_y, content_w, concl_h, 12,
                  COLORS["problem"], alpha=0.95 * appear)

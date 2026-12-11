@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 from pyv import easing
+from pyv import layout
 from pyv import scene_layout
 from pyv.draw import rounded_rect, stroke_rect, text, text_box_width
 from pyv.palette import COLORS
@@ -25,8 +26,14 @@ REQUIRED = ("title", "buffer_label", "txn_ids", "txn_xids", "xid_prefix",
 MARKER_COLORS = ("#F6AD55", "#4FD1C5", "#8FAADC")
 
 # 第 i 条记录在场景进度上的落槽时刻
-RECORD_STEP = 0.10
-RECORD_DELAY = 0.10
+#
+# **收得快一点**：原来第六条记录要到 t=0.80 才亮齐，而这一段
+# 「事务号是唯一的归并依据」这句收束句没有出场的时间，只能从 t=0
+# 就写死着——观众先读到结论，再等证据。
+# 现在第六条记录 t=0.53 亮齐，收束句随后浮出，亮透之后还剩三秒多。
+RECORD_DELAY = 0.06
+RECORD_STEP = 0.06
+RECORD_SPEED = 6.0
 
 # 槽内一块记录芯片的宽度与间距
 #: 芯片的**最小**宽度。实际宽度还要按最长的那个操作名反算
@@ -57,6 +64,18 @@ def slot_index(txn_ids: list[str], txn_id: str) -> int:
         return txn_ids.index(txn_id)
     except ValueError:
         return -1
+
+
+def _record_appear(t: float, index: int) -> float:
+    """第 index 条记录的不透明度。"""
+    return easing.ease_out_cubic(
+        max(0.0, min(1.0,
+                     (t - RECORD_DELAY - RECORD_STEP * index) * RECORD_SPEED)))
+
+
+def closing_ready(count: int) -> float:
+    """收束句最早能出场的时刻：最后一条记录落槽之后。"""
+    return RECORD_DELAY + RECORD_STEP * max(0, count - 1) + 1.0 / RECORD_SPEED
 
 
 def render(ctx, t: float, w: int, h: int, params=None) -> None:
@@ -105,9 +124,7 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
 
     # ---- 记录按事务号落进各自的槽 ----
     for index, (position, txn_id, op) in enumerate(records):
-        appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - RECORD_DELAY - RECORD_STEP * index) * 5.0))
-        )
+        appear = _record_appear(t, index)
         slot = slot_index(txn_ids, txn_id)
         if slot < 0:
             continue
@@ -126,7 +143,10 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
         text(ctx, op, x + chip_w / 2, chip_y + chip_h * 0.70, CHIP_TEXT_SIZE,
              "#FFFFFF", anchor="center", bold=True, alpha=appear)
 
-    text(ctx, p["caption"], w * 0.06, h * 0.86, 44, COLORS["primary"])
+    # 收束句等最后一条记录落槽再落下来
+    closing = layout.closing_alpha(t, closing_ready(len(records)))
+    text(ctx, p["caption"], w * 0.06, h * 0.86, 44, COLORS["primary"],
+         alpha=closing)
 
 
 def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
@@ -170,9 +190,7 @@ def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
     # ---- 记录按事务号落进各自的槽 ----
     chip_w, chip_h, chip_gap = 250, 86, 26
     for index, (position, txn_id, op) in enumerate(records):
-        appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - RECORD_DELAY - RECORD_STEP * index) * 5.0))
-        )
+        appear = _record_appear(t, index)
         slot = slot_index(txn_ids, txn_id)
         if slot < 0:
             continue

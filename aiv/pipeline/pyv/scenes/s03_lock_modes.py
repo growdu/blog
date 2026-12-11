@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 from pyv import easing
+from pyv import layout
 from pyv import scene_layout
 from pyv.draw import arrow, rounded_rect, stroke_rect, text
 from pyv.palette import COLORS
@@ -31,6 +32,34 @@ CMP_A_X_RATIO, CMP_B_X_RATIO = 0.06, 0.60
 MODE_Y_RATIO, MODE_H_RATIO = 0.50, 0.16
 MODE_W_RATIO, MODE_GAP_RATIO = 0.21, 0.015
 STRENGTH_Y_RATIO = 0.715
+
+# 点亮时序（场景进度）
+#
+# **收得快一点**：原来第四张模式卡要到 t=0.983 才亮齐，而「从弱到强」
+# 那一行到 t=1.0 才刚够 0.99——收束句「四种模式，从最弱排到最强」
+# 只能从 t=0 就写死着，观众先读到结论、再等证据。现在四张卡
+# t=0.62 前亮齐，收束句随后浮出，亮透之后还剩一秒多。
+CMP_DELAY = 0.08
+CMP_STAGGER = 0.16
+CMP_SPEED = 4.0
+# 中间那支箭头：它指着右边那一层，用的是右边的透明度，所以它
+# 不许比右边亮得更早——起得比右边晚、亮得一样快就够。
+LINK_DELAY = 0.30
+LINK_SPEED = 4.0
+MODE_DELAY = 0.30
+MODE_STAGGER = 0.05
+MODE_SPEED = 6.0
+STRENGTH_DELAY = 0.44
+STRENGTH_SPEED = 6.0
+
+
+def closing_ready(count: int) -> float:
+    """收束句最早能出场的时刻：四种模式卡与「从弱到强」那一行都亮齐之后。"""
+    compare = CMP_DELAY + CMP_STAGGER + 1.0 / CMP_SPEED
+    link = LINK_DELAY + 1.0 / LINK_SPEED
+    modes = MODE_DELAY + MODE_STAGGER * max(0, count - 1) + 1.0 / MODE_SPEED
+    strength = STRENGTH_DELAY + 1.0 / STRENGTH_SPEED
+    return max(compare, link, modes, strength)
 
 
 def render(ctx, t: float, w: int, h: int, params=None) -> None:
@@ -52,7 +81,8 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
          COLORS["primary"]),
     )):
         appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - 0.08 - index * 0.16) * 3.0))
+            max(0.0, min(1.0,
+                         (t - CMP_DELAY - CMP_STAGGER * index) * CMP_SPEED))
         )
         box_x = w * x_ratio
         rounded_rect(ctx, box_x, cmp_y, cmp_w, cmp_h, 14, fill, alpha=appear)
@@ -66,7 +96,8 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
              "#FFFFFF" if dark else COLORS["secondary"], alpha=appear)
 
     # 中间那支箭头：从 MVCC 指向行锁
-    appear = easing.ease_out_cubic(max(0.0, min(1.0, (t - 0.30) * 3.0)))
+    appear = easing.ease_out_cubic(
+        max(0.0, min(1.0, (t - LINK_DELAY) * LINK_SPEED)))
     arrow(ctx, w * 0.43, cmp_y + cmp_h * 0.5, w * 0.57, cmp_y + cmp_h * 0.5,
           COLORS["accent"], 6, 20, alpha=appear)
 
@@ -76,7 +107,8 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
     gap = w * MODE_GAP_RATIO
     for index, pair in enumerate(modes[:4]):
         appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - 0.38 - index * 0.09) * 3.0))
+            max(0.0, min(1.0,
+                         (t - MODE_DELAY - MODE_STAGGER * index) * MODE_SPEED))
         )
         box_x = w * 0.06 + index * (mode_w + gap)
         rounded_rect(ctx, box_x, mode_y, mode_w, mode_h, 12,
@@ -87,7 +119,8 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
              "#FFFFFF", anchor="center", alpha=0.88 * appear)
 
     # ---- 从弱到强 ----
-    appear = easing.ease_out_cubic(max(0.0, min(1.0, (t - 0.72) * 3.0)))
+    appear = easing.ease_out_cubic(
+        max(0.0, min(1.0, (t - STRENGTH_DELAY) * STRENGTH_SPEED)))
     strength_y = h * STRENGTH_Y_RATIO
     text(ctx, p["weak_label"], w * 0.06, strength_y - h * 0.012, 30,
          COLORS["secondary"], bold=True, alpha=appear)
@@ -96,7 +129,10 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
     arrow(ctx, w * 0.14, strength_y, w * 0.86, strength_y,
           COLORS["secondary"], 6, 20, alpha=appear)
 
-    text(ctx, p["caption"], w * 0.06, h * 0.86, 44, COLORS["primary"])
+    # 收束句最后才出：四张模式卡亮齐之后它才浮出（见 layout.closing_alpha）
+    closing = layout.closing_alpha(t, closing_ready(len(modes[:4])))
+    text(ctx, p["caption"], w * 0.06, h * 0.86, 44, COLORS["primary"],
+         alpha=closing)
 
 
 def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
@@ -123,7 +159,8 @@ def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
         (str(p["right_label"]), str(p["right_note"]), cmp_b_y, COLORS["primary"]),
     )):
         appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - 0.08 - index * 0.16) * 3.0))
+            max(0.0, min(1.0,
+                         (t - CMP_DELAY - CMP_STAGGER * index) * CMP_SPEED))
         )
         rounded_rect(ctx, left, box_y, full_w, cmp_h, 14, fill, alpha=appear)
         if fill == "#F2F5F9":
@@ -138,7 +175,8 @@ def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
                           alpha=appear)
 
     # 中间那支箭头：从 MVCC 指向行锁（竖版是向下）
-    appear = easing.ease_out_cubic(max(0.0, min(1.0, (t - 0.30) * 3.0)))
+    appear = easing.ease_out_cubic(
+        max(0.0, min(1.0, (t - LINK_DELAY) * LINK_SPEED)))
     arrow(ctx, center, cmp_a_y + cmp_h + 12, center, cmp_b_y - 12,
           COLORS["accent"], 6, 20, alpha=appear)
 
@@ -148,7 +186,8 @@ def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
     mode_gap = 16
     for index, pair in enumerate(modes[:4]):
         appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - 0.38 - index * 0.09) * 3.0))
+            max(0.0, min(1.0,
+                         (t - MODE_DELAY - MODE_STAGGER * index) * MODE_SPEED))
         )
         box_y = mode_y + index * (mode_h + mode_gap)
         rounded_rect(ctx, left, box_y, full_w, mode_h, 12,
@@ -159,7 +198,8 @@ def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
                           30, "#FFFFFF", alpha=0.88 * appear, anchor="right")
 
     # ---- 从弱到强 ----
-    appear = easing.ease_out_cubic(max(0.0, min(1.0, (t - 0.72) * 3.0)))
+    appear = easing.ease_out_cubic(
+        max(0.0, min(1.0, (t - STRENGTH_DELAY) * STRENGTH_SPEED)))
     strength_y = mode_y + 4 * mode_h + 3 * mode_gap + 60
     scene_layout.line(ctx, p["weak_label"], left, strength_y, 200, 34,
                       COLORS["secondary"], bold=True, alpha=appear)

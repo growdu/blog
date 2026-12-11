@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 from pyv import easing
+from pyv import layout
 from pyv import scene_layout
 from pyv.draw import arrow, rounded_rect, stroke_rect, text
 from pyv.palette import COLORS
@@ -42,6 +43,37 @@ BIT_H_RATIO = 0.125
 MX_X_RATIO, MX_Y_RATIO = 0.42, 0.64
 MX_W_RATIO, MX_H_RATIO = 0.52, 0.14
 
+# 点亮时序（场景进度）
+#
+# **收得快一点**：原来最后一个位（HEAP_XMAX_IS_MULTI）要到 t=0.883 才亮齐，
+# 「装不下就换它」那一块更晚，要到 t=0.953——收束句「xmax 只装得下一个
+# 事务，装不下就换它」只能从 t=0 就写死着，观众先读到结论、再等证据。
+# 现在各位 t=0.59 前亮齐、MultiXact 那一块 t=0.60 亮齐，收束句随后浮出。
+FIELD_DELAY = 0.08
+FIELD_STAGGER = 0.09
+FIELD_SPEED = 6.0
+NOTE_DELAY = 0.32
+NOTE_STAGGER = 0.06
+NOTE_SPEED = 6.0
+BIT_DELAY = 0.24
+BIT_STAGGER = 0.06
+BIT_SPEED = 6.0
+# 「元组头 → 位展开」那支箭头：它指着第一个位，用的是第一个位的
+# 透明度，所以它不许比那一位亮得更早——起得比它晚、亮得一样快就够。
+LINK_DELAY = 0.28
+LINK_SPEED = 6.0
+MULTI_DELAY = 0.46
+MULTI_SPEED = 7.0
+
+
+def closing_ready(count: int) -> float:
+    """收束句最早能出场的时刻：各位与最后那一块都亮齐之后。"""
+    fields = FIELD_DELAY + FIELD_STAGGER * 2 + 1.0 / FIELD_SPEED
+    notes = NOTE_DELAY + NOTE_STAGGER + 1.0 / NOTE_SPEED
+    bits = BIT_DELAY + BIT_STAGGER * max(0, count - 1) + 1.0 / BIT_SPEED
+    multi = MULTI_DELAY + 1.0 / MULTI_SPEED
+    return max(fields, notes, bits, multi)
+
 
 def render(ctx, t: float, w: int, h: int, params=None) -> None:
     p = Params(params, "s05")
@@ -66,7 +98,8 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
     field_h = h * FIELD_H_RATIO
     for index, label in enumerate(fields[:3]):
         appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - 0.08 - index * 0.10) * 3.0))
+            max(0.0, min(1.0,
+                         (t - FIELD_DELAY - FIELD_STAGGER * index) * FIELD_SPEED))
         )
         y = h * FIELD_Y[index]
         highlight = index > 0
@@ -84,7 +117,8 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
     for index, label in enumerate((str(p["lock_only_label"]),
                                    str(p["deleted_label"]))):
         appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - 0.40 - index * 0.08) * 3.0))
+            max(0.0, min(1.0,
+                         (t - NOTE_DELAY - NOTE_STAGGER * index) * NOTE_SPEED))
         )
         cy = h * NOTE_Y[index]
         rounded_rect(ctx, field_x, cy - h * 0.010, w * 0.008, w * 0.008, 4,
@@ -99,7 +133,8 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
     for index, pair in enumerate(bits[:4]):
         row, col = divmod(index, 2)
         appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - 0.28 - index * 0.09) * 3.0))
+            max(0.0, min(1.0,
+                         (t - BIT_DELAY - BIT_STAGGER * index) * BIT_SPEED))
         )
         x = w * BIT_X_RATIO + col * (bit_w + gap)
         y = h * BIT_Y[row]
@@ -115,12 +150,14 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
              anchor="center", alpha=0.9 * appear)
 
     # ---- 元组头 → 位展开 ----
-    appear = easing.ease_out_cubic(max(0.0, min(1.0, (t - 0.50) * 3.0)))
+    appear = easing.ease_out_cubic(
+        max(0.0, min(1.0, (t - LINK_DELAY) * LINK_SPEED)))
     arrow(ctx, w * 0.365, h * 0.687, w * 0.412, h * 0.478,
           COLORS["accent"], 5, 18, alpha=appear)
 
     # ---- 装不下时，换个地方记 ----
-    appear = easing.ease_out_cubic(max(0.0, min(1.0, (t - 0.62) * 3.0)))
+    appear = easing.ease_out_cubic(
+        max(0.0, min(1.0, (t - MULTI_DELAY) * MULTI_SPEED)))
     arrow(ctx, w * 0.815, h * 0.548, w * 0.815, h * 0.632,
           COLORS["accent"], 5, 18, alpha=appear)
 
@@ -133,7 +170,11 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
     text(ctx, p["multixact_note"], mx_x + w * 0.175, mx_y + mx_h * 0.60, 28,
          "#FFFFFF", alpha=appear)
 
-    text(ctx, p["caption"], w * 0.06, h * 0.86, 44, COLORS["primary"])
+    # 收束句最后才出：各位与 MultiXact 那一块都亮齐之后它才浮出
+    # （见 layout.closing_alpha）——从 t=0 就写死是「结论早于证据」。
+    closing = layout.closing_alpha(t, closing_ready(len(bits[:4])))
+    text(ctx, p["caption"], w * 0.06, h * 0.86, 44, COLORS["primary"],
+         alpha=closing)
 
 
 def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
@@ -170,7 +211,8 @@ def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
     field_y = card_y + h * 0.045
     for index, label in enumerate(fields[:3]):
         appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - 0.08 - index * 0.10) * 3.0))
+            max(0.0, min(1.0,
+                         (t - FIELD_DELAY - FIELD_STAGGER * index) * FIELD_SPEED))
         )
         x = left + field_inset + index * (field_w + field_gap)
         highlight = index > 0
@@ -189,7 +231,8 @@ def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
     for index, label in enumerate((str(p["lock_only_label"]),
                                    str(p["deleted_label"]))):
         appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - 0.40 - index * 0.08) * 3.0))
+            max(0.0, min(1.0,
+                         (t - NOTE_DELAY - NOTE_STAGGER * index) * NOTE_SPEED))
         )
         cy = card_y + h * (0.125 + index * 0.030)
         rounded_rect(ctx, left + field_inset, cy - h * 0.010, w * 0.010,
@@ -204,7 +247,8 @@ def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
     for index, pair in enumerate(bits[:4]):
         row, col = divmod(index, 2)
         appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - 0.28 - index * 0.09) * 3.0))
+            max(0.0, min(1.0,
+                         (t - BIT_DELAY - BIT_STAGGER * index) * BIT_SPEED))
         )
         x = left + col * (bit_w + bit_gap)
         y = h * 0.345 + row * (bit_h + h * 0.014)
@@ -221,12 +265,14 @@ def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
                           bit_w - 40, 26, fg, anchor="center", alpha=0.9 * appear)
 
     # ---- 元组头 → 位展开 ----
-    appear = easing.ease_out_cubic(max(0.0, min(1.0, (t - 0.50) * 3.0)))
+    appear = easing.ease_out_cubic(
+        max(0.0, min(1.0, (t - LINK_DELAY) * LINK_SPEED)))
     arrow(ctx, center, h * 0.312, center, h * 0.338, COLORS["accent"], 6, 20,
           alpha=appear)
 
     # ---- 装不下时，换个地方记 ----
-    appear = easing.ease_out_cubic(max(0.0, min(1.0, (t - 0.62) * 3.0)))
+    appear = easing.ease_out_cubic(
+        max(0.0, min(1.0, (t - MULTI_DELAY) * MULTI_SPEED)))
     arrow(ctx, center, h * 0.496, center, h * 0.522, COLORS["accent"], 6, 20,
           alpha=appear)
 

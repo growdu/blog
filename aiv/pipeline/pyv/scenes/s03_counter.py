@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 from pyv import easing
+from pyv import layout
 from pyv import scene_layout
 from pyv.draw import arrow, rounded_rect, text
 from pyv.palette import COLORS
@@ -26,7 +27,29 @@ REQUIRED = ("title", "counter_label", "counter_sub", "counter_bits",
 # **第一笔取号发生在 `CLAIM_STEP` 时刻，不是 0**——`0` 到 `CLAIM_STEP`
 # 这一段留给起始读数，观众才看得见「计数器本来是 100，取了一个号才
 # 变成 101」。早先第一笔取号排在 t=0，起始读数一帧都留不住。
-CLAIM_STEP = 0.15
+CLAIM_STEP = 0.12
+
+# 取号那几样东西的淡入节奏（场景进度）
+#
+# **收得快一点**：原来第三笔取号的芯片要到 t=0.83 才亮齐（0.45 + 1/2.6），
+# 收束句「号的顺序，永远和领取顺序一致」只能从 t=0 就写死着——观众先
+# 读到结论，再等证据。现在第三笔 t=0.58 亮齐，收束句随后浮出，
+# 亮透之后还剩一秒多。
+CLAIM_SPEED = 4.5     # 芯片、箭头与号多快亮透
+READING_SPEED = 6.0   # 读数刚跳上去之后，多快重新亮起来
+
+
+def _claim_appear(t: float, index: int) -> float:
+    """第 `index` 笔取号（芯片、箭头与号）的不透明度。"""
+    return easing.ease_out_cubic(
+        max(0.0, min(1.0,
+                     (t - CLAIM_STEP * (index + 1)) * CLAIM_SPEED)))
+
+
+def closing_ready(count: int) -> float:
+    """收束句最早能出场的时刻：最后一笔取号的芯片与读数都亮齐之后。"""
+    last_claim = CLAIM_STEP * count
+    return last_claim + max(1.0 / CLAIM_SPEED, 1.0 / READING_SPEED)
 
 
 def claim_times(count: int) -> list[float]:
@@ -58,7 +81,7 @@ def reading_alpha(t: float, issued: int) -> float:
     if not issued:
         return 1.0
     bump = easing.ease_out_cubic(
-        max(0.0, min(1.0, (t - CLAIM_STEP * issued) * 6.0)))
+        max(0.0, min(1.0, (t - CLAIM_STEP * issued) * READING_SPEED)))
     return 0.6 + 0.4 * bump
 
 
@@ -110,8 +133,7 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
     # ---- 三个事务依次取号 ----
     for index, (txn_id, value) in enumerate(zip(ids, values)):
         y = h * (0.295 + index * 0.135)
-        appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - CLAIM_STEP * (index + 1)) * 2.6)))
+        appear = _claim_appear(t, index)
         rounded_rect(ctx, w * 0.44, y, w * 0.135, h * 0.088, 12,
                      COLORS["secondary"], alpha=appear)
         text(ctx, txn_id, w * 0.5075, y + h * 0.059, 38, "#FFFFFF",
@@ -121,7 +143,10 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
         text(ctx, f"{p['csn_prefix']} {value}", w * 0.605, y + h * 0.063, 46,
              COLORS["accent"], bold=True, alpha=appear)
 
-    text(ctx, p["caption"], w * 0.06, h * 0.86, 44, COLORS["primary"])
+    # 收束句等三笔取号都亮齐再落下来（见 layout.closing_alpha）
+    closing = layout.closing_alpha(t, closing_ready(len(ids)))
+    text(ctx, p["caption"], w * 0.06, h * 0.86, 44, COLORS["primary"],
+         alpha=closing)
 
 
 def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
@@ -168,8 +193,7 @@ def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
 
     for index, (txn_id, value) in enumerate(zip(ids, values)):
         chip_y = rows[index]
-        appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - CLAIM_STEP * (index + 1)) * 2.6)))
+        appear = _claim_appear(t, index)
         # 竖线是一段一段长出来的：还没出现的取号，竖线也不该垂在那儿。
         branch_y = chip_y + chip_h / 2
         spine_top = rows[index - 1] + chip_h / 2 if index else box_y + box_h

@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 from pyv import easing
+from pyv import layout
 from pyv import scene_layout
 from pyv.draw import rounded_rect, text
 from pyv.palette import COLORS
@@ -22,6 +23,41 @@ REQUIRED = ("title", "axis_label", "txn_ids", "commit_order", "caption")
 
 # 每个事务一个颜色：轴上的提交点与下面列表里的方块用的是同一个颜色。
 MARKER_COLORS = ("#F6AD55", "#4FD1C5", "#8FAADC")
+
+# 两路内容的淡入节奏（场景进度）
+#
+# **收得快一点**：原来下面那三行列表要到 t=0.70 才亮齐（最后一行是
+# 0.28 + 1/2.4），收束句「按时间戳排，并不可靠」只能从 t=0 就写死着
+# ——观众先读到结论，再等证据。现在两路都在 t=0.50 前亮齐，收束句
+# 随后浮出，亮透之后还剩一秒多。
+#
+# **两路顺序不一样，各算各的**：轴上的提交点按**提交名次**排（谁先
+# commit 谁靠左），下面那几行按**事务编号**排。
+MARKER_STAGGER = 0.08      # 轴上相邻两个提交点差多少
+MARKER_SPEED = 3.0         # 一个提交点多快亮透
+ROW_DELAY = 0.12           # 下面那几行从什么时候开始亮
+ROW_STAGGER = 0.07         # 相邻两行差多少
+ROW_SPEED = 4.5            # 一行多快亮透
+
+
+def _marker_appear(t: float, rank: int) -> float:
+    """轴上第 `rank` 个提交点的不透明度。"""
+    return easing.ease_out_cubic(
+        max(0.0, min(1.0, (t - MARKER_STAGGER * rank) * MARKER_SPEED)))
+
+
+def _row_appear(t: float, index: int) -> float:
+    """下面第 `index` 行事务列表的不透明度。"""
+    return easing.ease_out_cubic(
+        max(0.0, min(1.0,
+                     (t - ROW_DELAY - ROW_STAGGER * index) * ROW_SPEED)))
+
+
+def closing_ready(count: int) -> float:
+    """收束句最早能出场的时刻：轴上的提交点与下面那几行都亮齐之后。"""
+    marker_last = MARKER_STAGGER * max(0, count - 1) + 1.0 / MARKER_SPEED
+    row_last = ROW_DELAY + ROW_STAGGER * max(0, count - 1) + 1.0 / ROW_SPEED
+    return max(marker_last, row_last)
 
 
 def commit_ranks(params=None) -> list[int]:
@@ -58,8 +94,7 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
     # 每个事务在轴上的落点
     for index, (txn_id, rank) in enumerate(zip(ids, ranks)):
         color = MARKER_COLORS[index % len(MARKER_COLORS)]
-        appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - 0.08 * rank) * 3.0)))
+        appear = _marker_appear(t, rank)
         cx = x0 + (rank + 0.5) * step
         rounded_rect(ctx, cx - 16, axis_y - 16, 32, 32, 9, color, alpha=appear)
         text(ctx, txn_id, cx, axis_y - 40, 38, COLORS["primary"],
@@ -68,8 +103,7 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
     # ---- 下面按事务编号列出，引线连回轴上自己的落点 ----
     for index, (txn_id, rank) in enumerate(zip(ids, ranks)):
         y = h * (0.47 + index * 0.105)
-        appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - 0.14 * index) * 2.4)))
+        appear = _row_appear(t, index)
         color = MARKER_COLORS[index % len(MARKER_COLORS)]
         cx = x0 + (rank + 0.5) * step
         # 引线：从轴上的落点垂直拉到这一行
@@ -80,7 +114,10 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
         text(ctx, txn_id, w * 0.1225, y + h * 0.043, 36, "#FFFFFF",
              anchor="center", bold=True, alpha=appear)
 
-    text(ctx, p["caption"], w * 0.06, h * 0.86, 44, COLORS["primary"])
+    # 收束句等两路内容都亮齐再落下来（见 layout.closing_alpha）
+    closing = layout.closing_alpha(t, closing_ready(count))
+    text(ctx, p["caption"], w * 0.06, h * 0.86, 44, COLORS["primary"],
+         alpha=closing)
 
 
 def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
@@ -110,8 +147,7 @@ def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
     # 每个事务在轴上的落点
     for index, (txn_id, rank) in enumerate(zip(ids, ranks)):
         color = MARKER_COLORS[index % len(MARKER_COLORS)]
-        appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - 0.08 * rank) * 3.0)))
+        appear = _marker_appear(t, rank)
         cx = axis_x0 + (rank + 0.5) * step
         rounded_rect(ctx, cx - 16, axis_y - 16, 32, 32, 9, color, alpha=appear)
         scene_layout.line(ctx, txn_id, cx, axis_y - 40, 160, 36,
@@ -122,8 +158,7 @@ def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
     row_h = 180.0
     for index, (txn_id, rank) in enumerate(zip(ids, ranks)):
         y = 470.0 + index * 250.0
-        appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - 0.14 * index) * 2.4)))
+        appear = _row_appear(t, index)
         color = MARKER_COLORS[index % len(MARKER_COLORS)]
         cx = axis_x0 + (rank + 0.5) * step
         # 引线：从轴上的落点垂直拉到这一行的上沿

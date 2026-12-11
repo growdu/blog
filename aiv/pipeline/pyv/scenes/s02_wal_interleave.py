@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 from pyv import easing
+from pyv import layout
 from pyv import scene_layout
 from pyv.draw import rounded_rect, text
 from pyv.palette import COLORS
@@ -23,8 +24,14 @@ REQUIRED = ("title", "axis_label", "txn_ids", "records", "legend_label", "captio
 MARKER_COLORS = ("#F6AD55", "#4FD1C5", "#8FAADC")
 
 # 第 i 条记录在场景进度上的出现时刻
-RECORD_STEP = 0.10
-RECORD_DELAY = 0.08
+#
+# **收得快一点**：原来第六条记录要到 t=0.78 才亮齐，而这一段
+# 「同一个事务的记录，被别的事务隔开了」这句收束句没有出场的时间，
+# 只能从 t=0 就写死着——观众先读到结论，再等证据。
+# 现在第六条记录 t=0.53 亮齐，收束句随后浮出，亮透之后还剩三秒多。
+RECORD_DELAY = 0.06
+RECORD_STEP = 0.06
+RECORD_SPEED = 6.0
 
 # 括号的最短跨度（像素）：只有一条记录的事务也要看得见
 MIN_SPAN = 90
@@ -44,6 +51,18 @@ def group_indices(records: list[tuple[str, str, str]]) -> dict[str, list[int]]:
     for index, (_, txn_id, _) in enumerate(records):
         groups.setdefault(txn_id, []).append(index)
     return groups
+
+
+def _record_appear(t: float, index: int) -> float:
+    """第 index 条记录的不透明度。"""
+    return easing.ease_out_cubic(
+        max(0.0, min(1.0,
+                     (t - RECORD_DELAY - RECORD_STEP * index) * RECORD_SPEED)))
+
+
+def closing_ready(count: int) -> float:
+    """收束句最早能出场的时刻：最后一条记录亮齐之后。"""
+    return RECORD_DELAY + RECORD_STEP * max(0, count - 1) + 1.0 / RECORD_SPEED
 
 
 def render(ctx, t: float, w: int, h: int, params=None) -> None:
@@ -68,9 +87,7 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
     step = (x1 - x0) / len(records)
     centers: list[float] = []
     for index, (position, txn_id, op) in enumerate(records):
-        appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - RECORD_DELAY - RECORD_STEP * index) * 5.0))
-        )
+        appear = _record_appear(t, index)
         color = colors.get(txn_id, COLORS["secondary"])
         cx = x0 + (index + 0.5) * step
         centers.append(cx)
@@ -124,7 +141,10 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
     text(ctx, p["legend_label"], legend_x, legend_y - h * 0.035, 30,
          COLORS["secondary"])
 
-    text(ctx, p["caption"], w * 0.06, h * 0.86, 44, COLORS["primary"])
+    # 收束句等最后一条记录亮齐再落下来
+    closing = layout.closing_alpha(t, closing_ready(len(records)))
+    text(ctx, p["caption"], w * 0.06, h * 0.86, 44, COLORS["primary"],
+         alpha=closing)
 
 
 def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
@@ -156,9 +176,7 @@ def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
     chip_h = 92.0
     centers: list[float] = []
     for index, (position, txn_id, op) in enumerate(records):
-        appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - RECORD_DELAY - RECORD_STEP * index) * 5.0))
-        )
+        appear = _record_appear(t, index)
         color = colors.get(txn_id, COLORS["secondary"])
         y = 270.0 + index * 135.0
         centers.append(y + chip_h / 2)

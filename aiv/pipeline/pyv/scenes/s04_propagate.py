@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 from pyv import easing
+from pyv import layout
 from pyv import scene_layout
 from pyv.draw import arrow, rounded_rect, text
 from pyv.palette import COLORS
@@ -28,9 +29,19 @@ V_NODE_H_RATIO = 0.094      # 节点高（相对画面高度）
 V_NODE_GAP_RATIO = 0.042    # 节点之间的间隙（相对画面高度）
 
 # 节点与节点之间的点亮间隔（场景进度）
-NODE_STAGGER = 0.12
+#
+# **收得快一点**：原来第四个节点要到 t=0.78 才亮齐（0.36 + 1/2.4），
+# 收束句「拿到号，就知道该不该先应用」只能从 t=0 就写死着——观众先读到
+# 结论，再等证据。现在第四个节点 t=0.46 亮齐，收束句随后浮出，
+# 亮透之后还剩一秒多。
+NODE_STAGGER = 0.08
 # 一个节点亮起来有多快（斜率的倒数）
-NODE_SPEED = 2.4
+NODE_SPEED = 4.5
+
+
+def closing_ready(count: int) -> float:
+    """收束句最早能出场的时刻：最后一个节点亮齐之后。"""
+    return NODE_STAGGER * max(0, count - 1) + 1.0 / NODE_SPEED
 
 
 def _node_appear(t: float, index: int) -> float:
@@ -82,7 +93,10 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
                   x + node_w + gap - 10, top + node_h / 2,
                   COLORS["primary"], 6, 18, alpha=_node_appear(t, index + 1))
 
-    text(ctx, p["caption"], w * 0.06, h * 0.86, 44, COLORS["primary"])
+    # 收束句等四个节点都亮齐再落下来（见 layout.closing_alpha）
+    closing = layout.closing_alpha(t, closing_ready(len(nodes)))
+    text(ctx, p["caption"], w * 0.06, h * 0.86, 44, COLORS["primary"],
+         alpha=closing)
 
 
 def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:

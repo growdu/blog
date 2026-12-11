@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 from pyv import easing
+from pyv import layout
 from pyv import scene_layout
 from pyv.draw import arrow, rounded_rect, text
 from pyv.palette import COLORS
@@ -33,9 +34,19 @@ CHIP_PADDING = 12.0
 CHIP_TEXT_SIZE = 28
 
 #: 两端盒子的点亮时序（场景进度）
+#
+#: **收得快一点**：原来订阅端那个盒子要到 t=0.593 才亮齐，收束句
+#: 「省事是省事，问题也全在这一段文本上」只能从 t=0 就写死着——
+#: 观众先读到结论，再等证据。现在两个盒子 t=0.51 前亮齐，
+#: 收束句随后浮出，亮透之后还剩一秒多。
 BOX_DELAY = 0.08
 BOX_STAGGER = 0.18
-BOX_SPEED = 3.0
+BOX_SPEED = 4.0
+
+
+def closing_ready() -> float:
+    """收束句最早能出场的时刻：第二个盒子亮齐之后。"""
+    return BOX_DELAY + BOX_STAGGER + 1.0 / BOX_SPEED
 
 
 def _box_appear(t: float, index: int) -> float:
@@ -91,7 +102,11 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
     text(ctx, p["wal_label"], w * 0.50, lane_y - h * 0.045, 38, COLORS["accent"],
          anchor="center", bold=True, alpha=lane_appear)
 
-    text(ctx, p["caption"], w * 0.06, h * 0.86, 44, COLORS["primary"])
+    # 收束句最后才出：两个盒子亮齐之后它才浮出（见 layout.closing_alpha）——
+    # 从 t=0 就写死是「结论早于证据」。
+    closing = layout.closing_alpha(t, closing_ready())
+    text(ctx, p["caption"], w * 0.06, h * 0.86, 44, COLORS["primary"],
+         alpha=closing)
 
 
 def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:

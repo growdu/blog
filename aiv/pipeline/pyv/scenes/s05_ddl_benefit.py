@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 from pyv import easing
+from pyv import layout
 from pyv import scene_layout
 from pyv.draw import arrow, rounded_rect, text
 from pyv.palette import COLORS
@@ -23,6 +24,31 @@ REQUIRED = ("title", "source_label", "source_value", "mid_label",
 
 # 三张收益卡片的配色
 CARD_COLORS = ("#4FD1C5", "#8FAADC", "#E9A0DC")
+
+# 两端框、中间那层与三张收益卡片的点亮时序（场景进度）
+#
+# **收得快一点**：原来第三张收益卡片要到 t=0.993 才亮齐，收束句
+# 「结构化之后，才有可能做这些」只能从 t=0 就写死着——观众先读到
+# 结论，再等证据。现在三张卡片 t=0.59 前亮齐，收束句随后浮出。
+#
+# 中间那层比两端的框晚 0.04 起、同样快：指着右端那个框的箭头
+# 用的正是这一层的透明度，它不许比那个框亮得更早。
+BOX_DELAY = 0.08
+BOX_STAGGER = 0.16
+BOX_SPEED = 4.0
+MID_DELAY = 0.28
+MID_SPEED = 4.0
+CARD_DELAY = 0.32
+CARD_STAGGER = 0.05
+CARD_SPEED = 6.0
+
+
+def closing_ready(count: int) -> float:
+    """收束句最早能出场的时刻：最后一张收益卡片亮齐之后。"""
+    boxes = BOX_DELAY + BOX_STAGGER + 1.0 / BOX_SPEED
+    mid = MID_DELAY + 1.0 / MID_SPEED
+    cards = CARD_DELAY + CARD_STAGGER * max(0, count - 1) + 1.0 / CARD_SPEED
+    return max(boxes, mid, cards)
 
 
 def render(ctx, t: float, w: int, h: int, params=None) -> None:
@@ -42,7 +68,7 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
             (str(p["source_label"]), str(p["source_value"]), w * 0.11),
             (str(p["target_label"]), str(p["target_value"]), w * 0.65))):
         appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - 0.08 - index * 0.16) * 3.0))
+            max(0.0, min(1.0, (t - BOX_DELAY - BOX_STAGGER * index) * BOX_SPEED))
         )
         rounded_rect(ctx, x, box_y, box_w, box_h, 16, COLORS["primary"],
                      alpha=appear)
@@ -56,7 +82,7 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
     mid_w = w * 0.16
     mid_y = box_y + h * 0.01
     mid_h = h * 0.18
-    appear = easing.ease_out_cubic(max(0.0, min(1.0, (t - 0.30) * 3.0)))
+    appear = easing.ease_out_cubic(max(0.0, min(1.0, (t - MID_DELAY) * MID_SPEED)))
     rounded_rect(ctx, mid_x, mid_y, mid_w, mid_h, 14, COLORS["accent"],
                  alpha=appear)
     text(ctx, p["mid_label"], mid_x + mid_w / 2, mid_y + mid_h * 0.62, 36,
@@ -76,7 +102,7 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
     for index, benefit in enumerate(benefits):
         cx = x0 + index * (card_w + gap)
         appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - 0.46 - index * 0.10) * 3.0))
+            max(0.0, min(1.0, (t - CARD_DELAY - CARD_STAGGER * index) * CARD_SPEED))
         )
         color = CARD_COLORS[index % len(CARD_COLORS)]
         rounded_rect(ctx, cx, card_y, card_w, card_h, 12, "#F2F5F9", alpha=appear)
@@ -84,7 +110,10 @@ def render(ctx, t: float, w: int, h: int, params=None) -> None:
         text(ctx, benefit, cx + card_w / 2 + w * 0.005, card_y + card_h * 0.66,
              30, COLORS["primary"], anchor="center", bold=True, alpha=appear)
 
-    text(ctx, p["caption"], w * 0.06, h * 0.86, 44, COLORS["primary"])
+    # 收束句最后才出：三张收益卡片亮齐之后它才浮出（见 layout.closing_alpha）
+    closing = layout.closing_alpha(t, closing_ready(len(benefits)))
+    text(ctx, p["caption"], w * 0.06, h * 0.86, 44, COLORS["primary"],
+         alpha=closing)
 
 
 def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
@@ -108,7 +137,7 @@ def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
             (str(p["source_label"]), str(p["source_value"]), h * 0.130),
             (str(p["target_label"]), str(p["target_value"]), h * 0.342))):
         appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - 0.08 - index * 0.16) * 3.0))
+            max(0.0, min(1.0, (t - BOX_DELAY - BOX_STAGGER * index) * BOX_SPEED))
         )
         rounded_rect(ctx, left, y, max_width, h * 0.078, 16, COLORS["primary"],
                      alpha=appear)
@@ -120,7 +149,7 @@ def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
     # ---- 中间：按语义执行的那一层 ----
     mid_y = h * 0.240
     mid_h = h * 0.068
-    appear = easing.ease_out_cubic(max(0.0, min(1.0, (t - 0.30) * 3.0)))
+    appear = easing.ease_out_cubic(max(0.0, min(1.0, (t - MID_DELAY) * MID_SPEED)))
     rounded_rect(ctx, left, mid_y, max_width, mid_h, 14, COLORS["accent"],
                  alpha=appear)
     scene_layout.line(ctx, p["mid_label"], center, mid_y + mid_h * 0.63,
@@ -139,7 +168,7 @@ def _render_vertical(ctx, t: float, w: int, h: int, p: Params) -> None:
     for index, benefit in enumerate(benefits):
         y = card_y + index * (card_h + card_gap)
         appear = easing.ease_out_cubic(
-            max(0.0, min(1.0, (t - 0.46 - index * 0.10) * 3.0))
+            max(0.0, min(1.0, (t - CARD_DELAY - CARD_STAGGER * index) * CARD_SPEED))
         )
         color = CARD_COLORS[index % len(CARD_COLORS)]
         rounded_rect(ctx, left, y, max_width, card_h, 12, "#F2F5F9", alpha=appear)
