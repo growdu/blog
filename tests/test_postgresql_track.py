@@ -54,6 +54,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 
@@ -261,3 +262,126 @@ def test_no_anchor_points_outside_its_own_file():
         "引用区间反了：\n"
         + "\n".join("  %s：%s" % (p.relative_to(REPO_ROOT), ref)
                     for p, ref in offenders[:20]))
+
+
+# ---------------------------------------------------------------------------
+# 主线链的导航守卫
+# ---------------------------------------------------------------------------
+#
+# **为什么要有这条守卫**
+#
+# 「主线章节」表（``docs/source-tracks/postgresql/_index.md``）是这条线的
+# **阅读顺序**的唯一正本 —— 表里的行序就是链的顺序。每一章正文末尾的
+# 「同系列前后文」小节把这条链的上一章、下一章写出来，读者顺着链接走。
+#
+# 2026-12-11 体检发现两处真相打架：链重排到 25 章之后，
+# 章里手写的「上一篇/下一篇」还停在旧顺序上（21、23 两章甚至各写了
+# 两条「上一篇」，指向的还是链外的文章）。**手写的链和发布的链不一致**，
+# 读者点「下一篇」会被带到链外去。
+#
+# 所以这里让机器盯着：**表里的顺序** 与 **章里的链接** 必须一致。
+# 正本是那张表 —— 改链先改表，章里的链接由守卫逼着跟上。
+
+#: 主线章节表所在文件。
+MAIN_INDEX = DOCS / "_index.md"
+
+#: 「主线章节」表的一行：``| 01 | L01.1 编译与调试 | [标题](./路径) | 问题 |``
+MAIN_ROW = re.compile(
+    r"^\| (?P<num>\d+) \| [^|]* \| \[[^\]]+\]\((?P<path>\./[^)]+)\) \|",
+    re.M,
+)
+
+#: 章末导航小节里的「上一篇 / 下一篇」条目。
+#: **带 ``re.M``**：小节正文是多行文本，``^`` 得逐行匹配。
+NAV_LINK = re.compile(
+    r"^- (?P<kind>上一篇|下一篇)[：:]\[[^\]]+\]\((?P<path>[^)]+)\)", re.M)
+
+
+def _main_chain() -> list[tuple[str, Path]]:
+    """从 ``_index.md`` 的主线章节表读出主线链：(章号, 文章路径)。"""
+    text = MAIN_INDEX.read_text(encoding="utf-8")
+    chain = []
+    for m in MAIN_ROW.finditer(text):
+        chain.append((m.group("num"), (MAIN_INDEX.parent / m.group("path")).resolve()))
+    return chain
+
+
+def _nav_section(path: Path) -> str:
+    """文章里「同系列前后文」那一小节的正文。"""
+    lines = path.read_text(encoding="utf-8").split("\n")
+    start = end = None
+    for i, line in enumerate(lines):
+        if re.match(r"^## \d+\.\d+ 同系列前后文\s*$", line):
+            start = i
+        elif start is not None and re.match(r"^## ", line):
+            end = i
+            break
+    if start is None:
+        return ""
+    if end is None:
+        end = len(lines)
+    return "\n".join(lines[start + 1:end])
+
+
+def test_the_main_chain_table_lists_every_learning_path_chapter():
+    """主线章节表不许漏掉任何一篇主线章。
+
+    **漏掉的后果**：那篇章在链上没有位置 —— 既不在「上一篇/下一篇」里，
+    也没人知道该在第几站读它。
+    """
+    chain = _main_chain()
+    listed = {p for _, p in chain}
+    on_disk = {
+        p.resolve()
+        for p in DOCS.glob("*/learning-path/*.md")
+    }
+    missing = sorted(p.relative_to(DOCS).as_posix() for p in on_disk - listed)
+    assert not missing, (
+        "这些 learning-path 下的文章没进 _index.md 的主线章节表：\n"
+        + "\n".join("  " + m for m in missing)
+    )
+    assert len(chain) == len(listed), "主线章节表里有重复的条目"
+
+
+def test_every_chapter_links_to_its_neighbours_on_the_main_chain():
+    """章末的「上一篇/下一篇」必须与主线表一致。
+
+    **对照的是表，不是上一章自己**：表是唯一正本。这样重排链时只改表，
+    章里的链接由这条守卫逼着跟上（2026-12-11 就是靠它发现手写链与发布的链
+    打架的）。
+    """
+    chain = _main_chain()
+    assert chain, "主线章节表解析不出条目 —— 表格格式变了？"
+    offenders = []
+    for i, (num, path) in enumerate(chain):
+        section = _nav_section(path)
+        if not section:
+            offenders.append((num, path.name, "没有「同系列前后文」小节"))
+            continue
+        links = {m.group("kind"): m.group("path") for m in NAV_LINK.finditer(section)}
+        if len(NAV_LINK.findall(section)) != len(links):
+            offenders.append((num, path.name, "「上一篇/下一篇」写了不止一条"))
+        for kind, offset in (("上一篇", -1), ("下一篇", +1)):
+            j = i + offset
+            if j < 0 or j >= len(chain):
+                if kind in links:
+                    offenders.append((num, path.name, f"链的{kind}不该有链接"))
+                continue
+            target = chain[j][1]
+            got = links.get(kind)
+            if got is None:
+                offenders.append((num, path.name, f"缺「{kind}」链接"))
+                continue
+            # 比的是**指向哪个文件**，不是链接的写法 ——
+            # `../../L01-main/learning-path/02-….md` 与 `02-….md`
+            # 在同目录时指的是同一篇，两种写法都不该被判成错。
+            pointed = (path.parent / got).resolve()
+            if pointed != target:
+                offenders.append((
+                    num, path.name,
+                    f"{kind}指向 {pointed.relative_to(DOCS).as_posix()}，"
+                    f"应为 {target.relative_to(DOCS).as_posix()}"))
+    assert not offenders, (
+        "章末导航与主线章节表对不上：\n"
+        + "\n".join("  %s %s：%s" % (n, f, why) for n, f, why in offenders)
+    )

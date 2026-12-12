@@ -1309,10 +1309,10 @@ PG 18 里通用层只查 `amcanbuildparallel` 这个开关
 
 ## 20.17 同系列前后文
 
-- 上一篇：[B-Tree 索引](../../L06-access-index/learning-path/07-btree-index.md)
-  —— 本章讲的通用层之下，B-tree 自己是怎么实现的。
-- 延伸：[优化器：从 Query 到 Plan](../../L11-optimizer/learning-path/18-optimizer-cost-model.md)
-  —— 优化器怎么把 `amcostestimate` 的结果加总成一条路径的代价。
+- 上一篇：[优化器：从 Query 到 Plan](../../L11-optimizer/learning-path/18-optimizer-cost-model.md)
+  —— 计划里的索引路径怎么被生成 —— 索引通用层与扫描接口。
+- 下一篇：[B-Tree 索引](../../L06-access-index/learning-path/07-btree-index.md)
+  —— 通用层讲完，看 B-tree 自己怎么实现。
 - 延伸：[PostgreSQL 核心特性全景](../../L06-access-index/postgresql-core-features/index.md)
   —— 12 大特性的设计动因与实现原理总览。
 

@@ -2654,3 +2654,10 @@ logical replication 是 **第 06 / 08 / 09 章的交汇点**：
 - **与 Xact（第 08 章）**：ReorderBufferTXN 与事务 1:1 对应；ASSIGN_XACT 处理 subxact；commit/abort 在 logical 视角下只代表"是否发 change"，不影响持久性。
 
 到这里，整套 PG 内核已经按"数据落地 → 事务 → 锁 → WAL → 复制 → 列存"的完整栈串好了。资深内核工程师应该能用这套框架回答任何一条 SQL 的全栈行为。
+
+## 13.34 同系列前后文
+
+- 上一篇：[物理复制深入](../../L13-replication-physical/learning-path/12-physical-replication.md)
+  —— 流复制讲完，看 WAL 怎么变成一条可订阅的变更流。
+- 下一篇：[订阅端 apply 与 DDL 同步](../../L15-replication-apply/learning-path/23-subscription-apply-and-ddl-sync.md)
+  —— 发布端讲完，看订阅端怎么 apply 一条变更、冲突怎么检测。

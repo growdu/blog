@@ -3,11 +3,22 @@
   "collection_id": "postgresql",
   "items": [
     {
+      "id": "L19-perf-learning-path-22-performance-profiling",
+      "title": "22 性能剖析：把一条慢查询拆到函数一级",
+      "source": "docs/source-tracks/postgresql/L19-perf/learning-path/22-performance-profiling.md",
+      "permalink": "/2026/12/11/source-tracks/postgresql/L19-perf/learning-path/22-performance-profiling/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "EXPLAIN 的 instrument 计数、等待事件的两级分类、pg_locks 与 LWLock 的粒度差、perf/gdb/injection_point 的落点。锚定 REL_18_7。",
+      "spine": true
+    },
+    {
       "id": "L19-perf-sql_test",
       "title": "sql_test",
       "source": "docs/source-tracks/postgresql/L19-perf/sql_test.md",
       "permalink": "/2022/04/25/source-tracks/postgresql/L19-perf/sql_test/",
-      "order": 0,
+      "order": 10,
       "role": "core",
       "status": "published",
       "summary": "PostgreSQL 的测试分三套：pg_regress 对拍 sql/expected/results，isolationtester 跑多会话交错，Perl TAP 测进程行为。本文讲清三套机制的源码位置、怎么跑、怎么读 regression.diffs，以及改源码时该跑哪一套。"
@@ -17,7 +28,7 @@
       "title": "BenchmarkSQL 使用教程：从配置到运行机制分析",
       "source": "docs/source-tracks/postgresql/L19-perf/benchmarksql使用教程.md",
       "permalink": "/2026/08/19/source-tracks/postgresql/L19-perf/benchmarksql%E4%BD%BF%E7%94%A8%E6%95%99%E7%A8%8B/",
-      "order": 10,
+      "order": 20,
       "role": "core",
       "status": "published",
       "summary": "BenchmarkSQL 是一个基于 Java 的数据库基准测试工具，主要用于模拟 TPC-C 规范定义的电商订单处理业务。它通过 JDBC 驱动连接数据库，因此除了 PostgreSQL，也可以通过适配驱动测试其他关系型数据库。"
@@ -27,7 +38,7 @@
       "title": "pgbench 源码全解：一个 C 文件如何撑起 PostgreSQL 官方压测工具",
       "source": "docs/source-tracks/postgresql/L19-perf/pgbench-internals/index.md",
       "permalink": "/2026/09/03/source-tracks/postgresql/L19-perf/pgbench-internals/",
-      "order": 20,
+      "order": 30,
       "role": "core",
       "status": "published",
       "summary": "提到 PostgreSQL 的压测工具，几乎所有人第一反应都是 pgbench。但 pgbench 到底是什么？它如何跑起来？它在客户端到底干了什么？它怎么用三套不同的 libpq API 把 SQL 扔给 server？它的状态机长什么样？"
@@ -37,7 +48,7 @@
       "title": "火焰图怎么看:从一张图到优化方向的完整方法论",
       "source": "docs/source-tracks/postgresql/L19-perf/flame-graph-analysis/index.md",
       "permalink": "/2026/09/11/source-tracks/postgresql/L19-perf/flame-graph-analysis/",
-      "order": 30,
+      "order": 40,
       "role": "core",
       "status": "published",
       "summary": "火焰图(Flame Graph)是 Brendan Gregg 在 2011 年提出的一种调用栈可视化方式。它把 profiler(perf、async-profiler、bpftrace...)采样的调用栈数据,渲染成一张\\\"金字塔\\\":"

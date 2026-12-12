@@ -1544,9 +1544,9 @@ gdb -p $(head -1 $PGDATA/postmaster.pid)
 ## 15.21 同系列前后文
 
 - 上一篇：[进程架构与生命周期](../../L01-main/learning-path/02-process-architecture.md)
-  —— 后台进程家族在整条线上的位置，以及 postmaster 的启动序列。
+  —— postmaster 拉起的每一个后台进程各干什么、谁看管它们。
 - 下一篇：[存储抽象层 SMGR](../../L03-storage/learning-path/04-storage-abstraction.md)
-  —— 进程看管讲完，数据落到哪一层文件上由这一篇接着讲。
+  —— 进程看管讲完，数据落到哪一层文件上、由谁来 open 它。
 - 同阶段：[Background Writer 全解](../BgWriter.md) —— 本章 15.8 表里
   bgwriter 那一行的展开。
 - 同阶段：[WAL Writer 全解](../WalWriter.md) —— walwriter 的刷盘节奏与

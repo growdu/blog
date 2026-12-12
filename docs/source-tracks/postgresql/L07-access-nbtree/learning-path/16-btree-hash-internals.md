@@ -1270,12 +1270,12 @@ git -C /work/ai/cwork/postgres-rel18_7 log \
 ## 16.19 同系列前后文
 
 - 上一篇：[B-Tree 索引](../../L06-access-index/learning-path/07-btree-index.md)
-  —— 访问路径那一半。
+  —— B-tree 的分裂与并发、Hash 索引的实现。
+- 下一篇：[堆表与 MVCC](../../L04-access-heap/learning-path/06-heap-and-mvcc.md)
+  —— 索引内部讲完，回到底层堆表与 MVCC。
 - 延伸：[索引通用层与 AM 框架](../../L06-access-index/learning-path/20-index-am-framework.md)
   —— handler 表与扫描 API 那一半，本章不重复。
 - 延伸：[索引进阶话题](../../L06-access-index/learning-path/10-advanced-topics.md)
-- 配套：[堆与 MVCC](../../L04-access-heap/learning-path/06-heap-and-mvcc.md)
-  —— HOT 更新与 VACUUM 的另一半。
 - 配套：[锁与并发](../../L05-access-transam/learning-path/08-locks-and-concurrency.md)
   —— buffer 内容锁之外的锁层次。
 - 配套：[WAL 与恢复](../../L09-xlog/learning-path/09-wal-and-recovery.md)

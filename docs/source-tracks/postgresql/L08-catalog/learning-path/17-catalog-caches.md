@@ -1696,10 +1696,10 @@ syscache 条目在 `CacheMemoryContext` 里分配（`catcache.c:920`），
 
 ## 17.19 同系列前后文
 
-- 上一篇：[B-tree 的分裂与并发、Hash 索引](../../L07-access-nbtree/learning-path/16-btree-hash-internals.md)
-  —— 目录表自己就是 B-tree 索引，这里讲的是索引内部怎么工作。
-- 下一篇：[优化器：从 Query 到 Plan](../../L11-optimizer/learning-path/18-optimizer-cost-model.md)
-  —— 优化器读元数据走的正是本章的 relcache 与 syscache。
+- 上一篇：[事务、锁与并发](../../L05-access-transam/learning-path/08-locks-and-concurrency.md)
+  —— 行锁讲完，看元数据怎么被读进缓存、怎么失效。
+- 下一篇：[DDL 的全链路：从命令分派到落盘](../../L12-commands/learning-path/19-ddl-execution-path.md)
+  —— 元数据缓存讲完，看一条 DDL 怎么从命令分派走到磁盘。
 - 延伸：[PostgreSQL 元数据存储机制：从磁盘文件到内存缓存](../postgresql-catalog-storage/index.md)
   —— 目录表的物理布局、bootstrap、nailed 与 shared。
 - 延伸：[syscache 模块源码深度拆解](../postgresql-syscache-deep-dive/index.md)

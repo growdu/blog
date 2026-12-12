@@ -3,11 +3,22 @@
   "collection_id": "postgresql",
   "items": [
     {
+      "id": "L12-commands-learning-path-19-ddl-execution-path",
+      "title": "19 DDL 的全链路：从命令分派到落盘",
+      "source": "docs/source-tracks/postgresql/L12-commands/learning-path/19-ddl-execution-path.md",
+      "permalink": "/2026/12/11/source-tracks/postgresql/L12-commands/learning-path/19-ddl-execution-path/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "一条 CREATE TABLE 从 SQL 文本到落盘的完整路径：命令怎么分派、目录怎么改、文件怎么改、事务与 WAL 怎么把三者绑在一起。锚定 REL_18_7 源码。",
+      "spine": true
+    },
+    {
       "id": "L12-commands-postgresql-logical-replication-options",
       "title": "PostgreSQL 逻辑复制订阅参数全解：从 run_as_owner 到 disable_on_error",
       "source": "docs/source-tracks/postgresql/L12-commands/postgresql-logical-replication-options/index.md",
       "permalink": "/2026/08/21/source-tracks/postgresql/L12-commands/postgresql-logical-replication-options/",
-      "order": 0,
+      "order": 10,
       "role": "core",
       "status": "published",
       "summary": "CREATE SUBSCRIPTION 那一长串 WITH (...) 参数，每个都对应 pg_subscription 系统表里的一列，背后是 apply worker 一段真实的代码分支。"

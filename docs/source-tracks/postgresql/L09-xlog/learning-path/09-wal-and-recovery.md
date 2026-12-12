@@ -1135,3 +1135,10 @@ flowchart TD
 ```
 
 > 图示配套源码：`src/include/access/xlogrecord.h`、`src/backend/access/transam/{xlog.c,xloginsert.c,xlogrecovery.c,xlogreader.c,xlogutils.c,xlogarchive.c,xlogbackup.c,rmgr.c}`、`src/backend/postmaster/{checkpointer.c,walwriter.c}`、`src/backend/replication/walsender.c`。
+
+## 9.30 同系列前后文
+
+- 上一篇：[DDL 的全链路：从命令分派到落盘](../../L12-commands/learning-path/19-ddl-execution-path.md)
+  —— DDL 落盘讲完，看一次提交到底往 WAL 里写了什么。
+- 下一篇：[崩溃恢复深入](../../L09-xlog/learning-path/11-crash-recovery.md)
+  —— WAL 怎么写讲完，看崩了以后是怎么爬起来的。

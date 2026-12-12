@@ -668,3 +668,10 @@ graph TB
 ```
 
 > 图示配套源码（cstore_fdw）：`src/backend/foreign/foreign.c`、`fdwapi.h`、`ext/cstore_fdw/cstore_fdw.c`、`ext/cstore_fdw/cstore_compression.c`、`ext/cstore_fdw/cstore_metadata.c`。
+
+## 14.20 同系列前后文
+
+- 上一篇：[扩展机制：hook、类型系统与 CREATE EXTENSION](../../L17-extensions/learning-path/21-extension-mechanism.md)
+  —— 扩展机制讲完，看查询怎么被推到别的引擎去执行。
+- 下一篇：[注入点与调试工具](../../L16-utils/learning-path/25-injection-points-and-debugging.md)
+  —— 列存讲完，看怎么在运行时主动打断代码、观察内部状态。

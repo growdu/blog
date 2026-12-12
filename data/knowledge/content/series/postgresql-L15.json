@@ -24,6 +24,12 @@
       "order": 20,
       "title": "SQL Server 适配与需求",
       "goal": "能说清把 DDL 同步适配到 SQL Server 模式时遇到的约束与已知限制。"
+    },
+    {
+      "id": "L15.4",
+      "order": 30,
+      "title": "订阅端 apply 与 DDL 同步（源码）",
+      "goal": "能说清订阅端怎么 apply 一条变更、冲突怎么检测、DDL 怎么同步。"
     }
   ]
 }

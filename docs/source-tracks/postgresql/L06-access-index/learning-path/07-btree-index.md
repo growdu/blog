@@ -857,3 +857,10 @@ stateDiagram-v2
 ```
 
 > 图示配套源码：`src/include/access/nbtree.h`、`src/backend/access/nbtree/{nbtree.c,nbtsearch.c,nbtinsert.c,nbtpage.c,nbtsplitloc.c,nbtutils.c,nbtcompare.c,nbtdedup.c,nbtsort.c,nbtvalidate.c,nbtxlog.c,nbtpreprocesskeys.c}`。
+
+## 7.26 同系列前后文
+
+- 上一篇：[索引访问方法：AM 通用层与扫描接口](../../L06-access-index/learning-path/20-index-am-framework.md)
+  —— 通用层讲完，看 B-tree 自己怎么实现。
+- 下一篇：[B-tree 的分裂与并发、Hash 索引的实现](../../L07-access-nbtree/learning-path/16-btree-hash-internals.md)
+  —— B-tree 的分裂与并发、Hash 索引的实现。

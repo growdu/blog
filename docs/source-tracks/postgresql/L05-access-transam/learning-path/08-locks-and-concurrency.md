@@ -1034,3 +1034,10 @@ graph LR
 ```
 
 > 图示配套源码：`src/include/storage/lwlock.h`、`src/backend/storage/lmgr/{lwlock.c,lock.c,deadlock.c,proc.c,predicate.c,lmgr.c,condition_variable.c,s_lock.c}`、`src/include/storage/lock.h`、`src/backend/access/transam/{multixact.c,clog.c,subtrans.c}`、`src/include/utils/snapshot.h`、`src/backend/storage/ipc/procarray.c`。
+
+## 8.24 同系列前后文
+
+- 上一篇：[堆表与 MVCC](../../L04-access-heap/learning-path/06-heap-and-mvcc.md)
+  —— 可见性规则讲完，再看锁加在哪一层。
+- 下一篇：[系统目录：一切皆表的实现](../../L08-catalog/learning-path/17-catalog-caches.md)
+  —— 行锁讲完，看元数据怎么被读进缓存、怎么失效。

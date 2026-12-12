@@ -1739,12 +1739,10 @@ REL_18_7 里没有 `InjectionPointAllocate` 这个函数。
 
 ## 25.18 同系列前后文
 
-- 上一篇：[内存与对象管理](../../L16-utils/learning-path/24-memory-contexts.md)
-  —— 内存上下文树、`palloc`/`pfree`、错误恢复。本章的内存转储工具
-  作用的对象就是那里那棵树。
-- 后一篇：[性能剖析](../../L19-perf/learning-path/22-performance-profiling.md)
-  —— 本章讲「定点打断看状态」，那一章讲「采样看耗时」，两章合起来
-  才是完整的观测手段谱系。
+- 上一篇：[列存与 cstore_fdw](../../L18-foreign/learning-path/14-column-store.md)
+  —— 列存讲完，看怎么在运行时主动打断代码、观察内部状态。
+- 下一篇：[性能剖析：把一条慢查询拆到函数一级](../../L19-perf/learning-path/22-performance-profiling.md)
+  —— 定点打断看状态讲完，看采样看耗时的那一半。
 - 延伸：[Injection Point 完整指南](../postgresql-injection-points/index.md)
   —— API 的整体用法与共享内存细节。
 - 延伸：[Injection Point 与测试框架集成](../postgresql-injection-points-test-framework/index.md)

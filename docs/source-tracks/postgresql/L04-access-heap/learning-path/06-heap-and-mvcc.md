@@ -1019,11 +1019,13 @@ flowchart TB
 | 表越涨越大 | `pg_stat_user_tables.n_dead_tup` + `pg_stat_progress_vacuum` | dead tuple 堆积说明回收跟不上，要么 VACUUM 没跑，要么被长事务挡住 |
 | 回收不掉 | `pg_stat_activity` 里的长事务 | 事务不结束，`OldestXmin` 就压着，VACUUM 永远只能干等 |
 
-## 系列导航
+## 6.24 同系列前后文
 
-- 上一篇：[05 缓冲管理器](../../L03-storage/learning-path/05-buffer-manager.md)——脏页是怎么被写出去的
-- 本篇：06 堆表与 MVCC
-- 下一篇：[07 B-Tree 索引](../../L06-access-index/learning-path/07-btree-index.md)——PG 的默认索引
-- 相关：[08 锁与并发](../../L05-access-transam/learning-path/08-locks-and-concurrency.md)（xmax 之外的锁模型）、
-  [13 逻辑复制](../../L14-replication-logical/learning-path/13-logical-replication.md)（tuple 变更怎么流到别的库）、
-  [09 WAL 与恢复](../../L09-xlog/learning-path/09-wal-and-recovery.md)（这些页变更怎么进 WAL）
+- 上一篇：[B-tree 的分裂与并发、Hash 索引的实现](../../L07-access-nbtree/learning-path/16-btree-hash-internals.md)
+  —— 索引内部讲完，回到底层堆表与 MVCC。
+- 下一篇：[事务、锁与并发](../../L05-access-transam/learning-path/08-locks-and-concurrency.md)
+  —— 可见性规则讲完，再看锁加在哪一层。
+- 相关：[13 逻辑复制](../../L14-replication-logical/learning-path/13-logical-replication.md)
+  —— tuple 变更怎么流到别的库。
+- 相关：[09 WAL 与恢复](../../L09-xlog/learning-path/09-wal-and-recovery.md)
+  —— 这些页变更怎么进 WAL。

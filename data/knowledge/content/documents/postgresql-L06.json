@@ -25,11 +25,22 @@
       "spine": true
     },
     {
+      "id": "L06-access-index-learning-path-20-index-am-framework",
+      "title": "20 索引访问方法：AM 通用层与扫描接口",
+      "source": "docs/source-tracks/postgresql/L06-access-index/learning-path/20-index-am-framework.md",
+      "permalink": "/2026/12/11/source-tracks/postgresql/L06-access-index/learning-path/20-index-am-framework/",
+      "order": 20,
+      "role": "core",
+      "status": "published",
+      "summary": "索引方法（AM）的通用层：IndexAmRoutine 这张 handler 表怎么把 nbtree、hash、gin、gist、brin、bloom 接进优化器与执行器——扫描生命周期、可见性判定归属、索引构建的两趟流程。锚定 REL_18_7 源码。",
+      "spine": true
+    },
+    {
       "id": "L06-access-index-postgresql-core-features",
       "title": "PostgreSQL 核心特性全景：12 大功能的设计动因、实现原理与版本演化",
       "source": "docs/source-tracks/postgresql/L06-access-index/postgresql-core-features/index.md",
       "permalink": "/2026/09/29/source-tracks/postgresql/L06-access-index/postgresql-core-features/",
-      "order": 20,
+      "order": 30,
       "role": "core",
       "status": "published",
       "summary": "很多人会问：PostgreSQL 现在到底有什么功能？"

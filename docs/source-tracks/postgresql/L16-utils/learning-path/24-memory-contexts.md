@@ -1443,12 +1443,12 @@ README 里还提醒：想要「一树空上下文」得
 
 ## 24.17 同系列前后文
 
-- 上一篇：[性能剖析：把一条慢查询拆到函数一级](../../L19-perf/learning-path/22-performance-profiling.md)
-  —— 观测手段；本章讲的内存上下文是那些观测数字背后的资源管理者。
+- 上一篇：[缓冲区管理](../../L03-storage/learning-path/05-buffer-manager.md)
+  —— 页在内存里怎么管，接着讲进程私有内存归谁管 —— 执行器每一次 palloc 都落在那上面。
+- 下一篇：[查询执行全景](../../L10-executor/learning-path/03-query-pipeline.md)
+  —— 内存归谁管讲完，才好接着讲一条 SQL 从 parse 到 execute 的每一步。
 - 延伸：[系统目录：两套缓存与失效广播](../../L08-catalog/learning-path/17-catalog-caches.md)
   —— relcache 与 syscache 的语义面，本章讲它们的内存归属面。
-- 延伸：[查询执行全景](../../L10-executor/learning-path/03-query-pipeline.md)
-  —— 执行器的四阶段；本章讲的 `ExecutorState` / `ExprContext` 就挂在里面。
 - 延伸：[优化器：从 Query 到 Plan](../../L11-optimizer/learning-path/18-optimizer-cost-model.md)
   —— 计划树在临时上下文里建好，再拷进预备语句的私有上下文。
 - 延伸：[事务、锁与并发](../../L05-access-transam/learning-path/08-locks-and-concurrency.md)
@@ -1457,8 +1457,6 @@ README 里还提醒：想要「一树空上下文」得
   —— 每个 backend 是一份独立的私有内存，共享内存是另一份账。
 - 延伸：[注入点](../../L16-utils/postgresql-injection-points/index.md)
   —— 同一阶段的另一篇：怎么在指定代码位置停下来。
-- 下一篇：[注入点与调试工具](./25-injection-points-and-debugging.md)
-  —— L16.2：在源码的指定位置主动停下来，观察上下文与状态。
 
 ## 24.18 参考资料
 

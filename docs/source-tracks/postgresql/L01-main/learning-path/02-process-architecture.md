@@ -350,3 +350,10 @@ graph TB
 ```
 
 > 图示配套源码：`src/backend/postmaster/{postmaster,bgwriter,checkpointer,walwriter,startup,autovacuum,walsummarizer}.c`，`src/backend/storage/ipc/{latch,procsignal}.c`，`src/backend/storage/lmgr/lwlock.c`。
+
+## 2.11 同系列前后文
+
+- 上一篇：[编译调试与代码布局](../../L01-main/learning-path/01-build-and-codebase.md)
+  —— 编译出来的树长什么样、调子怎么下，接着看一个连接进来对应哪个进程。
+- 下一篇：[后台进程家族：postmaster 拉起的每一个进程](../../L02-postmaster/learning-path/15-background-processes.md)
+  —— postmaster 拉起的每一个后台进程各干什么、谁看管它们。

@@ -609,3 +609,10 @@ graph LR
 ```
 
 > 图示配套源码：`src/backend/storage/smgr/{smgr.c,md.c,bulk_write.c}`、`src/include/storage/smgr.h`、`src/backend/storage/file/fd.c`、`src/backend/storage/page/{bufpage.c,checksum.c}`、`src/backend/storage/freespace/freespace.c`、`src/backend/access/heap/visibilitymap.c`。
+
+## 4.19 同系列前后文
+
+- 上一篇：[后台进程家族：postmaster 拉起的每一个进程](../../L02-postmaster/learning-path/15-background-processes.md)
+  —— 进程看管讲完，数据落到哪一层文件上、由谁来 open 它。
+- 下一篇：[缓冲区管理](../../L03-storage/learning-path/05-buffer-manager.md)
+  —— 文件里的页怎么被读进内存、脏页又怎么被写回去。

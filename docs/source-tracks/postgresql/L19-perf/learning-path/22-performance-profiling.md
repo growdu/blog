@@ -1606,8 +1606,8 @@ PG 17 换了事件名的生成方式（拼写也变了）。
 
 ## 22.15 同系列前后文
 
-- 上一篇：[扩展机制：hook、类型系统与 CREATE EXTENSION](../../L17-extensions/learning-path/21-extension-mechanism.md)
-  —— 观测手段之外的另一条主线：怎么往内核里塞自己的代码。
+- 上一篇：[注入点与调试工具](../../L16-utils/learning-path/25-injection-points-and-debugging.md)
+  —— 定点打断看状态讲完，看采样看耗时的那一半。
 - 延伸：[查询执行全景](../../L10-executor/learning-path/03-query-pipeline.md)
   —— 执行器的四阶段骨架，本章的 instrument 采集就发生在其中。
 - 延伸：[优化器：从 Query 到 Plan](../../L11-optimizer/learning-path/18-optimizer-cost-model.md)
@@ -1616,9 +1616,6 @@ PG 17 换了事件名的生成方式（拼写也变了）。
   —— 重量级锁的语义，本章只讲怎么观测它。
 - 延伸：[注入点](../../L16-utils/postgresql-injection-points/index.md)
   —— injection_point 的完整用法与测试框架。
-- 延伸：[注入点与调试工具](../../L16-utils/learning-path/25-injection-points-and-debugging.md)
-  —— 共享内存协议、`debug_print_*` 的完整清单，以及「先打断看状态、
-  再采样看耗时」这条分工；本章是它的运行时观测那一半。
 - 延伸：[火焰图怎么看](../flame-graph-analysis/index.md)
   —— 系统层观测的方法论细节。
 

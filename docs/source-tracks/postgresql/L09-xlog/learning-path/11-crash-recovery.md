@@ -581,3 +581,10 @@ sequenceDiagram
 ```
 
 > 图示配套源码：`src/backend/postmaster/{startup.c,postmaster.c}`、`src/backend/access/transam/{xlogrecovery.c,xlog.c,xlogarchive.c,timeline.c}`、`src/include/catalog/pg_control.h`。
+
+## 11.18 同系列前后文
+
+- 上一篇：[WAL 与恢复](../../L09-xlog/learning-path/09-wal-and-recovery.md)
+  —— WAL 怎么写讲完，看崩了以后是怎么爬起来的。
+- 下一篇：[物理复制深入](../../L13-replication-physical/learning-path/12-physical-replication.md)
+  —— 恢复讲完，看备库是怎么追上主库的。

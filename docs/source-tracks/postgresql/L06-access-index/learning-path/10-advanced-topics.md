@@ -493,3 +493,10 @@ flowchart LR
 ```
 
 > 图示配套源码：`src/backend/access/{hash,gist,gin,spgist,brin}/`、`src/backend/executor/{execParallel.c,nodeGather.c,tqueue.c}`、`src/backend/partitioning/partprune.c`、`src/backend/replication/{logic/reorderbuffer.c,logic/decode.c,pgoutput/pgoutput.c,worker/worker.c}`。
+
+## 10.20 同系列前后文
+
+- 上一篇：[订阅端 apply 与 DDL 同步](../../L15-replication-apply/learning-path/23-subscription-apply-and-ddl-sync.md)
+  —— 订阅端讲完，看新特性与扩展怎么进内核。
+- 下一篇：[扩展机制：hook、类型系统与 CREATE EXTENSION](../../L17-extensions/learning-path/21-extension-mechanism.md)
+  —— 进阶特性讲完，看扩展机制怎么把它们挂进 PG 的执行路径。

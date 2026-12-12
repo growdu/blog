@@ -573,3 +573,10 @@ sequenceDiagram
 ```
 
 > 图示配套源码：`src/backend/replication/{walsender.c,walreceiver.c,slot.c,basebackup.c,wal_redo.h}`、`src/backend/postmaster/postmaster.c`、`src/include/replication/{walreceiver.h,slot.h}`、`src/bin/pg_basebackup/`。
+
+## 12.16 同系列前后文
+
+- 上一篇：[崩溃恢复深入](../../L09-xlog/learning-path/11-crash-recovery.md)
+  —— 恢复讲完，看备库是怎么追上主库的。
+- 下一篇：[逻辑复制深入](../../L14-replication-logical/learning-path/13-logical-replication.md)
+  —— 流复制讲完，看 WAL 怎么变成一条可订阅的变更流。

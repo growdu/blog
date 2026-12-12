@@ -2322,19 +2322,16 @@ tablesync 同步的是**表数据**。前者在 `slotsync.c`，后者在 `tables
 
 ## 23.20 同系列前后文
 
-- 上一篇：[性能剖析：怎么定位一条慢 SQL](../../L19-perf/learning-path/22-performance-profiling.md)
-  —— apply worker 慢的时候，工具链怎么用。
-- 上一篇（逻辑复制）：[逻辑复制深入](../../L14-replication-logical/learning-path/13-logical-replication.md)
-  —— 发布端的解码、协议、`pgoutput`，以及 apply worker 的整体流程。
+- 上一篇：[逻辑复制深入](../../L14-replication-logical/learning-path/13-logical-replication.md)
+  —— 发布端讲完，看订阅端怎么 apply 一条变更、冲突怎么检测。
+- 下一篇：[进阶特性](../../L06-access-index/learning-path/10-advanced-topics.md)
+  —— 订阅端讲完，看新特性与扩展怎么进内核。
 - 延伸：[物理复制与流复制](../../L13-replication-physical/learning-path/12-physical-replication.md)
   —— slot、LSN、walsender 这些概念在物理复制里是什么样子。
 - 延伸：[系统目录：两套缓存与失效广播](../../L08-catalog/learning-path/17-catalog-caches.md)
   —— apply worker 依赖的 `pg_subscription`、`pg_subscription_rel` 与 syscache 回调。
 - 延伸：[WAL 与崩溃恢复](../../L09-xlog/learning-path/11-crash-recovery.md)
   —— origin 写进 WAL 记录、提交时间戳在恢复时怎么处理。
-- 延伸：[进阶特性](../../L06-access-index/learning-path/10-advanced-topics.md)
-  —— 23.13 节说的「自己实现 DDL 复制」，最终落点是往内核里加代码；
-  这篇讲新特性怎么进内核。
 
 ## 23.21 参考资料
 

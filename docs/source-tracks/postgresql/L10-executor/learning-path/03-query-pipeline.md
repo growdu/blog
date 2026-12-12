@@ -477,3 +477,10 @@ graph TB
 ```
 
 > 图示配套源码：`src/backend/tcop/postgres.c`、`src/backend/parser/{gram.y,analyze.c}`、`src/backend/rewrite/rewriteHandler.c`、`src/backend/optimizer/plan/planner.c`、`src/backend/executor/{execMain.c,execProcnode.c}`。
+
+## 3.12 同系列前后文
+
+- 上一篇：[内存上下文：进程私有内存怎么被管理](../../L16-utils/learning-path/24-memory-contexts.md)
+  —— 内存归谁管讲完，才好接着讲一条 SQL 从 parse 到 execute 的每一步。
+- 下一篇：[优化器：从 Query 到 Plan](../../L11-optimizer/learning-path/18-optimizer-cost-model.md)
+  —— 查询树怎么变成执行计划、代价又是怎么估出来的。

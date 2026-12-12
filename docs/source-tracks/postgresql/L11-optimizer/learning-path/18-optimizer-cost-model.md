@@ -882,11 +882,9 @@ SELECT count(*) FROM orders WHERE user_id = 42;
 ## 18.17 同系列前后文
 
 - 上一篇：[查询执行全景](../../L10-executor/learning-path/03-query-pipeline.md)
-  —— 优化器在整条查询链路里的位置（parse → analyze → rewrite → plan → execute）。
-- 下一篇：[系统目录：两套缓存与失效广播](../../L08-catalog/learning-path/17-catalog-caches.md)
-  —— 优化器读元数据走的是 relcache 与 syscache。
-- 延伸：[索引通用层与 AM 框架](../../L06-access-index/learning-path/20-index-am-framework.md)
-  —— 索引路径生成的底座。
+  —— 查询树怎么变成执行计划、代价又是怎么估出来的。
+- 下一篇：[索引访问方法：AM 通用层与扫描接口](../../L06-access-index/learning-path/20-index-am-framework.md)
+  —— 计划里的索引路径怎么被生成 —— 索引通用层与扫描接口。
 - 延伸：[B-tree 的分裂与并发、Hash 索引](../../L07-access-nbtree/learning-path/16-btree-hash-internals.md)
   —— 被优化器挑中的索引，内部怎么工作。
 

@@ -981,3 +981,10 @@ sequenceDiagram
 ```
 
 > 图示配套源码：`src/backend/storage/buffer/{bufmgr.c,buf_table.c,buf_init.c,freelist.c,localbuf.c}`、`src/backend/storage/buffer/buf_internals.h`、`src/backend/storage/aio/{aio.c,method_worker.c,method_libaio.c}`。
+
+## 5.23 同系列前后文
+
+- 上一篇：[存储抽象层 SMGR](../../L03-storage/learning-path/04-storage-abstraction.md)
+  —— 文件里的页怎么被读进内存、脏页又怎么被写回去。
+- 下一篇：[内存上下文：进程私有内存怎么被管理](../../L16-utils/learning-path/24-memory-contexts.md)
+  —— 页在内存里怎么管，接着讲进程私有内存归谁管 —— 执行器每一次 palloc 都落在那上面。

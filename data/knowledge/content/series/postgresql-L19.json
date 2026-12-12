@@ -2,8 +2,8 @@
   "id": "L19",
   "collection_id": "postgresql",
   "title": "性能剖析与基准",
-  "summary": "会用 flame graph 与 pgbench 定位一个真实的性能瓶颈。",
-  "learning_goal": "会用 flame graph 与 pgbench 定位一个真实的性能瓶颈。",
+  "summary": "会定位一个真实的性能瓶颈：EXPLAIN、等待事件、锁观测与 perf 各管一段。",
+  "learning_goal": "会定位一个真实的性能瓶颈：EXPLAIN、等待事件、锁观测与 perf 各管一段。",
   "order": 180,
   "status": "active"
 }

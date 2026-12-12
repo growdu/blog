@@ -3,11 +3,22 @@
   "collection_id": "postgresql",
   "items": [
     {
+      "id": "L11-optimizer-learning-path-18-optimizer-cost-model",
+      "title": "18 优化器：从 Query 到 Plan——代价模型、路径选择与连接算法",
+      "source": "docs/source-tracks/postgresql/L11-optimizer/learning-path/18-optimizer-cost-model.md",
+      "permalink": "/2026/12/11/source-tracks/postgresql/L11-optimizer/learning-path/18-optimizer-cost-model/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "优化器怎么把 Query 变成 Plan：RelOptInfo 与 Path 两套结构、候选路径从哪来、代价模型怎么算、add_path 凭什么淘汰路径，以及代价模型在哪里会失手。锚定 REL_18_7 源码。",
+      "spine": true
+    },
+    {
       "id": "L11-optimizer-postgresql-user-capabilities",
       "title": "当我们在说\"数据库\"的时候，我们到底在说什么 —— 从用户的视角拆解 PostgreSQL 的能力与接口",
       "source": "docs/source-tracks/postgresql/L11-optimizer/postgresql-user-capabilities/index.md",
       "permalink": "/2026/09/01/source-tracks/postgresql/L11-optimizer/postgresql-user-capabilities/",
-      "order": 0,
+      "order": 10,
       "role": "core",
       "status": "published",
       "summary": "打开 psql，输入 \\\\?，屏幕会列出几十个反斜杠命令；输入 \\\\d 能看表，输入 SELECT version(); 能拿到版本号。这些动作背后是一台正在等你下命令的\\\"机器\\\"——但它到底是什么？"
@@ -17,7 +28,7 @@
       "title": "如何成为资深的 PostgreSQL 内核开发者：从 0 到 Committer 的 18 个月路线 + 36 个内核主题地图 + 12 大子系统架构",
       "source": "docs/source-tracks/postgresql/L11-optimizer/postgresql-senior-kernel-developer/index.md",
       "permalink": "/2026/10/14/source-tracks/postgresql/L11-optimizer/postgresql-senior-kernel-developer/",
-      "order": 10,
+      "order": 20,
       "role": "core",
       "status": "published",
       "summary": "先定义 \\\"资深\\\"——不要被 \\\"老员工 / 工龄 10 年\\\" 等同。"

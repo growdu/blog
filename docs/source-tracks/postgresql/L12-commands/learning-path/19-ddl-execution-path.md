@@ -2291,12 +2291,12 @@ PG 11 之后未必重写。默认值是常量且列不是生成列时，走缺�
 
 ## 19.23 同系列前后文
 
+- 上一篇：[系统目录：一切皆表的实现](../../L08-catalog/learning-path/17-catalog-caches.md)
+  —— 元数据缓存讲完，看一条 DDL 怎么从命令分派走到磁盘。
+- 下一篇：[WAL 与恢复](../../L09-xlog/learning-path/09-wal-and-recovery.md)
+  —— DDL 落盘讲完，看一次提交到底往 WAL 里写了什么。
 - 延伸：[查询执行全景](../../L10-executor/learning-path/03-query-pipeline.md)
   —— DDL 是查询链路的一个分支，这里讲的是主干。
-- 延伸：[系统目录：两套缓存与失效广播](../../L08-catalog/learning-path/17-catalog-caches.md)
-  —— DDL 改完目录之后，别的进程怎么知道。
-- 延伸：[WAL 与恢复](../../L09-xlog/learning-path/09-wal-and-recovery.md)
-  —— DDL 的 WAL 记录怎么写、怎么重放。
 - 延伸：[锁与并发](../../L05-access-transam/learning-path/08-locks-and-concurrency.md)
   —— `AccessExclusiveLock` 的语义与排队规则。
 - 延伸：[堆与 MVCC](../../L04-access-heap/learning-path/06-heap-and-mvcc.md)

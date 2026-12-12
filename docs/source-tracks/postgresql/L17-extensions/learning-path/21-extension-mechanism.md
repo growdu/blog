@@ -1725,16 +1725,14 @@ schema、装前置扩展、写 `pg_extension` 元组、布置 `search_path`、�
 
 ## 21.14 同系列前后文
 
-- 上一篇：[系统目录：两套缓存与失效广播](../../L08-catalog/learning-path/17-catalog-caches.md)
-  —— 扩展创建的那些目录行，是怎么被读进内存缓存的。
-- 上一篇：[优化器：从 Query 到 Plan](../../L11-optimizer/learning-path/18-optimizer-cost-model.md)
-  —— `planner_hook` 挂载点所在的那条链路。
+- 上一篇：[进阶特性](../../L06-access-index/learning-path/10-advanced-topics.md)
+  —— 进阶特性讲完，看扩展机制怎么把它们挂进 PG 的执行路径。
+- 下一篇：[列存与 cstore_fdw](../../L18-foreign/learning-path/14-column-store.md)
+  —— 扩展机制讲完，看查询怎么被推到别的引擎去执行。
 - 延伸：[索引通用层与 AM 框架](../../L06-access-index/learning-path/20-index-am-framework.md)
   —— `IndexAmRoutine` 的底座，操作符类就是往它上面挂的。
 - 延伸：[查询执行全景](../../L10-executor/learning-path/03-query-pipeline.md)
   —— `ExecutorStart_hook` 这组执行期 hook 的所在阶段。
-- 延伸：[列存与 FDW](../../L18-foreign/learning-path/14-column-store.md)
-  —— `FdwRoutine` 的实际用法。
 - 深潜：[pg_stat_statements 源码深潜](../pg-stat-statements-deep-dive/index.md)
   —— 本章 hook 链式模式的那个真实案例。
 

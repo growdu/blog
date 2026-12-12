@@ -287,3 +287,8 @@ sequenceDiagram
 ```
 
 > 图示配套源码：`~/cwork/postgresql/src/backend/postmaster/postmaster.c`、`src/backend/tcop/postgres.c`、`src/backend/executor/{execMain.c,execScan.c}`、`src/backend/access/heap/heapam.c`、`src/backend/storage/buffer/bufmgr.c`。
+
+## 1.10 同系列前后文
+
+- 下一篇：[进程架构与生命周期](../../L01-main/learning-path/02-process-architecture.md)
+  —— 编译出来的树长什么样、调子怎么下，接着看一个连接进来对应哪个进程。
