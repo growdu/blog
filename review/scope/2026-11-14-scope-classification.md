@@ -85,13 +85,13 @@ DEP-00 219 篇不变
 
 | 桶 | 含义 | 篇数 | 技术深度五要素 |
 | --- | --- | --- | --- |
-| 1 非内容 | 根本不面向读者：站点目录页、代码仓库说明、内部工作文档、外链指北、只有标题的未成稿 | 190 | 不审 |
+| 1 非内容 | 根本不面向读者：站点目录页、代码仓库说明、内部工作文档、外链指北、只有标题的未成稿 | 180 | 不审 |
 | 2 速查/清单/操作类 | 面向读者，但形态是命令表、步骤、清单，没有成篇解释 | 41 | 不适用 |
-| 3 非技术内容 | 面向读者，但写的是生活、备考、内部规范 | 38 | 不适用 |
+| 3 非技术内容 | 面向读者，但写的是生活、备考、内部规范 | 30 | 不适用 |
 | 4 转载内容 | 标了来源、署名他人的转载稿 | 17 | 不按原创稿审改 |
-| 5 技术文章 | 面向读者的技术解释 | 634 | **审** |
+| 5 技术文章 | 面向读者的技术解释 | 622 | **审** |
 
-**审校工作面 = 634 篇**（桶 5）。桶 2、3 面向读者但不是技术文章，
+**审校工作面 = 622 篇**（桶 5）。桶 2、3 面向读者但不是技术文章，
 可选做表达与结构审，不套五要素；桶 1 不审；桶 4 是转载稿，
 怎么处理（保留标注 / 删除 / 重写）是站长的决定。
 
@@ -126,47 +126,44 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 | 赛道 | 总数 | 非内容 | 速查操作 | 非技术 | 转载 | 技术文章 | warn | DEP-00 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 内容库首页 | 1 | 1 | 0 | 0 | 0 | 0 | 1 | 1 |
-| ai-tools | 36 | 5 | 0 | 6 | 17 | 8 | 57 | 10 |
-| blogging | 25 | 9 | 0 | 7 | 0 | 9 | 17 | 5 |
+| ai-tools | 30 | 4 | 0 | 6 | 17 | 3 | 56 | 9 |
+| blogging | 10 | 3 | 0 | 0 | 0 | 7 | 7 | 2 |
 | ceph | 23 | 6 | 0 | 0 | 0 | 17 | 19 | 4 |
 | dataplane | 49 | 7 | 9 | 0 | 0 | 33 | 32 | 20 |
 | distributed | 69 | 12 | 1 | 0 | 0 | 56 | 56 | 31 |
 | dpdk | 24 | 8 | 0 | 0 | 0 | 16 | 16 | 4 |
 | engineering | 115 | 23 | 24 | 0 | 0 | 68 | 93 | 61 |
 | gpu-systems | 22 | 7 | 0 | 0 | 0 | 15 | 16 | 7 |
-| life | 31 | 6 | 0 | 25 | 0 | 0 | 42 | 5 |
+| life | 30 | 6 | 0 | 24 | 0 | 0 | 40 | 5 |
 | linux | 71 | 14 | 7 | 0 | 0 | 50 | 46 | 32 |
 | linux-kernel | 50 | 14 | 0 | 0 | 0 | 36 | 12 | 11 |
 | llm-dev | 41 | 10 | 0 | 0 | 0 | 31 | 28 | 7 |
 | nginx | 25 | 9 | 0 | 0 | 0 | 16 | 4 | 3 |
 | pgvector | 22 | 8 | 0 | 0 | 0 | 14 | 3 | 0 |
-| platform-meta | 21 | 7 | 0 | 0 | 0 | 14 | 8 | 5 |
+| platform-meta | 13 | 4 | 0 | 0 | 0 | 9 | 5 | 2 |
 | postgresql | 232 | 21 | 0 | 0 | 0 | 211 | 201 | 15 |
 | redis | 25 | 9 | 0 | 0 | 0 | 16 | 20 | 0 |
 | spdk | 19 | 7 | 0 | 0 | 0 | 12 | 14 | 4 |
 | vllm | 19 | 7 | 0 | 0 | 0 | 12 | 18 | 5 |
-| **合计** | **920** | **190** | **41** | **38** | **17** | **634** | **703** | **230** |
+| **合计** | **890** | **180** | **41** | **30** | **17** | **622** | **687** | **223** |
 
 ## 排除清单
 
 下面四桶逐篇列出。契约测试守着两件事：清单里的路径不许悬空；审校记录的原文不许落在清单里。
 
-### 桶 1 非内容（190 篇）
+### 桶 1 非内容（180 篇）
 
 
-#### 站点目录页（150 篇）
+#### 站点目录页（144 篇）
 
 
 - `docs/source-tracks/_index.md`
 - `docs/source-tracks/ai-tools/L1-concepts/_index.md`
 - `docs/source-tracks/ai-tools/L2-toolbox/_index.md`
 - `docs/source-tracks/ai-tools/L3-leverage/_index.md`
-- `docs/source-tracks/ai-tools/L4-video-platform/_index.md`
 - `docs/source-tracks/ai-tools/_index.md`
 - `docs/source-tracks/blogging/L1-setup/_index.md`
 - `docs/source-tracks/blogging/L2-content/_index.md`
-- `docs/source-tracks/blogging/L3-distribution/_index.md`
-- `docs/source-tracks/blogging/L4-video-pipeline/_index.md`
 - `docs/source-tracks/blogging/_index.md`
 - `docs/source-tracks/ceph/L1-getting-started/_index.md`
 - `docs/source-tracks/ceph/L2-architecture/_index.md`
@@ -238,12 +235,9 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 - `docs/source-tracks/pgvector/L6-why-postgres-falls-short/_index.md`
 - `docs/source-tracks/pgvector/L7-deployment-and-tuning/_index.md`
 - `docs/source-tracks/pgvector/_index.md`
-- `docs/source-tracks/platform-meta/L1-platform-overview/_index.md`
 - `docs/source-tracks/platform-meta/L2-content-model/_index.md`
 - `docs/source-tracks/platform-meta/L3-build-pipeline/_index.md`
 - `docs/source-tracks/platform-meta/L4-info-architecture/_index.md`
-- `docs/source-tracks/platform-meta/L5-multiplatform/_index.md`
-- `docs/source-tracks/platform-meta/L6-video-line/_index.md`
 - `docs/source-tracks/platform-meta/_index.md`
 - `docs/source-tracks/postgresql/L01-main/_index.md`
 - `docs/source-tracks/postgresql/L08-catalog/_index.md`
@@ -347,17 +341,13 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 - `docs/source-tracks/engineering/L2-tooling/shell-work/readme.md`
 - `docs/source-tracks/engineering/L2-tooling/shell-work/vim/readme.md`
 
-#### 内部工作文档与记录（8 篇）
+#### 内部工作文档与记录（4 篇）
 
 
 - `docs/source-tracks/engineering/L1-basics/normal.md`
 - `docs/source-tracks/dataplane/L4-testing/fastup测试优化完成情况.md`
-- `docs/source-tracks/blogging/L4-video-pipeline/aiv/人格规范.md`
-- `docs/source-tracks/blogging/L4-video-pipeline/aiv/形象与音色规范.md`
-- `docs/source-tracks/blogging/L4-video-pipeline/aiv/背景音乐规范.md`
 - `docs/source-tracks/life/L3-economy/zhuangxiu.md`
 - `docs/source-tracks/engineering/L2-tooling/opc.md`
-- `docs/source-tracks/blogging/L4-video-pipeline/video.md`
 
 #### 只有外链的指北页（2 篇）
 
@@ -409,7 +399,7 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 - `docs/source-tracks/engineering/L4-web/react app教程.md`
 - `docs/source-tracks/engineering/L4-web/vue开发环境搭建.md`
 
-### 桶 3 非技术内容（38 篇）
+### 桶 3 非技术内容（30 篇）
 
 - `docs/source-tracks/ai-tools/L2-toolbox/01-ai常用工具和开发框架.md`
 - `docs/source-tracks/ai-tools/L3-leverage/19_AI是你的杠杆普通人也能用的AI实战教程.md`
@@ -417,13 +407,6 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 - `docs/source-tracks/ai-tools/L2-toolbox/claude安装教程/index.md`
 - `docs/source-tracks/ai-tools/L1-concepts/chatgpt使用.md`
 - `docs/source-tracks/ai-tools/L1-concepts/newbing使用教程/index.md`
-- `docs/source-tracks/blogging/L4-video-pipeline/aiv/brand/README.md`
-- `docs/source-tracks/blogging/L4-video-pipeline/aiv/brand/scripts/README.md`
-- `docs/source-tracks/blogging/L4-video-pipeline/aiv/character/README.md`
-- `docs/source-tracks/blogging/L4-video-pipeline/aiv/index.md`
-- `docs/source-tracks/blogging/L4-video-pipeline/aiv/music/README.md`
-- `docs/source-tracks/blogging/L4-video-pipeline/aiv/voice/README.md`
-- `docs/source-tracks/blogging/L3-distribution/blog-to-wechat/index.md`
 - `docs/source-tracks/life/L2-exam-prep/电子科技大学-计算机-自考-复习计划/index.md`
 - `docs/source-tracks/life/L2-exam-prep/腾冲事业编-公务员备考计划/index.md`
 - `docs/source-tracks/life/L1-learning-method/寻康杯备战方案.md`
@@ -446,7 +429,6 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 - `docs/source-tracks/life/L3-economy/area.md`
 - `docs/source-tracks/life/L3-economy/economic-downturn-deep-dive/index.md`
 - `docs/source-tracks/life/L3-economy/economic-downturn-strategy/index.md`
-- `docs/source-tracks/life/L3-economy/media-account/index.md`
 - `docs/source-tracks/life/L3-economy/self-host/index.md`
 - `docs/source-tracks/life/L3-economy/A股股票筛选规则.md`
 

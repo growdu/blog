@@ -55,9 +55,8 @@ menu:
   # 2026-11-19：「分类」「标签」两项退休了 —— 分类页、标签页（/categories/、
   # /tags/，以及它们底下的每个分类/标签子页）整套删掉了，菜单里留着
   # 就是死链（而且那两个总览页本来就是 403）。
-  # 「播客」那一项也退休了 —— 指向的系列页（/videos/）整个删掉了。
-  # 期号线本身还在：每篇文章顶部的期号区块（上一期 / 下一期）和
-  # RSS 订阅（/feed.xml）都没动。
+  # 2026-12-12：「播客」与整条多平台线一起下线了 —— 期号区块（上一期 /
+  # 下一期）与播客 RSS（/feed.xml）随之退役；博客文章的订阅走 atom.xml。
   关于:
     url: /about/
     icon: fa-solid fa-user
@@ -185,16 +184,10 @@ subscribe:
   rss: true
   # 知乎主页 (or any platform)
   zhihu: 'https://www.zhihu.com/people/duan-ying-tian-82'
-  # 公众号 — 公众号二维码图片路径（默认使用 /medias/reward/gzh.jpg）
-  wechat: '/medias/reward/gzh.jpg'
   # GitHub 主页
   github: 'https://github.com/growdu'
   # 联系邮箱
   email: 'growdu@gmail.com'
-  # B 站主页 (optional)
-  bilibili: ''
-  # 自定义备注 (e.g. "想第一时间收到更新，可以订阅公众号：XX")
-  note: '微信公众号搜索 "growdu" 即可订阅'
 
 # ─── Personal profile (overrides theme defaults) ───────────────
 # Source: ~/Documents/jianli/段应寿的求职简历.pdf + 新增经历（海量数据 / 电科金仓）

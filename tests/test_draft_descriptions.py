@@ -39,18 +39,6 @@ def _load():
     return module
 
 
-def _contract():
-    """契约层（``publish/publishkit``）——摘要的长度上限归它管。"""
-    import sys
-
-    publish_dir = str(REPO / "publish")
-    if publish_dir not in sys.path:
-        sys.path.insert(0, publish_dir)
-    import publishkit
-
-    return publishkit
-
-
 TABLE = (
     "| 编写人 | 编写内容 | 编写时间 |\n"
     "| --- | --- | --- |\n"
@@ -232,8 +220,8 @@ def test_it_strips_the_markdown_links():
     assert "https://example.com" not in got
 
 
-def test_it_cuts_to_the_contract_limit():
-    """契约上限 150 字（publish/spec/00-架构设计.md §4.1）。"""
+def test_it_cuts_to_the_length_limit():
+    """长度上限 150 字（``tools/sync-hexo.py`` 的 ``DESCRIPTION_LIMIT``）。"""
     mod = _load()
 
     body = "长" * 400 + "\n"
@@ -244,14 +232,13 @@ def test_it_cuts_to_the_contract_limit():
     assert len(got) <= 150
 
 
-def test_it_cuts_by_the_length_the_contract_counts():
-    """引号在 front matter 里要转义——契约层按**转义后**的长度算。
+def test_it_cuts_by_the_length_the_front_matter_counts():
+    """引号在 front matter 里要转义——长度按**转义后**的形态算。
 
-    契约层（``publish/publishkit/contract.py`` 的 ``_unquote``）剥外层引号
-    但**不反转义**：``\\"`` 在那里算 2 个字符。所以一段正好 150 字的正文，
-    带 2 个英文双引号，进 front matter 就是 154 字——超上限，CI 报错。
-
-    起草的时候就得按契约的口径算长度，不然写回去就是违约。
+    YAML 转义后 ``\\"`` 是两个字符：sync-hexo 按转义后的形态截断
+    （``tools/sync-hexo.py`` 的 ``_fit_description``），两种读法的
+    「≤150 字」同时成立。起草出的摘要写回 front matter 时，
+    转义后的长度不许超上限。
     """
     mod = _load()
 
@@ -260,10 +247,8 @@ def test_it_cuts_by_the_length_the_contract_counts():
     got = mod.draft_description(body)
 
     assert got is not None
-    line = 'description: "{}"\n'.format(mod.sync.yaml_escape(got))
-    fields, _ = _contract().parse_front_matter("---\n" + line + "---\n")
-    violations = _contract().validate_fields(fields)
-    assert not violations, "{}：{}".format(got, violations)
+    escaped = mod.sync.yaml_escape(got)
+    assert len(escaped) <= 150, "转义后 {} 字，超上限：{}".format(len(escaped), got)
 
 
 def test_it_returns_nothing_when_there_is_no_paragraph_to_take():

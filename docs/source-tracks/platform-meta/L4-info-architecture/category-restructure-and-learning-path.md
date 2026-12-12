@@ -233,5 +233,4 @@ flowchart LR
   第二根轴怎么来的：五期主线加一段选修
 - [历史分层与只切展示的三个开关](./history-tracks-and-display-stages.md) —
   哪些机制只改「怎么展示」，不改「属于哪」
-- [一个仓库，三条产线](../L1-platform-overview/one-repo-three-pipelines.md) —
   整体架构与三条不变量

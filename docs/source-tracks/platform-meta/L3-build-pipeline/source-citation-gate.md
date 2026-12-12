@@ -290,7 +290,6 @@ Linux 赛道 11 处、postgresql 1 处是这种。
 
 - [从母稿到页面](./docs-to-public-pipeline.md) —
   这道闸门在整条构建链路里的位置
-- [一个仓库，三条产线](../L1-platform-overview/one-repo-three-pipelines.md) —
   「不静默成功」这条不变量在质量闸门上的体现
 - [术语守卫](../L4-info-architecture/terminology-guard.md) —
   另一个「机器替人记」的机制，以及它现在漏在哪

@@ -4,13 +4,13 @@
   "items": [
     {
       "id": "L2-content-model-content-unit-and-contract",
-      "title": "内容单元与内容契约",
+      "title": "内容单元与 front matter",
       "source": "docs/source-tracks/platform-meta/L2-content-model/content-unit-and-contract.md",
       "permalink": "/2026/11/17/source-tracks/platform-meta/L2-content-model/content-unit-and-contract/",
       "order": 0,
       "role": "core",
       "status": "published",
-      "summary": "母稿、内容单元、平台产物这三层为什么要分开？front matter 契约的字段表、推导字段与透传字段的分工，以及为什么白名单透传比全文转储更可靠。"
+      "summary": "母稿与内容单元为什么要分开？front matter 字段表的推导字段与透传字段各管什么，为什么白名单透传比全文转储更可靠，格式规则为什么故意做得很土。"
     }
   ]
 }

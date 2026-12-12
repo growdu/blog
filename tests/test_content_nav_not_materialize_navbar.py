@@ -18,8 +18,7 @@ nav{color:#fff;background-color:#ee6e73;width:100%;height:56px;line-height:56px}
    ``line-height:64px`` 让每行文字高 64px，卡片涨到 261px 高。
    首屏的盒子因此比内容矮 84px，**统计条（文章数 / 总字数 / 天数 / 分类数）
    直接盖在代表作卡片上**——分类是「数据库深入 / 数据库」的那几张被拦腰截断。
-2. 文章页 ``_partial/episode-block.ejs`` 的「上一期 / 下一期」
-   用的也是 ``<nav>``：它渲染成一条**红色横条**，白字，在文章中间非常突兀。
+   （文章页期号区块的 ``<nav>`` 也犯过同一条；那块随播客线在 2026-12-12 下线了。）
 
 **契约**：内容模板里不许出现 ``<nav>``；唯一允许的是头部那条
 （``header.ejs`` 里的 ``<nav id="headNav">``）。以后谁想加导航条，
@@ -40,7 +39,6 @@ LAYOUT = THEME / "layout"
 PARTIAL = LAYOUT / "_partial"
 
 HOME_HERO = PARTIAL / "home-hero.ejs"
-EPISODE_BLOCK = PARTIAL / "episode-block.ejs"
 HEADER = PARTIAL / "header.ejs"
 MATERIALIZE_CSS = THEME / "source" / "libs" / "materialize" / "materialize.min.css"
 
@@ -122,21 +120,6 @@ def test_the_home_hero_has_no_navigable_landing_blocks():
     """
     assert not HOME_HERO.exists(), (
         "home-hero.ejs 又回来了 —— 定位句已经搬进导航栏，那块不该再存在"
-    )
-
-
-def test_the_episode_nav_is_a_div_not_a_nav():
-    """文章页的「上一期 / 下一期」不该是 ``<nav>``。
-
-    它现在渲染成一条红色横条（Materialize 的导航条颜色），
-    白字，在文章正中间非常突兀。
-    """
-    html = _read(EPISODE_BLOCK)
-    assert '<nav class="episode-nav"' not in html, (
-        "期号导航还是 <nav>：它会被 Materialize 渲染成一条红色导航条"
-    )
-    assert '<div class="episode-nav"' in html, (
-        "期号导航应该改成 <div class=\"episode-nav\">"
     )
 
 

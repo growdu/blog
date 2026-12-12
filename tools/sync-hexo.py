@@ -32,12 +32,11 @@ IMG_EXT = {".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".bmp", ".ico"}
 # 内部工程目录（§4.3 的路径排除规则）：路径中任意一级目录名命中即排除，
 # 大小写不敏感。
 #
-# **只排除目录，不排除任何文件名**——初版排除 README.md，实测误伤
-# aiv/voice/README.md 等 5 个内容资产（那是音色规范，不是垃圾）。
+# **只排除目录，不排除任何文件名**——初版排除 README.md，实测误伤过
+# 几个目录下的内容资产。
 #
 # 这条规则是**防回归守卫**，不是修复手段：真正的解法是「想清楚哪些内容该
-# 发布，然后让发布路径与工程路径物理分离」（AIV 把工程目录迁出 docs/ 就是
-# 那么做的）。它防的是「将来有人在 docs/ 下建了 tests/、pipeline/ 这类工程
+# 发布，然后让发布路径与工程路径物理分离」。它防的是「将来有人在 docs/ 下建了 tests/、pipeline/ 这类工程
 # 目录，构建期把它们当成文章发布」。
 #
 # 与 main() 里的隐藏目录守卫**并列**，不是替换它。
@@ -121,7 +120,6 @@ DATE_OVERRIDES = {
     "source-tracks/life/L2-exam-prep/腾冲事业编-公务员备考计划/index.md": "2026-10-13 11:07:22",
     "source-tracks/life/L3-economy/economic-downturn-strategy/index.md": "2026-10-28 14:09:55",
     "source-tracks/life/L3-economy/economic-downturn-deep-dive/index.md": "2026-10-28 16:30:00",
-    "source-tracks/life/L3-economy/media-account/index.md": "2026-11-09 16:01:13",
     "source-tracks/life/L3-economy/self-host/index.md": "2026-10-23 14:28:54",
     "source-tracks/life/L3-economy/area.md": "2026-10-21 16:38:27",
     "source-tracks/life/L3-economy/zhuangxiu.md": "2026-10-21 16:38:27",
@@ -145,7 +143,6 @@ REDIRECTS = {
     "life/腾冲事业编-公务员备考计划": "source-tracks/life/L2-exam-prep/腾冲事业编-公务员备考计划",
     "life/economic-downturn-strategy": "source-tracks/life/L3-economy/economic-downturn-strategy",
     "life/economic-downturn-deep-dive": "source-tracks/life/L3-economy/economic-downturn-deep-dive",
-    "life/media-account": "source-tracks/life/L3-economy/media-account",
     "life/self-host": "source-tracks/life/L3-economy/self-host",
     "life/area": "source-tracks/life/L3-economy/area",
     "life/zhuangxiu": "source-tracks/life/L3-economy/zhuangxiu",
@@ -697,36 +694,18 @@ def _front_matter_title(text):
     return re.split(r"\s+#", value, maxsplit=1)[0].strip()
 
 
-# 透传字段（§4.1）：契约层（publish/publishkit/contract.py）要读的那些。
-# sync 只负责**原样搬运**——值的校验归契约层管（publish/spec/00-架构设计.md §4.1）。
-#
-# §4.1 的白名单共 10 个字段：title / short_title / tldr / description /
-# difficulty / cover / reprintPolicy / kind / platforms / publish_on。
+# 展示字段的透传：作者写在文章 front matter 里的站点元数据，sync 原样搬运。
 #
 # ``title`` 不在下面两个列表里——它**已经通了**：front matter 模板的第一行
 # ``title: "..."`` 就是从作者的 front matter 取出来的（process() 里的
-# has_fm_title 分支），送到的也是 §4.1 表里写的同一个目标（page.title）。
-# 再搬一遍会产出两个 title 键——重复的 YAML 键是新问题，不是补齐。
+# has_fm_title 分支）。再搬一遍会产出两个 title 键——重复的 YAML 键是新
+# 问题，不是补齐。
 #
-# 平台 id 与发布日期不参与站点渲染，展示元数据（tldr / description /
-# difficulty ...）同理——所以接上这条通道不改动现有页面的渲染结果。
-# 期号字段（契约七 §4.3）在这里**再写一份**。
+# 2026-12-12：多平台发布层（platforms / publish_on）与播客期号字段
+# （episode*）随对应产品线一起下线，透传白名单里不再有它们。
 #
-# 这一层**不许** import 契约层——有测试盯着
-# （publish/tests/test_sync_passthrough.py::test_sync_script_does_not_import_the_contract_layer）。
-# 所以两份清单各自写字面量，一致性靠测试钉住：
-# publish/tests/test_episode.py 里两条——「期号字段逐个出现在本文件里」
-# 与「真文章 → 期号字段全部到达产物」。
-#
-# 这与上面那十来个字段的处理方式完全一致，不是新开的口子。
-#
-# 全部是**扁平键名**：front matter 的格式规则只允许扁平标量与单层列表，
-# 嵌套的 episode_media 会被静默丢掉——页面照常渲染，只是期号区块是空的。
-PASSTHROUGH_LIST_FIELDS = (
-    "platforms",
-    "episode_sources",
-    "episode_repro",
-)
+# 全部是**扁平键名**：front matter 的格式规则只允许扁平标量与单层列表。
+PASSTHROUGH_LIST_FIELDS = ()
 PASSTHROUGH_SCALAR_FIELDS = (
     "short_title",
     "tldr",
@@ -735,14 +714,6 @@ PASSTHROUGH_SCALAR_FIELDS = (
     "cover",
     "reprintPolicy",
     "kind",
-    "publish_on",
-    "episode",
-    "episode_no",
-    "series",
-    "episode_hook",
-    "episode_subtitle",
-    "episode_duration_s",
-    "episode_license",
 )
 
 
@@ -767,13 +738,12 @@ def _fm_scalar(fm, key):
 def _fm_indented_scalar(fm, key):
     """Raw content of the first indented, non-list line under ``key:``.
 
-    作者把列表写成**缩进标量**时（``platforms:`` 下面缩进的 ``wechat``），
+    作者把列表写成**缩进标量**时（``categories:`` 下面缩进的一个值），
     ``_fm_list`` 认不出列表（没有 ``- `` 前缀），``_fm_scalar`` 又因为这一行
     尾部是空的而认不到值——两个都返回 ``None``，这个字段就会**静默消失**。
 
-    这一段把它捞回来：内容原样当标量带走，让契约层去报「platforms 必须是
-    列表」——与内联列表走同一条路。在这里悄悄丢掉更糟——丢了等于「这篇不发」，
-    而作者以为自己写了。
+    这一段把它捞回来：内容原样当标量带走——与内联列表走同一条路。
+    在这里悄悄丢掉更糟：作者明明写了，产物里却没有。
     """
     if not fm:
         return None
@@ -820,15 +790,14 @@ def _fm_list(fm, key):
 
 
 def passthrough_block(fm):
-    """The front-matter lines the publish contract needs, carried verbatim.
+    """The site-metadata front-matter lines, carried verbatim.
 
-    §4.1 的白名单字段全部原样搬过去——列表字段写回 ``key:`` + ``  - item``
-    的形态，其余写回 ``key: value``。值一个字都不改：校验归契约层管
-    （publish/spec/00-架构设计.md §4.1）。
+    白名单字段全部原样搬过去——列表字段写回 ``key:`` + ``  - item``
+    的形态，其余写回 ``key: value``。值一个字都不改。
 
     值不在域内时（``difficulty: 高`` / ``reprintPolicy: 瞎写``）也照样搬——
-    与内联列表的处理方式一样：原样带过去，让契约层去报错。在这里悄悄丢掉
-    更糟——丢了等于「这篇不发」，而作者以为自己写了。
+    与内联列表的处理方式一样：原样带过去。在这里悄悄丢掉更糟——
+    作者明明写了，站点元数据却没了。
 
     A post that declares none of them gets no extra lines, so its front
     matter stays byte-identical to what it was before.
@@ -840,9 +809,8 @@ def passthrough_block(fm):
             lines.append("{}:".format(key))
             lines.extend("  - {}".format(item) for item in items)
         else:
-            # 不是列表形态（内联列表 / 单个标量 / 缩进标量）：原样带过去，
-            # 让契约层去报错。在这里悄悄丢掉更糟——丢了等于「这篇不发」，
-            # 而作者以为自己写了。
+            # 不是列表形态（内联列表 / 单个标量 / 缩进标量）：原样带过去。
+            # 在这里悄悄丢掉更糟——作者明明写了，站点元数据却没了。
             value = _fm_scalar(fm, key)
             if value is None:
                 value = _fm_indented_scalar(fm, key)
@@ -1425,7 +1393,7 @@ def rewrite_links(content, rel):
         # Resolve the link against the post's own directory, keeping the
         # leading ../ segments. Dropping them before normpath() (the old
         # behaviour) mis-resolves any link that points at a sibling
-        # top-level section — e.g. source-tracks/blogging/L4-video-pipeline/aiv/ -> db/postgresql/... — and
+        # top-level section — e.g. source-tracks/foo/bar/ -> db/postgresql/... — and
         # leaves it as a relative URL that 404s on the published site.
         #
         # The target is decoded first: the repo writes link targets in two
@@ -1510,7 +1478,7 @@ MD_BOLD_RE = re.compile(r"\*\*(.+?)\*\*")
 MD_CODE_RE = re.compile(r"`([^`]+)`")
 MD_ITALIC_RE = re.compile(r"(?<![\*\w])\*([^*\s][^*]*?)\*(?!\w)")
 
-#: description 的契约上限（publish/spec/00-架构设计.md §4.1）。
+#: description 的长度上限（卡片摘要与 meta description 都用它）。
 DESCRIPTION_LIMIT = 150
 
 
@@ -1581,13 +1549,10 @@ def _plain_text(text):
 
 
 def _fit_description(text, limit=DESCRIPTION_LIMIT):
-    """Cut to the contract's limit — measured on the **escaped** form.
+    """Cut to the limit — measured on the **escaped** form.
 
-    The contract layer reads front matter with its own tiny parser
-    (``publish/publishkit/contract.py``), which strips the quotes but does
-    **not** unescape: ``\\"`` counts as two characters there.  Cap the
-    escaped form and the semantic form is bounded by the same number —
-    both readings of 「≤150 字」 hold.
+    YAML 转义后 ``\\"`` 是两个字符：按转义后的形态截断，转义前后的
+    「≤150 字」两种读法同时成立。
     """
     if len(yaml_escape(text)) <= limit:
         return text
@@ -1707,7 +1672,7 @@ def process(filepath, section_titles, cascades):
     # keeps the primary category first and appends each topic exactly once.
     all_tags = list(dict.fromkeys(post_cats + topics))
     tags_block = categories_yaml(all_tags)
-    # 发布契约要读的两个字段，原样搬过去（没有就什么都不加）。
+    # 站点元数据字段，原样搬过去（没有就什么都不加）。
     passthrough = passthrough_block(fm)
     # 履历表里那一列是现成的摘要素材（见 docs/source-tracks/blogging/L1-setup/重构方案.md §八 B5）：
     # 源 front matter 里已经写了 description 的以源为准，不覆盖。
@@ -2202,7 +2167,7 @@ def main():
     for root, dirs, files in os.walk(DOCS):
         # Skip hidden directories (.pytest_cache, .venv, .hilo, .git ...).
         # They are build/tool artefacts that happen to contain .md files;
-        # without this, e.g. docs/source-tracks/blogging/L4-video-pipeline/aiv/pipeline/.pytest_cache/README.md
+        # without this, e.g. docs/source-tracks/foo/bar/pipeline/.pytest_cache/README.md
         # became a published post ("pytest cache directory #") and got its
         # own Gitalk issue on the next deploy.
         dirs[:] = [d for d in dirs if not d.startswith(".")]

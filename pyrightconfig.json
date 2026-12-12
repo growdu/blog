@@ -1,13 +1,5 @@
 {
-  "extraPaths": [
-    "publish",
-    "weixin",
-    "toutiao",
-    "channels",
-    "bilibili",
-    "automation",
-    "aiv/pipeline"
-  ],
+  "extraPaths": [],
   "venvPath": ".",
   "venv": ".venv",
   "reportMissingImports": "warning"

@@ -43,6 +43,5 @@ tags:
 
 ## 相关
 
-- [一个仓库，三条产线](../L1-platform-overview/one-repo-three-pipelines.md) — 整体架构与三条不变量
 - [从母稿到页面](../L3-build-pipeline/docs-to-public-pipeline.md) — 分类名是在构建期算出来的
 - [源码引用闸门](../L3-build-pipeline/source-citation-gate.md) — 另一个「机器替人记」的机制

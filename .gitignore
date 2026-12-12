@@ -32,10 +32,8 @@ __pycache__/
 session.txt
 
 # Media assets (audio / video) — never committed, kept on local disk only.
-# A single finished cut is 15~35 MB; 100 episodes would be GB-scale, and a
-# binary blob in git is unreadable in every diff and review. What belongs in
-# the repo is the reproducible input (scripts, storyboard contract, subtitle
-# styles), not the rendered output.
+# A binary blob in git is unreadable in every diff and review. What belongs in
+# the repo is the reproducible input, not the rendered output.
 *.mp4
 *.mov
 *.mkv

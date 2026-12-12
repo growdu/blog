@@ -61,16 +61,6 @@
       "role": "core",
       "status": "published",
       "summary": "写经济分析不是我的专业。写内核才是。"
-    },
-    {
-      "id": "L3-economy-media-account",
-      "title": "数据库技术自媒体运营手册：把 100 篇源码文档变成 5 个平台的持续内容",
-      "source": "docs/source-tracks/life/L3-economy/media-account/index.md",
-      "permalink": "/2026/11/09/source-tracks/life/L3-economy/media-account/",
-      "order": 60,
-      "role": "core",
-      "status": "published",
-      "summary": "运营的第一步不是\\\"我想做什么内容\\\"，是把已有的东西数一遍。很多人做自媒体失败在第一步就错了——从零想选题，结果想出来的东西和自己已有的 100 篇文档毫无关系，做不到 50 篇就放弃了。"
     }
   ]
 }

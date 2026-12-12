@@ -1,9 +1,0 @@
-{
-  "id": "L1",
-  "collection_id": "platform-meta",
-  "title": "平台总览",
-  "summary": "先看全局：这个仓库有哪几条产线，一篇内容从哪进、从哪出。",
-  "learning_goal": "先看全局：这个仓库有哪几条产线，一篇内容从哪进、从哪出。",
-  "order": 0,
-  "status": "active"
-}

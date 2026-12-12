@@ -30,13 +30,6 @@
 归类也复用 ``tools/build-learning-path.py`` 的 ``read_posts()`` / ``classify()``
 —— 归类的唯一真相是规则表，不在这里重写一遍。
 
-**口径：只算 docs/ 里的 591 篇**
--------------------------------
-站上另外 6 期视频内容单元住在 ``source/_posts/video/`` 下，**不在 docs/ 里**，
-没有提交日期。它们在规则表里是有归属的（postgresql 的 L4 / L5 / L7），
-所以赛道页上照旧有，但期页的篇数不包含它们 —— 页面上把这个口径写出来，
-否则读者会数出 597 和 591 对不上。
-
 **产物**
 ------
     source/journey/index.md            总览页（年份矩阵 + 五期主线 + 选修）
@@ -68,10 +61,6 @@ RULES_FILE = REPO_ROOT / "data" / "learning-path.json"
 JOURNEY_FILE = REPO_ROOT / "data" / "journey.json"
 DATES_FILE = REPO_ROOT / "data" / "date-overrides.json"
 OUT_DIR = REPO_ROOT / "source" / "journey"
-
-#: 视频内容单元（``source/_posts/video/<期号>.md``）。它们不是 docs/ 里的
-#: 文章，没有提交日期 —— 期页的篇数不计入它们。
-VIDEO_PREFIX = "video/"
 
 #: 链接检查用的正则：只取 ``[文字](地址)`` 里的地址部分。
 LINK_RE = re.compile(r"\]\(([^)\s]+)")
@@ -140,8 +129,7 @@ def collect():
                     "分期 %s 引用了不存在的阶段 %s —— "
                     "阶段表在 data/learning-path.json" % (spec["id"], key))
             track, stage = pair
-            stage_posts = [p for p in stage["posts"]
-                           if not p["rel"].startswith(VIDEO_PREFIX)]
+            stage_posts = list(stage["posts"])
             stages.append({"track": track, "stage": stage, "posts": stage_posts})
             seen_posts.extend(stage_posts)
         years = Counter(p["date"][:4] for p in seen_posts if p["date"])
@@ -277,10 +265,7 @@ def render_overview(data: dict) -> str:
     lines.append("")
 
     lines.extend([
-        "> **口径**：这张表只算 `docs/` 里的 %d 篇文章。站上另外 6 期**视频内容单元**"
-        % total_posts,
-        "> 不在 `docs/` 里，没有提交日期，所以不在表内 —— 它们在",
-        "> [PostgreSQL 源码内核](%s) 那一页上照旧有。" % _rooted_path("/learning/postgresql/"),
+        "> **口径**：这张表就是全部语料：`docs/` 里的 %d 篇文章。" % total_posts,
         "",
         "这张表本身就是那条曲线：2018 年只有第 1 期；2020 和 2021，我一篇没写；",
         "2022 年一年铺开了第 2、3、4 期；2026 年全压在第 4、5 期上。",
@@ -483,8 +468,7 @@ def check_counts(data: dict) -> list[str]:
     """
     problems = []
     counted = sum(p["count"] for p in data["periods"])
-    corpus = len([p for p in data["posts"]
-                  if not p["rel"].startswith(VIDEO_PREFIX)])
+    corpus = len(data["posts"])
     if counted != corpus:
         problems.append("各期篇数加起来是 %d，语料里却是 %d 篇文章" % (counted, corpus))
     frozen = len(data["dates"])
@@ -532,8 +516,7 @@ def main(argv=None) -> int:
             print("  " + p["rel"], file=sys.stderr)
         return 1
 
-    print("文章总数：%d（视频内容单元不计入）"
-          % sum(p["count"] for p in data["periods"]))
+    print("文章总数：%d" % sum(p["count"] for p in data["periods"]))
     for p in data["periods"]:
         span = ""
         if p["years"]:

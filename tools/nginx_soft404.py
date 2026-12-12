@@ -20,8 +20,8 @@ Two consequences, both measured on 2026-11-14:
 * **Link rot is invisible.**  ``curl -o /dev/null -w "%{http_code}"``
   says ``200`` for a link that leads nowhere.  A reachability check
   that only looks at the status code **passes on a dead link** -- which
-  is exactly how the podcast's dead landing URLs survived (see
-  ``publish/spec/08-站点IP骨架.md`` §2.1: five of six episodes pointed
+  is exactly how the retired landing URLs survived (see
+  the 2026-12 soft-404 audit: several retired pages pointed
   at a path that answered 200 with the homepage).
 
 The fix

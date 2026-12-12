@@ -1140,17 +1140,13 @@ def test_the_workflow_builds_the_learning_path_in_both_jobs():
 
 
 def test_the_learning_pages_are_built_after_the_content_sync():
-    """Ordering: sync → video pages → learning path → hexo generate."""
+    """Ordering: sync → learning path → hexo generate."""
     text = WORKFLOW.read_text(encoding="utf-8")
     sync_at = text.index("python3 tools/sync-hexo.py")
     learning_at = text.index("python3 tools/build-learning-path.py")
     generate_at = text.index("npx hexo generate")
     assert sync_at < learning_at < generate_at, (
         "生成器必须排在 sync 之后、hexo generate 之前"
-    )
-    video_at = text.index("python3 tools/build-video-pages.py")
-    assert video_at < learning_at, (
-        "生成器必须排在视频内容单元之后 —— 那 6 期视频也是文章，要一起归类"
     )
 
 

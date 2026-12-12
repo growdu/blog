@@ -8,7 +8,7 @@ difficulty: 2
 
 | 编写人 | 编写时间 | 适用版本 |
 | --- | --- | --- |
-| growdu | 2026-12-08（2026-12-12 增补知识元数据树与播客统计两处暗账） | 13 条当前赛道 + 6 条历史 · 130 个阶段 · 知识元数据树已上线 · agent.md §5 配方的展开 |
+| growdu | 2026-12-08（2026-12-12 多平台线与播客线下线后整册修订） | 13 条当前赛道 + 6 条历史 · 知识元数据树已上线 · agent.md §5 配方的展开 |
 
 想在站上多一篇文章，看起来是「写一个 md 文件」的事；
 实际要动的是正文之外的一串接线——日期要固化、台账要重算、
@@ -57,9 +57,7 @@ difficulty: 2
 | `data/journey.json` | 成长路线分期 | 不动 | ✍️ 归期 | ✍️ 归期 |
 | `data/date-overrides.json` | 首次提交日期固化 | ✍️ 重算 | ✍️ 重算 | ✍️ 重算 |
 | `data/knowledge/content/documents/<合集>.json` | 知识元数据登记（系列页与面包屑的数据源） | ✍️ 登记 | ✍️ 登记 | ✍️ 登记 |
-| `aiv/人格规范.md` + `docs/` 下的发布副本 | 能力地图的赛道篇数 | ✍️ 两份一起改 | ✍️ 两份一起改 | ✍️ 两份一起改 |
 | `review/scope/` 台账 + `review/INDEX.md` | 审校范围与篇数 | ✍️ 重算 | ✍️ 重算 | ✍️ 重算 |
-| `tests/test_podcast_spec.py` + `publish/spec/08`、`09` | EV-06 的 p90 常量与六期母稿统计 | ✍️ 视语料重算 | 同左 | 同左 |
 | `themes/matery/source/css/tech.css` | 赛道配色 | 不动 | 不动 | ✍️ 加两条 |
 | `agent.md`、`README.md`、`tests/test_journey_path.py` | 阶段数字面量 | 不动 | ✍️ 三处一起改 | ✍️ 三处一起改 |
 
@@ -89,9 +87,6 @@ difficulty: 2
 
 front matter 只有一个必写字段：`description`（≤ 150 字）。
 `tldr`（≤ 120）、`difficulty` 可选。
-**只有要进发布候选集的文章**才写 `platforms` 列表——
-不写就不进任何平台，这是内容契约的规定，不是调度器的默认行为。
-`platforms` 底下必须是列表项（`- wechat`），写成缩进标量会**静默**不进候选集。
 
 正文形状照同赛道邻居：H1 标题 → 编写人表 → 正文。
 正文按六段骨架写，审校时「主旨明确」「引出下一篇」两条就不用返工：
@@ -134,7 +129,6 @@ python3 tools/build-knowledge.py validate
 
 ```bash
 npm run sync                                        # docs/ 或 data/ 动了就要跑
-python3 tools/check-content-contract.py            # 内容契约：违规退出码 1
 python3 tools/build-knowledge.py validate          # 知识元数据：语料全覆盖、引用可解析
 python3 tools/check-internal-links.py --docs-only  # 母稿侧站内断链
 python3 tools/build-journey.py --check             # 篇数自洽、站内链接
@@ -155,26 +149,14 @@ python3 tools/review-check.py docs/source-tracks/<赛道>/<阶段>/<你的文章
 ```bash
 git add docs/source-tracks/<赛道>/<阶段>/xxx.md docs/source-tracks/<赛道>/<阶段>/_index.md
 python3 tools/sync-review-scope.py     # 审校台账 + review/INDEX.md 的篇数
-python3 tools/sync-docs-p90.py          # EV-06 的 p90 常量（tests + 两份 spec）
-python3 tools/sync-podcast-spec-stats.py  # 六期播客母稿的字数/散文/压缩比（2026-12-12 增补）
 ```
 
 为什么叫暗账：这几个数字看着没人管，其实都有测试盯着。
 台账里每个篇数是从 `docs/` 实况**派生**的，
 `tests/test_review_records.py` 按机械判据逐篇对账，手改必被打回。
+**所以永远整表重算，永远不手改。**
 
-p90 同理：它是语料字数分布的实测分位点，语料多一篇它就可能挪一格，
-同一个常量写在 `tests/test_podcast_spec.py` 和两份 `publish/spec` 里，
-手改漏一处就是一条红测试。**所以永远整表重算，永远不手改。**
-
-第三个脚本只跟**六期播客母稿**有关（2026-12-12 rebase 合流时踩到）：
-那六篇本身就是语料文章，正文一变——不限于加文章，引文重抄这种
-语料修订也算——`publish/spec/08`、`09` 里手写的每期字数、散文与
-压缩比就漂，规格钉着「规格数字 = 重算值」。另外母稿 front matter 的
-`episode_sources` 源码清单**没有同步工具**：正文新增了源码引用，
-清单要手补，少一条就是红。
-
-p90 脚本只数 `git ls-files` 里**已入库**的文章——这就是第 5 步要先
+台账脚本只数 `git ls-files` 里**已入库**的文章——这就是第 5 步要先
 `git add` 的原因：文件没进 index，脚本看不见它。
 `git add` 永远列**具体路径**：多会话共用同一个工作区时，
 `git add -A` 会把别的会话正写一半的东西一起带进这次提交。
@@ -220,7 +202,7 @@ git add data/date-overrides.json && git commit -m "chore(dates): 固化 <文章>
 | 3 | `data/knowledge/content/series/<赛道>.json` 加系列 | 新阶段进 `stages` 数组（`id` / `order` / `title` / `goal`）——文档登记的 `stage_id` 引用它，漏了这条系列页与面包屑就断了引用 |
 | 4 | `data/journey.json` 归期 | 新阶段**恰好**归到一期；漏了它就从成长路线消失，守卫按「没归到任何一期」报 |
 | 5 | `data/date-overrides.json` | 起步文章的日期，同场景一第 7 步（同样先提交） |
-| 6 | 阶段数字面量三处 | `agent.md` §3.3、`README.md`、`tests/test_journey_path.py` 的 `assert len(stages) == 130`——一起改 |
+| 6 | 阶段数字面量三处 | `agent.md` §3.3、`README.md`、`tests/test_journey_path.py` 的阶段总数断言——一起改 |
 | 7 | `review/scope/` 台账 | 新阶段目录页进桶 1；整表重算（场景一第 5 步） |
 | 8 | 主题配色 | **只有新增赛道才要**（场景三）；阶段复用赛道配色，不用动 |
 | 9 | 跑测试 | `python3 tools/build-journey.py --check` + `python3 tools/build-knowledge.py validate` + `python3 -m pytest tests/ -q` |
@@ -233,7 +215,7 @@ git add data/date-overrides.json && git commit -m "chore(dates): 固化 <文章>
 - **`L10` 起必须两位**（`L10`、`L11`……）：守卫按字典序验「阶段 id 递增」，
   `L9` 后面接 `L10` 一位写法会当场红。
 
-起步文章本身照场景一全流程走一遍（落位、目录页、日期、台账、p90）。
+起步文章本身照场景一全流程走一遍（落位、目录页、日期、台账）。
 另外规则表顶部的 `note` 字段是按日期追加的结构变更记录，
 动结构时补一笔「什么时候、什么阶段、几篇」。
 
@@ -270,7 +252,7 @@ git add data/date-overrides.json && git commit -m "chore(dates): 固化 <文章>
 「最后一行只剩一张卡」的排法。
 
 新赛道的阶段数、文章数进 `agent.md` / `README.md` 的字面量（场景二第 5 步），
-台账与 p90 同样整表重算。**赛道主题想清楚再开**：新赛道意味着首页一张新卡片、
+台账同样整表重算。**赛道主题想清楚再开**：新赛道意味着首页一张新卡片、
 一条新配色、一串阶段与起步文——半途而废的赛道比不开更难看。
 
 ---
@@ -281,18 +263,14 @@ git add data/date-overrides.json && git commit -m "chore(dates): 固化 <文章>
 | --- | --- | --- |
 | 提交之前跑 `capture-dates.py --out` | 「先把日期记下来」 | 新文章没有提交历史，`git_date()` 回 2024-01-01，写进表里**永久钉死** |
 | 手改台账里的篇数 | 「就多一篇，我改个数字」 | 篇数是派生值，`test_review_records` 按机械判据对账，必打回；跑 `sync-review-scope.py` |
-| 手改 p90 常量 | 同上 | 同一个数写在测试 + 两份 spec 里；跑 `sync-docs-p90.py` |
-| 改了六期播客母稿的正文 | 「就修几个引用」 | 字数一变，spec 08/09 的字数/压缩比跟着漂；跑 `sync-podcast-spec-stats.py`；正文新增源码引用后 `episode_sources` 要手补（没有同步工具） |
 | 加了文章不登记知识元数据 | 「文件放对目录就行」 | 语料全覆盖是 `build-knowledge.py validate` 的硬性错误；系列页与面包屑的数据源就是它 |
-| 能力地图只改一份 | 「人格规范就一份」 | 正本与 `docs/` 下的发布副本两份拷贝，只改一份红「发布副本一致性」那条 |
 | `git add -A` | 图省事 | 多会话共用工作区，把别的会话写一半的东西一起提交；永远列具体路径 |
-| `platforms:` 写成缩进标量 | 声明了平台 | 不是列表就不进候选集，且**静默**——没有任何报错 |
 | 在 `docs/` 下建 `tests/`、`plans/`、`build/`、`frames/` 目录 | 放辅助文档 | 整棵目录被编译层**按目录名**静默排除，文章不会出现在站上 |
 | 拿 `_index.md` 当文章写 | 文件也是 md | 它是阶段目录页，不是文章 |
 | 改了 `docs/` 不跑 `npm run sync` | 「等等再跑」 | 页面停留在上一版，链接指向不存在的文章 |
 | 改 `public/css/my.css`、`themes/matery/_config.yml` | 「改样式」 | 下次构建被冲掉；改 `themes/matery/source/css/`、`_config.matery.yml`；赛道配色在 `tech.css` |
 | 退役词顺手写回来 | 「就一个词」 | 术语守卫整树扫，红了才知道；替代词与豁免规则见守卫那篇 |
-| 把产物提交上去 | `source/`、`public/` 都在眼前 | gitignore 拦着；抽帧图、成片同样不入库 |
+| 把产物提交上去 | `source/`、`public/` 都在眼前 | gitignore 拦着 |
 | commit 里引用了后续 commit 才有的文件 | 单看没事 | 干净检出上测试红；`git worktree add` 验「只含它自己」的检出 |
 
 ---
@@ -303,8 +281,8 @@ git add data/date-overrides.json && git commit -m "chore(dates): 固化 <文章>
   场景一第 4 步那串命令背后的完整链路：五道工序各干什么
 - [源码引用闸门](./source-citation-gate.md) —
   写内核线文章时另一道闸门：`file:line` 引用怎么被逐条核对
-- [内容单元与内容契约](../L2-content-model/content-unit-and-contract.md) —
-  front matter 字段由谁说了算、为什么 `platforms` 不写就不进候选集
+- [内容单元与 front matter](../L2-content-model/content-unit-and-contract.md) —
+  front matter 字段由谁说了算、哪些字段会被机器覆盖
 - [成长路线：顺序怎么来的](../L4-info-architecture/journey-path-growth-order.md) —
   场景二第 3 步归的那张分期表，为什么顺序是从提交记录量出来的
 - [历史赛道与收起来的阶段](../L4-info-architecture/history-tracks-and-display-stages.md) —

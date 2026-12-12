@@ -83,22 +83,6 @@ EXCLUDED_DIR_NAMES = frozenset({
 LEADING_NUMBER = re.compile(r"^(?:.*/)?(\d+)(?:[-_]|$)")
 
 
-def _load_video_pages():
-    """按路径加载 ``tools/build-video-pages.py``。
-
-    ``tools/`` 不是包，所以走文件加载。模块顶层没有副作用
-    （生成逻辑在 ``main()`` 里），import 不会写文件。
-    """
-    import importlib.util
-
-    path = REPO_ROOT / "tools" / "build-video-pages.py"
-    spec = importlib.util.spec_from_file_location("build_video_pages", path)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 def sort_key(post: dict):
     """阶段内的排序键。
 
@@ -261,39 +245,9 @@ def docs_corpus(docs_dir: Path = DOCS_DIR) -> list[dict]:
     return posts
 
 
-def video_corpus() -> list[dict]:
-    """AIV 的视频内容单元（``source/_posts/video/<期号>.md``）。
-
-    这些不是 ``docs/`` 里的文章，是 ``tools/build-video-pages.py`` 从
-    ``aiv/字幕-*.md`` 生成的——但它们**同样会发布成文章**，同样该在学习路径里
-    （6 期讲的是行锁、并行解码、WAL 顺序、CSN 全序、结构化 DDL、并行 apply，
-    都在数据库内核这条线的中段）。
-
-    期号从 ``aiv/pipeline/Makefile`` 读——那是期号与母稿的唯一映射，
-    直接复用 ``build-video-pages.py`` 的读法，不在这里另建一份。
-    """
-    try:
-        video_pages = _load_video_pages()
-    except Exception as exc:  # noqa: BLE001 —— 读不到就当没有视频单元
-        print("读不到 aiv 的期号登记（%s），视频内容单元没进语料" % exc,
-              file=sys.stderr)
-        return []
-    posts = []
-    for episode in video_pages.read_episode_scripts():
-        posts.append({
-            "rel": "video/%s" % episode,
-            "title": episode,
-            "date": "",
-            "categories": ["视频"],
-            "tags": ["视频"],
-            "url": "",
-        })
-    return posts
-
-
 def source_corpus(docs_dir: Path = DOCS_DIR) -> list[dict]:
-    """不构建产物也能拿到的全站语料（``docs/`` 的文章 + AIV 的视频单元）。"""
-    return docs_corpus(docs_dir) + video_corpus()
+    """不构建产物也能拿到的全站语料（``docs/`` 的文章）。"""
+    return docs_corpus(docs_dir)
 
 
 def corpus_mismatch(posts_dir: Path = POSTS_DIR, docs_dir: Path = DOCS_DIR) -> list[str]:

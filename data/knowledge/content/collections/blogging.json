@@ -1,8 +1,8 @@
 {
   "id": "blogging",
-  "title": "博客与自媒体",
+  "title": "博客与站点",
   "subtitle": "",
-  "summary": "把内容变成作品：建站、排版、传播、视频生产线",
+  "summary": "把内容变成作品：建站、排版",
   "scope": {
     "includes": [],
     "excludes": []
@@ -12,14 +12,12 @@
   ],
   "prerequisites": [],
   "outcomes": [
-    "走完这条线，你能独立搭起一个自己的站点，把一篇文章同时变成图文、音频和视频，并且知道它们各自该怎么写。"
+    "走完这条线，你能独立搭起一个自己的站点，知道一篇文章该怎么排版与维护。"
   ],
   "status": "archived",
   "series_order": [
     "L1",
-    "L2",
-    "L3",
-    "L4"
+    "L2"
   ],
   "recommended_start_series": "L1",
   "related_collections": [],

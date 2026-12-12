@@ -135,7 +135,7 @@ def rooted_path(path: str, config_path: str | None = None) -> str:
 def absolute_url(path: str, config_path: str | None = None) -> str:
     """An absolute URL for a **root-relative** site path.
 
-    ``/medias/podcast/row-lock.mp3`` -> ``https://growdu.cn/medias/podcast/row-lock.mp3``
+    ``/medias/avatar.jpg`` -> ``https://growdu.cn/medias/avatar.jpg``
 
     The mount point is already inside ``config.url`` on the mirror
     (``https://growdu.github.io/blog``), so it is **not** added twice --

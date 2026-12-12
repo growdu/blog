@@ -14,7 +14,7 @@ tags:
 从 `docs/` 到 `public/`：同步、分类链、重定向、静态资源各走哪一步；
 以及源码引用这类承诺怎么让机器守着。
 
-站点这条线是三条产线里最成熟的一条，也是唯一一条**每次 push 都会自动跑完**的。
+站点这条线是整个仓库的主产线，也是唯一一条**每次 push 都会自动跑完**的。
 
 它的形状很简单：`docs/` 里的 markdown 是真相，一个编译脚本把它们变成
 Hexo 的源，Hexo 再渲染成静态页面。但「简单」是结果不是过程——
@@ -48,9 +48,7 @@ Hexo 的源，Hexo 再渲染成静态页面。但「简单」是结果不是过�
 
 ## 相关
 
-- [内容单元与内容契约](../L2-content-model/content-unit-and-contract.md) —
+- [内容单元与 front matter](../L2-content-model/content-unit-and-contract.md) —
   编译这一步到底在「搬」什么
-- [一个仓库，三条产线](../L1-platform-overview/one-repo-three-pipelines.md) —
-  站点在整体架构里的位置
 - [一个词退役，怎么让它别再回来](../L4-info-architecture/terminology-guard.md) —
   另一个「机器替人记」的机制
