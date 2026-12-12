@@ -137,12 +137,15 @@ wordcount:
   enable: true
   post_wordcount: true
 
-# Toggles Busuanzi site-wide and per-page counters injected by patch-theme.py.
+# Toggles the site-wide and per-page counters injected by patch-theme.py.
+# 2026-12-11: busuanzi.ibruce.info's data endpoint keeps returning 502, so the
+# injected loader is Vercount (cn.vercount.one) — protocol-compatible with
+# Busuanzi, fills the same busuanzi_container_* / busuanzi_value_* IDs.
 siteCounter:
   enable: true
 
 # Keep Matery's local Busuanzi loader disabled; patch-theme.py injects the
-# official loader once, avoiding a duplicate request.
+# Vercount loader once, avoiding a duplicate request.
 busuanziStatistics:
   enable: false
 

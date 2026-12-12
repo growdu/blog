@@ -172,8 +172,12 @@
 
 </footer>
 <%# busuanzi-scripts-injected：站点 PV/UV 与文章 PV 共用这一份脚本。 %>
+<%# 2026-12-11：不蒜子原站（busuanzi.ibruce.info）的数据端点持续 502
+    （脚本文件还能下，计数接口死了），换到协议兼容的 Vercount——
+    它填的还是 busuanzi_container_* / busuanzi_value_* 这组固定 ID，
+    页面模板一个字不用动。注意：Vercount 是全新计数，不继承老数据。 %>
 <% if (theme.siteCounter && theme.siteCounter.enable) { %>
-<script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+<script async src="https://cn.vercount.one/js"></script>
 <% } %>
 
 <div class="progress-bar"></div>

@@ -115,15 +115,23 @@ def test_the_counters_carry_the_site_wide_labels():
 
 
 def test_the_footer_loads_busuanzi_once():
-    """页脚只加载一次不蒜子脚本，不含旧统计嵌入。"""
+    """页脚只加载一次计数脚本，不含旧统计嵌入。
+
+    2026-12-11：不蒜子原站（busuanzi.ibruce.info）的数据端点持续 502，
+    换到协议兼容的 Vercount（cn.vercount.one）——它填的还是
+    ``busuanzi_container_*`` / ``busuanzi_value_*`` 这组固定 ID。
+    原站域名必须保持清场状态：哪天它悄悄回来，计数会被算两份。
+    """
     footer = _strip_comments(_read(FOOTER))
-    assert footer.count("busuanzi.pure.mini.js") == 1
+    assert footer.count("cn.vercount.one/js") == 1
+    assert "busuanzi.ibruce.info" not in footer
+    assert "busuanzi.pure.mini.js" not in footer
     assert "gc.zgo.at" not in footer
     assert "data-goatcounter" not in footer
 
 
 def test_the_built_pages_use_busuanzi():
-    """构建产物里首页和文章页都加载不蒜子统计脚本。
+    """构建产物里首页和文章页都加载计数脚本（Vercount）。
 
     对着 ``public/`` 查，不是对着模板查：模板对了、产物没对，
     中间隔着的正是 sync-hexo 和 patch-theme 那两步。
@@ -137,7 +145,8 @@ def test_the_built_pages_use_busuanzi():
 
         html = built.read_text(encoding="utf-8")
 
-        assert "busuanzi.pure.mini.js" in html
+        assert "cn.vercount.one/js" in html
+        assert "busuanzi.ibruce.info" not in html
         assert "gc.zgo.at" not in html
         assert "data-goatcounter" not in html
 

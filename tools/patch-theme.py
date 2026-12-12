@@ -1999,8 +1999,10 @@ if os.path.isfile(_bg_content):
 # marker 'busuanzi-footer-injected' (and any <div> it left behind) is
 # stripped on every run so we converge on the new layout.
 stats_block = r"""<%# busuanzi-scripts-injected %>
+<%# 不蒜子原站数据端点持续 502，用协议兼容的 Vercount（填同一组
+    busuanzi_container_* / busuanzi_value_* ID）。 %>
 <% if (theme.siteCounter && theme.siteCounter.enable) { %>
-<script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+<script async src="https://cn.vercount.one/js"></script>
 <% } %>"""
 
 footer_path = os.path.join(theme_dir, "layout", "_partial", "footer.ejs")
