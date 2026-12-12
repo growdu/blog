@@ -48,9 +48,11 @@ episode_sources:
   - src/gausskernel/storage/replication/logical/snapbuild.c
   - src/gausskernel/storage/replication/logical/tablesync.c
   - src/gausskernel/storage/replication/logical/worker.c
+  - src/gausskernel/storage/replication/walsender.c
   - src/include/access/transam.h
   - src/include/access/xact.h
   - src/include/c.h
+  - src/include/utils/rel.h
   - src/include/utils/rel_gs.h
   - src/include/utils/snapshot.h
 episode_repro:
