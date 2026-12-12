@@ -8,10 +8,10 @@ description: "pgvector 的扩展怎么升级、什么时候要重建索引？本
 | --- | --- | --- |
 | growdu | 深挖文。拆开 pgvector 的版本与运维面：43 个升级脚本怎么构成一条升级链；**`sql/vector.sql` 在开发期其实是「下一个发布版」的脚本**，`default_version` 要等发布提交才改——由此产生的「版本号说 0.8.7、内容却是 0.9.0」的错位，以及它会让 `ALTER EXTENSION ... UPDATE TO '0.9.0'` 撞上「function already exists」；`vector--0.8.7--0.9.0.sql` 为什么只有 7 行；但 0.9.0 的 SQL 表面其实变了（`EXPLAIN (SETTINGS)` 能看到搜索参数、错误信息带类型名与 hint、启动成本估算修正、`amvalidate` 加强、异步 I/O 与 vacuum 进度、NaN 排序修复）；`HNSW_VERSION` / `IVFFLAT_VERSION` 一直是 1 所以**跨版本不需要重建索引**，真正需要重建的是改 `lists` / `m` / `ef_construction` 的时候；reloption 与 GUC 的分工；生产环境该做的动作清单。所有行号锚定 pgvector `v0.8.7-147-g11d2b80`（commit `11d2b80`）。 | 2026-12-04 |
 
-> 本文是「pgvector 源码内核」赛道 L5 阶段的第二篇。同阶段上一篇：
+> 本文是「pgvector 源码内核」合集 L5 系列的第二篇。同系列上一篇：
 > [SQL 表面：pgvector 往数据库里注册了什么](./../sql-registration/index.md)
 >
-> 同赛道的 L4 阶段：
+> 同合集的 L4 系列：
 > [IVFFlat 的构建](../../L4-ivfflat/kmeans-and-list-layout/index.md)、
 > [扫描、插入与 vacuum](../../L4-ivfflat/scan-and-maintenance/index.md)
 >

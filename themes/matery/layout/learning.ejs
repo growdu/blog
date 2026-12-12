@@ -1,10 +1,10 @@
 <%#
-  学习路径页 —— 总览（/learning/）和每条赛道一页（/learning/<赛道>/）。
+  学习路径页 —— 总览（/learning/）和每个合集一页（/learning/<合集>/）。
 
   **为什么单独开一个 layout**：这些页面是**索引**，不是文章。
   Hexo 找不到 ``page.ejs`` 时会退回 ``post.ejs`` —— 那一套会带上发布日期、
   分类标签、字数、阅读时长、上下篇导航，对一页索引全是不相干的东西
-  （一篇文章的上下篇，对「数据库内核这条赛道」没有任何意义）。
+  （一篇文章的上下篇，对「数据库内核这个合集」没有任何意义）。
   自己一个 layout，只留面包屑和正文。
 
   **正文从哪来**：Markdown，由 ``tools/build-learning-path.py`` 生成；
@@ -25,7 +25,7 @@
           成长路线（/journey/）用的是同一个版式，它在 front matter 里
           写 crumb_label / crumb_path 把这一层换成它自己。
           **只换父级这一层** —— 当期页名不进面包屑，期名在 H1 里，
-          跟现在的赛道页一个样。 %>
+          跟现在的合集页一个样。 %>
       <a href="<%- url_for(page.crumb_path || '/learning/') %>"><%= page.crumb_label || '学习路径' %></a>
     </div>
 

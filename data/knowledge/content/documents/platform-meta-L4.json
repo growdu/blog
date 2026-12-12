@@ -40,7 +40,7 @@
       "order": 30,
       "role": "core",
       "status": "published",
-      "summary": "三个只改「怎么展示」、不改「属于哪」的开关：历史赛道分层、display_stages 收起、spine 主线链。以及为什么它们必须分开于 match 这一个键。"
+      "summary": "三个只改「怎么展示」、不改「属于哪」的开关：历史合集分层、display_stages 收起、spine 主线链。以及为什么它们必须分开于 match 这一个键。"
     },
     {
       "id": "L4-info-architecture-terminology-guard",

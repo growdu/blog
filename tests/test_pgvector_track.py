@@ -1,8 +1,8 @@
-"""pgvector 赛道的守卫：文章里断言的索引能力，必须与 operator class 快照对得上。
+"""pgvector 合集的守卫：文章里断言的索引能力，必须与 operator class 快照对得上。
 
 **背景**
 ------
-pgvector 赛道讲的是源码。这类文章最容易犯的错不是「写错了代码」，
+pgvector 合集讲的是源码。这类文章最容易犯的错不是「写错了代码」，
 而是**「断言了一个看起来合理、实际上不成立的事实」**。
 
 2026-12-04 出过一次：L1 那篇写「`bit` 建不了 IVFFlat（IVFFlat 需要向量语义，
@@ -324,7 +324,7 @@ def test_every_opclass_named_in_the_articles_exists_in_the_snapshot():
 
 # --------------------------------------------------------------------- 外部符号
 #
-# 2026-12-04 起，L6 阶段讲的是「pgvector 之前 PostgreSQL 自己站在哪里」。
+# 2026-12-04 起，L6 系列讲的是「pgvector 之前 PostgreSQL 自己站在哪里」。
 # 那一段必然要提到**别的扩展**的算子与 operator class：
 # cube 的 `gist_cube_ops`、earthdistance 的 `<@>`。
 #
@@ -416,7 +416,7 @@ def _article_symbol_meaning_tables():
     | --- | --- | --- |
     | `<#>` | `distance_taxicab` | 曼哈顿距离（L1） |
 
-    归属由表**上面最近的一行正文**给出——本赛道里这类表讲的是某个扩展
+    归属由表**上面最近的一行正文**给出——本合集里这类表讲的是某个扩展
     自己的算子，正文会写明是哪个扩展（cube / pgvector）。
     """
     results = []

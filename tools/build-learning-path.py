@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""把全站每一篇文章归到「赛道 + 阶段」，生成学习路径页面。
+"""把全站每一篇文章归到「合集 + 系列」，生成学习路径页面。
 
 **为什么要有这个工具**
 ------------------
@@ -12,7 +12,7 @@
 **分类规则在哪**
 ----------------
 规则不在这个文件里，在仓库根的 ``data/learning-path.json``——那是人工策展的
-部分：8 条赛道，每条赛道几个阶段，每个阶段一条条匹配规则。
+部分：8 个合集，每个合集几个系列，每个系列一条条匹配规则。
 改那个文件就能改路径，不用改代码。
 
 **怎么分类**
@@ -20,15 +20,15 @@
 读 ``source/_posts/``（sync 之后的产物，front matter 和最终 permalink 都是对的），
 对每篇文章：
 
-1. 按赛道顺序试 ``track_match``，第一条命中的就是它的赛道；
-2. 在赛道内按阶段顺序试 ``stages[].match``，第一条命中的就是它的阶段；
-3. 都不中就落到 ``fallback_stage``（通常是最后一个阶段）。
+1. 按合集顺序试 ``track_match``，第一条命中的就是它的合集；
+2. 在合集内按系列顺序试 ``stages[].match``，第一条命中的就是它的系列；
+3. 都不中就落到 ``fallback_stage``（通常是最后一个系列）。
 
 **分类不出来的怎么办**
 ----------------------
 一条都匹配不上的文章会进 ``unclassified`` 清单，脚本以非零退出码结束，
 ``tests/test_learning_path.py`` 也会因此失败——**漏归类必须补规则，不许悄悄
-塞进兜底阶段**。
+塞进兜底系列**。
 
 落进 ``fallback_stage`` 的文章（也就是「没有专属规则」的那些）同样被记在
 ``stage["fallback_posts"]`` 里，守卫测试钉住它是空的：**兜底只防崩溃，
@@ -36,8 +36,8 @@
 
 **产物**
 ------
-    source/learning/index.md           总览页（赛道地图 + 从哪开始）
-    source/learning/<track>/index.md   每条赛道一页（阶段表 + 全部文章）
+    source/learning/index.md           总览页（合集地图 + 从哪开始）
+    source/learning/<track>/index.md   每个合集一页（系列表 + 全部文章）
     source/_data/learning.json         给首页/主题用的结构化数据
 
 用法：
@@ -79,12 +79,12 @@ EXCLUDED_DIR_NAMES = frozenset({
 })
 
 #: 文件名开头的编号（``ai/03_AI怎么读懂文字``、``.../07-btree-index``）。
-#: 带编号的说明它自己是一条有序的系列，阶段内要按编号排，不能按时间排。
+#: 带编号的说明它自己是一条有序的系列，系列内要按编号排，不能按时间排。
 LEADING_NUMBER = re.compile(r"^(?:.*/)?(\d+)(?:[-_]|$)")
 
 
 def sort_key(post: dict):
-    """阶段内的排序键。
+    """系列内的排序键。
 
     **带编号的系列在前，按编号排；其余按时间由早到晚。**
 
@@ -320,8 +320,8 @@ def match_any(rules: list[dict], post: dict) -> bool:
 
 #: 角色的优先级：主线 > 素材 > 专题。
 #:
-#: 分类是自顶向下跑的（阶段 → 子阶段），子阶段的规则会**再判一次**
-#: 角色。子阶段没有声明 tier 时不该把父阶段判出来的「素材」降回
+#: 分类是自顶向下跑的（系列 → 子阶段），子阶段的规则会**再判一次**
+#: 角色。子阶段没有声明 tier 时不该把父系列判出来的「素材」降回
 #: 「专题」—— 那就等于子阶段的规则把素材层的标记擦掉了。
 TIER_ORDER = {"topic": 0, "material": 1, "spine": 2}
 
@@ -356,15 +356,15 @@ def tier_of(rules: list[dict], post: dict) -> str:
 
 
 def all_track_specs(rules: dict) -> list[dict]:
-    """展平：当前赛道的规则表 + 历史赛道的规则表。
+    """展平：当前合集的规则表 + 历史合集的规则表。
 
-    **分类用的是同一份展平列表** —— 历史赛道只是换了个位置，
-    不是另一套规则：它的 id、阶段与匹配规则一个字没改。
+    **分类用的是同一份展平列表** —— 历史合集只是换了个位置，
+    不是另一套规则：它的 id、系列与匹配规则一个字没改。
 
     展平后的**顺序变了**（当前在前、历史在后），而匹配规则是
     「从上往下第一条命中即生效」。所以展平顺序必须验过：守卫
     ``tests/test_learning_path.py`` 里有一条逐篇对照，把「每篇文章落在
-    哪条赛道的哪个阶段」跟展平前的结果逐条比，差一条就红。
+    哪个合集的哪个系列」跟展平前的结果逐条比，差一条就红。
     """
     specs = list(rules.get("tracks") or [])
     history = rules.get("history") or {}
@@ -373,21 +373,21 @@ def all_track_specs(rules: dict) -> list[dict]:
 
 
 def history_ids(rules: dict) -> set[str]:
-    """历史赛道的 id 集合。"""
+    """历史合集的 id 集合。"""
     history = rules.get("history") or {}
     return {t["id"] for t in (history.get("tracks") or [])}
 
 
 def classify_stage(members: list[dict], spec_stage: dict,
                    assigned: set) -> dict:
-    """把一篇文章分到一个阶段（含子阶段）。
+    """把一篇文章分到一个系列（含子阶段）。
 
-    阶段与子阶段是**同一套逻辑的递归**（2026-12-04，多叉树）：一个
-    ``spec_stage`` 可以有 ``children``，子阶段的规则先于父阶段生效 ——
-    先命中的先占位。父阶段的 ``match`` 兜住整段，子阶段的 ``match``
+    系列与子阶段是**同一套逻辑的递归**（2026-12-04，多叉树）：一个
+    ``spec_stage`` 可以有 ``children``，子阶段的规则先于父系列生效 ——
+    先命中的先占位。父系列的 ``match`` 兜住整段，子阶段的 ``match``
     把它细分下去。
 
-    返回的 stage dict 与阶段同形：``id`` / ``title`` / ``goal`` /
+    返回的 stage dict 与系列同形：``id`` / ``title`` / ``goal`` /
     ``posts`` / ``spine_posts`` / ``extra_posts`` / ``spine_next`` /
     ``children``。
     """
@@ -409,13 +409,13 @@ def classify_stage(members: list[dict], spec_stage: dict,
         "title": spec_stage["title"],
         "goal": spec_stage.get("goal", ""),
         "posts": hit,
-        # 这篇文章是靠兜底阶段进来的（没写专属规则）——见 classify() 的注释。
+        # 这篇文章是靠兜底系列进来的（没写专属规则）——见 classify() 的注释。
         "fallback_posts": [],
         "children": [],
     }
 
-    # 子阶段：递归下去。子阶段的文章**同时**留在父阶段的 posts 里
-    # （父阶段是这一段的汇总），但父阶段渲染时会把它们从「其它材料」
+    # 子阶段：递归下去。子阶段的文章**同时**留在父系列的 posts 里
+    # （父系列是这一段的汇总），但父系列渲染时会把它们从「其它材料」
     # 里去掉，免得同一篇出现两次。
     child_assigned = set()
     for spec_child in spec_stage.get("children") or []:
@@ -462,19 +462,19 @@ def classify_stage(members: list[dict], spec_stage: dict,
 
 
 def classify(posts: list[dict], rules: dict) -> tuple[list[dict], list[dict]]:
-    """把每篇文章分到「赛道 + 阶段」。
+    """把每篇文章分到「合集 + 系列」。
 
-    返回 ``(tracks, unclassified)``：``tracks`` 是每个赛道的阶段列表
-    （当前赛道与历史赛道都在里面，靠 ``historical`` 标记区分），
-    ``unclassified`` 是没能归到任何赛道的文章。
+    返回 ``(tracks, unclassified)``：``tracks`` 是每个合集的系列列表
+    （当前合集与历史合集都在里面，靠 ``historical`` 标记区分），
+    ``unclassified`` 是没能归到任何合集的文章。
     """
     tracks = []
     used = set()
     historical = history_ids(rules)
 
     for spec in all_track_specs(rules):
-        # 先定赛道：这一条赛道管的文章是哪些。**必须先判赛道再判阶段**——
-        # 否则赛道里的兜底阶段（catch_all）会把后面几条赛道的文章也吞掉。
+        # 先定合集：这一个合集管的文章是哪些。**必须先判合集再判系列**——
+        # 否则合集里的兜底系列（catch_all）会把后面几个合集的文章也吞掉。
         members = [p for p in posts
                    if p["rel"] not in used
                    and match_any(spec.get("track_match"), p)]
@@ -482,13 +482,13 @@ def classify(posts: list[dict], rules: dict) -> tuple[list[dict], list[dict]]:
             used.add(p["rel"])
 
         stages = []
-        # 阶段之间**互斥**：一篇文章只落一个阶段。阶段按顺序贪心分配，
+        # 系列之间**互斥**：一篇文章只落一个系列。系列按顺序贪心分配，
         # 先命中先占位 —— 所以规则要按「具体 → 笼统」写。
         assigned = set()
         for spec_stage in spec["stages"]:
             stages.append(classify_stage(members, spec_stage, assigned))
 
-        # 兜底阶段：这条赛道里一条阶段规则都没命中的文章 → 落这儿。
+        # 兜底系列：这个合集里一条系列规则都没命中的文章 → 落这儿。
         #
         # **兜底只是防崩溃，不是防偷懒**：文章落进兜底，意味着它没有专属
         # 规则。``tests/test_learning_path.py`` 因此钉住「兜底吸收 0 篇」
@@ -525,11 +525,11 @@ def classify(posts: list[dict], rules: dict) -> tuple[list[dict], list[dict]]:
         # （spine 的计算在 ``classify_stage()`` 里 —— 那里才知道子阶段的
         # 归属，主线可能在子阶段里。）
 
-        # 赛道级主线：一条**跨阶段**的链。
+        # 合集级主线：一条**跨系列**的链。
         #
-        # 阶段级 spine 决定「这一段里哪几篇是主线」（置顶、排序），
-        # 赛道级 spine 决定「整条赛道的主线怎么串起来」。两件事都得有：
-        # 主线 14 篇分布在十几个阶段里，只做段内导航的话，读到
+        # 系列级 spine 决定「这一段里哪几篇是主线」（置顶、排序），
+        # 合集级 spine 决定「整个合集的主线怎么串起来」。两件事都得有：
+        # 主线 14 篇分布在十几个系列里，只做段内导航的话，读到
         # 「崩溃恢复」时根本不知道下一篇是「物理复制」还是本段的某篇
         # 材料 —— 段内导航解决不了跨段的连续性。
         track_spine = []
@@ -548,21 +548,21 @@ def classify(posts: list[dict], rules: dict) -> tuple[list[dict], list[dict]]:
 
         tracks.append({
             "id": spec["id"],
-            # 老赛道 id。赛道改过名字之后，老地址要还能进（§8.3）。
+            # 老合集 id。合集改过名字之后，老地址要还能进（§8.3）。
             "aliases": spec.get("aliases", []),
             "title": spec["title"],
             "icon": spec.get("icon", ""),
             "summary": spec.get("summary", ""),
             "audience": spec.get("audience", ""),
             "goal": spec.get("goal", ""),
-            # 学习路径里铺开几个阶段（规则表里的 ``display_stages``）。
+            # 学习路径里铺开几个系列（规则表里的 ``display_stages``）。
             # **只切展示**：归属、permalink、``learning.json`` 都不受影响。
-            # 2026-12-10：当前没有赛道在用（首页已改精选导航，不再列阶段）。
+            # 2026-12-10：当前没有合集在用（首页已改精选导航，不再列系列）。
             "display_stages": spec.get("display_stages"),
-            # 这条赛道是不是在「历史学习路径」下面（2026-12-03 起）。
+            # 这个合集是不是在「历史学习路径」下面（2026-12-03 起）。
             "historical": spec["id"] in historical,
             "stages": stages,
-            # 全局主线链：跨阶段的有序文章表 + 显式的后继声明
+            # 全局主线链：跨系列的有序文章表 + 显式的后继声明
             "spine_posts": track_spine,
             "spine_next": track_spine_next,
             "count": sum(len(s["posts"]) for s in stages),
@@ -580,7 +580,7 @@ def _render_section(lines: list[str], node: dict, global_rels: list[str],
                     global_next: dict) -> None:
     """渲染一段的「主线章节」与「其它材料」。
 
-    ``node`` 是阶段或子阶段 —— 两者形状相同，所以同一段代码两处用。
+    ``node`` 是系列或子阶段 —— 两者形状相同，所以同一段代码两处用。
     """
     spine = node.get("spine_posts") or []
     extra = node.get("extra_posts")
@@ -635,7 +635,7 @@ def _spine_nav(post: dict, rels: list[str], by_rel: dict, prev_map: dict,
     主线是**一条链**，读到这篇就要知道上一篇是谁、下一篇是谁 —— 这
     以前只能靠文件名前缀隐含，现在由规则表明写，渲染出来看得见。
 
-    跨阶段也接得上：主线 14 篇散在十几个阶段里，段内导航只能覆盖
+    跨系列也接得上：主线 14 篇散在十几个系列里，段内导航只能覆盖
     其中三段。
     """
     rel = post["rel"]
@@ -679,7 +679,7 @@ def _column_count(n: int) -> int:
     挑列数的三条规矩：
 
     1. 列数落在 **2..4**：少于 2 列卡片太宽，多于 4 列一排放五个太多
-       （2026-12-10 从 2..5 收到 2..4：13 条赛道时 5 列一排五张，
+       （2026-12-10 从 2..5 收到 2..4：13 个合集时 5 列一排五张，
        读者反馈太密）；卡片数除以列数**余 1** 的场合由模板兜底 ——
        最后一张卡（按排序规矩恰好是压底的 platform-meta）跨整行
        （``lane-card--span``），不算孤卡；
@@ -709,34 +709,34 @@ def build_data(tracks: list[dict], total: int, history_meta: dict | None = None,
     单独抽出来是为了能直接测：首页面板是照着这份数据画的，
     数据缺一项（图标、简介、链接），首页就少一块。
 
-    **首页只画当前赛道**（2026-12-03 起）：历史赛道在 ``history`` 里，
+    **首页只画当前合集**（2026-12-03 起）：历史合集在 ``history`` 里，
     首页面板画它们等于把「更早的、已经不更新的内容」继续摆在门面上。
     但历史的那份数据也要给出去 —— 首页要留一个入口指向
-    ``/learning/history/``，那个入口上的数字（几条赛道、多少篇）就是从
+    ``/learning/history/``，那个入口上的数字（几个合集、多少篇）就是从
     这里读的。
 
-    **首页画全部当前赛道**（2026-12-10 定稿：曾试过 4–6 条精选
+    **首页画全部当前合集**（2026-12-10 定稿：曾试过 4–6 条精选
     （``home_featured`` 策展清单），按用户决定回退——13 条全部照旧展示；
-    保留的是三级导航：卡上阶段牌可点直达该阶段锚点、「更多」卡内展开）。
+    保留的是三级导航：卡上系列牌可点直达该系列锚点、「更多」卡内展开）。
     完整目录在 ``/learning/``，历史系列在 ``/learning/history/``。
 
-    **卡上的阶段牌**（2026-12-10 第三次迭代）：精选卡展示前
-    ``home_stage_limit`` 个阶段牌（超出折进「更多」，点击展开全部），
-    每个阶段牌是链接 —— 直达系列页里该阶段的锚点（``#stage-<id>``，
-    由 ``render_track`` 在每个阶段标题前输出）。上限是**全局默认**，
-    不再按赛道单独配置。
+    **卡上的系列牌**（2026-12-10 第三次迭代）：精选卡展示前
+    ``home_stage_limit`` 个系列牌（超出折进「更多」，点击展开全部），
+    每个系列牌是链接 —— 直达系列页里该系列的锚点（``#stage-<id>``，
+    由 ``render_track`` 在每个系列标题前输出）。上限是**全局默认**，
+    不再按合集单独配置。
     """
     current = [t for t in tracks if not t.get("historical")]
     archived = [t for t in tracks if t.get("historical")]
 
     data = {
         "total": total,
-        # 首页卡片网格排几列 —— 由当前赛道数算出来（_column_count），
+        # 首页卡片网格排几列 —— 由当前合集数算出来（_column_count），
         # 列数落在 2..5 且最后一行不留孤卡。
         "columns": _column_count(len(current)),
-        # 卡上阶段牌的上限（全局默认）：超出折进「更多」，点击展开全部。
+        # 卡上系列牌的上限（全局默认）：超出折进「更多」，点击展开全部。
         "home_stage_limit": home_stage_limit,
-        # tracks = 全部当前赛道：首页画它们，总览页与归档反查也用它们。
+        # tracks = 全部当前合集：首页画它们，总览页与归档反查也用它们。
         "tracks": [_track_data(t) for t in current],
     }
     if archived:
@@ -748,9 +748,9 @@ def build_data(tracks: list[dict], total: int, history_meta: dict | None = None,
             "count": sum(t["count"] for t in archived),
             "stage_count": sum(len(t["stages"]) for t in archived),
             "url": _rooted_path("/learning/history/"),
-            # 历史赛道的条目与当前赛道**同形**（阶段与文章清单都在）。
-            # 归档页靠这份数据反查「文章 → 赛道/阶段」—— 只给摘要的话，
-            # 那 545 篇历史文章在归档页上就没有赛道链接、也没有配色了。
+            # 历史合集的条目与当前合集**同形**（系列与文章清单都在）。
+            # 归档页靠这份数据反查「文章 → 合集/系列」—— 只给摘要的话，
+            # 那 545 篇历史文章在归档页上就没有合集链接、也没有配色了。
             "tracks": [dict(_track_data(t), stage_count=len(t["stages"]))
                        for t in archived],
         }
@@ -758,12 +758,12 @@ def build_data(tracks: list[dict], total: int, history_meta: dict | None = None,
 
 
 def _track_data(track: dict) -> dict:
-    """一条赛道在首页面板里要用的数据。
+    """一个合集在首页面板里要用的数据。
 
-    ``stages`` 里是**全部**阶段 —— 归档页靠它反查每篇文章的赛道与阶段
+    ``stages`` 里是**全部**系列 —— 归档页靠它反查每篇文章的合集与系列
     （见 tests/test_learning_path.py 的归档反查守卫），少一段就有文章
     在归档页上没标签、没配色。2026-12-10 起首页改**精选导航**：卡片
-    不再画阶段清单（系列阶段目录留在 ``/learning/<id>/`` 自己那一页），
+    不再画系列清单（系列系列目录留在 ``/learning/<id>/`` 自己那一页），
     ``stages`` 纯粹服务于归档反查。
     """
     return {
@@ -778,8 +778,8 @@ def _track_data(track: dict) -> dict:
     }
 
 
-# 「已经在写数据库内核」那一格指向哪条赛道的哪个阶段。
-# 这里写的是**查表用的 id**，不是地址：赛道改名、阶段重排之后，
+# 「已经在写数据库内核」那一格指向哪个合集的哪个系列。
+# 这里写的是**查表用的 id**，不是地址：合集改名、系列重排之后，
 # 这一格跟着规则表走，不会指向一个已经不存在的页面。
 DEEP_DIVE_TRACK = "postgresql"
 DEEP_DIVE_STAGE = "L7"
@@ -788,7 +788,7 @@ DEEP_DIVE_STAGE = "L7"
 def _deep_dive_cell(tracks: list[dict]) -> str:
     track = next((t for t in tracks if t["id"] == DEEP_DIVE_TRACK), None)
     if track is None:
-        return "从下面挑一条赛道"
+        return "从下面挑一个合集"
     stage = next((s for s in track["stages"] if s["id"] == DEEP_DIVE_STAGE), None)
     url = _rooted_path("/learning/%s/" % track["id"])
     label = stage["title"] if stage else DEEP_DIVE_STAGE
@@ -810,8 +810,8 @@ def render_overview(tracks: list[dict], total: int,
         "",
         "# 学习路径",
         "",
-        "全站 %d 篇文章，按**赛道**和**阶段**排成了一条可以从头读到尾的路。" % total,
-        "每条赛道都说明了：读它之前该会什么、读完能做什么、下一篇读哪篇。",
+        "全站 %d 篇文章，按**合集**和**系列**排成了一条可以从头读到尾的路。" % total,
+        "每个合集都说明了：读它之前该会什么、读完能做什么、下一篇读哪篇。",
         "",
         "**不是分类，是顺序。** 文章按主题分了类（分类页 2026-11-19 整套退休了，",
         "那一层只留在文章自己的 front matter 里），那是**检索**用的；",
@@ -822,13 +822,13 @@ def render_overview(tracks: list[dict], total: int,
         "| 你是谁 | 从这里进 |",
         "| --- | --- |",
         "| 只想找一篇能马上用的文章 | [归档页](%s)，按时间翻 |" % _rooted_path("/archives/"),
-        "| 想系统学一门技术 | 下面挑一条赛道，从它的 **L1** 开始 |",
+        "| 想系统学一门技术 | 下面挑一个合集，从它的 **L1** 开始 |",
         "| 想按**一条线**从头走到尾 | [成长路线](%s) —— 我自己走过的顺序，5 期主线 + 一段选修 |"
         % _rooted_path("/journey/"),
         "| 已经在写数据库内核 | %s |" % _deep_dive_cell(tracks),
         "| 只想看看这个站长什么样 | [首页](%s) |" % _rooted_path("/"),
         "",
-        "## 赛道地图",
+        "## 合集地图",
         "",
     ]
     for t in tracks:
@@ -837,7 +837,7 @@ def render_overview(tracks: list[dict], total: int,
         lines.append("")
         lines.append("%s" % t["summary"])
         lines.append("")
-        lines.append("| 阶段 | 主题 | 文章数 |")
+        lines.append("| 系列 | 主题 | 文章数 |")
         lines.append("| --- | --- | ---: |")
         all_stages = t.get("stages") or []
         shown = _display_stages(t)
@@ -845,12 +845,12 @@ def render_overview(tracks: list[dict], total: int,
             lines.append("| **%s** | %s | %d |" % (s["id"], s["title"], len(s["posts"])))
         rest = all_stages[len(shown):]
         if rest:
-            lines.append("| [**%s**](%s) | 更多阶段（不在路径上） | %d |" % (
+            lines.append("| [**%s**](%s) | 更多系列（不在路径上） | %d |" % (
                 _stage_range(rest), _track_all_url(t),
                 _stage_post_count(rest)))
         lines.append("")
 
-    # 历史学习路径（2026-12-03 起）：总览页上**不铺开**那七条赛道 ——
+    # 历史学习路径（2026-12-03 起）：总览页上**不铺开**那七个合集 ——
     # 铺开的话这一页就变成两倍长，而它们已经不在更新序列里了。
     # 给一个入口，进去是一张二级页面清单。
     if archived:
@@ -859,7 +859,7 @@ def render_overview(tracks: list[dict], total: int,
         history_stages = sum(len(t["stages"]) for t in archived)
         lines.append("## 历史学习路径")
         lines.append("")
-        lines.append("更早写下的 **%d 条赛道 / %d 个阶段 / %d 篇** 收在下面这一页。"
+        lines.append("更早写下的 **%d 个合集 / %d 个系列 / %d 篇** 收在下面这一页。"
                      % (len(archived), history_stages, history_count))
         lines.append("文章一篇没删，只是**不再更新**，也不再摆在首页上 —— "
                      "它们现在是二级页面。")
@@ -879,8 +879,8 @@ def render_overview(tracks: list[dict], total: int,
 def render_history(archived: list[dict], history_meta: dict | None = None) -> str:
     """历史学习路径的一级页面：列出那七条二级页面。
 
-    这一页**不铺开**每条赛道的阶段表 —— 铺开的话就是七份总览页叠在一起。
-    这里只给每条赛道的「是什么、有多少、在哪」，点进去还是原来那一页。
+    这一页**不铺开**每个合集的系列表 —— 铺开的话就是七份总览页叠在一起。
+    这里只给每个合集的「是什么、有多少、在哪」，点进去还是原来那一页。
     """
     meta = history_meta or {}
     lines = [
@@ -902,9 +902,9 @@ def render_history(archived: list[dict], history_meta: dict | None = None) -> st
     if meta.get("goal"):
         lines.append("**读完能做什么**：%s" % meta["goal"])
         lines.append("")
-    lines.append("## %d 条赛道" % len(archived))
+    lines.append("## %d 个合集" % len(archived))
     lines.append("")
-    lines.append("| 赛道 | 阶段 | 文章数 | 是什么 |")
+    lines.append("| 合集 | 系列 | 文章数 | 是什么 |")
     lines.append("| --- | ---: | ---: | --- |")
     for t in archived:
         lines.append("| [%s](%s) | %d | %d | %s |" % (
@@ -917,13 +917,13 @@ def render_history(archived: list[dict], history_meta: dict | None = None) -> st
 
 
 def _display_stages(track: dict) -> list[dict]:
-    """这条赛道在学习路径里铺开哪几个阶段。
+    """这个合集在学习路径里铺开哪几个系列。
 
     **只切展示，不动数据**：文章归属、permalink、``learning.json``
-    （归档页靠它反查每篇文章的赛道与阶段）一个都不变。规则表里给赛道
+    （归档页靠它反查每篇文章的合集与系列）一个都不变。规则表里给合集
     写 ``display_stages`` 就是「路径只铺到第几段」。
 
-    没有这个键的赛道照旧全铺 —— 别的赛道本来就没那么长。
+    没有这个键的合集照旧全铺 —— 别的合集本来就没那么长。
     """
     limit = track.get("display_stages")
     stages = track.get("stages") or []
@@ -933,7 +933,7 @@ def _display_stages(track: dict) -> list[dict]:
 
 
 def _stage_range(stages: list[dict]) -> str:
-    """一段连续阶段 id 的写法：``L09–L20``（只有一个就是它自己）。"""
+    """一段连续系列 id 的写法：``L09–L20``（只有一个就是它自己）。"""
     ids = [s["id"] for s in stages]
     if len(ids) == 1:
         return ids[0]
@@ -941,16 +941,16 @@ def _stage_range(stages: list[dict]) -> str:
 
 
 def _stage_post_count(stages: list[dict]) -> int:
-    """这些阶段一共有多少篇。
+    """这些系列一共有多少篇。
 
-    父阶段的 ``posts`` 里**含着**子阶段的文章（父阶段是这一段的汇总），
+    父系列的 ``posts`` 里**含着**子阶段的文章（父系列是这一段的汇总），
     所以直接求和不会重复计数。
     """
     return sum(len(s["posts"]) for s in stages)
 
 
 def _track_all_url(track: dict) -> str:
-    """这条赛道「全部文章」页的地址。"""
+    """这个合集「全部文章」页的地址。"""
     return _rooted_path("/learning/%s/all/" % track["id"])
 
 
@@ -960,7 +960,7 @@ def track_all_source_path(track: dict) -> Path:
     **必须是 ``all/index.md``，不能是 ``all.md``** —— 这是踩过的坑：
     Hexo 对 ``source/`` 里的 ``.md`` **直接产同名 ``.html``**
     （``all.md`` → ``all.html``，地址成了 ``/learning/postgresql/all.html``），
-    套一层目录才是 ``/learning/postgresql/all/``。赛道页本身也一样：
+    套一层目录才是 ``/learning/postgresql/all/``。合集页本身也一样：
     ``index.md`` → ``index.html`` → ``/learning/postgresql/``。
     """
     return OUT_DIR / track["id"] / "all" / "index.md"
@@ -971,7 +971,7 @@ def _collection_meta(cid: str):
 
     Phase 1 落地的知识元数据（引用一致性由 tools/build-knowledge.py
     validate 校验）。没有这份数据或解析失败时返回 ``None`` —— 合集页
-    降级为只有阶段路线的版本，不编内容（编辑待办由 validate 报警告）。
+    降级为只有系列路线的版本，不编内容（编辑待办由 validate 报警告）。
     """
     path = REPO_ROOT / "data" / "knowledge" / "content" / "collections" / "{}.json".format(cid)
     if not path.is_file():
@@ -983,11 +983,11 @@ def _collection_meta(cid: str):
 
 
 def render_track(track: dict) -> str:
-    """一条赛道的学习路径页。
+    """一个合集的学习路径页。
 
-    **只铺开前几个阶段**（规则表里的 ``display_stages``）：赛道可能比
+    **只铺开前几个系列**（规则表里的 ``display_stages``）：合集可能比
     别的长得多，全铺开的话路径页会长到没法用 —— 而「路径」是给
-    「从头读到尾」用的，不是全部文章的目录。被收起来的阶段去了同赛道
+    「从头读到尾」用的，不是全部文章的目录。被收起来的系列去了同合集
     的「全部文章」页：文章一篇没删，只是不再是路径上的一站。
     """
     all_stages = track.get("stages") or []
@@ -1022,7 +1022,7 @@ def render_track(track: dict) -> str:
         updated = meta.get("updated_at") or ""
         status = meta.get("status") or ""
         if status == "archived":
-            lines += ["> **这条合集已归档**：内容照常可访问，但不再更新。", ""]
+            lines += ["> **这个合集已归档**：内容照常可访问，但不再更新。", ""]
         elif updated:
             lines += ["> 维护状态：持续更新 · 最近更新 %s。" % updated, ""]
     lines += [
@@ -1048,16 +1048,16 @@ def render_track(track: dict) -> str:
             lines += ["- %s" % x for x in prereq]
             lines.append("")
     lines += [
-        "## 阶段一览",
+        "## 系列一览",
         "",
     ]
     if has_children:
-        lines.append("每个阶段下面还有子阶段 —— 一级阶段对应源码的一级模块，"
+        lines.append("每个系列下面还有子阶段 —— 一级系列对应源码的一级模块，"
                      "子阶段对应二级目录。")
     else:
-        lines.append("这条赛道分成 %d 个阶段。" % len(all_stages))
+        lines.append("这个合集分成 %d 个系列。" % len(all_stages))
     lines.append("")
-    lines.append("| 阶段 | 主题 | 文章数 | 读完这一阶段，你该能做到 |")
+    lines.append("| 系列 | 主题 | 文章数 | 读完这一系列，你该能做到 |")
     lines.append("| --- | --- | ---: | --- |")
     for s in shown:
         # Lxx 链到**系列独立页**（/learning/<cid>/<sid>/，由
@@ -1068,22 +1068,22 @@ def render_track(track: dict) -> str:
     lines.append("")
 
     if rest:
-        lines.append("> 学习路径铺到 **%s** 为止。后面 %s 共 %d 个阶段、%d 篇是"
+        lines.append("> 学习路径铺到 **%s** 为止。后面 %s 共 %d 个系列、%d 篇是"
                      "**延伸内容**，不在路径上 —— 文章照常发布，清单见"
-                     "[这条赛道的全部文章](%s)。"
+                     "[这个合集的全部文章](%s)。"
                      % (shown[-1]["id"], _stage_range(rest), len(rest),
                         _stage_post_count(rest), _track_all_url(track)))
         lines.append("")
 
-    # 子阶段一览：多叉树的下一层，单独一张表 —— 一级阶段的表塞不下
-    # 二十个阶段的子阶段，挤在一张表里谁也看不清。
+    # 子阶段一览：多叉树的下一层，单独一张表 —— 一级系列的表塞不下
+    # 二十个系列的子阶段，挤在一张表里谁也看不清。
     # 子阶段链到**系列独立页里的那个子阶段**（stage-<id> 锚点）——
     # 四级导航（合集 → 系列 → 子阶段 → 文档）由此闭合。
     with_children = [s for s in shown if s.get("children")]
     if with_children:
         lines.append("## 子阶段一览")
         lines.append("")
-        lines.append("| 阶段 | 子阶段 | 主题 | 文章数 |")
+        lines.append("| 系列 | 子阶段 | 主题 | 文章数 |")
         lines.append("| --- | --- | --- | ---: |")
         for s in with_children:
             for c in s["children"]:
@@ -1094,8 +1094,8 @@ def render_track(track: dict) -> str:
                     c["title"], len(c["posts"])))
         lines.append("")
 
-    # 全局主线链：跨阶段的有序文章表。段内渲染时靠它给出「上一篇 /
-    # 下一篇」—— 主线 14 篇散在十几个阶段里，段内导航接不上。
+    # 全局主线链：跨系列的有序文章表。段内渲染时靠它给出「上一篇 /
+    # 下一篇」—— 主线 14 篇散在十几个系列里，段内导航接不上。
     global_spine = track.get("spine_posts") or []
     global_rels = [p["rel"] for p in global_spine]
     global_by_rel = {p["rel"]: p for p in global_spine}
@@ -1109,7 +1109,7 @@ def render_track(track: dict) -> str:
     for s in shown:
         if not s["posts"]:
             continue
-        # 阶段锚点：首页精选卡上的阶段牌直接链到这里（/learning/<id>/#stage-<id>），
+        # 系列锚点：首页精选卡上的系列牌直接链到这里（/learning/<id>/#stage-<id>），
         # 2026-12-10 三级导航的最后一级。裸 HTML 在 markdown 里原样保留。
         lines.append('<a id="stage-%s"></a>' % s["id"])
         lines.append("## %s · %s" % (s["id"], s["title"]))
@@ -1118,14 +1118,14 @@ def render_track(track: dict) -> str:
         lines.append("")
         # 段内的两节：**主线章节**与**其它材料**。
         #
-        # 只有**定义了 `spine` 的段**才分这两节 —— 别的赛道（ceph、llm-dev…）
+        # 只有**定义了 `spine` 的段**才分这两节 —— 别的合集（ceph、llm-dev…）
         # 一行规则都不用改，渲染出来的页面与之前**逐字节相同**。
         #
         # 两节的条目形状也一样（`- [标题](地址) — 分类`）：守卫
         # ``tests/test_learning_path.py`` 是按这个形状数篇数的，
         # 形状一变，「每篇文章恰好出现一次」就数不出来了。
         # 子阶段（多叉树的下一层）。有子阶段时，主线章节与其它材料
-        # 按子阶段分区呈现 —— 阶段级的主线章节就不再单独渲染一遍，
+        # 按子阶段分区呈现 —— 系列级的主线章节就不再单独渲染一遍，
         # 那会让同一篇文章出现两次。
         children = s.get("children") or []
         if children:
@@ -1151,15 +1151,15 @@ def render_track(track: dict) -> str:
         lines.append("")
 
     if rest:
-        lines.append("## 后面还有 %d 个阶段" % len(rest))
+        lines.append("## 后面还有 %d 个系列" % len(rest))
         lines.append("")
-        lines.append("**%s** 这 %d 个阶段、%d 篇不在路径上 —— 它们是延伸内容，"
+        lines.append("**%s** 这 %d 个系列、%d 篇不在路径上 —— 它们是延伸内容，"
                      "按需查阅：" % (_stage_range(rest), len(rest),
                                     _stage_post_count(rest)))
         lines.append("")
         lines.append("- 文章照常发布、照常可达（[归档页](%s) 按时间翻）；"
                      % _rooted_path("/archives/"))
-        lines.append("- 全部文章的清单见[这条赛道的全部文章](%s)。"
+        lines.append("- 全部文章的清单见[这个合集的全部文章](%s)。"
                      % _track_all_url(track))
         lines.append("")
 
@@ -1188,11 +1188,11 @@ def render_track(track: dict) -> str:
 
 
 def render_track_all(track: dict) -> str:
-    """这条赛道的全部文章 —— 学习路径只铺前几段时的兜底页。
+    """这个合集的全部文章 —— 学习路径只铺前几段时的兜底页。
 
-    **路径是给「从头读到尾」用的**，全站文章清单是另一件事。赛道长了
-    （二十个阶段、两百篇）以后，路径页全铺开会长到没法用 —— 所以路径
-    页只铺前几段，剩下的文章在这一页按阶段列全。文章一篇没删，只是
+    **路径是给「从头读到尾」用的**，全站文章清单是另一件事。合集长了
+    （二十个系列、两百篇）以后，路径页全铺开会长到没法用 —— 所以路径
+    页只铺前几段，剩下的文章在这一页按系列列全。文章一篇没删，只是
     换个地方看。
     """
     stages = track.get("stages") or []
@@ -1209,14 +1209,14 @@ def render_track_all(track: dict) -> str:
         "",
         "# %s · 全部文章" % track["title"],
         "",
-        "这条赛道一共 **%d 个阶段 / %d 篇**。学习路径只铺到 **%s** 为止 —— "
-        "这里是全部，按阶段列全。"
+        "这个合集一共 **%d 个系列 / %d 篇**。学习路径只铺到 **%s** 为止 —— "
+        "这里是全部，按系列列全。"
         % (len(stages), track["count"], shown[-1]["id"] if shown else "—"),
         "",
-        "[← 回到这条赛道的学习路径](%s)"
+        "[← 回到这个合集的学习路径](%s)"
         % _rooted_path("/learning/%s/" % track["id"]),
         "",
-        "| 阶段 | 主题 | 文章数 |",
+        "| 系列 | 主题 | 文章数 |",
         "| --- | --- | ---: |",
     ]
     for s in stages:
@@ -1256,9 +1256,9 @@ def render_track_all(track: dict) -> str:
 
 
 def render_alias(alias: str, track: dict) -> str:
-    """老赛道地址的别名页：老链接还得能进。
+    """老合集地址的别名页：老链接还得能进。
 
-    赛道改过名字之后，老的 ``/learning/<老 id>/`` 不能变成 404。
+    合集改过名字之后，老的 ``/learning/<老 id>/`` 不能变成 404。
     这一页是一张跳转页：
 
     * ``meta refresh`` —— 浏览器一跳就过去；
@@ -1275,7 +1275,7 @@ def render_alias(alias: str, track: dict) -> str:
     canonical = _absolute_url(target_path)
     lines = [
         "---",
-        'title: "%s（赛道已改名）"' % track["title"],
+        'title: "%s（合集已改名）"' % track["title"],
         "date: 2026-01-01 00:00:00",
         "type: learning",
         "layout: learning",
@@ -1286,7 +1286,7 @@ def render_alias(alias: str, track: dict) -> str:
         "",
         "# %s" % track["title"],
         "",
-        "这条赛道改过名字了：老地址 `/learning/%s/` 已经并到 **%s**。"
+        "这个合集改过名字了：老地址 `/learning/%s/` 已经并到 **%s**。"
         % (alias, track["title"]),
         "",
         "[继续阅读 →](%s)" % target_url,
@@ -1338,7 +1338,7 @@ def main(argv=None) -> int:
         stages = " ".join("%s:%d" % (s["id"], len(s["posts"])) for s in t["stages"])
         print("  %-16s %3d 篇   %s" % (t["id"], t["count"], stages))
 
-    # 靠兜底阶段进来的文章 = 没有专属规则的文章。守卫测试钉住它是空的，
+    # 靠兜底系列进来的文章 = 没有专属规则的文章。守卫测试钉住它是空的，
     # 这里报出来，是为了让人在本地就能看见「哪几篇还没写规则」。
     via_fallback = [
         rel
@@ -1351,7 +1351,7 @@ def main(argv=None) -> int:
             print("  " + rel)
 
     if result["unclassified"]:
-        print("\n有 %d 篇文章没归到任何赛道 —— 给它们加规则："
+        print("\n有 %d 篇文章没归到任何合集 —— 给它们加规则："
               % len(result["unclassified"]), file=sys.stderr)
         for p in result["unclassified"]:
             print("  %s  (%s)" % (p["rel"], p["title"][:40]), file=sys.stderr)
@@ -1382,19 +1382,19 @@ def main(argv=None) -> int:
         d = OUT_DIR / t["id"]
         d.mkdir(parents=True, exist_ok=True)
         (d / "index.md").write_text(render_track(t), encoding="utf-8")
-        # 「全部文章」页只给**收了阶段**的赛道建 —— 没收的赛道，路径页
+        # 「全部文章」页只给**收了系列**的合集建 —— 没收的合集，路径页
         # 本来就是全部。
         if len(_display_stages(t)) != len(t.get("stages") or []):
             p = track_all_source_path(t)
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(render_track_all(t), encoding="utf-8")
-    # 历史学习路径的一级页面（2026-12-03）：那七条历史赛道是它的二级页面。
+    # 历史学习路径的一级页面（2026-12-03）：那七条历史合集是它的二级页面。
     if archived:
         d = OUT_DIR / history_meta.get("id", "history")
         d.mkdir(parents=True, exist_ok=True)
         (d / "index.md").write_text(
             render_history(archived, history_meta), encoding="utf-8")
-    # 别名页：老赛道地址照旧能进（§8.3）。
+    # 别名页：老合集地址照旧能进（§8.3）。
     aliases = []
     for t in tracks:
         for alias in t.get("aliases", []):
@@ -1407,10 +1407,10 @@ def main(argv=None) -> int:
                                               rules.get("home_stage_limit")),
                                    ensure_ascii=False, indent=2), encoding="utf-8")
 
-    print("生成：%s/index.md + %d 个赛道页 + %s"
+    print("生成：%s/index.md + %d 个合集页 + %s"
           % (OUT_DIR, len(tracks), DATA_OUT))
     if archived:
-        print("历史学习路径：%d 条赛道（%d 篇）在 /learning/%s/ 下"
+        print("历史学习路径：%d 个合集（%d 篇）在 /learning/%s/ 下"
               % (len(archived), sum(t["count"] for t in archived),
                  history_meta.get("id", "history")))
     if aliases:

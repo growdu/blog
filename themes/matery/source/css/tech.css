@@ -60,14 +60,14 @@ header .brand-logo h1.logo-span {
 }
 
 /* learning-page ------------------------------------------------------------
-   学习路径页（/learning/ 和每条赛道一页）的排版。
+   学习路径页（/learning/ 和每个合集一页）的排版。
 
    页面骨架在 themes/matery/layout/learning.ejs，正文是
    tools/build-learning-path.py 生成的 Markdown。这里只管**索引页特有**的
-   那几件事：面包屑、阶段标题、以及「一篇文章一行」的长清单分两栏排。
+   那几件事：面包屑、系列标题、以及「一篇文章一行」的长清单分两栏排。
 
    为什么清单要分两栏：db-internals 的 L7（逻辑复制与流式）有 85 篇，
-   一栏排下来是一屏接一屏 —— 读者根本看不到这条赛道到底有多厚，
+   一栏排下来是一屏接一屏 —— 读者根本看不到这个合集到底有多厚，
    更看不到「我读到第几篇了」。
    ------------------------------------------------------------------------- */
 
@@ -108,7 +108,7 @@ header .brand-logo h1.logo-span {
   padding: 8px 4px 16px;
 }
 
-/* 阶段标题：L1 / L2 …… */
+/* 系列标题：L1 / L2 …… */
 .learning-page__body h2 {
   margin-top: 2.2rem;
   padding-bottom: .35rem;
@@ -119,7 +119,7 @@ header .brand-logo h1.logo-span {
   margin-top: 1.6rem;
 }
 
-/* 阶段里的文章清单：两栏，别让 85 篇文章堆成一堵墙 */
+/* 系列里的文章清单：两栏，别让 85 篇文章堆成一堵墙 */
 .learning-page__body ul {
   columns: 2;
   column-gap: 2.5rem;
@@ -162,20 +162,20 @@ body.DarkMode .learning-page__crumb a:focus-visible {
   color: var(--lp-accent);
 }
 
-/* 首页学习路径面板（当前赛道）-------------------------------------------------
-   赛道卡片复用了 patch-theme.py 注入的 .lane-grid / .lane-card 类名，
-   颜色改用 CSS 变量 --lane-color / --lane-tint：加一条赛道只需要在下面
+/* 首页学习路径面板（当前合集）-------------------------------------------------
+   合集卡片复用了 patch-theme.py 注入的 .lane-grid / .lane-card 类名，
+   颜色改用 CSS 变量 --lane-color / --lane-tint：加一个合集只需要在下面
    加两行变量，不用再写一遍图标、边框、链接三处颜色。
 
-   2026-11-25：加了 Ceph 源码这条赛道，赛道从 8 条变成 9 条。四列排
+   2026-11-25：加了 Ceph 源码这个合集，合集从 8 条变成 9 条。四列排
    9 张卡是「4 + 4 + 1」，第三行那张会被面板裁掉（面板自己是 overflow:auto，
    所以内容不丢，但读者得在面板里滚一下才看得到最后一条）。
    改成五列：9 张卡是「5 + 4」，两行放下，第一屏看全。
 
-   2026-12-03：七条历史赛道移进「历史学习路径」，首页只画当前赛道。
-   同日 `postgresql` 搬回当前赛道，历史赛道回到六条。
+   2026-12-03：七条历史合集移进「历史学习路径」，首页只画当前合集。
+   同日 `postgresql` 搬回当前合集，历史合集回到六条。
    **列数改成由数据给的** —— 模板把生成器算出来的列数写进 --lane-columns，
-   这里读变量，不写死。理由很实在：卡片数会变（加一条赛道、加一个系列），
+   这里读变量，不写死。理由很实在：卡片数会变（加一个合集、加一个系列），
    列数写死就会出现「5 + 1」—— 第二行孤零零一张卡，右边空四格。
    挑列数的规矩在 tools/build-learning-path.py 的 _column_count：
    2..5 列、最后一行不许只剩一张卡、行数越少越好。
@@ -209,8 +209,8 @@ body.DarkMode .learning-page__crumb a:focus-visible {
   background: var(--lane-tint, rgba(0, 150, 136, .12));
 }
 
-/* 首页精选卡不再列阶段清单（2026-12-10 改版）：阶段目录是系列页自己的
-   职责，卡上只剩标题、简介、「进入系列」。原来那套阶段角标样式全家
+/* 首页精选卡不再列系列清单（2026-12-10 改版）：系列目录是系列页自己的
+   职责，卡上只剩标题、简介、「进入系列」。原来那套系列角标样式全家
    随改版退役（含暗色模式那条）。 */
 
 /* 标题行右边那两条入口（「浏览全部系列」/「重走来时路」）的样式，
@@ -244,8 +244,8 @@ body.DarkMode .learning-page__crumb a:focus-visible {
 }
 
 /* 历史学习路径的入口行（2026-12-03）
-   七条历史赛道不在首页画成卡片，但也不能就此消失 —— 面板底下留一行，
-   指到 /learning/history/，那七条赛道是它的二级页面。
+   七条历史合集不在首页画成卡片，但也不能就此消失 —— 面板底下留一行，
+   指到 /learning/history/，那七个合集是它的二级页面。
 
    这一行是**面板之外**的一行（网格是 flex:1，自己把空间吃满），
    所以它的高度是从面板里挤出来的：行高压到 1.4，字号 13.5px。 */
@@ -290,14 +290,14 @@ body.DarkMode .learning-path__history a {
   color: #4db6ac;
 }
 
-/* 赛道配色：每条赛道一个色（--lane-color 描边/图标/链接，--lane-tint 淡底）
-   类名跟着 `data/learning-path.json` 的 track.id 走 —— 改了赛道 id，
+/* 合集配色：每个合集一个色（--lane-color 描边/图标/链接，--lane-tint 淡底）
+   类名跟着 `data/learning-path.json` 的 track.id 走 —— 改了合集 id，
    这里就得跟着改，否则那张卡片会退回默认色（看起来像没配过）。
    2026-11-26 目录重排：db-internals → postgresql，linux-network → linux。
-   2026-12-01 新增 llm-dev（大模型开发）赛道。
-   2026-12-02 新增 dpdk（DPDK 源码内核）赛道 —— 琥珀色，与 dataplane 的橙
+   2026-12-01 新增 llm-dev（大模型开发）合集。
+   2026-12-02 新增 dpdk（DPDK 源码内核）合集 —— 琥珀色，与 dataplane 的橙
    刻意拉开一档：两条线都是 DPDK related，但一张是「环境与实践」，一张是「源码内核」。
-   2026-12-07 新增 vllm（vLLM 源码内核）赛道 —— 橄榄绿（#558b2f）。它排在
+   2026-12-07 新增 vllm（vLLM 源码内核）合集 —— 橄榄绿（#558b2f）。它排在
    gpu-systems（青）之后、紧挨着 llm-dev（紫），这两个邻居已经把冷色占满了，
    所以往黄绿那一档走；与 engineering 的深绿、nginx 的绿都隔着明显的色相，
    也不会跟未配置时的默认青（#009688）撞。 */
@@ -348,7 +348,7 @@ body.DarkMode .lane-card__desc {
      统计条   「这站有多少东西」
      习惯条   「这站想让你养成什么」
      学习路径 「从哪儿开始」
-   少了中间那条，前后是断的 —— 读者看到一堆赛道，不知道该拿它们干什么。
+   少了中间那条，前后是断的 —— 读者看到一堆合集，不知道该拿它们干什么。
 
    七格里，**最后一格（AI）是加宽、带强调色的**：前六格是手艺，第七格是
    杠杆 ——「让前六件都变成 AI 自动化」。它在版面上宽出一格，是这句话的说法。
@@ -499,7 +499,7 @@ body.DarkMode .habits__links a { color: #80cbc4; background: rgba(128,203,196,.1
   white-space: nowrap;
 }
 
-/* 第七格：AI。用 ai-tools 赛道那个粉色，认得出是同一样东西。 */
+/* 第七格：AI。用 ai-tools 合集那个粉色，认得出是同一样东西。 */
 .habits__step--capstone {
   --habit-accent: #c2185b;
 }
@@ -565,16 +565,16 @@ body.DarkMode .learning-path__all-link:focus-visible {
   margin-top: 0;
 }
 
-/* **二、卡片上没有赛道和阶段**
+/* **二、卡片上没有合集和系列**
    归档原来只有标题、摘要、日期、作者。同一天里新增二十来篇时它们长得
-   一模一样 —— 「这条赛道的这篇文章线」在归档上既看不出来也点不进去。
-   现在 publish-info 那一行多了「赛道 › 阶段」：赛道是链接，指向
-   /learning/<赛道>/。
+   一模一样 —— 「这个合集的这篇文章线」在归档上既看不出来也点不进去。
+   现在 publish-info 那一行多了「合集 › 系列」：合集是链接，指向
+   /learning/<合集>/。
 
    标签放在 publish-info 里是为了不占额外高度 —— 归档一页 30 张卡，
    多一行就长一屏。
 
-   颜色跟首页赛道卡片共用 --lane-color 变量（上面 .lane-card--* 那一组），
+   颜色跟首页合集卡片共用 --lane-color 变量（上面 .lane-card--* 那一组），
    这里给归档卡片补一份同名的变量。 */
 .archive-card--postgresql    { --lane-color: #00796b; }
 .archive-card--distributed    { --lane-color: #6a1b9a; }
@@ -596,10 +596,10 @@ body.DarkMode .learning-path__all-link:focus-visible {
 .archive-card--gpu-systems   { --lane-color: #00bcd4; }
 .archive-card--vllm          { --lane-color: #558b2f; }
 
-/* 标签本身：赛道名是个小胶囊，阶段名跟在后面（阶段没有独立 URL，只出文字）。
+/* 标签本身：合集名是个小胶囊，系列名跟在后面（系列没有独立 URL，只出文字）。
 
    窄屏（< 600px）上卡片只有 320px 宽，「Ceph 源码 › L5 块存储、管理面与
-   纠删码」这一串放不下 —— 所以整块允许换行（不 nowrap），但**赛道名
+   纠删码」这一串放不下 —— 所以整块允许换行（不 nowrap），但**合集名
    胶囊本身不断行**（断成两截的胶囊很难看）。 */
 #cd-timeline .publish-track {
   display: inline-block;
@@ -623,7 +623,7 @@ body.DarkMode .learning-path__all-link:focus-visible {
   color: #fff;
 }
 
-/* 阶段名：浅色文字，不抢赛道的注意力。 */
+/* 系列名：浅色文字，不抢合集的注意力。 */
 #cd-timeline .publish-track .publish-stage {
   padding-left: 5px;
   color: #90a4ae;
@@ -641,7 +641,7 @@ body.DarkMode #cd-timeline .publish-track .publish-stage {
 /* --- 首页占满一屏（统计条 + 学习路径）-------------------------------------
    2026-11-18：文章区、「最新一期」、代表作三块删掉之后，首页剩下
    首屏 + 统计条 + 学习路径。目标是这几块正好占满一屏 —— 读者不用滚动
-   就能看完 8 条赛道。
+   就能看完 8 个合集。
 
    2026-11-19：首屏里的搜索框和分类徽章也删了，只剩一句定位；统计条
    挪到了最上面。于是 flex 列的顺序变成：
@@ -661,7 +661,7 @@ body.DarkMode #cd-timeline .publish-track .publish-stage {
 
    **自适应**的三条边界：
    * 手机（< 993px）时整段不生效，回到正常文档流 —— 窄屏硬塞会把字
-     压得没法看；手机上一屏装不下 8 条赛道，本来就该滚；
+     压得没法看；手机上一屏装不下 8 个合集，本来就该滚；
    * 空间真的不够时，滚动的是学习路径面板自己（overflow:auto），
      不是整页 —— 整页滚动会把统计条一起推走；
    * body 用的是 height（不是 min-height）：flex 的「收缩到刚好装下」
@@ -685,7 +685,7 @@ body.DarkMode #cd-timeline .publish-track .publish-stage {
 @media (min-width: 993px) {
   body.home-page {
     /* 这一组变量原来定义在 .home-hero 上（首屏那块）。首屏退休之后，
-       卡片里那个「+N 个阶段」角标还在用其中两个 —— 变量跟着搬过来。 */
+       卡片里那个「+N 个系列」角标还在用其中两个 —— 变量跟着搬过来。 */
     --tech-muted: #5b6670;
     --tech-rule: rgba(31, 41, 51, .14);
 
@@ -706,7 +706,7 @@ body.DarkMode #cd-timeline .publish-track .publish-stage {
 
   /* 首页整体放宽。
      全站的 .container 上限是 1125px（matery.css），可首页是「一屏塞下八条
-     赛道」的版面：1440 屏上左右各空 158px、1920 屏上各空 398px —— 边上的
+     合集」的版面：1440 屏上左右各空 158px、1920 屏上各空 398px —— 边上的
      空白比中间的内容还抢眼，内容显得又小又不突出。
 
      首页单独放宽到 1560px：导航、统计条、学习路径、页脚一起放宽，四块
@@ -757,7 +757,7 @@ body.DarkMode #cd-timeline .publish-track .publish-stage {
   /* --- 习惯条：统计条与学习路径之间 -------------------------------------- */
   body.home-page .home-habits {
     /* 固定高度（不跟学习路径面板分）：它就那么一行，弹性布局里让它
-       随内容定高，剩下的一屏全给赛道卡片。 */
+       随内容定高，剩下的一屏全给合集卡片。 */
     flex: 0 0 auto;
     padding: 6px 0 0;
   }
@@ -856,7 +856,7 @@ body.DarkMode #cd-timeline .publish-track .publish-stage {
      整页。
 
      卡片内部会不会空，见下面两段：视口矮的时候卡片排 2 列，够高的时候
-     卡片里列出全部阶段。 */
+     卡片里列出全部系列。 */
   body.home-page .lane-grid--tracks {
     flex: 1 1 auto;
     min-height: 0;
@@ -890,7 +890,7 @@ body.DarkMode #cd-timeline .publish-track .publish-stage {
 
   body.home-page .lane-card__head { gap: 10px; margin-bottom: 6px; }
   body.home-page .lane-card__icon { font-size: 24px; width: 32px; height: 32px; }
-  /* 18px + 行高 1.4：卡片放宽到 317px 宽之后，赛道名一行放得下，
+  /* 18px + 行高 1.4：卡片放宽到 317px 宽之后，合集名一行放得下，
      不用再压到 13px 那种「小字」的感觉了。 */
   body.home-page .lane-card__title { font-size: 18px; line-height: 1.4; }
   body.home-page .lane-card__count { font-size: 13.5px; padding: 3px 8px; }
@@ -899,10 +899,10 @@ body.DarkMode #cd-timeline .publish-track .publish-stage {
     line-height: 1.5;
     min-height: 0;
     /* 简介紧跟在标题下面。卡片被拉高的时候（屏幕高），空出来的地方在
-       简介和阶段角标之间 —— 那是一张「有页脚的卡片」的样子；
+       简介和系列角标之间 —— 那是一张「有页脚的卡片」的样子；
        把简介推到卡片底部的话，空档就夹在标题和简介中间，像漏了内容。 */
     margin: 0 0 6px;
-    /* 简介最多一行：卡片等高，第二行不占地方。整句在赛道页上有。
+    /* 简介最多一行：卡片等高，第二行不占地方。整句在合集页上有。
        行数不能放开到两行 —— Chrome 算卡片的最小高度时按行数算，
        两行的话八张卡一屏就放不下了。 */
     display: -webkit-box;
@@ -955,7 +955,7 @@ body.DarkMode #cd-timeline .publish-track .publish-stage {
 
 /* 矮屏幕（老笔记本、开着开发者工具的浏览器）：视口不到 800px 高的时候，
    统计条 + 8 张卡放不下，顺序是：先把卡片里那一行简介收起来 ——
-   简介整句在赛道页上有。
+   简介整句在合集页上有。
    统计条和学习路径本身不动，那是首页要看的东西。 */
 @media (min-width: 993px) and (max-height: 800px) {
   body.home-page .home-stats { padding-top: 4px; }
@@ -1430,7 +1430,7 @@ main.post-container-toc ~ .read-fairy--float.read-fairy--gone {
   transform: translateX(-48px);
 }
 
-/* 阶段性下移：脚本写 --read-fairy-drift（0→110px 五档），档间靠
+/* 系列性下移：脚本写 --read-fairy-drift（0→110px 五档），档间靠
    transition 平滑 —— 设计明确不做高频逐帧追踪。 */
 .read-fairy__stage {
   position: relative;
@@ -1566,11 +1566,11 @@ main.post-container-toc ~ .read-fairy--float .read-fairy__bubble {
   }
 }
 
-/* --- 首页精选卡：阶段牌回归 + 拉伸链接（2026-12-10 第三次迭代） --------
-   三级导航的首页级：整卡 = 进入系列；阶段牌 = 直达系列页里该阶段的锚点
-   （render_track 在每个阶段标题前输出 <a id="stage-<id>">）；超出上限的
-   阶段折进「更多 N 个阶段」，点击在卡内展开全部。
-   卡从 <a> 换成 <div>：阶段牌是真链接，<a> 套 <a> 浏览器不认。 */
+/* --- 首页精选卡：系列牌回归 + 拉伸链接（2026-12-10 第三次迭代） --------
+   三级导航的首页级：整卡 = 进入系列；系列牌 = 直达系列页里该系列的锚点
+   （render_track 在每个系列标题前输出 <a id="stage-<id>">）；超出上限的
+   系列折进「更多 N 个系列」，点击在卡内展开全部。
+   卡从 <a> 换成 <div>：系列牌是真链接，<a> 套 <a> 浏览器不认。 */
 
 .lane-grid--tracks .lane-card {
   position: relative;
@@ -1602,7 +1602,7 @@ main.post-container-toc ~ .read-fairy--float .read-fairy__bubble {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  /* 压过拉伸链接（z-index 1）：阶段牌是真链接，点击要落在牌上。 */
+  /* 压过拉伸链接（z-index 1）：系列牌是真链接，点击要落在牌上。 */
   position: relative;
   z-index: 2;
 }
@@ -1635,7 +1635,7 @@ body.DarkMode .lane-card__stage a {
   color: var(--lane-color, #009688);
 }
 
-/* 超出上限的阶段牌（--extra）：默认藏起，点「更多」随展开态放出；
+/* 超出上限的系列牌（--extra）：默认藏起，点「更多」随展开态放出；
    折叠时不进 Tab 序、不进读屏（模板里 tabindex="-1" + aria-hidden）。 */
 .lane-card__stage--extra {
   display: none;
@@ -1645,7 +1645,7 @@ body.DarkMode .lane-card__stage a {
   display: inline-flex;
 }
 
-/* 「更多 N 个阶段」开关：虚线框、可点控件，z-index 同阶段牌 ——
+/* 「更多 N 个系列」开关：虚线框、可点控件，z-index 同系列牌 ——
    在拉伸链接之上，点击不会被整卡链接抢走。 */
 .lane-card__stage--more {
   display: inline-flex;

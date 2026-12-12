@@ -1,7 +1,7 @@
 """知识元数据树（``data/knowledge/``）的引导与校验契约。
 
 **背景**：``review/specs/2026-12-11-growdu-learning-platform-information-architecture.md``
-Phase 0/1——把「赛道→阶段」体系映射为「合集→系列→文档」元数据树
+Phase 0/1——把「合集→系列」体系映射为「合集→系列→文档」元数据树
 （``tools/build-knowledge.py`` 引导生成），并建立构建期完整性检查。
 Phase 1 的边界：不搬文章源文件、不改 permalink、不生成页面。
 
@@ -221,7 +221,7 @@ def test_the_real_knowledge_tree_validates():
 
 
 def test_the_real_tree_covers_every_current_and_archived_track():
-    """13 条当前赛道（active）+ 6 条历史赛道（archived）都得在。"""
+    """13 条当前合集（active）+ 6 条历史合集（archived）都得在。"""
     index = json.loads((KB / "content" / "collections.json")
                        .read_text(encoding="utf-8"))
     items = index["items"]
@@ -478,7 +478,7 @@ def test_the_pages_mode_generates_series_pages(tmp_path):
         "主线标记或摘要没有渲染")
     assert "其它材料" not in text or "### 其它材料" in text, (
         "分组渲染异常")
-    assert "返回 Demo 合集" in text and "浏览全部系列" in text, (
+    assert "返回 Demo 合集" in text and "浏览全部合集" in text, (
         "系列页缺返回/总览入口")
 
 

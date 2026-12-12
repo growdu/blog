@@ -1,27 +1,27 @@
-"""学习路径的守卫：全站每一篇文章都必须落在**一条**赛道的一个阶段里。
+"""学习路径的守卫：全站每一篇文章都必须落在**一条**合集的一个系列里。
 
 **背景**
 ------
 站内 577 篇文章分在 43 个分类里，但分类是**检索**用的，不是**导航**用的：
 读者从一篇文章落地之后，站点没有告诉他「下一篇该读什么」。学习路径
-（``/learning/`` 和每条赛道一页）就是补这个洞的。
+（``/learning/`` 和每个合集一页）就是补这个洞的。
 
 分类是脚本做的（``tools/build-learning-path.py`` + ``data/learning-path.json``），
 所以它有三种失败方式，每一种都得有人拦：
 
 1. **漏归类** —— 新加一篇文章，忘了写规则，它就悄悄从学习路径里消失了。
    读者看到的路径是「完整」的，实际上少了一块。
-2. **重复归类** —— 一篇文章同时落进两条赛道或两个阶段，读者要读两遍，
-   而且「这个阶段有多少篇」这个数字开始骗人。
-3. **规则本身错了** —— 兜底规则写在了中间阶段，把后面阶段的文章全吞了；
-   阶段 id 写重；``fallback_stage`` 指了一个不存在的阶段。
+2. **重复归类** —— 一篇文章同时落进两个合集或两个系列，读者要读两遍，
+   而且「这个系列有多少篇」这个数字开始骗人。
+3. **规则本身错了** —— 兜底规则写在了中间系列，把后面系列的文章全吞了；
+   系列 id 写重；``fallback_stage`` 指了一个不存在的系列。
 
 **契约**
 --------
-1. 全站每一篇文章都归到了**恰好一条**赛道的一个阶段（不许漏，不许重）。
-2. 生成的赛道页里，每篇文章**恰好出现一次**（不许被渲染丢掉）。
-3. 规则文件结构合法：赛道 id 唯一、阶段 id 递增、``fallback_stage`` 存在。
-4. ``catch_all`` 只允许出现在**最后一个**阶段 —— 写在中间会把后面阶段
+1. 全站每一篇文章都归到了**恰好一条**合集的一个系列（不许漏，不许重）。
+2. 生成的合集页里，每篇文章**恰好出现一次**（不许被渲染丢掉）。
+3. 规则文件结构合法：合集 id 唯一、系列 id 递增、``fallback_stage`` 存在。
+4. ``catch_all`` 只允许出现在**最后一个**系列 —— 写在中间会把后面系列
    的文章全吞掉（这是真踩过的坑，见工具里 classify() 的注释）。
 5. 站内链接必须带挂载点前缀（主站 ``/``、镜像站 ``/blog/``）。
 6. 生成器必须在**两个** CI job 里都跑（主站和 GitHub Pages 镜像），
@@ -105,11 +105,11 @@ def classified(tool, rules, corpus):
 
 
 def _all_tracks(rules: dict) -> list[dict]:
-    """规则表里的**全部**赛道：当前的 + 历史的。
+    """规则表里的**全部**合集：当前的 + 历史的。
 
-    2026-12-03 起规则表分两层：``tracks`` 是当前在更新的赛道，
-    ``history.tracks`` 是收进「历史学习路径」的那六条。两条赛道在
-    结构上完全一样，守卫要一起看 —— 不然历史赛道就成了没人管的地带。
+    2026-12-03 起规则表分两层：``tracks`` 是当前在更新的合集，
+    ``history.tracks`` 是收进「历史学习路径」的那六条。两个合集在
+    结构上完全一样，守卫要一起看 —— 不然历史合集就成了没人管的地带。
     """
     tracks = list(rules.get("tracks") or [])
     history = rules.get("history") or {}
@@ -118,13 +118,13 @@ def _all_tracks(rules: dict) -> list[dict]:
 
 
 def _display_limit(rules: dict, track: dict) -> int | None:
-    """规则表给这条赛道写的展示上限（没写就是 ``None`` = 全铺）。"""
+    """规则表给这个合集写的展示上限（没写就是 ``None`` = 全铺）。"""
     specs = {s["id"]: s for s in _all_tracks(rules)}
     return (specs.get(track["id"]) or {}).get("display_stages")
 
 
 def _shown_and_rest(rules: dict, track: dict) -> tuple[list[dict], list[dict]]:
-    """这条赛道在学习路径上**铺开**的阶段，和**被收起来**的阶段。
+    """这个合集在学习路径上**铺开**的系列，和**被收起来**的系列。
 
     上限从**规则表**里读，**不 import 生成器的实现** —— 守卫要能抓住
     ``_display_stages()`` 本身的错（从被测代码 import 阈值，生成器一
@@ -132,13 +132,13 @@ def _shown_and_rest(rules: dict, track: dict) -> tuple[list[dict], list[dict]]:
 
     规则表里的 ``display_stages`` 就是「路径只铺到第几段」。
     **只切展示**：文章归属、permalink、归档页的反查表一个都不变 ——
-    被收起来的阶段去了同赛道的「全部文章」页，文章照常发布、照常可达。
+    被收起来的系列去了同合集的「全部文章」页，文章照常发布、照常可达。
     """
     specs = {s["id"]: s for s in _all_tracks(rules)}
     spec = specs.get(track["id"]) or {}
     all_stages = track.get("stages") or []
     assert len(all_stages) == len(spec.get("stages") or []), (
-        "赛道 {} 的阶段数与规则表对不上：{} vs {}".format(
+        "合集 {} 的系列数与规则表对不上：{} vs {}".format(
             track["id"], len(all_stages), len(spec.get("stages") or [])))
     limit = spec.get("display_stages")
     shown = all_stages[:limit] if limit else all_stages
@@ -173,7 +173,7 @@ def test_every_article_is_classified(classified, corpus):
     """
     tracks, unclassified = classified
     assert not unclassified, (
-        "有 {} 篇文章没归到任何赛道 —— 给它们加规则（data/learning-path.json）：\n"
+        "有 {} 篇文章没归到任何合集 —— 给它们加规则（data/learning-path.json）：\n"
         "{}".format(
             len(unclassified),
             "\n".join("  " + p["rel"] for p in unclassified[:30]),
@@ -217,7 +217,7 @@ def test_every_stage_has_articles(classified):
         for t in tracks for s in t["stages"]
         if not s["posts"]
     ]
-    assert not empty, "这些阶段一篇都没有：{}".format(", ".join(empty))
+    assert not empty, "这些系列一篇都没有：{}".format(", ".join(empty))
 
 
 def test_no_article_relies_on_the_fallback_stage(classified):
@@ -239,7 +239,7 @@ def test_no_article_relies_on_the_fallback_stage(classified):
                 via_fallback.append("{}/{} ← {}".format(
                     track["id"], stage["id"], rel))
     assert not via_fallback, (
-        "这些文章没有专属规则，是靠兜底阶段混进来的：\n"
+        "这些文章没有专属规则，是靠兜底系列混进来的：\n"
         + "\n".join("  " + line for line in via_fallback)
         + "\n给它们写规则（data/learning-path.json）。"
     )
@@ -301,14 +301,14 @@ def test_every_article_appears_exactly_once_in_the_rendered_pages(tool, rules,
     post (or prints it twice) would still pass the classifier's checks
     while the page a reader sees is wrong.
 
-    2026-12-05：赛道可以在规则表里写 ``display_stages`` —— 学习路径
-    **只铺开前几段**，剩下的阶段收进「全部文章」页。于是「每篇恰好一次」
+    2026-12-05：合集可以在规则表里写 ``display_stages`` —— 学习路径
+    **只铺开前几段**，剩下的系列收进「全部文章」页。于是「每篇恰好一次」
     的口径变成**按页分开**：
 
-    1. **路径页**：只列铺开的阶段，一篇不少、一篇不多；被收起来的阶段
+    1. **路径页**：只列铺开的系列，一篇不少、一篇不多；被收起来的系列
        的文章在路径页上**一篇都不许出现**（漏出来 = 「路径」名不副实，
        而且首页那张卡片会跟这里对不上）；
-    2. **全部文章页**：列这条赛道的**每一篇**，每篇恰好一次。
+    2. **全部文章页**：列这个合集的**每一篇**，每篇恰好一次。
 
     两页合起来，全站每一篇仍然可达 —— 文章一篇没删。
     """
@@ -321,12 +321,12 @@ def test_every_article_appears_exactly_once_in_the_rendered_pages(tool, rules,
         listed = re.findall(r"^- \[[^\]]*\]\(([^)]*)\)", page, re.M)
 
         assert len(listed) == len(set(listed)), (
-            "赛道 {} 的路径页里有文章被列了不止一次".format(track["id"]))
+            "合集 {} 的路径页里有文章被列了不止一次".format(track["id"]))
 
         shown_urls = {p["url"] for s in shown for p in s["posts"]}
         rest_urls = {p["url"] for s in rest for p in s["posts"]}
         assert set(listed) == shown_urls, (
-            "赛道 {} 的路径页列的文章和「铺开的阶段」对不上：\n"
+            "合集 {} 的路径页列的文章和「铺开的系列」对不上：\n"
             "  多列了：{}\n"
             "  少列了：{}".format(
                 track["id"],
@@ -335,7 +335,7 @@ def test_every_article_appears_exactly_once_in_the_rendered_pages(tool, rules,
             ))
         leaked = rest_urls & set(listed)
         assert not leaked, (
-            "赛道 {} 的路径页上漏出了被收起来的阶段的文章：\n  {}".format(
+            "合集 {} 的路径页上漏出了被收起来的系列的文章：\n  {}".format(
                 track["id"], "\n  ".join(sorted(leaked)[:10])))
 
         path_listed += listed
@@ -344,11 +344,11 @@ def test_every_article_appears_exactly_once_in_the_rendered_pages(tool, rules,
             all_page = tool.render_track_all(track)
             listed_all = re.findall(r"^- \[[^\]]*\]\(([^)]*)\)", all_page, re.M)
             assert len(listed_all) == len(set(listed_all)), (
-                "赛道 {} 的「全部文章」页里有文章被列了不止一次".format(
+                "合集 {} 的「全部文章」页里有文章被列了不止一次".format(
                     track["id"]))
             track_urls = {p["url"] for s in track["stages"] for p in s["posts"]}
             assert set(listed_all) == track_urls, (
-                "赛道 {} 的「全部文章」页没把这条例赛道的文章列全：\n"
+                "合集 {} 的「全部文章」页没把这条例合集的文章列全：\n"
                 "  差 {} 篇 / 多 {} 篇".format(
                     track["id"],
                     len(track_urls - set(listed_all)),
@@ -363,16 +363,16 @@ def test_every_article_appears_exactly_once_in_the_rendered_pages(tool, rules,
 
 
 def test_the_path_page_never_exceeds_the_display_limit(tool, rules, classified):
-    """路径页上铺开的阶段数，不许超过规则表里写的上限。
+    """路径页上铺开的系列数，不许超过规则表里写的上限。
 
     ``display_stages`` 是「路径只铺到第几段」的唯一开关。守卫盯三件事：
 
-    1. 上限是**正整数**，且不超过这条赛道的阶段总数（写大了等于没收）；
-    2. 路径页上的**一级阶段标题**恰好等于铺开的阶段数（不多不少）；
-    3. 路径页上**不许出现**被收起阶段的标题 —— 阶段表、阶段一览、
+    1. 上限是**正整数**，且不超过这个合集的系列总数（写大了等于没收）；
+    2. 路径页上的**一级系列标题**恰好等于铺开的系列数（不多不少）；
+    3. 路径页上**不许出现**被收起系列的标题 —— 系列表、系列一览、
        子阶段一览三处都不许漏。
 
-    第 3 条是「只切展示」这条契约的正面：被收起的阶段**只**出现在
+    第 3 条是「只切展示」这条契约的正面：被收起的系列**只**出现在
     「全部文章」页与总览页的汇总行里。
     """
     tracks, _ = classified
@@ -382,22 +382,22 @@ def test_the_path_page_never_exceeds_the_display_limit(tool, rules, classified):
         limit = _display_limit(rules, track)
         if limit is not None:
             if not isinstance(limit, int) or limit < 1:
-                problems.append("赛道 {} 的 display_stages 不是一个正整数："
+                problems.append("合集 {} 的 display_stages 不是一个正整数："
                                 "{!r}".format(track["id"], limit))
                 continue
             if limit > len(track["stages"]):
                 problems.append(
-                    "赛道 {} 的 display_stages={} 超过了它的阶段总数 {}".format(
+                    "合集 {} 的 display_stages={} 超过了它的系列总数 {}".format(
                         track["id"], limit, len(track["stages"])))
         page = tool.render_track(track)
         headings = re.findall(r"^## (L\d+) · ", page, re.M)
         if len(headings) != len(shown):
-            problems.append("赛道 {} 的路径页上有 {} 个阶段标题，铺开的阶段是 "
+            problems.append("合集 {} 的路径页上有 {} 个系列标题，铺开的系列是 "
                             "{} 个".format(track["id"], len(headings), len(shown)))
         leaked = [s["id"] for s in rest
                   if re.search(r"^## %s · " % re.escape(s["id"]), page, re.M)]
         if leaked:
-            problems.append("赛道 {} 的路径页上出现了被收起的阶段：{}".format(
+            problems.append("合集 {} 的路径页上出现了被收起的系列：{}".format(
                 track["id"], "、".join(leaked)))
     assert not problems, "学习路径的展示上限有问题：\n" + "\n".join(
         "  " + p for p in problems)
@@ -405,10 +405,10 @@ def test_the_path_page_never_exceeds_the_display_limit(tool, rules, classified):
 
 def test_the_hidden_articles_are_reachable_from_the_all_articles_page(tool, rules,
                                                                      classified):
-    """被收起来的阶段的文章，必须在「全部文章」页上**一篇不少**。
+    """被收起来的系列的文章，必须在「全部文章」页上**一篇不少**。
 
     这是「只切展示，不动数据」的底线：文章照常发布、照常可达，只是
-    不再是「路径」上的一站。没被收起的赛道不需要这一页 —— 它的路径页
+    不再是「路径」上的一站。没被收起的合集不需要这一页 —— 它的路径页
     本来就是全部。
     """
     tracks, _ = classified
@@ -416,7 +416,7 @@ def test_the_hidden_articles_are_reachable_from_the_all_articles_page(tool, rule
         shown, rest = _shown_and_rest(rules, track)
         if not rest:
             assert _display_limit(rules, track) is None, (
-                "赛道 {} 收了阶段（display_stages={}），但页面生成器没给"
+                "合集 {} 收了系列（display_stages={}），但页面生成器没给"
                 "它建「全部文章」页".format(track["id"],
                                         _display_limit(rules, track)))
             continue
@@ -425,7 +425,7 @@ def test_the_hidden_articles_are_reachable_from_the_all_articles_page(tool, rule
         rest_urls = {p["url"] for s in rest for p in s["posts"]}
         missing = rest_urls - set(listed)
         assert not missing, (
-            "赛道 {} 的被收起阶段里有 {} 篇没上「全部文章」页：\n  {}".format(
+            "合集 {} 的被收起系列里有 {} 篇没上「全部文章」页：\n  {}".format(
                 track["id"], len(missing), "\n  ".join(sorted(missing)[:10])))
 
 
@@ -434,11 +434,11 @@ def test_the_all_articles_page_is_linked_from_the_path_and_the_overview(tool,
                                                                         classified):
     """「全部文章」页不能是**孤岛** —— 路径页与总览页都得指着它。
 
-    收了阶段以后，被收起来的那 12 个阶段在路径页上只留一行汇总。
+    收了系列以后，被收起来的那 12 个系列在路径页上只留一行汇总。
     读者要能从那一行点进去看到清单 —— 所以两处链接都得在：
 
     1. 路径页上出现「全部文章」的链接（不止一次：提示块 + 尾节）；
-    2. 总览页的赛道地图里，「更多阶段」那一行指向同一个地址。
+    2. 总览页的合集地图里，「更多系列」那一行指向同一个地址。
     """
     tracks, _ = classified
     current = [t for t in tracks if not t["historical"]]
@@ -453,7 +453,7 @@ def test_the_all_articles_page_is_linked_from_the_path_and_the_overview(tool,
         url = tool._track_all_url(track)
         page = tool.render_track(track)
         if url not in page:
-            problems.append("赛道 {} 的路径页上没有指向 {} 的链接".format(
+            problems.append("合集 {} 的路径页上没有指向 {} 的链接".format(
                 track["id"], url))
         if url not in overview:
             problems.append("总览页上没有指向 {} 的链接".format(url))
@@ -471,7 +471,7 @@ def test_the_all_articles_page_is_written_where_hexo_wants_it(tool, rules,
     ``/learning/postgresql/all/``，那个地址 404。套一层目录才
     ``index.html`` → ``/learning/postgresql/all/``。
 
-    赛道页本身也是同一个道理（``index.md`` → ``index.html`` →
+    合集页本身也是同一个道理（``index.md`` → ``index.html`` →
     ``/learning/postgresql/``）。
     """
     tracks, _ = classified
@@ -482,12 +482,12 @@ def test_the_all_articles_page_is_written_where_hexo_wants_it(tool, rules,
         path = tool.track_all_source_path(track)
         parts = path.parts
         assert parts[-2:] == ("all", "index.md"), (
-            "赛道 {} 的「全部文章」页写到了 {} —— 要是 .md 直接放目录里，"
+            "合集 {} 的「全部文章」页写到了 {} —— 要是 .md 直接放目录里，"
             "Hexo 会产 all.html，地址变成 …/all.html，链过去 404".format(
                 track["id"], path))
         # 链接的地址与文件的位置必须对得上。
         assert tool._track_all_url(track).endswith("/all/"), (
-            "赛道 {} 的「全部文章」页地址不对：{}".format(
+            "合集 {} 的「全部文章」页地址不对：{}".format(
                 track["id"], tool._track_all_url(track)))
 
 
@@ -495,9 +495,9 @@ def test_the_overview_page_lists_every_track(tool, rules, classified):
     """The overview must point at every track -- that's the whole point
     of having an overview.
 
-    2026-12-03：总览页只铺开**当前**赛道，历史的那六条收进
-    ``/learning/history/``。所以这里的「每条赛道」指当前那些；
-    历史赛道的入口在历史页上，由另一条守卫盯着。
+    2026-12-03：总览页只铺开**当前**合集，历史的那六条收进
+    ``/learning/history/``。所以这里的「每个合集」指当前那些；
+    历史合集的入口在历史页上，由另一条守卫盯着。
     """
     tracks, _ = classified
     current = [t for t in tracks if not t["historical"]]
@@ -506,12 +506,12 @@ def test_the_overview_page_lists_every_track(tool, rules, classified):
                                     archived, rules.get("history"))
     for track in current:
         assert "/learning/{}/".format(track["id"]) in overview, (
-            "总览页里没有 {} 这条赛道".format(track["id"])
+            "总览页里没有 {} 这个合集".format(track["id"])
         )
-    # 历史赛道不在总览页上铺开 —— 铺开这一页就变两倍长了。
+    # 历史合集不在总览页上铺开 —— 铺开这一页就变两倍长了。
     for track in archived:
         assert "/learning/{}/".format(track["id"]) not in overview, (
-            "总览页里不该铺开历史赛道 {}".format(track["id"])
+            "总览页里不该铺开历史合集 {}".format(track["id"])
         )
     assert "/learning/history/" in overview, "总览页没有指向历史学习路径的入口"
 
@@ -524,39 +524,39 @@ def test_the_rules_file_is_well_formed(rules):
     ``fallback_stage`` points at a stage that exists."""
     assert rules["version"] >= 1
     tracks = _all_tracks(rules)
-    assert len(tracks) >= 2, "赛道太少，学习路径没意义"
+    assert len(tracks) >= 2, "合集太少，学习路径没意义"
 
     track_ids = [t["id"] for t in tracks]
-    assert len(set(track_ids)) == len(track_ids), "赛道 id 有重复：{}".format(track_ids)
+    assert len(set(track_ids)) == len(track_ids), "合集 id 有重复：{}".format(track_ids)
 
     for track in tracks:
-        assert track["title"], "赛道 {} 没有标题".format(track["id"])
-        assert track["summary"], "赛道 {} 没有一句话简介".format(track["id"])
-        assert track["goal"], "赛道 {} 没有「读完能做什么」".format(track["id"])
-        assert track["stages"], "赛道 {} 一个阶段都没有".format(track["id"])
+        assert track["title"], "合集 {} 没有标题".format(track["id"])
+        assert track["summary"], "合集 {} 没有一句话简介".format(track["id"])
+        assert track["goal"], "合集 {} 没有「读完能做什么」".format(track["id"])
+        assert track["stages"], "合集 {} 一个系列都没有".format(track["id"])
 
         stage_ids = [s["id"] for s in track["stages"]]
         assert len(set(stage_ids)) == len(stage_ids), (
-            "赛道 {} 的阶段 id 有重复：{}".format(track["id"], stage_ids)
+            "合集 {} 的系列 id 有重复：{}".format(track["id"], stage_ids)
         )
         assert stage_ids == sorted(stage_ids), (
-            "赛道 {} 的阶段没按顺序排：{}".format(track["id"], stage_ids)
+            "合集 {} 的系列没按顺序排：{}".format(track["id"], stage_ids)
         )
 
         fallback = track.get("fallback_stage")
         assert fallback in stage_ids, (
-            "赛道 {} 的 fallback_stage 指向了不存在的阶段 {}".format(
+            "合集 {} 的 fallback_stage 指向了不存在的系列 {}".format(
                 track["id"], fallback))
 
         # ``display_stages`` 是可选项：写了就是「学习路径只铺开前几段」。
-        # 写成 0、负数或非整数会让路径页空掉；写得比阶段总数大等于没收。
+        # 写成 0、负数或非整数会让路径页空掉；写得比系列总数大等于没收。
         limit = track.get("display_stages")
         if limit is not None:
             assert isinstance(limit, int) and not isinstance(limit, bool), (
-                "赛道 {} 的 display_stages 必须是整数：{!r}".format(
+                "合集 {} 的 display_stages 必须是整数：{!r}".format(
                     track["id"], limit))
             assert 1 <= limit <= len(stage_ids), (
-                "赛道 {} 的 display_stages={} 超出 1..{} 的范围".format(
+                "合集 {} 的 display_stages={} 超出 1..{} 的范围".format(
                     track["id"], limit, len(stage_ids)))
 
 
@@ -579,7 +579,7 @@ def test_catch_all_only_in_the_last_stage(rules):
                         "{}/{}".format(track["id"], stage["id"])
                     )
     assert not offenders, (
-        "catch_all 只允许出现在最后一个阶段（中间阶段会把后面阶段的文章全吞掉）："
+        "catch_all 只允许出现在最后一个系列（中间系列会把后面系列的文章全吞掉）："
         "{}".format(", ".join(offenders))
     )
 
@@ -677,7 +677,7 @@ def test_the_homepage_links_to_the_learning_path():
 
     2026-11-18：这条入口原来在首屏那块「从这里开始」按钮上。它退休了 ——
     首页要做成正好一屏，那块按钮的 47px 让给下面的学习路径面板，而它指的
-    `/learning/` 就是那个面板本身（八张赛道卡 + 「看完整的学习地图」）：
+    `/learning/` 就是那个面板本身（八张合集卡 + 「看完整的学习地图」）：
     同一个去处在首屏摆两遍没有意义。入口现在住在面板的标题行里。
 
     2026-11-19：连首屏那块都没了（那句定位搬进了顶部导航栏），所以
@@ -686,7 +686,7 @@ def test_the_homepage_links_to_the_learning_path():
     panel = HOME_PANEL.read_text(encoding="utf-8")
     assert "/learning/" in panel, "首页没有指向 /learning/ 的入口"
     assert "site.data.learning" in panel, (
-        "首页入口的赛道数/文章数应当取自生成的数据，不写死在模板里"
+        "首页入口的合集数/文章数应当取自生成的数据，不写死在模板里"
     )
     assert not HOME_HERO.exists(), (
         "首屏那块已经退休了 —— 定位句搬进了导航栏"
@@ -700,19 +700,19 @@ def test_the_homepage_links_to_the_learning_path():
 
 
 def test_the_homepage_panel_is_driven_by_the_generated_data():
-    """首页的学习路径面板不能自己手写一份赛道清单。
+    """首页的学习路径面板不能自己手写一份合集清单。
 
     改之前的面板是模板里写死的 6 条泳道，每条挑 3 篇代表作 ——
-    覆盖不了全站，而且每加一条赛道都要改模板。
-    现在赛道清单来自 ``site.data.learning``：模板里不该再出现
+    覆盖不了全站，而且每加一个合集都要改模板。
+    现在合集清单来自 ``site.data.learning``：模板里不该再出现
     硬编码的泳道定义（``var lanes``、``pathPrefix``、``cats:``）。
     """
     text = HOME_PANEL.read_text(encoding="utf-8")
     assert "site.data.learning" in text, (
-        "首页学习路径面板没有读 site.data.learning —— 赛道清单应该来自生成的数据"
+        "首页学习路径面板没有读 site.data.learning —— 合集清单应该来自生成的数据"
     )
     assert "track.id" in text, (
-        "首页面板的赛道链接应该由 track.id 拼出来，每条赛道链到自己那一页"
+        "首页面板的合集链接应该由 track.id 拼出来，每个合集链到自己那一页"
     )
     for stale in ("var lanes =", "pathPrefix", "cats:"):
         assert stale not in text, (
@@ -721,23 +721,23 @@ def test_the_homepage_panel_is_driven_by_the_generated_data():
 
 
 def test_the_homepage_panel_renders_every_track_with_clickable_stages():
-    """首页面板画全部当前赛道，卡上阶段牌可点直达该阶段锚点。
+    """首页面板画全部当前合集，卡上系列牌可点直达该系列锚点。
 
     2026-12-10 三级导航定稿：首页（合集入口 + 全部系列卡）→ 合集
     （``/learning/``）→ 系列页（L1–Lxx）。守卫盯三件事：
 
-    1. 模板的数据源是 ``tracks``（全部当前赛道）—— 不精选；
-    2. 卡上的阶段牌链到**系列独立页**（点某个 L1 跳到那个系列的页面）；
-    3. 每张卡有「进入系列」提示与整卡链接（拉伸链接）。
+    1. 模板的数据源是 ``tracks``（全部当前合集）—— 不精选；
+    2. 卡上的系列牌链到**系列独立页**（点某个 L1 跳到那个系列的页面）；
+    3. 每张卡有「进入合集」提示与整卡链接（拉伸链接）。
     """
     text = HOME_PANEL.read_text(encoding="utf-8")
     assert "_lpData.tracks" in text, (
-        "首页面板没有读 tracks —— 全部当前赛道都要展示")
+        "首页面板没有读 tracks —— 全部当前合集都要展示")
     assert "stage.id + '/'" in text, (
-        "阶段牌没有链到系列独立页 —— 「点某个 L1 跳到那个系列」不成立")
-    assert "进入系列" in text, "卡上没有「进入系列」提示"
+        "系列牌没有链到系列独立页 —— 「点某个 L1 跳到那个系列」不成立")
+    assert "进入合集" in text, "卡上没有「进入合集」提示"
     assert "lane-card__link" in text, (
-        "卡上没有拉伸链接 —— 整卡「进入系列」失效")
+        "卡上没有拉伸链接 —— 整卡「进入合集」失效")
 
 
 def test_article_titles_carry_no_yaml_escape(classified):
@@ -853,11 +853,11 @@ def test_no_rendered_link_text_carries_raw_markdown(tool, rules, classified):
 def test_the_generated_data_describes_every_track(tool, rules, classified):
     """``source/_data/learning.json`` 是首页面板的唯一数据来源。
 
-    它必须给每条赛道都备齐：id / 标题 / 图标 / 简介 / 文章数 / 链接，
-    以及阶段清单（每条赛道的阶段数加起来 = 它的文章数）。
+    它必须给每个合集都备齐：id / 标题 / 图标 / 简介 / 文章数 / 链接，
+    以及系列清单（每个合集的系列数加起来 = 它的文章数）。
     首页面板照着这份数据画，缺一项首页就少一块。
 
-    2026-12-03：首页只画**当前**赛道，历史的那六条装在 ``history`` 里
+    2026-12-03：首页只画**当前**合集，历史的那六条装在 ``history`` 里
     （它们的数据也要给出去 —— 首页那个入口上的数字就是从这儿读的）。
     """
     tracks, _ = classified
@@ -872,16 +872,16 @@ def test_the_generated_data_describes_every_track(tool, rules, classified):
     for entry, track in zip(data["tracks"], current):
         assert entry["id"] == track["id"]
         assert entry["title"] == track["title"]
-        assert entry["icon"], "赛道 {} 没有图标".format(track["id"])
-        assert entry["summary"], "赛道 {} 没有简介".format(track["id"])
+        assert entry["icon"], "合集 {} 没有图标".format(track["id"])
+        assert entry["summary"], "合集 {} 没有简介".format(track["id"])
         assert entry["count"] == track["count"]
         assert entry["url"].endswith("/learning/{}/".format(track["id"]))
-        assert entry["stages"], "赛道 {} 没有阶段".format(track["id"])
+        assert entry["stages"], "合集 {} 没有系列".format(track["id"])
         assert sum(s["count"] for s in entry["stages"]) == entry["count"], (
-            "赛道 {} 的阶段文章数加起来对不上".format(track["id"])
+            "合集 {} 的系列文章数加起来对不上".format(track["id"])
         )
 
-    # 历史的那一块：条目齐全，篇数加起来 = 历史赛道的总篇数
+    # 历史的那一块：条目齐全，篇数加起来 = 历史合集的总篇数
     assert "history" in data, "数据里没有历史学习路径这一块"
     history = data["history"]
     assert len(history["tracks"]) == len(archived)
@@ -899,13 +899,13 @@ def test_the_generated_data_describes_every_track(tool, rules, classified):
 def test_the_generated_data_keeps_all_tracks_and_the_stage_limit(tool,
                                                                  rules,
                                                                  classified):
-    """``learning.json``：赛道一份不少，阶段一段不少，上限原样透传。
+    """``learning.json``：合集一份不少，系列一段不少，上限原样透传。
 
-    * ``tracks`` 必须是**全部当前赛道**、每条的 ``stages`` 必须是全部阶段
-      —— 总览页按 tracks 列目录，归档页按 stages 反查每篇文章的赛道与
+    * ``tracks`` 必须是**全部当前合集**、每条的 ``stages`` 必须是全部系列
+      —— 总览页按 tracks 列目录，归档页按 stages 反查每篇文章的合集与
       颜色，少一段就有一篇文章查不到归属；
-    * ``home_stage_limit``（卡上阶段牌的全局上限）原样透传，模板和
-      「更多 N 个阶段」都按它折。
+    * ``home_stage_limit``（卡上系列牌的全局上限）原样透传，模板和
+      「更多 N 个系列」都按它折。
 
     两条别搞混：数据全，展示的牌少。守卫把这两条分别钉死。
     """
@@ -916,17 +916,17 @@ def test_the_generated_data_keeps_all_tracks_and_the_stage_limit(tool,
                            rules.get("home_stage_limit"))
 
     assert len(data["tracks"]) == len(current), (
-        "learning.json 的 tracks 是 {} 条，当前赛道有 {} 条 —— 总览页目录"
+        "learning.json 的 tracks 是 {} 条，当前合集有 {} 条 —— 总览页目录"
         "不全".format(len(data["tracks"]), len(current)))
     entries = {e["id"]: e for e in data["tracks"]}
     for track in current:
         entry = entries[track["id"]]
         assert len(entry["stages"]) == len(track["stages"]), (
-            "赛道 {} 在数据里只剩 {} 个阶段（全部 {} 个）—— 归档页会有一批"
-            "文章查不到赛道".format(track["id"], len(entry["stages"]),
+            "合集 {} 在数据里只剩 {} 个系列（全部 {} 个）—— 归档页会有一批"
+            "文章查不到合集".format(track["id"], len(entry["stages"]),
                                   len(track["stages"])))
 
-    # 卡上阶段牌的上限（全局默认）原样透传，模板/守卫都按它折「更多」。
+    # 卡上系列牌的上限（全局默认）原样透传，模板/守卫都按它折「更多」。
     limit = rules.get("home_stage_limit")
     assert data.get("home_stage_limit") == limit, (
         "home_stage_limit={!r}，规则表说的是 {!r}".format(
@@ -939,20 +939,20 @@ def test_the_generated_data_keeps_all_tracks_and_the_stage_limit(tool,
 def test_the_rules_table_splits_current_and_historical_tracks(rules):
     """规则表分两层：``tracks`` 是当前的，``history.tracks`` 是历史的。
 
-    两层的赛道 id 不能重 —— 重了的话同一篇文章可能被两条规则同时命中，
-    而「先命中先算」意味着谁排在前面谁赢，另一条赛道就悄悄空掉。
+    两层的合集 id 不能重 —— 重了的话同一篇文章可能被两条规则同时命中，
+    而「先命中先算」意味着谁排在前面谁赢，另一个合集就悄悄空掉。
     """
     current = rules.get("tracks") or []
     history = rules.get("history") or {}
     archived = history.get("tracks") or []
 
-    assert current, "规则表里一条当前赛道都没有"
-    assert archived, "规则表里没有历史赛道（history.tracks 是空的）"
+    assert current, "规则表里一条当前合集都没有"
+    assert archived, "规则表里没有历史合集（history.tracks 是空的）"
 
     current_ids = {t["id"] for t in current}
     archived_ids = {t["id"] for t in archived}
     overlap = current_ids & archived_ids
-    assert not overlap, "这些赛道同时出现在当前和历史两处：{}".format(
+    assert not overlap, "这些合集同时出现在当前和历史两处：{}".format(
         "、".join(sorted(overlap)))
 
     assert history.get("title"), "历史学习路径没有标题"
@@ -960,13 +960,13 @@ def test_the_rules_table_splits_current_and_historical_tracks(rules):
 
 
 def test_the_history_page_lists_every_historical_track(tool, rules, classified):
-    """历史学习路径那一页要把六条历史赛道都列出来 —— 它们是二级页面。"""
+    """历史学习路径那一页要把六条历史合集都列出来 —— 它们是二级页面。"""
     tracks, _ = classified
     archived = [t for t in tracks if t["historical"]]
     page = tool.render_history(archived, rules.get("history"))
     for track in archived:
         assert "/learning/{}/".format(track["id"]) in page, (
-            "历史学习路径页里没有 {} 这条赛道".format(track["id"])
+            "历史学习路径页里没有 {} 这个合集".format(track["id"])
         )
         assert track["title"] in page, (
             "历史学习路径页里没有 {} 的标题".format(track["id"])
@@ -975,9 +975,9 @@ def test_the_history_page_lists_every_historical_track(tool, rules, classified):
 
 
 def test_the_homepage_data_hides_the_historical_tracks(tool, rules, classified):
-    """首页数据里不能混进历史赛道。
+    """首页数据里不能混进历史合集。
 
-    首页面板照着 ``tracks`` 画卡片 —— 历史赛道混进去，就等于把
+    首页面板照着 ``tracks`` 画卡片 —— 历史合集混进去，就等于把
     「已经不再更新的内容」继续摆在门面上。
     """
     tracks, _ = classified
@@ -986,14 +986,14 @@ def test_the_homepage_data_hides_the_historical_tracks(tool, rules, classified):
     archived_ids = {t["id"] for t in tracks if t["historical"]}
     home_ids = {t["id"] for t in data["tracks"]}
     assert not (home_ids & archived_ids), (
-        "首页数据里混进了历史赛道：{}".format(
+        "首页数据里混进了历史合集：{}".format(
             "、".join(sorted(home_ids & archived_ids))))
 
 
 def test_the_homepage_column_count_follows_the_card_count(tool):
     """首页卡片网格的列数是**算出来的**，不是写死的。
 
-    卡片数会变（加一条赛道、加一个系列），列数写死就会漂。这条守卫盯三件事：
+    卡片数会变（加一个合集、加一个系列），列数写死就会漂。这条守卫盯三件事：
 
     1. 挑列数的算法在 2..16 张卡之间都落在 **2..4**（2026-12-10 收上限：
        一排放五个太密，读者反馈）；
@@ -1018,7 +1018,7 @@ def test_the_homepage_column_count_follows_the_card_count(tool):
         rows = -(-count // columns)
         # 四行是上限：再多面板就自己滚了（overflow: auto），内容不丢，
         # 只是读者要在面板里滑一下。这个上限到 16 张卡才够用 ——
-        # 今天是 13 条赛道（第 13 张跨整行）。
+        # 今天是 13 个合集（第 13 张跨整行）。
         assert rows <= 4, "{} 张卡排了 {} 行，超出预期".format(count, rows)
 
     # 列数要跟着卡片数变，不能是一个常数
@@ -1028,17 +1028,17 @@ def test_the_homepage_column_count_follows_the_card_count(tool):
 
 def test_the_generated_data_covers_every_article_for_the_archive_lookup(tool, rules,
                                                                       classified):
-    """归档页的反查表要覆盖**每一篇**文章 —— 当前赛道与历史赛道都得在。
+    """归档页的反查表要覆盖**每一篇**文章 —— 当前合集与历史合集都得在。
 
-    归档页靠 ``learning.json`` 反查「文章 → 赛道/阶段」：查得到，卡片上
-    才有赛道链接（→ ``/learning/<赛道>/``）、阶段文字和按赛道上色。
+    归档页靠 ``learning.json`` 反查「文章 → 合集/系列」：查得到，卡片上
+    才有合集链接（→ ``/learning/<合集>/``）、系列文字和按合集上色。
     查不到，那篇文章在归档页上就三样都没有 —— 而站上一半的文章属于
-    历史赛道。
+    历史合集。
 
     这条守卫盯的是**覆盖率**：``tracks`` 与 ``history.tracks`` 合起来
     必须覆盖全站每一篇。2026-12-03 分层时，``tracks`` 一下子少了一半，
     而当时的守卫只查「模板读了 learning.json」，查不出覆盖率 ——
-    545 篇历史文章会悄悄失去赛道标签。
+    545 篇历史文章会悄悄失去合集标签。
     """
     tracks, _ = classified
     data = tool.build_data(tracks, sum(t["count"] for t in tracks),
@@ -1053,7 +1053,7 @@ def test_the_generated_data_covers_every_article_for_the_archive_lookup(tool, ru
     expected = {p["url"] for t in tracks for s in t["stages"] for p in s["posts"]}
     missing = expected - covered
     assert not missing, (
-        "这些文章在归档页的反查表里查不到（没有赛道链接也没有配色）：\n"
+        "这些文章在归档页的反查表里查不到（没有合集链接也没有配色）：\n"
         + "\n".join("  " + url for url in sorted(missing)[:20]))
     assert len(covered) == len(expected), (
         "反查表覆盖了 %d 篇，全站有 %d 篇" % (len(covered), len(expected)))
@@ -1066,7 +1066,7 @@ def test_the_homepage_panel_does_not_double_the_mount_prefix():
     生成器算出来的 ``_rooted_path()`` 已经带了前缀
     （``/blog/learning/history/``），模板再把它丢给 ``url_for``，
     就成了 ``/blog/blog/learning/history/`` —— 404。
-    仓库里已经因为同一个原因修过一次（归档赛道链接套两层前缀）。
+    仓库里已经因为同一个原因修过一次（归档合集链接套两层前缀）。
 
     所以这里盯两件事：
 
@@ -1092,7 +1092,7 @@ def test_the_homepage_panel_does_not_double_the_mount_prefix():
 
 
 def test_the_history_page_links_use_the_same_prefix_convention():
-    """历史页里的赛道链接与总览页的历史入口必须指向同一个地址。
+    """历史页里的合集链接与总览页的历史入口必须指向同一个地址。
 
     两处都用生成器的 ``_rooted_path()``（Markdown 链接不经 url_for），
     所以前缀只加一次。这条守卫盯的是「前缀不会被套两层」。
@@ -1111,7 +1111,7 @@ def test_the_history_page_links_use_the_same_prefix_convention():
         encoding="utf-8")
     panel = HOME_PANEL.read_text(encoding="utf-8")
     assert "var(--lane-columns" in css, (
-        "样式表没有读 --lane-columns —— 列数被写死了，加赛道就会排成孤卡")
+        "样式表没有读 --lane-columns —— 列数被写死了，加合集就会排成孤卡")
     assert "--lane-columns" in panel, (
         "模板没有把列数交给样式表")
 
@@ -1154,9 +1154,9 @@ def test_the_learning_pages_are_built_after_the_content_sync():
 
 
 def test_a_child_stage_never_receives_a_duplicate(tool, rules, classified):
-    """子阶段的文章不会同时留在父阶段里（否则渲染时一篇会出现两次）。
+    """子阶段的文章不会同时留在父系列里（否则渲染时一篇会出现两次）。
 
-    多叉树（2026-12-04）：阶段下面可以有子阶段。父阶段的 ``match``
+    多叉树（2026-12-04）：系列下面可以有子阶段。父系列的 ``match``
     兜住整段，子阶段的 ``match`` 把它细分下去 —— 但一篇只能落一处。
     """
     tracks, _ = classified
@@ -1170,14 +1170,14 @@ def test_a_child_stage_never_receives_a_duplicate(tool, rules, classified):
             for p in parent_only:
                 for c in children:
                     assert p not in c["posts"], (
-                        "文章 {} 同时出现在父阶段 {} 和子阶段 {} 里"
+                        "文章 {} 同时出现在父系列 {} 和子阶段 {} 里"
                         .format(p["rel"], stage["id"], c["id"]))
 
 
 def test_the_track_spine_is_one_unbroken_chain(tool, rules, classified):
-    """赛道级主线必须是一条**首尾相接**的链。
+    """合集级主线必须是一条**首尾相接**的链。
 
-    主线 14 篇散在十几个阶段里，读者顺着读的时候最怕读到一半断了 ——
+    主线 14 篇散在十几个系列里，读者顺着读的时候最怕读到一半断了 ——
     「下一篇读什么」没有答案。段内导航解决不了这个：段与段之间还有
     断点。这里钉住的是**全局**：
 
@@ -1229,10 +1229,10 @@ def test_the_spine_renders_prev_and_next_links(tool, rules, classified):
 
     改造前 14 篇主线一篇都没声明前驱后继，读者读到中间就断了。
 
-    2026-12-05：赛道收了阶段（``display_stages``）以后，路径页上只有
+    2026-12-05：合集收了系列（``display_stages``）以后，路径页上只有
     **铺开的那几段**的主线会渲染出来 —— 链还是那条 14 篇的链，但链上
-    落在收起阶段里的文章不在这一页。所以条数按**这一页上真正渲染了的
-    主线**算：链尾在收起阶段里时，最后一篇可见主线照样有「下一篇」
+    落在收起系列里的文章不在这一页。所以条数按**这一页上真正渲染了的
+    主线**算：链尾在收起系列里时，最后一篇可见主线照样有「下一篇」
     （它指向链上的下一篇，那篇文章照常发布、照常可达）。
     """
     tracks, _ = classified
@@ -1349,9 +1349,9 @@ def test_the_spine_articles_are_all_marked_as_spine(tool, rules, classified):
 
 
 def test_the_stage_table_links_to_the_series_pages(tool, classified):
-    """路径页「阶段一览」表里的每个 Lxx 都链到**系列独立页**。
+    """路径页「系列一览」表里的每个 Lxx 都链到**系列独立页**。
 
-    三级导航系列级：阶段表是目录，目录条目直达
+    三级导航系列级：系列表是目录，目录条目直达
     ``/learning/<合集>/<系列>/``（由 tools/build-knowledge.py pages 生成）。
     """
     tracks, _ = classified
@@ -1362,7 +1362,7 @@ def test_the_stage_table_links_to_the_series_pages(tool, classified):
                 continue
             assert "[**{0}**](/learning/{1}/{0}/)".format(
                 s["id"], track["id"]) in page, (
-                "赛道 {} 的阶段表里 {} 没有链到系列页".format(track["id"], s["id"]))
+                "合集 {} 的系列表里 {} 没有链到系列页".format(track["id"], s["id"]))
 
 
 def test_the_substage_table_links_into_the_series_page(tool, classified):
@@ -1380,7 +1380,7 @@ def test_the_substage_table_links_into_the_series_page(tool, classified):
                 link = "[**{0}**](/learning/{1}/{2}/#stage-{0})".format(
                     c["id"], track["id"], s["id"])
                 assert link in page, (
-                    "赛道 {} 的子阶段表里 {} 没有链到系列页的子阶段锚点".format(
+                    "合集 {} 的子阶段表里 {} 没有链到系列页的子阶段锚点".format(
                         track["id"], c["id"]))
                 checked += 1
     assert checked, "规则表里一个子阶段都没有 —— 这条守卫白跑了"
@@ -1415,6 +1415,6 @@ def test_archived_collections_carry_an_archive_marker(tool, classified):
     """归档合集的页面要有明确的归档标记（维护状态 §5.3）。"""
     tracks, _ = classified
     archived = [t for t in tracks if t.get("historical")]
-    assert archived, "fixture 里没有历史赛道"
+    assert archived, "fixture 里没有历史合集"
     page = tool.render_track(archived[0])
     assert "已归档" in page, "归档合集的页面没有归档标记"

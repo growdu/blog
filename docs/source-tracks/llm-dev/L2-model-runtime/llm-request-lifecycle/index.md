@@ -7,7 +7,7 @@ description: "一次 API 调用不是「问一句、答一句」：它是分词�
 | --- | --- | --- |
 | growdu | 初稿。把一次模型调用拆成五段流水线：分词、前向、采样、流式回传、计费；讲清 token 数与字符数的关系、上下文窗口为什么是 KV cache 的预算、解码参数（temperature / top_p / top_k）在新一代推理模型上的失效，以及 usage 字段该怎么读。文中引用的参数语义与字段名取自 OpenAI、Anthropic、Google 的官方 API 文档（链接在文中给出），未引用的性能数字一概不写。 | 2026-12-01 |
 
-> 本文是「大模型开发」赛道的第一篇。同赛道后文：
+> 本文是「大模型开发」合集的第一篇。同合集后文：
 >
 > - [提示词与上下文工程：把需求变成模型能稳定执行的任务](../../L3-prompt-context/prompt-and-context-engineering/index.md)
 > - [检索增强实战：分块、嵌入、重排，与「检索到什么就答什么」](../../L4-rag/rag-in-practice/index.md)

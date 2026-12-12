@@ -8,7 +8,7 @@ description: "blob、lvol、raid 这三个虚拟块设备怎么在下层 bdev �
 | --- | --- | --- |
 | growdu | 初稿：合成型 bdev 的共同模式、blob 的写时复制、lvol 的按需分配、raid 的条带与副本、三者对照与空间账、JSON-RPC 入口与叠放链路。 | 2026-12-07 |
 
-> 这是「SPDK 源码内核」赛道 L4 阶段的进阶文。
+> 这是「SPDK 源码内核」合集 L4 系列的进阶文。
 >
 > 上一篇（[bdev：把异构存储统一成一个接口](./07-bdev块设备抽象层.md)）讲的是 bdev 这个统一接口本身。这一篇看三个**建立在 bdev 之上的虚拟块设备** —— blob、lvol、raid。
 >

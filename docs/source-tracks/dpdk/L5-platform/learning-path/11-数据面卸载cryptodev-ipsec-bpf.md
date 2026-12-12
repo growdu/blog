@@ -217,5 +217,5 @@ dpdk-validate-bpf <prog.o>
 ## 11.6 接下来
 
 - **12 章**：性能定位 —— telemetry、xstats、perf 与 PMU。
-  这一章要回答整条赛道的 goal 里那句话：
+  这一章要回答整个合集的 goal 里那句话：
   **「说清楚每个性能瓶颈出在哪一层」**。

@@ -8,7 +8,7 @@ description: "PostgreSQL 内置六种索引访问方法，没有一种是为近�
 | --- | --- | --- |
 | growdu | 深挖文。逐条核对 PostgreSQL 自身的索引能力边界：`pg_am.dat` 里六种内置索引访问方法与它们的能力位；GiST 的 KNN 协议（`OPERATOR ... FOR ORDER BY float_ops`）从规划器匹配（`match_pathkeys_to_index`）到执行器求值（`ExecIndexBuildScanKeys`）再到 `gistget.c` 的距离计算与最佳优先遍历的完整链路；`contrib/cube` 作为 PostgreSQL 自带向量类型的三道天花板（`CUBE_MAX_DIM = 100`、`cube_coord_llur` 只能按单坐标取值、算子符号被 pgvector 借走）；`contrib/earthdistance` 与 `contrib/pg_trgm` 这两条走不通的路。PostgreSQL 侧行号锚定 `/Users/growduduan/cwork/postgres` 分支 `pa_decode`（`a67dadcc661`）。 | 2026-12-04 |
 
-> 本文是「pgvector 源码内核」赛道 L6 阶段的第一篇。同阶段下一篇：
+> 本文是「pgvector 源码内核」合集 L6 系列的第一篇。同系列下一篇：
 > [pgvector 为什么必须自己写一个索引访问方法](./../the-price-of-a-new-am/index.md)
 >
 > 读完之后你应该能回答：

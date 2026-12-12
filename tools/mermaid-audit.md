@@ -2,7 +2,7 @@
 
 > **这是 2026-11-16 的快照，路径已经过期。** 里面的文件路径还是搬家前的
 > `docs/ai/…`、`docs/db/…` 那些老目录；2026-11-26 目录重排之后，
-> `docs/` 换成了 `docs/source-tracks/<赛道>/<阶段>/…`，
+> `docs/` 换成了 `docs/source-tracks/<合集>/<系列>/…`，
 > 下面每一条路径都得重新定位才能用。
 >
 > 要一份**当前**的清单，用 `python3 tools/check-mermaid.py --list` 现量

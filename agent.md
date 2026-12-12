@@ -21,8 +21,8 @@
 
 | 路径 | 是什么 | 性质 | AI 该怎么对待 |
 | --- | --- | --- | --- |
-| `docs/` | 全部内容母稿：文章、阶段与赛道的 `_index.md`、图片 | **真相** | 改内容只改这里 |
-| `data/` | 内容结构的规则表：赛道、成长路线、固化日期、重定向、知识树 | 规则 | 改结构改这里，别手写页面 |
+| `docs/` | 全部内容母稿：文章、系列与合集的 `_index.md`、图片 | **真相** | 改内容只改这里 |
+| `data/` | 内容结构的规则表：合集、成长路线、固化日期、重定向、知识树 | 规则 | 改结构改这里，别手写页面 |
 | `tools/`、`scripts/` | 内容编译层与校验脚本（`docs/` → Hexo 源） | 代码 | 只读 `docs/`，只写 `source/` |
 | `themes/matery/` | 主题：EJS 模板、CSS、静态资源 | 代码 | 主题配置改 `_config.matery.yml`，见 §4 |
 | `review/` | 审校规则、逐篇记录、范围台账 | 规则 + 记录 | 审校结论落在这里 |
@@ -36,10 +36,10 @@
 | 契约 | 文件 | 生产者 | 消费者 | 什么时候改 |
 | --- | --- | --- | --- | --- |
 | 内容 front matter | `docs/**` 的 front matter | 作者 | sync-hexo → Hexo | 写文章时 |
-| 赛道规则 | `data/learning-path.json` | 人写 | `tools/build-learning-path.py` → `/learning/` | 增删赛道或阶段 |
+| 合集规则 | `data/learning-path.json` | 人写 | `tools/build-learning-path.py` → `/learning/` | 增删合集或系列 |
 | 成长路线分期 | `data/journey.json` | 人写 | `tools/build-journey.py` → `/journey/` | 调整期的顺序或归属 |
 | 文章首次提交日期 | `data/date-overrides.json` | 人写 | 生成器算年份与起步文章 | 新增文章 |
-| 知识树登记 | `data/knowledge/content/documents/<合集>.json`、`content/series/<合集>.json` | 人写（bootstrap 可派生初版） | `tools/build-knowledge.py` → 系列页与面包屑 | 新增文章或阶段 |
+| 知识树登记 | `data/knowledge/content/documents/<合集>-<系列>.json`、`content/series/<合集>-<系列>.json` | 人写（bootstrap 可派生初版） | `tools/build-knowledge.py` → 系列页与面包屑 | 新增文章或系列 |
 
 **front matter 的字段与长度上限**（实现见 `tools/sync-hexo.py` 的透传白名单）：
 
@@ -62,7 +62,7 @@
 ### 3.1 站点
 
 ```bash
-npm run sync      # docs → source：内容编译 + 赛道页 + 成长路线页 + 知识树
+npm run sync      # docs → source：内容编译 + 合集页 + 成长路线页 + 知识树
 npm run build     # hexo generate + 建搜索索引：构建站点到 public/
 npm run server    # 本地预览
 ```
@@ -83,22 +83,22 @@ python3 tools/check-internal-links.py               # 两边都查（产物侧�
 ### 3.3 内容结构的两根轴
 
 ```bash
-python3 tools/build-learning-path.py       # 生成 /learning/ 赛道页
+python3 tools/build-learning-path.py       # 生成 /learning/ 合集页
 python3 tools/build-journey.py             # 生成 /journey/ 成长路线页
 python3 tools/build-journey.py --check     # 只检查：篇数自洽、站内链接无死链
 ```
 
-两根轴回答两个不同的问题：**赛道**（按学科，「PostgreSQL 该从哪读起」）由 `data/learning-path.json` 驱动；**成长路线**（按顺序，「先学什么」）由 `data/journey.json` 驱动。**13 条赛道在持续更新**，另有 **6 条历史赛道**收在「历史学习路径」下（它们是二级页面，文章一篇没删，只是不再更新）—— 合计 19 条赛道 / 124 个阶段，成长路线主线恰好 **5 期**（`p1`…`p5`）+ 一段选修线（`optional`）。规则：
+两根轴回答两个不同的问题：**学习路径**（按学科，「PostgreSQL 该从哪读起」，全站内容按「**合集 → 系列 → 文章**」三级组织——2026-12-12 术语定稿：合集＝旧称赛道、系列＝旧称阶段，机器键与 URL 不变）由 `data/learning-path.json` 驱动；**成长路线**（按顺序，「先学什么」）由 `data/journey.json` 驱动。**13 个合集在持续更新**，另有 **6 个历史合集**收在「历史学习路径」下（它们是二级页面，文章一篇没删，只是不再更新）—— 合计 19 个合集 / 124 个系列，成长路线主线恰好 **5 期**（`p1`…`p5`）+ 一段选修线（`optional`）。规则：
 
-- 分期只引用现有阶段，**不新增分类**：每个阶段恰好归到一期。
-- 顺序来自**首次提交日期**（固化在 `data/date-overrides.json`），生成器按「期包含的阶段」把年份统计出来。
+- 分期只引用现有系列，**不新增分类**：每个系列恰好归到一期。
+- 顺序来自**首次提交日期**（固化在 `data/date-overrides.json`），生成器按「期包含的系列」把年份统计出来。
 - 篇数是现算的，不写死。
 
 ### 3.4 知识树
 
 ```bash
 python3 tools/build-knowledge.py runtime     # 面包屑快照（文章页第三级导航）
-python3 tools/build-knowledge.py pages       # /learning/<赛道>/<阶段>/ 系列独立页
+python3 tools/build-knowledge.py pages       # /learning/<合集>/<系列>/ 系列独立页
 python3 tools/build-knowledge.py validate    # 语料全覆盖、引用可解析
 python3 tools/build-knowledge.py bootstrap   # 从归类派生初版（保留人工策展字段）
 ```
@@ -131,8 +131,8 @@ CI 的两个工作流各管一段：[`hexo.yml`](.github/workflows/hexo.yml) 构
 4. **主题配置改 `_config.matery.yml`**。不要改 `themes/matery/_config.yml`（那是主题自带的）。
 5. **每个 commit 自包含**。一个 commit 必须在「只含该 commit 内容的干净检出」上独立跑通全部测试，不能引用后续 commit 才引入的文件。提交后到隔离 worktree 里再验一遍。
 6. **退役的框架词不许回流**（守卫 `tests/test_terminology.py`，替代词见该文件与 [README.md](README.md) §2.4）。退役词连这份接口文档都不许出现。
-7. **历史赛道不进首页，但也不许消失**。`history.tracks` 里的赛道不出现在首页卡片上，但它们的文章照样归类、`/learning/<id>/` 页面照旧存在、归档页的配色照旧有。搬进历史不等于删。
-8. **新增赛道默认排在 `nginx` 之后**（即 `nginx` 与 `ai-tools` 之间），**除非另有说明**。当前次序是：**llm-dev（大模型开发）→ gpu-systems（算力与系统 · GPU 编程）→ postgresql → pgvector → linux-kernel（Linux 源码）→ ceph → dpdk → spdk → redis → nginx → vllm（vLLM 源码内核）→ ai-tools（AI 与工具）→ platform-meta（平台元数据）**。规矩有四条：① `llm-dev`（大模型开发）**排最前** —— 读者多半是从大模型这条线进站的，先给能直接用的那条；② `gpu-systems`（GPU 编程）**紧跟 `llm-dev`** —— 它是 `llm-dev` 的**地基**（为什么 vLLM 快、为什么一张 24 GB 卡能塞下 7B 模型），先应用后底层，同一条 AI 主题连着读下来不用跳转；③ 其余赛道按**先难后易、内核在前**排 —— 源码内核类（`postgresql` / `pgvector` / `linux-kernel` / `ceph` / `dpdk` / `spdk` / `redis` / `nginx`）聚在前半段，`pgvector` 紧跟 `postgresql`（内核在前、扩展在后），`spdk` 紧跟 `dpdk`（同一类「用户态接管机器」的源码内核线，挨着读顺畅）；④ `ai-tools` 与 `platform-meta` 是**周边/工具型**赛道（讲怎么用工具、怎么造这个站本身），**永远压在最后**。次序写在 `data/learning-path.json` 的 `tracks` 数组里 —— 那个数组的次序就是首页赛道卡片与 `/learning/` 总览页的渲染次序，动它就是动页面。**已用过的例外**：`spdk`（SPDK 源码内核，2026-12-07）排在 `dpdk` 之后，而不是默认的 `nginx` 之后。
+7. **历史合集不进首页，但也不许消失**。`history.tracks` 里的合集不出现在首页卡片上，但它们的文章照样归类、`/learning/<id>/` 页面照旧存在、归档页的配色照旧有。搬进历史不等于删。
+8. **新增合集默认排在 `nginx` 之后**（即 `nginx` 与 `ai-tools` 之间），**除非另有说明**。当前次序是：**llm-dev（大模型开发）→ gpu-systems（算力与系统 · GPU 编程）→ postgresql → pgvector → linux-kernel（Linux 源码）→ ceph → dpdk → spdk → redis → nginx → vllm（vLLM 源码内核）→ ai-tools（AI 与工具）→ platform-meta（平台元数据）**。规矩有四条：① `llm-dev`（大模型开发）**排最前** —— 读者多半是从大模型这条线进站的，先给能直接用的那条；② `gpu-systems`（GPU 编程）**紧跟 `llm-dev`** —— 它是 `llm-dev` 的**地基**（为什么 vLLM 快、为什么一张 24 GB 卡能塞下 7B 模型），先应用后底层，同一条 AI 主题连着读下来不用跳转；③ 其余合集按**先难后易、内核在前**排 —— 源码内核类（`postgresql` / `pgvector` / `linux-kernel` / `ceph` / `dpdk` / `spdk` / `redis` / `nginx`）聚在前半段，`pgvector` 紧跟 `postgresql`（内核在前、扩展在后），`spdk` 紧跟 `dpdk`（同一类「用户态接管机器」的源码内核线，挨着读顺畅）；④ `ai-tools` 与 `platform-meta` 是**周边/工具型**合集（讲怎么用工具、怎么造这个站本身），**永远压在最后**。次序写在 `data/learning-path.json` 的 `tracks` 数组里 —— 那个数组的次序就是首页合集卡片与 `/learning/` 总览页的渲染次序，动它就是动页面。**已用过的例外**：`spdk`（SPDK 源码内核，2026-12-07）排在 `dpdk` 之后，而不是默认的 `nginx` 之后。
 9. **审校是改稿，不是发版流程**。`review/` 服务的是「把现有文章改得更像人写的」：规范、机器信号、逐篇记录与改稿。审校记录不是上线的许可证，改好的正文才是。
 
 ---
@@ -141,10 +141,10 @@ CI 的两个工作流各管一段：[`hexo.yml`](.github/workflows/hexo.yml) 构
 
 ### 5.1 写一篇新文章
 
-1. **落位**：`docs/source-tracks/<赛道>/<阶段>/<slug>/index.md` 或 `<子目录>/<NN>-<标题>.md`——**照同赛道已有邻居的写法**，两种形态都在用。
+1. **落位**：`docs/source-tracks/<合集>/<系列>/<slug>/index.md` 或 `<子目录>/<NN>-<标题>.md`——**照同合集已有邻居的写法**，两种形态都在用。
 2. **front matter**：只写 `description`（≤ 150 字）；标题是正文第一个 H1。
 3. **H1 之后**紧跟「编写人 / 编写内容 / 编写时间」三列表——「编写内容」写清这篇讲什么、依据是什么、什么时候核验过。
-4. **登记**：阶段目录页 `_index.md` 的文章清单 + `data/knowledge/content/documents/<合集>.json`（见 [接线手册](docs/source-tracks/platform-meta/L3-build-pipeline/content-wiring-manual.md)）。
+4. **登记**：系列目录页 `_index.md` 的文章清单 + `data/knowledge/content/documents/<合集>-<系列>.json`（见 [接线手册](docs/source-tracks/platform-meta/L3-build-pipeline/content-wiring-manual.md)）。
 5. **固化日期**：把首次提交日期写进 `data/date-overrides.json`——**必须在提交之后**（新路径没有提交历史，会被钉在 2024-01-01）。
 6. **自检**（写完自己过一遍，不是审批）——判据见 [review/README.md](review/README.md) 的「读者友好度」一节：
    - 主旨一句话说得清吗？（就是记录模板里的「一句话定位」与「核心判断」）
@@ -166,25 +166,25 @@ CI 的两个工作流各管一段：[`hexo.yml`](.github/workflows/hexo.yml) 构
 | 取舍 | 为什么这么做、别的方案为什么没选 | `DEP-04` |
 | 结尾 | 可带走的产物 + **把读者送到下一篇** | `STR-03` / `SEQ-01` |
 
-**「送到下一篇」怎么写**：照**同一阶段目录页（`_index.md`）的章节表**——
+**「送到下一篇」怎么写**：照**同一系列目录页（`_index.md`）的章节表**——
 那张表里链接出现的先后，就是读者应该读的先后。结尾给链接，或者给一句
 「理解了这条链，下一篇看 X 就顺下来了」并附上入口。两样都没有，
 读者读完就走了（检查器报 `SEQ-02`）。
 
-### 5.2 新增一个阶段（八处接线）
+### 5.2 新增一个系列（八处接线）
 
 少改一处就会漂移，八处一起改：
 
-1. `data/learning-path.json` —— 赛道里加阶段（`id`、`dir`、`title`、`goal`、`match`）。**先想清楚加在哪一层**：当前赛道放 `tracks`，历史赛道放 `history.tracks`（`history.tracks` 里的赛道不出现在首页，但文章照样归类、照样有 `/learning/<id>/` 页面）。
-2. `docs/source-tracks/<赛道>/<新阶段>/_index.md` —— 新建分类页（`title` / `description` / `cascade.categories` / `tags`）。
-3. `data/knowledge/content/series/<赛道>.json` —— 新阶段进 `stages` 数组。
-4. `data/journey.json` —— 把这个阶段**恰好**归到一期。
+1. `data/learning-path.json` —— 合集里加系列（`id`、`dir`、`title`、`goal`、`match`）。**先想清楚加在哪一层**：当前合集放 `tracks`，历史合集放 `history.tracks`（`history.tracks` 里的合集不出现在首页，但文章照样归类、照样有 `/learning/<id>/` 页面）。
+2. `docs/source-tracks/<合集>/<新系列>/_index.md` —— 新建分类页（`title` / `description` / `cascade.categories` / `tags`）。
+3. `data/knowledge/content/` 知识树 —— **新开一个系列**：建 `content/series/<合集>-<系列>.json`，并把系列 id 登进 `content/collections/<合集>.json` 的 `series_order`（结构变更跑一遍 `bootstrap` 也能派生，策展字段保留）；**系列内加子阶段**：进该系列文件的 `stages` 数组。文档登记的 `stage_id` 引用它们，漏了系列页与面包屑就断引用。
+4. `data/journey.json` —— 把这个系列**恰好**归到一期。
 5. `data/date-overrides.json` —— 新文章的首次提交日期。
-6. **阶段数** —— 本文件 §3.3 与 [README.md](README.md) 里写的阶段总数，以及 `tests/test_journey_path.py` 里的字面量，一起改。
+6. **系列数** —— 本文件 §3.3 与 [README.md](README.md) 里写的系列总数，以及 `tests/test_journey_path.py` 里的字面量，一起改。
 7. `review/scope/` 台账 —— 记一笔这次结构变更的范围。
 8. **跑测试** —— `python3 tools/build-journey.py --check`、`python3 tools/build-knowledge.py validate` 与 `python3 -m pytest tests/ -q`。
 
-**新增赛道**时多三件事：① **落位**（`data/learning-path.json` 的 `tracks` 数组里插在哪 —— 默认插在 `nginx` 之后、`ai-tools` 之前，见 §4 第 8 条）；② 配色（`themes/matery/source/css/tech.css` 加一条 `.lane-card--<赛道 id>` 与一条 `.archive-card--<赛道 id>`；改这里，不是 `public/css/my.css`，后者是拷贝）；③ 首页卡片网格的**列数是按卡片数算出来的**，不用手调 —— 生成器自己挑，挑法写在 `tools/build-learning-path.py` 的 `_column_count`。
+**新增合集**时多三件事：① **落位**（`data/learning-path.json` 的 `tracks` 数组里插在哪 —— 默认插在 `nginx` 之后、`ai-tools` 之前，见 §4 第 8 条）；② 配色（`themes/matery/source/css/tech.css` 加一条 `.lane-card--<合集 id>` 与一条 `.archive-card--<合集 id>`；改这里，不是 `public/css/my.css`，后者是拷贝）；③ 首页卡片网格的**列数是按卡片数算出来的**，不用手调 —— 生成器自己挑，挑法写在 `tools/build-learning-path.py` 的 `_column_count`。
 
 ---
 
@@ -214,7 +214,7 @@ python3 -m pytest tests/ -q                        # 改了站点结构或根级
 | 坑 | 表现 | 怎么办 |
 | --- | --- | --- |
 | 改了 `docs/` 没跑 sync | 页面还是旧的，链接指向不存在的文章 | 跑 `npm run sync` |
-| 改了 `public/css/my.css` | 下次构建就被覆盖 | 改 `themes/matery/source/css/my.css`；**赛道配色**在 `themes/matery/source/css/tech.css` |
+| 改了 `public/css/my.css` | 下次构建就被覆盖 | 改 `themes/matery/source/css/my.css`；**合集配色**在 `themes/matery/source/css/tech.css` |
 | 在 `docs/` 下建了 `tests/`、`plans/`、`build/`、`frames/` 之类的目录 | 整棵目录被编译层**静默排除**，文章不会出现在站上 | 这些目录名按**目录名**被排除（不按文件名）；工程内部文档放仓库根或 `review/` |
 | 提交之前跑 `capture-dates.py --out` | 新文章没有提交历史，日期被钉在 2024-01-01 | 先 commit，再固化日期，amend 回去 |
 | 在 `docs/` 里加 `_index.md` 当文章 | 它是分类页，不是文章 | 文章用别的文件名 |
@@ -228,7 +228,7 @@ python3 -m pytest tests/ -q                        # 改了站点结构或根级
 | --- | --- |
 | 整体架构、模块分层、数据契约速查 | [README.md](README.md) |
 | 站点构建链路的操作手册（改文章、改样式、CI 步骤） | [docs/source-tracks/blogging/L2-content/架构.md](docs/source-tracks/blogging/L2-content/架构.md) |
-| 加文章/加阶段/开赛道的分步手册 | [docs/source-tracks/platform-meta/L3-build-pipeline/content-wiring-manual.md](docs/source-tracks/platform-meta/L3-build-pipeline/content-wiring-manual.md) |
+| 加文章/加系列/开合集的分步手册 | [docs/source-tracks/platform-meta/L3-build-pipeline/content-wiring-manual.md](docs/source-tracks/platform-meta/L3-build-pipeline/content-wiring-manual.md) |
 | front matter 字段与格式规则 | [docs/source-tracks/platform-meta/L2-content-model/content-unit-and-contract.md](docs/source-tracks/platform-meta/L2-content-model/content-unit-and-contract.md) |
 | `file:line` 引用怎么被机器核对 | [docs/source-tracks/platform-meta/L3-build-pipeline/source-citation-gate.md](docs/source-tracks/platform-meta/L3-build-pipeline/source-citation-gate.md) |
 | 博客内容审校的原则 | [review/README.md](review/README.md) |

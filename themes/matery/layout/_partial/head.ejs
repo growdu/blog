@@ -120,8 +120,8 @@
 <meta name="twitter:image" content="<%- ogImage %>">
 <link rel="manifest" href="<%- url_for('/manifest.json') %>">
 <link rel="icon" type="image/svg+xml" href="<%- url_for('/favicon.svg') %>">
-<%# canonical 默认指向本页自己；别名页（老赛道地址）在 front matter 里
-    写 canonical: "<新赛道的绝对地址>"，正身就指过去了。 %>
+<%# canonical 默认指向本页自己；别名页（老合集地址）在 front matter 里
+    写 canonical: "<新合集的绝对地址>"，正身就指过去了。 %>
 <link rel="canonical" href="<%- page.canonical || _selfUrl %>">
 <% if (page.layout === 'post') { %>
 <% var _cat = (page.categories && page.categories.data && page.categories.data.length > 0) ? page.categories.data[0].name : ''; %>

@@ -732,7 +732,7 @@ catalog 本身很小，catalog 变更的脏页也少 —— 真正的写放大�
 
 ## ❗7. 长事务阻塞 vacuum 与逻辑解码（最隐蔽的一条）
 
-逻辑复制**不复制 DDL**（另见同赛道 `逻辑解码支持DDL/index.md`）。pgoutput 的变更回调只处理行变更（`src/backend/replication/logical/logical.c:1215` → `src/backend/replication/pgoutput/pgoutput.c:1482`）。
+逻辑复制**不复制 DDL**（另见同合集 `逻辑解码支持DDL/index.md`）。pgoutput 的变更回调只处理行变更（`src/backend/replication/logical/logical.c:1215` → `src/backend/replication/pgoutput/pgoutput.c:1482`）。
 
 但 DDL 期间的事务如果很长，会**从另一条路**卡住整条链路：
 

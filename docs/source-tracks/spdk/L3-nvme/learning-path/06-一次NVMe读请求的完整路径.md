@@ -8,7 +8,7 @@ description: "一次 NVMe 读请求从 bdev 走进控制器、敲下 doorbell、
 | --- | --- | --- |
 | growdu | 初稿：从 spdk_bdev_readv_blocks 到 doorbell 的一次完整提交链、从 CQ 回收的一次完整完成链、tracker 与 PRP 的关系、bdev 与 NVMe 两层各自的排队点、以及在每一步上看什么统计。 | 2026-12-07 |
 
-> 这是「SPDK 源码内核」赛道 L3 阶段的进阶文。
+> 这是「SPDK 源码内核」合集 L3 系列的进阶文。
 >
 > 上一篇（[NVMe 控制器与队列对](./05-NVMe控制器与队列对.md)）讲的是 NVMe 这一层的**静态结构**：
 > 一个控制器、若干队列对、doorbell 在哪、tracker 长什么样。

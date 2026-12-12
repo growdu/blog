@@ -16,7 +16,7 @@ description: "Redis 不直接用 malloc：zmalloc 用 PREFIX_SIZE 手写内存�
 > 4. **`used_memory`、`used_memory_rss`、`used_memory_dataset` 三个数字分别怎么算出来的？**
 > 5. **Redis 遇到 OOM 会干什么？** 为什么它宁可整个进程挂掉，也不肯写坏数据？
 >
-> 本文不讨论：字符串在内存里长什么样（那是同赛道 04 章《sds：为什么 Redis 不用 `char*`》的内容），
+> 本文不讨论：字符串在内存里长什么样（那是同合集 04 章《sds：为什么 Redis 不用 `char*`》的内容），
 > 也不讨论 `maxmemory` 与淘汰策略。这里只讲一件事：**Redis 的内存账本是怎么记的**。
 >
 > 本文所有行号基于 `/work/ai/cwork/redis`，分支 `unstable`，

@@ -860,4 +860,4 @@ sudo bpftrace -e 'tracepoint:skb:kfree_skb { @[args->location] = count(); }'
 这一篇讲的是包**离开协议栈之后**怎么排队。排队之前还有一段账没展开：
 一个 skb 到底占多少内存、收发的缓冲区多大、TSO/GRO 在哪一步把大包拆开或把小包并起来 ——
 这条线后续会补上。现在可以回到 [Linux 源码路线总览](/learning/linux-kernel/)，
-按顺序继续读下一条赛道。
+按顺序继续读下一个合集。

@@ -8,7 +8,7 @@ description: "复用现成的索引行不行？本文拆解五条替代路线各
 | --- | --- | --- |
 | growdu | 深挖文。逐条拆解「不写新索引、复用现成的」这五条路线：cube 直接用（承接上一篇的三道天花板）、给 GiST 写自定义 opclass（断在 GiST 的 `union` 不变量上）、GIN 位图（只能筛不能排）、BRIN（摘要是页级的）、索引只做过滤而 ANN 交给应用；再给出 GiST 那条不变量在源码里的位置（`gistindex_keytest` 的距离计算、`gistScanPage` 往队列里塞下界），以及 HNSW 元组（`HnswElementTupleData`）与 IVFFlat 列表结构为什么都违反它；最后算清写一个 AM 的账：`CREATE ACCESS METHOD` 两句话、`IndexAmRoutine` 的回调清单、PG 16–19 的条件编译分支，以及真正难的三件事。pgvector 侧行号锚定 `v0.8.7-147-g11d2b80`（`11d2b80`），PostgreSQL 侧锚定 `pa_decode`（`a67dadcc661`）。 | 2026-12-04 |
 
-> 本文是「pgvector 源码内核」赛道 L6 阶段的第二篇。同阶段上一篇：
+> 本文是「pgvector 源码内核」合集 L6 系列的第二篇。同系列上一篇：
 > [PostgreSQL 的索引框架为什么接不住向量检索](./../postgres-index-framework/index.md)
 >
 > 读完之后你应该能回答：

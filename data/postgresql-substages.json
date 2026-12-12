@@ -1,5 +1,5 @@
 {
-  "_note": "PostgreSQL 赛道的子阶段划分。一级阶段下建 1~3 个子阶段，对应 PG 的二级源码目录。文章的路径相对所属阶段目录。由 tools/rewire-postgresql-track.py 写进规则表的 children —— 子阶段是逻辑分组，文章仍在阶段目录里。",
+  "_note": "PostgreSQL 合集的子阶段划分。一级系列下建 1~3 个子阶段，对应 PG 的二级源码目录。文章的路径相对所属阶段目录。由 tools/rewire-postgresql-track.py 写进规则表的 children —— 子阶段是逻辑分组，文章仍在系列目录里。",
   "substages": {
     "L01": [
       {

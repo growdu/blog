@@ -12,7 +12,7 @@ tags:
 
 能说清一个扩展怎么挂进 PG 的执行路径、钩子机制怎么工作。
 
-> **本阶段的目标**：能说清一个扩展怎么挂进 PG 的执行路径、钩子机制怎么工作。
+> **本系列的目标**：能说清一个扩展怎么挂进 PG 的执行路径、钩子机制怎么工作。
 
 这一段对应 PostgreSQL 源码的扩展子系统 —— `src/backend/commands/extension.c` 与 `src/include/commands/extension.h`。
 

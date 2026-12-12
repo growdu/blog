@@ -3,8 +3,8 @@
 
 **为什么要有这个工具**
 --------------------
-``/learning/`` 已经把全站文章排成了十几条赛道（按学科分类，数量由
-``data/learning-path.json`` 现算），但赛道是**并排**的，
+``/learning/`` 已经把全站文章排成了十几个合集（按学科分类，数量由
+``data/learning-path.json`` 现算），但合集是**并排**的，
 读者还是得自己拼顺序 —— 「我现在该先学什么」。这条工具排的是**另一根轴**：
 我自己的成长顺序，从大学毕业、刚工作时的语言入门，一直到现在的内核源码。
 
@@ -12,13 +12,13 @@
 ------------------------------
 分期不是我事后编的顺序，是**从我的提交记录里量出来的**：每一篇文章的首次
 提交日期固化在 ``data/date-overrides.json``（591 条），生成器按「期包含的
-阶段」把这些文章的年份统计出来。于是「这条路的顺序」是**可验证的事实**，
+系列」把这些文章的年份统计出来。于是「这条路的顺序」是**可验证的事实**，
 不是一句自我介绍。
 
-**分期只引用现有阶段，不新增分类**
+**分期只引用现有系列，不新增分类**
 ---------------------------------
-``data/journey.json`` 里的每一期写的是 ``"<赛道 id>/<阶段 id>"``，
-阶段标题、阶段目标、文章清单全部来自 ``data/learning-path.json`` ——
+``data/journey.json`` 里的每一期写的是 ``"<合集 id>/<系列 id>"``，
+系列标题、系列目标、文章清单全部来自 ``data/learning-path.json`` ——
 不复制，复制就会多一处会漂移的地方。
 
 **语料从哪来**
@@ -101,8 +101,8 @@ def _md_escape(text: str) -> str:
 def collect():
     """把语料、规则、分期收成生成页面需要的一切。
 
-    返回一个字典：``periods``（分期，含阶段、文章、年份统计）、
-    ``tracks``（赛道索引）、``posts``（全站语料）、``dates``（固化日期）。
+    返回一个字典：``periods``（分期，含系列、文章、年份统计）、
+    ``tracks``（合集索引）、``posts``（全站语料）、``dates``（固化日期）。
     """
     lp = load_learning_path()
     rules = json.loads(RULES_FILE.read_text(encoding="utf-8"))
@@ -126,8 +126,8 @@ def collect():
             pair = stage_index.get((track_id, stage_id))
             if pair is None:
                 raise SystemExit(
-                    "分期 %s 引用了不存在的阶段 %s —— "
-                    "阶段表在 data/learning-path.json" % (spec["id"], key))
+                    "分期 %s 引用了不存在的系列 %s —— "
+                    "系列表在 data/learning-path.json" % (spec["id"], key))
             track, stage = pair
             stage_posts = list(stage["posts"])
             stages.append({"track": track, "stage": stage, "posts": stage_posts})
@@ -207,7 +207,7 @@ def _span_text(period: dict) -> str:
 
 
 def _track_links(period: dict) -> str:
-    """这一期涉及的赛道（去重）—— 同一个赛道出现多个阶段时不重复列。"""
+    """这一期涉及的合集（去重）—— 同一个合集出现多个系列时不重复列。"""
     seen = []
     for item in period["stages"]:
         track = item["track"]
@@ -283,7 +283,7 @@ def render_overview(data: dict) -> str:
             "",
             _span_text(p),
             "",
-            "包含的赛道阶段：%s" % _track_links(p),
+            "包含的合集系列：%s" % _track_links(p),
             "",
             "[开始这一期 →](%s)" % _rooted_path("/journey/%s/" % p["id"]),
             "",
@@ -307,7 +307,7 @@ def render_overview(data: dict) -> str:
     lines.extend([
         "## 两条路的关系",
         "",
-        "[学习路径](%s) 是**按学科分类**查的：%d 条赛道并排放，你想找某个主题的文章，"
+        "[学习路径](%s) 是**按学科分类**查的：%d 个合集并排放，你想找某个主题的文章，"
         % (_rooted_path("/learning/"),
            len([t for t in data["tracks"] if not t.get("historical")])),
         "去那儿。这里是**按来时路重走**的：5 期主线，每一期告诉你先学什么、学完能干什么。",
@@ -369,7 +369,7 @@ def render_period(data: dict, period: dict, seq: int | None,
                 _md_escape(post["title"]), post["url"], item["why"]))
         lines.append("")
 
-    lines.extend(["## 这一期包含的阶段", ""])
+    lines.extend(["## 这一期包含的系列", ""])
     for item in period["stages"]:
         track = item["track"]
         stage = item["stage"]
@@ -382,7 +382,7 @@ def render_period(data: dict, period: dict, seq: int | None,
             lines.append("")
         for post in item["posts"]:
             # 这里挂的是**日期**而不是分类 —— 这一页要讲的是「我什么时候写的」，
-            # 分类在这一页是多余的（阶段本身已经说明了主题）。
+            # 分类在这一页是多余的（系列本身已经说明了主题）。
             lines.append("- [%s](%s) — %s" % (
                 _md_escape(post["title"]), post["url"], post["date"][:10]))
         lines.append("")
@@ -509,7 +509,7 @@ def main(argv=None) -> int:
     data = collect()
 
     if data["unclassified"]:
-        print("有 %d 篇文章没归到任何赛道 —— 这是学习路径的规则漏了，"
+        print("有 %d 篇文章没归到任何合集 —— 这是学习路径的规则漏了，"
               "先修 data/learning-path.json" % len(data["unclassified"]),
               file=sys.stderr)
         for p in data["unclassified"]:

@@ -12,9 +12,9 @@ tags:
 
 nginx 的内存几乎不还给系统：内存池、slab 分配器、buffer 与 chain 各自解决什么问题，请求体是怎么被一段段搬进内存的。
 
-> **本阶段的目标**：内存池、slab 分配器、buffer 与 chain —— nginx 的内存为什么几乎不还给系统。
+> **本系列的目标**：内存池、slab 分配器、buffer 与 chain —— nginx 的内存为什么几乎不还给系统。
 
-这一阶段讲 nginx 的**内存观**。它和 PostgreSQL 那种「页为单位、缓存为主」的路子完全不同：nginx 上来就**一次性向系统要一大块内存**，之后靠 pool 与 slab 在里面自己切。理解了这套切法，后面 `proxy_buffer_size`、`client_body_buffer_size` 这些参数才有落点。
+这一系列讲 nginx 的**内存观**。它和 PostgreSQL 那种「页为单位、缓存为主」的路子完全不同：nginx 上来就**一次性向系统要一大块内存**，之后靠 pool 与 slab 在里面自己切。理解了这套切法，后面 `proxy_buffer_size`、`client_body_buffer_size` 这些参数才有落点。
 
 ## 本系列文章
 
@@ -26,7 +26,7 @@ nginx 的内存几乎不还给系统：内存池、slab 分配器、buffer 与 c
 每一段都是**两篇**：一篇起步文、一篇进阶文。先把起步文读完再动进阶文 ——
 后者默认你已经知道前一章的落点。
 
-## 下一阶段
+## 下一系列
 
 L4「配置系统」：配置文件怎么被切成 token、指令怎么注册与合并、server 与 location 怎么被选中。
 

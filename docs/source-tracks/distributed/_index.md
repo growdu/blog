@@ -1,6 +1,6 @@
 ---
 title: "分布式与集群"
-description: "分布式与集群 赛道：4 个阶段，由浅入深。"
+description: "分布式与集群 合集：4 个系列，由浅入深。"
 cascade:
   categories:
     - 分布式与集群
@@ -10,9 +10,9 @@ tags:
 
 # 分布式与集群
 
-分布式与集群 赛道：4 个阶段，由浅入深。
+分布式与集群 合集：4 个系列，由浅入深。
 
-## 阶段
+## 系列
 
 - [分布式基础](./L1-foundations/_index.md)
 - [一致性协议](./L2-consensus/_index.md)

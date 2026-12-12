@@ -61,7 +61,7 @@ class Block:
     line: int
     level: int = 0
     # 代码块的语言标记（```mermaid / ```c / ```shell …）。空串表示没有标记。
-    # mermaid 的图要单独识别，所以这个信息不能丢在解析阶段。
+    # mermaid 的图要单独识别，所以这个信息不能丢在解析系列。
     lang: str = ""
 
 
@@ -834,11 +834,11 @@ def block_kind(doc: Doc, line: int) -> str:
 #
 # 「下一篇」是哪一篇，不能猜。真相源有三个，分层用：
 #
-# 1. **赛道顶层索引页的章节表**（``docs/source-tracks/<赛道>/_index.md``）：
+# 1. **合集顶层索引页的章节表**（``docs/source-tracks/<合集>/_index.md``）：
 #    nginx 的「主线章节」表、redis / dpdk / pgvector / llm-dev 的「本系列
-#    文章」、ceph 的「已写章节」——都是**跨阶段**的一条完整主线，链接出现的
+#    文章」、ceph 的「已写章节」——都是**跨系列**的一条完整主线，链接出现的
 #    先后就是读者应该读的先后。
-# 2. **阶段目录页的章节表**（阶段目录下的 ``_index.md``）：阶段内逐篇列出
+# 2. **系列目录页的章节表**（系列目录下的 ``_index.md``）：系列内逐篇列出
 #    文章的场合用它。
 # 3. **同目录里的序号前缀**：``01-`` / ``02-`` … 逐篇编号的目录
 #    （postgresql 的 ``learning-path/``、linux-kernel 等），文件名里的序号
@@ -847,7 +847,7 @@ def block_kind(doc: Doc, line: int) -> str:
 # 三个都判不出来 → 这篇文章没有「下一篇」，不报信号。宁可漏报，不猜。
 #
 # **目录页不是文章**：``_index.md`` 是目录，不是读的一篇。早期版本把索引页
-# 页尾的「← 回到 X 源码内核」也算进序列，于是每个赛道的**阶段末篇**都把
+# 页尾的「← 回到 X 源码内核」也算进序列，于是每个合集的**系列末篇**都把
 # 目录页当成了「下一篇」（实测全树 17 篇：nginx 8、redis 8、pgvector 1）。
 # 现在只收真正的文章，目录页一律不算。
 
@@ -865,7 +865,7 @@ TAIL_LINES = 60
 SEQ_LINK_RE = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)")
 NUM_PREFIX_RE = re.compile(r"^(\d+)[-_]")
 
-#: 阶段目录页的链接表按文件缓存——同一阶段的几十篇文章读的是同一张表。
+#: 系列目录页的链接表按文件缓存——同一系列的几十篇文章读的是同一张表。
 _INDEX_CACHE: dict = {}
 
 #: 列表项（``- `` / ``* `` / ``1. ``）的表格行与列表项。
@@ -873,7 +873,7 @@ _LIST_ITEM_RE = re.compile(r"^([-*+]|\d+\.)\s")
 
 
 def _stage_index(doc: Doc) -> Path | None:
-    """文章所在阶段的目录页——向上找第一个带 ``_index.md`` 的目录。"""
+    """文章所在系列的目录页——向上找第一个带 ``_index.md`` 的目录。"""
     root = doc.docs_root.resolve()
     try:
         doc.path.resolve().relative_to(root)
@@ -889,10 +889,10 @@ def _stage_index(doc: Doc) -> Path | None:
 
 
 def _track_root(doc: Doc) -> Path | None:
-    """文章所在赛道的根目录（``docs/source-tracks/<赛道>/``）。
+    """文章所在合集的根目录（``docs/source-tracks/<合集>/``）。
 
-    赛道的顶层索引页列着**跨阶段**的一条完整主线——只有它能回答
-    「这一阶段的最后一篇，下一篇是哪篇」。
+    合集的顶层索引页列着**跨系列**的一条完整主线——只有它能回答
+    「这一系列的最后一篇，下一篇是哪篇」。
     """
     root = doc.docs_root.resolve()
     try:
@@ -909,7 +909,7 @@ def _chapter_links(index_path: Path, scope: Path) -> list[Path]:
     """索引页里逐篇列出的**文章**，按链接出现的先后。
 
     只收「表格行」与「列表项」里的链接：索引页正文里散落的链接
-    （比如「下一阶段」那段里提一句别的篇目）不是章节表的一部分。
+    （比如「下一系列」那段里提一句别的篇目）不是章节表的一部分。
     目录页（``_index.md``）一律不算——它是目录，不是读的一篇。
     """
     cached = _INDEX_CACHE.get((index_path, scope))
@@ -955,8 +955,8 @@ def natural_successor(doc: Doc) -> Path | None:
 
     真相源分三层，从能定整条主线的往下退：
 
-    1. **赛道顶层索引页的章节表**——跨阶段的一条完整主线。
-    2. **阶段目录页的章节表**——阶段内的顺序。
+    1. **合集顶层索引页的章节表**——跨系列的一条完整主线。
+    2. **系列目录页的章节表**——系列内的顺序。
     3. **同目录里的序号前缀**——``01-`` / ``02-`` 逐篇编号的目录。
     """
     target = doc.path.resolve()

@@ -7,10 +7,10 @@ description: "pgvector 怎么把自己挂进 PostgreSQL 的索引框架？本文
 | --- | --- | --- |
 | growdu | 深挖文。讲 pgvector 怎么接进 PostgreSQL 的索引体系：`hnswhandler` 与 `ivfflathandler` 返回的 `IndexAmRoutine` 结构体里几十个标志位各自意味着什么；为什么 ANN 索引必须 `amcanorderbyop = true` 而 `amcanorder = false`（前者是「按距离排序」而非「按索引顺序返回」）；`amvalidate` 怎么检查 opclass 的算子与 support function 签名（策略号必须是 1、距离函数签名必须是 `(T, T) → float8`）；两个索引的 GUC 参数（`hnsw.ef_search` / `hnsw.iterative_scan` / `ivfflat.probes` / `ivfflat.max_probes`）与 reloption（`m` / `ef_construction` / `lists`）；以及两个索引的成本估算公式为什么长成那样。所有行号锚定 pgvector `v0.8.7-147-g11d2b80`（commit `11d2b80`）。 | 2026-12-04 |
 
-> 本文是「pgvector 源码内核」赛道 L2 阶段的第二篇。同阶段上一篇：
+> 本文是「pgvector 源码内核」合集 L2 系列的第二篇。同系列上一篇：
 > [类型适配表：HnswTypeInfo 与 IvfflatTypeInfo](./../type-adaptation-tables/index.md)
 >
-> 同赛道的 L1 阶段：
+> 同合集的 L1 系列：
 > [四种向量类型的内存布局](../../L1-types-and-distance/vector-type-memory-layout/index.md)、
 > [距离算子与 SIMD 分派](../../L1-types-and-distance/distance-operators-and-simd/index.md)
 >

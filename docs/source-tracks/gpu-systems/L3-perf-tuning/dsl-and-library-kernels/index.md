@@ -6,9 +6,9 @@ description: "不手写 CUDA 也能写 kernel：Triton 的 tile 级编程模型�
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |
-| growdu | 初稿。「算力与系统」赛道 L3 阶段进阶文：把起步文点名但没展开的三条路走一遍 —— Triton 的 tile 级编程模型（`program_id`、mask 语义、`tl.dot`、autotune）、CuTe DSL 的布局代数（Layout = shape × stride，TMA 与 warpgroup MMA 怎么被表达）、cuBLASLt 的启发式搜索与 epilogue 融合，再给对照表与决策表。API 名称与参数名取自 Triton 官方文档、CUTLASS 的 CuTe DSL 文档与 cuBLAS 文档，Triton 部分另以本地 Triton 3.9.0 源码核过。**本文没有在目标硬件上跑过任何基准**，文中性能数字一律是论文或官方博客的报告值。核对时间 2026-12-07。 | 2026-12-07 |
+| growdu | 初稿。「算力与系统」合集 L3 系列进阶文：把起步文点名但没展开的三条路走一遍 —— Triton 的 tile 级编程模型（`program_id`、mask 语义、`tl.dot`、autotune）、CuTe DSL 的布局代数（Layout = shape × stride，TMA 与 warpgroup MMA 怎么被表达）、cuBLASLt 的启发式搜索与 epilogue 融合，再给对照表与决策表。API 名称与参数名取自 Triton 官方文档、CUTLASS 的 CuTe DSL 文档与 cuBLAS 文档，Triton 部分另以本地 Triton 3.9.0 源码核过。**本文没有在目标硬件上跑过任何基准**，文中性能数字一律是论文或官方博客的报告值。核对时间 2026-12-07。 | 2026-12-07 |
 
-> 本文是「算力与系统」赛道 L3 阶段的进阶文。同阶段：
+> 本文是「算力与系统」合集 L3 系列的进阶文。同系列：
 >
 > - [性能分析与算子调优：先说清慢在哪，再动手](../perf-analysis-and-kernel-tuning/index.md) —— 起步文
 > - **不写 CUDA 也能写 kernel：Triton、CuTe DSL 与库路线** —— **本文**

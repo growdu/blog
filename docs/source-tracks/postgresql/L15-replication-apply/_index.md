@@ -12,7 +12,7 @@ tags:
 
 能说清订阅端怎么 apply 一条变更、冲突怎么检测、DDL 怎么同步。
 
-> **本阶段的目标**：能说清订阅端怎么 apply 一条变更、冲突怎么检测、DDL 怎么同步。
+> **本系列的目标**：能说清订阅端怎么 apply 一条变更、冲突怎么检测、DDL 怎么同步。
 
 这一段对应 PostgreSQL 源码的 `replication/logical` 模块 —— 订阅端 apply 的实现在 `src/backend/replication/logical/`（`worker.c`、`conflict.c`、`applyparallelworker.c`）。
 

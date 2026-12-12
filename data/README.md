@@ -12,13 +12,13 @@
 
 | 文件 | 干什么 | 谁写 | 能不能手改 |
 | --- | --- | --- | --- |
-| `learning-path.json` | 学习路径的分类规则表（赛道 + 阶段的匹配规则） | 人写 | **能** —— 加文章就往里加一条规则 |
+| `learning-path.json` | 学习路径的分类规则表（合集 + 系列的匹配规则） | 人写 | **能** —— 加文章就往里加一条规则 |
 | `journey.json` | 成长路线 `/journey/` 的分期定义 | 人写 | **能** |
 | `date-overrides.json` | 每篇文章的发布日期（搬家前固化的，防止 git 日期漂移） | `tools/capture-dates.py --out` | 一般不动 |
 | `redirects.json` | 旧 URL → 新 URL 的重定向表 | `tools/migrate-tree.py`（迁移时重写） | 能 —— 带日期的键要手工补 |
 | `retired-taxonomy-paths.json` | 历史上用过、现在没有文章归进去的分类名 | 人写 | 能 |
 | `habits.json` | 首页「打卡习惯」卡的数据 | `tools/sync-hexo.py`（复制进 source/_data） | **能** |
-| `postgresql-substages.json` | postgresql 赛道子阶段定义 | `tools/rewire-postgresql-track.py` | 不要手改（rewire 时生成） |
+| `postgresql-substages.json` | postgresql 合集的子阶段定义 | `tools/rewire-postgresql-track.py` | 不要手改（rewire 时生成） |
 | `pgvector-opclasses.json` | pgvector 索引算子清单 | `tests/test_pgvector_track.py`（对照文档） | **能** |
 
 > 重定向表里的**带日期的键**（`2022/10/25/…` 那种）是手工补的：合并重复文章时，
@@ -35,8 +35,8 @@
 | `migration-moves-2026-11-17.json` | `tools/migrate-review-records.py`、`tests/test_review_records.py` | 第一轮搬家（`cluster/` → `distributed/`）的旧路径 → 新路径 |
 | `migration-moves.json` | 同上 | 第二轮搬家（`distributed/foundations/` → `distributed/L1-foundations/`）的旧路径 → 新路径 |
 | `tree-migration.json` | `tools/migrate-tree.py`、`tools/capture-dates.py --map` | 2026-11-17 那轮的**搬运表**（落点、移出、丢弃清单） |
-| `learning-path.pre-tree.json` | `tools/build-tree-migration.py` | **搬家前**的赛道/阶段规则表，用来把旧阶段对上新的阶段目录 |
-| `postgresql-track-moves.json` | `tools/rewire-postgresql-track.py`、`migrate-postgresql-track.py`、`rewire-postgresql-refs.py`、`rewire-publish-outbox.py`、`sync-podcast-spec-stats.py` | postgresql 赛道重排（旧散稿 → L1–L15 主线）的旧路径 → 新路径 |
+| `learning-path.pre-tree.json` | `tools/build-tree-migration.py` | **搬家前**的规则表（旧称赛道/阶段），用来把旧阶段对上新的阶段目录 |
+| `postgresql-track-moves.json` | `tools/rewire-postgresql-track.py`、`migrate-postgresql-track.py`、`rewire-postgresql-refs.py`、`rewire-publish-outbox.py`、`sync-podcast-spec-stats.py` | postgresql 合集重排（旧散稿 → L1–L15 主线）的旧路径 → 新路径 |
 
 两轮搬家接成一条链：一篇文章先叫 A，再叫 B，最后叫 C，查 C 的历史时 A 和 B 都得认 ——
 所以两张表都要留着，不能只留最后一张。

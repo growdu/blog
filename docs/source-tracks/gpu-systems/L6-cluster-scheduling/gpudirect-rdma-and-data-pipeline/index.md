@@ -6,9 +6,9 @@ description: "训练里数据怎么喂进 GPU：主机到设备、设备到网�
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |
-| growdu | 初稿。这篇是「算力与系统」赛道 L6 阶段的进阶文：讲数据进显存的三条路 —— 主机内存到设备（多进程 DataLoader 的内存与 CPU 争抢、prefetch 深度、`pin_memory` 何时失效、小文件放大）、设备到网卡（GPUDirect RDMA 绕过了什么、NCCL 何时走 GDR、IB 与 RoCE 的差异、小消息为何被延迟主导）、存储到显存（GPUDirect Storage 与 cuFile、page cache 的双刃剑、分布式存储的带宽账、checkpoint 的同步/分片/异步各自卡在哪），最后给一张症状→查法→改法的错配表。机制与配置项取自 CUDA GPUDirect RDMA、NCCL 环境变量、GPUDirect Storage、PyTorch DataLoader 与 Distributed Checkpoint 的官方文档；**本文没有在目标硬件上实测**，带宽是标称值或按公式推导，核对时间 2026-12-07。 | 2026-12-07 |
+| growdu | 初稿。这篇是「算力与系统」合集 L6 系列的进阶文：讲数据进显存的三条路 —— 主机内存到设备（多进程 DataLoader 的内存与 CPU 争抢、prefetch 深度、`pin_memory` 何时失效、小文件放大）、设备到网卡（GPUDirect RDMA 绕过了什么、NCCL 何时走 GDR、IB 与 RoCE 的差异、小消息为何被延迟主导）、存储到显存（GPUDirect Storage 与 cuFile、page cache 的双刃剑、分布式存储的带宽账、checkpoint 的同步/分片/异步各自卡在哪），最后给一张症状→查法→改法的错配表。机制与配置项取自 CUDA GPUDirect RDMA、NCCL 环境变量、GPUDirect Storage、PyTorch DataLoader 与 Distributed Checkpoint 的官方文档；**本文没有在目标硬件上实测**，带宽是标称值或按公式推导，核对时间 2026-12-07。 | 2026-12-07 |
 
-> 本文是「算力与系统」赛道 L6 阶段的进阶文。同阶段：
+> 本文是「算力与系统」合集 L6 系列的进阶文。同系列：
 >
 > - [集群通信与算力调度](../cluster-communication-and-scheduling/index.md) —— 起步文
 > - [GPU 集群的落地手册](../gpu-cluster-operations-runbook/index.md) —— 深挖文

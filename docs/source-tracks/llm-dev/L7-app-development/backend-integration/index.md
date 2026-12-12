@@ -7,7 +7,7 @@ description: "把模型接进后端，第一步不是调 SDK，是先决定几�
 | --- | --- | --- |
 | growdu | 初稿。讲怎么把模型接进后端：先划清浏览器与后端的边界（key 绝不下发），再决定多轮上下文存在服务端还是用 provider 的 stateful 会话（对照 OpenAI Responses API 的 `previous_response_id` 与 Ollama 明确不支持 stateful 的事实），然后讲结构化输出在两个 API 上的参数差异（Chat Completions 的 `response_format` 与 Responses 的 `text.format`），最后给一份后端接口设计清单和一份最小可用的 FastAPI 形态。文中引用的参数名、字段名、端点取自官方文档（核对时间 2026-12-01），未引用的性能数字一概不写。 | 2026-12-01 |
 
-> 本文是「大模型开发」赛道的 L7 阶段起步文。同阶段进阶文：
+> 本文是「大模型开发」合集的 L7 系列起步文。同系列进阶文：
 >
 > - [生产化：流式、会话存储与多租户](./production-hardening/index.md)
 >

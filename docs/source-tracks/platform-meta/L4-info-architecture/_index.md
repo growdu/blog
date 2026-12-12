@@ -34,7 +34,7 @@ tags:
   按走过的顺序而不是按学科排，
   以及分期表怎么跟固化下来的提交日期逐年对账
 - [历史分层与只切展示的三个开关](./history-tracks-and-display-stages.md) —
-  历史赛道分层、`display_stages` 收起、主线链，
+  历史合集分层、`display_stages` 收起、主线链，
   三者为什么都只改「怎么展示」而不改「属于哪」
 - [一个词退役，怎么让它别再回来](./terminology-guard.md) —
   语义分流成两个更具体的词之后，

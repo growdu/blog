@@ -7,7 +7,7 @@ description: "什么时候该上多智能体？这一篇用 Anthropic 的官方�
 | --- | --- | --- |
 | growdu | 深挖文。讲多智能体系统到底怎么搭：Anthropic 官方多智能体工程文章里的 orchestrator-worker 架构与上下文隔离做法、OpenAI Agents SDK 的 handoff / input_filter / agent-as-tool 三种机制的准确语义、guardrail 的 tripwire 熔断、以及 MCP 作为工具生态的当前规范状态。文中所有类名、字段名、默认值与官方数字取自官方文档和官方源码仓库（核对时间 2026-12-01），官方未给出的口径一律标注为推算或通用做法。 | 2026-12-01 |
 
-> 本文是「大模型开发」赛道 L5 阶段的第三篇。同阶段前两篇：
+> 本文是「大模型开发」合集 L5 系列的第三篇。同系列前两篇：
 >
 > - [Agent、工具调用与推理服务：把能跑的东西变成能上线的服务](./agent-and-inference-serving/index.md)
 > - [Agent 的可观测与护栏：多步任务怎么不跑飞](./agent-observability-and-guardrails/index.md)

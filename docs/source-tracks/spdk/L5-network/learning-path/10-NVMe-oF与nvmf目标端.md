@@ -8,7 +8,7 @@ description: "SPDK 27.01 的 NVMe-oF 目标端是怎么搭起来的：tgt、subs
 | --- | --- | --- |
 | growdu | 初稿：这棵树里没有网卡层这件事、目标端的四层对象、transport 插件化的方法表与注册表、TCP 落到 socket 抽象层的那一层、一次 NVMe/TCP 读请求的完整路径、nvmf 的 JSON-RPC 控制面、以及 nvmf 子系统怎么挂进子系统框架。 | 2026-12-07 |
 
-> 这是「SPDK 源码内核」赛道 L5 阶段的进阶文。
+> 这是「SPDK 源码内核」合集 L5 系列的进阶文。
 >
 > 上一篇（[socket 抽象层：SPDK 的网络出口](./09-socket抽象层与网络出口.md)）讲的是 SPDK 的网络出口怎么抽象。
 > 这一篇往上走一层：**NVMe-oF** —— 怎么把一块盘变成一个网络服务。

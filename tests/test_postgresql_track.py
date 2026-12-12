@@ -1,4 +1,4 @@
-"""PostgreSQL 赛道的守卫：源码行号引用不许少，也不许指错。
+"""PostgreSQL 合集的守卫：源码行号引用不许少，也不许指错。
 
 **背景**
 ------
@@ -26,7 +26,7 @@
 
 **用哪棵树：REL_18_7，不是主树**
 ------------------------------
-本机 ``cwork/postgres`` 主树是 **REL_19_BETA1**，而这个赛道的代码块是按
+本机 ``cwork/postgres`` 主树是 **REL_19_BETA1**，而这个合集的代码块是按
 **REL_18_7** 重写过的（见上面那段体检记录）。**用主树去核会报出 989 处
 「失效引用」，其中绝大多数只是版本漂移** —— 不是文章写错。
 
@@ -67,7 +67,7 @@ MIN_ANCHORS_PER_ARTICLE = 20
 
 #: 要盯密度的那批文章（相对 ``docs/source-tracks/postgresql/``）。
 #:
-#: **为什么是清单而不是全部**：赛道里有两类文章——落在源码上的深挖文，
+#: **为什么是清单而不是全部**：合集里有两类文章——落在源码上的深挖文，
 #: 与讲概念/讲操作的材料稿。后者天然不该有 20 处行号引用，
 #: 把它们一起管就是逼着人编锚点。清单只收「本来就该落到源码上」的那批。
 MIN_ANCHORS_ARTICLES = (
@@ -123,7 +123,7 @@ MIN_ANCHORS_ARTICLES = (
 #: 行内引用：``src/foo.c:123``、``src/foo.c:123-456``。
 #: 源码树里可引用的顶层目录。
 #:
-#: **扩展名含 ``.cpp``**：赛道里有 openGauss 的文章（``opengauss-csn-total-ordering``
+#: **扩展名含 ``.cpp``**：合集里有 openGauss 的文章（``opengauss-csn-total-ordering``
 #: 等），它们引的是 **openGauss 源码树**——那边的内核实现是 C++
 #: （``src/gausskernel/**/*.cpp``）。只认 ``.c/.h`` 的话，这些文章
 #: 无论写多少引用都过不了标准。
@@ -232,7 +232,7 @@ def test_no_article_claims_a_path_that_does_not_exist_in_the_repo():
     **为什么不止 ``src/``**：PostgreSQL 源码树的顶层不止 ``src/``——
     官方扩展的源码在 ``contrib/``（``contrib/pageinspect/``、
     ``contrib/pg_stat_statements/`` …），openGauss 那边也有 ``contrib/``。
-    引用它们是正当的，而且 pgvector 赛道早就在引 ``contrib/cube/...``。
+    引用它们是正当的，而且 pgvector 合集早就在引 ``contrib/cube/...``。
     这条守卫要拦的是「少一层」，不是「只许 src/」。
     """
     offenders = []

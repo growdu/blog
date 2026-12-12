@@ -13,15 +13,15 @@ tags:
 pgvector 的四种向量类型各自长什么样：vector、halfvec、bit、sparsevec 的内存布局与类型契约；
 四种距离算子怎么算出来的，以及 target_clones 与函数指针两套 SIMD 分派机制。
 
-这一阶段是整条线的**第 0 步**：后面三个阶段讲的都是索引——HNSW 的图、IVFFlat 的倒排——
-而索引要读写的正是这一阶段讲的那几个字节。
+这一系列是整条线的**第 0 步**：后面三个系列讲的都是索引——HNSW 的图、IVFFlat 的倒排——
+而索引要读写的正是这一系列讲的那几个字节。
 
 ## 本系列文章
 
 - [四种向量类型的内存布局：vector、halfvec、bit 与 sparsevec](./vector-type-memory-layout/index.md) —— 起步文
 - [距离算子与 SIMD 分派：L2、内积、余弦与 L1 是怎么算出来的](./distance-operators-and-simd/index.md) —— 进阶文
 
-## 这一阶段覆盖的源码
+## 这一系列覆盖的源码
 
 | 文件 | 行数 | 讲什么 |
 | --- | --- | --- |
@@ -43,7 +43,7 @@ pgvector 的四种向量类型各自长什么样：vector、halfvec、bit、spar
 
 ## 三个贯穿全文的约定
 
-这一阶段的源码里反复出现同样三条约定，读的时候留意：
+这一系列的源码里反复出现同样三条约定，读的时候留意：
 
 1. **检查发生在最靠近输入的地方。** `CheckDim` / `CheckExpectedDim` /
    `CheckElement` 都在入参路径上跑，不在计算路径上跑。
@@ -52,7 +52,7 @@ pgvector 的四种向量类型各自长什么样：vector、halfvec、bit、spar
    超出资源限制是 `PROGRAM_LIMIT_EXCEEDED`——
    前者该改数据，后者该改查询。
 
-## 下一阶段
+## 下一系列
 
 L2「索引骨架与类型适配」：这四种类型怎么被 HNSW 和 IVFFlat 两个索引访问方法接受——
 `HnswTypeInfo` / `IvfflatTypeInfo` 这两张表，以及归一化标志的来龙去脉。

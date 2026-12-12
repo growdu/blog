@@ -7,10 +7,10 @@ description: "HNSW 怎么把一次 ORDER BY 查询变成近似最近邻？本文
 | --- | --- | --- |
 | growdu | 深挖文。拆开 pgvector 的 HNSW 查询路径：论文 Algorithm 5 的两段式搜索（上层 `ef=1` 贪心下降 + L0 层 `ef=ef_search` 宽搜索）、`HnswSearchLayer` 里 C/W 两个 pairingheap 的分工与 `ef` 截断、迭代扫描的三种模式（off / relaxed_order / strict_order）与 `discarded` 堆怎么接续、`hnsw.max_scan_tuples` 与 `work_mem` 两条终止条件；以及 vacuum 的五遍流程（RemoveHeapTids / RepairGraph / RepairDeleting / ConfirmRepaired / MarkDeleted）怎么把死点与断边修好。所有行号锚定 pgvector `v0.8.7-147-g11d2b80`（commit `11d2b80`）。 | 2026-12-04 |
 
-> 本文是「pgvector 源码内核」赛道 L3 阶段的第二篇。同阶段上一篇：
+> 本文是「pgvector 源码内核」合集 L3 系列的第二篇。同系列上一篇：
 > [HNSW 的图结构与插入](./../graph-structure-and-insert/index.md)
 >
-> 同赛道的 L2 阶段：
+> 同合集的 L2 系列：
 > [类型适配表](../../L2-index-framework/type-adaptation-tables/index.md)、
 > [索引访问方法](../../L2-index-framework/index-access-methods/index.md)
 >

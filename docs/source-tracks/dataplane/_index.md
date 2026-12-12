@@ -1,6 +1,6 @@
 ---
 title: "数据面：DPDK · VPP"
-description: "数据面：DPDK · VPP 赛道：4 个阶段，由浅入深。"
+description: "数据面：DPDK · VPP 合集：4 个系列，由浅入深。"
 cascade:
   categories:
     - 数据面：DPDK · VPP
@@ -10,9 +10,9 @@ tags:
 
 # 数据面：DPDK · VPP
 
-数据面：DPDK · VPP 赛道：4 个阶段，由浅入深。
+数据面：DPDK · VPP 合集：4 个系列，由浅入深。
 
-## 阶段
+## 系列
 
 - [环境与入门](./L1-environment/_index.md)
 - [架构与核心数据结构](./L2-architecture/_index.md)

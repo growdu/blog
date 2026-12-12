@@ -7,10 +7,10 @@ description: "两种 ANN 索引怎么接住四种向量类型？本文拆开 Hns
 | --- | --- | --- |
 | growdu | 深挖文。拆开 pgvector 两张类型适配表：`HnswTypeInfo`（typeName / maxDimensions / dimensions / normalize / checkValue / useFsm 六个字段）与 `IvfflatTypeInfo`（多出 itemSize / updateCenter / sumCenter 三个字段）；讲清这两张表怎么被 SQL 层的 support function（`hnsw_halfvec_support` 等）选中、为什么默认类型是 `vector`（opclass 里没写 FUNCTION 3 就走默认分支）、归一化标志如何决定余弦与内积距离能不能用、以及 `useFsm` 这个只有 `sparsevec` 才打开的字段意味着什么。所有行号锚定 pgvector `v0.8.7-147-g11d2b80`（commit `11d2b80`）。 | 2026-12-04 |
 
-> 本文是「pgvector 源码内核」赛道 L2 阶段的第一篇。同阶段下一篇：
+> 本文是「pgvector 源码内核」合集 L2 系列的第一篇。同系列下一篇：
 > [索引访问方法：hnswhandler 与 ivfflathandler 怎么把索引接进 PostgreSQL](./../index-access-methods/index.md)
 >
-> 同赛道的 L1 阶段：
+> 同合集的 L1 系列：
 > [四种向量类型的内存布局](../../L1-types-and-distance/vector-type-memory-layout/index.md)、
 > [距离算子与 SIMD 分派](../../L1-types-and-distance/distance-operators-and-simd/index.md)
 >

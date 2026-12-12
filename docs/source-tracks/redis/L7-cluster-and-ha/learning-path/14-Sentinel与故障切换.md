@@ -18,7 +18,7 @@ description: "Sentinel 只做主从架构下的故障转移：它用 SDOWN/ODOWN
 > 6. **切主之后老主还在接受写怎么办？** `min-replicas-to-write` 是怎么把它的写请求拒掉的？
 > 7. **Sentinel 自己是怎么知道别的 Sentinel 在哪、主换没换？** `__sentinel__:hello` 频道里跑的是什么？
 >
-> 本文不讨论：Redis Cluster 的 16384 槽位与 MOVED / ASK 重定向 —— 那是同赛道 13 章
+> 本文不讨论：Redis Cluster 的 16384 槽位与 MOVED / ASK 重定向 —— 那是同合集 13 章
 > 《Redis Cluster：槽位、重定向与故障检测》的内容；也不讨论复制链路本身（PSYNC、增量同步、
 > `repl-backlog`），那是 L6 段第 12 章《复制链路：从 PSYNC 到增量》的主题。
 > 本文只讲一件事：**一套主从架构，是怎么在主节点挂掉之后自己把拓扑翻过来的**。

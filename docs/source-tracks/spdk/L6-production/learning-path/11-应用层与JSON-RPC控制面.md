@@ -8,7 +8,7 @@ description: "SPDK 的应用层就是 app/ 目录里的一堆小程序，控制�
 | --- | --- | --- |
 | growdu | 初稿：app/ 目录里有哪些应用、JSON-RPC 控制面长什么样、一次请求的完整链路、SPDK_RPC_REGISTER 与状态机、allowlist，以及 27.01 的 schema 驱动 RPC。 | 2026-12-07 |
 
-> 这是「SPDK 源码内核」赛道 L6 阶段的起步文。
+> 这是「SPDK 源码内核」合集 L6 系列的起步文。
 >
 > 上一篇（[socket 抽象层：SPDK 的网络出口](../../L5-network/learning-path/09-socket抽象层与网络出口.md)）
 > 讲的是**数据面**的网络出口。

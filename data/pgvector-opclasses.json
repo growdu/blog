@@ -162,7 +162,7 @@
     }
   },
   "foreign": {
-    "_comment": "不属于 pgvector、但本赛道文章会提到的算子与 operator class。每条必须写明归属的扩展、它自己的语义和出处——同一个符号在不同扩展里含义不同：cube 的 <#> 是曼哈顿距离，pgvector 的 <#> 是负内积。归属写错，读者会照着建错索引。",
+    "_comment": "不属于 pgvector、但本合集文章会提到的算子与 operator class。每条必须写明归属的扩展、它自己的语义和出处——同一个符号在不同扩展里含义不同：cube 的 <#> 是曼哈顿距离，pgvector 的 <#> 是负内积。归属写错，读者会照着建错索引。",
     "operators": {
       "<@>": {
         "owner": "earthdistance",

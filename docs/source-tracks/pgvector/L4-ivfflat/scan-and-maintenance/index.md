@@ -8,10 +8,10 @@ description: "IVFFlat 索引在 pgvector 里怎么被扫、怎么被写、怎么
 | --- | --- | --- |
 | growdu | 深挖文。拆开 pgvector 的 IVFFlat 运行时：`ivfflat.probes` / `ivfflat.max_probes` / `ivfflat.iterative_scan` 三个 GUC 各自的职责；`GetScanLists` 怎么用配对堆（**PostgreSQL 的配对堆是最大堆**）挑出最近的 maxProbes 个列表；PG17 的 read stream 怎么把一个列表的页连成一段顺序读；`ComputeMaxHeapItems` 怎么按 `work_mem` 算堆容量、装不下时怎么切换到 tuplesort 外排；`ivfflatgettuple` 的「取完再取下一批」怎么驱动迭代扫描；为什么迭代扫描只能保证**宽松有序**；插入路径里 `FindInsertPage` 每次都要扫全部列表页；`IvfflatUpdateList` 里那个防「插入覆盖 vacuum」的判断；`ivfflatbulkdelete` 怎么用 `LockBufferForCleanup` 和 `PageIndexMultiDelete` 回收空间。所有行号锚定 pgvector `v0.8.7-147-g11d2b80`（commit `11d2b80`）。 | 2026-12-04 |
 
-> 本文是「pgvector 源码内核」赛道 L4 阶段的第二篇。同阶段上一篇：
+> 本文是「pgvector 源码内核」合集 L4 系列的第二篇。同系列上一篇：
 > [IVFFlat 的构建：采样、k-means 选质心与列表分配](./../kmeans-and-list-layout/index.md)
 >
-> 同赛道的 L3 阶段：
+> 同合集的 L3 系列：
 > [HNSW 的图结构与插入](../../L3-hnsw/graph-structure-and-insert/index.md)、
 > [搜索、迭代扫描与 vacuum](../../L3-hnsw/search-and-maintenance/index.md)
 >

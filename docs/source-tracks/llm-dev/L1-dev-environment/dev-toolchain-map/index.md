@@ -7,7 +7,7 @@ description: "大模型开发的工具栈不是一张购物清单。这一篇把
 | --- | --- | --- |
 | growdu | 深挖文。讲大模型开发该掌握哪些工具：按六层把常用开源项目摆开，标出每个是「会用」还是「要读源码」，给出必须读源码的六个仓库的具体入口路径与读法、三种角色的默认技术栈，以及环境就绪后读代码与写代码的五步法。文中所有仓库路径、目录结构与文档链接在 2026-12-03 逐条访问核验过（存在的记 200、已迁移的记新路径），官方文档没写的口径一律标注「官方未给出」。 | 2026-12-03 |
 
-> 本文是「大模型开发」赛道 L1 阶段的第七篇。同阶段前六篇：
+> 本文是「大模型开发」合集 L1 系列的第七篇。同系列前六篇：
 >
 > - [开发环境搭建：从零到跑通第一次模型调用](./local-dev-setup/index.md)
 > - [本地推理与自托管：选型、部署与硬件账](./local-inference-and-self-hosting/index.md)
@@ -255,7 +255,7 @@ llama.cpp 与 DeepSpeed 用 `master`。
 
 ### 3.5 MCP Python SDK：读协议实现
 
-同赛道别处写过《[MCP 的扩展体系：规范本体、Skills、Tasks 与 File Uploads](../../L5-agent-serving/mcp-protocol-and-extensions/index.md)》，
+同合集别处写过《[MCP 的扩展体系：规范本体、Skills、Tasks 与 File Uploads](../../L5-agent-serving/mcp-protocol-and-extensions/index.md)》，
 讲的是**协议怎么定的**；这一节讲的是**实现落在哪几行代码**。
 
 | 目的 | 路径 |

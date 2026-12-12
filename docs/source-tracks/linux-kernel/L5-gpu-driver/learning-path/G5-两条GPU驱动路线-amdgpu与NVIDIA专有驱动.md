@@ -2905,7 +2905,7 @@ Intel 从 i915 单一驱动变成 i915 + xe 两套。
 
 ## G5.12 下一章
 
-至此「Linux 源码」赛道的**驱动模块 + GPU 驱动**两个阶段全部结束。
+至此「Linux 源码」合集的**驱动模块 + GPU 驱动**两个系列全部结束。
 
 从模块加载（`kernel/module/main.c`）到设备模型（`drivers/base/`）、
 PCIe 与 BAR、DRM 框架（`drivers/gpu/drm/`）、显存与页表（TTM / GMMU）、

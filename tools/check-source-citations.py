@@ -25,7 +25,7 @@
         --source /work/ai/cwork/redis \
         --docs docs/source-tracks/redis
 
-默认只查 ``docs/source-tracks/redis``。加 ``--docs`` 可以查别的赛道。
+默认只查 ``docs/source-tracks/redis``。加 ``--docs`` 可以查别的合集。
 
 ``--source`` 可以给多次 —— 一组文章里混着引用不同源码树的情况时用：
 
@@ -34,12 +34,12 @@
         --source /work/ai/cwork/openGauss-server \
         --docs docs/source-tracks/postgresql
 
-**每条赛道要用哪棵源码树，别用错版本**（2026-12-06 实测）
+**每个合集要用哪棵源码树，别用错版本**（2026-12-06 实测）
 ----------------------------------------------------------
 行号是**对着某个版本**写下来的 —— 用错版本核，出来的「失效引用」大半是假的。
 
 ============  ==========================================  ==========================
-赛道          该用哪棵树                                    备注
+合集          该用哪棵树                                    备注
 ============  ==========================================  ==========================
 linux-kernel  ``linux-v7.4-rc3``                          文章按 v7.4-rc3 写
 postgresql   ``postgres-rel18_7``                        文章按 REL_18_7 重写
@@ -52,19 +52,19 @@ spdk         ``/work/ai/cwork/spdk``                     文章按 27.01.0-pre �
 vllm         ``/work/ai/cwork/vllm``                     文章按 v0.35.0rc0-219-ge9316b5bd7 写（V1 引擎）
 ============  ==========================================  ==========================
 
-**每条赛道的一级目录名** —— 闸门只认 :data:`SRC_TREES` 里那批前缀，
+**每个合集的一级目录名** —— 闸门只认 :data:`SRC_TREES` 里那批前缀，
 源码树根下**别的**目录（``lib/``、``include/``、``module/`` …）里的路径
 认不出来就**整条不查**：不报错，也不比内容 —— 那块代码从此没人核过。
 
-所以每条赛道自己的一级目录名记在 :data:`TRACK_PREFIXES` 里，
+所以每个合集自己的一级目录名记在 :data:`TRACK_PREFIXES` 里，
 **按 ``--docs`` 指向的目录自动套用**（见 :func:`_track_id`）。
 不靠命令行上补 ``--extra-prefix`` —— 靠记性补的东西迟早会漏，
 而漏了的后果是「闸门绿着，内容没人核」。
 
-2026-12-07 实测：DPDK 赛道此前**从来没被核过**（``lib/`` / ``drivers/``
+2026-12-07 实测：DPDK 合集此前**从来没被核过**（``lib/`` / ``drivers/``
 不在白名单里），闸门报「全部核对通过」；补上前缀后立刻报出一处真失效引用。
 
-``/work/ai/cwork/postgres`` 主树是 **REL_19_BETA1**，而 postgresql 赛道的
+``/work/ai/cwork/postgres`` 主树是 **REL_19_BETA1**，而 postgresql 合集的
 代码块是按 **REL_18_7** 重写过的 —— 拿主树去核会报出 **989 处**失效引用，
 其中绝大多数只是版本漂移。换成 REL_18_7 之后只剩 189 处。
 那 189 处里的 184 处引的是 openGauss 的路径（``src/gausskernel/...``），
@@ -76,7 +76,7 @@ vllm         ``/work/ai/cwork/vllm``                     文章按 v0.35.0rc0-21
         --detach /work/ai/cwork/postgres-rel18_7 REL_18_7
 
 ``/work/ai/cwork/ceph`` 主树是 **v22.0.0 之后 1994 个提交**
-（``v22.0.0-1994-g2a4f9fdbfd0``），而 ceph 赛道的代码块是按
+（``v22.0.0-1994-g2a4f9fdbfd0``），而 ceph 合集的代码块是按
 **v22.0.0** 写的 —— 拿主树去核会报出**十几处**失效引用，
 那些是版本漂移，不是文章写错。换成 v22.0.0 树之后是 0 处。
 
@@ -100,7 +100,7 @@ vllm         ``/work/ai/cwork/vllm``                     文章按 v0.35.0rc0-21
 ======================  ====================================================
 ``// src/x.c:10-20``    行内注释（最常见）
 ``# src/x.c:10-20``     脚本 / 配置里的注释
-``/* src/x.c:10-20 */``  C 块注释 —— **postgresql 赛道有 200 多处**
+``/* src/x.c:10-20 */``  C 块注释 —— **postgresql 合集有 200 多处**
 ``// src/x.c:10（节选）`` 节选：只核行号在不在射程内，**不**逐字比
 ``/* foo.c:10 */``      **裸文件名**：没有目录前缀，按文件名在树里解析
 ``// src/x.c:10, 48``   一串行号：从好几处摘的，只核射程（等同节选）
@@ -134,7 +134,7 @@ redis 的 ``# Makefile:1-2``、``# Makefile:113-116`` 三处全是这种。
 redis 那两处一核就露出**真漂移** —— 文章引的是旧版 redis 的 Makefile，
 注释文本早就改了，因为从来没被核过。
 
-所以根级文件按赛道显式声明：
+所以根级文件按合集显式声明：
 
     # 内核树：--kernel-tree 自带 Makefile / Kconfig
     python3 tools/check-source-citations.py \\
@@ -146,7 +146,7 @@ redis 那两处一核就露出**真漂移** —— 文章引的是旧版 redis �
         --source /work/ai/cwork/redis \\
         --docs docs/source-tracks/redis --root-file Makefile
 
-根级文件不进全局默认：``Makefile`` 这类名字太泛，全局认会把别的赛道的
+根级文件不进全局默认：``Makefile`` 这类名字太泛，全局认会把别的合集的
 引用误判成源码引用。
 """
 
@@ -161,7 +161,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 #: 源码树的根下有哪些子目录可以引用。
 #: ``auto`` 是 nginx 的构建脚本目录（``auto/modules``、``auto/options`` …），
-#: 2026-12-04 为 nginx 赛道加进来 —— 它同样是**源码**，行号同样要能当场核对。
+#: 2026-12-04 为 nginx 合集加进来 —— 它同样是**源码**，行号同样要能当场核对。
 #: ``doc`` 排在最前：``doc/src/sgml/xxx.sgml`` 这种路径要整体匹配，
 #: 否则正则会从中间的 ``src/`` 截断成 ``src/sgml/xxx.sgml``——
 #: 那个路径在源码树里不存在（文档在 ``doc/`` 下），于是误报「文件不存在」。
@@ -173,15 +173,15 @@ SRC_TREES = r"\b(?:doc|src|contrib|deps|modules|scripts|tests|tools|utils|auto)"
 
 #: ``node_modules`` 也是一级目录名 —— ``node_`` 是词字符，上面的 ``\b``
 #: 挡得住「node_modules 被剪成 modules/」的截断（2026-12-12：blogging
-#: 赛道引 hexo 框架内部 ``node_modules/hexo/dist/...``，闸门此前把
+#: 合集引 hexo 框架内部 ``node_modules/hexo/dist/...``，闸门此前把
 #: ``node_`` 剪掉后报「文件不存在」，其实是真引用、真文件、真行号）。
-#: 要**核查**这类第三方引用，还得让对应赛道显式认这个前缀
+#: 要**核查**这类第三方引用，还得让对应合集显式认这个前缀
 #: （见 :data:`TRACK_PREFIXES` 的 ``blogging``）。
 TRACK_EXTRA_PREFIXES = ("node_modules",)
 
 #: Linux 内核树的一级目录。**默认不启用** —— 内核树的路径（``kernel/``、
 #: ``drivers/``、``include/``、``arch/`` …）和上面那批前缀长得太像，
-#: 全局加进去会让别的赛道（DPDK 用 ``lib/``、``drivers/``）的引用
+#: 全局加进去会让别的合集（DPDK 用 ``lib/``、``drivers/``）的引用
 #: 被拿去内核树里找 —— 找不到就误报「源码文件不存在」。
 #: 所以走 ``--extra-prefix`` 按次显式加，见 main()。
 KERNEL_TREES = (
@@ -199,31 +199,31 @@ KERNEL_TREES = (
 #: 根级文件没有目录前缀，而正则里的路径长这样：「一级目录 + / + 路径」。
 #: 于是 ``# Makefile:131-135`` 这种锚**认不出来** —— 认不出来不等于报错，
 #: 闸门只会把整个代码块**跳过**，那块代码从此没被核过（D1 引内核根
-#: Makefile 的那段就是如此）。redis 赛道的 ``# Makefile:1-2`` 同病。
-#: 根级文件按赛道显式声明，不进全局默认：``Makefile`` 这类名字太泛，
-#: 全局认会把别的赛道的引用误判成源码引用。
+#: Makefile 的那段就是如此）。redis 合集的 ``# Makefile:1-2`` 同病。
+#: 根级文件按合集显式声明，不进全局默认：``Makefile`` 这类名字太泛，
+#: 全局认会把别的合集的引用误判成源码引用。
 KERNEL_ROOT_FILES = ("Makefile", "Kconfig")
 
-#: **每条赛道自己的一级目录名** —— 源码树根下那些目录里的路径，
+#: **每个合集自己的一级目录名** —— 源码树根下那些目录里的路径，
 #: 闸门得认，否则那一整片引用**一概不核**。
 #:
-#: 键是赛道 id（``docs/source-tracks/<id>/``），值是额外认的一级目录名。
+#: 键是合集 id（``docs/source-tracks/<id>/``），值是额外认的一级目录名。
 #: 按 ``--docs`` 指向的目录**自动**套用（见 main() 里的 :func:`_track_id`），
 #: 不靠人记得在命令行上补 ``--extra-prefix`` —— 靠记性补的东西迟早会漏，
 #: 而漏了的后果是**闸门绿着，内容没人核**。
 #:
 #: 2026-12-07 加这张表是因为 DPDK 那条线踩出来的坑：
-#: ``lib/`` / ``drivers/`` 不在 :data:`SRC_TREES` 里，于是 DPDK 赛道的
+#: ``lib/`` / ``drivers/`` 不在 :data:`SRC_TREES` 里，于是 DPDK 合集的
 #: 源码引用**从来没被核过** —— 闸门报「全部核对通过」，绿得毫无意义。
 #: 补上前缀后它立刻报出一处真失效引用（老文章里 ``rte_mempool_ring.c``
 #: 搬家前的路径），已修。
 #:
 #: 这些名字**不进全局默认**：``lib`` / ``include`` / ``app`` 太泛，
-#: 全局认会把别的赛道的引用拿去别的树里找 —— 找不到就误报。
+#: 全局认会把别的合集的引用拿去别的树里找 —— 找不到就误报。
 TRACK_PREFIXES = {
     "dpdk": ("lib", "drivers", "examples", "app", "config"),
     "spdk": ("lib", "include", "module", "app", "mk", "test", "proto", "ocf"),
-    # 2026-12-07：vLLM 赛道。树的顶层是 ``vllm/``（Python 包）与 ``csrc/``
+    # 2026-12-07：vLLM 合集。树的顶层是 ``vllm/``（Python 包）与 ``csrc/``
     # （CUDA / C++ 算子），外加 ``rust/``、``examples/``、``benchmarks/`` …
     # —— 一个都不在 :data:`SRC_TREES` 里，不补就等于这条线的源码引用
     # **一概不核**（和 DPDK 当年一样，闸门会绿得毫无意义）。
@@ -232,13 +232,13 @@ TRACK_PREFIXES = {
         "vllm", "csrc", "rust", "examples", "benchmarks",
         "cmake", "docker", "requirements", "docs",
     ),
-    # 2026-12-12：blogging 赛道引的是 hexo 框架内部（node_modules/hexo/
+    # 2026-12-12：blogging 合集引的是 hexo 框架内部（node_modules/hexo/
     # 由 package-lock 钉版本，行号在本仓库的依赖树里是稳定的）。
     "blogging": TRACK_EXTRA_PREFIXES,
 }
 
-#: 每条赛道的**根级文件**名 —— 跟 :data:`TRACK_PREFIXES` 一个道理，
-#: 按赛道显式声明，不进全局默认（``Makefile`` 这类名字太泛）。
+#: 每个合集的**根级文件**名 —— 跟 :data:`TRACK_PREFIXES` 一个道理，
+#: 按合集显式声明，不进全局默认（``Makefile`` 这类名字太泛）。
 #:
 #: SPDK 树的根级 ``Makefile`` 定义了整个构建的顶层目录清单
 #: （``DIRS-y += lib`` / ``module`` / ``app`` …），L1 那篇「编译与代码地图」
@@ -257,7 +257,7 @@ TRACK_ROOT_FILES = {
 
 
 def _track_id(docs_root: Path) -> str | None:
-    """从文章目录反推赛道 id：``docs/source-tracks/<id>/…`` → ``<id>``。"""
+    """从文章目录反推合集 id：``docs/source-tracks/<id>/…`` → ``<id>``。"""
     parts = docs_root.resolve().parts
     if "source-tracks" in parts:
         i = parts.index("source-tracks")
@@ -271,7 +271,7 @@ def build_patterns(extra_prefixes=None, root_files=None):
 
     ``extra_prefixes`` 是**这次额外认的**一级目录名（Linux 内核树用
     ``kernel`` / ``drivers`` / ``include`` …）。它只影响本次运行 ——
-    别的赛道照旧只认 :data:`SRC_TREES` 那一批。
+    别的合集照旧只认 :data:`SRC_TREES` 那一批。
 
     ``root_files`` 是这次额外认的**根级文件**名（内核树的 ``Makefile``、
     ``Kconfig``）。它们没有目录前缀，得在路径正则里单独开一条分支。
@@ -305,7 +305,7 @@ def build_patterns(extra_prefixes=None, root_files=None):
     )
     #: 锚注释的**注释头**：``//``、``#``（脚本 / 配置）、``/*``（C 块注释）。
     #:
-    #: ``/*`` 这一支是 2026-12-11 补的 —— postgresql 赛道有 **200 多处**
+    #: ``/*`` 这一支是 2026-12-11 补的 —— postgresql 合集有 **200 多处**
     #: 用 ``/* src/backend/main/main.c:201 */`` 标锚，而正则只认 ``//``/``#``。
     #: 认不出来不等于报错：闸门**整个块跳过**，于是那两百多块代码
     #: **从来没被核过**，闸门照样报绿 —— 这正是「绿得没有意义」的那一类。
@@ -615,7 +615,7 @@ class Checker:
     def source_candidates(self, rel: str) -> list[tuple[Path, list[str]]]:
         """这个路径在**哪些**源码树里存在？返回 [(根目录, 文件内容)]。
 
-        赛道里有一篇文章（openGauss 并行解码）引的是 openGauss 的源码树，
+        合集里有一篇文章（openGauss 并行解码）引的是 openGauss 的源码树，
         路径是 ``src/gausskernel/...``；同一目录下还有引 PostgreSQL 源码的。
         所以「源码树」是**一组**根目录，不是一个。
 
@@ -1381,7 +1381,7 @@ def main() -> int:
     parser.add_argument("--root-file", action="append", default=None,
                         metavar="NAME",
                         help=("额外认的源码树根级文件名，可给多次"
-                              "（例如 redis 赛道的 Makefile）"))
+                              "（例如 redis 合集的 Makefile）"))
     parser.add_argument("--audit-anchors", action="store_true",
                         help=("体检模式：只报「像锚注释、但闸门认不出来」的锚。"
                               "认不出来的锚不报错、闸门当没看见 —— 那一块代码"
@@ -1418,7 +1418,7 @@ def main() -> int:
         print("文章目录里没有文章：{}".format(docs_root), file=sys.stderr)
         return 2
 
-    # 这条赛道**自己的一级目录名**自动补上 —— 补的是「源码树根下那些
+    # 这个合集**自己的一级目录名**自动补上 —— 补的是「源码树根下那些
     # 目录里的路径也得被认」，不然那一整片引用压根不扫，闸门绿得没有意义。
     track = _track_id(docs_root)
     if track:

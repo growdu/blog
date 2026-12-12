@@ -7,7 +7,7 @@ description: "模型不执行任何东西，它只会写下一份结构化的调
 | --- | --- | --- |
 | growdu | 初稿。先讲工具调用的四步循环与 Anthropic / OpenAI / Google 三家的字段差异，再讲工具定义怎么写、权限怎么划、提示注入与工具投毒怎么防、Agent 的三个上限（步数 / 预算 / 重复调用），最后讲自建推理服务时 vLLM 的启动旋钮与 Prometheus 观测指标。协议与参数取自各厂商官方 API 文档与 MCP 规范（链接在文末），未实测的性能数字一概不写。 | 2026-12-01 |
 
-> 本文是「大模型开发」赛道的第四篇。同赛道前后文：
+> 本文是「大模型开发」合集的第四篇。同合集前后文：
 >
 > - [一次 API 调用里发生了什么：从分词到采样的完整链路](../../L2-model-runtime/llm-request-lifecycle/index.md)
 > - [提示词与上下文工程：把需求变成模型能稳定执行的任务](../../L3-prompt-context/prompt-and-context-engineering/index.md)

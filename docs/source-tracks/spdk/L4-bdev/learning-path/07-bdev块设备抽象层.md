@@ -8,7 +8,7 @@ description: "SPDK 的 bdev 怎么把 NVMe、blob、lvol、raid 统一成一个�
 | --- | --- | --- |
 | growdu | 初稿：bdev 解决什么问题、struct spdk_bdev 与 fn_table 方法表、struct spdk_bdev_io、注册表与名字唯一性、claim/open/close 三件套、一次读的完整路径、io channel 的线程绑定、iov 与零拷贝、状态码。 | 2026-12-07 |
 
-> 这是「SPDK 源码内核」赛道 L4 阶段的起步文。
+> 这是「SPDK 源码内核」合集 L4 系列的起步文。
 >
 > 上一篇（[NVMe 控制器与队列对](../../L3-nvme/learning-path/05-NVMe控制器与队列对.md)）讲的是 NVMe 这一层怎么建模。
 > 这一篇往上一层讲 **bdev** —— SPDK 怎么把 NVMe、blob、lvol、raid 这些完全不同的东西统一成一个块设备接口。

@@ -2,7 +2,7 @@
 
 **为什么要有这条**
 
-`tools/check-internal-links.py` 是这个仓库的「链接尺子」：迁移目录、改赛道
+`tools/check-internal-links.py` 是这个仓库的「链接尺子」：迁移目录、改合集
 结构、改文章链接之后，跑一遍就知道有没有死链。但它有两个前提：
 
 1. **尺子本身得准** —— 以前它把**代码块里的 markdown**当链接扫，
@@ -51,7 +51,7 @@ def test_blank_code_only_touches_code() -> None:
     """代码块里的 markdown 被抹掉，代码块外的真链接必须留着。"""
     checker = _load_checker()
     body = (
-        "真链接：[阶段页](../L2/_index.md)\n"
+        "真链接：[系列页](../L2/_index.md)\n"
         "\n"
         "```python\n"
         "f'![]({image_url})'\n"

@@ -17,7 +17,7 @@
 | 列 | 含义 |
 | --- | --- |
 | 记录 | 审校记录；点进去是逐条建议 |
-| 赛道 | 原文所在的那条赛道（`docs/source-tracks/` 下的一级目录） |
+| 合集 | 原文所在的那个合集（`docs/source-tracks/` 下的一级目录） |
 | 状态 | 待审 → 审校中 → 建议中 → 已确认 → 已合入 |
 | 信号 | 检查器给出的 warn 级信号条数（warn 规则共 10 条，所以是 0~10；全树实测最高 4 条） |
 | 待确认 | 「事实待核」里还没销掉的条目数——状态为「已合入」时必须是 0 |
@@ -47,7 +47,7 @@
 批次 3 按篇号顺序继续往后推。
 同标题的两对文章已各自合并为一篇：`corosync-down网卡仍处于多数派`（并掉 `-1` 版）
 与 `两地三中心`（并掉 `tptc_improve`）——站点上不再保留重复的第二篇。
-范围扩到全树后按信号密度排序继续——排序依据见范围分类文档的「逐赛道分布」。
+范围扩到全树后按信号密度排序继续——排序依据见范围分类文档的「逐合集分布」。
 
 图示可读性规则（`FIG-01` 图太长该拆 / `FIG-02`「下图」离图太远）加入后，
 全树 684 篇里 90 篇命中 `FIG-01`、5 篇命中 `FIG-02`。已审文章中
@@ -144,7 +144,7 @@ mermaid 渲染失败 **109 张，与 2026-11-17 的基线持平**
 > 回归测试在 `tests/test_mermaid_diagrams.py`：把等待逻辑改回旧写法，
 > 测试必须红。
 
-| 记录 | 赛道 | 状态 | 信号 | 待确认 | 不阻塞 | 批次 |
+| 记录 | 合集 | 状态 | 信号 | 待确认 | 不阻塞 | 批次 |
 | --- | --- | --- | --- | --- | --- | --- |
 | [postgresql-mvcc](source-tracks/postgresql/L05-access-transam/postgresql-mvcc.md) | postgresql | 已合入 | 0 | 0 | 1 | 试点 |
 | [postgresql-logical-replication-worker-model](source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-worker-model.md) | postgresql | 已合入 | 0 | 0 | 1 | 试点 |

@@ -209,7 +209,7 @@ def test_theme_head_uses_a_root_less_absolute_url_for_canonical():
         encoding="utf-8"
     )
     # canonical 默认指向本页自己（`_selfUrl` 已经剥掉了 config.root，
-    # 所以挂在子路径下也不会出现双前缀）；别名页（老赛道地址）在
+    # 所以挂在子路径下也不会出现双前缀）；别名页（老合集地址）在
     # front matter 里写 `canonical:`，正身就指过去了。
     assert CANONICAL_TAG in source
 
@@ -232,7 +232,7 @@ def test_the_patch_tool_head_block_matches_the_theme_head():
 
     主题文件不手工改——改法都走 ``tools/patch-theme.py``。如果两处
     漂移了，重跑一次补丁工具就会把主题覆盖回旧的样子：canonical 会
-    丢掉别名页的指向（``page.canonical`` 被忽略），老赛道的别名页
+    丢掉别名页的指向（``page.canonical`` 被忽略），老合集的别名页
     会把自己当成正身。
     """
     tool = PATCH_TOOL.read_text(encoding="utf-8")

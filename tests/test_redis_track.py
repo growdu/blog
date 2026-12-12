@@ -1,8 +1,8 @@
-"""redis 赛道的守卫：这条线卖的是「每一处行号都能当场核对」的承诺。
+"""redis 合集的守卫：这条线卖的是「每一处行号都能当场核对」的承诺。
 
 **背景**
 ------
-2026-12-04 新增「Redis 源码内核」赛道（8 个阶段、16 篇主线文章），
+2026-12-04 新增「Redis 源码内核」合集（8 个系列、16 篇主线文章），
 锚定 `/work/ai/cwork/redis`（unstable 分支，HEAD `ff28c55f`）。
 
 这条线与 PostgreSQL、pgvector、nginx 那几条一样，**承诺的是行号可信**：
@@ -10,7 +10,7 @@
 
 承诺一旦掺假，整条线就塌了。所以这里钉四件事：
 
-1. **结构不许漂** —— 8 个阶段、每段 2 篇、16 篇，一篇不少；
+1. **结构不许漂** —— 8 个系列、每段 2 篇、16 篇，一篇不少；
 2. **体例不许漂** —— front matter 只有 `description`、有「编写人/编写内容/编写时间」表、
    章节号与文件名一致、文末三段（要点回顾 / 接下来 / 引用）齐全；
 3. **密度不许塌** —— 每篇至少 50 处 `path:line` 引用（少于此说明它没落到源码上）；
@@ -29,7 +29,7 @@ CI 上没有源码树，就只能验「引用长得像不像」；真正的核�
 
 **注入验红**
 ------------
-每条守卫都做过注入验红：删掉一篇 / 改掉一个阶段目录名 /
+每条守卫都做过注入验红：删掉一篇 / 改掉一个系列目录名 /
 把某篇的引用删到 50 条以下 / 让某个引用指向不存在的文件，守京都红。
 """
 
@@ -48,7 +48,7 @@ RULES = REPO_ROOT / "data" / "learning-path.json"
 #: redis 源码树在本地磁盘上的位置（CI 上读不到）。
 SOURCE_TREE = Path("/work/ai/cwork/redis")
 
-#: 8 个阶段：段 id → 目录名。
+#: 8 个系列：段 id → 目录名。
 STAGES = {
     "L1": "L1-getting-started",
     "L2": "L2-memory-and-strings",
@@ -76,7 +76,7 @@ VERSION_HEAD = "ff28c55f"
 
 
 def _articles():
-    """赛道下全部文章，按路径排序。"""
+    """合集下全部文章，按路径排序。"""
     return sorted(DOCS.glob("L*/learning-path/*.md"))
 
 
@@ -104,10 +104,10 @@ def _chapter_number(text: str) -> str | None:
 
 # --------------------------------------------------------------- 1. 结构
 def test_the_track_has_eight_stages_and_two_articles_each():
-    """8 个阶段、每段 2 篇、合计 16 篇 —— 少一篇就是断了。"""
+    """8 个系列、每段 2 篇、合计 16 篇 —— 少一篇就是断了。"""
     for stage_id, stage_dir in STAGES.items():
         directory = DOCS / stage_dir / "learning-path"
-        assert directory.is_dir(), "阶段目录不存在：{}".format(stage_dir)
+        assert directory.is_dir(), "系列目录不存在：{}".format(stage_dir)
         articles = sorted(directory.glob("*.md"))
         assert len(articles) == 2, "{} 有 {} 篇，应该是 2 篇".format(
             stage_id, len(articles))
@@ -117,24 +117,24 @@ def test_the_track_has_eight_stages_and_two_articles_each():
 
 
 def test_every_stage_has_a_page_and_the_track_has_a_page():
-    """每个阶段目录与赛道根目录都要有 `_index.md`（分类链靠它）。"""
+    """每个系列目录与合集根目录都要有 `_index.md`（分类链靠它）。"""
     assert (DOCS / "_index.md").is_file()
     for stage_dir in STAGES.values():
         page = DOCS / stage_dir / "_index.md"
-        assert page.is_file(), "阶段页不存在：{}".format(page)
+        assert page.is_file(), "系列页不存在：{}".format(page)
 
 
 def test_the_rules_table_knows_the_redis_track():
-    """规则表里有 redis 赛道，8 个阶段，阶段目录与本文件一致。"""
+    """规则表里有 redis 合集，8 个系列，系列目录与本文件一致。"""
     rules = json.loads(RULES.read_text(encoding="utf-8"))
     tracks = {t["id"]: t for t in rules["tracks"]}
-    assert "redis" in tracks, "规则表里没有 redis 赛道"
+    assert "redis" in tracks, "规则表里没有 redis 合集"
 
     track = tracks["redis"]
     assert track["fallback_stage"] in STAGES, \
-        "fallback_stage 必须指向一个存在的阶段"
+        "fallback_stage 必须指向一个存在的系列"
     assert [s["id"] for s in track["stages"]] == sorted(STAGES), \
-        "阶段 id 必须是 L1..L8 且有序"
+        "系列 id 必须是 L1..L8 且有序"
     for stage in track["stages"]:
         assert stage["dir"] == STAGES[stage["id"]], \
             "{} 的目录名与文档里的不一致：{}".format(

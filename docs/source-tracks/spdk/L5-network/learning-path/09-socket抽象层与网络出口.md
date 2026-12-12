@@ -8,7 +8,7 @@ description: "SPDK 27.01 的树里没有网卡层，它的网络出口是一套�
 | --- | --- | --- |
 | growdu | 初稿：先纠正「SPDK 有网卡层」这个前提，再讲 spdk_net_impl 插件接口、sock_group 的轮询模型、interrupt 模式、spdk_sock_request 的 iovec 内嵌，以及 NVMe-oF TCP 传输怎么吃这一层。 | 2026-12-07 |
 
-> 这是「SPDK 源码内核」赛道 L5 阶段的起步文。
+> 这是「SPDK 源码内核」合集 L5 系列的起步文。
 >
 > 上一篇（[一次 NVMe 读请求的完整路径](../../L3-nvme/learning-path/06-一次NVMe读请求的完整路径.md)）
 > 把「块设备 → 硬件」这条线走完了。

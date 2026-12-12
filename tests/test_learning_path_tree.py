@@ -3,20 +3,20 @@
 **背景**
 ------
 2026-11-26，`docs/` 的物理目录被重排成学习路径的镜像：
-`docs/source-tracks/<赛道>/<阶段>/…`。搬家本身是一次性工程，
+`docs/source-tracks/<合集>/<系列>/…`。搬家本身是一次性工程，
 但**规则表**（`data/learning-path.json`）、**重定向表**
 （`data/redirects.json`）、**分类链**（`_index.md` 的 `cascade.categories`）
 与**审校台账**（`review/source-tracks/`）是四份会继续各自演进的东西。
 
 四份东西一旦对不上，读者看到的站点就自相矛盾：
 
-- 规则表说阶段在 `L7-logical-replication/`，目录却在别处 ——
+- 规则表说系列在 `L7-logical-replication/`，目录却在别处 ——
   学习路径页列出来的文章点开是 404；
 - 重定向表的目标指向一篇不存在的文章 ——
   老链接跳过去是软 404（HTTP 200 + 首页），**看起来一切正常**；
 - 分类链少一层或多一层 ——
   分类页的层级和导航对不上，搜索的分类维度也跟着歪；
-- 审校记录挂在一条赛道下，原文却在另一条 ——
+- 审校记录挂在一个合集下，原文却在另一条 ——
   台账说「这篇审过了」，其实审的是另一篇。
 
 所以这里有五条守卫，全部是**结构对账**，不需要构建产物，
@@ -41,15 +41,15 @@ REVIEW_DIR = REPO_ROOT / "review"
 # 与 ``tools/sync-hexo.py`` 的 ``read_section_categories()`` 同一口径：
 # 一级目录下的 ``_index.md`` 的 ``title`` 就是这个目录的分类名。
 #
-# 链条的形状固定是三级：**内容库 → 赛道 → 阶段**。
+# 链条的形状固定是三级：**内容库 → 合集 → 系列**。
 CATEGORY_CHAIN_LENGTH = 3
 ROOT_CATEGORY = "内容库"
 
 
 def _all_tracks(rules: dict) -> list[dict]:
-    """规则表里的全部赛道：当前的 + 历史的（2026-12-03 起分两层）。
+    """规则表里的全部合集：当前的 + 历史的（2026-12-03 起分两层）。
 
-    历史赛道不再是「没人管的」—— 它们只是不再画成首页卡片，
+    历史合集不再是「没人管的」—— 它们只是不再画成首页卡片，
     配色、目录、分类链该守的一样不少。
     """
     tracks = list(rules.get("tracks") or [])
@@ -110,7 +110,7 @@ def _category_chain(rel: str, titles: dict[str, str],
        重复的去掉。
 
     搬完家之后这条链**必须**正好三级：一级目录（内容库）、
-    赛道、阶段。多一级少一级，分类页和导航就对不上了。
+    合集、系列。多一级少一级，分类页和导航就对不上了。
     """
     section = rel.split("/")[0]
     primary = titles.get(section, section or "随笔")
@@ -175,7 +175,7 @@ def test_every_redirect_target_exists_in_docs():
 
 
 def test_every_redirect_target_is_reachable_from_the_rules_table():
-    """重定向的目标必须落在**某条赛道**里，不能指向树外的东西。
+    """重定向的目标必须落在**某个合集**里，不能指向树外的东西。
 
     目标路径如果不在 ``docs/source-tracks/`` 下面，它就不在分类链里，
     也不在学习路径页上 —— 读者从老链接进来，看到的是一篇没有导航的孤儿文章。
@@ -186,7 +186,7 @@ def test_every_redirect_target_is_reachable_from_the_rules_table():
         if not new.startswith("source-tracks/")
     })
     assert not outside, (
-        "这些重定向的目标不在 docs/source-tracks/ 下面（不在任何赛道里）：\n"
+        "这些重定向的目标不在 docs/source-tracks/ 下面（不在任何合集里）：\n"
         + "\n".join("  " + p for p in outside)
     )
 
@@ -195,13 +195,13 @@ def test_every_redirect_target_is_reachable_from_the_rules_table():
 
 
 def test_each_stage_directory_has_exactly_one_path_prefix_rule():
-    """每个阶段目录恰好一条 ``path_prefix`` 规则。
+    """每个系列目录恰好一条 ``path_prefix`` 规则。
 
-    两条就意味着这个阶段的边界是含糊的：一条文章同时命中两个阶段时，
-    工具按贪心规则交给**先匹配到的那个**，另一个阶段就少了一篇
-    ——「这个阶段有多少篇」这个数字开始骗人。
+    两条就意味着这个系列的边界是含糊的：一条文章同时命中两个系列时，
+    工具按贪心规则交给**先匹配到的那个**，另一个系列就少了一篇
+    ——「这个系列有多少篇」这个数字开始骗人。
 
-    一条都没有更糟：这个阶段收不到任何文章，是个空壳。
+    一条都没有更糟：这个系列收不到任何文章，是个空壳。
     """
     rules = json.loads(RULES_FILE.read_text(encoding="utf-8"))
     offenders = []
@@ -215,7 +215,7 @@ def test_each_stage_directory_has_exactly_one_path_prefix_rule():
                         track["id"], stage["id"], len(prefixes))
                 )
     assert not offenders, (
-        "阶段目录的 path_prefix 规则不是恰好一条：\n"
+        "系列目录的 path_prefix 规则不是恰好一条：\n"
         + "\n".join("  " + o for o in offenders)
     )
 
@@ -224,8 +224,8 @@ def test_every_stage_rule_points_at_a_directory_that_exists():
     """规则里写的目录必须真实存在。
 
     规则表是「事实源」，目录是「事实」——两者对不上的时候，
-    阶段页会显示一个空阶段，而空阶段在页面上读起来像
-    「这里还没写」，而不是「这个阶段不存在」。
+    系列页会显示一个空系列，而空系列在页面上读起来像
+    「这里还没写」，而不是「这个系列不存在」。
     """
     rules = json.loads(RULES_FILE.read_text(encoding="utf-8"))
     missing = []
@@ -245,10 +245,10 @@ def test_every_stage_rule_points_at_a_directory_that_exists():
 
 
 def test_the_stage_prefix_is_the_stage_directory_under_its_track():
-    """阶段的 ``path_prefix`` 必须是 ``source-tracks/<赛道>/<阶段目录>/``。
+    """系列的 ``path_prefix`` 必须是 ``source-tracks/<合集>/<系列目录>/``。
 
-    这一条钉住「规则表里的阶段 id 和磁盘上的目录名是同一个东西」。
-    阶段目录带 ``L01-`` 这样的编号前缀，规则里也必须带 ——
+    这一条钉住「规则表里的系列 id 和磁盘上的目录名是同一个东西」。
+    系列目录带 ``L01-`` 这样的编号前缀，规则里也必须带 ——
     不带的话，规则写的是 ``postgresql/main/``，
     目录却是 ``postgresql/L01-main/``，规则一条都命中不了。
     """
@@ -265,7 +265,7 @@ def test_the_stage_prefix_is_the_stage_directory_under_its_track():
                             track["id"], stage["id"], prefix, expected)
                     )
     assert not offenders, (
-        "阶段规则的前缀与它的目录对不上：\n"
+        "系列规则的前缀与它的目录对不上：\n"
         + "\n".join("  " + o for o in offenders)
     )
 
@@ -299,15 +299,15 @@ def test_no_rule_still_uses_a_path_regex():
 
 
 def test_every_track_has_a_lane_card_colour_in_the_theme():
-    """每条赛道都要在主题 CSS 里有一条配色规则。
+    """每个合集都要在主题 CSS 里有一条配色规则。
 
-    首页的赛道卡片靠 ``.lane-card--<track.id>`` 取色。
-    规则表里加了一条赛道、CSS 里忘了加 —— 那张卡片就退回默认色，
-    看起来像「这条赛道没配过」，而页面本身没有任何报错。
+    首页的合集卡片靠 ``.lane-card--<track.id>`` 取色。
+    规则表里加了一个合集、CSS 里忘了加 —— 那张卡片就退回默认色，
+    看起来像「这个合集没配过」，而页面本身没有任何报错。
 
-    2026-12-03：七条历史赛道移进 ``history.tracks``，但**配色一条都不能少**
+    2026-12-03：七条历史合集移进 ``history.tracks``，但**配色一条都不能少**
     —— 它们虽然不再画成首页卡片，归档页的卡片还要靠同一个色系标记。
-    所以这里查的是**全部**赛道（当前的 + 历史的）。
+    所以这里查的是**全部**合集（当前的 + 历史的）。
     """
     css = (REPO_ROOT / "themes" / "matery" / "source" / "css" / "tech.css").read_text(
         encoding="utf-8"
@@ -318,18 +318,18 @@ def test_every_track_has_a_lane_card_colour_in_the_theme():
         if f".lane-card--{track['id']}" not in css
     ]
     assert not missing, (
-        "这些赛道在主题 CSS 里没有配色规则（卡片会退回默认色）：\n"
+        "这些合集在主题 CSS 里没有配色规则（卡片会退回默认色）：\n"
         + "\n".join("  " + m for m in missing)
     )
 
 
 def test_every_track_has_an_archive_card_colour_in_the_theme():
-    """归档页的卡片也按赛道上色，这条规则同样不能少。
+    """归档页的卡片也按合集上色，这条规则同样不能少。
 
     归档页用的是 ``.archive-card--<track.id>``（与首页的 ``.lane-card--*``
-    共用 ``--lane-color`` 变量）。历史赛道虽然不再出现在首页，
+    共用 ``--lane-color`` 变量）。历史合集虽然不再出现在首页，
     但它的文章照样在归档页里 —— 少了颜色，归档页上这一类文章就没法
-    一眼分辨是哪条赛道的。
+    一眼分辨是哪个合集的。
     """
     css = (REPO_ROOT / "themes" / "matery" / "source" / "css" / "tech.css").read_text(
         encoding="utf-8"
@@ -340,18 +340,18 @@ def test_every_track_has_an_archive_card_colour_in_the_theme():
         if f".archive-card--{track['id']}" not in css
     ]
     assert not missing, (
-        "这些赛道在主题 CSS 里没有归档页配色规则：\n"
+        "这些合集在主题 CSS 里没有归档页配色规则：\n"
         + "\n".join("  " + m for m in missing)
     )
 
 
 def test_the_theme_carries_no_colour_for_a_retired_track_id():
-    """主题里不该留着已经退场的赛道 id。
+    """主题里不该留着已经退场的合集 id。
 
-    2026-11-26 之前有两条赛道叫 ``db-internals`` 和 ``linux-network``，
+    2026-11-26 之前有两个合集叫 ``db-internals`` 和 ``linux-network``，
     现在叫 ``postgresql`` 和 ``linux``。老类名留在 CSS 里不碍事，
-    但它会让人以为老 id 还在用 —— 下一次改赛道名的人就会照着它改，
-    于是两条赛道共用一个颜色。
+    但它会让人以为老 id 还在用 —— 下一次改合集名的人就会照着它改，
+    于是两个合集共用一个颜色。
     """
     css = (REPO_ROOT / "themes" / "matery" / "source" / "css" / "tech.css").read_text(
         encoding="utf-8"
@@ -359,7 +359,7 @@ def test_the_theme_carries_no_colour_for_a_retired_track_id():
     retired = ["db-internals", "linux-network"]
     left = [name for name in retired if f".lane-card--{name}" in css]
     assert not left, (
-        "主题 CSS 里还留着退场赛道的类名：\n"
+        "主题 CSS 里还留着退场合集的类名：\n"
         + "\n".join("  " + name for name in left)
     )
 
@@ -368,12 +368,12 @@ def test_the_theme_carries_no_colour_for_a_retired_track_id():
 
 
 def test_the_category_chain_is_three_levels_for_every_article():
-    """每篇文章的分类链正好三级：内容库 → 赛道 → 阶段。
+    """每篇文章的分类链正好三级：内容库 → 合集 → 系列。
 
     链的层数由**祖先目录的 ``cascade.categories``** 决定，
-    而祖先目录的层数由规则表的阶段目录决定。两条链一旦错开一位
-    （比如某个阶段的 ``_index.md`` 漏了 ``cascade``），
-    那条赛道下的所有文章就少一级分类 ——
+    而祖先目录的层数由规则表的系列目录决定。两条链一旦错开一位
+    （比如某个系列的 ``_index.md`` 漏了 ``cascade``），
+    那个合集下的所有文章就少一级分类 ——
     分类页少一层、搜索的分类维度歪一层，而页面上看不出哪里不对。
     """
     titles = _section_titles()
@@ -410,7 +410,7 @@ def test_every_article_chain_starts_with_the_root_category():
 
 
 def test_every_track_and_stage_directory_has_a_cascade():
-    """赛道目录与阶段目录都得有 ``_index.md`` 和 ``cascade.categories``。
+    """合集目录与系列目录都得有 ``_index.md`` 和 ``cascade.categories``。
 
     少一个，挂在它下面的所有文章就少一级分类 —— 而这不会报错，
     只会让分类页少一层。
@@ -424,7 +424,7 @@ def test_every_track_and_stage_directory_has_a_cascade():
             if rel not in cascades:
                 missing.append(rel)
     assert not missing, (
-        "这些阶段目录没有 cascade.categories（挂在下面的文章会少一级分类）：\n"
+        "这些系列目录没有 cascade.categories（挂在下面的文章会少一级分类）：\n"
         + "\n".join("  " + m for m in missing)
     )
 
@@ -470,11 +470,11 @@ def test_every_review_record_points_at_an_article_that_exists():
 
 
 def test_every_review_record_sits_under_its_article_track():
-    """记录要放在**原文所属赛道**的目录下。
+    """记录要放在**原文所属合集**的目录下。
 
-    台账的目录就是分组键：读者按赛道找「这条线审到哪了」，
-    靠的就是 ``review/source-tracks/<赛道>/``。
-    记录挂在别的赛道下，那条赛道的进度就少了一篇 ——
+    台账的目录就是分组键：读者按合集找「这条线审到哪了」，
+    靠的就是 ``review/source-tracks/<合集>/``。
+    记录挂在别的合集下，那个合集的进度就少了一篇 ——
     而索引表里那一行还在，数字照样好看。
     """
     offenders = []
@@ -486,15 +486,15 @@ def test_every_review_record_sits_under_its_article_track():
         rel = match.group(1)
         parts = rel.split("/")
         if len(parts) < 3 or parts[0] != "docs" or parts[1] != "source-tracks":
-            offenders.append(f"{record.relative_to(REPO_ROOT)}: 原文不在赛道里（{rel}）")
+            offenders.append(f"{record.relative_to(REPO_ROOT)}: 原文不在合集里（{rel}）")
             continue
         track = parts[2]
         if record.relative_to(REVIEW_DIR / "source-tracks").parts[0] != track:
             offenders.append(
-                f"{record.relative_to(REPO_ROOT)}: 原文属于 {track} 赛道，记录却不在那下面"
+                f"{record.relative_to(REPO_ROOT)}: 原文属于 {track} 合集，记录却不在那下面"
             )
     assert not offenders, (
-        "这些审校记录不在原文所属赛道的目录下：\n"
+        "这些审校记录不在原文所属合集的目录下：\n"
         + "\n".join("  " + o for o in offenders)
     )
 
@@ -502,7 +502,7 @@ def test_every_review_record_sits_under_its_article_track():
 def test_a_substage_never_receives_a_duplicate_article():
     """一篇文章只能落进**一个**子阶段。
 
-    子阶段是逻辑分组：文章还在阶段目录里，只是被规则表再分一层。
+    子阶段是逻辑分组：文章还在系列目录里，只是被规则表再分一层。
     同一篇落进两个子阶段，读者在两处都会看到它 —— 而两处的上下文
     不同，读起来像两篇不同的文章。
     """
@@ -528,11 +528,11 @@ def test_a_substage_never_receives_a_duplicate_article():
 
 
 def test_every_substage_article_belongs_to_its_parent_stage():
-    """子阶段的文章必须真的属于它的父阶段。
+    """子阶段的文章必须真的属于它的父系列。
 
-    子阶段的规则是逐篇精确匹配（``path_exact``）—— 一个阶段目录下的
+    子阶段的规则是逐篇精确匹配（``path_exact``）—— 一个系列目录下的
     文章要分给不同子阶段，前缀没法用。于是就有了一个风险：某篇被
-    写进了子阶段，却压根不在这个阶段目录下。读的人会点进去发现
+    写进了子阶段，却压根不在这个系列目录下。读的人会点进去发现
     「这一篇不在这一段里」。
     """
     rules = json.loads(RULES_FILE.read_text(encoding="utf-8"))
@@ -552,7 +552,7 @@ def test_every_substage_article_belongs_to_its_parent_stage():
                             "{} 的子阶段 {} 收了不属于它的 {}".format(
                                 stage["id"], child["id"], rel))
     assert not offenders, (
-        "这些文章不在其子阶段所属的阶段里：\n"
+        "这些文章不在其子阶段所属的系列里：\n"
         + "\n".join("  " + o for o in offenders)
     )
 

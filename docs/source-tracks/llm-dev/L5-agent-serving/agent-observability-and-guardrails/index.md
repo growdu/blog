@@ -7,7 +7,7 @@ description: "Agent 的失败不报错：它绕路、多花钱、悄悄答错。
 | --- | --- | --- |
 | growdu | 初稿。接第四篇「Agent、工具调用与推理服务」的下半段：讲 Agent 这类系统特有的观测对象——span、轨迹树与成本归因；OpenTelemetry GenAI 语义约定该发哪些属性、内容采集为什么要默认关；六道护栏分别拦什么；以及 Agent 特有的七种跑飞方式与对应的兜底设计。协议与约定取自 OpenTelemetry、Anthropic、MCP 的官方规范（链接在文末）。 | 2026-12-01 |
 
-> 本文是「大模型开发」赛道 L4 的进阶篇。同阶段与同赛道前后文：
+> 本文是「大模型开发」合集 L4 的进阶篇。同系列与同合集前后文：
 >
 > - [Agent、工具调用与推理服务：把能跑的东西变成能上线的服务](../agent-and-inference-serving/index.md)
 > - [给大模型系统做评测：离线评测集、判官与回归](../../L6-eval-and-cost/eval-harness/index.md)

@@ -8,10 +8,10 @@ description: "pgvector 往 PostgreSQL 里到底注册了什么？本文按 sql/v
 | --- | --- | --- |
 | growdu | 深挖文。逐层拆开 pgvector 的 SQL 表面（`sql/vector.sql`，1217 行）：三个新类型（`vector` / `halfvec` / `sparsevec`）外加借用的内置 `bit`；I/O 五件套（in / out / typmod_in / recv / send）与 `CREATE TYPE ... (INPUT = ..., TYPMOD_IN = ...)` 的类型定义块；`vector(3)` 的维度怎么走 typmod；115 个函数里「公共函数用度量名、私有实现用 `vector_` 前缀」的命名约定；40 个算子与比较算子上挂的 `scalarltsel`；24 个 operator class（21 个 ANN + 3 个 btree）与它们的 `FUNCTION 1/2/3/4/5` 编号；两句 `CREATE ACCESS METHOD`；23 个 cast 的 IMPLICIT / ASSIGNMENT 分工；`avg` / `sum` 为什么都带 `COMBINEFUNC`。所有行号锚定 pgvector `v0.8.7-147-g11d2b80`（commit `11d2b80`）。 | 2026-12-04 |
 
-> 本文是「pgvector 源码内核」赛道 L5 阶段的第一篇。同阶段下一篇：
+> 本文是「pgvector 源码内核」合集 L5 系列的第一篇。同系列下一篇：
 > [升级与运维：43 个脚本、版本号陷阱与重建索引](./../upgrade-and-operations/index.md)
 >
-> 同赛道的 L4 阶段：
+> 同合集的 L4 系列：
 > [IVFFlat 的构建](../../L4-ivfflat/kmeans-and-list-layout/index.md)、
 > [扫描、插入与 vacuum](../../L4-ivfflat/scan-and-maintenance/index.md)
 >

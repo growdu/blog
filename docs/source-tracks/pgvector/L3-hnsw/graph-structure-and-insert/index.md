@@ -7,10 +7,10 @@ description: "HNSW 索引在 pgvector 里怎么长成一张图？本文拆开元
 | --- | --- | --- |
 | growdu | 深挖文。拆开 pgvector 的 HNSW 图：元素元组（`HnswElementTupleData`）与邻接元组（`HnswNeighborTupleData`）的磁盘布局与为什么分成两个元组；层级怎么按对数分布随机分配（`HnswInitElement` 里的 `pg_prng_double`）；邻居怎么挑（论文 Algorithm 4 的 `SelectNeighbors` 与 closer 缓存怎么省掉距离计算）；插入路径怎么走（`HnswInsertTupleOnDisk` → `HnswFindElementNeighbors` → `UpdateGraphOnDisk`）；以及 `HNSW_UPDATE_LOCK` 这个页锁怎么挡住并发插入。所有行号锚定 pgvector `v0.8.7-147-g11d2b80`（commit `11d2b80`）。 | 2026-12-04 |
 
-> 本文是「pgvector 源码内核」赛道 L3 阶段的第一篇。同阶段下一篇：
+> 本文是「pgvector 源码内核」合集 L3 系列的第一篇。同系列下一篇：
 > [搜索、迭代扫描与 vacuum](./../search-and-maintenance/index.md)
 >
-> 同赛道的 L2 阶段：
+> 同合集的 L2 系列：
 > [类型适配表](../../L2-index-framework/type-adaptation-tables/index.md)、
 > [索引访问方法](../../L2-index-framework/index-access-methods/index.md)
 >

@@ -1,25 +1,25 @@
 <%/*
   首页「学习路径」区 = 合集导航 + 精选系列（2026-12-10 改版，设计见
   review/specs/2026-12-10-home-learning-collection-navigation-design.md，
-  2026-12-10 定稿：全部 13 条当前赛道照旧展示，不精选）。
+  2026-12-10 定稿：全部 13 条当前合集照旧展示，不精选）。
 
   **数据从哪来**
   `tools/build-learning-path.py` 按 `data/learning-path.json` 归类全站文章，
-  生成 `source/_data/learning.json`。首页画**全部当前赛道**（不精选——
-  曾试过 4–6 条策展精选，按用户决定回退），每张卡带可点阶段牌与
-  「更多」展开；完整目录在 `/learning/`，历史系列走 `/learning/history/`。
+  生成 `source/_data/learning.json`。首页画**全部当前合集**（不精选——
+  曾试过 4–6 条策展精选，按用户决定回退），每张卡带可点系列牌与
+  「更多」展开；完整目录在 `/learning/`，历史合集走 `/learning/history/`。
   改路径请改规则表后重新生成，不要在这里手改清单 —— 规则和页面
   各说各话就坏了。
 
   **卡片形态（2026-12-10 三级导航定稿）**
-  系列名 + 一句价值说明 + 文章数 + 「进入系列」提示，整卡可点击，
-  目标是该系列页 `/learning/<id>/`；卡上阶段牌（前 `home_stage_limit`
-  个）是独立链接，**直达该阶段的独立系列页** `/learning/<id>/<stage>/`，
-  超出上限的折进「更多 N 个阶段」点击在卡内展开。新增系列不需要动
+  合集名 + 一句价值说明 + 文章数 + 「进入合集」提示，整卡可点击，
+  目标是该合集页 `/learning/<id>/`；卡上系列牌（前 `home_stage_limit`
+  个）是独立链接，**直达该系列的独立系列页** `/learning/<id>/<stage>/`，
+  超出上限的折进「更多 N 个系列」点击在卡内展开。新增系列不需要动
   这个模板。
 
-  **只画当前赛道（2026-12-03 起）**
-  更早写下的六条赛道住在 `history` 里，首页只留一行入口指到
+  **只画当前合集（2026-12-03 起）**
+  更早写下的六个合集住在 `history` 里，首页只留一行入口指到
   `/learning/history/`。
 
   **没有数据就不画**
@@ -40,18 +40,20 @@
 <% if (is_home() && page.current === 1 && _lpTracks.length) { %>
 <section class="learning-path">
   <div class="container">
-    <%# 标题行：左边标题 + 副标题，右边两个入口 ——「浏览全部系列」去合集
+    <%# 标题行：左边标题 + 副标题，右边两个入口 ——「浏览全部合集」去合集
         总览（/learning/），「重走来时路」去成长路线（/journey/）。
         2026-12-10：原来那条叫「学科分类」，按新设计改叫「浏览全部系列」
-        —— 它就是完整合集目录的入口，名字要把去向说清楚。 %>
+        —— 它就是完整合集目录的入口，名字要把去向说清楚。
+        2026-12-12：全站定稿「合集 → 系列 → 文章」三级（合集=旧赛道、
+        系列=旧阶段），这里随大词汇表改叫「浏览全部合集」。 %>
     <div class="section-title">
       <h2><i class="fas fa-compass"></i>&nbsp; 学习路径</h2>
       <p class="section-subtitle">
-        内容按系列组织，每个系列提供分阶段的阅读路线 ——
-        全站 <%= _lpData.total %> 篇文章，<%= ((_lpData.tracks) || []).length %> 个系列在持续更新（<%= _lpCurrentCount %> 篇）<% if (_lpHistory) { %>，更早的 <%= _lpHistory.count %> 篇收在历史学习路径里<% } %>。
+        内容按合集组织，每个合集提供分系列的阅读路线 ——
+        全站 <%= _lpData.total %> 篇文章，<%= ((_lpData.tracks) || []).length %> 个合集在持续更新（<%= _lpCurrentCount %> 篇）<% if (_lpHistory) { %>，更早的 <%= _lpHistory.count %> 篇收在历史学习路径里<% } %>。
       </p>
       <a class="learning-path__all-link" href="<%- url_for('/learning/') %>">
-        浏览全部系列<i class="fas fa-arrow-right"></i>
+        浏览全部合集<i class="fas fa-arrow-right"></i>
       </a>
       <a class="learning-path__all-link learning-path__all-link--journey" href="<%- url_for('/journey/') %>">
         重走来时路<i class="fas fa-arrow-right"></i>
@@ -69,14 +71,14 @@
          _lpTracks.forEach(function (track, _idx) {
            var _stages = track.stages || [];
            var _hidden = Math.max(0, _stages.length - _limit); %>
-      <%# 三级导航的首页级（2026-12-10）：整卡 = 进入系列（拉伸链接盖住整卡）；
-          卡上的阶段牌是**独立链接**，直达系列页里该阶段的锚点
-          （/learning/<id>/#stage-<id>）；超出上限的阶段折进「更多 N 个阶段」，
-          点击在卡内展开全部。卡片从 <a> 换成 <div> 就是为了让阶段牌能嵌
+      <%# 三级导航的首页级（2026-12-10）：整卡 = 进入合集（拉伸链接盖住整卡）；
+          卡上的系列牌是**独立链接**，直达系列页里该系列的锚点
+          （/learning/<id>/#stage-<id>）；超出上限的系列折进「更多 N 个系列」，
+          点击在卡内展开全部。卡片从 <a> 换成 <div> 就是为了让系列牌能嵌
           真链接 —— <a> 套 <a> 浏览器不认。 %>
       <div class="lane-card lane-card--<%= track.id %><%= _spanLast && _idx === _lpTracks.length - 1 ? ' lane-card--span' : '' %>">
         <a class="lane-card__link" href="<%- url_for('/learning/' + track.id + '/') %>"
-           aria-label="进入系列：<%= track.title %>"></a>
+           aria-label="进入合集：<%= track.title %>"></a>
         <div class="lane-card__head">
           <i class="<%= track.icon %> lane-card__icon"></i>
           <h3 class="lane-card__title"><%= track.title %></h3>
@@ -96,17 +98,17 @@
           <% if (_hidden > 0) { %>
           <li class="lane-card__stage lane-card__stage--more" role="button"
               tabindex="0" aria-expanded="false">
-            <span class="lane-card__more-label" data-label="更多 <%= _hidden %> 个阶段">更多 <%= _hidden %> 个阶段</span>
+            <span class="lane-card__more-label" data-label="更多 <%= _hidden %> 个系列">更多 <%= _hidden %> 个系列</span>
             <i class="fas fa-chevron-down"></i>
           </li>
           <% } %>
         </ul>
-        <span class="lane-card__more">进入系列 <i class="fas fa-arrow-right"></i></span>
+        <span class="lane-card__more">进入合集 <i class="fas fa-arrow-right"></i></span>
       </div>
       <% }); %>
     </div>
 
-    <%# 「更多 N 个阶段」展开/收起（2026-12-10）：内联脚本随面板走，只在
+    <%# 「更多 N 个系列」展开/收起（2026-12-10）：内联脚本随面板走，只在
         首页存在。卡片现在是 <div> + 拉伸链接 —— 开关的 z-index 在拉伸
         链接之上，点击落在开关身上，不再需要 preventDefault；
         键盘 Enter/空格 照常可操作。 %>
@@ -139,10 +141,10 @@
       })();
     </script>
 
-    <%# 历史学习路径的入口（2026-12-03）：那六条历史赛道不在首页画成卡片，
+    <%# 历史学习路径的入口（2026-12-03）：那六条历史合集不在首页画成卡片，
         但也不能就此消失 —— 留一行小字指过去，读者想翻旧账时有个去处。
         这一行放在卡片网格**下面**而不是标题行里：标题行已经有两个入口了。
-        这里必须给 url_for 一个**不带挂载点前缀**的原始路径（与赛道卡片
+        这里必须给 url_for 一个**不带挂载点前缀**的原始路径（与合集卡片
         一致），镜像站上才不会拼出 /blog/blog/。 %>
     <% if (_lpHistory) { %>
     <p class="learning-path__history">
@@ -150,7 +152,7 @@
         历史学习路径<i class="fas fa-arrow-right"></i>
       </a>
       <span class="learning-path__history-note">
-        更早写下的 <%= _lpHistory.tracks.length %> 条赛道 · <%= _lpHistory.count %> 篇 —— 一篇没删，只是不再更新
+        更早写下的 <%= _lpHistory.tracks.length %> 个合集 · <%= _lpHistory.count %> 篇 —— 一篇没删，只是不再更新
       </span>
     </p>
     <% } %>

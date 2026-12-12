@@ -7,7 +7,7 @@ description: "提示词是模型运行时里你唯一能完全控制的那一段
 | --- | --- | --- |
 | growdu | 初稿。把一次请求拆成「提示 + 上下文 + 缓存」三件事：提示的四个槽位与三条规矩、输出契约怎么写成 JSON Schema、上下文预算怎么切分、Anthropic 显式缓存断点与 OpenAI 自动缓存的参数与门槛、服务端 context_management 的三种编辑。文中引用的参数语义与字段名取自 OpenAI、Anthropic 的官方 API 文档（链接在文末），未引用的性能数字一概不写。 | 2026-12-01 |
 
-> 本文是「大模型开发」赛道的第二篇。同赛道前后文：
+> 本文是「大模型开发」合集的第二篇。同合集前后文：
 >
 > - [一次 API 调用里发生了什么：从分词到采样的完整链路](../../L2-model-runtime/llm-request-lifecycle/index.md)
 > - [检索增强实战：分块、嵌入、重排，与「检索到什么就答什么」](../../L4-rag/rag-in-practice/index.md)

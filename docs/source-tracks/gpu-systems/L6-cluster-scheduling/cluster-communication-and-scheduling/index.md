@@ -6,9 +6,9 @@ description: "多卡到多机：NCCL 的五种集合通信各传什么、拓扑�
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |
-| growdu | 初稿。这篇是「算力与系统」赛道 L6 阶段的起步文：讲清 NCCL 的五种集合通信（AllReduce / ReduceScatter / AllGather / Broadcast / All-to-All）各传什么数据量、为什么 NVLink 域要单独成组；集群拓扑（节点内 NVLink、节点间 IB/RoCE）怎么决定性能；调度层怎么管 GPU —— Kubernetes Device Plugin、GPU Operator、Volcano gang 调度与拓扑感知；最后讲故障（ECC 错误、掉卡、Xid 错误）与成本怎么算。工具与配置项取自 NCCL、Kubernetes、GPU Operator、Volcano 官方文档；**本文没有在多机环境实测**，通信带宽是标称值，核对时间 2026-12-06。 | 2026-12-06 |
+| growdu | 初稿。这篇是「算力与系统」合集 L6 系列的起步文：讲清 NCCL 的五种集合通信（AllReduce / ReduceScatter / AllGather / Broadcast / All-to-All）各传什么数据量、为什么 NVLink 域要单独成组；集群拓扑（节点内 NVLink、节点间 IB/RoCE）怎么决定性能；调度层怎么管 GPU —— Kubernetes Device Plugin、GPU Operator、Volcano gang 调度与拓扑感知；最后讲故障（ECC 错误、掉卡、Xid 错误）与成本怎么算。工具与配置项取自 NCCL、Kubernetes、GPU Operator、Volcano 官方文档；**本文没有在多机环境实测**，通信带宽是标称值，核对时间 2026-12-06。 | 2026-12-06 |
 
-> 本文是「算力与系统」赛道 L6 阶段的起步文。同阶段：
+> 本文是「算力与系统」合集 L6 系列的起步文。同系列：
 >
 > - 集群通信与算力调度 —— **本文**
 >

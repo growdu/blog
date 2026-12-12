@@ -8,7 +8,7 @@ description: "一条向量检索链路怎么落地？本文讲清建表与灌数
 | --- | --- | --- |
 | growdu | 深挖文。讲一条向量检索链路从建表到监控的完整落地：距离算子与 opclass 的配对、维度写在 typmod 里、`STORAGE PLAIN` 的取舍、为什么先灌数据后建索引、IVFFlat 在数据不足时建的 NOTICE 警告（`ivfbuild.c` 的采样数公式）；查询形态上重点讲**过滤为什么只能放在扫描之后**（`ExecScan` 在索引 AM 返回元组之后才施加 qual）、10% 过滤配 `ef_search = 40` 的算术、迭代扫描的两个终止条件（`hnswscan.c`）、`relaxed_order` 配 materialized CTE、距离过滤为什么放 CTE 外、部分索引、多租户隔离与 vacuum 代价。pgvector 侧行号锚定 `v0.8.7-147-g11d2b80`（`11d2b80`），PostgreSQL 侧锚定 `pa_decode`（`a67dadcc661`）。 | 2026-12-04 |
 
-> 本文是「pgvector 源码内核」赛道 L7 阶段的第一篇。同阶段下一篇：
+> 本文是「pgvector 源码内核」合集 L7 系列的第一篇。同系列下一篇：
 > [召回率与延迟怎么量怎么调](./../measuring-and-tuning-recall/index.md)
 >
 > 读完之后你应该能回答：

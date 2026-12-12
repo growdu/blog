@@ -6,9 +6,9 @@ description: "Attention 的两场革命：FlashAttention 怎么用分块与在�
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |
-| growdu | 初稿。这篇是「算力与系统」赛道 L5 阶段的深挖文：① 先把标准 attention 的**显存账**算清楚 —— 为什么它需要 O(N²) 的中间结果；② **FlashAttention** 怎么用分块 + 在线 softmax 把它变成 O(N)，三代（FA1 tiling → FA2 更好的 warp 分工 → FA3 的 warp 专用化与 ping-pong 调度）各自解决了什么；③ **PagedAttention** 怎么解决 KV cache 的**碎片与浪费**，块表、引用计数、写时复制、前缀缓存是怎么串起来的；④ 两者的边界 —— 什么场景 FlashAttention 不够用、什么场景 PagedAttention 不够用。事实与数字取自原论文与 vLLM / NVIDIA 官方文档；**本文没有在目标硬件上跑过基准**，所有吞吐与百分比是**论文报告值或按公式推导**，不是本文实测。核对时间 2026-12-06。 | 2026-12-06 |
+| growdu | 初稿。这篇是「算力与系统」合集 L5 系列的深挖文：① 先把标准 attention 的**显存账**算清楚 —— 为什么它需要 O(N²) 的中间结果；② **FlashAttention** 怎么用分块 + 在线 softmax 把它变成 O(N)，三代（FA1 tiling → FA2 更好的 warp 分工 → FA3 的 warp 专用化与 ping-pong 调度）各自解决了什么；③ **PagedAttention** 怎么解决 KV cache 的**碎片与浪费**，块表、引用计数、写时复制、前缀缓存是怎么串起来的；④ 两者的边界 —— 什么场景 FlashAttention 不够用、什么场景 PagedAttention 不够用。事实与数字取自原论文与 vLLM / NVIDIA 官方文档；**本文没有在目标硬件上跑过基准**，所有吞吐与百分比是**论文报告值或按公式推导**，不是本文实测。核对时间 2026-12-06。 | 2026-12-06 |
 
-> 本文是「算力与系统」赛道 L5 阶段的深挖文。同阶段：
+> 本文是「算力与系统」合集 L5 系列的深挖文。同系列：
 >
 > - [推理优化与调度：让模型答得快、答得起](../inference-optimization-and-scheduling/index.md) —— 起步文
 > - **FlashAttention 与 PagedAttention 深入：把显存账算平的两把刀** —— **本文**

@@ -56,14 +56,14 @@ CI 现生成。事实（母稿、规则表、台账、代码）进仓库；能�
 | 模块 | 位置 | 干什么 |
 | --- | --- | --- |
 | 内容编译 | `tools/sync-hexo.py` | `docs/` → `source/_posts/` + `source/images/`，重建 front matter，生成分类/标签/关于等页面与旧 URL 的重定向页 |
-| 赛道页 | `tools/build-learning-path.py` | `data/learning-path.json` 的规则表 → `/learning/` 赛道页（13 条当前 + 6 条历史 / 124 阶段） |
+| 合集页 | `tools/build-learning-path.py` | `data/learning-path.json` 的规则表 → `/learning/` 合集页（13 个当前 + 6 个历史 / 124 个系列） |
 | 成长路线 | `tools/build-journey.py` | `data/journey.json` 的分期 → `/journey/` 成长路线页（5 期主线 + 选修） |
 | 知识元数据树 | `tools/build-knowledge.py` | `data/knowledge/` 三级树（合集/系列/文档）的引导与校验（`bootstrap` / `validate`），以及两个构建期产物：面包屑快照 + 系列独立页（`runtime` / `pages`） |
 | 主题补丁 | `tools/patch-theme.py` | marker-based 幂等注入：SEO meta、mermaid UI、相关文章、PV、OG 卡片等 |
 | 素材搬运 | `tools/copy-vendor.py` | logo、打赏图 → 主题 `medias/` |
 | 内容校验 | `tools/check-markdown.py` / `fix-markdown.py` | front matter、链接、格式校验与修复 |
 | 链接闸门 | `tools/check-internal-links.py` | 母稿侧站内断链，断一条退出码 1 |
-| 源码引用闸门 | `tools/check-source-citations.py` | 逐条核对文章里的 `file:line` 引用与代码块抄录（内核线赛道） |
+| 源码引用闸门 | `tools/check-source-citations.py` | 逐条核对文章里的 `file:line` 引用与代码块抄录（内核线合集） |
 | CDN 本地化 | `tools/localize-cdn.py` | 把主题的 jsDelivr CDN 换成本地资源（国内访问） |
 | 评论初始化 | `tools/init-gitalk-issues.js` | 为新文章预创建 Gitalk issue |
 | Hexo 扩展 | `scripts/*.js` | filter/helper：mermaid 渲染、HTML 文章处理、智能摘要 |
@@ -71,65 +71,70 @@ CI 现生成。事实（母稿、规则表、台账、代码）进仓库；能�
 
 配置分工：`_config.yml` 是 Hexo 自身的；`_config.matery.yml` 是对主题的覆盖。
 
-### 2.3 内容结构的两根轴：赛道（按学科）与成长路线（按顺序）
+### 2.3 内容结构的两根轴：学习路径（按学科）与成长路线（按顺序）
 
 站上给读者的内容导航有**两根轴**，都不是分类树，回答的是两个不同的问题：
 
 | 轴 | 页面 | 规则表 | 生成器 | 回答什么问题 |
 | --- | --- | --- | --- | --- |
-| **赛道**（按学科） | `/learning/` | `data/learning-path.json` | `tools/build-learning-path.py` | 「PostgreSQL 这门课该从哪读起」 |
+| **学习路径**（按学科） | `/learning/` | `data/learning-path.json` | `tools/build-learning-path.py` | 「PostgreSQL 这门课该从哪读起」 |
 | **成长路线**（按顺序） | `/journey/` | `data/journey.json` | `tools/build-journey.py` | 「按一条线从头走到尾，先学什么」 |
 
-- **赛道**：**13 条在持续更新**（首页画出来的就是这十三条）+ **6 条历史赛道**
-  收在「历史学习路径」下 —— 合计 19 条赛道 / 124 个阶段。每个阶段写明「读它之前
-  该会什么、读完能做什么、下一篇读哪篇」。
+- **学习路径**：全站内容按「**合集 → 系列 → 文章**」三级组织——**合集**是一门
+  学科的入口与边界，**系列**是合集里的一个子模块（`L01` 这类 id），**文章**是
+  最小的学习单元。**13 个合集在持续更新**（首页画出来的就是这十三个）+
+  **6 个历史合集**收在「历史学习路径」下 —— 合计 19 个合集 / 124 个系列。
+  每个系列写明「读它之前该会什么、读完能做什么、下一篇读哪篇」。
+  词汇是 2026-12-12 定稿的：旧称「赛道 / 阶段」一律改说「合集 / 系列」；
+  机器键（`tracks` / `stages`）、目录名与 URL 一律不变，带日期的变更记录里
+  的旧词按当时事实保留。
 - **成长路线**：主线**恰好 5 期**（`p1`…`p5`，顺序就是阅读顺序）+ 一段**选修线**
   （`optional`）。每期写清楚这一期的**目标**（goal）、**学完能干什么**（can_do）
   和**起步文章**（first_read，每期 ≤ 2 篇）。
 
-**当前赛道与历史学习路径**（2026-12-03 起）：
+**当前合集与历史合集**（2026-12-03 起）：
 
-规则表 `data/learning-path.json` 分两层：`tracks` 是当前在更新的十三条，
-`history.tracks` 是收进历史的那六条。变化只有两处：
+规则表 `data/learning-path.json` 分两层：`tracks` 是当前在更新的十三个，
+`history.tracks` 是收进历史的那六个。变化只有两处：
 
-1. **首页只画当前赛道**。历史内容不再摆在首页上——面板底下留一个入口，
-   指向 `/learning/history/`，那六条赛道是它的**二级页面**（各自的
+1. **首页只画当前合集**。历史内容不再摆在首页上——面板底下留一个入口，
+   指向 `/learning/history/`，那六个合集是它的**二级页面**（各自的
    `/learning/<id>/` 地址照旧，老链接不会 404）。
-2. **搬家不改规则**。这六条赛道当年搬家时，id、阶段与匹配规则一个字没改，所以
+2. **搬家不改规则**。这六个合集当年搬家时，id、系列与匹配规则一个字没改，所以
    每篇文章的归属与 permalink 都不变。分类展平后的匹配顺序变了
    （当前在前、历史在后），归属零变化这件事是**逐篇比对验过的**，不是推的。
 
-**PostgreSQL 复线**（2026-12-03）：`postgresql` 从历史搬回当前赛道，排在
-`pgvector` 之前 —— 内核在前、扩展在后。历史赛道因此从七条变六条。同一段里
+**PostgreSQL 复线**（2026-12-03）：`postgresql` 从历史搬回当前合集，排在
+`pgvector` 之前 —— 内核在前、扩展在后。历史合集因此从七个变六个。同一段里
 还多了一个可选的 `spine` 字段：**这一段的主线文章**。`spine` 与 `match`
 分工不同 —— `match` 决定「落在哪一段」，`spine` 只决定「这一段里哪几篇
 排在最前面当主线」。渲染时主线单独成节「主线章节」置顶，
 其余列在「其它材料」下面，**不改变任何一篇文章的归属**。
 
 **PostgreSQL 主线链与系列页**（2026-12-11/12）：主线已扩成 **25 章连续链**
-（`spine` 每章带 `next` 指针），按**依赖**排不按阶段号排，三处刻意偏离都在
-赛道落地页写明理由；落地页有主线章节总表，各阶段页置顶「主线章节」节。
-导航的第三级也落地了：`data/knowledge/` 的三级知识元数据树（合集=赛道、
-系列=阶段、文档=文章）驱动**系列独立页**（按子阶段分组、主线标记、
-「学完能做什么」）与**文章页面包屑**（指到系列页与上一篇/下一篇）。
+（`spine` 每章带 `next` 指针），按**依赖**排不按系列号排，三处刻意偏离都在
+合集落地页写明理由；落地页有主线章节总表，各系列页置顶「主线章节」节。
+导航的第三级也落地了：`data/knowledge/` 的三级知识元数据树（合集/系列/文档）
+驱动**系列独立页**（按子阶段分组、主线标记、「学完能做什么」）与
+**文章页面包屑**（指到系列页与上一篇/下一篇）。
 元数据树用 `tools/build-knowledge.py validate` 校验，「语料全覆盖」是
 硬性错误——每篇已归类文章都必须有登记，少一条测试当场红。
 
-赛道页的列数是**按卡片数算出来的**（`tools/build-learning-path.py` 的
-`_column_count`），不写死：加一条赛道卡片数就变，列数跟着变，且不会出现
+合集页的列数是**按卡片数算出来的**（`tools/build-learning-path.py` 的
+`_column_count`），不写死：加一个合集卡片数就变，列数跟着变，且不会出现
 「最后一行只剩一张卡」的排法。
 
 三条规矩：
 
-1. **分期只引用现有阶段，不新增分类**——124 个阶段每个恰好归到一期；阶段标题与
+1. **分期只引用现有系列，不新增分类**——124 个系列每个恰好归到一期；系列标题与
    文章清单全部来自规则表，不复制一份（复制就会多一处会漂移的地方）。
 2. **顺序不是我拍脑袋定的**：每一篇文章的**首次提交日期**固化在
-   `data/date-overrides.json`，生成器按「期包含的阶段」把这些文章的年份统计出来。
+   `data/date-overrides.json`，生成器按「期包含的系列」把这些文章的年份统计出来。
    于是「这条路的顺序」是**可验证的事实**，不是一句自我介绍。
 3. **篇数是现算的**：期页上的篇数由生成器算，不写死——文章是会加的。
 
 入口有两处：菜单里的「学习路径」指向 `/learning/`；首页面板的**标题行**同时给出
-两个入口（浏览全部系列 / 重走来时路）。
+两个入口（浏览全部合集 / 重走来时路）。
 
 ### 2.4 术语守卫：退役的框架词不许回流
 
@@ -163,7 +168,7 @@ CI 现生成。事实（母稿、规则表、台账、代码）进仓库；能�
 | --- | --- | --- |
 | 审校规范 | `review/README.md` | 读者友好度判据、记录模板、批次划分 |
 | 机器信号 | `tools/review-check.py` | `AIF-*` / `SEQ-*` / `STR-*` 等 warn 级信号，给改稿排优先级（只出信号，不下结论） |
-| 范围台账 | `review/scope/` + `review/INDEX.md` | 哪些篇在审校范围内、各赛道分布；`tools/sync-review-scope.py` 按语料实况整表重算 |
+| 范围台账 | `review/scope/` + `review/INDEX.md` | 哪些篇在审校范围内、各合集分布；`tools/sync-review-scope.py` 按语料实况整表重算 |
 | 逐篇记录 | `review/source-tracks/` | 一篇一条：建议、事实待核、状态 |
 | 摘要起草 | `review/description-drafts.md` + `tools/draft-descriptions.py` | 从履历表里把「改了什么」换成「这篇是什么」 |
 
@@ -187,7 +192,7 @@ CI 现生成。事实（母稿、规则表、台账、代码）进仓库；能�
 | 契约 | 文件 | 生产者 | 消费者 |
 | --- | --- | --- | --- |
 | 内容 front matter | `docs/**` 的 front matter | 作者 | sync-hexo → Hexo |
-| 赛道规则 | `data/learning-path.json` | 人写 | `tools/build-learning-path.py` → `/learning/` |
+| 合集/系列规则（学习路径） | `data/learning-path.json` | 人写 | `tools/build-learning-path.py` → `/learning/` |
 | 成长路线分期 | `data/journey.json` | 人写 | `tools/build-journey.py` → `/journey/` |
 | 首次提交日期 | `data/date-overrides.json` | 人写（`tools/capture-dates.py` 产出） | 生成器算年份与起步文章 |
 | 旧地址重定向 | `data/redirects.json`、`data/retired-taxonomy-paths.json` | 人写（搬家时补） | `tools/sync-hexo.py` 写重定向页 |
@@ -204,7 +209,7 @@ CI 现生成。事实（母稿、规则表、台账、代码）进仓库；能�
 | `public/` | 构建产物 | ❌ |
 | `themes/matery/` | 主题 | ✅ |
 | `tools/`、`scripts/` | 构建与校验脚本 | ✅ |
-| `data/` | 内容结构的规则表与台账（赛道、成长路线、固化日期、重定向、知识树） | ✅ |
+| `data/` | 内容结构的规则表与台账（合集/系列、成长路线、固化日期、重定向、知识树） | ✅ |
 | `review/` | 审校规则、逐篇记录、范围台账 | ✅ |
 | `requirements/` | 依赖清单 | ✅ |
 | `.github/workflows/` | `hexo.yml`（构建部署）、`site-guard.yml`（站点守卫） | ✅ |
@@ -215,12 +220,12 @@ CI 现生成。事实（母稿、规则表、台账、代码）进仓库；能�
 
 ```bash
 # 站点
-npm run sync          # docs → source：内容编译 + 赛道页 + 成长路线页 + 知识树
+npm run sync          # docs → source：内容编译 + 合集页 + 成长路线页 + 知识树
 npm run build         # hexo generate + 建搜索索引
 npm run server        # 本地预览
 
 # 内容结构的两根轴（npm run sync 也会跑，这里是单独调）
-python3 tools/build-learning-path.py       # /learning/ 赛道页（13 条当前 + 6 条历史 / 124 阶段）
+python3 tools/build-learning-path.py       # /learning/ 合集页（13 个当前 + 6 个历史 / 124 个系列）
 python3 tools/build-journey.py             # /journey/ 成长路线页（5 期主线 + 选修）
 python3 tools/build-journey.py --check     # 只检查：篇数自洽、站内链接无死链
 
@@ -251,7 +256,7 @@ pip install -r requirements/dev.txt        # pytest（跑测试用）
 | 工作流 | 干什么 | 触发 |
 | --- | --- | --- |
 | `hexo.yml` | 构建与部署：全链构建（`npm run sync` 的手工影子，步骤顺序被 `tests/test_ci_build_chain.py` 钉住——漏一步不报错，只静默缺一块数据）→ rsync 到自建服务器（时间戳 release 目录 + `--link-dest` 硬链接 + 原子切换 `current` symlink），并行出一份 GitHub Pages 构建 | push 到 master |
-| `site-guard.yml` | 根级站点契约测试：部署工作流的形状、文档死链与页内锚点、站点根路径前缀、**术语守卫**、知识元数据树、赛道页与成长路线页的契约 | push 或 PR |
+| `site-guard.yml` | 根级站点契约测试：部署工作流的形状、文档死链与页内锚点、站点根路径前缀、**术语守卫**、知识元数据树、合集页与成长路线页的契约 | push 或 PR |
 
 `site-guard.yml` 跑的是根级 `tests/`：这些测试以前只在本机跑，CI 里没有任何
 地方执行它们，于是「测试全绿」和「CI 绿」是两件事。它是独立工作流、
@@ -259,8 +264,8 @@ pip install -r requirements/dev.txt        # pytest（跑测试用）
 失败条目同时报成 `::error::` 注解——不登录也能从 API 看到是哪条挂了。
 
 根级 `tests/` 里除了站点的形状契约，还有两条**内容契约**：
-一是**术语守卫**（§2.4，退役词不许回流），二是**赛道页与成长路线页的契约**
-（§2.3，124 个阶段每个恰好归到一期、主线恰好 5 期、篇数自洽）。
+一是**术语守卫**（§2.4，退役词不许回流），二是**合集页与成长路线页的契约**
+（§2.3，124 个系列每个恰好归到一期、主线恰好 5 期、篇数自洽）。
 
 ---
 
@@ -269,8 +274,8 @@ pip install -r requirements/dev.txt        # pytest（跑测试用）
 | 模块 | 状态 |
 | --- | --- |
 | 站点构建 | 成熟，CI 全自动（2~3 分钟）；构建完 rsync 到自建服务器原子切换，GitHub Pages 并行出一份 |
-| 内容结构 | 两根轴都已上线：`/learning/` 13 条当前赛道 + 6 条历史（`/learning/history/`）、124 阶段，`/journey/` 5 期主线 + 选修；顺序从提交记录量出来，不是拍脑袋。第三级也已落地：系列独立页 + 文章页面包屑（知识元数据树 `data/knowledge/`）；postgresql 主线 25 章 |
-| 审校 | 机器信号 + 范围台账 + 逐篇记录已落地；**术语守卫**（§2.4）守住退役词不回流；**源码引用闸门**把内核线的 `file:line` 引用逐条核过（失效引用清零），体检模式可按赛道复检 |
+| 内容结构 | 两根轴都已上线：`/learning/` 13 个当前合集 + 6 个历史（`/learning/history/`）、124 个系列，`/journey/` 5 期主线 + 选修；顺序从提交记录量出来，不是拍脑袋。第三级也已落地：系列独立页 + 文章页面包屑（知识元数据树 `data/knowledge/`）；postgresql 主线 25 章 |
+| 审校 | 机器信号 + 范围台账 + 逐篇记录已落地；**术语守卫**（§2.4）守住退役词不回流；**源码引用闸门**把内核线的 `file:line` 引用逐条核过（失效引用清零），体检模式可按合集复检 |
 | 计数 | 站点 PV/UV 与文章阅读量走「不蒜子为主、Vercount 兜底」的浏览器端加载器；构建流水线不抓取或保存统计快照 |
 
 > 2026-12-12：仓库里的多平台分发线（公众号 / 头条号 / 视频号 / B 站 / 抖音）、
@@ -285,7 +290,7 @@ pip install -r requirements/dev.txt        # pytest（跑测试用）
 | --- | --- |
 | [`agent.md`](agent.md) | 给 AI 模型的操作契约 |
 | [`docs/source-tracks/blogging/L2-content/架构.md`](docs/source-tracks/blogging/L2-content/架构.md) | 站点构建链路的操作手册（改文章、改样式、CI 步骤） |
-| [`docs/source-tracks/platform-meta/L3-build-pipeline/content-wiring-manual.md`](docs/source-tracks/platform-meta/L3-build-pipeline/content-wiring-manual.md) | 加文章 / 加阶段 / 开赛道的接线手册：顺序、暗账与踩过的坑 |
+| [`docs/source-tracks/platform-meta/L3-build-pipeline/content-wiring-manual.md`](docs/source-tracks/platform-meta/L3-build-pipeline/content-wiring-manual.md) | 加文章 / 加系列 / 开合集的接线手册：顺序、暗账与踩过的坑 |
 | [`docs/source-tracks/platform-meta/L3-build-pipeline/docs-to-public-pipeline.md`](docs/source-tracks/platform-meta/L3-build-pipeline/docs-to-public-pipeline.md) | 从母稿到页面的工序：`npm run sync` 每步各干什么 |
 | [`docs/source-tracks/platform-meta/L3-build-pipeline/source-citation-gate.md`](docs/source-tracks/platform-meta/L3-build-pipeline/source-citation-gate.md) | 源码引用闸门：`file:line` 引用怎么被逐条核对 |
 | [`docs/source-tracks/platform-meta/L2-content-model/content-unit-and-contract.md`](docs/source-tracks/platform-meta/L2-content-model/content-unit-and-contract.md) | 内容单元与 front matter 字段表 |

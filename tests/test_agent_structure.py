@@ -8,7 +8,7 @@
 读者：README 讲「这个仓库是什么」，``agent.md`` 讲「怎么干活」。
 
 AI 读的是一份**会过期**的文档。人读到过期的地方会自己怀疑一下；AI 读到过期
-的地方会**照着做**——按一条已经不存在的命令跑，或者照着一个已经漂了的阶段
+的地方会**照着做**——按一条已经不存在的命令跑，或者照着一个已经漂了的系列
 数去接线。所以这份文档比别处更需要守卫。
 
 **这个守卫盯六块最容易掉队的地方**
@@ -20,7 +20,7 @@ AI 读的是一份**会过期**的文档。人读到过期的地方会自己怀�
    反过来，实现里没有的命令，文档里也不许出现。单向的检查只保证「该讲的讲了」，
    保证不了「没讲错」：多写一条 ``python3 tools/build-xxx.py``，AI 会照着报错，
    或者更糟——照着「猜一个差不多的命令」执行。
-4. **阶段数与赛道数**：结构变了，``agent.md`` 里写着的数要跟着改。
+4. **系列数与合集数**：结构变了，``agent.md`` 里写着的数要跟着改。
 5. **不许把生成物当事实**：``source/``、``public/`` 这些被 gitignore 的目录
    不能出现在 ``agent.md`` 的链接里——干净检出上它们不存在。
 6. **README 指向它**：接口得在入口处可达，否则没人会读到它。
@@ -40,7 +40,7 @@ gitignore、由 CI 现生成，在干净检出上不存在。这个文件只读 
 3. ``agent.md`` 说清了核心事实：唯一真相、两张规则表、术语守卫。
 4. ``agent.md`` 里提到的每个 ``python3 <路径>`` 脚本都真实存在；它承诺的
    npm 脚本也一个都不能少。
-5. ``agent.md`` 写着的赛道数与阶段数，与 ``data/learning-path.json`` 一致。
+5. ``agent.md`` 写着的合集数与系列数，与 ``data/learning-path.json`` 一致。
 6. ``agent.md`` 的链接不指向生成物目录。
 7. ``README.md`` 以链接的形式指向 ``agent.md``。
 """
@@ -65,7 +65,7 @@ RETIRED_TERM = "心智模型"
 #: ``agent.md`` 必须说清的核心事实。少一条，AI 就少一条判断依据。
 MUST_MENTION = (
     "docs/",                      # 唯一真相：内容母稿
-    "data/learning-path.json",    # 赛道规则表
+    "data/learning-path.json",    # 合集规则表
     "data/journey.json",          # 成长路线规则表
     "tests/test_terminology.py",  # 术语守卫
 )
@@ -141,7 +141,7 @@ def mentioned_scripts(text: str) -> set[str]:
 
 
 def navigation_counts() -> tuple[int, int, int]:
-    """规则表里的**当前赛道数、历史赛道数、阶段总数**。
+    """规则表里的**当前合集数、历史合集数、系列总数**。
 
     规则表 2026-12-03 起分两层：``tracks`` 是当前在更新的，
     ``history.tracks`` 是收进「历史学习路径」的那六条。
@@ -186,7 +186,7 @@ def test_mentioned_commands_are_extracted():
 
 
 def test_navigation_counts_are_recomputed():
-    """赛道数与阶段数是从规则表现算的，不是从文档里抄的。"""
+    """合集数与系列数是从规则表现算的，不是从文档里抄的。"""
     current, archived, stages = navigation_counts()
     assert current >= 1 and archived >= 1
     assert stages >= current + archived
@@ -240,25 +240,25 @@ def test_agent_md_covers_the_required_commands():
 
 
 def test_agent_md_counts_match_the_rules_table():
-    """结构变了，文档里写着的赛道数与阶段数要跟着改。
+    """结构变了，文档里写着的合集数与系列数要跟着改。
 
-    赛道分两层说：**多少条在持续更新**、**多少条是历史的**、一共多少阶段。
-    阶段数另有一处字面量钉在 ``tests/test_journey_path.py`` 里——
-    那里钉的是「规则表里现在有几个阶段」，这里钉的是「文档说的是不是
+    合集分两层说：**多少个在持续更新**、**多少个是历史的**、一共多少系列。
+    系列数另有一处字面量钉在 ``tests/test_journey_path.py`` 里——
+    那里钉的是「规则表里现在有几个系列」，这里钉的是「文档说的是不是
     规则表里的那个数」。
     """
     text = agent_text()
     current, archived, stages = navigation_counts()
-    stated_current = stated_count(text, r"(\d+) 条赛道在持续更新")
+    stated_current = stated_count(text, r"(\d+) 个合集在持续更新")
     assert stated_current == current, (
-        "agent.md 说 %d 条当前赛道，规则表里是 %d 条——结构变了文档跟着改"
+        "agent.md 说 %d 个当前合集，规则表里是 %d 个——结构变了文档跟着改"
         % (stated_current, current))
-    stated_archived = stated_count(text, r"(\d+) 条历史赛道")
+    stated_archived = stated_count(text, r"(\d+) 个历史合集")
     assert stated_archived == archived, (
-        "agent.md 说 %d 条历史赛道，规则表里是 %d 条" % (stated_archived, archived))
-    stated_stages = stated_count(text, r"合计 \d+ 条赛道 / (\d+) 个阶段")
+        "agent.md 说 %d 个历史合集，规则表里是 %d 个" % (stated_archived, archived))
+    stated_stages = stated_count(text, r"合计 \d+ 个合集 / (\d+) 个系列")
     assert stated_stages == stages, (
-        "agent.md 说 %d 个阶段，规则表里是 %d 个" % (stated_stages, stages))
+        "agent.md 说 %d 个系列，规则表里是 %d 个" % (stated_stages, stages))
 
 
 def test_agent_md_links_do_not_point_at_generated_dirs():

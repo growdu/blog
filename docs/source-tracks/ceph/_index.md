@@ -1,6 +1,6 @@
 ---
 title: "Ceph 源码"
-description: "Ceph 源码 赛道：5 个阶段，由浅入深。"
+description: "Ceph 源码 合集：5 个系列，由浅入深。"
 cascade:
   categories:
     - Ceph 源码
@@ -10,7 +10,7 @@ tags:
 
 # Ceph 源码
 
-Ceph 源码 赛道：4 个阶段，由浅入深。
+Ceph 源码 合集：5 个系列，由浅入深。
 
 Ceph 是分布式存储里少见的一个「全样本」：对象存储、块存储、文件存储三种形态跑在同一套
 RADOS 之上；无中心的元数据管理、一套 CRUSH 放置算法、一套自己实现的网络栈，全都摊在
@@ -50,7 +50,7 @@ RADOS 之上；无中心的元数据管理、一套 CRUSH 放置算法、一套�
 Ceph 每年发一个大版本，目录结构会动；引用具体文件时，请以你手上那棵树的
 `git describe` 为准。
 
-## 阶段
+## 系列
 
 - [起步与全景](./L1-getting-started/_index.md)
 - [架构与数据路径](./L2-architecture/_index.md)

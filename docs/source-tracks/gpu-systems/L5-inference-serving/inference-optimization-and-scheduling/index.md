@@ -6,9 +6,9 @@ description: "推理怎么省、怎么快：KV cache 的账、连续批处理与
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |
-| growdu | 初稿。这篇是「算力与系统」赛道 L5 阶段的起步文：先算清推理的显存账（权重 + KV cache + 激活），再讲 KV cache 的管理（PagedAttention、prefix caching）、批处理的三种形态（静态批、连续批处理、分块 prefill）、量化怎么选（AWQ/GPTQ/FP8 的口径），然后讲 Prefill/Decode 分离与投机解码，最后给指标口径（TTFT / TPOT / ITL / Goodput / 吞吐）与一句「先量哪三个数」的落地建议。框架能力口径取自 vLLM、SGLang、TensorRT-LLM、FlashAttention 官方文档；**本文没有实测吞吐**，数字是公式推导与官方口径，核对时间 2026-12-06。 | 2026-12-06 |
+| growdu | 初稿。这篇是「算力与系统」合集 L5 系列的起步文：先算清推理的显存账（权重 + KV cache + 激活），再讲 KV cache 的管理（PagedAttention、prefix caching）、批处理的三种形态（静态批、连续批处理、分块 prefill）、量化怎么选（AWQ/GPTQ/FP8 的口径），然后讲 Prefill/Decode 分离与投机解码，最后给指标口径（TTFT / TPOT / ITL / Goodput / 吞吐）与一句「先量哪三个数」的落地建议。框架能力口径取自 vLLM、SGLang、TensorRT-LLM、FlashAttention 官方文档；**本文没有实测吞吐**，数字是公式推导与官方口径，核对时间 2026-12-06。 | 2026-12-06 |
 
-> 本文是「算力与系统」赛道 L5 阶段的起步文。同阶段：
+> 本文是「算力与系统」合集 L5 系列的起步文。同系列：
 >
 > - 推理优化与调度 —— **本文**
 >

@@ -13,7 +13,7 @@ tags:
 权重怎么从磁盘进显存、量化的 scale 存在哪、attention 后端怎么按硬件挑、
 `csrc/` 里的 CUDA 算子怎么被 Python 调起来。
 
-这一阶段把**「一次 forward 到底执行了什么」**拆开：前半章讲加载 —— safetensors 怎么读、
+这一系列把**「一次 forward 到底执行了什么」**拆开：前半章讲加载 —— safetensors 怎么读、
 权重怎么按并行切、量化参数怎么跟着走；后半章讲执行 —— attention 后端的选择表在哪、
 自定义算子怎么注册、kernel 怎么拿到 KV cache 的 block 表。
 

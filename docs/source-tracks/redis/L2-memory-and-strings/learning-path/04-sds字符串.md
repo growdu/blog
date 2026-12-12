@@ -15,7 +15,7 @@ description: "Redis 为什么不用 char* 存字符串？本文拆开 sds 的五
 > 4. sds 占的内存会计进 `INFO memory` 的 `used_memory` 吗？
 >
 > **本文不讨论**：sds 之外的紧凑编码（listpack / quicklist / intset）与编码转换阈值——
-> 那是本赛道 L3 阶段第 06 篇的事；键空间怎么组织（kvstore / dict）是 L3 阶段第 05 篇；
+> 那是本合集 L3 系列第 06 篇的事；键空间怎么组织（kvstore / dict）是 L3 系列第 05 篇；
 > 分配器与内存记账本身是 L2 阶段第 03 篇《zmalloc：Redis 怎么记自己的内存》。
 > 本文只解决一件事：**Redis 为什么不直接用 `char*` 存字符串，以及 sds 怎么解决的。**
 >
@@ -622,7 +622,7 @@ struct redisObject {
 
 ## 4.9 接下来
 
-下一站是本赛道 L3 阶段第 05 篇《kvstore 与 dict：键空间怎么组织》。
+下一站是本合集 L3 系列第 05 篇《kvstore 与 dict：键空间怎么组织》。
 
 本文把「一个字符串值」拆到了字节级别，但还没回答「key 和 value 是怎么被组织起来放进哈希表的」。
 第 05 篇会接着往下走：`server.db[j].keys` 是一个 `kvstore`（`src/kvstore.c`），

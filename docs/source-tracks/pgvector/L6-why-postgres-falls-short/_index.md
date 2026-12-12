@@ -14,7 +14,7 @@ pgvector 出现之前，PostgreSQL 自己能做到哪一步：六种内置索引
 GiST 的 KNN 协议为什么必然是精确的、cube 的三道天花板，
 以及为什么 pgvector 必须自己写一个索引访问方法。
 
-L1 到 L5 讲的是**pgvector 做了什么**。这一阶段往回退一步，
+L1 到 L5 讲的是**pgvector 做了什么**。这一系列往回退一步，
 讲**在它之前，PostgreSQL 自己站在哪里**。
 
 两章，一章在 PostgreSQL 侧，一章在 pgvector 侧：
@@ -29,7 +29,7 @@ L1 到 L5 讲的是**pgvector 做了什么**。这一阶段往回退一步，
 - [PostgreSQL 的索引框架为什么接不住向量检索](./postgres-index-framework/index.md) —— 起步文
 - [pgvector 为什么必须自己写一个索引访问方法](./the-price-of-a-new-am/index.md) —— 进阶文
 
-## 这一阶段覆盖的源码
+## 这一系列覆盖的源码
 
 | 文件 | 讲什么 |
 | --- | --- |
@@ -67,7 +67,7 @@ pgvector 的全部工作量在这条缝里。
 
 ## 这条线的完整读法
 
-| 阶段 | 主题 |
+| 系列 | 主题 |
 | --- | --- |
 | L1 | 四种类型的内存布局与距离算子 |
 | L2 | 两张类型适配表与索引访问方法 |

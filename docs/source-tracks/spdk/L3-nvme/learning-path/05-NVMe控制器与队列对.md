@@ -8,7 +8,7 @@ description: "SPDK 27.01 的 NVMe 驱动怎么组织的：一个控制器、admi
 | --- | --- | --- |
 | growdu | 初稿：控制器对象与状态机、qpair 抽象（admin 与 IO 合并）、doorbell 地址怎么算、tracker 与 PRP/SGL 的关系、poll group 是什么、以及 27.01 里改名的那几个老 API。 | 2026-12-07 |
 
-> 这是「SPDK 源码内核」赛道 L3 阶段的起步文。
+> 这是「SPDK 源码内核」合集 L3 系列的起步文。
 >
 > 上一篇（[无锁底座](../../L2-runtime/learning-path/04-ring与mempool.md)）讲的是队列和内存从哪来。
 > 这一篇讲**协议栈这一层**：一个 NVMe 控制器在 SPDK 里长什么样，

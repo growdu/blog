@@ -2,8 +2,8 @@
   "id": "L1",
   "collection_id": "ceph",
   "title": "起步与全景",
-  "summary": "先知道 Ceph 是什么、代码怎么摆、这条路线该怎么走 —— 这一阶段不碰具体实现。",
-  "learning_goal": "先知道 Ceph 是什么、代码怎么摆、这条路线该怎么走 —— 这一阶段不碰具体实现。",
+  "summary": "先知道 Ceph 是什么、代码怎么摆、这条路线该怎么走 —— 这一系列不碰具体实现。",
+  "learning_goal": "先知道 Ceph 是什么、代码怎么摆、这条路线该怎么走 —— 这一系列不碰具体实现。",
   "order": 0,
   "status": "active"
 }

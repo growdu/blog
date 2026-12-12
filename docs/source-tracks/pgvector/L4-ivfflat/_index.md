@@ -14,7 +14,7 @@ pgvector 的 IVFFlat 怎么把向量分桶存起来：元页 / 列表页 / 条�
 k-means++ 初始化与 Elkan 三角不等式加速、k-means 与查询用的两个不同距离函数、
 probes 与迭代扫描、插入路径与 vacuum 回收。
 
-L3 讲完了 **HNSW 怎么把向量连成图**，这一阶段讲 **IVFFlat 怎么把向量分桶存起来**。
+L3 讲完了 **HNSW 怎么把向量连成图**，这一系列讲 **IVFFlat 怎么把向量分桶存起来**。
 两者是同一道问题的两种解法：HNSW 用图，IVFFlat 用倒排。
 
 ## 本系列文章
@@ -22,7 +22,7 @@ L3 讲完了 **HNSW 怎么把向量连成图**，这一阶段讲 **IVFFlat 怎�
 - [IVFFlat 的构建：采样、k-means 选质心与列表分配](./kmeans-and-list-layout/index.md) —— 起步文
 - [扫描、插入与 vacuum：这些列表怎么被读和写](./scan-and-maintenance/index.md) —— 进阶文
 
-## 这一阶段覆盖的源码
+## 这一系列覆盖的源码
 
 | 文件 | 行数 | 讲什么 |
 | --- | --- | --- |
@@ -61,7 +61,7 @@ IVFFlat 的 support function 分两套：
 L3 与 L4 是同一个问题的两条路。读完之后，「该用哪个」的判断依据在
 [PostgreSQL L8 的 pgvector 深度解析](../../postgresql/L17-extensions/pgvector-deep-dive/index.md) 里。
 
-## 下一阶段
+## 下一系列
 
 L5「SQL 表面与运维」：从 `sql/vector.sql` 看 pgvector 暴露了什么——
 四个距离算子、二十多个 operator class、四十几个升级脚本，

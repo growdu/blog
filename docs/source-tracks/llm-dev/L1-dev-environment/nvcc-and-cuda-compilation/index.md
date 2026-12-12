@@ -8,7 +8,7 @@ description: "nvcc 不是编译器，是编译器驱动。这篇把一条 .cu �
 | --- | --- | --- |
 | growdu | 深挖文。把「nvcc」这个 CUDA 编译器驱动拆开：官方对它的定义、它把一条 .cu 文件拆成哪几段、每段由哪个可执行文件干、虚拟架构（compute_XX）与真实架构（sm_XX）怎么配、PTX 与驱动 JIT 怎么实现向前兼容、分离编译为什么要多一次 nvlink，以及 `--resource-usage`、`--keep`、`cuobjdump` 这几个能直接拿来排错的手段。文中所有阶段名、选项名、版本口径与官方原文引述，取自 NVIDIA 官方文档（nvcc 用户指南、CUDA 13.0 发行说明、CUDA 安装指南），核对时间 2026-12-05。 | 2026-12-05 |
 
-> 本文是「大模型开发」赛道 L1 阶段的深挖文。同阶段：
+> 本文是「大模型开发」合集 L1 系列的深挖文。同系列：
 >
 > - [开发环境搭建：从零到跑通第一次模型调用](../local-dev-setup/index.md)
 > - [本地推理与自托管：选型、部署与硬件账](../local-inference-and-self-hosting/index.md)

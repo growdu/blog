@@ -1,4 +1,4 @@
-"""PostgreSQL 赛道的篇幅守卫：每篇至少 5000 字。
+"""PostgreSQL 合集的篇幅守卫：每篇至少 5000 字。
 
 **背景**
 ------
@@ -7,7 +7,7 @@
 
 2026-12-06 体检发现 190 篇文章里有 **45 篇不足 5000 字**，其中 17 篇
 只命中 0–1 个「技术深度五要素」（边界 / 机制 / 证据 / 取舍 / 校验）。
-最典型的两篇在 L01「进程启动与代码布局」阶段：
+最典型的两篇在 L01「进程启动与代码布局」系列：
 
 - ``L01-main/initdb.md`` —— 917 字，正文散文只有 32 字，整篇是一段
   gdb backtrace 加一句「可以看到，initdb最终会调用postgres来初始化数据库」；
@@ -49,12 +49,12 @@ DOCS = REPO_ROOT / "docs" / "source-tracks" / "postgresql"
 #: **字面量**：不从生产代码 import —— 生产常量一改，守卫跟着改，永远绿。
 MIN_CHARS_PER_ARTICLE = 5000
 
-#: 目录页（``_index.md``）是阶段导览，不是文章，不参与篇幅统计。
+#: 目录页（``_index.md``）是系列导览，不是文章，不参与篇幅统计。
 SKIP_NAMES = ("_index.md",)
 
 
 def _articles() -> list[Path]:
-    """赛道里的文章（不含阶段目录页）。"""
+    """合集里的文章（不含系列目录页）。"""
     return sorted(p for p in DOCS.rglob("*.md") if p.name not in SKIP_NAMES)
 
 
@@ -80,7 +80,7 @@ def test_every_article_has_enough_length():
                 path.relative_to(REPO_ROOT), n, MIN_CHARS_PER_ARTICLE))
 
     assert not offenders, (
-        "postgresql 赛道有 %d 篇文章篇幅不足（阈值 %d 字，去空白后计）：\n  %s"
+        "postgresql 合集有 %d 篇文章篇幅不足（阈值 %d 字，去空白后计）：\n  %s"
         % (len(offenders), MIN_CHARS_PER_ARTICLE, "\n  ".join(offenders))
     )
 
@@ -108,6 +108,6 @@ def test_the_measure_is_content_not_whitespace():
 
     # 口径真在用：拿一篇真文章试算，别让度量函数变成死代码。
     sample = _articles()
-    assert sample, "赛道里一篇文章都没有 —— 度量与守卫都不可信"
+    assert sample, "合集里一篇文章都没有 —— 度量与守卫都不可信"
     text = sample[0].read_text(encoding="utf-8")
     assert _chars(text) == len(re.sub(r"\s+", "", text))

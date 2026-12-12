@@ -7,7 +7,7 @@ description: "pgvector 的四种向量类型各自躺在什么字节上？本文
 | --- | --- | --- |
 | growdu | 深挖文。逐字节拆开 pgvector 四种向量类型的内存布局：varlena 头部的构成与 `offsetof` 的用法、`vector` 的 float4 定长数组、`halfvec` 的 16 位元素与三种编译期表示（`_Float16` / `uint16` / F16C 硬件转换）、`bit` 直接复用 PostgreSQL 原生 `VarBit`、`sparsevec` 的「索引段 + 值段」两段式与 `SPARSEVEC_VALUES` 指针算术；再讲四种类型各自的维度上限、类型修饰符（typmod）、输入输出与二进制编解码路径，以及稀疏向量「排序、去重、丢弃零值」三条入参不变量。所有行号锚定 pgvector `v0.8.7-147-g11d2b80`（commit `11d2b80`）。 | 2026-12-04 |
 
-> 本文是「pgvector 源码内核」赛道 L1 阶段的第一篇。同阶段下一篇：
+> 本文是「pgvector 源码内核」合集 L1 系列的第一篇。同系列下一篇：
 > [距离算子与 SIMD 分派：L2、内积、余弦与 L1 是怎么算出来的](./../distance-operators-and-simd/index.md)
 >
 > 本文所有行号基于 `/Users/growduduan/cwork/pgvector`，

@@ -1,14 +1,14 @@
 ---
-description: "往已有阶段加一篇、赛道里加一个阶段、开一条新赛道——各自要接哪几根线、按什么顺序、哪些坑踩过一次就够：一份照着走的接线手册。"
-tldr: "加文章七步、加阶段八处、开赛道再加四件；两条铁律：日期先提交再固化，台账永远整表重算。"
+description: "往已有系列加一篇、合集里加一个系列、开一条新合集——各自要接哪几根线、按什么顺序、哪些坑踩过一次就够：一份照着走的接线手册。"
+tldr: "加文章七步、加系列八处、开合集再加四件；两条铁律：日期先提交再固化，台账永远整表重算。"
 difficulty: 2
 ---
 
-# 加一篇文章、开一条赛道：接线手册
+# 加一篇文章、开一个合集：接线手册
 
 | 编写人 | 编写时间 | 适用版本 |
 | --- | --- | --- |
-| growdu | 2026-12-08（2026-12-12 多平台线与播客线下线后整册修订） | 13 条当前赛道 + 6 条历史 · 知识元数据树已上线 · agent.md §5 配方的展开 |
+| growdu | 2026-12-08（2026-12-12 多平台线与播客线下线后整册修订；同日术语定稿为「合集 / 系列 / 文章」） | 13 个当前合集 + 6 个历史 · 知识元数据树已上线 · agent.md §5 配方的展开 |
 
 想在站上多一篇文章，看起来是「写一个 md 文件」的事；
 实际要动的是正文之外的一串接线——日期要固化、台账要重算、
@@ -23,25 +23,29 @@ difficulty: 2
 
 ---
 
-## 一、先把词对齐：你说的「系列」，仓库里叫赛道
+## 一、先把词对齐：合集 → 系列 → 文章
 
-站上的内容结构有两层，日常说话和仓库术语不是同一套词：
+站上的内容结构是三级（2026-12-12 术语定稿；此前的文档里叫「赛道 / 阶段」，
+带日期的旧记录按当时事实保留旧词）：
 
 | 你的说法 | 仓库术语 | 住在哪 | 例子 |
 | --- | --- | --- | --- |
-| 系列 | 赛道（track） | `data/learning-path.json` 的 `tracks` | `linux-kernel`、`vllm` |
-| 系列里的分册 | 阶段（stage） | 同一份文件的 `stages` 数组 | `L10-memory-reclaim` |
-| 一篇文章 | 内容单元 | `docs/source-tracks/<赛道>/<阶段>/<文件>.md` | 这篇本身 |
+| 一门学科（比如 PostgreSQL） | 合集（collection） | `data/learning-path.json` 的 `tracks`；知识树 `content/collections/<id>.json` | `linux-kernel`、`vllm` |
+| 学科里的一个子模块 | 系列（series） | 同一份文件的 `stages` 数组；知识树 `content/series/<合集>-<系列>.json` | `L10-memory-reclaim` |
+| 一篇文章 | 文章（知识树里叫文档） | `docs/source-tracks/<合集>/<系列>/<文件>.md`；登记在 `content/documents/<合集>-<系列>.json` | 这篇本身 |
+
+系列页里还可以再分**子阶段**（`L10.1` 这类，住在系列文件自己的 `stages`
+数组里）——那是系列内部的分组，不算一级。
 
 所以「新加一个系列」在仓库里是两个不同的问题，先想清楚要哪个：
 
-- 只是想让**现有赛道**多放一批同主题的文章 → 在赛道里**新增一个阶段**（场景二）；
-- 想开一条**全新的学科线**，现有赛道没有它的位置 → **新增一条赛道**（场景三）；
-- 赛道和阶段都够用，只是**多写一篇** → 场景一，也是最常见的。
+- 只是想让**现有合集**多放一批同主题的文章 → 在合集里**新增一个系列**（场景二）；
+- 想开一条**全新的学科线**，现有合集没有它的位置 → **新增一个合集**（场景三）；
+- 合集和系列都够用，只是**多写一篇** → 场景一，也是最常见的。
 
-判断不了的时候有个笨办法：翻 `data/learning-path.json` 里赛道列表，
-看有没有哪条的 `title` 跟你想写的东西是一个学科。有，就往里加；
-没有，才值得开新赛道。
+判断不了的时候有个笨办法：翻 `data/learning-path.json` 里合集列表，
+看有没有哪个 `title` 跟你想写的东西是一个学科。有，就往里加；
+没有，才值得开新合集。
 
 ---
 
@@ -51,44 +55,44 @@ difficulty: 2
 
 | 文件 | 角色 | 场景一 | 场景二 | 场景三 |
 | --- | --- | --- | --- | --- |
-| `docs/source-tracks/<赛道>/<阶段>/<文件>.md` | 正文（唯一要「写」的东西） | ✍️ 写 | ✍️ 写（起步文） | ✍️ 写（起步文） |
-| 同目录的 `_index.md` | 阶段目录页，登记文章 | ✍️ 加一行 | ✍️ 新建 | ✍️ 新建 |
-| `data/learning-path.json` | 赛道与阶段的规则表 | 不动 | ✍️ 加阶段 | ✍️ 加赛道 + 阶段 |
+| `docs/source-tracks/<合集>/<系列>/<文件>.md` | 正文（唯一要「写」的东西） | ✍️ 写 | ✍️ 写（起步文） | ✍️ 写（起步文） |
+| 同目录的 `_index.md` | 系列目录页，登记文章 | ✍️ 加一行 | ✍️ 新建 | ✍️ 新建 |
+| `data/learning-path.json` | 合集与系列的规则表 | 不动 | ✍️ 加系列 | ✍️ 加合集 + 系列 |
 | `data/journey.json` | 成长路线分期 | 不动 | ✍️ 归期 | ✍️ 归期 |
 | `data/date-overrides.json` | 首次提交日期固化 | ✍️ 重算 | ✍️ 重算 | ✍️ 重算 |
-| `data/knowledge/content/documents/<合集>.json` | 知识元数据登记（系列页与面包屑的数据源） | ✍️ 登记 | ✍️ 登记 | ✍️ 登记 |
+| `data/knowledge/content/documents/<合集>-<系列>.json` | 知识元数据登记（系列页与面包屑的数据源） | ✍️ 登记 | ✍️ 登记 | ✍️ 登记 |
 | `review/scope/` 台账 + `review/INDEX.md` | 审校范围与篇数 | ✍️ 重算 | ✍️ 重算 | ✍️ 重算 |
-| `themes/matery/source/css/tech.css` | 赛道配色 | 不动 | 不动 | ✍️ 加两条 |
-| `agent.md`、`README.md`、`tests/test_journey_path.py` | 阶段数字面量 | 不动 | ✍️ 三处一起改 | ✍️ 三处一起改 |
+| `themes/matery/source/css/tech.css` | 合集配色 | 不动 | 不动 | ✍️ 加两条 |
+| `agent.md`、`README.md`、`tests/test_journey_path.py` | 系列数字面量 | 不动 | ✍️ 三处一起改 | ✍️ 三处一起改 |
 
 两条口径先钉住，后面每一步都建立在它们上面：
 
 - **改的永远是入库的事实**：`docs/`、`data/`、`review/`、主题源码。
   `source/`、`public/` 是构建产物，别碰、别提交、别拿它们当依据。
-- **规则表的地址就是目录**：阶段的 `match` 用 `path_prefix` 指向
-  `docs/source-tracks/<赛道>/<阶段目录>/`。文件落进这个目录，归属自动对上
+- **规则表的地址就是目录**：系列的 `match` 用 `path_prefix` 指向
+  `docs/source-tracks/<合集>/<系列目录>/`。文件落进这个目录，归属自动对上
   ——这就是场景一「一行规则都不用改」的原因，也是落位不能随意的理由。
 
 ---
 
-## 三、场景一：往已有阶段加一篇文章（七步）
+## 三、场景一：往已有系列加一篇文章（七步）
 
 按顺序走。第 5 步之前都可以随便重来，第 6 步开始有顺序约束。
 
 ### 第 1 步：落位
 
-`docs/source-tracks/<赛道>/<阶段目录>/<文件名>.md`。
-阶段目录名照抄规则表里该阶段的 `dir`——目录就是地址。
+`docs/source-tracks/<合集>/<系列目录>/<文件名>.md`。
+系列目录名照抄规则表里该系列的 `dir`——目录就是地址。
 文件形态照邻居：无图的文章用单个 `<slug>.md`；
 带图的文章用 `<slug>/index.md`（page bundle），图放同目录。
-别用 `_index.md`——那是阶段目录页，不是文章。
+别用 `_index.md`——那是系列目录页，不是文章。
 
 ### 第 2 步：front matter 和正文骨架
 
 front matter 只有一个必写字段：`description`（≤ 150 字）。
 `tldr`（≤ 120）、`difficulty` 可选。
 
-正文形状照同赛道邻居：H1 标题 → 编写人表 → 正文。
+正文形状照同合集邻居：H1 标题 → 编写人表 → 正文。
 正文按六段骨架写，审校时「主旨明确」「引出下一篇」两条就不用返工：
 
 | 段 | 写什么 |
@@ -100,22 +104,23 @@ front matter 只有一个必写字段：`description`（≤ 150 字）。
 | 取舍 | 为什么这么做、别的方案为什么没选 |
 | 结尾 | 可带走的产物 + 把读者送到下一篇 |
 
-「送到下一篇」照**同一阶段目录页的「本系列文章」清单**：
+「送到下一篇」照**同一系列目录页的「本系列文章」清单**：
 清单里链接出现的先后就是读者该读的先后，结尾给链接或给一句
 「理解了这条链，下一篇看 X 就顺下来了」。两样都没有，读者读完就走了。
 
-### 第 3 步：登记两处——阶段目录页 + 知识元数据树
+### 第 3 步：登记两处——系列目录页 + 知识元数据树
 
 打开同目录的 `_index.md`，在「本系列文章」清单里加一条
 （标题链接 + 一句它讲什么）。这不是可选项——
 上一节的「送到下一篇」和读者按目录页找文章，靠的都是这张清单。
 
-再到 `data/knowledge/content/documents/<合集>.json` 登记一条：
+再到 `data/knowledge/content/documents/<合集>-<系列>.json` 登记一条：
 `source` 指到正文文件，`permalink` 与站上一致，`summary` 是读者在
-系列页看到的摘要，`stage_id` 指回所属系列（合集=赛道、系列=阶段、
-文档=文章，2026-12-11 起的第三级导航——系列独立页与文章页面包屑——
-数据源就是这棵树）。新增阶段/子阶段还要动 `content/series/<合集>.json`
-的 `stages`。登记完跑：
+系列页看到的摘要，`stage_id` 指回所属系列（这棵三级树是第三级导航——
+系列独立页与文章页面包屑——的数据源）。新开一个系列要建
+`content/series/<合集>-<新系列>.json`，并把系列 id 登进
+`content/collections/<合集>.json` 的 `series_order`；系列内加**子阶段**
+才动该系列文件自己的 `stages` 数组。登记完跑：
 
 ```bash
 python3 tools/build-knowledge.py validate
@@ -133,7 +138,7 @@ python3 tools/build-knowledge.py validate          # 知识元数据：语料全
 python3 tools/check-internal-links.py --docs-only  # 母稿侧站内断链
 python3 tools/build-journey.py --check             # 篇数自洽、站内链接
 python3 -m pytest tests/ -q                         # 根级站点契约测试
-python3 tools/review-check.py docs/source-tracks/<赛道>/<阶段>/<你的文章>.md
+python3 tools/review-check.py docs/source-tracks/<合集>/<系列>/<你的文章>.md
 ```
 
 最后那条是**审校信号**不是闸门：给改稿排优先级用，
@@ -147,7 +152,7 @@ python3 tools/review-check.py docs/source-tracks/<赛道>/<阶段>/<你的文章
 **先 `git add` 具体路径**（正文、目录页），然后跑两个重算脚本：
 
 ```bash
-git add docs/source-tracks/<赛道>/<阶段>/xxx.md docs/source-tracks/<赛道>/<阶段>/_index.md
+git add docs/source-tracks/<合集>/<系列>/xxx.md docs/source-tracks/<合集>/<系列>/_index.md
 python3 tools/sync-review-scope.py     # 审校台账 + review/INDEX.md 的篇数
 ```
 
@@ -164,7 +169,7 @@ python3 tools/sync-review-scope.py     # 审校台账 + review/INDEX.md 的篇�
 ### 第 6 步：提交
 
 ```bash
-git commit -m "docs(<赛道>): <一句话说明>"
+git commit -m "docs(<合集>): <一句话说明>"
 ```
 
 带上第 5 步产出的台账、常量刷新。一个 commit 必须在只有它自己的
@@ -191,41 +196,41 @@ git add data/date-overrides.json && git commit -m "chore(dates): 固化 <文章>
 
 ---
 
-## 四、场景二：赛道里新增一个阶段（九处接线）
+## 四、场景二：合集里新增一个系列（九处接线）
 
 「少改一处就会漂移」指的就是这九处，一起改：
 
 | # | 接线 | 要点 |
 | --- | --- | --- |
-| 1 | `data/learning-path.json` 加阶段 | `stages` 数组加 `{id, dir, title, goal, match}`。先想清楚在哪层：当前赛道放 `tracks`，历史赛道放 `history.tracks`（不出首页，但文章照样归类、页面照旧） |
-| 2 | `docs/source-tracks/<赛道>/<新阶段>/_index.md` | 新建目录页：`title` / `description` / `cascade.categories` / `tags` |
-| 3 | `data/knowledge/content/series/<赛道>.json` 加系列 | 新阶段进 `stages` 数组（`id` / `order` / `title` / `goal`）——文档登记的 `stage_id` 引用它，漏了这条系列页与面包屑就断了引用 |
-| 4 | `data/journey.json` 归期 | 新阶段**恰好**归到一期；漏了它就从成长路线消失，守卫按「没归到任何一期」报 |
+| 1 | `data/learning-path.json` 加系列 | `stages` 数组加 `{id, dir, title, goal, match}`。先想清楚在哪层：当前合集放 `tracks`，历史合集放 `history.tracks`（不出首页，但文章照样归类、页面照旧） |
+| 2 | `docs/source-tracks/<合集>/<新系列>/_index.md` | 新建目录页：`title` / `description` / `cascade.categories` / `tags` |
+| 3 | `data/knowledge/content/` 知识树登记系列 | 建系列文件 `content/series/<合集>-<新系列>.json`（`id` / `order` / `title` / `goal`），并把系列 id 登进 `content/collections/<合集>.json` 的 `series_order`；拿不准就跑一遍 `bootstrap` 派生（策展字段保留）——文档登记的 `stage_id` 引用它，漏了系列页与面包屑就断了引用 |
+| 4 | `data/journey.json` 归期 | 新系列**恰好**归到一期；漏了它就从成长路线消失，守卫按「没归到任何一期」报 |
 | 5 | `data/date-overrides.json` | 起步文章的日期，同场景一第 7 步（同样先提交） |
-| 6 | 阶段数字面量三处 | `agent.md` §3.3、`README.md`、`tests/test_journey_path.py` 的阶段总数断言——一起改 |
-| 7 | `review/scope/` 台账 | 新阶段目录页进桶 1；整表重算（场景一第 5 步） |
-| 8 | 主题配色 | **只有新增赛道才要**（场景三）；阶段复用赛道配色，不用动 |
+| 6 | 系列数字面量三处 | `agent.md` §3.3、`README.md`、`tests/test_journey_path.py` 的系列总数断言——一起改 |
+| 7 | `review/scope/` 台账 | 新系列目录页进桶 1；整表重算（场景一第 5 步） |
+| 8 | 主题配色 | **只有新增合集才要**（场景三）；系列复用合集配色，不用动 |
 | 9 | 跑测试 | `python3 tools/build-journey.py --check` + `python3 tools/build-knowledge.py validate` + `python3 -m pytest tests/ -q` |
 
-阶段编号三条规矩，都是为了让「已发布文章的 permalink 一个不变」：
+系列编号三条规矩，都是为了让「已发布文章的 permalink 一个不变」：
 
-- **末尾追加，不重编号**：往中间插编号会把后面所有阶段的路径全改掉；
-- **要插在最前面，用 `L0`**：`llm-dev` 加「岗位地图」阶段就是这么干的，
+- **末尾追加，不重编号**：往中间插编号会把后面所有系列的路径全改掉；
+- **要插在最前面，用 `L0`**：`llm-dev` 加「岗位地图」系列就是这么干的，
   `L1–L8` 一动不动；
-- **`L10` 起必须两位**（`L10`、`L11`……）：守卫按字典序验「阶段 id 递增」，
+- **`L10` 起必须两位**（`L10`、`L11`……）：守卫按字典序验「系列 id 递增」，
   `L9` 后面接 `L10` 一位写法会当场红。
 
 起步文章本身照场景一全流程走一遍（落位、目录页、日期、台账）。
 另外规则表顶部的 `note` 字段是按日期追加的结构变更记录，
-动结构时补一笔「什么时候、什么阶段、几篇」。
+动结构时补一笔「什么时候、什么系列、几篇」。
 
 ---
 
-## 五、场景三：开一条新赛道（九处之上再加四件）
+## 五、场景三：开一条新合集（九处之上再加四件）
 
 在场景二的九处之上，多四件：
 
-**1. 落位次序。** `tracks` 数组的次序就是首页赛道卡片与 `/learning/`
+**1. 落位次序。** `tracks` 数组的次序就是首页合集卡片与 `/learning/`
 总览页的渲染次序，插在哪就是动页面。默认插在 `nginx` 之后、
 `ai-tools` 之前。排序有四条规矩：
 
@@ -238,22 +243,22 @@ git add data/date-overrides.json && git commit -m "chore(dates): 固化 <文章>
 **例外要写清理由**——
 `spdk` 排在 `dpdk` 之后那次是第一条例外，理由写进了规则表的 note。
 
-**2. `track_match` 与各阶段规则。** 赛道要写自己的 `track_match`（通常
-`path_prefix` 指向 `source-tracks/<新赛道>/`），各阶段的 `match` 同场景二。
-**`fallback_stage` 必须保持空**——守卫钉着「没有任何文章落在兜底阶段」，
+**2. `track_match` 与各系列规则。** 合集要写自己的 `track_match`（通常
+`path_prefix` 指向 `source-tracks/<新合集>/`），各系列的 `match` 同场景二。
+**`fallback_stage` 必须保持空**——守卫钉着「没有任何文章落在兜底系列」，
 有文章落进去说明它没有自己的规则，这就是接错了。
 
 **3. 配色。** `themes/matery/source/css/tech.css` 加两条：
-`.lane-card--<赛道 id>` 与 `.archive-card--<赛道 id>`。
+`.lane-card--<合集 id>` 与 `.archive-card--<合集 id>`。
 注意改的是**主题源**那份，不是 `public/` 里的拷贝——拷贝下次构建就被冲掉。
 
 **4. 列数不用管。** 首页卡片网格的列数是 `tools/build-learning-path.py`
-的 `_column_count` 按卡片数现算的，加赛道它自己调，不出现
+的 `_column_count` 按卡片数现算的，加合集它自己调，不出现
 「最后一行只剩一张卡」的排法。
 
-新赛道的阶段数、文章数进 `agent.md` / `README.md` 的字面量（场景二第 5 步），
-台账同样整表重算。**赛道主题想清楚再开**：新赛道意味着首页一张新卡片、
-一条新配色、一串阶段与起步文——半途而废的赛道比不开更难看。
+新合集的系列数、文章数进 `agent.md` / `README.md` 的字面量（场景二第 5 步），
+台账同样整表重算。**合集主题想清楚再开**：新合集意味着首页一张新卡片、
+一条新配色、一串系列与起步文——半途而废的合集比不开更难看。
 
 ---
 
@@ -266,9 +271,9 @@ git add data/date-overrides.json && git commit -m "chore(dates): 固化 <文章>
 | 加了文章不登记知识元数据 | 「文件放对目录就行」 | 语料全覆盖是 `build-knowledge.py validate` 的硬性错误；系列页与面包屑的数据源就是它 |
 | `git add -A` | 图省事 | 多会话共用工作区，把别的会话写一半的东西一起提交；永远列具体路径 |
 | 在 `docs/` 下建 `tests/`、`plans/`、`build/`、`frames/` 目录 | 放辅助文档 | 整棵目录被编译层**按目录名**静默排除，文章不会出现在站上 |
-| 拿 `_index.md` 当文章写 | 文件也是 md | 它是阶段目录页，不是文章 |
+| 拿 `_index.md` 当文章写 | 文件也是 md | 它是系列目录页，不是文章 |
 | 改了 `docs/` 不跑 `npm run sync` | 「等等再跑」 | 页面停留在上一版，链接指向不存在的文章 |
-| 改 `public/css/my.css`、`themes/matery/_config.yml` | 「改样式」 | 下次构建被冲掉；改 `themes/matery/source/css/`、`_config.matery.yml`；赛道配色在 `tech.css` |
+| 改 `public/css/my.css`、`themes/matery/_config.yml` | 「改样式」 | 下次构建被冲掉；改 `themes/matery/source/css/`、`_config.matery.yml`；合集配色在 `tech.css` |
 | 退役词顺手写回来 | 「就一个词」 | 术语守卫整树扫，红了才知道；替代词与豁免规则见守卫那篇 |
 | 把产物提交上去 | `source/`、`public/` 都在眼前 | gitignore 拦着 |
 | commit 里引用了后续 commit 才有的文件 | 单看没事 | 干净检出上测试红；`git worktree add` 验「只含它自己」的检出 |
@@ -285,7 +290,7 @@ git add data/date-overrides.json && git commit -m "chore(dates): 固化 <文章>
   front matter 字段由谁说了算、哪些字段会被机器覆盖
 - [成长路线：顺序怎么来的](../L4-info-architecture/journey-path-growth-order.md) —
   场景二第 3 步归的那张分期表，为什么顺序是从提交记录量出来的
-- [历史赛道与收起来的阶段](../L4-info-architecture/history-tracks-and-display-stages.md) —
+- [历史合集与收起来的系列](../L4-info-architecture/history-tracks-and-display-stages.md) —
   `tracks` 与 `history.tracks` 两层的分工：搬进历史不等于删
 
 读懂了这篇，往站上加内容就是照单子走的事；

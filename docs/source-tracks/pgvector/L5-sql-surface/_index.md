@@ -15,14 +15,14 @@ pgvector 在 SQL 层暴露了什么，以及扩展怎么升级：三个新类型
 开发期版本号与内容错位的陷阱、跨版本升级为什么不需要 `REINDEX`。
 
 L1 到 L4 讲的都是**里面**——类型怎么存、距离怎么算、索引怎么建、怎么扫。
-这一阶段站在**外面**，看 pgvector 作为一个 PostgreSQL 扩展的公开表面。
+这一系列站在**外面**，看 pgvector 作为一个 PostgreSQL 扩展的公开表面。
 
 ## 本系列文章
 
 - [SQL 表面：pgvector 往数据库里注册了什么](./sql-registration/index.md) —— 起步文
 - [升级与运维：43 个脚本、版本号陷阱与重建索引](./upgrade-and-operations/index.md) —— 进阶文
 
-## 这一阶段覆盖的源码
+## 这一系列覆盖的源码
 
 | 文件 | 行数 | 讲什么 |
 | --- | --- | --- |
@@ -58,7 +58,7 @@ L1 到 L4 讲的都是**里面**——类型怎么存、距离怎么算、索引
 
 ## 这条线的完整读法
 
-| 阶段 | 主题 |
+| 系列 | 主题 |
 | --- | --- |
 | L1 | 四种类型的内存布局与距离算子 |
 | L2 | 两张类型适配表与索引访问方法 |
@@ -71,14 +71,14 @@ L1 到 L4 讲的都是**里面**——类型怎么存、距离怎么算、索引
 它是一个往 PostgreSQL 里注册了 3 个类型、2 种索引访问方法、
 24 个 operator class 的扩展。
 
-## 下一阶段之后
+## 下一系列之后
 
-往后还有两个阶段：
+往后还有两个系列：
 
 - [L6 为什么 PostgreSQL 不够](../L6-why-postgres-falls-short/_index.md) ——
   退回去讲「在 pgvector 之前，PostgreSQL 自己站在哪里」；
 - [L7 落地与调优](../L7-deployment-and-tuning/_index.md) ——
   站到外面，看一条真实的链路怎么搭起来、怎么调好。
 
-再往后是 [PostgreSQL 源码内核](../../postgresql/_index.md) 赛道——
+再往后是 [PostgreSQL 源码内核](../../postgresql/_index.md) 合集——
 那里讲的是 pgvector 挂靠的那个索引框架本身。

@@ -26,9 +26,9 @@
    底下跟导航栏里的定位句撞在一起；
    空间真的不够时滚的是学习路径面板自己，不是整页；
 3. 学习路径的卡片按视口高度换排版：视口 900px 以上，卡片里竖着列出
-   **全部阶段**（卡片被拉高到 280px，只放一个角标的话中间空一大块，看着
+   **全部系列**（卡片被拉高到 280px，只放一个角标的话中间空一大块，看着
    像漏了内容）；视口不够高就把 4 列换成 2 列 × 4 行，卡片变宽变矮，
-   这时只列**第一个阶段**，后面折成「+N 个阶段」；
+   这时只列**第一个系列**，后面折成「+N 个系列」；
 4. 统计条和学习路径都还在首页上（这是用户点名要留的两块）；
 5. 首屏那块「从这里开始」已经退休 —— 它指的是 ``/learning/``，
    而首页下方就是学习路径面板本身，同一个去处摆两遍没有意义；
@@ -223,7 +223,7 @@ def test_the_layout_adapts_to_short_and_tall_screens():
     """屏幕高矮不一样，首页得给两种不一样的排版。
 
     矮屏（老笔记本、开着开发者工具的浏览器）：把卡片里那行简介收起来
-    （整句在赛道页上有）。
+    （整句在合集页上有）。
     统计条和学习路径本身不动，那是首页要看的东西。
 
     高屏（1920×1080 这类）：卡片被拉高，简介那行放开成两行——地方多，
@@ -240,37 +240,37 @@ def test_the_layout_adapts_to_short_and_tall_screens():
     )
 
 
-# --- 3. 首页精选卡：阶段牌可点直达 + 更多展开（2026-12-10 三级导航） -------
+# --- 3. 首页精选卡：系列牌可点直达 + 更多展开（2026-12-10 三级导航） -------
 
 
 def test_the_track_cards_show_clickable_stages_and_a_series_link():
-    """首页精选卡 = 三级导航的首页级：整卡进系列页，阶段牌直达系列页。
+    """首页精选卡 = 三级导航的首页级：整卡进系列页，系列牌直达系列页。
 
     2026-12-10 第三次迭代：卡从 ``<a>`` 换成 ``<div>`` + **拉伸链接**
-    （``lane-card__link`` 铺满整卡）—— 阶段牌是真链接（``<a>`` 套
+    （``lane-card__link`` 铺满整卡）—— 系列牌是真链接（``<a>`` 套
     ``<a>`` 浏览器不认，拉伸链接就是为了让牌能嵌进来）。守卫盯四件事：
 
     1. 拉伸链接存在且指向系列页 —— 整卡可点这个动作没丢；
-    2. 阶段牌是**真链接**，目标是系列独立页（``/learning/<id>/<stage>/``）——
+    2. 系列牌是**真链接**，目标是系列独立页（``/learning/<id>/<stage>/``）——
        「点某个 L1 跳到那个系列」靠它；
-    3. 「更多 N 个阶段」开关存在 —— 超出上限的阶段在卡内展开；
-    4. 数据源是 ``tracks``（全部当前赛道）—— 不精选，13 条照旧展示。
+    3. 「更多 N 个系列」开关存在 —— 超出上限的系列在卡内展开；
+    4. 数据源是 ``tracks``（全部当前合集）—— 不精选，13 条照旧展示。
     """
     template = _read(LEARNING_PATH)
 
     assert 'class="lane-card__link"' in template, (
-        "卡上没有拉伸链接 —— 整卡「进入系列」会失效")
+        "卡上没有拉伸链接 —— 整卡「进入合集」会失效")
     assert "url_for('/learning/' + track.id + '/' + stage.id + '/')" in template, (
-        "阶段牌没有链到系列独立页 —— 「点某个 L1 跳到那个系列」不成立")
+        "系列牌没有链到系列独立页 —— 「点某个 L1 跳到那个系列」不成立")
     assert "lane-card__stage--more" in template, (
-        "卡上没有「更多 N 个阶段」开关 —— 超出上限的阶段看不到")
+        "卡上没有「更多 N 个系列」开关 —— 超出上限的系列看不到")
     assert "_lpData.tracks" in template, (
-        "首页面板没有读 tracks —— 全部当前赛道都要展示")
-    assert "进入系列" in template, "卡上没有「进入系列」提示 —— 去向不明"
+        "首页面板没有读 tracks —— 全部当前合集都要展示")
+    assert "进入合集" in template, "卡上没有「进入合集」提示 —— 去向不明"
 
 
 def test_the_stage_chips_have_their_layering_and_expand_state():
-    """层级与展开态：拉伸链接在 z1、阶段牌/开关在 z2；extras 默认藏、
+    """层级与展开态：拉伸链接在 z1、系列牌/开关在 z2；extras 默认藏、
     展开态放出来；开关的箭头随展开翻转。"""
     css = _strip_css_comments(_read(TECH_CSS))
 
@@ -281,15 +281,15 @@ def test_the_stage_chips_have_their_layering_and_expand_state():
 
     stages = _rule(css, ".lane-card__stages")
     assert re.search(r"z-index:\s*2", stages), (
-        "阶段牌列表没有压过拉伸链接（z-index 2）—— 点击会被整卡链接抢走")
+        "系列牌列表没有压过拉伸链接（z-index 2）—— 点击会被整卡链接抢走")
 
     assert re.search(
         r"\.lane-card__stage--extra\s*\{[^}]*display:\s*none", css), (
-        "折叠的阶段牌默认没藏 —— 上限限制形同虚设")
+        "折叠的系列牌默认没藏 —— 上限限制形同虚设")
     assert re.search(
         r"\.lane-card--expanded\s+\.lane-card__stage--extra\s*\{[^}]*"
         r"display:\s*inline-flex", css, re.S), (
-        "展开态没有把折叠的阶段牌放出来 —— 「更多」点了没反应")
+        "展开态没有把折叠的系列牌放出来 —— 「更多」点了没反应")
     assert re.search(
         r"\.lane-card--expanded\s+\.lane-card__stage--more i\s*\{[^}]*rotate", css, re.S), (
         "展开后开关箭头没翻转 —— 开合状态看不出区别")
@@ -298,8 +298,8 @@ def test_the_stage_chips_have_their_layering_and_expand_state():
 def test_tall_screens_give_the_cards_a_shorter_desc_budget():
     """高屏（视口 900px 以上）：卡片被拉高，简介放开成两行。
 
-    2026-12-10 改版后卡上没有阶段清单了，卡片内容就是标题、简介和
-    「进入系列」—— 高屏上把简介放开成两行（≥993×800 那一档已经是 2 行，
+    2026-12-10 改版后卡上没有系列清单了，卡片内容就是标题、简介和
+    「进入合集」—— 高屏上把简介放开成两行（≥993×800 那一档已经是 2 行，
     这里确认它没有被更高一档收回去），让被拉高的卡片不至于中间空一块。
     """
     css = _strip_css_comments(_read(TECH_CSS))
@@ -506,8 +506,8 @@ def test_the_homepage_type_is_big_enough_to_read():
     """卡片和统计条上的字不能是小字。
 
     用户原话：「中间的内容太小了」，后来又追了一句「学习路径的文字可以再
-    大一些」。首页的卡片标题 18px、简介 15px、「进入系列」13px（2026-12-10
-    起替代退役的阶段角标 13.5px 档），统计数字 22px，段落标题 24px。
+    大一些」。首页的卡片标题 18px、简介 15px、「进入合集」13px（2026-12-10
+    起替代退役的系列角标 13.5px 档），统计数字 22px，段落标题 24px。
 
     这里守的是**下限**：再往小压，首页就回到「看不清」的状态了。
     """

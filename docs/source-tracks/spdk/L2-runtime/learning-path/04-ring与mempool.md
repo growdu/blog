@@ -55,11 +55,11 @@ struct spdk_ring;
 **底下换成 DPDK EAL 之后，上层的接口一行没改。**
 ring 和 mempool 只是这个换法的又两个例子。
 
-> **所以 DPDK 赛道和 SPDK 赛道在这里是连着的**：
+> **所以 DPDK 合集和 SPDK 合集在这里是连着的**：
 > SPDK 的 ring 就是 DPDK 的 ring，
 > SPDK 的 mempool 就是 DPDK 的 mempool。
 > 想知道 ring 的头尾指针怎么推进、内存序怎么用，
-> 去 [DPDK 赛道](../../../dpdk/L2-runtime/learning-path/04-mempool与无锁队列.md) 那一篇。
+> 去 [DPDK 合集](../../../dpdk/L2-runtime/learning-path/04-mempool与无锁队列.md) 那一篇。
 
 ## 4.2 ring：三种模式，三组 flag
 

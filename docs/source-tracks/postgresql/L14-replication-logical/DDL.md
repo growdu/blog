@@ -494,7 +494,7 @@ DROP SCHEMA app CASCADE;
  1. https://cloud.tencent.com/developer/article/2339378
  2. https://developer.aliyun.com/article/533987
 
-延伸阅读（本仓库同赛道）：
+延伸阅读（本仓库同合集）：
 
 - [ddl同步架构](ddl同步架构.md)
 - [pg15逻辑复制支持DDL](pg15逻辑复制支持DDL.md)

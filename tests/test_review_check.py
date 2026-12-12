@@ -784,10 +784,10 @@ def test_aif_06_ignores_bold_inside_code_blocks(tmp_path):
 
 
 def make_stage(tmp_path: Path, articles: dict, index_body: str | None):
-    """搭一棵临时的赛道树，返回 (docs_root, 文章路径字典)。
+    """搭一棵临时的合集树，返回 (docs_root, 文章路径字典)。
 
-    ``articles`` 是 {文件名: 正文}；``index_body`` 是阶段目录页的正文
-    （``None`` 表示这个阶段没有目录页）。
+    ``articles`` 是 {文件名: 正文}；``index_body`` 是系列目录页的正文
+    （``None`` 表示这个系列没有目录页）。
     """
     module = load_tool()
     docs = tmp_path / "docs"
@@ -816,7 +816,7 @@ def test_seq_01_flags_a_guide_without_a_link(tmp_path):
     module, docs, paths = make_stage(
         tmp_path,
         {"01-a.md": body, "02-b.md": "# 第二篇\n\n正文。\n"},
-        "# 阶段\n\n- [第一篇](./01-a.md)\n- [第二篇](./02-b.md)\n")
+        "# 系列\n\n- [第一篇](./01-a.md)\n- [第二篇](./02-b.md)\n")
     rules = rules_for(module, paths["01-a.md"], docs)
     assert "SEQ-01" in rules, f"有引出语没链接没报出来：{rules}"
 
@@ -828,7 +828,7 @@ def test_seq_01_accepts_a_guide_with_a_link(tmp_path):
     module, docs, paths = make_stage(
         tmp_path,
         {"01-a.md": body, "02-b.md": "# 第二篇\n\n正文。\n"},
-        "# 阶段\n\n- [第一篇](./01-a.md)\n- [第二篇](./02-b.md)\n")
+        "# 系列\n\n- [第一篇](./01-a.md)\n- [第二篇](./02-b.md)\n")
     rules = rules_for(module, paths["01-a.md"], docs)
     assert "SEQ-01" not in rules, f"引出语配了链接还报：{rules}"
 
@@ -840,7 +840,7 @@ def test_seq_02_flags_a_missing_handoff(tmp_path):
     module, docs, paths = make_stage(
         tmp_path,
         {"01-a.md": body, "02-b.md": "# 第二篇\n\n正文。\n"},
-        "# 阶段\n\n- [第一篇](./01-a.md)\n- [第二篇](./02-b.md)\n")
+        "# 系列\n\n- [第一篇](./01-a.md)\n- [第二篇](./02-b.md)\n")
     rules = rules_for(module, paths["01-a.md"], docs)
     assert "SEQ-02" in rules, f"没有交接没报出来：{rules}"
 
@@ -852,14 +852,14 @@ def test_seq_02_does_not_fire_when_the_guide_already_carried_the_point(tmp_path)
     module, docs, paths = make_stage(
         tmp_path,
         {"01-a.md": body, "02-b.md": "# 第二篇\n\n正文。\n"},
-        "# 阶段\n\n- [第一篇](./01-a.md)\n- [第二篇](./02-b.md)\n")
+        "# 系列\n\n- [第一篇](./01-a.md)\n- [第二篇](./02-b.md)\n")
     rules = rules_for(module, paths["01-a.md"], docs)
     assert "SEQ-01" in rules, f"该报 SEQ-01：{rules}"
     assert "SEQ-02" not in rules, f"SEQ-01 与 SEQ-02 同时报了：{rules}"
 
 
 def test_seq_uses_the_stage_chapter_table_for_reading_order(tmp_path):
-    """单元：「下一篇」按阶段目录页章节表里的先后判定。
+    """单元：「下一篇」按系列目录页章节表里的先后判定。
 
     章节表是阅读顺序的真相源：链接在页面里出现的先后，就是读者应该
     读的先后。这里故意让文件名顺序（01、02）与章节表顺序（02、01）
@@ -870,7 +870,7 @@ def test_seq_uses_the_stage_chapter_table_for_reading_order(tmp_path):
     module, docs, paths = make_stage(
         tmp_path,
         {"01-a.md": body, "02-b.md": "# 乙\n\n正文。\n"},
-        "# 阶段\n\n- [乙](./02-b.md)\n- [甲](./01-a.md)\n")
+        "# 系列\n\n- [乙](./02-b.md)\n- [甲](./01-a.md)\n")
     doc = module.load_doc(paths["01-a.md"], docs_root=docs)
     successor = module.natural_successor(doc)
     assert successor is not None, "章节表里明明有下一篇"
@@ -878,7 +878,7 @@ def test_seq_uses_the_stage_chapter_table_for_reading_order(tmp_path):
 
 
 def test_seq_uses_numbered_siblings_when_there_is_no_chapter_table(tmp_path):
-    """单元：阶段没有目录页时，按同目录的序号前缀判定后继。
+    """单元：系列没有目录页时，按同目录的序号前缀判定后继。
 
     postgresql 的 ``learning-path/`` 就是这个形态——文章带 ``01-``、
     ``02-`` 序号，目录页只列子阶段组。
@@ -895,13 +895,13 @@ def test_seq_uses_numbered_siblings_when_there_is_no_chapter_table(tmp_path):
 def test_seq_ignores_an_article_without_a_successor(tmp_path):
     """单元：没有「下一篇」的文章不报信号。
 
-    阶段页只列了它一篇，它就是最后一篇——没有下一站可送，不该报。
+    系列页只列了它一篇，它就是最后一篇——没有下一站可送，不该报。
     """
     body = "# 甲\n\n正文。\n\n## 小结\n\n到这里结束。\n"
     module, docs, paths = make_stage(
         tmp_path,
         {"01-a.md": body},
-        "# 阶段\n\n- [甲](./01-a.md)\n")
+        "# 系列\n\n- [甲](./01-a.md)\n")
     rules = rules_for(module, paths["01-a.md"], docs)
     assert "SEQ-01" not in rules and "SEQ-02" not in rules, f"没有后继却报了：{rules}"
 
@@ -909,9 +909,9 @@ def test_seq_ignores_an_article_without_a_successor(tmp_path):
 def test_seq_does_not_treat_a_directory_page_as_the_next_article(tmp_path):
     """回归：目录页（``_index.md``）不是「下一篇」。
 
-    赛道顶层索引页的「## 阶段」小节是一串**列表项**，每一项链的是
-    阶段目录页（``_index.md``）。早期版本把这类链接也收进章节序列，
-    于是**每个赛道的阶段末篇**都把目录页认成了「下一篇」——实测全树
+    合集顶层索引页的「## 系列」小节是一串**列表项**，每一项链的是
+    系列目录页（``_index.md``）。早期版本把这类链接也收进章节序列，
+    于是**每个合集的系列末篇**都把目录页认成了「下一篇」——实测全树
     17 篇（nginx 8、redis 8、pgvector 1）。读者点进去看到的是目录，
     不是下一篇文章。
 
@@ -922,7 +922,7 @@ def test_seq_does_not_treat_a_directory_page_as_the_next_article(tmp_path):
         tmp_path,
         {"L1": {"01-a.md": "# 甲\n\n正文。\n\n## 小结\n\n到这里结束。\n"},
          "L2": {"02-b.md": "# 乙\n\n正文。\n"}},
-        "# 阶段\n\n- [L1](./L1/_index.md)\n- [L2](./L2/_index.md)\n\n"
+        "# 系列\n\n- [L1](./L1/_index.md)\n- [L2](./L2/_index.md)\n\n"
         "## 主线章节\n\n| # | 章节 |\n| --- | --- |\n"
         "| 01 | [甲](./L1/01-a.md) |\n| 02 | [乙](./L2/02-b.md) |\n")
     track = docs / "source-tracks" / "demo"
@@ -938,10 +938,10 @@ def test_seq_does_not_treat_a_directory_page_as_the_next_article(tmp_path):
 
 
 def make_track(tmp_path: Path, stages: dict, track_index_body: str | None):
-    """搭一棵跨阶段的临时赛道树。
+    """搭一棵跨系列的临时合集树。
 
-    ``stages`` 是 {阶段目录名: {文章文件名: 正文}}；
-    ``track_index_body`` 是赛道顶层索引页的正文（``None`` 表示没有）。
+    ``stages`` 是 {系列目录名: {文章文件名: 正文}}；
+    ``track_index_body`` 是合集顶层索引页的正文（``None`` 表示没有）。
     """
     module = load_tool()
     docs = tmp_path / "docs"
@@ -956,7 +956,7 @@ def make_track(tmp_path: Path, stages: dict, track_index_body: str | None):
             p.write_text(body, encoding="utf-8")
             paths[f"{stage_name}/{name}"] = p
         (stage / "_index.md").write_text(
-            "# 阶段\n\n" + "".join(f"- [{n}](./{n})\n" for n in articles),
+            "# 系列\n\n" + "".join(f"- [{n}](./{n})\n" for n in articles),
             encoding="utf-8")
     if track_index_body is not None:
         (track / "_index.md").write_text(track_index_body, encoding="utf-8")
@@ -964,11 +964,11 @@ def make_track(tmp_path: Path, stages: dict, track_index_body: str | None):
 
 
 def test_seq_crosses_stage_boundaries(tmp_path):
-    """单元：阶段末篇的「下一篇」在**下一阶段**——跨阶段接力。
+    """单元：系列末篇的「下一篇」在**下一系列**——跨系列接力。
 
-    nginx 16 篇里 8 篇是阶段末篇（02、04、06 …）。只认同阶段目录页的话，
+    nginx 16 篇里 8 篇是系列末篇（02、04、06 …）。只认同系列目录页的话，
     它们全都没有后继，于是「说了要送走却没给链接」这类真问题一个都查不出来。
-    赛道顶层索引页的章节表列的是**整条主线**，它是跨阶段的真相源。
+    合集顶层索引页的章节表列的是**整条主线**，它是跨系列的真相源。
     """
     module, docs, paths = make_track(
         tmp_path,
@@ -978,14 +978,14 @@ def test_seq_crosses_stage_boundaries(tmp_path):
         "| 01 | [甲](./L1/01-a.md) |\n| 02 | [乙](./L2/02-b.md) |\n")
     doc = module.load_doc(paths["L1/01-a.md"], docs_root=docs)
     successor = module.natural_successor(doc)
-    assert successor is not None, "跨阶段的后继没认出来"
-    assert successor.name == "02-b.md", f"跨阶段后继认错了：{successor.name}"
+    assert successor is not None, "跨系列的后继没认出来"
+    assert successor.name == "02-b.md", f"跨系列后继认错了：{successor.name}"
 
 
 def test_seq_prefers_the_track_chapter_table_over_the_stage_one(tmp_path):
-    """单元：赛道顶层章节表优先于阶段目录页。
+    """单元：合集顶层章节表优先于系列目录页。
 
-    两张表都在的时候，顶层那张说的是**整条主线**——阶段表只看得到本阶段。
+    两张表都在的时候，顶层那张说的是**整条主线**——系列表只看得到本系列。
     顶层表把顺序说清楚了，就以它为准。
     """
     module, docs, paths = make_track(
@@ -997,7 +997,7 @@ def test_seq_prefers_the_track_chapter_table_over_the_stage_one(tmp_path):
     doc = module.load_doc(paths["L1/01-a.md"], docs_root=docs)
     assert module.natural_successor(doc).name == "02-b.md"
 
-    # 把顶层表去掉，阶段表仍然能认出阶段内的后继
+    # 把顶层表去掉，系列表仍然能认出系列内的后继
     (docs / "source-tracks" / "demo" / "_index.md").unlink()
     module2, docs2, paths2 = make_track(
         tmp_path / "second",
@@ -1006,13 +1006,13 @@ def test_seq_prefers_the_track_chapter_table_over_the_stage_one(tmp_path):
         None)
     doc2 = module2.load_doc(paths2["L1/01-a.md"], docs_root=docs2)
     assert module2.natural_successor(doc2) is None, (
-        "阶段末篇在没有顶层表时不该有后继")
+        "系列末篇在没有顶层表时不该有后继")
 
 
 def test_seq_ignores_links_in_prose(tmp_path):
     """单元：正文里散落的链接不算章节表的一部分。
 
-    索引页的「下一阶段」那段会提一句别的篇目（ceph、pgvector 都有），
+    索引页的「下一系列」那段会提一句别的篇目（ceph、pgvector 都有），
     那是叙述，不是「按这个顺序读」的声明。只收表格行与列表项里的链接。
     """
     module, docs, paths = make_track(
@@ -1021,7 +1021,7 @@ def test_seq_ignores_links_in_prose(tmp_path):
          "L2": {"02-b.md": "# 乙\n\n正文。\n"}},
         "# 主线章节\n\n| # | 章节 |\n| --- | --- |\n"
         "| 01 | [甲](./L1/01-a.md) |\n\n"
-        "## 下一阶段\n\nL2 会讲 [乙](./L2/02-b.md) 里的东西。\n")
+        "## 下一系列\n\nL2 会讲 [乙](./L2/02-b.md) 里的东西。\n")
     doc = module.load_doc(paths["L1/01-a.md"], docs_root=docs)
     successor = module.natural_successor(doc)
     assert successor is None, (

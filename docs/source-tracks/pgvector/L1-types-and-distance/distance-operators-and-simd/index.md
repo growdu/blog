@@ -7,7 +7,7 @@ description: "pgvector 的四种距离算子是怎么算出来的？本文拆开
 | --- | --- | --- |
 | growdu | 深挖文。拆开 pgvector 的四组距离代码：`vecutils.c` 稠密 float4 版、 `halfutils.c` 半精度版（默认实现 + F16C 指令路径 + SVE2 路径）、`bitutils.c` 位版（AVX-512 VPOPCNTDQ 路径 + SVE 路径）、`sparseutils.c` 稀疏版；讲清四种度量的数学定义与「余弦距离被夹在 [0,2]」的实现细节、`target_clones` 编译期分派与函数指针运行时分派这两套机制的差别与各自代价、为什么 AVX-512 路径必须手工查 CPUID 而不能靠 `target_clones`、以及稀疏向量那个把复杂度从 O(nnz_a × nnz_b) 降到 O(nnz_a + nnz_b) 的双指针归并。所有行号锚定 pgvector `v0.8.7-147-g11d2b80`（commit `11d2b80`）。 | 2026-12-04 |
 
-> 本文是「pgvector 源码内核」赛道 L1 阶段的第二篇。同阶段上一篇：
+> 本文是「pgvector 源码内核」合集 L1 系列的第二篇。同系列上一篇：
 > [四种向量类型的内存布局：vector、halfvec、bit 与 sparsevec](./../vector-type-memory-layout/index.md)
 >
 > 本文所有行号基于 `/Users/growduduan/cwork/pgvector`，

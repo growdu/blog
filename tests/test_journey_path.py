@@ -2,21 +2,21 @@
 
 **这条路是什么**
 ----------------
-``/learning/`` 把全站文章排成 11 条**赛道**（按学科），但赛道是并排的，
+``/learning/`` 把全站文章排成 11 条**合集**（按学科），但合集是并排的，
 读者还是得自己拼顺序。成长路线（``/journey/``）排的是另一根轴 ——
 **我走过的顺序**：从刚工作时的语言入门，一直到今天读内核源码。
 
 **为什么顺序要守**
 -----------------
-分期表 ``data/journey.json`` 是**手写**的：它引用现有阶段，不新增分类，
-但「哪一期装哪些阶段」是人决定的。新加一个赛道或阶段时，它不会自动长出来 ——
+分期表 ``data/journey.json`` 是**手写**的：它引用现有系列，不新增分类，
+但「哪一期装哪些系列」是人决定的。新加一个合集或系列时，它不会自动长出来 ——
 漏了就得有人发现。这里守的就是那件事。
 
 **这几条测试不依赖构建产物**
 ---------------------------
 ``source/_posts/`` 在 CI 的 ``site-guard``（不构建产物）里根本不存在。
 所以这里的一切都从**仓库里的三张表**推出来：
-``data/learning-path.json``（阶段表）、``data/journey.json``（分期表）、
+``data/learning-path.json``（系列表）、``data/journey.json``（分期表）、
 ``data/date-overrides.json``（每篇文章的固化日期）。
 """
 
@@ -53,10 +53,10 @@ def _journey():
 
 
 def _all_tracks() -> list[dict]:
-    """规则表里的全部赛道：当前的 + 历史的。
+    """规则表里的全部合集：当前的 + 历史的。
 
     2026-12-03 起规则表分两层（``tracks`` 与 ``history.tracks``），
-    但**阶段集合没变** —— 成长路线照旧覆盖全部阶段，包括历史赛道那些。
+    但**系列集合没变** —— 成长路线照旧覆盖全部系列，包括历史合集那些。
     """
     rules = _rules()
     tracks = list(rules.get("tracks") or [])
@@ -66,7 +66,7 @@ def _all_tracks() -> list[dict]:
 
 
 def _all_stages() -> set[tuple[str, str]]:
-    """规则表里的全部阶段，``(赛道 id, 阶段 id)``。"""
+    """规则表里的全部系列，``(合集 id, 系列 id)``。"""
     out = set()
     for track in _all_tracks():
         for stage in track["stages"]:
@@ -75,10 +75,10 @@ def _all_stages() -> set[tuple[str, str]]:
 
 
 def _stage_of_path(path: str) -> tuple[str, str] | None:
-    """母稿路径 → 它属于哪个阶段。
+    """母稿路径 → 它属于哪个系列。
 
-    母稿路径的形状是 ``source-tracks/<赛道>/<阶段目录>/<文件名>``，
-    阶段目录名就是规则表里的 ``dir``。这里按目录前缀认。
+    母稿路径的形状是 ``source-tracks/<合集>/<系列目录>/<文件名>``，
+    系列目录名就是规则表里的 ``dir``。这里按目录前缀认。
     """
     for track in _all_tracks():
         for stage in track["stages"]:
@@ -94,13 +94,13 @@ def _periods() -> list[dict]:
     return list(journey["periods"]) + [journey["optional"]]
 
 
-# --------------------------------------------------------------- 1. 阶段归属
+# --------------------------------------------------------------- 1. 系列归属
 
 
 def test_every_stage_belongs_to_exactly_one_period():
-    """120 个阶段，每个**恰好**属于一期。
+    """120 个系列，每个**恰好**属于一期。
 
-    少一个 —— 新加的阶段没人管，它就悄悄从成长路线上消失了。
+    少一个 —— 新加的系列没人管，它就悄悄从成长路线上消失了。
     多一个 —— 同一批文章在两页里各出现一次，读者会以为有两篇。
     """
     stages = _all_stages()
@@ -114,32 +114,32 @@ def test_every_stage_belongs_to_exactly_one_period():
     unknown = sorted(set(seen) - stages)
     duplicated = sorted(k for k, v in seen.items() if len(v) > 1)
 
-    assert not missing, "有 %d 个阶段没归到任何一期：%s" % (
+    assert not missing, "有 %d 个系列没归到任何一期：%s" % (
         len(missing), "、".join("%s/%s" % s for s in missing))
-    assert not unknown, "分期引用了规则表里没有的阶段：%s" % (
+    assert not unknown, "分期引用了规则表里没有的系列：%s" % (
         "、".join("%s/%s" % s for s in unknown))
-    assert not duplicated, "有阶段被分到了不止一期：%s" % (
+    assert not duplicated, "有系列被分到了不止一期：%s" % (
         "、".join("%s/%s" % s for s in duplicated))
-    assert len(stages) == 124, "规则表里的阶段数变了（现在是 %d），分期表要跟着看" % len(stages)
+    assert len(stages) == 124, "规则表里的系列数变了（现在是 %d），分期表要跟着看" % len(stages)
 
 
 # --------------------------------------------------------------- 2. 引用存在
 
 
 def test_every_referenced_stage_exists_in_the_rules():
-    """``data/journey.json`` 里引用的阶段都必须在规则表里找得到。
+    """``data/journey.json`` 里引用的系列都必须在规则表里找得到。
 
-    这条是上一条的前置检查：写错一个阶段 id，上一条会以「阶段没归到
+    这条是上一条的前置检查：写错一个系列 id，上一条会以「系列没归到
     任何一期」的形式报出来，但报不出「你拼错了 id」。这里把拼错单独抓住。
     """
     stages = _all_stages()
     for period in _periods():
         for key in period["stages"]:
-            assert "/" in key, "分期 %s 里的 %r 不是 '<赛道>/<阶段>' 的形状" % (
+            assert "/" in key, "分期 %s 里的 %r 不是 '<合集>/<系列>' 的形状" % (
                 period["id"], key)
             track_id, stage_id = key.split("/", 1)
             assert (track_id, stage_id) in stages, (
-                "分期 %s 引用了不存在的阶段 %s" % (period["id"], key))
+                "分期 %s 引用了不存在的系列 %s" % (period["id"], key))
 
 
 # --------------------------------------------------------------- 3. 期数顺序
@@ -173,7 +173,7 @@ def test_every_period_says_what_it_is_for():
 
 
 def test_the_first_read_articles_exist_and_belong_to_their_period():
-    """起步文章必须真实存在，**而且**落在本期的某个阶段里。
+    """起步文章必须真实存在，**而且**落在本期的某个系列里。
 
     存在但不属于本期 —— 那是个错：读者点进去发现跟这一期没关系。
     路径的形状跟 ``data/date-overrides.json`` 的键一致（带扩展名、
@@ -194,7 +194,7 @@ def test_the_first_read_articles_exist_and_belong_to_their_period():
                     period["id"], path))
             stage = _stage_of_path(path)
             assert stage is not None, (
-                "分期 %s 的起步文章 %s 不属于任何阶段" % (period["id"], path))
+                "分期 %s 的起步文章 %s 不属于任何系列" % (period["id"], path))
             assert stage in own_stages, (
                 "分期 %s 的起步文章 %s 属于 %s/%s，不在本格子里" % (
                     period["id"], path, stage[0], stage[1]))
@@ -251,12 +251,12 @@ def test_the_theme_layout_takes_the_crumb_from_the_front_matter():
     """``learning.ejs`` 的面包屑父级从 front matter 读。
 
     成长路线用的是同一个版式，它得能把父级换成「成长路线」。
-    缺省仍是「学习路径 → /learning/」—— 赛道页不该被这次改动带偏。
+    缺省仍是「学习路径 → /learning/」—— 合集页不该被这次改动带偏。
     """
     text = THEME_LAYOUT.read_text(encoding="utf-8")
     assert "crumb_label" in text, "learning 版式的面包屑没有读 crumb_label"
     assert "crumb_path" in text, "learning 版式的面包屑没有读 crumb_path"
-    assert "'/learning/'" in text, "面包屑的缺省值不该改掉 —— 赛道页还是它"
+    assert "'/learning/'" in text, "面包屑的缺省值不该改掉 —— 合集页还是它"
 
 
 def test_the_homepage_offers_both_ways_in():
@@ -306,7 +306,7 @@ def test_the_journey_is_built_after_the_content_sync():
     """顺序：sync → video pages → learning path → journey → hexo generate。
 
     成长路线读 ``source/_posts/``（真实标题、真实 permalink、真实日期），
-    所以必须在 sync 之后；它引用规则表里的阶段，所以必须在 learning path
+    所以必须在 sync 之后；它引用规则表里的系列，所以必须在 learning path
     之后；页面要进产物，所以必须在 hexo generate 之前。
     """
     text = WORKFLOW.read_text(encoding="utf-8")
@@ -327,7 +327,7 @@ def test_the_journey_is_built_after_the_content_sync():
     )
     learning_at = text.index("python3 tools/build-learning-path.py")
     assert learning_at < journey_at, (
-        "成长路线必须在学习路径之后构建 —— 期页引用的是规则表里的阶段"
+        "成长路线必须在学习路径之后构建 —— 期页引用的是规则表里的系列"
     )
 
 

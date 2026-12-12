@@ -85,7 +85,7 @@ jobs:
       - name: Sync content to Hexo
         run: python3 tools/sync-hexo.py
       - name: Build learning path
-        # 全站文章 → 赛道 + 阶段的学习路径页（/learning/ 和每条赛道一页）。
+        # 全站文章 → 合集 + 系列的学习路径页（/learning/ 和每个合集一页）。
         # 必须在 sync-hexo.py 之后（它读 source/_posts/ 里的编译产物）、
         # 必须在 hexo generate 之前（页面要进产物）。
         # 规则在仓库根的 data/learning-path.json，文章一条都没归上的话
@@ -96,7 +96,7 @@ jobs:
         # 一页选修）。
         # 必须在 sync-hexo.py 之后（它读 source/_posts/ 里的编译产物：
         # 真实标题、真实 permalink、真实日期）、必须在 build-learning-path.py
-        # 之后（归类规则只有一份，期页直接引用规则表里的阶段）、
+        # 之后（归类规则只有一份，期页直接引用规则表里的系列）、
         # 必须在 hexo generate 之前（页面要进产物）。
         #
         # 先跑一遍 --check：篇数自洽（各期篇数加起来 = 语料篇数 =
@@ -398,7 +398,7 @@ jobs:
       - name: Sync content to Hexo
         run: python3 tools/sync-hexo.py
       - name: Build learning path
-        # 全站文章 → 赛道 + 阶段的学习路径页（/learning/ 和每条赛道一页）。
+        # 全站文章 → 合集 + 系列的学习路径页（/learning/ 和每个合集一页）。
         # 必须在 sync-hexo.py 之后（它读 source/_posts/ 里的编译产物）、
         # 必须在 hexo generate 之前（页面要进产物）。
         # 这一步跑在 root: /blog/ 改写之后，所以生成的页面里的站内链接
@@ -409,7 +409,7 @@ jobs:
         # 一页选修）。
         # 必须在 sync-hexo.py 之后（它读 source/_posts/ 里的编译产物：
         # 真实标题、真实 permalink、真实日期）、必须在 build-learning-path.py
-        # 之后（归类规则只有一份，期页直接引用规则表里的阶段）、
+        # 之后（归类规则只有一份，期页直接引用规则表里的系列）、
         # 必须在 hexo generate 之前（页面要进产物）。
         #
         # 先跑一遍 --check：篇数自洽（各期篇数加起来 = 语料篇数 =

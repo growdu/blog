@@ -7,7 +7,7 @@ description: "vLLM、PyTorch、Ollama 三个名字常被混着讲，其实分属
 | --- | --- | --- |
 | growdu | 初稿。把三个常被混着讲的名字按层摆开：PyTorch 是库（张量、自动微分、GPU 加速），vLLM 是建在它上面的高吞吐推理引擎，Ollama 是把 llama.cpp 封装成好用的本地服务。三者各占一层，不是同一层的三个选项。逐个讲清定位与功能边界、官方给的硬性要求、装与用的完整命令、OpenAI 兼容端点的实际覆盖范围，再给「什么时候用哪个」的判据，以及混用时会遇到的三个真问题：模型格式不通用、OpenAI 兼容不等于能力等价、CUDA 变体与驱动容易错位。文中引用的版本号、参数名、端点与限制取自各项目官方文档与官方发行说明（链接在文末的引用表里，核对时间 2026-12-05），未引用的性能数字一概不写。 | 2026-12-05 |
 
-> 本文是「大模型开发」赛道 L2 阶段的第三篇。同阶段：
+> 本文是「大模型开发」合集 L2 系列的第三篇。同系列：
 >
 > - [一次 API 调用里发生了什么：从分词到采样的完整链路](../llm-request-lifecycle/index.md) —— 起步文
 > - [模型选型与微调：什么时候该自己训一个模型](../model-selection-and-fine-tuning/index.md) —— 进阶文
@@ -391,7 +391,7 @@ Language Model Serving with PagedAttention*，SOSP 2023）与 **V1 引擎架构*
 **这一条对版本敏感**：Python 的下限、算力门槛每个版本都在动。
 **装之前以当前安装页写的要求为准**。
 
-同赛道 [本地 GPU 栈落地](../../L1-dev-environment/gpu-stack-deployment/index.md)
+同合集 [本地 GPU 栈落地](../../L1-dev-environment/gpu-stack-deployment/index.md)
 记的是 2026-12-02 那版的要求（Python 3.8–3.12、算力 7.0+），对应的是 v0.33.0；
 本文这些数字以 **v0.34.0** 为准。
 
@@ -544,7 +544,7 @@ print(chat_response)
 | `generation_config.json` | **默认会被应用**，可能覆盖默认采样参数；要关用 `--generation-config vllm` |
 | 一个端口托管几个模型 | **一个**——官方说明多模型要起多个实例再在外面加一层路由 |
 
-**协议兼容不等于能力等价**，这一条本赛道已经算过账，见
+**协议兼容不等于能力等价**，这一条本合集已经算过账，见
 [本地推理与自托管](../../L1-dev-environment/local-inference-and-self-hosting/index.md)。
 
 ### 3.7 一个必须知道的安全边界
@@ -998,7 +998,7 @@ the included PyTorch for compatibility.」
 你按 PyTorch 官方索引挑的 cu 编号，对 vLLM 没有任何约束力。
 
 **要记住的纪律只有一条：不要自己拼版本组合**，一律以各项目官方安装页指明的
-`--index-url` 为准。相关细节本赛道另有专文：
+`--index-url` 为准。相关细节本合集另有专文：
 [本地 GPU 栈落地](../../L1-dev-environment/gpu-stack-deployment/index.md)。
 
 ---

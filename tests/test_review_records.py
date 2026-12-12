@@ -79,7 +79,7 @@ def mechanically_non_article(path: Path) -> bool:
     if path.name == "_index.md":
         return True
     # 代码仓库说明：文件名是 readme.md，所在的目录是一个代码工程目录。
-    # 目录重排之前它们在 `docs/code/` 下；现在跟着赛道搬到了
+    # 目录重排之前它们在 `docs/code/` 下；现在跟着合集搬到了
     # `source-tracks/engineering/L2-tooling/*-work/`，判据跟着搬。
     if path.name.lower() == "readme.md" and path.parent.name.endswith("-work"):
         return True
@@ -125,7 +125,7 @@ CHILD_MARKER = "REVIEW_RECORDS_CONTRACT_CHILD"
 #: 计划（plans/）、范围划分（scope/）。它们都不是记录，所以这条豁免名单
 #: 一直在长。
 #:
-#: ``description-drafts.md`` 是 2026-11-16 阶段 1 新加的：它是
+#: ``description-drafts.md`` 是 2026-11-16 系列 1 新加的：它是
 #: ``tools/draft-descriptions.py`` 起草的文章摘要的**复核表**，交给作者过目用，
 #: 不是「对某一篇文章的审校记录」——没有原文路径、没有审校状态、也不进
 #: INDEX.md 的进度表。把它算成记录，等于逼它长成一副记录的样子。
@@ -273,7 +273,7 @@ def merged_commit_for(slug: str) -> list[str]:
 MIGRATION_MOVES_FILES = (
     "data/migration/migration-moves-2026-11-17.json",
     "data/migration/migration-moves.json",
-    # PostgreSQL 赛道重排（2026-12-04，8 个阶段 → 20 个阶段）
+    # PostgreSQL 合集重排（2026-12-04，8 个系列 → 20 个系列）
     "data/migration/postgresql-track-moves.json",
 )
 
@@ -480,7 +480,7 @@ def test_docs_tree_has_no_git_conflict_markers():
     ``<<<<<<< HEAD`` 和两份重复的代码。
 
     真有一篇：``docs/source-tracks/linux/L3-kernel-internals/`` 下那篇
-    指北，两处冲突块从一次旧合并起就一直留在文件里，别的赛道都没有。
+    指北，两处冲突块从一次旧合并起就一直留在文件里，别的合集都没有。
 
     只查 ``docs/``——``source/_posts/`` 是 sync-hexo.py 生成出来的产物、
     被 gitignore 掉了，守卫断言的必须是**入库的事实**。
@@ -657,7 +657,7 @@ def test_index_signal_counts_match_the_checker():
     只有它没人管——改一篇正文、写错一个数字，进度表就在骗人，
     而且是那种没人会去核对的骗人。
 
-    正文在阶段 B 被改过之后，这一列必须跟着改：信号数变了，
+    正文在系列 B 被改过之后，这一列必须跟着改：信号数变了，
     索引不跟着变，就说明进度表记的不是这篇的现状。
     """
     columns, rows = index_table()
@@ -766,10 +766,10 @@ def test_scope_bucket_counts_are_self_consistent():
         f"索引说技术文章 {stated.group(1)} 篇，桶表里是 {technical} 篇")
 
 
-# --- 逐赛道分布表 ----------------------------------------------------------
+# --- 逐合集分布表 ----------------------------------------------------------
 
 # 「内容库首页」是 docs/source-tracks/_index.md 在表里的名字——它不是一条
-# 赛道，是赛道树本身。
+# 合集，是合集树本身。
 TRACK_HOME = "内容库首页"
 
 # 表里四个桶列，顺序就是桶 1..桶 4。
@@ -777,9 +777,9 @@ TRACK_TABLE_BUCKET_COLUMNS = ("非内容", "速查操作", "非技术", "转载"
 
 
 def scope_track_table() -> dict[str, dict[str, int]]:
-    """范围文档「逐赛道分布」表 → {赛道: {列名: 数}}。"""
+    """范围文档「逐合集分布」表 → {合集: {列名: 数}}。"""
     text = SCOPE_DOC.read_text(encoding="utf-8")
-    section = text.split("## 逐赛道分布", 1)[1].split("\n## ", 1)[0]
+    section = text.split("## 逐合集分布", 1)[1].split("\n## ", 1)[0]
     columns = (["总数"] + list(TRACK_TABLE_BUCKET_COLUMNS)
                + ["技术文章", "warn", "DEP-00"])
     out: dict[str, dict[str, int]] = {}
@@ -790,7 +790,7 @@ def scope_track_table() -> dict[str, dict[str, int]]:
         if len(cells) != len(columns) + 1:
             continue
         name = cells[0].replace("**", "")
-        if name in ("赛道", "---"):
+        if name in ("合集", "---"):
             continue
         out[name] = {col: int(value.replace(",", "").replace("**", ""))
                       for col, value in zip(columns, cells[1:])}
@@ -798,7 +798,7 @@ def scope_track_table() -> dict[str, dict[str, int]]:
 
 
 def docs_by_track() -> dict[str, list[str]]:
-    """docs/ 全树按赛道归类（仓库相对路径）。"""
+    """docs/ 全树按合集归类（仓库相对路径）。"""
     out: dict[str, list[str]] = {}
     for path in sorted(DOCS_ROOT.rglob("*.md")):
         rel = path.relative_to(REPO_ROOT).as_posix()
@@ -825,25 +825,25 @@ def checker_reports() -> dict[str, dict]:
 
 
 def test_scope_track_distribution_matches_reality(checker_reports):
-    """「逐赛道分布」表的每一列都必须能重算出来。
+    """「逐合集分布」表的每一列都必须能重算出来。
 
-    这张表记的是审校工作量：每条赛道有多少篇非内容、多少篇要复审、
+    这张表记的是审校工作量：每个合集有多少篇非内容、多少篇要复审、
     有多少条 warn、几篇还没写够深度。**这些列没人盯着**——桶数有契约
     测试管，它没有——于是它可以悄悄过期：正文改一篇、目录搬一次，
     表里的数就还是旧的，而读起来照样通顺。
 
-    真发生过一次：``88880c22`` 给十三个阶段目录页各加了一张
+    真发生过一次：``88880c22`` 给十三个系列目录页各加了一张
     「这一段分几块」的表，postgresql 的 DEP-00 少一篇、warn 少一条，
     表里的数从此是旧的，没有任何测试会红。
     """
     table = scope_track_table()
-    assert table, "范围文档里读不到「逐赛道分布」表"
-    assert "合计" in table, "「逐赛道分布」表没有合计行"
+    assert table, "范围文档里读不到「逐合集分布」表"
+    assert "合计" in table, "「逐合集分布」表没有合计行"
     rows = {name: row for name, row in table.items() if name != "合计"}
 
     by_track = docs_by_track()
     assert set(rows) == set(by_track), (
-        "表里的赛道和 docs/ 下的赛道对不上：表里多出 %s，docs/ 里多出 %s"
+        "表里的合集和 docs/ 下的合集对不上：表里多出 %s，docs/ 里多出 %s"
         % (sorted(set(rows) - set(by_track)), sorted(set(by_track) - set(rows))))
 
     sections = scope_bucket_sections()
@@ -876,7 +876,7 @@ def test_scope_track_distribution_matches_reality(checker_reports):
     for col, value in table["合计"].items():
         actual = sum(row[col] for row in rows.values())
         assert value == actual, (
-            f"合计行的「{col}」对不上：表写 {value}，各赛道相加 {actual}")
+            f"合计行的「{col}」对不上：表写 {value}，各合集相加 {actual}")
 
 
 def test_scope_exclusion_list_points_at_existing_files():
@@ -1063,9 +1063,9 @@ def test_readme_documents_the_reader_friendly_requirements():
     assert "## 读者友好度" in readme, "README 少了「读者友好度」一节"
     for keyword in ("通俗易懂", "循序渐进", "引人入胜", "主旨明确", "引出下一篇"):
         assert keyword in readme, f"README 没写明「{keyword}」这条要求"
-    # 「引出下一篇」靠阶段目录页的章节表判定，规范里必须说清真相源
+    # 「引出下一篇」靠系列目录页的章节表判定，规范里必须说清真相源
     assert "_index.md" in readme, (
-        "README 没写明「下一篇」按哪张表判定（阶段目录页的章节表）")
+        "README 没写明「下一篇」按哪张表判定（系列目录页的章节表）")
 
 
 def test_readme_says_length_is_not_a_quality_proxy():

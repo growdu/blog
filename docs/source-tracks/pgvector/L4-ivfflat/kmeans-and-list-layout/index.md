@@ -8,10 +8,10 @@ description: "IVFFlat 索引在 pgvector 里是怎么建出来的？本文拆开
 | --- | --- | --- |
 | growdu | 深挖文。拆开 pgvector 的 IVFFlat 构建：`IvfflatMetaPageData` / `IvfflatListData` / `IvfflatPageOpaqueData` 三块磁盘结构；构建的三个阶段（k-means → 分配 → 装载）与对应的 `pgstat_progress` 子阶段号；跟 ANALYZE 同一套的 `BlockSampler` + 蓄水池采样，样本量怎么定；k-means++ 的 `InitCenters` 怎么用 D² 加权抽样选初始质心；Elkan k-means 怎么用三角不等式把距离计算砍掉一大半；**k-means 用的距离函数（FUNCTION 3）与查询用的（FUNCTION 1）为什么不是同一个**；归一化为什么要分 FUNCTION 2 / FUNCTION 4 两条路；分配阶段怎么靠 tuplesort 把向量按列表聚成连续的页。所有行号锚定 pgvector `v0.8.7-147-g11d2b80`（commit `11d2b80`）。 | 2026-12-04 |
 
-> 本文是「pgvector 源码内核」赛道 L4 阶段的第一篇。同阶段下一篇：
+> 本文是「pgvector 源码内核」合集 L4 系列的第一篇。同系列下一篇：
 > [扫描、插入与 vacuum](./../scan-and-maintenance/index.md)
 >
-> 同赛道的 L3 阶段：
+> 同合集的 L3 系列：
 > [HNSW 的图结构与插入](../../L3-hnsw/graph-structure-and-insert/index.md)、
 > [搜索、迭代扫描与 vacuum](../../L3-hnsw/search-and-maintenance/index.md)
 >

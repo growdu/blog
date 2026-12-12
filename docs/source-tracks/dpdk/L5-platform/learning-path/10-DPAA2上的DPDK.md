@@ -15,7 +15,7 @@ description: "DPAA2 是 NXP 的数据面加速架构，DPDK 在它上面有一�
 >
 > 1. **它跟站上另一条线直接相关** ——
 >    [数据面：DPDK · VPP](../../../dataplane/L1-environment/lx2160使用dpdk/index.md)
->    那条赛道里的 NXP2160、CDU、fastgtpu 项目，跑的就是这个平台。
+>    那个合集里的 NXP2160、CDU、fastgtpu 项目，跑的就是这个平台。
 > 2. **它的玩法跟 x86 完全不同** ——
 >    硬件 mempool、硬件解析、QBMAN 取帧。
 >    在 x86 上学的那些「软件包办一切」的直觉，在这里会失效。

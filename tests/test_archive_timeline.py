@@ -1,4 +1,4 @@
-"""归档时间轴的守卫：日期节点按天收拢，卡片上挂着赛道与阶段。
+"""归档时间轴的守卫：日期节点按天收拢，卡片上挂着合集与系列。
 
 **背景**
 ------
@@ -11,28 +11,28 @@
    一模一样的「02」圆点 —— **日期节点被复制了 N 遍**，文章淹没在里面。
    现在改成「当天第一篇才出圆点」，跟 year / month 的处理一致。
 
-2. **卡片上没有赛道和阶段。**
+2. **卡片上没有合集和系列。**
    归档卡片原来只有标题、摘要、日期、作者。同一天里新增二十来篇时它们
-   长得一模一样 —— 「这条赛道的这篇文章线」在归档上**既看不出来，也点不
+   长得一模一样 —— 「这个合集的这篇文章线」在归档上**既看不出来，也点不
    进去**。读者问「归档里怎么没有 Ceph 的文章」，根子在这儿：文章确实在
-   树上，但没有一行字告诉读者它是哪条赛道的哪一阶段。
+   树上，但没有一行字告诉读者它是哪个合集的哪一系列。
 
-   现在 ``publish-info`` 那一行多了「赛道 › 阶段」：赛道是链接，指向
-   ``/learning/<赛道>/``；阶段没有独立 URL，只出文字。
+   现在 ``publish-info`` 那一行多了「合集 › 系列」：合集是链接，指向
+   ``/learning/<合集>/``；系列没有独立 URL，只出文字。
 
 **为什么这两条要一起守**
 --------------------------------
-它们是同一件事的两面：**日期节点是树的主干，赛道/阶段是树的枝**。
-只修主干（圆点收拢）而不补枝（赛道/阶段），读者仍然认不出文章线；
+它们是同一件事的两面：**日期节点是树的主干，合集/系列是树的枝**。
+只修主干（圆点收拢）而不补枝（合集/系列），读者仍然认不出文章线；
 只补枝而不修主干，卡片会挤在一堆重复圆点里。
 
 **两条守卫**
 
 - 模板层（无条件跑）：``archive.ejs`` 里日期圆点必须在「日期变了才出」的
-  分支里；没有赛道/阶段反查表、或者反查表按阶段 id 建键，都算失败 ——
-  每条赛道都有 L1，只拿阶段 id 会把不同赛道的 L1 混成同一个。
+  分支里；没有合集/系列反查表、或者反查表按系列 id 建键，都算失败 ——
+  每个合集都有 L1，只拿系列 id 会把不同合集的 L1 混成同一个。
 - 产物层（有构建产物才跑）：归档产物里，**同一天的圆点只能有一个**，
-  且每张卡片都要有赛道链接。这层要看**整个归档**（第 1 页 + 所有翻页）——
+  且每张卡片都要有合集链接。这层要看**整个归档**（第 1 页 + 所有翻页）——
   ``per_page`` 一调，最新的那批文章就被挤到第 2 页去了，只看第 1 页
   会把「文章明明在」误报成「文章不见了」。
 
@@ -50,7 +50,7 @@ ARCHIVE_EJS = THEME / "layout" / "archive.ejs"
 TECH_CSS = THEME / "source" / "css" / "tech.css"
 PUBLIC_ARCHIVE = REPO / "public" / "archives" / "index.html"
 
-# 归档页上「赛道 + 阶段」标签的标记类名。
+# 归档页上「合集 + 系列」标签的标记类名。
 TRACK_CLASS = "publish-track"
 STAGE_CLASS = "publish-stage"
 TRACK_LINK_CLASS = "post-category"
@@ -188,45 +188,45 @@ def test_day_marker_count_matches_distinct_days():
 
 
 def test_has_track_lookup_table():
-    """模板必须读 learning.json 建「文章 → 赛道/阶段」反查表。"""
+    """模板必须读 learning.json 建「文章 → 合集/系列」反查表。"""
     html = _strip_ejs_comments(_read(ARCHIVE_EJS))
     assert "site.data.learning" in html, \
-        "归档模板没读 site.data.learning —— 卡片上没有赛道/阶段"
+        "归档模板没读 site.data.learning —— 卡片上没有合集/系列"
     assert "_lpByUrl" in html, "归档模板里没有 _lpByUrl 反查表"
 
 
 def test_lookup_keyed_by_url_not_stage_id():
     """反查表必须按文章 permalink 建键。
 
-    **为什么**：每条赛道都有 L1、L2 —— 阶段 id 不全局唯一。只拿阶段 id
-    建键会把不同赛道的 L1 混成同一个，ceph 的「起步与全景」和
+    **为什么**：每个合集都有 L1、L2 —— 系列 id 不全局唯一。只拿系列 id
+    建键会把不同合集的 L1 混成同一个，ceph 的「起步与全景」和
     postgresql 的「起步与全景」会串。
     """
     html = _strip_ejs_comments(_read(ARCHIVE_EJS))
     # 反查表的键：p.url（文章 permalink）
     assert re.search(r"_lpByUrl\[p\.url\]", html), \
-        "反查表没有按文章 permalink（p.url）建键 —— 阶段 id 不全局唯一，会串赛道"
-    # 值里必须同时带赛道 id 和阶段 id
+        "反查表没有按文章 permalink（p.url）建键 —— 系列 id 不全局唯一，会串合集"
+    # 值里必须同时带合集 id 和系列 id
     assert re.search(r"trackId:\s*track\.id", html), "反查表的值里没有 trackId"
     assert re.search(r"stageId:\s*stage\.id", html), "反查表的值里没有 stageId"
 
 
 def test_card_renders_track_and_stage():
-    """卡片上要同时有赛道（链接）和阶段（文字）。"""
+    """卡片上要同时有合集（链接）和系列（文字）。"""
     html = _strip_ejs_comments(_read(ARCHIVE_EJS))
     assert TRACK_CLASS in html, "归档卡片上没有 {}".format(TRACK_CLASS)
     assert STAGE_CLASS in html, "归档卡片上没有 {}".format(STAGE_CLASS)
-    assert TRACK_LINK_CLASS in html, "归档卡片上的赛道不是链接"
-    # 阶段要出 id 和标题
+    assert TRACK_LINK_CLASS in html, "归档卡片上的合集不是链接"
+    # 系列要出 id 和标题
     assert "_lp.stageId" in html and "_lp.stageTitle" in html, \
-        "阶段标签没有同时出 id 和标题"
+        "系列标签没有同时出 id 和标题"
 
 
 def test_track_link_is_not_double_prefixed():
-    """赛道链接不能套 url_for(learning.json 里的 track.url)。
+    """合集链接不能套 url_for(learning.json 里的 track.url)。
 
-    **为什么这条必须单独守**：`learning.json` 里的赛道 URL 是
-    ``_rooted_path("/learning/<赛道>/")`` 生成的 —— **已经带了挂载点前缀**
+    **为什么这条必须单独守**：`learning.json` 里的合集 URL 是
+    ``_rooted_path("/learning/<合集>/")`` 生成的 —— **已经带了挂载点前缀**
     （主站 ``/learning/ceph/``，镜像站 ``/blog/learning/ceph/``）。
     再套一层 ``url_for()`` 就成了 ``/blog/blog/learning/ceph/`` —— **404**。
 
@@ -237,20 +237,20 @@ def test_track_link_is_not_double_prefixed():
     """
     html = _strip_ejs_comments(_read(ARCHIVE_EJS))
     assert "url_for(_lp.trackUrl)" not in html, \
-        "赛道链接套了 url_for(learning.json 的 track.url) —— " \
+        "合集链接套了 url_for(learning.json 的 track.url) —— " \
         "那个值已经带了挂载点前缀，镜像站会拼成 /blog/blog/… 全断"
     assert re.search(r"url_for\('/learning/' \+ _lp\.trackId \+ '/'\)", html), \
-        "赛道链接应该自己拼路径再交给 url_for()"
+        "合集链接应该自己拼路径再交给 url_for()"
     # 反查表里不该再留 trackUrl（留着就容易被下一个人用错）
     assert "trackUrl:" not in html, \
         "反查表里还有 trackUrl —— 它带挂载点前缀，容易被误用"
 
 
 def test_card_has_track_class_for_colouring():
-    """卡片要带赛道类名，CSS 才能按赛道着色。"""
+    """卡片要带合集类名，CSS 才能按合集着色。"""
     html = _strip_ejs_comments(_read(ARCHIVE_EJS))
     assert "archive-card--" in html, \
-        "卡片上没有 archive-card--<赛道> 类 —— 赛道标签没法按赛道着色"
+        "卡片上没有 archive-card--<合集> 类 —— 合集标签没法按合集着色"
 
 
 def test_no_marker_class_applied():
@@ -278,7 +278,7 @@ def test_css_has_no_marker_rule():
 
 
 def test_css_has_track_colours():
-    """归档卡片要有自己的赛道配色（跟首页赛道卡片共用 --lane-color）。"""
+    """归档卡片要有自己的合集配色（跟首页合集卡片共用 --lane-color）。"""
     css = _read(TECH_CSS)
     for track in ("ceph", "postgresql", "dpdk", "llm-dev"):
         assert ".archive-card--{}".format(track) in css, \
@@ -318,7 +318,7 @@ def test_built_archive_has_one_marker_per_day():
 
 
 def test_built_archive_cards_have_track_links():
-    """产物里每张有赛道的卡片都要有赛道链接。"""
+    """产物里每张有合集的卡片都要有合集链接。"""
     if not PUBLIC_ARCHIVE.is_file():
         import pytest
 
@@ -341,26 +341,26 @@ def test_built_archive_cards_have_track_links():
 
         for c in with_track:
             assert TRACK_LINK_CLASS in c, \
-                "{} 的卡片上没有赛道链接（{}）".format(page.name, TRACK_CLASS)
+                "{} 的卡片上没有合集链接（{}）".format(page.name, TRACK_CLASS)
             assert STAGE_CLASS in c, \
-                "{} 的卡片上没有阶段（{}）".format(page.name, TRACK_CLASS)
+                "{} 的卡片上没有系列（{}）".format(page.name, TRACK_CLASS)
 
-        # 赛道链接必须指向 <挂载点>/learning/<赛道>/。
+        # 合集链接必须指向 <挂载点>/learning/<合集>/。
         #
         # **不能写死 /learning/**：镜像站的 root 是 /blog/，链接是
-        # /blog/learning/ceph/。所以只看「结尾有没有 /learning/<赛道>/」，
+        # /blog/learning/ceph/。所以只看「结尾有没有 /learning/<合集>/」，
         # 前缀是几段都行 —— 前缀本身对不对，由另一条
         # test_built_archive_has_no_double_prefix 管。
         links = re.findall(
             r'<a href="([^"]+)" class="' + TRACK_LINK_CLASS + r'"', html)
         seen_links += len(links)
         for l in links:
-            assert "/learning/" in l, "赛道链接指错了：{}".format(l)
-            assert l.endswith("/"), "赛道链接末尾缺斜杠：{}".format(l)
+            assert "/learning/" in l, "合集链接指错了：{}".format(l)
+            assert l.endswith("/"), "合集链接末尾缺斜杠：{}".format(l)
 
     assert seen_cards, "归档产物里一张卡片都读不出来"
     assert seen_with_track, "产物里没有一张卡片带 {}".format(TRACK_CLASS)
-    assert seen_links, "产物里的赛道链接不是指向 /learning/<赛道>/"
+    assert seen_links, "产物里的合集链接不是指向 /learning/<合集>/"
 
 
 def test_built_archive_has_no_double_prefix():
@@ -399,7 +399,7 @@ def test_built_archive_has_ceph_cards():
     """产物里必须有 Ceph 那几章 —— 这是「归档上看得到 Ceph 文章」的直接断言。
 
     用户报的现象是「归档页没有最近添加的 ceph 的文章」。实测下来文章一直
-    在（挂在 12-02 那组里），但卡片没有赛道标识，22 篇同日的文章长得一模
+    在（挂在 12-02 那组里），但卡片没有合集标识，22 篇同日的文章长得一模
     一样，读者认不出来。这条守卫盯的是「在，而且认得出来」。
 
     **翻页也要看**：归档按 ``per_page`` 分页，最新的那批文章会被挤到
@@ -417,7 +417,7 @@ def test_built_archive_has_ceph_cards():
         html = _read(page)
         if "source-tracks/ceph" not in html:
             continue
-        # Ceph 的卡片要带赛道链接，且链到 <挂载点>/learning/ceph/
+        # Ceph 的卡片要带合集链接，且链到 <挂载点>/learning/ceph/
         ceph_cards = re.findall(
             r'<div class="card-content article-content">(.*?)</div>\s*</div>',
             html, re.S)

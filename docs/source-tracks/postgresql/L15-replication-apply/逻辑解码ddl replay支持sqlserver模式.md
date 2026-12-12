@@ -5,7 +5,7 @@ description: "用 DDL replay 框架支撑 SQL Server 模式的逻辑复制：捕
 
 这篇站在**中间层**：把 PostgreSQL 的 DDL replay 框架接到 SQL Server 模式的逻辑复制上，中间靠什么把 DDL 从源库送到订阅端并正确重放。
 
-同赛道已有两篇可以承接：《sqlserver模式逻辑复制支持ddl》讲 SQL Server 侧——CDC 只捕获 DML，DDL 靠独立的 DDL 触发器加 `EVENTDATA()` 机制补；《逻辑解码支持DDL》讲 PostgreSQL 侧——原生逻辑解码产不出可解析的 DDL 记录，可行入口只剩逻辑消息旁路或把 DDL 落表走 DML 复制。
+同合集已有两篇可以承接：《sqlserver模式逻辑复制支持ddl》讲 SQL Server 侧——CDC 只捕获 DML，DDL 靠独立的 DDL 触发器加 `EVENTDATA()` 机制补；《逻辑解码支持DDL》讲 PostgreSQL 侧——原生逻辑解码产不出可解析的 DDL 记录，可行入口只剩逻辑消息旁路或把 DDL 落表走 DML 复制。
 
 这篇要把两端接起来，并钉死三件事：**框架长什么样**、**重放的三条硬要求怎么落地**、**为什么原生 apply worker 接不住**。
 
@@ -813,7 +813,7 @@ apply worker 默认以表的属主身份执行（`run_as_owner = MySubscription-
 
 # 7. 与 SQL Server 模式的差异
 
-同赛道的《sqlserver模式逻辑复制支持ddl》讲的是 SQL Server 侧的 DDL 捕获。把它和 PostgreSQL 侧的捕获点放在一起对比，运维含义完全不同。
+同合集的《sqlserver模式逻辑复制支持ddl》讲的是 SQL Server 侧的 DDL 捕获。把它和 PostgreSQL 侧的捕获点放在一起对比，运维含义完全不同。
 
 ## 7.1 SQL Server 侧：DDL 触发器
 

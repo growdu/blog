@@ -8,8 +8,9 @@
 
 ``bootstrap``
     从现有归类（``learning-path.json`` 的规则 + ``docs/`` 语料）派生出
-    ``content/`` 初版：合集 = 现有赛道（13 条 active + 6 条 archived），
-    系列 = 现有阶段，文档 = 语料里的每一篇文章（登记 ``source`` 源路径与
+    ``content/`` 初版：合集 = 规则表的 ``tracks``（旧称赛道，13 个 active +
+    6 个 archived），系列 = 规则表的 ``stages``（旧称阶段），文档 =
+    语料里的每一篇文章（登记 ``source`` 源路径与
     ``permalink``）。**这是迁移期的引导**：Phase 1 的单一事实源约定是
     知识元数据，但初版数据不该手抄 900 行——从既有归类派生、提交、
     之后按编辑决策修订。重复跑输出逐字节稳定（幂等）。
@@ -108,11 +109,11 @@ def flatten_walk(docs_dir: Path = DOCS_DIR) -> dict[str, str]:
 
 
 def doc_slug(rel_flat: str, stage_dir: str) -> str:
-    """文章的稳定 id：剥掉赛道/阶段目录前缀，斜杠换连字符。
+    """文章的稳定 id：剥掉合集/系列目录前缀，斜杠换连字符。
 
-    ``source-tracks/postgresql/L03-storage/pgsql_page`` 且阶段目录为
+    ``source-tracks/postgresql/L03-storage/pgsql_page`` 且系列目录为
     ``L03-storage`` 时得到 ``pgsql_page``。剥不掉前缀（材料稿放在
-    阶段目录之外）就退回全 rel 的连字符形式——id 只求稳定唯一，
+    系列目录之外）就退回全 rel 的连字符形式——id 只求稳定唯一，
     不求好看。
     """
     s = rel_flat
@@ -228,7 +229,7 @@ def cmd_bootstrap(argv=None) -> int:
             stage_dir = stage.get("dir") or ""
             series_file = "series/{}-{}.json".format(cid, stage_id)
             docs_file = "documents/{}-{}.json".format(cid, stage_id)
-            # 子阶段与主线标记：runtime 阶段自带 children(含各自的
+            # 子阶段与主线标记：runtime 系列自带 children(含各自的
             # posts)与 spine_posts(已解析的主线文章)——子阶段写进系列文件的
             # stages，文档只登记 stage_id（不重复子阶段的事实，见设计 §4.3）。
             child_of = {}
@@ -266,7 +267,7 @@ def cmd_bootstrap(argv=None) -> int:
                 source = file_map.get(post["rel"])
                 if not source:
                     # video/* 是 build-video-pages.py 生成的视频内容单元
-                    # （媒介资产层，见多渠道扩展设计的阶段 B），不是知识文档。
+                    # （媒介资产层，见多渠道扩展设计的系列 B），不是知识文档。
                     if post["rel"].startswith("video/"):
                         skipped_video += 1
                         continue
@@ -543,7 +544,7 @@ def cmd_validate(argv=None) -> int:
             posts = lp.docs_corpus(Path(args.docs))
             tracks, unclassified = lp.classify(posts, rules)
             if unclassified:
-                errors.append("有 {} 篇文章没归到任何赛道 —— 先补 learning-path"
+                errors.append("有 {} 篇文章没归到任何合集 —— 先补 learning-path"
                               " 规则".format(len(unclassified)))
             corpus_flat = {p["rel"] for p in posts}
         except Exception as exc:  # noqa: BLE001 校验器自身不许被语料异常打崩
@@ -759,7 +760,7 @@ def cmd_pages(argv=None) -> int:
                     next_series.get("title", next_sid), cid, next_sid))
             if nav:
                 lines += ["---", "", " | ".join(nav), ""]
-            lines += ["---", "", "[← 返回 {} 合集]({}) | [浏览全部系列](/learning/)".format(
+            lines += ["---", "", "[← 返回 {} 合集]({}) | [浏览全部合集](/learning/)".format(
                 ctitle, "/learning/{}/".format(cid)), ""]
 
             page_dir = out_root / cid / sid
@@ -866,7 +867,7 @@ def cmd_runtime(argv=None) -> int:
                     "series_id": sid,
                     # 系列独立页（Phase 2 的第三级）：/learning/<合集>/<系列>/
                     "series_url": "/learning/{}/{}/".format(cid, sid),
-                    # 合集页里的阶段锚点 —— 没有独立页时的回退位置。
+                    # 合集页里的系列锚点 —— 没有独立页时的回退位置。
                     "series_anchor_url": "/learning/{}/#stage-{}".format(cid, sid),
                     # 系列感知上下篇：按登记顺序（draft 不占位）。
                     "prev": _neighbor(-1),

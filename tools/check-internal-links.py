@@ -202,7 +202,7 @@ def _link_key(raw: str) -> str:
 
     产物里是绝对地址（`/learning/dataplane/_index/`），母稿里是相对路径
     （`../../../dataplane/_index.md`）—— 中间段数对不上，只有末两段是稳的
-    （阶段 + 文件名）。`index.md` 在产物里不出现（目录 URL 自带），要去掉。
+    （系列 + 文件名）。`index.md` 在产物里不出现（目录 URL 自带），要去掉。
     """
     target = decode(raw.split("#", 1)[0].split("?", 1)[0]).strip()
     if not target:
@@ -284,7 +284,7 @@ def _key_matches(key: str, candidates) -> bool:
     """这个键是不是在候选键里。
 
     段后缀匹配：母稿里写的是相对路径（段数少），产物里是绝对地址
-    （前面多出日期、赛道几段）。末两段通常就对得上，只剩一段时
+    （前面多出日期、合集几段）。末两段通常就对得上，只剩一段时
     （文件名直接挂在目录下的那种）靠后缀匹配兜住。
     """
     if not key:

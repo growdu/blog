@@ -8,7 +8,7 @@ description: "召回率怎么量、延迟怎么量、参数怎么调？本文定
 | --- | --- | --- |
 | growdu | 深挖文。讲向量检索最实在的两件事怎么落地：**召回率怎么量**——recall@k 的定义、两种拿到「精确答案」的办法（`enable_indexscan = off` 与 IVFFlat `probes = lists`）、一条能直接跑的对比 SQL；**参数怎么调**——HNSW 的 `ef_search`（查询期）与 `ef_construction` / `m`（建索引期）、IVFFlat 的 `lists`（建索引期）与 `probes`（查询期），以及 `ivfflatcostestimate` 里的 `ratio = probes / lists` 怎么把参数变成规划器眼里的代价；再加二进制量化的取舍（`binary_quantize` 的 32 倍压缩与重排）、五个常见错误与一条可复跑的调参循环。pgvector 侧行号锚定 `v0.8.7-147-g11d2b80`（`11d2b80`）。 | 2026-12-04 |
 
-> 本文是「pgvector 源码内核」赛道 L7 阶段的第二篇。同阶段上一篇：
+> 本文是「pgvector 源码内核」合集 L7 系列的第二篇。同系列上一篇：
 > [从建表到监控：一条向量检索链路的落地](./../pipeline-from-table-to-monitor/index.md)
 >
 > 读完之后你应该能回答：

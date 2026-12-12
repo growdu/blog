@@ -3,16 +3,16 @@
 用法（在仓库根跑）：
     .venv/bin/python tools/sync-review-scope.py [--dry-run]
 
-审校台账里全是**数**：多少篇被排除、每个桶多少篇、每条赛道多少篇。
+审校台账里全是**数**：多少篇被排除、每个桶多少篇、每个合集多少篇。
 这些数是人手写的，docs/ 一动它们就过期。过期还不报错 —— 台账读起来
 照样通顺，只是审校工作量算错了。
 
 本脚本按实况重算并回写：
 
 1. **排除清单**：删掉指向已不存在文件的条目（文章被删了，路径还挂着），
-   去掉重复，补上机械判据认出的非内容（新阶段的目录页）；
+   去掉重复，补上机械判据认出的非内容（新系列的目录页）；
 2. **四个桶的篇数**：桶表、各小节标题、清单条目数，三处必须一致；
-3. **逐赛道分布**：总数、各桶、技术文章、warn、DEP-00；
+3. **逐合集分布**：总数、各桶、技术文章、warn、DEP-00；
 4. **review/INDEX.md**：「共 N 篇已排除」。
 
 机械判据与 ``tests/test_review_records.py`` 里的那份一致（目录页、
@@ -35,16 +35,16 @@ SCOPE = REPO / "review" / "scope" / "2026-11-14-scope-classification.md"
 INDEX = REPO / "review" / "INDEX.md"
 
 BUCKETS = ["桶 1", "桶 2", "桶 3", "桶 4"]
-# 赛道根目录页在「逐赛道分布」表里的行名 —— 与守卫
+# 合集根目录页在「逐合集分布」表里的行名 —— 与守卫
 # tests/test_review_records.py 的 TRACK_HOME 取同一个名字
 TRACK_HOME = "内容库首页"
 REPRINT_MARKER_RE = re.compile(r"^> 来源:", re.M)
 PATH_RE = re.compile(r"^- `(docs/[^`]+)`$", re.M)
-#: 台账正文里那句「现在是 N 条赛道（M 条在更新 + H 条历史）」——
-#: 赛道数会变（新增赛道），手改迟早漏掉，所以按规则表现算。
+#: 台账正文里那句「现在是 N 个合集（M 条在更新 + H 条历史）」——
+#: 合集数会变（新增合集），手改迟早漏掉，所以按规则表现算。
 TRACK_COUNT_PROSE_RE = re.compile(
-    r"现在是[零一二三四五六七八九十百\d]+条赛道"
-    r"（\d+\s*条在更新\s*\+\s*\d+\s*条历史）")
+    r"现在是[零一二三四五六七八九十百\d]+个合集"
+    r"（\d+\s*个在更新\s*\+\s*\d+\s*个历史）")
 
 
 # --- 机械判据 --------------------------------------------------------------
@@ -167,7 +167,7 @@ def main() -> int:
     missing = [p for p in sorted(DOCS.rglob("*.md"))
                if mechanically_non_article(p)
                and p.relative_to(REPO).as_posix() not in excluded]
-    # 新阶段目录页归到桶 1 的「站点目录页」小节
+    # 新系列目录页归到桶 1 的「站点目录页」小节
     site_pages = [p.relative_to(REPO).as_posix() for p in missing
                   if p.name == "_index.md"]
     other = [p.relative_to(REPO).as_posix() for p in missing
@@ -232,17 +232,17 @@ def main() -> int:
     for p in dropped[:5]:
         print("  删：%s" % p)
 
-    # --- 3. 逐赛道分布（实算） ---
+    # --- 3. 逐合集分布（实算） ---
     per_track = _per_track(kept)
     if per_track is not None:
         new_text = SCOPE.read_text(encoding="utf-8")
         new_text = _rewrite_track_table(new_text, per_track)
-        # 表里的行会自动补，正文那句「现在是 N 条赛道」也得跟上 ——
-        # 新增赛道时最容易漏的就是这一句（表补了，散文还停在老数字）。
+        # 表里的行会自动补，正文那句「现在是 N 个合集」也得跟上 ——
+        # 新增合集时最容易漏的就是这一句（表补了，散文还停在老数字）。
         new_text = _rewrite_track_prose(new_text)
         if not args.dry_run:
             SCOPE.write_text(new_text, encoding="utf-8")
-        print("逐赛道分布：%d 条赛道已重算" % len(per_track))
+        print("逐合集分布：%d 个合集已重算" % len(per_track))
 
     # --- 4. review/INDEX.md 的三个数 ---
     total = sum(len(kept[label]) for label in BUCKETS)
@@ -263,7 +263,7 @@ def main() -> int:
 
 
 def _per_track(kept: dict[str, list[str]]) -> dict[str, dict] | None:
-    """每条赛道的分布：总数、各桶、技术文章、warn、DEP-00。"""
+    """每个合集的分布：总数、各桶、技术文章、warn、DEP-00。"""
     bucket_of = {}
     for label in BUCKETS:
         for p in kept[label]:
@@ -273,9 +273,9 @@ def _per_track(kept: dict[str, list[str]]) -> dict[str, dict] | None:
     for p in sorted(DOCS.rglob("*.md")):
         rel = p.relative_to(REPO).as_posix()
         parts = rel.split("/")
-        # docs/source-tracks/<赛道>/... 或 docs/<赛道>/...
+        # docs/source-tracks/<合集>/... 或 docs/<合集>/...
         if len(parts) >= 3 and parts[1] == "source-tracks":
-            # 赛道根目录页不是一条赛道 —— 跟守卫
+            # 合集根目录页不是一个合集 —— 跟守卫
             # （tests/test_review_records.py 的 TRACK_HOME）取同一个名字
             track = TRACK_HOME if parts[2] == "_index.md" else parts[2]
         elif len(parts) >= 2:
@@ -317,20 +317,20 @@ def _per_track(kept: dict[str, list[str]]) -> dict[str, dict] | None:
 
 
 def _rewrite_track_table(text: str, per_track: dict[str, dict]) -> str:
-    """把「逐赛道分布」表的每一行按实况重写。
+    """把「逐合集分布」表的每一行按实况重写。
 
-    新增赛道时表里会**多出一条**行 —— 光改已有行不够，
+    新增合集时表里会**多出一条**行 —— 光改已有行不够，
     少一条就会被 `tests/test_review_records.py` 的
-    「表里的赛道和 docs/ 下的赛道对不上」守卫判红。
-    新行按赛道名的字典序插到对应的位置上（表里的赛道行本来就是字典序）。
+    「表里的合集和 docs/ 下的合集对不上」守卫判红。
+    新行按合集名的字典序插到对应的位置上（表里的合集行本来就是字典序）。
     """
     lines = text.split("\n")
     out = []
     in_table = False
-    # 表里还没有、但 docs/ 下已经有的赛道 —— 按字典序排好，等着插进去
+    # 表里还没有、但 docs/ 下已经有的合集 —— 按字典序排好，等着插进去
     pending = sorted(set(per_track) - _table_track_names(text))
     for line in lines:
-        if line.startswith("| 赛道 |"):
+        if line.startswith("| 合集 |"):
             in_table = True
             out.append(line)
             continue
@@ -341,7 +341,7 @@ def _rewrite_track_table(text: str, per_track: dict[str, dict]) -> str:
                 total = {k: sum(v[k] for v in per_track.values())
                          for k in ("total", "桶 1", "桶 2", "桶 3", "桶 4",
                                    "tech", "warn", "dep0")}
-                # 合计行之前，把还没插进去的赛道行补齐
+                # 合计行之前，把还没插进去的合集行补齐
                 for extra in pending:
                     out.append(_track_row(extra, per_track[extra]))
                 pending = []
@@ -358,7 +358,7 @@ def _rewrite_track_table(text: str, per_track: dict[str, dict]) -> str:
             if d is None:
                 out.append(line)
                 continue
-            # 把字典序排在这个赛道之前、还没插进去的新赛道行先插上
+            # 把字典序排在这个合集之前、还没插进去的新合集行先插上
             # （「内容库首页」是表里固定的第一行，不参与字典序）
             while pending and pending[0] < name and name != TRACK_HOME:
                 extra = pending.pop(0)
@@ -372,9 +372,9 @@ def _rewrite_track_table(text: str, per_track: dict[str, dict]) -> str:
 
 
 def _rewrite_track_prose(text: str) -> str:
-    """把「现在是 N 条赛道（M 条在更新 + H 条历史）」按规则表现算。
+    """把「现在是 N 个合集（M 条在更新 + H 条历史）」按规则表现算。
 
-    赛道数来自 `data/learning-path.json`：`tracks` 是当前赛道，
+    合集数来自 `data/learning-path.json`：`tracks` 是当前合集，
     `history.tracks` 是历史学习路径。台账的表由 `_rewrite_track_table`
     自动补行，正文这句手写就容易漏 —— 补上一句，让两处同源。
     """
@@ -386,7 +386,7 @@ def _rewrite_track_prose(text: str) -> str:
     current = len(rules.get("tracks", []))
     history = len(rules.get("history", {}).get("tracks", []))
     return TRACK_COUNT_PROSE_RE.sub(
-        "现在是 %d 条赛道（%d 条在更新 + %d 条历史）"
+        "现在是 %d 个合集（%d 个在更新 + %d 个历史）"
         % (current + history, current, history),
         text)
 
@@ -398,11 +398,11 @@ def _track_row(name: str, d: dict) -> str:
 
 
 def _table_track_names(text: str) -> set[str]:
-    """表里已经列出的赛道名（不含表头、合计行与手写行）。"""
+    """表里已经列出的合集名（不含表头、合计行与手写行）。"""
     names = set()
     in_table = False
     for line in text.split("\n"):
-        if line.startswith("| 赛道 |"):
+        if line.startswith("| 合集 |"):
             in_table = True
             continue
         if in_table and line.startswith("|"):

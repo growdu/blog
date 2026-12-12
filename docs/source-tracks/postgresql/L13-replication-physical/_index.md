@@ -12,7 +12,7 @@ tags:
 
 能说清主备之间怎么流复制、复制槽挡住了什么、故障怎么切换。
 
-> **本阶段的目标**：能说清主备之间怎么流复制、复制槽挡住了什么、故障怎么切换。
+> **本系列的目标**：能说清主备之间怎么流复制、复制槽挡住了什么、故障怎么切换。
 
 这一段对应 PostgreSQL 源码的 `replication` 模块 —— 物理复制的实现在 `src/backend/replication/`（`walsender.c`、`walreceiver.c`、`slot.c`）。
 

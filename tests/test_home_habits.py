@@ -103,7 +103,7 @@ def test_the_data_file_is_copied_into_the_hexo_data_dir() -> None:
 def test_the_habit_band_sits_between_the_stats_bar_and_the_learning_path() -> None:
     """顺序是：统计条 → 习惯条 → 学习路径。
 
-    少了中间那条，前后是断的 —— 读者看到一堆赛道，不知道该拿它们干什么。
+    少了中间那条，前后是断的 —— 读者看到一堆合集，不知道该拿它们干什么。
     """
     text = HOME_CONTENT.read_text(encoding="utf-8")
 
