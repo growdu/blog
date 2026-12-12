@@ -115,23 +115,56 @@ def test_the_counters_carry_the_site_wide_labels():
 
 
 def test_the_footer_loads_busuanzi_once():
-    """页脚只加载一次计数脚本，不含旧统计嵌入。
+    """页脚的计数加载器：不蒜子为主、Vercount 兜底，各恰好一次。
 
-    2026-12-11：不蒜子原站（busuanzi.ibruce.info）的数据端点持续 502，
-    换到协议兼容的 Vercount（cn.vercount.one）——它填的还是
-    ``busuanzi_container_*`` / ``busuanzi_value_*`` 这组固定 ID。
-    原站域名必须保持清场状态：哪天它悄悄回来，计数会被算两份。
+    2026-12-12 起的策略：不蒜子的脚本文件一直健在（死的只是数据端点），
+    所以先加载不蒜子；4 秒宽限期里 ``busuanzi_value_*`` 没被填上数字
+    （或脚本文件本身挂了）才注入协议兼容的 Vercount。不蒜子活着时
+    Vercount 一个请求都不该收到——两个脚本各恰好一次是底线。
+    GoatCounter 的旧采集代码继续保持清场。
     """
     footer = _strip_comments(_read(FOOTER))
+    assert footer.count(
+        "busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js") == 1
     assert footer.count("cn.vercount.one/js") == 1
-    assert "busuanzi.ibruce.info" not in footer
-    assert "busuanzi.pure.mini.js" not in footer
+    # 兜底必须真有触发条件：宽限期、span 数字探测、双方各自的防重载哨兵。
+    assert "GRACE_MS" in footer
+    assert "counterFilled" in footer
+    assert "busuanzi-primary-loaded" in footer
+    assert "vercount-fallback-loaded" in footer
     assert "gc.zgo.at" not in footer
     assert "data-goatcounter" not in footer
 
+    # 主脚本换了，预热也得跟上：head 里的 preconnect 两个域名都要有。
+    head = _read(PARTIAL / "head.ejs")
+    assert head.count('href="https://busuanzi.ibruce.info"') == 2
+    assert head.count('href="https://vercount.one"') == 2
 
-def test_the_built_pages_use_busuanzi():
-    """构建产物里首页和文章页都加载计数脚本（Vercount）。
+
+def test_the_patcher_copy_of_the_loader_agrees_with_the_footer():
+    """patch-theme.py 的注入抄本必须与 footer.ejs 的现役块逐字节一致。
+
+    这份抄本只在主题树缺 ``busuanzi-scripts-injected`` 标记时才会真的
+    写下去——仓库主题自带标记，平时注入被跳过，**正因为平时不跑，
+    两份抄本漂了也没人发现**；等哪天从干净主题树重建，写进去的就是
+    一份过期的计数策略。
+    """
+    patcher = _read(PATCH_THEME)
+    m = re.search(r"stats_block = r\"\"\"(.*?)\"\"\"", patcher, re.S)
+    assert m, "patch-theme.py 里没有 stats_block"
+    stats = m.group(1)
+    footer = _read(FOOTER)
+    first_line = stats.splitlines()[0]
+    assert first_line in footer, "footer 里没有注入块的起始注释"
+    start = footer.index(first_line)
+    end = footer.index("<% } %>", start) + len("<% } %>")
+    assert stats == footer[start:end], (
+        "patch-theme.py 的 stats_block 与 footer.ejs 的计数块漂移了 —— "
+        "改计数策略时两份抄本要一起改")
+
+
+def test_the_built_pages_use_the_primary_and_fallback_counters():
+    """构建产物里首页和文章页都带完整加载器（主 + 备都在）。
 
     对着 ``public/`` 查，不是对着模板查：模板对了、产物没对，
     中间隔着的正是 sync-hexo 和 patch-theme 那两步。
@@ -145,8 +178,8 @@ def test_the_built_pages_use_busuanzi():
 
         html = built.read_text(encoding="utf-8")
 
+        assert "busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js" in html
         assert "cn.vercount.one/js" in html
-        assert "busuanzi.ibruce.info" not in html
         assert "gc.zgo.at" not in html
         assert "data-goatcounter" not in html
 

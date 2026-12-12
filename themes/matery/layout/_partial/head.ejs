@@ -90,6 +90,8 @@
 <meta property="og:title" content="<%= page.title || config.title %>">
 <% var _u = url_for(page.path); var _rel = (config.root && _u.indexOf(config.root) === 0) ? _u.slice(config.root.length) : _u.replace(/^\/+/, ''); var _selfUrl = config.url + '/' + _rel; var _ogRaw = page.cover || page.thumbnail || '/medias/featureimages/0.jpg'; var ogImage = /^https?:\/\//i.test(_ogRaw) ? _ogRaw : config.url + _ogRaw; %>
 <meta name="theme-color" content="#009688">
+<link rel="preconnect" href="https://busuanzi.ibruce.info">
+<link rel="dns-prefetch" href="https://busuanzi.ibruce.info">
 <link rel="preconnect" href="https://vercount.one">
 <link rel="dns-prefetch" href="https://vercount.one">
 <link rel="preconnect" href="https://api.github.com">

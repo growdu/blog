@@ -178,6 +178,8 @@ print(f"Wrote {os.path.relpath(reward_ejs_path, theme_dir)} (centered-modal rewa
 inject_css = r"""<meta property="og:title" content="<%= page.title || config.title %>">
 <% var _u = url_for(page.path); var _rel = (config.root && _u.indexOf(config.root) === 0) ? _u.slice(config.root.length) : _u.replace(/^\/+/, ''); var _selfUrl = config.url + '/' + _rel; var _ogRaw = page.cover || page.thumbnail || '/medias/featureimages/0.jpg'; var ogImage = /^https?:\/\//i.test(_ogRaw) ? _ogRaw : config.url + _ogRaw; %>
 <meta name="theme-color" content="#009688">
+<link rel="preconnect" href="https://busuanzi.ibruce.info">
+<link rel="dns-prefetch" href="https://busuanzi.ibruce.info">
 <link rel="preconnect" href="https://vercount.one">
 <link rel="dns-prefetch" href="https://vercount.one">
 <link rel="preconnect" href="https://api.github.com">
@@ -1998,11 +2000,60 @@ if os.path.isfile(_bg_content):
 # Idempotent via the 'busuanzi-scripts-injected' marker.  The legacy
 # marker 'busuanzi-footer-injected' (and any <div> it left behind) is
 # stripped on every run so we converge on the new layout.
-stats_block = r"""<%# busuanzi-scripts-injected %>
-<%# 不蒜子原站数据端点持续 502，用协议兼容的 Vercount（填同一组
-    busuanzi_container_* / busuanzi_value_* ID）。 %>
+stats_block = r"""<%# busuanzi-scripts-injected：站点 PV/UV 与文章 PV 共用这一份脚本。 %>
+<%# 2026-12-12：计数策略改成「不蒜子为主、Vercount 兜底」。
+    不蒜子的脚本文件一直健在（200），死的只是数据端点——所以先加载
+    不蒜子；4 秒宽限期过后 busuanzi_value_* 还没被填上任何数字，就认定
+    数据端点又死了，注入协议兼容的 Vercount（填同一组固定 ID，模板
+    零改动）。不蒜子 4 秒内回数的每一天，Vercount 一个请求都收不到；
+    哪天不蒜子复活，老数字自动回来。 %>
 <% if (theme.siteCounter && theme.siteCounter.enable) { %>
-<script async src="https://cn.vercount.one/js"></script>
+<script>
+(function () {
+  var BUSUANZI = 'https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js';
+  var VERCOUNT = 'https://cn.vercount.one/js';
+  var GRACE_MS = 4000;
+
+  /* 宽限期的判断标准：页面上任意一个 busuanzi_value_* 被填进了数字。
+     数据端点死了时脚本照样 200，只是 JSONP 永远不来，span 一直空着。 */
+  function counterFilled() {
+    var els = document.querySelectorAll('[id^="busuanzi_value_"]');
+    for (var i = 0; i < els.length; i++) {
+      if (/\d/.test(els[i].textContent)) return true;
+    }
+    return false;
+  }
+
+  function loadVercount() {
+    if (document.getElementById('vercount-fallback-loaded')) return;
+    var s = document.createElement('script');
+    s.id = 'vercount-fallback-loaded';
+    s.src = VERCOUNT;
+    s.async = true;
+    (document.body || document.head).appendChild(s);
+  }
+
+  function loadBusuanzi() {
+    if (document.getElementById('busuanzi-primary-loaded')) return;
+    var s = document.createElement('script');
+    s.id = 'busuanzi-primary-loaded';
+    s.src = BUSUANZI;
+    s.async = true;
+    /* 脚本文件本身挂了（连 200 都拿不到）就不用等宽限期。 */
+    s.onerror = loadVercount;
+    (document.body || document.head).appendChild(s);
+    window.setTimeout(function () {
+      if (!counterFilled()) loadVercount();
+    }, GRACE_MS);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', loadBusuanzi);
+  } else {
+    loadBusuanzi();
+  }
+})();
+</script>
 <% } %>"""
 
 footer_path = os.path.join(theme_dir, "layout", "_partial", "footer.ejs")
