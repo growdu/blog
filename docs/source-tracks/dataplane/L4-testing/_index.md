@@ -16,7 +16,6 @@ tags:
 
 - [fastp时间规划](./fastup时间规划.md)
 - [fastup模拟UE测试](./fastup模拟UE测试.md)
-- [fastup测试优化完成情况](./fastup测试优化完成情况.md)
 - [shofastup测试](./fastup测试报告/index.md)
 - [fastgtpu发包测试说明文档](./fastup发包测试说明文档.md)
 - [fatsup cpu间转发测试报告](./fatsup-cpu间转发测试报告/index.md)

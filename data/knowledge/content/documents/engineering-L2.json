@@ -273,21 +273,11 @@
       "summary": "docusaurus是一个基于markdown的现代化文档框架，可以基于makrdown编写产品的手册并发布。"
     },
     {
-      "id": "L2-tooling-opc",
-      "title": "opc",
-      "source": "docs/source-tracks/engineering/L2-tooling/opc.md",
-      "permalink": "/2026/07/09/source-tracks/engineering/L2-tooling/opc/",
-      "order": 270,
-      "role": "core",
-      "status": "published",
-      "summary": "继续开发完善，边实现过程记录到code.md，需要记录设计决策、偏离、权衡和待确认问题。"
-    },
-    {
       "id": "L2-tooling-gpu-verification",
       "title": "显卡功能验证：FurMark 压测与 GPU-Z 传感器检测",
       "source": "docs/source-tracks/engineering/L2-tooling/gpu-verification/index.md",
       "permalink": "/2026/12/02/source-tracks/engineering/L2-tooling/gpu-verification/",
-      "order": 280,
+      "order": 270,
       "role": "core",
       "status": "published",
       "summary": "买到一张二手卡或者新机器到手，怎么确认显卡是好的？这一篇讲两个工具怎么配合：GPU-Z 先把硬件信息、驱动和传感器读数摊开，FurMark 再上满载压温度功耗。"

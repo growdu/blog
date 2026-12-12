@@ -16,7 +16,6 @@ Raft 与 DCF 怎么选主、怎么记账、怎么在分区时保证不脑裂。
 
 - [c-raft分布式存储方案](./c-raft分布式存储方案.md)
 - [c-raft](./c-rart.md)
-- [corosy-qdevice源码阅读](./corosy-qdevice源码阅读.md)
 - [corosync-qdevice中ffsplit与lsm算法的区别](./corosync-qdevice中ffsplit与lsm算法的区别.md)
 - [corosync-qdevice源码阅读](./corosync-qdevice源码阅读.md)
 - [corosync-qdevice详解](./corosync-qdevice详解.md)

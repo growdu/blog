@@ -85,7 +85,7 @@ DEP-00 219 篇不变
 
 | 桶 | 含义 | 篇数 | 技术深度五要素 |
 | --- | --- | --- | --- |
-| 1 非内容 | 根本不面向读者：站点目录页、代码仓库说明、内部工作文档、外链指北、只有标题的未成稿 | 180 | 不审 |
+| 1 非内容 | 根本不面向读者：站点目录页、代码仓库说明、内部工作文档、外链指北、只有标题的未成稿 | 155 | 不审 |
 | 2 速查/清单/操作类 | 面向读者，但形态是命令表、步骤、清单，没有成篇解释 | 41 | 不适用 |
 | 3 非技术内容 | 面向读者，但写的是生活、备考、内部规范 | 30 | 不适用 |
 | 4 转载内容 | 标了来源、署名他人的转载稿 | 17 | 不按原创稿审改 |
@@ -129,13 +129,13 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 | ai-tools | 30 | 4 | 0 | 6 | 17 | 3 | 56 | 9 |
 | blogging | 10 | 3 | 0 | 0 | 0 | 7 | 7 | 2 |
 | ceph | 23 | 6 | 0 | 0 | 0 | 17 | 19 | 4 |
-| dataplane | 49 | 7 | 9 | 0 | 0 | 33 | 32 | 20 |
-| distributed | 69 | 12 | 1 | 0 | 0 | 56 | 56 | 31 |
+| dataplane | 47 | 5 | 9 | 0 | 0 | 33 | 30 | 18 |
+| distributed | 62 | 5 | 1 | 0 | 0 | 56 | 49 | 24 |
 | dpdk | 24 | 8 | 0 | 0 | 0 | 16 | 16 | 4 |
-| engineering | 115 | 23 | 24 | 0 | 0 | 68 | 93 | 61 |
+| engineering | 108 | 16 | 24 | 0 | 0 | 68 | 87 | 55 |
 | gpu-systems | 22 | 7 | 0 | 0 | 0 | 15 | 16 | 7 |
-| life | 30 | 6 | 0 | 24 | 0 | 0 | 40 | 5 |
-| linux | 71 | 14 | 7 | 0 | 0 | 50 | 46 | 32 |
+| life | 29 | 5 | 0 | 24 | 0 | 0 | 39 | 4 |
+| linux | 63 | 6 | 7 | 0 | 0 | 50 | 38 | 24 |
 | linux-kernel | 50 | 14 | 0 | 0 | 0 | 36 | 12 | 11 |
 | llm-dev | 41 | 10 | 0 | 0 | 0 | 31 | 28 | 7 |
 | nginx | 25 | 9 | 0 | 0 | 0 | 16 | 4 | 3 |
@@ -145,13 +145,13 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 | redis | 25 | 9 | 0 | 0 | 0 | 16 | 20 | 0 |
 | spdk | 19 | 7 | 0 | 0 | 0 | 12 | 14 | 4 |
 | vllm | 19 | 7 | 0 | 0 | 0 | 12 | 18 | 5 |
-| **合计** | **890** | **180** | **41** | **30** | **17** | **622** | **687** | **223** |
+| **合计** | **865** | **155** | **41** | **30** | **17** | **622** | **663** | **199** |
 
 ## 排除清单
 
 下面四桶逐篇列出。契约测试守着两件事：清单里的路径不许悬空；审校记录的原文不许落在清单里。
 
-### 桶 1 非内容（180 篇）
+### 桶 1 非内容（155 篇）
 
 
 #### 站点目录页（144 篇）
@@ -303,28 +303,9 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 - `docs/source-tracks/vllm/L5-distributed/_index.md`
 - `docs/source-tracks/vllm/L6-serving-tuning/_index.md`
 
-#### 只有标题的未成稿（19 篇）
+#### 只有标题的未成稿（0 篇）
 
 
-- `docs/source-tracks/engineering/L1-basics/download.md`
-- `docs/source-tracks/distributed/L3-ha-and-dr/Patroni详解.md`
-- `docs/source-tracks/distributed/L2-consensus/corosy-qdevice源码阅读.md`
-- `docs/source-tracks/distributed/L3-ha-and-dr/业界高可用解决方案.md`
-- `docs/source-tracks/distributed/L4-field-notes/repmgr网络割裂问题.md`
-- `docs/source-tracks/distributed/L3-ha-and-dr/主流分布式高可用方案.md`
-- `docs/source-tracks/distributed/L1-foundations/分布式存储需要解决的问题.md`
-- `docs/source-tracks/distributed/L1-foundations/分布式系统设计必知必会.md`
-- `docs/source-tracks/dataplane/L3-plugin-dev/vpp插件开发.md`
-- `docs/source-tracks/engineering/L1-basics/pytest/pytest进阶.md`
-- `docs/source-tracks/engineering/L1-basics/rust设计原则.md`
-- `docs/source-tracks/linux/L3-kernel-internals/linux数据预取.md`
-- `docs/source-tracks/linux/L1-daily-ops/shell使用.md`
-- `docs/source-tracks/linux/L4-networking/C语言网络编程库选择.md`
-- `docs/source-tracks/linux/L4-networking/mtu路径发现pmtu详解.md`
-- `docs/source-tracks/engineering/L4-web/gui.md`
-- `docs/source-tracks/engineering/L4-web/read-pdfbox-source-code.md`
-- `docs/source-tracks/linux/L4-networking/tcp socket必知必会.md`
-- `docs/source-tracks/linux/L5-filesystem/sshfs-win精讲.md`
 
 #### 代码仓库说明（11 篇）
 
@@ -341,19 +322,13 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 - `docs/source-tracks/engineering/L2-tooling/shell-work/readme.md`
 - `docs/source-tracks/engineering/L2-tooling/shell-work/vim/readme.md`
 
-#### 内部工作文档与记录（4 篇）
+#### 内部工作文档与记录（0 篇）
 
 
-- `docs/source-tracks/engineering/L1-basics/normal.md`
-- `docs/source-tracks/dataplane/L4-testing/fastup测试优化完成情况.md`
-- `docs/source-tracks/life/L3-economy/zhuangxiu.md`
-- `docs/source-tracks/engineering/L2-tooling/opc.md`
 
-#### 只有外链的指北页（2 篇）
+#### 只有外链的指北页（0 篇）
 
 
-- `docs/source-tracks/linux/L3-kernel-internals/linux内核指北.md`
-- `docs/source-tracks/linux/L3-kernel-internals/uboot指北.md`
 
 ### 桶 2 速查/清单/操作类（41 篇）
 

@@ -83,21 +83,11 @@
       "summary": "在dpdk插件的main.c通过判断/dev/kni是否存在来确定rte_kni模块是否加载。"
     },
     {
-      "id": "L3-plugin-dev-vpp插件开发",
-      "title": "vpp插件开发",
-      "source": "docs/source-tracks/dataplane/L3-plugin-dev/vpp插件开发.md",
-      "permalink": "/2022/11/20/source-tracks/dataplane/L3-plugin-dev/vpp%E6%8F%92%E4%BB%B6%E5%BC%80%E5%8F%91/",
-      "order": 80,
-      "role": "core",
-      "status": "published",
-      "summary": "vpp 插件开发笔记（内容还在整理）。"
-    },
-    {
       "id": "L3-plugin-dev-fastup-kni设计实现说明文档",
       "title": "fastup kni设计实现说明文档",
       "source": "docs/source-tracks/dataplane/L3-plugin-dev/fastup-kni设计实现说明文档/index.md",
       "permalink": "/2026/07/27/source-tracks/dataplane/L3-plugin-dev/fastup-kni%E8%AE%BE%E8%AE%A1%E5%AE%9E%E7%8E%B0%E8%AF%B4%E6%98%8E%E6%96%87%E6%A1%A3/",
-      "order": 90,
+      "order": 80,
       "role": "core",
       "status": "published",
       "summary": "当前5G小基站CDU控制面和数据面需要使用两个网口与核心网进行通信。但对于CDU而言，控制面数据量较小，且属于突发性流量；而数据面数据量较大，为持续性流量。相对于数据面来说，控制面流量几乎可以忽略不计。在当前设计中，控制面却需要占用一张网卡，这带来了巨大的资源消耗和维护成本。"

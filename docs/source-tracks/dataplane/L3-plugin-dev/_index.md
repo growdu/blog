@@ -18,7 +18,6 @@ tags:
 - [vpp](./vpp.md)
 - [vpp使用](./vpp使用.md)
 - [vpp使用kni](./vpp使用kni.md)
-- [vpp插件开发](./vpp插件开发.md)
 - [cdu_nxp2160_ptp1588v2实现方案](./cdu_nxp2160_ptp1588v2实现方案.md)
 - [fastgtpu配置及cli说明文档](./fastgtpu配置及cli说明文档.md)
 - [fastup kni设计实现说明文档](./fastup-kni设计实现说明文档/index.md)

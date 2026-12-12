@@ -23,21 +23,11 @@
       "summary": "自建房玻璃窗户面积汇总：每扇窗的长宽数量与面积换算，公式是面积(cm²) = 长 × 宽 × 数量。"
     },
     {
-      "id": "L3-economy-zhuangxiu",
-      "title": "装修款项统计",
-      "source": "docs/source-tracks/life/L3-economy/zhuangxiu.md",
-      "permalink": "/2026/10/21/source-tracks/life/L3-economy/zhuangxiu/",
-      "order": 20,
-      "role": "core",
-      "status": "published",
-      "summary": "装修款项统计：材料费、油漆、雕刻、玻璃、木工工钱等各项开销的明细。"
-    },
-    {
       "id": "L3-economy-self-host",
       "title": "自托管服务全家桶：从原文方案到可复制实操手册",
       "source": "docs/source-tracks/life/L3-economy/self-host/index.md",
       "permalink": "/2026/10/23/source-tracks/life/L3-economy/self-host/",
-      "order": 30,
+      "order": 20,
       "role": "core",
       "status": "published",
       "summary": "原文最有价值的不是那 28 个服务清单，而是他反复强调的 4 条判断原则。清单会过时，原则不会。"
@@ -47,7 +37,7 @@
       "title": "大环境之下：一个数据库内核开发工程师的思考、建议与自处",
       "source": "docs/source-tracks/life/L3-economy/economic-downturn-strategy/index.md",
       "permalink": "/2026/10/28/source-tracks/life/L3-economy/economic-downturn-strategy/",
-      "order": 40,
+      "order": 30,
       "role": "core",
       "status": "published",
       "summary": "我不想预测 GDP 明年是 4.2% 还是 3.8%，那种精确度是假的。我只说我能观察到的结构。"
@@ -57,7 +47,7 @@
       "title": "经济下行周期下的数据库内核工程师：深度版 —— 十四项关键读数、八条建议与指标看板",
       "source": "docs/source-tracks/life/L3-economy/economic-downturn-deep-dive/index.md",
       "permalink": "/2026/10/28/source-tracks/life/L3-economy/economic-downturn-deep-dive/",
-      "order": 50,
+      "order": 40,
       "role": "core",
       "status": "published",
       "summary": "写经济分析不是我的专业。写内核才是。"

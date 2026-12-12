@@ -23,7 +23,6 @@ tags:
 - [linux常用高级命令](./linux常用高级命令.md)
 - [linux目录介绍](./linux目录介绍.md)
 - [reference](./logrotate机制详解.md)
-- [shell使用](./shell使用.md)
 - [本地git仓库](./本地git仓库.md)
 - [用以下命令判断是否是否设置了该参数](./解决SSH连接Linux超时自动断开.md)
 - [银河麒麟V10 远程桌面_银河麒麟v10远程桌面-CSDN博客](./银河麒麟V10%20远程桌面_银河麒麟v10远程桌面-CSDN博客.md)

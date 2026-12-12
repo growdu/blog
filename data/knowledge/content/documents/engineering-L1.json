@@ -73,21 +73,11 @@
       "summary": "数据结构按照视点不同可分为：逻辑结构和物理结构"
     },
     {
-      "id": "L1-basics-download",
-      "title": "download tools",
-      "source": "docs/source-tracks/engineering/L1-basics/download.md",
-      "permalink": "/2018/10/21/source-tracks/engineering/L1-basics/download/",
-      "order": 70,
-      "role": "core",
-      "status": "published",
-      "summary": "常用下载工具清单：Linux 下的 flareget、xdm、uget，以及 Windows 下的 idm。"
-    },
-    {
       "id": "L1-basics-other",
       "title": "other",
       "source": "docs/source-tracks/engineering/L1-basics/other.md",
       "permalink": "/2018/10/21/source-tracks/engineering/L1-basics/other/",
-      "order": 80,
+      "order": 70,
       "role": "core",
       "status": "published",
       "summary": "几个日常小工具的用途速查：文本比较合并的 meld、跟踪系统调用的 strace，以及 man 的八章结构。"
@@ -97,7 +87,7 @@
       "title": "google extension",
       "source": "docs/source-tracks/engineering/L1-basics/google.md",
       "permalink": "/2018/10/21/source-tracks/engineering/L1-basics/google/",
-      "order": 90,
+      "order": 80,
       "role": "core",
       "status": "published",
       "summary": "Google 浏览器扩展清单：油猴、广告拦截、二维码、右键搜索、octotree 等等，每一条是什么用途。"
@@ -107,7 +97,7 @@
       "title": "git opreation",
       "source": "docs/source-tracks/engineering/L1-basics/git.md",
       "permalink": "/2018/11/16/source-tracks/engineering/L1-basics/git/",
-      "order": 100,
+      "order": 90,
       "role": "core",
       "status": "published",
       "summary": "常用 git 命令速查：add、commit、push、pull、checkout、branch、tag 的日常用法。"
@@ -117,7 +107,7 @@
       "title": "设计模式",
       "source": "docs/source-tracks/engineering/L1-basics/design-pattern.md",
       "permalink": "/2018/12/01/source-tracks/engineering/L1-basics/design-pattern/",
-      "order": 110,
+      "order": 100,
       "role": "core",
       "status": "published",
       "summary": "设计模式针对变化：哪些东西是变的、哪些是不变的，以及变化与稳定之间该怎么取舍。"
@@ -127,7 +117,7 @@
       "title": "sql总结",
       "source": "docs/source-tracks/engineering/L1-basics/sql.md",
       "permalink": "/2018/12/20/source-tracks/engineering/L1-basics/sql/",
-      "order": 120,
+      "order": 110,
       "role": "core",
       "status": "published",
       "summary": "结论：union all的性能大约是union的好几倍。"
@@ -137,7 +127,7 @@
       "title": "C语言变长数组（柔性数组）",
       "source": "docs/source-tracks/engineering/L1-basics/c语言变长数组.md",
       "permalink": "/2022/04/29/source-tracks/engineering/L1-basics/c%E8%AF%AD%E8%A8%80%E5%8F%98%E9%95%BF%E6%95%B0%E7%BB%84/",
-      "order": 130,
+      "order": 120,
       "role": "core",
       "status": "published",
       "summary": "C99支持变长数组，定义时可以不指定数组长度，分配时再根据实际长度进行分配。"
@@ -147,7 +137,7 @@
       "title": "程序基本构造",
       "source": "docs/source-tracks/engineering/L1-basics/程序基本构造.md",
       "permalink": "/2022/05/16/source-tracks/engineering/L1-basics/%E7%A8%8B%E5%BA%8F%E5%9F%BA%E6%9C%AC%E6%9E%84%E9%80%A0/",
-      "order": 140,
+      "order": 130,
       "role": "core",
       "status": "published",
       "summary": "程序的目的就是等待输入，进行处理，完成后输出。"
@@ -157,7 +147,7 @@
       "title": "autoconf使用",
       "source": "docs/source-tracks/engineering/L1-basics/autoconf使用.md",
       "permalink": "/2022/06/13/source-tracks/engineering/L1-basics/autoconf%E4%BD%BF%E7%94%A8/",
-      "order": 150,
+      "order": 140,
       "role": "core",
       "status": "published",
       "summary": "使用autoconf的最终目的是生成能够根据不同系统生成Makefile的configure文件，一般情况下我们需要准备如下内容："
@@ -167,7 +157,7 @@
       "title": "C语言内存血与泪教训——内存使用重要原则",
       "source": "docs/source-tracks/engineering/L1-basics/C语言内存使用血与泪教训.md",
       "permalink": "/2022/10/25/source-tracks/engineering/L1-basics/C%E8%AF%AD%E8%A8%80%E5%86%85%E5%AD%98%E4%BD%BF%E7%94%A8%E8%A1%80%E4%B8%8E%E6%B3%AA%E6%95%99%E8%AE%AD/",
-      "order": 160,
+      "order": 150,
       "role": "core",
       "status": "published",
       "summary": "C 语言内存管理的教训：malloc 的正确用法、常见的内存错误，以及写 C 时必须遵守的原则。"
@@ -177,7 +167,7 @@
       "title": "如何阅读autotool管理的C语言项目",
       "source": "docs/source-tracks/engineering/L1-basics/如何阅读autotool管理的C语言项目.md",
       "permalink": "/2022/10/25/source-tracks/engineering/L1-basics/%E5%A6%82%E4%BD%95%E9%98%85%E8%AF%BBautotool%E7%AE%A1%E7%90%86%E7%9A%84C%E8%AF%AD%E8%A8%80%E9%A1%B9%E7%9B%AE/",
-      "order": 170,
+      "order": 160,
       "role": "core",
       "status": "published",
       "summary": "autotool管理C语言项目的流程请参考autoconf使用."
@@ -187,7 +177,7 @@
       "title": "cmake使用指南",
       "source": "docs/source-tracks/engineering/L1-basics/cmake使用指南.md",
       "permalink": "/2023/02/10/source-tracks/engineering/L1-basics/cmake%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97/",
-      "order": 180,
+      "order": 170,
       "role": "core",
       "status": "published",
       "summary": "CMake 使用指南：常用变量、list 的操作，以及添加库、可执行程序、头文件路径和链接库的写法。"
@@ -197,7 +187,7 @@
       "title": "pytest自动化测试",
       "source": "docs/source-tracks/engineering/L1-basics/pytest自动化测试.md",
       "permalink": "/2023/08/12/source-tracks/engineering/L1-basics/pytest%E8%87%AA%E5%8A%A8%E5%8C%96%E6%B5%8B%E8%AF%95/",
-      "order": 190,
+      "order": 180,
       "role": "core",
       "status": "published",
       "summary": "用 pytest 写自动化测试：yaml 配置文件的语法规则，以及测试用例的组织方式。"
@@ -207,7 +197,7 @@
       "title": "python跨平台下载离线安装包",
       "source": "docs/source-tracks/engineering/L1-basics/python跨平台下载离线安装包.md",
       "permalink": "/2023/08/12/source-tracks/engineering/L1-basics/python%E8%B7%A8%E5%B9%B3%E5%8F%B0%E4%B8%8B%E8%BD%BD%E7%A6%BB%E7%BA%BF%E5%AE%89%E8%A3%85%E5%8C%85/",
-      "order": 200,
+      "order": 190,
       "role": "core",
       "status": "published",
       "summary": "以allure-pytest为例"
@@ -217,7 +207,7 @@
       "title": "python爬虫教程",
       "source": "docs/source-tracks/engineering/L1-basics/python爬虫教程.md",
       "permalink": "/2023/08/22/source-tracks/engineering/L1-basics/python%E7%88%AC%E8%99%AB%E6%95%99%E7%A8%8B/",
-      "order": 210,
+      "order": 200,
       "role": "core",
       "status": "published",
       "summary": "可以使用fake_useragent构建user-agent。"
@@ -227,27 +217,17 @@
       "title": "词法分析与语法分析教程",
       "source": "docs/source-tracks/engineering/L1-basics/词法分析与语法分析教程.md",
       "permalink": "/2023/08/22/source-tracks/engineering/L1-basics/%E8%AF%8D%E6%B3%95%E5%88%86%E6%9E%90%E4%B8%8E%E8%AF%AD%E6%B3%95%E5%88%86%E6%9E%90%E6%95%99%E7%A8%8B/",
-      "order": 220,
+      "order": 210,
       "role": "core",
       "status": "published",
       "summary": "在如下网址下载flex和bison，安装后将其bin目录配置到环境变量，在shell中能正确使用这两个命令表示配置成功。"
-    },
-    {
-      "id": "L1-basics-pytest-pytest进阶",
-      "title": "pytest进阶",
-      "source": "docs/source-tracks/engineering/L1-basics/pytest/pytest进阶.md",
-      "permalink": "/2023/09/16/source-tracks/engineering/L1-basics/pytest/pytest%E8%BF%9B%E9%98%B6/",
-      "order": 230,
-      "role": "core",
-      "status": "published",
-      "summary": "pytest 的进阶用法：fixture、allure 报告，以及与命令行交互的方式。"
     },
     {
       "id": "L1-basics-软件质量",
       "title": "软件质量",
       "source": "docs/source-tracks/engineering/L1-basics/软件质量.md",
       "permalink": "/2023/10/19/source-tracks/engineering/L1-basics/%E8%BD%AF%E4%BB%B6%E8%B4%A8%E9%87%8F/",
-      "order": 240,
+      "order": 220,
       "role": "core",
       "status": "published",
       "summary": "软件质量分为内在质量和外在质量。"
@@ -257,47 +237,27 @@
       "title": "B-树如何使查询更快",
       "source": "docs/source-tracks/engineering/L1-basics/B-树如何使查询更快/index.md",
       "permalink": "/2024/03/01/source-tracks/engineering/L1-basics/B-%E6%A0%91%E5%A6%82%E4%BD%95%E4%BD%BF%E6%9F%A5%E8%AF%A2%E6%9B%B4%E5%BF%AB/",
-      "order": 250,
+      "order": 230,
       "role": "core",
       "status": "published",
       "summary": "本文翻译自How does B-tree make your queries fast?,部分内容翻译可能不准确，请以原文为准。"
-    },
-    {
-      "id": "L1-basics-normal",
-      "title": "编程基础",
-      "source": "docs/source-tracks/engineering/L1-basics/normal.md",
-      "permalink": "/2025/04/17/source-tracks/engineering/L1-basics/normal/",
-      "order": 260,
-      "role": "core",
-      "status": "published",
-      "summary": "该目录下主要存放所有支撑编程的材料，即编程的理论基础和编程逻辑。如："
     },
     {
       "id": "L1-basics-uv管理python",
       "title": "uv管理python",
       "source": "docs/source-tracks/engineering/L1-basics/uv管理python.md",
       "permalink": "/2025/08/10/source-tracks/engineering/L1-basics/uv%E7%AE%A1%E7%90%86python/",
-      "order": 270,
+      "order": 240,
       "role": "core",
       "status": "published",
       "summary": "首先需要安装 uv 工具： 1. 在 Linux/macOS 上安装"
-    },
-    {
-      "id": "L1-basics-rust设计原则",
-      "title": "rust设计原则",
-      "source": "docs/source-tracks/engineering/L1-basics/rust设计原则.md",
-      "permalink": "/2026/01/04/source-tracks/engineering/L1-basics/rust%E8%AE%BE%E8%AE%A1%E5%8E%9F%E5%88%99/",
-      "order": 280,
-      "role": "core",
-      "status": "published",
-      "summary": "Rust 的设计原则：没有 GC、所有权、借用，以及同一生命周期内只能有一个可变借用。"
     },
     {
       "id": "L1-basics-使用mdbook编译html和pdf",
       "title": "使用mdbook编译html和pdf",
       "source": "docs/source-tracks/engineering/L1-basics/使用mdbook编译html和pdf.md",
       "permalink": "/2026/01/04/source-tracks/engineering/L1-basics/%E4%BD%BF%E7%94%A8mdbook%E7%BC%96%E8%AF%91html%E5%92%8Cpdf/",
-      "order": 290,
+      "order": 250,
       "role": "core",
       "status": "published",
       "summary": "往book.toml里添加如下内容："
@@ -307,7 +267,7 @@
       "title": "搭建内网rust仓库",
       "source": "docs/source-tracks/engineering/L1-basics/搭建内网rust仓库.md",
       "permalink": "/2026/01/04/source-tracks/engineering/L1-basics/%E6%90%AD%E5%BB%BA%E5%86%85%E7%BD%91rust%E4%BB%93%E5%BA%93/",
-      "order": 300,
+      "order": 260,
       "role": "core",
       "status": "published",
       "summary": "此时会在项目目录下生成vendor目录，里面存放了相关依赖。"

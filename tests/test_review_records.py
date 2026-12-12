@@ -129,7 +129,7 @@ CHILD_MARKER = "REVIEW_RECORDS_CONTRACT_CHILD"
 #: ``tools/draft-descriptions.py`` 起草的文章摘要的**复核表**，交给作者过目用，
 #: 不是「对某一篇文章的审校记录」——没有原文路径、没有审校状态、也不进
 #: INDEX.md 的进度表。把它算成记录，等于逼它长成一副记录的样子。
-NON_RECORD_FILES = ("README.md", "INDEX.md", "description-drafts.md")
+NON_RECORD_FILES = ("README.md", "INDEX.md")
 
 
 def record_files() -> list[Path]:

@@ -170,7 +170,7 @@ CI 现生成。事实（母稿、规则表、台账、代码）进仓库；能�
 | 机器信号 | `tools/review-check.py` | `AIF-*` / `SEQ-*` / `STR-*` 等 warn 级信号，给改稿排优先级（只出信号，不下结论） |
 | 范围台账 | `review/scope/` + `review/INDEX.md` | 哪些篇在审校范围内、各合集分布；`tools/sync-review-scope.py` 按语料实况整表重算 |
 | 逐篇记录 | `review/source-tracks/` | 一篇一条：建议、事实待核、状态 |
-| 摘要起草 | `review/description-drafts.md` + `tools/draft-descriptions.py` | 从履历表里把「改了什么」换成「这篇是什么」 |
+| 摘要起草 | `tools/draft-descriptions.py` | 从正文起草文章摘要，产出复核表（`--out review/description-drafts.md`，按需再生成） |
 
 **核心规矩**：审校是改稿，不是发版流程。机器信号是**改稿的判据**，
 不是发布闸门——发布只看内容本身过了哪些闸门。

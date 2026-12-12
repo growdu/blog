@@ -33,21 +33,11 @@
       "summary": "当单个文件报文个数过多时，打开和查询报文缓慢。可以使用wireshark相关工具对其进行拆分。"
     },
     {
-      "id": "L4-networking-C语言网络编程库选择",
-      "title": "C语言网络编程库选择",
-      "source": "docs/source-tracks/linux/L4-networking/C语言网络编程库选择.md",
-      "permalink": "/2022/11/04/source-tracks/linux/L4-networking/C%E8%AF%AD%E8%A8%80%E7%BD%91%E7%BB%9C%E7%BC%96%E7%A8%8B%E5%BA%93%E9%80%89%E6%8B%A9/",
-      "order": 30,
-      "role": "core",
-      "status": "published",
-      "summary": "C 语言网络编程库怎么选：libqb、libevent、libcurl、libev、libuv 各自的定位。"
-    },
-    {
       "id": "L4-networking-fib表",
       "title": "fib表",
       "source": "docs/source-tracks/linux/L4-networking/fib表.md",
       "permalink": "/2022/11/20/source-tracks/linux/L4-networking/fib%E8%A1%A8/",
-      "order": 40,
+      "order": 30,
       "role": "core",
       "status": "published",
       "summary": "fib（forward info base）转发表。"
@@ -57,7 +47,7 @@
       "title": "ip分片",
       "source": "docs/source-tracks/linux/L4-networking/ip分片.md",
       "permalink": "/2022/11/20/source-tracks/linux/L4-networking/ip%E5%88%86%E7%89%87/",
-      "order": 50,
+      "order": 40,
       "role": "core",
       "status": "published",
       "summary": "IP 分片：IPv4 报文结构里标识、标志、片偏移这三个字段怎么协同完成分片与重组。"
@@ -67,7 +57,7 @@
       "title": "vlan使用指北",
       "source": "docs/source-tracks/linux/L4-networking/vlan使用指北.md",
       "permalink": "/2022/11/20/source-tracks/linux/L4-networking/vlan%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8C%97/",
-      "order": 60,
+      "order": 50,
       "role": "core",
       "status": "published",
       "summary": "vlan详细内容请参考博客。"
@@ -77,27 +67,17 @@
       "title": "抓包指北",
       "source": "docs/source-tracks/linux/L4-networking/抓包指北.md",
       "permalink": "/2022/11/20/source-tracks/linux/L4-networking/%E6%8A%93%E5%8C%85%E6%8C%87%E5%8C%97/",
-      "order": 70,
+      "order": 60,
       "role": "core",
       "status": "published",
       "summary": "Mergecap 从名字上 可以看出该命令的功能是合并多个报文为一个报文。"
-    },
-    {
-      "id": "L4-networking-tcp socket必知必会",
-      "title": "tcp socket必知必会",
-      "source": "docs/source-tracks/linux/L4-networking/tcp socket必知必会.md",
-      "permalink": "/2023/02/10/source-tracks/linux/L4-networking/tcp%20socket%E5%BF%85%E7%9F%A5%E5%BF%85%E4%BC%9A/",
-      "order": 80,
-      "role": "core",
-      "status": "published",
-      "summary": "TCP socket 必知必会：阻塞与非阻塞、串行与并行、select/poll/epoll，以及 SO_REUSEADDR 和 SO_LINGER。"
     },
     {
       "id": "L4-networking-网络编程注意事项",
       "title": "网络编程注意事项",
       "source": "docs/source-tracks/linux/L4-networking/网络编程注意事项.md",
       "permalink": "/2023/02/10/source-tracks/linux/L4-networking/%E7%BD%91%E7%BB%9C%E7%BC%96%E7%A8%8B%E6%B3%A8%E6%84%8F%E4%BA%8B%E9%A1%B9/",
-      "order": 90,
+      "order": 70,
       "role": "core",
       "status": "published",
       "summary": "当我们使用原生socket编程时，需要自己处理send/recv的行为，需要自己定义超时，并管理链路的生命周期。"
@@ -107,27 +87,17 @@
       "title": "如何安装Shadowsocks 影梭",
       "source": "docs/source-tracks/linux/L4-networking/如何安装Shadowsocks 影梭.md",
       "permalink": "/2023/05/17/source-tracks/linux/L4-networking/%E5%A6%82%E4%BD%95%E5%AE%89%E8%A3%85Shadowsocks%20%E5%BD%B1%E6%A2%AD/",
-      "order": 100,
+      "order": 80,
       "role": "core",
       "status": "published",
       "summary": "Shadowsocks 中文名称影梭，是一个跨平台软件、基于 Apache 许可证的开放源代码软件，用于保护网络流量、加密数据传输。"
-    },
-    {
-      "id": "L4-networking-mtu路径发现pmtu详解",
-      "title": "mtu路径发现pmtu详解",
-      "source": "docs/source-tracks/linux/L4-networking/mtu路径发现pmtu详解.md",
-      "permalink": "/2023/06/09/source-tracks/linux/L4-networking/mtu%E8%B7%AF%E5%BE%84%E5%8F%91%E7%8E%B0pmtu%E8%AF%A6%E8%A7%A3/",
-      "order": 110,
-      "role": "core",
-      "status": "published",
-      "summary": "路径 MTU 发现的详解（内容还在整理）。"
     },
     {
       "id": "L4-networking-pmtu概述",
       "title": "pmtu概述",
       "source": "docs/source-tracks/linux/L4-networking/pmtu概述.md",
       "permalink": "/2023/06/09/source-tracks/linux/L4-networking/pmtu%E6%A6%82%E8%BF%B0/",
-      "order": 120,
+      "order": 90,
       "role": "core",
       "status": "published",
       "summary": "Path MTU 简述：PMTU 是什么、PMTU 发现机制怎么工作，以及它对报文传输（尤其是 GRE 隧道叠加）的影响。"
@@ -137,7 +107,7 @@
       "title": "cat /proc/sys/net/ipv4/tcp_mtu_probing",
       "source": "docs/source-tracks/linux/L4-networking/【网络】MTU相关网络丢包问题分析处理.md",
       "permalink": "/2023/06/09/source-tracks/linux/L4-networking/%E3%80%90%E7%BD%91%E7%BB%9C%E3%80%91MTU%E7%9B%B8%E5%85%B3%E7%BD%91%E7%BB%9C%E4%B8%A2%E5%8C%85%E9%97%AE%E9%A2%98%E5%88%86%E6%9E%90%E5%A4%84%E7%90%86/",
-      "order": 130,
+      "order": 100,
       "role": "core",
       "status": "published",
       "summary": "MTU 与 MSS 的概念辨析，以及线上遇到 MTU 导致的网络丢包问题该怎么分析和处理。"
@@ -147,7 +117,7 @@
       "title": "从原理到实践，彻底告别 IPv6 上网不稳定的问题",
       "source": "docs/source-tracks/linux/L4-networking/从原理到实践，彻底告别 IPv6 上网不稳定的问题.md",
       "permalink": "/2023/06/09/source-tracks/linux/L4-networking/%E4%BB%8E%E5%8E%9F%E7%90%86%E5%88%B0%E5%AE%9E%E8%B7%B5%EF%BC%8C%E5%BD%BB%E5%BA%95%E5%91%8A%E5%88%AB%20IPv6%20%E4%B8%8A%E7%BD%91%E4%B8%8D%E7%A8%B3%E5%AE%9A%E7%9A%84%E9%97%AE%E9%A2%98/",
-      "order": 140,
+      "order": 110,
       "role": "core",
       "status": "published",
       "summary": "开了 IPv6 之后，家里网络跟着变慢：网页有时加载很慢甚至打不开，视频卡顿，手机 App 也不流畅。把 IPv6 关掉，一切又正常。装宽带的师傅给的建议是「IPv6 不成熟，关掉吧」。"
@@ -157,7 +127,7 @@
       "title": "MonoCloudios使用教程",
       "source": "docs/source-tracks/linux/L4-networking/vpn/MonoCloudios使用教程.md",
       "permalink": "/2023/06/25/source-tracks/linux/L4-networking/vpn/MonoCloudios%E4%BD%BF%E7%94%A8%E6%95%99%E7%A8%8B/",
-      "order": 150,
+      "order": 120,
       "role": "core",
       "status": "published",
       "summary": "Rule-Based：常规代理模式，会依据代理规则进行分流代理，除国内 IP 都会走代理进行连接。"
@@ -167,7 +137,7 @@
       "title": "MonoCloud安卓使用教程",
       "source": "docs/source-tracks/linux/L4-networking/vpn/MonoCloud安卓使用教程.md",
       "permalink": "/2023/06/25/source-tracks/linux/L4-networking/vpn/MonoCloud%E5%AE%89%E5%8D%93%E4%BD%BF%E7%94%A8%E6%95%99%E7%A8%8B/",
-      "order": 160,
+      "order": 130,
       "role": "core",
       "status": "published",
       "summary": "请注意，知识库内提供的客户端版本可能不是最新的，且我们只提供了 arm64-v8a 版本（适用于目前市面上的绝大多数 Android 设备），若上述客户端不适合您的手机使用或者我们提供的文件版本较旧您需要更新的版本，可以在 Clash For Android 官方项目页内找到最新的最全版本的安装包…"
@@ -177,7 +147,7 @@
       "title": "nginx 基本原理",
       "source": "docs/source-tracks/linux/L4-networking/nginx基本原理.md",
       "permalink": "/2025/11/29/source-tracks/linux/L4-networking/nginx%E5%9F%BA%E6%9C%AC%E5%8E%9F%E7%90%86/",
-      "order": 170,
+      "order": 140,
       "role": "core",
       "status": "published",
       "summary": "nginx由内核和模块组成，nginx接收到请求时，通过查找配置文件将此次请求映射到一个location block。"
@@ -187,7 +157,7 @@
       "title": "protobuf实现rpc",
       "source": "docs/source-tracks/linux/L4-networking/protobuf实现rpc.md",
       "permalink": "/2025/11/29/source-tracks/linux/L4-networking/protobuf%E5%AE%9E%E7%8E%B0rpc/",
-      "order": 180,
+      "order": 150,
       "role": "core",
       "status": "published",
       "summary": "Protocol Buffers (protobuf) 是Google开发的一种高效的数据序列化格式，常被用于RPC（远程过程调用）系统中。"
@@ -197,7 +167,7 @@
       "title": "opentelemetry详解",
       "source": "docs/source-tracks/linux/L4-networking/opentelemetry详解.md",
       "permalink": "/2026/01/04/source-tracks/linux/L4-networking/opentelemetry%E8%AF%A6%E8%A7%A3/",
-      "order": 190,
+      "order": 160,
       "role": "core",
       "status": "published",
       "summary": "OpenTelemetry（简称 OTel） 是一个开源的可观测性（Observability）标准与工具集，用于统一采集、传输和导出应用的 Trace（链路追踪）、Metric（指标）、Log（日志） 数据。"
@@ -207,7 +177,7 @@
       "title": "postgresql 可视化观测平台",
       "source": "docs/source-tracks/linux/L4-networking/postgresql可视化观测平台.md",
       "permalink": "/2026/01/04/source-tracks/linux/L4-networking/postgresql%E5%8F%AF%E8%A7%86%E5%8C%96%E8%A7%82%E6%B5%8B%E5%B9%B3%E5%8F%B0/",
-      "order": 200,
+      "order": 170,
       "role": "core",
       "status": "published",
       "summary": "使用 OpenTelemetry 实现 Trace + Metrics + Logs → Tempo + Prometheus + Loki → Grafana的全链路可观测平台。"
@@ -217,7 +187,7 @@
       "title": "rust使用opel将trace数据导入tempo",
       "source": "docs/source-tracks/linux/L4-networking/rust使用opel将trace数据导入tempo.md",
       "permalink": "/2026/01/04/source-tracks/linux/L4-networking/rust%E4%BD%BF%E7%94%A8opel%E5%B0%86trace%E6%95%B0%E6%8D%AE%E5%AF%BC%E5%85%A5tempo/",
-      "order": 210,
+      "order": 180,
       "role": "core",
       "status": "published",
       "summary": "修改Cargo.toml,将其内容修改如下："

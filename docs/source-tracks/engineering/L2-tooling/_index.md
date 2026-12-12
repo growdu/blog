@@ -32,7 +32,6 @@ Make/CMake、单测、调试器、代码注释工具。
 - [pandoc自定义过滤器](./pandoc自定义过滤器/index.md)
 - [texlive安装](./texlive安装.md)
 - [faq汇总](./faq汇总.md)
-- [opc](./opc.md)
 - [Shell脚本的简单排错法及调试程序bashdb](./Shell脚本的简单排错法及调试程序bashdb.md)
 - [bashdb 安装调试](./bashdb安装及调试shell脚本.md)
 - [cunit单元测试使用](./cunit单元测试使用.md)

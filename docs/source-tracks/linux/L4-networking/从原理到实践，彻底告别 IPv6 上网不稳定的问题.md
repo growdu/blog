@@ -369,7 +369,6 @@ SmartDNS 的架构与运行原理
 
 - [MTU 相关网络丢包问题分析处理](【网络】MTU相关网络丢包问题分析处理.md)——MTU 与 MSS 的基本概念、丢包排查
 - [Path MTU 概述](pmtu概述.md)——PMTU 发现机制与 Linux 的处理方式
-- [Path MTU 详解](mtu路径发现pmtu详解.md)——路径 MTU 探测的实现细节
 
 ## 参考资料
 

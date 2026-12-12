@@ -33,21 +33,11 @@
       "summary": "RAFT中将节点状态分为："
     },
     {
-      "id": "L2-consensus-corosy-qdevice源码阅读",
-      "title": "corosy-qdevice源码阅读",
-      "source": "docs/source-tracks/distributed/L2-consensus/corosy-qdevice源码阅读.md",
-      "permalink": "/2022/10/25/source-tracks/distributed/L2-consensus/corosy-qdevice%E6%BA%90%E7%A0%81%E9%98%85%E8%AF%BB/",
-      "order": 30,
-      "role": "core",
-      "status": "published",
-      "summary": "corosync-qdevice 源码阅读笔记：qdevice 的投票与仲裁是怎么实现的（内容还在整理）。"
-    },
-    {
       "id": "L2-consensus-corosync-qdevice中ffsplit与lsm算法的区别",
       "title": "corosync-qdevice中ffsplit与lsm算法的区别",
       "source": "docs/source-tracks/distributed/L2-consensus/corosync-qdevice中ffsplit与lsm算法的区别.md",
       "permalink": "/2022/10/25/source-tracks/distributed/L2-consensus/corosync-qdevice%E4%B8%ADffsplit%E4%B8%8Elsm%E7%AE%97%E6%B3%95%E7%9A%84%E5%8C%BA%E5%88%AB/",
-      "order": 40,
+      "order": 30,
       "role": "core",
       "status": "published",
       "summary": "corosync-qdevice目前支持两种算法来设置corosync-qnetd如何为给定的节点或者分区提供投票的行为。"
@@ -57,7 +47,7 @@
       "title": "corosync-qdevice源码阅读",
       "source": "docs/source-tracks/distributed/L2-consensus/corosync-qdevice源码阅读.md",
       "permalink": "/2022/10/25/source-tracks/distributed/L2-consensus/corosync-qdevice%E6%BA%90%E7%A0%81%E9%98%85%E8%AF%BB/",
-      "order": 50,
+      "order": 40,
       "role": "core",
       "status": "published",
       "summary": "corosync-qdevice 源码阅读笔记：网络投票算法、消息类型与 qnetd 仲裁的注册流程。"
@@ -67,7 +57,7 @@
       "title": "corosync-qdevice详解",
       "source": "docs/source-tracks/distributed/L2-consensus/corosync-qdevice详解.md",
       "permalink": "/2022/10/25/source-tracks/distributed/L2-consensus/corosync-qdevice%E8%AF%A6%E8%A7%A3/",
-      "order": 60,
+      "order": 50,
       "role": "core",
       "status": "published",
       "summary": "corosync-qdevice是corosync集群工具的一个组件，用于提供第三方仲裁服务。corosync-qdevice需与corosync-qnetd和corosync一起使用，无法单独运行。"
@@ -77,7 +67,7 @@
       "title": "totem协议详解",
       "source": "docs/source-tracks/distributed/L2-consensus/totem协议详解.md",
       "permalink": "/2022/10/25/source-tracks/distributed/L2-consensus/totem%E5%8D%8F%E8%AE%AE%E8%AF%A6%E8%A7%A3/",
-      "order": 70,
+      "order": 60,
       "role": "core",
       "status": "published",
       "summary": "这个阶段是集群组建完成正常工作的状态，这个状态一个节点发送的消息其它节点都会全部有序提交给上层"
@@ -87,7 +77,7 @@
       "title": "zookeeperC语言API编程指南",
       "source": "docs/source-tracks/distributed/L2-consensus/zookeeperC语言API编程指南.md",
       "permalink": "/2022/10/25/source-tracks/distributed/L2-consensus/zookeeperC%E8%AF%AD%E8%A8%80API%E7%BC%96%E7%A8%8B%E6%8C%87%E5%8D%97/",
-      "order": 80,
+      "order": 70,
       "role": "core",
       "status": "published",
       "summary": "zookeeper是用java语言编写的分布式集群，我们可以基于zookeeper搭建分布式应用。通常zookeeper作为服务器运行，分布式应用需要使用客户端API与zookeeper进行通信。"
@@ -97,7 +87,7 @@
       "title": "zookeeper主备集群demo",
       "source": "docs/source-tracks/distributed/L2-consensus/zookeeper主备集群demo.md",
       "permalink": "/2022/10/25/source-tracks/distributed/L2-consensus/zookeeper%E4%B8%BB%E5%A4%87%E9%9B%86%E7%BE%A4demo/",
-      "order": 90,
+      "order": 80,
       "role": "core",
       "status": "published",
       "summary": "使用zookeeper搭建主备集群，要求实现如下功能："
@@ -107,7 +97,7 @@
       "title": "zookeeper使用说明文档",
       "source": "docs/source-tracks/distributed/L2-consensus/zookeeper使用说明文档.md",
       "permalink": "/2022/10/25/source-tracks/distributed/L2-consensus/zookeeper%E4%BD%BF%E7%94%A8%E8%AF%B4%E6%98%8E%E6%96%87%E6%A1%A3/",
-      "order": 100,
+      "order": 90,
       "role": "core",
       "status": "published",
       "summary": "需对每一台zookeeper集群节点做如下操作："
@@ -117,7 +107,7 @@
       "title": "zookeeper使用说明文档",
       "source": "docs/source-tracks/distributed/L2-consensus/zookeeper安装部署教程.md",
       "permalink": "/2022/10/25/source-tracks/distributed/L2-consensus/zookeeper%E5%AE%89%E8%A3%85%E9%83%A8%E7%BD%B2%E6%95%99%E7%A8%8B/",
-      "order": 110,
+      "order": 100,
       "role": "core",
       "status": "published",
       "summary": "需对每一台zookeeper集群节点做如下操作："
@@ -127,7 +117,7 @@
       "title": "c-raft",
       "source": "docs/source-tracks/distributed/L2-consensus/c-rart.md",
       "permalink": "/2022/11/04/source-tracks/distributed/L2-consensus/c-rart/",
-      "order": 120,
+      "order": 110,
       "role": "core",
       "status": "published",
       "summary": "raft协议的完全异步C语言实现。"
@@ -137,7 +127,7 @@
       "title": "corosync共享多仲裁方案设计",
       "source": "docs/source-tracks/distributed/L2-consensus/corosync多仲裁方案设计.md",
       "permalink": "/2022/11/04/source-tracks/distributed/L2-consensus/corosync%E5%A4%9A%E4%BB%B2%E8%A3%81%E6%96%B9%E6%A1%88%E8%AE%BE%E8%AE%A1/",
-      "order": 130,
+      "order": 120,
       "role": "core",
       "status": "published",
       "summary": "当前corosync仲裁方式qnetd的现状如下："
@@ -147,7 +137,7 @@
       "title": "openguass dcf源码阅读",
       "source": "docs/source-tracks/distributed/L2-consensus/openguass dcf源码阅读.md",
       "permalink": "/2023/02/10/source-tracks/distributed/L2-consensus/openguass%20dcf%E6%BA%90%E7%A0%81%E9%98%85%E8%AF%BB/",
-      "order": 140,
+      "order": 130,
       "role": "core",
       "status": "published",
       "summary": "openGauss DCF 源码阅读笔记：从 main 到 dcf_start、init_main_threads 的启动流程梳理。"
@@ -157,7 +147,7 @@
       "title": "corosync源码阅读",
       "source": "docs/source-tracks/distributed/L2-consensus/corosync源码阅读.md",
       "permalink": "/2023/05/17/source-tracks/distributed/L2-consensus/corosync%E6%BA%90%E7%A0%81%E9%98%85%E8%AF%BB/",
-      "order": 150,
+      "order": 140,
       "role": "core",
       "status": "published",
       "summary": "corosync采用服务的方式设计，使用totem协议作为分布式一致性协议，使用libqb库进行进程间通信。"
@@ -167,7 +157,7 @@
       "title": "libqb源码详解",
       "source": "docs/source-tracks/distributed/L2-consensus/libqb源码详解.md",
       "permalink": "/2023/05/17/source-tracks/distributed/L2-consensus/libqb%E6%BA%90%E7%A0%81%E8%AF%A6%E8%A7%A3/",
-      "order": 160,
+      "order": 150,
       "role": "core",
       "status": "published",
       "summary": "libqb分为客户端和服务端，除了网络通信外，如udp/tcp，libqb还支持本地ipc通信。"
@@ -177,7 +167,7 @@
       "title": "初始化需要加-c参数，会生成dcf相关文件",
       "source": "docs/source-tracks/distributed/L2-consensus/opengauss dcf搭建 - 墨天轮.md",
       "permalink": "/2023/05/17/source-tracks/distributed/L2-consensus/opengauss%20dcf%E6%90%AD%E5%BB%BA%20-%20%E5%A2%A8%E5%A4%A9%E8%BD%AE/",
-      "order": 170,
+      "order": 160,
       "role": "core",
       "status": "published",
       "summary": "openGauss 的搭建记录：不用 om 工具安装，以及 DCF 集群的 iplist、端口和数据目录怎么配。"
@@ -187,7 +177,7 @@
       "title": "openguass dcf启动详解",
       "source": "docs/source-tracks/distributed/L2-consensus/openguass dcf启动详解.md",
       "permalink": "/2023/05/17/source-tracks/distributed/L2-consensus/openguass%20dcf%E5%90%AF%E5%8A%A8%E8%AF%A6%E8%A7%A3/",
-      "order": 180,
+      "order": 170,
       "role": "core",
       "status": "published",
       "summary": "dcf收到消息处理函数如下："
@@ -197,7 +187,7 @@
       "title": "openguass架构详解",
       "source": "docs/source-tracks/distributed/L2-consensus/openguass架构详解.md",
       "permalink": "/2023/05/17/source-tracks/distributed/L2-consensus/openguass%E6%9E%B6%E6%9E%84%E8%AF%A6%E8%A7%A3/",
-      "order": 190,
+      "order": 180,
       "role": "core",
       "status": "published",
       "summary": "openguass从postgresql演化而来，最主要的区别为：openguass是多线程架构，postgresql是多进程架构。除此而外，openguass还支持paxos分布式一致性协议。"
@@ -207,7 +197,7 @@
       "title": "raft重要概念",
       "source": "docs/source-tracks/distributed/L2-consensus/raft重要概念.md",
       "permalink": "/2023/05/17/source-tracks/distributed/L2-consensus/raft%E9%87%8D%E8%A6%81%E6%A6%82%E5%BF%B5/",
-      "order": 200,
+      "order": 190,
       "role": "core",
       "status": "published",
       "summary": "raft将分布式一致性问题分解成两个独立的问题，分成两个大的步骤来进行数据处理。"
@@ -217,7 +207,7 @@
       "title": "dcf写入机制",
       "source": "docs/source-tracks/distributed/L2-consensus/dcf写入机制.md",
       "permalink": "/2023/05/22/source-tracks/distributed/L2-consensus/dcf%E5%86%99%E5%85%A5%E6%9C%BA%E5%88%B6/",
-      "order": 210,
+      "order": 200,
       "role": "core",
       "status": "published",
       "summary": "dcf提供如下两个写入接口："
@@ -227,7 +217,7 @@
       "title": "dcf投票系统详解",
       "source": "docs/source-tracks/distributed/L2-consensus/dcf投票系统详解.md",
       "permalink": "/2023/05/22/source-tracks/distributed/L2-consensus/dcf%E6%8A%95%E7%A5%A8%E7%B3%BB%E7%BB%9F%E8%AF%A6%E8%A7%A3/",
-      "order": 220,
+      "order": 210,
       "role": "core",
       "status": "published",
       "summary": "DCF 投票系统详解：节点角色与投票模式的枚举定义，以及投票初始化的完整调用流程。"
@@ -237,7 +227,7 @@
       "title": "常用压缩算法编程",
       "source": "docs/source-tracks/distributed/L2-consensus/常用压缩算法编程.md",
       "permalink": "/2023/05/22/source-tracks/distributed/L2-consensus/%E5%B8%B8%E7%94%A8%E5%8E%8B%E7%BC%A9%E7%AE%97%E6%B3%95%E7%BC%96%E7%A8%8B/",
-      "order": 230,
+      "order": 220,
       "role": "core",
       "status": "published",
       "summary": "压缩算法选择主要考虑三个方面："
@@ -247,7 +237,7 @@
       "title": "一文读懂openguass dcf网络模块",
       "source": "docs/source-tracks/distributed/L2-consensus/一文读懂openguass dcf网络模块.md",
       "permalink": "/2023/05/26/source-tracks/distributed/L2-consensus/%E4%B8%80%E6%96%87%E8%AF%BB%E6%87%82openguass%20dcf%E7%BD%91%E7%BB%9C%E6%A8%A1%E5%9D%97/",
-      "order": 240,
+      "order": 230,
       "role": "core",
       "status": "published",
       "summary": "通信模块主要是基于MEC实现（Message Exchange Component），提供整个DCF组件实例间通信能力，以及异步事件处理框架。主要功能有：可扩展的多种通信协议，单播、广播、环回的发送接口，消息异步处理的框架，支持多channel机制和多优先级队列，支持压缩和批量发送等mec主要通过…"
@@ -257,7 +247,7 @@
       "title": "openguass 升级机制",
       "source": "docs/source-tracks/distributed/L2-consensus/openguass升级机制.md",
       "permalink": "/2023/06/08/source-tracks/distributed/L2-consensus/openguass%E5%8D%87%E7%BA%A7%E6%9C%BA%E5%88%B6/",
-      "order": 250,
+      "order": 240,
       "role": "core",
       "status": "published",
       "summary": "openGauss 的升级机制：集群配置文件 cluster_config.xml 里都有哪些参数。"
@@ -267,7 +257,7 @@
       "title": "disk-paxos详解",
       "source": "docs/source-tracks/distributed/L2-consensus/disk-paxos详解.md",
       "permalink": "/2023/07/21/source-tracks/distributed/L2-consensus/disk-paxos%E8%AF%A6%E8%A7%A3/",
-      "order": 260,
+      "order": 250,
       "role": "core",
       "status": "published",
       "summary": "Disk Paxos使用处理器和磁盘网络实现可靠的分布式系统。 与原始 Paxos 算法一样，Disk Paxos 可以保证在任意非拜占庭故障的情况下保持一致性。 只要大多数磁盘可用，即使仅剩下一个节点也能保证进程可用，且保持一致性。"
@@ -277,7 +267,7 @@
       "title": "dcf运行机制",
       "source": "docs/source-tracks/distributed/L2-consensus/dcf运行机制.md",
       "permalink": "/2023/12/23/source-tracks/distributed/L2-consensus/dcf%E8%BF%90%E8%A1%8C%E6%9C%BA%E5%88%B6/",
-      "order": 270,
+      "order": 260,
       "role": "core",
       "status": "published",
       "summary": "dcf通过stream的概念来运行分布式协议，每个stream是一个完整的分布式实例。 每个stream可以由多个节点组成。"

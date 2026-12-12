@@ -53,21 +53,11 @@
       "summary": "在基于kernel的IO模型中，所有的设备IO都要经过内核处理，在高并发的网络数据包收发的情况下，大量硬件中断会降低内核数据包处理能力，内核和用户空间的数据拷贝也会造成大量的计算资源浪费。所以，作为高并发大流量网络开发框架的DPDK，必须要找到一个能够避免内核中断爆炸和大量数据拷贝的方法，在用户空…"
     },
     {
-      "id": "L3-kernel-internals-linux内核指北",
-      "title": "linux内核指北",
-      "source": "docs/source-tracks/linux/L3-kernel-internals/linux内核指北.md",
-      "permalink": "/2022/11/20/source-tracks/linux/L3-kernel-internals/linux%E5%86%85%E6%A0%B8%E6%8C%87%E5%8C%97/",
-      "order": 50,
-      "role": "core",
-      "status": "published",
-      "summary": "Linux 内核相关资料的索引（内容还在整理）。"
-    },
-    {
       "id": "L3-kernel-internals-linux内核模块指北",
       "title": "linux内核模块指北",
       "source": "docs/source-tracks/linux/L3-kernel-internals/linux内核模块指北.md",
       "permalink": "/2022/11/20/source-tracks/linux/L3-kernel-internals/linux%E5%86%85%E6%A0%B8%E6%A8%A1%E5%9D%97%E6%8C%87%E5%8C%97/",
-      "order": 60,
+      "order": 50,
       "role": "core",
       "status": "published",
       "summary": "linux内核提供在运行时可进行扩展的特性，这意味着当系统启动并运行时，我们可以向内核添加或移除部分功能。我们在运行时添加到内核中的代码就被成为动态可加载内核模块，我们简称为内核模块。可以将内核模块模块简单理解为linux内核的插件。"
@@ -77,27 +67,17 @@
       "title": "linux字符设备指北",
       "source": "docs/source-tracks/linux/L3-kernel-internals/linux字符设备指北.md",
       "permalink": "/2022/11/20/source-tracks/linux/L3-kernel-internals/linux%E5%AD%97%E7%AC%A6%E8%AE%BE%E5%A4%87%E6%8C%87%E5%8C%97/",
-      "order": 70,
+      "order": 60,
       "role": "core",
       "status": "published",
       "summary": "在Linux系统中，存在一类字符设备，它们拥有相同的主设备号（10），但次设备号不同，我们称这类设备为混杂设备(miscdevice)。所有的混杂设备形成一个链表，对设备访问时内核根据次设备号查找到相应的混杂设备。"
-    },
-    {
-      "id": "L3-kernel-internals-linux数据预取",
-      "title": "linux数据预取",
-      "source": "docs/source-tracks/linux/L3-kernel-internals/linux数据预取.md",
-      "permalink": "/2022/11/20/source-tracks/linux/L3-kernel-internals/linux%E6%95%B0%E6%8D%AE%E9%A2%84%E5%8F%96/",
-      "order": 80,
-      "role": "core",
-      "status": "published",
-      "summary": "Linux 数据预取相关的资料索引（内容还在整理）。"
     },
     {
       "id": "L3-kernel-internals-linux系统接口",
       "title": "linux常用系统接口",
       "source": "docs/source-tracks/linux/L3-kernel-internals/linux系统接口.md",
       "permalink": "/2022/11/20/source-tracks/linux/L3-kernel-internals/linux%E7%B3%BB%E7%BB%9F%E6%8E%A5%E5%8F%A3/",
-      "order": 90,
+      "order": 70,
       "role": "core",
       "status": "published",
       "summary": "open可以打开文件，读取文件内容。特别的，读取一些特别的文件可以获取一些系统信息。"
@@ -107,27 +87,17 @@
       "title": "linux锁指北",
       "source": "docs/source-tracks/linux/L3-kernel-internals/linux锁指北.md",
       "permalink": "/2022/11/20/source-tracks/linux/L3-kernel-internals/linux%E9%94%81%E6%8C%87%E5%8C%97/",
-      "order": 100,
+      "order": 80,
       "role": "core",
       "status": "published",
       "summary": "锁一般用于解决资源竞争，比如多进程或者多线程场景下。锁主要是为了保证同一个资源在同一时间只能被一名修改者修改。"
-    },
-    {
-      "id": "L3-kernel-internals-uboot指北",
-      "title": "uboot指北",
-      "source": "docs/source-tracks/linux/L3-kernel-internals/uboot指北.md",
-      "permalink": "/2022/11/20/source-tracks/linux/L3-kernel-internals/uboot%E6%8C%87%E5%8C%97/",
-      "order": 110,
-      "role": "core",
-      "status": "published",
-      "summary": "U-Boot 相关资料的索引（内容还在整理）。"
     },
     {
       "id": "L3-kernel-internals-kernel-qemu-busybox调试linux",
       "title": "qemu-busybox调试linux",
       "source": "docs/source-tracks/linux/L3-kernel-internals/kernel/qemu-busybox调试linux.md",
       "permalink": "/2024/07/03/source-tracks/linux/L3-kernel-internals/kernel/qemu-busybox%E8%B0%83%E8%AF%95linux/",
-      "order": 120,
+      "order": 90,
       "role": "core",
       "status": "published",
       "summary": "用 QEMU 和 BusyBox 搭建 Linux 内核的调试环境：下载源码、编译内核、启动调试。"
@@ -137,7 +107,7 @@
       "title": "Linux CPU 绑核与 top 详解:从原理到实战",
       "source": "docs/source-tracks/linux/L3-kernel-internals/cpu-affinity-top-guide/index.md",
       "permalink": "/2026/09/16/source-tracks/linux/L3-kernel-internals/cpu-affinity-top-guide/",
-      "order": 130,
+      "order": 100,
       "role": "core",
       "status": "published",
       "summary": "Linux CFS(Completely Fair Scheduler)在多核系统上默认自由调度:"

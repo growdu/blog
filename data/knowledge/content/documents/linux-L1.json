@@ -43,21 +43,11 @@
       "summary": "sysfs是一种基于ram的文件系统，和proc一样。Sysfs文件系统是一个类似于proc文件系统的特殊文件系统，用于将系统中的设备组织成层次结构，并向用户模式程序提供详细的内核数据结构信息。其实，就是在用户态可以通过对sys文件系统的访问，来看内核态的一些驱动或者设备等。"
     },
     {
-      "id": "L1-daily-ops-shell使用",
-      "title": "shell使用",
-      "source": "docs/source-tracks/linux/L1-daily-ops/shell使用.md",
-      "permalink": "/2022/11/20/source-tracks/linux/L1-daily-ops/shell%E4%BD%BF%E7%94%A8/",
-      "order": 40,
-      "role": "core",
-      "status": "published",
-      "summary": "shell 使用备忘：字符串比较等基础判断的写法。"
-    },
-    {
       "id": "L1-daily-ops-本地git仓库",
       "title": "本地git仓库",
       "source": "docs/source-tracks/linux/L1-daily-ops/本地git仓库.md",
       "permalink": "/2022/11/20/source-tracks/linux/L1-daily-ops/%E6%9C%AC%E5%9C%B0git%E4%BB%93%E5%BA%93/",
-      "order": 50,
+      "order": 40,
       "role": "core",
       "status": "published",
       "summary": "本地搭一个 git 远程仓库：git init --bare 建库，再用 ssh 地址 clone 下来。"
@@ -67,7 +57,7 @@
       "title": "linux下RANDOM和uuid的区别",
       "source": "docs/source-tracks/linux/L1-daily-ops/linux下RANDOM和uuid的区别.md",
       "permalink": "/2023/03/14/source-tracks/linux/L1-daily-ops/linux%E4%B8%8BRANDOM%E5%92%8Cuuid%E7%9A%84%E5%8C%BA%E5%88%AB/",
-      "order": 60,
+      "order": 50,
       "role": "core",
       "status": "published",
       "summary": "$RANDOM 和 uuid 有什么区别：一个生成 0 到 32767 的随机整数，一个保证分布式系统里的全局唯一。"
@@ -77,7 +67,7 @@
       "title": "git 高级指北",
       "source": "docs/source-tracks/linux/L1-daily-ops/git高级指北.md",
       "permalink": "/2023/06/08/source-tracks/linux/L1-daily-ops/git%E9%AB%98%E7%BA%A7%E6%8C%87%E5%8C%97/",
-      "order": 70,
+      "order": 60,
       "role": "core",
       "status": "published",
       "summary": "git 进阶用法：分支之间的合并与冲突解决，以及那些容易把人绕进去的高级操作。"
@@ -87,7 +77,7 @@
       "title": "用以下命令判断是否是否设置了该参数",
       "source": "docs/source-tracks/linux/L1-daily-ops/解决SSH连接Linux超时自动断开.md",
       "permalink": "/2023/08/31/source-tracks/linux/L1-daily-ops/%E8%A7%A3%E5%86%B3SSH%E8%BF%9E%E6%8E%A5Linux%E8%B6%85%E6%97%B6%E8%87%AA%E5%8A%A8%E6%96%AD%E5%BC%80/",
-      "order": 80,
+      "order": 70,
       "role": "core",
       "status": "published",
       "summary": "现在无论空闲多久，SSH客户端都不会自动断开了。"
@@ -97,7 +87,7 @@
       "title": "centos搭建离线仓库",
       "source": "docs/source-tracks/linux/L1-daily-ops/centos搭建离线仓库.md",
       "permalink": "/2024/01/25/source-tracks/linux/L1-daily-ops/centos%E6%90%AD%E5%BB%BA%E7%A6%BB%E7%BA%BF%E4%BB%93%E5%BA%93/",
-      "order": 90,
+      "order": 80,
       "role": "core",
       "status": "published",
       "summary": "我们知道centos是通过yum来下载和管理软件，通过yum工具我们可以直接将rpm软件包下载下来安装到系统，是管理和安装软件非常便捷的一个工具。"
@@ -107,7 +97,7 @@
       "title": "reference",
       "source": "docs/source-tracks/linux/L1-daily-ops/logrotate机制详解.md",
       "permalink": "/2024/07/04/source-tracks/linux/L1-daily-ops/logrotate%E6%9C%BA%E5%88%B6%E8%AF%A6%E8%A7%A3/",
-      "order": 100,
+      "order": 90,
       "role": "core",
       "status": "published",
       "summary": "logrotate 是一个 linux 系统日志的管理工具。可以对单个日志文件或者某个目录下的文件按时间 / 大小进行切割，压缩操作；指定日志保存数量；还可以在切割之后运行自定义命令。"
@@ -117,7 +107,7 @@
       "title": "银河麒麟V10 远程桌面_银河麒麟v10远程桌面-CSDN博客",
       "source": "docs/source-tracks/linux/L1-daily-ops/银河麒麟V10 远程桌面_银河麒麟v10远程桌面-CSDN博客.md",
       "permalink": "/2024/07/04/source-tracks/linux/L1-daily-ops/%E9%93%B6%E6%B2%B3%E9%BA%92%E9%BA%9FV10%20%E8%BF%9C%E7%A8%8B%E6%A1%8C%E9%9D%A2_%E9%93%B6%E6%B2%B3%E9%BA%92%E9%BA%9Fv10%E8%BF%9C%E7%A8%8B%E6%A1%8C%E9%9D%A2-CSDN%E5%8D%9A%E5%AE%A2/",
-      "order": 110,
+      "order": 100,
       "role": "core",
       "status": "published",
       "summary": "运行命令然后输入口令，并且确认。"
@@ -127,7 +117,7 @@
       "title": "vfox使用指南",
       "source": "docs/source-tracks/linux/L1-daily-ops/现代信息查询与检索技巧.md",
       "permalink": "/2025/08/03/source-tracks/linux/L1-daily-ops/%E7%8E%B0%E4%BB%A3%E4%BF%A1%E6%81%AF%E6%9F%A5%E8%AF%A2%E4%B8%8E%E6%A3%80%E7%B4%A2%E6%8A%80%E5%B7%A7/",
-      "order": 120,
+      "order": 110,
       "role": "core",
       "status": "published",
       "summary": "vfox是一个版本管理工具，可以方便的管理各种开发环境的版本，比如go、python、nodejs。"
