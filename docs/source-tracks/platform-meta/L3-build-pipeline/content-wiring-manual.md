@@ -8,7 +8,7 @@ difficulty: 2
 
 | 编写人 | 编写时间 | 适用版本 |
 | --- | --- | --- |
-| growdu | 2026-12-08 | 13 条当前赛道 + 6 条历史 · 130 个阶段 · agent.md §5 配方的展开 |
+| growdu | 2026-12-08（2026-12-12 增补知识元数据树与播客统计两处暗账） | 13 条当前赛道 + 6 条历史 · 130 个阶段 · 知识元数据树已上线 · agent.md §5 配方的展开 |
 
 想在站上多一篇文章，看起来是「写一个 md 文件」的事；
 实际要动的是正文之外的一串接线——日期要固化、台账要重算、
@@ -56,8 +56,10 @@ difficulty: 2
 | `data/learning-path.json` | 赛道与阶段的规则表 | 不动 | ✍️ 加阶段 | ✍️ 加赛道 + 阶段 |
 | `data/journey.json` | 成长路线分期 | 不动 | ✍️ 归期 | ✍️ 归期 |
 | `data/date-overrides.json` | 首次提交日期固化 | ✍️ 重算 | ✍️ 重算 | ✍️ 重算 |
+| `data/knowledge/content/documents/<合集>.json` | 知识元数据登记（系列页与面包屑的数据源） | ✍️ 登记 | ✍️ 登记 | ✍️ 登记 |
+| `aiv/人格规范.md` + `docs/` 下的发布副本 | 能力地图的赛道篇数 | ✍️ 两份一起改 | ✍️ 两份一起改 | ✍️ 两份一起改 |
 | `review/scope/` 台账 + `review/INDEX.md` | 审校范围与篇数 | ✍️ 重算 | ✍️ 重算 | ✍️ 重算 |
-| `tests/test_podcast_spec.py` + `publish/spec/08`、`09` | EV-06 的 p90 常量 | ✍️ 视语料重算 | 同左 | 同左 |
+| `tests/test_podcast_spec.py` + `publish/spec/08`、`09` | EV-06 的 p90 常量与六期母稿统计 | ✍️ 视语料重算 | 同左 | 同左 |
 | `themes/matery/source/css/tech.css` | 赛道配色 | 不动 | 不动 | ✍️ 加两条 |
 | `agent.md`、`README.md`、`tests/test_journey_path.py` | 阶段数字面量 | 不动 | ✍️ 三处一起改 | ✍️ 三处一起改 |
 
@@ -107,17 +109,33 @@ front matter 只有一个必写字段：`description`（≤ 150 字）。
 清单里链接出现的先后就是读者该读的先后，结尾给链接或给一句
 「理解了这条链，下一篇看 X 就顺下来了」。两样都没有，读者读完就走了。
 
-### 第 3 步：阶段目录页登记
+### 第 3 步：登记两处——阶段目录页 + 知识元数据树
 
 打开同目录的 `_index.md`，在「本系列文章」清单里加一条
 （标题链接 + 一句它讲什么）。这不是可选项——
 上一节的「送到下一篇」和读者按目录页找文章，靠的都是这张清单。
+
+再到 `data/knowledge/content/documents/<合集>.json` 登记一条：
+`source` 指到正文文件，`permalink` 与站上一致，`summary` 是读者在
+系列页看到的摘要，`stage_id` 指回所属系列（合集=赛道、系列=阶段、
+文档=文章，2026-12-11 起的第三级导航——系列独立页与文章页面包屑——
+数据源就是这棵树）。新增阶段/子阶段还要动 `content/series/<合集>.json`
+的 `stages`。登记完跑：
+
+```bash
+python3 tools/build-knowledge.py validate
+```
+
+**「语料全覆盖」是硬性错误**：每篇已归类文章都必须有登记，
+每条登记都要对应真实文章，少一条测试当场红；
+摘要缺失只是警告——那是编辑待办，不是结构损坏。
 
 ### 第 4 步：本地过一遍闸门
 
 ```bash
 npm run sync                                        # docs/ 或 data/ 动了就要跑
 python3 tools/check-content-contract.py            # 内容契约：违规退出码 1
+python3 tools/build-knowledge.py validate          # 知识元数据：语料全覆盖、引用可解析
 python3 tools/check-internal-links.py --docs-only  # 母稿侧站内断链
 python3 tools/build-journey.py --check             # 篇数自洽、站内链接
 python3 -m pytest tests/ -q                         # 根级站点契约测试
@@ -138,6 +156,7 @@ python3 tools/review-check.py docs/source-tracks/<赛道>/<阶段>/<你的文章
 git add docs/source-tracks/<赛道>/<阶段>/xxx.md docs/source-tracks/<赛道>/<阶段>/_index.md
 python3 tools/sync-review-scope.py     # 审校台账 + review/INDEX.md 的篇数
 python3 tools/sync-docs-p90.py          # EV-06 的 p90 常量（tests + 两份 spec）
+python3 tools/sync-podcast-spec-stats.py  # 六期播客母稿的字数/散文/压缩比（2026-12-12 增补）
 ```
 
 为什么叫暗账：这几个数字看着没人管，其实都有测试盯着。
@@ -147,6 +166,13 @@ python3 tools/sync-docs-p90.py          # EV-06 的 p90 常量（tests + 两份 
 p90 同理：它是语料字数分布的实测分位点，语料多一篇它就可能挪一格，
 同一个常量写在 `tests/test_podcast_spec.py` 和两份 `publish/spec` 里，
 手改漏一处就是一条红测试。**所以永远整表重算，永远不手改。**
+
+第三个脚本只跟**六期播客母稿**有关（2026-12-12 rebase 合流时踩到）：
+那六篇本身就是语料文章，正文一变——不限于加文章，引文重抄这种
+语料修订也算——`publish/spec/08`、`09` 里手写的每期字数、散文与
+压缩比就漂，规格钉着「规格数字 = 重算值」。另外母稿 front matter 的
+`episode_sources` 源码清单**没有同步工具**：正文新增了源码引用，
+清单要手补，少一条就是红。
 
 p90 脚本只数 `git ls-files` 里**已入库**的文章——这就是第 5 步要先
 `git add` 的原因：文件没进 index，脚本看不见它。
@@ -183,20 +209,21 @@ git add data/date-overrides.json && git commit -m "chore(dates): 固化 <文章>
 
 ---
 
-## 四、场景二：赛道里新增一个阶段（八处接线）
+## 四、场景二：赛道里新增一个阶段（九处接线）
 
-「少改一处就会漂移」指的就是这八处，一起改：
+「少改一处就会漂移」指的就是这九处，一起改：
 
 | # | 接线 | 要点 |
 | --- | --- | --- |
 | 1 | `data/learning-path.json` 加阶段 | `stages` 数组加 `{id, dir, title, goal, match}`。先想清楚在哪层：当前赛道放 `tracks`，历史赛道放 `history.tracks`（不出首页，但文章照样归类、页面照旧） |
 | 2 | `docs/source-tracks/<赛道>/<新阶段>/_index.md` | 新建目录页：`title` / `description` / `cascade.categories` / `tags` |
-| 3 | `data/journey.json` 归期 | 新阶段**恰好**归到一期；漏了它就从成长路线消失，守卫按「没归到任何一期」报 |
-| 4 | `data/date-overrides.json` | 起步文章的日期，同场景一第 7 步（同样先提交） |
-| 5 | 阶段数字面量三处 | `agent.md` §3.3、`README.md`、`tests/test_journey_path.py` 的 `assert len(stages) == 130`——一起改 |
-| 6 | `review/scope/` 台账 | 新阶段目录页进桶 1；整表重算（场景一第 5 步） |
-| 7 | 主题配色 | **只有新增赛道才要**（场景三）；阶段复用赛道配色，不用动 |
-| 8 | 跑测试 | `python3 tools/build-journey.py --check` + `python3 -m pytest tests/ -q` |
+| 3 | `data/knowledge/content/series/<赛道>.json` 加系列 | 新阶段进 `stages` 数组（`id` / `order` / `title` / `goal`）——文档登记的 `stage_id` 引用它，漏了这条系列页与面包屑就断了引用 |
+| 4 | `data/journey.json` 归期 | 新阶段**恰好**归到一期；漏了它就从成长路线消失，守卫按「没归到任何一期」报 |
+| 5 | `data/date-overrides.json` | 起步文章的日期，同场景一第 7 步（同样先提交） |
+| 6 | 阶段数字面量三处 | `agent.md` §3.3、`README.md`、`tests/test_journey_path.py` 的 `assert len(stages) == 130`——一起改 |
+| 7 | `review/scope/` 台账 | 新阶段目录页进桶 1；整表重算（场景一第 5 步） |
+| 8 | 主题配色 | **只有新增赛道才要**（场景三）；阶段复用赛道配色，不用动 |
+| 9 | 跑测试 | `python3 tools/build-journey.py --check` + `python3 tools/build-knowledge.py validate` + `python3 -m pytest tests/ -q` |
 
 阶段编号三条规矩，都是为了让「已发布文章的 permalink 一个不变」：
 
@@ -212,9 +239,9 @@ git add data/date-overrides.json && git commit -m "chore(dates): 固化 <文章>
 
 ---
 
-## 五、场景三：开一条新赛道（八处之上再加四件）
+## 五、场景三：开一条新赛道（九处之上再加四件）
 
-在场景二的八处之上，多四件：
+在场景二的九处之上，多四件：
 
 **1. 落位次序。** `tracks` 数组的次序就是首页赛道卡片与 `/learning/`
 总览页的渲染次序，插在哪就是动页面。默认插在 `nginx` 之后、
@@ -255,6 +282,9 @@ git add data/date-overrides.json && git commit -m "chore(dates): 固化 <文章>
 | 提交之前跑 `capture-dates.py --out` | 「先把日期记下来」 | 新文章没有提交历史，`git_date()` 回 2024-01-01，写进表里**永久钉死** |
 | 手改台账里的篇数 | 「就多一篇，我改个数字」 | 篇数是派生值，`test_review_records` 按机械判据对账，必打回；跑 `sync-review-scope.py` |
 | 手改 p90 常量 | 同上 | 同一个数写在测试 + 两份 spec 里；跑 `sync-docs-p90.py` |
+| 改了六期播客母稿的正文 | 「就修几个引用」 | 字数一变，spec 08/09 的字数/压缩比跟着漂；跑 `sync-podcast-spec-stats.py`；正文新增源码引用后 `episode_sources` 要手补（没有同步工具） |
+| 加了文章不登记知识元数据 | 「文件放对目录就行」 | 语料全覆盖是 `build-knowledge.py validate` 的硬性错误；系列页与面包屑的数据源就是它 |
+| 能力地图只改一份 | 「人格规范就一份」 | 正本与 `docs/` 下的发布副本两份拷贝，只改一份红「发布副本一致性」那条 |
 | `git add -A` | 图省事 | 多会话共用工作区，把别的会话写一半的东西一起提交；永远列具体路径 |
 | `platforms:` 写成缩进标量 | 声明了平台 | 不是列表就不进候选集，且**静默**——没有任何报错 |
 | 在 `docs/` 下建 `tests/`、`plans/`、`build/`、`frames/` 目录 | 放辅助文档 | 整棵目录被编译层**按目录名**静默排除，文章不会出现在站上 |

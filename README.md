@@ -97,6 +97,8 @@
 | 内容编译 | `tools/sync-hexo.py` | `docs/` → `source/_posts/` + `source/images/`，重建 front matter，生成分类/标签/关于等页面与旧 URL 的重定向页 |
 | 赛道页 | `tools/build-learning-path.py` | `data/learning-path.json` 的规则表 → `/learning/` 赛道页（13 条当前 + 6 条历史 / 130 阶段） |
 | 成长路线 | `tools/build-journey.py` | `data/journey.json` 的分期 → `/journey/` 成长路线页（5 期主线 + 选修） |
+| 知识元数据树 | `tools/build-knowledge.py` | `data/knowledge/` 三级树（合集/系列/文档）的引导与校验（`bootstrap` / `validate`），以及两个构建期产物：面包屑快照 + 系列独立页（`runtime` / `pages`） |
+| 发布与播客索引 | `tools/build-publish-index.py`、`build-podcast-index.py`、`build-podcast-feed.py` | `publish/outbox` 发布状态 → 文章页「这篇还发到了」；母稿期号字段 → 期号区块与 `/feed.xml`（旁白 mp3 托管、成片不托管） |
 | 主题补丁 | `tools/patch-theme.py` | marker-based 幂等注入：SEO meta、相关文章、PV、OG 卡片等 |
 | 素材搬运 | `tools/copy-vendor.py` | logo、打赏图 → 主题 `medias/` |
 | 内容校验 | `tools/check-markdown.py` / `fix-markdown.py` | front matter、链接、格式校验与修复 |
@@ -139,10 +141,19 @@
 
 **PostgreSQL 复线**（2026-12-03）：`postgresql` 从历史搬回当前赛道，排在
 `pgvector` 之前 —— 内核在前、扩展在后。历史赛道因此从七条变六条。同一段里
-还多了一个可选的 `spine` 字段：**这一段的主线文章**（每段 2 篇，合计 16 篇）。
-`spine` 与 `match` 分工不同 —— `match` 决定「落在哪一段」，`spine` 只决定
-「这一段里哪几篇排在最前面当主线」。渲染时主线单独成节「主线章节」置顶，
+还多了一个可选的 `spine` 字段：**这一段的主线文章**。`spine` 与 `match`
+分工不同 —— `match` 决定「落在哪一段」，`spine` 只决定「这一段里哪几篇
+排在最前面当主线」。渲染时主线单独成节「主线章节」置顶，
 其余列在「其它材料」下面，**不改变任何一篇文章的归属**。
+
+**PostgreSQL 主线链与系列页**（2026-12-11/12）：主线已扩成 **25 章连续链**
+（`spine` 每章带 `next` 指针），按**依赖**排不按阶段号排，三处刻意偏离都在
+赛道落地页写明理由；落地页有主线章节总表，各阶段页置顶「主线章节」节。
+导航的第三级也落地了：`data/knowledge/` 的三级知识元数据树（合集=赛道、
+系列=阶段、文档=文章）驱动**系列独立页**（按子阶段分组、主线标记、
+「学完能做什么」）与**文章页面包屑**（指到系列页与上一篇/下一篇）。
+元数据树用 `tools/build-knowledge.py validate` 校验，「语料全覆盖」是
+硬性错误——每篇已归类文章都必须有登记，少一条测试当场红。
 
 赛道页的列数是**按卡片数算出来的**（`tools/build-learning-path.py` 的
 `_column_count`），不写死：加一条赛道卡片数就变，列数跟着变，且不会出现
@@ -420,10 +431,10 @@ cairo 的头文件（`pycairo`）。
 
 | 工作流 | 干什么 | 触发 |
 | --- | --- | --- |
-| `hexo.yml` | 构建与部署 | push 到 master |
+| `hexo.yml` | 构建与部署：全链构建（`npm run sync` 的手工影子，步骤顺序被 `tests/test_ci_build_chain.py` 钉住——漏一步不报错，只静默缺一块数据）→ rsync 到自建服务器（时间戳 release 目录 + `--link-dest` 硬链接 + 原子切换 `current` symlink），并行出一份 GitHub Pages 构建 | push 到 master |
 | `contracts.yml` | 内容契约 + 契约层 / 头条 / 公众号测试 | push 或 PR 到 master |
 | `aiv-pipeline.yml` | 在 Ubuntu 上真跑一遍 AIV：装系统依赖与内置字体，跑全部测试（含真的合成出一段成片） | push / PR 到 master 且动了 `aiv/**` |
-| `site-guard.yml` | 根级站点契约测试：部署工作流的形状、文档死链与页内锚点、站点根路径前缀、**术语守卫**、赛道页与成长路线页的契约 | push 或 PR 到 master |
+| `site-guard.yml` | 根级站点契约测试：部署工作流的形状、文档死链与页内锚点、站点根路径前缀、**术语守卫**、知识元数据树、赛道页与成长路线页的契约 | push 或 PR 到 master |
 
 `contracts.yml` 里的四步：产出内容单元 → 内容契约闸门（违规即失败）→
 契约层测试 → 两个 adapter 的测试。视频线（aiv）不在里面：它要 cairo 与
@@ -433,8 +444,9 @@ ffmpeg 这套系统依赖，失败模式是「渲染不出片」而不是「契�
 跳过并说明原因，不是红，也不是假装绿）。
 
 `site-guard.yml` 跑的是根级 `tests/`：这些测试以前只在本机跑，CI 里没有任何
-地方执行它们，于是「测试全绿」和「CI 绿」是两件事。它**不阻塞部署**
-（独立工作流、独立并发组），挂了只报注解。
+地方执行它们，于是「测试全绿」和「CI 绿」是两件事。它是独立工作流、
+独立并发组，**不阻塞 `hexo.yml` 的部署**；但红了它自己会红（exit 1），
+失败条目同时报成 `::error::` 注解——不登录也能从 API 看到是哪条挂了。
 
 根级 `tests/` 里除了站点的形状契约，还有两条**内容契约**：
 一是**术语守卫**（§2.4，退役词不许回流），二是**赛道页与成长路线页的契约**
@@ -466,14 +478,14 @@ cd publish && python3 -m publishkit.cli schedule weekly --dry-run
 
 | 模块 | 状态 |
 | --- | --- |
-| 站点构建 | 成熟，CI 全自动（2~3 分钟） |
+| 站点构建 | 成熟，CI 全自动（2~3 分钟）；构建完 rsync 到自建服务器原子切换，GitHub Pages 并行出一份 |
 | 内容契约 | 闸门已进 CI（`contracts.yml`）；776 个内容单元 0 违规 |
-| 内容结构 | 两根轴都已上线：`/learning/` 13 条当前赛道 + 6 条历史（`/learning/history/`）、130 阶段，`/journey/` 5 期主线 + 选修；顺序从提交记录量出来，不是拍脑袋 |
+| 内容结构 | 两根轴都已上线：`/learning/` 13 条当前赛道 + 6 条历史（`/learning/history/`）、130 阶段，`/journey/` 5 期主线 + 选修；顺序从提交记录量出来，不是拍脑袋。第三级也已落地：系列独立页 + 文章页面包屑（知识元数据树 `data/knowledge/`）；postgresql 主线 25 章 |
 | 公众号 | 已实现到**草稿箱**；发表接口无权限（`48001`），自动化边界 = 自动进草稿箱；**已进契约层**（能力声明 + outbox 幂等键）；草稿箱维护四件套（主题白名单 / `dedup` / `rebuild-ledger` / `prune`）已就位 |
 | 头条号 | 出包可用；账号未认证，API 权限开不了，走「出包 + 人工发」 |
 | 视频号 / B 站 | 出包 + 人工发布清单；B 站 `ARC_BASE` 未开通 |
 | AIV | 六期已出片（EP01~EP06）；契约化流程稳定；抖音那两档（无品牌 / 竖版）已就位 |
-| 审校 | 文档侧（`review/`）与视频侧（`aiv/review/`）两套机制都落地了；另有**术语守卫**（§2.4）守住退役词不回流；视频侧六期文本层跑完，成片层只有本机有成片的 EP06 跑过 |
+| 审校 | 文档侧（`review/`）与视频侧（`aiv/review/`）两套机制都落地了；另有**术语守卫**（§2.4）守住退役词不回流；**源码引用闸门**把全语料的 `file:line` 引用逐条核过一遍（失效引用清零），体检模式可按赛道复检；视频侧六期文本层跑完，成片层只有本机有成片的 EP06 跑过 |
 | 发布调度 | 契约层与 CLI 已落地，周键幂等已接上；候选集由母稿 `platforms` 决定 |
 
 **平台与契约层的关系**（四个平台，两个档位）：
@@ -502,6 +514,10 @@ cd publish && python3 -m publishkit.cli schedule weekly --dry-run
 | 文档 | 内容 |
 | --- | --- |
 | [`docs/source-tracks/blogging/L2-content/架构.md`](docs/source-tracks/blogging/L2-content/架构.md) | 站点构建链路的操作手册（改文章、改样式、CI 步骤） |
+| [`docs/source-tracks/platform-meta/L3-build-pipeline/content-wiring-manual.md`](docs/source-tracks/platform-meta/L3-build-pipeline/content-wiring-manual.md) | 加文章 / 加阶段 / 开赛道的接线手册：顺序、暗账与踩过的坑 |
+| [`docs/source-tracks/platform-meta/L3-build-pipeline/docs-to-public-pipeline.md`](docs/source-tracks/platform-meta/L3-build-pipeline/docs-to-public-pipeline.md) | 从母稿到页面的五道工序：`npm run sync` 每步各干什么 |
+| [`docs/source-tracks/platform-meta/L3-build-pipeline/source-citation-gate.md`](docs/source-tracks/platform-meta/L3-build-pipeline/source-citation-gate.md) | 源码引用闸门：`file:line` 引用怎么被逐条核对 |
+| [`review/specs/2026-12-11-growdu-learning-platform-information-architecture.md`](review/specs/2026-12-11-growdu-learning-platform-information-architecture.md) | 三级知识模型的设计：合集 / 系列 / 文档与各 Phase 的边界 |
 | [`publish/spec/00-架构设计.md`](publish/spec/00-架构设计.md) | 多平台发布架构：内容契约 · 能力模型 · 清单 · 幂等 · 展示扩展点 |
 | [`publish/spec/06-发布计划与调度.md`](publish/spec/06-发布计划与调度.md) | 调度层：候选集、选题规则、周键、触发器、失败与重试 |
 | [`publish/spec/07-视频发布契约.md`](publish/spec/07-视频发布契约.md) | 视频发布：视频单元、成片预检、切片规则、状态机 |
