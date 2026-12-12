@@ -110,6 +110,17 @@ jobs:
         run: |
           python3 tools/build-journey.py --check
           python3 tools/build-journey.py
+      - name: Build knowledge runtime & pages
+        # 知识树的两个构建期产物（npm run sync 里本来就有，2026-12-12 补——
+        # 73b8d885 把这两步挂进了 package.json 却漏了 CI，面包屑快照缺失
+        # 会让 post-detail.ejs 对 null 取下标，每个文章页渲染抛异常，
+        # hexo 留下空页，期号检查当场红）：
+        #   runtime → source/_data/knowledge-breadcrumb.json（文章页面包屑）
+        #   pages   → source/learning/<cid>/<sid>/ 系列独立页（三级导航第三级）
+        # 都必须在 hexo generate 之前（页面/数据要进产物）。
+        run: |
+          python3 tools/build-knowledge.py runtime
+          python3 tools/build-knowledge.py pages
       - name: Build publish index
         # publish/outbox 的发布状态 → 站点用的发布索引（文章页的「这篇还发到了」）。
         run: python3 tools/build-publish-index.py
@@ -434,6 +445,11 @@ jobs:
         run: |
           python3 tools/build-journey.py --check
           python3 tools/build-journey.py
+      - name: Build knowledge runtime & pages
+        # 同主站 job：面包屑快照与系列独立页（缺了会让文章页渲染抛异常）。
+        run: |
+          python3 tools/build-knowledge.py runtime
+          python3 tools/build-knowledge.py pages
       - name: Build publish index
         run: python3 tools/build-publish-index.py
       - name: Build podcast index

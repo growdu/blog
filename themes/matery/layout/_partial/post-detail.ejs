@@ -18,7 +18,10 @@
          return k.replace(/index\.html$/, '').replace(/\/+$/, '');
        };
        var _kbTry = function (k) {
-         if (!k) return null;
+         /* 快照缺失（CI 漏了 build-knowledge runtime、或本地没跑 sync）时
+            必须静默降级为无面包屑 —— 2026-12-11 起的部署事故就是这里对
+            null 取下标抛异常，hexo 把整个文章页留成空页。 */
+         if (!k || !_kbIndex) return null;
          var kk = _kbNorm(k);
          return _kbIndex[kk] || _kbIndex[decodeURIComponent(kk)] || null;
        };

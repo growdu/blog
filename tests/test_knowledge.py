@@ -426,6 +426,24 @@ def test_the_post_breadcrumb_reads_the_runtime_index():
     assert ".post-breadcrumb" in css, "面包屑没有样式"
 
 
+def test_the_post_breadcrumb_degrades_without_the_snapshot():
+    """快照缺失时面包屑**静默降级**，不许抛异常。
+
+    2026-12-11 部署事故：CI 漏了 ``build-knowledge.py runtime``，快照
+    缺失时 ``_kbTry`` 对 null 取下标抛异常，hexo 把整个文章页留成空页，
+    期号检查（check-episode-block）当场红、部署连挂八次。守卫必须有。
+    """
+    detail = _read(REPO / "themes/matery/layout/_partial/post-detail.ejs")
+    assert "!_kbIndex" in detail, (
+        "_kbTry 没守 null 快照 —— 快照缺失会让文章页整页渲染失败")
+    workflow = _read(REPO / ".github/workflows/hexo.yml")
+    assert workflow.count("build-knowledge.py runtime") == 2, (
+        "CI 两个构建 job 都得有 build-knowledge runtime —— npm sync 有、"
+        "CI 没有就是这个事故的根因")
+    assert "build-knowledge.py pages" in workflow, (
+        "CI 没构建系列独立页（三级导航第三级会整个缺席）")
+
+
 def test_the_post_page_links_to_the_series_page_and_its_neighbours():
     """文章页的「系列」指系列独立页，并给出前后系列。"""
     detail = _read(REPO / "themes/matery/layout/_partial/post-detail.ejs")
