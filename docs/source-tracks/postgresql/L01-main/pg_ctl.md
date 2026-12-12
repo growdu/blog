@@ -40,7 +40,7 @@ description: "pg_ctl 怎么启停 PostgreSQL：fork + exec /bin/sh 拉起 postma
 `exec_path` 为空时，pg_ctl 会自己在 `PATH` 和编译时的安装目录里找 `postgres`：
 
 ```c
-// src/bin/pg_ctl/pg_ctl.c:951
+// src/bin/pg_ctl/pg_ctl.c:951-952
 	if (exec_path == NULL)
 		exec_path = find_other_exec_or_die(argv0, "postgres", PG_BACKEND_VERSIONSTR);
 ```
@@ -57,7 +57,7 @@ description: "pg_ctl 怎么启停 PostgreSQL：fork + exec /bin/sh 拉起 postma
 `cmd` 是这样拼的：
 
 ```c
-// src/bin/pg_ctl/pg_ctl.c:494
+// src/bin/pg_ctl/pg_ctl.c:494-495
 		cmd = psprintf("exec \"%s\" %s%s < \"%s\" 2>&1",
 					   exec_path, pgdata_opt, post_opts, DEVNULL);
 ```

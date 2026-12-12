@@ -430,7 +430,7 @@ XLogFlush(XLogRecPtr record)
 连续的若干页攒成一次 `pg_pwrite()`：
 
 ```c
-// src/backend/access/transam/xlog.c:2428-2440
+// src/backend/access/transam/xlog.c:2428-2439
 				 * Measure I/O timing to write WAL data, for pg_stat_io.
 				 */
 				start = pgstat_prepare_io_time(track_wal_io_timing);

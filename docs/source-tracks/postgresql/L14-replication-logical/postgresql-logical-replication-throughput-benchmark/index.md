@@ -103,14 +103,33 @@ flowchart LR
 在 PG 里，**字节数通过 LSN 的差得到**——LSN 本质上是一个 64 位偏移量，单位就是字节：
 
 ```c
-/* src/include/utils/pg_lsn.h */
+/* src/include/access/xlogdefs.h:21 */
 typedef uint64 XLogRecPtr;
-/* src/backend/utils/adt/pg_lsn.c:224 (pg_lsn_mi) */
-Datum pg_lsn_mi(PG_FUNCTION_ARGS) {
-    XLogRecPtr lsn1 = PG_GETARG_LSN(0);
-    XLogRecPtr lsn2 = PG_GETARG_LSN(2);
-    /* 输出 numeric: lsn1 - lsn2 */
-    snprintf(buf, ..., UINT64_FORMAT, lsn1 - lsn2);
+```
+
+```c
+/* src/backend/utils/adt/pg_lsn.c:223-244 */
+Datum
+pg_lsn_mi(PG_FUNCTION_ARGS)
+{
+	XLogRecPtr	lsn1 = PG_GETARG_LSN(0);
+	XLogRecPtr	lsn2 = PG_GETARG_LSN(1);
+	char		buf[256];
+	Datum		result;
+
+	/* Output could be as large as plus or minus 2^63 - 1. */
+	if (lsn1 < lsn2)
+		snprintf(buf, sizeof buf, "-" UINT64_FORMAT, lsn2 - lsn1);
+	else
+		snprintf(buf, sizeof buf, UINT64_FORMAT, lsn1 - lsn2);
+
+	/* Convert to numeric. */
+	result = DirectFunctionCall3(numeric_in,
+								 CStringGetDatum(buf),
+								 ObjectIdGetDatum(0),
+								 Int32GetDatum(-1));
+
+	return result;
 }
 ```
 
@@ -258,28 +277,44 @@ typedef struct PgStat_StatReplSlotEntry {
 ```
 
 **Reorder buffer 的两类计数**（`src/backend/replication/logical/reorderbuffer.c`）：
-- **spill**：buffer 满了，落盘到磁盘。`spill_bytes += size; spillCount += 1` 出现在 `src/backend/replication/logical/reorderbuffer.c:4036`；
-- **stream**：buffer 没满，直接流式投递给 decoder。`streamBytes += stream_bytes` 出现在 `src/backend/replication/logical/reorderbuffer.c:4408`，`streamBytes` 计算在 rbtree-kept事务视图里。
+- **spill**：buffer 满了，落盘到磁盘。`rb->spillBytes += size; rb->spillCount += 1` 出现在 `src/backend/replication/logical/reorderbuffer.c:4177-4178`；
+- **stream**：buffer 没满，直接流式投递给 decoder。`rb->streamBytes += stream_bytes` 出现在 `src/backend/replication/logical/reorderbuffer.c:4550`，`streamBytes` 计算在 rbtree-kept事务视图里。
 
 ```c
-/* src/backend/replication/logical/reorderbuffer.c:4310-4410 - 节选 */
-static void ReorderBufferStreamTXN(...) {
-    ...
-    stream_bytes = txn->total_size;
-    ReorderBufferProcessTXN(rb, txn, InvalidXLogRecPtr, ...);
-    rb->streamCount += 1;
-    rb->streamBytes += stream_bytes;
-    rb->streamTxns += (txn_is_streamed) ? 0 : 1;       /* 不重复计数已 stream 事务 */
-    UpdateDecodingStats((LogicalDecodingContext *) rb->private_data);
-}
+/* src/backend/replication/logical/reorderbuffer.c:4542-4556（节选） */
+	txn_is_streamed = rbtxn_is_streamed(txn);
+	stream_bytes = txn->total_size;
 
-/* spill 路径 - ReorderBufferSerializeTXN */
-if (spilled) {
-    rb->spillCount += 1;
-    rb->spillBytes += size;
-    rb->spillTxns += (rbtxn_is_serialized(txn) || rbtxn_is_serialized_clear(txn)) ? 0 : 1;
-    UpdateDecodingStats((LogicalDecodingContext *) rb->private_data);
-}
+	/* Process and send the changes to output plugin. */
+	ReorderBufferProcessTXN(rb, txn, InvalidXLogRecPtr, snapshot_now,
+							command_id, true);
+
+	rb->streamCount += 1;
+	rb->streamBytes += stream_bytes;
+
+	/* Don't consider already streamed transaction. */
+	rb->streamTxns += (txn_is_streamed) ? 0 : 1;
+
+	/* update the decoding stats */
+	UpdateDecodingStats((LogicalDecodingContext *) rb->private_data);
+```
+
+spill 路径在 `ReorderBufferChange` 里另算一份：
+
+```c
+/* src/backend/replication/logical/reorderbuffer.c:4174-4185（节选） */
+	/* update the statistics iff we have spilled anything */
+	if (spilled)
+	{
+		rb->spillCount += 1;
+		rb->spillBytes += size;
+
+		/* don't consider already serialized transactions */
+		rb->spillTxns += (rbtxn_is_serialized(txn) || rbtxn_is_serialized_clear(txn)) ? 0 : 1;
+
+		/* update the decoding stats */
+		UpdateDecodingStats((LogicalDecodingContext *) rb->private_data);
+	}
 ```
 
 **关键事实**：
@@ -944,7 +979,7 @@ sequenceDiagram
 
 - `L → W` 出栈到 walsender：源 `src/backend/replication/walsender.c:1783 NeedToWaitForStandbys()`；
 - `S → SubP` apply：`src/backend/replication/logical/worker.c:4852 ApplyWorkerMain` 主循环；
-- `L → UpdateDecodingStats`：`src/backend/replication/logical/reorderbuffer.c:4036 / 4408`。
+- `L → UpdateDecodingStats`：`src/backend/replication/logical/reorderbuffer.c:4177-4178 / 4550`。
 
 ---
 
@@ -1101,10 +1136,10 @@ if __name__ == '__main__':
 
 **Reorder buffer 的 spill / stream：**
 - `src/backend/replication/logical/reorderbuffer.c:389 (buffer->spillBytes = 0)` —— 初始化
-- `src/backend/replication/logical/reorderbuffer.c:4036 (rb->spillBytes += size)` —— 落盘点
+- `src/backend/replication/logical/reorderbuffer.c:4177-4178 (rb->spillBytes += size)` —— 落盘点
 - `src/backend/replication/logical/reorderbuffer.c:4312 (Size stream_bytes)` —— stream 变量
 - `src/backend/replication/logical/reorderbuffer.c:4454 (stream_bytes = txn->total_size)` —— stream 起点
-- `src/backend/replication/logical/reorderbuffer.c:4408 (rb->streamBytes += stream_bytes)` —— stream 累加
+- `src/backend/replication/logical/reorderbuffer.c:4550 (rb->streamBytes += stream_bytes)` —— stream 累加
 
 **Apply worker：**
 - `src/backend/replication/logical/worker.c:4852 (ApplyWorkerMain)` —— apply worker 入口

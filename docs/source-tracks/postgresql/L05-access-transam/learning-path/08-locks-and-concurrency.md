@@ -179,7 +179,7 @@ PG 没有真正的“row lock”，而是：
 `SELECT FOR KEY SHARE` / `FOR SHARE` 等允许多个事务同时锁同一行。用 `multixact.c` 维护 MultiXactId。
 
 ```c
-// multixact.c: MultiXactIdCreate(members, n)
+// multixact.c:MultiXactIdCreate(members, n)
 // members[i] = {TransactionId, LockMode}
 ```
 

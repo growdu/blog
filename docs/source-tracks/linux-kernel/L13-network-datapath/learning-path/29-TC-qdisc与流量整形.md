@@ -269,7 +269,7 @@ band 0 放交互式流量（TCP ACK、SSH），band 1 放普通流量，band 2 �
 入队函数很直白：
 
 ```c
-// net/sched/sch_generic.c:818-841
+// net/sched/sch_generic.c:818-840
 static int pfifo_fast_enqueue(struct sk_buff *skb, struct Qdisc *qdisc,
 			      struct sk_buff **to_free)
 {

@@ -81,7 +81,7 @@ flowchart LR
 
 这个出身解释了很多事：
 
-- 它的默认插件是 `test_decoding`（`pg_recvlogical.c:61`），而不是 `pgoutput`——因为它诞生时 `pgoutput` 还没进核心（PG10 才加）。
+- 它的默认插件是 `test_decoding`（`src/bin/pg_basebackup/pg_recvlogical.c:60`），而不是 `pgoutput`——因为它诞生时 `pgoutput` 还没进核心（PG10 才加）。
 - 它**从来就不打算 apply**——apply 是 pglogical 的活儿。
 - 它只有 `--start`，没有订阅、没有建表同步、没有冲突处理。
 
@@ -392,7 +392,7 @@ OutputPluginWrite(struct LogicalDecodingContext *ctx, bool last_write)
 所以「一次 Prepare+Write = 一个 `w` 消息 = 文件里的一行」这条链是通用的，插件之间没有区别：
 
 - `test_decoding`：`pg_decode_begin_txn`（`test_decoding.c:287`）、`pg_decode_change`（`:600`）、`pg_decode_commit_txn`（`:319`）各自 Prepare+Write 一次 → 文件里 BEGIN 一行、每条变更一行、COMMIT 一行。
-- `pgoutput`：`pgoutput_send_begin`（`pgoutput.c:589`）、`pgoutput_change`（`:1449`）、`pgoutput_commit_txn`（`:611`）同样各自 Prepare+Write 一次 → **每条逻辑复制协议消息各占一行**。
+- `pgoutput`：`pgoutput_send_begin`（`src/backend/replication/pgoutput/pgoutput.c:616`）、`pgoutput_change`（`:1606`）、`pgoutput_commit_txn`（`:653`）同样各自 Prepare+Write 一次 → **每条逻辑复制协议消息各占一行**。
 
 所以：
 
@@ -729,13 +729,13 @@ logicalrep_write_begin(StringInfo out, ReorderBufferTXN *txn)
 **关键差别**：`pgoutput` 是**逐条消息**写出的，不是「攒一整个事务再发」。看 `pgoutput.c` 的三处：
 
 ```c
-/* pgoutput.c:589 pgoutput_send_begin */
+/* src/backend/replication/pgoutput/pgoutput.c:616, 653, 1606, 1609, 1612, 1630（节选，send_begin / commit_txn / change 三处摘录） */
 	OutputPluginPrepareWrite(ctx, !send_replication_origin);
 	logicalrep_write_begin(ctx->out, txn);
 	...
 	OutputPluginWrite(ctx, true);
 
-/* pgoutput.c:1449 pgoutput_change（下面的 Prepare/Write 在 1573-1594） */
+/* src/backend/replication/pgoutput/pgoutput.c:1606-1630 pgoutput_change */
 	OutputPluginPrepareWrite(ctx, true);
 	switch (action)
 	{
@@ -746,7 +746,7 @@ logicalrep_write_begin(StringInfo out, ReorderBufferTXN *txn)
 	}
 	OutputPluginWrite(ctx, true);
 
-/* pgoutput.c:611 pgoutput_commit_txn */
+/* src/backend/replication/pgoutput/pgoutput.c:653-655 pgoutput_commit_txn */
 	OutputPluginPrepareWrite(ctx, true);
 	logicalrep_write_commit(ctx->out, txn, commit_lsn);
 	OutputPluginWrite(ctx, true);

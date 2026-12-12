@@ -713,7 +713,7 @@ pgoutput 的消息回调开头就有一道门闸：
 就算把上面两处补上，还有一层更根本的限制。输出插件的回调表：
 
 ```c
-// src/include/replication/output_plugin.h:216-226
+// src/include/replication/output_plugin.h:216-225
 typedef struct OutputPluginCallbacks
 {
 	LogicalDecodeStartupCB startup_cb;

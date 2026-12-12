@@ -457,7 +457,7 @@ postgres --boot -x 0 -r 0 \
 源码入口在 `src/backend/bootstrap/bootstrap.c:198`（PG 18 里这个函数叫 `BootstrapModeMain`）：
 
 ```c
-// src/backend/bootstrap/bootstrap.c:386-391
+// src/backend/bootstrap/bootstrap.c:386-390
 	 * Process bootstrap input.
 	 */
 	StartTransactionCommand();

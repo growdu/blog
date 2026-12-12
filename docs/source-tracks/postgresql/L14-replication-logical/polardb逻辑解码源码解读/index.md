@@ -193,7 +193,7 @@ LoadOutputPlugin(OutputPluginCallbacks *callbacks, const char *plugin)
 PolarDB采用AccessExclusiveLock（DDL锁） 实现RW/RO节点间的DDL操作同步：
 
 ```c
-  // standby.c: 记录DDL锁到WAL
+  /* src/backend/storage/ipc/standby.c:1431-1442（节选，PolarDB 在 vanilla PG 之上加了 polar_ddl_lock_lsn 与 legacy 等待两处） */
   void LogAccessExclusiveLock(Oid dbOid, Oid relOid)
   {
       xl_standby_lock xlrec;

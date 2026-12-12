@@ -463,7 +463,7 @@ ELF 里除了符号地址，还有各种重定位项：`.text` 里的相对跳�
 ### D1.3.3 `do_init_module`：init 到底是怎么被调用的
 
 ```c
-// kernel/module/main.c:3130-3156
+// kernel/module/main.c:3130-3155
 	do_mod_ctors(mod);
 	/* Start the module */
 	if (mod->init != NULL)

@@ -146,7 +146,7 @@ void __init security_add_hooks(struct security_hook_list *hooks, int count,
 真正把回调填进槽位的是 `lsm_static_call_init`：
 
 ```c
-// security/lsm_init.c:338-360
+// security/lsm_init.c:338-359
  * lsm_static_call_init - Initialize a LSM's static calls
  * @hl: LSM hook list
  */

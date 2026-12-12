@@ -330,7 +330,7 @@ apply worker 侧由 `maybe_start_skipping_changes()`（`src/backend/replication/
 除了人工介入，还可以让订阅在出错时**自动停掉**而不是无限重试刷日志。开关是 `subdisableonerr`：
 
 ```c
-// src/include/catalog/pg_subscription.h:68
+// src/include/catalog/pg_subscription.h:68-69
 	bool		subdisableonerr;	/* True if a worker error should cause the
 									 * subscription to be disabled */
 ```
@@ -340,7 +340,7 @@ apply worker 侧由 `maybe_start_skipping_changes()`（`src/backend/replication/
 数据冲突另有一套机制，冲突类型是枚举：
 
 ```c
-// src/include/replication/conflict.h:31
+// src/include/replication/conflict.h:31-34
 typedef enum
 {
 	/* The row to be inserted violates unique constraint */

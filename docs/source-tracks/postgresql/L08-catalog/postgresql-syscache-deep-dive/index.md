@@ -97,9 +97,20 @@ SELECT relname FROM pg_class WHERE relname = 't1';
 
 **有了 syscache**:
 ```c
-// src/backend/utils/cache/syscache.c:208 简化:SearchSysCache1(NAMESPACEOID, namespaceOid)
-HeapTuple tup = SearchSysCache1(NAMESPACEOID, ObjectIdGetDatum(namespaceOid));
+/* src/backend/utils/cache/syscache.c:220-229 */
+HeapTuple
+SearchSysCache1(int cacheId,
+				Datum key1)
+{
+	Assert(cacheId >= 0 && cacheId < SysCacheSize &&
+		   PointerIsValid(SysCache[cacheId]));
+	Assert(SysCache[cacheId]->cc_nkeys == 1);
+
+	return SearchCatCache1(SysCache[cacheId], key1);
+}
 ```
+
+调用方写起来就是一句 `HeapTuple tup = SearchSysCache1(NAMESPACEOID, ObjectIdGetDatum(namespaceOid));`
 
 直接哈希查找,O(1) 时间,几乎零开销。
 
@@ -204,7 +215,7 @@ struct cachedesc
 ### 2.4 自动生成的验证
 
 ```c
-/* src/backend/utils/cache/syscache.c:83 */
+/* src/backend/utils/cache/syscache.c:83-84 */
 StaticAssertDecl(lengthof(cacheinfo) == SysCacheSize,
 				 "SysCacheSize does not match syscache.c's array");
 ```
@@ -233,7 +244,7 @@ flowchart LR
 ### 3.1 CatCache(`src/include/utils/catcache.h:44`)
 
 ```c
-/* src/include/utils/catcache.h:44 */
+/* src/include/utils/catcache.h:44-85（节选） */
 typedef struct catcache
 {
 	int			id;                  /* cache identifier --- see syscache.h */
@@ -277,7 +288,7 @@ typedef struct catcache
 ### 3.2 CatCTup(`src/include/utils/catcache.h:88`)
 
 ```c
-/* src/include/utils/catcache.h:88 */
+/* src/include/utils/catcache.h:88-136（节选） */
 typedef struct catctup
 {
 	int			ct_magic;             /* magic number = CT_MAGIC = 0x57261502 */
@@ -310,7 +321,7 @@ typedef struct catctup
 ### 3.3 CatCList(`src/include/utils/catcache.h:159`)
 
 ```c
-/* src/include/utils/catcache.h:159 */
+/* src/include/utils/catcache.h:159-188（节选） */
 typedef struct catclist
 {
 	int			cl_magic;             /* magic number = CL_MAGIC = 0x52765103 */
@@ -413,7 +424,7 @@ MemoryContext CacheMemoryContext = NULL;
 ### 4.2 创建(`src/backend/utils/cache/catcache.c:719`)
 
 ```c
-/* src/backend/utils/cache/catcache.c:718 */
+/* src/backend/utils/cache/catcache.c:718-729（节选） */
 void
 CreateCacheMemoryContext(void)
 {
@@ -445,7 +456,7 @@ syscache 的失效**不是立刻删除**,而是标记 `dead = true`:
 - 等 `refcount = 0`(所有 SearchSysCache 调用方都 Release 完)后才真正从 dlist 移除(`CatCacheRemoveCTup`)
 
 ```c
-/* src/backend/utils/cache/catcache.c:636 */
+/* src/backend/utils/cache/catcache.c:635-703（节选） */
 CatCacheInvalidate(CatCache *cache, uint32 hashValue)
 {
     ...
@@ -468,7 +479,7 @@ CatCacheInvalidate(CatCache *cache, uint32 hashValue)
 每个 SearchSysCache 增 ref 会通过 `ResourceOwnerRememberCatCacheRef` 注册到当前 ResourceOwner,事务结束时自动释放:
 
 ```c
-/* src/backend/utils/cache/catcache.c:158 */
+/* src/backend/utils/cache/catcache.c:158-162 */
 static inline void
 ResourceOwnerRememberCatCacheRef(ResourceOwner owner, HeapTuple tuple)
 {
@@ -485,7 +496,7 @@ ResourceOwnerRememberCatCacheRef(ResourceOwner owner, HeapTuple tuple)
 ### 5.1 入口(`src/backend/utils/cache/syscache.c:110`)
 
 ```c
-/* src/backend/utils/cache/syscache.c:110 */
+/* src/backend/utils/cache/syscache.c:109-164（节选） */
 void
 InitCatalogCache(void)
 {
@@ -532,7 +543,7 @@ InitCatalogCache(void)
 ### 5.2 InitCatCache(`src/backend/utils/cache/catcache.c:889`)
 
 ```c
-/* src/backend/utils/cache/catcache.c:888 */
+/* src/backend/utils/cache/catcache.c:888-989（节选） */
 CatCache *
 InitCatCache(int id, Oid reloid, Oid indexoid, int nkeys, const int *key, int nbuckets)
 {
@@ -588,7 +599,7 @@ InitCatCache(int id, Oid reloid, Oid indexoid, int nkeys, const int *key, int nb
 ### 5.3 Phase2 延迟初始化(`src/backend/utils/cache/catcache.c:1126`)
 
 ```c
-/* src/backend/utils/cache/catcache.c:1125 */
+/* src/backend/utils/cache/catcache.c:1125-2239（节选） */
 static void
 CatalogCacheInitializeCache(CatCache *cache)
 {
@@ -668,20 +679,24 @@ sequenceDiagram
 ### 6.1 SearchSysCache1 → SearchCatCache1 → SearchCatCacheInternal
 
 ```c
-/* syscache.c:222 */
+/* src/backend/utils/cache/syscache.c:220-229 */
 HeapTuple
-SearchSysCache1(int cacheId, Datum key1)
+SearchSysCache1(int cacheId,
+                Datum key1)
 {
-    Assert(cacheId >= 0 && cacheId < SysCacheSize && PointerIsValid(SysCache[cacheId]));
+    Assert(cacheId >= 0 && cacheId < SysCacheSize &&
+           PointerIsValid(SysCache[cacheId]));
     Assert(SysCache[cacheId]->cc_nkeys == 1);
+
     return SearchCatCache1(SysCache[cacheId], key1);
 }
 ```
 
 ```c
-/* catcache.c:1357 */
+/* src/backend/utils/cache/catcache.c:1367-1372 */
 HeapTuple
-SearchCatCache1(CatCache *cache, Datum v1)
+SearchCatCache1(CatCache *cache,
+                Datum v1)
 {
     return SearchCatCacheInternal(cache, 1, v1, 0, 0, 0);
 }
@@ -690,7 +705,7 @@ SearchCatCache1(CatCache *cache, Datum v1)
 ### 6.2 SearchCatCacheInternal(`src/backend/utils/cache/catcache.c:1402`)
 
 ```c
-/* src/backend/utils/cache/catcache.c:1401 */
+/* src/backend/utils/cache/catcache.c:1391-1500（节选） */
 static inline HeapTuple
 SearchCatCacheInternal(CatCache *cache, int nkeys, Datum v1, Datum v2, Datum v3, Datum v4)
 {
@@ -772,7 +787,7 @@ dlist_move_head(bucket, &ct->cache_elem);    // 命中后移到 dlist 头
 ### 6.5 CatalogCacheComputeHashValue(`src/backend/utils/cache/catcache.c:355`)
 
 ```c
-/* src/backend/utils/cache/catcache.c:354 */
+/* src/backend/utils/cache/catcache.c:354-388（节选） */
 static uint32
 CatalogCacheComputeHashValue(CatCache *cache, int nkeys,
                              Datum v1, Datum v2, Datum v3, Datum v4)
@@ -798,7 +813,7 @@ CatalogCacheComputeHashValue(CatCache *cache, int nkeys,
 ### 7.1 慢路径入口(`src/backend/utils/cache/catcache.c:1510`)
 
 ```c
-/* src/backend/utils/cache/catcache.c:1509 */
+/* src/backend/utils/cache/catcache.c:1509-1640（节选） */
 static pg_noinline HeapTuple
 SearchCatCacheMiss(CatCache *cache, int nkeys, uint32 hashValue, Index hashIndex,
                    Datum v1, Datum v2, Datum v3, Datum v4)
@@ -868,7 +883,7 @@ SearchCatCacheMiss(CatCache *cache, int nkeys, uint32 hashValue, Index hashIndex
 ### 7.2 CatalogCacheCreateEntry(`src/backend/utils/cache/catcache.c:2144`)
 
 ```c
-/* src/backend/utils/cache/catcache.c:2143 */
+/* src/backend/utils/cache/catcache.c:2143-2308（节选） */
 static CatCTup *
 CatalogCacheCreateEntry(CatCache *cache, HeapTuple ntp, Datum *arguments,
                         uint32 hashValue, Index hashIndex)
@@ -986,7 +1001,7 @@ flowchart TB
 ### 7.4 Rehash 触发
 
 ```c
-/* src/backend/utils/cache/catcache.c:2282 */
+/* src/backend/utils/cache/catcache.c:2282-2283（节选） */
 if (cache->cc_ntup > cache->cc_nbuckets * 2)
     RehashCatCache(cache);    /* 桶数翻倍 */
 ```
@@ -1000,7 +1015,7 @@ if (cache->cc_ntup > cache->cc_nbuckets * 2)
 ### 8.1 硬编码优化的动机(`src/backend/utils/cache/catcache.c:181`)
 
 ```c
-/* src/backend/utils/cache/catcache.c:181 (注释) */
+/* src/backend/utils/cache/catcache.c:180-188 (注释) */
 /*
  * Hash and equality functions for system types that are used as cache key
  * fields.  In some cases, we just call the regular SQL-callable functions for
@@ -1019,7 +1034,7 @@ if (cache->cc_ntup > cache->cc_nbuckets * 2)
 #### CHAR/BOOL
 
 ```c
-/* src/backend/utils/cache/catcache.c:191 */
+/* src/backend/utils/cache/catcache.c:190-200（节选） */
 static bool chareqfast(Datum a, Datum b) {
     return DatumGetChar(a) == DatumGetChar(b);
 }
@@ -1031,7 +1046,7 @@ static uint32 charhashfast(Datum datum) {
 #### NAME (定长 NAMEDATALEN)
 
 ```c
-/* src/backend/utils/cache/catcache.c:203 */
+/* src/backend/utils/cache/catcache.c:202-225（节选） */
 static bool nameeqfast(Datum a, Datum b) {
     char *ca = NameStr(*DatumGetName(a));
     char *cb = NameStr(*DatumGetName(b));
@@ -1046,7 +1061,7 @@ static uint32 namehashfast(Datum datum) {
 #### INT2/INT4 (用 murmurhash32)
 
 ```c
-/* src/backend/utils/cache/catcache.c:228 */
+/* src/backend/utils/cache/catcache.c:239-249（节选） */
 static bool int4eqfast(Datum a, Datum b) {
     return DatumGetInt32(a) == DatumGetInt32(b);
 }
@@ -1058,23 +1073,44 @@ static uint32 int4hashfast(Datum datum) {
 #### TEXT (用 DirectFunctionCallColl 走 texteq)
 
 ```c
-/* src/backend/utils/cache/catcache.c:252 */
-static bool texteqfast(Datum a, Datum b) {
-    return DatumGetBool(DirectFunctionCall2Coll(texteq, DEFAULT_COLLATION_OID, a, b));
+/* src/backend/utils/cache/catcache.c:251-269 */
+static bool
+texteqfast(Datum a, Datum b)
+{
+	/*
+	 * Catalogs only use deterministic collations, so ignore column collation
+	 * and use "C" locale for efficiency.
+	 */
+	return DatumGetBool(DirectFunctionCall2Coll(texteq, C_COLLATION_OID, a, b));
 }
-static uint32 texthashfast(Datum datum) {
-    return DatumGetInt32(DirectFunctionCall1Coll(hashtext, DEFAULT_COLLATION_OID, datum));
+
+static uint32
+texthashfast(Datum datum)
+{
+	/*
+	 * Catalogs only use deterministic collations, so ignore column collation
+	 * and use "C" locale for efficiency.
+	 */
+	return DatumGetInt32(DirectFunctionCall1Coll(hashtext, C_COLLATION_OID, datum));
 }
 ```
 
 #### OID + 所有 REG*类型
 
 ```c
-/* catcache.c:273:REGPROCOID / REGPROCEDUREOID / REGOPEROID / ... 全部走 int4 哈希 + OIDEQ */
+/* src/backend/utils/cache/catcache.c:319-334 OID 与全部 REG* 类型走 int4 哈希 + OIDEQ */
 case OIDOID:
 case REGPROCOID:
 case REGPROCEDUREOID:
-...
+case REGOPEROID:
+case REGOPERATOROID:
+case REGCLASSOID:
+case REGTYPEOID:
+case REGCOLLATIONOID:
+case REGCONFIGOID:
+case REGDICTIONARYOID:
+case REGROLEOID:
+case REGNAMESPACEOID:
     *hashfunc = int4hashfast;
     *fasteqfunc = int4eqfast;
     *eqfunc = F_OIDEQ;
@@ -1084,7 +1120,7 @@ case REGPROCEDUREOID:
 ### 8.3 默认列类型选择(`src/backend/utils/cache/catcache.c:340`)
 
 ```c
-/* src/backend/utils/cache/catcache.c:340 */
+/* src/backend/utils/cache/catcache.c:340-345 */
 default:
     elog(FATAL, "type %u not supported as catcache key", keytype);
     *hashfunc = NULL;	/* keep compiler quiet */
@@ -1158,7 +1194,7 @@ flowchart LR
 ### 9.3 CacheInvalidateHeapTupleCommon(`src/backend/utils/cache/inval.c:1436`)
 
 ```c
-/* src/backend/utils/cache/inval.c:1435 */
+/* src/backend/utils/cache/inval.c:1435-1556（节选） */
 static void
 CacheInvalidateHeapTupleCommon(Relation relation, HeapTuple tuple, HeapTuple newtuple,
                                InvalidationInfo *(*prepare_callback) (void))
@@ -1206,7 +1242,7 @@ CacheInvalidateHeapTupleCommon(Relation relation, HeapTuple tuple, HeapTuple new
 ### 9.4 PrepareToInvalidateCacheTuple(`src/backend/utils/cache/catcache.c:2387`)
 
 ```c
-/* src/backend/utils/cache/catcache.c:2386 */
+/* src/backend/utils/cache/catcache.c:2386-2442（节选） */
 void
 PrepareToInvalidateCacheTuple(Relation relation, HeapTuple tuple, HeapTuple newtuple,
                               void (*function) (int, uint32, Oid, void *), void *context)
@@ -1251,7 +1287,7 @@ PrepareToInvalidateCacheTuple(Relation relation, HeapTuple tuple, HeapTuple newt
 ### 9.5 RegisterCatcacheInvalidation(`src/backend/utils/cache/inval.c:604`)
 
 ```c
-/* src/backend/utils/cache/inval.c:603 */
+/* src/backend/utils/cache/inval.c:603-624（节选） */
 static void
 RegisterCatcacheInvalidation(int cacheId, uint32 hashValue, Oid dbId, void *context)
 {
@@ -1290,7 +1326,7 @@ CommandEndInvalidationMessages
 ### 9.8 CatCacheInvalidate 实现(`src/backend/utils/cache/catcache.c:636`)
 
 ```c
-/* src/backend/utils/cache/catcache.c:636 */
+/* src/backend/utils/cache/catcache.c:635-692（节选） */
 CatCacheInvalidate(CatCache *cache, uint32 hashValue)
 {
     Index		hashIndex;
@@ -1337,7 +1373,7 @@ CatCacheInvalidate(CatCache *cache, uint32 hashValue)
 当 SI 队列溢出,可能丢消息,此时全清:
 
 ```c
-/* src/backend/utils/cache/inval.c:784 */
+/* src/backend/utils/cache/inval.c:784-813（节选） */
 void
 InvalidateSystemCachesExtended(bool debug_discard)
 {
@@ -1357,7 +1393,7 @@ InvalidateSystemCachesExtended(bool debug_discard)
 ### 9.10 RelationInvalidatesSnapshotsOnly(`src/backend/utils/cache/syscache.c:722`)
 
 ```c
-/* src/backend/utils/cache/syscache.c:722 */
+/* src/backend/utils/cache/syscache.c:721-760（节选） */
 bool RelationInvalidatesSnapshotsOnly(Oid relid)
 {
     switch (relid) {
@@ -1490,7 +1526,7 @@ T13: 提交事务: LogLogicalInvalidations → 发送 SI 消息给其他 backend
 ### 11.1 注册回调(`src/backend/utils/cache/inval.c:1816`)
 
 ```c
-/* src/backend/utils/cache/inval.c:1815 */
+/* src/backend/utils/cache/inval.c:1815-1868（节选） */
 void
 CacheRegisterSyscacheCallback(int cacheid, SyscacheCallbackFunction func, Datum arg)
 {
@@ -1534,14 +1570,18 @@ CallSyscacheCallbacks(int cacheid, uint32 hashValue)
 
 在 `LocalExecuteInvalidationMessage` 中调:
 ```c
-/* inval.c:822 */
-case SHAREDINVALCATALOG_ID:
+/* src/backend/utils/cache/inval.c:836-846 */
+else if (msg->id == SHAREDINVALCATALOG_ID)
+{
     if (msg->cat.dbId == MyDatabaseId || msg->cat.dbId == InvalidOid)
     {
         InvalidateCatalogSnapshot();
+
         CatalogCacheFlushCatalog(msg->cat.catId);
+
         /* CatalogCacheFlushCatalog calls CallSyscacheCallbacks as needed */
     }
+}
 ```
 
 ### 11.3 典型用户:TypCache
@@ -1635,17 +1675,23 @@ SELECT relname, pg_relation_size(oid) FROM pg_class WHERE relnamespace = 'pg_cat
 PG 18 引入的锁定版本,用于 inplace update 的写者:
 
 ```c
-/* src/backend/utils/cache/syscache.c:286 */
+/* src/backend/utils/cache/syscache.c:286-292 */
 HeapTuple
-SearchSysCacheLocked1(int cacheId, Datum key1)
+SearchSysCacheLocked1(int cacheId,
+					  Datum key1)
 {
-    /* 1. 拿 tuple */
-    /* 2. LockTuple(rel, &tid, InplaceUpdateTupleLock) */
-    /* 3. AcceptInvalidationMessages() 看看是否有 invalidate */
-    /* 4. 重新 search,确认 TID 没变 */
-    /* 5. 释放 lock (由调用方 UnlockTuple) */
-}
+	CatCache   *cache = SysCache[cacheId];
+	ItemPointerData tid;
+	LOCKTAG		tag;
 ```
+
+它的动作顺序是：
+
+1. 拿 tuple
+2. `LockTuple(rel, &tid, InplaceUpdateTupleLock)`
+3. `AcceptInvalidationMessages()` 看看是否有 invalidate
+4. 重新 search，确认 TID 没变
+5. 释放 lock（由调用方 `UnlockTuple`）
 
 配合 `README.tuplock` 的 inplace update 锁定规范使用,避免 inplace update 与 syscache 读取的竞态。
 
@@ -1663,7 +1709,7 @@ PG 18 增强了 debug_discard_caches 的测试基础设施:
 PG 18 在 `CatalogCacheCreateEntry` 中新增 `CatCInProgress` 栈机制,记录正在 detoast 的 in-progress 缓存条目。如果期间收到 invalidation,标记 dead=true,让 caller 重试,避免返回 stale 数据。
 
 ```c
-/* src/backend/utils/cache/catcache.c:2178 */
+/* src/backend/utils/cache/catcache.c:2143-2201（节选） */
 CatCInProgress in_progress_ent;
 in_progress_ent.next = catcache_in_progress_stack;
 in_progress_ent.cache = cache;

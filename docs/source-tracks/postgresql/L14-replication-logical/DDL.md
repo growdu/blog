@@ -68,7 +68,7 @@ typedef enum LogicalRepMsgType
 openGauss 的逻辑解码协议同样如此，`src/gausskernel/storage/replication/logical/proto.cpp` 里 BEGIN 消息的写法：
 
 ```cpp
-// src/gausskernel/storage/replication/logical/proto.cpp:41-52
+// src/gausskernel/storage/replication/logical/proto.cpp:44-55
 void logicalrep_write_begin(StringInfo out, ReorderBufferTXN *txn)
 {
     pq_sendbyte(out, 'B'); /* BEGIN */

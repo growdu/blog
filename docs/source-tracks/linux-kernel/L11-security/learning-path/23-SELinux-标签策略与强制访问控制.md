@@ -409,7 +409,7 @@ static int selinux_inode_permission(const struct mnt_idmap *idmap,
 ## 23.7 策略：avtab 与 access vector
 
 ```c
-// security/selinux/ss/policydb.h:296-304
+// security/selinux/ss/policydb.h:297-304
 
 	/* type -> attribute reverse mapping */
 	struct ebitmap *type_attr_map_array;
@@ -424,7 +424,7 @@ static int selinux_inode_permission(const struct mnt_idmap *idmap,
 `type_attr_map_array` 是 type → attribute 的展开位图。策略里写 `allow domain file_type:file read;` 这种带 attribute 的规则时，内核不存「attribute 到 type 的展开」，而是每次判定时把 source / target 两个 type 的 attribute 位图取并集，再去 avtab 里查。
 
 ```c
-// security/selinux/ss/services.c:620-642
+// security/selinux/ss/services.c:620-641
 static void context_struct_compute_av(struct policydb *policydb,
 				      struct context *scontext,
 				      struct context *tcontext,
@@ -489,7 +489,7 @@ static void context_struct_compute_av(struct policydb *policydb,
 判定结果的结构很小：
 
 ```c
-// security/selinux/include/security.h:240-248
+// security/selinux/include/security.h:240-247
 #define SEL_VEC_MAX 32
 struct av_decision {
 	u32 allowed;
@@ -579,7 +579,7 @@ inline int avc_has_perm_noaudit(u32 ssid, u32 tsid,
 `avc_denied` 决定拒绝之后到底返回不返回错误：
 
 ```c
-// security/selinux/avc.c:991-1015
+// security/selinux/avc.c:991-1014
 static noinline void avc_compute_av(u32 ssid, u32 tsid, u16 tclass,
 				    struct av_decision *avd,
 				    struct avc_xperms_node *xp_node)
@@ -910,7 +910,7 @@ int security_transition_sid(u32 ssid, u32 tsid, u16 tclass,
 ## 23.12 一条 avc: denied 怎么读
 
 ```c
-// security/selinux/avc.c:655-689
+// security/selinux/avc.c:655-688
 static void avc_audit_pre_callback(struct audit_buffer *ab, void *a)
 {
 	struct common_audit_data *ad = a;
@@ -1231,7 +1231,7 @@ printf 'unconfined_t shadow_t file' > /sys/fs/selinux/access
 ```
 
 ```c
-// security/selinux/selinuxfs.c:778-825
+// security/selinux/selinuxfs.c:778-824
 static ssize_t sel_write_access(struct file *file, char *buf, size_t size)
 {
 	char *scon = NULL, *tcon = NULL;

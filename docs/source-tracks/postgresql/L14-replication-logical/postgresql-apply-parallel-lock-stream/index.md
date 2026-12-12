@@ -292,7 +292,7 @@ lmgr 等待边:                    [PA → LA]    (在 PA 获得前)
 源码 `src/backend/storage/lmgr/lmgr.c:1209`、`src/include/storage/lock.h:283`(`SET_LOCKTAG_APPLY_TRANSACTION`):
 
 ```c
-// src/include/storage/lock.h:283-290
+// src/include/storage/lock.h:283-289
 #define SET_LOCKTAG_APPLY_TRANSACTION(locktag,dboid,suboid,xid,objid) \
 	((locktag).locktag_field1 = (dboid), \
 	 (locktag).locktag_field2 = (suboid), \

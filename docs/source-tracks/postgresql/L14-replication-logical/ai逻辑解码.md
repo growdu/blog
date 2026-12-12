@@ -7,9 +7,10 @@ description: "基于对PolarDB源码和PostgreSQL LogLogicalMessage 机制的分
                                                                                                                         
   LogLogicalMessage 是PostgreSQL提供的通用逻辑消息传递接口，允许应用程序通过WAL传递任意二进制数据给逻辑解码插件：       
 
-```c                   
-  XLogRecPtr LogLogicalMessage(const char *prefix, const char *message,                                                 
-                               size_t size, bool transactional);
+```c
+  /* src/include/replication/message.h:32-33（节选，声明行是拆开的，行首 extern 省去） */
+  XLogRecPtr LogLogicalMessage(const char *prefix, const char *message,
+                               size_t size, bool transactional, bool flush);
 ```
   关键特性：
   - 前缀机制：每个消息有唯一前缀区分不同插件/应用
@@ -31,7 +32,7 @@ description: "基于对PolarDB源码和PostgreSQL LogLogicalMessage 机制的分
   PolarDB采用AccessExclusiveLock（DDL锁） 实现RW/RO节点间的DDL操作同步：
 
 ```c
-  // standby.c: 记录DDL锁到WAL
+  /* src/backend/storage/ipc/standby.c:1431-1442（节选，PolarDB 在 vanilla PG 之上加了 polar_ddl_lock_lsn 记录与 legacy 等待两处） */
   void LogAccessExclusiveLock(Oid dbOid, Oid relOid)
   {
       xl_standby_lock xlrec;
@@ -80,7 +81,7 @@ description: "基于对PolarDB源码和PostgreSQL LogLogicalMessage 机制的分
   在DDL命令执行的关键路径插入消息发送：
 
 ```c
-  // tablecmds.c示例：ALTER TABLE时发送DDL消息
+  // 示意：ALTER TABLE 时发送 DDL 消息（真实调用点散在 tablecmds.c 的各 DDL 入口里）
   void AlterTable() {
       // 1. 获取DDL锁（标准流程）
       LogAccessExclusiveLock(dbOid, relOid);
@@ -108,7 +109,7 @@ description: "基于对PolarDB源码和PostgreSQL LogLogicalMessage 机制的分
   RO节点通过逻辑解码插件接收并处理DDL消息：
 
 ```c
-  // decode.c扩展：处理polar_ddl前缀消息
+  // 示意：decode 阶段处理 polar_ddl 前缀消息
   void polar_ddl_message_decode(LogicalDecodingContext *ctx,
                                 xl_logical_message *message) {
       char *prefix = message->message;
@@ -135,7 +136,7 @@ description: "基于对PolarDB源码和PostgreSQL LogLogicalMessage 机制的分
   为避免DDL锁阻塞主回放进程，PolarDB引入异步锁回放进程：
 
 ```c
-  // syncrep.c中的异步处理
+  /* src/backend/replication/syncrep.c:906-954（节选，polar_release_ddl_waiters 是 PolarDB 加的入口，最终落在这段 vanilla 的 SyncRepWakeQueue 上唤醒等待队列） */
   bool polar_release_ddl_waiters(void) {
       if (!(polar_enable_sync_ddl && polar_enable_shared_storage_mode))
           return true;
@@ -198,8 +199,8 @@ description: "基于对PolarDB源码和PostgreSQL LogLogicalMessage 机制的分
   6.2 分区表维护
 
   -- 分区操作自动同步到所有RO
-  CREATE TABLE measurement_2026 PARTITION OF measurement
 ```c
+  CREATE TABLE measurement_2026 PARTITION OF measurement
   FOR VALUES FROM ('2026-01-01') TO ('2027-01-01');
 ```
   6.3 跨节点DDL协调
@@ -231,8 +232,8 @@ description: "基于对PolarDB源码和PostgreSQL LogLogicalMessage 机制的分
   SELECT * FROM polar_ddl_sync_status;
 ```
   -- 消息传输统计
-  SELECT * FROM polar_message_stats
 ```c
+  SELECT * FROM polar_message_stats
   WHERE prefix = 'polar_ddl';
 ```
   -- 锁等待情况
@@ -273,7 +274,12 @@ description: "基于对PolarDB源码和PostgreSQL LogLogicalMessage 机制的分
 
   PolarDB增强机制：
 ```c
-  // syncrep.h: 同步DDL等待模式定义
+  /* src/include/replication/syncrep.h:21-25（节选，PolarDB 在 PG 的 SYNC_REP_WAIT_APPLY=2 之后追加了 POLAR_SYNC_DDL_WAIT_APPLY，模式总数宏也换成 POLAR 命名） */
+  /* SyncRepWaitMode */
+  #define SYNC_REP_NO_WAIT      (-1)
+  #define SYNC_REP_WAIT_WRITE   0
+  #define SYNC_REP_WAIT_FLUSH   1
+  #define SYNC_REP_WAIT_APPLY   2
   #define POLAR_SYNC_DDL_WAIT_APPLY     3
   #define POLAR_NUM_ALL_REP_WAIT_MODE   4
 
@@ -282,7 +288,7 @@ description: "基于对PolarDB源码和PostgreSQL LogLogicalMessage 机制的分
 ```
   关键实现：
 ```c
-  // standby.c: DDL锁记录与同步等待
+  /* src/backend/storage/ipc/standby.c:1431-1442（节选，PolarDB 在 vanilla 的 LogAccessExclusiveLock 上加了 LSN 记录与 polar_wait_ddl_lock 等待） */
   void LogAccessExclusiveLock(Oid dbOid, Oid relOid)
   {
       xl_standby_lock xlrec;
@@ -301,7 +307,7 @@ description: "基于对PolarDB源码和PostgreSQL LogLogicalMessage 机制的分
 ```
   同步等待流程：
 ```c
-  // syncrep.c: DDL锁等待实现
+  /* src/backend/replication/syncrep.c:147-363（节选，polar_wait_ddl_lock 整个函数是 PolarDB 加的：vanilla 的 SyncRepWaitForLSN 定义在这里，PolarDB 版给它多传一个 DDL 等待模式入参） */
   void polar_wait_ddl_lock(void)
   {
       if (!polar_enable_shared_storage_mode)
@@ -328,10 +334,8 @@ description: "基于对PolarDB源码和PostgreSQL LogLogicalMessage 机制的分
 
   PolarDB解决方案：
 ```c
-  // standby.c: 异步锁回放决策
-```
+  /* src/backend/storage/ipc/standby.c:1174-1183（节选，PolarDB 在 standby_redo 的锁回放分支里按 polar_allow_alr 把锁卸给异步 worker；vanilla 只走同步路径） */
   if (polar_allow_alr())  // 检查是否启用异步回放
-```c
   {
       // 卸载到异步回放worker
       polar_alr_add_async_lock(&xlrec->locks[i],
@@ -363,7 +367,7 @@ description: "基于对PolarDB源码和PostgreSQL LogLogicalMessage 机制的分
 
   协调机制：
 ```c
-  // walsender.c: 收到RO反馈后唤醒DDL等待者
+  /* src/backend/replication/walsender.c:2546-2547（节选，函数本体是 2454 起的 ProcessStandbyReplyMessage；PolarDB 在 SyncRepReleaseWaiters 之前先记 RO 反馈位点、放行 DDL 等待者） */
   void ProcessReplies(...)
   {
       /* POLAR: record the oldest apply lsn and oldest lock lsn */
@@ -379,7 +383,7 @@ description: "基于对PolarDB源码和PostgreSQL LogLogicalMessage 机制的分
 ```
   唤醒逻辑：
 ```c
-  // syncrep.c: 计算RO回放位点并唤醒
+  /* src/backend/replication/syncrep.c:906-954（节选，polar_release_ddl_waiters 是 PolarDB 加的入口：算出所有 RO 里最旧的回放位点后，用 vanilla 的 SyncRepWakeQueue 按 POLAR_SYNC_DDL_WAIT_APPLY 模式唤醒队列） */
   bool polar_release_ddl_waiters(void)
   {
       XLogRecPtr        ddl_applyptr = InvalidXLogRecPtr;
@@ -404,22 +408,20 @@ description: "基于对PolarDB源码和PostgreSQL LogLogicalMessage 机制的分
 
   WAL记录结构：
 ```c
-  // lockdefs.h: DDL锁WAL记录格式
+  /* src/include/storage/lockdefs.h:53-59（节选，注释为讲解所加） */
   typedef struct xl_standby_lock
   {
-```
       TransactionId xid;           // 持有锁的事务ID
       Oid         dbOid;           // 数据库OID
       Oid         relOid;          // 表OID
-```c
   } xl_standby_lock;
+```
 
-  // standbydefs.h: 锁记录封装
+```c
+  /* src/include/storage/standbydefs.h:38-42（节选，注释为讲解所加） */
   typedef struct xl_standby_locks
   {
-```
       int         nlocks;          // 锁数量
-```c
       xl_standby_lock locks[FLEXIBLE_ARRAY_MEMBER];
   } xl_standby_locks;
 ```
@@ -452,7 +454,7 @@ description: "基于对PolarDB源码和PostgreSQL LogLogicalMessage 机制的分
 ```
   WAL回放：
 ```c
-  // standby_redo: RO节点处理DDL锁
+  /* src/backend/storage/ipc/standby.c:1174-1183（节选，PolarDB 在循环里加了 polar_allow_alr 分岔，vanilla 对每把锁直接同步调 StandbyAcquireAccessExclusiveLock） */
   if (info == XLOG_STANDBY_LOCK)
   {
       xl_standby_locks *xlrec = (xl_standby_locks *) XLogRecGetData(record);

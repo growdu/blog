@@ -469,7 +469,7 @@ openGauss 的 openGauss-server 树里**没有**一套独立的「DDL replay 框�
 但它确实做了一件跟 DDL 相关、且可核的事：**在 ReorderBuffer 里跟踪「这个事务改了 catalog」**。
 
 ```c
-// src/gausskernel/storage/replication/logical/reorderbuffer.cpp:1970-1978
+// src/gausskernel/storage/replication/logical/reorderbuffer.cpp:2072-2080
 void ReorderBufferXidSetCatalogChanges(ReorderBuffer *rb, TransactionId xid, XLogRecPtr lsn)
 {
     ReorderBufferTXN *txn = NULL;
@@ -524,7 +524,7 @@ PG 18 的对应位置是 `src/backend/replication/logical/decode.c:301`（提交
 而且 openGauss 对「DDL 与 DML 同事务」的代价是明写在代码里的警告：
 
 ```c
-// src/gausskernel/storage/replication/logical/logical.cpp:1756-1758
+// src/gausskernel/storage/replication/logical/logical.cpp:1846-1848
     ereport(WARNING, (errmodule(MOD_LOGICAL_DECODE),
         errmsg("Due to DDL in the same top transaction, partial modification may be lost for "
                "<XID, FIRST_LSN, FINAL_LSN, SKIP_START_LSN> = {%s }", xidLostStartLSN.data)));

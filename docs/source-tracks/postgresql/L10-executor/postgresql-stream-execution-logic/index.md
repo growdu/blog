@@ -112,7 +112,7 @@ pgoutput.c        ← 消息生成                                message.c（�
 ### 2.1 消息类型枚举
 
 ```c
-/* src/include/replication/logicalproto.h:73 */
+/* src/include/replication/logicalproto.h:73-77 */
 	LOGICAL_REP_MSG_STREAM_START = 'S',
 	LOGICAL_REP_MSG_STREAM_STOP = 'E',
 	LOGICAL_REP_MSG_STREAM_COMMIT = 'c',
@@ -133,7 +133,7 @@ pgoutput.c        ← 消息生成                                message.c（�
 ### 2.3 STREAM_START 的实现
 
 ```c
-/* src/backend/replication/logical/proto.c:1061 */
+/* src/backend/replication/logical/proto.c:1061-1073 */
 logicalrep_write_stream_start(StringInfo out,
 							  TransactionId xid, bool first_segment)
 {
@@ -159,7 +159,7 @@ logicalrep_write_stream_start(StringInfo out,
 ### 2.4 STREAM_STOP / STREAM_COMMIT
 
 ```c
-/* src/backend/replication/logical/proto.c:1095 */
+/* src/backend/replication/logical/proto.c:1095-1098 */
 logicalrep_write_stream_stop(StringInfo out)
 {
 	pq_sendbyte(out, LOGICAL_REP_MSG_STREAM_STOP);
@@ -169,7 +169,7 @@ logicalrep_write_stream_stop(StringInfo out)
 `STREAM_STOP` 不带任何负载 —— 它纯粹是个**边界标记**。
 
 ```c
-/* src/backend/replication/logical/proto.c:1104 */
+/* src/backend/replication/logical/proto.c:1104-1123 */
 logicalrep_write_stream_commit(StringInfo out, ReorderBufferTXN *txn,
 							   XLogRecPtr commit_lsn)
 {
@@ -195,7 +195,7 @@ logicalrep_write_stream_commit(StringInfo out, ReorderBufferTXN *txn,
 ### 2.5 STREAM_ABORT：为什么要区分 xid 和 subxid
 
 ```c
-/* src/backend/replication/logical/proto.c:1158 */
+/* src/backend/replication/logical/proto.c:1158-1175 */
 logicalrep_write_stream_abort(StringInfo out, TransactionId xid,
 							  TransactionId subxid, XLogRecPtr abort_lsn,
 							  TimestampTz abort_time, bool write_abort_info)
@@ -235,7 +235,7 @@ STREAM 协议**没有 BEGIN，也没有 COMMIT**。
 ### 3.1 输出插件的回调决定能力
 
 ```c
-/* src/backend/replication/logical/logical.c:331 */
+/* src/backend/replication/logical/logical.c:331-337 */
 	ctx->streaming = (ctx->callbacks.stream_start_cb != NULL) ||
 		(ctx->callbacks.stream_stop_cb != NULL) ||
 		(ctx->callbacks.stream_abort_cb != NULL) ||
@@ -250,7 +250,7 @@ STREAM 协议**没有 BEGIN，也没有 COMMIT**。
 然后把这套回调挂到 reorder buffer 上：
 
 ```c
-/* src/backend/replication/logical/logical.c:347 */
+/* src/backend/replication/logical/logical.c:347-354 */
 	ctx->reorder->stream_start = stream_start_cb_wrapper;
 	ctx->reorder->stream_stop = stream_stop_cb_wrapper;
 	ctx->reorder->stream_abort = stream_abort_cb_wrapper;
@@ -266,7 +266,7 @@ STREAM 协议**没有 BEGIN，也没有 COMMIT**。
 ### 3.2 包装层做了什么
 
 ```c
-/* src/backend/replication/logical/logical.c:1364 */
+/* src/backend/replication/logical/logical.c:1363-1410（节选） */
 stream_start_cb_wrapper(ReorderBuffer *cache, ReorderBufferTXN *txn,
 						XLogRecPtr first_lsn)
 {
@@ -307,7 +307,7 @@ stream_start_cb_wrapper(ReorderBuffer *cache, ReorderBufferTXN *txn,
 ### 3.3 pgoutput 的三档 streaming 选项
 
 ```c
-/* src/backend/replication/pgoutput/pgoutput.c:278 */
+/* src/backend/replication/pgoutput/pgoutput.c:278-284 */
 	cb->stream_start_cb = pgoutput_stream_start;
 	cb->stream_stop_cb = pgoutput_stream_stop;
 	cb->stream_abort_cb = pgoutput_stream_abort;
@@ -335,7 +335,7 @@ pgoutput 全部注册，并且额外支持两阶段提交：
 版本校验在：
 
 ```c
-/* src/backend/replication/pgoutput/pgoutput.c:505 */
+/* src/backend/replication/pgoutput/pgoutput.c:505-528 */
 		/*
 		 * Decide whether to enable streaming. It is disabled by default, in
 		 * which case we just update the flag in decoding context. Otherwise
@@ -396,7 +396,7 @@ flowchart LR
 ### 4.1 源码
 
 ```c
-/* src/backend/replication/logical/reorderbuffer.c:4424 */
+/* src/backend/replication/logical/reorderbuffer.c:4424-4443 */
 ReorderBufferCanStartStreaming(ReorderBuffer *rb)
 {
 	LogicalDecodingContext *ctx = rb->private_data;
@@ -447,7 +447,7 @@ ReorderBufferCanStartStreaming(ReorderBuffer *rb)
 ### 4.4 `ReorderBufferCanStream` 只是薄薄一层
 
 ```c
-/* src/backend/replication/logical/reorderbuffer.c:4415 */
+/* src/backend/replication/logical/reorderbuffer.c:4415-4420 */
 ReorderBufferCanStream(ReorderBuffer *rb)
 {
 	LogicalDecodingContext *ctx = rb->private_data;
@@ -521,7 +521,7 @@ ReorderBufferCanStream(ReorderBuffer *rb)
 ### 5.2 触发源 1：内存墙
 
 ```c
-/* src/backend/replication/logical/reorderbuffer.c:4025 */
+/* src/backend/replication/logical/reorderbuffer.c:4025-4035 */
 ReorderBufferCheckMemoryLimit(ReorderBuffer *rb)
 {
 	ReorderBufferTXN *txn;
@@ -587,7 +587,7 @@ ReorderBufferCheckMemoryLimit(ReorderBuffer *rb)
 ### 5.3 挑哪个事务来流
 
 ```c
-/* src/backend/replication/logical/reorderbuffer.c:3975 */
+/* src/backend/replication/logical/reorderbuffer.c:3975-4009 */
 ReorderBufferLargestStreamableTopTXN(ReorderBuffer *rb)
 {
 	dlist_iter	iter;
@@ -672,7 +672,7 @@ ReorderBufferLargestStreamableTopTXN(ReorderBuffer *rb)
 ### 5.5 触发源 3：immediate 调试模式
 
 ```c
-/* src/include/replication/reorderbuffer.h:33 */
+/* src/include/replication/reorderbuffer.h:33-34 */
 	DEBUG_LOGICAL_REP_STREAMING_BUFFERED,
 	DEBUG_LOGICAL_REP_STREAMING_IMMEDIATE,
 ```
@@ -687,7 +687,7 @@ int			debug_logical_replication_streaming = DEBUG_LOGICAL_REP_STREAMING_BUFFERED
 `immediate` 模式下，**每来一条变更就立刻流出去**，并且**跳过 CLOG 检查**：
 
 ```c
-/* src/backend/replication/logical/reorderbuffer.c:1775 */
+/* src/backend/replication/logical/reorderbuffer.c:1775-1779 */
 ReorderBufferCheckAndTruncateAbortedTXN(ReorderBuffer *rb, ReorderBufferTXN *txn)
 {
 	/* Quick return for regression tests */
@@ -722,7 +722,7 @@ flowchart TD
 ### 6.1 函数签名与前置断言
 
 ```c
-/* src/backend/replication/logical/reorderbuffer.c:4450 */
+/* src/backend/replication/logical/reorderbuffer.c:4450-4458 */
 ReorderBufferStreamTXN(ReorderBuffer *rb, ReorderBufferTXN *txn)
 {
 	Snapshot	snapshot_now;
@@ -885,7 +885,7 @@ ReorderBufferStreamTXN(ReorderBuffer *rb, ReorderBufferTXN *txn)
 ### 6.4 ProcessTXN 里的 streaming 分支
 
 ```c
-/* src/backend/replication/logical/reorderbuffer.c:2214 */
+/* src/backend/replication/logical/reorderbuffer.c:2214-2218 */
 ReorderBufferProcessTXN(ReorderBuffer *rb, ReorderBufferTXN *txn,
 						XLogRecPtr commit_lsn,
 						volatile Snapshot snapshot_now,
@@ -942,7 +942,7 @@ ReorderBufferProcessTXN(ReorderBuffer *rb, ReorderBufferTXN *txn,
 第 3 处：
 
 ```c
-/* src/backend/replication/logical/reorderbuffer.c:2073 */
+/* src/backend/replication/logical/reorderbuffer.c:2073-2081 */
 ReorderBufferApplyChange(ReorderBuffer *rb, ReorderBufferTXN *txn,
 						 Relation relation, ReorderBufferChange *change,
 						 bool streaming)
@@ -1048,7 +1048,7 @@ ReorderBufferApplyChange(ReorderBuffer *rb, ReorderBufferTXN *txn,
 ### 7.2 ReorderBufferCopySnap：subxip 里装了什么
 
 ```c
-/* src/backend/replication/logical/reorderbuffer.c:1910 */
+/* src/backend/replication/logical/reorderbuffer.c:1910-1963 */
 ReorderBufferCopySnap(ReorderBuffer *rb, Snapshot orig_snap,
 					  ReorderBufferTXN *txn, CommandId cid)
 {
@@ -1134,7 +1134,7 @@ ReorderBufferCopySnap(ReorderBuffer *rb, Snapshot orig_snap,
 保存：
 
 ```c
-/* src/backend/replication/logical/reorderbuffer.c:2121 */
+/* src/backend/replication/logical/reorderbuffer.c:2121-2132 */
 ReorderBufferSaveTXNSnapshot(ReorderBuffer *rb, ReorderBufferTXN *txn,
 							 Snapshot snapshot_now, CommandId command_id)
 {
@@ -1259,7 +1259,7 @@ ReorderBufferSaveTXNSnapshot(ReorderBuffer *rb, ReorderBufferTXN *txn,
 ### 8.2 解决方案：CheckXidAlive
 
 ```c
-/* src/backend/replication/logical/reorderbuffer.c:2050 */
+/* src/backend/replication/logical/reorderbuffer.c:2050-2067 */
 SetupCheckXidLive(TransactionId xid)
 {
 	/*
@@ -1304,7 +1304,7 @@ SetupCheckXidLive(TransactionId xid)
 `CheckXidAlive` 在**系统表扫描**时被检查：
 
 ```c
-/* src/backend/access/index/genam.c:490 */
+/* src/backend/access/index/genam.c:490-499 */
 static inline void
 HandleConcurrentAbort()
 {
@@ -1408,7 +1408,7 @@ HandleConcurrentAbort()
 ### 8.5 ReorderBufferResetTXN：半途刹车做什么
 
 ```c
-/* src/backend/replication/logical/reorderbuffer.c:2176 */
+/* src/backend/replication/logical/reorderbuffer.c:2175-2195（节选） */
 ReorderBufferResetTXN(ReorderBuffer *rb, ReorderBufferTXN *txn,
 					  Snapshot snapshot_now,
 					  CommandId command_id,
@@ -1448,7 +1448,7 @@ ReorderBufferResetTXN(ReorderBuffer *rb, ReorderBufferTXN *txn,
 ### 8.6 标记"已流出"
 
 ```c
-/* src/backend/replication/logical/reorderbuffer.c:2142 */
+/* src/backend/replication/logical/reorderbuffer.c:2120-2166（节选） */
 ReorderBufferMaybeMarkTXNStreamed(ReorderBuffer *rb, ReorderBufferTXN *txn)
 {
 	/*
@@ -1480,7 +1480,7 @@ ReorderBufferMaybeMarkTXNStreamed(ReorderBuffer *rb, ReorderBufferTXN *txn)
 ### 8.7 相关的标志位
 
 ```c
-/* src/include/replication/reorderbuffer.h:172 */
+/* src/include/replication/reorderbuffer.h:172-184 */
 #define RBTXN_HAS_CATALOG_CHANGES 	0x0001
 #define RBTXN_IS_SUBXACT          	0x0002
 #define RBTXN_IS_SERIALIZED       	0x0004
@@ -1514,7 +1514,7 @@ stream 相关的四个：
 ### 9.1 出路一：正常提交
 
 ```c
-/* src/backend/replication/logical/reorderbuffer.c:1984 */
+/* src/backend/replication/logical/reorderbuffer.c:1984-2015 */
 ReorderBufferStreamCommit(ReorderBuffer *rb, ReorderBufferTXN *txn)
 {
 	/* we should only call this for previously streamed transactions */
@@ -1575,7 +1575,7 @@ ReorderBufferStreamCommit(ReorderBuffer *rb, ReorderBufferTXN *txn)
 ### 9.3 出路二：中止
 
 ```c
-/* src/backend/replication/logical/reorderbuffer.c:3116 */
+/* src/backend/replication/logical/reorderbuffer.c:3115-3152（节选） */
 ReorderBufferAbort(ReorderBuffer *rb, TransactionId xid, XLogRecPtr lsn,
 				   TimestampTz abort_time)
 {
@@ -1672,7 +1672,7 @@ flowchart TD
 ### 10.1 pgoutput_stream_start
 
 ```c
-/* src/backend/replication/pgoutput/pgoutput.c:1838 */
+/* src/backend/replication/pgoutput/pgoutput.c:1838-1864 */
 pgoutput_stream_start(struct LogicalDecodingContext *ctx,
 					  ReorderBufferTXN *txn)
 {
@@ -1728,7 +1728,7 @@ pgoutput_stream_start(struct LogicalDecodingContext *ctx,
 注意这里**没有直接写 socket**。pgoutput 只是把 xid 暂存到局部变量，再交给协议层的写入函数：
 
 ```c
-/* src/backend/replication/logical/proto.c:403 */
+/* src/backend/replication/logical/proto.c:403-412 */
 logicalrep_write_insert(StringInfo out, TransactionId xid, Relation rel,
 						TupleTableSlot *newslot, bool binary,
 						Bitmapset *columns,
@@ -1755,7 +1755,7 @@ logicalrep_write_insert(StringInfo out, TransactionId xid, Relation rel,
 ### 10.3 stream_stop / stream_commit / stream_abort
 
 ```c
-/* src/backend/replication/pgoutput/pgoutput.c:1870 */
+/* src/backend/replication/pgoutput/pgoutput.c:1870-1884 */
 pgoutput_stream_stop(struct LogicalDecodingContext *ctx,
 					 ReorderBufferTXN *txn)
 {
@@ -1774,7 +1774,7 @@ pgoutput_stream_stop(struct LogicalDecodingContext *ctx,
 ```
 
 ```c
-/* src/backend/replication/pgoutput/pgoutput.c:1924 */
+/* src/backend/replication/pgoutput/pgoutput.c:1924-1944 */
 pgoutput_stream_commit(struct LogicalDecodingContext *ctx,
 					   ReorderBufferTXN *txn,
 					   XLogRecPtr commit_lsn)
@@ -1799,7 +1799,7 @@ pgoutput_stream_commit(struct LogicalDecodingContext *ctx,
 ```
 
 ```c
-/* src/backend/replication/pgoutput/pgoutput.c:1891 */
+/* src/backend/replication/pgoutput/pgoutput.c:1891-1917 */
 pgoutput_stream_abort(struct LogicalDecodingContext *ctx,
 					  ReorderBufferTXN *txn,
 					  XLogRecPtr abort_lsn)
@@ -1891,7 +1891,7 @@ pgoutput_stream_abort(struct LogicalDecodingContext *ctx,
 ### 11.2 apply_handle_stream_start
 
 ```c
-/* src/backend/replication/logical/worker.c:1501 */
+/* src/backend/replication/logical/worker.c:1501-1535 */
 apply_handle_stream_start(StringInfo s)
 {
 	bool		first_segment;
@@ -1942,7 +1942,7 @@ apply_handle_stream_start(StringInfo s)
 ### 11.3 stream_start_internal：打开流文件
 
 ```c
-/* src/backend/replication/logical/worker.c:1463 */
+/* src/backend/replication/logical/worker.c:1463-1495 */
 stream_start_internal(TransactionId xid, bool first_segment)
 {
 	begin_replication_step();
@@ -1983,7 +1983,7 @@ stream_start_internal(TransactionId xid, bool first_segment)
 ### 11.4 stream_open_file：第一块 vs 后续块
 
 ```c
-/* src/backend/replication/logical/worker.c:4366 */
+/* src/backend/replication/logical/worker.c:4366-4404 */
 stream_open_file(Oid subid, TransactionId xid, bool first_segment)
 {
 	char		path[MAXPGPATH];
@@ -2046,7 +2046,7 @@ changes_filename(char *path, Oid subid, TransactionId xid)
 ### 11.5 apply_handle_stream_stop：块结束
 
 ```c
-/* src/backend/replication/logical/worker.c:1660 */
+/* src/backend/replication/logical/worker.c:1659-1756（节选） */
 apply_handle_stream_stop(StringInfo s)
 {
 	ParallelApplyWorkerInfo *winfo;
@@ -2062,7 +2062,7 @@ apply_handle_stream_stop(StringInfo s)
 核心动作在 `stream_stop_internal`：
 
 ```c
-/* src/backend/replication/logical/worker.c:1637 */
+/* src/backend/replication/logical/worker.c:1637-1654 */
 stream_stop_internal(TransactionId xid)
 {
 	/*
@@ -2098,7 +2098,7 @@ stream_stop_internal(TransactionId xid)
 ### 11.6 子事务信息的单独文件
 
 ```c
-/* src/backend/replication/logical/worker.c:4143 */
+/* src/backend/replication/logical/worker.c:4127-4182（节选） */
 subxact_info_write(Oid subid, TransactionId xid)
 {
 	char		path[MAXPGPATH];
@@ -2165,7 +2165,7 @@ static BufFile *stream_fd = NULL;
 ### 12.1 handle_streamed_transaction：所有变更消息的统一入口
 
 ```c
-/* src/backend/replication/logical/worker.c:551 */
+/* src/backend/replication/logical/worker.c:551-635 */
 handle_streamed_transaction(LogicalRepMsgType action, StringInfo s)
 {
 	TransactionId current_xid;
@@ -2263,7 +2263,7 @@ handle_streamed_transaction(LogicalRepMsgType action, StringInfo s)
 ### 12.2 流文件的记录格式
 
 ```c
-/* src/backend/replication/logical/worker.c:4429 */
+/* src/backend/replication/logical/worker.c:4429-4448 */
 stream_write_change(char action, StringInfo s)
 {
 	int			len;
@@ -2303,7 +2303,7 @@ stream_write_change(char action, StringInfo s)
 ### 12.3 apply_handle_stream_commit：回放
 
 ```c
-/* src/backend/replication/logical/worker.c:2165 */
+/* src/backend/replication/logical/worker.c:2164-2212（节选） */
 apply_handle_stream_commit(StringInfo s)
 {
 	TransactionId xid;
@@ -2350,7 +2350,7 @@ apply_handle_stream_commit(StringInfo s)
 ### 12.4 apply_spooled_messages：读文件重放
 
 ```c
-/* src/backend/replication/logical/worker.c:2035 */
+/* src/backend/replication/logical/worker.c:2034-2159（节选） */
 apply_spooled_messages(FileSet *stream_fileset, TransactionId xid,
 					   XLogRecPtr lsn)
 {
@@ -2457,7 +2457,7 @@ apply_spooled_messages(FileSet *stream_fileset, TransactionId xid,
 ### 12.5 stream_cleanup_files
 
 ```c
-/* src/backend/replication/logical/worker.c:4342 */
+/* src/backend/replication/logical/worker.c:4342-4353 */
 stream_cleanup_files(Oid subid, TransactionId xid)
 {
 	char		path[MAXPGPATH];
@@ -2483,7 +2483,7 @@ stream_cleanup_files(Oid subid, TransactionId xid)
 ### 13.1 五个 action 的定义
 
 ```c
-/* src/backend/replication/logical/worker.c:255 */
+/* src/backend/replication/logical/worker.c:256-281（节选） */
 /*
  * TRANS_PARALLEL_APPLY:
  * This action means that we are in the parallel apply worker and changes of

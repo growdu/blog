@@ -537,7 +537,7 @@ static u32 cgroup_control(struct cgroup *cgrp)
 前缀是 cgroup 核心加的：
 
 ```c
-// kernel/cgroup/cgroup.c:1557-1574
+// kernel/cgroup/cgroup.c:1557-1573
 static char *cgroup_file_name(struct cgroup *cgrp, const struct cftype *cft,
 			      char *buf)
 {
@@ -570,7 +570,7 @@ v1 就是靠 `CGRP_ROOT_NOPREFIX` 让 `memory.limit_in_bytes` 这种名字保持
 这个动作要过一道检查：
 
 ```c
-// kernel/cgroup/cgroup.c:3583-3625
+// kernel/cgroup/cgroup.c:3584-3625
 
 	cgroup_apply_control_disable(cgrp);
 }
@@ -1071,7 +1071,7 @@ struct pids_cgroup {
 记账是**分层**的——每层 cgroup 都记一份总数：
 
 ```c
-// kernel/cgroup/pids.c:166-199
+// kernel/cgroup/pids.c:166-198
 static int pids_try_charge(struct pids_cgroup *pids, int num, struct pids_cgroup **fail)
 {
 	struct pids_cgroup *p, *q;
@@ -1283,7 +1283,7 @@ cpu 控制器有两个维度：
 cpu 控制器没有独立的实现文件，它就住在调度器里：`kernel/sched/core.c`。
 
 ```c
-// kernel/sched/core.c:10505-10545
+// kernel/sched/core.c:10506-10545
 
 static struct cftype cpu_files[] = {
 #ifdef CONFIG_GROUP_SCHED_WEIGHT
@@ -1442,7 +1442,7 @@ static struct cftype blkcg_legacy_files[] = {
 限速的那个 policy 在 `block/blk-throttle.c`：
 
 ```c
-// block/blk-throttle.c:1624-1633
+// block/blk-throttle.c:1624-1632
 static struct cftype throtl_files[] = {
 	{
 		.name = "max",

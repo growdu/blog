@@ -872,21 +872,22 @@ void CatalogCacheFlushCatalog(Oid catId);
 源码在 `src/backend/utils/cache/syscache.c`。**SysCache 把 70 个 catalog 表的访问模式"硬编码"成 `SearchSysCache1/2/3/4` 4 个 API**：
 
 ```c
-/* syscache.c:208 */
+/* src/backend/utils/cache/syscache.c:208, 221, 232, 243, 254, 269, 379（节选，多函数原型合并抄录） */
 HeapTuple SearchSysCache(int cacheId, Datum key1, Datum key2, Datum key3, Datum key4);
 
-/* syscache.c:221 / 232 / 243 / 254 */
+/* src/backend/utils/cache/syscache.c:221 / 232 / 243 / 254 */
 HeapTuple SearchSysCache1(int cacheId, Datum key1);
 HeapTuple SearchSysCache2(int cacheId, Datum key1, Datum key2);
 HeapTuple SearchSysCache3(int cacheId, Datum key1, Datum key2, Datum key3);
 HeapTuple SearchSysCache4(int cacheId, Datum key1, Datum key2, Datum key3, Datum key4);
 
-/* syscache.c:269 */
+/* src/backend/utils/cache/syscache.c:269 */
 void ReleaseSysCache(HeapTuple tuple);
 
-/* syscache.c:379 — 返回 palloc'd 副本（Release 不需要） */
+/* src/backend/utils/cache/syscache.c:379 — 返回 palloc'd 副本（Release 不需要） */
 HeapTuple SearchSysCacheCopy(int cacheId, Datum key1);
 
+/* SearchSysCacheCopy2/3/4 不是 syscache.c 的函数，是 syscache.h:91-98 的宏 */
 HeapTuple SearchSysCacheCopy2(int cacheId, Datum key1, Datum key2);
 ```
 
@@ -929,13 +930,13 @@ CommitTransactionCommand();
 **另外几个 SysCache 变体**：
 
 ```c
-/* syscache.c:287 — 不加 reference count（避免 hot tuple 锁） */
+/* src/backend/utils/cache/syscache.c:287, 425, 522（节选，多函数原型合并抄录） */
 HeapTuple SearchSysCacheLocked1(int cacheId, Datum key1);
 
-/* syscache.c:425 — 只检查存在性，不返回 tuple */
+/* src/backend/utils/cache/syscache.c:425 — 只检查存在性，不返回 tuple */
 bool SearchSysCacheExists(int cacheId, ...);
 
-/* syscache.c:522 — 跳过 attisdropped 的版本 */
+/* src/backend/utils/cache/syscache.c:522 — 跳过 attisdropped 的版本 */
 bool SearchSysCacheExistsAttName(Oid relid, const char *attname);
 ```
 

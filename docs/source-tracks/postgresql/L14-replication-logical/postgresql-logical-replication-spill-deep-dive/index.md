@@ -58,7 +58,7 @@ $PGDATA/pg_replslot/<slot_name>/xid-<XID>-lsn-<X1>-<X2>.spill
 源码 `src/backend/replication/logical/reorderbuffer.c:5031` 直接给出路径生成函数：
 
 ```c
-// src/backend/replication/logical/reorderbuffer.c:5025-5043
+// src/backend/replication/logical/reorderbuffer.c:5025-5042
 /*
  * Given a replication slot, transaction ID and segment number, fill in the
  * corresponding spill file into 'path', which is a caller-owned buffer of size

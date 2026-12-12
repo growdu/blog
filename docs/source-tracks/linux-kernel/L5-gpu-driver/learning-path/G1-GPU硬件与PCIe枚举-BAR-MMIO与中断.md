@@ -2354,7 +2354,7 @@ GPU 的省电不只有 D3cold 一个层次，实际上有好几层可以同时�
 （`drivers/gpu/drm/amd/amdgpu/amdgpu_device.c:909`）：
 
 ```c
-// drivers/gpu/drm/amd/amdgpu/amdgpu_device.c:908-913
+// drivers/gpu/drm/amd/amdgpu/amdgpu_device.c:908-912
 /* Check if hw access should be skipped because of hotplug or device error */
 bool amdgpu_device_skip_hw_access(struct amdgpu_device *adev)
 {

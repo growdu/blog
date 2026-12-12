@@ -492,7 +492,7 @@ PG 的处理办法是：在恢复结束时，往那个缺失的位置写一条
 别往下读了」：
 
 ```c
-// src/backend/access/transam/xlogreader.c:752-758
+// src/backend/access/transam/xlogreader.c:752-757
 			if (pageHeader->xlp_info & XLP_FIRST_IS_OVERWRITE_CONTRECORD)
 			{
 				state->overwrittenRecPtr = RecPtr;

@@ -219,7 +219,7 @@ static bool update_deadline(struct cfs_rq *cfs_rq, struct sched_entity *se)
 而 vruntime 的累加在 `update_curr`（`kernel/sched/fair.c:2172`）：
 
 ```c
-// kernel/sched/fair.c:2199
+// kernel/sched/fair.c:2199-2200
 curr->vruntime += calc_delta_fair(delta_exec, curr);
 resched = update_deadline(cfs_rq, curr);
 ```
@@ -276,7 +276,7 @@ pick_again:
 `__schedule` 返回后，`__schedule_loop` 会再查一次 `need_resched()`，直到不需要调度为止：
 
 ```c
-// kernel/sched/core.c:7459
+// kernel/sched/core.c:7459-7466
 static __always_inline void __schedule_loop(int sched_mode)
 {
 	do {

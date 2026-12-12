@@ -18,7 +18,7 @@ libpq 的全部秘密藏在三个东西里：`PGconn`（那本总账）、`inBuf
 `PGconn` 是 libpq 中唯一对应用暴露概念但实际不透明的 struct。它在 `~/cwork/postgresql/src/interfaces/libpq/libpq-fe.h` 里仅以 typedef 出现，**真正的字段全部隐藏在 `libpq-int.h` 里**：
 
 ```c
-/* libpq-fe.h:199 */
+/* src/interfaces/libpq/libpq-fe.h:202 */
 typedef struct pg_conn PGconn;
 ```
 
@@ -37,7 +37,7 @@ typedef struct pg_conn PGconn;
 | **发送缓冲** | `outBuffer`, `outBufSize`, `outCount`, `outMsgStart`, `outMsgEnd` | 构造并发送消息 |
 | **结果 / 错误** | `result`, `error_result`, `saved_result`, `errorMessage`, `workBuffer` | 当前 PGresult、扩展错误缓冲 |
 
-源码片段（`libpq-int.h:567`）：
+源码片段（`libpq-int.h:564-588`）：
 
 ```c
 /*
@@ -91,7 +91,7 @@ inBuffer
 
 ## 二、连接状态机：CONNECTION_* 的全部角色
 
-`ConnStatusType` 在 `libpq-fe.h:81` 定义：
+`ConnStatusType` 在 `libpq-fe.h:82` 定义：
 
 ```c
 typedef enum {
@@ -143,15 +143,15 @@ stateDiagram-v2
 `fe-connect.c` 里搜索 `conn->status = CONNECTION_` 就能找到每一次过渡。几个最关键的过渡：
 
 ```text
-fe-connect.c:3495   conn->status = CONNECTION_STARTED;       /* socket 已建 */
-fe-connect.c:3621   conn->status = CONNECTION_MADE;          /* connect() OK */
-fe-connect.c:3688   conn->status = CONNECTION_SSL_STARTUP;   /* 进入 SSL 握手 */
-fe-connect.c:3747   conn->status = CONNECTION_AWAITING_RESPONSE; /* 已发 Startup 包 */
-fe-connect.c:4232   conn->status = CONNECTION_AUTH_OK;       /* AuthenticationOk 收到 */
-fe-connect.c:4376   conn->status = CONNECTION_CHECK_TARGET;
-fe-connect.c:4412   conn->status = CONNECTION_CHECK_WRITABLE;
-fe-connect.c:4470   conn->status = CONNECTION_CHECK_STANDBY;
-fe-connect.c:4518   conn->status = CONNECTION_OK;             /* ReadyForQuery 收到 */
+fe-connect.c:3496   conn->status = CONNECTION_STARTED;       /* socket 已建 */
+fe-connect.c:3622   conn->status = CONNECTION_MADE;          /* connect() OK */
+fe-connect.c:3689   conn->status = CONNECTION_SSL_STARTUP;   /* 进入 SSL 握手 */
+fe-connect.c:3748   conn->status = CONNECTION_AWAITING_RESPONSE; /* 已发 Startup 包 */
+fe-connect.c:4233   conn->status = CONNECTION_AUTH_OK;       /* AuthenticationOk 收到 */
+fe-connect.c:4377   conn->status = CONNECTION_CHECK_TARGET;
+fe-connect.c:4413   conn->status = CONNECTION_CHECK_WRITABLE;
+fe-connect.c:4471   conn->status = CONNECTION_CHECK_STANDBY;
+fe-connect.c:4519   conn->status = CONNECTION_OK;             /* ReadyForQuery 收到 */
 ```
 
 CONNECTION_OK 之后连接进入**正常工作态**，由 `asyncStatus` 这另一组独立的状态控制命令周期（`PGASYNC_IDLE` / `PGASYNC_BUSY` / `PGASYNC_COPY_*` 等）。
@@ -164,13 +164,15 @@ CONNECTION_OK 之后连接进入**正常工作态**，由 `asyncStatus` 这另�
 `PQconnectdb` 看起来比 `PQconnectStart` + `PQconnectPoll` 简单很多，但底层是同一台状态机引擎：
 
 ```c
-/* fe-connect.c:820 */
+/* src/interfaces/libpq/fe-connect.c:819-828 */
 PGconn *
 PQconnectdb(const char *conninfo)
 {
     PGconn *conn = PQconnectStart(conninfo);
-    if (conn != NULL)
+
+    if (conn && conn->status != CONNECTION_BAD)
         (void) pqConnectDBComplete(conn);
+
     return conn;
 }
 ```
@@ -178,7 +180,7 @@ PQconnectdb(const char *conninfo)
 同步路径只是把异步状态机**强制跑完**：
 
 ```c
-/* fe-connect.c:2782 */
+/* src/interfaces/libpq/fe-connect.c:2781-2878（节选，压缩了 switch 分支与超时处理） */
 int
 pqConnectDBComplete(PGconn *conn)
 {
@@ -201,7 +203,7 @@ pqConnectDBComplete(PGconn *conn)
 ### 3.1 `pqConnectDBStart` 的初始化
 
 ```c
-/* fe-connect.c:2700 */
+/* src/interfaces/libpq/fe-connect.c:2703-2759（节选，省略了错误分支与 target_server_type 重置） */
 int
 pqConnectDBStart(PGconn *conn)
 {
@@ -302,15 +304,15 @@ sequenceDiagram
 ### 4.2 同步执行 PQexec 的内部
 
 ```c
-/* fe-exec.c:2278 */
+/* src/interfaces/libpq/fe-exec.c:2278-2286 */
 PGresult *
 PQexec(PGconn *conn, const char *query)
 {
     if (!PQexecStart(conn))
         return NULL;
-    ...
-    res = PQexecFinish(conn);
-    ...
+    if (!PQsendQuery(conn, query))
+        return NULL;
+    return PQexecFinish(conn);
 }
 ```
 
@@ -355,7 +357,7 @@ PGresult *res = PQgetResult(conn);
 帧格式在 `pqPutMsgStart` 中构造：
 
 ```c
-/* fe-misc.c:473 */
+/* src/interfaces/libpq/fe-misc.c:474-503（节选，压缩了长度字计算并加了中文注释） */
 int
 pqPutMsgStart(char msg_type, PGconn *conn)
 {
@@ -377,7 +379,7 @@ pqPutMsgStart(char msg_type, PGconn *conn)
 
 ### 5.2 解析路径
 
-解析入口 `pqParseInput3`（`fe-protocol3.c:69`）：
+解析入口 `pqParseInput3`（`fe-protocol3.c:71`）：
 
 ```c
 for (;;) {
@@ -425,7 +427,7 @@ for (;;) {
 | COPY | `CopyInResponse`, `CopyOutResponse`, `CopyBothResponse`, `CopyData`, `CopyDone` | `getCopyStart` 等 |
 | 控制 | `ReadyForQuery`, `ParameterStatus`, `BackendKeyData` | `getReadyForQuery` 等 |
 
-源码见 `fe-protocol3.c:200-485` 的 `switch (id) { ... }` 大表。
+源码见 `fe-protocol3.c:203-455` 的 `switch (id) { ... }` 大表。
 
 ---
 
@@ -442,7 +444,7 @@ pqPutMsgEnd(conn);                    /* 回填长度，刷缓冲 */
 ### 6.1 三件套源码
 
 ```c
-/* fe-misc.c:532 */
+/* src/interfaces/libpq/fe-misc.c:533-594（节选，压缩了 trace 与 8K 对齐分支） */
 int
 pqPutMsgEnd(PGconn *conn)
 {
@@ -470,12 +472,12 @@ pqPutMsgEnd(PGconn *conn)
 
 1. **长度只在 `pqPutMsgEnd` 才回填**，因此中间任意 `pqPuts` / `pqPutInt` 调用都不用关心长度计算。
 2. **8K 阈值触发自动 flush**——Unix pipe buffer 通常就是 8K，这样可以让一次 `write` 写完一个完整缓冲，避免 syscall 碎片。
-3. 在 Unix domain socket 上还有**对齐到 8K** 的额外优化（`fe-misc.c:558`）。
+3. 在 Unix domain socket 上还有**对齐到 8K** 的额外优化（`fe-misc.c:585`）。
 
 ### 6.2 简化的 Query 发送示例
 
 ```c
-/* fe-exec.c:1444 */
+/* src/interfaces/libpq/fe-exec.c:1444-1502（节选，省略了参数检查与 pipeline 分支） */
 static int
 PQsendQueryInternal(PGconn *conn, const char *query, bool newQuery)
 {
@@ -516,7 +518,7 @@ outBuffer (outBufSize 至少 16K)
 ### 7.1 数据结构
 
 ```c
-/* pqexpbuffer.h:48 */
+/* src/interfaces/libpq/pqexpbuffer.h:44-51 */
 typedef struct PQExpBufferData
 {
     char       *data;
@@ -530,7 +532,7 @@ typedef PQExpBufferData *PQExpBuffer;
 
 ### 7.2 增长策略：指数 + clamp
 
-`enlargePQExpBuffer`（`pqexpbuffer.c:165`）实现了一套**双重增长策略**：
+`enlargePQExpBuffer`（`pqexpbuffer.c:172`）实现了一套**双重增长策略**：
 
 ```c
 int
@@ -583,14 +585,14 @@ flowchart TB
 
 注意几个细节：
 
-1. **初始容量是 `INITIAL_EXPBUFFER_SIZE = 256`**（`pqexpbuffer.h:96`）。
+1. **初始容量是 `INITIAL_EXPBUFFER_SIZE = 256`**（`pqexpbuffer.h:76`）。
 2. **指数增长**：每次扩容都是 2 的幂，平均摊销成本 O(1)。
 3. **永远不超过 `INT_MAX`**：与 `inBufSize/outBufSize` 一致，避免 size 跨界。
 4. **OOM 状态**：失败后进入 `PQExpBufferBroken` 状态，后续操作是 no-op；`data` 指向静态空串 `oom_buffer`，避免 NULL 指针解引用。
 
 ### 7.3 PGconn 的两个 PQExpBuffer
 
-`libpq-int.h:680` 在 `PGconn` 里定义了两个**长期存在**的 `PQExpBuffer`：
+`libpq-int.h:681` 在 `PGconn` 里定义了两个**长期存在**的 `PQExpBuffer`：
 
 ```c
 PQExpBufferData errorMessage;     /* 当前错误/通知缓冲 */
@@ -606,12 +608,12 @@ PQExpBufferData workBuffer;       /* 解析一条消息时的临时缓冲 */
 
 ## 八、inBuffer / outBuffer 的扩容策略：双重缓冲思想
 
-输入输出缓冲的扩容代码非常相似（`fe-misc.c:287` 和 `fe-misc.c:351`），但**输入缓冲多一步 left-justify**。
+输入输出缓冲的扩容代码非常相似（`fe-misc.c:288` 和 `fe-misc.c:352`），但**输入缓冲多一步 left-justify**。
 
 ### 8.1 输出缓冲扩容
 
 ```c
-/* fe-misc.c:287 */
+/* src/interfaces/libpq/fe-misc.c:288-344（节选，压缩了括号与 realloc 失败分支） */
 int
 pqCheckOutBufferSpace(size_t bytes_needed, PGconn *conn)
 {
@@ -651,7 +653,7 @@ pqCheckOutBufferSpace(size_t bytes_needed, PGconn *conn)
 ### 8.2 输入缓冲扩容（带 left-justify）
 
 ```c
-/* fe-misc.c:351 */
+/* src/interfaces/libpq/fe-misc.c:352-438（节选，压缩了括号并加了中文步骤注释） */
 int
 pqCheckInBufferSpace(size_t bytes_needed, PGconn *conn)
 {
@@ -685,14 +687,14 @@ pqCheckInBufferSpace(size_t bytes_needed, PGconn *conn)
 
 ### 8.3 inBuffer / outBuffer 初始大小
 
-`pqMakeEmptyPGconn`（`fe-connect.c:4940`）创建连接时：
+`pqMakeEmptyPGconn`（`fe-connect.c:4942`）创建连接时：
 
 ```c
-/* fe-connect.c:5004 */
+/* src/interfaces/libpq/fe-connect.c:5013-5016 */
 conn->inBufSize  = 16 * 1024;
-conn->inBuffer   = malloc(conn->inBufSize);
+conn->inBuffer   = (char *) malloc(conn->inBufSize);
 conn->outBufSize = 16 * 1024;
-conn->outBuffer  = malloc(conn->outBufSize);
+conn->outBuffer  = (char *) malloc(conn->outBufSize);
 ```
 
 注释说明：选 16K 是为了让单次 `write`/`read` 至少覆盖一个 Unix pipe buffer (8K)，减少上下文切换。
@@ -705,8 +707,8 @@ conn->outBuffer  = malloc(conn->outBufSize);
 
 | 函数 | 文件 | 行号 | 职责 |
 | --- | --- | --- | --- |
-| `pqCheckOutBufferSpace` | `fe-misc.c` | 287 | 保证 outBuffer 能装下指定字节；2 倍 + 8K 步进 |
-| `pqCheckInBufferSpace` | `fe-misc.c` | 351 | 同上但多 left-justify；用于 DataRow 大字段 |
+| `pqCheckOutBufferSpace` | `fe-misc.c` | 288 | 保证 outBuffer 能装下指定字节；2 倍 + 8K 步进 |
+| `pqCheckInBufferSpace` | `fe-misc.c` | 352 | 同上但多 left-justify；用于 DataRow 大字段 |
 | `pqAppendCmdQueueEntry` | `fe-exec.c` | 1355 | 把发出去的命令挂到 cmd_queue_tail |
 
 ### 9.1 调用关系
@@ -742,30 +744,30 @@ flowchart LR
 libpq 从 v14 引入了 pipeline mode，**命令队列是 pipeline 的核心数据结构**：
 
 ```c
-/* libpq-int.h:343 */
+/* src/interfaces/libpq/libpq-int.h:343-494（节选，队列结构与 PGconn 里的三个队列字段，中文注释为作者所加） */
 typedef struct PGcmdQueueEntry {
     PGQueryClass queryclass;     /* PGQUERY_SIMPLE / EXTENDED / SYNC / CLOSE / PREPARE */
     char *query;                 /* query 文本（用于错误信息） */
     struct PGcmdQueueEntry *next;
 } PGcmdQueueEntry;
 
-/* libpq-int.h:487 */
+/* src/interfaces/libpq/libpq-int.h:487 */
 PGcmdQueueEntry *cmd_queue_head;
 PGcmdQueueEntry *cmd_queue_tail;
 
-/* libpq-int.h:494 */
+/* src/interfaces/libpq/libpq-int.h:494 */
 PGcmdQueueEntry *cmd_queue_recycle;   /* 自由链表 */
 ```
 
 ### 10.1 队列操作三件套
 
 ```c
-/* fe-exec.c:1322 */
+/* src/interfaces/libpq/fe-exec.c:1322-1419（节选，三个函数各取主干，省略了 OOM 与 pipeline 状态分支） */
 static PGcmdQueueEntry *
 pqAllocCmdQueueEntry(PGconn *conn)
 {
     if (conn->cmd_queue_recycle == NULL) {
-        entry = malloc(sizeof(PGcmdQueueEntry));
+        entry = (PGcmdQueueEntry *) malloc(sizeof(PGcmdQueueEntry));
     } else {
         entry = conn->cmd_queue_recycle;
         conn->cmd_queue_recycle = entry->next;
@@ -775,7 +777,7 @@ pqAllocCmdQueueEntry(PGconn *conn)
     return entry;
 }
 
-/* fe-exec.c:1355 */
+/* src/interfaces/libpq/fe-exec.c:1355 */
 static void
 pqAppendCmdQueueEntry(PGconn *conn, PGcmdQueueEntry *entry)
 {
@@ -788,7 +790,7 @@ pqAppendCmdQueueEntry(PGconn *conn, PGcmdQueueEntry *entry)
     ...
 }
 
-/* fe-exec.c:1402 */
+/* src/interfaces/libpq/fe-exec.c:1402 */
 static void
 pqRecycleCmdQueueEntry(PGconn *conn, PGcmdQueueEntry *entry)
 {
@@ -829,7 +831,7 @@ sequenceDiagram
 
 即使不在 pipeline 模式，**每条命令也会被入队**。这是异步 / 同步统一的关键：`PQsendQueryStart` 始终会 `pqAppendCmdQueueEntry`，让 `PQgetResult` 在 `pqCommandQueueAdvance` 时知道当前是哪一条命令的结果。
 
-源码 `fe-exec.c:3138`：
+源码 `fe-exec.c:3172`：
 
 ```c
 void
@@ -850,7 +852,7 @@ pqCommandQueueAdvance(PGconn *conn, bool isReadyForQuery, bool gotSync)
 
 ## 十一、Pipeline 模式：一次连接跑多条 SQL
 
-PG14 引入的 pipeline 让多个 SQL **共享一个 socket**，不需要等结果就能发下一条。`PQenterPipelineMode` 切换到 pipeline 状态（`fe-exec.c:3058`）：
+PG14 引入的 pipeline 让多个 SQL **共享一个 socket**，不需要等结果就能发下一条。`PQenterPipelineMode` 切换到 pipeline 状态（`fe-exec.c:3072`）：
 
 ```c
 int
@@ -869,20 +871,21 @@ PQenterPipelineMode(PGconn *conn)
 ### 11.1 同步 vs 异步 Sync
 
 ```c
-/* fe-exec.c:3284 */
+/* src/interfaces/libpq/fe-exec.c:3302-3316（节选，两个函数体压成单行） */
 int PQpipelineSync(PGconn *conn) { return pqPipelineSyncInternal(conn, true); }
 int PQsendPipelineSync(PGconn *conn) { return pqPipelineSyncInternal(conn, false); }
 ```
 
-`PQpipelineSync` 强制 flush，而 `PQsendPipelineSync` 只在缓冲超过阈值（`OUTBUFFER_THRESHOLD = 65536`，`libpq-int.h:953`）时才 flush，**进一步批量化**。
+`PQpipelineSync` 强制 flush，而 `PQsendPipelineSync` 只在缓冲超过阈值（`OUTBUFFER_THRESHOLD = 65536`，`libpq-int.h:948`）时才 flush，**进一步批量化**。
 
 ### 11.2 Pipeline abort 状态
 
 如果某条命令返回 ErrorResponse，进入 `PQ_PIPELINE_ABORTED` 状态：
 
 ```c
-/* fe-exec.c:84 */
-typedef enum {
+/* src/interfaces/libpq/libpq-fe.h:185-190 */
+typedef enum
+{
     PQ_PIPELINE_OFF,
     PQ_PIPELINE_ON,
     PQ_PIPELINE_ABORTED
@@ -935,23 +938,25 @@ PQsetSingleRowMode(PGconn *conn)
 ### 12.2 块模式 `PQsetChunkedRowsMode` (PG17+)
 
 ```c
-/* fe-exec.c:1981 */
+/* src/interfaces/libpq/fe-exec.c:1981-1993 */
 int
 PQsetChunkedRowsMode(PGconn *conn, int chunkSize)
 {
-    if (chunkSize > 0 && canChangeResultMode(conn)) {
+    if (chunkSize > 0 && canChangeResultMode(conn))
+    {
         conn->partialResMode = true;
         conn->singleRowMode  = false;
         conn->maxChunkSize   = chunkSize;
         return 1;
     }
-    return 0;
+    else
+        return 0;
 }
 ```
 
 每 `chunkSize` 行产生一个 `PGRES_TUPLES_CHUNK` PGresult，介于 singleRowMode 和 fullResult 之间的中间方案。
 
-`canChangeResultMode`（`fe-exec.c:1941`）的判定非常严格：必须在 BUSY 状态、head 必须是 SIMPLE / EXTENDED 命令、且当前没有 pending result。**这是因为模式信息无法在协议层传递——必须提前设置**。
+`canChangeResultMode`（`fe-exec.c:1942`）的判定非常严格：必须在 BUSY 状态、head 必须是 SIMPLE / EXTENDED 命令、且当前没有 pending result。**这是因为模式信息无法在协议层传递——必须提前设置**。
 
 ### 12.3 状态对照
 
@@ -970,7 +975,7 @@ COPY 是 libpq 的"原始数据流"通道，绕开普通 SQL 消息。
 ### 13.1 发送：PQputCopyData
 
 ```c
-/* fe-exec.c:2711 */
+/* src/interfaces/libpq/fe-exec.c:2711-2756（节选，合并了括号，省略了空指针检查） */
 int
 PQputCopyData(PGconn *conn, const char *buffer, int nbytes)
 {
@@ -996,11 +1001,11 @@ PQputCopyData(PGconn *conn, const char *buffer, int nbytes)
 }
 ```
 
-每行数据被包成 `CopyData` 消息（type='d'），最后 `CopyDone`（type='c'）结束。`'d'` 既作为 FE 端 CopyData 也作为 BE 端 CopyData（`protocol.h:62`）。
+每行数据被包成 `CopyData` 消息（type='d'），最后 `CopyDone`（type='c'）结束。`'d'` 既作为 FE 端 CopyData 也作为 BE 端 CopyData（`protocol.h:65`）。
 
 ### 13.2 接收：PQgetCopyData
 
-`pqGetCopyData3`（`fe-protocol3.c:1898`）从 inBuffer 取一条 CopyData：
+`pqGetCopyData3`（`fe-protocol3.c:1907`）从 inBuffer 取一条 CopyData：
 
 ```c
 int
@@ -1039,7 +1044,7 @@ pqGetCopyData3(PGconn *conn, char **buffer, int async)
 
 ### 13.3 COPY 终止
 
-COPY 结束后应用必须调用 `PQgetResult` 拿到最终的 CommandComplete 或 ErrorResponse。`PQendcopy`（`fe-protocol3.c:2063`）是早期的简化接口，**已经被 PQputCopyEnd/PQgetResult 取代**。
+COPY 结束后应用必须调用 `PQgetResult` 拿到最终的 CommandComplete 或 ErrorResponse。`PQendcopy`（`fe-protocol3.c:2072`）是早期的简化接口，**已经被 PQputCopyEnd/PQgetResult 取代**。
 
 ### 13.4 COPY 数据流
 
@@ -1083,30 +1088,29 @@ where proname in ('lo_open','lo_close','lo_creat','lo_create',
                       where nspname = 'pg_catalog');
 ```
 
-拿到 OID 后用 `PQfn`（函数调用协议，**Fastpath 接口**）调用，而不是走普通 SQL 路径。
+拿到 OID 后用 `PQfn`（内部实现为 `PQnfn`，函数调用协议，**Fastpath 接口**）调用，而不是走普通 SQL 路径。
 
 ### 14.2 读写：lo_read / lo_write
 
 ```c
-/* fe-lobj.c:245 */
+/* src/interfaces/libpq/fe-lobj.c:244-286（节选，省略了长度校验与错误分支） */
 int
 lo_read(PGconn *conn, int fd, char *buf, size_t len)
 {
-    PQArgBlock *argv;
+    PQArgBlock argv[2];
     PGresult *res;
-    int retval, result_len;
+    int result_len;
 
     if (lo_initialize(conn) < 0) return -1;
-    argv = malloc(2 * sizeof(PQArgBlock));
     argv[0].isint = 1;
     argv[0].len = 4;
     argv[0].u.integer = fd;
     argv[1].isint = 1;
     argv[1].len = 4;
-    argv[1].u.integer = len;
+    argv[1].u.integer = (int) len;
 
-    res = PQfn(conn, conn->lobjfuncs->fn_loread,
-               &retval, &result_len, 0, argv, 2);
+    res = PQnfn(conn, conn->lobjfuncs->fn_lo_read,
+                (void *) buf, len, &result_len, 0, argv, 2);
     ...
 }
 ```
@@ -1146,7 +1150,7 @@ flowchart LR
 
 `errorMessage` 是 PGconn 里最特殊的一个 PQExpBuffer。它的生命周期是**整个查询周期**：
 
-### 15.1 生命周期约定（libpq-int.h:673）
+### 15.1 生命周期约定（libpq-int.h:671）
 
 ```c
 /*
@@ -1167,7 +1171,7 @@ int             errorReported;
 
 1. **只在周期开始时清空**（`pqClearConnErrorState`）：
    ```c
-   /* libpq-int.h:917 */
+   /* src/interfaces/libpq/libpq-int.h:927-929 */
    #define pqClearConnErrorState(conn) \
        (resetPQExpBuffer(&(conn)->errorMessage), \
         (conn)->errorReported = 0)
@@ -1177,7 +1181,7 @@ int             errorReported;
 
 ### 15.3 写入约定：libpq_append_conn_error
 
-错误写入统一用 `libpq_append_conn_error`（`fe-misc.c:1404`）：
+错误写入统一用 `libpq_append_conn_error`（`fe-misc.c:1548`）：
 
 ```c
 void
@@ -1200,7 +1204,7 @@ libpq_append_conn_error(PGconn *conn, const char *fmt, ...)
 - `PGresult->errMsg`：本次结果的自带错误。
 - `PGconn.workBuffer`：临时拼接。
 
-`pqSaveErrorResult`（`fe-exec.c:808`）负责把 `errorMessage` 拷到 `PGresult`；`pqBuildErrorMessage3`（`fe-protocol3.c:1028`）根据 verbosity 选择 TERSE / DEFAULT / VERBOSE / SQLSTATE 格式。
+`pqSaveErrorResult`（`fe-exec.c:809`）负责把 `errorMessage` 拷到 `PGresult`；`pqBuildErrorMessage3`（`fe-protocol3.c:1031`）根据 verbosity 选择 TERSE / DEFAULT / VERBOSE / SQLSTATE 格式。
 
 ---
 
@@ -1267,7 +1271,7 @@ sequenceDiagram
 `legacy-pqsignal.c`（63 行）是 libpq 里**仅供向后兼容**的 `pqsignal` 实现。它存在的原因是 9.3 之前 libpq 导出过这个函数，老客户端还在依赖。
 
 ```c
-/* legacy-pqsignal.c:48 */
+/* src/interfaces/libpq/legacy-pqsignal.c:41-63（节选，省略了 SA_NOCLDSTOP 与 sigaction 调用） */
 pqsigfunc
 pqsignal(int signo, pqsigfunc func)
 {
@@ -1303,7 +1307,7 @@ void PQcancelFinish(PGcancelConn *cancelConn);
 
 ### 17.3 线程安全
 
-`libpq-int.h:744`：
+`libpq-int.h:740`：
 
 ```c
 extern pgthreadlock_t pg_g_threadlock;

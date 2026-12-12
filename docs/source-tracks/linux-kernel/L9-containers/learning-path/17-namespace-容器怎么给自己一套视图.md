@@ -466,7 +466,7 @@ out_ns:
 `unshare` 的系统调用入口：
 
 ```c
-// kernel/fork.c:3370
+// kernel/fork.c:3370-3373
 SYSCALL_DEFINE1(unshare, unsigned long, unshare_flags)
 {
 	return ksys_unshare(unshare_flags);
@@ -1122,7 +1122,7 @@ struct mnt_namespace *copy_mnt_ns(u64 flags, struct mnt_namespace *ns,
 ### 17.8.2 copy_tree：逐个 mount 复制
 
 ```c
-// fs/namespace.c:2218-2233
+// fs/namespace.c:2218-2232
 struct mount *copy_tree(struct mount *src_root, struct dentry *dentry,
 					int flag)
 {

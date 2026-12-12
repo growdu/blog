@@ -110,7 +110,7 @@ extern PGDLLIMPORT ExecutorStart_hook_type ExecutorStart_hook;
 `ExecutorStart_hook` 拿到的参数是 `QueryDesc`，审计需要的绝大部分东西都在里面：
 
 ```c
-// src/include/executor/execdesc.h:33-45
+// src/include/executor/execdesc.h:33-44
 typedef struct QueryDesc
 {
 	/* These fields are provided by CreateQueryDesc */

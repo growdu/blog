@@ -234,7 +234,7 @@ flowchart LR
 `CommitSeqNo` 是 openGauss 在 `src/include/c.h:491` 定义的核心类型:
 
 ```c
-// src/include/c.h:488-493
+// src/include/c.h:525-530
 /*
  * CommitSeqNo is currently an LSN, but keep use a separate datatype for clarity.
  */
@@ -246,7 +246,7 @@ typedef uint64 CommitSeqNo;
 它是一个**全局单调递增的 64 位整数**,在每个事务 commit 时分配。分配入口在 `src/gausskernel/storage/access/transam/xact.cpp:1357`:
 
 ```c
-// src/gausskernel/storage/access/transam/xact.cpp:1357-1360
+// src/gausskernel/storage/access/transam/xact.cpp:1370-1373
 CommitSeqNo getLocalNextCSN()
 {
     return pg_atomic_fetch_add_u64(&t_thrd.xact_cxt.ShmemVariableCache->nextCommitSeqNo, 1);
@@ -272,7 +272,7 @@ CommitSeqNo getLocalNextCSN()
 而在 reader 解析 INSERT/UPDATE 时,CSN 直接从 WAL 头部读取(每条 DML 也携带 CSN):
 
 ```c
-// src/gausskernel/storage/replication/logical/logical_parse.cpp:539-540
+// src/gausskernel/storage/replication/logical/logical_parse.cpp:542-543
     xlrec = (xl_heap_insert *)GetXlrec(r);
     CommitSeqNo curCSN = *(CommitSeqNo *)((char *)xlrec + SizeOfHeapInsert);
 ```
@@ -280,7 +280,7 @@ CommitSeqNo getLocalNextCSN()
 写进 change 的动作在 `src/gausskernel/storage/replication/logical/logical_parse.cpp:578`：
 
 ```c
-// src/gausskernel/storage/replication/logical/logical_parse.cpp:578-578
+// src/gausskernel/storage/replication/logical/logical_parse.cpp:581
     change->data.tp.snapshotcsn = curCSN;
 ```
 
@@ -786,7 +786,7 @@ sequenceDiagram
 `src/gausskernel/storage/replication/walsender.cpp:2285` 检测到客户端发出 `START_REPLICATION` 且 `parallelDecodeNum > 1`,进入并行解码:
 
 ```c
-// src/gausskernel/storage/replication/walsender.cpp:2285-2309
+// src/gausskernel/storage/replication/walsender.cpp:2320-2344
         case T_StartReplicationCmd: {
             StartReplicationCmd *cmd = (StartReplicationCmd *)cmd_node;
             int parallelDecodeNum = ParseParallelDecodeNumOnly(cmd->options);
@@ -1484,7 +1484,7 @@ PG 原版的 TOAST 处理在 `reorder buffer` 阶段(读 XL 记录的 block data
 openGauss 把 TOAST 处理**提前到 reader 阶段**:
 
 ```c
-// src/gausskernel/storage/replication/logical/logical_parse.cpp:578-589
+// src/gausskernel/storage/replication/logical/logical_parse.cpp:581-592
     change->data.tp.snapshotcsn = curCSN;
     change->data.tp.clear_toast_afterwards = true;
 
@@ -1508,7 +1508,7 @@ openGauss 把 TOAST 处理**提前到 reader 阶段**:
 如果 TOAST chunk 在 spill 到磁盘后丢失(被 checkpoint 截走),`ParallelReorderBufferCommit` 会产出 `LOGICAL_LOG_MISSING_CHUNK`,然后:
 
 ```c
-// src/gausskernel/storage/replication/logical/parallel_reorderbuffer.cpp:1602-1608
+// src/gausskernel/storage/replication/logical/parallel_reorderbuffer.cpp:1614-1620
 static void ReportToastChunkMissing(void)
 {
     ereport(ERROR, (errmodule(MOD_LOGICAL_DECODE), errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
@@ -1525,7 +1525,7 @@ static void ReportToastChunkMissing(void)
 uheap 是 openGauss 引入的 in-place update 存储引擎(类似 MySQL 的 undo log)。它的 DML 与 heap 不同:
 
 ```c
-// src/gausskernel/storage/replication/logical/logical_parse.cpp:596-603
+// src/gausskernel/storage/replication/logical/logical_parse.cpp:599-606
 void ParseUInsert(ParallelLogicalDecodingContext *ctx, XLogRecordBuffer *buf, ParallelDecodeReaderWorker *worker)
 {
     XLogReaderState *r = buf->record;
@@ -1541,7 +1541,7 @@ void ParseUInsert(ParallelLogicalDecodingContext *ctx, XLogRecordBuffer *buf, Pa
 update 还需要处理 undo tuple + delta(`xlrec->flags & XLZ_HAS_UPDATE_UNDOTUPLE`):
 
 ```c
-// src/gausskernel/storage/replication/logical/logical_parse.cpp:788-802
+// src/gausskernel/storage/replication/logical/logical_parse.cpp:791-805
     if (xlrec->flags & XLZ_HAS_UPDATE_UNDOTUPLE) {
         if (!hasToast) {
             change->data.tp.oldtuple = ParallelReorderBufferGetTupleBuf(ctx->reorder, tuplelenOld, worker, false);
@@ -1631,14 +1631,22 @@ worker[2] 处理:
 
 **5. Walsender 轮询 worker[i].LogicalLogQueue**:
 
-按轮询顺序(walsender.cpp:5199 的 `id` 自增),实际可能不按 xid 全序。但 **CSN 与 xid 共同保证最终一致性**:
+按轮询顺序(`src/gausskernel/storage/replication/walsender.cpp:5244` 的 `id` 自增,函数本体在 5199 的 `XLogSendParallelLogical`),实际可能不按 xid 全序。但 **CSN 与 xid 共同保证最终一致性**:
 
 ```c
-/* walsender.cpp:5199 轮询逻辑 */
-for (;; g_Logicaldispatcher[slotId].id = (id + 1) % N) {
+/* src/gausskernel/storage/replication/walsender.cpp:5244-5272（节选，轮询循环主体） */
+for (;; g_Logicaldispatcher[slotId].id = (g_Logicaldispatcher[slotId].id + 1) % GetDecodeParallelism(slotId)) {
     ...
-    LogicalLogHandle(prb, logChange);
-    LogicalQueuePop(...);
+    ParallelDecodeWorker* decodeWorker = g_Logicaldispatcher[slotId].decodeWorkers[g_Logicaldispatcher[slotId].id];
+    logicalLog *logChange = (logicalLog*)LogicalQueueTop(decodeWorker->LogicalLogQueue);
+
+    if (logChange != NULL) {
+        LogicalLogHandle(prb, logChange);
+        LogicalQueuePop(decodeWorker->LogicalLogQueue);
+    } else {
+        ...
+        return;
+    }
 }
 ```
 

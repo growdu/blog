@@ -220,7 +220,7 @@ pcxt = CreateParallelContext("postgres", "ParallelQueryMain", nworkers);
 `ParallelQueryMain`（`execParallel.c:1429`）是 worker 启动后的真正入口——它**不是**从 `main()` 开始的，而是 `postmaster` fork 出 worker 后调用 `entrypoint`：
 
 ```c
-/* execParallel.c:1429 */
+/* src/backend/executor/execParallel.c:1429-1531（节选，讲义步骤注释与合并行） */
 void ParallelQueryMain(dsm_segment *seg, shm_toc *toc)
 {
     FixedParallelExecutorState *fpes;
@@ -267,8 +267,10 @@ void ParallelQueryMain(dsm_segment *seg, shm_toc *toc)
     ExecutorFinish(queryDesc);
     ExecutorEnd(queryDesc);
 
-    /* 9. 销毁 ParallelContext */
-    DestroyParallelContext(pcxt);
+    /* 9. 清理：detach DSA、释放 queryDesc、销毁 receiver */
+    dsa_detach(area);
+    FreeQueryDesc(queryDesc);
+    receiver->rDestroy(receiver);
 }
 ```
 
@@ -280,7 +282,7 @@ void ParallelQueryMain(dsm_segment *seg, shm_toc *toc)
 4. **catalog snapshot 共享**：leader 把 active snapshot 序列化成 DSM 的一部分（`shm_toc_lookup(toc, PARALLEL_KEY_SNAPSHOT, ...)`）；worker `RestoreSnapshot` 读出来；
 5. **错误回传路径不同**：worker 把 error 写到自己的 `error_mqh`；leader `WaitForParallelWorkersToFinish` 时收；
 6. **事务状态由 leader 独占**：worker **不能**自己 BEGIN/COMMIT；事务是 leader 在 `ExecutorStart` 前开的，worker 跑在 leader 的事务快照里；
-7. **结束清理不同**：worker `pcxt` 由 worker 自己销毁；leader 在 `ExecParallelCleanup`（`execParallel.c:425`）里销毁。
+7. **结束清理不同**：worker `pcxt` 由 worker 自己销毁；leader 在 `ExecParallelCleanup`（`src/backend/executor/execParallel.c:1209`，`DestroyParallelContext` 在 1234）里销毁。
 
 ```mermaid
 sequenceDiagram
@@ -474,20 +476,30 @@ PG 18 的并行扫描节点覆盖了所有物理扫描方式：
 并行 Hash Join 是 PG 11 才真正可用的功能（PG 10 只是搭了架子），核心在 `src/backend/executor/nodeHashjoin.c`：
 
 ```c
-/* nodeHashjoin.c:700 ExecParallelHashJoin */
-static TupleTableSlot *ExecParallelHashJoin(PlanState *pstate)
+/* src/backend/executor/nodeHashjoin.c:699-707 */
+static TupleTableSlot *			/* return: a tuple or NULL */
+ExecParallelHashJoin(PlanState *pstate)
 {
-    HashJoinState *hjstate = (HashJoinState *) pstate;
-    /* ... */
-    ParallelHashJoinState *parallel_state;
-    parallel_state = (ParallelHashJoinState *) hjstate->hj_ParallelState;
-
-    /* 多阶段：
-     * PHJ_BUILD_RUNNING   - 建 hash 表（worker 各自负责内表的 partition）
-     * PHJ_PROBE_RUNNING   - 探测外表
-     * PHJ_DONE            - 收尾
+    /*
+     * On sufficiently smart compilers this should be inlined with the
+     * parallel-oblivious branches removed.
      */
+    return ExecHashJoinImpl(pstate, true);
 }
+```
+
+并行版本的真正逻辑在 `ExecHashJoinImpl`（PG 11 起就把状态机抽成了共享实现，`ExecHashJoin` / `ExecParallelHashJoin` 各传一个 `parallel` 开关），并行态在那里接入：
+
+```c
+/* src/backend/executor/nodeHashjoin.c:220-244（节选，摘 ExecHashJoinImpl 头部） */
+static pg_always_inline TupleTableSlot *
+ExecHashJoinImpl(PlanState *pstate, bool parallel)
+{
+    HashJoinState *node = castNode(HashJoinState, pstate);
+    ...
+    ParallelHashJoinState *parallel_state;
+    ...
+    parallel_state = hashNode->parallel_state;
 ```
 
 **关键设计**：

@@ -448,7 +448,7 @@ SELECT string_agg(name, ', ') FROM t;
 顶层结构定义在 `src/include/utils/jsonb.h:212`：
 
 ```c
-// src/include/utils/jsonb.h:212-217
+// src/include/utils/jsonb.h:212-216
 typedef struct
 {
 	int32		vl_len_;		/* varlena header (do not touch directly!) */

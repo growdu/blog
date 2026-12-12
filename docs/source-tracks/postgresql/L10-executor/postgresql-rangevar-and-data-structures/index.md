@@ -346,7 +346,7 @@ graph TB
 > `transformFromClauseItem` 负责分派）。
 
 ```c
-/* src/backend/parser/parse_clause.c:394 */
+/* src/backend/parser/parse_clause.c:391-399 */
 /*
  * transformTableEntry --- transform a RangeVar (simple relation reference)
  */
@@ -451,7 +451,7 @@ RangeVarGetRelidExtended(const RangeVar *relation, LOCKMODE lockmode,
 **位置**：`src/include/catalog/namespace.h:80`
 
 ```c
-/* src/include/catalog/namespace.h:80 */
+/* src/include/catalog/namespace.h:80-82 */
 #define RangeVarGetRelid(relation, lockmode, missing_ok) \
 	RangeVarGetRelidExtended(relation, lockmode, \
 							 (missing_ok) ? RVR_MISSING_OK : 0, NULL, NULL)
@@ -507,7 +507,7 @@ graph TB
 ### 5.6 没有「RangeVar 上缓存 OID」这回事
 
 ```c
-/* src/include/nodes/primnodes.h:72 */
+/* src/include/nodes/primnodes.h:72-96（节选） */
 typedef struct RangeVar
 {
 	NodeTag		type;
@@ -534,18 +534,16 @@ typedef struct RangeVar
 **真实例子**：`DROP TABLE` 用的回调，在 `src/backend/commands/tablecmds.c:1724`：
 
 ```c
-/* src/backend/commands/tablecmds.c:1724 */
+/* src/backend/commands/tablecmds.c:1723-1762（节选） */
 static void
 RangeVarCallbackForDropRelation(const RangeVar *rel, Oid relOid, Oid oldRelOid,
 								void *arg)
 {
-	DropRelationState *state = (DropRelationState *) arg;
-
-	/*
-	 * We ere told to ignore missing relations, so there is nothing to do
-	 * if the name doesn't resolve.  Note that this is the only case where
-	 * the callback is called with oldRelOid == InvalidOid.
-	 */
+	struct DropRelationCallbackState *state;
+	...
+	state = (struct DropRelationCallbackState *) arg;
+	...
+	/* Didn't find a relation, so no need for locking or permission checks. */
 	if (!OidIsValid(relOid))
 		return;
 	...
@@ -553,7 +551,7 @@ RangeVarCallbackForDropRelation(const RangeVar *rel, Oid relOid, Oid oldRelOid,
 ```
 
 另一个是 `TRUNCATE` 用的 `RangeVarCallbackForTruncate`
-（`src/backend/commands/tablecmds.c:20280`）。
+（`src/backend/commands/tablecmds.c:375`）。
 
 **职责**：拿到 OID **之后**再做事——检查是不是要级联删、要不要锁住父表、
 要不要处理分区。**这条线索决定了 PG 的权限模型**：

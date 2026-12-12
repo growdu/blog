@@ -16,7 +16,7 @@ description: "PostgreSQL 18 的两套共享内存：后端之间共享的主共�
 主共享内存区只有一个，开头是这个头（`src/include/storage/pg_shmem.h:28-42`）：
 
 ```c
-// src/include/storage/pg_shmem.h:28-42
+// src/include/storage/pg_shmem.h:29-42
 typedef struct PGShmemHeader	/* standard header for all Postgres shmem */
 {
 	int32		magic;			/* magic # to identify Postgres segments */
@@ -52,7 +52,7 @@ inode 号做种子生成 IPC key，再靠它确认挂上来的段是自己的。
 `index` 指向的那张哈希表，元素是这个名字（`src/include/storage/shmem.h:52-60`）：
 
 ```c
-// src/include/storage/shmem.h:52-60
+// src/include/storage/shmem.h:53-60
 /* this is a hash bucket in the shmem index table */
 typedef struct
 {
@@ -74,7 +74,7 @@ typedef struct
 - 全局变量
 
 ```c
-// src/backend/storage/ipc/shmem.c:90-91
+// src/backend/storage/ipc/shmem.c:91
 static HTAB *ShmemIndex = NULL; /* primary index hashtable for shmem */
 ```
 
@@ -433,7 +433,7 @@ DSM 是**第二套**共享内存，专门解决「运行时才需要多少、事
 DSM 的句柄是 32 位无符号整数（`src/include/storage/dsm_impl.h:53-58`）：
 
 ```c
-// src/include/storage/dsm_impl.h:53-58
+// src/include/storage/dsm_impl.h:54-58
 /* A "name" for a dynamic shared memory segment. */
 typedef uint32 dsm_handle;
 
@@ -563,7 +563,7 @@ GetNamedDSMSegment(const char *name, size_t size,
 注册表本身又是一块共享结构（`src/backend/storage/ipc/dsm_registry.c:67-83`）：
 
 ```c
-// src/backend/storage/ipc/dsm_registry.c:67-83
+// src/backend/storage/ipc/dsm_registry.c:68-83
 void
 DSMRegistryShmemInit(void)
 {
@@ -636,7 +636,7 @@ typedef union LWLockPadded
 作者把设计取舍写得很清楚（`src/backend/storage/lmgr/lwlock.c:1220-1236`）：
 
 ```c
-// src/backend/storage/lmgr/lwlock.c:1220-1236
+// src/backend/storage/lmgr/lwlock.c:1221-1236
 	/*
 	 * Loop here to try to acquire lock after each time we are signaled by
 	 * LWLockRelease.
@@ -745,7 +745,7 @@ PG 18.7 上跑出来的前几行长这样（`off` 是该结构在段内的字节
 `pg_get_backend_memory_contexts`，遍历的是**当前后端的 `TopMemoryContext` 树**：
 
 ```c
-// src/backend/utils/adt/mcxtfuncs.c:201-215
+// src/backend/utils/adt/mcxtfuncs.c:202-215
 	/*
 	 * Here we use a non-recursive algorithm to visit all MemoryContexts
 	 * starting with TopMemoryContext.  The reason we avoid using a recursive

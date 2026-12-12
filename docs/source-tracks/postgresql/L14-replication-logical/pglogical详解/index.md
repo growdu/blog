@@ -303,7 +303,7 @@ xlog_decode(LogicalDecodingContext *ctx, XLogRecordBuffer *buf)
 具体到 change 回调的调用点在 `src/backend/replication/logical/logical.c:1183`：
 
 ```c
-// src/backend/replication/logical/logical.c:1183-1200
+// src/backend/replication/logical/logical.c:1183-1199
 change_cb_wrapper(ReorderBuffer *cache, ReorderBufferTXN *txn,
 				  Relation relation, ReorderBufferChange *change)
 {
@@ -477,7 +477,7 @@ replorigin_session_setup(RepOriginId node, int acquired_by)
 顺带解释一个常见困惑：为什么 apply worker 写的数据不会再次触发上游的捕获？答案是 apply worker 会把 `session_replication_role` 设为 `replica`，触发器因此不执行。这条保护链在原生逻辑复制里是内建的，pglogical 也依赖它——`src/backend/replication/logical/worker.c:4702`：
 
 ```c
-// src/backend/replication/logical/worker.c:4700-4703
+// src/backend/replication/logical/worker.c:4701-4703
 	/* Run as replica session replication role. */
 	SetConfigOption("session_replication_role", "replica",
 					PGC_SUSET, PGC_S_OVERRIDE);

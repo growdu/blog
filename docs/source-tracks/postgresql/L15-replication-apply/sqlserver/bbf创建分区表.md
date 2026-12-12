@@ -97,17 +97,18 @@ alter_partition_function /  alter_partition_scheme
 ANTLR 解析后，`tsqlIface.cpp` 将这些语法节点转换为 Babelfish 自定义的语句类型：
 
 ```cpp
-// tsqlIface.cpp:2183-2197
+// babelfishpg_tsql/src/tsqlIface.cpp:2183-2197（节选，enterDdl_statement 里的分区分发）
 if (ctx->create_partition_function())
     stmt = makeCreatePartitionFunction(ctx->create_partition_function());
 else if (ctx->create_partition_scheme())
     stmt = makeCreatePartitionScheme(ctx->create_partition_scheme());
 ```
-这些语句的类型是 `PLTSQL_STMT_PARTITION_FUNCTION` 和 `PLTSQL_STMT_PARTITION_SCHEME`（定义在 `pltsql.h:210-211`），**不是 PostgreSQL 标准的 `PlannedStmt` 节点**。
+这些语句的类型是 `PLTSQL_STMT_PARTITION_FUNCTION` 和 `PLTSQL_STMT_PARTITION_SCHEME`（定义在 `babelfishpg_tsql/src/pltsql.h` 的 PLTSQL_STMT 枚举段），**不是 PostgreSQL 标准的 `PlannedStmt` 节点**。
 
-关键细节：在 `exitDdl_statement()` 中（`tsqlIface.cpp:2228-2232`），分区函数/方案被特殊处理：
+关键细节：在 `babelfishpg_tsql/src/tsqlIface.cpp` 的 `exitDdl_statement()` 中，分区函数/方案被特殊处理：
 
 ```cpp
+// babelfishpg_tsql/src/tsqlIface.cpp:2228-2232（节选，exitDdl_statement 的提前返回）
 if (ctx->create_partition_function() || ctx->drop_partition_function()
      || ctx->create_partition_scheme() || ctx->drop_partition_scheme())
 {
@@ -116,12 +117,12 @@ if (ctx->create_partition_function() || ctx->drop_partition_function()
 ```
 这意味着它们不会被标记为 DDL，也不会走标准的 DDL 处理路径。
 
-### 第三层：PL/TSQL 执行器（`iterative_exec.c` → `pl_exec-2.c`）
+### 第三层：PL/TSQL 执行器（`babelfishpg_tsql/src/iterative_exec.c` → `pl_exec-2.c`）
 
 语句被交给 PL/TSQL 执行器执行，而非 `ProcessUtility()`：
 
 ```c
-// iterative_exec.c:830-847
+// babelfishpg_tsql/src/iterative_exec.c:830-847（节选，语句分发）
 case PLTSQL_STMT_PARTITION_FUNCTION:
     exec_stmt_partition_function(estate, (PLtsql_stmt_partition_function *) stmt);
     break;

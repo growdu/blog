@@ -380,7 +380,7 @@ ipt_do_table(void *priv,
 跑扩展 match，最后取 target」：
 
 ```c
-// net/ipv4/netfilter/ip_tables.c:283-300（节选，省略了中间几行）
+// net/ipv4/netfilter/ip_tables.c:282-300（节选，省略了中间几行）
 		WARN_ON(!e);
 		if (!ip_packet_match(ip, indev, outdev,
 		    &e->ip, acpar.fragoff)) {

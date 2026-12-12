@@ -69,7 +69,7 @@ PG 的解决方式:
 源码位置:`src/include/nodes/lockoptions.h:49`。
 
 ```c
-// src/include/nodes/lockoptions.h:49
+// src/include/nodes/lockoptions.h:49-59
 typedef enum LockTupleMode
 {
     /* SELECT FOR KEY SHARE */

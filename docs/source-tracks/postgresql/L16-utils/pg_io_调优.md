@@ -226,7 +226,7 @@ WAL 规则是「先写日志，再写数据」。但检查点之后第一次改�
 PG 18 引入了异步 I/O 框架，`io_method` 有三种取值：
 
 ```c
-// src/backend/storage/aio/aio.c:63-72
+// src/backend/storage/aio/aio.c:63-71
 /* Options for io_method. */
 const struct config_enum_entry io_method_options[] = {
 	{"sync", IOMETHOD_SYNC, false},
@@ -241,7 +241,7 @@ const struct config_enum_entry io_method_options[] = {
 但 `effective_io_concurrency` **仍然存在且未废弃**：
 
 ```c
-// src/backend/utils/misc/guc_tables.c:3257-3270
+// src/backend/utils/misc/guc_tables.c:3257-3269
 	{
 		{"effective_io_concurrency",
 			PGC_USERSET,

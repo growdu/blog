@@ -191,7 +191,7 @@ difficulty: 3
 流式复制的主路径是订阅端的 apply worker 周期性汇报。`send_feedback`（`src/backend/replication/logical/worker.c:3876`）按 `wal_receiver_status_interval`（默认 10 秒）节流，把当前消费位置打包成反馈消息：
 
 ```c
-// src/backend/replication/logical/worker.c:3890-3923（节选，省略了取 flush 位置与防回退的细节）
+// src/backend/replication/logical/worker.c:3890-3925（节选，省略了取 flush 位置与防回退的细节）
 	/*
 	 * If the user doesn't want status to be reported to the publisher, be
 	 * sure to exit before doing anything at all.
@@ -453,10 +453,10 @@ out:
 
 ### 5.2 提拔即落盘
 
-`updated_xmin || updated_restart` 任一为真，立刻走**同步落盘**（`logical.c:1984-2004`，中间省略了注入点桩代码）：
+`updated_xmin || updated_restart` 任一为真，立刻走**同步落盘**（`logical.c:1984-2032`，中间省略了注入点桩代码）：
 
 ```c
-// src/backend/replication/logical/logical.c:1984-2013（节选，省略了注入点桩与 effective_catalog_xmin 的善后）
+// src/backend/replication/logical/logical.c:1984-2032（节选，省略了注入点桩与 effective_catalog_xmin 的善后）
 		/* first write new xmin to disk, so we know what's up after a crash */
 		if (updated_xmin || updated_restart)
 		{
@@ -477,7 +477,7 @@ out:
 		if (lsn > MyReplicationSlot->data.confirmed_flush)
 			MyReplicationSlot->data.confirmed_flush = lsn;
 
-		SpinLockRelease(&slot->mutex);
+		SpinLockRelease(&MyReplicationSlot->mutex);
 	}
 ```
 

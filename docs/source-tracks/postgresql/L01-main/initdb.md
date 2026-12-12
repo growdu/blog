@@ -51,7 +51,7 @@ description: "initdb 如何在空目录里造出一个可用的 PostgreSQL 集�
 接下来 `PG_CMD_OPEN(cmd.data)`（`src/bin/initdb/initdb.c:1620`）把这行命令变成一个管道。这个宏定义在 `src/bin/initdb/initdb.c:321`：
 
 ```c
-// src/bin/initdb/initdb.c:321
+// src/bin/initdb/initdb.c:321-326
 #define PG_CMD_OPEN(cmd) \
 do { \
 	cmdfd = popen_check(cmd, "w"); \

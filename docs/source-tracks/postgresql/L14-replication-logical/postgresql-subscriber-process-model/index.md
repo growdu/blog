@@ -74,7 +74,7 @@ logical replication launcher          │ 动态注册(launcher 按需提交请�
 要说明 apply worker 是什么,得先钉死 backend 是什么。普通客户端连接的一生,四步(`src/backend/postmaster/postmaster.c:3531-3553`):
 
 ```c
-// src/backend/postmaster/postmaster.c:3531-3553
+// src/backend/postmaster/postmaster.c:3530-3553
 static int
 BackendStartup(ClientSocket *client_sock)
 {
@@ -120,7 +120,7 @@ apply worker 的出生完全绕开了上面那条产线。它是**被注册出�
 launcher 扫描 `pg_subscription` 发现某订阅缺 worker 时,调用 `logicalrep_worker_launch` 注册一个**动态后台进程**(`src/backend/replication/logical/launcher.c:468-513`):
 
 ```c
-// src/backend/replication/logical/launcher.c:468-513
+// src/backend/replication/logical/launcher.c:468-511
 	/* Register the new dynamic worker. */
 	memset(&bgw, 0, sizeof(bgw));
 	bgw.bgw_flags = BGWORKER_SHMEM_ACCESS |
@@ -181,7 +181,7 @@ launcher 自己呢?它是**静态注册**的:服务器启动时就把登记表�
 登记表提交后,postmaster 在自己的主循环里处理它(`src/backend/postmaster/postmaster.c:4117-4118`):
 
 ```c
-// src/backend/postmaster/postmaster.c:4109-4118
+// src/backend/postmaster/postmaster.c:4110-4118（节选）
 /*
  * Starting time conditions must have been checked already.
  *

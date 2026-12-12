@@ -146,7 +146,7 @@ PG 自己的设计文档把理由写得很直白：
 一个 context 就是一块「有名字的内存池 + 一组子 context」。PG 18 有五种实现，通过方法表分派：
 
 ```c
-// src/backend/utils/mmgr/mcxt.c:46-60
+// src/backend/utils/mmgr/mcxt.c:47-60
 static const MemoryContextMethods mcxt_methods[] = {
 	/* aset.c */
 	[MCTX_ASET_ID].alloc = AllocSetAlloc,
@@ -232,7 +232,7 @@ MemoryContextCreate(MemoryContext node,
 `AllocSetContextCreate` 是最常用的创建入口，它是个宏，额外检查名字必须是编译期常量字符串：
 
 ```c
-// src/include/utils/memutils.h:110-131
+// src/include/utils/memutils.h:111-131
 /* aset.c */
 extern MemoryContext AllocSetContextCreateInternal(MemoryContext parent,
 												   const char *name,
@@ -263,7 +263,7 @@ extern MemoryContext AllocSetContextCreateInternal(MemoryContext parent,
 `palloc` 是**当前上下文**的隐式分配。它刻意复制了 `MemoryContextAlloc` 的实现而不是直接调用——注释里写了原因：
 
 ```c
-// src/backend/utils/mmgr/mcxt.c:1344-1360
+// src/backend/utils/mmgr/mcxt.c:1345-1360
 void *
 palloc(Size size)
 {
@@ -341,7 +341,7 @@ MemoryContextAlloc(MemoryContext context, Size size)
 `CurrentMemoryContext` 是一个全局变量，声明在 `palloc.h`：
 
 ```c
-// src/include/utils/palloc.h:53-59
+// src/include/utils/palloc.h:54-59
 /*
  * CurrentMemoryContext is the default allocation context for palloc().
  * Avoid accessing it directly!  Instead, use MemoryContextSwitchTo()
@@ -353,7 +353,7 @@ extern PGDLLIMPORT MemoryContext CurrentMemoryContext;
 切换靠一个 inline 函数：
 
 ```c
-// src/include/utils/palloc.h:135-145
+// src/include/utils/palloc.h:136-145
 #ifndef FRONTEND
 static inline MemoryContext
 MemoryContextSwitchTo(MemoryContext context)

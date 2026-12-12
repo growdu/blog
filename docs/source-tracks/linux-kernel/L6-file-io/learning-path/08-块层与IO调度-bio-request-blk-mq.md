@@ -434,7 +434,7 @@ void blk_mq_map_queues(struct blk_mq_queue_map *qmap)
 `blk_mq_map_swqueue`（`block/blk-mq.c:4199`）：
 
 ```c
-// block/blk-mq.c:4199-4212
+// block/blk-mq.c:4199-4211
 static void blk_mq_map_swqueue(struct request_queue *q)
 {
 	unsigned int j, hctx_idx;
@@ -1165,7 +1165,7 @@ flowchart TD
 驱动侧最常用的入口是 `blk_mq_complete_request`（`block/blk-mq.c:1342`）：
 
 ```c
-// block/blk-mq.c:1342-1348
+// block/blk-mq.c:1342-1347
 void blk_mq_complete_request(struct request *rq)
 {
 	if (!blk_mq_complete_request_remote(rq))
@@ -1237,7 +1237,7 @@ static void blk_mq_raise_softirq(struct request *rq)
 `block/blk-mq.c:5372`：
 
 ```c
-// block/blk-mq.c:1245-1260
+// block/blk-mq.c:1245-1259
 static __latent_entropy void blk_done_softirq(void)
 {
 	blk_complete_reqs(this_cpu_ptr(&blk_cpu_done));

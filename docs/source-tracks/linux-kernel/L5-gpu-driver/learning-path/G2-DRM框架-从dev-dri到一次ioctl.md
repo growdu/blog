@@ -1096,7 +1096,7 @@ DRM 有**两张** ioctl 表，一张在核心，一张在驱动。
 核心表在 `drivers/gpu/drm/drm_ioctl.c:643-748`，用 `DRM_IOCTL_DEF` 宏定义：
 
 ```c
-// drivers/gpu/drm/drm_ioctl.c:635-648
+// drivers/gpu/drm/drm_ioctl.c:635-647
 #define DRM_IOCTL_DEF(ioctl, _func, _flags)	\
 	[DRM_IOCTL_NR(ioctl)] = {		\
 		.cmd = ioctl,			\

@@ -170,7 +170,7 @@ PG 自带的 event trigger 机制走的是同一条路，只是分叉在 `Proces
 **第三条，权限。** 源库里执行 DDL 的角色在订阅端可能根本不存在。PG 的订阅表里留了 `subrunasowner` 这个开关：
 
 ```c
-// src/include/catalog/pg_subscription.h:73
+// src/include/catalog/pg_subscription.h:73-74
 	bool		subrunasowner;	/* True if replication should execute as the
 								 * subscription owner */
 ```

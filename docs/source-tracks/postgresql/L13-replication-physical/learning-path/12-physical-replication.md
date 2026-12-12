@@ -138,16 +138,42 @@ state         # 文件，记录 restart_lsn
 - `[*]`：所有已 connected
 
 ```c
-// xlog.c:SyncRepWaitForLSN(lsn, ...)
-void SyncRepWaitForLSN(XLogRecPtr lsn, bool commit)
+/* src/backend/replication/syncrep.c:147-363（节选，同步复制等待骨架） */
+void
+SyncRepWaitForLSN(XLogRecPtr lsn, bool commit)
 {
-    // 1. 检查 synchronous_commit
-    if (MySyncRepQueue == NULL) return;
-    
-    // 2. 等待 latch
-    //    - sync_standby_defined + sync_standby_priority > 0
-    //    - 等 LSN ≤ LSN[latch][priority]
-    WaitLatch(MyLatch, WL_LATCH_SET | WL_TIMEOUT, ...);
+    int mode;
+
+    /* 快速退出：没开同步复制或没定义 sync standby（178-181） */
+    if (!SyncRepRequested() || ...)
+        return;
+
+    /* 非 commit 记录最多等到 flush（184-187） */
+    if (commit)
+        mode = SyncRepWaitMode;
+    else
+        mode = Min(SyncRepWaitMode, SYNC_REP_WAIT_FLUSH);
+
+    LWLockAcquire(SyncRepLock, LW_EXCLUSIVE);
+    ...
+
+    /* 记下 waitLSN、标记 WAITING、按 mode 入队（250-254） */
+    MyProc->waitLSN = lsn;
+    MyProc->syncRepState = SYNC_REP_WAITING;
+    SyncRepQueueInsert(mode);
+    ...
+
+    /* 等 latch：walsender 确认后置 SYNC_REP_WAIT_COMPLETE 唤醒（271-345） */
+    for (;;)
+    {
+        if (MyProc->syncRepState == SYNC_REP_WAIT_COMPLETE)
+            break;
+        ...
+        rc = WaitLatch(MyLatch, WL_LATCH_SET | WL_POSTMASTER_DEATH, -1,
+                       WAIT_EVENT_SYNC_REP);
+        ...
+    }
+    ...
 }
 ```
 

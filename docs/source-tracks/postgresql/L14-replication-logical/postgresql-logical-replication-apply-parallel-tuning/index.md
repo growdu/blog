@@ -668,7 +668,7 @@ if (winfo->serialize_changes ||
 源码位置:`src/backend/replication/logical/applyparallelworker.c:1218`。
 
 ```c
-// src/backend/replication/logical/applyparallelworker.c:1226-1240
+// src/backend/replication/logical/applyparallelworker.c:1226-1239
 void
 pa_switch_to_partial_serialize(ParallelApplyWorkerInfo *winfo,
 							   bool stream_locked)

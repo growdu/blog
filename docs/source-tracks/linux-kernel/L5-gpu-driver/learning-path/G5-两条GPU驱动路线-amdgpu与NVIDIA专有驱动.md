@@ -657,7 +657,7 @@ RPC 走两条消息队列（`drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/rpc
 消息大小上限是 16 页（`rpc.c:26-28`）：
 
 ```c
-// drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/rpc.c:26-28
+// drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/rpc.c:26-27
 #define GSP_MSG_MIN_SIZE GSP_PAGE_SIZE
 #define GSP_MSG_MAX_SIZE (GSP_MSG_MIN_SIZE * 16)
 ```
@@ -704,7 +704,7 @@ struct nvkm_rm_api {
 （`drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/rm.c:23-41`）：
 
 ```c
-// drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/rm.c:23-41
+// drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/rm.c:23-40
 static const struct nvkm_rm_api
 r535_api = {
 	.gsp = &r535_gsp,
@@ -1865,7 +1865,7 @@ ioctl 体系，前者走 KFD 自己的一套 ioctl（`KFD_IOCTL_CREATE_QUEUE` �
 队列类型在 `drivers/gpu/drm/amd/amdkfd/kfd_priv.h:444`：
 
 ```c
-// drivers/gpu/drm/amd/amdkfd/kfd_priv.h:444-452
+// drivers/gpu/drm/amd/amdkfd/kfd_priv.h:444-451
 enum kfd_queue_type  {
 	KFD_QUEUE_TYPE_COMPUTE,
 	KFD_QUEUE_TYPE_SDMA,
@@ -1956,7 +1956,7 @@ KFD 还在 sysfs 里暴露了完整的拓扑（`drivers/gpu/drm/amd/amdkfd/kfd_t
 先看 XCP 管理器的数据结构（`drivers/gpu/drm/amd/amdgpu/amdgpu_xcp.h:127`）：
 
 ```c
-// drivers/gpu/drm/amd/amdgpu/amdgpu_xcp.h:127-144
+// drivers/gpu/drm/amd/amdgpu/amdgpu_xcp.h:127-143
 struct amdgpu_xcp_mgr {
 	struct amdgpu_device *adev;
 	struct mutex xcp_lock;

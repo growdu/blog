@@ -118,7 +118,7 @@ main-->PostmasterMain-->StartChildProcess-->fork_process-->AuxiliaryProcessMain-
 walwriter 只在 `PM_RUN` 状态下才启动——恢复期间不写新 WAL，不需要它（`src/backend/postmaster/postmaster.c:3314-3320`）：
 
 ```c
-// src/backend/postmaster/postmaster.c:3314-3320
+// src/backend/postmaster/postmaster.c:3314-3319
 	/*
 	 * WAL writer is needed only in normal operation (else we cannot be
 	 * writing any new WAL).
@@ -140,7 +140,7 @@ walwriter 只在 `PM_RUN` 状态下才启动——恢复期间不写新 WAL，�
 `WalWriterMain()` 的入口在 `src/backend/postmaster/walwriter.c:87-99`：
 
 ```c
-// src/backend/postmaster/walwriter.c:87-99
+// src/backend/postmaster/walwriter.c:87-98
 void
 WalWriterMain(const void *startup_data, size_t startup_data_len)
 {
@@ -259,7 +259,7 @@ PG 18 源码的原文在 `src/backend/postmaster/walwriter.c:240-272`：`WalWrit
 `XLogFlush()` 定义在 `src/backend/access/transam/xlog.c:2776-2799`：
 
 ```c
-// src/backend/access/transam/xlog.c:2776-2799
+// src/backend/access/transam/xlog.c:2776-2798
 void
 XLogFlush(XLogRecPtr record)
 {
@@ -420,7 +420,7 @@ XLogBackgroundFlush(void)
 异步提交走的是另一条路（`src/backend/access/transam/xact.c:1522-1534`）：
 
 ```c
-// src/backend/access/transam/xact.c:1522-1534
+// src/backend/access/transam/xact.c:1522-1533
 		/*
 		 * Asynchronous commit case:
 		 *

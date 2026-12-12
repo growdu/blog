@@ -195,7 +195,7 @@ highmem 和 movable zone 则直接封顶到 `zone_managed_pages(zone) / 1024`，
 `promo` 这一层是新东西。`pgdat_balanced` 里能直接看到它的切换条件：
 
 ```
-// mm/vmscan.c:7120-7138
+// mm/vmscan.c:7120-7137
 static bool pgdat_balanced(pg_data_t *pgdat, int order, int highest_zoneidx)
 {
 	int i;
@@ -390,7 +390,7 @@ kswapd 来不及的时候，**当前正在分配的线程自己下场回收**。
 入口是 `try_to_free_pages`：
 
 ```
-// mm/vmscan.c:6967-6990
+// mm/vmscan.c:6967-6989
 unsigned long try_to_free_pages(struct zonelist *zonelist, int order,
 				gfp_t gfp_mask, const nodemask_t *nodemask)
 {
@@ -430,7 +430,7 @@ unsigned long try_to_free_pages(struct zonelist *zonelist, int order,
 在真正开始扫 LRU 之前，`__alloc_pages_slowpath` 会先问一次 `throttle_direct_reclaim`：
 
 ```
-// mm/vmscan.c:6887-6910
+// mm/vmscan.c:6887-6909
 static bool throttle_direct_reclaim(gfp_t gfp_mask, struct zonelist *zonelist,
 				    const nodemask_t *nodemask)
 {

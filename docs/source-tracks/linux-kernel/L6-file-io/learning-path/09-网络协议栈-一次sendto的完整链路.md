@@ -701,7 +701,7 @@ MPTCP 之类的模块可以直接调用它而不会死锁。
 `tcp_push`（`net/ipv4/tcp.c:744`）最终会调 `__tcp_push_pending_frames`：
 
 ```c
-// net/ipv4/tcp_output.c:3299-3313
+// net/ipv4/tcp_output.c:3299-3312
 void __tcp_push_pending_frames(struct sock *sk, unsigned int cur_mss,
 			       int nonagle)
 {
@@ -1119,7 +1119,7 @@ static inline int nf_hook(u_int8_t pf, unsigned int hook, struct net *net,
 每个网络命名空间有一张自己的钩子表：
 
 ```c
-// net/netfilter/core.c:780-806
+// net/netfilter/core.c:781-805
 
 static int __net_init netfilter_net_init(struct net *net)
 {
@@ -1179,7 +1179,7 @@ filter 要用连接跟踪的信息，必须等 conntrack 先记完账。
 **发送方向的记账发生在 `NF_INET_LOCAL_OUT`**：
 
 ```c
-// net/netfilter/nf_conntrack_proto.c:240-266
+// net/netfilter/nf_conntrack_proto.c:240-265
 static const struct nf_hook_ops ipv4_conntrack_ops[] = {
 	{
 		.hook		= ipv4_conntrack_in,

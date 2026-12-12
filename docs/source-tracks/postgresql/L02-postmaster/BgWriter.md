@@ -293,7 +293,7 @@ graph TB
 这是最干脆的一种：直接关掉后台回写，脏页只在后端自己需要腾 buffer 时才写。`src/backend/storage/buffer/bufmgr.c:3691-3703`：
 
 ```c
-// src/backend/storage/buffer/bufmgr.c:3691-3703
+// src/backend/storage/buffer/bufmgr.c:3692-3703
 
 	/* Report buffer alloc counts to pgstat */
 	PendingBgWriterStats.buf_alloc += recent_alloc;
@@ -344,7 +344,7 @@ graph TB
 `CheckPointGuts()`（`src/backend/access/transam/xlog.c:7546`）里把主缓冲池的刷出交给 `CheckPointBuffers(flags)`（`src/backend/access/transam/xlog.c:7562`）：
 
 ```c
-// src/backend/access/transam/xlog.c:7546-7563
+// src/backend/access/transam/xlog.c:7546-7562
 CheckPointGuts(XLogRecPtr checkPointRedo, int flags)
 {
 	CheckPointRelationMap();
@@ -372,7 +372,7 @@ CheckPointGuts(XLogRecPtr checkPointRedo, int flags)
 两条路的关键差别在 `SyncOneBuffer()` 的第二个参数：
 
 ```c
-// src/backend/storage/buffer/bufmgr.c:3961-3974
+// src/backend/storage/buffer/bufmgr.c:3961-3973
 	buf_state = LockBufHdr(bufHdr);
 
 	if (BUF_STATE_GET_REFCOUNT(buf_state) == 0 &&

@@ -118,7 +118,7 @@ typedef struct RelFileLocator
 `RelationInitPhysicalAddr` 在建 relcache 项时填这个结构体：普通关系直接用 `relfilenode`，映射关系去查 relmapper。
 
 ```c
-// src/backend/utils/cache/relcache.c:1442-1454
+// src/backend/utils/cache/relcache.c:1443-1454
 		relation->rd_locator.relNumber = relation->rd_rel->relfilenode;
 	}
 	else
@@ -159,7 +159,7 @@ RelationMapOidToFilenumber(Oid relationId, bool shared)
 上层想碰磁盘，只能经过 `smgr`。它不是虚函数表，是手写的函数指针派发表 `smgrsw[]`，目前只有一项（磁带盘）：
 
 ```c
-// src/backend/storage/smgr/smgr.c:127-152
+// src/backend/storage/smgr/smgr.c:128-152
 static const f_smgr smgrsw[] = {
 	/* magnetic disk */
 	{
@@ -222,7 +222,7 @@ smgrcreate(SMgrRelation reln, ForkNumber forknum, bool isRedo)
 调用链很短：`RelationCreateStorage` → `smgropen` + `smgrcreate`。
 
 ```c
-// src/backend/catalog/storage.c:149-154
+// src/backend/catalog/storage.c:150-154
 	srel = smgropen(rlocator, procNumber);
 	smgrcreate(srel, MAIN_FORKNUM, false);
 
@@ -233,7 +233,7 @@ smgrcreate(SMgrRelation reln, ForkNumber forknum, bool isRedo)
 `smgrcreate` 落到 `mdcreate`，后者调 `relpath()` 算出路径，再用 `O_CREAT | O_EXCL` 打开：
 
 ```c
-// src/backend/storage/smgr/md.c:235-254
+// src/backend/storage/smgr/md.c:236-254
 	path = relpath(reln->smgr_rlocator, forknum);
 
 	fd = PathNameOpenFile(path.str, _mdfd_open_flags() | O_CREAT | O_EXCL);
@@ -298,7 +298,7 @@ smgrextend(SMgrRelation reln, ForkNumber forknum, BlockNumber blocknum,
 `mdextend` 里那个整除就是切分点：
 
 ```c
-// src/backend/storage/smgr/md.c:505-512
+// src/backend/storage/smgr/md.c:506-512
 	v = _mdfd_getseg(reln, forknum, blocknum, skipFsync, EXTENSION_CREATE);
 
 	seekpos = (off_t) BLCKSZ * (blocknum % ((BlockNumber) RELSEG_SIZE));
@@ -403,7 +403,7 @@ SELECT pg_relation_size('t'), pg_relation_size('t', 'fsm'), pg_relation_size('t'
 `pg_relation_size` 的实现直接印证了段的语义——它**按段号逐个 stat**：
 
 ```c
-// src/backend/utils/adt/dbsize.c:334-351
+// src/backend/utils/adt/dbsize.c:335-351
 	for (segcount = 0;; segcount++)
 	{
 		struct stat fst;
@@ -476,7 +476,7 @@ PageInit(Page page, Size pageSize, Size specialSize)
 `PageHeaderData` 的定义（`src/include/storage/bufpage.h:159`）：
 
 ```c
-// src/include/storage/bufpage.h:158-174
+// src/include/storage/bufpage.h:159-174
 typedef struct PageHeaderData
 {
 	/* XXX LSN is member of *any* block, not only page-organized ones */

@@ -157,7 +157,7 @@ flowchart LR
 | `--forkchild=BACKEND` | `DISPATCH_FORKCHILD` | `SubPostmasterMain` | Windows / fork-exec 模式 |
 
 ```c
-/* src/backend/main/main.c:201 */
+/* src/backend/main/main.c:70-233（节选） */
 if (argc > 1 && argv[1][0] == '-' && argv[1][1] == '-')
     dispatch_option = parse_dispatch_option(&argv[1][2]);
 
@@ -200,7 +200,7 @@ switch (dispatch_option)
 最具决定性的是第 ⑦ 步。我们单独挖出来看一下（`src/backend/storage/ipc/ipci.c`）：
 
 ```c
-/* src/backend/storage/ipc/ipci.c:200 */
+/* src/backend/storage/ipc/ipci.c:199-250（节选） */
 void CreateSharedMemoryAndSemaphores(void) {
     PGShmemHeader *seghdr;
     Size size; int numSemas;
@@ -223,7 +223,7 @@ void CreateSharedMemoryAndSemaphores(void) {
 第 ⑧ 步的子进程次序：
 
 ```c
-/* src/backend/postmaster/postmaster.c:1386 */
+/* src/backend/postmaster/postmaster.c:1385-1395（节选） */
 if (CheckpointerPMChild == NULL)
     CheckpointerPMChild = StartChildProcess(B_CHECKPOINTER);  /* 1. 先起来，能帮 recovery */
 if (BgWriterPMChild == NULL)
@@ -403,7 +403,7 @@ flowchart TB
 ### 5.1 启动进程（startup）—— 一生只跑一件事
 
 ```c
-/* src/backend/postmaster/startup.c:216 */
+/* src/backend/postmaster/startup.c:215-265（节选） */
 void StartupProcessMain(const void *startup_data, size_t startup_data_len) {
     MyBackendType = B_STARTUP;
     AuxiliaryProcessMainCommon();          /* PGPROC + BaseInit + ProcSignalInit + 资源所有者 */
@@ -660,7 +660,7 @@ flowchart LR
 postmaster 不是一起跑就稳了。它有一个**严格有限状态机**——只有走完所有阶段才接收客户端连接。
 
 ```c
-/* src/backend/postmaster/postmaster.c:336 */
+/* src/backend/postmaster/postmaster.c:335-352（节选） */
 typedef enum {
     PM_STARTUP,                /* 等待 startup 子进程把 PG 推到一致点 */
     PM_RECOVERY,               /* 处于 archive_recovery / crash_recovery */
@@ -814,18 +814,37 @@ sequenceDiagram
 1. **SIGCHLD → SetLatch(MyLatch) → 醒来后 process_pm_child_exit()**
 2. 调 `waitpid(pid, &exitstatus, WNOHANG)` 拿退出码
 3. 看下 `exitsignal`：是 segfault 还是正常 exit
-4. 调 `CleanupBackend(pmchild, exitstatus)` 清场（释放 PMChild slot、从 ProcArray 移除 PGPROC、补 worker 数）
+4. 调 `CleanupBackend(pmchild, exitstatus)` 清场（释放 PMChild slot；crash 则转交 `HandleChildCrash`、补 worker 数。PGPROC 的注销由退出进程自己的 ProcKill 路径完成，不再走 postmaster）
 5. 调 `LogChildExit(lev, name, pid, exitstatus)` 写日志
 6. 如果是 crash，调 `HandleChildCrash(pid, exitstatus, name)`——多数情况让整个 postmaster 自爆（FATAL），启动后再起一份新 postmaster
 
 ```c
-/* postmaster.c:Reaper/cleanup 路径节选 */
-static void CleanupBackend(PMChild *bp, int exitstatus) {
+/* src/backend/postmaster/postmaster.c:2564-2690（节选，CleanupBackend 主干） */
+static void
+CleanupBackend(PMChild *bp,
+               int exitstatus)	/* child's exit status. */
+{
     ...
-    /* 从共享内存 PGPROC 表里注销 */
-    ProcReleaseForProcKill(bp->proc, 0);
-    /* 释放 child slot */
-    (void) ReleasePostmasterChildSlot(bp);
+    /* 退码既不是 0 也不是 1 → 视为 crash */
+    if (!EXIT_STATUS_0(exitstatus) && !EXIT_STATUS_1(exitstatus))
+        crashed = true;
+    ...
+    bp_pid = bp->pid;
+    /* 释放 PMChild slot；没释放干净同样视为 crash */
+    if (!ReleasePostmasterChildSlot(bp))
+    {
+        ...
+        crashed = true;
+    }
+    ...
+    if (crashed)
+    {
+        HandleChildCrash(bp_pid, exitstatus, procname);
+        return;
+    }
+    ...
+    if (!logged)
+        LogChildExit(DEBUG2, procname, bp_pid, exitstatus);
 }
 ```
 
@@ -866,17 +885,21 @@ flowchart LR
 到这里讲的都是 fork-based 模式——子进程通过 `fork()` 继承 postmaster 的整个进程状态（堆、栈、变量、shmem 指针）。但 Windows 没有 fork，所以 PG 提供了一个 fork+exec 的兼容路径：
 
 ```c
-/* launch_backend.c:242 - 分流 */
+/* src/backend/postmaster/launch_backend.c:241-293（节选，fork 与 fork+exec 分流） */
 #ifdef EXEC_BACKEND
-    pid = internal_forkexec(...);          /* Windows 走这条 */
-#else
+    pid = internal_forkexec(child_process_kinds[child_type].name, child_slot,
+                            startup_data, startup_data_len, client_sock);   /* Windows 走这条，子进程从 SubPostmasterMain 进来 */
+#else                            /* !EXEC_BACKEND */
     pid = fork_process();
-    if (pid == 0) {                        /* 走我们前面讲的那条 */
-        ClosePostmasterPorts();
+    if (pid == 0)                        /* child —— 走我们前面讲的那条 */
+    {
+        ClosePostmasterPorts(child_type == B_LOGGER);
         InitPostmasterChild();
         ...
+        child_process_kinds[child_type].main_fn(startup_data, startup_data_len);
+        pg_unreachable();		/* main_fn never returns */
     }
-#endif
+#endif                            /* EXEC_BACKEND */
 ```
 
 fork+exec 模式下，子进程不再继承 postmaster 的内存布局，必须通过 `BackendParameters` 结构 + 共享内存反向重连。这就是 `--forkchild=BACKEND` 的来历——postmaster 通过管道（`postmaster_alive_fds[2]`、`syslogPipe[2]`）把参数表喂给子进程，子进程在 `SubPostmasterMain()`（`launch_backend.c:598`）里反向解析。

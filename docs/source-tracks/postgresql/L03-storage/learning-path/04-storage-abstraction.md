@@ -368,12 +368,19 @@ pg_default tablespace:
 
 ### 4.13.3 强制 catalog version 检查
 
+现代 PG（12 之后）不再拿 `CATALOG_VERSION_NO` 去**比对**目录名，而是把版本号
+**写进目录名本身** —— `TABLESPACE_VERSION_DIRECTORY` 就是 `PG_<大版本>_<catalog版本号>`
+（定义在 `src/include/common/relpath.h:33`）。建 tablespace 时拼出这个目录名：
+
 ```c
-// src/backend/catalog/storage.c:CreateTableSpace
-// 检查 spcOid 路径下的目录名是否是当前版本
-if (strcmp(dirname, CATALOG_VERSION_NO) != 0)
-    ereport(ERROR, "tablespace is for a different PostgreSQL version");
+// src/backend/commands/tablespace.c:604-605
+	location_with_version_dir = psprintf("%s/%s", in_place ? linkloc : location,
+										 TABLESPACE_VERSION_DIRECTORY);
 ```
+
+目录一旦建成就带着版本号，老版本 PG 拿着新版本号的目录名自然认不出来 ——
+不用额外写一段「比对版本号」的代码。（PG 11 及更早是另一套做法：在
+`src/backend/catalog/storage.c` 里拿 `strcmp(dirname, CATALOG_VERSION_NO)` 直接比。）
 
 ## 4.14 进阶：smgr_sytab 缓存与多 backend 共享
 

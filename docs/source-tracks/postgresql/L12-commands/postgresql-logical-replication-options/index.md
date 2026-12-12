@@ -55,7 +55,7 @@ CATALOG(pg_subscription, 6100, SubscriptionRelationId) BKI_SHARED_RELATION
 对应的内存结构 `Subscription` 定义在 `src/include/catalog/pg_subscription.h:109`，其中 `disableonerr` 在 `src/include/catalog/pg_subscription.h:125`、`runasowner` 在 `src/include/catalog/pg_subscription.h:129`：
 
 ```c
-/* src/include/catalog/pg_subscription.h:109 */
+/* src/include/catalog/pg_subscription.h:109-140（节选） */
 typedef struct Subscription {
     Oid       oid;
     Oid       dbid;

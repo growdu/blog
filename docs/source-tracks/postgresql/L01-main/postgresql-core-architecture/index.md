@@ -31,7 +31,7 @@ difficulty: 2
 每条客户端连接对应一个独立的 **OS 进程**(不是线程)。postmaster `accept` 连接后 `fork` 出 backend(出生路径已在订阅端进程模型篇拆过,`src/backend/postmaster/postmaster.c:3531`),进程类型全家福里 backend 与各类后台进程同列(`src/include/miscadmin.h:342-347`):
 
 ```c
-// src/include/miscadmin.h:338-348
+// src/include/miscadmin.h:337-348
 typedef enum BackendType
 {
 	B_INVALID = 0,
@@ -53,7 +53,7 @@ typedef enum BackendType
 数据文件按 **8KB 页**(BLCKSZ)组织,元组不跨页,缓冲、WAL、全页镜像、恢复,一切以页为单位。页大小的哲学连注释都在讲(注意它直接提到了 TOAST——下一个不变量的铺垫,`src/include/pg_config.h.in:25-32`):
 
 ```c
-// src/include/pg_config.h.in:25-32
+// src/include/pg_config.h.in:25-31
    it bigger if you need bigger tuples (although TOAST should reduce the need
    to have large tuples, since fields can be spread across multiple tuples).
    BLCKSZ must be a power of 2. The maximum possible value of BLCKSZ is
@@ -66,7 +66,7 @@ typedef enum BackendType
 「元组不能跨页」与「值可以 1GB」的矛盾,解法是 TOAST(影子表分片,机制见 TOAST 与内核模块篇);「缓冲管理以页为单位」的访问规则,三句讲清(`src/backend/storage/buffer/README:1-7`):
 
 ```c
-// src/backend/storage/buffer/README:1-7
+// src/backend/storage/buffer/README:3-10
 Notes About Shared Buffer Access Rules
 ======================================
 
@@ -84,14 +84,14 @@ pin(计数)+ 内容锁 + 表级锁,三级防护——缓冲层、锁层、表层
 UPDATE 从不修改旧元组,而是写入**新版本**,旧版本靠 xmin/xmax 与快照对旧读者保持可见。这是整个系统最大的单条设计决策,更新路径的入口签名就说明了这一点(`src/backend/access/heap/heapam.c:3325`):
 
 ```c
-// src/backend/access/heap/heapam.c:3325-3327
+// src/backend/access/heap/heapam.c:3325
 heap_update(Relation relation, ItemPointer otid, HeapTuple newtup,
 ```
 
 `otid`(旧元组位置)进、新元组出——旧的那份原地不动。这条不变量推导出的现象群:读不阻塞写(快照读旧版本)、`VACUUM` 必须存在(死元组要人收)、热链(HOT)是减少索引膨胀的优化、TOAST 未变列跨版本共享 chunk(指针 memcmp)、逻辑复制里未变大列发 'u' 标记(新旧指针相同即未变)。事务系统的三层结构,官方 README 开篇就画好了(`src/backend/access/transam/README:1-9`):
 
 ```c
-// src/backend/access/transam/README:1-9
+// src/backend/access/transam/README:3-12
 The Transaction System
 ======================
 
@@ -111,7 +111,7 @@ processing of each query, or after detecting an error:
 任何数据页落盘之前,产生它的日志必须先落盘。这条规则在源码里以一句注释的形式钉在 `XLogInsertRecord` 上(`src/backend/access/transam/xlog.c:740-744`):
 
 ```c
-// src/backend/access/transam/xlog.c:741-744
+// src/backend/access/transam/xlog.c:741-745
  * This can be used as LSN for data pages affected by the logged action.
  * (LSN is the XLOG point up to which the XLOG must be flushed to disk
  * before the data page can be written out.  This implements the basic

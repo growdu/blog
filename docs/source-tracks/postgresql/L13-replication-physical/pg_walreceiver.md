@@ -53,7 +53,7 @@ postmaster 收到信号只是置个标志位，真正 fork 发生在 postmaster 
 `RequestXLogStreaming()` 本身不 fork，只往共享内存里塞参数：
 
 ```c
-// src/backend/replication/walreceiverfuncs.c:246-262
+// src/backend/replication/walreceiverfuncs.c:246-261
 RequestXLogStreaming(TimeLineID tli, XLogRecPtr recptr, const char *conninfo,
 					 const char *slotname, bool create_temp_slot)
 {
@@ -98,7 +98,7 @@ walreceiver 启动后第一件事是把这个模块 `load_file` 进来：
 接进来的是一张函数指针表，`walrcv_connect` 只是其中一项：
 
 ```c
-// src/backend/replication/libpqwalreceiver/libpqwalreceiver.c:99-118
+// src/backend/replication/libpqwalreceiver/libpqwalreceiver.c:99-117
 static WalReceiverFunctionsType PQWalReceiverFunctions = {
 	.walrcv_connect = libpqrcv_connect,
 	.walrcv_check_conninfo = libpqrcv_check_conninfo,

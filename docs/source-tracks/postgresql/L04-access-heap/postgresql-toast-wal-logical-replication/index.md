@@ -43,7 +43,7 @@ difficulty: 3
 关键量级:chunk 大小不是拍脑袋,是从「一页放得下 4 个 chunk 元组」倒推的(`src/include/access/heaptoast.h:70-90`):
 
 ```c
-// src/include/access/heaptoast.h:70-90
+// src/include/access/heaptoast.h:70-89
 /*
  * When we store an oversize datum externally, we divide it into chunks
  * containing at most TOAST_MAX_CHUNK_SIZE data bytes.  This number *must*

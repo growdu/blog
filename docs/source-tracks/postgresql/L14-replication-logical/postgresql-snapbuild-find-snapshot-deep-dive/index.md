@@ -20,7 +20,7 @@ description: "由 LogStandbySnapshot()(src/backend/storage/ipc/standby.c:1282)�
 
 # PostgreSQL SnapBuildFindSnapshot 深度拆解:每条状态转换路径的具体 WAL 日志与前提条件
 
-> 配套源码:`~/cwork/postgresql/src/backend/replication/logical/snapbuild.c:1238-1430`(193 行)
+> 配套源码:`src/backend/replication/logical/snapbuild.c:1277-1461`(185 行)
 >
 > 配套结构:`src/include/storage/standbydefs.h:47-58`(`xl_running_xacts` 定义)
 >
@@ -60,9 +60,9 @@ description: "由 LogStandbySnapshot()(src/backend/storage/ipc/standby.c:1282)�
 ### 1.1 函数签名
 
 ```c
-/* snapbuild.c:1238 */
-static bool SnapBuildFindSnapshot(SnapBuild *builder, XLogRecPtr lsn,
-                                   xl_running_xacts *running);
+/* src/backend/replication/logical/snapbuild.c:1277-1278 */
+static bool
+SnapBuildFindSnapshot(SnapBuild *builder, XLogRecPtr lsn, xl_running_xacts *running)
 ```
 
 **3 个参数**:
@@ -78,10 +78,10 @@ static bool SnapBuildFindSnapshot(SnapBuild *builder, XLogRecPtr lsn,
 
 ```mermaid
 flowchart TD
-    A[DecodingContextFindStartpoint<br/>(logical.c:635)] --> B[XLogReadRecord]
-    B --> C[LogicalDecodingProcessRecord<br/>(decode.c:88)]
-    C -->|rmgr=RM_STANDBY_ID<br/>info=XLOG_RUNNING_XACTS| D[standby_decode<br/>(decode.c:359)]
-    D --> E["SnapBuildProcessRunningXacts<br/>(snapbuild.c:1136)"]
+    A[DecodingContextFindStartpoint<br/>(src/backend/replication/logical/logical.c:728)] --> B[XLogReadRecord]
+    B --> C[LogicalDecodingProcessRecord<br/>(src/backend/replication/logical/decode.c:88)]
+    C -->|rmgr=RM_STANDBY_ID<br/>info=XLOG_RUNNING_XACTS| D[standby_decode<br/>(src/backend/replication/logical/decode.c:359)]
+    D --> E["SnapBuildProcessRunningXacts<br/>(src/backend/replication/logical/snapbuild.c:1176)"]
     E --> F{state &lt; CONSISTENT?}
     F -->|是| G[SnapBuildFindSnapshot]
     F -->|否| H[SnapBuildSerialize]
@@ -231,7 +231,7 @@ flowchart TD
 
 ## 四、前置过滤:xmin_horizon 检查
 
-### 4.1 代码(src/backend/replication/logical/snapbuild.c:1262-1278)
+### 4.1 代码(src/backend/replication/logical/snapbuild.c:1309-1312)
 
 ```c
 if (TransactionIdIsNormal(builder->initial_xmin_horizon) &&
@@ -291,7 +291,7 @@ DETAIL: initial xmin horizon of 500 vs the snapshot's 400
 
 ## 五、路径 a:无 running xact → 直接 CONSISTENT
 
-### 5.1 代码(src/backend/replication/logical/snapbuild.c:1291-1308)
+### 5.1 代码(src/backend/replication/logical/snapbuild.c:1334-1337)
 
 ```c
 if (running->oldestRunningXid == running->nextXid)
@@ -370,7 +370,7 @@ Assert(TransactionIdIsNormal(builder->xmin));
 Assert(TransactionIdIsNormal(builder->xmax));
 ```
 
-`xmin == xmax == nextXid` 是合法状态(`xmax < xmin` 状态机中也合法,见 src/backend/replication/logical/snapbuild.c:1170-1177 注释)。这意味着快照为空(没有任何 committed tx),但状态是 CONSISTENT。
+`xmin == xmax == nextXid` 是合法状态(`xmax < xmin` 状态机中也合法,见 src/backend/replication/logical/snapbuild.c:1202-1205 注释)。这意味着快照为空(没有任何 committed tx),但状态是 CONSISTENT。
 
 ### 5.7 何时发生
 
@@ -384,7 +384,7 @@ Assert(TransactionIdIsNormal(builder->xmax));
 
 ## 六、路径 b:从磁盘恢复 → CONSISTENT
 
-### 6.1 代码(src/backend/replication/logical/snapbuild.c:1317-1321)
+### 6.1 代码(src/backend/replication/logical/snapbuild.c:1364-1366)
 
 ```c
 else if (!builder->building_full_snapshot &&
@@ -406,13 +406,13 @@ else if (!builder->building_full_snapshot &&
 
 ### 6.3 为什么这两个条件是"非"
 
-**`building_full_snapshot = true`**:需要导出快照给 user data 读,但磁盘恢复的快照只包含 catalog modifying 事务,**不满足"全快照"要求**(见 src/backend/replication/logical/snapbuild.c:1248-1252 注释)。
+**`building_full_snapshot = true`**:需要导出快照给 user data 读,但磁盘恢复的快照只包含 catalog modifying 事务,**不满足"全快照"要求**(见 src/backend/replication/logical/snapbuild.c:1293-1294 注释)。
 
 **`in_slot_creation = true`**:slot 创建阶段还没有 restart_lsn,不应该"穿越"到磁盘快照(否则会跳过重要的状态机推进)。
 
 ### 6.4 `SnapBuildRestore` 的工作
 
-详见 src/backend/replication/logical/snapbuild.c:1841-1931。核心逻辑:
+详见 src/backend/replication/logical/snapbuild.c:1880-1967。核心逻辑:
 
 ```c
 if (!SnapBuildRestoreSnapshot(&ondisk, lsn, builder->context, true))
@@ -431,7 +431,7 @@ if (!SnapBuildRestoreSnapshot(&ondisk, lsn, builder->context, true))
 
 由 `SnapBuildRestore` 内部完成,**不修改 `state` 字段**(在恢复过程中已经是 CONSISTENT)。
 
-**关键不变量**:`builder->state == SNAPBUILD_CONSISTENT`(见 src/backend/replication/logical/snapbuild.c:1927 `Assert(builder->state == SNAPBUILD_CONSISTENT)`)
+**关键不变量**:`builder->state == SNAPBUILD_CONSISTENT`(见 src/backend/replication/logical/snapbuild.c:1953 `Assert(builder->state == SNAPBUILD_CONSISTENT)`)
 
 ### 6.6 返回值
 
@@ -458,7 +458,7 @@ DETAIL: Logical decoding will begin using saved snapshot.
 
 ## 七、路径 c-1:START → BUILDING_SNAPSHOT
 
-### 7.1 代码(src/backend/replication/logical/snapbuild.c:1336-1358)
+### 7.1 代码(src/backend/replication/logical/snapbuild.c:1384-1408)
 
 ```c
 else if (builder->state == SNAPBUILD_START)
@@ -566,7 +566,7 @@ return true;                                        // 继续循环
 
 ## 八、路径 c-2:BUILDING_SNAPSHOT → FULL_SNAPSHOT
 
-### 8.1 代码(src/backend/replication/logical/snapbuild.c:1368-1379)
+### 8.1 代码(src/backend/replication/logical/snapbuild.c:1418-1432)
 
 ```c
 else if (builder->state == SNAPBUILD_BUILDING_SNAPSHOT &&
@@ -660,7 +660,7 @@ Assert(builder->state == SNAPBUILD_FULL_SNAPSHOT);
 后续 `SnapBuildProcessChange` 等函数会用到这个不变量:
 
 ```c
-/* snapbuild.c:643-647 */
+/* src/backend/replication/logical/snapbuild.c:685-686（节选，行尾注释为讲解补注） */
 if (builder->state < SNAPBUILD_FULL_SNAPSHOT)
     return false;  /* FULL 之前不能发 change */
 ```
@@ -669,7 +669,7 @@ if (builder->state < SNAPBUILD_FULL_SNAPSHOT)
 
 ## 九、路径 c-3:FULL_SNAPSHOT → CONSISTENT
 
-### 9.1 代码(src/backend/replication/logical/snapbuild.c:1388-1400)
+### 9.1 代码(src/backend/replication/logical/snapbuild.c:1442-1453)
 
 ```c
 else if (builder->state == SNAPBUILD_FULL_SNAPSHOT &&
@@ -722,8 +722,9 @@ else if (builder->state == SNAPBUILD_FULL_SNAPSHOT &&
 `SnapBuildFindSnapshot` 返回 true,但**主循环怎么退出**?答案是 `DecodingContextReady` 检查:
 
 ```c
-/* logical.c:626-629 */
-bool DecodingContextReady(LogicalDecodingContext *ctx)
+/* src/backend/replication/logical/logical.c:718-722 */
+bool
+DecodingContextReady(LogicalDecodingContext *ctx)
 {
     return SnapBuildCurrentState(ctx->snapshot_builder) == SNAPBUILD_CONSISTENT;
 }
@@ -761,7 +762,7 @@ Step 3: (c-3) @ 0/01C00200
 
 ## 十、fall-through:已在推进中
 
-### 10.1 代码(src/backend/replication/logical/snapbuild.c:1409-1412)
+### 10.1 代码(src/backend/replication/logical/snapbuild.c:1455-1459)
 
 ```c
 /*
@@ -811,7 +812,7 @@ return true;
 ### 11.1 函数签名
 
 ```c
-/* snapbuild.c:1435 */
+/* src/backend/replication/logical/snapbuild.c:171 */
 static void SnapBuildWaitSnapshot(xl_running_xacts *running, TransactionId cutoff);
 ```
 
@@ -1099,22 +1100,22 @@ running_xacts @ T1: xcnt=0, oldest=503, nextXid=503
 ### 15.1 函数签名
 
 ```c
-/* snapbuild.c:1238 */
-static bool SnapBuildFindSnapshot(SnapBuild *builder, XLogRecPtr lsn,
-                                   xl_running_xacts *running);
+/* src/backend/replication/logical/snapbuild.c:1277-1278 */
+static bool
+SnapBuildFindSnapshot(SnapBuild *builder, XLogRecPtr lsn, xl_running_xacts *running)
 ```
 
 ### 15.2 5 个分支速查
 
 | 行号 | 分支 | 关键条件 | 状态变化 | return |
 |------|------|----------|----------|--------|
-| 1262-1278 | 0: xmin_horizon 过滤 | `NormalTransactionIdPrecedes(oldestRunningXid, xmin_horizon)` | 不变 | true |
-| 1291-1308 | 1: 路径 a | `oldestRunningXid == nextXid` | → CONSISTENT | **false** |
-| 1317-1321 | 2: 路径 b | `!full_snap && !in_create && SnapBuildRestore OK` | 不变(由 Restore 内部) | **false** |
-| 1336-1358 | 3: 路径 c-1 | `state == START` | → BUILDING_SNAPSHOT | true |
-| 1364-1379 | 4: 路径 c-2 | `state == BUILDING && next_phase_at <= oldestRunningXid` | → FULL_SNAPSHOT | true |
-| 1384-1400 | 5: 路径 c-3 | `state == FULL && next_phase_at <= oldestRunningXid` | → CONSISTENT | true |
-| 1409-1412 | 6: fall-through | 其他 | 不变 | true |
+| 1309-1323 | 0: xmin_horizon 过滤 | `NormalTransactionIdPrecedes(oldestRunningXid, xmin_horizon)` | 不变 | true |
+| 1334-1357 | 1: 路径 a | `oldestRunningXid == nextXid` | → CONSISTENT | **false** |
+| 1364-1370 | 2: 路径 b | `!full_snap && !in_create && SnapBuildRestore OK` | 不变(由 Restore 内部) | **false** |
+| 1384-1408 | 3: 路径 c-1 | `state == START` | → BUILDING_SNAPSHOT | true |
+| 1418-1432 | 4: 路径 c-2 | `state == BUILDING && next_phase_at <= oldestRunningXid` | → FULL_SNAPSHOT | true |
+| 1442-1453 | 5: 路径 c-3 | `state == FULL && next_phase_at <= oldestRunningXid` | → CONSISTENT | true |
+| 1455-1460 | 6: fall-through | 其他 | 不变 | true |
 
 ### 15.3 关键宏 / 函数
 
@@ -1167,16 +1168,16 @@ DETAIL: Logical decoding will begin using saved snapshot.
 
 ### 16.1 源码
 
-- 主函数:`src/backend/replication/logical/snapbuild.c:1278-1470`(`SnapBuildFindSnapshot`)
+- 主函数:`src/backend/replication/logical/snapbuild.c:1277-1461`(`SnapBuildFindSnapshot`)
 - 结构定义:`src/include/storage/standbydefs.h:47-58`(`xl_running_xacts`)
-- 生成者:`src/backend/storage/ipc/standby.c:1282-1335`(`LogStandbySnapshot`)
+- 生成者:`src/backend/storage/ipc/standby.c:1282-1341`(`LogStandbySnapshot`)
 - WAL 写入:`src/backend/storage/ipc/standby.c:1353-`(`LogCurrentRunningXacts`)
-- 等老 xid:`src/backend/replication/logical/snapbuild.c:1475-1522`(`SnapBuildWaitSnapshot`)
-- 状态机装配:`src/backend/replication/logical/snapbuild.c:1176-1276`(`SnapBuildProcessRunningXacts`)
-- 磁盘恢复:`src/backend/replication/logical/snapbuild.c:1881-1971`(`SnapBuildRestore`)
+- 等老 xid:`src/backend/replication/logical/snapbuild.c:1474-1507`(`SnapBuildWaitSnapshot`)
+- 状态机装配:`src/backend/replication/logical/snapbuild.c:1175-1265`(`SnapBuildProcessRunningXacts`)
+- 磁盘恢复:`src/backend/replication/logical/snapbuild.c:1880-1967`(`SnapBuildRestore`)
 - 主循环:`src/backend/replication/logical/logical.c:728-758`(`DecodingContextFindStartpoint`)
-- 推进判断:`src/backend/replication/logical/logical.c:719-722`(`DecodingContextReady`)
-- WAL 处理:`src/backend/replication/logical/decode.c:359-403`(`standby_decode`)
+- 推进判断:`src/backend/replication/logical/logical.c:718-722`(`DecodingContextReady`)
+- WAL 处理:`src/backend/replication/logical/decode.c:359-399`(`standby_decode`)
 
 ### 16.2 站内文章
 

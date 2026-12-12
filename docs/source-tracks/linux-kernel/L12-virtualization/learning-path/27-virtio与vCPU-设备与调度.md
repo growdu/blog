@@ -66,7 +66,7 @@ struct virtio_pci_common_cfg {
 **feature 协商**靠两组「选择器 + 数据」寄存器。feature 位数超过了 32 位，所以要分页读：
 
 ```c
-// drivers/virtio/virtio_pci_modern_dev.c:397-412
+// drivers/virtio/virtio_pci_modern_dev.c:397-411
 void vp_modern_get_extended_features(struct virtio_pci_modern_device *mdev,
 				     u64 *features)
 {
@@ -146,7 +146,7 @@ void vp_modern_get_extended_features(struct virtio_pci_modern_device *mdev,
 写回去之后还要过传输层自己的关：
 
 ```c
-// drivers/virtio/virtio_pci_modern.c:426-447
+// drivers/virtio/virtio_pci_modern.c:426-446
 static int vp_finalize_features(struct virtio_device *vdev)
 {
 	struct virtio_pci_device *vp_dev = to_vp_device(vdev);
@@ -175,7 +175,7 @@ modern 接口强制要求 `VIRTIO_F_VERSION_1`，否则直接报错。`vp_check_
 **队列配置**也在这份结构体里。`queue_select` 选中第几个队列，然后 `queue_size` 读出队列深度（必须是 2 的幂），最后把三个环的地址写进去：
 
 ```c
-// drivers/virtio/virtio_pci_modern_dev.c:593-608
+// drivers/virtio/virtio_pci_modern_dev.c:593-607
 void vp_modern_queue_address(struct virtio_pci_modern_device *mdev,
 			     u16 index, u64 desc_addr, u64 driver_addr,
 			     u64 device_addr)
@@ -198,7 +198,7 @@ void vp_modern_queue_address(struct virtio_pci_modern_device *mdev,
 `queue_notify_off` 则是门铃的位置：
 
 ```c
-// drivers/virtio/virtio_pci_modern_dev.c:708-736
+// drivers/virtio/virtio_pci_modern_dev.c:708-734
 void __iomem *vp_modern_map_vq_notify(struct virtio_pci_modern_device *mdev,
 				      u16 index, resource_size_t *pa)
 {
@@ -715,7 +715,7 @@ static void handle_rx_kick(struct vhost_work *work)
 处理完之后通知 guest：
 
 ```c
-// drivers/vhost/vhost.c:3267-3319
+// drivers/vhost/vhost.c:3267-3320
 static bool vhost_notify(struct vhost_dev *dev, struct vhost_virtqueue *vq)
 {
 	__u16 old, new;
@@ -921,7 +921,7 @@ bool kvm_vcpu_block(struct kvm_vcpu *vcpu)
 回到 `kvm_vcpu_halt` 的后半段，是自适应调整：
 
 ```c
-// virt/kvm/kvm_main.c:3857-3891
+// virt/kvm/kvm_main.c:3857-3892
 out:
 	/* The total time the vCPU was "halted", including polling time. */
 	halt_ns = ktime_to_ns(cur) - ktime_to_ns(start);
@@ -998,7 +998,7 @@ module_param(ple_window, uint, 0444);
 退出之后：
 
 ```c
-// arch/x86/kvm/vmx/vmx.c:6126-6138
+// arch/x86/kvm/vmx/vmx.c:6126-6144（节选）
 static int handle_pause(struct kvm_vcpu *vcpu)
 {
 	if (!kvm_pause_in_guest(vcpu->kvm))
@@ -1232,7 +1232,7 @@ static void kvm_steal_time_set_preempted(struct kvm_vcpu *vcpu)
 调用点在 `vcpu_put` 里：
 
 ```c
-// arch/x86/kvm/x86.c:2673-2699
+// arch/x86/kvm/x86.c:2673-2700
 void kvm_arch_vcpu_put(struct kvm_vcpu *vcpu)
 {
 	int idx;

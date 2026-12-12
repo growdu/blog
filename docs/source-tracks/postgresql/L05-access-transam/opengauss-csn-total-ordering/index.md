@@ -104,7 +104,7 @@ description: "CommitSeqNo 是 openGauss 在 src/include/c.h:491 定义的核心�
 `CommitSeqNo` 是 openGauss 在 `src/include/c.h:491` 定义的核心类型:
 
 ```c
-/* src/include/c.h:491 */
+/* src/include/c.h:528-530 */
 typedef uint64 CommitSeqNo;
 #define InvalidCommitSeqNo ((CommitSeqNo)0)
 ```
@@ -175,7 +175,7 @@ bit 63:   SUBTRANS_BIT 标记(实际是 parent_xid 隐藏字段)
 CSN 的全局生成器在共享内存的 `ShmemVariableCache`:
 
 ```c
-/* src/include/access/transam.h:160-164 */
+/* src/include/access/transam.h:122-184（节选，省略了中间几个字段） */
 typedef struct VariableCacheData {
     ...
     pg_atomic_uint64 nextCommitSeqNo;           // ← 核心:全局单调递增原子计数器
@@ -195,7 +195,7 @@ typedef struct VariableCacheData {
 ### 2.2 初始化(`src/gausskernel/storage/access/transam/xlog.cpp:6631`)
 
 ```c
-/* src/gausskernel/storage/access/transam/xlog.cpp:6631 */
+/* src/gausskernel/storage/access/transam/xlog.cpp:7082-7083（节选） */
 t_thrd.xact_cxt.ShmemVariableCache->nextCommitSeqNo = COMMITSEQNO_FIRST_NORMAL + 1;  // = 4
 t_thrd.xact_cxt.ShmemVariableCache->xlogMaxCSN = t_thrd.xact_cxt.ShmemVariableCache->nextCommitSeqNo - 1;  // = 3
 ```
@@ -219,7 +219,7 @@ CommitSeqNo getLocalNextCSN()
 #### 路径 1:本地 backend commit(xact.cpp:1560)
 
 ```c
-/* src/gausskernel/storage/access/transam/xact.cpp:1560 */
+/* src/gausskernel/storage/access/transam/xact.cpp:1560（节选） */
 setCommitCsn(getLocalNextCSN());    // 本地事务 commit → 分配 CSN
 ```
 
@@ -228,7 +228,7 @@ setCommitCsn(getLocalNextCSN());    // 本地事务 commit → 分配 CSN
 #### 路径 2:DN auto-commit 从 GTM 取(xact.cpp:1574)
 
 ```c
-/* src/gausskernel/storage/access/transam/xact.cpp:1574 */
+/* src/gausskernel/storage/access/transam/xact.cpp:1574（节选） */
 setCommitCsn(CommitCSNGTM(true, NULL));    // 从 GTM 协调器取 CSN
 ```
 
@@ -237,14 +237,14 @@ setCommitCsn(CommitCSNGTM(true, NULL));    // 从 GTM 协调器取 CSN
 #### 路径 3:2PC prepared commit(twophase.cpp:2508)
 
 ```c
-/* src/gausskernel/storage/access/transam/twophase.cpp:2508 */
+/* src/gausskernel/storage/access/transam/twophase.cpp:2508（节选） */
 setCommitCsn(getLocalNextCSN());    // prepared xact commit
 ```
 
 ### 2.4 CSN 写入 commit 记录(xact.cpp:1647)
 
 ```c
-/* src/gausskernel/storage/access/transam/xact.cpp:1647 */
+/* src/gausskernel/storage/access/transam/xact.cpp:1647（节选） */
 xlrec.csn = GetCommitCsn();         // 把当前 backend 的 csn 写入 commit 记录
 ```
 
@@ -255,7 +255,7 @@ xlrec.csn = GetCommitCsn();         // 把当前 backend 的 csn 写入 commit �
 commit 后同步全局 max CSN:
 
 ```c
-/* src/gausskernel/storage/access/transam/xact.cpp:1375-1395 */
+/* src/gausskernel/storage/access/transam/xact.cpp:1375-1400（节选，省略了 GTM-Lite 分支） */
 void UpdateNextMaxKnownCSN(CommitSeqNo csn)
 {
     /*
@@ -304,7 +304,7 @@ flowchart TB
 ### 3.1 COMMIT 记录的 csn 字段(`src/include/access/xact.h:155`)
 
 ```c
-/* src/include/access/xact.h:155 */
+/* src/include/access/xact.h:261-333（节选） */
 typedef struct xl_xact_commit {
     TimestampTz xact_time;        // commit 时间戳
     uint64 csn;                   // ← 核心:commit sequence number
@@ -332,7 +332,7 @@ typedef struct xl_xact_commit_compact {
 ### 3.2 COMMIT 时写 CSN 到 WAL(xact.cpp:1647)
 
 ```c
-/* src/gausskernel/storage/access/transam/xact.cpp:1647 */
+/* src/gausskernel/storage/access/transam/xact.cpp:1647-1661（节选，省略了中间几个字段赋值） */
 xlrec.csn = GetCommitCsn();     // 写入 xlrec.csn
 ...
 XLogBeginInsert();
@@ -346,7 +346,7 @@ XLogRegisterData((char *)(&xlrec), MinSizeOfXactCommit);  // 写入 main data
 写入路径(`heapam.cpp:3112` + `LogCSN()`):
 
 ```c
-/* src/gausskernel/storage/access/heap/heapam.cpp:2945 */
+/* src/gausskernel/storage/access/heap/heapam.cpp:2945-2951 */
 void LogCSN(CommitSeqNo *curCSN)
 {
     if (t_thrd.proc->workingVersionNum >= PARALLEL_DECODE_VERSION_NUM && XLogLogicalInfoActive()) {
@@ -354,8 +354,12 @@ void LogCSN(CommitSeqNo *curCSN)
         XLogRegisterData((char*)curCSN, sizeof(CommitSeqNo));
     }
 }
+```
 
-/* src/gausskernel/storage/access/heap/heapam.cpp:3112 */
+调用处（`heap_insert` 里）：
+
+```c
+/* src/gausskernel/storage/access/heap/heapam.cpp:3110-3112（节选） */
 XLogRegisterData((char*)&xlrec, SizeOfHeapInsert);   // xlrec = offnum + flags
 CommitSeqNo curCSN = InvalidCommitSeqNo;
 LogCSN(&curCSN);                                      // ← 紧接着 append CSN
@@ -380,15 +384,14 @@ LogCSN(&curCSN);                                      // ← 紧接着 append CS
 ### 3.4 UPDATE/DELETE/UHEAP 也都写 CSN
 
 ```c
-/* src/gausskernel/storage/access/heap/heapam.cpp:3344 (UPDATE) */
-/* src/gausskernel/storage/access/heap/heapam.cpp:4337 (UPDATE inplace) */
-/* src/gausskernel/storage/access/heap/heapam.cpp:4884 (DELETE) */
-/* src/gausskernel/storage/access/heap/heapam.cpp:8487 (LOCK UPDATE) */
+/* src/gausskernel/storage/access/heap/heapam.cpp:3112, 4884, 4337, 8477（节选，同一模式出现在四处） */
+/* heap_insert 在 3112、heap_delete 在 4884、heap_multi_insert 在 4337 调 LogCSN */
+/* heap_update / heap_lock_update 的 WAL 则统一走 log_heap_update，在 8477 调 LogCSN */
 ... 都在 XLogRegisterData(xlrec) 之后调用 LogCSN(&curCSN)
 ```
 
 ```c
-/* src/gausskernel/storage/access/ustore/knl_uheap.cpp:4770, 4862, 5079, 5625 */
+/* src/gausskernel/storage/access/ustore/knl_uheap.cpp:4770, 4862, 5079, 5625（节选） */
 ... uheap 的 INSERT/UPDATE/DELETE/INPLACE 也都 LogCSN
 ```
 
@@ -397,7 +400,7 @@ LogCSN(&curCSN);                                      // ← 紧接着 append CS
 ### 3.5 DML 记录结构解析对照(以 HEAP_INSERT 为例)
 
 ```c
-/* src/gausskernel/storage/replication/logical/logical_parse.cpp:536 */
+/* src/gausskernel/storage/replication/logical/logical_parse.cpp:536-592（节选，省略了主体） */
 void ParseInsertXlog(ParallelLogicalDecodingContext *ctx, XLogRecordBuffer *buf, ParallelDecodeReaderWorker *worker)
 {
     XLogReaderState *r = buf->record;
@@ -425,7 +428,7 @@ CSN log(SLRU)是 **xid → csn** 的持久化映射,类似 pg 的 clog。
 ### 4.2 写 CSN log:CSNLogSetCommitSeqNo(csnlog.cpp:119)
 
 ```c
-/* src/gausskernel/storage/access/transam/csnlog.cpp:119 */
+/* src/gausskernel/storage/access/transam/csnlog.cpp:119-168（节选，省略了错误处理） */
 void CSNLogSetCommitSeqNo(TransactionId xid, int nsubxids, TransactionId *subxids, CommitSeqNo csn)
 {
     int64 pageno;
@@ -465,7 +468,7 @@ void CSNLogSetCommitSeqNo(TransactionId xid, int nsubxids, TransactionId *subxid
 ### 4.3 读 CSN log:CSNLogGetCommitSeqNo(csnlog.cpp:453)
 
 ```c
-/* src/gausskernel/storage/access/transam/csnlog.cpp:453 */
+/* src/gausskernel/storage/access/transam/csnlog.cpp:453-463 */
 CommitSeqNo CSNLogGetCommitSeqNo(TransactionId xid)
 {
     int64 pageno = TransactionIdToCSNPage(xid);
@@ -476,8 +479,12 @@ CommitSeqNo CSNLogGetCommitSeqNo(TransactionId xid)
     CSN_LWLOCK_RELEASE(pageno);
     return csn;
 }
+```
 
-/* src/gausskernel/storage/access/transam/csnlog.cpp:428 */
+它调用的内层实现：
+
+```c
+/* src/gausskernel/storage/access/transam/csnlog.cpp:428-446（节选，if 合成了一行） */
 static CommitSeqNo InternalGetCommitSeqNo(TransactionId xid)
 {
     int64 pageno = TransactionIdToCSNPage(xid);
@@ -501,7 +508,7 @@ static CommitSeqNo InternalGetCommitSeqNo(TransactionId xid)
 ### 4.4 事务 commit 时调用链(xact.cpp:641)
 
 ```c
-/* src/gausskernel/storage/access/transam/transam.cpp:641 */
+/* src/gausskernel/storage/access/transam/transam.cpp:641（节选，前两行是示意） */
 TransactionId xid = ...;
 CommitSeqNo csn = getLocalNextCSN();
 ...
@@ -511,14 +518,14 @@ CSNLogSetCommitSeqNo(xid, nxids, xids, csn);    // ← 持久化 xid → csn 映
 ### 4.5 abort 时也写 CSN log(transam.cpp:662)
 
 ```c
-/* src/gausskernel/storage/access/transam/transam.cpp:662 */
+/* src/gausskernel/storage/access/transam/transam.cpp:662（节选） */
 CSNLogSetCommitSeqNo(xid, nxids, xids, COMMITSEQNO_ABORTED);    // abort 标记为 1
 ```
 
 ### 4.6 CSN log 的截断(csnlog.cpp:823)
 
 ```c
-/* src/gausskernel/storage/access/transam/csnlog.cpp:823 */
+/* src/gausskernel/storage/access/transam/csnlog.cpp:823-840（节选，省略了注释与收尾日志） */
 void TruncateCSNLOG(TransactionId oldestXact)
 {
     int64 cutoffPage;
@@ -565,7 +572,7 @@ flowchart LR
 ### 5.1 step 1-2:写 commit WAL 带 csn
 
 ```c
-/* xact.cpp:1560 */
+/* src/gausskernel/storage/access/transam/xact.cpp:1560, 1647（节选，两处） */
 setCommitCsn(getLocalNextCSN());
 
 /* xact.cpp:1647 */
@@ -575,14 +582,14 @@ xlrec.csn = GetCommitCsn();
 ### 5.2 step 3:持久化 CSN log
 
 ```c
-/* transam.cpp:641 (在 RecordTransactionCommit 中) */
+/* src/gausskernel/storage/access/transam/transam.cpp:641（在 RecordTransactionCommit 中） */
 CSNLogSetCommitSeqNo(xid, nxids, xids, csn);
 ```
 
 ### 5.3 step 4:reader 解析时复制 csn 到 change
 
 ```c
-/* src/gausskernel/storage/replication/logical/logical_parse.cpp:304 */
+/* src/gausskernel/storage/replication/logical/logical_parse.cpp:304-338（节选，只摘字段赋值） */
 void ParseCommitXlog(ParallelLogicalDecodingContext *ctx, XLogRecordBuffer *buf, TransactionId xid, CommitSeqNo csn, ...)
 {
     ...
@@ -597,14 +604,14 @@ void ParseCommitXlog(ParallelLogicalDecodingContext *ctx, XLogRecordBuffer *buf,
 ### 5.4 step 5:worker 复制 csn 到 logicalLog
 
 ```c
-/* src/gausskernel/storage/replication/logical/parallel_decode.cpp:848 */
-logicalLog* ParallelDecodeCommitOrAbort(ParallelReorderBufferChange* change, ParallelDecodeWorker *worker,
-    LogicalLogType type)
+/* src/gausskernel/storage/replication/logical/parallel_decode.cpp:848-873（节选，省略了主体） */
+static logicalLog* ParallelDecodeCommitOrAbort(ParallelReorderBufferChange* change, ParallelDecodeWorker *worker,
+    LogicalLogType logType)
 {
     logicalLog* logChange = GetLogicalLog(worker);
     logChange->lsn = change->lsn;
     logChange->finalLsn = change->finalLsn;
-    logChange->type = type;
+    logChange->type = logType;
     logChange->csn = change->csn;               // ← 从 change 复制到 logicalLog
     ...
 }
@@ -613,7 +620,7 @@ logicalLog* ParallelDecodeCommitOrAbort(ParallelReorderBufferChange* change, Par
 ### 5.5 step 6:walsender 写 txn->csn 后输出 BEGIN
 
 ```c
-/* src/gausskernel/storage/replication/logical/proto.cpp:48 */
+/* src/gausskernel/storage/replication/logical/proto.cpp:44-55（节选） */
 void logicalrep_write_begin(StringInfo out, ReorderBufferTXN *txn)
 {
     pq_sendbyte(out, 'B'); /* BEGIN */
@@ -631,7 +638,7 @@ void logicalrep_write_begin(StringInfo out, ReorderBufferTXN *txn)
 ### 5.6 step 7:订阅端接收 csn
 
 ```c
-/* src/gausskernel/storage/replication/logical/worker.cpp:552 */
+/* src/gausskernel/storage/replication/logical/worker.cpp:544-557（节选，省略了收尾） */
 static void apply_handle_begin(StringInfo s)
 {
     LogicalRepBeginData begin_data;
@@ -646,7 +653,7 @@ static void apply_handle_begin(StringInfo s)
 ### 5.7 step 8:apply 用 CSN 校验可见性
 
 ```c
-/* src/gausskernel/storage/replication/logical/worker.cpp:147 */
+/* src/gausskernel/storage/replication/logical/worker.cpp:143-152（节选） */
 static bool should_apply_changes_for_rel(LogicalRepRelMapEntry *rel)
 {
     if (AM_TABLESYNC_WORKER)
@@ -722,7 +729,7 @@ CSNLog 是 **CSN 历史的真正权威**:
 `proto.cpp:53` 把 CSN 加入 BEGIN 协议消息,**这是 openGauss 比 PG 原版多做的关键一步**:
 
 ```c
-/* proto.cpp:48 */
+/* src/gausskernel/storage/replication/logical/proto.cpp:44-55（节选） */
 void logicalrep_write_begin(StringInfo out, ReorderBufferTXN *txn)
 {
     pq_sendbyte(out, 'B'); /* BEGIN */
@@ -740,7 +747,7 @@ PG 原版 `logicalrep_write_begin` 没有 `csn` 字段。openGauss 多一个字�
 ### 6.6 L6:订阅端 CSN 校验
 
 ```c
-/* worker.cpp:147 */
+/* src/gausskernel/storage/replication/logical/worker.cpp:143-148 */
 static bool should_apply_changes_for_rel(LogicalRepRelMapEntry *rel)
 {
     if (AM_TABLESYNC_WORKER)
@@ -841,7 +848,7 @@ typedef struct SnapshotData {
 ### 7.2 SNAPSHOT_VERSION_MVCC:CSN 模式的 MVCC
 
 ```c
-/* src/include/utils/snapshot.h:62 */
+/* src/include/utils/snapshot.h:49-62（节选，注释有删节） */
 SNAPSHOT_VERSION_MVCC,
 
 /*
@@ -856,7 +863,7 @@ SNAPSHOT_VERSION_MVCC,
 **判断逻辑**(HeapTupleSatisfiesMVCC):
 
 ```c
-/* heapam.cpp:1496 */
+/* src/gausskernel/storage/access/heap/heapam.cpp:1496-1503（节选，省略了 ereport 的参数） */
 if (r->xmin_csn != InvalidCommitSeqNo && ActiveSnapshotSet()) {
     if (snapshot == NULL || r->xmin_csn > snapshot->snapshotcsn) {
         ereport(ERROR, (errmsg("xmin_csn %lu > snapshotcsn %lu", ...)));
@@ -877,15 +884,15 @@ if (r->xmin_csn != InvalidCommitSeqNo && ActiveSnapshotSet()) {
 
 **性能差异**:在 1 万个并发事务场景下,PG 原版每次可见性判断要扫 1 万个 xid;openGauss CSN 模式只需 1 次 uint64 比较。
 
-### 7.4 Tuple 的 xmin_csn 字段(`src/include/utils/rel_gs.h:106`)
+### 7.4 Tuple 的 xmin_csn 字段(`src/include/utils/rel.h:268`)
 
 > 判「是否在提交中」用的是 `COMMITSEQNO_IS_INPROGRESS`（`src/include/access/transam.h:214`），它把 CSN 的低若干位当标志位用——这也是 CSN 值域里要留出特殊值的原因。
 
 ```c
-/* src/include/utils/rel_gs.h:106 */
+/* src/include/utils/rel.h:130-319（节选，只摘 xmin_csn 字段） */
 typedef struct RelationData {
     ...
-    CommitSeqNo xmin_csn;          // ← openGauss 新增:当前 relation 版本 commit 的 CSN
+    CommitSeqNo xmin_csn;  /* the commit sequence number when the xmin of tuple commit */
     ...
 } RelationData;
 ```
@@ -896,16 +903,20 @@ typedef struct RelationData {
 
 ### 7.5 HistoricSnapshot 在 reorder buffer 中的应用
 
-```c
-/* src/gausskernel/storage/replication/logical/parallel_decode.cpp:734 */
-Snapshot GetLocalSnapshot(MemoryContext ctx)
-{
-    ...
-    u_sess->utils_cxt.HistoricSnapshot->snapshotcsn = change->data.tp.snapshotcsn;
-    return u_sess->utils_cxt.HistoricSnapshot;
-}
+`GetLocalSnapshot()` 只造一个空快照；真正把 CSN 注进去的是解码 IUD 记录的 `getIUDLogicalLog()`：
 
-/* src/gausskernel/storage/replication/logical/reorderbuffer.cpp:1500 */
+```c
+/* src/gausskernel/storage/replication/logical/parallel_decode.cpp:769-772 */
+if (u_sess->utils_cxt.HistoricSnapshot == NULL) {
+    u_sess->utils_cxt.HistoricSnapshot = GetLocalSnapshot(ctx->context);
+}
+u_sess->utils_cxt.HistoricSnapshot->snapshotcsn = change->data.tp.snapshotcsn;
+```
+
+单线程版的对应写在 reorderbuffer：
+
+```c
+/* src/gausskernel/storage/replication/logical/reorderbuffer.cpp:1500（节选） */
 u_sess->utils_cxt.HistoricSnapshot->snapshotcsn = change->data.tp.snapshotcsn;  // 单线程版
 ```
 
@@ -918,7 +929,7 @@ u_sess->utils_cxt.HistoricSnapshot->snapshotcsn = change->data.tp.snapshotcsn;  
 ### 8.1 tablesync 阶段的 CSN 记录
 
 ```c
-/* src/gausskernel/storage/replication/logical/tablesync.cpp:825 */
+/* src/gausskernel/storage/replication/logical/tablesync.cpp:825, 1010（节选，同一行出现在两处） */
 t_thrd.applyworker_cxt.curWorker->relcsn = csn;       // 同步时记录表的初始 CSN
 
 /* tablesync.cpp:1010 */
@@ -930,7 +941,7 @@ t_thrd.applyworker_cxt.curWorker->relcsn = csn;
 ### 8.2 apply 阶段的 CSN 校验
 
 ```c
-/* src/gausskernel/storage/replication/logical/worker.cpp:147 */
+/* src/gausskernel/storage/replication/logical/worker.cpp:143-152 */
 static bool should_apply_changes_for_rel(LogicalRepRelMapEntry *rel)
 {
     if (AM_TABLESYNC_WORKER)
@@ -982,7 +993,7 @@ sequenceDiagram
 **场景**:CSN 是单调递增的,但 abort 事务也参与 csn 计数。
 
 ```c
-/* xact.cpp:1560 */
+/* src/gausskernel/storage/access/transam/xact.cpp:1560（节选） */
 setCommitCsn(getLocalNextCSN());    // 每个 commit 都 getLocalNextCSN
 ```
 
@@ -995,7 +1006,7 @@ setCommitCsn(getLocalNextCSN());    // 每个 commit 都 getLocalNextCSN
 每个 subtransaction 也独立分配 csn,但**没有独立的 BEGIN 消息**。在 CSNLog 中:
 
 ```c
-/* csnlog.cpp:133 */
+/* src/gausskernel/storage/access/transam/csnlog.cpp:156 */
 CSNLogSetPageStatus(xid, num_on_page, subxids + offset, csn, pageno, topxid);
 ```
 
@@ -1005,16 +1016,19 @@ CSNLogSetPageStatus(xid, num_on_page, subxids + offset, csn, pageno, topxid);
 
 GTM-Free 模式(单节点 / 主备):
 ```c
+/* src/gausskernel/storage/access/transam/xact.cpp:1560（节选） */
 setCommitCsn(getLocalNextCSN());    // 本地原子自增
 ```
 
 GTM 模式(集群):
 ```c
+/* src/gausskernel/storage/access/transam/xact.cpp:1574（节选） */
 setCommitCsn(CommitCSNGTM(true, NULL));    // GTM 协调分配
 ```
 
 GTM-Lite 模式:
 ```c
+/* src/gausskernel/storage/access/transam/xact.cpp:1560, 1605（节选，两处） */
 setCommitCsn(getLocalNextCSN());
 UpdateNextMaxKnownCSN(GetCommitCsn());    // 本地分配 + 跨节点同步
 ```
@@ -1022,7 +1036,7 @@ UpdateNextMaxKnownCSN(GetCommitCsn());    // 本地分配 + 跨节点同步
 ### 9.4 复制限速:useLocalSnapshot
 
 ```c
-/* csnlog.cpp:129 */
+/* src/gausskernel/storage/access/transam/csnlog.cpp:127-131（节选） */
 if ((t_thrd.xact_cxt.useLocalSnapshot || ...) && csn <= COMMITSEQNO_ABORTED) {
     return;                             // 本地 snapshot 模式不写 abort/frozen csn
 }
@@ -1033,20 +1047,20 @@ if ((t_thrd.xact_cxt.useLocalSnapshot || ...) && csn <= COMMITSEQNO_ABORTED) {
 ### 9.5 xlogMaxCSN:已读到的最大 CSN
 
 ```c
-/* transam.h:164 */
+/* src/include/access/transam.h:164（节选） */
 CommitSeqNo xlogMaxCSN;                 // xlog 中已读到的最大 CSN
 
-/* xlog.cpp:7083 */
+/* src/gausskernel/storage/access/transam/xlog.cpp:7083 */
 t_thrd.xact_cxt.ShmemVariableCache->xlogMaxCSN = t_thrd.xact_cxt.ShmemVariableCache->nextCommitSeqNo - 1;
 ```
 
 `xlogMaxCSN` 用于**集群模式校验**:从 GTM 同步的 snapshot 的 `snapshotcsn` 不能超过本地的 `xlogMaxCSN`(因为本地还没看到对应 csn 的 commit,看不到会出错)。
 
 ```c
-/* procarray.cpp:4398 */
+/* src/gausskernel/storage/ipc/procarray.cpp:4398-4403（节选，ereport 参数省略） */
 LWLockAcquire(XLogMaxCSNLock, LW_SHARED);
 if (t_thrd.xact_cxt.ShmemVariableCache->xlogMaxCSN + 1 < snapshot->snapshotcsn) {
-    ereport(ERROR, (errmsg("cn data invisible: local csn %lu, gtm snapshotcsn %lu", ...)));
+    ereport(ERROR, (errmsg("dn data invisible: local csn %lu, gtm snapshotcsn %lu", ...)));
 }
 LWLockRelease(XLogMaxCSNLock);
 ```
@@ -1056,7 +1070,7 @@ LWLockRelease(XLogMaxCSNLock);
 openGauss 在 HADR 流式复制中支持 **CSN barrier**(用于 RPO 计算):
 
 ```c
-/* walsender.cpp:3704 */
+/* src/gausskernel/storage/replication/walsender.cpp:3704-3706 */
 if (!IS_CSN_BARRIER(currentBarrierId) || !IS_CSN_BARRIER(targetBarrierId)) {
     return;
 }

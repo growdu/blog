@@ -186,12 +186,33 @@ foreach(lc, pubrel_names)
 apply worker 在 `start_apply` 里循环，每条 message 处理完后调一次 `process_syncing_tables`：
 
 ```c
-/* tablesync.c:1773 */
-static bool process_syncing_tables(XLogRecPtr current_lsn) {
-    if (am_apply_worker())
-        process_syncing_tables_for_apply(current_lsn);   /* ← 触发 tablesync 拉起 */
-    else
-        process_syncing_tables_for_sync(current_lsn);
+/* src/backend/replication/logical/tablesync.c:694-720 */
+void
+process_syncing_tables(XLogRecPtr current_lsn)
+{
+    switch (MyLogicalRepWorker->type)
+    {
+        case WORKERTYPE_PARALLEL_APPLY:
+
+            /*
+             * Skip for parallel apply workers because they only operate on
+             * tables that are in a READY state. See pa_can_start() and
+             * should_apply_changes_for_rel().
+             */
+            break;
+
+        case WORKERTYPE_TABLESYNC:
+            process_syncing_tables_for_sync(current_lsn);
+            break;
+
+        case WORKERTYPE_APPLY:
+            process_syncing_tables_for_apply(current_lsn);
+            break;
+
+        case WORKERTYPE_UNKNOWN:
+            /* Should never happen. */
+            elog(ERROR, "Unknown worker type");
+    }
 }
 ```
 

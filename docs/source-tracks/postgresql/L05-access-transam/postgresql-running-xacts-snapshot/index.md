@@ -1019,10 +1019,10 @@ ReorderBufferSetBaseSnapshot(ReorderBuffer *rb, TransactionId xid,
 - **只在事务"第一条变更"那一次挂**——后续变更**不会**重新挂载。
 - 挂载时**把这个事务插入 `txns_by_base_snapshot_lsn` dlist 尾部**——`AssertTXNLsnOrder` 强制保证 dlist 严格按 `base_snapshot_lsn` 升序，所以"最早的"事务永远在头部。
 
-调用方有两处，源码 `snapbuild.c:676` / `snapbuild.c:1086`：
+调用方有两处，源码 `src/backend/replication/logical/snapbuild.c:716`（事务的第一条变更，`SnapBuildProcessChange`）与 `src/backend/replication/logical/snapbuild.c:1126`（`SnapBuildCommitTxn` 里建出第一个快照时）：
 
 ```c
-/* snapbuild.c:676 — 事务的第一条变更 (HEAP_INSERT/UPDATE/DELETE/COMMIT 等) */
+/* src/backend/replication/logical/snapbuild.c:701-718（节选，注释有合并） */
 if (!ReorderBufferXidHasBaseSnapshot(builder->reorder, xid))
 {
     if (builder->snapshot == NULL)

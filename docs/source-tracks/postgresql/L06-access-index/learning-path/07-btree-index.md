@@ -183,7 +183,7 @@ PageSetLSN(page, recptr);
 非唯一索引若多个 key 相同，每行都要存 key。dedup 把相同的 key 合并成一个 leaf tuple，后跟一个 **posting list**（tids 的差分数组）。
 
 ```c
-// nbtinsert.c: _bt_dedup_pass -> _bt_dedup_save_extra
+// nbtinsert.c:_bt_dedup_pass -> _bt_dedup_save_extra
 // posting list: [tid1, tid2, tid3, ...]
 ```
 

@@ -267,7 +267,7 @@ static void __attribute__((constructor)) net_impl_register_##name(void) \
 `posix` 用的是 `SPDK_NET_IMPL_REGISTER_DEFAULT`（`module/sock/posix/posix.c:2457`），所以它是默认实现；`ssl`、`uring`、`xlio`、`error` 走普通注册。接受连接在 `nvmf_tcp_port_accept()`（`lib/nvmf/tcp.c:1533`）：
 
 ```
-// lib/nvmf/tcp.c:1533-1549（节选）
+// lib/nvmf/tcp.c:1532-1549（节选）
 static uint32_t
 nvmf_tcp_port_accept(struct spdk_nvmf_tcp_port *port)
 {

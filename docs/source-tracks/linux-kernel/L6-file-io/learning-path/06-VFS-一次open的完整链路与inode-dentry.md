@@ -489,7 +489,7 @@ OK:
 `path_openat`（`fs/namei.c:4996`）是这段流程的总调度：
 
 ```c
-// fs/namei.c:4996-5034
+// fs/namei.c:4996-5033
 static struct file *path_openat(struct nameidata *nd,
 			const struct open_flags *op, unsigned flags)
 {

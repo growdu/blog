@@ -65,7 +65,7 @@ PostgreSQL 侧切换的隐含前提是「新主节点必须已经拥有一份完
 同源机制在 openGauss 的 SS（共享存储）模式里能直接看到。切换时主库向 DMS 发起 demote，备库回调后拉起 startup 线程完成提升：
 
 ```c
-// src/gausskernel/ddes/adapter/ss_switchover.cpp:69-81
+// src/gausskernel/ddes/adapter/ss_switchover.cpp:72-87（节选，省略了中间一行日志）
 void SSHandleSwitchoverPromote()
 {
     ereport(LOG, (errmsg("[SS switchover] Standby promote: begin StartupThread.")));
@@ -87,9 +87,9 @@ void SSHandleSwitchoverPromote()
 
 最后由 `src/backend/access/transam/xlogrecovery.c:1686` 的 `PerformWalRecovery()` 回放 WAL——但前提是数据目录已经在那里。
 
-demote 与 promote 的配对在 `src/gausskernel/ddes/adapter/ss_dms_callback.cpp:278` 和 `src/gausskernel/ddes/adapter/ss_dms_callback.cpp:335`，分别是 `CBSwitchoverDemote()` 与 `CBSwitchoverPromote()`。
+demote 与 promote 的配对在 `src/gausskernel/ddes/adapter/ss_dms_callback.cpp:415` 和 `src/gausskernel/ddes/adapter/ss_dms_callback.cpp:464`，分别是 `CBSwitchoverDemote()` 与 `CBSwitchoverPromote()`。
 
-新主 ID 通过共享控制页确认，见 `src/gausskernel/ddes/adapter/ss_dms_callback.cpp:387` 的 `SetPrimaryIdOnStandby()`。
+新主 ID 通过共享控制页确认，见 `src/gausskernel/ddes/adapter/ss_dms_callback.cpp:515` 的 `SetPrimaryIdOnStandby()`。
 
 ### 3.3 代价一：全局 xmin，vacuum 变保守
 
@@ -126,9 +126,9 @@ uint64 SSGetGlobalOldestXmin(uint64 globalxmin)
 
 ### 3.4 代价二：绑定特定存储协议
 
-共享存储不是免费的 POSIX 文件。openGauss 的实现里，DMS 是通过动态加载一个独立共享库接入的，入口是 `src/gausskernel/ddes/adapter/ss_dms.cpp:43` 的 `dms_load_symbol()`。
+共享存储不是免费的 POSIX 文件。openGauss 的实现里，DMS 是通过动态加载一个独立共享库接入的，入口是 `src/gausskernel/ddes/adapter/ss_dms.cpp:45` 的 `dms_load_symbol()`。
 
-DMS 侧再回调内核的页级读写、事务、快照接口：`src/gausskernel/ddes/adapter/ss_dms_callback.cpp:200` 的 `CBGetSnapshotData()`、`src/gausskernel/ddes/adapter/ss_dms_callback.cpp:265` 的 `CBGetCurrModeAndLockBuffer()`。
+DMS 侧再回调内核的页级读写、事务、快照接口：`src/gausskernel/ddes/adapter/ss_dms_callback.cpp:239` 的 `CBGetSnapshotData()`、`src/gausskernel/ddes/adapter/ss_dms_callback.cpp:356` 的 `CBGetCurrModeAndLockBuffer()`。
 
 原生 PostgreSQL 走的是标准文件接口：`src/backend/storage/file/fd.c:1092` 的 `BasicOpenFile()`、`src/backend/storage/file/fd.c:389` 的 `pg_fsync()`。
 
@@ -136,10 +136,10 @@ DMS 侧再回调内核的页级读写、事务、快照接口：`src/gausskernel
 
 ### 3.5 DDL 的集群级同步
 
-「共享存储下 DDL 能集群级同步」这个说法，在本机 openGauss 源码里能核到的形态是：**DDL 锁被广播到其他节点，其他节点在本地持同样的锁**。主库侧在 `src/gausskernel/ddes/adapter/ss_dms_bufmgr.cpp:567` 的 `SSLockAcquire()`：
+「共享存储下 DDL 能集群级同步」这个说法，在本机 openGauss 源码里能核到的形态是：**DDL 锁被广播到其他节点，其他节点在本地持同样的锁**。主库侧在 `src/gausskernel/ddes/adapter/ss_dms_bufmgr.cpp:634` 的 `SSLockAcquire()`：
 
 ```c
-// src/gausskernel/ddes/adapter/ss_dms_bufmgr.cpp:567-585
+// src/gausskernel/ddes/adapter/ss_dms_bufmgr.cpp:634-652
 int SSLockAcquire(const LOCKTAG *locktag, LOCKMODE lockmode, bool sessionLock, bool dontWait,
     dms_opengauss_lock_req_type_t reqType)
 {
@@ -161,14 +161,14 @@ int SSLockAcquire(const LOCKTAG *locktag, LOCKMODE lockmode, bool sessionLock, b
     while (ret != DMS_SUCCESS && !dontWait && count) {
 ```
 
-备节点侧收到广播后，在本地执行一次 `LockAcquire()`（`src/gausskernel/ddes/adapter/ss_dms_callback.cpp:965` 的 `CBProcessLockAcquire()`）：
+备节点侧收到广播后，在本地执行一次 `LockAcquire()`（`src/gausskernel/ddes/adapter/ss_dms_callback.cpp:1257` 的 `CBProcessLockAcquire()`）：
 
 ```c
-// src/gausskernel/ddes/adapter/ss_dms_callback.cpp:965-978
+// src/gausskernel/ddes/adapter/ss_dms_callback.cpp:1257-1270
 static int32 CBProcessLockAcquire(char *data, uint32 len)
 {
     if (unlikely(len != sizeof(SSBroadcastDDLLock))) {
-        ereport(DEBUG1, (errmsg("invalid broadcast ddl lock message")));
+        ereport(DEBUG1, (errmodule(MOD_DMS), errmsg("[SS] invalid broadcast ddl lock message")));
         return DMS_ERROR;
     }
 
@@ -183,7 +183,7 @@ static int32 CBProcessLockAcquire(char *data, uint32 len)
 
 **这里要纠正一个常见说法**：写作前核对的是「DDL 锁写进 WAL、只读节点回放到该 LSN 后自己持锁」。
 
-但本机 openGauss 源码里看到的是 **DMS 广播 lock acquire/release**（`src/gausskernel/ddes/adapter/ss_dms_callback.cpp:997` 的 `CBProcessLockRelease()`），不是 WAL 携带 DDL 锁的形态。
+但本机 openGauss 源码里看到的是 **DMS 广播 lock acquire/release**（`src/gausskernel/ddes/adapter/ss_dms_callback.cpp:1289` 的 `CBProcessLockRelease()`），不是 WAL 携带 DDL 锁的形态。
 
 两种机制效果相近但失败模式不同，评估 PolarDB 时应向厂商确认走的是哪条路径。
 
@@ -241,9 +241,9 @@ SyncRepWaitForLSN(XLogRecPtr lsn, bool commit)
 
 ## 四、内核分叉的长期维护成本
 
-PolarDB-PG 的内核是 PostgreSQL 的深度分叉。openGauss 树是最好的量尺：`src/gausskernel/` 下有 1041 个 `.cpp` 文件，内核整体用 C++ 重写，`wal_level` 这个 PG 时代的老 GUC 在 `src/gausskernel/storage/access/rmgrdesc/xlogdesc.cpp:31` 还保留着同名枚举。
+PolarDB-PG 的内核是 PostgreSQL 的深度分叉。openGauss 树是最好的量尺：`src/gausskernel/` 下有 1185 个 `.cpp` 文件，内核整体用 C++ 重写，`wal_level` 这个 PG 时代的老 GUC 在 `src/gausskernel/storage/access/rmgrdesc/xlogdesc.cpp:31` 还保留着同名枚举。
 
-更直接的证据是这棵树里 PG 血统的残留：`src/include/pg_config.h.win32:560` 至今仍是 `#define PG_VERSION "9.2.4"`，`src/include/pg_config.h.win32:563` 是 `PG_VERSION_NUM 90204`。也就是说这棵树的血统锚在 PostgreSQL 9.2 系。
+更直接的证据是这棵树里 PG 血统的残留：`src/include/pg_config.h.win32:563` 至今仍是 `#define PG_VERSION "9.2.4"`，`src/include/pg_config.h.win32:566` 是 `PG_VERSION_NUM 90204`。也就是说这棵树的血统锚在 PostgreSQL 9.2 系。
 
 ### 4.1 特性移植是可以逐个核的
 
@@ -260,11 +260,11 @@ PolarDB-PG 的内核是 PostgreSQL 的深度分叉。openGauss 树是最好的�
 
 PostgreSQL 侧入口在 `src/backend/replication/logical/decode.c:88` 的 `LogicalDecodingProcessRecord()`，订阅端在 `src/backend/replication/logical/worker.c:4852` 的 `ApplyWorkerMain()`。
 
-openGauss 侧对应 `src/gausskernel/storage/replication/logical/decode.cpp:214` 的 `LogicalDecodingProcessRecord()`、`src/gausskernel/storage/replication/logical/worker.cpp:1663` 的 `ApplyWorkerMain()`。
+openGauss 侧对应 `src/gausskernel/storage/replication/logical/decode.cpp:211` 的 `LogicalDecodingProcessRecord()`、`src/gausskernel/storage/replication/logical/worker.cpp:2097` 的 `ApplyWorkerMain()`。
 
 差异点在于 openGauss 的逻辑解码侧**没有把 DDL 当成一等公民**。
 
-在 `src/gausskernel/storage/replication/logical/` 目录下搜 DDL 处理，只找到「同事务内 DDL 会导致部分修改丢失」的告警（`src/gausskernel/storage/replication/logical/logical.cpp:1757`），没有 PostgreSQL 那套 DDL 复制框架。
+在 `src/gausskernel/storage/replication/logical/` 目录下搜 DDL 处理，只找到「同事务内 DDL 会导致部分修改丢失」的告警（`src/gausskernel/storage/replication/logical/logical.cpp:1847`），没有 PostgreSQL 那套 DDL 复制框架。
 
 跨版本复制前必须实测。
 
@@ -295,7 +295,7 @@ PostgreSQL 的存储访问收敛在标准文件接口：`src/backend/storage/fil
 | 新增只读节点 | 挂共享存储即可，不搬数据 | 需 `pg_basebackup` 复制全量数据目录 | 只读弹性优先、数据量大 → PolarDB |
 | 主备切换 | 不搬数据文件（`ss_switchover.cpp:69`） | 新主须已有完整数据目录 | 已有热备时差别不大；冷备提升差别大 → PolarDB |
 | vacuum 进度 | 受集群全局最老 xmin 约束（`ss_xmin.cpp:159`） | 各实例独立推进 | 写多读少、要求回收及时 → PostgreSQL |
-| DDL 一致性 | DDL 锁广播到其他节点（`ss_dms_bufmgr.cpp:567`） | 各节点独立回放，靠冲突取消机制 | 频繁 DDL 且要求只读节点同步看到 → PolarDB |
+| DDL 一致性 | DDL 锁广播到其他节点（`ss_dms_bufmgr.cpp:634`） | 各节点独立回放，靠冲突取消机制 | 频繁 DDL 且要求只读节点同步看到 → PolarDB |
 | 写后读一致性 | 读侧 LSN 屏障 | 写侧 `synchronous_commit=remote_apply`（`syncrep.c:148`） | 延迟预算决定等在读侧还是写侧 |
 | 新特性跟进 | 内核分叉，需逐个确认是否已移植 | 上游当期即有 | 要 PG 18 新特性 → PostgreSQL |
 | 扩展生态 | 受内核分支限制 | 第三方扩展最全 | 要 pgvector / PostGIS / TimescaleDB → PostgreSQL |
@@ -338,7 +338,7 @@ cd /Users/growduduan/cwork/openGauss-server && grep -rn "uuidv7" src/    # 零�
 
 **别假设共享存储集群里 vacuum 会按主节点单独推进。** 全局 xmin（`src/gausskernel/ddes/adapter/ss_xmin.cpp:159`）会让回收跟着最慢的只读节点走。校验办法是长期观察只读节点上有没有长事务，以及表膨胀曲线。
 
-**别默认 DDL 在只读节点立刻可见。** 广播机制（`src/gausskernel/ddes/adapter/ss_dms_bufmgr.cpp:567`）有重试次数和超时上限，广播失败时的行为要向厂商确认。
+**别默认 DDL 在只读节点立刻可见。** 广播机制（`src/gausskernel/ddes/adapter/ss_dms_bufmgr.cpp:634`）有重试次数和超时上限，广播失败时的行为要向厂商确认。
 
 **升级前必做的一次核对**：把新要用到的 PG 特性，在 PolarDB-PG 的目标内核里按符号名 grep 一遍，找不到就当作没有。这个检查花十分钟，能省掉几周的移植期。
 
@@ -435,11 +435,11 @@ PostgreSQL 的竞争力来自**没有这个选择**：数据在本地盘，节�
 | --- | --- | --- | --- |
 | 1 | 只读节点要频繁增删吗 | 扩容一次要复制多少数据目录（`src/backend/backup/basebackup.c:236`） | 频繁 → PolarDB |
 | 2 | 写后读一致性的延迟算在读侧还是写侧 | `synchronous_commit` 档位（`src/backend/replication/syncrep.c:148`） | 看读写比 |
-| 3 | 能不能绑定一套存储与内核分支 | DMS 接入方式（`src/gausskernel/ddes/adapter/ss_dms.cpp:43`） | 不能 → PostgreSQL |
+| 3 | 能不能绑定一套存储与内核分支 | DMS 接入方式（`src/gausskernel/ddes/adapter/ss_dms.cpp:45`） | 不能 → PostgreSQL |
 | 4 | 用的 PG 新特性在目标内核里移植了吗 | 按符号名在两棵树里 grep（`uuidv7` / `io_method`） | 没移植 → PostgreSQL |
 | 5 | 依赖的第三方扩展能装上吗 | 扩展对内核分支的适配情况 | 装不上 → PostgreSQL |
 | 6 | 回收进度会被只读节点拖住吗 | 全局最老 xmin（`src/gausskernel/ddes/adapter/ss_xmin.cpp:159`） | 写多读少 → PostgreSQL |
-| 7 | DDL 要在只读节点立刻可见吗 | DDL 锁的同步路径（`src/gausskernel/ddes/adapter/ss_dms_bufmgr.cpp:567`） | 要 → PolarDB |
+| 7 | DDL 要在只读节点立刻可见吗 | DDL 锁的同步路径（`src/gausskernel/ddes/adapter/ss_dms_bufmgr.cpp:634`） | 要 → PolarDB |
 
 # reference
 

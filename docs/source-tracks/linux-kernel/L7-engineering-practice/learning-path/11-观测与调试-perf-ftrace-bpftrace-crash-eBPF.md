@@ -1653,7 +1653,7 @@ int bpf_core_calc_relo_insn(const char *prog_name,
 BTF 的生成靠 pahole，构建脚本在 `scripts/Makefile.btf`：
 
 ```make
-# scripts/Makefile.btf:1-18
+# scripts/Makefile.btf:1-17
 # SPDX-License-Identifier: GPL-2.0
 
 pahole-ver := $(CONFIG_PAHOLE_VERSION)
@@ -1807,7 +1807,7 @@ device_initcall(kallsyms_init);
 `/proc/sysrq-trigger` 在 `drivers/tty/sysrq.c:1232`：
 
 ```c
-// drivers/tty/sysrq.c:1232-1238
+// drivers/tty/sysrq.c:1232-1237
 static void sysrq_init_procfs(void)
 {
 	if (!proc_create("sysrq-trigger", S_IWUSR, NULL,
@@ -1822,7 +1822,7 @@ sysfs 的核心模型是**「一个 kobject 一个目录」**。`struct kobject`
 （`include/linux/kobject.h:64`）：
 
 ```c
-// include/linux/kobject.h:64-83
+// include/linux/kobject.h:64-82
 struct kobject {
 	const char		*name;
 	struct list_head	entry;

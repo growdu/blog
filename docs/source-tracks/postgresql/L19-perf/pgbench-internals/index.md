@@ -35,14 +35,14 @@ description: "提到 PostgreSQL 的压测工具，几乎所有人第一反应都
 
 ```
 src/bin/pgbench/
-├── pgbench.c      (8032 行，单文件)
+├── pgbench.c      (8031 行，单文件)
 ├── pgbench.h      (163 行，头文件)
 ├── exprparse.y    (bison 语法：\set 右侧表达式)
 ├── exprscan.l     (flex 词法：扫描 ":varname" 与 ":expr(...)")
 └── t/             (TAP 测试目录)
 ```
 
-打开 `src/bin/pgbench/pgbench.c:21`：
+打开 `src/bin/pgbench/pgbench.c:7-8`：
 
 ```c
 * src/bin/pgbench/pgbench.c
@@ -67,7 +67,7 @@ src/bin/pgbench/
 ```mermaid
 flowchart TB
     subgraph "手动编写"
-        A[pgbench.c<br/>8032 行<br/>入口/状态机/线程/统计]
+        A[pgbench.c<br/>8031 行<br/>入口/状态机/线程/统计]
         B[pgbench.h<br/>163 行<br/>结构体 + 表达式类型]
         Y[exprparse.y<br/>bison<br/>\set 表达式语法]
         L[exprscan.l<br/>flex<br/>词法]
@@ -106,7 +106,7 @@ flowchart TB
 
 ## 三、CLI 入口：`main` + `long_options` 数组
 
-入口位于 `src/bin/pgbench/pgbench.c:6710 main(int argc, char **argv)`，cli 选项定义在 `pgbench.c:6716` 的 `static struct option long_options[]`：
+入口位于 `src/bin/pgbench/pgbench.c:6709 main(int argc, char **argv)`，cli 选项定义在 `pgbench.c:6711` 的 `static struct option long_options[]`：
 
 | 短选项 | 长选项 | 含义 |
 | --- | --- | --- |
@@ -135,11 +135,11 @@ cli 解析后，`main` 大致分成 4 个大阶段：
 
 ```mermaid
 flowchart TB
-    M[main:6710] --> P1[getopt_long<br/>解析所有选项]
+    M[main:6709] --> P1[getopt_long<br/>解析所有选项]
     P1 --> P2[parseScriptWeight<br/>解析 -b/-f/内嵌脚本]
     P2 --> D[is_init_mode ?<br/>分支选择]
-    D -->|是 -i| INIT[runInitSteps<br/>DROP/COPY/vacuum<br/>pgbench.c:5330+]
-    D -->|否| BENCH[runBenchmark<br/>启动 threads + barrier<br/>pgbench.c:5790+]
+    D -->|是 -i| INIT[runInitSteps<br/>DROP/COPY/vacuum<br/>pgbench.c:5313+]
+    D -->|否| BENCH[THREAD_BARRIER_INIT<br/>+ THREAD_CREATE threadRun<br/>pgbench.c:7418/7428]
     INIT --> R[printResults]
     BENCH --> R
     R --> X[exit]
@@ -155,7 +155,7 @@ flowchart TB
 
 ## 四、进程与线程模型：pthread + 两道 barrier
 
-`pgbench` 是**多线程单进程**模型（不是多进程）。`pgbench.c:120-160` 用条件宏抽象了 pthread（POSIX）和 Win32 Thread 两套实现：
+`pgbench` 是**多线程单进程**模型（不是多进程）。`pgbench.c:121-157` 用条件宏抽象了 pthread（POSIX）和 Win32 Thread 两套实现：
 
 ```c
 #ifdef WIN32
@@ -171,20 +171,20 @@ flowchart TB
 #endif
 ```
 
-`main` 创建 N 个线程（`-j` 控制），每个线程负责一份 `CState[]`（`-c / N` 个 client）。线程主函数 `threadRun` 在 `pgbench.c:7501`。
+`main` 创建 N 个线程（`-j` 控制），每个线程负责一份 `CState[]`（`-c / N` 个 client）。线程主函数 `threadRun` 在 `pgbench.c:7500`。
 
-**关键设计：两道 `THREAD_BARRIER_WAIT`**（`pgbench.c:7550 / 7566`）：
+**关键设计：两道 `THREAD_BARRIER_WAIT`**（`pgbench.c:7536 / 7560`）：
 
 | barrier | 作用 | 位置 |
 | --- | --- | --- |
-| `READY` barrier | 所有线程就位 | `pgbench.c:7550` |
-| `GO` barrier | 同步发车（让所有线程同时开始 benchmark） | `pgbench.c:7566` |
+| `READY` barrier | 所有线程就位 | `pgbench.c:7536` |
+| `GO` barrier | 同步发车（让所有线程同时开始 benchmark） | `pgbench.c:7560` |
 
-两道 barrier 之间的间隙用来"建立连接"——`is_connect=false`（默认）时，所有线程在 GO 前各自 `doConnect()`；GO 之后，`thread->throttle_trigger = start`（pgbench.c:7571）把节流基线对齐到同一时刻。
+两道 barrier 之间的间隙用来"建立连接"——`is_connect=false`（默认）时，所有线程在 GO 前各自 `doConnect()`；GO 之后，`thread->throttle_trigger = start`（pgbench.c:7564）把节流基线对齐到同一时刻。
 
 > 没有这两个 barrier，多线程就会因为启动时间不同而产生 100ms 量级的首事务延迟抖动，所有 latency 统计都不准。
 
-线程内部通过**自写的 `socket_set`（`pgbench.c:837` / `pgbench.c:109`）** 实现 poll：
+线程内部通过**自写的 `socket_set`（`pgbench.c:97` / `pgbench.c:109`）** 实现 poll：
 
 ```mermaid
 flowchart LR
@@ -203,7 +203,7 @@ flowchart LR
     style F fill:#fce7f3,stroke:#be185d
 ```
 
-`alloc_socket_set` / `clear_socket_set` / `add_socket_to_set` / `wait_on_socket_set` / `socket_has_input` 五件套分别位于 `pgbench.c:7893 / 7911 / 7917 / 7927 / 7944`（`POLL_USING_PPOLL` 路径）和 `pgbench.c:7966 / 7978 / 7985 / 8010 / 8027`（`POLL_USING_SELECT` 路径），由 `HAVE_PPOLL` 自动选择。`PGBENCH_USE_SELECT` 可以强制走 select。
+`alloc_socket_set` / `clear_socket_set` / `add_socket_to_set` / `wait_on_socket_set` / `socket_has_input` 五件套分别位于 `pgbench.c:7892 / 7910 / 7916 / 7926 / 7943`（`POLL_USING_PPOLL` 路径）和 `pgbench.c:7965 / 7977 / 7984 / 8009 / 8026`（`POLL_USING_SELECT` 路径），由 `HAVE_PPOLL` 自动选择。`PGBENCH_USE_SELECT` 可以强制走 select。
 
 > 注意：**pgbench 自己实现了 `socket_set`，不依赖 libpq 内部的 poll 抽象**。这是因为 libpq 的 `PQconsumeInput` 不告诉你"何时有数据可读"，pgbench 必须自己用 OS 级 poll/select 把所有 client 的 socket 合在一个 epoll/select 调用里等待。
 
@@ -211,7 +211,7 @@ flowchart LR
 
 ## 五、状态机：19 个 ConnectionStateEnum
 
-`pgbench.c:487-590` 定义了一个典型的**有限状态机**，驱动每个 `CState` 走完一个事务：
+`pgbench.c:487-593` 定义了一个典型的**有限状态机**，驱动每个 `CState` 走完一个事务：
 
 ```c
 typedef enum ConnectionStateEnum
@@ -279,7 +279,7 @@ stateDiagram-v2
 
 1. **`CSTATE_PREPARE_THROTTLE` + `CSTATE_THROTTLE`** 是 `--rate` 模式独有的分支，用来"匀速发车"；
 2. **`CSTATE_ERROR` → `CSTATE_RETRY`/`CSTATE_FAILURE`** 是 serialization/deadlock 重试链路的关键（见第十四节）；
-3. **`CSTATE_WAIT_ROLLBACK_RESULT`** 在 pipeline 关闭的普通模式下会发 `PQsendQuery(st->con, "ROLLBACK")`（`pgbench.c:4137`），并用 `PQgetResult` 等到 `PGRES_COMMAND_OK`。
+3. **`CSTATE_WAIT_ROLLBACK_RESULT`** 在 pipeline 关闭的普通模式下会发 `PQsendQuery(st->con, "ROLLBACK")`（`pgbench.c:4136`），并用 `PQgetResult` 等到 `PGRES_COMMAND_OK`。
 
 `threadRun` 的主循环（`pgbench.c:7590` 起）就是遍历所有 `CState`，按状态分发：
 
@@ -306,19 +306,19 @@ switch (st->state)
 
 ## 六、默认 schema 与初始化：DROP → CREATE → COPY
 
-`pgbench -i` 走 `runInitSteps`（`pgbench.c:5330` 附近），按用户传的 `dtgvp` / `dtgGvpf` 字符拆步骤：
+`pgbench -i` 走 `runInitSteps`（`pgbench.c:5313`），按用户传的 `dtgvp` / `dtgGvpf` 字符拆步骤：
 
 | step | 含义 | 调用 |
 | --- | --- | --- |
-| `d` | drop 旧表 | `initDropTables` (`pgbench.c:4792`) |
-| `t` | create 4 张表 | `initCreateTables` (`pgbench.c:4883`) |
-| `g` | 生成数据 | `initGenerateData` |
-| `G` | 生成数据 + 客户端提交 | `initGenerateDataClientSide` |
+| `d` | drop 旧表 | `initDropTables` (`pgbench.c:4791`) |
+| `t` | create 4 张表 | `initCreateTables` (`pgbench.c:4882`) |
+| `g` | 生成数据（client 端 COPY 灌数） | `initGenerateDataClientSide` (`pgbench.c:5139`) |
+| `G` | 生成数据（server 端 generate_series） | `initGenerateDataServerSide` (`pgbench.c:5171`) |
 | `v` | vacuum | `initVacuum` |
 | `p` | 主键 + vacuum analyze | `initCreatePKeys` + `initVacuum` |
-| `f` | 外键（仅 `--foreign-keys`） | `initCreateForeignKeys` |
+| `f` | 外键（仅 `--foreign-keys`） | `initCreateFKeys` (`pgbench.c:5267`) |
 
-4 张表的 DDL 在 `pgbench.c:4897-4920` 的 `DDLs[]` 数组：
+4 张表的 DDL 在 `pgbench.c:4902-4927` 的 `DDLs[]` 数组：
 
 ```c
 {"pgbench_branches", "bid int not null, bbalance int, filler char(88)", ...},
@@ -327,33 +327,76 @@ switch (st->state)
 {"pgbench_history",  "tid int, bid int, aid int, delta int, mtime timestamp, filler char(22)", ...}
 ```
 
-`pgbench_accounts` 默认 100000 × scale 行（`pgbench.c:249 #define naccounts 100000`），`pgbench_branches` 仅 scale 行，`pgbench_tellers` 是 10 × scale 行，`pgbench_history` 是事务流水表，**无索引**。
+`pgbench_accounts` 默认 100000 × scale 行（`pgbench.c:247 #define naccounts 100000`），`pgbench_branches` 仅 scale 行，`pgbench_tellers` 是 10 × scale 行，`pgbench_history` 是事务流水表，**无索引**。
 
-数据生成走 `initGenerateData`（`pgbench.c:4990` 起），关键是用 `PQputCopyData`/`PQputCopyEnd` 而不是 INSERT：
+数据生成走 `initGenerateDataClientSide`（`pgbench.c:5139`），关键是用 `COPY ... FROM stdin` 流式灌数而不是一行一行 INSERT——libpq 这条 COPY IN 通道用的是 `PQputline`/`PQendcopy`：
 
 ```c
-/* pgbench.c:5040 附近 */
-res = PQexec(con, "COPY pgbench_branches (bid, bbalance) FROM stdin");
-PQputCopyData(con, ...);
-PQputCopyEnd(con, NULL);
+/* src/bin/pgbench/pgbench.c:5036-5119（节选，循环体中间省略了进度打印） */
+/* Use COPY with FREEZE on v14 and later for all ordinary tables */
+if ((PQserverVersion(con) >= 140000) &&
+    get_table_relkind(con, table) == RELKIND_RELATION)
+    copy_statement_fmt = "copy %s from stdin with (freeze on)";
+
+res = PQexec(con, copy_statement);
+
+if (PQresultStatus(res) != PGRES_COPY_IN)
+    pg_fatal("unexpected copy in result: %s", PQerrorMessage(con));
+
+for (k = 0; k < total; k++)
+{
+    int64 j = k + 1;
+
+    init_row(&sql, k);
+    if (PQputline(con, sql.data))
+        pg_fatal("PQputline failed");
+}
 ```
 
 **为什么用 COPY 而不是 INSERT**：100000 × scale 行如果走 INSERT，client-server 来回 RTT 会把压测启动时间拖到分钟级；COPY 走 libpq 的批量流式接口，吞吐量是 INSERT 的 10-50 倍。
 
 ### 分区支持
 
-`--partitions=N --partition-method=range|hash`（`pgbench.c:227-234`）会让 `initCreateTables` 在 `pgbench_accounts` 后面追加 `PARTITION BY RANGE/HASH (aid)`（`pgbench.c:4957`），然后调用 `createPartitions`（`pgbench.c:4814`）建 N 个分区：
+`--partitions=N --partition-method=range|hash`（`pgbench.c:227-234`）会让 `initCreateTables` 在 `pgbench_accounts` 后面追加 `PARTITION BY RANGE/HASH (aid)`（`pgbench.c:4947-4948`），然后调用 `createPartitions`（`pgbench.c:4813`）建 N 个分区：
 
 ```c
-/* pgbench.c:4957 */
+/* src/bin/pgbench/pgbench.c:4947-4948 */
 appendPQExpBuffer(&query,
                   " partition by %s (aid)", PARTITION_METHOD[partition_method]);
 ```
 
 ```c
-/* pgbench.c:4814 createPartitions */
-sprintf(buf, "create table pgbench_accounts_%d partition of pgbench_accounts "
-             "for values from (%d) to (%d)", i, ...);
+/* src/bin/pgbench/pgbench.c:4826-4855 createPartitions 的 RANGE 分支 */
+if (partition_method == PART_RANGE)
+{
+    int64 part_size = (naccounts * (int64) scale + partitions - 1) / partitions;
+
+    printfPQExpBuffer(&query,
+                      "create%s table pgbench_accounts_%d\n"
+                      "  partition of pgbench_accounts\n"
+                      "  for values from (",
+                      unlogged_tables ? " unlogged" : "", p);
+
+    /*
+     * For RANGE, we use open-ended partitions at the beginning and
+     * end to allow any valid value for the primary key.  Although the
+     * actual minimum and maximum values can be derived from the
+     * scale, it is more generic and the performance is better.
+     */
+    if (p == 1)
+        appendPQExpBufferStr(&query, "minvalue");
+    else
+        appendPQExpBuffer(&query, INT64_FORMAT, (p - 1) * part_size + 1);
+
+    appendPQExpBufferStr(&query, ") to (");
+
+    if (p < partitions)
+        appendPQExpBuffer(&query, INT64_FORMAT, p * part_size + 1);
+    else
+        appendPQExpBufferStr(&query, "maxvalue");
+
+    appendPQExpBufferChar(&query, ')');
+}
 ```
 
 分区表的妙处：**让压测本身触发 partition pruning + partition-wise join + parallel append**，能顺带测出这些"被 OLTP 隐藏"的能力。
@@ -385,7 +428,7 @@ VALUES (:tid, :bid, :aid, :delta, CURRENT_TIMESTAMP);
 END;
 ```
 
-每个内置脚本在解析后变成一个 `ParsedScript`（`pgbench.c:773`）：
+每个内置脚本在解析后变成一个 `ParsedScript`（`pgbench.c:758`）：
 
 ```c
 typedef struct ParsedScript {
@@ -396,7 +439,7 @@ typedef struct ParsedScript {
 } ParsedScript;
 ```
 
-`Command`（`pgbench.c:752`）描述一条命令：
+`Command`（`pgbench.c:742`）描述一条命令：
 
 ```c
 typedef struct Command {
@@ -415,9 +458,9 @@ typedef struct Command {
 } Command;
 ```
 
-`ParsedScript sql_script[MAX_SCRIPTS]`（`pgbench.c:781`）数组最多容纳 128 个脚本（`pgbench.c:346 #define MAX_SCRIPTS 128`）。
+`ParsedScript sql_script[MAX_SCRIPTS]`（`pgbench.c:766`）数组最多容纳 128 个脚本（`pgbench.c:349 #define MAX_SCRIPTS 128`）。
 
-`MetaCommand`（`pgbench.c:694`）枚举了 14 种元命令：
+`MetaCommand`（`pgbench.c:689`）枚举了 14 种元命令：
 
 ```c
 META_NONE, META_SET, META_SETSHELL, META_SHELL, META_SLEEP,
@@ -425,8 +468,8 @@ META_GSET, META_ASET, META_IF, META_ELIF, META_ELSE, META_ENDIF,
 META_STARTPIPELINE, META_SYNCPIPELINE, META_ENDPIPELINE
 ```
 
-**`\gset` / `\aset` 把 SQL 结果回写到变量**（很强大，但 pipeline 模式禁用，pgbench.c:3875-3890）；
-**`\if / \elif / \else / \endif`** 引入条件分支，`CSTATE_SKIP_COMMAND` 状态（pgbench.c:3933）专门处理被跳过的分支；
+**`\gset` / `\aset` 把 SQL 结果回写到变量**（很强大，但 pipeline 模式禁用，pgbench.c:3873-3888）；
+**`\if / \elif / \else / \endif`** 引入条件分支，`CSTATE_SKIP_COMMAND` 状态（pgbench.c:3931）专门处理被跳过的分支；
 **`\startpipeline / \syncpipeline / \endpipeline`** 是 PG 14 引入的 pipeline mode 控制（详见第十节）。
 
 ---
@@ -440,7 +483,7 @@ META_STARTPIPELINE, META_SYNCPIPELINE, META_ENDPIPELINE
 `\set aid random(1, 100000 * :scale)` 中的 `random(1, 100000 * :scale)` 会被：
 
 1. **`exprscan.l`** 切成 token 流：`random` (FUNCTION), `(`, `1` (INTEGER_CONST), `,`, `100000` (INTEGER_CONST), `*`, `:scale` (VARIABLE), `)`；
-2. **`exprparse.y`**（`exprparse.y:25` 起）根据 bison 语法构造 `PgBenchExpr` 树：
+2. **`exprparse.y`**（bison 语法规则在 `exprparse.y:80-165`）根据 bison 语法构造 `PgBenchExpr` 树：
 
 ```c
 struct PgBenchExpr {
@@ -453,18 +496,18 @@ struct PgBenchExpr {
 };
 ```
 
-`PgBenchFunction` 枚举了 30+ 内置函数（`pgbench.h:69-105`）：`PGBENCH_RANDOM` / `PGBENCH_RANDOM_GAUSSIAN` / `PGBENCH_RANDOM_EXPONENTIAL` / `PGBENCH_RANDOM_ZIPFIAN` / `PGBENCH_PERMUTE` / `PGBENCH_HASH_FNV1A` / `PGBENCH_HASH_MURMUR2` / `PGBENCH_PI` / `PGBENCH_CASE` 等等。
+`PgBenchFunction` 枚举了 30+ 内置函数（`pgbench.h:65-104`）：`PGBENCH_RANDOM` / `PGBENCH_RANDOM_GAUSSIAN` / `PGBENCH_RANDOM_EXPONENTIAL` / `PGBENCH_RANDOM_ZIPFIAN` / `PGBENCH_PERMUTE` / `PGBENCH_HASH_FNV1A` / `PGBENCH_HASH_MURMUR2` / `PGBENCH_PI` / `PGBENCH_CASE` 等等。
 
 ### 步骤 2：每次事务求值（每事务都做）
 
 `evaluateExpr`（`pgbench.c:2859`）按 `etype` 分发到 `evalStandardFunc`（`pgbench.c:2276`）或 `evalLazyFunc`（`pgbench.c:2159`）。例如 `random(1, 100000 * :scale)` 会调用 `getrand`（`pgbench.c:1129`）：
 
 ```c
-/* pgbench.c:1129 */
+/* src/bin/pgbench/pgbench.c:1128-1132 */
 static int64
 getrand(pg_prng_state *state, int64 min, int64 max)
 {
-    return min + (int64) pg_prng_uint64(state) % (max - min + 1);
+    return min + (int64) pg_prng_uint64_range(state, 0, max - min);
 }
 ```
 
@@ -475,17 +518,40 @@ getrand(pg_prng_state *state, int64 min, int64 max)
 `assignVariables`（`pgbench.c:1963`）扫描 SQL 字符串，把每个 `:varname` 替换成 `getVariable(...)` 返回的字符串：
 
 ```c
-/* pgbench.c:1963 */
+/* src/bin/pgbench/pgbench.c:1962-1996 */
 static char *
 assignVariables(Variables *variables, char *sql)
 {
-    char *p = sql;
+    char *p,
+        *name,
+        *val;
+
+    p = sql;
     while ((p = strchr(p, ':')) != NULL)
     {
-        char *name = parseVariable(p, &eaten);   /* pgbench.c:1916 */
-        char *val  = getVariable(variables, name);
-        if (val) p = replaceVariable(&sql, p, eaten, val);
+        int eaten;
+
+        name = parseVariable(p, &eaten);
+        if (name == NULL)
+        {
+            while (*p == ':')
+            {
+                p++;
+            }
+            continue;
+        }
+
+        val = getVariable(variables, name);
+        free(name);
+        if (val == NULL)
+        {
+            p++;
+            continue;
+        }
+
+        p = replaceVariable(&sql, p, eaten, val);
     }
+
     return sql;
 }
 ```
@@ -497,10 +563,13 @@ assignVariables(Variables *variables, char *sql)
 `getQueryParams`（`pgbench.c:1999`）走另一条路——把 `Command->argv[1..]` 当作 `const char *params[]` 数组，直接喂给 `PQsendQueryParams`：
 
 ```c
-/* pgbench.c:1999 */
+/* src/bin/pgbench/pgbench.c:1998-2006 */
 static void
-getQueryParams(Variables *variables, const Command *command, const char **params)
+getQueryParams(Variables *variables, const Command *command,
+               const char **params)
 {
+    int i;
+
     for (i = 0; i < command->argc - 1; i++)
         params[i] = getVariable(variables, command->argv[i + 1]);
 }
@@ -515,7 +584,7 @@ getQueryParams(Variables *variables, const Command *command, const char **params
 **这是本文最重要的一节**——`sendCommand`（`pgbench.c:3184`）决定了 pgbench 走的是 simple query / extended query / prepared statement 哪条 libpq 路径：
 
 ```c
-/* pgbench.c:3184 */
+/* src/bin/pgbench/pgbench.c:3183-3231（节选，中文注释为文章所加，声明行有合并） */
 static bool
 sendCommand(CState *st, Command *command)
 {
@@ -523,7 +592,9 @@ sendCommand(CState *st, Command *command)
 
     if (querymode == QUERY_SIMPLE)               /* -M simple */
     {
-        char *sql = pg_strdup(command->argv[0]);
+        char *sql;
+
+        sql = pg_strdup(command->argv[0]);
         sql = assignVariables(&st->variables, sql);    /* 字符串替换 */
 
         pg_log_debug("client %d sending %s", st->id, sql);
@@ -553,10 +624,16 @@ sendCommand(CState *st, Command *command)
         r = PQsendQueryPrepared(st->con, command->prepname, command->argc - 1,
                                 params, NULL, NULL, 0);
     }
-    else
+    else                                         /* unknown sql mode */
         r = 0;
 
-    return (r != 0);
+    if (r == 0)
+    {
+        pg_log_debug("client %d could not send %s", st->id, command->argv[0]);
+        return false;
+    }
+    else
+        return true;
 }
 ```
 
@@ -651,26 +728,35 @@ sequenceDiagram
 
 ## 十、`PQprepare` 预编译的时机：prepared[][] 二维数组
 
-`prepared` 是一个二维 bool 数组（`CState::prepared`，`pgbench.c:635`）：
+`prepared` 是一个二维 bool 数组（`CState::prepared`，`pgbench.c:625`）：
 
 ```c
 bool **prepared;   /* [nfiles][ncommands_in_file] */
 ```
 
-由 `allocCStatePrepared`（`pgbench.c:3118` 附近）按需分配。`prepareCommand`（`pgbench.c:3118`）的语义：
+由 `allocCStatePrepared`（`pgbench.c:3098`）按需分配。`prepareCommand`（`pgbench.c:3118`）的语义：
 
 ```c
-/* pgbench.c:3118 */
+/* src/bin/pgbench/pgbench.c:3117-3141 */
 static void
 prepareCommand(CState *st, int command_num)
 {
     Command *command = sql_script[st->use_file].commands[command_num];
-    if (command->type != SQL_COMMAND) return;     /* meta 命令跳过 */
+
+    /* No prepare for non-SQL commands */
+    if (command->type != SQL_COMMAND)
+        return;
+
+    if (!st->prepared)
+        allocCStatePrepared(st);
 
     if (!st->prepared[st->use_file][command_num])
     {
-        PGresult *res = PQprepare(st->con, command->prepname,
-                                  command->argv[0], command->argc - 1, NULL);
+        PGresult *res;
+
+        pg_log_debug("client %d preparing %s", st->id, command->prepname);
+        res = PQprepare(st->con, command->prepname,
+                        command->argv[0], command->argc - 1, NULL);
         if (PQresultStatus(res) != PGRES_COMMAND_OK)
             pg_log_error("%s", PQerrorMessage(st->con));
         PQclear(res);
@@ -693,22 +779,37 @@ prepareCommand(CState *st, int command_num)
 `--rate=N` 让 pgbench 模拟**真实的泊松到达**（而不是周期性到达）。核心是 `getPoissonRand` + `thread->throttle_trigger`：
 
 ```c
-/* pgbench.c:3765 CSTATE_PREPARE_THROTTLE case */
+/* src/bin/pgbench/pgbench.c:3764-3824（节选，省略了源码的长注释） */
 case CSTATE_PREPARE_THROTTLE:
+
     Assert(throttle_delay > 0);
+
     thread->throttle_trigger +=
         getPoissonRand(&thread->ts_throttle_rs, throttle_delay);
     st->txn_scheduled = thread->throttle_trigger;
-    if (thread->throttle_trigger < now - latency_limit)
+
+    if (latency_limit)
     {
-        /* too late: skip this txn */
-        st->state = CSTATE_END_TX;
-        break;
+        pg_time_now_lazy(&now);
+
+        if (thread->throttle_trigger < now - latency_limit)
+        {
+            processXactStats(thread, st, &now, true, agg);   /* 计入 skipped */
+
+            if (timer_exceeded || (nxacts > 0 && st->cnt >= nxacts))
+                st->state = CSTATE_FINISHED;
+
+            /* Go back to top of loop with CSTATE_PREPARE_THROTTLE */
+            break;
+        }
     }
-    if (thread->throttle_trigger < now)
-        st->state = CSTATE_START_TX;   /* already overdue */
-    else
-        st->state = CSTATE_THROTTLE;
+
+    /*
+     * stop client if next transaction is beyond pgbench end of
+     * execution; otherwise, throttle it.
+     */
+    st->state = end_time > 0 && st->txn_scheduled > end_time ?
+        CSTATE_FINISHED : CSTATE_THROTTLE;
     break;
 ```
 
@@ -716,10 +817,10 @@ case CSTATE_PREPARE_THROTTLE:
 flowchart LR
     A[thread->throttle_trigger] -->|+ getPoissonRand delay | B[下次 txn_scheduled]
     B --> C{scheduled < now - latency_limit ?}
-    C -->|是| D[计入 skipped<br/>CSTATE_END_TX]
-    C -->|否| E{scheduled < now ?}
-    E -->|是| F[CSTATE_START_TX<br/>立刻开始]
-    E -->|否| G[CSTATE_THROTTLE<br/>sleep 到 scheduled]
+    C -->|是| D[计入 skipped<br/>回到 PREPARE_THROTTLE 重排]
+    C -->|否| G[CSTATE_THROTTLE<br/>sleep 到 scheduled]
+    C -->|下一笔超出 end_time| H[CSTATE_FINISHED]
+    G -->|已到期<br/>now >= txn_scheduled| F[CSTATE_START_TX<br/>立刻开始]
 
     style D fill:#fce7f3,stroke:#be185d
     style G fill:#dbeafe,stroke:#1d4ed8
@@ -733,57 +834,96 @@ flowchart LR
 
 ## 十二、统计系统：StatsData / SimpleStats / processXactStats
 
-每个 `TState` 持有一份 `StatsData stats`（`pgbench.c:678`），每条 `Command` 也有一份 `SimpleStats stats`（`pgbench.c:746`）。
+每个 `TState` 持有一份 `StatsData stats`（`pgbench.c:673`），每条 `Command` 也有一份 `SimpleStats stats`（`pgbench.c:753`）。
+
+`SimpleStats` 定义在 `pgbench.c:358`——`sum2` 的数值稳定性问题，源码注释里自己就写着 XXX：
 
 ```c
-/* pgbench.c:358 */
-typedef struct SimpleStats {
-    int64 count;          /* count */
-    double min, max, sum; /* latency 统计 */
-    double sum2;          /* sum of squared values，用于 stddev */
+/* src/bin/pgbench/pgbench.c:352-365 */
+/*
+ * Simple data structure to keep stats about something.
+ *
+ * XXX probably the first value should be kept and used as an offset for
+ * better numerical stability...
+ */
+typedef struct SimpleStats
+{
+    int64 count;          /* how many values were encountered */
+    double min;           /* the minimum seen */
+    double max;           /* the maximum seen */
+    double sum;           /* sum of values */
+    double sum2;          /* sum of squared values */
 } SimpleStats;
+```
 
-/* pgbench.c:378 */
-typedef struct StatsData {
-    pg_time_usec_t start_time;
-    int64 cnt;                              /* 成功事务数 */
-    int64 skipped;                          /* skipped 事务数 */
-    int64 retries;                          /* 重试总次数 */
-    int64 retried;                          /* 至少重试过 1 次的事务数 */
-    int64 serialization_failures;           /* 40001 错误最终失败次数 */
-    int64 deadlock_failures;                /* 40P01 错误最终失败次数 */
+`StatsData` 在 `pgbench.c:378`（378-426 之间是一大段"账怎么记"的注释），字段表在 `pgbench.c:427-445`——serialization_failures / deadlock_failures 分别对应 40001 / 40P01 错误最终失败的笔数：
+
+```c
+/* src/bin/pgbench/pgbench.c:427-445 */
+    int64 cnt;     /* number of successful transactions, not
+                    * including 'skipped' */
+    int64 skipped; /* number of transactions skipped under --rate
+                    * and --latency-limit */
+    int64 retries; /* number of retries after a serialization or
+                    * a deadlock error in all the transactions */
+    int64 retried; /* number of all transactions that were
+                    * retried after a serialization or a deadlock
+                    * error (perhaps the last try was
+                    * unsuccessful) */
+    int64 serialization_failures; /* number of transactions that were
+                                   * not successfully retried after a
+                                   * serialization error */
+    int64 deadlock_failures;      /* number of transactions that were not
+                                   * successfully retried after a deadlock
+                                   * error */
     SimpleStats latency;
     SimpleStats lag;
 } StatsData;
 ```
 
-**事务结束时累加**（`pgbench.c:4741 processXactStats`）：
+**事务结束时累加**（`pgbench.c:4740 processXactStats`）：
 
 ```c
-/* pgbench.c:4741 */
+/* src/bin/pgbench/pgbench.c:4739-4774 */
 static void
 processXactStats(TState *thread, CState *st, pg_time_usec_t *now,
                  bool skipped, StatsData *agg)
 {
-    double latency = 0.0, lag = 0.0;
-    bool detailed = progress || throttle_delay || latency_limit || use_log || per_script_stats;
+    double latency = 0.0,
+            lag = 0.0;
+    bool detailed = progress || throttle_delay || latency_limit ||
+        use_log || per_script_stats;
 
     if (detailed && !skipped && st->estatus == ESTATUS_NO_ERROR)
     {
-        latency = (*now) - st->txn_scheduled;       /* 实际 latency */
-        lag     = st->txn_begin - st->txn_scheduled; /* 调度 lag */
+        pg_time_now_lazy(now);
+
+        /* compute latency & lag */
+        latency = (*now) - st->txn_scheduled;
+        lag = st->txn_begin - st->txn_scheduled;
     }
 
+    /* keep detailed thread stats */
     accumStats(&thread->stats, skipped, latency, lag, st->estatus, st->tries);
-    if (latency_limit && latency > latency_limit) thread->latency_late++;
+
+    /* count transactions over the latency limit, if needed */
+    if (latency_limit && latency > latency_limit)
+        thread->latency_late++;
+
+    /* client stat is just counting */
     st->cnt++;
 
-    if (use_log) doLog(thread, st, agg, skipped, latency, lag);
-    if (per_script_stats) accumStats(&sql_script[st->use_file].stats, ...);
+    if (use_log)
+        doLog(thread, st, agg, skipped, latency, lag);
+
+    /* XXX could use a mutex here, but we choose not to */
+    if (per_script_stats)
+        accumStats(&sql_script[st->use_file].stats, skipped, latency, lag,
+                   st->estatus, st->tries);
 }
 ```
 
-`accumStats` 把每条事务的 latency/lag 喂给 `SimpleStats::min/max/sum/sum2`，最终 `printResults`（`pgbench.c:6439`）汇总成 mean / stddev：
+`accumStats` 把每条事务的 latency/lag 喂给 `SimpleStats::min/max/sum/sum2`，最终 `printResults`（`pgbench.c:6438`）汇总成 mean / stddev：
 
 - **mean = sum / count**
 - **stddev = sqrt(sum2/count - mean²)**
@@ -792,7 +932,7 @@ processXactStats(TState *thread, CState *st, pg_time_usec_t *now,
 
 ### `--log` 与 `--aggregate-interval`
 
-`-l` 把每条事务的 latency / lag / status 写入 `pgbench_log.<pid>.<tid>`（`pgbench.c:7517`），便于离线分析：
+`-l` 把每条事务的 latency / lag / status 写入 `pgbench_log.<pid>.<tid>`（`pgbench.c:7523`），便于离线分析：
 
 ```
 0   12345   12345   0   12345   1
@@ -811,9 +951,9 @@ processXactStats(TState *thread, CState *st, pg_time_usec_t *now,
 ```mermaid
 flowchart LR
     A[SQL 报错<br/>sqlState=40001/40P01] --> B[st->estatus = ESTATUS_SERIALIZATION_ERROR<br/>或 ESTATUS_DEADLOCK_ERROR]
-    B --> C[CSTATE_ERROR<br/>pgbench.c:4107]
+    B --> C[CSTATE_ERROR<br/>pgbench.c:4109]
     C --> D{getTransactionStatus}
-    D -->|TSTATUS_IN_BLOCK| E[PQsendQuery 'ROLLBACK'<br/>pgbench.c:4137]
+    D -->|TSTATUS_IN_BLOCK| E[PQsendQuery 'ROLLBACK'<br/>pgbench.c:4136]
     D -->|TSTATUS_IDLE| F{timer_exceeded?}
     F -->|是| G[CSTATE_FINISHED]
     F -->|否| H{doRetry?}
@@ -838,7 +978,7 @@ flowchart LR
 
 `--max-tries` 默认 1，即**不重试**（`pgbench.c:291 static uint32 max_tries = 1`）。要让 pgbench 真正测出 SSI 性能，必须显式 `-t 100 --max-tries 10`。
 
-**关键设计**：`st->random_state` 在事务开始时被存档，重试时 `st->cs_func_rs = st->random_state`（`pgbench.c:4260`）——这意味着**重试的整个事务里 `:random()` 调用都拿到相同的值**，确保业务一致性。
+**关键设计**：`st->random_state` 在事务开始时被存档，重试时 `st->cs_func_rs = st->random_state`（`pgbench.c:4234`）——这意味着**重试的整个事务里 `:random()` 调用都拿到相同的值**，确保业务一致性。
 
 ---
 
@@ -886,24 +1026,24 @@ flowchart LR
     C --> D[initCreateTables]
     D --> E{partition_method?}
     E -->|PART_NONE| F[普通表 DDL]
-    E -->|PART_RANGE| G[append 'PARTITION BY RANGE aid'<br/>pgbench.c:4957]
-    E -->|PART_HASH| H[append 'PARTITION BY HASH aid'<br/>pgbench.c:4957]
+    E -->|PART_RANGE| G[append 'PARTITION BY RANGE aid'<br/>pgbench.c:4947-4948]
+    E -->|PART_HASH| H[append 'PARTITION BY HASH aid'<br/>pgbench.c:4947-4948]
     G --> I[createPartitions]
     H --> I
-    I --> J[建 N 个子表<br/>pgbench.c:4814]
+    I --> J[建 N 个子表<br/>pgbench.c:4813]
 
     style I fill:#fce7f3,stroke:#be185d
 ```
 
-`createPartitions`（`pgbench.c:4814`）做：
+`createPartitions`（`pgbench.c:4813`）做：
 
 ```c
-/* pgbench.c:4814 */
-sprintf(buf,
-        "create table pgbench_accounts_%d "
-        "partition of pgbench_accounts "
-        "for values from (%lld) to (%lld)",
-        i, ...);
+/* src/bin/pgbench/pgbench.c:4830-4834 */
+printfPQExpBuffer(&query,
+                  "create%s table pgbench_accounts_%d\n"
+                  "  partition of pgbench_accounts\n"
+                  "  for values from (",
+                  unlogged_tables ? " unlogged" : "", p);
 ```
 
 **设计意图**：默认的 `pgbench_accounts` 是 100000 × scale 行的大表，单表更新会触发 **HOT update chain + autovacuum**——很多生产环境的真实痛点。分区后，partition pruning 让 `WHERE aid = ?` 只命中 1 个分区，autovacuum 也按分区跑，能压出更细粒度的指标。
@@ -917,32 +1057,91 @@ sprintf(buf,
 回到 `threadRun` 主循环。当某个 client 处于 `CSTATE_WAIT_RESULT` 状态时：
 
 ```c
-/* pgbench.c:7618 */
+/* src/bin/pgbench/pgbench.c:7608-7624 */
 else if (st->state == CSTATE_WAIT_RESULT ||
          st->state == CSTATE_WAIT_ROLLBACK_RESULT)
 {
+    /*
+     * waiting for result from server - nothing to do unless the
+     * socket is readable
+     */
     int sock = PQsocket(st->con);
-    if (sock < 0) goto done;          /* 连接断 */
+
+    if (sock < 0)
+    {
+        pg_log_error("invalid socket: %s", PQerrorMessage(st->con));
+        goto done;
+    }
+
     add_socket_to_set(sockets, sock, nsocks++);
 }
 ```
 
-`PQsocket(st->con)` 返回 libpq 内部 socket 句柄——pgbench 不需要知道 libpq 的内部缓冲，只需要知道"这个 fd 有没有数据可读"。`wait_on_socket_set`（`pgbench.c:7927`）`ppoll` 等待后：
+`PQsocket(st->con)` 返回 libpq 内部 socket 句柄——pgbench 不需要知道 libpq 的内部缓冲，只需要知道"这个 fd 有没有数据可读"。`wait_on_socket_set`（`pgbench.c:7926`）`ppoll` 等待后，只对 socket 可读的 client 推进状态机：
 
 ```c
-/* pgbench.c:7770 附近 */
-if (socket_has_input(sockets, PQsocket(st->con), i))
+/* src/bin/pgbench/pgbench.c:7698-7712 */
+if (st->state == CSTATE_WAIT_RESULT ||
+    st->state == CSTATE_WAIT_ROLLBACK_RESULT)
 {
-    if (!PQconsumeInput(st->con)) { /* 错 */ }
-    if (!PQisBusy(st->con))
+    /* don't call advanceConnectionState unless data is available */
+    int sock = PQsocket(st->con);
+
+    if (sock < 0)
     {
-        PGresult *res = PQgetResult(st->con);
-        /* 累计 latency / 处理 CSTATE_END_COMMAND */
+        pg_log_error("invalid socket: %s", PQerrorMessage(st->con));
+        goto done;
     }
+
+    if (!socket_has_input(sockets, sock, nsocks++))
+        continue;
 }
 ```
 
-`PQisBusy` 是关键：如果 libpq 已经把整条消息收完，`PQisBusy` 返回 0，可以调 `PQgetResult` 拿结果；否则还要继续 `PQconsumeInput`。
+真正收结果的是 `advanceConnectionState` 的 `CSTATE_WAIT_RESULT` 分支（`pgbench.c:4028`）：
+
+```c
+/* src/bin/pgbench/pgbench.c:4028-4064 */
+case CSTATE_WAIT_RESULT:
+    pg_log_debug("client %d receiving", st->id);
+
+    /*
+     * Only check for new network data if we processed all data
+     * fetched prior. Otherwise we end up doing a syscall for each
+     * individual pipelined query, which has a measurable
+     * performance impact.
+     */
+    if (PQisBusy(st->con) && !PQconsumeInput(st->con))
+    {
+        /* there's something wrong */
+        commandFailed(st, "SQL", "perhaps the backend died while processing");
+        st->state = CSTATE_ABORTED;
+        break;
+    }
+    if (PQisBusy(st->con))
+        return;     /* don't have the whole result yet */
+
+    /* store or discard the query results */
+    if (readCommandResponse(st,
+                            sql_script[st->use_file].commands[st->command]->meta,
+                            sql_script[st->use_file].commands[st->command]->varprefix))
+    {
+        /*
+         * outside of pipeline mode: stop reading results.
+         * pipeline mode: continue reading results until an
+         * end-of-pipeline response.
+         */
+        if (PQpipelineStatus(st->con) != PQ_PIPELINE_ON)
+            st->state = CSTATE_END_COMMAND;
+    }
+    else if (canRetryError(st->estatus))
+        st->state = CSTATE_ERROR;
+    else
+        st->state = CSTATE_ABORTED;
+    break;
+```
+
+`PQisBusy` 是关键：如果 libpq 还没把整条消息收完，`PQisBusy` 返回 1，还要继续 `PQconsumeInput`；收完了就走 `readCommandResponse`（内部调 `PQgetResult`）把结果取回。
 
 **完整 RPC 流程**：
 
@@ -1119,7 +1318,7 @@ FROM pg_stat_subscription;
 2. **状态机 > 回调**——pgbench 用 19 个 enum 状态把"发送 → 等待 → 处理 → 重试"清晰分层，比 callback 易调试；
 3. **OS 级 poll 是性能关键**——`socket_set` 自己写，不依赖 libpq 内部抽象，否则 32 线程 × 100 client 会被 select FD_SETSIZE 限制；
 4. **prepared statement 是状态机第一公民**——`Command->prepname` + `prepared[][]` 二维缓存是 `-M prepared` 模式的全部基础设施；
-5. **错误重试要重置随机数**——`st->cs_func_rs = st->random_state` 这一行（`pgbench.c:4260`）保证重试事务拿到相同的 `:random()` 值，业务一致性靠它维系。
+5. **错误重试要重置随机数**——`st->cs_func_rs = st->random_state` 这一行（`pgbench.c:4234`）保证重试事务拿到相同的 `:random()` 值，业务一致性靠它维系。
 
 理解了 `pgbench`，再去看 `psql`、`pg_dump`、`pg_basebackup` 的源码，你会发现它们都遵循同样的范式——**libpq + 状态机 + socket 多路复用 + 表达式求值**。这就是 PostgreSQL 客户端工具的"共同基因"。
 
@@ -1128,13 +1327,13 @@ FROM pg_stat_subscription;
 ## 源码引用索引
 
 **入口与命令行：**
-- `src/bin/pgbench/pgbench.c:6710 (main)` —— cli 入口
-- `src/bin/pgbench/pgbench.c:6716 (long_options)` —— 40+ 长选项
-- `src/bin/pgbench/pgbench.c:4792 (initDropTables)` —— DROP 旧表
-- `src/bin/pgbench/pgbench.c:4814 (createPartitions)` —— 建 N 个分区
-- `src/bin/pgbench/pgbench.c:4883 (initCreateTables)` —— 4 张表 DDL
-- `src/bin/pgbench/pgbench.c:4978 (initTruncateTables)` —— truncate
-- `src/bin/pgbench/pgbench.c:5330+ (runInitSteps)` —— -i 路径
+- `src/bin/pgbench/pgbench.c:6709 (main)` —— cli 入口
+- `src/bin/pgbench/pgbench.c:6711 (long_options)` —— 40+ 长选项
+- `src/bin/pgbench/pgbench.c:4791 (initDropTables)` —— DROP 旧表
+- `src/bin/pgbench/pgbench.c:4813 (createPartitions)` —— 建 N 个分区
+- `src/bin/pgbench/pgbench.c:4882 (initCreateTables)` —— 4 张表 DDL
+- `src/bin/pgbench/pgbench.c:4977 (initTruncateTables)` —— truncate
+- `src/bin/pgbench/pgbench.c:5313+ (runInitSteps)` —— -i 路径
 
 **结构体定义：**
 - `src/bin/pgbench/pgbench.c:97/109 (socket_set)` —— poll/select 抽象
@@ -1146,23 +1345,23 @@ FROM pg_stat_subscription;
 - `src/bin/pgbench/pgbench.c:456 (EStatus)` —— 错误状态枚举
 - `src/bin/pgbench/pgbench.c:470 (TStatus)` —— 事务状态
 - `src/bin/pgbench/pgbench.c:487 (ConnectionStateEnum)` —— 19 个状态
-- `src/bin/pgbench/pgbench.c:597 (CState)` —— 单 client 状态
-- `src/bin/pgbench/pgbench.c:651 (TState)` —— 单线程状态
-- `src/bin/pgbench/pgbench.c:694 (MetaCommand)` —— 14 个元命令
-- `src/bin/pgbench/pgbench.c:710 (QueryMode)` —— 3 种 query 模式
-- `src/bin/pgbench/pgbench.c:737 (Command)` —— 单命令结构
-- `src/bin/pgbench/pgbench.c:773 (ParsedScript)` —— 解析后脚本
-- `src/bin/pgbench/pgbench.c:802 (builtin_script[])` —— 3 个内置脚本
-- `src/bin/pgbench/pgbench.h:38 (PgBenchValueType)` —— 值类型枚举
-- `src/bin/pgbench/pgbench.h:69 (PgBenchFunction)` —— 30+ 内置函数
+- `src/bin/pgbench/pgbench.c:598 (CState)` —— 单 client 状态
+- `src/bin/pgbench/pgbench.c:647 (TState)` —— 单线程状态
+- `src/bin/pgbench/pgbench.c:689 (MetaCommand)` —— 14 个元命令
+- `src/bin/pgbench/pgbench.c:707 (QueryMode)` —— 3 种 query 模式
+- `src/bin/pgbench/pgbench.c:742 (Command)` —— 单命令结构
+- `src/bin/pgbench/pgbench.c:758 (ParsedScript)` —— 解析后脚本
+- `src/bin/pgbench/pgbench.c:782 (builtin_script[])` —— 3 个内置脚本
+- `src/bin/pgbench/pgbench.h:34 (PgBenchValueType)` —— 值类型枚举
+- `src/bin/pgbench/pgbench.h:65 (PgBenchFunction)` —— 30+ 内置函数
 
 **进程与线程：**
-- `src/bin/pgbench/pgbench.c:117-160 (THREAD_* 宏)` —— pthread/Win32 抽象
-- `src/bin/pgbench/pgbench.c:7501 (threadRun)` —— 线程主函数
-- `src/bin/pgbench/pgbench.c:7550 (READY barrier)` —— 就绪 barrier
-- `src/bin/pgbench/pgbench.c:7566 (GO barrier)` —— 同步发车 barrier
-- `src/bin/pgbench/pgbench.c:7893/7966 (alloc_socket_set)` —— 两种实现
-- `src/bin/pgbench/pgbench.c:7927/8010 (wait_on_socket_set)` —— ppoll/select
+- `src/bin/pgbench/pgbench.c:121-157 (THREAD_* 宏)` —— pthread/Win32 抽象
+- `src/bin/pgbench/pgbench.c:7500 (threadRun)` —— 线程主函数
+- `src/bin/pgbench/pgbench.c:7536 (READY barrier)` —— 就绪 barrier
+- `src/bin/pgbench/pgbench.c:7560 (GO barrier)` —— 同步发车 barrier
+- `src/bin/pgbench/pgbench.c:7892/7965 (alloc_socket_set)` —— 两种实现
+- `src/bin/pgbench/pgbench.c:7926/8009 (wait_on_socket_set)` —— ppoll/select
 
 **变量与表达式：**
 - `src/bin/pgbench/pgbench.c:1129 (getrand)` —— 均匀分布
@@ -1177,7 +1376,7 @@ FROM pg_stat_subscription;
 - `src/bin/pgbench/pgbench.c:2159 (evalLazyFunc)` —— 惰性函数求值
 - `src/bin/pgbench/pgbench.c:2843 (evalFunc)` —— 函数分发
 - `src/bin/pgbench/pgbench.c:2859 (evaluateExpr)` —— 表达式入口
-- `src/bin/pgbench/exprparse.y:25 (bison grammar)` —— \set 表达式语法
+- `src/bin/pgbench/exprparse.y:80 (bison grammar)` —— \set 表达式语法
 - `src/bin/pgbench/exprscan.l (flex lexer)` —— 词法扫描
 
 **SQL 发送三路径：**
@@ -1185,24 +1384,24 @@ FROM pg_stat_subscription;
 - `src/bin/pgbench/pgbench.c:3151 (prepareCommandsInPipeline)` —— pipeline 批量预编译
 - `src/bin/pgbench/pgbench.c:3184 (sendCommand)` —— **3 条 SQL 路径分发核心**
 - `src/bin/pgbench/pgbench.c:3196 (PQsendQuery)` —— simple query
-- `src/bin/pgbench/pgbench.c:3208 (PQsendQueryParams)` —— extended query
-- `src/bin/pgbench/pgbench.c:3217 (PQsendQueryPrepared)` —— prepared
+- `src/bin/pgbench/pgbench.c:3207 (PQsendQueryParams)` —— extended query
+- `src/bin/pgbench/pgbench.c:3218 (PQsendQueryPrepared)` —— prepared
 - `src/bin/pgbench/pgbench.c:3517 (discardUntilSync)` —— pipeline sync
 
 **统计与日志：**
-- `src/bin/pgbench/pgbench.c:4137 (PQsendQuery 'ROLLBACK')` —— 错误后回滚
-- `src/bin/pgbench/pgbench.c:4741 (processXactStats)` —— 事务结束累加
-- `src/bin/pgbench/pgbench.c:4758 (disconnect_all)` —— 断开所有连接
-- `src/bin/pgbench/pgbench.c:6439 (printResults)` —— 最终汇总
+- `src/bin/pgbench/pgbench.c:4136 (PQsendQuery 'ROLLBACK')` —— 错误后回滚
+- `src/bin/pgbench/pgbench.c:4740 (processXactStats)` —— 事务结束累加
+- `src/bin/pgbench/pgbench.c:4779 (disconnect_all)` —— 断开所有连接
+- `src/bin/pgbench/pgbench.c:6438 (printResults)` —— 最终汇总
 - `src/bin/pgbench/pgbench.c:204 (throttle_delay)` —— 节流延迟
 
 **主循环与状态机：**
-- `src/bin/pgbench/pgbench.c:3765 (CSTATE_PREPARE_THROTTLE)` —— 节流计算
-- `src/bin/pgbench/pgbench.c:3870 (CSTATE_START_COMMAND)` —— 发 SQL 命令
-- `src/bin/pgbench/pgbench.c:4107 (CSTATE_ERROR)` —— 错误清理
-- `src/bin/pgbench/pgbench.c:4170 (CSTATE_WAIT_ROLLBACK_RESULT)` —— 等回滚
-- `src/bin/pgbench/pgbench.c:4213 (CSTATE_RETRY)` —— 重试事务
-- `src/bin/pgbench/pgbench.c:4260 (cs_func_rs = random_state)` —— 重置随机数
+- `src/bin/pgbench/pgbench.c:3764 (CSTATE_PREPARE_THROTTLE)` —— 节流计算
+- `src/bin/pgbench/pgbench.c:3842 (CSTATE_START_COMMAND)` —— 发 SQL 命令
+- `src/bin/pgbench/pgbench.c:4109 (CSTATE_ERROR)` —— 错误清理
+- `src/bin/pgbench/pgbench.c:4168 (CSTATE_WAIT_ROLLBACK_RESULT)` —— 等回滚
+- `src/bin/pgbench/pgbench.c:4216 (CSTATE_RETRY)` —— 重试事务
+- `src/bin/pgbench/pgbench.c:4234 (cs_func_rs = random_state)` —— 重置随机数
 
 ---
 

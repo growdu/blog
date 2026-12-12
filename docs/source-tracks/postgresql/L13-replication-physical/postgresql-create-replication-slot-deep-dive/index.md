@@ -62,7 +62,7 @@ description: "CREATE_REPLICATION_SLOT 在 PostgreSQL 中有 两条完全不同�
 |------|----------|----------|
 | **入口** | `SELECT pg_create_logical_replication_slot(...)` | `psql` 走 `libpq` 的 replication 连接,发送 `CREATE_REPLICATION_SLOT s LOGICAL pgoutput` |
 | **解析位置** | SQL 解析器,作为普通函数 | `walsender.c:exec_replication_command()` 内的 `repl_gram.y` 解析器 |
-| **实现文件** | `src/backend/replication/slotfuncs.c:169` | `src/backend/replication/walsender.c:1191` |
+| **实现文件** | `src/backend/replication/slotfuncs.c:169` | `src/backend/replication/walsender.c:1219` |
 | **snapshot 选项** | ❌ 不支持 | ✅ 支持 `'export' / 'use' / 'nothing'` |
 | **two_phase 选项** | ✅ `twophase boolean DEFAULT false` | ✅ `(two_phase = true)` |
 | **failover 选项** | ✅ `failover boolean DEFAULT false` | ✅ `(failover = true)` |
@@ -77,13 +77,13 @@ description: "CREATE_REPLICATION_SLOT 在 PostgreSQL 中有 两条完全不同�
 flowchart TB
     subgraph A["SQL 路径"]
         SQL["SELECT pg_create_logical_replication_slot<br/>('my_slot', 'pgoutput')"]
-        SQLFN["pg_create_logical_replication_slot<br/>(slotfuncs.c:169)"]
-        HLP1["create_logical_replication_slot<br/>(slotfuncs.c:127)"]
+        SQLFN["pg_create_logical_replication_slot<br/>(src/backend/replication/slotfuncs.c:169)"]
+        HLP1["create_logical_replication_slot<br/>(src/backend/replication/slotfuncs.c:117)"]
     end
 
     subgraph B["协议路径"]
         PRTCMD["psql 发送:<br/>CREATE_REPLICATION_SLOT my_slot<br/>LOGICAL pgoutput SNAPSHOT 'export'"]
-        EXEC["exec_replication_command<br/>(walsender.c:1990)"]
+        EXEC["exec_replication_command<br/>(src/backend/replication/walsender.c:2020)"]
         PARSE["replication_yyparse → repl_gram.y"]
         CRS["CreateReplicationSlot<br/>(walsender.c:1191)"]
     end
@@ -94,14 +94,14 @@ flowchart TB
     EXEC --> PARSE
     PARSE --> CRS
 
-    HLP1 --> COMMON["ReplicationSlotCreate<br/>(slot.c:353)"]
+    HLP1 --> COMMON["ReplicationSlotCreate<br/>(src/backend/replication/slot.c:353)"]
     CRS --> COMMON
 
-    COMMON --> DECODE["CreateInitDecodingContext<br/>(logical.c:332)"]
+    COMMON --> DECODE["CreateInitDecodingContext<br/>(src/backend/replication/logical/logical.c:425)"]
     DECODE --> START["StartupDecodingContext<br/>(logical.c:152)"]
-    START --> FIND["DecodingContextFindStartpoint<br/>(logical.c:635)<br/>(推进到 CONSISTENT)"]
+    START --> FIND["DecodingContextFindStartpoint<br/>(src/backend/replication/logical/logical.c:728)<br/>(推进到 CONSISTENT)"]
     FIND --> EXPORT["SNAPSHOT export/use/nothing"]
-    EXPORT --> PERSIST["ReplicationSlotPersist<br/>(slot.c:1118)"]
+    EXPORT --> PERSIST["ReplicationSlotPersist<br/>(src/backend/replication/slot.c:1128)"]
 
     style A fill:#dcfce7,stroke:#15803d,color:#000
     style B fill:#dbeafe,stroke:#1d4ed8,color:#000
@@ -316,8 +316,8 @@ sequenceDiagram
 ### 3.1 入口
 
 ```c
-/* walsender.c:1990 */
-void
+/* src/backend/replication/walsender.c:2019-2020 */
+bool
 exec_replication_command(const char *cmd_string)
 ```
 
@@ -352,7 +352,7 @@ flowchart TD
 ### 3.3 `repl_gram.y` 语法规则
 
 ```yacc
-/* src/backend/replication/repl_gram.y:184-200 */
+/* src/backend/replication/repl_gram.y:183-207 */
 create_replication_slot:
     /* CREATE_REPLICATION_SLOT slot [TEMPORARY] PHYSICAL [options] */
     K_CREATE_REPLICATION_SLOT IDENT opt_temporary K_PHYSICAL create_slot_options
@@ -397,7 +397,7 @@ create_slot_legacy_opt:
 ### 3.4 解析结果:`CreateReplicationSlotCmd` 节点
 
 ```c
-/* src/include/nodes/replnodes.h:52-60 */
+/* src/include/nodes/replnodes.h:52-60（节选） */
 typedef struct CreateReplicationSlotCmd
 {
     NodeTag     type;          /* T_CreateReplicationSlotCmd */
@@ -435,7 +435,7 @@ typedef struct DefElem {
 ### 4.1 函数签名
 
 ```c
-/* walsender.c:268, 1191 */
+/* src/backend/replication/walsender.c:268, 1219 */
 static void CreateReplicationSlot(CreateReplicationSlotCmd *cmd);
 ```
 
@@ -675,11 +675,12 @@ if (!cmd->temporary)
 ### 5.1 函数签名
 
 ```c
-/* walsender.c:1114 */
-static void parseCreateReplSlotOptions(CreateReplicationSlotCmd *cmd,
-                                       bool *reserve_wal,
-                                       CRSSnapshotAction *snapshot_action,
-                                       bool *two_phase, bool *failover);
+/* src/backend/replication/walsender.c:1141-1145 */
+static void
+parseCreateReplSlotOptions(CreateReplicationSlotCmd *cmd,
+                           bool *reserve_wal,
+                           CRSSnapshotAction *snapshot_action,
+                           bool *two_phase, bool *failover)
 ```
 
 ### 5.2 5 个参数
@@ -771,10 +772,11 @@ foreach(lc, cmd->options)
 ### 6.1 函数签名
 
 ```c
-/* slot.c:353 */
-void ReplicationSlotCreate(const char *name, bool db_specific,
-                           ReplicationSlotPersistency persistency,
-                           bool two_phase, bool failover, bool synced);
+/* src/backend/replication/slot.c:352-355 */
+void
+ReplicationSlotCreate(const char *name, bool db_specific,
+                      ReplicationSlotPersistency persistency,
+                      bool two_phase, bool failover, bool synced)
 ```
 
 ### 6.2 6 个参数逐个解析
@@ -923,15 +925,16 @@ LWLockRelease(ReplicationSlotControlLock);
 ### 7.1 函数签名
 
 ```c
-/* logical.c:332 */
-LogicalDecodingContext *CreateInitDecodingContext(const char *plugin,
-                                                  List *output_plugin_options,
-                                                  bool need_full_snapshot,
-                                                  XLogRecPtr restart_lsn,
-                                                  XLogReaderRoutine *xl_routine,
-                                                  LogicalOutputPluginWriterPrepareWrite prepare_write,
-                                                  LogicalOutputPluginWriterWrite do_write,
-                                                  LogicalOutputPluginWriterUpdateProgress update_progress);
+/* src/backend/replication/logical/logical.c:424-432 */
+LogicalDecodingContext *
+CreateInitDecodingContext(const char *plugin,
+                          List *output_plugin_options,
+                          bool need_full_snapshot,
+                          XLogRecPtr restart_lsn,
+                          XLogReaderRoutine *xl_routine,
+                          LogicalOutputPluginWriterPrepareWrite prepare_write,
+                          LogicalOutputPluginWriterWrite do_write,
+                          LogicalOutputPluginWriterUpdateProgress update_progress)
 ```
 
 ### 7.2 8 个参数
@@ -947,7 +950,7 @@ LogicalDecodingContext *CreateInitDecodingContext(const char *plugin,
 | `do_write` | callback | 真正写数据 |
 | `update_progress` | callback | 进度更新 |
 
-### 7.3 完整流程(src/backend/replication/logical/logical.c:332-462)
+### 7.3 完整流程(src/backend/replication/logical/logical.c:424-560)
 
 ```mermaid
 flowchart TD
@@ -980,7 +983,7 @@ flowchart TD
 
 ### 7.4 关键代码逐行
 
-#### 7.4.1 多重校验(src/backend/replication/logical/logical.c:351-369)
+#### 7.4.1 多重校验(src/backend/replication/logical/logical.c:444-472)
 
 ```c
 CheckLogicalDecodingRequirements();  /* wal_level>=logical */
@@ -1006,7 +1009,7 @@ if (IsTransactionState() &&
 
 **最后一条"写过数据的事务不能创"** 的原因:`CreateReplicationSlot` 会启动一个事务(`StartTransactionCommand` 在 `SnapBuildExportSnapshot` 中)但和上层事务冲突。
 
-#### 7.4.2 注册 plugin 名(src/backend/replication/logical/logical.c:380-388)
+#### 7.4.2 注册 plugin 名(src/backend/replication/logical/logical.c:479-482)
 
 ```c
 namestrcpy(&plugin_name, plugin);    /* 拷贝到栈上的 NameData */
@@ -1017,7 +1020,7 @@ SpinLockRelease(&slot->mutex);
 
 **为什么用 `namestrcpy`**:避免字符串指针别名。`plugin` 参数可能指向 `cmd->plugin`,但 `slot->data.plugin` 是 `NameData`,需要 64 字节定长。
 
-#### 7.4.3 reserve WAL 或设 restart_lsn(src/backend/replication/logical/logical.c:390-396)
+#### 7.4.3 reserve WAL 或设 restart_lsn(src/backend/replication/logical/logical.c:484-491)
 
 ```c
 if (XLogRecPtrIsInvalid(restart_lsn))
@@ -1032,7 +1035,7 @@ else
 
 **`ReplicationSlotReserveWal`**:扫描 `XLogSegNo` 找最老的可用 WAL 段,设为 `restart_lsn`,这样 slot 就阻止了这些 WAL 被回收。
 
-#### 7.4.4 计算 xmin_horizon(关键!)(src/backend/replication/logical/logical.c:419-435)
+#### 7.4.4 计算 xmin_horizon(关键!)(src/backend/replication/logical/logical.c:518-533)
 
 ```c
 LWLockAcquire(ReplicationSlotControlLock, LW_EXCLUSIVE);
@@ -1060,7 +1063,7 @@ LWLockRelease(ReplicationSlotControlLock);
 
 **两把锁的顺序**:`ControlLock` 先,`ProcArrayLock` 后(否则死锁)。
 
-#### 7.4.5 启动解码上下文 + plugin 初始化(src/backend/replication/logical/logical.c:442-456)
+#### 7.4.5 启动解码上下文 + plugin 初始化(src/backend/replication/logical/logical.c:535-547)
 
 ```c
 ReplicationSlotMarkDirty();
@@ -1083,7 +1086,7 @@ MemoryContextSwitchTo(old_context);
 
 **`in_create = true`** 的意义:见 snapbuild.c:`SnapBuildFindSnapshot` 中,如果 `builder->in_slot_creation=true`,**不**尝试从磁盘恢复快照,直接走 c-1 路径(START → BUILDING_SNAPSHOT)。
 
-#### 7.4.6 2PC 启用判定(src/backend/replication/logical/logical.c:458-460)
+#### 7.4.6 2PC 启用判定(src/backend/replication/logical/logical.c:555-557)
 
 ```c
 ctx->twophase &= slot->data.two_phase;
@@ -1099,18 +1102,18 @@ ctx->reorder->output_rewrites = ctx->options.receive_rewrites;
 ### 8.1 函数签名
 
 ```c
-/* logical.c:152 */
-static LogicalDecodingContext *StartupDecodingContext(
-    List *output_plugin_options,
-    XLogRecPtr start_lsn,
-    TransactionId xmin_horizon,
-    bool need_full_snapshot,
-    bool fast_forward,
-    bool in_create,
-    XLogReaderRoutine *xl_routine,
-    LogicalOutputPluginWriterPrepareWrite prepare_write,
-    LogicalOutputPluginWriterWrite do_write,
-    LogicalOutputPluginWriterUpdateProgress update_progress);
+/* src/backend/replication/logical/logical.c:190-200 */
+static LogicalDecodingContext *
+StartupDecodingContext(List *output_plugin_options,
+                       XLogRecPtr start_lsn,
+                       TransactionId xmin_horizon,
+                       bool need_full_snapshot,
+                       bool fast_forward,
+                       bool in_create,
+                       XLogReaderRoutine *xl_routine,
+                       LogicalOutputPluginWriterPrepareWrite prepare_write,
+                       LogicalOutputPluginWriterWrite do_write,
+                       LogicalOutputPluginWriterUpdateProgress update_progress)
 ```
 
 ### 8.2 11 个参数
@@ -1238,8 +1241,9 @@ ctx->snapshot_builder = AllocateSnapshotBuilder(ctx->reorder, xmin_horizon, star
 ### 9.1 函数签名
 
 ```c
-/* logical.c:635 */
-void DecodingContextFindStartpoint(LogicalDecodingContext *ctx);
+/* src/backend/replication/logical/logical.c:727-728 */
+void
+DecodingContextFindStartpoint(LogicalDecodingContext *ctx)
 ```
 
 **唯一参数**:`LogicalDecodingContext *ctx` —— 已经 startup 完毕的解码上下文。
@@ -1348,8 +1352,9 @@ SnapBuildState SnapBuildCurrentState(SnapBuild *builder) { return builder->state
 ### 10.2 `SNAPSHOT 'export'` —— `SnapBuildExportSnapshot()`
 
 ```c
-/* snapbuild.c:539 */
-const char *SnapBuildExportSnapshot(SnapBuild *builder);
+/* src/backend/replication/logical/snapbuild.c:578-579 */
+const char *
+SnapBuildExportSnapshot(SnapBuild *builder)
 ```
 
 **完整流程**:
@@ -1466,31 +1471,28 @@ if (snapshot_action == CRS_USE_SNAPSHOT)
 ### 11.1 `FreeDecodingContext`(src/backend/replication/logical/logical.c:772)
 
 ```c
-/* logical.c:679 */
+/* src/backend/replication/logical/logical.c:771-780（节选，中文注释为讲解改写） */
 void FreeDecodingContext(LogicalDecodingContext *ctx)
 {
     /* 1. 调 plugin shutdown 回调(如果存在) */
     if (ctx->callbacks.shutdown_cb != NULL)
         shutdown_cb_wrapper(ctx);
-    
-    /* 2. 释放 snapbuild */
-    FreeSnapshotBuilder(ctx->snapshot_builder);
-    
-    /* 3. 释放 reorder buffer */
+
+    /* 2. 释放 reorder buffer */
     ReorderBufferFree(ctx->reorder);
-    
+
+    /* 3. 释放 snapbuild */
+    FreeSnapshotBuilder(ctx->snapshot_builder);
+
     /* 4. 释放 XLogReader */
     XLogReaderFree(ctx->reader);
-    
-    /* 5. 释放 StringInfo */
-    pfree(ctx->out);
-    
-    /* 6. 释放上下文 */
+
+    /* 5. 释放上下文 */
     MemoryContextDelete(ctx->context);
 }
 ```
 
-**6 步释放**,每步对应 `StartupDecodingContext` 的 6 步创建。
+**5 步释放**,每步对应 `StartupDecodingContext` 的创建步骤(源码里没有 `pfree(ctx->out)`,`ctx->out` 由 `CreateInitDecodingContext` 里 `makeStringInfo()` 分配、随上下文整体释放)。
 
 ### 11.2 `ReplicationSlotPersist`(src/backend/replication/slot.c:1128)
 
@@ -1727,35 +1729,35 @@ sequenceDiagram
 ```
 libpq (客户端)
   ↓
-exec_replication_command (walsender.c:1990)
+exec_replication_command (src/backend/replication/walsender.c:2020)
   ↓
 replication_yyparse (repl_gram.y)
   ↓ (生成 CreateReplicationSlotCmd 节点)
-CreateReplicationSlot (walsender.c:1191, static)
+CreateReplicationSlot (src/backend/replication/walsender.c:1219, static)
   ↓
-parseCreateReplSlotOptions (walsender.c:1114, static)
+parseCreateReplSlotOptions (src/backend/replication/walsender.c:1142, static)
   ↓
 [physical 分支] 或 [logical 分支]
   ↓ (logical)
-ReplicationSlotCreate (slot.c:353)
+ReplicationSlotCreate (src/backend/replication/slot.c:353)
   ↓
-CreateInitDecodingContext (logical.c:332)
+CreateInitDecodingContext (src/backend/replication/logical/logical.c:425)
   ↓
-StartupDecodingContext (logical.c:152, static)
+StartupDecodingContext (src/backend/replication/logical/logical.c:191, static)
   ↓
-  ├── LoadOutputPlugin (logical.c:104, static)
-  ├── ReorderBufferAllocate (reorderbuffer.c:324)
-  ├── AllocateSnapshotBuilder (snapbuild.c:185)
+  ├── LoadOutputPlugin (src/backend/replication/logical/logical.c:830, static)
+  ├── ReorderBufferAllocate (src/backend/replication/logical/reorderbuffer.c:326)
+  ├── AllocateSnapshotBuilder (src/backend/replication/logical/snapbuild.c:185)
   └── startup_cb_wrapper (logical.c)
   ↓
 [如果 need_full_snapshot = true]
   ↓
-DecodingContextFindStartpoint (logical.c:635)
+DecodingContextFindStartpoint (src/backend/replication/logical/logical.c:728)
   ↓
   loop:
     XLogReadRecord
     ↓
-    LogicalDecodingProcessRecord (decode.c:88)
+    LogicalDecodingProcessRecord (src/backend/replication/logical/decode.c:88)
       ↓
       rm_decode[rmid]
         ↓
@@ -1763,20 +1765,20 @@ DecodingContextFindStartpoint (logical.c:635)
         ↓
         ReorderBuffer* (reorderbuffer.c)
     ↓
-    DecodingContextReady? (logical.c:626)
+    DecodingContextReady? (src/backend/replication/logical/logical.c:719)
   ↓
-[SNAPSHOT 'export'] SnapBuildExportSnapshot (snapbuild.c:539)
+[SNAPSHOT 'export'] SnapBuildExportSnapshot (src/backend/replication/logical/snapbuild.c:579)
 [SNAPSHOT 'use']   SnapBuildInitialSnapshot + RestoreTransactionSnapshot
 [SNAPSHOT 'nothing'] 跳过
   ↓
-FreeDecodingContext (logical.c:679)
+FreeDecodingContext (src/backend/replication/logical/logical.c:772)
   ↓
-ReplicationSlotPersist (slot.c:1118) [if !temporary]
+ReplicationSlotPersist (src/backend/replication/slot.c:1128) [if !temporary]
   ↓
 [构造 4 列 TupleDesc]
 do_tup_output (返回客户端)
   ↓
-ReplicationSlotRelease (slot.c:1131)
+ReplicationSlotRelease (src/backend/replication/slot.c:716)
 ```
 
 ### 14.2 函数调用链(SQL 路径)
@@ -1784,21 +1786,21 @@ ReplicationSlotRelease (slot.c:1131)
 ```
 psql: SELECT pg_create_logical_replication_slot(...)
   ↓
-pg_create_logical_replication_slot (slotfuncs.c:169, PG_FUNCTION)
+pg_create_logical_replication_slot (src/backend/replication/slotfuncs.c:169, PG_FUNCTION)
   ↓
 CheckSlotPermissions + CheckLogicalDecodingRequirements
   ↓
-create_logical_replication_slot (slotfuncs.c:127, static)
+create_logical_replication_slot (src/backend/replication/slotfuncs.c:117, static)
   ↓
-ReplicationSlotCreate (slot.c:353)
+ReplicationSlotCreate (src/backend/replication/slot.c:353)
   ↓
-CreateInitDecodingContext (logical.c:332)
+CreateInitDecodingContext (src/backend/replication/logical/logical.c:425)
   ↓
-StartupDecodingContext (logical.c:152)
+StartupDecodingContext (src/backend/replication/logical/logical.c:191)
   ↓
-DecodingContextFindStartpoint (logical.c:635)
+DecodingContextFindStartpoint (src/backend/replication/logical/logical.c:728)
   ↓
-FreeDecodingContext (logical.c:679)
+FreeDecodingContext (src/backend/replication/logical/logical.c:772)
   ↓
 [返回 HeapTuple(slot_name, lsn)]
 ```

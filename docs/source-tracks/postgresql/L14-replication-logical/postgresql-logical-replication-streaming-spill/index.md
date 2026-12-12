@@ -218,7 +218,7 @@ ReorderBufferCanStartStreaming(ReorderBuffer *rb)
 走 spill 分支时，`ReorderBufferSerializeTXN`（`src/backend/replication/logical/reorderbuffer.c:4105`）落到磁盘的文件路径由 `ReorderBufferSerializedPath` 决定（`src/backend/replication/logical/reorderbuffer.c:5031`）：
 
 ```c
-// src/backend/replication/logical/reorderbuffer.c:5025-5043
+// src/backend/replication/logical/reorderbuffer.c:5025-5042
 /*
  * Given a replication slot, transaction ID and segment number, fill in the
  * corresponding spill file into 'path', which is a caller-owned buffer of size

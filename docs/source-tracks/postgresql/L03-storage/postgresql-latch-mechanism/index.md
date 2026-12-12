@@ -104,7 +104,7 @@ PG 用了一种非常 Unix 哲学的设计：**靠规范（先 Own 后 Wait、�
 ### 2.2 三种初始化路径
 
 ```c
-/* src/backend/storage/ipc/latch.c:67  进程本地 latch */
+/* src/backend/storage/ipc/latch.c:62-114（节选）  进程本地 latch */
 void InitLatch(Latch *latch)
 {
     latch->is_set = false;
@@ -178,7 +178,7 @@ void SetLatch(Latch *latch)
 `WaitLatch` 的实现已经从 PG 9.6 开始退化成 `WaitEventSet` 之上的薄壳：
 
 ```c
-/* src/backend/storage/ipc/latch.c:172 */
+/* src/backend/storage/ipc/latch.c:171-203（节选） */
 int WaitLatch(Latch *latch, int wakeEvents, long timeout, uint32 wait_event_info)
 {
     WaitEvent event;
@@ -426,7 +426,7 @@ WaitEventSet *CreateWaitEventSet(ResourceOwner resowner, int nevents)
 ### 3.6 AddWaitEventToSet 与 WaitEventAdjustEpoll
 
 ```c
-/* src/backend/storage/ipc/waiteventset.c:586 */
+/* src/backend/storage/ipc/waiteventset.c:569-636（节选） */
 int AddWaitEventToSet(WaitEventSet *set, uint32 events, pgsocket fd,
                       Latch *latch, void *user_data)
 {
@@ -464,7 +464,7 @@ int AddWaitEventToSet(WaitEventSet *set, uint32 events, pgsocket fd,
 `WaitEventAdjustEpoll` 把 PG 语义翻译成 epoll 事件：
 
 ```c
-/* src/backend/storage/ipc/waiteventset.c:732 */
+/* src/backend/storage/ipc/waiteventset.c:737-753（节选） */
 static void WaitEventAdjustEpoll(WaitEventSet *set, WaitEvent *event, int action)
 {
     struct epoll_event epoll_ev;
@@ -490,7 +490,7 @@ static void WaitEventAdjustEpoll(WaitEventSet *set, WaitEvent *event, int action
 ### 3.7 WaitEventSetWaitBlock：epoll 实现
 
 ```c
-/* src/backend/storage/ipc/waiteventset.c:206 */
+/* src/backend/storage/ipc/waiteventset.c:1181-1244（节选） */
 static inline int WaitEventSetWaitBlock(WaitEventSet *set, int cur_timeout,
                                         WaitEvent *occurred_events, int nevents)
 {
@@ -542,7 +542,7 @@ static inline int WaitEventSetWaitBlock(WaitEventSet *set, int cur_timeout,
 1. **`drain()` 必读 signalfd**。signalfd 是水平触发（level-triggered）——如果 `read()` 不读完，`epoll_wait` 会一直返回，造成 busy loop。drain 把 fd 内的全部数据消费掉：
 
    ```c
-   /* src/backend/storage/ipc/waiteventset.c:1900 */
+   /* src/backend/storage/ipc/waiteventset.c:1944-1991（节选） */
    static void drain(void)
    {
        char buf[1024];
@@ -631,40 +631,62 @@ static inline void WaitEventAdjustKqueueAddLatch(struct kevent *k_ev, WaitEvent 
 `InitializeWaitEventSupport` 里创建一对管道：
 
 ```c
-/* src/backend/storage/ipc/waiteventset.c:255 */
-if (pipe(selfpipe) < 0) elog(FATAL, "pipe() failed: %m");
-selfpipe_readfd = selfpipe[0];
-selfpipe_writefd = selfpipe[1];
-selfpipe_owner_pid = MyProcPid;
+/* src/backend/storage/ipc/waiteventset.c:295-308（节选） */
+	if (pipe(pipefd) < 0)
+		elog(FATAL, "pipe() failed: %m");
+	selfpipe_readfd = pipefd[0];
+	selfpipe_writefd = pipefd[1];
+	selfpipe_owner_pid = MyProcPid;
 ```
 
-`SendSelfPipeByte` 是关键唤醒函数：
+注意两个名字不是一回事：**`pipefd`** 是 `pipe()` 刚建出来的那对临时 fd，
+**`selfpipe_readfd` / `selfpipe_writefd`** 才是 PG 长期持有的那两个
+（`selfpipe_owner_pid` 记下是谁建的，用来判断「唤醒信号是不是我自己发的」）。
+
+`sendSelfPipeByte` 是关键唤醒函数：
 
 ```c
-/* src/backend/storage/ipc/waiteventset.c:1810 */
-static void sendSelfPipeByte(void)
+/* src/backend/storage/ipc/waiteventset.c:1903-1931 */
+static void
+sendSelfPipeByte(void)
 {
-    int rc;
-    char dummy = 0;
+	int			rc;
+	char		dummy = 0;
+
 retry:
-    rc = write(selfpipe_writefd, &dummy, 1);
-    if (rc < 0)
-    {
-        if (errno == EINTR) goto retry;
-        if (errno == EAGAIN || errno == EWOULDBLOCK) return;  /* 满就足够唤醒 */
-        return;                                               /* 其他错误静默吞 */
-    }
+	rc = write(selfpipe_writefd, &dummy, 1);
+	if (rc < 0)
+	{
+		/* If interrupted by signal, just retry */
+		if (errno == EINTR)
+			goto retry;
+
+		/*
+		 * If the pipe is full, we don't need to retry, the data that's there
+		 * already is enough to wake up WaitLatch.
+		 */
+		if (errno == EAGAIN || errno == EWOULDBLOCK)
+			return;
+
+		/*
+		 * Oops, the write() failed for some other reason. We might be in a
+		 * signal handler, so it's not safe to elog(). We have no choice but
+		 * silently ignore the error.
+		 */
+		return;
+	}
 }
 ```
 
 信号处理里调用 `sendSelfPipeByte()`：
 
 ```c
-/* src/backend/storage/ipc/waiteventset.c:1800 */
-static void latch_sigurg_handler(SIGNAL_ARGS)
+/* src/backend/storage/ipc/waiteventset.c:1895-1900 */
+static void
+latch_sigurg_handler(SIGNAL_ARGS)
 {
-    if (waiting)
-        sendSelfPipeByte();
+	if (waiting)
+		sendSelfPipeByte();
 }
 ```
 
@@ -672,7 +694,7 @@ static void latch_sigurg_handler(SIGNAL_ARGS)
 
 > If the pipe is full, we don't need to retry, the data that's there already is enough to wake up WaitLatch.
 
-> `src/backend/storage/ipc/waiteventset.c:1822`
+> `src/backend/storage/ipc/waiteventset.c:1917-1920`
 
 ---
 
@@ -721,7 +743,7 @@ PGDLLIMPORT struct Latch *MyLatch;
 切换逻辑：
 
 ```c
-/* src/backend/utils/init/miscinit.c:215 */
+/* src/backend/utils/init/miscinit.c:214-239（节选） */
 void SwitchToSharedLatch(void)
 {
     Assert(MyLatch == &LocalLatchData);
@@ -960,7 +982,7 @@ SetLatch(&waiter->procLatch);      /* latch 让 wait 在 WaitLatch 上的也能�
 ### 5.5 LWLockAcquire 退出路径
 
 ```c
-/* src/backend/storage/lmgr/lwlock.c:1100 */
+/* src/backend/storage/lmgr/lwlock.c:1090-1159（节选） */
 /* 我们被 remove from waitlist 了 */
 on_waitlist = MyProc->lwWaiting == LW_WS_WAITING;
 if (on_waitlist)

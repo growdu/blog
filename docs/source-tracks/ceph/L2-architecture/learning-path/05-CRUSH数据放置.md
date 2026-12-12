@@ -236,7 +236,7 @@ grep -rn "crush->do_rule" src/     # 只有 OSDMap.cc:2961 这一处
 ### 5.3.4 `crush_do_rule`：分派器
 
 ```c
-/* src/crush/mapper.c:2017 */
+/* src/crush/mapper.c:2017-2041（节选） */
 int crush_do_rule(const struct crush_map *map,
 		  int ruleno, int x, int *result, int result_max,
 		  const __u32 *weight, int weight_max,
@@ -291,7 +291,7 @@ MSR 是 v22 相对老文章最大的算法变化。设计意图写在 `src/crush
 这是「为什么同一个 PG 在不同 pool 里落到不同的盘」的答案。
 
 ```cpp
-/* src/osd/osd_types.cc:2067 */
+/* src/osd/osd_types.cc:2032-2048 */
 ps_t pg_pool_t::raw_pg_to_pps(pg_t pg) const
 {
   if (flags & FLAG_HASHPSPOOL) {
@@ -342,7 +342,7 @@ ps_t pg_pool_t::raw_pg_to_pps(pg_t pg) const
 ### 5.5.1 数据结构
 
 ```c
-/* src/crush/crush.h:43 */
+/* src/crush/crush.h:43-91（节选） */
 struct crush_rule_step {
 	__u32 op;
 	__s32 arg1;
@@ -730,16 +730,18 @@ Ceph 里至少有三个不同的「权重」，它们互不相干：
 最容易搞混的是前两个：
 
 ```c
-/* src/mon/OSDMonitor.cc:13472 —— ceph osd reweight */
+/* src/mon/OSDMonitor.cc:13472-13479（节选） —— ceph osd reweight */
     long ww = (int)((double)CEPH_OSD_IN*w);
     pending_inc.new_weight[id] = ww;
 ```
 
 ```c
-/* src/mon/OSDMonitor.cc:11808 —— osd crush reweight */
+/* src/mon/OSDMonitor.cc:11808-11813 —— osd crush reweight */
     err = newcrush.adjust_item_weightf(cct, id, w,
 				       g_conf()->osd_crush_update_weight_set);
-    ...
+    if (err < 0)
+      goto reply_no_propose;
+    pending_inc.crush.clear();
     newcrush.encode(pending_inc.crush, mon.get_quorum_con_features());
 ```
 

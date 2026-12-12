@@ -1126,7 +1126,7 @@ static void drm_sched_run_job_work(struct work_struct *w)
 而 job 是在 `amdgpu_cs_submit`（`amdgpu_cs.c:1296`）末尾推进队列的：
 
 ```c
-// drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c:1308-1310
+// drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c:1308-1309
 	for (i = 0; i < p->gang_size; ++i)
 		drm_sched_job_arm(&p->jobs[i]->base);
 ```
