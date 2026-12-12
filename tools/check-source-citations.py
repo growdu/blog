@@ -169,7 +169,15 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 #: （``contrib/pageinspect/``、``contrib/pg_stat_statements/`` …），
 #: 2026-12-06 加进来：此前 contrib 引用**根本不被扫到**，
 #: 等于那些行号从没被核过 —— 现在纳入核查范围。
-SRC_TREES = r"(?:doc|src|contrib|deps|modules|scripts|tests|tools|utils|auto)"
+SRC_TREES = r"\b(?:doc|src|contrib|deps|modules|scripts|tests|tools|utils|auto)"
+
+#: ``node_modules`` 也是一级目录名 —— ``node_`` 是词字符，上面的 ``\b``
+#: 挡得住「node_modules 被剪成 modules/」的截断（2026-12-12：blogging
+#: 赛道引 hexo 框架内部 ``node_modules/hexo/dist/...``，闸门此前把
+#: ``node_`` 剪掉后报「文件不存在」，其实是真引用、真文件、真行号）。
+#: 要**核查**这类第三方引用，还得让对应赛道显式认这个前缀
+#: （见 :data:`TRACK_PREFIXES` 的 ``blogging``）。
+TRACK_EXTRA_PREFIXES = ("node_modules",)
 
 #: Linux 内核树的一级目录。**默认不启用** —— 内核树的路径（``kernel/``、
 #: ``drivers/``、``include/``、``arch/`` …）和上面那批前缀长得太像，
@@ -224,6 +232,9 @@ TRACK_PREFIXES = {
         "vllm", "csrc", "rust", "examples", "benchmarks",
         "cmake", "docker", "requirements", "docs",
     ),
+    # 2026-12-12：blogging 赛道引的是 hexo 框架内部（node_modules/hexo/
+    # 由 package-lock 钉版本，行号在本仓库的依赖树里是稳定的）。
+    "blogging": TRACK_EXTRA_PREFIXES,
 }
 
 #: 每条赛道的**根级文件**名 —— 跟 :data:`TRACK_PREFIXES` 一个道理，

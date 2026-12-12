@@ -37,6 +37,7 @@ PLATFORM_NAMES = {
     "toutiao": "今日头条",
     "channels": "微信视频号",
     "bilibili": "哔哩哔哩",
+    "douyin": "抖音",
     "youtube": "YouTube",
 }
 

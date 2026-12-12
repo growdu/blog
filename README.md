@@ -286,7 +286,7 @@
 
 ### 2.7 平台适配层
 
-四个 adapter **同构布局**，彼此独立：
+五个 adapter **同构布局**，彼此独立：
 
 | 平台 | 目录 | 形态 | 自动化档位 |
 | --- | --- | --- | --- |
@@ -294,6 +294,7 @@
 | 今日头条 | `toutiao/toutiao/` | 图文 → 头条版排版包 / 半自动出包 | `manual`（能力声明）：出包 + 人工发（账号未认证，API 权限开不了） |
 | 微信视频号 | `channels/channels/` | 视频 → 切片 + 人工发布清单 | `manual`：视频号无普通创作者发布接口 |
 | 哔哩哔哩 | `bilibili/bilibili/` | 视频 → 投稿包 + 字幕 | `manual`（`ARC_BASE` 权限开通后可转 `api_publish`） |
+| 抖音 | `douyin/douyin/` | 视频 → 投稿包（竖版 + 三封面） | `manual`：出包 + 浏览器自动投稿（`automation/`） |
 
 每个 adapter 的典型模块：`assets.py`（素材）、`contract.py`（平台契约）、
 `render.py`/`package.py`（渲染/打包）、`state.py`（状态）、`snapshot.py`（快照）、
@@ -366,9 +367,9 @@
 | `review/`、`aiv/review/` | 审校规则、一期一条记录、抽帧清单 | ✅ 帧除外 |
 | `review/plans/`、`review/specs/` | 审校计划与设计文档（内容树重排、成长路线都在这儿） | ✅ |
 | `publish/` | 契约层、调度、能力声明、outbox | ✅ |
-| `weixin/` `toutiao/` `channels/` `bilibili/` | 平台 adapter | ✅ |
+| `weixin/` `toutiao/` `channels/` `bilibili/` `douyin/` | 平台 adapter | ✅ |
 | `requirements/` | 依赖清单（按模块分文件） | ✅ |
-| `.github/workflows/` | `hexo.yml`（构建部署）、`contracts.yml`（契约闸门） | ✅ |
+| `.github/workflows/` | `hexo.yml`（构建部署）、`contracts.yml`（契约闸门）、`aiv-pipeline.yml`（视频生产线）、`site-guard.yml`（站点守卫） | ✅ |
 
 ---
 
@@ -376,7 +377,7 @@
 
 ```bash
 # 站点
-npm run sync          # docs → source：内容编译 + 赛道页 + 成长路线页 + 发布索引
+npm run sync          # docs → source：内容编译 + 赛道页 + 成长路线页 + 知识树 + 发布索引
 npm run build         # hexo generate + 建搜索索引
 npm run server        # 本地预览
 

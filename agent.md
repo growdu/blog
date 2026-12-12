@@ -28,7 +28,7 @@
 | `themes/matery/` | 主题：EJS 模板、CSS、静态资源 | 代码 | 主题配置改 `_config.matery.yml`，见 §4 |
 | `aiv/` | 视频生产线：规范、契约、渲染引擎、审校 | 代码 + 规则 | 文案与数字进契约，版式常量留代码 |
 | `publish/` | 发布契约层、能力声明、调度、outbox | 规则 + 状态 | 不认识任何平台 |
-| `weixin/` `toutiao/` `channels/` `bilibili/` | 平台 adapter | 代码 | 只认 TOML 与 manifest JSON |
+| `weixin/` `toutiao/` `channels/` `bilibili/` `douyin/` | 平台 adapter | 代码 | 只认 TOML 与 manifest JSON |
 | `automation/` | 发布执行器：浏览器自动投稿（Python 包名 `browser`，选择器 + 流程） | 代码 | 「填表」与「发表」分成两步，见 §4 |
 | `review/`、`aiv/review/` | 审校规则、逐篇/逐期的记录、抽帧清单 | 规则 + 记录 | 审校结论落在这里 |
 | `internal/legacy-index/` | 旧分类树的归档 | 归档 | 不是新内容，别往里加东西 |
@@ -75,12 +75,12 @@
 ### 3.1 站点
 
 ```bash
-npm run sync      # docs → source：内容编译 + 赛道页 + 成长路线页 + 视频页 + 发布索引
+npm run sync      # docs → source：内容编译 + 赛道页 + 成长路线页 + 知识树 + 视频页 + 发布索引
 npm run build     # hexo generate + 建搜索索引：构建站点到 public/
 npm run server    # 本地预览
 ```
 
-`npm run sync` 会依次跑 `tools/sync-hexo.py`、`tools/build-video-pages.py`、`tools/build-learning-path.py`、`tools/build-journey.py`、`tools/build-publish-index.py`。**改了 `docs/` 或 `data/` 就要跑一次**，否则 `source/` 与页面停留在上一版。
+`npm run sync` 会依次跑 `tools/sync-hexo.py`、`tools/build-video-pages.py`、`tools/build-learning-path.py`、`tools/build-journey.py`、`tools/build-knowledge.py runtime`、`tools/build-knowledge.py pages`、`tools/build-publish-index.py`。**改了 `docs/` 或 `data/` 就要跑一次**，否则 `source/` 与页面停留在上一版。
 
 ### 3.2 内容契约闸门
 
