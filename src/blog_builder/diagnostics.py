@@ -35,7 +35,7 @@ CODE_TABLE: dict[str, tuple[str, str]] = {
     "DISC-001": ("error", "front matter 解析失败"),
     "DISC-002": ("warning", "标题回退到文件名"),
     "DISC-201": ("warning", "日期落到 2024-01-01 兜底（疑似未提交即构建）"),
-    "ORG-001": ("error", "内容文件未命中任何路径组织规则（允许）"),
+    "ORG-001": ("info", "内容文件未命中任何路径组织规则（允许；新内容模型不要求每篇必归类）"),
     "ORG-002": ("warning", "命中旧版 fallback_stage（迁移对照专用）"),
     "ORG-003": ("error", "子阶段无命中且无兜底"),
     "ORG-010": ("error", "catch_all 非末位"),
