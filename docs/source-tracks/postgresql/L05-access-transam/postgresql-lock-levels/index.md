@@ -4,16 +4,16 @@ tldr: "三级锁是锁栈:自旋锁忙等、LWLock 保护共享内存、重量�
 difficulty: 3
 ---
 
-# PostgreSQL 三级锁与八级锁:锁栈全景——从自旋锁到 ACCESS EXCLUSIVE
+# 锁层级：三级锁与八级锁全景
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |
 | growdu | 初稿,三级锁栈与八级表锁模式的源码级拆解,结合 PostgreSQL 18.7(REL_18_7)源码 | 2026-12-10 |
 
-> 本文是「锁机制」分块的一篇,负责把两个常被混用的词钉死:三级锁(spinlock/LWLock/重量级锁)与八级锁(表锁八个模式)。行锁的元组级细节不在这里重复,看[行锁机制源码级深度拆解](./postgresql-row-lock-deep-dive/index.html)。同阶段前文:
+> 本文是「锁机制」分块的一篇,负责把两个常被混用的词钉死:三级锁(spinlock/LWLock/重量级锁)与八级锁(表锁八个模式)。行锁的元组级细节不在这里重复,看[行锁：4 种锁模式与 MultiXact](./postgresql-row-lock-deep-dive/index.html)。同阶段前文:
 >
-> - [PostgreSQL 事务:一次 BEGIN 与 COMMIT 背后的双层世界](./postgresql-transaction-lifecycle/index.html)——重量级锁的持有期跟着那篇里的事务状态机走
-> - [MVCC 可见性判断](./postgresql-mvcc/index.html)——为什么 PG 的读几乎不上锁,答案在快照规则里
+> - [事务：BEGIN 到 COMMIT 的双层世界](./postgresql-transaction-lifecycle/index.html)——重量级锁的持有期跟着那篇里的事务状态机走
+> - [MVCC：一条数据的分身术](./postgresql-mvcc/index.html)——为什么 PG 的读几乎不上锁,答案在快照规则里
 > - [自治事务源码分析](./postgresql-autonomous-transaction/index.html)——本文 §2.1 提到的「同进程锁不冲突」在那篇展开过
 
 ## 0. 「三级」「八级」各指什么
@@ -210,7 +210,7 @@ XactLockTableWait(TransactionId xid, Relation rel, ItemPointer ctid,
 				  XLTW_Oper oper)
 ```
 
-这套「xmax + 等事务锁」的机制细节(四种锁模式、MultiXact、升级路径)在[行锁深挖篇](./postgresql-row-lock-deep-dive/index.html),本文不重复。
+这套「xmax + 等事务锁」的机制细节(四种锁模式、MultiXact、升级路径)在[行锁：4 种锁模式与 MultiXact](./postgresql-row-lock-deep-dive/index.html),本文不重复。
 - **advisory lock 与表锁共用同一套锁管理器**(`LOCKTAG_ADVISORY`),只是用独立的锁方法表(`USER_LOCKMETHOD`)。所以 `pg_advisory_lock` 也吃 `max_locks_per_transaction` 的预算、也参与死锁检测——很多人以为 advisory 锁是「免费的」,不是。
 
 重量级锁的语义表是一张结构体,`conflictTab` 就是八级冲突矩阵的数据载体(`src/include/storage/lock.h:109-117`):
@@ -435,4 +435,4 @@ PG **没有锁升级**:ALTER TABLE 从一开始就按 AE 申请,不存在「先�
 
 回头看标题:三级是**纵轴**(为不同时长的占有配不同的机械),八级是**横轴**(同一个机械里按占有强度分档)。两级说法拼起来,就是 PG 锁系统的完整坐标系——以后再看到任何锁相关报错或视图输出,先问自己一句「这是哪一级的锁」,排查路径立刻清晰一半。
 
-顺着读:行锁的完整机制(xmax、四种锁强度、MultiXact、升级)在[行锁机制源码级深度拆解](./postgresql-row-lock-deep-dive/index.html);重量级锁的持有期如何跟着事务状态机走,在[事务生命周期篇](./postgresql-transaction-lifecycle/index.html)的两台状态机里;MVCC 让读不锁表的那半边证据,在[MVCC 可见性判断](./postgresql-mvcc/index.html)。
+顺着读:行锁的完整机制(xmax、四种锁强度、MultiXact、升级)在[行锁：4 种锁模式与 MultiXact](./postgresql-row-lock-deep-dive/index.html);重量级锁的持有期如何跟着事务状态机走,在[事务：BEGIN 到 COMMIT 的双层世界](./postgresql-transaction-lifecycle/index.html)的两台状态机里;MVCC 让读不锁表的那半边证据,在[MVCC：一条数据的分身术](./postgresql-mvcc/index.html)。

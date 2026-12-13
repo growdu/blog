@@ -1023,7 +1023,7 @@ flowchart TB
 
 - 上一篇：[B-tree 的分裂与并发、Hash 索引的实现](../../L07-access-nbtree/learning-path/16-btree-hash-internals.md)
   —— 索引内部讲完，回到底层堆表与 MVCC。
-- 下一篇：[事务、锁与并发](../../L05-access-transam/learning-path/08-locks-and-concurrency.md)
+- 下一篇：[事务与锁：PostgreSQL 怎么管并发](../../L05-access-transam/learning-path/08-locks-and-concurrency.md)
   —— 可见性规则讲完，再看锁加在哪一层。
 - 相关：[13 逻辑复制](../../L14-replication-logical/learning-path/13-logical-replication.md)
   —— tuple 变更怎么流到别的库。

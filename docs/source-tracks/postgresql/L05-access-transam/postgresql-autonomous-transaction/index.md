@@ -4,7 +4,7 @@ tldr: "一个进程只有一个顶层事务槽位:PGPROC、ResourceOwner 全是�
 difficulty: 3
 ---
 
-# PostgreSQL 自治事务：一个进程一条事务的铁律，和它为什么只属于 backend
+# 自治事务：一进程一事务的铁律
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |
@@ -12,7 +12,7 @@ difficulty: 3
 
 > 本文是「PostgreSQL 源码内核」MVCC 与事务阶段的一篇。配套源码版本:PostgreSQL 18.7(REL_18_7,本机 `/work/ai/cwork/postgres-rel18_7`,commit `f5c41f6681c910b3f69951bf6fb97c6d74605d25`)。同阶段前文:
 >
-> - [PostgreSQL 事务:一次 BEGIN 与 COMMIT 背后的双层世界](./postgresql-transaction-lifecycle/index.html)——本文反复引用的 `TransState`/`TBlockState` 两台状态机,在那篇里拆得最细
+> - [事务：BEGIN 到 COMMIT 的双层世界](./postgresql-transaction-lifecycle/index.html)——本文反复引用的 `TransState`/`TBlockState` 两台状态机,在那篇里拆得最细
 > - [行锁机制源码级深度拆解](./postgresql-row-lock-deep-dive/index.html)——本文第 4 节「自治事务与父事务互相死锁」的前置知识
 > - [MVCC 可见性判断](./postgresql-mvcc/index.html)——自治事务的提交对外可见与否,判据在那篇的快照规则里
 

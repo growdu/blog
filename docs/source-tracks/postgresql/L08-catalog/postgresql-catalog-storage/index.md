@@ -1,7 +1,7 @@
 ---
 description: "PG 里\"一张表的元数据\"听起来像一个很小的概念——无非是列名、类型、所有者。但只要你打开 src/include/catalog/ 看一下 60 多个 pg_*.dat / pg_*.h 文件，就会发现这是整个 PostgreSQL 内核里最大的一坨代码：从磁盘到内存，从冷启动到热运行，从一…"
 ---
-# PostgreSQL 元数据存储机制：从磁盘文件到内存缓存，`pg_class` 撑起的整个系统表体系
+# 系统目录：从磁盘文件到内存缓存
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |
@@ -12,7 +12,7 @@ description: "PG 里\"一张表的元数据\"听起来像一个很小的概念�
 > - [PostgreSQL 从 `postgres` 二进制到生产级守护：最外层模块与启动全流程](../../L01-main/postgresql-module-architecture/index.html)
 > - [PostgreSQL 内存管理：从 shared_buffers 到内存上下文](../../L03-storage/postgresql-memory-management/index.html)
 > - [PostgreSQL 事务生命周期：从 BEGIN/COMMIT 到 CLOG 一条链路](../../L05-access-transam/postgresql-transaction-lifecycle/index.html)
-> - [PostgreSQL MVCC：从一行 UPDATE 到 5 个 HeapTuple 的演化](../../L05-access-transam/postgresql-mvcc/index.html)
+> - [MVCC：一条数据的分身术](../../L05-access-transam/postgresql-mvcc/index.html)
 > - [PostgreSQL 18 并行 Worker 机制全解](../../L10-executor/postgresql-parallel-worker/index.html)
 > - [PostgreSQL Background Worker 全解](../../L02-postmaster/postgresql-background-worker/index.html)
 > - [PostgreSQL 内核开发：读取一张表的 9 步标准流程与缓存全景](../postgresql-read-catalog-table/index.html)
@@ -1756,7 +1756,7 @@ flowchart TB
 4. **invalidation 机制**：DDL 安全修改而不破坏已有 session；
 5. **`pg_internal.init`**：把"启动期"成本固化到磁盘。
 
-下一篇文章会沿着这个链路继续深入：[PostgreSQL Background Worker 全解](../../L02-postmaster/postgresql-background-worker/index.html) / [PostgreSQL 18 并行 Worker 机制全解](../../L10-executor/postgresql-parallel-worker/index.html) / [PostgreSQL MVCC：从一行 UPDATE 到 5 个 HeapTuple 的演化](../../L05-access-transam/postgresql-mvcc/index.html)。
+下一篇文章会沿着这个链路继续深入：[PostgreSQL Background Worker 全解](../../L02-postmaster/postgresql-background-worker/index.html) / [PostgreSQL 18 并行 Worker 机制全解](../../L10-executor/postgresql-parallel-worker/index.html) / [MVCC：一条数据的分身术](../../L05-access-transam/postgresql-mvcc/index.html)。
 
 ---
 
@@ -1841,7 +1841,7 @@ flowchart TB
 - [PostgreSQL 从 `postgres` 二进制到生产级守护：最外层模块与启动全流程](../../L01-main/postgresql-module-architecture/index.html)
 - [PostgreSQL 内存管理：从 shared_buffers 到内存上下文](../../L03-storage/postgresql-memory-management/index.html)
 - [PostgreSQL 事务生命周期：从 BEGIN/COMMIT 到 CLOG 一条链路](../../L05-access-transam/postgresql-transaction-lifecycle/index.html)
-- [PostgreSQL MVCC：从一行 UPDATE 到 5 个 HeapTuple 的演化](../../L05-access-transam/postgresql-mvcc/index.html)
+- [MVCC：一条数据的分身术](../../L05-access-transam/postgresql-mvcc/index.html)
 - [PostgreSQL 18 并行 Worker 机制全解](../../L10-executor/postgresql-parallel-worker/index.html)
 - [PostgreSQL Background Worker 全解](../../L02-postmaster/postgresql-background-worker/index.html)
 - [PostgreSQL 内核开发：读取一张表的 9 步标准流程与缓存全景](../postgresql-read-catalog-table/index.html)

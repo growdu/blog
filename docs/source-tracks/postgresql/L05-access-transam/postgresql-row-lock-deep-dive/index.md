@@ -1,5 +1,4 @@
 ---
-title: "PostgreSQL 行锁机制源码级深度拆解：4 种锁模式 + xmax + MultiXact 的完整链路"
 date: 2026-10-15 09:00:00
 tags:
   - PostgreSQL
@@ -16,7 +15,7 @@ description: "PostgreSQL 用 MVCC（Multi-Version Concurrency Control）解决�
 ---
 
 
-# PostgreSQL 行锁机制源码级深度拆解：4 种锁模式 + xmax + MultiXact 的完整链路
+# 行锁：4 种锁模式与 MultiXact
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

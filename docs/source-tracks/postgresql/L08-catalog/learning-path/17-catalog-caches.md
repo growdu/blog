@@ -4,7 +4,7 @@ tldr: "relcache 缓存已打开关系的描述符，syscache 缓存目录行的�
 difficulty: 3
 ---
 
-# 系统目录：一切皆表的实现——两套缓存与失效广播
+# 系统目录：一切皆表与两套缓存
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |
@@ -1696,17 +1696,17 @@ syscache 条目在 `CacheMemoryContext` 里分配（`catcache.c:920`），
 
 ## 17.19 同系列前后文
 
-- 上一篇：[事务、锁与并发](../../L05-access-transam/learning-path/08-locks-and-concurrency.md)
+- 上一篇：[事务与锁：PostgreSQL 怎么管并发](../../L05-access-transam/learning-path/08-locks-and-concurrency.md)
   —— 行锁讲完，看元数据怎么被读进缓存、怎么失效。
 - 下一篇：[DDL 的全链路：从命令分派到落盘](../../L12-commands/learning-path/19-ddl-execution-path.md)
   —— 元数据缓存讲完，看一条 DDL 怎么从命令分派走到磁盘。
-- 延伸：[PostgreSQL 元数据存储机制：从磁盘文件到内存缓存](../postgresql-catalog-storage/index.md)
+- 延伸：[系统目录：从磁盘文件到内存缓存](../postgresql-catalog-storage/index.md)
   —— 目录表的物理布局、bootstrap、nailed 与 shared。
-- 延伸：[syscache 模块源码深度拆解](../postgresql-syscache-deep-dive/index.md)
+- 延伸：[syscache：CatCache 与失效广播](../postgresql-syscache-deep-dive/index.md)
   —— CatCache / CatCList / CatCTup 的数据结构与逐函数拆解。
-- 延伸：[目录快照源码级深度拆解](../postgresql-catalog-snapshot-deep-dive/index.md)
+- 延伸：[目录快照：MVCC 真相与失效机制](../postgresql-catalog-snapshot-deep-dive/index.md)
   —— 目录快照与事务快照的完整关系、四类快照的对照。
-- 延伸：[读取一张表的 9 步标准流程与缓存全景](../postgresql-read-catalog-table/index.md)
+- 延伸：[系统目录：读一张表的 9 步流程](../postgresql-read-catalog-table/index.md)
   —— 从 `StartTransactionCommand` 到 `CommitTransactionCommand` 的完整读取流程。
 
 ## 17.20 参考资料

@@ -1,7 +1,7 @@
 ---
 description: "src/backend/access/transam/xact.c 维护一个当前 backend 的 MyXactFlags 和状态："
 ---
-# 事务、锁与并发
+# 事务与锁：PostgreSQL 怎么管并发
 
 > 目标：把 PG 的“事务子系统”吃透：xact 状态机、Snapshot、clog/subtrans、lmgr 的表/页/元组三级锁、lwlock、SSI 实现。**这是“资深内核开发”与“会用 PG”的分水岭**。
 
@@ -1039,5 +1039,5 @@ graph LR
 
 - 上一篇：[堆表与 MVCC](../../L04-access-heap/learning-path/06-heap-and-mvcc.md)
   —— 可见性规则讲完，再看锁加在哪一层。
-- 下一篇：[系统目录：一切皆表的实现](../../L08-catalog/learning-path/17-catalog-caches.md)
+- 下一篇：[系统目录：一切皆表与两套缓存](../../L08-catalog/learning-path/17-catalog-caches.md)
   —— 行锁讲完，看元数据怎么被读进缓存、怎么失效。

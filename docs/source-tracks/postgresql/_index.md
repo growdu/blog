@@ -75,8 +75,8 @@ tags:
 | 07 | L06 索引通用层 | [B-Tree 索引](./L06-access-index/learning-path/07-btree-index.md) | 索引为什么快？它是怎么被访问的？ |
 | 16 | L07 B-tree 与 Hash 索引 | [B-tree 的分裂与并发、Hash 索引的实现](./L07-access-nbtree/learning-path/16-btree-hash-internals.md) | 索引自己怎么维护？分裂与并发怎么控制？ |
 | 06 | L04.1 堆表读写 | [堆表与 MVCC](./L04-access-heap/learning-path/06-heap-and-mvcc.md) | 隔离级别到底靠什么实现？ |
-| 08 | L05.2 锁机制 | [事务、锁与并发](./L05-access-transam/learning-path/08-locks-and-concurrency.md) | 行锁加在哪一层？ |
-| 17 | L08.2 缓存与搜索路径 | [系统目录：一切皆表的实现](./L08-catalog/learning-path/17-catalog-caches.md) | 元数据存在哪、怎么被读进内存、失效怎么广播？ |
+| 08 | L05.2 锁机制 | [事务与锁：PostgreSQL 怎么管并发](./L05-access-transam/learning-path/08-locks-and-concurrency.md) | 行锁加在哪一层？ |
+| 17 | L08.2 缓存与搜索路径 | [系统目录：一切皆表与两套缓存](./L08-catalog/learning-path/17-catalog-caches.md) | 元数据存在哪、怎么被读进内存、失效怎么广播？ |
 | 19 | L12 内置命令与 DDL | [DDL 的全链路：从命令分派到落盘](./L12-commands/learning-path/19-ddl-execution-path.md) | 一条 DDL 怎么从 SQL 文本走到磁盘上？ |
 | 09 | L09.1 WAL 写入与记录 | [WAL 与恢复](./L09-xlog/learning-path/09-wal-and-recovery.md) | 一次提交落盘了什么？ |
 | 11 | L09.2 崩溃恢复与时间线 | [崩溃恢复深入](./L09-xlog/learning-path/11-crash-recovery.md) | 崩了以后是怎么爬起来的？ |

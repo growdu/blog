@@ -1,5 +1,4 @@
 ---
-title: openGauss 通过 CSN 保证全序的源码级深度分析:从 nextCommitSeqNo 原子计数到订阅端 CSN 校验
 date: 2026-10-19
 author: growdu
 categories:
@@ -24,7 +23,7 @@ tags:
 description: "CommitSeqNo 是 openGauss 在 src/include/c.h:491 定义的核心类型:"
 ---
 
-# openGauss 通过 CSN 保证全序的源码级深度分析:从 nextCommitSeqNo 原子计数到订阅端 CSN 校验
+# openGauss：CSN 全序怎么保证
 
 > 配套源码:`~/cwork/openGauss-server/`(openGauss 2.x / 3.x)
 > 涉及文件:`access/transam/{xact,cxlog,csnlog,transam,xlog}.cpp`、`include/c.h`、`include/access/transam.h`、`include/access/xact.h`、`storage/replication/logical/{proto,worker,parallel_decode,parallel_reorderbuffer,reorderbuffer}.cpp`、`storage/access/heap/heapam_visibility.cpp`、`storage/ipc/procarray.cpp`

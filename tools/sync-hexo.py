@@ -305,6 +305,9 @@ TOPIC_RULES = {
             # L14 整个系列（2026-12-13 标题规范化后，标题不再携带
             # 逻辑复制/逻辑解码关键词——归类走路径，不靠标题碰运气）
             "source-tracks/postgresql/L14-replication-logical",
+            # RUNNING_XACTS 写入机制（2026-12-13 批 A：旧标题里的
+            # 「逻辑复制」关键词随标题规范化退场，改由路径钉住）
+            "source-tracks/postgresql/L05-access-transam/postgresql-running-xacts-snapshot",
         ],
         "title_contains": [
             "逻辑复制",
@@ -411,6 +414,13 @@ TOPIC_RULES = {
             "source-tracks/postgresql/L14-replication-logical/opengauss-parallel-decoding-design",
             "source-tracks/postgresql/L14-replication-logical/pg-recvlogical-deep-dive",
             "source-tracks/postgresql/L14-replication-logical/逻辑复制源码分析",
+            # 批 A（L05/L08）五篇：旧标题里的「源码」关键词随标题规范化
+            # 退场，源码拆解主题改由单篇路径钉住
+            "source-tracks/postgresql/L05-access-transam/opengauss-csn-total-ordering",
+            "source-tracks/postgresql/L05-access-transam/postgresql-row-lock-deep-dive",
+            "source-tracks/postgresql/L05-access-transam/postgresql-running-xacts-snapshot",
+            "source-tracks/postgresql/L08-catalog/postgresql-catalog-snapshot-deep-dive",
+            "source-tracks/postgresql/L08-catalog/postgresql-schema-search-path",
         ],
         "title_contains": [
             "源码",

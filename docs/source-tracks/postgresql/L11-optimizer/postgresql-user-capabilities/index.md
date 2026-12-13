@@ -9,7 +9,7 @@ description: "打开 psql，输入 \\?，屏幕会列出几十个反斜杠命令
 
 > 本文是「PostgreSQL 系列」的视角篇。配套源码版本：PostgreSQL 18 dev（`~/cwork/postgresql`）。同系列前文：
 >
-> - [PostgreSQL 事务：一次 BEGIN 与 COMMIT 背后的双层世界](../../L05-access-transam/postgresql-transaction-lifecycle/index.html)
+> - [事务：BEGIN 到 COMMIT 的双层世界](../../L05-access-transam/postgresql-transaction-lifecycle/index.html)
 > - [PostgreSQL MVCC：从一行 UPDATE 到 5 个 HeapTuple 的演化](../../L05-access-transam/postgresql-mvcc/index.html)
 > - [PostgreSQL 内存管理：从 shared_buffers 到内存上下文](../../L03-storage/postgresql-memory-management/index.html)
 > - [PostgreSQL 分区表：从一行 `PARTITION BY` 到路由热路径](../../L07-access-nbtree/postgresql-partition-handling/index.html)
@@ -169,7 +169,7 @@ PG 在事务上的能力：
 | 并发控制 | MVCC（默认）+ `SELECT FOR UPDATE/SHARE` + advisory lock |
 | `SKIP LOCKED` | 跳过被锁的行，作业队列杀手锏 |
 
-详见 [PostgreSQL 事务：一次 BEGIN 与 COMMIT 背后的双层世界](../../L05-access-transam/postgresql-transaction-lifecycle/index.html)。
+详见 [事务：BEGIN 到 COMMIT 的双层世界](../../L05-access-transam/postgresql-transaction-lifecycle/index.html)。
 
 ### 2.5 DCL —— 数据控制
 
@@ -1122,7 +1122,7 @@ CREATE INDEX big_table_created_idx ON big_table USING BRIN (created_at);
 
 ### 同系列前文
 
-- [PostgreSQL 事务：一次 BEGIN 与 COMMIT 背后的双层世界](../../L05-access-transam/postgresql-transaction-lifecycle/index.html)
+- [事务：BEGIN 到 COMMIT 的双层世界](../../L05-access-transam/postgresql-transaction-lifecycle/index.html)
 - [PostgreSQL MVCC：从一行 UPDATE 到 5 个 HeapTuple 的演化](../../L05-access-transam/postgresql-mvcc/index.html)
 - [PostgreSQL 内存管理：从 shared_buffers 到内存上下文](../../L03-storage/postgresql-memory-management/index.html)
 - [PostgreSQL 分区表：从一行 `PARTITION BY` 到路由热路径](../../L07-access-nbtree/postgresql-partition-handling/index.html)

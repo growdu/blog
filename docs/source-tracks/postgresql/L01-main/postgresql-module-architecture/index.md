@@ -9,7 +9,7 @@ description: "打开终端敲一行 pg_ctl start，几秒后看到 database syst
 
 > 本文是「PostgreSQL 源码系列」的总览篇。配套源码版本：PostgreSQL 18 dev（`~/cwork/postgresql`）。同系列前文：
 >
-> - [PostgreSQL 事务：一次 BEGIN 与 COMMIT 背后的双层世界](../../L05-access-transam/postgresql-transaction-lifecycle/index.html)
+> - [事务：BEGIN 到 COMMIT 的双层世界](../../L05-access-transam/postgresql-transaction-lifecycle/index.html)
 > - [PostgreSQL MVCC：从一行 UPDATE 到 5 个 HeapTuple 的演化](../../L05-access-transam/postgresql-mvcc/index.html)
 > - [PostgreSQL 内存管理：从 shared_buffers 到内存上下文](../../L03-storage/postgresql-memory-management/index.html)
 > - [PostgreSQL 分区表：从一行 `PARTITION BY` 到路由热路径](../../L07-access-nbtree/postgresql-partition-handling/index.html)
@@ -1091,7 +1091,7 @@ void LooperMain(const void *startup_data, size_t startup_data_len) {
 
 ## 十七、同系列前文
 
-- [PostgreSQL 事务：一次 BEGIN 与 COMMIT 背后的双层世界](../../L05-access-transam/postgresql-transaction-lifecycle/index.html)
+- [事务：BEGIN 到 COMMIT 的双层世界](../../L05-access-transam/postgresql-transaction-lifecycle/index.html)
 - [PostgreSQL MVCC：从一行 UPDATE 到 5 个 HeapTuple 的演化](../../L05-access-transam/postgresql-mvcc/index.html)
 - [PostgreSQL 内存管理：从 shared_buffers 到内存上下文](../../L03-storage/postgresql-memory-management/index.html)
 - [PostgreSQL 分区表：从一行 `PARTITION BY` 到路由热路径](../../L07-access-nbtree/postgresql-partition-handling/index.html)

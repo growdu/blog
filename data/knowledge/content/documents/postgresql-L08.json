@@ -4,7 +4,7 @@
   "items": [
     {
       "id": "L08-catalog-learning-path-17-catalog-caches",
-      "title": "17 系统目录：一切皆表的实现——两套缓存与失效广播",
+      "title": "系统目录：一切皆表与两套缓存",
       "source": "docs/source-tracks/postgresql/L08-catalog/learning-path/17-catalog-caches.md",
       "permalink": "/2026/12/11/source-tracks/postgresql/L08-catalog/learning-path/17-catalog-caches/",
       "order": 0,
@@ -15,7 +15,7 @@
     },
     {
       "id": "L08-catalog-命名空间",
-      "title": "数据库命名空间机制对比",
+      "title": "命名空间：四种数据库的对比",
       "source": "docs/source-tracks/postgresql/L08-catalog/命名空间.md",
       "permalink": "/2026/07/03/source-tracks/postgresql/L08-catalog/%E5%91%BD%E5%90%8D%E7%A9%BA%E9%97%B4/",
       "order": 10,
@@ -26,7 +26,7 @@
     },
     {
       "id": "L08-catalog-多数据库模式命名空间问题",
-      "title": "多数据库模式命名空间问题",
+      "title": "命名空间：search_path 的边界",
       "source": "docs/source-tracks/postgresql/L08-catalog/多数据库模式命名空间问题.md",
       "permalink": "/2026/07/03/source-tracks/postgresql/L08-catalog/%E5%A4%9A%E6%95%B0%E6%8D%AE%E5%BA%93%E6%A8%A1%E5%BC%8F%E5%91%BD%E5%90%8D%E7%A9%BA%E9%97%B4%E9%97%AE%E9%A2%98/",
       "order": 20,
@@ -37,7 +37,7 @@
     },
     {
       "id": "L08-catalog-postgresql-logical-replication-publish-via-partition-root",
-      "title": "PostgreSQL 逻辑复制：`publish_via_partition_root` 的完整行为分析",
+      "title": "逻辑复制：publish_via_partition_root",
       "source": "docs/source-tracks/postgresql/L08-catalog/postgresql-logical-replication-publish-via-partition-root/index.md",
       "permalink": "/2026/08/24/source-tracks/postgresql/L08-catalog/postgresql-logical-replication-publish-via-partition-root/",
       "order": 30,
@@ -48,7 +48,7 @@
     },
     {
       "id": "L08-catalog-postgresql-logical-replication-tables-lifecycle",
-      "title": "PostgreSQL 逻辑复制表的生命周期：从 `pg_replication_slots` 到 `pg_subscription_rel` 的全景图",
+      "title": "逻辑复制：表同步状态的生命周期",
       "source": "docs/source-tracks/postgresql/L08-catalog/postgresql-logical-replication-tables-lifecycle/index.md",
       "permalink": "/2026/08/26/source-tracks/postgresql/L08-catalog/postgresql-logical-replication-tables-lifecycle/",
       "order": 40,
@@ -59,7 +59,7 @@
     },
     {
       "id": "L08-catalog-postgresql-read-catalog-table",
-      "title": "PostgreSQL 内核开发：读取一张表的 9 步标准流程与缓存全景",
+      "title": "系统目录：读一张表的 9 步流程",
       "source": "docs/source-tracks/postgresql/L08-catalog/postgresql-read-catalog-table/index.md",
       "permalink": "/2026/09/04/source-tracks/postgresql/L08-catalog/postgresql-read-catalog-table/",
       "order": 50,
@@ -70,7 +70,7 @@
     },
     {
       "id": "L08-catalog-postgresql-catalog-storage",
-      "title": "PostgreSQL 元数据存储机制：从磁盘文件到内存缓存，`pg_class` 撑起的整个系统表体系",
+      "title": "系统目录：从磁盘文件到内存缓存",
       "source": "docs/source-tracks/postgresql/L08-catalog/postgresql-catalog-storage/index.md",
       "permalink": "/2026/09/29/source-tracks/postgresql/L08-catalog/postgresql-catalog-storage/",
       "order": 60,
@@ -81,7 +81,7 @@
     },
     {
       "id": "L08-catalog-postgresql-syscache-deep-dive",
-      "title": "PostgreSQL syscache 模块源码深度拆解:CatCache 数据结构、LRU 哈希表、cache invalidation 全链路",
+      "title": "syscache：CatCache 与失效广播",
       "source": "docs/source-tracks/postgresql/L08-catalog/postgresql-syscache-deep-dive/index.md",
       "permalink": "/2026/10/20/source-tracks/postgresql/L08-catalog/postgresql-syscache-deep-dive/",
       "order": 70,
@@ -92,7 +92,7 @@
     },
     {
       "id": "L08-catalog-postgresql-catalog-snapshot-deep-dive",
-      "title": "PostgreSQL 目录快照源码级深度拆解：系统表读取的 MVCC 真相与失效机制",
+      "title": "目录快照：MVCC 真相与失效机制",
       "source": "docs/source-tracks/postgresql/L08-catalog/postgresql-catalog-snapshot-deep-dive/index.md",
       "permalink": "/2026/10/27/source-tracks/postgresql/L08-catalog/postgresql-catalog-snapshot-deep-dive/",
       "order": 80,
@@ -103,7 +103,7 @@
     },
     {
       "id": "L08-catalog-postgresql-schema-search-path",
-      "title": "PostgreSQL Schema 与 search_path：从名称解析源码到 DDL 对象归属",
+      "title": "search_path：名称解析与对象归属",
       "source": "docs/source-tracks/postgresql/L08-catalog/postgresql-schema-search-path/index.md",
       "permalink": "/2026/11/10/source-tracks/postgresql/L08-catalog/postgresql-schema-search-path/",
       "order": 90,

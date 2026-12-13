@@ -1,5 +1,4 @@
 ---
-title: "PostgreSQL syscache 模块源码深度拆解:CatCache 数据结构、LRU 哈希表、cache invalidation 全链路"
 date: 2026-10-19
 categories:
   - 数据库
@@ -21,7 +20,7 @@ tags:
 description: "PostgreSQL 内核有几大缓存模块,职责分明:"
 ---
 
-# PostgreSQL syscache 模块源码深度拆解:CatCache 数据结构、LRU 哈希表、cache invalidation 全链路
+# syscache：CatCache 与失效广播
 
 > 配套源码:`~/cwork/postgresql/src/backend/utils/cache/{syscache,catcache,inval}.c`(共 5254 行)
 > 涉及文件:`src/include/utils/{syscache,catcache}.h`、`include/catalog/syscache_ids.h`(自动生成)、`include/catalog/pg_*.h`(85 个 `MAKE_SYSCACHE` 声明)
