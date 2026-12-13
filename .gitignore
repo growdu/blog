@@ -25,6 +25,10 @@ __pycache__/
 # Ignored so a worktree checkout is never mistaken for repository content.
 .worktrees/
 
+# 公众号导出包（tools/export-wechat.py 的产物）：发布稿是临时产物，
+# 不回写 docs/，也不进版本库——见 design/docs适配微信公众号方案.md。
+.wechat-export/
+
 # Superpowers scratch: SDD ledgers, task briefs, review packages.
 .superpowers/
 

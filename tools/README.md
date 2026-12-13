@@ -113,6 +113,22 @@ CI 部署后读生成 HTML 里的 `data-gitalk-id`，查重后批量建缺失的
 `check-built-links.py` import，也被 `tests/test_site_root_prefix.py`、
 `tests/test_learning_path.py` 直接加载测试。没有 CLI。
 
+### docsource.py —— docs/ 母稿的纯函数解析
+
+front matter 切分（`split_fm`）、标题提取（`front_matter_title` / `extract_title`）、
+工程目录排除（`is_excluded_dir`）这类被反复验证过的解析规则，从 `sync-hexo.py`
+抽出来放到这里：博客发布链与公众号导出器用**同一套**规则，防止两套实现漂移。
+只放纯函数（读字符串返回字符串），读文件/JSON 的逻辑留在各工具里。
+
+### wechat_export/ —— 公众号导出器的实现包
+
+`tools/export-wechat.py` 的模块拆分（设计见 `design/微信公众号适配器设计.md`）：
+`model.py`（数据对象与诊断）、`metadata.py`（知识树加载校验选择）、
+`markdown.py`（mistune AST → 公众号 HTML）、`assets.py`（图片/链接解析与拷贝）、
+`budget.py`（字数与分篇建议）、`render.py`（发布包写出）。测试在
+`tests/test_wechat_export.py`。它依赖 `mistune>=3.0`（见 `requirements/dev.txt`）
+——仓库其它流水线脚本仍是纯标准库，不受影响。
+
 ## 3. 校验与维护（本地手跑）
 
 | 脚本 | 查什么 | 什么时候跑 |
@@ -129,6 +145,7 @@ CI 部署后读生成 HTML 里的 `data-gitalk-id`，查重后批量建缺失的
 | `sync-review-scope.py` | 审校台账整表重算 | 加删文章之后 |
 | `capture-dates.py` | 发布日期固化/校验（安全网） | 搬家前后；日期条目跟文章同 commit |
 | `draft-descriptions.py` | 起草文章摘要 | 想补 description 时 |
+| `export-wechat.py` | docs/ → 微信公众号发布包 | 要往公众号发文章时 |
 
 ### check-internal-links.py —— 站内断链闸门
 
@@ -222,6 +239,41 @@ CI 部署后读生成 HTML 里的 `data-gitalk-id`，查重后批量建缺失的
 从正文抽第一个真正的段落当候选摘要，产出复核表（`--out`，默认
 `review/description-drafts.md`）。默认只出表；`--write` 才回写 front matter，
 且不碰人工写过的（`--overwrite` 才覆盖）。
+
+### export-wechat.py —— 微信公众号发布包导出
+
+把 `docs/` 母稿整理成能在公众号编辑器粘贴、预览的独立发布包。**只生成
+待人工导入的产物**——不登录、不上传、不发布，也不改写 `docs/`。方案见
+`design/docs适配微信公众号方案.md`，实现设计见 `design/微信公众号适配器设计.md`。
+
+    python3 tools/export-wechat.py --article docs/source-tracks/vllm/L1-getting-started/learning-path/01-编译与代码地图.md
+    python3 tools/export-wechat.py --series vllm:L1        # 一个系列 + 系列导读
+    python3 tools/export-wechat.py --collection vllm       # 整个合集 + 各级导读
+    python3 tools/export-wechat.py --article <path> --check   # 只校验不落盘
+
+产物在 `.wechat-export/<run-id>/`（gitignore）：每篇一份 HTML 中间稿
+（浏览器打开按手机宽度预览，全选复制即导入）、`assets/` 资源包、
+`manifest.json`（层级/命名/资源映射/统计）、`report.json`（机器可读诊断）、
+`README.md`（给编辑者的操作步骤）。
+
+行为要点：
+
+- 命名按「合集 → 系列 → 文章」三级模型生成（`【vLLM 源码内核·L1】01 编译与代码地图`），
+  序号取系列内 `order` 排序后的连续编号；非 `published` 条目默认不进清单
+  （`--include-unpublished` 显式豁免，标为草稿）。
+- mermaid 等图表**不允许**把源码当正文发布：报 `CONVERT_DIAGRAM_UNSUPPORTED`
+  错误（带文件行号），正文里留可见占位，由人工贴图或改写文字后重导。
+- 宽表（>4 列或单元格过宽）自动降级为按行字段列表并告警；本地图片按内容
+  哈希拷进 `assets/`；外链图片不自动下载，逐条提醒人工确认版权。
+- 站内链接经知识树 `source → permalink` 映射为绝对 HTTPS 地址
+  （`--base-url` 缺省读 `_config.yml` 的 `url`）；映射不到的告警。
+- 字数口径：缺省上限 **50000 字（官方客服口径，2026-12-13 核实，非官方文档
+  公示条款）**，`--max-chars N` 可覆盖；超限在 `--check` 下非零退出、普通导出
+  保留包但页面标红。另有**技术实测**的粘贴正文 HTML 字节闸口（约 10MB 硬限、
+  8MB 提醒，无官方依据，超限按错误处理）。两个口径在 manifest/report 里分列
+  来源，不互相冒充。`--split-suggestions` 输出章节边界的分篇建议（只建议，
+  不自动拆）。
+- 退出码：0 干净；1 有错误（或 `--strict` 下有告警）；2 用法错误。
 
 ## 4. 服务器运维（rsync 到服务器跑）
 
