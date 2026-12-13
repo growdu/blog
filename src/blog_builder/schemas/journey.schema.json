@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "journey.schema.json",
+  "title": "journey.json（成长路线分期定义）",
+  "description": "data/journey.json 的 v0 schema。字段语义出处：《design/data-json字段与页面应用规则.md》§4（下称 data-json §4）；严格度政策见《design/构建系统重构详细设计.md》§5.1：未知字段不报错，required 只列生成器直接下标读取、且现状全部条目具备的字段。",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "integer",
+      "$comment": "现状 1（整数）。data-json §4.1 顶层字段。"
+    },
+    "title": {
+      "type": "string",
+      "$comment": "路线总标题（\"成长路线\"），期页 heading 会拼用它（build-journey.py L338）。"
+    },
+    "subtitle": {
+      "type": "string",
+      "$comment": "副标题文案。data-json §4.1 未列（文档只写 version/title/subtitle/periods/optional 五项里有它）。"
+    },
+    "note": {
+      "type": "string",
+      "$comment": "长说明文本，多次修订记录用 \\n 串接。详设 §5.1：加载时原样保留 + warning 提示属迁移历史。data-json §4.1 未记载此键。"
+    },
+    "periods": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/period" },
+      "$comment": "成长期数组，id 形如 p1..p5，页面路径 /journey/{id}/（data-json §4.1）。"
+    },
+    "optional": {
+      "$ref": "#/$defs/period",
+      "$comment": "选修路线，独立生成 /journey/optional/ 页（data-json §4.1）。与 period 同构但现状没有 first_read；build-journey.py L121 journey[\"optional\"] 直接下标读取——单对象而非数组，缺了会 KeyError。"
+    }
+  },
+  "required": ["version", "title", "periods", "optional"],
+  "$comment": "required 依据：build-journey.py 直接下标读取 journey[\"optional\"]（L121）与 journey[\"title\"]（L338）；version 是 §4.1 明文列出的顶层字段。subtitle/note 现状虽有，属文案项，v0 不设 required。",
+  "$defs": {
+    "period": {
+      "title": "成长期（periods[] 元素，optional 同构）",
+      "description": "data-json §4.1 每期对象：id 是页面路径段，stages 引用 learning-path.json 的 合集id/系列id。",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "$comment": "页面路径段（/journey/p1/）；build-journey.py L171 period[\"id\"] 直接下标读取。"
+        },
+        "title": {
+          "type": "string",
+          "$comment": "期名及导航标签；build-journey.py L338/L340 直接下标读取。"
+        },
+        "goal": {
+          "type": "string",
+          "$comment": "这一期的学习目标；build-journey.py L354 直接下标读取。"
+        },
+        "can_do": {
+          "type": "string",
+          "$comment": "完成后能做什么；build-journey.py L356 直接下标读取。"
+        },
+        "stages": {
+          "type": "array",
+          "items": { "type": "string" },
+          "$comment": "data-json §4.1：引用 合集 id/系列 id，从 learning-path.json 取标题、文章和链接。现状 124 个条目全部是 \"合集id/系列id\" 形状的字符串（如 \"engineering/L1\"、\"llm-dev/L0\"），不是对象。build-journey.py L212 直接下标读取。"
+        },
+        "first_read": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/first_read_item" },
+          "$comment": "起步文章推荐（data-json §4.1：每项以母稿相对路径 path 标识文章，以 why 解释推荐理由）。build-journey.py L139 spec.get(\"first_read\", []) 按可选读取；现状 5 个 period 全有，optional 没有——这正是它不进 required 的原因。"
+        }
+      },
+      "required": ["id", "title", "goal", "can_do", "stages"]
+    },
+    "first_read_item": {
+      "title": "起步文章推荐（first_read[] 的元素）",
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "$comment": "母稿相对路径（带 .md），须与 data/date-overrides.json 的键同格式（build-journey.py L171 会按此解析并报错）。"
+        },
+        "why": {
+          "type": "string",
+          "$comment": "推荐理由；build-journey.py L172 item.get(\"why\", \"\") 按可选读取，v0 不设 required。"
+        }
+      },
+      "required": ["path"]
+    }
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "knowledge-document.schema.json",
+  "title": "knowledge/content/documents/<合集>-<系列>.json（文章登记）",
+  "description": "data/knowledge/content/documents/<合集>-<系列>.json 的 v0 schema（124 个文件，共 724 个 item）。文件名约定即 <合集>-<系列>。字段语义出处：《design/data-json字段与页面应用规则.md》§5.4；required 依据 tools/build-knowledge.py cmd_validate（缺 items、缺 order、permalink 缺失/重复、role 非法、source 不存在均为 error）。",
+  "type": "object",
+  "properties": {
+    "collection_id": {
+      "type": "string",
+      "$comment": "所属合集 id；validate 校验 (collection_id, series_id) 必须指向已登记的系列（L489-492）。"
+    },
+    "series_id": {
+      "type": "string",
+      "$comment": "所属系列 id，须与文件名 <合集>-<系列> 的系列段一致。"
+    },
+    "items": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/item" },
+      "$comment": "文章登记条目数组（data-json §5.4）。"
+    }
+  },
+  "required": ["collection_id", "series_id", "items"],
+  "$comment": "required 依据：124/124 个文件的顶层键组合恰为 (collection_id, series_id, items)；validate 对缺 items 报 error（L493-496）。文件级无其他键。",
+  "$defs": {
+    "item": {
+      "title": "文章登记条目（items[] 的元素）",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "$comment": "知识树内部稳定标识（data-json §5.4）；validate 校验全局唯一（L499-505）。现状形如 \"L01-main-learning-path-01-build-and-codebase\"（系列内路径拼接）。"
+        },
+        "title": {
+          "type": "string",
+          "$comment": "展示标题；构建时可与实际文章信息核对（data-json §5.4）。"
+        },
+        "source": {
+          "type": "string",
+          "$comment": "对应 docs/ 母稿路径，内容身份引用（data-json §5.4）；validate 按它做语料全覆盖校验（缺登记/多登记都是 error）。现状形如 \"docs/source-tracks/<合集>/<系列>/<文章>.md\"（HTML 文章为 .html）。"
+        },
+        "permalink": {
+          "type": "string",
+          "$comment": "页面地址（rooted permalink），用于系列页链接、面包屑和相邻文章导航（data-json §5.4）；validate 校验非空且全局唯一。现状形如 \"/2026/08/18/source-tracks/<合集>/<系列>/<文章>/\"。"
+        },
+        "order": {
+          "type": "integer",
+          "$comment": "系列内排序（data-json §5.4）；validate 要求非空且系列内唯一。现状 724/724 全为整数。"
+        },
+        "role": {
+          "type": "string",
+          "$comment": "主线/选读/参考分组（data-json §5.4：core、optional、reference 等——「等」表示值集未封闭）。validate 用 platform.json enums.document_role 校验。现状 724/724 全为 \"core\"。"
+        },
+        "status": {
+          "type": "string",
+          "$comment": "发布状态（data-json §5.4：published、draft 等，草稿不进公开文章列表）。注意：现状 724/724 全为 \"published\"，而 platform.json enums.content_status（draft/active/maintained/archived）并不含 \"published\"——文档登记的 status 词表与 enums.content_status 是两套，validate 也不校验此字段。PR-2 建模时需裁决词表。"
+        },
+        "summary": {
+          "type": "string",
+          "$comment": "系列页的文章摘要（data-json §5.4）；validate 对缺失报 warning「编辑待补」。"
+        },
+        "stage_id": {
+          "type": "string",
+          "$comment": "可选子阶段归属（data-json §5.4），关联系列 stages[].id；validate 校验必须落在该系列的子阶段 id 集内。现状 184/724 个条目有（全是 postgresql）。"
+        },
+        "spine": {
+          "type": "boolean",
+          "$comment": "主线标记（现状 19 条，全为 true）：该文属系列主线章。注意同名陷阱：learning-path.json 里的 spine 是规则数组（对象列表），这里的 spine 是布尔标记——两个 schema 同名不同物。"
+        }
+      },
+      "required": ["id", "title", "source", "permalink", "order", "role", "status", "summary"],
+      "$comment": "required 依据：724/724 个条目全部具备这 8 个键；其中 id/order/source/permalink/role 是 validate 的 error 级必填。stage_id/spine 可选。"
+    }
+  }
+}

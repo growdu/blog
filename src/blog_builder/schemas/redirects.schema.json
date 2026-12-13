@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "redirects.schema.json",
+  "title": "redirects.json（旧 URL 路径 → 新文章相对路径的重定向表）",
+  "description": "data/redirects.json 的 v0 schema。字段语义出处：《design/data-json字段与页面应用规则.md》§4.2；详设 §2.3-7：带日期的旧键即使看似与新路径重复也必须保留（旧 permalink 日期可能不同）。",
+  "type": "object",
+  "additionalProperties": {
+    "type": "string",
+    "$comment": "重定向目标：新文章相对路径。现状 758 条全部无扩展名、不以 / 开头也不以 / 结尾（如 \"source-tracks/distributed/L2-consensus/raft协议动态调整quorum\"）。"
+  },
+  "propertyNames": {
+    "type": "string",
+    "$comment": "键：旧 URL 路径，不含 leading slash。现状 758 条里 11 条带旧日期段前缀（如 \"2022/10/25/cluster/raft/raft协议动态调整quorum\"），其余是无日期的旧目录路径；这些带日期的键是手工补的，迁移工具重写此表时必须保留（data/README.md）。"
+  },
+  "$comment": "这是一张纯映射表（无固定顶层键），所以没有 properties/required。additionalProperties 只约束值的类型为字符串，不是 additionalProperties:false。消费方：tools/sync-hexo.py L216 根据它生成兼容跳转页。"
+}

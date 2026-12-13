@@ -1,0 +1,4101 @@
+{
+  "total": 724,
+  "columns": 4,
+  "home_stage_limit": 8,
+  "tracks": [
+    {
+      "id": "llm-dev",
+      "title": "大模型开发",
+      "icon": "fas fa-brain",
+      "summary": "把大模型做成一个能上线的系统：开发环境、模型运行时、提示与上下文、检索增强、Agent 与推理服务、评测与成本、应用开发、多模态与实时交互",
+      "count": 31,
+      "url": "/learning/llm-dev/",
+      "stages": [
+        {
+          "id": "L0",
+          "title": "岗位地图与能力自测",
+          "goal": "先搞清楚要投哪一类岗位：四类 AI 岗位的分界线、每类的硬门槛、能被验证的自测题、可量化的指标语言，以及 12 周的练法与作品集模板。",
+          "count": 1,
+          "posts": [
+            {
+              "title": "大模型与 AI 岗位地图：招聘要求反推的能力矩阵与自测",
+              "url": "/2026/12/06/source-tracks/llm-dev/L0-job-map/job-map-and-skill-matrix/"
+            }
+          ]
+        },
+        {
+          "id": "L1",
+          "title": "开发环境与本地推理",
+          "goal": "先把环境跑起来：依赖与密钥怎么管、本地模型怎么跑、第一次请求怎么发出去，以及每个平台的坑分别在哪；要自托管的话，还有硬件基线、系统选型、存储部署与 GPU 软件栈四篇实操。",
+          "count": 10,
+          "posts": [
+            {
+              "title": "开发环境搭建：从零到跑通第一次模型调用",
+              "url": "/2026/12/01/source-tracks/llm-dev/L1-dev-environment/local-dev-setup/"
+            },
+            {
+              "title": "本地推理与自托管：选型、部署与硬件账",
+              "url": "/2026/12/01/source-tracks/llm-dev/L1-dev-environment/local-inference-and-self-hosting/"
+            },
+            {
+              "title": "本地 GPU 栈落地：驱动、CUDA、vLLM 容器与工具链",
+              "url": "/2026/12/02/source-tracks/llm-dev/L1-dev-environment/gpu-stack-deployment/"
+            },
+            {
+              "title": "本地部署的硬件基线：显存、内存与系统门槛",
+              "url": "/2026/12/02/source-tracks/llm-dev/L1-dev-environment/hardware-baseline/"
+            },
+            {
+              "title": "操作系统选型：从 Windows 20H2 到 Linux 的迁移决策",
+              "url": "/2026/12/02/source-tracks/llm-dev/L1-dev-environment/os-selection-and-migration/"
+            },
+            {
+              "title": "本地存储的部署清单：从采购到装后验证",
+              "url": "/2026/12/02/source-tracks/llm-dev/L1-dev-environment/storage-and-disk-layout/"
+            },
+            {
+              "title": "大模型开发的工具地图：哪些要读源码，哪些只要会用",
+              "url": "/2026/12/03/source-tracks/llm-dev/L1-dev-environment/dev-toolchain-map/"
+            },
+            {
+              "title": "nvcc 是什么：CUDA 从 .cu 到 SASS 的编译流水线",
+              "url": "/2026/12/05/source-tracks/llm-dev/L1-dev-environment/nvcc-and-cuda-compilation/"
+            },
+            {
+              "title": "Ubuntu 26.04 + NVIDIA 12GB：个人 AI Coding 环境部署手册",
+              "url": "/2026/12/09/source-tracks/llm-dev/L1-dev-environment/ubuntu26_nvidia12gb_vllm_opencode_deployment_guide/"
+            },
+            {
+              "title": "HF 下载模型、vLLM 启动服务、Claude 接入:一条链路的每个名词与参数",
+              "url": "/2026/12/11/source-tracks/llm-dev/L1-dev-environment/hf-vllm-claude-pipeline/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "title": "模型运行时与能力边界",
+          "goal": "先搞清楚一次调用内部发生了什么，以及模型的天花板在哪 —— 分清该调提示、该换模型、还是该换架构。",
+          "count": 3,
+          "posts": [
+            {
+              "title": "一次 API 调用里发生了什么：从分词到采样的完整链路",
+              "url": "/2026/12/01/source-tracks/llm-dev/L2-model-runtime/llm-request-lifecycle/"
+            },
+            {
+              "title": "模型选型与微调：什么时候该自己训一个模型",
+              "url": "/2026/12/01/source-tracks/llm-dev/L2-model-runtime/model-selection-and-fine-tuning/"
+            },
+            {
+              "title": "vLLM、PyTorch 与 Ollama：本地推理的三层栈",
+              "url": "/2026/12/05/source-tracks/llm-dev/L2-model-runtime/local-inference-stack/"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "title": "提示词与上下文工程",
+          "goal": "把需求变成模型能稳定执行的任务：提示的结构、输出契约、上下文预算与前缀缓存。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "提示词与上下文工程：把需求变成模型能稳定执行的任务",
+              "url": "/2026/12/01/source-tracks/llm-dev/L3-prompt-context/prompt-and-context-engineering/"
+            },
+            {
+              "title": "提示即代码：版本、评测集与回归门禁",
+              "url": "/2026/12/01/source-tracks/llm-dev/L3-prompt-context/prompt-as-code/"
+            }
+          ]
+        },
+        {
+          "id": "L4",
+          "title": "检索增强与向量",
+          "goal": "把私有知识接进模型：切块、嵌入、召回、重排，以及「检索到什么就答什么」这条硬约束。",
+          "count": 3,
+          "posts": [
+            {
+              "title": "向量库与嵌入模型选型：索引类型、维度、距离与重建",
+              "url": "/2026/12/01/source-tracks/llm-dev/L4-rag/embedding-and-vector-db/"
+            },
+            {
+              "title": "检索增强实战：分块、嵌入、重排，与「检索到什么就答什么」",
+              "url": "/2026/12/01/source-tracks/llm-dev/L4-rag/rag-in-practice/"
+            },
+            {
+              "title": "检索质量工程：用评测集把召回率拉到九成",
+              "url": "/2026/12/01/source-tracks/llm-dev/L4-rag/retrieval-quality-engineering/"
+            }
+          ]
+        },
+        {
+          "id": "L5",
+          "title": "Agent、工具调用与推理服务",
+          "goal": "从能跑到上线：工具调用的协议与权限、编排的三个上限、推理服务的旋钮与观测。",
+          "count": 4,
+          "posts": [
+            {
+              "title": "Agent、工具调用与推理服务：把能跑的东西变成能上线的服务",
+              "url": "/2026/12/01/source-tracks/llm-dev/L5-agent-serving/agent-and-inference-serving/"
+            },
+            {
+              "title": "Agent 的可观测与护栏：多步任务怎么不跑飞",
+              "url": "/2026/12/01/source-tracks/llm-dev/L5-agent-serving/agent-observability-and-guardrails/"
+            },
+            {
+              "title": "多智能体协作：supervisor、专家并行与 handoff",
+              "url": "/2026/12/01/source-tracks/llm-dev/L5-agent-serving/multi-agent-collaboration/"
+            },
+            {
+              "title": "MCP 的扩展体系：规范本体、Skills、Tasks 与 File Uploads",
+              "url": "/2026/12/03/source-tracks/llm-dev/L5-agent-serving/mcp-protocol-and-extensions/"
+            }
+          ]
+        },
+        {
+          "id": "L6",
+          "title": "评测与成本",
+          "goal": "怎么证明它变好了、算清每一分钱：离线评测集与回归门禁、token 成本模型、模型分流与批处理。",
+          "count": 3,
+          "posts": [
+            {
+              "title": "算清大模型的账：token 成本、单位经济学与模型分流",
+              "url": "/2026/12/01/source-tracks/llm-dev/L6-eval-and-cost/cost-model-and-routing/"
+            },
+            {
+              "title": "数据飞轮：从生产日志到可回归的评测集",
+              "url": "/2026/12/01/source-tracks/llm-dev/L6-eval-and-cost/data-flywheel/"
+            },
+            {
+              "title": "给大模型系统做评测：离线评测集、判官与回归",
+              "url": "/2026/12/01/source-tracks/llm-dev/L6-eval-and-cost/eval-harness/"
+            }
+          ]
+        },
+        {
+          "id": "L7",
+          "title": "应用开发与交付",
+          "goal": "把模型接进真实产品：后端怎么封装、流式怎么落到界面、会话怎么存、上线后怎么运维。",
+          "count": 3,
+          "posts": [
+            {
+              "title": "应用开发入门：把模型接进你的后端",
+              "url": "/2026/12/01/source-tracks/llm-dev/L7-app-development/backend-integration/"
+            },
+            {
+              "title": "生产化：流式、会话存储与多租户",
+              "url": "/2026/12/01/source-tracks/llm-dev/L7-app-development/production-hardening/"
+            },
+            {
+              "title": "提示注入纵深防御：从威胁模型到六层防线",
+              "url": "/2026/12/01/source-tracks/llm-dev/L7-app-development/prompt-injection-defense/"
+            }
+          ]
+        },
+        {
+          "id": "L8",
+          "title": "多模态与实时交互",
+          "goal": "让模型看得见、听得见、说得出来：图像与文档怎么送进去、token 代价怎么算、语音与实时对话怎么接。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "多模态输入：图像、文档与音频怎么送进模型",
+              "url": "/2026/12/01/source-tracks/llm-dev/L8-multimodal/multimodal-input/"
+            },
+            {
+              "title": "实时交互与语音：Realtime API 与流式音频",
+              "url": "/2026/12/01/source-tracks/llm-dev/L8-multimodal/realtime-and-voice/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gpu-systems",
+      "title": "算力与系统 · GPU 编程",
+      "icon": "fas fa-microchip",
+      "summary": "从 CPU 编程转向 GPU 编程：并行思维的三次转向、写第一个 CUDA kernel、性能分析与算子调优、训练并行与显存优化、推理优化与调度、集群通信与算力调度",
+      "count": 15,
+      "url": "/learning/gpu-systems/",
+      "stages": [
+        {
+          "id": "L1",
+          "title": "GPU 编程入门：从 CPU 到 GPU",
+          "goal": "先把 GPU 的执行模型、内存模型、编程模型讲清楚：为什么把 CPU 的循环原样搬过去通常慢几十倍，以及三次思维转向该怎么改。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "从 CPU 到 GPU：并行思维的三次转向",
+              "url": "/2026/12/06/source-tracks/gpu-systems/L1-cpu-to-gpu/cpu-to-gpu-paradigm/"
+            },
+            {
+              "title": "主机与设备之间的数据搬运：为什么你的 kernel 在等 PCIe",
+              "url": "/2026/12/07/source-tracks/gpu-systems/L1-cpu-to-gpu/host-device-transfer-overlap/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "title": "写你的第一个 CUDA kernel",
+          "goal": "动手写：搭一个能编译能跑的最小项目，写出合并访存的向量加、warp shuffle 与共享内存两级归约，并第一次用 nsys / ncu 量时间。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "写你的第一个 CUDA kernel：从向量加到分块归约",
+              "url": "/2026/12/06/source-tracks/gpu-systems/L2-cuda-kernel/first-cuda-kernel/"
+            },
+            {
+              "title": "把一个 kernel 写对：精度、竞态、占用率与调试清单",
+              "url": "/2026/12/07/source-tracks/gpu-systems/L2-cuda-kernel/kernel-correctness-and-debugging/"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "title": "性能分析与算子调优",
+          "goal": "用 ncu 说清一个 kernel 慢在哪：Roofline 判据、占用率的真实含义、warp 停顿原因，然后按结论改——合并访存、向量化访存、寄存器压力、共享内存分块、算子融合、Tensor Core。",
+          "count": 3,
+          "posts": [
+            {
+              "title": "矩阵乘的三代优化：从一行代码到打满 Tensor Core",
+              "url": "/2026/12/06/source-tracks/gpu-systems/L3-perf-tuning/matmul-optimization-tiles-and-tensor-cores/"
+            },
+            {
+              "title": "性能分析与算子调优：先说清慢在哪，再动手",
+              "url": "/2026/12/06/source-tracks/gpu-systems/L3-perf-tuning/perf-analysis-and-kernel-tuning/"
+            },
+            {
+              "title": "不写 CUDA 也能写 kernel：Triton、CuTe DSL 与库路线",
+              "url": "/2026/12/08/source-tracks/gpu-systems/L3-perf-tuning/dsl-and-library-kernels/"
+            }
+          ]
+        },
+        {
+          "id": "L4",
+          "title": "训练并行与显存优化",
+          "goal": "训练怎么切：数据并行、张量并行、流水线并行、序列并行与专家并行各自切什么、通信代价多大；ZeRO 与 FSDP 怎么把显存账算平；MFU 怎么读。",
+          "count": 3,
+          "posts": [
+            {
+              "title": "训练并行与显存优化：把一张卡放不下的模型，切给多张卡",
+              "url": "/2026/12/06/source-tracks/gpu-systems/L4-training-parallel/training-parallelism-and-memory/"
+            },
+            {
+              "title": "流水线并行的气泡账：从 1F1B 到零气泡与 DualPipe",
+              "url": "/2026/12/07/source-tracks/gpu-systems/L4-training-parallel/pipeline-bubble-and-scheduling/"
+            },
+            {
+              "title": "并行网格怎么排：TP / PP / DP / EP 四个度各占哪一维",
+              "url": "/2026/12/08/source-tracks/gpu-systems/L4-training-parallel/device-mesh-tp-pp-dp/"
+            }
+          ]
+        },
+        {
+          "id": "L5",
+          "title": "推理优化与调度",
+          "goal": "推理怎么省：KV cache 的账与 PagedAttention、连续批处理与分块 prefill、量化怎么选、Prefill/Decode 分离与投机解码，以及 TTFT / TPOT / Goodput 怎么读。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "FlashAttention 与 PagedAttention 深入：把显存账算平的两把刀",
+              "url": "/2026/12/06/source-tracks/gpu-systems/L5-inference-serving/flashattention-and-pagedattention/"
+            },
+            {
+              "title": "推理优化与调度：让模型答得快、答得起",
+              "url": "/2026/12/06/source-tracks/gpu-systems/L5-inference-serving/inference-optimization-and-scheduling/"
+            }
+          ]
+        },
+        {
+          "id": "L6",
+          "title": "集群通信与算力调度",
+          "goal": "多卡到多机：NCCL 的集合通信与拓扑、分层归约、Kubernetes 上的 GPU Operator 与 gang 调度与拓扑感知，以及故障、掉卡与成本怎么管。",
+          "count": 3,
+          "posts": [
+            {
+              "title": "集群通信与算力调度：多卡、多机、多集群",
+              "url": "/2026/12/06/source-tracks/gpu-systems/L6-cluster-scheduling/cluster-communication-and-scheduling/"
+            },
+            {
+              "title": "GPU 集群的落地手册：通信调优、故障排查与容量规划",
+              "url": "/2026/12/06/source-tracks/gpu-systems/L6-cluster-scheduling/gpu-cluster-operations-runbook/"
+            },
+            {
+              "title": "数据怎么喂进 GPU：主机、网卡、存储三条路的瓶颈",
+              "url": "/2026/12/08/source-tracks/gpu-systems/L6-cluster-scheduling/gpudirect-rdma-and-data-pipeline/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "postgresql",
+      "title": "PostgreSQL 源码内核",
+      "icon": "fas fa-database",
+      "summary": "从「会用 PostgreSQL」到「读得懂、还改得动它的源码」",
+      "count": 213,
+      "url": "/learning/postgresql/",
+      "stages": [
+        {
+          "id": "L01",
+          "title": "进程启动与代码布局",
+          "goal": "能在本地编译出带调试符号的 PG，并用 GDB 跟一条 SQL 走完它的入口。",
+          "count": 13,
+          "posts": [
+            {
+              "title": "01 编译调试与代码布局",
+              "url": "/2026/08/18/source-tracks/postgresql/L01-main/learning-path/01-build-and-codebase/"
+            },
+            {
+              "title": "02 进程架构与生命周期",
+              "url": "/2026/08/18/source-tracks/postgresql/L01-main/learning-path/02-process-architecture/"
+            },
+            {
+              "title": "pgsql架构",
+              "url": "/2022/04/13/source-tracks/postgresql/L01-main/pgsql_main_structure/"
+            },
+            {
+              "title": "initdb",
+              "url": "/2022/06/13/source-tracks/postgresql/L01-main/initdb/"
+            },
+            {
+              "title": "pg_ctl",
+              "url": "/2022/06/13/source-tracks/postgresql/L01-main/pg_ctl/"
+            },
+            {
+              "title": "postgresql基本操作与基本对象",
+              "url": "/2023/05/17/source-tracks/postgresql/L01-main/postgresql%E5%9F%BA%E6%93%8D/"
+            },
+            {
+              "title": "Postgres中postmaster代码解析(--boot和--single)",
+              "url": "/2023/06/25/source-tracks/postgresql/L01-main/Postgres%E4%B8%ADpostmaster%E4%BB%A3%E7%A0%81%E8%A7%A3%E6%9E%90%28--boot%E5%92%8C--single%29/"
+            },
+            {
+              "title": "code-server调试postgresql",
+              "url": "/2024/07/04/source-tracks/postgresql/L01-main/code-server%E8%B0%83%E8%AF%95postgresql/"
+            },
+            {
+              "title": "postgresql源码阅读（一）",
+              "url": "/2024/07/31/source-tracks/postgresql/L01-main/part1/"
+            },
+            {
+              "title": "用 Meson 编译 PostgreSQL：从配置到回归测试的完整命令清单",
+              "url": "/2026/08/20/source-tracks/postgresql/L01-main/meson-pg/"
+            },
+            {
+              "title": "从 `postgres` 二进制到生产级守护 —— PostgreSQL 最外层模块与启动全流程拆解",
+              "url": "/2026/09/02/source-tracks/postgresql/L01-main/postgresql-module-architecture/"
+            },
+            {
+              "title": "PostgreSQL libpq 机制与缓冲区详解",
+              "url": "/2026/09/23/source-tracks/postgresql/L01-main/postgresql-libpq-mechanism/"
+            },
+            {
+              "title": "PostgreSQL 核心架构:六个不变量,一张地图",
+              "url": "/2026/12/11/source-tracks/postgresql/L01-main/postgresql-core-architecture/"
+            }
+          ]
+        },
+        {
+          "id": "L02",
+          "title": "后台进程家族",
+          "goal": "能说清 postmaster 拉起的每个后台进程各干什么、什么时候退出。",
+          "count": 5,
+          "posts": [
+            {
+              "title": "15 后台进程家族：postmaster 拉起的每一个进程",
+              "url": "/2026/12/11/source-tracks/postgresql/L02-postmaster/learning-path/15-background-processes/"
+            },
+            {
+              "title": "BgWriter",
+              "url": "/2022/04/22/source-tracks/postgresql/L02-postmaster/BgWriter/"
+            },
+            {
+              "title": "WalWriter",
+              "url": "/2022/04/22/source-tracks/postgresql/L02-postmaster/WalWriter/"
+            },
+            {
+              "title": "PostgreSQL Checkpoint 机制浅析",
+              "url": "/2023/05/17/source-tracks/postgresql/L02-postmaster/checkpoint%E6%9C%BA%E5%88%B6%E6%B5%85%E6%9E%90/"
+            },
+            {
+              "title": "PostgreSQL Background Worker 全解：从 RegisterBackgroundWorker 到 4 类逻辑复制 worker",
+              "url": "/2026/09/04/source-tracks/postgresql/L02-postmaster/postgresql-background-worker/"
+            }
+          ]
+        },
+        {
+          "id": "L03",
+          "title": "存储引擎与共享内存",
+          "goal": "能说清一个页从磁盘到 buffer 再到 backend 的全过程，以及页与文件的关系。",
+          "count": 12,
+          "posts": [
+            {
+              "title": "04 存储抽象层 SMGR",
+              "url": "/2026/08/18/source-tracks/postgresql/L03-storage/learning-path/04-storage-abstraction/"
+            },
+            {
+              "title": "05 缓冲区管理",
+              "url": "/2026/08/18/source-tracks/postgresql/L03-storage/learning-path/05-buffer-manager/"
+            },
+            {
+              "title": "pgsql之page",
+              "url": "/2022/04/13/source-tracks/postgresql/L03-storage/file/pgsql_page/"
+            },
+            {
+              "title": "pg内存管理",
+              "url": "/2022/04/13/source-tracks/postgresql/L03-storage/mm/pgsql%E5%86%85%E5%AD%98%E7%AE%A1%E7%90%86/"
+            },
+            {
+              "title": "pgsql 存储管理",
+              "url": "/2022/04/13/source-tracks/postgresql/L03-storage/pgsql_storage/"
+            },
+            {
+              "title": "pg共享内存",
+              "url": "/2022/05/16/source-tracks/postgresql/L03-storage/pg%E5%85%B1%E4%BA%AB%E5%86%85%E5%AD%98/"
+            },
+            {
+              "title": "干货  PostgreSQL数据表文件底层结构布局分析 - 知乎",
+              "url": "/2023/05/17/source-tracks/postgresql/L03-storage/%E5%B9%B2%E8%B4%A7%20%20PostgreSQL%E6%95%B0%E6%8D%AE%E8%A1%A8%E6%96%87%E4%BB%B6%E5%BA%95%E5%B1%82%E7%BB%93%E6%9E%84%E5%B8%83%E5%B1%80%E5%88%86%E6%9E%90%20-%20%E7%9F%A5%E4%B9%8E/"
+            },
+            {
+              "title": "PosgreSQL FSM文件解析 – 蛋挞",
+              "url": "/2024/02/21/source-tracks/postgresql/L03-storage/PosgreSQL%20FSM%E6%96%87%E4%BB%B6%E8%A7%A3%E6%9E%90%20%E2%80%93%20%E8%9B%8B%E6%8C%9E/"
+            },
+            {
+              "title": "PostgreSQL 内存管理：一片共享内存，三座分配器，一座缓冲池",
+              "url": "/2026/08/20/source-tracks/postgresql/L03-storage/postgresql-memory-management/"
+            },
+            {
+              "title": "PostgreSQL 共享内存机制:原理、使用与开发",
+              "url": "/2026/09/07/source-tracks/postgresql/L03-storage/postgresql-shared-memory/"
+            },
+            {
+              "title": "Linux 共享内存机制:从内核到主流项目实践",
+              "url": "/2026/09/07/source-tracks/postgresql/L03-storage/linux-shared-memory/"
+            },
+            {
+              "title": "PostgreSQL Latch 机制详解：从一行 SetLatch 到 epoll 的内核之旅",
+              "url": "/2026/09/23/source-tracks/postgresql/L03-storage/postgresql-latch-mechanism/"
+            }
+          ]
+        },
+        {
+          "id": "L04",
+          "title": "堆表与元组",
+          "goal": "能说清一行数据在堆表里怎么存、怎么被找到、怎么被改。",
+          "count": 7,
+          "posts": [
+            {
+              "title": "06 堆表与 MVCC",
+              "url": "/2026/08/18/source-tracks/postgresql/L04-access-heap/learning-path/06-heap-and-mvcc/"
+            },
+            {
+              "title": "insert data",
+              "url": "/2022/04/25/source-tracks/postgresql/L04-access-heap/insert_data/"
+            },
+            {
+              "title": "在另一个终端",
+              "url": "/2023/05/17/source-tracks/postgresql/L04-access-heap/PostgreSQL%E7%9A%84insert%E8%AF%AD%E5%8F%A5%E6%89%A7%E8%A1%8C%E8%BF%87%E7%A8%8B%E5%88%86%E6%9E%90%20-%20%E5%A2%A8%E5%A4%A9%E8%BD%AE/"
+            },
+            {
+              "title": "Postgresql 触发器详解",
+              "url": "/2024/02/19/source-tracks/postgresql/L04-access-heap/Postgresql%E8%A7%A6%E5%8F%91%E5%99%A8%E8%AF%A6%E8%A7%A3/"
+            },
+            {
+              "title": "PostgreSQL TOAST 机制源码级深度拆解：从 8KB 页面限制到 chunked 分散对齐",
+              "url": "/2026/10/14/source-tracks/postgresql/L04-access-heap/postgresql-toast-deep-dive/"
+            },
+            {
+              "title": "PostgreSQL 读一行数据源码级深度拆解：MVCC 在每个环节的落点",
+              "url": "/2026/10/26/source-tracks/postgresql/L04-access-heap/postgresql-read-a-row-deep-dive/"
+            },
+            {
+              "title": "PostgreSQL TOAST 与内核模块:和普通表差在哪,以及它对 WAL、逻辑复制动了什么",
+              "url": "/2026/12/10/source-tracks/postgresql/L04-access-heap/postgresql-toast-wal-logical-replication/"
+            }
+          ]
+        },
+        {
+          "id": "L05",
+          "title": "MVCC 与事务",
+          "goal": "能说清隔离级别到底靠什么实现、行锁加在哪一层、死锁怎么检测。",
+          "count": 9,
+          "posts": [
+            {
+              "title": "08 事务、锁与并发",
+              "url": "/2026/08/18/source-tracks/postgresql/L05-access-transam/learning-path/08-locks-and-concurrency/"
+            },
+            {
+              "title": "PostgreSQL MVCC：一条数据是如何拥有\"分身术\"的",
+              "url": "/2026/08/20/source-tracks/postgresql/L05-access-transam/postgresql-mvcc/"
+            },
+            {
+              "title": "PostgreSQL 事务：一次 BEGIN 与 COMMIT 背后的双层世界",
+              "url": "/2026/08/20/source-tracks/postgresql/L05-access-transam/postgresql-transaction-lifecycle/"
+            },
+            {
+              "title": "PostgreSQL 行锁机制深度解析:从 MVCC 到多级锁的完整链路",
+              "url": "/2026/09/11/source-tracks/postgresql/L05-access-transam/postgresql-row-lock/"
+            },
+            {
+              "title": "PostgreSQL 逻辑复制里 `RUNNING_XACTS` 写入机制与快照 `xmin / xmax / xip` 的演化：源码级深度拆解",
+              "url": "/2026/10/10/source-tracks/postgresql/L05-access-transam/postgresql-running-xacts-snapshot/"
+            },
+            {
+              "title": "PostgreSQL 行锁机制源码级深度拆解：4 种锁模式 + xmax + MultiXact 的完整链路",
+              "url": "/2026/10/15/source-tracks/postgresql/L05-access-transam/postgresql-row-lock-deep-dive/"
+            },
+            {
+              "title": "openGauss 通过 CSN 保证全序的源码级深度分析:从 nextCommitSeqNo 原子计数到订阅端 CSN 校验",
+              "url": "/2026/10/19/source-tracks/postgresql/L05-access-transam/opengauss-csn-total-ordering/"
+            },
+            {
+              "title": "PostgreSQL 自治事务：一个进程一条事务的铁律，和它为什么只属于 backend",
+              "url": "/2026/12/10/source-tracks/postgresql/L05-access-transam/postgresql-autonomous-transaction/"
+            },
+            {
+              "title": "PostgreSQL 三级锁与八级锁:锁栈全景——从自旋锁到 ACCESS EXCLUSIVE",
+              "url": "/2026/12/10/source-tracks/postgresql/L05-access-transam/postgresql-lock-levels/"
+            }
+          ]
+        },
+        {
+          "id": "L06",
+          "title": "索引通用层",
+          "goal": "能说清索引的通用层（am、scan、insert）怎么把具体的索引实现接进来。",
+          "count": 4,
+          "posts": [
+            {
+              "title": "07 B-Tree 索引",
+              "url": "/2026/08/18/source-tracks/postgresql/L06-access-index/learning-path/07-btree-index/"
+            },
+            {
+              "title": "10 进阶特性",
+              "url": "/2026/08/18/source-tracks/postgresql/L06-access-index/learning-path/10-advanced-topics/"
+            },
+            {
+              "title": "20 索引访问方法：AM 通用层与扫描接口",
+              "url": "/2026/12/11/source-tracks/postgresql/L06-access-index/learning-path/20-index-am-framework/"
+            },
+            {
+              "title": "PostgreSQL 核心特性全景：12 大功能的设计动因、实现原理与版本演化",
+              "url": "/2026/09/29/source-tracks/postgresql/L06-access-index/postgresql-core-features/"
+            }
+          ]
+        },
+        {
+          "id": "L07",
+          "title": "B-tree 与 Hash 索引",
+          "goal": "能说清 B-tree 怎么分裂、怎么并发、可见性怎么参与。",
+          "count": 5,
+          "posts": [
+            {
+              "title": "16 B-tree 的分裂与并发、Hash 索引的实现",
+              "url": "/2026/12/11/source-tracks/postgresql/L07-access-nbtree/learning-path/16-btree-hash-internals/"
+            },
+            {
+              "title": "PostgreSQL 统计信息：采样、统计槽与规划器",
+              "url": "/2022/10/25/source-tracks/postgresql/L07-access-nbtree/stats/"
+            },
+            {
+              "title": "pg常用函数",
+              "url": "/2026/03/11/source-tracks/postgresql/L07-access-nbtree/pg%E5%B8%B8%E7%94%A8%E5%87%BD%E6%95%B0/"
+            },
+            {
+              "title": "PostgreSQL 分区表：从一行 `PARTITION BY` 到路由热路径的全链路拆解",
+              "url": "/2026/08/24/source-tracks/postgresql/L07-access-nbtree/postgresql-partition-handling/"
+            },
+            {
+              "title": "PostgreSQL vs SQL Server 分区表实战：步骤、场景与差异对比",
+              "url": "/2026/08/24/source-tracks/postgresql/L07-access-nbtree/postgresql-vs-sqlserver-partitioning/"
+            }
+          ]
+        },
+        {
+          "id": "L08",
+          "title": "系统目录",
+          "goal": "能查清一个系统表与它的索引，并说清 syscache 与 relcache 怎么缓存它们。",
+          "count": 10,
+          "posts": [
+            {
+              "title": "17 系统目录：一切皆表的实现——两套缓存与失效广播",
+              "url": "/2026/12/11/source-tracks/postgresql/L08-catalog/learning-path/17-catalog-caches/"
+            },
+            {
+              "title": "数据库命名空间机制对比",
+              "url": "/2026/07/03/source-tracks/postgresql/L08-catalog/%E5%91%BD%E5%90%8D%E7%A9%BA%E9%97%B4/"
+            },
+            {
+              "title": "多数据库模式命名空间问题",
+              "url": "/2026/07/03/source-tracks/postgresql/L08-catalog/%E5%A4%9A%E6%95%B0%E6%8D%AE%E5%BA%93%E6%A8%A1%E5%BC%8F%E5%91%BD%E5%90%8D%E7%A9%BA%E9%97%B4%E9%97%AE%E9%A2%98/"
+            },
+            {
+              "title": "PostgreSQL 逻辑复制：`publish_via_partition_root` 的完整行为分析",
+              "url": "/2026/08/24/source-tracks/postgresql/L08-catalog/postgresql-logical-replication-publish-via-partition-root/"
+            },
+            {
+              "title": "PostgreSQL 逻辑复制表的生命周期：从 `pg_replication_slots` 到 `pg_subscription_rel` 的全景图",
+              "url": "/2026/08/26/source-tracks/postgresql/L08-catalog/postgresql-logical-replication-tables-lifecycle/"
+            },
+            {
+              "title": "PostgreSQL 内核开发：读取一张表的 9 步标准流程与缓存全景",
+              "url": "/2026/09/04/source-tracks/postgresql/L08-catalog/postgresql-read-catalog-table/"
+            },
+            {
+              "title": "PostgreSQL 元数据存储机制：从磁盘文件到内存缓存，`pg_class` 撑起的整个系统表体系",
+              "url": "/2026/09/29/source-tracks/postgresql/L08-catalog/postgresql-catalog-storage/"
+            },
+            {
+              "title": "PostgreSQL syscache 模块源码深度拆解:CatCache 数据结构、LRU 哈希表、cache invalidation 全链路",
+              "url": "/2026/10/20/source-tracks/postgresql/L08-catalog/postgresql-syscache-deep-dive/"
+            },
+            {
+              "title": "PostgreSQL 目录快照源码级深度拆解：系统表读取的 MVCC 真相与失效机制",
+              "url": "/2026/10/27/source-tracks/postgresql/L08-catalog/postgresql-catalog-snapshot-deep-dive/"
+            },
+            {
+              "title": "PostgreSQL Schema 与 search_path：从名称解析源码到 DDL 对象归属",
+              "url": "/2026/11/10/source-tracks/postgresql/L08-catalog/postgresql-schema-search-path/"
+            }
+          ]
+        },
+        {
+          "id": "L09",
+          "title": "WAL 记录与恢复",
+          "goal": "能说清一次提交落盘了什么、崩了以后靠什么爬起来。",
+          "count": 8,
+          "posts": [
+            {
+              "title": "09 WAL 与恢复",
+              "url": "/2026/08/18/source-tracks/postgresql/L09-xlog/learning-path/09-wal-and-recovery/"
+            },
+            {
+              "title": "11 崩溃恢复深入",
+              "url": "/2026/08/18/source-tracks/postgresql/L09-xlog/learning-path/11-crash-recovery/"
+            },
+            {
+              "title": "pg_checksum",
+              "url": "/2022/05/16/source-tracks/postgresql/L09-xlog/pg_checksum/"
+            },
+            {
+              "title": "xlog",
+              "url": "/2022/05/16/source-tracks/postgresql/L09-xlog/xlog/"
+            },
+            {
+              "title": "数据库数据完整性问题（块折断）",
+              "url": "/2022/06/13/source-tracks/postgresql/L09-xlog/full_page_writes/"
+            },
+            {
+              "title": "wal机制浅析",
+              "url": "/2023/05/17/source-tracks/postgresql/L09-xlog/wal%E6%9C%BA%E5%88%B6%E6%B5%85%E6%9E%90/"
+            },
+            {
+              "title": "数据库崩溃恢复",
+              "url": "/2023/05/17/source-tracks/postgresql/L09-xlog/%E6%95%B0%E6%8D%AE%E5%BA%93%E5%B4%A9%E6%BA%83%E6%81%A2%E5%A4%8D/"
+            },
+            {
+              "title": "PostgreSQL WAL 记录类型完全指南：21 个 RMGR × 80+ 种记录的源码级拆解",
+              "url": "/2026/10/12/source-tracks/postgresql/L09-xlog/postgresql-wal-record-types/"
+            }
+          ]
+        },
+        {
+          "id": "L10",
+          "title": "执行器",
+          "goal": "能说清一条 SQL 从 parse 到 plan 到 execute 的每一步落在哪个节点。",
+          "count": 4,
+          "posts": [
+            {
+              "title": "03 查询执行全景",
+              "url": "/2026/08/18/source-tracks/postgresql/L10-executor/learning-path/03-query-pipeline/"
+            },
+            {
+              "title": "PostgreSQL 18 并行 Worker 机制全解：从 `ParallelContext` 到 `ParallelQueryMain` 的全链路",
+              "url": "/2026/09/04/source-tracks/postgresql/L10-executor/postgresql-parallel-worker/"
+            },
+            {
+              "title": "PostgreSQL 18 内核数据结构全景：RangeVar 与 20+ 个核心数据结构源码级拆解",
+              "url": "/2026/10/13/source-tracks/postgresql/L10-executor/postgresql-rangevar-and-data-structures/"
+            },
+            {
+              "title": "PostgreSQL 逻辑复制 Stream 执行逻辑源码级拆解：从 reorderbuffer 触发到订阅端落盘回放",
+              "url": "/2026/10/27/source-tracks/postgresql/L10-executor/postgresql-stream-execution-logic/"
+            }
+          ]
+        },
+        {
+          "id": "L11",
+          "title": "优化器",
+          "goal": "能说清优化器怎么把查询树变成执行计划、代价是怎么估的。",
+          "count": 3,
+          "posts": [
+            {
+              "title": "18 优化器：从 Query 到 Plan——代价模型、路径选择与连接算法",
+              "url": "/2026/12/11/source-tracks/postgresql/L11-optimizer/learning-path/18-optimizer-cost-model/"
+            },
+            {
+              "title": "当我们在说\"数据库\"的时候，我们到底在说什么 —— 从用户的视角拆解 PostgreSQL 的能力与接口",
+              "url": "/2026/09/01/source-tracks/postgresql/L11-optimizer/postgresql-user-capabilities/"
+            },
+            {
+              "title": "如何成为资深的 PostgreSQL 内核开发者：从 0 到 Committer 的 18 个月路线 + 36 个内核主题地图 + 12 大子系统架构",
+              "url": "/2026/10/14/source-tracks/postgresql/L11-optimizer/postgresql-senior-kernel-developer/"
+            }
+          ]
+        },
+        {
+          "id": "L12",
+          "title": "内置命令与 DDL",
+          "goal": "能说清一条 DDL 命令在命令层、catalog、磁盘之间怎么走完一圈。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "19 DDL 的全链路：从命令分派到落盘",
+              "url": "/2026/12/11/source-tracks/postgresql/L12-commands/learning-path/19-ddl-execution-path/"
+            },
+            {
+              "title": "PostgreSQL 逻辑复制订阅参数全解：从 run_as_owner 到 disable_on_error",
+              "url": "/2026/08/21/source-tracks/postgresql/L12-commands/postgresql-logical-replication-options/"
+            }
+          ]
+        },
+        {
+          "id": "L13",
+          "title": "流复制与高可用",
+          "goal": "能说清主备之间怎么流复制、复制槽挡住了什么、故障怎么切换。",
+          "count": 19,
+          "posts": [
+            {
+              "title": "12 物理复制深入",
+              "url": "/2026/08/18/source-tracks/postgresql/L13-replication-physical/learning-path/12-physical-replication/"
+            },
+            {
+              "title": "repmgr",
+              "url": "/2022/04/13/source-tracks/postgresql/L13-replication-physical/pgsql_repmgr/"
+            },
+            {
+              "title": "pg_replication",
+              "url": "/2022/04/28/source-tracks/postgresql/L13-replication-physical/pg_replication/"
+            },
+            {
+              "title": "pg_walsender",
+              "url": "/2022/04/29/source-tracks/postgresql/L13-replication-physical/pg_walsender/"
+            },
+            {
+              "title": "流复制心跳超时问题",
+              "url": "/2022/05/23/source-tracks/postgresql/L13-replication-physical/pg_replication_keepalive/"
+            },
+            {
+              "title": "pg_walreceiver",
+              "url": "/2022/05/23/source-tracks/postgresql/L13-replication-physical/pg_walreceiver/"
+            },
+            {
+              "title": "repmgr搭建集群",
+              "url": "/2022/06/13/source-tracks/postgresql/L13-replication-physical/repmgr_cluster/"
+            },
+            {
+              "title": "PostgreSQL 同步流复制原理和代码浅析-阿里云开发者社区",
+              "url": "/2023/05/17/source-tracks/postgresql/L13-replication-physical/PostgreSQL%20%E5%90%8C%E6%AD%A5%E6%B5%81%E5%A4%8D%E5%88%B6%E5%8E%9F%E7%90%86%E5%92%8C%E4%BB%A3%E7%A0%81%E6%B5%85%E6%9E%90-%E9%98%BF%E9%87%8C%E4%BA%91%E5%BC%80%E5%8F%91%E8%80%85%E7%A4%BE%E5%8C%BA/"
+            },
+            {
+              "title": "PostgreSQL 流复制：WalReceiver 与 startup 进程的交互逻辑",
+              "url": "/2023/05/17/source-tracks/postgresql/L13-replication-physical/PostgreSQL%E6%95%B0%E6%8D%AE%E5%BA%93%E5%A4%8D%E5%88%B6%E2%80%94%E2%80%94%E5%90%8E%E5%8F%B0%E4%B8%80%E7%AD%89%E5%85%AC%E6%B0%91%E8%BF%9B%E7%A8%8BWalReceiver%26startup%E4%BA%A4%E4%BA%92_postgressql%20walreceive%E7%BA%BF%E7%A8%8B_%E8%82%A5%E5%8F%94%E8%8F%8C%E7%9A%84%E5%8D%9A%E5%AE%A2-CSDN%E5%8D%9A%E5%AE%A2/"
+            },
+            {
+              "title": "PostgreSQL的后台进程walsender分析 - 关系型数据库 - 亿速云",
+              "url": "/2023/05/17/source-tracks/postgresql/L13-replication-physical/PostgreSQL%E7%9A%84%E5%90%8E%E5%8F%B0%E8%BF%9B%E7%A8%8Bwalsender%E5%88%86%E6%9E%90%20-%20%E5%85%B3%E7%B3%BB%E5%9E%8B%E6%95%B0%E6%8D%AE%E5%BA%93%20-%20%E4%BA%BF%E9%80%9F%E4%BA%91/"
+            },
+            {
+              "title": "tcpdump -i eth1 -s0 -nnX -w startup_trust.cap",
+              "url": "/2023/05/17/source-tracks/postgresql/L13-replication-physical/postgresql%20startup%E5%A4%84%E7%90%86%20-%20postgresql%E5%86%85%E6%A0%B8%E5%88%86%E6%9E%90%20-%20SegmentFault%20%E6%80%9D%E5%90%A6/"
+            },
+            {
+              "title": "postgresql流复制同异步分析",
+              "url": "/2023/05/17/source-tracks/postgresql/L13-replication-physical/postgresql%E6%B5%81%E5%A4%8D%E5%88%B6%E5%90%8C%E5%BC%82%E6%AD%A5%E5%88%86%E6%9E%90/"
+            },
+            {
+              "title": "1. 确认归档是通的（主库）",
+              "url": "/2023/07/21/source-tracks/postgresql/L13-replication-physical/%E8%AF%A6%E8%A7%A3%E5%AE%8C%E6%95%B4%E6%81%A2%E5%A4%8D%E5%8F%8A%E5%9F%BA%E4%BA%8E%E6%97%B6%E9%97%B4%E7%82%B9%E7%9A%84%E6%81%A2%E5%A4%8D/"
+            },
+            {
+              "title": "- 连接设置 Connection Settings -",
+              "url": "/2024/02/06/source-tracks/postgresql/L13-replication-physical/postgresql%E2%80%94%E2%80%94%E6%B5%81%E5%A4%8D%E5%88%B6%E5%92%8Cwal%E6%97%A5%E5%BF%97%EF%BC%88%E5%85%AB%EF%BC%89/"
+            },
+            {
+              "title": "docker搭建Postgresql主备集群",
+              "url": "/2024/02/21/source-tracks/postgresql/L13-replication-physical/docker%E6%90%AD%E5%BB%BAPostgresql%E4%B8%BB%E5%A4%87%E9%9B%86%E7%BE%A4/"
+            },
+            {
+              "title": "PostgreSQL存储、索引及系统优化、主备切换",
+              "url": "/2024/02/23/source-tracks/postgresql/L13-replication-physical/Postgresql%E5%AD%98%E5%82%A8%E3%80%81%E7%B4%A2%E5%BC%95%E5%8F%8A%E7%B3%BB%E7%BB%9F%E4%BC%98%E5%8C%96%E3%80%81%E4%B8%BB%E5%A4%87%E5%88%87%E6%8D%A2/"
+            },
+            {
+              "title": "PostgreSQL复制槽实操",
+              "url": "/2024/07/04/source-tracks/postgresql/L13-replication-physical/PostgreSQL%E5%A4%8D%E5%88%B6%E6%A7%BD%E5%AE%9E%E6%93%8D/"
+            },
+            {
+              "title": "PostgreSQL 逻辑复制性能分析:火焰图实战",
+              "url": "/2026/09/07/source-tracks/postgresql/L13-replication-physical/postgresql-flame-graph/"
+            },
+            {
+              "title": "PostgreSQL CREATE_REPLICATION_SLOT 端到端源码分析:从 SQL 到 snapbuild 状态机的完整链路(每个函数每个参数)",
+              "url": "/2026/10/19/source-tracks/postgresql/L13-replication-physical/postgresql-create-replication-slot-deep-dive/"
+            }
+          ]
+        },
+        {
+          "id": "L14",
+          "title": "逻辑复制解码",
+          "goal": "能说清 WAL 怎么被解码成变更流、事务怎么被重组。",
+          "count": 54,
+          "posts": [
+            {
+              "title": "13 逻辑复制深入",
+              "url": "/2026/08/18/source-tracks/postgresql/L14-replication-logical/learning-path/13-logical-replication/"
+            },
+            {
+              "title": "逻辑解码",
+              "url": "/2026/03/03/source-tracks/postgresql/L14-replication-logical/%E9%80%BB%E8%BE%91%E8%A7%A3%E7%A0%81/"
+            },
+            {
+              "title": "DDL",
+              "url": "/2026/03/06/source-tracks/postgresql/L14-replication-logical/DDL/"
+            },
+            {
+              "title": "ai逻辑解码",
+              "url": "/2026/03/06/source-tracks/postgresql/L14-replication-logical/ai%E9%80%BB%E8%BE%91%E8%A7%A3%E7%A0%81/"
+            },
+            {
+              "title": "pglogical详解",
+              "url": "/2026/03/06/source-tracks/postgresql/L14-replication-logical/pglogical%E8%AF%A6%E8%A7%A3/"
+            },
+            {
+              "title": "polardb逻辑解码",
+              "url": "/2026/03/06/source-tracks/postgresql/L14-replication-logical/polardb%E9%80%BB%E8%BE%91%E8%A7%A3%E7%A0%81%E6%BA%90%E7%A0%81%E8%A7%A3%E8%AF%BB/"
+            },
+            {
+              "title": "逻辑解码支持DDL",
+              "url": "/2026/03/06/source-tracks/postgresql/L14-replication-logical/%E9%80%BB%E8%BE%91%E8%A7%A3%E7%A0%81%E6%94%AF%E6%8C%81DDL/"
+            },
+            {
+              "title": "pg15逻辑复制支持DDL",
+              "url": "/2026/03/11/source-tracks/postgresql/L14-replication-logical/pg15%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E6%94%AF%E6%8C%81DDL/"
+            },
+            {
+              "title": "pglogical.so详解",
+              "url": "/2026/03/11/source-tracks/postgresql/L14-replication-logical/pglogical.so/"
+            },
+            {
+              "title": "pglogical支持DDL搭建",
+              "url": "/2026/03/11/source-tracks/postgresql/L14-replication-logical/pglogical%E6%94%AF%E6%8C%81DDL%E6%90%AD%E5%BB%BA%E6%95%99%E7%A8%8B/"
+            },
+            {
+              "title": "PostgreSQL `LogLogicalMessage`",
+              "url": "/2026/04/14/source-tracks/postgresql/L14-replication-logical/LogLogicalMessage%E8%AF%A6%E8%A7%A3/"
+            },
+            {
+              "title": "PostgreSQL 15 逻辑复制操作流程详解",
+              "url": "/2026/04/14/source-tracks/postgresql/L14-replication-logical/logical_use/"
+            },
+            {
+              "title": "指定列同步对逻辑复制支持DDL的影响",
+              "url": "/2026/04/14/source-tracks/postgresql/L14-replication-logical/%E6%8C%87%E5%AE%9A%E5%88%97%E5%90%8C%E6%AD%A5%E5%AF%B9%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E6%94%AF%E6%8C%81DDL%E7%9A%84%E5%BD%B1%E5%93%8D/"
+            },
+            {
+              "title": "逻辑复制源码分析",
+              "url": "/2026/04/14/source-tracks/postgresql/L14-replication-logical/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E6%BA%90%E7%A0%81%E5%88%86%E6%9E%90/"
+            },
+            {
+              "title": "逻辑复制解惑",
+              "url": "/2026/04/14/source-tracks/postgresql/L14-replication-logical/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E8%A7%A3%E6%83%91/"
+            },
+            {
+              "title": "ddl同步架构",
+              "url": "/2026/07/03/source-tracks/postgresql/L14-replication-logical/ddl%E5%90%8C%E6%AD%A5%E6%9E%B6%E6%9E%84/"
+            },
+            {
+              "title": "逻辑复制系统表支持DDL实现问题",
+              "url": "/2026/07/03/source-tracks/postgresql/L14-replication-logical/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E6%94%AF%E6%8C%81ddl%E9%97%AE%E9%A2%98/"
+            },
+            {
+              "title": "postgresql逻辑复制(DML)",
+              "url": "/2026/07/27/source-tracks/postgresql/L14-replication-logical/postgresql%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6-DML/"
+            },
+            {
+              "title": "逻辑解码DDL Replay框架设计",
+              "url": "/2026/07/27/source-tracks/postgresql/L14-replication-logical/%E9%80%BB%E8%BE%91%E8%A7%A3%E7%A0%81DDL-Replay%E6%A1%86%E6%9E%B6%E8%AE%BE%E8%AE%A1/"
+            },
+            {
+              "title": "DDL同步架构（美化版）",
+              "url": "/2026/08/11/source-tracks/postgresql/L14-replication-logical/ddl%E5%90%8C%E6%AD%A5%E6%9E%B6%E6%9E%84-html/"
+            },
+            {
+              "title": "PostgreSQL 逻辑复制与分区表：从 publisher 到 partition leaf 的全链路",
+              "url": "/2026/08/24/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-with-partitioned-tables/"
+            },
+            {
+              "title": "PostgreSQL 逻辑复制的 Worker 模型：一个 apply worker 撑全场，分区表也一样",
+              "url": "/2026/08/24/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-worker-model/"
+            },
+            {
+              "title": "PostgreSQL 逻辑复制：DDL 同步后如何启动 apply worker 同步 DML（分区表专题）",
+              "url": "/2026/08/24/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-ddl-trigger-apply-worker/"
+            },
+            {
+              "title": "PostgreSQL 逻辑复制下分区表的 INSERT：从 publisher 到 leaf 的完整时序",
+              "url": "/2026/08/24/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-partitioned-insert-flow/"
+            },
+            {
+              "title": "PostgreSQL 逻辑复制 streaming 与 spill：从 reorderbuffer 到 .changes 文件的全程真相",
+              "url": "/2026/08/26/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-streaming-spill/"
+            },
+            {
+              "title": "PostgreSQL 逻辑复制 spill 文件深度剖析：从 `xid-*.spill` 到 TPC-C 的增长方程",
+              "url": "/2026/08/26/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-spill-deep-dive/"
+            },
+            {
+              "title": "PostgreSQL 逻辑复制的监控：六张视图 + 一组可执行 SQL，把 publisher/subscriber 的速率与健康度彻底看透",
+              "url": "/2026/08/28/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-monitoring/"
+            },
+            {
+              "title": "PostgreSQL 逻辑复制的 ReorderBuffer 与事务机制：从一行 WAL 到一致性变更流的全链路绑定",
+              "url": "/2026/08/28/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-reorderbuffer-transaction/"
+            },
+            {
+              "title": "PostgreSQL 逻辑复制支持 DDL 之后：DDL 与 DML 的时序难题（重点：分区表）",
+              "url": "/2026/08/31/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-ddl-dml-ordering/"
+            },
+            {
+              "title": "PostgreSQL 逻辑复制集群搭建指北：基于 Docker 的 publisher + subscriber 一键拉起",
+              "url": "/2026/09/01/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-docker-setup/"
+            },
+            {
+              "title": "PostgreSQL 逻辑复制性能与速率测试：从一个公开的\"没有\"讲起",
+              "url": "/2026/09/03/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-throughput-benchmark/"
+            },
+            {
+              "title": "PostgreSQL 18 逻辑复制的并行解码与并行 Apply：源码全景",
+              "url": "/2026/09/03/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-parallel-worker/"
+            },
+            {
+              "title": "PostgreSQL 逻辑复制 Apply Parallel Worker 运行机制深度解析",
+              "url": "/2026/09/11/source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-worker/"
+            },
+            {
+              "title": "PostgreSQL 逻辑复制 Apply Parallel Worker 参数调优实战",
+              "url": "/2026/09/11/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-apply-parallel-tuning/"
+            },
+            {
+              "title": "从内核开发者视角,在 PostgreSQL 18 逻辑复制中新增一个 GUC 参数",
+              "url": "/2026/09/14/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-add-guc/"
+            },
+            {
+              "title": "PostgreSQL 18 流式逻辑复制发布端深度解析:从 logical_decoding_work_mem 到 stream_commit 的完整链路",
+              "url": "/2026/09/14/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-stream-publisher/"
+            },
+            {
+              "title": "Apply Parallel Worker 的 lock_stream 与 unlock_stream:为什么\"获得就释放\"的死锁防护机制",
+              "url": "/2026/09/16/source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-lock-stream/"
+            },
+            {
+              "title": "applyparallelworker.c 源码深度解析:1655 行代码的完整结构与模块协作",
+              "url": "/2026/09/16/source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-worker-code-analysis/"
+            },
+            {
+              "title": "applyparallelworker.c 之 LA 端源码深度解析:Leader Apply Worker 的指挥中枢",
+              "url": "/2026/09/16/source-tracks/postgresql/L14-replication-logical/postgresql-apply-leader-worker-code-analysis/"
+            },
+            {
+              "title": "reorderbuffer.c 源码深度解析:PostgreSQL 逻辑复制的\"事务重组引擎",
+              "url": "/2026/09/17/source-tracks/postgresql/L14-replication-logical/postgresql-reorder-buffer-code-analysis/"
+            },
+            {
+              "title": "PostgreSQL 逻辑复制全链路：以一个真实事务为例，从 `INSERT` 到 `apply` 的源码级旅程",
+              "url": "/2026/10/10/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-end-to-end-flow/"
+            },
+            {
+              "title": "PostgreSQL snapbuild.c 深度解析:逻辑复制\"目录快照\"子系统全栈拆解",
+              "url": "/2026/10/16/source-tracks/postgresql/L14-replication-logical/postgresql-snapbuild-deep-dive/"
+            },
+            {
+              "title": "PostgreSQL 逻辑复制端到端深度拆解:从 WAL 字节到订阅者 apply 的全链路源码分析",
+              "url": "/2026/10/19/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-end-to-end/"
+            },
+            {
+              "title": "PostgreSQL SnapBuildFindSnapshot 深度拆解:每条状态转换路径的具体 WAL 日志与前提条件",
+              "url": "/2026/10/19/source-tracks/postgresql/L14-replication-logical/postgresql-snapbuild-find-snapshot-deep-dive/"
+            },
+            {
+              "title": "PostgreSQL 逻辑复制 LSN 推进全景:从 WAL 字节到订阅者 apply 的全链路 LSN 视角",
+              "url": "/2026/10/19/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-lsn-flow/"
+            },
+            {
+              "title": "openGauss 并行解码设计原理深度拆解:reader + 多 worker + CSN 三层架构的源码级剖析",
+              "url": "/2026/10/19/source-tracks/postgresql/L14-replication-logical/opengauss-parallel-decoding-design/"
+            },
+            {
+              "title": "PostgreSQL 逻辑复制:catalog 改动、可见性判定与 xmin/xmax 推进全景",
+              "url": "/2026/10/20/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-catalog-visibility/"
+            },
+            {
+              "title": "PostgreSQL reorderbuffer.c 函数级源码全集:5615 行 / 95 个函数的逐函数解析",
+              "url": "/2026/10/20/source-tracks/postgresql/L14-replication-logical/postgresql-reorderbuffer-c-function-reference/"
+            },
+            {
+              "title": "pgoutput_change 到 HeapTupleSatisfiesVisibility 的函数调用栈分析",
+              "url": "/2026/10/21/source-tracks/postgresql/L14-replication-logical/pgoutput_change%E5%88%B0HeapTupleSatisfiesVisibility%E8%B0%83%E7%94%A8%E6%A0%88%E5%88%86%E6%9E%90/"
+            },
+            {
+              "title": "pg_recvlogical 源码解析：逻辑解码的「只读消费者」",
+              "url": "/2026/11/26/source-tracks/postgresql/L14-replication-logical/pg-recvlogical-deep-dive/"
+            },
+            {
+              "title": "PostgreSQL 18 逻辑复制：restart_lsn 与 confirmed_flush_lsn 的推进机制",
+              "url": "/2026/12/09/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-slot-lsn-advance/"
+            },
+            {
+              "title": "PostgreSQL 18 逻辑复制:同一条 DML,订阅端 apply 和客户端执行差在哪",
+              "url": "/2026/12/09/source-tracks/postgresql/L14-replication-logical/postgresql-apply-vs-client-dml/"
+            },
+            {
+              "title": "PostgreSQL 逻辑复制:apply worker 执行自治事务,要适配哪五处",
+              "url": "/2026/12/10/source-tracks/postgresql/L14-replication-logical/postgresql-apply-worker-autonomous-transaction/"
+            },
+            {
+              "title": "逻辑复制订阅端核心模型:apply worker、backend 与 postmaster 的三个坐标",
+              "url": "/2026/12/11/source-tracks/postgresql/L14-replication-logical/postgresql-subscriber-process-model/"
+            }
+          ]
+        },
+        {
+          "id": "L15",
+          "title": "订阅端 apply 与 DDL 同步",
+          "goal": "能说清订阅端怎么 apply 一条变更、冲突怎么检测、DDL 怎么同步。",
+          "count": 23,
+          "posts": [
+            {
+              "title": "23 订阅端 apply 与 DDL 同步：远端事务怎么在本地重放",
+              "url": "/2026/12/11/source-tracks/postgresql/L15-replication-apply/learning-path/23-subscription-apply-and-ddl-sync/"
+            },
+            {
+              "title": "逻辑复制支持DDL需求分析",
+              "url": "/2026/03/11/source-tracks/postgresql/L15-replication-apply/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E6%94%AF%E6%8C%81DDL%E9%9C%80%E6%B1%82%E5%88%86%E6%9E%90/"
+            },
+            {
+              "title": "逻辑复制DDL支持详细设计方案",
+              "url": "/2026/04/14/source-tracks/postgresql/L15-replication-apply/ai_coding/ddl_design_improve/"
+            },
+            {
+              "title": "一、结论（先说清楚）",
+              "url": "/2026/04/14/source-tracks/postgresql/L15-replication-apply/ai_coding/ddl%E5%86%99%E5%85%A5wal%E6%97%A5%E5%BF%97%E7%9A%84%E5%BD%B1%E5%93%8D/"
+            },
+            {
+              "title": "1. 设计选择",
+              "url": "/2026/04/14/source-tracks/postgresql/L15-replication-apply/ai_coding/ddl%E5%AD%98%E5%82%A8%E7%94%9F%E5%91%BD%E5%91%A8%E6%9C%9F/"
+            },
+            {
+              "title": "逻辑复制支持DDLAI提示词",
+              "url": "/2026/04/14/source-tracks/postgresql/L15-replication-apply/ai_coding/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E6%94%AF%E6%8C%81DDLAI%E6%8F%90%E7%A4%BA%E8%AF%8D/"
+            },
+            {
+              "title": "逻辑复制支持DDL概要设计",
+              "url": "/2026/04/14/source-tracks/postgresql/L15-replication-apply/ai_coding/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E6%94%AF%E6%8C%81DDL%E6%A6%82%E8%A6%81%E8%AE%BE%E8%AE%A1/"
+            },
+            {
+              "title": "支持ddl评审相关问题",
+              "url": "/2026/04/14/source-tracks/postgresql/L15-replication-apply/%E6%94%AF%E6%8C%81ddl%E8%AF%84%E5%AE%A1%E7%9B%B8%E5%85%B3%E9%97%AE%E9%A2%98/"
+            },
+            {
+              "title": "PostgreSQL 逻辑复制支持系统表同步详细设计文档",
+              "url": "/2026/07/03/source-tracks/postgresql/L15-replication-apply/ai_coding/%E6%96%B0%E5%A2%9E%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E5%90%8C%E6%AD%A5%E7%B3%BB%E7%BB%9F%E8%A1%A8/"
+            },
+            {
+              "title": "逻辑复制支持同步系统表概要设计",
+              "url": "/2026/07/03/source-tracks/postgresql/L15-replication-apply/ai_coding/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E6%94%AF%E6%8C%81%E5%90%8C%E6%AD%A5%E7%B3%BB%E7%BB%9F%E8%A1%A8%E6%A6%82%E8%A6%81%E8%AE%BE%E8%AE%A1/"
+            },
+            {
+              "title": "Babelfish DDL 同步已知限制与客户使用建议",
+              "url": "/2026/07/03/source-tracks/postgresql/L15-replication-apply/sqlserver/babelfish%20ddl%E5%B7%B2%E7%9F%A5%E9%99%90%E5%88%B6/"
+            },
+            {
+              "title": "sqlserver模式逻辑复制支持ddl",
+              "url": "/2026/07/03/source-tracks/postgresql/L15-replication-apply/sqlserver/sqlserver%E6%A8%A1%E5%BC%8F%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E6%94%AF%E6%8C%81ddl/"
+            },
+            {
+              "title": "SQLServer模式逻辑复制DDL支持 - 架构分析",
+              "url": "/2026/07/03/source-tracks/postgresql/L15-replication-apply/sqlserver/sqlserver%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6ddl-html/"
+            },
+            {
+              "title": "内核执行 Babelfish 上下文需要考虑的问题",
+              "url": "/2026/07/03/source-tracks/postgresql/L15-replication-apply/sqlserver/%E5%86%85%E6%A0%B8%E6%89%A7%E8%A1%8Cbabelfish%E4%B8%8A%E4%B8%8B%E6%96%87%E9%9C%80%E8%A6%81%E8%80%83%E8%99%91%E7%9A%84%E9%97%AE%E9%A2%98/"
+            },
+            {
+              "title": "支持逻辑复制同步 DDL 适配 SQL Server 方案",
+              "url": "/2026/07/03/source-tracks/postgresql/L15-replication-apply/sqlserver/%E6%94%AF%E6%8C%81%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E5%90%8C%E6%AD%A5ddl%E9%80%82%E9%85%8Dsqlserver%E6%96%B9%E6%A1%88/"
+            },
+            {
+              "title": "逻辑解码ddl replay支持sqlserver模式",
+              "url": "/2026/07/03/source-tracks/postgresql/L15-replication-apply/%E9%80%BB%E8%BE%91%E8%A7%A3%E7%A0%81ddl%20replay%E6%94%AF%E6%8C%81sqlserver%E6%A8%A1%E5%BC%8F/"
+            },
+            {
+              "title": "逻辑复制适配sqlserver模式分区表问题分析",
+              "url": "/2026/07/09/source-tracks/postgresql/L15-replication-apply/sqlserver/bbf%E5%88%9B%E5%BB%BA%E5%88%86%E5%8C%BA%E8%A1%A8/"
+            },
+            {
+              "title": "TWPA 依赖冲突检测设计文档",
+              "url": "/2026/09/07/source-tracks/postgresql/L15-replication-apply/logical_parallel_apply/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E5%B9%B6%E8%A1%8Capply%E4%BE%9D%E8%B5%96%E5%86%B2%E7%AA%81%E6%A3%80%E6%B5%8B%E8%AE%BE%E8%AE%A1%E6%96%87%E6%A1%A3/"
+            },
+            {
+              "title": "逻辑复制并行 Apply 用户接口文档",
+              "url": "/2026/09/07/source-tracks/postgresql/L15-replication-apply/logical_parallel_apply/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E5%B9%B6%E8%A1%8Capply%E6%8E%A5%E5%8F%A3%E6%96%87%E6%A1%A3/"
+            },
+            {
+              "title": "TWPA 概要设计文档",
+              "url": "/2026/09/07/source-tracks/postgresql/L15-replication-apply/logical_parallel_apply/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E5%B9%B6%E8%A1%8Capply%E6%A6%82%E8%A6%81%E8%AE%BE%E8%AE%A1%E6%96%87%E6%A1%A3/"
+            },
+            {
+              "title": "逻辑复制发布端现状",
+              "url": "/2026/10/21/source-tracks/postgresql/L15-replication-apply/pa_decode/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E5%8F%91%E5%B8%83%E7%AB%AF%E7%8E%B0%E7%8A%B6/"
+            },
+            {
+              "title": "PostgreSQL 18 逻辑复制并行解码概要设计说明书",
+              "url": "/2026/11/09/source-tracks/postgresql/L15-replication-apply/pa_decode/%E6%A6%82%E8%A6%81%E8%AE%BE%E8%AE%A1%E8%AF%B4%E6%98%8E%E4%B9%A6-v2/"
+            },
+            {
+              "title": "PostgreSQL Logical Replication Benchmark Suite",
+              "url": "/2026/11/09/source-tracks/postgresql/L15-replication-apply/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E6%80%A7%E8%83%BD%E6%B5%8B%E8%AF%95/"
+            }
+          ]
+        },
+        {
+          "id": "L16",
+          "title": "通用工具与缓存",
+          "goal": "能说清进程私有内存怎么被管住，以及调试工具怎么在运行时打断内核。",
+          "count": 7,
+          "posts": [
+            {
+              "title": "24 内存上下文：进程私有内存怎么被管理",
+              "url": "/2026/12/11/source-tracks/postgresql/L16-utils/learning-path/24-memory-contexts/"
+            },
+            {
+              "title": "25 注入点与调试工具：在运行时主动打断代码",
+              "url": "/2026/12/11/source-tracks/postgresql/L16-utils/learning-path/25-injection-points-and-debugging/"
+            },
+            {
+              "title": "pg_io_调优",
+              "url": "/2022/04/25/source-tracks/postgresql/L16-utils/pg_io_%E8%B0%83%E4%BC%98/"
+            },
+            {
+              "title": "真希望有人早点告诉我的 Postgres 经验",
+              "url": "/2026/08/21/source-tracks/postgresql/L16-utils/pg-challahscript-tips/"
+            },
+            {
+              "title": "PostgreSQL 18 Injection Point 完整指南:原理、API 与实战",
+              "url": "/2026/09/15/source-tracks/postgresql/L16-utils/postgresql-injection-points/"
+            },
+            {
+              "title": "用 Injection Point 测试无法到达的代码路径:3 种改造模式 + 实战",
+              "url": "/2026/09/15/source-tracks/postgresql/L16-utils/postgresql-injection-points-test-unreachable/"
+            },
+            {
+              "title": "Injection Point 与 PG 测试框架集成实战:从 Makefile 到 .spec 完整链路",
+              "url": "/2026/09/15/source-tracks/postgresql/L16-utils/postgresql-injection-points-test-framework/"
+            }
+          ]
+        },
+        {
+          "id": "L17",
+          "title": "扩展与插件机制",
+          "goal": "能说清一个扩展怎么挂进 PG 的执行路径、钩子机制怎么工作。",
+          "count": 10,
+          "posts": [
+            {
+              "title": "21 扩展机制：hook、类型系统与 CREATE EXTENSION",
+              "url": "/2026/12/11/source-tracks/postgresql/L17-extensions/learning-path/21-extension-mechanism/"
+            },
+            {
+              "title": "PostGIS 深度解析：从 OGC Simple Features 到 PG 18 时代的 GIS 引擎",
+              "url": "/2026/09/29/source-tracks/postgresql/L17-extensions/postgis-deep-dive/"
+            },
+            {
+              "title": "pgvector 深度解析：从 ANN 索引到 RAG 时代的向量数据库核心",
+              "url": "/2026/09/29/source-tracks/postgresql/L17-extensions/pgvector-deep-dive/"
+            },
+            {
+              "title": "TimescaleDB 深度解析：从时间分区到列存压缩的 PG 时序数据库扩展",
+              "url": "/2026/10/09/source-tracks/postgresql/L17-extensions/timescaledb-deep-dive/"
+            },
+            {
+              "title": "pg_stat_statements 深度解析：从 query hash 到 pg_stat_* 生态的查询统计扩展",
+              "url": "/2026/10/10/source-tracks/postgresql/L17-extensions/pg-stat-statements-deep-dive/"
+            },
+            {
+              "title": "pgAudit 深度解析：从 log_statement 到 PG 审计标准的合规扩展",
+              "url": "/2026/10/10/source-tracks/postgresql/L17-extensions/pgaudit-deep-dive/"
+            },
+            {
+              "title": "pgcrypto 深度解析：从 md5 到 OpenSSL 集成的 PG 加密扩展",
+              "url": "/2026/10/10/source-tracks/postgresql/L17-extensions/pgcrypto-deep-dive/"
+            },
+            {
+              "title": "pgBackRest 深度解析：从 pg_basebackup 到企业级备份恢复的 Go 实现",
+              "url": "/2026/10/10/source-tracks/postgresql/L17-extensions/pgbackrest-deep-dive/"
+            },
+            {
+              "title": "TimescaleDB Columnstore（hypercore）深度解析：时序列存压缩的 hybrid engine",
+              "url": "/2026/10/10/source-tracks/postgresql/L17-extensions/timescaledb-columnstore-deep-dive/"
+            },
+            {
+              "title": "pg_duckdb 深度解析：从 OLTP 到 OLAP hybrid query 的 DuckDB 内嵌扩展",
+              "url": "/2026/10/10/source-tracks/postgresql/L17-extensions/pg-duckdb-deep-dive/"
+            }
+          ]
+        },
+        {
+          "id": "L18",
+          "title": "列存与外部表",
+          "goal": "能说清列存与外部表怎么把查询推到别的引擎去执行。",
+          "count": 4,
+          "posts": [
+            {
+              "title": "14 列存与 cstore_fdw",
+              "url": "/2026/08/18/source-tracks/postgresql/L18-foreign/learning-path/14-column-store/"
+            },
+            {
+              "title": "Citus 深度解析：从分布式 SQL 到列存扩展的 PG 集群引擎",
+              "url": "/2026/10/09/source-tracks/postgresql/L18-foreign/citus-deep-dive/"
+            },
+            {
+              "title": "cstore_fdw 深度解析：从 Hydra 到 Citus Columnar 的列存 FDW 鼻祖",
+              "url": "/2026/10/10/source-tracks/postgresql/L18-foreign/cstore-fdw-deep-dive/"
+            },
+            {
+              "title": "Citus Columnar 深度解析：从 cstore_fdw 到 Table AM 的 PG 原生列存扩展",
+              "url": "/2026/10/10/source-tracks/postgresql/L18-foreign/citus-columnar-deep-dive/"
+            }
+          ]
+        },
+        {
+          "id": "L19",
+          "title": "性能剖析与基准",
+          "goal": "会定位一个真实的性能瓶颈：EXPLAIN、等待事件、锁观测与 perf 各管一段。",
+          "count": 5,
+          "posts": [
+            {
+              "title": "22 性能剖析：把一条慢查询拆到函数一级",
+              "url": "/2026/12/11/source-tracks/postgresql/L19-perf/learning-path/22-performance-profiling/"
+            },
+            {
+              "title": "sql_test",
+              "url": "/2022/04/25/source-tracks/postgresql/L19-perf/sql_test/"
+            },
+            {
+              "title": "BenchmarkSQL 使用教程：从配置到运行机制分析",
+              "url": "/2026/08/19/source-tracks/postgresql/L19-perf/benchmarksql%E4%BD%BF%E7%94%A8%E6%95%99%E7%A8%8B/"
+            },
+            {
+              "title": "pgbench 源码全解：一个 C 文件如何撑起 PostgreSQL 官方压测工具",
+              "url": "/2026/09/03/source-tracks/postgresql/L19-perf/pgbench-internals/"
+            },
+            {
+              "title": "火焰图怎么看:从一张图到优化方向的完整方法论",
+              "url": "/2026/09/11/source-tracks/postgresql/L19-perf/flame-graph-analysis/"
+            }
+          ]
+        },
+        {
+          "id": "L20",
+          "title": "竞品对比与选型（非源码）",
+          "goal": "知道 PostgreSQL 适合什么、不适合什么，以及周边生态有哪些选择。",
+          "count": 9,
+          "posts": [
+            {
+              "title": "polardb竞争力分析",
+              "url": "/2025/08/03/source-tracks/postgresql/L20-ecosystem/polardb%E7%AB%9E%E4%BA%89%E5%8A%9B%E5%88%86%E6%9E%90/"
+            },
+            {
+              "title": "PostgreSQL 万能论：为什么一家公司可以用它替代 Kafka、Redis、Elastic 与 ClickHouse",
+              "url": "/2026/08/21/source-tracks/postgresql/L20-ecosystem/postgresql-for-everything/"
+            },
+            {
+              "title": "PostgreSQL \"Don't Do This\" 完整中文版",
+              "url": "/2026/08/21/source-tracks/postgresql/L20-ecosystem/pg-dont-do-this/"
+            },
+            {
+              "title": "选数据库的时候，我们究竟在选什么 —— 当基础能力都满足时，哪些维度让数据库\"脱颖而出\"",
+              "url": "/2026/09/02/source-tracks/postgresql/L20-ecosystem/database-selection-dimensions/"
+            },
+            {
+              "title": "为什么要对数据库进行细分：从 RDBMS 到 12 类专用数据库的全景图",
+              "url": "/2026/09/02/source-tracks/postgresql/L20-ecosystem/database-specialization-taxonomy/"
+            },
+            {
+              "title": "PostgreSQL 前世今生：从 1986 Berkeley 实验室到 2025 全球基础设施，一条开源数据库的 39 年演化史",
+              "url": "/2026/09/29/source-tracks/postgresql/L20-ecosystem/postgresql-history/"
+            },
+            {
+              "title": "PostgreSQL 社区精髓资源汇总:从官方文档到内核贡献者博客的\"一键直达\"清单",
+              "url": "/2026/10/16/source-tracks/postgresql/L20-ecosystem/postgresql-community-gems/"
+            },
+            {
+              "title": "PostgreSQL vs SQL Server vs Oracle:DDL 语法差异全景——大小写、引号与特殊符号",
+              "url": "/2026/12/10/source-tracks/postgresql/L20-ecosystem/postgresql-vs-oracle-sqlserver-ddl/"
+            },
+            {
+              "title": "异构数据库数据同步:四种方式与常用工具的原理",
+              "url": "/2026/12/11/source-tracks/postgresql/L20-ecosystem/heterogeneous-db-sync-approaches-and-tools/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pgvector",
+      "title": "pgvector 源码内核",
+      "icon": "fas fa-vector-square",
+      "summary": "向量扩展的每一层到底在做什么：类型布局、距离算子、HNSW 分层图、IVFFlat 倒排，一条主线一个问题。",
+      "count": 14,
+      "url": "/learning/pgvector/",
+      "stages": [
+        {
+          "id": "L1",
+          "title": "类型与距离",
+          "goal": "先把这四种向量类型的内存布局和四种距离算子的实现搞清楚 —— 后面每个系列都要在这几个字节上指认函数。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "距离算子与 SIMD 分派：L2、内积、余弦与 L1 是怎么算出来的",
+              "url": "/2026/12/04/source-tracks/pgvector/L1-types-and-distance/distance-operators-and-simd/"
+            },
+            {
+              "title": "四种向量类型的内存布局：vector、halfvec、bit 与 sparsevec",
+              "url": "/2026/12/04/source-tracks/pgvector/L1-types-and-distance/vector-type-memory-layout/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "title": "索引骨架与类型适配",
+          "goal": "两种索引算法、四种向量类型，靠 HnswTypeInfo 与 IvfflatTypeInfo 两张适配表接起来 —— 再看 hnswhandler 与 ivfflathandler 怎么把索引注册进 PostgreSQL。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "索引访问方法：hnswhandler 与 ivfflathandler 怎么把 ANN 索引接进 PostgreSQL",
+              "url": "/2026/12/04/source-tracks/pgvector/L2-index-framework/index-access-methods/"
+            },
+            {
+              "title": "类型适配表：HnswTypeInfo 与 IvfflatTypeInfo 怎么把四种类型接进索引",
+              "url": "/2026/12/04/source-tracks/pgvector/L2-index-framework/type-adaptation-tables/"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "title": "HNSW 分层图",
+          "goal": "HNSW 怎么把向量变成一张图：两种元组的磁盘布局、对数分布的层级分配、closer 启发式的邻居选择、论文四个算法的对应实现，以及迭代扫描与 vacuum 修图。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "HNSW 的图结构与插入：一个元素怎么变成图上的一个点",
+              "url": "/2026/12/04/source-tracks/pgvector/L3-hnsw/graph-structure-and-insert/"
+            },
+            {
+              "title": "搜索、迭代扫描与 vacuum：一次 ORDER BY 查询怎么走完这张图",
+              "url": "/2026/12/04/source-tracks/pgvector/L3-hnsw/search-and-maintenance/"
+            }
+          ]
+        },
+        {
+          "id": "L4",
+          "title": "IVFFlat 倒排",
+          "goal": "IVFFlat 怎么把向量分桶存起来：元页/列表页/条目页链三块磁盘结构、k-means++ 初始化与 Elkan 三角不等式加速、k-means 与查询用的两个不同距离函数、probes 与迭代扫描、插入路径与 vacuum 回收。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "IVFFlat 的构建：采样、k-means 选质心与列表分配",
+              "url": "/2026/12/04/source-tracks/pgvector/L4-ivfflat/kmeans-and-list-layout/"
+            },
+            {
+              "title": "IVFFlat 的扫描与维护：probes、迭代扫描、插入与 vacuum",
+              "url": "/2026/12/04/source-tracks/pgvector/L4-ivfflat/scan-and-maintenance/"
+            }
+          ]
+        },
+        {
+          "id": "L5",
+          "title": "SQL 表面与运维",
+          "goal": "pgvector 在 SQL 层暴露了什么：三个新类型与 I/O 五件套、typmod 怎么承载 vector(3)、40 个算子与 24 个 operator class、两句 CREATE ACCESS METHOD、23 个 cast 的方向分工；以及扩展怎么升级：43 个升级脚本构成的链、开发期版本号与内容错位的陷阱、跨版本升级为什么不需要 REINDEX。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "SQL 表面：pgvector 往数据库里注册了什么",
+              "url": "/2026/12/04/source-tracks/pgvector/L5-sql-surface/sql-registration/"
+            },
+            {
+              "title": "升级与运维：43 个脚本、版本号陷阱与重建索引",
+              "url": "/2026/12/04/source-tracks/pgvector/L5-sql-surface/upgrade-and-operations/"
+            }
+          ]
+        },
+        {
+          "id": "L6",
+          "title": "为什么 PostgreSQL 不够",
+          "goal": "pgvector 出现之前 PostgreSQL 自己站在哪里：六种内置索引访问方法的能力位、系统目录里仅有的八条 ORDER BY 算子为什么全是二维几何、GiST 的 KNN 为什么必然是精确的、cube 的三道天花板；以及五条替代路线各自断在哪、为什么必须自己写一个索引访问方法。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "PostgreSQL 的索引框架为什么接不住向量检索",
+              "url": "/2026/12/04/source-tracks/pgvector/L6-why-postgres-falls-short/postgres-index-framework/"
+            },
+            {
+              "title": "pgvector 为什么必须自己写一个索引访问方法",
+              "url": "/2026/12/04/source-tracks/pgvector/L6-why-postgres-falls-short/the-price-of-a-new-am/"
+            }
+          ]
+        },
+        {
+          "id": "L7",
+          "title": "落地与调优",
+          "goal": "一条向量检索链路怎么搭起来、怎么调好：建表与灌数据的顺序、索引什么时候建、过滤为什么只能放在扫描之后（execScan.c 的堆层过滤）、迭代扫描的两个终止条件、分区与多租户隔离、vacuum 的代价；以及召回率怎么量（recall@k 与精确答案的取得）、延迟怎么量、ef_search / ef_construction / m / lists / probes 各自的调参因果链与 ef_construction ≥ 2 × m 的硬约束。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "召回率与延迟怎么量怎么调",
+              "url": "/2026/12/04/source-tracks/pgvector/L7-deployment-and-tuning/measuring-and-tuning-recall/"
+            },
+            {
+              "title": "从建表到监控：一条向量检索链路的落地",
+              "url": "/2026/12/04/source-tracks/pgvector/L7-deployment-and-tuning/pipeline-from-table-to-monitor/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "linux-kernel",
+      "title": "Linux 源码",
+      "icon": "fas fa-microchip",
+      "summary": "从一次系统调用的完整链路，读到进程调度与内存管理，再自己写驱动模块，一路读到 GPU 驱动的显存与命令提交",
+      "count": 36,
+      "url": "/learning/linux-kernel/",
+      "stages": [
+        {
+          "id": "L01",
+          "title": "起步与全景",
+          "goal": "先知道内核长什么样、代码怎么摆、这条路线该怎么走 —— 这一系列不碰具体实现。",
+          "count": 1,
+          "posts": [
+            {
+              "title": "Linux 源码学习之路：一张全景图 + 30 章路线",
+              "url": "/2026/11/25/source-tracks/linux-kernel/L1-getting-started/linux%E6%BA%90%E7%A0%81%E5%AD%A6%E4%B9%A0%E4%B9%8B%E8%B7%AF/"
+            }
+          ]
+        },
+        {
+          "id": "L02",
+          "title": "架构与数据路径",
+          "goal": "一次系统调用在 Linux 里怎么流转：入口、VFS、块层；外加进程、调度、内存三条主线。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "01 整体架构与一次系统调用的完整链路",
+              "url": "/2026/11/25/source-tracks/linux-kernel/L2-architecture/learning-path/01-%E6%95%B4%E4%BD%93%E6%9E%B6%E6%9E%84%E4%B8%8E%E4%B8%80%E6%AC%A1%E7%B3%BB%E7%BB%9F%E8%B0%83%E7%94%A8%E7%9A%84%E5%AE%8C%E6%95%B4%E9%93%BE%E8%B7%AF/"
+            },
+            {
+              "title": "02 编译与启动：从 `start_kernel` 到第一个用户态进程",
+              "url": "/2026/11/26/source-tracks/linux-kernel/L2-architecture/learning-path/02-%E7%BC%96%E8%AF%91%E4%B8%8E%E5%90%AF%E5%8A%A8-%E4%BB%8Estart_kernel%E5%88%B0%E7%AC%AC%E4%B8%80%E4%B8%AA%E7%94%A8%E6%88%B7%E6%80%81%E8%BF%9B%E7%A8%8B/"
+            }
+          ]
+        },
+        {
+          "id": "L03",
+          "title": "进程与内存",
+          "goal": "进程与线程在内核里怎么工作：fork 复制了什么、execve 怎么换掉进程镜像、缺页与 COW 怎么把内存管起来、EEVDF 又怎么在核之间调度它们。",
+          "count": 3,
+          "posts": [
+            {
+              "title": "03 进程与线程：fork、clone、exec 到底做了什么",
+              "url": "/2026/11/26/source-tracks/linux-kernel/L3-process-memory/learning-path/03-%E8%BF%9B%E7%A8%8B%E4%B8%8E%E7%BA%BF%E7%A8%8B-fork-clone-exec%E5%88%B0%E5%BA%95%E5%81%9A%E4%BA%86%E4%BB%80%E4%B9%88/"
+            },
+            {
+              "title": "04 内存管理：地址空间、缺页、页分配器",
+              "url": "/2026/11/26/source-tracks/linux-kernel/L3-process-memory/learning-path/04-%E5%86%85%E5%AD%98%E7%AE%A1%E7%90%86-%E5%9C%B0%E5%9D%80%E7%A9%BA%E9%97%B4%E7%BC%BA%E9%A1%B5%E9%A1%B5%E5%88%86%E9%85%8D%E5%99%A8/"
+            },
+            {
+              "title": "05 调度器：EEVDF、负载均衡与上下文切换",
+              "url": "/2026/11/26/source-tracks/linux-kernel/L3-process-memory/learning-path/05-%E8%B0%83%E5%BA%A6%E5%99%A8-EEVDF%E8%B4%9F%E8%BD%BD%E5%9D%87%E8%A1%A1%E4%B8%8E%E4%B8%8A%E4%B8%8B%E6%96%87%E5%88%87%E6%8D%A2/"
+            }
+          ]
+        },
+        {
+          "id": "L04",
+          "title": "驱动模块与设备模型",
+          "goal": "自己写一个能跑的内核模块：模块怎么加载、符号怎么导出、字符设备怎么建节点；以及内核怎么把驱动绑到设备上、什么时候调用 probe、中断怎么申请。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "D1 驱动模块：从 module_init 到字符设备",
+              "url": "/2026/12/06/source-tracks/linux-kernel/L4-driver-modules/learning-path/D1-%E9%A9%B1%E5%8A%A8%E6%A8%A1%E5%9D%97-%E4%BB%8Emodule_init%E5%88%B0%E5%AD%97%E7%AC%A6%E8%AE%BE%E5%A4%87/"
+            },
+            {
+              "title": "D2 设备模型：驱动是怎么被绑到设备上的",
+              "url": "/2026/12/06/source-tracks/linux-kernel/L4-driver-modules/learning-path/D2-%E8%AE%BE%E5%A4%87%E6%A8%A1%E5%9E%8B-%E9%A9%B1%E5%8A%A8%E7%BB%91%E5%AE%9A%E4%B8%8Eprobe%E6%98%AF%E6%80%8E%E4%B9%88%E8%A2%AB%E8%B0%83%E7%94%A8%E7%9A%84/"
+            }
+          ]
+        },
+        {
+          "id": "L05",
+          "title": "GPU 驱动专题",
+          "goal": "GPU 驱动这条最长的线：PCIe 枚举与 BAR、DRM 框架、显存的分配与页表、命令提交与调度，最后横向看清开源驱动与厂商专有驱动各自的形状。",
+          "count": 5,
+          "posts": [
+            {
+              "title": "G1 GPU 硬件与 PCIe 枚举：BAR、MMIO 与中断",
+              "url": "/2026/12/06/source-tracks/linux-kernel/L5-gpu-driver/learning-path/G1-GPU%E7%A1%AC%E4%BB%B6%E4%B8%8EPCIe%E6%9E%9A%E4%B8%BE-BAR-MMIO%E4%B8%8E%E4%B8%AD%E6%96%AD/"
+            },
+            {
+              "title": "G2 DRM 框架：从 /dev/dri 到一次 ioctl",
+              "url": "/2026/12/06/source-tracks/linux-kernel/L5-gpu-driver/learning-path/G2-DRM%E6%A1%86%E6%9E%B6-%E4%BB%8Edev-dri%E5%88%B0%E4%B8%80%E6%AC%A1ioctl/"
+            },
+            {
+              "title": "G3 显存与 GEM：GPU 内存怎么被分配、映射与共享",
+              "url": "/2026/12/06/source-tracks/linux-kernel/L5-gpu-driver/learning-path/G3-%E6%98%BE%E5%AD%98%E4%B8%8EGEM-GPU%E5%86%85%E5%AD%98%E6%80%8E%E4%B9%88%E8%A2%AB%E5%88%86%E9%85%8D%E5%92%8C%E5%85%B1%E4%BA%AB/"
+            },
+            {
+              "title": "G4 命令提交与调度：一次 GPU 任务是怎么下发的",
+              "url": "/2026/12/06/source-tracks/linux-kernel/L5-gpu-driver/learning-path/G4-%E5%91%BD%E4%BB%A4%E6%8F%90%E4%BA%A4%E4%B8%8E%E8%B0%83%E5%BA%A6-%E4%B8%80%E6%AC%A1GPU%E4%BB%BB%E5%8A%A1%E6%98%AF%E6%80%8E%E4%B9%88%E4%B8%8B%E5%8F%91%E7%9A%84/"
+            },
+            {
+              "title": "G5 两条 GPU 驱动路线：amdgpu 与 NVIDIA 专有驱动",
+              "url": "/2026/12/06/source-tracks/linux-kernel/L5-gpu-driver/learning-path/G5-%E4%B8%A4%E6%9D%A1GPU%E9%A9%B1%E5%8A%A8%E8%B7%AF%E7%BA%BF-amdgpu%E4%B8%8ENVIDIA%E4%B8%93%E6%9C%89%E9%A9%B1%E5%8A%A8/"
+            }
+          ]
+        },
+        {
+          "id": "L06",
+          "title": "文件与 I/O",
+          "goal": "把主线的存储 I/O 那条路走完：路径怎么变成 inode 与 dentry、数据写进去之后在页缓存里待多久、回写之后请求怎么走块层到设备；再横向看网络那条路 —— 一次 sendto 怎么走到网卡。",
+          "count": 4,
+          "posts": [
+            {
+              "title": "06 VFS：一次 `open` 的完整链路与 inode/dentry",
+              "url": "/2026/12/06/source-tracks/linux-kernel/L6-file-io/learning-path/06-VFS-%E4%B8%80%E6%AC%A1open%E7%9A%84%E5%AE%8C%E6%95%B4%E9%93%BE%E8%B7%AF%E4%B8%8Einode-dentry/"
+            },
+            {
+              "title": "07 页缓存与回写：为什么「写完了」不等于「落盘了」",
+              "url": "/2026/12/06/source-tracks/linux-kernel/L6-file-io/learning-path/07-%E9%A1%B5%E7%BC%93%E5%AD%98%E4%B8%8E%E5%9B%9E%E5%86%99-%E5%86%99%E5%AE%8C%E4%BA%86%E4%B8%8D%E7%AD%89%E4%BA%8E%E8%90%BD%E7%9B%98/"
+            },
+            {
+              "title": "08 块层与 I/O 调度：bio、request、blk-mq",
+              "url": "/2026/12/06/source-tracks/linux-kernel/L6-file-io/learning-path/08-%E5%9D%97%E5%B1%82%E4%B8%8EIO%E8%B0%83%E5%BA%A6-bio-request-blk-mq/"
+            },
+            {
+              "title": "09 网络协议栈：一次 `sendto` 的完整链路",
+              "url": "/2026/12/06/source-tracks/linux-kernel/L6-file-io/learning-path/09-%E7%BD%91%E7%BB%9C%E5%8D%8F%E8%AE%AE%E6%A0%88-%E4%B8%80%E6%AC%A1sendto%E7%9A%84%E5%AE%8C%E6%95%B4%E9%93%BE%E8%B7%AF/"
+            }
+          ]
+        },
+        {
+          "id": "L07",
+          "title": "内核工程实践",
+          "goal": "把主线的最后三章补完：内核里的几十种锁怎么选、怎么把内核观测出来（perf、ftrace、bpftrace、crash、eBPF）、以及这十几年内核换掉了什么（Rust、io_uring、RISC-V 与多架构）。",
+          "count": 3,
+          "posts": [
+            {
+              "title": "10 并发与锁：内核里的几十种锁怎么选",
+              "url": "/2026/12/06/source-tracks/linux-kernel/L7-engineering-practice/learning-path/10-%E5%B9%B6%E5%8F%91%E4%B8%8E%E9%94%81-%E5%86%85%E6%A0%B8%E9%87%8C%E7%9A%84%E5%87%A0%E5%8D%81%E7%A7%8D%E9%94%81%E6%80%8E%E4%B9%88%E9%80%89/"
+            },
+            {
+              "title": "11 观测与调试：perf、ftrace、bpftrace、crash、eBPF",
+              "url": "/2026/12/06/source-tracks/linux-kernel/L7-engineering-practice/learning-path/11-%E8%A7%82%E6%B5%8B%E4%B8%8E%E8%B0%83%E8%AF%95-perf-ftrace-bpftrace-crash-eBPF/"
+            },
+            {
+              "title": "12 现代内核的变化：Rust、io_uring、RISC-V 与多架构",
+              "url": "/2026/12/06/source-tracks/linux-kernel/L7-engineering-practice/learning-path/12-%E7%8E%B0%E4%BB%A3%E5%86%85%E6%A0%B8%E7%9A%84%E5%8F%98%E5%8C%96-Rust-io_uring-RISC-V%E4%B8%8E%E5%A4%9A%E6%9E%B6%E6%9E%84/"
+            }
+          ]
+        },
+        {
+          "id": "L08",
+          "title": "中断、信号与事件机制",
+          "goal": "内核被打断的那条路：硬件中断怎么进内核、软中断与线程化中断怎么分工、信号怎么送到进程手上、时钟与定时器怎么安排「过一会儿」、epoll 这套机制怎么把一堆 fd 攒起来等。",
+          "count": 4,
+          "posts": [
+            {
+              "title": "13 中断与异常处理：设备怎么把内核喊醒",
+              "url": "/2026/12/07/source-tracks/linux-kernel/L8-interrupts-signals-events/learning-path/13-%E4%B8%AD%E6%96%AD%E4%B8%8E%E5%BC%82%E5%B8%B8%E5%A4%84%E7%90%86-%E8%AE%BE%E5%A4%87%E6%80%8E%E4%B9%88%E6%8A%8A%E5%86%85%E6%A0%B8%E5%96%8A%E9%86%92/"
+            },
+            {
+              "title": "14 信号：进程之间怎么打信号",
+              "url": "/2026/12/07/source-tracks/linux-kernel/L8-interrupts-signals-events/learning-path/14-%E4%BF%A1%E5%8F%B7-%E8%BF%9B%E7%A8%8B%E4%B9%8B%E9%97%B4%E6%80%8E%E4%B9%88%E6%89%93%E4%BF%A1%E5%8F%B7/"
+            },
+            {
+              "title": "15 时钟与定时器：内核怎么知道现在几点",
+              "url": "/2026/12/07/source-tracks/linux-kernel/L8-interrupts-signals-events/learning-path/15-%E6%97%B6%E9%92%9F%E4%B8%8E%E5%AE%9A%E6%97%B6%E5%99%A8-%E5%86%85%E6%A0%B8%E6%80%8E%E4%B9%88%E7%9F%A5%E9%81%93%E7%8E%B0%E5%9C%A8%E5%87%A0%E7%82%B9/"
+            },
+            {
+              "title": "16 事件机制：epoll 与 eventfd、signalfd、timerfd",
+              "url": "/2026/12/07/source-tracks/linux-kernel/L8-interrupts-signals-events/learning-path/16-%E4%BA%8B%E4%BB%B6%E6%9C%BA%E5%88%B6-epoll%E4%B8%8Eeventfd-signalfd-timerfd/"
+            }
+          ]
+        },
+        {
+          "id": "L09",
+          "title": "容器隔离：namespace 与 cgroup",
+          "goal": "容器凭什么看起来像一台独立机器：namespace 怎么给每个容器一套自己的视图（pid/mnt/net/uts/ipc/user/time），cgroup 怎么给每个容器一套配额（cpu/memory/pids/io）；以及两者合起来才是一个容器。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "17 namespace：容器怎么给自己一套视图",
+              "url": "/2026/12/07/source-tracks/linux-kernel/L9-containers/learning-path/17-namespace-%E5%AE%B9%E5%99%A8%E6%80%8E%E4%B9%88%E7%BB%99%E8%87%AA%E5%B7%B1%E4%B8%80%E5%A5%97%E8%A7%86%E5%9B%BE/"
+            },
+            {
+              "title": "18 cgroup：容器怎么给自己一套配额",
+              "url": "/2026/12/07/source-tracks/linux-kernel/L9-containers/learning-path/18-cgroup-%E5%AE%B9%E5%99%A8%E6%80%8E%E4%B9%88%E7%BB%99%E8%87%AA%E5%B7%B1%E4%B8%80%E5%A5%97%E9%85%8D%E9%A2%9D/"
+            }
+          ]
+        },
+        {
+          "id": "L10",
+          "title": "内存回收与 swap",
+          "goal": "内存不够时内核怎么兜底：kswapd 与直接回收怎么分工、LRU 页怎么老化、匿名页怎么换出换入、OOM killer 怎么选人。",
+          "count": 3,
+          "posts": [
+            {
+              "title": "19 内存回收：kswapd、直接回收与 LRU 页面老化",
+              "url": "/2026/12/08/source-tracks/linux-kernel/L10-memory-reclaim/learning-path/19-%E5%86%85%E5%AD%98%E5%9B%9E%E6%94%B6-kswapd%E7%9B%B4%E6%8E%A5%E5%9B%9E%E6%94%B6%E4%B8%8ELRU%E9%A1%B5%E9%9D%A2%E8%80%81%E5%8C%96/"
+            },
+            {
+              "title": "20 swap：换出换入怎么落到盘上",
+              "url": "/2026/12/08/source-tracks/linux-kernel/L10-memory-reclaim/learning-path/20-swap-%E6%8D%A2%E5%87%BA%E6%8D%A2%E5%85%A5%E6%80%8E%E4%B9%88%E8%90%BD%E5%88%B0%E7%9B%98%E4%B8%8A/"
+            },
+            {
+              "title": "21 OOM killer：内存不够时内核怎么选人",
+              "url": "/2026/12/08/source-tracks/linux-kernel/L10-memory-reclaim/learning-path/21-OOM-killer-%E5%86%85%E5%AD%98%E4%B8%8D%E5%A4%9F%E6%97%B6%E5%86%85%E6%A0%B8%E6%80%8E%E4%B9%88%E9%80%89%E4%BA%BA/"
+            }
+          ]
+        },
+        {
+          "id": "L11",
+          "title": "安全模块：LSM 与 SELinux",
+          "goal": "安全检查挂在内核对象上：LSM 钩子怎么声明与注册、一次系统调用经过哪些检查点、SELinux 的标签与策略怎么生效。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "22 LSM：一次系统调用的安全检查路径",
+              "url": "/2026/12/08/source-tracks/linux-kernel/L11-security/learning-path/22-LSM-%E4%B8%80%E6%AC%A1%E7%B3%BB%E7%BB%9F%E8%B0%83%E7%94%A8%E7%9A%84%E5%AE%89%E5%85%A8%E6%A3%80%E6%9F%A5%E8%B7%AF%E5%BE%84/"
+            },
+            {
+              "title": "23 SELinux：标签、策略与强制访问控制",
+              "url": "/2026/12/08/source-tracks/linux-kernel/L11-security/learning-path/23-SELinux-%E6%A0%87%E7%AD%BE%E7%AD%96%E7%95%A5%E4%B8%8E%E5%BC%BA%E5%88%B6%E8%AE%BF%E9%97%AE%E6%8E%A7%E5%88%B6/"
+            }
+          ]
+        },
+        {
+          "id": "L12",
+          "title": "虚拟化：KVM、EPT 与 virtio",
+          "goal": "一条 guest 指令怎么变成 VM exit：KVM 的三个 ioctl、vcpu_enter_guest 的前后两半、EPT 内存虚拟化、virtio 与 vCPU 调度。",
+          "count": 3,
+          "posts": [
+            {
+              "title": "25 KVM：一条指令怎么变成 VM exit",
+              "url": "/2026/12/08/source-tracks/linux-kernel/L12-virtualization/learning-path/25-KVM-%E4%B8%80%E6%9D%A1%E6%8C%87%E4%BB%A4%E6%80%8E%E4%B9%88%E5%8F%98%E6%88%90VM-exit/"
+            },
+            {
+              "title": "26 EPT 与内存虚拟化",
+              "url": "/2026/12/08/source-tracks/linux-kernel/L12-virtualization/learning-path/26-EPT%E4%B8%8E%E5%86%85%E5%AD%98%E8%99%9A%E6%8B%9F%E5%8C%96/"
+            },
+            {
+              "title": "27 virtio 与 vCPU：设备与调度",
+              "url": "/2026/12/08/source-tracks/linux-kernel/L12-virtualization/learning-path/27-virtio%E4%B8%8EvCPU-%E8%AE%BE%E5%A4%87%E4%B8%8E%E8%B0%83%E5%BA%A6/"
+            }
+          ]
+        },
+        {
+          "id": "L13",
+          "title": "网络数据面：netfilter 与流量控制",
+          "goal": "包在协议栈里被谁拦、被谁整形：netfilter 五个钩子的调用点、iptables 与 nftables 的内核落点、conntrack 状态表、TC qdisc 的排队与限速。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "28 netfilter 钩子与 conntrack",
+              "url": "/2026/12/08/source-tracks/linux-kernel/L13-network-datapath/learning-path/28-netfilter%E9%92%A9%E5%AD%90%E4%B8%8Econntrack/"
+            },
+            {
+              "title": "29 TC：qdisc 与流量整形",
+              "url": "/2026/12/08/source-tracks/linux-kernel/L13-network-datapath/learning-path/29-TC-qdisc%E4%B8%8E%E6%B5%81%E9%87%8F%E6%95%B4%E5%BD%A2/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ceph",
+      "title": "Ceph 源码",
+      "icon": "fas fa-layer-group",
+      "summary": "分布式存储的代表作：从一次读写的完整链路，读到 MON、PG、CRUSH 与 BlueStore",
+      "count": 17,
+      "url": "/learning/ceph/",
+      "stages": [
+        {
+          "id": "L1",
+          "title": "起步与全景",
+          "goal": "先知道 Ceph 是什么、代码怎么摆、这条路线该怎么走 —— 这一系列不碰具体实现。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "02 环境、编译与代码地图",
+              "url": "/2026/11/26/source-tracks/ceph/L1-getting-started/learning-path/02-%E7%8E%AF%E5%A2%83%E7%BC%96%E8%AF%91%E4%B8%8E%E4%BB%A3%E7%A0%81%E5%9C%B0%E5%9B%BE/"
+            },
+            {
+              "title": "Ceph 源码学习之路：一张全景图 + 16 章路线",
+              "url": "/2026/11/25/source-tracks/ceph/L1-getting-started/ceph%E6%BA%90%E7%A0%81%E5%AD%A6%E4%B9%A0%E4%B9%8B%E8%B7%AF/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "title": "架构与数据路径",
+          "goal": "一次读写请求在 Ceph 里怎么流转：客户端、Messenger、OSD、PG、BlueStore。",
+          "count": 6,
+          "posts": [
+            {
+              "title": "01 整体架构与一次写请求的完整链路",
+              "url": "/2026/11/25/source-tracks/ceph/L2-architecture/learning-path/01-%E6%95%B4%E4%BD%93%E6%9E%B6%E6%9E%84%E4%B8%8E%E4%B8%80%E6%AC%A1%E5%86%99%E8%AF%B7%E6%B1%82%E7%9A%84%E5%AE%8C%E6%95%B4%E9%93%BE%E8%B7%AF/"
+            },
+            {
+              "title": "03 MON：集群状态是怎么产生和分发的",
+              "url": "/2026/11/26/source-tracks/ceph/L2-architecture/learning-path/03-MON%E9%9B%86%E7%BE%A4%E7%8A%B6%E6%80%81%E7%9A%84%E4%BA%A7%E7%94%9F%E4%B8%8E%E5%88%86%E5%8F%91/"
+            },
+            {
+              "title": "04 PG 状态机：从 peering 到 active",
+              "url": "/2026/11/26/source-tracks/ceph/L2-architecture/learning-path/04-PG%E7%8A%B6%E6%80%81%E6%9C%BA%E4%B8%8E%E6%81%A2%E5%A4%8D/"
+            },
+            {
+              "title": "05 CRUSH：数据怎么落到这些盘上",
+              "url": "/2026/11/26/source-tracks/ceph/L2-architecture/learning-path/05-CRUSH%E6%95%B0%E6%8D%AE%E6%94%BE%E7%BD%AE/"
+            },
+            {
+              "title": "06 BlueStore：对象怎么变成 extent",
+              "url": "/2026/11/26/source-tracks/ceph/L2-architecture/learning-path/06-BlueStore%E5%AF%B9%E8%B1%A1%E4%B8%8Eextent/"
+            },
+            {
+              "title": "07 事务与 journal：一次写什么时候算「落盘」",
+              "url": "/2026/11/26/source-tracks/ceph/L2-architecture/learning-path/07-%E4%BA%8B%E5%8A%A1%E4%B8%8Ejournal%E5%86%99%E4%BB%80%E4%B9%88%E6%97%B6%E5%80%99%E7%AE%97%E8%90%BD%E7%9B%98/"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "title": "对象语义与客户端",
+          "goal": "消息怎么在机器之间跑，客户端库那一侧怎么把一次 API 调用变成一条 OSD 操作。",
+          "count": 3,
+          "posts": [
+            {
+              "title": "08 RADOS 对象语义：omap、快照、xattr、watch/notify",
+              "url": "/2026/11/26/source-tracks/ceph/L3-object-semantics/learning-path/08-RADOS%E5%AF%B9%E8%B1%A1%E8%AF%AD%E4%B9%89/"
+            },
+            {
+              "title": "09 Messenger：消息怎么在机器之间跑",
+              "url": "/2026/12/01/source-tracks/ceph/L3-object-semantics/learning-path/09-Messenger%E6%B6%88%E6%81%AF%E6%80%8E%E4%B9%88%E5%9C%A8%E6%9C%BA%E5%99%A8%E4%B9%8B%E9%97%B4%E8%B7%91/"
+            },
+            {
+              "title": "10 librados：客户端库那一侧",
+              "url": "/2026/12/01/source-tracks/ceph/L3-object-semantics/learning-path/10-librados%E5%AE%A2%E6%88%B7%E7%AB%AF%E5%BA%93%E9%82%A3%E4%B8%80%E4%BE%A7/"
+            }
+          ]
+        },
+        {
+          "id": "L4",
+          "title": "上层应用",
+          "goal": "文件存储和对象存储分别在 RADOS 之上加了什么；对象类框架和新的架构方向在替换什么。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "11 CephFS 与 RGW：RADOS 之上加了什么",
+              "url": "/2026/12/01/source-tracks/ceph/L4-applications/learning-path/11-CephFS%E4%B8%8ERGW/"
+            },
+            {
+              "title": "12 objclass / cls 与新架构",
+              "url": "/2026/12/01/source-tracks/ceph/L4-applications/learning-path/12-objclass%E4%B8%8E%E6%96%B0%E6%9E%B6%E6%9E%84/"
+            }
+          ]
+        },
+        {
+          "id": "L5",
+          "title": "块存储、管理面与纠删码",
+          "goal": "RADOS 之上怎么长出块存储、管理面和纠删码：一次块写怎么变成 RADOS op，镜像的元数据怎么工作，MGR 跑着什么模块，纠删码怎么用更少的盘换更高的冗余。",
+          "count": 4,
+          "posts": [
+            {
+              "title": "13 RBD 写链路：一次块写是怎么变成一条 RADOS op 的",
+              "url": "/2026/12/02/source-tracks/ceph/L5-blocks-and-management/learning-path/13-RBD%E5%86%99%E9%93%BE%E8%B7%AF/"
+            },
+            {
+              "title": "14 RBD 的元数据层：特性位、快照、journal 与镜像",
+              "url": "/2026/12/02/source-tracks/ceph/L5-blocks-and-management/learning-path/14-RBD%E7%89%B9%E6%80%A7%E5%BF%AB%E7%85%A7%E4%B8%8E%E9%95%9C%E5%83%8F/"
+            },
+            {
+              "title": "15 MGR 管理面：模块、balancer 与观测",
+              "url": "/2026/12/02/source-tracks/ceph/L5-blocks-and-management/learning-path/15-MGR%E7%AE%A1%E7%90%86%E9%9D%A2/"
+            },
+            {
+              "title": "16 纠删码：插件、编码分片与恢复",
+              "url": "/2026/12/02/source-tracks/ceph/L5-blocks-and-management/learning-path/16-%E7%BA%A0%E5%88%A0%E7%A0%81/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dpdk",
+      "title": "DPDK 源码内核",
+      "icon": "fas fa-gauge-high",
+      "summary": "DPDK 的每一层到底在做什么：内存、队列、报文、网卡、卸载，一个真实问题一个主线。",
+      "count": 16,
+      "url": "/learning/dpdk/",
+      "stages": [
+        {
+          "id": "L1",
+          "title": "环境与起步",
+          "goal": "先把这棵树编译起来，把内存模型搞清楚 —— 后面每一章都要在这棵树上指认函数。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "01 编译与代码地图",
+              "url": "/2026/12/02/source-tracks/dpdk/L1-getting-started/learning-path/01-%E7%BC%96%E8%AF%91%E4%B8%8E%E4%BB%A3%E7%A0%81%E5%9C%B0%E5%9B%BE/"
+            },
+            {
+              "title": "02 巨页、memzone 与内存模型",
+              "url": "/2026/12/02/source-tracks/dpdk/L1-getting-started/learning-path/02-%E5%B7%A8%E9%A1%B5%E4%B8%8E%E5%86%85%E5%AD%98%E6%A8%A1%E5%9E%8B/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "title": "运行时地基",
+          "goal": "进程怎么起来、线程怎么拉起、对象池和无锁队列怎么工作 —— 把运行时这一层拆开。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "03 EAL 启动全流程",
+              "url": "/2026/12/02/source-tracks/dpdk/L2-runtime/learning-path/03-EAL%E5%90%AF%E5%8A%A8%E5%85%A8%E6%B5%81%E7%A8%8B/"
+            },
+            {
+              "title": "04 mempool 与无锁队列",
+              "url": "/2026/12/02/source-tracks/dpdk/L2-runtime/learning-path/04-mempool%E4%B8%8E%E6%97%A0%E9%94%81%E9%98%9F%E5%88%97/"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "title": "数据面主链路",
+          "goal": "一个包从网卡描述符变成 mbuf 的完整路径 —— mbuf 的布局、ethdev 的设备模型、PMD 的收包实现。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "05 mbuf：布局与生命周期",
+              "url": "/2026/12/02/source-tracks/dpdk/L3-datapath/learning-path/05-mbuf%E7%9A%84%E5%B8%83%E5%B1%80%E4%B8%8E%E7%94%9F%E5%91%BD%E5%91%A8%E6%9C%9F/"
+            },
+            {
+              "title": "06 ethdev 与 PMD：一次收包的完整路径",
+              "url": "/2026/12/02/source-tracks/dpdk/L3-datapath/learning-path/06-ethdev%E4%B8%8EPMD%E6%94%B6%E5%8C%85%E8%B7%AF%E5%BE%84/"
+            }
+          ]
+        },
+        {
+          "id": "L4",
+          "title": "现代编程模型",
+          "goal": "DPDK 的三种数据面编程方式：rte_flow 下规则到硬件、rte_graph 组织成图、rte_eventdev 按订阅分发。",
+          "count": 3,
+          "posts": [
+            {
+              "title": "07 rte_flow：把转发逻辑交给网卡",
+              "url": "/2026/12/02/source-tracks/dpdk/L4-modern/learning-path/07-rte-flow%E7%A1%AC%E4%BB%B6%E5%8D%B8%E8%BD%BD/"
+            },
+            {
+              "title": "08 rte_graph 与 rte_node：把转发逻辑组织成图",
+              "url": "/2026/12/02/source-tracks/dpdk/L4-modern/learning-path/08-rte-graph%E4%B8%8Erte-node/"
+            },
+            {
+              "title": "09 rte_eventdev 与 dispatcher：事件驱动的数据面",
+              "url": "/2026/12/02/source-tracks/dpdk/L4-modern/learning-path/09-rte-eventdev%E4%B8%8Edispatcher/"
+            }
+          ]
+        },
+        {
+          "id": "L5",
+          "title": "平台与扩展",
+          "goal": "DPAA2 的硬件 mempool 与硬件解析，以及 cryptodev / ipsec / eBPF 三条卸载路径的边界。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "10 DPAA2 上的 DPDK：硬件 mempool 与 DPNI",
+              "url": "/2026/12/02/source-tracks/dpdk/L5-platform/learning-path/10-DPAA2%E4%B8%8A%E7%9A%84DPDK/"
+            },
+            {
+              "title": "11 数据面卸载：cryptodev、ipsec 与 eBPF",
+              "url": "/2026/12/02/source-tracks/dpdk/L5-platform/learning-path/11-%E6%95%B0%E6%8D%AE%E9%9D%A2%E5%8D%B8%E8%BD%BDcryptodev-ipsec-bpf/"
+            }
+          ]
+        },
+        {
+          "id": "L6",
+          "title": "可观测与性能定位",
+          "goal": "瓶颈出在哪一层，怎么查：telemetry 与 xstats 怎么用，五层排查流程怎么走。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "12 运行时可观测：telemetry、xstats 与 PMU",
+              "url": "/2026/12/02/source-tracks/dpdk/L6-observability/learning-path/12-%E8%BF%90%E8%A1%8C%E6%97%B6%E5%8F%AF%E8%A7%82%E6%B5%8Btelemetry-xstats-PMU/"
+            },
+            {
+              "title": "13 性能定位：从现象到根因的分层排查",
+              "url": "/2026/12/02/source-tracks/dpdk/L6-observability/learning-path/13-%E6%80%A7%E8%83%BD%E5%AE%9A%E4%BD%8D%E5%88%86%E5%B1%82%E6%8E%92%E6%9F%A5/"
+            }
+          ]
+        },
+        {
+          "id": "L7",
+          "title": "把 DPDK 跑起来",
+          "goal": "没有真网卡的时候怎么练：vdev 与软件 PMD、多个核怎么分工、以及发包那一侧的 mbuf 所有权怎么交接。",
+          "count": 3,
+          "posts": [
+            {
+              "title": "14 没有网卡怎么练：vdev 与软件 PMD",
+              "url": "/2026/12/02/source-tracks/dpdk/L7-running/learning-path/14-%E6%B2%A1%E6%9C%89%E7%BD%91%E5%8D%A1%E6%80%8E%E4%B9%88%E7%BB%83vdev%E4%B8%8E%E8%BD%AF%E4%BB%B6PMD/"
+            },
+            {
+              "title": "15 线程模型：lcore、绑核与远程启动",
+              "url": "/2026/12/02/source-tracks/dpdk/L7-running/learning-path/15-%E7%BA%BF%E7%A8%8B%E6%A8%A1%E5%9E%8Blcore%E7%BB%91%E6%A0%B8%E4%B8%8E%E8%BF%9C%E7%A8%8B%E5%90%AF%E5%8A%A8/"
+            },
+            {
+              "title": "16 发送路径：tx 队列与 mbuf 所有权",
+              "url": "/2026/12/02/source-tracks/dpdk/L7-running/learning-path/16-%E5%8F%91%E9%80%81%E8%B7%AF%E5%BE%84tx%E9%98%9F%E5%88%97%E4%B8%8Embuf%E6%89%80%E6%9C%89%E6%9D%83/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "spdk",
+      "title": "SPDK 源码内核",
+      "icon": "fas fa-hard-drive",
+      "summary": "SPDK 的每一层到底在做什么：初始化、线程、无锁队列、NVMe 控制器、块设备抽象、socket 抽象层与 NVMe-oF，一个真实问题一条主线。",
+      "count": 12,
+      "url": "/learning/spdk/",
+      "stages": [
+        {
+          "id": "L1",
+          "title": "环境与起步",
+          "goal": "先把这棵树编译起来，把目录地图和模块机制搞清楚 —— 后面每一章都要在这棵树上指认函数。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "01 编译与代码地图",
+              "url": "/2026/12/07/source-tracks/spdk/L1-getting-started/learning-path/01-%E7%BC%96%E8%AF%91%E4%B8%8E%E4%BB%A3%E7%A0%81%E5%9C%B0%E5%9B%BE/"
+            },
+            {
+              "title": "02 初始化全流程：没有 EAL 的 SPDK 怎么接管机器",
+              "url": "/2026/12/07/source-tracks/spdk/L1-getting-started/learning-path/02-%E5%88%9D%E5%A7%8B%E5%8C%96%E5%85%A8%E6%B5%81%E7%A8%8B/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "title": "运行时地基",
+          "goal": "环境初始化怎么落到 DPDK 的 EAL 上：线程模型、无锁队列与对象池怎么搭起来。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "03 线程与事件循环：谁在跑这个回调",
+              "url": "/2026/12/07/source-tracks/spdk/L2-runtime/learning-path/03-%E7%BA%BF%E7%A8%8B%E4%B8%8E%E4%BA%8B%E4%BB%B6%E5%BE%AA%E7%8E%AF/"
+            },
+            {
+              "title": "04 无锁底座：ring 与 mempool 住在哪",
+              "url": "/2026/12/07/source-tracks/spdk/L2-runtime/learning-path/04-ring%E4%B8%8Emempool/"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "title": "NVMe 协议栈",
+          "goal": "控制器与队列对怎么建模、doorbell 怎么敲、一次 NVMe 读请求怎么走到硬件再走回来。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "05 NVMe 控制器与队列对",
+              "url": "/2026/12/07/source-tracks/spdk/L3-nvme/learning-path/05-NVMe%E6%8E%A7%E5%88%B6%E5%99%A8%E4%B8%8E%E9%98%9F%E5%88%97%E5%AF%B9/"
+            },
+            {
+              "title": "06 一次 NVMe 读请求的完整路径",
+              "url": "/2026/12/07/source-tracks/spdk/L3-nvme/learning-path/06-%E4%B8%80%E6%AC%A1NVMe%E8%AF%BB%E8%AF%B7%E6%B1%82%E7%9A%84%E5%AE%8C%E6%95%B4%E8%B7%AF%E5%BE%84/"
+            }
+          ]
+        },
+        {
+          "id": "L4",
+          "title": "块设备抽象层",
+          "goal": "bdev 怎么把异构存储统一成一个接口：注册、claim、I/O 提交与完成，以及 blob / lvol / raid 三种虚拟盘。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "07 bdev：把异构存储统一成一个接口",
+              "url": "/2026/12/07/source-tracks/spdk/L4-bdev/learning-path/07-bdev%E5%9D%97%E8%AE%BE%E5%A4%87%E6%8A%BD%E8%B1%A1%E5%B1%82/"
+            },
+            {
+              "title": "08 虚拟块设备：blob、lvol 与 raid",
+              "url": "/2026/12/07/source-tracks/spdk/L4-bdev/learning-path/08-%E8%99%9A%E6%8B%9F%E5%9D%97%E8%AE%BE%E5%A4%87blob-lvol-raid/"
+            }
+          ]
+        },
+        {
+          "id": "L5",
+          "title": "网络与 NVMe-oF",
+          "goal": "socket 抽象层怎么把普通 socket 变成可轮询的异步对象，以及 NVMe-oF 目标端怎么用它把一块盘变成一个服务。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "09 socket 抽象层：SPDK 的网络出口",
+              "url": "/2026/12/07/source-tracks/spdk/L5-network/learning-path/09-socket%E6%8A%BD%E8%B1%A1%E5%B1%82%E4%B8%8E%E7%BD%91%E7%BB%9C%E5%87%BA%E5%8F%A3/"
+            },
+            {
+              "title": "10 NVMe-oF：把一块盘变成一个服务",
+              "url": "/2026/12/07/source-tracks/spdk/L5-network/learning-path/10-NVMe-oF%E4%B8%8Envmf%E7%9B%AE%E6%A0%87%E7%AB%AF/"
+            }
+          ]
+        },
+        {
+          "id": "L6",
+          "title": "落地与调优",
+          "goal": "app/ 里的真实应用怎么跑起来、JSON-RPC 控制面怎么用，以及一次性能排查怎么分层走。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "11 应用层与 JSON-RPC 控制面",
+              "url": "/2026/12/07/source-tracks/spdk/L6-production/learning-path/11-%E5%BA%94%E7%94%A8%E5%B1%82%E4%B8%8EJSON-RPC%E6%8E%A7%E5%88%B6%E9%9D%A2/"
+            },
+            {
+              "title": "12 性能调优：一次排查怎么分层走",
+              "url": "/2026/12/07/source-tracks/spdk/L6-production/learning-path/12-%E6%80%A7%E8%83%BD%E8%B0%83%E4%BC%98%E4%B8%8E%E5%88%86%E5%B1%82%E6%8E%92%E6%9F%A5/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "redis",
+      "title": "Redis 源码内核",
+      "icon": "fas fa-database",
+      "summary": "Redis 的每一层到底在做什么：内存、字符串、编码、命令、网络、持久化、集群、扩展，一个真实问题一条主线。",
+      "count": 16,
+      "url": "/learning/redis/",
+      "stages": [
+        {
+          "id": "L1",
+          "title": "环境与起步",
+          "goal": "先把这棵树编译起来，把它的地图画出来 —— 顶层 Makefile 与 src/Makefile 的分工、模块编排层、版本号的真相；再把 main() 到事件循环这条启动链走一遍，看配置是怎么被一张表管住并逐行应用的。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "01 源码树地图：一棵 23 万行的 C 树怎么读",
+              "url": "/2026/12/04/source-tracks/redis/L1-getting-started/learning-path/01-%E6%BA%90%E7%A0%81%E6%A0%91%E5%9C%B0%E5%9B%BE%E4%B8%8E%E6%9E%84%E5%BB%BA/"
+            },
+            {
+              "title": "02 启动全流程与配置系统",
+              "url": "/2026/12/04/source-tracks/redis/L1-getting-started/learning-path/02-%E5%90%AF%E5%8A%A8%E5%85%A8%E6%B5%81%E7%A8%8B%E4%B8%8E%E9%85%8D%E7%BD%AE%E7%B3%BB%E7%BB%9F/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "title": "内存与字符串底座",
+          "goal": "Redis 的省内存全靠自己记账、自己管字符串：zmalloc 怎么在没有 malloc_usable_size 时记住每块内存多大、used_memory 怎么用 per-thread slot 无锁记账、OOM 来了谁接管；sds 的五种头怎么选类型、一次扩容是 realloc 还是 memcpy。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "03 zmalloc：Redis 怎么记自己的内存",
+              "url": "/2026/12/04/source-tracks/redis/L2-memory-and-strings/learning-path/03-zmalloc%E4%B8%8E%E5%86%85%E5%AD%98%E8%AE%B0%E8%B4%A6/"
+            },
+            {
+              "title": "04 sds：为什么 Redis 不用 char*",
+              "url": "/2026/12/04/source-tracks/redis/L2-memory-and-strings/learning-path/04-sds%E5%AD%97%E7%AC%A6%E4%B8%B2/"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "title": "数据结构与编码",
+          "goal": "一个 key 在内存里到底长什么样：这棵树的新 dict（bucket + child bucket 链）与 kvstore 怎么组织键空间，listpack / quicklist / intset 这几个紧凑容器各是什么形状，编码转换的阈值从哪来、转换在哪个函数里做。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "05 kvstore 与 dict：键空间的三层结构",
+              "url": "/2026/12/04/source-tracks/redis/L3-data-structures/learning-path/05-kvstore%E4%B8%8Edict%E9%94%AE%E7%A9%BA%E9%97%B4/"
+            },
+            {
+              "title": "06 紧凑编码：listpack / quicklist / intset 与编码转换",
+              "url": "/2026/12/04/source-tracks/redis/L3-data-structures/learning-path/06-%E7%B4%A7%E5%87%91%E7%BC%96%E7%A0%81%E4%B8%8E%E7%BC%96%E7%A0%81%E8%BD%AC%E6%8D%A2/"
+            }
+          ]
+        },
+        {
+          "id": "L4",
+          "title": "命令执行与对象",
+          "goal": "命令怎么被找到、怎么被检查、怎么被执行、什么时候被拒：480 个命令 JSON 怎么生成 commands.def，命令表怎么建怎么查，processCommand 到 call 这条链上有哪些关卡，以及过期与淘汰这两个后台机制怎么配合。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "07 命令表：480 个 JSON 怎么变成命令",
+              "url": "/2026/12/04/source-tracks/redis/L4-command-execution/learning-path/07-%E5%91%BD%E4%BB%A4%E8%A1%A8%E4%B8%8E%E5%91%BD%E4%BB%A4%E6%9F%A5%E6%89%BE/"
+            },
+            {
+              "title": "08 一次命令的完整生命周期",
+              "url": "/2026/12/04/source-tracks/redis/L4-command-execution/learning-path/08-%E4%B8%80%E6%AC%A1%E5%91%BD%E4%BB%A4%E7%9A%84%E5%AE%8C%E6%95%B4%E7%94%9F%E5%91%BD%E5%91%A8%E6%9C%9F/"
+            }
+          ]
+        },
+        {
+          "id": "L5",
+          "title": "网络与事件循环",
+          "goal": "一个字节怎么变成一条命令、答案怎么写回 socket：RESP2 与 RESP3 的类型标记与 HELLO 协商、连接层怎么把 socket/TLS/unix 抽象成一套、事件循环怎么调度文件事件与时间事件，以及这棵树新设计的 IO 线程到底下放了哪一段。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "09 RESP 协议与连接层",
+              "url": "/2026/12/04/source-tracks/redis/L5-networking/learning-path/09-RESP%E5%8D%8F%E8%AE%AE%E4%B8%8E%E8%BF%9E%E6%8E%A5%E5%B1%82/"
+            },
+            {
+              "title": "10 事件循环与 IO 多线程",
+              "url": "/2026/12/04/source-tracks/redis/L5-networking/learning-path/10-%E4%BA%8B%E4%BB%B6%E5%BE%AA%E7%8E%AF%E4%B8%8EIO%E5%A4%9A%E7%BA%BF%E7%A8%8B/"
+            }
+          ]
+        },
+        {
+          "id": "L6",
+          "title": "持久化与复制",
+          "goal": "数据怎么不丢：RDB 的磁盘格式与 fork 子进程、AOF 的多段式文件与重写、复制握手与 PSYNC 增量、复制积压缓冲区怎么支撑断线续传。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "11 RDB 与 AOF：数据怎么落到盘上",
+              "url": "/2026/12/04/source-tracks/redis/L6-persistence-and-replication/learning-path/11-RDB%E4%B8%8EAOF/"
+            },
+            {
+              "title": "12 复制链路：从 PSYNC 到增量",
+              "url": "/2026/12/04/source-tracks/redis/L6-persistence-and-replication/learning-path/12-%E5%A4%8D%E5%88%B6%E9%93%BE%E8%B7%AF%E4%BB%8EPSYNC%E5%88%B0%E5%A2%9E%E9%87%8F/"
+            }
+          ]
+        },
+        {
+          "id": "L7",
+          "title": "集群与高可用",
+          "goal": "怎么分片、怎么发现故障、怎么切主：Cluster 的槽位与 MOVED/ASK 重定向、PFAIL 与 FAIL 两级故障判定、这棵树新引入的 shard 与原子槽位迁移；Sentinel 的 S_DOWN/O_DOWN 状态机与选主打分。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "13 Redis Cluster：槽位、重定向与故障检测",
+              "url": "/2026/12/04/source-tracks/redis/L7-cluster-and-ha/learning-path/13-RedisCluster%E6%A7%BD%E4%BD%8D%E4%B8%8E%E9%87%8D%E5%AE%9A%E5%90%91/"
+            },
+            {
+              "title": "14 Sentinel：主从切换的状态机",
+              "url": "/2026/12/04/source-tracks/redis/L7-cluster-and-ha/learning-path/14-Sentinel%E4%B8%8E%E6%95%85%E9%9A%9C%E5%88%87%E6%8D%A2/"
+            }
+          ]
+        },
+        {
+          "id": "L8",
+          "title": "扩展与可观测",
+          "goal": "不改内核怎么加功能：Lua 与 FUNCTION 两套脚本机制的差别、Module API 怎么把函数指针按名字交给模块、自定义数据类型与内存计量；以及线上出问题时先看哪个 INFO 字段、再敲哪条诊断命令。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "15 脚本与模块：Lua、FUNCTION 与 Module API",
+              "url": "/2026/12/04/source-tracks/redis/L8-extensions-and-observability/learning-path/15-%E8%84%9A%E6%9C%AC%E4%B8%8E%E6%A8%A1%E5%9D%97LuaFUNCTION%E4%B8%8EModuleAPI/"
+            },
+            {
+              "title": "16 可观测与性能定位",
+              "url": "/2026/12/04/source-tracks/redis/L8-extensions-and-observability/learning-path/16-%E5%8F%AF%E8%A7%82%E6%B5%8B%E4%B8%8E%E6%80%A7%E8%83%BD%E5%AE%9A%E4%BD%8D/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nginx",
+      "title": "nginx 源码内核",
+      "icon": "fas fa-server",
+      "summary": "nginx 的每一层到底在做什么：进程模型、事件循环、内存池、配置、HTTP 协议栈、反向代理、缓存，一个真实问题一条主线。",
+      "count": 16,
+      "url": "/learning/nginx/",
+      "stages": [
+        {
+          "id": "L1",
+          "title": "环境与起步",
+          "goal": "先把这棵树编译起来、把进程模型看清楚 —— 后面每一章都要在这棵树上指认函数。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "01 编译与代码地图",
+              "url": "/2026/12/04/source-tracks/nginx/L1-getting-started/learning-path/01-%E7%BC%96%E8%AF%91%E4%B8%8E%E4%BB%A3%E7%A0%81%E5%9C%B0%E5%9B%BE/"
+            },
+            {
+              "title": "02 master 与 worker 进程模型",
+              "url": "/2026/12/04/source-tracks/nginx/L1-getting-started/learning-path/02-master%E4%B8%8Eworker%E8%BF%9B%E7%A8%8B%E6%A8%A1%E5%9E%8B/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "title": "事件模型",
+          "goal": "一个连接进来之后，事件循环怎么醒、怎么跑、怎么睡；连接是怎么被 accept 出来、又怎么连出去的。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "03 epoll 与事件循环",
+              "url": "/2026/12/04/source-tracks/nginx/L2-event-model/learning-path/03-epoll%E4%B8%8E%E4%BA%8B%E4%BB%B6%E5%BE%AA%E7%8E%AF/"
+            },
+            {
+              "title": "04 连接管理",
+              "url": "/2026/12/04/source-tracks/nginx/L2-event-model/learning-path/04-%E8%BF%9E%E6%8E%A5%E7%AE%A1%E7%90%86/"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "title": "内存与缓冲",
+          "goal": "内存池、slab 分配器、buffer 与 chain —— nginx 的内存为什么几乎不还给系统。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "05 内存池与 slab 分配器",
+              "url": "/2026/12/04/source-tracks/nginx/L3-memory-and-buffers/learning-path/05-%E5%86%85%E5%AD%98%E6%B1%A0%E4%B8%8Eslab%E5%88%86%E9%85%8D%E5%99%A8/"
+            },
+            {
+              "title": "06 buffer 与 chain",
+              "url": "/2026/12/04/source-tracks/nginx/L3-memory-and-buffers/learning-path/06-buffer%E4%B8%8Echain/"
+            }
+          ]
+        },
+        {
+          "id": "L4",
+          "title": "配置系统",
+          "goal": "配置文件怎么被切成 token、指令怎么注册与合并、server 与 location 怎么被选中。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "07 指令解析",
+              "url": "/2026/12/04/source-tracks/nginx/L4-configuration/learning-path/07-%E6%8C%87%E4%BB%A4%E8%A7%A3%E6%9E%90/"
+            },
+            {
+              "title": "08 server 与 location 的查找",
+              "url": "/2026/12/04/source-tracks/nginx/L4-configuration/learning-path/08-server%E4%B8%8Elocation%E7%9A%84%E6%9F%A5%E6%89%BE/"
+            }
+          ]
+        },
+        {
+          "id": "L5",
+          "title": "HTTP 协议栈",
+          "goal": "请求行、请求头、请求体怎么被解析；HTTP/2 与 HTTP/3 各换了哪一层。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "09 请求解析",
+              "url": "/2026/12/04/source-tracks/nginx/L5-http-protocol/learning-path/09-%E8%AF%B7%E6%B1%82%E8%A7%A3%E6%9E%90/"
+            },
+            {
+              "title": "10 HTTP/2 与 HTTP/3",
+              "url": "/2026/12/04/source-tracks/nginx/L5-http-protocol/learning-path/10-HTTP2%E4%B8%8EHTTP3/"
+            }
+          ]
+        },
+        {
+          "id": "L6",
+          "title": "反向代理与负载均衡",
+          "goal": "upstream 怎么选后端、连接怎么复用、各种调度算法各按什么挑。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "11 upstream 与轮询",
+              "url": "/2026/12/04/source-tracks/nginx/L6-proxy-and-balancing/learning-path/11-upstream%E4%B8%8E%E8%BD%AE%E8%AF%A2/"
+            },
+            {
+              "title": "12 连接池与调度算法",
+              "url": "/2026/12/04/source-tracks/nginx/L6-proxy-and-balancing/learning-path/12-%E8%BF%9E%E6%8E%A5%E6%B1%A0%E4%B8%8E%E8%B0%83%E5%BA%A6%E7%AE%97%E6%B3%95/"
+            }
+          ]
+        },
+        {
+          "id": "L7",
+          "title": "静态文件与缓存",
+          "goal": "静态文件怎么被送出去、file cache 怎么存、open file cache 怎么省系统调用。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "13 静态文件与 sendfile",
+              "url": "/2026/12/04/source-tracks/nginx/L7-static-files-and-cache/learning-path/13-%E9%9D%99%E6%80%81%E6%96%87%E4%BB%B6%E4%B8%8Esendfile/"
+            },
+            {
+              "title": "14 文件缓存",
+              "url": "/2026/12/04/source-tracks/nginx/L7-static-files-and-cache/learning-path/14-%E6%96%87%E4%BB%B6%E7%BC%93%E5%AD%98/"
+            }
+          ]
+        },
+        {
+          "id": "L8",
+          "title": "stream 与扩展",
+          "goal": "TCP 代理怎么做、DNS 怎么解析、日志怎么落盘、编译期选项怎么决定这些模块在不在。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "15 stream 代理",
+              "url": "/2026/12/04/source-tracks/nginx/L8-stream-and-extensions/learning-path/15-stream%E4%BB%A3%E7%90%86/"
+            },
+            {
+              "title": "16 DNS、日志与编译期选项",
+              "url": "/2026/12/04/source-tracks/nginx/L8-stream-and-extensions/learning-path/16-DNS%E6%97%A5%E5%BF%97%E4%B8%8E%E7%BC%96%E8%AF%91%E6%9C%9F%E9%80%89%E9%A1%B9/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "vllm",
+      "title": "vLLM 源码内核",
+      "icon": "fas fa-bolt",
+      "summary": "vLLM 的每一层到底在做什么：编译与代码地图、引擎与调度、KV cache 与显存、模型执行与算子、分布式并行、服务化与调优，一个真实问题一条主线。",
+      "count": 12,
+      "url": "/learning/vllm/",
+      "stages": [
+        {
+          "id": "L1",
+          "title": "环境与起步",
+          "goal": "先把这棵树装起来，把目录地图和 V1 架构搞清楚，再跟着一次请求走完整条链路 —— 后面每一章都要在这棵树上指认函数。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "01 编译与代码地图",
+              "url": "/2026/12/08/source-tracks/vllm/L1-getting-started/learning-path/01-%E7%BC%96%E8%AF%91%E4%B8%8E%E4%BB%A3%E7%A0%81%E5%9C%B0%E5%9B%BE/"
+            },
+            {
+              "title": "02 一次请求的完整路径",
+              "url": "/2026/12/08/source-tracks/vllm/L1-getting-started/learning-path/02-%E4%B8%80%E6%AC%A1%E8%AF%B7%E6%B1%82%E7%9A%84%E5%AE%8C%E6%95%B4%E8%B7%AF%E5%BE%84/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "title": "引擎与调度",
+          "goal": "前端进程和 EngineCore 进程怎么分工，以及调度器怎么把请求排进 batch：连续批处理、分块 prefill 与抢占信号。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "03 引擎与进程模型",
+              "url": "/2026/12/08/source-tracks/vllm/L2-engine-scheduling/learning-path/03-%E5%BC%95%E6%93%8E%E4%B8%8E%E8%BF%9B%E7%A8%8B%E6%A8%A1%E5%9E%8B/"
+            },
+            {
+              "title": "04 调度器与连续批处理",
+              "url": "/2026/12/08/source-tracks/vllm/L2-engine-scheduling/learning-path/04-%E8%B0%83%E5%BA%A6%E5%99%A8%E4%B8%8E%E8%BF%9E%E7%BB%AD%E6%89%B9%E5%A4%84%E7%90%86/"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "title": "KV cache 与显存",
+          "goal": "显存账怎么算平：block 怎么管、前缀缓存怎么复用、显存不够时怎么抢占与恢复。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "05 显存账与 block 管理",
+              "url": "/2026/12/08/source-tracks/vllm/L3-kv-cache/learning-path/05-%E6%98%BE%E5%AD%98%E8%B4%A6%E4%B8%8Eblock%E7%AE%A1%E7%90%86/"
+            },
+            {
+              "title": "06 前缀缓存、抢占与换出",
+              "url": "/2026/12/08/source-tracks/vllm/L3-kv-cache/learning-path/06-%E5%89%8D%E7%BC%80%E7%BC%93%E5%AD%98%E4%B8%8E%E6%8A%A2%E5%8D%A0%E6%8D%A2%E5%87%BA/"
+            }
+          ]
+        },
+        {
+          "id": "L4",
+          "title": "模型执行与算子",
+          "goal": "权重怎么加载、attention 后端怎么按硬件挑、paged attention 与 CUDA 算子怎么接上。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "07 模型加载与权重",
+              "url": "/2026/12/08/source-tracks/vllm/L4-model-execution/learning-path/07-%E6%A8%A1%E5%9E%8B%E5%8A%A0%E8%BD%BD%E4%B8%8E%E6%9D%83%E9%87%8D/"
+            },
+            {
+              "title": "08 Attention 后端与 CUDA 算子",
+              "url": "/2026/12/08/source-tracks/vllm/L4-model-execution/learning-path/08-attention%E5%90%8E%E7%AB%AF%E4%B8%8E%E7%AE%97%E5%AD%90/"
+            }
+          ]
+        },
+        {
+          "id": "L5",
+          "title": "分布式与并行",
+          "goal": "一张卡放不下之后：张量并行怎么切、流水线并行怎么分段、多机怎么起、KV cache 怎么跨机传。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "09 张量并行与通信",
+              "url": "/2026/12/08/source-tracks/vllm/L5-distributed/learning-path/09-%E5%BC%A0%E9%87%8F%E5%B9%B6%E8%A1%8C%E4%B8%8E%E9%80%9A%E4%BF%A1/"
+            },
+            {
+              "title": "10 流水线并行、多机与 KV 传输",
+              "url": "/2026/12/08/source-tracks/vllm/L5-distributed/learning-path/10-%E6%B5%81%E6%B0%B4%E7%BA%BF%E5%B9%B6%E8%A1%8C%E4%B8%8E%E5%A4%9A%E6%9C%BA/"
+            }
+          ]
+        },
+        {
+          "id": "L6",
+          "title": "服务化与调优",
+          "goal": "引擎怎么变成 OpenAI 兼容的服务，以及一次性能问题怎么从排队、调度、显存、算子到通信分层排查。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "11 服务化与流式输出",
+              "url": "/2026/12/08/source-tracks/vllm/L6-serving-tuning/learning-path/11-%E6%9C%8D%E5%8A%A1%E5%8C%96%E4%B8%8E%E6%B5%81%E5%BC%8F%E8%BE%93%E5%87%BA/"
+            },
+            {
+              "title": "12 性能调优：一次排查怎么分层走",
+              "url": "/2026/12/08/source-tracks/vllm/L6-serving-tuning/learning-path/12-%E6%80%A7%E8%83%BD%E8%B0%83%E4%BC%98%E4%B8%8E%E5%88%86%E5%B1%82%E6%8E%92%E6%9F%A5/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ai-tools",
+      "title": "AI 与工具",
+      "icon": "fas fa-robot",
+      "summary": "先弄懂 AI 怎么工作，再把它变成你自己的杠杆",
+      "count": 26,
+      "url": "/learning/ai-tools/",
+      "stages": [
+        {
+          "id": "L1",
+          "title": "AI 是什么、怎么工作的",
+          "goal": "先弄懂它到底怎么做到的 —— 不神秘化，也不妖魔化。",
+          "count": 19,
+          "posts": [
+            {
+              "title": "开场白&目录",
+              "url": "/2026/07/09/source-tracks/ai-tools/L1-concepts/01_%E5%BC%80%E5%9C%BA%E7%99%BD%E7%9B%AE%E5%BD%95/"
+            },
+            {
+              "title": "AI到底聪明在哪——从手机人脸识别说起",
+              "url": "/2026/07/09/source-tracks/ai-tools/L1-concepts/02_AI%E5%88%B0%E5%BA%95%E8%81%AA%E6%98%8E%E5%9C%A8%E5%93%AA%E4%BB%8E%E6%89%8B%E6%9C%BA%E4%BA%BA%E8%84%B8%E8%AF%86%E5%88%AB%E8%AF%B4%E8%B5%B7/"
+            },
+            {
+              "title": "AI怎么读懂文字——国王减去男人等于什么",
+              "url": "/2026/07/09/source-tracks/ai-tools/L1-concepts/03_AI%E6%80%8E%E4%B9%88%E8%AF%BB%E6%87%82%E6%96%87%E5%AD%97%E5%9B%BD%E7%8E%8B%E5%87%8F%E5%8E%BB%E7%94%B7%E4%BA%BA%E7%AD%89%E4%BA%8E%E4%BB%80%E4%B9%88/"
+            },
+            {
+              "title": "AI是怎么突然变厉害的——2012所有人以为他们作弊了",
+              "url": "/2026/07/09/source-tracks/ai-tools/L1-concepts/04_AI%E6%98%AF%E6%80%8E%E4%B9%88%E7%AA%81%E7%84%B6%E5%8F%98%E5%8E%89%E5%AE%B3%E7%9A%842012%E6%89%80%E6%9C%89%E4%BA%BA%E4%BB%A5%E4%B8%BA%E4%BB%96%E4%BB%AC%E4%BD%9C%E5%BC%8A%E4%BA%86/"
+            },
+            {
+              "title": "神经网络到底是什么——6000万个旋钮的真相",
+              "url": "/2026/07/09/source-tracks/ai-tools/L1-concepts/05_%E7%A5%9E%E7%BB%8F%E7%BD%91%E7%BB%9C%E5%88%B0%E5%BA%95%E6%98%AF%E4%BB%80%E4%B9%886000%E4%B8%87%E4%B8%AA%E6%97%8B%E9%92%AE%E7%9A%84%E7%9C%9F%E7%9B%B8/"
+            },
+            {
+              "title": "AI是怎么学会的——从做错一道题说起",
+              "url": "/2026/07/09/source-tracks/ai-tools/L1-concepts/06_AI%E6%98%AF%E6%80%8E%E4%B9%88%E5%AD%A6%E4%BC%9A%E7%9A%84%E4%BB%8E%E5%81%9A%E9%94%99%E4%B8%80%E9%81%93%E9%A2%98%E8%AF%B4%E8%B5%B7/"
+            },
+            {
+              "title": "ChatGPT为什么能对话——一篇引用17万次的论文",
+              "url": "/2026/07/09/source-tracks/ai-tools/L1-concepts/07_ChatGPT%E4%B8%BA%E4%BB%80%E4%B9%88%E8%83%BD%E5%AF%B9%E8%AF%9D%E4%B8%80%E7%AF%87%E5%BC%95%E7%94%A817%E4%B8%87%E6%AC%A1%E7%9A%84%E8%AE%BA%E6%96%87/"
+            },
+            {
+              "title": "AI为什么会撒谎——一个律师被ChatGPT骗了",
+              "url": "/2026/07/09/source-tracks/ai-tools/L1-concepts/08_AI%E4%B8%BA%E4%BB%80%E4%B9%88%E4%BC%9A%E6%92%92%E8%B0%8E%E4%B8%80%E4%B8%AA%E5%BE%8B%E5%B8%88%E8%A2%ABChatGPT%E9%AA%97%E4%BA%86/"
+            },
+            {
+              "title": "ChatGPT回答你的三秒钟里，发生了什么？",
+              "url": "/2026/07/09/source-tracks/ai-tools/L1-concepts/09_ChatGPT%E5%9B%9E%E7%AD%94%E4%BD%A0%E7%9A%84%E4%B8%89%E7%A7%92%E9%92%9F%E9%87%8C%E5%8F%91%E7%94%9F%E4%BA%86%E4%BB%80%E4%B9%88/"
+            },
+            {
+              "title": "AI 到底有多聪明？——一份让 AI 研究者也困惑的成绩单",
+              "url": "/2026/07/09/source-tracks/ai-tools/L1-concepts/10_AI%20%E5%88%B0%E5%BA%95%E6%9C%89%E5%A4%9A%E8%81%AA%E6%98%8E%E4%B8%80%E4%BB%BD%E8%AE%A9%20AI%20%E7%A0%94%E7%A9%B6%E8%80%85%E4%B9%9F%E5%9B%B0%E6%83%91%E7%9A%84%E6%88%90%E7%BB%A9%E5%8D%95/"
+            },
+            {
+              "title": "AI 能\"创造\"吗？——从一团噪声到一幅画",
+              "url": "/2026/07/09/source-tracks/ai-tools/L1-concepts/11_AI%20%E8%83%BD%E5%88%9B%E9%80%A0%E5%90%97%E4%BB%8E%E4%B8%80%E5%9B%A2%E5%99%AA%E5%A3%B0%E5%88%B0%E4%B8%80%E5%B9%85%E7%94%BB/"
+            },
+            {
+              "title": "为什么 AI 能赢世界冠军，却开不好车？——一条藏在所有 AI 背后的分界线",
+              "url": "/2026/07/09/source-tracks/ai-tools/L1-concepts/12_%E4%B8%BA%E4%BB%80%E4%B9%88%20AI%20%E8%83%BD%E8%B5%A2%E4%B8%96%E7%95%8C%E5%86%A0%E5%86%9B%E5%8D%B4%E5%BC%80%E4%B8%8D%E5%A5%BD%E8%BD%A6%E4%B8%80%E6%9D%A1%E8%97%8F%E5%9C%A8%E6%89%80%E6%9C%89%20AI%20%E8%83%8C%E5%90%8E%E7%9A%84%E5%88%86%E7%95%8C%E7%BA%BF/"
+            },
+            {
+              "title": "这个框架会过时吗？——AI 的天花板和你的判断力",
+              "url": "/2026/07/09/source-tracks/ai-tools/L1-concepts/13_%E8%BF%99%E4%B8%AA%E6%A1%86%E6%9E%B6%E4%BC%9A%E8%BF%87%E6%97%B6%E5%90%97AI%20%E7%9A%84%E5%A4%A9%E8%8A%B1%E6%9D%BF%E5%92%8C%E4%BD%A0%E7%9A%84%E5%88%A4%E6%96%AD%E5%8A%9B/"
+            },
+            {
+              "title": "怎么让AI听懂你的话——同一个AI为什么他用得比你好10倍",
+              "url": "/2026/07/09/source-tracks/ai-tools/L1-concepts/14_%E6%80%8E%E4%B9%88%E8%AE%A9AI%E5%90%AC%E6%87%82%E4%BD%A0%E7%9A%84%E8%AF%9D%E5%90%8C%E4%B8%80%E4%B8%AAAI%E4%B8%BA%E4%BB%80%E4%B9%88%E4%BB%96%E7%94%A8%E5%BE%97%E6%AF%94%E4%BD%A0%E5%A5%BD10%E5%80%8D/"
+            },
+            {
+              "title": "怎么跟AI协作不翻车——AI说的话你该信几分",
+              "url": "/2026/07/09/source-tracks/ai-tools/L1-concepts/15_%E6%80%8E%E4%B9%88%E8%B7%9FAI%E5%8D%8F%E4%BD%9C%E4%B8%8D%E7%BF%BB%E8%BD%A6AI%E8%AF%B4%E7%9A%84%E8%AF%9D%E4%BD%A0%E8%AF%A5%E4%BF%A1%E5%87%A0%E5%88%86/"
+            },
+            {
+              "title": "AI 写代码有多厉害？——快了 55%，但错多了 75%",
+              "url": "/2026/07/09/source-tracks/ai-tools/L1-concepts/16_AI%20%E5%86%99%E4%BB%A3%E7%A0%81%E6%9C%89%E5%A4%9A%E5%8E%89%E5%AE%B3%E5%BF%AB%E4%BA%86%2055%E4%BD%86%E9%94%99%E5%A4%9A%E4%BA%86%2075/"
+            },
+            {
+              "title": "AI会取代我们吗——它不懂孤独是什么意思",
+              "url": "/2026/07/09/source-tracks/ai-tools/L1-concepts/17_AI%E4%BC%9A%E5%8F%96%E4%BB%A3%E6%88%91%E4%BB%AC%E5%90%97%E5%AE%83%E4%B8%8D%E6%87%82%E5%AD%A4%E7%8B%AC%E6%98%AF%E4%BB%80%E4%B9%88%E6%84%8F%E6%80%9D/"
+            },
+            {
+              "title": "chatgpt使用",
+              "url": "/2023/05/22/source-tracks/ai-tools/L1-concepts/chatgpt%E4%BD%BF%E7%94%A8/"
+            },
+            {
+              "title": "newbing使用教程",
+              "url": "/2023/05/26/source-tracks/ai-tools/L1-concepts/newbing%E4%BD%BF%E7%94%A8%E6%95%99%E7%A8%8B/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "title": "AI 工具箱",
+          "goal": "把它接进你的日常：装好、配好、知道它能替人做哪一步。",
+          "count": 5,
+          "posts": [
+            {
+              "title": "01-ai常用工具和开发框架",
+              "url": "/2025/05/17/source-tracks/ai-tools/L2-toolbox/01-ai%E5%B8%B8%E7%94%A8%E5%B7%A5%E5%85%B7%E5%92%8C%E5%BC%80%E5%8F%91%E6%A1%86%E6%9E%B6/"
+            },
+            {
+              "title": "中国开发者的外网与 AI 工具箱：Google、YouTube、ChatGPT、Claude、MiniMax、ZCode、MiniMax Design 实战指南",
+              "url": "/2026/10/25/source-tracks/ai-tools/L2-toolbox/20_%E5%A4%96%E7%BD%91%E4%B8%8EAI%E5%B7%A5%E5%85%B7%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97/"
+            },
+            {
+              "title": "普通人谷歌与 AI 使用培训教程：从打不开外网到会查 SCI、会用 AI 的完整实操课",
+              "url": "/2026/10/25/source-tracks/ai-tools/L2-toolbox/22_%E6%99%AE%E9%80%9A%E4%BA%BA%E8%B0%B7%E6%AD%8C%E4%B8%8EAI%E4%BD%BF%E7%94%A8%E5%9F%B9%E8%AE%AD%E6%95%99%E7%A8%8B/"
+            },
+            {
+              "title": "claude安装教程",
+              "url": "/2026/03/11/source-tracks/ai-tools/L2-toolbox/claude%E5%AE%89%E8%A3%85%E6%95%99%E7%A8%8B/"
+            },
+            {
+              "title": "claude配置",
+              "url": "/2026/07/09/source-tracks/ai-tools/L2-toolbox/claude%E9%85%8D%E7%BD%AE/"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "title": "把 AI 变成杠杆",
+          "goal": "从「用 AI 干活」到「靠 AI 放大自己的能力」—— 同样的时间，产出差一个量级。",
+          "count": 2,
+          "posts": [
+            {
+              "title": "AI 是你的杠杆——但前提是你自己得会",
+              "url": "/2026/09/02/source-tracks/ai-tools/L3-leverage/18_AI%E6%98%AF%E4%BD%A0%E7%9A%84%E6%9D%A0%E6%9D%86%E4%BD%86%E5%89%8D%E6%8F%90%E6%98%AF%E4%BD%A0%E8%87%AA%E5%B7%B1%E5%BE%97%E4%BC%9A/"
+            },
+            {
+              "title": "AI 是你的杠杆 —— 普通人也能用的 AI 实战教程",
+              "url": "/2026/09/08/source-tracks/ai-tools/L3-leverage/19_AI%E6%98%AF%E4%BD%A0%E7%9A%84%E6%9D%A0%E6%9D%86%E6%99%AE%E9%80%9A%E4%BA%BA%E4%B9%9F%E8%83%BD%E7%94%A8%E7%9A%84AI%E5%AE%9E%E6%88%98%E6%95%99%E7%A8%8B/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "platform-meta",
+      "title": "平台元数据",
+      "icon": "fas fa-cogs",
+      "summary": "这个站自己是怎么造出来的：内容模型、构建流水线、信息架构与内容治理。",
+      "count": 9,
+      "url": "/learning/platform-meta/",
+      "stages": [
+        {
+          "id": "L2",
+          "title": "内容模型",
+          "goal": "一个内容单元由哪些字段组成：哪些是白名单、哪些是推导出来的、哪些不许出现。",
+          "count": 1,
+          "posts": [
+            {
+              "title": "内容单元与 front matter",
+              "url": "/2026/11/17/source-tracks/platform-meta/L2-content-model/content-unit-and-contract/"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "title": "构建流水线与质量闸门",
+          "goal": "从 `docs/` 到 `public/`：同步、分类链、重定向、静态资源各走哪一步；以及源码引用这类承诺怎么让机器守着。",
+          "count": 3,
+          "posts": [
+            {
+              "title": "从母稿到页面",
+              "url": "/2026/11/17/source-tracks/platform-meta/L3-build-pipeline/docs-to-public-pipeline/"
+            },
+            {
+              "title": "源码引用闸门",
+              "url": "/2026/12/07/source-tracks/platform-meta/L3-build-pipeline/source-citation-gate/"
+            },
+            {
+              "title": "加一篇文章、开一个合集：接线手册",
+              "url": "/2026/12/08/source-tracks/platform-meta/L3-build-pipeline/content-wiring-manual/"
+            }
+          ]
+        },
+        {
+          "id": "L4",
+          "title": "信息架构与内容治理",
+          "goal": "分类树怎么长出来、分类与学习路径为什么是两条轴、物理目录怎么排；以及「机器替人记」的规则怎么落地。",
+          "count": 5,
+          "posts": [
+            {
+              "title": "分类不是导航，学习路径才是",
+              "url": "/2026/11/17/source-tracks/platform-meta/L4-info-architecture/category-restructure-and-learning-path/"
+            },
+            {
+              "title": "把 `docs/` 的目录重排成学习路径的镜像",
+              "url": "/2026/11/26/source-tracks/platform-meta/L4-info-architecture/docs-tree-to-learning-path-mirror/"
+            },
+            {
+              "title": "把 705 篇文章排成一条线",
+              "url": "/2026/11/27/source-tracks/platform-meta/L4-info-architecture/journey-path-growth-order/"
+            },
+            {
+              "title": "只切展示，不动归属",
+              "url": "/2026/12/07/source-tracks/platform-meta/L4-info-architecture/history-tracks-and-display-stages/"
+            },
+            {
+              "title": "一个词退役，怎么让它别再回来",
+              "url": "/2026/12/07/source-tracks/platform-meta/L4-info-architecture/terminology-guard/"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "history": {
+    "id": "history",
+    "title": "历史学习路径",
+    "summary": "更早写下的六个合集。文章一篇没删，只是收进了一级页面之下 —— 内容还在，只是不再更新。",
+    "count": 291,
+    "stage_count": 23,
+    "url": "/learning/history/",
+    "tracks": [
+      {
+        "id": "distributed",
+        "title": "分布式与集群",
+        "icon": "fas fa-sitemap",
+        "summary": "一致性协议、高可用选型，以及那些真在机房里的故障现场",
+        "count": 57,
+        "url": "/learning/distributed/",
+        "stages": [
+          {
+            "id": "L1",
+            "title": "分布式基础",
+            "goal": "先把问题定义清楚：分布式要解决什么、要付出什么。",
+            "count": 5,
+            "posts": [
+              {
+                "title": "分布式一致性协议",
+                "url": "/2022/06/13/source-tracks/distributed/L1-foundations/%E5%88%86%E5%B8%83%E5%BC%8F%E4%B8%80%E8%87%B4%E6%80%A7%E5%8D%8F%E8%AE%AE/"
+              },
+              {
+                "title": "常用分布式解决方案",
+                "url": "/2022/06/13/source-tracks/distributed/L1-foundations/%E5%B8%B8%E7%94%A8%E5%88%86%E5%B8%83%E5%BC%8F%E8%A7%A3%E5%86%B3%E6%96%B9%E6%A1%88/"
+              },
+              {
+                "title": "C语言实现分布式自增有序的唯一ID生成算法-snowflake算法",
+                "url": "/2023/08/31/source-tracks/distributed/L1-foundations/C%E8%AF%AD%E8%A8%80%E5%AE%9E%E7%8E%B0%E5%88%86%E5%B8%83%E5%BC%8F%E8%87%AA%E5%A2%9E%E6%9C%89%E5%BA%8F%E7%9A%84%E5%94%AF%E4%B8%80ID%E7%94%9F%E6%88%90%E7%AE%97%E6%B3%95-snowflake%E7%AE%97%E6%B3%95/"
+              },
+              {
+                "title": "C语言雪花算法,记一次雪花算法的实现",
+                "url": "/2023/08/31/source-tracks/distributed/L1-foundations/C%E8%AF%AD%E8%A8%80%E9%9B%AA%E8%8A%B1%E7%AE%97%E6%B3%95%2C%E8%AE%B0%E4%B8%80%E6%AC%A1%E9%9B%AA%E8%8A%B1%E7%AE%97%E6%B3%95%E7%9A%84%E5%AE%9E%E7%8E%B0/"
+              },
+              {
+                "title": "常用分布式实现架构",
+                "url": "/2024/04/15/source-tracks/distributed/L1-foundations/%E5%B8%B8%E7%94%A8%E5%88%86%E5%B8%83%E5%BC%8F%E5%AE%9E%E7%8E%B0%E6%9E%B6%E6%9E%84/"
+              }
+            ]
+          },
+          {
+            "id": "L2",
+            "title": "一致性协议",
+            "goal": "Raft 与 DCF 怎么选主、怎么记账、怎么在分区时保证不脑裂。",
+            "count": 27,
+            "posts": [
+              {
+                "title": "raft协议动态调整quorum",
+                "url": "/2022/06/13/source-tracks/distributed/L2-consensus/raft%E5%8D%8F%E8%AE%AE%E5%8A%A8%E6%80%81%E8%B0%83%E6%95%B4quorum/"
+              },
+              {
+                "title": "数据库分布式集群动态调整quorum值方案对比",
+                "url": "/2022/06/13/source-tracks/distributed/L2-consensus/%E5%88%86%E5%B8%83%E5%BC%8F%E9%9B%86%E7%BE%A4%E5%8A%A8%E6%80%81%E8%B0%83%E6%95%B4quorum%E5%80%BC%E6%96%B9%E6%A1%88%E5%AF%B9%E6%AF%94/"
+              },
+              {
+                "title": "c-raft分布式存储方案",
+                "url": "/2022/10/25/source-tracks/distributed/L2-consensus/c-raft%E5%88%86%E5%B8%83%E5%BC%8F%E5%AD%98%E5%82%A8%E6%96%B9%E6%A1%88/"
+              },
+              {
+                "title": "corosync-qdevice中ffsplit与lsm算法的区别",
+                "url": "/2022/10/25/source-tracks/distributed/L2-consensus/corosync-qdevice%E4%B8%ADffsplit%E4%B8%8Elsm%E7%AE%97%E6%B3%95%E7%9A%84%E5%8C%BA%E5%88%AB/"
+              },
+              {
+                "title": "corosync-qdevice源码阅读",
+                "url": "/2022/10/25/source-tracks/distributed/L2-consensus/corosync-qdevice%E6%BA%90%E7%A0%81%E9%98%85%E8%AF%BB/"
+              },
+              {
+                "title": "corosync-qdevice详解",
+                "url": "/2022/10/25/source-tracks/distributed/L2-consensus/corosync-qdevice%E8%AF%A6%E8%A7%A3/"
+              },
+              {
+                "title": "totem协议详解",
+                "url": "/2022/10/25/source-tracks/distributed/L2-consensus/totem%E5%8D%8F%E8%AE%AE%E8%AF%A6%E8%A7%A3/"
+              },
+              {
+                "title": "zookeeperC语言API编程指南",
+                "url": "/2022/10/25/source-tracks/distributed/L2-consensus/zookeeperC%E8%AF%AD%E8%A8%80API%E7%BC%96%E7%A8%8B%E6%8C%87%E5%8D%97/"
+              },
+              {
+                "title": "zookeeper主备集群demo",
+                "url": "/2022/10/25/source-tracks/distributed/L2-consensus/zookeeper%E4%B8%BB%E5%A4%87%E9%9B%86%E7%BE%A4demo/"
+              },
+              {
+                "title": "zookeeper使用说明文档",
+                "url": "/2022/10/25/source-tracks/distributed/L2-consensus/zookeeper%E4%BD%BF%E7%94%A8%E8%AF%B4%E6%98%8E%E6%96%87%E6%A1%A3/"
+              },
+              {
+                "title": "zookeeper使用说明文档",
+                "url": "/2022/10/25/source-tracks/distributed/L2-consensus/zookeeper%E5%AE%89%E8%A3%85%E9%83%A8%E7%BD%B2%E6%95%99%E7%A8%8B/"
+              },
+              {
+                "title": "c-raft",
+                "url": "/2022/11/04/source-tracks/distributed/L2-consensus/c-rart/"
+              },
+              {
+                "title": "corosync共享多仲裁方案设计",
+                "url": "/2022/11/04/source-tracks/distributed/L2-consensus/corosync%E5%A4%9A%E4%BB%B2%E8%A3%81%E6%96%B9%E6%A1%88%E8%AE%BE%E8%AE%A1/"
+              },
+              {
+                "title": "openguass dcf源码阅读",
+                "url": "/2023/02/10/source-tracks/distributed/L2-consensus/openguass%20dcf%E6%BA%90%E7%A0%81%E9%98%85%E8%AF%BB/"
+              },
+              {
+                "title": "corosync源码阅读",
+                "url": "/2023/05/17/source-tracks/distributed/L2-consensus/corosync%E6%BA%90%E7%A0%81%E9%98%85%E8%AF%BB/"
+              },
+              {
+                "title": "libqb源码详解",
+                "url": "/2023/05/17/source-tracks/distributed/L2-consensus/libqb%E6%BA%90%E7%A0%81%E8%AF%A6%E8%A7%A3/"
+              },
+              {
+                "title": "初始化需要加-c参数，会生成dcf相关文件",
+                "url": "/2023/05/17/source-tracks/distributed/L2-consensus/opengauss%20dcf%E6%90%AD%E5%BB%BA%20-%20%E5%A2%A8%E5%A4%A9%E8%BD%AE/"
+              },
+              {
+                "title": "openguass dcf启动详解",
+                "url": "/2023/05/17/source-tracks/distributed/L2-consensus/openguass%20dcf%E5%90%AF%E5%8A%A8%E8%AF%A6%E8%A7%A3/"
+              },
+              {
+                "title": "openguass架构详解",
+                "url": "/2023/05/17/source-tracks/distributed/L2-consensus/openguass%E6%9E%B6%E6%9E%84%E8%AF%A6%E8%A7%A3/"
+              },
+              {
+                "title": "raft重要概念",
+                "url": "/2023/05/17/source-tracks/distributed/L2-consensus/raft%E9%87%8D%E8%A6%81%E6%A6%82%E5%BF%B5/"
+              },
+              {
+                "title": "dcf写入机制",
+                "url": "/2023/05/22/source-tracks/distributed/L2-consensus/dcf%E5%86%99%E5%85%A5%E6%9C%BA%E5%88%B6/"
+              },
+              {
+                "title": "dcf投票系统详解",
+                "url": "/2023/05/22/source-tracks/distributed/L2-consensus/dcf%E6%8A%95%E7%A5%A8%E7%B3%BB%E7%BB%9F%E8%AF%A6%E8%A7%A3/"
+              },
+              {
+                "title": "常用压缩算法编程",
+                "url": "/2023/05/22/source-tracks/distributed/L2-consensus/%E5%B8%B8%E7%94%A8%E5%8E%8B%E7%BC%A9%E7%AE%97%E6%B3%95%E7%BC%96%E7%A8%8B/"
+              },
+              {
+                "title": "一文读懂openguass dcf网络模块",
+                "url": "/2023/05/26/source-tracks/distributed/L2-consensus/%E4%B8%80%E6%96%87%E8%AF%BB%E6%87%82openguass%20dcf%E7%BD%91%E7%BB%9C%E6%A8%A1%E5%9D%97/"
+              },
+              {
+                "title": "openguass 升级机制",
+                "url": "/2023/06/08/source-tracks/distributed/L2-consensus/openguass%E5%8D%87%E7%BA%A7%E6%9C%BA%E5%88%B6/"
+              },
+              {
+                "title": "disk-paxos详解",
+                "url": "/2023/07/21/source-tracks/distributed/L2-consensus/disk-paxos%E8%AF%A6%E8%A7%A3/"
+              },
+              {
+                "title": "dcf运行机制",
+                "url": "/2023/12/23/source-tracks/distributed/L2-consensus/dcf%E8%BF%90%E8%A1%8C%E6%9C%BA%E5%88%B6/"
+              }
+            ]
+          },
+          {
+            "id": "L3",
+            "title": "高可用方案与选型",
+            "goal": "同城双活、两地三中心、主从切换 —— 每种方案的成本和故障半径。",
+            "count": 15,
+            "posts": [
+              {
+                "title": "分布式数据库高可用方案设计",
+                "url": "/2022/06/13/source-tracks/distributed/L3-ha-and-dr/%E5%88%86%E5%B8%83%E5%BC%8F%E6%95%B0%E6%8D%AE%E5%BA%93%E9%AB%98%E5%8F%AF%E7%94%A8%E6%96%B9%E6%A1%88%E8%AE%BE%E8%AE%A1/"
+              },
+              {
+                "title": "基于corosync的分布式应用程序开发方案分析",
+                "url": "/2023/02/10/source-tracks/distributed/L3-ha-and-dr/%E5%9F%BA%E4%BA%8Ecorosync%E7%9A%84%E5%88%86%E5%B8%83%E5%BC%8F%E5%BA%94%E7%94%A8%E7%A8%8B%E5%BA%8F%E5%BC%80%E5%8F%91%E6%96%B9%E6%A1%88%E5%88%86%E6%9E%90/"
+              },
+              {
+                "title": "两地三中心技术指标分析（距离、延迟、丢包率）",
+                "url": "/2023/03/14/source-tracks/distributed/L3-ha-and-dr/%E4%B8%A4%E5%9C%B0%E4%B8%89%E4%B8%AD%E5%BF%83%E6%8A%80%E6%9C%AF%E6%8C%87%E6%A0%87%E5%88%86%E6%9E%90/"
+              },
+              {
+                "title": "中移动数据库停库问题分析解决",
+                "url": "/2023/06/06/source-tracks/distributed/L3-ha-and-dr/%E4%B8%AD%E7%A7%BB%E5%8A%A8%E6%95%B0%E6%8D%AE%E5%BA%93%E5%81%9C%E5%BA%93%E9%97%AE%E9%A2%98%E5%88%86%E6%9E%90/"
+              },
+              {
+                "title": "调整允许的corosync网络波动时间操作步骤",
+                "url": "/2023/06/08/source-tracks/distributed/L3-ha-and-dr/%E8%B0%83%E6%95%B4corosync%E7%BD%91%E7%BB%9C%E6%B3%A2%E5%8A%A8%E6%97%B6%E9%97%B4%E6%93%8D%E4%BD%9C%E6%96%87%E6%A1%A3/"
+              },
+              {
+                "title": "kingbase两地三中心日常巡检",
+                "url": "/2023/09/11/source-tracks/distributed/L3-ha-and-dr/kingbase%E4%B8%A4%E5%9C%B0%E4%B8%89%E4%B8%AD%E5%BF%83%E6%97%A5%E5%B8%B8%E5%B7%A1%E6%A3%80/"
+              },
+              {
+                "title": "从两地三中心到OceanBase的多地多中心 - 墨天轮",
+                "url": "/2023/11/09/source-tracks/distributed/L3-ha-and-dr/%E4%BB%8E%E4%B8%A4%E5%9C%B0%E4%B8%89%E4%B8%AD%E5%BF%83%E5%88%B0OceanBase%E7%9A%84%E5%A4%9A%E5%9C%B0%E5%A4%9A%E4%B8%AD%E5%BF%83%20-%20%E5%A2%A8%E5%A4%A9%E8%BD%AE/"
+              },
+              {
+                "title": "两地三中心",
+                "url": "/2023/12/13/source-tracks/distributed/L3-ha-and-dr/tptc/"
+              },
+              {
+                "title": "ha元信息常见存储方式",
+                "url": "/2024/02/05/source-tracks/distributed/L3-ha-and-dr/ha%E5%85%83%E4%BF%A1%E6%81%AF%E5%B8%B8%E8%A7%81%E5%AD%98%E5%82%A8%E6%96%B9%E5%BC%8F/"
+              },
+              {
+                "title": "oracle_site_guard详解",
+                "url": "/2024/02/06/source-tracks/distributed/L3-ha-and-dr/oracle_site_guard%E8%AF%A6%E8%A7%A3/"
+              },
+              {
+                "title": "oracle maa架构详解",
+                "url": "/2024/07/04/source-tracks/distributed/L3-ha-and-dr/oracle_maa%E6%9E%B6%E6%9E%84%E8%AF%A6%E8%A7%A3/"
+              },
+              {
+                "title": "haproxy使用extern-check支持伪双写配置验证",
+                "url": "/2026/01/15/source-tracks/distributed/L3-ha-and-dr/haproxy%E4%BD%BF%E7%94%A8extern-check%E6%94%AF%E6%8C%81%E4%BC%AA%E5%8F%8C%E5%86%99%E9%85%8D%E7%BD%AE%E9%AA%8C%E8%AF%81/"
+              },
+              {
+                "title": "haproxy支持postgresql伪双写",
+                "url": "/2026/01/15/source-tracks/distributed/L3-ha-and-dr/haproxy%E6%94%AF%E6%8C%81postgresql%E4%BC%AA%E5%8F%8C%E5%86%99/"
+              },
+              {
+                "title": "postgresql “伪双写”",
+                "url": "/2026/01/15/source-tracks/distributed/L3-ha-and-dr/postgresql%E4%BC%AA%E5%8F%8C%E5%86%99/"
+              },
+              {
+                "title": "事务管理",
+                "url": "/2026/03/03/source-tracks/distributed/L3-ha-and-dr/%E4%BA%8B%E5%8A%A1%E7%AE%A1%E7%90%86/"
+              }
+            ]
+          },
+          {
+            "id": "L4",
+            "title": "实战与故障现场",
+            "goal": "真在机房里踩过的坑：仲裁怎么配、网络割裂了怎么办、多地多中心怎么落。",
+            "count": 10,
+            "posts": [
+              {
+                "title": "corosync-cmap使用指南",
+                "url": "/2022/10/25/source-tracks/distributed/L4-field-notes/corosync-cmap%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97/"
+              },
+              {
+                "title": "corosync-qdevice使用",
+                "url": "/2022/10/25/source-tracks/distributed/L4-field-notes/corosync-qdevice%E4%BD%BF%E7%94%A8/"
+              },
+              {
+                "title": "corosync-qnetd投票机制",
+                "url": "/2022/10/25/source-tracks/distributed/L4-field-notes/corosync-qnetd%E6%8A%95%E7%A5%A8%E6%9C%BA%E5%88%B6/"
+              },
+              {
+                "title": "corosync使用",
+                "url": "/2022/10/25/source-tracks/distributed/L4-field-notes/corosync%E4%BD%BF%E7%94%A8/"
+              },
+              {
+                "title": "corosync编程指南",
+                "url": "/2022/10/25/source-tracks/distributed/L4-field-notes/corosync%E7%BC%96%E7%A8%8B%E6%8C%87%E5%8D%97/"
+              },
+              {
+                "title": "corosync qnet挂死场景分析解决",
+                "url": "/2023/05/17/source-tracks/distributed/L4-field-notes/corosync%20qnet%E6%8C%82%E6%AD%BB%E5%9C%BA%E6%99%AF%E5%88%86%E6%9E%90%E8%A7%A3%E5%86%B3/"
+              },
+              {
+                "title": "一台主机运行多个corosync代码分析",
+                "url": "/2023/05/17/source-tracks/distributed/L4-field-notes/%E4%B8%80%E5%8F%B0%E4%B8%BB%E6%9C%BA%E8%BF%90%E8%A1%8C%E5%A4%9A%E4%B8%AAcorosync%E4%BB%A3%E7%A0%81%E5%88%86%E6%9E%90/"
+              },
+              {
+                "title": "sanlock实现共享corosync共享存储仲裁",
+                "url": "/2023/08/12/source-tracks/distributed/L4-field-notes/sanlock%E5%AE%9E%E7%8E%B0%E5%85%B1%E4%BA%ABcorosync%E5%85%B1%E4%BA%AB%E5%AD%98%E5%82%A8%E4%BB%B2%E8%A3%81/"
+              },
+              {
+                "title": "多地多中心方案调研",
+                "url": "/2025/04/16/source-tracks/distributed/L4-field-notes/%E5%A4%9A%E5%9C%B0%E5%A4%9A%E4%B8%AD%E5%BF%83%E6%96%B9%E6%A1%88%E8%B0%83%E7%A0%94/"
+              },
+              {
+                "title": "corosync down网卡仍处于多数派问题分析",
+                "url": "/2026/07/27/source-tracks/distributed/L4-field-notes/corosync-down%E7%BD%91%E5%8D%A1%E4%BB%8D%E5%A4%84%E4%BA%8E%E5%A4%9A%E6%95%B0%E6%B4%BE/"
+              }
+            ]
+          }
+        ],
+        "stage_count": 4
+      },
+      {
+        "id": "linux",
+        "title": "Linux 与网络",
+        "icon": "fas fa-server",
+        "summary": "操作系统底座：内存、进程、内核模块，加上 TCP/IP 与网络协议",
+        "count": 57,
+        "url": "/learning/linux/",
+        "stages": [
+          {
+            "id": "L1",
+            "title": "Linux 入门与日常操作",
+            "goal": "命令、目录、脚本、SSH —— 每天都要用的那部分先扎实。",
+            "count": 12,
+            "posts": [
+              {
+                "title": "git指北",
+                "url": "/2022/11/20/source-tracks/linux/L1-daily-ops/git%E6%8C%87%E5%8C%97/"
+              },
+              {
+                "title": "linux下svn吐血指北",
+                "url": "/2022/11/20/source-tracks/linux/L1-daily-ops/linux%E4%B8%8Bsvn%E5%90%90%E8%A1%80%E6%8C%87%E5%8C%97/"
+              },
+              {
+                "title": "linux常用高级命令",
+                "url": "/2022/11/20/source-tracks/linux/L1-daily-ops/linux%E5%B8%B8%E7%94%A8%E9%AB%98%E7%BA%A7%E5%91%BD%E4%BB%A4/"
+              },
+              {
+                "title": "linux目录介绍",
+                "url": "/2022/11/20/source-tracks/linux/L1-daily-ops/linux%E7%9B%AE%E5%BD%95%E4%BB%8B%E7%BB%8D/"
+              },
+              {
+                "title": "本地git仓库",
+                "url": "/2022/11/20/source-tracks/linux/L1-daily-ops/%E6%9C%AC%E5%9C%B0git%E4%BB%93%E5%BA%93/"
+              },
+              {
+                "title": "linux下RANDOM和uuid的区别",
+                "url": "/2023/03/14/source-tracks/linux/L1-daily-ops/linux%E4%B8%8BRANDOM%E5%92%8Cuuid%E7%9A%84%E5%8C%BA%E5%88%AB/"
+              },
+              {
+                "title": "git 高级指北",
+                "url": "/2023/06/08/source-tracks/linux/L1-daily-ops/git%E9%AB%98%E7%BA%A7%E6%8C%87%E5%8C%97/"
+              },
+              {
+                "title": "用以下命令判断是否是否设置了该参数",
+                "url": "/2023/08/31/source-tracks/linux/L1-daily-ops/%E8%A7%A3%E5%86%B3SSH%E8%BF%9E%E6%8E%A5Linux%E8%B6%85%E6%97%B6%E8%87%AA%E5%8A%A8%E6%96%AD%E5%BC%80/"
+              },
+              {
+                "title": "centos搭建离线仓库",
+                "url": "/2024/01/25/source-tracks/linux/L1-daily-ops/centos%E6%90%AD%E5%BB%BA%E7%A6%BB%E7%BA%BF%E4%BB%93%E5%BA%93/"
+              },
+              {
+                "title": "reference",
+                "url": "/2024/07/04/source-tracks/linux/L1-daily-ops/logrotate%E6%9C%BA%E5%88%B6%E8%AF%A6%E8%A7%A3/"
+              },
+              {
+                "title": "银河麒麟V10 远程桌面_银河麒麟v10远程桌面-CSDN博客",
+                "url": "/2024/07/04/source-tracks/linux/L1-daily-ops/%E9%93%B6%E6%B2%B3%E9%BA%92%E9%BA%9FV10%20%E8%BF%9C%E7%A8%8B%E6%A1%8C%E9%9D%A2_%E9%93%B6%E6%B2%B3%E9%BA%92%E9%BA%9Fv10%E8%BF%9C%E7%A8%8B%E6%A1%8C%E9%9D%A2-CSDN%E5%8D%9A%E5%AE%A2/"
+              },
+              {
+                "title": "vfox使用指南",
+                "url": "/2025/08/03/source-tracks/linux/L1-daily-ops/%E7%8E%B0%E4%BB%A3%E4%BF%A1%E6%81%AF%E6%9F%A5%E8%AF%A2%E4%B8%8E%E6%A3%80%E7%B4%A2%E6%8A%80%E5%B7%A7/"
+              }
+            ]
+          },
+          {
+            "id": "L2",
+            "title": "内存与动态链接",
+            "goal": "进程地址空间、分配器、库的装载与链接 —— 程序为什么会 OOM。",
+            "count": 10,
+            "posts": [
+              {
+                "title": "linux cache指北",
+                "url": "/2022/11/20/source-tracks/linux/L2-memory-and-linking/linux%20cache%E6%8C%87%E5%8C%97/"
+              },
+              {
+                "title": "linux内存管理指北",
+                "url": "/2022/11/20/source-tracks/linux/L2-memory-and-linking/linux%E5%86%85%E5%AD%98%E7%AE%A1%E7%90%86%E6%8C%87%E5%8C%97/"
+              },
+              {
+                "title": "linux巨页内存指北",
+                "url": "/2022/11/20/source-tracks/linux/L2-memory-and-linking/linux%E5%B7%A8%E9%A1%B5%E5%86%85%E5%AD%98%E6%8C%87%E5%8C%97/"
+              },
+              {
+                "title": "内存管理之dlmalloc",
+                "url": "/2022/11/20/source-tracks/linux/L2-memory-and-linking/%E5%86%85%E5%AD%98%E7%AE%A1%E7%90%86%E4%B9%8Bdlmalloc/"
+              },
+              {
+                "title": "linux生成coredump",
+                "url": "/2023/09/16/source-tracks/linux/L2-memory-and-linking/linux%E7%94%9F%E6%88%90coredump/"
+              },
+              {
+                "title": "不得不知道的linux库的装载、链接",
+                "url": "/2024/02/05/source-tracks/linux/L2-memory-and-linking/%E4%B8%8D%E5%BE%97%E4%B8%8D%E7%9F%A5%E9%81%93%E7%9A%84linux%E5%BA%93%E7%9A%84%E8%A3%85%E8%BD%BD%E3%80%81%E9%93%BE%E6%8E%A5/"
+              },
+              {
+                "title": "ebpf基础",
+                "url": "/2025/11/29/source-tracks/linux/L2-memory-and-linking/ebpf/ebpf%E5%9F%BA%E7%A1%80/"
+              },
+              {
+                "title": "rust ebpf编程",
+                "url": "/2025/11/29/source-tracks/linux/L2-memory-and-linking/ebpf/rust-ebpf%E7%BC%96%E7%A8%8B%E5%9F%BA%E7%A1%80/"
+              },
+              {
+                "title": "otlp",
+                "url": "/2025/12/02/source-tracks/linux/L2-memory-and-linking/ebpf/oltp/"
+              },
+              {
+                "title": "pg-ferret",
+                "url": "/2025/12/02/source-tracks/linux/L2-memory-and-linking/ebpf/pg-ferret/"
+              }
+            ]
+          },
+          {
+            "id": "L3",
+            "title": "内核机制与驱动",
+            "goal": "内核怎么调度、字符设备怎么写、模块怎么加载。",
+            "count": 11,
+            "posts": [
+              {
+                "title": "gcc attribute指北",
+                "url": "/2022/11/20/source-tracks/linux/L3-kernel-internals/gcc%20attribute%E6%8C%87%E5%8C%97/"
+              },
+              {
+                "title": "kconfig和kbuild指北",
+                "url": "/2022/11/20/source-tracks/linux/L3-kernel-internals/kconfig%E5%92%8Ckbuild%E6%8C%87%E5%8C%97/"
+              },
+              {
+                "title": "linux ptp指北",
+                "url": "/2022/11/20/source-tracks/linux/L3-kernel-internals/linux%20ptp%E6%8C%87%E5%8C%97/"
+              },
+              {
+                "title": "linux socket编程指北",
+                "url": "/2022/11/20/source-tracks/linux/L3-kernel-internals/linux%20socket%E7%BC%96%E7%A8%8B%E6%8C%87%E5%8C%97/"
+              },
+              {
+                "title": "linux UIO指北",
+                "url": "/2022/11/20/source-tracks/linux/L3-kernel-internals/linuxUIO%E6%8C%87%E5%8C%97/"
+              },
+              {
+                "title": "linux内核模块指北",
+                "url": "/2022/11/20/source-tracks/linux/L3-kernel-internals/linux%E5%86%85%E6%A0%B8%E6%A8%A1%E5%9D%97%E6%8C%87%E5%8C%97/"
+              },
+              {
+                "title": "linux字符设备指北",
+                "url": "/2022/11/20/source-tracks/linux/L3-kernel-internals/linux%E5%AD%97%E7%AC%A6%E8%AE%BE%E5%A4%87%E6%8C%87%E5%8C%97/"
+              },
+              {
+                "title": "linux常用系统接口",
+                "url": "/2022/11/20/source-tracks/linux/L3-kernel-internals/linux%E7%B3%BB%E7%BB%9F%E6%8E%A5%E5%8F%A3/"
+              },
+              {
+                "title": "linux锁指北",
+                "url": "/2022/11/20/source-tracks/linux/L3-kernel-internals/linux%E9%94%81%E6%8C%87%E5%8C%97/"
+              },
+              {
+                "title": "qemu-busybox调试linux",
+                "url": "/2024/07/03/source-tracks/linux/L3-kernel-internals/kernel/qemu-busybox%E8%B0%83%E8%AF%95linux/"
+              },
+              {
+                "title": "Linux CPU 绑核与 top 详解:从原理到实战",
+                "url": "/2026/09/16/source-tracks/linux/L3-kernel-internals/cpu-affinity-top-guide/"
+              }
+            ]
+          },
+          {
+            "id": "L4",
+            "title": "网络协议与抓包",
+            "goal": "TCP/IP 到底怎么跑，MTU 为什么会把人坑到外网不通。",
+            "count": 19,
+            "posts": [
+              {
+                "title": "缩短tcp超时时间的方法",
+                "url": "/2022/05/23/source-tracks/linux/L4-networking/tcp%E9%87%8D%E5%BB%BA%E9%93%BE/"
+              },
+              {
+                "title": "tcp_user_timeout与keepalive的关系与生效机制",
+                "url": "/2022/10/25/source-tracks/linux/L4-networking/tcp%E7%9A%84user_timeout%E4%B8%8Ekeepalive%E7%9A%84%E5%85%B3%E7%B3%BB%E4%B8%8E%E7%94%9F%E6%95%88%E6%9C%BA%E5%88%B6/"
+              },
+              {
+                "title": "抓包进阶",
+                "url": "/2022/10/25/source-tracks/linux/L4-networking/%E6%8A%93%E5%8C%85%E8%BF%9B%E9%98%B6/"
+              },
+              {
+                "title": "fib表",
+                "url": "/2022/11/20/source-tracks/linux/L4-networking/fib%E8%A1%A8/"
+              },
+              {
+                "title": "ip分片",
+                "url": "/2022/11/20/source-tracks/linux/L4-networking/ip%E5%88%86%E7%89%87/"
+              },
+              {
+                "title": "vlan使用指北",
+                "url": "/2022/11/20/source-tracks/linux/L4-networking/vlan%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8C%97/"
+              },
+              {
+                "title": "抓包指北",
+                "url": "/2022/11/20/source-tracks/linux/L4-networking/%E6%8A%93%E5%8C%85%E6%8C%87%E5%8C%97/"
+              },
+              {
+                "title": "网络编程注意事项",
+                "url": "/2023/02/10/source-tracks/linux/L4-networking/%E7%BD%91%E7%BB%9C%E7%BC%96%E7%A8%8B%E6%B3%A8%E6%84%8F%E4%BA%8B%E9%A1%B9/"
+              },
+              {
+                "title": "如何安装Shadowsocks 影梭",
+                "url": "/2023/05/17/source-tracks/linux/L4-networking/%E5%A6%82%E4%BD%95%E5%AE%89%E8%A3%85Shadowsocks%20%E5%BD%B1%E6%A2%AD/"
+              },
+              {
+                "title": "pmtu概述",
+                "url": "/2023/06/09/source-tracks/linux/L4-networking/pmtu%E6%A6%82%E8%BF%B0/"
+              },
+              {
+                "title": "cat /proc/sys/net/ipv4/tcp_mtu_probing",
+                "url": "/2023/06/09/source-tracks/linux/L4-networking/%E3%80%90%E7%BD%91%E7%BB%9C%E3%80%91MTU%E7%9B%B8%E5%85%B3%E7%BD%91%E7%BB%9C%E4%B8%A2%E5%8C%85%E9%97%AE%E9%A2%98%E5%88%86%E6%9E%90%E5%A4%84%E7%90%86/"
+              },
+              {
+                "title": "从原理到实践，彻底告别 IPv6 上网不稳定的问题",
+                "url": "/2023/06/09/source-tracks/linux/L4-networking/%E4%BB%8E%E5%8E%9F%E7%90%86%E5%88%B0%E5%AE%9E%E8%B7%B5%EF%BC%8C%E5%BD%BB%E5%BA%95%E5%91%8A%E5%88%AB%20IPv6%20%E4%B8%8A%E7%BD%91%E4%B8%8D%E7%A8%B3%E5%AE%9A%E7%9A%84%E9%97%AE%E9%A2%98/"
+              },
+              {
+                "title": "MonoCloudios使用教程",
+                "url": "/2023/06/25/source-tracks/linux/L4-networking/vpn/MonoCloudios%E4%BD%BF%E7%94%A8%E6%95%99%E7%A8%8B/"
+              },
+              {
+                "title": "MonoCloud安卓使用教程",
+                "url": "/2023/06/25/source-tracks/linux/L4-networking/vpn/MonoCloud%E5%AE%89%E5%8D%93%E4%BD%BF%E7%94%A8%E6%95%99%E7%A8%8B/"
+              },
+              {
+                "title": "nginx 基本原理",
+                "url": "/2025/11/29/source-tracks/linux/L4-networking/nginx%E5%9F%BA%E6%9C%AC%E5%8E%9F%E7%90%86/"
+              },
+              {
+                "title": "protobuf实现rpc",
+                "url": "/2025/11/29/source-tracks/linux/L4-networking/protobuf%E5%AE%9E%E7%8E%B0rpc/"
+              },
+              {
+                "title": "opentelemetry详解",
+                "url": "/2026/01/04/source-tracks/linux/L4-networking/opentelemetry%E8%AF%A6%E8%A7%A3/"
+              },
+              {
+                "title": "postgresql 可视化观测平台",
+                "url": "/2026/01/04/source-tracks/linux/L4-networking/postgresql%E5%8F%AF%E8%A7%86%E5%8C%96%E8%A7%82%E6%B5%8B%E5%B9%B3%E5%8F%B0/"
+              },
+              {
+                "title": "rust使用opel将trace数据导入tempo",
+                "url": "/2026/01/04/source-tracks/linux/L4-networking/rust%E4%BD%BF%E7%94%A8opel%E5%B0%86trace%E6%95%B0%E6%8D%AE%E5%AF%BC%E5%85%A5tempo/"
+              }
+            ]
+          },
+          {
+            "id": "L5",
+            "title": "存储与文件系统",
+            "goal": "本地文件怎么组织，NFS/Samba 怎么配。",
+            "count": 5,
+            "posts": [
+              {
+                "title": "lvm详解",
+                "url": "/2024/01/25/source-tracks/linux/L5-filesystem/lvm%E8%AF%A6%E8%A7%A3/"
+              },
+              {
+                "title": "samba服务深度定制",
+                "url": "/2024/02/05/source-tracks/linux/L5-filesystem/samba%E6%9C%8D%E5%8A%A1%E6%B7%B1%E5%BA%A6%E5%AE%9A%E5%88%B6/"
+              },
+              {
+                "title": "windows的139、445端口到底在做什么",
+                "url": "/2024/02/05/source-tracks/linux/L5-filesystem/windows%E7%9A%84139%E3%80%81445%E7%AB%AF%E5%8F%A3%E5%88%B0%E5%BA%95%E5%9C%A8%E5%81%9A%E4%BB%80%E4%B9%88/"
+              },
+              {
+                "title": "win10实现非标（非445）端口访问samba服务_smb服务能使用其他端口吗-CSDN博客",
+                "url": "/2024/02/06/source-tracks/linux/L5-filesystem/win10%E5%AE%9E%E7%8E%B0%E9%9D%9E%E6%A0%87%EF%BC%88%E9%9D%9E445%EF%BC%89%E7%AB%AF%E5%8F%A3%E8%AE%BF%E9%97%AEsamba%E6%9C%8D%E5%8A%A1_smb%E6%9C%8D%E5%8A%A1%E8%83%BD%E4%BD%BF%E7%94%A8%E5%85%B6%E4%BB%96%E7%AB%AF%E5%8F%A3%E5%90%97-CSDN%E5%8D%9A%E5%AE%A2/"
+              },
+              {
+                "title": "nfs详解",
+                "url": "/2024/03/01/source-tracks/linux/L5-filesystem/nfs%E8%AF%A6%E8%A7%A3/"
+              }
+            ]
+          }
+        ],
+        "stage_count": 5
+      },
+      {
+        "id": "dataplane",
+        "title": "数据面：DPDK · VPP",
+        "icon": "fas fa-bolt",
+        "summary": "用户态网卡、巨页、无锁队列，以及在这上面写业务",
+        "count": 42,
+        "url": "/learning/dataplane/",
+        "stages": [
+          {
+            "id": "L1",
+            "title": "环境与入门",
+            "goal": "先把环境搭起来，跑通第一个包。",
+            "count": 19,
+            "posts": [
+              {
+                "title": "day1",
+                "url": "/2022/11/20/source-tracks/dataplane/L1-environment/day1/"
+              },
+              {
+                "title": "dpdk之kni使用",
+                "url": "/2022/11/20/source-tracks/dataplane/L1-environment/dpdk%E4%B9%8Bkni%E4%BD%BF%E7%94%A8/"
+              },
+              {
+                "title": "dpdk常用接口指北",
+                "url": "/2022/11/20/source-tracks/dataplane/L1-environment/dpdk%E5%B8%B8%E7%94%A8%E6%8E%A5%E5%8F%A3%E6%8C%87%E5%8C%97/"
+              },
+              {
+                "title": "dpdk相关",
+                "url": "/2022/11/20/source-tracks/dataplane/L1-environment/dpdk%E7%9B%B8%E5%85%B3/"
+              },
+              {
+                "title": "nxp l3fwd测试",
+                "url": "/2022/11/20/source-tracks/dataplane/L1-environment/l3fwd/"
+              },
+              {
+                "title": "linux大页内存",
+                "url": "/2022/11/20/source-tracks/dataplane/L1-environment/linux%E5%A4%A7%E9%A1%B5%E5%86%85%E5%AD%98/"
+              },
+              {
+                "title": "lx2160使用dpdk",
+                "url": "/2022/11/20/source-tracks/dataplane/L1-environment/lx2160%E4%BD%BF%E7%94%A8dpdk/"
+              },
+              {
+                "title": "nxp测试报告",
+                "url": "/2022/11/20/source-tracks/dataplane/L1-environment/nxp%E6%B5%8B%E8%AF%95%E6%8A%A5%E5%91%8A/"
+              },
+              {
+                "title": "nxp运行vpp",
+                "url": "/2022/11/20/source-tracks/dataplane/L1-environment/nxp%E8%BF%90%E8%A1%8Cvpp/"
+              },
+              {
+                "title": "pktgen",
+                "url": "/2022/11/20/source-tracks/dataplane/L1-environment/pktgen/"
+              },
+              {
+                "title": "pktgen编译使用",
+                "url": "/2022/11/20/source-tracks/dataplane/L1-environment/pktgen%E7%BC%96%E8%AF%91%E4%BD%BF%E7%94%A8/"
+              },
+              {
+                "title": "ptpclient",
+                "url": "/2022/11/20/source-tracks/dataplane/L1-environment/ptpclient/"
+              },
+              {
+                "title": "vpp使用说明文档",
+                "url": "/2022/11/20/source-tracks/dataplane/L1-environment/vpp%E4%BD%BF%E7%94%A8%E8%AF%B4%E6%98%8E%E6%96%87%E6%A1%A3/"
+              },
+              {
+                "title": "vpp开发指南",
+                "url": "/2022/11/20/source-tracks/dataplane/L1-environment/vpp%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97/"
+              },
+              {
+                "title": "vpp日志系统",
+                "url": "/2022/11/20/source-tracks/dataplane/L1-environment/vpp%E6%97%A5%E5%BF%97%E7%B3%BB%E7%BB%9F/"
+              },
+              {
+                "title": "vpp调试指北",
+                "url": "/2022/11/20/source-tracks/dataplane/L1-environment/vpp%E8%B0%83%E8%AF%95%E6%8C%87%E5%8C%97/"
+              },
+              {
+                "title": "交叉编译",
+                "url": "/2022/11/20/source-tracks/dataplane/L1-environment/%E4%BA%A4%E5%8F%89%E7%BC%96%E8%AF%91/"
+              },
+              {
+                "title": "抓包",
+                "url": "/2022/11/20/source-tracks/dataplane/L1-environment/%E6%8A%93%E5%8C%85/"
+              },
+              {
+                "title": "用户态驱动（UIO/VFIO）",
+                "url": "/2026/07/27/source-tracks/dataplane/L1-environment/%E7%94%A8%E6%88%B7%E6%80%81%E9%A9%B1%E5%8A%A8-UIOVFIO/"
+              }
+            ]
+          },
+          {
+            "id": "L2",
+            "title": "架构与核心数据结构",
+            "goal": "buffer、ring、vector 怎么串起来，报文在网卡和用户态之间怎么走。",
+            "count": 7,
+            "posts": [
+              {
+                "title": "dpdk无锁队列实现",
+                "url": "/2022/11/20/source-tracks/dataplane/L2-architecture/dpdk%E6%97%A0%E9%94%81%E9%98%9F%E5%88%97%E5%AE%9E%E7%8E%B0/"
+              },
+              {
+                "title": "vpp buffer接口",
+                "url": "/2022/11/20/source-tracks/dataplane/L2-architecture/vpp%20buffer%E6%8E%A5%E5%8F%A3/"
+              },
+              {
+                "title": "vpp vector指北",
+                "url": "/2022/11/20/source-tracks/dataplane/L2-architecture/vpp%20vector%E6%8C%87%E5%8C%97/"
+              },
+              {
+                "title": "vpp与dpdk的关系",
+                "url": "/2022/11/20/source-tracks/dataplane/L2-architecture/vpp%E4%B8%8Edpdk%E7%9A%84%E5%85%B3%E7%B3%BB/"
+              },
+              {
+                "title": "vpp 主要数据结构",
+                "url": "/2022/11/20/source-tracks/dataplane/L2-architecture/vpp%E4%B8%BB%E8%A6%81%E6%95%B0%E6%8D%AE%E7%BB%93%E6%9E%84/"
+              },
+              {
+                "title": "vpp代码流程分析",
+                "url": "/2022/11/20/source-tracks/dataplane/L2-architecture/vpp%E4%BB%A3%E7%A0%81%E6%B5%81%E7%A8%8B%E5%9B%BE/"
+              },
+              {
+                "title": "vpp抓包",
+                "url": "/2022/11/20/source-tracks/dataplane/L2-architecture/vpp%E6%8A%93%E5%8C%85/"
+              }
+            ]
+          },
+          {
+            "id": "L3",
+            "title": "插件与业务开发",
+            "goal": "在这套栈上写出自己的转发/处理逻辑。",
+            "count": 9,
+            "posts": [
+              {
+                "title": "cdu_nxp2160_ptp1588v2实现方案",
+                "url": "/2022/11/20/source-tracks/dataplane/L3-plugin-dev/cdu_nxp2160_ptp1588v2%E5%AE%9E%E7%8E%B0%E6%96%B9%E6%A1%88/"
+              },
+              {
+                "title": "fastgtpu配置及cli说明文档",
+                "url": "/2022/11/20/source-tracks/dataplane/L3-plugin-dev/fastgtpu%E9%85%8D%E7%BD%AE%E5%8F%8Acli%E8%AF%B4%E6%98%8E%E6%96%87%E6%A1%A3/"
+              },
+              {
+                "title": "fastupkni功能测试",
+                "url": "/2022/11/20/source-tracks/dataplane/L3-plugin-dev/fastupkni%E5%8A%9F%E8%83%BD%E6%B5%8B%E8%AF%95/"
+              },
+              {
+                "title": "fastgtpu插件加载",
+                "url": "/2022/11/20/source-tracks/dataplane/L3-plugin-dev/fastup%E6%8F%92%E4%BB%B6%E5%8A%A0%E8%BD%BD/"
+              },
+              {
+                "title": "vpp适配ptp方案",
+                "url": "/2022/11/20/source-tracks/dataplane/L3-plugin-dev/fastup%E9%80%82%E9%85%8Dptp%E6%96%B9%E6%A1%88/"
+              },
+              {
+                "title": "vpp",
+                "url": "/2022/11/20/source-tracks/dataplane/L3-plugin-dev/vpp/"
+              },
+              {
+                "title": "vpp使用",
+                "url": "/2022/11/20/source-tracks/dataplane/L3-plugin-dev/vpp%E4%BD%BF%E7%94%A8/"
+              },
+              {
+                "title": "vpp使用kni",
+                "url": "/2022/11/20/source-tracks/dataplane/L3-plugin-dev/vpp%E4%BD%BF%E7%94%A8kni/"
+              },
+              {
+                "title": "fastup kni设计实现说明文档",
+                "url": "/2026/07/27/source-tracks/dataplane/L3-plugin-dev/fastup-kni%E8%AE%BE%E8%AE%A1%E5%AE%9E%E7%8E%B0%E8%AF%B4%E6%98%8E%E6%96%87%E6%A1%A3/"
+              }
+            ]
+          },
+          {
+            "id": "L4",
+            "title": "测试、验证与性能",
+            "goal": "压测怎么打、结果怎么读、瓶颈在哪一层。",
+            "count": 7,
+            "posts": [
+              {
+                "title": "fastgtpu发包测试说明文档",
+                "url": "/2022/11/20/source-tracks/dataplane/L4-testing/fastup%E5%8F%91%E5%8C%85%E6%B5%8B%E8%AF%95%E8%AF%B4%E6%98%8E%E6%96%87%E6%A1%A3/"
+              },
+              {
+                "title": "fastp时间规划",
+                "url": "/2022/11/20/source-tracks/dataplane/L4-testing/fastup%E6%97%B6%E9%97%B4%E8%A7%84%E5%88%92/"
+              },
+              {
+                "title": "fastup模拟UE测试",
+                "url": "/2022/11/20/source-tracks/dataplane/L4-testing/fastup%E6%A8%A1%E6%8B%9FUE%E6%B5%8B%E8%AF%95/"
+              },
+              {
+                "title": "shofastup测试",
+                "url": "/2022/11/20/source-tracks/dataplane/L4-testing/fastup%E6%B5%8B%E8%AF%95%E6%8A%A5%E5%91%8A/"
+              },
+              {
+                "title": "vpp多网口转发",
+                "url": "/2022/11/20/source-tracks/dataplane/L4-testing/vpp%E5%A4%9A%E7%BD%91%E5%8F%A3%E8%BD%AC%E5%8F%91/"
+              },
+              {
+                "title": "fatsup cpu间转发测试报告",
+                "url": "/2026/07/27/source-tracks/dataplane/L4-testing/fatsup-cpu%E9%97%B4%E8%BD%AC%E5%8F%91%E6%B5%8B%E8%AF%95%E6%8A%A5%E5%91%8A/"
+              },
+              {
+                "title": "fastup ip分片测试验证",
+                "url": "/2026/07/27/source-tracks/dataplane/L4-testing/vpp-ip%E5%88%86%E7%89%87%E6%B5%8B%E8%AF%95%E9%AA%8C%E8%AF%81/"
+              }
+            ]
+          }
+        ],
+        "stage_count": 4
+      },
+      {
+        "id": "engineering",
+        "title": "工程与语言",
+        "icon": "fas fa-code",
+        "summary": "语言、构建、容器、测试、前端 —— 写得出、交付得了",
+        "count": 103,
+        "url": "/learning/engineering/",
+        "stages": [
+          {
+            "id": "L1",
+            "title": "计算机基础与语言入门",
+            "goal": "数据结构、编译工具链、内存、版本控制 —— 语言的底子和天天要用的那几个基础工具。",
+            "count": 27,
+            "posts": [
+              {
+                "title": "基本操作",
+                "url": "/2018/09/28/source-tracks/engineering/L1-basics/vim/"
+              },
+              {
+                "title": "文件基本操作",
+                "url": "/2018/10/02/source-tracks/engineering/L1-basics/file/"
+              },
+              {
+                "title": "进程",
+                "url": "/2018/10/02/source-tracks/engineering/L1-basics/process/"
+              },
+              {
+                "title": "如何学习编程",
+                "url": "/2018/10/04/source-tracks/engineering/L1-basics/how-to-learn-program/"
+              },
+              {
+                "title": "网络",
+                "url": "/2018/10/04/source-tracks/engineering/L1-basics/network/"
+              },
+              {
+                "title": "字符串操作",
+                "url": "/2018/10/04/source-tracks/engineering/L1-basics/string/"
+              },
+              {
+                "title": "数据结构",
+                "url": "/2018/10/05/source-tracks/engineering/L1-basics/data-struct/"
+              },
+              {
+                "title": "other",
+                "url": "/2018/10/21/source-tracks/engineering/L1-basics/other/"
+              },
+              {
+                "title": "google extension",
+                "url": "/2018/10/21/source-tracks/engineering/L1-basics/google/"
+              },
+              {
+                "title": "git opreation",
+                "url": "/2018/11/16/source-tracks/engineering/L1-basics/git/"
+              },
+              {
+                "title": "设计模式",
+                "url": "/2018/12/01/source-tracks/engineering/L1-basics/design-pattern/"
+              },
+              {
+                "title": "sql总结",
+                "url": "/2018/12/20/source-tracks/engineering/L1-basics/sql/"
+              },
+              {
+                "title": "C语言变长数组（柔性数组）",
+                "url": "/2022/04/29/source-tracks/engineering/L1-basics/c%E8%AF%AD%E8%A8%80%E5%8F%98%E9%95%BF%E6%95%B0%E7%BB%84/"
+              },
+              {
+                "title": "程序基本构造",
+                "url": "/2022/05/16/source-tracks/engineering/L1-basics/%E7%A8%8B%E5%BA%8F%E5%9F%BA%E6%9C%AC%E6%9E%84%E9%80%A0/"
+              },
+              {
+                "title": "autoconf使用",
+                "url": "/2022/06/13/source-tracks/engineering/L1-basics/autoconf%E4%BD%BF%E7%94%A8/"
+              },
+              {
+                "title": "C语言内存血与泪教训——内存使用重要原则",
+                "url": "/2022/10/25/source-tracks/engineering/L1-basics/C%E8%AF%AD%E8%A8%80%E5%86%85%E5%AD%98%E4%BD%BF%E7%94%A8%E8%A1%80%E4%B8%8E%E6%B3%AA%E6%95%99%E8%AE%AD/"
+              },
+              {
+                "title": "如何阅读autotool管理的C语言项目",
+                "url": "/2022/10/25/source-tracks/engineering/L1-basics/%E5%A6%82%E4%BD%95%E9%98%85%E8%AF%BBautotool%E7%AE%A1%E7%90%86%E7%9A%84C%E8%AF%AD%E8%A8%80%E9%A1%B9%E7%9B%AE/"
+              },
+              {
+                "title": "cmake使用指南",
+                "url": "/2023/02/10/source-tracks/engineering/L1-basics/cmake%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97/"
+              },
+              {
+                "title": "pytest自动化测试",
+                "url": "/2023/08/12/source-tracks/engineering/L1-basics/pytest%E8%87%AA%E5%8A%A8%E5%8C%96%E6%B5%8B%E8%AF%95/"
+              },
+              {
+                "title": "python跨平台下载离线安装包",
+                "url": "/2023/08/12/source-tracks/engineering/L1-basics/python%E8%B7%A8%E5%B9%B3%E5%8F%B0%E4%B8%8B%E8%BD%BD%E7%A6%BB%E7%BA%BF%E5%AE%89%E8%A3%85%E5%8C%85/"
+              },
+              {
+                "title": "python爬虫教程",
+                "url": "/2023/08/22/source-tracks/engineering/L1-basics/python%E7%88%AC%E8%99%AB%E6%95%99%E7%A8%8B/"
+              },
+              {
+                "title": "词法分析与语法分析教程",
+                "url": "/2023/08/22/source-tracks/engineering/L1-basics/%E8%AF%8D%E6%B3%95%E5%88%86%E6%9E%90%E4%B8%8E%E8%AF%AD%E6%B3%95%E5%88%86%E6%9E%90%E6%95%99%E7%A8%8B/"
+              },
+              {
+                "title": "软件质量",
+                "url": "/2023/10/19/source-tracks/engineering/L1-basics/%E8%BD%AF%E4%BB%B6%E8%B4%A8%E9%87%8F/"
+              },
+              {
+                "title": "B-树如何使查询更快",
+                "url": "/2024/03/01/source-tracks/engineering/L1-basics/B-%E6%A0%91%E5%A6%82%E4%BD%95%E4%BD%BF%E6%9F%A5%E8%AF%A2%E6%9B%B4%E5%BF%AB/"
+              },
+              {
+                "title": "uv管理python",
+                "url": "/2025/08/10/source-tracks/engineering/L1-basics/uv%E7%AE%A1%E7%90%86python/"
+              },
+              {
+                "title": "使用mdbook编译html和pdf",
+                "url": "/2026/01/04/source-tracks/engineering/L1-basics/%E4%BD%BF%E7%94%A8mdbook%E7%BC%96%E8%AF%91html%E5%92%8Cpdf/"
+              },
+              {
+                "title": "搭建内网rust仓库",
+                "url": "/2026/01/04/source-tracks/engineering/L1-basics/%E6%90%AD%E5%BB%BA%E5%86%85%E7%BD%91rust%E4%BB%93%E5%BA%93/"
+              }
+            ]
+          },
+          {
+            "id": "L2",
+            "title": "工程化：编译、测试、调试",
+            "goal": "Make/CMake、单测、调试器、代码注释工具。",
+            "count": 28,
+            "posts": [
+              {
+                "title": "preview",
+                "url": "/2018/10/02/source-tracks/engineering/L2-tooling/c-work/readme/"
+              },
+              {
+                "title": "readme",
+                "url": "/2018/10/02/source-tracks/engineering/L2-tooling/c-work/ticket/readme/"
+              },
+              {
+                "title": "preview",
+                "url": "/2018/10/02/source-tracks/engineering/L2-tooling/java-work/readme/"
+              },
+              {
+                "title": "preview",
+                "url": "/2018/10/02/source-tracks/engineering/L2-tooling/shell-work/readme/"
+              },
+              {
+                "title": "preview",
+                "url": "/2018/10/02/source-tracks/engineering/L2-tooling/c-sharp-work/readme/"
+              },
+              {
+                "title": "功能",
+                "url": "/2018/10/02/source-tracks/engineering/L2-tooling/c-work/simple-editor/preview/"
+              },
+              {
+                "title": "readme",
+                "url": "/2018/10/21/source-tracks/engineering/L2-tooling/shell-work/vim/readme/"
+              },
+              {
+                "title": "JavaScript",
+                "url": "/2018/11/01/source-tracks/engineering/L2-tooling/JavaScript-work/readme/"
+              },
+              {
+                "title": "This is about assemble.",
+                "url": "/2018/11/01/source-tracks/engineering/L2-tooling/assemble-work/readme/"
+              },
+              {
+                "title": "readme",
+                "url": "/2018/11/01/source-tracks/engineering/L2-tooling/gui-work/readme/"
+              },
+              {
+                "title": "html",
+                "url": "/2018/11/01/source-tracks/engineering/L2-tooling/html-work/readme/"
+              },
+              {
+                "title": "netcat(nc)",
+                "url": "/2019/01/06/source-tracks/engineering/L2-tooling/nc/"
+              },
+              {
+                "title": "shell常用脚本",
+                "url": "/2022/11/04/source-tracks/engineering/L2-tooling/shell%E5%B8%B8%E7%94%A8%E8%84%9A%E6%9C%AC/"
+              },
+              {
+                "title": "cunit单元测试使用",
+                "url": "/2023/02/10/source-tracks/engineering/L2-tooling/cunit%E5%8D%95%E5%85%83%E6%B5%8B%E8%AF%95%E4%BD%BF%E7%94%A8/"
+              },
+              {
+                "title": "不得不会的代码注释工具——doxygen",
+                "url": "/2023/02/10/source-tracks/engineering/L2-tooling/doxygen%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97/"
+              },
+              {
+                "title": "不得不会的代码注释工具——doxygen",
+                "url": "/2023/02/10/source-tracks/engineering/L2-tooling/%E4%B8%8D%E5%BE%97%E4%B8%8D%E4%BC%9A%E7%9A%84%E4%BB%A3%E7%A0%81%E6%B3%A8%E9%87%8A%E5%B7%A5%E5%85%B7%E2%80%94%E2%80%94doxygen/"
+              },
+              {
+                "title": "你一定要知道的黑客小技巧",
+                "url": "/2023/02/10/source-tracks/engineering/L2-tooling/%E4%BD%A0%E4%B8%80%E5%AE%9A%E8%A6%81%E7%9F%A5%E9%81%93%E7%9A%84%E9%BB%91%E5%AE%A2%E5%B0%8F%E6%8A%80%E5%B7%A7/"
+              },
+              {
+                "title": "Shell脚本的简单排错法及调试程序bashdb",
+                "url": "/2023/06/08/source-tracks/engineering/L2-tooling/Shell%E8%84%9A%E6%9C%AC%E7%9A%84%E7%AE%80%E5%8D%95%E6%8E%92%E9%94%99%E6%B3%95%E5%8F%8A%E8%B0%83%E8%AF%95%E7%A8%8B%E5%BA%8Fbashdb/"
+              },
+              {
+                "title": "bashdb 安装调试",
+                "url": "/2023/06/08/source-tracks/engineering/L2-tooling/bashdb%E5%AE%89%E8%A3%85%E5%8F%8A%E8%B0%83%E8%AF%95shell%E8%84%9A%E6%9C%AC/"
+              },
+              {
+                "title": "如何调试Bash脚本",
+                "url": "/2023/06/08/source-tracks/engineering/L2-tooling/%E5%A6%82%E4%BD%95%E8%B0%83%E8%AF%95bash%E8%84%9A%E6%9C%AC/"
+              },
+              {
+                "title": "faq汇总",
+                "url": "/2023/06/08/source-tracks/engineering/L2-tooling/faq%E6%B1%87%E6%80%BB/"
+              },
+              {
+                "title": "shell脚本进阶",
+                "url": "/2023/07/21/source-tracks/engineering/L2-tooling/shell%E8%84%9A%E6%9C%AC%E8%BF%9B%E9%98%B6/"
+              },
+              {
+                "title": "vim + ctags + cscope = 强大的IDE_ctags cscope",
+                "url": "/2023/08/23/source-tracks/engineering/L2-tooling/vim%20%2B%20ctags%20%2B%20cscope%20%3D%20%E5%BC%BA%E5%A4%A7%E7%9A%84IDE_ctags%20cscope/"
+              },
+              {
+                "title": "texlive安装",
+                "url": "/2023/10/19/source-tracks/engineering/L2-tooling/texlive%E5%AE%89%E8%A3%85/"
+              },
+              {
+                "title": "pandoc自定义过滤器",
+                "url": "/2024/09/15/source-tracks/engineering/L2-tooling/pandoc%E8%87%AA%E5%AE%9A%E4%B9%89%E8%BF%87%E6%BB%A4%E5%99%A8/"
+              },
+              {
+                "title": "docusaurus自定义渲染内容",
+                "url": "/2024/09/18/source-tracks/engineering/L2-tooling/docusaurus%E8%87%AA%E5%AE%9A%E4%B9%89%E6%B8%B2%E6%9F%93%E5%86%85%E5%AE%B9/"
+              },
+              {
+                "title": "docusaurus文档编译为pdf",
+                "url": "/2025/05/17/source-tracks/engineering/L2-tooling/docusaurus%E6%96%87%E6%A1%A3%E7%BC%96%E8%AF%91%E4%B8%BApdf/"
+              },
+              {
+                "title": "显卡功能验证：FurMark 压测与 GPU-Z 传感器检测",
+                "url": "/2026/12/02/source-tracks/engineering/L2-tooling/gpu-verification/"
+              }
+            ]
+          },
+          {
+            "id": "L3",
+            "title": "容器与环境",
+            "goal": "Docker 把环境问题关进盒子里；自建服务（code-server、媒体中心）也是这一层的事。",
+            "count": 15,
+            "posts": [
+              {
+                "title": "codeserver_docker",
+                "url": "/2022/05/16/source-tracks/engineering/L3-container/codeserver_docker/"
+              },
+              {
+                "title": "docker与宿主机共享内存通信",
+                "url": "/2022/05/23/source-tracks/engineering/L3-container/docker_communication_with_host/"
+              },
+              {
+                "title": "code-server安装",
+                "url": "/2022/10/25/source-tracks/engineering/L3-container/code-server/"
+              },
+              {
+                "title": "docker与宿主机共享内存通信",
+                "url": "/2022/11/20/source-tracks/engineering/L3-container/docker%E4%B8%8E%E5%AE%BF%E4%B8%BB%E6%9C%BA%E5%85%B1%E4%BA%AB%E5%86%85%E5%AD%98%E9%80%9A%E4%BF%A1/"
+              },
+              {
+                "title": "docker基础指北",
+                "url": "/2022/11/20/source-tracks/engineering/L3-container/docker%E5%9F%BA%E7%A1%80%E6%8C%87%E5%8C%97/"
+              },
+              {
+                "title": "docker安装talebook",
+                "url": "/2023/05/17/source-tracks/engineering/L3-container/docker%E5%AE%89%E8%A3%85talebook/"
+              },
+              {
+                "title": "[kali](https://so.csdn.net/so/search?q=kali&spm=1001.2101.3001.7020)搭建docker",
+                "url": "/2023/05/17/source-tracks/engineering/L3-container/kali%E6%90%AD%E5%BB%BAdocker/"
+              },
+              {
+                "title": "那些你不得不会的提高工作效率的软件神器",
+                "url": "/2023/05/26/source-tracks/engineering/L3-container/%E9%82%A3%E4%BA%9B%E4%BD%A0%E4%B8%8D%E5%BE%97%E4%B8%8D%E4%BC%9A%E7%9A%84%E6%8F%90%E9%AB%98%E5%B7%A5%E4%BD%9C%E6%95%88%E7%8E%87%E7%9A%84%E8%BD%AF%E4%BB%B6%E7%A5%9E%E5%99%A8/"
+              },
+              {
+                "title": "Jellyfin+Kodi打造个人媒体中心",
+                "url": "/2023/06/08/source-tracks/engineering/L3-container/Jellyfin%2BKodi%E6%89%93%E9%80%A0%E4%B8%AA%E4%BA%BA%E5%AA%92%E4%BD%93%E4%B8%AD%E5%BF%83/"
+              },
+              {
+                "title": "docker搭建C语言开发环境",
+                "url": "/2023/09/14/source-tracks/engineering/L3-container/docker%E6%90%AD%E5%BB%BAC%E8%AF%AD%E8%A8%80%E5%BC%80%E5%8F%91%E7%8E%AF%E5%A2%83/"
+              },
+              {
+                "title": "docker搭建个人镜像仓库",
+                "url": "/2023/10/25/source-tracks/engineering/L3-container/docker%E6%90%AD%E5%BB%BA%E4%B8%AA%E4%BA%BA%E9%95%9C%E5%83%8F%E4%BB%93%E5%BA%93/"
+              },
+              {
+                "title": "使用github作为docker镜像存储仓库",
+                "url": "/2024/01/22/source-tracks/engineering/L3-container/%E4%BD%BF%E7%94%A8github%E4%BD%9C%E4%B8%BAdocker%E9%95%9C%E5%83%8F%E5%AD%98%E5%82%A8%E4%BB%93%E5%BA%93/"
+              },
+              {
+                "title": "docker容器权限设置--cap-add  --cap-drop  privileged - 进击的davis - 博客园",
+                "url": "/2024/02/06/source-tracks/engineering/L3-container/docker%E5%AE%B9%E5%99%A8%E6%9D%83%E9%99%90%E8%AE%BE%E7%BD%AE--cap-add%20%20--cap-drop%20%20privileged%20-%20%E8%BF%9B%E5%87%BB%E7%9A%84davis%20-%20%E5%8D%9A%E5%AE%A2%E5%9B%AD/"
+              },
+              {
+                "title": "docker设置容器独立ip（linux下虚拟机设置独立ip）",
+                "url": "/2024/03/15/source-tracks/engineering/L3-container/docker%E8%AE%BE%E7%BD%AE%E5%AE%B9%E5%99%A8%E7%8B%AC%E7%AB%8Bip/"
+              },
+              {
+                "title": "docker compose管理容器",
+                "url": "/2025/08/03/source-tracks/engineering/L3-container/docker%20compose%E7%AE%A1%E7%90%86%E5%AE%B9%E5%99%A8/"
+              }
+            ]
+          },
+          {
+            "id": "L4",
+            "title": "Web、前端与搜索",
+            "goal": "前端框架、页面技术栈、Elasticsearch 文件搜索，以及上网和检索的工具。",
+            "count": 33,
+            "posts": [
+              {
+                "title": "2018-09-26",
+                "url": "/2018/10/01/source-tracks/engineering/L4-web/pdfParse/"
+              },
+              {
+                "title": "python notice",
+                "url": "/2018/10/21/source-tracks/engineering/L4-web/python/"
+              },
+              {
+                "title": "ssh opreation",
+                "url": "/2018/10/21/source-tracks/engineering/L4-web/ssh/"
+              },
+              {
+                "title": "Csharp计算线程运行时间",
+                "url": "/2018/10/22/source-tracks/engineering/L4-web/Csharp/"
+              },
+              {
+                "title": "java 基础",
+                "url": "/2018/10/22/source-tracks/engineering/L4-web/java/"
+              },
+              {
+                "title": "pdf坐标变换",
+                "url": "/2018/10/22/source-tracks/engineering/L4-web/pdf-coordinate/"
+              },
+              {
+                "title": "正则表达式",
+                "url": "/2018/10/22/source-tracks/engineering/L4-web/regexp/"
+              },
+              {
+                "title": "devExpress控件使用",
+                "url": "/2018/10/31/source-tracks/engineering/L4-web/devExpress/"
+              },
+              {
+                "title": "pdf",
+                "url": "/2018/10/31/source-tracks/engineering/L4-web/pdf/"
+              },
+              {
+                "title": "vue开发环境搭建",
+                "url": "/2022/12/01/source-tracks/engineering/L4-web/vue%E5%BC%80%E5%8F%91%E7%8E%AF%E5%A2%83%E6%90%AD%E5%BB%BA/"
+              },
+              {
+                "title": "leanote使用教程",
+                "url": "/2023/02/10/source-tracks/engineering/L4-web/leanote%E4%BD%BF%E7%94%A8%E6%95%99%E7%A8%8B/"
+              },
+              {
+                "title": "python环境搭建",
+                "url": "/2023/02/10/source-tracks/engineering/L4-web/python%E7%8E%AF%E5%A2%83%E6%90%AD%E5%BB%BA/"
+              },
+              {
+                "title": "15 个提高 Google 搜索效率的小技巧 - 少数派",
+                "url": "/2023/05/26/source-tracks/engineering/L4-web/15%20%E4%B8%AA%E6%8F%90%E9%AB%98%20Google%20%E6%90%9C%E7%B4%A2%E6%95%88%E7%8E%87%E7%9A%84%E5%B0%8F%E6%8A%80%E5%B7%A7%20-%20%E5%B0%91%E6%95%B0%E6%B4%BE/"
+              },
+              {
+                "title": "一文教你选择局域网文件服务器",
+                "url": "/2023/06/08/source-tracks/engineering/L4-web/%E4%B8%80%E6%96%87%E6%95%99%E4%BD%A0%E9%80%89%E6%8B%A9%E5%B1%80%E5%9F%9F%E7%BD%91%E6%96%87%E4%BB%B6%E6%9C%8D%E5%8A%A1%E5%99%A8/"
+              },
+              {
+                "title": "rest api",
+                "url": "/2023/06/25/source-tracks/engineering/L4-web/go_web/"
+              },
+              {
+                "title": "Search UI with Elasticsearch  Elastic docs --- 使用 Elasticsearch 的搜索用户界面 弹性文档",
+                "url": "/2023/08/12/source-tracks/engineering/L4-web/Search%20UI%20with%20Elasticsearch%20%20Elastic%20docs%20---%20%E4%BD%BF%E7%94%A8%20Elasticsearch%20%E7%9A%84%E6%90%9C%E7%B4%A2%E7%94%A8%E6%88%B7%E7%95%8C%E9%9D%A2%20%E5%BC%B9%E6%80%A7%E6%96%87%E6%A1%A3/"
+              },
+              {
+                "title": "react app教程",
+                "url": "/2023/08/22/source-tracks/engineering/L4-web/react%20app%E6%95%99%E7%A8%8B/"
+              },
+              {
+                "title": "安装- npm install# 运行- npm1.2.3.4.",
+                "url": "/2023/09/14/source-tracks/engineering/L4-web/%E6%89%8B%E6%8A%8A%E6%89%8B%E6%95%99%E4%BD%A0%E9%80%9A%E8%BF%87ElasticSearch%E3%80%81FSCrawler%E5%8F%8A%20SearchUI%E6%90%AD%E5%BB%BA%E6%96%87%E4%BB%B6%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/"
+              },
+              {
+                "title": "cargo教程",
+                "url": "/2023/09/16/source-tracks/engineering/L4-web/cargo%E6%9E%84%E5%BB%BA/"
+              },
+              {
+                "title": "gitbook教程",
+                "url": "/2023/09/16/source-tracks/engineering/L4-web/gitbook%E6%95%99%E7%A8%8B/"
+              },
+              {
+                "title": "html简单教程",
+                "url": "/2023/09/16/source-tracks/engineering/L4-web/html%E7%AE%80%E5%8D%95%E6%95%99%E7%A8%8B/"
+              },
+              {
+                "title": "oh-my-search",
+                "url": "/2023/10/25/source-tracks/engineering/L4-web/oh-my-search/"
+              },
+              {
+                "title": "oh-my-code",
+                "url": "/2024/02/05/source-tracks/engineering/L4-web/oh-my-code/"
+              },
+              {
+                "title": "5种回到顶部的写法从实现到增强 - 小火柴的蓝色理想 - 博客园",
+                "url": "/2024/02/06/source-tracks/engineering/L4-web/5%E7%A7%8D%E5%9B%9E%E5%88%B0%E9%A1%B6%E9%83%A8%E7%9A%84%E5%86%99%E6%B3%95%E4%BB%8E%E5%AE%9E%E7%8E%B0%E5%88%B0%E5%A2%9E%E5%BC%BA%20-%20%E5%B0%8F%E7%81%AB%E6%9F%B4%E7%9A%84%E8%93%9D%E8%89%B2%E7%90%86%E6%83%B3%20-%20%E5%8D%9A%E5%AE%A2%E5%9B%AD/"
+              },
+              {
+                "title": "vue项目开发流程",
+                "url": "/2024/04/12/source-tracks/engineering/L4-web/vue%E9%A1%B9%E7%9B%AE%E5%BC%80%E5%8F%91%E6%B5%81%E7%A8%8B/"
+              },
+              {
+                "title": "vue从登陆注册开始",
+                "url": "/2024/04/14/source-tracks/engineering/L4-web/%E4%BB%8E%E7%99%BB%E9%99%86%E6%B3%A8%E5%86%8C%E5%BC%80%E5%A7%8B/"
+              },
+              {
+                "title": "vue后端api开发",
+                "url": "/2024/04/15/source-tracks/engineering/L4-web/vue%E5%90%8E%E7%AB%AFapi%E5%BC%80%E5%8F%91/"
+              },
+              {
+                "title": "安装- npm install# 运行- npm1.2.3.4.",
+                "url": "/2024/08/11/source-tracks/engineering/L4-web/es_search_ui/"
+              },
+              {
+                "title": "搭建npm离线仓库",
+                "url": "/2024/09/15/source-tracks/engineering/L4-web/%E6%90%AD%E5%BB%BAnpm%E7%A6%BB%E7%BA%BF%E4%BB%93%E5%BA%93/"
+              },
+              {
+                "title": "CORS相关问题",
+                "url": "/2025/04/17/source-tracks/engineering/L4-web/CORS%E7%9B%B8%E5%85%B3%E9%97%AE%E9%A2%98/"
+              },
+              {
+                "title": "tauri将docusruaus网站打包成桌面应用",
+                "url": "/2025/08/02/source-tracks/engineering/L4-web/tauri%E5%B0%86docusruaus%E7%BD%91%E7%AB%99%E6%89%93%E5%8C%85%E6%88%90%E6%A1%8C%E9%9D%A2%E5%BA%94%E7%94%A8/"
+              },
+              {
+                "title": "Clash Meta(mihomo)客户端全平台安装与订阅配置教程",
+                "url": "/2026/09/07/source-tracks/engineering/L4-web/clash-meta-mihomo-install-guide/"
+              },
+              {
+                "title": "Clash 客户端配置小白教程：3 步学会用代理上网",
+                "url": "/2026/09/07/source-tracks/engineering/L4-web/clash-meta-user-guide/"
+              }
+            ]
+          }
+        ],
+        "stage_count": 4
+      },
+      {
+        "id": "life",
+        "title": "人生与成长",
+        "icon": "fas fa-yin-yang",
+        "summary": "学习方法、学业备考、经济周期与城市 —— 作为一个人的那部分",
+        "count": 25,
+        "url": "/learning/life/",
+        "stages": [
+          {
+            "id": "L1",
+            "title": "学习方法与自我认知",
+            "goal": "先诊断再动手 —— 这一套框架在后面每一个合集里都能复用。",
+            "count": 6,
+            "posts": [
+              {
+                "title": "编程之路",
+                "url": "/2025/04/16/source-tracks/life/L1-learning-method/00-intro/"
+              },
+              {
+                "title": "如何学习编程",
+                "url": "/2025/04/16/source-tracks/life/L1-learning-method/01-how_to_learn_program/"
+              },
+              {
+                "title": "提升思维的方式",
+                "url": "/2026/09/28/source-tracks/life/L1-learning-method/02-elevate_thinking/"
+              },
+              {
+                "title": "左耳朵耗子的话——关于技术的一些思考",
+                "url": "/2025/04/16/source-tracks/life/L1-learning-method/%E5%B7%A6%E8%80%B3%E6%9C%B5%E8%80%97%E5%AD%90%E7%9A%84%E8%AF%9D%E2%80%94%E2%80%94%E5%85%B3%E4%BA%8E%E6%8A%80%E6%9C%AF%E7%9A%84%E4%B8%80%E4%BA%9B%E6%80%9D%E8%80%83/"
+              },
+              {
+                "title": "寻康杯 · 备战方案",
+                "url": "/2026/10/21/source-tracks/life/L1-learning-method/%E5%AF%BB%E5%BA%B7%E6%9D%AF%E5%A4%87%E6%88%98%E6%96%B9%E6%A1%88/"
+              },
+              {
+                "title": "寻康杯 · 佘山社区 实战操作手册（详版）",
+                "url": "/2026/10/21/source-tracks/life/L1-learning-method/%E5%AF%BB%E5%BA%B7%E6%9D%AF%E5%AE%9E%E6%88%98%E6%93%8D%E4%BD%9C%E6%89%8B%E5%86%8C/"
+              }
+            ]
+          },
+          {
+            "id": "L2",
+            "title": "学业与备考",
+            "goal": "高考各科方法论、大学的自学与考试计划。",
+            "count": 12,
+            "posts": [
+              {
+                "title": "腾冲事业编 / 公务员备考计划：从 10 年程序员到体制内的转型",
+                "url": "/2026/10/13/source-tracks/life/L2-exam-prep/%E8%85%BE%E5%86%B2%E4%BA%8B%E4%B8%9A%E7%BC%96-%E5%85%AC%E5%8A%A1%E5%91%98%E5%A4%87%E8%80%83%E8%AE%A1%E5%88%92/"
+              },
+              {
+                "title": "电子科技大学计算机自考：以 HFUT 机械本科为起点补一个 B0809 学位",
+                "url": "/2026/10/13/source-tracks/life/L2-exam-prep/%E7%94%B5%E5%AD%90%E7%A7%91%E6%8A%80%E5%A4%A7%E5%AD%A6-%E8%AE%A1%E7%AE%97%E6%9C%BA-%E8%87%AA%E8%80%83-%E5%A4%8D%E4%B9%A0%E8%AE%A1%E5%88%92/"
+              },
+              {
+                "title": "高考数学：中等水平者的做题方法与学习路径",
+                "url": "/2026/11/06/source-tracks/life/L2-exam-prep/math-methods/"
+              },
+              {
+                "title": "全国卷二逐题拆解：一个普通高三学生的答题思路与考场操作",
+                "url": "/2026/11/08/source-tracks/life/L2-exam-prep/math-paper2/"
+              },
+              {
+                "title": "高考英语：用词根词缀把猜词变成认词",
+                "url": "/2026/11/11/source-tracks/life/L2-exam-prep/english-roots/"
+              },
+              {
+                "title": "云南高考：政策与科目划分（2026 官方口径）",
+                "url": "/2026/11/11/source-tracks/life/L2-exam-prep/yunnan-policy/"
+              },
+              {
+                "title": "云南高考报考指南：选校、选专业与各类特殊计划（2026 官方口径）",
+                "url": "/2026/11/11/source-tracks/life/L2-exam-prep/yunnan-apply/"
+              },
+              {
+                "title": "高考物理：模型方法与考场操作（2026 云南卷口径）",
+                "url": "/2026/11/11/source-tracks/life/L2-exam-prep/physics-methods/"
+              },
+              {
+                "title": "高考化学：云南卷的结构、赋分策略与考场操作（2026 口径）",
+                "url": "/2026/11/11/source-tracks/life/L2-exam-prep/chemistry-methods/"
+              },
+              {
+                "title": "高考生物：模块化记忆与实验探究应答（2026 云南卷口径）",
+                "url": "/2026/11/11/source-tracks/life/L2-exam-prep/biology-methods/"
+              },
+              {
+                "title": "高考政治：七本教材定位与材料应答（2026 云南卷口径）",
+                "url": "/2026/11/12/source-tracks/life/L2-exam-prep/politics-methods/"
+              },
+              {
+                "title": "高考地理：情境判读与因果链作答（2026 云南卷口径）",
+                "url": "/2026/11/12/source-tracks/life/L2-exam-prep/geography-methods/"
+              }
+            ]
+          },
+          {
+            "id": "L3",
+            "title": "经济周期与自我经营",
+            "goal": "下行周期里怎么调整预期；股票与金融的基本观察方法。",
+            "count": 5,
+            "posts": [
+              {
+                "title": "A股股票筛选规则",
+                "url": "/2026/07/29/source-tracks/life/L3-economy/A%E8%82%A1%E8%82%A1%E7%A5%A8%E7%AD%9B%E9%80%89%E8%A7%84%E5%88%99/"
+              },
+              {
+                "title": "窗户面积计算",
+                "url": "/2026/10/21/source-tracks/life/L3-economy/area/"
+              },
+              {
+                "title": "自托管服务全家桶：从原文方案到可复制实操手册",
+                "url": "/2026/10/23/source-tracks/life/L3-economy/self-host/"
+              },
+              {
+                "title": "大环境之下：一个数据库内核开发工程师的思考、建议与自处",
+                "url": "/2026/10/28/source-tracks/life/L3-economy/economic-downturn-strategy/"
+              },
+              {
+                "title": "经济下行周期下的数据库内核工程师：深度版 —— 十四项关键读数、八条建议与指标看板",
+                "url": "/2026/10/28/source-tracks/life/L3-economy/economic-downturn-deep-dive/"
+              }
+            ]
+          },
+          {
+            "id": "L4",
+            "title": "家乡与私人记录",
+            "goal": "不为了什么而写的那部分。",
+            "count": 2,
+            "posts": [
+              {
+                "title": "家中对联",
+                "url": "/2026/08/06/source-tracks/life/L4-hometown/%E5%AE%B6%E4%B8%AD%E5%AF%B9%E8%81%94/"
+              },
+              {
+                "title": "家中对联（美化版）",
+                "url": "/2026/08/11/source-tracks/life/L4-hometown/%E5%AE%B6%E4%B8%AD%E5%AF%B9%E8%81%94-html/"
+              }
+            ]
+          }
+        ],
+        "stage_count": 4
+      },
+      {
+        "id": "blogging",
+        "title": "博客与站点",
+        "icon": "fas fa-pen-nib",
+        "summary": "把内容变成作品：建站、排版",
+        "count": 7,
+        "url": "/learning/blogging/",
+        "stages": [
+          {
+            "id": "L1",
+            "title": "把站搭起来",
+            "goal": "选型、部署、域名 —— 从零到能访问。",
+            "count": 4,
+            "posts": [
+              {
+                "title": "博客搭建指南",
+                "url": "/2026/07/28/source-tracks/blogging/L1-setup/%E5%8D%9A%E5%AE%A2%E6%90%AD%E5%BB%BA%E6%8C%87%E5%8D%97/"
+              },
+              {
+                "title": "部署到服务器方案",
+                "url": "/2026/08/06/source-tracks/blogging/L1-setup/%E9%83%A8%E7%BD%B2%E5%88%B0%E6%9C%8D%E5%8A%A1%E5%99%A8/"
+              },
+              {
+                "title": "阿里云 ECS 选购指南",
+                "url": "/2026/09/02/source-tracks/blogging/L1-setup/%E9%98%BF%E9%87%8C%E4%BA%91ECS%E9%80%89%E8%B4%AD%E6%8C%87%E5%8D%97/"
+              },
+              {
+                "title": "growdu.cn 重构方案：知识库 + 二次创作中台",
+                "url": "/2026/11/15/source-tracks/blogging/L1-setup/%E9%87%8D%E6%9E%84%E6%96%B9%E6%A1%88/"
+              }
+            ]
+          },
+          {
+            "id": "L2",
+            "title": "内容与排版",
+            "goal": "Markdown、图、同名文章的多种版本怎么管。",
+            "count": 3,
+            "posts": [
+              {
+                "title": "仓库架构",
+                "url": "/2026/08/06/source-tracks/blogging/L2-content/%E6%9E%B6%E6%9E%84/"
+              },
+              {
+                "title": "同名文章：HTML 与 MD 版本管理",
+                "url": "/2026/08/11/source-tracks/blogging/L2-content/%E5%90%8C%E5%90%8D%E6%96%87%E7%AB%A0-html-%E4%B8%8E-md-%E7%89%88%E6%9C%AC%E7%AE%A1%E7%90%86/"
+              },
+              {
+                "title": "Mermaid 图渲染问题诊断与修复：为什么图那么长、为什么不会自动重排",
+                "url": "/2026/11/13/source-tracks/blogging/L2-content/mermaid%E5%9B%BE%E6%B8%B2%E6%9F%93%E9%97%AE%E9%A2%98%E8%AF%8A%E6%96%AD%E4%B8%8E%E4%BF%AE%E5%A4%8D/"
+              }
+            ]
+          }
+        ],
+        "stage_count": 2
+      }
+    ]
+  }
+}

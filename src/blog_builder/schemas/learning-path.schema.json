@@ -1,0 +1,201 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "learning-path.schema.json",
+  "title": "learning-path.json（学习路径归类规则表）",
+  "description": "data/learning-path.json 的 v0 schema。字段语义出处：《design/data-json字段与页面应用规则.md》§3（下称 data-json §3）；严格度政策见《design/构建系统重构详细设计.md》§5.1：未知字段不报错（不使用 additionalProperties:false），required 只列生成器会直接下标读取、且现状 13+6 个 track / 124+23 个 stage 全部具备的字段。",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "integer",
+      "$comment": "现状 3（整数）。data-json §3.1 顶层字段。"
+    },
+    "updated": {
+      "type": "string",
+      "$comment": "现状形状 YYYY-MM-DD（如 \"2026-12-12\"）。data-json §3.1。"
+    },
+    "home_stage_limit": {
+      "type": "integer",
+      "$comment": "现状 8。首页合集卡内展开的系列数上限（data-json §3.1 / §3.4）。"
+    },
+    "note": {
+      "type": "string",
+      "$comment": "长说明文本，多次修订记录用 \\n 串接（现状 1.3 万字符）。详设 §5.1：加载时原样保留，另报 warning 提示属迁移历史。"
+    },
+    "tracks": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/track" },
+      "$comment": "当前合集数组。data-json §3.1：顶层数组顺序有用户可见意义——首页卡片与 /learning/ 总览顺序沿用此序。"
+    },
+    "history": {
+      "$ref": "#/$defs/history"
+    }
+  },
+  "required": ["version", "updated", "tracks", "history"],
+  "$comment": "required 依据：tools/build-learning-path.py 直接下标读取 tracks（L488）且 /learning/ 归档区依赖 history；version/updated 是 §3.1 明文列出的顶层字段。home_stage_limit/note 现状虽有，但属可调整项，v0 不设 required。",
+  "$defs": {
+    "history": {
+      "title": "历史合集分组",
+      "description": "data-json §3.1「历史合集 history.tracks」：/learning/ 总览把历史合集入口和归档区单独呈现。它不是一个 track（没有 track_match/fallback_stage/stages），只是带标题文案的分组壳。",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "$comment": "现状 \"history\"。" },
+        "title": { "type": "string" },
+        "icon": { "type": "string", "$comment": "Font Awesome 类名，如 \"fas fa-archive\"。" },
+        "summary": { "type": "string" },
+        "audience": { "type": "string" },
+        "goal": { "type": "string" },
+        "tracks": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/track" },
+          "$comment": "历史合集与当前合集同构（同样参与归类与 learning.json 反查）。"
+        }
+      },
+      "required": ["id", "title", "tracks"]
+    },
+    "track": {
+      "title": "合集（track）",
+      "description": "data-json §3.1 合集对象。机器键沿用旧词 track（2026-12-12 术语定稿：散文层叫合集，机器键不改）。",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "$comment": "稳定机器标识，决定 URL /learning/{id}/；build-learning-path.py L550 直接下标读取。"
+        },
+        "title": {
+          "type": "string",
+          "$comment": "展示名称；build-learning-path.py L553 直接下标读取。"
+        },
+        "icon": {
+          "type": "string",
+          "$comment": "Font Awesome 类名（首页卡片装饰图标）。生成器按 .get 读取，v0 不设 required。"
+        },
+        "summary": { "type": "string" },
+        "audience": { "type": "string" },
+        "goal": { "type": "string" },
+        "track_match": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/match_rule" },
+          "$comment": "合集归属规则数组，按顺序短路（data-json §3.2）。现状 19/19 个合集各 1 条 path_prefix 规则。"
+        },
+        "fallback_stage": {
+          "type": "string",
+          "$comment": "最后兜底系列 id（data-json §3.1）。详设 §2.3-5：旧键，迁移期保留用于对照，目标内容模型不使用。现状 19/19 全有且为字符串。"
+        },
+        "stages": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/stage" },
+          "$comment": "系列定义数组，顺序控制合集页系列展示顺序（data-json §3.1）。"
+        },
+        "aliases": {
+          "type": "array",
+          "items": { "type": "string" },
+          "$comment": "合集改名的旧 id 列表，老地址仍要能进（build-learning-path.py L552 注释）。现状仅 postgresql（[\"db-internals\"]）与 history 的 linux（[\"linux-network\"]）两个合集有。"
+        },
+        "spine": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/spine_item" },
+          "$comment": "合集级主线链：跨系列的有序文章表 + 显式后继声明。现状仅 postgresql 有（25 条，其中 24 条带 next）。注意：knowledge documents 登记（knowledge-document.schema.json）里的 spine 是布尔标记，同名不同物。"
+        },
+        "display_stages": {
+          "type": "array",
+          "items": { "type": "string" },
+          "$comment": "data-json §3.1：可选展示限制，仅控制路径页展示哪些系列，不改变实际归类。build-learning-path.py L561 spec.get(\"display_stages\") 支持；现状 0 个合集使用（首页已改精选导航）。"
+        }
+      },
+      "required": ["id", "title", "stages"]
+    },
+    "stage": {
+      "title": "系列（stage）",
+      "description": "data-json §3.1 系列对象：id 是规则引用键（如 L1、L01），dir 对应 docs/ 系列目录。",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "$comment": "规则引用键；build-learning-path.py L408 直接下标读取。"
+        },
+        "dir": {
+          "type": "string",
+          "$comment": "docs/ 下的系列目录名。现状 124/124 全有（字符串）；生成器按 .get 读取，v0 不设 required。"
+        },
+        "title": {
+          "type": "string",
+          "$comment": "展示名称；build-learning-path.py L409 直接下标读取。"
+        },
+        "goal": { "type": "string" },
+        "match": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/match_rule" },
+          "$comment": "文章落入此系列的规则数组，按 stages 顺序短路（data-json §3.2）。现状 124/124 全有；生成器按 .get 读取（无 match 时文章落 fallback_stage）。"
+        },
+        "spine": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/spine_item" },
+          "$comment": "系列级主线章节：独立于 match 的另一个键——match 决定归属，spine 只决定读法（build-learning-path.py L426 注释）。规则用 path_exact 精确到文件。现状 20 个 postgresql 系列有此键、合计 19 条条目，可为空数组。"
+        },
+        "children": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/child" },
+          "$comment": "子阶段定义（data-json §3.3）：在系列内部细分主题，文章仍属于父系列。现状 20 个系列有。"
+        }
+      },
+      "required": ["id", "title"]
+    },
+    "child": {
+      "title": "子阶段（children[]）",
+      "description": "data-json §3.3：子阶段有 id/title/goal/match，也可有 spine。现状 34 个子阶段的键组合恰为 (id, title, match, spine, goal)。",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "$comment": "现状形如 L01.1、L02.1。" },
+        "title": { "type": "string" },
+        "goal": { "type": "string" },
+        "match": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/match_rule" }
+        },
+        "spine": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/spine_item" },
+          "$comment": "子阶段级主线，现状 34 个子阶段全有此键、合计 16 条条目，条目只含 path_exact。"
+        }
+      }
+    },
+    "match_rule": {
+      "title": "归类规则（track_match / match / children[].match 的元素）",
+      "description": "data-json §3.2 规则键：path_prefix / path_exact / path_regex / category / tag / title_contains / any（子条件至少一个成立）/ all（子条件全成立）/ catch_all（无条件命中，只适合最后兜底）。规则数组按顺序短路。",
+      "type": "object",
+      "properties": {
+        "path_prefix": { "type": "string", "$comment": "母稿相对路径以指定字符串开头。" },
+        "path_exact": { "type": "string", "$comment": "母稿相对路径完全相同（不带 .md 扩展名，现状如此）。" },
+        "path_regex": { "type": "string", "$comment": "母稿路径匹配正则表达式。" },
+        "category": { "type": "string", "$comment": "文章分类等于指定分类。" },
+        "tag": { "type": "string", "$comment": "文章标签命中指定值。" },
+        "title_contains": { "type": "string", "$comment": "标题包含指定文本；build-learning-path.py L306 直接下标读取。" },
+        "any": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/match_rule" },
+          "$comment": "子条件至少一个成立（嵌套规则）。"
+        },
+        "all": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/match_rule" },
+          "$comment": "所有子条件均成立（嵌套规则）。"
+        },
+        "catch_all": {
+          "$comment": "无条件命中，只适合作为规则数组最后一条（data-json §3.2）。现状数据未使用（值为任意占位）。"
+        },
+        "source": { "type": "string", "$comment": "现状扩展键（29 条）：postgresql/openGauss 相关规则的稿源标注，如 \"分支源码解读\"，与 path_exact 同对象出现。data-json §3.2 未记载此键——PR-2 loader 建模时需要决定它的正式语义。" },
+        "tier": { "type": "string", "$comment": "现状扩展键（29 条）：build-learning-path.py L350 r.get(\"tier\") 参与 tier_of 归并（material 等分层），同样未写进 data-json §3.2。" }
+      },
+      "$comment": "现状 356 条规则（track_match 19 + match 153 + children[].match 184）的键组合只有三种：{path_prefix}、{path_exact}、{path_exact+source+tier}；any/all/catch_all/path_regex/category/tag/title_contains 是文档声明但现状未用到的键，保留在 properties 里供 PR-2 对照。不设 required、不关 additionalProperties——空规则对象按 v0 放行，由归类语义校验兜底。"
+    },
+    "spine_item": {
+      "title": "主线条目（spine[] 的元素）",
+      "description": "build-learning-path.py L537-545：rel = rule.get(\"path_exact\")，nxt = rule.get(\"next\")。spine 决定读法，不影响归属。",
+      "type": "object",
+      "properties": {
+        "path_exact": { "type": "string", "$comment": "主线文章的母稿精确路径。" },
+        "next": { "type": "string", "$comment": "显式后继文章路径；只在合集级 spine 出现（现状 24 条），系列/子阶段级 spine 没有。" }
+      }
+    }
+  }
+}

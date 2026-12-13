@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "retired-taxonomy-paths.schema.json",
+  "title": "retired-taxonomy-paths.json（已退役分类路径清单）",
+  "description": "data/retired-taxonomy-paths.json 的 v0 schema。字段语义出处：《design/data-json字段与页面应用规则.md》§4.2 末段与 §2 表：保存已退役分类路径的历史名称清单，供兼容逻辑识别历史 taxonomy 地址；不承担当前文章的学习路径归类。",
+  "type": "array",
+  "items": {
+    "type": "string",
+    "$comment": "退役 taxonomy 地址，现状 18 条全部形如 \"categories/<分类名>\"（可含子级，如 \"categories/数据库深入/数据库\"），不含 leading slash。"
+  },
+  "$comment": "顶层数组、无对象包装。消费方：tools/sync-hexo.py L222 RETIRED_TAXONOMY_PATHS = _load_data_table(...) or []——按字符串列表直读。2026-11-19 分类/标签整套退休后，这些地址靠重定向页兜底，不能跟着 404。"
+}

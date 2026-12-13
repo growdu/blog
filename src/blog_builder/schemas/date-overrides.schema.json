@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "date-overrides.schema.json",
+  "title": "date-overrides.json（母稿相对路径 → 稳定日期的覆盖表）",
+  "description": "data/date-overrides.json 的 v0 schema。字段语义出处：《design/data-json字段与页面应用规则.md》§4.2；日期优先级语义见《design/构建系统重构详细设计.md》§2.3-1（覆盖值 > git 全分支最早提交 > 兜底 2024-01-01）。",
+  "type": "object",
+  "additionalProperties": {
+    "type": "string",
+    "$comment": "覆盖值：现状 724 条全部是 \"YYYY-MM-DD HH:MM:SS\" 墙钟字符串（去时区偏移，规避 Hexo 在 UTC 容器里双重套用偏移——详设 §2.3-1）。v0 不钉正则：格式收紧留给 PR-2，避免非常规但合法的条目把迁移第一天打红。"
+  },
+  "propertyNames": {
+    "type": "string",
+    "$comment": "键：母稿相对路径，必须与母稿路径一致（data-json §4.2）。现状 721 条以 .md 结尾、3 条是 .html 文章（source-tracks/**/*-html.html）。键不含 data/ 前缀、不含 leading slash。"
+  },
+  "$comment": "这是一张纯映射表（无固定顶层键），所以没有 properties/required。additionalProperties 只约束值的类型为字符串，不是 additionalProperties:false——允许未来加 _comment 之类的说明键。消费方：tools/sync-hexo.py L215 与 tools/build-journey.py（年份统计）；写方是 tools/capture-dates.py --out。已知陷阱（详设 §5.2 DISC-201 / 迁移记忆）：未提交的文章跑 capture-dates 会被永久钉在 2024-01-01。"
+}

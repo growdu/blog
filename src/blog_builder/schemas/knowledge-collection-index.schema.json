@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "knowledge-collection-index.schema.json",
+  "title": "knowledge/content/collections.json（合集目录索引）",
+  "description": "data/knowledge/content/collections.json 的 v0 schema。这是 content/ 下唯一的聚合型文件（其余 267 个登记文件是 collections/ series/ documents/ 三个子目录里的单条目文件）。它由 tools/build-knowledge.py bootstrap 生成（L328），validate 以它为起点展开整棵树（L380 起：缺文件、无条目、条目缺 id、file 字段与 id 不一致都是 error）。",
+  "type": "object",
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/entry" },
+      "$comment": "合集目录条目，每条指向 collections/<id>.json。validate 要求非空（L388-389）。"
+    }
+  },
+  "required": ["items"],
+  "$comment": "required 依据：validate L384-389 直接 index.get(\"items\") 并要求 list 且非空——items 是这个文件存在的唯一意义。",
+  "$defs": {
+    "entry": {
+      "title": "合集目录条目（items[] 的元素）",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "$comment": "合集 id；validate 校验非空且在条目间唯一（L392-399）。"
+        },
+        "file": {
+          "type": "string",
+          "$comment": "登记文件相对 content/ 的路径；validate 校验恒等于 \"collections/{id}.json\"（L400-402）。"
+        },
+        "order": {
+          "type": "integer",
+          "$comment": "目录展示顺序，现状 0/10/20… 步进 10（整数）。"
+        },
+        "status": {
+          "type": "string",
+          "$comment": "合集生命周期快照，现状 active×13 / archived×6（与 collections/<id>.json 的 status 一致）。v0 不钉枚举。"
+        }
+      },
+      "required": ["id", "file", "order", "status"],
+      "$comment": "required 依据：现状 19/19 个条目的键组合恰为 (id, file, order, status)；其中 id/file 是 validate 的 error 级必填。"
+    }
+  }
+}

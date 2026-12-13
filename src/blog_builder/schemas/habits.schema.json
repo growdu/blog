@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "habits.schema.json",
+  "title": "habits.json（首页「七个习惯」模块数据）",
+  "description": "data/habits.json 的 v0 schema。字段语义出处：《design/data-json字段与页面应用规则.md》§6：sync-hexo.py 把它复制到 source/_data/habits.json，Hexo 暴露为 site.data.habits，由 themes/matery/layout/_partial/habits.ejs 渲染。",
+  "type": "object",
+  "properties": {
+    "_comment": {
+      "type": "string",
+      "$comment": "文件内维护提示（\"改文案改这里，别改模板\"）。以下划线开头，Hexo 数据透传无碍，模板不读。"
+    },
+    "lead": {
+      "type": "string",
+      "$comment": "模块眉题。data-json §6 顶层 lead/title。"
+    },
+    "title": {
+      "type": "string",
+      "$comment": "模块主标题（\"七个习惯\"）。"
+    },
+    "steps": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/step" },
+      "$comment": "每个习惯一个步骤（data-json §6 steps[]）：文案、顺序、图标和目标地址由 JSON 控制，模板只负责画。"
+    }
+  },
+  "required": ["lead", "title", "steps"],
+  "$comment": "required 依据：data-json §6 把 lead/title/steps 列为模板渲染的直接输入，缺了模块就画空（已知教训：白字画白卡的隐形故障——消费方对缺字段是降级渲染而非报错，所以结构缺失必须在 schema 层抓）。_comment 现状有但属维护提示，不设 required。",
+  "$defs": {
+    "step": {
+      "title": "单个习惯步骤（steps[] 的元素）",
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "$comment": "步骤序号，现状 1..7（整数）。"
+        },
+        "verb": {
+          "type": "string",
+          "$comment": "习惯动词（\"学习\"、\"编程\"、\"AI\"）。"
+        },
+        "hint": {
+          "type": "string",
+          "$comment": "一句话提示。"
+        },
+        "href": {
+          "type": "string",
+          "$comment": "步骤卡片链接，站点根路径格式（data-json §6：链接应使用站点可识别的根路径格式并指向当前有效页面），现状如 \"/learning/llm-dev/\"。"
+        },
+        "icon": {
+          "type": "string",
+          "$comment": "Font Awesome 类名，如 \"fas fa-book-open\"。"
+        },
+        "capstone": {
+          "type": "boolean",
+          "$comment": "可选布尔标记，添加终章样式（data-json §6）。现状仅第 7 步有，值 true。"
+        },
+        "links": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/link" },
+          "$comment": "展开后显示的快捷链接（data-json §6 links[]）。现状 7/7 个步骤都有。"
+        }
+      },
+      "required": ["index", "verb", "hint", "href", "icon", "links"],
+      "$comment": "required 依据：现状 7/7 个步骤全部具备这六个键；capstone 是文档标记的可选项，不设 required。"
+    },
+    "link": {
+      "title": "快捷链接（steps[].links[] 的元素）",
+      "type": "object",
+      "properties": {
+        "label": { "type": "string" },
+        "href": { "type": "string", "$comment": "根路径格式链接，如 \"/learning/postgresql/\"。" }
+      },
+      "required": ["label", "href"]
+    }
+  }
+}

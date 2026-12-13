@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "knowledge-platform.schema.json",
+  "title": "knowledge/platform.json（知识树平台契约）",
+  "description": "data/knowledge/platform.json 的 v0 schema。字段语义出处：《design/data-json字段与页面应用规则.md》§5.1：描述 schema、路由、枚举、页面呈现和校验策略。注意该文档的提醒：字段写入后应确认脚本已消费，不能只根据 platform.json 的声明推断页面一定已实现。",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "$comment": "知识数据契约版本。现状 \"1.0\"；tools/build-knowledge.py L55 SUPPORTED_SCHEMA = {\"1.0\"}，validate 会拒绝其它值（data-json §5.1）。"
+    },
+    "platform": {
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "$comment": "站点标题（\"growdu 专业技术学习地图\"）。" },
+        "default_language": { "type": "string", "$comment": "现状 \"zh-CN\"。" },
+        "default_timezone": { "type": "string", "$comment": "现状 \"Asia/Shanghai\"。" }
+      },
+      "required": ["title", "default_language", "default_timezone"]
+    },
+    "routes": {
+      "type": "object",
+      "properties": {
+        "collection_index": { "type": "string", "$comment": "合集目录路由模板，现状 \"/learning/\"。" },
+        "collection": { "type": "string", "$comment": "合集页路由模板，现状 \"/learning/{collection_id}/\"。" },
+        "series": { "type": "string", "$comment": "系列页路由模板，现状 \"/learning/{collection_id}/{series_id}/\"。compat_note 注明这是 Phase 2 目标态，当前系列以合集页锚点段落存在（详设 §7-6 同此口径）。" },
+        "document_permalink_source": { "type": "string", "$comment": "文章 permalink 的来源约定，现状 \"front_matter\"。" },
+        "compat_note": { "type": "string", "$comment": "兼容说明长文本。" }
+      },
+      "required": ["collection_index", "collection", "series", "document_permalink_source"],
+      "$comment": "compat_note 现状有但属说明文案，不设 required。"
+    },
+    "enums": {
+      "type": "object",
+      "properties": {
+        "content_status": {
+          "type": "array",
+          "items": { "type": "string" },
+          "$comment": "文章/合集/系列状态可用值，现状 [\"draft\",\"active\",\"maintained\",\"archived\"]（data-json §5.1）。注意：文档登记的 status 现状全是 \"published\"，不在这组枚举里——两套词表并存，PR-2 建模时要裁决（见 knowledge-document.schema.json）。"
+        },
+        "document_role": {
+          "type": "array",
+          "items": { "type": "string" },
+          "$comment": "文章角色可用值，现状 [\"core\",\"optional\",\"reference\"]；build-knowledge.py validate 用它校验登记的 role（L518-520）。"
+        },
+        "document_type": {
+          "type": "array",
+          "items": { "type": "string" },
+          "$comment": "文档类型可用值，现状 [\"guide\",\"tutorial\",\"source-reading\",\"lab\",\"reference\",\"case-study\"]。"
+        },
+        "series_phase_kind": {
+          "type": "array",
+          "items": { "type": "string" },
+          "$comment": "系列阶段类型可用值，现状 [\"foundation\",\"usage\",\"mechanism\",\"engineering\",\"extension\"]。"
+        }
+      },
+      "required": ["content_status", "document_role", "document_type", "series_phase_kind"]
+    },
+    "presentation": {
+      "type": "object",
+      "properties": {
+        "home_collection_display": { "type": "string", "$comment": "首页展示策略，现状 \"all-current\"。" },
+        "home_featured_collection_limit": { "type": "integer", "$comment": "首页精选合集数上限，现状 13。" },
+        "show_archived_in_default_listing": { "type": "boolean", "$comment": "归档合集是否进默认列表，现状 false。" },
+        "show_document_word_count": { "type": "boolean", "$comment": "字数开关，现状 true。" },
+        "show_estimated_minutes": { "type": "boolean", "$comment": "预计阅读时间开关，现状 true。" },
+        "show_breadcrumbs": { "type": "boolean", "$comment": "面包屑开关，现状 true。" },
+        "collection_series_order_source": { "type": "string", "$comment": "系列排序字段来源，现状 \"collection.series_order\"。" },
+        "series_document_order_source": { "type": "string", "$comment": "系列内文章排序字段来源，现状 \"document.order\"。" }
+      },
+      "required": ["home_collection_display", "home_featured_collection_limit", "show_archived_in_default_listing", "show_document_word_count", "show_estimated_minutes", "show_breadcrumbs", "collection_series_order_source", "series_document_order_source"],
+      "$comment": "data-json §5.1 presentation 段的全部键，现状 19 个键全具备，全部是标量。"
+    },
+    "validation": {
+      "type": "object",
+      "properties": {
+        "require_one_primary_series_per_document": { "type": "boolean", "$comment": "现状 true。" },
+        "require_document_permalink": { "type": "boolean", "$comment": "现状 true。" },
+        "require_stage_order": { "type": "boolean", "$comment": "现状 true。" },
+        "allow_cross_collection_references": { "type": "boolean", "$comment": "现状 true。" },
+        "fail_on_unknown_parent_id": { "type": "boolean", "$comment": "现状 true。" }
+      },
+      "required": ["require_one_primary_series_per_document", "require_document_permalink", "require_stage_order", "allow_cross_collection_references", "fail_on_unknown_parent_id"]
+    }
+  },
+  "required": ["schema_version", "platform", "routes", "enums", "presentation", "validation"],
+  "$comment": "required 依据：tools/build-knowledge.py L371-376 逐段检查 platform/routes/enums/presentation/validation 五段缺失即 error，schema_version 不在 SUPPORTED_SCHEMA 也是 error——这六个键是既有校验器钉死的必填项（data-json §5.1「常用部分」同列六项）。"
+}

@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "knowledge-series.schema.json",
+  "title": "knowledge/content/series/<合集>-<系列>.json（系列元数据登记）",
+  "description": "data/knowledge/content/series/<合集>-<系列>.json 的 v0 schema（124 个文件）。文件名约定即 <合集>-<系列>（详设 §2.3-6）。字段语义出处：《design/data-json字段与页面应用规则.md》§5.3；required 依据 tools/build-knowledge.py cmd_validate（id/collection_id 不一致、缺整数 order、order 重复均为 error）。",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "$comment": "系列 id（如 \"L01\"），须与文件名 <合集>-<系列> 的系列段一致（build-knowledge.py L440-442 校验）。"
+    },
+    "collection_id": {
+      "type": "string",
+      "$comment": "所属合集 id，须与文件名的合集段一致（build-knowledge.py L444-446 校验）。"
+    },
+    "title": { "type": "string", "$comment": "系列展示名称。" },
+    "summary": { "type": "string", "$comment": "系列页简介（data-json §5.3）。" },
+    "learning_goal": {
+      "type": "string",
+      "$comment": "该系列学习目的（data-json §5.3）。现状与 summary 内容高度重合（bootstrap 派生），权威源裁决留到详设 §10 阶段 4-3。"
+    },
+    "order": {
+      "type": "integer",
+      "$comment": "系列内排序（合集内系列顺序）；build-knowledge.py L448-455 要求整数且合集内唯一——data-json §5.3：order 决定系列页和相邻系列导航顺序。现状 124/124 全为整数。"
+    },
+    "status": {
+      "type": "string",
+      "$comment": "可见/归档状态（data-json §5.3）。现状 active×101 / archived×23，均落在 platform.json enums.content_status 内。v0 不钉枚举。"
+    },
+    "stages": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/stage" },
+      "$comment": "系列内部子阶段，可选（data-json §5.3：可选 stages）。现状 13/124 个系列有（全是 postgresql）；子阶段 id 须与文档登记的 stage_id 对上（validate L521-527）。"
+    }
+  },
+  "required": ["id", "collection_id", "title", "summary", "learning_goal", "order", "status"],
+  "$comment": "required 依据：124/124 个文件全部具备这 7 个键；id/collection_id/order 是 validate 的 error 级必填。stages 可选（现状仅 13 个系列有）。文档登记文件（knowledge-document.schema.json）顶层是 collection_id/series_id/items，与此处的 stages 无关。",
+  "$defs": {
+    "stage": {
+      "title": "系列子阶段（stages[] 的元素）",
+      "description": "data-json §5.3：stages 细分系列内部子阶段，供系列页面文章分组使用；validate 校验 id 唯一、title 非空、order 不重复（build-knowledge.py L457-476）。",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "$comment": "子阶段 id，现状形如 \"L01.1\"，与 learning-path.json 里 postgresql 的 children[].id 同源。" },
+        "order": { "type": "integer", "$comment": "现状 0/10/20… 步进 10。" },
+        "title": { "type": "string" },
+        "goal": { "type": "string", "$comment": "子阶段目标文案。" }
+      },
+      "required": ["id", "order", "title", "goal"],
+      "$comment": "required 依据：现状 34 个子阶段的键组合恰为 (id, order, title, goal)。"
+    }
+  }
+}

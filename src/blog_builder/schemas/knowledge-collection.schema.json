@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "knowledge-collection.schema.json",
+  "title": "knowledge/content/collections/<id>.json（合集元数据登记）",
+  "description": "data/knowledge/content/collections/<id>.json 的 v0 schema（19 个文件）。字段语义出处：《design/data-json字段与页面应用规则.md》§5.2；required 依据 tools/build-knowledge.py cmd_validate（缺 id/file 对应、缺 summary、series_order 为空均为 error）。",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "$comment": "合集机器标识，须与文件名及 collections.json 目录条目一致（build-knowledge.py L401-403 校验）。data-json §5.2。"
+    },
+    "title": { "type": "string", "$comment": "合集展示名称（data-json §5.2）。" },
+    "subtitle": {
+      "type": "string",
+      "$comment": "副标题。现状 19/19 全有；18 个为空字符串（bootstrap 占位），postgresql 为非空文案（\"从使用者到源码贡献者的数据库学习地图\"）。"
+    },
+    "summary": {
+      "type": "string",
+      "$comment": "一句话说明；validate 校验非空（L407-408）。"
+    },
+    "scope": {
+      "$ref": "#/$defs/scope",
+      "$comment": "合集边界（data-json §5.2）。现状仅 postgresql 非空；其余 18 个合集的 includes/excludes 都是空数组（bootstrap 占位，validate 对空 scope 报 warning「编辑待补」）。"
+    },
+    "audience": {
+      "type": "array",
+      "items": { "type": "string" },
+      "$comment": "适读人群说明（逐条一段）。现状 19/19 为字符串数组且非空；validate 对空报 warning。"
+    },
+    "prerequisites": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          { "type": "string" },
+          {
+            "type": "object",
+            "properties": {
+              "text": { "type": "string", "$comment": "前置知识条目文字。" },
+              "href": { "type": "string", "$comment": "站内根路径链接，如 \"/learning/linux-kernel/\"——现状仅 postgresql 用对象形状。" }
+            },
+            "required": ["text", "href"]
+          }
+        ]
+      },
+      "$comment": "前置知识（data-json §5.2）。现状形状不一致：18 个合集为空数组，postgresql 混用字符串（\"理解关系数据库基本概念\"）与对象 {text, href}（2 条）——同一数组内两种形状并存，按联合类型建模。"
+    },
+    "outcomes": {
+      "type": "array",
+      "items": { "type": "string" },
+      "$comment": "学习结果（data-json §5.2）。现状 19/19 为字符串数组且非空。"
+    },
+    "status": {
+      "type": "string",
+      "$comment": "生命周期状态（data-json §5.2：active/archived 等，影响默认列表与历史展示策略）。现状 active×13 / archived×6，均落在 platform.json enums.content_status 内。v0 不钉枚举（文档用「等」字表示值集未封闭）。"
+    },
+    "series_order": {
+      "type": "array",
+      "items": { "type": "string" },
+      "$comment": "合集内系列排序，消费方以它为权威顺序（data-json §5.2）；validate 校验非空且以此为系列登记的展开依据。元素是系列 id（如 \"L01\"）。"
+    },
+    "recommended_start_series": {
+      "type": "string",
+      "$comment": "推荐起读系列 id（data-json §5.2）。现状 19/19 全有。"
+    },
+    "related_collections": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          { "type": "string", "$comment": "关联合集 id。现状其余合集此字段全为空数组。" },
+          {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string", "$comment": "关联合集 id。" },
+              "relation": { "type": "string", "$comment": "关系类型，现状 \"extension\"、\"prerequisite\"——枚举未在 platform.json enums 声明，PR-2 要补正式值集。" },
+              "label": { "type": "string", "$comment": "关联展示文案。" }
+            },
+            "required": ["id", "relation", "label"]
+          }
+        ]
+      },
+      "$comment": "关联合集（data-json §5.2）。现状形状不一致：postgresql 用对象形状（2 条），其余合集为空数组——字符串形状现网为 0 条，但 data-json §5.2 只说「用于关联其他合集」，按联合类型建模。"
+    },
+    "updated_at": {
+      "type": "string",
+      "$comment": "现状形状 YYYY-MM-DD（\"2026-12-11\"）；validate 对 None 报 warning（L419-420）。"
+    },
+    "migration_note": {
+      "type": "string",
+      "$comment": "bootstrap 来源注记（\"Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生…\"）。data-json §5.2 未记载此键；19/19 全有。详设 §5.1：长 note 原样保留 + warning 提示属迁移历史。"
+    }
+  },
+  "required": ["id", "title", "summary", "scope", "audience", "prerequisites", "outcomes", "status", "series_order", "recommended_start_series", "related_collections", "updated_at"],
+  "$comment": "required 依据：19/19 个文件全部具备这 12 个键；其中 id/summary/series_order 是 validate 的 error 级必填，scope/audience/prerequisites/outcomes/updated_at 是 warning 级（编辑待补）——v0 一并 required（现状全有，不会红），PR-2 再按错误级别细分。subtitle/migration_note 不设 required。",
+  "$defs": {
+    "scope": {
+      "title": "合集边界（scope）",
+      "description": "data-json §5.2：scope 提供合集的边界说明，合集页可展示。",
+      "type": "object",
+      "properties": {
+        "includes": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              { "type": "string", "$comment": "纯文字条目（现网 0 条，但 excludes 已用字符串，按对称形状保留）。" },
+              {
+                "type": "object",
+                "properties": {
+                  "text": { "type": "string", "$comment": "收录条目文字，如 \"事务与并发（MVCC/锁）\"。" },
+                  "series": { "type": "string", "$comment": "条目挂到的系列 id（如 \"L05\"）——把边界说明直接锚进 series_order。" }
+                },
+                "required": ["text", "series"]
+              }
+            ]
+          },
+          "$comment": "现状形状不一致：18 个合集为空数组，postgresql 的 11 条全是对象 {text, series}。"
+        },
+        "excludes": {
+          "type": "array",
+          "items": { "type": "string" },
+          "$comment": "不收录什么。现状仅 postgresql 有 3 条纯字符串（如 \"MySQL/Oracle 等其他数据库内核\"）。"
+        }
+      },
+      "required": ["includes", "excludes"]
+    }
+  }
+}
