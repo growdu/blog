@@ -60,7 +60,7 @@ class DocumentRecord:
     body: str
     flat_slug: str
 
-    # ---- 内容组织（PR-4 落地，本 PR 恒空） ----
+    # ---- 内容组织（organization.organize_records 回填，未归类时为空） ----
     content_topics: tuple[str, ...] = ()
     content_labels: tuple[str, ...] = ()
 
