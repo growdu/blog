@@ -982,6 +982,33 @@ def _collection_meta(cid: str):
         return None
 
 
+def _linked_meta_entry(entry, cid: str) -> str:
+    """策展条目 → 可跳转的 markdown。
+
+    主题边界 / 先修知识里的每一条支持两种形状：
+
+    - 纯字符串：原样输出（不编链接）；
+    - ``{"text": ..., "series": "L01"}``：链到**本合集**的系列页；
+    - ``{"text": ..., "href": "/learning/<id>/"}``：链到站内任意地址
+      （走 site_root 前缀，部署在子路径下不断链）。
+
+    链接目标必须在站上真实存在 —— generate 后的 check-internal-links
+    会兜底；没有合适落点的条目就保持纯文本，不为链而链。
+    """
+    if isinstance(entry, str):
+        return entry
+    if not isinstance(entry, dict):
+        return str(entry)
+    text = entry.get("text") or ""
+    if entry.get("series"):
+        href = _rooted_path("/learning/%s/%s/" % (cid, entry["series"]))
+    elif entry.get("href"):
+        href = _rooted_path(entry["href"])
+    else:
+        return text
+    return "[%s](%s)" % (text, href)
+
+
 def render_track(track: dict) -> str:
     """一个合集的学习路径页。
 
@@ -1032,16 +1059,24 @@ def render_track(track: dict) -> str:
     if meta:
         includes = (meta.get("scope") or {}).get("includes") or []
         excludes = (meta.get("scope") or {}).get("excludes") or []
-        prereq = meta.get("prerequisites") or []
+        prereq = [_linked_meta_entry(x, cid)
+                  for x in (meta.get("prerequisites") or [])]
+        # related_collections 里声明为「先修」的合集，也挂进先修知识 ——
+        # 这份关系在策展数据里存了很久，页面却一直没渲染它。
+        for rel in meta.get("related_collections") or []:
+            if rel.get("relation") == "prerequisite" and rel.get("id"):
+                label = rel.get("label") or rel["id"]
+                prereq.append("[%s](%s)" % (
+                    label, _rooted_path("/learning/%s/" % rel["id"])))
         if includes or excludes:
             lines += ["## 主题边界", ""]
             if includes:
                 lines += ["它覆盖：", ""]
-                lines += ["- %s" % x for x in includes]
+                lines += ["- %s" % _linked_meta_entry(x, cid) for x in includes]
                 lines.append("")
             if excludes:
                 lines += ["它不覆盖（别带着错误预期进来）：", ""]
-                lines += ["- %s" % x for x in excludes]
+                lines += ["- %s" % _linked_meta_entry(x, cid) for x in excludes]
                 lines.append("")
         if prereq:
             lines += ["## 先修知识", ""]
@@ -1052,8 +1087,8 @@ def render_track(track: dict) -> str:
         "",
     ]
     if has_children:
-        lines.append("每个系列下面还有子阶段 —— 一级系列对应源码的一级模块，"
-                     "子阶段对应二级目录。")
+        lines.append("一级系列对应源码的一级模块，子阶段对应二级目录 —— "
+                     "都列在下面这张表里，子阶段直接排在所属系列那行的下面。")
     else:
         lines.append("这个合集分成 %d 个系列。" % len(all_stages))
     lines.append("")
@@ -1065,6 +1100,15 @@ def render_track(track: dict) -> str:
         lines.append("| [**%s**](%s) | %s | %d | %s |" % (
             s["id"], _rooted_path("/learning/%s/%s/" % (cid, s["id"])),
             s["title"], len(s["posts"]), s["goal"]))
+        # 子阶段行直接排在所属系列下面 —— 系列与子系列一张表，
+        # 不再单开「子阶段一览」。子阶段链到系列独立页里的那个
+        # 子阶段锚点（build-knowledge.py pages 生成的 stage-<id>），
+        # 四级导航（合集 → 系列 → 子阶段 → 文档）照旧闭合。
+        for c in s.get("children") or []:
+            lines.append("| └ [**%s**](%s) | %s | %d | %s |" % (
+                c["id"],
+                _rooted_path("/learning/%s/%s/#stage-%s" % (cid, s["id"], c["id"])),
+                c["title"], len(c["posts"]), c.get("goal") or "—"))
     lines.append("")
 
     if rest:
@@ -1073,25 +1117,6 @@ def render_track(track: dict) -> str:
                      "[这个合集的全部文章](%s)。"
                      % (shown[-1]["id"], _stage_range(rest), len(rest),
                         _stage_post_count(rest), _track_all_url(track)))
-        lines.append("")
-
-    # 子阶段一览：多叉树的下一层，单独一张表 —— 一级系列的表塞不下
-    # 二十个系列的子阶段，挤在一张表里谁也看不清。
-    # 子阶段链到**系列独立页里的那个子阶段**（stage-<id> 锚点）——
-    # 四级导航（合集 → 系列 → 子阶段 → 文档）由此闭合。
-    with_children = [s for s in shown if s.get("children")]
-    if with_children:
-        lines.append("## 子阶段一览")
-        lines.append("")
-        lines.append("| 系列 | 子阶段 | 主题 | 文章数 |")
-        lines.append("| --- | --- | --- | ---: |")
-        for s in with_children:
-            for c in s["children"]:
-                lines.append("| %s | [**%s**](%s) | %s | %d |" % (
-                    s["id"], c["id"],
-                    _rooted_path("/learning/%s/%s/#stage-%s" % (
-                        cid, s["id"], c["id"])),
-                    c["title"], len(c["posts"])))
         lines.append("")
 
     # 全局主线链：跨系列的有序文章表。段内渲染时靠它给出「上一篇 /

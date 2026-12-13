@@ -6,7 +6,7 @@
 | --- | --- | --- | --- |
 | `data/*.json`（本目录） | **构建期状态**：站点运行时要知道的东西 | `tools/sync-hexo.py`、`tools/build-learning-path.py`、`tools/build-journey.py` 等 | 看情况，见下表 |
 | `data/knowledge/` | **三级知识模型**：合集/系列/文章的元数据树 | `tools/build-knowledge.py`（CI 重建 + 校验，hexo.yml 的 runtime/pages 两步） | `platform.json` 能手改；`content/` 是 bootstrap 派生 + 就地策展，重跑 bootstrap 不冲策展 |
-| `data/migration/` | **一次性迁移台账**：目录树搬家时留下的对照表 | `tools/migrate-tree.py`、`tools/migrate-review-records.py`、`tools/build-tree-migration.py` | **不要改** —— 改了，历史就对不上了 |
+| `data/migration/` | **一次性迁移台账**：目录树搬家时留下的对照表 | `tests/test_review_records.py`、`tools/capture-dates.py --map`（生成台账的迁移工具已完成使命并移除） | **不要改** —— 改了，历史就对不上了 |
 
 ## `data/` 里的构建期状态
 
@@ -18,12 +18,12 @@
 | `redirects.json` | 旧 URL → 新 URL 的重定向表 | `tools/migrate-tree.py`（迁移时重写） | 能 —— 带日期的键要手工补 |
 | `retired-taxonomy-paths.json` | 历史上用过、现在没有文章归进去的分类名 | 人写 | 能 |
 | `habits.json` | 首页「打卡习惯」卡的数据 | `tools/sync-hexo.py`（复制进 source/_data） | **能** |
-| `postgresql-substages.json` | postgresql 合集的子阶段定义 | `tools/rewire-postgresql-track.py` | 不要手改（rewire 时生成） |
+| `postgresql-substages.json` | postgresql 合集的子阶段定义 | 2026-12 的重排工具生成（已完成使命并移除） | 不要手改 |
 | `pgvector-opclasses.json` | pgvector 索引算子清单 | `tests/test_pgvector_track.py`（对照文档） | **能** |
 
 > 重定向表里的**带日期的键**（`2022/10/25/…` 那种）是手工补的：合并重复文章时，
-> 新文件的日期对不上旧 URL 的日期段，得手写日期才落得准。`tools/migrate-tree.py`
-> 重写这张表时会保留这些键，别当成冗余删掉。
+> 新文件的日期对不上旧 URL 的日期段，得手写日期才落得准。历次迁移工具重写这张表时
+> 都保留这些键，别当成冗余删掉。
 
 ## `data/migration/` 里的迁移台账
 
@@ -32,11 +32,17 @@
 
 | 文件 | 谁读它 | 读来干什么 |
 | --- | --- | --- |
-| `migration-moves-2026-11-17.json` | `tools/migrate-review-records.py`、`tests/test_review_records.py` | 第一轮搬家（`cluster/` → `distributed/`）的旧路径 → 新路径 |
+| `migration-moves-2026-11-17.json` | `tests/test_review_records.py` | 第一轮搬家（`cluster/` → `distributed/`）的旧路径 → 新路径 |
 | `migration-moves.json` | 同上 | 第二轮搬家（`distributed/foundations/` → `distributed/L1-foundations/`）的旧路径 → 新路径 |
-| `tree-migration.json` | `tools/migrate-tree.py`、`tools/capture-dates.py --map` | 2026-11-17 那轮的**搬运表**（落点、移出、丢弃清单） |
-| `learning-path.pre-tree.json` | `tools/build-tree-migration.py` | **搬家前**的规则表（旧称赛道/阶段），用来把旧阶段对上新的阶段目录 |
-| `postgresql-track-moves.json` | `tools/rewire-postgresql-track.py`、`migrate-postgresql-track.py`、`rewire-postgresql-refs.py`、`rewire-publish-outbox.py`、`sync-podcast-spec-stats.py` | postgresql 合集重排（旧散稿 → L1–L15 主线）的旧路径 → 新路径 |
+| `tree-migration.json` | `tools/capture-dates.py --map` | 2026-11-17 那轮的**搬运表**（落点、移出、丢弃清单） |
+| `learning-path.pre-tree.json` | —— | **搬家前**的规则表快照（旧称赛道/阶段），用来把旧阶段对上新的阶段目录 |
+| `postgresql-track-moves.json` | —— | postgresql 合集重排（旧散稿 → L1–L15 主线）的旧路径 → 新路径 |
+
+> 生成与消费这些台账的一次性迁移工具（`migrate-tree.py`、`build-tree-migration.py`、
+> `migrate-review-records.py`、`rewire-postgresql-track.py`、`migrate-postgresql-track.py`、
+> `rewire-postgresql-refs.py`、`pg_migration.py`，以及已随平台线退役的
+> `rewire-publish-outbox.py`、`sync-podcast-spec-stats.py`）在各自任务完成后都已从
+> `tools/` 移除；台账本身保留，因为它们是查历史与守日期的唯一凭据。
 
 两轮搬家接成一条链：一篇文章先叫 A，再叫 B，最后叫 C，查 C 的历史时 A 和 B 都得认 ——
 所以两张表都要留着，不能只留最后一张。
@@ -46,7 +52,10 @@
 
 ## 想跑一次新搬家？
 
-1. `tools/build-tree-migration.py` 按设计文档 §4.1 的落点规则算出新的搬运表
-2. `tools/migrate-tree.py --apply` 按表搬
-3. `tools/capture-dates.py --check data/date-overrides.json --map data/migration/tree-migration.json` 逐篇断言日期没变
+历史上的搬家各有专用工具（均已用完即删）。再搬一次时照同样的套路来：
+
+1. 写一次性脚本按落点规则算出新的搬运表
+2. 按表搬，旧路径 → 新路径的映射逐条核对
+3. `tools/capture-dates.py --check data/date-overrides.json --map <本轮无则用 tree-migration.json>` 逐篇断言日期没变
 4. 把新的对照表写进 `data/migration/`（新表，**不要覆盖旧表** —— 旧表是查历史用的）
+5. 收尾：对照表登记进本 README，一次性脚本用完即删，别让它们在 `tools/` 里过夜

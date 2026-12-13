@@ -1,0 +1,239 @@
+# tools/ —— 内容编译层与校验脚本
+
+`tools/` 是 `docs/`（人写的母稿）与 `source/`（Hexo 源）之间的**唯一通道**，
+外加一组校验闸门和服务器运维脚本。约定：
+
+- **只读 `docs/`，只写 `source/`**（`capture-dates.py` / `draft-descriptions.py` 这类
+  按需回写 `docs/` 的例外，都有 `--out` / `--write` 显式开关）。
+- 流水线脚本全是**纯标准库** Python，CI 上裸 `python3` 直接跑；校验脚本需要的
+  额外依赖（`fontTools`、headless Chrome）在使用条目里单独注明。
+- 本机系统 Python 是 3.6，跑不动仓库代码 —— 统一用 `.venv/bin/python`
+  （或把 `.venv/bin` 放进 PATH）。
+
+脚本分四类：**构建流水线**（CI 每次部署自动跑）、**共享模块**（被上面那些 import）、
+**校验与维护**（本地手跑）、**服务器运维**（rsync 到服务器跑）。
+每类一张表，每个脚本一节详述。
+
+另外本目录曾有若干**一次性迁移脚本**（目录树搬家、postgresql 合集重排、审校记录
+搬家、CDN 本地化），任务完成后已全部移除，台账在 `data/migration/`，
+说明见 `data/README.md`。
+
+## 1. 构建流水线（CI 自动跑）
+
+| 脚本 | 什么时候跑 | 干什么 |
+| --- | --- | --- |
+| `sync-hexo.py` | `npm run sync`；CI 构建第一步 | `docs/` → `source/` 内容编译 |
+| `build-learning-path.py` | `npm run sync`；CI | 生成 `/learning/` 合集页 |
+| `build-journey.py` | `npm run sync`；CI（先 `--check`） | 生成 `/journey/` 成长路线页 |
+| `build-knowledge.py` | `npm run sync`；CI（`runtime` + `pages`） | 知识树的引导、校验与两个构建期产物 |
+| `patch-theme.py` | 仅 CI | 给主题打幂等补丁 |
+| `copy-vendor.py` | 仅 CI | node_modules 资产拷进 `source/lib/` |
+| `subset-icons.py` | 仅 CI，`hexo generate` 之后 | Font Awesome 字体裁剪 |
+| `build-search-index.js` | `npm run build`；CI | 构建期建站内搜索索引 |
+| `init-gitalk-issues.js` | CI 部署末段（独立 job） | 为新文章预创建 Gitalk issue |
+
+### sync-hexo.py —— 内容编译（整条流水线的地基）
+
+把 Hugo 风格的 `docs/` 母稿编译成 Hexo 源：`source/_posts/`（重建 front matter，
+走透传白名单）、`source/images/`（图片路径重写）、以及分类/标签/关于等页面；
+旧 URL 的重定向页也由它按 `data/redirects.json` 生成。日期取自 git 历史
+（路径在所有分支上的最早提交时间），`data/date-overrides.json` 里的固化值优先。
+**改了 `docs/` 或 `data/` 就要跑一次**（`npm run sync`），否则 `source/` 停在上一版。
+
+### build-learning-path.py —— 合集页生成器
+
+按 `data/learning-path.json` 的规则表把全站文章归到「合集 + 系列」，
+生成 `/learning/` 总页与每个合集一页。一条文章没被任何规则归上就**非零退出**
+——「漏归类」不许悄悄发生。首页卡片网格的列数也是它算的（`_column_count`）。
+导入同目录的 `site_root.py`。
+
+### build-journey.py —— 成长路线页生成器
+
+按 `data/journey.json` 的分期把全站文章排成「我走过的顺序」，生成 `/journey/`
+总页、5 个期页与一页选修。`--check` 只检查不发车：篇数自洽（各期篇数之和 =
+语料篇数 = `date-overrides.json` 条目数）加站内链接死链检查，CI 里先
+`--check` 再真跑。必须在 `sync-hexo.py` 与 `build-learning-path.py` 之后、
+`hexo generate` 之前。
+
+### build-knowledge.py —— 知识元数据树（四个子命令）
+
+`data/knowledge/` 三级树（合集/系列/文档）的引导与校验：
+
+| 子命令 | 干什么 |
+| --- | --- |
+| `bootstrap` | 从 docs/ 归类派生登记文件初版（人工策展字段保留） |
+| `validate` | 语料全覆盖、引用可解析；本地与 CI 契约测试都跑它 |
+| `runtime` | 面包屑快照 `source/_data/knowledge-breadcrumb.json`（文章页第三级导航） |
+| `pages` | `/learning/<合集>/<系列>/` 系列独立页 |
+
+`runtime`/`pages` 两个产物缺了会让文章页模板对 null 取下标、hexo 留空页 ——
+它们挂进了 `npm run sync` 与 CI，但**新加接线时两处都要挂**（有测试钉着）。
+知识树一致性测试 CI 必跳过（无 sync 产物），只有本机跑过 sync 才真正执行。
+
+### patch-theme.py —— 主题幂等补丁
+
+对 `themes/matery/` 做 marker-based 幂等注入：砍掉默认菜单（`_config.matery.yml`
+成为唯一菜单来源）、SEO meta、prism/mermaid 注入、Gitalk 评论块、自定义样式、
+相关文章、PV、OG 卡片等。**改主题相关的东西改这里，不要手改主题文件** ——
+CI 每次部署都重打一遍，手改会被冲掉或双重注入。历史教训：对模板异常 hexo
+只打 ERROR 不炸构建、留空页，所以补丁有问题会在后续检查里暴露。
+
+### copy-vendor.py —— 素材搬运
+
+把 logo、打赏图拷进主题 `medias/`，把 prism / mermaid / gitalk / Font Awesome
+webfonts 从 `node_modules/` 拷到 `source/lib/`（CDN 本地化后的固定清单；
+若存在 `cdn-manifest.json` 会追加，缺了不报错）。在 `sync-hexo.py` 之后跑。
+
+### subset-icons.py —— 字体裁剪
+
+把 Font Awesome 字体裁剪到站点真正用到的码位（TTF，顺手把 CSS 里的 woff2
+引用摘掉），省约 240 KB。用法 `python3 tools/subset-icons.py --public public`
+（可加 `--theme`/`--css`/`--dry-run`）。内置两道自检（码位本来就在原字体里、
+裁完在 cmap 里），不对就放弃裁剪保留原字体；CI 里失败只发 `::warning::`，
+绝不上线空白图标。依赖 `fontTools`。
+
+### build-search-index.js —— 构建期搜索索引
+
+站内搜索的索引在构建期建好（原来让访客浏览器现建：18 MB 全文索引冻结主线程
+13.2 秒）。读 `public/search.json`，瘦身成约 1.22 MB gzip 的预建索引，
+CI 与 `npm run build` 都跑。失败不阻断 —— 浏览器端退回现建索引，慢但能用。
+
+### init-gitalk-issues.js —— Gitalk issue 预创建
+
+Gitalk 用 issue 存评论，文章的 issue 得预先创建、否则评论区报错。
+CI 部署后读生成 HTML 里的 `data-gitalk-id`，查重后批量建缺失的 issue
+（`GITHUB_TOKEN` 注入）。
+
+## 2. 共享模块
+
+### site_root.py —— 站点路径前缀规则
+
+站点部署在子路径（`/blog/`）下，「链接要不要带前缀、怎么拼」的规则只这一份。
+被 `sync-hexo.py`、`build-learning-path.py`、`build-journey.py`、
+`check-built-links.py` import，也被 `tests/test_site_root_prefix.py`、
+`tests/test_learning_path.py` 直接加载测试。没有 CLI。
+
+## 3. 校验与维护（本地手跑）
+
+| 脚本 | 查什么 | 什么时候跑 |
+| --- | --- | --- |
+| `check-internal-links.py` | 母稿/产物两测的站内断链 | 改了链接或搬了文章 |
+| `check-built-links.py` | 产物侧页内锚点 | `hexo generate` 之后 |
+| `check-markdown.py` | docs/ 的 markdown 格式问题 | 预提交 |
+| `fix-markdown.py` | 自动修上面那批里安全的问题 | `check-markdown` 报出问题后 |
+| `check-mermaid.py` | 渲染不出来的 mermaid 图 | 改了图之后 |
+| `check-source-citations.py` | 源码引用逐字核对（闸门） | 动了内核/Redis/DPDK/nginx 线之后 |
+| `audit-source-refs.py` | 行内 `file:line` 引用审计 | 闸门过了之后的加深体检 |
+| `fix-source-anchors.py` | 锚注释行号漂移的机械修复 | 闸门报漂移之后 |
+| `review-check.py` | 审校机械信号（AIF/SEQ/STR…） | 改稿定优先级 |
+| `sync-review-scope.py` | 审校台账整表重算 | 加删文章之后 |
+| `capture-dates.py` | 发布日期固化/校验（安全网） | 搬家前后；日期条目跟文章同 commit |
+| `draft-descriptions.py` | 起草文章摘要 | 想补 description 时 |
+
+### check-internal-links.py —— 站内断链闸门
+
+查母稿侧（`docs/`）与产物侧（`source/`，要先 `npm run build`）的站内链接和
+图片引用，断一条退出码 1。常用：
+
+```bash
+.venv/bin/python tools/check-internal-links.py --docs-only   # 只查母稿侧
+.venv/bin/python tools/check-internal-links.py               # 两边都查
+```
+
+另有 `--public-only`、`--json`、`--max N`。tests 直接把它当模块加载测内部函数。
+
+### check-built-links.py —— 产物侧页内锚点检查
+
+`hexo generate` 之后查生成站点里的页内死锚（`#…`）。作用域（`life/gaokao`
+段）动态发现，加文章不用改它。`tests/test_site_root_prefix.py` 加载它验证
+`site_root` 前缀规则在产物侧的落实。
+
+### check-markdown.py / fix-markdown.py —— markdown 格式查与修
+
+`check-markdown.py` 扫 `docs/**/*.md` 的格式问题（front matter、链接、转义、
+空文件、围栏无语言等）出报告；`fix-markdown.py` 只修其中**安全**的几类
+（无用转义、三连空行、围栏缺语言），空文件只列出不碰。只动 `docs/`，
+不碰 `source/_posts/`（那是编译产物）。
+
+### check-mermaid.py —— mermaid 图渲染体检
+
+解析失败的 mermaid 图在页面上只显示一行提示、不报错，「图坏了」是隐形的。
+这个工具起 headless Chrome 把 `public/` 里的图逐个真渲染一遍，量出渲染不出的
+图和原因：`--list` 逐条列出、`--filter PREFIX` 圈范围、`--json` 存档、
+`--timeout` 控制整体超时。依赖 headless Chrome；tests 引用它的解析逻辑。
+
+### check-source-citations.py —— 源码引用闸门
+
+「每一行代码引用都能当场核对」是内核/Redis/DPDK/nginx 这些线的卖点，这个闸门
+逐条核对：引用的文件在不在源码树里、行号在不在射程内、代码块逐字抄的那几行
+跟源码对不对得上。**必须按赛道跑**（`--docs docs/source-tracks/<赛道>`），
+不带 `--docs` 会丢掉赛道配置：
+
+```bash
+.venv/bin/python tools/check-source-citations.py --docs docs/source-tracks/redis
+```
+
+另有 `--source`（指源码树）、`--kernel-tree`、`--extra-prefix`、`--root-file`、
+`--audit-anchors`、`--quiet`。
+
+### audit-source-refs.py —— 行内引用审计
+
+闸门管「引用还在不在」，这个管**行内引用**（散文里的 `` `src/foo.cc:123` ``）
+指没指对：按容差 `--tol`（默认 ±3 行）核对行号，`--source` 指源码树、`--docs`
+圈文章范围。体检必须按赛道跑，否则赛道配置全丢。
+
+### fix-source-anchors.py —— 锚注释机械修复
+
+闸门只报不改；失效引用的大头是行号漂移（抄的几行还在，位置挪了）。这个工具
+把文章抄的片段在源码里重新定位，按定位结果改锚区间。默认只报告，
+`--apply` 才落盘；`--mark-elided`/`--mark-excerpt`/`--widen-elided` 处理省略
+与节选标注，参数口径与闸门一致（`--source`/`--docs`/`--kernel-tree` 等）。
+
+### review-check.py —— 审校信号
+
+把 `review/README.md` 里的机械指标变成可复现信号（AI 味 `AIF-*`、顺序承诺
+`SEQ-*`、章节结构 `STR-*`…），**给改稿排优先级**，不是发布闸门。
+`python3 tools/review-check.py docs/ <文章>`，`--json` 出机器格式、`--out` 落盘。
+
+### sync-review-scope.py —— 审校台账重算
+
+审校台账（`review/scope/`、`review/INDEX.md`）里全是**派生数**，人手写必过期
+且过期不报错。这个脚本按 docs/ 实况整表重算并回写（清掉指向已删文章的排除
+条目等）。**加删文章后必须跑**，手改数字会被测试打回。`--dry-run` 先看 diff。
+
+### capture-dates.py —— 发布日期固化（安全网）
+
+文章日期取自 git 历史，`git mv` 之后「最早提交」会变成搬运那次，全站日期一起
+跳。这个工具在搬家**前**把每篇的日期固化进 `data/date-overrides.json`：
+
+```bash
+.venv/bin/python tools/capture-dates.py --out data/date-overrides.json    # 固化
+.venv/bin/python tools/capture-dates.py --check data/date-overrides.json \
+    --map data/migration/tree-migration.json                              # 搬后校验
+```
+
+**坑**：新文章还没 commit 就跑 `--out`，日期会被永久钉在 fallback 上；
+日期条目必须跟文章进同一个 commit（commit → `--out` → amend 是安全闭环）。
+`--show <路径>` 单看几篇。
+
+### draft-descriptions.py —— 摘要起草
+
+很多文章的 `description` 是履历句（「理顺结构与定位…」）或干脆没有。这个工具
+从正文抽第一个真正的段落当候选摘要，产出复核表（`--out`，默认
+`review/description-drafts.md`）。默认只出表；`--write` 才回写 front matter，
+且不碰人工写过的（`--overwrite` 才覆盖）。
+
+## 4. 服务器运维（rsync 到服务器跑）
+
+线上不是 Pages，是 rsync 到自建服务器，nginx 配套的三个脚本归这。
+两个 shell 脚本都要 **root**、在服务器上跑，幂等（重跑只补缺的规则，先备份、
+`nginx -t` 校验再 reload）。
+
+| 脚本 | 在哪跑 | 干什么 |
+| --- | --- | --- |
+| `fix-soft-404.sh` | 服务器 | 把软 404（SPA fallback 导致未知路径回 200 首页）改成真 404 |
+| `nginx_soft404.py` | 本地或服务器 | 同一件事的 Python 版：`--check` 只查、`--dry-run` 打 diff、默认打补丁 |
+| `update-nginx-cache.sh` | 服务器 | 缓存 + CSP / Brotli 加固写入 `/etc/nginx/conf.d/blog.conf` |
+
+`nginx_soft404.py` 接受一个 nginx 站点配置路径；`tests/test_soft_404.py`、
+`tests/test_asset_cache_busting.py` 分别钉着这三个脚本的行为。

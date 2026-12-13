@@ -78,9 +78,12 @@
                 <% } %>
 
                 <% if (theme.postInfo.readCount && theme.siteCounter && theme.siteCounter.enable) { %>
+                    <%# pv-no-white-color: 本版式信息行在白色内容卡上(非原版深色
+                        banner),数值切勿用 white-color——白字白底等于隐形,
+                        2026-12-13 曾因此被误判为计数不显示。继承行内深色即可。 %>
                     <div class="info-break-policy">
                         <i class="far fa-eye fa-fw"></i><%- __('readCount') %>:&nbsp;&nbsp;
-                        <span class="white-color"><span id="busuanzi_value_page_pv">—</span></span>
+                        <span id="busuanzi_value_page_pv">—</span>
                     </div>
 				<% } %>
             </div>

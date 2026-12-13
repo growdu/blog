@@ -318,7 +318,11 @@ def test_every_article_appears_exactly_once_in_the_rendered_pages(tool, rules,
     for track in tracks:
         shown, rest = _shown_and_rest(rules, track)
         page = tool.render_track(track)
-        listed = re.findall(r"^- \[[^\]]*\]\(([^)]*)\)", page, re.M)
+        # 只数**文章条目**（渲染器固定输出 ``- [标题](地址) — 分类``，
+        # em-dash 后缀是文章条目的形状）。路径页上的导航链接——
+        # 主题边界 / 先修知识的 ``- [文字](/learning/...)`` 没有后缀，
+        # 不算文章。
+        listed = re.findall(r"^- \[[^\]]*\]\(([^)]*)\) — ", page, re.M)
 
         assert len(listed) == len(set(listed)), (
             "合集 {} 的路径页里有文章被列了不止一次".format(track["id"]))
@@ -342,7 +346,7 @@ def test_every_article_appears_exactly_once_in_the_rendered_pages(tool, rules,
 
         if rest:
             all_page = tool.render_track_all(track)
-            listed_all = re.findall(r"^- \[[^\]]*\]\(([^)]*)\)", all_page, re.M)
+            listed_all = re.findall(r"^- \[[^\]]*\]\(([^)]*)\) — ", all_page, re.M)
             assert len(listed_all) == len(set(listed_all)), (
                 "合集 {} 的「全部文章」页里有文章被列了不止一次".format(
                     track["id"]))
