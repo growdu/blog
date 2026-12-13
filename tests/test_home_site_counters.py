@@ -2,9 +2,10 @@
 
 **背景**：「总访问量」「总访问人数」原来只在 footer 里 —— 读者要滚到
 最底下才看得到「这站有多少人看过」。2026-11-20 它们被搬到了首页最上面
-的统计条里，跟「N 篇文章 / 字数 / 站龄」并排。站点访问量由不蒜子脚本
-运行时填充，使用 ``busuanzi_value_site_pv`` / ``busuanzi_value_site_uv``
-固定 ID；文章页阅读量使用 ``busuanzi_value_page_pv``。
+的统计条里，跟「N 篇文章 / 字数 / 站龄」并排。站点访问量由 Vercount
+（``cn.vercount.one/js``，协议兼容不蒜子的 ID 约定）运行时填充，使用
+``busuanzi_value_site_pv`` / ``busuanzi_value_site_uv`` 固定 ID；文章页
+阅读量使用 ``busuanzi_value_page_pv``。
 
 **这里守的是四件事**：
 
@@ -93,9 +94,20 @@ def test_the_counters_use_busuanzi_site_ids():
 
 
 def test_article_views_use_busuanzi_page_id():
-    """文章页阅读量使用不蒜子的页面 PV 固定 ID。"""
+    """阅读量显示位使用页面 PV 固定 ID —— learning 版式行尾是现役位。
+
+    2026-12-12：learning.ejs 面包屑行尾恢复了文章级阅读量（版式做薄时
+    它跟着 post-info 一起被砍掉了）。post-detail.ejs 是常规文章版式的
+    显示位，当前没有页面走它，模板仍在。
+    """
     detail = _read(PARTIAL / "post-detail.ejs")
     assert "busuanzi_value_page_pv" in detail
+
+    learning = _read(LAYOUT / "learning.ejs")
+    assert "busuanzi_value_page_pv" in learning
+    # 与站点配置同门：开关关掉时显示位跟着消失，不留死元素。
+    assert "postInfo.readCount" in learning
+    assert "siteCounter.enable" in learning
 
 
 def test_the_counters_carry_the_site_wide_labels():
@@ -114,31 +126,28 @@ def test_the_counters_carry_the_site_wide_labels():
 # --- 2. 死掉的计数器整个清场 ------------------------------------------------
 
 
-def test_the_footer_loads_busuanzi_once():
-    """页脚的计数加载器：不蒜子为主、Vercount 兜底，各恰好一次。
+def test_the_footer_loads_vercount_only():
+    """页脚只加载 Vercount 这一个计数脚本，恰好一次。
 
-    2026-12-12 起的策略：不蒜子的脚本文件一直健在（死的只是数据端点），
-    所以先加载不蒜子；4 秒宽限期里 ``busuanzi_value_*`` 没被填上数字
-    （或脚本文件本身挂了）才注入协议兼容的 Vercount。不蒜子活着时
-    Vercount 一个请求都不该收到——两个脚本各恰好一次是底线。
-    GoatCounter 的旧采集代码继续保持清场。
+    2026-12-12 起的策略：不蒜子数据端点由 502 恶化到连接超时，双加载器
+    只会让每个访客白等 4 秒宽限期——计数源收敛为 Vercount 单源。原站
+    域名（``busuanzi.ibruce.info``）必须保持清场：哪天它复活也不装回，
+    两本账同时记就等于计数算两份。GoatCounter 的旧采集代码同样清场。
     """
     footer = _strip_comments(_read(FOOTER))
-    assert footer.count(
-        "busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js") == 1
     assert footer.count("cn.vercount.one/js") == 1
-    # 兜底必须真有触发条件：宽限期、span 数字探测、双方各自的防重载哨兵。
-    assert "GRACE_MS" in footer
-    assert "counterFilled" in footer
-    assert "busuanzi-primary-loaded" in footer
-    assert "vercount-fallback-loaded" in footer
+    assert "busuanzi.ibruce.info" not in footer
+    assert "busuanzi.pure.mini.js" not in footer
+    # 加载器必须有防重载哨兵，幂等注入不重复拉脚本。
+    assert "vercount-counter-loaded" in footer
     assert "gc.zgo.at" not in footer
     assert "data-goatcounter" not in footer
 
-    # 主脚本换了，预热也得跟上：head 里的 preconnect 两个域名都要有。
+    # 预热也得跟上：head 里的 preconnect/dns-prefetch 指向脚本真实主机，
+    # 且不蒜子的死域名不许再占一条预热连接。
     head = _read(PARTIAL / "head.ejs")
-    assert head.count('href="https://busuanzi.ibruce.info"') == 2
-    assert head.count('href="https://vercount.one"') == 2
+    assert head.count('href="https://cn.vercount.one"') == 2
+    assert "busuanzi.ibruce.info" not in head
 
 
 def test_the_patcher_copy_of_the_loader_agrees_with_the_footer():
@@ -163,8 +172,8 @@ def test_the_patcher_copy_of_the_loader_agrees_with_the_footer():
         "改计数策略时两份抄本要一起改")
 
 
-def test_the_built_pages_use_the_primary_and_fallback_counters():
-    """构建产物里首页和文章页都带完整加载器（主 + 备都在）。
+def test_the_built_pages_carry_the_counter_script():
+    """构建产物里首页和 about 页都带 Vercount 计数脚本，且不蒜子清场。
 
     对着 ``public/`` 查，不是对着模板查：模板对了、产物没对，
     中间隔着的正是 sync-hexo 和 patch-theme 那两步。
@@ -178,16 +187,34 @@ def test_the_built_pages_use_the_primary_and_fallback_counters():
 
         html = built.read_text(encoding="utf-8")
 
-        assert "busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js" in html
         assert "cn.vercount.one/js" in html
+        assert "busuanzi.ibruce.info" not in html
         assert "gc.zgo.at" not in html
         assert "data-goatcounter" not in html
+
+
+def test_built_learning_docs_carry_the_read_count():
+    """构建产物里 learning 文档页带阅读量显示位。
+
+    文章级阅读量挂在 learning.ejs 的面包屑行尾，产物里必须真的有：
+    模板对了、产物没对，中间隔着 sync-hexo 和 patch-theme 那两步。
+    """
+    docs = sorted((REPO / "public" / "learning").glob("*/*/index.html"))
+    if not docs:
+        import pytest
+
+        pytest.skip("public/learning 下还没有文档级页面")
+
+    for built in docs[:5]:
+        html = built.read_text(encoding="utf-8")
+        assert "busuanzi_value_page_pv" in html, built.name
+        assert "cn.vercount.one/js" in html, built.name
 
 
 def test_the_homepage_still_has_two_counter_cards():
     """构建产物里，统计条上那两张计数卡还在（值可以是「—」占位符）。
 
-    卡片本身仍在统计条里，由不蒜子脚本填入数值。
+    卡片本身仍在统计条里，由计数脚本（Vercount）填入数值。
     """
     built = REPO / "public" / "index.html"
     if not built.is_file():

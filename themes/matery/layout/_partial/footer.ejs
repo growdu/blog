@@ -123,56 +123,29 @@
 
 </footer>
 <%# busuanzi-scripts-injected：站点 PV/UV 与文章 PV 共用这一份脚本。 %>
-<%# 2026-12-12：计数策略改成「不蒜子为主、Vercount 兜底」。
-    不蒜子的脚本文件一直健在（200），死的只是数据端点——所以先加载
-    不蒜子；4 秒宽限期过后 busuanzi_value_* 还没被填上任何数字，就认定
-    数据端点又死了，注入协议兼容的 Vercount（填同一组固定 ID，模板
-    零改动）。不蒜子 4 秒内回数的每一天，Vercount 一个请求都收不到；
-    哪天不蒜子复活，老数字自动回来。 %>
+<%# 2026-12-12：计数源定为 Vercount（cn.vercount.one/js），不蒜子整体退场。
+    数据端点连日 502、进而连接超时——脚本文件照样 200，但 JSONP 永远
+    不来；「不蒜子为主」的设计让每个访客每次进页白等 4 秒宽限期，
+    得不偿失。Vercount 协议兼容，填的还是 busuanzi_container_* /
+    busuanzi_value_* 固定 ID，模板零改动。原站域名保持清场：哪天
+    不蒜子复活也不装回——两本账同时记就等于计数算两份。 %>
 <% if (theme.siteCounter && theme.siteCounter.enable) { %>
 <script>
 (function () {
-  var BUSUANZI = 'https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js';
   var VERCOUNT = 'https://cn.vercount.one/js';
-  var GRACE_MS = 4000;
-
-  /* 宽限期的判断标准：页面上任意一个 busuanzi_value_* 被填进了数字。
-     数据端点死了时脚本照样 200，只是 JSONP 永远不来，span 一直空着。 */
-  function counterFilled() {
-    var els = document.querySelectorAll('[id^="busuanzi_value_"]');
-    for (var i = 0; i < els.length; i++) {
-      if (/\d/.test(els[i].textContent)) return true;
-    }
-    return false;
-  }
-
-  function loadVercount() {
-    if (document.getElementById('vercount-fallback-loaded')) return;
+  function loadCounter() {
+    if (document.getElementById('vercount-counter-loaded')) return;
     var s = document.createElement('script');
-    s.id = 'vercount-fallback-loaded';
+    s.id = 'vercount-counter-loaded';
     s.src = VERCOUNT;
     s.async = true;
     (document.body || document.head).appendChild(s);
   }
 
-  function loadBusuanzi() {
-    if (document.getElementById('busuanzi-primary-loaded')) return;
-    var s = document.createElement('script');
-    s.id = 'busuanzi-primary-loaded';
-    s.src = BUSUANZI;
-    s.async = true;
-    /* 脚本文件本身挂了（连 200 都拿不到）就不用等宽限期。 */
-    s.onerror = loadVercount;
-    (document.body || document.head).appendChild(s);
-    window.setTimeout(function () {
-      if (!counterFilled()) loadVercount();
-    }, GRACE_MS);
-  }
-
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', loadBusuanzi);
+    document.addEventListener('DOMContentLoaded', loadCounter);
   } else {
-    loadBusuanzi();
+    loadCounter();
   }
 })();
 </script>

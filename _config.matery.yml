@@ -137,9 +137,11 @@ wordcount:
   post_wordcount: true
 
 # Toggles the site-wide and per-page counters injected by patch-theme.py.
-# 2026-12-11: busuanzi.ibruce.info's data endpoint keeps returning 502, so the
-# injected loader is Vercount (cn.vercount.one) — protocol-compatible with
-# Busuanzi, fills the same busuanzi_container_* / busuanzi_value_* IDs.
+# 2026-12-12: Vercount (cn.vercount.one) is the only counter source —
+# protocol-compatible with Busuanzi, fills the same busuanzi_container_* /
+# busuanzi_value_* IDs. Busuanzi itself is fully retired (data endpoint dead);
+# keep its domain off the pages even if it ever comes back, or hits get
+# counted twice.
 siteCounter:
   enable: true
 

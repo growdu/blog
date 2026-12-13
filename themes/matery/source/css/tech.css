@@ -104,6 +104,17 @@ header .brand-logo h1.logo-span {
   color: #9aa5ad;
 }
 
+/* 阅读量：挂在面包屑行尾的弱化小字，不与面包屑链接争视觉权重。
+   值由计数脚本（Vercount）按当前 URL 填进 busuanzi_value_page_pv。 */
+.learning-page__crumb-views {
+  margin-left: 14px;
+  color: #9aa5ad;
+}
+
+.learning-page__crumb-views i {
+  margin-right: 4px;
+}
+
 .learning-page__body {
   padding: 8px 4px 16px;
 }
