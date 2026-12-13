@@ -45,11 +45,14 @@
 
 | 字段 | 上限 | 说明 |
 | --- | --- | --- |
-| `title` | 80 | 文章标题 |
+| `title` | 20 | 文章标题 |
 | `short_title` | 32 | 短标题 |
 | `tldr` | 120 | 摘要框文案 |
 | `description` | 150 | 站点 meta description、列表页摘要 |
 | `difficulty`、`cover`、`reprintPolicy`、`kind` | — | 其余透传字段 |
+
+`title` 的**写法**（系列锚点 + 主题、二十字计法、同系列同构）单独成篇：
+[文章标题命名规则](docs/source-tracks/platform-meta/L2-content-model/title-naming-rules.md)。
 
 `date` / `categories` / `tags` / `author` 是**推导字段**（机器算，作者写了也会被覆盖；`date` 例外，作者显式写的优先）。
 
@@ -142,7 +145,7 @@ CI 的两个工作流各管一段：[`hexo.yml`](.github/workflows/hexo.yml) 构
 ### 5.1 写一篇新文章
 
 1. **落位**：`docs/source-tracks/<合集>/<系列>/<slug>/index.md` 或 `<子目录>/<NN>-<标题>.md`——**照同合集已有邻居的写法**，两种形态都在用。
-2. **front matter**：只写 `description`（≤ 150 字）；标题是正文第一个 H1。
+2. **front matter**：只写 `description`（≤ 150 字）；标题是正文第一个 H1，照[标题命名规则](docs/source-tracks/platform-meta/L2-content-model/title-naming-rules.md)起——系列锚点 + 主题，≤ 20 字，同系列同构。
 3. **H1 之后**紧跟「编写人 / 编写内容 / 编写时间」三列表——「编写内容」写清这篇讲什么、依据是什么、什么时候核验过。
 4. **登记**：系列目录页 `_index.md` 的文章清单 + `data/knowledge/content/documents/<合集>-<系列>.json`（见 [接线手册](docs/source-tracks/platform-meta/L3-build-pipeline/content-wiring-manual.md)）。
 5. **固化日期**：把首次提交日期写进 `data/date-overrides.json`——**必须在提交之后**（新路径没有提交历史，会被钉在 2024-01-01）。

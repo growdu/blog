@@ -293,6 +293,7 @@ pip install -r requirements/dev.txt        # pytest（跑测试用）
 | [`docs/source-tracks/platform-meta/L3-build-pipeline/docs-to-public-pipeline.md`](docs/source-tracks/platform-meta/L3-build-pipeline/docs-to-public-pipeline.md) | 从母稿到页面的工序：`npm run sync` 每步各干什么 |
 | [`docs/source-tracks/platform-meta/L3-build-pipeline/source-citation-gate.md`](docs/source-tracks/platform-meta/L3-build-pipeline/source-citation-gate.md) | 源码引用闸门：`file:line` 引用怎么被逐条核对 |
 | [`docs/source-tracks/platform-meta/L2-content-model/content-unit-and-contract.md`](docs/source-tracks/platform-meta/L2-content-model/content-unit-and-contract.md) | 内容单元与 front matter 字段表 |
+| [`docs/source-tracks/platform-meta/L2-content-model/title-naming-rules.md`](docs/source-tracks/platform-meta/L2-content-model/title-naming-rules.md) | 文章标题命名规则：系列锚点 + 主题、二十字上限、同系列同构 |
 | [`review/specs/2026-12-11-growdu-learning-platform-information-architecture.md`](review/specs/2026-12-11-growdu-learning-platform-information-architecture.md) | 三级知识模型的设计：合集 / 系列 / 文档与各 Phase 的边界 |
 | [`review/specs/2026-11-27-journey-path-design.md`](review/specs/2026-11-27-journey-path-design.md) | 成长路线的设计：为什么顺序是从提交记录量出来的 |
 | [`review/README.md`](review/README.md) | 博客内容审校：规范与机器信号（`tools/review-check.py`） |

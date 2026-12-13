@@ -11,6 +11,16 @@
       "role": "core",
       "status": "published",
       "summary": "母稿与内容单元为什么要分开？front matter 字段表的推导字段与透传字段各管什么，为什么白名单透传比全文转储更可靠，格式规则为什么故意做得很土。"
+    },
+    {
+      "id": "L2-content-model-title-naming-rules",
+      "title": "文章标题命名规则",
+      "source": "docs/source-tracks/platform-meta/L2-content-model/title-naming-rules.md",
+      "permalink": "/2026/12/13/source-tracks/platform-meta/L2-content-model/title-naming-rules/",
+      "order": 10,
+      "role": "core",
+      "status": "published",
+      "summary": "标题是读者对一篇文章的第一印象，也是分享出去时唯一带着走的语境。这篇把标题钉成规则：系列加主题的公式、二十字上限、同系列同构，以及改标题要牵动的几处登记。"
     }
   ]
 }

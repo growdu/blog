@@ -23,7 +23,11 @@ tags:
 
 ## 本系列文章
 
-- [内容单元与 front matter](./content-unit-and-contract.md)
+- [内容单元与 front matter](./content-unit-and-contract.md) —
+  母稿与内容单元两层之间靠什么对齐：推导字段、透传白名单与格式规则
+- [文章标题命名规则](./title-naming-rules.md) —
+  标题怎么起：系列锚点加主题的公式、二十字上限、同系列同构，
+  以及改标题要同步的三处登记
 
 ## 相关
 
