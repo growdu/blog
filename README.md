@@ -64,7 +64,6 @@ CI 现生成。事实（母稿、规则表、台账、代码）进仓库；能�
 | 内容校验 | `tools/check-markdown.py` / `fix-markdown.py` | front matter、链接、格式校验与修复 |
 | 链接闸门 | `tools/check-internal-links.py` | 母稿侧站内断链，断一条退出码 1 |
 | 源码引用闸门 | `tools/check-source-citations.py` | 逐条核对文章里的 `file:line` 引用与代码块抄录（内核线合集） |
-| CDN 本地化 | `tools/localize-cdn.py` | 把主题的 jsDelivr CDN 换成本地资源（国内访问） |
 | 评论初始化 | `tools/init-gitalk-issues.js` | 为新文章预创建 Gitalk issue |
 | Hexo 扩展 | `scripts/*.js` | filter/helper：mermaid 渲染、HTML 文章处理、智能摘要 |
 | 主题 | `themes/matery/` | 站点外观；覆盖配置在根目录 `_config.matery.yml`（**不要改主题自带的 `_config.yml`**） |
