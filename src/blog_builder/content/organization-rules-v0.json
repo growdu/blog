@@ -1,0 +1,5105 @@
+{
+  "version": 0,
+  "kind": "organization-rules",
+  "derived_from": {
+    "source": "docs/ 目录树 @ 当前 commit（生成时工作区状态；docs/ 变化后必须重跑推导脚本保持一致）",
+    "generator": "tools/derive-organization-rules-v0.py（PR-9 后删除）",
+    "superseded_by": "PR-9（阶段 4-1）content-model/organization.yaml",
+    "docs_tree_digest": "sha256:f6b48299921166f77ad0f63cc773669b8f391ddfc100f33b3f4bf4f3dfcb20cf",
+    "document_files": "868",
+    "document_dirs": "441",
+    "duplicate_topic_ids": "L1-getting-started=7, L2-architecture=3, L2-runtime=2, learning-path=71",
+    "note": "主题 id 取目录名（机械推导，不含策展语义）；同名目录在不同分支共享同一 topic id，完整层级链见各规则的 path_segments。本文件是迁移期脚手架，PR-9 换 curated 规则后删除。"
+  },
+  "roots": [
+    {
+      "path_prefix": "source-tracks/",
+      "hierarchy": "collection-series-document",
+      "note": "source-tracks/ 的语义：collection-series-document 层级（v0 迁移期声明；层级名第一层 = 旧 track_match 对应的合集层）"
+    }
+  ],
+  "topics": [
+    "B-树如何使查询更快",
+    "JavaScript-work",
+    "L0-job-map",
+    "L01-main",
+    "L02-postmaster",
+    "L03-storage",
+    "L04-access-heap",
+    "L05-access-transam",
+    "L06-access-index",
+    "L07-access-nbtree",
+    "L08-catalog",
+    "L09-xlog",
+    "L1-basics",
+    "L1-concepts",
+    "L1-cpu-to-gpu",
+    "L1-daily-ops",
+    "L1-dev-environment",
+    "L1-environment",
+    "L1-foundations",
+    "L1-getting-started",
+    "L1-learning-method",
+    "L1-setup",
+    "L1-types-and-distance",
+    "L10-executor",
+    "L10-memory-reclaim",
+    "L11-optimizer",
+    "L11-security",
+    "L12-commands",
+    "L12-virtualization",
+    "L13-network-datapath",
+    "L13-replication-physical",
+    "L14-replication-logical",
+    "L15-replication-apply",
+    "L16-utils",
+    "L17-extensions",
+    "L18-foreign",
+    "L19-perf",
+    "L2-architecture",
+    "L2-consensus",
+    "L2-content",
+    "L2-content-model",
+    "L2-cuda-kernel",
+    "L2-engine-scheduling",
+    "L2-event-model",
+    "L2-exam-prep",
+    "L2-index-framework",
+    "L2-memory-and-linking",
+    "L2-memory-and-strings",
+    "L2-model-runtime",
+    "L2-runtime",
+    "L2-toolbox",
+    "L2-tooling",
+    "L20-ecosystem",
+    "L3-build-pipeline",
+    "L3-container",
+    "L3-data-structures",
+    "L3-datapath",
+    "L3-economy",
+    "L3-ha-and-dr",
+    "L3-hnsw",
+    "L3-kernel-internals",
+    "L3-kv-cache",
+    "L3-leverage",
+    "L3-memory-and-buffers",
+    "L3-nvme",
+    "L3-object-semantics",
+    "L3-perf-tuning",
+    "L3-plugin-dev",
+    "L3-process-memory",
+    "L3-prompt-context",
+    "L4-applications",
+    "L4-bdev",
+    "L4-command-execution",
+    "L4-configuration",
+    "L4-driver-modules",
+    "L4-field-notes",
+    "L4-hometown",
+    "L4-info-architecture",
+    "L4-ivfflat",
+    "L4-model-execution",
+    "L4-modern",
+    "L4-networking",
+    "L4-rag",
+    "L4-testing",
+    "L4-training-parallel",
+    "L4-web",
+    "L5-agent-serving",
+    "L5-blocks-and-management",
+    "L5-distributed",
+    "L5-filesystem",
+    "L5-gpu-driver",
+    "L5-http-protocol",
+    "L5-inference-serving",
+    "L5-network",
+    "L5-networking",
+    "L5-platform",
+    "L5-sql-surface",
+    "L6-cluster-scheduling",
+    "L6-eval-and-cost",
+    "L6-file-io",
+    "L6-observability",
+    "L6-persistence-and-replication",
+    "L6-production",
+    "L6-proxy-and-balancing",
+    "L6-serving-tuning",
+    "L6-why-postgres-falls-short",
+    "L7-app-development",
+    "L7-cluster-and-ha",
+    "L7-deployment-and-tuning",
+    "L7-engineering-practice",
+    "L7-running",
+    "L7-static-files-and-cache",
+    "L8-extensions-and-observability",
+    "L8-interrupts-signals-events",
+    "L8-multimodal",
+    "L8-stream-and-extensions",
+    "L9-containers",
+    "Postgresql存储、索引及系统优化、主备切换",
+    "agent-and-inference-serving",
+    "agent-observability-and-guardrails",
+    "ai-tools",
+    "ai_coding",
+    "assemble-work",
+    "backend-integration",
+    "biology-methods",
+    "blogging",
+    "c-sharp-work",
+    "c-work",
+    "ceph",
+    "chemistry-methods",
+    "citus-columnar-deep-dive",
+    "citus-deep-dive",
+    "claude安装教程",
+    "cluster-communication-and-scheduling",
+    "corosync-down网卡仍处于多数派",
+    "cost-model-and-routing",
+    "cpu-affinity-top-guide",
+    "cpu-to-gpu-paradigm",
+    "cstore-fdw-deep-dive",
+    "data-flywheel",
+    "database-selection-dimensions",
+    "database-specialization-taxonomy",
+    "dataplane",
+    "dev-toolchain-map",
+    "device-mesh-tp-pp-dp",
+    "distance-operators-and-simd",
+    "distributed",
+    "docker与宿主机共享内存通信",
+    "dpdk",
+    "dpdk相关",
+    "dsl-and-library-kernels",
+    "ebpf",
+    "economic-downturn-deep-dive",
+    "economic-downturn-strategy",
+    "embedding-and-vector-db",
+    "engineering",
+    "english-roots",
+    "eval-harness",
+    "fastup-kni设计实现说明文档",
+    "fastup测试报告",
+    "fatsup-cpu间转发测试报告",
+    "file",
+    "first-cuda-kernel",
+    "flame-graph-analysis",
+    "flashattention-and-pagedattention",
+    "full_page_writes",
+    "geography-methods",
+    "gpu-cluster-operations-runbook",
+    "gpu-stack-deployment",
+    "gpu-systems",
+    "gpu-verification",
+    "gpudirect-rdma-and-data-pipeline",
+    "graph-structure-and-insert",
+    "gui-work",
+    "hardware-baseline",
+    "ha元信息常见存储方式",
+    "heterogeneous-db-sync-approaches-and-tools",
+    "hf-vllm-claude-pipeline",
+    "host-device-transfer-overlap",
+    "html-work",
+    "index-access-methods",
+    "inference-optimization-and-scheduling",
+    "java-work",
+    "job-map-and-skill-matrix",
+    "kernel",
+    "kernel-correctness-and-debugging",
+    "kmeans-and-list-layout",
+    "l3fwd",
+    "learning-path",
+    "life",
+    "linux",
+    "linux-kernel",
+    "linux-shared-memory",
+    "llm-dev",
+    "llm-request-lifecycle",
+    "local-dev-setup",
+    "local-inference-and-self-hosting",
+    "local-inference-stack",
+    "logical_parallel_apply",
+    "lx2160使用dpdk",
+    "math-methods",
+    "math-paper2",
+    "matmul-optimization-tiles-and-tensor-cores",
+    "mcp-protocol-and-extensions",
+    "measuring-and-tuning-recall",
+    "meson-pg",
+    "mm",
+    "model-selection-and-fine-tuning",
+    "multi-agent-collaboration",
+    "multimodal-input",
+    "newbing使用教程",
+    "nginx",
+    "nvcc-and-cuda-compilation",
+    "nxp测试报告",
+    "opengauss-csn-total-ordering",
+    "opengauss-parallel-decoding-design",
+    "oracle_maa架构详解",
+    "oracle_site_guard详解",
+    "os-selection-and-migration",
+    "pa_decode",
+    "pandoc自定义过滤器",
+    "perf-analysis-and-kernel-tuning",
+    "pg-challahscript-tips",
+    "pg-dont-do-this",
+    "pg-duckdb-deep-dive",
+    "pg-recvlogical-deep-dive",
+    "pg-stat-statements-deep-dive",
+    "pgaudit-deep-dive",
+    "pgbackrest-deep-dive",
+    "pgbench-internals",
+    "pgcrypto-deep-dive",
+    "pglogical详解",
+    "pgoutput_change到HeapTupleSatisfiesVisibility调用栈分析",
+    "pgsql_repmgr",
+    "pgvector",
+    "pgvector-deep-dive",
+    "physics-methods",
+    "pipeline-bubble-and-scheduling",
+    "pipeline-from-table-to-monitor",
+    "platform-meta",
+    "polardb逻辑解码源码解读",
+    "politics-methods",
+    "postgis-deep-dive",
+    "postgres-index-framework",
+    "postgresql",
+    "postgresql-apply-leader-worker-code-analysis",
+    "postgresql-apply-parallel-lock-stream",
+    "postgresql-apply-parallel-worker",
+    "postgresql-apply-parallel-worker-code-analysis",
+    "postgresql-apply-vs-client-dml",
+    "postgresql-apply-worker-autonomous-transaction",
+    "postgresql-autonomous-transaction",
+    "postgresql-background-worker",
+    "postgresql-catalog-snapshot-deep-dive",
+    "postgresql-catalog-storage",
+    "postgresql-community-gems",
+    "postgresql-core-architecture",
+    "postgresql-core-features",
+    "postgresql-create-replication-slot-deep-dive",
+    "postgresql-flame-graph",
+    "postgresql-for-everything",
+    "postgresql-history",
+    "postgresql-injection-points",
+    "postgresql-injection-points-test-framework",
+    "postgresql-injection-points-test-unreachable",
+    "postgresql-latch-mechanism",
+    "postgresql-libpq-mechanism",
+    "postgresql-lock-levels",
+    "postgresql-logical-replication-add-guc",
+    "postgresql-logical-replication-apply-parallel-tuning",
+    "postgresql-logical-replication-catalog-visibility",
+    "postgresql-logical-replication-ddl-dml-ordering",
+    "postgresql-logical-replication-ddl-trigger-apply-worker",
+    "postgresql-logical-replication-docker-setup",
+    "postgresql-logical-replication-end-to-end",
+    "postgresql-logical-replication-end-to-end-flow",
+    "postgresql-logical-replication-lsn-flow",
+    "postgresql-logical-replication-monitoring",
+    "postgresql-logical-replication-options",
+    "postgresql-logical-replication-parallel-worker",
+    "postgresql-logical-replication-partitioned-insert-flow",
+    "postgresql-logical-replication-publish-via-partition-root",
+    "postgresql-logical-replication-reorderbuffer-transaction",
+    "postgresql-logical-replication-slot-lsn-advance",
+    "postgresql-logical-replication-spill-deep-dive",
+    "postgresql-logical-replication-stream-publisher",
+    "postgresql-logical-replication-streaming-spill",
+    "postgresql-logical-replication-tables-lifecycle",
+    "postgresql-logical-replication-throughput-benchmark",
+    "postgresql-logical-replication-with-partitioned-tables",
+    "postgresql-logical-replication-worker-model",
+    "postgresql-memory-management",
+    "postgresql-module-architecture",
+    "postgresql-mvcc",
+    "postgresql-parallel-worker",
+    "postgresql-partition-handling",
+    "postgresql-rangevar-and-data-structures",
+    "postgresql-read-a-row-deep-dive",
+    "postgresql-read-catalog-table",
+    "postgresql-reorder-buffer-code-analysis",
+    "postgresql-reorderbuffer-c-function-reference",
+    "postgresql-row-lock",
+    "postgresql-row-lock-deep-dive",
+    "postgresql-running-xacts-snapshot",
+    "postgresql-schema-search-path",
+    "postgresql-senior-kernel-developer",
+    "postgresql-shared-memory",
+    "postgresql-snapbuild-deep-dive",
+    "postgresql-snapbuild-find-snapshot-deep-dive",
+    "postgresql-stream-execution-logic",
+    "postgresql-subscriber-process-model",
+    "postgresql-syscache-deep-dive",
+    "postgresql-toast-deep-dive",
+    "postgresql-toast-wal-logical-replication",
+    "postgresql-transaction-lifecycle",
+    "postgresql-user-capabilities",
+    "postgresql-vs-oracle-sqlserver-ddl",
+    "postgresql-vs-sqlserver-partitioning",
+    "postgresql-wal-record-types",
+    "postgresql逻辑复制-DML",
+    "production-hardening",
+    "prompt-and-context-engineering",
+    "prompt-as-code",
+    "prompt-injection-defense",
+    "rag-in-practice",
+    "realtime-and-voice",
+    "redis",
+    "retrieval-quality-engineering",
+    "scan-and-maintenance",
+    "search-and-maintenance",
+    "self-host",
+    "shell-work",
+    "simple-editor",
+    "spdk",
+    "sql-registration",
+    "sqlserver",
+    "storage-and-disk-layout",
+    "tcp的user_timeout与keepalive的关系与生效机制",
+    "the-price-of-a-new-am",
+    "ticket",
+    "timescaledb-columnstore-deep-dive",
+    "timescaledb-deep-dive",
+    "training-parallelism-and-memory",
+    "type-adaptation-tables",
+    "upgrade-and-operations",
+    "vector-type-memory-layout",
+    "vim",
+    "vllm",
+    "vpn",
+    "vpp-ip分片测试验证",
+    "yunnan-apply",
+    "yunnan-policy",
+    "中移动数据库停库问题分析",
+    "多地多中心方案调研",
+    "用户态驱动-UIOVFIO",
+    "电子科技大学-计算机-自考-复习计划",
+    "腾冲事业编-公务员备考计划",
+    "调整corosync网络波动时间操作文档",
+    "逻辑解码",
+    "逻辑解码DDL-Replay框架设计",
+    "逻辑解码支持DDL"
+  ],
+  "rules": [
+    {
+      "path_prefix": "source-tracks/ai-tools/",
+      "topics": [
+        "ai-tools"
+      ],
+      "path_segments": [
+        "ai-tools"
+      ],
+      "migration_fallback": true,
+      "note": "合集层规则：直属文档对应旧 classify 的 fallback_stage 吸收人群（ORG-002/003 语义映射见 blog_builder/content/organization.py）"
+    },
+    {
+      "path_prefix": "source-tracks/ai-tools/L1-concepts/",
+      "topics": [
+        "L1-concepts"
+      ],
+      "path_segments": [
+        "ai-tools",
+        "L1-concepts"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/ai-tools/L1-concepts/newbing使用教程/",
+      "topics": [
+        "newbing使用教程"
+      ],
+      "path_segments": [
+        "ai-tools",
+        "L1-concepts",
+        "newbing使用教程"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/ai-tools/L2-toolbox/",
+      "topics": [
+        "L2-toolbox"
+      ],
+      "path_segments": [
+        "ai-tools",
+        "L2-toolbox"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/ai-tools/L2-toolbox/claude安装教程/",
+      "topics": [
+        "claude安装教程"
+      ],
+      "path_segments": [
+        "ai-tools",
+        "L2-toolbox",
+        "claude安装教程"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/ai-tools/L3-leverage/",
+      "topics": [
+        "L3-leverage"
+      ],
+      "path_segments": [
+        "ai-tools",
+        "L3-leverage"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/blogging/",
+      "topics": [
+        "blogging"
+      ],
+      "path_segments": [
+        "blogging"
+      ],
+      "migration_fallback": true,
+      "note": "合集层规则：直属文档对应旧 classify 的 fallback_stage 吸收人群（ORG-002/003 语义映射见 blog_builder/content/organization.py）"
+    },
+    {
+      "path_prefix": "source-tracks/blogging/L1-setup/",
+      "topics": [
+        "L1-setup"
+      ],
+      "path_segments": [
+        "blogging",
+        "L1-setup"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/blogging/L2-content/",
+      "topics": [
+        "L2-content"
+      ],
+      "path_segments": [
+        "blogging",
+        "L2-content"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/ceph/",
+      "topics": [
+        "ceph"
+      ],
+      "path_segments": [
+        "ceph"
+      ],
+      "migration_fallback": true,
+      "note": "合集层规则：直属文档对应旧 classify 的 fallback_stage 吸收人群（ORG-002/003 语义映射见 blog_builder/content/organization.py）"
+    },
+    {
+      "path_prefix": "source-tracks/ceph/L1-getting-started/",
+      "topics": [
+        "L1-getting-started"
+      ],
+      "path_segments": [
+        "ceph",
+        "L1-getting-started"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/ceph/L1-getting-started/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "ceph",
+        "L1-getting-started",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/ceph/L2-architecture/",
+      "topics": [
+        "L2-architecture"
+      ],
+      "path_segments": [
+        "ceph",
+        "L2-architecture"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/ceph/L2-architecture/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "ceph",
+        "L2-architecture",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/ceph/L3-object-semantics/",
+      "topics": [
+        "L3-object-semantics"
+      ],
+      "path_segments": [
+        "ceph",
+        "L3-object-semantics"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/ceph/L3-object-semantics/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "ceph",
+        "L3-object-semantics",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/ceph/L4-applications/",
+      "topics": [
+        "L4-applications"
+      ],
+      "path_segments": [
+        "ceph",
+        "L4-applications"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/ceph/L4-applications/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "ceph",
+        "L4-applications",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/ceph/L5-blocks-and-management/",
+      "topics": [
+        "L5-blocks-and-management"
+      ],
+      "path_segments": [
+        "ceph",
+        "L5-blocks-and-management"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/ceph/L5-blocks-and-management/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "ceph",
+        "L5-blocks-and-management",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/dataplane/",
+      "topics": [
+        "dataplane"
+      ],
+      "path_segments": [
+        "dataplane"
+      ],
+      "migration_fallback": true,
+      "note": "合集层规则：直属文档对应旧 classify 的 fallback_stage 吸收人群（ORG-002/003 语义映射见 blog_builder/content/organization.py）"
+    },
+    {
+      "path_prefix": "source-tracks/dataplane/L1-environment/",
+      "topics": [
+        "L1-environment"
+      ],
+      "path_segments": [
+        "dataplane",
+        "L1-environment"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/dataplane/L1-environment/dpdk相关/",
+      "topics": [
+        "dpdk相关"
+      ],
+      "path_segments": [
+        "dataplane",
+        "L1-environment",
+        "dpdk相关"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/dataplane/L1-environment/l3fwd/",
+      "topics": [
+        "l3fwd"
+      ],
+      "path_segments": [
+        "dataplane",
+        "L1-environment",
+        "l3fwd"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/dataplane/L1-environment/lx2160使用dpdk/",
+      "topics": [
+        "lx2160使用dpdk"
+      ],
+      "path_segments": [
+        "dataplane",
+        "L1-environment",
+        "lx2160使用dpdk"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/dataplane/L1-environment/nxp测试报告/",
+      "topics": [
+        "nxp测试报告"
+      ],
+      "path_segments": [
+        "dataplane",
+        "L1-environment",
+        "nxp测试报告"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/dataplane/L1-environment/用户态驱动-UIOVFIO/",
+      "topics": [
+        "用户态驱动-UIOVFIO"
+      ],
+      "path_segments": [
+        "dataplane",
+        "L1-environment",
+        "用户态驱动-UIOVFIO"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/dataplane/L2-architecture/",
+      "topics": [
+        "L2-architecture"
+      ],
+      "path_segments": [
+        "dataplane",
+        "L2-architecture"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/dataplane/L3-plugin-dev/",
+      "topics": [
+        "L3-plugin-dev"
+      ],
+      "path_segments": [
+        "dataplane",
+        "L3-plugin-dev"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/dataplane/L3-plugin-dev/fastup-kni设计实现说明文档/",
+      "topics": [
+        "fastup-kni设计实现说明文档"
+      ],
+      "path_segments": [
+        "dataplane",
+        "L3-plugin-dev",
+        "fastup-kni设计实现说明文档"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/dataplane/L4-testing/",
+      "topics": [
+        "L4-testing"
+      ],
+      "path_segments": [
+        "dataplane",
+        "L4-testing"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/dataplane/L4-testing/fastup测试报告/",
+      "topics": [
+        "fastup测试报告"
+      ],
+      "path_segments": [
+        "dataplane",
+        "L4-testing",
+        "fastup测试报告"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/dataplane/L4-testing/fatsup-cpu间转发测试报告/",
+      "topics": [
+        "fatsup-cpu间转发测试报告"
+      ],
+      "path_segments": [
+        "dataplane",
+        "L4-testing",
+        "fatsup-cpu间转发测试报告"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/dataplane/L4-testing/vpp-ip分片测试验证/",
+      "topics": [
+        "vpp-ip分片测试验证"
+      ],
+      "path_segments": [
+        "dataplane",
+        "L4-testing",
+        "vpp-ip分片测试验证"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/distributed/",
+      "topics": [
+        "distributed"
+      ],
+      "path_segments": [
+        "distributed"
+      ],
+      "migration_fallback": true,
+      "note": "合集层规则：直属文档对应旧 classify 的 fallback_stage 吸收人群（ORG-002/003 语义映射见 blog_builder/content/organization.py）"
+    },
+    {
+      "path_prefix": "source-tracks/distributed/L1-foundations/",
+      "topics": [
+        "L1-foundations"
+      ],
+      "path_segments": [
+        "distributed",
+        "L1-foundations"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/distributed/L2-consensus/",
+      "topics": [
+        "L2-consensus"
+      ],
+      "path_segments": [
+        "distributed",
+        "L2-consensus"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/distributed/L3-ha-and-dr/",
+      "topics": [
+        "L3-ha-and-dr"
+      ],
+      "path_segments": [
+        "distributed",
+        "L3-ha-and-dr"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/distributed/L3-ha-and-dr/ha元信息常见存储方式/",
+      "topics": [
+        "ha元信息常见存储方式"
+      ],
+      "path_segments": [
+        "distributed",
+        "L3-ha-and-dr",
+        "ha元信息常见存储方式"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/distributed/L3-ha-and-dr/oracle_maa架构详解/",
+      "topics": [
+        "oracle_maa架构详解"
+      ],
+      "path_segments": [
+        "distributed",
+        "L3-ha-and-dr",
+        "oracle_maa架构详解"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/distributed/L3-ha-and-dr/oracle_site_guard详解/",
+      "topics": [
+        "oracle_site_guard详解"
+      ],
+      "path_segments": [
+        "distributed",
+        "L3-ha-and-dr",
+        "oracle_site_guard详解"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/distributed/L3-ha-and-dr/中移动数据库停库问题分析/",
+      "topics": [
+        "中移动数据库停库问题分析"
+      ],
+      "path_segments": [
+        "distributed",
+        "L3-ha-and-dr",
+        "中移动数据库停库问题分析"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/distributed/L3-ha-and-dr/调整corosync网络波动时间操作文档/",
+      "topics": [
+        "调整corosync网络波动时间操作文档"
+      ],
+      "path_segments": [
+        "distributed",
+        "L3-ha-and-dr",
+        "调整corosync网络波动时间操作文档"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/distributed/L4-field-notes/",
+      "topics": [
+        "L4-field-notes"
+      ],
+      "path_segments": [
+        "distributed",
+        "L4-field-notes"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/distributed/L4-field-notes/corosync-down网卡仍处于多数派/",
+      "topics": [
+        "corosync-down网卡仍处于多数派"
+      ],
+      "path_segments": [
+        "distributed",
+        "L4-field-notes",
+        "corosync-down网卡仍处于多数派"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/distributed/L4-field-notes/多地多中心方案调研/",
+      "topics": [
+        "多地多中心方案调研"
+      ],
+      "path_segments": [
+        "distributed",
+        "L4-field-notes",
+        "多地多中心方案调研"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/dpdk/",
+      "topics": [
+        "dpdk"
+      ],
+      "path_segments": [
+        "dpdk"
+      ],
+      "migration_fallback": true,
+      "note": "合集层规则：直属文档对应旧 classify 的 fallback_stage 吸收人群（ORG-002/003 语义映射见 blog_builder/content/organization.py）"
+    },
+    {
+      "path_prefix": "source-tracks/dpdk/L1-getting-started/",
+      "topics": [
+        "L1-getting-started"
+      ],
+      "path_segments": [
+        "dpdk",
+        "L1-getting-started"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/dpdk/L1-getting-started/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "dpdk",
+        "L1-getting-started",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/dpdk/L2-runtime/",
+      "topics": [
+        "L2-runtime"
+      ],
+      "path_segments": [
+        "dpdk",
+        "L2-runtime"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/dpdk/L2-runtime/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "dpdk",
+        "L2-runtime",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/dpdk/L3-datapath/",
+      "topics": [
+        "L3-datapath"
+      ],
+      "path_segments": [
+        "dpdk",
+        "L3-datapath"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/dpdk/L3-datapath/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "dpdk",
+        "L3-datapath",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/dpdk/L4-modern/",
+      "topics": [
+        "L4-modern"
+      ],
+      "path_segments": [
+        "dpdk",
+        "L4-modern"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/dpdk/L4-modern/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "dpdk",
+        "L4-modern",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/dpdk/L5-platform/",
+      "topics": [
+        "L5-platform"
+      ],
+      "path_segments": [
+        "dpdk",
+        "L5-platform"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/dpdk/L5-platform/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "dpdk",
+        "L5-platform",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/dpdk/L6-observability/",
+      "topics": [
+        "L6-observability"
+      ],
+      "path_segments": [
+        "dpdk",
+        "L6-observability"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/dpdk/L6-observability/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "dpdk",
+        "L6-observability",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/dpdk/L7-running/",
+      "topics": [
+        "L7-running"
+      ],
+      "path_segments": [
+        "dpdk",
+        "L7-running"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/dpdk/L7-running/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "dpdk",
+        "L7-running",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/engineering/",
+      "topics": [
+        "engineering"
+      ],
+      "path_segments": [
+        "engineering"
+      ],
+      "migration_fallback": true,
+      "note": "合集层规则：直属文档对应旧 classify 的 fallback_stage 吸收人群（ORG-002/003 语义映射见 blog_builder/content/organization.py）"
+    },
+    {
+      "path_prefix": "source-tracks/engineering/L1-basics/",
+      "topics": [
+        "L1-basics"
+      ],
+      "path_segments": [
+        "engineering",
+        "L1-basics"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/engineering/L1-basics/B-树如何使查询更快/",
+      "topics": [
+        "B-树如何使查询更快"
+      ],
+      "path_segments": [
+        "engineering",
+        "L1-basics",
+        "B-树如何使查询更快"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/engineering/L2-tooling/",
+      "topics": [
+        "L2-tooling"
+      ],
+      "path_segments": [
+        "engineering",
+        "L2-tooling"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/engineering/L2-tooling/JavaScript-work/",
+      "topics": [
+        "JavaScript-work"
+      ],
+      "path_segments": [
+        "engineering",
+        "L2-tooling",
+        "JavaScript-work"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/engineering/L2-tooling/assemble-work/",
+      "topics": [
+        "assemble-work"
+      ],
+      "path_segments": [
+        "engineering",
+        "L2-tooling",
+        "assemble-work"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/engineering/L2-tooling/c-sharp-work/",
+      "topics": [
+        "c-sharp-work"
+      ],
+      "path_segments": [
+        "engineering",
+        "L2-tooling",
+        "c-sharp-work"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/engineering/L2-tooling/c-work/",
+      "topics": [
+        "c-work"
+      ],
+      "path_segments": [
+        "engineering",
+        "L2-tooling",
+        "c-work"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/engineering/L2-tooling/c-work/simple-editor/",
+      "topics": [
+        "simple-editor"
+      ],
+      "path_segments": [
+        "engineering",
+        "L2-tooling",
+        "c-work",
+        "simple-editor"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/engineering/L2-tooling/c-work/ticket/",
+      "topics": [
+        "ticket"
+      ],
+      "path_segments": [
+        "engineering",
+        "L2-tooling",
+        "c-work",
+        "ticket"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/engineering/L2-tooling/gpu-verification/",
+      "topics": [
+        "gpu-verification"
+      ],
+      "path_segments": [
+        "engineering",
+        "L2-tooling",
+        "gpu-verification"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/engineering/L2-tooling/gui-work/",
+      "topics": [
+        "gui-work"
+      ],
+      "path_segments": [
+        "engineering",
+        "L2-tooling",
+        "gui-work"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/engineering/L2-tooling/html-work/",
+      "topics": [
+        "html-work"
+      ],
+      "path_segments": [
+        "engineering",
+        "L2-tooling",
+        "html-work"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/engineering/L2-tooling/java-work/",
+      "topics": [
+        "java-work"
+      ],
+      "path_segments": [
+        "engineering",
+        "L2-tooling",
+        "java-work"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/engineering/L2-tooling/pandoc自定义过滤器/",
+      "topics": [
+        "pandoc自定义过滤器"
+      ],
+      "path_segments": [
+        "engineering",
+        "L2-tooling",
+        "pandoc自定义过滤器"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/engineering/L2-tooling/shell-work/",
+      "topics": [
+        "shell-work"
+      ],
+      "path_segments": [
+        "engineering",
+        "L2-tooling",
+        "shell-work"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/engineering/L2-tooling/shell-work/vim/",
+      "topics": [
+        "vim"
+      ],
+      "path_segments": [
+        "engineering",
+        "L2-tooling",
+        "shell-work",
+        "vim"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/engineering/L3-container/",
+      "topics": [
+        "L3-container"
+      ],
+      "path_segments": [
+        "engineering",
+        "L3-container"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/engineering/L3-container/docker与宿主机共享内存通信/",
+      "topics": [
+        "docker与宿主机共享内存通信"
+      ],
+      "path_segments": [
+        "engineering",
+        "L3-container",
+        "docker与宿主机共享内存通信"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/engineering/L4-web/",
+      "topics": [
+        "L4-web"
+      ],
+      "path_segments": [
+        "engineering",
+        "L4-web"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/gpu-systems/",
+      "topics": [
+        "gpu-systems"
+      ],
+      "path_segments": [
+        "gpu-systems"
+      ],
+      "migration_fallback": true,
+      "note": "合集层规则：直属文档对应旧 classify 的 fallback_stage 吸收人群（ORG-002/003 语义映射见 blog_builder/content/organization.py）"
+    },
+    {
+      "path_prefix": "source-tracks/gpu-systems/L1-cpu-to-gpu/",
+      "topics": [
+        "L1-cpu-to-gpu"
+      ],
+      "path_segments": [
+        "gpu-systems",
+        "L1-cpu-to-gpu"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/gpu-systems/L1-cpu-to-gpu/cpu-to-gpu-paradigm/",
+      "topics": [
+        "cpu-to-gpu-paradigm"
+      ],
+      "path_segments": [
+        "gpu-systems",
+        "L1-cpu-to-gpu",
+        "cpu-to-gpu-paradigm"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/gpu-systems/L1-cpu-to-gpu/host-device-transfer-overlap/",
+      "topics": [
+        "host-device-transfer-overlap"
+      ],
+      "path_segments": [
+        "gpu-systems",
+        "L1-cpu-to-gpu",
+        "host-device-transfer-overlap"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/gpu-systems/L2-cuda-kernel/",
+      "topics": [
+        "L2-cuda-kernel"
+      ],
+      "path_segments": [
+        "gpu-systems",
+        "L2-cuda-kernel"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/gpu-systems/L2-cuda-kernel/first-cuda-kernel/",
+      "topics": [
+        "first-cuda-kernel"
+      ],
+      "path_segments": [
+        "gpu-systems",
+        "L2-cuda-kernel",
+        "first-cuda-kernel"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/gpu-systems/L2-cuda-kernel/kernel-correctness-and-debugging/",
+      "topics": [
+        "kernel-correctness-and-debugging"
+      ],
+      "path_segments": [
+        "gpu-systems",
+        "L2-cuda-kernel",
+        "kernel-correctness-and-debugging"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/gpu-systems/L3-perf-tuning/",
+      "topics": [
+        "L3-perf-tuning"
+      ],
+      "path_segments": [
+        "gpu-systems",
+        "L3-perf-tuning"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/gpu-systems/L3-perf-tuning/dsl-and-library-kernels/",
+      "topics": [
+        "dsl-and-library-kernels"
+      ],
+      "path_segments": [
+        "gpu-systems",
+        "L3-perf-tuning",
+        "dsl-and-library-kernels"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/gpu-systems/L3-perf-tuning/matmul-optimization-tiles-and-tensor-cores/",
+      "topics": [
+        "matmul-optimization-tiles-and-tensor-cores"
+      ],
+      "path_segments": [
+        "gpu-systems",
+        "L3-perf-tuning",
+        "matmul-optimization-tiles-and-tensor-cores"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/gpu-systems/L3-perf-tuning/perf-analysis-and-kernel-tuning/",
+      "topics": [
+        "perf-analysis-and-kernel-tuning"
+      ],
+      "path_segments": [
+        "gpu-systems",
+        "L3-perf-tuning",
+        "perf-analysis-and-kernel-tuning"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/gpu-systems/L4-training-parallel/",
+      "topics": [
+        "L4-training-parallel"
+      ],
+      "path_segments": [
+        "gpu-systems",
+        "L4-training-parallel"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/gpu-systems/L4-training-parallel/device-mesh-tp-pp-dp/",
+      "topics": [
+        "device-mesh-tp-pp-dp"
+      ],
+      "path_segments": [
+        "gpu-systems",
+        "L4-training-parallel",
+        "device-mesh-tp-pp-dp"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/gpu-systems/L4-training-parallel/pipeline-bubble-and-scheduling/",
+      "topics": [
+        "pipeline-bubble-and-scheduling"
+      ],
+      "path_segments": [
+        "gpu-systems",
+        "L4-training-parallel",
+        "pipeline-bubble-and-scheduling"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/gpu-systems/L4-training-parallel/training-parallelism-and-memory/",
+      "topics": [
+        "training-parallelism-and-memory"
+      ],
+      "path_segments": [
+        "gpu-systems",
+        "L4-training-parallel",
+        "training-parallelism-and-memory"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/gpu-systems/L5-inference-serving/",
+      "topics": [
+        "L5-inference-serving"
+      ],
+      "path_segments": [
+        "gpu-systems",
+        "L5-inference-serving"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/gpu-systems/L5-inference-serving/flashattention-and-pagedattention/",
+      "topics": [
+        "flashattention-and-pagedattention"
+      ],
+      "path_segments": [
+        "gpu-systems",
+        "L5-inference-serving",
+        "flashattention-and-pagedattention"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/gpu-systems/L5-inference-serving/inference-optimization-and-scheduling/",
+      "topics": [
+        "inference-optimization-and-scheduling"
+      ],
+      "path_segments": [
+        "gpu-systems",
+        "L5-inference-serving",
+        "inference-optimization-and-scheduling"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/gpu-systems/L6-cluster-scheduling/",
+      "topics": [
+        "L6-cluster-scheduling"
+      ],
+      "path_segments": [
+        "gpu-systems",
+        "L6-cluster-scheduling"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/gpu-systems/L6-cluster-scheduling/cluster-communication-and-scheduling/",
+      "topics": [
+        "cluster-communication-and-scheduling"
+      ],
+      "path_segments": [
+        "gpu-systems",
+        "L6-cluster-scheduling",
+        "cluster-communication-and-scheduling"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/gpu-systems/L6-cluster-scheduling/gpu-cluster-operations-runbook/",
+      "topics": [
+        "gpu-cluster-operations-runbook"
+      ],
+      "path_segments": [
+        "gpu-systems",
+        "L6-cluster-scheduling",
+        "gpu-cluster-operations-runbook"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/gpu-systems/L6-cluster-scheduling/gpudirect-rdma-and-data-pipeline/",
+      "topics": [
+        "gpudirect-rdma-and-data-pipeline"
+      ],
+      "path_segments": [
+        "gpu-systems",
+        "L6-cluster-scheduling",
+        "gpudirect-rdma-and-data-pipeline"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/life/",
+      "topics": [
+        "life"
+      ],
+      "path_segments": [
+        "life"
+      ],
+      "migration_fallback": true,
+      "note": "合集层规则：直属文档对应旧 classify 的 fallback_stage 吸收人群（ORG-002/003 语义映射见 blog_builder/content/organization.py）"
+    },
+    {
+      "path_prefix": "source-tracks/life/L1-learning-method/",
+      "topics": [
+        "L1-learning-method"
+      ],
+      "path_segments": [
+        "life",
+        "L1-learning-method"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/life/L2-exam-prep/",
+      "topics": [
+        "L2-exam-prep"
+      ],
+      "path_segments": [
+        "life",
+        "L2-exam-prep"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/life/L2-exam-prep/biology-methods/",
+      "topics": [
+        "biology-methods"
+      ],
+      "path_segments": [
+        "life",
+        "L2-exam-prep",
+        "biology-methods"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/life/L2-exam-prep/chemistry-methods/",
+      "topics": [
+        "chemistry-methods"
+      ],
+      "path_segments": [
+        "life",
+        "L2-exam-prep",
+        "chemistry-methods"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/life/L2-exam-prep/english-roots/",
+      "topics": [
+        "english-roots"
+      ],
+      "path_segments": [
+        "life",
+        "L2-exam-prep",
+        "english-roots"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/life/L2-exam-prep/geography-methods/",
+      "topics": [
+        "geography-methods"
+      ],
+      "path_segments": [
+        "life",
+        "L2-exam-prep",
+        "geography-methods"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/life/L2-exam-prep/math-methods/",
+      "topics": [
+        "math-methods"
+      ],
+      "path_segments": [
+        "life",
+        "L2-exam-prep",
+        "math-methods"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/life/L2-exam-prep/math-paper2/",
+      "topics": [
+        "math-paper2"
+      ],
+      "path_segments": [
+        "life",
+        "L2-exam-prep",
+        "math-paper2"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/life/L2-exam-prep/physics-methods/",
+      "topics": [
+        "physics-methods"
+      ],
+      "path_segments": [
+        "life",
+        "L2-exam-prep",
+        "physics-methods"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/life/L2-exam-prep/politics-methods/",
+      "topics": [
+        "politics-methods"
+      ],
+      "path_segments": [
+        "life",
+        "L2-exam-prep",
+        "politics-methods"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/life/L2-exam-prep/yunnan-apply/",
+      "topics": [
+        "yunnan-apply"
+      ],
+      "path_segments": [
+        "life",
+        "L2-exam-prep",
+        "yunnan-apply"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/life/L2-exam-prep/yunnan-policy/",
+      "topics": [
+        "yunnan-policy"
+      ],
+      "path_segments": [
+        "life",
+        "L2-exam-prep",
+        "yunnan-policy"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/life/L2-exam-prep/电子科技大学-计算机-自考-复习计划/",
+      "topics": [
+        "电子科技大学-计算机-自考-复习计划"
+      ],
+      "path_segments": [
+        "life",
+        "L2-exam-prep",
+        "电子科技大学-计算机-自考-复习计划"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/life/L2-exam-prep/腾冲事业编-公务员备考计划/",
+      "topics": [
+        "腾冲事业编-公务员备考计划"
+      ],
+      "path_segments": [
+        "life",
+        "L2-exam-prep",
+        "腾冲事业编-公务员备考计划"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/life/L3-economy/",
+      "topics": [
+        "L3-economy"
+      ],
+      "path_segments": [
+        "life",
+        "L3-economy"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/life/L3-economy/economic-downturn-deep-dive/",
+      "topics": [
+        "economic-downturn-deep-dive"
+      ],
+      "path_segments": [
+        "life",
+        "L3-economy",
+        "economic-downturn-deep-dive"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/life/L3-economy/economic-downturn-strategy/",
+      "topics": [
+        "economic-downturn-strategy"
+      ],
+      "path_segments": [
+        "life",
+        "L3-economy",
+        "economic-downturn-strategy"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/life/L3-economy/self-host/",
+      "topics": [
+        "self-host"
+      ],
+      "path_segments": [
+        "life",
+        "L3-economy",
+        "self-host"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/life/L4-hometown/",
+      "topics": [
+        "L4-hometown"
+      ],
+      "path_segments": [
+        "life",
+        "L4-hometown"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux/",
+      "topics": [
+        "linux"
+      ],
+      "path_segments": [
+        "linux"
+      ],
+      "migration_fallback": true,
+      "note": "合集层规则：直属文档对应旧 classify 的 fallback_stage 吸收人群（ORG-002/003 语义映射见 blog_builder/content/organization.py）"
+    },
+    {
+      "path_prefix": "source-tracks/linux-kernel/",
+      "topics": [
+        "linux-kernel"
+      ],
+      "path_segments": [
+        "linux-kernel"
+      ],
+      "migration_fallback": true,
+      "note": "合集层规则：直属文档对应旧 classify 的 fallback_stage 吸收人群（ORG-002/003 语义映射见 blog_builder/content/organization.py）"
+    },
+    {
+      "path_prefix": "source-tracks/linux-kernel/L1-getting-started/",
+      "topics": [
+        "L1-getting-started"
+      ],
+      "path_segments": [
+        "linux-kernel",
+        "L1-getting-started"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux-kernel/L10-memory-reclaim/",
+      "topics": [
+        "L10-memory-reclaim"
+      ],
+      "path_segments": [
+        "linux-kernel",
+        "L10-memory-reclaim"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux-kernel/L10-memory-reclaim/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "linux-kernel",
+        "L10-memory-reclaim",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux-kernel/L11-security/",
+      "topics": [
+        "L11-security"
+      ],
+      "path_segments": [
+        "linux-kernel",
+        "L11-security"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux-kernel/L11-security/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "linux-kernel",
+        "L11-security",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux-kernel/L12-virtualization/",
+      "topics": [
+        "L12-virtualization"
+      ],
+      "path_segments": [
+        "linux-kernel",
+        "L12-virtualization"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux-kernel/L12-virtualization/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "linux-kernel",
+        "L12-virtualization",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux-kernel/L13-network-datapath/",
+      "topics": [
+        "L13-network-datapath"
+      ],
+      "path_segments": [
+        "linux-kernel",
+        "L13-network-datapath"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux-kernel/L13-network-datapath/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "linux-kernel",
+        "L13-network-datapath",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux-kernel/L2-architecture/",
+      "topics": [
+        "L2-architecture"
+      ],
+      "path_segments": [
+        "linux-kernel",
+        "L2-architecture"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux-kernel/L2-architecture/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "linux-kernel",
+        "L2-architecture",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux-kernel/L3-process-memory/",
+      "topics": [
+        "L3-process-memory"
+      ],
+      "path_segments": [
+        "linux-kernel",
+        "L3-process-memory"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux-kernel/L3-process-memory/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "linux-kernel",
+        "L3-process-memory",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux-kernel/L4-driver-modules/",
+      "topics": [
+        "L4-driver-modules"
+      ],
+      "path_segments": [
+        "linux-kernel",
+        "L4-driver-modules"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux-kernel/L4-driver-modules/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "linux-kernel",
+        "L4-driver-modules",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux-kernel/L5-gpu-driver/",
+      "topics": [
+        "L5-gpu-driver"
+      ],
+      "path_segments": [
+        "linux-kernel",
+        "L5-gpu-driver"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux-kernel/L5-gpu-driver/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "linux-kernel",
+        "L5-gpu-driver",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux-kernel/L6-file-io/",
+      "topics": [
+        "L6-file-io"
+      ],
+      "path_segments": [
+        "linux-kernel",
+        "L6-file-io"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux-kernel/L6-file-io/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "linux-kernel",
+        "L6-file-io",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux-kernel/L7-engineering-practice/",
+      "topics": [
+        "L7-engineering-practice"
+      ],
+      "path_segments": [
+        "linux-kernel",
+        "L7-engineering-practice"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux-kernel/L7-engineering-practice/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "linux-kernel",
+        "L7-engineering-practice",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux-kernel/L8-interrupts-signals-events/",
+      "topics": [
+        "L8-interrupts-signals-events"
+      ],
+      "path_segments": [
+        "linux-kernel",
+        "L8-interrupts-signals-events"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux-kernel/L8-interrupts-signals-events/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "linux-kernel",
+        "L8-interrupts-signals-events",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux-kernel/L9-containers/",
+      "topics": [
+        "L9-containers"
+      ],
+      "path_segments": [
+        "linux-kernel",
+        "L9-containers"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux-kernel/L9-containers/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "linux-kernel",
+        "L9-containers",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux/L1-daily-ops/",
+      "topics": [
+        "L1-daily-ops"
+      ],
+      "path_segments": [
+        "linux",
+        "L1-daily-ops"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux/L2-memory-and-linking/",
+      "topics": [
+        "L2-memory-and-linking"
+      ],
+      "path_segments": [
+        "linux",
+        "L2-memory-and-linking"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux/L2-memory-and-linking/ebpf/",
+      "topics": [
+        "ebpf"
+      ],
+      "path_segments": [
+        "linux",
+        "L2-memory-and-linking",
+        "ebpf"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux/L3-kernel-internals/",
+      "topics": [
+        "L3-kernel-internals"
+      ],
+      "path_segments": [
+        "linux",
+        "L3-kernel-internals"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux/L3-kernel-internals/cpu-affinity-top-guide/",
+      "topics": [
+        "cpu-affinity-top-guide"
+      ],
+      "path_segments": [
+        "linux",
+        "L3-kernel-internals",
+        "cpu-affinity-top-guide"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux/L3-kernel-internals/kernel/",
+      "topics": [
+        "kernel"
+      ],
+      "path_segments": [
+        "linux",
+        "L3-kernel-internals",
+        "kernel"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux/L4-networking/",
+      "topics": [
+        "L4-networking"
+      ],
+      "path_segments": [
+        "linux",
+        "L4-networking"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux/L4-networking/tcp的user_timeout与keepalive的关系与生效机制/",
+      "topics": [
+        "tcp的user_timeout与keepalive的关系与生效机制"
+      ],
+      "path_segments": [
+        "linux",
+        "L4-networking",
+        "tcp的user_timeout与keepalive的关系与生效机制"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux/L4-networking/vpn/",
+      "topics": [
+        "vpn"
+      ],
+      "path_segments": [
+        "linux",
+        "L4-networking",
+        "vpn"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/linux/L5-filesystem/",
+      "topics": [
+        "L5-filesystem"
+      ],
+      "path_segments": [
+        "linux",
+        "L5-filesystem"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/",
+      "topics": [
+        "llm-dev"
+      ],
+      "path_segments": [
+        "llm-dev"
+      ],
+      "migration_fallback": true,
+      "note": "合集层规则：直属文档对应旧 classify 的 fallback_stage 吸收人群（ORG-002/003 语义映射见 blog_builder/content/organization.py）"
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L0-job-map/",
+      "topics": [
+        "L0-job-map"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L0-job-map"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L0-job-map/job-map-and-skill-matrix/",
+      "topics": [
+        "job-map-and-skill-matrix"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L0-job-map",
+        "job-map-and-skill-matrix"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L1-dev-environment/",
+      "topics": [
+        "L1-dev-environment"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L1-dev-environment"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L1-dev-environment/dev-toolchain-map/",
+      "topics": [
+        "dev-toolchain-map"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L1-dev-environment",
+        "dev-toolchain-map"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L1-dev-environment/gpu-stack-deployment/",
+      "topics": [
+        "gpu-stack-deployment"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L1-dev-environment",
+        "gpu-stack-deployment"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L1-dev-environment/hardware-baseline/",
+      "topics": [
+        "hardware-baseline"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L1-dev-environment",
+        "hardware-baseline"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L1-dev-environment/hf-vllm-claude-pipeline/",
+      "topics": [
+        "hf-vllm-claude-pipeline"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L1-dev-environment",
+        "hf-vllm-claude-pipeline"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L1-dev-environment/local-dev-setup/",
+      "topics": [
+        "local-dev-setup"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L1-dev-environment",
+        "local-dev-setup"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L1-dev-environment/local-inference-and-self-hosting/",
+      "topics": [
+        "local-inference-and-self-hosting"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L1-dev-environment",
+        "local-inference-and-self-hosting"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L1-dev-environment/nvcc-and-cuda-compilation/",
+      "topics": [
+        "nvcc-and-cuda-compilation"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L1-dev-environment",
+        "nvcc-and-cuda-compilation"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L1-dev-environment/os-selection-and-migration/",
+      "topics": [
+        "os-selection-and-migration"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L1-dev-environment",
+        "os-selection-and-migration"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L1-dev-environment/storage-and-disk-layout/",
+      "topics": [
+        "storage-and-disk-layout"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L1-dev-environment",
+        "storage-and-disk-layout"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L2-model-runtime/",
+      "topics": [
+        "L2-model-runtime"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L2-model-runtime"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L2-model-runtime/llm-request-lifecycle/",
+      "topics": [
+        "llm-request-lifecycle"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L2-model-runtime",
+        "llm-request-lifecycle"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L2-model-runtime/local-inference-stack/",
+      "topics": [
+        "local-inference-stack"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L2-model-runtime",
+        "local-inference-stack"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L2-model-runtime/model-selection-and-fine-tuning/",
+      "topics": [
+        "model-selection-and-fine-tuning"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L2-model-runtime",
+        "model-selection-and-fine-tuning"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L3-prompt-context/",
+      "topics": [
+        "L3-prompt-context"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L3-prompt-context"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L3-prompt-context/prompt-and-context-engineering/",
+      "topics": [
+        "prompt-and-context-engineering"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L3-prompt-context",
+        "prompt-and-context-engineering"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L3-prompt-context/prompt-as-code/",
+      "topics": [
+        "prompt-as-code"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L3-prompt-context",
+        "prompt-as-code"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L4-rag/",
+      "topics": [
+        "L4-rag"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L4-rag"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L4-rag/embedding-and-vector-db/",
+      "topics": [
+        "embedding-and-vector-db"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L4-rag",
+        "embedding-and-vector-db"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L4-rag/rag-in-practice/",
+      "topics": [
+        "rag-in-practice"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L4-rag",
+        "rag-in-practice"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L4-rag/retrieval-quality-engineering/",
+      "topics": [
+        "retrieval-quality-engineering"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L4-rag",
+        "retrieval-quality-engineering"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L5-agent-serving/",
+      "topics": [
+        "L5-agent-serving"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L5-agent-serving"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L5-agent-serving/agent-and-inference-serving/",
+      "topics": [
+        "agent-and-inference-serving"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L5-agent-serving",
+        "agent-and-inference-serving"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L5-agent-serving/agent-observability-and-guardrails/",
+      "topics": [
+        "agent-observability-and-guardrails"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L5-agent-serving",
+        "agent-observability-and-guardrails"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L5-agent-serving/mcp-protocol-and-extensions/",
+      "topics": [
+        "mcp-protocol-and-extensions"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L5-agent-serving",
+        "mcp-protocol-and-extensions"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L5-agent-serving/multi-agent-collaboration/",
+      "topics": [
+        "multi-agent-collaboration"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L5-agent-serving",
+        "multi-agent-collaboration"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L6-eval-and-cost/",
+      "topics": [
+        "L6-eval-and-cost"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L6-eval-and-cost"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L6-eval-and-cost/cost-model-and-routing/",
+      "topics": [
+        "cost-model-and-routing"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L6-eval-and-cost",
+        "cost-model-and-routing"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L6-eval-and-cost/data-flywheel/",
+      "topics": [
+        "data-flywheel"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L6-eval-and-cost",
+        "data-flywheel"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L6-eval-and-cost/eval-harness/",
+      "topics": [
+        "eval-harness"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L6-eval-and-cost",
+        "eval-harness"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L7-app-development/",
+      "topics": [
+        "L7-app-development"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L7-app-development"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L7-app-development/backend-integration/",
+      "topics": [
+        "backend-integration"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L7-app-development",
+        "backend-integration"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L7-app-development/production-hardening/",
+      "topics": [
+        "production-hardening"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L7-app-development",
+        "production-hardening"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L7-app-development/prompt-injection-defense/",
+      "topics": [
+        "prompt-injection-defense"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L7-app-development",
+        "prompt-injection-defense"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L8-multimodal/",
+      "topics": [
+        "L8-multimodal"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L8-multimodal"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L8-multimodal/multimodal-input/",
+      "topics": [
+        "multimodal-input"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L8-multimodal",
+        "multimodal-input"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/llm-dev/L8-multimodal/realtime-and-voice/",
+      "topics": [
+        "realtime-and-voice"
+      ],
+      "path_segments": [
+        "llm-dev",
+        "L8-multimodal",
+        "realtime-and-voice"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/nginx/",
+      "topics": [
+        "nginx"
+      ],
+      "path_segments": [
+        "nginx"
+      ],
+      "migration_fallback": true,
+      "note": "合集层规则：直属文档对应旧 classify 的 fallback_stage 吸收人群（ORG-002/003 语义映射见 blog_builder/content/organization.py）"
+    },
+    {
+      "path_prefix": "source-tracks/nginx/L1-getting-started/",
+      "topics": [
+        "L1-getting-started"
+      ],
+      "path_segments": [
+        "nginx",
+        "L1-getting-started"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/nginx/L1-getting-started/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "nginx",
+        "L1-getting-started",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/nginx/L2-event-model/",
+      "topics": [
+        "L2-event-model"
+      ],
+      "path_segments": [
+        "nginx",
+        "L2-event-model"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/nginx/L2-event-model/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "nginx",
+        "L2-event-model",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/nginx/L3-memory-and-buffers/",
+      "topics": [
+        "L3-memory-and-buffers"
+      ],
+      "path_segments": [
+        "nginx",
+        "L3-memory-and-buffers"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/nginx/L3-memory-and-buffers/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "nginx",
+        "L3-memory-and-buffers",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/nginx/L4-configuration/",
+      "topics": [
+        "L4-configuration"
+      ],
+      "path_segments": [
+        "nginx",
+        "L4-configuration"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/nginx/L4-configuration/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "nginx",
+        "L4-configuration",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/nginx/L5-http-protocol/",
+      "topics": [
+        "L5-http-protocol"
+      ],
+      "path_segments": [
+        "nginx",
+        "L5-http-protocol"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/nginx/L5-http-protocol/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "nginx",
+        "L5-http-protocol",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/nginx/L6-proxy-and-balancing/",
+      "topics": [
+        "L6-proxy-and-balancing"
+      ],
+      "path_segments": [
+        "nginx",
+        "L6-proxy-and-balancing"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/nginx/L6-proxy-and-balancing/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "nginx",
+        "L6-proxy-and-balancing",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/nginx/L7-static-files-and-cache/",
+      "topics": [
+        "L7-static-files-and-cache"
+      ],
+      "path_segments": [
+        "nginx",
+        "L7-static-files-and-cache"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/nginx/L7-static-files-and-cache/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "nginx",
+        "L7-static-files-and-cache",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/nginx/L8-stream-and-extensions/",
+      "topics": [
+        "L8-stream-and-extensions"
+      ],
+      "path_segments": [
+        "nginx",
+        "L8-stream-and-extensions"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/nginx/L8-stream-and-extensions/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "nginx",
+        "L8-stream-and-extensions",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/pgvector/",
+      "topics": [
+        "pgvector"
+      ],
+      "path_segments": [
+        "pgvector"
+      ],
+      "migration_fallback": true,
+      "note": "合集层规则：直属文档对应旧 classify 的 fallback_stage 吸收人群（ORG-002/003 语义映射见 blog_builder/content/organization.py）"
+    },
+    {
+      "path_prefix": "source-tracks/pgvector/L1-types-and-distance/",
+      "topics": [
+        "L1-types-and-distance"
+      ],
+      "path_segments": [
+        "pgvector",
+        "L1-types-and-distance"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/pgvector/L1-types-and-distance/distance-operators-and-simd/",
+      "topics": [
+        "distance-operators-and-simd"
+      ],
+      "path_segments": [
+        "pgvector",
+        "L1-types-and-distance",
+        "distance-operators-and-simd"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/pgvector/L1-types-and-distance/vector-type-memory-layout/",
+      "topics": [
+        "vector-type-memory-layout"
+      ],
+      "path_segments": [
+        "pgvector",
+        "L1-types-and-distance",
+        "vector-type-memory-layout"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/pgvector/L2-index-framework/",
+      "topics": [
+        "L2-index-framework"
+      ],
+      "path_segments": [
+        "pgvector",
+        "L2-index-framework"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/pgvector/L2-index-framework/index-access-methods/",
+      "topics": [
+        "index-access-methods"
+      ],
+      "path_segments": [
+        "pgvector",
+        "L2-index-framework",
+        "index-access-methods"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/pgvector/L2-index-framework/type-adaptation-tables/",
+      "topics": [
+        "type-adaptation-tables"
+      ],
+      "path_segments": [
+        "pgvector",
+        "L2-index-framework",
+        "type-adaptation-tables"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/pgvector/L3-hnsw/",
+      "topics": [
+        "L3-hnsw"
+      ],
+      "path_segments": [
+        "pgvector",
+        "L3-hnsw"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/pgvector/L3-hnsw/graph-structure-and-insert/",
+      "topics": [
+        "graph-structure-and-insert"
+      ],
+      "path_segments": [
+        "pgvector",
+        "L3-hnsw",
+        "graph-structure-and-insert"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/pgvector/L3-hnsw/search-and-maintenance/",
+      "topics": [
+        "search-and-maintenance"
+      ],
+      "path_segments": [
+        "pgvector",
+        "L3-hnsw",
+        "search-and-maintenance"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/pgvector/L4-ivfflat/",
+      "topics": [
+        "L4-ivfflat"
+      ],
+      "path_segments": [
+        "pgvector",
+        "L4-ivfflat"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/pgvector/L4-ivfflat/kmeans-and-list-layout/",
+      "topics": [
+        "kmeans-and-list-layout"
+      ],
+      "path_segments": [
+        "pgvector",
+        "L4-ivfflat",
+        "kmeans-and-list-layout"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/pgvector/L4-ivfflat/scan-and-maintenance/",
+      "topics": [
+        "scan-and-maintenance"
+      ],
+      "path_segments": [
+        "pgvector",
+        "L4-ivfflat",
+        "scan-and-maintenance"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/pgvector/L5-sql-surface/",
+      "topics": [
+        "L5-sql-surface"
+      ],
+      "path_segments": [
+        "pgvector",
+        "L5-sql-surface"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/pgvector/L5-sql-surface/sql-registration/",
+      "topics": [
+        "sql-registration"
+      ],
+      "path_segments": [
+        "pgvector",
+        "L5-sql-surface",
+        "sql-registration"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/pgvector/L5-sql-surface/upgrade-and-operations/",
+      "topics": [
+        "upgrade-and-operations"
+      ],
+      "path_segments": [
+        "pgvector",
+        "L5-sql-surface",
+        "upgrade-and-operations"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/pgvector/L6-why-postgres-falls-short/",
+      "topics": [
+        "L6-why-postgres-falls-short"
+      ],
+      "path_segments": [
+        "pgvector",
+        "L6-why-postgres-falls-short"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/pgvector/L6-why-postgres-falls-short/postgres-index-framework/",
+      "topics": [
+        "postgres-index-framework"
+      ],
+      "path_segments": [
+        "pgvector",
+        "L6-why-postgres-falls-short",
+        "postgres-index-framework"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/pgvector/L6-why-postgres-falls-short/the-price-of-a-new-am/",
+      "topics": [
+        "the-price-of-a-new-am"
+      ],
+      "path_segments": [
+        "pgvector",
+        "L6-why-postgres-falls-short",
+        "the-price-of-a-new-am"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/pgvector/L7-deployment-and-tuning/",
+      "topics": [
+        "L7-deployment-and-tuning"
+      ],
+      "path_segments": [
+        "pgvector",
+        "L7-deployment-and-tuning"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/pgvector/L7-deployment-and-tuning/measuring-and-tuning-recall/",
+      "topics": [
+        "measuring-and-tuning-recall"
+      ],
+      "path_segments": [
+        "pgvector",
+        "L7-deployment-and-tuning",
+        "measuring-and-tuning-recall"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/pgvector/L7-deployment-and-tuning/pipeline-from-table-to-monitor/",
+      "topics": [
+        "pipeline-from-table-to-monitor"
+      ],
+      "path_segments": [
+        "pgvector",
+        "L7-deployment-and-tuning",
+        "pipeline-from-table-to-monitor"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/platform-meta/",
+      "topics": [
+        "platform-meta"
+      ],
+      "path_segments": [
+        "platform-meta"
+      ],
+      "migration_fallback": true,
+      "note": "合集层规则：直属文档对应旧 classify 的 fallback_stage 吸收人群（ORG-002/003 语义映射见 blog_builder/content/organization.py）"
+    },
+    {
+      "path_prefix": "source-tracks/platform-meta/L2-content-model/",
+      "topics": [
+        "L2-content-model"
+      ],
+      "path_segments": [
+        "platform-meta",
+        "L2-content-model"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/platform-meta/L3-build-pipeline/",
+      "topics": [
+        "L3-build-pipeline"
+      ],
+      "path_segments": [
+        "platform-meta",
+        "L3-build-pipeline"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/platform-meta/L4-info-architecture/",
+      "topics": [
+        "L4-info-architecture"
+      ],
+      "path_segments": [
+        "platform-meta",
+        "L4-info-architecture"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/",
+      "topics": [
+        "postgresql"
+      ],
+      "path_segments": [
+        "postgresql"
+      ],
+      "migration_fallback": true,
+      "note": "合集层规则：直属文档对应旧 classify 的 fallback_stage 吸收人群（ORG-002/003 语义映射见 blog_builder/content/organization.py）"
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L01-main/",
+      "topics": [
+        "L01-main"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L01-main"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L01-main/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L01-main",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L01-main/meson-pg/",
+      "topics": [
+        "meson-pg"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L01-main",
+        "meson-pg"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L01-main/postgresql-core-architecture/",
+      "topics": [
+        "postgresql-core-architecture"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L01-main",
+        "postgresql-core-architecture"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L01-main/postgresql-libpq-mechanism/",
+      "topics": [
+        "postgresql-libpq-mechanism"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L01-main",
+        "postgresql-libpq-mechanism"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L01-main/postgresql-module-architecture/",
+      "topics": [
+        "postgresql-module-architecture"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L01-main",
+        "postgresql-module-architecture"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L02-postmaster/",
+      "topics": [
+        "L02-postmaster"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L02-postmaster"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L02-postmaster/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L02-postmaster",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L02-postmaster/postgresql-background-worker/",
+      "topics": [
+        "postgresql-background-worker"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L02-postmaster",
+        "postgresql-background-worker"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L03-storage/",
+      "topics": [
+        "L03-storage"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L03-storage"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L03-storage/file/",
+      "topics": [
+        "file"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L03-storage",
+        "file"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L03-storage/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L03-storage",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L03-storage/linux-shared-memory/",
+      "topics": [
+        "linux-shared-memory"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L03-storage",
+        "linux-shared-memory"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L03-storage/mm/",
+      "topics": [
+        "mm"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L03-storage",
+        "mm"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L03-storage/postgresql-latch-mechanism/",
+      "topics": [
+        "postgresql-latch-mechanism"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L03-storage",
+        "postgresql-latch-mechanism"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L03-storage/postgresql-memory-management/",
+      "topics": [
+        "postgresql-memory-management"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L03-storage",
+        "postgresql-memory-management"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L03-storage/postgresql-shared-memory/",
+      "topics": [
+        "postgresql-shared-memory"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L03-storage",
+        "postgresql-shared-memory"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L04-access-heap/",
+      "topics": [
+        "L04-access-heap"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L04-access-heap"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L04-access-heap/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L04-access-heap",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L04-access-heap/postgresql-read-a-row-deep-dive/",
+      "topics": [
+        "postgresql-read-a-row-deep-dive"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L04-access-heap",
+        "postgresql-read-a-row-deep-dive"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L04-access-heap/postgresql-toast-deep-dive/",
+      "topics": [
+        "postgresql-toast-deep-dive"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L04-access-heap",
+        "postgresql-toast-deep-dive"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L04-access-heap/postgresql-toast-wal-logical-replication/",
+      "topics": [
+        "postgresql-toast-wal-logical-replication"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L04-access-heap",
+        "postgresql-toast-wal-logical-replication"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L05-access-transam/",
+      "topics": [
+        "L05-access-transam"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L05-access-transam"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L05-access-transam/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L05-access-transam",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L05-access-transam/opengauss-csn-total-ordering/",
+      "topics": [
+        "opengauss-csn-total-ordering"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L05-access-transam",
+        "opengauss-csn-total-ordering"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L05-access-transam/postgresql-autonomous-transaction/",
+      "topics": [
+        "postgresql-autonomous-transaction"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L05-access-transam",
+        "postgresql-autonomous-transaction"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L05-access-transam/postgresql-lock-levels/",
+      "topics": [
+        "postgresql-lock-levels"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L05-access-transam",
+        "postgresql-lock-levels"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L05-access-transam/postgresql-mvcc/",
+      "topics": [
+        "postgresql-mvcc"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L05-access-transam",
+        "postgresql-mvcc"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L05-access-transam/postgresql-row-lock/",
+      "topics": [
+        "postgresql-row-lock"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L05-access-transam",
+        "postgresql-row-lock"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L05-access-transam/postgresql-row-lock-deep-dive/",
+      "topics": [
+        "postgresql-row-lock-deep-dive"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L05-access-transam",
+        "postgresql-row-lock-deep-dive"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L05-access-transam/postgresql-running-xacts-snapshot/",
+      "topics": [
+        "postgresql-running-xacts-snapshot"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L05-access-transam",
+        "postgresql-running-xacts-snapshot"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L05-access-transam/postgresql-transaction-lifecycle/",
+      "topics": [
+        "postgresql-transaction-lifecycle"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L05-access-transam",
+        "postgresql-transaction-lifecycle"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L06-access-index/",
+      "topics": [
+        "L06-access-index"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L06-access-index"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L06-access-index/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L06-access-index",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L06-access-index/postgresql-core-features/",
+      "topics": [
+        "postgresql-core-features"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L06-access-index",
+        "postgresql-core-features"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L07-access-nbtree/",
+      "topics": [
+        "L07-access-nbtree"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L07-access-nbtree"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L07-access-nbtree/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L07-access-nbtree",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L07-access-nbtree/postgresql-partition-handling/",
+      "topics": [
+        "postgresql-partition-handling"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L07-access-nbtree",
+        "postgresql-partition-handling"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L07-access-nbtree/postgresql-vs-sqlserver-partitioning/",
+      "topics": [
+        "postgresql-vs-sqlserver-partitioning"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L07-access-nbtree",
+        "postgresql-vs-sqlserver-partitioning"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L08-catalog/",
+      "topics": [
+        "L08-catalog"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L08-catalog"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L08-catalog/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L08-catalog",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L08-catalog/postgresql-catalog-snapshot-deep-dive/",
+      "topics": [
+        "postgresql-catalog-snapshot-deep-dive"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L08-catalog",
+        "postgresql-catalog-snapshot-deep-dive"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L08-catalog/postgresql-catalog-storage/",
+      "topics": [
+        "postgresql-catalog-storage"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L08-catalog",
+        "postgresql-catalog-storage"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L08-catalog/postgresql-logical-replication-publish-via-partition-root/",
+      "topics": [
+        "postgresql-logical-replication-publish-via-partition-root"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L08-catalog",
+        "postgresql-logical-replication-publish-via-partition-root"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L08-catalog/postgresql-logical-replication-tables-lifecycle/",
+      "topics": [
+        "postgresql-logical-replication-tables-lifecycle"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L08-catalog",
+        "postgresql-logical-replication-tables-lifecycle"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L08-catalog/postgresql-read-catalog-table/",
+      "topics": [
+        "postgresql-read-catalog-table"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L08-catalog",
+        "postgresql-read-catalog-table"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L08-catalog/postgresql-schema-search-path/",
+      "topics": [
+        "postgresql-schema-search-path"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L08-catalog",
+        "postgresql-schema-search-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L08-catalog/postgresql-syscache-deep-dive/",
+      "topics": [
+        "postgresql-syscache-deep-dive"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L08-catalog",
+        "postgresql-syscache-deep-dive"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L09-xlog/",
+      "topics": [
+        "L09-xlog"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L09-xlog"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L09-xlog/full_page_writes/",
+      "topics": [
+        "full_page_writes"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L09-xlog",
+        "full_page_writes"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L09-xlog/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L09-xlog",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L09-xlog/postgresql-wal-record-types/",
+      "topics": [
+        "postgresql-wal-record-types"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L09-xlog",
+        "postgresql-wal-record-types"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L10-executor/",
+      "topics": [
+        "L10-executor"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L10-executor"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L10-executor/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L10-executor",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L10-executor/postgresql-parallel-worker/",
+      "topics": [
+        "postgresql-parallel-worker"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L10-executor",
+        "postgresql-parallel-worker"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L10-executor/postgresql-rangevar-and-data-structures/",
+      "topics": [
+        "postgresql-rangevar-and-data-structures"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L10-executor",
+        "postgresql-rangevar-and-data-structures"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L10-executor/postgresql-stream-execution-logic/",
+      "topics": [
+        "postgresql-stream-execution-logic"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L10-executor",
+        "postgresql-stream-execution-logic"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L11-optimizer/",
+      "topics": [
+        "L11-optimizer"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L11-optimizer"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L11-optimizer/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L11-optimizer",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L11-optimizer/postgresql-senior-kernel-developer/",
+      "topics": [
+        "postgresql-senior-kernel-developer"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L11-optimizer",
+        "postgresql-senior-kernel-developer"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L11-optimizer/postgresql-user-capabilities/",
+      "topics": [
+        "postgresql-user-capabilities"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L11-optimizer",
+        "postgresql-user-capabilities"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L12-commands/",
+      "topics": [
+        "L12-commands"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L12-commands"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L12-commands/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L12-commands",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L12-commands/postgresql-logical-replication-options/",
+      "topics": [
+        "postgresql-logical-replication-options"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L12-commands",
+        "postgresql-logical-replication-options"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L13-replication-physical/",
+      "topics": [
+        "L13-replication-physical"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L13-replication-physical"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L13-replication-physical/Postgresql存储、索引及系统优化、主备切换/",
+      "topics": [
+        "Postgresql存储、索引及系统优化、主备切换"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L13-replication-physical",
+        "Postgresql存储、索引及系统优化、主备切换"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L13-replication-physical/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L13-replication-physical",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L13-replication-physical/pgsql_repmgr/",
+      "topics": [
+        "pgsql_repmgr"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L13-replication-physical",
+        "pgsql_repmgr"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L13-replication-physical/postgresql-create-replication-slot-deep-dive/",
+      "topics": [
+        "postgresql-create-replication-slot-deep-dive"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L13-replication-physical",
+        "postgresql-create-replication-slot-deep-dive"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L13-replication-physical/postgresql-flame-graph/",
+      "topics": [
+        "postgresql-flame-graph"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L13-replication-physical",
+        "postgresql-flame-graph"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/",
+      "topics": [
+        "L14-replication-logical"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/opengauss-parallel-decoding-design/",
+      "topics": [
+        "opengauss-parallel-decoding-design"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "opengauss-parallel-decoding-design"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/pg-recvlogical-deep-dive/",
+      "topics": [
+        "pg-recvlogical-deep-dive"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "pg-recvlogical-deep-dive"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/pglogical详解/",
+      "topics": [
+        "pglogical详解"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "pglogical详解"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/pgoutput_change到HeapTupleSatisfiesVisibility调用栈分析/",
+      "topics": [
+        "pgoutput_change到HeapTupleSatisfiesVisibility调用栈分析"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "pgoutput_change到HeapTupleSatisfiesVisibility调用栈分析"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/polardb逻辑解码源码解读/",
+      "topics": [
+        "polardb逻辑解码源码解读"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "polardb逻辑解码源码解读"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/postgresql-apply-leader-worker-code-analysis/",
+      "topics": [
+        "postgresql-apply-leader-worker-code-analysis"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "postgresql-apply-leader-worker-code-analysis"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-lock-stream/",
+      "topics": [
+        "postgresql-apply-parallel-lock-stream"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "postgresql-apply-parallel-lock-stream"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-worker/",
+      "topics": [
+        "postgresql-apply-parallel-worker"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "postgresql-apply-parallel-worker"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-worker-code-analysis/",
+      "topics": [
+        "postgresql-apply-parallel-worker-code-analysis"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "postgresql-apply-parallel-worker-code-analysis"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/postgresql-apply-vs-client-dml/",
+      "topics": [
+        "postgresql-apply-vs-client-dml"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "postgresql-apply-vs-client-dml"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/postgresql-apply-worker-autonomous-transaction/",
+      "topics": [
+        "postgresql-apply-worker-autonomous-transaction"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "postgresql-apply-worker-autonomous-transaction"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-add-guc/",
+      "topics": [
+        "postgresql-logical-replication-add-guc"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "postgresql-logical-replication-add-guc"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-apply-parallel-tuning/",
+      "topics": [
+        "postgresql-logical-replication-apply-parallel-tuning"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "postgresql-logical-replication-apply-parallel-tuning"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-catalog-visibility/",
+      "topics": [
+        "postgresql-logical-replication-catalog-visibility"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "postgresql-logical-replication-catalog-visibility"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-ddl-dml-ordering/",
+      "topics": [
+        "postgresql-logical-replication-ddl-dml-ordering"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "postgresql-logical-replication-ddl-dml-ordering"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-ddl-trigger-apply-worker/",
+      "topics": [
+        "postgresql-logical-replication-ddl-trigger-apply-worker"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "postgresql-logical-replication-ddl-trigger-apply-worker"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-docker-setup/",
+      "topics": [
+        "postgresql-logical-replication-docker-setup"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "postgresql-logical-replication-docker-setup"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-end-to-end/",
+      "topics": [
+        "postgresql-logical-replication-end-to-end"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "postgresql-logical-replication-end-to-end"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-end-to-end-flow/",
+      "topics": [
+        "postgresql-logical-replication-end-to-end-flow"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "postgresql-logical-replication-end-to-end-flow"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-lsn-flow/",
+      "topics": [
+        "postgresql-logical-replication-lsn-flow"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "postgresql-logical-replication-lsn-flow"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-monitoring/",
+      "topics": [
+        "postgresql-logical-replication-monitoring"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "postgresql-logical-replication-monitoring"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-parallel-worker/",
+      "topics": [
+        "postgresql-logical-replication-parallel-worker"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "postgresql-logical-replication-parallel-worker"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-partitioned-insert-flow/",
+      "topics": [
+        "postgresql-logical-replication-partitioned-insert-flow"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "postgresql-logical-replication-partitioned-insert-flow"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-reorderbuffer-transaction/",
+      "topics": [
+        "postgresql-logical-replication-reorderbuffer-transaction"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "postgresql-logical-replication-reorderbuffer-transaction"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-slot-lsn-advance/",
+      "topics": [
+        "postgresql-logical-replication-slot-lsn-advance"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "postgresql-logical-replication-slot-lsn-advance"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-spill-deep-dive/",
+      "topics": [
+        "postgresql-logical-replication-spill-deep-dive"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "postgresql-logical-replication-spill-deep-dive"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-stream-publisher/",
+      "topics": [
+        "postgresql-logical-replication-stream-publisher"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "postgresql-logical-replication-stream-publisher"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-streaming-spill/",
+      "topics": [
+        "postgresql-logical-replication-streaming-spill"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "postgresql-logical-replication-streaming-spill"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-throughput-benchmark/",
+      "topics": [
+        "postgresql-logical-replication-throughput-benchmark"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "postgresql-logical-replication-throughput-benchmark"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-with-partitioned-tables/",
+      "topics": [
+        "postgresql-logical-replication-with-partitioned-tables"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "postgresql-logical-replication-with-partitioned-tables"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-worker-model/",
+      "topics": [
+        "postgresql-logical-replication-worker-model"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "postgresql-logical-replication-worker-model"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/postgresql-reorder-buffer-code-analysis/",
+      "topics": [
+        "postgresql-reorder-buffer-code-analysis"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "postgresql-reorder-buffer-code-analysis"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/postgresql-reorderbuffer-c-function-reference/",
+      "topics": [
+        "postgresql-reorderbuffer-c-function-reference"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "postgresql-reorderbuffer-c-function-reference"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/postgresql-snapbuild-deep-dive/",
+      "topics": [
+        "postgresql-snapbuild-deep-dive"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "postgresql-snapbuild-deep-dive"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/postgresql-snapbuild-find-snapshot-deep-dive/",
+      "topics": [
+        "postgresql-snapbuild-find-snapshot-deep-dive"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "postgresql-snapbuild-find-snapshot-deep-dive"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/postgresql-subscriber-process-model/",
+      "topics": [
+        "postgresql-subscriber-process-model"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "postgresql-subscriber-process-model"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/postgresql逻辑复制-DML/",
+      "topics": [
+        "postgresql逻辑复制-DML"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "postgresql逻辑复制-DML"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/逻辑解码/",
+      "topics": [
+        "逻辑解码"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "逻辑解码"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/逻辑解码DDL-Replay框架设计/",
+      "topics": [
+        "逻辑解码DDL-Replay框架设计"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "逻辑解码DDL-Replay框架设计"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L14-replication-logical/逻辑解码支持DDL/",
+      "topics": [
+        "逻辑解码支持DDL"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L14-replication-logical",
+        "逻辑解码支持DDL"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L15-replication-apply/",
+      "topics": [
+        "L15-replication-apply"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L15-replication-apply"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L15-replication-apply/ai_coding/",
+      "topics": [
+        "ai_coding"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L15-replication-apply",
+        "ai_coding"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L15-replication-apply/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L15-replication-apply",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L15-replication-apply/logical_parallel_apply/",
+      "topics": [
+        "logical_parallel_apply"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L15-replication-apply",
+        "logical_parallel_apply"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L15-replication-apply/pa_decode/",
+      "topics": [
+        "pa_decode"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L15-replication-apply",
+        "pa_decode"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L15-replication-apply/sqlserver/",
+      "topics": [
+        "sqlserver"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L15-replication-apply",
+        "sqlserver"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L16-utils/",
+      "topics": [
+        "L16-utils"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L16-utils"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L16-utils/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L16-utils",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L16-utils/pg-challahscript-tips/",
+      "topics": [
+        "pg-challahscript-tips"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L16-utils",
+        "pg-challahscript-tips"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L16-utils/postgresql-injection-points/",
+      "topics": [
+        "postgresql-injection-points"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L16-utils",
+        "postgresql-injection-points"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L16-utils/postgresql-injection-points-test-framework/",
+      "topics": [
+        "postgresql-injection-points-test-framework"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L16-utils",
+        "postgresql-injection-points-test-framework"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L16-utils/postgresql-injection-points-test-unreachable/",
+      "topics": [
+        "postgresql-injection-points-test-unreachable"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L16-utils",
+        "postgresql-injection-points-test-unreachable"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L17-extensions/",
+      "topics": [
+        "L17-extensions"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L17-extensions"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L17-extensions/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L17-extensions",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L17-extensions/pg-duckdb-deep-dive/",
+      "topics": [
+        "pg-duckdb-deep-dive"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L17-extensions",
+        "pg-duckdb-deep-dive"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L17-extensions/pg-stat-statements-deep-dive/",
+      "topics": [
+        "pg-stat-statements-deep-dive"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L17-extensions",
+        "pg-stat-statements-deep-dive"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L17-extensions/pgaudit-deep-dive/",
+      "topics": [
+        "pgaudit-deep-dive"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L17-extensions",
+        "pgaudit-deep-dive"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L17-extensions/pgbackrest-deep-dive/",
+      "topics": [
+        "pgbackrest-deep-dive"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L17-extensions",
+        "pgbackrest-deep-dive"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L17-extensions/pgcrypto-deep-dive/",
+      "topics": [
+        "pgcrypto-deep-dive"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L17-extensions",
+        "pgcrypto-deep-dive"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L17-extensions/pgvector-deep-dive/",
+      "topics": [
+        "pgvector-deep-dive"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L17-extensions",
+        "pgvector-deep-dive"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L17-extensions/postgis-deep-dive/",
+      "topics": [
+        "postgis-deep-dive"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L17-extensions",
+        "postgis-deep-dive"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L17-extensions/timescaledb-columnstore-deep-dive/",
+      "topics": [
+        "timescaledb-columnstore-deep-dive"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L17-extensions",
+        "timescaledb-columnstore-deep-dive"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L17-extensions/timescaledb-deep-dive/",
+      "topics": [
+        "timescaledb-deep-dive"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L17-extensions",
+        "timescaledb-deep-dive"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L18-foreign/",
+      "topics": [
+        "L18-foreign"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L18-foreign"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L18-foreign/citus-columnar-deep-dive/",
+      "topics": [
+        "citus-columnar-deep-dive"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L18-foreign",
+        "citus-columnar-deep-dive"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L18-foreign/citus-deep-dive/",
+      "topics": [
+        "citus-deep-dive"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L18-foreign",
+        "citus-deep-dive"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L18-foreign/cstore-fdw-deep-dive/",
+      "topics": [
+        "cstore-fdw-deep-dive"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L18-foreign",
+        "cstore-fdw-deep-dive"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L18-foreign/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L18-foreign",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L19-perf/",
+      "topics": [
+        "L19-perf"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L19-perf"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L19-perf/flame-graph-analysis/",
+      "topics": [
+        "flame-graph-analysis"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L19-perf",
+        "flame-graph-analysis"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L19-perf/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L19-perf",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L19-perf/pgbench-internals/",
+      "topics": [
+        "pgbench-internals"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L19-perf",
+        "pgbench-internals"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L20-ecosystem/",
+      "topics": [
+        "L20-ecosystem"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L20-ecosystem"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L20-ecosystem/database-selection-dimensions/",
+      "topics": [
+        "database-selection-dimensions"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L20-ecosystem",
+        "database-selection-dimensions"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L20-ecosystem/database-specialization-taxonomy/",
+      "topics": [
+        "database-specialization-taxonomy"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L20-ecosystem",
+        "database-specialization-taxonomy"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L20-ecosystem/heterogeneous-db-sync-approaches-and-tools/",
+      "topics": [
+        "heterogeneous-db-sync-approaches-and-tools"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L20-ecosystem",
+        "heterogeneous-db-sync-approaches-and-tools"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L20-ecosystem/pg-dont-do-this/",
+      "topics": [
+        "pg-dont-do-this"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L20-ecosystem",
+        "pg-dont-do-this"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L20-ecosystem/postgresql-community-gems/",
+      "topics": [
+        "postgresql-community-gems"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L20-ecosystem",
+        "postgresql-community-gems"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L20-ecosystem/postgresql-for-everything/",
+      "topics": [
+        "postgresql-for-everything"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L20-ecosystem",
+        "postgresql-for-everything"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L20-ecosystem/postgresql-history/",
+      "topics": [
+        "postgresql-history"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L20-ecosystem",
+        "postgresql-history"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/postgresql/L20-ecosystem/postgresql-vs-oracle-sqlserver-ddl/",
+      "topics": [
+        "postgresql-vs-oracle-sqlserver-ddl"
+      ],
+      "path_segments": [
+        "postgresql",
+        "L20-ecosystem",
+        "postgresql-vs-oracle-sqlserver-ddl"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/redis/",
+      "topics": [
+        "redis"
+      ],
+      "path_segments": [
+        "redis"
+      ],
+      "migration_fallback": true,
+      "note": "合集层规则：直属文档对应旧 classify 的 fallback_stage 吸收人群（ORG-002/003 语义映射见 blog_builder/content/organization.py）"
+    },
+    {
+      "path_prefix": "source-tracks/redis/L1-getting-started/",
+      "topics": [
+        "L1-getting-started"
+      ],
+      "path_segments": [
+        "redis",
+        "L1-getting-started"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/redis/L1-getting-started/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "redis",
+        "L1-getting-started",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/redis/L2-memory-and-strings/",
+      "topics": [
+        "L2-memory-and-strings"
+      ],
+      "path_segments": [
+        "redis",
+        "L2-memory-and-strings"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/redis/L2-memory-and-strings/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "redis",
+        "L2-memory-and-strings",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/redis/L3-data-structures/",
+      "topics": [
+        "L3-data-structures"
+      ],
+      "path_segments": [
+        "redis",
+        "L3-data-structures"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/redis/L3-data-structures/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "redis",
+        "L3-data-structures",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/redis/L4-command-execution/",
+      "topics": [
+        "L4-command-execution"
+      ],
+      "path_segments": [
+        "redis",
+        "L4-command-execution"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/redis/L4-command-execution/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "redis",
+        "L4-command-execution",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/redis/L5-networking/",
+      "topics": [
+        "L5-networking"
+      ],
+      "path_segments": [
+        "redis",
+        "L5-networking"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/redis/L5-networking/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "redis",
+        "L5-networking",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/redis/L6-persistence-and-replication/",
+      "topics": [
+        "L6-persistence-and-replication"
+      ],
+      "path_segments": [
+        "redis",
+        "L6-persistence-and-replication"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/redis/L6-persistence-and-replication/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "redis",
+        "L6-persistence-and-replication",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/redis/L7-cluster-and-ha/",
+      "topics": [
+        "L7-cluster-and-ha"
+      ],
+      "path_segments": [
+        "redis",
+        "L7-cluster-and-ha"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/redis/L7-cluster-and-ha/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "redis",
+        "L7-cluster-and-ha",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/redis/L8-extensions-and-observability/",
+      "topics": [
+        "L8-extensions-and-observability"
+      ],
+      "path_segments": [
+        "redis",
+        "L8-extensions-and-observability"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/redis/L8-extensions-and-observability/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "redis",
+        "L8-extensions-and-observability",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/spdk/",
+      "topics": [
+        "spdk"
+      ],
+      "path_segments": [
+        "spdk"
+      ],
+      "migration_fallback": true,
+      "note": "合集层规则：直属文档对应旧 classify 的 fallback_stage 吸收人群（ORG-002/003 语义映射见 blog_builder/content/organization.py）"
+    },
+    {
+      "path_prefix": "source-tracks/spdk/L1-getting-started/",
+      "topics": [
+        "L1-getting-started"
+      ],
+      "path_segments": [
+        "spdk",
+        "L1-getting-started"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/spdk/L1-getting-started/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "spdk",
+        "L1-getting-started",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/spdk/L2-runtime/",
+      "topics": [
+        "L2-runtime"
+      ],
+      "path_segments": [
+        "spdk",
+        "L2-runtime"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/spdk/L2-runtime/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "spdk",
+        "L2-runtime",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/spdk/L3-nvme/",
+      "topics": [
+        "L3-nvme"
+      ],
+      "path_segments": [
+        "spdk",
+        "L3-nvme"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/spdk/L3-nvme/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "spdk",
+        "L3-nvme",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/spdk/L4-bdev/",
+      "topics": [
+        "L4-bdev"
+      ],
+      "path_segments": [
+        "spdk",
+        "L4-bdev"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/spdk/L4-bdev/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "spdk",
+        "L4-bdev",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/spdk/L5-network/",
+      "topics": [
+        "L5-network"
+      ],
+      "path_segments": [
+        "spdk",
+        "L5-network"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/spdk/L5-network/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "spdk",
+        "L5-network",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/spdk/L6-production/",
+      "topics": [
+        "L6-production"
+      ],
+      "path_segments": [
+        "spdk",
+        "L6-production"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/spdk/L6-production/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "spdk",
+        "L6-production",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/vllm/",
+      "topics": [
+        "vllm"
+      ],
+      "path_segments": [
+        "vllm"
+      ],
+      "migration_fallback": true,
+      "note": "合集层规则：直属文档对应旧 classify 的 fallback_stage 吸收人群（ORG-002/003 语义映射见 blog_builder/content/organization.py）"
+    },
+    {
+      "path_prefix": "source-tracks/vllm/L1-getting-started/",
+      "topics": [
+        "L1-getting-started"
+      ],
+      "path_segments": [
+        "vllm",
+        "L1-getting-started"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/vllm/L1-getting-started/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "vllm",
+        "L1-getting-started",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/vllm/L2-engine-scheduling/",
+      "topics": [
+        "L2-engine-scheduling"
+      ],
+      "path_segments": [
+        "vllm",
+        "L2-engine-scheduling"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/vllm/L2-engine-scheduling/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "vllm",
+        "L2-engine-scheduling",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/vllm/L3-kv-cache/",
+      "topics": [
+        "L3-kv-cache"
+      ],
+      "path_segments": [
+        "vllm",
+        "L3-kv-cache"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/vllm/L3-kv-cache/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "vllm",
+        "L3-kv-cache",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/vllm/L4-model-execution/",
+      "topics": [
+        "L4-model-execution"
+      ],
+      "path_segments": [
+        "vllm",
+        "L4-model-execution"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/vllm/L4-model-execution/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "vllm",
+        "L4-model-execution",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/vllm/L5-distributed/",
+      "topics": [
+        "L5-distributed"
+      ],
+      "path_segments": [
+        "vllm",
+        "L5-distributed"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/vllm/L5-distributed/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "vllm",
+        "L5-distributed",
+        "learning-path"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/vllm/L6-serving-tuning/",
+      "topics": [
+        "L6-serving-tuning"
+      ],
+      "path_segments": [
+        "vllm",
+        "L6-serving-tuning"
+      ]
+    },
+    {
+      "path_prefix": "source-tracks/vllm/L6-serving-tuning/learning-path/",
+      "topics": [
+        "learning-path"
+      ],
+      "path_segments": [
+        "vllm",
+        "L6-serving-tuning",
+        "learning-path"
+      ]
+    }
+  ]
+}
