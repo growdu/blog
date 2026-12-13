@@ -245,11 +245,18 @@ def convert_spec(run, spec, tree, base_url, options):
         run.diag(LEVEL_WARNING, "META_TITLE_CONFLICT", source_rel,
                  message=f"元数据标题 {spec.doc.title!r} 与母稿标题 {body_title!r} 不一致，发布稿以母稿为准",
                  suggestion="如元数据应为权威，改母稿 front matter 后重新导出")
-        if spec.collection is not None and spec.series is not None and spec.seq:
+        if spec.collection is not None and spec.series is not None:
+            # 编号保留原策略：编号稳定（kept）沿用元数据编号，否则用系列内序号。
+            number = _seq_prefix(spec.doc.title) if spec.source_title_kept else None
+            if number is None:
+                number = f"{spec.seq:02d}" if spec.seq else ""
+            core = _strip_seq_prefix(body_title)
             display_title = (f"【{spec.collection.title}·{spec.series.id}】"
-                             f"{spec.seq:02d} {body_title}")
+                             f"{number} {core}".rstrip())
         else:
             display_title = body_title
+    # 回写 spec：后续的导读目录、README 都以**最终标题**为准，不脱节。
+    spec.display_title = display_title
 
     # HTML 字节量级（技术实测口径，约 10MB 粘贴硬限）：按粘贴正文计量。
     body_doc_html = _article_body_html(display_title, lead, body_html)
@@ -303,6 +310,12 @@ _SEQ_PREFIX_RE = re.compile(r"^\s*\d{1,3}[\s._、-]+")
 def _strip_seq_prefix(title):
     """剥掉标题开头的序号前缀，供编号不敏感的标题比对。"""
     return _SEQ_PREFIX_RE.sub("", title or "").strip()
+
+
+def _seq_prefix(title):
+    """取标题开头的序号（补零两位）；没有返回 None。"""
+    m = re.match(r"^\s*(\d{1,3})[\s._、-]+", title or "")
+    return f"{int(m.group(1)):02d}" if m else None
 
 
 def _article_body_html(title, lead, body_html):
@@ -376,18 +389,22 @@ def _digest_page(spec, tree, specs, include_unpublished):
 
 
 def _article_entries(tree, specs, cid, sid, include_unpublished, from_dir):
-    docs = sorted(tree.documents.get((cid, sid), []), key=lambda d: d.order)
+    """导读目录条目。优先用文章 spec 的**最终标题**（编号+冲突解析后），
+    保证目录与文章页不脱节；spec 缺席时退回 number_series 的编号决策。"""
+    docs = tree.documents.get((cid, sid), [])
     published = [d for d in docs
                  if d.status == metadata_mod.DOC_STATUS_PUBLISHED or include_unpublished]
+    numbered = {d.id: title for d, _i, title, _k in metadata_mod.number_series(published)}
     entries = []
-    for i, d in enumerate(published, 1):
+    for d in sorted(published, key=lambda x: x.order):
         art_spec = next((sp for sp in specs if sp.doc is d), None)
         pkg = ""
+        title = numbered[d.id]
         if art_spec is not None:
             pkg_path = "/".join(_package_dir(art_spec) + [render_mod.article_filename(art_spec)])
             pkg = posixpath.relpath(pkg_path, from_dir)
-        seq_title, _ = metadata_mod.article_seq_title(d, i)
-        entries.append({"title": seq_title, "package_path": pkg})
+            title = re.sub(r"^【[^】]*】", "", art_spec.display_title)
+        entries.append({"title": title, "package_path": pkg})
     return entries
 
 
@@ -579,7 +596,7 @@ def main(argv=None):
     manifest_articles = []
     readme_entries = []
 
-    all_specs = list(digest_specs) + list(specs)
+    all_specs = list(specs) + list(digest_specs)
     for spec in all_specs:
         rel_dir = "/".join(_package_dir(spec))
         rel_name = render_mod.article_filename(spec)

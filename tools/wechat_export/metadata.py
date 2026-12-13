@@ -321,13 +321,53 @@ def article_seq_title(doc, seq):
     return f"{seq:02d} {doc.title}", False
 
 
+def number_series(docs):
+    """系列内文章的发布编号（方案 §6：原编号稳定且与排序一致可保留）。
+
+    元数据标题按 order 排序后若**都带数字前缀且严格递增**，说明作者自己
+    有稳定的章节编号（可能跨系列全局连续，如 vLLM 合集 L1=01–02、
+    L2=03–04…），原样保留——重新编成系列内 01/02 会抹掉全局进度，
+    与文件名、站内 URL 也会错位。
+
+    否则（无编号/缺号/重复/不递增）按 order 生成系列内连续两位序号。
+
+    返回 [(doc, seq, seq_title, kept)]：seq 是系列内 1 起位置（manifest
+    用），seq_title 是进入标题的带号标题，kept 表示编号是否原样保留。
+    """
+    docs = sorted(docs, key=lambda d: d.order)
+    numbers = []
+    stable = True
+    for d in docs:
+        m = _SEQ_TITLE_RE.match(d.title)
+        if not m:
+            stable = False
+            break
+        n = int(m.group(1))
+        if numbers and n <= numbers[-1]:
+            stable = False
+            break
+        numbers.append(n)
+    out = []
+    for i, d in enumerate(docs, 1):
+        if stable:
+            out.append((d, i, d.title, True))
+        else:
+            t, kept = article_seq_title(d, i)
+            out.append((d, i, t, kept))
+    return out
+
+
 def build_article_spec(tree, repo_root, doc, include_unpublished=False):
     """一篇知识树文章 → ArticleSpec（命名规则：设计 §5）。"""
     collection = tree.collections[doc.collection_id]
     series = tree.series[(doc.collection_id, doc.series_id)]
     siblings = _published(tree.documents[(doc.collection_id, doc.series_id)], include_unpublished)
-    seq = siblings.index(doc) + 1 if doc in siblings else 0
-    seq_title, kept = article_seq_title(doc, seq) if seq else (doc.title, True)
+    seq = 0
+    seq_title, kept = doc.title, True
+    for d, i, title, kept_flag in number_series(siblings):
+        if d is doc:
+            seq, seq_title, kept = i, title, kept_flag
+            break
     display = f"【{collection.title}·{series.id}】{seq_title}"
     abs_path = os.path.normpath(os.path.join(repo_root, "docs", doc.docs_rel))
     return ArticleSpec(
@@ -457,8 +497,7 @@ def _series_specs(tree, repo_root, cid, sid, include_unpublished):
     specs = []
     collection = tree.collections[cid]
     series = tree.series[(cid, sid)]
-    for i, doc in enumerate(docs, 1):
-        seq_title, kept = article_seq_title(doc, i)
+    for doc, i, seq_title, kept in number_series(docs):
         specs.append(ArticleSpec(
             doc=doc, collection=collection, series=series, seq=i,
             source_abs=os.path.normpath(os.path.join(repo_root, "docs", doc.docs_rel)),
@@ -470,14 +509,14 @@ def _series_specs(tree, repo_root, cid, sid, include_unpublished):
 
 
 def series_numbering_diagnostics(specs):
-    """_series_specs 里攒下的编号冲突 → 诊断（文件:行号由调用方不要求）。"""
+    """编号被重排（原编号不稳定）时 → 诊断，提醒人工核对。"""
     out = []
     for spec in specs:
         if not spec.source_title_kept and spec.doc is not None:
             out.append(Diagnostic(
                 "warning", "META_TITLE_NUMBER_CONFLICT", spec.doc.source,
-                message=f"元数据标题编号与系列内顺序不一致：{spec.doc.title!r}（序列号 {spec.seq:02d}）",
-                suggestion="以系列排序生成的序号为准；如需固定编号请调整元数据 order"))
+                message=f"元数据标题编号不稳定，已按系列内顺序重排：{spec.doc.title!r}（序列号 {spec.seq:02d}）",
+                suggestion="编号应随 order 严格递增；如需固定编号请调整元数据标题或 order"))
     return out
 
 

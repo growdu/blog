@@ -582,6 +582,53 @@ def test_single_oversized_section_needs_manual(cli, tmp_path):
     assert parts[0].needs_manual_subdivision
 
 
+def test_global_chapter_numbering_preserved(cli, tmp_path):
+    """跨系列全局连续编号（严格递增）是作者的稳定编号：保留，不重排。
+
+    vLLM 合集就是这种形态：L1=01–02、L2=03–04……按系列内序号重排会把
+    L2 的「03」抹成「01」，与文件名、站内 URL 错位。
+    """
+    documents = [_doc(1, "01 一"), _doc(2, "02 二")]
+    repo = make_repo(tmp_path, documents=documents)
+    # 把元数据标题改成全局编号（系列内序号是 1/2，标题编号是 7/8）
+    (repo / "data/knowledge/content/documents/demo-L1.json").write_text(
+        json.dumps({"series_id": "L1", "collection_id": "demo",
+                    "items": [_doc(1, "07 一"), _doc(2, "08 二")]},
+                   ensure_ascii=False), encoding="utf-8")
+    code, outdir = run_cli(cli, repo, "--series", "demo:L1")
+    assert code == 0
+    html1 = find_html(outdir, "01-article.html")
+    html2 = find_html(outdir, "02-article.html")
+    # 保留元数据编号 07/08；标题文本与母稿 H1（"01 第一篇"）冲突 → 以母稿为准
+    assert "【演示合集·L1】07 第一篇" in html1
+    assert "【演示合集·L1】08 第二篇" in html2
+    report = load_json(outdir, "report.json")
+    assert not any(d["code"] == "META_TITLE_NUMBER_CONFLICT"
+                   for d in report["diagnostics"])
+    # 导读目录与文章页最终标题一致
+    digest = read(outdir, "demo/L1/index.html")
+    assert "07 第一篇" in digest and "08 第二篇" in digest
+
+
+def test_unstable_numbering_regenerated_with_warning(cli, tmp_path):
+    """编号重复/不递增 → 按 order 重排成连续序号，并出冲突告警。"""
+    repo = make_repo(tmp_path)
+    (repo / "data/knowledge/content/documents/demo-L1.json").write_text(
+        json.dumps({"series_id": "L1", "collection_id": "demo",
+                    "items": [_doc(1, "03 一"), _doc(2, "03 二")]},
+                   ensure_ascii=False), encoding="utf-8")
+    code, outdir = run_cli(cli, repo, "--series", "demo:L1")
+    assert code == 0
+    html1 = find_html(outdir, "01-article.html")
+    html2 = find_html(outdir, "02-article.html")
+    # 重排后用系列内序号；标题文本以母稿为准
+    assert "【演示合集·L1】01 第一篇" in html1
+    assert "【演示合集·L1】02 第二篇" in html2
+    report = load_json(outdir, "report.json")
+    assert any(d["code"] == "META_TITLE_NUMBER_CONFLICT"
+               for d in report["diagnostics"])
+
+
 # --- 产物纪律：--check 只读、原子写出、strict、manifest ------------------------
 
 
