@@ -2,7 +2,7 @@
 description: "RADOS 对象在盘上长什么样？按 v22 的真实结构讲清 BlueStore：没有 journal 的设计、Onode→Extent→Blob 三层对象模型、v22 可插拔的 allocator 家族、RocksDB 与 BlueFS 的分工，以及一次写到底什么时候才算落盘。"
 ---
 
-# 06 BlueStore：对象怎么变成 extent
+# BlueStore：对象怎么变成 extent
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

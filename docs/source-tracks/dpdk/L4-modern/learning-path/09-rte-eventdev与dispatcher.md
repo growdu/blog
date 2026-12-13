@@ -2,7 +2,7 @@
 description: "rte_eventdev 是 DPDK 的第三种编程模型：包不再属于某个队列，而是被投递给订阅它的处理者。本文讲清 device 与 adapter 的分工、事件环怎么把网卡包接进来、rx adapter 内部仍在轮询这个关键事实，以及 lib/dispatcher。"
 ---
 
-# 09 rte_eventdev 与 dispatcher：事件驱动的数据面
+# rte_eventdev 与 dispatcher：事件驱动的数据面
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

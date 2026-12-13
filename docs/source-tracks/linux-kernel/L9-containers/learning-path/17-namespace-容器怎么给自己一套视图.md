@@ -2,7 +2,7 @@
 description: "namespace 到底改了内核的什么：nsproxy 里那组指针、ns_common 公共头、clone 时 create_new_namespaces 的复制顺序、unshare 与 setns 两条路、pid namespace 的多套号、capability 怎么绑到 user ns 上。"
 ---
 
-# 17 namespace：容器怎么给自己一套视图
+# namespace：容器怎么给自己一套视图
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

@@ -2,7 +2,7 @@
 description: "epoll 到底快在哪：注册一次、就绪链表攒着；epitem 挂在红黑树、就绪链表、被监听 fd 的等待队列三处；rdllist 与 ovflist 怎么配合无锁扫描；ET 与 LT 差在哪；eventfd、signalfd、timerfd 三个通知 fd。"
 ---
 
-# 16 事件机制：epoll 与 eventfd、signalfd、timerfd
+# 事件机制：epoll 与 eventfd、signalfd、timerfd
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

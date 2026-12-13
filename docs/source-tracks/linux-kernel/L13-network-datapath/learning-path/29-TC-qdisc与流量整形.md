@@ -2,7 +2,7 @@
 description: "从 __dev_queue_xmit 跟到 qdisc 的 enqueue/dequeue：pfifo_fast、fq_codel、htb 各自怎么排队，u32/flower/bpf 怎么分类，tbf 与 police 怎么限速，以及换 qdisc 为什么会改延迟。"
 ---
 
-# 29 TC：qdisc 与流量整形
+# TC：qdisc 与流量整形
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

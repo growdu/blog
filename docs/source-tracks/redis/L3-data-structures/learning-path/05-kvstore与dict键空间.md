@@ -2,7 +2,7 @@
 description: "键空间在这棵树里是三层：redisDb 持有 kvstore，kvstore 持有一组按槽位切分的 dict，dict 底层是新的 bucket + child bucket 链。本文把三层逐个拆开，讲清槽位怎么定、键怎么落位、rehash 怎么走。"
 ---
 
-# 05 kvstore 与 dict：键空间的三层结构
+# kvstore 与 dict：键空间的三层结构
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

@@ -2,7 +2,7 @@
 description: "块层把 bio 翻译成 request，blk-mq 用软队列和硬件队列派发请求，elevator 决定下发顺序，NVMe 用 SQE/CQE 和门铃跑完全程。行号基于 v7.4 树。"
 ---
 
-# 08 块层与 I/O 调度：bio、request、blk-mq
+# 块层与 I/O 调度：bio、request、blk-mq
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

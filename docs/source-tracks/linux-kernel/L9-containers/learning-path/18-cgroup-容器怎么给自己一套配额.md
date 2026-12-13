@@ -2,7 +2,7 @@
 description: "cgroup 到底改了内核的什么：cgroup 树与 cgroup_root 的区别、css_set 怎么记录任务在哪个 cgroup、v2 的控制文件、subtree_control 与「no internal process」规则、cgroup.procs 写入后的迁移路径、四个控制器怎么记账。"
 ---
 
-# 18 cgroup：容器怎么给自己一套配额
+# cgroup：容器怎么给自己一套配额
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

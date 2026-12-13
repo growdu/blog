@@ -2,7 +2,7 @@
 description: "SPDK 27.01 里的 ring 和 mempool 已经不是 SPDK 自己的数据结构了：它们住在 env 抽象层底下，底下就是 DPDK 的 rte_ring 和 rte_mempool。SPDK 自己写的那部分缓冲区管理是 iobuf。行号基于 27.01.0-pre。"
 ---
 
-# 04 无锁底座：ring 与 mempool 住在哪
+# 无锁底座：ring 与 mempool 住在哪
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

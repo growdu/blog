@@ -2,7 +2,7 @@
 description: "Redis Cluster 在这棵 unstable 树里被拆成 cluster.c、cluster_legacy.c、cluster_asm.c 三层。本文讲清 16384 个槽位怎么算、shard 是什么、MOVED 与 ASK 的区别，以及 PFAIL 与 FAIL 两级故障判定。"
 ---
 
-# 13 Redis Cluster：槽位、重定向与故障检测
+# Redis Cluster：槽位、重定向与故障检测
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

@@ -4,7 +4,7 @@ tldr: "B-tree 的分裂靠右链与 high key 划定边界，页级内容锁让�
 difficulty: 4
 ---
 
-# 16 B-tree 的分裂与并发、Hash 索引的实现
+# B-tree 的分裂与并发、Hash 索引的实现
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

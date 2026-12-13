@@ -2,7 +2,7 @@
 description: "OOM killer 怎么选人：__alloc_pages_may_oom 的五道闸、oom_badness 的算分公式与 oom_score_adj 的权重、全局与 memcg OOM 的差别、oom_reaper 为什么更快还内存、dmesg 里 OOM 日志怎么读。"
 ---
 
-# 21 OOM killer：内存不够时内核怎么选人
+# OOM killer：内存不够时内核怎么选人
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

@@ -2,7 +2,7 @@
 description: "swap 的完整往返：swp_entry 怎么编码成 PTE、folio_alloc_swap 怎么占槽、swap_writeout 怎么攒批提交到块层、do_swap_page 换入走同步还是预读、zram 与 zswap 各站在哪一环。"
 ---
 
-# 20 swap：换出换入怎么落到盘上
+# swap：换出换入怎么落到盘上
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

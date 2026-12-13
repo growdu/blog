@@ -2,7 +2,7 @@
 description: "跟一个 IPv4 包走完 netfilter 的五个钩子：钩子表怎么排优先级、iptables 与 nftables 各自落在内核哪一行、conntrack 状态表怎么挂在钩子上、表满时丢的到底是哪个包。"
 ---
 
-# 28 netfilter 钩子与 conntrack
+# netfilter 钩子与 conntrack
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

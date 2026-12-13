@@ -4,7 +4,7 @@ tldr: "postmaster 只直接 fork 一部分进程，其余由别的进程申请�
 difficulty: 3
 ---
 
-# 15 后台进程家族：postmaster 拉起的每一个进程
+# 后台进程家族：postmaster 拉起的每一个进程
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

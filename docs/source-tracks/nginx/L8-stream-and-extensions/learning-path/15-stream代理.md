@@ -2,7 +2,7 @@
 description: "nginx 的 stream 子系统为什么不是一个 http 模块：它有自己的一套 phase 引擎与 session 结构，proxy 怎么把字节搬过去，UDP 怎么代理，proxy_protocol 藏在哪儿。行号基于 1.31.11 实测。"
 ---
 
-# 15 stream 代理
+# stream 代理
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

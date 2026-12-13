@@ -2,7 +2,7 @@
 description: "omap、快照、xattr、watch/notify 分别由谁实现、落在哪一层？按 v22 真实代码讲清 RADOS 对象的四个部分、omap 的四套 KV 前缀、快照的 snap 重映射与懒克隆、watch 的内存态与持久化边界。"
 ---
 
-# 08 RADOS 对象语义：omap、快照、xattr、watch/notify
+# RADOS 对象语义：omap、快照、xattr、watch/notify
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

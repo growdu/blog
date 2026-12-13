@@ -2,7 +2,7 @@
 description: "Redis 不直接用 malloc：zmalloc 用 PREFIX_SIZE 手写内存头记住每块分配的真实大小，用 per-thread slot 累加出 used_memory，OOM 交给统一 handler。"
 ---
 
-# 03 zmalloc：Redis 怎么记自己的内存
+# zmalloc：Redis 怎么记自己的内存
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

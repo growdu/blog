@@ -4,7 +4,7 @@ tldr: "EXPLAIN 的字段由执行器的 instrument 计数器与 pgBufferUsage �
 difficulty: 3
 ---
 
-# 22 性能剖析：把一条慢查询拆到函数一级
+# 性能剖析：把一条慢查询拆到函数一级
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

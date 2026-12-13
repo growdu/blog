@@ -2,7 +2,7 @@
 description: "一次 rbd 写是怎么变成一条 RADOS op 的？本章顺着 v22 重写后的 librbd 走一遍：api::Io 公开 API、ImageDispatchSpec 调度、WriteBlockImageDispatch 的写阻塞、object map 的写放大，最后落到 neorados。"
 ---
 
-# 13 RBD 写链路：一次块写是怎么变成一条 RADOS op 的
+# RBD 写链路：一次块写是怎么变成一条 RADOS op 的
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

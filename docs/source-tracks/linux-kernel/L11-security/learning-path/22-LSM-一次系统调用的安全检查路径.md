@@ -2,7 +2,7 @@
 description: "LSM 怎么把安全检查挂到内核对象上：钩子声明、v7.4 把 hlist 换成 static call、一次 open 从路径查找到 security_file_open 的检查点、capability 与 user namespace 怎么界定 root，以及多个 LSM 怎么叠成一条栈。"
 ---
 
-# 22 LSM：一次系统调用的安全检查路径
+# LSM：一次系统调用的安全检查路径
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

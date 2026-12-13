@@ -4,7 +4,7 @@ tldr: "apply worker 用 apply_dispatch 分发协议消息；一条远端事务�
 difficulty: 3
 ---
 
-# 23 订阅端 apply 与 DDL 同步：远端事务怎么在本地重放
+# 订阅端 apply 与 DDL 同步：远端事务怎么在本地重放
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

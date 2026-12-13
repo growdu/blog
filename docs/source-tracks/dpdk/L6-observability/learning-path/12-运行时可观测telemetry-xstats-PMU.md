@@ -2,7 +2,7 @@
 description: "怎么在不重启程序的情况下看清 DPDK 的运行状态？本文按 27.03 源码讲清 telemetry 的注册模型与 Unix socket 访问方式、ethdev 注册的那批 /ethdev/* 命令、xstats 与标准 stats 的区别，以及 PMU 计数与 perf 的配合。"
 ---
 
-# 12 运行时可观测：telemetry、xstats 与 PMU
+# 运行时可观测：telemetry、xstats 与 PMU
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

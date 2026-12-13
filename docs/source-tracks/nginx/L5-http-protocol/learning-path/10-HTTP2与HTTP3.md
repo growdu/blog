@@ -2,7 +2,7 @@
 description: "HTTP/2 的帧与 stream 在 nginx 里怎么落地，HTTP/3 的 QUIC 怎么被接住，以及两者的状态机分别挪到了哪里——为什么 worker_connections 在 HTTP/2 下要重新算。"
 ---
 
-# 10 HTTP/2 与 HTTP/3
+# HTTP/2 与 HTTP/3
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

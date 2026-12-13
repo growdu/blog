@@ -2,7 +2,7 @@
 description: "SPDK 27.01 的 NVMe-oF 目标端是怎么搭起来的：tgt、subsystem、namespace、qpair 四层对象各管什么，transport 怎么做成可插拔的方法表，TCP 传输如何落到 socket 抽象层，一次读请求怎么从 socket 走到 bdev 再走回来。"
 ---
 
-# 10 NVMe-oF：把一块盘变成一个服务
+# NVMe-oF：把一块盘变成一个服务
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

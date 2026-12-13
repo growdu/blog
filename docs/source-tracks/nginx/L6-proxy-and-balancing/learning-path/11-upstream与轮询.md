@@ -2,7 +2,7 @@
 description: "upstream 组在配置期怎么建起来、请求怎么从 location 一路走到后端、轮询表怎么维护、后端挂了怎么被摘掉。proxy 与 upstream 两个模块的分工也在这一章讲清楚。"
 ---
 
-# 11 upstream 与轮询
+# upstream 与轮询
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

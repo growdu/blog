@@ -2,7 +2,7 @@
 description: "guest 物理地址怎么落到 host 物理页：EPT violation 的处理链、tdp_mmu 与 shadow page table 的分工、MMU notifier 怎么和内存回收联动，以及气球与 free page reporting 怎么把空闲内存还给 host。"
 ---
 
-# 26 EPT 与内存虚拟化
+# EPT 与内存虚拟化
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

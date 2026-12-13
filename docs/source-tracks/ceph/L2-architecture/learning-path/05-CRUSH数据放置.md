@@ -2,7 +2,7 @@
 description: "一个 PG 怎么变成一组 OSD？按 v22 的真实结构讲清 CRUSH：源码在 src/crush/，哈希输入是 placement seed 不是 pgid，权重是 16.16 定点的「参与概率」，以及 up 到 acting 的三步后处理。"
 ---
 
-# 05 CRUSH：数据怎么落到这些盘上
+# CRUSH：数据怎么落到这些盘上
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

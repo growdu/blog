@@ -2,7 +2,7 @@
 description: "sendfile 到底省掉了哪一次拷贝？aio 什么时候反而不划算？directio 与 sendfile 为何互斥？静态文件为什么比反代快？从 ngx_http_static_handler 一路读到 ngx_linux_sendfile_chain。行号基于 1.31.11 实测。"
 ---
 
-# 13 静态文件与 sendfile
+# 静态文件与 sendfile
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

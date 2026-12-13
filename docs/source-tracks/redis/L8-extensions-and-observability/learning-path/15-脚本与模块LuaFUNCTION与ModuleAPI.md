@@ -2,7 +2,7 @@
 description: "EVAL 怎么在 Lua 沙箱里跑、SCRIPT LOAD 与 FUNCTION LOAD 差在哪、模块怎么 dlopen 进来并把命令塞进命令表、模块内存怎么算进 used_memory、这棵树新加的 keymeta 元数据类又是什么。"
 ---
 
-# 15 脚本与模块：Lua、FUNCTION 与 Module API
+# 脚本与模块：Lua、FUNCTION 与 Module API
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

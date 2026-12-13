@@ -2,7 +2,7 @@
 description: "KVM 怎么把 guest 里的一条指令变成一次 VM exit：三个 ioctl 各自建了什么、vCPU 为什么就是一个线程、vcpu_enter_guest 进 guest 前后各做了什么、VMX 退出原因码怎么分派、MMIO 为什么必须退回 QEMU，以及为什么绝大多数指令根本不退出。"
 ---
 
-# 25 KVM：一条指令怎么变成 VM exit
+# KVM：一条指令怎么变成 VM exit
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

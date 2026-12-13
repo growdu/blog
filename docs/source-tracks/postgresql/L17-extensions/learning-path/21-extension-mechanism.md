@@ -4,7 +4,7 @@ tldr: "扩展三层接入内核：装载层 dlopen 加 ABI 校验；能力层要
 difficulty: 3
 ---
 
-# 21 扩展机制：hook、类型系统与 CREATE EXTENSION
+# 扩展机制：hook、类型系统与 CREATE EXTENSION
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

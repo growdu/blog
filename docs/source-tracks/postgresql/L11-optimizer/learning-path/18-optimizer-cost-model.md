@@ -4,7 +4,7 @@ tldr: "RelOptInfo 描述关系，Path 描述方案，costsize.c 给方案标价�
 difficulty: 3
 ---
 
-# 18 优化器：从 Query 到 Plan——代价模型、路径选择与连接算法
+# 优化器：从 Query 到 Plan——代价模型、路径选择与连接算法
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

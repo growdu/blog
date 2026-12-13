@@ -2,7 +2,7 @@
 description: "内核这十几年换掉的东西：Rust 进了内核、io_uring 把系统调用换成提交队列、RISC-V 等新架构不断加入。本文按 v7.4 源码树拆开 rust/ 目录与 module! 宏、io_uring 的三个系统调用与 opcode 表、SBI 与 RISC-V 特权级，和 sched_ext。"
 ---
 
-# 12 现代内核的变化：Rust、io_uring、RISC-V 与多架构
+# 现代内核的变化：Rust、io_uring、RISC-V 与多架构
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

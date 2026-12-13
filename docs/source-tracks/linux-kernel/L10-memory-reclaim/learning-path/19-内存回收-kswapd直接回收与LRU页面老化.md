@@ -2,7 +2,7 @@
 description: "内存用了 90% 为什么不是问题：四条水位线怎么决定 kswapd 什么时候醒，直接回收为什么卡住的是业务线程，LRU 的 active/inactive 两条链怎么老化，shrink_node 到 shrink_folio_list 这条链每一步在做什么。"
 ---
 
-# 19 内存回收：kswapd、直接回收与 LRU 页面老化
+# 内存回收：kswapd、直接回收与 LRU 页面老化
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

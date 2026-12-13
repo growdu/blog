@@ -2,7 +2,7 @@
 description: "DPDK 有三条把工作交给硬件的路：cryptodev 做加密、ipsec 做 IPsec 协议栈、bpf 把一段 C 代码 JIT 成机器码。本文按 27.03 源码讲清 ipsec 与 cryptodev 的分工边界、eBPF 的加载与执行机制，以及「硬件卸载不等于不用 CPU」的边界在哪。"
 ---
 
-# 11 数据面卸载：cryptodev、ipsec 与 eBPF
+# 数据面卸载：cryptodev、ipsec 与 eBPF
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

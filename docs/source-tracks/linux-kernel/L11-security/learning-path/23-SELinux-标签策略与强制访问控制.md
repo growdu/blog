@@ -2,7 +2,7 @@
 description: "SELinux 怎么把标签、策略和一次判定串起来：context 的四个字段与 SID、标签写进 xattr 的时机、avtab 与 access vector、为什么必须有 AVC、v6.16 之后的每任务 AVD 缓存、域转换，以及一条 avc: denied 怎么读。"
 ---
 
-# 23 SELinux：标签、策略与强制访问控制
+# SELinux：标签、策略与强制访问控制
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

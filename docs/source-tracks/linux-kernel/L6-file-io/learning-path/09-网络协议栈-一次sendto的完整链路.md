@@ -2,7 +2,7 @@
 description: "一次 sendto 从系统调用走到网卡：socket 层、sk_buff、TCP/UDP 发送、netfilter 钩子、qdisc 与驱动逐层拆开，每处给出 v7.4.0-rc3 树里的真实行号。"
 ---
 
-# 09 网络协议栈：一次 `sendto` 的完整链路
+# 网络协议栈：一次 `sendto` 的完整链路
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

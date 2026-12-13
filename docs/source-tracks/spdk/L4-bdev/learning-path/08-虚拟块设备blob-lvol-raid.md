@@ -2,7 +2,7 @@
 description: "blob、lvol、raid 这三个虚拟块设备怎么在下层 bdev 之上再合成一层：blob 的写时复制、lvol 的按需分配、raid 的条带与副本，外加三者的空间账与 JSON-RPC 入口。"
 ---
 
-# 08 虚拟块设备：blob、lvol 与 raid
+# 虚拟块设备：blob、lvol 与 raid
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

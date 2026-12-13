@@ -2,7 +2,7 @@
 description: "发包那一侧到底发生了什么：rte_eth_tx_burst 为什么几乎什么都不做、mbuf 的所有权在应用与驱动之间怎么交接、tx_free_thresh 怎么触发回收，以及 rte_eth_tx_done 这套老 API 为什么已经不存在了。以 i40e 为例逐行读。"
 ---
 
-# 16 发送路径：tx 队列与 mbuf 所有权
+# 发送路径：tx 队列与 mbuf 所有权
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

@@ -2,7 +2,7 @@
 description: "内核给了你一整层观测手段：tracepoint、kprobe、perf、eBPF、/proc、debugfs、crash。这一章讲每层能看什么、开销多大、什么时候该用哪一层，以及怎么把 perf 与 ftrace 组合起来定位真正的性能问题。行号基于 v7.4 树。"
 ---
 
-# 11 观测与调试：perf、ftrace、bpftrace、crash、eBPF
+# 观测与调试：perf、ftrace、bpftrace、crash、eBPF
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

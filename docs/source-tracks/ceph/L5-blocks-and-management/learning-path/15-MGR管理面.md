@@ -2,7 +2,7 @@
 description: "MGR 是 Ceph 的管理面：它跑 30 多个 Python 模块，做 balancer、dashboard、告警与编排。本章讲 active/standby 两个角色怎么切换、PyModule 的加载与「每模块一线程」的模型、GIL 约束、模块能拿到哪些状态与接口，附 v22 对照表。"
 ---
 
-# 15 MGR 管理面：模块、balancer 与观测
+# MGR 管理面：模块、balancer 与观测
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

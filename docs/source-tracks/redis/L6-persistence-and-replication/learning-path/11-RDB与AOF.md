@@ -2,7 +2,7 @@
 description: "RDB 是二进制快照，AOF 是增量日志（base 段默认是 RDB）。这棵树里 RDB 版本号是 17，过期时间写进 key 元数据而不是独立的 expires 表；AOF 用 manifest 把 base 和 incr 串起来。本文讲两者的磁盘格式、fork 快照、fsync 策略与启动加载。"
 ---
 
-# 11 RDB 与 AOF：数据怎么落到盘上
+# RDB 与 AOF：数据怎么落到盘上
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

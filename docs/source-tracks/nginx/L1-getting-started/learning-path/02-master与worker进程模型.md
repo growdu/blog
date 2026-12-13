@@ -2,7 +2,7 @@
 description: "nginx 的 master 与 worker 各干什么？为什么 worker 数通常等于 CPU 核数？reload 时旧 worker 怎么优雅退场、服务为什么不断？worker 崩了谁来兜底？行号基于 1.31.11 实测。"
 ---
 
-# 02 master 与 worker 进程模型
+# master 与 worker 进程模型
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

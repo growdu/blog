@@ -2,7 +2,7 @@
 description: "从 make defconfig 到 /sbin/init：.config → Kbuild → vmlinux → bzImage 的构建流水线，以及 bootloader → 自解压 → start_kernel → rest_init → kernel_init 的启动链，行号见 v7.4 树"
 ---
 
-# 02 编译与启动：从 `start_kernel` 到第一个用户态进程
+# 编译与启动：从 `start_kernel` 到第一个用户态进程
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

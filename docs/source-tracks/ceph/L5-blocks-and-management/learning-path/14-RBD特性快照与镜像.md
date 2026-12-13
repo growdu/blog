@@ -2,7 +2,7 @@
 description: "v22 的 RBD 元数据层怎么工作？本章讲特性位（features）的四组语义与开启链路、快照创建的七步与 object map 快照、journal 的十态状态机与 replay、镜像的 promote/demote，附 v22 对照表。"
 ---
 
-# 14 RBD 的元数据层：特性位、快照、journal 与镜像
+# RBD 的元数据层：特性位、快照、journal 与镜像
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

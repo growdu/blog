@@ -2,7 +2,7 @@
 description: "rte_graph 把转发逻辑组织成一张图：DPDK 负责调度这张图上的节点，你只管连边。本文按 27.03 源码讲清 graph 与 node 的分工、节点怎么注册、16 个内置节点分别干什么、26.11 那次调度算法改写，以及 rte_graph 和 rte_node 两套 API 名字的关系。"
 ---
 
-# 08 rte_graph 与 rte_node：把转发逻辑组织成图
+# rte_graph 与 rte_node：把转发逻辑组织成图
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

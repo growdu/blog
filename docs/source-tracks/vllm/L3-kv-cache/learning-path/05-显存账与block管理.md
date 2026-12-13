@@ -2,7 +2,7 @@
 description: "把 KV cache 的显存账算平：一个 token 在一层占多少字节、vLLM 怎么把显存切成固定大小的 block、谁来分配、空闲 block 怎么串成链表、block table 怎么交到 attention 后端，以及显存不够时调度器看到的信号。"
 ---
 
-# 05 显存账与 block 管理
+# 显存账与 block 管理
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

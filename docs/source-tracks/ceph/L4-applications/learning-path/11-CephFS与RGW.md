@@ -2,7 +2,7 @@
 description: "RADOS 只提供对象、原子写、快照和 omap。本章按 v22 源码拆开 CephFS 与 RGW 在上面加的两套系统：CephFS 的目录树、权限、capability 与 MDS 事务日志，RGW 的 S3 协议、桶索引与对象版本，以及元数据落在哪个池、日志怎么保证崩溃一致。"
 ---
 
-# 11 CephFS 与 RGW：RADOS 之上加了什么
+# CephFS 与 RGW：RADOS 之上加了什么
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

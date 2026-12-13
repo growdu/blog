@@ -2,7 +2,7 @@
 description: "SPDK 的 bdev 怎么把 NVMe、blob、lvol、raid 统一成一个块设备接口：两个核心结构体、注册表与名字唯一性、claim/open/close 三件套，以及一次读请求从入口到后端 submit_request 的完整路径。行号基于 27.01.0-pre。"
 ---
 
-# 07 bdev：把异构存储统一成一个接口
+# bdev：把异构存储统一成一个接口
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

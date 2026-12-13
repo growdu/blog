@@ -2,7 +2,7 @@
 description: "内核里只有一个 task_struct、没有线程：fork/clone/vfork 的调用链、copy_process 复制了什么、COW 为什么让 fork 不复制物理页、execve 怎么原地换掉进程镜像，行号基于 v7.4 树。"
 ---
 
-# 03 进程与线程：fork、clone、exec 到底做了什么
+# 进程与线程：fork、clone、exec 到底做了什么
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

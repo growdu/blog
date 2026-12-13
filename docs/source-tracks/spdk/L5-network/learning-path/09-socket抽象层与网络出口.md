@@ -2,7 +2,7 @@
 description: "SPDK 27.01 的树里没有网卡层，它的网络出口是一套可替换的 socket 抽象层。这篇讲 spdk_net_impl 插件接口、sock_group 的轮询模型、两种接进事件循环的方式，以及 NVMe-oF 的 TCP 传输怎么吃这一层。行号基于 27.01.0-pre。"
 ---
 
-# 09 socket 抽象层：SPDK 的网络出口
+# socket 抽象层：SPDK 的网络出口
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

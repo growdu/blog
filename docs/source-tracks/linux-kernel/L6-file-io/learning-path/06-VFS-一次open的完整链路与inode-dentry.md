@@ -2,7 +2,7 @@
 description: "一次 openat 从系统调用入口到 struct file 落地，要穿过哪些函数与结构体？本文按 v7.4 源码树拆开 VFS 的六个核心结构体、路径解析的快慢两段、dentry 缓存、super_block 与挂载、fd 表、权限与打开标志，行号可逐条核对。"
 ---
 
-# 06 VFS：一次 `open` 的完整链路与 inode/dentry
+# VFS：一次 `open` 的完整链路与 inode/dentry
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

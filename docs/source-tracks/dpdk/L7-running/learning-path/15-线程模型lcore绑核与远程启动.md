@@ -2,7 +2,7 @@
 description: "DPDK 的快，一半来自线程模型：lcore 到底是什么、EAL 怎么把活派到各个核、主线程与 worker 之间的管道握手怎么实现，以及主从多进程怎么协作。逐行读 rte_eal_init 到 rte_eal_remote_launch。源码基于 27.03.0-rc0。"
 ---
 
-# 15 线程模型：lcore、绑核与远程启动
+# 线程模型：lcore、绑核与远程启动
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

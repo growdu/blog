@@ -2,7 +2,7 @@
 description: "DPAA2 是 NXP 的数据面加速架构，DPDK 在它上面有一套完全不同于 x86 的玩法：硬件 mempool、DPNI 硬件解析、QBMAN 取帧、多 portal 通道。本文把 drivers/net/dpaa2 与 drivers/mempool/dpaa2 拆开看。"
 ---
 
-# 10 DPAA2 上的 DPDK：硬件 mempool 与 DPNI
+# DPAA2 上的 DPDK：硬件 mempool 与 DPNI
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

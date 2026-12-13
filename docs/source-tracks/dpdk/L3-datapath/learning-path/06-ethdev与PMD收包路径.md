@@ -2,7 +2,7 @@
 description: "一个包从网卡的接收描述符变成 mbuf，中间到底发生了什么？本文按 27.03 源码把这条链路拆开：ethdev 的设备模型、rte_eth_rx_burst 的四行、fast-path ops 怎么装上去、PCI 设备怎么变成端口，并以 i40e 为例逐行读 i40e_recv_pkts()。"
 ---
 
-# 06 ethdev 与 PMD：一次收包的完整路径
+# ethdev 与 PMD：一次收包的完整路径
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

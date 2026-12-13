@@ -2,7 +2,7 @@
 description: "一个请求怎么找到该走的虚拟主机和 location：Host 头如何选出 server、location 的四类形态与匹配顺序、if 在哪个阶段求值、try_files 落在哪个 phase。行号基于 nginx 1.31.11。"
 ---
 
-# 08 server 与 location 的查找
+# server 与 location 的查找
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

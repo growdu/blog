@@ -2,7 +2,7 @@
 description: "RESP2/RESP3 类型标记与 HELLO 3 协商、命令解析路径、addReply 回复原语、输出缓冲三种形态与 client-output-buffer-limit、connection 抽象层、CLIENT_* 状态位、阻塞与 pubsub 共存。"
 ---
 
-# 09 RESP 协议与连接层
+# RESP 协议与连接层
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

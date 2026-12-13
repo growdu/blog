@@ -2,7 +2,7 @@
 description: "Sentinel 只做主从架构下的故障转移：它用 SDOWN/ODOWN 两级判定发现主节点挂了，达成 quorum 后选新主、发 SLAVEOF NO ONE 提升它，再让其余从节点改指向。"
 ---
 
-# 14 Sentinel：主从切换的状态机
+# Sentinel：主从切换的状态机
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |
