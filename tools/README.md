@@ -244,7 +244,8 @@ front matter 切分（`split_fm`）、标题提取（`front_matter_title` / `ext
 
 把 `docs/` 母稿整理成能在公众号编辑器粘贴、预览的独立发布包。**只生成
 待人工导入的产物**——不登录、不上传、不发布，也不改写 `docs/`。方案见
-`design/docs适配微信公众号方案.md`，实现设计见 `design/微信公众号适配器设计.md`。
+`design/docs适配微信公众号方案.md`，实现设计见 `design/微信公众号适配器设计.md`，
+**操作手册见 `design/微信公众号导出器使用说明.md`**。
 
     python3 tools/export-wechat.py --article docs/source-tracks/vllm/L1-getting-started/learning-path/01-编译与代码地图.md
     python3 tools/export-wechat.py --series vllm:L1        # 一个系列 + 系列导读
