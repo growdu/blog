@@ -82,6 +82,19 @@ jobs:
         run: npm install
       - name: Security audit
         run: npm audit --audit-level=high || true
+      - name: Install blog builder
+        # 新构建引擎（src/blog_builder/，见 design/构建系统重构详细设计.md）。
+        # 引擎单测与后续 `python -m blog_builder` 都依赖这一步；
+        # dev extra 里带 pytest，供下一步单测用。
+        # PIP_BREAK_SYSTEM_PACKAGES: runner 镜像的 PEP 668 externally-managed
+        # 环境会拒装系统级 pip 包。
+        env:
+          PIP_BREAK_SYSTEM_PACKAGES: '1'
+        run: python3 -m pip install --quiet -e ".[dev]"
+      - name: Engine unit tests
+        # 引擎单测放链条最前：fail fast，不浪费后面的同步与渲染。
+        # 依赖 source/ 的 golden 对照测试在此处自动跳过（此刻还没跑 sync）。
+        run: python3 -m pytest tests/engine -q
       - name: Sync content to Hexo
         run: python3 tools/sync-hexo.py
       - name: Build learning path
@@ -370,6 +383,14 @@ jobs:
           node-version: '22'
       - name: Install Hexo dependencies
         run: npm install
+      - name: Install blog builder
+        # 与 build job 相同：引擎安装 + 单测，双 job 必须保持同链
+        # （tests/test_ci_build_chain.py 的守卫目的）。
+        env:
+          PIP_BREAK_SYSTEM_PACKAGES: '1'
+        run: python3 -m pip install --quiet -e ".[dev]"
+      - name: Engine unit tests
+        run: python3 -m pytest tests/engine -q
       - name: Configure GitHub Pages build
         env:
           PAGES_CLIENT_ID: ${{ secrets.GITALK_PAGES_CLIENT_ID }}

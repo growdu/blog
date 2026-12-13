@@ -1,6 +1,8 @@
 # Build output
 public/
 /source/
+# 构建引擎 staging 区（详设 §8.1）：与 source/ 同仓库分区、可随时删除
+/build/
 !/source/all/
 !/source/recommended/
 
