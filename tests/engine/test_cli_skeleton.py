@@ -38,12 +38,23 @@ def test_version_prints_package_version():
     assert "blog_builder" in proc.stdout
 
 
-def test_unimplemented_subcommand_exits_two():
-    """骨架阶段子命令未实现，走退出码 2（详设 §6.3：用法/内部异常）。
+def test_validate_implemented_exits_zero_on_current_data():
+    """validate（PR-2 落地）对现状 data/ 全绿退出 0。
 
-    行为落地后（PR-2 起）这条断言会被对应命令的真实退出码语义取代。
+    现状只有 warning（CFG-003/004），无 error——若哪天变成退出 1，
+    说明活动配置出现了 error 级问题，这条测试会拦住「悄悄红着提交」。
     """
     proc = _run_cli("validate")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+def test_unimplemented_subcommand_exits_two():
+    """未实现子命令走退出码 2（详设 §6.3：用法/内部异常）。
+
+    build/plan/explain 尚未落地（按开发计划 PR-6/PR-5 节奏），
+    validate 已在 PR-2 实现并有独立冒烟测试。
+    """
+    proc = _run_cli("build")
     assert proc.returncode == 2
     assert "尚未实现" in proc.stderr
 

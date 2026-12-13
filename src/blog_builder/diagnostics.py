@@ -31,6 +31,7 @@ CODE_TABLE: dict[str, tuple[str, str]] = {
     "CFG-001": ("error", "schema 校验失败（类型/必填/枚举）"),
     "CFG-002": ("warning", "未知字段（第一版不阻塞）"),
     "CFG-003": ("warning", "废弃字段（旧键仍可用，报新键名）"),
+    "CFG-004": ("warning", "长 note（>200 字符；迁移历史文本应移入设计/迁移文档）"),
     "DISC-001": ("error", "front matter 解析失败"),
     "DISC-002": ("warning", "标题回退到文件名"),
     "DISC-201": ("warning", "日期落到 2024-01-01 兜底（疑似未提交即构建）"),
