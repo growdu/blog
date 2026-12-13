@@ -92,19 +92,21 @@ PR-5 对照时按 kind 过滤。
 
 ``OrganizationTrail`` 不含 collection_id / series_id / home_order /
 URL——那些是博客平台视图字段。trail 结果落到
-``DocumentRecord.content_topics`` 的接线属后续 PR（views/plan）。
+``DocumentRecord.content_topics`` 的接线入口是 :func:`organize_records`
+（PR-5）：层级链（``path_segments``）只随 trail/结果对象走，不进记录。
 """
 
 from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+from blog_builder.content.model import DocumentRecord
 from blog_builder.diagnostics import Diagnostic
 
 __all__ = [
@@ -125,6 +127,7 @@ __all__ = [
     "RuleMatch",
     "load_rules",
     "organize",
+    "organize_records",
     "parse_rules",
     "resolve_document",
     "rule_matches",
@@ -678,6 +681,37 @@ def organize(
     return OrganizationResult(
         trails=tuple(trails), diagnostics=tuple(diagnostics)
     )
+
+
+def organize_records(
+    records: Sequence[DocumentRecord],
+    rules: OrganizationRules,
+    *,
+    file_for: Callable[[str], str] | None = None,
+) -> tuple[list[DocumentRecord], OrganizationResult]:
+    """把组织轨迹接线回文档记录（PR-5 交付物：``content_topics`` 回填）。
+
+    ``DocumentRecord.content_topics`` 在 PR-3/4 交付时恒为空（model.py
+    注记「PR-4 落地，本 PR 恒空」）；本函数是那层接线的唯一入口：
+
+    1. 逐篇 :func:`resolve_document`（:func:`organize` 的全量入口，
+       含 ORG-001/002/003/012 文档级诊断）；
+    2. 用 ``dataclasses.replace`` 产出**新记录**（frozen 模型，原记录
+       不动），把获胜规则的 ``content_topics`` 填回 ``content_topics``。
+
+    层级链（``path_segments``）与规则命中明细**不进记录**（§4.2：
+    trail 才携带层级链；记录的平台无关事实只到 topic）——需要层级链
+    的消费方（views/plan）用返回的 :class:`OrganizationResult`。
+
+    返回 ``(填好的记录列表, 组织结果)``；记录顺序与输入一致。
+    """
+    result = organize((r.rel_path for r in records), rules, file_for=file_for)
+    trails = {t.rel_path: t for t in result.trails}
+    filled = [
+        replace(r, content_topics=trails[r.rel_path].content_topics)
+        for r in records
+    ]
+    return filled, result
 
 
 # ---------------------------------------------------------------------------

@@ -1,8 +1,10 @@
 {
-  "_comment": "PR-2 阶段 1 的已知 warning 白名单初始快照（详设 §10-1：--strict 下已知 warning 白名单机制）。条目形状 {code, file, max_count}，file 可为 glob，max_count 省略=不限；apply_allowlist 把命中条目降为 info（不删除），超出 max_count 的部分保持 warning，--strict 即失败——防止已知 warning 静默增长。当前现状：CFG-003×19（learning-path.json 的 13+6 条 track_match 旧键）与 CFG-004×2（learning-path.json/journey.json 的长 note）。改数据后若命中数变化，先人工过一遍 warning 清单再更新这里的配额。",
+  "_comment": "已知 warning 白名单初始快照（详设 §10-1：--strict 下已知 warning 白名单机制）。条目形状 {code, file, max_count}，file 可为 glob，max_count 省略=不限；apply_allowlist 把命中条目降为 info（不删除），超出 max_count 的部分保持 warning，--strict 即失败——防止已知 warning 静默增长。当前现状（2026-12-13，validate 全域）：CFG-003×19（learning-path.json 的 13+6 条 track_match 旧键）、CFG-004×2（learning-path.json/journey.json 的长 note）、ORG-002×19（source-tracks 各合集直属 _index.md——目录元数据，旧 classify 从不把它们当文章分类，迁移对照性质，PR-9 换 curated 规则后随码退役）、DISC-002×32（标题回退文件名的历史文档）。改数据后若命中数变化，先人工过一遍 warning 清单再更新这里的配额。",
   "entries": [
     {"code": "CFG-003", "file": "data/learning-path.json", "max_count": 19},
     {"code": "CFG-004", "file": "data/learning-path.json", "max_count": 1},
-    {"code": "CFG-004", "file": "data/journey.json", "max_count": 1}
+    {"code": "CFG-004", "file": "data/journey.json", "max_count": 1},
+    {"code": "ORG-002", "file": "docs/source-tracks/*/_index.md", "max_count": 19},
+    {"code": "DISC-002", "file": "docs/source-tracks/*", "max_count": 32}
   ]
 }
