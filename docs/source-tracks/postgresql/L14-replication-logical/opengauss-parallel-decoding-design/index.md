@@ -1,5 +1,4 @@
 ---
-title: openGauss 并行解码设计原理深度拆解:reader + 多 worker + CSN 三层架构的源码级剖析
 date: 2026-10-19
 author: growdu
 categories:
@@ -22,7 +21,7 @@ tags:
 description: "PG 原版逻辑复制采用单线程顺序解码(参考 ~/cwork/postgresql/src/backend/replication/logical/reorderbuffer.c 5615 行、decode.c 1316 行):"
 ---
 
-# openGauss 并行解码设计原理深度拆解:reader + 多 worker + CSN 三层架构的源码级剖析
+# openGauss：并行解码三层架构
 
 > 配套源码:`~/cwork/openGauss-server/`(openGauss **v5.0.5**,tag `v5.0.5`,commit `08fdae524`),并行解码核心代码在 `src/gausskernel/storage/replication/logical/`(约 3335 行) + 继承自 PostgreSQL 的逻辑复制框架。本文所有 `src/...` 行号都相对 **openGauss 源码树根**;与 PostgreSQL 对照处另行标注 `src/backend/...`
 >

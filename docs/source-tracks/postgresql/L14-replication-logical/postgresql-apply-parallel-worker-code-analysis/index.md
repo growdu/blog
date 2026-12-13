@@ -1,5 +1,4 @@
 ---
-title: applyparallelworker.c 源码深度解析:1655 行代码的完整结构与模块协作
 date: 2026-09-16
 author: growdu
 categories:
@@ -17,7 +16,7 @@ tags:
 description: "源码位置:src/backend/replication/logical/applyparallelworker.c(1655 行)。"
 ---
 
-# applyparallelworker.c 源码深度解析:1655 行代码的完整结构与模块协作
+# Apply Worker：1655 行源码解析
 
 > 配套源码:`~/cwork/postgres`(PostgreSQL 18.7 / REL_18_7)
 >

@@ -2,7 +2,7 @@
 description: "PostgreSQL 原生 logical decoding 解不出 DDL，因为 output plugin 回调里没有 DDL 这一类；本文讲清底层能力为什么够不着 DDL，以及 pglogical、PolarDB、openGauss 各自怎么绕过去、代价是什么。"
 ---
 
-# 逻辑解码支持DDL
+# 逻辑解码：输出插件够不着 DDL
 
 逻辑解码需要源端数据库把DDL转换成某一种格式存储，可以是某种数据库语法格式的sql或者其他格式的文本文件，比如json。
 

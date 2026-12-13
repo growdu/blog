@@ -10,7 +10,7 @@ difficulty: 3
 | --- | --- | --- |
 | growdu | 初稿。订阅端 apply 的执行路径、事务边界与 replication origin、表同步与槽位同步、PG 17 起的冲突检测、并行 apply，以及 DDL 同步在上游的真实边界。源码锚定 REL_18_7（`/work/ai/cwork/postgres-rel18_7`） | 2026-12-11 |
 
-> 上一章 [13 逻辑复制深入](../../L14-replication-logical/learning-path/13-logical-replication.md)
+> 上一章 [逻辑复制：为什么需要，怎么工作](../../L14-replication-logical/learning-path/13-logical-replication.md)
 > 走的是发布端：从 WAL 里解码出变化、拼成逻辑复制协议的消息、推给订阅端。
 > 这一章掉头看订阅端：**订阅端收到这些消息之后，究竟做了什么。**
 >
@@ -2322,7 +2322,7 @@ tablesync 同步的是**表数据**。前者在 `slotsync.c`，后者在 `tables
 
 ## 23.20 同系列前后文
 
-- 上一篇：[逻辑复制深入](../../L14-replication-logical/learning-path/13-logical-replication.md)
+- 上一篇：[逻辑复制：为什么需要，怎么工作](../../L14-replication-logical/learning-path/13-logical-replication.md)
   —— 发布端讲完，看订阅端怎么 apply 一条变更、冲突怎么检测。
 - 下一篇：[进阶特性](../../L06-access-index/learning-path/10-advanced-topics.md)
   —— 订阅端讲完，看新特性与扩展怎么进内核。

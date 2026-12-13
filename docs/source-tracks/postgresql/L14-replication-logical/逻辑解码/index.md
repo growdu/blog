@@ -1,7 +1,7 @@
 ---
 description: "逻辑解码把 WAL 还原成行级变更事件。本文从 PostgreSQL 18.7 源码讲透其核心机制：输出插件接口、pg_logical_slot_get_changes 的两条读路径、快照与 xmin 冻结、reorder buffer 的内存上限与落盘，以及各插件的取舍。"
 ---
-# 逻辑解码
+# 逻辑解码：从 WAL 到行级变更
 
 > 目标：读完这篇，你能说清逻辑解码的每个方块在 PostgreSQL 18.7 源码里对应哪个函数、为什么 `pg_logical_slot_get_changes` 和 `peek_changes` 只能二选一、以及逻辑槽是怎么把 `xmin` 冻住的。
 

@@ -4,7 +4,7 @@ tldr: "backend 是连接触发的 fork;apply worker 是 launcher 注册的 bgwor
 difficulty: 3
 ---
 
-# 逻辑复制订阅端核心模型:apply worker、backend 与 postmaster 的三个坐标
+# Apply Worker：进程模型三坐标
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

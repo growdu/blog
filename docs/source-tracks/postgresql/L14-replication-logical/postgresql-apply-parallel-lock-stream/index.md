@@ -1,5 +1,4 @@
 ---
-title: Apply Parallel Worker 的 lock_stream 与 unlock_stream:为什么"获得就释放"的死锁防护机制
 date: 2026-09-16
 author: growdu
 categories:
@@ -17,7 +16,7 @@ tags:
 description: "源码位置:src/backend/replication/logical/applyparallelworker.c:1598。"
 ---
 
-# Apply Parallel Worker 的 lock_stream 与 unlock_stream:为什么"获得就释放"的死锁防护机制
+# 并行 Apply：lock_stream 死锁防护
 
 > 配套源码:`~/cwork/postgresql`(基于 PG 18 主干)
 >

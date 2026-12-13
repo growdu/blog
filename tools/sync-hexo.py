@@ -302,6 +302,9 @@ TOPIC_RULES = {
             "postgresql-logical-replication",
             "source-tracks/postgresql/logical-replication",
             "source-tracks/postgresql/replication-ha/postgresql-create-replication-slot",
+            # L14 整个系列（2026-12-13 标题规范化后，标题不再携带
+            # 逻辑复制/逻辑解码关键词——归类走路径，不靠标题碰运气）
+            "source-tracks/postgresql/L14-replication-logical",
         ],
         "title_contains": [
             "逻辑复制",
@@ -332,6 +335,12 @@ TOPIC_RULES = {
             "postgresql-partition",
             "postgresql-vs-sqlserver-partitioning",
             "postgresql-logical-replication-partitioned",
+            # 以下三篇的分区主题原靠旧标题里的「分区表」命中（2026-12-13
+            # 标题规范化后改走路径）：DDL/DML 时序、apply worker 启动、
+            # worker 模型三篇都以分区表为主线场景
+            "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-ddl-dml-ordering",
+            "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-ddl-trigger-apply-worker",
+            "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-worker-model",
         ],
         "title_contains": ["分区", "Partition", "partitioned"],
     },
@@ -365,6 +374,8 @@ TOPIC_RULES = {
         "path_contains": [
             "source-tracks/postgresql/L13-replication-physical/postgresql-flame-graph",
             "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-apply-parallel-tuning",
+            # spill 文件的磁盘增长与 TPC-C 速率实验（原靠旧标题里的 TPC-C 命中）
+            "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-spill-deep-dive",
         ],
         "title_contains": [
             "调优",
@@ -389,6 +400,17 @@ TOPIC_RULES = {
             "source-tracks/postgresql/storage-engine",
             "source-tracks/postgresql/index-and-query",
             "source-tracks/postgresql/wal-and-recovery",
+            # L14 的源码逐行拆解十篇：旧标题里的「源码」关键词随 2026-12-13
+            # 标题规范化退场，主题归属改由单篇路径钉住
+            "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-end-to-end",
+            "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-end-to-end-flow",
+            "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-parallel-worker",
+            "source-tracks/postgresql/L14-replication-logical/postgresql-apply-leader-worker-code-analysis",
+            "source-tracks/postgresql/L14-replication-logical/postgresql-reorder-buffer-code-analysis",
+            "source-tracks/postgresql/L14-replication-logical/postgresql-reorderbuffer-c-function-reference",
+            "source-tracks/postgresql/L14-replication-logical/opengauss-parallel-decoding-design",
+            "source-tracks/postgresql/L14-replication-logical/pg-recvlogical-deep-dive",
+            "source-tracks/postgresql/L14-replication-logical/逻辑复制源码分析",
         ],
         "title_contains": [
             "源码",
@@ -419,6 +441,9 @@ TOPIC_RULES = {
             "postgresql-for-everything",
             "source-tracks/postgresql/L16-utils/postgresql-injection-points",
             "source-tracks/postgresql/L20-ecosystem/postgresql-community-gems",
+            # 内核开发者视角新增 GUC 的实战记录（原靠旧标题里的
+            # 「内核开发者 / 新增 GUC」命中）
+            "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-add-guc",
         ],
         "title_contains": [
             "Don't Do This",

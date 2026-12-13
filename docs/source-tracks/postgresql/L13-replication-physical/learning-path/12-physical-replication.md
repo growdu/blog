@@ -578,5 +578,5 @@ sequenceDiagram
 
 - 上一篇：[崩溃恢复深入](../../L09-xlog/learning-path/11-crash-recovery.md)
   —— 恢复讲完，看备库是怎么追上主库的。
-- 下一篇：[逻辑复制深入](../../L14-replication-logical/learning-path/13-logical-replication.md)
+- 下一篇：[逻辑复制：为什么需要，怎么工作](../../L14-replication-logical/learning-path/13-logical-replication.md)
   —— 流复制讲完，看 WAL 怎么变成一条可订阅的变更流。

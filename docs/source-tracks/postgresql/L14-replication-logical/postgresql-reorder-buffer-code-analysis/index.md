@@ -1,5 +1,4 @@
 ---
-title: reorderbuffer.c 源码深度解析:PostgreSQL 逻辑复制的"事务重组引擎"
 date: 2026-09-17
 author: growdu
 categories:
@@ -17,7 +16,7 @@ tags:
 description: "PostgreSQL 的逻辑复制链路:"
 ---
 
-# reorderbuffer.c 源码深度解析:PostgreSQL 逻辑复制的"事务重组引擎"
+# ReorderBuffer：事务重组引擎
 
 ## 引言:为什么 reorder buffer 是逻辑复制的核心
 

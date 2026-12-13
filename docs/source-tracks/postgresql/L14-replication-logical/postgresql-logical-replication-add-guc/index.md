@@ -1,5 +1,4 @@
 ---
-title: 从内核开发者视角,在 PostgreSQL 18 逻辑复制中新增一个 GUC 参数
 date: 2026-09-14
 author: growdu
 categories:
@@ -17,7 +16,7 @@ tags:
 description: "PG 的 GUC(Grand Unified Configuration)是 一切配置参数的总称。在内核开发者眼里,一个 GUC 由 5 部分组成:"
 ---
 
-# 从内核开发者视角,在 PostgreSQL 18 逻辑复制中新增一个 GUC 参数
+# 逻辑解码：新增一个 GUC 参数
 
 > 配套源码:`~/cwork/postgresql`(基于 PG 18 主干)
 >

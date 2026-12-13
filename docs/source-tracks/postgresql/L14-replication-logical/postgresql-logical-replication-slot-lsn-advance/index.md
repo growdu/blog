@@ -4,7 +4,7 @@ tldr: "restart_lsn 由解码端从 RUNNING_XACTS 提候选、订阅端反馈触�
 difficulty: 3
 ---
 
-# PostgreSQL 18 逻辑复制：restart_lsn 与 confirmed_flush_lsn 的推进机制
+# 逻辑复制：restart_lsn 怎么推进
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

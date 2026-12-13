@@ -4,7 +4,7 @@ tldr: "apply worker 是错误即退出的 bg worker:自治失败变崩溃循环�
 difficulty: 4
 ---
 
-# PostgreSQL 逻辑复制:apply worker 执行自治事务,要适配哪五处
+# Apply Worker：自治事务五处适配
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

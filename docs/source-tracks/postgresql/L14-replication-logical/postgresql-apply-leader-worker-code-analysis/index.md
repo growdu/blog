@@ -1,5 +1,4 @@
 ---
-title: applyparallelworker.c 之 LA 端源码深度解析:Leader Apply Worker 的指挥中枢
 date: 2026-09-16
 author: growdu
 categories:
@@ -17,7 +16,7 @@ tags:
 description: "applyparallelworker.c 表面上是一个 1646 行的文件,但里面同时承载了 两套截然不同的角色:"
 ---
 
-# applyparallelworker.c 之 LA 端源码深度解析:Leader Apply Worker 的指挥中枢
+# 并行 Apply：Leader 的指挥中枢
 
 ## 引言:为什么需要单独分析 LA 端
 

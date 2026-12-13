@@ -1,5 +1,4 @@
 ---
-title: pgoutput_change 到 HeapTupleSatisfiesVisibility 的函数调用栈分析
 date: 2026-10-20 16:00:00
 categories:
   - 数据库
@@ -16,7 +15,7 @@ tags:
 description: "逻辑复制的工作流是一个三层流水线："
 ---
 
-# pgoutput_change 到 HeapTupleSatisfiesVisibility 的函数调用栈分析
+# pgoutput：变更可见性调用栈
 
 > 本文源码基线：PostgreSQL 18（`/Users/growduduan/cwork/postgresql`），所有行号可直接 `cd` 到对应源码目录校对。本文聚焦一条关键链路：**从输出插件回调 `pgoutput_change` 一路追到 `HeapTupleSatisfiesVisibility` 在何种场景下被触发，并在 `SNAPSHOT_HISTORIC_MVCC` 分支中如何完成可见性判定**。这条链路横跨 `pgoutput.c`、`pg_publication.c`、`genam.c`、`catcache.c`、`heapam.c`、`heapam_visibility.c`、`snapmgr.c` 七个文件，是理解"逻辑复制期间输出插件如何与历史快照配合"的关键。
 

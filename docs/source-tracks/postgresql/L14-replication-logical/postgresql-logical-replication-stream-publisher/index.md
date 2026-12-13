@@ -1,5 +1,4 @@
 ---
-title: PostgreSQL 18 流式逻辑复制发布端深度解析:从 logical_decoding_work_mem 到 stream_commit 的完整链路
 date: 2026-09-14
 author: growdu
 categories:
@@ -17,7 +16,7 @@ tags:
 description: "源码位置:src/backend/utils/misc/guc_tables.c:2604,src/include/replication/reorderbuffer.h:27。"
 ---
 
-# PostgreSQL 18 流式逻辑复制发布端深度解析:从 logical_decoding_work_mem 到 stream_commit 的完整链路
+# 逻辑解码：流式发布的完整链路
 
 > 配套源码:`~/cwork/postgresql`(基于 PG 18 主干)
 >

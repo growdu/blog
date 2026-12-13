@@ -1,7 +1,7 @@
 ---
 description: "使用如下命令初始化数据库："
 ---
-# pglogical支持DDL搭建
+# pglogical：DDL 复制搭建教程
 
 ## 编译数据库和pglogical插件
 

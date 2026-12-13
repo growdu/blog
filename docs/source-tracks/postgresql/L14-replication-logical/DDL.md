@@ -1,7 +1,7 @@
 ---
 description: "逻辑复制里的 DDL 难题：PostgreSQL 原生逻辑复制只复制 DML 不复制 DDL。本文对照 PG 18 源码讲清协议为什么没有 DDL 消息、订阅端为什么必须先手工建 schema，以及 pglogical、PolarDB、openGauss 各方案怎么补这块。"
 ---
-# DDL
+# DDL 同步：协议里为什么没有 DDL
 
 本文回答一个在逻辑复制赛道上最容易被忽略的问题：DDL 到底会不会跟着复制流过去？答案是不会，而且这件事有四层源码上的原因。
 

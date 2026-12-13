@@ -2,7 +2,7 @@
 description: "主要源码路径： - ~/cwork/postgresql/src/backend/replication/logical/launcher.c - ~/cwork/postgresql/src/backend/replication/logical/worker.c - ~/cwork/postg…"
 ---
 
-# PostgreSQL 逻辑复制的 Worker 模型：一个 apply worker 撑全场，分区表也一样
+# Apply Worker：一个进程撑全场
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

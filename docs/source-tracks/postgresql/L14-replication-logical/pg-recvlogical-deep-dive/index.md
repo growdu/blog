@@ -1,10 +1,9 @@
 ---
-title: "pg_recvlogical 源码解析：逻辑解码的「只读消费者」"
 description: "逐行拆解 pg_recvlogical 与它背后的 walsender、输出插件、复制槽推进机制，并讲清它与完整逻辑复制（订阅者 apply）到底差在哪。"
 difficulty: 4
 ---
 
-# pg_recvlogical 源码解析：逻辑解码的「只读消费者」
+# pg_recvlogical：只读消费者
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

@@ -1,7 +1,7 @@
 ---
 description: "pglogical 是挂在 PostgreSQL 逻辑解码框架上的第三方插件。本文从 OutputPluginCallbacks 接口面讲清它怎么填回调、怎么自带 DDL 通道、origin 过滤与冲突处理怎么落地，以及 PG 18 上怎么验证。"
 ---
-# pglogical详解
+# pglogical：回调接口与 DDL 通道
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

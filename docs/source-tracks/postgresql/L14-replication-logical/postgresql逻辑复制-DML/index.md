@@ -2,7 +2,7 @@
 description: "PostgreSQL 18 逻辑复制的数据面全链路：从 WAL 记录、logical decoding 解码、pgoutput 组装复制协议消息，到订阅端 apply worker 落库；重点讲清事务原子性、顺序保证、快照阻塞与冲突检测四条一致性边界。"
 ---
 
-# postgresql逻辑复制(DML)
+# 逻辑复制：DML 数据面全链路
 
 postgresql逻辑复制采用发布者订阅者模式，并且发布者和订阅者之间是多对多的关系。
 

@@ -1,7 +1,7 @@
 ---
 description: "PolarDB 共享存储下 DDL 靠 WAL 里的 DDL 锁做集群级同步，而原生逻辑解码不产出可解析的 DDL 记录。本文从 PostgreSQL 18.7 的输出插件接口面讲清这条链路该怎么接、怎么验证。"
 ---
-# polardb逻辑解码
+# PolarDB：逻辑解码怎么接 DDL
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

@@ -4,7 +4,7 @@ tldr: "协议里没有 SQL:apply 跳过 parse/rewrite/plan,权限换成订阅身
 difficulty: 3
 ---
 
-# PostgreSQL 18 逻辑复制:同一条 DML,订阅端 apply 和客户端执行差在哪
+# Apply Worker：与客户端执行差在哪
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |

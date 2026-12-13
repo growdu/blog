@@ -1,5 +1,4 @@
 ---
-title: PostgreSQL 逻辑复制 Apply Parallel Worker 参数调优实战
 date: 2026-09-11
 author: growdu
 categories:
@@ -17,7 +16,7 @@ tags:
 description: "PG 16 引入 streaming=parallel 之后,逻辑复制的吞吐上了一个量级,但随之而来的是大量可调旋钮——开多了打爆内存、抢占锁导致死锁、Worker 池溢出、spill 文件暴涨……这篇文章把 PG 18 上 Apply Parallel Worker(以下简称 PA)涉及的所有可…"
 ---
 
-# PostgreSQL 逻辑复制 Apply Parallel Worker 参数调优实战
+# 并行 Apply：参数调优
 
 > 配套源码:`~/cwork/postgresql`(基于 PG 18 主干)
 > 配套前文:[Apply Parallel Worker 运行机制解析](https://growdu.github.io/blog/db/postgresql/postgresql-apply-parallel-worker/)

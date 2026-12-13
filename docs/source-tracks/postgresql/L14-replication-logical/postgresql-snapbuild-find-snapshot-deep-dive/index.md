@@ -1,5 +1,4 @@
 ---
-title: PostgreSQL SnapBuildFindSnapshot 深度拆解:每条状态转换路径的具体 WAL 日志与前提条件
 date: 2026-10-19
 author: growdu
 categories:
@@ -18,7 +17,7 @@ tags:
 description: "由 LogStandbySnapshot()(src/backend/storage/ipc/standby.c:1282)周期生成: - bgwriter 周期 15s - checkpointer 在 CHECKPOINT 前 - SnapBuildWaitSnapshot 等老 xid 结束"
 ---
 
-# PostgreSQL SnapBuildFindSnapshot 深度拆解:每条状态转换路径的具体 WAL 日志与前提条件
+# SnapBuild：快照状态机逐路径拆解
 
 > 配套源码:`src/backend/replication/logical/snapbuild.c:1277-1461`(185 行)
 >

@@ -1,7 +1,7 @@
 ---
 description: "pglogical 是 PostgreSQL 上常用的第三方逻辑复制扩展。本文从 PostgreSQL 18.7 源码讲清它怎么被加载：dlopen 与 magic block、CREATE EXTENSION 的 SQL 层、输出插件接口，以及 DDL 的 logical message 通道。"
 ---
-# pglogical.so详解
+# pglogical.so：加载机制拆解
 
 pglogical.so 是 pglogical 扩展编译出来的共享库。扩展装好之后，PostgreSQL 侧的可见面有三块：一组 `pglogical.*` 模式的 SQL 函数、一条由扩展自己管理的控制面（元数据表 + provider/apply worker），以及一个实现逻辑解码输出插件接口的 C 库。
 

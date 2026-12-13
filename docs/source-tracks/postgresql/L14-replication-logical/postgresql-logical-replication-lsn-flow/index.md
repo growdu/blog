@@ -1,5 +1,4 @@
 ---
-title: PostgreSQL 逻辑复制 LSN 推进全景:从 WAL 字节到订阅者 apply 的全链路 LSN 视角
 date: 2026-10-19
 author: growdu
 categories:
@@ -22,7 +21,7 @@ tags:
 description: "每个 segment 16MB(wal_segment_size,默认)。段文件名编码 LSN 的高地址: - 000000010000000000000003 表示 timeline 1,起始 LSN 0/03000000"
 ---
 
-# PostgreSQL 逻辑复制 LSN 推进全景:从 WAL 字节到订阅者 apply 的全链路 LSN 视角
+# 逻辑复制：LSN 推进全景
 
 > 配套源码:`src/backend/replication/{walsender.c, slot.c, slotfuncs.c}` + `src/backend/replication/logical/*` + `src/include/access/xlogdefs.h`
 >

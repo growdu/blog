@@ -1,7 +1,7 @@
 ---
 description: "黎哥， 目前apply的流程基本跑通了。但是在做的过程中发现使用新增系统表这种方式总感觉比较奇怪，侵入性修改很严重。 然后后面我又查了下资料和社区的讨论，发现社区之前就预留了写逻辑日志的接口LogLogicalMessage，可以直接利用LogLogicalMessage来写入自定义的wal日志，…"
 ---
-# 逻辑复制系统表支持DDL实现问题
+# DDL 同步：从系统表到逻辑消息
 
 1. 逻辑解码会过滤掉系统表，不支持系统表进行逻辑解码；
 2. pglogical使用的是用户表，并使用user_catalog_table=true;

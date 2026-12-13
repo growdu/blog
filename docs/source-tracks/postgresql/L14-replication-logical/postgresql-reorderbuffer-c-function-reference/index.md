@@ -1,5 +1,4 @@
 ---
-title: "PostgreSQL reorderbuffer.c 函数级源码全集:5615 行 / 95 个函数的逐函数解析"
 date: 2026-10-22 09:00:00
 categories:
   - 数据库
@@ -18,7 +17,7 @@ description: "为能读懂本文: - 看完 postgresql-reorder-buffer-code-analys
 ---
 
 
-# PostgreSQL reorderbuffer.c 函数级源码全集:5615 行 / 95 个函数的逐函数解析
+# ReorderBuffer：95 个函数逐个拆
 
 > 本文是 [reorderbuffer.c 源码深度解析](../postgresql-reorder-buffer-code-analysis/index.md) 的**姊妹篇**:前者讲架构/生命周期/数据结构骨架,本文按 **reorderbuffer.c 出现的所有 95 个函数** 逐个讲透。每个函数都带 **文件:行号 / 原型 / 完整代码 / 逐行解释 / 调用方 / 边界情况**。
 >

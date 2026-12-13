@@ -81,7 +81,7 @@ tags:
 | 09 | L09.1 WAL 写入与记录 | [WAL 与恢复](./L09-xlog/learning-path/09-wal-and-recovery.md) | 一次提交落盘了什么？ |
 | 11 | L09.2 崩溃恢复与时间线 | [崩溃恢复深入](./L09-xlog/learning-path/11-crash-recovery.md) | 崩了以后是怎么爬起来的？ |
 | 12 | L13.1 复制原理与协议 | [物理复制深入](./L13-replication-physical/learning-path/12-physical-replication.md) | 备库是怎么追上主库的？ |
-| 13 | L14.3 DDL 同步与流控 | [逻辑复制深入](./L14-replication-logical/learning-path/13-logical-replication.md) | 解码、重组、Apply 各落在哪一段代码里？ |
+| 13 | L14.3 DDL 同步与流控 | [逻辑复制：为什么需要，怎么工作](./L14-replication-logical/learning-path/13-logical-replication.md) | 解码、重组、Apply 各落在哪一段代码里？ |
 | 23 | L15.4 订阅端 apply 与 DDL 同步 | [订阅端 apply 与 DDL 同步](./L15-replication-apply/learning-path/23-subscription-apply-and-ddl-sync.md) | 订阅端怎么 apply 一条变更？冲突怎么检测？ |
 | 10 | L06 索引通用层 | [进阶特性](./L06-access-index/learning-path/10-advanced-topics.md) | 扩展怎么写？新特性怎么进内核？ |
 | 21 | L17.1 扩展机制 | [扩展机制：hook、类型系统与 CREATE EXTENSION](./L17-extensions/learning-path/21-extension-mechanism.md) | 一个扩展是怎么被 PostgreSQL 接进来的？ |

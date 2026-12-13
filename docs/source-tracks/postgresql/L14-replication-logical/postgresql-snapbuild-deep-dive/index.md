@@ -1,5 +1,4 @@
 ---
-title: PostgreSQL snapbuild.c 深度解析:逻辑复制"目录快照"子系统全栈拆解
 date: 2026-10-16
 author: growdu
 categories:
@@ -18,7 +17,7 @@ tags:
 description: "逻辑解码的核心矛盾:我们要在 WAL 记录中\"还原\"当时的元组,但元组中的 tid 是 catalog 表的(系统表),而 catalog 表本身也在被并发修改。要读 catalog 的历史版本,只能靠 MVCC 快照。"
 ---
 
-# PostgreSQL snapbuild.c 深度解析:逻辑复制"目录快照"子系统全栈拆解
+# SnapBuild：目录快照子系统
 
 > 配套源码:`~/cwork/postgresql/src/backend/replication/logical/snapbuild.c`(REL_18_7,2116 行)
 >
