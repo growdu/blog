@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "account": "growdu",
+  "collection_id": "llm-dev",
+  "series_id": "L3",
+  "items": {
+    "source-tracks/llm-dev/L3-prompt-context/prompt-and-context-engineering/index.md": {
+      "status": "ok",
+      "media_id": "08QUqqaDBm_vIgdclIU8XMK-Hj6bvf5xyH1hY1T3DfHlnfcZqSG2i4B41hiNHuuR",
+      "title": "大模型开发｜L3.01 提示词与上下文工程：把需求变成模型能稳定执行的任务",
+      "source_sha256": "1348c93e011bc360a651dc9bbbbe8009fb571aa221041e6e79f32b026dc6ba4b",
+      "content_sha256": "a948e67a0ec0c6b642024a5138e8656b8be522077968c01c53264b4017f84432",
+      "cover_sha256": "05b4b01da3ef4de703858cbc963508186f6faa0c59541f560a00178b354d9486",
+      "generator_version": "0.1.0",
+      "part": 1,
+      "parts": 1,
+      "created_at": "2026-12-14T14:09:15Z",
+      "updated_at": "2026-12-14T14:09:15Z",
+      "previous_media_ids": []
+    },
+    "source-tracks/llm-dev/L3-prompt-context/prompt-as-code/index.md": {
+      "status": "ok",
+      "media_id": "08QUqqaDBm_vIgdclIU8XFIZ1nZi6YxzGWCHCcYxBC8RKWEgscm-yK1Aa9x5DLgN",
+      "title": "大模型开发｜L3.02 提示即代码：版本、评测集与回归门禁",
+      "source_sha256": "cea43581fa2b42d9fd4eb1063012762a8ac15c1cb573732cd4e92cc7d9da349a",
+      "content_sha256": "a9c7f31f0ad3aa720fbf9b26b8f961364fc8019b3fbde99b2c08a5d475bf1f61",
+      "cover_sha256": "fa85238ecc82eb034608664cc2ddf1f4b44fde575dd3e7d6e0153dee660cbaa4",
+      "generator_version": "0.1.0",
+      "part": 1,
+      "parts": 1,
+      "created_at": "2026-12-14T14:09:19Z",
+      "updated_at": "2026-12-14T14:09:19Z",
+      "previous_media_ids": []
+    }
+  }
+}

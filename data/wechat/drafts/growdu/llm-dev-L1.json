@@ -46,6 +46,20 @@
       "updated_at": "2026-12-14T14:07:29Z",
       "previous_media_ids": []
     },
+    "source-tracks/llm-dev/L1-dev-environment/hf-vllm-claude-pipeline/index.md": {
+      "status": "ok",
+      "media_id": "08QUqqaDBm_vIgdclIU8XPSrdn29iOZAChOc5Xn612djt__M0GgPo13qYrIv5NKT",
+      "title": "大模型开发｜L1.10 HF 下载模型、vLLM 启动服务、Claude 接入:一条链路的每个名词与参数",
+      "source_sha256": "88c69a0a7e5b724d65999fb630821b135b2e294a966b57bb633d0244e171023a",
+      "content_sha256": "05ac34cf0f52f409922c33faf181fdd821c0bb7c985c14a3d41016b48bfd7b93",
+      "cover_sha256": "4bd62ca0d457a3037be84c55d32cea04a4d1cdfd6c85d405ab2b95e0ff7778a2",
+      "generator_version": "0.1.0",
+      "part": 1,
+      "parts": 1,
+      "created_at": "2026-12-14T14:08:54Z",
+      "updated_at": "2026-12-14T14:08:54Z",
+      "previous_media_ids": []
+    },
     "source-tracks/llm-dev/L1-dev-environment/local-dev-setup/index.md": {
       "status": "ok",
       "media_id": "08QUqqaDBm_vIgdclIU8XO3q2oDZD_BdNieoPa4kifBYOVboTPB5ER4a47zZXjoW",
@@ -114,6 +128,20 @@
       "parts": 1,
       "created_at": "2026-12-14T14:07:37Z",
       "updated_at": "2026-12-14T14:07:37Z",
+      "previous_media_ids": []
+    },
+    "source-tracks/llm-dev/L1-dev-environment/ubuntu26_nvidia12gb_vllm_opencode_deployment_guide.md": {
+      "status": "ok",
+      "media_id": "08QUqqaDBm_vIgdclIU8XK5zixAVcnGfIMIedxevBkuJHfPgct3TkElLZHaAMdXe",
+      "title": "大模型开发｜L1.09 Ubuntu 26.04 + NVIDIA 12GB：个人 AI Coding 环境部署手册",
+      "source_sha256": "12beeb9a146f7152f923a16bf77f33795aeaaf404103dcc1207be74b71096bfc",
+      "content_sha256": "6fb1d587b1ae52083b5d6eab30c7b162e635b20c0830eff1e2f6c17431c7c36d",
+      "cover_sha256": "d51124ac9af4535b075a7e37d46243784342b1176c3efcfa4383f27b5ed8640d",
+      "generator_version": "0.1.0",
+      "part": 1,
+      "parts": 1,
+      "created_at": "2026-12-14T14:08:49Z",
+      "updated_at": "2026-12-14T14:08:49Z",
       "previous_media_ids": []
     }
   }
