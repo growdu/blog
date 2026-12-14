@@ -57,3 +57,4 @@ CUDA 后端与显存、分布式通信、编译链路——按真实源码逐层
 ### L3 autograd 引擎
 
 - [Engine：一次 backward 的完整执行](./L3-autograd-engine/engine-backward-execution/index.md) —— 起步文
+- [ViewInfo：梯度怎么穿过 view 与原地修改](./L3-autograd-engine/viewinfo-version-counter/index.md) —— 进阶文

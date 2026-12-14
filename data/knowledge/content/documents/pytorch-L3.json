@@ -11,6 +11,16 @@
       "role": "core",
       "status": "published",
       "summary": "从 loss.backward() 到 .grad 落盘：前向记下的 grad_fn 与 Edge、GraphTask 的依赖计数、工作线程的主循环、InputBuffer 的偷取与累加、AccumulateGrad 的偷取判据——反向执行器逐层拆开。"
+    },
+    {
+      "id": "L3-autograd-engine-viewinfo-version-counter",
+      "title": "ViewInfo：梯度怎么穿过 view 与原地修改",
+      "source": "docs/source-tracks/pytorch/L3-autograd-engine/viewinfo-version-counter/index.md",
+      "permalink": "/2026/12/14/source-tracks/pytorch/L3-autograd-engine/viewinfo-version-counter/",
+      "order": 10,
+      "role": "core",
+      "status": "published",
+      "summary": "view 不复制数据，梯度却要补上逆变换：ViewInfo 与 rev_view_func 怎么把 view 的梯度送回 base、原地修改怎么靠共享版本计数器拦住、expand 的反向为什么是 sum_to——view 与 autograd 的完整接线。"
     }
   ]
 }

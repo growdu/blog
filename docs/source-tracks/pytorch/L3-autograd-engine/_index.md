@@ -22,3 +22,4 @@ kernel 先记账再重新分发；这一系列回答的是账记在哪、反向�
 ## 本系列文章
 
 - [Engine：一次 backward 的完整执行](./engine-backward-execution/index.md) —— 起步文：从 Python 入口到 `.grad` 落盘，执行器每一步的函数与行号
+- [ViewInfo：梯度怎么穿过 view 与原地修改](./viewinfo-version-counter/index.md) —— 进阶文：共享版本计数器、正逆函数对、rebase 与那句经典报错的完整出处
