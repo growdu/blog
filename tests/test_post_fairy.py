@@ -189,13 +189,24 @@ def test_the_movement_only_touches_transform():
         "下移动了会触发布局的属性")
 
 
-def test_toc_posts_move_the_fairy_to_the_left():
-    """目录文章：仙女让到左侧 15%（结构上不可能盖住右侧目录）。"""
+def test_narrow_desktops_hide_the_float_fairy():
+    """窄屏桌面（< 1670px）悬浮仙女整层退场。
+
+    文章页容器回到「居中 + 1250px 上限」后，两侧留白是
+    (视口 − min(90% 视口, 1250px)) / 2，不再恒定 15% —— 更窄的屏上
+    右边留白装不下仙女，装饰不许盖住正文或目录（手机档的退场在
+    test_phones_swap_the_float_for_the_card 里另有一守）。
+    """
     css = _tech_css()
-    assert re.search(
-        r"main\.post-container-toc ~ \.read-fairy--float\s*\{[^}]*left:\s*18px",
-        css, re.S), (
-        "目录文章的仙女没有换到左侧 —— 会盖住右侧目录")
+    assert "post-container-toc" not in css, (
+        "tech.css 还挂着 main.post-container-toc 选择器 —— 那个类退役了")
+    gate = [
+        block for query, block in _media_blocks(css)
+        if "max-width: 1669px" in query and "read-fairy--float" in block
+    ]
+    assert gate and re.search(
+        r"\.read-fairy--float\s*\{[^}]*display:\s*none", gate[0], re.S), (
+        "没有 1670px 以下的宽度闸门 —— 窄屏上仙女会盖住正文")
 
 
 # --- 5. 手机档 --------------------------------------------------------------

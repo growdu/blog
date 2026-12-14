@@ -1418,27 +1418,29 @@ body.DarkMode.post-page {
   transition: opacity .5s ease, visibility .5s ease, transform .6s ease;
 }
 
-/* 目录文章：右侧 15% 是目录的地盘（toc-fixed 钉在 right: 10px）——
-   仙女让到左侧 15% 留白，结构上不可能盖住目录。 */
-main.post-container-toc ~ .read-fairy--float {
-  right: auto;
-  left: 18px;
-}
-
+/* 站位在右侧（容器回到居中上限后，目录住容器内部，不再占满右侧整栏）。
+   右边留白放得下仙女时才出场，见下面的宽度闸门。 */
 .read-fairy--float.read-fairy--reading,
 .read-fairy--float.read-fairy--done {
   opacity: 1;
   visibility: visible;
 }
 
-/* 离场：向阅读过的一侧滑出（左侧站位就向左滑）。 */
+/* 离场：向右侧滑出。 */
 .read-fairy--float.read-fairy--gone {
   opacity: 0;
   transform: translateX(48px);
 }
 
-main.post-container-toc ~ .read-fairy--float.read-fairy--gone {
-  transform: translateX(-48px);
+/* 宽度闸门：容器回到「居中 + 1250px 上限」后，两侧留白变成
+   (视口 − min(90% 视口, 1250px)) / 2，不再恒定 15%。仙女最宽 190px
+   还要留出边距，视口得 ≥ 1250 + 2×210 = 1670px，右边才装得下它；
+   更窄的桌面屏上悬浮层整层退场（手机 < 993px 那层退场在下面，
+   由祝贺卡接棒），别让装饰盖住正文或目录。 */
+@media (max-width: 1669px) {
+  .read-fairy--float {
+    display: none;
+  }
 }
 
 /* 系列性下移：脚本写 --read-fairy-drift（0→110px 五档），档间靠
@@ -1506,13 +1508,6 @@ main.post-container-toc ~ .read-fairy--float.read-fairy--gone {
   opacity: 1;
   visibility: visible;
   transform: translateY(0);
-}
-
-/* 目录文章站位在左，气泡跟着改朝右开口。 */
-main.post-container-toc ~ .read-fairy--float .read-fairy__bubble {
-  left: auto;
-  right: 0;
-  border-radius: 12px 12px 2px 12px;
 }
 
 /* 手机（< 993px）：悬浮人物整层隐藏，换成正文之后的紧凑祝贺卡。 */
