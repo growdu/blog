@@ -51,3 +51,4 @@ CUDA 后端与显存、分布式通信、编译链路——按真实源码逐层
 ### L2 张量与分发
 
 - [Dispatcher：一次 add 怎么找到它的 kernel](./L2-tensor-dispatch/dispatcher-add-journey/index.md) —— 起步文
+- [TensorIterator：把不对齐的张量对齐](./L2-tensor-dispatch/tensoriterator-alignment/index.md) —— 进阶文

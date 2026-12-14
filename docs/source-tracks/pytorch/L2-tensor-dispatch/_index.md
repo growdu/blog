@@ -24,3 +24,4 @@ PyTorch 的「同一行代码在不同设备上都能跑」不是口号，是
 ## 本系列文章
 
 - [Dispatcher：一次 add 怎么找到它的 kernel](./dispatcher-add-journey/index.md) —— 起步文：从 `__add__` 的生成绑定到 ufunc codegen 生成的 kernel，分发全链每一跳的函数与行号
+- [TensorIterator：把不对齐的张量对齐](./tensoriterator-alignment/index.md) —— 进阶文：广播形状与 stride 0、类型提升、维度重排与合并，SIMD 循环的三条路
