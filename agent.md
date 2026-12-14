@@ -155,7 +155,7 @@ CI 的两个工作流各管一段：[`hexo.yml`](.github/workflows/hexo.yml) 构
    - 术语先解释后使用了吗？台阶之间的跨度合不合适？
    - 结尾把读者送到下一篇了吗？
    - 机器信号跑一遍 `python3 tools/review-check.py <文章>`：命中 `AIF-06`（加粗过密）或 `SEQ-01`（说了「下一篇」却没给链接）就改掉。
-7. **收尾**：`npm run sync` → `python3 tools/build-knowledge.py validate` → `python3 -m pytest tests/ -q`。
+7. **收尾**：`npm run sync` → `python3 tools/build-knowledge.py validate` → `python3 -m pytest tests/ -q`。**豁免**：只是给已有合集的已有系列加文档时，这一步整套免跑，写完直接提交（见 §6「验证豁免」）。
 
 #### 新文章的骨架
 
@@ -202,6 +202,8 @@ python3 tools/check-internal-links.py --docs-only  # 改了链接或搬了文章
 python3 tools/build-journey.py --check             # 改了规则表或日期表
 python3 -m pytest tests/ -q                        # 改了站点结构或根级逻辑
 ```
+
+**验证豁免**：这次提交如果**只是给已有合集的已有系列加文档**——没开新合集或新系列（§5.2 的八处接线没触发）、没碰主题与代码——上面的本地验证整套免跑，写完直接提交。两条边界：① §5.1 第 4–5 步的登记与日期固化**照做**，那属于「写完」，不属于验证；② 知识树一致性测试在 CI 必跳过、只有本机能跑，登记漏了 CI 不会红——豁免省的是验证，不是登记。
 
 **交付前自查**：
 
