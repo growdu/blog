@@ -1,0 +1,16 @@
+{
+  "series_id": "L2",
+  "collection_id": "pytorch",
+  "items": [
+    {
+      "id": "L2-tensor-dispatch-dispatcher-add-journey",
+      "title": "Dispatcher：一次 add 怎么找到它的 kernel",
+      "source": "docs/source-tracks/pytorch/L2-tensor-dispatch/dispatcher-add-journey/index.md",
+      "permalink": "/2026/12/14/source-tracks/pytorch/L2-tensor-dispatch/dispatcher-add-journey/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "沿一次 x + 1 走完 PyTorch 的分发全链：生成的 Python 绑定、DispatchKeySet 的位算术、OperatorEntry 的定长表、autograd 的记账与重新分发，到 ufunc codegen 生成的 kernel——为什么你在源码树里找不到 add 的 CPU 实现。"
+    }
+  ]
+}

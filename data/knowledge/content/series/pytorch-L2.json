@@ -1,0 +1,9 @@
+{
+  "id": "L2",
+  "collection_id": "pytorch",
+  "title": "张量与分发",
+  "summary": "拆开分发层与张量底座：一次 x + 1 怎么按能力标签找到 kernel、DispatchKeySet 的位算术、TensorIterator 的广播与类型提升、Storage 与 TensorImpl 的分工。",
+  "learning_goal": "拆开分发层与张量底座：一次 x + 1 怎么按能力标签找到 kernel、DispatchKeySet 的位算术、TensorIterator 的广播与类型提升、Storage 与 TensorImpl 的分工。",
+  "order": 10,
+  "status": "active"
+}

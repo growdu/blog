@@ -36,6 +36,7 @@ CUDA 后端与显存、分布式通信、编译链路——按真实源码逐层
 ## 系列
 
 - [全景与架构](./L1-overview/_index.md) —— PyTorch 是什么、站在大模型栈哪一层、仓库六大层怎么分
+- [张量与分发](./L2-tensor-dispatch/_index.md) —— 一次 x + 1 怎么按能力标签找到 kernel；DispatchKeySet 的位算术与 TensorIterator
 
 每个系列的章都是**策展章**：一条主线、一个真实问题，
 **每一段都给出 PyTorch 源码里的函数名与文件行号**，
@@ -46,3 +47,7 @@ CUDA 后端与显存、分布式通信、编译链路——按真实源码逐层
 ### L1 全景与架构
 
 - [PyTorch：用途、定位与架构分层](./L1-overview/pytorch-architecture-map/index.md) —— 起步文
+
+### L2 张量与分发
+
+- [Dispatcher：一次 add 怎么找到它的 kernel](./L2-tensor-dispatch/dispatcher-add-journey/index.md) —— 起步文
