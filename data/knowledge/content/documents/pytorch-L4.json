@@ -1,0 +1,16 @@
+{
+  "series_id": "L4",
+  "collection_id": "pytorch",
+  "items": [
+    {
+      "id": "L4-cuda-backend-allocator-memory-ledger",
+      "title": "CUDACachingAllocator：一张卡的显存账",
+      "source": "docs/source-tracks/pytorch/L4-cuda-backend/allocator-memory-ledger/index.md",
+      "permalink": "/2026/12/14/source-tracks/pytorch/L4-cuda-backend/allocator-memory-ledger/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "显存为什么只涨不跌：cudaMalloc 太贵所以批发出租——512B 取整、块池与 best-fit 检索、段拆分与释放合并、recordStream 的跨流事件、OOM 报错里 reserved 与 allocated 两种口径。按本机源码树逐字核验。"
+    }
+  ]
+}

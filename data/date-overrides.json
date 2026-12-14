@@ -692,6 +692,7 @@
   "source-tracks/pytorch/L2-tensor-dispatch/tensoriterator-alignment/index.md": "2026-12-14 04:17:49",
   "source-tracks/pytorch/L3-autograd-engine/engine-backward-execution/index.md": "2026-12-14 04:57:44",
   "source-tracks/pytorch/L3-autograd-engine/viewinfo-version-counter/index.md": "2026-12-14 05:17:28",
+  "source-tracks/pytorch/L4-cuda-backend/allocator-memory-ledger/index.md": "2026-12-14 05:36:59",
   "source-tracks/redis/L1-getting-started/learning-path/01-源码树地图与构建.md": "2026-12-04 00:00:00",
   "source-tracks/redis/L1-getting-started/learning-path/02-启动全流程与配置系统.md": "2026-12-04 00:00:00",
   "source-tracks/redis/L2-memory-and-strings/learning-path/03-zmalloc与内存记账.md": "2026-12-04 00:00:00",
