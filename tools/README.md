@@ -131,6 +131,14 @@ front matter 切分（`split_fm`）、标题提取（`front_matter_title` / `ext
 与本机 Chrome/Edge，渲染器是 `npx` 取用的 mermaid-cli，不进 `package.json`
 ——仓库其它流水线脚本仍是纯标准库，不受影响。
 
+### wechat_upload/ —— 公众号草稿台账与上传实现包
+
+纯标准库 Python，与 `wechat_export/` 分层。当前已落地 `ledger.py`（设计见
+`design/微信公众号草稿台账设计.md`）：负责 `data/wechat/drafts/<账号别名>/` 的
+规范化读写、归一化内容指纹（mermaid 重渲不触发误判更新）、判定表、`pending`
+写入协议与对账、本机文件锁、搬家迁键、以及只提交本轮台账文件的隔离
+`git commit --only`。测试与 CI 守卫在 `tests/test_wechat_ledger.py`。
+
 ## 3. 校验与维护（本地手跑）
 
 | 脚本 | 查什么 | 什么时候跑 |
@@ -148,6 +156,7 @@ front matter 切分（`split_fm`）、标题提取（`front_matter_title` / `ext
 | `capture-dates.py` | 发布日期固化/校验（安全网） | 搬家前后；日期条目跟文章同 commit |
 | `draft-descriptions.py` | 起草文章摘要 | 想补 description 时 |
 | `export-wechat.py` | docs/ → 微信公众号发布包 | 要往公众号发文章时 |
+| `wechat-ledger.py` | 微信公众号草稿台账管理与校验 | 查账、对账、搬家迁键、删稿归档 |
 
 ### check-internal-links.py —— 站内断链闸门
 
@@ -283,6 +292,26 @@ front matter 切分（`split_fm`）、标题提取（`front_matter_title` / `ext
   来源，不互相冒充。`--split-suggestions` 输出章节边界的分篇建议（只建议，
   不自动拆）。
 - 退出码：0 干净；1 有错误（或 `--strict` 下有告警）；2 用法错误。
+
+### wechat-ledger.py —— 微信公众号草稿台账管理
+
+管理进 git 的草稿台账 `data/wechat/drafts/<账号别名>/<合集>-<系列>.json`
+（设计见 `design/微信公众号草稿台账设计.md`）。纯标准库、不调微信接口、
+不提供任何删除远端草稿的命令：
+
+```bash
+python3 tools/wechat-ledger.py check                                # 全库校验（同 CI 守卫）
+python3 tools/wechat-ledger.py list [--account <别名>] [--status pending]
+python3 tools/wechat-ledger.py show --account <别名> <母稿路径>
+python3 tools/wechat-ledger.py claim --account <别名> <母稿路径> --media-id <id>
+python3 tools/wechat-ledger.py relocate --map data/migration/migration-moves.json
+python3 tools/wechat-ledger.py forget --account <别名> <母稿路径>
+python3 tools/wechat-ledger.py reconcile --account <别名> --remote-json snapshot.json [--apply]
+```
+
+写台账操作（`claim` / `relocate` / `forget` / `reconcile --apply`）落盘后默认用
+`git commit --only` 自动提交本轮改动到的台账文件，绝不夹带工作区或暂存区里其它
+改动，也不自动 `git push`（加 `--no-commit` 可关闭自动提交）。
 
 ## 4. 服务器运维（rsync 到服务器跑）
 

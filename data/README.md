@@ -1,12 +1,13 @@
 # data/ —— 站点与产线的状态数据
 
-这里放三类东西，**不要混**：
+这里放四类东西，**不要混**：
 
 | 子目录 | 是什么 | 谁读它 | 能不能手改 |
 | --- | --- | --- | --- |
 | `data/*.json`（本目录） | **构建期状态**：站点运行时要知道的东西 | `tools/sync-hexo.py`、`tools/build-learning-path.py`、`tools/build-journey.py` 等 | 看情况，见下表 |
 | `data/knowledge/` | **三级知识模型**：合集/系列/文章的元数据树 | `tools/build-knowledge.py`（CI 重建 + 校验，hexo.yml 的 runtime/pages 两步） | `platform.json` 能手改；`content/` 是 bootstrap 派生 + 就地策展，重跑 bootstrap 不冲策展 |
 | `data/migration/` | **一次性迁移台账**：目录树搬家时留下的对照表 | `tests/test_review_records.py`、`tools/capture-dates.py --map`（生成台账的迁移工具已完成使命并移除） | **不要改** —— 改了，历史就对不上了 |
+| `data/wechat/drafts/` | **公众号草稿台账**：按 `<账号别名>/<合集>-<系列>.json` 记录母稿到微信草稿 `media_id` 与内容指纹的映射（首篇上传或认领时自动创建） | `tools/wechat-ledger.py`、`tests/test_wechat_ledger.py`（CI 守卫）；设计见 [`design/微信公众号草稿台账设计.md`](../design/微信公众号草稿台账设计.md) | **不要手改** —— 用 `tools/wechat-ledger.py` 维护（搬家后 `relocate`、删稿后 `forget`） |
 
 ## `data/` 里的构建期状态
 

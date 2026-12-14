@@ -22,7 +22,7 @@
 | 路径 | 是什么 | 性质 | AI 该怎么对待 |
 | --- | --- | --- | --- |
 | `docs/` | 全部内容母稿：文章、系列与合集的 `_index.md`、图片 | **真相** | 改内容只改这里 |
-| `data/` | 内容结构的规则表：合集、成长路线、固化日期、重定向、知识树 | 规则 | 改结构改这里，别手写页面 |
+| `data/` | 内容结构的规则表与台账：合集、成长路线、固化日期、重定向、知识树、公众号草稿台账（`data/wechat/drafts/`） | 规则 + 台账 | 改结构改这里，别手写页面；台账由 `tools/wechat-ledger.py` 维护 |
 | `tools/`、`scripts/` | 内容编译层与校验脚本（`docs/` → Hexo 源） | 代码 | 只读 `docs/`，只写 `source/` |
 | `themes/matery/` | 主题：EJS 模板、CSS、静态资源 | 代码 | 主题配置改 `_config.matery.yml`，见 §4 |
 | `review/` | 审校规则、逐篇记录、范围台账 | 规则 + 记录 | 审校结论落在这里 |
@@ -40,6 +40,7 @@
 | 成长路线分期 | `data/journey.json` | 人写 | `tools/build-journey.py` → `/journey/` | 调整期的顺序或归属 |
 | 文章首次提交日期 | `data/date-overrides.json` | 人写 | 生成器算年份与起步文章 | 新增文章 |
 | 知识树登记 | `data/knowledge/content/documents/<合集>-<系列>.json`、`content/series/<合集>-<系列>.json` | 人写（bootstrap 可派生初版） | `tools/build-knowledge.py` → 系列页与面包屑 | 新增文章或系列 |
+| 公众号草稿台账 | `data/wechat/drafts/<账号别名>/<合集>-<系列>.json` | `tools/wechat-ledger.py` / 上传器（自动 commit） | 上传器防重/更新、`tests/test_wechat_ledger.py` | 搬家（`relocate`）或删稿（`forget`）时同步 |
 
 **front matter 的字段与长度上限**（实现见 `tools/sync-hexo.py` 的透传白名单）：
 
