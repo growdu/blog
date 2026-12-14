@@ -1405,11 +1405,13 @@ body.DarkMode.post-page {
   padding: 0;
 }
 
-/* 桌面端悬浮人物：正文列（70%）外侧的留白里，视口右下、工具按钮上方。
-   基准隐藏，状态由脚本切换（hidden → reading → done ⇄ reading → gone）。 */
+/* 桌面端悬浮人物：正文列外侧的留白里，视口左下、操作按钮对面
+   （2026-12-14 用户定的站位：70% 版式撤回时连带的换边不算数，
+   仙女站在哪边与版式无关）。基准隐藏，状态由脚本切换
+   （hidden → reading → done ⇄ reading → gone）。 */
 .read-fairy--float {
   position: fixed;
-  right: 18px;
+  left: 18px;
   bottom: 150px;
   width: clamp(150px, 12vw, 190px);
   z-index: 900;
@@ -1420,23 +1422,23 @@ body.DarkMode.post-page {
   transition: opacity .5s ease, visibility .5s ease, transform .6s ease;
 }
 
-/* 站位在右侧（容器回到居中上限后，目录住容器内部，不再占满右侧整栏）。
-   右边留白放得下仙女时才出场，见下面的宽度闸门。 */
+/* 站位在左侧（目录住容器内部，左侧留白没有别的住户）。
+   左边留白放得下仙女时才出场，见下面的宽度闸门。 */
 .read-fairy--float.read-fairy--reading,
 .read-fairy--float.read-fairy--done {
   opacity: 1;
   visibility: visible;
 }
 
-/* 离场：向右侧滑出。 */
+/* 离场：向左侧滑出（顺着自己站的方向）。 */
 .read-fairy--float.read-fairy--gone {
   opacity: 0;
-  transform: translateX(48px);
+  transform: translateX(-48px);
 }
 
 /* 宽度闸门：容器回到「居中 + 1250px 上限」后，两侧留白变成
    (视口 − min(90% 视口, 1250px)) / 2，不再恒定 15%。仙女最宽 190px
-   还要留出边距，视口得 ≥ 1250 + 2×210 = 1670px，右边才装得下它；
+   还要留出边距，视口得 ≥ 1250 + 2×210 = 1670px，左边才装得下它；
    更窄的桌面屏上悬浮层整层退场（手机 < 993px 那层退场在下面，
    由祝贺卡接棒），别让装饰盖住正文或目录。 */
 @media (max-width: 1669px) {
@@ -1486,11 +1488,12 @@ body.DarkMode.post-page {
 }
 
 /* 「你好厉害」气泡：真文本在 aria-hidden 之外；离开 done 态就收起来，
-   不抢焦点、不用 live announcement。 */
+   不抢焦点、不用 live announcement。仙女站左，气泡锚舞台右缘、
+   尾巴朝右下指仙女 —— 朝右开口。 */
 .read-fairy__bubble {
   position: absolute;
   bottom: calc(100% - 30px);
-  left: 0;
+  right: 0;
   padding: 8px 14px;
   font-size: 14px;
   line-height: 1.4;
@@ -1498,7 +1501,7 @@ body.DarkMode.post-page {
   color: var(--read-fairy-bubble-text);
   background: var(--read-fairy-bubble-bg);
   border: 1px solid var(--read-fairy-bubble-border);
-  border-radius: 12px 12px 12px 2px;
+  border-radius: 12px 12px 2px 12px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, .08);
   opacity: 0;
   visibility: hidden;

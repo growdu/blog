@@ -1,7 +1,7 @@
 """文章页「御剑伴读」的契约。
 
 **背景**：``review/specs/2026-12-10-article-reading-fairy-design.md``——
-普通文章页阅读时右侧（目录文章在左侧）出现御剑加速的仙女陪读，读到文末
+普通文章页阅读时**左侧**留白里出现御剑加速的仙女陪读，读到文末
 切换点赞图并显示「你好厉害」气泡；手机不用悬浮，换成正文之后的紧凑祝贺卡。
 
 **这里守的几件事**：
@@ -14,7 +14,8 @@
 4. 状态机在源码里钉死：文末哨兵挂在正文内（不拿评论区/页脚判断）、
    触发线 0.70 / 回滚线 0.92 的迟滞带、文末图进入阅读态才预载；
 5. 手机隐藏悬浮层、显示祝贺卡，且祝贺卡在评论区**之前**；
-6. 目录文章把仙女让到左侧 15%（结构上避让目录）；
+6. 仙女钉在**左侧**留白（2026-12-14 用户定的站位，与版式无关，
+   不许挪回右边）；
 7. ``prefers-reduced-motion`` 下停位移停过渡，状态切换照常。
 
 放在根级 ``tests/``，随 ``site-guard.yml`` 进 CI。
@@ -194,7 +195,7 @@ def test_narrow_desktops_hide_the_float_fairy():
 
     文章页容器回到「居中 + 1250px 上限」后，两侧留白是
     (视口 − min(90% 视口, 1250px)) / 2，不再恒定 15% —— 更窄的屏上
-    右边留白装不下仙女，装饰不许盖住正文或目录（手机档的退场在
+    左边留白装不下仙女，装饰不许盖住正文或目录（手机档的退场在
     test_phones_swap_the_float_for_the_card 里另有一守）。
     """
     css = _tech_css()
@@ -207,6 +208,34 @@ def test_narrow_desktops_hide_the_float_fairy():
     assert gate and re.search(
         r"\.read-fairy--float\s*\{[^}]*display:\s*none", gate[0], re.S), (
         "没有 1670px 以下的宽度闸门 —— 窄屏上仙女会盖住正文")
+
+
+def test_the_float_fairy_stands_on_the_left():
+    """悬浮仙女钉在左侧（2026-12-14 用户定的站位）。
+
+    70% 版式撤回（421d4b73）时把左站位规则连带撤掉了 —— 那是撤多了：
+    仙女站在哪边与版式无关。钉死三件事：基准 ``left: 18px`` 且不许
+    再出现 ``right:`` 定位；离场向左滑；气泡跟着锚右缘、朝右开口。
+    """
+    css = _tech_css()
+    m = re.search(r"\.read-fairy--float\s*\{([^}]*)\}", css)
+    assert m, "tech.css 里没有 .read-fairy--float"
+    block = m.group(1)
+    assert re.search(r"\bleft\s*:\s*18px", block), (
+        "悬浮仙女不在左侧（left: 18px）—— 站位丢了")
+    assert not re.search(r"\bright\s*:", block), (
+        "悬浮仙女又挪回右边了 —— 左侧是 2026-12-14 定的站位")
+    gone = re.search(
+        r"\.read-fairy--float\.read-fairy--gone\s*\{([^}]*)\}", css)
+    assert gone and "translateX(-48px)" in gone.group(1), (
+        "离场不是向左滑出 —— 仙女在左，往右滑是冲着正文去的")
+    bubble = re.search(r"\.read-fairy__bubble\s*\{([^}]*)\}", css)
+    assert bubble, "tech.css 里没有气泡规则"
+    bub = bubble.group(1)
+    assert re.search(r"\bright\s*:\s*0", bub) and not re.search(r"\bleft\s*:", bub), (
+        "气泡没跟着换边 —— 仙女在左，气泡得锚舞台右缘、朝右开口")
+    assert "border-radius: 12px 12px 2px 12px" in bub, (
+        "气泡尾巴不在右下角 —— 尾巴要指着仙女的头")
 
 
 # --- 5. 手机档 --------------------------------------------------------------
