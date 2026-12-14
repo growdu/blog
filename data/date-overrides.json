@@ -534,6 +534,7 @@
   "source-tracks/postgresql/L08-catalog/postgresql-logical-replication-tables-lifecycle/index.md": "2026-08-26 10:20:19",
   "source-tracks/postgresql/L08-catalog/postgresql-read-catalog-table/index.md": "2026-09-04 19:21:16",
   "source-tracks/postgresql/L08-catalog/postgresql-schema-search-path/index.md": "2026-11-10 16:54:07",
+  "source-tracks/postgresql/L08-catalog/postgresql-search-path-ddl-to-storage/index.md": "2026-12-13 22:50:26",
   "source-tracks/postgresql/L08-catalog/postgresql-syscache-deep-dive/index.md": "2026-10-20 09:43:13",
   "source-tracks/postgresql/L08-catalog/命名空间.md": "2026-07-03 10:30:31",
   "source-tracks/postgresql/L08-catalog/多数据库模式命名空间问题.md": "2026-07-03 10:30:31",

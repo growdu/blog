@@ -111,6 +111,17 @@
       "status": "published",
       "summary": "schema 常被理解为“表的目录”。这不够准确。",
       "stage_id": "L08.2"
+    },
+    {
+      "id": "L08-catalog-postgresql-search-path-ddl-to-storage",
+      "title": "search_path：一条 DDL 的解析与落盘",
+      "source": "docs/source-tracks/postgresql/L08-catalog/postgresql-search-path-ddl-to-storage/index.md",
+      "permalink": "/2026/12/13/source-tracks/postgresql/L08-catalog/postgresql-search-path-ddl-to-storage/",
+      "order": 100,
+      "role": "core",
+      "status": "published",
+      "summary": "以一条 CREATE TABLE 为样本走完 DDL 对象名的解析链：RangeVar 三个字段、search_path 的 OID 化与双层缓存、创建与查找两套策略，直到 pg_class 元组、8KB 页与磁盘文件。",
+      "stage_id": "L08.2"
     }
   ]
 }
