@@ -212,6 +212,7 @@
       "gpu-systems/L6",
       "pytorch/L1",
       "pytorch/L2",
+      "pytorch/L3",
       "vllm/L1",
       "vllm/L2",
       "vllm/L3",

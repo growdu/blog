@@ -1,0 +1,16 @@
+{
+  "series_id": "L3",
+  "collection_id": "pytorch",
+  "items": [
+    {
+      "id": "L3-autograd-engine-engine-backward-execution",
+      "title": "Engine：一次 backward 的完整执行",
+      "source": "docs/source-tracks/pytorch/L3-autograd-engine/engine-backward-execution/index.md",
+      "permalink": "/2026/12/14/source-tracks/pytorch/L3-autograd-engine/engine-backward-execution/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "从 loss.backward() 到 .grad 落盘：前向记下的 grad_fn 与 Edge、GraphTask 的依赖计数、工作线程的主循环、InputBuffer 的偷取与累加、AccumulateGrad 的偷取判据——反向执行器逐层拆开。"
+    }
+  ]
+}
