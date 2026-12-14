@@ -1192,9 +1192,9 @@ fetch('https://api.github.com/users/growdu')
 
 ## 联系方式
 
-- **GitHub**: https://github.com/growdu
-- **Email**: growdu@gmail.com
-- **QQ**: 2689304284
+- **GitHub**: [growdu](https://github.com/growdu)
+- **Email**: <span class="contact-copy" data-copy="growdu@gmail.com" data-copy-label="邮箱">growdu@gmail.com</span>（点击复制）
+- **QQ**: <span class="contact-copy" data-copy="2689304284" data-copy-label="QQ号">2689304284</span>（点击复制）
 """
     return template.format(
         intro_block=intro_block,

@@ -180,6 +180,65 @@ $(function () {
     $('.tooltipped').tooltip();
 });
 
+// 2026-12-13：邮箱/QQ 联系方式「点击展示 + 可复制」——
+// 页脚/封面/关于页的邮箱与 QQ 图标（social-link.ejs 里的 .contact-copy），
+// 以及关于页正文「联系方式」小节里的同款文本，共用这一套委托处理：
+// 点击弹 toast 展示完整地址/号码，toast 里的「复制」按钮写入剪贴板。
+var CONTACT_TOAST = null;
+
+function contactCopyText(text) {
+    // clipboard API 需要安全上下文（https / localhost），不满足就走 execCommand 兜底。
+    if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text);
+        return;
+    }
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+        document.execCommand('copy');
+    } catch (e) {}
+    document.body.removeChild(ta);
+}
+
+$(document).on('click', '.contact-copy', function () {
+    var value = String($(this).attr('data-copy') || '').trim();
+    if (!value) {
+        return;
+    }
+    var label = $(this).attr('data-copy-label') || '联系方式';
+    // 连点不同图标时把上一条收掉，toast 不叠罗汉。
+    if (CONTACT_TOAST) {
+        CONTACT_TOAST.dismiss();
+        CONTACT_TOAST = null;
+    }
+    // 直接搭 DOM 节点交给 unsafeHTML，值不用做 HTML 转义；materialize 1.2.1
+    // 的 html: 选项已废弃（会打 console.warn），这里用新选项。
+    var row = document.createElement('span');
+    row.appendChild(document.createTextNode(label + '：' + value));
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-flat toast-action contact-copy-btn';
+    btn.setAttribute('data-copy-value', value);
+    btn.appendChild(document.createTextNode('复制'));
+    row.appendChild(btn);
+    CONTACT_TOAST = M.toast({ unsafeHTML: row, displayLength: 5000 });
+});
+
+$(document).on('click', '.contact-copy-btn', function () {
+    contactCopyText($(this).attr('data-copy-value'));
+    var toastEl = $(this).closest('.toast')[0];
+    var inst = toastEl && M.Toast.getInstance(toastEl);
+    if (inst) {
+        inst.dismiss();
+    }
+    CONTACT_TOAST = null;
+    M.toast({ text: '已复制到剪贴板', displayLength: 2000 });
+});
+
 //黑夜模式提醒开启功能
 setTimeout(function () {
     if ((new Date().getHours() >= 19 || new Date().getHours() < 7) && !$('body').hasClass('DarkMode')) {

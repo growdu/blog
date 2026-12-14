@@ -5,7 +5,11 @@
 <% } %>
 
 <% if (theme.socialLink.email) { %>
-    <a href="mailto:<%= theme.socialLink.email %>" class="tooltipped" target="_blank" data-tooltip="邮件联系我" data-position="top" data-delay="50">
+    <%# 2026-12-13：邮箱/QQ 改成点击复制 —— 图标不再直接唤起邮件客户端，
+        点击弹 toast 展示完整地址/号码，toast 里的「复制」按钮写剪贴板
+        （逻辑在 matery.js 的 .contact-copy 委托处理里，关于页正文同款）。 %>
+    <a class="tooltipped contact-copy" data-tooltip="点击复制邮箱" data-position="top" data-delay="50"
+       data-copy="<%= theme.socialLink.email %>" data-copy-label="邮箱">
         <i class="fas fa-envelope-open"></i>
     </a>
 <% } %>
@@ -23,15 +27,11 @@
 <% } %>
 
 <% if (theme.socialLink.qq) { %>
-    <%# 2026-12-13：配置值此前是整条 wpa.qq.com 临时会话链接，却被模板原样拼进
-        tencent://AddContact 的 uin= 参数里，产物是一个谁也打不开的四不像地址。
-        现在两种形态都认：http(s) 链接原样透传；裸 QQ 号才拼 tencent:// 协议。 %>
-    <% var qqVal = String(theme.socialLink.qq);
-       var qqUin = (qqVal.match(/uin=(\d+)/) || [])[1] || qqVal;
-       var qqHref = /^https?:\/\//.test(qqVal)
-           ? qqVal
-           : 'tencent://AddContact/?fromId=50&fromSubId=1&subcmd=all&uin=' + qqVal; %>
-    <a href="<%= qqHref %>" class="tooltipped" target="_blank" data-tooltip="QQ联系我: <%= qqUin %>" data-position="top" data-delay="50">
+    <%# 2026-12-13：QQ 不做任何会话/加好友跳转 —— wpa.qq.com 临时会话和 tencent://
+        协议都不要了（用户的话：「不需要出现临时会话，就显示qq号就可以」）。
+        点击弹 toast 展示号码并可复制，配置只认裸号。 %>
+    <a class="tooltipped contact-copy" data-tooltip="点击复制QQ号" data-position="top" data-delay="50"
+       data-copy="<%= String(theme.socialLink.qq).trim() %>" data-copy-label="QQ号">
         <i class="fab fa-qq"></i>
     </a>
 <% } %>

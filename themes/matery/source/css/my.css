@@ -1603,3 +1603,18 @@ body.DarkMode #searchResult .search-empty strong { color: #ffb74d; }
         font-size: 12px;
     }
 }
+
+/* === X. 联系方式点击复制（邮箱/QQ）===
+   2026-12-13：页脚/封面/关于页的邮箱与 QQ 图标，以及关于页正文
+   「联系方式」小节里的同款文本，共用 .contact-copy：点击弹 toast
+   展示地址/号码，再点「复制」写入剪贴板（逻辑在 matery.js）。
+   图标原来分别是 mailto: 和 tencent:// 链接，现在是纯展示元素，
+   必须自己补手型光标，否则看起来点不动。 */
+.contact-copy {
+    cursor: pointer;
+}
+
+/* 关于页正文里是行内文本，给个虚线下划线提示可点。 */
+span.contact-copy {
+    border-bottom: 1px dashed currentColor;
+}
