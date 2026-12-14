@@ -23,7 +23,15 @@
 <% } %>
 
 <% if (theme.socialLink.qq) { %>
-    <a href="tencent://AddContact/?fromId=50&fromSubId=1&subcmd=all&uin=<%= theme.socialLink.qq %>" class="tooltipped" target="_blank" data-tooltip="QQ联系我: <%= theme.socialLink.qq %>" data-position="top" data-delay="50">
+    <%# 2026-12-13：配置值此前是整条 wpa.qq.com 临时会话链接，却被模板原样拼进
+        tencent://AddContact 的 uin= 参数里，产物是一个谁也打不开的四不像地址。
+        现在两种形态都认：http(s) 链接原样透传；裸 QQ 号才拼 tencent:// 协议。 %>
+    <% var qqVal = String(theme.socialLink.qq);
+       var qqUin = (qqVal.match(/uin=(\d+)/) || [])[1] || qqVal;
+       var qqHref = /^https?:\/\//.test(qqVal)
+           ? qqVal
+           : 'tencent://AddContact/?fromId=50&fromSubId=1&subcmd=all&uin=' + qqVal; %>
+    <a href="<%= qqHref %>" class="tooltipped" target="_blank" data-tooltip="QQ联系我: <%= qqUin %>" data-position="top" data-delay="50">
         <i class="fab fa-qq"></i>
     </a>
 <% } %>

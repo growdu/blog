@@ -121,10 +121,18 @@ gitalk_pages:
 
 # Social links (displayed on homepage cover and footer)
 # Format: key: url  (icon is auto-derived from key name by the theme)
+# 注意：email 填裸地址即可，模板会自己补 mailto: 前缀（填全了会变成 mailto:mailto:）；
+# qq 既收裸 QQ 号（模板拼 tencent:// 唤起客户端），也收完整 http(s) 链接（原样透传，
+# 如 wpa.qq.com 的临时会话链接）。
 socialLink:
   github: https://github.com/growdu
-  email: mailto:growdu@gmail.com
+  email: growdu@gmail.com
   qq: http://wpa.qq.com/msgrd?v=3&uin=2689304284&site=qq&menu=yes
+
+# Fork Me on GitHub 角标：右上角 github-corner 折角 + 移动端侧栏入口。
+# 2026-12-13 移除——仓库入口留在页脚 socialLink.github 与首页第二按钮即可。
+githubLink:
+  enable: false
 
 # GitHub link on homepage cover (next to "开始阅读" button)
 github:
