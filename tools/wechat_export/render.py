@@ -64,18 +64,22 @@ def article_filename(spec):
     return f"{stem}.html"
 
 
-def collection_index_html(collection, series_entries, article_entries_by_series):
-    """合集导读：系列目标、推荐顺序、文章目录（设计 §5：不补造内容事实）。"""
+def collection_index_html(collection, series_entries,
+                          article_entries_by_series, site_base=""):
+    """合集导读：系列目标、推荐顺序、文章目录（设计 §5：不补造内容事实）。
+
+    ``site_base`` 是站点地址前缀（域名 + 挂载点，如 ``https://growdu.cn``）：
+    带落点的策展条目用它拼出绝对地址；留空时只出文字。
+    """
     col = collection
     parts = [f'<h1 style="font-size:20px;">【{html_mod.escape(col.title)}】合集导读</h1>']
     if col.summary:
         parts.append(f'<p style="line-height:1.8;font-size:15px;">{html_mod.escape(col.summary)}</p>')
-    if col.audience:
-        parts.append("<blockquote style=\"" + _QUOTE + "\">适合谁读：" + html_mod.escape("；".join(col.audience)) + "</blockquote>")
-    if col.prerequisites:
-        parts.append("<blockquote style=\"" + _QUOTE + "\">先修：" + html_mod.escape("；".join(col.prerequisites)) + "</blockquote>")
-    if col.outcomes:
-        parts.append("<blockquote style=\"" + _QUOTE + "\">读完你会：" + html_mod.escape("；".join(col.outcomes)) + "</blockquote>")
+    for label, entries in (("适合谁读", col.audience), ("先修", col.prerequisites),
+                           ("读完你会", col.outcomes)):
+        line = _curation_line(label, entries, col.id, site_base)
+        if line:
+            parts.append("<blockquote style=\"" + _QUOTE + "\">" + line + "</blockquote>")
     parts.append('<h2 style="font-size:18px;">系列与阅读顺序</h2>')
     parts.append("<ol>")
     for entry in series_entries:
@@ -123,10 +127,44 @@ def series_index_html(series, collection, articles):
     return "\n".join(parts)
 
 
+def _curation_line(label, entries, collection_id, site_base):
+    """「适合谁读 / 先修 / 读完你会」的一行；没有条目返回空串。
+
+    条目有两种形状，与站点 ``build-learning-path.py`` 的 ``_linked_meta_entry``
+    同形：纯字符串；或 ``{"text", "series" | "href"}`` 带一个站内落点，
+    有 ``site_base`` 时渲染成链接。
+    """
+    items = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            item = html_mod.escape(str(entry))
+        else:
+            item = html_mod.escape(str(entry.get("text") or ""))
+            if entry.get("series"):
+                path = f"/learning/{collection_id}/{entry['series']}/"
+            else:
+                path = str(entry.get("href") or "")
+            if item and path and site_base:
+                if not path.startswith("/"):
+                    path = "/" + path
+                item = (
+                    f'<a href="{html_mod.escape(site_base + path)}" '
+                    f'style="{_LINK_STYLE}">{item}</a>'
+                )
+        if item:
+            items.append(item)
+    if not items:
+        return ""
+    return label + "：" + "；".join(items)
+
+
 _QUOTE = (
     "margin:16px 0;padding:12px 16px;border-left:4px solid #1a73e8;"
     "background:#f6f8fa;line-height:1.75;font-size:14px;"
 )
+
+# 导读页里的链接与正文里的链接同色（markdown.py 里写的是同一个值）。
+_LINK_STYLE = "color:#1a73e8;"
 
 
 def package_readme(entries, output_rel):
@@ -159,7 +197,8 @@ def package_readme(entries, output_rel):
         "",
         "## 提醒",
         "",
-        "- 外链图片与外链文本需要人工确认可达性与版权（report 里逐条列了）。",
+        "- 外链图片已下载进 `assets/`，清单里记着来源地址；版权与可达性仍要人工确认。",
+        "- 正文里的站外链接不可点，已按序号收在文末「参考链接」，逐条确认地址仍可达。",
         "- 编辑器内的**技术性**改动必须回写 `docs/` 母稿并重新导出，不要只改发布稿。",
         "",
     ]

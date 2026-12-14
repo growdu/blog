@@ -125,8 +125,10 @@ front matter 切分（`split_fm`）、标题提取（`front_matter_title` / `ext
 `tools/export-wechat.py` 的模块拆分（设计见 `design/微信公众号适配器设计.md`）：
 `model.py`（数据对象与诊断）、`metadata.py`（知识树加载校验选择）、
 `markdown.py`（mistune AST → 公众号 HTML）、`assets.py`（图片/链接解析与拷贝）、
-`budget.py`（字数与分篇建议）、`render.py`（发布包写出）。测试在
-`tests/test_wechat_export.py`。它依赖 `mistune>=3.0`（见 `requirements/dev.txt`）
+`diagrams.py`（mermaid 图渲染成 PNG）、`budget.py`（字数与分篇建议）、
+`render.py`（发布包写出）。测试在 `tests/test_wechat_export.py`。它依赖
+`mistune>=3.0`（见 `requirements/dev.txt`）；渲染 mermaid 图另需 Node.js（`npx`）
+与本机 Chrome/Edge，渲染器是 `npx` 取用的 mermaid-cli，不进 `package.json`
 ——仓库其它流水线脚本仍是纯标准库，不受影响。
 
 ## 3. 校验与维护（本地手跑）
@@ -251,6 +253,7 @@ front matter 切分（`split_fm`）、标题提取（`front_matter_title` / `ext
     python3 tools/export-wechat.py --series vllm:L1        # 一个系列 + 系列导读
     python3 tools/export-wechat.py --collection vllm       # 整个合集 + 各级导读
     python3 tools/export-wechat.py --article <path> --check   # 只校验不落盘
+    python3 tools/export-wechat.py --article <path> --offline # 不联网
 
 产物在 `.wechat-export/<run-id>/`（gitignore）：每篇一份 HTML 中间稿
 （浏览器打开按手机宽度预览，全选复制即导入）、`assets/` 资源包、
@@ -262,10 +265,15 @@ front matter 切分（`split_fm`）、标题提取（`front_matter_title` / `ext
 - 命名按「合集 → 系列 → 文章」三级模型生成（`【vLLM 源码内核·L1】01 编译与代码地图`），
   序号取系列内 `order` 排序后的连续编号；非 `published` 条目默认不进清单
   （`--include-unpublished` 显式豁免，标为草稿）。
-- mermaid 等图表**不允许**把源码当正文发布：报 `CONVERT_DIAGRAM_UNSUPPORTED`
-  错误（带文件行号），正文里留可见占位，由人工贴图或改写文字后重导。
+- mermaid 图导出时渲染成 PNG 放进 `assets/`（mermaid-cli 10.9 线经 `npx` 取用、
+  驱动系统 Chrome/Edge；结果按源码指纹缓存在 `.wechat-export/cache/`）。渲不出
+  来的、或 plantuml 这类没有渲染器的图**不允许**把源码当正文发布：报
+  `CONVERT_DIAGRAM_UNSUPPORTED` 错误（带文件行号与原因），正文里留可见占位。
+- 站外链接不留在正文（公众号正文里站外地址不可点）：只留文字加序号，地址按
+  序号收进文末「参考链接」，计入字数。
 - 宽表（>4 列或单元格过宽）自动降级为按行字段列表并告警；本地图片按内容
-  哈希拷进 `assets/`；外链图片不自动下载，逐条提醒人工确认版权。
+  哈希拷进 `assets/`；外链图片下载进包（清单记着来源地址，版权仍由人工确认），
+  下不到的报错并留占位。`--offline` 不联网：外链图保留原地址并告警。
 - 站内链接经知识树 `source → permalink` 映射为绝对 HTTPS 地址
   （`--base-url` 缺省读 `_config.yml` 的 `url`）；映射不到的告警。
 - 字数口径：缺省上限 **50000 字（官方客服口径，2026-12-13 核实，非官方文档

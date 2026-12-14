@@ -4,8 +4,12 @@
 输出：语义标签 + 少量内联样式；脚本、iframe、外部 CSS、class 依赖一律
 不出现。降级与告警全部走 `Diagnostic`，绝不静默丢内容：
 
-- Mermaid/PlantUML 围栏 → `CONVERT_DIAGRAM_UNSUPPORTED` 错误 + 可见占位
-  （公众号不支持源码渲染，也不许把图源码当普通代码发布）。
+- mermaid 围栏 → 渲染成 PNG 放进发布包（`diagrams.py`）。渲不出来、或
+  plantuml 这类没有渲染器的图 → `CONVERT_DIAGRAM_UNSUPPORTED` 错误 + 可见
+  占位（公众号不跑 JS，也不许把图源码当普通代码发布）。
+- 外链不留在正文：公众号正文里站外地址不可点。正文只留链接文字加序号，
+  地址按序号收进文末的「参考链接」。
+- 外链图片下载进发布包（公众号会过滤非平台地址的图）；下不下来留可见占位。
 - 白名单之外的 HTML → `CONVERT_RAW_HTML` 错误 + 可见占位。
 - 超过阈值的宽表 → 降级成按行的字段列表，`TABLE_DOWNGRADED` 告警。
 - 长代码块 → `CODE_LONG` 告警（不自动改写代码）。
@@ -23,6 +27,7 @@ import re
 import mistune
 from urllib.parse import unquote
 
+from . import diagrams
 from .assets import (
     LinkRewriter,
     anchor_target_heading,
@@ -41,6 +46,17 @@ ALLOWED_INLINE_TAGS = frozenset({"br", "sub", "sup", "kbd", "u", "mark", "b", "i
 ALLOWED_BLOCK_TAGS = frozenset()
 
 _DIAGRAM_LANGS = ("mermaid", "plantuml", "uml")
+
+
+def _code_lang(token):
+    """围栏语言标注的第一个词（小写）；没有标注返回空串。"""
+    words = ((token.get("attrs") or {}).get("info") or "").split()
+    return words[0].lower() if words else ""
+
+
+def _ref_label(text, url):
+    """参考链接的一条：`链接文字：地址`；文字本身就是地址时只留地址。"""
+    return f"{text}：{url}" if text and text != url else url
 
 # 公众号编辑器对粘贴内容保留的内联样式都极保守：字号、颜色、边框、
 # 背景、对齐。这里集中定义，避免散落在渲染分支里。
@@ -68,6 +84,11 @@ STYLE = {
     "li": 'margin:4px 0;line-height:1.75;font-size:15px;',
     "task_checked": 'color:#1a7f37; ',
     "task_unchecked": 'color:#57606a; ',
+    # 文末「参考链接」：正文里站外链接的落点（序号以 <sup> 挂在链接文字后面）。
+    "ref_marker": "color:#1a73e8;font-size:12px;",
+    "refs": "margin:32px 0 0;padding-top:12px;border-top:1px solid #d0d7de;",
+    "refs_title": "margin:0 0 8px 0;font-size:14px;font-weight:bold;color:#57606a;",
+    "ref_item": "margin:4px 0;font-size:13px;line-height:1.7;color:#57606a;word-break:break-all;",
 }
 
 # 宽表降级阈值：列数超过 `max_table_cols`，或任一单元格可见长度超过
@@ -155,7 +176,8 @@ class Converter:
                  asset_store, max_table_cols=DEFAULT_MAX_TABLE_COLS,
                  max_cell_chars=DEFAULT_MAX_CELL_CHARS,
                  max_code_lines=DEFAULT_MAX_CODE_LINES,
-                 drop_first_h1=False):
+                 drop_first_h1=False, diagram_cache=None, offline=False,
+                 fetch_images=False, diagram_runner=None):
         self.repo_root = repo_root
         self.source_rel = source_rel
         self.source_abs = source_abs
@@ -168,6 +190,16 @@ class Converter:
         # 母稿没有 front matter title 时，正文首个 H1 就是文章标题：
         # 外壳已经渲染过它，正文里跳过，不降级也不告警（方案 §4 标题层级）。
         self.drop_first_h1 = drop_first_h1
+        # 图表缓存目录：给了才渲染——渲染要写缓存，--check 不给。
+        self.diagram_cache = diagram_cache
+        self.offline = offline
+        self.diagram_runner = diagram_runner
+        self._diagram_pngs = {}
+        # 要不要联网取外链图片：--check 与 --offline 都关。
+        self.fetch_images = fetch_images
+        # 文末「参考链接」：[(序号, 链接文字, 地址)] 按正文出现的先后。
+        self.references = []
+        self._ref_numbers = {}  # 地址 → 序号
         self._dropped = False
         self.diagnostics = []
         self.stats = CountStats()
@@ -183,6 +215,11 @@ class Converter:
     # -- 入口 -------------------------------------------------------------
 
     def convert(self, tokens):
+        # 图表先并发渲染好：每张图都要拉起一个 Chrome，逐张等着太慢。
+        self._diagram_pngs = diagrams.render_many(
+            self._collect_diagrams(tokens), self.diagram_cache,
+            offline=self.offline, runner=self.diagram_runner,
+        ) if self.diagram_cache else {}
         for token in tokens:
             self._block(token)
         # 块级公式：mistune 不解析，文本原样保留；复杂公式公众号没法渲染，
@@ -192,7 +229,20 @@ class Converter:
                 LEVEL_WARNING, "MATH_BLOCK", line,
                 message="检测到 $$ 块级公式，公众号无法渲染 LaTeX",
                 suggestion="简单公式改为行内文本；复杂公式渲染成清晰图片并补文字解释")
+        # 正文里的站外链接统一落到文末（公众号正文里站外地址不可点）。
+        refs = self._references_html()
+        if refs:
+            self.out.append(refs)
         return "\n".join(self.out)
+
+    def _collect_diagrams(self, tokens):
+        """yield 正文里全部 mermaid 图的源码（嵌在列表、引用里的也算）。"""
+        for token in tokens:
+            if token.get("type") == "block_code" and _code_lang(token) == "mermaid":
+                yield (token.get("raw") or "").rstrip("\n")
+            for child in token.get("children") or []:
+                if isinstance(child, dict):
+                    yield from self._collect_diagrams([child])
 
     # -- 块级 -------------------------------------------------------------
 
@@ -254,20 +304,11 @@ class Converter:
 
     def _block_code(self, token):
         raw = token.get("raw") or ""
-        info = (token.get("attrs") or {}).get("info") or ""
-        lang = info.split()[0].lower() if info.split() else ""
+        lang = _code_lang(token)
         fenced = token.get("style") == "fenced"
         start, end, _ = self.scan.next_fenced_range(lang) if fenced else (0, 0, "")
         if lang in _DIAGRAM_LANGS:
-            self._diag(
-                LEVEL_ERROR, "CONVERT_DIAGRAM_UNSUPPORTED", start,
-                message=f"{lang} 图无法在公众号渲染，也不允许把图源码当正文发布"
-                        f"（源第 {start or '?'}–{end or '?'} 行）",
-                suggestion="人工把图渲染成 PNG 放回母稿目录并以 ![]() 引用，"
-                           "或改写为编号文字步骤后重新导出")
-            self.out.append(self._placeholder(
-                f"【待人工处理】此处有一张 {lang} 图（源第 {start or '?'}–{end or '?'} 行）。"
-                f"公众号不支持源码渲染：请贴图或改写为文字步骤，不要保留图源码。"))
+            self._diagram(lang, raw.rstrip("\n"), start, end)
             return
         n_lines = raw.count("\n") + (0 if raw.endswith("\n") else 1)
         if n_lines > self.max_code_lines:
@@ -282,6 +323,30 @@ class Converter:
             f'<pre style="{STYLE["code_block"]}"><code>{escaped_code}</code></pre>'
         )
         self.stats.code_lines += n_lines
+
+    def _diagram(self, lang, source, start, end):
+        """图表 → 静态图片。公众号不跑 JS，图必须先渲染好；渲不出来就留可见
+        占位并报错，绝不把图源码当普通代码发出去（设计 §6.1）。"""
+        where = f"源第 {start or '?'}–{end or '?'} 行"
+        if lang != "mermaid":
+            error = f"没有 {lang} 图的渲染器"
+        elif self.diagram_cache is None:
+            # --check 不渲染：渲不渲得出来要等正式导出才知道，这里不预判。
+            return
+        else:
+            _png, error = self._diagram_pngs.get(source, (None, "没有渲染结果"))
+            if _png is not None:
+                label = f"mermaid:{diagrams.mermaid_key(source)}"
+                self.out.append(
+                    self._img_tag(self.store.import_file(label, _png, "diagram"), ""))
+                return
+        self._diag(
+            LEVEL_ERROR, "CONVERT_DIAGRAM_UNSUPPORTED", start,
+            message=f"{lang} 图渲染失败：{error}（{where}）",
+            suggestion="修好图语法后重导，或人工渲染成 PNG 放回母稿目录以 ![]() 引用；"
+                       "不要把图源码留在正文里")
+        self.out.append(self._placeholder(
+            f"【待人工处理】此处有一张 {lang} 图没渲染出来（{where}）：{error}。"))
 
     def _block_quote(self, token):
         inner_blocks = []
@@ -501,8 +566,7 @@ class Converter:
         text = self._inline(token.get("children")) or html_mod.escape(raw_url)
         final, is_internal, anchor = self.rewriter.map_url(raw_url)
         if not is_internal:
-            # 外链：保留完整 URL，文字即目标说明。
-            return self._external_link(final, text, raw_url)
+            return self._external_link(raw_url, token)
         if final is None:
             self._diag(
                 LEVEL_WARNING, "LINK_UNRESOLVED",
@@ -521,29 +585,77 @@ class Converter:
                     suggestion="目标标题可能已改名；修正锚点或去掉锚点")
         return f'<a href="{html_mod.escape(final or "#")}" style="color:#1a73e8;">{text}</a>'
 
-    def _external_link(self, final, text, raw_url):
-        url = final or raw_url
+    def _external_link(self, raw_url, token):
+        """外链：公众号正文里站外地址不可点。
+
+        正文只留链接文字，后面挂一个序号；地址按序号收进文末的「参考链接」
+        （同一个地址只收一次）。邮箱、电话不是网页地址，只去掉链接、留在原处。
+        """
+        children = token.get("children") or []
+        text = self._inline(children) or html_mod.escape(raw_url)
+        line = self._link_line(raw_url)
+        plain = self._plain(children)
+        # 文字本身就是地址的（mistune 会把裸网址自动变成链接，连紧跟的中文句号
+        # 也算进地址）：地址已经看得见，不用再收一遍。地址比对用解码后的形式。
+        is_web = raw_url.startswith(("http://", "https://", "//"))
+        if not is_web or unquote(raw_url) in plain:
+            self._diag(
+                LEVEL_INFO, "LINK_EXTERNAL", line,
+                message=f"站外链接只留文字：{raw_url}",
+                suggestion="公众号正文里的站外链接不可点；确认读者照着文字找得到来源（方案 §4）")
+            return text
+        number = self._ref_numbers.get(raw_url)
+        if number is None:
+            number = len(self.references) + 1
+            self._ref_numbers[raw_url] = number
+            self.references.append((number, plain, raw_url))
         self._diag(
-            LEVEL_INFO, "LINK_EXTERNAL", self._link_line(raw_url),
-            message=f"外链保留：{url}",
-            suggestion="确认手机端可打开、来源可识别（方案 §4）")
-        return f'<a href="{html_mod.escape(url)}" style="color:#1a73e8;">{text}</a>'
+            LEVEL_INFO, "LINK_EXTERNAL", line,
+            message=f"站外链接收进文末参考链接[{number}]：{raw_url}",
+            suggestion="公众号正文里的站外链接不可点；确认地址仍可达、来源可识别（方案 §4）")
+        return f'{text}<sup style="{STYLE["ref_marker"]}">[{number}]</sup>'
+
+    def _references_html(self):
+        """文末的「参考链接」区块：纯文字、可复制，按正文里出现的先后编号。"""
+        if not self.references:
+            return ""
+        items = "".join(
+            f'<li style="{STYLE["ref_item"]}">[{number}] '
+            f'{html_mod.escape(_ref_label(text, url))}</li>'
+            for number, text, url in self.references)
+        return (
+            f'<section style="{STYLE["refs"]}">'
+            f'<p style="{STYLE["refs_title"]}">参考链接</p>'
+            f'<ul style="margin:0;padding-left:22px;">{items}</ul>'
+            "</section>"
+        )
+
+    @property
+    def references_chars(self):
+        """「参考链接」区块的可见字符数（不计空白）。
+
+        这一块是要粘进正文的，得算进字数预算——外链多的文章光地址就上千字。
+        """
+        return len("参考链接") + sum(
+            len(re.sub(r"\s+", "", f"[{number}] {_ref_label(text, url)}"))
+            for number, text, url in self.references)
 
     def _anchor_ok(self, raw_url, anchor):
         """锚点校验只对站内目标做；返回 True/False/None（无法判断）。
 
         mistune 会把 URL 里的非 ASCII 百分号编码，比对前先解码。
+        目标文章走与改写链接同一条解析——页面包的兄弟写法、`index.html`
+        都认——不然链接改对了，锚点却拿另一个文件去核对。
         """
         anchor = unquote(anchor)
         url = raw_url.split("#", 1)[0].split("?", 1)[0]
         if not url:
             target_abs = self.source_abs
         else:
-            _docs_rel, abs_path, err = resolve_relative(
-                self.repo_root, self.source_rel, url)
-            if err is not None:
+            target = self.rewriter.relative_doc(url)
+            if target is None:
                 return None
-            target_abs = abs_path
+            target_abs = os.path.join(self.repo_root, "docs", target.docs_rel)
         return anchor_target_heading(anchor, target_abs)
 
     def _link_line(self, raw_url):
@@ -565,12 +677,7 @@ class Converter:
         alt = self._plain(token.get("children") or []) or title
         self.stats.images += 1
         if raw_url.startswith(("http://", "https://", "data:")):
-            line = self._image_line(raw_url) or self._link_line(raw_url)
-            self._diag(
-                LEVEL_WARNING, "ASSET_EXTERNAL", line,
-                message=f"外链图片不自动下载，需人工确认版权与可用性：{raw_url}",
-                suggestion="公众号只认平台素材库图片；确认后上传并替换 URL（方案 §4）")
-            return self._img_tag(raw_url, alt)
+            return self._external_image(raw_url, alt, title)
         if raw_url.startswith("/"):
             # 站内绝对路径（/medias/...）：属于站点资源，不在 docs/。
             line = self._image_line(raw_url)
@@ -601,6 +708,33 @@ class Converter:
 
     def _site_abs(self, raw_url):
         return os.path.normpath(os.path.join(self.repo_root, raw_url.lstrip("/")))
+
+    def _external_image(self, raw_url, alt, title):
+        """外链图片：公众号会过滤非平台地址的图，必须先下载进包。
+
+        下不下来（地址失效、超时、内容不是图）留可见占位并报错，不静默丢图。
+        --check 与 --offline 不联网：保留原地址，告警提醒。
+        """
+        line = self._image_line(raw_url) or self._link_line(raw_url)
+        if not self.fetch_images:
+            self._diag(
+                LEVEL_WARNING, "ASSET_EXTERNAL", line,
+                message=f"外链图片未下载（--check / --offline 不联网）：{raw_url}",
+                suggestion="正式导出时会下载进 assets/；公众号只认平台素材库图片")
+            return self._img_tag(raw_url, alt)
+        export_rel, error = self.store.import_remote(raw_url)
+        if export_rel is None:
+            self._diag(
+                LEVEL_ERROR, "ASSET_EXTERNAL", line,
+                message=f"外链图片下载失败：{raw_url}（{error}）",
+                suggestion="确认地址可达后重导，或把图存回母稿目录用 ![]() 引用")
+            return self._placeholder(
+                f"【待人工处理】外链图片下载失败：{raw_url}（{error}）")
+        self._diag(
+            LEVEL_INFO, "ASSET_EXTERNAL", line,
+            message=f"外链图片已下载进包：{raw_url} → {export_rel}",
+            suggestion="人工确认版权与可用性（方案 §4）")
+        return self._img_tag(export_rel, alt, title)
 
     def _img_tag(self, src, alt, title=""):
         cap = html_mod.escape(title or alt)

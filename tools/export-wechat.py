@@ -8,13 +8,18 @@
     python3 tools/export-wechat.py --collection vllm
     python3 tools/export-wechat.py --article <path> --check     # 只校验不落盘
 
+公众号不跑 JS、正文里站外链接不可点、正文图片只认平台地址，所以导出时：
+mermaid 图渲染成 PNG（要 Node.js 与 Chrome，结果按源码指纹缓存在
+`.wechat-export/cache/`）、站外链接收进文末「参考链接」、外链图片下载进包。
+这些里只有下载外链图、以及第一次取用 mermaid-cli 要联网；`--offline` 把它关掉。
+
 产物（默认 .wechat-export/<run-id>/，已 gitignore）：
 
     manifest.json          层级、命名、资源映射、统计——发布台账的素材
     report.json            机器可读诊断（错误码稳定，见设计 §9）
     README.md              给编辑者的操作步骤
     <collection>/<series>/NN-<slug>.html   手机宽度预览 + 全选复制即导入
-    <collection>/<series>/assets/<sha>.<ext>   本地图片包
+    <collection>/<series>/assets/<sha>.<ext>   本地图片、渲染出的图、下载的外链图
 
 退出码：0 干净；1 有错误（或 --strict 下有告警）；2 用法错误。
 """
@@ -39,6 +44,7 @@ for _p in (TOOLS_DIR, os.path.dirname(os.path.abspath(__file__))):
 from wechat_export import GENERATOR_VERSION, MANIFEST_SCHEMA_VERSION  # noqa: E402
 from wechat_export import assets as assets_mod  # noqa: E402
 from wechat_export import budget as budget_mod  # noqa: E402
+from wechat_export import diagrams as diagrams_mod  # noqa: E402
 from wechat_export import metadata as metadata_mod  # noqa: E402
 from wechat_export import render as render_mod  # noqa: E402
 from wechat_export.markdown import (  # noqa: E402
@@ -117,6 +123,9 @@ def build_arg_parser():
                     help=f"长代码告警阈值（默认 {DEFAULT_MAX_CODE_LINES} 行）")
     ap.add_argument("--format", choices=("html",), default="html",
                     help="首版只提供微信友好的 HTML 中间稿")
+    ap.add_argument("--offline", action="store_true",
+                    help="不联网：外链图片不下载（保留原地址并告警），图表渲染只用"
+                         "本机已缓存的 mermaid-cli")
     ap.add_argument("--check", action="store_true",
                     help="只校验与统计，不写任何输出文件")
     ap.add_argument("--strict", action="store_true",
@@ -168,6 +177,15 @@ def resolve_base_url(args, run):
     return url.rstrip("/")
 
 
+def _site_base(base_url):
+    """站点地址前缀：`--base-url` 的域名 + `_config.yml` 的挂载点。"""
+    if not base_url:
+        return ""
+    import site_root as site_root_mod
+
+    return base_url + site_root_mod.site_root(os.path.join(REPO_ROOT, "_config.yml"))
+
+
 def convert_spec(run, spec, tree, base_url, options):
     """单篇转换：front matter → AST → HTML + 资源 + 统计 + 诊断。"""
     from docsource import extract_title, fallback_title, front_matter_title, split_fm
@@ -199,6 +217,9 @@ def convert_spec(run, spec, tree, base_url, options):
         max_cell_chars=options["max_cell_chars"],
         max_code_lines=options["max_code_lines"],
         drop_first_h1=drop_first_h1,
+        diagram_cache=options.get("diagram_cache"),
+        offline=options.get("offline", False),
+        fetch_images=options.get("fetch_images", False),
     )
     tokens = parse(body)
     body_html = converter.convert(tokens)
@@ -206,6 +227,8 @@ def convert_spec(run, spec, tree, base_url, options):
 
     stats = budget_mod.count(tokens, title=body_title,
                              count_whitespace=False, count_title=False)
+    # 文末「参考链接」是要粘进正文的，算进字数（设计 §7.1 的「文末说明」）。
+    stats.visible_chars += converter.references_chars
     status = budget_mod.limit_status(stats.visible_chars, options["max_chars"],
                                      options["target_ratio"])
     splits = []
@@ -359,7 +382,7 @@ def _package_dir(spec):
     return ["standalone"]
 
 
-def _digest_page(spec, tree, specs, include_unpublished):
+def _digest_page(spec, tree, specs, include_unpublished, site_base=""):
     """导读页（设计 §5：只列名称、摘要/目标、顺序和文章链接）。
 
     链接以导读页自己的目录为基准换算（系列导读和文章同目录）。
@@ -380,7 +403,8 @@ def _digest_page(spec, tree, specs, include_unpublished):
             })
             by_series[sid] = _article_entries(tree, specs, col.id, sid,
                                               include_unpublished, from_dir)
-        return render_mod.collection_index_html(col, series_entries, by_series)
+        return render_mod.collection_index_html(col, series_entries, by_series,
+                                                site_base)
     s = spec.series
     col = spec.collection
     arts = _article_entries(tree, specs, col.id, s.id, include_unpublished,
@@ -597,13 +621,16 @@ def main(argv=None):
     readme_entries = []
 
     all_specs = list(specs) + list(digest_specs)
+    # 导读页里带落点的策展条目（先修指向别的合集页）要拼站点绝对地址。
+    site_base = _site_base(base_url)
     for spec in all_specs:
         rel_dir = "/".join(_package_dir(spec))
         rel_name = render_mod.article_filename(spec)
         rel_path = f"{rel_dir}/{rel_name}"
         draft = bool(spec.doc and spec.doc.status != metadata_mod.DOC_STATUS_PUBLISHED)
         if spec.generated:
-            body_html = _digest_page(spec, tree, specs, args.include_unpublished)
+            body_html = _digest_page(spec, tree, specs, args.include_unpublished,
+                                     site_base)
             html_doc = render_mod.html_document(spec.display_title, body_html)
             stats = CountStats()
             stats.title_chars = len(spec.display_title)
@@ -634,6 +661,11 @@ def main(argv=None):
                                else DEFAULT_MAX_CELL_CHARS),
             "max_code_lines": (args.max_code_lines if args.max_code_lines is not None
                                else DEFAULT_MAX_CODE_LINES),
+            # --check（tmp_dir=None）不渲染图表、不下载外链图：渲染要写缓存，
+            # 下载要联网，而 --check 承诺不写任何文件。
+            "diagram_cache": diagrams_mod.cache_dir(REPO_ROOT) if tmp_dir else None,
+            "offline": args.offline,
+            "fetch_images": bool(tmp_dir) and not args.offline,
         }
         try:
             result = convert_spec(run, spec, tree, base_url, options)

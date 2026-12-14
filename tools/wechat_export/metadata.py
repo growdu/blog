@@ -509,10 +509,16 @@ def _series_specs(tree, repo_root, cid, sid, include_unpublished):
 
 
 def series_numbering_diagnostics(specs):
-    """编号被重排（原编号不稳定）时 → 诊断，提醒人工核对。"""
+    """元数据标题自带的编号没被沿用时 → 诊断，提醒人工核对。
+
+    标题本来就没有编号的，按系列内顺序补一个序号是常规动作，不算冲突；
+    只有「原有编号被改掉了」才需要人看一眼。
+    """
     out = []
     for spec in specs:
-        if not spec.source_title_kept and spec.doc is not None:
+        if spec.source_title_kept or spec.doc is None:
+            continue
+        if _SEQ_TITLE_RE.match(spec.doc.title):
             out.append(Diagnostic(
                 "warning", "META_TITLE_NUMBER_CONFLICT", spec.doc.source,
                 message=f"元数据标题编号不稳定，已按系列内顺序重排：{spec.doc.title!r}（序列号 {spec.seq:02d}）",

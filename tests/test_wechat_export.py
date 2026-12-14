@@ -2,18 +2,25 @@
 
 覆盖设计 §10 的验收面：元数据顺序与状态过滤、ID/source 冲突、丢源、
 路径穿越拒绝；front matter/标题/表格/引用/代码/HTML/图表的转换与诊断；
-图片相对路径、百分号与空格文件名、同名冲突、外链图片；链接映射与锚点；
+mermaid 渲染与缓存、站外链接收进文末参考链接、外链图片下载；图片相对路径、
+百分号与空格文件名、外链图片；链接映射与锚点；
 字数统计、限额、贪心分篇；manifest 稳定性、--check 只读、退出码。
 
 fixtures 是临时目录里的一棵迷你仓库（docs/ + data/knowledge + _config.yml），
 CLI 以模块方式加载后把 REPO_ROOT 指过去。
+
+测试不碰真网络、不拉起真的 mermaid-cli：`run_cli` 默认带 `--offline`，
+真的渲染器被 autouse fixture 拦住；要验证下载的用例自己起本地 HTTP 服务。
 """
 
+import base64
+import http.server
 import importlib.util
 import json
 import os
 import re
 import sys
+import threading
 
 import pytest
 
@@ -154,17 +161,36 @@ def cli():
     return load_cli()
 
 
+@pytest.fixture(autouse=True)
+def no_real_mermaid_cli(monkeypatch):
+    """测试不拉起真的 mermaid-cli（要 Chrome、要几秒、还看环境）。
+
+    谁没换上假 runner 就走到渲染这条路，这里直接判失败。渲染层会把普通异常
+    吞成一条「渲染失败」诊断，所以用 pytest.fail——它抛的不是 Exception 的子类。
+    """
+    from wechat_export import diagrams
+
+    def must_not_run(*_args, **_kwargs):
+        pytest.fail("测试里不该调用真实的 mermaid-cli，请换上假的 runner")
+
+    monkeypatch.setattr(diagrams, "default_runner", must_not_run)
+
+
 _RUN_SEQ = {"n": 0}
 
 
-def run_cli(cli, repo, *argv):
+def run_cli(cli, repo, *argv, online=False):
     """在指定迷你仓库上跑一次 CLI，返回 (exit_code, 输出根或 None)。
 
     未显式给 --output 时每次调用分配一个新目录——真实 CLI 生成 run-id
     目录，从不覆盖旧包，测试保持同一纪律。
+    默认带 `--offline`：测试不碰真网络，外链图片原样保留；要验证下载的用例
+    传 `online=True` 并自己起一个本地 HTTP 服务。
     """
     cli.REPO_ROOT = str(repo)
     out = [a for a in argv]
+    if not online:
+        out.append("--offline")
     if "--output" not in out:
         _RUN_SEQ["n"] += 1
         outdir = repo / ".wechat-export" / f"run-{_RUN_SEQ['n']}"
@@ -333,8 +359,7 @@ def test_wide_table_downgraded(cli, tmp_path):
     assert "<strong>名字</strong>" in html
 
 
-def test_mermaid_blocked_and_placeholder(cli, tmp_path):
-    doc = """# 有图的文章
+MERMAID_DOC = """# 有图的文章
 
 ## 一节
 
@@ -343,15 +368,98 @@ graph TB
   A --> B
 ```
 """
-    repo = make_repo(tmp_path, docs=[doc, ARTICLE_TWO])
+
+
+def test_mermaid_blocked_and_placeholder(cli, tmp_path, monkeypatch):
+    """渲不出来的图：报错 + 可见占位并带上原因，图源码绝不进正文。"""
+    from wechat_export import diagrams
+
+    monkeypatch.setattr(
+        diagrams, "default_runner",
+        lambda source, out_file, offline=False: (False, "Parse error on line 3"))
+    repo = make_repo(tmp_path, docs=[MERMAID_DOC, ARTICLE_TWO])
     code, outdir = run_cli(cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md")
     assert code == 1
     report = load_json(outdir, "report.json")
     errors = [d for d in report["diagnostics"] if d["code"] == "CONVERT_DIAGRAM_UNSUPPORTED"]
     assert errors and errors[0]["line"] == 5
+    assert "Parse error on line 3" in errors[0]["message"]
     html = find_html(outdir, "01-article.html")
     assert "graph TB" not in html  # 图源码绝不进正文
-    assert "【待人工处理】此处有一张 mermaid 图" in html
+    assert "【待人工处理】此处有一张 mermaid 图没渲染出来" in html
+    assert "<img" not in html
+
+
+def test_mermaid_renders_to_png_and_is_cached(cli, tmp_path, monkeypatch):
+    """渲得出来的图变成 assets/ 里的 PNG；同一张图第二次不再渲染。"""
+    from wechat_export import diagrams
+
+    rendered = []
+
+    def fake_runner(source, out_file, offline=False):
+        rendered.append(source)
+        with open(out_file, "wb") as fh:
+            fh.write(b"\x89PNG\r\n\x1a\n" + b"diagram" * 8)
+        return True, ""
+
+    monkeypatch.setattr(diagrams, "default_runner", fake_runner)
+    repo = make_repo(tmp_path, docs=[MERMAID_DOC, ARTICLE_TWO])
+    code, outdir = run_cli(cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md")
+    assert code == 0
+    pngs = list((outdir / "demo/L1/assets").glob("*.png"))
+    assert len(pngs) == 1
+    html = find_html(outdir, "01-article.html")
+    assert f'src="assets/{pngs[0].name}"' in html
+    assert "graph TB" not in html and "待人工处理" not in html
+    manifest = load_json(outdir, "manifest.json")
+    record = manifest["articles"][0]["assets"][0]
+    assert record["kind"] == "diagram"
+    assert record["source"] == f"mermaid:{diagrams.mermaid_key('graph TB\n  A --> B')}"
+    # 缓存按源码指纹落在 .wechat-export/cache/：再导一次不再调用渲染器
+    assert len(list((repo / ".wechat-export/cache").rglob("*.png"))) == 1
+    code, outdir2 = run_cli(cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md")
+    assert code == 0
+    assert rendered == ["graph TB\n  A --> B"]
+    assert f'src="assets/{pngs[0].name}"' in find_html(outdir2, "01-article.html")
+
+
+def test_check_does_not_render_diagrams(cli, tmp_path):
+    """--check 承诺不写任何文件：图表留到正式导出再渲，也不预判它渲不渲得出来。"""
+    repo = make_repo(tmp_path, docs=[MERMAID_DOC, ARTICLE_TWO])
+    outdir = repo / ".wechat-export" / "run"
+    code = cli.main(["--article", "docs/source-tracks/demo/L1/01-article.md",
+                     "--output", str(outdir), "--check"])
+    assert code == 0
+    assert not (repo / ".wechat-export").exists()
+
+
+def test_mermaid_error_summary_keeps_the_real_message():
+    """诊断里带的是真正有用的几句：报错行 + 出错的文本 + 期望什么，不带 JS 堆栈。"""
+    from wechat_export.diagrams import _summarize_error
+
+    stderr = (
+        "\n"
+        "Error: Evaluation failed: Error: Parse error on line 17:\n"
+        '...le"]    CAT -.->|按 (xmin, xmax) 过滤| CD\n'
+        "----------------------^\n"
+        "Expecting 'SQE', 'DOUBLECIRCLEEND', 'PE'\n"
+        "    at Parser2.parseError (/x/mermaid.js:32440:23)\n"
+        "    at Diagram.parse (/x/mermaid.js:12432:19)\n"
+    )
+    assert _summarize_error(stderr, "Generating single mermaid chart") == (
+        'Parse error on line 17: ...le"]    CAT -.->|按 (xmin, xmax) 过滤| CD …^ '
+        "Expecting 'SQE', 'DOUBLECIRCLEEND', 'PE'")
+    # 不带解析细节的报错也去掉外层的包装
+    assert _summarize_error(
+        "Error: Evaluation failed: TypeError: shapes$1[node2.shape] is not a function\n",
+        "") == "TypeError: shapes$1[node2.shape] is not a function"
+    npm = ("npm error code ETARGET\n"
+           "npm error notarget No matching version found for @mermaid-js/mermaid-cli@x.\n"
+           "npm error notarget In most cases you or one of your dependencies are requesting\n"
+           "npm error A complete log of this run can be found in /Users/x/y-debug-0.log\n")
+    assert _summarize_error(npm, "") == (
+        "notarget No matching version found for @mermaid-js/mermaid-cli@x.")
+    assert _summarize_error("", "") == "mermaid-cli 没有给出原因"
 
 
 def test_raw_html_flagged(cli, tmp_path):
@@ -400,14 +508,85 @@ def test_local_image_hash_named_and_copied(cli, tmp_path):
     assert rec["kind"] == "local"
 
 
-def test_external_image_warns_not_downloaded(cli, tmp_path):
+def test_external_image_kept_when_offline(cli, tmp_path):
+    """不联网时外链图片原样保留并告警——正式导出（联网）才会下载进包。"""
     repo = make_repo(tmp_path)
     code, outdir = run_cli(cli, repo, "--article", "docs/source-tracks/demo/L1/02-article.md")
     assert code == 0
     report = load_json(outdir, "report.json")
-    assert any(d["code"] == "ASSET_EXTERNAL" for d in report["diagnostics"])
+    warnings = [d for d in report["diagnostics"]
+                if d["code"] == "ASSET_EXTERNAL" and d["level"] == "warning"]
+    assert warnings and "未下载" in warnings[0]["message"]
     html = read(outdir, "demo/L1/02-article.html")
     assert 'src="https://cdn.example.com/remote.png"' in html
+
+
+PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"remote" * 16
+
+
+@pytest.fixture
+def image_server():
+    """本地的图床：/pic.png 给图，/note.txt 给的不是图，其余 404。"""
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == "/pic.png":
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.end_headers()
+                self.wfile.write(PNG_BYTES)
+            elif self.path == "/note.txt":
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain")
+                self.end_headers()
+                self.wfile.write(b"not an image")
+            else:
+                self.send_error(404)
+
+        def log_message(self, *_args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield "http://127.0.0.1:{}".format(server.server_address[1])
+    server.shutdown()
+    server.server_close()
+
+
+def test_external_image_downloaded_into_package(cli, tmp_path, image_server):
+    """外链图片下载进 assets/，正文里换成包内路径；下不到的留可见占位并报错。"""
+    inline = "data:image/png;base64," + base64.b64encode(PNG_BYTES).decode()
+    doc = f"""# 外链图的文章
+
+![能下到的]({image_server}/pic.png)
+
+![行内的]({inline})
+
+![下不到的]({image_server}/missing.png)
+
+![不是图的]({image_server}/note.txt)
+"""
+    repo = make_repo(tmp_path, docs=[doc, ARTICLE_TWO])
+    code, outdir = run_cli(cli, repo, "--article",
+                           "docs/source-tracks/demo/L1/01-article.md", online=True)
+    assert code == 1  # 下不到的、不是图的两张是 error
+    pngs = list((outdir / "demo/L1/assets").glob("*.png"))
+    assert len(pngs) == 1  # 两张图内容相同 → 共用同一份文件，清单里仍是两个来源
+    assert pngs[0].read_bytes() == PNG_BYTES
+    html = find_html(outdir, "01-article.html")
+    assert f'src="assets/{pngs[0].name}"' in html
+    assert html.count(f'src="assets/{pngs[0].name}"') == 2
+    assert f"{image_server}/pic.png" not in html  # 原地址不再留在正文里
+    assert f"【待人工处理】外链图片下载失败：{image_server}/missing.png（HTTP 404）" in html
+    assert f"【待人工处理】外链图片下载失败：{image_server}/note.txt（内容不是可识别的图片）" in html
+    report = load_json(outdir, "report.json")
+    failed = [d for d in report["diagnostics"]
+              if d["code"] == "ASSET_EXTERNAL" and d["level"] == "error"]
+    assert len(failed) == 2
+    # 清单记着每张图的来源地址，版权与可达性由人工复核
+    manifest = load_json(outdir, "manifest.json")
+    sources = [a["source"] for a in manifest["articles"][0]["assets"]]
+    assert sources == [f"{image_server}/pic.png", inline]
+    assert all(a["kind"] == "external" for a in manifest["articles"][0]["assets"])
 
 
 def test_image_inside_code_fence_not_touched(cli, tmp_path):
@@ -479,6 +658,94 @@ def test_anchor_kept_and_missing_anchor_warns(cli, tmp_path):
                for d in report["diagnostics"])
     html = find_html(outdir, "01-article.html")
     assert "02-article/#" in html  # 锚点保留（URL 里百分号编码）
+
+
+BUNDLE_ALPHA = """# 甲
+
+[md 写法](./beta/index.md)、[html 写法](./beta/index.html)、[目录写法](./beta/)、
+[带锚点](./beta/index.md#乙的第二节)、[锚点不存在](./beta/index.html#幽灵)。
+"""
+
+BUNDLE_BETA = """# 乙
+
+## 乙的第二节
+
+正文。
+"""
+
+
+def test_bundle_links_resolve_like_the_site_build(cli, tmp_path):
+    """页面包里的兄弟链接按站点编译的同一条规则认（sync-hexo 的兄弟兜底）。
+
+    母稿是 <slug>/index.md，发布地址是 <slug>/，作者按那个目录想同系列的
+    兄弟，写成 ./<兄弟>/index.md——按文件位置读并不存在。
+    """
+    documents = [
+        _doc(1, "甲", extra={"source": "docs/source-tracks/demo/L1/alpha/index.md",
+                             "permalink": "/2026/01/01/source-tracks/demo/L1/alpha/"}),
+        _doc(2, "乙", extra={"source": "docs/source-tracks/demo/L1/beta/index.md",
+                             "permalink": "/2026/01/02/source-tracks/demo/L1/beta/"}),
+    ]
+
+    def bundles(repo):
+        for slug, text in (("alpha", BUNDLE_ALPHA), ("beta", BUNDLE_BETA)):
+            bundle = repo / "docs/source-tracks/demo/L1" / slug
+            bundle.mkdir()
+            (bundle / "index.md").write_text(text, encoding="utf-8")
+
+    repo = make_repo(tmp_path, documents=documents, extra=bundles)
+    code, outdir = run_cli(cli, repo, "--article",
+                           "docs/source-tracks/demo/L1/alpha/index.md")
+    assert code == 0
+    report = load_json(outdir, "report.json")
+    assert not any(d["code"] == "LINK_UNRESOLVED" for d in report["diagnostics"])
+    html = find_html(outdir, "01-index.html")
+    beta = 'href="https://example.com/2026/01/02/source-tracks/demo/L1/beta/'
+    assert html.count(beta) == 5
+    # 锚点核对认的是同一个目标：存在的节不报，不存在的才报
+    missing = [d for d in report["diagnostics"] if d["code"] == "LINK_ANCHOR_MISSING"]
+    assert len(missing) == 1 and "幽灵" in missing[0]["message"]
+
+
+def test_external_links_move_to_references_at_the_end(cli, tmp_path):
+    """站外链接：正文里不留 <a>，只留文字加序号；地址按序号收进文末「参考链接」。"""
+    doc = """# 外链的文章
+
+见 [vLLM 文档](https://docs.vllm.ai/en/latest/) 与 [站内](./02-article.md)，
+再看 https://github.com/vllm-project/vllm ，重复一次 [同一地址](https://docs.vllm.ai/en/latest/)。
+给 [作者写信](mailto:dev@example.com)。
+"""
+    repo = make_repo(tmp_path, docs=[doc, ARTICLE_TWO])
+    code, outdir = run_cli(cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md")
+    assert code == 0
+    html = find_html(outdir, "01-article.html")
+    body, separator, refs = html.partition('<section style="margin:32px 0 0;')
+    assert separator, "文末没有参考链接区块"
+    # 正文里一个站外 <a> 都不剩；站内链接照旧是可点的绝对地址
+    assert 'href="https://' not in body.replace('href="https://example.com/', "")
+    assert 'href="https://example.com/2026/01/02/source-tracks/demo/L1/02-article/"' in body
+    marker = '<sup style="color:#1a73e8;font-size:12px;">[1]</sup>'
+    assert f"vLLM 文档{marker}" in body and f"同一地址{marker}" in body  # 同一地址共用序号
+    assert "给 作者写信。" in body and "mailto:" not in html
+    # 文字本身就是地址的（裸网址）留在原处，不再收一遍
+    assert "https://github.com/vllm-project/vllm" in body
+    assert refs.count("<li ") == 1
+    assert "[1] vLLM 文档：https://docs.vllm.ai/en/latest/" in refs
+    assert "</section>\n</main>" in html  # 参考链接是正文的最后一块
+    # 「参考链接」是要粘进正文的，算进字数
+    from wechat_export import budget
+    from wechat_export.markdown import parse
+
+    refs_chars = len("参考链接" + re.sub(r"\s+", "", "[1] vLLM 文档：https://docs.vllm.ai/en/latest/"))
+    stats = load_json(outdir, "manifest.json")["articles"][0]["stats"]
+    assert stats["visible_chars"] == budget.count(parse(doc)).visible_chars + refs_chars
+
+
+def test_no_references_section_without_external_links(cli, tmp_path):
+    repo = make_repo(tmp_path)
+    code, outdir = run_cli(cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md")
+    assert code == 0
+    assert "参考链接" not in find_html(outdir, "01-article.html")
 
 
 # --- 字数预算与分篇 -----------------------------------------------------------
@@ -629,6 +896,19 @@ def test_unstable_numbering_regenerated_with_warning(cli, tmp_path):
                for d in report["diagnostics"])
 
 
+def test_unnumbered_series_gets_seq_without_conflict_warning(cli, tmp_path):
+    """标题本来就没有编号：补系列内序号是常规动作，不算「编号不稳定」。"""
+    documents = [_doc(1, "第一篇"), _doc(2, "第二篇")]
+    repo = make_repo(tmp_path, documents=documents)
+    code, outdir = run_cli(cli, repo, "--series", "demo:L1")
+    assert code == 0
+    assert "<title>【演示合集·L1】01 第一篇</title>" in read(
+        outdir, "demo/L1/01-article.html")
+    report = load_json(outdir, "report.json")
+    assert not any(d["code"] == "META_TITLE_NUMBER_CONFLICT"
+                   for d in report["diagnostics"])
+
+
 # --- 产物纪律：--check 只读、原子写出、strict、manifest ------------------------
 
 
@@ -705,3 +985,28 @@ def test_full_package_structure(cli, tmp_path):
     assert manifest["limits"]["max_chars"] == 50000
     assert manifest["limits"]["max_chars_source"] == "official-customer-service"
     assert manifest["limits"]["html_bytes_source"] == "technical-measurement-unofficial"
+
+
+def test_collection_digest_renders_linked_curation_entries(cli, tmp_path):
+    """先修条目可以是带落点的对象（与站点 _linked_meta_entry 同形），不能崩。
+
+    postgresql 合集的先修知识就是这种形状，曾经让 --collection 直接 TypeError。
+    """
+    collection = dict(COLLECTION_DEMO, prerequisites=[
+        "纯字符串条目",
+        {"text": "熟悉 Linux 命令行", "href": "/learning/linux-kernel/"},
+        {"text": "先看入门系列", "series": "L1"},
+        {"text": "没有落点的对象"},
+    ])
+    repo = make_repo(tmp_path)
+    (repo / "data/knowledge/content/collections/demo.json").write_text(
+        json.dumps(collection, ensure_ascii=False), encoding="utf-8")
+    code, outdir = run_cli(cli, repo, "--collection", "demo")
+    assert code == 0
+    html = read(outdir, "demo/index.html")
+    assert "先修：纯字符串条目" in html
+    assert ('<a href="https://example.com/learning/linux-kernel/" '
+            'style="color:#1a73e8;">熟悉 Linux 命令行</a>') in html
+    assert ('<a href="https://example.com/learning/demo/L1/" '
+            'style="color:#1a73e8;">先看入门系列</a>') in html
+    assert "；没有落点的对象" in html

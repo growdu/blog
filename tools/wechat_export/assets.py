@@ -5,19 +5,27 @@
 - 相对引用以**源 Markdown 所在目录**解析；百分号编码先解码；
   规范化后必须仍在 `docs/` 内且指向真实文件。
 - 本地图片拷进发布包 `assets/`，以内容哈希命名——同名不同内容互不覆盖。
-- 外链图片**不自动下载**，只登记并提醒人工确认版权与可用性。
+- 外链图片**下载进包**（公众号会过滤非平台地址的图）；下载失败交给调用方
+  留可见占位，不静默丢图。
 - 站内文章链接通过元数据 `source → permalink` 映射为 `--base-url` 下的
-  绝对 HTTPS URL；映射不到的列为未解析链接。
+  绝对 HTTPS URL；映射不到的列为未解析链接。同一篇的几种写法
+  （`<slug>/index.html`、目录写法、页面包里的 `./<兄弟>/`）按站点编译的
+  同一条规则认（`sync-hexo.py` 的 `rewrite_links`）。
 - 代码块里的链接和图片语法永远不被重写——本模块只吃 AST 节点，
   天然不进 code fence。
 """
 
 from __future__ import annotations
 
+import base64
 import hashlib
+import http.client
 import os
 import posixpath
 import re
+import shutil
+import urllib.error
+import urllib.request
 from urllib.parse import unquote
 
 # 锚点比对用的归一化：站点把标题变成 id 时会转小写、标点变连字符并加
@@ -49,12 +57,116 @@ def resolve_relative(repo_root, source_rel, raw_target):
     return joined, abs_path, "missing"
 
 
+def link_source_candidates(docs_path):
+    """一个链接路径可能指到的 docs/ 文件，按站点编译的认法依次给出。
+
+    知识树按真实文件登记文章（页面包是 ``<slug>/index.md``），母稿里同一篇
+    却常写成 ``<slug>/index.html``、目录写法 ``<slug>/`` 或省掉后缀的 ``<slug>``。
+    """
+    stem, base = posixpath.split(docs_path)
+    if base in ("index.html", "index.htm"):
+        return [f"{stem}/index.md", docs_path]
+    if "." not in base:
+        return [f"{docs_path}/index.md", f"{docs_path}.md"]
+    return [docs_path]
+
+
+def sibling_bundle_path(source_rel, raw_target):
+    """页面包文章里的 ``./<slug>/`` 换一种读法：从上一级目录找。
+
+    ``<系列>/<slug>/index.md`` 的发布地址是 ``<系列>/<slug>/``，作者常按这个
+    目录想同系列的兄弟，写成 ``./<兄弟>/index.md``；按文件位置读会落到
+    ``<slug>/<兄弟>/``，并不存在。站点编译（`sync-hexo.py` 的 `rewrite_links`）
+    对这种写法往上一级重试一次，这里保持同一条规则。返回重试用的路径，
+    无从重试返回 None。
+    """
+    parent = posixpath.dirname(posixpath.dirname(source_rel))
+    target = unquote(raw_target).lstrip("./")
+    if not parent or not target:
+        return None
+    retry = posixpath.normpath(posixpath.join(parent, target))
+    if retry.startswith("..") or posixpath.isabs(retry):
+        return None
+    return retry
+
+
 def content_hash(path):
     h = hashlib.sha256()
     with open(path, "rb") as fh:
         for chunk in iter(lambda: fh.read(1 << 16), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+#: 下载一张外链图的超时与体量上限。
+DOWNLOAD_TIMEOUT = 20
+DOWNLOAD_LIMIT = 20 * 1024 * 1024
+# 有些图床拒绝不像浏览器的请求。
+_USER_AGENT = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
+)
+
+
+def sniff_image_ext(data):
+    """按文件头认图片格式 → 扩展名；认不出返回 None（不信任 Content-Type）。"""
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return ".jpg"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return ".gif"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ".webp"
+    if data.startswith(b"BM"):
+        return ".bmp"
+    head = data[:512].lstrip()
+    if head.startswith(b"<svg") or b"<svg" in head:
+        return ".svg"
+    return None
+
+
+def fetch_image(url, timeout=DOWNLOAD_TIMEOUT):
+    """取一张外链图 → (字节, 扩展名, 失败原因)；成功时失败原因为 None。
+
+    支持 http(s) 与行内的 data: 地址。网络错误、超时、体量超限、内容不是图片
+    都归到失败原因里，不抛异常。
+    """
+    if url.startswith("data:"):
+        return _decode_data_url(url)
+    request = urllib.request.Request(url, headers={"User-Agent": _USER_AGENT})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            data = response.read(DOWNLOAD_LIMIT + 1)
+    except urllib.error.HTTPError as error:
+        return None, None, f"HTTP {error.code}"
+    except (urllib.error.URLError, http.client.HTTPException, OSError,
+            ValueError) as error:
+        return None, None, str(getattr(error, "reason", error))[:200]
+    if not data:
+        return None, None, "空响应"
+    if len(data) > DOWNLOAD_LIMIT:
+        return None, None, f"超过 {DOWNLOAD_LIMIT // (1024 * 1024)} MB 上限"
+    ext = sniff_image_ext(data)
+    if ext is None:
+        return None, None, "内容不是可识别的图片"
+    return data, ext, None
+
+
+def _decode_data_url(url):
+    """行内的 data:image/...;base64,... → (字节, 扩展名, 失败原因)。"""
+    # 解析器可能把 ; = + 这类字符百分号编码，base64 字母表里没有 %，解码无害。
+    header, sep, payload = (unquote(part) for part in url.partition(","))
+    if not sep or ";base64" not in header:
+        return None, None, "不支持的 data: 地址"
+    try:
+        data = base64.b64decode(payload)
+    except (ValueError, TypeError) as error:
+        return None, None, f"data: 地址解码失败（{error}）"
+    ext = sniff_image_ext(data)
+    if ext is None:
+        return None, None, "data: 地址里不是可识别的图片"
+    return data, ext, None
 
 
 class AssetStore:
@@ -76,29 +188,64 @@ class AssetStore:
             return self._by_source[source_rel].export_rel
         sha = content_hash(abs_path)
         if sha in self._by_hash:
-            record = self._by_hash[sha]
-            # 同内容不同源：登记源路径映射，指向同一份导出文件。
-            record_dup = record.__class__(
-                source_rel=source_rel, export_rel=record.export_rel,
-                sha256=sha, bytes=record.bytes, kind=kind)
-            self.records.append(record_dup)
-            self._by_source[source_rel] = record_dup
-            return record.export_rel
+            return self._reuse(source_rel, sha, kind)
         ext = os.path.splitext(abs_path)[1].lower() or ".bin"
         name = f"{sha[:16]}{ext}"
-        rel_export = f"assets/{name}"
-        size = os.path.getsize(abs_path)
         if not self.dry_run:
-            import shutil
-
             os.makedirs(self.dir_abs, exist_ok=True)
             shutil.copy2(abs_path, os.path.join(self.dir_abs, name))
+        return self._record(source_rel, sha, f"assets/{name}",
+                            os.path.getsize(abs_path), kind)
+
+    def import_file(self, source_label, abs_path, kind):
+        """把一份现成的文件放进包里（渲染出来的图表 PNG）；source_label 记进清单。"""
+        with open(abs_path, "rb") as fh:
+            data = fh.read()
+        return self.import_bytes(source_label, data,
+                                 os.path.splitext(abs_path)[1].lower(), kind)
+
+    def import_bytes(self, source_label, data, ext, kind):
+        """把内存里的一份数据放进包里（下载下来的外链图）。"""
+        if source_label in self._by_source:
+            return self._by_source[source_label].export_rel
+        sha = hashlib.sha256(data).hexdigest()
+        if sha in self._by_hash:
+            return self._reuse(source_label, sha, kind)
+        name = f"{sha[:16]}{ext}"
+        if not self.dry_run:
+            os.makedirs(self.dir_abs, exist_ok=True)
+            with open(os.path.join(self.dir_abs, name), "wb") as fh:
+                fh.write(data)
+        return self._record(source_label, sha, f"assets/{name}", len(data), kind)
+
+    def import_remote(self, url, timeout=DOWNLOAD_TIMEOUT):
+        """下载一张外链图放进包里 → (包内相对路径 或 None, 失败原因 或 None)。
+
+        公众号会过滤不是平台地址的图片，外链图必须先落到包里。失败不抛异常：
+        调用方把它变成正文里的可见占位。
+        """
+        data, ext, error = fetch_image(url, timeout)
+        if data is None:
+            return None, error
+        return self.import_bytes(url, data, ext, "external"), None
+
+    def _reuse(self, source_label, sha, kind):
+        """同内容不同源：登记一条新的来源映射，指向同一份导出文件。"""
+        record = self._by_hash[sha]
+        record_dup = record.__class__(
+            source_rel=source_label, export_rel=record.export_rel,
+            sha256=sha, bytes=record.bytes, kind=kind)
+        self.records.append(record_dup)
+        self._by_source[source_label] = record_dup
+        return record.export_rel
+
+    def _record(self, source_label, sha, rel_export, size, kind):
         from .model import AssetRecord
 
-        record = AssetRecord(source_rel=source_rel, export_rel=rel_export,
+        record = AssetRecord(source_rel=source_label, export_rel=rel_export,
                              sha256=sha, bytes=size, kind=kind)
         self.records.append(record)
-        self._by_source[source_rel] = record
+        self._by_source[source_label] = record
         self._by_hash[sha] = record
         return rel_export
 
@@ -166,31 +313,45 @@ class LinkRewriter:
         # 相对链接：解析到 docs/ 内文件后查元数据 permalink。
         if self.current_doc is None:
             return (None, True, anchor)
-        docs_rel, _abs, err = resolve_relative(
-            self.repo_root, self.current_doc.docs_rel, url)
-        if err == "traversal":
-            self.note_unresolved(raw_url, "越出 docs/")
-            return (None, True, anchor)
-        target = self.tree.docs_by_source.get(docs_rel) if docs_rel else None
-        if target is None and docs_rel:
-            # index.md / .html 后缀归一：链接常写 <slug>/index.html。
-            stem = docs_rel
-            for suffix in ("index.md", "index.html", "index.htm"):
-                if stem.endswith(suffix):
-                    cand = stem[: -len(suffix)]
-                    target = self.tree.docs_by_source.get(cand)
-                    if target is not None:
-                        docs_rel = cand
-                    break
+        target, reason = self._find_relative_doc(url)
         if target is None:
-            self.note_unresolved(raw_url, "目标不在知识树（可能未发布或非文章）")
+            self.note_unresolved(raw_url, reason)
             return (None, True, anchor)
-        if err == "missing" and target is not None:
-            # 元数据里有，文件却没了——元数据校验阶段已报 META_SOURCE_MISSING。
-            pass
         if not self.base_url:
             return (None, True, anchor)
         return (self.base_url + self._rooted(target.permalink) + anchor, True, anchor)
+
+    def relative_doc(self, url):
+        """相对路径（不含锚点）所指的知识树文章；解析不到返回 None。
+
+        链接改写与锚点核对都走这一条解析，不会各认一个目标。
+        """
+        return self._find_relative_doc(url)[0]
+
+    def _find_relative_doc(self, url):
+        """→ (目标文章 或 None, 解析不到的原因)；文章不在知识树里时两者皆 None。"""
+        if self.current_doc is None:
+            return None, None
+        docs_rel, _abs, _err = resolve_relative(
+            self.repo_root, self.current_doc.docs_rel, url)
+        if _err == "traversal":
+            return None, "越出 docs/"
+        target = self._tree_lookup(docs_rel)
+        if target is None:
+            sibling = sibling_bundle_path(self.current_doc.docs_rel, url)
+            if sibling is not None:
+                target = self._tree_lookup(sibling)
+        if target is None:
+            return None, "目标不在知识树（可能未发布或非文章）"
+        return target, None
+
+    def _tree_lookup(self, docs_path):
+        """链接路径的每种写法各查一次知识树，命中即返回那篇文章。"""
+        for cand in link_source_candidates(docs_path):
+            doc = self.tree.docs_by_source.get(cand)
+            if doc is not None:
+                return doc
+        return None
 
     def _rooted(self, path):
         if not path.startswith("/"):
