@@ -63,3 +63,6 @@ dbmedia/
 
 # Local shell profile with an API token — never commit it
 prsrc
+
+# Local credentials of the retired WeChat line (AppID / AppSecret) — never commit it
+weixin/secrets.json
