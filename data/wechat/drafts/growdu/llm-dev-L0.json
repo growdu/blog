@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "account": "growdu",
+  "collection_id": "llm-dev",
+  "series_id": "L0",
+  "items": {
+    "source-tracks/llm-dev/L0-job-map/capability-map/index.md": {
+      "status": "ok",
+      "media_id": "08QUqqaDBm_vIgdclIU8XMTmAvfdbjn1V9OPgfw671LrPtv0AtWvbPTuZ5xeo6P9",
+      "title": "大模型开发｜L0.02 能力地图与升级路径",
+      "source_sha256": "3b7e8cc0fcf3ca18df2f1c0a2b363b5d19c6ef0cfd6a6c7c3390c98d4afb81f4",
+      "content_sha256": "c7741b0582f613d997e3d71c4e87862b2f878e896647bce977561983e9dd4dd3",
+      "cover_sha256": "4fdff8df528ae29cbba19a548671360442aaeba2b23062eabedf4d84fbca725f",
+      "generator_version": "0.1.0",
+      "part": 1,
+      "parts": 1,
+      "created_at": "2026-12-14T14:07:08Z",
+      "updated_at": "2026-12-14T14:07:08Z",
+      "previous_media_ids": []
+    },
+    "source-tracks/llm-dev/L0-job-map/job-map-and-skill-matrix/index.md": {
+      "status": "ok",
+      "media_id": "08QUqqaDBm_vIgdclIU8XCY8Xp8aptvE4LbW-h23QiUIf3zCzyJe1mP5i_Bi2Mcb",
+      "title": "大模型开发｜L0.01 大模型与 AI 岗位地图：招聘要求反推的能力矩阵与自测",
+      "source_sha256": "461099276e47d5b50a337bb7a440c358e12fdf36137fccd4d11c873e6158fd2a",
+      "content_sha256": "131179d015d7d7dafc50feac775eb8fed842b698e26fec872c0992761fc3d4a4",
+      "cover_sha256": "2be486210b0c5d1e50d3031e656cfbc669e1867ebe12dbd6b5c16f76cbf9683b",
+      "generator_version": "0.1.0",
+      "part": 1,
+      "parts": 1,
+      "created_at": "2026-12-14T14:07:02Z",
+      "updated_at": "2026-12-14T14:07:02Z",
+      "previous_media_ids": []
+    }
+  }
+}
