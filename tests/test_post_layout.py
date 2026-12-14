@@ -14,8 +14,11 @@
 - ``post.ejs`` / ``bb.ejs`` 的容器类回到 ``isTocEnable ? 'post-container'
   : 'container'`` —— ``post-container-toc`` / ``post-container-single``
   两个类随版式一起退役；
-- 悬浮控件全部回右边（``.post-actions`` right:20px、目录开关与回顶部
-  right:15px）—— 左边让位的规则是 70% 版式的配套，一并删除；
+- 悬浮控件全部回右边，但右下角**两列**（2026-12-14 用户报「收藏和目录
+  收起重合」后定）：``.post-actions``（点赞/收藏/分享）贴角 right:20px、
+  纵向约 150px；目录开关与回顶部挪到它左侧同一列 right:88px 上下排
+  ——原先两边都贴边 15px，目录钮（bottom:76px）和回顶部（bottom:15px）
+  整个落进操作条的纵向跨度里，直接盖在收藏/分享/点赞上；
 - 御剑伴读（read-fairy）只跟着退役了**死选择器**：70% 版式时目录占
   右侧整栏、它让到左边，``main.post-container-toc ~ …`` 三条左侧站位
   选择器随类一起退了。但站哪边与版式无关 —— 2026-12-14 用户明确仙女
@@ -113,22 +116,39 @@ def test_the_container_keeps_its_centered_cap():
 
 
 def test_the_floating_controls_are_back_on_the_right():
-    """悬浮控件全部回右边 —— 左边让位的规则随 70% 版式一起退役。"""
+    """悬浮控件全在右边,右下角**两列**:操作条贴角,目录开关与回顶部
+    在它左侧同一列。
+
+    2026-12-14 撤销 70% 版式时两边都回到贴边 15px,叠车了:目录钮
+    (right:15 bottom:76,高 48px)与回顶部(right:15 bottom:15)的横向
+    跨度(15–63px)落在操作条(right:20–72px)里,纵向又都落在操作条
+    (bottom:24,高约 150px)的跨度里,z-index 998 还压着它 —— 用户看到
+    的就是目录收起钮盖住收藏/分享。新落位:操作条不动,两钮左移到
+    right:88(操作条右缘 72 + 16 间距),上下排:回顶部 bottom:24 与
+    操作条底对齐,目录钮 bottom:88(回顶部顶 72 + 16 间距)。
+    改这两个数就是动右下角的落位契约 —— 先确认和操作条不再叠车。
+    """
     post_css = _strip_css_comments(_read(POST_CSS))
     assert "body.post-page .post-actions" not in post_css, (
         "post.css 里还有操作条挪左的规则 —— 右边已经空出来了"
     )
     actions = _rule(_strip_css_comments(_read(MY_CSS)), ".post-actions")
     assert re.search(r"right\s*:\s*20px", actions), (
-        "操作条没有回到右边"
+        "操作条没有回到贴角的位置"
     )
     toc_btn = _rule(_strip_css_comments(_read(POST_CSS)), "#floating-toc-btn")
-    assert re.search(r"right\s*:\s*15px", toc_btn), (
-        "目录开关不在右边了"
+    assert re.search(r"right\s*:\s*88px", toc_btn), (
+        "目录开关不在操作条左侧一列(right:88) —— 贴边 15px 会叠在收藏上"
+    )
+    assert re.search(r"bottom\s*:\s*88px", toc_btn), (
+        "目录开关的纵向落位变了(bottom:88,回顶部上方留 16px 间距)"
     )
     top_scroll = _rule(_strip_css_comments(_read(MATERY_CSS)), ".top-scroll")
-    assert re.search(r"right\s*:\s*15px", top_scroll), (
-        "回顶部按钮不在右边了"
+    assert re.search(r"right\s*:\s*88px", top_scroll), (
+        "回顶部按钮不在操作条左侧一列(right:88) —— 贴边 15px 会叠在点赞上"
+    )
+    assert re.search(r"bottom\s*:\s*24px", top_scroll), (
+        "回顶部按钮的纵向落位变了(bottom:24,与操作条底对齐)"
     )
 
 

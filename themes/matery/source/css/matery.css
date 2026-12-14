@@ -1910,11 +1910,14 @@ p.search-result-summary{
    原来是主题默认的那个红橙渐变，跟站内其它按钮（青绿、圆形）不搭，
    而且文章页上跟操作条里的上箭头撞成两个回顶部。现在改成跟操作条
    一样的白底圆钮，悬停变主题色。位置：右下角，跟目录开关一列。*/
+/* 右下角两列布局（2026-12-14）：与目录开关同列（right:88）——操作条
+   （点赞/收藏/分享）贴角占 right:20–72，原先贴边 right:15 bottom:15
+   会叠在操作条的点赞钮上。bottom:24 与操作条底对齐。 */
 .top-scroll {
     display: none;
     position: fixed;
-    right: 15px;
-    bottom: 15px;
+    right: 88px;
+    bottom: 24px;
     padding-top: 0;
     margin-bottom: 0;
     z-index: 998;

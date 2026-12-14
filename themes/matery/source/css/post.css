@@ -69,10 +69,15 @@
     color: #42b983;
 }
 
+/* 右下角是**两列**（2026-12-14，用户报「收藏和目录收起重合」）：
+   操作条（点赞/收藏/分享）贴角占 right:20px、纵向约 150px；本钮原先
+   贴边 right:15px bottom:76px 整个落进操作条的纵向跨度里，z-index
+   还更高，直接盖在收藏/分享上。挪到操作条左侧一列、与回顶部上下排：
+   right 88 = 操作条右缘 72 + 16 间距，bottom 88 = 回顶部顶 72 + 16。 */
 #floating-toc-btn {
     position: fixed;
-    right: 15px;
-    bottom: 76px;
+    right: 88px;
+    bottom: 88px;
     padding-top: 15px;
     margin-bottom: 0;
     z-index: 998;
