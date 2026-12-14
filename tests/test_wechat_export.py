@@ -414,7 +414,9 @@ def test_mermaid_renders_to_png_and_is_cached(cli, tmp_path, monkeypatch):
     manifest = load_json(outdir, "manifest.json")
     record = manifest["articles"][0]["assets"][0]
     assert record["kind"] == "diagram"
-    assert record["source"] == f"mermaid:{diagrams.mermaid_key('graph TB\n  A --> B')}"
+    # f-string 的表达式部分不能带反斜杠（Python 3.11），先把指纹算出来
+    mermaid_src = "graph TB\n  A --> B"
+    assert record["source"] == "mermaid:" + diagrams.mermaid_key(mermaid_src)
     # 缓存按源码指纹落在 .wechat-export/cache/：再导一次不再调用渲染器
     assert len(list((repo / ".wechat-export/cache").rglob("*.png"))) == 1
     code, outdir2 = run_cli(cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md")
