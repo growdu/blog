@@ -1,6 +1,6 @@
 # PostgreSQL 合集展示优化方案
 
-> 状态：建议稿  
+> 状态：第一阶段与第二阶段（L14 试点）已于 2026-12-14 落地，见文末「落地记录」；第三阶段未动。  
 > 范围：`docs/source-tracks/postgresql/` 的合集入口、系列索引与学习路径呈现。本文讨论信息架构和展示，不直接变更文章目录、文章内容或 URL。
 
 ## 1. 背景
@@ -154,3 +154,59 @@ PostgreSQL 合集已形成较完整的知识体系：20 个系列、25 章源码
 - 为了目录整齐而把全部内容强制改成相同目录结构。
 
 这些事项需要独立评估内容价值、引用关系和 URL 迁移成本。
+
+## 11. 落地记录（2026-12-14）
+
+### 11.1 一处前提修正
+
+方案 §4.1 写的落地对象是 `docs/source-tracks/postgresql/_index.md`，落地时核实：
+**站点不发布 `_index.md`**（`tools/sync-hexo.py` 跳过它，`tests/test_no_index_links.py`
+的开头写明了这件事——它只用来推导分类链，没有 URL）。读者真正看到的合集入口是
+`/learning/postgresql/`（`tools/build-learning-path.py` 按 `data/learning-path.json`
+的规则表渲染），系列页是 `/learning/postgresql/<系列>/`（`tools/build-knowledge.py
+pages` 按知识树渲染）。所以第一、二阶段落在了**真实的发布面**上，`_index.md`
+只做了一次内容修正（删掉已退役的视频线残句）。
+
+### 11.2 第一阶段：合集入口（已完成）
+
+- `data/learning-path.json` 的 postgresql 规格新增三个策展字段：
+  `spine_groups`（25 章按学习阶段分六组，每组只声明末站，范围沿链序切出，
+  章序不变）、`reading_notes`（阅读约定：版本坐标、行号口径、章号口径、
+  版本例外）、`highlights`（两篇链外补写深挖文）。
+- `tools/build-learning-path.py` 的 `render_track()` 在「先修知识」之后渲染
+  **从这里开始**（按主线学习 / 按主题查阅两个页内锚点 + 分组主线表 +
+  扩展读者指路），「系列一览」挂 `series-map` 锚点；链外重点渲染为
+  **专题与参考**（表格形，不进「每篇恰好一次」的清单口径）；页尾渲染
+  **阅读约定**。没写策展字段的合集，页面与之前逐字节相同。
+- 分组表里的「回答什么问题」列读自 `_index.md` 主线表（§7 的正本口径），
+  表与规则表 `spine` 的顺序一致性由新增守卫逐站比对。
+- 新守卫：`test_postgresql_track.py`（内部表 ↔ 规则表 spine 互证）、
+  `test_learning_path.py`（分组表覆盖主线链恰好一次、分组声明切得干净、
+  highlights 指向真实文章、无策展合集不渲染新段落）。
+
+### 11.3 第二阶段：L14 试点（已完成）
+
+- 策展数据落在 `data/knowledge/content/collections/postgresql.json` 的新编辑
+  字段 `series_topics`（bootstrap 的就地保留清单已登记它）：每个子阶段内按
+  主题分组，组内每篇带可选内容类型标注（缺省 = 源码深挖；用到的标注为
+  实操 / 设计资料 / 参考）。
+- `tools/build-knowledge.py pages`：写了 `series_topics` 的系列改用分层版式
+  —— 主线章节单独成节（并链回合集页完整路线）、子阶段内按主题分组、
+  页尾渲染版本与状态说明；子阶段锚点（`#stage-L14.x`）保留，合集页的
+  子阶段链接不受影响。策展与登记条目对不上时构建直接失败，不静默缺篇。
+- 新守卫：`test_knowledge.py`（主题策展覆盖每篇非主线文章恰好一次；
+  重跑 bootstrap 不许冲掉就地策展字段）。
+
+### 11.4 验证
+
+- 同步链四件套全部重跑（sync-hexo / build-learning-path / build-journey /
+  build-knowledge runtime + pages）；`check-internal-links.py` 母稿侧 0 断链。
+- 根级测试除两处**既知红**外全绿：`test_knowledge.py` 的 bootstrap 逐字节
+  对照（documents 登记标题漂移，HEAD 上就红，与本轮无关）、redis/nginx
+  两个 H1 编号守卫（同样 HEAD 上就红）。
+
+### 11.5 第三阶段（未动）
+
+文章类型、版本标识进入知识树数据模型，生成器统一输出标签 —— 仍按 §8
+第三阶段的范围独立评估。当前 `series_topics` 是合集级编辑字段，若后续
+要推广到全部系列，先做这一步再考虑下沉进数据模型。

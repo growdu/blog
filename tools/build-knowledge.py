@@ -215,7 +215,7 @@ def cmd_bootstrap(argv=None) -> int:
                 "编辑字段，就地策展。")
         for key in ("subtitle", "scope", "prerequisites", "outcomes",
                     "audience", "related_collections", "updated_at",
-                    "migration_note"):
+                    "migration_note", "series_topics"):
             if key in existing and existing[key] not in (None, [], ""):
                 collection[key] = existing[key]
         cdir = out / "collections"
@@ -608,6 +608,63 @@ def _flat_from_file(rel_with_ext: str) -> str:
 # --- pages:系列独立页（Phase 2 收尾） ----------------------------------------
 
 
+#: 系列页主题组里允许的内容类型标注（``series_topics`` 的 ``tag`` 字段）。
+#: 与展示优化方案 §6 的标签表一致；「源码深挖」是缺省值，不写标注就是它。
+_TOPIC_TAGS = ("源码深挖", "实操", "设计资料", "参考", "选型")
+
+
+def _validate_topic_map(topic_cfg: dict, items: list, label: str) -> list[str]:
+    """系列主题策展（``series_topics``）与登记条目对得上才算过。
+
+    四种错都要拦：
+
+    1. 组里登记了**不存在的条目**（文章改名 / 删掉之后策展没跟上）；
+    2. 一篇进了**两个组** —— 页面上它会静默出现两次；
+    3. 有子阶段的非主线条目**没进任何组** —— 新文章进来忘了策展，
+       页面会静默少一篇；
+    4. 主线条目（``spine``）混进了主题组 —— 主线在「主线章节」那一节
+       单独呈现，再进组就是第二次出现。
+
+    主线条目与没有子阶段的条目（如 ``-html`` 美化版）不要求入组。
+    """
+    problems = []
+    groups = topic_cfg.get("topic_groups") or {}
+    by_id = {it["id"]: it for it in items}
+    stage_ids = {it.get("stage_id") for it in items if it.get("stage_id")}
+    seen = {}
+    for sid, group_list in groups.items():
+        if sid not in stage_ids:
+            problems.append("{}：主题组挂在 {} 上，但登记条目里没有这个子阶段".format(
+                label, sid))
+        for gi, group in enumerate(group_list or []):
+            for di, d in enumerate(group.get("docs") or []):
+                did = d.get("id")
+                where = "{} 第 {} 组第 {} 条".format(sid, gi + 1, di + 1)
+                if did not in by_id:
+                    problems.append("{}：{} 指向不存在的登记条目 {!r}".format(
+                        label, where, did))
+                    continue
+                if by_id[did].get("spine"):
+                    problems.append("{}：{} 是主线条目，只进「主线章节」节，"
+                                    "不进主题组".format(label, did))
+                if did in seen:
+                    problems.append("{}：条目 {} 同时进了 {} 和 {}".format(
+                        label, did, seen[did], where))
+                seen[did] = where
+                tag = d.get("tag")
+                if tag is not None and tag not in _TOPIC_TAGS:
+                    problems.append("{}：条目 {} 的标注 {!r} 不在允许值里（{}）".format(
+                        label, did, tag, " / ".join(_TOPIC_TAGS)))
+    for it in items:
+        if it.get("spine") or not it.get("stage_id"):
+            continue
+        if it["id"] not in seen:
+            problems.append("{}：登记条目 {}（{}）没进任何主题组 —— "
+                            "新文章进系列时要同时更新 series_topics".format(
+                                label, it["id"], it.get("stage_id")))
+    return problems
+
+
 def cmd_pages(argv=None) -> int:
     """从知识树生成系列独立页（``source/learning/<cid>/<sid>/index.md``）。
 
@@ -645,6 +702,20 @@ def cmd_pages(argv=None) -> int:
                  if it.get("status") != "draft"),
                 key=lambda it: (it.get("order") or 0))
 
+            # 系列主题策展（展示优化方案第二阶段）：合集 JSON 的
+            # ``series_topics`` 里写了这个系列的分组，就走分层版式
+            # （主线章节 + 子阶段内按主题分组）；没写的系列照旧。
+            # 策展与登记对不上就直接失败 —— 静默缺一篇比构建失败更糟。
+            topic_cfg = ((coll.get("series_topics") or {}).get(sid) or {})
+            grouped = bool(topic_cfg.get("topic_groups"))
+            if grouped:
+                problems = _validate_topic_map(topic_cfg, items,
+                                               "{}-{}".format(cid, sid))
+                if problems:
+                    for p in problems:
+                        print("错误：{} 主题策展对不上：{}".format(sid, p))
+                    return 1
+
             def _role_label(role):
                 return {"optional": "选读", "reference": "参考"}.get(role, "主线")
 
@@ -670,12 +741,87 @@ def cmd_pages(argv=None) -> int:
             if series.get("learning_goal"):
                 lines += ["**学完这一系列，你能做到**：{}".format(
                     series["learning_goal"]), ""]
+            if grouped and topic_cfg.get("boundary"):
+                lines += ["> **边界**：{}".format(topic_cfg["boundary"]), ""]
+
+            def _emit_item(it):
+                role_label = _role_label(it.get("role"))
+                prefix = "" if role_label == "主线" else "（{}）".format(role_label)
+                star = "★ " if it.get("spine") else ""
+                summary = it.get("summary") or ""
+                tail = " — {}".format(summary) if summary else ""
+                return "- {}[{}{}]({}){}{}".format(
+                    star, it.get("title", it.get("id")), prefix,
+                    it.get("permalink") or "#", tail, "")
+
+            if grouped:
+                # 分层版式（展示优化方案 §5）：主线章节单独成节，其余按
+                # 子阶段分组、组内按主题细分，内容类型标注在标题后面。
+                spine_items = [it for it in items if it.get("spine")]
+                body_items = [it for it in items if not it.get("spine")]
+                by_id = {it["id"]: it for it in body_items}
+                lines += ["## 主线章节", ""]
+                for it in spine_items:
+                    summary = it.get("summary") or ""
+                    tail = " — {}".format(summary) if summary else ""
+                    lines.append("- [{}]({}){}".format(
+                        it.get("title", it.get("id")),
+                        it.get("permalink") or "#", tail))
+                lines.append("")
+                lines.append("完整主线的阅读顺序见[这条线的合集页](/learning/{}/)。".format(
+                    cid))
+                lines.append("")
+                lines += ["## 文档路线", ""]
+                lines += ["共 {} 篇：主线 {} 篇在上面一节，其余按子阶段分组、"
+                          "组内按主题细分；（实操）（设计资料）（参考）（选型）"
+                          "标注内容类型，未标注的是源码深挖。".format(
+                              len(items), len(spine_items)), ""]
+                sub_stages = {s.get("id"): s for s in series.get("stages") or []
+                              if s.get("id")}
+                for st_order, st_id, st_title in sorted(
+                        ((v.get("order") or 0, k, v.get("title") or k)
+                         for k, v in sub_stages.items())):
+                    lines += ['<a id="stage-{}"></a>'.format(st_id)]
+                    lines += ["### {} · {}".format(st_id, st_title), ""]
+                    st = sub_stages[st_id]
+                    if st.get("goal"):
+                        lines += ["> 学完能做什么：{}".format(st["goal"]), ""]
+                    for group in (topic_cfg.get("topic_groups") or {}).get(
+                            st_id) or []:
+                        lines += ["#### {}".format(group.get("title", "")), ""]
+                        if group.get("hint"):
+                            lines += ["{}".format(group["hint"]), ""]
+                        for d in group.get("docs") or []:
+                            it = by_id[d["id"]]
+                            tag = d.get("tag")
+                            prefix = "（{}）".format(tag) if tag else ""
+                            summary = it.get("summary") or ""
+                            tail = " — {}".format(summary) if summary else ""
+                            lines.append("- [{}{}]({}){}".format(
+                                it.get("title", it.get("id")), prefix,
+                                it.get("permalink") or "#", tail))
+                        lines.append("")
+                    lines.append("")
+                # 没有子阶段的条目（如 ``-html`` 美化版）照旧落「其它材料」。
+                extras = [it for it in body_items if not it.get("stage_id")]
+                if extras:
+                    lines += ["### 其它材料", ""]
+                    for it in extras:
+                        lines.append(_emit_item(it))
+                    lines.append("")
+                if topic_cfg.get("versions_note"):
+                    lines += ["## 版本与状态说明", ""]
+                    vn = topic_cfg["versions_note"]
+                    if isinstance(vn, str):
+                        vn = [vn]
+                    lines += ["- {}".format(x) for x in vn]
+                    lines.append("")
 
             order = groups.get("主线") or []
             for label in ("选读", "参考"):
                 if groups.get(label):
                     order += groups[label]
-            if order:
+            if not grouped and order:
                 lines += ["## 文档路线", ""]
                 lines += ["共 {} 篇；★ = 系列主线（先读），（选读）/（参考）= 按需。".format(
                     len(order)), ""]

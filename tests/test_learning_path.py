@@ -1415,6 +1415,62 @@ def test_the_collection_page_renders_the_pilot_editorial_sections(tool, classifi
         "redis 没有策展数据 —— 边界/先修段不该出现（不编内容）")
 
 
+def test_the_start_here_chain_covers_the_spine_exactly_once(tool, classified):
+    """「从这里开始」的主线分组表就是整条主线链：一章不多、一章不少、一次。
+
+    展示优化方案（design/PostgreSQL合集展示优化方案.md §4.2）：25 章
+    按学习阶段分组展示，组是导航标签，不改章序。渲染器按 ``spine`` 的
+    链序出表 —— 这里钉三件事：分组表逐行等于主线链（顺序含在内）；
+    组标题数等于 ``spine_groups`` 数；分组声明（每组 ``ends_with``）
+    能把链切干净 —— 切不干净渲染器会**降级**成一张不分组的长表，
+    策展写错了这里必须红，不能靠降级蒙混过关。
+
+    条目刻意用**表格**而不是 ``- [标题](地址) — 分类`` 清单：链上的
+    每章已经在各自主线小节里列过一次，表格表达的是「索引」语义，
+    「每篇恰好一次」守卫的清单口径不被搅浑。
+    """
+    tracks, _ = classified
+    pg = next(t for t in tracks if t["id"] == "postgresql")
+    page = tool.render_track(pg)
+
+    assert "## 从这里开始" in page, "缺「从这里开始」段"
+    assert "按主题查阅" in page and 'id="series-map"' in page, "缺「按主题查阅」入口"
+    assert 'id="start-chain"' in page, "缺主线锚点"
+
+    spine_rels = [p["rel"] for p in pg["spine_posts"]]
+    spine_urls = [p["url"] for p in pg["spine_posts"]]
+    rows = re.findall(r"^\| \d+ \| \[[^\]]*\]\(([^)]*)\) \|", page, re.M)
+    assert rows == spine_urls, (
+        "主线分组表与主线链不一致：表 {} 行，链 {} 章".format(
+            len(rows), len(spine_urls)))
+
+    groups = pg["spine_groups"]
+    assert len(groups) == 6, "主线应分成六组，实为 {}".format(len(groups))
+    titles = re.findall(r"^### ([^L\s][^\n]*)$", page, re.M)
+    for g in groups:
+        assert g["title"] in titles, "缺分组标题：{}".format(g["title"])
+    slices = tool._chain_group_slices(groups, spine_rels)
+    assert slices is not None, (
+        "spine_groups 的 ends_with 切不干净主线链 —— 渲染器降级成了长表，"
+        "策展数据要修")
+
+    # 「专题与参考」与「阅读约定」同批落地；条目各就各位。
+    assert "## 专题与参考" in page and "## 阅读约定" in page, "缺专题/阅读约定段"
+    highlight_urls = []
+    for s in pg["stages"]:
+        for node in [s] + list(s.get("children") or []):
+            for p in node.get("posts") or []:
+                highlight_urls.append(p["rel"])
+    for h in pg["highlights"]:
+        assert h["path_exact"] in highlight_urls, (
+            "highlights 指向不存在的文章：{}".format(h["path_exact"]))
+
+    # 没写策展的合集不渲染这三段 —— 不给别的合集编内容。
+    redis_page = tool.render_track(next(t for t in tracks if t["id"] == "redis"))
+    assert "从这里开始" not in redis_page and "阅读约定" not in redis_page, (
+        "redis 没有主线分组策展 —— 这些段不该出现")
+
+
 def test_archived_collections_carry_an_archive_marker(tool, classified):
     """归档合集的页面要有明确的归档标记（维护状态 §5.3）。"""
     tracks, _ = classified

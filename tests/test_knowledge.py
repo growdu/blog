@@ -236,6 +236,37 @@ def test_the_real_tree_covers_every_current_and_archived_track():
         assert path.is_file(), "合集文件缺失：{}".format(path)
 
 
+def test_the_series_topic_maps_cover_every_document_once():
+    """主题策展（``series_topics``）要盖住系列里每一篇非主线的文章。
+
+    系列页的主题分层（build-knowledge.py pages）照这份策展渲染 ——
+    漏了一篇，读者在那页就少一个入口；一篇进两组，就出现两次。
+    构建器会在渲染前拦一遍（渲染失败比静默缺一篇好），这里在 CI 上
+    用同一套规则再钉一次，不依赖构建链有没有跑。
+
+    主线条目（``spine``）与没有子阶段的条目（如 ``-html`` 美化版）
+    不要求入组 —— 它们有各自的呈现位置。
+    """
+    tool = _load_tool()
+    checked = 0
+    for cpath in sorted((KB / "content" / "collections").glob("*.json")):
+        coll = json.loads(cpath.read_text(encoding="utf-8"))
+        if "__error__" in coll:
+            continue
+        for sid, cfg in (coll.get("series_topics") or {}).items():
+            reg = json.loads((KB / "content" / "documents" /
+                              "{}-{}.json".format(coll["id"], sid))
+                             .read_text(encoding="utf-8"))
+            items = [it for it in reg.get("items") or []
+                     if it.get("status") != "draft"]
+            problems = tool._validate_topic_map(cfg, items,
+                                                "{}-{}".format(coll["id"], sid))
+            assert not problems, (
+                "主题策展与登记条目对不上：\n  " + "\n  ".join(problems))
+            checked += 1
+    assert checked >= 1, "一个主题策展都没查到 —— series_topics 是不是被冲掉了？"
+
+
 def test_the_html_article_inverse_flattening_regression():
     """``ddl同步架构-html.html`` 这类文件名的展平逆运算回归。
 
@@ -331,6 +362,35 @@ def test_the_bootstrap_tree_matches_the_committed_structure(tmp_path):
             # series/documents 目前没有编辑字段，整文件必须一致
             assert committed[rel] == fresh[rel], (
                 "{} 的内容漂移了".format(rel))
+
+
+def test_the_bootstrap_preserves_curated_series_topics(tmp_path):
+    """重跑引导不许冲掉 ``series_topics`` 这类就地策展的合集字段。
+
+    合集 JSON 的编辑字段靠 bootstrap 的**就地保留清单**活下来：真实重跑
+    时 ``--out`` 指向已有的树，保留清单读上一次的产物再回填。只测
+    collections/*.json —— series/documents 的既知漂移（ai-tools-L2 等）
+    是另一笔账，不在这里混着看。
+    """
+    out = tmp_path / "boot"
+    shutil.copytree(KB / "content", out)
+    assert _load_tool().cmd_bootstrap(["--out", str(out)]) == 0
+
+    committed_colls = {
+        p.name: json.loads(p.read_text(encoding="utf-8"))
+        for p in sorted((KB / "content" / "collections").glob("*.json"))
+    }
+    fresh_colls = {
+        p.name: json.loads(p.read_text(encoding="utf-8"))
+        for p in sorted((out / "collections").glob("*.json"))
+    }
+    assert set(committed_colls) == set(fresh_colls)
+    for name, c_doc in committed_colls.items():
+        f_doc = fresh_colls[name]
+        for key, value in c_doc.items():
+            assert f_doc.get(key) == value, (
+                "{} 的字段 {} 重跑引导后变了：{!r} → {!r}".format(
+                    name, key, value, f_doc.get(key)))
 
 
 # --- 5. runtime：面包屑索引与文章页模板（Phase 2） --------------------------

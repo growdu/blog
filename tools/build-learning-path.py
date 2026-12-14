@@ -565,6 +565,13 @@ def classify(posts: list[dict], rules: dict) -> tuple[list[dict], list[dict]]:
             # 全局主线链：跨系列的有序文章表 + 显式的后继声明
             "spine_posts": track_spine,
             "spine_next": track_spine_next,
+            # 合集入口的展示策展（2026-12-14，展示优化方案第一阶段）：
+            # 主线分组、阅读约定与链外重点。三者都是**可选**字段 ——
+            # 没写的合集这三项为空，页面渲染与之前逐字节相同。
+            # 只切展示：归属、permalink、learning.json 都不受影响。
+            "spine_groups": spec.get("spine_groups") or [],
+            "reading_notes": spec.get("reading_notes") or [],
+            "highlights": spec.get("highlights") or [],
             "count": sum(len(s["posts"]) for s in stages),
         })
 
@@ -1009,6 +1016,63 @@ def _linked_meta_entry(entry, cid: str) -> str:
     return "[%s](%s)" % (text, href)
 
 
+def _chain_questions(track_id: str, spine_rels: list[str]) -> dict[str, str]:
+    """从合集内部正本（``docs/source-tracks/<合集>/_index.md``）的主线表里
+    读每章的「回答什么问题」。
+
+    正本在哪里，答案就在哪里 —— 方案 §7 写明主线顺序以那张表为准；
+    这里**只读问题列**，章序与章的清单以 ``spine``（有守卫钉着）为准。
+    合集没有这张表（大多数合集如此）时返回空 dict，链条照常渲染，
+    只是不带问题列 —— 展示降级，不编内容。
+    """
+    table = DOCS_DIR / "source-tracks" / track_id / "_index.md"
+    if not table.is_file():
+        return {}
+    try:
+        text = table.read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    questions = {}
+    prefix = "source-tracks/%s/" % track_id
+    for m in re.finditer(
+            r"^\| (\d+) \| [^|]* \| \[[^\]]+\]\(\./([^)]+)\) \| ([^|]+) \|",
+            text, re.M):
+        rel = prefix + m.group(2).strip()
+        if rel.endswith(".md"):
+            rel = rel[:-3]
+        questions[rel] = m.group(3).strip()
+    return questions
+
+
+def _chain_group_slices(groups: list[dict],
+                        spine_rels: list[str]) -> list[tuple[dict, int, int]] | None:
+    """把主线链按 ``spine_groups`` 声明的末站切成**连续**区间。
+
+    每组只写 ``ends_with``（链上最后一站），范围由链序切出：
+    从上一组的末站之后到本组末站。这样组定义就不用把 25 条路径再抄一遍
+    —— 链序只有 ``spine`` 一处正本。
+
+    返回 ``[(group, start, end)]``（区间左闭右开，按组序排列）；
+    末站不在链上、区间越界或没盖满整条链时返回 ``None`` —— 渲染降级成
+    一张不分组的长表，绝不渲染出缺章或多章的分组。
+    """
+    slices = []
+    start = 0
+    for group in groups:
+        end_rel = group.get("ends_with")
+        try:
+            stop = spine_rels.index(end_rel, start) + 1
+        except ValueError:
+            return None
+        if stop <= start:
+            return None
+        slices.append((group, start, stop))
+        start = stop
+    if start != len(spine_rels):
+        return None
+    return slices
+
+
 def render_track(track: dict) -> str:
     """一个合集的学习路径页。
 
@@ -1082,6 +1146,85 @@ def render_track(track: dict) -> str:
             lines += ["## 先修知识", ""]
             lines += ["- %s" % x for x in prereq]
             lines.append("")
+
+    # 「从这里开始」（2026-12-14，展示优化方案第一阶段）：先回答
+    # 「从哪里开始」，再给全量目录。两个入口 —— 按主线学习（面向第一
+    # 次系统阅读的读者）、按主题查阅（面向问题驱动的读者）—— 各给一个
+    # 页内锚点。只对写了 ``spine_groups`` 且确有主线链的合集渲染；
+    # 没写的合集，页面与之前逐字节相同。
+    spine_posts = track.get("spine_posts") or []
+    spine_groups = track.get("spine_groups") or []
+    start_here = bool(spine_groups) and len(spine_posts) > 1
+    if start_here:
+        spine_rels = [p["rel"] for p in spine_posts]
+        slices = _chain_group_slices(spine_groups, spine_rels)
+        questions = _chain_questions(track["id"], spine_rels)
+        lines += ["## 从这里开始", ""]
+        lines.append("**第一次来，想系统读内核** —— 走[主线](#start-chain)："
+                     "一共 %d 章、首尾相接，每章读完顺着章末链接走下一章就行。"
+                     % len(spine_posts))
+        lines.append("")
+        lines.append("**带着具体问题来** —— 直接去[按主题查阅](#series-map)："
+                     "每个系列管一块源码，每篇都独立可查。")
+        lines.append("")
+        for r in (meta or {}).get("related_collections") or []:
+            if r.get("relation") != "extension" or not r.get("id"):
+                continue
+            rmeta = _collection_meta(r["id"]) or {}
+            rtitle = rmeta.get("title") or r["id"]
+            lines.append("只想深入一个扩展？相邻的 [%s](%s) 合集讲扩展自己的源码。"
+                         % (rtitle, _rooted_path("/learning/%s/" % r["id"])))
+            lines.append("")
+        lines.append('<a id="start-chain"></a>')
+        lines.append("")
+        # 链的顺序按阅读依赖排，不按系列编号排 —— 分组只是导航标签。
+        if slices:
+            lines.append("主线按学习进度分成 %d 组，组内顺序就是阅读顺序；"
+                         "章号是文章身份，不是阅读顺序：" % len(slices))
+            lines.append("")
+            for group, start, stop in slices:
+                lines.append("### %s" % group.get("title", ""))
+                lines.append("")
+                goal = (group.get("goal") or "").strip()
+                if goal:
+                    lines.append("> 这一组的目标：%s" % goal)
+                    lines.append("")
+                if questions:
+                    lines.append("| # | 章节 | 回答什么问题 |")
+                    lines.append("| --- | --- | --- |")
+                else:
+                    lines.append("| # | 章节 |")
+                    lines.append("| --- | --- |")
+                for i in range(start, stop):
+                    p = spine_posts[i]
+                    if questions:
+                        lines.append("| %02d | [%s](%s) | %s |" % (
+                            i + 1, _md_escape(p["title"]), p["url"],
+                            questions.get(p["rel"], "—")))
+                    else:
+                        lines.append("| %02d | [%s](%s) |" % (
+                            i + 1, _md_escape(p["title"]), p["url"]))
+                lines.append("")
+        else:
+            # 分组声明坏了（末站不在链上 / 没盖满整条链）：降级成一张
+            # 不分组的长表 —— 链条照常给出，绝不渲染缺章或多章的分组。
+            if questions:
+                lines.append("| # | 章节 | 回答什么问题 |")
+                lines.append("| --- | --- | --- |")
+                for i, p in enumerate(spine_posts):
+                    lines.append("| %02d | [%s](%s) | %s |" % (
+                        i + 1, _md_escape(p["title"]), p["url"],
+                        questions.get(p["rel"], "—")))
+            else:
+                lines.append("| # | 章节 |")
+                lines.append("| --- | --- |")
+                for i, p in enumerate(spine_posts):
+                    lines.append("| %02d | [%s](%s) |" % (
+                        i + 1, _md_escape(p["title"]), p["url"]))
+            lines.append("")
+
+    if start_here:
+        lines.append('<a id="series-map"></a>')
     lines += [
         "## 系列一览",
         "",
@@ -1188,6 +1331,34 @@ def render_track(track: dict) -> str:
                      % _track_all_url(track))
         lines.append("")
 
+    # 「专题与参考」（展示优化方案 §4.1 第 5 项）：不在主线链上的重点
+    # 材料 —— 补写的端到端深挖、选型参考。条目刻意用**表格**而不是清单：
+    # 清单形状（``- [标题](地址) — 分类``）被「每篇恰好一次」守卫计数，
+    # 而这些文章已经在各自系列的清单里出现过一次 —— 这里是第二次出现，
+    # 语义是**索引**不是清单，用表格表达，不搅浑守卫的口径。
+    highlights = track.get("highlights") or []
+    if highlights:
+        by_rel = {}
+        for s in track["stages"]:
+            for node in [s] + list(s.get("children") or []):
+                for p in node.get("posts") or []:
+                    by_rel.setdefault(p["rel"], p)
+        rows = []
+        for h in highlights:
+            p = by_rel.get(h.get("path_exact"))
+            if p is not None:
+                rows.append((p, (h.get("note") or "").strip()))
+        if rows:
+            lines += ["## 专题与参考", ""]
+            lines.append("不在主线链上的重点材料 —— 查资料用，不必顺着读：")
+            lines.append("")
+            lines.append("| 章节 | 说明 |")
+            lines.append("| --- | --- |")
+            for p, note in rows:
+                lines.append("| [%s](%s) | %s |" % (
+                    _md_escape(p["title"]), p["url"], note))
+            lines.append("")
+
     # 相邻合集（§5.3 第 9 项）：先修/延伸/相关，形成跨合集学习路径。
     # 数据缺失时整段不渲染 —— 不编造关系。
     related = (meta or {}).get("related_collections") or []
@@ -1203,6 +1374,15 @@ def render_track(track: dict) -> str:
             lines.append("- {}：[{}]({}) —— {}".format(
                 kind_label, rtitle,
                 _rooted_path("/learning/{}/".format(rid)), label))
+        lines.append("")
+
+    # 「阅读约定」（展示优化方案 §4.1 第 6 项）：版本坐标、行号口径、
+    # 章号口径这类维护性说明收在页尾，不与新手导航抢首屏。
+    # 纯文本条目 —— 不带站内链接，镜像站（/blog/ 前缀）也不会链坏。
+    reading_notes = track.get("reading_notes") or []
+    if reading_notes:
+        lines += ["## 阅读约定", ""]
+        lines += ["- %s" % n for n in reading_notes]
         lines.append("")
 
     lines.append("---")

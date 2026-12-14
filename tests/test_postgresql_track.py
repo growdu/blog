@@ -385,3 +385,53 @@ def test_every_chapter_links_to_its_neighbours_on_the_main_chain():
         "章末导航与主线章节表对不上：\n"
         + "\n".join("  %s %s：%s" % (n, f, why) for n, f, why in offenders)
     )
+
+
+# ---------------------------------------------------------------------------
+# 内部正本与规则表的主线链互证
+# ---------------------------------------------------------------------------
+#
+# 主线链的**顺序**现在有两个表述处：合集 ``_index.md`` 的主线章节表
+# （内部正本，不发布）与 ``data/learning-path.json`` 的 ``spine``
+# （合集页渲染与前后章导航的依据）。展示优化方案 §7 的口径是：
+# 顺序以 ``_index.md`` 的表为准 —— 那两个表述就必须逐站一致，
+# 否则「合集页的分组表」「文章末尾的前后章」「内部正本」各自为政。
+# 这里把两边读出来逐站比对，谁漂了都红。
+
+
+def test_the_internal_chain_table_agrees_with_the_rules_spine():
+    """``_index.md`` 主线表与规则表 ``spine`` 逐站一致（顺序 + 章数）。"""
+    import json
+
+    rules = json.loads(
+        (REPO_ROOT / "data" / "learning-path.json").read_text(encoding="utf-8"))
+    spec = next(t for t in rules["tracks"] if t["id"] == "postgresql")
+    spine_rels = [r["path_exact"] for r in spec["spine"]]
+
+    chain = _main_chain()
+    assert chain, "主线章节表解析不出条目 —— 表格格式变了？"
+
+    def _norm(rel: str) -> str:
+        """``source-tracks/postgresql/L01-main/.../01-….md`` →
+        ``L01-main/.../01-…``；表里的 ``./L01-main/...`` 同样归一。"""
+        rel = rel.replace("source-tracks/postgresql/", "")
+        return rel[:-3] if rel.endswith(".md") else rel
+
+    table_rels = [_norm(str(p.relative_to(DOCS))) for _, p in chain]
+    spine_norm = [_norm(r) for r in spine_rels]
+
+    assert table_rels == spine_norm, (
+        "_index.md 主线表与规则表 spine 的顺序/内容不一致：\n" +
+        "\n".join(
+            "  第 %d 站：表 %s | spine %s" % (i + 1, a, b)
+            for i, (a, b) in enumerate(zip(table_rels, spine_norm))
+            if a != b)
+        + ("\n  行数：表 %d vs spine %d" % (len(table_rels), len(spine_norm))
+           if len(table_rels) != len(spine_norm) else ""))
+
+    # spine 显式的后继声明也要连成同一条链（下一站 = 表的下一站）。
+    nxt = {r["path_exact"]: r.get("next") for r in spec["spine"]}
+    broken = [i for i in range(len(spine_rels) - 1)
+              if nxt.get(spine_rels[i]) != spine_rels[i + 1]]
+    assert not broken, "spine 的 next 声明没有连成一条链：站 {}".format(
+        [i + 1 for i in broken])
