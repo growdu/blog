@@ -218,6 +218,8 @@ class ArticleResult:
     target_chars: Optional[int] = None
     splits: list = field(default_factory=list)
     html_bytes: int = 0  # 粘贴正文（不含外壳）的 UTF-8 字节数
+    body_html: str = ""  # 不含外壳、不含重复 H1 的正文 HTML（供上传 payload 直接使用）
+    cover_hint: str = ""  # front matter 显式指定的 cover 路径（若有）
 
     @property
     def has_error(self):

@@ -227,7 +227,7 @@ def test_series_order_and_numbering(cli, tmp_path):
     assert (outdir / "demo/L1/02-article.html").is_file()
     assert (outdir / "demo/L1/index.html").is_file()
     html = read(outdir, "demo/L1/01-article.html")
-    assert "<title>【演示合集·L1】01 第一篇</title>" in html
+    assert "<title>演示合集｜L1.01 第一篇</title>" in html
     assert "导语：第一篇的导语" in html
 
 
@@ -869,8 +869,8 @@ def test_global_chapter_numbering_preserved(cli, tmp_path):
     html1 = find_html(outdir, "01-article.html")
     html2 = find_html(outdir, "02-article.html")
     # 保留元数据编号 07/08；标题文本与母稿 H1（"01 第一篇"）冲突 → 以母稿为准
-    assert "【演示合集·L1】07 第一篇" in html1
-    assert "【演示合集·L1】08 第二篇" in html2
+    assert "演示合集｜L1.07 第一篇" in html1
+    assert "演示合集｜L1.08 第二篇" in html2
     report = load_json(outdir, "report.json")
     assert not any(d["code"] == "META_TITLE_NUMBER_CONFLICT"
                    for d in report["diagnostics"])
@@ -891,8 +891,8 @@ def test_unstable_numbering_regenerated_with_warning(cli, tmp_path):
     html1 = find_html(outdir, "01-article.html")
     html2 = find_html(outdir, "02-article.html")
     # 重排后用系列内序号；标题文本以母稿为准
-    assert "【演示合集·L1】01 第一篇" in html1
-    assert "【演示合集·L1】02 第二篇" in html2
+    assert "演示合集｜L1.01 第一篇" in html1
+    assert "演示合集｜L1.02 第二篇" in html2
     report = load_json(outdir, "report.json")
     assert any(d["code"] == "META_TITLE_NUMBER_CONFLICT"
                for d in report["diagnostics"])
@@ -904,7 +904,7 @@ def test_unnumbered_series_gets_seq_without_conflict_warning(cli, tmp_path):
     repo = make_repo(tmp_path, documents=documents)
     code, outdir = run_cli(cli, repo, "--series", "demo:L1")
     assert code == 0
-    assert "<title>【演示合集·L1】01 第一篇</title>" in read(
+    assert "<title>演示合集｜L1.01 第一篇</title>" in read(
         outdir, "demo/L1/01-article.html")
     report = load_json(outdir, "report.json")
     assert not any(d["code"] == "META_TITLE_NUMBER_CONFLICT"

@@ -186,10 +186,11 @@ def _site_base(base_url):
     return base_url + site_root_mod.site_root(os.path.join(REPO_ROOT, "_config.yml"))
 
 
-def convert_spec(run, spec, tree, base_url, options):
+def convert_spec(run, spec, tree, base_url, options, repo_root=None):
     """单篇转换：front matter → AST → HTML + 资源 + 统计 + 诊断。"""
     from docsource import extract_title, fallback_title, front_matter_title, split_fm
 
+    root = repo_root or REPO_ROOT
     source_rel = spec.source_rel or ""
     source_abs = spec.source_abs
     with open(source_abs, encoding="utf-8") as fh:
@@ -198,13 +199,14 @@ def convert_spec(run, spec, tree, base_url, options):
     fm_title = front_matter_title(fm) if fm is not None else None
     body_title = fm_title or extract_title(body) or fallback_title(source_abs)
     lead = _fm_first_scalar(fm, ("description", "tldr")) if fm is not None else ""
+    cover_hint = _fm_first_scalar(fm, ("cover",)) if fm is not None else ""
     # 诊断要报**文件行号**：正文之前的部分（front matter 块）占几行。
     if fm is not None:
         line_offset = content[: len(content) - len(body)].count("\n")
     else:
         line_offset = 0
 
-    rewriter = assets_mod.LinkRewriter(REPO_ROOT, base_url or "", tree, spec.doc)
+    rewriter = assets_mod.LinkRewriter(root, base_url or "", tree, spec.doc)
     scan = SourceScan(body, line_offset=line_offset)
     store = assets_mod.AssetStore(options["article_dir_abs"],
                                   dry_run=options.get("dry_run", False))
@@ -212,7 +214,7 @@ def convert_spec(run, spec, tree, base_url, options):
     first_h1 = extract_title(body) or ""
     drop_first_h1 = not fm_title or (fm_title == first_h1)
     converter = Converter(
-        REPO_ROOT, source_rel, source_abs, scan, rewriter, store,
+        root, source_rel, source_abs, scan, rewriter, store,
         max_table_cols=options["max_table_cols"],
         max_cell_chars=options["max_cell_chars"],
         max_code_lines=options["max_code_lines"],
@@ -220,6 +222,7 @@ def convert_spec(run, spec, tree, base_url, options):
         diagram_cache=options.get("diagram_cache"),
         offline=options.get("offline", False),
         fetch_images=options.get("fetch_images", False),
+        diagram_runner=options.get("diagram_runner"),
     )
     tokens = parse(body)
     body_html = converter.convert(tokens)
@@ -274,8 +277,10 @@ def convert_spec(run, spec, tree, base_url, options):
             if number is None:
                 number = f"{spec.seq:02d}" if spec.seq else ""
             core = _strip_seq_prefix(body_title)
-            display_title = (f"【{spec.collection.title}·{spec.series.id}】"
-                             f"{number} {core}".rstrip())
+            seq_title = f"{number} {core}".strip()
+            display_title = metadata_mod.format_article_title(
+                spec.collection.title, spec.series.id, seq_title
+            )
         else:
             display_title = body_title
     # 回写 spec：后续的导读目录、README 都以**最终标题**为准，不脱节。
@@ -311,6 +316,8 @@ def convert_spec(run, spec, tree, base_url, options):
         limit_status=status,
         splits=splits,
         html_bytes=html_bytes,
+        body_html=body_html,
+        cover_hint=cover_hint,
     )
 
 
@@ -427,7 +434,7 @@ def _article_entries(tree, specs, cid, sid, include_unpublished, from_dir):
         if art_spec is not None:
             pkg_path = "/".join(_package_dir(art_spec) + [render_mod.article_filename(art_spec)])
             pkg = posixpath.relpath(pkg_path, from_dir)
-            title = re.sub(r"^【[^】]*】", "", art_spec.display_title)
+            title = re.sub(r"^(?:【[^】]*】|[^｜]+｜[A-Za-z0-9_-]+\.)", "", art_spec.display_title)
         entries.append({"title": title, "package_path": pkg})
     return entries
 

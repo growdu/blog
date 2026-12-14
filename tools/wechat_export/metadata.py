@@ -357,8 +357,29 @@ def number_series(docs):
     return out
 
 
+def format_article_title(collection_title, series_id, seq_title):
+    """统一公众号文章标题模板：{合集}｜{系列}.{序号} {文章标题}。
+
+    seq_title 形如 ``"01 编译与代码地图"`` 或保留全局编号的 ``"07 第一篇"``。
+    同时去除文章标题里与合集名重复的前缀，避免「合集｜L1.01 合集｜标题」。
+    """
+    m = _SEQ_TITLE_RE.match(seq_title or "")
+    if m:
+        num_raw, core = m.group(1), m.group(2).strip()
+        num = f"{int(num_raw):02d}" if num_raw.isdigit() else num_raw
+    else:
+        num, core = "", (seq_title or "").strip()
+    if collection_title and core.startswith(collection_title):
+        rest = core[len(collection_title):].lstrip("｜|：:· -—")
+        if rest:
+            core = rest
+    order_tag = f"{series_id}.{num}" if (series_id and num) else (series_id or num)
+    body = f"{order_tag} {core}".strip() if order_tag else core
+    return f"{collection_title}｜{body}" if collection_title else body
+
+
 def build_article_spec(tree, repo_root, doc, include_unpublished=False):
-    """一篇知识树文章 → ArticleSpec（命名规则：设计 §5）。"""
+    """一篇知识树文章 → ArticleSpec（命名规则：合集｜系列.序号 标题）。"""
     collection = tree.collections[doc.collection_id]
     series = tree.series[(doc.collection_id, doc.series_id)]
     siblings = _published(tree.documents[(doc.collection_id, doc.series_id)], include_unpublished)
@@ -368,7 +389,7 @@ def build_article_spec(tree, repo_root, doc, include_unpublished=False):
         if d is doc:
             seq, seq_title, kept = i, title, kept_flag
             break
-    display = f"【{collection.title}·{series.id}】{seq_title}"
+    display = format_article_title(collection.title, series.id, seq_title)
     abs_path = os.path.normpath(os.path.join(repo_root, "docs", doc.docs_rel))
     return ArticleSpec(
         doc=doc,
@@ -502,7 +523,7 @@ def _series_specs(tree, repo_root, cid, sid, include_unpublished):
             doc=doc, collection=collection, series=series, seq=i,
             source_abs=os.path.normpath(os.path.join(repo_root, "docs", doc.docs_rel)),
             body_title=doc.title,
-            display_title=f"【{collection.title}·{sid}】{seq_title}",
+            display_title=format_article_title(collection.title, sid, seq_title),
             source_title_kept=kept,
         ))
     return specs
