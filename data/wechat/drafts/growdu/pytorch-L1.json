@@ -9,13 +9,13 @@
       "media_id": "08QUqqaDBm_vIgdclIU8XDlCaZc6WFvuMMsl7B8hKY9F4M_J7iQMuN3FR2P9yKlD",
       "title": "PyTorch 源码内核｜L1.01 PyTorch：用途、定位与架构分层",
       "source_sha256": "1815d24889add0123f51e6311ec2f64104250ba7a8c1547a5d00ac0d8bb822f9",
-      "content_sha256": "9e7eb5feeaa7e415f4519cf5bf14b9dd7621a5fd1458fcbe9a9b4a2c52806ed2",
+      "content_sha256": "d8ebae4f8f277f19fa0fcd8bb69a8f3c30e7daf16bf261e09301c1cc4817f51b",
       "cover_sha256": "5d2719a2a4e23b03c63d25575e0afd2944a3eef370683e73340c359d08c52d02",
       "generator_version": "0.1.0",
       "part": 1,
       "parts": 1,
       "created_at": "2026-12-14T11:19:19Z",
-      "updated_at": "2026-12-14T11:46:59Z",
+      "updated_at": "2026-12-14T12:02:34Z",
       "previous_media_ids": []
     }
   }
