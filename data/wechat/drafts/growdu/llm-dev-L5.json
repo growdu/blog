@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "account": "growdu",
+  "collection_id": "llm-dev",
+  "series_id": "L5",
+  "items": {
+    "source-tracks/llm-dev/L5-agent-serving/agent-and-inference-serving/index.md": {
+      "status": "ok",
+      "media_id": "08QUqqaDBm_vIgdclIU8XD7JfU3KAonriFkl1q80_FumxIA9HpRaIrGzy8cTW7pE",
+      "title": "大模型开发｜L5.01 Agent、工具调用与推理服务：把能跑的东西变成能上线的服务",
+      "source_sha256": "ac94d70e0b607cfd0b60c920666ea590eedd70ff0ed73e3c0f5982172fe85577",
+      "content_sha256": "2e338ec86b6d4a1d203db0b045b0c06d5a241e9ae91d6734ea8b7902a1861d2e",
+      "cover_sha256": "0998ff7f9626a88d8d4bceba182293d27260239e6f86c27ea7290420d2bffed6",
+      "generator_version": "0.1.0",
+      "part": 1,
+      "parts": 1,
+      "created_at": "2026-12-14T14:09:54Z",
+      "updated_at": "2026-12-14T14:09:54Z",
+      "previous_media_ids": []
+    },
+    "source-tracks/llm-dev/L5-agent-serving/agent-observability-and-guardrails/index.md": {
+      "status": "ok",
+      "media_id": "08QUqqaDBm_vIgdclIU8XMs6KlyqYvMEvi1q07evGy-brP-e-hKPGervGjfN4Ppu",
+      "title": "大模型开发｜L5.02 Agent 的可观测与护栏：多步任务怎么不跑飞",
+      "source_sha256": "a2c8c477736feaf918483329ce1df1d76579ffe97d703e8d6182f0627530ba3b",
+      "content_sha256": "e4d3bb4f6f4d9601628094e9ea7a86dd4fb24a3cd799707db5df35ba44434906",
+      "cover_sha256": "fd9c69a975dc479ceb2e092a91489c6aa3c7384c205ce03337b61deb21f834b7",
+      "generator_version": "0.1.0",
+      "part": 1,
+      "parts": 1,
+      "created_at": "2026-12-14T14:09:58Z",
+      "updated_at": "2026-12-14T14:09:58Z",
+      "previous_media_ids": []
+    },
+    "source-tracks/llm-dev/L5-agent-serving/mcp-protocol-and-extensions/index.md": {
+      "status": "ok",
+      "media_id": "08QUqqaDBm_vIgdclIU8XGszpdvVqYWjxX9MV-0QCgc8I_sCg0LH7S4IBf5MnrwH",
+      "title": "大模型开发｜L5.04 MCP 的扩展体系：规范本体、Skills、Tasks 与 File Uploads",
+      "source_sha256": "3d6945be783c0530fb606d86d3b2d2c0696e5d2e005b5468dd8f7088049e1bd5",
+      "content_sha256": "0fc6efe055828a241f90e59145219cfe571cb0a8a4538a096bfcdce63d56ad45",
+      "cover_sha256": "a3feeea47a92c597e88318d80cdfc93f3ae677e3fb0a8f192618d86081ed9caa",
+      "generator_version": "0.1.0",
+      "part": 1,
+      "parts": 1,
+      "created_at": "2026-12-14T14:10:12Z",
+      "updated_at": "2026-12-14T14:10:12Z",
+      "previous_media_ids": []
+    },
+    "source-tracks/llm-dev/L5-agent-serving/multi-agent-collaboration/index.md": {
+      "status": "ok",
+      "media_id": "08QUqqaDBm_vIgdclIU8XLDpKw5OWOjIGvBSIdSBQIGMRVC_8xRwXXKC6PDpuJb9",
+      "title": "大模型开发｜L5.03 多智能体协作：supervisor、专家并行与 handoff",
+      "source_sha256": "0e2f404ef33e602733dc4461caecf1c0f87fb3ec38989012407cc9c35e427e29",
+      "content_sha256": "4698253e87bf6e2a5b2a2333c192f324930660d81d899f23370bdc3b533484d3",
+      "cover_sha256": "d6e9e46260db695cca510d6323ea07d1d479a26f37677985ab361faccb86fa7a",
+      "generator_version": "0.1.0",
+      "part": 1,
+      "parts": 1,
+      "created_at": "2026-12-14T14:10:08Z",
+      "updated_at": "2026-12-14T14:10:08Z",
+      "previous_media_ids": []
+    }
+  }
+}
