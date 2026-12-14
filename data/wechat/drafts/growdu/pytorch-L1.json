@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "account": "growdu",
+  "collection_id": "pytorch",
+  "series_id": "L1",
+  "items": {
+    "source-tracks/pytorch/L1-overview/pytorch-architecture-map/index.md": {
+      "status": "ok",
+      "media_id": "08QUqqaDBm_vIgdclIU8XDlCaZc6WFvuMMsl7B8hKY9F4M_J7iQMuN3FR2P9yKlD",
+      "title": "PyTorch 源码内核｜L1.01 PyTorch：用途、定位与架构分层",
+      "source_sha256": "1815d24889add0123f51e6311ec2f64104250ba7a8c1547a5d00ac0d8bb822f9",
+      "content_sha256": "2af8ba97a449ef7234165e348145f46d776295a5b4125e0604f75bbe9de1ca05",
+      "cover_sha256": "5d2719a2a4e23b03c63d25575e0afd2944a3eef370683e73340c359d08c52d02",
+      "generator_version": "0.1.0",
+      "part": 1,
+      "parts": 1,
+      "created_at": "2026-12-14T11:19:19Z",
+      "updated_at": "2026-12-14T11:19:19Z",
+      "previous_media_ids": []
+    }
+  }
+}
