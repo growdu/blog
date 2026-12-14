@@ -15,7 +15,7 @@
       "part": 1,
       "parts": 2,
       "created_at": "2026-12-14T12:42:43Z",
-      "updated_at": "2026-12-14T12:46:15Z",
+      "updated_at": "2026-12-14T12:47:33Z",
       "previous_media_ids": [],
       "part_drafts": [
         {
@@ -24,7 +24,7 @@
           "content_sha256": "2f18e34350a877e5a8edcd8ffb6437486a7e2e1271043918dba4b9815c8fde93"
         },
         {
-          "media_id": "08QUqqaDBm_vIgdclIU8XLbRcYGbMU7Fv8bRcWZ0AJYT3uVwcqUlSx5V2alEkIAI",
+          "media_id": "08QUqqaDBm_vIgdclIU8XN7EkgkDOxOkV4XTQOlNJAHHD5KEf6XLDaTLDPR2PfPr",
           "title": "PostgreSQL 源码内核｜L14.41 逻辑复制：一个事务的完整旅程（2/2）",
           "content_sha256": "6a3193c04b44891a2cdf5f6945b16220643489be8e3d2455d3cc724c771e3649"
         }
