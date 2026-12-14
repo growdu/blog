@@ -1,11 +1,38 @@
 """微信公众号草稿上传与台账管理包。
 
 与 ``tools/wechat_export/`` 分层：导出器只生成本地发布包、不碰微信接口，
-本包承接发布包之后的草稿台账与（后续阶段的）微信草稿箱上传。
+本包承接发布包之后的草稿台账、图片合规处理、自动封面卡生成、微信草稿箱上传与通知。
 """
 
 from __future__ import annotations
 
+from .client import (
+    WeChatAmbiguousError,
+    WeChatAPIError,
+    WeChatClient,
+    WeChatError,
+    WeChatQuotaError,
+    WeChatWAFBlockedError,
+)
+from .config import (
+    DEFAULT_CONFIG_SUBPATH,
+    AccountConfig,
+    ConfigError,
+    check_fixed_machine,
+    load_account_config,
+    redact_secrets,
+    scaffold_config,
+)
+from .images import (
+    COVER_HEIGHT,
+    COVER_WIDTH,
+    ImagePrepareError,
+    ImageUploader,
+    PreparedImage,
+    generate_cover_card,
+    prepare_body_image,
+    prepare_cover_image,
+)
 from .ledger import (
     DEFAULT_LEDGER_SUBDIR,
     DEFAULT_LOCK_SUBPATH,
@@ -36,20 +63,50 @@ from .ledger import (
     validate_account_alias,
     validate_ledger_dir,
 )
+from .notify import send_notification
+from .payload import (
+    DEFAULT_MAX_TITLE_CHARS,
+    PreparedArticle,
+    materialize_wechat_article,
+    parse_title_parts,
+    prepare_article_payload,
+    trim_wechat_title,
+)
+from .upload import ItemOutcome, RunResult, UploadOptions, run_upload
 
 __all__ = [
+    "COVER_HEIGHT",
+    "COVER_WIDTH",
+    "DEFAULT_CONFIG_SUBPATH",
     "DEFAULT_LEDGER_SUBDIR",
     "DEFAULT_LOCK_SUBPATH",
+    "DEFAULT_MAX_TITLE_CHARS",
     "LEDGER_SCHEMA_VERSION",
     "REMOTE_EDIT_GRACE_SECONDS",
+    "AccountConfig",
+    "ConfigError",
     "Decision",
+    "ImagePrepareError",
+    "ImageUploader",
+    "ItemOutcome",
     "LedgerError",
     "LedgerLock",
     "LedgerLockError",
     "LedgerStore",
+    "PreparedArticle",
+    "PreparedImage",
     "ReconcileReport",
     "RemoteDraft",
+    "RunResult",
+    "UploadOptions",
+    "WeChatAPIError",
+    "WeChatAmbiguousError",
+    "WeChatClient",
+    "WeChatError",
+    "WeChatQuotaError",
+    "WeChatWAFBlockedError",
     "canonical_url_slug",
+    "check_fixed_machine",
     "check_git_preflight",
     "commit_ledger_files",
     "compute_content_sha256",
@@ -58,12 +115,24 @@ __all__ = [
     "file_sha256",
     "find_matching_remote_drafts",
     "format_commit_message",
+    "generate_cover_card",
     "is_remote_edited",
+    "load_account_config",
     "load_redirects",
+    "materialize_wechat_article",
     "normalize_content_html",
+    "parse_title_parts",
+    "prepare_article_payload",
+    "prepare_body_image",
+    "prepare_cover_image",
     "reconcile_account",
+    "redact_secrets",
     "relocate_entries",
     "remote_drafts_from_batchget",
+    "run_upload",
+    "scaffold_config",
+    "send_notification",
+    "trim_wechat_title",
     "validate_account_alias",
     "validate_ledger_dir",
 ]

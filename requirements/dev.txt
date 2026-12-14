@@ -7,3 +7,6 @@ pytest>=8.0
 # 设计明确不许拿一组正则拆正文（design/微信公众号适配器设计.md §3）；
 # mistune 纯 Python、零依赖，AST 形态稳定。
 mistune>=3.0
+
+# 公众号草稿上传器（tools/upload-wechat-draft.py）用的图片转码压缩（≤1MB）与自动封面卡生成。
+pillow>=10.0

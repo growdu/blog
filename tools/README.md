@@ -131,13 +131,18 @@ front matter 切分（`split_fm`）、标题提取（`front_matter_title` / `ext
 与本机 Chrome/Edge，渲染器是 `npx` 取用的 mermaid-cli，不进 `package.json`
 ——仓库其它流水线脚本仍是纯标准库，不受影响。
 
-### wechat_upload/ —— 公众号草稿台账与上传实现包
+### wechat_upload/ —— 公众号草稿台账与一键上传实现包
 
-纯标准库 Python，与 `wechat_export/` 分层。当前已落地 `ledger.py`（设计见
-`design/微信公众号草稿台账设计.md`）：负责 `data/wechat/drafts/<账号别名>/` 的
-规范化读写、归一化内容指纹（mermaid 重渲不触发误判更新）、判定表、`pending`
-写入协议与对账、本机文件锁、搬家迁键、以及只提交本轮台账文件的隔离
-`git commit --only`。测试与 CI 守卫在 `tests/test_wechat_ledger.py`。
+与 `wechat_export/` 分层，承接发布包之后的草稿箱上传与入库台账（设计见
+`design/微信公众号草稿箱自动上传设计.md` 与 `design/微信公众号草稿台账设计.md`）：
+`config.py`（本机未跟踪凭据、固定机器 `allowed_hosts` 校验与脱敏）、
+`client.py`（纯标准库 `stable_token` / `uploadimg` / `add_material` / `draft/*` 客户端，
+含腾讯云 WAF 501 识别与配额保护）、`images.py`（Pillow 转码压缩 ≤1MB 与 900×383
+自动封面卡）、`payload.py`（`{合集}｜{系列}.{序号} {标题}` 模板、字段校验与 URL
+替换）、`ledger.py`（纯标准库台账读写、归一化指纹、判定表、`pending` 对账与隔离
+`git commit --only`）、`notify.py`（Server酱/企业微信/Webhook 通知）、`upload.py`
+（主流程与脱敏报告）。测试在 `tests/test_wechat_ledger.py` 与
+`tests/test_wechat_upload.py`（图片处理依赖 `pillow>=10.0`，见 `requirements/dev.txt`）。
 
 ## 3. 校验与维护（本地手跑）
 
@@ -156,6 +161,7 @@ front matter 切分（`split_fm`）、标题提取（`front_matter_title` / `ext
 | `capture-dates.py` | 发布日期固化/校验（安全网） | 搬家前后；日期条目跟文章同 commit |
 | `draft-descriptions.py` | 起草文章摘要 | 想补 description 时 |
 | `export-wechat.py` | docs/ → 微信公众号发布包 | 要往公众号发文章时 |
+| `upload-wechat-draft.py` | 微信公众号草稿箱一键上传与增量同步 | 固定机器上一键把新/改稿推到草稿箱 |
 | `wechat-ledger.py` | 微信公众号草稿台账管理与校验 | 查账、对账、搬家迁键、删稿归档 |
 
 ### check-internal-links.py —— 站内断链闸门
@@ -271,9 +277,9 @@ front matter 切分（`split_fm`）、标题提取（`front_matter_title` / `ext
 
 行为要点：
 
-- 命名按「合集 → 系列 → 文章」三级模型生成（`【vLLM 源码内核·L1】01 编译与代码地图`），
-  序号取系列内 `order` 排序后的连续编号；非 `published` 条目默认不进清单
-  （`--include-unpublished` 显式豁免，标为草稿）。
+- 命名按「合集 → 系列 → 文章」三级模型生成（`vLLM 源码内核｜L1.01 编译与代码地图`），
+  序号取系列内 `order` 排序后的连续编号（作者稳定的全局编号原样保留）；非 `published`
+  条目默认不进清单（`--include-unpublished` 显式豁免，标为草稿）。
 - mermaid 图导出时渲染成 PNG 放进 `assets/`（mermaid-cli 10.9 线经 `npx` 取用、
   驱动系统 Chrome/Edge；结果按源码指纹缓存在 `.wechat-export/cache/`）。渲不出
   来的、或 plantuml 这类没有渲染器的图**不允许**把源码当正文发布：报
@@ -292,6 +298,42 @@ front matter 切分（`split_fm`）、标题提取（`front_matter_title` / `ext
   来源，不互相冒充。`--split-suggestions` 输出章节边界的分篇建议（只建议，
   不自动拆）。
 - 退出码：0 干净；1 有错误（或 `--strict` 下有告警）；2 用法错误。
+
+### upload-wechat-draft.py —— 微信公众号草稿箱一键上传
+
+只在绑定好的固定机器上执行，范围止于草稿箱（不发表、不群发、不删草稿）。
+设计见 `design/微信公众号草稿箱自动上传设计.md`：
+
+```bash
+# 首次初始化：生成 .wechat-export/accounts.json（权限 600，绑定当前主机名，不进 git）
+python3 tools/upload-wechat-draft.py --init-config --account <账号别名>
+
+# 一键预览（默认 dry-run，不写远端）
+python3 tools/upload-wechat-draft.py --sync
+
+# 一键增量同步（新建未传 + 就地更新改过的草稿 + 自动生成封面 + 隔离 commit 台账 + 手机通知）
+python3 tools/upload-wechat-draft.py --sync --upload --yes
+
+# 指定单篇 / 系列 / 合集上传（可加 --limit N 分批控每日配额）
+python3 tools/upload-wechat-draft.py --article docs/.../index.md --upload
+python3 tools/upload-wechat-draft.py --series postgresql:L14 --upload --update-existing --limit 10
+```
+
+行为要点：
+
+- 标题统一为 `{合集}｜{系列}.{序号} {文章标题}`（如 `vLLM 源码内核｜L1.01 编译与代码地图`），
+  从标题直接看出发布顺序；默认按 64 字上限阻断超长标题，`--trim-title` 可自动裁剪。
+- 正文图经 Pillow 转码压缩到 JPG/PNG ≤ 1MB；封面按 `--cover` > front matter `cover` >
+  自动生成 900×383 封面卡的顺序取用（`--no-auto-cover` 关闭自动封面）。
+- 默认 dry-run 只预检；`--upload` 才写远端，非交互环境须显式 `--yes`。`--sync` 模式下
+  母稿指纹、标题与导出版本都没变且远端同步的文章走快车道直接跳过（零图片上传调用）。
+- 写入协议：先落 `pending` 再调 `draft/add|update`，成功写 `ok`；业务错回滚、超时保留
+  `pending`（下次 `--resume` 自动对账，绝不重复建稿）；`draft/update` 被腾讯云 WAF 拦截
+  （正文含 SQL DDL 时）自动改走 `draft/add` 并把旧 `media_id` 归档进 `previous_media_ids`。
+- `--upload` 强制校验本机主机名在 `allowed_hosts` 内（未绑定直接拒绝），开跑前检查台账
+  无未提交改动且本地不落后上游分支（`--resume` / `--skip-sync-check` / `--no-fetch` 可调）。
+- 每轮输出脱敏 JSON 报告到 `.wechat-export/reports/<run-id>.json`；台账改动隔离自动
+  `git commit --only`（不 push，`--no-commit` 可关）；配置了通知通道则推手机通知。
 
 ### wechat-ledger.py —— 微信公众号草稿台账管理
 
