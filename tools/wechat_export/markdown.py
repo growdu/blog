@@ -42,7 +42,9 @@ from .model import (
 )
 
 #: 编辑器兼容性优先：只放行这几个有明确语义且公众号编辑器保留的标签。
-ALLOWED_INLINE_TAGS = frozenset({"br", "sub", "sup", "kbd", "u", "mark", "b", "i", "em", "strong", "code"})
+ALLOWED_INLINE_TAGS = frozenset(
+    {"br", "sub", "sup", "kbd", "u", "mark", "b", "i", "em", "strong", "code"}
+)
 ALLOWED_BLOCK_TAGS = frozenset()
 
 _DIAGRAM_LANGS = ("mermaid", "plantuml", "uml")
@@ -54,36 +56,56 @@ def _code_lang(token):
     return words[0].lower() if words else ""
 
 
+# 「编写人 / 编写内容 / 编写时间」编辑履历表：站点正文用它说明稿子依据什么核验，
+# 公众号读者不关心，导出时整表跳过（口径与 sync-hexo.py 的 EDIT_HISTORY_FIRST_CELLS 一致）。
+EDIT_HISTORY_FIRST_CELLS = ("编写人", "修改人", "编辑人")
+
+
 def _ref_label(text, url):
     """参考链接的一条：`链接文字：地址`；文字本身就是地址时只留地址。"""
     return f"{text}：{url}" if text and text != url else url
 
+
 # 公众号编辑器对粘贴内容保留的内联样式都极保守：字号、颜色、边框、
 # 背景、对齐。这里集中定义，避免散落在渲染分支里。
 STYLE = {
-    "p": 'margin:0 0 16px 0;line-height:1.75;font-size:15px;',
-    "h2": 'margin:32px 0 16px 0;line-height:1.4;font-size:19px;font-weight:bold;',
-    "h3": 'margin:24px 0 12px 0;line-height:1.4;font-size:17px;font-weight:bold;',
-    "h4": 'margin:20px 0 10px 0;line-height:1.4;font-size:15px;font-weight:bold;',
-    "blockquote": ('margin:16px 0;padding:12px 16px;border-left:4px solid #1a73e8;'
-                   'background:#f6f8fa;color:#333;line-height:1.75;font-size:14px;'),
-    "code_block": ('margin:16px 0;padding:12px;overflow-x:auto;background:#f6f8fa;'
-                   'border-radius:4px;font-size:13px;line-height:1.6;'),
-    "code_inline": 'font-family:Consolas,Menlo,monospace;background:#f0f1f2;padding:1px 4px;border-radius:3px;font-size:13px;',
-    "code_lang": 'margin:16px 0 0 0;color:#57606a;font-size:12px;',
-    "table": 'border-collapse:collapse;width:100%;margin:16px 0;font-size:13px;',
-    "th": 'border:1px solid #d0d7de;padding:6px 10px;background:#f6f8fa;text-align:left;',
-    "td": 'border:1px solid #d0d7de;padding:6px 10px;',
-    "hr": 'border:none;border-top:1px solid #d0d7de;margin:24px 0;',
-    "img": 'max-width:100%;',
-    "img_caption": 'margin:4px 0 16px 0;color:#57606a;font-size:12px;text-align:center;',
-    "placeholder": ('margin:16px 0;padding:12px 16px;border:1px dashed #d29922;'
-                    'background:#fff8e6;color:#7d5c00;font-size:14px;line-height:1.7;'),
-    "lead": ('margin:0 0 20px 0;padding:12px 16px;border-left:4px solid #8a8f98;'
-             'background:#f6f8fa;color:#444;line-height:1.8;font-size:14px;'),
-    "li": 'margin:4px 0;line-height:1.75;font-size:15px;',
-    "task_checked": 'color:#1a7f37; ',
-    "task_unchecked": 'color:#57606a; ',
+    "p": "margin:0 0 16px 0;line-height:1.75;font-size:15px;",
+    "h2": "margin:32px 0 16px 0;line-height:1.4;font-size:19px;font-weight:bold;",
+    "h3": "margin:24px 0 12px 0;line-height:1.4;font-size:17px;font-weight:bold;",
+    "h4": "margin:20px 0 10px 0;line-height:1.4;font-size:15px;font-weight:bold;",
+    "blockquote": (
+        "margin:16px 0;padding:12px 16px;border-left:4px solid #1a73e8;"
+        "background:#f6f8fa;color:#333;line-height:1.75;font-size:14px;"
+    ),
+    # 代码块是一张卡片：section 负责深底、圆角与横向滚动，标签栏写语言，
+    # 代码是逐行 <p>（white-space:nowrap，长行随卡片横向滑动不折行）。
+    "code_card": (
+        "margin:16px 0;background:#0d1117;border-radius:8px;"
+        "overflow-x:auto;-webkit-overflow-scrolling:touch;"
+    ),
+    "code_label": (
+        "margin:0;padding:6px 14px;background:#161b22;color:#8b949e;"
+        "border-bottom:1px solid #30363d;font-family:Consolas,Menlo,monospace;"
+        "font-size:11px;letter-spacing:1px;"
+    ),
+    "code_inline": "font-family:Consolas,Menlo,monospace;background:#f0f1f2;padding:1px 4px;border-radius:3px;font-size:13px;",
+    "table": "border-collapse:collapse;width:100%;margin:16px 0;font-size:13px;",
+    "th": "border:1px solid #d0d7de;padding:6px 10px;background:#f6f8fa;text-align:left;",
+    "td": "border:1px solid #d0d7de;padding:6px 10px;",
+    "hr": "border:none;border-top:1px solid #d0d7de;margin:24px 0;",
+    "img": "max-width:100%;",
+    "img_caption": "margin:4px 0 16px 0;color:#57606a;font-size:12px;text-align:center;",
+    "placeholder": (
+        "margin:16px 0;padding:12px 16px;border:1px dashed #d29922;"
+        "background:#fff8e6;color:#7d5c00;font-size:14px;line-height:1.7;"
+    ),
+    "lead": (
+        "margin:0 0 20px 0;padding:12px 16px;border-left:4px solid #8a8f98;"
+        "background:#f6f8fa;color:#444;line-height:1.8;font-size:14px;"
+    ),
+    "li": "margin:4px 0;line-height:1.75;font-size:15px;",
+    "task_checked": "color:#1a7f37; ",
+    "task_unchecked": "color:#57606a; ",
     # 文末「参考链接」：正文里站外链接的落点（序号以 <sup> 挂在链接文字后面）。
     "ref_marker": "color:#1a73e8;font-size:12px;",
     "refs": "margin:32px 0 0;padding-top:12px;border-top:1px solid #d0d7de;",
@@ -151,7 +173,9 @@ class SourceScan:
                 self.math_block_lines.append(file_line)
             for mm in html_re.finditer(line):
                 tag = mm.group(1).lower()
-                if tag not in ALLOWED_INLINE_TAGS and not line.lstrip().startswith("<!--"):
+                if tag not in ALLOWED_INLINE_TAGS and not line.lstrip().startswith(
+                    "<!--"
+                ):
                     self.html_lines.setdefault(file_line, []).append(tag)
 
     def next_fenced_range(self, lang):
@@ -172,12 +196,23 @@ class SourceScan:
 class Converter:
     """一篇文章的转换器。产出 body_html、CountStats、诊断、资源登记。"""
 
-    def __init__(self, repo_root, source_rel, source_abs, scan, rewriter,
-                 asset_store, max_table_cols=DEFAULT_MAX_TABLE_COLS,
-                 max_cell_chars=DEFAULT_MAX_CELL_CHARS,
-                 max_code_lines=DEFAULT_MAX_CODE_LINES,
-                 drop_first_h1=False, diagram_cache=None, offline=False,
-                 fetch_images=False, diagram_runner=None):
+    def __init__(
+        self,
+        repo_root,
+        source_rel,
+        source_abs,
+        scan,
+        rewriter,
+        asset_store,
+        max_table_cols=DEFAULT_MAX_TABLE_COLS,
+        max_cell_chars=DEFAULT_MAX_CELL_CHARS,
+        max_code_lines=DEFAULT_MAX_CODE_LINES,
+        drop_first_h1=False,
+        diagram_cache=None,
+        offline=False,
+        fetch_images=False,
+        diagram_runner=None,
+    ):
         self.repo_root = repo_root
         self.source_rel = source_rel
         self.source_abs = source_abs
@@ -208,31 +243,65 @@ class Converter:
     # -- 诊断辅助 ---------------------------------------------------------
 
     def _diag(self, level, code, line, message, suggestion=""):
-        self.diagnostics.append(Diagnostic(
-            level, code, self.source_rel, message=message, line=line,
-            suggestion=suggestion))
+        self.diagnostics.append(
+            Diagnostic(
+                level,
+                code,
+                self.source_rel,
+                message=message,
+                line=line,
+                suggestion=suggestion,
+            )
+        )
 
     # -- 入口 -------------------------------------------------------------
 
     def convert(self, tokens):
         # 图表先并发渲染好：每张图都要拉起一个 Chrome，逐张等着太慢。
-        self._diagram_pngs = diagrams.render_many(
-            self._collect_diagrams(tokens), self.diagram_cache,
-            offline=self.offline, runner=self.diagram_runner,
-        ) if self.diagram_cache else {}
+        self._diagram_pngs = (
+            diagrams.render_many(
+                self._collect_diagrams(tokens),
+                self.diagram_cache,
+                offline=self.offline,
+                runner=self.diagram_runner,
+            )
+            if self.diagram_cache
+            else {}
+        )
         for token in tokens:
             self._block(token)
+        self._finish_convert(tokens)
+        return "\n".join(self.out)
+
+    def _finish_convert(self, tokens):
+        """convert 的收尾段（数学公式告警 + 参考链接落盘）；分篇渲染共用。"""
         # 块级公式：mistune 不解析，文本原样保留；复杂公式公众号没法渲染，
         # 提示人工出图（方案 §4：简单公式转行内文本，复杂公式渲染成图片）。
         for line in self.scan.math_block_lines:
             self._diag(
-                LEVEL_WARNING, "MATH_BLOCK", line,
+                LEVEL_WARNING,
+                "MATH_BLOCK",
+                line,
                 message="检测到 $$ 块级公式，公众号无法渲染 LaTeX",
-                suggestion="简单公式改为行内文本；复杂公式渲染成清晰图片并补文字解释")
+                suggestion="简单公式改为行内文本；复杂公式渲染成清晰图片并补文字解释",
+            )
         # 正文里的站外链接统一落到文末（公众号正文里站外地址不可点）。
         refs = self._references_html()
         if refs:
             self.out.append(refs)
+
+    def convert_part(self, tokens):
+        """渲染一个 token 子集为独立分篇正文（超长文分篇上传用）。
+
+        与 ``convert`` 的区别：图表缓存沿用整篇已渲好的（同一棵 AST），
+        不重复渲染；参考链接按本篇实际引用重新编号生成。
+        """
+        self.out = []
+        self._ref_numbers = {}
+        self.references = []
+        for token in tokens:
+            self._block(token)
+        self._finish_convert(tokens)
         return "\n".join(self.out)
 
     def _collect_diagrams(self, tokens):
@@ -265,9 +334,13 @@ class Converter:
                 return  # 块间空行：纯排版噪音，跳过。
             # 未知块（footnote 定义等）：可见占位 + 告警，不静默丢。
             line = self._guess_line(token)
-            self._diag(LEVEL_WARNING, "CONTENT_UNSUPPORTED_BLOCK", line,
-                       message=f"暂不支持的块级语法：{ttype}",
-                       suggestion="人工确认该块内容后手工处理")
+            self._diag(
+                LEVEL_WARNING,
+                "CONTENT_UNSUPPORTED_BLOCK",
+                line,
+                message=f"暂不支持的块级语法：{ttype}",
+                suggestion="人工确认该块内容后手工处理",
+            )
             self.out.append(self._placeholder(f"【待人工处理】暂不支持的结构：{ttype}"))
             return
         handler(token)
@@ -287,10 +360,13 @@ class Converter:
                 self._dropped = True
                 return
             # 正文 H1 会与文章标题重复：降为 H2 并提醒（方案 §4 标题层级）。
-            self._diag(LEVEL_WARNING, "CONTENT_BODY_H1",
-                       self._line_of_heading(text),
-                       message=f"正文出现 H1「{text}」，已降级为 H2",
-                       suggestion="母稿里正文小节用 H2/H3，H1 留给文章标题")
+            self._diag(
+                LEVEL_WARNING,
+                "CONTENT_BODY_H1",
+                self._line_of_heading(text),
+                message=f"正文出现 H1「{text}」，已降级为 H2",
+                suggestion="母稿里正文小节用 H2/H3，H1 留给文章标题",
+            )
             level = 2
         tag = f"h{min(level, 4)}"
         inner = self._inline(token.get("children") or [])
@@ -312,15 +388,30 @@ class Converter:
             return
         n_lines = raw.count("\n") + (0 if raw.endswith("\n") else 1)
         if n_lines > self.max_code_lines:
-            self._diag(LEVEL_WARNING, "CODE_LONG", start,
-                       message=f"代码块 {n_lines} 行，超过阈值 {self.max_code_lines} 行",
-                       suggestion="手机端阅读体验差；考虑人工拆成完整可复制的小段并标注用途")
-        lang_note = f'<p style="{STYLE["code_lang"]}">[{lang}]</p>' if lang else ""
-        escaped_code = html_mod.escape(raw.rstrip("\n"))
-        if lang_note:
-            self.out.append(lang_note)
+            self._diag(
+                LEVEL_WARNING,
+                "CODE_LONG",
+                start,
+                message=f"代码块 {n_lines} 行，超过阈值 {self.max_code_lines} 行",
+                suggestion="手机端阅读体验差；考虑人工拆成完整可复制的小段并标注用途",
+            )
+        from .highlight import highlight_code_lines
+
+        # 服务端高亮（Pygments inline style）：公众号不跑 JS，站点的高亮
+        # 到了正文里就是死代码。未知语言退纯文本，不挡发布。
+        code = raw.rstrip("\n")
+        # 微信保存草稿时剥掉 <pre> 内的原始 \n；手机端渲染又不认 <br/> 与
+        # pre-wrap（<pre> 内容被当行内文本拼成一行）。逐行 <p> 是手机端
+        # 必然分行的唯一结构，缩进转 &nbsp; 实体（<p> 语境下微信自己就用它
+        # 生成空白）。语言标签栏与代码行包进同一张卡片。
+        lines_html = highlight_code_lines(code, lang)
+        label = (
+            f'<p style="{STYLE["code_label"]}">{html_mod.escape(lang)}</p>'
+            if lang
+            else ""
+        )
         self.out.append(
-            f'<pre style="{STYLE["code_block"]}"><code>{escaped_code}</code></pre>'
+            f'<section style="{STYLE["code_card"]}">{label}{lines_html}</section>'
         )
         self.stats.code_lines += n_lines
 
@@ -338,15 +429,22 @@ class Converter:
             if _png is not None:
                 label = f"mermaid:{diagrams.mermaid_key(source)}"
                 self.out.append(
-                    self._img_tag(self.store.import_file(label, _png, "diagram"), ""))
+                    self._img_tag(self.store.import_file(label, _png, "diagram"), "")
+                )
                 return
         self._diag(
-            LEVEL_ERROR, "CONVERT_DIAGRAM_UNSUPPORTED", start,
+            LEVEL_ERROR,
+            "CONVERT_DIAGRAM_UNSUPPORTED",
+            start,
             message=f"{lang} 图渲染失败：{error}（{where}）",
             suggestion="修好图语法后重导，或人工渲染成 PNG 放回母稿目录以 ![]() 引用；"
-                       "不要把图源码留在正文里")
-        self.out.append(self._placeholder(
-            f"【待人工处理】此处有一张 {lang} 图没渲染出来（{where}）：{error}。"))
+            "不要把图源码留在正文里",
+        )
+        self.out.append(
+            self._placeholder(
+                f"【待人工处理】此处有一张 {lang} 图没渲染出来（{where}）：{error}。"
+            )
+        )
 
     def _block_quote(self, token):
         inner_blocks = []
@@ -358,7 +456,8 @@ class Converter:
             self.out = saved
         self.out.append(
             f'<blockquote style="{STYLE["blockquote"]}">'
-            + "".join(inner_blocks) + "</blockquote>"
+            + "".join(inner_blocks)
+            + "</blockquote>"
         )
 
     def _block_list(self, token, depth=0):
@@ -408,20 +507,36 @@ class Converter:
                     head_cells.append(cell)
                 max_cols = max(max_cols, len(head_cells))
                 for cell in head_cells:
-                    max_cell = max(max_cell, len(self._plain(cell.get("children") or [])))
+                    max_cell = max(
+                        max_cell, len(self._plain(cell.get("children") or []))
+                    )
             elif child["type"] == "table_body":
                 for row in child.get("children") or []:
                     cells = row.get("children") or []
                     body_rows.append(cells)
                     max_cols = max(max_cols, len(cells))
                     for cell in cells:
-                        max_cell = max(max_cell, len(self._plain(cell.get("children") or [])))
+                        max_cell = max(
+                            max_cell, len(self._plain(cell.get("children") or []))
+                        )
+        # 编辑履历表（编写人/编写内容/编写时间）是站点的核验凭据，公众号读者
+        # 不关心——整表跳过，不发 INFO/WARNING（这是常规形态，不是异常）。
+        if (
+            head_cells
+            and self._plain(head_cells[0].get("children") or [])
+            in EDIT_HISTORY_FIRST_CELLS
+        ):
+            self.stats.tables += 1
+            return
         if max_cols > self.max_table_cols or max_cell > self.max_cell_chars:
             line = self._table_line(head_cells)
             self._diag(
-                LEVEL_WARNING, "TABLE_DOWNGRADED", line,
+                LEVEL_WARNING,
+                "TABLE_DOWNGRADED",
+                line,
                 message=f"宽表降级为字段列表（{max_cols} 列，最宽单元格 {max_cell} 字）",
-                suggestion="公众号窄屏会挤压表格；已改为按行分组的「表头字段：值」列表")
+                suggestion="公众号窄屏会挤压表格；已改为按行分组的「表头字段：值」列表",
+            )
             self._table_as_list(head_cells, body_rows)
             self.stats.tables += 1
             return
@@ -459,7 +574,7 @@ class Converter:
                 val = self._inline(cell.get("children") or [])
                 fields.append(
                     f'<p style="margin:2px 0;font-size:14px;line-height:1.7;">'
-                    f'<strong>{html_mod.escape(key)}</strong>：{val}</p>'
+                    f"<strong>{html_mod.escape(key)}</strong>：{val}</p>"
                 )
             groups.append(
                 '<div style="margin:12px 0;padding:10px 14px;background:#f6f8fa;'
@@ -498,13 +613,19 @@ class Converter:
             self.out.append(raw)
             return
         self._diag(
-            LEVEL_ERROR, "CONVERT_RAW_HTML", line,
+            LEVEL_ERROR,
+            "CONVERT_RAW_HTML",
+            line,
             message=f"裸 HTML 块（标签：{'、'.join(tags)}）不在白名单内",
-            suggestion="母稿改为 Markdown 语法；确需保留的语义请先在方案 §4 里登记")
-        self.out.append(self._placeholder(
-            "【待人工处理】此处有一段 HTML（源第 "
-            + (str(line) if line else "?")
-            + " 行），标签不在公众号白名单，需人工转换。"))
+            suggestion="母稿改为 Markdown 语法；确需保留的语义请先在方案 §4 里登记",
+        )
+        self.out.append(
+            self._placeholder(
+                "【待人工处理】此处有一段 HTML（源第 "
+                + (str(line) if line else "?")
+                + " 行），标签不在公众号白名单，需人工转换。"
+            )
+        )
 
     def _html_line(self, raw):
         first = raw.split("\n", 1)[0].strip()[:50]
@@ -551,9 +672,12 @@ class Converter:
                 return raw
             line = self._html_line(raw)
             self._diag(
-                LEVEL_ERROR, "CONVERT_RAW_HTML", line,
+                LEVEL_ERROR,
+                "CONVERT_RAW_HTML",
+                line,
                 message=f"行内 HTML 标签 <{tag}> 不在白名单内",
-                suggestion="母稿改为 Markdown 强调/代码语法；确需保留请先登记白名单")
+                suggestion="母稿改为 Markdown 强调/代码语法；确需保留请先登记白名单",
+            )
             return f"【待人工处理：HTML <{tag}>】"
         if ttype in ("text", "raw_text"):
             return html_mod.escape(token.get("raw") or "")
@@ -569,20 +693,24 @@ class Converter:
             return self._external_link(raw_url, token)
         if final is None:
             self._diag(
-                LEVEL_WARNING, "LINK_UNRESOLVED",
+                LEVEL_WARNING,
+                "LINK_UNRESOLVED",
                 self._link_line(raw_url),
                 message=f"站内链接无法映射到已发布 URL：{raw_url}",
-                suggestion="目标未发布或不在知识树；确认后再导出，或改为文字说明")
+                suggestion="目标未发布或不在知识树；确认后再导出，或改为文字说明",
+            )
             return text
         if anchor:
             ok = self._anchor_ok(raw_url, anchor)
             if ok is False:
                 self._diag(
-                    LEVEL_WARNING, "LINK_ANCHOR_MISSING",
+                    LEVEL_WARNING,
+                    "LINK_ANCHOR_MISSING",
                     self._link_line(raw_url),
                     message=f"锚点在目标文章中找不到对应标题：{unquote(anchor)}"
-                            f"（{raw_url}）",
-                    suggestion="目标标题可能已改名；修正锚点或去掉锚点")
+                    f"（{raw_url}）",
+                    suggestion="目标标题可能已改名；修正锚点或去掉锚点",
+                )
         return f'<a href="{html_mod.escape(final or "#")}" style="color:#1a73e8;">{text}</a>'
 
     def _external_link(self, raw_url, token):
@@ -600,9 +728,12 @@ class Converter:
         is_web = raw_url.startswith(("http://", "https://", "//"))
         if not is_web or unquote(raw_url) in plain:
             self._diag(
-                LEVEL_INFO, "LINK_EXTERNAL", line,
+                LEVEL_INFO,
+                "LINK_EXTERNAL",
+                line,
                 message=f"站外链接只留文字：{raw_url}",
-                suggestion="公众号正文里的站外链接不可点；确认读者照着文字找得到来源（方案 §4）")
+                suggestion="公众号正文里的站外链接不可点；确认读者照着文字找得到来源（方案 §4）",
+            )
             return text
         number = self._ref_numbers.get(raw_url)
         if number is None:
@@ -610,9 +741,12 @@ class Converter:
             self._ref_numbers[raw_url] = number
             self.references.append((number, plain, raw_url))
         self._diag(
-            LEVEL_INFO, "LINK_EXTERNAL", line,
+            LEVEL_INFO,
+            "LINK_EXTERNAL",
+            line,
             message=f"站外链接收进文末参考链接[{number}]：{raw_url}",
-            suggestion="公众号正文里的站外链接不可点；确认地址仍可达、来源可识别（方案 §4）")
+            suggestion="公众号正文里的站外链接不可点；确认地址仍可达、来源可识别（方案 §4）",
+        )
         return f'{text}<sup style="{STYLE["ref_marker"]}">[{number}]</sup>'
 
     def _references_html(self):
@@ -621,8 +755,9 @@ class Converter:
             return ""
         items = "".join(
             f'<li style="{STYLE["ref_item"]}">[{number}] '
-            f'{html_mod.escape(_ref_label(text, url))}</li>'
-            for number, text, url in self.references)
+            f"{html_mod.escape(_ref_label(text, url))}</li>"
+            for number, text, url in self.references
+        )
         return (
             f'<section style="{STYLE["refs"]}">'
             f'<p style="{STYLE["refs_title"]}">参考链接</p>'
@@ -638,7 +773,8 @@ class Converter:
         """
         return len("参考链接") + sum(
             len(re.sub(r"\s+", "", f"[{number}] {_ref_label(text, url)}"))
-            for number, text, url in self.references)
+            for number, text, url in self.references
+        )
 
     def _anchor_ok(self, raw_url, anchor):
         """锚点校验只对站内目标做；返回 True/False/None（无法判断）。
@@ -682,27 +818,41 @@ class Converter:
             # 站内绝对路径（/medias/...）：属于站点资源，不在 docs/。
             line = self._image_line(raw_url)
             self._diag(
-                LEVEL_WARNING, "ASSET_OUTSIDE_DOCS", line,
+                LEVEL_WARNING,
+                "ASSET_OUTSIDE_DOCS",
+                line,
                 message=f"图片是站点级资源，不在 docs/ 内：{raw_url}",
-                suggestion="确认资源随站点发布后，人工上传到公众号素材库")
+                suggestion="确认资源随站点发布后，人工上传到公众号素材库",
+            )
             site_abs = self._site_abs(raw_url)
             if os.path.isfile(site_abs):
                 self.store.import_local(raw_url, site_abs, kind="site")
             return self._img_tag(raw_url, alt)
         docs_rel, abs_path, err = resolve_relative(
-            self.repo_root, self.source_rel, raw_url)
+            self.repo_root, self.source_rel, raw_url
+        )
         if err == "traversal":
             self._diag(
-                LEVEL_ERROR, "ASSET_OUTSIDE_REPO", self._image_line(raw_url),
+                LEVEL_ERROR,
+                "ASSET_OUTSIDE_REPO",
+                self._image_line(raw_url),
                 message=f"图片路径解析后越出仓库：{raw_url}",
-                suggestion="修正母稿里的图片引用")
-            return self._placeholder(f"【待人工处理】图片路径越界：{html_mod.escape(raw_url)}")
+                suggestion="修正母稿里的图片引用",
+            )
+            return self._placeholder(
+                f"【待人工处理】图片路径越界：{html_mod.escape(raw_url)}"
+            )
         if err == "missing" or not abs_path or not os.path.isfile(abs_path):
             self._diag(
-                LEVEL_ERROR, "ASSET_NOT_FOUND", self._image_line(raw_url),
+                LEVEL_ERROR,
+                "ASSET_NOT_FOUND",
+                self._image_line(raw_url),
                 message=f"本地图片不存在：{raw_url}",
-                suggestion="补图或修正路径；缺失的图会让公众号发布稿出现空位")
-            return self._placeholder(f"【待人工处理】图片缺失：{html_mod.escape(raw_url)}")
+                suggestion="补图或修正路径；缺失的图会让公众号发布稿出现空位",
+            )
+            return self._placeholder(
+                f"【待人工处理】图片缺失：{html_mod.escape(raw_url)}"
+            )
         export_rel = self.store.import_local(docs_rel, abs_path)
         return self._img_tag(export_rel, alt, title)
 
@@ -718,22 +868,32 @@ class Converter:
         line = self._image_line(raw_url) or self._link_line(raw_url)
         if not self.fetch_images:
             self._diag(
-                LEVEL_WARNING, "ASSET_EXTERNAL", line,
+                LEVEL_WARNING,
+                "ASSET_EXTERNAL",
+                line,
                 message=f"外链图片未下载（--check / --offline 不联网）：{raw_url}",
-                suggestion="正式导出时会下载进 assets/；公众号只认平台素材库图片")
+                suggestion="正式导出时会下载进 assets/；公众号只认平台素材库图片",
+            )
             return self._img_tag(raw_url, alt)
         export_rel, error = self.store.import_remote(raw_url)
         if export_rel is None:
             self._diag(
-                LEVEL_ERROR, "ASSET_EXTERNAL", line,
+                LEVEL_ERROR,
+                "ASSET_EXTERNAL",
+                line,
                 message=f"外链图片下载失败：{raw_url}（{error}）",
-                suggestion="确认地址可达后重导，或把图存回母稿目录用 ![]() 引用")
+                suggestion="确认地址可达后重导，或把图存回母稿目录用 ![]() 引用",
+            )
             return self._placeholder(
-                f"【待人工处理】外链图片下载失败：{raw_url}（{error}）")
+                f"【待人工处理】外链图片下载失败：{raw_url}（{error}）"
+            )
         self._diag(
-            LEVEL_INFO, "ASSET_EXTERNAL", line,
+            LEVEL_INFO,
+            "ASSET_EXTERNAL",
+            line,
             message=f"外链图片已下载进包：{raw_url} → {export_rel}",
-            suggestion="人工确认版权与可用性（方案 §4）")
+            suggestion="人工确认版权与可用性（方案 §4）",
+        )
         return self._img_tag(export_rel, alt, title)
 
     def _img_tag(self, src, alt, title=""):

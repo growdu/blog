@@ -8,5 +8,9 @@ pytest>=8.0
 # mistune 纯 Python、零依赖，AST 形态稳定。
 mistune>=3.0
 
+# 公众号导出器（tools/export-wechat.py）的服务端代码高亮：编辑器不跑 JS，
+# 高亮必须导出时算好以内联 style 落进 HTML（tools/wechat_export/highlight.py）。
+pygments>=2.17
+
 # 公众号草稿上传器（tools/upload-wechat-draft.py）用的图片转码压缩（≤1MB）与自动封面卡生成。
 pillow>=10.0

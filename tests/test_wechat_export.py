@@ -26,10 +26,14 @@ import pytest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOL = os.path.join(REPO, "tools", "export-wechat.py")
+TOOLS_DIR = os.path.join(REPO, "tools")
+if TOOLS_DIR not in sys.path:
+    sys.path.insert(0, TOOLS_DIR)
 
 COLLECTIONS_INDEX = {
-    "items": [{"id": "demo", "file": "collections/demo.json", "order": 0,
-               "status": "active"}]
+    "items": [
+        {"id": "demo", "file": "collections/demo.json", "order": 0, "status": "active"}
+    ]
 }
 COLLECTION_DEMO = {
     "id": "demo",
@@ -122,28 +126,39 @@ def make_repo(tmp_path, docs=None, documents=None, extra=None):
     docs_dir = tmp_path / "docs" / "source-tracks" / "demo" / "L1"
     docs_dir.mkdir(parents=True)
     (docs_dir / "01-article.md").write_text(
-        docs[0] if docs else ARTICLE_ONE, encoding="utf-8")
+        docs[0] if docs else ARTICLE_ONE, encoding="utf-8"
+    )
     (docs_dir / "02-article.md").write_text(
-        docs[1] if docs and len(docs) > 1 else ARTICLE_TWO, encoding="utf-8")
+        docs[1] if docs and len(docs) > 1 else ARTICLE_TWO, encoding="utf-8"
+    )
     (docs_dir / "images").mkdir(exist_ok=True)
     (docs_dir / "images" / "pic name.png").write_bytes(
-        b"\x89PNG\r\n\x1a\n" + b"fake" * 16)
+        b"\x89PNG\r\n\x1a\n" + b"fake" * 16
+    )
 
     kb = tmp_path / "data" / "knowledge" / "content"
     for sub in ("collections", "series", "documents"):
         (kb / sub).mkdir(parents=True)
     (kb / "collections.json").write_text(
-        json.dumps(COLLECTIONS_INDEX, ensure_ascii=False), encoding="utf-8")
+        json.dumps(COLLECTIONS_INDEX, ensure_ascii=False), encoding="utf-8"
+    )
     (kb / "collections" / "demo.json").write_text(
-        json.dumps(COLLECTION_DEMO, ensure_ascii=False), encoding="utf-8")
+        json.dumps(COLLECTION_DEMO, ensure_ascii=False), encoding="utf-8"
+    )
     (kb / "series" / "demo-L1.json").write_text(
-        json.dumps(SERIES_DEMO_L1, ensure_ascii=False), encoding="utf-8")
-    docs_json = {"series_id": "L1", "collection_id": "demo",
-                 "items": documents or [_doc(1, "01 第一篇"), _doc(2, "02 第二篇")]}
+        json.dumps(SERIES_DEMO_L1, ensure_ascii=False), encoding="utf-8"
+    )
+    docs_json = {
+        "series_id": "L1",
+        "collection_id": "demo",
+        "items": documents or [_doc(1, "01 第一篇"), _doc(2, "02 第二篇")],
+    }
     (kb / "documents" / "demo-L1.json").write_text(
-        json.dumps(docs_json, ensure_ascii=False), encoding="utf-8")
+        json.dumps(docs_json, ensure_ascii=False), encoding="utf-8"
+    )
     (tmp_path / "_config.yml").write_text(
-        'url: https://example.com\nroot: /\n', encoding="utf-8")
+        "url: https://example.com\nroot: /\n", encoding="utf-8"
+    )
     if extra:
         extra(tmp_path)
     return tmp_path
@@ -241,8 +256,7 @@ def test_unpublished_filtered_and_draft_flag(cli, tmp_path):
     assert "demo/L1/01-article.html" in paths
     assert not any("02-article" in p for p in paths)
     # 显式包含草稿 → 进入清单并标为 draft
-    code, outdir = run_cli(cli, repo, "--series", "demo:L1",
-                           "--include-unpublished")
+    code, outdir = run_cli(cli, repo, "--series", "demo:L1", "--include-unpublished")
     assert code == 0
     manifest = load_json(outdir, "manifest.json")
     drafts = [a for a in manifest["articles"] if a.get("draft")]
@@ -254,7 +268,8 @@ def test_inactive_series_excluded_by_default(cli, tmp_path):
     series = dict(SERIES_DEMO_L1, status="archived")
     repo = make_repo(tmp_path)
     (repo / "data/knowledge/content/series/demo-L1.json").write_text(
-        json.dumps(series, ensure_ascii=False), encoding="utf-8")
+        json.dumps(series, ensure_ascii=False), encoding="utf-8"
+    )
     code, outdir = run_cli(cli, repo, "--series", "demo:L1")
     assert code == 1
     assert not outdir.exists()
@@ -269,16 +284,17 @@ def test_duplicate_order_is_error(cli, tmp_path):
 
 
 def test_duplicate_source_is_error(cli, tmp_path):
-    documents = [_doc(1, "01 第一篇"),
-                 _doc(2, "02 第二篇", extra={"source": _doc(1, "01 第一篇")["source"]})]
+    documents = [
+        _doc(1, "01 第一篇"),
+        _doc(2, "02 第二篇", extra={"source": _doc(1, "01 第一篇")["source"]}),
+    ]
     repo = make_repo(tmp_path, documents=documents)
     code, outdir = run_cli(cli, repo, "--series", "demo:L1")
     assert code == 1
 
 
 def test_missing_source_is_error(cli, tmp_path):
-    documents = [_doc(1, "01 第一篇"), _doc(2, "02 第二篇"),
-                 _doc(3, "03 幽灵文章")]
+    documents = [_doc(1, "01 第一篇"), _doc(2, "02 第二篇"), _doc(3, "03 幽灵文章")]
     repo = make_repo(tmp_path, documents=documents)
     code, outdir = run_cli(cli, repo, "--series", "demo:L1")
     assert code == 1
@@ -296,9 +312,11 @@ def test_article_path_traversal_rejected(cli, tmp_path):
 def test_index_page_rejected(cli, tmp_path):
     repo = make_repo(tmp_path)
     (repo / "docs/source-tracks/demo/L1/_index.md").write_text(
-        "# 导航\n", encoding="utf-8")
-    code, outdir = run_cli(cli, repo, "--article",
-                           "docs/source-tracks/demo/L1/_index.md")
+        "# 导航\n", encoding="utf-8"
+    )
+    code, outdir = run_cli(
+        cli, repo, "--article", "docs/source-tracks/demo/L1/_index.md"
+    )
     assert code == 1
 
 
@@ -307,13 +325,16 @@ def test_index_page_rejected(cli, tmp_path):
 
 def test_conversion_blocks_and_front_matter(cli, tmp_path):
     repo = make_repo(tmp_path)
-    code, outdir = run_cli(cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md")
+    code, outdir = run_cli(
+        cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md"
+    )
     assert code == 0
     html = find_html(outdir, "01-article.html")
     assert "---" not in html.replace("&mdash;", "")  # front matter 不进正文
     assert "<h2" in html and "<blockquote" in html
     assert "<strong>注意</strong>" in html
-    assert "<pre" in html and "print(&quot;hi&quot;)" in html
+    # 逐行 <p> 形态的代码：print 在行段落里
+    assert "print(" in html and '"hi"' in html
     assert "<ol>" in html and "<ul>" in html
     # 原生表格保留
     assert "<table" in html
@@ -331,7 +352,9 @@ title: "front matter 标题"
 正文。
 """
     repo = make_repo(tmp_path, docs=[doc, ARTICLE_TWO])
-    code, outdir = run_cli(cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md")
+    code, outdir = run_cli(
+        cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md"
+    )
     assert code == 0
     html = find_html(outdir, "01-article.html")
     # 发布稿标题以母稿 front matter 为准（设计 §2.1），正文 H1 降级为 H2
@@ -349,7 +372,9 @@ def test_wide_table_downgraded(cli, tmp_path):
 | a | b | c | d | e |
 """
     repo = make_repo(tmp_path, docs=[doc, ARTICLE_TWO])
-    code, outdir = run_cli(cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md")
+    code, outdir = run_cli(
+        cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md"
+    )
     assert code == 0
     report = load_json(outdir, "report.json")
     codes = [d["code"] for d in report["diagnostics"]]
@@ -357,6 +382,103 @@ def test_wide_table_downgraded(cli, tmp_path):
     html = find_html(outdir, "01-article.html")
     assert "<table" not in html  # 降级后不残留原生表格
     assert "<strong>名字</strong>" in html
+
+
+def test_edit_history_table_dropped(cli, tmp_path):
+    """「编写人/编写内容/编写时间」表是站点核验凭据，公众号读者不关心：整表跳过。"""
+    doc = """# 演示表格的文章
+
+| 编写人 | 编写内容 | 编写时间 |
+| --- | --- | --- |
+| growdu | 基于 trunk 源码核验 | 2026-12-04 |
+
+正文第一段。
+
+| 列A | 列B |
+| --- | --- |
+| 1 | 2 |
+"""
+    repo = make_repo(tmp_path, docs=[doc, ARTICLE_TWO])
+    code, outdir = run_cli(
+        cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md", "--offline"
+    )
+    assert code == 0
+    html = find_html(outdir, "01-article.html")
+    assert "编写人" not in html and "编写内容" not in html and "编写时间" not in html
+    assert "基于 trunk 源码核验" not in html
+    assert "<table" in html  # 普通表格照常保留
+    assert "<th" in html
+    report = load_json(outdir, "report.json")
+    # 履历表跳过是常规动作：除 fixture 固有的 META_TITLE_CONFLICT 外无 TABLE 类告警
+    assert not any(d["code"].startswith("TABLE_") for d in report["diagnostics"])
+
+
+def test_code_block_dark_mobile_style(cli, tmp_path):
+    """代码块是一张深色卡片：标签栏 + 逐行 <p>（手机端必然分行）+ nbsp 缩进 + Pygments 高亮。
+
+    实测：微信保存剥掉 <pre> 内原始 \n；手机渲染把 <pre> 当行内文本，
+    <br/> 与 pre-wrap 均无效拼成一行；&nbsp; 在 <pre> 里不可见但在 <p> 里
+    是微信自己生成空白的标准手段。所以逐行 <p> + 缩进实体是唯一全活的形态。
+    """
+    repo = make_repo(tmp_path)
+    code, outdir = run_cli(
+        cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md", "--offline"
+    )
+    assert code == 0
+    html = find_html(outdir, "01-article.html")
+    assert "background:#0d1117" in html  # 深色卡片底
+    assert "overflow-x:auto" in html  # 卡片横向滚动
+    # 卡片结构：section > 标签栏 p + 逐行代码 p
+    m = re.search(
+        r'<section style="[^"]*#0d1117[^"]*"><p style="[^"]*">python</p>'
+        r"(.*)</section>",
+        html,
+        re.S,
+    )
+    assert m, "代码卡片结构（section > 标签栏 + 逐行 p）不存在"
+    body = m.group(1)
+    assert body.count("<p ") >= 2  # def/print 两行代码 → 至少两个行 <p>
+    assert "<pre" not in body  # 不再依赖 pre
+    assert "&nbsp;" in body  # 缩进实体
+    assert 'style="color:#FF7B72"' in body  # token 高亮
+    assert "[python]" not in html
+
+
+def test_highlight_per_line_paragraph_with_nbsp_indent():
+    """逐行 <p>、行首缩进转 &nbsp;、行中对齐空格转实体；token 高亮原样保留。"""
+    sys.path.insert(0, os.path.join(REPO, "tools"))
+    from wechat_export.highlight import highlight_code_lines
+
+    code = 'if x:\n\ttabbed()\n    four =  "align"'
+    out = highlight_code_lines(code, "python")
+    assert out.count("<p ") == 3  # 每行一个段落，尾部空行不算
+    assert "&nbsp;&nbsp;&nbsp;&nbsp;" in out  # tab → 4 实体
+    assert "&nbsp;&nbsp;&nbsp;&nbsp;<span" in out  # 4 空格缩进 → 4 实体
+    assert "&nbsp;&nbsp;" in out  # 对齐/缩进空格全部冻成实体（nowrap 下无折行空位）
+    assert "<br/>" not in out and "<pre" not in out  # 不再依赖 br/pre
+    assert "white-space:nowrap" in out  # 行段落不折行，长行随卡片横向滚动
+    assert 'style="color:#FF7B72"' in out
+
+
+def test_highlight_unknown_language_falls_back_to_plain_text(cli, tmp_path):
+    """pygments 不认识的语言退回转义纯文本，不报错不挡发布。"""
+    doc = """# 冷门语言
+
+```wuwu-lang
+just some text
+```
+"""
+    repo = make_repo(tmp_path, docs=[doc, ARTICLE_TWO])
+    code, outdir = run_cli(
+        cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md", "--offline"
+    )
+    assert code == 0
+    html = find_html(outdir, "01-article.html")
+    assert "just&nbsp;some&nbsp;text" in html  # 未知语言：纯文本 + 冻结空格
+    seg = html[html.find("wuwu-lang") :]
+    block = seg[seg.find("</p>") + 4 : seg.find("</section>")]
+    # 逐行 <p> 会有（换行结构），但不能出现带颜色的 token 高亮 span
+    assert 'style="color:#' not in block
 
 
 MERMAID_DOC = """# 有图的文章
@@ -375,13 +497,19 @@ def test_mermaid_blocked_and_placeholder(cli, tmp_path, monkeypatch):
     from wechat_export import diagrams
 
     monkeypatch.setattr(
-        diagrams, "default_runner",
-        lambda source, out_file, offline=False: (False, "Parse error on line 3"))
+        diagrams,
+        "default_runner",
+        lambda source, out_file, offline=False: (False, "Parse error on line 3"),
+    )
     repo = make_repo(tmp_path, docs=[MERMAID_DOC, ARTICLE_TWO])
-    code, outdir = run_cli(cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md")
+    code, outdir = run_cli(
+        cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md"
+    )
     assert code == 1
     report = load_json(outdir, "report.json")
-    errors = [d for d in report["diagnostics"] if d["code"] == "CONVERT_DIAGRAM_UNSUPPORTED"]
+    errors = [
+        d for d in report["diagnostics"] if d["code"] == "CONVERT_DIAGRAM_UNSUPPORTED"
+    ]
     assert errors and errors[0]["line"] == 5
     assert "Parse error on line 3" in errors[0]["message"]
     html = find_html(outdir, "01-article.html")
@@ -404,7 +532,9 @@ def test_mermaid_renders_to_png_and_is_cached(cli, tmp_path, monkeypatch):
 
     monkeypatch.setattr(diagrams, "default_runner", fake_runner)
     repo = make_repo(tmp_path, docs=[MERMAID_DOC, ARTICLE_TWO])
-    code, outdir = run_cli(cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md")
+    code, outdir = run_cli(
+        cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md"
+    )
     assert code == 0
     pngs = list((outdir / "demo/L1/assets").glob("*.png"))
     assert len(pngs) == 1
@@ -419,7 +549,9 @@ def test_mermaid_renders_to_png_and_is_cached(cli, tmp_path, monkeypatch):
     assert record["source"] == "mermaid:" + diagrams.mermaid_key(mermaid_src)
     # 缓存按源码指纹落在 .wechat-export/cache/：再导一次不再调用渲染器
     assert len(list((repo / ".wechat-export/cache").rglob("*.png"))) == 1
-    code, outdir2 = run_cli(cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md")
+    code, outdir2 = run_cli(
+        cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md"
+    )
     assert code == 0
     assert rendered == ["graph TB\n  A --> B"]
     assert f'src="assets/{pngs[0].name}"' in find_html(outdir2, "01-article.html")
@@ -429,8 +561,15 @@ def test_check_does_not_render_diagrams(cli, tmp_path):
     """--check 承诺不写任何文件：图表留到正式导出再渲，也不预判它渲不渲得出来。"""
     repo = make_repo(tmp_path, docs=[MERMAID_DOC, ARTICLE_TWO])
     outdir = repo / ".wechat-export" / "run"
-    code = cli.main(["--article", "docs/source-tracks/demo/L1/01-article.md",
-                     "--output", str(outdir), "--check"])
+    code = cli.main(
+        [
+            "--article",
+            "docs/source-tracks/demo/L1/01-article.md",
+            "--output",
+            str(outdir),
+            "--check",
+        ]
+    )
     assert code == 0
     assert not (repo / ".wechat-export").exists()
 
@@ -450,17 +589,25 @@ def test_mermaid_error_summary_keeps_the_real_message():
     )
     assert _summarize_error(stderr, "Generating single mermaid chart") == (
         'Parse error on line 17: ...le"]    CAT -.->|按 (xmin, xmax) 过滤| CD …^ '
-        "Expecting 'SQE', 'DOUBLECIRCLEEND', 'PE'")
+        "Expecting 'SQE', 'DOUBLECIRCLEEND', 'PE'"
+    )
     # 不带解析细节的报错也去掉外层的包装
-    assert _summarize_error(
-        "Error: Evaluation failed: TypeError: shapes$1[node2.shape] is not a function\n",
-        "") == "TypeError: shapes$1[node2.shape] is not a function"
-    npm = ("npm error code ETARGET\n"
-           "npm error notarget No matching version found for @mermaid-js/mermaid-cli@x.\n"
-           "npm error notarget In most cases you or one of your dependencies are requesting\n"
-           "npm error A complete log of this run can be found in /Users/x/y-debug-0.log\n")
+    assert (
+        _summarize_error(
+            "Error: Evaluation failed: TypeError: shapes$1[node2.shape] is not a function\n",
+            "",
+        )
+        == "TypeError: shapes$1[node2.shape] is not a function"
+    )
+    npm = (
+        "npm error code ETARGET\n"
+        "npm error notarget No matching version found for @mermaid-js/mermaid-cli@x.\n"
+        "npm error notarget In most cases you or one of your dependencies are requesting\n"
+        "npm error A complete log of this run can be found in /Users/x/y-debug-0.log\n"
+    )
     assert _summarize_error(npm, "") == (
-        "notarget No matching version found for @mermaid-js/mermaid-cli@x.")
+        "notarget No matching version found for @mermaid-js/mermaid-cli@x."
+    )
     assert _summarize_error("", "") == "mermaid-cli 没有给出原因"
 
 
@@ -472,7 +619,9 @@ def test_raw_html_flagged(cli, tmp_path):
 正文。
 """
     repo = make_repo(tmp_path, docs=[doc, ARTICLE_TWO])
-    code, outdir = run_cli(cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md")
+    code, outdir = run_cli(
+        cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md"
+    )
     assert code == 1
     report = load_json(outdir, "report.json")
     assert any(d["code"] == "CONVERT_RAW_HTML" for d in report["diagnostics"])
@@ -482,7 +631,9 @@ def test_raw_html_flagged(cli, tmp_path):
 
 def test_math_block_warns_but_text_survives(cli, tmp_path):
     repo = make_repo(tmp_path)
-    code, outdir = run_cli(cli, repo, "--article", "docs/source-tracks/demo/L1/02-article.md")
+    code, outdir = run_cli(
+        cli, repo, "--article", "docs/source-tracks/demo/L1/02-article.md"
+    )
     assert code == 0
     report = load_json(outdir, "report.json")
     assert any(d["code"] == "MATH_BLOCK" for d in report["diagnostics"])
@@ -495,7 +646,9 @@ def test_math_block_warns_but_text_survives(cli, tmp_path):
 
 def test_local_image_hash_named_and_copied(cli, tmp_path):
     repo = make_repo(tmp_path)
-    code, outdir = run_cli(cli, repo, "--article", "docs/source-tracks/demo/L1/02-article.md")
+    code, outdir = run_cli(
+        cli, repo, "--article", "docs/source-tracks/demo/L1/02-article.md"
+    )
     assert code == 0
     # 文章在知识树里 → 落在 demo/L1/ 下
     assets = list((outdir / "demo" / "L1" / "assets").glob("*.png"))
@@ -513,11 +666,16 @@ def test_local_image_hash_named_and_copied(cli, tmp_path):
 def test_external_image_kept_when_offline(cli, tmp_path):
     """不联网时外链图片原样保留并告警——正式导出（联网）才会下载进包。"""
     repo = make_repo(tmp_path)
-    code, outdir = run_cli(cli, repo, "--article", "docs/source-tracks/demo/L1/02-article.md")
+    code, outdir = run_cli(
+        cli, repo, "--article", "docs/source-tracks/demo/L1/02-article.md"
+    )
     assert code == 0
     report = load_json(outdir, "report.json")
-    warnings = [d for d in report["diagnostics"]
-                if d["code"] == "ASSET_EXTERNAL" and d["level"] == "warning"]
+    warnings = [
+        d
+        for d in report["diagnostics"]
+        if d["code"] == "ASSET_EXTERNAL" and d["level"] == "warning"
+    ]
     assert warnings and "未下载" in warnings[0]["message"]
     html = read(outdir, "demo/L1/02-article.html")
     assert 'src="https://cdn.example.com/remote.png"' in html
@@ -529,6 +687,7 @@ PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"remote" * 16
 @pytest.fixture
 def image_server():
     """本地的图床：/pic.png 给图，/note.txt 给的不是图，其余 404。"""
+
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
             if self.path == "/pic.png":
@@ -568,8 +727,9 @@ def test_external_image_downloaded_into_package(cli, tmp_path, image_server):
 ![不是图的]({image_server}/note.txt)
 """
     repo = make_repo(tmp_path, docs=[doc, ARTICLE_TWO])
-    code, outdir = run_cli(cli, repo, "--article",
-                           "docs/source-tracks/demo/L1/01-article.md", online=True)
+    code, outdir = run_cli(
+        cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md", online=True
+    )
     assert code == 1  # 下不到的、不是图的两张是 error
     pngs = list((outdir / "demo/L1/assets").glob("*.png"))
     assert len(pngs) == 1  # 两张图内容相同 → 共用同一份文件，清单里仍是两个来源
@@ -578,11 +738,20 @@ def test_external_image_downloaded_into_package(cli, tmp_path, image_server):
     assert f'src="assets/{pngs[0].name}"' in html
     assert html.count(f'src="assets/{pngs[0].name}"') == 2
     assert f"{image_server}/pic.png" not in html  # 原地址不再留在正文里
-    assert f"【待人工处理】外链图片下载失败：{image_server}/missing.png（HTTP 404）" in html
-    assert f"【待人工处理】外链图片下载失败：{image_server}/note.txt（内容不是可识别的图片）" in html
+    assert (
+        f"【待人工处理】外链图片下载失败：{image_server}/missing.png（HTTP 404）"
+        in html
+    )
+    assert (
+        f"【待人工处理】外链图片下载失败：{image_server}/note.txt（内容不是可识别的图片）"
+        in html
+    )
     report = load_json(outdir, "report.json")
-    failed = [d for d in report["diagnostics"]
-              if d["code"] == "ASSET_EXTERNAL" and d["level"] == "error"]
+    failed = [
+        d
+        for d in report["diagnostics"]
+        if d["code"] == "ASSET_EXTERNAL" and d["level"] == "error"
+    ]
     assert len(failed) == 2
     # 清单记着每张图的来源地址，版权与可达性由人工复核
     manifest = load_json(outdir, "manifest.json")
@@ -599,7 +768,9 @@ def test_image_inside_code_fence_not_touched(cli, tmp_path):
 ```
 """
     repo = make_repo(tmp_path, docs=[doc, ARTICLE_TWO])
-    code, outdir = run_cli(cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md")
+    code, outdir = run_cli(
+        cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md"
+    )
     assert code == 0
     html = find_html(outdir, "01-article.html")
     assert "not-a-real-image" in html  # 原样在代码块里，未解析也未报错
@@ -613,7 +784,9 @@ def test_missing_image_errors(cli, tmp_path):
 ![不存在](./images/ghost.png)
 """
     repo = make_repo(tmp_path, docs=[doc, ARTICLE_TWO])
-    code, outdir = run_cli(cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md")
+    code, outdir = run_cli(
+        cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md"
+    )
     assert code == 1
     report = load_json(outdir, "report.json")
     assert any(d["code"] == "ASSET_NOT_FOUND" for d in report["diagnostics"])
@@ -624,10 +797,15 @@ def test_missing_image_errors(cli, tmp_path):
 
 def test_internal_link_mapped_to_site_url(cli, tmp_path):
     repo = make_repo(tmp_path)
-    code, outdir = run_cli(cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md")
+    code, outdir = run_cli(
+        cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md"
+    )
     assert code == 0
     html = find_html(outdir, "01-article.html")
-    assert 'href="https://example.com/2026/01/02/source-tracks/demo/L1/02-article/"' in html
+    assert (
+        'href="https://example.com/2026/01/02/source-tracks/demo/L1/02-article/"'
+        in html
+    )
     assert not re.search(r'href="\./', html)  # 不残留相对链接
 
 
@@ -637,12 +815,20 @@ def test_unmapped_link_warns(cli, tmp_path):
 [不存在的朋友](./ghost-article.md) 和 [站点页](/learning/)。
 """
     repo = make_repo(tmp_path, docs=[doc, ARTICLE_TWO])
-    code, outdir = run_cli(cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md",
-                           "--base-url", "https://example.com")
+    code, outdir = run_cli(
+        cli,
+        repo,
+        "--article",
+        "docs/source-tracks/demo/L1/01-article.md",
+        "--base-url",
+        "https://example.com",
+    )
     assert code == 0  # 未映射是告警不是错误
     report = load_json(outdir, "report.json")
-    assert any(d["code"] == "LINK_UNRESOLVED" and "ghost-article" in d["message"]
-               for d in report["diagnostics"])
+    assert any(
+        d["code"] == "LINK_UNRESOLVED" and "ghost-article" in d["message"]
+        for d in report["diagnostics"]
+    )
     html = find_html(outdir, "01-article.html")
     assert 'href="https://example.com/learning/"' in html
 
@@ -653,11 +839,15 @@ def test_anchor_kept_and_missing_anchor_warns(cli, tmp_path):
 跳到 [第一节](./02-article.md#第一节)，跳到 [不存在的节](./02-article.md#幽灵)。
 """
     repo = make_repo(tmp_path, docs=[doc, ARTICLE_TWO])
-    code, outdir = run_cli(cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md")
+    code, outdir = run_cli(
+        cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md"
+    )
     assert code == 0
     report = load_json(outdir, "report.json")
-    assert any(d["code"] == "LINK_ANCHOR_MISSING" and "幽灵" in d["message"]
-               for d in report["diagnostics"])
+    assert any(
+        d["code"] == "LINK_ANCHOR_MISSING" and "幽灵" in d["message"]
+        for d in report["diagnostics"]
+    )
     html = find_html(outdir, "01-article.html")
     assert "02-article/#" in html  # 锚点保留（URL 里百分号编码）
 
@@ -683,10 +873,22 @@ def test_bundle_links_resolve_like_the_site_build(cli, tmp_path):
     兄弟，写成 ./<兄弟>/index.md——按文件位置读并不存在。
     """
     documents = [
-        _doc(1, "甲", extra={"source": "docs/source-tracks/demo/L1/alpha/index.md",
-                             "permalink": "/2026/01/01/source-tracks/demo/L1/alpha/"}),
-        _doc(2, "乙", extra={"source": "docs/source-tracks/demo/L1/beta/index.md",
-                             "permalink": "/2026/01/02/source-tracks/demo/L1/beta/"}),
+        _doc(
+            1,
+            "甲",
+            extra={
+                "source": "docs/source-tracks/demo/L1/alpha/index.md",
+                "permalink": "/2026/01/01/source-tracks/demo/L1/alpha/",
+            },
+        ),
+        _doc(
+            2,
+            "乙",
+            extra={
+                "source": "docs/source-tracks/demo/L1/beta/index.md",
+                "permalink": "/2026/01/02/source-tracks/demo/L1/beta/",
+            },
+        ),
     ]
 
     def bundles(repo):
@@ -696,8 +898,9 @@ def test_bundle_links_resolve_like_the_site_build(cli, tmp_path):
             (bundle / "index.md").write_text(text, encoding="utf-8")
 
     repo = make_repo(tmp_path, documents=documents, extra=bundles)
-    code, outdir = run_cli(cli, repo, "--article",
-                           "docs/source-tracks/demo/L1/alpha/index.md")
+    code, outdir = run_cli(
+        cli, repo, "--article", "docs/source-tracks/demo/L1/alpha/index.md"
+    )
     assert code == 0
     report = load_json(outdir, "report.json")
     assert not any(d["code"] == "LINK_UNRESOLVED" for d in report["diagnostics"])
@@ -718,16 +921,23 @@ def test_external_links_move_to_references_at_the_end(cli, tmp_path):
 给 [作者写信](mailto:dev@example.com)。
 """
     repo = make_repo(tmp_path, docs=[doc, ARTICLE_TWO])
-    code, outdir = run_cli(cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md")
+    code, outdir = run_cli(
+        cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md"
+    )
     assert code == 0
     html = find_html(outdir, "01-article.html")
     body, separator, refs = html.partition('<section style="margin:32px 0 0;')
     assert separator, "文末没有参考链接区块"
     # 正文里一个站外 <a> 都不剩；站内链接照旧是可点的绝对地址
     assert 'href="https://' not in body.replace('href="https://example.com/', "")
-    assert 'href="https://example.com/2026/01/02/source-tracks/demo/L1/02-article/"' in body
+    assert (
+        'href="https://example.com/2026/01/02/source-tracks/demo/L1/02-article/"'
+        in body
+    )
     marker = '<sup style="color:#1a73e8;font-size:12px;">[1]</sup>'
-    assert f"vLLM 文档{marker}" in body and f"同一地址{marker}" in body  # 同一地址共用序号
+    assert (
+        f"vLLM 文档{marker}" in body and f"同一地址{marker}" in body
+    )  # 同一地址共用序号
     assert "给 作者写信。" in body and "mailto:" not in html
     # 文字本身就是地址的（裸网址）留在原处，不再收一遍
     assert "https://github.com/vllm-project/vllm" in body
@@ -738,14 +948,19 @@ def test_external_links_move_to_references_at_the_end(cli, tmp_path):
     from wechat_export import budget
     from wechat_export.markdown import parse
 
-    refs_chars = len("参考链接" + re.sub(r"\s+", "", "[1] vLLM 文档：https://docs.vllm.ai/en/latest/"))
+    refs_chars = len(
+        "参考链接"
+        + re.sub(r"\s+", "", "[1] vLLM 文档：https://docs.vllm.ai/en/latest/")
+    )
     stats = load_json(outdir, "manifest.json")["articles"][0]["stats"]
     assert stats["visible_chars"] == budget.count(parse(doc)).visible_chars + refs_chars
 
 
 def test_no_references_section_without_external_links(cli, tmp_path):
     repo = make_repo(tmp_path)
-    code, outdir = run_cli(cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md")
+    code, outdir = run_cli(
+        cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md"
+    )
     assert code == 0
     assert "参考链接" not in find_html(outdir, "01-article.html")
 
@@ -756,9 +971,14 @@ def test_no_references_section_without_external_links(cli, tmp_path):
 def test_budget_counts_unicode_and_code(cli):
     from wechat_export import budget
 
-    tokens = [{"type": "paragraph", "children": [
-        {"type": "text", "raw": "你好，世界 hi"},
-    ]}]
+    tokens = [
+        {
+            "type": "paragraph",
+            "children": [
+                {"type": "text", "raw": "你好，世界 hi"},
+            ],
+        }
+    ]
     stats = budget.count(tokens, title="标题四字")
     assert stats.chinese_chars == 5  # 你好世界，加全角逗号
     assert stats.visible_chars == len("你好，世界hi")  # 空白默认不计
@@ -771,7 +991,12 @@ def test_budget_counts_unicode_and_code(cli):
 
 def test_budget_hard_limit_blocks_check_but_exports(cli, tmp_path):
     repo = make_repo(tmp_path)
-    args = ["--article", "docs/source-tracks/demo/L1/01-article.md", "--max-chars", "30"]
+    args = [
+        "--article",
+        "docs/source-tracks/demo/L1/01-article.md",
+        "--max-chars",
+        "30",
+    ]
     code, _ = run_cli(cli, repo, *args, "--check")
     assert code == 1  # --check 非零（设计 §9）
     code, outdir = run_cli(cli, repo, *args)
@@ -786,13 +1011,19 @@ def test_default_char_limit_is_customer_service_quota(cli, tmp_path):
     from wechat_export import budget
 
     assert budget.html_bytes_status(0, 10 * 1024 * 1024, 8 * 1024 * 1024) == "ok"
-    assert budget.html_bytes_status(9 * 1024 * 1024, 10 * 1024 * 1024,
-                                    8 * 1024 * 1024) == "warning"
-    assert budget.html_bytes_status(11 * 1024 * 1024, 10 * 1024 * 1024,
-                                    8 * 1024 * 1024) == "error"
+    assert (
+        budget.html_bytes_status(9 * 1024 * 1024, 10 * 1024 * 1024, 8 * 1024 * 1024)
+        == "warning"
+    )
+    assert (
+        budget.html_bytes_status(11 * 1024 * 1024, 10 * 1024 * 1024, 8 * 1024 * 1024)
+        == "error"
+    )
 
     repo = make_repo(tmp_path)
-    code, outdir = run_cli(cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md")
+    code, outdir = run_cli(
+        cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md"
+    )
     assert code == 0
     manifest = load_json(outdir, "manifest.json")
     limits = manifest["limits"]
@@ -825,8 +1056,15 @@ def test_over_customer_service_quota_flags_budget(cli, tmp_path):
 
 def test_split_suggestions_respect_section_boundaries(cli, tmp_path):
     repo = make_repo(tmp_path)
-    code, outdir = run_cli(cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md",
-                           "--max-chars", "50", "--split-suggestions")
+    code, outdir = run_cli(
+        cli,
+        repo,
+        "--article",
+        "docs/source-tracks/demo/L1/01-article.md",
+        "--max-chars",
+        "50",
+        "--split-suggestions",
+    )
     assert code == 0
     report = load_json(outdir, "report.json")
     splits = report["articles"][0]["splits"]
@@ -839,11 +1077,13 @@ def test_split_suggestions_respect_section_boundaries(cli, tmp_path):
 def test_single_oversized_section_needs_manual(cli, tmp_path):
     from wechat_export import budget
 
-    big = {"type": "paragraph",
-           "children": [{"type": "text", "raw": "字" * 300}]}
+    big = {"type": "paragraph", "children": [{"type": "text", "raw": "字" * 300}]}
     tokens = [
-        {"type": "heading", "attrs": {"level": 2},
-         "children": [{"type": "text", "raw": "一章"}]},
+        {
+            "type": "heading",
+            "attrs": {"level": 2},
+            "children": [{"type": "text", "raw": "一章"}],
+        },
         big,
     ]
     parts = budget.suggest_splits(tokens, 100)
@@ -861,9 +1101,16 @@ def test_global_chapter_numbering_preserved(cli, tmp_path):
     repo = make_repo(tmp_path, documents=documents)
     # 把元数据标题改成全局编号（系列内序号是 1/2，标题编号是 7/8）
     (repo / "data/knowledge/content/documents/demo-L1.json").write_text(
-        json.dumps({"series_id": "L1", "collection_id": "demo",
-                    "items": [_doc(1, "07 一"), _doc(2, "08 二")]},
-                   ensure_ascii=False), encoding="utf-8")
+        json.dumps(
+            {
+                "series_id": "L1",
+                "collection_id": "demo",
+                "items": [_doc(1, "07 一"), _doc(2, "08 二")],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
     code, outdir = run_cli(cli, repo, "--series", "demo:L1")
     assert code == 0
     html1 = find_html(outdir, "01-article.html")
@@ -872,8 +1119,9 @@ def test_global_chapter_numbering_preserved(cli, tmp_path):
     assert "演示合集｜L1.07 第一篇" in html1
     assert "演示合集｜L1.08 第二篇" in html2
     report = load_json(outdir, "report.json")
-    assert not any(d["code"] == "META_TITLE_NUMBER_CONFLICT"
-                   for d in report["diagnostics"])
+    assert not any(
+        d["code"] == "META_TITLE_NUMBER_CONFLICT" for d in report["diagnostics"]
+    )
     # 导读目录与文章页最终标题一致
     digest = read(outdir, "demo/L1/index.html")
     assert "07 第一篇" in digest and "08 第二篇" in digest
@@ -883,9 +1131,16 @@ def test_unstable_numbering_regenerated_with_warning(cli, tmp_path):
     """编号重复/不递增 → 按 order 重排成连续序号，并出冲突告警。"""
     repo = make_repo(tmp_path)
     (repo / "data/knowledge/content/documents/demo-L1.json").write_text(
-        json.dumps({"series_id": "L1", "collection_id": "demo",
-                    "items": [_doc(1, "03 一"), _doc(2, "03 二")]},
-                   ensure_ascii=False), encoding="utf-8")
+        json.dumps(
+            {
+                "series_id": "L1",
+                "collection_id": "demo",
+                "items": [_doc(1, "03 一"), _doc(2, "03 二")],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
     code, outdir = run_cli(cli, repo, "--series", "demo:L1")
     assert code == 0
     html1 = find_html(outdir, "01-article.html")
@@ -894,8 +1149,7 @@ def test_unstable_numbering_regenerated_with_warning(cli, tmp_path):
     assert "演示合集｜L1.01 第一篇" in html1
     assert "演示合集｜L1.02 第二篇" in html2
     report = load_json(outdir, "report.json")
-    assert any(d["code"] == "META_TITLE_NUMBER_CONFLICT"
-               for d in report["diagnostics"])
+    assert any(d["code"] == "META_TITLE_NUMBER_CONFLICT" for d in report["diagnostics"])
 
 
 def test_unnumbered_series_gets_seq_without_conflict_warning(cli, tmp_path):
@@ -905,10 +1159,12 @@ def test_unnumbered_series_gets_seq_without_conflict_warning(cli, tmp_path):
     code, outdir = run_cli(cli, repo, "--series", "demo:L1")
     assert code == 0
     assert "<title>演示合集｜L1.01 第一篇</title>" in read(
-        outdir, "demo/L1/01-article.html")
+        outdir, "demo/L1/01-article.html"
+    )
     report = load_json(outdir, "report.json")
-    assert not any(d["code"] == "META_TITLE_NUMBER_CONFLICT"
-                   for d in report["diagnostics"])
+    assert not any(
+        d["code"] == "META_TITLE_NUMBER_CONFLICT" for d in report["diagnostics"]
+    )
 
 
 # --- 产物纪律：--check 只读、原子写出、strict、manifest ------------------------
@@ -917,8 +1173,15 @@ def test_unnumbered_series_gets_seq_without_conflict_warning(cli, tmp_path):
 def test_check_writes_nothing(cli, tmp_path):
     repo = make_repo(tmp_path)
     outdir = repo / ".wechat-export" / "run"
-    code = cli.main(["--article", "docs/source-tracks/demo/L1/01-article.md",
-                     "--output", str(outdir), "--check"])
+    code = cli.main(
+        [
+            "--article",
+            "docs/source-tracks/demo/L1/01-article.md",
+            "--output",
+            str(outdir),
+            "--check",
+        ]
+    )
     assert code == 0
     assert not outdir.exists()
     assert not any(p.name.startswith(".wechat-export-tmp") for p in repo.iterdir())
@@ -929,8 +1192,14 @@ def test_output_dir_must_be_empty(cli, tmp_path):
     outdir = repo / "out"
     outdir.mkdir()
     (outdir / "junk.txt").write_text("x", encoding="utf-8")
-    code = cli.main(["--article", "docs/source-tracks/demo/L1/01-article.md",
-                     "--output", str(outdir)])
+    code = cli.main(
+        [
+            "--article",
+            "docs/source-tracks/demo/L1/01-article.md",
+            "--output",
+            str(outdir),
+        ]
+    )
     assert code == 1
 
 
@@ -942,8 +1211,9 @@ def test_strict_treats_warnings_as_failure(cli, tmp_path):
 | a | b | c | d | e |
 """
     repo = make_repo(tmp_path, docs=[doc, ARTICLE_TWO])
-    code, _ = run_cli(cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md",
-                      "--strict")
+    code, _ = run_cli(
+        cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md", "--strict"
+    )
     assert code == 1  # TABLE_DOWNGRADED 告警在 strict 下失败
 
 
@@ -952,8 +1222,14 @@ def test_manifest_deterministic_payload(cli, tmp_path):
     code, outdir = run_cli(cli, repo, "--series", "demo:L1")
     assert code == 0
     m1 = load_json(outdir, "manifest.json")
-    code, outdir2 = run_cli(cli, repo, "--series", "demo:L1",
-                            "--output", str(repo / ".wechat-export" / "run2"))
+    code, outdir2 = run_cli(
+        cli,
+        repo,
+        "--series",
+        "demo:L1",
+        "--output",
+        str(repo / ".wechat-export" / "run2"),
+    )
     m2 = load_json(outdir2, "manifest.json")
     # 时间字段只在自己身上；内容摘要稳定可复算
     assert m1["articles"] == m2["articles"]
@@ -964,7 +1240,9 @@ def test_manifest_deterministic_payload(cli, tmp_path):
 
 def test_report_sorted_and_stable(cli, tmp_path):
     repo = make_repo(tmp_path)
-    code, outdir = run_cli(cli, repo, "--article", "docs/source-tracks/demo/L1/02-article.md")
+    code, outdir = run_cli(
+        cli, repo, "--article", "docs/source-tracks/demo/L1/02-article.md"
+    )
     report = load_json(outdir, "report.json")
     levels = [d["level"] for d in report["diagnostics"]]
     rank = {"error": 0, "warning": 1, "info": 2}
@@ -994,21 +1272,29 @@ def test_collection_digest_renders_linked_curation_entries(cli, tmp_path):
 
     postgresql 合集的先修知识就是这种形状，曾经让 --collection 直接 TypeError。
     """
-    collection = dict(COLLECTION_DEMO, prerequisites=[
-        "纯字符串条目",
-        {"text": "熟悉 Linux 命令行", "href": "/learning/linux-kernel/"},
-        {"text": "先看入门系列", "series": "L1"},
-        {"text": "没有落点的对象"},
-    ])
+    collection = dict(
+        COLLECTION_DEMO,
+        prerequisites=[
+            "纯字符串条目",
+            {"text": "熟悉 Linux 命令行", "href": "/learning/linux-kernel/"},
+            {"text": "先看入门系列", "series": "L1"},
+            {"text": "没有落点的对象"},
+        ],
+    )
     repo = make_repo(tmp_path)
     (repo / "data/knowledge/content/collections/demo.json").write_text(
-        json.dumps(collection, ensure_ascii=False), encoding="utf-8")
+        json.dumps(collection, ensure_ascii=False), encoding="utf-8"
+    )
     code, outdir = run_cli(cli, repo, "--collection", "demo")
     assert code == 0
     html = read(outdir, "demo/index.html")
     assert "先修：纯字符串条目" in html
-    assert ('<a href="https://example.com/learning/linux-kernel/" '
-            'style="color:#1a73e8;">熟悉 Linux 命令行</a>') in html
-    assert ('<a href="https://example.com/learning/demo/L1/" '
-            'style="color:#1a73e8;">先看入门系列</a>') in html
+    assert (
+        '<a href="https://example.com/learning/linux-kernel/" '
+        'style="color:#1a73e8;">熟悉 Linux 命令行</a>'
+    ) in html
+    assert (
+        '<a href="https://example.com/learning/demo/L1/" '
+        'style="color:#1a73e8;">先看入门系列</a>'
+    ) in html
     assert "；没有落点的对象" in html

@@ -26,10 +26,7 @@ from .model import CountStats, SplitPart
 
 # CJK 统一表意文字 + 扩展A/兼容 + 全角标点 + 常用中文标点
 # （报告里「中文字符数」的统计口径）。
-_CJK_RE = re.compile(
-    "[⺀-⻿　-〿㐀-䶿一-鿿豈-﫿"
-    "！-｠—‘’“”…]"
-)
+_CJK_RE = re.compile("[⺀-⻿　-〿㐀-䶿一-鿿豈-﫿！-｠—‘’“”…]")
 
 _WHITESPACE_RE = re.compile(r"\s+")
 
@@ -186,12 +183,17 @@ def suggest_splits(tokens, target_chars, count_whitespace=False):
         nonlocal cur_sections, cur_chars, cur_images
         if not cur_sections:
             return
-        parts.append(SplitPart(
-            index=len(parts) + 1, total=0,
-            sections=[(lvl, title) for lvl, title, _ in cur_sections],
-            chars=cur_chars, images=cur_images,
-            proposed_suffix="", needs_manual_subdivision=False,
-        ))
+        parts.append(
+            SplitPart(
+                index=len(parts) + 1,
+                total=0,
+                sections=[(lvl, title) for lvl, title, _ in cur_sections],
+                chars=cur_chars,
+                images=cur_images,
+                proposed_suffix="",
+                needs_manual_subdivision=False,
+            )
+        )
         cur_sections, cur_chars, cur_images = [], 0, 0
 
     for section in sections:
@@ -199,12 +201,17 @@ def suggest_splits(tokens, target_chars, count_whitespace=False):
         if chars > target_chars:
             # 单章超预算：先收尾当前篇，再单独成篇并标记「需人工细分」。
             flush()
-            parts.append(SplitPart(
-                index=len(parts) + 1, total=0,
-                sections=[(section[0], section[1])],
-                chars=chars, images=images, proposed_suffix="",
-                needs_manual_subdivision=True,
-            ))
+            parts.append(
+                SplitPart(
+                    index=len(parts) + 1,
+                    total=0,
+                    sections=[(section[0], section[1])],
+                    chars=chars,
+                    images=images,
+                    proposed_suffix="",
+                    needs_manual_subdivision=True,
+                )
+            )
             continue
         if cur_chars + chars > target_chars and cur_sections:
             flush()
@@ -219,12 +226,46 @@ def suggest_splits(tokens, target_chars, count_whitespace=False):
     return parts
 
 
+def split_token_groups(tokens, target_chars, count_whitespace=False):
+    """按 ``suggest_splits`` 的装箱结果把 token 流切成若干组（真正可渲染的分篇）。
+
+    返回 ``[(title_suffix_tokens, [(level, title), ...])]`` 形式的列表：
+    每项是 ``(该篇的 tokens, 该篇含的章节标题列表)``。首篇自动带上文开头区；
+    需人工细分的超预算章节原样保留为独立一组（调用方决定是否阻断）。
+    """
+    sections = top_level_sections(tokens)
+    groups: list[list[tuple[int, str, list]]] = []
+    cur: list[tuple[int, str, list]] = []
+    cur_chars = 0
+
+    def flush():
+        nonlocal cur, cur_chars
+        if cur:
+            groups.append(cur)
+            cur = []
+            cur_chars = 0
+
+    for section in sections:
+        chars, _images = _section_size(section, count_whitespace)
+        if chars > target_chars:
+            flush()
+            groups.append([section])
+            continue
+        if cur_chars + chars > target_chars and cur:
+            flush()
+        cur.append(section)
+        cur_chars += chars
+    flush()
+    return groups
+
+
 __all__ = [
     "count",
     "limit_status",
     "html_bytes_status",
     "top_level_sections",
     "suggest_splits",
+    "split_token_groups",
     "CountStats",
     "SplitPart",
 ]

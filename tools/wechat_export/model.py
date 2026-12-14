@@ -111,7 +111,7 @@ class Document:
     @property
     def docs_rel(self):
         rel = self.source
-        return rel[len("docs/"):] if rel.startswith("docs/") else rel
+        return rel[len("docs/") :] if rel.startswith("docs/") else rel
 
 
 @dataclass
@@ -220,6 +220,9 @@ class ArticleResult:
     html_bytes: int = 0  # 粘贴正文（不含外壳）的 UTF-8 字节数
     body_html: str = ""  # 不含外壳、不含重复 H1 的正文 HTML（供上传 payload 直接使用）
     cover_hint: str = ""  # front matter 显式指定的 cover 路径（若有）
+    # 超长文分篇（仅 limit_status=error 且建议 >=2 篇时非空）：
+    # [{index,total,title,body_html,chars,sections}]，每项是一条独立草稿的正文
+    parts: list = field(default_factory=list)
 
     @property
     def has_error(self):

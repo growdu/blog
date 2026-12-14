@@ -96,42 +96,91 @@ def build_arg_parser():
         description="docs/ 母稿 → 微信公众号发布包（人工导入用，不自动发布）",
     )
     scope = ap.add_mutually_exclusive_group(required=True)
-    scope.add_argument("--article", metavar="PATH",
-                       help="单篇文章（docs/ 内相对路径或仓库相对路径）")
-    scope.add_argument("--series", metavar="COLLECTION:SERIES",
-                       help="一个系列，如 vllm:L1（导出该系列全部文章 + 系列导读）")
-    scope.add_argument("--collection", metavar="ID",
-                       help="一个合集，如 vllm（导出全部系列 + 各级导读）")
-    ap.add_argument("--output", metavar="DIR", default=None,
-                    help="输出目录；默认 .wechat-export/<run-id>/（已存在的非空目录会被拒绝）")
-    ap.add_argument("--base-url", metavar="URL", default=None,
-                    help="站内链接映射用的规范站点地址；默认读 _config.yml 的 url")
-    ap.add_argument("--max-chars", type=int, default=None,
-                    help=f"单篇正文字符上限；缺省 {DEFAULT_MAX_CHARS}（官方客服口径，"
-                         f"{MAX_CHARS_VERIFIED_AT}）")
-    ap.add_argument("--target-ratio", type=float, default=DEFAULT_TARGET_RATIO,
-                    help=f"目标预算系数，{RATIO_RANGE[0]}–{RATIO_RANGE[1]}（默认 {DEFAULT_TARGET_RATIO}）")
-    ap.add_argument("--split-suggestions", action="store_true",
-                    help="输出分篇边界建议（只建议，不产出分篇正文）")
-    ap.add_argument("--include-unpublished", action="store_true",
-                    help="包含非 published 文档（清单里标为草稿）")
-    ap.add_argument("--max-table-cols", type=int, default=None,
-                    help=f"表格降级阈值（默认 {DEFAULT_MAX_TABLE_COLS} 列）")
-    ap.add_argument("--max-cell-chars", type=int, default=None,
-                    help=f"单元格宽度降级阈值（默认 {DEFAULT_MAX_CELL_CHARS} 字）")
-    ap.add_argument("--max-code-lines", type=int, default=None,
-                    help=f"长代码告警阈值（默认 {DEFAULT_MAX_CODE_LINES} 行）")
-    ap.add_argument("--format", choices=("html",), default="html",
-                    help="首版只提供微信友好的 HTML 中间稿")
-    ap.add_argument("--offline", action="store_true",
-                    help="不联网：外链图片不下载（保留原地址并告警），图表渲染只用"
-                         "本机已缓存的 mermaid-cli")
-    ap.add_argument("--check", action="store_true",
-                    help="只校验与统计，不写任何输出文件")
-    ap.add_argument("--strict", action="store_true",
-                    help="所有告警升级为失败（CI/批量导出用）")
-    ap.add_argument("--debug", action="store_true",
-                    help="出错时打印堆栈")
+    scope.add_argument(
+        "--article", metavar="PATH", help="单篇文章（docs/ 内相对路径或仓库相对路径）"
+    )
+    scope.add_argument(
+        "--series",
+        metavar="COLLECTION:SERIES",
+        help="一个系列，如 vllm:L1（导出该系列全部文章 + 系列导读）",
+    )
+    scope.add_argument(
+        "--collection",
+        metavar="ID",
+        help="一个合集，如 vllm（导出全部系列 + 各级导读）",
+    )
+    ap.add_argument(
+        "--output",
+        metavar="DIR",
+        default=None,
+        help="输出目录；默认 .wechat-export/<run-id>/（已存在的非空目录会被拒绝）",
+    )
+    ap.add_argument(
+        "--base-url",
+        metavar="URL",
+        default=None,
+        help="站内链接映射用的规范站点地址；默认读 _config.yml 的 url",
+    )
+    ap.add_argument(
+        "--max-chars",
+        type=int,
+        default=None,
+        help=f"单篇正文字符上限；缺省 {DEFAULT_MAX_CHARS}（官方客服口径，"
+        f"{MAX_CHARS_VERIFIED_AT}）",
+    )
+    ap.add_argument(
+        "--target-ratio",
+        type=float,
+        default=DEFAULT_TARGET_RATIO,
+        help=f"目标预算系数，{RATIO_RANGE[0]}–{RATIO_RANGE[1]}（默认 {DEFAULT_TARGET_RATIO}）",
+    )
+    ap.add_argument(
+        "--split-suggestions",
+        action="store_true",
+        help="输出分篇边界建议（只建议，不产出分篇正文）",
+    )
+    ap.add_argument(
+        "--include-unpublished",
+        action="store_true",
+        help="包含非 published 文档（清单里标为草稿）",
+    )
+    ap.add_argument(
+        "--max-table-cols",
+        type=int,
+        default=None,
+        help=f"表格降级阈值（默认 {DEFAULT_MAX_TABLE_COLS} 列）",
+    )
+    ap.add_argument(
+        "--max-cell-chars",
+        type=int,
+        default=None,
+        help=f"单元格宽度降级阈值（默认 {DEFAULT_MAX_CELL_CHARS} 字）",
+    )
+    ap.add_argument(
+        "--max-code-lines",
+        type=int,
+        default=None,
+        help=f"长代码告警阈值（默认 {DEFAULT_MAX_CODE_LINES} 行）",
+    )
+    ap.add_argument(
+        "--format",
+        choices=("html",),
+        default="html",
+        help="首版只提供微信友好的 HTML 中间稿",
+    )
+    ap.add_argument(
+        "--offline",
+        action="store_true",
+        help="不联网：外链图片不下载（保留原地址并告警），图表渲染只用"
+        "本机已缓存的 mermaid-cli",
+    )
+    ap.add_argument(
+        "--check", action="store_true", help="只校验与统计，不写任何输出文件"
+    )
+    ap.add_argument(
+        "--strict", action="store_true", help="所有告警升级为失败（CI/批量导出用）"
+    )
+    ap.add_argument("--debug", action="store_true", help="出错时打印堆栈")
     return ap
 
 
@@ -143,7 +192,9 @@ class Run:
         self.diagnostics = []
 
     def diag(self, level, code, file, message, line=0, col=0, suggestion=""):
-        self.diagnostics.append(Diagnostic(level, code, file, message, line, col, suggestion))
+        self.diagnostics.append(
+            Diagnostic(level, code, file, message, line, col, suggestion)
+        )
 
     @property
     def errors(self):
@@ -158,7 +209,7 @@ def normalize_article_path(raw):
     """--article 的值接受 docs/ 内相对或仓库相对路径，统一成 docs/-relative。"""
     path = raw.replace(os.sep, "/")
     if path.startswith("docs/"):
-        path = path[len("docs/"):]
+        path = path[len("docs/") :]
     return path
 
 
@@ -170,9 +221,12 @@ def resolve_base_url(args, run):
     url = site_root_mod.site_url(os.path.join(REPO_ROOT, "_config.yml"))
     if not url or not url.startswith("https://"):
         run.diag(
-            LEVEL_ERROR, "BASE_URL_MISSING", "_config.yml",
+            LEVEL_ERROR,
+            "BASE_URL_MISSING",
+            "_config.yml",
             message=f"没有可信的站点 HTTPS 地址（当前读到 {url!r}），不生成站内绝对链接",
-            suggestion="用 --base-url 显式指定，或先在 _config.yml 里配置 url:")
+            suggestion="用 --base-url 显式指定，或先在 _config.yml 里配置 url:",
+        )
         return None
     return url.rstrip("/")
 
@@ -208,13 +262,19 @@ def convert_spec(run, spec, tree, base_url, options, repo_root=None):
 
     rewriter = assets_mod.LinkRewriter(root, base_url or "", tree, spec.doc)
     scan = SourceScan(body, line_offset=line_offset)
-    store = assets_mod.AssetStore(options["article_dir_abs"],
-                                  dry_run=options.get("dry_run", False))
+    store = assets_mod.AssetStore(
+        options["article_dir_abs"], dry_run=options.get("dry_run", False)
+    )
     # 首个 H1 何时跳过：front matter 没有 title（H1 即标题），或两者文字一致。
     first_h1 = extract_title(body) or ""
     drop_first_h1 = not fm_title or (fm_title == first_h1)
     converter = Converter(
-        root, source_rel, source_abs, scan, rewriter, store,
+        root,
+        source_rel,
+        source_abs,
+        scan,
+        rewriter,
+        store,
         max_table_cols=options["max_table_cols"],
         max_cell_chars=options["max_cell_chars"],
         max_code_lines=options["max_code_lines"],
@@ -228,49 +288,78 @@ def convert_spec(run, spec, tree, base_url, options, repo_root=None):
     body_html = converter.convert(tokens)
     run.diagnostics.extend(converter.diagnostics)
 
-    stats = budget_mod.count(tokens, title=body_title,
-                             count_whitespace=False, count_title=False)
+    stats = budget_mod.count(
+        tokens, title=body_title, count_whitespace=False, count_title=False
+    )
     # 文末「参考链接」是要粘进正文的，算进字数（设计 §7.1 的「文末说明」）。
     stats.visible_chars += converter.references_chars
-    status = budget_mod.limit_status(stats.visible_chars, options["max_chars"],
-                                     options["target_ratio"])
+    status = budget_mod.limit_status(
+        stats.visible_chars, options["max_chars"], options["target_ratio"]
+    )
     splits = []
-    if options["split_suggestions"]:
+    split_groups = None
+    if options.get("split_suggestions"):
         target = int(options["max_chars"] * options["target_ratio"])
         splits = budget_mod.suggest_splits(tokens, target, count_whitespace=False)
+        # 超上限且建议 >= 2 篇时产出真正的分篇 token 组（上传器分篇上传用）
+        if status == "error" and len(splits) >= 2:
+            split_groups = budget_mod.split_token_groups(
+                tokens, target, count_whitespace=False
+            )
 
     # 预算诊断（设计 §9：--check 非零；普通导出保留包但标红，strict 才阻断）。
     if status == "error":
-        run.diag(LEVEL_WARNING, "BUDGET_OVER_LIMIT", source_rel,
-                 message=f"正文 {stats.visible_chars} 字超过上限 {options['max_chars']}"
-                         f"（{options['max_chars_source']}）",
-                 suggestion="用 --split-suggestions 看章节级分篇建议，或由编辑决定删减")
+        run.diag(
+            LEVEL_WARNING,
+            "BUDGET_OVER_LIMIT",
+            source_rel,
+            message=f"正文 {stats.visible_chars} 字超过上限 {options['max_chars']}"
+            f"（{options['max_chars_source']}）",
+            suggestion="用 --split-suggestions 看章节级分篇建议，或由编辑决定删减",
+        )
     elif status == "warning":
-        run.diag(LEVEL_WARNING, "BUDGET_OVER_TARGET",
-                 source_rel,
-                 message=f"正文 {stats.visible_chars} 字超过目标预算 "
-                         f"{int(options['max_chars'] * options['target_ratio'])}"
-                         f"（上限 {options['max_chars']} 的 {options['target_ratio']:.0%}）",
-                 suggestion="临近阈值：人工复核字数与排版空间")
+        run.diag(
+            LEVEL_WARNING,
+            "BUDGET_OVER_TARGET",
+            source_rel,
+            message=f"正文 {stats.visible_chars} 字超过目标预算 "
+            f"{int(options['max_chars'] * options['target_ratio'])}"
+            f"（上限 {options['max_chars']} 的 {options['target_ratio']:.0%}）",
+            suggestion="临近阈值：人工复核字数与排版空间",
+        )
     for part in splits:
         if part.needs_manual_subdivision:
-            run.diag(LEVEL_WARNING, "BUDGET_NO_SAFE_SPLIT", source_rel,
-                     message="存在超出目标预算的单个章节，无法在章节边界内拆分",
-                     suggestion=f"「{part.sections[0][1]}」需人工细分（约 {part.chars} 字）")
+            run.diag(
+                LEVEL_WARNING,
+                "BUDGET_NO_SAFE_SPLIT",
+                source_rel,
+                message="存在超出目标预算的单个章节，无法在章节边界内拆分",
+                suggestion=f"「{part.sections[0][1]}」需人工细分（约 {part.chars} 字）",
+            )
 
     for raw_url, reason in rewriter.unresolved:
-        run.diag(LEVEL_WARNING, "LINK_UNRESOLVED", source_rel,
-                 message=f"站内链接未解析：{raw_url}（{reason}）",
-                 suggestion="确认目标已发布或改为文字说明")
+        run.diag(
+            LEVEL_WARNING,
+            "LINK_UNRESOLVED",
+            source_rel,
+            message=f"站内链接未解析：{raw_url}（{reason}）",
+            suggestion="确认目标已发布或改为文字说明",
+        )
 
     # 标题以母稿为准（设计 §2.1）；与元数据不一致时报告冲突。
     # 比较时忽略元数据标题自带的序号前缀——编号本来就是 order 生成的，
     # 母稿 H1 已按命名规则去掉了编号，不能因此误报冲突。
     display_title = spec.display_title or body_title
-    if spec.doc is not None and _strip_seq_prefix(spec.doc.title) != _strip_seq_prefix(body_title):
-        run.diag(LEVEL_WARNING, "META_TITLE_CONFLICT", source_rel,
-                 message=f"元数据标题 {spec.doc.title!r} 与母稿标题 {body_title!r} 不一致，发布稿以母稿为准",
-                 suggestion="如元数据应为权威，改母稿 front matter 后重新导出")
+    if spec.doc is not None and _strip_seq_prefix(spec.doc.title) != _strip_seq_prefix(
+        body_title
+    ):
+        run.diag(
+            LEVEL_WARNING,
+            "META_TITLE_CONFLICT",
+            source_rel,
+            message=f"元数据标题 {spec.doc.title!r} 与母稿标题 {body_title!r} 不一致，发布稿以母稿为准",
+            suggestion="如元数据应为权威，改母稿 front matter 后重新导出",
+        )
         if spec.collection is not None and spec.series is not None:
             # 编号保留原策略：编号稳定（kept）沿用元数据编号，否则用系列内序号。
             number = _seq_prefix(spec.doc.title) if spec.source_title_kept else None
@@ -289,23 +378,51 @@ def convert_spec(run, spec, tree, base_url, options, repo_root=None):
     # HTML 字节量级（技术实测口径，约 10MB 粘贴硬限）：按粘贴正文计量。
     body_doc_html = _article_body_html(display_title, lead, body_html)
     html_bytes = len(body_doc_html.encode("utf-8"))
-    bytes_status = budget_mod.html_bytes_status(html_bytes, HTML_BYTES_LIMIT,
-                                                HTML_BYTES_WARN)
+    bytes_status = budget_mod.html_bytes_status(
+        html_bytes, HTML_BYTES_LIMIT, HTML_BYTES_WARN
+    )
     if bytes_status == "error":
-        run.diag(LEVEL_ERROR, "BUDGET_HTML_BYTES_OVER", source_rel,
-                 message=f"正文 HTML {html_bytes / 1048576:.1f} MB，超过实测粘贴上限约 10 MB"
-                         f"（技术实测口径，非官方公示）",
-                 suggestion="粘贴会被截断或失败：必须拆分或给图减重后重新导出")
+        run.diag(
+            LEVEL_ERROR,
+            "BUDGET_HTML_BYTES_OVER",
+            source_rel,
+            message=f"正文 HTML {html_bytes / 1048576:.1f} MB，超过实测粘贴上限约 10 MB"
+            f"（技术实测口径，非官方公示）",
+            suggestion="粘贴会被截断或失败：必须拆分或给图减重后重新导出",
+        )
     elif bytes_status == "warning":
-        run.diag(LEVEL_WARNING, "BUDGET_HTML_BYTES", source_rel,
-                 message=f"正文 HTML {html_bytes / 1048576:.1f} MB，接近实测粘贴上限约 10 MB",
-                 suggestion="临近阈值：人工复核粘贴结果")
+        run.diag(
+            LEVEL_WARNING,
+            "BUDGET_HTML_BYTES",
+            source_rel,
+            message=f"正文 HTML {html_bytes / 1048576:.1f} MB，接近实测粘贴上限约 10 MB",
+            suggestion="临近阈值：人工复核粘贴结果",
+        )
 
     article_html = render_mod.html_document(
         display_title,
         body_doc_html,
         banner=_banner_text(status, bytes_status, converter.diagnostics),
     )
+    # 超长文分篇：把整篇 token 组逐组渲染成独立正文（每篇带导语、
+    # 参考链接按本篇引用重新生成）。首篇 result 保持整篇 body_html 供
+    # 预检与指纹；分篇正文挂在 result.parts 供上传器拆多条草稿。
+    parts = []
+    if split_groups:
+        for gi, group in enumerate(split_groups, 1):
+            part_body = converter.convert_part(
+                [tok for _lvl, _t, toks in group for tok in toks]
+            )
+            parts.append(
+                {
+                    "index": gi,
+                    "total": len(split_groups),
+                    "title": f"{display_title}（{gi}/{len(split_groups)}）",
+                    "body_html": part_body,
+                    "chars": sum(len(t) for _lvl, _t, toks in group for t in [_t]),
+                    "sections": [(lvl, t) for lvl, t, _toks in group],
+                }
+            )
     return ArticleResult(
         spec=spec,
         html=article_html,
@@ -318,6 +435,7 @@ def convert_spec(run, spec, tree, base_url, options, repo_root=None):
         html_bytes=html_bytes,
         body_html=body_html,
         cover_hint=cover_hint,
+        parts=parts,
     )
 
 
@@ -351,9 +469,7 @@ def _seq_prefix(title):
 def _article_body_html(title, lead, body_html):
     parts = [f"<h1>{html_mod.escape(title)}</h1>"]
     if lead:
-        parts.append(
-            f'<p style="{_LEAD_STYLE}">导语：{html_mod.escape(lead)}</p>'
-        )
+        parts.append(f'<p style="{_LEAD_STYLE}">导语：{html_mod.escape(lead)}</p>')
     parts.append(body_html)
     return "\n".join(parts)
 
@@ -403,19 +519,24 @@ def _digest_page(spec, tree, specs, include_unpublished, site_base=""):
             s = tree.series.get((col.id, sid))
             if s is None or s.status != "active":
                 continue
-            series_entries.append({
-                "series_id": sid,
-                "title": f"【{col.title}·{sid}】{s.title}",
-                "summary": s.summary,
-            })
-            by_series[sid] = _article_entries(tree, specs, col.id, sid,
-                                              include_unpublished, from_dir)
-        return render_mod.collection_index_html(col, series_entries, by_series,
-                                                site_base)
+            series_entries.append(
+                {
+                    "series_id": sid,
+                    "title": f"【{col.title}·{sid}】{s.title}",
+                    "summary": s.summary,
+                }
+            )
+            by_series[sid] = _article_entries(
+                tree, specs, col.id, sid, include_unpublished, from_dir
+            )
+        return render_mod.collection_index_html(
+            col, series_entries, by_series, site_base
+        )
     s = spec.series
     col = spec.collection
-    arts = _article_entries(tree, specs, col.id, s.id, include_unpublished,
-                            f"{col.id}/{s.id}")
+    arts = _article_entries(
+        tree, specs, col.id, s.id, include_unpublished, f"{col.id}/{s.id}"
+    )
     return render_mod.series_index_html(s, col, arts)
 
 
@@ -423,24 +544,42 @@ def _article_entries(tree, specs, cid, sid, include_unpublished, from_dir):
     """导读目录条目。优先用文章 spec 的**最终标题**（编号+冲突解析后），
     保证目录与文章页不脱节；spec 缺席时退回 number_series 的编号决策。"""
     docs = tree.documents.get((cid, sid), [])
-    published = [d for d in docs
-                 if d.status == metadata_mod.DOC_STATUS_PUBLISHED or include_unpublished]
-    numbered = {d.id: title for d, _i, title, _k in metadata_mod.number_series(published)}
+    published = [
+        d
+        for d in docs
+        if d.status == metadata_mod.DOC_STATUS_PUBLISHED or include_unpublished
+    ]
+    numbered = {
+        d.id: title for d, _i, title, _k in metadata_mod.number_series(published)
+    }
     entries = []
     for d in sorted(published, key=lambda x: x.order):
         art_spec = next((sp for sp in specs if sp.doc is d), None)
         pkg = ""
         title = numbered[d.id]
         if art_spec is not None:
-            pkg_path = "/".join(_package_dir(art_spec) + [render_mod.article_filename(art_spec)])
+            pkg_path = "/".join(
+                _package_dir(art_spec) + [render_mod.article_filename(art_spec)]
+            )
             pkg = posixpath.relpath(pkg_path, from_dir)
-            title = re.sub(r"^(?:【[^】]*】|[^｜]+｜[A-Za-z0-9_-]+\.)", "", art_spec.display_title)
+            title = re.sub(
+                r"^(?:【[^】]*】|[^｜]+｜[A-Za-z0-9_-]+\.)", "", art_spec.display_title
+            )
         entries.append({"title": title, "package_path": pkg})
     return entries
 
 
-def _manifest_article(spec, rel_path, lead, stats, assets, draft, generated,
-                      limit_status="unknown", html_bytes=0):
+def _manifest_article(
+    spec,
+    rel_path,
+    lead,
+    stats,
+    assets,
+    draft,
+    generated,
+    limit_status="unknown",
+    html_bytes=0,
+):
     return {
         "title": spec.display_title,
         "source": spec.source_rel,
@@ -473,8 +612,12 @@ def _build_manifest(args, results, manifest_articles, base_url, run_id):
     inputs = []
     for r in results:
         if r.spec.source_abs and os.path.isfile(r.spec.source_abs):
-            inputs.append({"file": r.spec.source_rel or r.spec.source_abs,
-                           "sha256": sha(r.spec.source_abs)})
+            inputs.append(
+                {
+                    "file": r.spec.source_rel or r.spec.source_abs,
+                    "sha256": sha(r.spec.source_abs),
+                }
+            )
     inputs.sort(key=lambda x: x["file"])
     return {
         "schema_version": MANIFEST_SCHEMA_VERSION,
@@ -483,9 +626,14 @@ def _build_manifest(args, results, manifest_articles, base_url, run_id):
         "generated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "base_url": base_url,
         "limits": {
-            "max_chars": args.max_chars if args.max_chars is not None else DEFAULT_MAX_CHARS,
-            "max_chars_source": (MAX_CHARS_SOURCE_CLI if args.max_chars is not None
-                                 else MAX_CHARS_SOURCE_DEFAULT),
+            "max_chars": args.max_chars
+            if args.max_chars is not None
+            else DEFAULT_MAX_CHARS,
+            "max_chars_source": (
+                MAX_CHARS_SOURCE_CLI
+                if args.max_chars is not None
+                else MAX_CHARS_SOURCE_DEFAULT
+            ),
             # 50000 字为官方客服口径（非官方文档公示条款）；
             # HTML 10MB 为技术层面实测经验。两者口径分列，不互相冒充。
             "max_chars_verified_at": MAX_CHARS_VERIFIED_AT,
@@ -503,7 +651,9 @@ def _build_manifest(args, results, manifest_articles, base_url, run_id):
         "hierarchy": [
             {
                 "collection": r.spec.collection.id if r.spec.collection else None,
-                "collection_title": r.spec.collection.title if r.spec.collection else None,
+                "collection_title": r.spec.collection.title
+                if r.spec.collection
+                else None,
                 "series": r.spec.series.id if r.spec.series else None,
                 "series_title": r.spec.series.title if r.spec.series else None,
                 "seq": r.spec.seq,
@@ -520,16 +670,19 @@ def _build_report(run, results, args, base_url):
     diagnostics = sorted(run.diagnostics, key=lambda d: d.sort_key)
     per_article = []
     for r in results:
-        per_article.append({
-            "title": r.spec.display_title,
-            "source": r.spec.source_rel,
-            "stats": r.stats.as_dict(),
-            "limit_status": r.limit_status,
-            "html_bytes": r.html_bytes,
-            "splits": [s.as_dict() for s in r.splits],
-            "diagnostics": [d.as_dict() for d in
-                            sorted(r.diagnostics, key=lambda d: d.sort_key)],
-        })
+        per_article.append(
+            {
+                "title": r.spec.display_title,
+                "source": r.spec.source_rel,
+                "stats": r.stats.as_dict(),
+                "limit_status": r.limit_status,
+                "html_bytes": r.html_bytes,
+                "splits": [s.as_dict() for s in r.splits],
+                "diagnostics": [
+                    d.as_dict() for d in sorted(r.diagnostics, key=lambda d: d.sort_key)
+                ],
+            }
+        )
     return {
         "generator_version": GENERATOR_VERSION,
         "base_url": base_url,
@@ -539,9 +692,14 @@ def _build_report(run, results, args, base_url):
             "warnings": len(run.warnings),
         },
         "config": {
-            "max_chars": args.max_chars if args.max_chars is not None else DEFAULT_MAX_CHARS,
-            "max_chars_source": (MAX_CHARS_SOURCE_CLI if args.max_chars is not None
-                                 else MAX_CHARS_SOURCE_DEFAULT),
+            "max_chars": args.max_chars
+            if args.max_chars is not None
+            else DEFAULT_MAX_CHARS,
+            "max_chars_source": (
+                MAX_CHARS_SOURCE_CLI
+                if args.max_chars is not None
+                else MAX_CHARS_SOURCE_DEFAULT
+            ),
             "target_ratio": args.target_ratio,
             "html_bytes_limit": HTML_BYTES_LIMIT,
             "count_whitespace": False,
@@ -564,8 +722,10 @@ def main(argv=None):
     run = Run(args)
 
     if not (RATIO_RANGE[0] <= args.target_ratio <= RATIO_RANGE[1]):
-        print(f"错误：--target-ratio 应在 {RATIO_RANGE[0]}–{RATIO_RANGE[1]} 之间",
-              file=sys.stderr)
+        print(
+            f"错误：--target-ratio 应在 {RATIO_RANGE[0]}–{RATIO_RANGE[1]} 之间",
+            file=sys.stderr,
+        )
         return EXIT_USAGE
     if args.max_chars is not None and args.max_chars <= 0:
         print("错误：--max-chars 必须是正整数", file=sys.stderr)
@@ -575,8 +735,9 @@ def main(argv=None):
     try:
         tree = metadata_mod.load_knowledge(REPO_ROOT, run.diagnostics)
     except metadata_mod.MetadataError as exc:
-        run.diag(LEVEL_ERROR, "META_LOAD_FAILED", "data/knowledge/content",
-                 message=str(exc))
+        run.diag(
+            LEVEL_ERROR, "META_LOAD_FAILED", "data/knowledge/content", message=str(exc)
+        )
         tree = None
 
     # --- 2. 选择与排序 ---
@@ -589,15 +750,22 @@ def main(argv=None):
         else:
             scope_kind, scope_value = "collection", args.collection
         specs, digest_specs = metadata_mod.select_articles(
-            tree, REPO_ROOT, scope_kind, scope_value,
-            args.include_unpublished, run.diagnostics)
+            tree,
+            REPO_ROOT,
+            scope_kind,
+            scope_value,
+            args.include_unpublished,
+            run.diagnostics,
+        )
         run.diagnostics.extend(metadata_mod.series_numbering_diagnostics(specs))
 
     fatal_meta = [d for d in run.errors if d.code.startswith(("META_", "BASE_"))]
     if fatal_meta:
         _print_diagnostics(run)
-        print(f"错误：元数据层有 {len(fatal_meta)} 个致命问题，未生成发布包。",
-              file=sys.stderr)
+        print(
+            f"错误：元数据层有 {len(fatal_meta)} 个致命问题，未生成发布包。",
+            file=sys.stderr,
+        )
         return EXIT_DIAGNOSTICS
 
     base_url = resolve_base_url(args, run)
@@ -607,8 +775,11 @@ def main(argv=None):
     if args.output:
         output_abs = os.path.abspath(args.output)
         if os.path.isdir(output_abs) and os.listdir(output_abs):
-            print(f"错误：输出目录已存在且非空：{output_abs}。"
-                  f"首版不支持覆盖，请换新目录或清空后重试。", file=sys.stderr)
+            print(
+                f"错误：输出目录已存在且非空：{output_abs}。"
+                f"首版不支持覆盖，请换新目录或清空后重试。",
+                file=sys.stderr,
+            )
             return EXIT_DIAGNOSTICS
     else:
         output_abs = os.path.join(REPO_ROOT, ".wechat-export", run_id)
@@ -636,38 +807,67 @@ def main(argv=None):
         rel_path = f"{rel_dir}/{rel_name}"
         draft = bool(spec.doc and spec.doc.status != metadata_mod.DOC_STATUS_PUBLISHED)
         if spec.generated:
-            body_html = _digest_page(spec, tree, specs, args.include_unpublished,
-                                     site_base)
+            body_html = _digest_page(
+                spec, tree, specs, args.include_unpublished, site_base
+            )
             html_doc = render_mod.html_document(spec.display_title, body_html)
             stats = CountStats()
             stats.title_chars = len(spec.display_title)
-            result = ArticleResult(spec=spec, html=html_doc, lead="",
-                                   stats=stats, diagnostics=[], assets=[])
+            result = ArticleResult(
+                spec=spec,
+                html=html_doc,
+                lead="",
+                stats=stats,
+                diagnostics=[],
+                assets=[],
+            )
             results.append(result)
             pages[rel_path] = html_doc
-            readme_entries.append({
-                "title": spec.display_title, "source": "（导读，无源文件）",
-                "path": rel_path, "draft": False, "needs_human": False,
-            })
-            manifest_articles.append(_manifest_article(
-                spec, rel_path, "", stats, [], draft=False, generated=True))
+            readme_entries.append(
+                {
+                    "title": spec.display_title,
+                    "source": "（导读，无源文件）",
+                    "path": rel_path,
+                    "draft": False,
+                    "needs_human": False,
+                }
+            )
+            manifest_articles.append(
+                _manifest_article(
+                    spec, rel_path, "", stats, [], draft=False, generated=True
+                )
+            )
             continue
         options = {
             # --check（tmp_dir=None）时走 dry_run：统计照常，不写文件。
             "article_dir_abs": os.path.join(tmp_dir or output_abs, rel_dir, "assets"),
             "dry_run": tmp_dir is None,
             # 字数缺省用官方客服口径（50000 字，2026-12-13）；显式 --max-chars 覆盖。
-            "max_chars": args.max_chars if args.max_chars is not None else DEFAULT_MAX_CHARS,
-            "max_chars_source": (MAX_CHARS_SOURCE_CLI if args.max_chars is not None
-                                 else MAX_CHARS_SOURCE_DEFAULT),
+            "max_chars": args.max_chars
+            if args.max_chars is not None
+            else DEFAULT_MAX_CHARS,
+            "max_chars_source": (
+                MAX_CHARS_SOURCE_CLI
+                if args.max_chars is not None
+                else MAX_CHARS_SOURCE_DEFAULT
+            ),
             "target_ratio": args.target_ratio,
             "split_suggestions": args.split_suggestions,
-            "max_table_cols": (args.max_table_cols if args.max_table_cols is not None
-                               else DEFAULT_MAX_TABLE_COLS),
-            "max_cell_chars": (args.max_cell_chars if args.max_cell_chars is not None
-                               else DEFAULT_MAX_CELL_CHARS),
-            "max_code_lines": (args.max_code_lines if args.max_code_lines is not None
-                               else DEFAULT_MAX_CODE_LINES),
+            "max_table_cols": (
+                args.max_table_cols
+                if args.max_table_cols is not None
+                else DEFAULT_MAX_TABLE_COLS
+            ),
+            "max_cell_chars": (
+                args.max_cell_chars
+                if args.max_cell_chars is not None
+                else DEFAULT_MAX_CELL_CHARS
+            ),
+            "max_code_lines": (
+                args.max_code_lines
+                if args.max_code_lines is not None
+                else DEFAULT_MAX_CODE_LINES
+            ),
             # --check（tmp_dir=None）不渲染图表、不下载外链图：渲染要写缓存，
             # 下载要联网，而 --check 承诺不写任何文件。
             "diagram_cache": diagrams_mod.cache_dir(REPO_ROOT) if tmp_dir else None,
@@ -677,21 +877,37 @@ def main(argv=None):
         try:
             result = convert_spec(run, spec, tree, base_url, options)
         except OSError as exc:
-            run.diag(LEVEL_ERROR, "OUTPUT_WRITE_FAILED", spec.source_rel,
-                     message=f"读取或写出失败：{exc}")
+            run.diag(
+                LEVEL_ERROR,
+                "OUTPUT_WRITE_FAILED",
+                spec.source_rel,
+                message=f"读取或写出失败：{exc}",
+            )
             continue
         results.append(result)
         pages[rel_path] = result.html
-        readme_entries.append({
-            "title": spec.display_title, "source": spec.source_rel or "（导读）",
-            "path": rel_path, "draft": draft, "needs_human": result.has_error,
-        })
-        manifest_articles.append(_manifest_article(
-            spec, rel_path, result.lead, result.stats,
-            [a.as_dict() for a in result.assets],
-            draft=draft, generated=False, limit_status=result.limit_status,
-            html_bytes=result.html_bytes,
-        ))
+        readme_entries.append(
+            {
+                "title": spec.display_title,
+                "source": spec.source_rel or "（导读）",
+                "path": rel_path,
+                "draft": draft,
+                "needs_human": result.has_error,
+            }
+        )
+        manifest_articles.append(
+            _manifest_article(
+                spec,
+                rel_path,
+                result.lead,
+                result.stats,
+                [a.as_dict() for a in result.assets],
+                draft=draft,
+                generated=False,
+                limit_status=result.limit_status,
+                html_bytes=result.html_bytes,
+            )
+        )
 
     # --- 5. 汇总、判定、写出 ---
     report = _build_report(run, results, args, base_url)
@@ -701,20 +917,27 @@ def main(argv=None):
         # --check 的失败口径：错误 + strict 告警 + 预算类告警（设计 §9 表：
         # BUDGET_OVER_LIMIT / BUDGET_NO_SAFE_SPLIT 在 --check 下非零）。
         budget_warnings = [d for d in run.warnings if d.code.startswith("BUDGET_")]
-        n_fail = (len(run.errors) + len(budget_warnings)
-                  + (len(run.warnings) if args.strict else 0))
+        n_fail = (
+            len(run.errors)
+            + len(budget_warnings)
+            + (len(run.warnings) if args.strict else 0)
+        )
         _print_diagnostics(run)
         if n_fail:
-            print(f"--check：{n_fail} 个问题，退出码 1（未写任何文件）。", file=sys.stderr)
+            print(
+                f"--check：{n_fail} 个问题，退出码 1（未写任何文件）。", file=sys.stderr
+            )
             return EXIT_DIAGNOSTICS
         print("--check：通过（未写任何文件）。", file=sys.stderr)
         return EXIT_OK
 
-    readme = render_mod.package_readme(readme_entries,
-                                       os.path.relpath(output_abs, REPO_ROOT))
+    readme = render_mod.package_readme(
+        readme_entries, os.path.relpath(output_abs, REPO_ROOT)
+    )
     try:
-        render_mod.write_package_tree(output_abs, tmp_dir, manifest, report,
-                                      readme, pages)
+        render_mod.write_package_tree(
+            output_abs, tmp_dir, manifest, report, readme, pages
+        )
     except OSError as exc:
         run.diag(LEVEL_ERROR, "OUTPUT_WRITE_FAILED", output_abs, message=str(exc))
         _print_diagnostics(run)
@@ -724,8 +947,10 @@ def main(argv=None):
 
     _print_diagnostics(run)
     print(f"发布包已生成：{output_abs}", file=sys.stderr)
-    print(f"文章 {len(results)} 篇；错误 {len(run.errors)}，"
-          f"告警 {len(run.warnings)}。", file=sys.stderr)
+    print(
+        f"文章 {len(results)} 篇；错误 {len(run.errors)}，告警 {len(run.warnings)}。",
+        file=sys.stderr,
+    )
     if run.errors or (args.strict and run.warnings):
         return EXIT_DIAGNOSTICS
     return EXIT_OK
