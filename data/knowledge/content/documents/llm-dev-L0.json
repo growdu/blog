@@ -11,6 +11,16 @@
       "role": "core",
       "status": "published",
       "summary": "从 2026 年在招岗位的要求倒推：四类 AI 岗位的分界线、每类反复出现的硬门槛、能被验证的能力自测题、可量化的指标语言，以及 12 周的练法与作品集清单。"
+    },
+    {
+      "id": "L0-job-map-capability-map",
+      "title": "大模型开发：能力地图与升级路径",
+      "source": "docs/source-tracks/llm-dev/L0-job-map/capability-map/index.md",
+      "permalink": "/2026/12/13/source-tracks/llm-dev/L0-job-map/capability-map/",
+      "order": 10,
+      "role": "core",
+      "status": "published",
+      "summary": "把大模型开发需要的能力画成一张地图：六个能力域、每域的验证判据、域与域的依赖关系、每条能力的技术半衰期，以及从会用到能改造的四档升级路径。"
     }
   ]
 }
