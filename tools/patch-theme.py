@@ -370,19 +370,23 @@ function fitMermaidDiagrams() {
        max-height 会把画面压扁——preserveAspectRatio 会把图缩到视口里居中，
        宽出来的两边全成空白。移动端最明显：977px 宽的图被画成 554px 宽的
        一小块，还推到了屏幕右边，看上去就是「没渲染」。 */
-    svg.style.width = w + 'px';
-    svg.style.height = h + 'px';
-    svg.style.maxWidth = 'none';
-    svg.style.maxHeight = 'none';
+    /* 只在值真的变了时才写 —— resize 事件每帧都可能来（移动端地址栏
+       一伸一缩就是两次），无脑重写内联样式等于逼浏览器给一篇几万像素
+       长的文章页白做一次整页样式重算 + 布局，滚动就会一顿一顿的。 */
+    var nw = w + 'px', nh = h + 'px';
+    if (svg.style.width !== nw) svg.style.width = nw;
+    if (svg.style.height !== nh) svg.style.height = nh;
+    if (svg.style.maxWidth !== 'none') svg.style.maxWidth = 'none';
+    if (svg.style.maxHeight !== 'none') svg.style.maxHeight = 'none';
     /* 容器不再自己限高：纵向由页面滚，免得出现「框里套框」的双重滚动
        （窄屏上 overscroll-behavior:contain 会把读者卡在框里出不来）。 */
-    box.style.maxHeight = 'none';
+    if (box.style.maxHeight !== 'none') box.style.maxHeight = 'none';
     if (w > avail) {
       /* 超宽：保持原始尺寸，容器横向平移。text-align 必须改成 left，
          否则左边那截够不着。 */
       box.classList.add('mermaid--scroll');
-      box.style.textAlign = 'left';
-    } else {
+      if (box.style.textAlign !== 'left') box.style.textAlign = 'left';
+    } else if (box.style.textAlign !== '') {
       box.style.textAlign = '';
     }
   }
@@ -394,6 +398,9 @@ window.initMermaidDiagrams = function () {
   fitMermaidDiagrams();
   window.addEventListener('resize', fitMermaidDiagrams);
   document.addEventListener('click', function (e) {
+    /* 蒙层已经开着就不许再开第二层 —— 全屏蒙层盖住一切，正常点不到
+       下面的图；Escape 之外的程序性 click 会被这条挡住。 */
+    if (document.querySelector('.mermaid-zoom')) return;
     var svg = e.target && e.target.closest
       ? e.target.closest('#articleContent .mermaid svg')
       : null;
@@ -401,16 +408,55 @@ window.initMermaidDiagrams = function () {
     var vb = (svg.getAttribute('viewBox') || '').split(/[\\s,]+/);
     var natW = parseFloat(vb[2]) || svg.clientWidth;
     var natH = parseFloat(vb[3]) || svg.clientHeight;
+    /* **挪过去，不克隆**。克隆一张几百节点的 SVG 要整棵复制 DOM，
+       内嵌的 <style> 还会带出第二份同 id 的样式表；挪只动一次引用，
+       关闭时原样放回。占位块按**当前渲染尺寸**（fitted 后的）保住
+       文章版面 —— mindmap 这类没被 fit 过的图也保得对。 */
+    var ph = document.createElement('div');
+    var r = svg.getBoundingClientRect();
+    ph.style.width = Math.round(r.width) + 'px';
+    ph.style.height = Math.round(r.height) + 'px';
+    ph.style.margin = '0 auto';
+    svg.parentNode.insertBefore(ph, svg);
+    var saved = {
+      w: svg.style.width, h: svg.style.height,
+      mw: svg.style.maxWidth, mh: svg.style.maxHeight,
+      aw: svg.getAttribute('width'), ah: svg.getAttribute('height')
+    };
+    svg.removeAttribute('width');
+    svg.removeAttribute('height');
+    svg.style.width = natW + 'px';
+    svg.style.height = natH + 'px';
+    svg.style.maxWidth = 'none';
+    svg.style.maxHeight = 'none';
     var box = document.createElement('div');
     box.className = 'mermaid-zoom';
-    var clone = svg.cloneNode(true);
-    clone.removeAttribute('width');
-    clone.removeAttribute('height');
-    clone.style.width = natW + 'px';
-    clone.style.height = natH + 'px';
-    clone.style.maxWidth = 'none';
-    box.appendChild(clone);
-    box.addEventListener('click', function () { box.remove(); });
+    box.appendChild(svg);
+    var closed = false;
+    function closeMermaidZoom() {
+      if (closed) return;
+      closed = true;
+      document.removeEventListener('keydown', onKey);
+      box.remove();
+      /* 原样放回：恢复挪动前的内联尺寸，再补一次 fit —— 蒙层开着
+         期间视口可能变过（转屏 / 缩放窗口），放回的图要按新栏宽
+         重新钉尺寸。fit 现在带幂等守卫，尺寸没变就不触发重算。 */
+      if (svg.style.width !== saved.w) svg.style.width = saved.w;
+      if (svg.style.height !== saved.h) svg.style.height = saved.h;
+      if (svg.style.maxWidth !== saved.mw) svg.style.maxWidth = saved.mw;
+      if (svg.style.maxHeight !== saved.mh) svg.style.maxHeight = saved.mh;
+      if (saved.aw === null) svg.removeAttribute('width');
+      else svg.setAttribute('width', saved.aw);
+      if (saved.ah === null) svg.removeAttribute('height');
+      else svg.setAttribute('height', saved.ah);
+      if (ph.parentNode) ph.replaceWith(svg);
+      fitMermaidDiagrams();
+    }
+    function onKey(e) {
+      if (e.key === 'Escape') closeMermaidZoom();
+    }
+    box.addEventListener('click', closeMermaidZoom);
+    document.addEventListener('keydown', onKey);
     document.body.appendChild(box);
   });
 };
@@ -477,7 +523,7 @@ MERMAID_UI_CSS = (
 #articleContent .mermaid{margin:16px auto;text-align:center;max-width:100%;overflow:auto;max-height:80vh;overscroll-behavior:contain;border-radius:6px}
 #articleContent .mermaid svg{display:inline-block;vertical-align:middle;cursor:zoom-in}
 #articleContent .mermaid.mermaid-broken{max-height:none;padding:10px 14px;border:1px dashed #d97706;background:#fffbeb;color:#92400e;text-align:left;font-size:13px;line-height:1.6}
-.mermaid-zoom{position:fixed;top:0;right:0;bottom:0;left:0;z-index:100000;background:rgba(0,0,0,.9);overflow:auto;padding:32px;box-sizing:border-box;cursor:zoom-out}
+.mermaid-zoom{position:fixed;top:0;right:0;bottom:0;left:0;z-index:100000;background:rgba(0,0,0,.9);overflow:auto;padding:32px;box-sizing:border-box;cursor:zoom-out;overscroll-behavior:contain}
 .mermaid-zoom svg{display:block;margin:0 auto;max-width:none!important}
 """
     + MERMAID_UI_END
