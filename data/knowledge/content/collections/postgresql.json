@@ -189,6 +189,9 @@
                 "id": "L14-replication-logical-postgresql-apply-vs-client-dml"
               },
               {
+                "id": "L14-replication-logical-postgresql-replica-identity-full"
+              },
+              {
                 "id": "L14-replication-logical-postgresql-apply-worker-autonomous-transaction"
               }
             ]

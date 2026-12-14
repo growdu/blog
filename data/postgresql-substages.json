@@ -260,7 +260,8 @@
           "postgresql-logical-replication-end-to-end/index.md",
           "postgresql-logical-replication-lsn-flow/index.md",
           "postgresql-logical-replication-parallel-worker/index.md",
-          "postgresql-logical-replication-worker-model/index.md"
+          "postgresql-logical-replication-worker-model/index.md",
+          "postgresql-replica-identity-full/index.md"
         ]
       },
       {

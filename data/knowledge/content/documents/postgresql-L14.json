@@ -595,6 +595,17 @@
       "status": "published",
       "summary": "订阅端进程模型源码拆解:postmaster 拉起 launcher 与 apply worker 的两条路径,apply worker 与普通 backend 在入口循环、认证、协议方向、信号、错误模型、PGPROC 标识上的逐项差异,以及进程预算池与重启语义。按 REL_18_7 逐处锚定。",
       "stage_id": "L14.2"
+    },
+    {
+      "id": "L14-replication-logical-postgresql-replica-identity-full",
+      "title": "行身份：REPLICA IDENTITY FULL 与等值比较",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-replica-identity-full/index.md",
+      "permalink": "/2026/12/14/source-tracks/postgresql/L14-replication-logical/postgresql-replica-identity-full/",
+      "order": 540,
+      "role": "core",
+      "status": "published",
+      "summary": "没有主键的表怎么被逻辑复制?本文按 REL_18_7 源码走完行身份的完整链路:REPLICA IDENTITY FULL 把整行旧值打平进 WAL,订阅端拿类型缓存的等值操作符逐列比对找行,再对照 Oracle 的 supplemental logging 与 LOB 回源抓取,看两条产线对同一问题给出的不同答案。",
+      "stage_id": "L14.2"
     }
   ]
 }
