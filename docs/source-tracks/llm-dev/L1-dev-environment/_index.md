@@ -26,12 +26,14 @@ tags:
 
 ### 本地部署专题
 
-从「这台机器到底行不行」到「装完真的能跑起来」，四篇按依赖顺序读：
+从「这台机器到底行不行」到「装完真的能跑起来」，前四篇按依赖顺序读，
+最后一篇是一台 12GB 消费级机器的完整部署实录，装完可对照验证：
 
 1. [本地部署的硬件基线：显存、内存与系统门槛](./hardware-baseline/index.md) —— 先把三笔账算清楚
 2. [操作系统选型：从 Windows 20H2 到 Linux 的迁移决策](./os-selection-and-migration/index.md) —— 再决定换不换系统、换哪个版本
 3. [本地存储的部署清单：从采购到装后验证](./storage-and-disk-layout/index.md) —— 加盘、接线、分区、验收
 4. [本地 GPU 栈落地：驱动、CUDA、vLLM 容器与工具链](./gpu-stack-deployment/index.md) —— 最后把软件栈装起来
+5. [Ubuntu 26.04 + NVIDIA 12GB：个人 AI Coding 环境部署手册](./ubuntu26_nvidia12gb_vllm_opencode_deployment_guide.md) —— 一条真实机器上的完整实录
 
 ### 装好之后：工具地图与读码
 

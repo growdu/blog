@@ -572,6 +572,17 @@ def classify(posts: list[dict], rules: dict) -> tuple[list[dict], list[dict]]:
             "spine_groups": spec.get("spine_groups") or [],
             "reading_notes": spec.get("reading_notes") or [],
             "highlights": spec.get("highlights") or [],
+            # 入口导航策展（2026-12-14，大模型开发展示优化方案 §4.1）：
+            # ``entry="nav"`` 把合集入口切成**导航页**（不再逐篇列文章，
+            # 文章清单集中在全部文章页）；``outcomes`` 把「读完能做什么」
+            # 拆成多条可验证能力；``entry_points`` / ``route`` /
+            # ``task_entries`` 渲染选择入口、推荐路线与按任务跳转三段。
+            # 全部**可选**：没写的合集为 None/空列表，页面逐字节不变。
+            "entry": spec.get("entry"),
+            "outcomes": spec.get("outcomes") or [],
+            "entry_points": spec.get("entry_points") or [],
+            "route": spec.get("route"),
+            "task_entries": spec.get("task_entries") or [],
             "count": sum(len(s["posts"]) for s in stages),
         })
 
@@ -855,6 +866,12 @@ def render_overview(tracks: list[dict], total: int,
             lines.append("| [**%s**](%s) | 更多系列（不在路径上） | %d |" % (
                 _stage_range(rest), _track_all_url(t),
                 _stage_post_count(rest)))
+        elif t.get("entry") == "nav":
+            # 导航合集（llm-dev 展示优化方案 §4.1）：入口不列文章，
+            # 全量目录在「全部文章」页 —— 总览页上同样给个入口，
+            # 不让这一页成为只能从合集页进去的孤岛。
+            lines.append("| [**全部**](%s) | 全量目录（入口是路线导航） | %d |" % (
+                _track_all_url(t), t["count"]))
         lines.append("")
 
     # 历史学习路径（2026-12-03 起）：总览页上**不铺开**那七个合集 ——
@@ -1106,9 +1123,17 @@ def render_track(track: dict) -> str:
         "",
         "**适合谁**：%s" % track["audience"],
         "",
-        "**读完能做什么**：%s" % track["goal"],
-        "",
     ]
+    # 「读完能做什么」（llm-dev 展示优化方案 §4.1 第 3 项）：规则表里
+    # 拆成多条可验证能力的合集按条渲染 —— 不用一段超长句承载全部结果。
+    # 没拆的合集照旧整段输出，页面与之前逐字节相同。
+    outcomes = track.get("outcomes") or []
+    if outcomes:
+        lines += ["**读完能做什么**：", ""]
+        lines += ["- %s" % x for x in outcomes]
+        lines.append("")
+    else:
+        lines += ["**读完能做什么**：%s" % track["goal"], ""]
     if meta:
         updated = meta.get("updated_at") or ""
         status = meta.get("status") or ""
@@ -1146,6 +1171,68 @@ def render_track(track: dict) -> str:
             lines += ["## 先修知识", ""]
             lines += ["- %s" % x for x in prereq]
             lines.append("")
+
+    # 「选择入口 / 推荐路线 / 按任务跳转」（2026-12-14，大模型开发
+    # 展示优化方案 §4.1）：回答「从哪里进、按什么顺序读、带着任务
+    # 怎么直达」。三段都从规则表策展数据渲染，**没写数据的合集整段
+    # 不出现**（不编内容）；系列链接一律指向系列独立页，与入口导航
+    # 模式解耦。
+    stage_by_id = {s["id"]: s for s in all_stages}
+
+    def _series_nav_link(sid: str) -> str:
+        s = stage_by_id.get(sid)
+        if s is None:
+            return sid
+        return "[{0} · {1}]({2})".format(
+            sid, s["title"], _rooted_path("/learning/%s/%s/" % (cid, sid)))
+
+    entry_points = track.get("entry_points") or []
+    if entry_points:
+        lines += ["## 选择入口", ""]
+        for ep in entry_points:
+            text = (ep.get("text") or "").strip()
+            if not text:
+                continue
+            if ep.get("series"):
+                lines.append("- [%s](%s)" % (
+                    text, _rooted_path("/learning/%s/%s/" % (cid, ep["series"]))))
+            elif ep.get("anchor"):
+                lines.append("- [%s](#%s)" % (text, ep["anchor"]))
+            elif ep.get("href"):
+                lines.append("- [%s](%s)" % (text, _rooted_path(ep["href"])))
+            else:
+                lines.append("- %s" % text)
+        lines.append("")
+
+    route = track.get("route") or {}
+    if route.get("layers"):
+        lines += ['<a id="route"></a>', ""]
+        lines += ["## 推荐路线", ""]
+        note = (route.get("note") or "").strip()
+        if note:
+            lines += [note, ""]
+        lines += ["| 层 | 系列 | 建议时机 |", "| --- | --- | --- |"]
+        for layer in route["layers"]:
+            ltitle = layer.get("title") or ""
+            for rstage in layer.get("stages") or []:
+                sid = rstage.get("id") or ""
+                hint = (rstage.get("hint") or "").strip()
+                lines.append("| %s | %s | %s |" % (
+                    ltitle, _series_nav_link(sid), hint or "—"))
+        lines.append("")
+
+    task_entries = track.get("task_entries") or []
+    if task_entries:
+        lines += ['<a id="tasks"></a>', ""]
+        lines += ["## 按任务跳转", ""]
+        lines += ["带着具体任务来，直接去管那段问题的系列：", ""]
+        lines += ["| 读者任务 | 推荐入口 |", "| --- | --- |"]
+        for te in task_entries:
+            sid = te.get("series") or ""
+            lines.append("| %s | %s |" % (
+                (te.get("task") or "").strip() or "—",
+                _series_nav_link(sid)))
+        lines.append("")
 
     # 「从这里开始」（2026-12-14，展示优化方案第一阶段）：先回答
     # 「从哪里开始」，再给全量目录。两个入口 —— 按主线学习（面向第一
@@ -1223,6 +1310,16 @@ def render_track(track: dict) -> str:
                         i + 1, _md_escape(p["title"]), p["url"]))
             lines.append("")
 
+    # 导航模式（llm-dev 展示优化方案 §4.1）：合集入口只留路线摘要与
+    # 系列链接，不再逐篇铺开文章。``stage-<id>`` 锚点**照旧输出**（集中
+    # 在系列一览表前）—— 文章页面包屑在没有系列页时的回退地址是
+    # /learning/<cid>/#stage-<id>（build-knowledge.py runtime 的
+    # ``series_anchor_url``），锚点消失会让回退落空。
+    nav_mode = track.get("entry") == "nav"
+    if nav_mode:
+        for s in shown:
+            lines.append('<a id="stage-%s"></a>' % s["id"])
+        lines.append("")
     if start_here:
         lines.append('<a id="series-map"></a>')
     lines += [
@@ -1254,6 +1351,15 @@ def render_track(track: dict) -> str:
                 c["title"], len(c["posts"]), c.get("goal") or "—"))
     lines.append("")
 
+    if nav_mode:
+        # 导航模式的出口（验收标准「系列文章仍能从所属系列页找到」）：
+        # 上表直达各系列页，全量目录另有全部文章页 —— 入口页自身不列
+        # 文章，这一行保证目录不至于无处可去。
+        lines.append("这个入口是**路线导航**，不再逐篇列文章：每个系列的清单在"
+                     "各自的系列页（上表直达），全量目录见"
+                     "[这个合集的全部文章](%s)。" % _track_all_url(track))
+        lines.append("")
+
     if rest:
         lines.append("> 学习路径铺到 **%s** 为止。后面 %s 共 %d 个系列、%d 篇是"
                      "**延伸内容**，不在路径上 —— 文章照常发布，清单见"
@@ -1274,11 +1380,13 @@ def render_track(track: dict) -> str:
         if nxt in global_by_rel:
             global_prev[nxt] = rel
 
-    for s in shown:
+    # 导航模式不铺逐篇段（文章清单归系列页与全部文章页）；其余合集照旧。
+    for s in ([] if nav_mode else shown):
         if not s["posts"]:
             continue
-        # 系列锚点：首页精选卡上的系列牌直接链到这里（/learning/<id>/#stage-<id>），
-        # 2026-12-10 三级导航的最后一级。裸 HTML 在 markdown 里原样保留。
+        # 系列锚点：面包屑在没有系列页时的回退地址
+        # （/learning/<id>/#stage-<id>）落在这里。裸 HTML 在 markdown 里
+        # 原样保留。
         lines.append('<a id="stage-%s"></a>' % s["id"])
         lines.append("## %s · %s" % (s["id"], s["title"]))
         lines.append("")
@@ -1350,7 +1458,7 @@ def render_track(track: dict) -> str:
                 rows.append((p, (h.get("note") or "").strip()))
         if rows:
             lines += ["## 专题与参考", ""]
-            lines.append("不在主线链上的重点材料 —— 查资料用，不必顺着读：")
+            lines.append("不在阅读主线上的重点材料 —— 查资料用，不必顺着读：")
             lines.append("")
             lines.append("| 章节 | 说明 |")
             lines.append("| --- | --- |")
@@ -1402,6 +1510,17 @@ def render_track_all(track: dict) -> str:
     """
     stages = track.get("stages") or []
     shown = _display_stages(track)
+    nav_mode = track.get("entry") == "nav"
+    if nav_mode:
+        # 导航模式的合集入口不列文章，这一页就是全量目录本身。
+        intro = ("这个合集一共 **%d 个系列 / %d 篇**。合集入口是路线导航，"
+                 "文章清单在这一页按系列列全。"
+                 % (len(stages), track["count"]))
+    else:
+        intro = ("这个合集一共 **%d 个系列 / %d 篇**。学习路径只铺到 **%s** "
+                 "为止 —— 这里是全部，按系列列全。"
+                 % (len(stages), track["count"],
+                    shown[-1]["id"] if shown else "—"))
     lines = [
         "---",
         'title: "%s · 全部文章"' % track["title"],
@@ -1414,9 +1533,7 @@ def render_track_all(track: dict) -> str:
         "",
         "# %s · 全部文章" % track["title"],
         "",
-        "这个合集一共 **%d 个系列 / %d 篇**。学习路径只铺到 **%s** 为止 —— "
-        "这里是全部，按系列列全。"
-        % (len(stages), track["count"], shown[-1]["id"] if shown else "—"),
+        intro,
         "",
         "[← 回到这个合集的学习路径](%s)"
         % _rooted_path("/learning/%s/" % track["id"]),
@@ -1587,9 +1704,11 @@ def main(argv=None) -> int:
         d = OUT_DIR / t["id"]
         d.mkdir(parents=True, exist_ok=True)
         (d / "index.md").write_text(render_track(t), encoding="utf-8")
-        # 「全部文章」页只给**收了系列**的合集建 —— 没收的合集，路径页
-        # 本来就是全部。
-        if len(_display_stages(t)) != len(t.get("stages") or []):
+        # 「全部文章」页给两种合集建：**收了系列**的（路径页铺不全），
+        # 以及**导航模式**的合集入口（入口不再列文章，这一页就是全量
+        # 目录）。其余合集，路径页本来就是全部。
+        if (len(_display_stages(t)) != len(t.get("stages") or [])
+                or t.get("entry") == "nav"):
             p = track_all_source_path(t)
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(render_track_all(t), encoding="utf-8")

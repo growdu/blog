@@ -120,7 +120,18 @@ front matter 只有一个必写字段：`description`（≤ 150 字）。
 系列独立页与文章页面包屑——的数据源）。新开一个系列要建
 `content/series/<合集>-<新系列>.json`，并把系列 id 登进
 `content/collections/<合集>.json` 的 `series_order`；系列内加**子阶段**
-才动该系列文件自己的 `stages` 数组。登记完跑：
+才动该系列文件自己的 `stages` 数组。
+
+**第三处登记（写了 `series_topics` 的合集）**：合集 JSON 的
+`series_topics.<系列>.series_groups`（没有子阶段的系列）或
+`.topic_groups.<子阶段>`（有子阶段的系列）决定系列页的**阅读顺序分组**
+与内容类型标注（起步/进阶/深挖/实操……）。目前用了它的合集：
+`llm-dev`（全部九个系列，2026-12-14 展示优化方案落地）、`postgresql`
+（L14 试点）。往这些合集加文章时**必须**同时在对应系列的主题组里
+`docs` 数组加一条 `{id, tag}` —— 漏了 `pages` 直接报错
+「没进任何主题组」，构建红；一篇进两组也会红（页面会重复出现）。
+`tag` 的允许值见 `tools/build-knowledge.py` 的 `_TOPIC_TAGS`。
+登记完跑：
 
 ```bash
 python3 tools/build-knowledge.py validate
@@ -129,6 +140,8 @@ python3 tools/build-knowledge.py validate
 **「语料全覆盖」是硬性错误**：每篇已归类文章都必须有登记，
 每条登记都要对应真实文章，少一条测试当场红；
 摘要缺失只是警告——那是编辑待办，不是结构损坏。
+主题组的覆盖也由 `tests/test_knowledge.py` 在 CI 上再钉一遍，
+不依赖构建链有没有跑。
 
 ### 第 4 步：本地过一遍闸门
 

@@ -1,18 +1,81 @@
 {
   "id": "llm-dev",
   "title": "大模型开发",
-  "subtitle": "",
+  "subtitle": "把大模型接入产品，做成可评测、可观测、成本可控的服务",
   "summary": "把大模型做成一个能上线的系统：开发环境、模型运行时、提示与上下文、检索增强、Agent 与推理服务、评测与成本、应用开发、多模态与实时交互",
   "scope": {
-    "includes": [],
-    "excludes": []
+    "includes": [
+      {
+        "text": "岗位与能力规划",
+        "series": "L0"
+      },
+      {
+        "text": "开发环境与本地推理（含本地部署路径）",
+        "series": "L1"
+      },
+      {
+        "text": "模型运行时与能力边界",
+        "series": "L2"
+      },
+      {
+        "text": "提示词与上下文工程",
+        "series": "L3"
+      },
+      {
+        "text": "检索增强与向量",
+        "series": "L4"
+      },
+      {
+        "text": "Agent、工具调用与推理服务",
+        "series": "L5"
+      },
+      {
+        "text": "评测与成本",
+        "series": "L6"
+      },
+      {
+        "text": "应用开发与交付",
+        "series": "L7"
+      },
+      {
+        "text": "多模态与实时交互",
+        "series": "L8"
+      }
+    ],
+    "excludes": [
+      {
+        "text": "模型怎么工作的原理层（注意力、预训练、生成机制）—— 在 AI 与工具合集",
+        "href": "/learning/ai-tools/"
+      },
+      {
+        "text": "推理引擎的源码内核 —— 在 vLLM 合集",
+        "href": "/learning/vllm/"
+      },
+      {
+        "text": "训练框架与自动微分的源码内核 —— 在 PyTorch 合集",
+        "href": "/learning/pytorch/"
+      },
+      {
+        "text": "GPU 编程与算力系统 —— 在 GPU 系统合集",
+        "href": "/learning/gpu-systems/"
+      },
+      "模型训练本身（微调只讲到「什么时候该训」的决策层）"
+    ]
   },
   "audience": [
     "想把大模型接进产品的人。默认你会写代码，没系统做过模型工程。"
   ],
-  "prerequisites": [],
+  "prerequisites": [
+    "会写代码：至少一门后端语言的日常经验",
+    "用过 HTTP API 与 JSON（发请求、读响应、看得懂报错）",
+    "Linux 命令行与 Git 的基本使用（L1 本地部署线会用到）"
+  ],
   "outcomes": [
-    "走完这条线，你知道环境怎么搭、一次调用内部发生了什么，能写出稳定的提示与检索流程，也能把一个能跑的 Agent 变成敢上线的服务——并且知道它到底变好了没有、这一整套要花多少钱、最后怎么接进真实产品交付出去，以及怎么让它看得见、听得见、说得出来。"
+    "能把一次模型调用拆开讲清楚：分词、采样、上下文预算、计费分别发生在哪，出问题时分得清该调提示、该换模型、还是该换架构。",
+    "能把开发环境从零搭起来，并把本地模型跑成一条可复现的部署路径：硬件基线 → 系统选型 → 存储布局 → GPU 软件栈 → 装后验证。",
+    "能写出带输出契约与回归门禁的提示与检索流程，用评测集证明每次改动是变好还是变坏，并算清这套流程每任务花多少钱。",
+    "能把一个能跑的 Agent 或检索服务变成敢上线的服务：后端封装、流式与会话、护栏与观测、模型分流，一条链都接得上。",
+    "能把图像、文档与实时语音接进同一个产品，说清每种模态的 token 代价与延迟边界。"
   ],
   "status": "active",
   "series_order": [
@@ -27,7 +90,431 @@
     "L8"
   ],
   "recommended_start_series": "L0",
-  "related_collections": [],
-  "updated_at": "2026-12-11",
-  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。"
+  "related_collections": [
+    {
+      "id": "ai-tools",
+      "relation": "prerequisite",
+      "label": "模型怎么工作的原理层（默认读者已了解，要补课先去那里）"
+    },
+    {
+      "id": "vllm",
+      "relation": "extension",
+      "label": "想读穿推理引擎，去 vLLM 源码内核"
+    },
+    {
+      "id": "pytorch",
+      "relation": "extension",
+      "label": "想读穿训练框架，去 PyTorch 源码内核"
+    },
+    {
+      "id": "gpu-systems",
+      "relation": "extension",
+      "label": "想深入 GPU 编程与算力系统，去 GPU 系统合集"
+    }
+  ],
+  "updated_at": "2026-12-14",
+  "migration_note": "结构与 audience/outcomes 由 learning-path.json 派生（tools/build-knowledge.py bootstrap 就地保留编辑字段）；subtitle/scope/prerequisites/related_collections/series_topics 为就地策展（2026-12-14 大模型开发合集展示优化方案落地）。新增文章进系列时要同时更新对应系列的 series_topics。",
+  "series_topics": {
+    "L0": {
+      "boundary": "讲岗位坐标系与练法，不讲技术本身。",
+      "when_to_read": "任何时候可读；求职或换方向之前尤其值得。不打算换岗可以整层跳过，直接进 L1。",
+      "status": "持续补充",
+      "versions_note": "岗位要求与门槛取自在招 JD，时效性强 —— 以文内标注的核对时间为准。",
+      "series_groups": [
+        {
+          "title": "起步：岗位地图与自测",
+          "hint": "四类 AI 岗位的分界线、每类的硬门槛、能被验证的自测题与 12 周练法。",
+          "docs": [
+            {
+              "id": "L0-job-map-job-map-and-skill-matrix",
+              "tag": "起步"
+            }
+          ]
+        },
+        {
+          "title": "延伸：能力地图与升级路径",
+          "hint": "把 JD 反推的能力画成地图：六个能力域、验证判据、技术半衰期与四档升级路径。",
+          "docs": [
+            {
+              "id": "L0-job-map-capability-map",
+              "tag": "参考"
+            }
+          ]
+        }
+      ]
+    },
+    "L1": {
+      "boundary": "到「本地模型跑起来、GPU 软件栈装完验证」为止；云端推理的成本账在 L6。",
+      "when_to_read": "合集第一站：先把环境和第一次调用跑通，再谈别的。",
+      "prerequisites": [
+        "会写代码：至少一门后端语言的日常经验",
+        "Linux 命令行的基本使用"
+      ],
+      "status": "已成形（本地部署主线完整，仍在补充实操）",
+      "versions_note": "硬件规格、驱动、容器与框架版本随时间失效 —— 以各篇引用节标注的核对时间为准，落地前以对应官方文档当时的状态为准。",
+      "series_groups": [
+        {
+          "title": "起步：环境与本地推理",
+          "hint": "先读这两篇：装依赖、管密钥、发第一次请求；要自托管再弄清显存账与运行时边界。",
+          "docs": [
+            {
+              "id": "L1-dev-environment-local-dev-setup",
+              "tag": "起步"
+            },
+            {
+              "id": "L1-dev-environment-local-inference-and-self-hosting",
+              "tag": "进阶"
+            }
+          ]
+        },
+        {
+          "title": "本地部署路径：从「这台机器行不行」到「装完真能跑」",
+          "hint": "前四篇按依赖顺序读：硬件基线 → 系统选型 → 存储部署 → GPU 软件栈；最后一篇是一台 12GB 消费级机器的完整部署实录，装完可对照验证。",
+          "docs": [
+            {
+              "id": "L1-dev-environment-hardware-baseline",
+              "tag": "实操"
+            },
+            {
+              "id": "L1-dev-environment-os-selection-and-migration",
+              "tag": "实操"
+            },
+            {
+              "id": "L1-dev-environment-storage-and-disk-layout",
+              "tag": "实操"
+            },
+            {
+              "id": "L1-dev-environment-gpu-stack-deployment",
+              "tag": "实操"
+            },
+            {
+              "id": "L1-dev-environment-ubuntu26_nvidia12gb_vllm_opencode_deployment_guide",
+              "tag": "实操"
+            }
+          ]
+        },
+        {
+          "title": "一条完整的接入链路",
+          "hint": "HF 拉模型、vLLM 起服务、客户端接入：链路里每个名词、命令与参数逐个拆解。",
+          "docs": [
+            {
+              "id": "L1-dev-environment-hf-vllm-claude-pipeline",
+              "tag": "实操"
+            }
+          ]
+        },
+        {
+          "title": "环境就绪后的工程深挖",
+          "hint": "不必当作跑通模型的前置条件 —— 环境就绪后按需读：一篇讲哪些工具要读源码，一篇拆 nvcc 编译流水线。",
+          "docs": [
+            {
+              "id": "L1-dev-environment-dev-toolchain-map",
+              "tag": "深挖"
+            },
+            {
+              "id": "L1-dev-environment-nvcc-and-cuda-compilation",
+              "tag": "深挖"
+            }
+          ]
+        }
+      ]
+    },
+    "L2": {
+      "boundary": "讲一次调用的内部链路与模型边界；微调只讲到「什么时候该训」，训练本身不展开。",
+      "when_to_read": "L1 跑通第一次调用之后：先建立调用的内部图景，后面每一步才有判断依据。",
+      "prerequisites": [
+        {
+          "text": "开发环境与本地推理（L1）",
+          "series": "L1"
+        }
+      ],
+      "status": "持续补充",
+      "versions_note": "上下文窗口、价格与采样参数随模型版本变化快 —— 以文中标注的核对时间为准。",
+      "series_groups": [
+        {
+          "title": "起步：一次调用的完整链路",
+          "hint": "分词、前向、采样、流式回传、计费五段流水线，以及模型做不到的三件事。",
+          "docs": [
+            {
+              "id": "L2-model-runtime-llm-request-lifecycle",
+              "tag": "起步"
+            }
+          ]
+        },
+        {
+          "title": "进阶：选型与微调的决策",
+          "hint": "提示 → 检索 → 微调的决策阶梯，LoRA/QLoRA 的实际代价与数据准备的坑。",
+          "docs": [
+            {
+              "id": "L2-model-runtime-model-selection-and-fine-tuning",
+              "tag": "进阶"
+            }
+          ]
+        },
+        {
+          "title": "深挖：本地推理的三层栈",
+          "hint": "vLLM、PyTorch、Ollama 的定位与边界，以及三个容易踩的真问题。",
+          "docs": [
+            {
+              "id": "L2-model-runtime-local-inference-stack",
+              "tag": "深挖"
+            }
+          ]
+        }
+      ]
+    },
+    "L3": {
+      "boundary": "讲提示与上下文的工程结构；评测门禁的完整展开在 L6。",
+      "when_to_read": "能稳定发出调用之后：想让输出可预期、可回归，就在这一层下功夫。",
+      "prerequisites": [
+        {
+          "text": "模型运行时与能力边界（L2）",
+          "series": "L2"
+        }
+      ],
+      "status": "持续补充",
+      "versions_note": "缓存计费与上下文管理接口随厂商迭代 —— 以文中标注的核对时间为准。",
+      "series_groups": [
+        {
+          "title": "起步：提示的结构与上下文预算",
+          "hint": "提示的四个槽位与三条规矩、输出契约、上下文预算与前缀缓存。",
+          "docs": [
+            {
+              "id": "L3-prompt-context-prompt-and-context-engineering",
+              "tag": "起步"
+            }
+          ]
+        },
+        {
+          "title": "进阶：提示即代码",
+          "hint": "上线之后提示就是代码：版本、评测集、回归门禁与灰度回滚。",
+          "docs": [
+            {
+              "id": "L3-prompt-context-prompt-as-code",
+              "tag": "进阶"
+            }
+          ]
+        }
+      ]
+    },
+    "L4": {
+      "boundary": "讲检索与向量的工程链路；pgvector 的源码内核在 pgvector 合集。",
+      "when_to_read": "提示稳定之后要接私有知识时：检索质量决定系统答得对不对。",
+      "prerequisites": [
+        {
+          "text": "模型运行时与能力边界（L2）",
+          "series": "L2"
+        },
+        {
+          "text": "提示词与上下文工程（L3）",
+          "series": "L3"
+        }
+      ],
+      "status": "持续补充",
+      "versions_note": "嵌入模型维度与向量库索引默认值随版本变化 —— 以文中标注的核对时间为准。",
+      "series_groups": [
+        {
+          "title": "起步：检索增强实战",
+          "hint": "切块、嵌入、召回、生成四段拆开讲，hybrid 检索与重排的位置，以及「检索到什么就答什么」。",
+          "docs": [
+            {
+              "id": "L4-rag-rag-in-practice",
+              "tag": "起步"
+            }
+          ]
+        },
+        {
+          "title": "进阶：检索质量工程",
+          "hint": "用评测集把召回率拉到九成：recall@k、难例挖掘与五处旋钮各治什么病。",
+          "docs": [
+            {
+              "id": "L4-rag-retrieval-quality-engineering",
+              "tag": "进阶"
+            }
+          ]
+        },
+        {
+          "title": "深挖：向量库与嵌入模型选型",
+          "hint": "维度与降维、索引类型的默认值与取舍、混合检索该放在哪一层。",
+          "docs": [
+            {
+              "id": "L4-rag-embedding-and-vector-db",
+              "tag": "深挖"
+            }
+          ]
+        }
+      ]
+    },
+    "L5": {
+      "boundary": "讲工具调用、编排与推理服务化；推理引擎内核（vLLM）在 vLLM 合集。",
+      "when_to_read": "想让模型调用工具、或把推理做成服务时；从「能跑」到「敢上线」的最后一层工程。",
+      "prerequisites": [
+        {
+          "text": "提示词与上下文工程（L3）",
+          "series": "L3"
+        },
+        {
+          "text": "检索增强与向量（L4）",
+          "series": "L4"
+        }
+      ],
+      "status": "持续补充",
+      "versions_note": "工具调用协议与 Agent SDK 迭代快（MCP 按版本化规范演进）—— 以文中标注的核对时间为准。",
+      "series_groups": [
+        {
+          "title": "起步：工具调用与推理服务",
+          "hint": "工具调用的四步循环与协议差异、权限与提示注入、Agent 的三个上限、vLLM 的旋钮与观测。",
+          "docs": [
+            {
+              "id": "L5-agent-serving-agent-and-inference-serving",
+              "tag": "起步"
+            }
+          ]
+        },
+        {
+          "title": "进阶：可观测与护栏",
+          "hint": "三层可观测、GenAI 语义约定、六道护栏，以及七种跑飞方式与兜底设计。",
+          "docs": [
+            {
+              "id": "L5-agent-serving-agent-observability-and-guardrails",
+              "tag": "进阶"
+            }
+          ]
+        },
+        {
+          "title": "深挖：编排形态与协议扩展",
+          "hint": "什么时候真的需要多智能体；MCP 的规范本体、Skills、Tasks 与文件上传。",
+          "docs": [
+            {
+              "id": "L5-agent-serving-multi-agent-collaboration",
+              "tag": "深挖"
+            },
+            {
+              "id": "L5-agent-serving-mcp-protocol-and-extensions",
+              "tag": "深挖"
+            }
+          ]
+        }
+      ]
+    },
+    "L6": {
+      "boundary": "讲评测与成本核算；数据飞轮到「可回归的评测集」为止。",
+      "when_to_read": "不排在主线末尾：每次提示或模型改动，都要回到这里证明变好了、算清多少钱。",
+      "prerequisites": [
+        {
+          "text": "提示词与上下文工程（L3）",
+          "series": "L3"
+        }
+      ],
+      "status": "持续补充",
+      "versions_note": "价格、缓存倍率与分流策略随厂商调整 —— 以文中标注的核对时间为准。",
+      "series_groups": [
+        {
+          "title": "起步：离线评测集与回归",
+          "hint": "怎么定义「做对了」、评测集从哪来、判官怎么选、离线与在线各管什么。",
+          "docs": [
+            {
+              "id": "L6-eval-and-cost-eval-harness",
+              "tag": "起步"
+            }
+          ]
+        },
+        {
+          "title": "进阶：成本模型与分流",
+          "hint": "从单次调用到单位经济的成本链、缓存回本点、Agent 账单失控的原因与省钱三层。",
+          "docs": [
+            {
+              "id": "L6-eval-and-cost-cost-model-and-routing",
+              "tag": "进阶"
+            }
+          ]
+        },
+        {
+          "title": "深挖：数据飞轮",
+          "hint": "生产日志挖用例、边界用例分桶、评测集分级，以及结果送回提示与模型的闭环。",
+          "docs": [
+            {
+              "id": "L6-eval-and-cost-data-flywheel",
+              "tag": "深挖"
+            }
+          ]
+        }
+      ]
+    },
+    "L7": {
+      "boundary": "讲应用封装与交付；提示注入的威胁模型在本系列深挖篇展开。",
+      "when_to_read": "模型能力要接进真实产品时：后端封装、流式落界面、会话存储与上线运维。",
+      "prerequisites": [
+        "L2–L5 各系列的起步篇"
+      ],
+      "status": "持续补充",
+      "versions_note": "示例 API 的形状以文中标注的核对时间为准；威胁模型按 OWASP 2026 版本对齐。",
+      "series_groups": [
+        {
+          "title": "起步：把模型接进后端",
+          "hint": "密钥、上下文、结构化输出、流式的四个先决决定，与可直接抄的接口清单。",
+          "docs": [
+            {
+              "id": "L7-app-development-backend-integration",
+              "tag": "起步"
+            }
+          ]
+        },
+        {
+          "title": "进阶：生产化",
+          "hint": "流式的缓冲断连重连、会话存储与越权、多租户隔离限额与降级兜底。",
+          "docs": [
+            {
+              "id": "L7-app-development-production-hardening",
+              "tag": "进阶"
+            }
+          ]
+        },
+        {
+          "title": "深挖：提示注入纵深防御",
+          "hint": "两类威胁模型、OWASP 2026 的编号变化，以及从输入隔离到持续监测的六层防线。",
+          "docs": [
+            {
+              "id": "L7-app-development-prompt-injection-defense",
+              "tag": "深挖"
+            }
+          ]
+        }
+      ]
+    },
+    "L8": {
+      "boundary": "讲多模态输入协议与实时链路；模型的多模态原理在 AI 与工具合集。",
+      "when_to_read": "产品需要看图、读文档或语音对话时再进；主线到 L5 已经闭环，这一层不阻塞前面的阅读。",
+      "prerequisites": [
+        {
+          "text": "应用开发与交付（L7）",
+          "series": "L7"
+        }
+      ],
+      "status": "持续补充",
+      "versions_note": "多模态输入协议与 Realtime 会话上限变化快 —— 以文中标注的核对时间为准。",
+      "series_groups": [
+        {
+          "title": "起步：多模态输入",
+          "hint": "图像、PDF、音频的送入协议逐字段对齐，图像 token 的两套算法与 PDF 的两条路线。",
+          "docs": [
+            {
+              "id": "L8-multimodal-multimodal-input",
+              "tag": "起步"
+            }
+          ]
+        },
+        {
+          "title": "进阶：实时交互与语音",
+          "hint": "WebSocket/WebRTC/SIP 三条传输、Realtime 的会话与密钥机制、会话上限与重连的现实。",
+          "docs": [
+            {
+              "id": "L8-multimodal-realtime-and-voice",
+              "tag": "进阶"
+            }
+          ]
+        }
+      ]
+    }
+  }
 }

@@ -123,6 +123,16 @@ def _display_limit(rules: dict, track: dict) -> int | None:
     return (specs.get(track["id"]) or {}).get("display_stages")
 
 
+def _track_entry(rules: dict, track: dict) -> str | None:
+    """规则表给这个合集写的入口模式（没写就是 ``None`` = 逐篇铺开）。
+
+    与 ``_display_limit`` 同一条规矩：守卫从**规则表**读，不 import
+    生成器的实现 —— 生成器把 ``nav`` 渲染丢了，这里照样能抓住。
+    """
+    specs = {s["id"]: s for s in _all_tracks(rules)}
+    return (specs.get(track["id"]) or {}).get("entry")
+
+
 def _shown_and_rest(rules: dict, track: dict) -> tuple[list[dict], list[dict]]:
     """这个合集在学习路径上**铺开**的系列，和**被收起来**的系列。
 
@@ -311,12 +321,19 @@ def test_every_article_appears_exactly_once_in_the_rendered_pages(tool, rules,
     2. **全部文章页**：列这个合集的**每一篇**，每篇恰好一次。
 
     两页合起来，全站每一篇仍然可达 —— 文章一篇没删。
+
+    2026-12-14：合集还可以写 ``entry: "nav"``（大模型开发展示优化方案
+    §4.1）—— 合集入口是**路线导航**，不再逐篇列文章，全量目录由
+    「全部文章」页承担。导航合集的口径：路径页列 **0** 篇（一条都不许
+    漏出来）、「全部文章」页**必须生成**并列全每一篇 —— 入口不列文章
+    的合集，这是学习路径侧唯一的文章清单。
     """
     tracks, _ = classified
     path_listed = []
     all_listed = []
     for track in tracks:
         shown, rest = _shown_and_rest(rules, track)
+        entry = _track_entry(rules, track)
         page = tool.render_track(track)
         # 只数**文章条目**（渲染器固定输出 ``- [标题](地址) — 分类``，
         # em-dash 后缀是文章条目的形状）。路径页上的导航链接——
@@ -329,14 +346,19 @@ def test_every_article_appears_exactly_once_in_the_rendered_pages(tool, rules,
 
         shown_urls = {p["url"] for s in shown for p in s["posts"]}
         rest_urls = {p["url"] for s in rest for p in s["posts"]}
-        assert set(listed) == shown_urls, (
-            "合集 {} 的路径页列的文章和「铺开的系列」对不上：\n"
-            "  多列了：{}\n"
-            "  少列了：{}".format(
-                track["id"],
-                "\n    ".join(sorted(set(listed) - shown_urls)[:10]) or "（无）",
-                "\n    ".join(sorted(shown_urls - set(listed))[:10]) or "（无）",
-            ))
+        if entry == "nav":
+            assert not listed, (
+                "合集 {} 是导航入口（entry=nav），路径页不该列文章，"
+                "却列了 {} 篇".format(track["id"], len(listed)))
+        else:
+            assert set(listed) == shown_urls, (
+                "合集 {} 的路径页列的文章和「铺开的系列」对不上：\n"
+                "  多列了：{}\n"
+                "  少列了：{}".format(
+                    track["id"],
+                    "\n    ".join(sorted(set(listed) - shown_urls)[:10]) or "（无）",
+                    "\n    ".join(sorted(shown_urls - set(listed))[:10]) or "（无）",
+                ))
         leaked = rest_urls & set(listed)
         assert not leaked, (
             "合集 {} 的路径页上漏出了被收起来的系列的文章：\n  {}".format(
@@ -344,7 +366,7 @@ def test_every_article_appears_exactly_once_in_the_rendered_pages(tool, rules,
 
         path_listed += listed
 
-        if rest:
+        if rest or entry == "nav":
             all_page = tool.render_track_all(track)
             listed_all = re.findall(r"^- \[[^\]]*\]\(([^)]*)\) — ", all_page, re.M)
             assert len(listed_all) == len(set(listed_all)), (
@@ -395,7 +417,19 @@ def test_the_path_page_never_exceeds_the_display_limit(tool, rules, classified):
                         track["id"], limit, len(track["stages"])))
         page = tool.render_track(track)
         headings = re.findall(r"^## (L\d+) · ", page, re.M)
-        if len(headings) != len(shown):
+        if _track_entry(rules, track) == "nav":
+            # 导航模式没有逐篇系列标题；改钉「系列一览表恰好列出铺开的
+            # 系列，一表一行」—— 收起来的系列照样不许漏出来。
+            if headings:
+                problems.append("合集 {} 是导航入口（entry=nav），路径页上"
+                                "不该出现逐篇系列标题：{}".format(
+                                    track["id"], "、".join(headings)))
+            rows = re.findall(r"^\| \[\*\*([^*\]]+)\*\*\]\(", page, re.M)
+            if rows != [s["id"] for s in shown]:
+                problems.append(
+                    "合集 {} 的系列一览行与铺开的系列对不上：{} vs {}".format(
+                        track["id"], rows, [s["id"] for s in shown]))
+        elif len(headings) != len(shown):
             problems.append("合集 {} 的路径页上有 {} 个系列标题，铺开的系列是 "
                             "{} 个".format(track["id"], len(headings), len(shown)))
         leaked = [s["id"] for s in rest
@@ -452,7 +486,9 @@ def test_the_all_articles_page_is_linked_from_the_path_and_the_overview(tool,
     problems = []
     for track in tracks:
         shown, rest = _shown_and_rest(rules, track)
-        if not rest:
+        # 导航合集的路径页不列文章，全部文章页是它的全量目录 —— 同样
+        # 不许是孤岛。
+        if not rest and _track_entry(rules, track) != "nav":
             continue
         url = tool._track_all_url(track)
         page = tool.render_track(track)
@@ -1469,6 +1505,63 @@ def test_the_start_here_chain_covers_the_spine_exactly_once(tool, classified):
     redis_page = tool.render_track(next(t for t in tracks if t["id"] == "redis"))
     assert "从这里开始" not in redis_page and "阅读约定" not in redis_page, (
         "redis 没有主线分组策展 —— 这些段不该出现")
+
+
+def test_the_llm_dev_nav_entry_renders_route_and_task_sections(tool, rules,
+                                                               classified):
+    """llm-dev 的导航入口（大模型开发展示优化方案 §4.1）。
+
+    合集入口从逐篇目录切成路线导航：选择入口 / 推荐路线 / 按任务跳转
+    三段从规则表策展渲染；``stage-<id>`` 锚点照旧输出 —— 文章页面包屑
+    在没有系列页时的回退地址是 ``/learning/<cid>/#stage-<id>``，锚点消失
+    会让回退落空。这里钉五件事：
+
+    1. 三段都渲染、页内锚点互指（#route / #tasks 真实存在）；
+    2. route 的层恰好盖住全部系列、一期一次 —— 准备阶段 + 工程主线 +
+       贯穿能力就是把 L0–L8 摆完，多一个少一个都是路线撒谎；
+    3. entry_points 与 task_entries 指向的系列真实存在；
+    4. 入口不列文章，全量目录（全部文章页）必须在页上可达；
+    5. 没写导航策展的合集（redis）三段整段不出现 —— 不编内容。
+    """
+    tracks, _ = classified
+    by_id = {t["id"]: t for t in tracks}
+    track = by_id["llm-dev"]
+    page = tool.render_track(track)
+
+    assert "## 选择入口" in page, "缺「选择入口」段"
+    assert "## 推荐路线" in page and 'id="route"' in page, "缺「推荐路线」段"
+    assert "## 按任务跳转" in page and 'id="tasks"' in page, "缺「按任务跳转」段"
+    for anchor in ("#route", "#tasks"):
+        assert "](%s)" % anchor in page, "入口锚点 %s 没有被选择入口引用" % anchor
+
+    # stage 锚点：面包屑回退地址要落得住。
+    for s in track["stages"]:
+        assert '<a id="stage-%s"></a>' % s["id"] in page, (
+            "缺系列锚点 stage-{}".format(s["id"]))
+
+    # route 恰好盖住全部系列、一期一次（数据从规则表读，不 import 工具）。
+    spec = {s["id"]: s for s in _all_tracks(rules)}["llm-dev"]
+    route_ids = [r["id"] for layer in spec["route"]["layers"]
+                 for r in layer.get("stages") or []]
+    assert sorted(route_ids) == sorted(s["id"] for s in track["stages"]), (
+        "推荐路线没有恰好盖住全部系列：{}".format(route_ids))
+    stage_ids = {s["id"] for s in track["stages"]}
+    for ep in spec["entry_points"]:
+        if ep.get("series"):
+            assert ep["series"] in stage_ids, (
+                "选择入口指向不存在的系列：{}".format(ep["series"]))
+    for te in spec["task_entries"]:
+        assert te["series"] in stage_ids, (
+            "按任务跳转指向不存在的系列：{}".format(te["series"]))
+
+    # 导航出口：入口不列文章，全量目录必须可达。
+    assert "/learning/llm-dev/all/" in page, "导航入口缺全部文章页链接"
+
+    # 没写导航策展的合集不渲染这些段 —— 不给别的合集编内容。
+    redis_page = tool.render_track(next(t for t in tracks if t["id"] == "redis"))
+    for section in ("## 选择入口", "## 推荐路线", "## 按任务跳转"):
+        assert section not in redis_page, (
+            "redis 没有导航策展 —— {} 不该出现".format(section))
 
 
 def test_archived_collections_carry_an_archive_marker(tool, classified):

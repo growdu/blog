@@ -592,6 +592,98 @@ def test_a_series_without_substages_renders_a_flat_list(tmp_path):
     assert "- ★ [Hello](/2026/01/01/hello/)" in text, "文档没有平铺渲染"
 
 
+def _make_series_level_tree(kb: Path, docs: Path) -> None:
+    """没有子阶段、两篇非主线文档的最小树 —— series_groups 的试验台。"""
+    _make_ok_tree(kb, docs)
+    spath = kb / "content" / "series" / "demo-L01.json"
+    series = json.loads(spath.read_text(encoding="utf-8"))
+    series.pop("stages")
+    spath.write_text(json.dumps(series, ensure_ascii=False), encoding="utf-8")
+    (kb / "content" / "documents" / "demo-L01.json").write_text(
+        json.dumps({
+            "series_id": "L01",
+            "collection_id": "demo",
+            "items": [
+                {"id": "hello", "title": "Hello",
+                 "source": "docs/source-tracks/demo/L01/hello.md",
+                 "permalink": "/2026/01/01/hello/",
+                 "order": 0, "role": "core", "status": "published",
+                 "summary": "问候与开始"},
+                {"id": "second", "title": "Second",
+                 "source": "docs/source-tracks/demo/L01/second.md",
+                 "permalink": "/2026/01/02/second/",
+                 "order": 10, "role": "core", "status": "published",
+                 "summary": "第二步"},
+            ],
+        }, ensure_ascii=False),
+        encoding="utf-8")
+
+
+def test_a_series_level_topic_map_renders_the_grouped_route(tmp_path):
+    """系列级主题策展（``series_groups``）：没有子阶段的系列也能分层。
+
+    llm-dev 接入（2026-12-14 大模型开发展示优化方案第二阶段）：没有
+    子阶段的系列用 ``series_groups`` 按推荐阅读顺序出组；顶部统一渲染
+    边界/何时读/前置/状态，页尾渲染版本说明。没有子阶段可兜底 ——
+    每一篇非主线文档都必须进组（漏一篇由下一条守卫抓）。
+    """
+    tool = _load_tool()
+    kb = tmp_path / "kb"
+    docs = tmp_path / "docs"
+    out = tmp_path / "learning"
+    _make_series_level_tree(kb, docs)
+    cpath = kb / "content" / "collections" / "demo.json"
+    coll = json.loads(cpath.read_text(encoding="utf-8"))
+    coll["series_topics"] = {"L01": {
+        "boundary": "只讲 demo 的第一层。",
+        "when_to_read": "入门之后马上读。",
+        "prerequisites": [{"text": "先读完上一系列", "series": "L01"}],
+        "status": "持续补充",
+        "versions_note": ["版本提示放这里。"],
+        "series_groups": [
+            {"title": "起步", "hint": "先读这一篇。",
+             "docs": [{"id": "hello", "tag": "起步"}]},
+            {"title": "进阶", "hint": "然后读这一篇。",
+             "docs": [{"id": "second", "tag": "进阶"}]},
+        ],
+    }}
+    cpath.write_text(json.dumps(coll, ensure_ascii=False), encoding="utf-8")
+    assert tool.cmd_pages(["--kb", str(kb), "--out", str(out)]) == 0
+    text = (out / "demo" / "L01" / "index.md").read_text(encoding="utf-8")
+    assert "**适合何时读**：入门之后马上读。" in text, "何时读没有渲染"
+    assert "**内容状态**：持续补充" in text, "内容状态没有渲染"
+    assert "**建议先读**：" in text and "](/learning/demo/L01/)" in text, (
+        "前置条目没有链到系列页")
+    assert "### 起步" in text and "### 进阶" in text, "系列级分组没有渲染"
+    assert "- [Hello（起步）](/2026/01/01/hello/) — 问候与开始" in text, (
+        "分组内的类型标注或摘要没有渲染")
+    assert "## 版本与状态说明" in text, "版本说明没有渲染"
+    assert "其它材料" not in text, "系列级分组不该出现「其它材料」"
+
+
+def test_the_validator_catches_a_series_level_gap(tmp_path):
+    """``series_groups`` 漏掉一篇必须失败 —— 没有子阶段可兜底。
+
+    子阶段挂法下，没归到子阶段的条目落「其它材料」；系列级挂法没有
+    这层兜底，漏一篇页面就静默少一篇 —— 所以构建直接失败。
+    """
+    tool = _load_tool()
+    kb = tmp_path / "kb"
+    docs = tmp_path / "docs"
+    out = tmp_path / "learning"
+    _make_series_level_tree(kb, docs)
+    cpath = kb / "content" / "collections" / "demo.json"
+    coll = json.loads(cpath.read_text(encoding="utf-8"))
+    coll["series_topics"] = {"L01": {
+        "series_groups": [
+            {"title": "起步", "docs": [{"id": "hello", "tag": "起步"}]},
+        ],
+    }}
+    cpath.write_text(json.dumps(coll, ensure_ascii=False), encoding="utf-8")
+    assert tool.cmd_pages(["--kb", str(kb), "--out", str(out)]) == 1, (
+        "series_groups 漏掉一篇竟然通过 —— 页面会静默缺篇")
+
+
 def test_the_validator_catches_an_unknown_stage_id(tmp_path):
     """文档的 stage_id 必须能在自己系列的子阶段里解析（双向引用一致）。"""
     kb = tmp_path / "kb"

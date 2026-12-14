@@ -181,7 +181,7 @@ CI 的两个工作流各管一段：[`hexo.yml`](.github/workflows/hexo.yml) 构
 
 1. `data/learning-path.json` —— 合集里加系列（`id`、`dir`、`title`、`goal`、`match`）。**先想清楚加在哪一层**：当前合集放 `tracks`，历史合集放 `history.tracks`（`history.tracks` 里的合集不出现在首页，但文章照样归类、照样有 `/learning/<id>/` 页面）。
 2. `docs/source-tracks/<合集>/<新系列>/_index.md` —— 新建分类页（`title` / `description` / `cascade.categories` / `tags`）。
-3. `data/knowledge/content/` 知识树 —— **新开一个系列**：建 `content/series/<合集>-<系列>.json`，并把系列 id 登进 `content/collections/<合集>.json` 的 `series_order`（结构变更跑一遍 `bootstrap` 也能派生，策展字段保留）；**系列内加子阶段**：进该系列文件的 `stages` 数组。文档登记的 `stage_id` 引用它们，漏了系列页与面包屑就断引用。
+3. `data/knowledge/content/` 知识树 —— **新开一个系列**：建 `content/series/<合集>-<系列>.json`，并把系列 id 登进 `content/collections/<合集>.json` 的 `series_order`（结构变更跑一遍 `bootstrap` 也能派生，策展字段保留）；**系列内加子阶段**：进该系列文件的 `stages` 数组。文档登记的 `stage_id` 引用它们，漏了系列页与面包屑就断引用。**合集写了 `series_topics`**（当前：`llm-dev` 全部系列、`postgresql` L14）：新系列要补一份 `series_topics.<系列>`（`series_groups` 或 `topic_groups`），往已有系列加文章要往对应主题组 `docs` 里加 `{id, tag}` —— 漏了 `build-knowledge.py pages` 直接报错。
 4. `data/journey.json` —— 把这个系列**恰好**归到一期。
 5. `data/date-overrides.json` —— 新文章的首次提交日期。
 6. **系列数** —— 本文件 §3.3 与 [README.md](README.md) 里写的系列总数，以及 `tests/test_journey_path.py` 里的字面量，一起改。
