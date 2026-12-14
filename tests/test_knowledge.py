@@ -371,7 +371,12 @@ def test_the_bootstrap_preserves_curated_series_topics(tmp_path):
     时 ``--out`` 指向已有的树，保留清单读上一次的产物再回填。只测
     collections/*.json —— series/documents 的既知漂移（ai-tools-L2 等）
     是另一笔账，不在这里混着看。
+
+    引导要从 sync 产物里取 permalink（没有就直接退出），CI 上没有
+    产物 —— 跳过，与上面两条引导测试同一个口径。
     """
+    if not POSTS_DIR.is_dir():
+        pytest.skip("还没有 sync 产物（source/_posts 不存在）")
     out = tmp_path / "boot"
     shutil.copytree(KB / "content", out)
     assert _load_tool().cmd_bootstrap(["--out", str(out)]) == 0

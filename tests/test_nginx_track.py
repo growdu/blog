@@ -159,16 +159,27 @@ def test_every_article_has_the_edit_history_table():
             "{} 缺少「编写人 / 编写内容 / 编写时间」表".format(article.name)
 
 
-def test_the_h1_number_matches_the_file_name():
-    """文件名里的章号要跟 H1 的章号对上 —— 排序靠文件名，读者靠 H1。"""
+def test_every_article_has_a_clean_h1_and_a_numbered_filename():
+    """每篇有 H1，文件名带章号 —— 排序靠文件名，读者靠 H1。
+
+    2026-12-13 标题规范化（5f8471e0）把 H1 里的「NN 」序号前缀去掉了
+    （标题单源化），章号只剩文件名上的 ``NN-``。原来「H1 章号 = 文件名
+    章号」的断言随规范化过期；现在守两半：H1 在且非空、文件名仍带章号、
+    ``## N.M`` 的 N 跟文件名章号一致 —— 目录一打开就知道自己在第几章。
+    """
     for article in _articles():
         text = article.read_text(encoding="utf-8")
-        match = re.search(r"^#\s+(\d+)\s", text, re.M)
-        assert match, "{} 没有 H1".format(article.name)
-        number = match.group(1)
-        assert article.name.startswith(number + "-"), \
-            "{} 的 H1 是 {} 章，文件名却是 {}".format(
-                article.name, number, article.name)
+        h1 = re.search(r"^#\s+(\S.*)$", text, re.M)
+        assert h1, "{} 没有 H1".format(article.name)
+        assert h1.group(1).strip(), "{} 的 H1 是空的".format(article.name)
+        m = re.match(r"(\d+)-", article.name)
+        assert m, "{} 的文件名没有章号前缀 —— 排序就乱了".format(article.name)
+        number = int(m.group(1))
+        heads = re.findall(r"^##\s+(\d+)\.(\d+)", text, re.M)
+        for chapter, _ in heads:
+            assert int(chapter) == number, \
+                "{} 的章节号是 {}.x，文件名却是 {} 章".format(
+                    article.name, chapter, number)
 
 
 # --------------------------------------------------------------- 3. 密度
