@@ -82,15 +82,18 @@ def _print_summary(result, config) -> None:
         return
 
     counts = result.counts()
+    deferred_note = (
+        f"（另有 {result.deferred} 篇因 --limit 留待下轮）" if result.deferred else ""
+    )
     if result.upload_mode:
         print(
             f"汇总：新建 {counts['added']}、更新 {counts['updated']}、重建 {counts['recreated']}、"
-            f"跳过 {counts['skipped']}、阻断 {counts['blocked']}、失败 {counts['failed']}"
+            f"跳过 {counts['skipped']}、阻断 {counts['blocked']}、失败 {counts['failed']}{deferred_note}"
         )
     else:
         print(
             f"计划：待写入 {counts['planned']}、跳过 {counts['skipped']}、"
-            f"阻断 {counts['blocked']}、预检失败 {counts['failed']}"
+            f"阻断 {counts['blocked']}、预检失败 {counts['failed']}{deferred_note}"
         )
 
     for item in result.outcomes:

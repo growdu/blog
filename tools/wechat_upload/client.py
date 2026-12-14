@@ -130,6 +130,11 @@ class WeChatClient:
         self._token_expires_at: float = 0.0
         self.api_calls: int = 0
         self._ssl_context = ssl.create_default_context()
+        # 访问微信接口一律直连，绕过系统/环境变量代理（代理出口往往不在公众号 IP 白名单内）
+        self._opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}),
+            urllib.request.HTTPSHandler(context=self._ssl_context),
+        )
 
     def _secrets(self) -> list[str]:
         vals = self.config.secret_values()
@@ -162,9 +167,8 @@ class WeChatClient:
         if extra_headers:
             headers.update(extra_headers)
         req = urllib.request.Request(url, data=body, headers=headers, method="POST")
-        ctx = self._ssl_context if url.startswith("https://") else None
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout, context=ctx) as resp:
+            with self._opener.open(req, timeout=self.timeout) as resp:
                 raw = resp.read(MAX_RESPONSE_BYTES + 1)
         except urllib.error.HTTPError as exc:
             err_body = ""

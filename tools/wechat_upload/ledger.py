@@ -949,6 +949,80 @@ class LedgerStore:
         self.save_file(path, data)
         return entry
 
+    def complete_parts_entry(
+        self,
+        account: str,
+        docs_rel: str,
+        *,
+        collection_id: str | None,
+        series_id: str | None,
+        media_ids: list[str],
+        titles: list[str],
+        source_sha256: str,
+        content_sha256s: list[str],
+        cover_sha256: str | None,
+        generator_version: str,
+        previous_media_ids: Iterable[str] = (),
+        now: datetime.datetime | None = None,
+    ) -> dict[str, Any]:
+        """超长文分篇写成功后落盘：单条记录，``part_drafts`` 数组登记每分篇明细。
+
+        ``media_id``/``title``/``content_sha256`` 取首分篇（判定主键不变），
+        ``part``/``parts`` 记录分篇计数，``part_drafts`` 是每分篇的
+        ``{media_id, title, content_sha256}``。
+        """
+        if not media_ids or any(
+            not isinstance(m, str) or not m.strip() for m in media_ids
+        ):
+            raise LedgerError("分篇 media_ids 不能为空")
+        if len(media_ids) != len(titles) or len(media_ids) != len(content_sha256s):
+            raise LedgerError("分篇 media_ids/titles/content_sha256s 数量不一致")
+        norm = normalize_docs_rel(docs_rel)
+        ts = utc_now_iso(now)
+        path, data = self._load_or_init(account, collection_id, series_id)
+        existing = (
+            data["items"].get(norm) if isinstance(data.get("items"), dict) else None
+        )
+        prev_ids = (
+            list(existing.get("previous_media_ids") or [])
+            if isinstance(existing, dict)
+            else []
+        ) + list(previous_media_ids)
+        created_at = ts
+        if (
+            isinstance(existing, dict)
+            and existing.get("media_id") == media_ids[0]
+            and existing.get("created_at")
+        ):
+            created_at = existing["created_at"]
+        entry = canonical_entry(
+            {
+                "status": "ok",
+                "media_id": media_ids[0],
+                "title": titles[0] if titles else "",
+                "source_sha256": source_sha256,
+                "content_sha256": content_sha256s[0],
+                "cover_sha256": cover_sha256,
+                "generator_version": generator_version,
+                "part": 1,
+                "parts": len(media_ids),
+                "created_at": created_at,
+                "updated_at": ts,
+                "previous_media_ids": _dedup_ids(prev_ids, exclude=media_ids[0]),
+                "part_drafts": [
+                    {
+                        "media_id": mid,
+                        "title": title,
+                        "content_sha256": sha,
+                    }
+                    for mid, title, sha in zip(media_ids, titles, content_sha256s)
+                ],
+            }
+        )
+        data["items"][norm] = entry
+        self.save_file(path, data)
+        return entry
+
     def rollback_pending(
         self,
         account: str,

@@ -1033,3 +1033,61 @@ def test_cli_init_config_and_offline_dry_run(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "预检演练" in out
     assert "演示合集｜L1.02 第二篇" in out
+
+
+def test_limit_stops_exporting_early_and_reports_deferred(tmp_path):
+    """--limit N 凑够 N 篇待写入就立刻停，不再把后面的文章全部重导。"""
+    repo = _make_git_blog_repo(tmp_path)
+    rendered_count = [0]
+
+    def _runner(_source: str, out_file: str, offline: bool = False):
+        rendered_count[0] += 1
+        Path(out_file).write_bytes(_make_png_bytes((60, 30)))
+        return True, ""
+
+    cfg = AccountConfig(alias="growdu", allowed_hosts=("fixed-upload-box",))
+    res = run_upload(
+        str(repo),
+        cfg,
+        UploadOptions(
+            sync=True,
+            upload=False,
+            no_remote=True,
+            limit=1,
+            diagram_runner=_runner,
+        ),
+        current_host="fixed-upload-box",
+    )
+    assert not res.fatal_errors
+    assert res.counts()["planned"] == 1
+    assert res.deferred == 1
+    assert rendered_count[0] == 1
+
+
+def test_wechat_client_bypasses_proxy_settings(fake_wechat, monkeypatch):
+    """微信接口一律直连：系统/环境变量代理指向死端口时仍能连通。
+
+    代理的出口 IP 往往不在公众号 IP 白名单里，走代理就 ``40164``。
+    """
+    api_base, state = fake_wechat
+    # 把代理指向一个没人监听的端口；如果客户端仍读代理设置，连接会被拒绝
+    for var in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
+        monkeypatch.setenv(var, "http://127.0.0.1:9")
+    for var in ("NO_PROXY", "no_proxy"):
+        monkeypatch.setenv(var, "")
+    monkeypatch.setattr(
+        urllib.request,
+        "getproxies",
+        lambda: {"http": "http://127.0.0.1:9", "https": "http://127.0.0.1:9"},
+    )
+    cfg = AccountConfig(
+        alias="growdu",
+        appid="wx1111222233334444",
+        appsecret="secret-proxy-test",
+        api_base=api_base,
+    )
+    client = WeChatClient(cfg)
+    assert client.upload_body_image(_make_png_bytes(), "a.png").startswith(
+        "https://mmbiz.qpic.cn/"
+    )
+    assert state.token_counter == 1
