@@ -4,7 +4,7 @@
   "items": [
     {
       "id": "L4-configuration-learning-path-07-指令解析",
-      "title": "07 指令解析",
+      "title": "指令解析",
       "source": "docs/source-tracks/nginx/L4-configuration/learning-path/07-指令解析.md",
       "permalink": "/2026/12/04/source-tracks/nginx/L4-configuration/learning-path/07-%E6%8C%87%E4%BB%A4%E8%A7%A3%E6%9E%90/",
       "order": 0,
@@ -14,7 +14,7 @@
     },
     {
       "id": "L4-configuration-learning-path-08-server与location的查找",
-      "title": "08 server 与 location 的查找",
+      "title": "server 与 location 的查找",
       "source": "docs/source-tracks/nginx/L4-configuration/learning-path/08-server与location的查找.md",
       "permalink": "/2026/12/04/source-tracks/nginx/L4-configuration/learning-path/08-server%E4%B8%8Elocation%E7%9A%84%E6%9F%A5%E6%89%BE/",
       "order": 10,

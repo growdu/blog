@@ -4,7 +4,7 @@
   "items": [
     {
       "id": "L16-utils-learning-path-24-memory-contexts",
-      "title": "24 内存上下文：进程私有内存怎么被管理",
+      "title": "内存上下文：进程私有内存怎么被管理",
       "source": "docs/source-tracks/postgresql/L16-utils/learning-path/24-memory-contexts.md",
       "permalink": "/2026/12/11/source-tracks/postgresql/L16-utils/learning-path/24-memory-contexts/",
       "order": 0,
@@ -15,7 +15,7 @@
     },
     {
       "id": "L16-utils-learning-path-25-injection-points-and-debugging",
-      "title": "25 注入点与调试工具：在运行时主动打断代码",
+      "title": "注入点与调试工具：在运行时主动打断代码",
       "source": "docs/source-tracks/postgresql/L16-utils/learning-path/25-injection-points-and-debugging.md",
       "permalink": "/2026/12/11/source-tracks/postgresql/L16-utils/learning-path/25-injection-points-and-debugging/",
       "order": 10,

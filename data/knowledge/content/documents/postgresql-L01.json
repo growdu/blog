@@ -4,7 +4,7 @@
   "items": [
     {
       "id": "L01-main-learning-path-01-build-and-codebase",
-      "title": "01 编译调试与代码布局",
+      "title": "编译调试与代码布局",
       "source": "docs/source-tracks/postgresql/L01-main/learning-path/01-build-and-codebase.md",
       "permalink": "/2026/08/18/source-tracks/postgresql/L01-main/learning-path/01-build-and-codebase/",
       "order": 0,
@@ -16,7 +16,7 @@
     },
     {
       "id": "L01-main-learning-path-02-process-architecture",
-      "title": "02 进程架构与生命周期",
+      "title": "进程架构与生命周期",
       "source": "docs/source-tracks/postgresql/L01-main/learning-path/02-process-architecture.md",
       "permalink": "/2026/08/18/source-tracks/postgresql/L01-main/learning-path/02-process-architecture/",
       "order": 10,

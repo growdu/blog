@@ -4,7 +4,7 @@
   "items": [
     {
       "id": "L17-extensions-learning-path-21-extension-mechanism",
-      "title": "21 扩展机制：hook、类型系统与 CREATE EXTENSION",
+      "title": "扩展机制：hook、类型系统与 CREATE EXTENSION",
       "source": "docs/source-tracks/postgresql/L17-extensions/learning-path/21-extension-mechanism.md",
       "permalink": "/2026/12/11/source-tracks/postgresql/L17-extensions/learning-path/21-extension-mechanism/",
       "order": 0,

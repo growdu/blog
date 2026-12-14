@@ -254,7 +254,7 @@ def test_the_track_cards_show_clickable_stages_and_a_series_link():
     2. 系列牌是**真链接**，目标是系列独立页（``/learning/<id>/<stage>/``）——
        「点某个 L1 跳到那个系列」靠它；
     3. 「更多 N 个系列」开关存在 —— 超出上限的系列在卡内展开；
-    4. 数据源是 ``tracks``（全部当前合集）—— 不精选，13 条照旧展示。
+    4. 数据源是 ``tracks``（全部当前合集）—— 不精选，14 条照旧展示。
     """
     template = _read(LEARNING_PATH)
 

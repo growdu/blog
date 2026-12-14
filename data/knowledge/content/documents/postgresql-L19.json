@@ -4,7 +4,7 @@
   "items": [
     {
       "id": "L19-perf-learning-path-22-performance-profiling",
-      "title": "22 性能剖析：把一条慢查询拆到函数一级",
+      "title": "性能剖析：把一条慢查询拆到函数一级",
       "source": "docs/source-tracks/postgresql/L19-perf/learning-path/22-performance-profiling.md",
       "permalink": "/2026/12/11/source-tracks/postgresql/L19-perf/learning-path/22-performance-profiling/",
       "order": 0,

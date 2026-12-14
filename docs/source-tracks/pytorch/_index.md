@@ -1,0 +1,48 @@
+---
+title: "PyTorch 源码内核"
+description: "PyTorch 源码内核：从架构地图开始，到张量与分发、autograd 引擎、CUDA 后端与显存、分布式通信、编译链路——按真实源码逐层拆，讲它为什么长成这样。"
+cascade:
+  categories:
+    - PyTorch 源码内核
+tags:
+  - PyTorch 源码内核
+---
+
+# PyTorch 源码内核
+
+PyTorch 源码内核：从架构地图开始，到张量与分发、autograd 引擎、
+CUDA 后端与显存、分布式通信、编译链路——按真实源码逐层拆，
+讲**它为什么长成这样**。
+
+这条线讲的是**源码**。你在 Python 里写的每一行模型代码，
+执行的都是 libtorch 的 C++：Python 只是壳，张量本体、算子分发、
+反向引擎、显存分配全在壳的下面。这条线把这层打开。
+
+和站上其他几条线**分工不同**：
+
+- [算力与系统 · GPU 编程](../gpu-systems/_index.md) 讲它**下面**的一层：
+  CUDA 怎么编程、kernel 怎么调优、显存账怎么算——原理与实践；
+- [大模型开发](../llm-dev/_index.md) 讲它**上面**的工程：
+  怎么把模型接进系统做成能上线的服务；
+- [vLLM 源码内核](../vllm/_index.md) 讲**建在它之上的推理引擎**：
+  一条请求怎么被调度进 batch；
+- 这条线讲**PyTorch 本体**：同一行 `nn.Linear` 的调用，
+  从 Python 到 CUDA kernel 中间每一跳发生了什么。
+
+> **本线的版本坐标**：所有行号锚定 `/work/ai/cwork/pytorch`，
+> `version.txt` = `2.17.0a0`（trunk），commit `6dfe25f39f8`，2026-12-04。
+> 这是一棵活跃的开发树，行号会随上游漂移；核对引用请用同一棵树。
+
+## 系列
+
+- [全景与架构](./L1-overview/_index.md) —— PyTorch 是什么、站在大模型栈哪一层、仓库六大层怎么分
+
+每个系列的章都是**策展章**：一条主线、一个真实问题，
+**每一段都给出 PyTorch 源码里的函数名与文件行号**，
+读完能直接跳到代码里对应的地方。
+
+## 本系列文章
+
+### L1 全景与架构
+
+- [PyTorch：用途、定位与架构分层](./L1-overview/pytorch-architecture-map/index.md) —— 起步文

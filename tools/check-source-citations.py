@@ -50,6 +50,7 @@ nginx        主树即可
 dpdk         主树即可
 spdk         ``/work/ai/cwork/spdk``                     文章按 27.01.0-pre 写
 vllm         ``/work/ai/cwork/vllm``                     文章按 v0.35.0rc0-219-ge9316b5bd7 写（V1 引擎）
+pytorch      ``/work/ai/cwork/pytorch``                  文章按 trunk 2.17.0a0（commit 6dfe25f39f8）写
 ============  ==========================================  ==========================
 
 **每个合集的一级目录名** —— 闸门只认 :data:`SRC_TREES` 里那批前缀，
@@ -231,6 +232,15 @@ TRACK_PREFIXES = {
     "vllm": (
         "vllm", "csrc", "rust", "examples", "benchmarks",
         "cmake", "docker", "requirements", "docs",
+    ),
+    # 2026-12-14：PyTorch 合集。树的顶层是 ``torch/``（Python 包与各子系统
+    # 的 C++ 侧）、``aten/``（张量库本体 ATen）与 ``c10/``（最底层核心：
+    # TensorImpl / DispatchKey / Dispatcher / allocator 接口）——
+    # 一个都不在 :data:`SRC_TREES` 里，不补就等于这条线的源码引用
+    # **一概不核**（和 DPDK 当年一样）。``functorch/``、``caffe2/``、
+    # ``test/`` 先一并认进，后续文章引到哪片就核到哪片。
+    "pytorch": (
+        "torch", "aten", "c10", "functorch", "caffe2", "test",
     ),
     # 2026-12-12：blogging 合集引的是 hexo 框架内部（node_modules/hexo/
     # 由 package-lock 钉版本，行号在本仓库的依赖树里是稳定的）。

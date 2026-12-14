@@ -4,7 +4,7 @@
   "items": [
     {
       "id": "L07-access-nbtree-learning-path-16-btree-hash-internals",
-      "title": "16 B-tree 的分裂与并发、Hash 索引的实现",
+      "title": "B-tree 的分裂与并发、Hash 索引的实现",
       "source": "docs/source-tracks/postgresql/L07-access-nbtree/learning-path/16-btree-hash-internals.md",
       "permalink": "/2026/12/11/source-tracks/postgresql/L07-access-nbtree/learning-path/16-btree-hash-internals/",
       "order": 0,

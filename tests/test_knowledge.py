@@ -10,8 +10,8 @@ Phase 1 的边界：不搬文章源文件、不改 permalink、不生成页面�
 1. **校验器能抓住它声称要抓的错**：引用不可解析、source 不存在、
    id/order 重复、语料漏登记/多登记——造坏树逐个验证会红
    （「校验器自己也要能失败」，与源码引用闸门同一元原则）；
-2. **真实知识树是绿的**：19 个合集（13 active + 6 archived）、
-   130 个系列、758 篇文档登记，引用全部可解析，语料全覆盖；
+2. **真实知识树是绿的**：20 个合集（14 active + 6 archived）、
+   125 个系列、728 篇文档登记，引用全部可解析，语料全覆盖；
 3. **bootstrap 幂等**：跑两遍输出逐字节一致——引导脚本必须可重放。
 
 HTML 文章的展平逆运算带 ``-html`` 守卫（``ddl同步架构-html.html`` 这类
@@ -221,15 +221,15 @@ def test_the_real_knowledge_tree_validates():
 
 
 def test_the_real_tree_covers_every_current_and_archived_track():
-    """13 条当前合集（active）+ 6 条历史合集（archived）都得在。"""
+    """14 条当前合集（active）+ 6 条历史合集（archived）都得在。"""
     index = json.loads((KB / "content" / "collections.json")
                        .read_text(encoding="utf-8"))
     items = index["items"]
-    assert len(items) == 19, (
-        "合集条目 {} 条 —— 应为 19（13 active + 6 archived）".format(len(items)))
+    assert len(items) == 20, (
+        "合集条目 {} 条 —— 应为 20（14 active + 6 archived）".format(len(items)))
     active = [i for i in items if i["status"] == "active"]
     archived = [i for i in items if i["status"] == "archived"]
-    assert len(active) == 13 and len(archived) == 6, (
+    assert len(active) == 14 and len(archived) == 6, (
         "active/archived 分布不对：{} / {}".format(len(active), len(archived)))
     for item in items:
         path = KB / "content" / item["file"]

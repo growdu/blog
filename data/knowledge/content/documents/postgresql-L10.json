@@ -4,7 +4,7 @@
   "items": [
     {
       "id": "L10-executor-learning-path-03-query-pipeline",
-      "title": "03 查询执行全景",
+      "title": "查询执行全景",
       "source": "docs/source-tracks/postgresql/L10-executor/learning-path/03-query-pipeline.md",
       "permalink": "/2026/08/18/source-tracks/postgresql/L10-executor/learning-path/03-query-pipeline/",
       "order": 0,

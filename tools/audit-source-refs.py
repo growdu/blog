@@ -53,9 +53,28 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 SRC_TREES = ("doc", "src", "contrib", "deps", "modules", "scripts",
               "tests", "tools", "utils", "auto")
 
-REF = re.compile(
-    r"(?P<path>(?:" + "|".join(SRC_TREES) + r")/[A-Za-z0-9_./-]+)"
-    r":(?P<start>\d+)(?:-(?P<end>\d+))?")
+#: 每个合集自己的行内引用一级目录 —— 与闸门
+#: ``check-source-citations.py`` 的 :data:`TRACK_PREFIXES` 同一张名单
+#: （那边的注释是正本，这边按需同步）。行内引用若不被认出来，
+#: 这条引用就**静默不进体检**——报告里没有它，也没有「跳过了它」
+#: 的痕迹，和闸门文档 7.4 同一类缺口。
+TRACK_PREFIXES = {
+    "vllm": ("vllm", "csrc", "rust", "examples", "benchmarks"),
+    # 2026-12-14：PyTorch 合集（torch/ aten/ c10/ …，见闸门同名片目）。
+    "pytorch": ("torch", "aten", "c10", "functorch", "caffe2", "test"),
+}
+
+
+def _ref_pattern(extra):
+    """行内引用的正则：全局一级目录 + 按合集追加的那批。"""
+    trees = "|".join(list(SRC_TREES) + list(extra))
+    return re.compile(
+        r"(?P<path>(?:" + trees + r")/[A-Za-z0-9_./-]+)"
+        r":(?P<start>\d+)(?:-(?P<end>\d+))?")
+
+
+#: 全树跑（``--docs docs``）时的默认正则——不带任何合集前缀。
+REF = _ref_pattern(())
 
 IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
@@ -130,6 +149,20 @@ def main() -> int:
         print("母稿目录不存在：{}".format(docs), file=sys.stderr)
         return 2
 
+    # 按 --docs 反推合集 id：docs/source-tracks/<id>/… → 套用该合集的
+    # 一级目录名单（与闸门 main() 里的 _track_id 同一个思路）。
+    track_roots = (REPO_ROOT / "docs" / "source-tracks").resolve()
+    docs_resolved = docs.resolve()
+    track = None
+    if docs_resolved != track_roots and track_roots in docs_resolved.parents:
+        rel = docs_resolved.relative_to(track_roots)
+        if rel.parts:
+            track = rel.parts[0]
+    ref = _ref_pattern(TRACK_PREFIXES.get(track, ()))
+    if track and TRACK_PREFIXES.get(track):
+        print("合集 {}：行内引用额外认 {}".format(
+            track, ", ".join(TRACK_PREFIXES[track])))
+
     total = 0
     suspect = 0
     for doc in sorted(docs.rglob("*.md")):
@@ -149,7 +182,7 @@ def main() -> int:
                 cache[rel] = found
             return cache[rel]
 
-        for m in REF.finditer(text):
+        for m in ref.finditer(text):
             rel = m.group("path")
             ln = int(m.group("start"))
             src = lines_of(rel)

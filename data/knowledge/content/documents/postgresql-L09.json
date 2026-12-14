@@ -4,7 +4,7 @@
   "items": [
     {
       "id": "L09-xlog-learning-path-09-wal-and-recovery",
-      "title": "09 WAL 与恢复",
+      "title": "WAL 与恢复",
       "source": "docs/source-tracks/postgresql/L09-xlog/learning-path/09-wal-and-recovery.md",
       "permalink": "/2026/08/18/source-tracks/postgresql/L09-xlog/learning-path/09-wal-and-recovery/",
       "order": 0,
@@ -16,7 +16,7 @@
     },
     {
       "id": "L09-xlog-learning-path-11-crash-recovery",
-      "title": "11 崩溃恢复深入",
+      "title": "崩溃恢复深入",
       "source": "docs/source-tracks/postgresql/L09-xlog/learning-path/11-crash-recovery.md",
       "permalink": "/2026/08/18/source-tracks/postgresql/L09-xlog/learning-path/11-crash-recovery/",
       "order": 10,

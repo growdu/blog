@@ -4,7 +4,7 @@
   "items": [
     {
       "id": "L13-replication-physical-learning-path-12-physical-replication",
-      "title": "12 物理复制深入",
+      "title": "物理复制深入",
       "source": "docs/source-tracks/postgresql/L13-replication-physical/learning-path/12-physical-replication.md",
       "permalink": "/2026/08/18/source-tracks/postgresql/L13-replication-physical/learning-path/12-physical-replication/",
       "order": 0,

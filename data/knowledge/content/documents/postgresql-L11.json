@@ -4,7 +4,7 @@
   "items": [
     {
       "id": "L11-optimizer-learning-path-18-optimizer-cost-model",
-      "title": "18 优化器：从 Query 到 Plan——代价模型、路径选择与连接算法",
+      "title": "优化器：从 Query 到 Plan——代价模型、路径选择与连接算法",
       "source": "docs/source-tracks/postgresql/L11-optimizer/learning-path/18-optimizer-cost-model.md",
       "permalink": "/2026/12/11/source-tracks/postgresql/L11-optimizer/learning-path/18-optimizer-cost-model/",
       "order": 0,

@@ -4,7 +4,7 @@
   "items": [
     {
       "id": "L12-commands-learning-path-19-ddl-execution-path",
-      "title": "19 DDL 的全链路：从命令分派到落盘",
+      "title": "DDL 的全链路：从命令分派到落盘",
       "source": "docs/source-tracks/postgresql/L12-commands/learning-path/19-ddl-execution-path.md",
       "permalink": "/2026/12/11/source-tracks/postgresql/L12-commands/learning-path/19-ddl-execution-path/",
       "order": 0,

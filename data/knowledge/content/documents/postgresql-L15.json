@@ -4,7 +4,7 @@
   "items": [
     {
       "id": "L15-replication-apply-learning-path-23-subscription-apply-and-ddl-sync",
-      "title": "23 订阅端 apply 与 DDL 同步：远端事务怎么在本地重放",
+      "title": "订阅端 apply 与 DDL 同步：远端事务怎么在本地重放",
       "source": "docs/source-tracks/postgresql/L15-replication-apply/learning-path/23-subscription-apply-and-ddl-sync.md",
       "permalink": "/2026/12/11/source-tracks/postgresql/L15-replication-apply/learning-path/23-subscription-apply-and-ddl-sync/",
       "order": 0,

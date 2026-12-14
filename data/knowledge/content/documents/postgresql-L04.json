@@ -4,7 +4,7 @@
   "items": [
     {
       "id": "L04-access-heap-learning-path-06-heap-and-mvcc",
-      "title": "06 堆表与 MVCC",
+      "title": "堆表与 MVCC",
       "source": "docs/source-tracks/postgresql/L04-access-heap/learning-path/06-heap-and-mvcc.md",
       "permalink": "/2026/08/18/source-tracks/postgresql/L04-access-heap/learning-path/06-heap-and-mvcc/",
       "order": 0,

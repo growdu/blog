@@ -4,7 +4,7 @@
   "items": [
     {
       "id": "L03-storage-learning-path-04-storage-abstraction",
-      "title": "04 存储抽象层 SMGR",
+      "title": "存储抽象层 SMGR",
       "source": "docs/source-tracks/postgresql/L03-storage/learning-path/04-storage-abstraction.md",
       "permalink": "/2026/08/18/source-tracks/postgresql/L03-storage/learning-path/04-storage-abstraction/",
       "order": 0,
@@ -16,7 +16,7 @@
     },
     {
       "id": "L03-storage-learning-path-05-buffer-manager",
-      "title": "05 缓冲区管理",
+      "title": "缓冲区管理",
       "source": "docs/source-tracks/postgresql/L03-storage/learning-path/05-buffer-manager.md",
       "permalink": "/2026/08/18/source-tracks/postgresql/L03-storage/learning-path/05-buffer-manager/",
       "order": 10,

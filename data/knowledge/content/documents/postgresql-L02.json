@@ -4,7 +4,7 @@
   "items": [
     {
       "id": "L02-postmaster-learning-path-15-background-processes",
-      "title": "15 后台进程家族：postmaster 拉起的每一个进程",
+      "title": "后台进程家族：postmaster 拉起的每一个进程",
       "source": "docs/source-tracks/postgresql/L02-postmaster/learning-path/15-background-processes.md",
       "permalink": "/2026/12/11/source-tracks/postgresql/L02-postmaster/learning-path/15-background-processes/",
       "order": 0,

@@ -4,7 +4,7 @@
   "items": [
     {
       "id": "L06-access-index-learning-path-07-btree-index",
-      "title": "07 B-Tree 索引",
+      "title": "B-Tree 索引",
       "source": "docs/source-tracks/postgresql/L06-access-index/learning-path/07-btree-index.md",
       "permalink": "/2026/08/18/source-tracks/postgresql/L06-access-index/learning-path/07-btree-index/",
       "order": 0,
@@ -15,7 +15,7 @@
     },
     {
       "id": "L06-access-index-learning-path-10-advanced-topics",
-      "title": "10 进阶特性",
+      "title": "进阶特性",
       "source": "docs/source-tracks/postgresql/L06-access-index/learning-path/10-advanced-topics.md",
       "permalink": "/2026/08/18/source-tracks/postgresql/L06-access-index/learning-path/10-advanced-topics/",
       "order": 10,
@@ -26,7 +26,7 @@
     },
     {
       "id": "L06-access-index-learning-path-20-index-am-framework",
-      "title": "20 索引访问方法：AM 通用层与扫描接口",
+      "title": "索引访问方法：AM 通用层与扫描接口",
       "source": "docs/source-tracks/postgresql/L06-access-index/learning-path/20-index-am-framework.md",
       "permalink": "/2026/12/11/source-tracks/postgresql/L06-access-index/learning-path/20-index-am-framework/",
       "order": 20,

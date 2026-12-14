@@ -1,0 +1,25 @@
+{
+  "id": "pytorch",
+  "title": "PyTorch 源码内核",
+  "subtitle": "",
+  "summary": "PyTorch 的每一层到底在做什么：架构地图与生态位、仓库六大层、Python 与 C++ 的边界、张量与算子分发、autograd 引擎、CUDA 后端与显存、分布式通信与编译链路，一个真实问题一条主线。",
+  "scope": {
+    "includes": [],
+    "excludes": []
+  },
+  "audience": [
+    "用 PyTorch 写过模型，想把「为什么这么设计」讲清楚的人。默认你会 Python，知道 CUDA 大概是什么；没读过 C++ 源码不要紧，每一步都给行号。"
+  ],
+  "prerequisites": [],
+  "outcomes": [
+    "走完这条线，你能指着 PyTorch trunk 的源码说清一次张量运算从 Python 到 kernel 的完整路径：壳与本体怎么挂、算子怎么按能力标签分发、反向图怎么被引擎调度、显存怎么被缓存分配器管住，也能判断一个训练或推理问题出在层、算子、梯度还是显存。"
+  ],
+  "status": "active",
+  "series_order": [
+    "L1"
+  ],
+  "recommended_start_series": "L1",
+  "related_collections": [],
+  "updated_at": "2026-12-14",
+  "migration_note": "结构由 learning-path.json 派生（tools/build-knowledge.py bootstrap）；scope/prerequisites/related_collections 为编辑字段，就地策展。"
+}

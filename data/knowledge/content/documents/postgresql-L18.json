@@ -4,7 +4,7 @@
   "items": [
     {
       "id": "L18-foreign-learning-path-14-column-store",
-      "title": "14 列存与 cstore_fdw",
+      "title": "列存与 cstore_fdw",
       "source": "docs/source-tracks/postgresql/L18-foreign/learning-path/14-column-store.md",
       "permalink": "/2026/08/18/source-tracks/postgresql/L18-foreign/learning-path/14-column-store/",
       "order": 0,
