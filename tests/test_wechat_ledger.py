@@ -84,7 +84,10 @@ def _init_git_repo(repo: Path) -> None:
         )
         assert res.returncode == 0, f"git {args} failed: {res.stderr}"
 
-    run("init", "-b", "master")
+    # `git init -b <branch>` 需要 git ≥ 2.28；本机系统 git 更老，
+    # 用 init + symbolic-ref 等价替代
+    run("init")
+    run("symbolic-ref", "HEAD", "refs/heads/master")
     run("config", "user.name", "Test Bot")
     run("config", "user.email", "test@example.com")
     run("add", "-A")
