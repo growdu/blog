@@ -9,24 +9,24 @@
       "media_id": "08QUqqaDBm_vIgdclIU8XPUmp1LlTLYWMPbky0PWc_0sMNdfyVY7y2xrLER-9ZDe",
       "title": "PostgreSQL 源码内核｜L14.41 逻辑复制：一个事务的完整旅程（1/2）",
       "source_sha256": "4bdcc3363aaaac0d83243ffc413d4e1fb29741672e89be6a8956d1a912495e6d",
-      "content_sha256": "2f18e34350a877e5a8edcd8ffb6437486a7e2e1271043918dba4b9815c8fde93",
+      "content_sha256": "02e3a69d393857c3be2a4f5a0ef0c8e11ee81d787ab4bae3ef2f6ebc6209274a",
       "cover_sha256": "69fb9f3dd06a263438642e87b1300e20793425cc0d417d8fc51a29ffa3940895",
       "generator_version": "0.1.0",
       "part": 1,
       "parts": 2,
       "created_at": "2026-12-14T12:42:43Z",
-      "updated_at": "2026-12-14T12:50:47Z",
+      "updated_at": "2026-12-14T12:59:29Z",
       "previous_media_ids": [],
       "part_drafts": [
         {
           "media_id": "08QUqqaDBm_vIgdclIU8XPUmp1LlTLYWMPbky0PWc_0sMNdfyVY7y2xrLER-9ZDe",
           "title": "PostgreSQL 源码内核｜L14.41 逻辑复制：一个事务的完整旅程（1/2）",
-          "content_sha256": "2f18e34350a877e5a8edcd8ffb6437486a7e2e1271043918dba4b9815c8fde93"
+          "content_sha256": "02e3a69d393857c3be2a4f5a0ef0c8e11ee81d787ab4bae3ef2f6ebc6209274a"
         },
         {
           "media_id": "08QUqqaDBm_vIgdclIU8XN7EkgkDOxOkV4XTQOlNJAHHD5KEf6XLDaTLDPR2PfPr",
           "title": "PostgreSQL 源码内核｜L14.41 逻辑复制：一个事务的完整旅程（2/2）",
-          "content_sha256": "6a3193c04b44891a2cdf5f6945b16220643489be8e3d2455d3cc724c771e3649"
+          "content_sha256": "7d01dd689b268f2e2527c90b559ebe70976e5a789c20623e7c64ed6f46ce50e8"
         }
       ]
     }
