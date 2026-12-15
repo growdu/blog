@@ -11,6 +11,16 @@
       "role": "core",
       "status": "published",
       "summary": "显存为什么只涨不跌：cudaMalloc 太贵所以批发出租——512B 取整、块池与 best-fit 检索、段拆分与释放合并、recordStream 的跨流事件、OOM 报错里 reserved 与 allocated 两种口径。按本机源码树逐字核验。"
+    },
+    {
+      "id": "L4-cuda-backend-stream-launch-graph",
+      "title": "Stream：从 kernel 发射到结果就绪",
+      "source": "docs/source-tracks/pytorch/L4-cuda-backend/stream-launch-graph/index.md",
+      "permalink": "/2026/12/14/source-tracks/pytorch/L4-cuda-backend/stream-launch-graph/",
+      "order": 10,
+      "role": "core",
+      "status": "published",
+      "summary": "从三尖括号到结果就绪：kernel 发射是异步投递、流是 GPU 任务队列、当前流是线程本地账、wait_stream 等的是 GPU 侧依赖不是 CPU、CUDA Graph 把上千次发射压成一次重放。按本机源码树逐字核验。"
     }
   ]
 }
