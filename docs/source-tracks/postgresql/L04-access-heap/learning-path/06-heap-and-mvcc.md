@@ -21,7 +21,7 @@ heap page 的 tuple 链里，所以 VACUUM 承担了 InnoDB purge 的职责。�
 > 相关：[08 锁与并发](../../L05-access-transam/learning-path/08-locks-and-concurrency.md) ·
 > [13 逻辑复制](../../L14-replication-logical/learning-path/13-logical-replication.md)
 
-## 6.1 页面布局
+## 1 页面布局
 
 ```
 Page (8KB)
@@ -57,7 +57,7 @@ typedef struct ItemIdData {
 } ItemIdData;
 ```
 
-## 6.2 HeapTuple 与 HeapTupleHeader
+## 2 HeapTuple 与 HeapTupleHeader
 
 ```c
 // src/include/access/htup_details.h
@@ -84,7 +84,7 @@ typedef struct HeapTupleFields {
 
 `t_xmin` 是 **创建事务**，`t_xmax` 是 **删除/锁事务**。当 `t_xmax != 0` 且对应事务未提交时，tuple 还在；提交后才真正“死掉”。
 
-## 6.3 可见性判断
+## 3 可见性判断
 
 `src/backend/access/heap/heapam_visibility.c:HeapTupleSatisfiesMVCC()` 是核心：
 
@@ -115,7 +115,7 @@ bool HeapTupleSatisfiesMVCC(HeapTuple tuple, Snapshot snapshot,
 
 注：这是简化版，PG 17+ 区分了 `HeapTupleSatisfiesMVCC` 与 `HeapTupleIsVisible`，后者多走快照队列。
 
-### 6.3.1 clog
+### 1 clog
 
 判断一个事务是否提交，不是查 catalog，而是查 `clog`（commit log）。
 
@@ -124,11 +124,11 @@ bool HeapTupleSatisfiesMVCC(HeapTuple tuple, Snapshot snapshot,
 - 每个事务占 2 bit：`COMMITED/ABORTED/IN_PROGRESS/SUB_COMMITTED`
 - API：`TransactionIdDidCommit(xid)`
 
-### 6.3.2 subtrans
+### 2 subtrans
 
 嵌套子事务时，clog 只记录最外层 xid 的提交状态。子事务提交状态存在 `pg_subtrans`（其实是 SLRU 化的子结构）。
 
-## 6.4 Hint bits
+## 4 Hint bits
 
 tuple header 上的 hint bit 是性能优化：
 - `HEAP_XMIN_COMMITTED`
@@ -148,9 +148,9 @@ if (TransactionIdDidCommit(tup->t_xmin)) {
 
 **关键**：写 hint bit 会让 tuple 变脏。极端场景下，hint bit 写入可以占整体 dirty page 的 80%，是 IO 放大源。
 
-## 6.5 插入 / 更新 / 删除
+## 5 插入 / 更新 / 删除
 
-### 6.5.1 heap_insert
+### 3 heap_insert
 
 ```c
 Oid heap_insert(Relation relation, HeapTuple tup, CommandId cid,
@@ -165,7 +165,7 @@ Oid heap_insert(Relation relation, HeapTuple tup, CommandId cid,
 }
 ```
 
-### 6.5.2 heap_update
+### 4 heap_update
 
 ```c
 TM_Result heap_update(Relation relation, ItemPointer otid, HeapTuple newtup,
@@ -186,7 +186,7 @@ TM_Result heap_update(Relation relation, ItemPointer otid, HeapTuple newtup,
 - **PG 的 UPDATE 不 in-place**：老 tuple 的 `t_xmax` 设为当前 xid，新 tuple 写入（同一 page 或新 page），两者通过 ctid 链串联。
 - 索引条目指向 ctid；如果索引键变了，需要新加索引条目。
 
-### 6.5.3 heap_delete
+### 5 heap_delete
 
 ```c
 TM_Result heap_delete(...)
@@ -197,7 +197,7 @@ TM_Result heap_delete(...)
 }
 ```
 
-## 6.6 HOT（Heap-Only Tuples）
+## 6 HOT（Heap-Only Tuples）
 
 PG 8.3+ 的核心优化。规则：
 - 新 tuple 与老 tuple 都在 **同一页**
@@ -213,7 +213,7 @@ if (HeapTupleIsHeapOnly(newtup) || ...)
 
 HOT 收益：减少索引更新量；代价：链过长影响读。`VACUUM` 后回收老 tuple。
 
-## 6.7 Pruning（页面内清理）
+## 7 Pruning（页面内清理）
 
 页面内死的 tuple 不立即清除（vacuumlazy 才回收），但通过 pruneheap **释放 ItemIdData 槽位**，让出空间给新插入。
 
@@ -233,7 +233,7 @@ void heap_page_prune_opt(Relation relation, Buffer buffer)
 - `SELECT` 看到 LP_DEAD 项过多时
 - `UPDATE/INSERT` 时若 freespace map 显示不足
 
-## 6.8 VACUUM
+## 8 VACUUM
 
 `src/backend/access/heap/vacuumlazy.c:heap_vacuum_lazy()`。
 
@@ -257,7 +257,7 @@ void heap_vacuum_lazy(Relation rel, VacuumParams *params,
 - **FSM**：记录 page 剩余空间，insert 时优先挑。
 - **aggressive vacuum**：手动 `VACUUM FREEZE` 时强制全表扫描并冻结老 tuple。
 
-## 6.9 Autovacuum
+## 9 Autovacuum
 
 `src/backend/postmaster/autovacuum.c`：
 - launcher 进程周期性 `SELECT * FROM pg_class WHERE reloptions ...` 找需要 vacuum 的表
@@ -269,9 +269,9 @@ void heap_vacuum_lazy(Relation rel, VacuumParams *params,
 - `autovacuum_naptime`
 - `autovacuum_max_workers`
 
-## 6.10 实战
+## 10 实战
 
-### 6.10.1 pageinspect 查页面
+### 6 pageinspect 查页面
 
 ```sql
 postgres=# CREATE EXTENSION pageinspect;
@@ -284,7 +284,7 @@ postgres=# SELECT lp, lp_off, lp_flags, lp_len, t_xmin, t_xmax, t_data
            FROM heap_page_items(get_raw_page('t', 0));
 ```
 
-### 6.10.2 看 HOT 链
+### 7 看 HOT 链
 
 ```sql
 postgres=# UPDATE t SET v = 'a2' WHERE id = 1;
@@ -295,7 +295,7 @@ postgres=# SELECT lp, lp_off, lp_len, t_xmin, t_xmax, t_ctid
 -- 新 tuple (lp=2) t_xmin = 当前 xid, t_xmax = 0
 ```
 
-### 6.10.3 看 xmin/xmax 与 clog
+### 8 看 xmin/xmax 与 clog
 
 ```sql
 postgres=# SELECT pg_xact_status(t_xmin::xid8), t_xmin,
@@ -309,7 +309,7 @@ postgres=# SELECT pg_xact_status(t_xmin::xid8), t_xmin,
 > `function pg_xact_status(xid) does not exist`。PG 13 之前的写法是
 > `pg_xact_status(t_xmin::text::xid)`（那时 `pg_xact_status` 收的是 `xid`）。
 
-### 6.10.4 手动 freeze
+### 9 手动 freeze
 
 ```sql
 postgres=# VACUUM (FREEZE, VERBOSE) t;
@@ -317,7 +317,7 @@ postgres=# VACUUM (FREEZE, VERBOSE) t;
 
 `VERBOSE` 会输出每个 page 的 prune、dead、frozen 数量。
 
-### 6.10.5 GDB 跟踪
+### 10 GDB 跟踪
 
 ```bash
 (gdb) b heapam.c:heap_insert
@@ -349,7 +349,7 @@ postgres=# VACUUM (FREEZE, VERBOSE) t;
 
 所以日常排查用不上它们（`HeapTupleHeaderGetCmin` 至今仍在用，只是不该拿它们当提示位看）。
 
-## 6.11 与 InnoDB 对照（重要）
+## 11 与 InnoDB 对照（重要）
 
 | 维度 | PostgreSQL Heap | InnoDB |
 | --- | --- | --- |
@@ -363,7 +363,7 @@ postgres=# VACUUM (FREEZE, VERBOSE) t;
 
 读 PG 源码时，**时刻记住**：没有 undo log。所有“历史”信息都在 tuple 链里。所以 PG 的 VACUUM 实际上是 InnoDB 的 “purge”——回收老版本 + 维护 undo。
 
-## 6.12 主篇小结
+## 12 主篇小结
 
 - 堆表页面 = PageHeader + ItemId 数组 + HeapTuples + Special。
 - MVCC 通过 `t_xmin / t_xmax` + clog + Snapshot 协作完成。
@@ -374,16 +374,16 @@ postgres=# VACUUM (FREEZE, VERBOSE) t;
 下一章 [07 B-Tree 索引](../../L06-access-index/learning-path/07-btree-index.md) 进入 PG 的默认索引，也是最常被问到
 “它到底怎么实现的”话题。
 
-> 下面 6.13 ~ 6.21 是**进阶篇**，把主篇没展开的模块补齐；读完主篇可以直接跳到
-> 6.22 进阶篇小结，或者从 6.23 图示回看结构。
+> 下面 13 ~ 21 是**进阶篇**，把主篇没展开的模块补齐；读完主篇可以直接跳到
+> 22 进阶篇小结，或者从 23 图示回看结构。
 
-## 6.13 进阶：TOAST 大对象存储
+## 13 进阶：TOAST 大对象存储
 
-### 6.13.1 TOAST 的目的
+### 11 TOAST 的目的
 
 PG page size 默认 8KB。如果一行数据 > 2KB（`TOAST_TUPLE_THRESHOLD`），会自动触发 TOAST（The Oversized-Attribute Storage Technique）。
 
-### 6.13.2 TOAST 策略
+### 12 TOAST 策略
 
 ```c
 // src/backend/access/common/toast_internals.h
@@ -400,7 +400,7 @@ typedef enum ToastCompressionStrategy {
 - `EXTERNAL`：不压，external
 - `MAIN`：优先 inline，超过阈值再 external（保持 inline 16KB 容量）
 
-### 6.13.3 TOAST 表结构
+### 13 TOAST 表结构
 
 ```sql
 -- 自动创建
@@ -423,7 +423,7 @@ typedef struct {
 } FormData_pg_toast_<chunk_id>;
 ```
 
-### 6.13.4 读写路径
+### 14 读写路径
 
 ```c
 // src/backend/access/heap/heaptoast.c
@@ -438,7 +438,7 @@ struct varlena *heap_tuple_untoast_attr(struct varlena *attr);
 2. 调 `pg_toast_*` 读 chunk table，合并
 3. （可选）解压
 
-### 6.13.5 TOAST 索引
+### 15 TOAST 索引
 
 ```sql
 -- toast 表也有索引
@@ -447,9 +447,9 @@ SELECT relname FROM pg_class WHERE relname LIKE 'pg_toast_%_index';
 
 索引是 `chunk_id, chunk_seq` 上的 btree。读时顺序扫这一组合。
 
-## 6.14 进阶：heap tuple 的 hint bits 完整语义
+## 14 进阶：heap tuple 的 hint bits 完整语义
 
-### 6.14.1 完整位定义
+### 16 完整位定义
 
 ```c
 // src/include/access/htup_details.h
@@ -473,7 +473,7 @@ SELECT relname FROM pg_class WHERE relname LIKE 'pg_toast_%_index';
 // 表示 xmin 在所有活跃事务之前 → 视为 INVALID（=0）
 ```
 
-### 6.14.2 Hint bits 写入时机
+### 17 Hint bits 写入时机
 
 1. **读时 lazy**：第一次检查可见性时，查 clog，发现结果后写入 hint bit
 2. **写时 eager**：`heap_update` / `heap_delete` 时如果发现 clog 已 commit，直接写 hint bit
@@ -495,9 +495,9 @@ SetHintBits(HeapTupleHeader tuple, Buffer buffer, uint16 infomask,
 
 **性能影响**：读时写 hint bit 可能让 80%+ page 变 dirty，导致大量 IO。PG 18 用 WAL 减少冗余（hint bit 写入不计 WAL，因为不需要 redo）。
 
-## 6.15 进阶：lazy vacuum 完整流程
+## 15 进阶：lazy vacuum 完整流程
 
-### 6.15.1 入口
+### 18 入口
 
 `src/backend/access/heap/vacuumlazy.c:heap_vacuum_lazy()`：
 
@@ -518,7 +518,7 @@ void heap_vacuum_lazy(Relation rel, VacuumParams *params,
 }
 ```
 
-### 6.15.2 heap_prune_page 详解
+### 19 heap_prune_page 详解
 
 ```c
 void heap_page_prune(Relation rel, Buffer buffer, OldestXmin oldestxmin,
@@ -542,7 +542,7 @@ void heap_page_prune(Relation rel, Buffer buffer, OldestXmin oldestxmin,
 }
 ```
 
-### 6.15.3 lazy_vacuum_heap
+### 20 lazy_vacuum_heap
 
 ```c
 static void lazy_vacuum_heap(Relation rel, LVPageStats *vacrelstats)
@@ -559,7 +559,7 @@ static void lazy_vacuum_heap(Relation rel, LVPageStats *vacrelstats)
 }
 ```
 
-### 6.15.4 aggressive vacuum
+### 21 aggressive vacuum
 
 ```sql
 VACUUM (FREEZE, VERBOSE) t;
@@ -570,7 +570,7 @@ VACUUM (FREEZE, VERBOSE) t;
 - 跳过 vm 优化（重写所有 page）
 - 用于表被大量 UPDATE 时
 
-### 6.15.5 anti-wraparound vacuum
+### 22 anti-wraparound vacuum
 
 ```sql
 postgres=# SELECT relname, age(relfrozenxid) FROM pg_class
@@ -581,9 +581,9 @@ postgres=# SELECT relname, age(relfrozenxid) FROM pg_class
 
 `pg_database.datfrozenxid` 全实例最老的 relfrozenxid。
 
-## 6.16 进阶：snapshot 实现细节
+## 16 进阶：snapshot 实现细节
 
-### 6.16.1 GetSnapshotData
+### 23 GetSnapshotData
 
 `src/backend/storage/ipc/procarray.c:GetSnapshotData()`：
 
@@ -608,20 +608,20 @@ Snapshot GetSnapshotData(Snapshot snapshot)
 }
 ```
 
-### 6.16.2 PG 17 快照优化
+### 24 PG 17 快照优化
 
 PG 17+ 把快照信息存到 `ProcArrayLock` 上的 `procArrayGroupNext`，减少 lock 持有时间。
 
-### 6.16.3 Hot Standby 快照
+### 25 Hot Standby 快照
 
 recovery 模式下也需要快照：
 - replay 时把每个事务的 xid → snapshot xmin
 - standby 的查询拿这个 xmin
 - `hot_standby_feedback` 让 primary 知道 standby 看到的最老 xid
 
-## 6.17 进阶：READ COMMITTED 的特殊语义
+## 17 进阶：READ COMMITTED 的特殊语义
 
-### 6.17.1 EvalPlanQual (EPQ)
+### 26 EvalPlanQual (EPQ)
 
 在 `READ COMMITTED` 下：
 - UPDATE 遇到 row 已被另一个并发事务修改过
@@ -637,7 +637,7 @@ recovery 模式下也需要快照：
 // 4. 如果不符合 → 跳过
 ```
 
-### 6.17.2 READ COMMITTED vs REPEATABLE READ
+### 27 READ COMMITTED vs REPEATABLE READ
 
 ```c
 // executor
@@ -646,9 +646,9 @@ estate->es_snapshot = GetSnapshotData(snapshot);
 // REPEATABLE READ: 事务第一个 query 时取一次
 ```
 
-## 6.18 进阶：visibilitymap 算法
+## 18 进阶：visibilitymap 算法
 
-### 6.18.1 数据结构
+### 28 数据结构
 
 `src/backend/access/heap/visibilitymap.c`：
 
@@ -662,14 +662,14 @@ typedef struct {
 
 每个 visibility map page 覆盖 32768 个 heap page（32K）。
 
-### 6.18.2 三种状态
+### 29 三种状态
 
 每 page 有 3 个位：
 - `VISIBILITYMAP_ALL_VISIBLE`：所有 tuple 对所有活跃事务可见 → index-only scan 可用
 - `VISIBILITYMAP_ALL_FROZEN`：所有 tuple 的 xmin < frozenXid
 - `VISIBILITYMAP_HAS_DEAD_TUPLES`（PG 17+）：有死 tuple 需要 prune
 
-### 6.18.3 visibilitymap_get_status
+### 30 visibilitymap_get_status
 
 ```c
 bool visibilitymap_get_status(Relation rel, BlockNumber blkno, uint8 flags)
@@ -691,7 +691,7 @@ bool visibilitymap_get_status(Relation rel, BlockNumber blkno, uint8 flags)
 }
 ```
 
-### 6.18.4 visibilitymap_set
+### 31 visibilitymap_set
 
 ```c
 void visibilitymap_set(Relation rel, BlockNumber blkno,
@@ -710,9 +710,9 @@ void visibilitymap_set(Relation rel, BlockNumber blkno,
 }
 ```
 
-## 6.19 进阶：free space map (FSM)
+## 19 进阶：free space map (FSM)
 
-### 6.19.1 数据结构
+### 32 数据结构
 
 `src/backend/storage/freespace/freespace.c`：
 
@@ -724,7 +724,7 @@ typedef struct {
 } FSMAddress;
 ```
 
-### 6.19.2 等级 0-255
+### 33 等级 0-255
 
 ```c
 // level 0 = 0 - 7 bytes
@@ -745,7 +745,7 @@ void RecordAndGetPageWithFreeSpace(Relation rel, BlockNumber oldPage,
 }
 ```
 
-### 6.19.3 插入时的顺序
+### 34 插入时的顺序
 
 ```c
 // heap_insert
@@ -770,7 +770,7 @@ for (int ntries = 0; ntries < max_pages; ntries++) {
 
 如果都失败，最后走 relation extension。
 
-## 6.20 进阶：catalog 表的 MVCC 行为
+## 20 进阶：catalog 表的 MVCC 行为
 
 PG 的 catalog 表（pg_class / pg_attribute / ...）也是普通 heap 表，**有同样的 MVCC 行为**。
 
@@ -790,7 +790,7 @@ CacheInvalidateRelcache(Relation rel);  // 广播
 
 这让 PG 的 catalog 修改是事务性的。
 
-### 6.20.1 一致性问题
+### 35 一致性问题
 
 ```
 backend A: 启动事务 → 读 pg_class
@@ -804,7 +804,7 @@ PG 的方案：
 
 实际效果：READ COMMITTED 下能很快看到新 schema，REPEATABLE READ 下也是。
 
-## 6.21 进阶：HIO / 高并发插入
+## 21 进阶：HIO / 高并发插入
 
 `src/backend/access/heap/hio.c` 处理 high-concurrency insert：
 
@@ -826,7 +826,7 @@ Buffer RelationGetBufferForTuple(Relation relation, Size len,
 }
 ```
 
-### 6.21.1 并发扩展
+### 36 并发扩展
 
 PG 18+ 支持 concurrent relation extension：
 - 多个 backend 同时调 extend 时不竞争
@@ -834,7 +834,7 @@ PG 18+ 支持 concurrent relation extension：
 
 `src/backend/storage/smgr/bulk_write.c` 是 AIO 时代的核心。
 
-## 6.22 进阶篇小结
+## 22 进阶篇小结
 
 - TOAST 用 chunk table + 压缩存放大对象。
 - Hint bit 通过 lazy write 减少 clog 查询；脏 page 比例高是主要 IO 源。
@@ -847,9 +847,9 @@ PG 18+ 支持 concurrent relation extension：
 下一节给 07 章补 B-Tree 索引的进阶深度。
 
 
-## 6.23 图示
+## 23 图示
 
-### 6.23.1 Heap Page 字节级布局
+### 37 Heap Page 字节级布局
 
 ```mermaid
 graph TB
@@ -876,7 +876,7 @@ graph TB
     style HT fill:#ffccbc
 ```
 
-### 6.23.2 HeapTupleHeader 字段语义
+### 38 HeapTupleHeader 字段语义
 
 ```mermaid
 graph LR
@@ -905,7 +905,7 @@ graph LR
     style X4 fill:#ffccbc
 ```
 
-### 6.23.3 MVCC 可见性判定流
+### 39 MVCC 可见性判定流
 
 ```mermaid
 flowchart TD
@@ -938,7 +938,7 @@ flowchart TD
     style D fill:#fff9c4
 ```
 
-### 6.23.4 UPDATE 流程（含 HOT 判断）
+### 40 UPDATE 流程（含 HOT 判断）
 
 ```mermaid
 flowchart TB
@@ -963,7 +963,7 @@ flowchart TB
     style HP fill:#c8e6c9
 ```
 
-### 6.23.5 HOT 链结构
+### 41 HOT 链结构
 
 ```mermaid
 graph LR
@@ -986,7 +986,7 @@ graph LR
     style L2 fill:#c8e6c9
 ```
 
-### 6.23.6 Lazy Vacuum 工作流
+### 42 Lazy Vacuum 工作流
 
 ```mermaid
 flowchart TB
@@ -1019,7 +1019,7 @@ flowchart TB
 | 表越涨越大 | `pg_stat_user_tables.n_dead_tup` + `pg_stat_progress_vacuum` | dead tuple 堆积说明回收跟不上，要么 VACUUM 没跑，要么被长事务挡住 |
 | 回收不掉 | `pg_stat_activity` 里的长事务 | 事务不结束，`OldestXmin` 就压着，VACUUM 永远只能干等 |
 
-## 6.24 同系列前后文
+## 24 同系列前后文
 
 - 上一篇：[B-tree 的分裂与并发、Hash 索引的实现](../../L07-access-nbtree/learning-path/16-btree-hash-internals.md)
   —— 索引内部讲完，回到底层堆表与 MVCC。

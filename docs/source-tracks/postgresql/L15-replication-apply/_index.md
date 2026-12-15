@@ -50,8 +50,8 @@ tags:
 
 ## 主线章节
 
-| 章 | 章节 | 回答什么问题 |
+| 序 | 章节 | 回答什么问题 |
 | --- | --- | --- |
-| 23 | [订阅端 apply 与 DDL 同步](./learning-path/23-subscription-apply-and-ddl-sync.md) | 订阅端怎么 apply 一条变更？冲突怎么检测？ |
+| 1 | [订阅端 apply 与 DDL 同步](./learning-path/23-subscription-apply-and-ddl-sync.md) | 订阅端怎么 apply 一条变更？冲突怎么检测？ |
 
 > 主线一共 25 章，顺序见[这条线的落地页](../_index.md)。

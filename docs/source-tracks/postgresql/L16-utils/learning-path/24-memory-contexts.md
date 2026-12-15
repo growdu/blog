@@ -38,7 +38,7 @@ PG 内核其它模块没读过也不影响。
 
 ---
 
-## 24.1 为什么 PG 不用 malloc/free
+## 1 为什么 PG 不用 malloc/free
 
 PG 的一台 backend 在一秒钟里能做出几百万次小分配：解析一棵树要分配几十万个
 节点，执行一条 `SELECT` 要为每个元组算表达式、拼一份结果集。绝大多数这些
@@ -83,7 +83,7 @@ PG 的答案不是「更好地用 malloc」，而是**换一种释放的粒度**
 所以 PG 的代码里几乎看不到 `if (p == NULL)`。内存耗尽被归类成**普通错误**，
 和语法错误一样走 `ERROR` 路径，而不是一个需要调用方分支处理的特殊返回值。
 
-## 24.2 上下文是什么：一棵树
+## 2 上下文是什么：一棵树
 
 **内存上下文（memory context）** 是一次分配的「归属单位」。它不是一块内存，
 而是一份**归属关系**：谁分配出来的，就归谁管。
@@ -138,7 +138,7 @@ typedef struct MemoryContextData
 `MemoryContext` 这个名字有点误导：它是**指向结构的指针**，不是结构本身。
 `src/include/nodes/memnodes.h:136` 那行注释专门提醒了这件事。
 
-### 24.2.1 上下文树长什么样
+### 1 上下文树长什么样
 
 ```mermaid
 flowchart TD
@@ -164,7 +164,7 @@ flowchart TD
 这张图是本章后面所有内容的骨架：**树上的位置 = 内存的生命期**。
 越靠近根，活得越久；越往叶子上，活得越短、越频繁地被回收。
 
-## 24.3 创建上下文
+## 3 创建上下文
 
 最常用的创建接口是 `AllocSetContextCreate`，声明在
 `src/include/utils/memutils.h:124`。它其实是**一层包装宏**，真正的实现在
@@ -238,7 +238,7 @@ AllocSetContextCreateInternal(MemoryContext parent,
 下次建同规格的上下文直接复用。这在短命上下文极多的执行器里省下不少
 `malloc`/`free`。
 
-### 24.3.1 四种上下文实现
+### 2 四种上下文实现
 
 `MemoryContextMethods` 是虚表，`mcxt.c:47` 的 `mcxt_methods[]` 数组把四种
 实现挂上去：
@@ -274,9 +274,9 @@ static const MemoryContextMethods mcxt_methods[] = {
 日常写扩展时几乎只用 `AllocSetContextCreate`。后三种是给「分配模式很特殊」
 的场景准备的，比如 `BumpContext` 内部没有 chunk 头，因此分配更密集。
 
-## 24.4 分配与释放
+## 4 分配与释放
 
-### 24.4.1 palloc：落在当前上下文
+### 3 palloc：落在当前上下文
 
 `palloc` 的定义在 `src/backend/utils/mmgr/mcxt.c:1345`：
 
@@ -333,7 +333,7 @@ palloc(Size size)
 - `MCXT_ALLOC_NO_OOM` —— 允许返回 NULL 而不是报错。
 - `MCXT_ALLOC_ZERO` —— 清零。
 
-### 24.4.2 pfree：不需要知道当前上下文
+### 4 pfree：不需要知道当前上下文
 
 `pfree` 在 `src/backend/utils/mmgr/mcxt.c:1559`：
 
@@ -371,7 +371,7 @@ PG 要求所有上下文实现产出的 chunk 都**紧挨着**（不留空隙）
 这也解释了为什么 `pfree` 不接受 NULL——它必须靠指针反查上下文，
 NULL 没有可查的头。
 
-### 24.4.3 repalloc 与字符串复制
+### 5 repalloc 与字符串复制
 
 `repalloc`（`mcxt.c:1579`）改一块已分配内存的大小。它的第一个参数是
 **旧指针**，所以它同样不需要当前上下文；但这带来一个约束：
@@ -400,7 +400,7 @@ MemoryContextStrdup(MemoryContext context, const char *string)
 用当前上下文。PG 里凡是出现裸 `strdup`/`malloc` 的地方都要留心——
 那些内存**不属于**任何上下文，进程退出前不会被回收，属于典型泄漏源。
 
-## 24.5 当前上下文：MemoryContextSwitchTo
+## 5 当前上下文：MemoryContextSwitchTo
 
 「下一块内存在哪」这件事，由一个全局变量决定：`CurrentMemoryContext`。
 定义在 `src/backend/utils/mmgr/mcxt.c:144`，声明在
@@ -467,7 +467,7 @@ flowchart LR
 但「分配时当前上下文是谁」必须清楚。`repalloc`（`mcxt.c:1579`）走的是
 同一条反查路径：它拿到旧指针，从 chunk 头找出所属上下文，再把内容搬过去。
 
-## 24.6 八个全局上下文
+## 6 八个全局上下文
 
 `src/include/utils/memutils.h:58` 到 `memutils.h:67` 声明了这些全局变量。
 它们的用途，README 的「Globally Known Contexts」一节讲得最全。整理成表：
@@ -536,7 +536,7 @@ MemoryContextInit(void)
 `AssertNotInCriticalSection`）；而 PANIC 发生时错误处理代码自己还要分配内存——
 那就死锁了。
 
-## 24.7 每事务上下文
+## 7 每事务上下文
 
 现在把树和时间轴对上。事务内存这一组函数，REL_18_7 里的名字是：
 
@@ -648,7 +648,7 @@ AtSubStart_Memory(void)
 `AtSubCommit_Memory`（`xact.c:1645`）在提交时做了个折中：
 如果子上下文**是空的**，就删掉它（省掉一次泄漏），否则留着。
 
-### 24.7.1 提交与回滚
+### 6 提交与回滚
 
 提交时，`src/backend/access/transam/xact.c:1607`：
 
@@ -819,11 +819,11 @@ flowchart TD
     style N fill:#dcfce7,stroke:#16a34a,color:#000
 ```
 
-## 24.8 错误恢复：内存怎么被回收
+## 8 错误恢复：内存怎么被回收
 
 这一节是 PG 错误模型在内存上的对应面，也是本章最值得读的部分。
 
-### 24.8.1 PG_TRY / PG_CATCH 只是栈，不是内存
+### 7 PG_TRY / PG_CATCH 只是栈，不是内存
 
 `PG_TRY` 展开来就是 `sigsetjmp`，`src/include/utils/elog.h:388`：
 
@@ -869,7 +869,7 @@ flowchart TD
 回收内存的责任在两个地方：一是**错误处理代码本身**把当前上下文切到
 `ErrorContext`；二是**事务层**在错误之后 reset 事务上下文。
 
-### 24.8.2 错误处理期间：切到 ErrorContext
+### 8 错误处理期间：切到 ErrorContext
 
 `elog.c` 的错误上报流程，`src/backend/utils/error/elog.c:490` 起：
 
@@ -951,7 +951,7 @@ handler 要在**还能分配内存**的状态下跑。`ErrorContext` 是唯一�
 递归报错（错误处理里又出错）时，`errstart`（`elog.c:423`）会把
 `ErrorContext` 整个 reset 掉（`elog.c:430`），避免错误数据无限堆积。
 
-### 24.8.3 ERROR 断事务，不断会话
+### 9 ERROR 断事务，不断会话
 
 PG 的错误模型常被概括成「ERROR 断事务不断会话」。在内存上这句话有精确的
 对应：
@@ -972,7 +972,7 @@ PG 的错误模型常被概括成「ERROR 断事务不断会话」。在内存�
 语句级的临时数据被回收，缓存层的长期副本留着，所以下一条命令来的时候，
 语法树、目录缓存都还在。
 
-### 24.8.4 错误期间不能分配内存吗
+### 10 错误期间不能分配内存吗
 
 能，但有条件。`MemoryContextAlloc`（`mcxt.c:1190`）里有一句
 `AssertNotInCriticalSection(context)`（`mcxt.c:1196`）：
@@ -1014,7 +1014,7 @@ MemoryContextAlloc(MemoryContext context, Size size)
 `AssertNotInCriticalSection` 的定义在 `mcxt.c:181`，逻辑是：
 「要么现在不在临界区，要么这个上下文被允许在临界区里分配」。
 
-## 24.9 与共享内存的分工
+## 9 与共享内存的分工
 
 一句话把边界讲清：**本章讲的是进程私有堆**。共享内存是另一套系统，
 代码在 `src/backend/storage/ipc/shmem.c`，入口是 `ShmemInitHash`
@@ -1112,13 +1112,13 @@ ShmemInitHash(const char *name,		/* table string name for shmem index */
 子树里，而不是 `CacheMemoryContext`——`CacheMemoryContext` 装的是
 **条目**（缓存里的元数据副本）。
 
-## 24.10 对象管理：typcache 与 relcache 的内存归属
+## 10 对象管理：typcache 与 relcache 的内存归属
 
 「对象管理」在 PG 里有一层具体含义：**系统目录里的行，在每个 backend 里
 都有一份本地副本**。这些副本存在哪、什么时候失效，是内存管理里最贴近
 业务的一环。
 
-### 24.10.1 relcache：副本住在 CacheMemoryContext
+### 11 relcache：副本住在 CacheMemoryContext
 
 relcache 的条目在 `src/backend/utils/cache/relcache.c:415` 建立：
 
@@ -1168,7 +1168,7 @@ relcache 的条目在 `src/backend/utils/cache/relcache.c:415` 建立：
 		MemoryContextDelete(relation->rd_pddcxt);
 ```
 
-### 24.10.2 catcache：先切到缓存上下文
+### 12 catcache：先切到缓存上下文
 
 syscache（catcache）的建表代码里有一段注释点破了归属规则，
 `src/backend/utils/cache/catcache.c:913`：
@@ -1190,7 +1190,7 @@ syscache（catcache）的建表代码里有一段注释点破了归属规则，
 end of a transaction」——因为 catcache 要跨事务存活，它的分配必须落在
 `CacheMemoryContext`，而不是当前上下文。
 
-### 24.10.3 typcache：条目在哈希表里
+### 13 typcache：条目在哈希表里
 
 typcache 的哈希表在 `src/backend/utils/cache/typcache.c:385` 建，
 条目是 `TypeCacheEntry`。按上一节的结论，**表体**在 `dynahash` 子上下文里，
@@ -1198,7 +1198,7 @@ typcache 的哈希表在 `src/backend/utils/cache/typcache.c:385` 建，
 只有 `TypeCacheEntry` 里那些指向别处的结构（比如 `TupleDesc`）
 另有归属。
 
-### 24.10.4 改一次 DDL，为什么一堆 backend 的副本同时失效
+### 14 改一次 DDL，为什么一堆 backend 的副本同时失效
 
 这是本章最后一个大题目。链路是这样的：
 
@@ -1259,7 +1259,7 @@ typcache 也挂在这条链上：它注册了 relcache 回调
 `typcache.c:413`），relcache 一失效，typcache 里对应的
 复合类型条目就跟着作废（`TypeCacheRelCallback`，`typcache.c:2414`）。
 
-## 24.11 怎么观测：pg_backend_memory_contexts
+## 11 怎么观测：pg_backend_memory_contexts
 
 上面讲的所有结构，都有一个现成的观察窗口：
 
@@ -1298,7 +1298,7 @@ GRANT EXECUTE ON FUNCTION pg_get_backend_memory_contexts() TO pg_read_all_stats;
   （考虑用小一点的 `ALLOCSET_SMALL_SIZES`）。
 - 权限：视图只授权给 `pg_read_all_stats`（`system_views.sql:673`）。
 
-## 24.12 坑点速查表
+## 12 坑点速查表
 
 | 现象 | 根因 | 定位点 | 处理方向 |
 | --- | --- | --- | --- |
@@ -1312,7 +1312,7 @@ GRANT EXECUTE ON FUNCTION pg_get_backend_memory_contexts() TO pg_read_all_stats;
 | 子事务回滚后上层数据错乱 | 子事务的数据没从上层链表里摘干净 | `xact.c:2066` 的注释 | 事务 abort 时把子事务状态从上层结构里摘掉 |
 | DDL 之后某个 backend 行为诡异 | 本地副本已作废但有人还握着旧指针 | `relcache.c:2602`、`relcache.c:2994` | 检查有没有绕过 `RelationFlushRelation` 缓存旧描述符 |
 
-## 24.13 常见误区
+## 13 常见误区
 
 **误区一：「内存上下文就是内存池」。**
 它更接近「**归属标记**」。池子讲的是「从哪块内存里切」，
@@ -1345,7 +1345,7 @@ README 里还提醒：想要「一树空上下文」得
 **误区七：「改了表结构，只有执行 DDL 的那个 backend 需要更新」。**
 不是。每个 backend 都有一份自己的副本，都得各自作废、各自重建。
 
-## 24.14 反模式
+## 14 反模式
 
 - **在 `TopMemoryContext` 里分配「临时」数据。**
   README 里点名了这个坑：「Avoid allocating stuff here unless really
@@ -1366,7 +1366,7 @@ README 里还提醒：想要「一树空上下文」得
   `pfree` 之后指针还在你手上，只是那块内存可以被复用了；
   要让「不可达」和「不可用」区分开，得靠上下文 reset。
 
-## 24.15 源码引用索引
+## 15 源码引用索引
 
 | 主题 | 文件:行 | 说明 |
 | --- | --- | --- |
@@ -1424,7 +1424,7 @@ README 里还提醒：想要「一树空上下文」得
 | 上下文统计 | `src/backend/utils/mmgr/mcxt.c:820` | `MemoryContextStats` |
 | 内存管理总述 | `src/backend/utils/mmgr/README` | 设计说明，四个全局上下文的权威描述 |
 
-## 24.16 核心机制总结
+## 16 核心机制总结
 
 | 问题 | 答案 | 源码落点 |
 | --- | --- | --- |
@@ -1441,7 +1441,7 @@ README 里还提醒：想要「一树空上下文」得
 | DDL 怎么让副本失效 | 共享失效消息广播，各 backend 各自释放自己的副本 | `inval.c:930`、`relcache.c:2994` |
 | 与共享内存的边界 | 私有堆归上下文管；跨进程共享的归 `shmem.c` 管 | `shmem.c:331` |
 
-## 24.17 同系列前后文
+## 17 同系列前后文
 
 - 上一篇：[缓冲区管理](../../L03-storage/learning-path/05-buffer-manager.md)
   —— 页在内存里怎么管，接着讲进程私有内存归谁管 —— 执行器每一次 palloc 都落在那上面。
@@ -1458,7 +1458,7 @@ README 里还提醒：想要「一树空上下文」得
 - 延伸：[注入点](../../L16-utils/postgresql-injection-points/index.md)
   —— 同一阶段的另一篇：怎么在指定代码位置停下来。
 
-## 24.18 参考资料
+## 18 参考资料
 
 - PostgreSQL 官方文档：
   [Memory Contexts](https://www.postgresql.org/docs/18/memory-contexts.html)、

@@ -24,8 +24,8 @@ tags:
 
 ## 主线章节
 
-| 章 | 章节 | 回答什么问题 |
+| 序 | 章节 | 回答什么问题 |
 | --- | --- | --- |
-| 12 | [物理复制深入](./learning-path/12-physical-replication.md) | 备库是怎么追上主库的？ |
+| 1 | [物理复制深入](./learning-path/12-physical-replication.md) | 备库是怎么追上主库的？ |
 
 > 主线一共 25 章，顺序见[这条线的落地页](../_index.md)。

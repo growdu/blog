@@ -24,8 +24,8 @@ tags:
 
 ## 主线章节
 
-| 章 | 章节 | 回答什么问题 |
+| 序 | 章节 | 回答什么问题 |
 | --- | --- | --- |
-| 13 | [逻辑复制：为什么需要，怎么工作](./learning-path/13-logical-replication.md) | 解码、重组、Apply 各落在哪一段代码里？ |
+| 1 | [逻辑复制：为什么需要，怎么工作](./learning-path/13-logical-replication.md) | 解码、重组、Apply 各落在哪一段代码里？ |
 
 > 主线一共 25 章，顺序见[这条线的落地页](../_index.md)。

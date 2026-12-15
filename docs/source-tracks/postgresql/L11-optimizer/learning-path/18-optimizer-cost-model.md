@@ -20,7 +20,7 @@ difficulty: 3
 >
 > 配套源码：REL_18_7（`/work/ai/cwork/postgres-rel18_7`）。行号一律以这棵树为准。
 
-## 18.1 优化器到底在做什么
+## 1 优化器到底在做什么
 
 先把话说准。优化器**不生成**执行方案，它**挑选**执行方案。
 
@@ -60,7 +60,7 @@ planner(Query *parse, const char *query_string, int cursorOptions,
 插手（`pg_hint_plan` 一类插件就是走这条路）；`standard_planner` 才是真正的
 实现，它在 `src/backend/optimizer/plan/planner.c:327`。
 
-## 18.2 两套结构：RelOptInfo 与 Path
+## 2 两套结构：RelOptInfo 与 Path
 
 优化器内部只有两个主角，理解它们之间的分工，后面所有代码都好读。
 
@@ -115,7 +115,7 @@ SQL 里的表宽：一个基表是一个 `RelOptInfo`，两个表 join 之后的
 启动代价最小的、总代价最小的、能保证唯一性的。这三个槽位决定了后面
 「参数化嵌套循环」能不能用上。
 
-## 18.3 统计信息从哪来：关系规模估算
+## 3 统计信息从哪来：关系规模估算
 
 优化器的定价需要两个数：**这张表有多少行**（`rel->tuples`）与
 **这张表占多少页**（`rel->pages`）。它们来自系统目录与 `pg_statistic`。
@@ -179,7 +179,7 @@ set_baserel_size_estimates(PlannerInfo *root, RelOptInfo *rel)
 扩展统计对象（`CREATE STATISTICS`）或者条件来自同一个等价类时，才会引入
 相关性修正。这是后面讲「代价模型失手」时的一个大伏笔。
 
-## 18.4 候选路径从哪来：路径生成
+## 4 候选路径从哪来：路径生成
 
 有了规模估算，优化器开始枚举候选。入口是 `set_rel_pathlist`，
 `src/backend/optimizer/path/allpaths.c:473`：
@@ -254,7 +254,7 @@ set_rel_pathlist(PlannerInfo *root, RelOptInfo *rel,
 只能带部分条件，剩余条件要回表过滤」这件事。剩下的条件叫 `qpquals`，
 在 `cost_index` 里被单独计价（`src/backend/optimizer/path/costsize.c:600` 附近）。
 
-## 18.5 代价模型：给方案标价
+## 5 代价模型：给方案标价
 
 代价是一个三元组（`src/include/nodes/primnodes.h` 里的 `Cost`）：
 
@@ -276,7 +276,7 @@ startup 很高但 total 未必高——一条 `LIMIT 10` 的查询要的是 star
 **这组默认值隐含一个假设：数据在磁盘上，不在缓存里。** SSD 上把
 `random_page_cost` 调到 1.1~2.0 是常见调优，本质就是修正这条假设。
 
-### 18.5.1 顺序扫描的账
+### 1 顺序扫描的账
 
 `src/backend/optimizer/path/costsize.c:295`：
 
@@ -333,7 +333,7 @@ cost_seqscan(Path *path, PlannerInfo *root,
 代价用的是 `path->rows`（**输出**的行数）。**扫得多和出得多是两笔账**，
 这是后面理解「为什么加了个 WHERE 反而更快」的钥匙。
 
-### 18.5.2 索引扫描的账
+### 2 索引扫描的账
 
 索引扫描的账更复杂，因为它要算**随机访问堆页**的代价。核心是
 `cost_index`（`src/backend/optimizer/path/costsize.c:560`），它先问索引
@@ -403,7 +403,7 @@ cost_seqscan(Path *path, PlannerInfo *root,
 `effective_cache_size`。也就是说，**优化器假设所有表在抢同一块缓存**——
 这是并发场景下的一个乐观假设。
 
-### 18.5.3 位图扫描的账
+### 3 位图扫描的账
 
 Bitmap Heap Scan 的账结构不同：先把索引条件转成一张「位图」，再按位图去堆里
 取行。所以它有独立的计价函数：`cost_bitmap_heap_scan`
@@ -414,7 +414,7 @@ Bitmap Heap Scan 的账结构不同：先把索引条件转成一张「位图」
 位图扫描的杀手锏是**批量取行**：位图按页号排序，所以同一页上的行会挨着读，
 这让 `random_page_cost` 的估算从「每行一页」降到「每页一次」。
 
-## 18.6 挑选：add_path 的支配淘汰
+## 6 挑选：add_path 的支配淘汰
 
 候选生成完，进入挑选。核心函数 `add_path`，
 `src/backend/optimizer/util/pathnode.c:464`：
@@ -521,7 +521,7 @@ compare_path_costs(Path *path1, Path *path2, CostSelector criterion)
 `pathlist` 里通常有好几条路径——一条总代价最小、一条启动代价最小、
 一条带排序属性（供 merge join 用）。
 
-## 18.7 连接：三种算法与 PG 18 的两阶段代价
+## 7 连接：三种算法与 PG 18 的两阶段代价
 
 两张表的连接有三种物理实现，对应三个 `Path` 类型与三个计价函数：
 
@@ -597,7 +597,7 @@ initial_cost_nestloop(PlannerInfo *root, JoinCostWorkspace *workspace,
 - **归并连接**：两边都必须是**有序流**，靠「归并」而不是靠「查找」来配对。
   这就是为什么 `PathKey` 在连接算法里如此重要。
 
-### 18.7.1 参数化路径：嵌套循环的内层
+### 4 参数化路径：嵌套循环的内层
 
 嵌套循环的威力在于**内层可以带参数**。比如：
 
@@ -617,7 +617,7 @@ SELECT * FROM orders o JOIN users u ON u.id = o.user_id;
 `new_path->param_info ? NIL : new_path->pathkeys`），
 因为外层的值没确定之前，内层的顺序无从谈起。
 
-### 18.7.2 PathKey：排序要求变成约束
+### 5 PathKey：排序要求变成约束
 
 排序属性在 PG 里叫 **`PathKey`**，定义在
 `src/include/nodes/pathnodes.h`，构造在
@@ -645,7 +645,7 @@ SELECT * FROM orders o JOIN users u ON u.id = o.user_id;
 `get_cheapest_path_for_pathkeys`（`pathkeys.c:620`）是「在满足某排序要求
 的路径里挑最便宜的」这个操作的核心实现。
 
-## 18.8 上层节点：分组、聚合、排序、窗口
+## 8 上层节点：分组、聚合、排序、窗口
 
 join 之上是「上层规划」，由 `grouping_planner`
 （`src/backend/optimizer/plan/planner.c:1660`）负责，它在
@@ -666,7 +666,7 @@ join 之上是「上层规划」，由 `grouping_planner`
 **增量排序**（`cost_incremental_sort`，`costsize.c:2000`），
 它利用「前几列已经有序」这个事实，只对后面几列排。
 
-## 18.9 落地：create_plan 把 Path 翻成 Plan
+## 9 落地：create_plan 把 Path 翻成 Plan
 
 挑选结束后，最优的 `Path` 树要变成可执行的 `Plan` 树。
 入口 `src/backend/optimizer/plan/createplan.c:341`：
@@ -708,12 +708,12 @@ create_plan(PlannerInfo *root, Path *best_path)
 		elog(ERROR, "failed to assign all NestLoopParams to plan nodes");
 ```
 
-## 18.10 代价模型会失手：边界与坑
+## 10 代价模型会失手：边界与坑
 
 这一节是本章最实用的部分。代价模型的每个数字都建立在假设上，
 假设偏了，计划就偏了。
 
-### 18.10.1 统计信息缺失或过期
+### 6 统计信息缺失或过期
 
 `pg_statistic` 里的直方图由 `ANALYZE` 产生。表刚灌完大量数据没跑 ANALYZE，
 `rel->tuples` 就还是旧值——优化器会拿一个偏小的行数去算选择性，
@@ -723,14 +723,14 @@ create_plan(PlannerInfo *root, Path *best_path)
 更新，也可以在**插入行数达到阈值时**由 `CREATE INDEX` 或 `VACUUM` 顺带更新，
 但**普通 INSERT 不会更新它们**——这是 PG 的一个经典反直觉点。
 
-### 18.10.2 条件之间的相关性
+### 7 条件之间的相关性
 
 `clauselist_selectivity` 默认各条件独立。两个高度相关的条件
 （`x > 0 AND x < 1`）独立假设会严重低估选择率。补救手段是
 `CREATE STATISTICS`（扩展统计对象），它把多列统计信息挂进
 `pg_statistic_ext`，让优化器知道这几列相关。
 
-### 18.10.3 缓存假设
+### 8 缓存假设
 
 三处假设值得单独点出来：
 
@@ -741,7 +741,7 @@ create_plan(PlannerInfo *root, Path *best_path)
 3. **并行 worker 之间不抢资源**——并行方案的代价把 CPU 成本按 worker 数平摊
    （`cost_seqscan` 末尾的 `parallel_divisor`），磁盘成本却不平摊。
 
-### 18.10.4 参数化路径与通用计划
+### 9 参数化路径与通用计划
 
 PREPARE 出来的语句有两条路：**通用计划**（generic plan）与
 **定制计划**（custom plan）。定制计划在执行时用实际参数值重新规划，
@@ -752,13 +752,13 @@ PREPARE 出来的语句有两条路：**通用计划**（generic plan）与
 **这条机制是「同一条 SQL 有时快有时慢」的一个常见来源**：参数值变了，
 走的可能就不是同一条路径。
 
-### 18.10.5 代价模型里的 clamp
+### 10 代价模型里的 clamp
 
 `clamp_row_est`（`src/backend/optimizer/path/costsize.c:213`）把行数估计
 夹在一个区间内。这是必要的保护，但也意味着**极端倾斜的数据分布会被抹平**——
 比如一列里 99.9% 的值相同，优化器看到的仍然是一个「均匀分布」的估计。
 
-## 18.11 怎么验证：四种手段
+## 11 怎么验证：四种手段
 
 | 手段 | 命令 | 能看到什么 | 代价 |
 | --- | --- | --- | --- |
@@ -783,7 +783,7 @@ SELECT count(*) FROM orders WHERE user_id = 42;
 `auto_explain` 扩展（`contrib/auto_explain/`）能在不手工下 SQL 的情况下
 把慢查询的计划记进日志，阈值可按 `auto_explain.log_min_duration` 调。
 
-## 18.12 坑点速查表
+## 12 坑点速查表
 
 | 现象 | 根因 | 定位点 | 处理方向 |
 | --- | --- | --- | --- |
@@ -796,7 +796,7 @@ SELECT count(*) FROM orders WHERE user_id = 42;
 | 改 `enable_seqscan = off` 后计划更差 | 禁用是加 `disabled_nodes`，不是调代价 | `compare_path_costs` 首段 | 用 `SET LOCAL` 临时验证，不要写进配置 |
 | 索引明明存在却没被考虑 | 索引部分失效（谓词不匹配、列类型不匹配） | `create_index_paths` 的匹配逻辑 | `REINDEX`；检查谓词是否被索引包含 |
 
-## 18.13 常见误区
+## 13 常见误区
 
 **误区一：「优化器会选出最优计划」。**
 它只在**它能想到的候选**里选。候选集由 `set_rel_pathlist` 一族决定，
@@ -820,7 +820,7 @@ SELECT count(*) FROM orders WHERE user_id = 42;
 **误区六：「`EXPLAIN ANALYZE` 和 `EXPLAIN` 一样安全」。**
 `EXPLAIN ANALYZE` 会**真的执行**语句。写错的 UPDATE 会被执行掉。
 
-## 18.14 反模式
+## 14 反模式
 
 - **用 `enable_*` 参数治标**。`enable_nestloop = off` 这类设置是在跟优化器
   对抗，它会同时破坏其它本来正确的决策。真正的问题往往在统计信息上。
@@ -831,7 +831,7 @@ SELECT count(*) FROM orders WHERE user_id = 42;
 - **只看 estimated cost 不看 actual**。`EXPLAIN` 不加 `ANALYZE` 时你看到
   的是优化器的自说自话。
 
-## 18.15 源码引用索引
+## 15 源码引用索引
 
 | 主题 | 文件:行 | 说明 |
 | --- | --- | --- |
@@ -862,7 +862,7 @@ SELECT count(*) FROM orders WHERE user_id = 42;
 | 计划引用改写 | `src/backend/optimizer/plan/setrefs.c:619` | `set_plan_refs()` |
 | 代价参数 | `src/backend/utils/misc/guc_tables.c:3891` | `seq_page_cost` 等 GUC 定义 |
 
-## 18.16 核心机制总结
+## 16 核心机制总结
 
 | 问题 | 答案 | 源码落点 |
 | --- | --- | --- |
@@ -879,7 +879,7 @@ SELECT count(*) FROM orders WHERE user_id = 42;
 | 什么时候会失手 | 统计过期、相关性被忽略、缓存假设偏差 | `clausesel.c:117`、`costsize.c:908` |
 | 怎么验证 | `EXPLAIN ANALYZE` 对比估算与实际行数 | `guc_tables.c:3891` 一组 GUC 可现场调 |
 
-## 18.17 同系列前后文
+## 17 同系列前后文
 
 - 上一篇：[查询执行全景](../../L10-executor/learning-path/03-query-pipeline.md)
   —— 查询树怎么变成执行计划、代价又是怎么估出来的。
@@ -888,7 +888,7 @@ SELECT count(*) FROM orders WHERE user_id = 42;
 - 延伸：[B-tree 的分裂与并发、Hash 索引](../../L07-access-nbtree/learning-path/16-btree-hash-internals.md)
   —— 被优化器挑中的索引，内部怎么工作。
 
-## 18.18 参考资料
+## 18 参考资料
 
 - PostgreSQL 官方文档：[Chapter 52. Overview of the Optimizer](https://www.postgresql.org/docs/18/planner-overview.html)、
   [Chapter 55. How the Planner Uses Statistics](https://www.postgresql.org/docs/18/planner-stats.html)、

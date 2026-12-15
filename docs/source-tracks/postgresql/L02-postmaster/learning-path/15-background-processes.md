@@ -21,9 +21,9 @@ difficulty: 3
 > 前提与边界：下面所有行号对着 REL_18_7 核过。**PG 18 改过一轮进程框架**，
 > 老文章里读到的 `start_bgwriter()`、`start_checkpointer()`、`AuxProcessMain()`、
 > `sigchld_handler()` 这些名字在 REL_18_7 里已经不存在了，照着旧名字找会扑空。
-> 本章只讲 PG 18 的形态，老版本差异在 15.9 节单独交代。
+> 本章只讲 PG 18 的形态，老版本差异在 9 节单独交代。
 
-## 15.1 进程全景：谁 fork 了谁
+## 1 进程全景：谁 fork 了谁
 
 先把最容易记错的那件事说清楚：**postmaster 不是唯一的进程制造者**。
 它只直接 fork 一部分进程；另一些进程是「别的进程提出申请，postmaster 代为 fork」。
@@ -99,7 +99,7 @@ graph LR
 为什么这么绕？因为流复制连接和普通连接走同一条接入路径，先当 backend 起、
 再按协议升级成 walsender，postmaster 侧的连接数控制才不需要写两套。
 
-## 15.2 类型表：BackendType 与 child_process_kinds[]
+## 2 类型表：BackendType 与 child_process_kinds[]
 
 每个子进程在代码里有一个类型标识，`BackendType` 枚举定义在
 `src/include/miscadmin.h:337-375`，共 17 种有效取值加一个 `B_INVALID`，
@@ -172,7 +172,7 @@ static child_process_kind child_process_kinds[] = {
 - `shmem_attach` 决定子进程要不要接着共享内存，`B_LOGGER` 不接——
   它连共享内存都不进，是个纯日志收集器。
 
-## 15.3 fork 骨架：从 StartChildProcess 到 fork_process
+## 3 fork 骨架：从 StartChildProcess 到 fork_process
 
 分派表解决「拉谁」，剩下的链路是「怎么拉」。PG 18 把它压成四步：
 
@@ -371,7 +371,7 @@ fork 之后还有两件小事：`PG_OOM_ADJUST_FILE` 环境变量让子进程改
 OOM 分值（`fork_process.c:91-114`），`pg_strong_random_init()` 重置随机数状态
 （`fork_process.c:116-117`）——父子共用同一份随机数种子是个安全问题。
 
-## 15.4 辅助进程的公共引导：AuxiliaryProcessMainCommon
+## 4 辅助进程的公共引导：AuxiliaryProcessMainCommon
 
 辅助进程（checkpointer、bgwriter、walwriter、archiver、walreceiver、
 wal_summarizer、startup）共享一段引导代码，在
@@ -444,7 +444,7 @@ AuxiliaryProcessMainCommon(void)
 按「固定编号 + 可变编号」两类统计拆开管理。
 如果你在旧资料里找 `postmaster/pgstat.c`，在 REL_18_7 里是找不到的。
 
-## 15.5 进程槽位：PMChild 池与额度
+## 5 进程槽位：PMChild 池与额度
 
 postmaster 要知道自己有几个孩子、每个孩子是哪一类、pid 是多少，
 靠的是 `PMChild` 结构体（`src/include/postmaster/postmaster.h:40-48`）：
@@ -511,7 +511,7 @@ InitPostmasterChildSlots(void)
 - **每个「只能有一个」的辅助进程各占一个独立池**，所以 `pmchild_pools[]`
   是按类型切开的数组（`pmchild.c:46-54`），不是一张全局表；
 - **`B_BG_WORKER` 池的大小就是 `max_worker_processes`**，
-  这是 15.10 节要展开的额度关系的第一根线。
+  这是 10 节要展开的额度关系的第一根线。
 
 槽位用完时的报错有两种说法，取决于类型：
 
@@ -520,9 +520,9 @@ InitPostmasterChildSlots(void)
 - bgworker 是 `no slot available for new background worker process`
   （`postmaster.c:4138-4140`）。
 
-这两种日志对应两套不同的额度，见 15.10 节。
+这两种日志对应两套不同的额度，见 10 节。
 
-## 15.6 信号与看管：SIGCHLD 回收链
+## 6 信号与看管：SIGCHLD 回收链
 
 postmaster 看管孩子靠的是 `SIGCHLD`。信号处理函数在
 `src/backend/postmaster/postmaster.c:547-558` 一次性装好：
@@ -626,7 +626,7 @@ sequenceDiagram
     PM->>PM: PostmasterStateMachine()
 ```
 
-## 15.7 有序停机：PMState 状态机与三段升级
+## 7 有序停机：PMState 状态机与三段升级
 
 停机不是「一锅端」。postmaster 有一个显式的状态机，`PMState`
 定义在 `src/backend/postmaster/postmaster.c:335-352`：
@@ -828,7 +828,7 @@ sequenceDiagram
     CP-->>PM: 退出
 ```
 
-## 15.8 每类进程一行档案
+## 8 每类进程一行档案
 
 这一节是本章最实用的一张表：**干什么 / 什么时候起 / 什么时候退 / 哪些 GUC 管着它**。
 行号一栏是入口函数所在位置。
@@ -862,7 +862,7 @@ sequenceDiagram
   `PMSIGNAL_START_WALRECEIVER`（`postmaster.c:3799-3803`），
   postmaster 置一个 `WalReceiverRequested` 标志，下一轮主循环才 fork。
 
-## 15.9 自启动后台进程：bgworker 机制
+## 9 自启动后台进程：bgworker 机制
 
 「后台进程」在 PG 里是个统一抽象。扩展想常驻一个进程，不用改 postmaster，
 注册一个 `BackgroundWorker` 就行。结构体定义在
@@ -916,7 +916,7 @@ sequenceDiagram
 	}
 ```
 
-这条报错是坑点一（15.11 节）的核心来源：扩展的 `_PG_init()` 在
+这条报错是坑点一（11 节）的核心来源：扩展的 `_PG_init()` 在
 `shared_preload_libraries` 之外被加载时，静态注册会失败，
 日志里留下一句 `must be registered in "shared_preload_libraries"`，
 但进程**不会**起来，而且没有任何 FATAL——注册函数只是 `return`。
@@ -1001,7 +1001,7 @@ sequenceDiagram
 	worker.bgw_notify_pid = MyProcPid;
 ```
 
-注意 `BGWORKER_CLASS_PARALLEL` 这个标志——它就是 15.10 节那条额度检查的开关。
+注意 `BGWORKER_CLASS_PARALLEL` 这个标志——它就是 10 节那条额度检查的开关。
 
 worker 进程本身的入口是 `BackgroundWorkerMain()`
 （`src/backend/postmaster/bgworker.c:718`），开头做的事和辅助进程类似但更完整：
@@ -1144,7 +1144,7 @@ graph LR
     FORK --> MAIN
 ```
 
-### 15.9.1 PG 18 的框架重构
+### 1 PG 18 的框架重构
 
 如果你手上的资料是 PG 16/17 时代的，有一批名字要换：
 
@@ -1163,7 +1163,7 @@ graph LR
 好处是「拉起一个进程」只有一条路径，加新进程类型只需在 `BackendType`
 枚举和 `child_process_kinds[]` 两处各加一行。代价是旧文章的路径与函数名会失效。
 
-## 15.10 额度关系：max_worker_processes 与 max_parallel_workers
+## 10 额度关系：max_worker_processes 与 max_parallel_workers
 
 这两个参数名字接近，管的不是同一件事：
 
@@ -1201,7 +1201,7 @@ autovacuum worker 占的都是别的池（`B_BG_WORKER` 之外的 `B_AUTOVAC_WOR
 这是很多人「调了不生效」的来源：以为改了 `max_parallel_workers`
 就能提高并行度，结果撞上的是需要重启的 `max_worker_processes`。
 
-## 15.11 坑点一：GUC 配错导致进程起不来
+## 11 坑点一：GUC 配错导致进程起不来
 
 这一类问题的共同特征是：**没有 FATAL，只有一条 LOG，然后进程就是不来**。
 
@@ -1226,7 +1226,7 @@ autovacuum worker 占的都是别的池（`B_BG_WORKER` 之外的 `B_AUTOVAC_WOR
 `backend_type` 这个字段是 PG 10 之后加的，对应 `BackendType` 枚举，
 查的就是本节表格第二列那些值。
 
-## 15.12 坑点二：autovacuum 与逻辑复制的相互影响
+## 12 坑点二：autovacuum 与逻辑复制的相互影响
 
 两者看起来不相干，实际在四个地方互相咬。
 
@@ -1278,7 +1278,7 @@ postmaster 也不起 autovacuum launcher（`postmaster.c:3326-3328`）。
 那里的注释写明是防止 autovacuum 提前更新 `relfrozenxid`。
 这一条是保护措施，不要当 bug 报。
 
-## 15.13 坑点三：PG 18 的 slot sync worker
+## 13 坑点三：PG 18 的 slot sync worker
 
 `sync_replication_slots` 是 PG 18 的新 GUC（`src/backend/utils/misc/guc_tables.c:2138-2144`，
 上下文 `PGC_SIGHUP`，默认 `false`）。它解决的问题是：
@@ -1344,7 +1344,7 @@ ReplSlotSyncWorkerMain(const void *startup_data, size_t startup_data_len)
 `MAX_SLOTSYNC_WORKER_NAPTIME_MS`（30 秒），按槽位活跃度调整
 （`slotsync.c:118-119`）。
 
-## 15.14 坑点四：额度耗尽的三种不同报错
+## 14 坑点四：额度耗尽的三种不同报错
 
 三种「额度用完」的错误来自三套不同的计数，症状相似，根因不同：
 
@@ -1362,7 +1362,7 @@ ReplSlotSyncWorkerMain(const void *startup_data, size_t startup_data_len)
 跑不满 10 个并发是可能的——同一时刻能起的 worker 还受
 `autovacuum_naptime` 调度节奏和单个库上正在 vacuum 的表数限制。
 
-## 15.15 怎么验证：四种手段
+## 15 怎么验证：四种手段
 
 **一、看清当下有哪些进程。**
 
@@ -1373,7 +1373,7 @@ FROM pg_stat_activity
 ORDER BY backend_type, pid;
 ```
 
-`backend_type` 取值就是 15.8 那张表的第二列。
+`backend_type` 取值就是 8 那张表的第二列。
 `pg_stat_activity` 里的行是**共享内存**里的快照，
 它反映的是「进程活着」，不是「进程在干活」。
 
@@ -1418,7 +1418,7 @@ gdb -p $(head -1 $PGDATA/postmaster.pid)
 然后 `pg_ctl stop -m fast`，日志里会按 `PMState` 的顺序
 把 SIGTERM、SIGINT、SIGUSR2 依次打出来。
 
-## 15.16 坑点速查表
+## 16 坑点速查表
 
 | 现象 | 根因 | 定位点 | 处理方向 |
 | --- | --- | --- | --- |
@@ -1436,7 +1436,7 @@ gdb -p $(head -1 $PGDATA/postmaster.pid)
 | wal sender 没起来 | `max_wal_senders` 是 `PGC_POSTMASTER`，改了没重启 | `src/backend/utils/misc/guc_tables.c:3072` | 重启 |
 | 找不到 `src/backend/postmaster/postmaster.h` | PG 18 头文件搬到了 `src/include/` | `src/include/postmaster/postmaster.h` | 按新路径找 |
 
-## 15.17 常见误区
+## 17 常见误区
 
 1. **「postmaster fork 了所有后台进程」**——不成立。autovacuum worker、
    并行查询 worker、逻辑复制 apply worker 都是上游进程申请、postmaster 代 fork。
@@ -1460,7 +1460,7 @@ gdb -p $(head -1 $PGDATA/postmaster.pid)
 10. **「syslogger 是普通辅助进程」**——它不进共享内存、没有 PGPROC，
     `child_process_kinds[]` 里它的 `shmem_attach` 是 `false`。
 
-## 15.18 反模式
+## 18 反模式
 
 - **拿 `ps` 的进程名当真相**。`ps` 看到的是 OS 层面的进程，
   `pg_stat_activity.backend_type` 才是 PG 内部认的类型。两者未必对得上
@@ -1481,7 +1481,7 @@ gdb -p $(head -1 $PGDATA/postmaster.pid)
   `BackgroundWorkerInitializeConnection()`**——运行期 FATAL
   （`src/backend/postmaster/bgworker.c:866-869`）。
 
-## 15.19 源码引用索引
+## 19 源码引用索引
 
 | 主题 | 文件:行号 | 说明 |
 | --- | --- | --- |
@@ -1523,7 +1523,7 @@ gdb -p $(head -1 $PGDATA/postmaster.pid)
 | 共享内存信号枚举 | `src/include/storage/pmsignal.h:33-45` | `PMSIGNAL_*` |
 | 关键 GUC | `src/backend/utils/misc/guc_tables.c:3350`、`:3362`、`:3647`、`:3607`、`:3327`、`:2138` | 额度与开关类参数 |
 
-## 15.20 核心机制总结
+## 20 核心机制总结
 
 | 问题 | 答案 | 源码落点 |
 | --- | --- | --- |
@@ -1541,13 +1541,13 @@ gdb -p $(head -1 $PGDATA/postmaster.pid)
 | worker 怎么连数据库 | `BackgroundWorkerInitializeConnection()`，且注册时必须带 `BGWORKER_BACKEND_DATABASE_CONNECTION` | `bgworker.c:852-881` |
 | 额度怎么算 | `max_worker_processes` 管槽位总数，`max_parallel_workers` 管同时在跑的并行 worker 数 | `guc_tables.c:3350`、`:3647`、`bgworker.c:1081-1090` |
 
-## 15.21 同系列前后文
+## 21 同系列前后文
 
 - 上一篇：[进程架构与生命周期](../../L01-main/learning-path/02-process-architecture.md)
   —— postmaster 拉起的每一个后台进程各干什么、谁看管它们。
 - 下一篇：[存储抽象层 SMGR](../../L03-storage/learning-path/04-storage-abstraction.md)
   —— 进程看管讲完，数据落到哪一层文件上、由谁来 open 它。
-- 同阶段：[Background Writer 全解](../BgWriter.md) —— 本章 15.8 表里
+- 同阶段：[Background Writer 全解](../BgWriter.md) —— 本章 8 表里
   bgwriter 那一行的展开。
 - 同阶段：[WAL Writer 全解](../WalWriter.md) —— walwriter 的刷盘节奏与
   `wal_writer_delay` 的取舍。
@@ -1563,7 +1563,7 @@ gdb -p $(head -1 $PGDATA/postmaster.pid)
 - 延伸：[扩展机制](../../L17-extensions/learning-path/21-extension-mechanism.md)
   —— `_PG_init()` 与 `shared_preload_libraries` 的关系。
 
-## 15.22 参考资料
+## 22 参考资料
 
 - PostgreSQL 官方文档：
   [Chapter 9. Background Processes](https://www.postgresql.org/docs/18/runtime-config-resource.html)、

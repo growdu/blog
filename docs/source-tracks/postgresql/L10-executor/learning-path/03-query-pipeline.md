@@ -5,7 +5,7 @@ description: "src/backend/tcop/postgres.c:exec_simple_query(const char *query_st
 
 > 目标：从 backend 收到一条 query 字节那一刻起，逐函数跟踪到执行器出口。理解 **解析 → 重写 → 优化 → 执行** 四阶段的产物（`RawStmt` / `Query` / `PlannedStmt` / `PlanState`）。
 
-## 3.1 全景图
+## 1 全景图
 
 ```
                 client
@@ -39,7 +39,7 @@ description: "src/backend/tcop/postgres.c:exec_simple_query(const char *query_st
             client (结果集)
 ```
 
-## 3.2 入口：`exec_simple_query`
+## 2 入口：`exec_simple_query`
 
 `src/backend/tcop/postgres.c:exec_simple_query(const char *query_string)` 是简单查询协议（`Q` 消息）的入口。流程：
 
@@ -61,7 +61,7 @@ exec_simple_query(const char *query_string)
 
 每一步都接受 GUC 控制日志、错误、内存上下文。
 
-## 3.3 解析：`parser`
+## 3 解析：`parser`
 
 PG 的 parser 是 **手写递归下降** + Bison LALR(1) 语法，**不是 Bison 生成的**。
 
@@ -94,7 +94,7 @@ RawStmt {
 
 注意：这里还是 **AST**，没有 type info、没有 catalog lookup。
 
-## 3.4 分析：`pg_analyze`
+## 4 分析：`pg_analyze`
 
 `src/backend/parser/analyze.c:transformStmt()` 把 AST 翻成语义 Query（`src/include/nodes/primnodes.h`）。
 
@@ -126,7 +126,7 @@ typedef struct Query {
 
 `rtable` 是 RangeTblEntry，保存这个查询涉及到的每个表/子查询/CTE。每个 `Var` 节点通过 `varno / varattno` 引用 rtable 里的元素。
 
-## 3.5 重写：`pg_rewrite`
+## 5 重写：`pg_rewrite`
 
 `src/backend/rewrite/rewriteHandler.c:QueryRewrite()`：
 
@@ -138,7 +138,7 @@ typedef struct Query {
 
 输出还是 `Query`，只是 rtable / targetList / qualList 被替换 / 增加。
 
-## 3.6 规划：`pg_plan_queries`
+## 6 规划：`pg_plan_queries`
 
 `src/backend/optimizer/plan/planner.c:planner()` 是入口。流程：
 
@@ -185,7 +185,7 @@ Query
   └──> top_plan = ... (返回 PlannedStmt)
 ```
 
-### 3.6.1 关键数据结构
+### 1 关键数据结构
 
 `src/include/nodes/relation.h`：
 - `RelOptInfo` —— 优化器对“关系”的内部表示（一个基表 / 一个子查询 / 一个 join 的中间结果）
@@ -200,7 +200,7 @@ Query
 - `ModifyTable` —— DML
 - `PlannedStmt` —— 整棵 plan 的容器
 
-### 3.6.2 Path 是什么
+### 2 Path 是什么
 
 ```c
 typedef struct Path {
@@ -216,7 +216,7 @@ typedef struct Path {
 
 特殊 Path：`IndexPath`、`HashPath`、`NestPath`、`MergePath`、`GatherPath`（并行）等。
 
-### 3.6.3 代价估算
+### 3 代价估算
 
 - 顺序扫描：`cpu_tuple_cost * tuples + seq_page_cost * pages`
 - 索引扫描：`cpu_index_tuple_cost * tuples + random_page_cost * pages`
@@ -224,7 +224,7 @@ typedef struct Path {
 
 代价参数在 `src/backend/optimizer/path/costsize.c` 的 `cost_seqscan` / `cost_index` / `cost_nestloop` 等函数中具体定义。
 
-## 3.7 执行：`ExecutorRun`
+## 7 执行：`ExecutorRun`
 
 `src/backend/executor/execMain.c:ExecutorRun()` 是统一入口，被 prepared statement / simple query / cursor 都复用。
 
@@ -291,7 +291,7 @@ ExecProcNode(PlanState *node)
 }
 ```
 
-## 3.8 一条 SQL 的完整旅程（实例）
+## 8 一条 SQL 的完整旅程（实例）
 
 ```sql
 SELECT u.name, count(*) FROM users u JOIN orders o ON u.id = o.user_id
@@ -324,7 +324,7 @@ LIMIT 10;
 
 每个节点在 `ExecInitNode` 里创建对应的 `*State`，在 `ExecEnd` 里清理。
 
-## 3.9 实践：trace 一条 query
+## 9 实践：trace 一条 query
 
 ```bash
 gdb --args ./install/bin/postgres -D /tmp/pgdata
@@ -344,7 +344,7 @@ SELECT * FROM t WHERE id = 1;
 
 设置 `debug_print_parse = on` / `debug_print_rewritten = on` / `debug_print_plan = on` / `debug_pretty_print = on` 也能看到文本版中间产物，但内容很冗长，建议只在调试时打开。
 
-## 3.10 小结
+## 10 小结
 
 - **parser**：AST，语法层
 - **analyzer**：Query，语义层（带类型、带 OID）
@@ -355,9 +355,9 @@ SELECT * FROM t WHERE id = 1;
 后四章会专门深入存储侧：smgr、bufmgr、heap/索引、wal。前面这三章把“上层”摆好，再往里走才不会迷路。
 
 
-## 3.11 图示
+## 11 图示
 
-### 3.11.1 查询执行全景
+### 4 查询执行全景
 
 ```mermaid
 flowchart LR
@@ -381,7 +381,7 @@ flowchart LR
     style P5 fill:#f8bbd0
 ```
 
-### 3.11.2 planner 内部决策流
+### 5 planner 内部决策流
 
 ```mermaid
 flowchart TB
@@ -409,7 +409,7 @@ flowchart TB
     style MR fill:#c8e6c9
 ```
 
-### 3.11.3 Volcano 执行器模型
+### 6 Volcano 执行器模型
 
 ```mermaid
 sequenceDiagram
@@ -441,7 +441,7 @@ sequenceDiagram
     end
 ```
 
-### 3.11.4 plan / planstate 关系图
+### 7 plan / planstate 关系图
 
 ```mermaid
 graph TB
@@ -478,7 +478,7 @@ graph TB
 
 > 图示配套源码：`src/backend/tcop/postgres.c`、`src/backend/parser/{gram.y,analyze.c}`、`src/backend/rewrite/rewriteHandler.c`、`src/backend/optimizer/plan/planner.c`、`src/backend/executor/{execMain.c,execProcnode.c}`。
 
-## 3.12 同系列前后文
+## 12 同系列前后文
 
 - 上一篇：[内存上下文：进程私有内存怎么被管理](../../L16-utils/learning-path/24-memory-contexts.md)
   —— 内存归谁管讲完，才好接着讲一条 SQL 从 parse 到 execute 的每一步。

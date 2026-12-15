@@ -5,7 +5,7 @@ description: "整个 buffer pool 用 hash 表 LookupBufHash(tag) -> buf_id 找�
 
 > 目标：掌握 PostgreSQL shared buffer pool 的实现——`BufferDesc` 元数据、hash 索引、clock-sweep 替换策略、AIO 集成、lock 与 pin 的差别。**这一章是“存储引擎内核”最关键的章节**。
 
-## 5.1 整体结构
+## 1 整体结构
 
 ```
                         backend A             backend B
@@ -30,9 +30,9 @@ description: "整个 buffer pool 用 hash 表 LookupBufHash(tag) -> buf_id 找�
               disk / AIO queue
 ```
 
-## 5.2 关键数据结构
+## 2 关键数据结构
 
-### 5.2.1 BufferDesc（元数据）
+### 1 BufferDesc（元数据）
 
 ```c
 // src/include/storage/buf_internals.h
@@ -50,7 +50,7 @@ typedef struct BufferDesc {
 } BufferDesc;
 ```
 
-### 5.2.2 BufferTag
+### 2 BufferTag
 
 ```c
 typedef struct BufferTag {
@@ -62,7 +62,7 @@ typedef struct BufferTag {
 
 整个 buffer pool 用 **hash 表** `LookupBufHash(tag) -> buf_id` 找到候选 buffer，hash 表在 `buf_table.c` 里。
 
-### 5.2.3 状态位
+### 3 状态位
 
 ```c
 #define BM_LOCKED               (1 << 0)   // 正在被 pin/unpin
@@ -75,9 +75,9 @@ typedef struct BufferTag {
 
 操作这些位用 `pg_atomic_compare_exchange_u32`，从无锁变有锁。
 
-## 5.3 关键函数
+## 3 关键函数
 
-### 5.3.1 ReadBuffer(rel, block)
+### 4 ReadBuffer(rel, block)
 
 `src/backend/storage/buffer/bufmgr.c:ReadBuffer()` 是入口。背后三步：
 
@@ -99,7 +99,7 @@ Buffer ReadBuffer(Relation rel, BlockNumber blockNum)
 }
 ```
 
-### 5.3.2 ReadBuffer_common（核心路径）
+### 5 ReadBuffer_common（核心路径）
 
 ```c
 Buffer ReadBuffer_common(SMgrRelation smgr, char relpersistence,
@@ -118,7 +118,7 @@ Buffer ReadBuffer_common(SMgrRelation smgr, char relpersistence,
 }
 ```
 
-### 5.3.3 ReadBuffer_common_core
+### 6 ReadBuffer_common_core
 
 流程（精简）：
 ```c
@@ -161,7 +161,7 @@ ReadBuffer_common_core(...)
 - `StrategyGetBuffer` 来自 `freelist.c`，是 clock-sweep 算法
 - 替换时如果有 `BM_PIN_COUNT_WAITER`，要先 `LockBufferForCleanup` 把对方赶走（让其释放 pin）
 
-## 5.4 Pin / Unpin / Lock
+## 4 Pin / Unpin / Lock
 
 PG 中三个易混淆的概念：
 
@@ -178,7 +178,7 @@ PG 中三个易混淆的概念：
 
 **特别注意**：pin 与 LWLock **不是同一种锁**。前者由 `PinBuffer` 维护 refcount，后者单独由 `content_lock` 维护。
 
-## 5.5 替换策略：clock-sweep
+## 5 替换策略：clock-sweep
 
 `src/backend/storage/buffer/freelist.c`：
 
@@ -208,11 +208,11 @@ StrategyGetBuffer(BufferAccessStrategy strategy, uint32 *buf_state)
 }
 ```
 
-## 5.6 AIO（异步 I/O）
+## 6 AIO（异步 I/O）
 
 PG 16+ 引入了 `src/backend/storage/aio/`，PG 18 已经成熟可用。
 
-### 5.6.1 为什么引入 AIO
+### 7 为什么引入 AIO
 
 同步 I/O 在 `ReadBuffer` miss 时会阻塞：等磁盘回填后才继续。问题是：
 - 一次 miss 至少 ~10µs（NVMe）/ 100ms（HDD）
@@ -220,7 +220,7 @@ PG 16+ 引入了 `src/backend/storage/aio/`，PG 18 已经成熟可用。
 
 AIO 允许 backend **发出 IO 后继续干别的**（比如 prefetch 一个 hash join 的 build side），IO 完成时通过 `io worker` 回调 `bufmgr.c` 完成 buffer 标记。
 
-### 5.6.2 入口
+### 8 入口
 
 `src/backend/storage/aio/method.c` 定义三种实现：
 - `IoMethodSync`：传统同步（默认 fallback）
@@ -229,7 +229,7 @@ AIO 允许 backend **发出 IO 后继续干别的**（比如 prefetch 一个 has
 
 GUC `io_method` 控制选择。
 
-### 5.6.3 调用链
+### 9 调用链
 
 ```
 ReadBuffer
@@ -242,7 +242,7 @@ ReadBuffer
                                 └─ SetLatch 唤醒 backend
 ```
 
-### 5.6.4 关键结构
+### 10 关键结构
 
 ```c
 // src/backend/storage/aio/aio.h
@@ -264,13 +264,13 @@ typedef struct PgAioCompletion {
 
 backend 在等 IO 完成时调用 `WaitLatch(MyLatch, ...)`，IO worker 完成后会 `SetLatch(MyLatch)`。
 
-### 5.6.5 io_worker
+### 11 io_worker
 
 GUC `io_workers`（默认 0，即不开 AIO）。设置为 `2` 即起 2 个 worker 线程。
 
 注意：worker 不是新进程，是 backend 内的额外线程（用 `pthread`）。这是 PG 的权衡，避免引入新进程管理复杂度。
 
-## 5.7 dirty page 写回
+## 7 dirty page 写回
 
 脏 buffer 在下列时机被写盘：
 
@@ -283,7 +283,7 @@ GUC `io_workers`（默认 0，即不开 AIO）。设置为 `2` 即起 2 个 work
 
 写盘路径：`FlushBuffer(buf, smgr) → smgrwrite` → mdwrite → `pwrite()` → `pg_flush_data(fd, ...)`。
 
-## 5.8 checksum 与 torn write 防护
+## 8 checksum 与 torn write 防护
 
 - 计算：在 `bufpage.c:PageSetChecksumCopy` / `PageSetChecksumInplace`。
 - 校验：`PageIsVerified` 在读取时校验。
@@ -291,7 +291,7 @@ GUC `io_workers`（默认 0，即不开 AIO）。设置为 `2` 即起 2 个 work
 
 > 注：PG 18 正在推进 AIO 上的 double-write buffer 实验，将来可能会补齐这个。
 
-## 5.9 与上层的关系
+## 9 与上层的关系
 
 | 调用者 | 函数 | 备注 |
 | --- | --- | --- |
@@ -301,9 +301,9 @@ GUC `io_workers`（默认 0，即不开 AIO）。设置为 `2` 即起 2 个 work
 | gin | `ginHeapTupleFastInsert` | GIN 索引 |
 | autovacuum | `lazy_vacuum_heap` | VACUUM |
 
-## 5.10 实战
+## 10 实战
 
-### 5.10.1 制造一次 buffer miss
+### 12 制造一次 buffer miss
 
 ```sql
 -- 把 shared_buffers 调小，方便观察 miss
@@ -323,7 +323,7 @@ postgres=# \! sync; echo 3 > /proc/sys/vm/drop_caches   -- 清 OS cache
 postgres=# SELECT * FROM t WHERE id = 999;
 ```
 
-### 5.10.2 GDB 跟踪
+### 13 GDB 跟踪
 
 ```bash
 (gdb) b ReadBuffer_common_core
@@ -334,7 +334,7 @@ postgres=# SELECT * FROM t WHERE id = 999;
 
 任意 `SELECT * FROM t WHERE id=1`，会停在 `ReadBuffer_common_core`。`p tag.rnode`、`p buf_id`、`p buf->state` 看状态。
 
-### 5.10.3 看 io_worker
+### 14 看 io_worker
 
 ```sql
 postgres=# SET io_method = 'worker';
@@ -344,7 +344,7 @@ postgres=# EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM t WHERE id = 999;
 
 `BUFFERS` 会显示 hit/read/dirtied。
 
-## 5.11 小结
+## 11 小结
 
 - `BufferDesc` 是元数据，`BufferTag` 是 key。
 - `PinBuffer` 用原子状态机代替传统锁，是 PG 的标志性工程手法。
@@ -353,9 +353,9 @@ postgres=# EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM t WHERE id = 999;
 
 下一章 06 讲堆表 + MVCC —— buffer 里的“页面”到底是什么样的。
 
-## 5.12 进阶：buffer hash 表实现
+## 12 进阶：buffer hash 表实现
 
-### 5.12.1 数据结构
+### 15 数据结构
 
 `src/backend/storage/buffer/buf_table.c`：
 
@@ -374,7 +374,7 @@ typedef struct BufferLookupEnt {
 } BufferLookupEnt;
 ```
 
-### 5.12.2 分区锁（NUM_BUFFER_PARTITIONS）
+### 16 分区锁（NUM_BUFFER_PARTITIONS）
 
 PG 18+ 把 hash 表分成 **128 个分区**，每个分区独立 lock：
 
@@ -394,7 +394,7 @@ LWLock *BufMappingLocks;  // array of 128
 
 `BufTableLookup` 时只锁对应分区的 LWLock。
 
-### 5.12.3 hash 冲突解决
+### 17 hash 冲突解决
 
 PG 用 **chained hash**（链表），不是 open addressing：
 - 冲突链表头在 hash table 的 entry
@@ -402,7 +402,7 @@ PG 用 **chained hash**（链表），不是 open addressing：
 
 PG 13+ 改用 **simple-8b hash**：减少 8-byte key 序列化开销。
 
-### 5.12.4 哈希扩容
+### 18 哈希扩容
 
 ```c
 // dynahash.c
@@ -411,7 +411,7 @@ PG 13+ 改用 **simple-8b hash**：减少 8-byte key 序列化开销。
 // 影响：扩容时所有 lookup 阻塞（但很短）
 ```
 
-## 5.13 进阶：PinBuffer 状态机详解
+## 13 进阶：PinBuffer 状态机详解
 
 PinBuffer 是 buffer pool 的灵魂。`src/backend/storage/buffer/bufmgr.c`：
 
@@ -435,7 +435,7 @@ static bool PinBuffer(BufferDesc *buf, BufferAccessStrategy strategy)
 - BM_LOCKED 是“保护元数据”的短锁，不是 buffer 内容
 - BM_VALID 表示 page 已经从磁盘填好
 
-### 5.13.1 状态机细节
+### 19 状态机细节
 
 PG buffer 用 **atomic uint32** 表示状态，每个 bit 有含义：
 
@@ -465,7 +465,7 @@ bool PinBuffer(...)
 }
 ```
 
-### 5.13.2 BM_PIN_COUNT_WAITER
+### 20 BM_PIN_COUNT_WAITER
 
 表示有 backend 等待这个 buffer 的 pin。当 unpin 时：
 
@@ -480,7 +480,7 @@ void ReleaseBuffer(BufferDesc *buf)
 }
 ```
 
-## 5.14 进阶：content_lock 与 Pin 的区别
+## 14 进阶：content_lock 与 Pin 的区别
 
 **经常被搞混**：Pin 是“buffer 在我的手里”，content_lock 是“buffer 内容被我保护”。
 
@@ -521,9 +521,9 @@ ReleaseBuffer(buf);
 
 如果只 pin 不 lock，可能出现：A 改了 page 内容、B 同时改了 page 内容，结果二人都写脏。
 
-## 5.15 进阶：clock-sweep 替换策略算法
+## 15 进阶：clock-sweep 替换策略算法
 
-### 5.15.1 完整算法
+### 21 完整算法
 
 ```c
 BufferDesc *
@@ -548,14 +548,14 @@ StrategyGetBuffer(BufferAccessStrategy strategy, uint32 *buf_state)
 }
 ```
 
-### 5.15.2 dead tuple 的回收压力
+### 22 dead tuple 的回收压力
 
 `usage_count` 最高 5，每访问一次 +1，替换时 -1。这意味着：
 - 高频读 page 的 usage_count 长期在 5
 - 这些 page 永远不会被选中为 victim
 - 实际上，PG 用 BM_PIN_COUNT_WAITER / BM_JUST_DIRTIED 等其它条件选择 victim
 
-### 5.15.3 BufferAccessStrategy 详解
+### 23 BufferAccessStrategy 详解
 
 4 种：
 - `BAS_NORMAL`：正常使用，参与 clock-sweep
@@ -573,9 +573,9 @@ typedef struct BufferAccessStrategyData {
 } BufferAccessStrategyData;
 ```
 
-## 5.16 进阶：AIO 实现细节（PG 18）
+## 16 进阶：AIO 实现细节（PG 18）
 
-### 5.16.1 io worker 模式
+### 24 io worker 模式
 
 PG 18 的 worker 模式：
 
@@ -606,7 +606,7 @@ static void *io_worker_main(void *arg)
 }
 ```
 
-### 5.16.2 backend vs worker 的关系
+### 25 backend vs worker 的关系
 
 backend 不再是 io 的执行者，而是“等待者”：
 
@@ -624,7 +624,7 @@ WaitLatch(MyLatch, WL_LATCH_SET, ...);
 // 唤醒后，buffer 已 valid
 ```
 
-### 5.16.3 libaio backend
+### 26 libaio backend
 
 ```c
 // src/backend/storage/aio/method_libaio.c
@@ -637,7 +637,7 @@ io_submit(ctx, 1, &cb);
 io_getevents(ctx, 1, 1, &event, NULL);
 ```
 
-### 5.16.4 GUC
+### 27 GUC
 
 ```sql
 postgres.conf:
@@ -647,9 +647,9 @@ io_direct = 'data'        # 'off' / 'data' / 'wal'
 io_writes = 'normal'      # 'normal' / 'readahead' / 'random' / 'sequential'
 ```
 
-## 5.17 进阶：bgwriter / checkpointer 协作
+## 17 进阶：bgwriter / checkpointer 协作
 
-### 5.17.1 bgwriter
+### 28 bgwriter
 
 `src/backend/postmaster/bgwriter.c`：
 
@@ -670,7 +670,7 @@ void BackgroundWriterMain(void)
 
 bgwriter 把 buffer 写回 md，但**不调 fsync**。fsync 由 walwriter 和 checkpointer 做。
 
-### 5.17.2 checkpointer
+### 29 checkpointer
 
 `src/backend/postmaster/checkpointer.c`：
 
@@ -690,7 +690,7 @@ void CheckpointerMain(void)
 }
 ```
 
-### 5.17.3 walwriter
+### 30 walwriter
 
 `src/backend/postmaster/walwriter.c`：
 
@@ -706,7 +706,7 @@ void WalWriterMain(void)
 }
 ```
 
-### 5.17.4 三者协作
+### 31 三者协作
 
 ```
 INSERT 流程：
@@ -719,9 +719,9 @@ INSERT 流程：
 8. smart shutdown → XLOG_CHECKPOINT_SHUTDOWN → 0 恢复时间
 ```
 
-## 5.18 进阶：local buffer vs shared buffer
+## 18 进阶：local buffer vs shared buffer
 
-### 5.18.1 为什么有 local buffer
+### 32 为什么有 local buffer
 
 临时表 / unlogged table / catalog 用 local buffer：
 
@@ -741,15 +741,15 @@ Buffer ReadLocalBuffer(Relation rel, BlockNumber blk)
 }
 ```
 
-### 5.18.2 GUC
+### 33 GUC
 
 ```sql
 temp_buffers = '8MB'        # local buffer 大小
 ```
 
-## 5.19 进阶：buffer pool 监控
+## 19 进阶：buffer pool 监控
 
-### 5.19.1 pg_buffercache
+### 34 pg_buffercache
 
 ```sql
 postgres=# CREATE EXTENSION pg_buffercache;
@@ -766,7 +766,7 @@ LEFT JOIN pg_class c ON b.relfilenode = c.relfilenode
 GROUP BY 1 ORDER BY 2 DESC;
 ```
 
-### 5.19.2 pg_stat_io（PG 16+）
+### 35 pg_stat_io（PG 16+）
 
 ```sql
 postgres=# SELECT backend_type, object, context, reads, writes,
@@ -777,7 +777,7 @@ postgres=# SELECT backend_type, object, context, reads, writes,
 
 PG 18 重新设计了 io 统计：`reads / writes / extends / fsyncs`。
 
-### 5.19.3 看 IO 模式
+### 36 看 IO 模式
 
 ```sql
 -- 查 blk_read_time / blk_write_time
@@ -787,9 +787,9 @@ FROM pg_stat_database;
 
 PG 18 用 `pg_stat_io` 更细致。
 
-## 5.20 进阶：buffer pool 调优
+## 20 进阶：buffer pool 调优
 
-### 5.20.1 大小
+### 37 大小
 
 ```sql
 shared_buffers = '4GB'      # 一般为物理内存 25%
@@ -798,7 +798,7 @@ shared_buffers = '4GB'      # 一般为物理内存 25%
 太小 → cache miss 多 → 性能差
 太大 → 内存压力 → kernel swap → 性能差
 
-### 5.20.2 OS cache
+### 38 OS cache
 
 ```bash
 # /proc/sys/vm/dirty_* 控制 OS 写回
@@ -806,7 +806,7 @@ vm.dirty_ratio = 20         # 脏数据占内存 20% 才刷
 vm.dirty_background_ratio = 5
 ```
 
-### 5.20.3 huge pages
+### 39 huge pages
 
 ```sql
 shared_buffers = '4GB'
@@ -815,7 +815,7 @@ huge_pages = 'try'
 
 启用 huge page 减少 TLB miss。
 
-### 5.20.4 AIO 调优
+### 40 AIO 调优
 
 ```sql
 io_method = 'worker'        # 默认 sync
@@ -823,7 +823,7 @@ io_workers = 8              # 一般 ≤ CPU 物理核
 io_direct = 'data'          # 大缓冲池 + 数据本地时有用
 ```
 
-## 5.21 小结
+## 21 小结
 
 - buffer hash 表分 128 区段锁，减少 hot 锁竞争。
 - PinBuffer 用 atomic state machine，BM_LOCKED 等短状态。
@@ -835,9 +835,9 @@ io_direct = 'data'          # 大缓冲池 + 数据本地时有用
 下一节给 06 章补 MVCC 与 heap 的进阶深度。
 
 
-## 5.22 图示
+## 22 图示
 
-### 5.22.1 Buffer Pool 整体架构
+### 41 Buffer Pool 整体架构
 
 ```mermaid
 graph TB
@@ -871,7 +871,7 @@ graph TB
     style shared fill:#fff3e0
 ```
 
-### 5.22.2 ReadBuffer 决策流
+### 42 ReadBuffer 决策流
 
 ```mermaid
 flowchart TD
@@ -902,7 +902,7 @@ flowchart TD
     style J fill:#ffccbc
 ```
 
-### 5.22.3 PinBuffer 状态机
+### 43 PinBuffer 状态机
 
 ```mermaid
 stateDiagram-v2
@@ -928,7 +928,7 @@ stateDiagram-v2
     }
 ```
 
-### 5.22.4 clock-sweep 替换流程
+### 44 clock-sweep 替换流程
 
 ```mermaid
 flowchart TB
@@ -952,7 +952,7 @@ flowchart TB
     style SKIP fill:#fff9c4
 ```
 
-### 5.22.5 AIO 异步 IO 数据流
+### 45 AIO 异步 IO 数据流
 
 ```mermaid
 sequenceDiagram
@@ -982,7 +982,7 @@ sequenceDiagram
 
 > 图示配套源码：`src/backend/storage/buffer/{bufmgr.c,buf_table.c,buf_init.c,freelist.c,localbuf.c}`、`src/backend/storage/buffer/buf_internals.h`、`src/backend/storage/aio/{aio.c,method_worker.c,method_libaio.c}`。
 
-## 5.23 同系列前后文
+## 23 同系列前后文
 
 - 上一篇：[存储抽象层 SMGR](../../L03-storage/learning-path/04-storage-abstraction.md)
   —— 文件里的页怎么被读进内存、脏页又怎么被写回去。

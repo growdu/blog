@@ -24,9 +24,9 @@ tags:
 
 ## 主线章节
 
-| 章 | 章节 | 回答什么问题 |
+| 序 | 章节 | 回答什么问题 |
 | --- | --- | --- |
-| 04 | [存储抽象层 SMGR](./learning-path/04-storage-abstraction.md) | 数据落在哪一层文件上？谁来 open 它？ |
-| 05 | [缓冲区管理](./learning-path/05-buffer-manager.md) | 磁盘上的页是怎么被读进内存的？ |
+| 1 | [存储抽象层 SMGR](./learning-path/04-storage-abstraction.md) | 数据落在哪一层文件上？谁来 open 它？ |
+| 2 | [缓冲区管理](./learning-path/05-buffer-manager.md) | 磁盘上的页是怎么被读进内存的？ |
 
 > 主线一共 25 章，顺序见[这条线的落地页](../_index.md)。

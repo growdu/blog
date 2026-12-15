@@ -23,9 +23,9 @@ tags:
 
 ## 主线章节
 
-| 章 | 章节 | 回答什么问题 |
+| 序 | 章节 | 回答什么问题 |
 | --- | --- | --- |
-| 09 | [WAL 与恢复](./learning-path/09-wal-and-recovery.md) | 一次提交落盘了什么？ |
-| 11 | [崩溃恢复深入](./learning-path/11-crash-recovery.md) | 崩了以后是怎么爬起来的？ |
+| 1 | [WAL 与恢复](./learning-path/09-wal-and-recovery.md) | 一次提交落盘了什么？ |
+| 2 | [崩溃恢复深入](./learning-path/11-crash-recovery.md) | 崩了以后是怎么爬起来的？ |
 
 > 主线一共 25 章，顺序见[这条线的落地页](../_index.md)。

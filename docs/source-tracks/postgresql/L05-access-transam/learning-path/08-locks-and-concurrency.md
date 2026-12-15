@@ -5,7 +5,7 @@ description: "src/backend/access/transam/xact.c 维护一个当前 backend 的 M
 
 > 目标：把 PG 的“事务子系统”吃透：xact 状态机、Snapshot、clog/subtrans、lmgr 的表/页/元组三级锁、lwlock、SSI 实现。**这是“资深内核开发”与“会用 PG”的分水岭**。
 
-## 8.1 事务子系统全景
+## 1 事务子系统全景
 
 ```
                 ┌──────────────────────────────────┐
@@ -27,7 +27,7 @@ description: "src/backend/access/transam/xact.c 维护一个当前 backend 的 M
                           predicate.c: SSI
 ```
 
-## 8.2 xact.c 状态机
+## 2 xact.c 状态机
 
 `src/backend/access/transam/xact.c` 维护一个当前 backend 的 `MyXactFlags` 和状态：
 
@@ -53,13 +53,13 @@ typedef struct TransactionStateData {
 } TransactionStateData;
 ```
 
-### 8.2.1 关键函数
+### 1 关键函数
 
 - `StartTransaction()` / `CommitTransaction()` / `AbortTransaction()`
 - `RecordTransactionCommit()`：写 COMMIT WAL
 - `RecordTransactionAbort()`：写 ABORT WAL（可选，仅 debug）
 
-## 8.3 Snapshot（快照）
+## 3 Snapshot（快照）
 
 `src/include/utils/snapshot.h`：
 
@@ -83,7 +83,7 @@ typedef struct SnapshotData {
 
 `GetSnapshotData()` 在 PG 18 里会从 `procarray.c:ProcArray` 获取当前活跃 xid 列表。
 
-## 8.4 PROC 数组与 ProcArrayLock
+## 4 PROC 数组与 ProcArrayLock
 
 `src/backend/storage/lmgr/proc.c`：
 
@@ -106,7 +106,7 @@ typedef struct PGPROC {
 - 排他：把自己加入 / 退出 PROC 数组
 - 重新拍快照：GetSnapshotData 内部会升锁
 
-## 8.5 clog 与可见性
+## 5 clog 与可见性
 
 `src/backend/access/transam/clog.c`：
 
@@ -123,7 +123,7 @@ typedef struct PGPROC {
 
 `subtrans.c` 记录父 xid → 子 xid 数组。当父提交时还要 update 自己的 clog 标记。
 
-## 8.6 锁子系统（lmgr）
+## 6 锁子系统（lmgr）
 
 PG 的锁分两种：
 
@@ -132,7 +132,7 @@ PG 的锁分两种：
 | **LWLock** | 进程间互斥短锁 | `BufMappingLocks`、`ProcArrayLock`、`WALInsertLock` |
 | **Heavyweight Lock (HLock)** | 表/页/行级长锁 | `LOCKTAG_RELATION` / `LOCKTAG_TUPLE` |
 
-### 8.6.1 LWLock
+### 2 LWLock
 
 `src/backend/storage/lmgr/lwlock.c`：
 
@@ -149,10 +149,10 @@ bool LWLockWaitForVar(LWLock *lock, uint64 *valptr, uint64 oldval, uint32 *mypro
 重要 LWLock：
 - `BufMappingLocks`（partitioned，多个）—— 保护 buffer hash table
 - `WALInsertLock` —— 序列化 WAL 插入
-- `ProcArrayLock` —— 见 8.4
+- `ProcArrayLock` —— 见 4
 - `LockMgrLocks` —— heavyweight lock 自己的锁
 
-### 8.6.2 Heavyweight Lock
+### 3 Heavyweight Lock
 
 `src/backend/storage/lmgr/lock.c`：
 
@@ -166,7 +166,7 @@ bool LWLockWaitForVar(LWLock *lock, uint64 *valptr, uint64 oldval, uint32 *mypro
 postgres=# SELECT locktype, mode, granted, count(*) FROM pg_locks GROUP BY 1,2,3;
 ```
 
-### 8.6.3 行级锁
+### 4 行级锁
 
 PG 没有真正的“row lock”，而是：
 - `SELECT FOR UPDATE / SHARE / NO KEY UPDATE / KEY SHARE`：写 `t_infomask2 |= HEAP_KEYS_UPDATED`，并加 `LOCKTAG_TUPLE`
@@ -174,7 +174,7 @@ PG 没有真正的“row lock”，而是：
 
 `src/backend/access/heap/heapam.c:heap_lock_tuple()` 实现。
 
-### 8.6.5 多事务锁 (multixact)
+### 5 多事务锁 (multixact)
 
 `SELECT FOR KEY SHARE` / `FOR SHARE` 等允许多个事务同时锁同一行。用 `multixact.c` 维护 MultiXactId。
 
@@ -185,7 +185,7 @@ PG 没有真正的“row lock”，而是：
 
 clog → multixact → lock 三层配合完成行级锁的 MVCC 语义。
 
-## 8.7 死锁检测
+## 7 死锁检测
 
 `src/backend/storage/lmgr/deadlock.c:LockCheckConflicts()`：
 
@@ -195,7 +195,7 @@ clog → multixact → lock 三层配合完成行级锁的 MVCC 语义。
 
 GUC `deadlock_timeout`（默认 1s）：等这么久还没获得锁，开始检测。
 
-## 8.8 SSI（Serializable Snapshot Isolation）
+## 8 SSI（Serializable Snapshot Isolation）
 
 PG 9.1+ 引入，避免 RI 下的幻读异常。算法基于 **predicate locks**：
 - 锁的不是行，而是谓词（用 page-level SIReads 维护）
@@ -211,7 +211,7 @@ bool CheckForSerializableConflictIn(PGPROC *proc, ...);
 
 实现细节见 `README-SSI`。
 
-## 8.9 隔离级别
+## 9 隔离级别
 
 | 级别 | 实现 |
 | --- | --- |
@@ -220,9 +220,9 @@ bool CheckForSerializableConflictIn(PGPROC *proc, ...);
 | REPEATABLE READ | 事务开始时取 snapshot，整个事务不动 |
 | SERIALIZABLE | REPEATABLE READ + SSI 检测 |
 
-## 8.10 实战
+## 10 实战
 
-### 8.10.1 看 PROC 数组
+### 6 看 PROC 数组
 
 ```sql
 postgres=# SELECT pid, usename, state, query_start, xact_start, wait_event_type, wait_event
@@ -231,7 +231,7 @@ postgres=# SELECT pid, usename, state, query_start, xact_start, wait_event_type,
 
 `wait_event_type='Lock'` 表示正在等 heavyweight lock；`'LWLock'` 是 lwlock。
 
-### 8.10.2 制造死锁
+### 7 制造死锁
 
 ```sql
 -- session A
@@ -252,14 +252,14 @@ UPDATE t SET v='d' WHERE id = 2;  -- 等 B → 死锁
 
 PG 检测后 abort 较轻的事务。
 
-### 8.10.3 看 lwlock 等待
+### 8 看 lwlock 等待
 
 ```sql
 postgres=# SELECT mode, granted, locktype, relation::regclass FROM pg_locks
            WHERE NOT granted;
 ```
 
-### 8.10.4 GDB 跟踪
+### 9 GDB 跟踪
 
 ```bash
 (gdb) b lock.c:LockAcquire
@@ -271,7 +271,7 @@ postgres=# SELECT mode, granted, locktype, relation::regclass FROM pg_locks
 
 执行 `BEGIN; UPDATE t SET v='x' WHERE id=1; COMMIT;` 看依次在哪些函数停留。
 
-### 8.10.5 观察 clog
+### 10 观察 clog
 
 ```bash
 # 找到 pg_xact 的物理路径（其实是 SLRU）
@@ -279,7 +279,7 @@ pg_controldata $PGDATA | grep -i xid
 # 看 SLRU 占用（pg_xact/ 子目录）
 ```
 
-## 8.11 与 InnoDB 对照
+## 11 与 InnoDB 对照
 
 | 维度 | PG | InnoDB |
 | --- | --- | --- |
@@ -288,7 +288,7 @@ pg_controldata $PGDATA | grep -i xid
 | 锁等待 | 锁队列 + 死锁检测 | 类似 |
 | 锁信息 | `pg_locks` | `information_schema.innd_trx` 等 |
 
-## 8.12 小结
+## 12 小结
 
 - 事务 = xact 状态机 + Snapshot + clog。
 - 锁分两层：LWLock（短锁） + Heavyweight Lock（长锁）。
@@ -298,9 +298,9 @@ pg_controldata $PGDATA | grep -i xid
 
 下一章 09 进入 WAL 与恢复——把 buffer 与 heap/索引的“纸面变化”落到磁盘与故障恢复。
 
-## 8.12 进阶：LWLock 内部实现
+## 13 进阶：LWLock 内部实现
 
-### 8.12.1 数据结构
+### 11 数据结构
 
 `src/include/storage/lwlock.h`：
 
@@ -318,7 +318,7 @@ typedef struct LWLock {
 #define LW_FLAG_BIT_MASK      0x3FFFFFFF
 ```
 
-### 8.12.2 自旋 vs park
+### 12 自旋 vs park
 
 PG 的 LWLock 分两段：
 1. **spin**：自旋 n 次（`LWLOCK_SPINS`，默认 100）
@@ -340,7 +340,7 @@ void LWLockAcquire(LWLock *lock, LWLockMode mode)
 }
 ```
 
-### 8.12.3 等待队列管理
+### 13 等待队列管理
 
 ```c
 // src/backend/storage/ipc/proc.c
@@ -369,7 +369,7 @@ void LWLockRelease(LWLock *lock)
 }
 ```
 
-### 8.12.4 LWLockWaitForVar
+### 14 LWLockWaitForVar
 
 `LWLockWaitForVar(lock, valptr, oldval, myprocno)` 用于等待条件变化：
 
@@ -388,9 +388,9 @@ void LWLockWaitForVar(LWLock *lock, uint64 *valptr, uint64 oldval,
 
 典型用法：`heap_lock_tuple` 等 `t_xmax` 提交。
 
-## 8.13 进阶：Heavyweight Lock 内部
+## 14 进阶：Heavyweight Lock 内部
 
-### 8.13.1 锁标签与冲突矩阵
+### 15 锁标签与冲突矩阵
 
 ```c
 // src/include/storage/lock.h
@@ -416,7 +416,7 @@ typedef enum LockTagType {
 } LockTagType;
 ```
 
-### 8.13.2 锁 hash 表
+### 16 锁 hash 表
 
 ```c
 // src/backend/storage/lmgr/lock.c
@@ -427,7 +427,7 @@ static HTAB *LockMethodConflictHash;
 
 `LockMethodLockHash` 存所有活跃 lock 对象，按 `LOCKTAG` hash 查找。
 
-### 8.13.3 锁的兼容矩阵
+### 17 锁的兼容矩阵
 
 ```c
 // 8 种 mode：
@@ -446,7 +446,7 @@ static HTAB *LockMethodConflictHash;
 - ROW EXCLUSIVE 与 ROW EXCLUSIVE / SHARE UPDATE EXCLUSIVE / SHARE ROW EXCLUSIVE / EXCLUSIVE 不兼容
 - 等等
 
-### 8.13.4 grant_queue 与 wait_queue
+### 18 grant_queue 与 wait_queue
 
 每个 LOCK 对象维护：
 ```c
@@ -466,9 +466,9 @@ typedef struct LOCK {
 - 兼容：立即 granted
 - 不兼容：挂到 wait_queue
 
-## 8.14 进阶：行级锁与 multixact
+## 15 进阶：行级锁与 multixact
 
-### 8.14.1 锁的粒度
+### 19 锁的粒度
 
 PG 的“行级锁”其实是 **tuple-level HLock + t_infomask + t_xmax** 的组合：
 
@@ -489,7 +489,7 @@ TM_Result heap_lock_tuple(Relation relation, HeapTuple tuple,
 }
 ```
 
-### 8.14.2 multixact 数据结构
+### 20 multixact 数据结构
 
 ```c
 // src/backend/access/transam/multixact.c
@@ -507,7 +507,7 @@ typedef struct {
 
 multixact 是 SLRU 化的存储，类似 clog。
 
-### 8.14.3 multixact id 的分配
+### 21 multixact id 的分配
 
 ```c
 MultiXactId MultiXactIdCreate(MultiXactMember *members, int nmembers)
@@ -524,7 +524,7 @@ MultiXactId MultiXactIdCreate(MultiXactMember *members, int nmembers)
 
 每个 PG 实例有一个 monotonic 计数器，从 `MultiXactOffsetTable` 跟踪。
 
-### 8.14.4 multixact 与 freeze
+### 22 multixact 与 freeze
 
 ```c
 // vacuumlazy
@@ -533,9 +533,9 @@ MultiXactIdSetOldestVisible();
 
 multixact 也会"过期"，由 vacuum 处理。
 
-## 8.15 进阶：死锁检测详解
+## 16 进阶：死锁检测详解
 
-### 8.15.1 算法
+### 23 算法
 
 `src/backend/storage/lmgr/deadlock.c:LockCheckConflicts()`：
 
@@ -559,7 +559,7 @@ bool DeadLockCheck(PGPROC *proc)
 }
 ```
 
-### 8.15.2 死锁触发时机
+### 24 死锁触发时机
 
 每个 backend 等锁到 `deadlock_timeout`（默认 1s）时触发检测：
 
@@ -573,7 +573,7 @@ if (MyProc->waitStart >= deadline) {
 }
 ```
 
-### 8.15.3 死锁的常见场景
+### 25 死锁的常见场景
 
 | 场景 | 描述 |
 | --- | --- |
@@ -582,9 +582,9 @@ if (MyProc->waitStart >= deadline) {
 | 锁升级 | shared → exclusive 时与新 shared 互锁 |
 | 多 lock tag | 不同粒度的锁互锁 |
 
-## 8.16 进阶：SSI（Serializable Snapshot Isolation）
+## 17 进阶：SSI（Serializable Snapshot Isolation）
 
-### 8.16.1 为什么需要 SSI
+### 26 为什么需要 SSI
 
 `REPEATABLE READ` 在 PG 中只防止了不可重复读，但仍有幻读 / serialization anomaly。
 
@@ -599,11 +599,11 @@ T1: COMMIT;
 
 T1 看到两次结果不同，但序列化执行时不应如此。
 
-### 8.16.2 SSI 的核心思想
+### 27 SSI 的核心思想
 
 用 **predicate locks**（谓词锁）记录事务读取的数据范围，结合 commit order 检测 dangerous structure。
 
-### 8.16.3 关键数据结构
+### 28 关键数据结构
 
 `src/backend/storage/lmgr/predicate.c`：
 
@@ -616,7 +616,7 @@ typedef struct {
 } SERIALIZABLEXACT;
 ```
 
-### 8.16.4 dangerous structure
+### 29 dangerous structure
 
 当 T2 写一个 tuple，T1 读 range，T2 commit 在 T1 之前，且 T1 之后 commit —— 这就是 dangerous structure：
 
@@ -627,7 +627,7 @@ T2: COMMIT
 T1: COMMIT (此时 T2 已 commit，T1 应 abort)
 ```
 
-### 8.16.5 PredicateLockPage
+### 30 PredicateLockPage
 
 ```c
 void PredicateLockPage(Relation rel, BlockNumber blkno)
@@ -640,7 +640,7 @@ void PredicateLockPage(Relation rel, BlockNumber blkno)
 }
 ```
 
-### 8.16.6 CheckForSerializableConflictIn
+### 31 CheckForSerializableConflictIn
 
 ```c
 bool CheckForSerializableConflictIn(Relation rel, ...)
@@ -655,16 +655,16 @@ bool CheckForSerializableConflictIn(Relation rel, ...)
 }
 ```
 
-### 8.16.7 性能开销
+### 32 性能开销
 
 SSI 比 REPEATABLE READ 慢约 10-30%，因为：
 - 维护 predicate lock table
 - commit 时检测 dangerous structure
 - 可能大量事务 abort
 
-## 8.17 进阶：pg_locks 视图
+## 18 进阶：pg_locks 视图
 
-### 8.17.1 解读
+### 33 解读
 
 ```sql
 postgres=# SELECT * FROM pg_locks;
@@ -681,9 +681,9 @@ postgres=# SELECT * FROM pg_locks;
 - `pid`：backend PID
 - `mode`：锁模式
 - `granted`：true/false
-- `fastpath`：是否走 fastpath（见 8.17.2）
+- `fastpath`：是否走 fastpath（见 18.2）
 
-### 8.17.2 fastpath lock
+### 34 fastpath lock
 
 PG 13+ 提供 fastpath：
 - `LockTagRelation` 在 fastpath 上
@@ -703,7 +703,7 @@ fastpath->locks[lockmode] |= (1 << rid);
 - 没等待者
 - 无冲突
 
-### 8.17.3 pg_blocking_pids / pg_safe_snapshot_blocking_pids
+### 35 pg_blocking_pids / pg_safe_snapshot_blocking_pids
 
 ```sql
 postgres=# SELECT pid, pg_blocking_pids(pid) FROM pg_stat_activity;
@@ -711,9 +711,9 @@ postgres=# SELECT pid, pg_blocking_pids(pid) FROM pg_stat_activity;
 
 显示每个 backend 正在阻塞谁。
 
-## 8.18 进阶：wait_event 与 pg_stat_activity
+## 19 进阶：wait_event 与 pg_stat_activity
 
-### 8.18.1 wait_event_type
+### 36 wait_event_type
 
 ```sql
 postgres=# SELECT pid, wait_event_type, wait_event FROM pg_stat_activity
@@ -732,7 +732,7 @@ postgres=# SELECT pid, wait_event_type, wait_event FROM pg_stat_activity
 - `Timeout`：sleep
 - `MultiXact`：等 multixact 释放
 
-### 8.18.2 常见 wait_event
+### 37 常见 wait_event
 
 | wait_event | 含义 |
 | --- | --- |
@@ -747,7 +747,7 @@ postgres=# SELECT pid, wait_event_type, wait_event FROM pg_stat_activity
 | `IO:DataFileRead` | 读数据文件 |
 | `IO:WALWrite` | 写 WAL |
 
-### 8.18.3 用 pg_wait_sampling 监控
+### 38 用 pg_wait_sampling 监控
 
 ```sql
 postgres=# CREATE EXTENSION pg_wait_sampling;
@@ -756,9 +756,9 @@ SELECT wait_event, count(*) FROM pg_wait_sampling_history
 GROUP BY 1 ORDER BY 2 DESC;
 ```
 
-## 8.19 进阶：MyXactFlags 与事务状态机
+## 20 进阶：MyXactFlags 与事务状态机
 
-### 8.19.1 flags
+### 39 flags
 
 ```c
 // src/include/access/xact.h
@@ -773,7 +773,7 @@ typedef enum XactEvent {
 #define XACT_FLAGS_ACCESSEDXLOG     (1U << 1)
 ```
 
-### 8.19.2 状态机
+### 40 状态机
 
 ```c
 typedef enum TransState {
@@ -788,9 +788,9 @@ typedef enum TransState {
 
 状态转换由 `CommitTransaction` / `AbortTransaction` 等函数推进。
 
-## 8.20 进阶：两阶段提交（2PC）
+## 21 进阶：两阶段提交（2PC）
 
-### 8.20.1 流程
+### 41 流程
 
 ```sql
 postgres=# BEGIN;
@@ -807,22 +807,22 @@ PG 的 2PC 是 **XA 兼容的接口**：
 - WAL 持久化后才返回 prepared
 - `COMMIT PREPARED` / `ROLLBACK PREPARED` 走 normal commit/abort path
 
-### 8.20.2 2PC 与 clog
+### 42 2PC 与 clog
 
 2PC prepared 状态写 clog：
 - `TRANSACTION_STATUS_SUB_COMMITTED`
 - 协调者发 commit 后 → clog 更新为 COMMITTED
 - 协调者发 rollback → clog 更新为 ABORTED
 
-### 8.20.3 恢复
+### 43 恢复
 
 recovery 时遇到 XLOG_XACT_PREPARE：
 1. 写 clog SUB_COMMITTED
 2. 不释放 locks，等 commit/rollback
 
-## 8.21 进阶：subxact / savepoint
+## 22 进阶：subxact / savepoint
 
-### 8.21.1 实现
+### 44 实现
 
 ```sql
 postgres=# BEGIN;
@@ -836,7 +836,7 @@ PG 用 `SubTransactionId` 跟踪：
 - 每个 subxact 有自己的 xid
 - 主事务有 Parent xid + 子 xid 数组
 
-### 8.21.2 pg_subtrans
+### 45 pg_subtrans
 
 记录父 xid → 子 xid 的映射：
 
@@ -847,7 +847,7 @@ PG 用 `SubTransactionId` 跟踪：
 // value = 子 xid array
 ```
 
-### 8.21.3 commit 处理
+### 46 commit 处理
 
 ```c
 void CommitSubTransaction()
@@ -861,7 +861,7 @@ void CommitSubTransaction()
 }
 ```
 
-## 8.22 小结
+## 23 小结
 
 - LWLock 用 state atomic + waiters dlist 实现，自旋 + park。
 - Heavyweight Lock 走 hash 表 + grant/wait queue，按兼容矩阵授予。
@@ -873,9 +873,9 @@ void CommitSubTransaction()
 下一节给 09 章补 WAL 与恢复的进阶深度。
 
 
-## 8.23 图示
+## 24 图示
 
-### 8.23.1 锁层次结构
+### 47 锁层次结构
 
 ```mermaid
 graph TB
@@ -907,7 +907,7 @@ graph TB
     style S4 fill:#c8e6c9
 ```
 
-### 8.23.2 LWLock 队列模型
+### 48 LWLock 队列模型
 
 ```mermaid
 stateDiagram-v2
@@ -929,7 +929,7 @@ stateDiagram-v2
     }
 ```
 
-### 8.23.3 Heavyweight Lock 兼容矩阵
+### 49 Heavyweight Lock 兼容矩阵
 
 ```mermaid
 graph LR
@@ -962,7 +962,7 @@ graph LR
     style OK7 fill:#c8e6c9
 ```
 
-### 8.23.4 死锁等待图示例
+### 50 死锁等待图示例
 
 ```mermaid
 graph LR
@@ -976,7 +976,7 @@ graph LR
     style T2 fill:#ffccbc
 ```
 
-### 8.23.5 SSI Dangerous Structure
+### 51 SSI Dangerous Structure
 
 ```mermaid
 sequenceDiagram
@@ -998,7 +998,7 @@ sequenceDiagram
     Note over T1: ⚠️ 检测到 dangerous structure<br/>abort T1
 ```
 
-### 8.23.6 Snapshot 数据结构
+### 52 Snapshot 数据结构
 
 ```mermaid
 graph TB
@@ -1015,7 +1015,7 @@ graph TB
     style XIP fill:#c8e6c9
 ```
 
-### 8.23.7 多事务锁（multixact）数据流
+### 53 多事务锁（multixact）数据流
 
 ```mermaid
 graph LR
@@ -1035,7 +1035,7 @@ graph LR
 
 > 图示配套源码：`src/include/storage/lwlock.h`、`src/backend/storage/lmgr/{lwlock.c,lock.c,deadlock.c,proc.c,predicate.c,lmgr.c,condition_variable.c,s_lock.c}`、`src/include/storage/lock.h`、`src/backend/access/transam/{multixact.c,clog.c,subtrans.c}`、`src/include/utils/snapshot.h`、`src/backend/storage/ipc/procarray.c`。
 
-## 8.24 同系列前后文
+## 25 同系列前后文
 
 - 上一篇：[堆表与 MVCC](../../L04-access-heap/learning-path/06-heap-and-mvcc.md)
   —— 可见性规则讲完，再看锁加在哪一层。

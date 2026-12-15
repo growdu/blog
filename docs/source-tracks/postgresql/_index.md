@@ -62,33 +62,33 @@ tags:
 主线是一条**首尾相接的链** —— 读完一篇就知道下一篇读哪篇。
 下面的顺序就是阅读顺序。
 
-| # | 系列 | 章节 | 回答什么问题 |
+| 序 | 系列 | 章节 | 回答什么问题 |
 | --- | --- | --- | --- |
 | 01 | L01.1 编译与调试 | [编译调试与代码布局](./L01-main/learning-path/01-build-and-codebase.md) | 代码树怎么摆？编译出来的是什么？ |
 | 02 | L01.2 进程启动与生命周期 | [进程架构与生命周期](./L01-main/learning-path/02-process-architecture.md) | 一个客户端连接进来，对应的是哪个进程？ |
-| 15 | L02.1 后台进程家族 | [后台进程家族：postmaster 拉起的每一个进程](./L02-postmaster/learning-path/15-background-processes.md) | postmaster fork 了哪些进程？谁看管它们？ |
+| 03 | L02.1 后台进程家族 | [后台进程家族：postmaster 拉起的每一个进程](./L02-postmaster/learning-path/15-background-processes.md) | postmaster fork 了哪些进程？谁看管它们？ |
 | 04 | L03.3 存储抽象与文件 | [存储抽象层 SMGR](./L03-storage/learning-path/04-storage-abstraction.md) | 数据落在哪一层文件上？谁来 open 它？ |
 | 05 | L03.1 缓冲池与页 | [缓冲区管理](./L03-storage/learning-path/05-buffer-manager.md) | 磁盘上的页是怎么被读进内存的？ |
-| 24 | L16.1 内存与对象管理 | [内存上下文：进程私有内存怎么被管理](./L16-utils/learning-path/24-memory-contexts.md) | 执行器的每一次 palloc 分配的内存谁来回收？ |
-| 03 | L10 执行器 | [查询执行全景](./L10-executor/learning-path/03-query-pipeline.md) | 一条 SQL 从解析到执行，中间经过哪几层？ |
-| 18 | L11 优化器 | [优化器：从 Query 到 Plan](./L11-optimizer/learning-path/18-optimizer-cost-model.md) | 代价是怎么估的？路径是怎么选出来的？ |
-| 20 | L06 索引通用层 | [索引访问方法：AM 通用层与扫描接口](./L06-access-index/learning-path/20-index-am-framework.md) | 加一个索引方法，为什么实现十几个函数就够了？ |
-| 07 | L06 索引通用层 | [B-Tree 索引](./L06-access-index/learning-path/07-btree-index.md) | 索引为什么快？它是怎么被访问的？ |
-| 16 | L07 B-tree 与 Hash 索引 | [B-tree 的分裂与并发、Hash 索引的实现](./L07-access-nbtree/learning-path/16-btree-hash-internals.md) | 索引自己怎么维护？分裂与并发怎么控制？ |
-| 06 | L04.1 堆表读写 | [堆表与 MVCC](./L04-access-heap/learning-path/06-heap-and-mvcc.md) | 隔离级别到底靠什么实现？ |
-| 08 | L05.2 锁机制 | [事务与锁：PostgreSQL 怎么管并发](./L05-access-transam/learning-path/08-locks-and-concurrency.md) | 行锁加在哪一层？ |
-| 17 | L08.2 缓存与搜索路径 | [系统目录：一切皆表与两套缓存](./L08-catalog/learning-path/17-catalog-caches.md) | 元数据存在哪、怎么被读进内存、失效怎么广播？ |
-| 19 | L12 内置命令与 DDL | [DDL 的全链路：从命令分派到落盘](./L12-commands/learning-path/19-ddl-execution-path.md) | 一条 DDL 怎么从 SQL 文本走到磁盘上？ |
-| 09 | L09.1 WAL 写入与记录 | [WAL 与恢复](./L09-xlog/learning-path/09-wal-and-recovery.md) | 一次提交落盘了什么？ |
-| 11 | L09.2 崩溃恢复与时间线 | [崩溃恢复深入](./L09-xlog/learning-path/11-crash-recovery.md) | 崩了以后是怎么爬起来的？ |
-| 12 | L13.1 复制原理与协议 | [物理复制深入](./L13-replication-physical/learning-path/12-physical-replication.md) | 备库是怎么追上主库的？ |
-| 13 | L14.3 DDL 同步与流控 | [逻辑复制：为什么需要，怎么工作](./L14-replication-logical/learning-path/13-logical-replication.md) | 解码、重组、Apply 各落在哪一段代码里？ |
-| 23 | L15.4 订阅端 apply 与 DDL 同步 | [订阅端 apply 与 DDL 同步](./L15-replication-apply/learning-path/23-subscription-apply-and-ddl-sync.md) | 订阅端怎么 apply 一条变更？冲突怎么检测？ |
-| 10 | L06 索引通用层 | [进阶特性](./L06-access-index/learning-path/10-advanced-topics.md) | 扩展怎么写？新特性怎么进内核？ |
-| 21 | L17.1 扩展机制 | [扩展机制：hook、类型系统与 CREATE EXTENSION](./L17-extensions/learning-path/21-extension-mechanism.md) | 一个扩展是怎么被 PostgreSQL 接进来的？ |
-| 14 | L18 列存与外部表 | [列存与 cstore_fdw](./L18-foreign/learning-path/14-column-store.md) | 行存与列存的本质差异是什么？ |
-| 25 | L16.2 注入点与调试工具 | [注入点与调试工具](./L16-utils/learning-path/25-injection-points-and-debugging.md) | 怎么在运行时主动打断代码、观察内部状态？ |
-| 22 | L19 性能剖析与基准 | [性能剖析：把一条慢查询拆到函数一级](./L19-perf/learning-path/22-performance-profiling.md) | 一条慢查询，怎么定位到具体的源码函数？ |
+| 06 | L16.1 内存与对象管理 | [内存上下文：进程私有内存怎么被管理](./L16-utils/learning-path/24-memory-contexts.md) | 执行器的每一次 palloc 分配的内存谁来回收？ |
+| 07 | L10 执行器 | [查询执行全景](./L10-executor/learning-path/03-query-pipeline.md) | 一条 SQL 从解析到执行，中间经过哪几层？ |
+| 08 | L11 优化器 | [优化器：从 Query 到 Plan](./L11-optimizer/learning-path/18-optimizer-cost-model.md) | 代价是怎么估的？路径是怎么选出来的？ |
+| 09 | L06 索引通用层 | [索引访问方法：AM 通用层与扫描接口](./L06-access-index/learning-path/20-index-am-framework.md) | 加一个索引方法，为什么实现十几个函数就够了？ |
+| 10 | L06 索引通用层 | [B-Tree 索引](./L06-access-index/learning-path/07-btree-index.md) | 索引为什么快？它是怎么被访问的？ |
+| 11 | L07 B-tree 与 Hash 索引 | [B-tree 的分裂与并发、Hash 索引的实现](./L07-access-nbtree/learning-path/16-btree-hash-internals.md) | 索引自己怎么维护？分裂与并发怎么控制？ |
+| 12 | L04.1 堆表读写 | [堆表与 MVCC](./L04-access-heap/learning-path/06-heap-and-mvcc.md) | 隔离级别到底靠什么实现？ |
+| 13 | L05.2 锁机制 | [事务与锁：PostgreSQL 怎么管并发](./L05-access-transam/learning-path/08-locks-and-concurrency.md) | 行锁加在哪一层？ |
+| 14 | L08.2 缓存与搜索路径 | [系统目录：一切皆表与两套缓存](./L08-catalog/learning-path/17-catalog-caches.md) | 元数据存在哪、怎么被读进内存、失效怎么广播？ |
+| 15 | L12 内置命令与 DDL | [DDL 的全链路：从命令分派到落盘](./L12-commands/learning-path/19-ddl-execution-path.md) | 一条 DDL 怎么从 SQL 文本走到磁盘上？ |
+| 16 | L09.1 WAL 写入与记录 | [WAL 与恢复](./L09-xlog/learning-path/09-wal-and-recovery.md) | 一次提交落盘了什么？ |
+| 17 | L09.2 崩溃恢复与时间线 | [崩溃恢复深入](./L09-xlog/learning-path/11-crash-recovery.md) | 崩了以后是怎么爬起来的？ |
+| 18 | L13.1 复制原理与协议 | [物理复制深入](./L13-replication-physical/learning-path/12-physical-replication.md) | 备库是怎么追上主库的？ |
+| 19 | L14.3 DDL 同步与流控 | [逻辑复制：为什么需要，怎么工作](./L14-replication-logical/learning-path/13-logical-replication.md) | 解码、重组、Apply 各落在哪一段代码里？ |
+| 20 | L15.4 订阅端 apply 与 DDL 同步 | [订阅端 apply 与 DDL 同步](./L15-replication-apply/learning-path/23-subscription-apply-and-ddl-sync.md) | 订阅端怎么 apply 一条变更？冲突怎么检测？ |
+| 21 | L06 索引通用层 | [进阶特性](./L06-access-index/learning-path/10-advanced-topics.md) | 扩展怎么写？新特性怎么进内核？ |
+| 22 | L17.1 扩展机制 | [扩展机制：hook、类型系统与 CREATE EXTENSION](./L17-extensions/learning-path/21-extension-mechanism.md) | 一个扩展是怎么被 PostgreSQL 接进来的？ |
+| 23 | L18 列存与外部表 | [列存与 cstore_fdw](./L18-foreign/learning-path/14-column-store.md) | 行存与列存的本质差异是什么？ |
+| 24 | L16.2 注入点与调试工具 | [注入点与调试工具](./L16-utils/learning-path/25-injection-points-and-debugging.md) | 怎么在运行时主动打断代码、观察内部状态？ |
+| 25 | L19 性能剖析与基准 | [性能剖析：把一条慢查询拆到函数一级](./L19-perf/learning-path/22-performance-profiling.md) | 一条慢查询，怎么定位到具体的源码函数？ |
 
 链上有几处**顺序与系列号不一致**，是刻意排的：
 

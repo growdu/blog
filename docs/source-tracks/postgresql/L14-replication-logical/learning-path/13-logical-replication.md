@@ -5,7 +5,7 @@ description: "物理复制的限制（见 12.11）让逻辑复制成为必然：
 
 > 目标：吃透 PG 的 logical replication 全套机制——logical decoding、ReorderBuffer、output plugin、publication/subscription、initial sync、conflict handling、walsummarizer。**这是 PG 实现跨大版本、跨表、跨粒度复制的核心能力**。
 
-## 13.1 为什么需要逻辑复制
+## 1 为什么需要逻辑复制
 
 物理复制的限制（见 12.11）让逻辑复制成为必然：
 - **跨大版本**：物理格式不兼容（pg_upgrade 也不支持跨多版本）；逻辑只关心 row data
@@ -15,7 +15,7 @@ description: "物理复制的限制（见 12.11）让逻辑复制成为必然：
 
 PG 10+ 内置逻辑复制（基于 publication/subscription 模型），PG 16+ 还加了 walsummarizer 加速解码。
 
-## 13.2 整体架构
+## 2 整体架构
 
 ```
 primary                                    subscriber
@@ -38,7 +38,7 @@ subscriber apply worker (PG 10+)
 apply 到 subscriber 表
 ```
 
-## 13.3 logical decoding 原理
+## 3 logical decoding 原理
 
 入口：`src/backend/replication/logic/decode.c:pg_decode_begin`。
 
@@ -52,7 +52,7 @@ apply 到 subscriber 表
    - **streamed transactions**（PG 14+）可在事务未提交时就开始 stream
    - **change stream**（PG 16+）WAL summarize 加速
 
-### 13.3.1 ReorderBuffer
+### 1 ReorderBuffer
 
 `src/backend/replication/logic/reorderbuffer.c`：
 
@@ -80,7 +80,7 @@ typedef struct ReorderBufferTXN {
 - 但 streamed transactions 可以提前 stream 给订阅端
 - LSN 重叠检测：restart_lsn 之前的 LSN 不再解码
 
-### 13.3.2 pgoutput plugin
+### 2 pgoutput plugin
 
 `src/backend/replication/pgoutput/pgoutput.c`：
 
@@ -101,7 +101,7 @@ typedef struct PGOutputData {
 
 subscriber 端 `worker.c:ApplyWorkerMain` 接收并执行。
 
-## 13.4 publication
+## 4 publication
 
 ```sql
 postgres=# CREATE PUBLICATION my_pub FOR TABLE users, orders;
@@ -117,7 +117,7 @@ postgres=# DROP PUBLICATION my_pub;
 - `pg_publication_rel` 多对多关系
 - `pg_publication_namespace` 配合 FOR TABLES IN SCHEMA
 
-### 13.4.1 WHERE 子句（PG 15+）
+### 3 WHERE 子句（PG 15+）
 
 ```sql
 CREATE PUBLICATION p FOR TABLE users WHERE (active);
@@ -126,7 +126,7 @@ CREATE PUBLICATION p FOR TABLE users WHERE (city = 'shanghai');
 
 实现：subscriber 端在 apply 时由 output plugin 过滤。
 
-### 13.4.2 列过滤（PG 16+）
+### 4 列过滤（PG 16+）
 
 ```sql
 CREATE PUBLICATION p FOR TABLE users (id, name);
@@ -134,7 +134,7 @@ CREATE PUBLICATION p FOR TABLE users (id, name);
 
 只有 id 与 name 列变化产生 events。
 
-## 13.5 subscription
+## 5 subscription
 
 ```sql
 postgres=# CREATE SUBSCRIPTION my_sub
@@ -150,7 +150,7 @@ postgres=# CREATE SUBSCRIPTION my_sub
 - `create_slot`：自动创建 slot
 - `enabled`：false 时订阅存在但不工作
 
-### 13.5.1 apply worker 架构
+### 5 apply worker 架构
 
 ```
 subscriber postmaster
@@ -170,7 +170,7 @@ subscriber postmaster
 - `src/backend/worker/worker.c:TablesyncWorkerMain`
 - `src/backend/replication/logic/worker.c`
 
-### 13.5.2 conflict 处理
+### 6 conflict 处理
 
 **没有自动冲突解决**！默认 apply 失败会停 worker：
 
@@ -185,7 +185,7 @@ postgres=# SELECT pg_replication_origin_advance(...);
 - `subscriber copy_data = false`：跳过初始 COPY
 - `apply_delay`：延迟 apply（防误操作）
 
-## 13.6 initial sync（初始同步）
+## 6 initial sync（初始同步）
 
 PG 10+：
 1. **创建 subscription 时**触发 tablesync worker
@@ -197,7 +197,7 @@ PG 10+：
 
 PG 17+ 引入了 `binary = true` 选项：用二进制 COPY 加速。
 
-## 13.7 streamed transactions（PG 14+）
+## 7 streamed transactions（PG 14+）
 
 ```sql
 postgres=# ALTER SUBSCRIPTION my_sub SET (streaming = on);
@@ -211,7 +211,7 @@ postgres=# ALTER SUBSCRIPTION my_sub SET (streaming = on);
 ALTER SUBSCRIPTION my_sub SET (streaming = parallel, binary = true);
 ```
 
-## 13.8 walsummarizer（PG 16+）
+## 8 walsummarizer（PG 16+）
 
 问题：long-running transaction 的变化必须 cache 到 commit。这会导致：
 - 大事务占用大量 ReorderBuffer 内存
@@ -234,7 +234,7 @@ GUC：
 - `wal_summarizer_timeout`（PG 18+ 新）
 - `wal_summary_keep_time`
 
-## 13.9 行过滤 vs DDL
+## 9 行过滤 vs DDL
 
 **默认不复制 DDL**！
 
@@ -251,7 +251,7 @@ ALTER TABLE users ADD COLUMN email text;
 - 第三方工具（pglogical）
 - PG 16+ 的 `ddl_deparse`（实验）
 
-## 13.10 与 logical decoding 集成
+## 10 与 logical decoding 集成
 
 不必用 subscription，可以自己接 output plugin：
 
@@ -274,9 +274,9 @@ CREATE SUBSCRIPTION ... PUBLICATION pub;
 SELECT * FROM pg_logical_slot_get_changes('my_slot', NULL, NULL);
 ```
 
-## 13.11 内部数据结构精读
+## 11 内部数据结构精读
 
-### 13.11.1 pg_publication
+### 7 pg_publication
 
 ```c
 typedef struct FormData_pg_publication {
@@ -289,7 +289,7 @@ typedef struct FormData_pg_publication {
 } FormData_pg_publication;
 ```
 
-### 13.11.2 ReorderBufferChange
+### 8 ReorderBufferChange
 
 ```c
 typedef struct ReorderBufferChange {
@@ -311,7 +311,7 @@ typedef struct ReorderBufferChange {
 } ReorderBufferChange;
 ```
 
-## 13.12 replication origin
+## 12 replication origin
 
 PG 10+ 提供 origin tracking，避免双向同步死循环：
 
@@ -325,9 +325,9 @@ typedef struct ReplicationState {
 
 每次 apply 前 `replication_origin_advance(ident, lsn)`。apply 时 `replication_origin_session_setup()` 标记 origin id，让 trigger 不重复触发。
 
-## 13.13 实战
+## 13 实战
 
-### 13.13.1 搭建 logical replication
+### 9 搭建 logical replication
 
 ```bash
 # primary
@@ -345,7 +345,7 @@ psql -h /tmp/pgb -c "CREATE TABLE t (id int, v text);"
 psql -h /tmp/pgb -c "CREATE SUBSCRIPTION s   CONNECTION 'host=localhost port=5432 dbname=postgres'   PUBLICATION p;"
 ```
 
-### 13.13.2 看 publication 元数据
+### 10 看 publication 元数据
 
 ```sql
 postgres=# SELECT * FROM pg_publication;
@@ -354,7 +354,7 @@ postgres=# SELECT subname, subenabled, substream FROM pg_subscription;
 postgres=# SELECT * FROM pg_stat_subscription;
 ```
 
-### 13.13.3 修改 schema 不一致
+### 11 修改 schema 不一致
 
 ```sql
 -- primary
@@ -365,7 +365,7 @@ ALTER TABLE users ADD COLUMN email text;  -- 手工
 -- 之后 logical replication 继续
 ```
 
-### 13.13.4 conflict 模拟
+### 12 conflict 模拟
 
 ```sql
 -- primary
@@ -382,7 +382,7 @@ SELECT * FROM pg_stat_subscription;
 SELECT * FROM pg_stat_wal_receiver;  -- 看 worker 状态
 ```
 
-### 13.13.5 列过滤（PG 16+）
+### 13 列过滤（PG 16+）
 
 ```sql
 -- primary
@@ -393,7 +393,7 @@ CREATE PUBLICATION p FOR TABLE u (id, name);
 -- subscriber 只看到 id, name 的变化
 ```
 
-### 13.13.6 双向同步实验
+### 14 双向同步实验
 
 ```sql
 -- node A: 创建 origin
@@ -415,7 +415,7 @@ $$ LANGUAGE plpgsql;
 
 复杂场景，建议用 pglogical 扩展。
 
-### 13.13.7 test_decoding 实战
+### 15 test_decoding 实战
 
 ```sql
 SELECT pg_create_logical_replication_slot('test', 'test_decoding');
@@ -431,7 +431,7 @@ SELECT * FROM pg_logical_slot_get_changes('test', NULL, NULL);
 -- table public.t: UPDATE: old-key: id=1 new-tuple: id=1 v='b'
 ```
 
-### 13.13.8 GDB 跟踪
+### 16 GDB 跟踪
 
 ```bash
 gdb --args ./install/bin/postgres -D /tmp/pga
@@ -442,7 +442,7 @@ gdb --args ./install/bin/postgres -D /tmp/pga
 
 任意 INSERT，会停在 pg_output_change。
 
-## 13.14 限制与坑
+## 14 限制与坑
 
 | 问题 | 原因 | 解决 |
 | --- | --- | --- |
@@ -453,7 +453,7 @@ gdb --args ./install/bin/postgres -D /tmp/pga
 | Conflict 不解决 | 设计如此 | 手工 / pglogical |
 | 双向同步循环 | origin 没设置 | replication_origin_* |
 
-## 13.15 pglogical 扩展
+## 15 pglogical 扩展
 
 第三方 `pglogical` 弥补了原生 logical 的诸多缺陷：
 - 自动 DDL 同步
@@ -463,7 +463,7 @@ gdb --args ./install/bin/postgres -D /tmp/pga
 
 源码：https://github.com/2ndQuadrant/pglogical
 
-## 13.16 与其他系统
+## 16 与其他系统
 
 | 维度 | PG logical | MySQL binlog | Mongo oplog |
 | --- | --- | --- | --- |
@@ -473,7 +473,7 @@ gdb --args ./install/bin/postgres -D /tmp/pga
 | 异构 | 是（CDC） | 有限 | 是 |
 | 性能 | 较慢（逻辑解码） | 高 | 中 |
 
-## 13.17 小结
+## 17 小结
 
 - Logical replication = logical decoding + publication/subscription
 - 解决物理复制的跨大版本、表级粒度、双向同步问题
@@ -484,9 +484,9 @@ gdb --args ./install/bin/postgres -D /tmp/pga
 下一章 14 是本系列最后一章——列存与 cstore。
 
 
-## 13.18 图示
+## 18 图示
 
-### 13.18.1 Logical Decoding 完整流程
+### 17 Logical Decoding 完整流程
 
 ```mermaid
 flowchart LR
@@ -519,7 +519,7 @@ flowchart LR
     style OP fill:#c8e6c9
 ```
 
-### 13.18.2 ReorderBuffer 状态机
+### 18 ReorderBuffer 状态机
 
 ```mermaid
 stateDiagram-v2
@@ -541,7 +541,7 @@ stateDiagram-v2
     TxnAbort --> Reading
 ```
 
-### 13.18.3 Publication/Subscription 时序
+### 19 Publication/Subscription 时序
 
 ```mermaid
 sequenceDiagram
@@ -573,7 +573,7 @@ sequenceDiagram
     AW->>S: 应用到 subscriber tables
 ```
 
-### 13.18.4 Publication 元数据关系
+### 20 Publication 元数据关系
 
 ```mermaid
 graph TB
@@ -593,7 +593,7 @@ graph TB
     style NS fill:#c8e6c9
 ```
 
-### 13.18.5 pgoutput change 内部结构
+### 21 pgoutput change 内部结构
 
 ```mermaid
 graph LR
@@ -614,37 +614,37 @@ graph LR
 > 图示配套源码：`src/backend/replication/logic/{decode.c,reorderbuffer.c,workfile.c,slotsync.c}`、`src/backend/replication/pgoutput/{pgoutput.c,pgoutput_proto.c}`、`src/backend/replication/walsummarizer.c`、`src/backend/worker/worker.c`、`src/include/catalog/{pg_publication.h,pg_subscription.h}`。
 
 
-## 13.19 深入：logical decoding 全链路概览
+## 19 深入：logical decoding 全链路概览
 
 logical replication 不是一条简单的"publisher 推 → subscriber 收"的管道，而是 **物理 WAL → 语义解码 → 事务重排序 → 流式输出 → apply** 的五级 pipeline，且 **每一级都强依赖前面几级**：
 
 ```
                   ┌───────────────────────────────────────┐
-   物理 WAL  ───► │ XLogReaderState + rm_decode per rmid   │  13.20-13.21
+   物理 WAL  ───► │ XLogReaderState + rm_decode per rmid   │  20-21
                   └─────────────────────┬─────────────────┘
                                         │ 按 rmid 还原 HeapTupleChange
                                         ▼
                   ┌───────────────────────────────────────┐
-                  │ ReorderBuffer (按 xid 排序 + commit order)│  13.22-13.23
+                  │ ReorderBuffer (按 xid 排序 + commit order)│  22-23
                   └─────────────────────┬─────────────────┘
                                         │ 同时用 snapbuild 维护 historic snapshot
                                         ▼
                   ┌───────────────────────────────────────┐
-                  │ Snapshot + relcache (catalog 可见性)   │  13.24
+                  │ Snapshot + relcache (catalog 可见性)   │  24
                   └─────────────────────┬─────────────────┘
                                         │ 决定 tuple 字段解码时的类型映射
                                         ▼
                   ┌───────────────────────────────────────┐
-                  │ output plugin (pgoutput / test_decoding)│  13.27
+                  │ output plugin (pgoutput / test_decoding)│  27
                   └─────────────────────┬─────────────────┘
                                         │ logical proto
                                         ▼
                   ┌───────────────────────────────────────┐
-                  │ apply worker (subscriber 端执行)       │  13.28
+                  │ apply worker (subscriber 端执行)       │  28
                   └───────────────────────────────────────┘
 ```
 
-### 13.19.1 一条 `INSERT` 在 logical 通道里的全轨迹
+### 22 一条 `INSERT` 在 logical 通道里的全轨迹
 
 > 设表 `t (id int, v text)`，publisher 上跑：
 > `INSERT INTO t VALUES (1, 'a'); COMMIT;`
@@ -688,7 +688,7 @@ sequenceDiagram
     LT->>WS: standby reply (applied LSN)
 ```
 
-### 13.19.2 这条链路里最关键的 4 个核心机制
+### 23 这条链路里最关键的 4 个核心机制
 
 | 机制 | 文件 | 作用 |
 | --- | --- | --- |
@@ -699,9 +699,9 @@ sequenceDiagram
 
 下面逐个展开。
 
-## 13.20 logical decoding 入口与 XLogReaderState
+## 20 logical decoding 入口与 XLogReaderState
 
-### 13.20.1 启动入口
+### 24 启动入口
 
 主入口在 `src/backend/replication/logical/logical.c:LogicalDecodingProcessRecord()`（被 walsender 在 streaming 时调用）。
 
@@ -724,7 +724,7 @@ void LogicalDecodingProcessRecord(LogicalDecodingContext *ctx,
 
 > 注意：`rm_decode` 是 `RmgrData` 里的新成员（PG 16+ 才标准化，PG 18 已经是必备）。早期版本直接复用 `rm_redo` 的解析路径。
 
-### 13.20.2 XLogReaderState 的角色
+### 25 XLogReaderState 的角色
 
 `XLogReaderState`（`src/include/access/xlogreader.h`）是物理 WAL record 的"已解码视图"：
 
@@ -759,7 +759,7 @@ typedef struct DecodedBkpBlock {
 } DecodedBkpBlock;
 ```
 
-### 13.20.3 logical 用的特殊 reader flag
+### 26 logical 用的特殊 reader flag
 
 `logical.c` 创建 `XLogReaderState` 时启用 **logical_only** 标志：
 
@@ -777,11 +777,11 @@ static void CreateDecodingContext(...)
 
 这意味着 reader 只关心 change extraction，不 redo 物理修改。
 
-## 13.21 rm_decode 钩子机制
+## 21 rm_decode 钩子机制
 
 每个 rmgr 在 `rmgr.c` 注册时提供 `rm_decode`，把物理 WAL record 还原成 logical change。
 
-### 13.21.1 rmgr 注册结构
+### 27 rmgr 注册结构
 
 ```c
 // src/backend/access/transam/rmgr.c (PG 18)
@@ -798,7 +798,7 @@ typedef struct RmgrData {
 } RmgrData;
 ```
 
-### 13.21.2 heap_decode 实现（典型模式）
+### 28 heap_decode 实现（典型模式）
 
 `src/backend/access/heap/heapdecode.c`（PG 18 起独立文件）：
 
@@ -828,7 +828,7 @@ void heap_decode(LogicalDecodingContext *ctx, XLogRecordBuffer *buf)
 }
 ```
 
-### 13.21.3 DecodeInsert 实现骨架
+### 29 DecodeInsert 实现骨架
 
 ```c
 static void DecodeInsert(LogicalDecodingContext *ctx, XLogRecordBuffer *buf)
@@ -862,7 +862,7 @@ static void DecodeInsert(LogicalDecodingContext *ctx, XLogRecordBuffer *buf)
 }
 ```
 
-### 13.21.4 DecodeXLogTuple —— 类型解码靠 snapbuild snapshot
+### 30 DecodeXLogTuple —— 类型解码靠 snapbuild snapshot
 
 ```c
 static void DecodeXLogTuple(char *data, Size len, HeapTuple tuple)
@@ -886,7 +886,7 @@ static void DecodeXLogTuple(char *data, Size len, HeapTuple tuple)
 
 > 关键：**没有 snapbuild 提供的 snapshot，DecodeXLogTuple 不知道列类型，就没法把 WAL 字节流还原成 semantic tuple**。这是 logical replication 与 MVCC 的本质耦合。
 
-### 13.21.5 btree_decode 配合（update 触发）
+### 31 btree_decode 配合（update 触发）
 
 ```c
 void btree_decode(LogicalDecodingContext *ctx, XLogRecordBuffer *buf)
@@ -908,7 +908,7 @@ void btree_decode(LogicalDecodingContext *ctx, XLogRecordBuffer *buf)
 }
 ```
 
-### 13.21.6 xact_decode —— commit / abort 触发顺序
+### 32 xact_decode —— commit / abort 触发顺序
 
 ```c
 void xact_decode(LogicalDecodingContext *ctx, XLogRecordBuffer *buf)
@@ -936,7 +936,7 @@ void xact_decode(LogicalDecodingContext *ctx, XLogRecordBuffer *buf)
 }
 ```
 
-### 13.21.7 rm_filter：output plugin 的过滤钩子
+### 33 rm_filter：output plugin 的过滤钩子
 
 PG 16+ 增加 `rm_filter`，让 plugin 在 record 阶段就跳过无关 rmid：
 
@@ -950,9 +950,9 @@ typedef struct RmgrData {
 
 例如 `pgoutput` 不会对 `RM_XLOG_ID` 解码（XLOG record 不是数据变更）。
 
-## 13.22 ReorderBuffer 内部数据结构
+## 22 ReorderBuffer 内部数据结构
 
-### 13.22.1 三个核心结构
+### 34 三个核心结构
 
 `src/backend/replication/logical/reorderbuffer.c` + `reorderbuffer.h`：
 
@@ -993,7 +993,7 @@ typedef struct ReorderBufferChange {
 } ReorderBufferChange;
 ```
 
-### 13.22.2 12 种 ChangeType
+### 35 12 种 ChangeType
 
 ```c
 typedef enum ReorderBufferChangeType {
@@ -1012,7 +1012,7 @@ typedef enum ReorderBufferChangeType {
 } ReorderBufferChangeType;
 ```
 
-### 13.22.3 核心 API
+### 36 核心 API
 
 ```c
 // 申请一个 change slot
@@ -1045,7 +1045,7 @@ ReorderBufferChange *
 ReorderBufferIterTXNNext(ReorderBufferIterTXNState *state);
 ```
 
-### 13.22.4 spill-to-disk
+### 37 spill-to-disk
 
 大事务超出 `logical_decoding_work_mem` 时 spill：
 
@@ -1081,7 +1081,7 @@ ReorderBufferIterTXNNext(ReorderBufferIterTXNState *state)
 }
 ```
 
-### 13.22.5 cmin/cmax 追踪 (ctid→cid 映射)
+### 38 cmin/cmax 追踪 (ctid→cid 映射)
 
 为什么需要 cmin/cmax？WAL 不写 cmin/cmax（节约空间），但 logical decoding 需要知道 tuple 的"command id 边界"。
 
@@ -1109,7 +1109,7 @@ DecodeCidLookup(LogicalDecodingContext *ctx, XLogRecordBuffer *buf)
 }
 ```
 
-### 13.22.6 speculative (subxact) 机制
+### 39 speculative (subxact) 机制
 
 `subxact` 在 stream mode 下用 speculative 机制：
 
@@ -1130,7 +1130,7 @@ PG 14+ streamed transactions：
 2. 子事务变更 → REORDER_BUFFER_CHANGE_INTERNAL_SPEC_INSERT 写入 speculative 队列
 3. 父 commit → 把 speculative 队列 merge 到 parent changes → ReorderBufferStreamCommit
 
-### 13.22.7 suboverflowed 防御
+### 40 suboverflowed 防御
 
 ```c
 // reorderbuffer.c
@@ -1141,7 +1141,7 @@ if (TransactionIdFollowsOrEquals(subxid, xid)) {
 }
 ```
 
-## 13.23 ReorderBuffer 完整状态机
+## 23 ReorderBuffer 完整状态机
 
 ```mermaid
 stateDiagram-v2
@@ -1176,7 +1176,7 @@ stateDiagram-v2
     }
 ```
 
-### 13.23.1 每种 change 的处理
+### 41 每种 change 的处理
 
 ```mermaid
 flowchart TD
@@ -1196,7 +1196,7 @@ flowchart TD
     style C3 fill:#ffccbc
 ```
 
-### 13.23.2 ReorderBuffer 与 transaction hash
+### 42 ReorderBuffer 与 transaction hash
 
 ```mermaid
 graph LR
@@ -1220,9 +1220,9 @@ graph LR
 
 
 
-## 13.24 Snapshot 构建（snapbuild.c）
+## 24 Snapshot 构建（snapbuild.c）
 
-### 13.24.1 为什么需要 historic snapshot
+### 43 为什么需要 historic snapshot
 
 WAL 记录的是 **物理字节**，要把 `HEAP_INSERT` record 还原成 semantic HeapTuple，必须知道每个字段的类型。字段类型存在 `pg_attribute` 里，而 `pg_attribute` 本身也是表（catalog table）。
 
@@ -1232,7 +1232,7 @@ WAL 记录的是 **物理字节**，要把 `HEAP_INSERT` record 还原成 semant
 
 这就是 snapbuild 的职责：**从 WAL 反推当时 catalog 的可见性**。
 
-### 13.24.2 snapbuild 实现
+### 44 snapbuild 实现
 
 `src/backend/replication/logical/snapbuild.c`：
 
@@ -1266,7 +1266,7 @@ typedef struct SnapBuild {
 } SnapBuild;
 ```
 
-### 13.24.3 snapbuild 处理流程
+### 45 snapbuild 处理流程
 
 ```mermaid
 flowchart TD
@@ -1292,7 +1292,7 @@ flowchart TD
     style CHECK fill:#ffccbc
 ```
 
-### 13.24.4 SNAPBUILD_CONSISTENT 达成
+### 46 SNAPBUILD_CONSISTENT 达成
 
 **最关键的步骤**：
 
@@ -1317,7 +1317,7 @@ bool SnapBuildConsistent(SnapBuild *builder, XLogRecPtr *next_lsn)
 }
 ```
 
-### 13.24.5 snapbuild 与 relcache 失效
+### 47 snapbuild 与 relcache 失效
 
 ```mermaid
 sequenceDiagram
@@ -1338,7 +1338,7 @@ sequenceDiagram
     HD->>HD: 用 Relation 解码 tuple
 ```
 
-### 13.24.6 historic snapshot 数据结构
+### 48 historic snapshot 数据结构
 
 ```c
 typedef struct SnapshotData {
@@ -1353,11 +1353,11 @@ typedef struct SnapshotData {
 } SnapshotData;
 ```
 
-> 与第 6 章 MVCC snapshot 的差别：historic snapshot 的 `xmin/xmax/xip` 来自 WAL 反推，而不是实时 Proc 数组。
+> 与《堆表与 MVCC》 MVCC snapshot 的差别：historic snapshot 的 `xmin/xmax/xip` 来自 WAL 反推，而不是实时 Proc 数组。
 
-## 13.25 事务生命周期与 ASSIGN_XACT
+## 25 事务生命周期与 ASSIGN_XACT
 
-### 13.25.1 事务状态在 logical 视角下
+### 49 事务状态在 logical 视角下
 
 ```mermaid
 stateDiagram-v2
@@ -1384,7 +1384,7 @@ stateDiagram-v2
     }
 ```
 
-### 13.25.2 XLOG_XACT_ASSIGNMENT 处理
+### 50 XLOG_XACT_ASSIGNMENT 处理
 
 ```c
 // src/backend/replication/logical/decode.c
@@ -1423,7 +1423,7 @@ void ReorderBufferAssignChild(ReorderBuffer *rb, TransactionId xid,
 }
 ```
 
-### 13.25.3 ReorderBufferCommit 完整流程
+### 51 ReorderBufferCommit 完整流程
 
 ```mermaid
 flowchart TD
@@ -1451,7 +1451,7 @@ flowchart TD
     style F fill:#fff9c4
 ```
 
-### 13.25.4 ASSIGN_XACT 的重要性
+### 52 ASSIGN_XACT 的重要性
 
 PG 的 WAL 不一定每个 subxact 都写自己的 xid，**节约空间**。所以：
 
@@ -1470,7 +1470,7 @@ logical decoding 必须把 subxid1 的两个 INSERT 都算到 top-level commit �
 
 ASSIGN_XACT 是这里唯一能让 decoder 知道 subxid 与 top-xid 映射的 record。
 
-### 13.25.5 top-level commit 的"等待子事务"
+### 53 top-level commit 的"等待子事务"
 
 ```c
 void ReorderBufferCommit(LogicalDecodingContext *ctx, TransactionId xid,
@@ -1486,7 +1486,7 @@ void ReorderBufferCommit(LogicalDecodingContext *ctx, TransactionId xid,
 }
 ```
 
-### 13.25.6 abort 流程
+### 54 abort 流程
 
 ```mermaid
 sequenceDiagram
@@ -1514,9 +1514,9 @@ sequenceDiagram
     RB->>RB: 从 by_txn 删除
 ```
 
-## 13.26 subtransaction 与 xact 树
+## 26 subtransaction 与 xact 树
 
-### 13.26.1 txactree 数据结构
+### 55 txactree 数据结构
 
 ```c
 // reorderbuffer.c 内部结构
@@ -1537,7 +1537,7 @@ typedef struct ReorderBufferTXN {
 } ReorderBufferTXN;
 ```
 
-### 13.26.2 subxact commit 顺序
+### 56 subxact commit 顺序
 
 当 subxact 1 commit，top-xid 还没 commit：
 
@@ -1567,7 +1567,7 @@ sequenceDiagram
     RB->>OP: commit_txn(Top)
 ```
 
-### 13.26.3 suboverflowed 保护
+### 57 suboverflowed 保护
 
 ```c
 // reorderbuffer.c
@@ -1581,9 +1581,9 @@ if (subidx >= XID_SUBTRANS_WIDTH) {
 }
 ```
 
-## 13.27 pgoutput 输出插件协议
+## 27 pgoutput 输出插件协议
 
-### 13.27.1 pgoutput 入口
+### 58 pgoutput 入口
 
 `src/backend/replication/pgoutput/pgoutput.c`：
 
@@ -1610,7 +1610,7 @@ void _PG_output_plugin_init(OutputPluginCallbacks *cb)
 }
 ```
 
-### 13.27.2 pgoutput_startup —— 建上下文
+### 59 pgoutput_startup —— 建上下文
 
 ```c
 static List *pgoutput_startup(LogicalDecodingContext *ctx,
@@ -1633,7 +1633,7 @@ static List *pgoutput_startup(LogicalDecodingContext *ctx,
 }
 ```
 
-### 13.27.3 pgoutput_begin_txn —— 发 BEGIN 消息
+### 60 pgoutput_begin_txn —— 发 BEGIN 消息
 
 ```c
 static void pgoutput_begin_txn(LogicalDecodingContext *ctx, ReorderBufferTXN *txn)
@@ -1651,7 +1651,7 @@ static void pgoutput_begin_txn(LogicalDecodingContext *ctx, ReorderBufferTXN *tx
 }
 ```
 
-### 13.27.4 pgoutput_change —— 发变更消息
+### 61 pgoutput_change —— 发变更消息
 
 ```c
 static void pgoutput_change(LogicalDecodingContext *ctx, ReorderBufferTXN *txn,
@@ -1675,7 +1675,7 @@ static void pgoutput_change(LogicalDecodingContext *ctx, ReorderBufferTXN *txn,
 }
 ```
 
-### 13.27.5 pgoutput_change 内部流程
+### 62 pgoutput_change 内部流程
 
 ```mermaid
 flowchart TD
@@ -1706,7 +1706,7 @@ flowchart TD
     style C3 fill:#ffccbc
 ```
 
-### 13.27.6 pgoutput 协议头格式
+### 63 pgoutput 协议头格式
 
 ```c
 // proto.c
@@ -1751,7 +1751,7 @@ int16              -- natts
 'D' + 'K' (old tuple)
 ```
 
-### 13.27.7 typemap 缓存
+### 64 typemap 缓存
 
 ```c
 typedef struct PGOutputTypemap {
@@ -1771,9 +1771,9 @@ typedef struct PGOutputTypemap {
 } PGOutputTypemap;
 ```
 
-## 13.28 apply worker 完整流程
+## 28 apply worker 完整流程
 
-### 13.28.1 apply worker 启动
+### 65 apply worker 启动
 
 `src/backend/replication/logical/worker.c:ApplyWorkerMain()`：
 
@@ -1797,7 +1797,7 @@ void ApplyWorkerMain(void)
 }
 ```
 
-### 13.28.2 handle_streamed_message 主循环
+### 66 handle_streamed_message 主循环
 
 ```mermaid
 flowchart TD
@@ -1842,7 +1842,7 @@ flowchart TD
     style AD fill:#ffccbc
 ```
 
-### 13.28.3 apply_handle_insert 完整实现
+### 67 apply_handle_insert 完整实现
 
 ```c
 static void apply_handle_insert(StringInfo s)
@@ -1867,7 +1867,7 @@ static void apply_handle_insert(StringInfo s)
 }
 ```
 
-### 13.28.4 apply_handle_update 与 replica identity
+### 68 apply_handle_update 与 replica identity
 
 ```c
 static void apply_handle_update(StringInfo s)
@@ -1887,7 +1887,7 @@ static void apply_handle_update(StringInfo s)
 }
 ```
 
-### 13.28.5 流控与 LSN feedback
+### 69 流控与 LSN feedback
 
 ```mermaid
 sequenceDiagram
@@ -1909,7 +1909,7 @@ sequenceDiagram
     Note over PS: pg_replication_slot_advance
 ```
 
-### 13.28.6 apply worker 错误处理
+### 70 apply worker 错误处理
 
 ```mermaid
 flowchart TD
@@ -1933,7 +1933,7 @@ flowchart TD
     style LAUNCHER fill:#fff9c4
 ```
 
-### 13.28.7 tablesync worker (初始同步)
+### 71 tablesync worker (初始同步)
 
 ```c
 // src/backend/replication/logical/tablesync.c
@@ -1962,9 +1962,9 @@ void TablesyncWorkerMain(void)
 
 
 
-## 13.29 WAL summarizer 与 decoding 加速
+## 29 WAL summarizer 与 decoding 加速
 
-### 13.29.1 引入动机
+### 72 引入动机
 
 PG 16 之前，logical decoding 必须 **顺序读完 restart_lsn 之后所有 WAL**。这意味着：
 - 一个运行 7 天没重启的 publisher，apply worker 重启后必须 rewind 7 天的 WAL
@@ -1972,7 +1972,7 @@ PG 16 之前，logical decoding 必须 **顺序读完 restart_lsn 之后所有 W
 
 PG 16+ 的 `walsummarizer` 把"每个 page 是否被该 xid 改过"摘要写到 `.summary` 文件。
 
-### 13.29.2 walsummarizer 进程
+### 73 walsummarizer 进程
 
 `src/backend/replication/walsummarizer.c`：
 
@@ -1993,7 +1993,7 @@ void WalSummarizerMain(void)
 }
 ```
 
-### 13.29.3 summary 文件格式
+### 74 summary 文件格式
 
 `$PGDATA/pg_wal/summaries/<timeline>-<logid>-<segid>.summary`：
 
@@ -2005,7 +2005,7 @@ void WalSummarizerMain(void)
 
 PG 18+ 把 summary 写到 `pg_wal/summaries/`。
 
-### 13.29.4 与 ReorderBuffer 的协作
+### 75 与 ReorderBuffer 的协作
 
 ```mermaid
 sequenceDiagram
@@ -2035,7 +2035,7 @@ sequenceDiagram
     XC->>RB: 正常 reorder
 ```
 
-### 13.29.5 GUC
+### 76 GUC
 
 ```sql
 postgres.conf:
@@ -2045,9 +2045,9 @@ wal_summary_keep_time = '7d'      -- summary 保留时间
 
 > PG 17- 时通过 `wal_summarizer` 进程启用；PG 18 把 timeout 加进了 GUC。
 
-## 13.30 错误处理与冲突解决
+## 30 错误处理与冲突解决
 
-### 13.30.1 conflict 的来源
+### 77 conflict 的来源
 
 双向同步或多写场景下，apply worker 可能遇到冲突：
 
@@ -2072,7 +2072,7 @@ graph TB
     CONFLICT --> HANDLER["冲突解决策略"]
 ```
 
-### 13.30.2 conflict resolution (PG 17+)
+### 78 conflict resolution (PG 17+)
 
 PG 17 起，订阅端可定义 **冲突解决策略**：
 
@@ -2089,7 +2089,7 @@ ALTER SUBSCRIPTION my_sub SET (
 - `keep`：保留本地，丢弃 incoming change
 - `origin`：按 origin_id 决定谁赢
 
-### 13.30.3 origin 在 conflict 解决中的作用
+### 79 origin 在 conflict 解决中的作用
 
 ```c
 // src/backend/replication/logical/conflict.c
@@ -2106,7 +2106,7 @@ ResolveConflict(ApplyExecutionState *state, ...)
 }
 ```
 
-### 13.30.4 apply worker ERROR 后的恢复
+### 80 apply worker ERROR 后的恢复
 
 ```mermaid
 sequenceDiagram
@@ -2127,11 +2127,11 @@ sequenceDiagram
     AW->>AW: 从 restart_lsn 继续 apply
 ```
 
-## 13.31 test_decoding 源码走读
+## 31 test_decoding 源码走读
 
 `contrib/test_decoding/test_decoding.c` 是参考实现，**理解 logical decoding 最干净的方式**。
 
-### 13.31.1 test_decoding 输出格式
+### 81 test_decoding 输出格式
 
 ```sql
 postgres=# SELECT * FROM pg_logical_slot_get_changes('test', NULL, NULL);
@@ -2147,7 +2147,7 @@ BEGIN 745
 COMMIT 745
 ```
 
-### 13.31.2 test_decoding callback 全部
+### 82 test_decoding callback 全部
 
 ```c
 // contrib/test_decoding/test_decoding.c
@@ -2178,7 +2178,7 @@ _PG_output_plugin_init(OutputPluginCallbacks *cb)
 }
 ```
 
-### 13.31.3 pg_test_decoding_change (核心)
+### 83 pg_test_decoding_change (核心)
 
 ```c
 static void
@@ -2241,7 +2241,7 @@ pg_test_decoding_change(LogicalDecodingContext *ctx,
 }
 ```
 
-### 13.31.4 pg_test_decoding_filter (PG 16+)
+### 84 pg_test_decoding_filter (PG 16+)
 
 ```c
 static bool
@@ -2257,14 +2257,14 @@ pg_test_decoding_filter(LogicalDecodingContext *ctx,
 }
 ```
 
-### 13.31.5 test_decoding 适合当模板来学
+### 85 test_decoding 适合当模板来学
 
 读这个 plugin 的源码是最快的"看懂 logical decoding"路径：
 - 不依赖 PostgreSQL 内部复杂结构
 - 用 StringInfo 直接组装输出
 - 没有 PG catalog cache 细节
 
-### 13.31.6 自己写一个 plugin
+### 86 自己写一个 plugin
 
 最小 plugin 模板（伪）：
 
@@ -2315,9 +2315,9 @@ extern void _PG_output_plugin_init(OutputPluginCallbacks *cb)
 }
 ```
 
-## 13.32 图示（更多流程图）
+## 32 图示（更多流程图）
 
-### 13.32.1 logical decoding + MVCC snapshot 耦合关系
+### 87 logical decoding + MVCC snapshot 耦合关系
 
 ```mermaid
 graph TB
@@ -2344,7 +2344,7 @@ graph TB
     style HSN fill:#c8e6c9
 ```
 
-### 13.32.2 ReorderBuffer 内存与磁盘交互
+### 88 ReorderBuffer 内存与磁盘交互
 
 ```mermaid
 flowchart LR
@@ -2364,7 +2364,7 @@ flowchart LR
     style F fill:#ffccbc
 ```
 
-### 13.32.3 logical replication 与 WAL summarizer 协作
+### 89 logical replication 与 WAL summarizer 协作
 
 ```mermaid
 sequenceDiagram
@@ -2392,7 +2392,7 @@ sequenceDiagram
     end
 ```
 
-### 13.32.4 snapbuild state machine
+### 90 snapbuild state machine
 
 ```mermaid
 stateDiagram-v2
@@ -2414,7 +2414,7 @@ stateDiagram-v2
     Restart --> Building: 重新建立 snapshot
 ```
 
-### 13.32.5 apply worker 状态机
+### 91 apply worker 状态机
 
 ```mermaid
 stateDiagram-v2
@@ -2441,7 +2441,7 @@ stateDiagram-v2
     ConnectionLost --> InitConn: launcher 自动重启
 ```
 
-### 13.32.6 logical decoding 全栈一次交互图
+### 92 logical decoding 全栈一次交互图
 
 ```mermaid
 sequenceDiagram
@@ -2486,7 +2486,7 @@ sequenceDiagram
     WSe->>WSe: 更新 slot restart_lsn
 ```
 
-### 13.32.7 apply worker 与 replica identity
+### 93 apply worker 与 replica identity
 
 ```mermaid
 flowchart TD
@@ -2509,7 +2509,7 @@ flowchart TD
     style R4 fill:#ffccbc
 ```
 
-### 13.32.8 streaming transactions 路径
+### 94 streaming transactions 路径
 
 ```mermaid
 sequenceDiagram
@@ -2540,7 +2540,7 @@ sequenceDiagram
     end
 ```
 
-### 13.32.9 logical replication 与物理 replication 对照
+### 95 logical replication 与物理 replication 对照
 
 ```mermaid
 graph TB
@@ -2561,7 +2561,7 @@ graph TB
     style LOGICAL fill:#c8e6c9
 ```
 
-### 13.32.10 实战：跟踪 logical decoding 一条 SQL
+### 96 实战：跟踪 logical decoding 一条 SQL
 
 ```bash
 gdb --args ./install/bin/postgres -D /tmp/pga
@@ -2582,7 +2582,7 @@ psql -c "INSERT INTO t VALUES (1, 'a');"
 - `ReorderBufferCommit` 停 1 次
 - `pgoutput_change` 停 1 次
 
-### 13.32.11 整体流程：5 个核心数据结构的关系
+### 97 整体流程：5 个核心数据结构的关系
 
 ```mermaid
 graph TB
@@ -2618,7 +2618,7 @@ graph TB
 > 
 > **关键洞察 2**：**SnapBuild 与 heap_decode 是互相依赖的**：snapbuild 提供 snapshot 给 heap_decode 查 catalog，heap_decode 的输出反过来推进 snapbuild 状态机。这就是为什么 logical decoding 启动时必须先等"consistent LSN"。
 
-## 13.33 小结
+## 33 小结
 
 这一章把 logical decoding 从"publisher 推 → subscriber 收"的简化视角提升到了完整的内核视角：
 
@@ -2648,14 +2648,14 @@ graph TB
 
 logical replication 是 **第 06 / 08 / 09 章的交汇点**：
 
-- **与 MVCC（第 06 章）**：靠 `t_infomask` + clog 判断可见性。logical decoding 用 `XLOG_HEAP2_NEW_CID` 把 cmin/cmax 单独记录，避免丢信息。
-- **与 Snapshot（第 08 章）**：snapbuild 构建的是 MVCC snapshot 的"反推版本"，用于查 catalog tuple 的当前形态。
-- **与 WAL（第 09 章）**：WAL 是 raw material，logical decoding 是"二次加工"。
-- **与 Xact（第 08 章）**：ReorderBufferTXN 与事务 1:1 对应；ASSIGN_XACT 处理 subxact；commit/abort 在 logical 视角下只代表"是否发 change"，不影响持久性。
+- **与 MVCC（《堆表与 MVCC》）**：靠 `t_infomask` + clog 判断可见性。logical decoding 用 `XLOG_HEAP2_NEW_CID` 把 cmin/cmax 单独记录，避免丢信息。
+- **与 Snapshot（《事务与锁：PostgreSQL 怎么管并发》）**：snapbuild 构建的是 MVCC snapshot 的"反推版本"，用于查 catalog tuple 的当前形态。
+- **与 WAL（《WAL 与恢复》）**：WAL 是 raw material，logical decoding 是"二次加工"。
+- **与 Xact（《事务与锁：PostgreSQL 怎么管并发》）**：ReorderBufferTXN 与事务 1:1 对应；ASSIGN_XACT 处理 subxact；commit/abort 在 logical 视角下只代表"是否发 change"，不影响持久性。
 
 到这里，整套 PG 内核已经按"数据落地 → 事务 → 锁 → WAL → 复制 → 列存"的完整栈串好了。资深内核工程师应该能用这套框架回答任何一条 SQL 的全栈行为。
 
-## 13.34 同系列前后文
+## 34 同系列前后文
 
 - 上一篇：[物理复制深入](../../L13-replication-physical/learning-path/12-physical-replication.md)
   —— 流复制讲完，看 WAL 怎么变成一条可订阅的变更流。

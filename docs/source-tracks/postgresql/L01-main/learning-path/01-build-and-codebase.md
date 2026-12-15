@@ -5,7 +5,7 @@ description: "PG 18 已默认走 meson。文档与脚本也都在跟进。"
 
 > 目标：能在 `~/cwork/postgresql` 上 **30 分钟内编译成功**、能 GDB 跟一条 SQL、能用 `ctags` / `cscope` 在代码里跳转。
 
-## 1.1 编译：meson 路线（PG 15+ 推荐）
+## 1 编译：meson 路线（PG 15+ 推荐）
 
 PG 18 已默认走 meson。文档与脚本也都在跟进。
 
@@ -23,7 +23,7 @@ meson install -C build
 
 > 注：旧文档（如本目录下 `使用meson编译pg.md`）记的是 PG 16 之前的写法，参数顺序与 `meson configure` 用法都仍然适用，但要确认你的 PG 版本对应。
 
-## 1.2 启动一个 debug 实例
+## 2 启动一个 debug 实例
 
 ```bash
 ./install/bin/initdb -D /tmp/pgdata --enable-debug -E UTF8
@@ -33,7 +33,7 @@ psql -h /tmp -p 5432 postgres
 
 `--enable-debug` 会让 initdb 输出更详细的 hint，并且在 `pg_settings` 里 `lc_messages` 默认带文件位置，便于出问题定位。
 
-## 1.3 源码树导航
+## 3 源码树导航
 
 ```
 src/
@@ -74,7 +74,7 @@ src/
 - 几乎所有重要数据结构都在 `nodes/` 下定义（`plannode.h`、`execnodes.h`、`pg_class.h` ...）。
 - `pg_config.h` 是构建期生成的，**不要手动改**。要改编译参数请走 meson。
 
-## 1.4 阅读辅助工具
+## 4 阅读辅助工具
 
 ### ctags + vim
 
@@ -105,9 +105,9 @@ rg -n 'BufferDesc\b' src/backend/storage/buffer/
 rg -n '^\s*heap_insert\(' src/backend/
 ```
 
-## 1.5 GDB 套路
+## 5 GDB 套路
 
-### 1.5.1 启动并设置断点
+### 1 启动并设置断点
 
 ```bash
 gdb --args ./install/bin/postgres -D /tmp/pgdata
@@ -119,7 +119,7 @@ gdb --args ./install/bin/postgres -D /tmp/pgdata
 (gdb) c
 ```
 
-### 1.5.2 跟一条 SELECT
+### 2 跟一条 SELECT
 
 ```bash
 # 另开窗口
@@ -133,7 +133,7 @@ GDB 停在 `ExecutorRun`，按 `n` 单步，`s` 进函数。常用：
 - `bt` —— 看调用栈
 - `finish` —— 跳出当前函数
 
-### 1.5.3 跟一条 UPDATE（看 WAL 写入）
+### 3 跟一条 UPDATE（看 WAL 写入）
 
 ```sql
 postgres=# BEGIN;
@@ -146,7 +146,7 @@ postgres=# COMMIT;
 - `b xlog.c:XLogInsert`
 - `b xlog.c:XLogFlush`
 
-### 1.5.4 条件断点
+### 4 条件断点
 
 ```bash
 (gdb) b heapam.c:heap_insert if relation->rd_id == 16384
@@ -154,7 +154,7 @@ postgres=# COMMIT;
 
 `16384` 是 `pg_class` 的 oid，可在 psql 里 `SELECT relname, oid FROM pg_class WHERE relname='t';` 查到。
 
-## 1.6 实战：30 分钟热身
+## 6 实战：30 分钟热身
 
 1. 编译 + 启动实例（5 分钟）
 2. `psql` 里 `CREATE TABLE t(id int, v text); INSERT INTO t SELECT g, md5(g::text) FROM generate_series(1,1000) g;`
@@ -164,7 +164,7 @@ postgres=# COMMIT;
 
 完成上述 5 步后，L1 阶段“编译 + GDB + 跟 SQL”的能力就算入门。
 
-## 1.7 调试符号与 core
+## 7 调试符号与 core
 
 如果编译时 strip 了符号：
 ```bash
@@ -182,7 +182,7 @@ sudo sysctl -w kernel.core_pattern=/tmp/core.%e.%p
 # log_min_messages = debug1
 ```
 
-## 1.8 小结
+## 8 小结
 
 | 能力 | 工具 | 一句话 |
 | --- | --- | --- |
@@ -194,9 +194,9 @@ sudo sysctl -w kernel.core_pattern=/tmp/core.%e.%p
 | 看锁 | `pg_locks`、`pg_stat_activity` | 运行时观察 |
 
 
-## 1.9 图示
+## 9 图示
 
-### 1.9.1 编译 → 运行 → 调试工作流
+### 5 编译 → 运行 → 调试工作流
 
 ```mermaid
 flowchart LR
@@ -219,7 +219,7 @@ flowchart LR
     style GDB fill:#ffccbc
 ```
 
-### 1.9.2 源码树导航
+### 6 源码树导航
 
 ```mermaid
 graph TB
@@ -254,7 +254,7 @@ graph TB
     style BM fill:#c8e6c9
 ```
 
-### 1.9.3 GDB 跟踪 SELECT 全流程
+### 7 GDB 跟踪 SELECT 全流程
 
 ```mermaid
 sequenceDiagram
@@ -288,7 +288,7 @@ sequenceDiagram
 
 > 图示配套源码：`~/cwork/postgresql/src/backend/postmaster/postmaster.c`、`src/backend/tcop/postgres.c`、`src/backend/executor/{execMain.c,execScan.c}`、`src/backend/access/heap/heapam.c`、`src/backend/storage/buffer/bufmgr.c`。
 
-## 1.10 同系列前后文
+## 10 同系列前后文
 
 - 下一篇：[进程架构与生命周期](../../L01-main/learning-path/02-process-architecture.md)
   —— 编译出来的树长什么样、调子怎么下，接着看一个连接进来对应哪个进程。
