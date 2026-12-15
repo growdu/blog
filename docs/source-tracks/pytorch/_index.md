@@ -69,3 +69,4 @@ CUDA 后端与显存、分布式通信、编译链路——按真实源码逐层
 ### L5 分布式 c10d
 
 - [all_reduce：一次集合通信的完整旅程](./L5-distributed/all-reduce-journey/index.md) —— 起步文
+- [DDP：桶、钩子与重叠](./L5-distributed/ddp-buckets-hooks-overlay/index.md) —— 进阶文

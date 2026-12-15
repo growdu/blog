@@ -22,3 +22,4 @@ tags:
 ## 本系列文章
 
 - [all_reduce：一次集合通信的完整旅程](./all-reduce-journey/index.md) —— 起步文：从 rendezvous 会合到 ncclAllReduce 边界，async_op 与流的汇合
+- [DDP：桶、钩子与重叠](./ddp-buckets-hooks-overlay/index.md) —— 进阶文：AccumulateGrad 的 post hook、桶级 pending 计数、通信与反向的重叠与判据

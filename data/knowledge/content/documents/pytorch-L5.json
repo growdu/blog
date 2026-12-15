@@ -11,6 +11,16 @@
       "role": "core",
       "status": "published",
       "summary": "沿一次 4 卡 all_reduce 拆集合通信全链：rendezvous 会合、Store 公告板、Python 侧的翻译层、ProcessGroupNCCL 的十步、ncclAllReduce 的树外边界——async_op 与流、DDP 的接入点各在哪。按本机源码树逐字核验。"
+    },
+    {
+      "id": "L5-distributed-ddp-buckets-hooks-overlay",
+      "title": "DDP：桶、钩子与重叠",
+      "source": "docs/source-tracks/pytorch/L5-distributed/ddp-buckets-hooks-overlay/index.md",
+      "permalink": "/2026/12/14/source-tracks/pytorch/L5-distributed/ddp-buckets-hooks-overlay/",
+      "order": 10,
+      "role": "core",
+      "status": "published",
+      "summary": "DDP 的三件套：构造期广播权重与切桶、AccumulateGrad 的 post hook 把反向接入集合通信、桶按 pending 计数就绪按序发射——通信与反向的重叠就这么来的。「卡通信还是卡计算」的判据。按本机源码树逐字核验。"
     }
   ]
 }
