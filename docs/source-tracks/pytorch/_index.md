@@ -39,6 +39,7 @@ CUDA 后端与显存、分布式通信、编译链路——按真实源码逐层
 - [张量与分发](./L2-tensor-dispatch/_index.md) —— 一次 x + 1 怎么按能力标签找到 kernel；DispatchKeySet 的位算术与 TensorIterator
 - [autograd 引擎](./L3-autograd-engine/_index.md) —— backward() 怎么执行一张计算图；依赖计数、工作线程与梯度落盘
 - [CUDA 后端与显存](./L4-cuda-backend/_index.md) —— 显存只涨不跌的账本；CUDACachingAllocator 的块池、跨流事件与 OOM 口径
+- [分布式 c10d](./L5-distributed/_index.md) —— 多卡怎么凑齐人；rendezvous、ProcessGroup 与 ncclAllReduce 的树内树外边界
 
 每个系列的章都是**策展章**：一条主线、一个真实问题，
 **每一段都给出 PyTorch 源码里的函数名与文件行号**，
@@ -63,3 +64,8 @@ CUDA 后端与显存、分布式通信、编译链路——按真实源码逐层
 ### L4 CUDA 后端与显存
 
 - [CUDACachingAllocator：一张卡的显存账](./L4-cuda-backend/allocator-memory-ledger/index.md) —— 起步文
+- [Stream：从 kernel 发射到结果就绪](./L4-cuda-backend/stream-launch-graph/index.md) —— 进阶文
+
+### L5 分布式 c10d
+
+- [all_reduce：一次集合通信的完整旅程](./L5-distributed/all-reduce-journey/index.md) —— 起步文
