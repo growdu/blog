@@ -137,6 +137,10 @@
               {
                 "id": "L14-replication-logical-ai逻辑解码",
                 "tag": "参考"
+              },
+              {
+                "id": "L14-replication-logical-always-secure-search-path",
+                "tag": "源码深挖"
               }
             ]
           },

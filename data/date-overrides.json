@@ -577,6 +577,7 @@
   "source-tracks/postgresql/L14-replication-logical/DDL.md": "2026-03-06 17:07:55",
   "source-tracks/postgresql/L14-replication-logical/LogLogicalMessage详解.md": "2026-04-14 16:24:53",
   "source-tracks/postgresql/L14-replication-logical/ai逻辑解码.md": "2026-03-06 17:07:55",
+  "source-tracks/postgresql/L14-replication-logical/always-secure-search-path/index.md": "2026-12-15 03:29:56",
   "source-tracks/postgresql/L14-replication-logical/ddl同步架构-html.html": "2026-08-11 15:41:57",
   "source-tracks/postgresql/L14-replication-logical/ddl同步架构.md": "2026-07-03 10:30:31",
   "source-tracks/postgresql/L14-replication-logical/learning-path/13-logical-replication.md": "2026-08-18 15:39:32",
