@@ -21,7 +21,7 @@ difficulty: 3
 >
 > 配套源码：REL_18_7（`/work/ai/cwork/postgres-rel18_7`）。行号一律以这棵树为准。
 
-## 21.1 三层接入：扩展在 PostgreSQL 里的三张面孔
+## 1 三层接入：扩展在 PostgreSQL 里的三张面孔
 
 一个扩展想在 PostgreSQL 里做事，能走的路有三条，它们在源码里落在**完全
 不同的目录**：
@@ -69,9 +69,9 @@ flowchart TD
 `pg_stat_statements.control` 和 `pg_stat_statements--1.12.sql`。前者进内存，
 后者进目录。
 
-## 21.2 二进制装载：dlopen、`PG_MODULE_MAGIC` 与 `_PG_init`
+## 2 二进制装载：dlopen、`PG_MODULE_MAGIC` 与 `_PG_init`
 
-### 21.2.1 入口：谁在什么时候去 dlopen
+### 1 入口：谁在什么时候去 dlopen
 
 后端**不会**在启动时把所有 `.so` 都加载进来。装载发生在**第一次真的要用
 这个库里的函数**的时候。入口是 `load_external_function()`，
@@ -145,7 +145,7 @@ load_external_function(const char *filename, const char *funcname,
 `$libdir/plugins/` 开头且后面不能有目录分隔符——
 `check_restricted_library_name()`，`src/backend/utils/fmgr/dfmgr.c:521`。
 
-### 21.2.2 `internal_load_library()`：去重、dlopen、magic 校验
+### 2 `internal_load_library()`：去重、dlopen、magic 校验
 
 真正的装载在 `internal_load_library()`，`src/backend/utils/fmgr/dfmgr.c:189`。
 它做四件事：查重、dlopen、校验 magic 块、调 `_PG_init`。
@@ -226,7 +226,7 @@ load_external_function(const char *filename, const char *funcname,
   它是扩展**唯一**的「装载回调」——hook 装在这里，GUC 定义在这里，
   共享内存申请也在这里。
 
-### 21.2.3 `PG_MODULE_MAGIC`：为什么非有不可
+### 3 `PG_MODULE_MAGIC`：为什么非有不可
 
 `PG_MODULE_MAGIC` 展开成一个导出的函数 `Pg_magic_func`，返回一块描述
 「这个库是为哪个 ABI 编的」的结构体。定义在
@@ -320,7 +320,7 @@ PG_MODULE_MAGIC_EXT(
 同名导出函数 `Pg_magic_func`，写两遍就是重复符号。`src/include/fmgr.h:454-455`
 的注释专门提了这件事。
 
-### 21.2.4 `_PG_init()`：装载之后的第一件事
+### 4 `_PG_init()`：装载之后的第一件事
 
 `_PG_init` 的声明在 `src/include/fmgr.h:442`（`extern PGDLLEXPORT void
 _PG_init(void);`）。它做三件事：装 hook、定义 GUC、申请共享内存。
@@ -371,9 +371,9 @@ process_shared_preload_libraries(void)
 `CREATE EXTENSION pg_stat_statements` 会触发一次 `dlopen`，而此时后端
 早已过了共享内存初始化阶段，再申请就晚了。
 
-## 21.3 fmgr 协议：`PG_FUNCTION_INFO_V1` 与 C 函数的调用约定
+## 3 fmgr 协议：`PG_FUNCTION_INFO_V1` 与 C 函数的调用约定
 
-### 21.3.1 一个 C 函数怎么变成 `CREATE FUNCTION`
+### 5 一个 C 函数怎么变成 `CREATE FUNCTION`
 
 SQL 侧写的是：
 
@@ -417,7 +417,7 @@ LANGUAGE C STRICT IMMUTABLE;
 所以 `CREATE FUNCTION ... LANGUAGE C` 如果符号名写错、或者忘了写
 `PG_FUNCTION_INFO_V1`，会在 `CREATE` 的当场就报错，而不是等到第一次调用。
 
-### 21.3.2 `PG_FUNCTION_INFO_V1`：它到底生成了什么
+### 6 `PG_FUNCTION_INFO_V1`：它到底生成了什么
 
 `src/include/fmgr.h:423-432`：
 
@@ -492,7 +492,7 @@ fetch_finfo_record(void *filehandle, const char *funcname)
 第二次调用之后，`user_fn` 和 `inforec` 会被缓存进 C 函数的哈希表
 （`lookup_C_func()`，`fmgr.c:358`），后续调用不再走 `dlsym`。
 
-### 21.3.3 调用约定本身：`PG_FUNCTION_ARGS`
+### 7 调用约定本身：`PG_FUNCTION_ARGS`
 
 `PG_FUNCTION_ARGS` 展开成 `FunctionCallInfo fcinfo`，
 `src/include/fmgr.h:193`。扩展里写的函数体长这样：
@@ -518,7 +518,7 @@ my_func(PG_FUNCTION_ARGS)
   同样的 `Datum`，在 `FLOAT8PASSBYVAL` 为真和为假两种编译配置下，
   语义完全不同。
 
-### 21.3.4 PG 18 新增的函数级 hook：`fmgr_hook`
+### 8 PG 18 新增的函数级 hook：`fmgr_hook`
 
 PG 18 给 fmgr 加了一对 hook，`src/include/fmgr.h:841-857`：
 
@@ -564,9 +564,9 @@ extern PGDLLIMPORT fmgr_hook_type fmgr_hook;
 `needs_fmgr_hook` 是一个**过滤器**：返回 false 的函数 OID 完全不进 hook。
 这是 PG 18 为了避免「所有函数调用都走一遍 hook」而加的性能闸门。
 
-## 21.4 hook 清单：全局单指针与分层视图
+## 4 hook 清单：全局单指针与分层视图
 
-### 21.4.1 hook 是什么
+### 9 hook 是什么
 
 hook 是编译进内核的**全局函数指针**。内核在关键位置写成：
 
@@ -591,7 +591,7 @@ hook 是编译进内核的**全局函数指针**。内核在关键位置写成�
 `ProcessUtility_hook`，并在需要时调用 `standard_ProcessUtility()` 把活
 转交回内核。
 
-### 21.4.2 全量清单（按插入层分组）
+### 10 全量清单（按插入层分组）
 
 下面这张表是 REL_18_7 里 `extern PGDLLIMPORT ..._hook` 声明的完整清单，
 按「插入到内核的哪一层」分组。**每一行都标了全局变量的定义处和实际调用点**。
@@ -631,7 +631,7 @@ hook 是编译进内核的**全局函数指针**。内核在关键位置写成�
 > **注意**：这 30 个 hook 全部是**单个全局指针**。没有链表，没有优先级，
 > 没有「按名字注册」的机制。想挂 hook，只能覆盖那个指针。
 
-### 21.4.3 分层视图
+### 11 分层视图
 
 ```mermaid
 flowchart TD
@@ -672,7 +672,7 @@ flowchart TD
     BOOT -.->|"后端启动即装好"| UTIL
 ```
 
-### 21.4.4 单指针的取舍：覆盖、链式与装载顺序
+### 12 单指针的取舍：覆盖、链式与装载顺序
 
 **问题**：hook 是单指针，两个扩展都装同一个 hook，后装的把先装的覆盖了。
 `pg_stat_statements` 的解法是**链式保存**：
@@ -731,9 +731,9 @@ flowchart TD
 `fmgr_hook` 加了 `needs_fmgr_hook` 过滤器，也是在这条路上继续做减法——
 让 hook 更便宜，才敢让更多扩展去挂。
 
-## 21.5 类型系统扩展：`CREATE TYPE`、操作符类与 I/O 函数
+## 5 类型系统扩展：`CREATE TYPE`、操作符类与 I/O 函数
 
-### 21.5.1 为什么类型扩展必须进目录
+### 13 为什么类型扩展必须进目录
 
 类型不是代码，是**数据**。一个类型的定义要回答的问题是：它占多少字节、
 怎么和别的类型比较、怎么在磁盘上存、怎么在文本格式里打印和解析、
@@ -790,7 +790,7 @@ flowchart TD
 这个限制有实质原因：基础类型要定义存储表示和 I/O 函数，
 `LANGUAGE C` 的 I/O 函数意味着**要加载并执行任意 C 代码**。
 
-### 21.5.2 操作符类：把类型接到索引方法上
+### 14 操作符类：把类型接到索引方法上
 
 类型本身没有用——得能排序、能比较、能建索引。连接类型和索引方法的是
 **操作符类**（opclass）。
@@ -877,7 +877,7 @@ AS
 注释里（`opclasscmds.c:394-409`）：内核没有办法校验你给的这一组操作符和
 函数是否自洽，而索引机制调用这些函数时**不做权限检查**。
 
-### 21.5.3 三种「非 hook」的扩展点对比
+### 15 三种「非 hook」的扩展点对比
 
 | 扩展点 | 载体 | 注册方式 | 内核怎么找到它 | 能不能被两个扩展同时用 |
 | --- | --- | --- | --- | --- |
@@ -915,9 +915,9 @@ typedef struct FdwRoutine
 抢占式的代价是**单槽位**，回报是**灵活**——你可以插在内核流程的任意位置，
 而不只是几个预留好的接口。
 
-## 21.6 `CREATE EXTENSION` 生命周期
+## 6 `CREATE EXTENSION` 生命周期
 
-### 21.6.1 control 文件：扩展的身份证
+### 16 control 文件：扩展的身份证
 
 `CREATE EXTENSION btree_gin` 的第一步是找 `btree_gin.control`。这个文件
 用**和 `postgresql.conf` 同一个解析器**来读（`ParseConfigFp()`，
@@ -977,7 +977,7 @@ typedef struct ExtensionControlFile
 「parameter \"schema\" cannot be specified when \"relocatable\" is true」。
 道理很直白——一个可以随时搬家的扩展，不能钉死在某个 schema 里。
 
-### 21.6.2 脚本命名与执行
+### 17 脚本命名与执行
 
 脚本文件名有固定的两种形态，`get_extension_script_filename()`，
 `src/backend/commands/extension.c:605-625`：
@@ -1156,7 +1156,7 @@ execute_extension_script(Oid extensionOid, ExtensionControlFile *control,
 `creating_extension = true` 是**整个依赖记账机制的总开关**——
 下一节讲。
 
-### 21.6.3 记账：`pg_extension` 与 `pg_depend`
+### 18 记账：`pg_extension` 与 `pg_depend`
 
 装完之后，`pg_extension` 里有一行记录，结构在
 `src/include/catalog/pg_extension.h:29-45`：
@@ -1272,7 +1272,7 @@ recordDependencyOnCurrentExtension(const ObjectAddress *object,
 3. **成员关系记在 `pg_depend`**，不在 `pg_extension` 里。这正是
    `DROP EXTENSION` 能一把收走全部对象的原理。
 
-### 21.6.4 `DROP EXTENSION`：靠依赖基础设施回收
+### 19 `DROP EXTENSION`：靠依赖基础设施回收
 
 删除的实现短得出奇，`src/backend/commands/extension.c:2403-2410`：
 
@@ -1330,7 +1330,7 @@ RemoveExtensionById(Oid extId)
 `DEPENDENCY_EXTENSION`（`extension.c:3978`），去成员时调
 `deleteDependencyRecordsForClass()`（`extension.c:4005-4008`）。
 
-### 21.6.5 `ALTER EXTENSION UPDATE`：版本路径
+### 20 `ALTER EXTENSION UPDATE`：版本路径
 
 从旧版本升到新版本，要跑一串增量脚本。选哪一串由
 `identify_update_path()`（`extension.c:1705`）和
@@ -1372,7 +1372,7 @@ RemoveExtensionById(Oid extId)
 在 1.1 版 control 文件里才有的配置，跳版本升级（1.0 直接装 1.2）就会出问题。
 所以扩展作者通常要提供**每一对相邻版本**之间的脚本。
 
-### 21.6.6 生命周期全景
+### 21 生命周期全景
 
 ```mermaid
 stateDiagram-v2
@@ -1408,7 +1408,7 @@ sequenceDiagram
     PG-->>U: CREATE EXTENSION
 ```
 
-## 21.7 扩展机制之间的关系
+## 7 扩展机制之间的关系
 
 PostgreSQL 里「能往内核里加东西」的路不止一条，容易混。做个对照：
 
@@ -1422,7 +1422,7 @@ PostgreSQL 里「能往内核里加东西」的路不止一条，容易混。做
 | 过程语言 | `pg_language` | `CREATE TRUSTED LANGUAGE` + `language_handler` | 扩展作者 | 有（一个语言一个 handler） |
 | hook | 无（编译进内核的全局变量） | `.so` + `_PG_init` | 扩展作者 | 高（全局单指针） |
 
-### 21.7.1 过程语言：也是一种扩展
+### 22 过程语言：也是一种扩展
 
 `CREATE LANGUAGE` 走 `CreateProceduralLanguage()`，
 `src/backend/commands/proclang.c:37`。它做两件事校验：调用者必须是超级用户
@@ -1486,7 +1486,7 @@ CATALOG(pg_language,2612,LanguageRelationId)
 装的正是 `CREATE TRUSTED LANGUAGE plpgsql` 这条语句（PL 是内置的，
 不需要 `.so`；PL/Python 之类的就需要 `.so`）。
 
-### 21.7.2 扩展装扩展
+### 23 扩展装扩展
 
 control 文件里的 `requires` 字段声明前置扩展。安装时内核会：
 
@@ -1497,7 +1497,7 @@ control 文件里的 `requires` 字段声明前置扩展。安装时内核会：
 3. 前置扩展与当前扩展之间建立 `DEPENDENCY_AUTO_EXTENSION` 关系
    （`getAutoExtensionsOfObject()`，`pg_depend.c:911`）。
 
-### 21.7.3 `pg_available_extensions`：从磁盘到视图
+### 24 `pg_available_extensions`：从磁盘到视图
 
 「有哪些扩展可以装」这个信息**不在目录里**，它是每次现查磁盘得到的。
 `pg_available_extensions()` 函数在 `src/backend/commands/extension.c:2464`，
@@ -1526,7 +1526,7 @@ CREATE VIEW pg_available_extension_versions AS
 `pg_available_extensions` 里的 `installed_version` 为 NULL，就表示这个扩展
 **在这个数据库里没装**。
 
-## 21.8 怎么验证
+## 8 怎么验证
 
 三条可复现的实验，都能在一台装了 PG 18 的机器上跑起来。
 
@@ -1573,7 +1573,7 @@ SELECT c.relname, d.deptype
 它们全部消失，而 `pg_depend` 里的这些行也随之消失——这就是
 `DEPENDENCY_EXTENSION` 的实际含义。
 
-## 21.9 坑点速查表
+## 9 坑点速查表
 
 | 现象 | 根因 | 定位点 | 处理方向 |
 | --- | --- | --- | --- |
@@ -1590,7 +1590,7 @@ SELECT c.relname, d.deptype
 | `DROP EXTENSION` 报错说有依赖 | 有对象依赖扩展里的东西 | `dependency.c:568-590` | 先删依赖对象，或用 `CASCADE` |
 | 装了扩展但 `pg_type` 里找不到类型 | 类型建在了别的 schema | `extension.c:1414-1444` 的 search_path | 检查扩展的 schema 设置 |
 
-## 21.10 常见误区
+## 10 常见误区
 
 **误区一：「`CREATE EXTENSION` 就是执行一个 SQL 脚本」。**
 脚本执行只是**最后一步**。在它之前还有读 control 文件、解析版本、决定
@@ -1624,7 +1624,7 @@ schema、装前置扩展、写 `pg_extension` 元组、布置 `search_path`、�
 用 Dijkstra，`extension.c:1748`）。跳版本升级时中间版本的一些对象变更
 不会发生。
 
-## 21.11 反模式
+## 11 反模式
 
 - **在 `_PG_init` 里直接改 hook，不保存旧值**。这是最常见也最致命的写法：
   它会静默地废掉别的扩展，而且症状极难定位——表现为「另一个扩展突然不工作了」。
@@ -1642,7 +1642,7 @@ schema、装前置扩展、写 `pg_extension` 元组、布置 `search_path`、�
   特意收紧了 `search_path`（`extension.c:1414-1444`），你自己写的
   `SECURITY DEFINER` 函数也该照做。
 
-## 21.12 源码引用索引
+## 12 源码引用索引
 
 | 主题 | 文件:行 | 说明 |
 | --- | --- | --- |
@@ -1703,7 +1703,7 @@ schema、装前置扩展、写 `pg_extension` 元组、布置 `search_path`、�
 | 扩展脚本范例 | `contrib/btree_gin/btree_gin--1.0.sql:1-9` | `MODULE_PATHNAME` 用法 |
 | 内置函数表 | `src/include/utils/fmgrtab.h:25-33` | `FmgrBuiltin`，编译期生成 |
 
-## 21.13 核心机制总结
+## 13 核心机制总结
 
 | 问题 | 答案 | 源码落点 |
 | --- | --- | --- |
@@ -1723,7 +1723,7 @@ schema、装前置扩展、写 `pg_extension` 元组、布置 `search_path`、�
 | `DROP EXTENSION` 怎么删光 | 删 `pg_extension` 元组，其余交给依赖基础设施 | `extension.c:2403-2410`、`dependency.c:273` |
 | 升级走哪条路径 | 版本图上的最短路径，逐个执行增量脚本 | `extension.c:1748`、`3693` |
 
-## 21.14 同系列前后文
+## 14 同系列前后文
 
 - 上一篇：[进阶特性](../../L06-access-index/learning-path/10-advanced-topics.md)
   —— 进阶特性讲完，看扩展机制怎么把它们挂进 PG 的执行路径。
@@ -1736,7 +1736,7 @@ schema、装前置扩展、写 `pg_extension` 元组、布置 `search_path`、�
 - 深潜：[pg_stat_statements 源码深潜](../pg-stat-statements-deep-dive/index.md)
   —— 本章 hook 链式模式的那个真实案例。
 
-## 21.15 参考资料
+## 15 参考资料
 
 - PostgreSQL 官方文档：
   [Chapter 36. Packaging Related Objects into Extensions](https://www.postgresql.org/docs/18/extend-extensions.html)、

@@ -24,9 +24,9 @@ tags:
 
 ## 主线章节
 
-| 章 | 章节 | 回答什么问题 |
+| 序 | 章节 | 回答什么问题 |
 | --- | --- | --- |
-| 01 | [编译调试与代码布局](./learning-path/01-build-and-codebase.md) | 代码树怎么摆？编译出来的是什么？ |
-| 02 | [进程架构与生命周期](./learning-path/02-process-architecture.md) | 一个客户端连接进来，对应的是哪个进程？ |
+| 1 | [编译调试与代码布局](./learning-path/01-build-and-codebase.md) | 代码树怎么摆？编译出来的是什么？ |
+| 2 | [进程架构与生命周期](./learning-path/02-process-architecture.md) | 一个客户端连接进来，对应的是哪个进程？ |
 
 > 主线一共 25 章，顺序见[这条线的落地页](../_index.md)。

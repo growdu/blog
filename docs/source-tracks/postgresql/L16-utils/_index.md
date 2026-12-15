@@ -23,9 +23,9 @@ tags:
 
 ## 主线章节
 
-| 章 | 章节 | 回答什么问题 |
+| 序 | 章节 | 回答什么问题 |
 | --- | --- | --- |
-| 24 | [内存上下文：进程私有内存怎么被管理](./learning-path/24-memory-contexts.md) | 执行器的每一次 palloc 分配的内存谁来回收？ |
-| 25 | [注入点与调试工具](./learning-path/25-injection-points-and-debugging.md) | 怎么在运行时主动打断代码、观察内部状态？ |
+| 1 | [内存上下文：进程私有内存怎么被管理](./learning-path/24-memory-contexts.md) | 执行器的每一次 palloc 分配的内存谁来回收？ |
+| 2 | [注入点与调试工具](./learning-path/25-injection-points-and-debugging.md) | 怎么在运行时主动打断代码、观察内部状态？ |
 
 > 主线一共 25 章，顺序见[这条线的落地页](../_index.md)。

@@ -18,8 +18,8 @@ tags:
 
 ## 主线章节
 
-| 章 | 章节 | 回答什么问题 |
+| 序 | 章节 | 回答什么问题 |
 | --- | --- | --- |
-| 19 | [DDL 的全链路：从命令分派到落盘](./learning-path/19-ddl-execution-path.md) | 一条 DDL 怎么从 SQL 文本走到磁盘上？ |
+| 1 | [DDL 的全链路：从命令分派到落盘](./learning-path/19-ddl-execution-path.md) | 一条 DDL 怎么从 SQL 文本走到磁盘上？ |
 
 > 主线一共 25 章，顺序见[这条线的落地页](../_index.md)。

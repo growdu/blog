@@ -23,8 +23,8 @@ tags:
 
 ## 主线章节
 
-| 章 | 章节 | 回答什么问题 |
+| 序 | 章节 | 回答什么问题 |
 | --- | --- | --- |
-| 15 | [后台进程家族：postmaster 拉起的每一个进程](./learning-path/15-background-processes.md) | postmaster fork 了哪些进程？谁看管它们？ |
+| 1 | [后台进程家族：postmaster 拉起的每一个进程](./learning-path/15-background-processes.md) | postmaster fork 了哪些进程？谁看管它们？ |
 
 > 主线一共 25 章，顺序见[这条线的落地页](../_index.md)。

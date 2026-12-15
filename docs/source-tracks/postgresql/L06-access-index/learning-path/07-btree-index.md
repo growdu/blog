@@ -5,13 +5,13 @@ description: "PG 的 IndexTuple 是 按需长度，根据 key 个数和大小决
 
 > 目标：从页面布局到搜索 / 插入 / 分裂 / 删除 / WAL 全流程吃透 PG 的 B-Tree 实现。PG 13+ 引入的 **deduplication** 是重点。
 
-## 7.1 为什么先讲 B-Tree
+## 1 为什么先讲 B-Tree
 
 - 默认索引（`CREATE INDEX` 不写 `USING` 即 btree）
 - 唯一索引、主键、外键几乎都走 btree
 - 它的实现是 PG 中 **最工程化、最复杂、最有学习价值** 的 access method
 
-## 7.2 总体流程
+## 2 总体流程
 
 ```
 客户端: CREATE INDEX t_idx ON t(id);
@@ -28,9 +28,9 @@ description: "PG 的 IndexTuple 是 按需长度，根据 key 个数和大小决
    命中 → IndexScanState → heap
 ```
 
-## 7.3 关键数据结构
+## 3 关键数据结构
 
-### 7.3.1 BTPageOpaqueData
+### 1 BTPageOpaqueData
 
 ```c
 // src/include/access/nbtree.h
@@ -53,7 +53,7 @@ BTPageOpaqueData 紧跟 PageHeader（special 指向这里）
 + (leaf) 链表：可能跟随 highkey
 ```
 
-### 7.3.2 IndexTuple
+### 2 IndexTuple
 
 ```c
 typedef struct IndexTupleData {
@@ -66,7 +66,7 @@ typedef struct IndexTupleData {
 
 PG 的 IndexTuple 是 **按需长度**，根据 key 个数和大小决定。`INDEXTUPLE_SIZE` / `index_deform_tuple` 负责序列化与反序列化。
 
-### 7.3.3 IndexScanDesc
+### 3 IndexScanDesc
 
 ```c
 typedef struct IndexScanDescData {
@@ -79,9 +79,9 @@ typedef struct IndexScanDescData {
 
 `BTScanOpaque` 保存扫描的当前 page、当前 position、mark position 等。
 
-## 7.4 页面布局详解（leaf vs internal）
+## 4 页面布局详解（leaf vs internal）
 
-### 7.4.1 Leaf 页面
+### 4 Leaf 页面
 
 ```
 +-----------------------------------+
@@ -99,7 +99,7 @@ typedef struct IndexScanDescData {
 - leaf 页的最后一个 tuple 总是 `highkey`，等于“下一页的第一个 key”。
 - 内部 page 没有 highkey，而是用 key-as-pivot。
 
-### 7.4.2 Internal 页面
+### 5 Internal 页面
 
 ```
 +-----------------------------------+
@@ -116,11 +116,11 @@ typedef struct IndexScanDescData {
 
 每个 internal tuple 由两部分组成：pivot key + child block number。
 
-### 7.4.3 PageInit vs _bt_pageinit
+### 6 PageInit vs _bt_pageinit
 
 `_bt_pageinit(page, size)` 初始化一个 page 为空 B-Tree 页（设置 btpo_level、special 偏移等）。**注意**：B-Tree 页的 special 区不是空，btpo 占用。
 
-## 7.5 搜索
+## 5 搜索
 
 `src/backend/access/nbtree/nbtsearch.c:_bt_search()`：
 
@@ -145,12 +145,12 @@ BTStack _bt_search(Relation rel, BTScanInsert itup_in_page, Buffer *bufp,
 
 `_bt_binsrch` 是标准二分，但 **带 binary-search-friendly key 压缩**（PG 13+ 的 prefix/suffix dedup 让压缩更高效）。
 
-## 7.6 唯一索引 vs 非唯一索引
+## 6 唯一索引 vs 非唯一索引
 
 - 唯一索引：在插入时多一次冲突检查。
 - 非唯一索引：t_tid（行指针）也参与索引排序，所以同一 key 不同行也能区分。
 
-## 7.7 插入
+## 7 插入
 
 `src/backend/access/nbtree/nbtinsert.c:_bt_insert()` 主入口。
 
@@ -164,7 +164,7 @@ InsertIndexResult _bt_insert(Relation rel, IndexTuple itup, ...)
 }
 ```
 
-### 7.7.1 WAL 写
+### 7 WAL 写
 
 B-Tree 插入会写 **一条 XLOG_BTREE_INSERT**：
 ```c
@@ -178,7 +178,7 @@ PageSetLSN(page, recptr);
 
 崩溃恢复时 redo 直接重放：把 tuple 写到指定 offnum。
 
-### 7.7.2 dedup（PG 13+ 重要特性）
+### 8 dedup（PG 13+ 重要特性）
 
 非唯一索引若多个 key 相同，每行都要存 key。dedup 把相同的 key 合并成一个 leaf tuple，后跟一个 **posting list**（tids 的差分数组）。
 
@@ -194,17 +194,17 @@ PageSetLSN(page, recptr);
 - 读：多一次 posting list 解码，但 cache 友好，多数情况收益更大。
 - WAL：插入 posting list 也算 redo 的一部分。
 
-## 7.8 分裂
+## 8 分裂
 
 `src/backend/access/nbtree/nbtinsert.c:_bt_split()` 是最长的一段代码。
 
-### 7.8.1 三种分裂策略
+### 9 三种分裂策略
 
 1. **right-split**：新建 page，把后半部分移到新 page，原 page 留前半 + new highkey。
 2. **left-split**：用新 page 存前半部分，原 page 留后半 + new highkey。
 3. **new-root split**：内部节点分裂时新建 root。
 
-### 7.8.2 split 分隔点选择（nbtsearch.c: _bt_findsplitloc）
+### 10 split 分隔点选择（nbtsearch.c: _bt_findsplitloc）
 
 PG 不用“中间点”，而是用 **目标 free space**：
 ```c
@@ -212,7 +212,7 @@ PG 不用“中间点”，而是用 **目标 free space**：
 // FillFactor * 8KB 字节的空位
 ```
 
-### 7.8.3 WAL
+### 11 WAL
 
 分裂产生多条 WAL：
 - XLOG_BTREE_SPLIT_L：左 page 初始化
@@ -220,18 +220,18 @@ PG 不用“中间点”，而是用 **目标 free space**：
 - XLOG_BTREE_SPLIT_L_NEW_ROOT：新建 root
 - XLOG_BTREE_INSERT：当 split 时同步插入的新 entry
 
-### 7.8.4 BTP_INCOMPLETE_SPLIT
+### 12 BTP_INCOMPLETE_SPLIT
 
 如果 split 进行中 backend crash，会留下 `BTP_INCOMPLETE_SPLIT` 标记。redo 时由下一个 backend 触发 `BTPageGetOpaque` 检查并继续 split。
 
-## 7.9 删除
+## 9 删除
 
 `src/backend/access/nbtree/nbtpage.c:_bt_delitems_delete()`：
 
 - leaf：把 ItemId 标记为 LP_DEAD，**不立即回收**（回收由 VACUUM 负责）。
 - internal：标记后还要上溯更新 parent（如果 pivot 是删除的 key）。
 
-### 7.9.1 BTP_HALF_DEAD / BTP_DELETED
+### 13 BTP_HALF_DEAD / BTP_DELETED
 
 PG 提供 **page delete** 优化：
 1. leaf page 变空 → 标记 `BTP_HALF_DEAD`
@@ -240,11 +240,11 @@ PG 提供 **page delete** 优化：
 
 `_bt_unlink_halfdead_page` 是 page delete 的入口，与 `VACUUM` 配合。
 
-### 7.9.2 BTP_DELETED
+### 14 BTP_DELETED
 
 被删除但还没 unlink 的 page。在遍历 B-Tree 时跳过。
 
-## 7.10 VACUUM
+## 10 VACUUM
 
 `VACUUM` 会触发 **btree cleanup**：
 - 标记 dead tuple → 移除
@@ -253,21 +253,21 @@ PG 提供 **page delete** 优化：
 
 入口：`nbtpage.c:_bt_vacuum_cycle()`。
 
-## 7.11 Index-only scan
+## 11 Index-only scan
 
 `vm` 标记 all-visible 的 page，index-only scan 不必回 heap 验可见性。要点：
 - 走 visibilitymap，必要时回 heap 验证 hint bit 不一致。
 - PG 13+ 引入了 `index-only scan with parallel workers`。
 
-## 7.12 B-Tree 与 WAL
+## 12 B-Tree 与 WAL
 
 B-Tree 是 **操作型 WAL** 的代表：每次 insert/delete/split 都同步写 WAL。崩溃恢复时从 LSN 重放，按页面 LSN 与 redo record LSN 对比决定是否 apply。
 
 注意：B-Tree 的 WAL 写很多（insert 一条可能 2-3 条 WAL），所以大量索引维护时 IO 放大明显。
 
-## 7.13 实战
+## 13 实战
 
-### 7.13.1 pageinspect 看索引页
+### 15 pageinspect 看索引页
 
 ```sql
 postgres=# CREATE EXTENSION pageinspect;
@@ -289,7 +289,7 @@ postgres=# SELECT itemoffset, itempointer, itemlen, data
            FROM bt_page_items('t_idx', 1);
 ```
 
-### 7.13.2 触发分裂
+### 16 触发分裂
 
 ```sql
 postgres=# CREATE TABLE b (id int);
@@ -303,7 +303,7 @@ postgres=# SELECT blkno, type, live_items FROM bt_page_stats('b_idx', 1);
 
 填满一张 leaf 后再 INSERT 会触发 split。可在 GDB 里停 `_bt_split`。
 
-### 7.13.3 跟踪搜索
+### 17 跟踪搜索
 
 ```bash
 (gdb) b nbtree.c:btgettuple
@@ -314,7 +314,7 @@ postgres=# SELECT blkno, type, live_items FROM bt_page_stats('b_idx', 1);
 
 任意 `SELECT * FROM t WHERE id = 999`，停在 btgettuple。看 `scankey` / `opaque->btpo_level` / 命中的 ItemId。
 
-### 7.13.4 跟踪 dedup
+### 18 跟踪 dedup
 
 ```sql
 postgres=# CREATE TABLE d (k int, v text);
@@ -327,7 +327,7 @@ postgres=# SELECT blkno, type, live_items, dead_items, avg_item_size
 -- live_items 远小于 10000，但页大小仍在 ~8KB
 ```
 
-### 7.13.5 看 WAL
+### 19 看 WAL
 
 ```bash
 pg_xlogdump -p $PGDATA/pg_wal -s 0/2000000 -n 100 | grep -E "B-tree|BTREE"
@@ -335,7 +335,7 @@ pg_xlogdump -p $PGDATA/pg_wal -s 0/2000000 -n 100 | grep -E "B-tree|BTREE"
 
 找 `XLOG_BTREE_INSERT` / `XLOG_BTREE_SPLIT_*`。
 
-## 7.14 与 InnoDB B-Tree 对照
+## 14 与 InnoDB B-Tree 对照
 
 | 维度 | PG B-Tree | InnoDB B-Tree |
 | --- | --- | --- |
@@ -347,7 +347,7 @@ pg_xlogdump -p $PGDATA/pg_wal -s 0/2000000 -n 100 | grep -E "B-tree|BTREE"
 | AIO | PG 18 起走 AIO 队列 | 已全 AIO |
 | MVCC 联动 | 与 heap tuple ctid 紧密 | 与 cluster key 紧密 |
 
-## 7.15 小结
+## 15 小结
 
 - B-Tree 是 PG 默认索引，dedup 是 PG 13+ 后性能拐点。
 - 核心数据结构：BTPageOpaque + IndexTuple + ItemId。
@@ -357,9 +357,9 @@ pg_xlogdump -p $PGDATA/pg_wal -s 0/2000000 -n 100 | grep -E "B-tree|BTREE"
 
 下一章 08 进入并发核心：xact、lmgr、lwlock、SSI。
 
-## 7.16 进阶：B-Tree page delete 状态机
+## 16 进阶：B-Tree page delete 状态机
 
-### 7.16.1 BTP_HALF_DEAD 与 BTP_DELETED
+### 20 BTP_HALF_DEAD 与 BTP_DELETED
 
 PG 提供 page delete 减少空间浪费。当一个 leaf page 完全 empty：
 1. 标记 `BTP_HALF_DEAD`
@@ -393,7 +393,7 @@ void _bt_unlink_halfdead_page(Relation rel, BlockNumber leafblkno,
 }
 ```
 
-### 7.16.2 vacuum 时的 page delete
+### 21 vacuum 时的 page delete
 
 ```c
 // src/backend/access/nbtree/nbtvacuum.c
@@ -408,9 +408,9 @@ void btvacuumscan(Relation rel)
 
 `VACUUM (INDEX_CLEANUP OFF)` 时不删，只标记。
 
-## 7.17 进阶：deduplication 实现细节
+## 17 进阶：deduplication 实现细节
 
-### 7.17.1 入口
+### 22 入口
 
 `src/backend/access/nbtree/nbtdedup.c:_bt_dedup_pass()`：
 
@@ -431,7 +431,7 @@ void _bt_dedup_pass(Relation rel, Buffer buf, IndexTuple itup, ...)
 }
 ```
 
-### 7.17.2 posting list 编码
+### 23 posting list 编码
 
 ```c
 // src/backend/access/nbtree/nbtutils.c
@@ -446,7 +446,7 @@ posting list 用 **interval encoding**：
 - 节省空间
 - 多个区间连续时合并
 
-### 7.17.3 posting list 读
+### 24 posting list 读
 
 ```c
 // src/backend/access/nbtree/nbtsearch.c
@@ -455,15 +455,15 @@ void _bt_posting_values(IndexTuple itup, int16 *pindex, ItemPointer tid);
 
 读端按需 decode。
 
-### 7.17.4 触发条件
+### 25 触发条件
 
 - 唯一索引不 dedup（key 必唯一）
 - 非唯一索引 + key 重复 ≥ 2 → 触发
 - dedup 后空间节省 > threshold 才执行
 
-## 7.18 进阶：BTP_INCOMPLETE_SPLIT 恢复
+## 18 进阶：BTP_INCOMPLETE_SPLIT 恢复
 
-### 7.18.1 触发场景
+### 26 触发场景
 
 backend 正在 split，突然 crash 或被 cancel：
 
@@ -487,7 +487,7 @@ void btree_xlog_incomplete_split(...)
 }
 ```
 
-### 7.18.2 路径
+### 27 路径
 
 ```
 1. backend A 触发 split
@@ -504,7 +504,7 @@ redo：
 - 检测到 BTP_INCOMPLETE_SPLIT
 - 调 XLOG_BTREE_SPLIT_L 的 redo 完成 split
 
-## 7.19 进阶：B-Tree 的 WAL 完整记录
+## 19 进阶：B-Tree 的 WAL 完整记录
 
 PG 的 B-Tree WAL records：
 
@@ -523,7 +523,7 @@ XLOG_BTREE_NEWROOT             // 新 root
 
 每种 WAL 都有自己的 redo 函数。
 
-### 7.19.1 XLOG_BTREE_INSERT 结构
+### 28 XLOG_BTREE_INSERT 结构
 
 ```c
 typedef struct xl_btree_insert {
@@ -562,9 +562,9 @@ void btree_redo(XLogReaderState *record)
 }
 ```
 
-## 7.20 进阶：B-Tree 锁协议
+## 20 进阶：B-Tree 锁协议
 
-### 7.20.1 并发扫描
+### 29 并发扫描
 
 PG B-Tree 允许多 backend 同时扫描同一棵树，但写时需锁：
 
@@ -586,7 +586,7 @@ BTStack _bt_search(Relation rel, BTScanInsert itup_in_page,
 - 用 LockBuffer(buf, BUFFER_LOCK_EXCLUSIVE)
 - 在 split / delete 时短暂持有
 
-### 7.20.2 scan-vs-insert 冲突
+### 30 scan-vs-insert 冲突
 
 当 split 发生时，读路径如何应对？
 
@@ -604,9 +604,9 @@ if (offnum == items + 1) {
 }
 ```
 
-## 7.21 进阶：mark / restore 的 scan 优化
+## 21 进阶：mark / restore 的 scan 优化
 
-### 7.21.1 位置记录
+### 31 位置记录
 
 PG 的 IndexScanState 维护 `markPos`，能“回到上一位置”：
 
@@ -621,7 +621,7 @@ typedef struct BTScanPosData {
 } BTScanPosData;
 ```
 
-### 7.21.2 markPos / restPos
+### 32 markPos / restPos
 
 ```c
 void btmarkpos(IndexScanDesc scan);
@@ -630,9 +630,9 @@ void btrestrpos(IndexScanDesc scan);
 
 场景：`SELECT * FROM t WHERE id BETWEEN 100 AND 200 ORDER BY id` 时，外层可能多次 restart 内层 scan，markPos 可以恢复。
 
-## 7.22 进阶：GiST / GIN / SP-GiST / BRIN 简要
+## 22 进阶：GiST / GIN / SP-GiST / BRIN 简要
 
-### 7.22.1 GiST
+### 33 GiST
 
 `src/backend/access/gist/`：
 
@@ -651,7 +651,7 @@ void btrestrpos(IndexScanDesc scan);
   - picksplit(t) → 分裂算法
 - **应用**：PostGIS、tsvector、范围
 
-### 7.22.2 GIN
+### 34 GIN
 
 `src/backend/access/gin/`：
 
@@ -659,7 +659,7 @@ void btrestrpos(IndexScanDesc scan);
 - **posting tree**：term 的 posting 本身是 B-Tree
 - **应用**：tsvector、数组、JSONB、jsonb_path
 
-### 7.22.3 SP-GiST
+### 35 SP-GiST
 
 `src/backend/access/spgist/`：
 
@@ -667,7 +667,7 @@ void btrestrpos(IndexScanDesc scan);
 - **每种数据类型**有自己的"树"——由 4 个 support 函数定义
 - **应用**：IP 前缀、电话号码前缀、点（KD-tree 风格）
 
-### 7.22.4 BRIN
+### 36 BRIN
 
 `src/backend/access/brin/`：
 
@@ -675,9 +675,9 @@ void btrestrpos(IndexScanDesc scan);
 - **索引小**：扫描时按 min/max 过滤
 - **应用**：日志、时序、自然顺序表
 
-## 7.23 进阶：AM 与 operator class
+## 23 进阶：AM 与 operator class
 
-### 7.23.1 opclass 机制
+### 37 opclass 机制
 
 ```sql
 postgres=# CREATE INDEX t_idx ON t USING btree (id);
@@ -698,7 +698,7 @@ postgres=# SELECT amname, amstrategies, amsupport
 
 每个 opclass 提供 N 个 strategy（操作）和 M 个 support function（内部函数）。
 
-### 7.23.2 自定义 AM
+### 38 自定义 AM
 
 PG 18 起支持 `CREATE ACCESS METHOD`：
 
@@ -708,7 +708,7 @@ CREATE ACCESS METHOD my_am TYPE INDEX HANDLER my_am_handler;
 
 源码：`src/backend/access/index/indexam.c`。
 
-## 7.24 小结
+## 24 小结
 
 - page delete 用 BTP_HALF_DEAD / BTP_DELETED 状态机，vacuum 触发。
 - dedup 用 interval encoding 的 posting list，节省 50%+ 空间。
@@ -720,9 +720,9 @@ CREATE ACCESS METHOD my_am TYPE INDEX HANDLER my_am_handler;
 下一节给 08 章补锁与并发的进阶深度。
 
 
-## 7.25 图示
+## 25 图示
 
-### 7.25.1 B-Tree 整体结构
+### 39 B-Tree 整体结构
 
 ```mermaid
 graph TB
@@ -749,7 +749,7 @@ graph TB
     style L5 fill:#c8e6c9
 ```
 
-### 7.25.2 Leaf 页面布局
+### 40 Leaf 页面布局
 
 ```mermaid
 graph TB
@@ -770,7 +770,7 @@ graph TB
     style I2 fill:#c8e6c9
 ```
 
-### 7.25.3 Internal 页面布局
+### 41 Internal 页面布局
 
 ```mermaid
 graph TB
@@ -790,7 +790,7 @@ graph TB
     style I1 fill:#c8e6c9
 ```
 
-### 7.25.4 B-Tree Insert + Split 流程
+### 42 B-Tree Insert + Split 流程
 
 ```mermaid
 flowchart TB
@@ -817,7 +817,7 @@ flowchart TB
     style WAL fill:#c8e6c9
 ```
 
-### 7.25.5 Dedup Posting List 编码示意
+### 43 Dedup Posting List 编码示意
 
 ```mermaid
 graph LR
@@ -841,7 +841,7 @@ graph LR
     style A1 fill:#c8e6c9
 ```
 
-### 7.25.6 BTP_HALF_DEAD / BTP_DEED 删除状态机
+### 44 BTP_HALF_DEAD / BTP_DEED 删除状态机
 
 ```mermaid
 stateDiagram-v2
@@ -858,7 +858,7 @@ stateDiagram-v2
 
 > 图示配套源码：`src/include/access/nbtree.h`、`src/backend/access/nbtree/{nbtree.c,nbtsearch.c,nbtinsert.c,nbtpage.c,nbtsplitloc.c,nbtutils.c,nbtcompare.c,nbtdedup.c,nbtsort.c,nbtvalidate.c,nbtxlog.c,nbtpreprocesskeys.c}`。
 
-## 7.26 同系列前后文
+## 26 同系列前后文
 
 - 上一篇：[索引访问方法：AM 通用层与扫描接口](../../L06-access-index/learning-path/20-index-am-framework.md)
   —— 通用层讲完，看 B-tree 自己怎么实现。

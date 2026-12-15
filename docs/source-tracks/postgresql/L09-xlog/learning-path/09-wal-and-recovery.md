@@ -5,7 +5,7 @@ description: "每个数据页面的修改，必须在写盘前先写 WAL。原�
 
 > 目标：吃透 PG 的 Write-Ahead Logging 子系统——XLogRecord 结构、rmgr 注册表、redo/undo、checkpoint、recovery、流复制。**这是与 InnoDB redo log 最常被拿来对照的部分**。
 
-## 9.1 WAL 的作用
+## 1 WAL 的作用
 
 每个数据页面的修改，**必须在写盘前先写 WAL**。原因：
 - crash recovery：磁盘 page 可能落后于内存 page
@@ -14,7 +14,7 @@ description: "每个数据页面的修改，必须在写盘前先写 WAL。原�
 
 PG 把日志叫 **XLOG**（历史叫法），不是 WAL。PG 15+ 引入 `wal_level = logical` 用于逻辑复制。
 
-## 9.2 XLogRecord 结构
+## 2 XLogRecord 结构
 
 ```c
 // src/include/access/xlogrecord.h
@@ -54,7 +54,7 @@ BlockHeader 中有 `BKPBLOCK_*` 标志：
 - `BKPBLOCK_HAS_DATA`：仅修改部分（block data）
 - `BKPBLOCK_WILL_INIT`：page 初始化
 
-## 9.3 rmgr 注册表
+## 3 rmgr 注册表
 
 PG 的 redo 不是 monolithic，每个子系统自己注册：
 
@@ -85,7 +85,7 @@ static const RmgrData rmgr_table[RM_MAX] = {
 
 每个 rmgr 提供 `rm_redo`：崩溃恢复时调用。
 
-### 9.3.1 添加自己的 rmgr（扩展开发）
+### 1 添加自己的 rmgr（扩展开发）
 
 `src/backend/access/transam/rmgr.c` 末尾有：
 ```c
@@ -94,9 +94,9 @@ void RegisterCustomRmgr(RmgrId rmid, const RmgrData *rmgr);
 
 允许 PG 扩展注册自己的 redo/desc/identify 函数。PG 18 起一些 extension 已经这么做。
 
-## 9.4 关键流程
+## 4 关键流程
 
-### 9.4.1 XLogInsert
+### 2 XLogInsert
 
 `src/backend/access/transam/xloginsert.c:XLogInsert()`：
 
@@ -113,13 +113,13 @@ XLogRecPtr XLogInsert(RmgrId rmid, uint8 info)
 }
 ```
 
-### 9.4.2 WAL buffer
+### 3 WAL buffer
 
 - shmem 区域 `XLogCtl->xlblocks[NUM_XLOG_BUFFERS]`
 - 默认 16MB（`wal_buffers` 决定）
 - 写入新 record 时追加；满则刷盘 + 滚动
 
-### 9.4.3 XLogFlush
+### 4 XLogFlush
 
 `src/backend/access/transam/xlog.c:XLogFlush(XLogRecPtr record)`：
 
@@ -132,18 +132,18 @@ void XLogFlush(XLogRecPtr record)
 }
 ```
 
-### 9.4.4 XLogWrite
+### 5 XLogWrite
 
 实际把 WAL buffer 落到 `pg_wal/`。`walwriter` 进程专门周期性 flush。
 
-### 9.4.5 WAL segment
+### 6 WAL segment
 
 - 16MB（`--with-wal-segsize` 可调，PG 17+ 支持 1MB-1GB）
 - 文件名：`<timeline><log_id, 8 hex><seg_id, 8 hex>`
 - 满了会创建新 segment
 - 控制文件 `pg_wal/archive_status/` 标识已归档
 
-## 9.5 checkpoint
+## 5 checkpoint
 
 `src/backend/postmaster/checkpointer.c:CheckpointerMain()`：
 
@@ -168,9 +168,9 @@ void CreateCheckPoint(int flags)
 
 `XLOG_CHECKPOINT_SHUTDOWN` 在 smart shutdown 时写，**保证 recovery 时 redo point = shutdown point**，恢复 0 时间。
 
-## 9.6 恢复
+## 6 恢复
 
-### 9.6.1 startup process
+### 7 startup process
 
 `src/backend/postmaster/startup.c:StartupProcessMain()`：
 
@@ -184,7 +184,7 @@ void StartupProcessMain(void)
 }
 ```
 
-### 9.6.2 redo 算法
+### 8 redo 算法
 
 PG 是 **物理-逻辑混合 redo**：
 - 物理部分：block image / block offset（避免重放逻辑）
@@ -198,15 +198,15 @@ PG 是 **物理-逻辑混合 redo**：
 
 如果 WAL 中带 block image（`BKPBLOCK_HAS_IMAGE`），直接覆盖；否则按 record 字节 patch。
 
-### 9.6.3 回滚
+### 9 回滚
 
 PG **不撤销未提交事务**。崩溃恢复只 redo 已 WAL 化的修改；未提交事务的修改通过 **clog 标记 ABORTED** 让 tuple 对未来事务不可见，**老 tuple 被 vacuum 回收**。
 
 这与 InnoDB 的 undo 不同——InnoDB 在 redo 后还会跑 undo 回滚。PG 直接靠 MVCC + vacuum。
 
-## 9.7 流复制
+## 7 流复制
 
-### 9.7.1 架构
+### 10 架构
 
 ```
 primary                                standby
@@ -220,12 +220,12 @@ write WAL ──── send ───► walreceiver ◄────┤
                               startup → replay
 ```
 
-### 9.7.2 walreceiver`：
+### 11 walreceiver`：
 - 连到 primary 的 replication 端口（PG 18 默认 5432）
 - `wal_keep_size` 控制本地保留量
 - `wal_sender` 在 primary 端按 demand 发送
 
-### 9.7.3 同步复制 vs 异步
+### 12 同步复制 vs 异步
 
 `synchronous_commit`：
 - `on`：fsync 后才算 commit
@@ -233,7 +233,7 @@ write WAL ──── send ───► walreceiver ◄────┤
 - `remote_apply`：standby apply 后算
 - `off`：仅本地 fsync
 
-## 9.8 PITR（Point-In-Time Recovery）
+## 8 PITR（Point-In-Time Recovery）
 
 ```bash
 # 1. 持续做基础备份
@@ -250,7 +250,7 @@ pg_basebackup -D /backup
 #    - 启动 postgres，到目标点自动暂停 / 提升
 ```
 
-## 9.9 Logical replication / walsummarizer
+## 9 Logical replication / walsummarizer
 
 PG 16 起 `walsummarizer` 进程定期生成 WAL summary 文件：
 
@@ -263,9 +263,9 @@ PG 16 起 `walsummarizer` 进程定期生成 WAL summary 文件：
 // 把 WAL 摘要写到 .summary 文件，供 pg_decode、pg_recvlogical 等使用
 ```
 
-## 9.10 实战
+## 10 实战
 
-### 9.10.1 看 WAL
+### 13 看 WAL
 
 ```bash
 pg_waldump $PGDATA/pg_wal/000000010000000000000001 | head -50
@@ -273,7 +273,7 @@ pg_waldump $PGDATA/pg_wal/000000010000000000000001 | head -50
 pg_xlogdump $PGDATA/pg_wal/000000010000000000000001 | head -50
 ```
 
-### 9.10.2 模拟断电恢复
+### 14 模拟断电恢复
 
 ```bash
 # 1. 启动
@@ -295,7 +295,7 @@ pg_ctl -D /tmp/pgdata start
 
 日志里能看到 `redo at 0/...`、`database system is ready to accept connections`。
 
-### 9.10.3 跟踪 XLogInsert
+### 15 跟踪 XLogInsert
 
 ```bash
 (gdb) b xlog.c:XLogInsert
@@ -305,7 +305,7 @@ pg_ctl -D /tmp/pgdata start
 
 任意 `INSERT` / `UPDATE`，停在 XLogInsert，看 `rmid / info` 与注册的 blocks。
 
-### 9.10.4 模拟 redo
+### 16 模拟 redo
 
 ```bash
 # 停库后修改一个 page（用 dd），再次启动时 redo 会校正
@@ -317,7 +317,7 @@ pg_ctl -D /tmp/pgdata start
 # 看 startup process 的 warning/redo
 ```
 
-### 9.10.5 流复制搭建
+### 17 流复制搭建
 
 ```bash
 # primary
@@ -333,7 +333,7 @@ pg_ctl -D /tmp/p2 start
 
 primary 上 `SELECT * FROM pg_stat_replication;` 看 standby 状态。
 
-## 9.11 与 InnoDB 对照
+## 11 与 InnoDB 对照
 
 | 维度 | PG XLOG | InnoDB redo |
 | --- | --- | --- |
@@ -346,7 +346,7 @@ primary 上 `SELECT * FROM pg_stat_replication;` 看 standby 状态。
 | Undo | 无（靠 tuple 链） | 有（undo log） |
 | 双写 | 无（PG 18 实验中） | 有 |
 
-## 9.12 小结
+## 12 小结
 
 - WAL 是 PG 持久化的基石：**先写日志，再写 page**。
 - 每条数据变更 → 一条 XLogRecord，由对应 rmgr 负责 redo。
@@ -356,9 +356,9 @@ primary 上 `SELECT * FROM pg_stat_replication;` 看 standby 状态。
 
 下一章 10 进入杂项：其他 access method、并行执行、分区、FDW、JIT。L4 阶段最后一章。
 
-## 9.16 进阶：XLogRecord 完整结构
+## 13 进阶：XLogRecord 完整结构
 
-### 9.16.1 头部
+### 18 头部
 
 ```c
 typedef struct XLogRecord {
@@ -374,7 +374,7 @@ typedef struct XLogRecord {
 
 `xl_tot_len` 一定 8 字节对齐。
 
-### 9.16.2 Block Header
+### 19 Block Header
 
 每条 record 可能带 N 个 block 的信息：
 
@@ -392,7 +392,7 @@ typedef struct XLogRecordBlockHeader {
 } XLogRecordBlockHeader;
 ```
 
-### 9.16.3 Hole 机制
+### 20 Hole 机制
 
 PG 用 hole 减小 WAL 量：
 - page 中**没修改的部分**可以用 hole 省略
@@ -402,7 +402,7 @@ PG 用 hole 减小 WAL 量：
 #define BKPBLOCK_HAS_HOLE   0x20
 ```
 
-### 9.16.4 BKPBLOCK_WILL_INIT
+### 21 BKPBLOCK_WILL_INIT
 
 当整个 page 是新创建时（heap_insert extend）：
 ```c
@@ -411,7 +411,7 @@ PG 用 hole 减小 WAL 量：
 
 redo 时无需读原 page，直接覆盖。
 
-### 9.16.5 block_id 引用机制
+### 22 block_id 引用机制
 
 `XLogRegisterBuffer` 注册 block 时返回 id。`XLogRegisterData` 给 main_data 区分配空间。
 
@@ -436,9 +436,9 @@ XLogRecPtr XLogInsert(RmgrId rmid, uint8 info)
 }
 ```
 
-## 9.17 进阶：WAL 写入完整流程
+## 14 进阶：WAL 写入完整流程
 
-### 9.17.1 三层结构
+### 23 三层结构
 
 ```
 shmem: WAL buffer (16MB)
@@ -450,7 +450,7 @@ fsys:   pg_wal/  (segment 16MB each)
 fsync:  WAL 持久化
 ```
 
-### 9.17.2 WAL buffer 与 LSN
+### 24 WAL buffer 与 LSN
 
 每个 WAL record 在 buffer 中有 currpos / EndRecPtr：
 
@@ -471,7 +471,7 @@ LWLockRelease(&XLogCtl->insertpos_lck);
 
 `WALInsertLock` 是 **多 backend 间的写串行点**。
 
-### 9.17.3 walwriter 异步 flush
+### 25 walwriter 异步 flush
 
 `walwriter` 后台刷：
 
@@ -486,7 +486,7 @@ void WalWriterMain(void)
 }
 ```
 
-### 9.17.4 synchronous_commit 时序
+### 26 synchronous_commit 时序
 
 ```sql
 SET synchronous_commit = on;  -- 默认
@@ -499,7 +499,7 @@ XLogFlush(XactLastCommitEndRecPtr);  // 等 fsync
 RecordTransactionCommit();           // 写 clog
 ```
 
-### 9.17.5 WAL buffer 不足
+### 27 WAL buffer 不足
 
 `wal_buffers` 默认 16MB。满了之后：
 1. 触发 walwriter 立即刷
@@ -508,9 +508,9 @@ RecordTransactionCommit();           // 写 clog
 
 `wal_writer_flush_after` 控制触发频率。
 
-## 9.18 进阶：full page image (FPW)
+## 15 进阶：full page image (FPW)
 
-### 9.18.1 何时写 FPW
+### 28 何时写 FPW
 
 第一次修改一个 page 时（checkpointer 之后首次）：
 
@@ -525,7 +525,7 @@ if (XLogHintBitIsNeeded()) {
 }
 ```
 
-### 9.18.2 FPW 的作用
+### 29 FPW 的作用
 
 torn write 防护：
 - page 在写入时断电 → 半新半旧
@@ -534,7 +534,7 @@ torn write 防护：
 
 这是 PG 不需要 InnoDB doublewrite 的原因。
 
-### 9.18.3 FPW 的代价
+### 30 FPW 的代价
 
 - 第一次 page 修改写 8KB WAL
 - 高 IO 突发
@@ -545,9 +545,9 @@ postgres.conf:
 wal_compression = on
 ```
 
-## 9.19 进阶：WAL 段管理
+## 16 进阶：WAL 段管理
 
-### 9.19.1 段大小与命名
+### 31 段大小与命名
 
 ```
 段大小 = 16MB（默认）
@@ -561,7 +561,7 @@ wal_compression = on
 0000000100000000000000A0
 ```
 
-### 9.19.2 段切换
+### 32 段切换
 
 `src/backend/access/transam/xlog.c:InstallXLogFileSegment()`：
 
@@ -575,7 +575,7 @@ void InstallXLogFileSegment(XLogSegNo segno, ...)
 }
 ```
 
-### 9.19.3 max_wal_size
+### 33 max_wal_size
 
 ```sql
 postgres.conf:
@@ -587,7 +587,7 @@ min_wal_size = '80MB'
 - pg_wal 总占用 > max_wal_size → 强制 checkpoint
 - checkpoint 后可回收老段
 
-### 9.19.4 老段回收
+### 34 老段回收
 
 `XLogRecycle`：
 
@@ -602,9 +602,9 @@ void XLogRecycle(void)
 
 **重要**：如果 replication slot 没有 progress，老段会被保留。这会导致 disk full（slot 风险）。
 
-## 9.20 进阶：checkpoint 详细过程
+## 17 进阶：checkpoint 详细过程
 
-### 9.20.1 CreateCheckPoint
+### 35 CreateCheckPoint
 
 `src/backend/access/transam/xlog.c:CreateCheckPoint()`：
 
@@ -634,7 +634,7 @@ void CreateCheckPoint(int flags)
 }
 ```
 
-### 9.20.2 XLOG_CHECKPOINT_SHUTDOWN
+### 36 XLOG_CHECKPOINT_SHUTDOWN
 
 ```c
 // src/backend/access/transam/xlog.c
@@ -652,7 +652,7 @@ typedef struct CheckPoint {
 - 崩溃后 redo point 就是崩溃点
 - recovery 时间几乎为 0
 
-### 9.20.3 checkpoint 与 buffer pool
+### 37 checkpoint 与 buffer pool
 
 checkpoint 不是直接刷 dirty page，是让 bgwriter 协作：
 - ckpt 期间后台刷 page
@@ -664,7 +664,7 @@ CHECKPOINT;          -- 普通
 CHECKPOINT FAST;     -- 强制立刻完成（会刷所有 dirty）
 ```
 
-### 9.20.4 checkpoint_timeout
+### 38 checkpoint_timeout
 
 ```sql
 postgres.conf:
@@ -674,7 +674,7 @@ checkpoint_completion_target = 0.9  -- 用 90% 时间均匀刷
 
 `completion_target` 让 checkpoint 平均分散，避免 IO spike。
 
-## 9.21 进阶：rmgr 完整注册表
+## 18 进阶：rmgr 完整注册表
 
 ```c
 // src/backend/access/transam/rmgr.c
@@ -703,7 +703,7 @@ static const RmgrData rmgr_table[RM_MAX] = {
 };
 ```
 
-### 9.21.1 自定义 rmgr
+### 39 自定义 rmgr
 
 PG 14+ 允许 extension 注册自定义 rmgr：
 
@@ -732,9 +732,9 @@ void _PG_init(void)
 }
 ```
 
-## 9.22 进阶：logical decoding 与 XLogReaderState
+## 19 进阶：logical decoding 与 XLogReaderState
 
-### 9.22.1 同一 record 走不同路径
+### 40 同一 record 走不同路径
 
 一条 WAL record 可以同时走：
 - 物理复制（按 redo 重新应用）
@@ -751,7 +751,7 @@ typedef struct RmgrData {
 
 PG 16+ 把 `rm_decode` 列为标准接口（PG 14/15 实验性）。
 
-### 9.22.2 ReorderBuffer 与 WAL reader
+### 41 ReorderBuffer 与 WAL reader
 
 logical decoding 不直接读 WAL，而是用 XLogReaderState：
 
@@ -767,7 +767,7 @@ void pg_decode_change(LogicalDecodingContext *ctx, ...)
 }
 ```
 
-## 9.23 进阶：WAL GUC 调优
+## 20 进阶：WAL GUC 调优
 
 ```sql
 postgres.conf:
@@ -786,9 +786,9 @@ full_page_writes = 'on'             # 默认 on，强烈建议不动
 synchronous_commit = on             # 副本同步级别
 ```
 
-## 9.24 进阶：WAL 监控
+## 21 进阶：WAL 监控
 
-### 9.24.1 pg_waldump / pg_xlogdump
+### 42 pg_waldump / pg_xlogdump
 
 ```bash
 pg_xlogdump $PGDATA/pg_wal/000000010000000000000001 | head -30
@@ -801,7 +801,7 @@ rmgr: Heap        len (rec/tot):     80/   244, tx:        743, lsn: 0/01602E50,
 rmgr: Btree       len (rec/tot):    120/   168, tx:        743, lsn: 0/01602F50, ...
 ```
 
-### 9.24.2 pg_stat_wal
+### 43 pg_stat_wal
 
 PG 14+：
 
@@ -811,7 +811,7 @@ postgres=# SELECT * FROM pg_stat_wal;
 -- wal_write, wal_sync, wal_write_time, wal_sync_time
 ```
 
-### 9.24.3 pg_stat_io
+### 44 pg_stat_io
 
 PG 16+：
 
@@ -821,9 +821,9 @@ postgres=# SELECT backend_type, object, context, reads, writes, fsyncs
            ORDER BY backend_type, object;
 ```
 
-## 9.25 进阶：WAL 优化实战
+## 22 进阶：WAL 优化实战
 
-### 9.25.1 FPW 太多
+### 45 FPW 太多
 
 ```sql
 postgres=# SELECT wal_records, wal_fpi FROM pg_stat_wal;
@@ -840,7 +840,7 @@ postgres=# SELECT wal_records, wal_fpi FROM pg_stat_wal;
 - 用 `wal_compression = on`
 - 检查更新模式
 
-### 9.25.2 同步复制慢
+### 46 同步复制慢
 
 ```sql
 postgres=# SELECT * FROM pg_stat_replication;
@@ -852,7 +852,7 @@ postgres=# SELECT * FROM pg_stat_replication;
 - standby I/O 慢
 - `max_standby_*_delay`
 
-### 9.25.3 大量 LWLock:WALInsert
+### 47 大量 LWLock:WALInsert
 
 ```
 wait_event_type | LWLock
@@ -867,7 +867,7 @@ wait_event      | WALInsert
 - 加大 `wal_buffers`
 - 减少单事务 commit 频率（合并）
 
-## 9.26 进阶：recovery 完整流程图
+## 23 进阶：recovery 完整流程图
 
 ```
 PG 启动
@@ -909,7 +909,7 @@ postmaster 启动
          └── 完成 → 移交主进程
 ```
 
-### 9.26.1 crash recovery vs PITR 差异
+### 48 crash recovery vs PITR 差异
 
 | 维度 | crash recovery | PITR |
 | --- | --- | --- |
@@ -918,9 +918,9 @@ postmaster 启动
 | 是否写 timeline | 否 | 是 |
 | 是否 standby | 否 | 可能 |
 
-## 9.27 进阶：与 MySQL binlog 对照深入
+## 24 进阶：与 MySQL binlog 对照深入
 
-### 9.27.1 数据流
+### 49 数据流
 
 ```
 PG:      SQL → XLOG → redo  → page
@@ -931,7 +931,7 @@ MySQL:   SQL → redo log → redo → page
 
 PG 一个日志干两件事，MySQL 两个日志分开。
 
-### 9.27.2 写入时序
+### 50 写入时序
 
 PG：
 1. XLogInsert → wal buffer
@@ -946,17 +946,17 @@ MySQL：
 4. fsync binlog
 5. page flush（lazy）
 
-### 9.27.3 复制
+### 51 复制
 
 PG：streaming replication = replay XLOG
 MySQL：binlog replication = replay binlog（→ 进一步 apply）
 
-### 9.27.4 Crash
+### 52 Crash
 
 PG：crash recovery = redo XLOG
 MySQL：crash recovery = redo redo log + undo undo log + 检查 binlog 落点
 
-## 9.28 小结
+## 25 小结
 
 - XLogRecord = header + block headers + main_data + block data。
 - WAL buffer → segment → fsync，walwriter 异步刷。
@@ -968,9 +968,9 @@ MySQL：crash recovery = redo redo log + undo undo log + 检查 binlog 落点
 至此 09 章补完。整个 9 个核心章节（04-09）都已展开深度细节。
 
 
-## 9.29 图示
+## 26 图示
 
-### 9.29.1 XLogRecord 字节级布局
+### 53 XLogRecord 字节级布局
 
 ```mermaid
 graph TB
@@ -997,7 +997,7 @@ graph TB
     style BH fill:#ffccbc
 ```
 
-### 9.29.2 WAL 写入数据流
+### 54 WAL 写入数据流
 
 ```mermaid
 sequenceDiagram
@@ -1028,7 +1028,7 @@ sequenceDiagram
     Note over App,SEG: XLogFlush(lsn)<br/>(commit 时等该 LSN 持久化)
 ```
 
-### 9.29.3 Checkpoint 流程
+### 55 Checkpoint 流程
 
 ```mermaid
 flowchart TB
@@ -1049,7 +1049,7 @@ flowchart TB
     style R5 fill:#ffccbc
 ```
 
-### 9.29.4 rmgr 注册表架构
+### 56 rmgr 注册表架构
 
 ```mermaid
 graph TB
@@ -1083,7 +1083,7 @@ graph TB
     style EXT fill:#ffccbc
 ```
 
-### 9.29.5 FPW (Full Page Write) 决策
+### 57 FPW (Full Page Write) 决策
 
 ```mermaid
 flowchart TD
@@ -1104,7 +1104,7 @@ flowchart TD
     style Z fill:#fff9c4
 ```
 
-### 9.29.6 Recovery 决策树
+### 58 Recovery 决策树
 
 ```mermaid
 flowchart TD
@@ -1136,7 +1136,7 @@ flowchart TD
 
 > 图示配套源码：`src/include/access/xlogrecord.h`、`src/backend/access/transam/{xlog.c,xloginsert.c,xlogrecovery.c,xlogreader.c,xlogutils.c,xlogarchive.c,xlogbackup.c,rmgr.c}`、`src/backend/postmaster/{checkpointer.c,walwriter.c}`、`src/backend/replication/walsender.c`。
 
-## 9.30 同系列前后文
+## 27 同系列前后文
 
 - 上一篇：[DDL 的全链路：从命令分派到落盘](../../L12-commands/learning-path/19-ddl-execution-path.md)
   —— DDL 落盘讲完，看一次提交到底往 WAL 里写了什么。

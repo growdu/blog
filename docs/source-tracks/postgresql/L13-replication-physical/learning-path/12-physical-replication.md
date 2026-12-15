@@ -5,7 +5,7 @@ description: "每个 standby 都： 1. wal receiver 连到 primary（PG 17+ 默�
 
 > 目标：吃透 PG 的 streaming replication 全套机制——wal sender、wal receiver、replication slot、sync vs async、cascade、failover、monitoring。**这是读写分离、高可用、灾备的基石**。
 
-## 12.1 复制架构概览
+## 1 复制架构概览
 
 ```
                         primary (postmaster)
@@ -27,7 +27,7 @@ description: "每个 standby 都： 1. wal receiver 连到 primary（PG 17+ 默�
 2. 接收 WAL，流式写到本地 pg_wal
 3. startup process replay WAL（与 crash recovery 同一代码路径）
 
-## 12.2 walsender 进程
+## 2 walsender 进程
 
 `src/backend/replication/walsender.c:WalsenderMain()`：
 
@@ -56,7 +56,7 @@ void WalsenderMain(void)
 
 `pg_stat_replication` 视图正是读 `WalSndCtl` 结构。
 
-## 12.3 walreceiver 进程
+## 3 walreceiver 进程
 
 `src/backend/replication/walreceiver.c:walreceiver_main()`：
 
@@ -79,7 +79,7 @@ void walreceiver_main(void)
 }
 ```
 
-## 12.4 replication slot
+## 4 replication slot
 
 PG 9.4 引入。**关键作用**：让 primary 知道 standby “需要”哪些 WAL，从而不提前回收。
 
@@ -110,7 +110,7 @@ state         # 文件，记录 restart_lsn
 # 两阶段：wal 里存的 slot 元数据 + 文件里存的状态
 ```
 
-### 12.4.1 slot 的副作用
+### 1 slot 的副作用
 
 如果 standby 长时间下线，**primary 不会回收该 slot 之后的 WAL**。后果：
 - pg_wal 越来越多
@@ -120,11 +120,11 @@ state         # 文件，记录 restart_lsn
 - 监控：`SELECT slot_name, restart_lsn, pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)) FROM pg_replication_slots;`
 - 删除无用 slot：`SELECT pg_drop_replication_slot('name');`
 
-### 12.4.2 sync vs async slot
+### 2 sync vs async slot
 
-物理 slot 只是"保留 WAL"，不直接与同步复制绑定。同步复制由 `synchronous_standby_names` 控制（见 12.6）。
+物理 slot 只是"保留 WAL"，不直接与同步复制绑定。同步复制由 `synchronous_standby_names` 控制（见 6）。
 
-## 12.5 同步复制
+## 5 同步复制
 
 `synchronous_commit` 参数：
 - `on`：fsync WAL 后 commit
@@ -177,7 +177,7 @@ SyncRepWaitForLSN(XLogRecPtr lsn, bool commit)
 }
 ```
 
-## 12.6 cascade replication
+## 6 cascade replication
 
 ```sql
 -- A (primary)
@@ -194,7 +194,7 @@ B 既接收 A 的 WAL 又向下游 C 发。要点：
 - B 的 primary_slot_name / primary_conninfo 不影响 B 作为 sender
 - B 自己要启 max_wal_senders
 
-## 12.7 hot standby 与 apply 冲突
+## 7 hot standby 与 apply 冲突
 
 详见 11.8。补充几个内部细节：
 
@@ -202,7 +202,7 @@ B 既接收 A 的 WAL 又向下游 C 发。要点：
 - 通过 `hot_standby_feedback = on`，primary vacuum 知道不能清理 standby 看到的 tuple
 - 否则 standby 查询可能被 cancel（`max_standby_streaming_delay` 默认 30s）
 
-## 12.8 pg_basebackup 内部
+## 8 pg_basebackup 内部
 
 ```bash
 pg_basebackup -D /backup -h primary -P -X stream -R -c fast
@@ -221,9 +221,9 @@ pg_basebackup -D /backup -h primary -P -X stream -R -c fast
 
 `-R` 自动生成 `standby.signal` 与 `postgresql.auto.conf` 里的 primary_conninfo / primary_slot_name。
 
-## 12.9 监控复制
+## 9 监控复制
 
-### 12.9.1 primary 端
+### 3 primary 端
 
 ```sql
 postgres=# SELECT pid, usename, application_name, client_addr,
@@ -239,7 +239,7 @@ postgres=# SELECT pid, usename, application_name, client_addr,
 - `replay_lsn`：已 replay
 - `replay_lag`：延迟
 
-### 12.9.2 standby 端
+### 4 standby 端
 
 ```sql
 postgres=# SELECT pid, status, receive_start_lsn, received_lsn,
@@ -254,7 +254,7 @@ postgres=# SELECT pid, status, receive_start_lsn, received_lsn,
 - `catchup`：追赶
 - `stopping`：停止中
 
-### 12.9.3 滞后报警
+### 5 滞后报警
 
 ```sql
 SELECT slot_name,
@@ -264,9 +264,9 @@ FROM pg_replication_slots;
 
 lag 越大说明 standby 越落后或网络越慢。
 
-## 12.10 promote 与 failover
+## 10 promote 与 failover
 
-### 12.10.1 promote 流程
+### 6 promote 流程
 
 ```bash
 # 1. 触发
@@ -288,14 +288,14 @@ void ProcessPromoteSignal(void)
 }
 ```
 
-### 12.10.2 switchover vs failover
+### 7 switchover vs failover
 
 - **switchover**：优雅切换，主库先等所有 standby 同步再关
 - **failover**：强制切换，主库可能丢失最后一段未同步的 WAL
 
 PG 原生没有自动 failover，需配合 Patroni / repmgr / pg_auto_failover 等工具。
 
-### 12.10.3 pg_rewind
+### 8 pg_rewind
 
 切换后让老主库能成为新主库的 standby：
 
@@ -305,7 +305,7 @@ pg_rewind --target-pgdata=/tmp/old_pga --source-server="host=new_primary ..."
 
 PG 9.5+ 通过识别 timeline history 自动同步。
 
-## 12.11 物理复制的限制
+## 11 物理复制的限制
 
 | 限制 | 原因 | 绕过 |
 | --- | --- | --- |
@@ -314,9 +314,9 @@ PG 9.5+ 通过识别 timeline history 自动同步。
 | 同步复制只支持 ≥1 个 standby | quorum 限制 | quorom 协议需外部工具 |
 | 不能跨大版本升级 | 物理格式变化 | pg_upgrade / logical replication |
 
-## 12.12 实战
+## 12 实战
 
-### 12.12.1 搭建同步复制
+### 9 搭建同步复制
 
 ```bash
 # primary
@@ -338,7 +338,7 @@ psql -h /tmp/pgb -c "SELECT * FROM t;"
 # 回主库，INSERT 完成
 ```
 
-### 12.12.2 cascade 复制
+### 10 cascade 复制
 
 ```bash
 # 三节点：A -> B -> C
@@ -351,7 +351,7 @@ psql -h /tmp/pgb -c "SELECT * FROM t;"
 # - primary_conninfo = 'host=B ...'
 ```
 
-### 12.12.3 模拟 lag
+### 11 模拟 lag
 
 ```bash
 # 1. 在 primary 上持续 INSERT
@@ -366,7 +366,7 @@ gdb --args ./install/bin/postgres -D /tmp/pgb
 (gdb) c
 ```
 
-### 12.12.4 promote 演练
+### 12 promote 演练
 
 ```bash
 # 1. 主备都活着
@@ -376,7 +376,7 @@ gdb --args ./install/bin/postgres -D /tmp/pgb
 ls /tmp/pgb/pg_wal/*.history
 ```
 
-### 12.12.5 pg_rewind 演练
+### 13 pg_rewind 演练
 
 ```bash
 # 1. 切换：promote B
@@ -388,7 +388,7 @@ pg_rewind --target-pgdata=/tmp/pga --source-server="host=B ..."
 pg_ctl -D /tmp/pga start
 ```
 
-### 12.12.6 GDB 跟踪 walsender
+### 14 GDB 跟踪 walsender
 
 ```bash
 gdb --args ./install/bin/postgres -D /tmp/pga
@@ -400,7 +400,7 @@ gdb --args ./install/bin/postgres -D /tmp/pga
 
 用 psql -h pgb 连一次 standby（如果是 hot_standby=on），触发 walsender 子进程。
 
-## 12.13 与 MySQL 对照
+## 13 与 MySQL 对照
 
 | 维度 | PG | MySQL |
 | --- | --- | --- |
@@ -412,7 +412,7 @@ gdb --args ./install/bin/postgres -D /tmp/pga
 | DDL 同步 | 原生不复制 | 默认复制 |
 | 大版本 | pg_upgrade / logical | in-place / logical |
 
-## 12.14 小结
+## 14 小结
 
 - 物理复制 = streaming WAL + replay，是 PG HA / DR 的核心
 - slot 防 WAL 提前回收，但要避免长 lagging slot 撑满磁盘
@@ -423,9 +423,9 @@ gdb --args ./install/bin/postgres -D /tmp/pga
 下一章 13 进入逻辑复制 —— 跨大版本、跨表、跨粒度的复制。
 
 
-## 12.15 图示
+## 15 图示
 
-### 12.15.1 Streaming Replication 拓扑
+### 15 Streaming Replication 拓扑
 
 ```mermaid
 graph TB
@@ -452,7 +452,7 @@ graph TB
     style ASYNC fill:#c8e6c9
 ```
 
-### 12.15.2 walsender / walreceiver 交互
+### 16 walsender / walreceiver 交互
 
 ```mermaid
 sequenceDiagram
@@ -485,7 +485,7 @@ sequenceDiagram
     SU-->>WR: 更新 applied LSN
 ```
 
-### 12.15.3 Replication Slot 状态机
+### 17 Replication Slot 状态机
 
 ```mermaid
 stateDiagram-v2
@@ -513,7 +513,7 @@ stateDiagram-v2
     Reserved --> Dropped: pg_drop_replication_slot
 ```
 
-### 12.15.4 Promote 流程
+### 18 Promote 流程
 
 ```mermaid
 flowchart TB
@@ -536,7 +536,7 @@ flowchart TB
     style ACC fill:#c8e6c9
 ```
 
-### 12.15.5 pg_basebackup 数据流
+### 19 pg_basebackup 数据流
 
 ```mermaid
 sequenceDiagram
@@ -574,7 +574,7 @@ sequenceDiagram
 
 > 图示配套源码：`src/backend/replication/{walsender.c,walreceiver.c,slot.c,basebackup.c,wal_redo.h}`、`src/backend/postmaster/postmaster.c`、`src/include/replication/{walreceiver.h,slot.h}`、`src/bin/pg_basebackup/`。
 
-## 12.16 同系列前后文
+## 16 同系列前后文
 
 - 上一篇：[崩溃恢复深入](../../L09-xlog/learning-path/11-crash-recovery.md)
   —— 恢复讲完，看备库是怎么追上主库的。

@@ -37,7 +37,7 @@ difficulty: 3
 > `injection_points.stats`，由测试模块自己定义）。
 > 抄别处的资料时先核一遍，否则会把不存在的符号写进文章。
 
-## 25.1 两种「打断」：改控制流的，和只读的
+## 1 两种「打断」：改控制流的，和只读的
 
 内核调试只有两大类手段，区别在于**要不要改变被观测程序的执行路径**。
 
@@ -68,9 +68,9 @@ difficulty: 3
 | `EXPLAIN (ANALYZE)` | 「执行计划每个节点花了多久」 | 部分（会真跑） | 无 | instrument 开销 |
 | `perf` / `gdb` | 「CPU 花在哪 / C 栈长什么样」 | 是（gdb 会暂停进程） | 无 | 附加即暂停；权限要求 |
 
-这张表的最后两行是**第 22 章**（性能剖析）的主题。本章讲的是它前面的
+这张表的最后两行是**《性能剖析：把一条慢查询拆到函数一级》**（性能剖析）的主题。本章讲的是它前面的
 那一格：先「打断看状态」，再「采样看耗时」。为什么是这个顺序、两类手段
-各自会骗人到什么程度，见 25.12。
+各自会骗人到什么程度，见 12。
 
 ```mermaid
 flowchart TB
@@ -93,7 +93,7 @@ flowchart TB
     style D2 fill:#fffbeb,stroke:#a16207,color:#000
 ```
 
-## 25.2 注入点机制的骨架：共享内存数组 + 本地缓存
+## 2 注入点机制的骨架：共享内存数组 + 本地缓存
 
 注入点的核心数据结构只有两块。
 
@@ -211,7 +211,7 @@ injection_point_cache_load(InjectionPointEntry *entry, int slot_idx, uint64 gene
 但里面没有那个符号，都是 `elog(ERROR)`。也就是说，**注入点挂上了但回调
 加载不了，会在第一次命中时炸掉**，而不是静默跳过。
 
-### 25.2.1 generation 协议：无锁读的正确性从哪来
+### 1 generation 协议：无锁读的正确性从哪来
 
 注入点的读路径要能在**不加重量级锁**的情况下拿到一致的数据——
 因为注入点可能被放进关键段（critical section），那里不能分配内存、
@@ -227,9 +227,9 @@ injection_point_cache_load(InjectionPointEntry *entry, int slot_idx, uint64 gene
 
 这个协议的完整描述就写在上面那段结构体注释里（`injection_point.c:43-60`），
 它值得逐字读一遍——这是 PostgreSQL 里「共享内存里放可变结构」的
-标准写法，后面 25.14 讲坑的时候会再回到它。
+标准写法，后面 14 讲坑的时候会再回到它。
 
-### 25.2.2 读路径：从共享内存到本地缓存
+### 2 读路径：从共享内存到本地缓存
 
 一次命中大致走这么几步：
 
@@ -262,10 +262,10 @@ flowchart TB
 图里最关键的两条分支：
 
 1. **没开编译开关** —— 宏展开成空语句，命中点连字节码都不产生。
-   这是 25.5 的主题。
+   这是 5 的主题。
 2. **共享内存里没有这个名字** —— `InjectionPointRun` 拿到 NULL，
    **什么都不做，也不报错**。这是最常见的「我挂了注入点怎么没反应」的
-   来源，见 25.13。
+   来源，见 13。
 
 `InjectionPointCacheRefresh()` 的完整实现是
 `src/backend/utils/misc/injection_point.c:421-521`。其中「本地缓存命中
@@ -289,7 +289,7 @@ flowchart TB
 	}
 ```
 
-## 25.3 名字空间：全局的，不分模块
+## 3 名字空间：全局的，不分模块
 
 注入点的名字是**集群级的全局名字**，没有按模块分层的命名空间。
 
@@ -348,7 +348,7 @@ flowchart TB
 `InjectionPointCondition` 结构（`src/test/modules/injection_points/injection_points.h:26-33`），
 里面记着「这个注入点允许在哪个 PID 上跑」。
 
-### 25.3.1 「一个名字在一次运行里触发几次」
+### 3 「一个名字在一次运行里触发几次」
 
 这是注入点最容易被误解的一点：**内核本身没有「一次性」开关**。
 
@@ -374,9 +374,9 @@ flowchart TB
 
 如果需要「只触发一次就停」，得自己在回调里维护状态。测试模块的
 `injection_points_set_local()` 干的是另一件事——把注入点**限定在
-创建它的那个 PID 上**，见 25.7.3。
+创建它的那个 PID 上**，见 7.3。
 
-### 25.3.2 触发范围：集群级，不是会话级
+### 4 触发范围：集群级，不是会话级
 
 `InjectionPointAttach()` 写的是**共享内存**，所以挂载是**集群级**的。
 
@@ -387,9 +387,9 @@ portal 时都会走到），一旦挂上，整个集群都受影响。
 
 这也是为什么测试模块要提供 `injection_points_set_local()`：
 把注入点限制在创建它的进程里，并在那个进程退出时自动摘掉，
-这样并发跑的测试之间才不会互相干扰。实现见 25.7.3。
+这样并发跑的测试之间才不会互相干扰。实现见 7.3。
 
-## 25.4 三个宏：RUN、CACHED、LOAD
+## 4 三个宏：RUN、CACHED、LOAD
 
 `src/include/utils/injection_point.h` 里定义了四个宏。它们的展开取决于
 `USE_INJECTION_POINTS` 是否被定义：
@@ -491,7 +491,7 @@ IsInjectionPointAttached(const char *name)
 后者调 `injection_point_cache_get`（纯查找）。但这一行的差别决定了
 **能不能把注入点放进关键段**。
 
-### 25.4.1 关键段里的注入点：先 LOAD，后 CACHED
+### 5 关键段里的注入点：先 LOAD，后 CACHED
 
 关键段（critical section）里禁止分配内存。`INJECTION_POINT` 会去
 `hash_create()` 建本地缓存（`injection_point.c:136-139`），
@@ -529,7 +529,7 @@ IsInjectionPointAttached(const char *name)
 见 `src/backend/access/transam/multixact.c:903-904` 与
 `src/backend/access/transam/multixact.c:920`。
 
-### 25.4.2 三个宏的判定语义差别
+### 6 三个宏的判定语义差别
 
 `IS_INJECTION_POINT_ATTACHED(name)` 常被拿来和 `INJECTION_POINT_CACHED`
 配对使用。它的意义是：**先问「挂没挂」，再决定要不要做那件会改变行为的
@@ -555,7 +555,7 @@ IsInjectionPointAttached(const char *name)
 `INJECTION_POINT_CACHED` 的返回值——`INJECTION_POINT_CACHED` 没有返回值，
 它只是「执行回调」，没法告诉你「到底挂没挂」。
 
-## 25.5 编译开关：`--enable-injection-points`
+## 5 编译开关：`--enable-injection-points`
 
 注入点**默认是关的**。开关在 `configure.ac:245-246`：
 
@@ -600,14 +600,14 @@ PGAC_ARG_BOOL(enable, injection-points, no, [enable injection points (for testin
 这既是它作为测试设施的价值（能构造出本来不存在的分支），
 也是它作为生产开关的风险（同一份 SQL 在两种构建下的行为可能有细微差别）。
 
-## 25.6 挂载与卸载的完整生命周期
+## 6 挂载与卸载的完整生命周期
 
-### 25.6.1 挂载：InjectionPointAttach
+### 7 挂载：InjectionPointAttach
 
 `InjectionPointAttach(name, library, function, private_data, private_data_size)`
 定义在 `src/backend/utils/misc/injection_point.c:272-354`。它做的检查有：
 
-- 名字、库名、函数名长度（见 25.3 的表）；
+- 名字、库名、函数名长度（见 3 的表）；
 - 私有数据长度不超过 1024 字节；
 - **重名检查**（`injection_point.c:319-320`）；
 - 槽位数量检查（`injection_point.c:322-327`）。
@@ -643,7 +643,7 @@ PGAC_ARG_BOOL(enable, injection-points, no, [enable injection points (for testin
 「先填字段、写屏障、最后改 generation」这个顺序就是 generation 协议的
 写侧。读侧靠它来判断读到的是不是一份一致的数据。
 
-### 25.6.2 卸载：InjectionPointDetach
+### 8 卸载：InjectionPointDetach
 
 `InjectionPointDetach(name)` 在 `src/backend/utils/misc/injection_point.c:361-412`。
 它不真的清空字段，只是**把 generation 再加一**，让槽位变成「空闲」：
@@ -681,7 +681,7 @@ PGAC_ARG_BOOL(enable, injection-points, no, [enable injection points (for testin
 没找到返回 false**。测试模块的 `injection_points_detach()` 会把
 false 变成一个 ERROR（`injection_points.c:521-522`）。
 
-## 25.7 触发入口：测试模块的 SQL 门面
+## 7 触发入口：测试模块的 SQL 门面
 
 内核本身**不提供 SQL 接口**——`InjectionPointAttach` 是 C 函数。
 把注入点暴露给 SQL 的是测试模块
@@ -701,7 +701,7 @@ false 变成一个 ERROR（`injection_points.c:521-522`）。
 | `injection_points_set_local()` | — | 之后的挂载限定在本进程 |
 | `injection_points_stats_numcalls(name)` / `..._fixed()` / `..._drop()` | 统计模块 | 查触发次数 |
 
-### 25.7.1 attach 的实现
+### 9 attach 的实现
 
 ```c
 // src/test/modules/injection_points/injection_points.c:342-383
@@ -754,7 +754,7 @@ injection_points_attach(PG_FUNCTION_ARGS)
 （`injection_points.c:240-255`）、`injection_wait`
 （`injection_points.c:272-336`）。
 
-### 25.7.2 run：触发一次
+### 10 run：触发一次
 
 ```c
 // src/test/modules/injection_points/injection_points.c:407-424
@@ -782,7 +782,7 @@ injection_points_run(PG_FUNCTION_ARGS)
 回调拿到的是 `void *arg`，实际类型是 `char *`。测试模块的回调按
 `char *argstr` 解释它（`injection_points.c:225`）。
 
-### 25.7.3 set_local：把注入点限定在一个进程里
+### 11 set_local：把注入点限定在一个进程里
 
 并发跑的测试最怕的就是注入点互相干扰。`injection_points_set_local()`
 解决这件事：
@@ -822,7 +822,7 @@ injection_points_set_local(PG_FUNCTION_ARGS)
 
 这就是「一个名字在集群里只对一个 backend 生效」的实现方式。
 
-### 25.7.4 wait：把代码挂住，等人来放行
+### 12 wait：把代码挂住，等人来放行
 
 `wait` 动作的实现用了共享内存 + 条件变量：
 
@@ -876,11 +876,11 @@ injection_wait(const char *name, const void *private_data, void *arg)
 等待槽位是 `INJ_MAX_WAIT`（8）个（`injection_points.c:40`），
 满了会报 `could not find free slot for wait of injection point`。
 
-## 25.8 测试框架怎么用注入点
+## 8 测试框架怎么用注入点
 
 注入点模块自带三套测试，分别对应 PG 的三种测试形态。
 
-### 25.8.1 目录结构
+### 13 目录结构
 
 `src/test/modules/injection_points/` 的布局：
 
@@ -934,7 +934,7 @@ NO_INSTALLCHECK = 1
 因为注入点是集群级的，`installcheck`（对着一个已经装好的实例跑）
 会污染那个实例，所以直接禁掉。
 
-### 25.8.2 回归测试：sql/ 目录
+### 14 回归测试：sql/ 目录
 
 `sql/injection_points.sql` 是模块自己的「接口一致性测试」，
 它把 attach / run / cached / load / detach 的各种组合都走了一遍，
@@ -962,7 +962,7 @@ SELECT injection_points_attach('vacuum-truncate-enabled', 'notice');
 这是注入点最典型的用法：**用 `notice` 动作当探针**，
 看内核在 VACUUM 的不同配置下走到了哪个分支。
 
-### 25.8.3 隔离测试：specs/ 目录
+### 15 隔离测试：specs/ 目录
 
 `specs/` 下 9 个 spec 描述并发场景。`specs/basic.spec` 是模板，
 它演示了 wait / wakeup / detach 三者的交互：
@@ -990,7 +990,7 @@ step detach2	{ SELECT injection_points_detach('injection-points-wait'); }
 `specs/syscache-update-pruned.spec` 是 9 个 spec 里最长的一个（197 行），
 它用注入点制造系统缓存更新被剪枝的窗口。
 
-### 25.8.4 TAP 测试：t/001_stats.pl
+### 16 TAP 测试：t/001_stats.pl
 
 TAP 测试用 Perl 驱动，适合需要管理集群生命周期（重启、崩溃恢复）的场景。
 `t/001_stats.pl` 测的是统计信息的持久性，脚本开头就检查构建开关：
@@ -1007,7 +1007,7 @@ if ($ENV{enable_injection_points} ne 'yes')
 查统计、干净重启、再查——用来确认统计是持久化的，
 崩溃重启则不保留。
 
-### 25.8.5 src/test/regress/ 里用到注入点吗
+### 17 src/test/regress/ 里用到注入点吗
 
 **没有。** 在 REL_18_7 这棵树里，`src/test/regress/sql/` 与
 `src/test/regress/expected/` 全树 grep `injection`，命中数为零。
@@ -1019,7 +1019,7 @@ if ($ENV{enable_injection_points} ne 'yes')
 注入点需要 `--enable-injection-points` 重新编译，
 默认构建里它不存在，把核心回归测试挂到它上面会让 CI 变脆。
 
-### 25.8.6 另一个消费者：test_aio
+### 18 另一个消费者：test_aio
 
 `src/test/modules/test_aio/test_aio.c` 直接用 C API 挂注入点，
 展示了模块侧的标准写法：
@@ -1048,7 +1048,7 @@ if ($ENV{enable_injection_points} ne 'yes')
 关键段里（`src/backend/storage/aio/aio.c:538` 与 `src/backend/storage/aio/method_worker.c:536` 传的是
 `ioh` 指针，且在 I/O 完成的关键路径上），必须提前把回调准备好。
 
-## 25.9 内核里现存的注入点
+## 9 内核里现存的注入点
 
 在 REL_18_7 这棵树里 grep `INJECTION_POINT` / `INJECTION_POINT_LOAD` /
 `INJECTION_POINT_CACHED` / `IS_INJECTION_POINT_ATTACHED`，统计结果：
@@ -1105,7 +1105,7 @@ if ($ENV{enable_injection_points} ne 'yes')
 这些位置在正常情况下要么跑得极快、要么几乎跑不到，
 想覆盖它们只能靠注入点强行造场景。
 
-## 25.10 只读这一侧：`debug_print_*`
+## 10 只读这一侧：`debug_print_*`
 
 `debug_print_parse` / `debug_print_plan` / `debug_print_rewritten`
 这三个 GUC 的作用是把节点树抄一份到日志。
@@ -1193,7 +1193,7 @@ elog_node_display(int lev, const char *title, const void *obj, bool pretty)
 `debug_pretty_print`（`guc_tables.c:1434`）控制要不要缩进美化，
 默认是 `true`。
 
-### 25.10.1 命令行开关 `-d N`
+### 19 命令行开关 `-d N`
 
 这三个 GUC 还能从命令行打开。`postgres -d N` 走
 `set_debug_options()`（`src/backend/tcop/postgres.c:3687-3713`）：
@@ -1231,7 +1231,7 @@ set_debug_options(int debug_flag, GucContext context, GucSource source)
 `-d 3` 开解析树，`-d 4` 再加计划，`-d 5` 再加重写后的树。
 调这个函数的地方是 `src/backend/tcop/postgres.c:3900`。
 
-### 25.10.2 哪些是 debug 编译才有的
+### 20 哪些是 debug 编译才有的
 
 要区分清楚两件事：
 
@@ -1247,7 +1247,7 @@ set_debug_options(int debug_flag, GucContext context, GucSource source)
 它真正的代价是**日志量**：每条 SQL 都要序列化整棵树，
 在高 QPS 场景下，日志 I/O 本身就会成为负载源。
 
-### 25.10.3 别的「抄一份出来」开关
+### 21 别的「抄一份出来」开关
 
 同一个位置上还有一组统计开关，同样是「只读 + 打日志」的路子：
 
@@ -1257,15 +1257,15 @@ set_debug_options(int debug_flag, GucContext context, GucSource source)
 - `log_statement_stats` —— 整条语句打一次（`postgres.c:1377`）。
 
 `ShowUsage()` 的实现就在 `src/backend/tcop/postgres.c:5067`，
-它读的是进程自己的 `getrusage()` 计数——和第 22 章讲的
+它读的是进程自己的 `getrusage()` 计数——和《性能剖析：把一条慢查询拆到函数一级》讲的
 `EXPLAIN ANALYZE` 计时器是两套东西。
 
-## 25.11 内存上下文观测：不打断地看清内存分布
+## 11 内存上下文观测：不打断地看清内存分布
 
 想搞清楚「这个进程的内存都花在哪儿了」，内核提供了三个入口，
 粒度和触发方式各不相同。
 
-### 25.11.1 pg_get_backend_memory_contexts()：自己查自己
+### 22 pg_get_backend_memory_contexts()：自己查自己
 
 这是一个集合返回函数（SRF），返回当前 backend 的**全部**内存上下文，
 每个上下文一行：名字、标识、类型、层级、路径、总字节数、块数、空闲字节、
@@ -1312,7 +1312,7 @@ GRANT EXECUTE ON FUNCTION pg_get_backend_memory_contexts() TO pg_read_all_stats;
 
 也就是说，**普通用户不能直接跑这个函数**，需要 `pg_read_all_stats` 角色。
 
-### 25.11.2 pg_log_backend_memory_contexts(pid)：问另一个进程
+### 23 pg_log_backend_memory_contexts(pid)：问另一个进程
 
 「自己查自己」不够用——真正吃内存的那个进程，往往正卡在某个问题上，
 不方便执行 SQL。这个函数给别的进程发一个信号，让它把内存上下文
@@ -1388,7 +1388,7 @@ pg_log_backend_memory_contexts(PG_FUNCTION_ARGS)
 这个函数是**超级用户专属**。理由写在 `mcxtfuncs.c:252-258`：
 允许任何用户无限制地触发，会造成日志洪水，构成拒绝服务。
 
-### 25.11.3 MemoryContextStats()：C 层的直接转储
+### 24 MemoryContextStats()：C 层的直接转储
 
 `MemoryContextStats(context)` 在 `src/backend/utils/mmgr/mcxt.c:820-824`：
 
@@ -1411,7 +1411,7 @@ MemoryContextStats(MemoryContext context)
 | `pg_log_backend_memory_contexts(pid)` | 信号 → `CHECK_FOR_INTERRUPTS()` | 服务端日志 | 超级用户 |
 | `MemoryContextStats(ctx)` | C 代码里直接调 | stderr | 无（C 层） |
 
-### 25.11.4 内存分配失败时自动转储
+### 25 内存分配失败时自动转储
 
 还有一条自动路径：内存分配失败时，内核会先把内存上下文树打出来，
 再报 OOM。`src/backend/utils/mmgr/mcxt.c:1157-1167`：
@@ -1438,11 +1438,11 @@ MemoryContextAllocationFailure(MemoryContext context, Size size, int flags)
 这是排查「某个操作把内存吃光了」的第一手证据：转储里通常能直接看出
 是哪个上下文在膨胀。
 
-## 25.12 与性能剖析的分工：先打断看状态，再采样看耗时
+## 12 与性能剖析的分工：先打断看状态，再采样看耗时
 
-这一节把本章和第 22 章接起来。
+这一节把本章和《性能剖析：把一条慢查询拆到函数一级》接起来。
 
-第 22 章（[性能剖析](../../L19-perf/learning-path/22-performance-profiling.md)）
+《性能剖析：把一条慢查询拆到函数一级》（[性能剖析](../../L19-perf/learning-path/22-performance-profiling.md)）
 讲的是**怎么量时间**：EXPLAIN ANALYZE 的逐节点计时、等待事件的
 classId 编码、LWLock 与 pg_locks 的粒度差、perf/strace/gdb 的落点。
 本章讲的是**怎么在时间轴上挑一个点停下来，把那个点的状态看清楚**。
@@ -1473,7 +1473,7 @@ classId 编码、LWLock 与 pg_locks 的粒度差、perf/strace/gdb 的落点。
 
 所以实践中的分工是：
 
-- 想知道「**快慢**」→ 用第 22 章的手段。注入点在这个问题上是错的工具：
+- 想知道「**快慢**」→ 用《性能剖析：把一条慢查询拆到函数一级》的手段。注入点在这个问题上是错的工具：
   它既不给你时间，也不给你能代表生产的执行路径。
 - 想知道「**这一步到底发生了什么**」→ 用注入点或 `debug_print_*`。
   这类问题的典型形态是「并发下偶发」「只有特定配置才出现」
@@ -1505,7 +1505,7 @@ flowchart LR
 结论可以外推；第 3 步的结论只能用来解释「那个被构造出来的状态」，
 不能直接当成生产现象的原因。
 
-## 25.13 坑点速查表
+## 13 坑点速查表
 
 | 现象 | 根因 | 定位点 | 处理方向 |
 | --- | --- | --- | --- |
@@ -1536,7 +1536,7 @@ flowchart LR
 | 内存上下文日志把磁盘写满了 | 同上，限制就是为了防这个 | `mcxt.c:1324-1328` | 先确认没有失控的上下文 |
 | `pg_stat_activity` 里看不到注入点等待 | 自定义等待事件名不常规 | `injection_points.c:292` | 按注入点名字找 |
 
-## 25.14 常见误区
+## 14 常见误区
 
 **误区一：「注入点就是个 `if (debug) elog(...)`」。**
 不是。注入点的回调是从**共享库里动态加载**的任意 C 函数，
@@ -1595,14 +1595,14 @@ REL_18_7 里没有 `InjectionPointAllocate` 这个函数。
 用到注入点的都在 `src/test/modules/injection_points/` 和
 `src/test/modules/test_aio/` 里。
 
-## 25.15 反模式
+## 15 反模式
 
 - **在生产构建上开 `USE_INJECTION_POINTS`**。它多占约 169 KB 共享内存，
   在每个热路径上加一次哈希查找，而且**改变了源码的控制流形状**
   （`vacuum.c:2219-2226` 那类 `#ifdef` 整段消失或出现）。
   它的定位是测试设施，不是生产开关。
 - **把注入点当 profiling 手段**。它回答不了「慢在哪」，
-  只能回答「在这里强行做 X 会怎样」。要量时间用第 22 章的手段。
+  只能回答「在这里强行做 X 会怎样」。要量时间用《性能剖析：把一条慢查询拆到函数一级》的手段。
 - **用注入点测性能数字**。见误区九。
 - **不用 `set_local()` 就挂集群级注入点**。并发测试之间会互相触发，
   表现为「测试偶发失败」且极难定位。
@@ -1622,7 +1622,7 @@ REL_18_7 里没有 `InjectionPointAllocate` 这个函数。
 - **用 `pg_log_backend_memory_contexts()` 代替 `gdb` 查栈**。
   它给出的是内存分布，不是调用栈。要栈得用 `gdb` 或 `backtrace_functions`。
 
-## 25.16 源码引用索引
+## 16 源码引用索引
 
 | 主题 | 文件:行 | 说明 |
 | --- | --- | --- |
@@ -1709,7 +1709,7 @@ REL_18_7 里没有 `InjectionPointAllocate` 这个函数。
 | 视图定义 | `src/backend/catalog/system_views.sql:669-675` | `pg_backend_memory_contexts` |
 | 函数目录项 | `src/include/catalog/pg_proc.dat:8569-8574` | 两个内存上下文函数 |
 
-## 25.17 核心机制总结
+## 17 核心机制总结
 
 | 问题 | 答案 | 源码落点 |
 | --- | --- | --- |
@@ -1735,9 +1735,9 @@ REL_18_7 里没有 `InjectionPointAllocate` 这个函数。
 | 怎么看别的进程的内存 | 信号 → `CHECK_FOR_INTERRUPTS` → 转储 | `mcxtfuncs.c:298`、`procsignal.c:700-701` |
 | 转储有多少上限 | 深度 100、每父 100 子 | `mcxt.c:820-823`、`mcxt.c:1324-1331` |
 | OOM 时会留下什么 | 先转储内存上下文，再报 OOM | `mcxt.c:1157-1167` |
-| 和 profiling 怎么分工 | 打断看状态 vs 采样看耗时；后者才用来量时间 | 见 25.12 |
+| 和 profiling 怎么分工 | 打断看状态 vs 采样看耗时；后者才用来量时间 | 见 12 |
 
-## 25.18 同系列前后文
+## 18 同系列前后文
 
 - 上一篇：[列存与 cstore_fdw](../../L18-foreign/learning-path/14-column-store.md)
   —— 列存讲完，看怎么在运行时主动打断代码、观察内部状态。
@@ -1756,7 +1756,7 @@ REL_18_7 里没有 `InjectionPointAllocate` 这个函数。
 - 延伸：[查询执行全景](../../L10-executor/learning-path/03-query-pipeline.md)
   —— 注入点密集分布的执行器阶段。
 
-## 25.19 参考资料
+## 19 参考资料
 
 - 源码树：REL_18_7（`/work/ai/cwork/postgres-rel18_7`），
   关键文件：

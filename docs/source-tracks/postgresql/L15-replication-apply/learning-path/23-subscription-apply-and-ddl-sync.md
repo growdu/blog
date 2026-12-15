@@ -22,19 +22,19 @@ difficulty: 3
 >
 > 最后还有一节专门讲 DDL 同步。**这一节的结论要先说在前面：REL_18_7 的上游
 > 没有 DDL 复制。** 本仓库 L15 目录下那批 DDL 文章是内部设计稿，不是已合入的
-> 功能。第 23.15 节把「现状」和「设计稿的想法」的边界划清楚。
+> 功能。第 15 节把「现状」和「设计稿的想法」的边界划清楚。
 >
 > 配套源码：REL_18_7（`/work/ai/cwork/postgres-rel18_7`）。行号一律以这棵树为准。
 
 **一句话主旨**：订阅端 apply 是一台「收协议消息 → 起本地事务 → 把远端行变成
 本地 DML → 提交并推进 origin」的机器；它不做冲突仲裁，只做冲突记账。
 
-**读者起点**：读过第 13 章，知道逻辑复制协议有哪些消息；知道 `pg_subscription`
+**读者起点**：读过《逻辑复制：为什么需要，怎么工作》，知道逻辑复制协议有哪些消息；知道 `pg_subscription`
 与 `publication` 的关系。没有读过也没关系，本章会重新把要用到的协议消息列一遍。
 
 ---
 
-## 23.1 三种 apply worker：一个订阅会起哪些进程
+## 1 三种 apply worker：一个订阅会起哪些进程
 
 订阅端不是单进程。`src/include/replication/worker_internal.h:29-35` 把
 apply 侧的 worker 分成三类：
@@ -126,7 +126,7 @@ typedef enum LogicalRepWorkerType
 ```
 
 注意 parallel apply worker 的 `bgw_extra` 里塞的是 **DSM 句柄**——leader 与
-parallel worker 之间靠动态共享内存通信，这段在 23.14 节展开。
+parallel worker 之间靠动态共享内存通信，这段在 14 节展开。
 
 三种 worker 的关系可以画成：
 
@@ -143,7 +143,7 @@ graph TD
 图里两条虚线是**数据**流向，不是控制流向：tablesync worker 把表内容 COPY 进本地，
 并行 worker 把远端行的 DML 塞回 leader 的队列。谁拉起谁，是实线那条控制线。
 
-## 23.2 ApplyWorkerMain：apply worker 的四步
+## 2 ApplyWorkerMain：apply worker 的四步
 
 leader apply worker 的入口很短，`src/backend/replication/logical/worker.c:4850-4865`：
 
@@ -248,7 +248,7 @@ leader apply worker 用 `pg_<订阅 OID>`，tablesync worker 用 `pg_<订阅 OID
 所以每个订阅在本地对应一个 origin，每个「订阅+表」的初始同步又对应一个独立的
 origin——这两类 origin 后面会分别被清理。
 
-## 23.3 LogicalRepApplyLoop：收包与分发
+## 3 LogicalRepApplyLoop：收包与分发
 
 主循环在 `src/backend/replication/logical/worker.c:3611` 起的 `LogicalRepApplyLoop`。
 它做三件事：等数据、认协议帧、交给分发器。
@@ -317,7 +317,7 @@ typedef enum LogicalRepMsgType
 ```
 
 **把这张表再数一遍**：B、C、O、I、U、D、T、R、Y、M、b、P、K、r、S、E、c、A、p——
-十九种，没有 DDL 消息。23.15 节会拿这一点展开。
+十九种，没有 DDL 消息。15 节会拿这一点展开。
 
 还有一点值得注意：`MESSAGE`（`'M'`）这个分支在 `apply_dispatch` 里是**空的**：
 
@@ -335,7 +335,7 @@ typedef enum LogicalRepMsgType
 
 发布端的 `pgoutput` 插件是**会**发 generic message 的
 （`src/backend/replication/pgoutput/pgoutput.c:1721-1760` 的 `pgoutput_message`），
-但订阅端收到就丢。这一行是 23.15 节的引子。
+但订阅端收到就丢。这一行是 15 节的引子。
 
 整个分发过程可以画成：
 
@@ -353,7 +353,7 @@ graph TD
     M --> S2["STREAM_* → 流式事务处理"]
 ```
 
-## 23.4 事务边界：一条远端事务在本地对应什么
+## 4 事务边界：一条远端事务在本地对应什么
 
 这一节是整章的骨头。答案是：**一条远端事务对应本地的一个事务，但这个本地事务
 不是收到 BEGIN 就开的**。
@@ -478,7 +478,7 @@ apply_handle_commit_internal(LogicalRepCommitData *commit_data)
 
 注意这里的两处 origin 记账：`replorigin_session_origin_lsn` 与
 `replorigin_session_origin_timestamp` 在**提交之前**被写成远端的 `end_lsn` 与提交
-时间。提交时 `xact.c` 会拿这两个值写进本地提交记录（23.5 节展开），
+时间。提交时 `xact.c` 会拿这两个值写进本地提交记录（5 节展开），
 所以本地这一行才能被认出「来自远端 xid，发生在远端的那个 LSN」。
 
 还有 `store_flush_position(commit_data->end_lsn, XactLastCommitEnd)`：
@@ -489,7 +489,7 @@ apply_handle_commit_internal(LogicalRepCommitData *commit_data)
 `src/backend/replication/logical/worker.c:3526` 的 `get_flush_position` 与
 `src/backend/replication/logical/worker.c:3570` 的 `store_flush_position`。
 
-### 23.4.1 ApplyExecutionData：一次 DML 需要的执行器上下文
+### 1 ApplyExecutionData：一次 DML 需要的执行器上下文
 
 每条 DML 都要一个执行器上下文来放 slot、索引、`ResultRelInfo`。
 这个结构定义在 `src/backend/replication/logical/worker.c:201-211`：
@@ -519,7 +519,7 @@ typedef struct ApplyExecutionData
 定义在 `src/include/replication/logicalrelation.h`），`targetRelInfo` 是
 `ResultRelInfo`，也就是执行器里「往这张表写」的句柄。
 
-### 23.4.2 should_apply_changes_for_rel：哪些变化要落地
+### 2 should_apply_changes_for_rel：哪些变化要落地
 
 不是所有收到的变化都要落地。`src/backend/replication/logical/worker.c:459-490`
 按 worker 类型给出三种判断：
@@ -570,15 +570,15 @@ should_apply_changes_for_rel(LogicalRepRelMapEntry *rel)
   `rel->statelsn <= remote_final_lsn`——意思是「apply 已经追过了表同步完成的位置，
   这条变化可以落地」。
 
-这三段判断连在一起，就是表同步与增量 apply 交接的全部机制。23.11 节展开细节。
+这三段判断连在一起，就是表同步与增量 apply 交接的全部机制。11 节展开细节。
 
-## 23.5 replication origin：怎么认出「这行是我自己 apply 的」
+## 5 replication origin：怎么认出「这行是我自己 apply 的」
 
 冲突检测要回答的问题是：**本地这一行，是谁写的？**
 如果这一行是本地用户写的、或者是另一个订阅 apply 进去的，那远端这条 UPDATE
 撞上来就是冲突。判断依据是 replication origin——一套「给行打来源标记」的机制。
 
-### 23.5.1 三个全局变量
+### 3 三个全局变量
 
 `src/include/replication/origin.h:43-45`：
 
@@ -608,7 +608,7 @@ rollback prepared（`src/backend/replication/logical/worker.c:1264-1265`）、
 这四个点之外，origin 的进度就靠 `replorigin_session_advance` 随本地提交推进
 （`src/backend/replication/logical/origin.c:1241-1253`）。
 
-### 23.5.2 origin 怎么被写进本地行
+### 4 origin 怎么被写进本地行
 
 关键是本地提交记录里带了 origin。`src/backend/access/transam/xact.c:1419-1420`
 先判断本会话是否在用 origin：
@@ -679,7 +679,7 @@ GetTupleTransactionInfo(TupleTableSlot *localslot, TransactionId *xmin,
 **也就是说，不开 commit timestamp tracking，
 「被别的 origin 改过」这一类冲突查不出来。**
 
-### 23.5.3 origin 槽位的分配
+### 5 origin 槽位的分配
 
 `replorigin_session_setup` 在 `src/backend/replication/logical/origin.c:1119-1204`。
 它从共享内存的 origin 槽位表里找一个空位或者同名槽位，绑到本会话上。
@@ -716,11 +716,11 @@ graph LR
     F --> G["拿到 origin<br/>与 replorigin_session_origin 比对"]
 ```
 
-## 23.6 DML 三件套：insert / update / delete
+## 6 DML 三件套：insert / update / delete
 
 三个处理函数的骨架高度相似，差别在「怎么找到要改的那一行」。
 
-### 23.6.1 INSERT
+### 6 INSERT
 
 `apply_handle_insert`（`src/backend/replication/logical/worker.c:2404-2488`）的流程：
 
@@ -772,7 +772,7 @@ apply_handle_insert_internal(ApplyExecutionData *edata,
 装进 `ri_onConflictArbiterIndexes`，于是唯一约束冲突能被识别成
 `CT_INSERT_EXISTS` 而不是一句干巴巴的 unique violation。
 
-### 23.6.2 找行：FindReplTupleInLocalRel
+### 7 找行：FindReplTupleInLocalRel
 
 UPDATE 和 DELETE 都要先找到本地对应的那一行。`src/backend/replication/logical/worker.c:2938-2998`：
 
@@ -852,7 +852,7 @@ FindReplTupleInLocalRel(ApplyExecutionData *edata, Relation localrel,
 3. **锁是 `LockTupleExclusive`**——比 `RowExclusiveLock` 强，但比 `ExclusiveLock`
    弱，它不阻塞普通读写。
 
-### 23.6.3 UPDATE 与冲突报告
+### 8 UPDATE 与冲突报告
 
 `apply_handle_update_internal`（`src/backend/replication/logical/worker.c:2682-2766`）
 是冲突检测的主要现场：
@@ -960,7 +960,7 @@ DELETE 的对应逻辑在 `src/backend/replication/logical/worker.c:2867-2925`�
 找到行且 origin 不同 → `CT_DELETE_ORIGIN_DIFFERS`；找不到行 →
 `CT_DELETE_MISSING`，不做事。
 
-### 23.6.4 分区表：apply_handle_tuple_routing
+### 9 分区表：apply_handle_tuple_routing
 
 分区表不能直接往父表写。
 
@@ -972,12 +972,12 @@ DELETE 的对应逻辑在 `src/backend/replication/logical/worker.c:2867-2925`�
 字段注释写得很清楚：`/* dummy ModifyTable state */`
 （`src/backend/replication/logical/worker.c:209`）。
 
-## 23.7 流式事务：spool 文件与回放
+## 7 流式事务：spool 文件与回放
 
 大事务不能一直占着一个本地事务等它发完——发布端会把大事务切成一段段
 「流」发过来。订阅端的处理方式是：**先把流存到本地文件，等事务结束再回放。**
 
-### 23.7.1 五种事务处理动作
+### 10 五种事务处理动作
 
 `src/backend/replication/logical/worker.c:260-270` 定义了五种 `TransApplyAction`：
 
@@ -1052,7 +1052,7 @@ get_transaction_apply_action(TransactionId xid, ParallelApplyWorkerInfo **winfo)
 }
 ```
 
-### 23.7.2 spool 文件与回放
+### 11 spool 文件与回放
 
 消息落盘由 `stream_write_change`（`src/backend/replication/logical/worker.c:4429`）
 完成，文件放在 worker 自己的 `FileSet` 里（`MyLogicalRepWorker->stream_fileset`，
@@ -1144,7 +1144,7 @@ relation/type 消息，所以 leader 与 parallel worker 都得自己处理）�
 `stream_cleanup_files` 把 spool 文件删掉。文件放在 `FileSet` 里而不是裸路径，
 是为了让并行 worker 也能通过 DSM 找到同一份文件。
 
-### 23.7.3 流式事务与 skip 的关系
+### 12 流式事务与 skip 的关系
 
 `src/backend/replication/logical/worker.c:316-331` 有一段长注释讲清楚了限制：
 
@@ -1156,7 +1156,7 @@ relation/type 消息，所以 leader 与 parallel worker 都得自己处理）�
 这就是为什么 `pa_can_start` 里有一条 `if (!XLogRecPtrIsInvalid(MySubscription->skiplsn)) return false;`
 （`src/backend/replication/logical/applyparallelworker.c:302-303`）。
 
-## 23.8 两阶段提交
+## 8 两阶段提交
 
 发布端开启 `two_phase` 后，事务会先 PREPARE 再 COMMIT。订阅端要复现这个语义，
 否则本地和远端的提交顺序就没法对齐。
@@ -1263,7 +1263,7 @@ two_phase 不是一上来就生效的。`src/backend/replication/logical/worker.
 	}
 ```
 
-## 23.9 表同步的两阶段：copy data → 增量
+## 9 表同步的两阶段：copy data → 增量
 
 一张新表加入订阅后，要经历「先搬存量、再补增量」两个阶段。状态机定义在
 `src/include/catalog/pg_subscription_rel.h:62-74`：
@@ -1288,7 +1288,7 @@ two_phase 不是一上来就生效的。`src/backend/replication/logical/worker.
 前五个会存进 `pg_subscription_rel`；后三个（`UNKNOWN` / `SYNCWAIT` / `CATCHUP`）
 只在进程间通信时用，不落盘。
 
-### 23.9.1 COPY 阶段
+### 13 COPY 阶段
 
 tablesync worker 的入口是 `LogicalRepSyncTableStart`
 （`src/backend/replication/logical/tablesync.c:1318-1598`）。它做的事情按顺序是：
@@ -1321,7 +1321,7 @@ tablesync worker 的入口是 `LogicalRepSyncTableStart`
 有行过滤或是分区父表 → `COPY (SELECT ... WHERE ...) TO STDOUT`；
 PG 16 以上且订阅开了 binary → 加 `WITH (FORMAT binary)`。
 
-### 23.9.2 增量阶段：SYNCDONE → READY
+### 14 增量阶段：SYNCDONE → READY
 
 COPY 做完不等于可以收增量了。COPY 只覆盖了「快照那一时刻」的数据，
 快照之后发布端发生的变化还在 WAL 里。tablesync worker 要把这些变化补齐，
@@ -1375,7 +1375,7 @@ tablesync worker 用的是独立 origin（`pg_<subid>_<relid>`），
 （`src/backend/replication/logical/tablesync.c:508-512`），
 免得留下垃圾 origin 让后续的冲突检测误判。
 
-### 23.9.3 两阶段怎么衔接
+### 15 两阶段怎么衔接
 
 衔接点是 `should_apply_changes_for_rel` 里那三行：
 
@@ -1391,7 +1391,7 @@ tablesync worker 用的是独立 origin（`pg_<subid>_<relid>`），
 结束位置。如果事务结束位置已经越过了同步完成位置，说明 apply 已经处理过
 「同步点之后」的变化，这时表就可以正常收增量了。
 
-## 23.10 槽位同步：slotsync.c
+## 10 槽位同步：slotsync.c
 
 槽位同步（slot sync）解决的是另一个问题：**备库上的 failover 逻辑槽，
 主库挂了之后要能接管**。PG 17 加进来的机制，实现在
@@ -1467,12 +1467,12 @@ synchronize_slots(WalReceiverConn *wrconn)
 | 谁做 | tablesync worker | slot sync worker |
 | 跟 apply 的关系 | 交接点是 `SUBREL_STATE_READY` | 交接点是槽的 LSN 与本地 WAL 位置 |
 
-## 23.11 冲突检测：PG 17 起的新账本
+## 11 冲突检测：PG 17 起的新账本
 
 冲突检测要回答：**远端这条变化撞上本地数据时，记哪一笔账。**
 上游 REL_18_7 的立场很明确——**只记账，不仲裁**。
 
-### 23.11.1 冲突类型
+### 16 冲突类型
 
 `src/include/replication/conflict.h:31-59`：
 
@@ -1539,7 +1539,7 @@ static const char *const ConflictTypeNames[] = {
 **枚举顺序不能随便改**。`src/include/replication/conflict.h:22-30` 的注释说明了：
 这个枚举的顺序直接对应统计项的下标。
 
-### 23.11.2 报冲突
+### 17 报冲突
 
 `ReportApplyConflict`（`src/backend/replication/logical/conflict.c:102-131`）：
 
@@ -1589,7 +1589,7 @@ ReportApplyConflict(EState *estate, ResultRelInfo *relinfo, int elevel,
 冲突类型说明（含本地行的 xmin、origin 名字、提交时间），以及
 冲突键值、本地行、远端行、replica identity 的展示。
 
-### 23.11.3 统计记账
+### 18 统计记账
 
 冲突计数落在 `pg_stat_subscription_stats`。上报入口是
 `src/backend/utils/activity/pgstat_subscription.c:45-55`：
@@ -1637,7 +1637,7 @@ CREATE VIEW pg_stat_subscription_stats AS
 七种冲突各一列，加上 `apply_error_count`（apply 侧报错次数）与
 `sync_error_count`（表同步侧报错次数）。
 
-### 23.11.4 上游 18.7 的边界：没有 skip / error 动作
+### 19 上游 18.7 的边界：没有 skip / error 动作
 
 这一点必须写清楚，因为很容易被误传：
 
@@ -1661,12 +1661,12 @@ CREATE VIEW pg_stat_subscription_stats AS
 它体现为执行器的 unique violation，而不是一个被捕获的冲突。
 只有「origin 不同」和「行缺失」这两类是被优雅处理的。
 
-## 23.12 并行 apply
+## 12 并行 apply
 
 并行 apply 的目标：把一个**大**流式事务里的多条 DML 分给多个进程同时落地，
 但**提交顺序**仍然与发布端一致。
 
-### 23.12.1 三块共享内存
+### 20 三块共享内存
 
 `src/include/replication/worker_internal.h:138-183` 的 `ParallelApplyWorkerShared`
 是 leader 与并行 worker 之间共享的段：
@@ -1756,7 +1756,7 @@ typedef struct ParallelApplyWorkerShared
 	winfo->error_mq_handle = shm_mq_attach(mq, seg, NULL);
 ```
 
-### 23.12.2 什么时候能起并行 worker
+### 21 什么时候能起并行 worker
 
 `pa_can_start`（`src/backend/replication/logical/applyparallelworker.c:264-316`）
 有五道闸门：
@@ -1827,7 +1827,7 @@ pa_can_start(void)
 | 没有设 `skiplsn` | skip 需要事务结束 LSN，并行路径拿不到 |
 | 所有表都 READY | 并行路径拿不到 `remote_final_lsn` |
 
-### 23.12.3 数据流
+### 22 数据流
 
 ```mermaid
 graph TD
@@ -1863,7 +1863,7 @@ leader 用 `pa_lock_transaction` / `pa_unlock_transaction`
 			pa_unlock_transaction(xid, AccessExclusiveLock);
 ```
 
-## 23.13 DDL 同步：现状与设计稿的边界
+## 13 DDL 同步：现状与设计稿的边界
 
 这一节是全章最需要小心的一节。结论先摆出来：
 
@@ -1874,7 +1874,7 @@ leader 用 `pa_lock_transaction` / `pa_unlock_transaction`
 下面分三段讲：**上游现状**（可核实）、**仓库里的设计稿讲了什么**（不可核实为已实现）、
 **两者的关系**。
 
-### 23.13.1 上游现状：协议里没有 DDL 消息
+### 23 上游现状：协议里没有 DDL 消息
 
 第一节已经列过 `src/include/replication/logicalproto.h:57-78` 的
 `LogicalRepMsgType` 全表：十九个值，**没有一个是 DDL**。
@@ -1961,7 +1961,7 @@ logicalrep_write_message(StringInfo out, TransactionId xid, XLogRecPtr lsn,
 }
 ```
 
-但订阅端收到 `'M'` 消息**直接丢掉**——就是 23.3 节引的那段空分支
+但订阅端收到 `'M'` 消息**直接丢掉**——就是 3 节引的那段空分支
 （`src/backend/replication/logical/worker.c:3457-3464`）。
 
 所以上游的现状可以列成一张确凿的表：
@@ -1978,7 +1978,7 @@ logicalrep_write_message(StringInfo out, TransactionId xid, XLogRecPtr lsn,
 | DDL 的解码器 | **没有** | `proto.c` 无 `logicalrep_read_ddl` |
 | DDL 的 apply 处理函数 | **没有** | `worker.c:3405-3510` 的 switch 无 DDL 分支 |
 
-### 23.13.2 仓库里的设计稿讲了什么
+### 24 仓库里的设计稿讲了什么
 
 本仓库的 L15 阶段目录下确实有一批 DDL 相关的文档：
 
@@ -2031,7 +2031,7 @@ DDL 在 WAL 里要落到哪张表、存多久、崩溃后怎么恢复。
 transactional logical message 写进 WAL，WAL 就是它的账本，
 生命周期跟着 WAL 走，不需要额外的表。
 
-### 23.13.3 现状与设计稿的关系
+### 25 现状与设计稿的关系
 
 把两边的机制摆在一起对照：
 
@@ -2074,9 +2074,9 @@ transactional logical message 写进 WAL，WAL 就是它的账本，
 > 在订阅端的 `apply_dispatch` 里按前缀分派执行。
 > **这些都还没有落地。**
 
-## 23.14 怎么验证
+## 14 怎么验证
 
-### 23.14.1 看统计
+### 26 看统计
 
 ```sql
 -- 每个订阅的冲突计数
@@ -2095,13 +2095,13 @@ SELECT roname, roident FROM pg_replication_origin_status;
 `src/backend/catalog/system_views.sql:1384`，数据来自
 `pgstat_get_subscription_stats()`（`src/backend/utils/adt/pgstatfuncs.c:2206`）。
 
-### 23.14.2 看 origin
+### 27 看 origin
 
 `pg_replication_origin_status` 会列出本地的 origin 及其远端位置。
 正常情况下应该看到 `pg_<订阅 OID>` 这一个（tablesync 的 `pg_<subid>_<relid>`
 在表转 READY 时会被删掉）。
 
-### 23.14.3 看协议
+### 28 看协议
 
 在订阅端开 `log_min_messages = debug1` 与
 `log_statement = 'all'`，可以看到 apply 的处理轨迹。
@@ -2115,25 +2115,25 @@ break GetTupleTransactionInfo
 ```
 
 `apply_dispatch` 是所有协议消息的总入口，打在这里能看到每一条消息的字节值，
-跟 23.3 节那张表对照即可。
+跟 3 节那张表对照即可。
 
 `apply_handle_update_internal` 里有个注入点
 `INJECTION_POINT("apply-update-before-open-indices", NULL)`
 （`src/backend/replication/logical/worker.c:2699`），可以在打开索引之前注入错误，
 用来测 apply 失败后的 origin 回滚与订阅禁用路径。
 
-### 23.14.4 手工核对一条事务
+### 29 手工核对一条事务
 
 想确认「一条远端事务在本地对应一个事务」，可以在订阅端查
 `pg_stat_activity` 里 apply worker 的状态，或者更简单地：
 在发布端造一条含多行的 UPDATE，在订阅端看它的 `xmin` 是不是同一个值——
 同一批 DML 落在同一个本地事务里，它们的 `xmin` 就是同一个 xid。
 
-## 23.15 坑点速查表
+## 15 坑点速查表
 
 | 现象 | 根因 | 定位点 | 处理方向 |
 | --- | --- | --- | --- |
-| 订阅端表结构没跟上发布端 | 上游不支持 DDL 复制 | `logicalproto.h:57-78` 无 DDL 消息 | 手工在订阅端执行 DDL；或按 23.13 的设计自行实现 |
+| 订阅端表结构没跟上发布端 | 上游不支持 DDL 复制 | `logicalproto.h:57-78` 无 DDL 消息 | 手工在订阅端执行 DDL；或按 13 的设计自行实现 |
 | 冲突类型查出来全是 0 | 没开 commit timestamp tracking | `conflict.c:77-82` | `track_commit_timestamp = on`，重启 |
 | `update_origin_differs` 从不出现 | 同上，origin 取不到 | `worker.c:2717-2719` 的 `&&` 短路 | 同上 |
 | apply 卡在「并行 worker 会 stop」 | 有表还没到 READY | `worker.c:471-475` | 等表同步完成，或先手工同步 schema |
@@ -2146,7 +2146,7 @@ break GetTupleTransactionInfo
 | skip 不生效 | 流式事务 + 并行 apply 时不支持 skip | `applyparallelworker.c:302-303` | 关掉 parallel apply，或用非流式模式 |
 | 改了 `pg_subscription.skiplsn` 没反应 | skip 一旦开始就停不下来 | `worker.c:316-329` 的注释 | 一次跳过整个事务，别指望中途改 |
 
-## 23.16 常见误区
+## 16 常见误区
 
 **误区一：「apply worker 把远端 SQL 拿来执行」。**
 不是。逻辑复制传的是**行**（tuple），不是语句。订阅端执行的是本地构造的
@@ -2161,7 +2161,7 @@ INSERT/UPDATE/DELETE，靠 replica identity 或主键找行。发布端的触发
 **误区三：「冲突会被解决」。**
 REL_18_7 的上游**只记账**。冲突被记成一条 LOG 日志加一个统计计数，
 apply 继续走。唯一键冲突仍然会让事务失败。「跳过还是报错」这个选择
-在上游还不存在（23.11.4）。
+在上游还不存在（11.4）。
 
 **误区四：「replication origin 存在行里」。**
 不在。origin 存在**提交时间戳**里（`pg_commit_ts`），行的 `xmin` 指向那个事务，
@@ -2189,7 +2189,7 @@ tablesync 同步的是**表数据**。前者在 `slotsync.c`，后者在 `tables
 发布端会发 generic message，订阅端**收到就丢**
 （`worker.c:3457-3464` 是空分支）。通道存在不等于功能存在。
 
-## 23.17 反模式
+## 17 反模式
 
 - **把 DDL 复制当成上游已有功能来规划**。方案要落在「自己实现」的成本上，
   不是「打开一个参数」的成本上。
@@ -2203,7 +2203,7 @@ tablesync 同步的是**表数据**。前者在 `slotsync.c`，后者在 `tables
 - **把 `pg_stat_subscription_stats` 的冲突计数当成「冲突已处理」**。
   计数只说明「发生过」，不代表「处理对了」。
 
-## 23.18 源码引用索引
+## 18 源码引用索引
 
 | 主题 | 文件:行 | 说明 |
 | --- | --- | --- |
@@ -2298,7 +2298,7 @@ tablesync 同步的是**表数据**。前者在 `slotsync.c`，后者在 `tables
 | 订阅创建/刷新 | `src/backend/commands/subscriptioncmds.c:565`、`:846` | `CreateSubscription`、`AlterSubscription_refresh` |
 | 复制 worker 相关 GUC | `src/backend/utils/misc/guc_tables.c:3362-3392` | `max_logical_replication_workers` 等 |
 
-## 23.19 核心机制总结
+## 19 核心机制总结
 
 | 问题 | 答案 | 源码落点 |
 | --- | --- | --- |
@@ -2320,7 +2320,7 @@ tablesync 同步的是**表数据**。前者在 `slotsync.c`，后者在 `tables
 | 订阅端怎么处理 `'M'` 消息 | 收到就丢 | `worker.c:3457-3464` |
 | 仓库里那批 DDL 文档是什么 | 内部设计稿，不是已实现功能 | L15 目录下的设计文档 |
 
-## 23.20 同系列前后文
+## 20 同系列前后文
 
 - 上一篇：[逻辑复制：为什么需要，怎么工作](../../L14-replication-logical/learning-path/13-logical-replication.md)
   —— 发布端讲完，看订阅端怎么 apply 一条变更、冲突怎么检测。
@@ -2333,7 +2333,7 @@ tablesync 同步的是**表数据**。前者在 `slotsync.c`，后者在 `tables
 - 延伸：[WAL 与崩溃恢复](../../L09-xlog/learning-path/11-crash-recovery.md)
   —— origin 写进 WAL 记录、提交时间戳在恢复时怎么处理。
 
-## 23.21 参考资料
+## 21 参考资料
 
 - 源码树：REL_18_7（`/work/ai/cwork/postgres-rel18_7`）
 - PostgreSQL 官方文档：

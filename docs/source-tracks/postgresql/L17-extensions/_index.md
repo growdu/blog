@@ -23,8 +23,8 @@ tags:
 
 ## 主线章节
 
-| 章 | 章节 | 回答什么问题 |
+| 序 | 章节 | 回答什么问题 |
 | --- | --- | --- |
-| 21 | [扩展机制：hook、类型系统与 CREATE EXTENSION](./learning-path/21-extension-mechanism.md) | 一个扩展是怎么被 PostgreSQL 接进来的？ |
+| 1 | [扩展机制：hook、类型系统与 CREATE EXTENSION](./learning-path/21-extension-mechanism.md) | 一个扩展是怎么被 PostgreSQL 接进来的？ |
 
 > 主线一共 25 章，顺序见[这条线的落地页](../_index.md)。
