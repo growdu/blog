@@ -560,6 +560,135 @@ body.DarkMode .learning-path__all-link:focus-visible {
   background: rgba(77, 182, 172, .20);
 }
 
+/* --- 首页「最近更新」条（留存优化方案 §5.4 / §6 阶段A，2026-12-15） -----
+   习惯条与学习路径面板之间的回访入口：新增文章自动收录 + 实质修订人工
+   台账（data/updates.json），tools/build-updates.py 编译成
+   source/_data/updates.json。条上只列最近 3 条，完整列表在 /updates/。
+
+   一屏预算：在一屏 flex 列里它是定高块（body.home-page 那段给它
+   flex: 0 0 auto），视口矮（≤ 899px）整条隐藏 —— 合集卡片的一屏排布
+   不许被挤散（tests/test_home_one_screen.py 钉着那套预算）。手机
+   （< 993px）走正常文档流，照常渲染。 */
+.home-updates {
+  padding: 10px 0 2px;
+}
+
+.home-updates__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 2px;
+}
+
+.home-updates__heading {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: #37474f;
+}
+.home-updates__heading i {
+  margin-right: 4px;
+  color: #009688;
+  font-size: 14px;
+}
+
+.home-updates__more {
+  font-size: 13px;
+  color: #009688;
+  white-space: nowrap;
+}
+.home-updates__more i {
+  margin-left: 4px;
+  font-size: 11px;
+}
+
+.home-updates__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-updates__row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  padding: 4px 0;
+  border-top: 1px solid rgba(31, 41, 51, .08);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.home-updates__row:first-child {
+  border-top: none;
+}
+
+.home-updates__date {
+  flex: 0 0 auto;
+  color: var(--tech-muted, #5b6670);
+  font-variant-numeric: tabular-nums;
+}
+
+.home-updates__kind {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: 9px;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.home-updates__kind--new {
+  color: #00796b;
+  background: rgba(0, 150, 136, .12);
+}
+.home-updates__kind--revision {
+  color: #b26a00;
+  background: rgba(255, 152, 0, .16);
+}
+
+.home-updates__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: inherit;
+  font-weight: 600;
+}
+.home-updates__title:hover,
+.home-updates__title:focus-visible {
+  color: #009688;
+}
+
+.home-updates__tag {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--tech-muted, #5b6670);
+  font-size: 12px;
+}
+
+body.DarkMode .home-updates__heading {
+  color: #eceff1;
+}
+body.DarkMode .home-updates__row {
+  border-top-color: rgba(223, 230, 234, .12);
+}
+body.DarkMode .home-updates__kind--new {
+  color: #4db6ac;
+  background: rgba(77, 182, 172, .15);
+}
+body.DarkMode .home-updates__kind--revision {
+  color: #ffcc80;
+  background: rgba(255, 183, 77, .15);
+}
+
+@media (max-width: 600px) {
+  .home-updates__tag {
+    display: none;
+  }
+}
+
 /* --- 归档页：日期节点按天收拢 + 卡片上的文章线 ---------------------------
    2026-12-03：归档页原来有两个毛病，加文章线的时候一起修。
 
@@ -778,6 +907,15 @@ body.DarkMode #cd-timeline .publish-track .publish-stage {
     padding: 6px 10px;
   }
 
+  /* --- 最近更新条：习惯条与面板之间的定高块（2026-12-15） ------------
+     留存优化方案 §6 阶段A「首页展示最近更新」。定高（flex: 0 0 auto）
+     不跟面板分高度；面板（flex: 1）吃剩下的空间，矮视口上整条隐藏
+     （见下面 max-height: 899px 那条）—— 合集卡片的一屏排布不动。 */
+  body.home-page .home-updates {
+    flex: 0 0 auto;
+    padding: 2px 0 4px;
+  }
+
 
   /* --- 下面那块：学习路径 ------------------------------------------------ */
   body.home-page .home-content {
@@ -979,6 +1117,15 @@ body.DarkMode #cd-timeline .publish-track .publish-stage {
   body.home-page .learning-path { padding: 4px 0; }
   body.home-page .learning-path .section-title { margin-bottom: 4px; }
   body.home-page .page-footer { padding-top: 4px; padding-bottom: 4px; }
+}
+
+/* 最近更新条在矮视口（≤ 899px）整条让位（2026-12-15）：一屏预算
+   优先给统计条 + 合集卡片 —— 那是「首页要看的东西」，更新条的
+   完整列表在 /updates/，少这一眼不会丢信息。 */
+@media (min-width: 993px) and (max-height: 899px) {
+  body.home-page .home-updates {
+    display: none;
+  }
 }
 
 /* --- 页脚：版权居中，内容别摊开 --------------------------------------------

@@ -709,6 +709,21 @@ def cmd_pages(argv=None) -> int:
     content = Path(args.kb) / "content"
     out_root = Path(args.out)
     n_pages = 0
+    # 系列页的完成状态行（留存优化方案 阶段A）：「共 N 篇 · 最新一篇
+    # 发布于 X」。日期来自 ``source/_posts`` 的 front matter —— sync
+    # 已经把 date-overrides / git 日期都算好写进去了，这里不重算第二遍。
+    # 反查表的键与 cmd_runtime 的键同一口径：解码形态、去尾斜杠。
+    # 没有 source/_posts（没跑 sync）时降级为不渲染这一行，不报错。
+    date_by_url: dict[str, str] = {}
+    if POSTS_DIR.is_dir():
+        lp = _load_build_lp()  # 它自己会把 tools/ 挂进 sys.path
+        from site_root import permalink  # noqa: E402
+        for p in lp.read_posts(POSTS_DIR):
+            if not p.get("date"):
+                continue
+            key = urllib.parse.unquote(
+                permalink(p["date"], p["rel"], root="")).rstrip("/")
+            date_by_url[key] = p["date"][:10]
     for cpath in sorted((content / "collections").glob("*.json")):
         coll = _load_json(cpath)
         if "__error__" in coll:
@@ -774,6 +789,23 @@ def cmd_pages(argv=None) -> int:
             if series.get("learning_goal"):
                 lines += ["**学完这一系列，你能做到**：{}".format(
                     series["learning_goal"]), ""]
+            # 完成状态行（留存优化方案 阶段A「系列页显示最近更新日期及
+            # 路线完成状态信息」）：规模 + 最新一篇的发布日期。**发布口径**
+            # —— 修订日期现在没有可靠来源（方案 §5.4），不编。没匹配到
+            # 日期（比如没跑 sync）整行不出现，页面与之前逐字节相同。
+            if date_by_url:
+                dates = []
+                for it in items:
+                    perma = (it.get("permalink") or "").strip()
+                    if not perma:
+                        continue
+                    d = date_by_url.get(
+                        urllib.parse.unquote(perma).rstrip("/"))
+                    if d:
+                        dates.append(d)
+                if dates:
+                    lines += ["> 共 %d 篇 · 最新一篇发布于 %s。" % (
+                        len(items), max(dates)), ""]
             # 统一顶部的策展行（llm-dev 展示优化方案 §5）：何时读、前置、
             # 状态。都是**可选**字段 —— 没写的系列一行都不多，页面与之前
             # 逐字节相同。``boundary`` 沿用 postgresql 试点的引用行版式；
@@ -1060,6 +1092,16 @@ def cmd_runtime(argv=None) -> int:
             published = [
                 it for it in items_all if it.get("status") != "draft"
             ]
+            # 系列内排位（2026-12-15 留存优化方案 §5.1）：文章页的
+            # 「第 N / M 章」。口径与 prev/next 一致 —— 只数
+            # status=published 且登记了 permalink 的条目，draft 不占位。
+            ranked = [
+                (i, it) for i, it in enumerate(published)
+                if it.get("status") == "published"
+                and (it.get("permalink") or "").strip()
+            ]
+            series_total = len(ranked)
+            rank_by_pos = {i: r + 1 for r, (i, _) in enumerate(ranked)}
             for pos, item in enumerate(published):
                 if item.get("status") != "published":
                     continue
@@ -1101,6 +1143,9 @@ def cmd_runtime(argv=None) -> int:
                     # 系列感知上下篇：按登记顺序（draft 不占位）。
                     "prev": _neighbor(-1),
                     "next": _neighbor(1),
+                    # 阅读进度：本篇是系列主线里的第几章 / 共几章。
+                    "position": rank_by_pos.get(pos),
+                    "total": series_total,
                     # 前后系列：文章页的「上一系列 / 下一系列」。
                     "prev_series": prev_series,
                     "next_series": next_series,

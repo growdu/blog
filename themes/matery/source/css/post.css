@@ -162,6 +162,14 @@
     justify-content: center;
 }
 
+/* 阅读进度（2026-12-15 留存优化方案 §5.1）：「第 4 / 25 章」，挂在
+   「返回系列」那格下面，告诉读者这条系列还有多长。 */
+.post-series-nav__pos {
+    font-size: 12px;
+    color: #009688;
+    white-space: nowrap;
+}
+
 /* 前后系列：同一合集里读完这一段接着读哪一段 */
 .post-series-sibling {
     display: flex;

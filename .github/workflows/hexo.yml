@@ -117,6 +117,14 @@ jobs:
         run: |
           python3 tools/build-knowledge.py runtime
           python3 tools/build-knowledge.py pages
+      - name: Build updates page & home feed
+        # 「最近更新」的两个构建期产物（留存优化方案 §5.4 / §6 阶段A，
+        # 2026-12-15 挂进 npm run sync）：/updates/ 页与首页「最近更新」
+        # 条的数据（source/_data/updates.json）。必须在 sync-hexo.py 之后
+        # （读 source/_posts/ 的编译产物）、必须在 hexo generate 之前
+        # （页面/数据要进产物）。台账对不上语料会非零退出 ——
+        # 更新页不许带着死链上线。
+        run: python3 tools/build-updates.py
       - name: Apply theme patches
         run: python3 tools/patch-theme.py
       - name: Copy vendor assets
@@ -424,6 +432,14 @@ jobs:
         run: |
           python3 tools/build-knowledge.py runtime
           python3 tools/build-knowledge.py pages
+      - name: Build updates page & home feed
+        # 「最近更新」的两个构建期产物（留存优化方案 §5.4 / §6 阶段A，
+        # 2026-12-15 挂进 npm run sync）：/updates/ 页与首页「最近更新」
+        # 条的数据（source/_data/updates.json）。必须在 sync-hexo.py 之后
+        # （读 source/_posts/ 的编译产物）、必须在 hexo generate 之前
+        # （页面/数据要进产物）。台账对不上语料会非零退出 ——
+        # 更新页不许带着死链上线。
+        run: python3 tools/build-updates.py
       - name: Apply theme patches
         run: python3 tools/patch-theme.py
       - name: Copy vendor assets

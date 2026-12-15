@@ -480,6 +480,47 @@ def test_the_runtime_index_carries_the_neighbouring_series(tmp_path):
     assert second["next_series"] is None, "最后一个系列不该有下一个"
 
 
+def test_the_runtime_index_carries_the_reading_progress(tmp_path):
+    """文章页的「第 N / M 章」：position/total 按登记顺序给出。
+
+    留存优化方案 §5.1：连续主线文章要有「当前进度」。口径与 prev/next
+    一致 —— 只数 status=published 且登记了 permalink 的条目，
+    draft（或没写 permalink 的登记）不占位，不然读者会读到虚高的总数。
+    """
+    tool = _load_tool()
+    kb = tmp_path / "kb"
+    docs = tmp_path / "docs"
+    data_out = tmp_path / "_data"
+    _make_ok_tree(kb, docs)
+    # 同系列再加一篇 published、一篇 draft：draft 不进排位
+    reg_path = kb / "content" / "documents" / "demo-L01.json"
+    reg = json.loads(reg_path.read_text(encoding="utf-8"))
+    reg["items"].append({
+        "id": "second", "title": "Second",
+        "source": "docs/source-tracks/demo/L01/second.md",
+        "permalink": "/2026/01/02/second/",
+        "order": 10, "role": "core", "status": "published",
+    })
+    reg["items"].append({
+        "id": "draft-doc", "title": "Draft",
+        "source": "docs/source-tracks/demo/L01/draft.md",
+        "permalink": "/2026/01/03/draft/",
+        "order": 20, "role": "optional", "status": "draft",
+    })
+    reg_path.write_text(json.dumps(reg, ensure_ascii=False), encoding="utf-8")
+
+    assert tool.cmd_runtime(["--kb", str(kb), "--out", str(data_out)]) == 0
+    index = json.loads((data_out / "knowledge-breadcrumb.json")
+                       .read_text(encoding="utf-8"))["pages"]
+    hello = index["/2026/01/01/hello"]
+    assert hello["position"] == 1 and hello["total"] == 2, (
+        "第一篇的排位应该是 1/2 —— draft 不该占位")
+    second = index["/2026/01/02/second"]
+    assert second["position"] == 2 and second["total"] == 2, (
+        "第二篇的排位应该是 2/2")
+    assert "/2026/01/03/draft" not in index, "draft 不进索引"
+
+
 def test_the_post_breadcrumb_reads_the_runtime_index():
     """文章页模板：读运行时索引、渲染三级面包屑。"""
     detail = _read(REPO / "themes/matery/layout/_partial/post-detail.ejs")
@@ -545,6 +586,39 @@ def test_the_pages_mode_generates_series_pages(tmp_path):
         "分组渲染异常")
     assert "返回 Demo 合集" in text and "浏览全部合集" in text, (
         "系列页缺返回/总览入口")
+
+
+def test_the_series_page_carries_the_completion_status(tmp_path, monkeypatch):
+    """系列页给「共 N 篇 · 最新一篇发布于 X」（留存优化方案 阶段A）。
+
+    日期来自 ``source/_posts`` 的 front matter（sync 把 date-overrides /
+    git 日期都算好了）—— 这里用一份临时 posts 目录钉住匹配口径：
+    permalink 反查键 = 解码形态、去尾斜杠，与 cmd_runtime 同一规矩。
+    没跑 sync（posts 目录不存在）时整行不出现，不许编日期。
+    """
+    tool = _load_tool()
+    kb = tmp_path / "kb"
+    docs = tmp_path / "docs"
+    out = tmp_path / "learning"
+    _make_ok_tree(kb, docs)
+    posts = tmp_path / "posts"
+    posts.mkdir()
+    (posts / "hello.md").write_text(
+        "---\ntitle: Hello\ndate: 2026-01-01 10:00:00\n---\n\n# hello\n",
+        encoding="utf-8")
+    monkeypatch.setattr(tool, "POSTS_DIR", posts)
+
+    assert tool.cmd_pages(["--kb", str(kb), "--out", str(out)]) == 0
+    text = (out / "demo" / "L01" / "index.md").read_text(encoding="utf-8")
+    assert "> 共 1 篇 · 最新一篇发布于 2026-01-01。" in text, (
+        "系列页没有完成状态行，或日期反查没对上 permalink")
+
+    # posts 目录不存在（CI 没跑 sync）→ 整行不出现，不报错
+    monkeypatch.setattr(tool, "POSTS_DIR", tmp_path / "nope")
+    out2 = tmp_path / "learning2"
+    assert tool.cmd_pages(["--kb", str(kb), "--out", str(out2)]) == 0
+    text2 = (out2 / "demo" / "L01" / "index.md").read_text(encoding="utf-8")
+    assert "最新一篇发布于" not in text2, "没日期数据时不该渲染完成状态行"
 
 
 def test_the_series_page_marks_roles_and_navigates(tmp_path):
@@ -718,3 +792,26 @@ def test_the_article_page_has_series_prev_next():
     css = Path(REPO / "themes/matery/source/css/post.css").read_text(
         encoding="utf-8")
     assert ".post-series-nav" in css, "系列上下篇没有样式"
+
+
+def test_the_article_page_shows_progress_and_tames_time_prev_next():
+    """文章页：系列导航里给「第 N / M 章」；有系列出口时不渲染时间序上下篇。
+
+    留存优化方案 §5.1：连续主线文章的出口是 上一章/下一章/当前进度/
+    返回系列，且「不以随机推荐作为主要出口」。时间序 prev-next（全站按
+    时间，与系列无关）只在**没有**系列出口的页面（历史合集、视频页）
+    兜底渲染。
+    """
+    detail = _read(REPO / "themes/matery/layout/_partial/post-detail.ejs")
+    assert "_kbEntry.position" in detail and "_kbEntry.total" in detail, (
+        "系列导航没有渲染阅读进度（position/total）")
+    assert "post-series-nav__pos" in detail, "进度行没有挂 post-series-nav__pos 类"
+    assert re.search(
+        r"<% if \(!\(_kbEntry && \(_kbEntry\.prev \|\| _kbEntry\.next\)\)\)\ { %>"
+        r"\s*<%- partial\('_partial/prev-next'\) %>",
+        detail), (
+        "时间序上下篇没有挂在「无系列出口」的条件后面 —— 它不该和系列"
+        "导航同时出现（一页两组上一篇/下一篇）")
+    css = Path(REPO / "themes/matery/source/css/post.css").read_text(
+        encoding="utf-8")
+    assert ".post-series-nav__pos" in css, "进度行没有样式"

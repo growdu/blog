@@ -19,6 +19,7 @@
 | `redirects.json` | 旧 URL → 新 URL 的重定向表 | `tools/migrate-tree.py`（迁移时重写） | 能 —— 带日期的键要手工补 |
 | `retired-taxonomy-paths.json` | 历史上用过、现在没有文章归进去的分类名 | 人写 | 能 |
 | `habits.json` | 首页「打卡习惯」卡的数据 | `tools/sync-hexo.py`（复制进 source/_data） | **能** |
+| `updates.json` | 「最近更新」的**实质修订**台账（新增文章不进这里，`tools/build-updates.py` 自动从语料收；收录标准见文件头 `_comment`） | `tools/build-updates.py`（读；生成 /updates/ 页与首页更新条数据） | **能** —— 给既有文章补新章节、重大重写才记一条 |
 | `postgresql-substages.json` | postgresql 合集的子阶段定义 | 2026-12 的重排工具生成（已完成使命并移除） | 不要手改 |
 | `pgvector-opclasses.json` | pgvector 索引算子清单 | `tests/test_pgvector_track.py`（对照文档） | **能** |
 
