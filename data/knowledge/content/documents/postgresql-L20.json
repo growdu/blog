@@ -100,6 +100,17 @@
       "status": "published",
       "summary": "异构数据库数据同步全景:全量/触发器/时间戳/日志解析四种方式的原理与取舍,GoldenGate、SQL Server 复制与 CDC、Debezium、Flink CDC、DataX、SymmetricDS 的工作机制,全量+增量的衔接点(SCN/LSN)与选型矩阵。",
       "stage_id": "L20.1"
+    },
+    {
+      "id": "L20-ecosystem-postgresql-vs-oracle-sqlserver-ddl-inventory",
+      "title": "PostgreSQL vs SQL Server vs Oracle：DDL 异同盘点",
+      "source": "docs/source-tracks/postgresql/L20-ecosystem/postgresql-vs-oracle-sqlserver-ddl-inventory/index.md",
+      "permalink": "/2026/12/14/source-tracks/postgresql/L20-ecosystem/postgresql-vs-oracle-sqlserver-ddl-inventory/",
+      "order": 90,
+      "role": "core",
+      "status": "published",
+      "summary": "三库 DDL 语句清单盘点：先列三库逐字通用的相同语句，再按两库共有、同名不同义、同义不同名、一家独有四档列出不同语句，每档点名差异与迁移代价，末尾给统计总表与迁移评估顺序。",
+      "stage_id": "L20.1"
     }
   ]
 }

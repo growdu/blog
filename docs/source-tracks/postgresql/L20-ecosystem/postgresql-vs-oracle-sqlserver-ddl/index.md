@@ -284,14 +284,14 @@ PG/Oracle 的 identity 是 SQL 标准语法,`ALWAYS`/`BY DEFAULT` 的语义两�
 | 改列名 | `ALTER TABLE t RENAME COLUMN a TO b;` | `ALTER TABLE t RENAME COLUMN a TO b;` | ❌ `EXEC sp_rename 'dbo.t.a', 'b', 'COLUMN';` |
 | 改表名 | `ALTER TABLE t RENAME TO t2;` | `ALTER TABLE t RENAME TO t2;` | ❌ `EXEC sp_rename 'dbo.t', 't2';` |
 | 加列带默认值 | 11 起元数据级,瞬间完成 | 11g 起 NOT NULL+默认元数据级 | 一直元数据级 |
-| 「先别锁表改约束」 | `ADD CONSTRAINT ... **NOT VALID**` + `VALIDATE CONSTRAINT` | ❌ 无对应 | `WITH NOCHECK` + `WITH CHECK CHECK CONSTRAINT` |
+| 「先别锁表改约束」 | `ADD CONSTRAINT ... **NOT VALID**` + `VALIDATE CONSTRAINT` | ✅ `ENABLE NOVALIDATE` 先挂 + `ENABLE VALIDATE` 补验 | `WITH NOCHECK` + `WITH CHECK CHECK CONSTRAINT` |
 | 暂时隐藏列 | ❌ | `SET UNUSED COLUMN`(不可逆,元数据摘除) | ❌ |
 
 三处展开:
 
 - **改类型是三家差异最大的 DDL**。PG 的 `USING` 子句指定旧值怎么换算(`ALTER COLUMN c TYPE bigint USING c::bigint`),没有隐式转换路径时**必须**写;Oracle 的 `MODIFY` 在多数数值/字符互换上隐式完成,缩类型时要求列值为空或能装下;SQL Server 的 `ALTER COLUMN` 最霸道——**列上挂着索引、主键、CHECK、DEFAULT 时直接拒绝**,必须先拆后改,改完重建。迁移脚本的工时主要烧在这一格。
 - **改名这件事,SQL Server 至今没有原生 DDL**,靠 `sp_rename` 存储过程;而且 `sp_rename` **不更新任何引用**——视图、过程、统计信息里的旧名字照旧,系统还会给你一句「Caution: changing any part of an object name could break scripts」。PG/Oracle 的 RENAME 是真 DDL,依赖目录的引用(视图定义文本除外)随目录走。
-- **PG 的 `NOT VALID` 是独门**:加外键/CHECK 先挂空标签(毫秒级,不扫全表),业务低峰再 `VALIDATE CONSTRAINT`(只锁短窗验证存量)。SQL Server 的 `WITH NOCHECK` 形似,但语义是「加了但**永远不验证存量**,优化器还不信任它」;Oracle 没有「先挂后验」的口子。
+- **「先挂后验」三家都有,动词不同**(分档清单见[DDL 异同盘点](./postgresql-vs-oracle-sqlserver-ddl-inventory/index.md)):PG 的 `NOT VALID` 加外键/CHECK 先挂空标签(毫秒级,不扫全表),业务低峰再 `VALIDATE CONSTRAINT`(只锁短窗验证存量);Oracle 的口子叫 `ENABLE NOVALIDATE`,补验一步是 `ENABLE VALIDATE`;SQL Server 的 `WITH NOCHECK` 形似,但语义是「加了但**永远不验证存量**,优化器还不信任它」,要 `WITH CHECK CHECK CONSTRAINT` 补验才恢复信任。
 
 ### 4.3 CREATE INDEX:函数索引、过滤索引与 INCLUDE 的三种答案
 
