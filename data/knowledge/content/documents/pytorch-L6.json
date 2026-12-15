@@ -11,6 +11,16 @@
       "role": "core",
       "status": "published",
       "summary": "@torch.compile 的四段旅程：PEP 523 拦帧、字节码到 FX Graph、AOTAutograd 联合追踪切前后向、Inductor 下沉成 Triton/C++ 代码，守卫决定第二次调用快在哪——每一站的源码入口。按本机源码树逐字核验。"
+    },
+    {
+      "id": "L6-compile-control-flow-three-exits",
+      "title": "dynamo：控制流怎么变成图",
+      "source": "docs/source-tracks/pytorch/L6-compile/control-flow-three-exits/index.md",
+      "permalink": "/2026/12/15/source-tracks/pytorch/L6-compile/control-flow-three-exits/",
+      "order": 10,
+      "role": "core",
+      "status": "published",
+      "summary": "dynamo 追踪一段带循环与分支的函数：字节码主循环怎么逐条执行、张量运算怎么登记成 FX 节点、if 的三条出路（常量物理跳走、符号变守卫、张量断图）、for 循环的物理展开、边界守卫与循环内断图的整帧回退。"
     }
   ]
 }

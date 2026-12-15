@@ -24,3 +24,4 @@ AOTAutograd 联合追踪与切分、Inductor 的代码下沉——以及守卫
 ## 本系列文章
 
 - [torch.compile：一行装饰器的四段旅程](./compile-journey/index.md) —— 起步文：从 PEP 523 拦帧到守卫重放，四段的源码入口与常见现象的出处
+- [dynamo：控制流怎么变成图](./control-flow-three-exits/index.md) —— 图里没有 if 也没有 for：常量条件物理跳走、符号条件变守卫、张量条件断图，循环靠物理展开，循环里断图则整帧回退
