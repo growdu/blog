@@ -1,0 +1,26 @@
+---
+title: "torch.compile"
+description: "编译链路的四个站点：PEP 523 帧拦截、字节码到 FX Graph 的捕获、AOTAutograd 联合追踪与切分、Inductor 的代码下沉——以及守卫机制如何让第二次调用快在哪里。"
+cascade:
+  categories:
+    - torch.compile
+tags:
+  - torch.compile
+---
+
+# torch.compile
+
+编译链路的四个站点：PEP 523 帧拦截、字节码到 FX Graph 的捕获、
+AOTAutograd 联合追踪与切分、Inductor 的代码下沉——以及守卫
+机制如何让第二次调用快在哪里。
+
+这一系列是架构地图横切面「compile」的展开。eager 与 compile
+共用同一套 aten 算子语义（[张量与分发](../L2-tensor-dispatch/_index.md)
+的位算术、[TensorIterator](../L2-tensor-dispatch/_index.md) 的对齐规则
+在图里同样成立），差的是「何时决定用哪个 kernel」——eager 每次调用
+问分发器，compile 提前到编译期问一次。这一系列拆的就是那次
+「提前的决定」怎么做成。
+
+## 本系列文章
+
+- [torch.compile：一行装饰器的四段旅程](./compile-journey/index.md) —— 起步文：从 PEP 523 拦帧到守卫重放，四段的源码入口与常见现象的出处

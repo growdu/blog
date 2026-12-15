@@ -215,6 +215,7 @@
       "pytorch/L3",
       "pytorch/L4",
       "pytorch/L5",
+      "pytorch/L6",
       "vllm/L1",
       "vllm/L2",
       "vllm/L3",

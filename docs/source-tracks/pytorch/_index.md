@@ -40,6 +40,7 @@ CUDA 后端与显存、分布式通信、编译链路——按真实源码逐层
 - [autograd 引擎](./L3-autograd-engine/_index.md) —— backward() 怎么执行一张计算图；依赖计数、工作线程与梯度落盘
 - [CUDA 后端与显存](./L4-cuda-backend/_index.md) —— 显存只涨不跌的账本；CUDACachingAllocator 的块池、跨流事件与 OOM 口径
 - [分布式 c10d](./L5-distributed/_index.md) —— 多卡怎么凑齐人；rendezvous、ProcessGroup 与 ncclAllReduce 的树内树外边界
+- [torch.compile](./L6-compile/_index.md) —— 同一行 Python 的另一种调度时机；dynamo 捕获、AOTAutograd 切分与 Inductor 下沉
 
 每个系列的章都是**策展章**：一条主线、一个真实问题，
 **每一段都给出 PyTorch 源码里的函数名与文件行号**，
@@ -72,3 +73,7 @@ CUDA 后端与显存、分布式通信、编译链路——按真实源码逐层
 - [DDP：桶、钩子与重叠](./L5-distributed/ddp-buckets-hooks-overlay/index.md) —— 进阶文
 - [张量并行与流水线并行：两种切法](./L5-distributed/tp-pp-sharding/index.md) —— 进阶文
 - [FSDP：参数的三次全卡旅程](./L5-distributed/fsdp-param-journeys/index.md) —— 进阶文
+
+### L6 torch.compile
+
+- [torch.compile：一行装饰器的四段旅程](./L6-compile/compile-journey/index.md) —— 起步文

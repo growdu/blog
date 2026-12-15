@@ -56,7 +56,7 @@ CI 现生成。事实（母稿、规则表、台账、代码）进仓库；能�
 | 模块 | 位置 | 干什么 |
 | --- | --- | --- |
 | 内容编译 | `tools/sync-hexo.py` | `docs/` → `source/_posts/` + `source/images/`，重建 front matter，生成分类/标签/关于等页面与旧 URL 的重定向页 |
-| 合集页 | `tools/build-learning-path.py` | `data/learning-path.json` 的规则表 → `/learning/` 合集页（14 个当前 + 6 个历史 / 129 个系列） |
+| 合集页 | `tools/build-learning-path.py` | `data/learning-path.json` 的规则表 → `/learning/` 合集页（14 个当前 + 6 个历史 / 130 个系列） |
 | 成长路线 | `tools/build-journey.py` | `data/journey.json` 的分期 → `/journey/` 成长路线页（5 期主线 + 选修） |
 | 知识元数据树 | `tools/build-knowledge.py` | `data/knowledge/` 三级树（合集/系列/文档）的引导与校验（`bootstrap` / `validate`），以及两个构建期产物：面包屑快照 + 系列独立页（`runtime` / `pages`） |
 | 主题补丁 | `tools/patch-theme.py` | marker-based 幂等注入：SEO meta、mermaid UI、相关文章、PV、OG 卡片等 |
@@ -82,7 +82,7 @@ CI 现生成。事实（母稿、规则表、台账、代码）进仓库；能�
 - **学习路径**：全站内容按「**合集 → 系列 → 文章**」三级组织——**合集**是一门
   学科的入口与边界，**系列**是合集里的一个子模块（`L01` 这类 id），**文章**是
   最小的学习单元。**14 个合集在持续更新**（首页画出来的就是这十四个）+
-  **6 个历史合集**收在「历史学习路径」下 —— 合计 20 个合集 / 129 个系列。
+  **6 个历史合集**收在「历史学习路径」下 —— 合计 20 个合集 / 130 个系列。
   每个系列写明「读它之前该会什么、读完能做什么、下一篇读哪篇」。
   词汇是 2026-12-12 定稿的：旧称「赛道 / 阶段」一律改说「合集 / 系列」；
   机器键（`tracks` / `stages`）、目录名与 URL 一律不变，带日期的变更记录里
@@ -125,7 +125,7 @@ CI 现生成。事实（母稿、规则表、台账、代码）进仓库；能�
 
 三条规矩：
 
-1. **分期只引用现有系列，不新增分类**——129 个系列每个恰好归到一期；系列标题与
+1. **分期只引用现有系列，不新增分类**——130 个系列每个恰好归到一期；系列标题与
    文章清单全部来自规则表，不复制一份（复制就会多一处会漂移的地方）。
 2. **顺序不是我拍脑袋定的**：每一篇文章的**首次提交日期**固化在
    `data/date-overrides.json`，生成器按「期包含的系列」把这些文章的年份统计出来。
@@ -224,7 +224,7 @@ npm run build         # hexo generate + 建搜索索引
 npm run server        # 本地预览
 
 # 内容结构的两根轴（npm run sync 也会跑，这里是单独调）
-python3 tools/build-learning-path.py       # /learning/ 合集页（14 个当前 + 6 个历史 / 129 个系列）
+python3 tools/build-learning-path.py       # /learning/ 合集页（14 个当前 + 6 个历史 / 130 个系列）
 python3 tools/build-journey.py             # /journey/ 成长路线页（5 期主线 + 选修）
 python3 tools/build-journey.py --check     # 只检查：篇数自洽、站内链接无死链
 
@@ -264,7 +264,7 @@ pip install -r requirements/dev.txt        # pytest（跑测试用）
 
 根级 `tests/` 里除了站点的形状契约，还有两条**内容契约**：
 一是**术语守卫**（§2.4，退役词不许回流），二是**合集页与成长路线页的契约**
-（§2.3，129 个系列每个恰好归到一期、主线恰好 5 期、篇数自洽）。
+（§2.3，130 个系列每个恰好归到一期、主线恰好 5 期、篇数自洽）。
 
 ---
 
@@ -273,7 +273,7 @@ pip install -r requirements/dev.txt        # pytest（跑测试用）
 | 模块 | 状态 |
 | --- | --- |
 | 站点构建 | 成熟，CI 全自动（2~3 分钟）；构建完 rsync 到自建服务器原子切换，GitHub Pages 并行出一份 |
-| 内容结构 | 两根轴都已上线：`/learning/` 14 个当前合集 + 6 个历史（`/learning/history/`）、129 个系列，`/journey/` 5 期主线 + 选修；顺序从提交记录量出来，不是拍脑袋。第三级也已落地：系列独立页 + 文章页面包屑（知识元数据树 `data/knowledge/`）；postgresql 主线 25 章 |
+| 内容结构 | 两根轴都已上线：`/learning/` 14 个当前合集 + 6 个历史（`/learning/history/`）、130 个系列，`/journey/` 5 期主线 + 选修；顺序从提交记录量出来，不是拍脑袋。第三级也已落地：系列独立页 + 文章页面包屑（知识元数据树 `data/knowledge/`）；postgresql 主线 25 章 |
 | 审校 | 机器信号 + 范围台账 + 逐篇记录已落地；**术语守卫**（§2.4）守住退役词不回流；**源码引用闸门**把内核线的 `file:line` 引用逐条核过（失效引用清零），体检模式可按合集复检 |
 | 计数 | 站点 PV/UV 与文章阅读量由 Vercount（`cn.vercount.one/js`，协议兼容不蒜子的固定 ID）在浏览器端填充，不蒜子已整体退役；构建流水线不抓取或保存统计快照 |
 
