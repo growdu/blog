@@ -21,6 +21,16 @@
       "role": "core",
       "status": "published",
       "summary": "dynamo 追踪一段带循环与分支的函数：字节码主循环怎么逐条执行、张量运算怎么登记成 FX 节点、if 的三条出路（常量物理跳走、符号变守卫、张量断图）、for 循环的物理展开、边界守卫与循环内断图的整帧回退。"
+    },
+    {
+      "id": "L6-compile-min-cut-partition",
+      "title": "AOTAutograd：存还是重算的最小割",
+      "source": "docs/source-tracks/pytorch/L6-compile/min-cut-partition/index.md",
+      "permalink": "/2026/12/15/source-tracks/pytorch/L6-compile/min-cut-partition/",
+      "order": 20,
+      "role": "core",
+      "status": "published",
+      "summary": "AOTAutograd 的切分器：联合图怎么来的（反向被当场跑一遍录进图）、存还是重算怎么变成容量网络上的最小割（节点边=存储开销、依赖边=∞、禁令=source 侧）、Dinic 求解、禁止重算的算子清单与用户意志标注，以及切完拆两张图的机制。"
     }
   ]
 }
