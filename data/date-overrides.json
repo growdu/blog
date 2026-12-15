@@ -697,6 +697,7 @@
   "source-tracks/pytorch/L4-cuda-backend/stream-launch-graph/index.md": "2026-12-14 21:03:44",
   "source-tracks/pytorch/L5-distributed/all-reduce-journey/index.md": "2026-12-14 22:38:55",
   "source-tracks/pytorch/L5-distributed/ddp-buckets-hooks-overlay/index.md": "2026-12-14 23:12:56",
+  "source-tracks/pytorch/L5-distributed/tp-pp-sharding/index.md": "2026-12-14 23:21:15",
   "source-tracks/redis/L1-getting-started/learning-path/01-源码树地图与构建.md": "2026-12-04 00:00:00",
   "source-tracks/redis/L1-getting-started/learning-path/02-启动全流程与配置系统.md": "2026-12-04 00:00:00",
   "source-tracks/redis/L2-memory-and-strings/learning-path/03-zmalloc与内存记账.md": "2026-12-04 00:00:00",

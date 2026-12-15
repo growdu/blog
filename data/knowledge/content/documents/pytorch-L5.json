@@ -21,6 +21,16 @@
       "role": "core",
       "status": "published",
       "summary": "DDP 的三件套：构造期广播权重与切桶、AccumulateGrad 的 post hook 把反向接入集合通信、桶按 pending 计数就绪按序发射——通信与反向的重叠就这么来的。「卡通信还是卡计算」的判据。按本机源码树逐字核验。"
+    },
+    {
+      "id": "L5-distributed-tp-pp-sharding",
+      "title": "张量并行与流水线并行：两种切法",
+      "source": "docs/source-tracks/pytorch/L5-distributed/tp-pp-sharding/index.md",
+      "permalink": "/2026/12/14/source-tracks/pytorch/L5-distributed/tp-pp-sharding/",
+      "order": 20,
+      "role": "core",
+      "status": "published",
+      "summary": "模型放不下单卡之后的两种切法：张量并行把一层内的矩阵切开（Colwise/Rowwise 与两次集合通信）、流水线并行把层与层串起来（stage、microbatch 与 1F1B 调度）——各自的通信账与气泡代价。按本机源码树逐字核验。"
     }
   ]
 }

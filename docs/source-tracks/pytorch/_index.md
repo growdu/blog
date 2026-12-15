@@ -70,3 +70,4 @@ CUDA 后端与显存、分布式通信、编译链路——按真实源码逐层
 
 - [all_reduce：一次集合通信的完整旅程](./L5-distributed/all-reduce-journey/index.md) —— 起步文
 - [DDP：桶、钩子与重叠](./L5-distributed/ddp-buckets-hooks-overlay/index.md) —— 进阶文
+- [张量并行与流水线并行：两种切法](./L5-distributed/tp-pp-sharding/index.md) —— 进阶文
