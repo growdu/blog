@@ -31,6 +31,16 @@
       "role": "core",
       "status": "published",
       "summary": "AOTAutograd 的切分器：联合图怎么来的（反向被当场跑一遍录进图）、存还是重算怎么变成容量网络上的最小割（节点边=存储开销、依赖边=∞、禁令=source 侧）、Dinic 求解、禁止重算的算子清单与用户意志标注，以及切完拆两张图的机制。"
+    },
+    {
+      "id": "L6-compile-fusion-and-triton",
+      "title": "Inductor：算子怎么拼成 kernel",
+      "source": "docs/source-tracks/pytorch/L6-compile/fusion-and-triton/index.md",
+      "permalink": "/2026/12/15/source-tracks/pytorch/L6-compile/fusion-and-triton/",
+      "order": 30,
+      "role": "core",
+      "status": "published",
+      "summary": "Inductor 的调度与融合：FX 图怎么变成调度节点、can_fuse 的否定清单（stream 边界、strict reduction、extern 算子）、共享访存打分与 10 字节阈值、10 轮贪心配对循环、垂直/水平两类融合，以及融合产物怎么织成一个带 mask 的 Triton kernel。"
     }
   ]
 }

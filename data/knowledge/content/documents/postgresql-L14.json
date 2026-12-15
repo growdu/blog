@@ -606,6 +606,16 @@
       "status": "published",
       "summary": "没有主键的表怎么被逻辑复制?本文按 REL_18_7 源码走完行身份的完整链路:REPLICA IDENTITY FULL 把整行旧值打平进 WAL,订阅端拿类型缓存的等值操作符逐列比对找行,再对照 Oracle 的 supplemental logging 与 LOB 回源抓取,看两条产线对同一问题给出的不同答案。",
       "stage_id": "L14.2"
+    },
+    {
+      "id": "L14-replication-logical-always-secure-search-path",
+      "title": "逻辑复制：always-secure search path",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/always-secure-search-path/index.md",
+      "permalink": "/2026/12/15/source-tracks/postgresql/L14-replication-logical/always-secure-search-path/",
+      "order": 550,
+      "role": "core",
+      "status": "published",
+      "summary": "逻辑复制的 apply worker 与 walsender 会话为什么把 search_path 钉成空串：pg_catalog.set_config 与 SET 的真实差别、PGC_S_OVERRIDE 的优先级机制，以及 CVE-2018-1058 与 CVE-2020-14349 的威胁模型。"
     }
   ]
 }

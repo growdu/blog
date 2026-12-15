@@ -703,6 +703,7 @@
   "source-tracks/pytorch/L5-distributed/tp-pp-sharding/index.md": "2026-12-14 23:21:15",
   "source-tracks/pytorch/L6-compile/compile-journey/index.md": "2026-12-15 01:46:18",
   "source-tracks/pytorch/L6-compile/control-flow-three-exits/index.md": "2026-12-15 02:13:59",
+  "source-tracks/pytorch/L6-compile/fusion-and-triton/index.md": "2026-12-15 03:30:31",
   "source-tracks/pytorch/L6-compile/min-cut-partition/index.md": "2026-12-15 02:29:45",
   "source-tracks/redis/L1-getting-started/learning-path/01-源码树地图与构建.md": "2026-12-04 00:00:00",
   "source-tracks/redis/L1-getting-started/learning-path/02-启动全流程与配置系统.md": "2026-12-04 00:00:00",
