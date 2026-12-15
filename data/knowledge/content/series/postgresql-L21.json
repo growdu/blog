@@ -1,0 +1,41 @@
+{
+  "id": "L21",
+  "collection_id": "postgresql",
+  "title": "兼容性与迁移",
+  "summary": "能把 Oracle、SQL Server、MySQL 的一份 schema 与流量落到 PostgreSQL：兼容层用得上、语法差算得出、增量追得上、割接切得稳。",
+  "learning_goal": "能把 Oracle、SQL Server、MySQL 的一份 schema 与流量落到 PostgreSQL：兼容层用得上、语法差算得出、增量追得上、割接切得稳。",
+  "order": 200,
+  "status": "active",
+  "stages": [
+    {
+      "id": "L21.0",
+      "order": 0,
+      "title": "版图与路线",
+      "goal": "知道四家数据库各走哪条路迁 PostgreSQL，每条路的成本结构与选法。"
+    },
+    {
+      "id": "L21.1",
+      "order": 10,
+      "title": "Oracle 兼容",
+      "goal": "能把一份 Oracle 应用与数据落到 PostgreSQL：机制对照算得出改写量、ora2pg 走通全量、增量追得上。"
+    },
+    {
+      "id": "L21.2",
+      "order": 20,
+      "title": "SQL Server 兼容（Babelfish）",
+      "goal": "能判断一份 SQL Server 应用能不能走 Babelfish 路线上 PostgreSQL，并说清这条路线的边界与增量同步。"
+    },
+    {
+      "id": "L21.3",
+      "order": 30,
+      "title": "MySQL 兼容",
+      "goal": "能把一份 MySQL 应用与数据落到 PostgreSQL：方言差逐类心里有数、binlog 增量追得上。"
+    },
+    {
+      "id": "L21.4",
+      "order": 40,
+      "title": "迁移工程与割接",
+      "goal": "掌握跨源库通用的迁移工程方法：全量怎么搬、搬完怎么对账、割接怎么切。"
+    }
+  ]
+}

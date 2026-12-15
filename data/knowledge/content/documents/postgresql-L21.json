@@ -1,0 +1,17 @@
+{
+  "series_id": "L21",
+  "collection_id": "postgresql",
+  "items": [
+    {
+      "id": "L21-compat-compatibility-map",
+      "title": "兼容性版图：四家怎么落到 PG",
+      "source": "docs/source-tracks/postgresql/L21-compat/compatibility-map/index.md",
+      "permalink": "/2026/12/15/source-tracks/postgresql/L21-compat/compatibility-map/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "面对 Oracle、SQL Server、MySQL 三家存量，迁到 PostgreSQL 各有哪条路：Babelfish 走兼容层、Oracle 走机制改写、MySQL 走工具转换，增量统一 CDC，割接统一逻辑复制——四条路的成本结构与选法。",
+      "stage_id": "L21.0"
+    }
+  ]
+}
