@@ -5,7 +5,7 @@ description: "入口：src/backend/main/main.c:main()。"
 
 > 目标：理解“一个客户端连接 = 一个 backend 进程”的进程模型，掌握 postmaster 如何 fork / signal 整个家族，以及每个子进程的工作。
 
-## 2.1 进程家族一览
+## 1 进程家族一览
 
 ```
             +-----------------+
@@ -31,7 +31,7 @@ description: "入口：src/backend/main/main.c:main()。"
 | autovacuum launcher | `src/backend/postmaster/autovacuum.c:AutoVacLauncherMain` | 按表调度 autovacuum worker |
 | walsummarizer | `src/backend/postmaster/walsummarizer.c:WalSummarizerMain` | PG 16+：把 WAL 摘要写到 .summary 文件供逻辑复制/增量备份 |
 
-## 2.2 启动序列
+## 2 启动序列
 
 入口：`src/backend/main/main.c:main()`。
 
@@ -59,7 +59,7 @@ if (argc > 1) {
 7. **fork 各种辅助进程**：bgwriter / checkpointer / walwriter / walsummarizer / autovacuum launcher
 8. 进入主循环：监听 socket、accept 新连接、fork backend
 
-## 2.3 接受新连接
+## 3 接受新连接
 
 主循环的关键调用（伪代码）：
 ```c
@@ -106,7 +106,7 @@ PostgresMain(int argc, char *argv[])
 }
 ```
 
-## 2.4 信号机制
+## 4 信号机制
 
 PG 用自实现的 `pqsignal()` 取代 `sigaction()`，原因是同一信号在不同平台上行为不同，需要可移植封装。
 
@@ -124,7 +124,7 @@ PG 用自实现的 `pqsignal()` 取代 `sigaction()`，原因是同一信号在�
 
 **记住**：信号处理函数里 **几乎什么都不能做**，只能设标志位。所有清理工作都在主循环的“安全点”做。这点跟 Linux 内核的 `TASK_INTERRUPTIBLE` 思路一致。
 
-## 2.5 共享内存布局
+## 5 共享内存布局
 
 每个进程（postmaster 启动后所有子进程）通过 `shmem` 映射同一片内存：
 
@@ -156,7 +156,7 @@ shmem 起始
 
 每个 backend 还通过 dsm（dynamic shared memory）申请自己的私有段。GUC `dynamic_shared_memory_type` 控制实现（`posix` / `sysv` / `mmap` / `windows`）。
 
-## 2.6 进程间通信
+## 6 进程间通信
 
 PG 用三套机制：
 
@@ -168,7 +168,7 @@ PG 用三套机制：
 
 `MyLatch` 是 `pgproc.h` 里 Proc 结构体中的一个字段，postmaster 与各 backend 都映射到同一片内存里。
 
-## 2.7 一次 backend 的一生
+## 7 一次 backend 的一生
 
 ```
 fork (postmaster)
@@ -201,9 +201,9 @@ fork (postmaster)
    └── postmaster reaps
 ```
 
-## 2.8 实战练习
+## 8 实战练习
 
-### 2.8.1 数进程
+### 1 数进程
 
 ```sql
 postgres=# SELECT pid, application_name, backend_type, state, query
@@ -212,7 +212,7 @@ postgres=# SELECT pid, application_name, backend_type, state, query
 
 `backend_type` 会显示 `client backend / autovacuum worker / checkpointer / walwriter / background worker / etc.`。
 
-### 2.8.2 给 backend 发信号
+### 2 给 backend 发信号
 
 ```bash
 # 找到 backend 的 PID
@@ -222,7 +222,7 @@ kill -INT 12345       # fast shutdown: 取消当前 query
 kill -TERM 12345      # smart shutdown: 等当前 query 结束
 ```
 
-### 2.8.3 GDB 跟踪 fork
+### 3 GDB 跟踪 fork
 
 ```bash
 gdb --args ./install/bin/postgres -D /tmp/pgdata
@@ -234,7 +234,7 @@ gdb --args ./install/bin/postgres -D /tmp/pgdata
 
 然后 psql 连一下，观察 GDB 切到 backend 子进程，断点在 `PostgresMain`。
 
-### 2.8.4 看共享内存
+### 4 看共享内存
 
 ```bash
 # macOS
@@ -245,7 +245,7 @@ ipcs -m
 
 PG 启动时会创建一段以 `GlobalPostgresSharedMemory` 为 key 的 shmem。
 
-## 2.9 小结
+## 9 小结
 
 - 一个 client 连接 = 一个 backend 进程。**没有连接池**（除非用 PgBouncer）。
 - postmaster 是唯一监听进程，所有连接都从它 fork。
@@ -256,9 +256,9 @@ PG 启动时会创建一段以 `GlobalPostgresSharedMemory` 为 key 的 shmem。
 下一章（03）会从 backend 收到一条 SQL 那一刻开始，继续往里走。
 
 
-## 2.10 图示
+## 10 图示
 
-### 2.10.1 进程家族结构
+### 5 进程家族结构
 
 ```mermaid
 graph TB
@@ -283,7 +283,7 @@ graph TB
     B1 -->|完成/SIGTERM| PM
 ```
 
-### 2.10.2 backend 进程的生死时序
+### 6 backend 进程的生死时序
 
 ```mermaid
 sequenceDiagram
@@ -313,7 +313,7 @@ sequenceDiagram
     PM->>PM: reaper waitpid
 ```
 
-### 2.10.3 共享内存布局（横截面）
+### 7 共享内存布局（横截面）
 
 ```mermaid
 graph LR
@@ -337,7 +337,7 @@ graph LR
     style PA fill:#f3e5f5
 ```
 
-### 2.10.4 信号 vs latch vs shmem 对照
+### 8 信号 vs latch vs shmem 对照
 
 ```mermaid
 graph TB
@@ -351,7 +351,7 @@ graph TB
 
 > 图示配套源码：`src/backend/postmaster/{postmaster,bgwriter,checkpointer,walwriter,startup,autovacuum,walsummarizer}.c`，`src/backend/storage/ipc/{latch,procsignal}.c`，`src/backend/storage/lmgr/lwlock.c`。
 
-## 2.11 同系列前后文
+## 11 同系列前后文
 
 - 上一篇：[编译调试与代码布局](../../L01-main/learning-path/01-build-and-codebase.md)
   —— 编译出来的树长什么样、调子怎么下，接着看一个连接进来对应哪个进程。

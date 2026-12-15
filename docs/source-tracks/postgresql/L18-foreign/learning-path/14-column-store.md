@@ -5,9 +5,9 @@ description: "PG 的设计目标是 通用 OLTP： - 单条 SQL 经常涉及多�
 
 > 目标：搞清楚 OLTP 的行存与 OLAP 的列存的本质差异，了解 PG 原生为啥是行存、cstore_fdw / parquet_fdw / Hydra 怎么实现列存、PG 17/18 列存方向。**这是面试常被问、也是存储引擎内核最常被重构的方向之一**。
 
-## 14.1 行存 vs 列存：本质区别
+## 1 行存 vs 列存：本质区别
 
-### 14.1.1 行存布局（PG heap）
+### 1 行存布局（PG heap）
 
 ```
 Page 1 (8KB)
@@ -22,7 +22,7 @@ Page 1 (8KB)
 - 压缩：整行压缩（mixed 类型难压）
 - 适合：OLTP——点查、事务
 
-### 14.1.2 列存布局
+### 2 列存布局
 
 ```
 table: t (id, name, email)
@@ -37,7 +37,7 @@ files:
 - 压缩：同类型压缩比高（run-length、delta、dictionary）
 - 适合：OLAP——扫表聚合
 
-## 14.2 PG 为何原生是行存
+## 2 PG 为何原生是行存
 
 PG 的设计目标是 **通用 OLTP**：
 - 单条 SQL 经常涉及多列
@@ -50,16 +50,16 @@ PG 的设计目标是 **通用 OLTP**：
 
 PG 12+ 已有 BRIN（min/max per range）这种“准列存”，但不是真列存。
 
-## 14.3 cstore_fdw（Citus）
+## 3 cstore_fdw（Citus）
 
-### 14.3.1 起源
+### 3 起源
 
 Citus Data 公司早期为 PG 写的列存 FDW：
 - 仓库：https://github.com/citusdata/cstore_fdw
 - 状态：2018 年停止开发，被 parquet_fdw / Hydra 等取代
 - **教学价值高**：实现简洁，把 FDW 与列存思想讲清楚
 
-### 14.3.2 架构
+### 4 架构
 
 ```
                   FDW handler
@@ -77,7 +77,7 @@ Citus Data 公司早期为 PG 写的列存 FDW：
 
 **stripe**：每个列文件被切成 ~100k 行一组（默认）
 
-### 14.3.3 数据文件布局
+### 5 数据文件布局
 
 ```
 <relfilenode>_cstore/
@@ -101,7 +101,7 @@ column_N.dat:
 └──────────────────────────┘
 ```
 
-### 14.3.4 数据块（block）
+### 6 数据块（block）
 
 ```c
 // cstore_fdw 的内部 block 结构
@@ -118,7 +118,7 @@ struct CStoreColumnBlock {
 - `pglz`（PG 自带）
 - `zstd` / `lz4`（编译时开关）
 
-### 14.3.5 FDW 接口实现
+### 7 FDW 接口实现
 
 ```c
 // cstore_fdw.c
@@ -137,7 +137,7 @@ TupleTableSlot *cstore_IterateForeignScan(ForeignScanState *node);
 - `IterateForeignScan` 按列读 stripe，组装 tuple
 - 没实现 push-down 聚合（早期版本）
 
-### 14.3.6 优势与局限
+### 8 优势与局限
 
 **优势**：
 - 简单易读（适合学习）
@@ -150,9 +150,9 @@ TupleTableSlot *cstore_IterateForeignScan(ForeignScanState *node);
 - 不能索引（只能 stripe skip）
 - 已停止维护
 
-## 14.4 parquet_fdw
+## 4 parquet_fdw
 
-### 14.4.1 与 cstore_fdw 的差别
+### 9 与 cstore_fdw 的差别
 
 parquet_fdw 直接读 Parquet 格式文件：
 
@@ -165,7 +165,7 @@ Parquet 格式本身是列存，且支持：
 - predicate pushdown（min/max）
 - row group 分块
 
-### 14.4.2 接口
+### 10 接口
 
 ```sql
 postgres=# CREATE EXTENSION parquet_fdw;
@@ -175,7 +175,7 @@ postgres=# CREATE FOREIGN TABLE events (id int, name text, ts timestamp)
              OPTIONS (filename '/data/events.parquet');
 ```
 
-### 14.4.3 实战
+### 11 实战
 
 ```bash
 # 1. 用 python pandas 写 parquet
@@ -189,7 +189,7 @@ df.to_parquet('/tmp/events.parquet')
 psql -c "SELECT * FROM events WHERE id < 5;"
 ```
 
-## 14.5 pg_duckdb / pg_lakehouse
+## 5 pg_duckdb / pg_lakehouse
 
 DuckDB 嵌入式列存引擎 + FDW：
 
@@ -204,20 +204,20 @@ postgres=# CREATE FOREIGN TABLE events USING duckdb_fdw
 - 直接读 parquet / csv / json
 - 适合数仓/分析场景
 
-## 14.6 原生列存方向（PG 17/18）
+## 6 原生列存方向（PG 17/18）
 
 PG 17 起官方在做 native column store 的预研：
 
-### 14.6.1 zheap / zedstore
+### 12 zheap / zedstore
 
 - **zedstore**：CMU 学术实验项目，做原生列存引擎
 - 架构类似 HyPer / SAP HANA
 
-### 14.6.2 cbtree（PG 16+ 实验）
+### 13 cbtree（PG 16+ 实验）
 
 B-Tree 的列存版索引，配合 heap 列存。
 
-### 14.6.3 PG 18 的 vectorization
+### 14 PG 18 的 vectorization
 
 `src/backend/jit/llvm/vec_expr.c`：
 
@@ -225,9 +225,9 @@ B-Tree 的列存版索引，配合 heap 列存。
 - tuple deforming 批处理
 - 配合 AIO 让顺序读受益
 
-## 14.7 列存的几个关键工程问题
+## 7 列存的几个关键工程问题
 
-### 14.7.1 MVCC
+### 15 MVCC
 
 列存的 MVCC 难题：
 - 行存：t_xmin/xmax 写在 tuple header
@@ -240,7 +240,7 @@ B-Tree 的列存版索引，配合 heap 列存。
 
 cstore_fdw 用方案 1 的简化版：append-only。
 
-### 14.7.2 压缩算法
+### 16 压缩算法
 
 | 算法 | 适用 | 压缩比 |
 | --- | --- | --- |
@@ -252,7 +252,7 @@ cstore_fdw 用方案 1 的简化版：append-only。
 
 cstore_fdw 用 ZSTD + RLE 简易组合。
 
-### 14.7.3 Skip index / Zone map
+### 17 Skip index / Zone map
 
 ```c
 // stripe header
@@ -266,7 +266,7 @@ struct StripeFooter {
 
 查询时：`WHERE id > 100 AND id < 200` 时跳过 id.min/max 不满足的 stripe。
 
-### 14.7.4 矢量化执行
+### 18 矢量化执行
 
 ```c
 // 一次处理一批列数据
@@ -278,7 +278,7 @@ for (int i = 0; i < batch_size; i++) {
 
 PG 18 `src/backend/executor/execExpr.c` 已有部分矢量化。
 
-## 14.8 其他列存方案
+## 8 其他列存方案
 
 | 系统 | 类型 | 列存方式 |
 | --- | --- | --- |
@@ -292,7 +292,7 @@ PG 18 `src/backend/executor/execExpr.c` 已有部分矢量化。
 | Hydra | 列存 extension | 列存 + WiscKey |
 | Zedstore | 原生实验 | column |
 
-## 14.9 实战：cstore_fdw 安装与使用
+## 9 实战：cstore_fdw 安装与使用
 
 ```bash
 # 1. 编译 cstore_fdw（已停止维护，需要 PG 14 之前的版本）
@@ -325,7 +325,7 @@ psql -c "\COPY events_cstore FROM '/tmp/events.csv' WITH (FORMAT csv);"
 psql -c "SELECT count(*), name FROM events_cstore GROUP BY name;"
 ```
 
-## 14.10 实战：parquet_fdw 实战
+## 10 实战：parquet_fdw 实战
 
 ```bash
 # 1. 安装
@@ -354,7 +354,7 @@ OPTIONS (filename '/tmp/events.parquet');
 SELECT * FROM events;"
 ```
 
-## 14.11 实战：min/max skip 演示
+## 11 实战：min/max skip 演示
 
 ```sql
 -- 用 parquet_fdw 测 predicate pushdown
@@ -366,7 +366,7 @@ EXPLAIN VERBOSE SELECT * FROM events WHERE id < 2;
 EXPLAIN SELECT count(*) FROM events_cstore WHERE id > 1000000;
 ```
 
-## 14.12 决策：什么时候用列存
+## 12 决策：什么时候用列存
 
 | 场景 | 推荐 | 理由 |
 | --- | --- | --- |
@@ -377,7 +377,7 @@ EXPLAIN SELECT count(*) FROM events_cstore WHERE id > 1000000;
 | IoT 大宽表 | 列存 FDW | 单列聚合多 |
 | BI dashboard | 列存 + materialized view | 预聚合 |
 
-## 14.13 列存与 FDW 的关系
+## 13 列存与 FDW 的关系
 
 PG 的列存方案基本都是 **FDW**，因为：
 1. 原生修改内核涉及 catalog、MVCC、索引，工作量太大
@@ -389,7 +389,7 @@ FDW 的限制：
 - 性能比原生差（context switch）
 - 索引 / 触发器受限
 
-## 14.14 与专有列存对比
+## 14 与专有列存对比
 
 ```
                  行存（PG heap）   列存（cstore_fdw / native）
@@ -405,7 +405,7 @@ FDW 的限制：
 MVCC              强                弱
 ```
 
-## 14.15 列存 FDW 实现要点（教学向）
+## 15 列存 FDW 实现要点（教学向）
 
 如果你想自己写一个 mini 列存 FDW，按以下步骤：
 
@@ -421,7 +421,7 @@ MVCC              强                弱
    - 拼接 tuple
 8. **Push-down**：在 GetForeignPaths / GetForeignPlan 中调 ForeignPath 推 filter
 
-### 14.15.1 简化版代码（伪）
+### 19 简化版代码（伪）
 
 ```c
 static TupleTableSlot *
@@ -457,7 +457,7 @@ cstore_IterateForeignScan(ForeignScanState *node)
 }
 ```
 
-## 14.16 未来方向
+## 16 未来方向
 
 PG 17/18：
 - 矢量化的 executor 部分优化
@@ -469,7 +469,7 @@ PG 17/18：
 - vectorized executor 完整化
 - SIMD 优化
 
-## 14.17 小结
+## 17 小结
 
 - PG 原生是行存；列存通过 FDW（cstore_fdw / parquet_fdw / DuckDB FDW）实现
 - 列存优势：扫描快、压缩好、聚合快
@@ -478,7 +478,7 @@ PG 17/18：
 - 生产推荐：parquet_fdw（与数据湖集成）+ DuckDB FDW（嵌入式）
 - 原生列存是 PG 长期方向，目前还没到生产可用
 
-## 14.18 整个系列的总结
+## 18 整个系列的总结
 
 10+4 = 14 章，从编译调试到崩溃恢复、复制、列存，把 PG 18 源码的存储引擎主线串了起来。
 
@@ -502,9 +502,9 @@ PG 17/18：
 - 自己写一个 FDW / 改一个 AM
 
 
-## 14.19 图示
+## 19 图示
 
-### 14.19.1 行存 vs 列存本质对比
+### 20 行存 vs 列存本质对比
 
 ```mermaid
 graph TB
@@ -532,7 +532,7 @@ graph TB
     style COL fill:#c8e6c9
 ```
 
-### 14.19.2 cstore_fdw 内部架构
+### 21 cstore_fdw 内部架构
 
 ```mermaid
 graph TB
@@ -566,7 +566,7 @@ graph TB
     style ITER fill:#c8e6c9
 ```
 
-### 14.19.3 stripe 内部结构
+### 22 stripe 内部结构
 
 ```mermaid
 graph TB
@@ -588,7 +588,7 @@ graph TB
     style CMP fill:#ffccbc
 ```
 
-### 14.19.4 predicate pushdown 与 skip list
+### 23 predicate pushdown 与 skip list
 
 ```mermaid
 flowchart LR
@@ -609,7 +609,7 @@ flowchart LR
     style DROP fill:#ffccbc
 ```
 
-### 14.19.5 列存读路径时序
+### 24 列存读路径时序
 
 ```mermaid
 sequenceDiagram
@@ -645,7 +645,7 @@ sequenceDiagram
     PG-->>SQL: 完成
 ```
 
-### 14.19.6 列存未来方向 (PG 17/18)
+### 25 列存未来方向 (PG 17/18)
 
 ```mermaid
 graph TB
@@ -669,7 +669,7 @@ graph TB
 
 > 图示配套源码（cstore_fdw）：`src/backend/foreign/foreign.c`、`fdwapi.h`、`ext/cstore_fdw/cstore_fdw.c`、`ext/cstore_fdw/cstore_compression.c`、`ext/cstore_fdw/cstore_metadata.c`。
 
-## 14.20 同系列前后文
+## 20 同系列前后文
 
 - 上一篇：[扩展机制：hook、类型系统与 CREATE EXTENSION](../../L17-extensions/learning-path/21-extension-mechanism.md)
   —— 扩展机制讲完，看查询怎么被推到别的引擎去执行。

@@ -25,7 +25,7 @@ difficulty: 3
 >
 > 配套源码：REL_18_7（`/work/ai/cwork/postgres-rel18_7`）。行号一律以这棵树为准。
 
-## 17.1 目录表长什么样：pg_class 拆开看
+## 1 目录表长什么样：pg_class 拆开看
 
 先看最核心的一张目录表。`pg_class` 的定义在 `src/include/catalog/pg_class.h:32`，
 一行代表一个关系（表、索引、视图、序列、物化视图、分区表……）：
@@ -79,7 +79,7 @@ syscache 反复用到的：
 | `relchecks` | `pg_class.h:99` | CHECK 约束个数 | relcache 拉约束 |
 | `relreplident` | `pg_class.h:120` | 复制身份 | 逻辑复制 |
 
-### 17.1.1 目录表自己也带索引
+### 1 目录表自己也带索引
 
 这是「一切皆表」最硬的一条证据。`pg_class` 自己有三个索引，
 定义在 `src/include/catalog/pg_class.h:158`：
@@ -101,7 +101,7 @@ MAKE_SYSCACHE(RELNAMENSP, pg_class_relname_nsp_index, 128);
 **B-tree 索引扫描**，不是顺序扫描。syscache 的慢路径正是这么干的——下一节会
 看到，`SearchCatCacheMiss` 直接拿 `cc_indexoid` 开一个索引扫描。
 
-### 17.1.2 MAKE_SYSCACHE：目录表与缓存的绑定点
+### 2 MAKE_SYSCACHE：目录表与缓存的绑定点
 
 紧跟着索引定义的两行 `MAKE_SYSCACHE` 是整个 syscache 体系的入口：
 
@@ -120,7 +120,7 @@ bootstrap 阶段被 `genbki.pl` 展开成两份生成文件：`src/include/catal
 
 **看到 `MAKE_SYSCACHE` 就该明白：这张目录表有一个专用的按键缓存。**
 
-## 17.2 读目录的三条路
+## 2 读目录的三条路
 
 「读目录」不是一种操作，是三种。选哪条路，取决于你要的是**一个关系描述符**、
 **一行目录元组**，还是**一批行**。
@@ -135,7 +135,7 @@ bootstrap 阶段被 `genbki.pl` 展开成两份生成文件：`src/include/catal
 syscache 未命中时要去读目录表的索引。这条「未命中就落到索引扫描」的边，
 是理解后面所有内容的关键。
 
-## 17.3 relcache：把关系「打开」成描述符
+## 3 relcache：把关系「打开」成描述符
 
 relcache 缓存的对象是 **`Relation`**——一个描述符结构体，定义在
 `src/include/utils/rel.h:55`。它里面最要紧的两块是：
@@ -149,7 +149,7 @@ relcache 缓存的对象是 **`Relation`**——一个描述符结构体，定�
 描述符当前是否有效，`rd_isnailed`（`rel.h:62`）标记它是不是被「钉」在缓存里的
 系统表。
 
-### 17.3.1 取描述符的主入口
+### 3 取描述符的主入口
 
 `RelationIdGetRelation()` 在 `src/backend/utils/cache/relcache.c:2154`。
 它是「按 OID 打开一个关系」的入口，`table_open` 之类的宏最终都落到它：
@@ -217,7 +217,7 @@ RelationIdGetRelation(Oid relationId)
 3. **未命中**时走 `RelationBuildDesc()`（`relcache.c:1114`）。它去 `pg_class`
    里捞那一行，顺带把 `pg_attribute` 的行拼成 `TupleDesc`。
 
-### 17.3.2 建描述符：pg_class 行 + pg_attribute 行
+### 4 建描述符：pg_class 行 + pg_attribute 行
 
 `RelationBuildDesc()`（`src/backend/utils/cache/relcache.c:1114`）的主干是：
 `ScanPgRelation()` 拿到 `pg_class` 行 → `AllocateRelationDesc()` 分配描述符 →
@@ -262,7 +262,7 @@ RelationIdGetRelation(Oid relationId)
 **这就串起来了**：relcache 描述符里的列信息，来源正是 syscache 的近亲——
 一次走索引的目录扫描。
 
-### 17.3.3 nailed 条目与 relcache init file
+### 5 nailed 条目与 relcache init file
 
 有一批关系是「钉」在缓存里的（`rd_isnailed`）：`pg_class`、`pg_attribute`、
 `pg_proc`、`pg_type`、`pg_database` 这些系统表本身。它们在 relcache 还没完全
@@ -279,7 +279,7 @@ RelationIdGetRelation(Oid relationId)
 `RegisterRelcacheInvalidation()` 里有一段专门在提交时标记它要删
 （`src/backend/utils/cache/inval.c:651`）。
 
-### 17.3.4 relcache 条目的生命周期
+### 6 relcache 条目的生命周期
 
 ```mermaid
 stateDiagram-v2
@@ -297,13 +297,13 @@ stateDiagram-v2
 而是「标记为脏，下次用到时再读」。DDL 风暴期间，这个 laziness 决定了成本
 落在**下一次访问**上，而不是落在**失效消息处理**上。
 
-## 17.4 syscache：目录行的键值缓存
+## 4 syscache：目录行的键值缓存
 
 relcache 缓存的是「打开的关系描述符」，syscache 缓存的是「目录行的键值对」。
 两者的键不一样：relcache 的键是 OID，syscache 的键是**复合键**——
 由 `MAKE_SYSCACHE` 指定的那条索引的前 N 列构成。
 
-### 17.4.1 CatCache：一张哈希表加一堆链表
+### 7 CatCache：一张哈希表加一堆链表
 
 syscache 的底层结构是 `CatCache`，定义在 `src/include/utils/catcache.h:44`：
 
@@ -411,7 +411,7 @@ normal entry so far as avoiding catalog searches is concerned.」
 `CatCList`（`catcache.h:159`）是「用前 K 个键查出来的所有行」的集合，
 用来支持「按名字前缀列出所有候选」这类半键查询。
 
-### 17.4.2 初始化：85 个缓存一次建好
+### 8 初始化：85 个缓存一次建好
 
 `InitCatalogCache()` 在 `src/backend/utils/cache/syscache.c:109`：
 
@@ -458,7 +458,7 @@ of a cache happens upon first use of that cache**」——初始化阶段**不�
 同时它把两张 OID 数组（`SysCacheRelationOid` 与 `SysCacheSupportingRelOid`）
 排序去重，供 `RelationHasSysCache()`（`syscache.c:745`）做二分查找。
 
-### 17.4.3 负缓存：「这个对象不存在」也是一条缓存
+### 9 负缓存：「这个对象不存在」也是一条缓存
 
 `SearchCatCacheInternal` 在哈希桶里找到 `ct->negative == true` 的条目时，
 **直接返回 NULL**。也就是说，「查不到」这件事本身被缓存下来了。
@@ -516,7 +516,7 @@ of a cache happens upon first use of that cache**」——初始化阶段**不�
 `IsBootstrapProcessingMode()` 判断），因为 bootstrap 阶段的失效机制还没起来，
 建了就清不掉。
 
-### 17.4.4 syscache 提供的具体查找接口
+### 10 syscache 提供的具体查找接口
 
 `syscache.c` 提供 `SearchSysCache` / `SearchSysCache1..4`
 （`syscache.c:208`-`syscache.c:254`）、`SearchSysCacheExists`
@@ -528,7 +528,7 @@ of a cache happens upon first use of that cache**」——初始化阶段**不�
 而是给出 `get_rel_name()`、`get_attnum()`、`get_relnatts()` 这类
 「拿到我要的那个字段」的函数。内核代码几乎都走 `lsyscache.c` 这一层。
 
-## 17.5 查找路径：快路径与慢路径
+## 5 查找路径：快路径与慢路径
 
 一次 syscache 查找分两段。快路径是哈希表比对，慢路径是真的去扫目录表。
 
@@ -686,7 +686,7 @@ flowchart TD
 
 这就是 `stale` 变量的来处。它是 PG 里「缓存与失效互相踩」的典型补丁点。
 
-### 17.5.1 哈希与等值：一批硬编码快路径
+### 11 哈希与等值：一批硬编码快路径
 
 `GetCCHashEqFuncs()`（`src/backend/utils/cache/catcache.c:285`）根据键列的类型
 挑哈希函数与等值函数，并对常见类型做了**硬编码快路径**：`bool`/`char`、
@@ -702,11 +702,11 @@ flowchart TD
 那是 `syscache.c` 里给 OID 数组做 `qsort` 用的比较器，跟 catcache 的键比较
 不是一回事。）
 
-## 17.6 写路径：目录被改了之后
+## 6 写路径：目录被改了之后
 
 缓存是「读」出来的，所以「失效」必须挂在「写」上。目录的写有两条入口。
 
-### 17.6.1 目录专用的写接口
+### 12 目录专用的写接口
 
 `src/backend/catalog/indexing.c` 提供了三个便利函数，把「改目录」这件事
 和「改普通表」这件事区分开：
@@ -719,7 +719,7 @@ flowchart TD
 内部先 `CatalogOpenIndexes()`（`indexing.c:43`）建索引描述信息，再
 `CatalogIndexInsert()`（`indexing.c:75`）逐个插。
 
-### 17.6.2 真正的失效点在 heap 层
+### 13 真正的失效点在 heap 层
 
 关键在于：**失效消息不是在 `CatalogTupleInsert` 里发的**，而是在更底层的
 heap 操作里发的。`heap_insert()`（`src/backend/access/heap/heapam.c:2083`）
@@ -742,7 +742,7 @@ heap 操作里发的。`heap_insert()`（`src/backend/access/heap/heapam.c:2083`
 这个设计的含义是：**任何对系统目录的写——不论是 DDL 命令还是扩展自己插的
 目录行——都自动获得失效广播**。扩展作者不需要记得手动发消息。
 
-### 17.6.3 失效不是立刻发生，而是推迟到命令边界
+### 14 失效不是立刻发生，而是推迟到命令边界
 
 `CacheInvalidateHeapTuple()` 走 `CacheInvalidateHeapTupleCommon()`
 （`src/backend/utils/cache/inval.c:1436`）。这个函数的前置检查很关键：
@@ -817,12 +817,12 @@ CommandEndInvalidationMessages(void)
 `inval.c` 的文件头注释（`src/backend/utils/cache/inval.c:8`）把这段设计
 讲得很清楚，值得完整读一遍。
 
-## 17.7 失效广播：跨进程怎么传
+## 7 失效广播：跨进程怎么传
 
 到这一步为止，改动方的本地缓存已经安排好了。但**别的 backend** 不知道
 你改了目录。这就是失效广播要解决的问题。
 
-### 17.7.1 消息长什么样
+### 15 消息长什么样
 
 共享失效消息是 `SharedInvalidationMessage` 联合体，
 定义在 `src/include/storage/sinval.h:124`。最常用的是 catcache 那一支：
@@ -853,7 +853,7 @@ typedef struct
 （`src/backend/utils/cache/catcache.c:617`）解释了原因：VACUUM FULL 会重写
 系统目录的物理布局，按 TID 匹配会失效，所以只按哈希值比，接受少量误伤。
 
-### 17.7.2 共享队列与它的锁
+### 16 共享队列与它的锁
 
 消息先进**进程本地**的 `InvalidationMsgsGroup`（在 `TopTransactionContext` 里），
 提交时再进**共享内存**的 SI 队列。
@@ -901,7 +901,7 @@ typedef struct
 所以 **DDL 并发度高的场景，失效广播会在 `SInvalWriteLock` 上排队**。
 一个提交了几百条目录改动的 DDL 事务，可能把别的提交事务堵在写锁上。
 
-### 17.7.3 接收端：AcceptInvalidationMessages
+### 17 接收端：AcceptInvalidationMessages
 
 接收侧的入口是 `AcceptInvalidationMessages()`，
 `src/backend/utils/cache/inval.c:930`。它调 `ReceiveSharedInvalidMessages()`
@@ -963,7 +963,7 @@ in processing a transaction」（`src/backend/utils/cache/inval.c:927`）。
 所以「别的进程改的目录，你什么时候能看见」这个问题的答案不是「立刻」，
 而是「**下一次碰目录的时候**」——可能是下一条语句，也可能是下一个事务。
 
-### 17.7.4 完整时序
+### 18 完整时序
 
 ```mermaid
 sequenceDiagram
@@ -997,7 +997,7 @@ sequenceDiagram
    commit before sending SI messages」讲的就是这个顺序要求。
 3. **接收端的延迟**（消息进队列 → 对方取走）：对方在自己的语句边界取走。
 
-## 17.8 失效的粒度与代价
+## 8 失效的粒度与代价
 
 失效的粒度决定了 DDL 的影响半径。三种粒度，从细到粗：
 
@@ -1007,7 +1007,7 @@ sequenceDiagram
 | 整表 | `CacheInvalidateCatalog()` | 该目录表的所有 catcache 条目 | 该表全部缓存作废 |
 | 全局 | `InvalidateSystemCaches()` | 全部 catcache + 全部 relcache + smgr | 全部缓存作废并重建 |
 
-### 17.8.1 行级失效：按哈希值，不按行
+### 19 行级失效：按哈希值，不按行
 
 `CatCacheInvalidate()`（`src/backend/utils/cache/catcache.c:636`）：
 
@@ -1048,7 +1048,7 @@ sequenceDiagram
 哈希值，就会连带作废一个无辜的条目。PG 接受这个代价，换来消息体积只有
 16 字节（`src/include/storage/sinval.h:90` 的注释「field layout chosen to pack into 16 bytes」）。
 
-### 17.8.2 整表失效：VACUUM FULL 与 CLUSTER
+### 20 整表失效：VACUUM FULL 与 CLUSTER
 
 `CacheInvalidateCatalog()`（`src/backend/utils/cache/inval.c:1612`）把整张目录表
 的缓存全部作废。它的注释说明了用途：VACUUM FULL / CLUSTER 会**重排**系统目录
@@ -1057,7 +1057,7 @@ sequenceDiagram
 调用点在 `src/backend/commands/cluster.c:1481` —— `CLUSTER` 与 `VACUUM FULL`
 对系统目录走的都是这条重写路径。
 
-### 17.8.3 全局失效：SI 队列溢出
+### 21 全局失效：SI 队列溢出
 
 如果某个 backend 长时间不取消息（比如卡在一个长事务里），SI 环形缓冲区会被
 填满。缓冲区是有限的（`MAXNUMMESSAGES`，见 `sinvaladt.c` 的配置注释段），
@@ -1095,13 +1095,13 @@ InvalidateSystemCaches(void)
 一个 backend 的全部目录缓存作废，接下来它做的每一件涉及目录的事
 （打开表、查类型、规划查询）都要重新读目录。
 
-## 17.9 relcache 的失效更重
+## 9 relcache 的失效更重
 
 relcache 的失效比 syscache 重，因为它作废的是**一个关系描述符**——
 里面包含 `TupleDesc`、AM 初始化状态、索引列表、约束、规则、策略，
 重建成本远高于重建一行元组。
 
-### 17.9.1 三个入口
+### 22 三个入口
 
 `src/backend/utils/cache/inval.c` 提供了三个粒度的 relcache 失效：
 
@@ -1136,7 +1136,7 @@ CacheInvalidateRelcacheByRelid(Oid relid)
 `src/backend/commands/indexcmds.c:1839`（`CREATE INDEX CONCURRENTLY` 收尾）
 与 `src/backend/commands/tablecmds.c:21304`。
 
-### 17.9.2 收到失效之后做什么
+### 23 收到失效之后做什么
 
 接收端走 `RelationCacheInvalidateEntry()`（`relcache.c:2994`）→
 `RelationFlushRelation()`（`relcache.c:2883`）。后者根据**引用计数**
@@ -1219,7 +1219,7 @@ RelationFlushRelation(Relation relation)
 只把里面的 `rd_rel`、`rd_att` 等字段换掉。所以正在跑的执行器节点手里的
 `Relation *` 指针依然有效。
 
-### 17.9.3 高层缓存的回调
+### 24 高层缓存的回调
 
 relcache 与 syscache 之上还有若干「派生缓存」：类型缓存 `typcache.c`、
 计划缓存 `plancache.c`、relfilenumber 映射 `relfilenumbermap.c`。
@@ -1231,11 +1231,11 @@ relcache 与 syscache 之上还有若干「派生缓存」：类型缓存 `typca
 `src/backend/utils/cache/plancache.c:153`、
 `src/backend/utils/cache/relfilenumbermap.c:125`。
 
-## 17.10 目录快照：事务内的一份目录视图
+## 10 目录快照：事务内的一份目录视图
 
 前面提过一句：**catcache 失效时会连带作废目录快照**。这一节把这条线补完。
 
-### 17.10.1 目录快照是什么
+### 25 目录快照是什么
 
 一条查询在开始时抓一份目录快照，整个事务内看的是同一份目录视图。
 入口是 `GetCatalogSnapshot()`，`src/backend/utils/time/snapmgr.c:384`：
@@ -1265,7 +1265,7 @@ GetCatalogSnapshot(Oid relid)
 存放在 `snapmgr.c` 的静态变量里，由 `RegisteredSnapshots` 配对堆管理。
 它的生命周期覆盖整个事务，直到被 `InvalidateCatalogSnapshot()` 作废。
 
-### 17.10.2 与 MVCC 快照的关系：两套东西
+### 26 与 MVCC 快照的关系：两套东西
 
 | | MVCC 数据快照 | 目录快照 |
 | --- | --- | --- |
@@ -1282,7 +1282,7 @@ GetCatalogSnapshot(Oid relid)
 
 反过来则不成立：事务快照可以比目录快照旧。
 
-### 17.10.3 目录快照与 ActiveSnapshot 的关系
+### 27 目录快照与 ActiveSnapshot 的关系
 
 `PushActiveSnapshot()`（`snapmgr.c:680`）把一个快照压成「当前活跃快照」，
 影响的是**普通表扫描**。目录快照不参与这个栈——它是独立的静态变量。
@@ -1300,7 +1300,7 @@ GetCatalogSnapshot(Oid relid)
 也就是说，**凡是「以目录表身份」扫目录的代码，拿到的都是目录快照，
 不是事务快照**。这是「系统目录一般用最新可见的快照扫描」这句老话的具体落点。
 
-### 17.10.4 哪些表没有 catcache：快照失效消息
+### 28 哪些表没有 catcache：快照失效消息
 
 有一批目录表**没有** syscache（比如 `pg_depend`、`pg_db_role_setting`）。
 对它们，catcache 失效消息发不出来，于是改发**快照失效消息**
@@ -1352,7 +1352,7 @@ RelationInvalidatesSnapshotsOnly(Oid relid)
 | 在快照失效名单里 | 靠快照失效消息作废 |
 | 两者都不是 | 每次访问都重建快照（最贵） |
 
-### 17.10.5 目录快照与全局 xmin
+### 29 目录快照与全局 xmin
 
 目录快照被直接塞进 `RegisteredSnapshots` 配对堆
 （`snapmgr.c:437` 的 `pairingheap_add`）。源码注释说明了原因：
@@ -1370,11 +1370,11 @@ advancing PGPROC->xmin」。
 「we don't want to continue holding the catalog snapshot if it might mean that
 the global xmin horizon can't advance」。
 
-## 17.11 目录行的删除与 VACUUM
+## 11 目录行的删除与 VACUUM
 
 这一节回答一个具体问题：**删掉一行目录记录，磁盘上的东西什么时候真的没了？**
 
-### 17.11.1 目录删除：物理清理延后
+### 30 目录删除：物理清理延后
 
 `CatalogTupleDelete()`（`src/backend/catalog/indexing.c:365`）：
 
@@ -1411,7 +1411,7 @@ time; cleanup will be done later by VACUUM.」
 2. **索引条目不立刻清理**，留给 VACUUM；
 3. 失效消息在提交时广播，别的 backend 作废缓存。
 
-### 17.11.2 关于「等所有 backend 都失效过才真删」
+### 31 关于「等所有 backend 都失效过才真删」
 
 一个流传很广的说法是：PG 在删目录行之前，要等所有 backend 都失效过自己的
 缓存副本，才能真删。**在 REL_18_7 里，这个机制不存在。**
@@ -1437,13 +1437,13 @@ PG18 的现状是这样一套机制：
 就还在缓存里**。PG 用锁把窗口关小——DDL 拿的是 `AccessExclusiveLock`，
 持有期间不会有其它 backend 在读这张表，所以缓存里的旧行不会被读到。
 
-### 17.11.3 物理文件删除也推迟到提交
+### 32 物理文件删除也推迟到提交
 
 删表时，**物理文件的删除**同样推迟到事务提交之后。
 `smgrDoPendingDeletes()`（`src/backend/catalog/storage.c:673`）在事务收尾时
 统一执行。所以 `DROP TABLE` 之后、事务提交之前，文件还在磁盘上。
 
-### 17.11.4 pg_class 膨胀
+### 33 pg_class 膨胀
 
 目录表是普通表，也就承受普通表的所有问题。**分区表是 pg_class 膨胀的
 头号来源**：每个分区一行 `pg_class`、一行 `pg_attribute`（每个列一行）、
@@ -1452,9 +1452,9 @@ PG18 的现状是这样一套机制：
 一张 1000 分区的表，`pg_attribute` 会有 1000 × 列数 行。分区数量涨到几千，
 `pg_attribute` 就会变成全库最大的表之一，而**每一次 DDL 都要扫它**。
 
-## 17.12 坑点
+## 12 坑点
 
-### 17.12.1 DDL 期间的目录锁等待
+### 34 DDL 期间的目录锁等待
 
 `ALTER TABLE` 要拿目标表的 `AccessExclusiveLock`，同时要改 `pg_class` /
 `pg_attribute` / `pg_index`——**改目录表本身也要拿目录表的锁**。
@@ -1470,7 +1470,7 @@ PG18 的现状是这样一套机制：
 那是 `SELECT ... FOR UPDATE` 走 `table_tuple_lock()` 时的行锁，
 和目录删除不是同一件事。）
 
-### 17.12.2 大量分区表下的 CacheInvalidateRelcacheAll
+### 35 大量分区表下的 CacheInvalidateRelcacheAll
 
 `CacheInvalidateRelcacheAll()`（`inval.c:1658`）会作废**所有**关系的
 relcache 条目。调用点包括 `src/backend/commands/publicationcmds.c:1192`
@@ -1481,13 +1481,13 @@ relcache 条目。调用点包括 `src/backend/commands/publicationcmds.c:1192`
 一旦触发，所有 backend 的所有关系描述符都要重建。分区表越多，
 每个 backend 手上的关系描述符越多，重建成本越大。
 
-### 17.12.3 SI 队列溢出 → 全量重置
+### 36 SI 队列溢出 → 全量重置
 
-见 17.8.3。这是「DDL 高并发 + 有长事务」时最典型的雪崩点：
+见 8.3。这是「DDL 高并发 + 有长事务」时最典型的雪崩点：
 一个卡住的长事务让 SI 队列塞满，溢出后一堆 backend 同时全量重置缓存，
 磁盘 IO 瞬间抬高。
 
-### 17.12.4 负缓存与并发 CREATE 的竞态
+### 37 负缓存与并发 CREATE 的竞态
 
 负缓存不是问题，**负缓存 + 事务隔离**才是。backend A 查一个不存在的表，
 记下负缓存；backend B 同时 `CREATE TABLE` 并提交；A 在**下一次取失效消息之前**
@@ -1498,18 +1498,18 @@ relcache 条目。调用点包括 `src/backend/commands/publicationcmds.c:1192`
 时被本地失效消息清掉（`inval.c:1420` 的 `LocalExecuteInvalidationMessage`），
 所以同事务内是能查到的。
 
-### 17.12.5 别自己发失效消息
+### 38 别自己发失效消息
 
 扩展如果绕过 `CatalogTupleInsert` 直接改目录表的堆，会**丢掉失效广播**——
 因为失效消息挂在 heap 层（`heapam.c:2277`），不在 `indexing.c` 里。
 正确做法是用 `CatalogTupleInsert` / `CatalogTupleUpdate` / `CatalogTupleDelete`。
 
-### 17.12.6 误伤：哈希碰撞导致的额外失效
+### 39 误伤：哈希碰撞导致的额外失效
 
 行级失效只带 32 位哈希值。目录表行数多、缓存大的时候，碰撞带来的额外
 失效会持续存在。它不影响正确性，只影响命中率。
 
-## 17.13 怎么验证
+## 13 怎么验证
 
 | 手段 | 命令 / 断点 | 能看到什么 | 代价 |
 | --- | --- | --- | --- |
@@ -1557,7 +1557,7 @@ WHERE relname IN ('pg_class', 'pg_attribute', 'pg_index')
 ORDER BY pg_total_relation_size(oid) DESC;
 ```
 
-## 17.14 坑点速查表
+## 14 坑点速查表
 
 | 现象 | 根因 | 定位点 | 处理方向 |
 | --- | --- | --- | --- |
@@ -1570,7 +1570,7 @@ ORDER BY pg_total_relation_size(oid) DESC;
 | ALTER PUBLICATION 后全库抖动 | `CacheInvalidateRelcacheAll` | `inval.c:1658` | 错开批量改发布 |
 | 重启后 relcache 内容变了 | relcache init file 被作废重建 | `relcache.c:6223` / `inval.c:651` | 属正常行为 |
 
-## 17.15 常见误区
+## 15 常见误区
 
 **误区一：「系统目录是特殊的存储」。**
 不是。`pg_class` 就在 `base/` 目录下，有堆文件有索引，可以用普通 SQL 查。
@@ -1599,7 +1599,7 @@ syscache 条目在 `CacheMemoryContext` 里分配（`catcache.c:920`），
 「NOTE: These fields are not present in a relcache entry's rd_rel field」
 （`src/include/catalog/pg_class.h:135`）。
 
-## 17.16 反模式
+## 16 反模式
 
 - **在扩展里绕过目录写接口直接改堆**。省下几行代码，换来别人看不到你的改动。
 - **在热路径上反复 `SearchSysCache` 而不 `ReleaseSysCache`**。
@@ -1611,7 +1611,7 @@ syscache 条目在 `CacheMemoryContext` 里分配（`catcache.c:920`），
 - **用 `debug_discard_caches = 1` 做性能测试**。它慢一到两个数量级，
   测出来的数没有参考价值。
 
-## 17.17 源码引用索引
+## 17 源码引用索引
 
 | 主题 | 文件:行 | 说明 |
 | --- | --- | --- |
@@ -1671,7 +1671,7 @@ syscache 条目在 `CacheMemoryContext` 里分配（`catcache.c:920`），
 | 命令计数递增 | `src/backend/access/transam/xact.c:1101` | `CommandCounterIncrement()` |
 | 本地缓存刷新 | `src/backend/access/transam/xact.c:1589` | `AtCCI_LocalCache()` |
 
-## 17.18 核心机制总结
+## 18 核心机制总结
 
 | 问题 | 答案 | 源码落点 |
 | --- | --- | --- |
@@ -1694,7 +1694,7 @@ syscache 条目在 `CacheMemoryContext` 里分配（`catcache.c:920`），
 | 与 MVCC 快照的关系 | 两套：目录结构可见性 vs 数据行可见性 | `snapmgr.c:271`、`snapmgr.c:384` |
 | 目录行何时真删 | 逻辑立即、物理由 VACUUM 回收；无「等所有 backend 失效」的同步点 | `indexing.c:365` |
 
-## 17.19 同系列前后文
+## 19 同系列前后文
 
 - 上一篇：[事务与锁：PostgreSQL 怎么管并发](../../L05-access-transam/learning-path/08-locks-and-concurrency.md)
   —— 行锁讲完，看元数据怎么被读进缓存、怎么失效。
@@ -1709,7 +1709,7 @@ syscache 条目在 `CacheMemoryContext` 里分配（`catcache.c:920`），
 - 延伸：[系统目录：读一张表的 9 步流程](../postgresql-read-catalog-table/index.md)
   —— 从 `StartTransactionCommand` 到 `CommitTransactionCommand` 的完整读取流程。
 
-## 17.20 参考资料
+## 20 参考资料
 
 - PostgreSQL 官方文档：
   [Chapter 51. Overview of PostgreSQL Internals](https://www.postgresql.org/docs/18/catalogs.html)、

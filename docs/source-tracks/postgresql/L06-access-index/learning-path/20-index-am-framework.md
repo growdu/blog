@@ -22,7 +22,7 @@ difficulty: 3
 >
 > 配套源码：REL_18_7（`/work/ai/cwork/postgres-rel18_7`）。行号一律以这棵树为准。
 
-## 20.1 一个索引方法要做什么：通用层的分工
+## 1 一个索引方法要做什么：通用层的分工
 
 先给结论，再说细节。
 
@@ -57,9 +57,9 @@ PostgreSQL 把「索引」抽象成了一张**函数指针表**，叫 `IndexAmRo
 这张表就是本章要拆的东西。下面按「注册 → 契约 → 扫描 → 耦合 → 构建」
 的顺序走一遍。
 
-## 20.2 AM 的注册与发现：pg_am、amhandler 与 relcache
+## 2 AM 的注册与发现：pg_am、amhandler 与 relcache
 
-### 20.2.1 pg_am 系统表
+### 1 pg_am 系统表
 
 一个索引方法要在数据库里被认出来，需要在 `pg_am` 里占一行。这张表很短，
 定义在 `src/include/catalog/pg_am.h:29`：
@@ -100,7 +100,7 @@ CATALOG(pg_am,2601,AccessMethodRelationId)
 `TableAmRoutine`）。两者共用一张表，靠 `amtype` 区分。查的时候用 syscache
 `AMOID`（`src/include/catalog/pg_am.h:54`）。
 
-### 20.2.2 CREATE ACCESS METHOD 的落地
+### 2 CREATE ACCESS METHOD 的落地
 
 注册一个方法，SQL 层面是 `CREATE ACCESS METHOD`，实现在
 `src/backend/commands/amcmds.c:43`：
@@ -134,7 +134,7 @@ CreateAccessMethod(CreateAmStmt *stmt)
 再 `recordDependencyOnCurrentExtension`——所以 handler 属于某个扩展时，
 扩展被 DROP 会连带把这个 AM 带走。
 
-### 20.2.3 relcache 里的 rd_indam：handler 怎么变成 rd_indam
+### 3 relcache 里的 rd_indam：handler 怎么变成 rd_indam
 
 `pg_am` 里存的只是 handler 的 OID。要真正用起来，还得把它变成
 `IndexAmRoutine` 结构体。这一步发生在 relcache 里。
@@ -253,7 +253,7 @@ flowchart TD
     RDX -.托管.-> RDI
 ```
 
-## 20.3 IndexAmRoutine：一张表管住所有索引方法
+## 3 IndexAmRoutine：一张表管住所有索引方法
 
 `IndexAmRoutine` 定义在 `src/include/access/amapi.h:230`。它分成两大块：
 上面一段是**能力位**（`bool` 与 OID），下面一段是**函数指针**。
@@ -296,7 +296,7 @@ flowchart TD
 } IndexAmRoutine;
 ```
 
-### 20.3.1 能力位：这张表声明「我是什么形状的索引」
+### 4 能力位：这张表声明「我是什么形状的索引」
 
 | 字段 | 含义 | 谁读它 |
 | --- | --- | --- |
@@ -325,7 +325,7 @@ flowchart TD
 优化器大量依赖能力位做剪枝——比如 `amcanorder` 为假，索引就永远不可能
 满足 `ORDER BY`，不用进候选集。
 
-### 20.3.2 函数指针：按职责分成七组
+### 5 函数指针：按职责分成七组
 
 | 组 | 字段 | 调用时机 | 通用层入口 |
 | --- | --- | --- | --- |
@@ -349,9 +349,9 @@ flowchart TD
   答不上再走核心代码里的通用判定。这条路支撑了
   `pg_indexam_has_property()` 这类 SQL 函数。
 
-## 20.4 扫描的生命周期：从 beginscan 到 endscan
+## 4 扫描的生命周期：从 beginscan 到 endscan
 
-### 20.4.1 beginscan：谁分配 IndexScanDesc
+### 6 beginscan：谁分配 IndexScanDesc
 
 `index_beginscan`（`src/backend/access/index/indexam.c:256`）是执行器
 （`src/backend/executor/nodeIndexscan.c:109`）调的入口。它转手调
@@ -427,7 +427,7 @@ index_beginscan_internal(Relation indexRelation,
 所以 `IndexScanDesc` 里那些 `xs_` 字段都是**跨层契约**，
 `opaque` 是**私有领地**。
 
-### 20.4.2 ScanKey：谓词怎么下推给索引方法
+### 7 ScanKey：谓词怎么下推给索引方法
 
 谓词下推的载体是 `ScanKey`（`src/include/access/skey.h:64`）：
 
@@ -479,7 +479,7 @@ WHERE 条件
 对 B-tree 来说，只有在用 lossy 的操作符（比如带 `COLLATE` 不确定的比较）
 时才会置 `xs_recheck`。
 
-### 20.4.3 getnext：AM 只交出 TID
+### 8 getnext：AM 只交出 TID
 
 这是整个通用层最核心的一段。`index_getnext_slot`
 （`src/backend/access/index/indexam.c:720`）：
@@ -590,7 +590,7 @@ sequenceDiagram
 `ambeginscan` / `amrescan` / `amgettuple` / `amendscan` 四个调用点上，
 其余全是通用层的活。
 
-### 20.4.4 rescan、endscan 与 mark/restore
+### 9 rescan、endscan 与 mark/restore
 
 `index_rescan`（`src/backend/access/index/indexam.c:356`）用于**重扫**——
 嵌套循环的内层每轮都要重扫一次。它做三件事：释放上一轮的 buffer pin、
@@ -633,7 +633,7 @@ index_restrpos(IndexScanDesc scan)
 把这条讲清楚了。这条断言的代价是：**用非 MVCC 快照（比如 `SnapshotAny`）
 的归并连接会直接断言失败**。
 
-## 20.5 index scan 与 bitmap heap scan：两种扫描形态的分工
+## 5 index scan 与 bitmap heap scan：两种扫描形态的分工
 
 AM 有两个取数入口：`amgettuple`（一次给一个 TID）与 `amgetbitmap`
 （一次给一批 TID）。通用层分别是 `index_getnext_slot` 与
@@ -739,11 +739,11 @@ B-tree 两种都能做？**答案不在通用层，在 AM 自己填的函数指�
 Index Scan 用上；只填 `amgetbitmap`，就只能被 Bitmap Index Scan 用上。
 这就是「AM 能力决定计划形态」的确切落点。**
 
-## 20.6 索引与 heap 的耦合点：可见性判定归谁
+## 6 索引与 heap 的耦合点：可见性判定归谁
 
 这是本章最容易被误解的地方，也是源码里最值得细读的一段。
 
-### 20.6.1 index_fetch_heap 把活交给 table AM
+### 10 index_fetch_heap 把活交给 table AM
 
 `index_fetch_heap`（`src/backend/access/index/indexam.c:679`）只做一件事：
 调 `table_index_fetch_tuple`。注意参数里有 `scan->xs_snapshot`——快照
@@ -786,7 +786,7 @@ index_fetch_heap(IndexScanDesc scan, TupleTableSlot *slot)
 MVCC 快照下它再转给 `HeapTupleSatisfiesMVCC`
 （`src/backend/access/heap/heapam_visibility.c:960`）。
 
-### 20.6.2 快照语义在哪一层
+### 11 快照语义在哪一层
 
 这里要纠正一个常见说法：**「PG 18 把快照可见性判定下沉到索引方法」
 在本源码树里不成立**。REL_18_7 的 `IndexAmRoutine` 里没有
@@ -808,7 +808,7 @@ MVCC 快照下它再转给 `HeapTupleSatisfiesMVCC`
 比如假如有一个 AM 能在索引条目上直接记录「这条对应的事务是否可见」，
 它就能跳过回表——但通用的 AM 框架没有给这个口子。
 
-### 20.6.3 HOT 链与 kill_prior_tuple
+### 12 HOT 链与 kill_prior_tuple
 
 `index_fetch_heap` 里的 `all_dead` 标志有额外含义：如果整条 HOT 链
 扫下来全是死元组，通用层就置 `kill_prior_tuple`，告诉 AM
@@ -819,7 +819,7 @@ MVCC 快照下它再转给 `HeapTupleSatisfiesMVCC`
 不做这件事，因为主库上被 kill 的元组在备库上未必同样不可见，
 乱 kill 会破坏备库的 MVCC。
 
-## 20.7 支持函数：pg_amproc 目录与 amsupport
+## 7 支持函数：pg_amproc 目录与 amsupport
 
 有些函数不是任何 WHERE 条件的算子实现，没法放进 `pg_amop`。
 它们是**支持函数**，住在 `pg_amproc`（`src/include/catalog/pg_amproc.h:43`）：
@@ -928,9 +928,9 @@ AM 回给通用层五个数：索引启动代价、索引总代价、选择率�
 AM 只负责「索引侧」那一块。** 这是一个清晰的取舍：结构相关的定价交给
 结构的主人，跨结构的加法交给通用层。
 
-## 20.8 索引构建：ambuild 与并发构建
+## 8 索引构建：ambuild 与并发构建
 
-### 20.8.1 index_build 与 table_index_build_scan
+### 13 index_build 与 table_index_build_scan
 
 构建入口在 `src/backend/catalog/index.c:3031` 的 `index_build`。
 它做四件事：决定要不要并行构建、调 `ambuild`、处理 UNLOGGED 的 init fork、
@@ -986,7 +986,7 @@ PG 18 提供的通用入口是 `table_index_build_scan`
 这解释了一个现象：`CREATE INDEX` 之后，表里明明已经删掉的行仍然可能
 出现在索引里——索引是按「物理上还在」建的，清理要等 VACUUM。
 
-### 20.8.2 CREATE INDEX CONCURRENTLY 的两趟流程
+### 14 CREATE INDEX CONCURRENTLY 的两趟流程
 
 `CREATE INDEX CONCURRENTLY` 的骨架在 `src/backend/commands/indexcmds.c:545`
 的 `DefineIndex` 里，注释在 `src/backend/catalog/index.c:3316` 的
@@ -1031,7 +1031,7 @@ flowchart TD
 事务），不能对系统目录用（`src/backend/catalog/index.c:855` 附近有检查），
 临时表上会被强制降级成非并发构建（`src/backend/commands/indexcmds.c:618`）。
 
-### 20.8.3 并行扫描：另一组回调
+### 15 并行扫描：另一组回调
 
 并行**查询**（不是并行构建）用的是另外三个回调
 （`src/include/access/amapi.h:316-318`）：
@@ -1046,7 +1046,7 @@ flowchart TD
 `src/backend/access/index/indexam.c:549` 明确假设是空操作。
 只有 B-tree 实现了它们（`src/backend/access/nbtree/nbtree.c:172-174`）。
 
-## 20.9 优化器怎么看到 AM
+## 9 优化器怎么看到 AM
 
 把前面几节串起来，优化器侧的接触面其实很窄：
 
@@ -1073,7 +1073,7 @@ flowchart TD
 （`amoptionalkey = true`，`src/backend/access/nbtree/nbtree.c:136`），
 而有些 AM 不允许。
 
-## 20.10 非 B-tree 方法怎么填同一套接口
+## 10 非 B-tree 方法怎么填同一套接口
 
 拿 GIN 举例，对照着看一遍。GIN 的 handler 在
 `src/backend/access/gin/ginutil.c:38`：
@@ -1138,7 +1138,7 @@ contrib 里的 bloom（`contrib/bloom/blutils.c:103`）则是一个**最小实�
 然后 `CREATE ACCESS METHOD`。剩下的（与 heap 打交道、驱动扫描、
 接进优化器）都是通用层的活。
 
-## 20.11 坑点速查表
+## 11 坑点速查表
 
 | 现象 | 根因 | 定位点 | 处理方向 |
 | --- | --- | --- | --- |
@@ -1154,7 +1154,7 @@ contrib 里的 bloom（`contrib/bloom/blutils.c:103`）则是一个**最小实�
 | 扩展升级后索引行为变了 | handler 函数 OID 变了，`pg_am` 行随之变化 | `src/backend/utils/cache/relcache.c:1542` | handler 属于扩展时，升级会改 OID；relcache 会重建，但要确认扩展版本兼容 |
 | 索引扫描计划不走位图 | `amhasgetbitmap` 还要求 table AM 支持位图扫描 | `src/backend/optimizer/util/plancat.c:330` | 换 table AM 或接受现状 |
 
-## 20.12 怎么验证
+## 12 怎么验证
 
 | 手段 | 命令 / 方法 | 能看到什么 |
 | --- | --- | --- |
@@ -1175,7 +1175,7 @@ contrib 里的 bloom（`contrib/bloom/blutils.c:103`）则是一个**最小实�
 不只取决于 AM，还取决于**命中行数估计**——行数少走 Index Scan，
 行数多走 Bitmap Heap Scan，同一个 B-tree 索引两种计划都可能出现。
 
-## 20.13 常见误区
+## 13 常见误区
 
 **误区一：「索引方法是插件，插进去就能用」。**
 `CREATE ACCESS METHOD` 只登记了名字与 handler；真正的接入还需要 opclass
@@ -1209,7 +1209,7 @@ PG 18 里通用层只查 `amcanbuildparallel` 这个开关
 通用层只加总；索引侧那笔账是 `amcostestimate` 自己算的
 （`src/backend/optimizer/path/costsize.c:628`）。
 
-## 20.14 反模式
+## 14 反模式
 
 - **在索引方法里自己实现可见性判定**。既容易错，又和 table AM 的判定
   重复，结果是同一行在不同路径下可见性不一致。
@@ -1222,7 +1222,7 @@ PG 18 里通用层只查 `amcanbuildparallel` 这个开关
   ——`amvalidate`（`src/backend/access/index/amapi.c:198`）会检查 opclass
   的定义是否与 AM 的能力一致。
 
-## 20.15 源码引用索引
+## 15 源码引用索引
 
 | 主题 | 文件:行号 | 说明 |
 | --- | --- | --- |
@@ -1286,7 +1286,7 @@ PG 18 里通用层只查 `amcanbuildparallel` 这个开关
 | bloom handler | `contrib/bloom/blutils.c:103` | `blhandler()` |
 | 支持函数目录 | `src/include/catalog/pg_amproc.h:43` | `pg_amproc` 定义 |
 
-## 20.16 核心机制总结
+## 16 核心机制总结
 
 | 问题 | 答案 | 源码落点 |
 | --- | --- | --- |
@@ -1307,7 +1307,7 @@ PG 18 里通用层只查 `amcanbuildparallel` 这个开关
 | 并发建索引几趟 | 目录 → 建内容 → 校验补漏 → 标 valid | `indexcmds.c:1706`、`index.c:3379` |
 | 并行构建谁调度 | 通用层只给 worker 数，AM 内部自己并行 | `index.c:3056` |
 
-## 20.17 同系列前后文
+## 17 同系列前后文
 
 - 上一篇：[优化器：从 Query 到 Plan](../../L11-optimizer/learning-path/18-optimizer-cost-model.md)
   —— 计划里的索引路径怎么被生成 —— 索引通用层与扫描接口。
@@ -1316,7 +1316,7 @@ PG 18 里通用层只查 `amcanbuildparallel` 这个开关
 - 延伸：[PostgreSQL 核心特性全景](../../L06-access-index/postgresql-core-features/index.md)
   —— 12 大特性的设计动因与实现原理总览。
 
-## 20.18 参考资料
+## 18 参考资料
 
 - PostgreSQL 官方文档：
   [Chapter 11. Indexes](https://www.postgresql.org/docs/18/indexes.html)、

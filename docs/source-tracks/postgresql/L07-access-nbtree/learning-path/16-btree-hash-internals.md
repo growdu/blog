@@ -23,7 +23,7 @@ difficulty: 4
 > 读者在分裂期间为什么不被锁住？`_bt_check_unique()` 在两个并发事务插同一
 > 个键时谁等谁？索引为什么会膨胀？以及——PG 18 的 Hash 索引到底能不能并发写？
 
-## 16.1 一个 B-tree 页面由什么拼起来
+## 1 一个 B-tree 页面由什么拼起来
 
 PostgreSQL 的索引页和堆页用的是同一套页格式：`src/include/storage/bufpage.h`
 里的 `PageHeaderData`。索引页只是多了一段「special space」，专门放索引自己的
@@ -117,9 +117,9 @@ PG 18 的树里没有这个符号。
 顺带说一句：网上和旧文档里常提到的 `_bt_splitlock` 这个符号，在 PG 18 的
 `src/backend/access/nbtree/` 与 `src/include/access/nbtree.h` 里**不存在**
 （grep 零命中）。B-tree 的分裂并发靠的是「页级内容锁 + 右链 + high key」，
-不是一把全局分裂锁。后面 16.7 节会把机制讲清楚。
+不是一把全局分裂锁。后面 7 节会把机制讲清楚。
 
-## 16.2 叶页与内部页：pivot 元组与下行链接
+## 2 叶页与内部页：pivot 元组与下行链接
 
 同一种页结构，装的东西不一样。
 
@@ -156,14 +156,14 @@ just a downlink (i.e. all attributes are truncated away).
 另外，pivot 元组里可以出现「早就被 VACUUM 杀掉的元组」残留的键值——
 它只用来定位，不参与业务语义。
 
-## 16.3 插入路径：从 _bt_doinsert 到 _bt_insertonpg
+## 3 插入路径：从 _bt_doinsert 到 _bt_insertonpg
 
 一次插入的骨架是：
 
 1. `_bt_doinsert()`（`src/backend/access/nbtree/nbtinsert.c:102`）——入口，
    负责去重准备与唯一性检查的调度；
 2. `_bt_search_insert()`（`nbtinsert.c:317`）——从根往下找插入位置；
-3. `_bt_check_unique()`（`nbtinsert.c:408`）——唯一索引的并发检查（16.9 节）；
+3. `_bt_check_unique()`（`nbtinsert.c:408`）——唯一索引的并发检查（9 节）；
 4. `_bt_findinsertloc()`（`nbtinsert.c:815`）——定位到具体页与页内偏移；
 5. `_bt_insertonpg()`（`nbtinsert.c:1105`）——真正落盘，必要时分裂。
 
@@ -220,7 +220,7 @@ flowchart TD
 这期间左页会被打上 `BTP_INCOMPLETE_SPLIT` 标志，读者会把它当成「缺下行
 链接」处理，而不是误判成「这页被删了」。
 
-## 16.4 分裂的产物：左页、右页与 high key
+## 4 分裂的产物：左页、右页与 high key
 
 分裂把一页变成两页，并把中间那个键「提」到父页当分隔键。
 
@@ -275,7 +275,7 @@ PG 的选择值得注意，注释写在 `src/backend/access/nbtree/nbtinsert.c:1
 把并发写放大。取舍的代价是：内部页的键空间一旦移动，就得连着改父页的
 分隔键——这正是 PG 禁止「跨父节点合并页」的原因（`src/backend/access/nbtree/README:270-277`）。
 
-## 16.5 页内有序数组：二分查找与数组搬移
+## 5 页内有序数组：二分查找与数组搬移
 
 页内元组不是链表，是**按偏移递增的紧凑数组**，行指针数组也按偏移递增。
 两条性质合起来，才能做二分。
@@ -333,7 +333,7 @@ PG 的选择值得注意，注释写在 `src/backend/access/nbtree/nbtinsert.c:1
 | 删除（普通 DELETE） | 只改行指针状态 | O(1) |
 | 删除（VACUUM） | 行指针状态 + 物理搬移回收空间 | O(页内剩余项数) |
 
-## 16.6 元页：根在哪、版本号与快速根
+## 6 元页：根在哪、版本号与快速根
 
 元页固定是 0 号页（`BTREE_METAPAGE`），内容是 `BTMetaPageData`，
 定义在 `src/include/access/nbtree.h:104-120`：
@@ -460,7 +460,7 @@ typedef struct BTMetaPageData
 **最右路径**的起点。之后如果只有左子树分裂，根不变，最右路径可能变，
 于是 `btm_fastroot` 会与 `btm_root` 分家。
 
-## 16.7 并发控制：读者为什么不被分裂挡住
+## 7 并发控制：读者为什么不被分裂挡住
 
 B-tree 用的是 Lehman & Yao 算法（1981）。PG 的
 `src/backend/access/nbtree/README:6-12` 开头就点明了：
@@ -597,7 +597,7 @@ sequenceDiagram
 **取舍**：L&Y 的代价是树不会自动合并页（PG 干脆不合并），删除后空间
 可能留在原地，这就有了后面的索引膨胀问题。
 
-## 16.8 一次分裂写了几个页、几条 WAL
+## 8 一次分裂写了几个页、几条 WAL
 
 这是最容易被问倒的问题。答案取决于分裂的是叶页还是内部页。
 
@@ -664,7 +664,7 @@ nbtree 的 WAL 记录家族集中在 `src/backend/access/nbtree/nbtxlog.c`：
 
 怎么验证？看 `pg_waldump`，一条分裂记录会带上 2~4 个 block id。
 
-## 16.9 唯一索引：_bt_check_unique 的等待语义
+## 9 唯一索引：_bt_check_unique 的等待语义
 
 唯一索引的难点不在「查一遍有没有重复」，而在「两个并发事务同时插同一个
 键」。PG 的解法是：先做一次**无锁预检**，真的有冲突才升级到带等待的
@@ -695,7 +695,7 @@ PG 靠把 heap TID 当成键的**隐式 tiebreaker** 来保证 B-tree 里键的�
 `log_lock_waits = on`，复现两个事务同时插同一唯一键，看 `pg_locks` 里的
 等待关系。
 
-## 16.10 删除与 VACUUM：延迟删除、半死页与索引膨胀
+## 10 删除与 VACUUM：延迟删除、半死页与索引膨胀
 
 索引里的删除和堆里的删除**不是同一时刻**发生的。
 
@@ -806,7 +806,7 @@ it, but it's still linked to its siblings.
 
 删掉的页超过索引总页数的 5%（`/ 20`）才触发一次专门清理。
 
-## 16.11 Hash 索引（一）：桶到页的映射与四类页
+## 11 Hash 索引（一）：桶到页的映射与四类页
 
 Hash 索引和 B-tree 是两套完全不同的思路：它不做有序比较，而是把键哈希成
 一个 32 位值，再映射到一个桶号。
@@ -897,7 +897,7 @@ typedef struct HashPageOpaqueData
 
 `hasho_prevblkno` 这个字段在两种页上含义不同：溢出页上它是链上的前驱
 块号；**主桶页上它存的是「上次分裂时的 `hashm_maxbucket`」**。这个约定
-是元页缓存失效检测的关键——见 16.12 节。
+是元页缓存失效检测的关键——见 12 节。
 
 ```mermaid
 flowchart LR
@@ -914,7 +914,7 @@ flowchart LR
 而且因为哈希不保序，Hash 索引**不提供顺序扫描**——`hash.c:69` 的
 `amconsistentordering = false` 就是这个意思。
 
-## 16.12 Hash 索引（二）：分裂策略与并发模型
+## 12 Hash 索引（二）：分裂策略与并发模型
 
 ### 分裂的触发
 
@@ -1045,12 +1045,12 @@ INSERT INTO t VALUES (2);       -- 触发扩容 → 想拿桶 7 的清理锁 →
 relcache 里缓存一份元页副本（`src/backend/access/hash/hashpage.c:1508`
 的 `_hash_getcachedmetap()`）。
 
-怎么知道缓存过期了？靠 16.11 节说的 `hasho_prevblkno` 约定：主桶页上
+怎么知道缓存过期了？靠 11 节说的 `hasho_prevblkno` 约定：主桶页上
 记着「上次分裂时的 `hashm_maxbucket`」，如果它比缓存里的
 `hashm_maxbucket` 还大，说明缓存过期了。判定在
 `src/backend/access/hash/hashpage.c:1608`。
 
-## 16.13 「PG 18 的 hash 索引不支持并发写」——逐条核对后的结论
+## 13 「PG 18 的 hash 索引不支持并发写」——逐条核对后的结论
 
 这个说法在流传，但**源码不支持它**。我把核对过程摆出来，你可以自己复现。
 
@@ -1152,7 +1152,7 @@ git -C /work/ai/cwork/postgres-rel18_7 log \
 **索引更小、插入更快**（不用比较、不用维护有序结构）。但 PG 的 Hash 索引
 在 PG 18 也没能翻盘，社区实践基本倒向 B-tree。
 
-## 16.14 坑点速查表
+## 14 坑点速查表
 
 | 现象 | 根因 | 定位点 | 处理方向 |
 | --- | --- | --- | --- |
@@ -1167,7 +1167,7 @@ git -C /work/ai/cwork/postgres-rel18_7 log \
 | 找不到 `_bt_splitlock` | 这个符号在 PG 18 不存在 | `src/include/access/nbtree.h` 全文无此名 | 分裂并发靠右链 + high key，不是全局锁 |
 | 想给 B-tree 加 Bloom 过滤 | PG 18 的 nbtree 没有 Bloom；BRIN 有 `*_bloom_ops` 操作类，`contrib/bloom` 是独立 AM | `src/include/catalog/pg_opclass.dat:272`（`bytea_bloom_ops`）、`contrib/bloom/bloom--1.0.sql:12` | BRIN 用 bloom 操作类；独立 bloom AM 用 `USING bloom` |
 
-## 16.15 常见误区
+## 15 常见误区
 
 1. 「B-tree 分裂要加一把全局分裂锁」——没有 `_bt_splitlock` 这个东西，
    并发靠页级内容锁、右链和 high key。
@@ -1177,7 +1177,7 @@ git -C /work/ai/cwork/postgres-rel18_7 log \
    靠的是这两条性质。
 4. 「`btm_root` 就是根页」——它是真根；查找用的常是 `btm_fastroot`
    （最右路径上的有效根），见 `nbtpage.c:361-400`。
-5. 「PG 18 的 hash 索引不支持并发写」——核对下来不成立，见 16.13 节。
+5. 「PG 18 的 hash 索引不支持并发写」——核对下来不成立，见 13 节。
 6. 「hash 索引不能并发写是因为桶分裂」——桶分裂是局部的；真正的全局串行
    点是每次插入都要锁元页。
 7. 「DELETE 会立刻把索引项删掉」——不会，索引项的清理由 VACUUM 负责。
@@ -1186,7 +1186,7 @@ git -C /work/ai/cwork/postgres-rel18_7 log \
 9. 「PG 18 的 B-tree 支持 Bloom 过滤加速插入」——没有。PG 18 的 bloom 是
    BRIN 的操作类和 `contrib/bloom` 这个独立 AM。
 
-## 16.16 反模式
+## 16 反模式
 
 - 用 Hash 索引承载需要唯一约束或需要 `ORDER BY` 走索引的表——能力位直接
   把你挡在门外（`hash.c:65-86`）。
@@ -1199,7 +1199,7 @@ git -C /work/ai/cwork/postgres-rel18_7 log \
 - 在插入路径上依赖 `INSERT ... ON CONFLICT` 的幂等性却不设事务边界——
   并发下只能保证「不产生重复行」，不能保证「只成功一次」。
 
-## 16.17 源码引用索引
+## 17 源码引用索引
 
 | 主题 | 文件:行号 | 说明 |
 | --- | --- | --- |
@@ -1249,7 +1249,7 @@ git -C /work/ai/cwork/postgres-rel18_7 log \
 | hash 元页缓存 | `src/backend/access/hash/hashpage.c:1508` | `_hash_getcachedmetap()` |
 | hash 四类页 | `doc/src/sgml/hash.sgml:116-122` | 官方口径 |
 
-## 16.18 核心机制总结
+## 18 核心机制总结
 
 | 问题 | 答案 | 源码落点 |
 | --- | --- | --- |
@@ -1267,7 +1267,7 @@ git -C /work/ai/cwork/postgres-rel18_7 log \
 | hash 的并发怎么控制？ | 内容锁 + pin + 清理锁；小桶先锁，元页最后 | `hash/README:142-165` |
 | PG 18 的 hash 能并发写吗？ | 能；PG 18 未改并发模型，真正的全局串行点是元页锁 | `hashinsert.c:196`、`hashpage.c:641` |
 
-## 16.19 同系列前后文
+## 19 同系列前后文
 
 - 上一篇：[B-Tree 索引](../../L06-access-index/learning-path/07-btree-index.md)
   —— B-tree 的分裂与并发、Hash 索引的实现。
@@ -1281,7 +1281,7 @@ git -C /work/ai/cwork/postgres-rel18_7 log \
 - 配套：[WAL 与恢复](../../L09-xlog/learning-path/09-wal-and-recovery.md)
   —— 上面那些 `btree_xlog_*` 记录怎么被 redo。
 
-## 16.20 参考资料
+## 20 参考资料
 
 - 官方文档：<https://www.postgresql.org/docs/18/indexes-types.html>
   （索引类型对比）、<https://www.postgresql.org/docs/18/sql-createindex.html>

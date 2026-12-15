@@ -25,7 +25,7 @@ difficulty: 3
 >
 > 配套源码：REL_18_7（`/work/ai/cwork/postgres-rel18_7`）。行号一律以这棵树为准。
 
-## 19.1 一条 CREATE TABLE 的六站全景
+## 1 一条 CREATE TABLE 的六站全景
 
 把整条链先摊开，后面每节回头填细节。六个站点如下：
 
@@ -67,7 +67,7 @@ flowchart TD
 否则同一个事务里的后续语句看不到刚写进去的行。目录快照与命令计数器的关系，
 L08 那章讲得更细。
 
-## 19.2 站点一：从 SQL 文本到解析树
+## 2 站点一：从 SQL 文本到解析树
 
 `RawStmt` 是语法分析的产物外层包装，定义在
 `src/include/nodes/parsenodes.h:2085`：
@@ -136,7 +136,7 @@ PG 17 及更早的版本里，这些字段装的是一个 `UtilityStmt` 包装�
 「先剥壳、再看壳里的联合体标签」变成「直接看节点标签」——差别就在
 `switch (nodeTag(parsetree))` 这一行上。
 
-## 19.3 站点二：命令分派
+## 3 站点二：命令分派
 
 分派从 Portal 开始。`PortalRun`（`src/backend/tcop/pquery.c:689`）按
 `portal->strategy` 分流，utility 语句走 `PortalRunUtility`
@@ -233,7 +233,7 @@ ProcessUtility(PlannedStmt *pstmt,
 `PreventCommandIfParallelMode`（`src/backend/tcop/utility.c:422`）会拦住
 并行模式下的 DDL。
 
-### 19.3.1 快路径与慢路径
+### 1 快路径与慢路径
 
 不是所有 utility 命令都走 `ProcessUtilitySlow`（`src/backend/tcop/utility.c:1092`）。
 慢路径的存在只为事件触发器（event trigger）——需要「DDL 命令开始」与
@@ -281,7 +281,7 @@ ProcessUtility(PlannedStmt *pstmt,
 快路径的例子是 `DROP` 与 `RENAME`：先问一句「这个对象类型支持事件触发器吗」，
 不支持就直接做，支持才转慢路径（`src/backend/tcop/utility.c:977-988`）。
 
-### 19.3.2 几个分支长什么样
+### 2 几个分支长什么样
 
 `CREATE TABLE` 落在慢路径的 `T_CreateStmt` 分支：
 
@@ -393,7 +393,7 @@ ProcessUtility(PlannedStmt *pstmt,
 												  "CREATE INDEX CONCURRENTLY");
 ```
 
-`CONCURRENTLY` 的守卫就写在这里。后面 19.10 节再展开。
+`CONCURRENTLY` 的守卫就写在这里。后面 10 节再展开。
 
 `DROP` 与 `RENAME` 在慢路径的末尾：
 
@@ -414,7 +414,7 @@ ProcessUtility(PlannedStmt *pstmt,
 关系类走 `RemoveRelations`（`src/backend/commands/tablecmds.c:1560`），
 其它对象走 `RemoveObjects`。
 
-### 19.3.3 ALTER TABLE 的子命令会绕回来
+### 3 ALTER TABLE 的子命令会绕回来
 
 `ALTER TABLE ... ADD CONSTRAINT ... USING INDEX` 这类命令会在处理过程中
 生成新的 utility 命令。PG 为此准备了一条回跳路径：
@@ -459,7 +459,7 @@ ProcessUtilityForAlterTable(Node *stmt, AlterTableUtilityContext *context)
 它造了一个新的 `PlannedStmt` 包装，把上下文标成
 `PROCESS_UTILITY_SUBCOMMAND`，再走一遍 `ProcessUtility`。
 
-## 19.4 DDL 节点化与读写支持
+## 4 DDL 节点化与读写支持
 
 旧资料里常说「utility 命令需要 `ReadFuncs`/`WriteFuncs`，因为它们要被序列化」。
 这句话在 PG 18 需要重新校准。
@@ -610,7 +610,7 @@ UtilityContainsQuery(Node *parsetree)
 `CREATE TABLE AS`、`EXPLAIN`、`DECLARE CURSOR` 都会把一条 `Query` 藏在
 utility 节点里，这段代码负责一路钻到非 utility 的那个 `Query`。
 
-## 19.5 站点三：目录改动
+## 5 站点三：目录改动
 
 系统目录不是特殊存储——`pg_class`、`pg_attribute`、`pg_type` 都是普通表，
 有自己的堆文件与 B-tree 索引。改它们用的是三个原语，都在
@@ -705,7 +705,7 @@ HOT（heap-only tuple）行的索引项在主索引里是多余的，所以直�
 **要点**：改系统目录和改用户表走的是**同一套原语**。区别只在锁与顺序：
 目录表上的写会触发全局失效广播（见 L08 那章），代价比用户表高得多。
 
-## 19.6 目录改动与文件改动：谁先谁后
+## 6 目录改动与文件改动：谁先谁后
 
 这是本章最容易被含糊过去的一点。`heap_create_with_catalog`
 （`src/backend/catalog/heap.c:1432`）的内部顺序是：
@@ -893,7 +893,7 @@ sequenceDiagram
 文件清理是事务收尾的一部分。前提是**事务正常收尾**：如果进程在事务中途
 被 `SIGKILL`，文件会残留，这是崩溃恢复里 `smgr` 负责清理的场景。
 
-## 19.7 ALTER TABLE 的三阶段
+## 7 ALTER TABLE 的三阶段
 
 `ALTER TABLE` 比 `CREATE TABLE` 复杂得多，因为它要处理「一堆子命令可能互相
 影响」的情况。PG 的做法是分成三个阶段，调度函数是 `ATController`
@@ -980,9 +980,9 @@ for 循环，每一趟遍历所有待改的表。
 | `rewrite` | 是否需要重写数据，以及为什么 |
 | `changedConstraintOids` | 类型改了之后要重建的约束与索引 |
 
-`rewrite` 这个字段是 19.9 节与 19.10 节的共同主角。
+`rewrite` 这个字段是 9 节与 10 节的共同主角。
 
-## 19.8 锁：ALTER TABLE 拿什么锁
+## 8 锁：ALTER TABLE 拿什么锁
 
 锁级别在 `AlterTableGetLockLevel`（`src/backend/commands/tablecmds.c:4630`）里
 统一算出：
@@ -1036,13 +1036,13 @@ AlterTableGetLockLevel(List *cmds)
 ——两个理由各占一半。
 
 代价是实打实的：`ALTER TABLE ADD COLUMN` 会阻塞该表上的所有读。
-PG 11 之后新增列常常不重写（19.9 节），但**锁还是要拿**。所以「加列不重写了」
+PG 11 之后新增列常常不重写（9 节），但**锁还是要拿**。所以「加列不重写了」
 不等于「加列变便宜了」。
 
 锁的粒度提醒：`AccessExclusiveLock` 加在**关系**上，不是加在列上。
 一张宽表加一列，锁的是整张表。
 
-## 19.9 ADD COLUMN ... DEFAULT 为什么不再重写表
+## 9 ADD COLUMN ... DEFAULT 为什么不再重写表
 
 PG 11 之前，`ALTER TABLE ... ADD COLUMN ... DEFAULT` 会**重写整张表**，
 把默认值一行行填进去。这在生产上是个大坑：一张一亿行的表加一列要重写一亿行。
@@ -1251,7 +1251,7 @@ StoreAttrMissingVal(Relation rel, AttrNumber attnum, Datum missingval)
 操心它们彼此之间的依赖了。注释还说了为什么必须在删除**之前**重新解析
 定义：并发活动可能让同一个名字解析到别的对象，所以要靠 OID 而不是名字来定位。
 
-## 19.10 需要重写时：make_new_heap 到 finish_heap_swap
+## 10 需要重写时：make_new_heap 到 finish_heap_swap
 
 当 `tab->rewrite` 非零时，阶段三要做一次完整的表重写。判定在
 `src/backend/commands/tablecmds.c:5921`：
@@ -1366,7 +1366,7 @@ PG 12 之后 `ALTER TABLE ... SET LOGGED / UNLOGGED` 也走这条路。
 替代方案是「就地改」：原地改元组、扩展关系文件。但那要处理变长列、
 TOAST、索引重建等一堆麻烦，PG 选了更简单也更贵的那条路。
 
-## 19.11 依赖管理：pg_depend
+## 11 依赖管理：pg_depend
 
 `DROP TABLE t` 会把 `t` 的索引、`t` 自增列的序列、依赖 `t` 的视图一起带走。
 这些关系记在 `pg_depend` 表里。
@@ -1541,7 +1541,7 @@ recordMultipleDependencies(const ObjectAddress *depender,
 批量版本的意义在于：一次事务里改一张表的十列，就要插十行 `pg_depend`；
 批量插入省掉了反复开关目录表与建索引的开销。
 
-## 19.12 级联删除：performDeletion
+## 12 级联删除：performDeletion
 
 删除一个对象时，PG 要先算出「有哪些东西依赖它」，再决定能不能删、
 要不要连带删。这套逻辑在 `performDeletion`
@@ -1684,9 +1684,9 @@ deleteOneObject(const ObjectAddress *object, Relation *depRel, int flags)
 （`src/backend/catalog/dependency.c:1268-1273`）：并发删除会在内部提交事务，
 放在 `doDeletion` 之前的改动会被提前提交，一旦删除失败就收不回来了。
 
-## 19.13 DROP TABLE 为什么自动删掉索引与序列
+## 13 DROP TABLE 为什么自动删掉索引与序列
 
-把 19.11 与 19.12 合起来看：
+把 11 与 12 合起来看：
 
 1. `DROP TABLE t` → `ExecDropStmt`（`src/backend/tcop/utility.c:2011`）
    → `RemoveRelations`（`src/backend/commands/tablecmds.c:1560`）；
@@ -1723,7 +1723,7 @@ on another.」——先收集再统一删，避免自己依赖自己导致 `REST
 十几个下游表外键引用的表执行 `DROP TABLE`，要么被 `RESTRICT` 挡住，
 要么在 `CASCADE` 下把一大片下游结构一起带走。
 
-## 19.14 WAL 与事务边界
+## 14 WAL 与事务边界
 
 DDL 也走 WAL，这一点常被忽略。
 
@@ -1898,7 +1898,7 @@ sequenceDiagram
 所以任何时刻看到的目录状态与文件状态都对应同一个提交点。**没有跨资源的
 两阶段提交**，一致性来自「单一 WAL 序列」。
 
-## 19.15 扩展的两个挂钩
+## 15 扩展的两个挂钩
 
 扩展想在 DDL 上插手，有两个不同层级的口子。
 
@@ -1959,12 +1959,12 @@ SQL 拦截、语句改写；`object_access_hook` 是「对象级」的，适合�
 
 事件触发器（event trigger）是第三套机制，粒度介于两者之间：它挂在
 「DDL 命令开始/结束」这两个时刻上，由 `EventTriggerDDLCommandStart`
-（`src/backend/tcop/utility.c:1116`）触发。前面 19.3.1 节说的快路径/慢路径
+（`src/backend/tcop/utility.c:1116`）触发。前面《查询执行全景》第 1 节说的快路径/慢路径
 划分，正是为了决定要不要走这套机制。
 
-## 19.16 三个必须知道的坑
+## 16 三个必须知道的坑
 
-### 19.16.1 CREATE INDEX CONCURRENTLY 不能在事务块里
+### 4 CREATE INDEX CONCURRENTLY 不能在事务块里
 
 `CREATE INDEX CONCURRENTLY` 需要多次事务边界，所以 PG 直接禁止它在
 事务块、存根事务或函数里执行。守卫是 `PreventInTransactionBlock`
@@ -2099,20 +2099,20 @@ PreventInTransactionBlock(bool isTopLevel, const char *stmtType)
 代价是：并发建索引期间，索引处于「存在但不可用」的状态；如果中途失败，
 会留下一个 `indisvalid = false` 的废索引，需要手工 `DROP` 或 `REINDEX`。
 
-### 19.16.2 ALTER TYPE 会给旧行填默认值
+### 5 ALTER TYPE 会给旧行填默认值
 
 `ALTER COLUMN TYPE` 改类型时，如果新类型与旧类型不直接兼容，PG 用转换
 函数把旧值转成新值。如果转换会失败（比如 `text` 转 `int` 而旧数据里有
 `'abc'`），PG 先做一遍全表验证，验证不过就整条语句失败——**表不变**。
-这就是 19.9 节提到的「两次全表扫描」。
+这就是 9 节提到的「两次全表扫描」。
 
-### 19.16.3 DDL 持锁太久会堵住查询
+### 6 DDL 持锁太久会堵住查询
 
-`ALTER TABLE` 拿的是 `AccessExclusiveLock`（19.8 节）。在它持有锁期间，
+`ALTER TABLE` 拿的是 `AccessExclusiveLock`（8 节）。在它持有锁期间，
 该表上的所有 `SELECT` 都在排队。一张宽表上的 `ALTER TABLE ... ALTER COLUMN TYPE`
 哪怕只是几秒钟，也可能把一批查询压成超时。
 
-## 19.17 怎么验证
+## 17 怎么验证
 
 | 手段 | 命令 | 能看到什么 | 注意 |
 | --- | --- | --- | --- |
@@ -2135,7 +2135,7 @@ WHERE attrelid = 't'::regclass AND attnum > 0;
 `atthasmissing` 为真，说明默认值走了缺失值机制，表数据没有被重写；
 为假且 `atthasdef` 为真，说明当时重写了整张表。
 
-## 19.18 坑点速查表
+## 18 坑点速查表
 
 | 现象 | 根因 | 定位点 | 处理方向 |
 | --- | --- | --- | --- |
@@ -2150,7 +2150,7 @@ WHERE attrelid = 't'::regclass AND attnum > 0;
 | 扩展的 DDL 钩子不触发 | 走了快路径，命令类型不支持事件触发器 | `src/backend/tcop/utility.c:964-988` | 确认挂的是 `object_access_hook` 还是事件触发器 |
 | 改完表结构，别的会话看不到新列 | 失效广播没到达 | `src/backend/access/transam/xact.c:2449` | 检查是否有会话卡在长事务里 |
 
-## 19.19 常见误区
+## 19 常见误区
 
 **误区一：「DDL 不走 WAL」。**
 走。建新关系的文件页要写整页镜像进 WAL（`src/backend/access/transam/xloginsert.c:1154`），
@@ -2179,7 +2179,7 @@ PG 11 之后未必重写。默认值是常量且列不是生成列时，走缺�
 它是三种建索引方式里唯一不阻塞写入的，代价是要分三个事务、
 要等所有可能持有旧索引列表的事务退出、失败时留下废索引。
 
-## 19.20 反模式
+## 20 反模式
 
 - **在生产高峰期跑 `ALTER TABLE` 改类型**。它拿 `AccessExclusiveLock`，
   又要全表扫描加全表重写。改类型的安全做法是：加新列 → `UPDATE` →
@@ -2195,7 +2195,7 @@ PG 11 之后未必重写。默认值是常量且列不是生成列时，走缺�
 - **在代码里假设「`ALTER TABLE ADD COLUMN` 很快」**。它不重写了，但锁照拿，
   `AccessExclusiveLock` 照挡。
 
-## 19.21 源码引用索引
+## 21 源码引用索引
 
 | 主题 | 文件:行 | 说明 |
 | --- | --- | --- |
@@ -2264,7 +2264,7 @@ PG 11 之后未必重写。默认值是常量且列不是生成列时，走缺�
 | 对象访问钩子 | `src/include/catalog/objectaccess.h:140` | `object_access_hook` |
 | 钩子事件类型 | `src/include/catalog/objectaccess.h:48` | `ObjectAccessType` |
 
-## 19.22 核心机制总结
+## 22 核心机制总结
 
 | 问题 | 答案 | 源码落点 |
 | --- | --- | --- |
@@ -2289,7 +2289,7 @@ PG 11 之后未必重写。默认值是常量且列不是生成列时，走缺�
 | 并发建索引为何禁事务块 | 三段构建要三次提交 | `src/backend/commands/indexcmds.c:1666` |
 | 扩展怎么插手 | 命令级用 `ProcessUtility_hook`，对象级用 `object_access_hook` | `src/include/tcop/utility.h:78` |
 
-## 19.23 同系列前后文
+## 23 同系列前后文
 
 - 上一篇：[系统目录：一切皆表的实现](../../L08-catalog/learning-path/17-catalog-caches.md)
   —— 元数据缓存讲完，看一条 DDL 怎么从命令分派走到磁盘。
@@ -2306,7 +2306,7 @@ PG 11 之后未必重写。默认值是常量且列不是生成列时，走缺�
 - 延伸：[编译调试与代码布局](../../L01-main/learning-path/01-build-and-codebase.md)
   —— 想知道怎么把这棵树跑起来，从这里开始。
 
-## 19.24 参考资料
+## 24 参考资料
 
 - PostgreSQL 官方文档：[Chapter 12. SQL Commands](https://www.postgresql.org/docs/18/sql-commands.html)、
   [DDL 的行为说明](https://www.postgresql.org/docs/18/ddl.html)、

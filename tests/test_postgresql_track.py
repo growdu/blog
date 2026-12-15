@@ -307,11 +307,16 @@ def _main_chain() -> list[tuple[str, Path]]:
 
 
 def _nav_section(path: Path) -> str:
-    """文章里「同系列前后文」那一小节的正文。"""
+    """文章里「同系列前后文」那一小节的正文。
+
+    2026-12-15 主线节号重编（每篇内部从 1 起）后，这一节的标题从
+    ``## 15.21 同系列前后文``（旧全局章号.节号）变成 ``## 21 同系列前后文``
+    —— 形状跟着编号口径走，守卫两种都认。
+    """
     lines = path.read_text(encoding="utf-8").split("\n")
     start = end = None
     for i, line in enumerate(lines):
-        if re.match(r"^## \d+\.\d+ 同系列前后文\s*$", line):
+        if re.match(r"^## \d+(?:\.\d+)? 同系列前后文\s*$", line):
             start = i
         elif start is not None and re.match(r"^## ", line):
             end = i

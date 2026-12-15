@@ -27,7 +27,7 @@ difficulty: 3
 > **版本边界**：本章的行号与结论针对 REL_18_7。等待事件的分类体系在
 > PG 10、PG 17 各有一次大改，本章会明确标出改在哪、哪些结论不能往回套。
 
-## 22.1 四层观测：分工与边界
+## 1 四层观测：分工与边界
 
 慢查询的定位不是「一把尺子量到底」，而是**四层仪器，各管一段**。
 把它们摆在一起，先看清各自的分工与盲区：
@@ -75,12 +75,12 @@ flowchart TB
 它决定了后面该往哪个方向查——等锁就去翻 `pg_locks`，等 IO 就去翻
 `pg_stat_io`，等客户端那就跟服务器无关了。
 
-## 22.2 SQL 层：EXPLAIN ANALYZE 的采集路径
+## 2 SQL 层：EXPLAIN ANALYZE 的采集路径
 
 `EXPLAIN` 的入口在 `src/backend/commands/explain.c`。这一节按调用顺序
 走一遍，重点是搞清楚：**每一个字段是在哪个函数里被填上去的**。
 
-### 22.2.1 三段式入口
+### 1 三段式入口
 
 EXPLAIN 的调用链是三段：
 
@@ -96,7 +96,7 @@ EXPLAIN 的调用链是三段：
 是两个独立的计时器**，前者只覆盖 `pg_plan_query`（`explain.c:353`），
 后者覆盖 `ExecutorRun` 及其收尾。
 
-### 22.2.2 instrument 选项怎么定下来
+### 2 instrument 选项怎么定下来
 
 `ExplainOnePlan` 里决定「这次要不要采集 instrument」的地方，
 `src/backend/commands/explain.c:510`：
@@ -134,7 +134,7 @@ EXPLAIN 的调用链是三段：
 这四个位最终决定 `InstrAlloc`（`src/backend/executor/instrument.c:31`）
 给每个计划节点分配多少个 `Instrumentation` 结构、要不要真的读时钟。
 
-### 22.2.3 instrument 计数在执行器里怎么被采
+### 3 instrument 计数在执行器里怎么被采
 
 instrument 结构的定义在 `src/include/executor/instrument.h:69`：
 
@@ -234,7 +234,7 @@ InstrStartNode(Instrumentation *instr)
 重新开始，代码直接 `elog(ERROR)`。这个断言是排查「节点被重入」的
 现成探针。
 
-### 22.2.4 loops 乘数：为什么必须乘上去
+### 4 loops 乘数：为什么必须乘上去
 
 `InstrEndLoop`（`src/backend/executor/instrument.c:140`）是**一轮循环
 结束时**的汇总点：
@@ -306,7 +306,7 @@ InstrEndLoop(Instrumentation *instr)
 被重跑了多少轮**。`loops=1` 说明是顺序执行；`loops=1000` 说明它在
 嵌套循环里被重跑了 1000 次。
 
-### 22.2.5 nfiltered1 与 nfiltered2：谁过滤的
+### 5 nfiltered1 与 nfiltered2：谁过滤的
 
 两个「被过滤掉的行数」计数器由宏 `InstrCountFiltered1` /
 `InstrCountFiltered2` 累加，定义在
@@ -404,7 +404,7 @@ show_instrumentation_count(const char *qlabel, int which,
 | `Rows Removed by Join Filter` | 1 | Nested Loop / Hash Join / Merge Join |
 | `Rows Removed by Conflict Filter` | 1 | ModifyTable（INSERT ON CONFLICT） |
 
-### 22.2.6 Planning Time 与 Execution Time
+### 6 Planning Time 与 Execution Time
 
 两行代码，两个计时器：
 
@@ -425,11 +425,11 @@ show_instrumentation_count(const char *qlabel, int which,
 手段是减少优化器输入的规模（更准的统计信息、更小的 `search_path`），
 而不是找一个开关把它关掉。
 
-## 22.3 BUFFERS：pgBufferUsage 的差值账
+## 3 BUFFERS：pgBufferUsage 的差值账
 
 `BUFFERS` 那一行数字不是「IO 次数」，而是**缓冲页访问的计数差值**。
 
-### 22.3.1 计数从哪来
+### 7 计数从哪来
 
 全局计数器 `pgBufferUsage` 定义在
 `src/backend/executor/instrument.c:20`，是一个进程级的全局结构。
@@ -460,7 +460,7 @@ show_instrumentation_count(const char *qlabel, int which,
 `BufferUsage` 结构本身在 `src/include/executor/instrument.h:24`，
 十个计数器加六个耗时字段。
 
-### 22.3.2 差值怎么算出来
+### 8 差值怎么算出来
 
 `EXPLAIN` 的做法是：**规划前拍一张快照，执行后拍一张，相减**。
 `src/backend/commands/explain.c:348`：
@@ -497,7 +497,7 @@ show_instrumentation_count(const char *qlabel, int which,
 但两处会不会重复计算，取决于 `peek_buffer_usage`
 （`src/backend/commands/explain.c:4046`）的判断逻辑。
 
-### 22.3.3 shared hit 与 shared read 的区别
+### 9 shared hit 与 shared read 的区别
 
 | 计数 | 含义 | 判读 |
 | --- | --- | --- |
@@ -513,7 +513,7 @@ show_instrumentation_count(const char *qlabel, int which,
 变成了内存访问，代价模型里的「随机页要落盘」假设本来就已经偏保守了。
 反过来，`shared read` 占比高，说明真的在吃 IO。
 
-### 22.3.4 I/O timing 与 track_io_timing
+### 10 I/O timing 与 track_io_timing
 
 EXPLAIN 里的 `I/O Timings:` 段（`src/backend/commands/explain.c:4160`
 附近）报的是读写的毫秒数。它的数据来自 `BufferUsage` 里的
@@ -557,9 +557,9 @@ pgstat_prepare_io_time(bool track_io_guc)
 `blk_read_time` / `blk_write_time` 有没有数。开了它，
 `pg_stat_io` 里的 `read_time` / `write_time` 才有值。
 
-## 22.4 等待事件：一个 32 位整数，两级分类
+## 4 等待事件：一个 32 位整数，两级分类
 
-### 22.4.1 编码方式
+### 11 编码方式
 
 等待事件在共享内存里就是一个 32 位无符号整数，存放在 `PGPROC` 的
 `wait_event_info` 字段（`src/include/storage/proc.h:294`）。
@@ -621,7 +621,7 @@ pgstat_report_wait_end(void)
 **一次赋值，一个 volatile 写**。这是刻意设计的：等待事件的上报发生在
 关键路径上，不能有锁、不能有函数调用的额外开销。
 
-### 22.4.2 两级结构的落地
+### 12 两级结构的落地
 
 `pg_stat_activity` 里的 `wait_event_type` 与 `wait_event` 两列，
 由 `pg_stat_get_activity`（`src/backend/utils/adt/pgstatfuncs.c:331`）
@@ -683,7 +683,7 @@ pgstat_report_wait_end(void)
 	}
 ```
 
-### 22.4.3 三次改版：分类怎么变成今天这副样子
+### 13 三次改版：分类怎么变成今天这副样子
 
 这一段历史值得单独讲，因为**老文章里的字段名在 PG 10 之后全部对不上了**。
 
@@ -782,7 +782,7 @@ LWLock / Lock / BufferPin / Activity / Client / Extension / IPC / Timeout / IO
 PG 16 的 `AutoVacuumMain` 在 PG 17+ 叫 `AutovacuumMain`，
 一条按老拼写写的聚合会静悄悄地少掉一批行。
 
-### 22.4.4 完整的等待事件类型表
+### 14 完整的等待事件类型表
 
 下表是 REL_18_7 的 `src/backend/utils/activity/wait_event_names.txt`
 里的全部分类，以及每一类的「典型场景」。事件名一列用的是
@@ -863,7 +863,7 @@ REL_18_7 新增的 7 个里，
 `CheckpointerShutdown` / `IoWorkerMain` / `WalReceiverUpstreamCatchup`
 则是新进程角色带来的空闲事件。
 
-### 22.4.5 等待事件的采集路径
+### 15 等待事件的采集路径
 
 ```mermaid
 flowchart LR
@@ -891,9 +891,9 @@ flowchart LR
 反复轮询也大概率看不到它。要抓偶发的等待，需要采样足够密，
 或者用 `log_lock_waits` / `deadlock_timeout` 这类主动记录机制。
 
-## 22.5 锁的观测：两套坐标系
+## 5 锁的观测：两套坐标系
 
-### 22.5.1 pg_locks：重量级锁的粒度
+### 16 pg_locks：重量级锁的粒度
 
 `pg_locks` 是一个视图，定义在
 `src/backend/catalog/system_views.sql:397`：
@@ -922,7 +922,7 @@ transactionid / ...）、`database`、`relation`、`page`、`tuple`、
 查「谁挡着我」，用 `pg_blocking_pids`
 （`src/backend/utils/adt/lockfuncs.c:466`）。
 
-### 22.5.2 LWLock：pg_locks 看不见的那一半
+### 17 LWLock：pg_locks 看不见的那一半
 
 LWLock 是**进程内的轻量级锁**，它不进入 `LockData`，所以
 **`pg_locks` 里永远看不到 LWLock**。
@@ -970,7 +970,7 @@ GetLWLockIdentifier(uint32 classId, uint16 eventId)
 }
 ```
 
-### 22.5.3 LWLock 的统计：编译期开关
+### 18 LWLock 的统计：编译期开关
 
 REL_18_7 里 LWLock **没有** `pg_stat_lwlock` 视图，也没有
 `lwlock_stats` 系统视图。LWLock 的计数统计是**编译期开关**的
@@ -1036,7 +1036,7 @@ print_lwlock_stats(int code, Datum arg)
 看 stderr 里哪个 tranche 的 `blk`（阻塞次数）最高。
 这是定位缓冲池争用的最直接手段。
 
-### 22.5.4 两套坐标系的对照
+### 19 两套坐标系的对照
 
 | 维度 | 重量级锁（pg_locks） | LWLock |
 | --- | --- | --- |
@@ -1046,12 +1046,12 @@ print_lwlock_stats(int code, Datum arg)
 | 典型阻塞 | 写冲突、DDL 排队 | 缓冲页争用、WAL 写缓冲 |
 | 谁在等 | `pg_blocking_pids` 精确到 PID | 只能到 tranche |
 
-## 22.6 系统层：perf、strace、/proc
+## 6 系统层：perf、strace、/proc
 
 这一层的工具都在 PG 之外，但**观测的落点仍在 PG 的代码里**——
 你得知道哪个 PG 函数对应哪个热点。
 
-### 22.6.1 perf 与火焰图
+### 20 perf 与火焰图
 
 基本流程：
 
@@ -1086,7 +1086,7 @@ perf script | stackcollapse-perf.pl | flamegraph.pl > pg.svg
 在火焰图上几乎看不见（它不在 CPU 上跑）。这种情况下要看的是
 **等待事件**，不是火焰图。
 
-### 22.6.2 strace
+### 21 strace
 
 ```bash
 strace -f -p <PID> -e trace=read,write,pread64,pwrite64,fsync,fdatasync
@@ -1105,7 +1105,7 @@ strace -f -p <PID> -e trace=read,write,pread64,pwrite64,fsync,fdatasync
 **代价**：`strace` 每次系统调用都要 ptrace 一次，慢的时候能让进程
 慢一个数量级。**只在小窗口内用**，别挂在生产连接上。
 
-### 22.6.3 /proc
+### 22 /proc
 
 | 文件 | 内容 | 用途 |
 | --- | --- | --- |
@@ -1124,7 +1124,7 @@ cat /proc/$(head -1 /var/lib/pgsql/data/postmaster.pid)/wchan
 `/proc/<pid>/stack` 需要 root 且内核编译时打开了 `CONFIG_STACKTRACE`。
 在容器里通常拿不到。
 
-### 22.6.4 iostat 与 vmstat
+### 23 iostat 与 vmstat
 
 这两个不在 PG 源码里，但和 PG 的账对得上：
 
@@ -1135,9 +1135,9 @@ cat /proc/$(head -1 /var/lib/pgsql/data/postmaster.pid)/wchan
 - `vmstat` 的 `cs`（上下文切换）—— 高上下文切换 + 低 CPU = 锁争用
   或 LWLock 争用。
 
-## 22.7 内核层：gdb、injection_point、debug_print_*
+## 7 内核层：gdb、injection_point、debug_print_*
 
-### 22.7.1 gdb 附加
+### 24 gdb 附加
 
 定位到具体函数的最直接手段：
 
@@ -1165,7 +1165,7 @@ gdb -p <PID> -batch -ex "bt full" -ex "info locals"
 并行查询会 fork 出 worker，它们是**独立的进程**，各有各的 PID，
 `pg_stat_activity` 里能通过 `leader_pid` 认出来。
 
-### 22.7.2 injection_point：PG 17+ 的主动停下机制
+### 25 injection_point：PG 17+ 的主动停下机制
 
 这是 PG 17 引入的机制（`src/backend/utils/misc/injection_point.c`，
 PG 17 之前这个文件不存在）。它的用途是：**在源码的指定位置，
@@ -1247,7 +1247,7 @@ attach 时可以指定动作：`error` / `notice` / `wait`。
 L16 阶段有专文讲这套机制：
 [注入点](../../L16-utils/postgresql-injection-points/index.md)。
 
-### 22.7.3 debug_print_* 系列 GUC
+### 26 debug_print_* 系列 GUC
 
 PG 有三个把内部数据结构打印到日志的 GUC，定义在
 `src/backend/utils/misc/guc_tables.c:1407` 附近：
@@ -1298,7 +1298,7 @@ SET backtrace_functions = 'ExecutorRun';
 出错时自动拿到栈。实现见 `set_backtrace`
 （`src/backend/utils/error/elog.c:1124`）。
 
-## 22.8 观测手段选型流程
+## 8 观测手段选型流程
 
 把四层手段排成一个可执行的决策流程：
 
@@ -1353,7 +1353,7 @@ flowchart TD
 它们都**会改变被观测对象的行为**（前者暂停进程，后者改变执行路径），
 所以放在最后，只在其它手段都失效时才用。
 
-## 22.9 观测的代价与边界
+## 9 观测的代价与边界
 
 观测不是免费的。这张表是每种手段的账：
 
@@ -1370,7 +1370,7 @@ flowchart TD
 | `gdb -p` | 附加期间进程**完全暂停** | 持有的锁不释放，连锁阻塞 | 极短窗口 |
 | `injection_point` | 需要专门编译 | 改变执行路径 | 需要可复现的特定位置 |
 
-### 22.9.1 采样 vs 精确
+### 27 采样 vs 精确
 
 三条界线：
 
@@ -1382,7 +1382,7 @@ flowchart TD
 **精确的代价是开销，开销换来的信息可能失真**——这就是
 `EXPLAIN ANALYZE` 测出的时间比你实际感受到的慢的原因。
 
-### 22.9.2 per-session 的慢查询记录
+### 28 per-session 的慢查询记录
 
 `log_min_duration_statement`（`src/backend/utils/misc/guc_tables.c:3178`）
 是**全局**参数，`PGC_SUSET`。判读逻辑在
@@ -1416,7 +1416,7 @@ SET auto_explain.sample_rate = 0.1;
 采样率很重要：全量记录每条超过阈值的查询，会在日志里产生大量 I/O，
 **观测手段本身成了负载源**。
 
-## 22.10 坑点速查表
+## 10 坑点速查表
 
 | 现象 | 根因 | 定位点 | 处理方向 |
 | --- | --- | --- | --- |
@@ -1428,7 +1428,7 @@ SET auto_explain.sample_rate = 0.1;
 | `temp read` 很大 | 排序/哈希溢出到磁盘 | `explain.c:4139` 的 temp 分支 | 调 `work_mem`；改查询减少排序 |
 | 查不到 `pg_stat_wait_events` 视图 | PG 18 里视图叫 `pg_wait_events` | `system_views.sql:1401` | 用 `pg_wait_events`；或看 `pg_stat_get_backend_wait_event()`（`pgstatfuncs.c:822`） |
 | `pg_locks` 里看不到缓冲池争用 | LWLock 不进 `LockData` | `lwlock.c:737` | 看 `wait_event_type='LWLock'` 的 `wait_event` |
-| `wait_event_type` 老文章里的值全对不上 | PG 10 改了分类体系 | `wait_event.c:384` | 对照本章 22.4.4 的表 |
+| `wait_event_type` 老文章里的值全对不上 | PG 10 改了分类体系 | `wait_event.c:384` | 对照本章 4.4 的表 |
 | `wait_event` 是 NULL | 进程没在等 | `wait_event.h:85`（等待结束置 0） | 采样要够密 |
 | `wait_event_type='Client'` | 在等客户端读数据 | `wait_event.h:68` | 服务器不慢，查客户端 |
 | 采样脚本全匹配不上 | `wait_event_type` 值变了 | `wait_event.c:384` | 按版本写映射表 |
@@ -1441,7 +1441,7 @@ SET auto_explain.sample_rate = 0.1;
 | 火焰图上什么都看不到 | 查询在等 IO，不在 CPU 上 | perf 只采 CPU 时间 | 改看等待事件 |
 | EXPLAIN 结果比生产慢很多 | instrument + timing 的开销 | `execProcnode.c:479` | 用 `TIMING off` 对比 |
 
-## 22.11 常见误区
+## 11 常见误区
 
 **误区一：「`EXPLAIN ANALYZE` 就是慢查询本身」。**
 它多了一层 instrument 开销。逐节点计时意味着每行元组两次读时钟
@@ -1483,7 +1483,7 @@ PG 17 换了事件名的生成方式（拼写也变了）。
 开关是 `USE_INJECTION_POINTS`（`--enable-injection-points`），
 与 assert 编译无关。
 
-## 22.12 反模式
+## 12 反模式
 
 - **在生产连接上挂 `strace`**。ptrace 每次系统调用一次，慢的时候
   能让查询慢一个数量级。要用就短窗口，且要有心理准备：
@@ -1506,7 +1506,7 @@ PG 17 换了事件名的生成方式（拼写也变了）。
   `auto_explain` 记录计划 → `pg_stat_activity` 抓等待类型 →
   只有必要时才人工附加。
 
-## 22.13 源码引用索引
+## 13 源码引用索引
 
 | 主题 | 文件:行 | 说明 |
 | --- | --- | --- |
@@ -1582,7 +1582,7 @@ PG 17 换了事件名的生成方式（拼写也变了）。
 | 后端主循环 | `src/backend/tcop/postgres.c:4192` | `PostgresMain()` |
 | 错误恢复 | `src/backend/tcop/postgres.c:4401` | `sigsetjmp` 外层兜底 |
 
-## 22.14 核心机制总结
+## 14 核心机制总结
 
 | 问题 | 答案 | 源码落点 |
 | --- | --- | --- |
@@ -1604,7 +1604,7 @@ PG 17 换了事件名的生成方式（拼写也变了）。
 | 注入点怎么编译 | `--enable-injection-points` 定义 `USE_INJECTION_POINTS` | `pg_config.h.in:696`、`injection_point.h:14` |
 | 不用 gdb 怎么拿栈 | `backtrace_functions` 指定函数，出错时自动打 | `guc_tables.c:4937`、`elog.c:1124` |
 
-## 22.15 同系列前后文
+## 15 同系列前后文
 
 - 上一篇：[注入点与调试工具](../../L16-utils/learning-path/25-injection-points-and-debugging.md)
   —— 定点打断看状态讲完，看采样看耗时的那一半。
@@ -1619,7 +1619,7 @@ PG 17 换了事件名的生成方式（拼写也变了）。
 - 延伸：[火焰图怎么看](../flame-graph-analysis/index.md)
   —— 系统层观测的方法论细节。
 
-## 22.16 参考资料
+## 16 参考资料
 
 - PostgreSQL 官方文档：
   [EXPLAIN](https://www.postgresql.org/docs/18/sql-explain.html)、

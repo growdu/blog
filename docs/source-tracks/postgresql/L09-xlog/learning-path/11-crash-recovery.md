@@ -5,7 +5,7 @@ description: "PG 的 WAL 只 redo 不 undo。这意味着： - 已 WAL 化的事
 
 > 目标：把 PG 的 crash recovery 单独成章，吃透 redo 全流程、timeline 切换、PITR 的内部细节、partial restore、recovery target 与 promote。**这是"内核工程师"与"会用 PG"的关键分水岭**，因为很多线上故障都靠它定位。
 
-## 11.1 恢复模型回顾
+## 1 恢复模型回顾
 
 PG 的 WAL **只 redo 不 undo**。这意味着：
 - 已 WAL 化的事务 ⇒ 一定要 redo
@@ -16,7 +16,7 @@ PG 的 WAL **只 redo 不 undo**。这意味着：
 - **InnoDB** 在 redo 后还会按 undo log 反向 rollback
 - **PG** 直接靠 MVCC + clog 让 tuple 看不见，由 vacuum 清理
 
-## 11.2 control file 与起点定位
+## 2 control file 与起点定位
 
 `$PGDATA/global/pg_control` 是 recovery 起点。内容由 `src/backend/utils/misc/pg_controldata.c` 写。
 
@@ -45,7 +45,7 @@ typedef struct ControlFileData {
 2. 从 `checkPoint` 开始读 WAL
 3. replay 直到一致点
 
-## 11.3 startup process 详解
+## 3 startup process 详解
 
 `src/backend/postmaster/startup.c:StartupProcessMain()`：
 
@@ -92,7 +92,7 @@ void StartupXLOG(void)
 }
 ```
 
-## 11.4 redo 主循环算法
+## 4 redo 主循环算法
 
 `src/backend/access/transam/xlogrecovery.c:RecoveryLoop()`：
 
@@ -136,7 +136,7 @@ void RecoveryLoop(void)
 }
 ```
 
-### 11.4.1 XLogReaderState
+### 1 XLogReaderState
 
 PG 用 `XLogReaderState` 抽象 WAL reader：
 
@@ -154,7 +154,7 @@ typedef struct XLogReaderState {
 
 每个 rmgr 在 redo 时从 `decoded_blocks[i]` 取所需字节。
 
-## 11.5 Timeline History
+## 5 Timeline History
 
 PG 用 timeline ID (TLI) 处理多次 PITR / promote：
 
@@ -184,7 +184,7 @@ TLI 2: 主库继续
 
 `XLogTimelineHistoryRead` 在 standby 切换时读 history 文件，知道哪些 TLI 段可以读。
 
-## 11.6 PITR 完整流程
+## 6 PITR 完整流程
 
 ```bash
 # 1. 基础备份
@@ -221,7 +221,7 @@ pg_ctl -D /restore stop           # 停止（保留状态）
 
 `recovery.signal` 文件的存在触发恢复模式。
 
-## 11.7 recovery target 的几种形式
+## 7 recovery target 的几种形式
 
 ```sql
 recovery_target = immediate    -- 默认：跑到 end of WAL
@@ -233,7 +233,7 @@ recovery_target_inclusive = true -- 默认 true；false 表示恢复到该点之
 recovery_target_action = pause | promote | shutdown
 ```
 
-## 11.8 hot standby
+## 8 hot standby
 
 PG 9.0+ 引入。恢复中允许只读查询。
 
@@ -254,13 +254,13 @@ hot_standby_feedback = on
 - standby 查询持有 snapshot，应用 replay 时遇到 tuple 删除 → cancel query (`max_standby_*_delay` 后)
 - `vacuum_defer_cleanup_age`（PG 16+ 移除） 用来延迟 vacuum
 
-## 11.9 recovery.conf 变迁
+## 9 recovery.conf 变迁
 
 - **PG 11 及之前**：`recovery.conf` 是独立文件
 - **PG 12+**：恢复参数移到 `postgresql.conf`，由 `recovery.signal` 触发恢复模式
 - **PG 16+**：`recovery.conf` 完全废弃
 
-## 11.10 partial restore / 表级恢复
+## 10 partial restore / 表级恢复
 
 PG 原生 **没有** 表级 PITR。只能恢复到整个实例的状态。但可以通过：
 - logical replication + slot 配合
@@ -269,16 +269,16 @@ PG 原生 **没有** 表级 PITR。只能恢复到整个实例的状态。但可
 
 `restore_command` 与 `recovery_target_*` 只针对整个集群。
 
-## 11.11 recovery 过程中的 WAL 行为
+## 11 recovery 过程中的 WAL 行为
 
 恢复期间：
 - startup process **不**生成新的 WAL（只读 replay）
 - standby mode 时 standby 会接收主库的 WAL（持续 replay）
 - 如果在 promote 过程中 replay 到 time → 转换为主库，新 WAL 从那一刻起产生
 
-## 11.12 实战
+## 12 实战
 
-### 11.12.1 看 checkpoint LSN
+### 2 看 checkpoint LSN
 
 ```bash
 pg_controldata $PGDATA | grep -iE "checkpoint|redo"
@@ -291,7 +291,7 @@ Latest checkpoint's REDO location:    0/4F4A8B0
 Latest checkpoint's TimeLineID:       1
 ```
 
-### 11.12.2 强制崩溃恢复
+### 3 强制崩溃恢复
 
 ```bash
 # 1. 写入一些
@@ -313,7 +313,7 @@ pg_ctl -D $PGDATA start
 #   database system is ready to accept connections
 ```
 
-### 11.12.3 制造半写 page（模拟 torn write）
+### 4 制造半写 page（模拟 torn write）
 
 ```bash
 # 停库
@@ -332,7 +332,7 @@ pg_ctl -D $PGDATA start
 #   ERROR: invalid page in block ...
 ```
 
-### 11.12.4 跟踪 startup process
+### 5 跟踪 startup process
 
 ```bash
 gdb --args ./install/bin/postgres -D /tmp/pgdata
@@ -343,7 +343,7 @@ gdb --args ./install/bin/postgres -D /tmp/pgdata
 (gdb) c
 ```
 
-### 11.12.5 PITR 演练
+### 6 PITR 演练
 
 ```bash
 # 1. 启动 + archive
@@ -368,12 +368,12 @@ date +%Y-%m-%d %H:%M:%S
 # 6. 再写
 psql -c "INSERT INTO pitr VALUES (3);"
 
-# 7. 备份 + 恢复（按 11.6 流程）
+# 7. 备份 + 恢复（按 6 流程）
 ```
 
 恢复完成后 `SELECT * FROM pitr` 应只看到 1, 2（不到第 3 行）。
 
-### 11.12.6 timeline 演练
+### 7 timeline 演练
 
 ```bash
 # 1. 主库 A
@@ -395,7 +395,7 @@ ls /tmp/pga/pg_wal/*.history
 cat /tmp/pga/pg_wal/00000002.history
 ```
 
-## 11.13 timeline 与复制链路
+## 13 timeline 与复制链路
 
 ```
 TLI 1: A (primary)
@@ -413,7 +413,7 @@ TLI 1: C (cascading standby)
 
 `recovery_target_timeline = latest` 让 standby 走到最新 TLI。
 
-## 11.14 常见问题与排查
+## 14 常见问题与排查
 
 | 问题 | 排查 |
 | --- | --- |
@@ -424,7 +424,7 @@ TLI 1: C (cascading standby)
 | WAL 缺失 | restore_command 返回 non-zero → startup 停住 |
 | PITR 后数据少 | 可能是 archive_command 漏写 WAL 段 |
 
-## 11.15 与 MySQL/Mongo 对照
+## 15 与 MySQL/Mongo 对照
 
 | 维度 | PG | MySQL InnoDB | Mongo |
 | --- | --- | --- | --- |
@@ -436,20 +436,20 @@ TLI 1: C (cascading standby)
 | 增量 checkpoint | 是 | 是 | 是 |
 | Promote | 自动 / manual | GTID + orchestrator | — |
 
-## 11.16 小结
+## 16 小结
 
 - Recovery 只 redo 不 undo；事务提交状态由 clog 决定。
 - 起点 = control file.checkPoint；终点 = recovery target。
 - Timeline 是 PITR + promote 的基础。
 - Hot standby 让恢复过程中可读。
-- PG 原生没有表级 PITR，绕道方案见 11.10。
+- PG 原生没有表级 PITR，绕道方案见 10。
 
 下一章 12 进入物理复制 — 这是 PG 高可用与读写分离的基础。
 
 
-## 11.17 图示
+## 17 图示
 
-### 11.17.1 startup process 决策总览
+### 8 startup process 决策总览
 
 ```mermaid
 flowchart TD
@@ -483,7 +483,7 @@ flowchart TD
     style PZ fill:#fff9c4
 ```
 
-### 11.17.2 RecoveryLoop 数据流
+### 9 RecoveryLoop 数据流
 
 ```mermaid
 sequenceDiagram
@@ -519,7 +519,7 @@ sequenceDiagram
     Note over RM: RecoveryLoop 退出
 ```
 
-### 11.17.3 Timeline 切换机制
+### 10 Timeline 切换机制
 
 ```mermaid
 sequenceDiagram
@@ -546,7 +546,7 @@ sequenceDiagram
     Note over A: A 上线后变成 TLI=2 的 standby<br/>(如通过 pg_rewind)
 ```
 
-### 11.17.4 PITR 完整时序
+### 11 PITR 完整时序
 
 ```mermaid
 sequenceDiagram
@@ -582,7 +582,7 @@ sequenceDiagram
 
 > 图示配套源码：`src/backend/postmaster/{startup.c,postmaster.c}`、`src/backend/access/transam/{xlogrecovery.c,xlog.c,xlogarchive.c,timeline.c}`、`src/include/catalog/pg_control.h`。
 
-## 11.18 同系列前后文
+## 18 同系列前后文
 
 - 上一篇：[WAL 与恢复](../../L09-xlog/learning-path/09-wal-and-recovery.md)
   —— WAL 怎么写讲完，看崩了以后是怎么爬起来的。

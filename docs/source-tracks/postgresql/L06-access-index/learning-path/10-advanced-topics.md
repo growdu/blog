@@ -5,7 +5,7 @@ description: "PG 10+ 是 linear hash（按 bucket 顺序扩展）："
 
 > 目标：把前面 9 章没覆盖的访问方法与执行层高级特性收口：其他 access method（hash/gist/gin/spgist/brin）、并行执行、分区、FDW、JIT、logical replication。这一章不要求每项精通，但需要知道“这些都怎么入手”。
 
-## 10.1 五大 AM 对照
+## 1 五大 AM 对照
 
 | AM | 适用场景 | 数据结构 | 关键文件 |
 | --- | --- | --- | --- |
@@ -15,7 +15,7 @@ description: "PG 10+ 是 linear hash（按 bucket 顺序扩展）："
 | **spgist** | 空间/前缀树 | 树 | `access/spgist/` |
 | **brin** | 大表范围（自然顺序） | block range summary | `access/brin/` |
 
-### 10.1.1 hash
+### 1 hash
 
 PG 10+ 是 **linear hash**（按 bucket 顺序扩展）：
 
@@ -31,7 +31,7 @@ src/backend/access/hash/hash_xlog.c
 - split 是顺序的，不是随机的（这是 linear hash 的特性）
 - 不必重启即可 split（SGI 时代要 restart，PG 10 改为 inline split）
 
-### 10.1.2 gist
+### 2 gist
 
 R-tree 变种，每个 internal node 用 **predicate** 描述子空间：
 
@@ -44,7 +44,7 @@ src/backend/access/gist/gistxlog.c
 
 代码风格：每个 opclass 提供 7 个支持函数（`consistent`、`union`、`compress`、`decompress`、`penalty`、`same`、`fetch`）。
 
-### 10.1.3 gin
+### 3 gin
 
 倒排索引：`term → posting list`：
 
@@ -60,7 +60,7 @@ src/backend/access/gin/ginxlog.c
 - **fastupdate**（GUC）把新 term 缓存在 `ginPendingList`，合并周期刷新
 - posting tree 是 B-Tree（嵌套）
 
-### 10.1.4 spgist
+### 4 spgist
 
 基于 trie 的非平衡树：
 
@@ -74,7 +74,7 @@ src/backend/access/spgist/spgxlog.c
 
 适合：IP 前缀、电话号码前缀、点（KD-tree 风格）。
 
-### 10.1.5 brin（块范围摘要）
+### 5 brin（块范围摘要）
 
 只存每 block range 的 min/max/sum/avg 等摘要：
 
@@ -89,11 +89,11 @@ src/backend/access/brin/brin_xlog.c
 - 范围查询快；等值查询慢（要在 heap 验）
 - `pages_per_range` 控制粒度
 
-## 10.2 并行执行
+## 2 并行执行
 
 `src/backend/executor/execParallel.c` 是入口。
 
-### 10.2.1 触发条件
+### 6 触发条件
 
 ```sql
 SET max_parallel_workers_per_gather = 4;
@@ -102,7 +102,7 @@ SET parallel_tuple_cost = 0;
 
 优化器发现 plan 代价高于阈值时插入 `Gather` 节点。
 
-### 10.2.2 流程
+### 7 流程
 
 ```
 master backend (Gather)
@@ -114,14 +114,14 @@ master backend (Gather)
 
 `TupleQueue` 是 `src/backend/executor/tqueue.c`。
 
-### 10.2.3 哪些节点可以并行
+### 8 哪些节点可以并行
 
 - 扫描：SeqScan / IndexScan / IndexOnlyScan / CustomScan（FDW）
 - 聚合：HashAgg（PG 16+ 部分场景）
 - Hash join 的 build side（部分）
 - Append（PG 16+）
 
-### 10.2.4 关键 GUC
+### 9 关键 GUC
 
 - `max_parallel_workers` (default 8)
 - `max_parallel_workers_per_gather` (default 2)
@@ -129,7 +129,7 @@ master backend (Gather)
 - `parallel_tuple_cost`
 - `parallel_setup_cost`
 
-### 10.2.5 观察并行
+### 10 观察并行
 
 ```sql
 EXPLAIN (ANALYZE, VERBOSE) SELECT count(*) FROM big;
@@ -140,14 +140,14 @@ EXPLAIN (ANALYZE, VERBOSE) SELECT count(*) FROM big;
 
 `pg_stat_activity` 里也能看到并行 worker 的 PID。
 
-## 10.3 分区
+## 3 分区
 
 PG 10+ 内置三种：
 - **RANGE**：`CREATE TABLE t PARTITION BY RANGE (id)`
 - **LIST**：`PARTITION BY LIST (region)`
 - **HASH**：`PARTITION BY HASH (id)`（PG 11+）
 
-### 10.3.1 分区剪枝
+### 11 分区剪枝
 
 优化器生成 plan 时会跳过不相关的 partition：
 - 静态剪枝：`WHERE id BETWEEN 100 AND 200` 时
@@ -155,20 +155,20 @@ PG 10+ 内置三种：
 
 `src/backend/partitioning/partprune.c`。
 
-### 10.3.2 Append 节点
+### 12 Append 节点
 
 多个 partition 在 plan 层合并为 `Append` 节点。
 
-### 10.3.3 分区 + 并行
+### 13 分区 + 并行
 
 PG 14+ 支持并行 Append（每个 partition 一个 worker）。
 
-### 10.3.4 分区表 + 索引
+### 14 分区表 + 索引
 
 - `CREATE INDEX ON parent`：PG 11+ 自动为每个 partition 创建
 - 分区表与 unique constraint 关系复杂：unique 必须包含分区键
 
-## 10.4 FDW（Foreign Data Wrapper）
+## 4 FDW（Foreign Data Wrapper）
 
 `src/backend/foreign/` + `src/include/foreign/`：
 
@@ -179,7 +179,7 @@ src/backend/foreign/fdwapi.c
 
 FDW 是 PG 的“连接外部数据源”机制。
 
-### 10.4.1 自定义 FDW
+### 15 自定义 FDW
 
 必须实现 9 个 handler 函数（`FdwRoutine`）：
 
@@ -200,13 +200,13 @@ typedef struct FdwRoutine {
 } FdwRoutine;
 ```
 
-### 10.4.2 常用 FDW
+### 16 常用 FDW
 
 - `postgres_fdw`：跨 PG 节点
 - `file_fdw`：读 CSV / 二进制文件
 - `mysql_fdw` / `oracle_fdw`：第三方
 
-## 10.5 JIT
+## 5 JIT
 
 PG 11+ 引入 LLVM-based JIT 编译：
 
@@ -228,7 +228,7 @@ SET jit_optimize_above_cost = 500000;
 不可加速：
 - 谓词下推（要看 FDW）
 
-## 10.6 逻辑复制
+## 6 逻辑复制
 
 PG 10+ 原生 logical replication：
 
@@ -246,7 +246,7 @@ PG 10+ 原生 logical replication：
 - `wal_level = logical`
 - 支持 `ROW` 与 `STATEMENT`（推荐 ROW）
 
-## 10.7 进程内并行：扩展
+## 7 进程内并行：扩展
 
 PG 的扩展系统允许：
 - 自定义数据类型
@@ -257,7 +257,7 @@ PG 的扩展系统允许：
 
 GUC 控制 `shared_preload_libraries` 决定哪些扩展预加载。
 
-## 10.8 pg_stat 体系
+## 8 pg_stat 体系
 
 PG 16+ 引入统一的 `pg_stat_*`：
 
@@ -267,7 +267,7 @@ PG 16+ 引入统一的 `pg_stat_*`：
 
 源码在 `src/backend/utils/activity/pgstat_*.c`。
 
-## 10.9 测试与工具
+## 9 测试与工具
 
 | 工具 | 路径 | 用途 |
 | --- | --- | --- |
@@ -279,7 +279,7 @@ PG 16+ 引入统一的 `pg_stat_*`：
 | `pg_dump` / `pg_restore` | `src/bin/pg_dump/` | 逻辑导出 |
 | `pg_waldump` / `pg_xlogdump` | `src/bin/pg_waldump/` | WAL 解析 |
 
-### 10.9.1 跑回归测试
+### 17 跑回归测试
 
 ```bash
 cd build
@@ -288,7 +288,7 @@ meson test -C build -t 5                         # 慢测试
 meson test -C build -R "btree"                   # 只跑 btree
 ```
 
-### 10.9.2 TAP 测试
+### 18 TAP 测试
 
 PG 11+ 用 TAP 框架：
 
@@ -296,22 +296,22 @@ PG 11+ 用 TAP 框架：
 make -C src/test/recovery/ check
 ```
 
-## 10.10 实战
+## 10 实战
 
-### 10.10.1 启用 hash 索引
+### 19 启用 hash 索引
 
 ```sql
 -- 注意：PG 10 起 hash 索引写 WAL，不再 crash-unsafe
 postgres=# CREATE INDEX t_hash ON t USING hash (id);
 ```
 
-### 10.10.2 启用 BRIN
+### 20 启用 BRIN
 
 ```sql
 postgres=# CREATE INDEX t_brin ON t USING brin (id) WITH (pages_per_range=32);
 ```
 
-### 10.10.3 看并行
+### 21 看并行
 
 ```sql
 postgres=# CREATE TABLE big AS SELECT g AS id FROM generate_series(1, 10000000) g;
@@ -320,7 +320,7 @@ postgres=# SET max_parallel_workers_per_gather = 4;
 postgres=# EXPLAIN (ANALYZE) SELECT count(*) FROM big;
 ```
 
-### 10.10.4 看 JIT
+### 22 看 JIT
 
 ```sql
 postgres=# SET jit = on;
@@ -328,7 +328,7 @@ postgres=# SET jit_above_cost = 1;
 postgres=# EXPLAIN (ANALYZE) SELECT sum(a*b) FROM big a JOIN big b USING (id);
 ```
 
-### 10.10.5 看 logical replication
+### 23 看 logical replication
 
 ```sql
 -- primary
@@ -338,7 +338,7 @@ CREATE SUBSCRIPTION s CONNECTION 'host=localhost user=postgres dbname=postgres'
            PUBLICATION p;
 ```
 
-## 10.11 进一步深入的方向
+## 11 进一步深入的方向
 
 完成 L4 后，可以挑一个方向深挖：
 
@@ -351,7 +351,7 @@ CREATE SUBSCRIPTION s CONNECTION 'host=localhost user=postgres dbname=postgres'
 | **FDW / 自定义 AM** | 文档：“Writing a Foreign Data Wrapper”、“Writing an access method” |
 | **新特性（async I/O / incremental sort / MERGE）** | commitfest.postgresql.org 跟踪 |
 
-## 10.12 推荐的源码阅读顺序（最终版）
+## 12 推荐的源码阅读顺序（最终版）
 
 按本系列 10 章走完一遍后，再做一遍 **倒序读**——从 `postgres.c:PostgresMain` 出发，**只跟踪一条 `SELECT * FROM t WHERE id = 1`**：
 
@@ -369,7 +369,7 @@ CREATE SUBSCRIPTION s CONNECTION 'host=localhost user=postgres dbname=postgres'
 
 之后可以挑一个方向（推荐 **优化器** 或 **B-Tree**），从这条主干向深处挖。
 
-## 10.13 推荐资源
+## 13 推荐资源
 
 - 官方手册：https://www.postgresql.org/docs/18/
 - 源码：`https://git.postgresql.org/gitweb/?p=postgresql.git`
@@ -385,7 +385,7 @@ CREATE SUBSCRIPTION s CONNECTION 'host=localhost user=postgres dbname=postgres'
   - `pgsentinel`
   - `pgspot`
 
-## 10.14 收尾
+## 14 收尾
 
 整个系列从 0 写到 10 章，把 PG 18 源码的存储引擎主线串了起来。
 
@@ -400,9 +400,9 @@ CREATE SUBSCRIPTION s CONNECTION 'host=localhost user=postgres dbname=postgres'
 当你能把每条 SQL 行为 **用这一条原则** 解释清楚，就已经是 **资深存储引擎内核开发人员** 了。
 
 
-## 10.19 图示
+## 15 图示
 
-### 10.19.1 五种访问方法对比
+### 24 五种访问方法对比
 
 ```mermaid
 graph TB
@@ -427,7 +427,7 @@ graph TB
     style BR fill:#ffccbc
 ```
 
-### 10.19.2 并行执行器拓扑
+### 25 并行执行器拓扑
 
 ```mermaid
 graph TB
@@ -450,7 +450,7 @@ graph TB
     style DSM fill:#e3f2fd
 ```
 
-### 10.19.3 分区剪枝流程
+### 26 分区剪枝流程
 
 ```mermaid
 flowchart TD
@@ -472,7 +472,7 @@ flowchart TD
     style ALL fill:#ffccbc
 ```
 
-### 10.19.4 Logical Decoding 数据链路
+### 27 Logical Decoding 数据链路
 
 ```mermaid
 flowchart LR
@@ -494,7 +494,7 @@ flowchart LR
 
 > 图示配套源码：`src/backend/access/{hash,gist,gin,spgist,brin}/`、`src/backend/executor/{execParallel.c,nodeGather.c,tqueue.c}`、`src/backend/partitioning/partprune.c`、`src/backend/replication/{logic/reorderbuffer.c,logic/decode.c,pgoutput/pgoutput.c,worker/worker.c}`。
 
-## 10.20 同系列前后文
+## 16 同系列前后文
 
 - 上一篇：[订阅端 apply 与 DDL 同步](../../L15-replication-apply/learning-path/23-subscription-apply-and-ddl-sync.md)
   —— 订阅端讲完，看新特性与扩展怎么进内核。

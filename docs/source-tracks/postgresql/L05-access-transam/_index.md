@@ -24,8 +24,8 @@ tags:
 
 ## 主线章节
 
-| 章 | 章节 | 回答什么问题 |
+| 序 | 章节 | 回答什么问题 |
 | --- | --- | --- |
-| 08 | [事务与锁：PostgreSQL 怎么管并发](./learning-path/08-locks-and-concurrency.md) | 行锁加在哪一层？ |
+| 1 | [事务与锁：PostgreSQL 怎么管并发](./learning-path/08-locks-and-concurrency.md) | 行锁加在哪一层？ |
 
 > 主线一共 25 章，顺序见[这条线的落地页](../_index.md)。
