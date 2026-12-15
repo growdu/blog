@@ -44,6 +44,13 @@ menu:
   归档:
     url: /archives/
     icon: fa-solid fa-archive
+  # 2026-12-15：最近更新进菜单（留存优化方案 §6 阶段A）—— 回访触达
+  # 需要一条常驻路径：新增文章自动收录、实质修订人工策展（台账
+  # data/updates.json），tools/build-updates.py 生成 /updates/ 页。
+  # 首页的「最近更新」条只放最近 3 条，完整列表从这进。
+  最近更新:
+    url: /updates/
+    icon: fa-solid fa-arrows-rotate
   # 2026-11-27：学习路径进菜单。
   # 之前它只能从首页的面板进 —— 站内没有任何一条常驻的路径通向它，
   # 一张新页面（成长路线 /journey/）只会更没人看见。

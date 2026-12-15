@@ -118,6 +118,16 @@
     三段分高度，套进去就变成学习路径的一部分了。 %>
 <%- partial('_partial/habits') %>
 
+<%# ============== 最近更新（2026-12-15，留存优化方案 §5.4/§6 阶段A） ======
+    首页正文变成四段：
+      统计条   「这站有多少东西」
+      习惯条   「这站想让你养成什么」
+      最近更新 「我上次来之后发生了什么」—— 回访的理由
+      学习路径 「从哪儿开始」
+    同样是 body 的直接子元素（一屏 flex 列的定高块）；矮视口整条隐藏，
+    完整列表在 /updates/。数据由 tools/build-updates.py 编译。 %>
+<%- partial('_partial/recent-updates') %>
+
 <section class="home-content">
   <div class="container">
     <%- partial('_partial/learning-path') %>

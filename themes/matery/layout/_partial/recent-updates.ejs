@@ -1,0 +1,50 @@
+<%/*
+  「最近更新」条 —— 首页的第三段（习惯条与学习路径面板之间）。
+
+  **它回答什么**（留存优化方案 §5.4 / §6 阶段A，2026-12-15）：回访的
+  理由。老读者扫一眼就知道「我上次来之后发生了什么」；新读者看到的
+  是「这个站活着，而且活得规律」。
+
+  **数据是两半合的**（tools/build-updates.py 编译）：
+    新增文章  自动收录 —— 日期来自 sync 固化的 front matter；
+    实质修订  人工台账 data/updates.json（补章节、重大重写才记，
+              格式调整不记 —— 方案 §5.4：分不清修订类型就先人工策展）。
+  产物是 ``source/_data/updates.json``，hexo 挂成 ``site.data.updates``。
+  这里只列最近 3 条；完整列表在 /updates/（顶部菜单和标题行都有入口）。
+
+  **一屏预算**：桌面端（≥993px）这条是 flex 列里的定高块；视口矮
+  （≤899px）整条隐藏，别挤合集卡片的一屏排布 —— 那套预算被
+  tests/test_home_one_screen.py 钉着。手机走正常文档流，照常渲染。
+
+  **没有数据就不画**：没跑 ``npm run sync`` 时 ``site.data.updates``
+  是空的，整条不渲染（跟习惯条/学习路径一个待遇）。
+
+  **不带 data-aos**：一屏版式不要入场位移（见 habits.ejs 的说明）。
+*/%>
+<%
+  var _ruData = (site.data && site.data.updates) || null;
+  var _ruItems = (_ruData && _ruData.items) || [];
+  var _ruShow = 3;
+%>
+<% if (is_home() && page.current === 1 && _ruItems.length) { %>
+<section class="home-updates">
+  <div class="container">
+    <div class="home-updates__head">
+      <h2 class="home-updates__heading"><i class="fas fa-arrows-rotate"></i>&nbsp;最近更新</h2>
+      <a class="home-updates__more" href="<%- url_for('/updates/') %>">更多更新<i class="fas fa-arrow-right"></i></a>
+    </div>
+    <ul class="home-updates__list">
+      <% _ruItems.slice(0, _ruShow).forEach(function (item) { %>
+      <li class="home-updates__row">
+        <span class="home-updates__date"><%= item.date.slice(5) %></span>
+        <span class="home-updates__kind home-updates__kind--<%= item.kind %>"><%= item.kind === 'revision' ? '修订' : '新增' %></span>
+        <a class="home-updates__title" href="<%- url_for(item.url) %>"><%= item.title %></a>
+        <% if (item.tag) { %>
+        <span class="home-updates__tag"><%= item.tag %></span>
+        <% } %>
+      </li>
+      <% }); %>
+    </ul>
+  </div>
+</section>
+<% } %>

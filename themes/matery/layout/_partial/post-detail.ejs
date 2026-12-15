@@ -217,7 +217,13 @@
         <%- partial('_partial/twikoo') %>
     <% } %>
 
+    <%# 时间序上下篇（2026-12-15 留存优化方案 §5.1）：只给**没有**系列
+        导航的页面兜底 —— 知识树内的文章读完后该去的是系列的下一章，
+        不是「全站下一篇」（那可能是任意合集的任意文章）。有系列
+        prev/next 的页面由下面的 .post-series-nav 接管出口。 %>
+    <% if (!(_kbEntry && (_kbEntry.prev || _kbEntry.next))) { %>
     <%- partial('_partial/prev-next') %>
+    <% } %>
 </div>
 
 <% if (theme.copyright.enable) { %>
@@ -275,6 +281,12 @@
     <a class="post-series-nav__item post-series-nav__item--home" href="<%- url_for(_kbEntry.series_url || _kbEntry.series_anchor_url) %>">
         <span class="post-series-nav__label">返回系列</span>
         <span class="post-series-nav__title"><%= _kbEntry.series_title %></span>
+        <%# 阅读进度（2026-12-15 留存优化方案 §5.1）：本篇在系列主线里
+            的排位，来自快照的 position / total（draft 不占位）。字段
+            缺失（旧快照）时不渲染这一行。 %>
+        <% if (_kbEntry.position && _kbEntry.total) { %>
+        <span class="post-series-nav__pos">第 <%= _kbEntry.position %> / <%= _kbEntry.total %> 章</span>
+        <% } %>
     </a>
     <% if (_kbEntry.next) { %>
     <a class="post-series-nav__item post-series-nav__item--next" href="<%- url_for(_kbEntry.next.url) %>">

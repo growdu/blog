@@ -1104,6 +1104,16 @@ def render_track(track: dict) -> str:
     has_children = any(s.get("children") for s in all_stages)
     cid = track["id"]
     meta = _collection_meta(cid)
+    # 系列链接（留存优化方案 §5.2 的「推荐起点」也要用）：首屏的
+    # 推荐起点指向**系列独立页**，与「选择入口」等后文共用一个形状。
+    stage_by_id = {s["id"]: s for s in all_stages}
+
+    def _series_nav_link(sid: str) -> str:
+        s = stage_by_id.get(sid)
+        if s is None:
+            return sid
+        return "[{0} · {1}]({2})".format(
+            sid, s["title"], _rooted_path("/learning/%s/%s/" % (cid, sid)))
 
     lines = [
         "---",
@@ -1124,6 +1134,18 @@ def render_track(track: dict) -> str:
         "**适合谁**：%s" % track["audience"],
         "",
     ]
+    # 推荐起点（留存优化方案 §5.2「从哪一篇开始」）：知识树合集 meta 的
+    # ``recommended_start_series`` 是策展好的入门系列，此前没有任何页面
+    # 消费它。摆进首屏，紧跟「适合谁」—— 新读者看完适不适合，紧接着
+    # 就该看到从哪进。数据合法性（指到的系列真的存在）由 main() 的
+    # 校验把守：对不上就非零退出，这里不必再防。
+    start_sid = (meta or {}).get("recommended_start_series") or ""
+    start_stage = stage_by_id.get(start_sid)
+    if start_stage:
+        lines += [
+            "**推荐起点**：%s" % _series_nav_link(start_sid),
+            "",
+        ]
     # 「读完能做什么」（llm-dev 展示优化方案 §4.1 第 3 项）：规则表里
     # 拆成多条可验证能力的合集按条渲染 —— 不用一段超长句承载全部结果。
     # 没拆的合集照旧整段输出，页面与之前逐字节相同。
@@ -1177,15 +1199,6 @@ def render_track(track: dict) -> str:
     # 怎么直达」。三段都从规则表策展数据渲染，**没写数据的合集整段
     # 不出现**（不编内容）；系列链接一律指向系列独立页，与入口导航
     # 模式解耦。
-    stage_by_id = {s["id"]: s for s in all_stages}
-
-    def _series_nav_link(sid: str) -> str:
-        s = stage_by_id.get(sid)
-        if s is None:
-            return sid
-        return "[{0} · {1}]({2})".format(
-            sid, s["title"], _rooted_path("/learning/%s/%s/" % (cid, sid)))
-
     entry_points = track.get("entry_points") or []
     if entry_points:
         lines += ["## 选择入口", ""]
@@ -1684,6 +1697,20 @@ def main(argv=None) -> int:
     if covered != total:
         print("覆盖不全！", file=sys.stderr)
         return 1
+
+    # 推荐起点的合法性（留存优化方案 §5.2）：知识树合集 meta 里的
+    # ``recommended_start_series`` 必须指到本合集真实存在的系列 ——
+    # 指错了，合集页要么渲染不出起点、要么渲染出死链。非零退出，
+    # 不静默发出一份错的。
+    for t in tracks:
+        meta = _collection_meta(t["id"]) or {}
+        start_sid = meta.get("recommended_start_series") or ""
+        if not start_sid:
+            continue
+        if start_sid not in {s["id"] for s in t.get("stages") or []}:
+            print("合集 %s 的 recommended_start_series 指向不存在的系列：%s"
+                  % (t["id"], start_sid), file=sys.stderr)
+            return 1
 
     if args.json:
         Path(args.json).write_text(

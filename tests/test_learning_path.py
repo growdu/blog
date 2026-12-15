@@ -303,6 +303,40 @@ def test_every_spine_rule_points_at_one_article_of_its_own_stage(tool, rules,
 # --------------------------------------------------------------- 2. 渲染
 
 
+def test_every_collection_first_screen_names_a_recommended_start(tool, rules,
+                                                                 classified):
+    """合集页首屏要给「推荐起点」（留存优化方案 §5.2「从哪一篇开始」）。
+
+    知识树合集 meta（``data/knowledge/content/collections/<id>.json``）里
+    每个合集都有 ``recommended_start_series``（bootstrap 派生、可人工改），
+    此前没有任何页面消费它。合集页把它渲染成首屏的
+    「**推荐起点**：<系列链接>」，紧跟「适合谁」。这里钉三件事：
+
+    1. 每个合集的知识树 meta 都写了 ``recommended_start_series``；
+    2. 渲染页上有推荐起点行，链接指向那个系列的独立页（带镜像前缀）；
+    3. 指到的系列真实存在于规则表 —— 与 ``main()`` 的非零退出校验是
+       同一件事，这里在渲染层再钉一遍。
+    """
+    knowledge = REPO_ROOT / "data" / "knowledge" / "content" / "collections"
+    tracks = {t["id"]: t for t in classified[0]}
+    for track in _all_tracks(rules):
+        meta_file = knowledge / "{}.json".format(track["id"])
+        assert meta_file.is_file(), "合集 {} 缺知识树 meta".format(track["id"])
+        meta = json.loads(meta_file.read_text(encoding="utf-8"))
+        start = meta.get("recommended_start_series")
+        assert start, "合集 {} 没写 recommended_start_series".format(track["id"])
+        stage_ids = {s["id"] for s in track.get("stages") or []}
+        assert start in stage_ids, (
+            "合集 {} 的推荐起点 {} 不在它的系列表里".format(track["id"], start))
+        page = tool.render_track(tracks[track["id"]])
+        m = re.search(r"^\*\*推荐起点\*\*：\[(.+?)\]\((.+?)\)$", page, re.M)
+        assert m, "合集 {} 的页面没有推荐起点行".format(track["id"])
+        assert m.group(2) == site_root.rooted_path(
+            "/learning/{}/{}/".format(track["id"], start)), (
+            "合集 {} 的推荐起点没指到 {} 的系列独立页：{}".format(
+                track["id"], start, m.group(2)))
+
+
 def test_every_article_appears_exactly_once_in_the_rendered_pages(tool, rules,
                                                                  corpus, classified):
     """每一篇文章在**某一页**上恰好出现一次。
