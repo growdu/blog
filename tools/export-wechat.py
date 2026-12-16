@@ -145,6 +145,13 @@ def build_arg_parser():
         help="包含非 published 文档（清单里标为草稿）",
     )
     ap.add_argument(
+        "--no-site-nav",
+        dest="site_nav",
+        action="store_false",
+        help="不在文末追加「合集/系列归属 + 上一篇/下一篇 + 阅读原文」导航块"
+        "（默认开启；独立单篇与导读页不生成）",
+    )
+    ap.add_argument(
         "--max-table-cols",
         type=int,
         default=None,
@@ -288,11 +295,18 @@ def convert_spec(run, spec, tree, base_url, options, repo_root=None):
     body_html = converter.convert(tokens)
     run.diagnostics.extend(converter.diagnostics)
 
+    # 文末站内导航块：加在 body_html 层——预览文档、上传 payload、内容指纹
+    # 三者都从这里取正文，保证「所见即粘贴所得」且导航块改动可被增量上传识别。
+    nav_html, nav_chars = _site_nav_html(spec, tree, options.get("site_nav", True))
+    if nav_html:
+        body_html = f"{body_html}\n{nav_html}"
+
     stats = budget_mod.count(
         tokens, title=body_title, count_whitespace=False, count_title=False
     )
-    # 文末「参考链接」是要粘进正文的，算进字数（设计 §7.1 的「文末说明」）。
+    # 文末「参考链接」与「站内导航块」是要粘进正文的，都算进字数（设计 §7.1）。
     stats.visible_chars += converter.references_chars
+    stats.visible_chars += nav_chars
     status = budget_mod.limit_status(
         stats.visible_chars, options["max_chars"], options["target_ratio"]
     )
@@ -413,6 +427,9 @@ def convert_spec(run, spec, tree, base_url, options, repo_root=None):
             part_body = converter.convert_part(
                 [tok for _lvl, _t, toks in group for tok in toks]
             )
+            if nav_html:
+                # 每条分篇草稿都是独立正文，文末导航块同样带上。
+                part_body = f"{part_body}\n{nav_html}"
             parts.append(
                 {
                     "index": gi,
@@ -472,6 +489,57 @@ def _article_body_html(title, lead, body_html):
         parts.append(f'<p style="{_LEAD_STYLE}">导语：{html_mod.escape(lead)}</p>')
     parts.append(body_html)
     return "\n".join(parts)
+
+
+# 文末站内导航块（方案 §7.3 固定导航）。公众号正文里站内 URL 不可点，
+# 因此块内不贴链接文字，只把读者引向草稿的「阅读原文」——上传器会把
+# 源文章 permalink 写进 content_source_url，那是正文里唯一可点的回站入口。
+_NAV_SECTION_STYLE = (
+    "margin-top:28px;padding-top:14px;border-top:1px solid #e5e5e5;"
+    "font-size:13px;color:#666;line-height:1.9;"
+)
+_NAV_P_STYLE = "margin:0;"
+
+
+def _site_nav_html(spec, tree, enabled=True):
+    """文末导航块的 (html, 纯文本长度)；不适用的场景返回 ("", 0)。
+
+    生成条件：文章挂在知识树的合集/系列上，且当前篇在**已发布**序列中
+    （导航面向站点读者可见的顺序，草稿兄弟篇不出现在前后篇里）。
+    """
+    if not enabled or spec.collection is None or spec.series is None or spec.doc is None:
+        return "", 0
+    docs = [
+        d
+        for d in tree.documents.get((spec.collection.id, spec.series.id), [])
+        if d.status == metadata_mod.DOC_STATUS_PUBLISHED
+    ]
+    docs.sort(key=lambda d: d.order)
+    index = next((i for i, d in enumerate(docs) if d.id == spec.doc.id), None)
+    if index is None:
+        return "", 0
+    titles = {
+        d.id: _strip_seq_prefix(title)
+        for d, _seq, title, _kept in metadata_mod.number_series(docs)
+    }
+    lines = [
+        f"本文属于「{spec.collection.title}」合集 · "
+        f"{spec.series.id}《{spec.series.title}》"
+    ]
+    siblings = []
+    if index > 0:
+        siblings.append(f"上一篇：{titles[docs[index - 1].id]}")
+    if index + 1 < len(docs):
+        siblings.append(f"下一篇：{titles[docs[index + 1].id]}")
+    if siblings:
+        lines.append("　|　".join(siblings))
+    lines.append("完整路线、源码坐标与配套资料见「阅读原文」（growdu.cn）")
+    paragraphs = "".join(
+        f'<p style="{_NAV_P_STYLE}">{html_mod.escape(line)}</p>' for line in lines
+    )
+    html = f'<section style="{_NAV_SECTION_STYLE}">{paragraphs}</section>'
+    # 与参考链接同口径：字数不计空白。
+    return html, len(re.sub(r"\s+", "", "".join(lines)))
 
 
 def _banner_text(limit_status, bytes_status, diagnostics):
@@ -853,6 +921,7 @@ def main(argv=None):
             ),
             "target_ratio": args.target_ratio,
             "split_suggestions": args.split_suggestions,
+            "site_nav": args.site_nav,
             "max_table_cols": (
                 args.max_table_cols
                 if args.max_table_cols is not None

@@ -943,8 +943,8 @@ def test_external_links_move_to_references_at_the_end(cli, tmp_path):
     assert "https://github.com/vllm-project/vllm" in body
     assert refs.count("<li ") == 1
     assert "[1] vLLM 文档：https://docs.vllm.ai/en/latest/" in refs
-    assert "</section>\n</main>" in html  # 参考链接是正文的最后一块
-    # 「参考链接」是要粘进正文的，算进字数
+    assert "</section>\n</main>" in html  # 导航块是正文的最后一块
+    # 「参考链接」与「站内导航块」都是要粘进正文的，都算进字数
     from wechat_export import budget
     from wechat_export.markdown import parse
 
@@ -952,8 +952,15 @@ def test_external_links_move_to_references_at_the_end(cli, tmp_path):
         "参考链接"
         + re.sub(r"\s+", "", "[1] vLLM 文档：https://docs.vllm.ai/en/latest/")
     )
+    nav_match = re.search(
+        r'<section style="margin-top:28px[^"]*">(.*?)</section>', html, re.S
+    )
+    assert nav_match, "文末应有站内导航块"
+    nav_chars = len(re.sub(r"\s+|</?p[^>]*>", "", nav_match.group(1)))
     stats = load_json(outdir, "manifest.json")["articles"][0]["stats"]
-    assert stats["visible_chars"] == budget.count(parse(doc)).visible_chars + refs_chars
+    assert stats["visible_chars"] == (
+        budget.count(parse(doc)).visible_chars + refs_chars + nav_chars
+    )
 
 
 def test_no_references_section_without_external_links(cli, tmp_path):
@@ -1298,3 +1305,84 @@ def test_collection_digest_renders_linked_curation_entries(cli, tmp_path):
         'style="color:#1a73e8;">先看入门系列</a>'
     ) in html
     assert "；没有落点的对象" in html
+
+
+# --- 文末站内导航块（方案 §7.3 固定导航） -------------------------------------
+
+
+def test_site_nav_block_appended(cli, tmp_path):
+    """系列内文章文末有导航块：合集/系列归属 + 上一篇 + 阅读原文引导。"""
+    repo = make_repo(tmp_path)
+    code, outdir = run_cli(
+        cli, repo, "--article", "docs/source-tracks/demo/L1/02-article.md"
+    )
+    assert code == 0
+    html = find_html(outdir, "02-article.html")
+    assert "本文属于「演示合集」合集 · L1《入门》" in html
+    assert "上一篇：第一篇" in html
+    assert "下一篇：" not in html  # 第二篇是系列末篇，没有下一篇
+    assert "完整路线、源码坐标与配套资料见「阅读原文」（growdu.cn）" in html
+
+
+def test_site_nav_first_article_only_next(cli, tmp_path):
+    """系列首篇只有下一篇，没有上一篇。"""
+    repo = make_repo(tmp_path)
+    code, outdir = run_cli(
+        cli, repo, "--article", "docs/source-tracks/demo/L1/01-article.md"
+    )
+    assert code == 0
+    html = find_html(outdir, "01-article.html")
+    assert "下一篇：第二篇" in html
+    assert "上一篇：" not in html
+
+
+def test_no_site_nav_flag_removes_block(cli, tmp_path):
+    repo = make_repo(tmp_path)
+    code, outdir = run_cli(
+        cli,
+        repo,
+        "--article",
+        "docs/source-tracks/demo/L1/01-article.md",
+        "--no-site-nav",
+    )
+    assert code == 0
+    html = find_html(outdir, "01-article.html")
+    assert "本文属于" not in html
+    assert "阅读原文" not in html
+
+
+def test_draft_article_gets_no_site_nav(cli, tmp_path):
+    """当前篇是草稿（不在已发布序列中）时不生成导航块。"""
+    repo = make_repo(
+        tmp_path,
+        documents=[_doc(1, "01 第一篇"), _doc(2, "02 第二篇", status="draft")],
+    )
+    code, outdir = run_cli(
+        cli,
+        repo,
+        "--article",
+        "docs/source-tracks/demo/L1/02-article.md",
+        "--include-unpublished",
+    )
+    assert code == 0
+    html = find_html(outdir, "02-article.html")
+    assert "本文属于" not in html
+
+
+def test_standalone_article_gets_no_site_nav(cli, tmp_path):
+    """不在知识树上的独立单篇没有系列归属，不生成导航块。"""
+
+    def add_loose(p):
+        (p / "docs" / "source-tracks" / "demo" / "L1" / "99-loose.md").write_text(
+            '---\ndescription: "游离篇导语"\n---\n\n# 游离篇\n\n正文。\n',
+            encoding="utf-8",
+        )
+
+    repo = make_repo(tmp_path, extra=add_loose)
+    code, outdir = run_cli(
+        cli, repo, "--article", "docs/source-tracks/demo/L1/99-loose.md"
+    )
+    assert code == 0
+    hits = list((outdir / "standalone").glob("*.html"))
+    assert hits, "游离文章应导出为独立文件"
+    assert "本文属于" not in hits[0].read_text(encoding="utf-8")
