@@ -697,6 +697,9 @@
                   "path_exact": "source-tracks/postgresql/L05-access-transam/postgresql-lock-levels"
                 },
                 {
+                  "path_exact": "source-tracks/postgresql/L05-access-transam/postgresql-lock-consistency-apply"
+                },
+                {
                   "path_exact": "source-tracks/postgresql/L05-access-transam/postgresql-row-lock-deep-dive"
                 },
                 {

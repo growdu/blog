@@ -96,6 +96,7 @@ MIN_ANCHORS_ARTICLES = (
     "L14-replication-logical/postgresql-subscriber-process-model/index.md",
     "L05-access-transam/postgresql-autonomous-transaction/index.md",
     "L05-access-transam/postgresql-lock-levels/index.md",
+    "L05-access-transam/postgresql-lock-consistency-apply/index.md",
     "L05-access-transam/postgresql-row-lock-deep-dive/index.md",
     "L05-access-transam/opengauss-csn-total-ordering/index.md",
     "L08-catalog/postgresql-logical-replication-tables-lifecycle/index.md",

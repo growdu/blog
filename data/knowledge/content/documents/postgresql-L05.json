@@ -101,6 +101,17 @@
       "status": "published",
       "summary": "「三级锁」与「八级锁」的源码级拆解:自旋锁/LWLock/重量级锁构成锁栈三级,八级是重量级表锁的八个模式。逐级给出实现、等待方式、死锁检测与可观测性,附八级冲突矩阵与逐级使用场景。",
       "stage_id": "L05.2"
+    },
+    {
+      "id": "L05-access-transam-postgresql-lock-consistency-apply",
+      "title": "锁与一致性：apply 端的接缝",
+      "source": "docs/source-tracks/postgresql/L05-access-transam/postgresql-lock-consistency-apply/index.md",
+      "permalink": "/2026/12/16/source-tracks/postgresql/L05-access-transam/postgresql-lock-consistency-apply/",
+      "order": 90,
+      "role": "core",
+      "status": "published",
+      "summary": "背熟三级锁栈与八级冲突矩阵,遇到数据一致性事故仍然使不上劲:矩阵管并发仲裁,不管终态正确。订阅端 apply 靠单通道顺序白得一致性;并行 apply 靠 LOCKTAG_APPLY_TRANSACTION 把不可见的等待翻译成可检测的死锁环。",
+      "stage_id": "L05.2"
     }
   ]
 }
