@@ -253,6 +253,17 @@
       "status": "published",
       "summary": "可以。这里先把范围严格限定为一个独立的 PostgreSQL 逻辑复制 Benchmark Suite，不包含 pg_replication_trace，也不依赖任何自研 PostgreSQL Extension。",
       "stage_id": "L15.3"
+    },
+    {
+      "id": "L15-replication-apply-postgresql-tablesync-ddl-timing",
+      "title": "表同步：DDL 在哪一步执行",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/postgresql-tablesync-ddl-timing/index.md",
+      "permalink": "/2026/12/16/source-tracks/postgresql/L15-replication-apply/postgresql-tablesync-ddl-timing/",
+      "order": 230,
+      "role": "core",
+      "status": "published",
+      "summary": "上游表同步不执行任何用户 DDL:协议里没有 DDL 消息,本地表必须预先存在。拆 REL_18_7 tablesync 全流程——订阅 DDL 写台账拉起 worker、copy 的快照合同与持久槽、握手状态机,以及 DDL 在 copy 前/中/catchup 三个窗口相遇时的真实后果。",
+      "stage_id": "L15.4"
     }
   ]
 }

@@ -1479,6 +1479,9 @@
               "match": [
                 {
                   "path_exact": "source-tracks/postgresql/L15-replication-apply/learning-path/23-subscription-apply-and-ddl-sync"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L15-replication-apply/postgresql-tablesync-ddl-timing"
                 }
               ],
               "spine": [

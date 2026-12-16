@@ -1305,8 +1305,10 @@ tablesync worker 的入口是 `LogicalRepSyncTableStart`
 4. 把状态置成 `DATASYNC`，在发布端开一个
    `BEGIN READ ONLY ISOLATION LEVEL REPEATABLE READ` 事务。
 
-5. 在发布端建一个**临时逻辑槽**，用 `CRS_USE_SNAPSHOT`——让槽的快照与 COPY
-   看到的数据一致（`src/backend/replication/logical/tablesync.c:1490-1493`）。
+5. 在发布端建一个**持久逻辑槽**（`walrcv_create_slot` 的 temporary 参数传
+   `false`，PG 16 起 tablesync 槽改持久以扛 worker 重启），用
+   `CRS_USE_SNAPSHOT`——让槽的快照与 COPY 看到的数据一致
+   （`src/backend/replication/logical/tablesync.c:1490-1494`）。
 
 6. 把 origin 推进到槽的位置，并 `replorigin_session_setup`。
 

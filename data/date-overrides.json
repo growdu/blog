@@ -644,6 +644,7 @@
   "source-tracks/postgresql/L15-replication-apply/logical_parallel_apply/逻辑复制并行apply概要设计文档.md": "2026-09-07 17:16:11",
   "source-tracks/postgresql/L15-replication-apply/pa_decode/概要设计说明书-v2.md": "2026-11-09 17:42:38",
   "source-tracks/postgresql/L15-replication-apply/pa_decode/逻辑复制发布端现状.md": "2026-10-21 12:14:47",
+  "source-tracks/postgresql/L15-replication-apply/postgresql-tablesync-ddl-timing/index.md": "2026-12-16 02:55:35",
   "source-tracks/postgresql/L15-replication-apply/sqlserver/babelfish ddl已知限制.md": "2026-07-03 10:30:31",
   "source-tracks/postgresql/L15-replication-apply/sqlserver/bbf创建分区表.md": "2026-07-09 10:14:56",
   "source-tracks/postgresql/L15-replication-apply/sqlserver/sqlserver模式逻辑复制支持ddl.md": "2026-07-03 10:30:31",

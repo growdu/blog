@@ -46,7 +46,10 @@ tags:
 
 > L15.3 目录下另有 4 份测试报告附件（pptx / html），与文章同目录存放，作参考材料。
 
-### L15.4 订阅端 apply 与 DDL 同步（源码）—— 见下方主线章节
+### L15.4 订阅端 apply 与 DDL 同步（源码）
+
+- [表同步：DDL 在哪一步执行](./postgresql-tablesync-ddl-timing/index.html)——tablesync worker 全流程,DDL 与同步在三个窗口的相遇
+- 其余见下方主线章节
 
 ## 主线章节
 
