@@ -1,9 +1,9 @@
 ---
-description: "docker中的进程要与宿主机使用共享内存通信，需要在启动容器的时候指定<font color=\"red\">“--ipc=host”</font>选项。然后再编写相应的共享内存的程序，一个跑在宿主机上，另一个跑在docker上面。"
+description: "docker中的进程要与宿主机使用共享内存通信，需要在启动容器的时候指定 "--ipc=host" 选项。然后再编写相应的共享内存的程序，一个跑在宿主机上，另一个跑在docker上面。"
 ---
 # docker与宿主机共享内存通信
 
-docker中的进程要与宿主机使用共享内存通信，需要在启动容器的时候指定<font color="red">“--ipc=host”</font>选项。然后再编写相应的共享内存的程序，一个跑在宿主机上，另一个跑在docker上面。
+docker中的进程要与宿主机使用共享内存通信，需要在启动容器的时候指定 **`--ipc=host`** 选项。然后再编写相应的共享内存的程序，一个跑在宿主机上，另一个跑在docker上面。
 
 ## 宿主机程序准备
 
@@ -282,9 +282,9 @@ send time:1641533615056
 send content:end
 recv time:1641533617589
 ```
-通过计算，宿主机本地ipc通信损耗为1720ms和1280ms，平均1500ms；宿主机与docker ipc通信损耗为2264ms和2533ms，平均为2398ms。<font color="red">从这个结果来看，宿主机与docker ipc通信损耗要稍微高一些。</font>
+通过计算，宿主机本地ipc通信损耗为1720ms和1280ms，平均1500ms；宿主机与docker ipc通信损耗为2264ms和2533ms，平均为2398ms。**从这个结果来看，宿主机与docker ipc通信损耗要稍微高一些。**
 
-# reference
+## reference
 
 1. https://www.cnblogs.com/hailun1987/p/9697236.html
 
