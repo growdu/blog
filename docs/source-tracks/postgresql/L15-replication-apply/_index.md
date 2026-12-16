@@ -49,6 +49,7 @@ tags:
 ### L15.4 订阅端 apply 与 DDL 同步（源码）
 
 - [表同步：DDL 在哪一步执行](./postgresql-tablesync-ddl-timing/index.html)——tablesync worker 全流程,DDL 与同步在三个窗口的相遇
+- [apply 冲突：七类遭遇与三层处置](./postgresql-apply-conflict-handling/index.html)——复制 DML 撞上本地 DML/DDL 的发现点与处置分层
 - 其余见下方主线章节
 
 ## 主线章节

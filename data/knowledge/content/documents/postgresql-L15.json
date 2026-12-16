@@ -264,6 +264,17 @@
       "status": "published",
       "summary": "上游表同步不执行任何用户 DDL:协议里没有 DDL 消息,本地表必须预先存在。拆 REL_18_7 tablesync 全流程——订阅 DDL 写台账拉起 worker、copy 的快照合同与持久槽、握手状态机,以及 DDL 在 copy 前/中/catchup 三个窗口相遇时的真实后果。",
       "stage_id": "L15.4"
+    },
+    {
+      "id": "L15-replication-apply-postgresql-apply-conflict-handling",
+      "title": "apply 冲突：七类遭遇与三层处置",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/postgresql-apply-conflict-handling/index.md",
+      "permalink": "/2026/12/16/source-tracks/postgresql/L15-replication-apply/postgresql-apply-conflict-handling/",
+      "order": 240,
+      "role": "core",
+      "status": "published",
+      "summary": "复制流 DML 与订阅端本地 DML/DDL 相撞,上游没有冲突解决系统:执行器就是冲突现场。拆 REL_18_7 七类冲突的发现点与三层处置——唯一键 ERROR 中断复制、行不符 LOG+跳过、行锁等待只是暂态;以及 relmap 重建、replica identity 前置、SKIP 出口与两套计数账。",
+      "stage_id": "L15.4"
     }
   ]
 }

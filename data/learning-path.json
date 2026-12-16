@@ -1482,6 +1482,9 @@
                 },
                 {
                   "path_exact": "source-tracks/postgresql/L15-replication-apply/postgresql-tablesync-ddl-timing"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L15-replication-apply/postgresql-apply-conflict-handling"
                 }
               ],
               "spine": [
