@@ -121,7 +121,7 @@
       "order": 100,
       "role": "core",
       "status": "published",
-      "summary": "在一台真跑的 PostgreSQL 18.7 上把三级锁与八级锁逐档演一遍:一条 UPDATE 的解剖、读挡 DDL、CIC 与写入共存、AE 排队插队拖住新读者、外键改键生死局、死锁循环 1 秒开庭——每个现场都有 pg_locks 实拍与 REL_18_7 源码落点。",
+      "summary": "在一台真跑的 PostgreSQL 18.7 上把三级锁与八级锁逐档演一遍:一条 UPDATE 的解剖、读挡 DDL、CIC 与写入共存、AE 排队插队拖住新读者、外键改键后插入被挡、死锁循环 1 秒被检测——每个实验都有 pg_locks 输出与 REL_18_7 源码落点。",
       "stage_id": "L05.2"
     }
   ]
