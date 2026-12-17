@@ -1,12 +1,16 @@
-<div class="row">
-    <div id="main-content" class="col s12 m12 l9">
-        <%- partial('_partial/post-detail.ejs') %>
-    </div>
-    <div id="toc-aside" class="expanded col l3 hide-on-med-and-down">
-        <div class="toc-widget card" style="background-color: white;">
-            <div class="toc-title"><i class="far fa-list-alt"></i>&nbsp;&nbsp;<%- __('toc') %></div>
-            <div id="toc-content"></div>
-        </div>
+<%# 目录抽屉版式（2026-12-17）：
+    正文不再让出右侧栅格列 —— #main-content 是普通块级元素，宽度与
+    无目录页面完全一致（容器 90% / 上限 1250px）。目录改为右侧固定
+    抽屉，默认收起，点开时浮在正文之上、不压缩正文；小于 993px 整层
+    隐藏（hide-on-med-and-down）。抽屉样式见 post.css 的 #toc-aside。 %>
+<div id="main-content">
+    <%- partial('_partial/post-detail.ejs') %>
+</div>
+
+<div id="toc-aside" class="hide-on-med-and-down">
+    <div class="toc-widget card" style="background-color: white;">
+        <div class="toc-title"><i class="far fa-list-alt"></i>&nbsp;&nbsp;<%- __('toc') %></div>
+        <div id="toc-content"></div>
     </div>
 </div>
 
@@ -30,53 +34,21 @@
             headingSelector: '<%- theme.toc.heading %>'
         });
 
-        // Set scroll toc fixed.
-        let tocHeight = parseInt($(window).height() * 0.4 - 64);
-        let $tocWidget = $('.toc-widget');
-        $(window).scroll(function () {
-            let scroll = $(window).scrollTop();
-            /* add post toc fixed. */
-            if (scroll > tocHeight) {
-                $tocWidget.addClass('toc-fixed');
-            } else {
-                $tocWidget.removeClass('toc-fixed');
-            }
-        });
-
         <% if (theme.toc.enable && theme.toc.showToggleBtn) { %>
-        /* 修复文章卡片 div 的宽度. */
-        let fixPostCardWidth = function (srcId, targetId) {
-            let srcDiv = $('#' + srcId);
-            if (srcDiv.length === 0) {
-                return;
-            }
-
-            let w = srcDiv.width();
-            if (w >= 450) {
-                w = w + 21;
-            } else if (w >= 350 && w < 450) {
-                w = w + 18;
-            } else if (w >= 300 && w < 350) {
-                w = w + 16;
-            } else {
-                w = w + 14;
-            }
-            $('#' + targetId).width(w);
-        };
-
-        // 切换TOC目录展开收缩的相关操作.
+        /* 目录抽屉的展开/收起：正文宽度不随开关变化，按钮只控制抽屉显隐。 */
         const expandedClass = 'expanded';
         let $tocAside = $('#toc-aside');
-        let $mainContent = $('#main-content');
-        $('#floating-toc-btn .btn-floating').click(function () {
-            if ($tocAside.hasClass(expandedClass)) {
-                $tocAside.removeClass(expandedClass).hide();
-                $mainContent.removeClass('l9');
-            } else {
-                $tocAside.addClass(expandedClass).show();
-                $mainContent.addClass('l9');
-            }
-            fixPostCardWidth('artDetail', 'prenext-posts');
+        $('#floating-toc-btn .btn-floating').click(function (e) {
+            e.stopPropagation();
+            $tocAside.toggleClass(expandedClass);
+        });
+
+        /* 点抽屉外任何地方收起 —— 抽屉盖着正文，得留按钮之外的出口。 */
+        $(document).click(function () {
+            $tocAside.removeClass(expandedClass);
+        });
+        $tocAside.click(function (e) {
+            e.stopPropagation();
         });
         <% } %>
     });

@@ -15,9 +15,28 @@
     outline: none;
 }
 
-.toc-fixed {
+/* 目录抽屉（2026-12-17）：正文恒全宽后目录不再占栅格列，改为右侧
+   fixed 抽屉，默认收起（模板初始类没有 expanded），点开浮在正文之上、
+   不压缩正文。<993px 由模板的 hide-on-med-and-down 整层隐藏。
+   z-index 89 的落位：正文卡片无 z-index（auto，在其上）、操作条 90、
+   目录钮/回顶部 998、导航 997、mermaid 蒙层 100000 —— 抽屉压得住
+   正文，又永远被悬浮控件压着，按钮随时点得到。 */
+#toc-aside {
+    display: none;
     position: fixed;
-    top: 64px;
+    top: 76px;
+    right: 16px;
+    z-index: 89;
+}
+
+#toc-aside.expanded {
+    display: block;
+}
+
+/* 目录列表自己限高滚动（title 约 74px + 顶距 76px，留出呼吸空间；
+   不要用 flex 撑满——自适应高度容器里 flex-basis 0 会把列表塌成零）。 */
+#toc-aside #toc-content {
+    max-height: calc(100vh - 220px);
 }
 
 .toc-widget {
