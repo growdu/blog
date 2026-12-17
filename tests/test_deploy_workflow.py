@@ -167,8 +167,13 @@ def test_ssh_calls_are_non_interactive() -> None:
         "rsync 的 -e、切 symlink、清理旧 release），扫描多半没生效"
     )
     for line in calls:
-        assert "${SSH_OPTS}" in line, (
-            f"这处 ssh 绕过了 SSH_OPTS，会丢掉非交互选项：{line.strip()}"
+        # 两条路都算安全：走共享的 ${SSH_OPTS}，或者把 BatchMode/ConnectTimeout
+        # 全部内联在调用上（2026-12-17 vip 私有仓检出的 GIT_SSH_COMMAND 就
+        # 是内联式——它在 build job，够不着 deploy job 的 SSH_OPTS）。
+        inline_safe = "BatchMode=yes" in line and "ConnectTimeout=" in line
+        assert "${SSH_OPTS}" in line or inline_safe, (
+            f"这处 ssh 丢了非交互选项（要么 ${'{SSH_OPTS}'}，要么内联 "
+            f"BatchMode+ConnectTimeout）：{line.strip()}"
         )
 
 

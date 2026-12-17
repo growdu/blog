@@ -57,3 +57,39 @@ def test_sync_chain_actually_has_the_knowledge_steps():
     tools = _sync_chain_tools()
     assert "tools/build-knowledge.py" in tools, (
         "sync 链里没有 build-knowledge.py —— 面包屑快照与系列页谁来生成？")
+
+
+def _build_chain_tools() -> list[str]:
+    """package.json ``build`` 脚本里调用的 tools/* 清单（按出现顺序）。"""
+    pkg = (REPO / "package.json").read_text(encoding="utf-8")
+    m = re.search(r'"build"\s*:\s*"([^"]+)"', pkg)
+    assert m, "package.json 里没有 build 脚本"
+    return re.findall(r"tools/[A-Za-z0-9_./-]+", m.group(1))
+
+
+def test_every_build_chain_step_exists_in_the_ci_workflow():
+    """``npm run build`` 链（hexo 之后的产物工序）也要与 CI 对齐。
+
+    sync 链的守卫只看 ``sync`` 脚本；2026-12-17 接精华系列时把
+    ``build-vip`` 挂进了 **build** 链（它写 ``public/``，必须在 hexo
+    generate 之后跑）——这条守卫把 build 链也钉进「CI 不能缺」的同一
+    约束，防的是同一类事故。
+    """
+    workflow = (REPO / ".github/workflows/hexo.yml").read_text(
+        encoding="utf-8")
+    missing = [t for t in _build_chain_tools() if t not in workflow]
+    assert not missing, (
+        "npm run build 里有、CI 工作流里没有的构建步骤：{} —— "
+        "产物工序缺一步，构建出来的就是缺一截的站点".format(missing))
+
+
+def test_build_chain_actually_has_the_vip_step():
+    """build 链里必须真有 build-vip（守卫不许空转）。
+
+    若哪天有人从 build 链删掉它，这条测试提醒：精华区直接从站点上
+    消失，而 CI 是绿的——正是「不静默成功」要挡的那种静默。
+    """
+    tools = _build_chain_tools()
+    assert "tools/build-vip.py" in tools, (
+        "build 链里没有 build-vip.py —— 精华区谁来生成？删了它站点会"
+        "静默丢掉 /vip/（CI 还全绿）")

@@ -42,6 +42,23 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - name: Checkout vip content (private repo)
+        # 精华系列母稿住在私有仓（growduai/vip），公开仓里只有守卫与构建
+        # 工具。只读 deploy key 从 Secrets 注入；**拉取失败必须让整个构建
+        # 显式红**（不静默成功）——key 过期/仓改名这类事故如果被静默跳过，
+        # 症状就是一次部署悄悄丢掉整个精华区，而且没人发现。
+        env:
+          VIP_KEY: ${{ secrets.DEPLOY_VIP_KEY }}
+        run: |
+          if [ -z "$VIP_KEY" ]; then
+            echo "::error::DEPLOY_VIP_KEY 未配置——私有仓拉不了，精华区构建不了（不静默跳过；配置方法见 design/精华系列与付费解锁设计.md §4.1）"
+            exit 1
+          fi
+          install -m 600 /dev/null vip_deploy_key
+          echo "$VIP_KEY" > vip_deploy_key
+          GIT_SSH_COMMAND="ssh -i $PWD/vip_deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20" \
+            git clone --depth 1 git@github.com:growduai/vip.git vip
+          rm -f vip_deploy_key
       - name: Inject Gitalk secrets
         env:
           # growdu.cn 域名使用 GITALK_CN_* 凭据
@@ -159,6 +176,13 @@ jobs:
         run: |
           node tools/build-search-index.js --public public \
             || echo "::warning::搜索索引构建失败，搜索退回现建（慢，但能用）"
+      - name: Build vip pages
+        # 精华系列静态页直出（M1 明文占位；加密与解锁 M2/M3 接入）。
+        # 失败**阻断**：与搜索索引的宽容策略相反——vip 缺了宁可整次部署
+        # 红，也不许悄悄上线一个没有精华区的站点（前面已把私有仓检出在
+        # ./vip，这里再找不到就是真事故）。**只跑主站**：GitHub Pages
+        # 镜像 job 不带这一步——付费内容只出 growdu.cn。
+        run: python3 tools/build-vip.py --vip-dir vip --out public/vip
       - name: Verify rendered HTML body tags
         # Catches regressions like the 2026-08-10 broken <body> tag
         # caused by injecting partials inside the body tag itself.
@@ -445,6 +469,9 @@ jobs:
       - name: Copy vendor assets
         run: python3 tools/copy-vendor.py
       - name: Build GitHub Pages site
+        # 镜像站**刻意不带精华区**（不跑 build-vip、不检私有仓）：付费内容
+        # 只发布 growdu.cn；镜像上的文章也不该出现寻宝入口（M2 的徽标注入
+        # 在 build-vip 里，天然只发生在主站构建）。
         run: npx hexo generate
       - name: Subset Font Awesome fonts
         # 与 growdu.cn 那套 build 同一个裁剪步骤（两边的图标清单一样）。

@@ -4,6 +4,10 @@ public/
 !/source/all/
 !/source/recommended/
 
+# 精华系列母稿：住在私有仓（growduai/vip），本机检出在 ./vip。
+# 母稿绝不进公开仓——守卫 tests/test_vip.py 断言 git ls-files 无 vip/ 路径。
+/vip/
+
 # Dependencies
 node_modules/
 # Python 项目环境（类型检查与本地测试用；依赖清单在 requirements/）
