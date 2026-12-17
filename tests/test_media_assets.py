@@ -1,4 +1,4 @@
-"""媒介资产与知识体系的接线（``data/media/assets.json``）。
+"""媒介资产与知识体系的接线（``video/media/assets.json``）。
 
 **背景**：多渠道扩展设计（``review/specs/2026-12-11-knowledge-to-multichannel-content-platform-design.md``）
 阶段 A/B——视频这类媒介资产要有稳定 id，并通过 ``source_refs`` 关联回
@@ -9,7 +9,7 @@
 1. **真实接线是绿的**：每条资产引用的合集 / 系列 / 文档都存在，层级对得上，
    文章有 permalink、源文件在；
 2. **有发布元数据的期次都登记了**：漏登记的期次出包时没有来源链接；
-3. **落地链接不漂**：``aiv/publish/<期号>.json`` 的 ``url`` 必须等于按
+3. **落地链接不漂**：``video/publish/<期号>.json`` 的 ``url`` 必须等于按
    登记表生成的那一条；
 4. **校验器自己也能失败**：造坏引用、造漏登记、造链接漂移，各注入一次，
    确认检查器会红——「校验器自己也要能失败」。
@@ -27,10 +27,10 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parent.parent
-TOOL = REPO / "tools" / "check-media-assets.py"
-REGISTRY = REPO / "data" / "media" / "assets.json"
-PUBLISH_DIR = REPO / "aiv" / "publish"
-PIPELINE_DIR = REPO / "aiv" / "pipeline"
+TOOL = REPO / "video" / "tools" / "check-media-assets.py"
+REGISTRY = REPO / "video" / "media" / "assets.json"
+PUBLISH_DIR = REPO / "video" / "publish"
+PIPELINE_DIR = REPO / "video"
 
 if str(PIPELINE_DIR) not in sys.path:
     sys.path.insert(0, str(PIPELINE_DIR))
@@ -85,11 +85,11 @@ def test_registry_is_not_empty(registry):
 def test_every_published_episode_is_registered(registry):
     """有发布元数据的期次都在登记表里。"""
     missing = [ep for ep in _episodes() if ep not in registry]
-    assert not missing, f"这些期次没登记到 data/media/assets.json：{missing}"
+    assert not missing, f"这些期次没登记到 video/media/assets.json：{missing}"
 
 
 def test_landing_link_matches_the_generated_one(registry, tree):
-    """`aiv/publish/<期号>.json` 的 url 就是按登记表生成的那一条。"""
+    """`video/publish/<期号>.json` 的 url 就是按登记表生成的那一条。"""
     drift = []
     for episode, asset in registry.items():
         meta_path = PUBLISH_DIR / f"{episode}.json"
