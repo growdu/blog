@@ -184,8 +184,8 @@ def template_title(src: EpisodeSource, episode_title: str,
 
     - ``bilibili``：完整形态 ``{合集title}｜{系列id}.{NN} {期标题}``
       （B 站标题上限 79 字，放得下）；
-    - ``channels``：紧凑形态 ``{系列id}.{NN} {期标题}``
-      （视频号标题实测硬上限 16 字，合集名放不下）。
+    - ``channels``、``douyin``：紧凑形态 ``{系列id}.{NN} {期标题}``
+      （视频号 16 字、抖音 30 字的实测上限放不下合集名）。
 
     ``NN`` 是母稿在系列里的两位排位序号（与清单里「第 N/M 章」同口径）。
     """
@@ -203,7 +203,8 @@ def template_title(src: EpisodeSource, episode_title: str,
     if not position:
         return ""
     number = f"{series.id}.{position:02d}"
-    if platform == "channels":
+    if platform in ("channels", "douyin"):
+        # 视频号 16 字、抖音 30 字的实测上限都放不下合集名——紧凑形态。
         return f"{number} {episode_title}"
     collection = src.tree.collection(document.collection_id)
     if collection is None:

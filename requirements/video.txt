@@ -1,8 +1,10 @@
-# 视频号 / B 站 adapter（video/channels/channels、video/bilibili/bilibili）。
+# 视频号 / B 站 / 抖音 adapter（video/channels、video/bilibili、video/douyin）。
 #
 # pillow   封面缩略图处理
 #
-# 这两个 adapter **只读** video/pyv 的 epmeta / preflight（文案与成片
-# 预检），不 import 渲染引擎，所以不需要 cairo / numpy。
+# 这三个 adapter **只读** video/pyv 的 epmeta / preflight / sources（文案、
+# 成片预检与来源），不 import 渲染引擎，所以不需要 cairo / numpy。
+# 抖音/视频号/B 站的浏览器上传自动化另见 video/automation/requirements.txt
+# （playwright，可选装）。
 -r dev.txt
 pillow>=10.0

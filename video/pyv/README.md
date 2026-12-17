@@ -1,6 +1,6 @@
-# pyv/ — 两个 adapter 共享的只读模块
+# pyv/ — 出包管线共享的只读模块
 
-`channels/` 与 `bilibili/` 都依赖这三个模块；不装 wheel，由各包把 `video/` 挂上 `sys.path` 后 `from pyv import …`。
+`channels/`、`bilibili/`、`douyin/` 都依赖这些模块；不装 wheel，由各包把 `video/` 挂上 `sys.path` 后 `from pyv import …`。
 
 | 模块 | 管什么 |
 | --- | --- |

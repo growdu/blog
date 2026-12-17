@@ -131,7 +131,7 @@ def test_suggest_titles_lists_both_platforms(tool, registry, tree):
         by_episode.setdefault(episode, {})[platform] = title
     assert set(by_episode) == set(registry)
     for titles in by_episode.values():
-        assert set(titles) == {"channels", "bilibili"}
+        assert set(titles) == {"channels", "bilibili", "douyin"}
         # bilibili 完整形态带合集名；channels 紧凑形态带不下
         assert "｜" in titles["bilibili"]
         assert "｜" not in titles["channels"]

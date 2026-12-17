@@ -103,7 +103,7 @@ def suggest_titles(registry: dict[str, lineage.Asset], tree: lineage.KnowledgeTr
         episode_title = str(meta.get("title", "") or "")
         src = sources.EpisodeSource(
             lineage.resolve(registry[episode], tree), registry, tree)
-        for platform in ("channels", "bilibili"):
+        for platform in ("channels", "bilibili", "douyin"):
             title = sources.template_title(src, episode_title, platform)
             if title:
                 out.append((episode, platform, title))
@@ -149,7 +149,7 @@ def check(registry: dict[str, lineage.Asset],
         # 5. 标题模板偏差（warning）：历史期次不回改，新期照模板写。
         src = sources.EpisodeSource(resolved, registry, tree)
         episode_title = str(meta.get("title", "") or "")
-        for platform in ("channels", "bilibili"):
+        for platform in ("channels", "bilibili", "douyin"):
             section = meta.get(platform)
             if not isinstance(section, dict):
                 continue
