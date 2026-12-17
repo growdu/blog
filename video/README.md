@@ -20,10 +20,11 @@
 
 ## 接线到知识体系
 
-一条视频必须能追溯回知识体系：登记表（`media/assets.json`）的 `source_refs` 指向合集 → 系列 → 文档，落地 URL 由它生成，不手写。守门：
+一条视频必须能追溯回知识体系：登记表（`media/assets.json`）的 `source_refs` 指向合集 → 系列 → 文档，落地 URL 由它生成，不手写。两个平台的出包共用 `pyv/sources.py`：清单给出来源行（合集 / 系列第 N/M 章 / 来源文章 / 前后期，措辞对齐公众号文末导航块），简介末尾附生成的落地链接；标题有公众号同款模板（B 站完整形态、视频号 16 字紧凑形态），偏差由检查器告警——历史期次不回改，新期照模板写。守门：
 
 ```bash
-python3 video/tools/check-media-assets.py   # 有 error 退出码非零
+python3 video/tools/check-media-assets.py                # 有 error 退出码非零
+python3 video/tools/check-media-assets.py --suggest-titles  # 每期两平台的模板建议标题
 ```
 
 根级 `tests/test_media_assets.py` 随 site-guard 进 CI，盯同一条接线。

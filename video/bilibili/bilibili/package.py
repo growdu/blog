@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Sequence
 
-from pyv import epmeta, preflight
+from pyv import epmeta, preflight, sources
 
 from bilibili import assets, contract, snapshot, state, subtitle
 
@@ -155,6 +155,7 @@ def _checklist(
     info: preflight.VideoInfo,
     warnings: list[str],
     status: str = "packaged",
+    src: sources.EpisodeSource | None = None,
 ) -> str:
     tags = contract.tags_line(copy.tags)
     lines = [
@@ -173,6 +174,14 @@ def _checklist(
         "| 字幕 | `subtitle.srt`（有的话一起传） |",
         f"| 原创 | {'原创' if copy.copyright == 1 else '转载'} |",
         f"| 允许转载 | {'否' if copy.no_reprint == 1 else '是'} |",
+    ]
+    # 知识来源：合集 → 系列（第 N/M 章）→ 文章，含上一期/下一期。
+    # 与视频号同一份共享逻辑（pyv.sources），简介末尾同附生成的落地链接。
+    for name, value in sources.source_rows(src):
+        lines.append(f"| {name} | {value} |")
+    if sources.landing_url(src.resolved if src else None):
+        lines.append("| 简介落地链接 | `description.txt` 末尾，系统生成 |")
+    lines += [
         "",
         "## 步骤",
         "",
@@ -344,8 +353,14 @@ def build_package(
     # **文案每次都按当前元数据重写。**
     # 成片没变 ≠ 文案没变：改了标题再重跑，必须出新标题。
     # 否则包里的文案停在旧版本，而命令还报「成功」——那是静默成功。
+    #
+    # 简介末尾附上**生成出来的**落地链接（与视频号同一份共享逻辑）。
+    # 作者写的那段原样保留，链接另起一段。
+    src = sources.load(episode)
     (target / "title.txt").write_text(copy.title, encoding="utf-8")
-    (target / "description.txt").write_text(copy.description, encoding="utf-8")
+    (target / "description.txt").write_text(
+        sources.description_with_link(copy.description, src.resolved),
+        encoding="utf-8")
     (target / "tags.txt").write_text(contract.tags_line(copy.tags), encoding="utf-8")
 
     # 人工回填的发布状态不能被出包抹掉。
@@ -361,7 +376,7 @@ def build_package(
     # 清单要按**当前状态**写：复用包的状态可能是「已存草稿」，
     # 清单还写「待你上传」，人会再传一遍。
     (target / "publish.md").write_text(
-        _checklist(episode, copy, info, warnings, status=status),
+        _checklist(episode, copy, info, warnings, status=status, src=src),
         encoding="utf-8",
     )
 
@@ -387,6 +402,7 @@ def build_package(
                 # 人工发布这一步没做完，状态就只能是「待上传」。
                 "status": status,
                 "published_url": published_url,
+                "source": sources.source_payload(src),
             },
             ensure_ascii=False,
             indent=2,

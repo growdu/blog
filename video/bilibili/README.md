@@ -26,5 +26,10 @@ pytest video/bilibili/tests    # 65 例；夹具会用 ffmpeg 真造小视频
 - 标签是英文逗号分隔的一串（不是 `#` 井号）——平台收到的就是这个形状。
 - 发布档位由 `video/capabilities/bilibili.toml` 的 `automation` 说了算，不写死。
 - 快照与视频号那边**字段完全一致**，只有 `platform` 不同——契约测试盯着两边不漂。
+- 简介末尾附系统生成的落地链接（与视频号共用 `pyv.sources`），清单给出来源行；
+  249 字预算要给链接留位置，超限改元数据、出包不截断。
+- 标题模板是完整形态 `{合集}｜{系列}.{序号} {期标题}`；偏差由检查器告警，
+  历史期次不回改——建议标题见
+  `python3 video/tools/check-media-assets.py --suggest-titles`。
 
 设计细节见 [docs/00-设计.md](docs/00-设计.md)。

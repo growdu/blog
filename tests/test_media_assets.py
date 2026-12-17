@@ -4,14 +4,16 @@
 阶段 A/B——视频这类媒介资产要有稳定 id，并通过 ``source_refs`` 关联回
 合集 → 系列 → 文档三级知识结构；落地 URL 由系统生成，不在简介里手写。
 
-**这里守的是四件事**：
+**这里守的是五件事**：
 
 1. **真实接线是绿的**：每条资产引用的合集 / 系列 / 文档都存在，层级对得上，
    文章有 permalink、源文件在；
 2. **有发布元数据的期次都登记了**：漏登记的期次出包时没有来源链接；
 3. **落地链接不漂**：``video/publish/<期号>.json`` 的 ``url`` 必须等于按
    登记表生成的那一条；
-4. **校验器自己也能失败**：造坏引用、造漏登记、造链接漂移，各注入一次，
+4. **标题模板看得见**：各平台标题偏离公众号同款模板要出 warning
+   （历史期次不回改，新期照模板写），且不进 error；
+5. **校验器自己也能失败**：造坏引用、造漏登记、造链接漂移，各注入一次，
    确认检查器会红——「校验器自己也要能失败」。
 
 放在根级 ``tests/``，随 ``site-guard.yml`` 进 CI。
@@ -109,6 +111,30 @@ def test_every_asset_points_at_a_real_document(registry, tree):
         assert refs, f"{episode} 没有 document 引用"
         for ref in refs:
             assert tree.document(ref.id) is not None, f"{episode} 指向不存在的文档 {ref.id}"
+
+
+def test_title_template_drift_warns_but_does_not_block(tool, registry, tree):
+    """标题偏离模板 → warning（历史期次不回改），绝不混进 error。"""
+    findings = tool.check(registry, tree)
+    template = [f for f in findings if f.rule_id == "media.title-template"]
+    assert template, "六期历史标题都偏离模板，居然一条都没报"
+    assert all(f.level == "warning" for f in template), \
+        "标题模板偏差只能是 warning，报成 error 会挡出包"
+    errors = [f for f in findings if f.level == "error"]
+    assert not errors, "真实接线里不该有 error：" + "；".join(str(f) for f in errors)
+
+
+def test_suggest_titles_lists_both_platforms(tool, registry, tree):
+    """--suggest-titles 的数据面：每期两平台各一条建议标题。"""
+    by_episode: dict[str, dict[str, str]] = {}
+    for episode, platform, title in tool.suggest_titles(registry, tree):
+        by_episode.setdefault(episode, {})[platform] = title
+    assert set(by_episode) == set(registry)
+    for titles in by_episode.values():
+        assert set(titles) == {"channels", "bilibili"}
+        # bilibili 完整形态带合集名；channels 紧凑形态带不下
+        assert "｜" in titles["bilibili"]
+        assert "｜" not in titles["channels"]
 
 
 def test_source_refs_hierarchy_is_consistent(registry, tree):

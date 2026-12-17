@@ -6,7 +6,7 @@
 `video/media/assets.json`，落地 URL 由它生成——所以登记错了、漏了、
 跟 `video/publish/` 里的元数据对不上，这里就要红。
 
-检查四件事：
+检查五件事：
 
 1. **登记表本身**——`source_refs` 指向的合集 / 系列 / 文档真实存在，
    层级对得上，文章有 permalink、源文件在。
@@ -15,13 +15,18 @@
 3. **落地链接一致**——`video/publish/<期号>.json` 里写的 `url` 必须等于
    按登记表生成的那一条。手写的地址与生成的对不上，说明有一边过期了。
 4. **成片路径约定**——变体路径落在 `video/out/` 下，且与期号对得上。
+5. **标题模板**（warning）——各平台标题与公众号同款模板
+   （`{合集}｜{系列}.{序号} {期标题}`；视频号 16 字上限用紧凑形态）
+   的偏差要看得见。历史期次不回改，新期照模板写。
 
 用法：
 
     python3 video/tools/check-media-assets.py
     python3 video/tools/check-media-assets.py --json
+    python3 video/tools/check-media-assets.py --suggest-titles
 
-有 error 级问题时退出码非零。
+有 error 级问题时退出码非零；`--suggest-titles` 只打印模板建议标题，
+不做检查。
 """
 
 from __future__ import annotations
@@ -37,7 +42,7 @@ VIDEO_DIR = REPO_ROOT / "video"
 if str(VIDEO_DIR) not in sys.path:
     sys.path.insert(0, str(VIDEO_DIR))
 
-from pyv import lineage  # noqa: E402
+from pyv import lineage, sources  # noqa: E402
 
 PUBLISH_DIR = REPO_ROOT / "video" / "publish"
 DOCS_DIR = REPO_ROOT / "docs"
@@ -78,6 +83,33 @@ def _episode_ids() -> list[str]:
     return sorted(path.stem for path in PUBLISH_DIR.glob("*.json"))
 
 
+def suggest_titles(registry: dict[str, lineage.Asset], tree: lineage.KnowledgeTree,
+                   publish_dir: Path | None = None) -> list[tuple[str, str, str]]:
+    """每期的模板建议标题：(episode, platform, title)。
+
+    期标题取 `video/publish/<期号>.json` 的 `title`；平台标题的模板
+    形态见 `pyv.sources.template_title`。算不出来的期次跳过。
+    """
+    base = Path(publish_dir) if publish_dir else PUBLISH_DIR
+    out: list[tuple[str, str, str]] = []
+    for episode in sorted(registry):
+        meta_path = base / f"{episode}.json"
+        if not meta_path.is_file():
+            continue
+        try:
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        episode_title = str(meta.get("title", "") or "")
+        src = sources.EpisodeSource(
+            lineage.resolve(registry[episode], tree), registry, tree)
+        for platform in ("channels", "bilibili"):
+            title = sources.template_title(src, episode_title, platform)
+            if title:
+                out.append((episode, platform, title))
+    return out
+
+
 def check(registry: dict[str, lineage.Asset],
           tree: lineage.KnowledgeTree) -> list[lineage.Finding]:
     """全量检查。"""
@@ -106,12 +138,29 @@ def check(registry: dict[str, lineage.Asset],
         except (OSError, ValueError):
             continue
         declared = str(meta.get("url", "") or "")
-        generated = lineage.resolve(asset, tree).landing_url()
+        resolved = lineage.resolve(asset, tree)
+        generated = resolved.landing_url()
         if declared and generated and declared.rstrip("/") != generated.rstrip("/"):
             findings.append(lineage.Finding(
                 "lineage.link-drift", ERROR,
                 f"`{meta_path.name}` 的 url 是 {declared}，"
                 f"按登记表生成的是 {generated}——两边对不上", episode))
+
+        # 5. 标题模板偏差（warning）：历史期次不回改，新期照模板写。
+        src = sources.EpisodeSource(resolved, registry, tree)
+        episode_title = str(meta.get("title", "") or "")
+        for platform in ("channels", "bilibili"):
+            section = meta.get(platform)
+            if not isinstance(section, dict):
+                continue
+            declared_title = str(section.get("title", "") or "")
+            expected = sources.template_title(src, episode_title, platform)
+            if expected and declared_title != expected:
+                findings.append(lineage.Finding(
+                    "media.title-template", WARNING,
+                    f"{platform} 标题与模板不一致：现在是「{declared_title}」，"
+                    f"按模板是「{expected}」——历史期次不回改，"
+                    f"新期照模板写（--suggest-titles 看全部建议）", episode))
 
         # 5. 第一条 document 引用必须是期号母稿（落地页就是它）
         draft = drafts.get(episode)
@@ -161,6 +210,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="登记表路径（默认 video/media/assets.json）")
     parser.add_argument("--json", action="store_true",
                         help="以 JSON 输出结果")
+    parser.add_argument("--suggest-titles", action="store_true",
+                        help="打印每期的模板建议标题（不做检查）")
     args = parser.parse_args(argv)
 
     try:
@@ -169,6 +220,11 @@ def main(argv: list[str] | None = None) -> int:
     except lineage.LineageError as error:
         print(f"错误：{error}", file=sys.stderr)
         return 1
+
+    if args.suggest_titles:
+        for episode, platform, title in suggest_titles(registry, tree):
+            print(f"[{episode}] {platform}: {title}")
+        return 0
 
     findings = check(registry, tree)
     errors = [f for f in findings if f.level == ERROR]

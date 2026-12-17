@@ -1,0 +1,96 @@
+"""出包 × 知识来源的集成测试：清单、简介链接、meta.json 的 source 段。
+
+B 站此前完全没有来源/落地链接逻辑；现在与视频号共用 ``pyv.sources``，
+这里守的是 **bilibili 出包时把它们正确写进包里**。来源逻辑本体在
+``video/pyv/tests/``；channels 侧同款集成断言在 ``video/channels/tests/``。
+"""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from pyv import lineage, sources
+
+from bilibili import package
+
+
+@pytest.fixture(scope="module")
+def tree():
+    return lineage.KnowledgeTree()
+
+
+@pytest.fixture(scope="module")
+def with_source_factory(tree):
+    """按期号造一个查得到来源的 EpisodeSource。"""
+    registry = lineage.load_registry()
+
+    def _make(episode: str | None) -> sources.EpisodeSource:
+        if episode is None:
+            return sources.EpisodeSource(None, registry, tree)
+        return sources.EpisodeSource(
+            lineage.resolve(registry[episode], tree), registry, tree)
+
+    return _make
+
+
+@pytest.fixture
+def with_source(monkeypatch, with_source_factory):
+    """让出包时查得到来源（row-lock）。"""
+    src = with_source_factory("row-lock")
+    monkeypatch.setattr(sources, "load", lambda episode: src)
+    return src
+
+
+@pytest.fixture
+def without_source(monkeypatch, with_source_factory):
+    """没登记的出包环境。"""
+    src = with_source_factory(None)
+    monkeypatch.setattr(sources, "load", lambda episode: src)
+    return src
+
+
+def test_the_checklist_says_where_the_video_comes_from(meta, video, tmp_path,
+                                                       with_source):
+    result = package.build_package("ep02", meta, video, tmp_path / "out")
+    checklist = result.files["publish.md"].read_text(encoding="utf-8")
+    assert "所属合集" in checklist
+    assert "所属系列" in checklist
+    assert "第 " in checklist and " 章" in checklist
+    assert "来源文章" in checklist
+
+
+def test_the_description_ends_with_the_generated_landing_link(meta, video,
+                                                              tmp_path,
+                                                              with_source):
+    """落地链接由系统生成并附在简介末尾——替代手写的回站文案。"""
+    result = package.build_package("ep02", meta, video, tmp_path / "out")
+    description = result.files["description.txt"].read_text(encoding="utf-8")
+    assert description.startswith(meta.bilibili["description"])
+    assert "完整版与引用：" in description
+    assert with_source.resolved.landing_url() in description
+
+
+def test_the_meta_json_carries_the_source(meta, video, tmp_path, with_source):
+    result = package.build_package("ep02", meta, video, tmp_path / "out")
+    data = json.loads((result.dir / "meta.json").read_text(encoding="utf-8"))
+    source = data["source"]
+    assert source["registered"] is True
+    assert source["collections"][0]["id"] == "postgresql"
+    assert source["landing_url"].startswith("https://growdu.cn/")
+    assert source["primary_document"]
+    assert source["series_position"] >= 1
+
+
+def test_an_unregistered_episode_says_so_instead_of_guessing(meta, video,
+                                                             tmp_path,
+                                                             without_source):
+    """没登记就说没登记——不替作者猜一条来源。"""
+    result = package.build_package("ep02", meta, video, tmp_path / "out")
+    checklist = result.files["publish.md"].read_text(encoding="utf-8")
+    assert "（未登记）" in checklist
+    description = result.files["description.txt"].read_text(encoding="utf-8")
+    assert description == meta.bilibili["description"]
+    data = json.loads((result.dir / "meta.json").read_text(encoding="utf-8"))
+    assert data["source"] == {"registered": False}

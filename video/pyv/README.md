@@ -6,7 +6,8 @@
 | --- | --- |
 | `epmeta` | 发布元数据的读法：`video/publish/<期号>.json` 的解析、平台文案限额（`video/capabilities/*.toml`） |
 | `preflight` | 成片技术预检：ffmpeg 探测时长/分辨率/编码，对照能力声明的 `[media]` 门槛 |
-| `lineage` | 来源溯源：读 `video/media/assets.json`，把 `source_refs` 解成带标题与 permalink 的实体并校验 |
+| `lineage` | 来源溯源：读 `video/media/assets.json`，把 `source_refs` 解成带标题与 permalink 的实体并校验；系列内排位、前后期、系列锚点地址也在这里 |
+| `sources` | 来源的呈现层（channels/bilibili 共用）：清单来源行、`meta.json` 的 `source` 段、简介落地链接、公众号同款标题模板 |
 
 ## 规矩
 

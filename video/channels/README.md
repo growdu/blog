@@ -25,6 +25,11 @@ pytest video/channels/tests    # 60 例；夹具会用 ffmpeg 真造小视频
 
 - 元数据只读 `video/publish/<期号>.json`，缺一个字段就报错，不静默补默认值。
 - 文案超限不裁剪，让 `pyv.epmeta` 报错去改元数据。
+- 简介末尾附系统生成的落地链接（与 B 站共用 `pyv.sources`）；清单给出来源行
+  （合集 / 系列第 N/M 章 / 来源文章 / 前后期），措辞对齐公众号文末导航块。
+- 标题模板是紧凑形态 `{系列}.{序号} {期标题}`（16 字实测上限放不下合集名）；
+  偏差由检查器告警，历史期次不回改——建议标题见
+  `python3 video/tools/check-media-assets.py --suggest-titles`。
 - 状态快照写 `outbox/`（本机运行状态，不入库）；`package_dir` 记相对路径。
 - 本包与 `video/bilibili/` 平级、互不引用；只读 `pyv`，不碰站点侧。
 

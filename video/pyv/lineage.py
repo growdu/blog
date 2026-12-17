@@ -92,6 +92,10 @@ class DocumentRef:
     title: str
     permalink: str
     source: str = ""
+    #: 系列内的期号线（order 字段，0/10/20… 步进）。
+    order: int = 0
+    #: 发布状态；`draft` 不占系列排位（与 build-knowledge.py runtime 同口径）。
+    status: str = ""
 
 
 @dataclass(frozen=True)
@@ -164,6 +168,10 @@ class KnowledgeTree:
         self._series: dict[str, SeriesRef] = {}
         self._documents: dict[str, DocumentRef] = {}
         self._documents_by_source: dict[str, DocumentRef] = {}
+        #: 系列 key（`<cid>-<sid>`）→ 该系列已发布且有 permalink 的文档，
+        #: 按 order 排好——「系列第 N/M 章」的口径与
+        # `tools/build-knowledge.py` runtime 一致：draft 不占位。
+        self._series_ranked: dict[str, tuple[DocumentRef, ...]] = {}
         self._load()
 
     def _load(self) -> None:
@@ -194,6 +202,7 @@ class KnowledgeTree:
 
         documents_dir = content / "documents"
         if documents_dir.is_dir():
+            ranked: dict[str, list[DocumentRef]] = {}
             for path in sorted(documents_dir.glob("*.json")):
                 data = _read_json(path)
                 cid = data.get("collection_id", "")
@@ -209,10 +218,18 @@ class KnowledgeTree:
                         title=item.get("title", ""),
                         permalink=item.get("permalink", ""),
                         source=item.get("source", ""),
+                        order=int(item.get("order", 0)),
+                        status=str(item.get("status", "")),
                     )
                     source = item.get("source", "")
                     if source:
                         self._documents_by_source[source] = self._documents[doc_id]
+                    ref = self._documents[doc_id]
+                    if ref.status == "published" and ref.permalink:
+                        ranked.setdefault(f"{cid}-{sid}", []).append(ref)
+            for key, docs in ranked.items():
+                self._series_ranked[key] = tuple(
+                    sorted(docs, key=lambda d: (d.order, d.id)))
 
     # ---- 查
 
@@ -237,6 +254,20 @@ class KnowledgeTree:
         这条反查就是它。
         """
         return self._documents_by_source.get(source)
+
+    def series_documents(self, cid: str, sid: str) -> tuple[DocumentRef, ...]:
+        """一个系列里已发布且有 permalink 的文档，按 order 排好。"""
+        return self._series_ranked.get(f"{cid}-{sid}", ())
+
+    def series_position(self, document: DocumentRef) -> tuple[int, int]:
+        """母稿在系列里的排位：第 N / M 章。对不上就返回 (0, 0)。"""
+        ranked = self.series_documents(document.collection_id,
+                                       document.series_id)
+        total = len(ranked)
+        for position, ref in enumerate(ranked, start=1):
+            if ref.id == document.id:
+                return position, total
+        return 0, 0
 
     @property
     def collections(self) -> tuple[CollectionRef, ...]:
@@ -445,6 +476,49 @@ def check_registry(registry: dict[str, Asset], tree: KnowledgeTree,
     return findings
 
 
+def episode_neighbors(registry: dict[str, Asset], tree: KnowledgeTree,
+                      asset: Asset) -> tuple["ResolvedAsset | None",
+                                             "ResolvedAsset | None"]:
+    """同一视频系列里的上一期与下一期。
+
+    「一期」= 登记表里一条 primary_document 落在该系列内的资产；
+    顺序按各自母稿在系列里的排位（order），不是相邻文章。
+    母稿对不上系列就返回 (None, None)。
+    """
+    current = resolve(asset, tree).primary_document
+    if current is None:
+        return None, None
+    ranked = tree.series_documents(current.collection_id, current.series_id)
+    rank_of = {ref.id: pos for pos, ref in enumerate(ranked)}
+    if current.id not in rank_of:
+        return None, None
+    here = rank_of[current.id]
+
+    neighbors: list[tuple[int, ResolvedAsset]] = []
+    for other in registry.values():
+        if other.asset_id == asset.asset_id:
+            continue
+        resolved = resolve(other, tree)
+        document = resolved.primary_document
+        if document is None:
+            continue
+        if (document.collection_id, document.series_id) != \
+                (current.collection_id, current.series_id):
+            continue
+        pos = rank_of.get(document.id)
+        if pos is not None:
+            neighbors.append((pos, resolved))
+    neighbors.sort(key=lambda pair: pair[0])
+
+    prev_resolved = next(
+        (resolved for pos, resolved in reversed(neighbors) if pos < here),
+        None)
+    next_resolved = next(
+        (resolved for pos, resolved in neighbors if pos > here),
+        None)
+    return prev_resolved, next_resolved
+
+
 # ---------------------------------------------------------------- 站点路径
 
 
@@ -453,8 +527,22 @@ def collection_url(cid: str) -> str:
     return f"/learning/{cid}/"
 
 
+def series_anchor_url(cid: str, sid: str) -> str:
+    """系列在合集页里的锚点地址——**现在真实存在**的系列入口。
+
+    `platform.json` 的 compat_note：系列独立页是 Phase 2 目标态，
+    当前系列以 `#stage-<id>` 锚点段落挂在合集页内
+    （锚点由 `tools/build-learning-path.py` 输出）。
+    """
+    return f"/learning/{cid}/#stage-{sid}"
+
+
 def series_url(cid: str, sid: str) -> str:
-    """系列页地址（`platform.json` 的 `routes.series`）。"""
+    """系列独立页地址——**Phase 2 目标态，页面尚不存在**。
+
+    出包清单与简介一律用 `series_anchor_url`；这里留着，
+    等 Phase 2 系列页上线后统一切换。
+    """
     return f"/learning/{cid}/{sid}/"
 
 

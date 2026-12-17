@@ -21,9 +21,9 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from pyv import epmeta, preflight
+from pyv import epmeta, preflight, sources
 
-from channels import assets, contract, snapshot, sources, state
+from channels import assets, contract, snapshot, state
 
 # 仓库根：channels/channels/package.py → channels/channels → channels → video → 仓库根
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -135,34 +135,10 @@ class PackageResult:
     warnings: list[str] = field(default_factory=list)
 
 
-def _source_payload(source) -> dict:
-    """机器可读的知识来源（`meta.json` 的 `source` 段）。
-
-    没登记时 `registered` 是 false——**不猜来源**。登记完整性由
-    `tools/check-media-assets.py` 守，不靠出包时临时补。
-    """
-    if source is None:
-        return {"registered": False}
-    document = source.primary_document
-    return {
-        "registered": True,
-        "collections": [
-            {"id": c.id, "title": c.title} for c in source.collections],
-        "series": [
-            {"id": s.id, "collection_id": s.collection_id, "title": s.title}
-            for s in source.series],
-        "documents": [
-            {"id": d.id, "title": d.title, "permalink": d.permalink}
-            for d in source.documents],
-        "primary_document": document.id if document else "",
-        "landing_url": sources.landing_url(source),
-    }
-
-
 def _checklist(episode: str, copy: contract.ChannelsCopy,
                info: preflight.VideoInfo, warnings: list[str],
                status: str = "packaged",
-               source=None) -> str:
+               src: sources.EpisodeSource | None = None) -> str:
     topics = contract.topics_line(copy.topics)
     lines = [
         _status_heading(status, copy.title, episode),
@@ -175,10 +151,11 @@ def _checklist(episode: str, copy: contract.ChannelsCopy,
         "| 封面 | `cover-4x3.jpg`（分享卡片）/ `cover-3x4.jpg`（个人主页卡片） |",
         "| 原创声明 | 勾选 |",
     ]
-    # 知识来源：合集 → 系列 → 文章。链接是系统生成的，落在简介末尾。
-    for name, value in sources.source_rows(source):
+    # 知识来源：合集 → 系列（第 N/M 章）→ 文章，含上一期/下一期。
+    # 链接是系统生成的，落在简介末尾。
+    for name, value in sources.source_rows(src):
         lines.append(f"| {name} | {value} |")
-    if sources.landing_url(source):
+    if sources.landing_url(src.resolved if src else None):
         lines.append("| 简介 | `description.txt`（末尾已附生成出来的落地链接） |")
     lines += [
         "",
@@ -319,10 +296,11 @@ def build_package(episode: str, meta: epmeta.EpisodeMeta, video: str | Path,
     #
     # 简介末尾附上**生成出来的**落地链接（合集 → 系列 → 文章里的那一篇）。
     # 作者写的那段原样保留，链接另起一段。
-    source = sources.source_of(episode)
+    source = sources.load(episode)
     (target / "title.txt").write_text(copy.title, encoding="utf-8")
     (target / "description.txt").write_text(
-        sources.description_with_link(copy.description, source), encoding="utf-8")
+        sources.description_with_link(copy.description, source.resolved),
+        encoding="utf-8")
     (target / "topics.txt").write_text(
         contract.topics_line(copy.topics), encoding="utf-8")
 
@@ -339,7 +317,7 @@ def build_package(episode: str, meta: epmeta.EpisodeMeta, video: str | Path,
     # 清单要按**当前状态**写：复用包的状态可能是「已存草稿」，
     # 清单还写「待你上传」，人会再传一遍。
     (target / "publish.md").write_text(
-        _checklist(episode, copy, info, warnings, status=status, source=source),
+        _checklist(episode, copy, info, warnings, status=status, src=source),
         encoding="utf-8")
 
     (target / "meta.json").write_text(
@@ -351,7 +329,7 @@ def build_package(episode: str, meta: epmeta.EpisodeMeta, video: str | Path,
             # 人工发布这一步没做完，状态就只能是「待上传」。
             "status": status,
             "published_url": published_url,
-            "source": _source_payload(source),
+            "source": sources.source_payload(source),
         }, ensure_ascii=False, indent=2, sort_keys=True),
         encoding="utf-8",
     )
