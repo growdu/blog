@@ -19,3 +19,7 @@ pygments>=2.17
 
 # 公众号草稿上传器（tools/upload-wechat-draft.py）用的图片转码压缩（≤1MB）与自动封面卡生成。
 pillow>=10.0
+
+# 精华系列正文加密（tools/build-vip.py 的 AES-GCM，M2 起正文进密文）。
+# hexo.yml 的 Build vip pages 步骤随 mistune 一起补装。
+cryptography>=42.0

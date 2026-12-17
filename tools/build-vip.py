@@ -1,35 +1,42 @@
 #!/usr/bin/env python3
-"""build-vip.py —— 精华系列静态页直出（/vip/）。
+"""build-vip.py —— 精华系列静态页直出（/vip/）+ 公开文章隐藏入口注入。
 
-M1 范围：落地页 + 锁定阅读页，正文**明文占位**（加密与解锁在 M2/M3
-接入——设计正本 ``design/精华系列与付费解锁设计.md``）。
+M2 范围：正文 AES-GCM 加密 + 解锁中心（答题）+ 隐藏入口徽标 + localStorage
+凭证。M3 会把校验与密钥收进服务端（auth_request），M2 的「答案/密钥进
+bundle、凭证可 F12 伪造」是**接受的边界**——此时无付款，绕过无利可图。
+设计正本 ``design/精华系列与付费解锁设计.md``。
 
-数据源是**私有仓**在本机的检出 ``./vip``（公开仓把它 gitignore，母稿
-绝不进公开仓）。目录不存在就**显式失败**：一次部署悄悄丢掉整个精华
-区，比构建红严重得多（不静默成功）。
+数据源是**私有仓**在本机的检出 ``./vip``（公开仓把它 gitignore）。目录不
+存在就**显式失败**：一次部署悄悄丢掉整个精华区，比构建红严重得多（不静默
+成功）。
 
-产物（确定性输出：同输入同字节，跑两次 diff 为空——守卫钉住）：
+内容密钥 ``<vip-dir>/content-key``（64 位 hex = 32 字节）也住私有仓——私有
+仓本来就是站长的密文保险柜，CI 随检出拿到，公开仓零密钥。缺失时用
+``--gen-key`` 生成（本地初始化用；CI 检出的仓里永远有）。
 
-  public/vip/index.html                      落地页（橱窗：标题+摘要）
-  public/vip/read/<目录>/<slug>/index.html   阅读页（M1 明文，noindex）
+产物（确定性输出：同输入同字节；期号默认当前 UTC 自然周，可用 --period 钉死）：
 
-边界（每条有守卫 tests/test_vip.py 与影子链守卫钉着）：
-
-- ``vip/`` 不进公开仓的 git、不进搜索索引、不进台账/学习路径；
-- 精华页不挂主题模板——极简独立版式，只带返回落地页/主站的链接。
+  public/vip/index.html                        落地页（橱窗 + 解锁状态）
+  public/vip/unlock/index.html                 解锁中心（入口守卫 + 答题）
+  public/vip/read/<目录>/<slug>/index.html     阅读页（密文正文，解锁后解密）
+  public/<某篇公开文章>/index.html             隐藏入口徽标（每期恰好一篇）
 """
 
 import argparse
+import base64
+import hashlib
 import html
+import json
 import os
-import re
+import secrets
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import docsource  # noqa: E402  noqa 后随 sync-hexo 的同款导入方式
+import docsource  # noqa: E402  随 sync-hexo 的同款导入方式
 
 try:
     import mistune  # noqa: E402
@@ -46,6 +53,15 @@ try:
 except ImportError:
     print("错误：缺 pyyaml（front matter 解析）。装法：python3 -m pip install pyyaml。")
     sys.exit(2)
+
+try:
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM  # noqa: E402
+except ImportError:
+    print("错误：缺 cryptography（正文加密）。装法：python3 -m pip install "
+          "cryptography；CI 侧同在 Build vip pages 步骤里。")
+    sys.exit(2)
+
+UNLOCK_FLAG = "vipUnlocked"  # localStorage 键名（M2 明文标记，可 F12 伪造——接受）
 
 # 极简阅读版式：不依赖主题，自带全部样式。配色取站内正文的观感
 # （米白底、深灰正文、等宽代码块），别加任何动画/装饰。
@@ -71,12 +87,137 @@ p>code,li>code{background:#ece7d8;padding:1px 5px;border-radius:3px;font-size:.9
 table{border-collapse:collapse;margin:14px 0;font-size:.92rem}
 th,td{border:1px solid #d5d0c0;padding:6px 10px}th{background:#ece7d8}
 blockquote{margin:14px 0;padding:2px 14px;border-left:3px solid #c9c2ae;color:#5c625c}
+.quiz-q{margin:20px 0;padding:14px 16px;border:1px solid #ddd8c8;border-radius:6px}
+.quiz-q p{margin:6px 0}.quiz-q label{display:block;margin:6px 0;cursor:pointer}
+.quiz-opts button{margin:14px 6px 0 0;padding:8px 18px;border:1px solid #0d6d6d;\
+background:#0d6d6d;color:#fff;border-radius:6px;cursor:pointer;font-size:.95rem}
+.quiz-opts button.alt{background:transparent;color:#0d6d6d}
+.screen{display:none}.screen.on{display:block}
+.status-chip{display:inline-block;margin-left:10px;padding:2px 10px;border-radius:99px;\
+font-size:.8rem;background:#ece7d8;color:#666f66}
 """
 
-_M1_NOTICE = (
-    "M1 占位：正文当前是明文直出（链路验证期），加密与解锁在 M2/M3 接入。"
+# 🔑 隐藏入口徽标：注入公开文章正文结尾（tag_share 之前）。
+# 样式刻意低调（虚线框浅底），文案点破「寻宝」语义；from 带入口来源。
+_BADGE_TEMPLATE = (
+    "<div id=\"vip-gate\" style=\"margin:28px 0;padding:14px 16px;border:1px dashed "
+    "#c9a86a;background:#fdf8ec;border-radius:6px;font-size:.92rem;line-height:1.7\">"
+    "&#128273; <b>你遇到了一个隐藏的入口</b> —— 精华系列的门没上锁，只是没挂在明处。"
+    "<a href=\"/vip/unlock/?from={frm}\" style=\"color:#0d6d6d;font-weight:600\">"
+    "从这里进去</a></div>\n"
 )
 
+
+# ---------------------------------------------------------------------------
+# 加密
+# ---------------------------------------------------------------------------
+
+def load_key(vip_dir, gen=False):
+    """读内容密钥（32 字节）。缺失时 --gen-key 生成并写回（本地初始化用）。"""
+    path = Path(vip_dir) / "content-key"
+    if path.is_file():
+        text = path.read_text(encoding="utf-8").strip()
+        try:
+            key = bytes.fromhex(text)
+        except ValueError:
+            raise SystemExit("错误：{} 不是合法 hex——内容密钥应是 64 位 hex 字符串"
+                             "（32 字节）。".format(path))
+        if len(key) != 32:
+            raise SystemExit("错误：{} 的密钥长度不是 32 字节（当前 {}）——"
+                             "别手改这个文件，删掉后用 --gen-key 重新生成。"
+                             .format(path, len(key)))
+        return key, path
+    if not gen:
+        raise SystemExit("错误：{} 不存在——内容密钥住私有仓（CI 随检出拿到）。"
+                         "本地初始化跑一次：python3 tools/build-vip.py --gen-key，"
+                         "然后把生成的文件提交进私有仓。".format(path))
+    key = secrets.token_bytes(32)
+    path.write_text(key.hex() + "\n", encoding="utf-8")
+    print("已生成内容密钥 → {}（请提交进私有仓；它只住私有仓，别进公开仓）"
+          .format(path))
+    return key, path
+
+
+def encrypt_body(plain_text, key):
+    """AES-GCM 加密正文。返回 (ciphertext_b64, iv_b64)——b64 便于嵌 HTML。
+
+    IV 不用随机值：构建必须**确定性**（同输入同字节，守卫钉着）。从
+    (key, 明文) 派生 IV——同一明文得同一密文（确定性），不同明文必得不
+    同 IV（GCM 的 IV 唯一性要求；IV 重用只在「同 key 同 IV 不同明文」时
+    灾难，这里的派生方式恰好杜绝了它）。
+    """
+    data = plain_text.encode("utf-8")
+    iv = hashlib.sha256(key + data).digest()[:12]
+    ct = AESGCM(key).encrypt(iv, data, None)
+    return base64.b64encode(ct).decode(), base64.b64encode(iv).decode()
+
+
+def decrypt_body(ciphertext_b64, iv_b64, key):
+    """加密的逆（测试与排查用；浏览器端等价 JS 在锁定页里）。"""
+    ct = base64.b64decode(ciphertext_b64)
+    iv = base64.b64decode(iv_b64)
+    return AESGCM(key).decrypt(iv, ct, None).decode("utf-8")
+
+
+# ---------------------------------------------------------------------------
+# 隐藏入口：确定性周轮换
+# ---------------------------------------------------------------------------
+
+def article_pool(site_dir):
+    """公开文章池：``<site>/<年>/<月>/<日>/source-tracks/**/index.html``。
+
+    只认「正文里有 articleContent + tag_share」的页面——沉淀页、合集页、
+    vip 页天然被过滤掉。返回相对 site_dir 的路径表（排序确定）。
+    """
+    site = Path(site_dir)
+    pool = []
+    if not site.is_dir():
+        return pool
+    pattern = "[12][0-9][0-9][0-9]/*/*/source-tracks"
+    for base in sorted(site.glob(pattern)):
+        for page in sorted(base.rglob("index.html")):
+            try:
+                text = page.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            if 'id="articleContent"' in text and 'class="tag_share"' in text:
+                pool.append(str(page.relative_to(site)))
+    return pool
+
+
+def pick_article_for_period(pool, period):
+    """确定性选取：seed = sha256(期号 + 池清单) → 槽位。
+
+    同期同池必同篇（守卫钉）；换期自动换藏点。
+    """
+    if not pool:
+        raise SystemExit("错误：公开文章池为空——找不到可注入的 article 页面"
+                         "（site 目录结构变了？）。不静默跳过注入。")
+    digest = hashlib.sha256(
+        (period + "\n" + "\n".join(pool)).encode("utf-8")).digest()
+    return pool[int.from_bytes(digest[:8], "big") % len(pool)]
+
+
+def current_period():
+    """期号 = 当前 UTC 自然周，如 ``2026-W51``。UTC 保证本机与 CI 一致。"""
+    year, week, _ = datetime.now(timezone.utc).isocalendar()
+    return "{}-W{:02d}".format(year, week)
+
+
+def inject_badge(page_text, from_path):
+    """在正文结尾（tag_share 之前）插入徽标。锚点必须恰好一次——异常即报错。"""
+    anchor = '<div class="tag_share"'
+    if page_text.count(anchor) != 1:
+        raise SystemExit("错误：{} 的 tag_share 锚点出现 {} 次（应为 1）——"
+                         "页面结构变了，注入不敢下手。".format(from_path,
+                                                          page_text.count(anchor)))
+    badge = _BADGE_TEMPLATE.format(frm=_e(from_path))
+    return page_text.replace(anchor, badge + anchor, 1)
+
+
+# ---------------------------------------------------------------------------
+# 母稿解析与页面渲染
+# ---------------------------------------------------------------------------
 
 def _e(text):
     """HTML 转义（标题/摘要来自自己的仓库，转义只为防手滑字符）。"""
@@ -107,12 +248,7 @@ def parse_article(path):
 
 
 def collect(vip_dir):
-    """收集全部精华文章：``<顶层目录>/<slug>/index.md``，排序确定。
-
-    顶层目录是「合集-系列」段，slug 是文章段——两层就是 URL 的两段
-    （/vip/read/<顶层>/<slug>/）。隐藏目录（.git 等）与 ``_index.md``
-    不算文章。
-    """
+    """收集全部精华文章：``<顶层目录>/<slug>/index.md``，排序确定。"""
     articles = []
     for entry in sorted(p for p in vip_dir.iterdir() if p.is_dir()
                         and not p.name.startswith(".")):
@@ -129,27 +265,31 @@ def collect(vip_dir):
     return articles
 
 
-def _page(title, description, body, *, noindex, crumb):
+def _page(title, description, body, *, noindex, crumb, script=""):
     head = "<meta charset=\"utf-8\">" \
            "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
     if noindex:
         head += "<meta name=\"robots\" content=\"noindex\">"
     crumb_html = "<div class=\"crumb\">{}</div>".format(crumb) if crumb else ""
+    script_html = "<script>{}</script>".format(script) if script else ""
     return ("<!DOCTYPE html><html lang=\"zh-CN\"><head>{head}"
             "<title>{t}</title>{d}<style>{css}</style></head><body>"
-            "<div class=\"wrap\">{crumb}{body}</div></body></html>").format(
+            "<div class=\"wrap\">{crumb}{body}</div>{script}</body></html>").format(
         head=head, t=_e(title),
         d=("<meta name=\"description\" content=\"{}\">".format(_e(description))
            if description else ""),
-        css=_CSS, crumb=crumb_html, body=body)
+        css=_CSS, crumb=crumb_html, body=body, script=script_html)
 
 
 def render_landing(articles, index_doc):
+    """落地页：橱窗 + 解锁状态（读 localStorage，M2 明文标记）。"""
     intro_html = mistune.html(index_doc["body"]) if index_doc else ""
     groups = {}
     for art in articles:
         groups.setdefault(art["group"], []).append(art)
-    parts = ["<h1>{}</h1>".format(_e(index_doc["title"] if index_doc else "精华系列"))]
+    title = index_doc["title"] if index_doc else "精华系列"
+    parts = ["<h1>{}<span class=\"status-chip\" id=\"unlock-chip\">未解锁</span></h1>"
+             .format(_e(title))]
     if index_doc and index_doc["description"]:
         parts.append("<p class=\"desc\">{}</p>".format(_e(index_doc["description"])))
     parts.append(intro_html)
@@ -162,26 +302,140 @@ def render_landing(articles, index_doc):
                     url=art["url"], t=_e(art["title"]),
                     d=_e(art["description"] or art["tldr"])))
         parts.append("</div>")
+    script = ("try{if(localStorage.getItem('%s')){"
+              "document.getElementById('unlock-chip').textContent='已解锁';}}catch(e){}"
+              % UNLOCK_FLAG)
     crumb = "<a href=\"/\">← 返回主站</a>"
-    return _page("精华系列", index_doc["description"] if index_doc else "",
-                 "".join(parts), noindex=False, crumb=crumb)
+    return _page(title, index_doc["description"] if index_doc else "",
+                 "".join(parts), noindex=False, crumb=crumb, script=script)
 
 
-def render_locked(art):
-    body = ("<div class=\"notice\">{}</div>"
-            "<h1>{}</h1>"
-            "<p class=\"desc\">{}</p>"
-            "{}").format(_M1_NOTICE, _e(art["title"]), _e(art["description"]),
-                         art["body_html"])
+def render_locked(art, key):
+    """阅读页：密文正文 + 解锁后解密；未解锁只见引导卡（无直达解锁中心
+    的链接——拍板 #1，入口只有公开文章里的徽标）。"""
+    ct_b64, iv_b64 = encrypt_body(art["body_html"], key)
+    body = ("<div class=\"notice\">{notice}</div>"
+            "<h1>{t}</h1>"
+            "<p class=\"desc\">{d}</p>"
+            "<div id=\"vip-locked-card\" class=\"notice\">本文需解锁后阅读：在任意"
+            "公开文章里寻找 <b>&#128273; 隐藏入口</b>，进入解锁中心答题、全对即解锁。"
+            "同一浏览器解锁一次，全部精华长期可读。</div>"
+            "<div id=\"vip-body\"></div>").format(
+        notice="解锁状态在浏览器本地（localStorage）；M3 起换服务端凭证。",
+        t=_e(art["title"]), d=_e(art["description"]))
+    script = """
+(async function(){
+  var CIPHER='%(ct)s', IVB64='%(iv)s', KEYB64='%(key)s';
+  function b64(u){return Uint8Array.from(atob(u),function(c){return c.charCodeAt(0)});}
+  try{
+    if(!localStorage.getItem('%(flag)s'))return;
+    if(!document.getElementById('vip-body'))return;
+    var key=await crypto.subtle.importKey('raw',b64(KEYB64),'AES-GCM',false,['decrypt']);
+    var plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(IVB64)},key,b64(CIPHER));
+    document.getElementById('vip-body').innerHTML=new TextDecoder().decode(plain);
+    var card=document.getElementById('vip-locked-card');
+    if(card)card.style.display='none';
+  }catch(e){console.error('vip unlock render failed',e);}
+})();
+""" % {"ct": ct_b64, "iv": iv_b64, "key": base64.b64encode(key).decode(),
+       "flag": UNLOCK_FLAG}
     crumb = "<a href=\"/vip/\">← 返回精华系列</a> · <a href=\"/\">返回主站</a>"
     return _page(art["title"], art["description"], body,
-                 noindex=True, crumb=crumb)
+                 noindex=True, crumb=crumb, script=script)
+
+
+def render_unlock_center(quiz):
+    """解锁中心：入口守卫（?from 必填，拍板 #1）→ 答题 → 全对发凭证。
+
+    题库整包嵌进页面（含答案）——M2 前端校验的接受边界；M3 换服务端
+    出题判分后答案不再下发。
+    """
+    quiz_json = json.dumps(quiz, ensure_ascii=False).replace("</", "<\\/")
+    body = """
+<div id="s-guard" class="screen">
+  <h1>解锁中心</h1>
+  <div class="notice">这条路是<b>隐藏入口的终点</b>——先去读公开文章，遇到
+  &#128273; 徽标点「从这里进去」，才能开始解锁。</div>
+  <p class="desc">（找入口不需要技巧：它藏在某一篇公开文章的正文结尾，每周换一篇。）</p>
+</div>
+<div id="s-quiz" class="screen">
+  <h1>解锁中心<small class="status-chip" id="from-chip"></small></h1>
+  <p class="desc">共 <b id="q-total"></b> 题，全部答对即解锁全部精华。答错可重抽重答。</p>
+  <form id="quiz-form" onsubmit="return false;"></form>
+  <div class="quiz-opts">
+    <button id="btn-submit">提交答案</button>
+    <button id="btn-reroll" class="alt" style="display:none">答错了，重抽一轮</button>
+  </div>
+  <div id="quiz-result" class="notice" style="display:none"></div>
+</div>
+<div id="s-done" class="screen">
+  <h1>已解锁 ✓</h1>
+  <p>凭证已写进这个浏览器（localStorage）。<a href="/vip/">去精华系列 →</a></p>
+  <div class="notice">边界提醒：凭证只在本浏览器有效，换设备/清缓存后需重新解锁
+  （M3 起换服务端凭证）；入口来源：<span id="done-from"></span>。</div>
+</div>
+<script>
+var QUIZ = %(quiz)s;
+function show(id){['s-guard','s-quiz','s-done'].forEach(function(s){
+  document.getElementById(s).classList.toggle('on', s===id);});}
+function pickN(arr,n){var c=arr.slice();for(var i=c.length-1;i>0;i--){
+  var j=Math.floor(Math.random()*(i+1));var t=c[i];c[i]=c[j];c[j]=t;}return c.slice(0,n);}
+var ROUND=[];
+function renderQuiz(){
+  ROUND=pickN(QUIZ.questions,%(nq)d);
+  document.getElementById('q-total').textContent=ROUND.length;
+  var f=document.getElementById('quiz-form');f.innerHTML='';
+  ROUND.forEach(function(q,qi){
+    var d=document.createElement('div');d.className='quiz-q';
+    var h='<p><b>Q'+(qi+1)+'.</b> '+q.stem+'</p>';
+    q.options.forEach(function(o,oi){
+      h+='<label><input type="radio" name="q'+qi+'" value="'+oi+'"> '+o+'</label>';});
+    d.innerHTML=h;f.appendChild(d);});
+  document.getElementById('btn-reroll').style.display='none';
+  document.getElementById('quiz-result').style.display='none';
+}
+function grade(){
+  var wrong=[];
+  ROUND.forEach(function(q,qi){
+    var sel=document.querySelector('input[name="q'+qi+'"]:checked');
+    if(!sel||Number(sel.value)!==q.answer)wrong.push(qi+1);});
+  var box=document.getElementById('quiz-result');
+  if(wrong.length===0){
+    try{localStorage.setItem('%(flag)s','1');}catch(e){}
+    document.getElementById('done-from').textContent=
+      new URLSearchParams(location.search).get('from')||'(未知)';
+    show('s-done');return;}
+  box.style.display='block';
+  box.innerHTML='第 '+wrong.join('、')+' 题不对。回公开文章把出处读透再战——'
+    +'答案都能在站上读到。';
+  document.getElementById('btn-reroll').style.display='inline-block';
+}
+(function(){
+  var from=new URLSearchParams(location.search).get('from');
+  if(!from){show('s-guard');return;}
+  document.getElementById('from-chip').textContent='入口：'+from;
+  show('s-quiz');renderQuiz();
+  document.getElementById('btn-submit').onclick=grade;
+  document.getElementById('btn-reroll').onclick=renderQuiz;
+})();
+</script>
+""" % {"quiz": quiz_json, "nq": int(quiz.get("pick", 3)), "flag": UNLOCK_FLAG}
+    crumb = "<a href=\"/vip/\">← 返回精华系列</a> · <a href=\"/\">返回主站</a>"
+    return _page("解锁中心", "精华系列解锁中心：答题全对即解锁。",
+                 body, noindex=True, crumb=crumb)
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="直出 /vip/ 静态页（M1：明文占位）")
+    ap = argparse.ArgumentParser(description="直出 /vip/ 静态页并注入隐藏入口（M2）")
     ap.add_argument("--vip-dir", default="vip", help="私有仓检出目录（默认 vip）")
-    ap.add_argument("--out", default="public/vip", help="产物目录（默认 public/vip）")
+    ap.add_argument("--out", default="public/vip", help="vip 产物目录（默认 public/vip）")
+    ap.add_argument("--site-dir", default="public",
+                    help="站点产物根（寻宝注入的池子，默认 public）")
+    ap.add_argument("--period", default=None,
+                    help="寻宝期号（默认当前 UTC 自然周；测试与复现用）")
+    ap.add_argument("--no-badge", action="store_true", help="跳过隐藏入口注入")
+    ap.add_argument("--gen-key", action="store_true",
+                    help="内容密钥缺失时生成一把（本地初始化用）")
     args = ap.parse_args(argv)
 
     vip_dir = Path(args.vip_dir)
@@ -190,6 +444,8 @@ def main(argv=None):
               "git@github.com:growduai/vip.git ./vip）。不静默跳过：一次部署"
               "悄悄丢掉整个精华区比构建红严重得多。".format(vip_dir))
         return 2
+
+    key, _ = load_key(vip_dir, gen=args.gen_key)
     out = Path(args.out)
 
     index_doc = None
@@ -201,14 +457,42 @@ def main(argv=None):
     out.mkdir(parents=True, exist_ok=True)
     (out / "index.html").write_text(render_landing(articles, index_doc),
                                     encoding="utf-8")
-    n_pages = 1
+
+    quiz_path = vip_dir / "quiz.json"
+    quiz = json.loads(quiz_path.read_text(encoding="utf-8")) \
+        if quiz_path.is_file() else {"questions": [], "pick": 3}
+    (out / "unlock").mkdir(parents=True, exist_ok=True)
+    (out / "unlock" / "index.html").write_text(render_unlock_center(quiz),
+                                               encoding="utf-8")
+
+    n_pages = 2
     for art in articles:
         page_dir = out / "read" / art["group"] / art["slug"]
         page_dir.mkdir(parents=True, exist_ok=True)
-        (page_dir / "index.html").write_text(render_locked(art), encoding="utf-8")
+        (page_dir / "index.html").write_text(render_locked(art, key),
+                                             encoding="utf-8")
         n_pages += 1
-    print("精华页直出：{}（落地页 1 + 文章页 {}）→ {}".format(
-        len(articles), n_pages - 1, out))
+    print("精华页直出：文章 {}（落地页 + 解锁中心 + 阅读页共 {}）→ {}".format(
+        len(articles), n_pages, out))
+
+    if args.no_badge:
+        print("隐藏入口注入：已按 --no-badge 跳过。")
+        return 0
+    site = Path(args.site_dir)
+    pool = article_pool(site)
+    period = args.period or current_period()
+    target = pick_article_for_period(pool, period)
+    page_path = site / target
+    page_text = page_path.read_text(encoding="utf-8")
+    if 'id="vip-gate"' in page_text:
+        # 重跑构建时 hexo 已重写该页，锚点仍在、旧徽标已被冲掉——这是正常
+        # 路径；但同页已有徽标说明池子或锚点变了，宁可问一句也不双注入。
+        raise SystemExit("错误：{} 里已有隐藏入口——重复注入会变成双入口，"
+                         "先查池子与锚点再跑。".format(target))
+    from_path = "/" + target.replace("index.html", "")
+    page_path.write_text(inject_badge(page_text, from_path), encoding="utf-8")
+    print("隐藏入口注入：{} 篇文章的池子，期 {} 命中 {}（恰好一篇）".format(
+        len(pool), period, target))
     return 0
 
 

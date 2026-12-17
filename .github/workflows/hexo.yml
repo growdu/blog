@@ -182,11 +182,11 @@ jobs:
         # 红，也不许悄悄上线一个没有精华区的站点（前面已把私有仓检出在
         # ./vip，这里再找不到就是真事故）。**只跑主站**：GitHub Pages
         # 镜像 job 不带这一步——付费内容只出 growdu.cn。
-        # runner 不装 requirements/dev.txt，mistune 要在这里补装
-        # （pyyaml 预装已有）；装失败也按真事故红掉。
+        # runner 不装 requirements/dev.txt，mistune 与 cryptography 要在
+        # 这里补装（pyyaml 预装已有）；装失败也按真事故红掉。
         run: |
-          python3 -m pip install --quiet mistune \
-            || { echo "::error::mistune 安装失败——build-vip 渲染不了正文"; exit 1; }
+          python3 -m pip install --quiet mistune cryptography \
+            || { echo "::error::mistune/cryptography 安装失败——build-vip 跑不了"; exit 1; }
           python3 tools/build-vip.py --vip-dir vip --out public/vip
       - name: Verify rendered HTML body tags
         # Catches regressions like the 2026-08-10 broken <body> tag
