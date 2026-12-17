@@ -135,6 +135,17 @@
       "status": "published",
       "summary": "想象一下，PostgreSQL 里有 200 个 backend 同时挤在 shared_buffers 上抢同一个热点 page。某个 backend 在等 WALFlush，另一个在等 LockManager，还有一个在等客户端的下一条 SQL。它们都在睡觉，但都不能用 sleep(1)——一…",
       "stage_id": "L03.2"
+    },
+    {
+      "id": "L03-storage-postgresql-shmem-scenes",
+      "title": "共享内存：六个现场与源码对照",
+      "source": "docs/source-tracks/postgresql/L03-storage/postgresql-shmem-scenes/index.md",
+      "permalink": "/2026/12/16/source-tracks/postgresql/L03-storage/postgresql-shmem-scenes/",
+      "order": 120,
+      "role": "core",
+      "status": "published",
+      "summary": "把一台运行中的 PostgreSQL 18.7 当成现场：ipcs 里凭空多出的那段、pg_locks 里 granted=f 的一行、/dev/shm 里冒出的文件、一个真跑得通的扩展、两种生产报错、一次重启清零——六个现场对着 REL_18_7 源码逐一落地。",
+      "stage_id": "L03.2"
     }
   ]
 }

@@ -567,6 +567,9 @@
                 },
                 {
                   "path_exact": "source-tracks/postgresql/L03-storage/postgresql-latch-mechanism"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L03-storage/postgresql-shmem-scenes"
                 }
               ],
               "spine": [],
