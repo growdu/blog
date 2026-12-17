@@ -570,6 +570,9 @@
                 },
                 {
                   "path_exact": "source-tracks/postgresql/L03-storage/postgresql-shmem-scenes"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L03-storage/postgresql-palloc-scenes"
                 }
               ],
               "spine": [],

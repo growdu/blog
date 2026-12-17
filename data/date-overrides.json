@@ -500,6 +500,7 @@
   "source-tracks/postgresql/L03-storage/pg共享内存.md": "2022-05-16 15:40:29",
   "source-tracks/postgresql/L03-storage/postgresql-latch-mechanism/index.md": "2026-09-23 11:04:21",
   "source-tracks/postgresql/L03-storage/postgresql-memory-management/index.md": "2026-08-20 14:17:15",
+  "source-tracks/postgresql/L03-storage/postgresql-palloc-scenes/index.md": "2026-12-16 22:37:28",
   "source-tracks/postgresql/L03-storage/postgresql-shared-memory/index.md": "2026-09-07 14:36:26",
   "source-tracks/postgresql/L03-storage/postgresql-shmem-scenes/index.md": "2026-12-16 21:48:41",
   "source-tracks/postgresql/L03-storage/干货  PostgreSQL数据表文件底层结构布局分析 - 知乎.md": "2023-05-17 17:42:05",
