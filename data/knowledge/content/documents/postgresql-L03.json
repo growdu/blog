@@ -155,7 +155,7 @@
       "order": 130,
       "role": "core",
       "status": "published",
-      "summary": "把一台跑着的 PostgreSQL 18.7 当成账本：pg_backend_memory_contexts 的飞行中快照、work_mem 两档排序的真实差距、1GB 少一字节的分配天花板、50MB 泄漏与每行回收的对照人生、type 列里的四种分配器——六个现场对着 REL_18_7 源码逐一落地。",
+      "summary": "在一台跑着的 PostgreSQL 18.7 上查证内存分配的六个问题：pg_backend_memory_contexts 能看到什么、work_mem 两档排序差在哪、单次分配为何卡在 1GB、泄漏长什么样、每行重置的 ExprContext 如何兜底、四种分配器各自适合什么——每个实验配 REL_18_7 源码落点。",
       "stage_id": "L03.2"
     }
   ]

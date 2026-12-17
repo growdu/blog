@@ -1,6 +1,6 @@
 ---
-description: "把一台跑着的 PostgreSQL 18.7 当成账本：pg_backend_memory_contexts 的飞行中快照、work_mem 两档排序的真实差距、1GB 少一字节的分配天花板、50MB 泄漏与每行回收的对照人生、type 列里的四种分配器——六个现场对着 REL_18_7 源码逐一落地。"
-tldr: "palloc 不是 malloc：分配时带着上下文标签，上下文决定寿命——查询结束、语句结束、每行结束、出错、断连各有一条回收线；work_mem 是每个排序/哈希节点的预算；单次分配上限 1GB-1；aset/slab/bump/generation 四种分配器各有主张。"
+description: "在一台跑着的 PostgreSQL 18.7 上查证内存分配的六个问题：pg_backend_memory_contexts 能看到什么、work_mem 两档排序差在哪、单次分配为何卡在 1GB、泄漏长什么样、每行重置的 ExprContext 如何兜底、四种分配器各自适合什么——每个实验配 REL_18_7 源码落点。"
+tldr: "palloc 和 malloc 的关键差别是分配时带着上下文：上下文决定寿命，查询结束、每行结束、出错、断连各自触发不同范围的回收。work_mem 是每个排序/哈希节点一份的预算；单次分配上限 1GB-1，来自 varlena 头宽；aset/slab/bump/generation 四种分配器按内存形态选。"
 difficulty: 3
 ---
 
@@ -10,10 +10,10 @@ difficulty: 3
 | --- | --- | --- |
 | growdu | 初稿,在一台真跑的 PostgreSQL 18.7 上以六个运行现场对照 REL_18_7 源码,拆 palloc/MemoryContext 的分配、限额、回收与分配器谱系 | 2026-12-16 |
 
-> 「内存分配机制」四个字，可以背十遍概念，也可以——把一台跑着的
-> 数据库当账本，每一笔进出都拍下来。本文与[共享内存：六个现场与源码对照](../postgresql-shmem-scenes/index.html)
+> 本文与[共享内存：六个现场与源码对照](../postgresql-shmem-scenes/index.html)
 > 是姊妹篇：那篇讲所有 backend 共享的内存，这篇讲每个 backend 私有的
-> 内存——你执行的每一条 SQL，它的中间结果都从这套机制里过。前置：
+> 内存——你执行的每一条 SQL，它的中间结果都要从这套机制里过一遍。
+> 写法还是那套：先在真机上跑出结果，再回 REL_18_7 源码找原因。前置：
 >
 > - [pg内存管理](../mm/pgsql内存管理.md)——MemoryContext 树与 palloc 实现的结构走查，本文不重复的细节以那篇为准
 > - [PostgreSQL 内存管理：一片共享内存，三座分配器，一座缓冲池](../postgresql-memory-management/index.html)——共享与私有的全景分层
@@ -29,11 +29,11 @@ work_mem = '512MB'  →  Sort Method: quicksort  Memory: 262367kB
 ```
 
 前者往磁盘倒了一个 126 MB 的临时文件，慢了一倍；后者把 260 MB
-数据全装在内存里。中间发生了什么、内存账本上各记了哪几笔、谁在
-什么边界上清账——这就是「内存分配机制」的全部内容。以下六个现场，
-逐笔对回 REL_18_7 源码。
+数据全装在内存里。差在哪申请的、记在谁的头上、又在哪一步被归还
+——把这条链拆开，「内存分配机制」的骨架就出来了。下面分六节，
+每节从一个可复现的实验入手，对回 REL_18_7 源码。
 
-## 1. 第一幕 账本：你的后端有一张随时可查的内存地图
+## 1. 内存地图：pg_backend_memory_contexts
 
 ### 1.1 基线
 
@@ -62,18 +62,19 @@ WHERE level <= 2 ORDER BY level, total_bytes DESC LIMIT 10;
 
 这就是进程私有内存的树状地图：`TopMemoryContext` 是根
 （`level 1`，99 KB），往下的 `level 2` 各管一摊——缓存、时区表、
-消息缓冲、WAL 组装。`type` 列的四种取值在第六幕展开。这张视图
+消息缓冲、WAL 组装。`type` 列的四种取值在 §6 展开。这张视图
 看的是**当前后端自己**（`src/backend/utils/adt/mcxtfuncs.c:183`
 的 `pg_get_backend_memory_contexts`），没有别的会话。
 
-### 1.2 飞行中快照：隔壁会话的账本
+### 1.2 看别的会话：pg_log_backend_memory_contexts
 
-看不到别的会话？有一扇窗：`pg_log_backend_memory_contexts(pid)`
-把**指定后端**的整棵树倒进服务器日志
-（`src/backend/utils/adt/mcxtfuncs.c:264`）。让它发挥的姿势是：
-让目标会话跑一条重查询，观察者在半路按快门。
+这张视图有个限制：只看当前会话。要看别的后端，得用
+`pg_log_backend_memory_contexts(pid)`，它把**指定后端**的整棵树
+倒进服务器日志（`src/backend/utils/adt/mcxtfuncs.c:264`）。合理
+用法是让目标会话跑一条重查询，在查询进行到一半时取一次快照，
+和跑完后的样子做对比。
 
-后台会话 D 跑一个大排序（512 MB 预算），我们掐着表拍：
+后台会话 D 跑一个大排序（512 MB 预算），取到的半路快照：
 
 ```text
 2026-12-16 22:19:46 EST LOG:  logging memory contexts of PID 98483
@@ -119,9 +120,9 @@ palloc 时显式指定（或继承当前）上下文，等于给这笔内存贴�
 
 日志里那个 `TupleSort main` 的名字，就是这里的第二个实参。
 
-## 2. 第二幕 work_mem：126 MB 的外溢与 260 MB 的内存
+## 2. work_mem：126 MB 的外溢与 260 MB 的内存
 
-### 2.1 两档现场
+### 2.1 同一条 SQL,两种结局
 
 `work_mem = '1MB'`，全量排序 300 万行：
 
@@ -149,15 +150,16 @@ LOG:  temporary file: path "base/pgsql_tmp/pgsql_tmp98414.0", size 129286144
 ```
 
 **126256 kB 与 129286144 字节，两个数字除以 1024 严丝合缝**——
-EXPLAIN 里的 Disk 数就是这些临时文件的总账。临时文件的记账出口
-在 `src/backend/storage/file/fd.c:1543`。
+EXPLAIN 里的 Disk 数就是这些临时文件的合计大小。日志出口在
+`src/backend/storage/file/fd.c:1543`。
 
 ### 2.2 源码里的预算线
 
-`work_mem` 不是「这个会话能用多少内存」，而是**每个排序/哈希节点
-各领一份的预算**：一条 SQL 里有三个 Sort 节点，就是三份
-`work_mem`；并行排序再除以 worker 数。排序的预算被记在
-`TupleSort main` 的账上，每进一批元组扣一次，扣到没钱就走外溢：
+这里要先纠正一个常见理解:`work_mem` 不是「这个会话能用多少
+内存」,而是**每个排序/哈希节点各领一份的预算**——一条 SQL 里有
+三个 Sort 节点,就是三份 `work_mem`;并行排序再除以 worker 数。
+排序的预算记在 `TupleSort main` 这个上下文里,每收进一批元组
+扣掉一块,扣完就走外溢:
 
 - 内存里放得下：数组就地增长（`src/backend/utils/sort/tuplesort.c:1052`
   的 `grow_memtuples`），装满后一次快排，EXPLAIN 里就是 `quicksort`；
@@ -185,9 +187,9 @@ get_hash_memory_limit(void)
 
 调优时给排序和给哈希留的余量，要按两条线分别算。
 
-## 3. 第三幕 天花板：1GB 少一字节
+## 3. 单次分配的上限：1GB 少一字节
 
-### 3.1 现场边界
+### 3.1 先把边界试出来
 
 单次 palloc 有个硬上限。在 psql 里逼近它：
 
@@ -202,9 +204,8 @@ ERROR:  requested length too large
 `repeat` 自己的预检查先拦下（`requested length too large`，
 SQL 函数层的礼貌版本）。
 
-绕过函数预检查、直接怼分配器的口子也拍到了。本文带的演示扩展
-`palloc_demo` 有个裸探针 `palloc_raw(bytes)`，一个不设防的
-`palloc`：
+函数层的预检查可以绕开。本文带的演示扩展 `palloc_demo` 有个
+裸探针 `palloc_raw(bytes)`，里面就是一个不加检查的 `palloc`：
 
 ```text
 SELECT palloc_raw(1073741824);
@@ -251,13 +252,14 @@ MemoryContextSizeFailure(MemoryContext context, Size size, int flags)
 数组、大 json 的累计值过了 1 GB 就是这条——它不看
 `work_mem`，是写死的类型边界。
 
-## 4. 第四幕 泄漏：50 MB 住进 TopMemoryContext
+## 4. 泄漏长什么样：50 MB 住进 TopMemoryContext
 
-「泄漏」在 PG 里不是抽象概念，是可以在账本上逐字节看见的。还是
-那个演示扩展，两个探针函数：`palloc_top(bytes)` 把分配显式搬进
-`TopMemoryContext`，`palloc_local(bytes)` 在当前上下文里分配。
-一个会话从头跑到尾（**必须同一个会话**——每个 psql 连接一棵
-独立的树）：
+「泄漏」在 PG 里不是抽象概念，它在 `pg_backend_memory_contexts`
+里逐字节可见。还是那个演示扩展，两个探针函数：`palloc_top(bytes)`
+把分配显式搬进 `TopMemoryContext`，`palloc_local(bytes)` 在当前
+上下文里分配。注意必须在**同一个会话**里跑完整段——每个 psql
+连接是棵独立的树，跨会话对比没有意义（我做第一版实验时就是每个
+语句单独开 psql，数字怎么都对不上，才发现这个问题）：
 
 ```sql
 SELECT total_bytes FROM pg_backend_memory_contexts WHERE name='TopMemoryContext';
@@ -268,8 +270,8 @@ SELECT total_bytes FROM pg_backend_memory_contexts WHERE name='TopMemoryContext'
 -- 104957152   (99456 + 100MB,一分不差)
 ```
 
-之后无论这条会话再跑多少条 SQL、报多少次错，这 100 MB 都在账上
-——贴了「根上下文」标签的内存，只有**进程退出**一条回收线：
+之后无论这条会话再跑多少条 SQL、报多少次错，这 100 MB 都不会
+变——挂到根上下文上的内存，只有**进程退出**一条回收路径：
 
 ```text
 \q 退出后重连
@@ -279,65 +281,64 @@ SELECT total_bytes FROM pg_backend_memory_contexts WHERE name='TopMemoryContext'
 
 这就是内核开发里「贴错标签」的经典事故形态：本想在查询上下文里
 临时存个结构，抄了别处 `MemoryContextSwitchTo(TopMemoryContext)`
-的样板忘了切回来——每个查询漏 50 MB，长会话不出半天就 OOM。
-`shared_preload_libraries` 里的第三方扩展是重灾区，定位工具就是
-第一幕那张账本：看哪个上下文在长，就知道是哪类代码在漏。
+的样板忘了切回来——每个查询漏 50 MB，长会话跑不出半天就 OOM。
+`shared_preload_libraries` 里的第三方扩展是重灾区；定位工具就
+是 §1 那张视图，看哪个上下文在单调增长，范围就圈出来了。
 
-补一个对照组细节：在泄漏存在的前提下触发一次分配报错
-（`palloc_raw(1073741824)` 的 ERROR），账本分毫不动——错误只清
-查询期上下文，动不了根上的存量。这个不对称下一幕细说。
+补一个对照细节：在泄漏存在的前提下触发一次分配报错
+（`palloc_raw(1073741824)` 的 ERROR），这 100 MB 分毫未动——
+错误只清查询期上下文，够不着根上的存量。为什么会有这个不对称，
+§5 说完按行回收就清楚了。
 
-## 5. 第五幕 对照组：每行一份的干净内存
+## 5. 对照组：每行重置的 ExprContext
 
-同一个 `palloc`，换个上下文标签，命运完全不同。后台会话 D 跑
-这样一条查询——15 行，每行先泄 50 MB 再睡 1 秒，给我们留足
-拍照时间：
+同一个 `palloc`，换个上下文，行为完全不同。这一节的实验我原本
+是这么设计的：让后台会话 D 跑「每行泄 50 MB、共 15 行」的查询,
+每行再睡 1 秒留出观测窗口,预想中的画面是执行期内存一路涨到
+750 MB——
 
 ```sql
 SELECT palloc_local(52428800), pg_sleep(1) FROM generate_series(1,15);
 ```
 
-飞行中快门（第一幕的拍法）：
+第一次快照拍出来,我一度以为实验写错了。查询明明执行到第 7 行
+上下,累计申请已约 350 MB,日志里却只有这么两行:
 
 ```text
 LOG:  level: 4; ExecutorState: 32816 total in 3 blocks; 7352 free (7 chunks); 25464 used
 LOG:  level: 4; ExprContext: 52437040 total in 2 blocks; 7744 free (0 chunks); 52429296 used
 ```
 
-读这两行的正确姿势：查询已经执行到第 7 行左右，**累计申请了
-约 350 MB**，但账本上只有 50 MB——它们都进了 `ExprContext`
-（执行器的按行上下文），**每行结束时被整体重置**，块保留给下一行
-复用。执行器在行边界成规模地干这件事：`ResetExprContext` 就是一行
-宏（`src/include/executor/executor.h:646-647`），整个执行器有
-五十多处调用（比如 `src/backend/executor/nodeAgg.c:2932`，
-聚合器每组结束清一次）。
+`ExecutorState` 总共 32 KB,多出来的内存全在一个 `ExprContext`
+里,而且恰好是 50 MB——不是 350 MB。查了执行器源码才明白,这不是
+实验失败,恰好是机制本身:函数调用里的 palloc 落在执行器的**按行
+上下文**(ExprContext)里,每行结束整体重置,块保留给下一行复用,
+所以无论跑多少行,峰值就是单行的 50 MB。执行器在行边界成规模地
+做这件事:`ResetExprContext` 是一行宏
+(`src/include/executor/executor.h:646-647`),整个执行器五十多处
+调用(比如 `src/backend/executor/nodeAgg.c:2932`,聚合器每组结束
+清一次)。
 
-```sql
--- 查询跑完后,同一会话再看:
-SELECT name FROM pg_backend_memory_contexts WHERE name LIKE 'Executor%';
--- (0 rows)   查询枝整棵消失,.ExprContext 随之而去
-```
+这解释了 SQL 函数的一个日常体验:你在 PL/pgSQL 里循环 `PERFORM`,
+每行的中间结果从不需要你操心释放——它们住在按行上下文里,行结束
+就清掉了。查询本身的生命终点还有一道总闸:portal 出栈时整棵删除
+(`src/backend/utils/mmgr/portalmem.c:605`,
+`MemoryContextDelete(portal->portalContext)`),查询期间长出来的
+整棵子树一次走清。
 
-这就是 SQL 函数「每行都拿到干净内存」的全部机制——你在 PL/pgSQL
-里随手 `PERFORM` 的每一行中间结果，其实都住在这间每行打扫一次的
-屋子里。而查询本身的生命终点还有一道总闸：portal 出栈时整棵删除
-（`src/backend/utils/mmgr/portalmem.c:605`，
-`MemoryContextDelete(portal->portalContext)`）——查询枝、
-`ExecutorState`、`ExprContext`、`TupleSort` 一锅端。
+出错走的是同一条清理路径,只是入口不同:事务回滚先切到一个专用的
+小上下文干活(`src/backend/access/transam/xact.c` 的
+`AtAbort_Memory`,切进 `TransactionAbortContext`——1.1 基线里那个
+32 KB 的常驻户,就是为崩溃时刻准备的),然后按 portal 出栈的同一套
+逻辑清查询枝。§4 末尾「报错清不掉根上存量」的对照,根子在这:
+回收按上下文划界,各管各的标签。
 
-出错的那条回收线走的是同一批上下文，只是入口不同：事务回滚先切到
-一间专门的「急救室」干活（`src/backend/access/transam/xact.c`
-的 `AtAbort_Memory`，切进 `TransactionAbortContext`——1.1 基线里
-那个 32 KB 的小户，就是在为崩溃时刻待命），然后按 portal 出栈的
-同一套逻辑清查询枝。第四幕那个「报错不清根上存量」的对照组，
-正是这套分层的结果：**标签决定寿命，寿命到了不分好坏全部回收**。
+## 6. type 列里的四种分配器
 
-## 6. 第六幕 动物园：type 列里的四种分配器
+### 6.1 一个空闲会话里就住着三种
 
-### 6.1 现场点名
-
-第一幕的账本里 `type` 列只有 `AllocSet`，那是因为基线太安静。
-全类型点名：
+§1 的基线里 `type` 列只有 `AllocSet`，那是因为基线太安静。
+换个查询把类型看全：
 
 ```sql
 SELECT DISTINCT type FROM pg_backend_memory_contexts;
@@ -353,62 +354,52 @@ WHERE type IN ('Bump','Generation','Slab');
  tuplestore tuples | Generation |       32768
 ```
 
-一个平平无奇的空闲会话里就住着三种。`type` 列的取值是上下文创建
-时选的分配器，视图按类型逐一翻译（`src/backend/utils/adt/mcxtfuncs.c:146-161`）。
+一个空闲会话里就有三种。`type` 列的取值是上下文创建时选的
+分配器，视图逐一翻译（`src/backend/utils/adt/mcxtfuncs.c:146-161`）。
 
-### 6.2 四种主张
+### 6.2 各自主张什么
 
-| 分配器 | 主张 | 本机住户 | 源码 |
+| 分配器 | 适合什么 | 本次会话里的使用者 | 源码 |
 | --- | --- | --- | --- |
 | AllocSet | 通用：变长块 + 空闲链表，palloc/pfree/reset 都行 | 几乎一切上下文 | `src/backend/utils/mmgr/aset.c:993` |
 | Bump | 只增不清：无块头开销，最省最快，只能整体重置 | `Caller tuples`（排序的元组搬运） | `src/backend/utils/mmgr/bump.c:131` |
 | Generation | 按代回收：块攒满一「代」一起退役 | `tuplestore tuples` | `memutils.h:140` 声明，`tuplestore.c:277` |
 | Slab | 固定尺寸：每块等大，零碎片 | 逻辑解码（本会话看不到） | `reorderbuffer.c:346-351`、`radixtree.h:1846` |
 
-选型逻辑写在这些分配器的头注释里。Bump 的自我介绍
-（`src/backend/utils/mmgr/bump.c`）说得很直白：它最适合「短命、
-引用范围小」的内存——没有块头，快且省，代价是**单个 pfree 不可用**
-（没有块头就没法单独回收），谁乱 pfree 直接 ERROR。Slab 则专收
-「一次分配、成千上万、每个等大」的住户——逻辑解码的变更缓冲
+选型逻辑写在各分配器的头注释里。Bump 的头注释
+（`src/backend/utils/mmgr/bump.c`）说得很直白：它适合「短命、
+引用范围小」的内存——没有块头，快且省，代价是**单个 pfree 不可
+用**（没有块头就没法单独回收），乱 pfree 直接 ERROR。Slab 专收
+「一次分配、成千上万、每个等大」的对象——逻辑解码的变更缓冲
 （`src/backend/replication/logical/reorderbuffer.c:346-351`）
 和 radix 树节点（`src/include/lib/radixtree.h:1846`）都是它的
-典型用户。
+典型使用者。
 
-AllocSet 本尊也值得多看一眼，它是默认选项、也是四者里唯一
-「什么都能干」的：小分配走空闲链表
-（`src/backend/utils/mmgr/aset.c:85` 的 `ALLOC_CHUNK_LIMIT`），
-超大分配绕过块管理单走 malloc
+AllocSet 是默认选项，也是四者里唯一「什么都能干」的：小分配走
+空闲链表（`src/backend/utils/mmgr/aset.c:85` 的
+`ALLOC_CHUNK_LIMIT`），超大分配绕过块管理单走 malloc
 （`src/backend/utils/mmgr/aset.c:722` 的 `AllocSetAllocLarge`）。
-第五幕 ExprContext「每行重置后块保留复用」的省心，就是它的
+§5 里 ExprContext「每行重置后块保留复用」省心的部分，来自它的
 `MemoryContextReset` 语义。
 
-### 6.3 选型的启示
+### 6.3 对扩展作者的启示
 
-四种分配器对应四种内存形态，这套「按寿命和形状选分配器」的思路
-在扩展开发里同样适用：批量固定大小的对象用 Slab，只增不清的
-批次用 Bump，默认拿不准就 AllocSet。选错的代价不是崩，是碎——
-碎片化在账本上看不见（每行数字都正常），只有 `Grand total` 那行
-和操作系统的 RSS 对不上号时才浮出水面。
+「按寿命和形状选分配器」的思路在扩展开发里同样适用：批量等大的
+对象用 Slab，只增不清的批次用 Bump，拿不准就 AllocSet。选错的
+代价不是崩，是碎——碎片化在视图里看不见（每个上下文的数字都
+正常），只有上下文合计与进程 RSS 对不上号时才浮出水面。
 
-## 7. 六幕速查
-
-| 幕 | 现场 | 源码对应 |
-| --- | --- | --- |
-| 账本 | 视图基线；隔壁会话飞行中 50 MB | `mcxtfuncs.c:183`、`mcxtfuncs.c:264` |
-| work_mem | external merge 126256kB / quicksort 262367kB | `tuplesort.c:1052`、`tuplesort.c:2556`、`nodeHash.c:3627` |
-| 天花板 | 1073741819 成功；palloc_raw 撞线 | `memutils.h:40`、`mcxt.c:1178-1181` |
-| 泄漏 | TopMemoryContext 99KB→104957152 | `mcxt.c:1346`（palloc 入口） |
-| 对照组 | 15×50MB 只剩一个 50MB 的 ExprContext | `executor.h:646`、`portalmem.c:605` |
-| 动物园 | Caller tuples=Bump；tuplestore tuples=Generation | `mcxtfuncs.c:146-161`、`bump.c:131` |
-
-带走三句话：**palloc 带标签，标签定寿命**——查询枝、每行、根、
-进程退出，四条回收线各管各的；**work_mem 是节点的预算不是会话的
-限额**，排序和哈希两条线分开算；**分配器按寿命和形状选**，选错
-不崩，但账本对不上 RSS 的那天你会想起这篇。
+回到开头那两行 EXPLAIN。external merge 和 quicksort 的差别,
+只是这套机制在排序节点上的一次应用:预算记在 `TupleSort main`,
+超了就外溢,排序结束整棵查询子树消失。排查内存问题时,顺序建议
+是先看 `pg_backend_memory_contexts` 里哪个上下文在涨——涨在
+查询枝上是正常的,涨在 TopMemoryContext 上才有问题;再对齐
+`work_mem` 的「每节点一份、哈希另乘系数」口径;最后才怀疑泄漏。
+三个层次各有各的账,混在一起看容易冤枉好人。
 
 ## 8. 相关阅读
 
-- [共享内存：六个现场与源码对照](../postgresql-shmem-scenes/index.html)——姊妹篇：所有 backend 共享的那一半内存
+- [共享内存：六个现场与源码对照](../postgresql-shmem-scenes/index.html)——姊妹篇：所有 backend 共享的那一半内存怎么管理
 - [pg内存管理](../mm/pgsql内存管理.md)——MemoryContext 树与 palloc 的实现细节走查
 - [PostgreSQL 内存管理：一片共享内存，三座分配器，一座缓冲池](../postgresql-memory-management/index.html)——共享与私有的全景分层
 - [缓冲区管理](../learning-path/05-buffer-manager.md)——排序实验里 shared read 的那 25000 个 buffer 从哪来

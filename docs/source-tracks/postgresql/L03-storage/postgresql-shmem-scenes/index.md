@@ -102,7 +102,7 @@ key 稳定不变——我们的实验集群重启后 key 一直是 `0x0c5276e6`�
 （`src/backend/port/sysv_shmem.c:156`）。第五幕的启动失败报错，
 砸的就是这一行。
 
-### 1.3 段的开头是张「户口本」
+### 1.3 段的开头：PGShmemHeader
 
 段建成后的第一个住户是定长的头（`src/include/storage/pg_shmem.h:29-42`）：
 
@@ -125,7 +125,7 @@ typedef struct PGShmemHeader	/* standard header for all Postgres shmem */
 ```
 
 四个字段各管一件事：`totalsize` 是总账上限；`freeoffset` 是分配器
-游标（1.4 节的戏主角）；`index` 指向 `ShmemIndex`——一张
+游标（§1.4 的主角）；`index` 指向 `ShmemIndex`——一张
 「名字 → 地址」的哈希表，段内所有按名登记的结构都靠它找得到；
 `dsm_control` 指向动态共享内存的控制段——主共享内存区和 DSM 两套
 体系在这里接头（第三幕）。
@@ -221,7 +221,7 @@ LIMIT 12;
  RWConflictPool       | 146524032 |    326424 |        326528
 ```
 
-怎么读这张账单：
+怎么读这份清单：
 
 - **Buffer Blocks** 是缓冲池的本体，134 MB，`off = 6785664`——
   它前面已经住进了信号量、ShmemIndex、LWLock 数组等小户。
@@ -269,7 +269,7 @@ WHERE datname = current_database() AND wait_event IS NOT NULL;
  87300 | Lock            | transactionid | active
 ```
 
-再看锁账本：
+再看锁的登记情况：
 
 ```sql
 SELECT locktype, transactionid AS txid, pid, mode, granted
@@ -387,7 +387,7 @@ loops=5：leader 加四个 worker，各扫 240 万行。查询跑着的时候盯
 ```
 
 查询结束，前两个文件消失——但 1 MB 那个留下来了。这是本幕最好
-看的悬案，3.3 节结案。
+看的疑点，3.3 节给出答案。
 
 ### 3.2 DSM：第二套共享内存
 
@@ -423,7 +423,7 @@ fork 出 worker 后把段句柄递进去，worker `dsm_attach` 挂上来，
 `SEGMENT_NAME_PREFIX` 是 `/PostgreSQL.`，句柄是 32 位整数——
 现场文件名 `PostgreSQL.2206674698` 与源码逐字对上。
 
-### 3.3 结案：那个 1 MB 的文件是谁的
+### 3.3 那个 1 MB 的文件是谁的
 
 查询结束还赖着不走的文件有两个，先看小的那个，29776 字节——
 它不是查询的，是**服务器的 DSM 控制段**，postmaster 启动时就建好
@@ -453,9 +453,9 @@ max_worker_processes=8 + max_wal_senders=10 + 2`，公式在
 DEBUG:  dynamic shared memory system will support 744 segments
 ```
 
-控制段跟主共享内存的关系，就落在第一幕那张户口本的
-`dsm_control` 字段上：handle 存在段头里，全服务器的 DSM 段账本
-由此可达。我们的现场还拍到所有进程映射它用的**同一个虚拟地址**
+控制段跟主共享内存的关系，就落在 §1.3 那个段头的
+`dsm_control` 字段上：handle 存在段头里，全服务器的 DSM 段都
+从这条引用可达。我们的现场还拍到所有进程映射它用的**同一个虚拟地址**
 ——postmaster 建好、fork 继承，和 1.5 节是同一个机制。
 
 再看 1 MB 那个。它跟查询无关，重启后就存在，谁也不删。
@@ -496,7 +496,7 @@ DSA 上，而 DSA 的「出生地」特殊——它先在**主共享内存里**�
 -rw------- 1 dys dys 2097152 Dec 16 21:25 /dev/shm/PostgreSQL.2285244188
 ```
 
-第 2、3 号槽正好是 2 MB——与公式逐项对上。悬案结论：
+第 2、3 号槽正好是 2 MB——与公式逐项对上。至此答案确定：
 **`/dev/shm` 里常驻的 1 MB，是 pgstats 的 DSA 第一个外扩段**；
 监控统计量大、DDL 频繁的库，这些段会按几何级数一路长下去。
 
@@ -527,7 +527,7 @@ extern PGDLLIMPORT bool process_shared_preload_libraries_in_progress;
 
 为什么拦得这么死？因为主共享内存区的大小在启动时就算死了
 （1.2 节），**扩展必须在算账之前报名**，而普通会话里加载 .so 的
-时机必然晚于算账。preload 机制就是给扩展的「赶在开席前入座」通道。
+时机必然晚于算账。preload 机制就是为扩展留的「赶在算账之前报名」通道。
 
 ### 4.2 扩展代码
 
@@ -662,7 +662,7 @@ board_get(PG_FUNCTION_ARGS)
 | --- | --- |
 | `RequestAddinShmemSpace` | 把字节数记进总账，`src/backend/storage/ipc/ipci.c:74` |
 | `shmem_request_hook` / `shmem_startup_hook` | 两个 hook 槽位，`src/include/miscadmin.h:533-534`、`src/include/storage/ipc.h:78` |
-| `ShmemInitStruct("shmem_board data", ...)` | 按名入账，1.5 节那张户口本 |
+| `ShmemInitStruct("shmem_board data", ...)` | 按名登记进 ShmemIndex（§1.5） |
 | `RequestNamedLWLockTranche` / `GetNamedLWLockTranche` | 领一把属于扩展的 LWLock，声明在 `src/include/storage/lwlock.h:156` |
 | `LWLockAcquire` / `LWLockRelease` | 轻量锁，`src/backend/storage/lmgr/lwlock.c:1180` |
 
@@ -685,9 +685,9 @@ SELECT board_get() AS message;
  服务器维护窗口：周六 02:00-04:00
 ```
 
-两个进程，一块内存，B 读到的正是 A 写的。第一幕的账单上也能查到
-这笔新住户——注意 size 与 allocated_size 的差，就是 1.4 节说的
-对齐垫子：
+两个进程，一块内存，B 读到的正是 A 写的。§1.6 那张视图里也能
+查到这笔新登记——注意 size 与 allocated_size 的差，就是 §1.4
+说的对齐垫子：
 
 ```sql
 SELECT name, off, size, allocated_size
@@ -806,21 +806,12 @@ flowchart LR
     born --> live --> death --> born
 ```
 
-## 7. 六幕速查
-
-| 幕 | 现场 | 源码对应 |
-| --- | --- | --- |
-| 启动 | `ipcs` 多出一段；`pg_shmem_allocations` 全景 | `ipci.c:89`、`sysv_shmem.c:700`、`shmem.c:387` |
-| 等待 | `pg_locks` 里 `granted=f`；`transactionid` 等待 | `lock.c:465`、`lmgr.c:663`、`proc.c:1345` |
-| 并行 | `/dev/shm/PostgreSQL.*` 出现又消失 | `parallel.c:327`、`dsm_impl.c:627` |
-| 扩展 | preload 守卫；两个会话读写同一块 | `miscadmin.h:513`、`ipci.c:74`、`lwlock.c:1180` |
-| 故障 | `out of shared memory`；shmget 撞 SHMALL | `lock.c:1038-1042`、`sysv_shmem.c:121` |
-| 重启 | 段消失；公告板清零 | `shmem.c:186-227`（无 free）、`found=false` 重建 |
-
-带走三句话：**多进程的公共事实必须住在所有人看得见的地方**——
-这就是共享内存存在的理由；**主共享内存区是出生时一次定死的账本，
-DSM 是可以随用随开的临时帐篷**——生命周期决定你用哪套；**重启
-就是回收**——共享内存里没有任何东西能活过一次重启。
+这几幕串起来，其实是同一条原则在不同生命周期上的应用：共享内存
+解决的是「多进程的公共事实放在哪」，主共享内存区和 DSM 的分界
+是占有物的寿命——与服务器同生的住主区，与一次查询同生的走
+DSM；而无论哪种，重启都会把一切推平重建。排查这类问题时，
+`ipcs`、`/dev/shm`、`pg_shmem_allocations` 三处对得上，机制就
+是健康的；对不上，八成是哪一层的清理没走完。
 
 ## 8. 相关阅读
 
