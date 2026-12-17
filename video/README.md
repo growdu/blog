@@ -1,0 +1,29 @@
+# video/ — 视频线
+
+把一条成片发上平台所需的全部东西：两个平台的出包管线、共享的元数据/预检/溯源模块、六期的发布元数据、平台能力声明、媒介资产登记表与守门工具。2026-12 从 aiv 线（`master_aiv` 分支）迁入；渲染引擎不在本仓库——成片是在那台机器上合成好的。
+
+## 目录地图
+
+| 目录 | 是什么 |
+| --- | --- |
+| `channels/` | 视频号出包管线（manual 档：出包 + 人工发布） |
+| `bilibili/` | B 站出包管线（manual 档；ARC_BASE 权限开通后可升 api_publish） |
+| `pyv/` | 两个包共享的只读模块：epmeta / preflight / lineage |
+| `publish/` | 六期发布元数据——每期在各平台怎么自我介绍的正本 |
+| `capabilities/` | 平台能力声明：文本限额、发布档位 |
+| `media/` | 媒介资产登记表（`assets.json`）：视频 ↔ 知识体系的关联 |
+| `tools/` | `check-media-assets.py`：登记表与知识体系接线的守门 |
+
+## 不入库的东西
+
+成片与发布包是本机产物：成片约定放 `video/out/`，发布包在各包的 `out/`，状态快照在各包的 `outbox/`——都在 `.gitignore` 里。入库的只有事实（元数据、登记表、状态约定），不是产物。
+
+## 接线到知识体系
+
+一条视频必须能追溯回知识体系：登记表（`media/assets.json`）的 `source_refs` 指向合集 → 系列 → 文档，落地 URL 由它生成，不手写。守门：
+
+```bash
+python3 video/tools/check-media-assets.py   # 有 error 退出码非零
+```
+
+根级 `tests/test_media_assets.py` 随 site-guard 进 CI，盯同一条接线。
