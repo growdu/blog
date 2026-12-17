@@ -113,6 +113,23 @@ def test_every_asset_points_at_a_real_document(registry, tree):
             assert tree.document(ref.id) is not None, f"{episode} 指向不存在的文档 {ref.id}"
 
 
+def test_archived_episodes_are_exempt_from_the_layered_path_rule(tool, registry,
+                                                                 tree):
+    """首批六期封存进 video/archive/：豁免分层派生比对，也不报 error。
+
+    封存的内容不追改——「落在 video/ 下」这道底线由 lineage.check_asset
+    守，这里守的是「归档豁免」本身没有把 error 漏出来。
+    """
+    for asset in registry.values():
+        for output in asset.media_outputs:
+            assert output.path.startswith("video/archive/"), \
+                f"{asset.asset_id} 的成片不在归档位：{output.path}"
+    findings = tool.check(registry, tree)
+    assert not [f for f in findings if f.rule_id == "lineage.output-path"], \
+        "归档期次不该被分层派生比对拦下"
+    assert not [f for f in findings if f.level == "error"]
+
+
 def test_title_template_drift_warns_but_does_not_block(tool, registry, tree):
     """标题偏离模板 → warning（历史期次不回改），绝不混进 error。"""
     findings = tool.check(registry, tree)

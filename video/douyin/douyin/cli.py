@@ -14,7 +14,7 @@ import os
 import sys
 from pathlib import Path
 
-from pyv import epmeta
+from pyv import epmeta, lineage, sources
 
 from douyin import notify, package, snapshot, state
 
@@ -22,7 +22,7 @@ VIDEO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = Path(__file__).resolve().parents[1] / "out"
 WEBHOOK_ENV = "DOUYIN_WEBHOOK"
 
-#: 抖音这一档用**竖版 9:16**成片：`video/out/<EP>__vertical.mp4`。
+#: 抖音这一档用**竖版 9:16**成片——登记表里的 `vertical-no-brand` 变体。
 #:
 #: 两个理由，都是抖音自己的规矩：
 #:
@@ -30,10 +30,10 @@ WEBHOOK_ENV = "DOUYIN_WEBHOOK"
 #: 2. **无品牌导流版**。竖版那一档**同时就是无品牌版**——不要品牌片、
 #:    落版去品牌名，画面里不出现站外域名。
 #:
-#: 带品牌的那版（`video/out/<EP>.mp4`）有整屏「Growdu」字标与片尾的
+#: 带品牌的那版（`master-horizontal.mp4`）有整屏「Growdu」字标与片尾的
 #: `growdu.cn` / 订阅关注 / 点赞支持三胶囊，正好撞在抖音「过度营销信息 +
 #: 站外引流」这两条上。抖音这一档不能用它。
-VERTICAL_SUFFIX = "__vertical"
+VARIANT = "vertical-no-brand"
 
 #: 找不到成片时的提示。写成常量是因为它要能被测试直接断言——
 #: 这条提示指向哪个文件，决定了下一个人会不会拿错的成片去发。
@@ -46,7 +46,20 @@ MISSING_VIDEO_HINT = (
 
 
 def _video_path(episode: str) -> Path:
-    return VIDEO_ROOT / "out" / f"{episode}{VERTICAL_SUFFIX}.mp4"
+    """默认成片：分层树 `video/artifacts/<合集>/<系列>/<期>/vertical-no-brand.mp4`。
+
+    合集/系列由登记表派生（母稿所在层级）。这一期没登记或登记表读不了
+    就退回扁平 `video/out/<EP>__vertical.mp4`——「不猜来源」的老规矩
+    同样适用于产物路径。
+    """
+    try:
+        resolved = sources.source_of(episode)
+    except lineage.LineageError:
+        resolved = None
+    artifact = lineage.artifact_file(resolved, VARIANT) if resolved else ""
+    if artifact:
+        return VIDEO_ROOT.parent / artifact
+    return VIDEO_ROOT / "out" / f"{episode}__vertical.mp4"
 
 
 def _title_of(meta) -> str:

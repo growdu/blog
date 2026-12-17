@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "note": "媒介资产登记：一条视频/一篇渠道稿一个稳定 id，通过 source_refs 关联知识体系的合集 / 系列 / 文档。标题、口播稿、分镜契约不在这里重复登记——它们的事实来源是 video/publish/（发布元数据）与母稿，本表只记身份、来源关联、变体与审校状态。",
+  "note": "媒介资产登记：一条视频/一篇渠道稿一个稳定 id，通过 source_refs 关联知识体系的合集 / 系列 / 文档。标题、口播稿、分镜契约不在这里重复登记——它们的事实来源是 video/publish/（发布元数据）与母稿，本表只记身份、来源关联、变体与审校状态。首批六期的成片已整体封存进 video/archive/2026-first-batch/（扁平旧结构原样保存，不再变动）；新期成片一律按分层约定落 video/artifacts/<合集>/<系列>/<期>/<variant>.mp4（中间产物落 video/work/…，见 design/video-产物目录规划.md）。",
   "rule": "document 类型引用里**第一条是期号母稿**——它同时是落地页（契约七 D1 方案 A：母稿文章页即期号页）。落地 URL 由它的 permalink 生成。video/tools/check-media-assets.py 拿 front matter 里的 episode 字段反查母稿，核对这个顺序对不对。",
   "items": [
     {
@@ -8,16 +8,42 @@
       "asset_type": "video",
       "content_version": "1",
       "source_refs": [
-        {"type": "collection", "id": "postgresql"},
-        {"type": "series", "id": "postgresql-L14"},
-        {"type": "series", "id": "postgresql-L15"},
-        {"type": "document", "id": "L14-replication-logical-postgresql-logical-replication-end-to-end-flow"},
-        {"type": "document", "id": "L14-replication-logical-opengauss-parallel-decoding-design"},
-        {"type": "document", "id": "L15-replication-apply-pa_decode-逻辑复制发布端现状"}
+        {
+          "type": "collection",
+          "id": "postgresql"
+        },
+        {
+          "type": "series",
+          "id": "postgresql-L14"
+        },
+        {
+          "type": "series",
+          "id": "postgresql-L15"
+        },
+        {
+          "type": "document",
+          "id": "L14-replication-logical-postgresql-logical-replication-end-to-end-flow"
+        },
+        {
+          "type": "document",
+          "id": "L14-replication-logical-opengauss-parallel-decoding-design"
+        },
+        {
+          "type": "document",
+          "id": "L15-replication-apply-pa_decode-逻辑复制发布端现状"
+        }
       ],
       "media_outputs": [
-        {"variant": "master-horizontal", "path": "video/out/pg-parallel-decode.mp4", "aspect_ratio": "16:9"},
-        {"variant": "vertical-no-brand", "path": "video/out/pg-parallel-decode__vertical.mp4", "aspect_ratio": "9:16"}
+        {
+          "variant": "master-horizontal",
+          "path": "video/archive/2026-first-batch/out/pg-parallel-decode.mp4",
+          "aspect_ratio": "16:9"
+        },
+        {
+          "variant": "vertical-no-brand",
+          "path": "video/archive/2026-first-batch/out/pg-parallel-decode__vertical.mp4",
+          "aspect_ratio": "9:16"
+        }
       ],
       "review_status": "approved",
       "created_at": "2026-12-11",
@@ -28,13 +54,30 @@
       "asset_type": "video",
       "content_version": "1",
       "source_refs": [
-        {"type": "collection", "id": "postgresql"},
-        {"type": "series", "id": "postgresql-L05"},
-        {"type": "document", "id": "L05-access-transam-opengauss-csn-total-ordering"}
+        {
+          "type": "collection",
+          "id": "postgresql"
+        },
+        {
+          "type": "series",
+          "id": "postgresql-L05"
+        },
+        {
+          "type": "document",
+          "id": "L05-access-transam-opengauss-csn-total-ordering"
+        }
       ],
       "media_outputs": [
-        {"variant": "master-horizontal", "path": "video/out/csn-total-ordering.mp4", "aspect_ratio": "16:9"},
-        {"variant": "vertical-no-brand", "path": "video/out/csn-total-ordering__vertical.mp4", "aspect_ratio": "9:16"}
+        {
+          "variant": "master-horizontal",
+          "path": "video/archive/2026-first-batch/out/csn-total-ordering.mp4",
+          "aspect_ratio": "16:9"
+        },
+        {
+          "variant": "vertical-no-brand",
+          "path": "video/archive/2026-first-batch/out/csn-total-ordering__vertical.mp4",
+          "aspect_ratio": "9:16"
+        }
       ],
       "review_status": "approved",
       "created_at": "2026-12-11",
@@ -45,16 +88,42 @@
       "asset_type": "video",
       "content_version": "1",
       "source_refs": [
-        {"type": "collection", "id": "postgresql"},
-        {"type": "series", "id": "postgresql-L14"},
-        {"type": "document", "id": "L14-replication-logical-postgresql-logical-replication-worker-model"},
-        {"type": "document", "id": "L14-replication-logical-逻辑复制解惑"},
-        {"type": "document", "id": "L14-replication-logical-逻辑复制源码分析"},
-        {"type": "document", "id": "L14-replication-logical-postgresql逻辑复制-DML"}
+        {
+          "type": "collection",
+          "id": "postgresql"
+        },
+        {
+          "type": "series",
+          "id": "postgresql-L14"
+        },
+        {
+          "type": "document",
+          "id": "L14-replication-logical-postgresql-logical-replication-worker-model"
+        },
+        {
+          "type": "document",
+          "id": "L14-replication-logical-逻辑复制解惑"
+        },
+        {
+          "type": "document",
+          "id": "L14-replication-logical-逻辑复制源码分析"
+        },
+        {
+          "type": "document",
+          "id": "L14-replication-logical-postgresql逻辑复制-DML"
+        }
       ],
       "media_outputs": [
-        {"variant": "master-horizontal", "path": "video/out/wal-interleave.mp4", "aspect_ratio": "16:9"},
-        {"variant": "vertical-no-brand", "path": "video/out/wal-interleave__vertical.mp4", "aspect_ratio": "9:16"}
+        {
+          "variant": "master-horizontal",
+          "path": "video/archive/2026-first-batch/out/wal-interleave.mp4",
+          "aspect_ratio": "16:9"
+        },
+        {
+          "variant": "vertical-no-brand",
+          "path": "video/archive/2026-first-batch/out/wal-interleave__vertical.mp4",
+          "aspect_ratio": "9:16"
+        }
       ],
       "review_status": "approved",
       "created_at": "2026-12-11",
@@ -65,17 +134,46 @@
       "asset_type": "video",
       "content_version": "1",
       "source_refs": [
-        {"type": "collection", "id": "postgresql"},
-        {"type": "series", "id": "postgresql-L14"},
-        {"type": "series", "id": "postgresql-L15"},
-        {"type": "document", "id": "L14-replication-logical-postgresql-logical-replication-ddl-trigger-apply-worker"},
-        {"type": "document", "id": "L15-replication-apply-logical_parallel_apply-逻辑复制并行apply概要设计文档"},
-        {"type": "document", "id": "L15-replication-apply-logical_parallel_apply-逻辑复制并行apply依赖冲突检测设计文档"},
-        {"type": "document", "id": "L15-replication-apply-logical_parallel_apply-逻辑复制并行apply接口文档"}
+        {
+          "type": "collection",
+          "id": "postgresql"
+        },
+        {
+          "type": "series",
+          "id": "postgresql-L14"
+        },
+        {
+          "type": "series",
+          "id": "postgresql-L15"
+        },
+        {
+          "type": "document",
+          "id": "L14-replication-logical-postgresql-logical-replication-ddl-trigger-apply-worker"
+        },
+        {
+          "type": "document",
+          "id": "L15-replication-apply-logical_parallel_apply-逻辑复制并行apply概要设计文档"
+        },
+        {
+          "type": "document",
+          "id": "L15-replication-apply-logical_parallel_apply-逻辑复制并行apply依赖冲突检测设计文档"
+        },
+        {
+          "type": "document",
+          "id": "L15-replication-apply-logical_parallel_apply-逻辑复制并行apply接口文档"
+        }
       ],
       "media_outputs": [
-        {"variant": "master-horizontal", "path": "video/out/parallel-apply.mp4", "aspect_ratio": "16:9"},
-        {"variant": "vertical-no-brand", "path": "video/out/parallel-apply__vertical.mp4", "aspect_ratio": "9:16"}
+        {
+          "variant": "master-horizontal",
+          "path": "video/archive/2026-first-batch/out/parallel-apply.mp4",
+          "aspect_ratio": "16:9"
+        },
+        {
+          "variant": "vertical-no-brand",
+          "path": "video/archive/2026-first-batch/out/parallel-apply__vertical.mp4",
+          "aspect_ratio": "9:16"
+        }
       ],
       "review_status": "approved",
       "created_at": "2026-12-11",
@@ -86,17 +184,46 @@
       "asset_type": "video",
       "content_version": "1",
       "source_refs": [
-        {"type": "collection", "id": "postgresql"},
-        {"type": "series", "id": "postgresql-L14"},
-        {"type": "series", "id": "postgresql-L15"},
-        {"type": "document", "id": "L14-replication-logical-postgresql-logical-replication-ddl-dml-ordering"},
-        {"type": "document", "id": "L14-replication-logical-逻辑复制支持ddl问题"},
-        {"type": "document", "id": "L15-replication-apply-ai_coding-逻辑复制支持DDL概要设计"},
-        {"type": "document", "id": "L15-replication-apply-ai_coding-ddl存储生命周期"}
+        {
+          "type": "collection",
+          "id": "postgresql"
+        },
+        {
+          "type": "series",
+          "id": "postgresql-L14"
+        },
+        {
+          "type": "series",
+          "id": "postgresql-L15"
+        },
+        {
+          "type": "document",
+          "id": "L14-replication-logical-postgresql-logical-replication-ddl-dml-ordering"
+        },
+        {
+          "type": "document",
+          "id": "L14-replication-logical-逻辑复制支持ddl问题"
+        },
+        {
+          "type": "document",
+          "id": "L15-replication-apply-ai_coding-逻辑复制支持DDL概要设计"
+        },
+        {
+          "type": "document",
+          "id": "L15-replication-apply-ai_coding-ddl存储生命周期"
+        }
       ],
       "media_outputs": [
-        {"variant": "master-horizontal", "path": "video/out/structured-ddl.mp4", "aspect_ratio": "16:9"},
-        {"variant": "vertical-no-brand", "path": "video/out/structured-ddl__vertical.mp4", "aspect_ratio": "9:16"}
+        {
+          "variant": "master-horizontal",
+          "path": "video/archive/2026-first-batch/out/structured-ddl.mp4",
+          "aspect_ratio": "16:9"
+        },
+        {
+          "variant": "vertical-no-brand",
+          "path": "video/archive/2026-first-batch/out/structured-ddl__vertical.mp4",
+          "aspect_ratio": "9:16"
+        }
       ],
       "review_status": "approved",
       "created_at": "2026-12-11",
@@ -107,13 +234,30 @@
       "asset_type": "video",
       "content_version": "1",
       "source_refs": [
-        {"type": "collection", "id": "postgresql"},
-        {"type": "series", "id": "postgresql-L05"},
-        {"type": "document", "id": "L05-access-transam-postgresql-row-lock-deep-dive"}
+        {
+          "type": "collection",
+          "id": "postgresql"
+        },
+        {
+          "type": "series",
+          "id": "postgresql-L05"
+        },
+        {
+          "type": "document",
+          "id": "L05-access-transam-postgresql-row-lock-deep-dive"
+        }
       ],
       "media_outputs": [
-        {"variant": "master-horizontal", "path": "video/out/row-lock.mp4", "aspect_ratio": "16:9"},
-        {"variant": "vertical-no-brand", "path": "video/out/row-lock__vertical.mp4", "aspect_ratio": "9:16"}
+        {
+          "variant": "master-horizontal",
+          "path": "video/archive/2026-first-batch/out/row-lock.mp4",
+          "aspect_ratio": "16:9"
+        },
+        {
+          "variant": "vertical-no-brand",
+          "path": "video/archive/2026-first-batch/out/row-lock__vertical.mp4",
+          "aspect_ratio": "9:16"
+        }
       ],
       "review_status": "approved",
       "created_at": "2026-12-11",

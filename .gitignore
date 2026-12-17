@@ -70,3 +70,8 @@ prsrc
 
 # Local credentials of the retired WeChat line (AppID / AppSecret) — never commit it
 weixin/secrets.json
+
+# 视频线的本机产物（2026-12 重启出片起按 合集/系列/期 分层，见 design/video-产物目录规划.md）
+video/artifacts/
+video/work/
+video/archive/

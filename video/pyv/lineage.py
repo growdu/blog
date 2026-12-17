@@ -549,3 +549,44 @@ def series_url(cid: str, sid: str) -> str:
 def document_url(permalink: str) -> str:
     """文章站内地址。permalink 已是绝对路径，直接返回。"""
     return permalink
+
+
+# ---------------------------------------------------------------- 产物路径
+
+#: 产出物树 / 中间产物树的根（仓库相对路径）。成片是发布过的事实，
+#: 中间产物可随时清空重算——两棵树都按 合集 / 系列 / 期 三级分层，
+#: 完整约定见 ``design/video-产物目录规划.md``。
+ARTIFACTS_ROOT = "video/artifacts"
+WORK_ROOT = "video/work"
+
+
+def artifact_dir(resolved: ResolvedAsset | None) -> str:
+    """这一期在产出物树里的目录（仓库相对路径）。算不出来返回空串。
+
+    合集与系列由**母稿**（第一条 document 引用）所在的层级派生——
+    与落地页、标题模板同一条规则；期目录名就是 asset_id。
+    """
+    document = resolved.primary_document if resolved else None
+    if document is None:
+        return ""
+    return f"{ARTIFACTS_ROOT}/{document.collection_id}/{document.series_id}/{resolved.asset_id}"
+
+
+def work_dir(resolved: ResolvedAsset | None) -> str:
+    """这一期在中间产物树里的目录（仓库相对路径）。算不出来返回空串。"""
+    artifact = artifact_dir(resolved)
+    if not artifact:
+        return ""
+    return WORK_ROOT + artifact[len(ARTIFACTS_ROOT):]
+
+
+def artifact_file(resolved: ResolvedAsset | None, variant: str) -> str:
+    """一个成片变体的路径：``<artifact_dir>/<variant>.mp4``。
+
+    文件名直接用登记表里的 variant 名（如 ``master-horizontal.mp4``）——
+    登记什么名，盘上就叫什么名。算不出目录就返回空串。
+    """
+    directory = artifact_dir(resolved)
+    if not directory or not variant:
+        return ""
+    return f"{directory}/{variant}.mp4"

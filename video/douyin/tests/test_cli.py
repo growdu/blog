@@ -63,18 +63,25 @@ def test_the_missing_video_hint_points_at_the_vertical_target():
     assert "__nobrand" not in cli.MISSING_VIDEO_HINT
 
 
-def test_the_missing_video_hint_reaches_the_terminal(tmp_path, monkeypatch, capsys):
+def test_the_missing_video_hint_reaches_the_terminal(tmp_path, monkeypatch,
+                                                     capsys):
     """提示要真的打到 stderr 上——只写在常量里等于没写。
 
-    把成片目录指到一个空的地方，「缺成片」这条分支就不依赖本机状态：
-    这台机器有六期成片、那台没有，测出来的结果会两样。
+    把这一期打桩成「未登记」：派生退回扁平路径，而扁平根被指到空目录，
+    「缺成片」这条分支就不依赖本机状态——这台机器有六期成片、那台没有，
+    测出来的结果会两样。
 
     **也不能顺手往仓库里写快照**：命令在**另一个进程**里跑，
     conftest 那个 monkeypatch 拦不住。上一版这个测试就把
     outbox 里的快照写成了指向 pytest 临时目录的垃圾。
     """
+    from pyv import lineage, sources
+
     from douyin import cli
 
+    src = sources.EpisodeSource(None, {}, lineage.KnowledgeTree())
+    monkeypatch.setattr(sources, "load",
+                        lambda episode, registry_path=None, tree=None: src)
     monkeypatch.setattr(cli, "VIDEO_ROOT", tmp_path / "video")
     assert cli.main(["package", "structured-ddl"]) == 1
     err = capsys.readouterr().err
@@ -82,17 +89,35 @@ def test_the_missing_video_hint_reaches_the_terminal(tmp_path, monkeypatch, caps
     assert "make EP=structured-ddl vertical" in err
 
 
-def test_the_default_video_is_the_vertical_one():
-    """默认成片是 `<EP>__vertical.mp4`。
+def test_the_default_video_is_the_vertical_variant():
+    """默认成片是登记表里 `vertical-no-brand` 那个变体。
 
     静默回退到横版或带品牌的那版，等于发错片子——发出去就收不回来了：
     横版在抖音信息流里吃亏，带品牌那版会被判过度营销 + 站外引流。
+    分层树里文件名就是变体名，名实一致。
     """
     from douyin import cli
 
-    assert cli._video_path("row-lock").name == "row-lock__vertical.mp4"
-    assert cli._video_path("row-lock").name != "row-lock.mp4"
-    assert cli._video_path("row-lock").name != "row-lock__nobrand.mp4"
+    path = cli._video_path("row-lock")
+    assert path.name == "vertical-no-brand.mp4"
+    assert "postgresql" in str(path) and "L05" in str(path)
+    assert path.name != "row-lock.mp4"
+    assert path.name != "row-lock__nobrand.mp4"
+
+
+def test_the_fallback_video_stays_flat_for_unregistered_episodes(
+        tmp_path, monkeypatch):
+    """没登记的期退回扁平旧位置——不猜来源的老规矩同样适用于产物路径。"""
+    from pyv import lineage, sources
+
+    from douyin import cli
+
+    src = sources.EpisodeSource(None, {}, lineage.KnowledgeTree())
+    monkeypatch.setattr(sources, "load",
+                        lambda episode, registry_path=None, tree=None: src)
+    monkeypatch.setattr(cli, "VIDEO_ROOT", tmp_path / "video")
+    path = cli._video_path("ep-unknown")
+    assert path == tmp_path / "video" / "out" / "ep-unknown__vertical.mp4"
 
 
 def test_marking_published_without_a_url_is_refused(tmp_path):

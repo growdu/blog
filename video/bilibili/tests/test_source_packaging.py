@@ -94,3 +94,20 @@ def test_an_unregistered_episode_says_so_instead_of_guessing(meta, video,
     assert description == meta.bilibili["description"]
     data = json.loads((result.dir / "meta.json").read_text(encoding="utf-8"))
     assert data["source"] == {"registered": False}
+
+
+def test_the_default_video_follows_the_artifacts_tree(monkeypatch):
+    """已登记期的默认成片 = 分层树 video/artifacts/<合集>/<系列>/<期>/<variant>.mp4。"""
+    from pyv import lineage, sources
+
+    from bilibili import cli
+
+    registry = lineage.load_registry()
+    tree = lineage.KnowledgeTree()
+    src = sources.EpisodeSource(
+        lineage.resolve(registry["row-lock"], tree), registry, tree)
+    monkeypatch.setattr(sources, "load",
+                        lambda episode, registry_path=None, tree=None: src)
+    path = cli._video_path("row-lock")
+    assert path.name == "master-horizontal.mp4"
+    assert str(path).endswith("video/artifacts/postgresql/L05/row-lock/master-horizontal.mp4")

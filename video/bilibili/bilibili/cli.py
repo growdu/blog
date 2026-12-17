@@ -17,7 +17,7 @@ import os
 import sys
 from pathlib import Path
 
-from pyv import epmeta
+from pyv import epmeta, lineage, sources
 
 from bilibili import notify, package, snapshot, state, subtitle
 
@@ -25,12 +25,36 @@ VIDEO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = Path(__file__).resolve().parents[1] / "out"
 WEBHOOK_ENV = "BILIBILI_WEBHOOK"
 
+#: B 站吃的是横版带品牌成片——登记表里的 variant 名。
+VARIANT = "master-horizontal"
+
 
 def _video_path(episode: str) -> Path:
+    """默认成片：分层树 `video/artifacts/<合集>/<系列>/<期>/<variant>.mp4`。
+
+    合集/系列由登记表派生（母稿所在层级）。这一期没登记或登记表读不了
+    就退回扁平 `video/out/<EP>.mp4`——「不猜来源」的老规矩同样适用于
+    产物路径。
+    """
+    try:
+        resolved = sources.source_of(episode)
+    except lineage.LineageError:
+        resolved = None
+    artifact = lineage.artifact_file(resolved, VARIANT) if resolved else ""
+    if artifact:
+        return VIDEO_ROOT.parent / artifact
     return VIDEO_ROOT / "out" / f"{episode}.mp4"
 
 
 def _storyboard_path(episode: str) -> Path:
+    """字幕来源 storyboard：中间产物树的分层位置，回退扁平旧位置。"""
+    try:
+        resolved = sources.source_of(episode)
+    except lineage.LineageError:
+        resolved = None
+    work = lineage.work_dir(resolved) if resolved else ""
+    if work:
+        return VIDEO_ROOT.parent / work / f"storyboard_{episode}.json"
     return VIDEO_ROOT / f"storyboard_{episode}.json"
 
 

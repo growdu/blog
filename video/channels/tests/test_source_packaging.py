@@ -107,3 +107,20 @@ def test_the_source_is_written_again_on_a_rebuild(meta, video, tmp_path,
     package.build_package("ep01", meta, video, out)
     assert with_source.resolved.landing_url() in target.read_text(
         encoding="utf-8")
+
+
+def test_the_default_video_follows_the_artifacts_tree(monkeypatch):
+    """已登记期的默认成片 = 分层树 video/artifacts/<合集>/<系列>/<期>/<variant>.mp4。"""
+    from pyv import lineage, sources
+
+    from channels import cli
+
+    registry = lineage.load_registry()
+    tree = lineage.KnowledgeTree()
+    src = sources.EpisodeSource(
+        lineage.resolve(registry["row-lock"], tree), registry, tree)
+    monkeypatch.setattr(sources, "load",
+                        lambda episode, registry_path=None, tree=None: src)
+    path = cli._video_path("row-lock")
+    assert path.name == "master-horizontal.mp4"
+    assert str(path).endswith("video/artifacts/postgresql/L05/row-lock/master-horizontal.mp4")

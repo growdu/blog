@@ -14,7 +14,9 @@
    出包时没有来源链接）。
 3. **落地链接一致**——`video/publish/<期号>.json` 里写的 `url` 必须等于
    按登记表生成的那一条。手写的地址与生成的对不上，说明有一边过期了。
-4. **成片路径约定**——变体路径落在 `video/out/` 下，且与期号对得上。
+4. **成片路径约定**——活跃期次的变体路径按分层约定派生
+   （`video/artifacts/<合集>/<系列>/<期>/<variant>.mp4`）；封存进
+   `video/archive/` 的旧批次豁免层级比对。
 5. **标题模板**（warning）——各平台标题与公众号同款模板
    （`{合集}｜{系列}.{序号} {期标题}`；视频号 16 字上限用紧凑形态）
    的偏差要看得见。历史期次不回改，新期照模板写。
@@ -189,17 +191,24 @@ def check(registry: dict[str, lineage.Asset],
                 "lineage.draft-missing", ERROR,
                 f"找不到声明 `episode: {episode}` 的母稿", episode))
 
-        expected = {
-            "master-horizontal": f"video/out/{episode}.mp4",
-            "vertical-no-brand": f"video/out/{episode}__vertical.mp4",
-        }
-        for output in asset.media_outputs:
-            want = expected.get(output.variant)
-            if want and output.path != want:
-                findings.append(lineage.Finding(
-                    "lineage.output-path", ERROR,
-                    f"变体 {output.variant} 的路径是 {output.path}，"
-                    f"按流水线约定应是 {want}", episode))
+        # 4'. 成片路径约定——**由登记表派生，不手写**：
+        #     video/artifacts/<合集>/<母稿系列>/<期>/<variant>.mp4
+        #     （合集/系列取母稿所在层级，与落地链接同一条规则）。
+        #     旧批次的产物已整体封存进 video/archive/，登记路径以它开头时
+        #     豁免层级比对——封存的内容不追改，只保留「落在 video/ 下」
+        #     这一道底线（那道闸在 pyv.lineage.check_asset 里）。
+        resolved_for_paths = lineage.resolve(asset, tree)
+        archived = all(output.path.startswith("video/archive/")
+                       for output in asset.media_outputs
+                       if output.path)
+        if not archived:
+            for output in asset.media_outputs:
+                want = lineage.artifact_file(resolved_for_paths, output.variant)
+                if want and output.path != want:
+                    findings.append(lineage.Finding(
+                        "lineage.output-path", ERROR,
+                        f"变体 {output.variant} 的路径是 {output.path}，"
+                        f"按分层约定应是 {want}", episode))
 
     return findings
 
