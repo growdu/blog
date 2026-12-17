@@ -79,6 +79,17 @@
       "status": "published",
       "summary": "TOAST 与普通表的五项行为差异(共享语义/可见性/MVCC 耦合/VACUUM 跟随/按需读取),以及对 WAL 与逻辑复制的内核影响:WAL 放大系数、pgoutput 的 'u' 标记、订阅端未变列取本地值。全部对 REL_18_7 源码。",
       "stage_id": "L04.2"
+    },
+    {
+      "id": "L04-access-heap-postgresql-toast-shared-table",
+      "title": "TOAST：多列共用一张 TOAST 表",
+      "source": "docs/source-tracks/postgresql/L04-access-heap/postgresql-toast-shared-table/index.md",
+      "permalink": "/2026/12/17/source-tracks/postgresql/L04-access-heap/postgresql-toast-shared-table/",
+      "order": 70,
+      "role": "core",
+      "status": "published",
+      "summary": "在一个真跑的 PostgreSQL 18.7 上验证「一张主表只有一张 TOAST 表」:reltoastrelid 的关联与为 0 的反例、一行两个大字段在 TOAST 表里的真实行、chunk_id 是 OID、每块 1996 字节、先压缩再外置的决策、分区表的每分区一张——全部对着 REL_18_7 源码落点。",
+      "stage_id": "L04.2"
     }
   ]
 }

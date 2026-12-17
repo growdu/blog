@@ -649,6 +649,9 @@
                   "path_exact": "source-tracks/postgresql/L04-access-heap/postgresql-toast-wal-logical-replication"
                 },
                 {
+                  "path_exact": "source-tracks/postgresql/L04-access-heap/postgresql-toast-shared-table"
+                },
+                {
                   "path_exact": "source-tracks/postgresql/L04-access-heap/Postgresql触发器详解"
                 }
               ],
