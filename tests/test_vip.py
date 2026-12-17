@@ -110,8 +110,8 @@ def test_vip_never_enters_public_corpus():
             "扫的目录".format(leaked))
 
 
-def test_locked_page_hides_plaintext_and_carries_unlock_mechanics(tmp_path):
-    """M2：正文必须以密文进页面，解锁机械（flag 名、解密脚本）必须在场。"""
+def test_locked_page_hides_plaintext_and_key(tmp_path):
+    """M3：正文密文进页面，**内容密钥不进页面**——解密密钥由服务下发。"""
     root = tmp_path
     vip = _make_vip_fixture(root)
     mod = _load_build_vip()
@@ -123,8 +123,11 @@ def test_locked_page_hides_plaintext_and_carries_unlock_mechanics(tmp_path):
     page = (out / "read" / "demo-first-steps" / "hello-vip" / "index.html")
     text = page.read_text(encoding="utf-8")
     assert "正文段落" not in text, "明文正文出现在页面里——加密没生效"
-    assert "AES-GCM" in text and "localStorage" in text, "解锁解密脚本缺失"
-    assert mod.UNLOCK_FLAG in text, "页面没绑解锁凭证的 flag"
+    assert "ab" * 32 not in text and "AAAA" not in text.replace(
+        "AAAAA", ""), "内容密钥（hex/b64）出现在页面里——M3 不许密钥进 bundle"
+    assert "_unlock/key" in text, "页面没有凭 token 换密钥的逻辑"
+    assert "AES-GCM" in text and "localStorage" in text, "解密脚本缺失"
+    assert mod.VIP_TOKEN in text, "页面没绑服务端凭证的 localStorage 键"
     assert 'content="noindex"' in text, "阅读页没有 noindex——空壳页会进索引"
 
 
@@ -137,15 +140,10 @@ def test_encrypt_decrypt_round_trip(tmp_path):
     assert mod.decrypt_body(ct, iv, key) == "<p>正文段落。</p>"
 
 
-def test_unlock_center_embeds_quiz_and_entry_guard(tmp_path):
-    """解锁中心：题库内嵌、入口守卫在场（拍板 #1：入口只有徽标）。"""
+def test_unlock_center_calls_service_and_keeps_entry_guard(tmp_path):
+    """解锁中心（M3）：答案不进页面；题目/判分走服务；入口守卫在场。"""
     root = tmp_path
     vip = _make_vip_fixture(root)
-    (vip / "quiz.json").write_text(json.dumps({
-        "version": 2, "pick": 3,
-        "questions": [{"id": "q1", "stem": "s", "options": ["a", "b"],
-                       "answer": 1, "explain": "e", "source": "x"}],
-    }, ensure_ascii=False), encoding="utf-8")
     mod = _load_build_vip()
     out = root / "out"
     rc = mod.main(["--vip-dir", str(vip), "--out", str(out),
@@ -153,12 +151,15 @@ def test_unlock_center_embeds_quiz_and_entry_guard(tmp_path):
     assert rc == 0
 
     page = (out / "unlock" / "index.html").read_text(encoding="utf-8")
-    assert '"questions"' in page and '"pick":3' in page.replace(" ", ""), \
-        "题库没嵌进解锁中心"
+    assert '"answer"' not in page, "答案出现在解锁中心页面里——M3 不许"
+    assert "fetch('/_unlock/quiz')" in page, "页面没从服务出题"
+    assert "fetch('/_unlock/answer'" in page, "页面没把判分交给服务"
     assert "location.search" in page and "get('from')" in page, \
         "入口守卫丢了——没带 ?from 就不该放行答题（拍板 #1）"
-    assert mod.UNLOCK_FLAG in page, "答题通过后没有写解锁凭证"
-    assert "s-guard" in page, "没有入口守卫屏——直达解锁中心就该看到劝返页"
+    assert mod.VIP_TOKEN in page and mod.VIP_KEY in page, \
+        "答题通过后没有写服务端凭证与密钥"
+    assert "s-guard" in page and "s-down" in page, (
+        "没有守卫屏/服务不可用屏——直达该劝返、服务挂了该兜底")
 
 
 def test_badge_injected_exactly_once_and_deterministic(tmp_path):
@@ -177,6 +178,11 @@ def test_badge_injected_exactly_once_and_deterministic(tmp_path):
     clean = (site / "2026" / "12" / "09" / "source-tracks" / "x" / "not-article"
              / "index.html").read_text(encoding="utf-8")
     assert "vip-gate" not in clean, "非文章页被注入了"
+
+    # 注入清单（运维可见性）：期号/池子/命中三件套落进 gate.json
+    gate = json.loads((root / "out" / "gate.json").read_text(encoding="utf-8"))
+    assert gate["period"] == "2026-W50" and gate["pool_size"] == 3, gate
+    assert gate["target"].endswith("index.html"), gate
 
     # 同期同池复现同篇：重跑一遍（新 site 副本），命中的必须是同一篇。
     site2 = _make_site_fixture(tmp_path / "r2")

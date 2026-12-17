@@ -188,6 +188,21 @@ jobs:
           python3 -m pip install --quiet mistune cryptography \
             || { echo "::error::mistune/cryptography 安装失败——build-vip 跑不了"; exit 1; }
           python3 tools/build-vip.py --vip-dir vip --out public/vip
+      - name: Package vip service data
+        # M3 解锁服务的数据件:题库(含答案)与内容密钥来自私有仓,服务脚本
+        # 在公开仓。打进**独立** artifact 给 deploy 作业 rsync 到服务器
+        # /opt/vip-unlock/ ——绝不能进 public/(webroot 会原样发布)。
+        run: |
+          mkdir -p vip-service-data
+          cp vip/quiz.json vip-service-data/quiz.json
+          cp vip/content-key vip-service-data/content-key
+          cp tools/vip-unlock-service/service.py vip-service-data/service.py
+      - name: Upload vip service data artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: vip-service-data
+          path: vip-service-data
+          retention-days: 3
       - name: Verify rendered HTML body tags
         # Catches regressions like the 2026-08-10 broken <body> tag
         # caused by injecting partials inside the body tag itself.
@@ -322,6 +337,11 @@ jobs:
         with:
           name: blog-public
           path: ./public
+      - name: Download vip service data
+        uses: actions/download-artifact@v8
+        with:
+          name: vip-service-data
+          path: ./vip-service-data
       - name: Setup SSH
         run: |
           mkdir -p ~/.ssh
@@ -381,6 +401,31 @@ jobs:
           "
           echo "Deployed: ${TIMESTAMP}"
           echo "Live at: https://growdu.cn/"
+      - name: Deploy vip unlock service
+        # M3 解锁服务的自动部署:service.py 与数据件(题库/内容密钥)同步到
+        # /opt/vip-unlock/。systemd 单元**首次要手动装**(README 一把梭);
+        # 单元在则自动 restart,不在只发 warning 不拦站点部署。
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: |
+          SSH_OPTS="-p ${DEPLOY_PORT} -o BatchMode=yes -o ConnectTimeout=20"
+          REMOTE="${DEPLOY_USER}@${DEPLOY_HOST}"
+          ssh ${SSH_OPTS} "${REMOTE}" "mkdir -p /opt/vip-unlock/data"
+          rsync -avz --chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r \
+            -e "ssh ${SSH_OPTS}" \
+            vip-service-data/service.py "${REMOTE}:/opt/vip-unlock/service.py"
+          rsync -avz --chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r \
+            -e "ssh ${SSH_OPTS}" \
+            vip-service-data/quiz.json vip-service-data/content-key \
+            "${REMOTE}:/opt/vip-unlock/data/"
+          if ssh ${SSH_OPTS} "${REMOTE}" "test -f /etc/systemd/system/vip-unlock.service"; then
+            ssh ${SSH_OPTS} "${REMOTE}" "systemctl restart vip-unlock" \
+              || echo "::warning::vip-unlock restart 失败——服务还在跑旧版本,上服务器看 journalctl"
+          else
+            echo "::warning::vip-unlock systemd 单元未安装——服务数据已同步到 /opt/vip-unlock/,首次安装见 tools/vip-unlock-service/README.md"
+          fi
 
   build-github-pages:
     name: Build for GitHub Pages

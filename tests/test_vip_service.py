@@ -1,0 +1,165 @@
+"""解锁服务（tools/vip-unlock-service/service.py）的端到端守卫。
+
+M3 的锁就是这三件事：**答案不出服务、判分在服务、密钥凭 token 下发**。
+这里在进程内起真服务（临时端口 + fixture 数据目录），把每条端点契约
+都打一遍；限频与吊销这两条运维契约也钉住。
+
+跑法与仓库其他测试一致（``pytest tests/``），无外部依赖——服务本身
+就是 stdlib。
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import threading
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[1]
+
+_QUIZ = {
+    "version": 1, "pick": 2,
+    "questions": [
+        {"id": "q1", "stem": "s1", "options": ["a", "b", "c", "d"],
+         "answer": 2, "explain": "e1", "source": "x"},
+        {"id": "q2", "stem": "s2", "options": ["a", "b", "c", "d"],
+         "answer": 0, "explain": "e2", "source": "y"},
+        {"id": "q3", "stem": "s3", "options": ["a", "b", "c", "d"],
+         "answer": 3, "explain": "e3", "source": "z"},
+    ],
+}
+_KEY_HEX = "cd" * 32
+
+
+def _load_service():
+    tool = REPO / "tools" / "vip-unlock-service" / "service.py"
+    spec = importlib.util.spec_from_file_location("vip_unlock_service", tool)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture()
+def service(tmp_path):
+    """真起一个服务（临时端口），yield (base_url, data_dir, module)。"""
+    mod = _load_service()
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "quiz.json").write_text(json.dumps(_QUIZ), encoding="utf-8")
+    (data / "content-key").write_text(_KEY_HEX + "\n", encoding="utf-8")
+
+    mod.Handler.store = mod.Store(data)
+    server = mod.ThreadingHTTPServer(("127.0.0.1", 0), mod.Handler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    yield "http://127.0.0.1:{}".format(port), data, mod
+    server.shutdown()
+    thread.join()
+
+
+def _get(url, token=None):
+    req = urllib.request.Request(url)
+    if token:
+        req.add_header("Authorization", "Bearer " + token)
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            body = resp.read()
+            return resp.status, (json.loads(body) if body else None)
+    except urllib.error.HTTPError as exc:
+        body = exc.read()
+        return exc.code, (json.loads(body) if body else None)
+
+
+def _post(url, payload):
+    req = urllib.request.Request(url, method="POST",
+                                 data=json.dumps(payload).encode(),
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            return resp.status, json.loads(resp.read())
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.loads(exc.read())
+
+
+def test_healthz(service):
+    base, _, _ = service
+    status, body = _get(base + "/healthz")
+    assert status == 200 and body == {"ok": True}
+
+
+def test_quiz_has_no_answers(service):
+    """答案与解析**绝不**随题下发——M3 的第一根支柱。"""
+    base, _, _ = service
+    status, body = _get(base + "/quiz")
+    assert status == 200
+    assert body["pick"] == 2 and len(body["questions"]) == 2
+    for q in body["questions"]:
+        assert "answer" not in q and "explain" not in q and "source" not in q, q
+
+
+def test_answer_wrong_then_right(service):
+    base, data, _ = service
+    answers = {q["id"]: q["answer"]
+               for q in json.loads((data / "quiz.json").read_text())["questions"]}
+    status, body = _get(base + "/quiz")
+    wrong_round = [{"id": q["id"], "choice": (answers[q["id"]] + 1) % 4}
+                   for q in body["questions"]]
+    status, body = _post(base + "/answer", {"round": wrong_round})
+    assert status == 403 and body["ok"] is False and body["wrong"], body
+
+    status, body = _get(base + "/quiz")
+    right_round = [{"id": q["id"], "choice": answers[q["id"]]}
+                   for q in body["questions"]]
+    status, body = _post(base + "/answer", {"round": right_round})
+    assert status == 200 and body["ok"] is True, body
+    assert body["key"] == _KEY_HEX, "下发的密钥不是内容密钥"
+    assert body["token"].count(".") == 2, "token 不是 exp.nonce.sig 三段式"
+
+
+def test_key_and_check_require_valid_token(service):
+    base, _, _ = service
+    assert _get(base + "/key")[0] == 401
+    assert _get(base + "/key", token="1.abc.deadbeef")[0] == 401
+    assert _get(base + "/check")[0] == 401
+
+    status, body = _get(base + "/quiz")
+    status, granted = _post(base + "/answer", {"round": [
+        {"id": q["id"], "choice": {"q1": 2, "q2": 0, "q3": 3}[q["id"]]}
+        for q in body["questions"]]})
+    assert status == 200
+    token = granted["token"]
+    assert _get(base + "/key", token=token) == (200, {"key": _KEY_HEX})
+    assert _get(base + "/check", token=token)[0] == 204
+
+
+def test_revoked_nonce_is_rejected(service):
+    """吊销清单即刻生效——运维契约（README 的「吊销某个凭证」）。"""
+    base, data, mod = service
+    status, body = _get(base + "/quiz")
+    _, granted = _post(base + "/answer", {"round": [
+        {"id": q["id"], "choice": {"q1": 2, "q2": 0, "q3": 3}[q["id"]]}
+        for q in body["questions"]]})
+    token = granted["token"]
+    nonce = token.split(".")[1]
+    (data / "revoked.json").write_text(json.dumps([nonce]), encoding="utf-8")
+    assert _get(base + "/key", token=token)[0] == 401, "吊销后仍能换密钥"
+
+
+def test_rate_limit_trips(service):
+    """/answer 每分钟每 IP 20 次——防爆破的闸必须真会关。"""
+    base, data, _ = service
+    codes = []
+    for _ in range(mod_rate_limit() + 5):
+        status, _ = _post(base + "/answer", {"round": [{"id": "q1", "choice": 0}]})
+        codes.append(status)
+    assert 429 in codes, "打满 {} 次都没触发限频".format(len(codes))
+    assert codes.count(403) >= 1, "限频之前的请求应正常判分（403）"
+
+
+def mod_rate_limit():
+    return _load_service().RATE_LIMIT

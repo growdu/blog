@@ -1,0 +1,66 @@
+# vip-unlock-service —— 精华系列解锁服务（M3）
+
+设计正本：`design/精华系列与付费解锁设计.md` §9。这是 M3「服务端锁」的
+全部服务端代码：出题判分不再走前端 bundle，答案与内容密钥从此不上前端。
+
+## 三件东西
+
+| 文件 | 是什么 | 部署到哪 |
+| --- | --- | --- |
+| `service.py` | 服务本体（stdlib 零依赖） | `/opt/vip-unlock/service.py`（CI rsync） |
+| `vip-unlock.service` | systemd 单元模板 | `/etc/systemd/system/`（**手动装一次**） |
+| `nginx-vip-unlock.conf` | nginx 反代模板 | 并进 growdu.cn 的 server{}（**手动装一次**） |
+
+数据文件由 CI 自动 rsync（见下），**首次安装只有三步手工活**。
+
+## 首次安装（服务器上）
+
+```bash
+# 0. 前提：CI 已跑过一次 Deploy（service.py 与 data/ 已被 rsync 到
+#    /opt/vip-unlock/），或手动从仓库拷。
+
+# 1. 数据目录权限（secret 要可写）
+chown -R www-data:www-data /opt/vip-unlock
+
+# 2. systemd
+cp <仓库>/tools/vip-unlock-service/vip-unlock.service /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now vip-unlock
+systemctl status vip-unlock          # active (running) 即可
+
+# 3. nginx：把 nginx-vip-unlock.conf 的 location 块并进 growdu.cn 的
+#    server{}（记得先在 http{} 里定义 limit_req_zone，见模板注释），
+#    nginx -t && systemctl reload nginx
+```
+
+装好后的自检：
+
+```bash
+curl -s http://127.0.0.1:8761/healthz          # {"ok": true}
+curl -s https://growdu.cn/_unlock/quiz | head  # 出题，无 answer 字段
+```
+
+## CI 自动化了什么
+
+- **build 作业**：把 `vip/quiz.json`、`vip/content-key`、`service.py` 打进
+  `vip-service-data` artifact（随构建产物走，retention 3 天，仓库私有）；
+- **deploy 作业**：下载 artifact 后 rsync 到 `/opt/vip-unlock/`，若 systemd
+  单元已安装则自动 restart——**之后改题库/换密钥只需正常推代码**，首次
+  装单元之前这一步只发 warning 不拦部署。
+
+## 日常运维
+
+| 要做什么 | 怎么做 |
+| --- | --- |
+| 改题库 | 私有仓改 `quiz.json` → 推公开仓（CI 检出私有仓）→ 自动部署 |
+| 吊销某个凭证 | 把它的 nonce 加进 `/opt/vip-unlock/data/revoked.json`（JSON 数组），即刻生效 |
+| 吊销全部凭证 | 删掉 `data/secret`，重启服务（自动重新生成） |
+| 换正文密钥 | 私有仓换 `content-key` → 推送（所有锁定页重加密，旧凭证拿旧密钥会解不开，需重新解锁） |
+| 调每轮题数 | 单元里 `Environment=VIP_QUIZ_N=`（3–5，拍板） |
+
+## 边界（诚实声明）
+
+- 限频在内存（重启清零），答题爆破上限 ≈ 20 次/分/IP × 每轮命中率；要更紧在
+  nginx 加 `limit_req`；
+- 解锁后密钥存浏览器 localStorage——**拿到密钥的人可以一直本地解密**，吊销只
+  对「服务端再取」有效；这是无注册系统的设计边界（设计 §10）；
+- M4 支付 webhook 落在本服务，当前未实现。
