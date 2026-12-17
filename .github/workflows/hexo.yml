@@ -191,7 +191,7 @@ jobs:
       - name: Package vip service data
         # M3 解锁服务的数据件:题库(含答案)与内容密钥来自私有仓,服务脚本
         # 在公开仓。打进**独立** artifact 给 deploy 作业 rsync 到服务器
-        # /opt/vip-unlock/ ——绝不能进 public/(webroot 会原样发布)。
+        # /var/www/blog/vip-service/ ——绝不能进 public/(webroot 会原样发布)。
         run: |
           mkdir -p vip-service-data
           cp vip/quiz.json vip-service-data/quiz.json
@@ -403,8 +403,10 @@ jobs:
           echo "Live at: https://growdu.cn/"
       - name: Deploy vip unlock service
         # M3 解锁服务的自动部署:service.py 与数据件(题库/内容密钥)同步到
-        # /opt/vip-unlock/。systemd 单元**首次要手动装**(README 一把梭);
-        # 单元在则自动 restart,不在只发 warning 不拦站点部署。
+        # /var/www/blog/vip-service/(webroot 树内、current 软链之外——部署
+        # 用户对它必然可写;/opt 要 root,首跑在这里撞过权限)。systemd
+        # 单元**首次要手动装**(README 一把梭);单元在则自动 restart,
+        # 不在只发 warning 不拦站点部署。
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
@@ -412,19 +414,20 @@ jobs:
         run: |
           SSH_OPTS="-p ${DEPLOY_PORT} -o BatchMode=yes -o ConnectTimeout=20"
           REMOTE="${DEPLOY_USER}@${DEPLOY_HOST}"
-          ssh ${SSH_OPTS} "${REMOTE}" "mkdir -p /opt/vip-unlock/data"
+          SVC_DIR=/var/www/blog/vip-service
+          ssh ${SSH_OPTS} "${REMOTE}" "mkdir -p ${SVC_DIR}/data"
           rsync -avz --chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r \
             -e "ssh ${SSH_OPTS}" \
-            vip-service-data/service.py "${REMOTE}:/opt/vip-unlock/service.py"
+            vip-service-data/service.py "${REMOTE}:${SVC_DIR}/service.py"
           rsync -avz --chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r \
             -e "ssh ${SSH_OPTS}" \
             vip-service-data/quiz.json vip-service-data/content-key \
-            "${REMOTE}:/opt/vip-unlock/data/"
+            "${REMOTE}:${SVC_DIR}/data/"
           if ssh ${SSH_OPTS} "${REMOTE}" "test -f /etc/systemd/system/vip-unlock.service"; then
             ssh ${SSH_OPTS} "${REMOTE}" "systemctl restart vip-unlock" \
               || echo "::warning::vip-unlock restart 失败——服务还在跑旧版本,上服务器看 journalctl"
           else
-            echo "::warning::vip-unlock systemd 单元未安装——服务数据已同步到 /opt/vip-unlock/,首次安装见 tools/vip-unlock-service/README.md"
+            echo "::warning::vip-unlock systemd 单元未安装——服务已同步到 ${SVC_DIR}/,首次安装见 tools/vip-unlock-service/README.md"
           fi
 
   build-github-pages:
