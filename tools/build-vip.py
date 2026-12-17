@@ -482,6 +482,10 @@ def main(argv=None):
     pool = article_pool(site)
     period = args.period or current_period()
     target = pick_article_for_period(pool, period)
+    # 注入清单：运维可见性 + 排障的地面真相（线上能直接查这期埋在哪）。
+    (out / "gate.json").write_text(json.dumps({
+        "period": period, "pool_size": len(pool), "target": target,
+    }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     page_path = site / target
     page_text = page_path.read_text(encoding="utf-8")
     if 'id="vip-gate"' in page_text:
