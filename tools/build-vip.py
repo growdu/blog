@@ -30,8 +30,22 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import docsource  # noqa: E402  noqa 后随 sync-hexo 的同款导入方式
-import mistune  # noqa: E402
-import yaml  # noqa: E402
+
+try:
+    import mistune  # noqa: E402
+except ImportError:
+    # CI 与新环境最容易撞上：mistune 在 requirements/dev.txt，但 build 作业
+    # 不装 dev.txt。报错要说清装法，别让人对着 ModuleNotFoundError 猜。
+    print("错误：缺 mistune（markdown 渲染）。装法：python3 -m pip install "
+          "mistune，或 pip install -r requirements/dev.txt；CI 侧的安装写在 "
+          "hexo.yml 的 Build vip pages 步骤里。")
+    sys.exit(2)
+
+try:
+    import yaml  # noqa: E402
+except ImportError:
+    print("错误：缺 pyyaml（front matter 解析）。装法：python3 -m pip install pyyaml。")
+    sys.exit(2)
 
 # 极简阅读版式：不依赖主题，自带全部样式。配色取站内正文的观感
 # （米白底、深灰正文、等宽代码块），别加任何动画/装饰。
