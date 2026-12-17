@@ -710,6 +710,9 @@
                 },
                 {
                   "path_exact": "source-tracks/postgresql/L05-access-transam/postgresql-row-lock"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L05-access-transam/postgresql-lock-scenes"
                 }
               ],
               "spine": [

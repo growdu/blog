@@ -112,6 +112,17 @@
       "status": "published",
       "summary": "背熟三级锁栈与八级冲突矩阵,遇到数据一致性事故仍然使不上劲:矩阵管并发仲裁,不管终态正确。订阅端 apply 靠单通道顺序白得一致性;并行 apply 靠 LOCKTAG_APPLY_TRANSACTION 把不可见的等待翻译成可检测的死锁环。",
       "stage_id": "L05.2"
+    },
+    {
+      "id": "L05-access-transam-postgresql-lock-scenes",
+      "title": "锁机制：三级与八级的现场对照",
+      "source": "docs/source-tracks/postgresql/L05-access-transam/postgresql-lock-scenes/index.md",
+      "permalink": "/2026/12/16/source-tracks/postgresql/L05-access-transam/postgresql-lock-scenes/",
+      "order": 100,
+      "role": "core",
+      "status": "published",
+      "summary": "在一台真跑的 PostgreSQL 18.7 上把三级锁与八级锁逐档演一遍:一条 UPDATE 的解剖、读挡 DDL、CIC 与写入共存、AE 排队插队拖住新读者、外键改键生死局、死锁循环 1 秒开庭——每个现场都有 pg_locks 实拍与 REL_18_7 源码落点。",
+      "stage_id": "L05.2"
     }
   ]
 }

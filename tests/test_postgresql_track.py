@@ -98,6 +98,7 @@ MIN_ANCHORS_ARTICLES = (
     "L15-replication-apply/postgresql-apply-conflict-handling/index.md",
     "L03-storage/postgresql-shmem-scenes/index.md",
     "L03-storage/postgresql-palloc-scenes/index.md",
+    "L05-access-transam/postgresql-lock-scenes/index.md",
     "L05-access-transam/postgresql-autonomous-transaction/index.md",
     "L05-access-transam/postgresql-lock-levels/index.md",
     "L05-access-transam/postgresql-lock-consistency-apply/index.md",

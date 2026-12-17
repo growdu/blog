@@ -516,6 +516,7 @@
   "source-tracks/postgresql/L05-access-transam/postgresql-autonomous-transaction/index.md": "2026-12-10 02:53:51",
   "source-tracks/postgresql/L05-access-transam/postgresql-lock-consistency-apply/index.md": "2026-12-16 01:55:35",
   "source-tracks/postgresql/L05-access-transam/postgresql-lock-levels/index.md": "2026-12-10 04:41:37",
+  "source-tracks/postgresql/L05-access-transam/postgresql-lock-scenes/index.md": "2026-12-16 23:13:42",
   "source-tracks/postgresql/L05-access-transam/postgresql-mvcc/index.md": "2026-08-20 11:28:50",
   "source-tracks/postgresql/L05-access-transam/postgresql-row-lock-deep-dive/index.md": "2026-10-15 11:30:25",
   "source-tracks/postgresql/L05-access-transam/postgresql-row-lock/index.md": "2026-09-11 11:59:09",
