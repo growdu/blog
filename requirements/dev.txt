@@ -3,6 +3,11 @@
 # 所有模块的测试都用 pytest（仓库里没有 unittest 风格的测试）。
 pytest>=8.0
 
+# front matter 解析（sync-hexo / build-knowledge / build-vip 的公共依赖）。
+# hexo.yml 的构建作业靠 runner 预装包就能跑，site-guard 的干净 venv 不行——
+# 2026-12-17 test_vip 首个无条件加载 yaml 工具的测试在这里撞出来过。
+pyyaml>=5.4
+
 # 公众号导出器（tools/export-wechat.py）用的 Markdown AST 解析。
 # 设计明确不许拿一组正则拆正文（design/微信公众号适配器设计.md §3）；
 # mistune 纯 Python、零依赖，AST 形态稳定。
