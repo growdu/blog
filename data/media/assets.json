@@ -1,0 +1,123 @@
+{
+  "schema_version": "1.0",
+  "note": "媒介资产登记：一条视频/一篇渠道稿一个稳定 id，通过 source_refs 关联知识体系的合集 / 系列 / 文档。标题、口播稿、分镜契约不在这里重复登记——它们的事实来源是 aiv/publish/ 与 aiv/contracts/，本表只记身份、来源关联、变体与审校状态。",
+  "rule": "document 类型引用里**第一条是期号母稿**——它同时是落地页（契约七 D1 方案 A：母稿文章页即期号页）。落地 URL 由它的 permalink 生成。tools/check-media-assets.py 拿 front matter 里的 episode 字段反查母稿，核对这个顺序对不对。",
+  "items": [
+    {
+      "asset_id": "pg-parallel-decode",
+      "asset_type": "video",
+      "content_version": "1",
+      "source_refs": [
+        {"type": "collection", "id": "postgresql"},
+        {"type": "series", "id": "postgresql-L14"},
+        {"type": "series", "id": "postgresql-L15"},
+        {"type": "document", "id": "L14-replication-logical-postgresql-logical-replication-end-to-end-flow"},
+        {"type": "document", "id": "L14-replication-logical-opengauss-parallel-decoding-design"},
+        {"type": "document", "id": "L15-replication-apply-pa_decode-逻辑复制发布端现状"}
+      ],
+      "media_outputs": [
+        {"variant": "master-horizontal", "path": "aiv/out/pg-parallel-decode.mp4", "aspect_ratio": "16:9"},
+        {"variant": "vertical-no-brand", "path": "aiv/out/pg-parallel-decode__vertical.mp4", "aspect_ratio": "9:16"}
+      ],
+      "review_status": "approved",
+      "created_at": "2026-12-11",
+      "updated_at": "2026-12-11"
+    },
+    {
+      "asset_id": "csn-total-ordering",
+      "asset_type": "video",
+      "content_version": "1",
+      "source_refs": [
+        {"type": "collection", "id": "postgresql"},
+        {"type": "series", "id": "postgresql-L05"},
+        {"type": "document", "id": "L05-access-transam-opengauss-csn-total-ordering"}
+      ],
+      "media_outputs": [
+        {"variant": "master-horizontal", "path": "aiv/out/csn-total-ordering.mp4", "aspect_ratio": "16:9"},
+        {"variant": "vertical-no-brand", "path": "aiv/out/csn-total-ordering__vertical.mp4", "aspect_ratio": "9:16"}
+      ],
+      "review_status": "approved",
+      "created_at": "2026-12-11",
+      "updated_at": "2026-12-11"
+    },
+    {
+      "asset_id": "wal-interleave",
+      "asset_type": "video",
+      "content_version": "1",
+      "source_refs": [
+        {"type": "collection", "id": "postgresql"},
+        {"type": "series", "id": "postgresql-L14"},
+        {"type": "document", "id": "L14-replication-logical-postgresql-logical-replication-worker-model"},
+        {"type": "document", "id": "L14-replication-logical-逻辑复制解惑"},
+        {"type": "document", "id": "L14-replication-logical-逻辑复制源码分析"},
+        {"type": "document", "id": "L14-replication-logical-postgresql逻辑复制-DML"}
+      ],
+      "media_outputs": [
+        {"variant": "master-horizontal", "path": "aiv/out/wal-interleave.mp4", "aspect_ratio": "16:9"},
+        {"variant": "vertical-no-brand", "path": "aiv/out/wal-interleave__vertical.mp4", "aspect_ratio": "9:16"}
+      ],
+      "review_status": "approved",
+      "created_at": "2026-12-11",
+      "updated_at": "2026-12-11"
+    },
+    {
+      "asset_id": "parallel-apply",
+      "asset_type": "video",
+      "content_version": "1",
+      "source_refs": [
+        {"type": "collection", "id": "postgresql"},
+        {"type": "series", "id": "postgresql-L14"},
+        {"type": "series", "id": "postgresql-L15"},
+        {"type": "document", "id": "L14-replication-logical-postgresql-logical-replication-ddl-trigger-apply-worker"},
+        {"type": "document", "id": "L15-replication-apply-logical_parallel_apply-逻辑复制并行apply概要设计文档"},
+        {"type": "document", "id": "L15-replication-apply-logical_parallel_apply-逻辑复制并行apply依赖冲突检测设计文档"},
+        {"type": "document", "id": "L15-replication-apply-logical_parallel_apply-逻辑复制并行apply接口文档"}
+      ],
+      "media_outputs": [
+        {"variant": "master-horizontal", "path": "aiv/out/parallel-apply.mp4", "aspect_ratio": "16:9"},
+        {"variant": "vertical-no-brand", "path": "aiv/out/parallel-apply__vertical.mp4", "aspect_ratio": "9:16"}
+      ],
+      "review_status": "approved",
+      "created_at": "2026-12-11",
+      "updated_at": "2026-12-11"
+    },
+    {
+      "asset_id": "structured-ddl",
+      "asset_type": "video",
+      "content_version": "1",
+      "source_refs": [
+        {"type": "collection", "id": "postgresql"},
+        {"type": "series", "id": "postgresql-L14"},
+        {"type": "series", "id": "postgresql-L15"},
+        {"type": "document", "id": "L14-replication-logical-postgresql-logical-replication-ddl-dml-ordering"},
+        {"type": "document", "id": "L14-replication-logical-逻辑复制支持ddl问题"},
+        {"type": "document", "id": "L15-replication-apply-ai_coding-逻辑复制支持DDL概要设计"},
+        {"type": "document", "id": "L15-replication-apply-ai_coding-ddl存储生命周期"}
+      ],
+      "media_outputs": [
+        {"variant": "master-horizontal", "path": "aiv/out/structured-ddl.mp4", "aspect_ratio": "16:9"},
+        {"variant": "vertical-no-brand", "path": "aiv/out/structured-ddl__vertical.mp4", "aspect_ratio": "9:16"}
+      ],
+      "review_status": "approved",
+      "created_at": "2026-12-11",
+      "updated_at": "2026-12-11"
+    },
+    {
+      "asset_id": "row-lock",
+      "asset_type": "video",
+      "content_version": "1",
+      "source_refs": [
+        {"type": "collection", "id": "postgresql"},
+        {"type": "series", "id": "postgresql-L05"},
+        {"type": "document", "id": "L05-access-transam-postgresql-row-lock-deep-dive"}
+      ],
+      "media_outputs": [
+        {"variant": "master-horizontal", "path": "aiv/out/row-lock.mp4", "aspect_ratio": "16:9"},
+        {"variant": "vertical-no-brand", "path": "aiv/out/row-lock__vertical.mp4", "aspect_ratio": "9:16"}
+      ],
+      "review_status": "approved",
+      "created_at": "2026-12-11",
+      "updated_at": "2026-12-11"
+    }
+  ]
+}

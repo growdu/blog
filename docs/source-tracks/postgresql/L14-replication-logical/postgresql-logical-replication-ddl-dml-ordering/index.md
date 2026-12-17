@@ -1,4 +1,5 @@
 ---
+episode: structured-ddl
 description: "我先给你看一个会让你半夜被报警叫醒的场景："
 ---
 

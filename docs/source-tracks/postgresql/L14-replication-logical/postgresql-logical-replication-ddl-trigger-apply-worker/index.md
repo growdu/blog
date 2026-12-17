@@ -1,4 +1,5 @@
 ---
+episode: parallel-apply
 description: "主要源码路径： - ~/cwork/postgresql/src/backend/replication/logical/worker.c - ~/cwork/postgresql/src/backend/replication/logical/tablesync.c - ~/cwork/post…"
 ---
 

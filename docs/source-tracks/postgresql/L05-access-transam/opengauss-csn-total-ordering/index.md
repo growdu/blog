@@ -1,4 +1,5 @@
 ---
+episode: csn-total-ordering
 date: 2026-10-19
 author: growdu
 categories:

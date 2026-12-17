@@ -1,4 +1,5 @@
 ---
+episode: row-lock
 date: 2026-10-15 09:00:00
 tags:
   - PostgreSQL
