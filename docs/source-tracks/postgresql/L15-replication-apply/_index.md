@@ -50,6 +50,7 @@ tags:
 
 - [表同步：DDL 在哪一步执行](./postgresql-tablesync-ddl-timing/index.html)——tablesync worker 全流程,DDL 与同步在三个窗口的相遇
 - [apply 冲突：七类遭遇与三层处置](./postgresql-apply-conflict-handling/index.html)——复制 DML 撞上本地 DML/DDL 的发现点与处置分层
+- [逻辑复制：一条 UPDATE 的全库之旅](./postgresql-logical-replication-one-update-tour/index.html)——从执行到 WAL、解码、传输、apply 的七站地图,与六道一致性闸门
 - 其余见下方主线章节
 
 ## 主线章节

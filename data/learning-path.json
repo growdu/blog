@@ -1485,6 +1485,9 @@
                 },
                 {
                   "path_exact": "source-tracks/postgresql/L15-replication-apply/postgresql-apply-conflict-handling"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L15-replication-apply/postgresql-logical-replication-one-update-tour"
                 }
               ],
               "spine": [

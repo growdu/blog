@@ -275,6 +275,17 @@
       "status": "published",
       "summary": "复制流 DML 与订阅端本地 DML/DDL 相撞,上游没有冲突解决系统:执行器就是冲突现场。拆 REL_18_7 七类冲突的发现点与三层处置——唯一键 ERROR 中断复制、行不符 LOG+跳过、行锁等待只是暂态;以及 relmap 重建、replica identity 前置、SKIP 出口与两套计数账。",
       "stage_id": "L15.4"
+    },
+    {
+      "id": "L15-replication-apply-postgresql-logical-replication-one-update-tour",
+      "title": "逻辑复制：一条 UPDATE 的全库之旅",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/postgresql-logical-replication-one-update-tour/index.md",
+      "permalink": "/2026/12/16/source-tracks/postgresql/L15-replication-apply/postgresql-logical-replication-one-update-tour/",
+      "order": 250,
+      "role": "core",
+      "status": "published",
+      "summary": "一条 UPDATE 从发布端到订阅端,要跨过执行器、堆、索引、WAL、快照、目录、锁、进程十来套既有机械。按 REL_18_7 把这条链拆成七个站,把一致性拆成六道闸:顺序、原子、进度原子固化、解码可见性、约束、初值——每道闸都是既有机械在复制语境下的用法,不是新发明。",
+      "stage_id": "L15.4"
     }
   ]
 }
