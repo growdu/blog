@@ -276,6 +276,30 @@ def load_toutiao_plan(package_dir: Path) -> ToutiaoPlan:
     )
 
 
+
+def _package_dirs(root: Path) -> list[Path]:
+    """发布包根下**所有含 meta.json 的目录**（分层树任意深度与扁平旧位都算）。
+
+    包目录名不是契约，``meta.json`` 才是——找一期靠逐个读元数据认，
+    不靠拼路径。分层树（``artifacts/<合集>/<系列>/<期>/packages/<平台>``）
+    与扁平旧位（``<平台>/out/<期>/``）都能被这把扫帚扫到。
+    """
+    root = Path(root)
+    if not root.is_dir():
+        raise PlanError(f"发布包目录不存在：{root}")
+    return sorted({p.parent for p in root.rglob("meta.json") if p.is_file()})
+
+
+def _read_meta(package_dir: Path) -> dict | None:
+    try:
+        meta_path = package_dir / "meta.json"
+        if not meta_path.is_file():
+            return None
+        return json.loads(meta_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return None
+
+
 def find_toutiao_plan(packages_dir: Path, content_id: str) -> ToutiaoPlan:
     """在发布包目录里按 content id 找一篇。
 
@@ -283,24 +307,13 @@ def find_toutiao_plan(packages_dir: Path, content_id: str) -> ToutiaoPlan:
     包目录名是它把斜杠换成横杠的结果——那条规则是 adapter 的知识，
     执行器不 import adapter，所以这里读每个包的 ``meta.json`` 来认。
     """
-    root = Path(packages_dir)
-    if not root.is_dir():
-        raise PlanError(f"发布包目录不存在：{root}")
-    for candidate in sorted(root.iterdir()):
-        if not candidate.is_dir():
-            continue
-        meta_path = candidate / "meta.json"
-        if not meta_path.is_file():
-            continue
-        try:
-            meta = json.loads(meta_path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            continue
-        if meta.get("content_id") == content_id:
+    for candidate in _package_dirs(packages_dir):
+        meta = _read_meta(candidate)
+        if meta and meta.get("content_id") == content_id:
             return load_toutiao_plan(candidate)
     raise PlanError(
         f"发布包里没有这一篇：{content_id}\n"
-        f"先出包：python3 -m toutiao.cli convert --all --packages-only（目录 {root}）"
+        f"先出包：python3 -m toutiao.cli convert --all --packages-only（目录 {packages_dir}）"
     )
 
 
@@ -397,24 +410,14 @@ def find_douyin_plan(packages_dir: Path, episode: str) -> DouyinPlan:
     目录名就是期号（``csn-total-ordering``），但这里仍然逐个读 ``meta.json``
     来认——**目录名不是契约**，元数据才是。
     """
-    root = Path(packages_dir)
-    if not root.is_dir():
-        raise PlanError(f"发布包目录不存在：{root}")
-    for candidate in sorted(root.iterdir()):
-        if not candidate.is_dir():
-            continue
-        meta_path = candidate / "meta.json"
-        if not meta_path.is_file():
-            continue
-        try:
-            meta = json.loads(meta_path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            continue
-        if meta.get("episode") == episode or candidate.name == episode:
+    for candidate in _package_dirs(packages_dir):
+        meta = _read_meta(candidate)
+        if meta and (meta.get("episode") == episode
+                     or candidate.name == episode):
             return load_douyin_plan(candidate)
     raise PlanError(
         f"发布包里没有这一期：{episode}\n"
-        f"先出包：python3 -m douyin.cli package {episode}（目录 {root}）"
+        f"先出包：python3 -m douyin.cli package {episode}（目录 {packages_dir}）"
     )
 
 
@@ -456,3 +459,27 @@ def load_plan(package_dir: Path) -> PublishPlan:
         status=str(meta.get("status") or "packaged"),
         published_url=meta.get("published_url"),
     )
+
+
+def find_channels_plan(packages_root: Path, episode: str) -> PublishPlan:
+    """在分层树（或扁平旧位）里按期号找视频号的发布包。"""
+    for candidate in _package_dirs(packages_root):
+        meta = _read_meta(candidate)
+        if meta and (meta.get("episode") == episode
+                     or candidate.name == episode):
+            return load_plan(candidate)
+    raise PlanError(
+        f"发布包里没有这一期：{episode}\n"
+        f"先出包：python3 -m channels.cli package {episode}（目录 {packages_root}）")
+
+
+def find_bilibili_plan(packages_root: Path, episode: str) -> BilibiliPlan:
+    """在分层树（或扁平旧位）里按期号找 B 站的发布包。"""
+    for candidate in _package_dirs(packages_root):
+        meta = _read_meta(candidate)
+        if meta and (meta.get("episode") == episode
+                     or candidate.name == episode):
+            return load_bilibili_plan(candidate)
+    raise PlanError(
+        f"发布包里没有这一期：{episode}\n"
+        f"先出包：python3 -m bilibili.cli package {episode}（目录 {packages_root}）")

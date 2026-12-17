@@ -32,7 +32,8 @@ from browser.flows import channels as channels_flow
 from browser.flows import douyin as douyin_flow
 from browser.flows import toutiao as toutiao_flow
 from browser.plan import PlanError, load_bilibili_plan, load_plan
-from browser.plan import find_douyin_plan
+from browser.plan import (find_bilibili_plan, find_channels_plan,
+                          find_douyin_plan)
 from browser.plan import find_toutiao_plan
 from browser.session import BrowserSession, SessionConfig, default_profile_dir
 
@@ -42,10 +43,10 @@ DouyinError = douyin_flow.DouyinError
 BROWSER_ROOT = Path(__file__).resolve().parents[1]
 # video/automation/ 的上一级就是 video/：四个平台的包目录推导全靠它。
 VIDEO_ROOT = BROWSER_ROOT.parent
-DEFAULT_PACKAGES = VIDEO_ROOT / "channels" / "out"
-DEFAULT_BILIBILI_PACKAGES = VIDEO_ROOT / "bilibili" / "out"
+DEFAULT_PACKAGES = VIDEO_ROOT / "artifacts"
+DEFAULT_BILIBILI_PACKAGES = VIDEO_ROOT / "artifacts"
 DEFAULT_TOUTIAO_PACKAGES = VIDEO_ROOT / "toutiao" / "out"
-DEFAULT_DOUYIN_PACKAGES = VIDEO_ROOT / "douyin" / "out"
+DEFAULT_DOUYIN_PACKAGES = VIDEO_ROOT / "artifacts"
 # toutiao 线未迁入本仓，快照目录维持 aiv 线口径（这条子命令暂不可用）。
 DEFAULT_OUTBOX = VIDEO_ROOT / "publish" / "outbox"
 DEFAULT_OUT = BROWSER_ROOT / "out"
@@ -62,10 +63,6 @@ DEFAULT_DOUYIN_MARK_TEMPLATE = (
     "{python} -m douyin.cli mark published {episode} --url {url}")
 
 
-def _package_dir(episode: str, override: str | None) -> Path:
-    if override:
-        return Path(override).expanduser().resolve()
-    return DEFAULT_PACKAGES / episode
 
 
 def _open_session(args: argparse.Namespace) -> BrowserSession:
@@ -76,13 +73,15 @@ def _open_session(args: argparse.Namespace) -> BrowserSession:
 
 
 def _load_plan(episode: str, override: str | None):
-    target = _package_dir(episode, override)
-    plan = load_plan(target)
+    if override:
+        plan = load_plan(Path(override).expanduser().resolve())
+    else:
+        plan = find_channels_plan(DEFAULT_PACKAGES, episode)
     problems = channels_flow.check_limits(plan)
     if problems:
         for problem in problems:
             print(f"ERROR  {problem}", file=sys.stderr)
-        raise PlanError(f"文案没过视频号的字数限制，不填进页面：{target}")
+        raise PlanError(f"文案没过视频号的字数限制，不填进页面：{episode}")
     return plan
 
 
@@ -352,9 +351,10 @@ def _open_bilibili_session(args: argparse.Namespace) -> BrowserSession:
 def cmd_bilibili_draft(args: argparse.Namespace) -> int:
     """传片 + 填表 + **存草稿**（不点「立即投稿」）。"""
     episode = args.episode
-    package = (Path(args.package).expanduser().resolve() if args.package
-               else DEFAULT_BILIBILI_PACKAGES / episode)
-    plan = load_bilibili_plan(package)
+    if args.package:
+        plan = load_bilibili_plan(Path(args.package).expanduser().resolve())
+    else:
+        plan = find_bilibili_plan(DEFAULT_BILIBILI_PACKAGES, episode)
 
     problems = bilibili_flow.check_limits(plan)
     if problems:

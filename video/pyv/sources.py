@@ -169,6 +169,22 @@ def _neighbor_payload(resolved: lineage.ResolvedAsset | None) -> dict | None:
     }
 
 
+def package_rel_dir(episode: str, platform: str) -> str:
+    """发布包在分层树里的目录（仓库相对）：``artifacts/<合集>/<系列>/<期>/packages/<平台>``。
+
+    未登记或登记表读不了返回空串——调用方回退各自的扁平旧位置，
+    「不猜来源」的老规矩同样适用于产物路径。
+    """
+    try:
+        src = load(episode)
+    except lineage.LineageError:
+        return ""
+    rel = lineage.collection_series_dir(src.resolved)
+    if not rel:
+        return ""
+    return f"{lineage.ARTIFACTS_ROOT}/{rel}/{episode}/packages/{platform}"
+
+
 def description_with_link(text: str,
                           resolved: lineage.ResolvedAsset | None) -> str:
     """简介末尾附加**生成出来的**落地链接——作者写的那段原样保留。"""

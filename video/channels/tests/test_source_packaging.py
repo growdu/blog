@@ -124,3 +124,29 @@ def test_the_default_video_follows_the_artifacts_tree(monkeypatch):
     path = cli._video_path("row-lock")
     assert path.name == "master-horizontal.mp4"
     assert str(path).endswith("video/artifacts/postgresql/L05/row-lock/master-horizontal.mp4")
+
+
+def test_registered_package_lands_in_the_artifacts_tree(tmp_path, monkeypatch,
+                                                        with_source, meta, video):
+    """不传 out_root（CLI 默认）：已登记期的包落分层树 packages/channels，
+    状态文件跟着进包目录——一期一目录，一切都在里面。"""
+    from channels import package
+
+    monkeypatch.setattr(package, "VIDEO_ROOT", tmp_path)
+    result = package.build_package("ep01", meta, video)
+    assert str(result.dir).endswith("artifacts/postgresql/L05/ep01/packages/channels")
+    assert (result.dir / "publish.md").is_file()
+    assert (result.dir / "state.json").is_file()
+
+
+def test_unregistered_package_stays_flat(tmp_path, monkeypatch, without_source,
+                                         meta, video):
+    """未登记的期回退扁平 DEFAULT_OUT/<期号>/，状态在根上——不猜来源的老规矩
+    同样适用于产物路径。"""
+    from channels import package
+
+    flat = tmp_path / "out"
+    monkeypatch.setattr(package, "DEFAULT_OUT", flat)
+    result = package.build_package("ep01", meta, video)
+    assert result.dir == flat / "ep01"
+    assert (flat / "state.json").is_file()

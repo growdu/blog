@@ -8,10 +8,12 @@
 
 ```bash
 cd video/channels
-python -m channels.cli package <期号>                    # 出包到 out/<期号>/
+python -m channels.cli package <期号>                    # 出包（默认落分层树 packages/channels/）
 python -m channels.cli status <期号>                     # 看这一期的状态
 python -m channels.cli mark published <期号> --url <链接>  # 发完后回填
 ```
+
+包的落点：默认按登记表派生分层目录 `video/artifacts/<合集>/<系列>/<期>/packages/channels/`（一期一目录）；`--out <根>` 显式覆盖时保持老语义 `<根>/<期号>/`；未登记的期回退 `out/<期号>/`。
 
 依赖：`pip install -r requirements/video.txt`，另需本机有 ffmpeg。
 

@@ -566,18 +566,38 @@ def artifact_dir(resolved: ResolvedAsset | None) -> str:
     合集与系列由**母稿**（第一条 document 引用）所在的层级派生——
     与落地页、标题模板同一条规则；期目录名就是 asset_id。
     """
-    document = resolved.primary_document if resolved else None
-    if document is None:
+    rel = _collection_series_episode(resolved)
+    if not rel:
         return ""
-    return f"{ARTIFACTS_ROOT}/{document.collection_id}/{document.series_id}/{resolved.asset_id}"
+    return ARTIFACTS_ROOT + rel
 
 
 def work_dir(resolved: ResolvedAsset | None) -> str:
     """这一期在中间产物树里的目录（仓库相对路径）。算不出来返回空串。"""
-    artifact = artifact_dir(resolved)
-    if not artifact:
+    rel = _collection_series_episode(resolved)
+    if not rel:
         return ""
-    return WORK_ROOT + artifact[len(ARTIFACTS_ROOT):]
+    return WORK_ROOT + rel
+
+
+def collection_series_dir(resolved: ResolvedAsset | None) -> str:
+    """期目录的上级：``<合集>/<系列>``（分层树内的相对段）。
+
+    artifact_dir 与 work_dir 的公共部分；发布包目录也用它拼
+    （``…/<合集>/<系列>/<期>/packages/<平台>``）。
+    """
+    document = resolved.primary_document if resolved else None
+    if document is None:
+        return ""
+    return f"{document.collection_id}/{document.series_id}"
+
+
+def _collection_series_episode(resolved: ResolvedAsset | None) -> str:
+    document = resolved.primary_document if resolved else None
+    if document is None:
+        return ""
+    return (f"/{document.collection_id}/{document.series_id}"
+            f"/{resolved.asset_id}")
 
 
 def artifact_file(resolved: ResolvedAsset | None, variant: str) -> str:

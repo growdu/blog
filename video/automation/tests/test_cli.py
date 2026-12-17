@@ -16,16 +16,31 @@ def test_the_parser_knows_every_subcommand():
         assert args.command == argv[0]
 
 
-def test_prepare_defaults_to_the_channels_package_dir():
-    target = cli._package_dir("row-lock", None)
-    assert target.name == "row-lock"
-    assert target.parent.name == "out"
-    assert target.parent.parent.name == "channels"
+def test_prepare_scans_the_layered_artifacts_tree(tmp_path, monkeypatch,
+                                                  package_dir):
+    """默认扫描根是分层树：artifacts/<合集>/<系列>/<期>/packages/channels。
+
+    包目录名不是契约——meta.json 里写着 episode 就能被认出来，
+    埋多深都找得到。
+    """
+    from browser.plan import find_channels_plan
+
+    target = tmp_path / "artifacts" / "postgresql" / "L05" / "row-lock" \
+        / "packages" / "channels"
+    target.mkdir(parents=True)
+    for item in package_dir.iterdir():
+        item.rename(target / item.name)
+    monkeypatch.setattr(cli, "DEFAULT_PACKAGES", tmp_path / "artifacts")
+
+    plan = find_channels_plan(tmp_path / "artifacts", "ep01")
+    assert plan.episode == "ep01"
 
 
-def test_prepare_accepts_an_explicit_package_dir(tmp_path):
-    target = cli._package_dir("ep01", str(tmp_path))
-    assert target == tmp_path
+def test_prepare_accepts_an_explicit_package_dir(package_dir):
+    from browser.plan import load_plan
+
+    plan = load_plan(package_dir)
+    assert plan.episode == "ep01"
 
 
 def test_load_plan_stops_when_the_limits_are_violated(package_dir):

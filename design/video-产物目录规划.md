@@ -9,9 +9,9 @@
 | --- | --- | --- |
 | **产出物** | 成片变体（横版带品牌 / 竖版无品牌）——发布过的事实 | `video/artifacts/` 分层树，长期保存 |
 | **中间产物** | storyboard 时间轴、渲染片段 build/、抽帧、TTS 留底——随时可清空重算 | `video/work/` 分层树，整树可删 |
-| **发布包** | `video/<平台>/out/<期>/`（文案/清单/meta/封面/成片软链）——**可重算的半成品** | 维持现状不动（文案每次按元数据重写；包丢了重出一遍即可） |
+| **发布包** | `video/artifacts/<合集>/<系列>/<期>/packages/<平台>/`（文案/清单/meta/封面/成片软链）——可重算的半成品，但收进期目录：一期一目录，一切都在里面 |
 
-发布包为什么不算产出物：它的每个文件都能从元数据 + 成片重算出来，删了不损失任何事实；把它收进分层树的收益低于改动出包/回填/幂等与 automation 包发现机制的成本。未来若要收拢（`artifacts/<合集>/<系列>/<期>/packages/<平台>/`），见 §六。
+发布包严格说是可重算的半成品（每个文件都能从元数据 + 成片重算），但它是一期交付动作的直接产物，且 automation 上传按期取包——收进期目录后「一期一目录，一切都在里面」，找包不再需要知道它在哪个平台目录下。
 
 ## 二、目录树
 
@@ -37,9 +37,17 @@ video/
   archive/                            # 旧批次归档（gitignore，封存不再变动）
     2026-first-batch/
       out/  build/  storyboard_*.json  packages…   # 旧扁平结构原样封存
-  channels/out/<期>/                   # 发布包：现状保持（平台内暂扁平）
-  bilibili/out/<期>/
-  douyin/out/<期>/
+
+# ↑ 期目录里还有一棵 packages/（发布包，可重算半成品）：
+#   artifacts/postgresql/L05/row-lock/
+#     ├── master-horizontal.mp4
+#     ├── vertical-no-brand.mp4
+#     └── packages/
+#         ├── channels/   ← video.mp4 软链 + 封面 + 文案 + publish.md + meta.json + state.json
+#         ├── bilibili/   ← 同（+ subtitle.srt）
+#         └── douyin/     ← 同（竖版成片 + text.txt）
+#   各平台的幂等台账 state.json 跟着包走（在包目录里）；
+#   状态快照仍在 video/<平台>/outbox/（平台级，跨期累积）。
 ```
 
 三条纪律：
@@ -83,9 +91,21 @@ mv aiv/out aiv/build aiv/storyboard_*.json video/archive/2026-first-batch/   # �
 2. 母稿 front matter 补 `episode: <asset_id>`；
 3. `video/publish/<asset_id>.json` 写发布元数据（标题按模板：`--suggest-titles` 看建议）；
 4. 生产机按 §三改 Makefile（或用 `make EP=<id> …` 时传新落点），成片与中间产物落分层树；
-5. 三个平台出包：`cd video/<平台> && python -m <pkg>.cli package <asset_id>`——默认成片路径自动按登记表派生；
+5. 三个平台出包：`cd video/<平台> && python -m <pkg>.cli package <asset_id>`——默认成片路径与包目录都按登记表派生（包落 `artifacts/<合集>/<系列>/<期>/packages/<平台>/`）；`--out` 显式给根目录则保持老语义 `<out>/<期号>/`；
 6. `python3 video/tools/check-media-assets.py` 保持 exit 0。
 
-## 六、发布包收拢（可选，暂不做）
+## 六、发布包收拢（已实施）
 
-若未来要把发布包也收进期目录（`artifacts/<合集>/<系列>/<期>/packages/<平台>/`），联动面：三包 `build_package` 的 `out_root` 语义、`state.json` 幂等台账落点、`mark/status` 的 `--out` 推导、`automation/browser/plan.py` 的包发现（改 rglob）、browser/cli.py 四个 `DEFAULT_*_PACKAGES`。收益是「一期一目录」的终极形态；成本是上述机制的成批改写。当前发布包维持平台内现状。
+三包 `build_package`：不传 `out_root`（CLI 默认）→ 按登记表派生
+`video/artifacts/<合集>/<系列>/<期>/packages/<平台>/`，幂等台账 `state.json`
+放包目录里；显式传 `--out <根>` → 保持老语义 `<根>/<期号>/`（自动化与
+手工覆盖的逃生门）。未登记的期回退扁平 `video/<平台>/out/<期>/`——
+「不猜来源」同样适用于产物路径。
+
+automation 侧：`plan.py` 的包发现统一改 `_package_dirs()`（rglob 扫
+`meta.json`，分层任意深度与扁平旧位都能扫到），三个 finder
+（channels/bilibili/douyin）走它；`browser/cli.py` 三个扫描根指向
+`video/artifacts`。`--package/--packages-dir` 显式覆盖语义不变。
+
+老状态迁移：生产机上 `video/<平台>/out/state.json` 若有未回填的状态，
+重启出片会生成新台账（包目录内），旧文件随归档封存即可。

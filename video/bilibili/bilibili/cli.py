@@ -123,7 +123,8 @@ def cmd_package(args: argparse.Namespace) -> int:
 
 
 def cmd_status(args: argparse.Namespace) -> int:
-    store = state.StateStore(Path(args.out) / "state.json")
+    _package_dir, state_path = package.resolve_package_dir(args.episode, args.out)
+    store = state.StateStore(state_path)
     current = store.get(args.episode)
     print(f"{args.episode}  状态 {current.status}  "
           f"链接 {current.published_url or '（未回填）'}")
@@ -162,7 +163,7 @@ def cmd_mark(args: argparse.Namespace) -> int:
     title = _title_of(meta)
 
     # 2. 发布包：没有包就没有「发出去的是哪一版」——不许回填
-    target = Path(args.out) / args.episode
+    target, state_path = package.resolve_package_dir(args.episode, args.out)
     try:
         if args.state == "published":
             package.mark_published(target, args.url)
@@ -181,7 +182,7 @@ def cmd_mark(args: argparse.Namespace) -> int:
         return 1
 
     # 3. 到这儿才算成了：状态与快照一起落
-    store = state.StateStore(Path(args.out) / "state.json")
+    store = state.StateStore(state_path)
     current = store.get(args.episode)
     current.status = args.state
     if args.state == "published":
@@ -215,14 +216,16 @@ def main(argv: list[str] | None = None) -> int:
     p_package = sub.add_parser("package")
     p_package.add_argument("episode")
     p_package.add_argument("--video", default=None, help="成片路径，默认 video/out/<期号>.mp4")
-    p_package.add_argument("--out", default=str(DEFAULT_OUT))
+    p_package.add_argument("--out", default=None,
+                           help="包根目录（包落 <out>/<期号>/）；默认按登记表派生分层目录")
     p_package.add_argument("--outbox", default=None,
                            help="状态快照目录，默认包自己身边的 outbox/")
     p_package.set_defaults(func=cmd_package)
 
     p_status = sub.add_parser("status")
     p_status.add_argument("episode")
-    p_status.add_argument("--out", default=str(DEFAULT_OUT))
+    p_status.add_argument("--out", default=None,
+                          help="包根目录；默认按登记表派生分层目录")
     p_status.set_defaults(func=cmd_status)
 
     p_mark = sub.add_parser("mark")
@@ -230,7 +233,8 @@ def main(argv: list[str] | None = None) -> int:
     p_mark.add_argument("episode")
     p_mark.add_argument("--url", default=None,
                         help="公开链接；标 published 时必填")
-    p_mark.add_argument("--out", default=str(DEFAULT_OUT))
+    p_mark.add_argument("--out", default=None,
+                        help="包根目录；默认按登记表派生分层目录")
     p_mark.add_argument("--outbox", default=None,
                         help="状态快照目录，默认包自己身边的 outbox/")
     p_mark.set_defaults(func=cmd_mark)

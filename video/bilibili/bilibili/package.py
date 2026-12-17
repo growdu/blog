@@ -25,12 +25,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Sequence
 
-from pyv import epmeta, preflight, sources
+from pyv import epmeta, lineage, preflight, sources
 
 from bilibili import assets, contract, snapshot, state, subtitle
 
 # 仓库根：bilibili/bilibili/package.py → bilibili/bilibili → video → 仓库根
 REPO_ROOT = Path(__file__).resolve().parents[3]
+# video/ 根：分层树（artifacts/work）与派生包目录都从这里起算。
+VIDEO_ROOT = REPO_ROOT / "video"
 
 # 清单里随状态改写的两处：抬头与状态说明。
 #
@@ -133,6 +135,44 @@ class PackageError(RuntimeError):
         self.findings = list(findings)
         detail = "；".join(str(f) for f in self.findings)
         super().__init__(f"预检未通过（{len(self.findings)} 条）：{detail}")
+
+
+
+DEFAULT_OUT = Path(__file__).resolve().parents[1] / "out"
+#: 本平台的包在分层树里的段名。
+PLATFORM = "bilibili"
+
+
+def resolve_package_dir(episode: str, out_root: str | Path | None = None,
+                        source: sources.EpisodeSource | None = None,
+                        ) -> tuple[Path, Path]:
+    """这一期的包目录与状态文件路径。
+
+    - ``out_root`` 显式给了 → 老语义：包落 ``<out_root>/<期号>/``，
+      状态在 ``<out_root>/state.json``（幂等台账随根走）；
+    - 没给 → 按登记表派生分层目录
+      ``video/artifacts/<合集>/<系列>/<期>/packages/bilibili``，
+      状态文件放包目录里（一期一目录，一切都在里面）。
+      没登记就回退扁平 ``DEFAULT_OUT/<期号>/``——「不猜来源」的老规矩
+      同样适用于产物路径。
+    """
+    if out_root is not None:
+        root = Path(out_root)
+        return root / episode, root / "state.json"
+    rel = sources.package_rel_dir(episode, PLATFORM) if source is None \
+        else _rel_dir_from(source, episode, PLATFORM)
+    if rel:
+        package_dir = VIDEO_ROOT.parent / rel
+        return package_dir, package_dir / "state.json"
+    return DEFAULT_OUT / episode, DEFAULT_OUT / "state.json"
+
+
+def _rel_dir_from(source: sources.EpisodeSource, episode: str,
+                  platform: str) -> str:
+    rel = lineage.collection_series_dir(source.resolved)
+    if not rel:
+        return ""
+    return f"{lineage.ARTIFACTS_ROOT}/{rel}/{episode}/packages/{platform}"
 
 
 @dataclass
@@ -282,7 +322,7 @@ def build_package(
     episode: str,
     meta: epmeta.EpisodeMeta,
     video: str | Path,
-    out_root: str | Path,
+    out_root: str | Path | None = None,
     subtitle_events: Sequence[subtitle.SubtitleEventLike] | None = None,
     capabilities_dir: str | Path | None = None,
     outbox_dir: str | Path | None = None,
@@ -308,9 +348,9 @@ def build_package(
         raise PackageError(errors)
     warnings = [str(f) for f in findings if f.level != epmeta.ERROR]
 
-    out_root = Path(out_root)
-    target = out_root / episode
-    store = state.StateStore(out_root / "state.json")
+    src = sources.load(episode)
+    target, state_path = resolve_package_dir(episode, out_root, src)
+    store = state.StateStore(state_path)
     previous = store.get(episode)
     digest = preflight.file_sha256(video_path)
 
@@ -356,7 +396,6 @@ def build_package(
     #
     # 简介末尾附上**生成出来的**落地链接（与视频号同一份共享逻辑）。
     # 作者写的那段原样保留，链接另起一段。
-    src = sources.load(episode)
     (target / "title.txt").write_text(copy.title, encoding="utf-8")
     (target / "description.txt").write_text(
         sources.description_with_link(copy.description, src.resolved),
