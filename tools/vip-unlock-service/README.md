@@ -62,7 +62,48 @@ curl -s https://growdu.cn/_unlock/quiz | head  # 出题，无 answer 字段
 | 补发兑换码 | 服务器 `data/codes.json` 里按订单查码；人工补发 = 直接把码发给买家 |
 | 调每轮题数 | 单元里 `Environment=VIP_QUIZ_N=`（3–5，拍板） |
 
-## 爱发电付费配置（M4）
+## 收款码直付（M4'，主推模式——无兑换码，批准后当场可看）
+
+用户拍板：不走爱发电，支付宝/微信收款码直收；**付款批准后当场解锁**，
+凭证只活本次会话（sessionStorage + 12h TTL），会话失效重新付款重新批准。
+无手续费，代价是每单人工对账。
+
+**开启**：私有仓建 `vip/pay.json`：
+
+```json
+{"enabled": true}
+```
+
+推送后 CI 自动部署，服务的 `/answer` 切换为资格闸模式，解锁中心的支付屏
+变成「收款码 + 申报表单」（收款码复用站上 `/medias/reward/` 的两张图）。
+
+**买家流程**：扫码付款 → 支付屏提交「渠道 + 转账单号」→ 等批准 →
+回页面输同一单号 → 当场解锁（本次会话内有效）。
+
+**你的对账操作**（服务器上改一个文件，立刻生效——claims.json 是实时真相，
+服务每次查询都从盘上读）：
+
+```bash
+ssh root@growdu.cn "python3 -c \"\
+import json, pathlib\
+p = pathlib.Path('/var/www/blog/vip-service/data/claims.json')\
+d = json.loads(p.read_text())\
+ref = '买家提交的单号'\
+d['claims'][ref]['approved'] = True\
+d['claims'][ref]['approved_at'] = int(__import__('time').time())\
+p.write_text(json.dumps(d, ensure_ascii=False, indent=1))\
+print('approved', ref)\""
+```
+
+对账口径：核对**你自己的收款记录**里有没有这个单号（金额+单号），有才批。
+ fraudulent 申报（假单号）批不过你的对账，天然安全。
+
+## 爱发电（可选的自动发码方案）
+
+## 爱发电付费配置（可选，自动发码）
+
+**定位**：收款码直付的对账是人工的；若单量大想要自动即时发码，
+可启用爱发电（平台抽成换自动化）。
 
 **前置**：爱发电账号 → 创建一个固定方案（如「精华系列解锁」），拿到
 `user_id`（爱发电后台可见）与方案的 `plan_id`（方案页 URL 里）。

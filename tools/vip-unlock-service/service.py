@@ -92,6 +92,56 @@ class Store:
         self.codes = {"orders": {}, "codes": {}}
         if self.codes_path.is_file():
             self.codes = json.loads(self.codes_path.read_text(encoding="utf-8"))
+        # -- M4'：收款码直付（用户拍板：不要兑换码，批准后当场可看，
+        # 凭证只活本次会话；会话失效重新付款再批准）--------------------
+        self.pay = {"enabled": False}
+        pay_path = data_dir / "pay.json"
+        if pay_path.is_file():
+            self.pay = json.loads(pay_path.read_text(encoding="utf-8"))
+        self.claims_path = data_dir / "claims.json"
+        if not self.claims_path.is_file():
+            self.claims_path.write_text('{"claims": {}}\n', encoding="utf-8")
+
+    # -- M4'：收款码申报 -----------------------------------------------------
+    # claims.json 是**实时真相**：站长在服务器上改文件批准，下一次查询立刻
+    # 生效——所以每次都从盘上读，绝不缓存在内存（缓存了批准就要重启才生效，
+    # 首版踩过这个坑，测试当场抓出来）。
+
+    def _read_claims(self):
+        with self.lock:
+            return json.loads(self.claims_path.read_text(encoding="utf-8"))
+
+    def _write_claims(self, claims):
+        with self.lock:
+            self.claims_path.write_text(
+                json.dumps(claims, ensure_ascii=False, indent=1) + "\n",
+                encoding="utf-8")
+
+    def add_claim(self, ref, channel):
+        """登记付款申报（按单号幂等）。返回 (status, ref)。"""
+        claims = self._read_claims()["claims"]
+        claim = claims.get(ref)
+        if claim:
+            return ("approved" if claim.get("approved") else "pending"), ref
+        claims[ref] = {"channel": channel, "claimed_at": int(time.time()),
+                       "approved": False, "approved_at": None}
+        self._write_claims({"claims": claims})
+        return "pending", ref
+
+    def check_claim(self, ref):
+        """查申报状态：approved → 签发会话凭证（含密钥）；pending/未知。"""
+        claim = self._read_claims()["claims"].get(ref)
+        if claim is None:
+            return None
+        if not claim.get("approved"):
+            return {"status": "pending"}
+        token, exp, _ = self.store_issue_for_claim(ref)
+        return {"status": "approved", "token": token, "key": self.key,
+                "expires": exp, "watermark": self.watermark_encode(ref)}
+
+    def store_issue_for_claim(self, ref):
+        """会话凭证：12 小时 TTL（前端存 sessionStorage，关页即失效）。"""
+        return self.issue_token(ttl=12 * 3600)
 
     # -- M4：兑换码 ---------------------------------------------------------
 
@@ -332,6 +382,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._handle_afdian_webhook()
         if path == "/afdian/redeem":
             return self._handle_afdian_redeem()
+        if path == "/pay/claim":
+            return self._handle_pay_claim()
+        if path == "/pay/check":
+            return self._handle_pay_check()
         return self._send(404, {"error": "not found"})
 
     def _handle_answer(self):
@@ -346,7 +400,7 @@ class Handler(BaseHTTPRequestHandler):
         ok, wrong = self.store.grade(round_answers)
         if not ok:
             return self._send(403, {"ok": False, "wrong": wrong})
-        if self.store.afdian.get("enabled"):
+        if self.store.afdian.get("enabled") or self.store.pay.get("enabled"):
             # M4：答题只是支付前的资格闸——发 10 分钟资格凭证，换不来密钥。
             token, exp, _ = self.store.issue_token(ttl=600, scope="eligibility")
             return self._send(200, {"ok": True, "payment_required": True,
@@ -409,6 +463,41 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(200, {"ok": True, "token": token, "key": self.store.key,
                                 "expires": exp,
                                 "watermark": self.store.watermark_encode(code)})
+
+    def _handle_pay_claim(self):
+        """收款码直付：买家提交「渠道+单号」申报（幂等）。"""
+        if not self.store.pay.get("enabled"):
+            return self._send(404, {"error": "not found"})
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            return self._send(400, {"error": "bad json"})
+        ref = str(payload.get("ref") or "").strip()
+        channel = str(payload.get("channel") or "").strip()
+        if not ref or channel not in ("alipay", "wechat"):
+            return self._send(400, {"error": "ref 与 channel(alipay|wechat) 必填"})
+        status, _ = self.store.add_claim(ref, channel)
+        return self._send(200, {"ok": True, "ref": ref, "status": status})
+
+    def _handle_pay_check(self):
+        """按单号查申报：已批准 → 当场签发会话凭证（12h + sessionStorage）。"""
+        if not self.store.pay.get("enabled"):
+            return self._send(404, {"error": "not found"})
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            return self._send(400, {"error": "bad json"})
+        ref = str(payload.get("ref") or "").strip()
+        if not ref:
+            return self._send(400, {"error": "ref required"})
+        result = self.store.check_claim(ref)
+        if result is None:
+            return self._send(404, {"error": "unknown ref"})
+        if result["status"] == "pending":
+            return self._send(200, {"ok": True, "status": "pending"})
+        return self._send(200, {"ok": True, **result})
 
 
 def quiz_n():

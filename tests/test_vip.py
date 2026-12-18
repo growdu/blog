@@ -161,11 +161,15 @@ def test_unlock_center_calls_service_and_keeps_entry_guard(tmp_path):
         "答题通过后没有写服务端凭证与密钥"
     assert "s-guard" in page and "s-down" in page, (
         "没有守卫屏/服务不可用屏——直达该劝返、服务挂了该兜底")
-    # M4：支付屏与领码/兑换流程在场，分支由服务端 payment_required 驱动
+    # M4'：支付屏为收款码直付——申报/查询端点在场，凭证分 sessionStorage
+    # （付款通道只活本次会话）与 localStorage（答题直通，未启用支付时）两路
     assert "s-pay" in page and "payment_required" in page, \
-        "没有支付屏——M4 的资格闸分支丢了"
-    assert "/_unlock/afdian/lookup" in page and "/_unlock/afdian/redeem" in page, \
-        "领码/兑换的端点调用丢了"
+        "没有支付屏——资格闸分支丢了"
+    assert "/_unlock/pay/claim" in page and "/_unlock/pay/check" in page, \
+        "收款码申报/查询的端点调用丢了"
+    assert "/medias/reward/weixin.jpg" in page and "/medias/reward/zhifubao.jpg" in page, \
+        "收款码图没上支付屏"
+    assert "sessionStorage" in page, "支付凭证没进 sessionStorage——不是「本次可看」"
 
 
 def test_badge_injected_exactly_once_and_deterministic(tmp_path):

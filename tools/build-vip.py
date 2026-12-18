@@ -304,9 +304,10 @@ def render_landing(articles, index_doc):
                     url=art["url"], t=_e(art["title"]),
                     d=_e(art["description"] or art["tldr"])))
         parts.append("</div>")
-    script = ("try{if(localStorage.getItem('%s')){"
-              "document.getElementById('unlock-chip').textContent='已解锁';}}catch(e){}"
-              % VIP_TOKEN)
+    script = ("try{{if(sessionStorage.getItem('{flag}')||localStorage."
+              "getItem('{flag}')){{"
+              "document.getElementById('unlock-chip').textContent='已解锁';}}}}"
+              "catch(e){{}}".format(flag=VIP_TOKEN))
     crumb = "<a href=\"/\">← 返回主站</a>"
     return _page(title, index_doc["description"] if index_doc else "",
                  "".join(parts), noindex=False, crumb=crumb, script=script)
@@ -336,17 +337,23 @@ def render_locked(art, key):
   function hexBytes(h){var u=new Uint8Array(h.length/2);
     for(var i=0;i<u.length;i++)u[i]=parseInt(h.substr(i*2,2),16);return u;}
   try{
-    var token=null;try{token=localStorage.getItem('%(token)s');}catch(e){}
+    var token=null;
+    try{token=sessionStorage.getItem('%(token)s')||localStorage.getItem('%(token)s');}
+    catch(e){}
     if(!token||!document.getElementById('vip-body'))return;
     var r=await fetch('/_unlock/key',{headers:{'Authorization':'Bearer '+token}});
     if(!r.ok){
-      if(r.status===401){try{localStorage.removeItem('%(token)s');}catch(e){}}
+      if(r.status===401){
+        try{sessionStorage.removeItem('%(token)s');
+            localStorage.removeItem('%(token)s');}catch(e){}
+      }
       return;}
     var data=await r.json();
     var ck=await crypto.subtle.importKey('raw',hexBytes(data.key),'AES-GCM',
                                          false,['decrypt']);
     var plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(IVB64)},ck,b64(CIPHER));
-    var wm=null;try{wm=localStorage.getItem('%(wm)s');}catch(e){}
+    var wm=null;
+    try{wm=sessionStorage.getItem('%(wm)s')||localStorage.getItem('%(wm)s');}catch(e){}
     var html=new TextDecoder().decode(plain);
     if(wm)html=wm+html;  /* 零宽水印垫在正文头：不可见，随复制外传可溯源 */
     document.getElementById('vip-body').innerHTML=html;
@@ -392,14 +399,38 @@ def render_unlock_center():
 </div>
 <div id="s-pay" class="screen">
   <h1>资格已通过 ✓ <small class="status-chip">最后一步：支付解锁</small></h1>
-  <p class="desc">你已答对全部题目——回答资格长期有效。完成支付后在此领取兑换码。</p>
-  <div class="notice">1. <a id="pay-link" href="#" target="_blank" rel="noopener"
-     style="font-weight:600">打开爱发电方案页 →</a> 完成支付。<br>
-     2. 回到这里，输入<b>你的爱发电用户 ID</b>（爱发电 App「我的」页可见）领取兑换码。</div>
-  <p style="margin:14px 0"><input id="afdian-id" placeholder="爱发电用户 ID"
-     style="padding:8px 12px;border:1px solid #c9c2ae;border-radius:6px;width:60%%">
-    <button id="btn-lookup" style="padding:8px 16px;border:1px solid #0d6d6d;"
-      class="quiz-opts">领取兑换码</button></p>
+  <p class="desc">你已答对全部题目。扫码付款后回来申报，站长对账批准即可当场解锁。</p>
+  <div style="display:flex;gap:20px;justify-content:center;margin:18px 0;flex-wrap:wrap">
+    <figure style="margin:0;text-align:center">
+      <img src="/medias/reward/weixin.jpg" alt="微信收款码"
+           style="width:200px;border:1px solid #ddd8c8;border-radius:6px">
+      <figcaption style="font-size:.85rem;color:#666f66">微信支付</figcaption>
+    </figure>
+    <figure style="margin:0;text-align:center">
+      <img src="/medias/reward/zhifubao.jpg" alt="支付宝收款码"
+           style="width:200px;border:1px solid #ddd8c8;border-radius:6px">
+      <figcaption style="font-size:.85rem;color:#666f66">支付宝</figcaption>
+    </figure>
+  </div>
+  <div class="notice">
+    <b>第 1 步</b>：付款后在下面申报（渠道 + 转账单号）。<br>
+    <b>第 2 步</b>：等站长对账批准（通常当天）。<br>
+    <b>第 3 步</b>：批准后回到本页，输入同一单号——当场解锁，本次访问内有效。
+  </div>
+  <p style="margin:14px 0">
+    <label><input type="radio" name="pay-channel" value="alipay" checked> 支付宝</label>&nbsp;
+    <label><input type="radio" name="pay-channel" value="wechat"> 微信</label>&nbsp;
+    <input id="pay-ref" placeholder="转账单号（支付记录里可查）"
+       style="padding:8px 12px;border:1px solid #c9c2ae;border-radius:6px;width:52%%">
+    <button id="btn-claim" style="padding:8px 16px;border:1px solid #0d6d6d;"
+      class="quiz-opts">提交申报</button>
+  </p>
+  <p style="margin:6px 0">
+    <input id="check-ref" placeholder="已申报过？输入单号查询"
+       style="padding:8px 12px;border:1px solid #c9c2ae;border-radius:6px;width:52%%">
+    <button id="btn-check" style="padding:8px 16px;border:1px solid #0d6d6d;"
+      class="quiz-opts">查询解锁</button>
+  </p>
   <div id="pay-result" class="notice" style="display:none"></div>
   <p class="desc"><a href="/vip/">← 返回精华系列</a></p>
 </div>
@@ -429,10 +460,11 @@ function renderQuiz(){
   document.getElementById('btn-reroll').style.display='none';
   document.getElementById('quiz-result').style.display='none';
 }
-function storeFull(j){
-  try{localStorage.setItem('%(token)s',j.token);
-      localStorage.setItem('%(vipkey)s',j.key);
-      if(j.watermark)localStorage.setItem('%(wm)s',j.watermark);}catch(e){}
+function storeFull(j, sessionOnly){
+  var store = sessionOnly ? sessionStorage : localStorage;
+  try{store.setItem('%(token)s',j.token);
+      store.setItem('%(vipkey)s',j.key);
+      if(j.watermark)store.setItem('%(wm)s',j.watermark);}catch(e){}
   document.getElementById('done-from').textContent=FROM||'(未知)';
   show('s-done');
 }
@@ -447,10 +479,8 @@ function grade(){
       return r.json().then(function(j){j._status=r.status;return j;});})
     .then(function(j){
       if(j._status===200&&j.ok){
-        if(j.payment_required){
-          document.getElementById('pay-link').href=j.payment_url||'#';
-          show('s-pay');return;}
-        storeFull(j);return;}
+        if(j.payment_required){show('s-pay');return;}
+        storeFull(j,false);return;}
       var box=document.getElementById('quiz-result');
       box.style.display='block';
       if(j._status===403){
@@ -462,44 +492,52 @@ function grade(){
       }})
     .catch(function(){show('s-down');});
 }
-function lookup(){
-  var aid=document.getElementById('afdian-id').value.trim();
+function payRef(id){
+  var ref=document.getElementById(id).value.trim();
   var box=document.getElementById('pay-result');
-  if(!aid){box.style.display='block';box.textContent='先填爱发电用户 ID。';return;}
-  fetch('/_unlock/afdian/lookup?afdian_id='+encodeURIComponent(aid))
-    .then(function(r){return r.json().then(function(j){j._status=r.status;return j;});})
-    .then(function(j){
-      box.style.display='block';
-      if(j._status===200&&j.codes&&j.codes.length){
-        var code=j.codes[0];
-        box.innerHTML='领到兑换码 <b>'+code+'</b>（一码一设备，兑后作废）。';
-        var btn=document.createElement('button');
-        btn.textContent='立即兑换';btn.className='quiz-opts';
-        btn.style.cssText='margin-top:8px;padding:8px 16px;background:#0d6d6d;'
-          +'color:#fff;border:1px solid #0d6d6d;border-radius:6px;cursor:pointer';
-        btn.onclick=function(){redeem(code);};
-        box.appendChild(btn);
-      }else if(j._status===200){
-        box.textContent='这个 ID 名下还没有未使用的兑换码——支付完成后几分钟内'
-          +'会出现（爱发电回调有延迟），再试一次。';
-      }else{
-        box.textContent='领取失败（'+j._status+'），稍后再试。';
-      }})
-    .catch(function(){box.style.display='block';
-      box.textContent='网络异常，稍后再试。';});
+  if(!ref){box.style.display='block';box.textContent='先填转账单号。';return;}
+  return {ref:ref, box:box};
 }
-function redeem(code){
-  fetch('/_unlock/afdian/redeem',{method:'POST',
+function claim(){
+  var p=payRef('pay-ref'); if(!p)return;
+  var ch=document.querySelector('input[name="pay-channel"]:checked').value;
+  fetch('/_unlock/pay/claim',{method:'POST',
     headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({code:code})}).then(function(r){
+    body:JSON.stringify({channel:ch, ref:p.ref})}).then(function(r){
       return r.json().then(function(j){j._status=r.status;return j;});})
     .then(function(j){
-      if(j._status===200&&j.ok){storeFull(j);return;}
-      var box=document.getElementById('pay-result');
-      box.style.display='block';
-      box.textContent=j._status===409?'这个码已被使用。'
-        :j._status===404?'码不存在——检查输入。':'兑换失败（'+j._status+'）。';})
-    .catch(function(){show('s-down');});
+      p.box.style.display='block';
+      if(j._status===200&&j.ok){
+        if(j.status==='approved'){
+          p.box.innerHTML='这个单号已批准——点「查询解锁」当场开通。';
+        }else{
+          p.box.innerHTML='申报成功，等待站长对账批准。批准后回到本页，'
+            +'在「查询解锁」里输入同一单号即可当场开通。';
+        }
+      }else{p.box.textContent='申报失败（'+j._status+'），稍后再试。';}})
+    .catch(function(){p.box.style.display='block';
+      p.box.textContent='网络异常，稍后再试。';});
+}
+function checkRef(){
+  var p=payRef('check-ref'); if(!p)return;
+  fetch('/_unlock/pay/check',{method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({ref:p.ref})}).then(function(r){
+      return r.json().then(function(j){j._status=r.status;return j;});})
+    .then(function(j){
+      if(j._status===200&&j.ok&&j.status==='approved'){
+        p.box.style.display='block';
+        p.box.textContent='已批准——正在开通…';
+        storeFull(j,true);  /* 付款通道的凭证只活本次会话 */
+        return;}
+      p.box.style.display='block';
+      if(j._status===404){
+        p.box.textContent='没有这个单号的申报——先「提交申报」。';}
+      else if(j.status==='pending'){
+        p.box.textContent='还没批准——站长对账中，稍后再来查。';}
+      else{p.box.textContent='查询失败（'+j._status+'），稍后再试。';}})
+    .catch(function(){p.box.style.display='block';
+      p.box.textContent='网络异常，稍后再试。';});
 }
 var QUESTIONS=[],PICK=3,FROM=null;
 (function(){
@@ -513,7 +551,8 @@ var QUESTIONS=[],PICK=3,FROM=null;
       show('s-quiz');renderQuiz();
       document.getElementById('btn-submit').onclick=grade;
       document.getElementById('btn-reroll').onclick=renderQuiz;
-      document.getElementById('btn-lookup').onclick=lookup;})
+      document.getElementById('btn-claim').onclick=claim;
+      document.getElementById('btn-check').onclick=checkRef;})
     .catch(function(){show('s-down');});
 })();
 </script>

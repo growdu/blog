@@ -303,3 +303,61 @@ def test_wrong_answers_then_payment_flow_still_gated(service_paid):
            for q in body["questions"]]
     status, body = _post(base + "/answer", {"round": bad})
     assert status == 403 and body["wrong"]
+
+
+# -- M4'：收款码直付（无兑换码，批准后当场可看，会话内有效） ----------------
+
+@pytest.fixture()
+def service_pay(service):
+    """收款码直付启用（pay.json enabled）。"""
+    base, data, mod = service
+    (data / "pay.json").write_text(json.dumps({"enabled": True}), encoding="utf-8")
+    mod.Handler.store = mod.Store(data)
+    return base, data, mod
+
+
+def test_pay_disabled_endpoints_404(service):
+    base, _, _ = service
+    assert _post(base + "/pay/claim", {"channel": "alipay", "ref": "R1"})[0] == 404
+    assert _post(base + "/pay/check", {"ref": "R1"})[0] == 404
+
+
+def test_pay_claim_then_pending_then_approved(service_pay):
+    """申报 → 未批准 pending → 人工改文件批准 → 查询当场发会话凭证。"""
+    base, data, mod = service_pay
+    status, body = _post(base + "/pay/claim",
+                         {"channel": "alipay", "ref": "202612189999"})
+    assert status == 200 and body == {"ok": True, "ref": "202612189999",
+                                      "status": "pending"}
+    # 重复申报幂等，不覆盖
+    status, body2 = _post(base + "/pay/claim",
+                          {"channel": "wechat", "ref": "202612189999"})
+    assert body2["status"] == "pending"
+
+    # 未批准 → 查询返回 pending
+    status, body = _post(base + "/pay/check", {"ref": "202612189999"})
+    assert status == 200 and body["status"] == "pending"
+    assert "token" not in body, "未批准就发了凭证!"
+
+    # 站长批准 = 服务器上改 claims.json（README 运维模式）
+    saved = json.loads((data / "claims.json").read_text())
+    saved["claims"]["202612189999"]["approved"] = True
+    (data / "claims.json").write_text(json.dumps(saved, ensure_ascii=False))
+
+    status, body = _post(base + "/pay/check", {"ref": "202612189999"})
+    assert status == 200 and body["status"] == "approved"
+    assert body["key"] == _KEY_HEX and body["token"].count(".") == 2
+    assert _get(base + "/key", token=body["token"]) == (200, {"key": _KEY_HEX}), \
+        "付款凭证换不到密钥"
+
+    # 水印可还原出单号（溯源）
+    bits = "".join({"​": "0", "‌": "1"}[ch] for ch in body["watermark"])
+    assert bytes(int(bits[i:i + 8], 2) for i in range(0, len(bits), 8)
+                 ).decode("utf-8") == "202612189999"
+
+
+def test_pay_claim_validation(service_pay):
+    base, _, _ = service_pay
+    assert _post(base + "/pay/claim", {"channel": "unionpay", "ref": "R"})[0] == 400
+    assert _post(base + "/pay/claim", {"channel": "alipay", "ref": ""})[0] == 400
+    assert _post(base + "/pay/check", {"ref": "不存在的单号"})[0] == 404
