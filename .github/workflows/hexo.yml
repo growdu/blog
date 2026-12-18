@@ -437,8 +437,11 @@ jobs:
             ${SVC_DATA_EXTRA} \
             "${REMOTE}:${SVC_DIR}/data/"
           if ssh ${SSH_OPTS} "${REMOTE}" "test -f /etc/systemd/system/vip-unlock.service"; then
-            ssh ${SSH_OPTS} "${REMOTE}" "systemctl restart vip-unlock" \
-              || echo "::warning::vip-unlock restart 失败——服务还在跑旧版本,上服务器看 journalctl"
+            # restart 走 sudoers 白名单(deploy NOPASSWD 这一条)——部署用户
+            # 没有 root,直接 systemctl 会失败还被 || 吞掉,服务永远不重启
+            # (上线首日真事故:代码同步了三遍,进程一直是第一版)。
+            ssh ${SSH_OPTS} "${REMOTE}" "sudo -n /bin/systemctl restart vip-unlock.service" \
+              || echo "::warning::vip-unlock restart 失败——sudoers 未配或服务异常,上服务器看 journalctl"
           else
             echo "::warning::vip-unlock systemd 单元未安装——服务已同步到 ${SVC_DIR}/,首次安装见 tools/vip-unlock-service/README.md"
           fi
