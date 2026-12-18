@@ -27,3 +27,4 @@ tags:
 - [Socket 追踪：从系统调用到环形缓冲](./learning-path/02-Socket追踪-从系统调用到环形缓冲.md) —— 进阶文，主程序逐钩子拆
 - [语言级追踪：uprobe 与 TLS 明文](./learning-path/03-语言级追踪-uprobe与TLS明文.md) —— 进阶文，加密层之下的明文旁路
 - [持续采样：火焰图数据从哪来](./learning-path/04-持续采样-火焰图数据从哪来.md) —— 进阶文，perf_event 时间驱动的第三种探针
+- [文件读写追踪：I/O 事件的另一半](./learning-path/05-文件读写追踪-IO事件的另一半.md) —— 进阶文，02 章伏笔的兑现与单对象编译结构
