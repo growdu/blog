@@ -1,0 +1,67 @@
+name: Refresh reading rank
+
+# 阅读榜（/rank/）的每日数据刷新。
+#
+# vercount 按 IP 限流 80 次/分钟（Redis 滑窗），全站 900 多个地址挨个
+# 查一遍要 12 分钟上下——塞进部署构建里会把每次 push 的部署拖慢一截，
+# 还可能撞限。所以查询独立成这条**定时**工作流：每天低峰查一次，
+# 把快照（data/view-counts.json）提交进仓库，随后触发部署工作流，
+# 让 /rank/ 用新快照重新直出。
+#
+# 这也解释了两个看似绕的细节：
+# * **commit + 手动 dispatch，而不是只靠 push 触发部署**——GITHUB_TOKEN
+#   的 push 事件不会触发别的 workflow（GitHub 防递归的硬规则）；
+#   workflow_dispatch 是文档里写明的例外，hexo.yml 本来就开着
+#   workflow_dispatch，正好用上。
+# * **快照没变就不 commit**——提交必触发一次部署，没意义的提交就是
+#   没意义的部署。
+
+on:
+  schedule:
+    # UTC 21:03 = 北京时间 05:03，站点低峰。查询要 12 分钟上下，
+    # 别压在整点——整点是定时工作流的拥堵时段。
+    - cron: "3 21 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: reading-rank
+  # 不取消正在跑的 run：查一半的快照没有「取消价值」，写盘是原子的，
+  # 让它跑完落盘即可。
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    # 全量查询 12 分钟上下 + 重试余量。上限是给「挂死」兜底的，
+    # 不是给「慢」设限——与 hexo.yml 的超时同一套纪律。
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - name: Refresh view-count snapshot
+        # 查询用 GET（只读）；vercount 对 POST 才计数，不会污染线上数字。
+        # 语料走 docs/ + date-overrides.json（干净检出上没有构建产物，
+        # 工具对缺日期条目、语料漂移都会显式红）。
+        run: python3 tools/build-reading-rank.py refresh
+      - name: Commit snapshot if changed
+        run: |
+          if git diff --quiet -- data/view-counts.json; then
+            echo "快照没变，不提交"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add data/view-counts.json
+            # 两个 -m 是两段 message：主题行 + 署名段（YAML 字面量块里
+            # 不能有顶行的续行，一顶行块就断了）。
+            git commit -m "chore(rank): 每日刷新阅读量快照" \
+              -m "Co-Authored-By: Claude Code <noreply@anthropic.com>"
+            git push
+            # 快照进仓库了，让部署工作流用新快照重新直出 /rank/。
+            # workflow_dispatch 是 GITHUB_TOKEN 唯一能触发别人 workflow
+            # 的事件类型（push 不行，防递归）。
+            gh workflow run hexo.yml --ref master
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

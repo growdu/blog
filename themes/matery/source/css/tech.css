@@ -119,6 +119,51 @@ header .brand-logo h1.logo-span {
   padding: 8px 4px 16px;
 }
 
+/* 阅读榜（/rank/，2026-12-18）：榜单行是「链接 + 归属 + 次数」的
+   一行式结构，列表本身沿用正文 ol 的排版，只补三处弱化——
+   合集归属与次数都是次要信息，不与标题链接争视觉权重；
+   <details> 默认没有主题样式，给 summary 一个可点的手形。 */
+.rank-list {
+  padding-left: 8px;
+}
+
+.rank-list li {
+  margin-bottom: 4px;
+}
+
+.rank-list a {
+  font-weight: 500;
+}
+
+.rank-row__context {
+  color: #9aa5ad;
+  font-size: 13px;
+}
+
+.rank-row__views {
+  float: right;
+  color: #9aa5ad;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rank-more {
+  margin: 12px 0;
+}
+
+.rank-more summary {
+  cursor: pointer;
+  color: #5b6670;
+}
+
+.rank-more summary:hover {
+  color: var(--lp-accent);
+}
+
+.rank-more[open] summary {
+  margin-bottom: 10px;
+}
+
 /* 系列标题：L1 / L2 …… */
 .learning-page__body h2 {
   margin-top: 2.2rem;

@@ -142,6 +142,14 @@ jobs:
         # （页面/数据要进产物）。台账对不上语料会非零退出 ——
         # 更新页不许带着死链上线。
         run: python3 tools/build-updates.py
+      - name: Build reading rank page
+        # 阅读榜 /rank/（合集榜、系列榜、文章榜）。**离线**：读
+        # data/view-counts.json 快照直出页面，构建期不联网——vercount
+        # 按 IP 限流 80 次/分钟，全量九百多个地址查一遍要十几分钟，
+        # 只能由定时工作流（reading-rank.yml）每天刷一次快照进仓库。
+        # 必须在 sync-hexo.py / build-knowledge.py pages 之后（读它们的
+        # 产物并核对页面存在）、必须在 hexo generate 之前（页面要进产物）。
+        run: python3 tools/build-reading-rank.py build
       - name: Apply theme patches
         run: python3 tools/patch-theme.py
       - name: Copy vendor assets
@@ -537,6 +545,11 @@ jobs:
         # （页面/数据要进产物）。台账对不上语料会非零退出 ——
         # 更新页不许带着死链上线。
         run: python3 tools/build-updates.py
+      - name: Build reading rank page
+        # 同主站 job：读 data/view-counts.json 快照直出 /rank/ 页
+        # （离线，快照口径固定为主站 growdu.cn，与本 job 的 /blog 挂载
+        # 无关——镜像页面的链接会带 /blog 前缀，排名始终是主站那本账）。
+        run: python3 tools/build-reading-rank.py build
       - name: Apply theme patches
         run: python3 tools/patch-theme.py
       - name: Copy vendor assets

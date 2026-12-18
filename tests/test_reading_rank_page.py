@@ -1,0 +1,232 @@
+"""阅读榜页（/rank/）与阅读量快照（data/view-counts.json）的契约。
+
+**为什么要有这条测试**
+--------------------
+阅读榜是三个粒度的热度各排一条（合集 / 系列 / 文章），前 30 名直出、
+其余折叠。它的数据**不在构建期联网查**——vercount 按 IP 限流
+80 次/分钟，全站九百多个地址查一遍要十几分钟，塞进部署构建里每次
+push 都慢一截还可能撞限。所以拆成两半：定时工作流
+（``reading-rank.yml``）每天查一次全量、把快照提交进仓库；构建链上的
+``build`` 子命令读快照离线直出页面。
+
+两半**各自静默失灵都是绿的**：快照工作流没跑，页面就停在旧数据；
+快照口径写错，排名悄悄变成另一本账。这条测试把接线与口径钉住。
+
+**这里守的是五件事**：
+
+1. **构建链接线**：``build`` 挂进了 ``npm run sync``，CI 工作流两个
+   build job 也各有一份，且都在 ``hexo generate`` 之前（页面要进产物）——
+   缺一边就是 2026-12-11「npm 有 CI 没有」的空页事故的形状；
+2. **快照工作流接线**：``refresh`` 由定时工作流跑，快照变了要 commit、
+   并手动 dispatch 部署——GITHUB_TOKEN 的 push 不触发别的 workflow
+   （GitHub 防递归），workflow_dispatch 是文档里写明的例外，
+   这一步断了，快照天天更新、榜单却永远停在上一版；
+3. **口径钉死**：计数正本是主站 growdu.cn（镜像站是另一本账，不混记）、
+   读接口必须走只读 GET（POST 会把线上计数打多）、每榜直出上限 30；
+4. **菜单入口**：顶部菜单有「阅读榜」；
+5. **渲染契约**（离线、纯函数）：页面走 learning 版式且带 ``crumb_home``、
+   三个榜的标题各就各位、折叠块只在超过 30 条时出现且序号接续、
+   标题过 ``html.escape``、没登记过的路径按 0 算。
+
+放在根级 ``tests/``，随 ``site-guard.yml`` 进 CI。
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parent.parent
+TOOLS = REPO / "tools"
+PKG = REPO / "package.json"
+WORKFLOW = REPO / ".github" / "workflows" / "hexo.yml"
+REFRESH_WORKFLOW = REPO / ".github" / "workflows" / "reading-rank.yml"
+MENU = REPO / "_config.matery.yml"
+SNAPSHOT = REPO / "data" / "view-counts.json"
+RANK_TOOL = TOOLS / "build-reading-rank.py"
+
+PRIMARY_BASE_URL = "https://growdu.cn"
+TOP_LIMIT = 30
+
+
+def _read(path: Path) -> str:
+    assert path.is_file(), "找不到 {}".format(path)
+    return path.read_text(encoding="utf-8")
+
+
+def _load_tool():
+    spec = importlib.util.spec_from_file_location("build_reading_rank",
+                                                  RANK_TOOL)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+# --- 1. 构建链接线 --------------------------------------------------------------
+
+
+def test_the_rank_build_is_wired_into_sync_and_ci():
+    """npm sync 有、CI 也得有 —— 两个 build job 各一份，且在 generate 之前。"""
+    pkg = _read(PKG)
+    m = re.search(r'"sync"\s*:\s*"([^"]+)"', pkg)
+    assert m, "package.json 里没有 sync 脚本"
+    assert "tools/build-reading-rank.py" in m.group(1), (
+        "build-reading-rank.py 没挂进 npm run sync —— /rank/ 页谁来生成？")
+
+    workflow = _read(WORKFLOW)
+    hits = workflow.count("tools/build-reading-rank.py")
+    assert hits == 2, (
+        "CI 工作流里 build-reading-rank.py 该出现两次（两个构建 job 各一份），"
+        "现在只有 {} 次".format(hits))
+    for m2 in re.finditer(r"tools/build-reading-rank\.py", workflow):
+        gen_after = workflow.find("hexo generate", m2.start())
+        assert gen_after != -1, (
+            "CI 里 build-reading-rank.py 之后没有 hexo generate —— "
+            "它没挂在构建链上？页面进不了产物")
+
+
+# --- 2. 快照工作流接线 ----------------------------------------------------------
+
+
+def test_the_refresh_workflow_refreshes_commits_and_triggers_deploy():
+    """定时工作流要能自成闭环：刷新 → 有变才提交 → dispatch 部署。"""
+    text = _read(REFRESH_WORKFLOW)
+    assert "tools/build-reading-rank.py refresh" in text, (
+        "定时工作流没有跑 refresh —— 快照没人刷新，榜单停在初始版本")
+    assert "schedule:" in text and "workflow_dispatch:" in text, (
+        "refresh 工作流要能定时跑、也要能手动跑（查一轮要十几分钟，"
+        "调试时全靠手动触发）")
+    assert "timeout-minutes:" in text, (
+        "refresh job 没有 timeout —— 挂死的 job 会占住并发组"
+        "（hexo.yml 2026-11-13 冻站的同一形状）")
+    assert "git diff --quiet" in text, (
+        "快照没变也要 commit 的话，每次都是一场没意义的部署")
+    assert "gh workflow run hexo.yml" in text, (
+        "GITHUB_TOKEN 的 push 不触发别的 workflow（防递归），"
+        "快照提交后必须手动 dispatch 部署，否则榜单永远停在上一版")
+    assert "permissions" in text and "contents: write" in text, (
+        "refresh job 没有 contents: write —— commit 推不出去")
+
+
+# --- 3. 口径 --------------------------------------------------------------------
+
+
+def test_the_counting_scope_is_pinned():
+    """计数正本、只读接口、直出上限，三个数都在工具里钉死。"""
+    src = _read(RANK_TOOL)
+    assert 'PRIMARY_BASE_URL = "https://growdu.cn"' in src, (
+        "计数正本必须是主站 growdu.cn —— 镜像站（growdu.github.io/blog）"
+        "在 vercount 是另一本账，混记两本就说不清口径了")
+    assert "events.vercount.one/api/v2/log" in src, (
+        "读数端点不对 —— 这是不蒜子兼容脚本实际打的那一个")
+    assert "def _fetch_page_pv" in src and "urlopen" in src, (
+        "取数实现不见了")
+    request_line = re.search(
+        r"urllib\.request\.Request\(api, headers=headers\)", src)
+    assert request_line, (
+        "Request 不带 data 参数（GET）才是只读；POST 会把线上计数打多")
+    tool = _load_tool()
+    assert tool.TOP_LIMIT == 30, (
+        "每榜直出上限是 30 —— 改它要连着 test 的折叠断言一起改")
+    assert tool.PRIMARY_BASE_URL == PRIMARY_BASE_URL
+
+
+# --- 4. 入口 --------------------------------------------------------------------
+
+
+def test_the_rank_page_has_a_stable_menu_entry():
+    menu = _read(MENU)
+    assert re.search(r"阅读榜:\s*\n\s*url:\s*/rank/", menu), (
+        "菜单里没有「阅读榜」入口 —— 排行榜没有常驻路径就是没人看见")
+
+
+# --- 5. 渲染契约（纯函数，离线） --------------------------------------------------
+
+
+def _rows(n, base=100):
+    return [{"title": "第%d篇" % i, "path": "/p/%d/" % i, "views": base - i}
+            for i in range(n)]
+
+
+def test_the_page_uses_learning_layout_with_home_crumb():
+    tool = _load_tool()
+    page = tool.render_page({"合集阅读榜": _rows(1)}, "2026-12-18T13:00:00+00:00")
+    assert "layout: learning" in page, (
+        "生成的页面没有写 layout: learning —— 页面会用错版式")
+    assert "crumb_home: true" in page, (
+        "生成的页面没有写 crumb_home —— 面包屑会出现「首页 / 首页」")
+    assert "数据截至" in page, (
+        "页面没有标注快照时间 —— 读者分不清这是今天的榜还是上个月的")
+
+
+def test_the_three_sections_come_out_in_order():
+    """机器键要翻译成中文标题，且顺序是 合集 → 系列 → 文章。"""
+    tool = _load_tool()
+    page = tool.render_page(
+        {"collections": _rows(2), "series": _rows(2),
+         "articles": _rows(2)},
+        "2026-12-18T13:00:00+00:00")
+    at = [page.find(h) for h in ("合集阅读榜", "系列阅读榜", "文章阅读榜")]
+    assert -1 not in at, "三个榜缺了其中一个（或键没翻译成中文标题）：%s" % at
+    assert at == sorted(at), "三个榜的顺序应该是 合集 → 系列 → 文章"
+    assert "## collections" not in page, (
+        "页面标题露出了机器键 —— 读者看到的是「合集阅读榜」")
+
+
+def test_the_fold_only_appears_past_the_top_limit():
+    tool = _load_tool()
+    within = tool.render_section(_rows(TOP_LIMIT))
+    assert "<details" not in within, (
+        "不超过 30 条也出了折叠块 —— 合集只有二十来个，不该有「展开」")
+
+    over = tool.render_section(_rows(TOP_LIMIT + 5))
+    assert "展开其余 5 条" in over, "折叠条数算错"
+    assert 'start="31"' in over, (
+        "折叠块的序号没有接续（该从 31 起）—— 前后两段会都从 1 数起")
+
+
+def test_titles_are_html_escaped_and_sorted_by_views():
+    tool = _load_tool()
+    rows = [
+        {"title": "<x> & 正文", "path": "/a/", "views": 3},
+        {"title": "正常标题", "path": "/b/", "views": 9},
+    ]
+    out = tool.render_section(rows)
+    assert "&lt;x&gt;" in out, "标题没过 html.escape —— 人写的内容会把页面打花"
+    assert "<x>" not in out
+    first_link = re.search(r'<ol class="rank-list">\n<li><a href="([^"]+)"',
+                           out)
+    assert first_link and first_link.group(1) == "/b/", (
+        "阅读量高的行该排前面（9 次的在 3 次前面）")
+
+
+def test_missing_paths_count_as_zero():
+    tool = _load_tool()
+    sections = tool.attach_views(
+        {"articles": [{"title": "新文章", "path": "/new/", "date": ""}]},
+        {"counts": {"/old/": 5}})
+    assert sections["articles"][0]["views"] == 0, (
+        "快照里没有的路径（新文章）该按 0 算 —— 它们暂时排在榜尾，"
+        "第二天刷新就归位")
+
+
+def test_the_snapshot_schema_holds():
+    """快照存在时必须可解析、口径正确、计数是整数。
+
+    快照由定时工作流提交；干净检出的 CI 也能跑这条 —— 没有快照时
+    跳过（那说明仓库还没接上 refresh，别让守卫替数据源背锅）。
+    """
+    if not SNAPSHOT.is_file():
+        pytest.skip("data/view-counts.json 还没有 —— 先跑一轮 refresh")
+    snapshot = json.loads(_read(SNAPSHOT))
+    assert snapshot.get("base_url") == PRIMARY_BASE_URL, (
+        "快照的 base_url 不是主站 —— 口径漂了")
+    counts = snapshot.get("counts")
+    assert isinstance(counts, dict) and counts, "快照缺 counts 字典"
+    bad = [k for k, v in counts.items()
+           if not isinstance(v, int) or not k.startswith("/")]
+    assert not bad, "counts 的键必须是 / 开头的路径、值必须是整数：%s" % bad[:3]

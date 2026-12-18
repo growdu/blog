@@ -59,6 +59,13 @@ menu:
   学习路径:
     url: /learning/
     icon: fa-solid fa-route
+  # 2026-12-18：阅读榜进菜单（/rank/）。合集、系列、文章三个粒度的
+  # 热度各排一条 —— 「站里哪篇最有人读」原来没有一处能回答，现在有。
+  # 数据是构建期快照（每天由 reading-rank.yml 定时刷新），页面本身
+  # 由 tools/build-reading-rank.py 在 sync 链上直出。
+  阅读榜:
+    url: /rank/
+    icon: fa-solid fa-ranking-star
   # 2026-11-19：「分类」「标签」两项退休了 —— 分类页、标签页（/categories/、
   # /tags/，以及它们底下的每个分类/标签子页）整套删掉了，菜单里留着
   # 就是死链（而且那两个总览页本来就是 403）。
