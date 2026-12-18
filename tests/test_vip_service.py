@@ -227,7 +227,10 @@ def test_answer_with_payment_requires_payment(service_paid):
     granted = _quiz_and_pass(base, expect_payment=True)
     assert granted["payment_url"].startswith("https://afdian.net/")
     nonce = mod.Handler.store.check_token(granted["eligibility"])
-    assert nonce and nonce.startswith("e"), "资格凭证应带 e 前缀"
+    assert nonce and nonce.startswith("elig"), "资格凭证应带 elig 前缀"
+    # 回归:随机全权 nonce 首字符是 e 时不得被误判(上线首周的真 bug)
+    assert mod.Handler.store.is_full_nonce("e" + "0" * 16), (
+        "e 开头的随机 nonce 被误判成资格凭证——1/16 的全权凭证会随机失效")
     assert _get(base + "/key", token=granted["eligibility"])[0] == 401, \
         "资格凭证换到了密钥——资格闸失效!"
 

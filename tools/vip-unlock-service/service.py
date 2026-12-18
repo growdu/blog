@@ -253,21 +253,25 @@ class Store:
     # -- token ------------------------------------------------------------
 
     def issue_token(self, ttl=TOKEN_TTL_SECONDS, scope="full", nonce=None):
-        """签发 token。scope="eligibility" 是支付前的资格凭证：nonce 以 e
-        开头，/key 与 /check 会拒收它——资格凭证换不来密钥。
+        """签发 token。scope="eligibility" 是支付前的资格凭证：nonce 以
+        ``elig`` 开头，/key 与 /check 会拒收它——资格凭证换不来密钥。
+
+        前缀必须是**非十六进制**字符串：随机 nonce 是 hex，若用单字符
+        ``e`` 做前缀，1/16 的全权凭证会撞上 e 开头的随机 nonce 被误判
+        （上线首周 CI 抓出来的真 bug）。``elig`` 含非 hex 字符 l，永不撞。
 
         nonce 可外部指定（兑换流程用它把 token 与兑换码绑成同一个 nonce，
         codes.json 的溯源绑定才对得上）。"""
         exp = int(time.time()) + ttl
         if nonce is None:
-            nonce = ("e" if scope == "eligibility" else "") + secrets.token_hex(8)
+            nonce = ("elig" if scope == "eligibility" else "") + secrets.token_hex(8)
         sig = hmac.new(self.secret, "{}.{}".format(exp, nonce).encode(),
                        hashlib.sha256).hexdigest()
         return "{}.{}.{}".format(exp, nonce, sig), exp, nonce
 
     def is_full_nonce(self, nonce):
-        """资格凭证（e 前缀）不能换密钥。None/吊销之外再看前缀。"""
-        return bool(nonce) and not nonce.startswith("e")
+        """资格凭证（elig 前缀）不能换密钥。None/吊销之外再看前缀。"""
+        return bool(nonce) and not nonce.startswith("elig")
 
     def check_token(self, token):
         """合法且未过期且未吊销 → 返回 nonce；否则 None。"""
