@@ -169,6 +169,7 @@
   "source-tracks/ebpf/L1-getting-started/learning-path/03-语言级追踪-uprobe与TLS明文.md": "2026-12-18 16:51:47",
   "source-tracks/ebpf/L1-getting-started/learning-path/04-持续采样-火焰图数据从哪来.md": "2026-12-18 17:05:19",
   "source-tracks/ebpf/L1-getting-started/learning-path/05-文件读写追踪-IO事件的另一半.md": "2026-12-18 17:26:03",
+  "source-tracks/ebpf/L2-runtime/learning-path/06-追踪器生命周期.md": "2026-12-18 19:38:00",
   "source-tracks/engineering/L1-basics/B-树如何使查询更快/index.md": "2024-03-01 11:46:34",
   "source-tracks/engineering/L1-basics/C语言内存使用血与泪教训.md": "2022-10-25 14:09:59",
   "source-tracks/engineering/L1-basics/autoconf使用.md": "2022-06-13 16:14:13",

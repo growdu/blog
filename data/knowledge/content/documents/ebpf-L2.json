@@ -1,0 +1,16 @@
+{
+  "series_id": "L2",
+  "collection_id": "ebpf",
+  "items": [
+    {
+      "id": "L2-runtime-learning-path-06-追踪器生命周期",
+      "title": "追踪器生命周期",
+      "source": "docs/source-tracks/ebpf/L2-runtime/learning-path/06-追踪器生命周期.md",
+      "permalink": "/2026/12/18/source-tracks/ebpf/L2-runtime/learning-path/06-%E8%BF%BD%E8%B8%AA%E5%99%A8%E7%94%9F%E5%91%BD%E5%91%A8%E6%9C%9F/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "L1 挂上的每根钩子都靠谁活着：bpf_tracer 怎么管理一个 BPF 对象从装载到卸载的一生——map 按配置重设、probe/tracepoint/kfunc 三类钩子的统一分派、perf 读取线程、Unix 套接字控制通道，以及进程后启动时 uprobes 的补挂。行号锚定 deepflow v7.2.4-7。"
+    }
+  ]
+}

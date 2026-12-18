@@ -16,7 +16,8 @@
   ],
   "status": "active",
   "series_order": [
-    "L1"
+    "L1",
+    "L2"
   ],
   "recommended_start_series": "L1",
   "related_collections": [],
