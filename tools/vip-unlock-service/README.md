@@ -13,23 +13,26 @@
 
 数据文件由 CI 自动 rsync（见下），**首次安装只有三步手工活**。
 
-## 首次安装（服务器上）
+## 首次安装（服务器上，需要 sudo）
+
+这几步动的是 `/etc` 与 systemd/nginx，本来就要 root——用 sudo 正常执行；
+**唯一的准备动作是把单元里的 `User=` 改成你的部署用户名**（CI rsync 用它
+写文件。不要 chown 成 www-data：服务以谁跑就该让 CI 以谁写，否则下次
+rsync 撞所有权，部署变红。服务只监听 127.0.0.1，nginx 走 TCP 连它，
+以部署用户跑没有任何问题）。
 
 ```bash
 # 0. 前提：CI 已跑过一次 Deploy（service.py 与 data/ 已被 rsync 到
-#    /var/www/blog/vip-service/），或手动从仓库拷。
+#    /var/www/blog/vip-service/，属主是部署用户），或手动从仓库拷。
 
-# 1. 数据目录权限（secret 要可写）
-chown -R www-data:www-data /var/www/blog/vip-service
-
-# 2. systemd
-cp <仓库>/tools/vip-unlock-service/vip-unlock.service /etc/systemd/system/
-systemctl daemon-reload && systemctl enable --now vip-unlock
+# 1. 改单元里的 User=/Group= 为你的部署用户名，然后：
+sudo cp <仓库>/tools/vip-unlock-service/vip-unlock.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now vip-unlock
 systemctl status vip-unlock          # active (running) 即可
 
-# 3. nginx：把 nginx-vip-unlock.conf 的 location 块并进 growdu.cn 的
+# 2. nginx：把 nginx-vip-unlock.conf 的 location 块并进 growdu.cn 的
 #    server{}（记得先在 http{} 里定义 limit_req_zone，见模板注释），
-#    nginx -t && systemctl reload nginx
+sudo nginx -t && sudo systemctl reload nginx
 ```
 
 装好后的自检：
