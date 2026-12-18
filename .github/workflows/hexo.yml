@@ -202,6 +202,9 @@ jobs:
           if [ -f vip/afdian.json ]; then
             cp vip/afdian.json vip-service-data/afdian.json
           fi
+          if [ -f vip/pay.json ]; then
+            cp vip/pay.json vip-service-data/pay.json
+          fi
       - name: Upload vip service data artifact
         uses: actions/upload-artifact@v7
         with:
@@ -420,6 +423,10 @@ jobs:
           SSH_OPTS="-p ${DEPLOY_PORT} -o BatchMode=yes -o ConnectTimeout=20"
           REMOTE="${DEPLOY_USER}@${DEPLOY_HOST}"
           SVC_DIR=/var/www/blog/vip-service
+          # 可选数据件(私有仓里有才同步):afdian.json / pay.json
+          SVC_DATA_EXTRA=""
+          [ -f vip-service-data/afdian.json ] && SVC_DATA_EXTRA="$SVC_DATA_EXTRA vip-service-data/afdian.json"
+          [ -f vip-service-data/pay.json ] && SVC_DATA_EXTRA="$SVC_DATA_EXTRA vip-service-data/pay.json"
           ssh ${SSH_OPTS} "${REMOTE}" "mkdir -p ${SVC_DIR}/data"
           rsync -avz --chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r \
             -e "ssh ${SSH_OPTS}" \
@@ -427,6 +434,7 @@ jobs:
           rsync -avz --chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r \
             -e "ssh ${SSH_OPTS}" \
             vip-service-data/quiz.json vip-service-data/content-key \
+            ${SVC_DATA_EXTRA} \
             "${REMOTE}:${SVC_DIR}/data/"
           if ssh ${SSH_OPTS} "${REMOTE}" "test -f /etc/systemd/system/vip-unlock.service"; then
             ssh ${SSH_OPTS} "${REMOTE}" "systemctl restart vip-unlock" \
