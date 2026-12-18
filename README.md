@@ -213,6 +213,11 @@ CI 现生成。事实（母稿、规则表、台账、代码）进仓库；能�
 | `requirements/` | 依赖清单 | ✅ |
 | `.github/workflows/` | `hexo.yml`（构建部署）、`site-guard.yml`（站点守卫） | ✅ |
 
+**视频线不在本仓**（2026-12-18 起）：出包与上传在 [aiu](https://github.com/growduai/aiu)
+仓（上传线），成片渲染在 [aiv](https://github.com/growduai/aiv) 仓（出片线）。
+本仓只留**知识体系与母稿树**——视频资产怎么接回知识体系，由 aiu 仓按
+`blog.toml` 指过来的地址来守。
+
 ---
 
 ## 六、常用命令
