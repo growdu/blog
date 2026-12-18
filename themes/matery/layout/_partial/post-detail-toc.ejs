@@ -1,13 +1,14 @@
-<%# 目录抽屉版式（2026-12-17）：
+<%# 目录抽屉版式（2026-12-17；2026-12-18 默认改展开）：
     正文不再让出右侧栅格列 —— #main-content 是普通块级元素，宽度与
     无目录页面完全一致（容器 90% / 上限 1250px）。目录改为右侧固定
-    抽屉，默认收起，点开时浮在正文之上、不压缩正文；小于 993px 整层
+    抽屉，默认展开（初始类带 expanded，用户要求进页即见目录），点按钮
+    或点抽屉外任意处收起；浮在正文之上、不压缩正文；小于 993px 整层
     隐藏（hide-on-med-and-down）。抽屉样式见 post.css 的 #toc-aside。 %>
 <div id="main-content">
     <%- partial('_partial/post-detail.ejs') %>
 </div>
 
-<div id="toc-aside" class="hide-on-med-and-down">
+<div id="toc-aside" class="expanded hide-on-med-and-down">
     <div class="toc-widget card" style="background-color: white;">
         <div class="toc-title"><i class="far fa-list-alt"></i>&nbsp;&nbsp;<%- __('toc') %></div>
         <div id="toc-content"></div>
