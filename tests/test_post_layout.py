@@ -125,16 +125,17 @@ def test_the_toc_becomes_an_overlay_drawer():
 
     之前目录在流内占 ``col l3``、正文占 ``col l9``（75%）—— 全屏
     1920 上正文只有 937px，点开关收起目录才到 1250px，同一页面两种
-    宽度。这次正文列拉满、目录改成默认收起的固定抽屉：正文任何视口
-    都等于无目录页面的宽度（90% / 上限 1250px），点开抽屉盖在正文
-    右侧，不压缩正文。
+    宽度。这次正文列拉满、目录改成固定抽屉：正文任何视口都等于无
+    目录页面的宽度（90% / 上限 1250px），抽屉浮在正文右侧，不压缩
+    正文。
 
     这里守的是：
     1. 模板里没有 ``l9``/``col l3`` —— 栅格让列模式退役，正文列
        不再随开关伸缩；
     2. ``#main-content`` 是普通块级元素（正文 = 容器全宽）；
-    3. ``#toc-aside`` 是 fixed 抽屉、默认收起 —— 初始类没有
-       ``expanded``，display 由 CSS 的 none/block 切换；
+    3. ``#toc-aside`` 是 fixed 抽屉、**默认展开**（2026-12-18 用户
+       拍板「进页即见目录」，3bf8a2f2 落地）——初始类带 ``expanded``，
+       display 由 CSS 的 none/block 切换，点按钮或点抽屉外可收起；
     4. ``.toc-fixed`` 随旧栅格一起退役，post.css 与模板都不再有它；
     5. 抽屉 z-index 低于操作条（90）与目录钮（998）—— 抽屉盖着
        正文时，悬浮控件必须仍然可见可点。
@@ -149,8 +150,8 @@ def test_the_toc_becomes_an_overlay_drawer():
     assert '<div id="main-content">' in tpl, (
         "#main-content 不是普通块级元素 —— 正文不再等于容器全宽"
     )
-    assert 'id="toc-aside" class="expanded' not in tpl, (
-        "#toc-aside 初始就展开 —— 抽屉必须默认收起，正文才恒全宽"
+    assert 'id="toc-aside" class="expanded' in tpl, (
+        "#toc-aside 初始没展开 —— 2026-12-18 用户拍板默认展开（进页即见目录）"
     )
     assert "toc-fixed" not in tpl, (
         "模板还有 toc-fixed 的滚动吸附逻辑 —— 抽屉本身是 fixed，不需要"

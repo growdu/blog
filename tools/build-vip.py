@@ -61,7 +61,9 @@ except ImportError:
           "cryptography；CI 侧同在 Build vip pages 步骤里。")
     sys.exit(2)
 
-UNLOCK_FLAG = "vipUnlocked"  # localStorage 键名（M2 明文标记，可 F12 伪造——接受）
+VIP_TOKEN = "vipToken"  # localStorage：服务端签发的 HMAC 凭证（M3）
+VIP_KEY = "vipKey"      # localStorage：凭证校验后下发的内容密钥（hex）
+VIP_WM = "vipWatermark"  # localStorage：零宽水印（M4，兑换码编码，溯源用）
 
 # 极简阅读版式：不依赖主题，自带全部样式。配色取站内正文的观感
 # （米白底、深灰正文、等宽代码块），别加任何动画/装饰。
@@ -304,7 +306,7 @@ def render_landing(articles, index_doc):
         parts.append("</div>")
     script = ("try{if(localStorage.getItem('%s')){"
               "document.getElementById('unlock-chip').textContent='已解锁';}}catch(e){}"
-              % UNLOCK_FLAG)
+              % VIP_TOKEN)
     crumb = "<a href=\"/\">← 返回主站</a>"
     return _page(title, index_doc["description"] if index_doc else "",
                  "".join(parts), noindex=False, crumb=crumb, script=script)
@@ -312,45 +314,59 @@ def render_landing(articles, index_doc):
 
 def render_locked(art, key):
     """阅读页：密文正文 + 解锁后解密；未解锁只见引导卡（无直达解锁中心
-    的链接——拍板 #1，入口只有公开文章里的徽标）。"""
+    的链接——拍板 #1，入口只有公开文章里的徽标）。
+
+    M3：内容密钥**不进页面**——页面 JS 凭 localStorage 里的服务端凭证
+    向 /_unlock/key 换取密钥再解密。凭证无效/过期时清掉残料、保持引导卡。
+    """
     ct_b64, iv_b64 = encrypt_body(art["body_html"], key)
     body = ("<div class=\"notice\">{notice}</div>"
             "<h1>{t}</h1>"
             "<p class=\"desc\">{d}</p>"
             "<div id=\"vip-locked-card\" class=\"notice\">本文需解锁后阅读：在任意"
             "公开文章里寻找 <b>&#128273; 隐藏入口</b>，进入解锁中心答题、全对即解锁。"
-            "同一浏览器解锁一次，全部精华长期可读。</div>"
+            "同一浏览器解锁一次，全部精华长期可读（凭证 30 天有效，过期重答）。</div>"
             "<div id=\"vip-body\"></div>").format(
-        notice="解锁状态在浏览器本地（localStorage）；M3 起换服务端凭证。",
+        notice="正文以密文分发；解密密钥由解锁服务在凭证校验通过后下发。",
         t=_e(art["title"]), d=_e(art["description"]))
     script = """
 (async function(){
-  var CIPHER='%(ct)s', IVB64='%(iv)s', KEYB64='%(key)s';
+  var CIPHER='%(ct)s', IVB64='%(iv)s';
   function b64(u){return Uint8Array.from(atob(u),function(c){return c.charCodeAt(0)});}
+  function hexBytes(h){var u=new Uint8Array(h.length/2);
+    for(var i=0;i<u.length;i++)u[i]=parseInt(h.substr(i*2,2),16);return u;}
   try{
-    if(!localStorage.getItem('%(flag)s'))return;
-    if(!document.getElementById('vip-body'))return;
-    var key=await crypto.subtle.importKey('raw',b64(KEYB64),'AES-GCM',false,['decrypt']);
-    var plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(IVB64)},key,b64(CIPHER));
-    document.getElementById('vip-body').innerHTML=new TextDecoder().decode(plain);
+    var token=null;try{token=localStorage.getItem('%(token)s');}catch(e){}
+    if(!token||!document.getElementById('vip-body'))return;
+    var r=await fetch('/_unlock/key',{headers:{'Authorization':'Bearer '+token}});
+    if(!r.ok){
+      if(r.status===401){try{localStorage.removeItem('%(token)s');}catch(e){}}
+      return;}
+    var data=await r.json();
+    var ck=await crypto.subtle.importKey('raw',hexBytes(data.key),'AES-GCM',
+                                         false,['decrypt']);
+    var plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(IVB64)},ck,b64(CIPHER));
+    var wm=null;try{wm=localStorage.getItem('%(wm)s');}catch(e){}
+    var html=new TextDecoder().decode(plain);
+    if(wm)html=wm+html;  /* 零宽水印垫在正文头：不可见，随复制外传可溯源 */
+    document.getElementById('vip-body').innerHTML=html;
     var card=document.getElementById('vip-locked-card');
     if(card)card.style.display='none';
   }catch(e){console.error('vip unlock render failed',e);}
 })();
-""" % {"ct": ct_b64, "iv": iv_b64, "key": base64.b64encode(key).decode(),
-       "flag": UNLOCK_FLAG}
+""" % {"ct": ct_b64, "iv": iv_b64, "token": VIP_TOKEN, "wm": VIP_WM}
     crumb = "<a href=\"/vip/\">← 返回精华系列</a> · <a href=\"/\">返回主站</a>"
     return _page(art["title"], art["description"], body,
                  noindex=True, crumb=crumb, script=script)
 
 
-def render_unlock_center(quiz):
+def render_unlock_center():
     """解锁中心：入口守卫（?from 必填，拍板 #1）→ 答题 → 全对发凭证。
 
-    题库整包嵌进页面（含答案）——M2 前端校验的接受边界；M3 换服务端
-    出题判分后答案不再下发。
+    M3：题目由解锁服务出（/​_unlock/quiz，**不含答案**），判分也在服务
+    （/​_unlock/answer）——答案从此不进前端 bundle。服务不在/未装时显示
+    「服务暂不可用」屏，部署顺序因此无耦合（前端先上不炸）。
     """
-    quiz_json = json.dumps(quiz, ensure_ascii=False).replace("</", "<\\/")
     body = """
 <div id="s-guard" class="screen">
   <h1>解锁中心</h1>
@@ -370,19 +386,38 @@ def render_unlock_center(quiz):
 </div>
 <div id="s-done" class="screen">
   <h1>已解锁 ✓</h1>
-  <p>凭证已写进这个浏览器（localStorage）。<a href="/vip/">去精华系列 →</a></p>
-  <div class="notice">边界提醒：凭证只在本浏览器有效，换设备/清缓存后需重新解锁
-  （M3 起换服务端凭证）；入口来源：<span id="done-from"></span>。</div>
+  <p>凭证由解锁服务签发，已写进这个浏览器。<a href="/vip/">去精华系列 →</a></p>
+  <div class="notice">凭证 30 天有效，过期重答即可；吊销以服务端为准。
+  入口来源：<span id="done-from"></span>。</div>
+</div>
+<div id="s-pay" class="screen">
+  <h1>资格已通过 ✓ <small class="status-chip">最后一步：支付解锁</small></h1>
+  <p class="desc">你已答对全部题目——回答资格长期有效。完成支付后在此领取兑换码。</p>
+  <div class="notice">1. <a id="pay-link" href="#" target="_blank" rel="noopener"
+     style="font-weight:600">打开爱发电方案页 →</a> 完成支付。<br>
+     2. 回到这里，输入<b>你的爱发电用户 ID</b>（爱发电 App「我的」页可见）领取兑换码。</div>
+  <p style="margin:14px 0"><input id="afdian-id" placeholder="爱发电用户 ID"
+     style="padding:8px 12px;border:1px solid #c9c2ae;border-radius:6px;width:60%%">
+    <button id="btn-lookup" style="padding:8px 16px;border:1px solid #0d6d6d;"
+      class="quiz-opts">领取兑换码</button></p>
+  <div id="pay-result" class="notice" style="display:none"></div>
+  <p class="desc"><a href="/vip/">← 返回精华系列</a></p>
+</div>
+<div id="s-down" class="screen">
+  <h1>解锁服务暂不可用</h1>
+  <div class="notice">出题/判分的服务端这会儿没应答（可能还没安装，或临时重启）。
+  稍后再来；如果持续不可用，说明运维还没装解锁服务——见仓库
+  <code>tools/vip-unlock-service/README.md</code>。</div>
+  <p class="desc"><a href="/vip/">← 返回精华系列</a></p>
 </div>
 <script>
-var QUIZ = %(quiz)s;
-function show(id){['s-guard','s-quiz','s-done'].forEach(function(s){
+function show(id){['s-guard','s-quiz','s-done','s-pay','s-down'].forEach(function(s){
   document.getElementById(s).classList.toggle('on', s===id);});}
 function pickN(arr,n){var c=arr.slice();for(var i=c.length-1;i>0;i--){
   var j=Math.floor(Math.random()*(i+1));var t=c[i];c[i]=c[j];c[j]=t;}return c.slice(0,n);}
 var ROUND=[];
 function renderQuiz(){
-  ROUND=pickN(QUIZ.questions,%(nq)d);
+  ROUND=pickN(QUESTIONS,PICK);
   document.getElementById('q-total').textContent=ROUND.length;
   var f=document.getElementById('quiz-form');f.innerHTML='';
   ROUND.forEach(function(q,qi){
@@ -394,32 +429,95 @@ function renderQuiz(){
   document.getElementById('btn-reroll').style.display='none';
   document.getElementById('quiz-result').style.display='none';
 }
-function grade(){
-  var wrong=[];
-  ROUND.forEach(function(q,qi){
-    var sel=document.querySelector('input[name="q'+qi+'"]:checked');
-    if(!sel||Number(sel.value)!==q.answer)wrong.push(qi+1);});
-  var box=document.getElementById('quiz-result');
-  if(wrong.length===0){
-    try{localStorage.setItem('%(flag)s','1');}catch(e){}
-    document.getElementById('done-from').textContent=
-      new URLSearchParams(location.search).get('from')||'(未知)';
-    show('s-done');return;}
-  box.style.display='block';
-  box.innerHTML='第 '+wrong.join('、')+' 题不对。回公开文章把出处读透再战——'
-    +'答案都能在站上读到。';
-  document.getElementById('btn-reroll').style.display='inline-block';
+function storeFull(j){
+  try{localStorage.setItem('%(token)s',j.token);
+      localStorage.setItem('%(vipkey)s',j.key);
+      if(j.watermark)localStorage.setItem('%(wm)s',j.watermark);}catch(e){}
+  document.getElementById('done-from').textContent=FROM||'(未知)';
+  show('s-done');
 }
+function grade(){
+  var round=ROUND.map(function(q,qi){
+    var sel=document.querySelector('input[name="q'+qi+'"]:checked');
+    return {id:q.id, choice: sel?Number(sel.value):-1};});
+  fetch('/_unlock/answer',{method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({round:round})}).then(function(r){
+      if(r.status===429)throw new Error('rate');
+      return r.json().then(function(j){j._status=r.status;return j;});})
+    .then(function(j){
+      if(j._status===200&&j.ok){
+        if(j.payment_required){
+          document.getElementById('pay-link').href=j.payment_url||'#';
+          show('s-pay');return;}
+        storeFull(j);return;}
+      var box=document.getElementById('quiz-result');
+      box.style.display='block';
+      if(j._status===403){
+        box.innerHTML='有 '+j.wrong.length+' 题不对。回公开文章把出处读透再战——'
+          +'答案都能在站上读到。';
+        document.getElementById('btn-reroll').style.display='inline-block';
+      }else{
+        box.innerHTML='服务返回异常（'+j._status+'），稍后再试。';
+      }})
+    .catch(function(){show('s-down');});
+}
+function lookup(){
+  var aid=document.getElementById('afdian-id').value.trim();
+  var box=document.getElementById('pay-result');
+  if(!aid){box.style.display='block';box.textContent='先填爱发电用户 ID。';return;}
+  fetch('/_unlock/afdian/lookup?afdian_id='+encodeURIComponent(aid))
+    .then(function(r){return r.json().then(function(j){j._status=r.status;return j;});})
+    .then(function(j){
+      box.style.display='block';
+      if(j._status===200&&j.codes&&j.codes.length){
+        var code=j.codes[0];
+        box.innerHTML='领到兑换码 <b>'+code+'</b>（一码一设备，兑后作废）。';
+        var btn=document.createElement('button');
+        btn.textContent='立即兑换';btn.className='quiz-opts';
+        btn.style.cssText='margin-top:8px;padding:8px 16px;background:#0d6d6d;'
+          +'color:#fff;border:1px solid #0d6d6d;border-radius:6px;cursor:pointer';
+        btn.onclick=function(){redeem(code);};
+        box.appendChild(btn);
+      }else if(j._status===200){
+        box.textContent='这个 ID 名下还没有未使用的兑换码——支付完成后几分钟内'
+          +'会出现（爱发电回调有延迟），再试一次。';
+      }else{
+        box.textContent='领取失败（'+j._status+'），稍后再试。';
+      }})
+    .catch(function(){box.style.display='block';
+      box.textContent='网络异常，稍后再试。';});
+}
+function redeem(code){
+  fetch('/_unlock/afdian/redeem',{method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({code:code})}).then(function(r){
+      return r.json().then(function(j){j._status=r.status;return j;});})
+    .then(function(j){
+      if(j._status===200&&j.ok){storeFull(j);return;}
+      var box=document.getElementById('pay-result');
+      box.style.display='block';
+      box.textContent=j._status===409?'这个码已被使用。'
+        :j._status===404?'码不存在——检查输入。':'兑换失败（'+j._status+'）。';})
+    .catch(function(){show('s-down');});
+}
+var QUESTIONS=[],PICK=3,FROM=null;
 (function(){
-  var from=new URLSearchParams(location.search).get('from');
-  if(!from){show('s-guard');return;}
-  document.getElementById('from-chip').textContent='入口：'+from;
-  show('s-quiz');renderQuiz();
-  document.getElementById('btn-submit').onclick=grade;
-  document.getElementById('btn-reroll').onclick=renderQuiz;
+  FROM=new URLSearchParams(location.search).get('from');
+  if(!FROM){show('s-guard');return;}
+  document.getElementById('from-chip').textContent='入口：'+FROM;
+  fetch('/_unlock/quiz').then(function(r){
+      if(!r.ok)throw new Error('bad status');return r.json();})
+    .then(function(q){
+      QUESTIONS=q.questions||[];PICK=q.pick||3;
+      show('s-quiz');renderQuiz();
+      document.getElementById('btn-submit').onclick=grade;
+      document.getElementById('btn-reroll').onclick=renderQuiz;
+      document.getElementById('btn-lookup').onclick=lookup;})
+    .catch(function(){show('s-down');});
 })();
 </script>
-""" % {"quiz": quiz_json, "nq": int(quiz.get("pick", 3)), "flag": UNLOCK_FLAG}
+""" % {"token": VIP_TOKEN, "vipkey": VIP_KEY, "wm": VIP_WM}
     crumb = "<a href=\"/vip/\">← 返回精华系列</a> · <a href=\"/\">返回主站</a>"
     return _page("解锁中心", "精华系列解锁中心：答题全对即解锁。",
                  body, noindex=True, crumb=crumb)
@@ -458,11 +556,8 @@ def main(argv=None):
     (out / "index.html").write_text(render_landing(articles, index_doc),
                                     encoding="utf-8")
 
-    quiz_path = vip_dir / "quiz.json"
-    quiz = json.loads(quiz_path.read_text(encoding="utf-8")) \
-        if quiz_path.is_file() else {"questions": [], "pick": 3}
     (out / "unlock").mkdir(parents=True, exist_ok=True)
-    (out / "unlock" / "index.html").write_text(render_unlock_center(quiz),
+    (out / "unlock" / "index.html").write_text(render_unlock_center(),
                                                encoding="utf-8")
 
     n_pages = 2
