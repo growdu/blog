@@ -101,6 +101,18 @@ class Store:
         self.claims_path = data_dir / "claims.json"
         if not self.claims_path.is_file():
             self.claims_path.write_text('{"claims": {}}\n', encoding="utf-8")
+        # vvip（工程项目开发）挂同一套支付机制：解锁物不是文档而是 GitHub
+        # 私仓 + Organization 邀请。配置在 data/vvip.json（CI 从私有仓同步，
+        # 与落地页读的是同一份），缺席/未启用即整体 404。
+        self.vvip = {"enabled": False}
+        vvip_path = data_dir / "vvip.json"
+        if vvip_path.is_file():
+            self.vvip = json.loads(vvip_path.read_text(encoding="utf-8"))
+
+    # -- vvip ---------------------------------------------------------------
+
+    def vvip_enabled(self):
+        return bool(self.pay.get("enabled")) and bool(self.vvip.get("enabled"))
 
     # -- M4'：收款码申报 -----------------------------------------------------
     # claims.json 是**实时真相**：站长在服务器上改文件批准，下一次查询立刻
@@ -117,24 +129,38 @@ class Store:
                 json.dumps(claims, ensure_ascii=False, indent=1) + "\n",
                 encoding="utf-8")
 
-    def add_claim(self, ref, channel):
-        """登记付款申报（按单号幂等）。返回 (status, ref)。"""
+    def add_claim(self, ref, channel, tier="vip", github_user=None):
+        """登记付款申报（按单号幂等）。tier=vvip 时必须带 GitHub 用户名——
+        批准后的交付物是 Organization 邀请，用户名是对账之外的第二要素。"""
         claims = self._read_claims()["claims"]
         claim = claims.get(ref)
         if claim:
             return ("approved" if claim.get("approved") else "pending"), ref
-        claims[ref] = {"channel": channel, "claimed_at": int(time.time()),
-                       "approved": False, "approved_at": None}
+        entry = {"channel": channel, "claimed_at": int(time.time()),
+                 "approved": False, "approved_at": None, "tier": tier}
+        if github_user:
+            entry["github_user"] = github_user
+        claims[ref] = entry
         self._write_claims({"claims": claims})
         return "pending", ref
 
     def check_claim(self, ref):
-        """查申报状态：approved → 签发会话凭证（含密钥）；pending/未知。"""
+        """查申报状态。
+
+        vip：approved → 当场签发会话凭证（含密钥）。
+        vvip：approved → 不签发凭证——交付物是 GitHub Organization 邀请，
+        由站长批准时在 GitHub 侧手动发出；这里只回确认与 org 信息。
+        """
         claim = self._read_claims()["claims"].get(ref)
         if claim is None:
             return None
         if not claim.get("approved"):
-            return {"status": "pending"}
+            return {"status": "pending", "tier": claim.get("tier", "vip")}
+        if claim.get("tier") == "vvip":
+            return {"status": "approved", "tier": "vvip",
+                    "github_user": claim.get("github_user"),
+                    "org": self.vvip.get("org", ""),
+                    "note": "邀请将发往该 GitHub 用户名，请留意站内信/邮件"}
         token, exp, _ = self.store_issue_for_claim(ref)
         return {"status": "approved", "token": token, "key": self.key,
                 "expires": exp, "watermark": self.watermark_encode(ref)}
@@ -469,7 +495,10 @@ class Handler(BaseHTTPRequestHandler):
                                 "watermark": self.store.watermark_encode(code)})
 
     def _handle_pay_claim(self):
-        """收款码直付：买家提交「渠道+单号」申报（幂等）。"""
+        """收款码直付：买家提交「渠道+单号」申报（幂等）。
+
+        tier=vvip 走同一申报，但要带 github_user（邀请交付物）；vvip 未启用
+        时整层 404。"""
         if not self.store.pay.get("enabled"):
             return self._send(404, {"error": "not found"})
         try:
@@ -479,13 +508,24 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, {"error": "bad json"})
         ref = str(payload.get("ref") or "").strip()
         channel = str(payload.get("channel") or "").strip()
+        tier = str(payload.get("tier") or "vip").strip()
+        github_user = str(payload.get("github_user") or "").strip()
         if not ref or channel not in ("alipay", "wechat"):
             return self._send(400, {"error": "ref 与 channel(alipay|wechat) 必填"})
-        status, _ = self.store.add_claim(ref, channel)
-        return self._send(200, {"ok": True, "ref": ref, "status": status})
+        if tier not in ("vip", "vvip"):
+            return self._send(400, {"error": "tier 必须是 vip|vvip"})
+        if tier == "vvip":
+            if not self.store.vvip_enabled():
+                return self._send(404, {"error": "not found"})
+            if not github_user:
+                return self._send(400, {"error": "vvip 需要 github_user"})
+        status, _ = self.store.add_claim(ref, channel, tier,
+                                         github_user or None)
+        return self._send(200, {"ok": True, "ref": ref, "tier": tier,
+                                "status": status})
 
     def _handle_pay_check(self):
-        """按单号查申报：已批准 → 当场签发会话凭证（12h + sessionStorage）。"""
+        """按单号查申报：vip 已批准当场发凭证；vvip 已批准回邀请确认。"""
         if not self.store.pay.get("enabled"):
             return self._send(404, {"error": "not found"})
         try:
@@ -500,7 +540,8 @@ class Handler(BaseHTTPRequestHandler):
         if result is None:
             return self._send(404, {"error": "unknown ref"})
         if result["status"] == "pending":
-            return self._send(200, {"ok": True, "status": "pending"})
+            return self._send(200, {"ok": True, "status": "pending",
+                                    "tier": result.get("tier", "vip")})
         return self._send(200, {"ok": True, **result})
 
 

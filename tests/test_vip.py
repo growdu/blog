@@ -46,7 +46,7 @@ def _load_build_vip():
 
 
 def _make_vip_fixture(root: Path, *, with_key=True) -> Path:
-    """最小可用私有仓树：_index + 一篇文章 +（可选）内容密钥。"""
+    """最小可用私有仓树：_index + 一篇文章 +（可选）内容密钥 + vvip 配置。"""
     vip = root / "vip"
     art_dir = vip / "demo-first-steps" / "hello-vip"
     art_dir.mkdir(parents=True)
@@ -54,6 +54,9 @@ def _make_vip_fixture(root: Path, *, with_key=True) -> Path:
     (art_dir / "index.md").write_text(_ARTICLE_MD, encoding="utf-8")
     if with_key:
         (vip / "content-key").write_text("ab" * 32 + "\n", encoding="utf-8")
+    (vip / "vvip.json").write_text(json.dumps(
+        {"enabled": True, "org": "growduai", "name": "工程项目开发"}),
+        encoding="utf-8")
     return vip
 
 
@@ -130,6 +133,13 @@ def test_locked_page_hides_plaintext_and_key(tmp_path):
     assert mod.VIP_TOKEN in text, "页面没绑服务端凭证的 localStorage 键"
     assert mod.VIP_WM in text, "水印逻辑缺失——泄露文本将无法溯源"
     assert 'content="noindex"' in text, "阅读页没有 noindex——空壳页会进索引"
+
+    landing = (out / "index.html").read_text(encoding="utf-8")
+    assert "试读占位" in landing, "落地页没列出文章标题（橱窗缺货）"
+    assert "vvip-card" in landing and "工程项目开发" in landing, \
+        "落地页没有 vvip 卡片——第二层产品在 vip 文档里没露出"
+    reading_note = text
+    assert "VVIP" in reading_note, "阅读页没有 vvip 提示——第二层在 vip 文档里没露出"
 
 
 def test_encrypt_decrypt_round_trip(tmp_path):

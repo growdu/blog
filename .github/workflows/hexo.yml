@@ -205,6 +205,9 @@ jobs:
           if [ -f vip/pay.json ]; then
             cp vip/pay.json vip-service-data/pay.json
           fi
+          if [ -f vip/vvip.json ]; then
+            cp vip/vvip.json vip-service-data/vvip.json
+          fi
       - name: Upload vip service data artifact
         uses: actions/upload-artifact@v7
         with:
@@ -427,6 +430,7 @@ jobs:
           SVC_DATA_EXTRA=""
           [ -f vip-service-data/afdian.json ] && SVC_DATA_EXTRA="$SVC_DATA_EXTRA vip-service-data/afdian.json"
           [ -f vip-service-data/pay.json ] && SVC_DATA_EXTRA="$SVC_DATA_EXTRA vip-service-data/pay.json"
+          [ -f vip-service-data/vvip.json ] && SVC_DATA_EXTRA="$SVC_DATA_EXTRA vip-service-data/vvip.json"
           ssh ${SSH_OPTS} "${REMOTE}" "mkdir -p ${SVC_DIR}/data"
           rsync -avz --chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r \
             -e "ssh ${SSH_OPTS}" \

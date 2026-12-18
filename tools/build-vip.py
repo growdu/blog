@@ -283,7 +283,7 @@ def _page(title, description, body, *, noindex, crumb, script=""):
         css=_CSS, crumb=crumb_html, body=body, script=script_html)
 
 
-def render_landing(articles, index_doc):
+def render_landing(articles, index_doc, vvip=None):
     """落地页：橱窗 + 解锁状态（读 localStorage，M2 明文标记）。"""
     intro_html = mistune.html(index_doc["body"]) if index_doc else ""
     groups = {}
@@ -304,6 +304,22 @@ def render_landing(articles, index_doc):
                     url=art["url"], t=_e(art["title"]),
                     d=_e(art["description"] or art["tldr"])))
         parts.append("</div>")
+    if vvip and vvip.get("enabled"):
+        # vvip：工程项目开发——解锁物是私人 GitHub 仓库 + Organization 邀请。
+        # 与 vip 同一套机制（答题资格 → 收款码 → 申报 → 批准），在落地页露出。
+        desc = _e(vvip.get("desc") or
+                  "真实的工程项目开发：解锁私人 GitHub 仓库，接受 Organization 邀请，"
+                  "跟着真实工程迭代学习。")
+        org = _e(vvip.get("org") or "")
+        parts.append(
+            "<div class=\"group\" id=\"vvip-card\"><h2>VVIP · {name}</h2>"
+            "<div class=\"item\"><div class=\"d\" style=\"margin-bottom:8px\">{desc}"
+            "</div><a href=\"/vip/unlock/?tier=vvip&amp;from=/vip/\" "
+            "style=\"font-weight:600\">了解与解锁 VVIP →</a>"
+            "{org_tag}</div></div>".format(
+                name=_e(vvip.get("name") or "工程项目开发"), desc=desc,
+                org_tag=("<div class=\"d\">私有仓库组织：<code>{}</code></div>"
+                         .format(org) if org else "")))
     script = ("try{{if(sessionStorage.getItem('{flag}')||localStorage."
               "getItem('{flag}')){{"
               "document.getElementById('unlock-chip').textContent='已解锁';}}}}"
@@ -313,7 +329,7 @@ def render_landing(articles, index_doc):
                  "".join(parts), noindex=False, crumb=crumb, script=script)
 
 
-def render_locked(art, key):
+def render_locked(art, key, vvip=None):
     """阅读页：密文正文 + 解锁后解密；未解锁只见引导卡（无直达解锁中心
     的链接——拍板 #1，入口只有公开文章里的徽标）。
 
@@ -321,15 +337,22 @@ def render_locked(art, key):
     向 /_unlock/key 换取密钥再解密。凭证无效/过期时清掉残料、保持引导卡。
     """
     ct_b64, iv_b64 = encrypt_body(art["body_html"], key)
+    vvip_note = ""
+    if vvip and vvip.get("enabled"):
+        vvip_note = ("<p class=\"desc\" style=\"margin-top:28px\">更进一步："
+                     "<a href=\"/vip/unlock/?tier=vvip&amp;from=/vip/read/\">"
+                     "VVIP · {}</a>——解锁私人 GitHub 仓库与 Organization 邀请，"
+                     "跟着真实工程项目走。</p>").format(
+            _e(vvip.get("name") or "工程项目开发"))
     body = ("<div class=\"notice\">{notice}</div>"
             "<h1>{t}</h1>"
             "<p class=\"desc\">{d}</p>"
             "<div id=\"vip-locked-card\" class=\"notice\">本文需解锁后阅读：在任意"
             "公开文章里寻找 <b>&#128273; 隐藏入口</b>，进入解锁中心答题、全对即解锁。"
             "同一浏览器解锁一次，全部精华长期可读（凭证 30 天有效，过期重答）。</div>"
-            "<div id=\"vip-body\"></div>").format(
+            "<div id=\"vip-body\"></div>{vvip_note}").format(
         notice="正文以密文分发；解密密钥由解锁服务在凭证校验通过后下发。",
-        t=_e(art["title"]), d=_e(art["description"]))
+        t=_e(art["title"]), d=_e(art["description"]), vvip_note=vvip_note)
     script = """
 (async function(){
   var CIPHER='%(ct)s', IVB64='%(iv)s';
@@ -367,7 +390,7 @@ def render_locked(art, key):
                  noindex=True, crumb=crumb, script=script)
 
 
-def render_unlock_center():
+def render_unlock_center(vvip=None):
     """解锁中心：入口守卫（?from 必填，拍板 #1）→ 答题 → 全对发凭证。
 
     M3：题目由解锁服务出（/​_unlock/quiz，**不含答案**），判分也在服务
@@ -398,8 +421,11 @@ def render_unlock_center():
   入口来源：<span id="done-from"></span>。</div>
 </div>
 <div id="s-pay" class="screen">
-  <h1>资格已通过 ✓ <small class="status-chip">最后一步：支付解锁</small></h1>
-  <p class="desc">你已答对全部题目。扫码付款后回来申报，站长对账批准即可当场解锁。</p>
+  <h1>资格已通过 ✓ <small class="status-chip" id="pay-tier-chip">最后一步：支付解锁</small></h1>
+  <p class="desc" id="pay-desc">你已答对全部题目。扫码付款后回来申报，站长对账批准即可当场解锁。</p>
+  <div class="notice" id="vvip-brief" style="display:none">
+    你解锁的是 <b>VVIP · 工程项目开发</b>：批准后站长会把你的 GitHub 用户名
+    邀请进 Organization，私有仓库即刻可见。</div>
   <div style="display:flex;gap:20px;justify-content:center;margin:18px 0;flex-wrap:wrap">
     <figure style="margin:0;text-align:center">
       <img src="/medias/reward/weixin.jpg" alt="微信收款码"
@@ -417,6 +443,10 @@ def render_unlock_center():
     <b>第 2 步</b>：等站长对账批准（通常当天）。<br>
     <b>第 3 步</b>：批准后回到本页，输入同一单号——当场解锁，本次访问内有效。
   </div>
+  <p id="gh-row" style="margin:14px 0;display:none">
+    <input id="github-user" placeholder="GitHub 用户名（邀请发到这里）"
+       style="padding:8px 12px;border:1px solid #c9c2ae;border-radius:6px;width:60%%">
+  </p>
   <p style="margin:14px 0">
     <label><input type="radio" name="pay-channel" value="alipay" checked> 支付宝</label>&nbsp;
     <label><input type="radio" name="pay-channel" value="wechat"> 微信</label>&nbsp;
@@ -460,6 +490,7 @@ function renderQuiz(){
   document.getElementById('btn-reroll').style.display='none';
   document.getElementById('quiz-result').style.display='none';
 }
+var TIER='vip';
 function storeFull(j, sessionOnly){
   var store = sessionOnly ? sessionStorage : localStorage;
   try{store.setItem('%(token)s',j.token);
@@ -479,7 +510,7 @@ function grade(){
       return r.json().then(function(j){j._status=r.status;return j;});})
     .then(function(j){
       if(j._status===200&&j.ok){
-        if(j.payment_required){show('s-pay');return;}
+        if(j.payment_required){applyTier();show('s-pay');return;}
         storeFull(j,false);return;}
       var box=document.getElementById('quiz-result');
       box.style.display='block';
@@ -498,12 +529,26 @@ function payRef(id){
   if(!ref){box.style.display='block';box.textContent='先填转账单号。';return;}
   return {ref:ref, box:box};
 }
+function applyTier(){
+  if(TIER!=='vvip')return;
+  document.getElementById('pay-tier-chip').textContent='最后一步：支付解锁 VVIP';
+  document.getElementById('pay-desc').textContent=
+    '你已答对全部题目。VVIP 的解锁物是私有 GitHub 仓库 + Organization 邀请。';
+  document.getElementById('vvip-brief').style.display='block';
+  document.getElementById('gh-row').style.display='block';
+}
 function claim(){
   var p=payRef('pay-ref'); if(!p)return;
   var ch=document.querySelector('input[name="pay-channel"]:checked').value;
+  var body={channel:ch, ref:p.ref, tier:TIER};
+  if(TIER==='vvip'){
+    var gh=document.getElementById('github-user').value.trim();
+    if(!gh){p.box.style.display='block';p.box.textContent='先填 GitHub 用户名——邀请发到这里。';return;}
+    body.github_user=gh;
+  }
   fetch('/_unlock/pay/claim',{method:'POST',
     headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({channel:ch, ref:p.ref})}).then(function(r){
+    body:JSON.stringify(body)}).then(function(r){
       return r.json().then(function(j){j._status=r.status;return j;});})
     .then(function(j){
       p.box.style.display='block';
@@ -527,6 +572,11 @@ function checkRef(){
     .then(function(j){
       if(j._status===200&&j.ok&&j.status==='approved'){
         p.box.style.display='block';
+        if(j.tier==='vvip'){
+          p.box.innerHTML='已批准——Organization <b>'+ (j.org||'(org)') +
+            '</b> 的邀请将发往 GitHub 用户 <b>'+(j.github_user||'?')+
+            '</b>，请留意 GitHub 通知/邮箱。私仓即刻可见。';
+          return;}
         p.box.textContent='已批准——正在开通…';
         storeFull(j,true);  /* 付款通道的凭证只活本次会话 */
         return;}
@@ -542,8 +592,9 @@ function checkRef(){
 var QUESTIONS=[],PICK=3,FROM=null;
 (function(){
   FROM=new URLSearchParams(location.search).get('from');
+  TIER=new URLSearchParams(location.search).get('tier')||'vip';
   if(!FROM){show('s-guard');return;}
-  document.getElementById('from-chip').textContent='入口：'+FROM;
+  document.getElementById('from-chip').textContent='入口：'+FROM+(TIER==='vvip'?' · VVIP':'');
   fetch('/_unlock/quiz').then(function(r){
       if(!r.ok)throw new Error('bad status');return r.json();})
     .then(function(q){
@@ -591,19 +642,26 @@ def main(argv=None):
         index_doc = parse_article(index_path)
 
     articles = collect(vip_dir)
+    vvip = {"enabled": False}
+    vvip_path = vip_dir / "vvip.json"
+    if vvip_path.is_file():
+        try:
+            vvip = json.loads(vvip_path.read_text(encoding="utf-8"))
+        except ValueError as exc:
+            raise SystemExit("错误：{} 不是合法 JSON：{}".format(vvip_path, exc))
     out.mkdir(parents=True, exist_ok=True)
-    (out / "index.html").write_text(render_landing(articles, index_doc),
+    (out / "index.html").write_text(render_landing(articles, index_doc, vvip),
                                     encoding="utf-8")
 
     (out / "unlock").mkdir(parents=True, exist_ok=True)
-    (out / "unlock" / "index.html").write_text(render_unlock_center(),
+    (out / "unlock" / "index.html").write_text(render_unlock_center(vvip),
                                                encoding="utf-8")
 
     n_pages = 2
     for art in articles:
         page_dir = out / "read" / art["group"] / art["slug"]
         page_dir.mkdir(parents=True, exist_ok=True)
-        (page_dir / "index.html").write_text(render_locked(art, key),
+        (page_dir / "index.html").write_text(render_locked(art, key, vvip),
                                              encoding="utf-8")
         n_pages += 1
     print("精华页直出：文章 {}（落地页 + 解锁中心 + 阅读页共 {}）→ {}".format(

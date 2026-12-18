@@ -330,8 +330,8 @@ def test_pay_claim_then_pending_then_approved(service_pay):
     base, data, mod = service_pay
     status, body = _post(base + "/pay/claim",
                          {"channel": "alipay", "ref": "202612189999"})
-    assert status == 200 and body == {"ok": True, "ref": "202612189999",
-                                      "status": "pending"}
+    assert status == 200 and body["ref"] == "202612189999"
+    assert body["status"] == "pending" and body["tier"] == "vip"
     # 重复申报幂等，不覆盖
     status, body2 = _post(base + "/pay/claim",
                           {"channel": "wechat", "ref": "202612189999"})
@@ -364,3 +364,47 @@ def test_pay_claim_validation(service_pay):
     assert _post(base + "/pay/claim", {"channel": "unionpay", "ref": "R"})[0] == 400
     assert _post(base + "/pay/claim", {"channel": "alipay", "ref": ""})[0] == 400
     assert _post(base + "/pay/check", {"ref": "不存在的单号"})[0] == 404
+
+
+# -- vvip：工程项目开发（GitHub 私仓 + Organization 邀请） -------------------
+
+@pytest.fixture()
+def service_vvip(service_pay):
+    base, data, mod = service_pay
+    (data / "vvip.json").write_text(json.dumps(
+        {"enabled": True, "org": "growduai"}), encoding="utf-8")
+    mod.Handler.store = mod.Store(data)
+    return base, data, mod
+
+
+def test_vvip_claim_requires_github_user(service_vvip):
+    """vvip 申报必须带 GitHub 用户名——批准后的交付物是发给它的邀请。"""
+    base, _, _ = service_vvip
+    assert _post(base + "/pay/claim", {"channel": "alipay", "ref": "V1",
+                                       "tier": "vvip"})[0] == 400
+    status, body = _post(base + "/pay/claim",
+                         {"channel": "alipay", "ref": "V1", "tier": "vvip",
+                          "github_user": "someone"})
+    assert status == 200 and body["tier"] == "vvip"
+
+
+def test_vvip_disabled_when_flag_off(service_pay):
+    """pay.json 没开 vvip 时，tier=vvip 整层 404。"""
+    base, _, _ = service_pay
+    assert _post(base + "/pay/claim", {"channel": "alipay", "ref": "V2",
+                                       "tier": "vvip",
+                                       "github_user": "someone"})[0] == 404
+
+
+def test_vvip_check_approved_returns_invite_info_not_token(service_vvip):
+    """vvip 批准后不发凭证——交付物是 Organization 邀请，回 org 与用户名。"""
+    base, data, _ = service_vvip
+    _post(base + "/pay/claim", {"channel": "alipay", "ref": "V3",
+                                "tier": "vvip", "github_user": "someone"})
+    saved = json.loads((data / "claims.json").read_text())
+    saved["claims"]["V3"]["approved"] = True
+    (data / "claims.json").write_text(json.dumps(saved, ensure_ascii=False))
+    status, body = _post(base + "/pay/check", {"ref": "V3"})
+    assert status == 200 and body["status"] == "approved" and body["tier"] == "vvip"
+    assert body["org"] == "growduai" and body["github_user"] == "someone"
+    assert "token" not in body, "vvip 批准不该发内容密钥——它的解锁物是 GitHub 邀请"
