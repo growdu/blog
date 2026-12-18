@@ -31,6 +31,16 @@
       "role": "core",
       "status": "published",
       "summary": "语音合成怎么搬回自己机器上？这一篇按「中文支持 × 硬件门槛 × 许可协议」给一张本地 TTS 选型地图（Piper、MeloTTS、CosyVoice、GPT-SoVITS、IndexTTS），再走两条最小部署路径：CPU 上的 Piper 与 GPU 上中文优先的 CosyVoice，外加克隆特定音色的路线与协议红线。"
+    },
+    {
+      "id": "L8-multimodal-local-asr",
+      "title": "本地语音识别：Whisper 与中文开源方案",
+      "source": "docs/source-tracks/llm-dev/L8-multimodal/local-asr/index.md",
+      "permalink": "/2026/12/18/source-tracks/llm-dev/L8-multimodal/local-asr/",
+      "order": 30,
+      "role": "core",
+      "status": "published",
+      "summary": "语音怎么变成文字？这一篇按「识别语言 × 部署形态 × 许可协议」给一张本地 ASR 选型地图（Whisper、Faster-Whisper、FunASR、SenseVoice、sherpa-onnx），走两条最小部署路径：Whisper 家族的十行代码与 FunASR 的中文全家桶，最后听、想、说三件套拼成完整的本地语音助手。"
     }
   ]
 }
