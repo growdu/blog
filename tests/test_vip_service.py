@@ -62,6 +62,24 @@ def service(tmp_path):
     thread.join()
 
 
+@pytest.fixture()
+def service_paid(service):
+    """爱发电已启用的同款服务（M4 支付链路）。"""
+    base, data, mod = service
+    (data / "afdian.json").write_text(json.dumps({
+        "enabled": True, "user_id": "uid-test-123",
+        "plan_id": "plan66", "url": "https://afdian.net/a/example",
+    }), encoding="utf-8")
+    mod.Handler.store = mod.Store(data)  # 重新装载（afdian 在 Store 构造时读）
+    return base, data, mod
+
+
+def _afdian_sign(user_id, order):
+    import hashlib
+    params = json.dumps(order, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.md5((user_id + params).encode("utf-8")).hexdigest()
+
+
 def _get(url, token=None):
     req = urllib.request.Request(url)
     if token:
@@ -163,3 +181,125 @@ def test_rate_limit_trips(service):
 
 def mod_rate_limit():
     return _load_service().RATE_LIMIT
+
+
+# -- M4：支付链路 -----------------------------------------------------------
+
+_ORDER = {"out_trade_no": "202612181200001", "user_id": "afdwuyou123",
+          "plan_id": "plan66", "status": "success", "month": 1,
+          "total_amount": "1000.00", "show_amount": "1000.00",
+          "remark": "", "redeem_id": "", "discount": "0.00"}
+
+_ALL_ANSWERS = {"q1": 2, "q2": 0, "q3": 3}
+
+
+def test_webhook_disabled_returns_404(service):
+    """爱发电未配置时支付端点整体下线（M3 行为不变）。"""
+    base, _, _ = service
+    assert _post(base + "/afdian/webhook", {"sign": "x", "data": {"orders": []}})[0] == 404
+    assert _get(base + "/afdian/lookup?afdian_id=x")[0] == 404
+    assert _post(base + "/afdian/redeem", {"code": "VIP-AAAAA-BBBBB"})[0] == 404
+
+
+def test_answer_without_payment_still_full_token(service):
+    """未启用支付时，答题全对仍直接发全权 token（M3 行为）。"""
+    base, _, _ = service
+    status, granted = _post(base + "/answer", {"round": [
+        {"id": q, "choice": c} for q, c in _ALL_ANSWERS.items()
+        if q in ("q1", "q2")]})
+    assert status == 200 and granted["token"] and granted["key"]
+    assert not granted.get("payment_required")
+
+
+def _quiz_and_pass(base, expect_payment):
+    status, body = _get(base + "/quiz")
+    round_ = [{"id": q["id"], "choice": _ALL_ANSWERS[q["id"]]}
+              for q in body["questions"]]
+    status, granted = _post(base + "/answer", {"round": round_})
+    assert status == 200
+    assert granted.get("payment_required") is expect_payment
+    return granted
+
+
+def test_answer_with_payment_requires_payment(service_paid):
+    """M4 核心分流：答题通过只发资格凭证，换不来密钥。"""
+    base, _, mod = service_paid
+    granted = _quiz_and_pass(base, expect_payment=True)
+    assert granted["payment_url"].startswith("https://afdian.net/")
+    nonce = mod.Handler.store.check_token(granted["eligibility"])
+    assert nonce and nonce.startswith("e"), "资格凭证应带 e 前缀"
+    assert _get(base + "/key", token=granted["eligibility"])[0] == 401, \
+        "资格凭证换到了密钥——资格闸失效!"
+
+
+def test_webhook_issues_code_idempotently(service_paid):
+    base, data, mod = service_paid
+    sign = _afdian_sign("uid-test-123", _ORDER)
+    payload = {"ec": 200, "sign": sign, "data": {"orders": [_ORDER]}}
+    status, body = _post(base + "/afdian/webhook", payload)
+    assert status == 200 and len(body["codes"]) == 1, body
+    code = body["codes"][0]
+    # 幂等：同订单重推拿同一个码
+    status, body2 = _post(base + "/afdian/webhook", payload)
+    assert body2["codes"] == [code]
+    # 落盘
+    assert code in json.loads(
+        (data / "codes.json").read_text())["codes"]
+
+
+def test_webhook_rejects_bad_sign_and_other_plans(service_paid):
+    base, _, _ = service_paid
+    # 假签名
+    bad = {"ec": 200, "sign": "0" * 32, "data": {"orders": [_ORDER]}}
+    assert _post(base + "/afdian/webhook", bad)[0] == 403
+    # 非目标方案：验签通过但不发码
+    other = dict(_ORDER, out_trade_no="other1", plan_id="plan77")
+    sign = _afdian_sign("uid-test-123", other)
+    status, body = _post(base + "/afdian/webhook",
+                         {"ec": 200, "sign": sign,
+                          "data": {"orders": [other]}})
+    assert status == 200 and body["codes"] == []
+
+
+def test_lookup_and_redeem_full_flow(service_paid):
+    """领码 → 兑换 → 全权凭证可换密钥；码一次性；水印可还原码。"""
+    base, data, mod = service_paid
+    sign = _afdian_sign("uid-test-123", _ORDER)
+    _, issued = _post(base + "/afdian/webhook",
+                      {"ec": 200, "sign": sign, "data": {"orders": [_ORDER]}})
+    code = issued["codes"][0]
+
+    # 买家凭爱发电 ID 领码
+    status, body = _get(base + "/afdian/lookup?afdian_id=afdwuyou123")
+    assert status == 200 and code in body["codes"]
+
+    # 兑换 → 全权 token + 密钥 + 水印
+    status, granted = _post(base + "/afdian/redeem", {"code": code})
+    assert status == 200 and granted["ok"]
+    assert _get(base + "/key", token=granted["token"]) == (200, {"key": _KEY_HEX}), \
+        "兑换的 token 换不到密钥——不是全权凭证"
+
+    # 水印零宽编码可还原出码（溯源的根）
+    wm = granted["watermark"]
+    bits = "".join({"​": "0", "‌": "1"}[ch] for ch in wm)
+    assert bytes(int(bits[i:i + 8], 2) for i in range(0, len(bits), 8)
+                 ).decode("utf-8") == code
+
+    # 码一次性：重兑 409；未知码 404
+    assert _post(base + "/afdian/redeem", {"code": code})[0] == 409
+    assert _post(base + "/afdian/redeem", {"code": "VIP-ZZZZZ-ZZZZZ"})[0] == 404
+
+    # codes.json 里的绑定可溯源：nonce ↔ code
+    saved = json.loads((data / "codes.json").read_text())["codes"][code]
+    nonce = granted["token"].split(".")[1]
+    assert saved["redeemed"]["nonce"] == nonce
+
+
+def test_wrong_answers_then_payment_flow_still_gated(service_paid):
+    """资格闸之外的原样保留：答错仍 403。"""
+    base, _, _ = service_paid
+    status, body = _get(base + "/quiz")
+    bad = [{"id": q["id"], "choice": (_ALL_ANSWERS[q["id"]] + 1) % 4}
+           for q in body["questions"]]
+    status, body = _post(base + "/answer", {"round": bad})
+    assert status == 403 and body["wrong"]

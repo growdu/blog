@@ -197,6 +197,11 @@ jobs:
           cp vip/quiz.json vip-service-data/quiz.json
           cp vip/content-key vip-service-data/content-key
           cp tools/vip-unlock-service/service.py vip-service-data/service.py
+          # 爱发电配置可选:私有仓里没建 afdian.json 就是「支付未启用」,
+          # 服务的 M4 端点整体 404(M3 行为)——这是特性开关,不是缺失。
+          if [ -f vip/afdian.json ]; then
+            cp vip/afdian.json vip-service-data/afdian.json
+          fi
       - name: Upload vip service data artifact
         uses: actions/upload-artifact@v7
         with:

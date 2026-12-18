@@ -42,6 +42,7 @@ import secrets
 import sys
 import threading
 import time
+import urllib.parse
 from collections import defaultdict, deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -80,6 +81,89 @@ class Store:
         self.revoked_path = data_dir / "revoked.json"
         self.lock = threading.Lock()
         self._attempts = defaultdict(deque)  # ip → deque[timestamp]
+        # -- M4：爱发电付费 ------------------------------------------------
+        # afdian.json 缺席/未启用时，/answer 仍直接发全权 token（M3 行为），
+        # 支付链路整体下线——配置即切换，部署顺序解耦。
+        self.afdian = {"enabled": False}
+        afdian_path = data_dir / "afdian.json"
+        if afdian_path.is_file():
+            self.afdian = json.loads(afdian_path.read_text(encoding="utf-8"))
+        self.codes_path = data_dir / "codes.json"
+        self.codes = {"orders": {}, "codes": {}}
+        if self.codes_path.is_file():
+            self.codes = json.loads(self.codes_path.read_text(encoding="utf-8"))
+
+    # -- M4：兑换码 ---------------------------------------------------------
+
+    def issue_code(self, order_id, afdian_user, plan_id):
+        """按订单幂等发码（爱发电会重推 webhook）。返回兑换码。"""
+        with self.lock:
+            order = self.codes["orders"].get(order_id)
+            if order:
+                return order["code"]
+            alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # 去掉易混字符
+            code = "VIP-" + "-".join(
+                "".join(secrets.choice(alphabet) for _ in range(5))
+                for _ in range(2))
+            self.codes["orders"][order_id] = {
+                "code": code, "afdian_user": afdian_user,
+                "plan_id": plan_id, "issued_at": int(time.time())}
+            self.codes["codes"][code] = {
+                "order": order_id, "afdian_user": afdian_user,
+                "plan_id": plan_id, "issued_at": int(time.time()),
+                "redeemed": None}
+            self.codes_path.write_text(
+                json.dumps(self.codes, ensure_ascii=False, indent=1) + "\n",
+                encoding="utf-8")
+            return code
+
+    def lookup_codes(self, afdian_user):
+        """买家凭爱发电用户 ID 查自己名下的码（未兑的）。"""
+        with self.lock:
+            return [c for c, info in self.codes["codes"].items()
+                    if info["afdian_user"] == afdian_user
+                    and not info["redeemed"]]
+
+    def redeem(self, code):
+        """兑换码 → 消耗并绑定 nonce。返回 (nonce, code) 或 None/「used」。"""
+        with self.lock:
+            info = self.codes["codes"].get(code)
+            if info is None:
+                return None
+            if info["redeemed"]:
+                return "used"
+            nonce = secrets.token_hex(8)
+            info["redeemed"] = {"nonce": nonce, "at": int(time.time())}
+            self.codes_path.write_text(
+                json.dumps(self.codes, ensure_ascii=False, indent=1) + "\n",
+                encoding="utf-8")
+            return nonce, code
+
+    def verify_afdian_sign(self, order, sign):
+        """爱发电 webhook 签名校验：md5(user_id + order 的紧凑 JSON)。
+
+        文档口径的两种序列化都试（键序与分隔符的平台差异），都不中即假。
+        user_id 在 afdian.json 配置——它是这个校验的根密钥。
+        """
+        import hashlib
+        user_id = str(self.afdian.get("user_id", ""))
+        if not user_id or not sign:
+            return False
+        for candidate in (
+                json.dumps(order, ensure_ascii=False, separators=(",", ":")),
+                json.dumps(order, separators=(",", ":")),
+                json.dumps(order, ensure_ascii=False)):
+            if hmac.compare_digest(
+                    hashlib.md5((user_id + candidate).encode("utf-8")).hexdigest(),
+                    str(sign).lower()):
+                return True
+        return False
+
+    def watermark_encode(self, code):
+        """兑换码 → 零宽字符水印（正文里不可见，泄露可溯源到码）。"""
+        bits = "".join(format(b, "08b") for b in code.encode("utf-8"))
+        table = {"0": "​", "1": "‌"}  # 零宽空格 / 零宽非连接符
+        return "".join(table[b] for b in bits)
 
     # -- 题库 -------------------------------------------------------------
 
@@ -118,12 +202,22 @@ class Store:
 
     # -- token ------------------------------------------------------------
 
-    def issue_token(self):
-        exp = int(time.time()) + TOKEN_TTL_SECONDS
-        nonce = secrets.token_hex(8)
+    def issue_token(self, ttl=TOKEN_TTL_SECONDS, scope="full", nonce=None):
+        """签发 token。scope="eligibility" 是支付前的资格凭证：nonce 以 e
+        开头，/key 与 /check 会拒收它——资格凭证换不来密钥。
+
+        nonce 可外部指定（兑换流程用它把 token 与兑换码绑成同一个 nonce，
+        codes.json 的溯源绑定才对得上）。"""
+        exp = int(time.time()) + ttl
+        if nonce is None:
+            nonce = ("e" if scope == "eligibility" else "") + secrets.token_hex(8)
         sig = hmac.new(self.secret, "{}.{}".format(exp, nonce).encode(),
                        hashlib.sha256).hexdigest()
         return "{}.{}.{}".format(exp, nonce, sig), exp, nonce
+
+    def is_full_nonce(self, nonce):
+        """资格凭证（e 前缀）不能换密钥。None/吊销之外再看前缀。"""
+        return bool(nonce) and not nonce.startswith("e")
 
     def check_token(self, token):
         """合法且未过期且未吊销 → 返回 nonce；否则 None。"""
@@ -210,20 +304,37 @@ class Handler(BaseHTTPRequestHandler):
                                         self.store.pick)})
         if path == "/check":
             nonce = self.store.check_token(self._token_from_header() or "")
-            if nonce is None:
+            if nonce is None or not self.store.is_full_nonce(nonce):
                 return self._send(401, {"error": "invalid token"})
             return self._send(204)
         if path == "/key":
             nonce = self.store.check_token(self._token_from_header() or "")
-            if nonce is None:
+            if nonce is None or not self.store.is_full_nonce(nonce):
                 return self._send(401, {"error": "invalid token"})
             return self._send(200, {"key": self.store.key})
+        if path == "/afdian/lookup":
+            if not self.store.afdian.get("enabled"):
+                return self._send(404, {"error": "not found"})
+            qs = urllib.parse.parse_qs(
+                urllib.parse.urlparse(self.path).query)
+            afdian_id = (qs.get("afdian_id") or [""])[0].strip()
+            if not afdian_id:
+                return self._send(400, {"error": "afdian_id required"})
+            codes = self.store.lookup_codes(afdian_id)
+            return self._send(200, {"codes": codes})
         return self._send(404, {"error": "not found"})
 
     def do_POST(self):
         path = self.path.split("?")[0]
-        if path != "/answer":
-            return self._send(404, {"error": "not found"})
+        if path == "/answer":
+            return self._handle_answer()
+        if path == "/afdian/webhook":
+            return self._handle_afdian_webhook()
+        if path == "/afdian/redeem":
+            return self._handle_afdian_redeem()
+        return self._send(404, {"error": "not found"})
+
+    def _handle_answer(self):
         if not self.store.allow(self._client_ip()):
             return self._send(429, {"error": "rate limited，慢点来"})
         try:
@@ -235,9 +346,69 @@ class Handler(BaseHTTPRequestHandler):
         ok, wrong = self.store.grade(round_answers)
         if not ok:
             return self._send(403, {"ok": False, "wrong": wrong})
+        if self.store.afdian.get("enabled"):
+            # M4：答题只是支付前的资格闸——发 10 分钟资格凭证，换不来密钥。
+            token, exp, _ = self.store.issue_token(ttl=600, scope="eligibility")
+            return self._send(200, {"ok": True, "payment_required": True,
+                                    "eligibility": token, "expires": exp,
+                                    "payment_url": self.store.afdian.get("url", "")})
         token, exp, _ = self.store.issue_token()
         return self._send(200, {"ok": True, "token": token, "key": self.store.key,
                                 "expires": exp})
+
+    def _handle_afdian_webhook(self):
+        """爱发电回调：验签 → 成功订单按计划幂等发码。
+
+        同一订单重推返回同一个码（idempotent）；plan_id 在 afdian.json 配置，
+        不匹配的订单收下但不发码（比如普通赞助）。
+        """
+        if not self.store.afdian.get("enabled"):
+            return self._send(404, {"error": "not found"})
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            return self._send(400, {"error": "bad json"})
+        sign = payload.get("sign", "")
+        orders = (payload.get("data") or {}).get("orders") or []
+        issued = []
+        for order in orders:
+            if not self.store.verify_afdian_sign(order, sign):
+                print("afdian webhook 验签失败: {}".format(
+                    order.get("out_trade_no")))
+                return self._send(403, {"error": "bad sign"})
+            if str(order.get("status")) != "success" \
+                    or str(order.get("plan_id")) != str(
+                        self.store.afdian.get("plan_id", "")):
+                continue  # 非目标方案/未支付成功——收下不发码
+            code = self.store.issue_code(
+                order.get("out_trade_no"), order.get("user_id"),
+                order.get("plan_id"))
+            issued.append(code)
+        return self._send(200, {"ok": True, "codes": issued})
+
+    def _handle_afdian_redeem(self):
+        if not self.store.afdian.get("enabled"):
+            return self._send(404, {"error": "not found"})
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            return self._send(400, {"error": "bad json"})
+        code = str(payload.get("code") or "").strip().upper()
+        if not code:
+            return self._send(400, {"error": "code required"})
+        result = self.store.redeem(code)
+        if result is None:
+            return self._send(404, {"error": "unknown code"})
+        if result == "used":
+            return self._send(409, {"error": "code already redeemed"})
+        nonce, _ = result
+        token, exp, _ = self.store.issue_token(nonce=nonce)
+        # 溯源绑定：nonce ↔ 兑换码（codes.json 里已记 redeemed.nonce）
+        return self._send(200, {"ok": True, "token": token, "key": self.store.key,
+                                "expires": exp,
+                                "watermark": self.store.watermark_encode(code)})
 
 
 def quiz_n():

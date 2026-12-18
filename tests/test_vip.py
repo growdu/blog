@@ -128,6 +128,7 @@ def test_locked_page_hides_plaintext_and_key(tmp_path):
     assert "_unlock/key" in text, "页面没有凭 token 换密钥的逻辑"
     assert "AES-GCM" in text and "localStorage" in text, "解密脚本缺失"
     assert mod.VIP_TOKEN in text, "页面没绑服务端凭证的 localStorage 键"
+    assert mod.VIP_WM in text, "水印逻辑缺失——泄露文本将无法溯源"
     assert 'content="noindex"' in text, "阅读页没有 noindex——空壳页会进索引"
 
 
@@ -160,6 +161,11 @@ def test_unlock_center_calls_service_and_keeps_entry_guard(tmp_path):
         "答题通过后没有写服务端凭证与密钥"
     assert "s-guard" in page and "s-down" in page, (
         "没有守卫屏/服务不可用屏——直达该劝返、服务挂了该兜底")
+    # M4：支付屏与领码/兑换流程在场，分支由服务端 payment_required 驱动
+    assert "s-pay" in page and "payment_required" in page, \
+        "没有支付屏——M4 的资格闸分支丢了"
+    assert "/_unlock/afdian/lookup" in page and "/_unlock/afdian/redeem" in page, \
+        "领码/兑换的端点调用丢了"
 
 
 def test_badge_injected_exactly_once_and_deterministic(tmp_path):

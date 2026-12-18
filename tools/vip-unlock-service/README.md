@@ -58,7 +58,43 @@ curl -s https://growdu.cn/_unlock/quiz | head  # 出题，无 answer 字段
 | 吊销某个凭证 | 把它的 nonce 加进 `/var/www/blog/vip-service/data/revoked.json`（JSON 数组），即刻生效 |
 | 吊销全部凭证 | 删掉 `data/secret`，重启服务（自动重新生成） |
 | 换正文密钥 | 私有仓换 `content-key` → 推送（所有锁定页重加密，旧凭证拿旧密钥会解不开，需重新解锁） |
+| **开启付费（M4）** | 私有仓建 `afdian.json`（见下节）→ 推送；关闭就把 `enabled` 改 false |
+| 补发兑换码 | 服务器 `data/codes.json` 里按订单查码；人工补发 = 直接把码发给买家 |
 | 调每轮题数 | 单元里 `Environment=VIP_QUIZ_N=`（3–5，拍板） |
+
+## 爱发电付费配置（M4）
+
+**前置**：爱发电账号 → 创建一个固定方案（如「精华系列解锁」），拿到
+`user_id`（爱发电后台可见）与方案的 `plan_id`（方案页 URL 里）。
+
+**私有仓建 `vip/afdian.json`**：
+
+```json
+{
+  "enabled": true,
+  "user_id": "你的爱发电 user_id",
+  "plan_id": "你的方案 plan_id",
+  "url": "https://afdian.net/a/<你的主页>"
+}
+```
+
+**爱发电后台 → 开发者 → Webhook 地址填**：
+
+```
+https://growdu.cn/_unlock/afdian/webhook
+```
+
+推送后 CI 自动部署；服务的 `/answer` 立即切换为「资格闸」模式：答题全对
+只发 10 分钟资格凭证，解锁中心展示支付步骤 → 买家支付 → 爱发电回调按订单
+幂等发码（`codes.json`）→ 买家输入爱发电用户 ID 领码 → 兑换换全权凭证
+（绑定兑换码，正文渲染时垫零宽水印，泄露文本可溯源到码）。
+
+**关掉付费**：`enabled` 改 false → 推送；`/answer` 恢复 M3 行为（答题直接
+发全权凭证），webhook 端点整体 404。
+
+边界：签名校验用 md5(user_id + 订单紧凑 JSON)（爱发电文档口径，两种序列
+化都试）；回调无用户身份，码按 `user_id` 关联——爱发电用户 ID 是随机串，
+猜不中；限频与幂等照旧。
 
 ## 边界（诚实声明）
 
@@ -66,4 +102,5 @@ curl -s https://growdu.cn/_unlock/quiz | head  # 出题，无 answer 字段
   nginx 加 `limit_req`；
 - 解锁后密钥存浏览器 localStorage——**拿到密钥的人可以一直本地解密**，吊销只
   对「服务端再取」有效；这是无注册系统的设计边界（设计 §10）；
-- M4 支付 webhook 落在本服务，当前未实现。
+- M4 支付 webhook 落在本服务（爱发电）：`afdian.json` 未配置时整体 404，
+  配置后按订单幂等发码、码一次性、兑换绑 nonce 可溯源。

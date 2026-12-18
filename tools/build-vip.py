@@ -63,6 +63,7 @@ except ImportError:
 
 VIP_TOKEN = "vipToken"  # localStorage：服务端签发的 HMAC 凭证（M3）
 VIP_KEY = "vipKey"      # localStorage：凭证校验后下发的内容密钥（hex）
+VIP_WM = "vipWatermark"  # localStorage：零宽水印（M4，兑换码编码，溯源用）
 
 # 极简阅读版式：不依赖主题，自带全部样式。配色取站内正文的观感
 # （米白底、深灰正文、等宽代码块），别加任何动画/装饰。
@@ -345,12 +346,15 @@ def render_locked(art, key):
     var ck=await crypto.subtle.importKey('raw',hexBytes(data.key),'AES-GCM',
                                          false,['decrypt']);
     var plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(IVB64)},ck,b64(CIPHER));
-    document.getElementById('vip-body').innerHTML=new TextDecoder().decode(plain);
+    var wm=null;try{wm=localStorage.getItem('%(wm)s');}catch(e){}
+    var html=new TextDecoder().decode(plain);
+    if(wm)html=wm+html;  /* 零宽水印垫在正文头：不可见，随复制外传可溯源 */
+    document.getElementById('vip-body').innerHTML=html;
     var card=document.getElementById('vip-locked-card');
     if(card)card.style.display='none';
   }catch(e){console.error('vip unlock render failed',e);}
 })();
-""" % {"ct": ct_b64, "iv": iv_b64, "token": VIP_TOKEN}
+""" % {"ct": ct_b64, "iv": iv_b64, "token": VIP_TOKEN, "wm": VIP_WM}
     crumb = "<a href=\"/vip/\">← 返回精华系列</a> · <a href=\"/\">返回主站</a>"
     return _page(art["title"], art["description"], body,
                  noindex=True, crumb=crumb, script=script)
@@ -386,6 +390,19 @@ def render_unlock_center():
   <div class="notice">凭证 30 天有效，过期重答即可；吊销以服务端为准。
   入口来源：<span id="done-from"></span>。</div>
 </div>
+<div id="s-pay" class="screen">
+  <h1>资格已通过 ✓ <small class="status-chip">最后一步：支付解锁</small></h1>
+  <p class="desc">你已答对全部题目——回答资格长期有效。完成支付后在此领取兑换码。</p>
+  <div class="notice">1. <a id="pay-link" href="#" target="_blank" rel="noopener"
+     style="font-weight:600">打开爱发电方案页 →</a> 完成支付。<br>
+     2. 回到这里，输入<b>你的爱发电用户 ID</b>（爱发电 App「我的」页可见）领取兑换码。</div>
+  <p style="margin:14px 0"><input id="afdian-id" placeholder="爱发电用户 ID"
+     style="padding:8px 12px;border:1px solid #c9c2ae;border-radius:6px;width:60%%">
+    <button id="btn-lookup" style="padding:8px 16px;border:1px solid #0d6d6d;"
+      class="quiz-opts">领取兑换码</button></p>
+  <div id="pay-result" class="notice" style="display:none"></div>
+  <p class="desc"><a href="/vip/">← 返回精华系列</a></p>
+</div>
 <div id="s-down" class="screen">
   <h1>解锁服务暂不可用</h1>
   <div class="notice">出题/判分的服务端这会儿没应答（可能还没安装，或临时重启）。
@@ -394,7 +411,7 @@ def render_unlock_center():
   <p class="desc"><a href="/vip/">← 返回精华系列</a></p>
 </div>
 <script>
-function show(id){['s-guard','s-quiz','s-done','s-down'].forEach(function(s){
+function show(id){['s-guard','s-quiz','s-done','s-pay','s-down'].forEach(function(s){
   document.getElementById(s).classList.toggle('on', s===id);});}
 function pickN(arr,n){var c=arr.slice();for(var i=c.length-1;i>0;i--){
   var j=Math.floor(Math.random()*(i+1));var t=c[i];c[i]=c[j];c[j]=t;}return c.slice(0,n);}
@@ -412,6 +429,13 @@ function renderQuiz(){
   document.getElementById('btn-reroll').style.display='none';
   document.getElementById('quiz-result').style.display='none';
 }
+function storeFull(j){
+  try{localStorage.setItem('%(token)s',j.token);
+      localStorage.setItem('%(vipkey)s',j.key);
+      if(j.watermark)localStorage.setItem('%(wm)s',j.watermark);}catch(e){}
+  document.getElementById('done-from').textContent=FROM||'(未知)';
+  show('s-done');
+}
 function grade(){
   var round=ROUND.map(function(q,qi){
     var sel=document.querySelector('input[name="q'+qi+'"]:checked');
@@ -423,10 +447,10 @@ function grade(){
       return r.json().then(function(j){j._status=r.status;return j;});})
     .then(function(j){
       if(j._status===200&&j.ok){
-        try{localStorage.setItem('%(token)s',j.token);
-            localStorage.setItem('%(vipkey)s',j.key);}catch(e){}
-        document.getElementById('done-from').textContent=FROM||'(未知)';
-        show('s-done');return;}
+        if(j.payment_required){
+          document.getElementById('pay-link').href=j.payment_url||'#';
+          show('s-pay');return;}
+        storeFull(j);return;}
       var box=document.getElementById('quiz-result');
       box.style.display='block';
       if(j._status===403){
@@ -436,6 +460,45 @@ function grade(){
       }else{
         box.innerHTML='服务返回异常（'+j._status+'），稍后再试。';
       }})
+    .catch(function(){show('s-down');});
+}
+function lookup(){
+  var aid=document.getElementById('afdian-id').value.trim();
+  var box=document.getElementById('pay-result');
+  if(!aid){box.style.display='block';box.textContent='先填爱发电用户 ID。';return;}
+  fetch('/_unlock/afdian/lookup?afdian_id='+encodeURIComponent(aid))
+    .then(function(r){return r.json().then(function(j){j._status=r.status;return j;});})
+    .then(function(j){
+      box.style.display='block';
+      if(j._status===200&&j.codes&&j.codes.length){
+        var code=j.codes[0];
+        box.innerHTML='领到兑换码 <b>'+code+'</b>（一码一设备，兑后作废）。';
+        var btn=document.createElement('button');
+        btn.textContent='立即兑换';btn.className='quiz-opts';
+        btn.style.cssText='margin-top:8px;padding:8px 16px;background:#0d6d6d;'
+          +'color:#fff;border:1px solid #0d6d6d;border-radius:6px;cursor:pointer';
+        btn.onclick=function(){redeem(code);};
+        box.appendChild(btn);
+      }else if(j._status===200){
+        box.textContent='这个 ID 名下还没有未使用的兑换码——支付完成后几分钟内'
+          +'会出现（爱发电回调有延迟），再试一次。';
+      }else{
+        box.textContent='领取失败（'+j._status+'），稍后再试。';
+      }})
+    .catch(function(){box.style.display='block';
+      box.textContent='网络异常，稍后再试。';});
+}
+function redeem(code){
+  fetch('/_unlock/afdian/redeem',{method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({code:code})}).then(function(r){
+      return r.json().then(function(j){j._status=r.status;return j;});})
+    .then(function(j){
+      if(j._status===200&&j.ok){storeFull(j);return;}
+      var box=document.getElementById('pay-result');
+      box.style.display='block';
+      box.textContent=j._status===409?'这个码已被使用。'
+        :j._status===404?'码不存在——检查输入。':'兑换失败（'+j._status+'）。';})
     .catch(function(){show('s-down');});
 }
 var QUESTIONS=[],PICK=3,FROM=null;
@@ -449,11 +512,12 @@ var QUESTIONS=[],PICK=3,FROM=null;
       QUESTIONS=q.questions||[];PICK=q.pick||3;
       show('s-quiz');renderQuiz();
       document.getElementById('btn-submit').onclick=grade;
-      document.getElementById('btn-reroll').onclick=renderQuiz;})
+      document.getElementById('btn-reroll').onclick=renderQuiz;
+      document.getElementById('btn-lookup').onclick=lookup;})
     .catch(function(){show('s-down');});
 })();
 </script>
-""" % {"token": VIP_TOKEN, "vipkey": VIP_KEY}
+""" % {"token": VIP_TOKEN, "vipkey": VIP_KEY, "wm": VIP_WM}
     crumb = "<a href=\"/vip/\">← 返回精华系列</a> · <a href=\"/\">返回主站</a>"
     return _page("解锁中心", "精华系列解锁中心：答题全对即解锁。",
                  body, noindex=True, crumb=crumb)
