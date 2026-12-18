@@ -31,6 +31,16 @@
       "role": "core",
       "status": "published",
       "summary": "加密层之下的明文怎么被旁路：uprobe 与 kprobe 的分野、OpenSSL 路线的 ELF 符号解析与 3.2 结构体改版检测、Go 路线的偏移表与寄存器 ABI 分界（1.17/1.18）、goroutine 归因，以及两条路线怎么汇入 02 章的同一条推断链。行号锚定 deepflow v7.2.4-7。"
+    },
+    {
+      "id": "L1-getting-started-learning-path-04-持续采样-火焰图数据从哪来",
+      "title": "持续采样：火焰图数据从哪来",
+      "source": "docs/source-tracks/ebpf/L1-getting-started/learning-path/04-持续采样-火焰图数据从哪来.md",
+      "permalink": "/2026/12/18/source-tracks/ebpf/L1-getting-started/learning-path/04-%E6%8C%81%E7%BB%AD%E9%87%87%E6%A0%B7-%E7%81%AB%E7%84%B0%E5%9B%BE%E6%95%B0%E6%8D%AE%E4%BB%8E%E5%93%AA%E6%9D%A5/",
+      "order": 30,
+      "role": "core",
+      "status": "published",
+      "summary": "火焰图的数据从哪来：perf_event 周期性打断 CPU 采当前栈、栈怎么哈希成 id 留在内核、出去的只是 key、A/B 双缓冲怎么让用户态安心符号化、FP 不可靠的二进制怎么 tail call 进 DWARF 展开。行号锚定 deepflow v7.2.4-7。"
     }
   ]
 }
