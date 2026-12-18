@@ -1,0 +1,16 @@
+{
+  "series_id": "L1",
+  "collection_id": "ebpf",
+  "items": [
+    {
+      "id": "L1-getting-started-learning-path-01-编译与代码地图",
+      "title": "编译与代码地图",
+      "source": "docs/source-tracks/ebpf/L1-getting-started/learning-path/01-编译与代码地图.md",
+      "permalink": "/2026/12/18/source-tracks/ebpf/L1-getting-started/learning-path/01-%E7%BC%96%E8%AF%91%E4%B8%8E%E4%BB%A3%E7%A0%81%E5%9C%B0%E5%9B%BE/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "读 DeepFlow 的 eBPF 探针之前先把实验台搭起来：kernel 与 user 两层怎么分工、七个 .bpf.c 程序各自追踪什么、KPROG 宏怎么声明钩子、用户态加载器怎么把字节码送进内核、Rust agent 怎么接住数据。命令与行号基于 deepflow v7.2.4-7 实测。"
+    }
+  ]
+}

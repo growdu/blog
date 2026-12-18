@@ -245,6 +245,14 @@ TRACK_PREFIXES = {
     # 2026-12-12：blogging 合集引的是 hexo 框架内部（node_modules/hexo/
     # 由 package-lock 钉版本，行号在本仓库的依赖树里是稳定的）。
     "blogging": TRACK_EXTRA_PREFIXES,
+    # 2026-12-18：ebpf 合集。源码树是 DeepFlow（/work/ai/cwork/deepflow），
+    # 顶层是 ``agent/``（Rust 工程 + eBPF 探针子树）、``server/``（后端）、
+    # ``message/``、``cli/``、``docs/``、``manifests/`` —— 一个都不在
+    # :data:`SRC_TREES` 里，不补就等于这条线的源码引用**一概不核**
+    # （和 DPDK 当年一样，闸门会绿得毫无意义）。
+    "ebpf": (
+        "agent", "server", "message", "cli", "docs", "manifests",
+    ),
 }
 
 #: 每个合集的**根级文件**名 —— 跟 :data:`TRACK_PREFIXES` 一个道理，

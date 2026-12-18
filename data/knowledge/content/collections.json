@@ -31,93 +31,99 @@
       "status": "active"
     },
     {
+      "id": "ebpf",
+      "file": "collections/ebpf.json",
+      "order": 50,
+      "status": "active"
+    },
+    {
       "id": "ceph",
       "file": "collections/ceph.json",
-      "order": 50,
+      "order": 60,
       "status": "active"
     },
     {
       "id": "dpdk",
       "file": "collections/dpdk.json",
-      "order": 60,
+      "order": 70,
       "status": "active"
     },
     {
       "id": "spdk",
       "file": "collections/spdk.json",
-      "order": 70,
+      "order": 80,
       "status": "active"
     },
     {
       "id": "redis",
       "file": "collections/redis.json",
-      "order": 80,
+      "order": 90,
       "status": "active"
     },
     {
       "id": "nginx",
       "file": "collections/nginx.json",
-      "order": 90,
+      "order": 100,
       "status": "active"
     },
     {
       "id": "pytorch",
       "file": "collections/pytorch.json",
-      "order": 100,
+      "order": 110,
       "status": "active"
     },
     {
       "id": "vllm",
       "file": "collections/vllm.json",
-      "order": 110,
+      "order": 120,
       "status": "active"
     },
     {
       "id": "ai-tools",
       "file": "collections/ai-tools.json",
-      "order": 120,
+      "order": 130,
       "status": "active"
     },
     {
       "id": "platform-meta",
       "file": "collections/platform-meta.json",
-      "order": 130,
+      "order": 140,
       "status": "active"
     },
     {
       "id": "distributed",
       "file": "collections/distributed.json",
-      "order": 140,
+      "order": 150,
       "status": "archived"
     },
     {
       "id": "linux",
       "file": "collections/linux.json",
-      "order": 150,
+      "order": 160,
       "status": "archived"
     },
     {
       "id": "dataplane",
       "file": "collections/dataplane.json",
-      "order": 160,
+      "order": 170,
       "status": "archived"
     },
     {
       "id": "engineering",
       "file": "collections/engineering.json",
-      "order": 170,
+      "order": 180,
       "status": "archived"
     },
     {
       "id": "life",
       "file": "collections/life.json",
-      "order": 180,
+      "order": 190,
       "status": "archived"
     },
     {
       "id": "blogging",
       "file": "collections/blogging.json",
-      "order": 190,
+      "order": 200,
       "status": "archived"
     }
   ]

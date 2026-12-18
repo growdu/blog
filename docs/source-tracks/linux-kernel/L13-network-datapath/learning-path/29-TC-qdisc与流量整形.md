@@ -857,7 +857,9 @@ sudo bpftrace -e 'tracepoint:skb:kfree_skb { @[args->location] = count(); }'
 
 ## 29.15 下一章
 
-这一篇讲的是包**离开协议栈之后**怎么排队。排队之前还有一段账没展开：
-一个 skb 到底占多少内存、收发的缓冲区多大、TSO/GRO 在哪一步把大包拆开或把小包并起来 ——
-这条线后续会补上。现在可以回到 [Linux 源码路线总览](/learning/linux-kernel/)，
-按顺序继续读下一个合集。
+这一篇讲的是包**离开协议栈之后**怎么排队。数据面上还有一层可编程的钩子
+没展开——eBPF 与 XDP，见下一篇
+[30 eBPF 与 XDP：内核可编程数据面](./30-eBPF与XDP-内核可编程数据面.md)。
+
+skb 的内存与缓冲区账（占多少内存、TSO/GRO 在哪一步拆包并包）这条线后续会补上。
+现在也可以回到 [Linux 源码路线总览](/learning/linux-kernel/)，按顺序继续读下一个合集。

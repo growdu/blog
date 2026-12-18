@@ -155,6 +155,7 @@ python3 tools/audit-source-refs.py \
 | ceph | `ceph-v22.0.0`（**不是**主树） |
 | redis | 主树即可 |
 | nginx / dpdk | 主树即可 |
+| ebpf | 主树即可（DeepFlow `/work/ai/cwork/deepflow`，行号锚定 `v7.2.4-7-gaaa3feb8c`） |
 
 这张表不是洁癖，是**实测出来的**：
 

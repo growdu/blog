@@ -1,0 +1,25 @@
+{
+  "id": "ebpf",
+  "title": "eBPF 源码内核",
+  "subtitle": "",
+  "summary": "eBPF 从字节码到内核执行的全链路：verifier、JIT、maps、挂载点，以及在 DeepFlow 这样一个工业级探针里的真实用法。",
+  "scope": {
+    "includes": [],
+    "excludes": []
+  },
+  "audience": [
+    "写内核观测工具、做 tracing 与网络可观测，或者想读懂 DeepFlow eBPF 探针的人。默认你会 C，知道系统调用和 kprobe 是什么。"
+  ],
+  "prerequisites": [],
+  "outcomes": [
+    "走完这条线，你能对着 linux 内核树说清一段 BPF 字节码从加载到执行经过哪几道闸（syscall → verifier → JIT），能指着 DeepFlow 的探针说清它挂了哪些钩子、数据怎么从内核送到用户态，也能自己编译并加载一个探针程序。"
+  ],
+  "status": "active",
+  "series_order": [
+    "L1"
+  ],
+  "recommended_start_series": "L1",
+  "related_collections": [],
+  "updated_at": "2026-12-18",
+  "migration_note": "结构由 learning-path.json 派生（tools/build-knowledge.py bootstrap）；scope/prerequisites/related_collections 为编辑字段，就地策展。"
+}

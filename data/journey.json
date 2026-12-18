@@ -139,6 +139,7 @@
         "linux-kernel/L11",
         "linux-kernel/L12",
         "linux-kernel/L13",
+        "ebpf/L1",
         "ceph/L1",
         "ceph/L2",
         "ceph/L3",

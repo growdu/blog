@@ -1,0 +1,26 @@
+---
+title: "环境与起步"
+description: "先把 DeepFlow 的 eBPF 子系统编译起来，把代码地图画清楚：kernel 与 user 两层怎么分工、七个 BPF 程序各自追踪什么、加载器怎么把字节码送进内核。"
+cascade:
+  categories:
+    - 环境与起步
+tags:
+  - 环境与起步
+---
+
+# 环境与起步
+
+先把 DeepFlow 的 eBPF 子系统编译起来，把代码地图画清楚：kernel 与 user 两层怎么分工、七个 BPF 程序各自追踪什么、加载器怎么把字节码送进内核。
+
+这一系列是整条线的**第 0 步**。eBPF 的复杂度不在写程序，而在**两边的关系**：
+内核态那几个刻意写小的程序（过 verifier、少用 helper、省周期），
+和用户态那一大坨加载、符号解析、缓存、分发——分清这两层，
+后面每一章才能指得准。
+
+内核机制的前置（`bpf()` 系统调用、verifier、JIT、maps、挂载点）在
+[Linux 源码合集的第 30 篇](../../linux-kernel/L13-network-datapath/learning-path/30-eBPF与XDP-内核可编程数据面.md)，
+这一系列默认你已经读过它。
+
+## 本系列文章
+
+- [编译与代码地图](./learning-path/01-编译与代码地图.md) —— 起步文
