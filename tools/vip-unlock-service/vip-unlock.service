@@ -23,7 +23,7 @@ Type=simple
 # ←←← 改成你的部署用户名（CI rsync 的那个用户），否则数据更新会撞所有权
 User=deploy
 Group=deploy
-ExecStart=/var/www/blog/vip-service/service.py --data-dir /var/www/blog/vip-service/data --port 8761
+ExecStart=/usr/bin/python3 /var/www/blog/vip-service/service.py --data-dir /var/www/blog/vip-service/data --port 8761
 Restart=always
 RestartSec=3
 # 环境变量：每轮题数（默认 3，拍板允许 3-5）。
