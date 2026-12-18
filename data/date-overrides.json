@@ -166,6 +166,7 @@
   "source-tracks/dpdk/L7-running/learning-path/16-发送路径tx队列与mbuf所有权.md": "2026-12-02 00:00:00",
   "source-tracks/ebpf/L1-getting-started/learning-path/01-编译与代码地图.md": "2026-12-18 15:46:24",
   "source-tracks/ebpf/L1-getting-started/learning-path/02-Socket追踪-从系统调用到环形缓冲.md": "2026-12-18 16:41:30",
+  "source-tracks/ebpf/L1-getting-started/learning-path/03-语言级追踪-uprobe与TLS明文.md": "2026-12-18 16:51:47",
   "source-tracks/engineering/L1-basics/B-树如何使查询更快/index.md": "2024-03-01 11:46:34",
   "source-tracks/engineering/L1-basics/C语言内存使用血与泪教训.md": "2022-10-25 14:09:59",
   "source-tracks/engineering/L1-basics/autoconf使用.md": "2022-06-13 16:14:13",

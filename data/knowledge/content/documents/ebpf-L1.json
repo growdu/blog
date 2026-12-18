@@ -21,6 +21,16 @@
       "role": "core",
       "status": "published",
       "summary": "一条 write() 调用怎么被旁路成一条协议记录：kprobe enter/ret 两段式怎么凑齐字节数、fd 怎么走 task_struct 找到 socket、L7 协议推断的三段 tail call 怎么绕开 4096 条指令上限、数据怎么经 per-CPU perf event 与 getppid 定时冲刷送到用户态。行号锚定 deepflow v7.2.4-7。"
+    },
+    {
+      "id": "L1-getting-started-learning-path-03-语言级追踪-uprobe与TLS明文",
+      "title": "语言级追踪：uprobe 与 TLS 明文",
+      "source": "docs/source-tracks/ebpf/L1-getting-started/learning-path/03-语言级追踪-uprobe与TLS明文.md",
+      "permalink": "/2026/12/18/source-tracks/ebpf/L1-getting-started/learning-path/03-%E8%AF%AD%E8%A8%80%E7%BA%A7%E8%BF%BD%E8%B8%AA-uprobe%E4%B8%8ETLS%E6%98%8E%E6%96%87/",
+      "order": 20,
+      "role": "core",
+      "status": "published",
+      "summary": "加密层之下的明文怎么被旁路：uprobe 与 kprobe 的分野、OpenSSL 路线的 ELF 符号解析与 3.2 结构体改版检测、Go 路线的偏移表与寄存器 ABI 分界（1.17/1.18）、goroutine 归因，以及两条路线怎么汇入 02 章的同一条推断链。行号锚定 deepflow v7.2.4-7。"
     }
   ]
 }

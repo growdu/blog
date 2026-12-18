@@ -25,3 +25,4 @@ tags:
 
 - [编译与代码地图](./learning-path/01-编译与代码地图.md) —— 起步文
 - [Socket 追踪：从系统调用到环形缓冲](./learning-path/02-Socket追踪-从系统调用到环形缓冲.md) —— 进阶文，主程序逐钩子拆
+- [语言级追踪：uprobe 与 TLS 明文](./learning-path/03-语言级追踪-uprobe与TLS明文.md) —— 进阶文，加密层之下的明文旁路

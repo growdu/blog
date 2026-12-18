@@ -344,8 +344,8 @@ write(fd, buf, count)
 
 ## 2.8 下一步
 
-- **03 章**：语言级追踪——Go 运行时与 OpenSSL 的 uprobes 怎么找到
-  符号地址（`user/symbol.c` / `elf.c`），TLS 明文怎么在加密层之下被
-  `go_tls.bpf.c` / `openssl.bpf.c` 旁路出来。
+- **03 章**：[语言级追踪：uprobe 与 TLS 明文](./03-语言级追踪-uprobe与TLS明文.md)
+  —— OpenSSL 的 ELF 符号解析与 3.2 结构体改版检测、Go 的偏移表与
+  寄存器 ABI 分界、goroutine 归因，明文怎么汇入同一条推断链。
 - 在这之前可以先把 `socket_trace.bpf.c` 按 2.7 的图通读一遍——
   03 章的 uprobe 侧会反复引用这里定义的 maps 与事件结构。
