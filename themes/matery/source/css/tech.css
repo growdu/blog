@@ -123,16 +123,21 @@ header .brand-logo h1.logo-span {
    一行式结构，列表本身沿用正文 ol 的排版，只补三处弱化——
    合集归属与次数都是次要信息，不与标题链接争视觉权重；
    <details> 默认没有主题样式，给 summary 一个可点的手形。
-   行内用 flex 而不是 float 给次数右对齐（2026-12-20）：标题长到
-   一行放不下时，float 落不下会叠进下一行渲染出「8 次8 次」重影
-   （headless Chrome 与真浏览器同款）；flex 下标题在自己的格子里
-   换行，次数恒右对齐，两不侵犯。 */
+   次数右对齐用行内 flex，不打在 li 上（2026-12-20）：matery 的
+   ``#articleContent ol li`` 是 id 级 ``display: list-item``，类级
+   规则压不动；真压动了 flex 还会吃掉 ol 的编号。所以 li 保持
+   list-item，格子在 ``.rank-row`` 这层 div 上——标题长到一行
+   放不下时在自己格子里换行，次数恒右对齐；float 的老做法这时会
+   叠进下一行渲染出「8 次8 次」重影，别回去。 */
 .rank-list {
   padding-left: 8px;
 }
 
 .rank-list li {
   margin-bottom: 4px;
+}
+
+.rank-row {
   display: flex;
   justify-content: space-between;
   gap: 12px;

@@ -384,12 +384,14 @@ def _sort_rows(rows: list[dict]) -> list[dict]:
 def _render_list(rows: list[dict], start: int) -> str:
     """一段榜单的 ``<ol>``：行 = 「链接 +（系列榜的合集归属）」+ 阅读量。
 
-    链接与归属包进 ``rank-row__main``（与次数各占一个 flex 格子）：
-    次数的右对齐靠 flex 而不是 float——标题长到一行放不下时，float
-    会叠进下一行渲染出重影（2026-12-20，见 tech.css 同段注释）。
-    标题来自人写的内容，``html.escape`` 过一道；路径在链接里本来就该
-    是编码形态（文章 slug 由 sync 编码，合集/系列是 ASCII id），不再
-    二次编码。
+    行内包两层：``rank-row`` 是 flex 格子层（次数右对齐靠它，不打在
+    li 上——matery 的 ``#articleContent ol li`` 是 id 级
+    ``display: list-item``，类级规则压不动，压动了还会吃掉 ol 编号），
+    ``rank-row__main`` 是标题自己的格子，长标题在里面换行、次数不受
+    挤；float 的老做法在标题一行放不下时会叠进下一行渲染出重影
+    （2026-12-20，见 tech.css 同段注释）。标题来自人写的内容，
+    ``html.escape`` 过一道；路径在链接里本来就该是编码形态（文章
+    slug 由 sync 编码，合集/系列是 ASCII id），不再二次编码。
     """
     items = []
     for r in rows:
@@ -398,8 +400,9 @@ def _render_list(rows: list[dict], start: int) -> str:
             ctx = (' <span class="rank-row__context">%s</span>'
                    % html.escape(r["context"]))
         items.append(
-            "<li><div class=\"rank-row__main\"><a href=\"%s\">%s</a>%s</div>"
-            "<span class=\"rank-row__views\">%s 次</span></li>"
+            "<li><div class=\"rank-row\">"
+            "<div class=\"rank-row__main\"><a href=\"%s\">%s</a>%s</div>"
+            "<span class=\"rank-row__views\">%s 次</span></div></li>"
             % (_rooted_path(r["path"]), html.escape(r["title"]), ctx,
                "{:,}".format(r["views"])))
     return '<ol class="rank-list"%s>\n%s\n</ol>' % (

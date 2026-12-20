@@ -240,6 +240,11 @@ def test_the_three_boards_sit_side_by_side_on_a_full_width_page():
     assert views_rule and "float" not in views_rule.group(0), (
         "次数右对齐不能走 float —— 标题一行放不下时 float 会叠进"
         "下一行渲染出「8 次8 次」重影（2026-12-20），要靠行内 flex")
+    flex_rule = re.search(r"\.rank-row\s*\{[^}]*\}", css)
+    assert flex_rule and "flex" in flex_rule.group(0), (
+        "次数右对齐的 flex 要打在 .rank-row 格子层 —— 打在 li 上会被"
+        " #articleContent ol li 的 id 级 display: list-item 压掉，"
+        "压动了还会吃掉 ol 编号")
 
     assert '<div class="rank-boards">' in page, "三个榜没装进网格"
     assert page.count('<div class="rank-board">') == 3, (
@@ -273,11 +278,11 @@ def test_titles_are_html_escaped_and_sorted_by_views():
     assert "&lt;x&gt;" in out, "标题没过 html.escape —— 人写的内容会把页面打花"
     assert "<x>" not in out
     first_link = re.search(
-        r'<ol class="rank-list">\n<li><div class="rank-row__main">'
-        r'<a href="([^"]+)"', out)
+        r'<ol class="rank-list">\n<li><div class="rank-row">'
+        r'<div class="rank-row__main"><a href="([^"]+)"', out)
     assert first_link and first_link.group(1) == "/b/", (
         "阅读量高的行该排前面（9 次的在 3 次前面）；行结构也变了 —— "
-        "链接 + 归属要包进 rank-row__main 格子")
+        "行要是 rank-row 格子层，链接 + 归属包进 rank-row__main")
 
 
 def test_missing_paths_count_as_zero():
