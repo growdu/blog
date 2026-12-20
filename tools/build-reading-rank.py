@@ -382,8 +382,11 @@ def _sort_rows(rows: list[dict]) -> list[dict]:
 
 
 def _render_list(rows: list[dict], start: int) -> str:
-    """一段榜单的 ``<ol>``：行 = 链接 +（系列榜的合集归属）+ 阅读量。
+    """一段榜单的 ``<ol>``：行 = 「链接 +（系列榜的合集归属）」+ 阅读量。
 
+    链接与归属包进 ``rank-row__main``（与次数各占一个 flex 格子）：
+    次数的右对齐靠 flex 而不是 float——标题长到一行放不下时，float
+    会叠进下一行渲染出重影（2026-12-20，见 tech.css 同段注释）。
     标题来自人写的内容，``html.escape`` 过一道；路径在链接里本来就该
     是编码形态（文章 slug 由 sync 编码，合集/系列是 ASCII id），不再
     二次编码。
@@ -395,7 +398,7 @@ def _render_list(rows: list[dict], start: int) -> str:
             ctx = (' <span class="rank-row__context">%s</span>'
                    % html.escape(r["context"]))
         items.append(
-            "<li><a href=\"%s\">%s</a>%s"
+            "<li><div class=\"rank-row__main\"><a href=\"%s\">%s</a>%s</div>"
             "<span class=\"rank-row__views\">%s 次</span></li>"
             % (_rooted_path(r["path"]), html.escape(r["title"]), ctx,
                "{:,}".format(r["views"])))
@@ -449,7 +452,13 @@ def render_page(sections: dict[str, list[dict]], generated_at: str) -> str:
     """/rank/ 页：三个榜 + 一段口径说明。
 
     版式沿用最近更新那套（learning 版式 + ``crumb_home``）：这是索引
-    页，不是文章，不该带发布日期、上下篇那些文章套件。
+    页，不是文章，不该带发布日期、上下篇那些文章套件。三榜并排成
+    三栏、整页宽——``container_class`` 申报容器类（learning.ejs 的
+    escape hatch），网格样式归 tech.css 的 ``.rank-boards``。
+
+    三栏整体是一块 raw HTML：markdown 解析器不进块级 HTML 内部
+    （``<div>`` 开块后到空行为止都是原文直通），榜题只能自己发
+    ``<h2>``，写 ``##`` 会原样漏到页面上。块内不留空行，整块才不散。
     """
     body = [
         "---",
@@ -458,11 +467,12 @@ def render_page(sections: dict[str, list[dict]], generated_at: str) -> str:
         "type: learning",
         "layout: learning",
         "crumb_home: true",
+        "container_class: rank-page__container",
         "---",
         "",
         "# 阅读榜",
         "",
-        "全站热度的三个粒度，各排一条：**文章**、**合集**、**系列**，",
+        "全站热度的三个粒度，三榜并排：**文章**、**合集**、**系列**，",
         "按页面浏览量（Vercount 计数，主站 growdu.cn 口径）从高到低。",
         "每榜前 %d 名直接展示，其余收进「展开」里。" % TOP_LIMIT,
         "",
@@ -472,9 +482,13 @@ def render_page(sections: dict[str, list[dict]], generated_at: str) -> str:
     # 按页面榜序渲染；顺序表没登记的键跟在后面（别静默吞掉）。
     ordered = ([n for n in _SECTION_ORDER if n in sections]
                + [n for n in sections if n not in _SECTION_ORDER])
+    boards = []
     for name in ordered:
         heading = _SECTION_TITLES.get(name, name)
-        body += ["## %s" % heading, "", render_section(sections[name]), ""]
+        boards.append(
+            '<div class="rank-board">\n<h2>%s</h2>\n%s\n</div>'
+            % (html.escape(heading), render_section(sections[name])))
+    body += ['<div class="rank-boards">', "\n".join(boards), "</div>", ""]
     return "\n".join(body)
 
 

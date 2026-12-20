@@ -28,8 +28,9 @@ push 都慢一截还可能撞限。所以拆成两半：定时工作流
    读接口必须走只读 GET（POST 会把线上计数打多）、每榜直出上限 30；
 5. **菜单入口**：顶部菜单有「阅读榜」；
 6. **渲染契约**（离线、纯函数）：页面走 learning 版式且带 ``crumb_home``、
-   三个榜的标题各就各位且榜序是 文章 → 合集 → 系列、折叠块只在超过
-   30 条时出现且序号接续、标题过 ``html.escape``、没登记过的路径按 0 算。
+   三个榜的标题各就各位且榜序是 文章 → 合集 → 系列、三榜并排成三栏
+   且整页宽（2026-12-20）、折叠块只在超过 30 条时出现且序号接续、
+   标题过 ``html.escape``、没登记过的路径按 0 算。
 
 放在根级 ``tests/``，随 ``site-guard.yml`` 进 CI。
 """
@@ -203,6 +204,53 @@ def test_the_three_sections_come_out_in_order():
         "页面标题露出了机器键 —— 读者看到的是「文章阅读榜」")
 
 
+def test_the_three_boards_sit_side_by_side_on_a_full_width_page():
+    """三榜并排、整页宽（2026-12-20）——这条链有四处，缺一就塌回单栏。
+
+    1. 页面 front matter 申报 ``container_class``；
+    2. learning.ejs 有 ``page.container_class`` 这个 escape hatch（没有它
+       申报就是空话，容器还是 1080px）；
+    3. tech.css 有整页宽容器与 ``.rank-boards`` 网格（含窄屏单栏兜底）；
+    4. 页面上三榜各占一个 ``rank-board`` 栏、装进同一个 ``rank-boards``
+       网格，且榜序在网格里依然成立。
+
+    顺带钉住 markdown 的坑：榜题必须是真 ``<h2>`` —— raw HTML 块内
+    ``##`` 不会被解析，写 ``## 文章阅读榜`` 会原样漏到页面上。
+    """
+    tool = _load_tool()
+    page = tool.render_page(
+        {"collections": _rows(2), "series": _rows(2),
+         "articles": _rows(2)},
+        "2026-12-18T13:00:00+00:00")
+    assert "container_class: rank-page__container" in page, (
+        "页面没有申报容器类 —— 三栏网格被关在 1080px 容器里")
+
+    theme = _read(REPO / "themes" / "matery" / "layout" / "learning.ejs")
+    assert "page.container_class" in theme, (
+        "learning 版式没有 container_class 这个 escape hatch —— "
+        "页面申报了也没人接")
+
+    css = _read(REPO / "themes" / "matery" / "source" / "css" / "tech.css")
+    for needle in (".learning-page__container.rank-page__container",
+                   ".rank-boards", "grid-template-columns"):
+        assert needle in css, "tech.css 缺三栏版式的关键规则：%s" % needle
+    assert re.search(r"@media[^{]*\{[^}]*\.rank-boards", css, re.S), (
+        "三栏没有窄屏兜底 —— 手机上三栏会挤成一团")
+    views_rule = re.search(r"\.rank-row__views\s*\{[^}]*\}", css)
+    assert views_rule and "float" not in views_rule.group(0), (
+        "次数右对齐不能走 float —— 标题一行放不下时 float 会叠进"
+        "下一行渲染出「8 次8 次」重影（2026-12-20），要靠行内 flex")
+
+    assert '<div class="rank-boards">' in page, "三个榜没装进网格"
+    assert page.count('<div class="rank-board">') == 3, (
+        "网格里的栏数不对 —— 三榜该各占一栏")
+    at = [page.find('<h2>%s</h2>' % h)
+          for h in ("文章阅读榜", "合集阅读榜", "系列阅读榜")]
+    assert -1 not in at, "榜题没渲染成 <h2> —— raw HTML 块内 ## 不会被解析"
+    assert at == sorted(at), "网格里的榜序还是该是 文章 → 合集 → 系列"
+    assert "## 文章阅读榜" not in page, "榜题露出了 markdown 原文"
+
+
 def test_the_fold_only_appears_past_the_top_limit():
     tool = _load_tool()
     within = tool.render_section(_rows(TOP_LIMIT))
@@ -224,10 +272,12 @@ def test_titles_are_html_escaped_and_sorted_by_views():
     out = tool.render_section(rows)
     assert "&lt;x&gt;" in out, "标题没过 html.escape —— 人写的内容会把页面打花"
     assert "<x>" not in out
-    first_link = re.search(r'<ol class="rank-list">\n<li><a href="([^"]+)"',
-                           out)
+    first_link = re.search(
+        r'<ol class="rank-list">\n<li><div class="rank-row__main">'
+        r'<a href="([^"]+)"', out)
     assert first_link and first_link.group(1) == "/b/", (
-        "阅读量高的行该排前面（9 次的在 3 次前面）")
+        "阅读量高的行该排前面（9 次的在 3 次前面）；行结构也变了 —— "
+        "链接 + 归属要包进 rank-row__main 格子")
 
 
 def test_missing_paths_count_as_zero():

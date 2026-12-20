@@ -122,13 +122,25 @@ header .brand-logo h1.logo-span {
 /* 阅读榜（/rank/，2026-12-18）：榜单行是「链接 + 归属 + 次数」的
    一行式结构，列表本身沿用正文 ol 的排版，只补三处弱化——
    合集归属与次数都是次要信息，不与标题链接争视觉权重；
-   <details> 默认没有主题样式，给 summary 一个可点的手形。 */
+   <details> 默认没有主题样式，给 summary 一个可点的手形。
+   行内用 flex 而不是 float 给次数右对齐（2026-12-20）：标题长到
+   一行放不下时，float 落不下会叠进下一行渲染出「8 次8 次」重影
+   （headless Chrome 与真浏览器同款）；flex 下标题在自己的格子里
+   换行，次数恒右对齐，两不侵犯。 */
 .rank-list {
   padding-left: 8px;
 }
 
 .rank-list li {
   margin-bottom: 4px;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.rank-row__main {
+  min-width: 0;
 }
 
 .rank-list a {
@@ -141,10 +153,10 @@ header .brand-logo h1.logo-span {
 }
 
 .rank-row__views {
-  float: right;
   color: #9aa5ad;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
+  flex: none;
 }
 
 .rank-more {
@@ -162,6 +174,43 @@ header .brand-logo h1.logo-span {
 
 .rank-more[open] summary {
   margin-bottom: 10px;
+}
+
+/* 整页宽（2026-12-20）：三榜并排放不进 1080px 的默认容器，/rank/ 在
+   front matter 里申报 rank-page__container（learning.ejs 的
+   container_class 键），把容器放开。双类选择器压过 materialize 的
+   .container 断点宽度（都是单类，谁后加载谁赢不可靠）。 */
+.learning-page__container.rank-page__container {
+  max-width: none;
+  width: 96%;
+}
+
+/* 三榜并排：一榜一栏，栏内各自整条排下来。grid 而不是 float——
+   栏高互不相干（align-items: start），折叠展开只会推自己的栏。
+   minmax(0, 1fr) 让长标题的栏可以被压缩换行，而不是把邻栏挤走；
+   ≤992px（materialize 的大屏断点）收回单栏，三栏挤在平板上
+   标题链接和右浮的次数会打架。 */
+.rank-boards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 40px;
+  align-items: start;
+}
+
+.rank-board {
+  min-width: 0;
+}
+
+/* 栏内的榜题沿用 h2 的下划线当栏头，但去掉正文 h2 的段前距——
+   三栏的栏头要跟首行列表贴在一起。 */
+.rank-board h2 {
+  margin-top: 0;
+}
+
+@media only screen and (max-width: 992px) {
+  .rank-boards {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* 系列标题：L1 / L2 …… */

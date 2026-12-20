@@ -17,7 +17,10 @@
   tests/test_content_nav_not_materialize_navbar.py。
 %>
 <main class="content learning-page">
-  <div class="container learning-page__container">
+  <%# container_class：front matter 可选键，往容器上追加类。默认收在
+      1080px 里的版式对大多数索引页正好，但个别页面（/rank/ 三榜并排）
+      要整页宽——版式不为此开特例，页面自己申报容器类，CSS 归 tech.css。 %>
+  <div class="container learning-page__container<%= page.container_class ? ' ' + page.container_class : '' %>">
     <div class="learning-page__crumb">
       <a href="<%- url_for('/') %>"><i class="fas fa-home"></i>&nbsp;首页</a>
       <%# crumb_home：这页直接挂在首页下面（最近更新 /updates/ 用）——
