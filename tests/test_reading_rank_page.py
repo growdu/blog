@@ -2,7 +2,7 @@
 
 **为什么要有这条测试**
 --------------------
-阅读榜是三个粒度的热度各排一条（合集 / 系列 / 文章），前 30 名直出、
+阅读榜是三个粒度的热度各排一条（文章 / 合集 / 系列），前 30 名直出、
 其余折叠。它的数据**不在构建期联网查**——vercount 按 IP 限流
 80 次/分钟，全站九百多个地址查一遍要十几分钟，塞进部署构建里每次
 push 都慢一截还可能撞限。所以拆成两半：定时工作流
@@ -12,7 +12,7 @@ push 都慢一截还可能撞限。所以拆成两半：定时工作流
 两半**各自静默失灵都是绿的**：快照工作流没跑，页面就停在旧数据；
 快照口径写错，排名悄悄变成另一本账。这条测试把接线与口径钉住。
 
-**这里守的是五件事**：
+**这里守的是六件事**：
 
 1. **构建链接线**：``build`` 挂进了 ``npm run sync``，CI 工作流两个
    build job 也各有一份，且都在 ``hexo generate`` 之前（页面要进产物）——
@@ -21,12 +21,15 @@ push 都慢一截还可能撞限。所以拆成两半：定时工作流
    并手动 dispatch 部署——GITHUB_TOKEN 的 push 不触发别的 workflow
    （GitHub 防递归），workflow_dispatch 是文档里写明的例外，
    这一步断了，快照天天更新、榜单却永远停在上一版；
-3. **口径钉死**：计数正本是主站 growdu.cn（镜像站是另一本账，不混记）、
+3. **refresh 在干净检出上能活**：CI 上没有 ``source/_posts/``，
+   语料收集不能因此炸——2026-12-19/20 两晚定时刷新秒败就败在
+   corpus 交叉验证对着一副空产物；
+4. **口径钉死**：计数正本是主站 growdu.cn（镜像站是另一本账，不混记）、
    读接口必须走只读 GET（POST 会把线上计数打多）、每榜直出上限 30；
-4. **菜单入口**：顶部菜单有「阅读榜」；
-5. **渲染契约**（离线、纯函数）：页面走 learning 版式且带 ``crumb_home``、
-   三个榜的标题各就各位、折叠块只在超过 30 条时出现且序号接续、
-   标题过 ``html.escape``、没登记过的路径按 0 算。
+5. **菜单入口**：顶部菜单有「阅读榜」；
+6. **渲染契约**（离线、纯函数）：页面走 learning 版式且带 ``crumb_home``、
+   三个榜的标题各就各位且榜序是 文章 → 合集 → 系列、折叠块只在超过
+   30 条时出现且序号接续、标题过 ``html.escape``、没登记过的路径按 0 算。
 
 放在根级 ``tests/``，随 ``site-guard.yml`` 进 CI。
 """
@@ -112,7 +115,25 @@ def test_the_refresh_workflow_refreshes_commits_and_triggers_deploy():
         "refresh job 没有 contents: write —— commit 推不出去")
 
 
-# --- 3. 口径 --------------------------------------------------------------------
+# --- 3. refresh 在干净检出上能活 -------------------------------------------------
+
+
+def test_refresh_collects_corpus_without_build_products(tmp_path, monkeypatch):
+    """CI 干净检出没有 ``source/_posts/`` —— refresh 的语料收集不能炸。
+
+    2026-12-19/20 两晚定时刷新 16 秒即败：``collect_from_sources()``
+    里的 corpus 交叉验证对着一副空产物，把 700 多篇全判成
+    「没进产物」然后报错。干净检出的语料收集必须走通。
+    """
+    tool = _load_tool()
+    monkeypatch.setattr(tool, "POSTS_DIR", tmp_path / "posts")  # 不存在
+    paths = tool.collect_from_sources()
+    assert paths, "干净检出的语料收集一条路径都没拿到"
+    assert all(p.startswith("/") for p in paths), (
+        "快照键必须是主站路径（/ 开头、挂载点为空）")
+
+
+# --- 4. 口径 --------------------------------------------------------------------
 
 
 def test_the_counting_scope_is_pinned():
@@ -135,7 +156,7 @@ def test_the_counting_scope_is_pinned():
     assert tool.PRIMARY_BASE_URL == PRIMARY_BASE_URL
 
 
-# --- 4. 入口 --------------------------------------------------------------------
+# --- 5. 入口 --------------------------------------------------------------------
 
 
 def test_the_rank_page_has_a_stable_menu_entry():
@@ -144,7 +165,7 @@ def test_the_rank_page_has_a_stable_menu_entry():
         "菜单里没有「阅读榜」入口 —— 排行榜没有常驻路径就是没人看见")
 
 
-# --- 5. 渲染契约（纯函数，离线） --------------------------------------------------
+# --- 6. 渲染契约（纯函数，离线） --------------------------------------------------
 
 
 def _rows(n, base=100):
@@ -164,17 +185,22 @@ def test_the_page_uses_learning_layout_with_home_crumb():
 
 
 def test_the_three_sections_come_out_in_order():
-    """机器键要翻译成中文标题，且顺序是 合集 → 系列 → 文章。"""
+    """机器键要翻译成中文标题，且榜序是 文章 → 合集 → 系列。
+
+    条目的组装顺序是 collections → series → articles（collect_from_products
+    的字典序），页面榜序与之解耦——这里特意按组装顺序传字典，钉住「渲染
+    时重排」这件事本身。
+    """
     tool = _load_tool()
     page = tool.render_page(
         {"collections": _rows(2), "series": _rows(2),
          "articles": _rows(2)},
         "2026-12-18T13:00:00+00:00")
-    at = [page.find(h) for h in ("合集阅读榜", "系列阅读榜", "文章阅读榜")]
+    at = [page.find(h) for h in ("文章阅读榜", "合集阅读榜", "系列阅读榜")]
     assert -1 not in at, "三个榜缺了其中一个（或键没翻译成中文标题）：%s" % at
-    assert at == sorted(at), "三个榜的顺序应该是 合集 → 系列 → 文章"
+    assert at == sorted(at), "三个榜的顺序应该是 文章 → 合集 → 系列"
     assert "## collections" not in page, (
-        "页面标题露出了机器键 —— 读者看到的是「合集阅读榜」")
+        "页面标题露出了机器键 —— 读者看到的是「文章阅读榜」")
 
 
 def test_the_fold_only_appears_past_the_top_limit():

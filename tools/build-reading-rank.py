@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""阅读榜（/rank/）：合集榜、系列榜、文章榜，构建期快照直出。
+"""阅读榜（/rank/）：文章榜、合集榜、系列榜，构建期快照直出。
 
 **为什么要有这个工具**
 --------------------
 站内每一页的浏览量都由 Vercount 按 URL 记着（2026-12-12 起单源，
 文章页与 /learning/ 页的阅读量显示位早已接上），但这些数只有
 各自页面上看得见——「站里到底哪篇最有人读」没有一处能回答。
-阅读榜把三个粒度的热度各排一条：**合集**（/learning/<id>/）、
-**系列**（/learning/<id>/<sid>/）、**文章**（全站 permalink），
+阅读榜把三个粒度的热度各排一条：**文章**（全站 permalink）、
+**合集**（/learning/<id>/）、**系列**（/learning/<id>/<sid>/），
 每榜前 30 名直接展示，其余收进 ``<details>`` 折叠。
 
 **为什么是构建期快照，不是访客端现查**
@@ -40,7 +40,10 @@ Vercount 的读接口（``GET /api/v2/log?url=``）**只读不计数**（POST
 ``refresh`` 在干净检出上跑（没有 ``source/_posts/`` 产物），所以它
 走 ``docs_corpus()`` + ``data/date-overrides.json`` 那条路；
 ``build`` 有产物，走 ``read_posts()``。两条语料按
-``corpus_mismatch()`` 交叉验证，对不上就报错。
+``corpus_mismatch()`` 交叉验证，对不上就报错——验证只在产物在的
+时候做，CI 干净检出没有 ``source/_posts/``，没得对（2026-12-19/20
+两晚定时刷新秒败就败在这：对着一副空产物把 700 多篇全判成
+「没进产物」）。
 
 **产物**
 ------
@@ -236,11 +239,15 @@ def collect_from_sources() -> list[str]:
         json.loads(DATES_FILE.read_text(encoding="utf-8")))
 
     corpus = lp.docs_corpus()
-    mismatch = lp.corpus_mismatch()
-    if mismatch:
-        raise SystemExit(
-            "docs/ 与 source/_posts/ 语料对不上（先跑 sync）：%s"
-            % "; ".join(mismatch[:5]))
+    # 交叉验证只在产物在的时候做（本地跑）：CI 的干净检出没有
+    # source/_posts/，corpus_mismatch 对着空产物会把 700 多篇全判成
+    # 「没进产物」——每天定时刷新秒败（2026-12-19/20 两晚就败在这）。
+    if POSTS_DIR.is_dir():
+        mismatch = lp.corpus_mismatch()
+        if mismatch:
+            raise SystemExit(
+                "docs/ 与 source/_posts/ 语料对不上（先跑 sync）：%s"
+                % "; ".join(mismatch[:5]))
 
     paths: list[str] = []
     no_date = []
@@ -425,13 +432,17 @@ def _format_snapshot_time(iso: str) -> str:
     return moment.astimezone(_TZ_CN).strftime("%Y-%m-%d %H:%M")
 
 
-#: 榜条目的键 → 页面上的标题。键是机器名（cmd_build 的组装顺序就是
-#: 页面顺序），标题是给读者看的。
+#: 榜条目的键 → 页面上的标题。键是机器名，标题是给读者看的。
 _SECTION_TITLES = {
     "collections": "合集阅读榜",
     "series": "系列阅读榜",
     "articles": "文章阅读榜",
 }
+
+#: 页面上的榜序：**文章榜最前**——读者打开排行榜要的是「哪篇最有人读」，
+#: 合集与系列是它的归属语境。与条目的组装顺序（collections → series →
+#: articles）解耦：页面按这里排，组装顺序变了也不动版面。
+_SECTION_ORDER = ("articles", "collections", "series")
 
 
 def render_page(sections: dict[str, list[dict]], generated_at: str) -> str:
@@ -451,16 +462,19 @@ def render_page(sections: dict[str, list[dict]], generated_at: str) -> str:
         "",
         "# 阅读榜",
         "",
-        "全站热度的三个粒度，各排一条：**合集**、**系列**、**文章**，",
+        "全站热度的三个粒度，各排一条：**文章**、**合集**、**系列**，",
         "按页面浏览量（Vercount 计数，主站 growdu.cn 口径）从高到低。",
         "每榜前 %d 名直接展示，其余收进「展开」里。" % TOP_LIMIT,
         "",
         "数据截至 %s（北京时间），每天刷新一次。" % _format_snapshot_time(generated_at),
         "",
     ]
-    for name, rows in sections.items():
+    # 按页面榜序渲染；顺序表没登记的键跟在后面（别静默吞掉）。
+    ordered = ([n for n in _SECTION_ORDER if n in sections]
+               + [n for n in sections if n not in _SECTION_ORDER])
+    for name in ordered:
         heading = _SECTION_TITLES.get(name, name)
-        body += ["## %s" % heading, "", render_section(rows), ""]
+        body += ["## %s" % heading, "", render_section(sections[name]), ""]
     return "\n".join(body)
 
 
