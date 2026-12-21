@@ -73,3 +73,7 @@ prsrc
 
 # Local credentials of the retired WeChat line (AppID / AppSecret) — never commit it
 weixin/secrets.json
+aiu
+aiv
+aim
+aid
