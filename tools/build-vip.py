@@ -100,14 +100,28 @@ font-size:.8rem;background:#ece7d8;color:#666f66}
 """
 
 # 🔑 隐藏入口徽标：注入公开文章正文结尾（tag_share 之前）。
-# 样式刻意低调（虚线框浅底），文案点破「寻宝」语义；from 带入口来源。
-_BADGE_TEMPLATE = (
-    "<div id=\"vip-gate\" style=\"margin:28px 0;padding:14px 16px;border:1px dashed "
-    "#c9a86a;background:#fdf8ec;border-radius:6px;font-size:.92rem;line-height:1.7\">"
-    "&#128273; <b>你遇到了一个隐藏的入口</b> —— 精华系列的门没上锁，只是没挂在明处。"
-    "<a href=\"/vip/unlock/?from={frm}\" style=\"color:#0d6d6d;font-weight:600\">"
-    "从这里进去</a></div>\n"
-)
+# 一把「钥匙式样的大宝剑」插在正文里，绕纵轴不停旋转，点击跳解锁中心；
+# 金色钥匙环作剑柄、银质剑身带钥匙齿、剑格嵌站点主题色的宝石。
+# from 带入口来源；样式全部收在 #vip-gate 作用域内，不与主题 CSS 互染。
+_BADGE_TEMPLATE = """<div id="vip-gate"><style>
+#vip-gate{margin:36px auto 30px}
+#vip-gate .vip-spin{perspective:640px;transition:transform .25s ease}
+#vip-gate svg.vip-sword{display:block;margin:0 auto;width:104px;height:auto;
+transform-origin:50% 50%;animation:vipgateSpin 3.6s linear infinite;
+filter:drop-shadow(0 0 12px rgba(201,168,106,.55))}
+#vip-gate a.vip-link:hover .vip-spin,a.vip-link:focus .vip-spin{transform:scale(1.06)}
+#vip-gate .vip-shadow{width:100px;height:16px;margin:-12px auto 0;border-radius:50%;
+background:radial-gradient(ellipse at center,rgba(23,31,35,.3),transparent 70%);
+animation:vipgatePulse 3.6s ease-in-out infinite}
+#vip-gate a.vip-link{display:block;text-decoration:none;outline:none}
+#vip-gate .vip-tip{text-align:center;font-size:.88rem;color:#8a6d1f;margin-top:12px}
+#vip-gate .vip-tip b{color:#0d6d6d}
+@keyframes vipgateSpin{from{transform:rotateY(0deg)}to{transform:rotateY(360deg)}}
+@keyframes vipgatePulse{0%,100%{transform:scaleX(1);opacity:1}50%{transform:scaleX(.88);opacity:.7}}
+@media (prefers-reduced-motion:reduce){#vip-gate svg.vip-sword,#vip-gate .vip-shadow{animation:none}}
+@media (max-width:600px){#vip-gate svg.vip-sword{width:76px}}
+</style><a class="vip-link" href="/vip/unlock/?from={frm}" aria-label="拾取这把钥匙剑,进入精华系列解锁中心"><span class="vip-spin"><svg class="vip-sword" viewBox="0 0 120 260" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="vpgGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f0d488"/><stop offset=".5" stop-color="#c9a227"/><stop offset="1" stop-color="#9a7418"/></linearGradient><linearGradient id="vpgBlade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#eef2f5"/><stop offset=".5" stop-color="#c4ccd4"/><stop offset="1" stop-color="#98a2ac"/></linearGradient></defs><circle cx="60" cy="34" r="21" fill="none" stroke="url(#vpgGold)" stroke-width="12"/><rect x="54" y="57" width="12" height="18" rx="3" fill="url(#vpgGold)"/><rect x="22" y="76" width="76" height="14" rx="7" fill="url(#vpgGold)"/><circle cx="60" cy="83" r="5.5" fill="#0d6d6d" stroke="#0a5252" stroke-width="1.5"/><path d="M51,90 H69 L66,196 Q60,232 54,196 Z" fill="url(#vpgBlade)"/><rect x="53" y="94" width="2.5" height="100" rx="1" fill="#f8fafc" opacity=".7"/><rect x="66" y="204" width="13" height="7" rx="1" fill="#9aa3ad"/><rect x="66" y="214" width="17" height="7" rx="1" fill="#9aa3ad"/></svg></span><span class="vip-shadow"></span><span class="vip-tip">你遇到了一把<b>钥匙剑</b> —— 精华系列的门没上锁,只是没挂在明处。</span></a></div>
+"""
 
 
 # ---------------------------------------------------------------------------
@@ -213,7 +227,8 @@ def inject_badge(page_text, from_path):
         raise SystemExit("错误：{} 的 tag_share 锚点出现 {} 次（应为 1）——"
                          "页面结构变了，注入不敢下手。".format(from_path,
                                                           page_text.count(anchor)))
-    badge = _BADGE_TEMPLATE.format(frm=_e(from_path))
+    # 模板里满是 CSS 花括号，str.format 会当场炸——占位符用 replace 换。
+    badge = _BADGE_TEMPLATE.replace("{frm}", _e(from_path))
     return page_text.replace(anchor, badge + anchor, 1)
 
 

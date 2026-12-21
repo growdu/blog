@@ -199,6 +199,11 @@ def test_badge_injected_exactly_once_and_deterministic(tmp_path):
              / "index.html").read_text(encoding="utf-8")
     assert "vip-gate" not in clean, "非文章页被注入了"
 
+    # 徽标本体：钥匙剑 SVG + 旋转动画 + 跳转链接（回归即红）
+    badge_page = gated[0].read_text(encoding="utf-8")
+    assert "vipgateSpin" in badge_page, "钥匙剑的旋转动画丢了"
+    assert "/vip/unlock/?from=" in badge_page, "徽标跳解锁中心的链接丢了"
+
     # 注入清单（运维可见性）：期号/池子/命中三件套落进 gate.json
     gate = json.loads((root / "out" / "gate.json").read_text(encoding="utf-8"))
     assert gate["period"] == "2026-W50" and gate["pool_size"] == 3, gate
