@@ -432,6 +432,7 @@ body.DarkMode .learning-path__history a {
 .lane-card--pytorch        { --lane-color: #ee4c2c; --lane-tint: rgba(238, 76, 44, .12); }
 .lane-card--vllm          { --lane-color: #558b2f; --lane-tint: rgba(85, 139, 47, .12); }
 .lane-card--ebpf          { --lane-color: #283593; --lane-tint: rgba(40, 53, 147, .12); }
+.lane-card--ai-stack      { --lane-color: #0d47a1; --lane-tint: rgba(13, 71, 161, .12); }
 
 @media (max-width: 1199px) {
   .lane-grid--tracks {
@@ -838,6 +839,7 @@ body.DarkMode .home-updates__kind--revision {
 .archive-card--pytorch       { --lane-color: #ee4c2c; }
 .archive-card--vllm          { --lane-color: #558b2f; }
 .archive-card--ebpf          { --lane-color: #283593; }
+.archive-card--ai-stack      { --lane-color: #0d47a1; }
 
 /* 标签本身：合集名是个小胶囊，系列名跟在后面（系列没有独立 URL，只出文字）。
 

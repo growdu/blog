@@ -1,0 +1,34 @@
+{
+  "id": "ai-stack",
+  "title": "AI 内容生产线",
+  "subtitle": "",
+  "summary": "内容生产拆成四个独立仓：aim 装人、aid 发图文、aiv 出视频、aiu 管上传——这套系统本身的分工与协作机制",
+  "scope": {
+    "includes": [],
+    "excludes": []
+  },
+  "audience": [
+    "想读懂或接手这套内容生产线的人：各仓怎么分工、靠什么协作、每一步为什么那样设计。"
+  ],
+  "prerequisites": [
+    "会用命令行；不需要先读任何一个仓的源码——每篇都从「吃什么、吐什么」讲起。"
+  ],
+  "outcomes": [
+    "走完这条线，你能说清四个仓各自吃什么吐什么、缝在哪几个文件、失败时怎么报错，也能照着上手命令把线跑起来。"
+  ],
+  "status": "active",
+  "series_order": [
+    "L1",
+    "L2"
+  ],
+  "recommended_start_series": "L1",
+  "related_collections": [
+    {
+      "id": "platform-meta",
+      "relation": "sibling",
+      "label": "这个站本身怎么造（站点构建链路与内容接线）"
+    }
+  ],
+  "updated_at": "2026-12-21",
+  "migration_note": "结构由 learning-path.json 派生（tools/build-knowledge.py bootstrap）；scope/prerequisites/related_collections 为编辑字段，就地策展。"
+}

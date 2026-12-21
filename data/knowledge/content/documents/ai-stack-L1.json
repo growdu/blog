@@ -1,0 +1,16 @@
+{
+  "series_id": "L1",
+  "collection_id": "ai-stack",
+  "items": [
+    {
+      "id": "L1-map-01_总览四个仓怎么协作",
+      "title": "总览：四个仓怎么协作",
+      "source": "docs/source-tracks/ai-stack/L1-map/01_总览四个仓怎么协作.md",
+      "permalink": "/2024/01/01/source-tracks/ai-stack/L1-map/01_%E6%80%BB%E8%A7%88%E5%9B%9B%E4%B8%AA%E4%BB%93%E6%80%8E%E4%B9%88%E5%8D%8F%E4%BD%9C/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "aim / aid / aiv / aiu 四个仓各管一段：谁上游谁下游、缝在哪个文件、地址怎么写、为什么跨仓零 import——一篇看懂这套生产线的协作方式。"
+    }
+  ]
+}

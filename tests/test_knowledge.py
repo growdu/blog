@@ -225,11 +225,11 @@ def test_the_real_tree_covers_every_current_and_archived_track():
     index = json.loads((KB / "content" / "collections.json")
                        .read_text(encoding="utf-8"))
     items = index["items"]
-    assert len(items) == 21, (
-        "合集条目 {} 条 —— 应为 21（15 active + 6 archived）".format(len(items)))
+    assert len(items) == 22, (
+        "合集条目 {} 条 —— 应为 22（16 active + 6 archived）".format(len(items)))
     active = [i for i in items if i["status"] == "active"]
     archived = [i for i in items if i["status"] == "archived"]
-    assert len(active) == 15 and len(archived) == 6, (
+    assert len(active) == 16 and len(archived) == 6, (
         "active/archived 分布不对：{} / {}".format(len(active), len(archived)))
     for item in items:
         path = KB / "content" / item["file"]

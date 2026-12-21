@@ -1,0 +1,46 @@
+{
+  "series_id": "L2",
+  "collection_id": "ai-stack",
+  "items": [
+    {
+      "id": "L2-repos-01_aim把人装成一个JSON",
+      "title": "aim：把「人」装成一个 JSON",
+      "source": "docs/source-tracks/ai-stack/L2-repos/01_aim把人装成一个JSON.md",
+      "permalink": "/2024/01/01/source-tracks/ai-stack/L2-repos/01_aim%E6%8A%8A%E4%BA%BA%E8%A3%85%E6%88%90%E4%B8%80%E4%B8%AAJSON/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "aim 仓把音色、形象、人格、品牌片确认完落成一份 model.json——元数据里只有路径没有媒体，读不到报错、素材缺失降级：一个「装人」的仓怎么把人变成契约。"
+    },
+    {
+      "id": "L2-repos-02_aid从母稿到公众号草稿箱",
+      "title": "aid：从母稿到公众号草稿箱",
+      "source": "docs/source-tracks/ai-stack/L2-repos/02_aid从母稿到公众号草稿箱.md",
+      "permalink": "/2024/01/01/source-tracks/ai-stack/L2-repos/02_aid%E4%BB%8E%E6%AF%8D%E7%A8%BF%E5%88%B0%E5%85%AC%E4%BC%97%E5%8F%B7%E8%8D%89%E7%A8%BF%E7%AE%B1/",
+      "order": 10,
+      "role": "core",
+      "status": "published",
+      "summary": "aid 图文线：一条 config.json 缝读母稿树，validate-tree 七条守卫先拦，编译成内容单元再交给平台 adapter——公众号 adapter 的发布链路与实测口径逐条拆。"
+    },
+    {
+      "id": "L2-repos-03_aiv从母稿到成片",
+      "title": "aiv：从母稿到成片",
+      "source": "docs/source-tracks/ai-stack/L2-repos/03_aiv从母稿到成片.md",
+      "permalink": "/2024/01/01/source-tracks/ai-stack/L2-repos/03_aiv%E4%BB%8E%E6%AF%8D%E7%A8%BF%E5%88%B0%E6%88%90%E7%89%87/",
+      "order": 20,
+      "role": "core",
+      "status": "published",
+      "summary": "aiv 视频线：两条缝（母稿树 + model.json）、期号 front matter 白名单、三档口播稿共享骨架、YAML 1.2 读法收口、VT/VV 两层审校——从母稿到成片的每道闸。"
+    },
+    {
+      "id": "L2-repos-04_aiu把成片发上平台",
+      "title": "aiu：把成片发上平台",
+      "source": "docs/source-tracks/ai-stack/L2-repos/04_aiu把成片发上平台.md",
+      "permalink": "/2024/01/01/source-tracks/ai-stack/L2-repos/04_aiu%E6%8A%8A%E6%88%90%E7%89%87%E5%8F%91%E4%B8%8A%E5%B9%B3%E5%8F%B0/",
+      "order": 30,
+      "role": "core",
+      "status": "published",
+      "summary": "aiu 上传线：成片之后的一切——三个平台三份平级 adapter、能力即数据的 capability.toml、出包不裁剪、浏览器自动化 prepare/人工发表/mark 回填、assets.json 回接知识体系。"
+    }
+  ]
+}

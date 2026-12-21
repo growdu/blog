@@ -79,51 +79,57 @@
       "status": "active"
     },
     {
+      "id": "ai-stack",
+      "file": "collections/ai-stack.json",
+      "order": 130,
+      "status": "active"
+    },
+    {
       "id": "ai-tools",
       "file": "collections/ai-tools.json",
-      "order": 130,
+      "order": 140,
       "status": "active"
     },
     {
       "id": "platform-meta",
       "file": "collections/platform-meta.json",
-      "order": 140,
+      "order": 150,
       "status": "active"
     },
     {
       "id": "distributed",
       "file": "collections/distributed.json",
-      "order": 150,
+      "order": 160,
       "status": "archived"
     },
     {
       "id": "linux",
       "file": "collections/linux.json",
-      "order": 160,
+      "order": 170,
       "status": "archived"
     },
     {
       "id": "dataplane",
       "file": "collections/dataplane.json",
-      "order": 170,
+      "order": 180,
       "status": "archived"
     },
     {
       "id": "engineering",
       "file": "collections/engineering.json",
-      "order": 180,
+      "order": 190,
       "status": "archived"
     },
     {
       "id": "life",
       "file": "collections/life.json",
-      "order": 190,
+      "order": 200,
       "status": "archived"
     },
     {
       "id": "blogging",
       "file": "collections/blogging.json",
-      "order": 200,
+      "order": 210,
       "status": "archived"
     }
   ]

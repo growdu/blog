@@ -1,0 +1,140 @@
+---
+description: "aid 图文线：一条 config.json 缝读母稿树，validate-tree 七条守卫先拦，编译成内容单元再交给平台 adapter——公众号 adapter 的发布链路与实测口径逐条拆。"
+tldr: "aid 只有一条缝：config.json 指母稿树。先过母稿树闸门（七条守卫，判据是数据），再编译成 build/units 内容单元，adapter 只读单元不读母稿。公众号线自动化终点是草稿箱（freepublish 48001），幂等靠内容指纹，重跑零接口调用。"
+difficulty: 3
+---
+
+# aid：从母稿到公众号草稿箱
+
+| 编写人 | 编写时间 | 适用版本 |
+| --- | --- | --- |
+| growdu | 2026-12-21 | aid 仓 2026-12 工作区副本（公众号链路已用真实账号实测） |
+
+aid（aidoc）是**图文线**：把母稿树送到各大文档博客平台上去。
+它的主要活儿是**平台适配 + 样式美化**——每个平台一套 adapter，
+把同一篇母稿裁成那个平台收的形状。视频平台不在它的地盘
+（那在 aiv / aiu），它只管图文。
+
+## 一、输入：一把钥匙，一个路径
+
+aid 对上游只有**一条缝**：母稿树在哪儿。地址写在仓根 `config.json`：
+
+```json
+{ "docs": "../aik/docs" }
+```
+
+**没有环境变量，没有第二把钥匙**。读取器只有一份，
+读坏了报 `ConfigError`（退出码 1），目录不在报退出码 2
+（前置条件不满足）——是如实的报错，不是坏了。
+
+两个入口脚本同时收**显式路径**（`validate-tree.py <母稿树>`、
+`build-content-units.py --docs <母稿树> --units <产物目录>`）：
+调用方传显式路径时不读 `config.json`。配置文件里的值只是
+「不带参数直接跑」时的缺省——缺省指错了地方，退出码 2 会说实话。
+
+## 二、母稿树闸门：七条守卫，判据是数据
+
+编译之前先过闸门 `tools/validate-tree.py`。母稿树长什么样
+（哪一层是分类页、哪些名字是保留名、每层要不要 `_index.md`）
+写在 `rules/docs-tree.json`——**规则只有一份**，编译器与闸门读同一张表。
+
+守卫检查的典型问题：
+
+| 守卫 | 拦什么 |
+| --- | --- |
+| 目录链 | 每一层目录都要有 `_index.md` 分类页，断了编译就推不出分类链 |
+| 撞地址 | 文件名不能跟分类页/文章抢同一个地址 |
+| 分类页字段 | `_index.md` 要有 title + cascade 分类，且 title 与分类名一致 |
+| 字段上限 | description ≤ 150 字、tldr ≤ 120 字等 |
+
+**闸门不通过就退出码 2**——它宁可拦住，也不让一份形状不对的树
+进编译产出一份「看起来能发」的东西。
+
+## 三、编译：adapter 读的是内容单元，不是母稿
+
+```bash
+python3 tools/build-content-units.py --docs <母稿树> --units build/units
+```
+
+编译器把母稿编成**内容单元**，写在 `build/units/`（产物，不入库）。
+单元 id 有三种形态，都从相对路径直接推出：
+
+| 母稿形态 | 位置 | 单元 id |
+| --- | --- | --- |
+| flat 稿 | `docs/<名>.md` | `<名>` |
+| bundle 稿 | `docs/<名>/index.md`（自带素材） | `<名>/index` |
+| 分类页 | `docs/<名>/_index.md` | `<名>/_index` |
+
+分类链从各级 `_index.md` 的 `cascade.categories` 推导——
+一级目录是分类，二级是系列，逐层累加。**adapter 真正读的东西
+是内容单元**：母稿改了重编一遍，单元就是最新的；
+编译器改了没重编，署名这类字段会留旧的——所以发布前永远先重跑编译器。
+
+## 四、平台适配：一平台一份 adapter
+
+`platforms/` 下三个平台各一个目录：`blog/`（站点）、`toutiao/`（头条号）、
+`wechat/`（公众号）。它们互不引用，各自对着 `build/units/` 工作，
+发布状态写各自的 `outbox/`。
+
+图文契约层（`publish/publishkit/`）管跨平台共通的事：
+能力模型、内容契约、发布清单、调度、退出码表。
+
+## 五、公众号 adapter：自动化能到的最远一步
+
+公众号是实测最充分的一条链路（`platforms/wechat/`）：
+
+**发布链路**：`stable_token` 取凭据 → `media/uploadimg` 转存正文图 →
+`material/add_material` 传封面 → `draft/add` 建草稿（改稿走
+`draft/update` 就地更新，不建第二篇）。
+
+**自动化的终点是草稿箱**：`freepublish/submit` 用真实账号实测返回
+**48001 api unauthorized**（该账号无发表权限），最后「点一下发表」由人完成。
+工具不假装这一步能自动化。
+
+**幂等靠内容指纹**：同一篇跑两次，指纹相同的文章在**上传任何一张图之前**
+就被挡掉——第二遍全量重跑，接口调用数是 0。改了正文上限这类配置
+会进指纹，改了就重刷。
+
+**实测钉死的口径**（官方字段表有两处是错的）：
+
+| 事项 | 实测结论 |
+| --- | --- |
+| 标题上限 | API 实测 85 字符（86 报 45003），后台编辑器 64——官方写的 32 是错的。工具取 64，超长**按内容裁剪**而非拒绝 |
+| 正文上限 | 字段表写「少于 2 万字符」也是错的：API 实测收下 10 万且不截。工具默认 **60000 字符**（读者约 1.5 万字），`--max-length` 可配 |
+| 外链图片 | 微信会**静默删除**非 mmbiz 的图——工具下载转存，转存失败降级为可见提示 |
+| 分类/合集 | 接口层面做不了（`draft/add` 无 category 字段）；分类标签、合集清单、导览文章都能自动生成，平台上的归属人工勾选 |
+| 失败行为 | 退出码 3、`publish_id` 不写、错误不吞——不静默成功 |
+
+**环境变量**：`WX_APPID` / `WX_APPSECRET`（凭据不入库）、
+`SITE_URL`（拼「阅读原文」，没有它**拒绝发布**退出码 2）、
+`WX_MAX_LENGTH`、`WX_COVER`、`WX_NOTIFY`。
+
+依赖刻意压到最少：pygments（服务端代码高亮）、pillow（图片）、
+node + mermaid-cli（mermaid 转 PNG）、本机 Chrome/Edge（渲染），
+其余全用标准库——front matter 手写解析，HTTP 用 urllib，
+multipart 自己拼。
+
+## 上手命令
+
+```bash
+python3 tools/validate-tree.py <母稿树>            # 闸门
+python3 tools/build-content-units.py --docs <母稿树> --units build/units
+
+cd platforms
+python3 -m wechat.cli scan           # 盘点：哪些篇能发，为什么不能
+python3 -m wechat.cli convert <slug> # 只转 HTML，不调接口
+python3 -m wechat.cli publish <slug> # 转换+上传+建草稿（自动化最远一步）
+python3 -m wechat.cli batch --dry-run --new-only
+python3 -m wechat.cli status         # 全部文章的发布状态
+```
+
+`<slug>` 是单元 id（相对 `build/units/` 去 `.md`）。
+
+## 核心机制总结
+
+- **一条缝一把钥匙**：`config.json` 指母稿树；入口都收显式路径。
+- **闸门先于编译**：七条守卫，判据是 `rules/` 里的数据，不过就退 2。
+- **adapter 读单元不读母稿**：单元是产物不入库，发布前先重编。
+- **一平台一份 adapter**：互不引用，状态各写各的 `outbox/`。
+- **自动化终点 = 草稿箱**：平台不给的权限不假装有；幂等靠指纹，重跑零调用。
+- **实测大于文档**：标题与正文的官方口径都是错的，工具按实测收口。
