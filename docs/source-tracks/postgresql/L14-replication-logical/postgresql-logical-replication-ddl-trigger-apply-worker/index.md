@@ -1,5 +1,5 @@
 ---
-episode: parallel-apply
+episode: L14-replication-logical-postgresql-logical-replication-ddl-trigger-apply-worker
 description: "主要源码路径： - ~/cwork/postgresql/src/backend/replication/logical/worker.c - ~/cwork/postgresql/src/backend/replication/logical/tablesync.c - ~/cwork/post…"
 ---
 

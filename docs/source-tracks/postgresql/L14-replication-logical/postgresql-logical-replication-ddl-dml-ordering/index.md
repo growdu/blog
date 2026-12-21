@@ -1,5 +1,5 @@
 ---
-episode: structured-ddl
+episode: L14-replication-logical-postgresql-logical-replication-ddl-dml-ordering
 description: "我先给你看一个会让你半夜被报警叫醒的场景："
 ---
 

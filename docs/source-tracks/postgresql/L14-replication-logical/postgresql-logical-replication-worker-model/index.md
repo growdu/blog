@@ -1,5 +1,5 @@
 ---
-episode: wal-interleave
+episode: L14-replication-logical-postgresql-logical-replication-worker-model
 description: "主要源码路径： - ~/cwork/postgresql/src/backend/replication/logical/launcher.c - ~/cwork/postgresql/src/backend/replication/logical/worker.c - ~/cwork/postg…"
 ---
 

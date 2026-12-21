@@ -1,5 +1,5 @@
 ---
-episode: pg-parallel-decode
+episode: L14-replication-logical-postgresql-logical-replication-end-to-end-flow
 description: "本文很长，推荐读法："
 ---
 

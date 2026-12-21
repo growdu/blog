@@ -1,5 +1,5 @@
 ---
-episode: row-lock
+episode: L05-access-transam-postgresql-row-lock-deep-dive
 date: 2026-10-15 09:00:00
 tags:
   - PostgreSQL
