@@ -25,6 +25,10 @@ on:
 
 permissions:
   contents: write
+  # gh workflow run hexo.yml（触发部署）要 actions:write；只给
+  # contents:write 时 push 快照成功、dispatch 403，新快照躺在仓库里
+  # 没人部署（2026-12-21 定时 run 全红的事故根因）。
+  actions: write
 
 concurrency:
   group: reading-rank
