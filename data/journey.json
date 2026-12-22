@@ -170,6 +170,7 @@
         "postgresql/L19",
         "postgresql/L20",
         "postgresql/L21",
+        "postgresql/L22",
         "spdk/L1",
         "spdk/L2",
         "spdk/L3",

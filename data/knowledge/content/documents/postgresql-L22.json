@@ -1,0 +1,17 @@
+{
+  "series_id": "L22",
+  "collection_id": "postgresql",
+  "items": [
+    {
+      "id": "L22-testing-testing-engine-map",
+      "title": "测试引擎版图：make check 的世界",
+      "source": "docs/source-tracks/postgresql/L22-testing/testing-engine-map/index.md",
+      "permalink": "/2026/12/22/source-tracks/postgresql/L22-testing/testing-engine-map/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "PostgreSQL 怎么测自己：make check 背后的临时实例与期望比对，regress、isolation、TAP、test modules 四套引擎各管哪类行为，给一处行为变化配测试时从哪套入手。",
+      "stage_id": "L22.0"
+    }
+  ]
+}

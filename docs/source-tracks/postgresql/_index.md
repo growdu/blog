@@ -1,6 +1,6 @@
 ---
 title: "PostgreSQL 源码内核"
-description: "PostgreSQL 源码内核：从编译调试到存储引擎、查询执行、MVCC、WAL、复制与扩展，一条主线 25 章、分 21 个系列，每章都给出 PostgreSQL 18 真实源码里的文件、函数与行号。"
+description: "PostgreSQL 源码内核：从编译调试到存储引擎、查询执行、MVCC、WAL、复制与扩展，一条主线 25 章、分 22 个系列，每章都给出 PostgreSQL 18 真实源码里的文件、函数与行号。"
 cascade:
   categories:
     - PostgreSQL 源码内核
@@ -11,7 +11,7 @@ tags:
 # PostgreSQL 源码内核
 
 从编译调试到存储引擎、查询执行、MVCC、WAL、复制与扩展，一条主线 **25 章**、
-分 **21 个系列**：每个系列先给一篇**主线章**把这一段的机制讲透，
+分 **22 个系列**：每个系列先给一篇**主线章**把这一段的机制讲透，
 主线章之外是延伸阅读与其它材料，按需查阅。
 
 这条线讲的是**源码**：PostgreSQL 的每一层到底在做什么、为什么这么设计、
@@ -53,6 +53,7 @@ tags:
 - [L19 性能剖析与基准](./L19-perf/_index.md) —— 把一条慢查询拆到函数一级
 - [L20 竞品对比与选型（非源码）](./L20-ecosystem/_index.md) —— PostgreSQL 适合什么、不适合什么
 - [L21 兼容性与迁移](./L21-compat/_index.md) —— Oracle、SQL Server、MySQL 怎么落到 PG：兼容层、机制改写、工具转换与零停机割接
+- [L22 测试框架与回归验证](./L22-testing/_index.md) —— PostgreSQL 怎么测自己：pg_regress 的期望比对、isolationtester 的并发编排、TAP 的节点管理
 
 每段的页面上是**这一系列的主线章节表**、延伸阅读与其它材料；
 这里给的是整条线的总表。

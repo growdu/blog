@@ -1,0 +1,35 @@
+{
+  "id": "L22",
+  "collection_id": "postgresql",
+  "title": "测试框架与回归验证",
+  "summary": "能读懂 PostgreSQL 怎么测自己：pg_regress 的期望比对、isolationtester 的并发编排、TAP 的节点管理用得起来，给一处行为变化配得上得了 CI 的测试。",
+  "learning_goal": "能读懂 PostgreSQL 怎么测自己：pg_regress 的期望比对、isolationtester 的并发编排、TAP 的节点管理用得起来，给一处行为变化配得上得了 CI 的测试。",
+  "order": 210,
+  "status": "active",
+  "stages": [
+    {
+      "id": "L22.0",
+      "order": 0,
+      "title": "版图与骨架",
+      "goal": "知道 make check / check-world 各收哪些目录的测试，四套引擎（regress / isolation / TAP / modules）各管哪一类行为，给全系列一个坐标系。"
+    },
+    {
+      "id": "L22.1",
+      "order": 10,
+      "title": "pg_regress 回归套件",
+      "goal": "能读懂 pg_regress 的驱动链路：schedule 怎么编排、期望文件怎么比对、失败怎么定位，为一处行为变化补出对的期望文件。"
+    },
+    {
+      "id": "L22.2",
+      "order": 20,
+      "title": "isolationtester 隔离测试",
+      "goal": "能用隔离测试描述并发行为：spec 的会话与步进怎么写、permutation 怎么驱动多会话交错，把一组锁等待或死锁场景钉进测试。"
+    },
+    {
+      "id": "L22.3",
+      "order": 30,
+      "title": "TAP 工具级测试",
+      "goal": "能用 TAP 写工具级测试：PostgreSQL::Test 的节点管理怎么搭起一套集群、prove 怎么汇总证明式输出，把一条工具侧行为钉进测试。"
+    }
+  ]
+}
