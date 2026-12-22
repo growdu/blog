@@ -208,7 +208,7 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 | 合集 | 总数 | 非内容 | 速查操作 | 非技术 | 转载 | 技术文章 | warn | DEP-00 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 内容库首页 | 1 | 1 | 0 | 0 | 0 | 0 | 1 | 1 |
-| ai-stack | 8 | 3 | 0 | 0 | 0 | 5 | 8 | 2 |
+| ai-stack | 8 | 3 | 0 | 0 | 0 | 5 | 9 | 2 |
 | ai-tools | 30 | 4 | 0 | 6 | 17 | 3 | 56 | 9 |
 | blogging | 10 | 3 | 0 | 0 | 0 | 7 | 7 | 2 |
 | ceph | 23 | 6 | 0 | 0 | 0 | 17 | 19 | 4 |
@@ -231,7 +231,7 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 | reflections | 6 | 2 | 0 | 0 | 0 | 4 | 5 | 2 |
 | spdk | 19 | 7 | 0 | 0 | 0 | 12 | 14 | 4 |
 | vllm | 19 | 7 | 0 | 0 | 0 | 12 | 18 | 5 |
-| **合计** | **931** | **172** | **41** | **30** | **17** | **671** | **698** | **206** |
+| **合计** | **931** | **172** | **41** | **30** | **17** | **671** | **699** | **206** |
 
 ## 排除清单
 
@@ -403,9 +403,9 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 - `docs/source-tracks/ai-stack/L1-map/_index.md`
 - `docs/source-tracks/ai-stack/L2-repos/_index.md`
 - `docs/source-tracks/ai-stack/_index.md`
+- `docs/source-tracks/postgresql/L22-testing/_index.md`
 - `docs/source-tracks/reflections/L1-annual-letters/_index.md`
 - `docs/source-tracks/reflections/_index.md`
-- `docs/source-tracks/postgresql/L22-testing/_index.md`
 #### 只有标题的未成稿（0 篇）
 
 
