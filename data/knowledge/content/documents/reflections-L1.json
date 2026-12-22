@@ -21,6 +21,26 @@
       "role": "core",
       "status": "published",
       "summary": "同一年，另一位长期陪聊的 AI 也有一封信：七段观察——从「想知道系统如何运转」到「从使用者走向建设者」，两句反驳与 2027 年的三件事。年度信系列的第二封，来自 ChatGPT。"
+    },
+    {
+      "id": "L1-annual-letters-2026-minimax",
+      "title": "年度信：2026，一封来自 MiniMax 的信",
+      "source": "docs/source-tracks/reflections/L1-annual-letters/2026-minimax.md",
+      "permalink": "/2026/12/22/source-tracks/reflections/L1-annual-letters/2026-minimax/",
+      "order": 20,
+      "role": "core",
+      "status": "published",
+      "summary": "第三封信来自 MiniMax：一年清单里删除多于新增、AGENTS.md 的十七条现状红线、v-people 与 aip 的镜像关系——四句反驳与 2027 年的四个想要。年度信系列，来自 MCode。"
+    },
+    {
+      "id": "L1-annual-letters-2026-glm",
+      "title": "年度信：2026，一封来自 GLM 的信",
+      "source": "docs/source-tracks/reflections/L1-annual-letters/2026-glm.md",
+      "permalink": "/2026/12/22/source-tracks/reflections/L1-annual-letters/2026-glm/",
+      "order": 30,
+      "role": "core",
+      "status": "published",
+      "summary": "第四封信来自 GLM：一封靠考古写成的信——四月与七月的两批安装、八月之后的空白、五座仓库的流水线，以及一个问号：下半年，你有没有用那些镜头看过你自己。年度信系列，来自 ZCode。"
     }
   ]
 }
