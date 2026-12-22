@@ -56,6 +56,17 @@
       "status": "published",
       "summary": "src/test/modules 里约 48 个测试自用扩展的用途地图：注入与干预、行为模拟与替身、数据结构单元测试、工具面测试、新机制演练场五类，并以 injection_points 为例拆注入设施的生命周期与真实用例。",
       "stage_id": "L22.4"
+    },
+    {
+      "id": "L22-testing-logical-replication-test-walkthrough",
+      "title": "实战：给一个逻辑复制需求配测试",
+      "source": "docs/source-tracks/postgresql/L22-testing/logical-replication-test-walkthrough/index.md",
+      "permalink": "/2026/12/22/source-tracks/postgresql/L22-testing/logical-replication-test-walkthrough/",
+      "order": 50,
+      "role": "core",
+      "status": "published",
+      "summary": "拿一个虚构但典型的逻辑复制需求（订阅端冲突自动跳过）走一遍完整的配测试流程：先拆行为选引擎，再逐站写用例——regress 管 SQL 面、subscription TAP 管端到端剧本，isolation 与 modules 为什么零份额，以及跑核与提交形态。",
+      "stage_id": "L22.5"
     }
   ]
 }

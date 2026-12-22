@@ -134,8 +134,9 @@ use Test::More;
 
 全篇收进一张表：四套引擎（§3）各管一段行为，`make check` 的旅程（§2）解释它们共同的地基，选型表（§5）回答「我该用哪套」。读内核时多一双眼睛：看到一段行为拿不准语义，去 `src/test/` 找它的用例——测试用例就是行为的可执行规格，这句话是这个系列每一篇的出发点。
 
-接着读按需求定，四套引擎各有一篇正文：
+接着读按需求定，四套引擎各有一篇正文，另有一篇实战走场：
 
+- 要看选型表在一个真实需求上怎么落地：[实战：给一个逻辑复制需求配测试](../logical-replication-test-walkthrough/index.md)，从拆行为到先红一次的完整流程；
 - 要给一处行为变化补期望文件：[pg_regress：一条 SQL 的期望比对链路](../pg-regress-expected-diff-chain/index.md)，从编排到 diff 的完整驱动链路与失败证据的读法；
 - 要钉一个并发场景：[isolationtester：一份死锁剧本的解剖](../isolationtester-deadlock-spec-anatomy/index.md)，拿一份八会话死锁剧本讲 spec 怎么写、时序怎么钉死；
 - 要测工具或多节点行为：[TAP 与 PostgreSQL::Test：从一个六十行的文件读起](../tap-cluster-node-testing/index.md)，从工具自测读到受控集群编排；

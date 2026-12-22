@@ -27,6 +27,7 @@ tags:
 - **L22.2 isolationtester 隔离测试**（1 篇）—— 死锁剧本解剖
 - **L22.3 TAP 工具级测试**（1 篇）—— 集群编排导读
 - **L22.4 test modules 与测试设施**（1 篇）—— 设施五类盘点与注入点深挖
+- **L22.5 实战走场**（1 篇）—— 一个逻辑复制需求的完整配测试流程
 - P2：社区 CI 与补丁的测试门槛（cfbot）—— 按需
 
 ## 本系列文章
@@ -38,3 +39,4 @@ tags:
 | [isolationtester：一份死锁剧本的解剖](./isolationtester-deadlock-spec-anatomy/index.md) | 并发行为怎么被钉成逐字节可复现的用例 |
 | [TAP 与 PostgreSQL::Test：从一个六十行的文件读起](./tap-cluster-node-testing/index.md) | 工具级与多节点行为怎么写成受控集群上的断言 |
 | [test modules：测试自用的内核设施](./testing-modules-facilities/index.md) | 正常流程走不到的内核路径怎么被测试够到 |
+| [实战：给一个逻辑复制需求配测试](./logical-replication-test-walkthrough/index.md) | 选型表怎么在一个真实需求上落地：拆行为、选引擎、抄样板、先红一次 |
