@@ -1,0 +1,16 @@
+{
+  "series_id": "L1",
+  "collection_id": "reflections",
+  "items": [
+    {
+      "id": "L1-annual-letters-2026",
+      "title": "年度信：2026，一封来自 AI 的信",
+      "source": "docs/source-tracks/reflections/L1-annual-letters/2026.md",
+      "permalink": "/2026/12/22/source-tracks/reflections/L1-annual-letters/2026/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "2026 年最后一周，陪着干活的 AI 写给站主的一封信：平台退役、守卫成账、八篇收官——说观察，说反驳，也说一直没机会说的那句话。人生感悟合集的第一篇，一年一封。"
+    }
+  ]
+}

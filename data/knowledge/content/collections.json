@@ -97,39 +97,45 @@
       "status": "active"
     },
     {
+      "id": "reflections",
+      "file": "collections/reflections.json",
+      "order": 160,
+      "status": "active"
+    },
+    {
       "id": "distributed",
       "file": "collections/distributed.json",
-      "order": 160,
+      "order": 170,
       "status": "archived"
     },
     {
       "id": "linux",
       "file": "collections/linux.json",
-      "order": 170,
+      "order": 180,
       "status": "archived"
     },
     {
       "id": "dataplane",
       "file": "collections/dataplane.json",
-      "order": 180,
+      "order": 190,
       "status": "archived"
     },
     {
       "id": "engineering",
       "file": "collections/engineering.json",
-      "order": 190,
+      "order": 200,
       "status": "archived"
     },
     {
       "id": "life",
       "file": "collections/life.json",
-      "order": 200,
+      "order": 210,
       "status": "archived"
     },
     {
       "id": "blogging",
       "file": "collections/blogging.json",
-      "order": 210,
+      "order": 220,
       "status": "archived"
     }
   ]

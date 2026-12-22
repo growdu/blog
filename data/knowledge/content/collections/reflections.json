@@ -1,0 +1,25 @@
+{
+  "id": "reflections",
+  "title": "人生感悟",
+  "subtitle": "",
+  "summary": "一年一封的年度信，以及不为了什么而写下的字——这个站上唯一不讲机器的地方。",
+  "scope": {
+    "includes": [],
+    "excludes": []
+  },
+  "audience": [
+    "任何一个读者，包括站主自己。不需要任何技术背景。"
+  ],
+  "prerequisites": [],
+  "outcomes": [
+    "让这个站除了讲清楚机器，也留一个地方看见自己：一年一封，不赶进度。"
+  ],
+  "status": "active",
+  "series_order": [
+    "L1"
+  ],
+  "recommended_start_series": "L1",
+  "related_collections": [],
+  "updated_at": "2026-12-22",
+  "migration_note": "结构由 learning-path.json 派生（tools/build-knowledge.py bootstrap）；scope/prerequisites/related_collections 为编辑字段，就地策展。"
+}

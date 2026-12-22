@@ -56,7 +56,7 @@ CI 现生成。事实（母稿、规则表、台账、代码）进仓库；能�
 | 模块 | 位置 | 干什么 |
 | --- | --- | --- |
 | 内容编译 | `tools/sync-hexo.py` | `docs/` → `source/_posts/` + `source/images/`，重建 front matter，生成分类/标签/关于等页面与旧 URL 的重定向页 |
-| 合集页 | `tools/build-learning-path.py` | `data/learning-path.json` 的规则表 → `/learning/` 合集页（16 个当前 + 6 个历史 / 135 个系列） |
+| 合集页 | `tools/build-learning-path.py` | `data/learning-path.json` 的规则表 → `/learning/` 合集页（17 个当前 + 6 个历史 / 136 个系列） |
 | 成长路线 | `tools/build-journey.py` | `data/journey.json` 的分期 → `/journey/` 成长路线页（5 期主线 + 选修） |
 | 知识元数据树 | `tools/build-knowledge.py` | `data/knowledge/` 三级树（合集/系列/文档）的引导与校验（`bootstrap` / `validate`），以及两个构建期产物：面包屑快照 + 系列独立页（`runtime` / `pages`） |
 | 主题补丁 | `tools/patch-theme.py` | marker-based 幂等注入：SEO meta、mermaid UI、相关文章、PV、OG 卡片等 |
@@ -82,7 +82,7 @@ CI 现生成。事实（母稿、规则表、台账、代码）进仓库；能�
 - **学习路径**：全站内容按「**合集 → 系列 → 文章**」三级组织——**合集**是一门
   学科的入口与边界，**系列**是合集里的一个子模块（`L01` 这类 id），**文章**是
   最小的学习单元。**15 个合集在持续更新**（首页画出来的就是这十五个）+
-  **6 个历史合集**收在「历史学习路径」下 —— 合计 22 个合集 / 135 个系列。
+  **6 个历史合集**收在「历史学习路径」下 —— 合计 23 个合集 / 136 个系列。
   每个系列写明「读它之前该会什么、读完能做什么、下一篇读哪篇」。
   词汇是 2026-12-12 定稿的：旧称「赛道 / 阶段」一律改说「合集 / 系列」；
   机器键（`tracks` / `stages`）、目录名与 URL 一律不变，带日期的变更记录里
@@ -125,7 +125,7 @@ CI 现生成。事实（母稿、规则表、台账、代码）进仓库；能�
 
 三条规矩：
 
-1. **分期只引用现有系列，不新增分类**——135 个系列每个恰好归到一期；系列标题与
+1. **分期只引用现有系列，不新增分类**——136 个系列每个恰好归到一期；系列标题与
    文章清单全部来自规则表，不复制一份（复制就会多一处会漂移的地方）。
 2. **顺序不是我拍脑袋定的**：每一篇文章的**首次提交日期**固化在
    `data/date-overrides.json`，生成器按「期包含的系列」把这些文章的年份统计出来。
@@ -229,7 +229,7 @@ npm run build         # hexo generate + 建搜索索引
 npm run server        # 本地预览
 
 # 内容结构的两根轴（npm run sync 也会跑，这里是单独调）
-python3 tools/build-learning-path.py       # /learning/ 合集页（16 个当前 + 6 个历史 / 135 个系列）
+python3 tools/build-learning-path.py       # /learning/ 合集页（17 个当前 + 6 个历史 / 136 个系列）
 python3 tools/build-journey.py             # /journey/ 成长路线页（5 期主线 + 选修）
 python3 tools/build-journey.py --check     # 只检查：篇数自洽、站内链接无死链
 

@@ -743,6 +743,7 @@
   "source-tracks/redis/L7-cluster-and-ha/learning-path/14-Sentinel与故障切换.md": "2026-12-04 00:00:00",
   "source-tracks/redis/L8-extensions-and-observability/learning-path/15-脚本与模块LuaFUNCTION与ModuleAPI.md": "2026-12-04 00:00:00",
   "source-tracks/redis/L8-extensions-and-observability/learning-path/16-可观测与性能定位.md": "2026-12-04 00:00:00",
+  "source-tracks/reflections/L1-annual-letters/2026.md": "2026-12-22 14:53:48",
   "source-tracks/spdk/L1-getting-started/learning-path/01-编译与代码地图.md": "2026-12-07 07:20:03",
   "source-tracks/spdk/L1-getting-started/learning-path/02-初始化全流程.md": "2026-12-07 07:20:03",
   "source-tracks/spdk/L2-runtime/learning-path/03-线程与事件循环.md": "2026-12-07 07:20:03",
