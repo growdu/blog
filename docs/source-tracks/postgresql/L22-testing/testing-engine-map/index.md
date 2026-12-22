@@ -98,7 +98,7 @@ use Test::More;
 
 第四套不是一种测试类型，是一批**为测试而生的内核扩展**，住在 `src/test/modules/`：注入点设施 `injection_points`（在指定位置主动打断或注入行为）、自定义资源管理器 `test_custom_rmgrs`、PG 18 的 `test_aio`、DDL 依赖反解析的 `test_ddl_deparse`，共约 48 个。它们不是给用户装的扩展——是把「只有测试才需要的钩子」做成可加载模块，让测试能触碰平时碰不到的内核路径。
 
-注入点的机制本身（怎么注册、怎么在执行路径上挂载）是 L16 那篇[注入点与调试工具](../../L16-utils/learning-path/25-injection-points-and-debugging.md)的主题；这个系列在 P2 批次里讲的是它们**当测试设施怎么用**：哪些内核路径只有靠注入点才测得到，以及社区自己的测试怎么组合这些设施。
+注入点的机制本身（怎么注册、怎么在执行路径上挂载）是 L16 那篇[注入点与调试工具](../../L16-utils/learning-path/25-injection-points-and-debugging.md)的主题；这个系列在 L22.4 讲的是它们**当测试设施怎么用**：哪些内核路径只有靠注入点才测得到，以及社区自己的测试怎么组合这些设施（[test modules：测试自用的内核设施](../testing-modules-facilities/index.md)）。
 
 ## 4. check-world：地图的外延
 
@@ -134,11 +134,12 @@ use Test::More;
 
 全篇收进一张表：四套引擎（§3）各管一段行为，`make check` 的旅程（§2）解释它们共同的地基，选型表（§5）回答「我该用哪套」。读内核时多一双眼睛：看到一段行为拿不准语义，去 `src/test/` 找它的用例——测试用例就是行为的可执行规格，这句话是这个系列每一篇的出发点。
 
-接着读按需求定：
+接着读按需求定，四套引擎各有一篇正文：
 
-- 要给一处行为变化补期望文件：等 L22.1 的第一篇，讲 pg_regress 从编排到 diff 的完整驱动链路；
-- 要钉一个并发场景：L22.2 从 spec 语法讲到一份死锁剧本的完整解读；
-- 要测工具或多节点行为：L22.3 从 `PostgreSQL::Test` 的能力面讲到写一个受控集群；
-- 现在就能读的关联文章：临时实例里被钉死的那些环境因素怎么影响输出稳定性，L01 的[编译调试与代码布局](../../L01-main/learning-path/01-build-and-codebase.md)给的是编译这一步的地基；注入点机制的完整讲解在 L16 的[注入点与调试工具](../../L16-utils/learning-path/25-injection-points-and-debugging.md)；「测试与性能无关、基准是另一套方法」的分工在 L19 的[性能剖析](../../L19-perf/learning-path/22-performance-profiling.md)里有对照面。
+- 要给一处行为变化补期望文件：[pg_regress：一条 SQL 的期望比对链路](../pg-regress-expected-diff-chain/index.md)，从编排到 diff 的完整驱动链路与失败证据的读法；
+- 要钉一个并发场景：[isolationtester：一份死锁剧本的解剖](../isolationtester-deadlock-spec-anatomy/index.md)，拿一份八会话死锁剧本讲 spec 怎么写、时序怎么钉死；
+- 要测工具或多节点行为：[TAP 与 PostgreSQL::Test：从一个六十行的文件读起](../tap-cluster-node-testing/index.md)，从工具自测读到受控集群编排；
+- 要够到正常流程走不到的内核路径：[test modules：测试自用的内核设施](../testing-modules-facilities/index.md)，注入点与四类替身设施；
+- 关联的既有文章：临时实例里被钉死的那些环境因素怎么影响输出稳定性，L01 的[编译调试与代码布局](../../L01-main/learning-path/01-build-and-codebase.md)给的是编译这一步的地基；注入点机制的完整讲解在 L16 的[注入点与调试工具](../../L16-utils/learning-path/25-injection-points-and-debugging.md)；「测试与性能无关、基准是另一套方法」的分工在 L19 的[性能剖析](../../L19-perf/learning-path/22-performance-profiling.md)里有对照面。
 
 这个系列的篇目规划与后续批次的展开顺序，见系列页的「这一段分几块」——骨架已经立在那里，四套引擎各占一个子阶段，每一篇展开本文版图上的一格。

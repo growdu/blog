@@ -53,7 +53,7 @@ tags:
 - [L19 性能剖析与基准](./L19-perf/_index.md) —— 把一条慢查询拆到函数一级
 - [L20 竞品对比与选型（非源码）](./L20-ecosystem/_index.md) —— PostgreSQL 适合什么、不适合什么
 - [L21 兼容性与迁移](./L21-compat/_index.md) —— Oracle、SQL Server、MySQL 怎么落到 PG：兼容层、机制改写、工具转换与零停机割接
-- [L22 测试框架与回归验证](./L22-testing/_index.md) —— PostgreSQL 怎么测自己：pg_regress 的期望比对、isolationtester 的并发编排、TAP 的节点管理
+- [L22 测试框架与回归验证](./L22-testing/_index.md) —— PostgreSQL 怎么测自己：pg_regress 的期望比对、isolationtester 的并发编排、TAP 的节点管理与 test modules 的钩子设施
 
 每段的页面上是**这一系列的主线章节表**、延伸阅读与其它材料；
 这里给的是整条线的总表。

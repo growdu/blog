@@ -22,11 +22,19 @@ tags:
 
 ## 这一段分几块
 
-- **L22.0 版图与骨架**（1 篇）
-- L22.1 pg_regress 回归套件 / L22.2 isolationtester 隔离测试 / L22.3 TAP 工具级测试 —— 随后续文章逐步开张
+- **L22.0 版图与骨架**（1 篇）—— 四套引擎的全景与选型
+- **L22.1 pg_regress 回归套件**（1 篇）—— 期望比对链路
+- **L22.2 isolationtester 隔离测试**（1 篇）—— 死锁剧本解剖
+- **L22.3 TAP 工具级测试**（1 篇）—— 集群编排导读
+- **L22.4 test modules 与测试设施**（1 篇）—— 设施五类盘点与注入点深挖
+- P2：社区 CI 与补丁的测试门槛（cfbot）—— 按需
 
 ## 本系列文章
 
 | 文章 | 回答什么问题 |
 | --- | --- |
 | [测试引擎版图：make check 的世界](./testing-engine-map/index.md) | PG 的四套测试引擎各管哪类行为，给一处行为变化配测试从哪套入手 |
+| [pg_regress：一条 SQL 的期望比对链路](./pg-regress-expected-diff-chain/index.md) | 一次 `make check` 从临时实例到 diff 落盘的完整链路，失败证据怎么读 |
+| [isolationtester：一份死锁剧本的解剖](./isolationtester-deadlock-spec-anatomy/index.md) | 并发行为怎么被钉成逐字节可复现的用例 |
+| [TAP 与 PostgreSQL::Test：从一个六十行的文件读起](./tap-cluster-node-testing/index.md) | 工具级与多节点行为怎么写成受控集群上的断言 |
+| [test modules：测试自用的内核设施](./testing-modules-facilities/index.md) | 正常流程走不到的内核路径怎么被测试够到 |
