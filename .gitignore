@@ -77,3 +77,6 @@ aiu
 aiv
 aim
 aid
+
+# 构建运行时产物（hexo / 站点管线的锁文件）
+/build/
