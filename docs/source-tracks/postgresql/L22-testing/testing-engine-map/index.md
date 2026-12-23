@@ -8,139 +8,638 @@ difficulty: 2
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |
-| growdu | 初稿。四套测试引擎（regress / isolation / TAP / test modules）的分工版图：一次 `make check` 的完整旅程、每套引擎管哪类行为、给一处行为变化配测试时从哪套入手。PostgreSQL 18（REL_18_7）为基准，行号锚点核于本机源码树 | 2026-12-22 |
+| growdu | 初稿。四套测试引擎（regress / isolation / TAP / test modules）的分工版图：一次 `make check` 的完整旅程、每套引擎管哪类行为、给一处行为变化配测试时从哪套入手。PostgreSQL 18（REL_18_7）为基准，行号锚点核于本机源码树（2026-12-22 修订：开头换成一次真实回归跑完、diff 落在 results/ 里的现场；长段拆短，补 parallel_schedule、int8.sql、临时实例设置等源码证据与一张引擎分工图；结尾换成四套引擎选型表加三条判据） | 2026-12-22 |
+| growdu | 2026-12-23 重写至深稿基准：开头从「该塞进哪套引擎」的决策问题重起；逐套补挂载证据——check-world 收口清单、temp-install 的注入点、regress 双上限的准确分工、isolationtester 与 pg_regress 共用同一驱动框架、TAP 的 configure 闸门与 prove_check、modules 的 installcheck 豁口；新增四张图与二十余个源码块，结尾落选型速查表 | 2026-12-23 |
 
-> 本文是「测试框架与回归验证」系列的起步文，给全系列当地图：讲的是 PG 源码树**自带**的测试引擎，不涉及 pgTAP 这类应用层测试框架。四套引擎的驱动细节各留一篇展开，本文只回答「有什么、在哪、什么时候用它」。
+> 本文是「测试框架与回归验证」系列的起步文，给全系列当地图：讲的是 PG 源码树自带的测试引擎，不涉及 pgTAP 那类应用层测试框架。四套引擎的驱动细节各留一篇展开，本文只回答「有什么、在哪、什么时候用它」。
 
-## 0. 一片红里，先看哪一个
+## 一处行为变化摆在面前，先过三个路由问题
 
-改过内核的人多半遇到过这个场面：改了一处行为的代码——哪怕只是改了一条错误信息的措辞——`make check` 跑完，输出末尾躺着几行失败，`results/` 目录里多了几个 diff 文件，`expected/` 与 `results/` 逐行对不上。第一个问题不是「我改坏了什么」，而是「这些用例为什么会在意我改的东西」。
+改完一处内核代码，剩下的问题很具体：给这个变化配什么测试。PG 源码树里等着的有四套引擎，输入格式、挂载位置、失败证据各不相同。同一处变化，塞进 regress 是一份 `.sql` 加一份同名 `.out`；塞进 isolationtester 是一份 spec；塞进 TAP 是一个 `.pl` 文件。选错引擎，轻则用例表达不出来，重则把测试钉在一个不稳定的接口上。
 
-要回答这个问题，得先知道这些用例是谁写的、按什么规则比对、失败了之后证据在哪里。这套东西在 PG 源码树里是一个完整的子系统：四套引擎、两百多个 SQL 用例、一百多份并发剧本、将近两百个工具级测试脚本，全在 `src/test/` 一棵子树里。
+路由按三个问题走，顺序固定：
 
-**一句话主旨**：PG 的测试引擎不是一套框架，是四套各管一段的设施——regress 管 SQL 语句层的期望比对，isolationtester 管并发交错的编排复现，TAP 管工具与集群级行为，test modules 是测试自己要用的内核钩子；给一处行为变化配测试，先问它动了哪类行为，再选对应的引擎。
+1. 这个行为需要几个会话同时存在？一个会话就够的，归 pg_regress；两个以上才暴露的，先看 isolationtester，集群级的再找 TAP。
+2. 要断言的是「输出长什么样」还是「事情有没有发生」？前者归 regress 的期望文件——它比对的是完整输出；后者归 TAP 的断言与 isolationtester 的步进输出。
+3. 够不够得着内核内部状态？够不着，前两问的答案就是终点；够得着，先去 `src/test/modules` 找现成的钩子，再决定把用例挂在哪套引擎下面。
 
-**读者起点**：你已经能把 PG 编译出来（[编译调试与代码布局](../../L01-main/learning-path/01-build-and-codebase.md)那一章的水平），跑过 `make check`，但没打开过 `src/test/` 里面那些文件。不需要先读任何一篇内核机制文章；文中需要落机制的地方直接给链接。
+四套引擎的位置与分流见下图。虚线指「钩子从哪来」：test modules 不直接产出用例，它给前三套提供够得着的内核路径。
 
-## 1. 证明层：机制文章没讲的那一半
-
-这个合集前面的二十一个系列，讲的都是机制「是什么、为什么」：一条 SQL 怎么被解析执行，一次提交落盘了什么，一个锁加在哪一层。这个系列补的是另一半——**证明层**：这些行为怎么被证明没被改坏。
-
-测试用例就是行为的可执行规格。想知道事务可见性的精确边界，`src/test/regress/expected/` 里那两百多份期望文件比任何文档都精确——每一份都是一段 SQL 与它被允许产生的完整输出的逐字节快照。想理解隔离级别的实际含义，读 isolation 的 spec 比读文档章节直接：哪个步进在哪个会话里执行、允许哪些交错、每种交错下允许看到什么，全写成了可重跑的剧本。
-
-规模先给个数，后面每个引擎展开时对着看（REL_18_7 源码树实测）：
-
-| 引擎 | 位置 | 规模 |
-| --- | --- | --- |
-| regress | `src/test/regress/` | 237 个 SQL 用例，269 份期望输出 |
-| isolation | `src/test/isolation/` | 132 份 spec 剧本 |
-| TAP | `src/bin/*/t/` + `src/test/{recovery,subscription,...}/t/` | src/bin 下 96 个脚本，recovery + subscription 89 个 |
-| test modules | `src/test/modules/` | 约 48 个钩子型扩展 |
-
-这四套不是历史的堆积，是按**行为类型**分的工。接下来的两节先讲它们共同的地基（一次 `make check` 到底发生了什么），再逐套看分工。
-
-## 2. make check：一次回归的完整旅程
-
-`make check` 在 `src/test/regress` 下敲下之后，发生的事按顺序是：
-
-**建临时实例。** 测试不碰你机器上已有的任何数据库——pg_regress 先在一个临时目录里 initdb 出一套全新的实例，用一组测试专用的设置跑起来（回归测试要输出稳定，超时、区域、时区这些会随环境漂移的东西全部固定）。测试跑完，这套实例连同它的数据目录一起销毁。这就是「`make check` 不怕脏」的原因：它测的永远是一个从零建出来的干净世界。
-
-**按编排表跑用例。** 用例的执行顺序写在 `parallel_schedule` 里：`test:` 一行列出同组并发执行的用例，组与组之间有依赖——一切用例都依赖最前面的 `test_setup`（建出后续用例要用的表、类型、函数），类型组依赖它，依赖 `point` 的 `geometry` 又排在它后面。这个文件里连并发度都写了理由：每组不超过二十个用例，是为了限制同时打开的连接数（`src/test/regress/parallel_schedule:7`）。改这个文件是加用例的正路：一个新 SQL 用例就是 `sql/` 里一个 `.sql` 加 `expected/` 里一份同名 `.out`，再到编排表里挂一行。
-
-**逐字节比对。** 每个用例跑完，pg_regress 把实际输出与期望文件比对——不是比对关键断言，是**逐字节**比。结果文件放 `results/`，不一致就留下 diff。这是 regress 最特别的设计选择，§6 讲代价与理由。
-
-**平台变体。** `expected/` 有 269 份，比 `sql/` 的 237 个多出来的三十来份不是冗余：同一用例在某些平台上允许不同输出。`resultmap` 里一行一条映射——比如 `float4` 的浮点舍入在 cygwin 与 mingw 上有已知的差异，映射到 `float4-misrounded-input.out` 这份变体期望。匹配哪份由正则挑：期望比对不是「一份标准答案」，是「一份标准答案加一份按平台核准的变体表」。
-
-**失败之后。** 失败的用例留下三样证据：`results/` 里的实际输出、与期望的 diff、临时实例的 postmaster 日志。判断是不是自己改坏的第一步就在 diff 里——多出来的行是不是自己改的那个行为的下游。这一点 L22.1 的第一篇会拿一个真实的 diff 例子走一遍。
-
-`make installcheck` 是同一套用例的另一种跑法：不对临时实例，对**你指定**的已有实例跑。它测出的东西不一样——临时实例是干净世界，已有实例带着你的数据、你的扩展、你的区域设置，很多「干净世界里不可能发生」的问题恰好在这里冒出来。两套跑法在 `make check-world` 里都会被走到（顶层 GNUmakefile 的 `check-world` 目标把 `src/test`、`src/pl`、`src/interfaces`、`contrib`、`src/bin` 的 check 与 installcheck 一起收进来）。
-
-## 3. 四套引擎，各管一段
-
-### 3.1 regress：SQL 语句层的期望比对
-
-regress 管的是「一条语句跑下去，服务器答应什么」。用例是一段 SQL，期望是它的完整输出——查询结果、错误信息、NOTICE、WARNING 全都在比对范围里。改一条错误信息的措辞会打红一片，原因现在说得更准了：**错误信息文本是期望文件的组成部分**，它的变更就是行为变更，社区对此有专文约定。
-
-它管不到的也清楚：用例是单会话顺序执行的，凡是「两个会话交错才暴露」的行为，regress 的世界里不存在交错这个概念——那是 isolationtester 的地盘。
-
-### 3.2 isolationtester：并发行为的编排复现
-
-并发测试的困难是时序不可复现：两个会话各跑各的，交错路径每次可能不同，断言写死哪条路径都会偶尔挂。isolationtester 的解法是把「交错」本身变成受控输入：一份 spec 声明有哪些会话、每个会话能执行哪些步进、允许哪些排列，测试器按声明驱动多个连接，把排列逐个跑出来。
-
-看一份真实 spec 的开头（`src/test/isolation/specs/async-notify.spec:7`）：
-
-```
-session "notifier"
-step "listenc"	{ LISTEN c1; LISTEN c2; }
-step "notify1"	{ NOTIFY c1; }
-step "notify2"	{ NOTIFY c2, 'payload'; }
+```mermaid
+flowchart TB
+  Q["一处行为变化要配测试"] --> Q1["Q1：需要几个会话"]
+  Q --> Q3["Q3：要碰内核内部吗"]
+  Q1 -->|一个会话| R1["pg_regress<br/>src/test/regress"]
+  Q1 -->|两个以上| Q2["Q2：断言什么"]
+  Q2 -->|输出长什么样| R1
+  Q2 -->|事情有没有发生| R2["isolationtester<br/>src/test/isolation"]
+  Q2 -->|工具与集群行为| R3["TAP<br/>src/bin/*/t/ + src/test/perl"]
+  Q3 -->|要| R4["test modules<br/>src/test/modules"]
+  Q3 -->|不要| DONE["前两问的答案就是终点"]
+  R4 -.->|递钩子| R1
+  R4 -.-> R2
+  R4 -.-> R3
 ```
 
-session 声明角色，step 声明每个角色能做的动作，文件头部的 `permutation` 声明要跑哪些排列。spec 文本由 `specparse.y` 与 `specscanner.l` 解析，驱动逻辑在 `isolationtester.c`。132 份 spec 就是 132 份并发行为的剧本——死锁检测、快照可见性、复制冲突，全在里面。L22.2 会专门讲 spec 的写法与一份死锁 spec 的完整解读。
+三条路留下的失败证据也不一样：regress 留 diff 文件，isolationtester 留逐排列的输出比对，TAP 留 ok / not ok 断言流。看图之前，先弄清四套引擎是怎么挂进构建系统的。
 
-### 3.3 TAP：工具与集群级
+## 四套引擎住在哪：make check 的收口与挂载
 
-regress 与 isolation 都在测「服务器答应什么」。但 PG 的发布物不只是服务器：initdb、pg_ctl、pg_dump、pg_basebackup、psql——几十个工具各有自己的行为面；复制与崩溃恢复这类问题还要在**多节点**上才暴露。这一段是 TAP 的地盘。
+四套引擎从同一批 make 目标挂进构建系统。顶层 GNUmakefile 把 `check` 派给 `src/test/regress`，把覆盖面更大的 `check-world` 按目录清单递归收口：
 
-TAP（Test Anything Protocol）是一种证明式输出协议：测试打印 `ok`/`not ok` 加编号，`prove` 汇总。PG 的 TAP 测试是 Perl 脚本，底下压着一套自建的集群管理库 `PostgreSQL::Test::Cluster`——它能把 initdb、start、备库搭建、 promotion、`pg_basebackup` 全程编排起来，测试脚本里只剩业务断言。工具级测试的样板很薄，pg_ctl 的第一个测试（`src/bin/pg_ctl/t/001_start_stop.pl:11`）拢共几十行，开头就是三件套：
+```make
+# GNUmakefile.in:66-74
+check-tests: | temp-install
+check check-tests installcheck installcheck-parallel installcheck-tests: CHECKPREP_TOP=src/test/regress
+check check-tests installcheck installcheck-parallel installcheck-tests: submake-generated-headers
+	$(MAKE) -C src/test/regress $@
+
+$(call recurse,check-world,src/test src/pl src/interfaces contrib src/bin src/tools/pg_bsd_indent,check)
+$(call recurse,checkprep,  src/test src/pl src/interfaces contrib src/bin)
+
+$(call recurse,installcheck-world,src/test src/pl src/interfaces contrib src/bin,installcheck)
+```
+
+`check-world` 的清单里，`src/test` 集中了四套引擎的目录，`src/bin` 收工具的 TAP 剧本，`contrib` 也带着自己的回归测试。`src/test` 下哪些子目录进递归，由一份清单决定，条件目录按构建开关追加：
+
+```make
+# src/test/Makefile:15-28
+SUBDIRS = perl postmaster regress isolation modules authentication recovery subscription
+
+ifeq ($(with_icu),yes)
+SUBDIRS += icu
+endif
+ifeq ($(with_gssapi),yes)
+SUBDIRS += kerberos
+endif
+ifeq ($(with_ldap),yes)
+SUBDIRS += ldap
+endif
+ifeq ($(with_ssl),openssl)
+SUBDIRS += ssl
+endif
+```
+
+这份清单就是「make check 会跑什么」的正本。icu、kerberos、ldap、ssl 四个子目录只在对应构建开关打开时才进递归；modules 也挂在这里，但它有一条特殊规则，第四节单独说。
+
+规模先给个数，均为 REL_18_7 树实测：regress 237 个 SQL 用例对 269 份期望输出，isolation 132 份 spec，`src/bin` 下 TAP 脚本 96 个，recovery 与 subscription 合计 89 个，`src/test/modules` 下 46 个扩展目录。四套引擎的体量差着量级，下面逐套拆「管什么、怎么挂载、边界在哪」。
+
+## pg_regress：单会话行为的逐字节比对
+
+### 管什么
+
+regress 管的是「一段 SQL 执行完，输出长什么样」。用例正文就是一段 SQL，期望文件是这段 SQL 被允许产生的全部输出。`src/test/regress/sql/int8.sql` 的开头十四行：
+
+```sql
+/* src/test/regress/sql/int8.sql:1-14 */
+--
+-- INT8
+-- Test int8 64-bit integers.
+--
+
+-- int8_tbl was already created and filled in test_setup.sql.
+-- Here we just try to insert bad values.
+
+INSERT INTO INT8_TBL(q1) VALUES ('      ');
+INSERT INTO INT8_TBL(q1) VALUES ('xxx');
+INSERT INTO INT8_TBL(q1) VALUES ('3908203590239580293850293850329485');
+INSERT INTO INT8_TBL(q1) VALUES ('-1204982019841029840928340329840934');
+INSERT INTO INT8_TBL(q1) VALUES ('- 123');
+INSERT INTO INT8_TBL(q1) VALUES ('  345     5');
+```
+
+对应的期望文件 `src/test/regress/expected/int8.out`，把回显的语句、ERROR 正文与错误位置指针一起写死：
+
+```text
+/* src/test/regress/expected/int8.out:8-13 */
+ERROR:  invalid input syntax for type bigint: "      "
+LINE 1: INSERT INTO INT8_TBL(q1) VALUES ('      ');
+                                         ^
+INSERT INTO INT8_TBL(q1) VALUES ('xxx');
+ERROR:  invalid input syntax for type bigint: "xxx"
+LINE 1: INSERT INTO INT8_TBL(q1) VALUES ('xxx');
+```
+
+两行值得盯住：`ERROR:` 后面那句是错误信息正文，`^` 那行是指针。它们都在期望文件里，也就是说错误信息的措辞本身就是被比对的规格——改一句提示语，期望文件就得跟着改。反过来，diff 里冒出与改动无关的输出变化，通常说明改动带了副作用。
+
+这就是 regress 的核心取舍：期望文件是完整输出的逐字节快照，不是断言集合。多一行少一行都逃不掉，代价是任何合法变化都会红。
+
+### 怎么挂载
+
+入口在 `src/test/regress/GNUmakefile:97` 的 `check` 目标，它把编排表和并发上限一起交给 pg_regress：
+
+```make
+# src/test/regress/GNUmakefile:94-98
+REGRESS_OPTS = --dlpath=. --max-concurrent-tests=20 \
+	$(EXTRA_REGRESS_OPTS)
+
+check: all
+	$(pg_regress_check) $(REGRESS_OPTS) --schedule=$(srcdir)/parallel_schedule $(MAXCONNOPT) $(EXTRA_TESTS)
+```
+
+这里的两个限制器分工容易混，代码见 `src/test/regress/pg_regress.c:1740` 起。`--max-concurrent-tests=20` 是编排表「每组不超过二十个用例」的机器执法：解析出一组用例后，组比这个数大就直接 bail。`--max-connections` 才是管连接的：组更大但不触前者时，按它切批，跑完一批等一批再起下一批：
+
+```c
+/* src/test/regress/pg_regress.c:1740-1750 */
+		else if (max_concurrent_tests > 0 && max_concurrent_tests < num_tests)
+		{
+			bail("too many parallel tests (more than %d) in schedule file \"%s\" line %d: %s",
+				 max_concurrent_tests, schedule, line_num, scbuf);
+		}
+		else if (max_connections > 0 && max_connections < num_tests)
+		{
+			int			oldest = 0;
+
+			note_detail("parallel group (%d tests, in groups of %d): ",
+						num_tests, max_connections);
+```
+
+执行顺序写在 `src/test/regress/parallel_schedule` 里。`test:` 一行列出同组并发执行的用例，组与组按行序先后执行，依赖以注释标注：
+
+```text
+/* src/test/regress/parallel_schedule:7-17 */
+# By convention, we put no more than twenty tests in any one parallel group;
+# this limits the number of connections needed to run the tests.
+# ----------
+
+# required setup steps
+test: test_setup
+
+# ----------
+# The first group of parallel tests
+# ----------
+test: boolean char name varchar text int2 int4 int8 oid float4 float8 bit numeric txid uuid enum money rangetypes pg_lsn regproc
+```
+
+第一组之前有一行 `test: test_setup`：它建出后续用例要用的表、类型与函数，几乎所有用例都排在它后面。第一组里的类型用例彼此独立，可以并发；再往后就有依赖了，`geometry` 依赖 `point`、`horology` 依赖 `date` 与 `timestamp`，这类约束以注释的形式标在对应组的上方。
+
+单组最多一百个用例，超出会被 run_schedule 拒收（`src/test/regress/pg_regress.c:1646` 定义的 `MAX_PARALLEL_TESTS`）。
+
+临时实例在 make 这一层就挂上了。所有子目录共享同一条规则 `check: temp-install`（`src/Makefile.global.in:411`）：temp-install 先把整棵树以 DESTDIR 装进 `tmp_install/`，再用它 initdb 出一个模板库（`src/Makefile.global.in:434`），每套引擎的实例都从这里复制：
+
+```make
+# src/Makefile.global.in:405-411
+# Testing
+
+# In much the same way as above, these rules ensure that we build a temp
+# install tree just once in any recursive "make check".  The additional test
+# on abs_top_builddir prevents doing anything foolish to the root directory.
+
+check: temp-install
+```
+
+regress 的消费端在 `pg_regress_check` 的定义里，`--temp-instance` 指向 `./tmp_check`：
+
+```make
+# src/Makefile.global.in:703-713
+pg_regress_clean_files = results/ regression.diffs regression.out tmp_check/ tmp_check_iso/ log/ output_iso/
+
+pg_regress_check = \
+    echo "\# +++ regress check in $(subdir) +++" && \
+    $(with_temp_install) \
+    $(top_builddir)/src/test/regress/pg_regress \
+    --temp-instance=./tmp_check \
+    --inputdir=$(srcdir) \
+    --bindir= \
+    $(TEMP_CONF) \
+    $(pg_regress_locale_flags) $(EXTRA_REGRESS_OPTS)
+```
+
+703 行的 `pg_regress_clean_files` 顺带报出证据目录的全集：`results/`、`regression.diffs`、`regression.out` 归 regress，`tmp_check_iso/` 与 `output_iso/` 归 isolation，`tmp_check/` 与 `log/` 归 TAP。
+
+pg_regress 在跑第一个用例之前就把自己的证据文件准备好，代码在 `src/test/regress/pg_regress.c:1916` 的 `open_result_files()`：
+
+```c
+/* src/test/regress/pg_regress.c:1925-1945 */
+	/* create the log file (copy of running status output) */
+	snprintf(file, sizeof(file), "%s/regression.out", outputdir);
+	logfilename = pg_strdup(file);
+	logfile = fopen(logfilename, "w");
+	if (!logfile)
+		bail("could not open file \"%s\" for writing: %m", logfilename);
+
+	/* create the diffs file as empty */
+	snprintf(file, sizeof(file), "%s/regression.diffs", outputdir);
+	difffilename = pg_strdup(file);
+	difffile = fopen(difffilename, "w");
+	if (!difffile)
+		bail("could not open file \"%s\" for writing: %m", difffilename);
+
+	/* we don't keep the diffs file open continuously */
+	fclose(difffile);
+
+	/* also create the results directory if not present */
+	snprintf(file, sizeof(file), "%s/results", outputdir);
+	if (!directory_exists(file))
+		make_directory(file);
+```
+
+先建文件、后填内容，把「跑挂了」和「跑挂了但没留下证据」分开。判断自己是不是改坏了，第一步落在 `regression.diffs` 与 `results/<用例名>.out` 里。这一段的挂载链画成图：
+
+```mermaid
+flowchart LR
+  A["make check<br/>GNUmakefile.in:66-69"] --> B["temp-install<br/>Makefile.global.in:411"]
+  B --> C["tmp_install/<br/>initdb 模板库"]
+  A --> D["pg_regress<br/>--temp-instance=tmp_check"]
+  C --> D
+  D --> E["parallel_schedule<br/>test: 分组"]
+  E --> F["sql/*.sql<br/>每组并发执行"]
+  F --> G["expected/*.out<br/>逐字节比对"]
+  G --> H["results/ 与 regression.diffs"]
+```
+
+给一个新行为配 regress 用例，落点就是三处：`sql/` 里一个 `.sql`、`expected/` 里一份同名 `.out`、`parallel_schedule` 里挂一行，挂到哪一组取决于它依赖谁。扩展作者拿到的也是同一套驱动：pg_regress 会被安装进 pgxsdir（`src/test/regress/GNUmakefile:49`），PGXS 的扩展用它跑自己的回归。
+
+### 边界在哪
+
+regress 的世界里没有「交错」。`installcheck` 甚至强制 `--max-connections=1`（`src/test/regress/GNUmakefile:103`），一次只驱动一个连接；两个会话才暴露的锁等待、可见性差异，它照不出来。这是第一套引擎让位给 isolationtester 的地方。
+
+逐字节比对要在机器之间成立，先把输出环境固定下来。pg_regress 建测试库时不用默认模板，显式定下六项设置，代码在 `src/test/regress/pg_regress.c:1969`：
+
+```c
+/* src/test/regress/pg_regress.c:1969-1982 */
+	if (encoding)
+		psql_add_command(buf, "CREATE DATABASE \"%s\" TEMPLATE=template0 ENCODING='%s'%s", dbname, encoding,
+						 (nolocale) ? " LOCALE='C'" : "");
+	else
+		psql_add_command(buf, "CREATE DATABASE \"%s\" TEMPLATE=template0%s", dbname,
+						 (nolocale) ? " LOCALE='C'" : "");
+	psql_add_command(buf,
+					 "ALTER DATABASE \"%s\" SET lc_messages TO 'C';"
+					 "ALTER DATABASE \"%s\" SET lc_monetary TO 'C';"
+					 "ALTER DATABASE \"%s\" SET lc_numeric TO 'C';"
+					 "ALTER DATABASE \"%s\" SET lc_time TO 'C';"
+					 "ALTER DATABASE \"%s\" SET bytea_output TO 'hex';"
+					 "ALTER DATABASE \"%s\" SET timezone_abbreviations TO 'Default';",
+					 dbname, dbname, dbname, dbname, dbname, dbname);
+```
+
+区域、货币、数字、时间四种格式，bytea 的输出形式，还有时区缩写，六项都定下来。少定一项，就是一类随机器漂移的输出。`TEMPLATE=template0` 则保证测试库不带任何本地安装留下的杂物。
+
+环境钉死后仍有平台差异要消化。`resultmap` 记录「同一用例在某些平台上合法输出本来就不同」的映射，由 `load_resultmap()` 读入（`src/test/regress/pg_regress.c:620`），`get_expectfile()` 按平台正则挑文件（`src/test/regress/pg_regress.c:694`）：
+
+```text
+/* src/test/regress/resultmap:1-2 */
+float4:out:.*-.*-cygwin.*=float4-misrounded-input.out
+float4:out:.*-.*-mingw.*=float4-misrounded-input.out
+```
+
+比对不止比一份。`results_differ()`（`src/test/regress/pg_regress.c:1407`）先用默认期望跑一次 diff，不空就再试 `_1` 到 `_9` 的变体期望，挑 diff 行数最少的那份当「最接近的」，用它生成给人看的 diff：
+
+```c
+/* src/test/regress/pg_regress.c:1441-1447 */
+	/* OK, run the diff */
+	snprintf(cmd, sizeof(cmd),
+			 "diff %s \"%s\" \"%s\" > \"%s\"",
+			 basic_diff_opts, expectfile, resultsfile, diff);
+
+	/* Is the diff file empty? */
+	if (run_diff(cmd, diff) == 0)
+```
+
+比对用系统的 `diff`，判定用的 `basic_diff_opts` 默认是空串（`src/test/regress/pg_regress.h:57`），给人看的那份默认 `-U3`（`src/test/regress/pg_regress.c:65`）。
+
+想换参数，环境变量 `PG_REGRESS_DIFF_OPTS` 说了算（`src/test/regress/pg_regress.c:2137`）。
+
+## isolationtester：并发交错的受控编排
+
+### 管什么
+
+isolationtester 管的是「几个会话交错到第几步会怎样」。它的做法是把交错变成受控输入：spec 声明有哪些会话、每个会话能执行哪些步进、允许哪些排列；测试器按声明驱动多个连接，把排列逐个跑出来。spec 语法本身在下一篇解剖，这里看编排器怎么消费它。
+
+关键的默认行为在 `run_testspec()`：spec 没写 permutation，就把全部排列都跑一遍（`src/test/isolation/isolationtester.c:394`）：
+
+```c
+/* src/test/isolation/isolationtester.c:389-400 */
+/*
+ * Run the permutations specified in the spec, or all if none were
+ * explicitly specified.
+ */
+static void
+run_testspec(TestSpec *testspec)
+{
+	if (testspec->permutations)
+		run_named_permutations(testspec);
+	else
+		run_all_permutations(testspec);
+}
+```
+
+这个默认是有代价的：步进多几个，全排列的组合数就指数涨。所以既有 spec 大多显式写出关心的排列，132 份 spec 里挑样板远比从零写快。
+
+### 怎么挂载
+
+挂载入口在 `src/test/isolation/Makefile:64` 的 `check` 目标，编排表是 `isolation_schedule`，132 份 spec 各占一行，`test: deadlock-simple` 在第 23 行：
+
+```make
+# src/test/isolation/Makefile:61-65
+installcheck: all
+	$(pg_isolation_regress_installcheck) --schedule=$(srcdir)/isolation_schedule
+
+check: all
+	$(pg_isolation_regress_check) --schedule=$(srcdir)/isolation_schedule
+```
+
+isolationtester 与 regress 不是两套驱动。`pg_isolation_regress` 链接的就是 regress 编译出的同一个 `pg_regress.o`，只换掉 main：
+
+```make
+# src/test/isolation/Makefile:34-38
+submake-regress:
+	$(MAKE) -C $(top_builddir)/src/test/regress pg_regress.o
+
+pg_regress.o: | submake-regress
+	rm -f $@ && $(LN_S) $(top_builddir)/src/test/regress/pg_regress.o .
+```
+
+`pg_regress.h:60` 声明的 `regression_main()` 收三个钩子——init、start_test、postfunc。
+
+`src/test/regress/pg_regress_main.c:110` 的 main() 传进 psql 版钩子，`src/test/isolation/isolation_main.c:29` 传进 isolation 自己的 start_test。
+
+一套驱动框架、两种用例格式。这就是为什么两套引擎的临时实例、编排表语义与证据目录长得一样：isolation 的 check 产物落在 `tmp_check_iso/` 与 `output_iso/`，名字在上一节那段 `pg_regress_clean_files` 里并排出现。
+
+编排器驱动一条排列时，要判断「某个会话是不是被挡住了」。它不猜，问服务器：在控制连接上 prepare 一条查询，把所有会话的后端 PID 塞进数组参数（`src/test/isolation/isolationtester.c:220`）：
+
+```c
+/* src/test/isolation/isolationtester.c:220-229 */
+	initPQExpBuffer(&wait_query);
+	appendPQExpBufferStr(&wait_query,
+						 "SELECT pg_catalog.pg_isolation_test_session_is_blocked($1, '{");
+	/* The spec syntax requires at least one session; assume that here. */
+	appendPQExpBufferStr(&wait_query, conns[1].backend_pid_str);
+	for (i = 2; i < nconns; i++)
+		appendPQExpBuffer(&wait_query, ",%s", conns[i].backend_pid_str);
+	appendPQExpBufferStr(&wait_query, "}')");
+
+	res = PQprepare(conns[0].conn, PREP_WAITING, wait_query.data, 0, NULL);
+```
+
+被查询的函数住在 `src/backend/utils/adt/waitfuncs.c:39`，文件头的注释说得很直白——它是给 isolationtester 用的支撑函数，不对外公开：
+
+```c
+/* src/backend/utils/adt/waitfuncs.c:26-39 */
+/*
+ * pg_isolation_test_session_is_blocked - support function for isolationtester
+ *
+ * Check if specified PID is blocked by any of the PIDs listed in the second
+ * argument.  Currently, this looks for blocking caused by waiting for
+ * injection points, heavyweight locks, or safe snapshots.  We ignore blockage
+ * caused by PIDs not directly under the isolationtester's control, eg
+ * autovacuum.
+ *
+ * This is an undocumented function intended for use by the isolation tester,
+ * and may change in future releases as required for testing purposes.
+ */
+Datum
+pg_isolation_test_session_is_blocked(PG_FUNCTION_ARGS)
+```
+
+一条排列从发出到收齐的过程见下图：步进以异步查询发给各会话，控制连接轮询阻塞查询，没被挡的先收输出，被挡的等其他会话的步进完成。
+
+步进等待的上限默认 360 秒（`src/test/isolation/isolationtester.c:47`），环境变量 `PG_TEST_TIMEOUT_DEFAULT` 设成 N 秒时取 2N 为上限（`src/test/isolation/isolationtester.c:134`）。
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant CT as 控制连接 conns[0]
+    participant SV as 服务器
+    participant S1 as 会话 s1
+    participant S2 as 会话 s2
+
+    CT->>SV: 执行 spec 的 setup SQL
+    CT->>S1: 异步发送步进 a1
+    CT->>S2: 异步发送步进 b1
+    loop 还有步进未完成
+        CT->>SV: pg_isolation_test_session_is_blocked(各会话 PID)
+        SV-->>CT: 谁被挡、谁没被挡
+        CT->>S1: 没被挡的步进收输出
+    end
+    CT->>CT: 本条排列收齐，进入下一条排列
+```
+
+### 边界在哪
+
+两个边界要记住。其一，排列数是组合爆炸的：不写 permutation 就是全排列，步进一多整套 spec 跑不完，所以编排表里每份 spec 的耗时差异很大，写 spec 时要主动圈定关心的排列。
+
+其二，阻塞判定的支撑函数是内核里「不对外公开」的接口，注释明说后续版本可能改。依赖它的测试都绑在这个内部接口上，借用之前先想清楚。
+
+还有两个入口细节。isolationtester 的 `main()` 在 `src/test/isolation/isolationtester.c:87`，解析完 spec 打印 `Parsed test spec with %d sessions`（`src/test/isolation/isolationtester.c:143`）。
+
+会话名会拼进 application_name，方便把日志行对回 spec 里的会话（`src/test/isolation/isolationtester.c:187`）。
+
+## TAP：工具与集群级行为的证明式输出
+
+### 管什么
+
+PG 的发布物不只是一个服务器二进制。initdb、pg_ctl、pg_dump、pg_basebackup、psql 各有命令行行为面；复制、备份、崩溃恢复要在多节点拓扑上才暴露。这类行为期望文件比对不上——断言式的 TAP 测试接手。
+
+TAP 剧本是 Perl 脚本，底下压着集群管理库 PostgreSQL::Test::Cluster，脚本里只剩断言。`src/bin/pg_ctl/t/001_start_stop.pl` 的开头：
 
 ```perl
+# src/bin/pg_ctl/t/001_start_stop.pl:4-19
+use strict;
+use warnings FATAL => 'all';
+
 use PostgreSQL::Test::Cluster;
 use PostgreSQL::Test::Utils;
 use Test::More;
+
+my $tempdir = PostgreSQL::Test::Utils::tempdir;
+my $tempdir_short = PostgreSQL::Test::Utils::tempdir_short;
+
+program_help_ok('pg_ctl');
+program_version_ok('pg_ctl');
+program_options_handling_ok('pg_ctl');
+
+command_exit_is([ 'pg_ctl', 'start', '--pgdata' => "$tempdir/nonexistent" ],
+	1, 'pg_ctl start with nonexistent directory');
 ```
 
-随后是 `program_help_ok` 这类工具级断言与 `command_exit_is` 这样的退出码检查。跑这些脚本的是 `prove`，加载路径由构建系统统一给（`src/Makefile.global.in:457` 的 `PG_PROVE_FLAGS` 把 `src/test/perl` 与测试自己的目录都加进 `@INC`）。
+前三个断言（help、版本、选项处理）是所有工具 TAP 的标配开场；接着这条断言「对不存在的数据目录 start 必须退出码 1」。每条断言向标准输出吐一行 ok 或 not ok，prove 汇总，退出码就是测试结果。
 
-这一套设施的依赖纪律值得单独一看：Perl 侧唯一允许的非核心模块是 `IPC::Run`（`src/test/perl/PostgreSQL/Test/Utils.pm:58`），集群管理库自己的 README 里明说不要引入其他依赖——工具测试要在所有支持平台上跑得起来，依赖面就压到最窄。recovery 与 subscription 两个套件（89 个脚本）是这套库用得最深的地方：备份恢复、复制槽上限、逻辑复制的 DDL 处理，全是多节点剧本。想看一个真实的多节点测试长什么样，`src/test/recovery/t/019_replslot_limit.pl:11` 起步几十行就能读完。
+### 怎么挂载
 
-### 3.4 test modules：测试自用的内核设施
+挂载点在工具目录自己的 Makefile：`check` 目标展开成 prove（`src/bin/pg_ctl/Makefile:49`）：
 
-第四套不是一种测试类型，是一批**为测试而生的内核扩展**，住在 `src/test/modules/`：注入点设施 `injection_points`（在指定位置主动打断或注入行为）、自定义资源管理器 `test_custom_rmgrs`、PG 18 的 `test_aio`、DDL 依赖反解析的 `test_ddl_deparse`，共约 48 个。它们不是给用户装的扩展——是把「只有测试才需要的钩子」做成可加载模块，让测试能触碰平时碰不到的内核路径。
+```make
+# src/bin/pg_ctl/Makefile:49-53
+check:
+	$(prove_check)
 
-注入点的机制本身（怎么注册、怎么在执行路径上挂载）是 L16 那篇[注入点与调试工具](../../L16-utils/learning-path/25-injection-points-and-debugging.md)的主题；这个系列在 L22.4 讲的是它们**当测试设施怎么用**：哪些内核路径只有靠注入点才测得到，以及社区自己的测试怎么组合这些设施（[test modules：测试自用的内核设施](../testing-modules-facilities/index.md)）。
+installcheck:
+	$(prove_installcheck)
+```
 
-## 4. check-world：地图的外延
+prove 的加载路径由全局定义给出，Perl 侧的库统一从 `src/test/perl` 拿：
 
-`src/test/` 这棵树在顶层 `make check-world` 里只是主角之一。check-world 递归收进来的目录有 `src/test`、`src/pl`（PL/pgSQL、PL/Perl 这些过程语言的测试）、`src/interfaces`（libpq 与 ECPG）、`contrib`（每个 contrib 扩展自带回归）、`src/bin`。也就是说「PG 的测试引擎」实际覆盖面是：服务器内核、过程语言、客户端库、官方扩展、命令行工具——一份数据库发布物的每一层都有自己的用例。
+```make
+# src/Makefile.global.in:455-459
+# There are common routines in src/test/perl, and some test suites have
+# extra perl modules in their own directory.
+PG_PROVE_FLAGS = -I $(top_srcdir)/src/test/perl/ -I $(srcdir)
+# User-supplied prove flags such as --verbose can be provided in PROVE_FLAGS.
+PROVE_FLAGS =
+```
 
-另一个入口是 meson：源码树里每个测试目录都带着自己的 `meson.build`，PG 16 起 meson 构建是一等入口，`meson test` 跑的是同一批测试。本文以 autoconf 的 make 入口为准讲，两套入口驱动的是同一批用例，差异在编排层不在用例层。
+TAP 不是默认开启的。configure 时的 `--enable-tap-tests` 决定 `enable_tap_tests` 的值（`src/Makefile.global.in:213`），条件块之外留了一句提示当 fallback（`src/Makefile.global.in:507`）：
 
-## 5. 给一处行为变化配测试：入口怎么选
+```make
+# src/Makefile.global.in:492-509
+define prove_check
+echo "# +++ tap check in $(subdir) +++" && \
+rm -rf '$(CURDIR)'/tmp_check && \
+$(MKDIR_P) '$(CURDIR)'/tmp_check && \
+cd $(srcdir) && \
+   TESTLOGDIR='$(CURDIR)/tmp_check/log' \
+   TESTDATADIR='$(CURDIR)/tmp_check' \
+   $(with_temp_install) \
+   PGPORT='6$(DEF_PGPORT)' top_builddir='$(CURDIR)/$(top_builddir)' \
+   PG_REGRESS='$(CURDIR)/$(top_builddir)/src/test/regress/pg_regress' \
+   share_contrib_dir='$(abs_top_builddir)/tmp_install$(datadir)/$(datamoduledir)' \
+   $(PROVE) $(PG_PROVE_FLAGS) $(PROVE_FLAGS) $(if $(PROVE_TESTS),$(PROVE_TESTS),t/*.pl)
+endef
 
-四套引擎的分工，落到实操是一张选型表。改了一处行为（或者新加了一个特性），按它动的是哪类行为找入口：
+else
+prove_installcheck = @echo "TAP tests not enabled. Try configuring with --enable-tap-tests"
+prove_check = $(prove_installcheck)
+endif
+```
+
+`prove_check` 与 `prove_installcheck` 的差别在临时实例：前者带 `$(with_temp_install)`，剧本自己 initdb 出节点；后者对着已安装的实例跑，只把 `PG_REGRESS` 指向树里的 pg_regress。
+
+两条路径里 pg_regress 都在场：Cluster 起每个节点时调它做 `--config-auth`（`src/test/perl/PostgreSQL/Test/Cluster.pm:683`），四套引擎在这里接上。
+
+底下那层库分两半。Utils.pm 管临时目录、日志、文件读写这类杂务，Perl 侧唯一允许的非核心模块是 `IPC::Run`（`src/test/perl/PostgreSQL/Test/Utils.pm:58`），进程编排全走它。
+
+Cluster.pm 管节点生命周期：`init` 从 initdb 到配置改写一手包办（`src/test/perl/PostgreSQL/Test/Cluster.pm:602`），`start` 与 `stop` 在 1123 与 1212 行，`psql` 断言在 2119 行。
+
+多节点剧本拿它起主备拓扑，`src/test/recovery/t/019_replslot_limit.pl:11` 引入 Cluster 之后，往下就是一个主节点加若干备节点的复制槽限额测试。整条挂载链见下图：
+
+```mermaid
+flowchart LR
+  CFG["configure<br/>--enable-tap-tests"] --> MK["check 目标<br/>src/bin/*/Makefile"]
+  MK --> PV["prove<br/>PG_PROVE_FLAGS"]
+  PV --> PL["t/*.pl 剧本"]
+  PL --> CL["PostgreSQL::Test::Cluster<br/>init / start / psql"]
+  CL --> N1["initdb 出主节点"]
+  CL --> N2["起备节点与拓扑"]
+  PL --> OK["ok / not ok<br/>prove 汇总退出码"]
+```
+
+### 边界在哪
+
+TAP 的边界在两头。断言形态上，它比「事情有没有发生」：退出码、文件内容、日志行、节点间复制延迟，都化成 ok / not ok；不比逐字节输出，所以适合行为面宽但输出不稳定的对象。
+
+环境上，它要多一层依赖：Perl 加 prove，外加 IPC::Run 这一个非核心模块。没开 `--enable-tap-tests` 时所有 TAP 目标退化成上面那句提示——CI 里「TAP 没跑」往往不是失败，是被这句话代替了。
+
+## test modules：给前三套递钩子的内核设施
+
+### 管什么
+
+test modules 不是第四种测试类型。它是一批「只为测试而活」的扩展，把正常流程走不到的内核路径做成可加载模块。`src/test/modules/README` 开头把这事说得毫不含糊：
+
+```text
+/* src/test/modules/README:4-20 */
+src/test/modules contains PostgreSQL extensions that are primarily or entirely
+intended for testing PostgreSQL and/or to serve as example code. The extensions
+here aren't intended to be installed in a production server and aren't suitable
+for "real work".
+
+Furthermore, while you can do "make install" and "make installcheck" in
+this directory or its children, it is NOT ADVISABLE to do so with a server
+containing valuable data.  Some of these tests may have undesirable
+side-effects on roles or other global objects within the tested server.
+"make installcheck-world" at the top level does not recurse into this
+directory.
+
+Most extensions have their own pg_regress tests or isolationtester specs. Some
+are also used by tests elsewhere in the tree.
+
+If you're adding new hooks or other functionality exposed as C-level API this
+is where to add the tests for it.
+```
+
+末段是给贡献者的指引：给内核加新钩子或 C 级接口，配套测试就放这里。
+
+### 怎么挂载
+
+模块的挂载分两半。构建侧，46 个目录全在 `src/test/modules` 下，与普通扩展一样带 control 文件与构建定义；使用侧，它们被前三套引擎的用例 `CREATE EXTENSION` 进来。injection_points 的控制文件只有四行：
+
+```text
+/* src/test/modules/injection_points/injection_points.control:1-4 */
+comment = 'Test code for injection points'
+default_version = '1.0'
+module_pathname = '$libdir/injection_points'
+relocatable = true
+```
+
+这一个模块三种引擎都用上了：`sql/` 下五个回归用例、`specs/` 下九份隔离剧本、`t/` 下一个 TAP 剧本。以它的回归用例为例，开头先把钩子装上：
+
+```sql
+/* src/test/modules/injection_points/sql/injection_points.sql:1-10 */
+CREATE EXTENSION injection_points;
+
+\getenv libdir PG_LIBDIR
+\getenv dlsuffix PG_DLSUFFIX
+\set regresslib :libdir '/regress' :dlsuffix
+
+CREATE FUNCTION wait_pid(int)
+  RETURNS void
+  AS :'regresslib'
+  LANGUAGE C STRICT;
+```
+
+几个代表性模块的模块入口（`PG_MODULE_MAGIC`）在各自主文件里：注入点设施在 `src/test/modules/injection_points/injection_points.c:37`，PG 18 新增的 AIO 测试替身在 `src/test/modules/test_aio/test_aio.c:35`。
+
+另两个常被引用的：自定义资源管理器在 `src/test/modules/test_custom_rmgrs/test_custom_rmgrs.c:27`，DDL 依赖反解析在 `src/test/modules/test_ddl_deparse/test_ddl_deparse.c:19`。
+
+特殊规则在递归里。`src/test/Makefile` 把 modules 从 installcheck 与 install 的递归里滤掉了：
+
+```make
+# src/test/Makefile:36-44
+# We want to recurse to all subdirs for all standard targets, except that
+# installcheck and install should not recurse into the subdirectory "modules".
+
+recurse_alldirs_targets := $(filter-out installcheck install, $(standard_targets))
+installable_dirs := $(filter-out modules, $(SUBDIRS))
+
+$(call recurse,$(recurse_alldirs_targets))
+$(call recurse,installcheck, $(installable_dirs))
+$(call recurse,install, $(installable_dirs))
+```
+
+原因写在 README 里：这些模块对装有真数据的实例可能有副作用（动角色、动全局对象），所以 `installcheck-world` 不进这个目录。`check` 仍会递归——临时实例跑完即弃，副作用无所谓。
+
+### 边界在哪
+
+用模块的代价，是把测试绑在一个内部接口上。钩子选错了，上游一改签名，测试先红。注入点机制的完整讲解在 L16（链接见文末），这里只提醒：先找现成钩子，找不到再评估要不要新加一个。
+
+## 选型速查表：把三问落到一套引擎上
 
 | 动了什么 | 用哪套 | 样板从哪抄 |
 | --- | --- | --- |
-| 一条语句的输出/错误信息/NOTICE | regress：新 `.sql` + 新 `.out`，`parallel_schedule` 挂一行 | 同类行为的既有用例（类型、索引、权限各自成组） |
-| 并发交错下的行为（锁等待、死锁、可见性） | isolation：写 spec，`isolation_schedule` 挂一行 | 132 份 spec 里找同类（死锁看 deadlock 系列，NOTIFY 看 async-notify） |
-| 工具的 CLI 行为（参数、退出码、help） | src/bin 的 TAP | `001_start_stop.pl` 这类工具自测 |
-| 多节点/复制/恢复行为 | recovery、subscription 的 TAP | 同主题脚本（复制槽、备份、时间线） |
-| 需要触碰异常内核路径 | test modules 的设施 + 前面四套 | 用注入点的既有测试 |
+| 一条语句的输出、错误信息、NOTICE | regress：新建 `.sql` 与同名 `.out`，在编排表挂一行 | 同类行为的既有用例（类型、索引、权限各自成组） |
+| 并发交错下的行为：锁等待、死锁、可见性 | isolationtester：写 spec，在 `src/test/isolation/isolation_schedule:23` 挂一行 | `src/test/isolation/specs/` 里找同类，死锁看 deadlock 系列 |
+| 工具的 CLI 行为：参数、退出码、help | `src/bin/*/t/` 下的 TAP | `src/bin/pg_ctl/t/001_start_stop.pl:11` 这类工具自测 |
+| 多节点行为：复制、备份、时间线、恢复 | recovery 与 subscription 的 TAP | `src/test/recovery/t/019_replslot_limit.pl:11` 这类多节点剧本 |
+| 需要触碰正常流程走不到的内核路径 | test modules 的设施，配上面几套里的任意一套 | 注入点的既有测试 |
 
-判断「该不该补测试」的口径也顺手钉在这里：行为变了（哪怕只是错误措辞），期望文件就跟着变，这不是「改测试凑合过去」——期望文件就是规格，规格变了测试自然变；要警惕的反方向是 diff 里出现了**与改动无关**的输出变化，那通常说明改动带了副作用，先查副作用再谈测试。
+三条判据，按顺序问下来：
 
-## 6. 取舍：为什么是四套而不是一套
+1. 这个行为需要几个会话同时存在？一个会话就归 regress，两个以上先看 isolationtester，再看 TAP 的集群。
+2. 它要断言的是「输出长什么样」还是「事情有没有发生」？前者归 regress，后者归 TAP 与 isolationtester。
+3. 它需要碰内核内部状态吗？需要，就先找 test modules 里现成的钩子，再决定挂在哪套引擎下面。
 
-**为什么 regress 是逐字节比对，而不是断言库。** 逐字节的代价看得见：输出有任何合法变化（排序规则改了提示语、时区表示变了格式）都会红，平台变体要用 resultmap 养着。换来的是两样断言库给不了的东西：期望文件天然是完整规格，多一行少一行都逃不掉；失败证据就是 diff 本身，不用先写断言再调断言。PG 选了「规格即文件」这条路，并把不稳定的输出在临时实例里全部钉死来压代价。
+三问问完，引擎基本就定了。真正要动脑的是第三问：钩子选错了，测试会绑死在一个并不稳定的内部接口上。
 
-**为什么 TAP 是 Perl。** 不是语言偏好，是宿主约束：TAP 测试要编排集群——起进程、喂参数、收输出、管生命周期——这是 `IPC::Run` 的能力面，而它是唯一的非核心依赖。集群管理库建在它上面，整套 TAP 的依赖面因此压到最窄，这是「测试要在所有支持平台跑起来」倒逼出来的纪律。
+## 接着往哪读
 
-**为什么 isolation 要独立一套引擎。** 并发行为的本质困难是交错路径不可复现，任何「跑一次断言一次」的框架都只能测到某一条路径。把交错本身变成受控输入（permutation 声明）、由测试器逐个驱动，是这个问题域需要的引擎形态，断言库表达不了它。
+选定引擎之后，往里走一层的是 [pg_regress：一条 SQL 的期望比对链路](../pg-regress-expected-diff-chain/index.md)：它讲的就是本文那张分工图里 regress 那条线——从建临时实例到 diff 落盘的完整驱动链路，以及失败证据该怎么读。
 
-**为什么不写 pgTAP。** pgTAP 是给**应用开发者**在数据库里写单元测试的扩展，装在你自己的库上用。这个系列讲的是 PG **源码树自带**的引擎——读内核、改内核、给内核贡献时面对的那套。两者解决的问题不相交，混在一起讲反而模糊了「给内核配测试」这个主题。
+同系列另外三篇，对应其余三条线：
 
-## 7. 结尾：这张表和下一篇
+- 并发剧本：[isolationtester：一份死锁剧本的解剖](../isolationtester-deadlock-spec-anatomy/index.md)；
+- 工具与多节点：[TAP 与 PostgreSQL::Test：从一个六十行的文件读起](../tap-cluster-node-testing/index.md)；
+- 内核钩子：[test modules：测试自用的内核设施](../testing-modules-facilities/index.md)；
+- 选型表落到一个真实需求上：[实战：给一个逻辑复制需求配测试](../logical-replication-test-walkthrough/index.md)。
 
-全篇收进一张表：四套引擎（§3）各管一段行为，`make check` 的旅程（§2）解释它们共同的地基，选型表（§5）回答「我该用哪套」。读内核时多一双眼睛：看到一段行为拿不准语义，去 `src/test/` 找它的用例——测试用例就是行为的可执行规格，这句话是这个系列每一篇的出发点。
-
-接着读按需求定，四套引擎各有一篇正文，另有一篇实战走场：
-
-- 要看选型表在一个真实需求上怎么落地：[实战：给一个逻辑复制需求配测试](../logical-replication-test-walkthrough/index.md)，从拆行为到先红一次的完整流程；
-- 要给一处行为变化补期望文件：[pg_regress：一条 SQL 的期望比对链路](../pg-regress-expected-diff-chain/index.md)，从编排到 diff 的完整驱动链路与失败证据的读法；
-- 要钉一个并发场景：[isolationtester：一份死锁剧本的解剖](../isolationtester-deadlock-spec-anatomy/index.md)，拿一份八会话死锁剧本讲 spec 怎么写、时序怎么钉死；
-- 要测工具或多节点行为：[TAP 与 PostgreSQL::Test：从一个六十行的文件读起](../tap-cluster-node-testing/index.md)，从工具自测读到受控集群编排；
-- 要够到正常流程走不到的内核路径：[test modules：测试自用的内核设施](../testing-modules-facilities/index.md)，注入点与四类替身设施；
-- 关联的既有文章：临时实例里被钉死的那些环境因素怎么影响输出稳定性，L01 的[编译调试与代码布局](../../L01-main/learning-path/01-build-and-codebase.md)给的是编译这一步的地基；注入点机制的完整讲解在 L16 的[注入点与调试工具](../../L16-utils/learning-path/25-injection-points-and-debugging.md)；「测试与性能无关、基准是另一套方法」的分工在 L19 的[性能剖析](../../L19-perf/learning-path/22-performance-profiling.md)里有对照面。
-
-这个系列的篇目规划与后续批次的展开顺序，见系列页的「这一段分几块」——骨架已经立在那里，四套引擎各占一个子阶段，每一篇展开本文版图上的一格。
+往前的地基是 L01 的[编译调试与代码布局](../../L01-main/learning-path/01-build-and-codebase.md)，注入点机制的完整讲解在 L16 的[注入点与调试工具](../../L16-utils/learning-path/25-injection-points-and-debugging.md)。

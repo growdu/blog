@@ -43,7 +43,7 @@
       "order": 30,
       "role": "core",
       "status": "published",
-      "summary": "从 pg_ctl 的六十行 TAP 文件读起，读到一套主备集群的多节点测试：prove 怎么跑、工具级断言三件套、PostgreSQL::Test::Cluster 的动词面、BackgroundPsql 的交互会话，附写一个节点级测试的最小骨架。",
+      "summary": "从订阅套件六十五行的 006_rewrite.pl 读起，读到一套主备集群的多节点测试：prove 怎么跑、工具级断言三件套、PostgreSQL::Test::Cluster 的动词面、BackgroundPsql 的交互会话，附写一个节点级测试的最小骨架。",
       "stage_id": "L22.3"
     },
     {
