@@ -20,7 +20,7 @@ description: "打开终端敲一行 pg_ctl start，几秒后看到 database syst
 - 一个 **`postgres` 可执行文件**决定自己到底扮演哪个角色（postmaster 还是 bootstrap 还是单用户后端）；
 - 一个 **postmaster 守护进程**做完自检、起好共享内存、fork 出第一批子进程；
 - 一群 **后台进程**各就各位：checkpointer、bgwriter、walwriter、startup process、syslogger、autovacuum launcher……开始无休止地转；
-- 第一个 **客户端连接**进来，postmaster 立刻 fork 一个普通 backend 出来接客；
+- 第一个 **客户端连接**进来，postmaster 立刻 fork 一个普通 backend 出来服务这条连接；
 - 这台 backend 进入 **PostgresMain 消息循环**，从此只服务这条连接，直到连接断开、进程退出。
 
 30 篇文章里讲了很多 PG 子系统（MVCC、事务、内存、分区、逻辑复制……）。但所有这些子系统都装在上面的"进程壳"里运行。这一篇只讲壳——**最外层模块怎么组装、子进程如何派生、信号怎么传、共享内存怎么共用、PMState 怎么推进**。只看外壳，不进厨房。
