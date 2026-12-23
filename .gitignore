@@ -10,6 +10,7 @@ public/
 
 # Dependencies
 node_modules/
+/node_modules
 # Python 项目环境（类型检查与本地测试用；依赖清单在 requirements/）
 .venv/
 
