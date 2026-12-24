@@ -68,35 +68,84 @@ VIP_WM = "vipWatermark"  # localStorage：零宽水印（M4，兑换码编码，
 # 极简阅读版式：不依赖主题，自带全部样式。配色取站内正文的观感
 # （米白底、深灰正文、等宽代码块），别加任何动画/装饰。
 _CSS = """\
-body{margin:0;background:#f5f2ea;color:#333;font-family:-apple-system,'PingFang SC',\
+*{box-sizing:border-box}
+body{margin:0;background:#f4f7f8;color:#263238;font-family:-apple-system,'PingFang SC',\
 'Hiragino Sans GB','Microsoft YaHei',sans-serif;line-height:1.75}
-.wrap{max-width:820px;margin:0 auto;padding:24px 20px 64px}
-a{color:#0d6d6d;text-decoration:none}a:hover{text-decoration:underline}
-.crumb{font-size:13px;color:#8a8a80;margin-bottom:8px}
-h1{font-size:1.7rem;margin:18px 0 6px;line-height:1.4}
-h2{font-size:1.3rem;margin:30px 0 10px}
-.desc{color:#666f66;font-size:.95rem;margin:0 0 18px}
-.notice{border:1px solid #d8c89a;background:#fbf4dd;color:#7a6520;border-radius:6px;\
-padding:10px 14px;font-size:.88rem;margin:0 0 22px}
-.group{margin-top:34px}.group h2{font-size:1.15rem;border-bottom:1px solid #ddd8c8;\
-padding-bottom:6px}
-.item{margin:14px 0}.item a{font-size:1.02rem;font-weight:600}
-.item .d{color:#666f66;font-size:.9rem;margin-top:2px}
-pre{background:#2d333b;color:#cdd9e5;padding:12px 14px;border-radius:6px;\
+.wrap{max-width:1000px;margin:36px auto;padding:32px 36px 56px;background:#fff;\
+border:1px solid #e6ebee;border-radius:16px;box-shadow:0 8px 30px rgba(31,41,51,.045)}
+a{color:#087e8b;text-decoration:none}a:hover{color:#075d67;text-decoration:underline}
+.crumb{font-size:13px;color:#87929a;margin-bottom:18px}
+h1{font-size:1.9rem;margin:12px 0 8px;line-height:1.4;letter-spacing:-.02em}
+h2{font-size:1.3rem;margin:0 0 12px}
+.desc{color:#687780;font-size:.95rem;margin:0 0 18px}
+.vip-hero{position:relative;overflow:hidden;padding:34px 38px 26px;border-radius:14px;\
+background:radial-gradient(ellipse at 88% 5%,rgba(190,151,70,.22),transparent 34%),\
+linear-gradient(120deg,#17252a,#24363a 62%,#304347);border:1px solid #31484b;color:#fff}
+.vip-hero:after{content:"✦";position:absolute;right:46px;top:20px;color:rgba(220,190,124,.22);font-size:112px;line-height:1}
+.vip-hero__eyebrow,.vvip-label{position:relative;z-index:1;color:#d6bb78;font-size:.74rem;font-weight:700;letter-spacing:.14em}
+.vip-hero__eyebrow b{display:inline-block;padding:3px 8px;border:1px solid #b89b59;border-radius:4px;color:#e2ca8d}
+.vip-hero h1{position:relative;z-index:1;margin:10px 0 7px;font-size:2.2rem;color:#fff}
+.vip-hero .desc{position:relative;z-index:1;max-width:680px;margin:0;color:#d2dcdd;font-size:1rem}
+.vip-hero__rule{position:relative;z-index:1;width:44px;height:2px;margin:21px 0 10px;background:#c7a75d}
+.vip-hero__meta{position:relative;z-index:1;color:#d7c795;font-size:.78rem;letter-spacing:.08em}
+.vip-hero__meta i{display:inline-block;width:3px;height:3px;margin:0 10px 3px;border-radius:50%;background:#bca15f}
+.vip-content{padding-top:8px}
+.vip-section-head{display:flex;align-items:end;justify-content:space-between;margin:27px 2px 14px}
+.vip-kicker{color:#9b8249;font-size:.68rem;font-weight:700;letter-spacing:.16em}
+.vip-section-head h2{margin:3px 0 0;font-size:1.28rem;color:#263238}
+.vip-count{color:#87929a;font-size:.82rem}
+.notice{border:1px solid #d7e8ea;background:#f1f8f9;color:#36575d;border-radius:10px;\
+padding:14px 18px;font-size:.9rem;margin:0 0 20px}
+.group{margin-top:26px;padding:20px 22px;border:1px solid #e5eaed;border-radius:12px;\
+background:#fff}.group h2{font-size:1.15rem;border-bottom:1px solid #e8edef;\
+padding-bottom:10px}
+.group>h2{border:0;padding:0;margin-bottom:14px}
+.vip-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.item{position:relative;display:flex;flex-direction:column;min-height:205px;margin:0;padding:19px 21px;\
+border:1px solid #e7e2d5;border-radius:10px;background:linear-gradient(145deg,#fffefa,#fff);\
+box-shadow:0 3px 12px rgba(65,55,32,.035);transition:border-color .18s,transform .18s,box-shadow .18s}
+.item:hover{border-color:#c8b579;transform:translateY(-2px);box-shadow:0 8px 20px rgba(65,55,32,.08)}
+.vip-card__top{display:flex;justify-content:space-between;margin-bottom:13px;color:#9b8249;font-size:.66rem;font-weight:700;letter-spacing:.14em}
+.vip-card__top span:last-child{font-variant-numeric:tabular-nums;color:#b1a98f}
+.item a:not(.vip-card__read){font-size:1.04rem;font-weight:650;line-height:1.5;color:#263238}
+.item a:hover{color:#806521;text-decoration:none}
+.item .d{color:#687780;font-size:.88rem;margin-top:9px;display:-webkit-box;\
+-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.vip-card__read{margin-top:auto;padding-top:16px;color:#806521;font-size:.83rem;font-weight:600}
+.vip-card__read b{padding-left:3px;font-size:1rem}
+#vvip-card{margin-top:22px;border-color:#e8e0c8;background:linear-gradient(125deg,#fffdf7,#fff)}
+#vvip-card h2{margin:5px 0 8px;color:#3f3a2d;border:0;padding:0}
+#vvip-card .item{min-height:0;padding:0;border:0;background:transparent}
+#vvip-card .vvip-link{display:inline-block;margin-top:14px;color:#806521;font-size:.92rem}
+pre{background:#2d333b;color:#cdd9e5;padding:12px 14px;border-radius:8px;\
 overflow:auto;font-size:.86rem;line-height:1.5}
 code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 p>code,li>code{background:#ece7d8;padding:1px 5px;border-radius:3px;font-size:.9em}
-table{border-collapse:collapse;margin:14px 0;font-size:.92rem}
-th,td{border:1px solid #d5d0c0;padding:6px 10px}th{background:#ece7d8}
-blockquote{margin:14px 0;padding:2px 14px;border-left:3px solid #c9c2ae;color:#5c625c}
-.quiz-q{margin:20px 0;padding:14px 16px;border:1px solid #ddd8c8;border-radius:6px}
-.quiz-q p{margin:6px 0}.quiz-q label{display:block;margin:6px 0;cursor:pointer}
-.quiz-opts button{margin:14px 6px 0 0;padding:8px 18px;border:1px solid #0d6d6d;\
-background:#0d6d6d;color:#fff;border-radius:6px;cursor:pointer;font-size:.95rem}
-.quiz-opts button.alt{background:transparent;color:#0d6d6d}
+table{border-collapse:collapse;margin:14px 0;font-size:.92rem;max-width:100%}
+th,td{border:1px solid #dce3e6;padding:8px 12px}th{background:#f3f7f8}
+blockquote{margin:14px 0;padding:4px 16px;border-left:3px solid #7bb8bf;color:#5c6b70}
+.quiz-q{margin:16px 0;padding:16px 18px;border:1px solid #e2e8eb;border-radius:10px;background:#fbfcfd}
+.quiz-q p{margin:4px 0 10px}.quiz-q label{display:block;margin:8px 0;padding:8px 10px;\
+border-radius:7px;cursor:pointer}.quiz-q label:hover{background:#eef6f7}
+.quiz-q input{accent-color:#087e8b}
+.quiz-opts button{margin:12px 6px 0 0;padding:10px 18px;border:1px solid #087e8b;\
+background:#087e8b;color:#fff;border-radius:8px;cursor:pointer;font-size:.95rem}
+.quiz-opts button:hover{background:#075d67}.quiz-opts button.alt{background:transparent;color:#087e8b}
+.screen{padding:22px 24px;border:1px solid #e5eaed;border-radius:12px;background:#fff}
+.screen h1{margin-top:0}
+.screen input:not([type=radio]){max-width:100%;min-height:42px;padding:9px 12px!important;\
+border:1px solid #d5dfe3!important;border-radius:8px!important;font:inherit}
+.screen input:focus{outline:2px solid rgba(8,126,139,.18);border-color:#087e8b!important}
+.screen button{min-height:40px;border-radius:8px!important;cursor:pointer}
+.screen figure img{max-width:100%;height:auto}
 .screen{display:none}.screen.on{display:block}
 .status-chip{display:inline-block;margin-left:10px;padding:2px 10px;border-radius:99px;\
-font-size:.8rem;background:#ece7d8;color:#666f66}
+font-size:.78rem;background:#edf4f5;color:#527178;vertical-align:middle}
+@media(max-width:640px){.wrap{margin:0;padding:18px 14px 36px;border:0;border-radius:0;box-shadow:none}\
+.group{padding:16px}.vip-hero{padding:24px 20px}.vip-hero h1{font-size:1.7rem}.vip-hero:after{right:15px;font-size:82px}\
+.vip-section-head{align-items:start;gap:8px;flex-direction:column}.vip-count{font-size:.78rem}\
+.vip-grid{grid-template-columns:1fr}.item{min-height:0;padding:17px}.screen{padding:18px 14px}h1{font-size:1.55rem}\
+.screen p{overflow-wrap:anywhere}}
 """
 
 # 🔑 隐藏入口徽标：注入公开文章正文结尾（tag_share 之前）。
@@ -300,25 +349,32 @@ def _page(title, description, body, *, noindex, crumb, script=""):
 
 def render_landing(articles, index_doc, vvip=None):
     """落地页：橱窗 + 解锁状态（读 localStorage，M2 明文标记）。"""
-    intro_html = mistune.html(index_doc["body"]) if index_doc else ""
     groups = {}
     for art in articles:
         groups.setdefault(art["group"], []).append(art)
     title = index_doc["title"] if index_doc else "精华系列"
-    parts = ["<h1>{}<span class=\"status-chip\" id=\"unlock-chip\">未解锁</span></h1>"
+    parts = ["<header class=\"vip-hero\"><div class=\"vip-hero__eyebrow\"><b>VIP</b> · 深度专题</div>"
+             "<h1>{}<span class=\"status-chip\" id=\"unlock-chip\">未解锁</span></h1>"
              .format(_e(title))]
     if index_doc and index_doc["description"]:
         parts.append("<p class=\"desc\">{}</p>".format(_e(index_doc["description"])))
-    parts.append(intro_html)
+    parts.append("<div class=\"vip-hero__rule\"></div><div class=\"vip-hero__meta\">"
+                 "源码拆解 <i></i> 工程复盘 <i></i> 实战方法</div></header>"
+                 "<main class=\"vip-content\"><div class=\"vip-section-head\">"
+                 "<div><span class=\"vip-kicker\">THE COLLECTION</span>"
+                 "<h2>逻辑复制 · 精华专题</h2></div>"
+                 "<span class=\"vip-count\">{:02d} 篇深度内容</span></div>".format(len(articles)))
     for group in sorted(groups):
-        parts.append("<div class=\"group\"><h2>{}</h2>".format(_e(group)))
-        for art in groups[group]:
+        parts.append("<section class=\"group\"><div class=\"vip-grid\">")
+        for idx, art in enumerate(groups[group], 1):
             parts.append(
-                "<div class=\"item\"><a href=\"{url}\">{t}</a>"
-                "<div class=\"d\">{d}</div></div>".format(
-                    url=art["url"], t=_e(art["title"]),
+                "<article class=\"item\"><div class=\"vip-card__top\"><span>VIP NOTE</span>"
+                "<span>{n:02d}</span></div><a href=\"{url}\">{t}</a>"
+                "<div class=\"d\">{d}</div><a class=\"vip-card__read\" href=\"{url}\">"
+                "阅读专题 <b>→</b></a></article>".format(
+                    n=idx, url=art["url"], t=_e(art["title"]),
                     d=_e(art["description"] or art["tldr"])))
-        parts.append("</div>")
+        parts.append("</div></section>")
     if vvip and vvip.get("enabled"):
         # vvip：工程项目开发——解锁物是私人 GitHub 仓库 + Organization 邀请。
         # 与 vip 同一套机制（答题资格 → 收款码 → 申报 → 批准），在落地页露出。
@@ -327,14 +383,15 @@ def render_landing(articles, index_doc, vvip=None):
                   "跟着真实工程迭代学习。")
         org = _e(vvip.get("org") or "")
         parts.append(
-            "<div class=\"group\" id=\"vvip-card\"><h2>VVIP · {name}</h2>"
-            "<div class=\"item\"><div class=\"d\" style=\"margin-bottom:8px\">{desc}"
+            "<section class=\"group\" id=\"vvip-card\"><div class=\"vvip-label\">VVIP</div>"
+            "<h2>{name}</h2><div class=\"item\"><div class=\"d\">{desc}"
             "</div><a href=\"/vip/unlock/?tier=vvip&amp;from=/vip/\" "
-            "style=\"font-weight:600\">了解与解锁 VVIP →</a>"
-            "{org_tag}</div></div>".format(
+            "class=\"vvip-link\">了解 VVIP 项目 →</a>"
+            "{org_tag}</div></section>".format(
                 name=_e(vvip.get("name") or "工程项目开发"), desc=desc,
                 org_tag=("<div class=\"d\">私有仓库组织：<code>{}</code></div>"
                          .format(org) if org else "")))
+    parts.append("</main>")
     script = ("try{{if(sessionStorage.getItem('{flag}')||localStorage."
               "getItem('{flag}')){{"
               "document.getElementById('unlock-chip').textContent='已解锁';}}}}"

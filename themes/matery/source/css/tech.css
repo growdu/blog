@@ -130,11 +130,19 @@ header .brand-logo h1.logo-span {
    放不下时在自己格子里换行，次数恒右对齐；float 的老做法这时会
    叠进下一行渲染出「8 次8 次」重影，别回去。 */
 .rank-list {
-  padding-left: 8px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
 }
 
 .rank-list li {
-  margin-bottom: 4px;
+  margin: 0;
+  padding: 9px 0;
+  border-bottom: 1px solid rgba(31, 41, 51, .07);
+}
+
+.rank-list li:nth-child(-n + 3) {
+  padding-top: 11px;
 }
 
 .rank-row {
@@ -146,10 +154,38 @@ header .brand-logo h1.logo-span {
 
 .rank-row__main {
   min-width: 0;
+  display: flex;
+  gap: 9px;
+  align-items: baseline;
 }
 
 .rank-list a {
   font-weight: 500;
+  line-height: 1.5;
+}
+
+.rank-list li:nth-child(1) .rank-row__main::before,
+.rank-list li:nth-child(2) .rank-row__main::before,
+.rank-list li:nth-child(3) .rank-row__main::before {
+  flex: none;
+  width: 20px;
+  color: #0b7285;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.rank-list li:nth-child(1) .rank-row__main::before { content: "01"; }
+.rank-list li:nth-child(2) .rank-row__main::before { content: "02"; }
+.rank-list li:nth-child(3) .rank-row__main::before { content: "03"; }
+
+.rank-list li:nth-child(n + 4) .rank-row__main::before {
+  content: counter(list-item, decimal-leading-zero);
+  flex: none;
+  width: 20px;
+  color: #a3adb5;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .rank-row__context {
@@ -158,14 +194,16 @@ header .brand-logo h1.logo-span {
 }
 
 .rank-row__views {
-  color: #9aa5ad;
-  font-size: 13px;
+  color: #53616b;
+  font-size: 12px;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
   flex: none;
 }
 
 .rank-more {
-  margin: 12px 0;
+  margin: 14px 0 20px;
+  padding-top: 2px;
 }
 
 .rank-more summary {
@@ -188,6 +226,25 @@ header .brand-logo h1.logo-span {
 .learning-page__container.rank-page__container {
   max-width: none;
   width: 96%;
+  padding-top: 20px;
+}
+
+.rank-page__container .learning-page__body {
+  padding: 0 4px 24px;
+}
+
+.rank-page__container .learning-page__body > h1 {
+  display: inline-block;
+  margin: 0 14px 18px 0;
+  font-size: 2rem;
+}
+
+.rank-page__container .learning-page__body > p {
+  display: inline-block;
+  margin: 0 0 18px;
+  color: #87929a;
+  font-size: 13px;
+  vertical-align: baseline;
 }
 
 /* 三榜并排：一榜一栏，栏内各自整条排下来。grid 而不是 float——
@@ -198,23 +255,60 @@ header .brand-logo h1.logo-span {
 .rank-boards {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  column-gap: 40px;
+  gap: 24px;
   align-items: start;
 }
 
 .rank-board {
   min-width: 0;
+  padding: 18px 20px 14px;
+  border: 1px solid rgba(31, 41, 51, .09);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 3px 14px rgba(31, 41, 51, .035);
 }
 
 /* 栏内的榜题沿用 h2 的下划线当栏头，但去掉正文 h2 的段前距——
    三栏的栏头要跟首行列表贴在一起。 */
 .rank-board h2 {
   margin-top: 0;
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  color: #263238;
+  font-size: 1.35rem;
 }
 
 @media only screen and (max-width: 992px) {
   .rank-boards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .rank-board:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media only screen and (max-width: 640px) {
+  .rank-boards {
     grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .rank-board:first-child {
+    grid-column: auto;
+  }
+
+  .rank-board {
+    padding: 15px 16px 12px;
+  }
+
+  .rank-page__container .learning-page__body > h1 {
+    margin-bottom: 2px;
+  }
+
+  .rank-page__container .learning-page__body > p {
+    display: block;
+    margin-bottom: 14px;
   }
 }
 

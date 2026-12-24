@@ -475,11 +475,7 @@ def render_page(sections: dict[str, list[dict]], generated_at: str) -> str:
         "",
         "# 阅读榜",
         "",
-        "全站热度的三个粒度，三榜并排：**文章**、**合集**、**系列**，",
-        "按页面浏览量（Vercount 计数，主站 growdu.cn 口径）从高到低。",
-        "每榜前 %d 名直接展示，其余收进「展开」里。" % TOP_LIMIT,
-        "",
-        "数据截至 %s（北京时间），每天刷新一次。" % _format_snapshot_time(generated_at),
+        "更新于 %s（北京时间）" % _format_snapshot_time(generated_at),
         "",
     ]
     # 按页面榜序渲染；顺序表没登记的键跟在后面（别静默吞掉）。
