@@ -9,6 +9,7 @@ difficulty: 3
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |
 | growdu | 初稿,逐函数对照两条执行路径并分析 DML 触发 DDL 在订阅端的行为,结合 PostgreSQL 18.7(REL_18_7)源码 | 2026-12-09 |
+| growdu | 2026-12-24 复查升级至深稿基准：新增两条写入路径对照、权限身份切换、触发器语义分支三张图,超长段全部拆分过 AIF-03,收尾补差异速查表并按系列位次接到行身份篇,锚点按 REL_18_7 重核,并修正两处小节指针 | 2026-12-24 |
 
 > 本文是「PostgreSQL 逻辑复制系列」的 apply 执行模型专题。配套源码版本:PostgreSQL 18.7(REL_18_7,本机 `/work/ai/cwork/postgres-rel18_7`,commit `f5c41f6681c`)。同系列相关前文:
 >
@@ -16,15 +17,21 @@ difficulty: 3
 > - [Worker 模型](./postgresql-logical-replication-worker-model/index.html)——apply worker / tablesync worker / parallel apply worker 的分工
 > - [DDL 同步落定后 apply worker 如何接续 DML](./postgresql-logical-replication-ddl-trigger-apply-worker/index.html)——扩展了 DDL 复制之后,本文第 6 节讨论的「原生不做的事」该怎么补
 
-## 0. 从两个现象说起
+## 0. 先立问题:同一句 UPDATE,两种执行
 
-同一个表,发布端和订阅端都建了同一个 BEFORE INSERT 触发器,函数体里 `EXECUTE 'CREATE TABLE ...'` 做自动建表。发布端插入一行,触发器开火,新表建出来了;订阅端 apply 把这行数据也接过去了——但触发器**一次都没跑**,新表也没建。
+上一篇[进程模型三坐标](./postgresql-subscriber-process-model/index.html)把 apply worker 当进程看完了——它不是 backend,却开着事务、改着表。进程看完,接下来看它里面跑的一次写入;本文按 REL_18_7 源码逐函数对照这两条路径,先看两个真实现象。
 
-反过来,把触发器改成 `ENABLE ALWAYS`,订阅端触发器开始跑了,DDL 也执行了——但新踩的坑又不一样:函数里没写 schema 限定的表名在 apply worker 里直接报 `no schema has been selected to create in`,apply 事务回滚,worker 重启,再报,再回滚,订阅从此卡死在同一个 LSN 上。
+同一句 `UPDATE t SET v = v + 1 WHERE id = 42`,客户端会话敲进 psql 是一种执行法,apply worker 从协议字节流里取出来装回表里是另一种执行法。差在哪？
 
-这两个现象都不是玄学,而是同一个事实的两面:**订阅端 apply 一条 DML,和客户端执行一条 DML,走的是两条从入口到出口都不同的代码路径**。「触发器会不会跑」只是这两条路径差异里的一格。
+同一个表,发布端和订阅端都建了 BEFORE INSERT 触发器,函数体里 `EXECUTE 'CREATE TABLE ...'` 自动建表。发布端插入一行,触发器开火,新表建出来了;订阅端 apply 把这行也接过去了——但触发器**一次都没跑**,新表也没建。
 
-**一句话主旨**:客户端的 INSERT 是「语句进来,系统把它变成行」;订阅端的 apply 是「行进来,系统把它装回去」——所有依赖「语句过程」的东西(解析、重写、计划、权限主体、语句级触发器、外键触发器)在 apply 路径上天然缺位,所有只依赖「行和约束」的东西(行级触发器、CHECK、唯一索引、分区路由)照样发生,但都要先过 `session_replication_role = replica` 这道启用闸门。
+把触发器改成 `ENABLE ALWAYS`,订阅端触发器开始跑、DDL 也执行了,坑换了一个:函数里没写 schema 限定的表名在 apply worker 里直接报 `no schema has been selected to create in`,事务回滚,worker 重启,再报,再回滚,订阅卡死在同一个 LSN 上。
+
+两个现象不是玄学,是同一个事实的两面:**订阅端 apply 一条 DML,和客户端执行一条 DML,走的是两条从入口到出口都不同的代码路径**。「触发器会不会跑」只是这条差异带里的一格。
+
+**一句话主旨**:客户端的 INSERT 是「语句进来,系统把它变成行」;订阅端的 apply 是「行进来,系统把它装回去」——所有依赖「语句过程」的东西(解析、重写、计划、权限主体、语句级触发器、外键触发器)在 apply 路径上天然缺位。
+
+反过来,只依赖「行和约束」的东西(行级触发器、CHECK、唯一索引、分区路由)照样发生,但都要先过 `session_replication_role = replica` 这道启用闸门。
 
 **读者起点**:你知道逻辑复制的发布/订阅模型、apply worker 的存在、行级触发器怎么写。不需要读过本系列前面的解码篇。**读完你能拿到**:两条路径的逐函数对照表、一张「DML 触发 DDL 在订阅端会不会发生」的判定矩阵、以及想让订阅端 DDL 跟着 DML 走的部署清单。
 
@@ -121,7 +128,9 @@ logicalrep_write_insert(StringInfo out, TransactionId xid, Relation rel,
 3. **重写**:规则系统展开视图与规则——订阅端没有这一步,是第 5 节表格里「rules 不发生」的来源;
 4. **计划**:`standard_planner()`(`src/backend/optimizer/plan/planner.c:327`)产出 ModifyTable 计划,决定分区裁剪、ON CONFLICT 的仲裁索引、JIT 与否。
 
-执行期,`ExecutorStart` 先做权限检查(`ExecCheckPermissions()`,`src/backend/executor/execMain.c:582`,主体是**当前会话用户**),然后 `ExecModifyTable` 在第一次被调用时先点火语句级 BEFORE 触发器(`src/backend/executor/nodeModifyTable.c:4253-4259`),`ExecInsert()`(`src/backend/executor/nodeModifyTable.c:847`)再逐行过这些关卡:分区路由(`ExecPrepareTupleRouting`,`src/backend/executor/nodeModifyTable.c:4153`,在 `:875` 调用)、行级 BEFORE 触发器(`:910`)、RLS 与视图的 WITH CHECK(`:1089`)、约束:
+执行期,`ExecutorStart` 先做权限检查(`ExecCheckPermissions()`,`src/backend/executor/execMain.c:582`,主体是当前会话用户),然后 `ExecModifyTable` 在第一次被调用时点火语句级 BEFORE 触发器(`src/backend/executor/nodeModifyTable.c:4253-4259`)。
+
+逐行关卡在 `ExecInsert()`(`src/backend/executor/nodeModifyTable.c:847`):分区路由(`ExecPrepareTupleRouting`,`src/backend/executor/nodeModifyTable.c:4153`)、行级 BEFORE 触发器(`:910`)、RLS 与视图的 WITH CHECK(`:1089`)、约束:
 
 ```c
 // src/backend/executor/nodeModifyTable.c:1088-1095
@@ -135,9 +144,29 @@ logicalrep_write_insert(StringInfo out, TransactionId xid, Relation rel,
 			ExecConstraints(resultRelInfo, slot, estate);
 ```
 
-再往后是索引插入(ON CONFLICT 时是投机插入,`src/backend/executor/nodeModifyTable.c:1198`)、行级 AFTER 触发器(`:1281`,入队后在 `ExecutorFinish` 阶段由 `fireASTriggers()`(`src/backend/executor/nodeModifyTable.c:4079`,在 `:4628` 调用)统一执行)、RETURNING(`:1338`)。
+再往后是索引插入(ON CONFLICT 时是投机插入,`src/backend/executor/nodeModifyTable.c:1198`)、行级 AFTER 触发器(`:1281`)入队,语句收尾由 `fireASTriggers()`(`src/backend/executor/nodeModifyTable.c:4079`)统一执行,最后还有 RETURNING(`:1338`)。
 
-这条路径的关键性质,是和订阅端对照时要逐项看的:**有语句文本、有计划、有当前用户、有语句边界、FK 由触发器实时检查、每个表达式都在本会话求值**。
+这条路径的关键性质,是和订阅端对照时要逐项看的:**有语句文本、有计划、有当前用户、有语句边界、FK 由触发器实时检查、每个表达式都在本会话求值**。两条路径摆在一起,apply 侧缺的那几格一眼可见:
+
+```mermaid
+flowchart LR
+    subgraph CL["客户端 backend:语句的一生"]
+        direction TB
+        A1["exec_simple_query<br/>解析 + 分析 + 重写"] --> A2["standard_planner<br/>产出 ModifyTable 计划"]
+        A2 --> A3["ExecModifyTable<br/>先点火语句级 BEFORE 触发器"]
+        A3 --> A4["ExecInsert 逐行关卡<br/>BR 行级触发器 · RLS/WCO · 约束"]
+        A4 --> A5["ExecutorFinish<br/>AS 触发器 + AFTER 行触发器统一执行"]
+    end
+    subgraph AW["apply worker:元组的装回"]
+        direction TB
+        B1["apply_dispatch<br/>按消息类型分发"] --> B2["logicalrep_rel_open<br/>远端 OID → 按名字开表"]
+        B2 --> B3["SwitchToUntrustedUser<br/>切到表 owner"]
+        B3 --> B4["ExecSimpleRelationInsert<br/>BR 行级触发器 · 约束 · 唯一索引"]
+        B4 --> B5["每条变更结束<br/>立即清 AFTER 触发器队列"]
+    end
+```
+
+图里没有画 RETURNING、投机插入与 FK 触发器——它们在 apply 路径上是整段缺位,不是换了个位置,第 5 节的差别清单逐项给依据。
 
 ---
 
@@ -169,7 +198,9 @@ apply worker 是一个 background worker,不是 psql 连进来的 backend。它�
 - **连接身份是订阅的 owner**(`MyLogicalRepWorker->userid`),不是某个客户端用户;
 - **`search_path` 置空**:官方注释写得很直白——防恶意用户代码被重定向。pg_catalog 仍隐式在最前,但 `public` 等业务 schema 不在路径里,任何在 apply 期间执行的不带 schema 限定的 SQL 都会摔在这上面。
 
-`synchronous_commit` 也在 `ApplyWorkerMain()`(`src/backend/replication/logical/worker.c:4852`)里按订阅参数覆写(`src/backend/replication/logical/worker.c:4757`)。主循环是 `LogicalRepApplyLoop()`(`src/backend/replication/logical/worker.c:3612`),每条协议消息经 `apply_dispatch()`(`src/backend/replication/logical/worker.c:3406`)按类型分发。
+`synchronous_commit` 也在 `ApplyWorkerMain()`(`src/backend/replication/logical/worker.c:4852`)里按订阅参数覆写(`src/backend/replication/logical/worker.c:4757`)。
+
+主循环是 `LogicalRepApplyLoop()`(`src/backend/replication/logical/worker.c:3612`),每条协议消息经 `apply_dispatch()`(`src/backend/replication/logical/worker.c:3406`)按类型分发。
 
 ### 3.1 事务骨架:BEGIN/COMMIT 消息对齐,每个变更是一个「步」
 
@@ -194,7 +225,11 @@ begin_replication_step(void)
 }
 ```
 
-每条变更处理完,`end_replication_step()`(`src/backend/replication/logical/worker.c:522-528`)做一次 `CommandCounterIncrement()`——**一条远端语句的所有行,在订阅端是逐行、逐 command id 地落库的**。整个复制事务在收到 COMMIT 消息后由 `apply_handle_commit_internal()`(`src/backend/replication/logical/worker.c:2275`)一次提交(`:2304` 的 `CommitTransactionCommand()`),然后 `store_flush_position()`(`:2314`)记录可反馈的落盘位置。延迟约束触发器也在这里的提交路径被统一点火(`src/backend/access/transam/xact.c:2321` 的 `AfterTriggerEndXact(true)`)。
+每条变更处理完,`end_replication_step()`(`src/backend/replication/logical/worker.c:522-528`)做一次 `CommandCounterIncrement()`——**一条远端语句的所有行,在订阅端是逐行、逐 command id 地落库的**。
+
+整个复制事务在收到 COMMIT 消息后由 `apply_handle_commit_internal()`(`src/backend/replication/logical/worker.c:2275`)一次提交(`:2304` 的 `CommitTransactionCommand()`),然后 `store_flush_position()`(`:2314`)记录可反馈的落盘位置。
+
+延迟约束触发器也在这里的提交路径被统一点火(`src/backend/access/transam/xact.c:2321` 的 `AfterTriggerEndXact(true)`)。
 
 所以事务语义对齐的是**远端事务**,不是远端语句:发布端一条 `INSERT ... SELECT 1000 行` 是一个语句,订阅端是 1000 次独立的落库步,共享一个事务。外部观察者(另一个会话)两边看到的可见性粒度也不同——订阅端整个远端事务提交前,一行都不可见。
 
@@ -275,7 +310,9 @@ begin_replication_step(void)
 	edata->targetRelInfo = resultRelInfo = makeNode(ResultRelInfo);
 ```
 
-RTE 的权限信息确实登记了(`addRTEPermissionInfo`,`:663`),但**没有任何代码去检查它**——客户端路径的 `ExecCheckPermissions()` 只在 `ExecutorStart` 里被调用,而 apply 不走 `ExecutorStart`。apply 有自己的权限关卡,在下面 4.3 的插入函数里,主体是被切换后的身份。每条变更还各自设置了 command id 与 AFTER 触发器队列:
+RTE 的权限信息确实登记了(`addRTEPermissionInfo`,`:663`),但**没有任何代码去检查它**——客户端的 `ExecCheckPermissions()` 只在 `ExecutorStart` 里被调用,而 apply 不走 `ExecutorStart`。
+
+apply 有自己的权限关卡,在下面 4.3 的插入函数里,主体是被切换后的身份。每条变更还各自设置了 command id 与 AFTER 触发器队列:
 
 ```c
 // src/backend/replication/logical/worker.c:687-690
@@ -332,7 +369,27 @@ TargetPrivilegesCheck(Relation rel, AclMode mode)
 }
 ```
 
-客户端路径是「RLS 策略参与过滤」;apply 路径是「RLS 表干脆不让订阅写」。另外还有一层对象资格检查:`CheckSubscriptionTargetRel()`(`src/backend/executor/execReplication.c:976`)拒绝系统表和临时表,非普通表(`CheckSubscriptionRelkind`)也不行——所以订阅端永远只有裸表可写,没有视图、没有 FDW(`apply_handle_insert_internal` 上方注释就挂着 `TODO: FDW support`,`src/backend/replication/logical/worker.c:2490`)。
+客户端路径是「RLS 策略参与过滤」;apply 路径是「RLS 表干脆不让订阅写」。两边的身份链与权限关卡,对照着画成一张图:
+
+```mermaid
+flowchart TB
+    subgraph CU["客户端 backend"]
+        C1["身份:当前会话用户"] --> C2["ExecutorStart 一次<br/>ExecCheckPermissions"] --> C3["RLS:策略参与过滤<br/>违规行被 WCO 拦下"]
+    end
+    subgraph AW["apply worker"]
+        A1["连接身份:订阅 owner"] --> A2{"run_as_owner"}
+        A2 -->|"false(默认)"| A3["SwitchToUntrustedUser<br/>切到表 owner"]
+        A2 -->|"true"| A5["保持订阅 owner"]
+        A3 --> A6["TargetPrivilegesCheck<br/>逐变更查 ACL"] --> A7{"RLS 启用?"}
+        A5 --> A6
+        A7 -->|"是"| A8["ERROR:拒绝订阅写这张表"]
+        A7 -->|"否"| A9["继续落库<br/>search_path = 空串"]
+    end
+```
+
+图外还有一层对象资格检查:`CheckSubscriptionTargetRel()`(`src/backend/executor/execReplication.c:976`)拒绝系统表和临时表,非普通表(`CheckSubscriptionRelkind`)也不行。
+
+所以订阅端永远只有裸表可写,没有视图、没有 FDW(`apply_handle_insert_internal` 上方注释就挂着 `TODO: FDW support`,`src/backend/replication/logical/worker.c:2490`)。
 
 ### 4.4 落库:ExecSimpleRelationInsert,与 ExecInsert 逐关卡对照
 
@@ -401,9 +458,13 @@ TargetPrivilegesCheck(Relation rel, AclMode mode)
 	}
 ```
 
-这段源码自带的 XXX 注释把第 5 节最重要的一行差异说死了:**语句级触发器在 apply 路径上根本不会被点火**——没有 `ExecBS*/ExecAS*`,连 transition tuples 都没有着落。文档同样明确(`doc/src/sgml/logical-replication.sgml:2182-2185`):apply 只执行行级触发器,唯一的例外是存量同步(第 6.4 节)。
+这段源码的 XXX 注释把第 5 节最重要的一行差异说死了:**语句级触发器在 apply 路径上根本不点火**——没有 `ExecBS*/ExecAS*`,连 transition tuples 都没有着落。文档同样明确(`doc/src/sgml/logical-replication.sgml:2182-2185`):apply 只执行行级触发器,唯一的例外是存量同步(第 6.3 节)。
 
-UPDATE/DELETE 是同构的:BEFORE 行触发器、约束检查、`simple_table_tuple_update/delete`(`src/backend/executor/execReplication.c:772`、`:831`)、AFTER 行触发器(`:794`、`:834`)。区别在定位行的办法——客户端按计划里的索引扫描找行,apply 按 **replica identity** 找:`FindReplTupleInLocalRel()`(`src/backend/replication/logical/worker.c:2939`)先补一个 ACL_SELECT 检查,然后走 `RelationFindReplTupleByIndexExt()`(`:2988`,replica identity 索引)或退化到 `RelationFindReplTupleSeq()`(`:2994`,REPLICA IDENTITY FULL 的全表扫)。
+UPDATE/DELETE 是同构的:BEFORE 行触发器、约束检查、`simple_table_tuple_update/delete`(`src/backend/executor/execReplication.c:772`、`:831`)、AFTER 行触发器(`:794`、`:834`)。
+
+区别在定位行的办法——客户端按计划里的索引扫描找行,apply 按 **replica identity** 找:`FindReplTupleInLocalRel()`(`src/backend/replication/logical/worker.c:2939`)先补一个 ACL_SELECT 检查。
+
+然后走 `RelationFindReplTupleByIndexExt()`(`:2988`,replica identity 索引),或退化到 `RelationFindReplTupleSeq()`(`:2994`,REPLICA IDENTITY FULL 的全表扫)。
 
 ### 4.5 冲突:客户端的 ON CONFLICT 在订阅端换了一副面孔
 
@@ -439,7 +500,9 @@ InitConflictIndexes(ResultRelInfo *relInfo)
 }
 ```
 
-客户端的 `ON CONFLICT DO NOTHING` 是**语句声明的容错语义**,冲突行被跳过、事务继续;apply 的同名唯一索引冲突是**复制前提被打破**,走 `CheckAndReportConflict()` 上报 `insert_exists` 并以 ERROR 结束本事务(worker 退出重启,见 6.5 节)。UPDATE/DELETE 也有对应的一套:`update_origin_differs` 按 origin 判定(`src/backend/replication/logical/worker.c:2717-2731`),而 `update_missing`/`delete_missing` 只记 LOG 不中断——
+客户端的 `ON CONFLICT DO NOTHING` 是**语句声明的容错语义**,冲突行被跳过、事务继续;apply 的同名唯一索引冲突是**复制前提被打破**,走 `CheckAndReportConflict()` 上报 `insert_exists` 并以 ERROR 结束本事务(worker 退出重启,见 6.4 节)。
+
+UPDATE/DELETE 也有对应的一套:`update_origin_differs` 按 origin 判定(`src/backend/replication/logical/worker.c:2717-2731`),而 `update_missing`/`delete_missing` 只记 LOG 不中断——
 
 ```c
 // src/backend/replication/logical/worker.c:2748-2761
@@ -472,9 +535,13 @@ InitConflictIndexes(ResultRelInfo *relInfo)
 		return;
 ```
 
-只有「订阅端有、远端没发」的列(远端删列没同步、列清单过滤等)才补本地默认值,而且这条表达式路径是完整的:`build_column_default` 拿表达式、过 `expression_planner`、`ExecInitExpr` 求值(`src/backend/replication/logical/worker.c:769-780`)。生成列是反过来的:不管远端发不发,订阅端一律**本地重算**(`ExecComputeStoredGenerated`,见 4.4 第一块代码的 `:666` 调用)。
+只有「订阅端有、远端没发」的列(远端删列没同步、列清单过滤等)才补本地默认值,而且这条表达式路径是完整的:`build_column_default` 拿表达式、过 `expression_planner`、`ExecInitExpr` 求值(`src/backend/replication/logical/worker.c:769-780`)。
 
-还有一个只看协议才知道的差异:UPDATE 消息里发布端没变的 TOAST 大列标 `UNCHANGED`,订阅端保留本地旧值(`slot_modify_data()`,`src/backend/replication/logical/worker.c:903`)。推论是**列级 UPDATE 触发器在订阅端的判定粒度也变了**:协议里没有「发布端到底改了哪几列」这个信息,apply 把「所有非 UNCHANGED 的远端列」都登记成 updatedCols(`src/backend/replication/logical/worker.c:2620-2626`、`:2643-2646`),`UPDATE OF col` 触发器可能比发布端触发得更宽。
+生成列是反过来的:不管远端发不发,订阅端一律**本地重算**(`ExecComputeStoredGenerated`,见 4.4 第一块代码的 `:666` 调用)。
+
+还有一个只看协议才知道的差异:UPDATE 消息里发布端没变的 TOAST 大列标 `UNCHANGED`,订阅端保留本地旧值(`slot_modify_data()`,`src/backend/replication/logical/worker.c:903`)。
+
+推论是**列级 UPDATE 触发器在订阅端的判定粒度也变了**:协议里没有「发布端到底改了哪几列」这个信息,apply 把「所有非 UNCHANGED 的远端列」都登记成 updatedCols(`src/backend/replication/logical/worker.c:2620-2626`、`:2643-2646`),`UPDATE OF col` 触发器可能比发布端触发得更宽。
 
 ---
 
@@ -489,7 +556,7 @@ InitConflictIndexes(ResultRelInfo *relInfo)
 | SQL 解析 | `pg_parse_query`,`src/backend/tcop/postgres.c:1065` | 无,消息里没有文本 | 语法错误在发布端就消耗掉了 |
 | 分析/重写 | `transformInsertStmt`、规则系统展开 | 无 | 视图、rules 在订阅端不起作用(apply 写的永远是裸表) |
 | 计划 | `standard_planner`,分区裁剪、ON CONFLICT 仲裁、JIT | 无,固定代码路径 | 没有坏计划,也没有好计划;`plan_cache_mode` 之类统统无关 |
-| 语句级触发器 | BS/AS 都点火 | 不点火(见 `:710-714` 的 XXX 注释与 `doc/src/sgml/logical-replication.sgml:2182-2185`) | **第 6 节最典型的 DML→DDL 不对称** |
+| 语句级触发器 | BS/AS 都点火 | 不点火(见 `:709-713` 的 XXX 注释与 `doc/src/sgml/logical-replication.sgml:2182-2185`) | **第 6 节最典型的 DML→DDL 不对称** |
 | FK 触发器 | 插入/更新即检查 | 不点火(replica 角色整体关闭,见 6.2) | 订阅端 FK 只剩「视觉存在」,数据可能违反 FK |
 | RETURNING | `ExecProcessReturning`,`src/backend/executor/nodeModifyTable.c:1338` | 无 | 协议里没有回传通道 |
 | INSTEAD OF 触发器 | 视图上有效 | 无(apply 只写裸表) | 同上 |
@@ -535,8 +602,6 @@ InitConflictIndexes(ResultRelInfo *relInfo)
 3. **约束触发器(DEFERRABLE)**里延迟做 DDL;
 4. **事件触发器**:DDL 真正执行时被通知——严格说它不是 DML 触发的,但常和前三者配套部署。
 
-逐个看订阅端行为之前,先建立判定框架。
-
 ### 6.1 用户代码要进 apply,只有四条路
 
 apply 进程会执行的用户代码,枚举起来就这几类:
@@ -569,9 +634,26 @@ apply worker 的 `session_replication_role = replica`(3 节)进入每个触发�
 	}
 ```
 
-翻译成人话:默认创建的触发器(`tgenabled = 'O'`,只在 origin 会话开火)在 apply worker 里**一律不开火**;只有 `ENABLE ALWAYS`(`'A'`)和 `ENABLE REPLICA`(`'R'`)能过这道闸。官方文档把这件事和 FK 一起说清了(`doc/src/sgml/config.sgml:10254` 附近:replica 角色同时关闭所有外键检查;`doc/src/sgml/logical-replication.sgml:2171-2175`:订阅端默认触发器与规则都不开火,需要 `ENABLE TRIGGER`/`ENABLE RULE` 显式打开)。
+翻译成人话:默认创建的触发器(`tgenabled = 'O'`,只在 origin 会话开火)在 apply worker 里**一律不开火**;只有 `ENABLE ALWAYS`(`'A'`)和 `ENABLE REPLICA`(`'R'`)能过这道闸。
+
+官方文档把这件事和 FK 一起说清了(`doc/src/sgml/config.sgml:10254` 附近:replica 角色同时关闭所有外键检查;`doc/src/sgml/logical-replication.sgml:2171-2175`:订阅端默认触发器与规则都不开火,需要 `ENABLE TRIGGER`/`ENABLE RULE` 显式打开)。
 
 这直接回答了开头第一个现象:**普通触发器里的 DDL,在订阅端连触发器都不会跑,DDL 自然不存在**。这不是 apply 的缺陷,是复制系统的自我保护——发布端已经跑过一遍的触发器副作用,再原样跑一遍通常是错的。
+
+把 apply 会话里各类触发器的命运画成分支图,排查时按节点走:
+
+```mermaid
+flowchart TB
+    IN["一条变更进入 apply 执行<br/>session_replication_role = replica"] --> G{"来的是哪类触发器"}
+    G -->|"行级 BEFORE / AFTER"| TE{"TriggerEnabled:<br/>tgenabled 是什么"}
+    TE -->|"O(origin)或 D(disabled)"| OFF["不开火<br/>默认 ENABLED 触发器全停在这"]
+    TE -->|"A(always)或 R(replica)"| ON["开火:BR 可改元组或取消<br/>AR 每条变更立即执行"]
+    G -->|"语句级 BS / AS"| NS["永不点火:apply 路径无调用点<br/>连 transition tuples 都没着落"]
+    G -->|"FK 内部触发器"| FK["tgenabled = O<br/>过同一道闸:replica 会话不开火"]
+    ON --> SPI["触发器函数里 SPI 再发起的 SQL<br/>就是一次普通 DDL"]
+```
+
+FK 那一格多说一句:外键在 PostgreSQL 里就是一组内部行级触发器,`CreateTrigger()` 的默认点火条件是 `TRIGGER_FIRES_ON_ORIGIN`(`src/backend/commands/trigger.c:170`),replica 角色关掉的不是某个专门开关,而是这道对所有触发器一视同仁的启用过滤。
 
 ### 6.3 判定矩阵:DML 触发 DDL 的六种形态
 
@@ -580,7 +662,7 @@ apply worker 的 `session_replication_role = replica`(3 节)进入每个触发�
 | 1 | 默认行级触发器(`ENABLED`)里的 DDL | 执行 | **触发器不开火,DDL 不发生** | `TriggerEnabled` + replica 角色 |
 | 2 | `ENABLE ALWAYS` 行级触发器里的 DDL | 执行 | **触发器开火,DDL 以表 owner 身份在 apply 事务内执行** | 4.4 调用链 + 6.4 环境细节 |
 | 3 | `ENABLE REPLICA` 行级触发器里的 DDL | 不执行(普通会话被滤) | 执行 | 同上,且这是「只在订阅端做 DDL」的专用开关 |
-| 4 | 语句级触发器里的 DDL | 执行 | **永远不发生**(与启用状态无关) | `:710-714` XXX 注释 + apply 路径无 BS/AS 调用 |
+| 4 | 语句级触发器里的 DDL | 执行 | **永远不发生**(与启用状态无关) | `:709-713` XXX 注释 + apply 路径无 BS/AS 调用 |
 | 5 | 约束触发器(DEFERRABLE)里的 DDL | 提交时执行 | 也要过启用闸门;过了闸的,在 apply 事务提交时统一执行(`src/backend/access/transam/xact.c:2321`) | `TriggerEnabled` 同样过滤约束触发器 |
 | 6 | 事件触发器 | DDL 执行时通知 | 订阅端 apply 自己不发 DDL,所以**只有订阅端本地(含触发器)执行的 DDL** 会触发它;门槛是 `event_triggers` 打开(`src/backend/commands/event_trigger.c:749`) | `EventTriggerDDLCommandStart` 挂在 `ProcessUtility` 上(`src/backend/tcop/utility.c:1116`) |
 
@@ -597,45 +679,25 @@ apply worker 的 `session_replication_role = replica`(3 节)进入每个触发�
 
 **① 身份是表 owner。** 4.1 节的 `SwitchToUntrustedUser`(`src/backend/utils/init/usercontext.c:33`)意味着 `CREATE TABLE` 检查的是表 owner 对目标 schema 的 CREATE 权限。表 owner 是超级用户时无事;owner 是普通角色时,发布端跑得通的函数在订阅端可能直接权限不足。
 
-**② search_path 是空的。** 3 节的 `SetConfigOption("search_path", "", ...)` 让函数体里不带 schema 限定的 `CREATE TABLE audit_log` 直接报 `no schema has been selected to create in`。发布端靠会话 search_path 跑通的「裸名 DDL」在订阅端必摔。防御写法只有一个:函数体内全部 schema 限定,或函数自带 `SET search_path`。另外注意,函数体里再发起的 DML/DDL 依然在 replica 会话里——嵌套 INSERT 不会点普通触发器,这是过滤函数按会话状态判定(`src/backend/commands/trigger.c:3503`)的自然推论。
+**② search_path 是空的。** 3 节的 `SetConfigOption("search_path", "", ...)` 让函数体里不带 schema 限定的 `CREATE TABLE audit_log` 直接报 `no schema has been selected to create in`。发布端靠会话 search_path 跑通的「裸名 DDL」在订阅端必摔。
+
+防御写法只有一个:函数体内全部 schema 限定,或函数自带 `SET search_path`。另外注意,函数体里再发起的 DML/DDL 依然在 replica 会话里——嵌套 INSERT 不会点普通触发器,这是过滤函数按会话状态判定(`src/backend/commands/trigger.c:3503`)的自然推论。
 
 **③ 原子性跟着复制事务走。** DDL 发生在 apply 事务内(`begin_replication_step` 拉起的那个事务),订阅端 COMMIT 时一起提交;apply 途中任何错误让事务回滚时,触发器建的表也一起回滚。这一点和发布端一致(发布端 DDL 也在用户事务里),是这套玩法能工作的根基。
 
-**④ 时序要求:表必须先于它的第一行变更存在。** 6.1 节说过订阅端按**名字**找表(1 节)。发布端触发器建了新分区、新分区的行开始复制时,如果订阅端的同名表还没建出来,`logicalrep_rel_open()` 直接报 `logical replication target relation ... does not exist`(`src/backend/replication/logical/relation.c:418-422`),apply 事务失败。BEFORE 行触发器在建行之前执行,天然满足时序;但**语句级触发器建的表做不到这一点**(订阅端根本不点火),这就是第 5 节说它是最典型不对称的原因。
+**④ 时序要求:表必须先于它的第一行变更存在。** 6.1 节说过订阅端按**名字**找表(1 节)。发布端触发器建了新分区、新分区的行开始复制时,如果订阅端的同名表还没建出来,`logicalrep_rel_open()` 直接报目标关系不存在(`src/backend/replication/logical/relation.c:418-422`),apply 事务失败。
 
-**⑤ 目标表被 DDL 改了也没事。** 触发器里的 DDL 若动了正在 apply 的表(加列、建索引),relcache 失效消息会让 relmap 条目作废(`logicalrep_relmap_invalidate_cb`,`src/backend/replication/logical/relation.c:64`,注册于 `:124`),下一次变更按名字重开表、重建 attrmap(`logicalrep_rel_open` 注释原话:「Rebuilds the Relcache mapping if it was invalidated by local DDL」,`src/backend/replication/logical/relation.c:346`)。旧映射不残留。
+BEFORE 行触发器在建行之前执行,天然满足时序;但**语句级触发器建的表做不到这一点**(订阅端根本不点火),这就是第 5 节说它是最典型不对称的原因。
 
-**⑥ 错误代价是 worker 重启循环。** apply 路径任何 ERROR(权限、search_path、约束、冲突都算)会终结当前事务并退出 worker,launcher 随后从最近确认位置重新拉起(`logicalrep_worker_launch()`,`src/backend/replication/logical/launcher.c:310`),重放同一批变更、再撞同一个错误——订阅停在原地,发布端 slot 落后、WAL 保留开始累积。触发器里的 DDL 在 apply 里摔跤,摔法就是这一种:不是「跳过」,是「卡死」。排查入口是 `pg_stat_subscription` 的 `apply_error` 列与日志里的 error context(worker 会在错误回调里带上 relation、remote_attnum 等,见 `apply_error_callback_arg` 的维护,`src/backend/replication/logical/worker.c:2449`)。
+**⑤ 目标表被 DDL 改了也没事。** 触发器里的 DDL 若动了正在 apply 的表(加列、建索引),relcache 失效消息会让 relmap 条目作废(`logicalrep_relmap_invalidate_cb`,`src/backend/replication/logical/relation.c:64`,注册于 `:124`)。
 
-### 6.5 可复现的两端对照
+下一次变更按名字重开表、重建 attrmap(`logicalrep_rel_open` 注释原话:「Rebuilds the Relcache mapping if it was invalidated by local DDL」,`src/backend/replication/logical/relation.c:346`),旧映射不残留。
 
-发布端:
+**⑥ 错误代价是 worker 重启循环。** apply 路径任何 ERROR(权限、search_path、约束、冲突都算)会终结当前事务并退出 worker,launcher 从最近确认位置重新拉起(`logicalrep_worker_launch()`,`src/backend/replication/logical/launcher.c:310`),重放同一批变更、再撞同一个错误。
 
-```sql
-CREATE SCHEMA part_util;
-CREATE TABLE events (id bigint primary key, ts timestamptz not null);
+订阅停在原地,发布端 slot 落后、WAL 保留开始累积——触发器里的 DDL 在 apply 里摔跤,摔法就是这一种:不是「跳过」,是「卡死」。
 
-CREATE OR REPLACE FUNCTION part_util.auto_partition() RETURNS trigger
-LANGUAGE plpgsql AS $$
-BEGIN
-  EXECUTE format('CREATE TABLE IF NOT EXISTS %I.%I (LIKE events INCLUDING ALL)',
-                 'part_util', 'events_' || to_char(NEW.ts, 'YYYYMM'));
-  RETURN NEW;
-END $$;
-
--- 关键差异就在这一行:
-CREATE TRIGGER events_auto_part
-  BEFORE INSERT ON events
-  FOR EACH ROW
-  EXECUTE FUNCTION part_util.auto_partition();   -- 默认 ENABLED
-```
-
-订阅端:先建同名主表和函数(schema 限定的 DDL 写法不变),然后:
-
-- 触发器保持默认 `ENABLED` → apply 照常落行,**分区永远不会出现**,后续复制到该分区的行直接报 `logical replication target relation ... does not exist`;
-- `ALTER TABLE events ENABLE ALWAYS TRIGGER events_auto_part;` → apply 的每一行 INSERT 都先建分区再落行,分区的行复制也顺畅(按名字映射,不需要 OID 对齐)。
-
-预期现象清单:第二种配置下,订阅端 `pg_stat_subscription` 正常推进;若函数里故意留一处不带 schema 的表名,订阅端立刻进入 6.4 ⑥ 的重启循环,`pg_stat_subscription` 的 `apply_error` 会给出带 relation 名的错误。这套行为全部可以从本文引用的调用链推出来,不需要任何非标准配置。
+排查入口是 `pg_stat_subscription` 的 `apply_error` 列与日志里的 error context(worker 会在错误回调里带上 relation、remote_attnum 等,见 `apply_error_callback_arg` 的维护,`src/backend/replication/logical/worker.c:2449`)。
 
 ---
 
@@ -666,19 +728,23 @@ FROM pg_replication_slots WHERE slot_type = 'logical';
 
 ---
 
-## 8. 核心机制总结
+## 8. 速查表与下一篇
 
-把两条路径的差异压回四个机制:
+第 5 节的三组对照表、第 6.3 节的判定矩阵、第 7 节的部署与排查清单,加上下面这张速查表,是本文留下的可带走产物——排查订阅端行为时按行取答案:
 
-1. **协议裁剪**:逻辑复制传的是「元组 + 关系 OID + 列名映射」,不传语句。于是订阅端天然没有 parse/analyze/rewrite/plan,一切依赖语句过程的语义(视图、rules、语句级触发器、ON CONFLICT、RETURNING)都不在服务范围(`src/backend/replication/logical/proto.c:403-420`)。
-2. **真执行器 + 环境替换**:apply 不是黑盒灌数据,它跑 `ExecSimpleRelation*`,行触发器、CHECK、唯一索引、生成列全部真实执行;但执行环境整个换了一套——replica 角色、owner 身份、空 search_path、远端事务边界(`src/backend/executor/execReplication.c:637`、`src/backend/replication/logical/worker.c:4701-4714`)。
-3. **启用闸门**:replica 角色让 `TriggerEnabled` 只放行 `ENABLE ALWAYS`/`ENABLE REPLICA`,这同时关闭了 FK 检查。订阅端「会不会跟着执行 DML 的副作用」,第一判定条件永远是这个闸门(`src/backend/commands/trigger.c:3497`)。
-4. **本地重放而非远程转录**:订阅端的 DDL、触发器副作用都是「订阅端自己的代码在订阅端环境里重新执行一遍」;等价性靠双端对称部署保证,不靠复制协议传递(`src/backend/replication/logical/relation.c:414-422` 的按名映射是这套等价性的锚)。
+| 疑问 | 一眼答案 | 源码落点 |
+| --- | --- | --- |
+| 这个触发器在订阅端开不开火? | 只看 tgenabled:O/D 不开火,A/R 开火 | `src/backend/commands/trigger.c:3497` |
+| 语句级触发器为什么永远不跑? | apply 路径没有 BS/AS 调用点,连 transition tuples 都没着落 | `src/backend/executor/execReplication.c:709-713` |
+| apply 以谁的身份执行用户代码? | 默认表 owner,`run_as_owner = true` 才是订阅 owner | `src/backend/utils/init/usercontext.c:33` |
+| 订阅端还查 FK 吗? | 不查:replica 角色让 O 型触发器全不开火,FK 在其中 | `doc/src/sgml/config.sgml:10254` |
+| 唯一冲突是报错还是跳过? | 所有非延迟唯一索引都是仲裁项,冲突即 ERROR | `src/backend/replication/logical/conflict.c:138` |
+| 订阅卡在哪批变更上? | `pg_stat_subscription` 的 apply_error 列 + 日志 error context | `src/backend/replication/logical/worker.c:2449` |
 
----
+下一篇顺着执行模型往深走一层:[行身份:REPLICA IDENTITY FULL 与等值比较](./postgresql-replica-identity-full/index.html)——本文 4.4 节一句带过的「apply 按 replica identity 找行」,在那篇里展开成完整的等值比较规则与退化路径。
 
-## 9. 结尾:带走的产物与下一篇
+`postgresql逻辑复制(DML)` 有这条 apply 路径在整个复制链路里的位置(解码、ReorderBuffer、协议),和本文一个管全景、一个管纵深。
 
-带走的产物:第 5 节的三组对照表(可以直接当 review checklist 用)、第 6.3 节的判定矩阵(判断任何「DML 带副作用」需求在订阅端的命运)、第 7 节的部署与排查清单。
+[Worker 模型](./postgresql-logical-replication-worker-model/index.html) 里 parallel apply 按「不能并行的变更」划红线,本文第 6 节那把 `session_replication_role` 闸门就是最容易被遗忘的一把。
 
-往下读的路:`postgresql逻辑复制(DML)` 有这条 apply 路径在整个复制链路里的位置(解码、ReorderBuffer、协议),和本文正好一个管全景一个管纵深;读完本文再去看 [Worker 模型](./postgresql-logical-replication-worker-model/index.html),parallel apply 为什么要按「不能并行的变更」划红线,会显得顺理成章——本文第 6 节那把 `session_replication_role` 闸门,就是那些红线里最容易被遗忘的一把。若你的场景确实需要「DDL 本身被复制」,原生协议给不了,出路在 [DDL 同步落定后 apply worker 如何接续 DML](./postgresql-logical-replication-ddl-trigger-apply-worker/index.html) 讨论的扩展方向。
+场景真的需要「DDL 本身被复制」时,原生协议给不了,出路在 [DDL 同步落定后 apply worker 如何接续 DML](./postgresql-logical-replication-ddl-trigger-apply-worker/index.html) 讨论的扩展方向。

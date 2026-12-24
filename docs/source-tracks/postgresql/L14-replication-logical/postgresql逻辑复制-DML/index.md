@@ -1,26 +1,44 @@
 ---
-description: "PostgreSQL 18 逻辑复制的数据面全链路：从 WAL 记录、logical decoding 解码、pgoutput 组装复制协议消息，到订阅端 apply worker 落库；重点讲清事务原子性、顺序保证、快照阻塞与冲突检测四条一致性边界。"
+description: "PostgreSQL 18 逻辑复制的数据面全链路：INSERT、UPDATE、DELETE 三类语句在 WAL 记录、解码 change、pgoutput 协议消息、订阅端 apply 四段各自的走法与差异；并讲清事务原子性、顺序保证、快照阻塞与冲突检测四条一致性边界。"
 ---
 
 # 逻辑复制：DML 数据面全链路
 
-postgresql逻辑复制采用发布者订阅者模式，并且发布者和订阅者之间是多对多的关系。
+| 编写人 | 编写内容 | 编写时间 |
+| --- | --- | --- |
+| growdu | 初稿。一条增量变更从源库 WAL 到订阅端落库的完整路径，以及事务原子性、顺序保证、快照阻塞、冲突检测四条一致性边界，按 PostgreSQL 18.7（REL_18_7）源码锚定 | 2026-12-06 |
+| growdu | 2026-12-24 复查重写至深稿基准：按 INSERT/UPDATE/DELETE 三类语句重排证据链，补解码层两种元组的取值条件、pgoutput 动作过滤与行过滤改写、订阅端三条 apply 分支与冲突分级；新增四张图，源码证据扩成 16 个带锚块，全部锚点按 REL_18_7 重核，并修正「origin 冲突会停订阅」一处事实 | 2026-12-24 |
 
-本文讲清**增量 DML 从源库 WAL 到订阅端落库的完整路径**，以及这条路径上的四条一致性边界：事务原子性、顺序保证、快照与长事务的阻塞、冲突检测。目标是看完能自己定位「数据为什么没过去 / 为什么晚了 / 为什么冲突了」。
+> 本文是「发布端与 walsender」分块的数据面正篇，回答一个问题：INSERT、UPDATE、DELETE 三条语句进了逻辑复制，各自走的是哪条路、差在哪。相关前文：
+>
+> - [逻辑复制：原理解惑](../逻辑复制解惑.md)——上一篇，「流里为什么没有 DDL」的第一层答案在那篇
+> - [行身份：REPLICA IDENTITY FULL 与等值比较](./postgresql-replica-identity-full/index.html)——身份档位与等值比较的纵深在那篇，本文只取它影响三类语句输出形状的部分
+> - L15 的[一条 UPDATE 的全库之旅](../../L15-replication-apply/postgresql-logical-replication-one-update-tour/index.html)按站走一条 UPDATE，[事务重组与 ReorderBuffer](./postgresql-logical-replication-reorderbuffer-transaction/index.html)拆事务怎么被拼回——本文不重复这两段，只比三类语句的输出与应用差异
 
-逻辑复制架构如下所示：
+逻辑复制把增量变更发给订阅端时，三类 DML 不是同一个句子的三种拼法。INSERT 在 WAL 里只有新值；UPDATE 是唯一一种新旧两值都可能出现、且两个值各自有独立记录条件的语句；DELETE 只有旧值，没有旧值它连消息都发不出去。到了订阅端，INSERT 不找行直接插，UPDATE 和 DELETE 都要先按行身份定位那一行——而定位失败的后果两类语句也不一样。
+
+本文按 PostgreSQL 18.x（源码 `REL_18_7`，commit `f5c41f6681c910b3f69951bf6fb97c6d74605d25`）讲这条路径，分三段：**解码层**怎么把三类语句拆成 change，**pgoutput** 怎么把它们变三种消息，**订阅端**怎么各走各的 apply 分支。所有 `路径:行号` 锚点都在该源码树里可核。
 
 ![](./logical_frame.svg)
 
-逻辑复制的总架构，包含存量数据的复制、增量数据的复制。CREATE SUBSCRIPTION时，可以请求全量的数据。发布端接收和回复COPY数据。
+边界先说清楚：本文只讲增量 DML。DDL 不在这条路径上；存量同步（COPY）只点到为止；一条语句从执行器到落库的逐站走时是 L15 那篇的领地。整条链先看一眼，三类语句每一段的形状都不同：
 
-本文针对 PostgreSQL 18.x（源码 `REL_18_7`，commit `f5c41f6681c910b3f69951bf6fb97c6d74605d25`）讲**数据面**：一条 INSERT/UPDATE/DELETE 从源库 WAL 走到订阅端落库的完整路径。所有 `path:行号` 锚点都在该源码树里可核。
+```mermaid
+flowchart LR
+    INS["INSERT<br/>XLOG_HEAP_INSERT<br/>只带新值"] --> DI["DecodeInsert<br/>change 只装 newtuple"]
+    UPD["UPDATE<br/>XLOG_HEAP_UPDATE / HOT_UPDATE<br/>新值必带 旧值看身份"] --> DU["DecodeUpdate<br/>newtuple 与 oldtuple 各自独立装"]
+    DEL["DELETE<br/>XLOG_HEAP_DELETE<br/>只带旧值"] --> DD["DecodeDelete<br/>change 只装 oldtuple"]
+    DI --> WI["logicalrep_write_insert<br/>消息 I + 'N'"]
+    DU --> WU["logicalrep_write_update<br/>消息 U + 'K'/'O' + 'N'"]
+    DD --> WD["logicalrep_write_delete<br/>消息 D + 'K'/'O'"]
+    WI --> AI["apply_handle_insert<br/>不找行 直接插"]
+    WU --> AU["apply_handle_update<br/>按身份找行 再改"]
+    WD --> AD["apply_handle_delete<br/>按身份找行 再删"]
+```
 
-边界先说清楚：本文只讲**增量 DML 的复制路径**。DDL 不在这条路径上（原生 logical decoding 解不出 DDL，另一篇文章单独讲）；物理复制、逻辑复制的存量同步（COPY）只在必要处点到为止。
+## 发布与订阅：动作集在两端各闸一次
 
-## Publication
-
-发布端创建，指定要发布什么给下游，目标是单个表或者一些表（指定shema下的表、所有表）。可以限制要发布什么行为：insert/update/delete/truncate，默认全部行为都发送。
+发布端创建 publication，指定发哪些表、发哪些动作：
 
 ```sql
 CREATE PUBLICATION name
@@ -28,137 +46,66 @@ CREATE PUBLICATION name
       | FOR publication_object [, ... ] ]
     [ WITH ( publication_parameter [= value] [, ... ] ) ]
 ```
--  发布全部表（包括新建的表）
-- 发布单个表
-- 发布指定schema下的表（也包括新创建的表）
 
-发布时要下发哪些行为，由 `PublicationActions` 这个结构承载，就四个布尔位：`pubinsert` / `pubupdate` / `pubdelete` / `pubtruncate`，定义在 `src/include/catalog/pg_publication.h:78`。
+要发的动作由 `PublicationActions` 承载，就四个布尔位 `pubinsert` / `pubupdate` / `pubdelete` / `pubtruncate`，定义在 `src/include/catalog/pg_publication.h:78`。这四个位在 pgoutput 里各闸各的动作——后面会看到 UPDATE 被行过滤改写后，闸的开关跟着动作换位。
 
-## Subscription
+订阅端创建 subscription，指向一个或多个 publication，两者是多对多。每个订阅必须用一个逻辑槽记录复制进度（LSN），状态在 `pg_stat_subscription` 视图里。
 
-订阅端创建，指定要对哪个或哪些publication发起订阅。
+创建参数里与本篇关系最大的是 `streaming`：默认 `'f'` 表示解码到 commit 才发，`'t'` 是大事务边解边发，`'p'` 在此之上让订阅端并行 apply，取值定义在 `src/include/catalog/pg_subscription.h:165`。spill 的分界在系列 streaming-spill 那篇拆过；其余参数是配置面，不进本文。
 
-```sql
-CREATE SUBSCRIPTION subscription_name
-    CONNECTION 'conninfo'
-    PUBLICATION publication_name [, ...]
-    [ WITH ( subscription_parameter [= value] [, ... ] ) ]
-```
-subscription_parameter: 
-  - create_slot：是否在源端创建logical replication slot
-  - slot_name：使用源端已有的slot
-  - binary：发布端直接以binary格式发送存量数据，无需转换成具体的类型。要求该数据类型必须定义send/receive函数。
-  - copy_data：是否拷贝全量数据
-  - streaming：默认为false：代表发布端解析到完整事务commit/abort后，才会发送到订阅端。
-              假如decode过程中，事务内存超过logical_decoding_work_mem配置，会存储在本地临时文件；
+## 进程全景：链上只有三个常驻者
 
-        on：代表发布端无需解析到完整事务，在内存超出logical_decoding_work_mem配置时，
-        选择最大的事务发送到订阅端（不管此事务是否提交），此事务称为stream事务。
-        订阅端将收到的内容存在本地临时文件，在收到commit或abort时，将事务提交或回滚。
+walsender 在发布端读 WAL、跑解码、调插件；apply worker 在订阅端收消息、落库。中间的调度者是发布端的 replication launcher，按订阅拉起 worker，入口是 `logicalrep_worker_launch()`（`src/backend/replication/logical/launcher.c:310`）。
 
-        parallel： 在streaming=on的基础上，订阅端会使用leader apply worker接收到内容，
-        再交由paralle apply worker或者leader apply worker自己apply。
+apply worker 的主循环是 `LogicalRepApplyLoop()`（`src/backend/replication/logical/worker.c:3612`），进程入口是 `ApplyWorkerMain()`（`src/backend/replication/logical/worker.c:4852`）。
 
-  - synchronous_commit：与物理复制的synchronous_commit一样。
-  - two_phase：二阶段提交事务的优化，无需等到commit再发送数据，在prepare阶段就可以发送。
-  - origin：标识subscription的源头，下文双向逻辑复制会详解
+初次同步时每张表另有一个 tablesync worker，真正执行 COPY 的是 `copy_table()`（`src/backend/replication/logical/tablesync.c:1143`），存量数据与增量数据不是一套协议。进程怎么拉起、看管，系列里进程模型那两篇拆过，往下进数据面。
 
-（原文写的是 streaming 默认 false。PG 18 里订阅参数的实际取值是字符 `'f'` / `'t'` / `'p'`，对应 `LOGICALREP_STREAM_OFF` / `_ON` / `_PARALLEL`，定义在 `src/include/catalog/pg_subscription.h:165`；语义与上面一致。）
+## WAL 与解码层：三类语句拆出三种 change
 
-每个publication可以有多个subscription，每个subscription也可以订阅多个publication。每个subscription都必须使用一个logical replication slot，主要用来记录订阅端复制的进度，也就是LSN。
+### WAL 里记的是存储操作，不是 SQL
 
-订阅状态存储在pg_stat_subscription视图中。
+WAL 里没有「一条 INSERT」这种东西，只有堆的存储操作。INSERT 落成 `XLOG_HEAP_INSERT`，UPDATE 落成 `XLOG_HEAP_UPDATE`（HOT 更新是 `XLOG_HEAP_HOT_UPDATE`，记录布局相同），DELETE 落成 `XLOG_HEAP_DELETE`，各带一个 8 位的 flags 字段说明有没有可解的元组数据。
 
-## 逻辑复制流程解析
+`ALTER TABLE` 也一样——在 WAL 里是一串系统表的堆变更加一条提交记录，不存在「一条 DDL 记录」，这是原生逻辑复制带不了 DDL 的根。
 
-### Replication launcher
+`wal_level = logical` 下，堆写入把解码需要的元组写进记录：`XLogRegisterData()` 把元组串进 WAL（`src/backend/access/transam/xloginsert.c:364`），开关是 `heap_insert()` 的 `need_tuple_data`（`src/backend/access/heap/heapam.c:2394`）。
 
-Replication launcher是PG的background worker，PG启动后就常驻下来，这个进程会周期性检查pg_subscription表，并为每个订阅启动一个Apply worker。
+变更之外还有一条事务提交记录，由 `RecordTransactionCommit()` 写出（`src/backend/access/transam/xact.c:1316`）——只有看到它，解码器才把这批 change 发给下游。
 
-```shell
-dys@localhost bin]$ ps -ef | grep postgres
-dys      1201049       1  0 3月08 ?       00:00:09 /work/cwork/postgresql/debug/bin/postgres -D /home/dys/data
-dys      1201050 1201049  0 3月08 ?       00:00:00 postgres: checkpointer 
-dys      1201051 1201049  0 3月08 ?       00:00:00 postgres: background writer 
-dys      1201053 1201049  0 3月08 ?       00:00:00 postgres: walwriter 
-dys      1201054 1201049  0 3月08 ?       00:00:00 postgres: autovacuum launcher 
-dys      1201055 1201049  0 3月08 ?       00:00:00 postgres: pglogical supervisor 
-dys      1201056 1201049  0 3月08 ?       00:00:00 postgres: logical replication launcher
-```
-
-launcher 侧真正干活的是 `logicalrep_worker_launch()`，在 `src/backend/replication/logical/launcher.c:310`：它按 subscription 逐个拉起 apply worker / tablesync worker / parallel apply worker，并维护 worker 的生命周期与唤醒。
-
-### apply worker
-
-每个subscription对应一个Apply worker。Apply worker既负责启动Tablesync worker拷贝存量数据，又负责消费增量数据。
-
-![alt text](./image-8.png)
-
-apply worker 的主循环是 `LogicalRepApplyLoop()`（`src/backend/replication/logical/worker.c:3612`），入口函数是 `ApplyWorkerMain()`（`src/backend/replication/logical/worker.c:4852`）。
-
-它从 walsender 拿到复制流字节后，逐条交给 `apply_dispatch()` 分发。
-
-### Tablesync worker
-
-Tablesync worker是由Apply worker调度的，每个Tablesync worker都只负责唯一一个表的存量数据同步。
-
-Tablesync worker和Apply worker整体工作流程如下图所示。这里我们简单地了解：Apply worker轮询所有未同步的表，启动Tablesync worker去同步，并促使Tablesync worker经过7个状态。
-
-![alt text](./image-9.png)
-
-### 数据复制流程
-
-每个Tablesync worker都会为表创建一个slot（下图的copy slot），加上subscription对应的slot，所有slot按LSN递增的顺序，如下图所示：
-
-![alt text](./image-10.png)
-
-Table sync worker会做以下几个事情：
-
-1. 开启repeatable read事务，状态更新为STATE_INIT。
-2. 创建logical replication slot（即下图的T1 copy slot），参数传递USE_SNAPSHOT，该参数的含义为当slot到达SNAPBUILD_CONSISTENT状态后，会产生一个snapshot，此快照被设置为当前事务的快照。
-3. libpq执行COPY TO STDOUT，本地通过CopyFrom函数接收copy存量数据，状态更新为STATE_DATASYNC
-
-![alt text](./image-11.png)
-
-真正执行 COPY 的是 `copy_table()`（`src/backend/replication/logical/tablesync.c:1143`）。存量数据走的是 libpq 的 COPY 协议，与增量数据完全不是一条路——增量数据走的是 logical replication 协议，两者不共用帧格式。
-
-## 如何逻辑解码（从WAL到数据）
-
-### 逻辑解码整体流程
-
-所有逻辑解码流程发生在Walsender进程中，Walsender进程读取WAL，使用rmgr模块解析，解析好后放入内存中的ReorderBuffer，在每次解析到commit/abort时，将对应的事务通过预先设定的plugin逻辑解析和输出（当subscription的streaming选项设成on或parallel，无需等到commit）。
-
-下图事务tx中的S、I、D、C等代表逻辑解码时不同的动作，S代表事务开始，C代表事务提交，只有提交的事务才有可能发送到下游。
-
-![alt text](./image-12.png)
-
-这句话对应源码里的两个阶段：**解码阶段**把 WAL 记录变成 `ReorderBufferChange`，**输出阶段**把 change 交给 output plugin 变成协议字节。两阶段之间隔着 ReorderBuffer，这是理解整条链路的关键。
-
-### 阶段一：WAL 里到底记了什么
-
-一条 `INSERT` 在源库最终落成两类 WAL 记录：
-
-- **数据行记录**：RM_HEAP_ID / RM_HEAP2_ID 的 `XLOG_HEAP_INSERT`，由 `XLogRegisterData()`（`src/backend/access/transam/xloginsert.c:364`）把 `xl_heap_insert` 结构与 tuple 数据一起写进 WAL。UPDATE 会同时带 old tuple（取决于 replica identity），DELETE 只带 old tuple。
-- **事务提交记录**：RM_XACT_ID 的 `XLOG_XACT_COMMIT`，由 `RecordTransactionCommit()`（`src/backend/access/transam/xact.c:1316`）写出，里面带 top xid、subxid 列表、提交时间戳、以及 catalog invalidation 消息。
-
-**关键点：WAL 里记的是存储操作，不是原始 SQL。** `ALTER TABLE` 在 WAL 里体现为一串对系统表的 heap 变更加上一条提交记录，不存在「一条 DDL 记录」这种东西。这是理解「为什么原生逻辑复制带不了 DDL」的根，也是另一篇文章的主题。
-
-在 `wal_level = logical` 下，heap 记录会额外携带足够反解出逻辑修改的信息：new tuple 全量、old tuple（或主键）、以及 tuple 的 header 位标记。
-
-### 阶段二：logical decoding 怎么把 WAL 读成 change
-
-解码入口是 `LogicalDecodingProcessRecord()`（`src/backend/replication/logical/decode.c:88`）。它按 rmgr 分派：
-
-- RM_XLOG_ID 交给 `xlog_decode()`
-- RM_XACT_ID 交给 `xact_decode()`
-- RM_HEAP_ID 交给 `heap_decode()`
-- RM_HEAP2_ID 交给 `heap2_decode()`
-- RM_STANDBY_ID 交给 `standby_decode()`，只处理 standby 相关记录，对增量数据面无直接影响
-
-heap 记录最终落到 `DecodeInsert()`（`src/backend/replication/logical/decode.c:901`）这一类函数上。它的动作非常朴素：解析出 tuple 数据、分配一个 `ReorderBufferChange`、设置 `change->action = REORDER_BUFFER_CHANGE_INSERT`、塞进 ReorderBuffer：
+UPDATE 的 flags 定义值得整段看（`src/include/access/heapam_xlog.h:81-95`）：新值一个位，旧值拆成「全行」与「仅键」两个位。`PREFIX/SUFFIX_FROM_OLD` 是同页更新的前缀后缀压缩优化，`need_tuple_data` 为真时它直接关闭，因为解码器要从记录里独自还原完整新元组：
 
 ```c
-// src/backend/replication/logical/decode.c:900-951
+/* src/include/access/heapam_xlog.h:81-95 */
+/*
+ * xl_heap_update flag values, 8 bits are available.
+ */
+/* PD_ALL_VISIBLE was cleared */
+#define XLH_UPDATE_OLD_ALL_VISIBLE_CLEARED		(1<<0)
+/* PD_ALL_VISIBLE was cleared in the 2nd page */
+#define XLH_UPDATE_NEW_ALL_VISIBLE_CLEARED		(1<<1)
+#define XLH_UPDATE_CONTAINS_OLD_TUPLE			(1<<2)
+#define XLH_UPDATE_CONTAINS_OLD_KEY				(1<<3)
+#define XLH_UPDATE_CONTAINS_NEW_TUPLE			(1<<4)
+#define XLH_UPDATE_PREFIX_FROM_OLD				(1<<5)
+#define XLH_UPDATE_SUFFIX_FROM_OLD				(1<<6)
+
+/* convenience macro for checking whether any form of old tuple was logged */
+#define XLH_UPDATE_CONTAINS_OLD						\
+```
+
+DELETE 的 flags 同构（`src/include/access/heapam_xlog.h:103-110`）：旧值同样是「全行」与「仅键」两个位。INSERT 最简单，只有「含新元组」一个位（`src/include/access/heapam_xlog.h:73`）。
+
+### 解码层：flags 变成 change 里的两种元组
+
+解码入口是 `LogicalDecodingProcessRecord()`（`src/backend/replication/logical/decode.c:88`）；heap 记录在 `heap_decode()`（`src/backend/replication/logical/decode.c:469`）里分派到三个 Decode 函数。
+
+分派前有一道统一的闸：快照还没到 `SNAPBUILD_FULL_SNAPSHOT`（`src/include/replication/snapbuild.h:43`）就直接返回，一条变更都不解。
+
+`DecodeInsert()` 的动作很朴素——三道过滤、分配 change、装新元组、入队：
+
+```c
+/* src/backend/replication/logical/decode.c:900-951 */
 static void
 DecodeInsert(LogicalDecodingContext *ctx, XLogRecordBuffer *buf)
 {
@@ -213,72 +160,234 @@ DecodeInsert(LogicalDecodingContext *ctx, XLogRecordBuffer *buf)
 }
 ```
 
-注意这里有三道过滤：`XLH_INSERT_CONTAINS_NEW_TUPLE` 决定这条记录有没有可解码的 tuple；`dbOid` 决定是不是当前 slot 所属数据库；`FilterByOrigin()`（`src/backend/replication/logical/decode.c:574`）决定这个 origin 的变更要不要发给当前订阅者。第三道是双向复制不形成回环的关键。
+三道过滤各管一件事：`XLH_INSERT_CONTAINS_NEW_TUPLE` 决定这条记录有没有可解码的新值（TOAST 中间态的记录没有）；`dbOid` 决定是不是本 slot 所属的库；`FilterByOrigin()`（`src/backend/replication/logical/decode.c:574`）决定这个 origin 的变更发不发——第三道是双向复制不成环的关键。
 
-**Change 里没有列信息。** change 只带 tuple 字节与 relocator，列名、类型、replica identity 全靠解码时读系统表还原——这就是为什么必须有快照。
-
-### 阶段三：Snapshot Builder
-
-slot刚创建好时，是不能直接给下游消费的，需要由Snapshot Builder模块建立到一个SNAPBUILD_CONSISTENT的状态。
-
-开启逻辑复制后（wal_level = logical），WAL中会多记录一些信息，UPDATE SQL会记录old tuple和new tuple，DELETE SQL会记录old tuple，只是都以二进制形式存储，需要元数据做基础，才能解析出来。
-
-如果没有系统表做元数据，是无法从二进制中反解出逻辑修改的。因此，逻辑解码的过程中要访问系统表，就需要先构建访问系统表的事务快照，然后带着快照去读系统表。注意：快照是持久化到磁盘的。
-
-Snapshot Builder 的状态机在 `src/include/replication/snapbuild.h:43` 定义：`SNAPBUILD_FULL_SNAPSHOT = 1` 是「能解码 heap 记录了」，`SNAPBUILD_CONSISTENT = 2` 是「找到了一个一致点，可以对外服务」。
-
-中间还隔着 `SNAPBUILD_STARTED`（只看到过自己写的）——在这个状态下连 heap 记录都不解，因为看不到别的会话的提交。
-
-构建快照的函数是 `SnapBuildBuildSnapshot()`（`src/backend/replication/logical/snapbuild.c:366`），它的做法是：拿 `RUNNING_XACTS` 记录里的所有在跑事务，加上 `oldestXmin` 与 `nextXid`，拼出一个 MVCC 快照。
-
-这个过程由 `SnapBuildProcessRunningXacts()`（`src/backend/replication/logical/snapbuild.c:1176`）驱动。
-
-**一致性边界的第一个坑就在这里。** 快照是按「快照时刻」构造的，不是按「每个事务各自的时刻」。所以同一个订阅里，先提交的旧事务可能因为看到的是快照之外的 catalog 而解不出来。
-
-PG 的处理方式是：给每个事务分配一个 base snapshot（`ReorderBufferSetBaseSnapshot()`，`src/backend/replication/logical/reorderbuffer.c:3445`），并用 combo CID 机制处理同一事务内 DDL/DML 混合的可见性。
-
-### 阶段四：ReorderBuffer —— 事务在内存里的样子
-
-ReorderBuffer 是整个解码器的内存中枢。它的职责是：**把同一事务的 WAL 记录按 LSN 顺序攒成一个事务对象，等 commit 到了再整体吐出去。**
-
-`ReorderBufferProcessTXN()`（`src/backend/replication/logical/reorderbuffer.c:2214`）是吐事务的函数。它的主干逻辑是：
-
-1. `ReorderBufferBuildTupleCidHash()` —— 建立 (relfilenode, ctid) → (cmin, cmax) 的映射。
-2. `SetupHistoricSnapshot()` —— 把快照装上。
-3. 开一个内部事务（`BeginInternalSubTransaction` 或 `StartTransactionCommand`）—— 因为解码要读系统表、要用 syscache，而 syscache 要 heavyweight lock；顺带借「禁止分配 xid」来保证解码器自己不写库。
-4. 调 `rb->begin(rb, txn)` 发 BEGIN。
-5. 遍历该事务所有 change，逐个调 `rb->apply_change(rb, txn, relation, change)`。
-6. 调 `rb->commit(rb, txn, commit_lsn)` 发 COMMIT。
-
-内存不够怎么办？`ReorderBufferCheckMemoryLimit()`（`src/backend/replication/logical/reorderbuffer.c:4025`）在每次入队后检查 ReorderBuffer 总量是否超过 `logical_decoding_work_mem`。
-
-`logical_decoding_work_mem` 默认 64MB，单位 KB，见 `src/backend/utils/misc/guc_tables.c:2613`。超了就挑最大的事务吐出去（streaming 模式下就是 stream 事务）。
-
-**取舍点**：非 streaming 模式下，超限的代价不是「提前发」，而是**这个事务必须等到 commit 才发**，于是大事务会一直占着 ReorderBuffer 的内存配额，拖慢甚至阻塞其他事务的解码。
-
-所以 `streaming = on` 不是「加速开关」，是「大事务场景下的必要选项」。
-
-### 阶段五：output plugin —— change 变协议字节
-
-到这一步才有插件介入。插件接口定义在 `src/include/replication/output_plugin.h:216` 的 `OutputPluginCallbacks` 结构里。
-
-回调包括 `begin_cb` / `change_cb` / `truncate_cb` / `commit_cb` / `message_cb`，以及一整套 `stream_*_cb` 用于 streaming 模式。
-
-解码器不直接调插件回调，而是过一层 wrapper。`change_cb_wrapper()` 在 `src/backend/replication/logical/logical.c:1215` 附近。
-
-它负责把 error context、write_location 这些状态补齐，然后才调 `ctx->callbacks.change_cb(ctx, txn, relation, change)`。
-
-内置插件有两个：
-
-- **pgoutput**：复制协议的标准实现，也就是逻辑复制真正用的那个。`pgoutput_change()` 在 `src/backend/replication/pgoutput/pgoutput.c:1482`。
-- **test_decoding**：给人看的文本输出，在 `contrib/test_decoding/test_decoding.c:65`（`pg_decode_change`）。
-
-pgoutput 的 `change_cb` 做三件事：查表是否可发布（`is_publishable_relation`）、查这次动作是否被 publication 允许（`relentry->pubactions.pubinsert` 等）、把 tuple 塞进 slot。
-
-然后调 `logicalrep_write_insert()`（`src/backend/replication/logical/proto.c:403`）。
+`DecodeUpdate()` 是三类里唯一装两种元组的。新值分支与 INSERT 同构，旧值分支单独一个 flag 判定：
 
 ```c
-// src/backend/replication/logical/proto.c:402-420
+/* src/backend/replication/logical/decode.c:999-1019 */
+	if (xlrec->flags & XLH_UPDATE_CONTAINS_OLD)
+	{
+		Size		datalen;
+		Size		tuplelen;
+
+		/* caution, remaining data in record is not aligned */
+		data = XLogRecGetData(r) + SizeOfHeapUpdate;
+		datalen = XLogRecGetDataLen(r) - SizeOfHeapUpdate;
+		tuplelen = datalen - SizeOfHeapHeader;
+
+		change->data.tp.oldtuple =
+			ReorderBufferAllocTupleBuf(ctx->reorder, tuplelen);
+
+		DecodeXLogTuple(data, datalen, change->data.tp.oldtuple);
+	}
+
+	change->data.tp.clear_toast_afterwards = true;
+
+	ReorderBufferQueueChange(ctx->reorder, XLogRecGetXid(r), buf->origptr,
+							 change, false);
+}
+```
+
+两个 flag 相互独立，所以 change 可能只有 newtuple（键列没动，旧值没记），可能两者都有（FULL 档，或键列被改），不可能只有 oldtuple——UPDATE 恒带新值。
+
+`DecodeDelete()` 相反，新值分支根本不存在。注意那个 `XLH_DELETE_IS_SUPER`：超取删除转成 `REORDER_BUFFER_CHANGE_INTERNAL_SPEC_ABORT`，那是 speculative insertion 的取消信号，不是给下游的数据：
+
+```c
+/* src/backend/replication/logical/decode.c:1047-1075 */
+	if (xlrec->flags & XLH_DELETE_IS_SUPER)
+		change->action = REORDER_BUFFER_CHANGE_INTERNAL_SPEC_ABORT;
+	else
+		change->action = REORDER_BUFFER_CHANGE_DELETE;
+
+	change->origin_id = XLogRecGetOrigin(r);
+
+	memcpy(&change->data.tp.rlocator, &target_locator, sizeof(RelFileLocator));
+
+	/* old primary key stored */
+	if (xlrec->flags & XLH_DELETE_CONTAINS_OLD)
+	{
+		Size		datalen = XLogRecGetDataLen(r) - SizeOfHeapDelete;
+		Size		tuplelen = datalen - SizeOfHeapHeader;
+
+		Assert(XLogRecGetDataLen(r) > (SizeOfHeapDelete + SizeOfHeapHeader));
+
+		change->data.tp.oldtuple =
+			ReorderBufferAllocTupleBuf(ctx->reorder, tuplelen);
+
+		DecodeXLogTuple((char *) xlrec + SizeOfHeapDelete,
+						datalen, change->data.tp.oldtuple);
+	}
+
+	change->data.tp.clear_toast_afterwards = true;
+
+	ReorderBufferQueueChange(ctx->reorder, XLogRecGetXid(r), buf->origptr,
+							 change, false);
+}
+```
+
+change 里没有列信息，只有元组字节与表的物理定位符。列名、类型、身份列全靠解码时读系统表还原——这是快照必须存在的理由。
+
+快照怎么构建，SnapBuild 两篇深挖文拆过：`SnapBuildBuildSnapshot()`（`src/backend/replication/logical/snapbuild.c:366`）拿 RUNNING_XACTS 拼 MVCC 快照。
+
+驱动它的是 `SnapBuildProcessRunningXacts()`（`src/backend/replication/logical/snapbuild.c:1176`），由 WAL 里的 RUNNING_XACTS 记录触发。
+
+每个事务还会领一个 base 快照（`ReorderBufferSetBaseSnapshot()`，`src/backend/replication/logical/reorderbuffer.c:3445`），同一事务内 DDL 与 DML 混排的可见性靠 combo CID 处理。
+
+攒 change 的是 ReorderBuffer：同一事务的记录按 LSN 顺序拼成事务对象，commit 到了再经 `ReorderBufferProcessTXN()`（`src/backend/replication/logical/reorderbuffer.c:2214`）整体吐给插件。它的内存配额与 spill 分界在系列专题里，本文不进。
+
+### 旧值记多少：REPLICA IDENTITY 的档位
+
+UPDATE 和 DELETE 的旧值记录收敛到同一个函数 `ExtractReplicaIdentity()`（`src/backend/access/heap/heapam.c:9440`）。它的接口注释把三类语句的差异说尽了：
+
+```c
+/* src/backend/access/heap/heapam.c:9426-9441 */
+/*
+ * Build a heap tuple representing the configured REPLICA IDENTITY to represent
+ * the old tuple in an UPDATE or DELETE.
+ *
+ * Returns NULL if there's no need to log an identity or if there's no suitable
+ * key defined.
+ *
+ * Pass key_required true if any replica identity columns changed value, or if
+ * any of them have any external data.  Delete must always pass true.
+ *
+ * *copy is set to true if the returned tuple is a modified copy rather than
+ * the same tuple that was passed in.
+ */
+static HeapTuple
+ExtractReplicaIdentity(Relation relation, HeapTuple tp, bool key_required,
+					   bool *copy)
+```
+
+三个要点：`NOTHING` 档直接返回 NULL，什么都不记；`FULL` 档返回整行，TOAST 大字段打平内联；`DEFAULT` 与 `INDEX` 档只投影身份列，但还要看 `key_required`——UPDATE 精确计算，DELETE 恒传 true。
+
+UPDATE 侧的计算在 `heap_update()` 里：身份列被改了，或身份列里有外部存储，才记旧值：
+
+```c
+/* src/backend/access/heap/heapam.c:4161-4171 */
+	/*
+	 * Compute replica identity tuple before entering the critical section so
+	 * we don't PANIC upon a memory allocation failure.
+	 * ExtractReplicaIdentity() will return NULL if nothing needs to be
+	 * logged.  Pass old key required as true only if the replica identity key
+	 * columns are modified or it has external data.
+	 */
+	old_key_tuple = ExtractReplicaIdentity(relation, &oldtup,
+										   bms_overlap(modified_attrs, id_attrs) ||
+										   id_has_external,
+										   &old_key_copied);
+```
+
+这份精确有个直接后果：UPDATE 没动键列时 WAL 里没有旧值，change 里也就没有 oldtuple。订阅端收到这种 UPDATE 拿什么定位行？协议层与 apply 层各有一手，后面两节接住。旧值的「全行还是仅键」在写记录时定档：
+
+```c
+/* src/backend/access/heap/heapam.c:9209-9219 */
+	if (need_tuple_data)
+	{
+		xlrec.flags |= XLH_UPDATE_CONTAINS_NEW_TUPLE;
+		if (old_key_tuple)
+		{
+			if (reln->rd_rel->relreplident == REPLICA_IDENTITY_FULL)
+				xlrec.flags |= XLH_UPDATE_CONTAINS_OLD_TUPLE;
+			else
+				xlrec.flags |= XLH_UPDATE_CONTAINS_OLD_KEY;
+		}
+	}
+```
+
+DELETE 侧没有计算：删除必须带定位依据，`heap_delete()` 恒传 `key_required = true`（`src/backend/access/heap/heapam.c:3082`）。唯一让它返回 NULL 的路径是身份位图为空——表没主键也没身份索引。这样的 DELETE 在发布端就发不出去，下一节 pgoutput 的闸门会看到。
+
+语句类型、档位、key_required 三个变量收拢成一张分支图：
+
+```mermaid
+flowchart TB
+    RI{"ExtractReplicaIdentity<br/>按 relreplident 分档"} -->|"FULL 'f'"| FULL["整行旧值打平进 WAL<br/>UPDATE 与 DELETE 都记"]
+    RI -->|"NOTHING 'n'"| NOTHING["返回 NULL<br/>UPDATE 无旧值 DELETE 发不出"]
+    RI -->|"DEFAULT 'd' 或 INDEX 'i'"| KR{"key_required?"}
+    KR -->|"DELETE：恒 true"| KEY["投影身份列<br/>其余列置 NULL"]
+    KR -->|"UPDATE：键列被改或有外部存储"| KEY
+    KR -->|"UPDATE：键列没动"| NONE["返回 NULL<br/>订阅端拿新元组当搜索元组"]
+    KEY --> KEYMSG["协议带 'K'<br/>FULL 档带 'O'"]
+    FULL --> FULLMSG["协议带 'O'"]
+```
+
+## pgoutput：动作过滤、行过滤改写与三种消息
+
+change 攒够一个事务后，output plugin 才开始把它变字节。解码器不直接调插件回调，先过一层 wrapper 补齐 error context 与 write_location，再进 `ctx->callbacks.change_cb`（`src/backend/replication/logical/logical.c:1215`）。
+
+插件接口定义在 `src/include/replication/output_plugin.h:216`。逻辑复制用的是内置插件 pgoutput，它的 `pgoutput_change()`（`src/backend/replication/pgoutput/pgoutput.c:1482`）对三类动作各有一道闸：
+
+```c
+/* src/backend/replication/pgoutput/pgoutput.c:1511-1535 */
+	switch (action)
+	{
+		case REORDER_BUFFER_CHANGE_INSERT:
+			if (!relentry->pubactions.pubinsert)
+				return;
+			break;
+		case REORDER_BUFFER_CHANGE_UPDATE:
+			if (!relentry->pubactions.pubupdate)
+				return;
+			break;
+		case REORDER_BUFFER_CHANGE_DELETE:
+			if (!relentry->pubactions.pubdelete)
+				return;
+
+			/*
+			 * This is only possible if deletes are allowed even when replica
+			 * identity is not defined for a table. Since the DELETE action
+			 * can't be published, we simply return.
+			 */
+			if (!change->data.tp.oldtuple)
+			{
+				elog(DEBUG1, "didn't send DELETE change because of missing oldtuple");
+				return;
+			}
+			break;
+```
+
+INSERT 和 UPDATE 只看 publication 的动作开关；DELETE 多一条硬规则——没有旧元组就直接不发。这条规则接住了上一节留的尾巴：身份位图为空的表，DELETE 在这里静默丢弃，日志里只有 DEBUG1 一条。
+
+真正让 UPDATE 特殊的是行过滤。publication 带 WHERE 子句时，INSERT 只看新元组，DELETE 只看旧元组，UPDATE 两个都看，而且可能被改写成别的动作：
+
+```c
+/* src/backend/replication/pgoutput/pgoutput.c:1441-1465 */
+	/*
+	 * Case 2: if the old tuple doesn't satisfy the row filter but the new
+	 * tuple does, transform the UPDATE into INSERT.
+	 *
+	 * Use the newly transformed tuple that must contain the column values for
+	 * all the replica identity columns. This is required to ensure that the
+	 * while inserting the tuple in the downstream node, we have all the
+	 * required column values.
+	 */
+	if (!old_matched && new_matched)
+	{
+		*action = REORDER_BUFFER_CHANGE_INSERT;
+
+		if (tmp_new_slot)
+			*new_slot_ptr = tmp_new_slot;
+	}
+
+	/*
+	 * Case 3: if the old tuple satisfies the row filter but the new tuple
+	 * doesn't, transform the UPDATE into DELETE.
+	 *
+	 * This transformation does not require another tuple. The Old tuple will
+	 * be used for DELETE.
+	 */
+	else if (old_matched && !new_matched)
+```
+
+四种组合收拢成一条规则：行的进出穿过过滤边界时，UPDATE 被拆成 INSERT 或 DELETE，避免订阅端留下一行过滤器外状态的死数据——代码注释给的理由很实在：那行留在订阅端就没人再动它，下次同键插入会撞出约束冲突。
+
+改写之后动作就换了名字：改写成 INSERT 的 UPDATE 按 INSERT 编码，闸的却是 `pubinsert` 位——这就是「动作集在两端各闸一次」的另一半。UPDATE 的消息构造在 `logicalrep_write_update()`（`src/backend/replication/logical/proto.c:450`）。
+
+三种消息的字节构成是本篇的对照核心。INSERT 最短，一个 `'N'` 带新元组：
+
+```c
+/* src/backend/replication/logical/proto.c:402-420 */
 void
 logicalrep_write_insert(StringInfo out, TransactionId xid, Relation rel,
 						TupleTableSlot *newslot, bool binary,
@@ -300,108 +409,187 @@ logicalrep_write_insert(StringInfo out, TransactionId xid, Relation rel,
 }
 ```
 
-注意协议里传的是**关系 OID**，不是表名。订阅端要靠 `LOGICAL_REP_MSG_RELATION` 消息先拿到「远端 OID → 列名/类型/哪些列是 replica identity」的映射，才能解 tuple。
-
-这个映射由 `logicalrep_rel_open()`（`src/backend/replication/logical/relation.c:349`）维护。
-
-**这就是「publisher 和 subscriber 必须 schema 完全一致」的机械原因**：协议传的是 OID 和按位置排的列值，订阅端按自己 catalog 的列顺序解码。两边 schema 不一致 = 解出来的是错的列值，而不是报错。这是最容易踩的坑之一。
-
-### 阶段六：订阅端 apply worker 落库
-
-订阅端拿到的是复制协议字节流，`apply_dispatch()`（`src/backend/replication/logical/worker.c:3406`）按第一个字节分派：
-
-- `LOGICAL_REP_MSG_BEGIN` → `apply_handle_begin()`
-- `LOGICAL_REP_MSG_COMMIT` → `apply_handle_commit()`
-- `LOGICAL_REP_MSG_INSERT` → `apply_handle_insert()`
-- `LOGICAL_REP_MSG_UPDATE` → `apply_handle_update()`
-- `LOGICAL_REP_MSG_DELETE` → `apply_handle_delete()`
-- `LOGICAL_REP_MSG_TRUNCATE` → `apply_handle_truncate()`
-- `LOGICAL_REP_MSG_RELATION` → `apply_handle_relation()`
-- `LOGICAL_REP_MSG_MESSAGE` → **直接忽略**
-
-`LOGICAL_REP_MSG_MESSAGE` 被忽略这件事很关键：它说明通用 logical message（`pg_logical_emit_message`）虽然能走通解码和输出，但在标准逻辑复制订阅端不会被执行。第三方方案（比如把 DDL 编成 message 传过去）要生效，就必须在订阅端另做一条执行路径，而不是指望原生 apply worker。
-
-`apply_handle_insert()`（`src/backend/replication/logical/worker.c:2405`）的落库过程是：读关系 ID → `logicalrep_rel_open()` 打开本地表 → 建 executor state → 把远端 tuple 塞进 slot。
-
-若是分区表走 `apply_handle_tuple_routing()` 路由到具体分区，否则 `ExecOpenIndices` + `apply_handle_insert_internal()` 直接插。
-
-## 四条一致性边界
-
-前面走完了一条 INSERT 的全链路。现在回到这轮扩写最想讲清楚的部分：**复制不是「逐行复制」，它是「逐事务复制」**。由此派生出四条边界。
-
-### 边界一：事务原子性 —— 订阅端是整事务 apply 的
-
-非 streaming 模式下，一个源事务对应订阅端的一次本地事务：收到 BEGIN 时开本地事务，收到所有 change 后收到 COMMIT 才提交。
-
-**这就是原子性的来源。** 源端事务回滚了，订阅端也会回滚；源端提交了，订阅端那批 change 要么全进要么全不进。中间状态对外不可见。
-
-代价是**延迟**：订阅端的可见性要等到源端 commit 之后。源端事务跑 10 分钟，订阅端就 10 分钟看不到这批数据。对「读己之写」类需求，逻辑复制做不到同步复制那样。
-
-streaming 模式下这个保证还在，但实现变了：change 先落到订阅端本地临时文件，收到 commit 才 apply，中途收到 abort 就把临时文件扔掉。**原子性保住了，延迟没保住**——streaming 的卖点正是「未提交的大事务也能开始传」，所以在 streaming 模式下订阅端看到的是「更早开始、但可能白做」的数据。
-
-### 边界二：顺序保证 —— 源端的提交顺序
-
-源端事务按提交顺序（commit LSN 顺序）被逐个吐出，订阅端按收到的顺序 apply。所以**同一张表上的变更顺序被保留**。
-
-但注意：这是**提交顺序**，不是语句顺序。两个并发事务 T1、T2 改同一行，最终顺序由谁先 commit 决定，与谁先发出 UPDATE 语句无关。如果业务逻辑依赖语句顺序，逻辑复制从根上就不保证。
-
-跨表的总顺序也是有的（整个 slot 是一条流），但这带来一个实际的性能取舍：所有订阅共享同一条流的顺序，无法并行 apply 互不相干的表。
-
-除非用 `streaming = parallel`，让 parallel apply worker 按表分片并行（`LogicalParallelApplyLoop()`，`src/backend/replication/logical/applyparallelworker.c:734`），这时**同表内**仍然保序，**跨表**就可能乱序了。
-
-### 边界三：快照与长事务 —— 解码被阻塞的样子
-
-这是最反直觉的一条：**订阅端不消费，源端的 WAL 就会被卡住保留。**
-
-机制是这样的：
-
-1. slot 保存两个 horizon：`xmin`（数据 horizon）与 `catalog_xmin`（catalog tuple 的 horizon），定义在 `src/include/replication/slot.h` 的 `ReplicationSlotPersistentData`。
-2. slot 一旦创建，它就把自己的 `catalog_xmin` 顶到「当前最老的可能还在跑的事务」的位置。于是这些事务提交之前，vacuum 不能回收它们改过的旧版本行。
-3. 结果是：**源端任何一个长事务（比如忘了提交的 idle-in-transaction 事务）都能让 slot 的 catalog_xmin 一直卡住，导致 vacuum 无法回收，系统表和用户表的膨胀都停不下来。**
-
-这是逻辑复制最常见的生产事故。检查方法：
-
-```sql
--- 发布端：看 slot 的 horizon 和最老的事务
-SELECT slot_name, plugin, xmin, catalog_xmin,
-       restart_lsn, confirmed_flush_lsn
-FROM pg_replication_slots
-WHERE slot_type = 'logical';
-
--- 发布端：找长事务
-SELECT pid, state, xact_start, now() - xact_start AS duration,
-       left(query, 80)
-FROM pg_stat_activity
-WHERE xact_start IS NOT NULL AND state <> 'idle'
-ORDER BY xact_start LIMIT 10;
-```
-
-`xmin` / `catalog_xmin` 一直不动 + `pg_replication_slots` 的 `wal_status` 报警，基本就是长事务在作祟。
-
-另一个相关的边界是**解码内存**：`logical_decoding_work_mem` 满了会触发 spill 或 stream 事务，但 spill 出的是「整个事务」，不是「半个事务」。所以一个大事务会整体撑爆内存配额。
-
-### 边界四：冲突 —— 订阅端已经有那行了怎么办
-
-冲突的定义（PG 18 文档 `doc/src/sgml/logical-replication.sgml:1746` 那一节）：订阅端应用变更时，本地状态与远端变更的前提不符。
-
-PG 18 在 `src/backend/replication/logical/conflict.c` 里定义了 7 种冲突类型（`src/include/replication/conflict.h`）：
-
-| 冲突类型 | 触发条件 |
-| --- | --- |
-| `insert_exists` | 要插入的主键在本地已存在 |
-| `update_origin_differs` | 要更新的行在本地被**另一个 origin** 改过 |
-| `update_exists` | 更新后的新值违反本地唯一约束 |
-| `update_missing` | 要更新的行在本地不存在 |
-| `delete_origin_differs` | 要删的行在本地被另一个 origin 改过 |
-| `delete_missing` | 要删的行在本地不存在 |
-| `multiple_unique_conflicts` | 一次变更同时违反多个唯一约束 |
-
-注意 `update_origin_differs` 的判定依据是 **origin 不同**，不是「值不同」：如果本地那行是本订阅自己写的（origin 相同），不算冲突。这正是双向复制不会自己跟自己打架的机制。
-
-冲突的检测与上报在 `ReportApplyConflict()`（`src/backend/replication/logical/conflict.c:103`）：
+UPDATE 是唯一带可选旧元组的，`'O'` 与 `'K'` 的分岔直接对应上一节的档位分支：
 
 ```c
-// src/backend/replication/logical/conflict.c:102-131
+/* src/backend/replication/logical/proto.c:455-481 */
+	pq_sendbyte(out, LOGICAL_REP_MSG_UPDATE);
+
+	Assert(rel->rd_rel->relreplident == REPLICA_IDENTITY_DEFAULT ||
+		   rel->rd_rel->relreplident == REPLICA_IDENTITY_FULL ||
+		   rel->rd_rel->relreplident == REPLICA_IDENTITY_INDEX);
+
+	/* transaction ID (if not valid, we're not streaming) */
+	if (TransactionIdIsValid(xid))
+		pq_sendint32(out, xid);
+
+	/* use Oid as relation identifier */
+	pq_sendint32(out, RelationGetRelid(rel));
+
+	if (oldslot != NULL)
+	{
+		if (rel->rd_rel->relreplident == REPLICA_IDENTITY_FULL)
+			pq_sendbyte(out, 'O');	/* old tuple follows */
+		else
+			pq_sendbyte(out, 'K');	/* old key follows */
+		logicalrep_write_tuple(out, rel, oldslot, binary, columns,
+							   include_gencols_type);
+	}
+
+	pq_sendbyte(out, 'N');		/* new tuple follows */
+	logicalrep_write_tuple(out, rel, newslot, binary, columns,
+						   include_gencols_type);
+}
+```
+
+FULL 档发整行旧值（'O'），DEFAULT/INDEX 档只发身份列（'K'）。DELETE 同构——FULL 发 'O'，否则发 'K'，没有 'N' 段（`src/backend/replication/logical/proto.c:527-553`）。所以 **UPDATE 消息只有三种形状：K+N、O+N、只 N**；DELETE 只有 K、O 两种。
+
+列还有「未变」标记：UPDATE 没动的大字段只留外部指针，发布端只发 `'u'`（`src/backend/replication/logical/proto.c:813-821`）。
+
+INSERT 不会有 'u'，它的 TOAST 值由 `ReorderBufferToastReplace()`（`src/backend/replication/logical/reorderbuffer.c:5186`）重组完整。
+
+协议里传的是关系 OID，不是表名；订阅端靠先到的 `LOGICAL_REP_MSG_RELATION` 消息建立「远端 OID → 列名/类型/身份列」的映射（`logicalrep_rel_open()`，`src/backend/replication/logical/relation.c:349`）。schema 不一致不报错——订阅端按本地列序解码，解出来的是错位的列值。
+
+## 订阅端：三条 apply 分支、三种失败面
+
+订阅端按消息首字节分派，`apply_dispatch()`（`src/backend/replication/logical/worker.c:3406`）把 I 交给 `apply_handle_insert()`，U 交给 `apply_handle_update()`，D 交给 `apply_handle_delete()`，T 交给 truncate，R 是关系映射。
+
+通用逻辑消息（`pg_logical_emit_message` 发出的 `LOGICAL_REP_MSG_MESSAGE`）能走通解码和输出，但进分派后什么都不做——第三方方案想把 DDL 编进消息流，就得在订阅端另做一条执行路径，指望不上原生 apply worker。
+
+### INSERT：不找行，撞上才算冲突
+
+`apply_handle_insert()`（`src/backend/replication/logical/worker.c:2405`）没有定位这一步：远端元组装进 slot、缺省列由 `slot_fill_defaults()` 补齐，直接进 `ExecSimpleRelationInsert()`；分区表改走 `apply_handle_tuple_routing()` 路由到叶子。
+
+INSERT 的冲突是**事后检测**：先插，建索引时才发现唯一约束撞了。检测点在 `ExecSimpleRelationInsert()`（`src/backend/executor/execReplication.c:638`）里：
+
+```c
+/* src/backend/executor/execReplication.c:687-704 */
+		/*
+		 * Checks the conflict indexes to fetch the conflicting local row and
+		 * reports the conflict. We perform this check here, instead of
+		 * performing an additional index scan before the actual insertion and
+		 * reporting the conflict if any conflicting rows are found. This is
+		 * to avoid the overhead of executing the extra scan for each INSERT
+		 * operation, even when no conflict arises, which could introduce
+		 * significant overhead to replication, particularly in cases where
+		 * conflicts are rare.
+		 *
+		 * XXX OTOH, this could lead to clean-up effort for dead tuples added
+		 * in heap and index in case of conflicts. But as conflicts shouldn't
+		 * be a frequent thing so we preferred to save the performance
+		 * overhead of extra scan before each insertion.
+		 */
+		if (conflict)
+			CheckAndReportConflict(resultRelInfo, estate, CT_INSERT_EXISTS,
+								   recheckIndexes, NULL, slot);
+```
+
+注释把设计说得很直白：不为每次插入先做一遍索引扫描，冲突少的时候这笔开销不值得。撞上之后报 `insert_exists`，ERROR 级，apply worker 停止，等人工处理。
+
+### UPDATE：先找行，找不到只记账
+
+`apply_handle_update()`（`src/backend/replication/logical/worker.c:2559`）先读消息、开本地表，然后处理一个 INSERT 没有的问题——搜索元组用哪个：
+
+```c
+/* src/backend/replication/logical/worker.c:2650-2654 */
+	/* Build the search tuple. */
+	oldctx = MemoryContextSwitchTo(GetPerTupleMemoryContext(estate));
+	slot_store_data(remoteslot, rel,
+					has_oldtup ? &oldtup : &newtup);
+	MemoryContextSwitchTo(oldctx);
+```
+
+旧元组有就用旧的；没有就退而用新元组。能这么退，是因为「没记旧值」的唯一场景是键列没被改——新元组里身份列的值和旧值相同。FULL 档永远有旧元组，这条退化路径只在 DEFAULT/INDEX 档键列未动时发生。
+
+执行前还有一道 UPDATE/DELETE 共用的闸 `check_relation_updatable()`（`src/backend/replication/logical/worker.c:2521`）：本地表既没有身份索引也没有主键、发布端又不是 FULL 档时直接报错。INSERT 不过这道闸。
+
+找行走 `FindReplTupleInLocalRel()`（`src/backend/replication/logical/worker.c:2939`）：有身份索引或主键走索引扫，否则顺序扫：
+
+```c
+/* src/backend/replication/logical/worker.c:2988-2997 */
+		found = RelationFindReplTupleByIndexExt(localrel, localidxoid,
+												relmapentry->idxisreplident,
+												LockTupleExclusive,
+												remoteslot, *localslot);
+	}
+	else
+		found = RelationFindReplTupleSeq(localrel, LockTupleExclusive,
+										 remoteslot, *localslot);
+
+	return found;
+```
+
+找到之后的分支看 origin：本地那行的提交 origin 与本订阅不同，先报 `update_origin_differs`（LOG 级），然后照常更新——**判定依据是 origin 不同，不是值不同**，这是双向复制不自打架的机制。找不到则记 `update_missing` 后跳过：
+
+```c
+/* src/backend/replication/logical/worker.c:2748-2761 */
+	else
+	{
+		TupleTableSlot *newslot = localslot;
+
+		/* Store the new tuple for conflict reporting */
+		slot_store_data(newslot, relmapentry, newtup);
+
+		/*
+		 * The tuple to be updated could not be found.  Do nothing except for
+		 * emitting a log message.
+		 */
+		ReportApplyConflict(estate, relinfo, LOG, CT_UPDATE_MISSING,
+							remoteslot, newslot, list_make1(&conflicttuple));
+	}
+```
+
+两处都是 LOG 不是 ERROR：官方文档明确说 UPDATE/DELETE 的行缺失算冲突但不报错、直接跳过（`doc/src/sgml/logical-replication.sgml:1746`）。订阅端与发布端就此分叉，靠行数比对才能发现。
+
+### DELETE：只有找行，没有新值
+
+`apply_handle_delete()`（`src/backend/replication/logical/worker.c:2774`）与 UPDATE 骨架相同，两处差别：搜索元组只用旧元组（协议里 DELETE 只有 K/O 没有 N）；找到后执行 `ExecSimpleRelationDelete()`，找不到记 `delete_missing` 后跳过。
+
+origin 差异的判定与 UPDATE 同一套：`GetTupleTransactionInfo()` 读本地行的提交 origin（`src/backend/replication/logical/worker.c:2897`）。
+
+三类语句的 apply 分支收拢成一张图：
+
+```mermaid
+flowchart TB
+    MSG{"apply_dispatch<br/>按消息首字节分派"} -->|"I"| INS["apply_handle_insert<br/>补缺省列 直接插"]
+    MSG -->|"U"| UPD["apply_handle_update<br/>搜索元组 = 旧元组 或 新元组"]
+    MSG -->|"D"| DEL["apply_handle_delete<br/>搜索元组 = 旧元组"]
+    UPD --> GATE["check_relation_updatable<br/>无身份且非 FULL 直接报错"]
+    DEL --> GATE
+    GATE --> FOUND{"FindReplTupleInLocalRel<br/>索引扫 或 顺序扫"}
+    FOUND -->|"找到"| ORIG{"本地行 origin<br/>与本订阅相同?"}
+    ORIG -->|"不同"| LOGC["LOG 一条 origin 差异<br/>照常执行"]
+    ORIG -->|"相同"| DOU["ExecSimpleRelationUpdate<br/>或 ExecSimpleRelationDelete"]
+    FOUND -->|"没找到"| MISS["LOG 一条 missing<br/>跳过 不中断"]
+    INS --> CONFLICT{"唯一索引撞了?"}
+    CONFLICT -->|"是"| STOP["insert_exists<br/>apply worker 报错停止"]
+    CONFLICT -->|"否"| DONE["落库"]
+```
+
+### 分区表上多一层路由
+
+分区父表上的三类语句先走 `apply_handle_tuple_routing()`（`src/backend/replication/logical/worker.c:3004`）路由到叶子。差别又一次出现在 UPDATE：改完的元组若不再满足当前叶子约束，要从旧分区搬去新分区——发布端一次 UPDATE 在订阅端变成删一处、插一处的组合动作。分区时序是系列分区两篇的领地，本文不进。
+
+### 冲突按类型分级
+
+七种冲突类型收在 `src/include/replication/conflict.h` 的 `ConflictType` 枚举里（`src/include/replication/conflict.h:34`），三类 DML 各领两到三个。
+
+级别两档：唯一约束类（insert_exists / update_exists / multiple_unique_conflicts）走 ERROR 停订阅，行缺失与 origin 差异类只记 LOG——撞约束是 UPDATE 更新后的新值才可能撞出来的失败面，INSERT/DELETE 没有。
+
+| 类型 | 触发条件 | 级别与后果 |
+| --- | --- | --- |
+| insert_exists | 要插入的行撞上本地已有行 | ERROR，订阅停止 |
+| update_exists | 更新后的新值违反本地唯一约束 | ERROR，订阅停止 |
+| multiple_unique_conflicts | 一次变更同时撞多个唯一约束 | ERROR，订阅停止 |
+| update_origin_differs | 要更新的行被别的 origin 改过 | LOG，照常更新 |
+| update_missing | 要更新的行在本地不存在 | LOG，跳过 |
+| delete_origin_differs | 要删的行被别的 origin 改过 | LOG，照常删除 |
+| delete_missing | 要删的行在本地不存在 | LOG，跳过 |
+
+上报统一走 `ReportApplyConflict()`（`src/backend/replication/logical/conflict.c:103`）：
+
+```c
+/* src/backend/replication/logical/conflict.c:102-131 */
 void
 ReportApplyConflict(EState *estate, ResultRelInfo *relinfo, int elevel,
 					ConflictType type, TupleTableSlot *searchslot,
@@ -434,146 +622,100 @@ ReportApplyConflict(EState *estate, ResultRelInfo *relinfo, int elevel,
 }
 ```
 
-**PG 18 的现状要讲清楚**：冲突被**检测并上报**（进 `pg_stat_subscription_stats` 的冲突计数，日志里也有），但没有「自动跳过 / 自动覆盖」的策略参数。
+PG 18 的现状：冲突被检测并计数（`pg_stat_subscription_stats` 的 `conflicts_detected`），没有自动跳过或覆盖的策略参数——`CREATE SUBSCRIPTION` 里没有 on_conflict 选项。撞 ERROR 的订阅要人工介入；LOG 级的冲突靠日志和计数发现。
 
-`CREATE SUBSCRIPTION` 在 PG 18 里没有 `on_conflict` 这类选项（`src/include/catalog/pg_subscription.h` 里没有对应字段），冲突默认导致该订阅的 apply worker 报错停止，需要人工介入。
+常被误解的一点：origin 不同的冲突不停止订阅，只记一条日志就继续 apply。
 
-这一点常被误解。PG 18 给了你「看清冲突」的能力，没给你「自动解决冲突」的能力。
+## 四条一致性边界
 
-绕开冲突的常见做法是：把带冲突的表排除在 publication 之外、或者用 `publish = 'insert, update'` 之类缩小动作范围、或者在订阅端建唯一约束时留出足够空间。
+链走完了，回到横跨三类语句的四条边界。它们都是这条链的推论，不是额外的保证；第四条（冲突）已经在 apply 一节按类型拆开，这里只收前三条。
 
-### 四条边界汇总
+### 原子性与顺序：三类语句共同的部分
 
-| 边界 | 保证什么 | 代价 / 风险 |
-| --- | --- | --- |
-| 事务原子性 | 订阅端整事务 apply | 提交前不可见，延迟等于源端事务时长 |
-| 顺序保证 | 源端提交顺序被保留 | 不是语句顺序；parallel 模式跨表会乱 |
-| 快照 / 长事务 | 解码能读到一致的 catalog | 长事务卡住 slot horizon → vacuum 停摆 → 膨胀 |
-| 冲突 | 同 origin 的自改不算冲突 | 跨 origin 冲突会**停掉**订阅，PG 18 无自动解决策略 |
+订阅端**整事务 apply**：收到 BEGIN 开本地事务，收到 COMMIT 才提交。INSERT、UPDATE、DELETE 混在同一个源事务里，在订阅端同生共死——源端回滚，三类语句一起消失；源端提交，一批 change 要么全进要么全不进。
 
-## 怎么观察、怎么验证
+代价是可见性延迟：源端事务跑十分钟，订阅端就十分钟看不到这批数据。streaming 模式下原子性还在、实现变了——change 先落订阅端临时文件，COMMIT 才 apply，ABORT 就把文件扔掉。
+
+解码内存超 `logical_decoding_work_mem`（默认 64MB，`src/backend/utils/misc/guc_tables.c:2613`）触发 spill 或 stream，检查点在 `ReorderBufferCheckMemoryLimit()`（`src/backend/replication/logical/reorderbuffer.c:4025`）。
+
+顺序按提交顺序保留，而且是**提交顺序不是语句顺序**：两个并发事务改同一行，谁后 commit 谁说了算，与谁先发出语句无关。
+
+并行 apply 会打破跨表顺序——parallel apply worker 按流并行（`LogicalParallelApplyLoop()`，`src/backend/replication/logical/applyparallelworker.c:734`），同表内仍保序，跨表可能乱。
+
+### 快照与长事务：与语句类型无关的卡点
+
+slot 的 `catalog_xmin` 一旦顶到在跑事务的位置，vacuum 就不能回收那些事务改过的旧版本行。三类语句谁遇上都一样：一个忘提交的长事务让 slot 的 horizon 卡死，系统表和用户表的膨胀停不下来。这是逻辑复制最常见的事故形态：
+
+```sql
+-- 发布端：xmin/catalog_xmin 长期不动 + wal_status 告警 = 长事务卡住，去 pg_stat_activity 找 xact_start 最老的一条
+SELECT slot_name, xmin, catalog_xmin, restart_lsn, confirmed_flush_lsn, wal_status
+FROM pg_replication_slots WHERE slot_type = 'logical';
+```
+
+## 怎么观察三类语句
 
 ### 用 SQL 接口直接看解码结果
 
-不需要搭订阅就能看到解码器眼里的东西。`pg_logical_slot_peek_changes()` 与 `pg_logical_slot_get_changes()` 的区别就是「看不看」与「看并消费」：
+`pg_logical_slot_peek_changes()`（`src/backend/replication/logical/logicalfuncs.c:340`）看不消费，`pg_logical_slot_get_changes()`（`src/backend/replication/logical/logicalfuncs.c:331`）看并消费。
+
+两者共享实现 `pg_logical_slot_get_changes_guts()`（`src/backend/replication/logical/logicalfuncs.c:99`），靠 confirm 参数区分：
 
 ```sql
--- 发布端
+-- 发布端：peek 反复看，get 会推进 slot
 SELECT * FROM pg_logical_slot_peek_changes('my_slot', NULL, NULL);
 ```
 
-- `pg_logical_slot_peek_changes()` 在 `src/backend/replication/logical/logicalfuncs.c:340`
-- `pg_logical_slot_get_changes()` 在 `src/backend/replication/logical/logicalfuncs.c:331`
-- 两者共享实现 `pg_logical_slot_get_changes_guts()`（`src/backend/replication/logical/logicalfuncs.c:99`），靠 `confirm` 参数区分
+排查时用 peek：同一 slot 反复查，输出应当完全一样；每查一次就变，说明误用了 get——slot 已被推进，订阅端要丢数据。这是排查「数据莫名少一段」的第一站。
 
-**校验技巧**：用 `peek` 反复看同一个 slot，输出应该完全一样；如果每查一次结果就变了，说明你误用了 `get`——它会推进 slot 位置，订阅端就丢数据了。这是排查「订阅端数据莫名少一段」的第一站。
+WAL 层用 `pg_waldump -s <lsn> -n 20` 看：`rmgr: Heap` 的三类记录加 `rmgr: Transaction` 的 COMMIT 才是完整的一条变更，只有 Heap 没有 Transaction 说明事务没提交、下游收不到。
 
-另外 `pg_logical_slot_get_changes_guts()` 里的 `binary` 参数决定返回文本还是二进制，和 `CREATE SUBSCRIPTION ... WITH (binary = ...)` 是两回事：前者是 SQL 函数的返回格式，后者是订阅端表数据的传输格式。
+### 用 test_decoding 分层定位
 
-### 用 test_decoding 看解码层的中间态
-
-`test_decoding` 插件输出的是「解码器看到的 change」，比 pgoutput 少一层协议封装，适合排查「到底解出来了没有」：
+test_decoding 输出的是解码器看到的 change，比 pgoutput 少一层协议封装（插件本体在 `contrib/test_decoding/test_decoding.c:65`）：
 
 ```sql
 SELECT plugin FROM pg_create_logical_replication_slot('debug_slot', 'test_decoding');
 SELECT * FROM pg_logical_slot_peek_changes('debug_slot', NULL, NULL);
 ```
 
-如果 test_decoding 能看到、`pgoutput` 看不到，那问题在 publication 过滤或动作配置，不在 WAL。
+test_decoding 能看到而 pgoutput 看不到，问题在 publication 过滤或动作配置，不在 WAL。
 
-### 用 pg_stat_subscription 看 apply 端
+### apply 端两个视图
 
 ```sql
--- 订阅端
-SELECT subname, received_lsn, latest_end_lsn,
-       latest_end_time, apply_error
+-- 订阅端：received_lsn 只说明收到，latest_end_lsn 才是落库进度；
+-- received_lsn 在走而 latest_end_lsn 不动 = 收到了但落库卡住
+SELECT subname, received_lsn, latest_end_lsn, apply_error
 FROM pg_stat_subscription;
 ```
 
-`received_lsn` 停了而 `latest_end_lsn` 追不上 = apply worker 卡住或报错。`apply_error` 有值就直接看错误。
-
-冲突计数看 `pg_stat_subscription_stats`：
-
-```sql
-SELECT subname, conflicts_detected
-FROM pg_stat_subscription_stats;
-```
-
-### 用 WAL 工具确认「WAL 里到底有什么」
-
-```shell
-# 看某个 LSN 附近的 WAL 记录类型
-pg_waldump -s 0/1000000 -n 20 pg_wal/000000010000000000000001
-```
-
-看到 `rmgr: Heap2` / `Transaction` 才说明 DML 真的写进 WAL 了；只有 `Heap2` 没有 `Transaction` 说明事务没提交，逻辑复制也不会发。
-
-### 端到端跑通
-
-```sql
--- 发布端
-CREATE PUBLICATION pub FOR TABLE t;
--- 订阅端
-CREATE SUBSCRIPTION sub CONNECTION 'host=pub port=5432 dbname=app user=repl'
-  PUBLICATION pub WITH (copy_data = false, streaming = parallel);
-```
-
-`copy_data = false` 让首次订阅只走增量，方便单独观察增量链路；确认增量没问题后再单独验证存量同步。
-
 ## 取舍与代价
 
-**逻辑复制 vs 物理复制**
+三类语句的差异最终折算成两种代价。逻辑复制与物理复制之间：物理复制传页，DDL 自动跟随、延迟低，但不能按表按动作过滤；逻辑复制传行，三类动作可独立开关（`publish = 'insert'` 就只发 INSERT），代价是 UPDATE/DELETE 的行定位全押在身份档位上。
 
-物理复制传的是数据页，订阅端是备库：延迟低、DDL 自动跟随、不能按表按列过滤、不能跨版本大版本升级、要占一份完整存储。逻辑复制传的是行变更：可以按表按列过滤、可以做异构、跨大版本相对容易，但要自己管 schema 一致性、长事务会拖住源端 vacuum。
-
-**逻辑复制 vs 双向复制**
-
-双向复制靠 origin 机制避免回环：每个订阅有自己的 origin（`CREATE SUBSCRIPTION ... WITH (origin = '...')`），源端发现变更的 origin 就是自己时直接过滤掉（`FilterByOrigin()`，`src/backend/replication/logical/decode.c:574`）。
-
-代价是**冲突检测成为日常运维负担**，因为现在有两条写入路径。
-
-**pgoutput vs 第三方插件**
-
-原生 pgoutput 稳、协议标准、支持并行 apply，但不传 DDL。第三方插件（pglogical、PolarDB 扩展等）能补 DDL，代价是引入非标准协议或非标准行为，升级时得跟着插件走。
-
-**streaming vs 非 streaming**
-
-非 streaming 简单、原子性直观，但大事务会顶爆内存并拖慢整个 slot。streaming 解开大事务的内存瓶颈，代价是订阅端要落临时文件、且 abort 的事务做了无用功。
+streaming 与非 streaming 之间：非 streaming 简单直观，大事务顶爆内存配额；streaming 解开瓶颈，订阅端多一层临时文件、abort 的事务白做。双向复制靠 origin 机制不成环，代价是冲突检测从异常变成日常。
 
 ## 坑与校验清单
 
-1. **schema 必须一致**。协议传 OID + 按位置排的列值，不一致不会报错，只会解出错的列值。校验办法：订阅端 `SELECT count(*)` 对比发布端，再抽查几行的值分布，而不是只看行数。
+1. UPDATE/DELETE 报「logical replication target relation ... has neither REPLICA IDENTITY index nor PRIMARY KEY」时，先查 `pg_class.relreplident`（`SELECT relname, relreplident FROM pg_class WHERE relname = 't';`，'d'=default 'f'=full 'i'=index 'n'=nothing）。
 
-2. **别用 `pg_logical_slot_get_changes()` 排查问题**。它会消费 slot。要反复看就用 `peek`。
+2. DELETE 无声消失，先查身份位图：没主键没身份索引的表，DELETE 在 pgoutput 的旧值闸门被静默丢弃，日志里只有 DEBUG1 一条。
+3. 数据分叉但不报错，查 update_missing 与 delete_missing 的日志和冲突计数——行缺失是跳过，不是报错。
+4. 订阅端别做本地写入。本地写的行 origin 与复制流不同，下一轮 UPDATE 就会报 origin 差异冲突。
 
-3. **长事务是头号生产事故**。发布端定期查 `pg_replication_slots` 的 `xmin` / `catalog_xmin`，配合 `pg_stat_activity` 找长事务。
+## 速查表与下一篇
 
-4. **UPDATE / DELETE 需要 replica identity**。没有主键也没有唯一约束时，PG 默认只把「被改列的旧值」放进 WAL，订阅端可能定位不到行；此时 UPDATE/DELETE 会报错或产生冲突。建 `REPLICA IDENTITY FULL` 或加主键。校验：
+| 语句 | 发布端 WAL | change 内容 | 协议消息 | 订阅端动作 | 失败面 |
+| --- | --- | --- | --- | --- | --- |
+| INSERT | `XLOG_HEAP_INSERT`，恒带新值 | 只有 newtuple | I + 'N' | 不找行，补缺省列直接插 | 撞唯一约束：ERROR 停订阅 |
+| UPDATE | `XLOG_HEAP_UPDATE` 或 HOT_UPDATE，新值恒带，旧值看档位与 key_required | newtuple 必有，oldtuple 可无 | U + 'K' 或 'O' + 'N'；键列未动时只有 'N' | updatable 闸 → 按身份找行 → 改 | 行缺失与 origin 差异：LOG 继续；撞唯一约束：ERROR 停订阅；无身份：发布端就报不出 |
+| DELETE | `XLOG_HEAP_DELETE`，恒带旧值（键或全行） | 只有 oldtuple | D + 'K' 或 'O' | 按身份找行 → 删 | 行缺失与 origin 差异：LOG 继续；无身份：发布端静默丢弃 |
+| TRUNCATE | `XLOG_HEAP_TRUNCATE`，不带行数据 | 只有 relid 列表 | T + relid 列表 | 整表截断 | 与行身份无关 |
 
-   ```sql
-   SELECT relname, relreplident
-   FROM pg_class WHERE relname = 't';
-   -- relreplident: 'd'=default 'f'=full 'i'=index 'n'=nothing
-   ```
-
-5. **不要在订阅端做本地写入**。本地写会制造 origin 不同的行，下一轮就可能触发 `update_origin_differs` 冲突。要本地写就用独立的表或独立的复制通道。
-
-6. **确认 publication 的动作范围**。默认 `publish` 是 `insert, update, delete, truncate`，但如果你建 publication 时改了，`pubupdate` 为假时源端的 UPDATE 在解码阶段就被丢掉了，订阅端根本收不到——不是延迟，是没有。
-
-7. **分区表的路由**。发布端改的是分区父表，订阅端若分区结构不一致，`apply_handle_tuple_routing()` 会失败。
-
-8. **`pg_stat_subscription` 的 `latest_end_lsn` 才是真实进度**。`received_lsn` 只说明「收到了」，不代表「落库了」。
-
-## 小结
-
-逻辑复制的数据面可以概括成一条流水线：**WAL 里的存储操作 → ReorderBuffer 里攒成事务 → output plugin 变成协议字节 → 订阅端 apply worker 变成本地行**。
-
-四个中间形态各解决一个问题：WAL 记录提供真相，ReorderBuffer 提供事务边界，output plugin 提供可配置过滤，apply worker 提供落地。四条一致性边界——原子性、顺序、快照、冲突——全部是这条流水线的自然推论，而不是额外保证。
-
-理解了这个核心机制，剩下的都是配置问题：replica identity、publication 动作集、streaming 模式、以及对长事务的监控。
+一句话收拢：三类 DML 是三种不同的产物——**INSERT 自足，UPDATE 可退化，DELETE 依赖身份**。下一篇看分区表怎么在这条链上再叠一层：路由到哪个叶子、UPDATE 搬分区怎么变成删加插的组合——见[分区表：逻辑复制的全链路](./postgresql-logical-replication-with-partitioned-tables/index.html)。
 
 # reference
 
-1.http://mysql.taobao.org/monthly/2025/03/01/
+1. http://mysql.taobao.org/monthly/2025/03/01/
 2. PostgreSQL 18 源码 `REL_18_7`，commit `f5c41f6681c910b3f69951bf6fb97c6d74605d25`
 3. PostgreSQL 官方文档 `logical-replication.sgml`、`logicaldecoding.sgml`（随源码 `doc/src/sgml/`）

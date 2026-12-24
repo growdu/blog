@@ -6,77 +6,59 @@ description: "pglogical 是挂在 PostgreSQL 逻辑解码框架上的第三方�
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |
 | growdu | 扩写：结合 PostgreSQL 18（`REL_18_7`）源码，讲清 pglogical 怎么挂在逻辑解码框架上、DDL 通道怎么走、origin 过滤与冲突处理怎么落地 | 2026-12-06 |
+| growdu | 2026-12-24 复查升级至深稿基准：补 3 张机制图；修正 PG 18 的 TRUNCATE 与行过滤事实；pglogical 2.0 行为按公开源码逐条核准 | 2026-12-24 |
 
 > 目标：讲清 pglogical 这个第三方插件是怎么挂在 PostgreSQL 逻辑解码框架上的、它补齐了原生逻辑复制的哪几项能力，以及 PG 18 上怎么验证。
 
-pglogical 是 PostgreSQL 的拓展模块, 为 PostgreSQL 数据库提供了逻辑流复制发布和订阅的功能。
+## 原生逻辑复制缺哪几件事
 
-逻辑复制是将数据重新执行一次insert、update或delete。pglogical就是逻辑复制的其中一种实现方式。
+先把问题立起来。原生逻辑复制在 PG 18 上覆盖面已经不小：表级 DML、行过滤（PG 15 起）、列清单、TRUNCATE（PG 11 起）、流式大事务（PG 14 起）都有。但有四类需求它接不住：DDL 不跟着走——协议里没有模式变更；序列值不同步——`nextval` 不产生行变更；冲突只有报错一条路；源端要 PG 10 起，更老的库接不上。
 
-逻辑复制原理图：
+pglogical（2ndQuadrant 出品）就是围着这几类需求做的第三方扩展。它补能力的方式很克制：数据面完全不改框架，控制面自己管——`pglogical.*` 模式的一组 SQL、一张队列表、几个自己的后台进程。
 
-![alt text](./image-6.png)
+所以本篇要回答的问题可以收成一句：pglogical 补齐的每项能力，分别落在框架的哪个接缝上？下面按回调表、过滤、origin、冲突、DDL 五个机制逐个拆，每个机制都给 PG 18（`REL_18_7`）的源码锚点。
 
-逻辑复制组件关系图：
+逻辑复制的底座，是把数据变更在订阅端重新执行一遍——insert、update、delete 重放，pglogical 是这个思路的一种实现。官方 README 的能力清单——表/行/列级过滤、多主、9.4 起跨大版本升级、可选的 DDL 复制、冲突检测——与上面的问题一一对应。
 
-![alt text](./image-7.png)
+![原理图](./image-6.png)
 
-pglogical 是一个基于PostgreSQL逻辑解码框架的发布/订阅式逻辑复制扩展，支持：                                           
-  - 选择性复制（表、行、列级过滤）
-  - 多主复制（多个上游服务器）
-  - 版本间升级（PostgreSQL 9.4-18）
-  - DDL复制（可选）
-  - 冲突检测与解决
+![组件关系图](./image-7.png)
 
-```shell
-┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-  │   发布者端      │    │   网络传输      │    │   订阅者端      │
-  │   (Provider)    │    │   (Network)     │    │   (Subscriber)  │
-  ├─────────────────┤    ├─────────────────┤    ├─────────────────┤
-  │ 1. 逻辑解码     │    │ 3. 二进制协议   │    │ 5. 数据应用     │
-  │    (WAL→Change) │───▶│    传输         │───▶│    (Apply)      │
-  │                 │    │                 │    │                 │
-  │ 2. 复制集过滤   │    │ 4. 接收与解析   │    │ 6. 冲突解决     │
-  │    (Filtering)  │    │                 │    │ (Conflict)      │
-  └─────────────────┘    └─────────────────┘    └─────────────────┘
-           │                       │                       │
-           └───────────────────────┼───────────────────────┘
-                                   │
-                      ┌────────────┴────────────┐
-                      │   pglogical_output      │
-                      │   (输出插件)            │
-                      └─────────────────────────┘
+把上面两张图的骨架重画成拓扑与进程图，后面五个机制都会反复用到它：
+
+```mermaid
+flowchart TB
+  subgraph PROVIDER["provider 节点（发布端）"]
+    CL["客户端会话<br/>执行 DML 与 DDL"]
+    WAL["WAL"]
+    W["walsender<br/>装载 pglogical_output 插件"]
+    CL --> WAL --> W
+  end
+  subgraph SUBSCRIBER["subscriber 节点（订阅端）"]
+    SUP["pglogical supervisor<br/>postmaster 启动时拉起"]
+    MGR["pglogical manager<br/>每库一个"]
+    AW["pglogical apply worker<br/>每订阅一个"]
+    SUP --> MGR --> AW
+  end
+  AW -->|"复制协议 CopyBoth"| W
 ```
-架构模型如下：
 
-```shell
-Provider (主)
-   │
-   │  logical decoding
-   │
-WAL → pglogical_output → network
-   │
-   ▼
-Subscriber (从)
-   │
-apply worker
-   │
-SQL apply
-   ▼
-table
-```
+图上有一处和原生不同的地方：apply worker 不是内核的 `logical replication worker`，而是 pglogical 自己注册的 background worker；supervisor 与 manager 两级管理进程也是扩展自带的。
+
 ## 本文针对什么版本、什么边界
 
 本文针对 **PostgreSQL 18.7**（源码树 `REL_18_7`，commit `f5c41f6681c910b3f69951bf6fb97c6d74605d25`）的逻辑解码框架来谈。
 
-关于 pglogical 本身：它是 2ndQuadrant 的第三方扩展，源码树不在手边。所以本文的写法是：
+关于 pglogical 本身：它是 2ndQuadrant 的第三方扩展，源码树不在本地核验树里。所以本文的写法是：
 
-- **PostgreSQL 一侧**给出真实 `src/...:行号` 锚点，说明「框架提供了什么接口、插件接在哪个点上、框架怎么调用它」；
-- **pglogical 一侧**只做**功能性描述**——它做了什么、解决什么问题、挂在哪个框架接口上——不写它内部的函数名与行号。
+- **PostgreSQL 一侧**给出真实 `src/...:行号` 锚点，说明「框架提供了什么接口、插件接在哪个点上」；
+- **pglogical 一侧**只做**功能性描述**，不标行号锚点。
 
 这个边界很重要。pglogical 看起来像是「另一套逻辑复制」，但它的**数据面**完全寄生在 PostgreSQL 原生逻辑解码框架上：它没有自己的 WAL 解析器，没有自己的复制协议实现，它做的事情是「填一张回调表 + 在事务里往一张表写 DDL」。
 
-**本文不适用于**：pglogical 1.x 与 2.x 的内部结构差异较大（2.x 才有 `pglogical_output.so` / `pglogical.so` 的拆分，以及 replication set / replication set 的概念），具体版本差异请以你手上那份源码为准。
+本次升级（2026-12-24）把 pglogical 公开仓库的 `REL2_0_0` 分支源码读了一遍，下文对 pglogical 侧行为的描述（队列消息类型、origin 全有或全无、序列的 cache 机制等）都以那棵树为准，只给文件与函数名，不给行号。
+
+**版本说明**：1.x 时代 pglogical_output 是独立的输出插件仓库；2.0 起真正的输出插件实现并进了 `pglogical.so`，`pglogical_output.so` 只剩一个向后兼容的入口。具体差异以你手上那份源码为准。
 
 ## 编译运行pglogical
 
@@ -109,68 +91,16 @@ make install
 
 ### pglogical_output.so
 
-pglogical_output.so 是 pglogical 的 Logical Decoding Output Plugin。
+pglogical_output.so 是 pglogical 的 Logical Decoding Output Plugin 入口库，运行在 provider（主库）侧，负责把 WAL 中解码出来的逻辑变更转换成可发送给订阅端的复制协议数据流。
 
-负责把 WAL 中解码出来的逻辑变更转换成可发送给订阅端的复制协议数据流。
+它在 provider 侧的流动路径是固定的：客户端 SQL → 执行器 → WAL → 逻辑解码 → 输出插件 → walsender → 网络 → 订阅端 apply worker。
 
-它运行在 provider（主库）侧，被 PostgreSQL 的 logical decoding 框架调用。
-
-```shell
-Client SQL
-   │
-   ▼
-PostgreSQL executor
-   │
-   ▼
-WAL
-   │
-   ▼
-Logical decoding
-   │
-   ▼
-pglogical_output.so   ← 这里
-   │
-   ▼
-walsender
-   │
-   ▼
-network
-   │
-   ▼
-subscriber apply worker
-```
-在walsender启动后，当收到启动逻辑复制的语句时回通过LoadOutputPlugin加载插件。
+插件处在「逻辑解码」和「walsender」之间——walsender 收到 `START_REPLICATION` 后建解码上下文（`src/backend/replication/walsender.c:1506-1512`），构造过程里去 `$libdir` 装载插件，机制一展开。
 
 ### pglogical.so
 
 pglogical.so 是 pglogical 的数据库扩展（extension），负责管理复制拓扑、节点、replication set、apply worker 等控制逻辑。
 
-具体包括：
-
-1️⃣. 创建和管理复制节点
-2️⃣. 管理 replication set
-3️⃣. 创建 replication slot
-4️⃣. 启动 apply worker
-5️⃣. 维护订阅关系
-6️⃣. DDL 同步控制
-7️⃣. worker 管理
-
-```shell
-                +------------------+
-                |  pglogical.so    |
-                |  (extension)     |
-                +------------------+
-                         |
-                         | 管理
-                         ↓
-                +------------------+
-                |  pglogical_output |
-                |  (output plugin) |
-                +------------------+
-                         |
-                         ↓
-                       WAL
-```
 | 组件                   | 作用     |
 | -------------------- | ------ |
 | pglogical.so         | 复制管理   |
@@ -185,35 +115,39 @@ CREATE EXTENSION pglogical;
 ```
 ### pglogical_create_subscriber
 
-pglogical_create_subscriber 主要用于 在订阅端（subscriber）初始化并建立复制关系。它是 pglogical 内部用于创建订阅者节点及其复制配置的一部分工具函数 / SQL API（不同版本实现略有差异），核心作用是 把当前数据库注册为一个 subscriber 并建立与 provider 的逻辑复制连接。
+pglogical_create_subscriber 用于在订阅端初始化并建立复制关系：把当前数据库注册为 subscriber，再与 provider 建立逻辑复制连接。
 
-主要流程如下：
+主要流程：subscriber DB → pglogical_create_subscriber → create local node → connect provider → create replication slot → create subscription metadata → 启动 apply worker。
 
-```shell
-subscriber DB
-     ↓
-pglogical_create_subscriber
-     ↓
-create local node
-     ↓
-connect provider
-     ↓
-create replication slot
-     ↓
-create subscription metadata
-     ↓
-启动 apply worker
-```
 ## 核心机制一：pglogical_output 是怎么挂到逻辑解码框架上的
 
-前文的架构图里，「logical decoding」和「pglogical_output」画成两个框。实际上后者是前者的**插件实现**——两者之间只有一张回调表。
+拓扑图里「逻辑解码」和「pglogical_output」画成两个框。实际上后者是前者的**插件实现**——两者之间只有一张回调表。先看两家插件在同一张表上填了什么：
+
+```mermaid
+flowchart LR
+  F["逻辑解码框架<br/>ReorderBuffer + 回调表"]
+  subgraph NAT["原生 pgoutput（PG 18）"]
+    N1["publication 过滤"]
+    N2["truncate_cb / message_cb<br/>都已注册"]
+  end
+  subgraph PGL["pglogical（2.0 树）"]
+    P1["replication set 过滤"]
+    P2["行/列过滤在插件内"]
+    P3["TRUNCATE 与 DDL 走队列表"]
+  end
+  F -->|"change_cb"| N1
+  F -->|"truncate_cb + message_cb"| N2
+  F -->|"change_cb"| P1
+  P1 -->|"执行器求值"| P2
+  P1 -->|"queue 表 INSERT 特判"| P3
+```
 
 ### OutputPluginCallbacks：插件与框架之间唯一的契约
 
 这张表定义在 `src/include/replication/output_plugin.h:216`：
 
 ```c
-// src/include/replication/output_plugin.h:216-225
+/* src/include/replication/output_plugin.h:216-225 */
 typedef struct OutputPluginCallbacks
 {
 	LogicalDecodeStartupCB startup_cb;
@@ -229,7 +163,7 @@ typedef struct OutputPluginCallbacks
 PG 自带的 `test_decoding` 是填这张表最直白的样例，`contrib/test_decoding/test_decoding.c:131`：
 
 ```c
-// contrib/test_decoding/test_decoding.c:130-140
+/* contrib/test_decoding/test_decoding.c:130-140 */
 void
 _PG_output_plugin_init(OutputPluginCallbacks *cb)
 {
@@ -243,14 +177,38 @@ _PG_output_plugin_init(OutputPluginCallbacks *cb)
 	cb->message_cb = pg_decode_message;
 ```
 
-**pglogical 的 `pglogical_output.so` 填的也是这张表**，只是函数名换成它自己的一套。区别在于 pglogical 填了 `filter_by_origin_cb`（原生 `pgoutput` 也填），而 `message_cb` 留空——因为 pglogical 的 DDL 通道不走逻辑消息（后面第五节会讲它走的是哪条路）。
+原生 `pgoutput` 的注册表项更全——`truncate_cb` 与 `message_cb` 都填了，`src/backend/replication/pgoutput/pgoutput.c:260`：
+
+```c
+/* src/backend/replication/pgoutput/pgoutput.c:260-275 */
+void
+_PG_output_plugin_init(OutputPluginCallbacks *cb)
+{
+	cb->startup_cb = pgoutput_startup;
+	cb->begin_cb = pgoutput_begin_txn;
+	cb->change_cb = pgoutput_change;
+	cb->truncate_cb = pgoutput_truncate;
+	cb->message_cb = pgoutput_message;
+	cb->commit_cb = pgoutput_commit_txn;
+
+	cb->begin_prepare_cb = pgoutput_begin_prepare_txn;
+	cb->prepare_cb = pgoutput_prepare_txn;
+	cb->commit_prepared_cb = pgoutput_commit_prepared_txn;
+	cb->rollback_prepared_cb = pgoutput_rollback_prepared_txn;
+	cb->filter_by_origin_cb = pgoutput_origin_filter;
+	cb->shutdown_cb = pgoutput_shutdown;
+```
+
+**pglogical 的 `pglogical_output.so` 填的也是这张表**，只是函数名换成它自己的一套。对照 2.0 树的输出插件实现，它填了 startup / begin / change / commit / filter_by_origin / shutdown 六个槽位——`truncate_cb` 和 `message_cb` 都缺席。
+
+这个缺席不是疏忽，是机制五那条通道的直接证据：TRUNCATE 与 DDL 都不经过框架的专用回调，而是绕行队列表。
 
 ### 框架怎么找到并调用插件
 
 框架侧的入口是 `src/backend/replication/logical/logical.c:830`：
 
 ```c
-// src/backend/replication/logical/logical.c:830-841
+/* src/backend/replication/logical/logical.c:830-841 */
 LoadOutputPlugin(OutputPluginCallbacks *callbacks, const char *plugin)
 {
 	LogicalOutputPluginInit plugin_init;
@@ -265,14 +223,14 @@ LoadOutputPlugin(OutputPluginCallbacks *callbacks, const char *plugin)
 	plugin_init(callbacks);
 ```
 
-关键点：`load_external_function` 去 `$libdir` 找 `.so`，找 `_PG_output_plugin_init` 这个符号。**插件的装载点是动态库文件，不是 C 函数链**。
+关键点：`load_external_function` 去 `$libdir` 找 `.so`，找 `_PG_output_plugin_init` 这个符号——**插件的装载点是动态库文件，不是 C 函数链**。这也解释了 `shared_preload_libraries = 'pglogical'` 为什么必需：扩展要在后端进程启动时就把自己装载进去。
 
-这就是为什么 `pglogical_output.so` 必须能被 PostgreSQL 找到，也解释了为什么 `shared_preload_libraries = 'pglogical'` 是必需的——扩展要在后端进程启动时就把自己装载进去。
+2.0 树里还有个细节：`pglogical_output.so` 本身只是个兼容壳，它的 `_PG_output_plugin_init` 用 `load_external_function("pglogical", ...)` 再转发给 `pglogical.so` 里的真身。所以两个 `.so` 缺一不可。
 
 框架对这张表有硬性校验，`src/backend/replication/logical/logical.c:843`：
 
 ```c
-// src/backend/replication/logical/logical.c:843-848
+/* src/backend/replication/logical/logical.c:843-848 */
 	if (callbacks->begin_cb == NULL)
 		elog(ERROR, "output plugins have to register a begin callback");
 	if (callbacks->change_cb == NULL)
@@ -281,14 +239,14 @@ LoadOutputPlugin(OutputPluginCallbacks *callbacks, const char *plugin)
 		elog(ERROR, "output plugins have to register a commit callback");
 ```
 
-begin / change / commit 三个必填，缺一个启动就 ERROR。
+begin / change / commit 三个必填，缺一个启动就 ERROR。其余槽位全是可选的——pglogical 正是利用这一点，把用不到的回调留空。
 
 ### 一次 change 是怎么走到插件里的
 
 框架收到 WAL 记录后，按 rmgr 分派到对应的解码回调。逻辑解码的总入口是 `src/backend/replication/logical/decode.c:129`：
 
 ```c
-// src/backend/replication/logical/decode.c:129-135
+/* src/backend/replication/logical/decode.c:129-135 */
 xlog_decode(LogicalDecodingContext *ctx, XLogRecordBuffer *buf)
 {
 	SnapBuild  *builder = ctx->snapshot_builder;
@@ -303,7 +261,7 @@ xlog_decode(LogicalDecodingContext *ctx, XLogRecordBuffer *buf)
 具体到 change 回调的调用点在 `src/backend/replication/logical/logical.c:1183`：
 
 ```c
-// src/backend/replication/logical/logical.c:1183-1199
+/* src/backend/replication/logical/logical.c:1183-1199 */
 change_cb_wrapper(ReorderBuffer *cache, ReorderBufferTXN *txn,
 				  Relation relation, ReorderBufferChange *change)
 {
@@ -324,20 +282,22 @@ change_cb_wrapper(ReorderBuffer *cache, ReorderBufferTXN *txn,
 
 ```
 
-**这段代码解释了插件能做什么、不能做什么**：`ctx->accept_writes = true` 是在回调进入时由框架打开的「写许可」。插件在回调里往 `ctx->out` 写字节，框架在回调返回时把它刷出去。
+**这段代码解释了插件能做什么、不能做什么**：插件在回调里往 `ctx->out` 写字节，框架在回调返回时刷出去；回调之外不能写——所以状态都得存在 `ctx->output_plugin_private` 里（`test_decoding` 和 `pglogical_output` 都是这么干的）。
 
-插件**不能**在回调之外写——这就是为什么插件必须把状态都存在 `ctx->output_plugin_private` 里（`test_decoding` 和 `pglogical_output` 都是这么干的）。
-
-`ctx->write_xid = txn->xid` 则保证了插件写出的内容自动带上事务号——订阅端据此判断「这条变更属于哪个事务」，从而实现事务级原子性。
+框架还把事务号一并准备——订阅端据此判断「这条变更属于哪个事务」，事务级原子性由此而来。
 
 ## 核心机制二：复制集（replication set）过滤在哪一步发生
 
 pglogical 相对原生逻辑复制的一个关键差异，是它**不按 publication 组织订阅关系，而是按 replication set**。
 
+一个 replication set 除了「哪些表在里面」，还带四个开关：这个集合要不要复制 insert / update / delete / truncate，`create_replication_set` 的四个布尔参数就是它们。
+
+节点创建时预置三个集合：`default` 四态全开；`default_insert_only` 只开 insert，给没主键的表；`ddl_sql` 只开 insert，专走 DDL 队列消息。
+
 原生 `pgoutput` 的过滤发生在 `change_cb` 里：框架把每一条 change 都递给插件，插件自己判断「这张表在不在 publication 里、这次操作类型允不允许」。`src/backend/replication/pgoutput/pgoutput.c:1482`：
 
 ```c
-// src/backend/replication/pgoutput/pgoutput.c:1482-1497
+/* src/backend/replication/pgoutput/pgoutput.c:1482-1497 */
 pgoutput_change(LogicalDecodingContext *ctx, ReorderBufferTXN *txn,
 				Relation relation, ReorderBufferChange *change)
 {
@@ -359,7 +319,7 @@ pgoutput_change(LogicalDecodingContext *ctx, ReorderBufferTXN *txn,
 `is_publishable_relation` 的实现在 `src/backend/catalog/pg_publication.c:148`：
 
 ```c
-// src/backend/catalog/pg_publication.c:147-151
+/* src/backend/catalog/pg_publication.c:147-151 */
 bool
 is_publishable_relation(Relation rel)
 {
@@ -369,14 +329,13 @@ is_publishable_relation(Relation rel)
 
 它挡掉的是系统表、临时表、未通过 `pg_class` 基本校验的关系——**这一步是「哪些关系有资格被发布」，不是「哪些关系在本次订阅里」**。真正的「在不在 publication 里」判断在后面几行，通过 `get_rel_sync_entry` 拿到的 `relentry->pubactions` 决定。
 
-**pglogical 的过滤更靠前**。它在自己的 `change_cb` 里先查「这张表属于哪些 replication set」，然后：
+pglogical 的过滤同样在自己的 `change_cb` 里做，但判断依据换成 replication set。2.0 树的过滤函数按顺序过四道关：按 change 类型过滤（查所在集合的 `replicate_insert` / `update` / `delete`）；执行行级过滤器（row filter，布尔表达式）；提取列级过滤器（att list）；决定要不要转发。
 
-1. 按 change 类型过滤（复制集可以分别配置是否复制 insert / update / delete / truncate）；
-2. 执行行级过滤器（row filter，就是一个布尔表达式，用执行器求值）；
-3. 提取列级过滤器（att list，只复制部分列）；
-4. 决定「要不要转发这条 change」。
+行过滤器的求值方式值得单独说：**建一个执行器状态、跑表达式**。2.0 树里先 `coerce_to_target_type` 把表达式强转成 boolean（转不过去直接报错），再 `ExecInitExpr` 编译、`ExecEvalExpr` 求值——它复用了 PostgreSQL 的表达式执行器，而不是自己写一个解释器，NULL 求值结果按 false 处理。
 
-行过滤器的求值方式是**建一个执行器状态、跑表达式**——它复用了 PostgreSQL 的表达式执行器，而不是自己写一个解释器。这是 pglogical 相对原生逻辑复制最实用的补齐：原生 publication 只有表级和列级过滤，**没有行级过滤**。
+这里要修正一个流传很广的说法（本篇旧稿也在其中）：原生 publication 从 PG 15 起就有行过滤（`CREATE PUBLICATION ... WHERE (...)`）和列清单。pglogical 的差异不在「有没有」，而在三点：过滤表达式挂在复制集上随订阅配置、四态开关比 publication 的 `publish` 选项细、以及它支持 9.4 这些还没有该能力的版本。
+
+初次数据同步也吃同一套过滤：2.0 树提供 `pglogical_table_data_filtered` 函数，同步 worker 从 provider 拉 COPY 数据时走的就是带 row filter 的顺序扫描。
 
 ## 核心机制三：origin 过滤与多主复制
 
@@ -387,7 +346,7 @@ is_publishable_relation(Relation rel)
 框架侧判定「这个事务要不要过滤掉」的入口是 `src/backend/replication/logical/decode.c:574`：
 
 ```c
-// src/backend/replication/logical/decode.c:574-580
+/* src/backend/replication/logical/decode.c:574-580 */
 FilterByOrigin(LogicalDecodingContext *ctx, RepOriginId origin_id)
 {
 	if (ctx->callbacks.filter_by_origin_cb == NULL)
@@ -402,7 +361,7 @@ FilterByOrigin(LogicalDecodingContext *ctx, RepOriginId origin_id)
 原生 `pgoutput` 的实现很直白，`src/backend/replication/pgoutput/pgoutput.c:1767`：
 
 ```c
-// src/backend/replication/pgoutput/pgoutput.c:1767-1776
+/* src/backend/replication/pgoutput/pgoutput.c:1767-1776 */
 pgoutput_origin_filter(LogicalDecodingContext *ctx,
 					   RepOriginId origin_id)
 {
@@ -415,31 +374,26 @@ pgoutput_origin_filter(LogicalDecodingContext *ctx,
 }
 ```
 
-语义是：`publish_no_origin` 为真（即 `origin = 'none'` 选项）时，带 origin 的事务被丢弃。
-
-`publish_no_origin` 由输出插件参数解析设置，`src/backend/replication/pgoutput/pgoutput.c:408`：
-
-```c
-// src/backend/replication/pgoutput/pgoutput.c:408-411
-			if (pg_strcasecmp(origin, LOGICALREP_ORIGIN_NONE) == 0)
-				data->publish_no_origin = true;
-			else if (pg_strcasecmp(origin, LOGICALREP_ORIGIN_ANY) == 0)
-				data->publish_no_origin = false;
-```
+语义是：`publish_no_origin` 为真（即 `origin = 'none'` 选项）时，带 origin 的事务被丢弃。该开关由输出插件参数解析设置——传 `none` 置真、传 `any` 置假（`src/backend/replication/pgoutput/pgoutput.c:408`）。
 
 ### pglogical 的做法不一样
 
-**pglogical 的 origin 过滤策略与 `pgoutput` 相反**：它默认**丢弃所有带 origin 的事务**，只有显式列在 `forward_origins` 里的 origin 才转发。
+pglogical 的 origin 过滤策略与 `pgoutput` 相反。对照 2.0 树的 `pg_decode_origin_filter`：
+
+- 本地事务（`origin_id` 为无效值）**永不过滤**，这是硬规则；
+- 带 origin 的事务是**全有或全无**：订阅的 `forward_origins` 数组为空，全部丢弃；数组非空，全部放行。
+
+官方文档把 `forward_origins` 归纳成两档用法：空数组（`{}`）不转发任何「不是 provider 自己产生的」变更，用于双向复制防环；`{all}` 全放行，也是 `create_subscription` 的默认值。
 
 这个差别直接对应两种不同的目标场景：
 
 | | 原生 `pgoutput` | pglogical |
 | --- | --- | --- |
-| 默认行为 | 转发带 origin 的事务（`origin = 'any'`） | 丢弃带 origin 的事务 |
-| 用途 | 单向复制为主 | 多主/多上游，天然防环 |
-| 例外 | `origin = 'none'` 可反过来丢弃 | `forward_origins` 白名单可放行 |
+| 默认行为 | 转发带 origin 的事务（`origin = 'any'`） | `forward_origins` 默认 `{all}`，全放行 |
+| 防环手段 | `origin = 'none'` 反向丢弃 | 订阅时配空数组，丢弃全部带 origin 的事务 |
+| 过滤粒度 | `publish_no_origin` 一个开关 | 同样一个开关（全有或全无），不按 origin 名逐个匹配 |
 
-pglogical 需要这个「默认丢弃」的策略，是因为它主打**多主复制**（多个上游节点写同一批表）。在多主场景下，如果默认转发带 origin 的事务，那么任何一次双向配置都会立刻形成环路。
+pglogical 需要这个「空数组即丢弃」的策略，是因为它主打**多主复制**（多个上游节点写同一批表）。在多主场景下，只要有一处双向配置，默认转发带 origin 的事务就会立刻成环。
 
 **这一点对使用者的意义**：pglogical 的多主复制是「多个节点各写一部分数据，互相同步对方写的部分」，而不是「同一个表两边都写然后合并」。同一张表在两个节点上都写，是冲突场景，不是常规用法。
 
@@ -448,7 +402,7 @@ pglogical 需要这个「默认丢弃」的策略，是因为它主打**多主�
 origin 在集群内是全局对象，通过 `src/backend/replication/logical/origin.c` 管理。注册一个新 origin 在 `src/backend/replication/logical/origin.c:257`：
 
 ```c
-// src/backend/replication/logical/origin.c:256-257
+/* src/backend/replication/logical/origin.c:256-257 */
 RepOriginId
 replorigin_create(const char *roname)
 ```
@@ -456,7 +410,7 @@ replorigin_create(const char *roname)
 而 apply worker 在应用变更前会把自己的 session origin 设成订阅对应的 origin，`src/backend/replication/logical/origin.c:1120`：
 
 ```c
-// src/backend/replication/logical/origin.c:1119-1121
+/* src/backend/replication/logical/origin.c:1119-1121 */
 void
 replorigin_session_setup(RepOriginId node, int acquired_by)
 {
@@ -465,7 +419,7 @@ replorigin_session_setup(RepOriginId node, int acquired_by)
 这个 `replorigin_session_setup` 有个重要约束，看它的实现：
 
 ```c
-// src/backend/replication/logical/origin.c:1134-1137
+/* src/backend/replication/logical/origin.c:1134-1137 */
 	if (session_replication_state != NULL)
 		ereport(ERROR,
 				(errcode(ERRCODE_OBJECT_NOT_IN_PREREQUISITE_STATE),
@@ -477,7 +431,7 @@ replorigin_session_setup(RepOriginId node, int acquired_by)
 顺带解释一个常见困惑：为什么 apply worker 写的数据不会再次触发上游的捕获？答案是 apply worker 会把 `session_replication_role` 设为 `replica`，触发器因此不执行。这条保护链在原生逻辑复制里是内建的，pglogical 也依赖它——`src/backend/replication/logical/worker.c:4702`：
 
 ```c
-// src/backend/replication/logical/worker.c:4701-4703
+/* src/backend/replication/logical/worker.c:4701-4703 */
 	/* Run as replica session replication role. */
 	SetConfigOption("session_replication_role", "replica",
 					PGC_SUSET, PGC_S_OVERRIDE);
@@ -485,12 +439,27 @@ replorigin_session_setup(RepOriginId node, int acquired_by)
 
 ## 核心机制四：冲突检测与解决
 
-### PG 18 原生提供的冲突检测
+### 原生提供的冲突报告
 
-PostgreSQL 15 起，原生逻辑复制加入了冲突检测能力。实现在 `src/backend/replication/logical/conflict.c:103`：
+PG 树把订阅端冲突的报告集中在一个专门模块 `src/backend/replication/logical/conflict.c`（文件版权头 2024 年起，更早版本里这套逻辑在 apply worker 中），冲突类型是显式枚举，`src/backend/replication/logical/conflict.c:26`：
 
 ```c
-// src/backend/replication/logical/conflict.c:102-106
+/* src/backend/replication/logical/conflict.c:26-34 */
+static const char *const ConflictTypeNames[] = {
+	[CT_INSERT_EXISTS] = "insert_exists",
+	[CT_UPDATE_ORIGIN_DIFFERS] = "update_origin_differs",
+	[CT_UPDATE_EXISTS] = "update_exists",
+	[CT_UPDATE_MISSING] = "update_missing",
+	[CT_DELETE_ORIGIN_DIFFERS] = "delete_origin_differs",
+	[CT_DELETE_MISSING] = "delete_missing",
+	[CT_MULTIPLE_UNIQUE_CONFLICTS] = "multiple_unique_conflicts"
+};
+```
+
+报告入口是 `src/backend/replication/logical/conflict.c:103`：
+
+```c
+/* src/backend/replication/logical/conflict.c:102-106 */
 void
 ReportApplyConflict(EState *estate, ResultRelInfo *relinfo, int elevel,
 					ConflictType type, TupleTableSlot *searchslot,
@@ -498,32 +467,29 @@ ReportApplyConflict(EState *estate, ResultRelInfo *relinfo, int elevel,
 {
 ```
 
-这个函数**只负责报告**——它把冲突信息拼装成一条带 `errdetail` 的错误消息抛出来，让订阅端知道「这里撞上了、冲突在哪个唯一索引上」。至于怎么处理，是订阅端 SQL 层面的事（`skip_data` / `apply_remote` 之类）。
-
-原生机制的一个硬性前提是：**表必须有主键或唯一索引**，否则无法定位冲突行。
+这个函数**只负责报告**——把冲突拼成带 `errdetail` 的错误消息抛出来（消息里带 `conflict=<类型名>`），同时 `pgstat_report_subscription_conflict` 记入统计视图。怎么处理，是订阅端配置与 DBA 的事。硬性前提是**表必须有主键或唯一索引**，否则无法定位冲突行。
 
 ### pglogical 的冲突解决：策略在插件里
 
-pglogical 走的是另一条路——**冲突解决策略做在插件内部**，而不是靠订阅端的 SQL 配置。
+pglogical 走的是另一条路——**冲突解决策略做在插件内部**，而不是靠订阅端的 SQL 配置。前提是它的 apply 侧是**自己的 worker**（`pglogical apply` 进程），不是 PG 原生 apply worker，所以「拿到远端行 → 比对本地行 → 决定用哪边」这段逻辑完全在它掌控里。
 
-它能这么做的前提是：pglogical 的 apply 侧是**它自己的 worker**（`pglogical apply` 进程），不是 PostgreSQL 原生的 apply worker。这意味着 pglogical 完全掌控了「拿到远端行 → 比对本地行 → 决定用哪边」这段逻辑。
-
-pglogical 支持的冲突解决策略（按其源码里的枚举）：
+pglogical 支持的冲突解决策略（对照 2.0 树里的 `PGLogicalConflictResolvers` 枚举）：
 
 | 策略 | 行为 |
 | --- | --- |
-| `ERROR` | 冲突时直接报错，停止应用 |
-| `APPLY_REMOTE` | 用远端行覆盖本地行 |
-| `KEEP_LOCAL` | 保留本地行，丢弃远端行 |
-| `LAST_UPDATE_WINS` | 按时间戳比较，晚的赢 |
-| `FIRST_UPDATE_WINS` | 按时间戳比较，早的赢 |
+| `error` | 冲突时直接报错，停止应用 |
+| `apply_remote` | 用远端行覆盖本地行（默认值） |
+| `keep_local` | 保留本地行，丢弃远端行 |
+| `last_update_wins` | 按提交时间戳比较，晚的赢 |
+| `first_update_wins` | 按提交时间戳比较，早的赢 |
 
-pglogical 能识别三类冲突：`INSERT` vs `INSERT`（两边都插了同一个主键）、`UPDATE` vs `UPDATE`（两边都改了同一行）、`UPDATE` vs `DELETE`（这边删了、那边改了）。
+配套 GUC 是 `pglogical.conflict_resolution`（superuser 可设）与 `pglogical.conflict_log_level`（默认 `LOG`）。
 
-**取舍很明确**：
+两个前提要记牢：`keep_local` / `last_update_wins` / `first_update_wins` 依赖 `track_commit_timestamp = on`，没开就只能用 `error` 或 `apply_remote`；批量插入模式也只在 `error` 策略下生效。
 
-- 想要**可观测的冲突** → 用原生逻辑复制 + `skip_data`，冲突会出现在订阅端日志里，DBA 自己决定怎么办；
-- 想要**自动化的冲突收敛** → 用 pglogical，但策略是全局配的，出问题时你拿到的是一个「已经按策略处理完」的结果，得靠 pglogical 自己的监控接口回溯。
+对比原生侧的七类冲突枚举，pglogical 认的是三类：`INSERT` vs `INSERT`（两边都插了同一个主键）、`UPDATE` vs `UPDATE`（两边都改了同一行）、`UPDATE` vs `DELETE`（这边删了、那边改了）。
+
+**取舍很明确**：想要**可观测的冲突** → 用原生逻辑复制，冲突类型进错误日志和统计视图，DBA 自己决定怎么办；想要**自动化的冲突收敛** → 用 pglogical，但策略是全局配的，出问题时你拿到的是一个「已经按策略处理完」的结果，得靠 pglogical 自己的监控接口回溯。
 
 ### 怎么观察冲突
 
@@ -559,29 +525,39 @@ PostgreSQL 的逻辑解码只处理「关系上的元组变更」。DDL 改的�
 
 ### pglogical 的做法：把 DDL 变成一条「队列表」的 INSERT
 
-pglogical 的解法绕开了 deparse 问题——**它不重建 SQL 文本，而是要求用户自己提供 SQL 文本**。
+pglogical 的解法绕开了 deparse 问题——**它不重建 SQL 文本，而是要求用户自己提供 SQL 文本**。一条 DDL 命令的完整旅程：
 
-`pglogical.replicate_ddl_command()` 是这个入口。功能上它做三件事：
+```mermaid
+sequenceDiagram
+  participant C as 客户端
+  participant P as provider 本地事务
+  participant WS as walsender 解码
+  participant AW as subscriber apply worker
+  C->>P: BEGIN + replicate_ddl_command(SQL)
+  P->>P: 校验复制集存在、search_path 清空
+  P->>P: queue 表插入一条 SQL 消息
+  P->>P: 本地执行该 SQL
+  C->>P: COMMIT
+  WS->>WS: 解码 queue 表的 INSERT
+  WS->>AW: 复制协议发送该 INSERT
+  AW->>AW: 识别队列表消息类型 SQL 并执行
+```
 
-1. 校验 replication set 名字是否存在；
-2. 把 `search_path` 清空（强制所有对象名完全限定），避免订阅端因为 `search_path` 不同而解析到别的对象；
-3. 把这条 SQL **写进一张队列表**（`pglogical.queue`），同时在本地执行一遍。
+对照 2.0 树的 `pglogical_replicate_ddl_command`，它做三件事：先校验目标复制集存在（默认集合是 `ddl_sql`）；再把 `search_path` 清空，强制所有对象名完全限定，避免订阅端因为 `search_path` 不同而解析到别的对象；最后把这条 SQL **先写进队列表**、再在本地执行。
 
-关键在于第 3 步写的是**队列表**，不是 WAL。队列表是一张普通的用户表，于是：
+关键在第三步的顺序与载体。2.0 树里是 `queue_message(...)` 先入队、`pglogical_execute_sql_command` 后本地执行，两者都在调用者的事务里。队列表是一张普通的用户表，它的 INSERT 走的是**标准 DML 复制通道**，不需要任何新的解码能力。
 
-- 队列表的 INSERT 走的是**标准 DML 复制通道**——不需要任何新的解码能力；
-- 订阅端收到这条 INSERT 后，识别出「这是队列消息」，把里面的 SQL 执行掉；
-- 消息类型不止 SQL，还有 `TRUNCATE`、`TABLE_SYNC`、`SEQUENCE` 四种，各自对应不同的处理分支。
+订阅端收到这条 INSERT 后，识别出「这是队列消息」，把里面的 SQL 执行掉。消息类型有 `SQL`、`TRUNCATE`、`TABLE_SYNC`、`SEQUENCE` 四种，各自对应不同的处理分支。
 
-这个设计的巧妙之处：**DDL 的复制延迟和可靠性，跟普通 DML 完全一致**。队列表行没复制过去，DDL 就没执行；复制顺序由事务保证。
+这个设计的性质：**DDL 的复制延迟和可靠性，跟普通 DML 完全一致**——队列表行没复制过去，DDL 就没执行；复制顺序由事务保证。还有一个不对称要注意：输出插件侧对队列表 INSERT 做了特判，把行解码成队列消息、按消息所属的复制集过滤（`TRUNCATE` 消息还要求该集合开了 `replicate_truncate`），消息不作为普通行数据发给 apply worker。
 
 ### 为什么必须在事务里执行
 
 这是 pglogical DDL 复制最容易被忽略、也最容易踩坑的一点。
 
-队列表的 INSERT 是一条**普通的 DML**，它必须和其他 DML 处在同一个事务语义里，才能保证「DDL 和它依赖的 DML」的相对顺序。如果 DDL 单独跑在一个事务里，而它依赖的数据变更还在另一个事务里，订阅端就可能先建表、后插数据，或者更糟——先执行了依赖一个尚未创建的表的后续 DDL。
+队列表的 INSERT 是一条**普通的 DML**，它必须和其他 DML 处在同一个事务语义里，才能保证「DDL 和它依赖的 DML」的相对顺序。拆开跑的话，订阅端就可能先插数据、后建表，甚至先执行依赖一张尚不存在表的后续 DDL——apply 时报「relation does not exist」。
 
-所以 `pglogical.replicate_ddl_command` 的正确用法是：**把 DDL 和它相关的数据操作放在同一个事务里**。
+所以 `pglogical.replicate_ddl_command` 的正确用法是：**把 DDL 和它相关的数据操作放在同一个事务里**（该函数自己不开事务，事务边界完全由调用者给）。
 
 ```sql
 BEGIN;
@@ -593,44 +569,65 @@ INSERT INTO test_lo VALUES (1001, 'check', now());
 COMMIT;
 ```
 
-如果把 DDL 和 DML 分在两个事务里，订阅端就可能先看到 INSERT、后看到 CREATE TABLE——apply 时报「relation does not exist」。
-
-pglogical 自己也强制了这一点：DDL 的本地执行被包在一个标志位里，防止执行 DDL 时又触发一次捕获（递归防护）。
-
 ### 订阅端怎么识别队列消息
 
 订阅端收到变更后，apply worker 按动作字节分派。原生 PG 的 apply 侧实现在 `src/backend/replication/logical/worker.c`，比如 `apply_handle_insert` 在 `src/backend/replication/logical/worker.c:2405`。
 
-`apply_handle_origin` 在 `src/backend/replication/logical/worker.c:1442`——它处理的就是协议里的 origin 消息，也就是前面第三节讲的那个防环机制在订阅端的落地。
+`apply_handle_origin` 在 `src/backend/replication/logical/worker.c:1442`——它处理的就是协议里的 origin 消息，也就是机制三讲的那个防环机制在订阅端的落地。
 
-pglogical 的 apply worker 是**自己写的**，不共用原生这套。它的分派函数按消息类型分四种分支：
+pglogical 的 apply worker 是**自己写的**，不共用原生这套。它的分派函数按消息类型分四种分支：`SQL` 执行 SQL；`TRUNCATE` 执行 truncate；`TABLE_SYNC` 触发一次表同步；`SEQUENCE` 同步序列状态。
 
-- `SQL` → 执行 SQL；
-- `TRUNCATE` → 执行 truncate；
-- `TABLE_SYNC` → 触发一次表同步；
-- `SEQUENCE` → 同步序列状态。
+**队列表的行内容就是协议**——这是 pglogical 与原生逻辑复制最大的结构差异：原生是在复制协议里扩展消息类型，pglogical 是**用一张表当协议**。表本身就是可复制对象，不需要扩展任何协议；代价是这条通道只能走 DML，享受不了流式复制（streaming）。
 
-这四种消息类型与队列表的列一一对应。**队列表的行内容就是协议**——这是 pglogical 与原生逻辑复制最大的结构差异：原生是在复制协议里扩展消息类型，pglogical 是**用一张表当协议**。
+### TRUNCATE：原生早有通道，pglogical 为什么还绕行
 
-用表当协议的好处是：表本身就是可复制对象，不需要扩展任何协议；坏处是：这条通道只能走 DML 通道，无法享受流式复制（streaming）协议。
+旧稿在这里有个事实错误，这次修正：**TRUNCATE 不是框架的空白**。它是 utility 语句没错，但 PG 11 起它有自己的 WAL 记录类型，逻辑解码也解码它。`src/backend/replication/logical/decode.c:514`：
 
-### TRUNCATE 的特殊处理
+```c
+/* src/backend/replication/logical/decode.c:514-518 */
+		case XLOG_HEAP_TRUNCATE:
+			if (SnapBuildProcessChange(builder, xid, buf->origptr) &&
+				!ctx->fast_forward)
+				DecodeTruncate(ctx, buf);
+			break;
+```
 
-TRUNCATE 值得单独说，因为它**不是 DML，也不是 DDL**——它是 utility 语句，不会产生 tuple 级别的 WAL 记录。逻辑解码框架根本没有对应的 rmgr 回调。
+`DecodeTruncate` 把它组装成 `REORDER_BUFFER_CHANGE_TRUNCATE`，连 CASCADE、RESTART IDENTITY 标志都带着，`src/backend/replication/logical/decode.c:1089`：
 
-pglogical 的做法是：挂一个 `ProcessUtility` 钩子，在语句执行前记下被 truncate 的表，执行完后再把这些表**写进队列表**（消息类型 `TRUNCATE`）。
+```c
+/* src/backend/replication/logical/decode.c:1089-1103 */
+	/* only interested in our database */
+	if (xlrec->dbId != ctx->slot->data.database)
+		return;
+
+	/* output plugin doesn't look for this origin, no need to queue */
+	if (FilterByOrigin(ctx, XLogRecGetOrigin(r)))
+		return;
+
+	change = ReorderBufferAllocChange(ctx->reorder);
+	change->action = REORDER_BUFFER_CHANGE_TRUNCATE;
+	change->origin_id = XLogRecGetOrigin(r);
+	if (xlrec->flags & XLH_TRUNCATE_CASCADE)
+		change->data.truncate.cascade = true;
+	if (xlrec->flags & XLH_TRUNCATE_RESTART_SEQS)
+		change->data.truncate.restart_seqs = true;
+```
+
+机制一的注册表也证实了：pgoutput 填了 `truncate_cb`。所以在 PG 18 上，原生逻辑复制本来就复制 TRUNCATE。
+
+那 pglogical 为什么还要挂 `ProcessUtility` 钩子？两个理由：它要支持到 PG 9.4——`truncate_cb` 是 PG 11 才进框架的，钩子在哪个版本都能用；队列消息还能带上复制集归属，在 provider 端按订阅过滤。
 
 `ProcessUtility` 钩子点本身在 `src/backend/tcop/utility.c:70`：
 
 ```c
-// src/backend/tcop/utility.c:70-70
+/* src/backend/tcop/utility.c:70-70 */
 ProcessUtility_hook_type ProcessUtility_hook = NULL;
 ```
 
 框架在 `src/backend/tcop/utility.c:499` 的 `ProcessUtility` 里调用它：
 
 ```c
-// src/backend/tcop/utility.c:498-508
+/* src/backend/tcop/utility.c:498-508 */
 void
 ProcessUtility(PlannedStmt *pstmt,
 			   const char *queryString,
@@ -647,7 +644,7 @@ ProcessUtility(PlannedStmt *pstmt,
 而实际调用钩子的判断在 `src/backend/tcop/utility.c:518`：
 
 ```c
-// src/backend/tcop/utility.c:518-525
+/* src/backend/tcop/utility.c:518-525 */
 	if (ProcessUtility_hook)
 		(*ProcessUtility_hook) (pstmt, queryString, readOnlyTree,
 								context, params, queryEnv,
@@ -660,17 +657,21 @@ ProcessUtility(PlannedStmt *pstmt,
 
 注意这个结构：**钩子存在时，插件负责调用 `standard_ProcessUtility`**。框架不替你转发——插件必须自己转发，否则 utility 语句就完全不执行了。这是写 `ProcessUtility` 钩子时最容易出的 bug。
 
+pglogical 2.0 树里的钩子实现正是照这个纪律写的：看见 `TRUNCATE` 语句先记下、转发给下一层钩子或 `standard_ProcessUtility`、执行完再逐表写队列。消息载荷是 `{"schema_name": ..., "table_name": ...}` 这样的 JSON 文本。
+
+代价随之而来：`TRUNCATE ... CASCADE` 的级联只在 provider 生效，`RESTART IDENTITY` 不复制——官方 README 明说了这两条。
+
 ### DROP 的依赖检查
 
 DROP 比 TRUNCATE 危险得多——它可能删掉下游还在用的对象。pglogical 挂了另一个钩子来防这个：`object_access_hook`，定义在 `src/backend/catalog/objectaccess.c:22`：
 
 ```c
-// src/backend/catalog/objectaccess.c:22-23
+/* src/backend/catalog/objectaccess.c:22-23 */
 object_access_hook_type object_access_hook = NULL;
 object_access_hook_type_str object_access_hook_str = NULL;
 ```
 
-这个钩子在对象被删除时触发，pglogical 在里面做**依赖检查**：如果这个对象在别的节点上还被引用，就拒绝删除或者按 CASCADE 处理。
+2.0 树里这个钩子的行为有几个值得记的细节：只处理 `OAT_DROP` 访问类型；内部删除（`PERFORM_DELETION_INTERNAL`）直接放行，不然系统自己的目录维护都会被拦；正在卸载 pglogical 自身时也不拦。删除行为取自「最近一条 DROP 语句」的 CASCADE/RESTRICT 设置；而 apply 会话处于 replica 角色时强制 CASCADE。
 
 框架侧提供的是「在对象被 drop 时通知你」这个能力，**判断逻辑完全在插件里**。pglogical 把它做成了「DROP 前检查下游依赖」。
 
@@ -678,24 +679,26 @@ object_access_hook_type_str object_access_hook_str = NULL;
 
 序列是逻辑复制里一个容易被忽略的坑。序列的 `nextval` **不产生行变更**，所以原生逻辑复制不同步序列——订阅端的序列会独立增长，和主库完全脱节。
 
-pglogical 的解法是：把序列的当前值和 cache 大小**记在一张状态表里**，序列被订阅端消费到一定程度时，把状态写进队列表（消息类型 `SEQUENCE`），订阅端收到后设置自己的序列。
+pglogical 的解法分两层。记账层：每条加入复制集的序列在 `pglogical.sequence_state` 里有一行，三个字段——序列 OID、`cache_size`、上次推过的 `last_value`，初始 `cache_size` 是 1000。
 
-触发时机值得记一下：不是每次 `nextval` 都同步，而是**当缓存被消耗过半时才同步**。这个设计的理由是减少队列表的写入频率——序列通常一次取走一批（cache）值，缓存没消耗完就同步是浪费。
+推送层（按 2.0 树的实现）：管理进程周期扫描状态表，消耗不足「上次记录值 + 半个 cache」就跳过；推送时写入 `last_value + cache_size`，即给订阅端一个**预支的未来值**；序列消耗太快（连一个 cache 都没撑住）就把 `cache_size` 翻倍，上限 100 万。
 
-代价是：**订阅端的序列值可能落后于主库最多 cache_size 个**。如果订阅端有自己的写入需要用到序列，值就会冲突。主库 `cache_size` 配得越大，这个差距越大。
+触发时机值得记一下：不是每次 `nextval` 都同步，而是**消耗过半才同步**。理由是减少队列表的写入频率——序列通常一次取走一批（cache）值，缓存没消耗完就同步是浪费。
+
+同步本身也走队列：载荷是 `{"schema_name": ..., "sequence_name": ..., "last_value": ...}` 的 JSON，消息类型 `SEQUENCE`。订阅端拿到的序列值因此可能比主库当前值多出最多一个 cache_size——不会落后，代价是本地用这个序列写数据时会有一段跳号。
 
 ## 取舍：pglogical 补了什么、代价是什么
 
 | 能力 | 原生逻辑复制 | pglogical | 代价 |
 | --- | --- | --- | --- |
-| 行级过滤 | 无（只有表级、列级） | 有（布尔表达式） | 过滤在 apply 端求值，有开销 |
-| 多上游 | 一个 publication 对多个订阅 | 多 provider 聚合到一个 subscriber | 需要自己规划 replication set |
+| 行级过滤 | PG 15 起有（publish 的 WHERE 子句） | 有（布尔表达式，挂在复制集上） | 表达式在解码端求值，有开销 |
+| 复制粒度开关 | `publish` 选项级（insert/update/delete/truncate） | 每个复制集四个布尔 | 需要自己规划复制集 |
+| 多上游 | 一订阅一 publisher，冲突即停 | 多 provider 聚合 + 冲突策略 + origin 防环 | 拓扑与元数据自管 |
 | DDL 复制 | 无 | 有（`replicate_ddl_command`） | 用户要自己提供 SQL 文本；不能自动 deparse |
-| TRUNCATE 复制 | 无 | 有 | 依赖 `ProcessUtility` 钩子 |
-| 序列同步 | 无 | 有 | 落后最多 cache_size |
-| 冲突处理 | 只报告，不自动解决 | 插件内策略化解决 | 策略全局配置；观察靠 pglogical 自己的接口 |
-| 版本兼容 | 跟随 PG 主版本 | 9.4 – 18（跨大版本） | 每个 PG 大版本要重新编译 |
-| 流式复制 | 支持 | 不支持（DDL 走表通道） | 大事务内存占用更高 |
+| TRUNCATE 复制 | PG 11 起有（truncate_cb） | 有（队列消息，9.4 即可用） | CASCADE/RESTART IDENTITY 语义不跟过去 |
+| 序列同步 | 无 | 有（cache 预支机制） | 订阅端有一段跳号 |
+| 冲突处理 | 报告（七类枚举 + 统计视图） | 插件内策略化解决 | 策略全局配置；观察靠 pglogical 自己的接口 |
+| 流式大事务 | PG 14 起支持 | 不支持（实现早于 streaming） | 大事务内存占用更高；每换 PG 大版本要重新编译 |
 
 **最值得强调的一条取舍**：pglogical 的 DDL 复制要求用户自己提供可执行的 SQL 文本，这意味着**它绕过了 deparse 问题，但也把 deparse 问题留给了用户**。
 
@@ -704,7 +707,23 @@ pglogical 的解法是：把序列的当前值和 cache 大小**记在一张状�
 - 用 `pglogical.replicate_ddl_command` 时，你要保证写出来的 SQL 在两端语义一致；
 - 想自动捕获 DDL，就得自己写事件触发器 + deparse 逻辑（这也是 `pgl_ddl_deploy`、`logical_ddl` 这些扩展在做的事）。
 
-**pglogical 不是「自动 DDL 复制方案」，它是「DDL 复制通道」。** 通道给你了，往里填什么是你自己的事。
+pglogical 不是「自动 DDL 复制方案」，它是「DDL 复制通道」。通道给你了，往里填什么是你自己的事。
+
+## 什么时候选 pglogical，什么时候用原生
+
+把前文的机制差异折算成选型判断：
+
+| 场景 | 选什么 | 依据 |
+| --- | --- | --- |
+| 同版本单向 DML | 原生 | 零外部依赖，跟随 PG 版本升级 |
+| DDL 要跟着数据走 | pglogical 或外置工具 | 原生没有 DDL 通道 |
+| TRUNCATE / 行过滤 / 列清单 | 原生（PG 11+ / 15+）即可 | `truncate_cb` 与 publication WHERE 已覆盖 |
+| 源端是 PG 9.4 / 9.5 老库 | pglogical | 原生逻辑复制 PG 10 才有 |
+| 多上游汇聚且冲突要自动收敛 | pglogical | 五档冲突策略 + origin 防环 |
+| 序列值同步 | pglogical | 原生不同步序列 |
+| 超大事务不想全内存缓存 | 原生（PG 14+） | 原生有 streaming，pglogical 没有 |
+
+一句话判断：**缺的是「通道」（DDL、序列），找 pglogical；缺的是「策略」（过滤、流式、冲突报告），先看原生版本够不够新**。
 
 ## 坑与校验
 
@@ -722,23 +741,21 @@ SELECT pglogical.replication_set_add_table(
     synchronize_data := true);
 ```
 
-注意 `synchronize_data := true`——它会触发一次初始数据同步（类似原生逻辑复制的 `COPY DATA`）。漏掉这个参数，订阅端会一直等初始同步。
+注意 `synchronize_data := true`——它会触发一次初始数据同步（队列里写入一条 `TABLE_SYNC` 消息，apply 侧拉起同步流程）。漏掉这个参数，订阅端会一直等初始同步。
 
 ### 坑 2：DDL 与依赖它的 DML 不在同一事务
 
-前面第五节讲过。症状是订阅端报「relation does not exist」或者数据错位。解法：把 DDL 和相关 DML 放进同一个显式事务。
+机制五讲过。症状是订阅端报「relation does not exist」或者数据错位。解法：把 DDL 和相关 DML 放进同一个显式事务。
 
 ### 坑 3：apply worker 用的是 `session_replication_role = replica`
 
-这意味着**订阅端的普通触发器不会执行**。如果你在订阅端有个触发器做审计、算派生列，它不会被触发。需要的话得显式用 `ALTER TABLE ... ENABLE ALWAYS TRIGGER`。
-
-顺带一提，这也是为什么「订阅端自己的写入不会反馈回上游」——保护是双向的。
+这意味着**订阅端的普通触发器不会执行**。如果你在订阅端有个触发器做审计、算派生列，它不会被触发；需要的话得显式用 `ALTER TABLE ... ENABLE ALWAYS TRIGGER`。顺带一提，这也是为什么「订阅端自己的写入不会反馈回上游」——保护是双向的。
 
 ### 坑 4：复制槽是单点
 
 pglogical 依赖复制槽记录每个订阅者的位置。订阅者节点挂了、槽没了，那个位置就丢了——重新初始化需要重新做一次数据同步。
 
-监控复制槽是日常运维的必做项：
+槽的名字有规律可循：2.0 树的 `gen_slot_name` 生成 `pgl_<库名>_<provider>_<订阅名>`，三段各自哈希截短到 16 字符以内——排查时按 `pgl_` 前缀过滤即可。监控复制槽是日常运维的必做项：
 
 ```sql
 SELECT slot_name, plugin, active, restart_lsn, confirmed_flush_lsn
@@ -749,7 +766,7 @@ FROM pg_replication_slots;
 
 ### 坑 5：不要把 pglogical 当成双向复制用
 
-pglogical 支持多主，但**同一张表在两个节点都写**是冲突场景，不是常规用法。pglogical 的 origin 过滤默认丢弃带 origin 的事务，正是为了让常规多上游场景不形成环路。
+pglogical 支持多主，但**同一张表在两个节点都写**是冲突场景，不是常规用法。pglogical 的 origin 过滤在订阅配了空 `forward_origins` 时丢弃全部带 origin 的事务，正是为了让常规多上游场景不形成环路。
 
 如果你真的需要同一张表两边都写，那是 BDR 这类产品的设计目标，不是 pglogical 的。
 
@@ -813,18 +830,18 @@ postgres: walsender ... START_REPLICATION
 
 ## 小结
 
-pglogical 相对原生逻辑复制补齐了五件事：行级过滤、多上游聚合、DDL 复制、TRUNCATE 复制、序列同步。代价是它有自己的 apply worker、不支持流式复制、跨大版本要重新编译。
+pglogical 相对原生逻辑复制补齐的核心是两件事：**DDL 与序列的复制通道**（行级过滤、TRUNCATE、流式这些原生如今也有各自的答案，见上面的决策表）。代价是它有自己的 apply worker、不支持流式传输、跨大版本要重新编译。
 
-但把这些补齐放在 PG 的逻辑解码框架下看，会发现一件更值得记住的事：**pglogical 真正补的其实是「DDL 和 TRUNCATE 这两类非元组变更的复制通道」**。
-
-它没有扩展 PostgreSQL 的解码框架，没有增加新的 rmgr，也没有扩展复制协议——它是用一张队列表当协议，用 `ProcessUtility` 和 `object_access_hook` 两个已有钩子截获信息，然后让这些信息搭 DML 通道的便车。
+但把这些补齐放在 PG 的逻辑解码框架下看，会发现一件更值得记住的事：**pglogical 真正补的是一条复制通道**——用一张队列表当协议，让 DDL、TRUNCATE、序列搭 DML 通道的便车。它没有扩展解码框架，没有增加新的 rmgr，也没有扩展复制协议，用的全是框架已有的钩子。
 
 这个思路值得借鉴：**当底层框架缺一条通道时，先找一条已经通的通道，把新语义编码进去。**
 
-读到这里，如果你要动手，顺序建议是：先用 `test_decoding` 确认框架侧的逻辑流是通的（不需要装 pglogical），再装 pglogical 验证 DML，最后才试 DDL——DDL 那一步依赖复制集配置和事务边界，是最容易出问题的地方。
+读到这里，下一步建议按两条走。动手前先看同系列的下一篇——[pglogical.so：加载机制拆解](../pglogical.so.md)，它把 `shared_preload_libraries` 的 dlopen、`CREATE EXTENSION` 的 SQL 装载和 `MODULE_PATHNAME` 替换逐个拆开，正好补上本文没展开的「扩展怎么被装进进程」这一段。
+
+动手时按顺序来：先用 `test_decoding` 确认框架侧的逻辑流是通的，再装 pglogical 验证 DML，最后才试 DDL——DDL 那一步依赖复制集配置和事务边界，是最容易出问题的地方。
 
 # reference
 
 1. https://www.modb.pro/db/11333
 2. PostgreSQL 18.7 源码树 `REL_18_7`（commit `f5c41f6681c910b3f69951bf6fb97c6d74605d25`）
-3. pglogical 源码树：https://github.com/2ndQuadrant/pglogical
+3. pglogical 源码树：https://github.com/2ndQuadrant/pglogical （本文 pglogical 侧行为按 `REL2_0_0` 分支核准）
