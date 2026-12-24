@@ -6,10 +6,15 @@ description: "主要源码路径： - ~/cwork/postgresql/src/include/catalog/pg_
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |
 | growdu | 初稿，结合 PostgreSQL 17 源码 + Babelfish T-SQL 扩展 | 2026-08-24 |
+| growdu | 2026-12-24 复查升级至深稿基准：补齐路由判定与两端传播时序两图，结尾接通下一篇 | 2026-12-24 |
 
-> 本文是分区表 + 逻辑复制系列的**第六篇**。
+> 本文是分区表 + 逻辑复制主线上的一篇，承接 [分区表：逻辑复制的全链路](../../L14-replication-logical/postgresql-logical-replication-with-partitioned-tables/index.html)。
 >
 > 之前几篇把 `publish_via_partition_root`（PG 内部简称 `pubviaroot`）作为"细节"提了一下，但没有一篇是**专门**讲它的。本文把它单独拎出来，从 catalog、DDL、pgoutput、apply worker、worker 模型、Babelfish 兼容层六个角度讲透。
+
+先立一个排查现场：publisher 端把 `publish_via_partition_root` 翻成 true 之后，subscriber 端的 apply worker 开始报 `no partition of relation "orders" found for row`，每条后续变更都在重试里空转。
+
+而没翻这个开关的订阅，每加一个 leaf 都要在两端各补一条 DDL。同一个布尔位，两种相反的运维形态——要回答的问题只有一个：它改写了 wire 上的什么，让下游的每一步都跟着变？
 
 主要源码路径：
 - `~/cwork/postgresql/src/include/catalog/pg_publication.h`
@@ -26,7 +31,7 @@ description: "主要源码路径： - ~/cwork/postgresql/src/include/catalog/pg_
 
 > `publish_via_partition_root` 是 **publication 级别的布尔 GUC**（catalog 列），它决定当一个 **partitioned table 的某个 leaf** 发生变更时，pgoutput 发出的 INSERT/UPDATE/DELETE/TRUNCATE 消息里 `relid` 字段是 **leaf OID** 还是 **父表 OID**。
 
-它在分区表 + 逻辑复制这条链路上是**唯一一个会显著改变"事件粒度"**的开关。一旦你 `ALTER PUBLICATION ... SET (publish_via_partition_root = true)`，下游 subscriber 端 apply worker 的整条路径都会跟着变。
+它在分区表 + 逻辑复制这条链路上是唯一一个会改变"事件粒度"的开关：PG 13 引入的这个布尔位一旦翻成 true，wire 上每条 INSERT/UPDATE/DELETE/TRUNCATE 消息的 relid 都从 leaf OID 改写成父表 OID，下游 subscriber 端 apply worker 的整条路径跟着变。
 
 ---
 
@@ -348,6 +353,27 @@ if (publish_ancestor_level < ancestor_level) {
 
 如果同一张 leaf 在多个 publication 里都订阅了，pgoutput 取**最高层**的祖先作为上报 relid，避免同一变更在不同 publication 里产生不同事件。
 
+把三个决策点连成一条判定路径，`get_rel_sync_entry` 每处理一条变更走的就是这条路：
+
+```mermaid
+flowchart TB
+    A{"决策点 1：这个 publication<br/>要把 publish 置位吗？"}
+    A -->|"FOR ALL TABLES 命中"| K{"是分区表本身<br/>且 pubviaroot=false？"}
+    A -->|"pubids / schema 命中"| K
+    A -->|"祖先已发布<br/>（ancestor_published）"| K
+    A -->|"全部不命中"| N["该 publication 不发这条变更"]
+    K -->|"是"| N2["跳过：分区表自身没有数据"]
+    K -->|"否"| B{"决策点 2：以哪个<br/>relid 上报？"}
+    B -->|"是 partition 且 pubviaroot=true"| C["pub_relid = 该 publication 里<br/>最高层祖先的 OID"]
+    B -->|"pubviaroot=false<br/>或不是 partition"| D["pub_relid = relid 自己"]
+    C --> E{"决策点 3：多个 publication<br/>祖先怎么去重？"}
+    D --> E
+    E -->|"新祖先 ancestor_level 更高"| F["publish_as_relid 换成新祖先<br/>rel_publications 清空重记"]
+    E -->|"更低或同层"| G["沿用现有 publish_as_relid<br/>同层必须同 OID"]
+    F --> H["entry 的 publish_as_relid 定案<br/>wire 上的 relid 就是它"]
+    G --> H
+```
+
 ### 3.2 用 `publish_as_relid` 发出 change
 
 `pgoutput_change`（`src/backend/replication/pgoutput/pgoutput.c:1482`）：
@@ -441,6 +467,29 @@ logicalrep_write_insert(out, rel);
 > `pubviaroot = true` → 强制走 `apply_handle_tuple_routing`，必须靠 subscriber 端 `ExecFindPartition` 自己找 leaf。
 >
 > `pubviaroot = false` → 直接 INSERT 到 leaf，subscriber 必须**事先建好 leaf**。
+
+把两种取值各走一遍，一条 INSERT 从 publisher 到 subscriber 的完整传播对照：
+
+```mermaid
+sequenceDiagram
+    participant Pub as publisher 后端
+    participant Out as pgoutput（walsender 里）
+    participant App as apply worker（subscriber）
+    participant Loc as subscriber 本地表
+
+    alt pubviaroot = false（挂法 X：leaf 自己上报）
+        Pub->>Out: orders_p1 上发生一条 heap INSERT
+        Out->>App: INSERT 消息，relid = orders_p1
+        App->>App: remoteid 查到的 localrel 是普通表
+        App->>Loc: apply_handle_insert_internal 直写 orders_p1
+    else pubviaroot = true（挂法 Y：改写成最高祖先）
+        Pub->>Out: orders_p1 上发生一条 heap INSERT
+        Out->>Out: get_rel_sync_entry 判定<br/>publish_as_relid = orders
+        Out->>App: INSERT 消息，relid = orders
+        App->>App: localrel 是分区表<br/>转 apply_handle_tuple_routing
+        App->>Loc: ExecFindPartition 按本地拓扑<br/>落到 orders_p1
+    end
+```
 
 ### 4.3 `apply_handle_tuple_routing` 内部
 
@@ -919,3 +968,5 @@ SELECT srrelid::regclass AS tbl, srsubstate, srsublsn
 | 性能极致要求 | X（少一次 attr map 翻译） |
 
 > 详见 [PostgreSQL vs SQL Server 分区表实战](../../L07-access-nbtree/postgresql-vs-sqlserver-partitioning/index.html) 的对比表。
+
+下一篇：[逻辑复制：表同步状态的生命周期](../postgresql-logical-replication-tables-lifecycle/index.html)——`pubviaroot` 定下事件粒度之后，`pg_subscription_rel` 里那一行从 `i` 到 `r` 的每一步状态迁移，就在那篇里拆。
