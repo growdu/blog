@@ -1,104 +1,113 @@
 ---
-description: "pglogical 是 PostgreSQL 上常用的第三方逻辑复制扩展。本文从 PostgreSQL 18.7 源码讲清它怎么被加载：dlopen 与 magic block、CREATE EXTENSION 的 SQL 层、输出插件接口，以及 DDL 的 logical message 通道。"
+description: "pglogical 是 PostgreSQL 上常用的第三方逻辑复制扩展。本文从 PostgreSQL 18.7 源码讲清它怎么被加载：dlopen 与 magic block、CREATE EXTENSION 的 SQL 层、输出插件回调表，以及 DDL 走的队列表通道。"
 ---
 # pglogical.so：加载机制拆解
 
-pglogical.so 是 pglogical 扩展编译出来的共享库。扩展装好之后，PostgreSQL 侧的可见面有三块：一组 `pglogical.*` 模式的 SQL 函数、一条由扩展自己管理的控制面（元数据表 + provider/apply worker），以及一个实现逻辑解码输出插件接口的 C 库。
+| 编写人 | 编写内容 | 编写时间 |
+| --- | --- | --- |
+| growdu | 初稿：pglogical.so 加载机制笔记 | 2026-03-11 |
+| growdu | 扩写：结合 PostgreSQL 18.7（`REL_18_7`）源码拆 dlopen、CREATE EXTENSION 与输出插件回调表 | 2026-12-06 |
+| growdu | 2026-12-24 复查重写至深稿基准：补 3 张机制图；订正 DDL 通道结论——replicate_ddl_command 走队列表 INSERT→change_cb，不走 message_cb 消息旁路（按 pglogical REL2_0_0 分支核准） | 2026-12-24 |
 
-（原文写的是「pglogical.so 是 pglogical 中的数据库扩展（extension）」，其实 `.so` 是共享库本身，扩展是 `CREATE EXTENSION` 装出来的那组 SQL 对象；两者靠 `MODULE_PATHNAME` 关联，下面会讲。）
+> 目标：讲清 pglogical 是怎么被装进 PostgreSQL 进程的。三条装载路径各发生在什么时刻、同一份 `.so` 会不会被装三遍、扩展的 SQL 面和 C 面各从哪里来；最后回到 DDL 复制走哪条通道——这一条本文按 pglogical `REL2_0_0` 分支源码订正了一处旧结论。
 
-本文只讲 PostgreSQL 侧。**pglogical 是外部扩展，它的内部实现不在 PostgreSQL 源码树内**（本机 `~/cwork/` 下没有 pglogical 源码），所以下面所有 `path:line` 锚点都落在 PostgreSQL 自己的代码上——那些才是 pglogical 与 PostgreSQL 之间的接缝。
+## 先把问题立起来
 
-## 边界：版本与适用范围
+装 pglogical，配置与 SQL 只有两步：`shared_preload_libraries` 里加一个名字，会话里敲一个 `CREATE EXTENSION`。但背后至少有三次不同的动态库装载，发生在三个不同时刻、三个不同进程里。
 
-本文针对 **PostgreSQL 18.7**（源码 `REL_18_7`，commit `f5c41f6681c910b3f69951bf6fb97c6d74605d25`）。几个前提先说清楚：
+- postmaster 启动：preload 把 pglogical.so 拉进进程，当场跑 `_PG_init`，注册 supervisor 后台 worker；
+- 后端会话：`CREATE EXTENSION` 只执行一段 SQL 脚本，C 函数要等第一次被调用才 dlopen；
+- walsender：建逻辑复制槽那一刻，去 `$libdir` 找输出插件的 `_PG_output_plugin_init` 符号。
 
-- 前置条件是 `pglogical` 扩展已通过 `make install` 装进 `$libdir`，且 `shared_preload_libraries` 里带上了它。
-- 适用场景是「PG 到 PG 的多主双向复制，且需要 DML 之外的 DDL 同步」或「需要在两个 PG 之间同步序列值」。纯单向 DML 复制用原生逻辑复制更省事。
-- 不适用：跨大版本且不做兼容改造的异构场景、要求事务级全局顺序的场景。
+于是有三个问题要答：同一份文件会不会被装三遍？SQL 函数里写的 `'$libdir/pglogical'` 和 preload 装的是不是同一个文件？输出插件为什么和扩展本体共用一条库文件？答案都落在 `dfmgr.c` 的一个已加载文件链表上。
 
-## 加载插件
+还有一条线收尾要说：上一篇《pglogical：回调接口与 DDL 通道》拆了它的数据面，本篇拆完装载面之后回到那条线上，回答一个旧稿答错了的问题——`replicate_ddl_command` 送出去的 DDL，到底走 `message_cb` 还是 `change_cb`。
 
-编译安装后初始化一个 data。
+## 边界：版本与源码
+
+本文针对 **PostgreSQL 18.7**（源码树 `REL_18_7`，commit `f5c41f6681c910b3f69951bf6fb97c6d74605d25`）。
+
+pglogical 一侧：2ndQuadrant 的第三方扩展，本机没有它的源码树。2026-12-24 复查时把公开仓库的 `REL2_0_0` 分支输出插件源码读了一遍（与上一篇同批核准），下文对 pglogical 侧行为的描述以那棵树为准，只给文件与函数名，不给行号。
+
+- 前置条件：pglogical 已 `make install` 进 `$libdir`，且 `shared_preload_libraries` 带上了它。
+- 本文不展开 pglogical 内部的复制集过滤、冲突策略、序列 cache——那些在上一篇已经拆过。
+
+## 三条装载路径一张图
+
+先把全景画出来，后面按图上的编号逐条拆：
+
+```mermaid
+flowchart TB
+  subgraph BOOT["postmaster 启动（PostmasterMain）"]
+    PL["shared_preload_libraries = 'pglogical'<br/>process_shared_preload_libraries<br/>load_libraries 逐个 load_file"]
+    SH["process_shmem_requests<br/>跑 shmem_request_hook"]
+    PL --> SH
+  end
+  subgraph SQLF["后端会话：CREATE EXTENSION"]
+    EX["CreateExtension → execute_extension_script<br/>执行扩展自带 SQL 脚本"]
+    MP["MODULE_PATHNAME 替换成 $libdir/pglogical"]
+    EX --> MP
+  end
+  subgraph SLOT["walsender：建逻辑复制槽"]
+    LO["CREATE REPLICATION SLOT ... LOGICAL<br/>LoadOutputPlugin 找 _PG_output_plugin_init"]
+  end
+  IL[("internal_load_library<br/>file_list 去重后 dlopen")]
+  INIT["Pg_magic_func：ABI 校验<br/>→ _PG_init：挂 hook、注册 worker"]
+  PL --> IL
+  MP -.->|"SQL 函数首次调用时惰性 dlopen"| IL
+  LO --> IL
+  IL --> INIT
+```
+
+三路并到同一个 `internal_load_library`。只有第一路发生在 postmaster 里；后两路发生在后端与 walsender 进程——每个进程都要各自走一遍完整流程，进程之间的 dlopen 结果互不相通。
+
+虚线那一条最容易被误解：`CREATE EXTENSION` 本身**不加载** C 库，它只把 SQL 脚本跑一遍；preload 那一路存在的意义，就是让 supervisor worker 和共享内存在实例起来之前就位。
+
+## 动手装一遍
+
+编译安装后初始化一个 data，改配置，启动，建扩展：
 
 ```shell
 ./initdb -D data -A trust
-```
-
-修改 postgres.conf，添加如下内容：
-
-```shell
+# postgresql.conf 追加一行
 shared_preload_libraries = 'pglogical'
-```
-
-修改完配置后启动：
-
-```shell
 ./pg_ctl -D data -l logfile start
 ```
 
-启动后连接数据库加载插件：
+```sql
+postgres=# CREATE EXTENSION pglogical;
+CREATE EXTENSION
+```
+
+两个观察点，每一个都对应下文的一段机制：
 
 ```sql
-./psql -d postgres
-psql (15.12)
-Type "help" for help.
+-- 1. 扩展对象建出来了吗
+SELECT extname, extversion, extnamespace::regnamespace
+  FROM pg_extension WHERE extname = 'pglogical';
 
-postgres=# create extension pglogical;
-CREATE EXTENSION
-postgres=# \q
+-- 2. supervisor worker 起来了吗（preload 的直接后果）
+SELECT pid, backend_type FROM pg_stat_activity
+ WHERE backend_type LIKE 'pglogical%';
 ```
 
-注意 `shared_preload_libraries` 是 `PGC_POSTMASTER` 级别的参数（`src/backend/utils/misc/guc_tables.c:4495`），只能在启动时定，改了必须重启，`pg_ctl reload` 不生效。
-
-## 源码分析
-
-核心代码如下：
+`shared_preload_libraries` 这个参数本身是 `PGC_POSTMASTER` 级别的：
 
 ```c
-void
-_PG_init(void)
-{
-    #if PG_VERSION_NUM >= 150000
-	prev_shmem_request_hook = shmem_request_hook;
-	shmem_request_hook = pglogical_worker_shmem_init;
-#else
-	pglogical_worker_shmem_init();
-#endif
-
-	/* Init executor module */
-	pglogical_executor_init();
-
-	/* Run the supervisor. */
-	memset(&bgw, 0, sizeof(bgw));
-	bgw.bgw_flags =	BGWORKER_SHMEM_ACCESS |
-		BGWORKER_BACKEND_DATABASE_CONNECTION;
-	bgw.bgw_start_time = BgWorkerStart_RecoveryFinished;
-	snprintf(bgw.bgw_library_name, BGW_MAXLEN,
-			 EXTENSION_NAME);
-	snprintf(bgw.bgw_function_name, BGW_MAXLEN,
-			 "pglogical_supervisor_main");
-	snprintf(bgw.bgw_name, BGW_MAXLEN,
-			 "pglogical supervisor");
-	bgw.bgw_restart_time = 5;
-
-	RegisterBackgroundWorker(&bgw);
-}
+/* src/backend/utils/misc/guc_tables.c:4494-4499（节选） */
+	{
+		{"shared_preload_libraries", PGC_POSTMASTER, CLIENT_CONN_PRELOAD,
+			gettext_noop("Lists shared libraries to preload into server."),
 ```
 
-主要作用：
+`PGC_POSTMASTER` 意味着只能在启动时定值，`pg_ctl reload` 改不动它，改了必须重启。漏了这步，扩展的 worker 与共享内存都不会就位。
 
-1. 申请共享内存
-2. 注册BackgroundWorker
+## 第一路：postmaster 启动时 dlopen
 
-这两件事都发生在**库的载入时刻**，而不是第一次调用 SQL 函数时。下面把这条链路拆开。
-
-## dlopen 之后的三道关卡
-
-启动时 postmaster 调 `process_shared_preload_libraries()`，它把配置串切成一个列表，逐个交给 `load_libraries()`：
+启动时 postmaster 调 `process_shared_preload_libraries()`，它把配置串切成列表，逐个交给 `load_libraries()`：
 
 ```c
-// src/backend/utils/init/miscinit.c:1902-1911
+/* src/backend/utils/init/miscinit.c:1902-1911 */
 void
 process_shared_preload_libraries(void)
 {
@@ -111,12 +120,12 @@ process_shared_preload_libraries(void)
 }
 ```
 
-`load_libraries()` 内部对每个名字调 `load_file()`（`src/backend/utils/init/miscinit.c:1851`）。注意 `restricted` 参数传的是 `false`——`shared_preload_libraries` 不受 `$libdir/plugins/` 目录限制，因为能改它的人本来就有超级用户权限。
+`load_libraries()`（`src/backend/utils/init/miscinit.c:1851`）内部对每个名字调 `load_file()` 并打一条 DEBUG1 日志。`restricted` 传 `false`：`shared_preload_libraries` 不受 `$libdir/plugins/` 目录限制，能改它的人本来就有超级用户权限。
 
-`load_file()` 做的是路径展开 + 交给 `internal_load_library()`：
+`load_file()` 做路径展开，再交给 `internal_load_library()`：
 
 ```c
-// src/backend/utils/fmgr/dfmgr.c:148-164
+/* src/backend/utils/fmgr/dfmgr.c:148-164 */
 void
 load_file(const char *filename, bool restricted)
 {
@@ -136,34 +145,110 @@ load_file(const char *filename, bool restricted)
 }
 ```
 
-路径展开在 `expand_dynamic_library_name()`（`src/backend/utils/fmgr/dfmgr.c:466`）。它先用原名去 `dynamic_library_path` / `$libdir` / `pkglib_path` 里找，找不到才补上 `DLSUFFIX`（Linux 上是 `.so`）再找一遍。
+路径展开在 `expand_dynamic_library_name()`（`src/backend/utils/fmgr/dfmgr.c:466`）：先用原名去 `dynamic_library_path` 列出的目录里找，找不到才补上 `DLSUFFIX`（Linux 上是 `.so`）再找一遍。配置串里的 `pglogical` 最终落到 `$libdir/pglogical.so`。
 
-所以 `shared_preload_libraries = 'pglogical'` 最终落到的是 `$libdir/pglogical.so`。
+### 关卡一：file_list 去重
 
-`internal_load_library()`（`src/backend/utils/fmgr/dfmgr.c:189`）里藏着三道检查，pglogical 装不上或者启动崩掉，八成是其中一道没过。
-
-**第一道：magic block。** PG 要求每个扩展库导出 `Pg_magic_func`。`dlsym` 找不到 magic block 就直接报错 `incompatible library "...": missing magic block`（`src/backend/utils/fmgr/dfmgr.c:289`）。
-
-magic block 里带 ABI 字段，`memcmp` 不等就报 `incompatible library`（`src/backend/utils/fmgr/dfmgr.c:265`）。这就是「pglogical 是给 PG 15 编译的，装到 PG 18 上起不来」的根因——不是符号找不到，是 ABI 判定不通过。
-
-**第二道：`_PG_init`。** 找到 magic block 后，PG 会去找 `_PG_init` 符号，找到就调：
+`internal_load_library()`（`src/backend/utils/fmgr/dfmgr.c:189`）开头先扫已加载文件链表。这就是「同一份 .so 不会被装三遍」的答案：
 
 ```c
-// src/backend/utils/fmgr/dfmgr.c:294-299
+/* src/backend/utils/fmgr/dfmgr.c:197-215（节选） */
+	/*
+	 * Scan the list of loaded FILES to see if the file has been loaded.
+	 */
+	for (file_scanner = file_list;
+		 file_scanner != NULL &&
+		 strcmp(libname, file_scanner->filename) != 0;
+		 file_scanner = file_scanner->next)
+		;
+
+	if (file_scanner == NULL)
+	{
 		/*
-		 * If the library has a _PG_init() function, call it.
+		 * Check for same files - different paths (ie, symlink or link)
 		 */
-		PG_init = (PG_init_t) dlsym(file_scanner->handle, "_PG_init");
-		if (PG_init)
-			(*PG_init) ();
+		if (stat(libname, &stat_buf) == -1)
+			ereport(ERROR,
+					(errcode_for_file_access(),
+					 errmsg("could not access file \"%s\": %m",
+							libname)));
 ```
 
-这一步是 preload 场景和普通 `LOAD` 场景的关键差别：`_PG_init` 只在库**第一次**被载入时跑一次，而且是在 postmaster 早期。上面那段 pglogical 的 `_PG_init` 就是在这一刻注册它的 supervisor background worker，同时挂上 `shmem_request_hook` 去申请共享内存。
+节选后面还有一个循环：名字没对上的，再按 device/inode 对一遍——防的是同一个文件经符号链接换了路径名再次入表。
 
-**第三道：共享内存请求。** PG 在所有 preload 库都载入完之后，才统一处理共享内存请求：
+`file_list` 是**进程级**的：postmaster 装过 pglogical.so，不代表后端进程就不用再装，第一次 dlopen 还是会发生。但同一进程内只装一次——后端里首次调用 pglogical 的 SQL 函数时 dlopen，之后 `file_list` 直接命中返回句柄。
+
+### 关卡二：magic block
+
+新文件的 dlopen 成功之后，PG 要求每个扩展库导出 `Pg_magic_func`。找不到就报 `incompatible library "...": missing magic block`：
 
 ```c
-// src/backend/utils/init/miscinit.c:1930-1937
+/* src/backend/utils/fmgr/dfmgr.c:260-281 */
+		{
+			const Pg_magic_struct *magic_data_ptr = (*magic_func) ();
+
+			/* Check ABI compatibility fields */
+			if (magic_data_ptr->len != sizeof(Pg_magic_struct) ||
+				memcmp(&magic_data_ptr->abi_fields, &magic_data,
+					   sizeof(Pg_abi_values)) != 0)
+			{
+				/* copy data block before unlinking library */
+				Pg_magic_struct module_magic_data = *magic_data_ptr;
+
+				/* try to close library */
+				dlclose(file_scanner->handle);
+				free(file_scanner);
+
+				/* issue suitable complaint */
+				incompatible_module_error(libname, &module_magic_data.abi_fields);
+			}
+
+			/* Remember the magic block's location for future use */
+			file_scanner->magic = magic_data_ptr;
+		}
+```
+
+magic block 里带一组 ABI 字段，`memcmp` 不等就走 `incompatible_module_error()`（`src/backend/utils/fmgr/dfmgr.c:276`）报差异；连 magic 函数都找不到的，是 `missing magic block` 报错（`src/backend/utils/fmgr/dfmgr.c:289`）。
+
+「pglogical 是给 PG 15 编译的，装到 PG 18 上起不来」的根因在这里——不是符号找不到，是 ABI 判定不过。`PG_MODULE_MAGIC` 宏把编译时的版本号写进 magic block，新 PG 一比就拒了。
+
+### 关卡三：_PG_init
+
+magic block 过了，PG 才找 `_PG_init` 符号，找到就调：
+
+```c
+/* src/backend/utils/fmgr/dfmgr.c:294-299 */
+	/*
+	 * If the library has a _PG_init() function, call it.
+	 */
+	PG_init = (PG_init_t) dlsym(file_scanner->handle, "_PG_init");
+	if (PG_init)
+		(*PG_init) ();
+```
+
+pglogical 的 `_PG_init` 只在库第一次被载入时跑一次，而且对 preload 场景来说是在 postmaster 早期。它做两件事：挂 `shmem_request_hook` 申请共享内存，注册 supervisor background worker。按 `REL2_0_0` 分支整理的骨架：
+
+```c
+/* pglogical.c 的 _PG_init（pglogical 侧，不给行号） */
+void
+_PG_init(void)
+{
+	prev_shmem_request_hook = shmem_request_hook;
+	shmem_request_hook = pglogical_worker_shmem_init;	/* PG 15 起的申请姿势 */
+	pglogical_executor_init();	/* 执行器初始化，后文 DDL 通道要用它跑 SQL */
+	...	/* 填 bgw：SHMEM_ACCESS | 数据库连接，崩溃 5 秒拉起 */
+	RegisterBackgroundWorker(&bgw);
+}
+```
+
+骨架里多出的 `pglogical_executor_init` 是执行器模块初始化，后文 DDL 通道会用到。两件事都发生在**库载入时刻**，而不是第一次调用 SQL 函数时——这正是「必须 preload」的技术含义：不 preload 的话，第一个普通后端也要等到有人建订阅了才有 supervisor。
+
+### 共享内存请求为什么在库载入之后
+
+共享内存段的大小在 postmaster 早期就要定下来。PG 的安排是：先载入所有 preload 库（让 hook 挂上），再统一处理共享内存请求——两个调用点都在 `PostmasterMain` 里（`src/backend/postmaster/postmaster.c:932` 与 `:961`），中间隔着 SSL 初始化与 MaxBackends 计算。请求处理本身很短：
+
+```c
+/* src/backend/utils/init/miscinit.c:1930-1937 */
 void
 process_shmem_requests(void)
 {
@@ -174,21 +259,18 @@ process_shmem_requests(void)
 }
 ```
 
-顺序不能反：共享内存段的大小在 postmaster 早期就要定下来，所以 hook 必须在库载入后、共享内存创建前挂好。这就是为什么 pglogical 的 `_PG_init` 里 `shmem_request_hook` 的赋值不能放到别的时机。
+顺序不能反：hook 还没挂上就处理请求，pglogical 的 worker 槽位和锁区就没人申请。`RequestAddinShmemSpace()` 本身有护栏（`src/backend/storage/ipc/ipci.c:77`）：不在 `shmem_request_hook` 里调它直接 FATAL，正好当核对时机的探针。
 
-## CREATE EXTENSION 只装 SQL 层
+## 第二路：CREATE EXTENSION 只装 SQL 层
 
-`CREATE EXTENSION pglogical` 做的事和「把 C 库加载进进程」完全是两码事。
+`CREATE EXTENSION pglogical` 和「把 C 库装进进程」是两码事。`CreateExtension()`（`src/backend/commands/extension.c:2224`）干两件事：读扩展的 control 文件，执行扩展自带的 SQL 脚本。
 
-`CreateExtension()`（`src/backend/commands/extension.c:2224`）干两件事：
+两个入口分别是 `read_extension_control_file()`（`src/backend/commands/extension.c:831`）与 `execute_extension_script()`（`src/backend/commands/extension.c:1297`）。
 
-- 读扩展的 control 文件（`read_extension_control_file()`，`src/backend/commands/extension.c:831`）
-- 执行扩展自带的 SQL 脚本（`execute_extension_script()`，`src/backend/commands/extension.c:1297`）
-
-SQL 脚本里通过 `MODULE_PATHNAME` 占位符引用共享库，PG 在执行前把它替换成 control 文件里 `module_pathname` 的值：
+SQL 脚本通过 `MODULE_PATHNAME` 占位符引用共享库，执行前 PG 把它替换成 control 文件里 `module_pathname` 的值：
 
 ```c
-// src/backend/commands/extension.c:1535-1546
+/* src/backend/commands/extension.c:1535-1546 */
 		/*
 		 * If module_pathname was set in the control file, substitute its
 		 * value for occurrences of MODULE_PATHNAME.
@@ -203,29 +285,56 @@ SQL 脚本里通过 `MODULE_PATHNAME` 占位符引用共享库，PG 在执行前
 		}
 ```
 
-替换完的 SQL 里就是 `AS '$libdir/pglogical', 'pglogical_create_replication_slot'` 这种形式。真正调用时，PG 从 `pg_proc.probin` 拿到库名、从 `pg_proc.prosrc` 拿到符号名，然后走 `load_external_function()`：
+替换完的脚本里就是 `CREATE FUNCTION ... AS '$libdir/pglogical', '<C 符号名>'` 这种形式。库名与符号名分别存进 `pg_proc.probin` 与 `pg_proc.prosrc` 两列，下面验证一步会用到。
+
+真正调用某个 SQL 包装函数时，`fmgr.c` 从这两列取值、装库、找符号：
 
 ```c
-// src/backend/utils/fmgr/fmgr.c:385-387
+/* src/backend/utils/fmgr/fmgr.c:385-387 */
 		/* Look up the function itself */
 		user_fn = load_external_function(probinstring, prosrcstring, true,
 										 &libraryhandle);
 ```
 
-`load_external_function()`（`src/backend/utils/fmgr/dfmgr.c:95`）会剥掉 `$libdir/` 前缀（简单名字才剥，嵌套路径不剥），展开成绝对路径，`dlopen` 后 `dlsym` 找符号。
+`load_external_function()`（`src/backend/utils/fmgr/dfmgr.c:95`）会把 `$libdir/` 前缀剥掉再展开（只剥简单名字，嵌套路径不剥），dlopen 之后 `dlsym` 找 `prosrc` 指的符号。
 
-所以 `pglogical.create_replication_slot`、`pglogical.replicate_ddl_command`、`pglogical.synchronize_sequence`、`pglogical.add_message` 这类 SQL 函数是**惰性加载**的：调用时才第一次 dlopen 这条路径。
+所以 `pglogical.create_node`、`pglogical.replicate_ddl_command`、`pglogical.create_subscription` 这类 SQL 函数是**惰性加载**的：实例启动后没人调用它们，pglogical.so 的 C 代码在这个后端进程里就还没进来。
 
-如果之前 `shared_preload_libraries` 已经载入过同一个文件，`internal_load_library` 的 `file_list` 链表会直接命中，不重复 dlopen。
+## 第三路：建复制槽那一刻装输出插件
 
-## 输出插件接口：pglogical 是怎么接进来的
+前两路装的是同一个 pglogical.so。第三路装的是**同一个文件里的另一个入口**：输出插件。
 
-如果 pglogical 想复用 PostgreSQL 原生的复制通道（而不是自己从头实现一套 WAL 读取 + 事务重排），它就得实现逻辑解码的输出插件接口。
-
-接口的核心是一张回调表：
+walsender 收到 `START_REPLICATION` 后建解码上下文（`src/backend/replication/walsender.c:1506` 附近），构造过程里按槽指定的插件名装载：
 
 ```c
-// src/include/replication/output_plugin.h:216-243
+/* src/backend/replication/logical/logical.c:829-842（节选） */
+static void
+LoadOutputPlugin(OutputPluginCallbacks *callbacks, const char *plugin)
+{
+	LogicalOutputPluginInit plugin_init;
+
+	plugin_init = (LogicalOutputPluginInit)
+		load_external_function(plugin, "_PG_output_plugin_init", false, NULL);
+
+	if (plugin_init == NULL)
+		elog(ERROR, "output plugins have to declare the _PG_output_plugin_init symbol");
+
+	/* ask the output plugin to fill the callback struct */
+	plugin_init(callbacks);
+```
+
+紧随其后的三行校验（`src/backend/replication/logical/logical.c:843-848`）查 begin / change / commit 三个必填项，缺一就 ERROR——排查第三方插件的第一个线索。这一步同样走 `load_external_function`，`pglogical_output` 最终也落到 `$libdir` 下的某条 `.so`。
+
+版本说明：1.x 时代 pglogical 的输出插件是独立仓库 `pglogical_output.so`；2.0 起真正的实现并进了 `pglogical.so`，`pglogical_output.so` 只剩一个向后兼容的壳——它的 `_PG_output_plugin_init` 用 `load_external_function("pglogical", ...)` 转发给扩展本体。
+
+所以两个 `.so` 文件都得在 `$libdir` 里，而真正填回调表的代码在 pglogical.so。
+
+## 输出插件接口：回调表上填了什么
+
+接口的核心是一张回调表（`src/include/replication/output_plugin.h:216`）：
+
+```c
+/* src/include/replication/output_plugin.h:216-230（节选） */
 typedef struct OutputPluginCallbacks
 {
 	LogicalDecodeStartupCB startup_cb;
@@ -240,61 +349,62 @@ typedef struct OutputPluginCallbacks
 	/* streaming of changes at prepare time */
 	LogicalDecodeFilterPrepareCB filter_prepare_cb;
 	LogicalDecodeBeginPrepareCB begin_prepare_cb;
-	LogicalDecodePrepareCB prepare_cb;
-	LogicalDecodeCommitPreparedCB commit_prepared_cb;
-	LogicalDecodeRollbackPreparedCB rollback_prepared_cb;
-
-	/* streaming of changes */
-	LogicalDecodeStreamStartCB stream_start_cb;
-	LogicalDecodeStreamStopCB stream_stop_cb;
-	LogicalDecodeStreamAbortCB stream_abort_cb;
-	LogicalDecodeStreamPrepareCB stream_prepare_cb;
-	LogicalDecodeStreamCommitCB stream_commit_cb;
-	LogicalDecodeStreamChangeCB stream_change_cb;
-	LogicalDecodeStreamMessageCB stream_message_cb;
-	LogicalDecodeStreamTruncateCB stream_truncate_cb;
-} OutputPluginCallbacks;
 ```
 
-插件库要导出一个名为 `_PG_output_plugin_init` 的符号，签名是 `void (*)(struct OutputPluginCallbacks *)`（`src/include/replication/output_plugin.h:36`）。PG 加载它时会检查三个回调**必须**存在：
+（表里还有两段流式与两阶段回调，PG 14/15 加入；本文只用到前八个槽位。）
+
+插件库导出一个名为 `_PG_output_plugin_init` 的符号，签名是 `void (*)(struct OutputPluginCallbacks *)`（`src/include/replication/output_plugin.h:36`）。
+
+`test_decoding` 的同名函数（`contrib/test_decoding/test_decoding.c:131`）把 startup 到 message 八个槽位一路填下来，是这张表最直白的用法。`pgoutput` 的注册项更全——`truncate_cb` 与 `message_cb` 都填了：
 
 ```c
-// src/backend/replication/logical/logical.c:829-849
-static void
-LoadOutputPlugin(OutputPluginCallbacks *callbacks, const char *plugin)
+/* src/backend/replication/pgoutput/pgoutput.c:260-268 */
+void
+_PG_output_plugin_init(OutputPluginCallbacks *cb)
 {
-	LogicalOutputPluginInit plugin_init;
-
-	plugin_init = (LogicalOutputPluginInit)
-		load_external_function(plugin, "_PG_output_plugin_init", false, NULL);
-
-	if (plugin_init == NULL)
-		elog(ERROR, "output plugins have to declare the _PG_output_plugin_init symbol");
-
-	/* ask the output plugin to fill the callback struct */
-	plugin_init(callbacks);
-
-	if (callbacks->begin_cb == NULL)
-		elog(ERROR, "output plugins have to register a begin callback");
-	if (callbacks->change_cb == NULL)
-		elog(ERROR, "output plugins have to register a change callback");
-	if (callbacks->commit_cb == NULL)
-		elog(ERROR, "output plugins have to register a commit callback");
-}
+	cb->startup_cb = pgoutput_startup;
+	cb->begin_cb = pgoutput_begin_txn;
+	cb->change_cb = pgoutput_change;
+	cb->truncate_cb = pgoutput_truncate;
+	cb->message_cb = pgoutput_message;
+	cb->commit_cb = pgoutput_commit_txn;
 ```
 
-`begin_cb` / `change_cb` / `commit_cb` 三缺一就报 `output plugins have to register a ... callback`。这条错误信息是排查第三方插件不工作时的第一条线索。
+（`pgoutput` 后面还填了两阶段与流式的全部槽位，`src/backend/replication/pgoutput/pgoutput.c:270-278`。）
 
-对照内置插件看接口长什么样。`pgoutput` 的 `_PG_output_plugin_init`（`src/backend/replication/pgoutput/pgoutput.c:261`）把回调一张张填进表里，`test_decoding` 的同名函数（`contrib/test_decoding/test_decoding.c:131`）也是。
+pglogical 2.0 的同名函数只填六个槽位：startup、begin、change、commit、filter_by_origin、shutdown，`truncate_cb` 和 `message_cb` 都缺席。三家放在一起看：
 
-第三方插件要做的事完全一样，只是把 `pgoutput_change` 换成自己的函数。
+```mermaid
+flowchart LR
+  F["逻辑解码框架<br/>begin / change / commit 三个必填"]
+  subgraph OUT["pgoutput（内置）"]
+    O1["truncate_cb 已填"]
+    O2["message_cb 已填"]
+    O3["流式与两阶段全填"]
+  end
+  subgraph TD1["test_decoding（contrib）"]
+    T1["message_cb 已填<br/>调试用"]
+  end
+  subgraph PGL["pglogical 2.0"]
+    P1["change_cb：唯一的数据出口"]
+    P2["message_cb 不填"]
+    P3["truncate_cb 不填"]
+    P4["队列表 INSERT 特判<br/>做在 change_cb 内"]
+  end
+  F -->|"校验必填三项"| OUT
+  F -->|"校验必填三项"| TD1
+  F -->|"校验必填三项"| PGL
+  P1 --> P4
+```
+
+pglogical 不填 `message_cb`，意味着**逻辑消息通道对它整个是关闭的**：就算有人往 WAL 里写 logical message，框架也没有可以交付的回调。这个缺席不是疏忽，而是下一节 DDL 通道结论的直接证据。
 
 ## 插件看到的数据：LogicalDecodingContext
 
-回调的第二个参数是 `LogicalDecodingContext *`，插件能拿到的状态都在这结构里（`src/include/replication/logical.h:33`）：
+回调的第二个参数是 `LogicalDecodingContext *`。结构比想象中短，插件能拿到的状态都在这（`src/include/replication/logical.h:33`）：
 
 ```c
-// src/include/replication/logical.h:33-115
+/* src/include/replication/logical.h:33-44（节选） */
 typedef struct LogicalDecodingContext
 {
 	/* memory context this is all allocated in */
@@ -307,85 +417,14 @@ typedef struct LogicalDecodingContext
 	XLogReaderState *reader;
 	struct ReorderBuffer *reorder;
 	struct SnapBuild *snapshot_builder;
-
-	/*
-	 * Marks the logical decoding context as fast forward decoding one. Such a
-	 * context does not have plugin loaded so most of the following properties
-	 * are unused.
-	 */
-	bool		fast_forward;
-
-	OutputPluginCallbacks callbacks;
-	OutputPluginOptions options;
-
-	/*
-	 * User specified options
-	 */
-	List	   *output_plugin_options;
-
-	/*
-	 * User-Provided callback for writing/streaming out data.
-	 */
-	LogicalOutputPluginWriterPrepareWrite prepare_write;
-	LogicalOutputPluginWriterWrite write;
-	LogicalOutputPluginWriterUpdateProgress update_progress;
-
-	/*
-	 * Output buffer.
-	 */
-	StringInfo	out;
-
-	/*
-	 * Private data pointer of the output plugin.
-	 */
-	void	   *output_plugin_private;
-
-	/*
-	 * Private data pointer for the data writer.
-	 */
-	void	   *output_writer_private;
-
-	/*
-	 * Does the output plugin support streaming, and is it enabled?
-	 */
-	bool		streaming;
-
-	/*
-	 * Does the output plugin support two-phase decoding, and is it enabled?
-	 */
-	bool		twophase;
-
-	/*
-	 * Is two-phase option given by output plugin?
-	 *
-	 * This flag indicates that the plugin passed in the two-phase option as
-	 * part of the START_STREAMING command. We can't rely solely on the
-	 * twophase flag which only tells whether the plugin provided all the
-	 * necessary two-phase callbacks.
-	 */
-	bool		twophase_opt_given;
-
-	/*
-	 * State for writing output.
-	 */
-	bool		accept_writes;
-	bool		prepared_write;
-	XLogRecPtr	write_location;
-	TransactionId write_xid;
-	/* Are we processing the end LSN of a transaction? */
-	bool		end_xact;
-
-	/* Do we need to process any change in fast_forward mode? */
-	bool		processing_required;
-} LogicalDecodingContext;
 ```
 
-三个字段值得盯：`reorder` 是事务重排缓冲区，插件的 `change_cb` 拿到的变更就是从它流出来的；`output_plugin_private` 是插件自己的状态，PG 不碰；`accept_writes` 是 PG 用来告诉插件「现在可以写了」的闸门。
+三个字段值得盯。`reorder` 是事务重排缓冲区，`change_cb` 拿到的变更都从它流出；`callbacks`（节选未列）就是上一节那张回调表，装好之后挂在上下文上随槽走；`output_plugin_options` 装的是 `START_REPLICATION` 时客户端传的插件参数，pglogical 用它传 `proto_version` 这类配置。
 
-变更真正送到插件回调的点是这一行：
+变更送到插件回调的调用点是这一行：
 
 ```c
-// src/backend/replication/logical/logical.c:1211-1215
+/* src/backend/replication/logical/logical.c:1211-1215 */
 	ctx->write_location = change->lsn;
 
 	ctx->end_xact = false;
@@ -393,18 +432,65 @@ typedef struct LogicalDecodingContext
 	ctx->callbacks.change_cb(ctx, txn, relation, change);
 ```
 
-## DDL 是怎么穿过去的：logical message 通道
+框架对回调的调用全是走 wrapper（`change_cb_wrapper`，`src/backend/replication/logical/logical.c:1183`）：先压错误上下文栈、设置 `accept_writes` 闸门，再调插件。插件抛错的报错里因此带着 `change` 这个回调名，好定位。
 
-这是 pglogical 相对原生逻辑复制最值钱的地方，也是最容易被误解的地方。
+## DDL 从执行到回放：队列表通道
 
-原生逻辑复制（`pgoutput`）只复制 DML——INSERT/UPDATE/DELETE/TRUNCATE，DDL 不在协议里。要把 DDL 也送过去，办法不是改 `pgoutput` 的协议，而是**借用一条通用的旁路：logical message**。
+这是 pglogical 相对原生逻辑复制最值钱的能力，也是旧稿答错的地方。先把正确的机制立起来，再说订正。
 
-PG 提供 `pg_logical_emit_message()` 这个 SQL 函数往 WAL 里写一条「任意二进制负载」，带一个 prefix。pglogical 的 `pglogical.replicate_ddl_command` 走的是这条路——在事务里把 DDL 文本编码成一条 transactional logical message，随事务一起提交、一起回滚、一起被复制槽保留。
+pglogical 的解法绕开了 deparse 问题：不重建 SQL 文本，要求用户自己提供 SQL 文本。对照 `REL2_0_0` 分支，`pglogical_replicate_ddl_command` 做三件事——校验目标复制集存在（默认集合是 `ddl_sql`）；清空 `search_path`，强制对象名完全限定；把这条 SQL 先写进队列表、再在本地执行。
 
-写入侧的 C 实现是 `LogLogicalMessage()`：
+入队用 `queue_message`，本地执行走 `pglogical_execute_sql_command`，两者都在调用者的事务里。
+
+关键在载体：**队列表是一张普通的用户表**。写进它的那条 SQL 文本，就是一行普通的 INSERT——WAL 记录类型是 `XLOG_HEAP_INSERT`，解码走 heap2 分支：
 
 ```c
-// src/backend/replication/logical/message.c:42-81
+/* src/backend/replication/logical/decode.c:490-494 */
+		case XLOG_HEAP_INSERT:
+			if (SnapBuildProcessChange(builder, xid, buf->origptr) &&
+				!ctx->fast_forward)
+				DecodeInsert(ctx, buf);
+			break;
+```
+
+也就是说，DDL 的复制**不依赖任何新的解码能力**：框架按普通行变更走 `change_cb` 交给插件。pglogical 的输出插件在 `change_cb` 里对队列表的 INSERT 做特判——识别出这是队列消息后，不把它当普通行数据发，而是转成队列消息进复制协议。完整时序：
+
+```mermaid
+sequenceDiagram
+  participant C as 客户端会话
+  participant E as provider 本地事务
+  participant Q as queue 表
+  participant W as walsender + pglogical 输出插件
+  participant A as subscriber apply worker
+  C->>E: BEGIN + replicate_ddl_command(SQL)
+  E->>E: 校验复制集存在、清空 search_path
+  E->>Q: queue_message 写入一条普通 INSERT
+  E->>E: pglogical_execute_sql_command 本地执行 SQL
+  C->>E: COMMIT（队列行与 DDL 同事务）
+  W->>W: heap2_decode 解出 XLOG_HEAP_INSERT
+  W->>W: change_cb 特判队列表，转成队列消息
+  W->>A: 复制协议发送（含复制集归属）
+  A->>A: 按消息类型 SQL 执行文本
+```
+
+队列消息有四种类型：`SQL`（执行 SQL 文本）、`TRUNCATE`（按表截断，要求所在复制集开了 `replicate_truncate`）、`TABLE_SYNC`（触发一次表级初始同步）、`SEQUENCE`（同步序列状态）。订阅端 apply worker 是 pglogical 自己写的，分派函数按这四类走不同分支。
+
+这个设计的性质：DDL 的复制延迟、可见性、回滚语义与普通 DML 完全一致——队列表行没复制过去，DDL 就没执行；事务回滚，队列行和本地已执行的 DDL 一起消失（本地 DDL 在 PG 里本身是事务性的）。代价是这条通道只能走 DML，享受不了流式复制。
+
+### 订正：旧稿说它走 message 旁路，错了
+
+本篇 2026-12-06 版（含更早的初稿）在这里写的是：pglogical 借用 `pg_logical_emit_message` 这条 logical message 旁路，把 DDL 文本编码成 transactional message，随事务提交、走 `message_cb` 交付。旧版《pglogical详解》当时也是这个说法，两篇互相印证——**但都错了，而且错得一致**。
+
+2026-12-24 复查时按 pglogical 仓库 `REL2_0_0` 分支核准：输出插件的 `_PG_output_plugin_init` 只填六个槽位，`message_cb` 没有注册。回调表里没有这个槽位，框架就无从把消息递给它——上一节的注册对照图就是证据链。DDL 的真实载体是队列表的普通 INSERT，走 `change_cb`，即上一节拆的那条链。
+
+两个旁路的差别在这里值得说透：logical message 是框架为「任意二进制负载」准备的官方旁路（下节展开）；队列表是 pglogical 自造的通道，用一张表当协议。pglogical 选了后者，因为它要的不只是「把字节送过去」，还有复制集归属、消息类型分派、订阅端按类型处理——这些塞进 prefix 编码会很别扭，落成表字段就自然了。
+
+## message 旁路：PG 提供了，pglogical 没走
+
+为了把这个订正落到实处，把 PG 自己的 logical message 通道拆开看——它是框架提供的通用能力，你自己的插件也能用。写入侧的 C 实现是 `LogLogicalMessage()`，SQL 入口 `pg_logical_emit_message()`（`src/backend/replication/logical/logicalfuncs.c:368`）最终调它：
+
+```c
+/* src/backend/replication/logical/message.c:42-72（节选） */
 XLogRecPtr
 LogLogicalMessage(const char *prefix, const char *message, size_t size,
 				  bool transactional, bool flush)
@@ -436,29 +522,18 @@ LogLogicalMessage(const char *prefix, const char *message, size_t size,
 	XLogSetRecordFlags(XLOG_INCLUDE_ORIGIN);
 
 	lsn = XLogInsert(RM_LOGICALMSG_ID, XLOG_LOGICAL_MESSAGE);
-
-	/*
-	 * Make sure that the message hits disk before leaving if emitting a
-	 * non-transactional message when flush is requested.
-	 */
-	if (!transactional && flush)
-		XLogFlush(lsn);
-	return lsn;
-}
 ```
 
-几个细节：
+节选略去了收尾的 `XLogFlush`：`transactional = false` 且调用方要求 flush 时，消息落盘才返回。三个细节值得记。
 
-- `prefix_size = strlen(prefix) + 1`——**那个 +1 是关键**，prefix 结尾必须带一个零字节，否则和后面的 message 负载粘在一起分不开。注释直接写了 `trailing zero is critical`。
-- `transactional = true` 时会强制分配 xid（`GetCurrentTransactionId()`）。这条 message 因此属于当前事务，事务回滚它也跟着没了。
-- `XLogSetRecordFlags(XLOG_INCLUDE_ORIGIN)` 让这条记录带上 replication origin，环路防护才有依据。
+`prefix_size = strlen(prefix) + 1` 的 +1 是关键——prefix 结尾必须带零字节，否则和后面的负载粘在一起分不开，注释原话 `trailing zero is critical`。
 
-对应的 WAL 记录类型是 `RM_LOGICALMSG_ID`（`src/include/access/rmgrlist.h:49`），info 字节为 `XLOG_LOGICAL_MESSAGE`（`src/include/replication/message.h:37`）。
+`transactional = true` 时强制分配 xid，消息因此属于当前事务，回滚跟着消失。`XLOG_INCLUDE_ORIGIN` 让记录带上 replication origin，环路防护才有依据。
 
-解码侧收到它时走 `logicalmsg_decode()`（`src/backend/replication/logical/decode.c:585`），它做三件事：确认 info 对得上、确认数据库和 origin 过滤通过、然后把消息塞进 reorder buffer：
+WAL 记录类型是 `RM_LOGICALMSG_ID`（`src/include/access/rmgrlist.h:49`），info 字节为 `XLOG_LOGICAL_MESSAGE`（`src/include/replication/message.h:37`）。解码侧入口：
 
 ```c
-// src/backend/replication/logical/decode.c:585-617
+/* src/backend/replication/logical/decode.c:585-609（节选） */
 void
 logicalmsg_decode(LogicalDecodingContext *ctx, XLogRecordBuffer *buf)
 {
@@ -484,81 +559,75 @@ logicalmsg_decode(LogicalDecodingContext *ctx, XLogRecordBuffer *buf)
 	if (message->dbId != ctx->slot->data.database ||
 		FilterByOrigin(ctx, origin_id))
 		return;
+```
 
-	if (message->transactional &&
-		!SnapBuildProcessChange(builder, xid, buf->origptr))
-		return;
-	else if (!message->transactional &&
-			 (SnapBuildCurrentState(builder) != SNAPBUILD_CONSISTENT ||
-			  SnapBuildXactNeedsSkip(builder, buf->origptr)))
+`message->dbId != ctx->slot->data.database` 说明消息按数据库隔离：A 库写的 message，不会出现在 B 库复制槽的流里。节选后还有按 `transactional` 区分的检查：事务内消息要确认会被解码，非事务消息要求快照已到 CONSISTENT。通过过滤的消息进 reorder buffer：
+
+```c
+/* src/backend/replication/logical/decode.c:647-655 */
+	if (!message->transactional)
+		snapshot = SnapBuildGetOrBuildSnapshot(builder);
+
+	ReorderBufferQueueMessage(ctx->reorder, xid, snapshot, buf->endptr,
+							  message->transactional,
+							  message->message, /* first part of message is
+												 * prefix */
+							  message->message_size,
+							  message->message + message->prefix_size);
+```
+
+`ReorderBufferQueueMessage`（`src/backend/replication/logical/reorderbuffer.c:874`）分两路：transactional 的排进事务、提交时交付；non-transactional 的当场就调 `rb->message`（`reorderbuffer.c:921`）。
+
+交付调的就是 `message_cb`——回调没注册的插件，消息到这里就没有下文了。
+
+`pgoutput` 的 `message_cb`（`src/backend/replication/pgoutput/pgoutput.c:1722`）值得看一眼它的过滤条件：
+
+```c
+/* src/backend/replication/pgoutput/pgoutput.c:1722-1730（节选） */
+pgoutput_message(LogicalDecodingContext *ctx, ReorderBufferTXN *txn,
+				 XLogRecPtr message_lsn, bool transactional, const char *prefix, Size sz,
+				 const char *message)
+{
+	PGOutputData *data = (PGOutputData *) ctx->output_plugin_private;
+	TransactionId xid = InvalidTransactionId;
+
+	if (!data->messages)
 		return;
 ```
 
-注意 `message->dbId != ctx->slot->data.database` 这个判断——**logical message 是按数据库隔离的**。在 A 库写的 message，不会出现在 B 库的复制槽流里。
+它不看 prefix，只看 `messages` 选项开关：订阅命令传 `messages 'on'` 才转发，prefix 随载荷原样送进协议，由订阅端自己解读——prefix 是各家自留的名牌。
 
-消息进 reorder buffer 后，最终由插件的 `message_cb` 拿到。插件通过 prefix 把自己的消息和别的插件的隔开。
-
-message.c 顶部的注释说得很清楚：「Every message carries prefix to avoid conflicts between different decoding plugins. The plugin authors must take extra care to use unique prefix」。
-
-对比一下：`pgoutput` 也有 `message_cb`（`src/backend/replication/pgoutput/pgoutput.c:1722`），它按 prefix 过滤，只认 `pgoutput` 前缀的。pglogical 认自己的前缀。这就是同一套通道上跑多个插件的办法。
+这套机制在 PG 侧是完整的。pglogical 2.0 没用它复制 DDL，不代表通道本身没价值：跨节点自造消息、监控探针、自己写的输出插件都靠它——前提是你的插件注册了 `message_cb`。
 
 ## 怎么验证它真的接上了
 
 别只看 `CREATE EXTENSION` 成功就宣布装好了。按这个顺序查。
 
-**一、确认库文件在 $libdir 里。**
+**一、库文件在 $libdir 里。**
 
 ```shell
 ls -l "$(pg_config --pkglibdir)"/pglogical.so
 ```
 
-文件不在，`shared_preload_libraries` 那一行就会让 postmaster 起不来，日志里是 `could not load library "pglogical": ...`。
+文件不在，`shared_preload_libraries` 那一行就会让 postmaster 起不来，日志里是 `could not load library "pglogical": ...`——正是 `dfmgr.c` dlopen 失败分支的报错原文。
 
-**二、确认 extension 建起来了、且模块路径对。**
+**二、probin 列非空。** 查 `pg_proc.probin`：应为 `$libdir/pglogical`，说明 `MODULE_PATHNAME` 替换对了（机制见 `src/backend/commands/extension.c:1539`）。这一列全是空，说明 control 文件里 `module_pathname` 没设或设错，SQL 函数全是空壳。
 
-```sql
-SELECT extname, extversion, extnamespace::regnamespace
-  FROM pg_extension WHERE extname = 'pglogical';
-
-SELECT p.proname, p.probin, p.prosrc
-  FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
- WHERE n.nspname = 'pglogical'
- ORDER BY p.proname;
-```
-
-`probin` 那一列要是 `$libdir/pglogical`，说明 `MODULE_PATHNAME` 替换对了（机制见 `src/backend/commands/extension.c:1539`）。这一列全是空的，说明 control 文件里 `module_pathname` 没设或设错了，SQL 函数全是空壳。
-
-**三、确认输出插件的符号能被找到。**
+**三、输出插件符号找得到，槽能出数据。**
 
 ```sql
-CREATE LOGICAL REPLICATION SLOT pglogical_demo FOR LOGICAL pgoutput;
-```
+CREATE LOGICAL REPLICATION SLOT pglogical_demo LOGICAL test_decoding;
 
-这里用 `pgoutput` 是因为它是 PG 自带的、肯定能加载。换成 pglogical 自己的插件名时，如果报 `output plugins have to declare the _PG_output_plugin_init symbol`（`src/backend/replication/logical/logical.c:838`），说明符号名不对或者库没被找到。
-
-**四、确认复制槽真的能出数据。**
-
-```sql
 SELECT lsn, xid, data FROM pg_logical_slot_peek_changes(
   'pglogical_demo', NULL, NULL, NULL);
 ```
 
-`peek_changes` 是「看一眼不消费」，底层和 `get_changes` 共用一个 guts 函数，只有 `confirm` 参数不同（`src/backend/replication/logical/logicalfuncs.c:99`）：
+先用 `test_decoding` 验证框架侧，因为它必在。换成 pglogical 自己的插件名时，如果报 `output plugins have to declare the _PG_output_plugin_init symbol`（`src/backend/replication/logical/logical.c:838`），说明符号名不对或库没找到。
+
+`peek` 与 `get` 共用一个 guts 函数（`src/backend/replication/logical/logicalfuncs.c:99`），只差 `confirm` 参数：
 
 ```c
-// src/backend/replication/logical/logicalfuncs.c:327-343
-/*
- * SQL function returning the changestream as text, consuming the data.
- */
-Datum
-pg_logical_slot_get_changes(PG_FUNCTION_ARGS)
-{
-	return pg_logical_slot_get_changes_guts(fcinfo, true, false);
-}
-
-/*
- * SQL function returning the changestream as text, only peeking ahead.
- */
+/* src/backend/replication/logical/logicalfuncs.c:339-343 */
 Datum
 pg_logical_slot_peek_changes(PG_FUNCTION_ARGS)
 {
@@ -566,42 +635,66 @@ pg_logical_slot_peek_changes(PG_FUNCTION_ARGS)
 }
 ```
 
-调试期间一律用 `peek_changes`，`get_changes` 会推进槽的 confirmed_flush，一不小心就漏数据了。
+`get_changes`（`src/backend/replication/logical/logicalfuncs.c:331`）传的 `confirm = true`，会推进槽的 confirmed_flush。调试期间一律用 `peek_changes`，不小心确认了没消费的 LSN 就是漏数据。
 
-**五、看服务端日志里的加载错误。** 启动期报 `incompatible library` 或 `missing magic block`，就是上面说的 ABI 不匹配——重新用当前 PG 版本编译 pglogical。
+**四、看日志里的加载错误。** 启动期报 `incompatible library` 或 `missing magic block`，是 ABI 不匹配，重新用当前 PG 版本编译 pglogical 即可。
 
 ## 取舍：pglogical 换来了什么，代价是什么
 
 | 对比点 | 原生逻辑复制（pgoutput） | pglogical |
 | --- | --- | --- |
 | DML 复制 | 支持 | 支持 |
-| DDL 复制 | 不支持（PG 18 前） | 支持（借 logical message 旁路） |
-| 序列值同步 | 需手动干预 | 内置 `pglogical.synchronize_sequence` |
-| 复制拓扑 | publication/subscription，PG 内建 | provider/subscriber/node，pglogical 自管元数据 |
-| 冲突处理 | 靠 apply worker 的冲突解决 | 同样有，但语义不同 |
-| 部署复杂度 | 低 | 高：多一个 preload 库、多一套元数据表、多一组 worker |
-| 依赖外部代码 | 无 | 依赖 pglogical 插件与 PG 大版本兼容 |
+| DDL 复制 | 不支持（至今没有 DDL 通道） | 支持（队列表 INSERT 走 DML 通道） |
+| TRUNCATE 复制 | PG 11 起有（truncate_cb） | 队列消息，9.4 即可用 |
+| logical message | 内置 message_cb，`messages` 选项开关 | 2.0 未注册 message_cb，通道关闭 |
+| 序列值同步 | 无 | 队列消息 `SEQUENCE`，cache 预支机制 |
+| 复制拓扑 | publication/subscription，内建 | provider/subscriber/node，自管元数据 |
+| 部署复杂度 | 低 | 高：多一个 preload 库、一套元数据表、一组 worker |
+| 依赖外部代码 | 无 | 每换 PG 大版本要等适配版重新编译 |
 
-**选 pglogical 的场景**：需要 DDL 跟着走，或者需要序列同步，或者要做多主双向。原生复制做不到前两项。
+**选 pglogical 的场景**：需要 DDL 跟着走，或需要序列同步，或要做多主双向。原生复制做不到前两项。
 
-**不选的场景**：只要单向 DML。原生复制不需要 preload、不需要额外的库、升级时跟着 PG 走就行；pglogical 每换一个 PG 大版本都要等它出适配版本。
+**不选的场景**：只要单向 DML。原生复制不需要 preload、不需要额外的库，升级时跟着 PG 走。
 
-**一个隐性代价**：pglogical 的 apply worker 是逐个 provider 消费的，不同 provider 之间**没有全局事务顺序**。下游如果依赖「跨 provider 的变更按同一时间线排列」，这一点得自己解决。
+**一个隐性代价**：pglogical 的 apply worker 逐个 provider 消费，不同 provider 之间没有全局事务顺序。下游若依赖「跨 provider 的变更按同一时间线排列」，得自己解决。
 
 ## 坑清单
 
-- **`shared_preload_libraries` 改完要重启。** 它是 `PGC_POSTMASTER` 参数，`pg_ctl reload` 不生效。
-- **`CREATE EXTENSION` 不等于加载了 C 库。** 前者只装 SQL 定义；C 库要么被 preload，要么在首次调用 SQL 函数时惰性 dlopen。
+- **`shared_preload_libraries` 改完要重启。** `PGC_POSTMASTER` 参数，`pg_ctl reload` 不生效。
+- **`CREATE EXTENSION` 不等于加载了 C 库。** 前者只装 SQL 定义；C 库要么被 preload，要么首次调用 SQL 函数时惰性 dlopen。
 - **`probin` 为空 = 扩展没接上。** 查 `pg_proc.probin`，别只看 `CREATE EXTENSION` 有没有报错。
-- **prefix 必须带结尾零字节。** 自己写插件用 `pg_logical_emit_message` 时别手写 prefix。
+- **自己写插件用 `pg_logical_emit_message` 时，prefix 必须带结尾零字节。** `LogLogicalMessage` 里的 +1 不是随手的防御式编程，是解码的依赖。
 - **logical message 按数据库隔离。** 在别的库里 `peek_changes` 看不到。
-- **调试用 `peek_changes` 不用 `get_changes`。** 后者会推进 confirmed_flush。
-- **`replicate_ddl_command` 走的是消息旁路，不是 DML 通道。** 所以 DDL 的可见性和 DML 不完全一致——它在事务内，但走的是 `message_cb` 而不是 `change_cb`。下游如果只实现了 `change_cb`，DDL 就丢了。
+- **调试用 `peek_changes` 不用 `get_changes`。** 后者推进 confirmed_flush。
+- **`replicate_ddl_command` 走的是 DML 通道，不是消息旁路。**（旧稿写反了，2026-12-24 按 `REL2_0_0` 订正。）DDL 的载体是队列表一条普通 INSERT，走 `change_cb`；输出插件 2.0 没注册 `message_cb`。它的可见性因此与普通 DML 完全一致——同事务、同回滚、同复制集过滤。
+
+## 速查表
+
+| 要确认的事 | 去哪看 |
+| --- | --- |
+| preload 库装没装上 | postmaster 启动日志 `loaded library "pglogical"`；或 `pg_config --pkglibdir` 下有没有 `.so` |
+| ABI 兼不兼容 | 启动日志 `incompatible library` / `missing magic block` |
+| SQL 面装没装上 | `pg_extension` 里有没有 pglogical；`pg_proc.probin` 是不是 `$libdir/pglogical` |
+| C 函数惰性加载在哪个时刻 | 首次调用该 SQL 函数；此前 `pg_stat_activity` 里看不到 |
+| 输出插件装没装上 | 建槽命令是否通过三必填校验；`pg_replication_slots` 的 `plugin` 列 |
+| supervisor 在不在 | `pg_stat_activity` 的 `backend_type`；进程列表 `pglogical supervisor` |
+| DDL 有没有过去 | provider 端查队列表有没有新行；subscriber 端 `\d` 看结构 |
+| 消息通道通不通 | `pg_logical_emit_message(...)` 后用 `test_decoding` 的槽 `peek_changes` |
 
 ## 小结
 
-pglogical 之于 PostgreSQL，接缝其实很窄，也就三处：`shared_preload_libraries` 里的 dlopen（含 magic block 与 `_PG_init`）、`CREATE EXTENSION` 里的 `MODULE_PATHNAME` 替换（装 SQL 函数）、以及输出插件的 `_PG_output_plugin_init` 回调表（接逻辑解码）。
+pglogical 之于 PostgreSQL，装载面上其实就三处：`shared_preload_libraries` 的 dlopen（含 magic block 校验与 `_PG_init`）、`CREATE EXTENSION` 的 `MODULE_PATHNAME` 替换（装 SQL 面）、复制槽建立时的 `_PG_output_plugin_init` 回调表。
 
-DDL 复制不靠改协议，而是复用 `pg_logical_emit_message` 这条 logical message 旁路——这也是为什么它的 DDL 能随事务回滚，且能穿过复制槽的过滤。
+三条路在 `dfmgr.c` 的 `file_list` 汇合并去重，同一条库文件进程内只 dlopen 一次。
 
-要读 pglogical 自己的实现，得去它的独立仓库；本文给的是它与 PostgreSQL 之间的接口面，以及从 PG 侧观察它是否工作正常的方法。
+DDL 复制的通道结论订正为：队列表普通 INSERT，走 `change_cb`，与 DML 同一条链路、同一套事务语义。PG 提供的 logical message 旁路是另一条官方通道，pglogical 2.0 的输出插件没注册 `message_cb`，因此用不上它——旧稿把这两条通道混为一谈，这次按 `REL2_0_0` 分支源码改齐。
+
+读到这里的下一步，本系列这一组的第三篇是 [PolarDB：逻辑解码怎么接 DDL](./polardb逻辑解码源码解读/index.md)。它走的是另一条路——共享存储架构下 DDL 靠 WAL 里的锁记录做集群级同步，与本篇的「表当协议」形成对照；它的内核树不在本地，读的时候以文中给到的仓库为准。
+
+动手顺序照旧：先 `test_decoding` 通框架，再 pglogical 验 DML，最后试 DDL——坑清单第七条先看一遍。
+
+# reference
+
+1. PostgreSQL 18.7 源码树 `REL_18_7`
+2. pglogical 源码树：https://github.com/2ndQuadrant/pglogical （按 `REL2_0_0` 分支核准）
+3. 上一篇：[pglogical：回调接口与 DDL 通道](./pglogical详解/index.md)

@@ -325,11 +325,19 @@ psql -U repuser -d appdb -c "SELECT subname, subenabled, subslotname, subpublica
 初始同步的主角是 tablesync worker，它在发布端拼的不是 DML，而是一条 COPY 命令——普通表无行过滤器、无生成列时直接 `COPY 表名 (列清单) TO STDOUT`：
 
 ```c
-// src/backend/replication/logical/tablesync.c:1172-1175,1194-1198 - 节选
+// src/backend/replication/logical/tablesync.c:1172-1175
 	if (lrel.relkind == RELKIND_RELATION && qual == NIL && !gencol_published)
 	{
 		appendStringInfo(&cmd, "COPY %s",
 						 quote_qualified_identifier(lrel.nspname, lrel.relname));
+```
+
+中间的循环按列清单逐列拼参数，1194 起收口：
+
+```c
+// src/backend/replication/logical/tablesync.c:1194-1198
+			appendStringInfoChar(&cmd, ')');
+		}
 
 		appendStringInfoString(&cmd, " TO STDOUT");
 	}
@@ -459,10 +467,21 @@ docker exec -e PGPASSWORD=reppass@2026 pg-publisher \
 `write_lsn / replay_lsn` 的值来自订阅端定期反馈——apply worker 把本地 flush 位置编进一条 `'r'` 消息发回，这就是 `pg_stat_replication` 上 replay 位置的唯一来源：
 
 ```c
-// src/backend/replication/logical/worker.c:3899-3903,3936-3941 - 节选
+// src/backend/replication/logical/worker.c:3901-3908
 	get_flush_position(&writepos, &flushpos, &have_pending_txes);
+
+	/*
+	 * No outstanding transactions to flush, we can report the latest received
+	 * position. This is important for synchronous replication.
+	 */
 	if (!have_pending_txes)
 		flushpos = writepos = recvpos;
+```
+
+中间是防回退的钳位与「没什么可上报就早退」的判断（略），然后拼回复包：
+
+```c
+// src/backend/replication/logical/worker.c:3937-3942
 	pq_sendbyte(reply_message, 'r');
 	pq_sendint64(reply_message, recvpos);	/* write */
 	pq_sendint64(reply_message, flushpos);	/* flush */

@@ -88,7 +88,7 @@
       "order": 70,
       "role": "core",
       "status": "published",
-      "summary": "那么可以设计一套 “最小侵入内核”的实现方案。我按 接口层 → catalog → WAL → decoding → apply worker → 执行DDL 的完整链路讲清楚。",
+      "summary": "在 PG15 原生逻辑复制框架上扩展 DDL 复制的最小侵入设计：接口层、catalog、捕获、WAL、解码、协议、订阅端重放七段怎么接，哪些是 REL_18_7 树里可核的现成积木、哪些是待实现的设计，以及 schema 一致性约束怎么定。",
       "stage_id": "L14.3"
     },
     {
@@ -99,7 +99,7 @@
       "order": 80,
       "role": "core",
       "status": "published",
-      "summary": "pglogical 是 PostgreSQL 上常用的第三方逻辑复制扩展。本文从 PostgreSQL 18.7 源码讲清它怎么被加载：dlopen 与 magic block、CREATE EXTENSION 的 SQL 层、输出插件接口，以及 DDL 的 logical message 通道。",
+      "summary": "pglogical 是 PostgreSQL 上常用的第三方逻辑复制扩展。本文从 PostgreSQL 18.7 源码讲清它怎么被加载：dlopen 与 magic block、CREATE EXTENSION 的 SQL 层、输出插件回调表，以及 DDL 走的队列表通道。",
       "stage_id": "L14.3"
     },
     {
@@ -110,7 +110,7 @@
       "order": 90,
       "role": "core",
       "status": "published",
-      "summary": "使用如下命令初始化数据库：",
+      "summary": "在两个 PG 实例上装 pglogical 并跑通 DDL 复制：编译、双实例参数、节点与复制集、订阅建链、进程观察，表同步与 replicate_ddl_command 两条同步路径，附排障判定与分步核对清单。",
       "stage_id": "L14.3"
     },
     {
@@ -198,7 +198,7 @@
       "order": 170,
       "role": "core",
       "status": "published",
-      "summary": "PostgreSQL 18 逻辑复制的数据面全链路：从 WAL 记录、logical decoding 解码、pgoutput 组装复制协议消息，到订阅端 apply worker 落库；重点讲清事务原子性、顺序保证、快照阻塞与冲突检测四条一致性边界。",
+      "summary": "PostgreSQL 18 逻辑复制的数据面全链路：INSERT、UPDATE、DELETE 三类语句在 WAL 记录、解码 change、pgoutput 协议消息、订阅端 apply 四段各自的走法与差异；并讲清事务原子性、顺序保证、快照阻塞与冲突检测四条一致性边界。",
       "stage_id": "L14.3"
     },
     {
