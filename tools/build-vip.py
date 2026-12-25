@@ -14,7 +14,7 @@ bundle、凭证可 F12 伪造」是**接受的边界**——此时无付款，�
 仓本来就是站长的密文保险柜，CI 随检出拿到，公开仓零密钥。缺失时用
 ``--gen-key`` 生成（本地初始化用；CI 检出的仓里永远有）。
 
-产物（确定性输出：同输入同字节；期号默认当前 UTC 自然周，可用 --period 钉死）：
+产物（确定性输出：同输入同字节；期号默认当前 UTC 日期，可用 --period 钉死）：
 
   public/vip/index.html                        落地页（橱窗 + 解锁状态）
   public/vip/unlock/index.html                 解锁中心（入口守卫 + 答题）
@@ -127,7 +127,14 @@ p>code,li>code{background:#ece7d8;padding:1px 5px;border-radius:3px;font-size:.9
 table{border-collapse:collapse;margin:14px 0;font-size:.92rem;max-width:100%}
 th,td{border:1px solid #dce3e6;padding:8px 12px}th{background:#f3f7f8}
 blockquote{margin:14px 0;padding:4px 16px;border-left:3px solid #7bb8bf;color:#5c6b70}
-.quiz-q{margin:16px 0;padding:16px 18px;border:1px solid #e2e8eb;border-radius:10px;background:#fbfcfd}
+.quiz-progress{display:inline-flex;align-items:center;gap:5px;margin:12px 0 4px;padding:5px 12px;border:1px solid #d9cfaa;border-radius:99px;background:#fffdf8;color:#806521;font-size:.82rem;font-weight:650}
+.quiz-q{margin:16px 0 12px;padding:22px 24px;border:1px solid #e2e8eb;border-radius:14px;background:#fbfcfd;box-shadow:0 6px 22px rgba(31,54,60,.05)}
+.quiz-q p{margin:4px 0 14px;font-size:1.04rem;line-height:1.65}
+.quiz-q label{display:flex;align-items:center;gap:9px;margin:8px 0;padding:11px 13px;border:1px solid #e2e8eb;border-radius:9px;cursor:pointer;transition:border-color .15s,background .15s}
+.quiz-q label:hover{background:#eef6f7;border-color:#b9d8dc}
+.quiz-q label.checked{border-color:#087e8b;background:#eaf7f8}
+.quiz-q input{accent-color:#087e8b;margin:0}
+.quiz-nav-tip{margin:2px 0 0;color:#687780;font-size:.85rem}
 .quiz-q p{margin:4px 0 10px}.quiz-q label{display:block;margin:8px 0;padding:8px 10px;\
 border-radius:7px;cursor:pointer}.quiz-q label:hover{background:#eef6f7}
 .quiz-q input{accent-color:#087e8b}
@@ -154,37 +161,38 @@ font-size:.78rem;background:#edf4f5;color:#527178;vertical-align:middle}
 # 隐藏剧情入口：本周仅注入一篇文章；文章阅读到 75% 后出现角色浮层。
 # click 记录对应剧情，再播放胸口钥匙飞出动画并进入 VIP 橱窗。
 _BADGE_TEMPLATE = """<div id="vip-gate" data-from="{frm}" aria-live="polite"><style>
-#vip-gate{position:fixed;inset:0;z-index:2147483000;display:none;place-items:center;padding:20px;
-background:rgba(15,23,28,.7);backdrop-filter:blur(7px);font-family:inherit}
-#vip-gate.on{display:grid}#vip-gate .story-card{position:relative;display:grid;grid-template-columns:210px 1fr;
-align-items:center;gap:22px;width:min(620px,100%);padding:26px 30px 24px;overflow:hidden;
+#vip-gate{position:fixed;z-index:2147483000;right:22px;bottom:22px;pointer-events:none;font-family:inherit}
+#vip-gate.on{display:block}#vip-gate .story-card{position:relative;display:grid;grid-template-columns:168px 1fr;
+pointer-events:auto;
+align-items:center;gap:18px;width:min(480px,calc(100vw - 44px));padding:20px 24px 20px;overflow:hidden;
 border:1px solid rgba(226,204,149,.68);border-radius:20px;background:linear-gradient(135deg,#fffdf8,#f5f0e4);
-box-shadow:0 24px 90px rgba(0,0,0,.34);animation:vipStoryIn .58s cubic-bezier(.2,.8,.2,1) both}
+box-shadow:0 18px 48px rgba(24,38,45,.18);animation:vipStoryIn .58s cubic-bezier(.2,.8,.2,1) both}
 #vip-gate[data-tier="vvip"] .story-card{background:linear-gradient(135deg,#fff,#edf1fb);border-color:#d7c98e}
-#vip-gate .story-art{width:100%;height:250px;object-fit:contain;align-self:end;transform:translateY(14px) scale(.92);
+#vip-gate .story-art{width:100%;height:190px;object-fit:contain;align-self:end;transform:translateY(10px) scale(.92);
 filter:drop-shadow(0 10px 16px rgba(53,54,42,.16));animation:vipSwordsmanIn .8s .12s cubic-bezier(.2,.8,.2,1) both}
 #vip-gate .story-copy{position:relative;z-index:1;color:#29363a}
 #vip-gate .story-kicker{font-size:11px;letter-spacing:.16em;font-weight:800;color:#a48745}
 #vip-gate[data-tier="vvip"] .story-kicker{color:#8273ac}
-#vip-gate .story-copy h2{margin:8px 0 10px;font-size:24px;line-height:1.35;color:#263238}
+#vip-gate .story-copy h2{margin:7px 0 9px;font-size:20px;line-height:1.35;color:#263238}
 #vip-gate .story-copy p{margin:0;color:#657278;font-size:14px;line-height:1.75}
-#vip-gate .story-enter{position:relative;margin-top:20px;padding:11px 18px;border:0;border-radius:9px;
+#vip-gate .story-enter{position:relative;margin-top:16px;padding:10px 15px;border:0;border-radius:9px;
 background:#25383b;color:#f7e9bd;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;box-shadow:0 5px 14px rgba(37,56,59,.18)}
 #vip-gate[data-tier="vvip"] .story-enter{background:#39334f;color:#f4e8be}
 #vip-gate .vvip-invite{margin-top:14px!important;font-size:12px!important}
 #vip-gate .vvip-invite button{padding:0;border:0;background:none;color:#88713d;font:inherit;text-decoration:underline;cursor:pointer}
-#vip-gate .story-close{position:absolute;z-index:3;top:12px;right:14px;width:34px;height:34px;border:0;
+#vip-gate .story-close{position:absolute;z-index:3;top:10px;right:11px;width:31px;height:31px;border:0;
 border-radius:50%;background:rgba(33,45,49,.08);color:#526066;font-size:22px;cursor:pointer}
-#vip-gate .story-key{position:fixed;z-index:5;left:calc(50% - 110px);top:calc(50% - 16px);width:42px;height:42px;opacity:0;pointer-events:none;
+#vip-gate .story-key{position:absolute;z-index:5;left:82px;top:104px;width:38px;height:38px;opacity:0;pointer-events:none;
 transform:translate(-50%,-50%) scale(.25) rotate(-30deg);color:#edcf78}
 #vip-gate.launching .story-key{animation:vipKeyFly .85s cubic-bezier(.2,.65,.25,1) forwards}
 @keyframes vipStoryIn{from{opacity:0;transform:translateY(24px) scale(.96)}to{opacity:1;transform:none}}
 @keyframes vipSwordsmanIn{from{opacity:0;transform:translate(-45px,35px) scale(.72)}to{opacity:1;transform:translateY(14px) scale(.92)}}
 @keyframes vipKeyFly{0%{opacity:0;transform:translate(-50%,30px) scale(.2) rotate(-30deg)}25%{opacity:1}
-100%{opacity:1;transform:translate(180px,-220px) scale(1.7) rotate(35deg)}}
-@media(max-width:560px){#vip-gate .story-card{grid-template-columns:1fr;gap:0;padding:20px 22px 22px;text-align:center}
-#vip-gate .story-art{height:190px;width:190px;justify-self:center;margin-top:-10px}
-#vip-gate .story-copy h2{font-size:21px}#vip-gate .story-key{left:50%;top:48%}}
+100%{opacity:1;transform:translate(190px,-260px) scale(1.6) rotate(35deg)}}
+@media(max-width:560px){#vip-gate{right:12px;left:12px;bottom:14px}
+#vip-gate .story-card{grid-template-columns:1fr;gap:0;padding:18px 18px 18px;text-align:center;width:100%}
+#vip-gate .story-art{height:150px;width:150px;justify-self:center;margin-top:-6px}
+#vip-gate .story-copy h2{font-size:19px}#vip-gate .story-key{left:50%;top:44%}}
 @media(prefers-reduced-motion:reduce){#vip-gate *,#vip-gate *:before{animation-duration:.01ms!important;transition:none!important}}
 </style><section class="story-card" role="dialog" aria-modal="true" aria-labelledby="vip-story-title">
 <button class="story-close" type="button" aria-label="稍后再说">×</button>
@@ -195,15 +203,18 @@ transform:translate(-50%,-50%) scale(.25) rotate(-30deg);color:#edcf78}
 <p class="vvip-invite">想进入真实工程项目？<button type="button" data-tier="vvip">查看 VVIP 隐藏剧情</button></p></div>
 <svg class="story-key" viewBox="0 0 48 48" aria-hidden="true"><path fill="currentColor" d="M17 4a13 13 0 1 0 10.9 20.1L31 27v5h5v5h5v7h7V29L37 18.1A13 13 0 0 0 17 4Zm0 8a5 5 0 1 1 0 10 5 5 0 0 1 0-10Z"/></svg>
 </section><script>(function(){var root=document.getElementById('vip-gate');if(!root)return;
-var article=document.getElementById('articleContent'),shown=false,closed=false;
-try{if(localStorage.getItem('vipStoryUnlocked')==='1')root.querySelector('[data-tier="vip"]').style.display='none';
+var article=document.getElementById('articleContent'),shown=false;
+var seenKey='vipStorySeen:'+root.getAttribute('data-from');
+try{if(localStorage.getItem(seenKey)==='1')return;
+if(localStorage.getItem('vipStoryUnlocked')==='1')root.querySelector('[data-tier="vip"]').style.display='none';
 if(localStorage.getItem('vvipStoryUnlocked')==='1')root.querySelector('[data-tier="vvip"]').style.display='none';}catch(e){}
-function threshold(){if(shown||closed||!article)return;try{if(localStorage.getItem('vipStoryUnlocked')==='1'&&localStorage.getItem('vvipStoryUnlocked')==='1'){closed=true;return;}}catch(e){}
+function threshold(){if(shown||!article)return;try{if(localStorage.getItem('vipStoryUnlocked')==='1'&&localStorage.getItem('vvipStoryUnlocked')==='1'){return;}}catch(e){}
 var r=article.getBoundingClientRect();
 var passed=window.scrollY+window.innerHeight-(window.scrollY+r.top);
-if(passed>=article.scrollHeight*.75){shown=true;root.classList.add('on');}}
+if(passed>=article.scrollHeight*.75){shown=true;try{localStorage.setItem(seenKey,'1');}catch(e){}
+root.classList.add('on');}}
 window.addEventListener('scroll',threshold,{passive:true});window.addEventListener('resize',threshold);setTimeout(threshold,500);
-root.querySelector('.story-close').addEventListener('click',function(){closed=true;root.classList.remove('on');});
+root.querySelector('.story-close').addEventListener('click',function(){shown=true;root.classList.remove('on');});
 root.querySelectorAll('[data-tier]').forEach(function(button){button.addEventListener('click',function(){
 var tier=button.getAttribute('data-tier');root.setAttribute('data-tier',tier);
 if(tier==='vvip'){root.querySelector('.story-art').src='/images/vip/sword-immortal-vvip.png';
@@ -306,9 +317,8 @@ def pick_article_for_period(pool, period):
 
 
 def current_period():
-    """期号 = 当前 UTC 自然周，如 ``2026-W51``。UTC 保证本机与 CI 一致。"""
-    year, week, _ = datetime.now(timezone.utc).isocalendar()
-    return "{}-W{:02d}".format(year, week)
+    """期号 = 当前 UTC 日期，如 ``2026-12-24``。UTC 保证本机与 CI 一致。"""
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
 
 def inject_badge(page_text, from_path):
@@ -533,10 +543,12 @@ def render_unlock_center(vvip=None):
 </div>
 <div id="s-quiz" class="screen">
   <h1>解锁中心<small class="status-chip" id="from-chip"></small></h1>
-  <p class="desc">共 <b id="q-total"></b> 题，全部答对即解锁全部精华。答错可重抽重答。</p>
+  <p class="desc">共 <b id="q-total"></b> 题，题目逐张出现。答完本轮才进入下一步；答错可重抽重答。</p>
+  <div class="quiz-progress"><b id="q-now">1</b> / <span id="q-total2"></span></div>
   <form id="quiz-form" onsubmit="return false;"></form>
   <div class="quiz-opts">
-    <button id="btn-submit">提交答案</button>
+    <button id="btn-next">回答这一题</button>
+    <button id="btn-submit" style="display:none">提交本轮答案</button>
     <button id="btn-reroll" class="alt" style="display:none">答错了，重抽一轮</button>
   </div>
   <div id="quiz-result" class="notice" style="display:none"></div>
@@ -603,19 +615,37 @@ function show(id){['s-guard','s-quiz','s-done','s-pay','s-down'].forEach(functio
   document.getElementById(s).classList.toggle('on', s===id);});}
 function pickN(arr,n){var c=arr.slice();for(var i=c.length-1;i>0;i--){
   var j=Math.floor(Math.random()*(i+1));var t=c[i];c[i]=c[j];c[j]=t;}return c.slice(0,n);}
-var ROUND=[];
+var ROUND=[],STEP=0;
 function renderQuiz(){
-  ROUND=pickN(QUESTIONS,PICK);
+  ROUND=pickN(QUESTIONS,PICK);STEP=0;
   document.getElementById('q-total').textContent=ROUND.length;
-  var f=document.getElementById('quiz-form');f.innerHTML='';
-  ROUND.forEach(function(q,qi){
-    var d=document.createElement('div');d.className='quiz-q';
-    var h='<p><b>Q'+(qi+1)+'.</b> '+q.stem+'</p>';
-    q.options.forEach(function(o,oi){
-      h+='<label><input type="radio" name="q'+qi+'" value="'+oi+'"> '+o+'</label>';});
-    d.innerHTML=h;f.appendChild(d);});
+  document.getElementById('q-total2').textContent=ROUND.length;
   document.getElementById('btn-reroll').style.display='none';
   document.getElementById('quiz-result').style.display='none';
+  renderStep();
+}
+function renderStep(){
+  var q=ROUND[STEP],f=document.getElementById('quiz-form');
+  document.getElementById('q-now').textContent=STEP+1;
+  document.getElementById('btn-next').style.display=STEP===ROUND.length-1?'none':'inline-block';
+  document.getElementById('btn-submit').style.display=STEP===ROUND.length-1?'inline-block':'none';
+  f.innerHTML='';
+  var d=document.createElement('div');d.className='quiz-q';
+  var h='<p><b>第 '+(STEP+1)+' 题</b><br>'+q.stem+'</p>';
+  q.options.forEach(function(o,oi){
+    h+='<label><input type="radio" name="q'+STEP+'" value="'+oi+'"> '+o+'</label>';});
+  h+='<p class="quiz-nav-tip">选择答案后，再点下方按钮进入下一题。</p>';
+  d.innerHTML=h;f.appendChild(d);
+  d.addEventListener('change',function(){
+    d.querySelectorAll('label').forEach(function(x){x.classList.remove('checked')});
+    var checked=d.querySelector('input:checked');if(checked)checked.closest('label').classList.add('checked');
+  });
+}
+function nextStep(){
+  var sel=document.querySelector('input[name="q'+STEP+'"]:checked');
+  var box=document.getElementById('quiz-result');
+  if(!sel){box.style.display='block';box.textContent='先回答这一题，才能进入下一题。';return;}
+  box.style.display='none';STEP++;renderStep();
 }
 var TIER='vip';
 function storeFull(j, sessionOnly){
@@ -727,6 +757,7 @@ var QUESTIONS=[],PICK=3,FROM=null;
     .then(function(q){
       QUESTIONS=q.questions||[];PICK=q.pick||3;
       show('s-quiz');renderQuiz();
+      document.getElementById('btn-next').onclick=nextStep;
       document.getElementById('btn-submit').onclick=grade;
       document.getElementById('btn-reroll').onclick=renderQuiz;
       document.getElementById('btn-claim').onclick=claim;
@@ -747,7 +778,7 @@ def main(argv=None):
     ap.add_argument("--site-dir", default="public",
                     help="站点产物根（寻宝注入的池子，默认 public）")
     ap.add_argument("--period", default=None,
-                    help="寻宝期号（默认当前 UTC 自然周；测试与复现用）")
+                    help="寻宝期号（默认当前 UTC 日期；测试与复现用）")
     ap.add_argument("--no-badge", action="store_true", help="跳过隐藏入口注入")
     ap.add_argument("--gen-key", action="store_true",
                     help="内容密钥缺失时生成一把（本地初始化用）")
