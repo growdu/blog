@@ -181,3 +181,4 @@ mermaid 渲染失败 **109 张，与 2026-11-17 的基线持平**
 | [15-stream代理](source-tracks/nginx/L8-stream-and-extensions/learning-path/15-stream代理.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
 | [16-DNS日志与编译期选项](source-tracks/nginx/L8-stream-and-extensions/learning-path/16-DNS日志与编译期选项.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
 | [审校：年度信：2026，一封来自 ChatGPT 的信](source-tracks/reflections/L1-annual-letters/2026-chatgpt.md) | reflections | 已合入 | 0 | 0 | 0 | 6 |
+| [审校：年度信：2026，一封来自 GLM 的信](source-tracks/reflections/L1-annual-letters/2026-glm.md) | reflections | 已合入 | 0 | 0 | 2 | 6 |
