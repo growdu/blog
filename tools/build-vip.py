@@ -160,6 +160,26 @@ font-size:.78rem;background:#edf4f5;color:#527178;vertical-align:middle}
 
 # 隐藏剧情入口：本周仅注入一篇文章；文章阅读到 75% 后出现角色浮层。
 # click 记录对应剧情，再播放胸口钥匙飞出动画并进入 VIP 橱窗。
+_STORY_LOADER_TEMPLATE = """<div id="vip-story-root" data-from="{frm}" aria-live="polite"></div>
+<script src="/vip/story.js" defer></script>"""
+
+_STORY_BOOTSTRAP_TEMPLATE = """(function(){var root=document.getElementById('vip-story-root');if(!root)return;
+var here=location.pathname.replace(/index\\.html$/,'');
+function pick(list){if(!list||!list.length)return null;var pool=list.filter(function(x){return x!==here});
+if(!pool.length)pool=list;return pool[Math.floor(Math.random()*pool.length)];}
+fetch('/vip/story-manifest.json').then(function(r){if(!r.ok)throw 0;return r.json();}).then(function(m){
+var current=null;try{current=localStorage.getItem('vipStoryCurrent');}catch(e){}
+if(!current)current=m.target;if(current!==here)return;
+var seenKey='vipStorySeen:'+here;try{if(localStorage.getItem(seenKey)==='1')return;}catch(e){}
+fetch('/vip/story.html').then(function(r){if(!r.ok)throw 0;return r.text();}).then(function(html){
+var range=document.createRange();var frag=range.createContextualFragment(html);
+document.body.appendChild(frag);var gate=document.getElementById('vip-gate');
+if(gate)requestAnimationFrame(function(){gate.classList.add('on');});
+try{localStorage.setItem(seenKey,'1');var next=pick(m.pool);if(next)localStorage.setItem('vipStoryCurrent',next);}catch(e){}});
+}).catch(function(){});})();"""
+
+# 隐藏剧情入口：本周仅注入一篇文章；文章阅读到 75% 后出现角色浮层。
+
 _BADGE_TEMPLATE = """<div id="vip-gate" data-from="{frm}" aria-live="polite"><style>
 #vip-gate{position:fixed;z-index:2147483000;right:22px;bottom:22px;pointer-events:none;font-family:inherit}
 #vip-gate.on{display:block}#vip-gate .story-card{position:relative;display:grid;grid-template-columns:168px 1fr;
@@ -836,17 +856,41 @@ def main(argv=None):
     (out / "gate.json").write_text(json.dumps({
         "period": period, "pool_size": len(pool), "target": target,
     }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    page_path = site / target
-    page_text = page_path.read_text(encoding="utf-8")
-    if 'id="vip-gate"' in page_text:
-        # 重跑构建时 hexo 已重写该页，锚点仍在、旧徽标已被冲掉——这是正常
-        # 路径；但同页已有徽标说明池子或锚点变了，宁可问一句也不双注入。
-        raise SystemExit("错误：{} 里已有隐藏入口——重复注入会变成双入口，"
-                         "先查池子与锚点再跑。".format(target))
-    from_path = "/" + target.replace("index.html", "")
-    page_path.write_text(inject_badge(page_text, from_path), encoding="utf-8")
-    print("隐藏入口注入：{} 篇文章的池子，期 {} 命中 {}（恰好一篇）".format(
-        len(pool), period, target))
+    # 共享资产：story.html 是真正的剧情卡；story.js 是每个文章页都要有的
+    # 轻量调度器。目标在访客本地随机轮换——每次出现后立刻换到另一篇。
+    (out / "story.html").write_text(_BADGE_TEMPLATE, encoding="utf-8")
+    (out / "story.js").write_text(_STORY_BOOTSTRAP_TEMPLATE, encoding="utf-8")
+    manifest = {
+        "period": period, "target": "/" + target.replace("index.html", ""),
+        "pool": ["/" + p.replace("index.html", "") for p in pool],
+    }
+    (out / "story-manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, separators=(",", ":")) + "\n",
+        encoding="utf-8")
+    (out / "gate.json").write_text(json.dumps({
+        "period": period, "pool_size": len(pool),
+        "target": "/" + target.replace("index.html", ""),
+    }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    import re
+    injected = 0
+    for rel in pool:
+        page_path = site / rel
+        text = page_path.read_text(encoding="utf-8")
+        # 清掉旧版整段徽标，避免一次部署里同时存在重卡和轻量调度器。
+        text = re.sub(r'<div id="vip-gate".*?</script></div>', '', text,
+                      flags=re.S)
+        if 'id="vip-story-root"' not in text:
+            anchor = '<div class="tag_share"'
+            if text.count(anchor) != 1:
+                raise SystemExit("错误：{} 的 tag_share 锚点出现 {} 次（应为 1）——"
+                                 "页面结构变了，注入不敢下手。".format(rel, text.count(anchor)))
+            from_path = "/" + rel.replace("index.html", "")
+            text = text.replace(anchor, _STORY_LOADER_TEMPLATE.replace("{frm}", _e(from_path)) + anchor, 1)
+            injected += 1
+        page_path.write_text(text, encoding="utf-8")
+    print("隐藏入口注入：{} 篇文章装上轻量调度器（新增 {}）；首篇 {}，后续本地随机轮换".format(
+        len(pool), injected, manifest["target"]))
     return 0
 
 
