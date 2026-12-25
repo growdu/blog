@@ -17,3 +17,4 @@ tags:
 
 - [集群通信与算力调度：多卡、多机、多集群](./cluster-communication-and-scheduling/index.md) —— 起步文
 - [GPU 集群的落地手册：通信调优、故障排查与容量规划](./gpu-cluster-operations-runbook/index.md) —— 深挖文
+- [GPU 在等哪一段数据？](gpudirect-rdma-and-data-pipeline/index.md) —— 进阶文

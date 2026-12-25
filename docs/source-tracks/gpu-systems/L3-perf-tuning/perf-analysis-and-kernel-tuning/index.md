@@ -8,14 +8,9 @@ description: "用 Nsight Compute 说清一个 kernel 慢在哪：访存受限还
 | --- | --- | --- |
 | growdu | 初稿。这篇是「算力与系统」合集 L3 系列的起步文：讲清性能分析的两步（nsys 看时间线、ncu 看单个 kernel 内部），Roofline 判据（访存受限 vs 计算受限）、占用率与它的真实含义、ncu 的四类必看指标（SM 吞吐、显存吞吐、DRAM 吞吐、warp 停顿原因），然后给六个可执行的改法 —— 合并访存、向量化访存、寄存器压力与 spill、分块与共享内存、算子融合、Tensor Core —— 每个都说明「什么时候该用、怎么验证、什么时候不值得」。工具选项与指标名取自 NVIDIA 官方文档；**本文没有在目标硬件上跑过 profile**，示例数字只作示意量级，不作基准结论。核对时间 2026-12-06。 | 2026-12-06 |
 
-> 本文是「算力与系统」合集 L3 系列的起步文。同系列：
+> **怎么找到最耗时的算子？** 第二节选分析工具，第五节对照症状，第七节按步骤复测。
 >
-> - 性能分析与算子调优 —— **本文**
->
-> 相邻阶段：
->
-> - [写你的第一个 CUDA kernel](../../L2-cuda-kernel/first-cuda-kernel/index.md) —— 上一阶段
-> - 训练并行与显存优化 —— 下一个阶段
+> 延伸阅读　[分块为什么能加速矩阵乘？](../matmul-optimization-tiles-and-tensor-cores/index.md) · [什么时候值得手写算子？](../dsl-and-library-kernels/index.md)
 
 上一篇你能写出一个正确、不慢得离谱的 kernel。这篇解决下一个问题：
 **当它确实慢的时候，你凭什么知道它慢在哪？**
@@ -49,6 +44,17 @@ L2 命中率多少、时钟有没有降下来……
 ---
 
 ## 二、两把尺子：nsys 与 ncu 的分工
+
+```mermaid
+flowchart TD
+    Q{"nsys 时间线上 GPU 持续忙碌吗"} -->|是| A["定位耗时最长的核函数"]
+    Q -->|否| B["找到空档前的事件"]
+    A --> C["用 ncu 检查访存与计算"]
+    B --> D["检查主机提交、拷贝和同步"]
+    style Q fill:#164465,color:#fff,stroke:#164465
+    style C fill:#d4f5ee,color:#10463e,stroke:#349889
+    style D fill:#e0edff,color:#16365d,stroke:#608ac4
+```
 
 上一阶段提过，这里说得更细。
 

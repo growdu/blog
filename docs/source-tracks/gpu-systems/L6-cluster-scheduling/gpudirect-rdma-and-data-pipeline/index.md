@@ -8,15 +8,9 @@ description: "训练里数据怎么喂进 GPU：主机到设备、设备到网�
 | --- | --- | --- |
 | growdu | 初稿。这篇是「算力与系统」合集 L6 系列的进阶文：讲数据进显存的三条路 —— 主机内存到设备（多进程 DataLoader 的内存与 CPU 争抢、prefetch 深度、`pin_memory` 何时失效、小文件放大）、设备到网卡（GPUDirect RDMA 绕过了什么、NCCL 何时走 GDR、IB 与 RoCE 的差异、小消息为何被延迟主导）、存储到显存（GPUDirect Storage 与 cuFile、page cache 的双刃剑、分布式存储的带宽账、checkpoint 的同步/分片/异步各自卡在哪），最后给一张症状→查法→改法的错配表。机制与配置项取自 CUDA GPUDirect RDMA、NCCL 环境变量、GPUDirect Storage、PyTorch DataLoader 与 Distributed Checkpoint 的官方文档；**本文没有在目标硬件上实测**，带宽是标称值或按公式推导，核对时间 2026-12-07。 | 2026-12-07 |
 
-> 本文是「算力与系统」合集 L6 系列的进阶文。同系列：
+> **GPU 在等哪一段数据？** 主机拷贝看第二节，跨机传输看第三节，存储读取看第四节。
 >
-> - [集群通信与算力调度](../cluster-communication-and-scheduling/index.md) —— 起步文
-> - [GPU 集群的落地手册](../gpu-cluster-operations-runbook/index.md) —— 深挖文
->
-> 相邻阶段：
->
-> - [主机与设备之间的数据搬运](../../L1-cpu-to-gpu/host-device-transfer-overlap/index.md) —— L1 进阶文，本文的上半段
-> - [推理优化与调度](../../L5-inference-serving/inference-optimization-and-scheduling/index.md) —— 上一阶段
+> 延伸阅读　[拷贝能和计算重叠吗？](../../L1-cpu-to-gpu/host-device-transfer-overlap/index.md) · [训练卡住先查什么？](../gpu-cluster-operations-runbook/index.md)
 
 L1 那篇把单机这一段讲透了：pinned 内存、pageable 内存为什么让 `cudaMemcpyAsync` 悄悄变同步、双缓冲与流、DataLoader 的三个旋钮、统一内存的取舍。它的结尾写着「多卡之间的搬运、RDMA / GPUDirect、显存不够时的 offload 属于 L6」，这一篇接的就是这三件事。
 
@@ -25,6 +19,17 @@ L1 那篇把单机这一段讲透了：pinned 内存、pageable 内存为什么�
 ---
 
 ## 一、先把三条路的账算清楚
+
+```mermaid
+flowchart TD
+    Q{"数据来自本机存储吗"} -->|是| A["测读取和解码耗时"]
+    Q -->|否| B["检查远端数据来源"]
+    A --> C["对比缓存命中前后的吞吐"]
+    B --> D["分开测网络传输和主机中转"]
+    style Q fill:#164465,color:#fff,stroke:#164465
+    style C fill:#d4f5ee,color:#10463e,stroke:#349889
+    style D fill:#e0edff,color:#16365d,stroke:#608ac4
+```
 
 ### 1.1 三条路的带宽不在一个量级
 

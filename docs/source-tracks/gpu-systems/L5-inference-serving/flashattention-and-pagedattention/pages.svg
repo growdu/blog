@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 284" width="540" height="284" font-family="sans-serif" font-size="19" text-anchor="middle">
+<title>块表  /  一个请求的 10 个 token</title>
+<rect width="540" height="284" rx="16" fill="#10273d"/>
+<text x="24" y="38" text-anchor="start" fill="white" font-weight="bold" font-size="22">块表  /  一个请求的 10 个 token</text>
+<text x="65" y="87" fill="#d6e7f6">位置</text>
+<rect x="122" y="60" width="127" height="42" rx="7" fill="#5de0c7"/><text x="185.5" y="88" fill="#10273d">0–3</text>
+<rect x="254" y="60" width="127" height="42" rx="7" fill="#93c5ff"/><text x="317.5" y="88" fill="#10273d">4–7</text>
+<rect x="386" y="60" width="127" height="42" rx="7" fill="#ffc978"/><text x="449.5" y="88" fill="#10273d">8–9</text>
+<text x="65" y="145" fill="#d6e7f6">逻辑块</text>
+<rect x="122" y="118" width="127" height="42" rx="7" fill="#5de0c7"/><text x="185.5" y="146" fill="#10273d">0</text>
+<rect x="254" y="118" width="127" height="42" rx="7" fill="#93c5ff"/><text x="317.5" y="146" fill="#10273d">1</text>
+<rect x="386" y="118" width="127" height="42" rx="7" fill="#ffc978"/><text x="449.5" y="146" fill="#10273d">2</text>
+<text x="65" y="203" fill="#d6e7f6">物理块</text>
+<rect x="122" y="176" width="127" height="42" rx="7" fill="#5de0c7"/><text x="185.5" y="204" fill="#10273d">7</text>
+<rect x="254" y="176" width="127" height="42" rx="7" fill="#93c5ff"/><text x="317.5" y="204" fill="#10273d">2</text>
+<rect x="386" y="176" width="127" height="42" rx="7" fill="#ffc978"/><text x="449.5" y="204" fill="#10273d">5</text>
+<text x="270" y="265" fill="#b3ccdf" font-size="17">每块容纳 4 个 token。最后一块还有 2 个空位。</text></svg>

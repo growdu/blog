@@ -140,3 +140,9 @@
 })();
 </script>
 <% } %>
+
+<%# GPU 合集共享交互实验（线程索引 / 矩阵分块 / KV 分页）。只有标记 gpu_lab 的文章加载。 %>
+<% if (page.gpu_lab) { %>
+<link rel="stylesheet" href="<%- url_for("/css/gpu-labs.css") %>">
+<script defer src="<%- url_for("/js/gpu-labs.js") %>"></script>
+<% } %>

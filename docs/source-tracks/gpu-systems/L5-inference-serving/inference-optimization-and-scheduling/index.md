@@ -8,14 +8,9 @@ description: "推理怎么省、怎么快：KV cache 的账、连续批处理与
 | --- | --- | --- |
 | growdu | 初稿。这篇是「算力与系统」合集 L5 系列的起步文：先算清推理的显存账（权重 + KV cache + 激活），再讲 KV cache 的管理（PagedAttention、prefix caching）、批处理的三种形态（静态批、连续批处理、分块 prefill）、量化怎么选（AWQ/GPTQ/FP8 的口径），然后讲 Prefill/Decode 分离与投机解码，最后给指标口径（TTFT / TPOT / ITL / Goodput / 吞吐）与一句「先量哪三个数」的落地建议。框架能力口径取自 vLLM、SGLang、TensorRT-LLM、FlashAttention 官方文档；**本文没有实测吞吐**，数字是公式推导与官方口径，核对时间 2026-12-06。 | 2026-12-06 |
 
-> 本文是「算力与系统」合集 L5 系列的起步文。同系列：
+> **首字慢还是逐字慢？** 线上排查先看第七节的指标，再回到第三、五节检查批处理和请求阶段。
 >
-> - 推理优化与调度 —— **本文**
->
-> 相邻阶段：
->
-> - [训练并行与显存优化](../../L4-training-parallel/training-parallelism-and-memory/index.md) —— 上一阶段
-> - 集群通信与算力调度 —— 下一个阶段
+> 延伸阅读　[两种 Attention 分别省了什么？](../flashattention-and-pagedattention/index.md) · [训练显存花在哪？](../../L4-training-parallel/training-parallelism-and-memory/index.md)
 
 训练的目标是「把模型训出来」，推理的目标是「**让模型答得快、答得起**」。
 两者的优化方向常常相反：
@@ -399,6 +394,17 @@ Decode 阶段每生成一个 token 都要把整个模型读一遍 —— **但�
 ---
 
 ## 七、指标：怎么读推理的性能
+
+```mermaid
+flowchart TD
+    Q{"慢在首个 token 之前吗"} -->|是| A["拆出排队和预填充时间"]
+    Q -->|否| B["按请求统计相邻输出间隔"]
+    A --> C["对照队列长度与输入长度"]
+    B --> D["对照解码批量与缓存占用"]
+    style Q fill:#164465,color:#fff,stroke:#164465
+    style C fill:#d4f5ee,color:#10463e,stroke:#349889
+    style D fill:#e0edff,color:#16365d,stroke:#608ac4
+```
 
 这是**最容易被糊弄**的部分。**同一个「快」，可以指完全不同的东西。**
 

@@ -10,7 +10,7 @@
       "order": 0,
       "role": "core",
       "status": "published",
-      "summary": "把 CPU 的循环原样搬到 GPU 上通常慢几十倍。这篇讲清原因：执行模型、内存模型、编程模型三次转向，以及 SM / warp / Tensor Core / 三级内存的硬件地图，和一条可执行的迁移路径。"
+      "summary": "从一个循环判断哪些迭代能并行、数据搬运是否划算，再看线程组织、访存和 CUDA 迁移步骤。"
     },
     {
       "id": "L1-cpu-to-gpu-host-device-transfer-overlap",

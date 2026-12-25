@@ -267,9 +267,9 @@
       "id": "gpu-systems",
       "title": "算力与系统 · GPU 编程",
       "icon": "fas fa-microchip",
-      "summary": "从 CPU 编程转向 GPU 编程：并行思维的三次转向、写第一个 CUDA kernel、性能分析与算子调优、训练并行与显存优化、推理优化与调度、集群通信与算力调度",
+      "summary": "第一次写 CUDA，按 L1 → L2 → L3 学会拆循环、验结果、找瓶颈。已有项目可以直接看 L4 训练显存、L5 推理延迟或 L6 集群排障。",
       "audience": "想把模型跑在 GPU 上、跑快、跑省的人。默认你会写代码，没碰过 GPU。",
-      "goal": "走完这条线，你知道 GPU 的执行模型和内存模型是怎么反着来的，能独立写出一个正确且不慢的 CUDA kernel，能用 ncu 说清一个 kernel 慢在哪，能算清训练和推理的显存账并选对并行策略与优化手段，最后能把多卡多机的集群管起来——并且知道每一层优化最终换算成「每美元多少 token」。",
+      "goal": "能用向量加验证线程索引，用时间线区分搬运与计算开销，再根据显存预算和延迟目标选择并行或调度策略。",
       "track_match": [
         {
           "path_prefix": "source-tracks/gpu-systems/"
@@ -280,7 +280,7 @@
           "id": "L1",
           "dir": "L1-cpu-to-gpu",
           "title": "GPU 编程入门：从 CPU 到 GPU",
-          "goal": "先把 GPU 的执行模型、内存模型、编程模型讲清楚：为什么把 CPU 的循环原样搬过去通常慢几十倍，以及三次思维转向该怎么改。",
+          "goal": "循环里的每次迭代能独立执行吗？先拆分线程任务，再估算数据往返 GPU 的时间。",
           "match": [
             {
               "path_prefix": "source-tracks/gpu-systems/L1-cpu-to-gpu/"
@@ -291,7 +291,7 @@
           "id": "L2",
           "dir": "L2-cuda-kernel",
           "title": "写你的第一个 CUDA kernel",
-          "goal": "动手写：搭一个能编译能跑的最小项目，写出合并访存的向量加、warp shuffle 与共享内存两级归约，并第一次用 nsys / ncu 量时间。",
+          "goal": "跑通向量加，再写分块归约。用 CPU 结果做对照，排查越界、精度误差和竞态。",
           "match": [
             {
               "path_prefix": "source-tracks/gpu-systems/L2-cuda-kernel/"
@@ -302,7 +302,7 @@
           "id": "L3",
           "dir": "L3-perf-tuning",
           "title": "性能分析与算子调优",
-          "goal": "用 ncu 说清一个 kernel 慢在哪：Roofline 判据、占用率的真实含义、warp 停顿原因，然后按结论改——合并访存、向量化访存、寄存器压力、共享内存分块、算子融合、Tensor Core。",
+          "goal": "先用时间线定位耗时，再用矩阵乘练习分块，最后比较手写算子、DSL 和现成库。",
           "match": [
             {
               "path_prefix": "source-tracks/gpu-systems/L3-perf-tuning/"
@@ -313,7 +313,7 @@
           "id": "L4",
           "dir": "L4-training-parallel",
           "title": "训练并行与显存优化",
-          "goal": "训练怎么切：数据并行、张量并行、流水线并行、序列并行与专家并行各自切什么、通信代价多大；ZeRO 与 FSDP 怎么把显存账算平；MFU 怎么读。",
+          "goal": "单卡放不下模型时，先算各项显存，再决定切分什么、怎样安排流水线和跨卡通信。",
           "match": [
             {
               "path_prefix": "source-tracks/gpu-systems/L4-training-parallel/"
@@ -324,7 +324,7 @@
           "id": "L5",
           "dir": "L5-inference-serving",
           "title": "推理优化与调度",
-          "goal": "推理怎么省：KV cache 的账与 PagedAttention、连续批处理与分块 prefill、量化怎么选、Prefill/Decode 分离与投机解码，以及 TTFT / TPOT / Goodput 怎么读。",
+          "goal": "首字慢还是逐字输出慢？从延迟指标定位阶段，再看批处理、注意力计算和缓存管理。",
           "match": [
             {
               "path_prefix": "source-tracks/gpu-systems/L5-inference-serving/"
@@ -335,7 +335,7 @@
           "id": "L6",
           "dir": "L6-cluster-scheduling",
           "title": "集群通信与算力调度",
-          "goal": "多卡到多机：NCCL 的集合通信与拓扑、分层归约、Kubernetes 上的 GPU Operator 与 gang 调度与拓扑感知，以及故障、掉卡与成本怎么管。",
+          "goal": "多卡扩展后吞吐没上去？沿着通信、调度和数据输入三条线排查。",
           "match": [
             {
               "path_prefix": "source-tracks/gpu-systems/L6-cluster-scheduling/"

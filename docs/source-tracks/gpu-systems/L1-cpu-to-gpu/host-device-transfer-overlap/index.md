@@ -8,14 +8,9 @@ description: "数据搬运比计算慢多少、为什么 pageable 内存让 cuda
 | --- | --- | --- |
 | growdu | 初稿。这篇是「算力与系统」合集 L1 系列的进阶文：起步文讲的是「三次思维转向」，这篇讲「生产里会卡在哪、拿什么抓手解决」—— 带宽差多少个量级、pageable 内存为什么让 `cudaMemcpyAsync` 悄悄变同步、pinned 内存的机制与代价、双缓冲与流怎么把拷贝藏进计算、DataLoader 的三个旋钮、统一内存与 zero-copy 的取舍，最后给一张排查清单。异步语义取自 CUDA Runtime API 的「API synchronization behavior」文档；**本文没有在具体机型上实测**，带宽是官方规格、百分比是按规格算的量级，核对时间 2026-12-07。 | 2026-12-07 |
 
-> 本文是「算力与系统」合集 L1 系列的进阶文。同系列：
+> **拷贝能和计算重叠吗？** 先看第四节的双缓冲。用 PyTorch 时接着看第五节。
 >
-> - [从 CPU 到 GPU：并行思维的三次转向](../cpu-to-gpu-paradigm/index.md) —— 起步文
-> - **主机与设备之间的数据搬运：为什么你的 kernel 在等 PCIe** —— **本文**
->
-> 相邻阶段：
->
-> - [写你的第一个 CUDA kernel：从向量加到分块归约](../../L2-cuda-kernel/first-cuda-kernel/index.md) —— 下一个阶段
+> 延伸阅读　[CPU 循环怎么拆给线程？](../cpu-to-gpu-paradigm/index.md) · [GPU 在等哪一段数据？](../../L6-cluster-scheduling/gpudirect-rdma-and-data-pipeline/index.md)
 
 起步文里有一句话：GPU 靠「多」而不是「快」来隐藏延迟。
 
@@ -167,6 +162,8 @@ pinned 内存不是免费的：
 ---
 
 ## 四、双缓冲：把拷贝藏进计算
+
+![双缓冲  /  同一列表示同一时段](./overlap.svg)
 
 ### 4.1 前提：流不能互相阻塞
 

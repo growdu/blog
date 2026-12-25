@@ -1,4 +1,6 @@
 ---
+gpu_lab: true
+---
 description: "从零写一个能跑的 CUDA 项目：.cu 文件、nvcc 编译、线程索引、越界检查、错误检查惯用法，然后写出合并访存的向量加、warp shuffle + 共享内存两级归约，并用 nsys / ncu 做第一次量测。"
 ---
 
@@ -8,14 +10,9 @@ description: "从零写一个能跑的 CUDA 项目：.cu 文件、nvcc 编译、
 | --- | --- | --- |
 | growdu | 初稿。这篇是「算力与系统」合集 L2 系列的起步文：先搭一个能编译能跑的最小 CUDA 项目（.cu 文件、nvcc 命令行、错误检查惯用法），再写三个递进的 kernel —— 合并访存的向量加、warp shuffle 归约、warp + 共享内存的两级归约；讲清线程索引怎么算、越界检查为什么不能省、`__syncthreads()` 两侧的竞态、浮点累加顺序带来的误差，以及第一次用 nsys / ncu 量时间。代码在 sm_86（RTX 3060 12GB）上编译通过并跑出正确结果 —— 性能数字只给量级，不当基准结论。核对时间 2026-12-06；CUDA 工具链与硬件规格以 NVIDIA 官方文档为准。 | 2026-12-06 |
 
-> 本文是「算力与系统」合集 L2 系列的起步文。同系列：
+> **怎样跑通向量加？** 先完成前四节，核对输出后再做第五节的归约。
 >
-> - 写你的第一个 CUDA kernel：从向量加到分块归约 —— **本文**
->
-> 相邻阶段：
->
-> - [从 CPU 到 GPU：并行思维的三次转向](../../L1-cpu-to-gpu/cpu-to-gpu-paradigm/index.md) —— 先读这篇
-> - 性能分析与算子调优 —— 怎么用 ncu 说出「慢在哪」
+> 延伸阅读　[结果偶尔算错怎么办？](../kernel-correctness-and-debugging/index.md) · [怎么找到最耗时的算子？](../../L3-perf-tuning/perf-analysis-and-kernel-tuning/index.md)
 
 上一篇讲了三次思维转向。这篇动手：**把一个 CPU 上正确的程序，翻译成一个 GPU 上正确且快的 kernel**。
 
@@ -258,7 +255,37 @@ vector_add<<<blocks, threads>>>(d_a, d_b, d_c, n);
 
 ---
 
+<div class="gpu-lab" data-gpu-lab="cuda">
+  <h4>交互实验：CUDA 线程索引与越界保护</h4>
+  <p class="gpu-lab-note">按 block 步进观察 <code>globalIdx = blockIdx.x × blockDim.x + threadIdx.x</code>。红色格子是最后一组越界线程；它们必须被 <code>if (i &lt; n)</code> 拦住。</p>
+  <div class="gpu-lab-toolbar"></div>
+  <div class="gpu-lab-controls"></div>
+  <div class="gpu-lab-stage"></div>
+  <div class="gpu-lab-status" data-status></div>
+  <noscript><p class="gpu-lab__static">浏览器未启用 JavaScript。规则不变：最后一组 block 中，超过 n 的线程会走到保护分支，不能读写内存。</p></noscript>
+</div>
+
 ## 四、第一个 kernel：向量加
+
+![向量加  /  6 个元素，启动 8 个线程](./threads.svg)
+
+**在 CPU 上核对索引**。把每个线程要做的事写成 Python 循环，看看最后两个线程去了哪里。
+
+```python
+a = list(range(6))
+b = [10] * len(a)
+out = [None] * len(a)
+width = 4
+for block in range((len(a) + width - 1) // width):
+    for thread in range(width):
+        i = block * width + thread
+        if i < len(a):
+            out[i] = a[i] + b[i]
+assert out == [10, 11, 12, 13, 14, 15]
+print(out)
+```
+
+把 width 改成 5。启动的线程数变成 10，输出仍应相同。这个实验只验证索引，不模拟执行顺序。
 
 ### 4.1 完整代码
 

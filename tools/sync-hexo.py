@@ -649,6 +649,7 @@ PASSTHROUGH_SCALAR_FIELDS = (
     "cover",
     "reprintPolicy",
     "kind",
+    "gpu_lab",
 )
 
 

@@ -1,4 +1,6 @@
 ---
+gpu_lab: true
+---
 description: "手写矩阵乘的三代优化：朴素实现为什么慢、共享内存分块与双缓冲怎么救、向量化访存与 Tensor Core 怎么接上，以及一条完整的「矩阵乘打满 Tensor Core」的路线。"
 ---
 
@@ -8,15 +10,9 @@ description: "手写矩阵乘的三代优化：朴素实现为什么慢、共享
 | --- | --- | --- |
 | growdu | 初稿。这篇是「算力与系统」合集 L3 系列的深挖文：把「写矩阵乘」这件事拆成三代 —— ①朴素三重循环，②共享内存分块 + 双缓冲 + 向量化访存，③Tensor Core（WMMA / `mma.sync`）。每代都给出：为什么慢（算术强度、访存量、指令数）、改了什么、收益从哪来、怎么验证、什么时候不值得。还给了三张账（访存账、指令账、同步账）、一个完整的调优决策顺序，以及「面试里怎么讲」的答法。API 与指令口径取自 NVIDIA CUDA 官方文档与 CUTLASS / cuBLAS 文档；**本文没有在目标硬件上跑过基准**，所有加速比是**按公式推导的上界**，不是实测值。核对时间 2026-12-06。 | 2026-12-06 |
 
-> 本文是「算力与系统」合集 L3 系列的深挖文。同系列：
+> **分块为什么能加速矩阵乘？** 对照第二、三节，数一数同一块数据被读取了几次。
 >
-> - [性能分析与算子调优：先说清慢在哪，再动手](../perf-analysis-and-kernel-tuning/index.md) —— 起步文
-> - **矩阵乘的三代优化：从一行代码到打满 Tensor Core** —— **本文**
->
-> 相邻阶段：
->
-> - [写你的第一个 CUDA kernel](../../L2-cuda-kernel/first-cuda-kernel/index.md) —— 上一阶段
-> - [训练并行与显存优化](../../L4-training-parallel/training-parallelism-and-memory/index.md) —— 下一个阶段
+> 延伸阅读　[怎么找到最耗时的算子？](../perf-analysis-and-kernel-tuning/index.md) · [什么时候值得手写算子？](../dsl-and-library-kernels/index.md)
 
 上一篇讲了**怎么量**：用 ncu 说清一个 kernel 慢在哪。这一篇拿**矩阵乘**当标本，
 把「量出来的结论 → 怎么改」这条路走完一遍。
@@ -190,7 +186,19 @@ M=N=K=4096 时：4096 × 1.34×10⁸ 字节 ÷ 335 GB/s ≈ **1.6 秒**。
 
 ## 三、第二代：共享内存分块 + 双缓冲 + 向量化
 
+![分块乘法  /  跟踪一个输出块](./tile.svg)
+
 这一代有三个改动，每一个都能单独解释收益。
+
+<div class="gpu-lab" data-gpu-lab="matmul">
+  <h4>交互实验：一次输出块的分块乘法</h4>
+  <p class="gpu-lab-note">只跟踪 C 左上角的一个输出块。每一步把 A、B 的对应片段搬进共享内存，随后在片上做乘加；浅蓝色是本段需要的输入片段。</p>
+  <div class="gpu-lab-toolbar"></div>
+  <div class="gpu-lab-controls"></div>
+  <div class="gpu-lab-stage"></div>
+  <div class="gpu-lab-status" data-status></div>
+  <noscript><p class="gpu-lab__static">浏览器未启用 JavaScript。规则不变：按 K 方向分块，A 和 B 片段进入共享内存后，会被同一个输出块内的多个线程复用。</p></noscript>
+</div>
 
 ### 3.1 改动一：分块（tiling）—— 把冗余访存塞进片上
 

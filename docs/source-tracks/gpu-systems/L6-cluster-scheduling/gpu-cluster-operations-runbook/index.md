@@ -8,15 +8,9 @@ description: "GPU 集群的落地手册：集合通信怎么调、训练卡死�
 | --- | --- | --- |
 | growdu | 初稿。这篇是「算力与系统」合集 L6 系列的深挖文：把上一系列的「有哪些东西」变成「出事了怎么办」的 runbook —— ①**集合通信调优**：Ring/Tree/NVLS 怎么选、通信量与时间怎么算、怎么用 NCCL 的日志反推拓扑识别对不对；②**训练卡死**：五种典型症状、每种的定位步骤与判定依据、为什么「通信挂死」几乎总是别的问题先坏；③**拓扑感知调度**：怎么保证 TP 组不跨节点、`NCCL_SOCKET_IFNAME` 与网卡绑定的关系；④**告警**：哪些指标必须告警、哪些是噪声、怎么定阈值；⑤**容量与成本**：MFU、卡时、显存池怎么算、什么指标该盯。命令与配置项取自 NCCL / Kubernetes / GPU Operator / DCGM 官方文档；**本文没有在多机 GPU 集群上实测**，所有带宽与时间是标称值或按公式推导，核对时间 2026-12-06。 | 2026-12-06 |
 
-> 本文是「算力与系统」合集 L6 系列的深挖文。同系列：
+> **训练卡住先查什么？** 从第零节的归因树开始。作业挂起直读第二节，规划扩容看第五节。
 >
-> - [集群通信与算力调度：多卡、多机、多集群](../cluster-communication-and-scheduling/index.md) —— 起步文
-> - **GPU 集群的落地手册：通信调优、故障排查与容量规划** —— **本文**
->
-> 相邻阶段：
->
-> - [推理优化与调度](../../L5-inference-serving/inference-optimization-and-scheduling/index.md) —— 上一阶段
-> - [训练并行与显存优化](../../L4-training-parallel/training-parallelism-and-memory/index.md) —— 相邻阶段（通信为什么必须有）
+> 延伸阅读　[多卡作业怎么跑起来？](../cluster-communication-and-scheduling/index.md) · [GPU 在等哪一段数据？](../gpudirect-rdma-and-data-pipeline/index.md)
 
 上一篇讲了「有哪些东西」：五种集合通信、三种拓扑、K8s 调度、几种故障。
 这一篇讲**「出事了怎么办」** —— 一份按**故障类型**组织的 runbook。
@@ -29,6 +23,17 @@ description: "GPU 集群的落地手册：集合通信怎么调、训练卡死�
 ---
 
 ## 零、先看全局：一次作业失败的归因树
+
+```mermaid
+flowchart TD
+    Q{"所有进程都进入同一次集合通信了吗"} -->|是| A["核对消息大小与通信日志"]
+    Q -->|否| B["定位最后到达的进程"]
+    A --> C["复现同规模通信并检查链路"]
+    B --> D["回查数据加载、异常和同步点"]
+    style Q fill:#164465,color:#fff,stroke:#164465
+    style C fill:#d4f5ee,color:#10463e,stroke:#349889
+    style D fill:#e0edff,color:#16365d,stroke:#608ac4
+```
 
 在钻进细节之前，先给一张**归因树**。作业不动，最外层只有四个可能：
 

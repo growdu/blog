@@ -8,15 +8,9 @@ description: "kernel 的结果为什么和 CPU 对不上、为什么每次跑都
 | --- | --- | --- |
 | growdu | 初稿。这篇是「算力与系统」合集 L2 系列的进阶文：起步文带你写出第一个能跑的 kernel，这篇讲「能跑」之后会踩什么 —— 精度为什么和 CPU 对不上、为什么每次跑结果不一样、`__syncthreads` 的作用域到底多大、占用率卡在哪个限制上、compute-sanitizer 四个工具各查什么。工具能力与同步语义取自 NVIDIA Compute Sanitizer 文档与 CUDA 编程指南；**本文没有在具体 GPU 上实测**，所有数值是口径与量级，核对时间 2026-12-07。 | 2026-12-07 |
 
-> 本文是「算力与系统」合集 L2 系列的进阶文。同系列：
+> **结果偶尔算错怎么办？** 数值有偏差看第二节，多次运行结果不同看第三、四节。
 >
-> - [写你的第一个 CUDA kernel：从向量加到分块归约](../first-cuda-kernel/index.md) —— 起步文
-> - **把一个 kernel 写对：精度、竞态、占用率与调试清单** —— **本文**
->
-> 相邻阶段：
->
-> - [从 CPU 到 GPU：并行思维的三次转向](../../L1-cpu-to-gpu/cpu-to-gpu-paradigm/index.md) —— 上一阶段
-> - [性能分析与算子调优：先说清慢在哪，再动手](../../L3-perf-tuning/perf-analysis-and-kernel-tuning/index.md) —— 下一个阶段
+> 延伸阅读　[怎样跑通向量加？](../first-cuda-kernel/index.md) · [怎么找到最耗时的算子？](../../L3-perf-tuning/perf-analysis-and-kernel-tuning/index.md)
 
 起步文里有一节叫「浮点数：累加顺序会改结果」，只给了一句结论。
 
@@ -28,6 +22,17 @@ description: "kernel 的结果为什么和 CPU 对不上、为什么每次跑都
 ---
 
 ## 一、什么叫「写对」：三个层次
+
+```mermaid
+flowchart TD
+    Q{"固定输入重复运行，结果稳定吗"} -->|是| A["每次偏差相同"]
+    Q -->|否| B["结果偶尔变化"]
+    A --> C["对照高精度参考值检查误差"]
+    B --> D["检查越界、未初始化读取和竞态"]
+    style Q fill:#164465,color:#fff,stroke:#164465
+    style C fill:#d4f5ee,color:#10463e,stroke:#349889
+    style D fill:#e0edff,color:#16365d,stroke:#608ac4
+```
 
 | 层次 | 判据 | 查它的工具 |
 | --- | --- | --- |

@@ -8,13 +8,9 @@ description: "不手写 CUDA 也能写 kernel：Triton 的 tile 级编程模型�
 | --- | --- | --- |
 | growdu | 初稿。「算力与系统」合集 L3 系列进阶文：把起步文点名但没展开的三条路走一遍 —— Triton 的 tile 级编程模型（`program_id`、mask 语义、`tl.dot`、autotune）、CuTe DSL 的布局代数（Layout = shape × stride，TMA 与 warpgroup MMA 怎么被表达）、cuBLASLt 的启发式搜索与 epilogue 融合，再给对照表与决策表。API 名称与参数名取自 Triton 官方文档、CUTLASS 的 CuTe DSL 文档与 cuBLAS 文档，Triton 部分另以本地 Triton 3.9.0 源码核过。**本文没有在目标硬件上跑过任何基准**，文中性能数字一律是论文或官方博客的报告值。核对时间 2026-12-07。 | 2026-12-07 |
 
-> 本文是「算力与系统」合集 L3 系列的进阶文。同系列：
+> **什么时候值得手写算子？** 先看第五节的路线对照，再回到第二至四节选实现。
 >
-> - [性能分析与算子调优：先说清慢在哪，再动手](../perf-analysis-and-kernel-tuning/index.md) —— 起步文
-> - **不写 CUDA 也能写 kernel：Triton、CuTe DSL 与库路线** —— **本文**
-> - [矩阵乘的三代优化：从一行代码到打满 Tensor Core](../matmul-optimization-tiles-and-tensor-cores/index.md) —— 深挖文
->
-> 相邻阶段：[写你的第一个 CUDA kernel](../../L2-cuda-kernel/first-cuda-kernel/index.md)（上一阶段）、[训练并行与显存优化](../../L4-training-parallel/training-parallelism-and-memory/index.md)（下一阶段）。
+> 延伸阅读　[怎么找到最耗时的算子？](../perf-analysis-and-kernel-tuning/index.md) · [分块为什么能加速矩阵乘？](../matmul-optimization-tiles-and-tensor-cores/index.md)
 
 起步文第六节末尾给了四条建议：fp16/bf16 矩阵乘用 cuBLAS、卷积用 cuDNN、极致性能用 CUTLASS、快速原型用 Triton。
 那四行是**结论**，这篇补的是**理由** —— 凭什么成立、天花板在哪、什么时候你会撞上。
@@ -27,6 +23,17 @@ description: "不手写 CUDA 也能写 kernel：Triton 的 tile 级编程模型�
 ---
 
 ## 一、先把账算清楚：手写 kernel 的真实成本
+
+```mermaid
+flowchart TD
+    Q{"现成库能覆盖目标操作吗"} -->|是| A["先测库函数"]
+    Q -->|否| B["写 Triton 原型"]
+    A --> C["达到目标就保留库实现"]
+    B --> D["与参考输出和性能基线对比"]
+    style Q fill:#164465,color:#fff,stroke:#164465
+    style C fill:#d4f5ee,color:#10463e,stroke:#349889
+    style D fill:#e0edff,color:#16365d,stroke:#608ac4
+```
 
 ### 1.1 四笔成本，只有第一笔是写代码
 

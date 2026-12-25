@@ -8,16 +8,9 @@ description: "并行网格怎么排：TP / PP / DP / EP 四个度各占哪一维
 | --- | --- | --- |
 | growdu | 初稿。这篇是「算力与系统」合集 L4 系列的第二篇深挖文：把起步文里「TP 放机内、PP 跨机、DP 兜底」这三句话展开成一张能照着排的网格 —— 四个度各自切什么、每步通信量差几个数量级、带宽数字的口径怎么读、rank 怎么映射成坐标、Megatron-LM 与 PyTorch 的参数怎么对应、常见错配怎么查怎么改。通信量与带宽口径取自 Megatron-LM（SC'21）、ZeRO（SC'20）、DeepSeek-V3 三篇论文与 NVIDIA 官方文档；**本文没有在多卡环境实测**，文中的字节数、倍数与百分比是论文报告值或按公式推导，不是实测值。核对时间 2026-12-07。 | 2026-12-07 |
 
-> 本文是「算力与系统」合集 L4 系列的深挖文。同系列：
+> **多张卡怎么分组？** 先看第二节的带宽约束，再用第三节排出并行网格。
 >
-> - [训练并行与显存优化：把一张卡放不下的模型，切给多张卡](../training-parallelism-and-memory/index.md) —— 起步文
-> - [流水线并行的气泡账：从 1F1B 到零气泡与 DualPipe](../pipeline-bubble-and-scheduling/index.md) —— 深挖文
-> - **并行网格怎么排：TP / PP / DP / EP 四个度各占哪一维** —— **本文**
->
-> 相邻阶段：
->
-> - [性能分析与算子调优：先说清慢在哪，再动手](../../L3-perf-tuning/perf-analysis-and-kernel-tuning/index.md) —— 上一阶段
-> - [推理优化与调度：让模型答得快、答得起](../../L5-inference-serving/inference-optimization-and-scheduling/index.md) —— 下一个阶段
+> 延伸阅读　[训练显存花在哪？](../training-parallelism-and-memory/index.md) · [多卡作业怎么跑起来？](../../L6-cluster-scheduling/cluster-communication-and-scheduling/index.md)
 
 起步文讲完了「模型放不下就切」，给了五条结论：
 TP 放机内、PP 跨机、DP 兜底、ZeRO 分片换显存、MoE 上 EP。
@@ -198,6 +191,8 @@ token 路由结果 → 目标节点（最多 4 个）
 ---
 
 ## 三、网格怎么排：rank 到坐标的映射
+
+![8 张卡  /  TP = 4，DP = 2](./mesh.svg)
 
 ### 3.1 网格是什么，顺序怎么定
 

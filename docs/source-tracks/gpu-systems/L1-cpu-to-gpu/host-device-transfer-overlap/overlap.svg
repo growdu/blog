@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 284" width="540" height="284" font-family="sans-serif" font-size="19" text-anchor="middle">
+<title>双缓冲  /  同一列表示同一时段</title>
+<rect width="540" height="284" rx="16" fill="#10273d"/>
+<text x="24" y="38" text-anchor="start" fill="white" font-weight="bold" font-size="22">双缓冲  /  同一列表示同一时段</text>
+<text x="65" y="87" fill="#d6e7f6">串行</text>
+<rect x="122" y="60" width="61" height="42" rx="7" fill="#5de0c7"/><text x="152.5" y="88" fill="#10273d">传A</text>
+<rect x="188" y="60" width="61" height="42" rx="7" fill="#93c5ff"/><text x="218.5" y="88" fill="#10273d">算A</text>
+<rect x="254" y="60" width="61" height="42" rx="7" fill="#5de0c7"/><text x="284.5" y="88" fill="#10273d">传B</text>
+<rect x="320" y="60" width="61" height="42" rx="7" fill="#93c5ff"/><text x="350.5" y="88" fill="#10273d">算B</text>
+<rect x="386" y="60" width="61" height="42" rx="7" fill="#5de0c7"/><text x="416.5" y="88" fill="#10273d">传C</text>
+<rect x="452" y="60" width="61" height="42" rx="7" fill="#93c5ff"/><text x="482.5" y="88" fill="#10273d">算C</text>
+<text x="65" y="145" fill="#d6e7f6">拷贝</text>
+<rect x="122" y="118" width="61" height="42" rx="7" fill="#5de0c7"/><text x="152.5" y="146" fill="#10273d">传A</text>
+<rect x="188" y="118" width="61" height="42" rx="7" fill="#5de0c7"/><text x="218.5" y="146" fill="#10273d">传B</text>
+<rect x="254" y="118" width="61" height="42" rx="7" fill="#5de0c7"/><text x="284.5" y="146" fill="#10273d">传C</text>
+<rect x="320" y="118" width="61" height="42" rx="7" fill="#344e65"/><text x="350.5" y="146" fill="#10273d"></text>
+<rect x="386" y="118" width="61" height="42" rx="7" fill="#344e65"/><text x="416.5" y="146" fill="#10273d"></text>
+<rect x="452" y="118" width="61" height="42" rx="7" fill="#344e65"/><text x="482.5" y="146" fill="#10273d"></text>
+<text x="65" y="203" fill="#d6e7f6">计算</text>
+<rect x="122" y="176" width="61" height="42" rx="7" fill="#344e65"/><text x="152.5" y="204" fill="#10273d"></text>
+<rect x="188" y="176" width="61" height="42" rx="7" fill="#93c5ff"/><text x="218.5" y="204" fill="#10273d">算A</text>
+<rect x="254" y="176" width="61" height="42" rx="7" fill="#93c5ff"/><text x="284.5" y="204" fill="#10273d">算B</text>
+<rect x="320" y="176" width="61" height="42" rx="7" fill="#93c5ff"/><text x="350.5" y="204" fill="#10273d">算C</text>
+<rect x="386" y="176" width="61" height="42" rx="7" fill="#344e65"/><text x="416.5" y="204" fill="#10273d"></text>
+<rect x="452" y="176" width="61" height="42" rx="7" fill="#344e65"/><text x="482.5" y="204" fill="#10273d"></text>
+<style>@media (prefers-reduced-motion:no-preference){.scan{animation:move 6s linear infinite}@keyframes move{to{transform:translateX(391px)}}}</style>
+<path class="scan" d="M122 52 V235" stroke="white" stroke-width="3"/>
+<text x="270" y="265" fill="#b3ccdf" font-size="17">传 B 时算 A，传 C 时算 B。等时示意，未计回传。</text></svg>

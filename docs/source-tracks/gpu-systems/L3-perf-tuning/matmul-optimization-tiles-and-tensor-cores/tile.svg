@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 284" width="540" height="284" font-family="sans-serif" font-size="19" text-anchor="middle">
+<title>分块乘法  /  跟踪一个输出块</title>
+<rect width="540" height="284" rx="16" fill="#10273d"/>
+<text x="24" y="38" text-anchor="start" fill="white" font-weight="bold" font-size="22">分块乘法  /  跟踪一个输出块</text>
+<text x="65" y="87" fill="#d6e7f6">A 第 i 行</text>
+<rect x="122" y="60" width="127" height="42" rx="7" fill="#5de0c7"/><text x="185.5" y="88" fill="#10273d">Aᵢ₀</text>
+<rect x="254" y="60" width="127" height="42" rx="7" fill="#93c5ff"/><text x="317.5" y="88" fill="#10273d">Aᵢ₁</text>
+<rect x="386" y="60" width="127" height="42" rx="7" fill="#ffc978"/><text x="449.5" y="88" fill="#10273d">Aᵢ₂</text>
+<text x="65" y="145" fill="#d6e7f6">B 第 j 列</text>
+<rect x="122" y="118" width="127" height="42" rx="7" fill="#5de0c7"/><text x="185.5" y="146" fill="#10273d">B₀ⱼ</text>
+<rect x="254" y="118" width="127" height="42" rx="7" fill="#93c5ff"/><text x="317.5" y="146" fill="#10273d">B₁ⱼ</text>
+<rect x="386" y="118" width="127" height="42" rx="7" fill="#ffc978"/><text x="449.5" y="146" fill="#10273d">B₂ⱼ</text>
+<text x="65" y="203" fill="#d6e7f6">累加项</text>
+<rect x="122" y="176" width="127" height="42" rx="7" fill="#5de0c7"/><text x="185.5" y="204" fill="#10273d">Aᵢ₀ × B₀ⱼ</text>
+<rect x="254" y="176" width="127" height="42" rx="7" fill="#93c5ff"/><text x="317.5" y="204" fill="#10273d">Aᵢ₁ × B₁ⱼ</text>
+<rect x="386" y="176" width="127" height="42" rx="7" fill="#ffc978"/><text x="449.5" y="204" fill="#10273d">Aᵢ₂ × B₂ⱼ</text>
+<text x="270" y="265" fill="#b3ccdf" font-size="17">按颜色配对。三个块乘积相加，得到输出块 Cᵢⱼ。</text></svg>

@@ -1,4 +1,6 @@
 ---
+gpu_lab: true
+---
 description: "Attention 的两场革命：FlashAttention 怎么用分块与在线 softmax 把 N² 的显存账变成 O(N)，PagedAttention 怎么用块表与写时复制把 KV cache 的碎片与浪费压到几个百分点。"
 ---
 
@@ -8,15 +10,9 @@ description: "Attention 的两场革命：FlashAttention 怎么用分块与在�
 | --- | --- | --- |
 | growdu | 初稿。这篇是「算力与系统」合集 L5 系列的深挖文：① 先把标准 attention 的**显存账**算清楚 —— 为什么它需要 O(N²) 的中间结果；② **FlashAttention** 怎么用分块 + 在线 softmax 把它变成 O(N)，三代（FA1 tiling → FA2 更好的 warp 分工 → FA3 的 warp 专用化与 ping-pong 调度）各自解决了什么；③ **PagedAttention** 怎么解决 KV cache 的**碎片与浪费**，块表、引用计数、写时复制、前缀缓存是怎么串起来的；④ 两者的边界 —— 什么场景 FlashAttention 不够用、什么场景 PagedAttention 不够用。事实与数字取自原论文与 vLLM / NVIDIA 官方文档；**本文没有在目标硬件上跑过基准**，所有吞吐与百分比是**论文报告值或按公式推导**，不是本文实测。核对时间 2026-12-06。 | 2026-12-06 |
 
-> 本文是「算力与系统」合集 L5 系列的深挖文。同系列：
+> **两种 Attention 分别省了什么？** 先看第六节的分工。关心计算读第二节，关心缓存分配读第五节。
 >
-> - [推理优化与调度：让模型答得快、答得起](../inference-optimization-and-scheduling/index.md) —— 起步文
-> - **FlashAttention 与 PagedAttention 深入：把显存账算平的两把刀** —— **本文**
->
-> 相邻阶段：
->
-> - [性能分析与算子调优](../../L3-perf-tuning/perf-analysis-and-kernel-tuning/index.md) —— 上一阶段（矩阵乘的三代优化）
-> - [集群通信与算力调度](../../L6-cluster-scheduling/cluster-communication-and-scheduling/index.md) —— 下一个阶段
+> 延伸阅读　[首字慢还是逐字慢？](../inference-optimization-and-scheduling/index.md) · [分块为什么能加速矩阵乘？](../../L3-perf-tuning/matmul-optimization-tiles-and-tensor-cores/index.md)
 
 上一篇讲了推理的**指标口径**（TTFT / TPOT / ITL / Goodput）与**优化手段清单**。
 这一篇挑其中两个最硬核的、也是面试里最常被追问的两个做深：
@@ -389,6 +385,35 @@ FA3 **强依赖 Hopper**。它用到了 Hopper 特有的能力
 ---
 
 ## 五、PagedAttention：KV cache 的内存管理
+
+![块表  /  一个请求的 10 个 token](./pages.svg)
+
+**用 Python 查一次块表**。先猜第 8 号位置落在哪个物理块，再运行核对。
+
+```python
+table = [7, 2, 5]
+def locate(pos):
+    if not 0 <= pos < 10:
+        raise IndexError(pos)
+    block, offset = divmod(pos, 4)
+    return table[block], offset
+
+assert locate(8) == (5, 0)
+for pos in (3, 4, 7, 8, 9):
+    print(pos, locate(pos))
+```
+
+位置 7 在物理块 2 的末尾，位置 8 跳到物理块 5 的开头。逻辑上相邻的位置可以分散在显存中。
+
+<div class="gpu-lab" data-gpu-lab="paged">
+  <h4>交互实验：KV cache 分页与页表</h4>
+  <p class="gpu-lab-note">给两条序列逐步生成 token，观察 KV 不再要求连续显存：逻辑块按页表映射到任意空闲物理页。页池满时会暴露抢占/释放的真实约束。</p>
+  <div class="gpu-lab-toolbar"></div>
+  <div class="gpu-lab-controls"></div>
+  <div class="gpu-lab-stage"></div>
+  <div class="gpu-lab-status" data-status></div>
+  <noscript><p class="gpu-lab__static">浏览器未启用 JavaScript。规则不变：KV cache 按固定大小的逻辑块分配，通过页表映射到非连续物理显存页。</p></noscript>
+</div>
 
 ### 5.1 问题：KV cache 为什么浪费
 

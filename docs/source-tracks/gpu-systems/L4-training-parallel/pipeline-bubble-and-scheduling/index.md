@@ -8,16 +8,9 @@ description: "流水线并行的气泡账：1F1B 的 (p−1)/m 怎么数出来�
 | --- | --- | --- |
 | growdu | 初稿。这篇是「算力与系统」合集 L4 系列的深挖文：把上一篇里「PP 有气泡、1F1B 填掉气泡」那两句话展开成账 —— 气泡占比、激活显存、通信量三项各自怎么算，再看交错式 1F1B、零气泡（ZB1P / ZB2P / ZBV）、DualPipe 这三版各自改了账上的哪一项、代价是什么。2026-12-07 补了四块：气泡公式的逐格推导、1F1B 与零气泡的调度形状、怎么用 profiler 实测气泡、五种常见错配。调度口径与公式取自 Megatron-LM（SC'21）、Zero Bubble（ICLR'24）、DeepSeek-V3 三篇论文；**本文没有在多卡环境实测**，所有百分比是论文报告值或按公式推导，不是实测值。核对时间 2026-12-07。 | 2026-12-07 |
 
-> 本文是「算力与系统」合集 L4 系列的深挖文。同系列：
+> **流水线为什么会空等？** 先对照第二节的调度方案，再到第七节测量空闲时间。
 >
-> - [训练并行与显存优化：把一张卡放不下的模型，切给多张卡](../training-parallelism-and-memory/index.md) —— 起步文
-> - **流水线并行的气泡账：从 1F1B 到零气泡与 DualPipe** —— **本文**
-> - [并行网格怎么排：TP / PP / DP / EP 四个度各占哪一维](../device-mesh-tp-pp-dp/index.md) —— 深挖文
->
-> 相邻阶段：
->
-> - [性能分析与算子调优：先说清慢在哪，再动手](../../L3-perf-tuning/perf-analysis-and-kernel-tuning/index.md) —— 上一阶段
-> - [推理优化与调度：让模型答得快、答得起](../../L5-inference-serving/inference-optimization-and-scheduling/index.md) —— 下一个阶段
+> 延伸阅读　[训练显存花在哪？](../training-parallelism-and-memory/index.md) · [多张卡怎么分组？](../device-mesh-tp-pp-dp/index.md)
 
 上一篇把「模型放不下怎么办」讲完了：DP、TP、PP、SP、EP 各切什么，
 ZeRO 与 FSDP 怎么用分片换显存。那里对流水线并行只给了两句话 ——
@@ -149,6 +142,21 @@ GPipe 调度的时间线是：
 ---
 
 ## 二、GPipe 与 1F1B：气泡没变，显存变了
+
+![前向流水线  /  3 个阶段，4 个微批](./pipeline.svg)
+
+**算出图里的空闲比例**。假设阶段等长，忽略通信，仅考虑一次前向。
+
+```python
+stages = 3
+for batches in (4, 8, 16):
+    slots = stages + batches - 1
+    busy = stages * batches
+    idle = stages * slots - busy
+    print(batches, idle, f"{idle / (stages * slots):.1%}")
+```
+
+4 个微批时，18 格里有 6 格空闲。增至 16 个微批，空闲仍是 6 格，占比从 33.3% 降至 11.1%。
 
 ### 2.1 GPipe：先全前向，再全反向
 
