@@ -165,18 +165,32 @@ _STORY_LOADER_TEMPLATE = """<div id="vip-story-root" data-from="{frm}" aria-live
 
 _STORY_BOOTSTRAP_TEMPLATE = """(function(){var root=document.getElementById('vip-story-root');if(!root)return;
 var here=location.pathname.replace(/index\\.html$/,'');
-function pick(list){if(!list||!list.length)return null;var pool=list.filter(function(x){return x!==here});
-if(!pool.length)pool=list;return pool[Math.floor(Math.random()*pool.length)];}
-fetch('/vip/story-manifest.json').then(function(r){if(!r.ok)throw 0;return r.json();}).then(function(m){
-var current=null;try{current=localStorage.getItem('vipStoryCurrent');}catch(e){}
-if(!current)current=m.target;if(current!==here)return;
-var seenKey='vipStorySeen:'+here;try{if(localStorage.getItem(seenKey)==='1')return;}catch(e){}
-fetch('/vip/story.html').then(function(r){if(!r.ok)throw 0;return r.text();}).then(function(html){
+function read(k){try{return localStorage.getItem(k);}catch(e){return null;}}
+function write(k,v){try{localStorage.setItem(k,v);}catch(e){}}
+function pick(list,avoid){if(!list||!list.length)return null;
+var pool=list.filter(function(x){return x!==here&&x!==avoid});
+if(!pool.length)pool=list.filter(function(x){return x!==here});
+if(!pool.length)pool=list;
+return pool[Math.floor(Math.random()*pool.length)];}
+function rotate(tier,other){var m2=window.__storyManifest;if(!m2)return;
+var conf=m2[tier],otherCur=read(other+'StoryCurrent');
+var next=pick(conf.pool,otherCur);if(next)write(tier+'StoryCurrent',next);}
+fetch('/vip/story-manifest.json').then(function(r){if(!r.ok)throw 0;return r.json();})
+.then(function(m){window.__storyManifest=m;
+var tiers=['vvip','vip'];
+for(var i=0;i<tiers.length;i++){var tier=tiers[i],conf=m[tier];if(!conf)continue;
+var current=read(tier+'StoryCurrent')||conf.target;
+if(current!==here)continue;
+var seenKey='vipStorySeen:'+tier+':'+here;
+if(read(seenKey)==='1'||read(tier+'StoryUnlocked')==='1')continue;
+fetch(tier==='vvip'?'/vip/story-vvip.html':'/vip/story.html')
+.then(function(r){if(!r.ok)throw 0;return r.text();}).then(function(html){
+html=html.replace('{frm}',tier+':'+here);
 var range=document.createRange();var frag=range.createContextualFragment(html);
 document.body.appendChild(frag);var gate=document.getElementById('vip-gate');
 if(gate)requestAnimationFrame(function(){gate.classList.add('on');});
-try{localStorage.setItem(seenKey,'1');var next=pick(m.pool);if(next)localStorage.setItem('vipStoryCurrent',next);}catch(e){}});
-}).catch(function(){});})();"""
+try{write('vipStorySeen:'+tier+':'+here,'1');rotate(tier,tiers.find(function(x){return x!==tier;}));}catch(e){}});
+break;}}).catch(function(){});})();"""
 
 # 隐藏剧情入口：本周仅注入一篇文章；文章阅读到 75% 后出现角色浮层。
 
@@ -220,18 +234,16 @@ transform:translate(-50%,-50%) scale(.25) rotate(-30deg);color:#edcf78}
 <div class="story-copy"><div class="story-kicker">HIDDEN STORY · VIP</div>
 <h2 id="vip-story-title">恭喜解开隐藏剧情</h2><p>剑仙携钥而来，精华系列的入口已经为你开启。</p>
 <button class="story-enter" type="button" data-tier="vip">接过钥匙，进入 VIP</button>
-<p class="vvip-invite">想进入真实工程项目？<button type="button" data-tier="vvip">查看 VVIP 隐藏剧情</button></p></div>
+</div>
 <svg class="story-key" viewBox="0 0 48 48" aria-hidden="true"><path fill="currentColor" d="M17 4a13 13 0 1 0 10.9 20.1L31 27v5h5v5h5v7h7V29L37 18.1A13 13 0 0 0 17 4Zm0 8a5 5 0 1 1 0 10 5 5 0 0 1 0-10Z"/></svg>
 </section><script>(function(){var root=document.getElementById('vip-gate');if(!root)return;
 var article=document.getElementById('articleContent'),shown=false;
-var seenKey='vipStorySeen:'+root.getAttribute('data-from');
-try{if(localStorage.getItem(seenKey)==='1')return;
-if(localStorage.getItem('vipStoryUnlocked')==='1')root.querySelector('[data-tier="vip"]').style.display='none';
+try{if(localStorage.getItem('vipStoryUnlocked')==='1')root.querySelector('[data-tier="vip"]').style.display='none';
 if(localStorage.getItem('vvipStoryUnlocked')==='1')root.querySelector('[data-tier="vvip"]').style.display='none';}catch(e){}
-function threshold(){if(shown||!article)return;try{if(localStorage.getItem('vipStoryUnlocked')==='1'&&localStorage.getItem('vvipStoryUnlocked')==='1'){return;}}catch(e){}
+function threshold(){if(shown||!article)return;
 var r=article.getBoundingClientRect();
 var passed=window.scrollY+window.innerHeight-(window.scrollY+r.top);
-if(passed>=article.scrollHeight*.75){shown=true;try{localStorage.setItem(seenKey,'1');}catch(e){}
+if(passed>=article.scrollHeight*.75){shown=true;
 root.classList.add('on');}}
 window.addEventListener('scroll',threshold,{passive:true});window.addEventListener('resize',threshold);setTimeout(threshold,500);
 root.querySelector('.story-close').addEventListener('click',function(){shown=true;root.classList.remove('on');});
@@ -244,6 +256,23 @@ try{localStorage.setItem(tier==='vvip'?'vvipStoryUnlocked':'vipStoryUnlocked','1
 root.classList.add('launching');setTimeout(function(){location.href='/vip/';},760);
 });});})();</script></div>
 """
+
+
+def _badge_variant(tier):
+    """生成对应层级的剧情卡。VVIP 直接以 VVIP 形态出现，不再依赖 VIP 卡跳转。"""
+    if tier != "vvip":
+        return _BADGE_TEMPLATE
+    return (_BADGE_TEMPLATE
+        .replace('<div id="vip-gate" data-from="{frm}" aria-live="polite">',
+                 '<div id="vip-gate" data-tier="vvip" data-from="{frm}" aria-live="polite">', 1)
+        .replace('/images/vip/sword-immortal-vip.png',
+                 '/images/vip/sword-immortal-vvip.png', 1)
+        .replace('HIDDEN STORY · VIP', 'HIDDEN STORY · VVIP', 1)
+        .replace('恭喜解开隐藏剧情', '更深一层的隐藏剧情', 1)
+        .replace('剑仙携钥而来，精华系列的入口已经为你开启。',
+                 '更华丽的剑仙携钥而来，真实工程项目已经为你开启。', 1)
+        .replace('data-tier="vip">接过钥匙，进入 VIP',
+                 'data-tier="vvip">接过钥匙，进入 VVIP', 1))
 
 
 # ---------------------------------------------------------------------------
@@ -858,18 +887,30 @@ def main(argv=None):
     }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     # 共享资产：story.html 是真正的剧情卡；story.js 是每个文章页都要有的
     # 轻量调度器。目标在访客本地随机轮换——每次出现后立刻换到另一篇。
-    (out / "story.html").write_text(_BADGE_TEMPLATE, encoding="utf-8")
+    vvip_target_path = pick_article_for_period(pool, period + "-vvip")
+    if vvip_target_path == target:
+        # 极小概率抽到同一篇时，强制错开，避免两个卡片叠在同一页。
+        idx = pool.index(target)
+        vvip_target_path = pool[(idx + 1) % len(pool)]
+    (out / "story.html").write_text(_badge_variant("vip"), encoding="utf-8")
+    (out / "story-vvip.html").write_text(_badge_variant("vvip"), encoding="utf-8")
     (out / "story.js").write_text(_STORY_BOOTSTRAP_TEMPLATE, encoding="utf-8")
+    paths = ["/" + p.replace("index.html", "") for p in pool]
     manifest = {
-        "period": period, "target": "/" + target.replace("index.html", ""),
-        "pool": ["/" + p.replace("index.html", "") for p in pool],
+        "period": period,
+        "vip": {"target": "/" + target.replace("index.html", ""), "pool": paths},
+        "vvip": {"target": "/" + vvip_target_path.replace("index.html", ""), "pool": paths},
+        # 兼容旧调试入口。
+        "target": "/" + target.replace("index.html", ""),
+        "pool": paths,
     }
     (out / "story-manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, separators=(",", ":")) + "\n",
         encoding="utf-8")
     (out / "gate.json").write_text(json.dumps({
         "period": period, "pool_size": len(pool),
-        "target": "/" + target.replace("index.html", ""),
+        "vip": "/" + target.replace("index.html", ""),
+        "vvip": "/" + vvip_target_path.replace("index.html", ""),
     }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     import re
@@ -889,8 +930,8 @@ def main(argv=None):
             text = text.replace(anchor, _STORY_LOADER_TEMPLATE.replace("{frm}", _e(from_path)) + anchor, 1)
             injected += 1
         page_path.write_text(text, encoding="utf-8")
-    print("隐藏入口注入：{} 篇文章装上轻量调度器（新增 {}）；首篇 {}，后续本地随机轮换".format(
-        len(pool), injected, manifest["target"]))
+    print("隐藏入口注入：{} 篇文章装上轻量调度器（新增 {}）；VIP 首篇 {}，VVIP 首篇 {}，后续均本地随机轮换".format(
+        len(pool), injected, manifest["vip"]["target"], manifest["vvip"]["target"]))
     return 0
 
 
