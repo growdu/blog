@@ -157,7 +157,7 @@ mermaid 渲染失败 **109 张，与 2026-11-17 的基线持平**
 | [从原理到实践，彻底告别 IPv6 上网不稳定的问题](source-tracks/linux/L4-networking/从原理到实践，彻底告别 IPv6 上网不稳定的问题.md) | linux | 已合入 | 0 | 0 | 6 | 1 |
 | [Postgresql存储、索引及系统优化、主备切换](source-tracks/postgresql/L13-replication-physical/Postgresql存储、索引及系统优化、主备切换.md) | postgresql | 已合入 | 1 | 0 | 2 | 1 |
 | [raft重要概念](source-tracks/distributed/L2-consensus/raft重要概念.md) | distributed | 建议中 | 2 | 4 | 0 | 2 |
-| [sanlock实现共享corosync共享存储仲裁](source-tracks/distributed/L4-field-notes/sanlock实现共享corosync共享存储仲裁.md) | distributed | 建议中 | 2 | 6 | 0 | 2 |
+| [sanlock实现共享corosync共享存储仲裁](source-tracks/distributed/L4-field-notes/sanlock实现共享corosync共享存储仲裁.md) | distributed | 建议中 | 3 | 6 | 0 | 2 |
 | [中移动数据库停库问题分析](source-tracks/distributed/L3-ha-and-dr/中移动数据库停库问题分析.md) | distributed | 建议中 | 2 | 8 | 0 | 2 |
 | [ha元信息常见存储方式](source-tracks/distributed/L3-ha-and-dr/ha元信息常见存储方式.md) | distributed | 建议中 | 2 | 5 | 0 | 2 |
 | [corosync-qdevice使用](source-tracks/distributed/L4-field-notes/corosync-qdevice使用.md) | distributed | 建议中 | 2 | 5 | 0 | 2 |

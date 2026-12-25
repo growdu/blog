@@ -296,6 +296,254 @@ def rule_aif_06(doc: Doc) -> list[Signal]:
                    f"（阈值 {BOLD_PER_PARAGRAPH}）")]
 
 
+# --- 骨架复读 / 证据密度 / 赞美无据 ----------------------------------------
+#
+# 这三条是 2026-12-22 加的。它们盯的都不是「字面」，是**产出方式**：
+#
+# * ``SKELETON-01``——同一系列里一批文章用同一副骨架（同样的开头件、
+#   同样的结尾件）。六篇一天写完、六篇一个模子，读者能一眼看出模板。
+# * ``EVID-01``——证据密度掉下来了：技术文挂着源码锚点却没有代码块；
+#   或者散文体裁长篇累牍却几乎没有一个可核实的事实。
+# * ``PRAISE-01``——赞美替掉了事实。一段话在夸人（读者、机制、工具），
+#   同一段里却没有数字、路径、命令、日期。
+#
+# 前六条 AIF 规则查的是「连接词多不多、加粗密不密」这类字面；
+# 这三条查的是「文章是怎么长出来的」。两批问题不一样，得分开量。
+
+#: 骨架件：模板化的开头零件与结尾零件。
+#:
+#: 「一句话主旨」「读者起点」是 2026-12-08 起铺开的新模板；
+#: 「先立一个问题」是 2026-12-22 当天现发明的。章节标题里的
+#: 「结尾」「动手」「取舍」也算——它们单独看都是好结构，
+#: 但**一整批文章同时用**就成了模子。
+SKELETON_MARKERS = (
+    ("一句话主旨", re.compile(r"一句话主旨")),
+    ("读者起点", re.compile(r"读者起点")),
+    ("先立一个问题", re.compile(r"先立一个问题")),
+    ("结尾节", re.compile(r"^#{2,3}\s*(?:\d+[.、]?\s*)?结尾")),
+    ("动手节", re.compile(r"^#{2,3}\s*\d+[.、]?\s*动手")),
+    ("取舍节", re.compile(r"^#{2,3}\s*\d+[.、]?\s*取舍")),
+)
+
+#: 同一系列里用同一个骨架件的篇数下限。
+SKELETON_MIN_ARTICLES = 3
+
+#: 同一系列里用同一个骨架件的篇数占比下限。
+#:
+#: 取 40% 是实测标定的：L22 系列六篇同用「一句话主旨」「读者起点」
+#: （100%）被报出来；L14 的 5/55、L15 的 4/25、L20 的 3/10 都不报——
+#: 少数几篇用同一句式是正常写作，整批用才是模子。
+SKELETON_MIN_RATIO = 0.4
+
+#: 判定「技术类」的源码锚点下限（``文件:行号`` 形式）。
+EVID_ANCHOR_MIN = 10
+
+#: 散文类分支的三个下限：正文够长、句子够多，才谈得上「密度」。
+EVID_MIN_CHARS = 2000
+EVID_MIN_SENTENCES = 20
+
+#: 事实密度下限——带数字、日期、路径、命令的句子占全部句子的比例。
+#:
+#: 12% 是实测标定的：散文体裁的长文里，四句话里有一句能核实，
+#: 才谈得上「有据」。2026-12-22 那封 ChatGPT 年度信改写前是 7%
+#: （211 句里只有 6 条能核实的事实），改写后 38%。
+EVID_MIN_FACT_RATIO = 0.12
+
+#: ``文件:行号`` 形式的锚点。
+ANCHOR_REF_RE = re.compile(
+    r"(?<![\w./-])[\w./-]+\.(?:c|h|pl|pm|sql|py|rb|toml|json|mk|out|spec):(\d+)"
+)
+
+#: 句子里算「事实」的凭据：数字、路径、文件名。
+FACT_RE = re.compile(r"\d")
+FACT_PATH_RE = re.compile(
+    r"`[^`]*[/\\][^`]*`|`[A-Za-z0-9_.-]+\.(?:py|c|h|pl|pm|sql|toml|json|md|sh|yml)`"
+)
+
+#: 中文数字也算事实凭据。
+#:
+#: 中文写日期与计数用的是汉字（"八月二十二日"、"六篇"、"三百字"），
+#: 只认阿拉伯数字的话，中文文章的「事实密度」会被系统性低估——
+#: 这条规则就会去骂那些只是没用阿拉伯数字的文章。
+CN_NUMBER_RE = re.compile(
+    r"[零一二三四五六七八九十百千万亿两]{2,}"
+    r"|[二三四五六七八九十百千万亿零两][个篇次天年月日周行处版字层步秒分块条项封]"
+    r"|一[年月日万亿元亿百千万次篇章字行天秒分周]"
+)
+
+#: 赞美与评语：句子在夸人（读者、机制、工具），而不是在陈述。
+#:
+#: 「你确实」不在列——它多半是口语里的连接（"你确实走到了这一步"），
+#: 不是赞美；把它算进来，误报比信号还多。
+PRAISE_WORDS = ("我觉得你", "我认为你", "你似乎", "你身上",
+                "值得珍惜", "佩服", "令人惊叹", "非常出色", "了不起",
+                "高明", "精彩绝伦", "令人羡慕")
+
+
+def _prose_sentences(doc: Doc) -> list[str]:
+    """正文里的句子（去掉代码块与标题行）。"""
+    out = []
+    for block in doc.blocks:
+        if block.kind != PARAGRAPH:
+            continue
+        for piece in SENTENCE_SPLIT_RE.split(block.text):
+            piece = piece.strip()
+            if len(piece) > 10:
+                out.append(piece)
+    return out
+
+
+def _has_fact(sentence: str) -> bool:
+    return bool(FACT_RE.search(sentence) or FACT_PATH_RE.search(sentence)
+                or CN_NUMBER_RE.search(sentence))
+
+
+def _series_dir(doc: Doc) -> Path:
+    """这篇文章所属的系列目录。
+
+    ``<系列>/<slug>/index.md`` 的系列是祖父目录；``<系列>/NN-xxx.md``
+    的系列是父目录。
+    """
+    path = doc.path
+    if path.name == "index.md" and path.parent.name != "_index":
+        return path.parent.parent.resolve()
+    return path.parent.resolve()
+
+
+def _series_articles(doc: Doc) -> list[Path]:
+    """同系列里的文章（目录页不算）。"""
+    directory = _series_dir(doc)
+    if not directory.is_dir():
+        return []
+    # 只在母稿树内比。跑到临时目录上的文章没有「同系列」可言，
+    # 顺着临时目录往上找会一路找到文件系统根。
+    try:
+        directory.resolve().relative_to(doc.docs_root.resolve())
+    except ValueError:
+        return []
+    out = []
+    for path in sorted(directory.rglob("*.md")):
+        if path.name in ("_index.md", "README.md"):
+            continue
+        out.append(path)
+    return out
+
+
+#: 同系列正文的缓存。规则按篇跑，全树一遍会把同一批文件读很多次。
+_SERIES_TEXT_CACHE: dict[str, dict[str, str]] = {}
+
+
+def _series_texts(doc: Doc, articles: list[Path]) -> dict[str, str]:
+    key = str(_series_dir(doc).resolve())
+    cached = _SERIES_TEXT_CACHE.get(key)
+    if cached is None:
+        cached = {}
+        for path in articles:
+            try:
+                cached[str(path)] = path.read_text(encoding="utf-8",
+                                                   errors="replace")
+            except OSError:
+                continue
+        _SERIES_TEXT_CACHE[key] = cached
+    return cached
+
+
+def rule_ske_01(doc: Doc) -> list[Signal]:
+    """同系列里一批文章用同一副骨架 —— 模子比内容先被读者看见。
+
+    这条只在**同系列**内比较：跨系列用同一个句式是正常写作，
+    同系列（尤其同一天写完的一批）同时用就是模子。
+    """
+    articles = _series_articles(doc)
+    if len(articles) < SKELETON_MIN_ARTICLES:
+        return []
+    try:
+        texts = _series_texts(doc, articles)
+    except OSError:
+        return []
+    self_key = str(doc.path.resolve())
+    hits = []
+    for name, pattern in SKELETON_MARKERS:
+        sharers = [key for key, text in texts.items() if pattern.search(text)]
+        if len(sharers) < SKELETON_MIN_ARTICLES:
+            continue
+        ratio = len(sharers) / len(articles)
+        if ratio < SKELETON_MIN_RATIO:
+            continue
+        if self_key not in sharers:
+            continue
+        hits.append((name, len(sharers), ratio, sharers))
+    if not hits:
+        return []
+    detail = "；".join(
+        "「%s」同系列 %d/%d 篇在用（%d%%）" % (name, n, len(articles),
+                                                round(ratio * 100))
+        for name, n, ratio, _ in hits)
+    return [Signal("SKELETON-01", "warn", 1, "",
+                   f"骨架复读：{detail}——同一副模子批量产出的痕迹")]
+
+
+def rule_evd_01(doc: Doc) -> list[Signal]:
+    """证据密度掉下来了 —— 篇幅在涨，能核对的东西在退。
+
+    两条分支：
+
+    * 技术类（挂着源码锚点）：一个代码块都没有。锚点在讲「哪一行」，
+      代码块才是读者能当场跑的东西。
+    * 散文类（长文）：句子里几乎没有可核实的事实。日期、数字、路径、
+      命令都没有的段落再多，也只是话多。
+
+    散文分支只看**没有代码块**的文章：有代码块的技术文，证据在代码里，
+    不该拿正文的句子去量它——那种文章正文里的句子天然偏少事实
+    （"下面这段我们看输出"，能有什么事实）。
+    """
+    anchors = len(ANCHOR_REF_RE.findall(doc.text))
+    code_blocks = sum(1 for b in doc.blocks if b.kind == CODE)
+    if anchors >= EVID_ANCHOR_MIN and code_blocks == 0:
+        return [Signal("EVID-01", "warn", 1, "",
+                       f"有 {anchors} 处源码锚点却没有一个代码块"
+                       f"（技术类下限 {EVID_ANCHOR_MIN} 处锚点）")]
+    if code_blocks:
+        return []
+    sentences = _prose_sentences(doc)
+    if len(doc.text) < EVID_MIN_CHARS or len(sentences) < EVID_MIN_SENTENCES:
+        return []
+    facts = sum(1 for sentence in sentences if _has_fact(sentence))
+    ratio = facts / len(sentences)
+    if ratio >= EVID_MIN_FACT_RATIO:
+        return []
+    return [Signal("EVID-01", "warn", 1, "",
+                   f"{len(sentences)} 句里只有 {facts} 句带可核实的事实"
+                   f"（{ratio:.0%}，阈值 {EVID_MIN_FACT_RATIO:.0%}）")]
+
+
+def rule_pra_01(doc: Doc) -> list[Signal]:
+    """赞美替掉了事实 —— 一段话在夸人，同段却没有任何凭据。
+
+    只报**段落**级：段落是读者一次读完的单位。一段里全是评价、
+    零个数字、零个路径、零个命令，这段话读者拿不走任何东西。
+    """
+    hits = []
+    for index, block in _paragraphs_with_index(doc):
+        text = block.text.strip()
+        if len(text) < 15:
+            continue
+        if not any(word in text for word in PRAISE_WORDS):
+            continue
+        if _has_fact(text):
+            continue
+        hits.append((block.line, text))
+    if not hits:
+        return []
+    line = hits[0][0]
+    detail = f"{len(hits)} 段在夸却没给凭据: " + \
+             "、".join(f"L{ln}" for ln, _ in hits[:8])
+    return [Signal("PRAISE-01", "warn", line, doc.excerpt(line), detail)]
+
+
+RULES.extend([rule_ske_01, rule_evd_01, rule_pra_01])
+
+
 # --- 技术深度五要素 ---------------------------------------------------------
 #
 # 对应 review/README.md 的「技术深度检查」一节。要素命中数是可数的事实，

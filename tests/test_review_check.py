@@ -1046,3 +1046,202 @@ def test_aif_06_counts_bold_that_spans_lines(tmp_path):
     doc = module.load_doc(path)
     rules = {s.rule for s in module.check_doc(doc).signals}
     assert "AIF-06" in rules, f"跨行的粗体没被计入：{rules}"
+
+
+# --- SKELETON-01 / EVID-01 / PRAISE-01：产出方式的信号 ------------------------
+#
+# 这三条盯的不是字面，是文章**怎么长出来的**。前六条 AIF 规则量的是
+# 表面特征（连接词、加粗密度）；这三条量的是骨架复读、证据密度、
+# 赞美替掉事实。
+
+
+def make_series(tmp_path: Path, articles: dict):
+    """搭一棵临时的系列树，返回 (module, docs_root, 路径字典)。
+
+    系列目录是 ``docs/series/``，每篇文章是 ``<slug>/index.md``
+    —— 跟 ``docs/source-tracks/<合集>/<系列>/<slug>/index.md``
+    同一形态。同系列判定取的是**祖父目录**，所以这里必须用
+    ``<slug>/index.md``，不能摊平成 ``NN-xxx.md``。
+    """
+    module = load_tool()
+    docs = tmp_path / "docs"
+    series = docs / "series"
+    series.mkdir(parents=True)
+    paths = {}
+    for slug, body in articles.items():
+        directory = series / slug
+        directory.mkdir()
+        path = directory / "index.md"
+        path.write_text(body, encoding="utf-8")
+        paths[slug] = path
+    return module, docs, paths
+
+
+def rules_for_doc(module, path: Path, docs: Path):
+    doc = module.load_doc(path, docs_root=docs)
+    return {s.rule for s in module.check_doc(doc).signals}
+
+
+def test_ske_01_flags_a_series_that_shares_one_skeleton(tmp_path):
+    """单元：三篇同系列文章都用「读者起点」——模子被读者一眼看穿。"""
+    body = ("# 标题\n\n**读者起点**：你已经会写 SQL 了。\n\n"
+            "## 小结\n\n正文一段。\n")
+    module, docs, paths = make_series(
+        tmp_path, {"a": body, "b": body, "c": body})
+    for slug in ("a", "b", "c"):
+        rules = rules_for_doc(module, paths[slug], docs)
+        assert "SKELETON-01" in rules, (
+            f"{slug} 篇同系列骨架复读没报出来：{rules}")
+
+
+def test_ske_01_stays_quiet_when_only_one_article_uses_the_marker(tmp_path):
+    """单元：五篇里只有一篇用「读者起点」——少数几篇用是正常写作。
+
+    这条要有反例，否则它会变成「必须删掉读者起点」的错误规矩。
+    """
+    marked = "# 标题\n\n**读者起点**：你已经会写 SQL 了。\n\n## 小结\n\n正文。\n"
+    plain = "# 标题\n\n正文一段。\n"
+    module, docs, paths = make_series(
+        tmp_path, {"a": marked, "b": plain, "c": plain, "d": plain, "e": plain})
+    rules = rules_for_doc(module, paths["a"], docs)
+    assert "SKELETON-01" not in rules, (
+        f"一篇用了骨架件就报模子：{rules}")
+
+
+def test_ske_01_does_not_compare_across_series(tmp_path):
+    """单元：骨架件只在同系列内比，别的系列用不算数。
+
+    跨系列用同一个句式是正常写作——这条要是在整个树上比，
+    就成了「不许用读者起点」的错误规矩。
+
+    这里特意造一组能把两种实现分开的数据：系列甲四篇全用
+    （自己就该报），系列乙八篇里只有三篇用（自己不该报）。
+    要是实现把甲的篇目算进乙的比例，乙就误报成复读了。
+    """
+    marked = "# 标题\n\n**读者起点**：你已经会写 SQL 了。\n\n## 小结\n\n正文。\n"
+    plain = "# 标题\n\n正文一段。\n"
+    module = load_tool()
+    docs = tmp_path / "docs"
+    series = docs / "series"
+    series.mkdir(parents=True)
+    marked_paths = {}
+    for slug in ("a", "b", "c", "d"):
+        directory = series / slug
+        directory.mkdir()
+        path = directory / "index.md"
+        path.write_text(marked, encoding="utf-8")
+        marked_paths[slug] = path
+    other = docs / "series2"
+    other.mkdir()
+    mixed_paths = {}
+    for i in range(8):
+        directory = other / f"x{i}"
+        directory.mkdir()
+        path = directory / "index.md"
+        path.write_text(marked if i < 3 else plain, encoding="utf-8")
+        mixed_paths[f"x{i}"] = path
+    rules = rules_for_doc(module, marked_paths["a"], docs)
+    assert "SKELETON-01" in rules, (
+        f"同系列四篇全用骨架件没报出来：{rules}")
+    rules = rules_for_doc(module, mixed_paths["x0"], docs)
+    assert "SKELETON-01" not in rules, (
+        f"别的系列的篇目被算进同系列比例了：{rules}")
+
+
+def test_evd_01_flags_anchors_without_a_code_block(tmp_path):
+    """单元：挂着十几处源码锚点，一个代码块都没有。
+
+    锚点在讲「哪一行」，代码块才是读者能当场跑的东西。两样都没有，
+    文章就只是把源码位置念了一遍。
+    """
+    lines = ["# 标题\n", "\n"]
+    for i in range(12):
+        lines.append(f"这一段引用 `src/backend/foo.c:{i + 10}` 里的实现。\n\n")
+    body = "".join(lines)
+    module = load_tool()
+    path = tmp_path / "index.md"
+    path.write_text(body, encoding="utf-8")
+    doc = module.load_doc(path, docs_root=tmp_path)
+    rules = {s.rule for s in module.check_doc(doc).signals}
+    assert "EVID-01" in rules, f"有锚点没代码块没报出来：{rules}"
+
+
+def test_evd_01_accepts_anchors_with_a_code_block(tmp_path):
+    """单元：锚点够多，也带了代码块——不报。
+
+    这条要有反例：它量的是「锚点与代码块是否配平」，不是「有没有代码块」。
+    """
+    lines = ["# 标题\n", "\n"]
+    for i in range(12):
+        lines.append(f"这一段引用 `src/backend/foo.c:{i + 10}` 里的实现。\n\n")
+    lines.append("```c\nint main(void) { return 0; }\n```\n")
+    body = "".join(lines)
+    module = load_tool()
+    path = tmp_path / "index.md"
+    path.write_text(body, encoding="utf-8")
+    doc = module.load_doc(path, docs_root=tmp_path)
+    rules = {s.rule for s in module.check_doc(doc).signals}
+    assert "EVID-01" not in rules, f"有代码块还报证据不足：{rules}"
+
+
+def test_evd_01_flags_a_long_prose_without_facts(tmp_path):
+    """单元：两千字的长文里几乎找不到一个能核实的事实。
+
+    散文体裁的证据密度底线：日期、数字、路径、命令，至少得有一两样。
+    """
+    filler = "这一段话讲的是一件很普通的事情，说起来也没什么难度，"
+    filler += "只是需要一点耐心去把它做完，仅此而已。"
+    body = "# 标题\n\n" + (filler + "\n\n") * 60
+    module = load_tool()
+    path = tmp_path / "index.md"
+    path.write_text(body, encoding="utf-8")
+    doc = module.load_doc(path, docs_root=tmp_path)
+    rules = {s.rule for s in module.check_doc(doc).signals}
+    assert "EVID-01" in rules, f"长文没证据没报出来：{rules}"
+
+
+def test_evd_01_accepts_a_long_prose_with_facts(tmp_path):
+    """单元：同样长，但每段都带着日期或数字——不报。
+
+    反例锁定：这条量的是**比例**，不是「有没有数字」。
+    """
+    body = "# 标题\n\n" + (
+        "2026 年 12 月 22 日那一天，第 775 篇文章落齐了，"
+        "顺手把上一版的说法改了过来。\n\n") * 60
+    module = load_tool()
+    path = tmp_path / "index.md"
+    path.write_text(body, encoding="utf-8")
+    doc = module.load_doc(path, docs_root=tmp_path)
+    rules = {s.rule for s in module.check_doc(doc).signals}
+    assert "EVID-01" not in rules, f"有事实还报证据不足：{rules}"
+
+
+def test_pra_01_flags_a_praise_paragraph_without_evidence(tmp_path):
+    """单元：一整段在夸人，同段里没有一个数字、路径或日期。"""
+    body = ("# 标题\n\n"
+            "我觉得你身上有一种难得的东西，那是长久做内核的人才有的手感，"
+            "令人羡慕。\n\n"
+            "## 小结\n\n正文。\n")
+    module = load_tool()
+    path = tmp_path / "index.md"
+    path.write_text(body, encoding="utf-8")
+    doc = module.load_doc(path, docs_root=tmp_path)
+    rules = {s.rule for s in module.check_doc(doc).signals}
+    assert "PRAISE-01" in rules, f"赞美段没凭据没报出来：{rules}"
+
+
+def test_pra_01_accepts_a_praise_paragraph_with_a_number(tmp_path):
+    """单元：同一段话里带了数字——是夸，但有凭据，不报。
+
+    反例锁定：这条不是「不许赞美」，是「赞美要带凭据」。
+    """
+    body = ("# 标题\n\n"
+            "2026 年你写下的 775 篇文章里，每一篇都留着可核对的出处，"
+            "这确实令人羡慕。\n\n"
+            "## 小结\n\n正文。\n")
+    module = load_tool()
+    path = tmp_path / "index.md"
+    path.write_text(body, encoding="utf-8")
+    doc = module.load_doc(path, docs_root=tmp_path)
+    rules = {s.rule for s in module.check_doc(doc).signals}
+    assert "PRAISE-01" not in rules, f"赞美段带了凭据还报：{rules}"

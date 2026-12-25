@@ -1129,3 +1129,74 @@ def test_readme_states_the_tail_window():
     assert int(match.group(1)) == module.TAIL_LINES, (
         f"TAIL_LINES 漂移了：README 写 {match.group(1)}，"
         f"检查器是 {module.TAIL_LINES}")
+
+
+# README 的「产出方式」阈值表里，每一行对应检查器的一个常量。
+# (行内关键词, 常量名, 单位)
+README_OUTPUT_ROWS = (
+    ("同系列内用同一个骨架件的篇数占比", "SKELETON_MIN_RATIO", "ratio"),
+    ("用同一个骨架件的最少篇数", "SKELETON_MIN_ARTICLES", "int"),
+    ("判定「技术类」的源码锚点下限", "EVID_ANCHOR_MIN", "int"),
+    ("带可核实事实的句子占比", "EVID_MIN_FACT_RATIO", "ratio"),
+)
+
+
+def readme_output_thresholds() -> dict[str, float]:
+    """README「产出方式」阈值表 → {常量名: 阈值}。"""
+    text = (REVIEW_ROOT / "README.md").read_text(encoding="utf-8")
+    found: dict[str, float] = {}
+    for line in text.split("\n"):
+        stripped = line.strip()
+        if not (stripped.startswith("| `SKELETON-01`")
+                or stripped.startswith("| `EVID-01`")
+                or stripped.startswith("| `PRAISE-01`")):
+            continue
+        cells = [c.strip() for c in stripped.strip("|").split("|")]
+        if len(cells) < 3:
+            continue
+        metric, threshold = cells[1], cells[2]
+        for keyword, const, unit in README_OUTPUT_ROWS:
+            if keyword not in metric:
+                continue
+            assert const not in found, f"{const} 在 README 里出现了两次"
+            if unit == "ratio":
+                match = re.search(r"(\d+)%", threshold)
+                assert match, f"百分比阈值没写清：{stripped}"
+                found[const] = int(match.group(1)) / 100
+            else:
+                match = re.search(r"(\d+)", threshold)
+                assert match, f"阈值没写清数字：{stripped}"
+                found[const] = int(match.group(1))
+    return found
+
+
+def test_readme_output_thresholds_match_the_checker():
+    """单元：README 写的产出方式阈值必须等于检查器里的常量。
+
+    SKELETON 的 40%、EVID 的 12%、锚点的 10 处——这几条是实测标定出来的，
+    不是拍的。README 是人照着看的，检查器是机器照着判的，
+    两边各说一套，同一篇文章就有两套结论。
+    """
+    module = load_checker()
+    stated = readme_output_thresholds()
+    for _, const, _ in README_OUTPUT_ROWS:
+        assert const in stated, f"README 阈值表里找不到 {const} 那一行"
+        actual = getattr(module, const)
+        assert stated[const] == actual, (
+            f"{const} 漂移了：README 写 {stated[const]}，"
+            f"检查器是 {actual}")
+
+
+def test_readme_documents_the_output_way_signals():
+    """单元：README 得写明这三条信号盯的是「产出方式」，不是字面。
+
+    前六条 AIF 规则量的是字面特征，这三条量的是文章怎么长出来的。
+    规范里不区分，人就会拿字面干净当结论——「它没报 AI 味信号」
+    不等于「它不是模子」。
+    """
+    readme = (REVIEW_ROOT / "README.md").read_text(encoding="utf-8")
+    for rule in ("SKELETON-01", "EVID-01", "PRAISE-01"):
+        assert rule in readme, f"README 里没提到 {rule}"
+    assert "产出方式" in readme, "README 没把三条信号归到「产出方式」名下"
+    assert "换一副形状" in readme, (
+        "README 没写「同一天写的第二篇起必须换一副形状」这条硬规矩")
