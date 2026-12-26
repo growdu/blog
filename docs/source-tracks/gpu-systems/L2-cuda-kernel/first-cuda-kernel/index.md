@@ -1,7 +1,6 @@
 ---
-gpu_lab: true
----
 description: "从零写一个能跑的 CUDA 项目：.cu 文件、nvcc 编译、线程索引、越界检查、错误检查惯用法，然后写出合并访存的向量加、warp shuffle + 共享内存两级归约，并用 nsys / ncu 做第一次量测。"
+gpu_lab: true
 ---
 
 # 写你的第一个 CUDA kernel：从向量加到分块归约

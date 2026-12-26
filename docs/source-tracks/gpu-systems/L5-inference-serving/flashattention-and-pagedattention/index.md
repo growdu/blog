@@ -1,7 +1,6 @@
 ---
-gpu_lab: true
----
 description: "Attention 的两场革命：FlashAttention 怎么用分块与在线 softmax 把 N² 的显存账变成 O(N)，PagedAttention 怎么用块表与写时复制把 KV cache 的碎片与浪费压到几个百分点。"
+gpu_lab: true
 ---
 
 # FlashAttention 与 PagedAttention 深入：把显存账算平的两把刀

@@ -190,7 +190,10 @@
         for (let i = 0; i < state.pool; i++) {
           const data = state.pages[i];
           const block = el('div', 'page-block' + (data ? '' : ' free'));
-          block.appendChild(el('div', 'page-title', `<span>物理页 ${i}</span><span>${data ? data.seq : '空闲'}</span>`));
+          const title = el('div', 'page-title');
+          title.appendChild(el('span', '', `物理页 ${i}`));
+          title.appendChild(el('span', '', data ? data.seq : '空闲'));
+          block.appendChild(title);
           const slots = el('div', 'page-slots');
           for (let s = 0; s < 4; s++) slots.appendChild(el('div', 'page-slot' + (data && s < data.slots ? ' seq-' + data.seq.toLowerCase() : ''), data && s < data.slots ? 'KV' : ''));
           block.appendChild(slots); pool.appendChild(block);

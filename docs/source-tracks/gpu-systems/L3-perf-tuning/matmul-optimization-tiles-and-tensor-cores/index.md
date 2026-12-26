@@ -1,7 +1,6 @@
 ---
-gpu_lab: true
----
 description: "手写矩阵乘的三代优化：朴素实现为什么慢、共享内存分块与双缓冲怎么救、向量化访存与 Tensor Core 怎么接上，以及一条完整的「矩阵乘打满 Tensor Core」的路线。"
+gpu_lab: true
 ---
 
 # 矩阵乘的三代优化：从一行代码到打满 Tensor Core
