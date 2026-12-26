@@ -182,40 +182,88 @@ def test_unlock_center_calls_service_and_keeps_entry_guard(tmp_path):
     assert "sessionStorage" in page, "支付凭证没进 sessionStorage——不是「本次可看」"
 
 
-def test_badge_injected_exactly_once_and_deterministic(tmp_path):
-    """寻宝入口：恰好一篇、非文章页不动、同期复现同篇。"""
+def _loader_pages(site: Path) -> list[str]:
+    """装了寻宝调度器的文章页（相对 site 的路径，排序确定）。"""
+    return sorted(str(p.relative_to(site)) for p in site.rglob("index.html")
+                  if 'id="vip-story-root"' in p.read_text(encoding="utf-8"))
+
+
+def test_story_loader_injected_into_whole_pool_and_deterministic(tmp_path):
+    """寻宝入口：池内每篇装轻量调度器、非文章页不动、同期复现同一首篇。
+
+    2026-12-24 起徽标不再由服务端钉死在一篇上：每篇文章页都装同一个
+    ``#vip-story-root`` 调度器，它按 ``localStorage`` 决定「这一页是不是
+    当前的故事页」，是才把 ``/vip/story.html`` 的卡片拉进来——于是
+    服务端 HTML 里**不该**再出现 ``#vip-gate`` 重卡，而 ``gate.json`` /
+    ``story-manifest.json`` 记下这一期的首篇与 VVIP 首篇（两者必须错开）。
+    """
     root = tmp_path
     vip = _make_vip_fixture(root)
     site = _make_site_fixture(root)
     mod = _load_build_vip()
-    rc = mod.main(["--vip-dir", str(vip), "--out", str(root / "out"),
+    out = root / "out"
+    rc = mod.main(["--vip-dir", str(vip), "--out", str(out),
                    "--site-dir", str(site), "--period", "2026-W50"])
     assert rc == 0
 
-    gated = [p for p in site.rglob("index.html")
-             if 'id="vip-gate"' in p.read_text(encoding="utf-8")]
-    assert len(gated) == 1, "隐藏入口必须恰好一篇（当前 {} 篇）".format(len(gated))
+    pool_pages = sorted("2026/12/{}/source-tracks/x/p{}/index.html".format(10 + i, i)
+                        for i in range(3))
+    loaded = _loader_pages(site)
+    assert loaded == pool_pages, (
+        "调度器必须装进池内每一篇文章页（当前 {}）".format(loaded))
+    for rel in pool_pages:
+        page = (site / rel).read_text(encoding="utf-8")
+        frm = "/" + rel.replace("index.html", "")
+        assert '<div id="vip-story-root" data-from="{}"'.format(frm) in page, \
+            "调度器没带自己的地址：{}".format(rel)
+        assert '<script src="/vip/story.js" defer></script>' in page, \
+            "页面没挂调度脚本：{}".format(rel)
+        assert 'id="vip-gate"' not in page, (
+            "{} 服务端 HTML 里又出现了重卡徽标 —— 卡片应由浏览器端按需拉入，"
+            "否则每篇文章页都背着它".format(rel))
+
     clean = (site / "2026" / "12" / "09" / "source-tracks" / "x" / "not-article"
              / "index.html").read_text(encoding="utf-8")
-    assert "vip-gate" not in clean, "非文章页被注入了"
+    assert "vip-story-root" not in clean and "vip-gate" not in clean, "非文章页被注入了"
 
-    # 徽标本体：钥匙剑 SVG + 旋转动画 + 跳转链接（回归即红）
-    badge_page = gated[0].read_text(encoding="utf-8")
-    assert "vipgateSpin" in badge_page, "钥匙剑的旋转动画丢了"
-    assert "/vip/unlock/?from=" in badge_page, "徽标跳解锁中心的链接丢了"
+    # 真正的剧情卡与调度脚本是共享资产，每个文章页按需拉取。
+    for name in ("story.html", "story-vvip.html", "story.js",
+                 "story-manifest.json", "gate.json"):
+        assert (out / name).is_file(), "缺少共享资产 {}".format(name)
+    story_card = (out / "story.html").read_text(encoding="utf-8")
+    assert "vipKeyFly" in story_card and 'class="story-key"' in story_card, \
+        "剧情卡的钥匙飞入动画丢了"
+    # 卡片的去向是精华落地页（解锁中心的 ?from 入口守卫由 unlock 页自己的测试钉着）。
+    assert "location.href='/vip/'" in story_card, \
+        "剧情卡点进去不去精华落地页 —— 隐藏故事的出口丢了"
 
-    # 注入清单（运维可见性）：期号/池子/命中三件套落进 gate.json
-    gate = json.loads((root / "out" / "gate.json").read_text(encoding="utf-8"))
+    # 注入清单（运维可见性）：期号 / 池子 / VIP 首篇 / VVIP 首篇，两卡不同页。
+    gate = json.loads((out / "gate.json").read_text(encoding="utf-8"))
     assert gate["period"] == "2026-W50" and gate["pool_size"] == 3, gate
-    assert gate["target"].endswith("index.html"), gate
+    assert gate["vip"].startswith("/") and gate["vip"].endswith("/"), gate
+    assert gate["vip"] != gate["vvip"], "VIP 与 VVIP 首篇落在同一页 —— 两张卡会叠在一起"
+    manifest = json.loads((out / "story-manifest.json").read_text(encoding="utf-8"))
+    assert manifest["period"] == gate["period"], manifest
+    assert manifest["vip"]["target"] == gate["vip"], manifest
+    assert manifest["vvip"]["target"] == gate["vvip"], manifest
+    assert manifest["vip"]["pool"] == manifest["vvip"]["pool"] and len(manifest["vip"]["pool"]) == 3
 
-    # 同期同池复现同篇：重跑一遍（新 site 副本），命中的必须是同一篇。
+    # 重复注入是幂等的：同一棵 site 再跑一遍，不会叠第二个调度器。
+    mod.main(["--vip-dir", str(vip), "--out", str(root / "out-again"),
+              "--site-dir", str(site), "--period", "2026-W50"])
+    for rel in pool_pages:
+        assert (site / rel).read_text(encoding="utf-8").count('id="vip-story-root"') == 1, \
+            "{} 被叠了两个调度器".format(rel)
+    assert _loader_pages(site) == pool_pages
+
+    # 同期同池复现同首篇：换一棵 site 副本重跑，gate.json 必须一字不差。
     site2 = _make_site_fixture(tmp_path / "r2")
-    mod.main(["--vip-dir", str(vip), "--out", str(tmp_path / "out2"),
+    out2 = tmp_path / "out2"
+    mod.main(["--vip-dir", str(vip), "--out", str(out2),
               "--site-dir", str(site2), "--period", "2026-W50"])
-    gated2 = [str(p.relative_to(site2)) for p in site2.rglob("index.html")
-              if 'id="vip-gate"' in p.read_text(encoding="utf-8")]
-    assert gated2 == [str(gated[0].relative_to(site))], "同期两次命中不同篇"
+    assert _loader_pages(site2) == pool_pages
+    assert (out2 / "gate.json").read_bytes() == (out / "gate.json").read_bytes(), \
+        "同期两次构建的首篇不同"
 
 
 def test_badge_rotates_across_periods(tmp_path):
@@ -250,13 +298,16 @@ def test_build_vip_is_deterministic(tmp_path):
         a = (root / "out1" / rel).read_bytes()
         b = (root / "out2" / rel).read_bytes()
         assert a == b, "两次构建字节不一致：{}".format(rel)
-    g1 = [str(p.relative_to(root / "site1")) for p in
-          (root / "site1").rglob("index.html")
-          if 'id="vip-gate"' in p.read_text(encoding="utf-8")]
-    g2 = [str(p.relative_to(root / "site2")) for p in
-          (root / "site2").rglob("index.html")
-          if 'id="vip-gate"' in p.read_text(encoding="utf-8")]
-    assert g1 == g2 and len(g1) == 1, "寻宝注入不确定或不止一篇"
+    pool_pages = sorted("2026/12/{}/source-tracks/x/p{}/index.html".format(10 + i, i)
+                        for i in range(3))
+    g1 = _loader_pages(root / "site1")
+    g2 = _loader_pages(root / "site2")
+    assert g1 == g2, "两次注入的文章页集合不同"
+    assert g1 == pool_pages, "寻宝注入不确定或不完整：{}".format(g1)
+    # 注入后的页面本身也要同字节（from 路径相同，注入位置相同）。
+    for rel in pool_pages:
+        assert (root / "site1" / rel).read_bytes() == (root / "site2" / rel).read_bytes(), \
+            "两次注入后的页面不一致：{}".format(rel)
 
 
 def test_build_vip_fails_loudly_without_private_checkout(tmp_path, capsys):

@@ -181,8 +181,11 @@ def test_the_page_uses_learning_layout_with_home_crumb():
         "生成的页面没有写 layout: learning —— 页面会用错版式")
     assert "crumb_home: true" in page, (
         "生成的页面没有写 crumb_home —— 面包屑会出现「首页 / 首页」")
-    assert "数据截至" in page, (
-        "页面没有标注快照时间 —— 读者分不清这是今天的榜还是上个月的")
+    # 快照时间必须出现在页面上。措辞可以改（2026-12-24 起是「更新于 …（北京时间）」），
+    # 但格式化后的时刻本身不能丢 —— 读者靠它分辨这是今天的榜还是上个月的。
+    stamp = tool._format_snapshot_time("2026-12-18T13:00:00+00:00")
+    assert stamp and stamp in page, (
+        "页面没有标注快照时间 {} —— 读者分不清这是今天的榜还是上个月的".format(stamp))
 
 
 def test_the_three_sections_come_out_in_order():
