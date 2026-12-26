@@ -14,10 +14,18 @@ tags:
 
 ## 按问题选读
 
-- **第一次写 CUDA**　[CPU 循环怎么拆给线程？](L1-cpu-to-gpu/cpu-to-gpu-paradigm/index.md) → [怎样跑通向量加？](L2-cuda-kernel/first-cuda-kernel/index.md) → [结果偶尔算错怎么办？](L2-cuda-kernel/kernel-correctness-and-debugging/index.md)
-- **程序跑得慢**　[怎么找到最耗时的算子？](L3-perf-tuning/perf-analysis-and-kernel-tuning/index.md) → [拷贝能和计算重叠吗？](L1-cpu-to-gpu/host-device-transfer-overlap/index.md) → [分块为什么能加速矩阵乘？](L3-perf-tuning/matmul-optimization-tiles-and-tensor-cores/index.md)
-- **训练和推理**　[训练显存花在哪？](L4-training-parallel/training-parallelism-and-memory/index.md) → [首字慢还是逐字慢？](L5-inference-serving/inference-optimization-and-scheduling/index.md)
-- **集群排障**　[训练卡住先查什么？](L6-cluster-scheduling/gpu-cluster-operations-runbook/index.md) → [GPU 在等哪一段数据？](L6-cluster-scheduling/gpudirect-rdma-and-data-pipeline/index.md)
+<!-- 这一段用引用块而不是列表：检查器把合集 _index.md 里的列表项 / 表格行当作
+     跨系列阅读序的章节表（natural_successor 的第一层真相源，SEQ-01/02 据此
+     判「下一篇」）。下面是按问题索引、不是阅读序——做成列表会把 L1 的进阶文
+     排进 L3 文之间。阅读序在「全部文章」一节。 -->
+
+> **第一次写 CUDA**　[CPU 循环怎么拆给线程？](L1-cpu-to-gpu/cpu-to-gpu-paradigm/index.md) → [怎样跑通向量加？](L2-cuda-kernel/first-cuda-kernel/index.md) → [结果偶尔算错怎么办？](L2-cuda-kernel/kernel-correctness-and-debugging/index.md)
+>
+> **程序跑得慢**　[怎么找到最耗时的算子？](L3-perf-tuning/perf-analysis-and-kernel-tuning/index.md) → [拷贝能和计算重叠吗？](L1-cpu-to-gpu/host-device-transfer-overlap/index.md) → [分块为什么能加速矩阵乘？](L3-perf-tuning/matmul-optimization-tiles-and-tensor-cores/index.md)
+>
+> **训练和推理**　[训练显存花在哪？](L4-training-parallel/training-parallelism-and-memory/index.md) → [首字慢还是逐字慢？](L5-inference-serving/inference-optimization-and-scheduling/index.md)
+>
+> **集群排障**　[训练卡住先查什么？](L6-cluster-scheduling/gpu-cluster-operations-runbook/index.md) → [GPU 在等哪一段数据？](L6-cluster-scheduling/gpudirect-rdma-and-data-pipeline/index.md)
 
 ## 全部文章
 

@@ -155,7 +155,10 @@ def fused_gemm_bias_relu(A, B, BIAS, C, M, N, K,
 
 ### 2.3 mask 的三条语义
 
-`tl.load` 的签名是 `load(pointer, mask=None, other=None, *, cache_modifier="", eviction_policy="", volatile=False)`，`tl.store` 是 `store(pointer, value, mask=None, *, cache_modifier="", eviction_policy="")`。
+两个签名的 `mask` / `other` 是这一节的主角：
+
+- `tl.load(pointer, mask=None, other=None, *, cache_modifier="", eviction_policy="", volatile=False)`
+- `tl.store(pointer, value, mask=None, *, cache_modifier="", eviction_policy="")`
 
 1. `mask=None` 表示**不加掩码**，所有 lane 都访存 —— 不是自动做边界检查。
 2. `other=None` 时，被掩掉位置的值是**未定义的**。结果要喂给后续算术，就必须给 `other`。
@@ -195,9 +198,12 @@ def kernel(...):
 ```
 
 `triton.Config(kwargs, num_warps=4, num_stages=3, num_ctas=1, maxnreg=None, pre_hook=None, ir_override=None)`：
-`kwargs` 是传给 kernel 的元参数（那些 `tl.constexpr`）；`num_warps` 是一个 program 用几个 warp（`8` 即 256 线程）；
-`num_stages` 是编译器做循环软件流水用几级，官方措辞是 software-pipelining loops；
-`num_ctas` 是 block cluster 里的 block 数，只有 SM90+ 有意义；`maxnreg` 是每线程寄存器上限，对应 PTX 的 `.maxnreg`。
+
+- `kwargs` 是传给 kernel 的元参数（那些 `tl.constexpr`）。
+- `num_warps` 是一个 program 用几个 warp（`8` 即 256 线程）。
+- `num_stages` 是编译器做循环软件流水用几级，官方措辞是 software-pipelining loops。
+- `num_ctas` 是 block cluster 里的 block 数，只有 SM90+ 有意义。
+- `maxnreg` 是每线程寄存器上限，对应 PTX 的 `.maxnreg`。
 
 `triton.autotune(configs, key, ...)` 的 `key` 是参数名列表，这些参数的值一变就重跑全部配置；`prune_configs_by` 可以剪枝；
 设 `TRITON_PRINT_AUTOTUNING=1` 能把每个配置的耗时与最终选中的那个打出来。
@@ -207,8 +213,12 @@ def kernel(...):
 
 ### 2.6 Triton 擅长什么、卡在哪
 
-擅长的：逐元素与归约（`tl.sum` / `tl.max` / `tl.cumsum` 一行就是一次块内归约，不用自己写 warp shuffle 树）；
-算子融合（matmul + bias + 激活写进一个 kernel，中间结果留在寄存器里）；attention 变体（变长、mask、在线 softmax 都能在 tile 层面直接表达）；跨后端（同一份源码可跑 NVIDIA 与 AMD）。
+擅长的：
+
+- 逐元素与归约（`tl.sum` / `tl.max` / `tl.cumsum` 一行就是一次块内归约，不用自己写 warp shuffle 树）。
+- 算子融合（matmul + bias + 激活写进一个 kernel，中间结果留在寄存器里）。
+- attention 变体（变长、mask、在线 softmax 都能在 tile 层面直接表达）。
+- 跨后端（同一份源码可跑 NVIDIA 与 AMD）。
 
 卡住的部分都在「编译器替你决定」这件事上：
 
@@ -218,6 +228,7 @@ def kernel(...):
 
 拿 FlashAttention-3（arXiv:2407.08608）做对照：它靠 producer warpgroup 只发 TMA 加载、consumer 只发 WGMMA，
 用 `setmaxnreg` 在两者之间重分配寄存器，再加两个 consumer warpgroup 之间的 ping-pong 调度。
+
 论文的消融给出：只留 warp 专用化、去掉 GEMM–softmax 流水是 582 TFLOPs/s，只留流水、去掉 warp 专用化是 570 TFLOPs/s，两者都做是 661 TFLOPs/s。
 这三个数是**论文报告值**（H100 SXM5），不是本文实测。三件事里前两件在 Triton 的抽象层上基本没有对应的用户接口。
 
@@ -278,11 +289,22 @@ tAsA, tAgA = cute.nvgpu.cpasync.tma_partition(tma_atom, ..., smem, gmem)
 cute.copy(tma_atom, tAgA[k], tAsA[stage], tma_bar_ptr=bar)
 ```
 
-**WGMMA** 在 `cutlass.cute.nvgpu.warpgroup` 下：`cute.make_tiled_mma(warpgroup.MmaF16BF16Op(ab_dtype, acc_dtype, instruction_shape, a_src=warpgroup.OperandSource.SMEM, a_major_mode=..., b_major_mode=...), atom_layout_mnk=..., permutation_mnk=...)` 构造 tiled MMA，
-再用 `cute.gemm(tiled_mma, acc, tCrA, tCrB, acc)` 发指令。形状约束是硬的：M 必须是 64，N 在 8 到 256 之间按 8 取值，K 固定（FP16/BF16 是 16，FP8/INT8 是 32）。
+**WGMMA** 在 `cutlass.cute.nvgpu.warpgroup` 下，先用 `cute.make_tiled_mma` 构造 tiled MMA：
+
+```python
+tiled_mma = cute.make_tiled_mma(
+    warpgroup.MmaF16BF16Op(ab_dtype, acc_dtype, instruction_shape,
+                           a_src=warpgroup.OperandSource.SMEM,
+                           a_major_mode=..., b_major_mode=...),
+    atom_layout_mnk=..., permutation_mnk=...)
+cute.gemm(tiled_mma, acc, tCrA, tCrB, acc)
+```
+
+形状约束是硬的：M 必须是 64，N 在 8 到 256 之间按 8 取值，K 固定（FP16/BF16 是 16，FP8/INT8 是 32）。
 流水用 `warpgroup.fence()` / `commit_group()` / `wait_group(n)` 三件套排序。
 
-**warp 专用化没有专门的构造**，官方 FAQ 的回答是「和 C++ 里完全一样的做法，只是换成 Python 语法」：拿 `cute.arch.warp_idx()` 做分支，
+**warp 专用化没有专门的构造**，官方 FAQ 的回答是「和 C++ 里完全一样的做法，只是换成 Python 语法」：拿 `cute.arch.warp_idx()` 做分支。
+
 配 `cute.arch.warpgroup_reg_alloc` / `warpgroup_reg_dealloc` 在 warpgroup 之间重分配寄存器，外层套 `cutlass.pipeline` 的 pipeline 对象。
 
 **这些是 Triton 给不了的。** Triton 把 warpgroup 的角色分配藏在编译器 pass 里；CuTe DSL 把「谁搬、谁算、寄存器怎么分」写成你手里的参数。
@@ -319,8 +341,11 @@ cublasLtMatmulAlgoGetHeuristic(lt, op, aL, bL, cL, dL, pref,
 ```
 
 返回的候选按**预估计算时间递增**排序。每个 `cublasLtMatmulHeuristicResult_t` 有四个字段要读：
-`algo`（传给 `cublasLtMatmul`）、`workspaceSize`（这个 algo 实际要多少工作区）、
-`state`（**只有它是 `CUBLAS_STATUS_SUCCESS` 时其余字段才有效**）、`wavesCount`（设备利用度，`1.0f` 表示能占满整张卡）。
+
+- `algo`：传给 `cublasLtMatmul`。
+- `workspaceSize`：这个 algo 实际要多少工作区。
+- `state`：**只有它是 `CUBLAS_STATUS_SUCCESS` 时其余字段才有效**。
+- `wavesCount`：设备利用度，`1.0f` 表示能占满整张卡。
 
 两个默认值会让很多人吃亏：
 
@@ -330,8 +355,12 @@ cublasLtMatmulAlgoGetHeuristic(lt, op, aL, bL, cL, dL, pref,
 | `CUBLASLT_MATMUL_PREF_SEARCH_MODE` | `CUBLASLT_SEARCH_BEST_FIT` | 按最佳匹配搜 |
 
 `cublasLtMatmulSearch_t` 只有两个取值：`CUBLASLT_SEARCH_BEST_FIT` 与 `CUBLASLT_SEARCH_LIMITED_BY_ALGO_ID`（后者要先 `cublasLtMatmulAlgoInit`）。
-想自己挑算法就走第二条：`cublasLtMatmulAlgoGetIds` 拿 ID 列表，`cublasLtMatmulAlgoInit` 初始化，
-再用 `cublasLtMatmulAlgoCapGetAttribute` 查能力、`cublasLtMatmulAlgoConfigSetAttribute` 改配置（tile ID、split-K 数量、reduction scheme、CTA swizzling）。
+
+想自己挑算法就走第二条，三步：
+
+1. `cublasLtMatmulAlgoGetIds` 拿 ID 列表。
+2. `cublasLtMatmulAlgoInit` 初始化。
+3. `cublasLtMatmulAlgoCapGetAttribute` 查能力、`cublasLtMatmulAlgoConfigSetAttribute` 改配置（tile ID、split-K 数量、reduction scheme、CTA swizzling）。
 
 如果 `algo` 传 `NULL`，`cublasLtMatmul` 会**隐式做一次默认启发式查询**。这很方便，但默认 preference 是零工作区 —— 这是「同一个算子换一次调用方式就变慢」的常见来源。
 启发式查询本身在主机 CPU 上跑，官方说耗时是几十微秒量级，所以文档建议**每个形状只查一次并缓存结果**。
@@ -464,8 +493,11 @@ cublasLtMatmulDescSetAttribute(op, CUBLASLT_MATMUL_DESC_BIAS_POINTER, &bias, siz
 
 ---
 
-**下一篇看什么**：同阶段的深挖文
-[矩阵乘的三代优化：从一行代码到打满 Tensor Core](../matmul-optimization-tiles-and-tensor-cores/index.md)
-把本文第二节里被编译器藏起来的那些事拆开讲 —— 共享内存分块为什么顺手把访存变成合并的、
+**下一篇看** [训练并行与显存优化：把一张卡放不下的模型，切给多张卡](../../L4-training-parallel/training-parallelism-and-memory/index.md) ——
+算子这一层到此为止：能写对、能找到瓶颈、知道什么时候不该手写。再往上一层，是单卡放不下时怎么切，
+切法的每一步都要先算清显存账。
+
+想把本文第二节里被编译器藏起来的那些事拆开看，同阶段的深挖文讲了共享内存分块为什么顺手把访存变成合并的、
 双缓冲为什么必须改同步结构、`mma.sync` 的 lane 映射到底长什么样。
-看完那篇再回来看 Triton 的 `tl.dot` 落成了什么，就有实感了。
+
+看完 [矩阵乘的三代优化：从一行代码到打满 Tensor Core](../matmul-optimization-tiles-and-tensor-cores/index.md) 再回来看 Triton 的 `tl.dot` 落成了什么，就有实感了。
