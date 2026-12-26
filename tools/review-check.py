@@ -42,12 +42,20 @@ CODE = "code"
 LIST = "list"
 TABLE = "table"
 QUOTE = "quote"
+HTML = "html"
 
 FENCE_RE = re.compile(r"^\s*(```+|~~~+)(.*)$")
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*\S)\s*$")
 LIST_RE = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+")
 TABLE_RE = re.compile(r"^\s*\|.*\|\s*$")
 QUOTE_RE = re.compile(r"^\s*>")
+# 顶格的块级 HTML 容器（交互组件、折叠块、图框）是一个整体，不是散文段：
+# 它内部的标签、属性全算字数会把一个组件报成「超长段落」。只认容器标签，
+# ``<font>``/``<span>`` 这类内联包着的字句仍然是段落。缩进的不算（那是代码）。
+HTML_BLOCK_RE = re.compile(
+    r"^<(?:div|details|summary|figure|figcaption|section|article|aside|center|"
+    r"template|video|iframe|audio|picture|svg|form|table|noscript|nav|header|"
+    r"footer|main)\b", re.I)
 IMAGE_RE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 # 链接与图片的区别在 ``!`` 上，而 ``!`` 出现在 ``[`` **之前**——
 # 用 ``(?<!\!)`` 挂在 ``]`` 前面是拦不住图片的，只能把 ``!`` 收进捕获组。
@@ -1406,6 +1414,17 @@ def parse_blocks(lines: list[str]) -> list[Block]:
             i = j
             continue
 
+        if HTML_BLOCK_RE.match(raw):
+            # 到空行为止：Markdown 本身也把空行当 HTML 块的结束。
+            body = []
+            j = i
+            while j < total and lines[j].strip():
+                body.append(lines[j])
+                j += 1
+            blocks.append(Block(HTML, "\n".join(body), line_no))
+            i = j
+            continue
+
         body = []
         j = i
         while j < total and lines[j].strip() \
@@ -1413,7 +1432,8 @@ def parse_blocks(lines: list[str]) -> list[Block]:
                 and not HEADING_RE.match(lines[j]) \
                 and not TABLE_RE.match(lines[j]) \
                 and not LIST_RE.match(lines[j]) \
-                and not QUOTE_RE.match(lines[j]):
+                and not QUOTE_RE.match(lines[j]) \
+                and not HTML_BLOCK_RE.match(lines[j]):
             body.append(lines[j])
             j += 1
         blocks.append(Block(PARAGRAPH, "\n".join(body), line_no))

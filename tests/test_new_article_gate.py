@@ -120,6 +120,8 @@ def new_articles() -> list[Path]:
             continue
         if Path(rel).name in INDEX_NAMES:
             continue
+        if not rel.endswith(".md"):
+            continue  # 文章旁边的图片、SVG 等附件不是稿子，不进散文规则
         path = REPO_ROOT / rel
         if not path.exists():
             continue  # 已经删掉的稿子

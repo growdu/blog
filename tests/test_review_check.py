@@ -122,6 +122,42 @@ def test_parse_blocks_detects_table_and_list():
     assert [b.kind for b in blocks] == ["table", "list"]
 
 
+def test_parse_blocks_keeps_raw_html_widgets_out_of_paragraphs():
+    """顶格的块级 HTML 容器是组件，不是散文段；内联 ``<font>`` 包着的字句仍是段落。
+
+    GPU 合集的交互实验是一个 ``<div class="gpu-lab">`` 块，内部标签与属性
+    加起来五百多字符——当成一段就会报 AIF-03「超长段落」，而读者看到的是
+    一个可点的组件，不是一堵字墙。
+    """
+    module = load_tool()
+    lines = [
+        "正文一段。",
+        "",
+        '<div class="gpu-lab" data-gpu-lab="cuda">',
+        "  <h4>交互实验</h4>",
+        '  <p class="note">按 block 步进。</p>',
+        '  <div class="stage"></div>',
+        "</div>",
+        "",
+        '<font color="red">这句只是套了个内联样式，仍然是段落。</font>',
+        "",
+        "紧接组件前的这段不该把后面顶格的 <div> 吞进来。",
+        "<div>",
+        "  <span>组件内部</span>",
+        "</div>",
+    ]
+    blocks = module.parse_blocks(lines)
+    kinds = [b.kind for b in blocks]
+    assert kinds == ["paragraph", "html", "paragraph", "paragraph", "html"], kinds
+    assert [b.text for b in blocks if b.kind == "paragraph"] == [
+        "正文一段。",
+        '<font color="red">这句只是套了个内联样式，仍然是段落。</font>',
+        "紧接组件前的这段不该把后面顶格的 <div> 吞进来。",
+    ]
+    assert blocks[1].text.startswith('<div class="gpu-lab"')
+    assert blocks[1].text.endswith("</div>")
+
+
 def test_load_doc_reads_first_h1_as_title(tmp_path):
     module = load_tool()
     path = tmp_path / "index.md"
