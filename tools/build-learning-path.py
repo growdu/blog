@@ -81,6 +81,68 @@ EXCLUDED_DIR_NAMES = frozenset({
 #: 文件名开头的编号（``ai/03_AI怎么读懂文字``、``.../07-btree-index``）。
 #: 带编号的说明它自己是一条有序的系列，系列内要按编号排，不能按时间排。
 LEADING_NUMBER = re.compile(r"^(?:.*/)?(\d+)(?:[-_]|$)")
+#: 系列目录页里列表项 / 表格行上的链接（章节表）。
+_INDEX_LINK_RE = re.compile(r"\[[^\]]*\]\(([^)#\s]+)(?:#[^)]*)?\)")
+_INDEX_LIST_ITEM_RE = re.compile(r"^(?:[-*+]|\d+\.)\s+")
+#: 章节表里没登记的文章：排在登记了的之后（同日平局内）。
+_UNLISTED = 1 << 30
+#: 系列目录页章节表缓存：{系列目录（相对 source/_posts）: {slug: 位次}}。
+_SERIES_INDEX_POS: dict[str, dict[str, int]] = {}
+
+
+def _slug_of(target: str) -> str:
+    """``a/b/<slug>/index.md`` → ``<slug>``；``a/b/<name>.md`` → ``<name>``。
+
+    sync 把 ``<slug>/index.md`` 拍平成 ``<slug>.md``，带编号的 ``NN-xxx.md``
+    原名保留——两种形态的 slug 都能和文章的 ``rel`` 末段对上。
+    """
+    parts = target.rstrip("/").split("/")
+    last = parts[-1]
+    if last == "index.md":
+        return parts[-2] if len(parts) > 1 else ""
+    return last[:-3] if last.endswith(".md") else last
+
+
+def series_index_positions(series_rel: str) -> dict[str, int]:
+    """系列目录页（``docs/<系列>/_index.md``）章节表里每篇的位次。
+
+    agent.md 与 review/README 都写明：**系列目录页章节表里链接出现的先后，
+    就是读者应该读的先后**——检查器判「下一篇」也以它为第二层真相源。知识树
+    的文章 ``order`` 却按日期派生：同一天批量写的文章（一个系列一次落三篇
+    是常态）会退化成按路径字典序，深挖文排到起步文前面；想纠正只能手改派生
+    json，而幂等测试又不允许。所以把章节表请进排序键，**只在同日平局时**
+    说话（见 ``sort_key``）。
+
+    只收列表项与表格行上的链接——引用块、正文里散落的链接不是章节表，
+    与 ``tools/review-check.py`` 的 ``_chapter_links`` 同一口径。
+    """
+    cached = _SERIES_INDEX_POS.get(series_rel)
+    if cached is not None:
+        return cached
+    positions: dict[str, int] = {}
+    index = DOCS_DIR / series_rel / "_index.md"
+    if index.is_file():
+        for line in index.read_text(encoding="utf-8", errors="replace").split("\n"):
+            s = line.strip()
+            if not s or s.startswith((">", "<!--")):
+                continue
+            if not (s.startswith("|") or _INDEX_LIST_ITEM_RE.match(s)):
+                continue
+            for m in _INDEX_LINK_RE.finditer(s):
+                if not m.group(1).endswith(".md"):
+                    continue
+                slug = _slug_of(m.group(1))
+                if slug and slug != "_index":
+                    positions.setdefault(slug, len(positions))
+    _SERIES_INDEX_POS[series_rel] = positions
+    return positions
+
+
+def _index_tiebreak(post: dict) -> tuple[int, str]:
+    """同日平局时的末项：章节表位次在前，登记过的排在没登记的之前；都不是就按路径。"""
+    rel = post["rel"]
+    positions = series_index_positions(rel.rsplit("/", 1)[0])
+    return (positions.get(_slug_of(rel), _UNLISTED), rel)
 
 
 def sort_key(post: dict):
@@ -92,12 +154,19 @@ def sort_key(post: dict):
     编号就是作者自己定的顺序（同一批文章常常是同一天写的，按时间排会退化成
     按字典序排，``10_`` 会排在 ``2_`` 前面）。而没有编号的文章，早的一般是
     更基础的。
+
+    **同一天写的按系列目录页章节表定序**（2026-12-27 起）：``<slug>/index.md``
+    形态的文章没法靠文件名编号，批量落库的同日文章此前只能按路径字典序——
+    gpu-systems L3 的深挖文因此排到起步文前面，作者手改派生 json 又被幂等
+    测试打回。现在平局交给章节表（``series_index_positions``），不同日期的
+    仍按日期，章节表只在同日之间说话。
     """
     name = post["rel"].rsplit("/", 1)[-1]
     m = LEADING_NUMBER.match(name)
+    tie = _index_tiebreak(post)
     if m:
-        return (0, int(m.group(1)), post["date"], post["rel"])
-    return (1, 0, post["date"], post["rel"])
+        return (0, int(m.group(1)), post["date"], tie)
+    return (1, 0, post["date"], tie)
 
 
 # --- 读文章 -----------------------------------------------------------------

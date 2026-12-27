@@ -33,21 +33,11 @@
       "summary": "程序是指令的集合，而进程则是程序执行的基本单元。程序运行起来成为进程，进而利用处理器资源、内存资源，进行各种I/O操作，从而完成特定任务。"
     },
     {
-      "id": "L1-basics-how-to-learn-program",
-      "title": "如何学习编程",
-      "source": "docs/source-tracks/engineering/L1-basics/how-to-learn-program.md",
-      "permalink": "/2018/10/04/source-tracks/engineering/L1-basics/how-to-learn-program/",
-      "order": 30,
-      "role": "core",
-      "status": "published",
-      "summary": "基础是指一些计算机基础知识，如计算机组成原理、数据结构、操作系统、C语言等基础知识。"
-    },
-    {
       "id": "L1-basics-network",
       "title": "网络",
       "source": "docs/source-tracks/engineering/L1-basics/network.md",
       "permalink": "/2018/10/04/source-tracks/engineering/L1-basics/network/",
-      "order": 40,
+      "order": 30,
       "role": "core",
       "status": "published",
       "summary": "逐步检查网络的各个层次：物理链接、链路层、网络层直到应用层，熟悉使用各种如下的工具，包括"
@@ -57,10 +47,20 @@
       "title": "字符串操作",
       "source": "docs/source-tracks/engineering/L1-basics/string.md",
       "permalink": "/2018/10/04/source-tracks/engineering/L1-basics/string/",
-      "order": 50,
+      "order": 40,
       "role": "core",
       "status": "published",
       "summary": "在 C 语言中，字符串实际上是使用 null 字符 '\\\\0' 终止的一维字符数组。因此，一个以 null 结尾的字符串，包含了组成字符串的字符。"
+    },
+    {
+      "id": "L1-basics-how-to-learn-program",
+      "title": "如何学习编程",
+      "source": "docs/source-tracks/engineering/L1-basics/how-to-learn-program.md",
+      "permalink": "/2018/10/04/source-tracks/engineering/L1-basics/how-to-learn-program/",
+      "order": 50,
+      "role": "core",
+      "status": "published",
+      "summary": "基础是指一些计算机基础知识，如计算机组成原理、数据结构、操作系统、C语言等基础知识。"
     },
     {
       "id": "L1-basics-data-struct",

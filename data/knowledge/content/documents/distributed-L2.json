@@ -163,31 +163,11 @@
       "summary": "libqb分为客户端和服务端，除了网络通信外，如udp/tcp，libqb还支持本地ipc通信。"
     },
     {
-      "id": "L2-consensus-opengauss dcf搭建 - 墨天轮",
-      "title": "初始化需要加-c参数，会生成dcf相关文件",
-      "source": "docs/source-tracks/distributed/L2-consensus/opengauss dcf搭建 - 墨天轮.md",
-      "permalink": "/2023/05/17/source-tracks/distributed/L2-consensus/opengauss%20dcf%E6%90%AD%E5%BB%BA%20-%20%E5%A2%A8%E5%A4%A9%E8%BD%AE/",
-      "order": 160,
-      "role": "core",
-      "status": "published",
-      "summary": "openGauss 的搭建记录：不用 om 工具安装，以及 DCF 集群的 iplist、端口和数据目录怎么配。"
-    },
-    {
-      "id": "L2-consensus-openguass dcf启动详解",
-      "title": "openguass dcf启动详解",
-      "source": "docs/source-tracks/distributed/L2-consensus/openguass dcf启动详解.md",
-      "permalink": "/2023/05/17/source-tracks/distributed/L2-consensus/openguass%20dcf%E5%90%AF%E5%8A%A8%E8%AF%A6%E8%A7%A3/",
-      "order": 170,
-      "role": "core",
-      "status": "published",
-      "summary": "dcf收到消息处理函数如下："
-    },
-    {
       "id": "L2-consensus-openguass架构详解",
       "title": "openguass架构详解",
       "source": "docs/source-tracks/distributed/L2-consensus/openguass架构详解.md",
       "permalink": "/2023/05/17/source-tracks/distributed/L2-consensus/openguass%E6%9E%B6%E6%9E%84%E8%AF%A6%E8%A7%A3/",
-      "order": 180,
+      "order": 160,
       "role": "core",
       "status": "published",
       "summary": "openguass从postgresql演化而来，最主要的区别为：openguass是多线程架构，postgresql是多进程架构。除此而外，openguass还支持paxos分布式一致性协议。"
@@ -197,10 +177,30 @@
       "title": "raft重要概念",
       "source": "docs/source-tracks/distributed/L2-consensus/raft重要概念.md",
       "permalink": "/2023/05/17/source-tracks/distributed/L2-consensus/raft%E9%87%8D%E8%A6%81%E6%A6%82%E5%BF%B5/",
-      "order": 190,
+      "order": 170,
       "role": "core",
       "status": "published",
       "summary": "raft将分布式一致性问题分解成两个独立的问题，分成两个大的步骤来进行数据处理。"
+    },
+    {
+      "id": "L2-consensus-opengauss dcf搭建 - 墨天轮",
+      "title": "初始化需要加-c参数，会生成dcf相关文件",
+      "source": "docs/source-tracks/distributed/L2-consensus/opengauss dcf搭建 - 墨天轮.md",
+      "permalink": "/2023/05/17/source-tracks/distributed/L2-consensus/opengauss%20dcf%E6%90%AD%E5%BB%BA%20-%20%E5%A2%A8%E5%A4%A9%E8%BD%AE/",
+      "order": 180,
+      "role": "core",
+      "status": "published",
+      "summary": "openGauss 的搭建记录：不用 om 工具安装，以及 DCF 集群的 iplist、端口和数据目录怎么配。"
+    },
+    {
+      "id": "L2-consensus-openguass dcf启动详解",
+      "title": "openguass dcf启动详解",
+      "source": "docs/source-tracks/distributed/L2-consensus/openguass dcf启动详解.md",
+      "permalink": "/2023/05/17/source-tracks/distributed/L2-consensus/openguass%20dcf%E5%90%AF%E5%8A%A8%E8%AF%A6%E8%A7%A3/",
+      "order": 190,
+      "role": "core",
+      "status": "published",
+      "summary": "dcf收到消息处理函数如下："
     },
     {
       "id": "L2-consensus-dcf写入机制",

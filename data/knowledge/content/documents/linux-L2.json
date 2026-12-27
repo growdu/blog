@@ -3,21 +3,11 @@
   "collection_id": "linux",
   "items": [
     {
-      "id": "L2-memory-and-linking-linux cache指北",
-      "title": "linux cache指北",
-      "source": "docs/source-tracks/linux/L2-memory-and-linking/linux cache指北.md",
-      "permalink": "/2022/11/20/source-tracks/linux/L2-memory-and-linking/linux%20cache%E6%8C%87%E5%8C%97/",
-      "order": 0,
-      "role": "core",
-      "status": "published",
-      "summary": "计算机中数据存取满足“二八定律”(局部性原理)，为了以较低的成本大幅提高性能，现代cpu都有cache。cpu cache已经发展到了三级缓存结构，基本上现在买的个人电脑都是L3结构。其中L1和L2cache为每个核独有，L3则所有核共享。"
-    },
-    {
       "id": "L2-memory-and-linking-linux内存管理指北",
       "title": "linux内存管理指北",
       "source": "docs/source-tracks/linux/L2-memory-and-linking/linux内存管理指北.md",
       "permalink": "/2022/11/20/source-tracks/linux/L2-memory-and-linking/linux%E5%86%85%E5%AD%98%E7%AE%A1%E7%90%86%E6%8C%87%E5%8C%97/",
-      "order": 10,
+      "order": 0,
       "role": "core",
       "status": "published",
       "summary": "内存是一段连续的地址单元，linux内核接管内存管理后，会将内存划分为内核区和用户区。因而内存管理就分为两个层面："
@@ -27,7 +17,7 @@
       "title": "linux巨页内存指北",
       "source": "docs/source-tracks/linux/L2-memory-and-linking/linux巨页内存指北.md",
       "permalink": "/2022/11/20/source-tracks/linux/L2-memory-and-linking/linux%E5%B7%A8%E9%A1%B5%E5%86%85%E5%AD%98%E6%8C%87%E5%8C%97/",
-      "order": 20,
+      "order": 10,
       "role": "core",
       "status": "published",
       "summary": "巨页的实现，涉及到两个模块：hugetlb和hugetlbfs。"
@@ -37,10 +27,20 @@
       "title": "内存管理之dlmalloc",
       "source": "docs/source-tracks/linux/L2-memory-and-linking/内存管理之dlmalloc.md",
       "permalink": "/2022/11/20/source-tracks/linux/L2-memory-and-linking/%E5%86%85%E5%AD%98%E7%AE%A1%E7%90%86%E4%B9%8Bdlmalloc/",
-      "order": 30,
+      "order": 20,
       "role": "core",
       "status": "published",
       "summary": "内存管理之 dlmalloc：allocator 与系统堆的关系，以及一块内存从申请到映射上物理页的全过程。"
+    },
+    {
+      "id": "L2-memory-and-linking-linux cache指北",
+      "title": "linux cache指北",
+      "source": "docs/source-tracks/linux/L2-memory-and-linking/linux cache指北.md",
+      "permalink": "/2022/11/20/source-tracks/linux/L2-memory-and-linking/linux%20cache%E6%8C%87%E5%8C%97/",
+      "order": 30,
+      "role": "core",
+      "status": "published",
+      "summary": "计算机中数据存取满足“二八定律”(局部性原理)，为了以较低的成本大幅提高性能，现代cpu都有cache。cpu cache已经发展到了三级缓存结构，基本上现在买的个人电脑都是L3结构。其中L1和L2cache为每个核独有，L3则所有核共享。"
     },
     {
       "id": "L2-memory-and-linking-linux生成coredump",

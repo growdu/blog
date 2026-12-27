@@ -14,26 +14,26 @@
       "stage_id": "L22.0"
     },
     {
-      "id": "L22-testing-isolationtester-deadlock-spec-anatomy",
-      "title": "isolationtester：一份死锁剧本的解剖",
-      "source": "docs/source-tracks/postgresql/L22-testing/isolationtester-deadlock-spec-anatomy/index.md",
-      "permalink": "/2026/12/22/source-tracks/postgresql/L22-testing/isolationtester-deadlock-spec-anatomy/",
-      "order": 10,
-      "role": "core",
-      "status": "published",
-      "summary": "解剖一份八会话的死锁剧本 deadlock-hard.spec：spec 语法的每个部件、谁先发现死锁靠 timeout 排序、编排器怎么驱动步进与判定阻塞、阻塞标记怎么把时序钉成确定性，附写一份自己的 spec 的动手清单。",
-      "stage_id": "L22.2"
-    },
-    {
       "id": "L22-testing-pg-regress-expected-diff-chain",
       "title": "pg_regress：一条 SQL 的期望比对链路",
       "source": "docs/source-tracks/postgresql/L22-testing/pg-regress-expected-diff-chain/index.md",
       "permalink": "/2026/12/22/source-tracks/postgresql/L22-testing/pg-regress-expected-diff-chain/",
-      "order": 20,
+      "order": 10,
       "role": "core",
       "status": "published",
       "summary": "跟着一次 make check 从入口走到 diff 落盘：临时实例怎么把输出环境钉死、parallel_schedule 怎么编排、期望文件怎么被逐字节比对、失败后三样证据怎么读，以及补一个新用例的完整流程。",
       "stage_id": "L22.1"
+    },
+    {
+      "id": "L22-testing-isolationtester-deadlock-spec-anatomy",
+      "title": "isolationtester：一份死锁剧本的解剖",
+      "source": "docs/source-tracks/postgresql/L22-testing/isolationtester-deadlock-spec-anatomy/index.md",
+      "permalink": "/2026/12/22/source-tracks/postgresql/L22-testing/isolationtester-deadlock-spec-anatomy/",
+      "order": 20,
+      "role": "core",
+      "status": "published",
+      "summary": "解剖一份八会话的死锁剧本 deadlock-hard.spec：spec 语法的每个部件、谁先发现死锁靠 timeout 排序、编排器怎么驱动步进与判定阻塞、阻塞标记怎么把时序钉成确定性，附写一份自己的 spec 的动手清单。",
+      "stage_id": "L22.2"
     },
     {
       "id": "L22-testing-tap-cluster-node-testing",

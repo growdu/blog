@@ -1605,3 +1605,42 @@ def test_archived_collections_carry_an_archive_marker(tool, classified):
     assert archived, "fixture 里没有历史合集"
     page = tool.render_track(archived[0])
     assert "已归档" in page, "归档合集的页面没有归档标记"
+
+
+def test_same_day_articles_follow_the_series_index_order(tool, tmp_path, monkeypatch):
+    """同一天落的文章按系列目录页章节表定序，不按路径字典序。
+
+    ``<slug>/index.md`` 形态的文章没法靠文件名编号。一个系列一次落三篇
+    （起步 / 进阶 / 深挖）是常态，按字典序会把深挖文排到起步文前面——
+    gpu-systems L3 真发生过：matmul 排在 perf-analysis 之前，线上系列页
+    跟着错，作者手改派生 json 又被知识树幂等测试打回。章节表是 agent.md
+    写明的阅读序正本，平局交给它。
+    """
+    monkeypatch.setattr(tool, "DOCS_DIR", tmp_path)
+    tool._SERIES_INDEX_POS.clear()
+    series = tmp_path / "source-tracks" / "demo" / "L3-tuning"
+    series.mkdir(parents=True)
+    # 章节表故意反着字母序写：起步文 slug 字母序反而在后。
+    # 引用块里链到 zzz-unlisted：它若被当成章节表的一行，就会插到同日组最前面。
+    (series / "_index.md").write_text(
+        "# 性能调优\n\n"
+        "> 顺带一提 [引用块里的链接不是章节表](./zzz-unlisted/index.md)\n\n"
+        "## 本系列文章\n\n"
+        "- [起步文](./perf-analysis/index.md) —— 起步文\n"
+        "- [深挖文](./matmul-tiles/index.md) —— 深挖文\n"
+        "- [编号文](./01-numbered.md) —— 附：带编号的\n",
+        encoding="utf-8")
+    base = "source-tracks/demo/L3-tuning/"
+    posts = [
+        {"rel": base + "matmul-tiles.md", "date": "2026-12-06"},   # 字母序最前
+        {"rel": base + "perf-analysis.md", "date": "2026-12-06"},
+        {"rel": base + "zzz-unlisted.md", "date": "2026-12-06"},   # 没登记：排在登记了的之后
+        {"rel": base + "aaa-earlier.md", "date": "2026-12-01"},    # 更早的日期仍然最先
+        {"rel": base + "01-numbered.md", "date": "2026-12-06"},
+    ]
+    order = [p["rel"].rsplit("/", 1)[-1][:-3] for p in sorted(posts, key=tool.sort_key)]
+    assert order == ["01-numbered", "aaa-earlier", "perf-analysis",
+                     "matmul-tiles", "zzz-unlisted"], order
+    # 缓存按系列目录键入；清掉再读一次结论不变（幂等）。
+    tool._SERIES_INDEX_POS.clear()
+    assert [p["rel"].rsplit("/", 1)[-1][:-3] for p in sorted(posts, key=tool.sort_key)] == order

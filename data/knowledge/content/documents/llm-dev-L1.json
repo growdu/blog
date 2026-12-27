@@ -23,21 +23,11 @@
       "summary": "自托管不是「省点 API 钱」，是拿显存、并发和运维能力去换。本文讲清三件事：本地跑模型要占多少显存（权重、KV cache、量化各自怎么算）、三种本地运行时各自的真实边界、以及自托管到底在什么场景下划算。"
     },
     {
-      "id": "L1-dev-environment-gpu-stack-deployment",
-      "title": "本地 GPU 栈落地：驱动、CUDA、vLLM 容器与工具链",
-      "source": "docs/source-tracks/llm-dev/L1-dev-environment/gpu-stack-deployment/index.md",
-      "permalink": "/2026/12/02/source-tracks/llm-dev/L1-dev-environment/gpu-stack-deployment/",
-      "order": 20,
-      "role": "core",
-      "status": "published",
-      "summary": "驱动、CUDA、容器、工具链四层套在一起，任何一层版本对不上，装出来的东西就不是同一个东西。本文按 Ubuntu 与各项目官方文档走完流程：驱动怎么装、CUDA 与驱动为何解耦、vLLM 官方镜像怎么用、llama.cpp 与 Ollama 怎么编译运行，并给出一张集中标出版本坑的兼容矩阵。"
-    },
-    {
       "id": "L1-dev-environment-hardware-baseline",
       "title": "本地部署的硬件基线：显存、内存与系统门槛",
       "source": "docs/source-tracks/llm-dev/L1-dev-environment/hardware-baseline/index.md",
       "permalink": "/2026/12/02/source-tracks/llm-dev/L1-dev-environment/hardware-baseline/",
-      "order": 30,
+      "order": 20,
       "role": "core",
       "status": "published",
       "summary": "买机器之前先把三笔账算清楚：显存装不装得下、内存留不留得住、系统版本卡不卡住驱动。本文用各项目官方文档把门槛列成对照表，再拿一台具体的消费级配置逐项对账，标出哪些能做、哪些是硬边界、哪些靠加内存就能救。"
@@ -47,7 +37,7 @@
       "title": "操作系统选型：从 Windows 20H2 到 Linux 的迁移决策",
       "source": "docs/source-tracks/llm-dev/L1-dev-environment/os-selection-and-migration/index.md",
       "permalink": "/2026/12/02/source-tracks/llm-dev/L1-dev-environment/os-selection-and-migration/",
-      "order": 40,
+      "order": 30,
       "role": "core",
       "status": "published",
       "summary": "换操作系统这件事，先问是不是必须换，再问换成哪个版本，最后才问单系统还是双系统。本文用各项目官方文档把 Linux 的真实收益、Windows 的版本门槛、Ubuntu 各版本的支持矩阵摊成对照表，并给出一台 12GB 显存消费级配置的具体选型结论与迁移路线。"
@@ -57,10 +47,20 @@
       "title": "本地存储的部署清单：从采购到装后验证",
       "source": "docs/source-tracks/llm-dev/L1-dev-environment/storage-and-disk-layout/index.md",
       "permalink": "/2026/12/02/source-tracks/llm-dev/L1-dev-environment/storage-and-disk-layout/",
-      "order": 50,
+      "order": 40,
       "role": "core",
       "status": "published",
       "summary": "加一块盘要过五道关：采购、接线、BIOS、分区、验证。本文照着华硕 B560M-T 的官方规格与丝印写成可执行的清单：为什么 SATA SSD 在这台机器上是最优解、AHCI 与 RST 怎么切才不会开不了机、1TB 与 2TB 怎么分区、装完怎么确认链路真跑满了。"
+    },
+    {
+      "id": "L1-dev-environment-gpu-stack-deployment",
+      "title": "本地 GPU 栈落地：驱动、CUDA、vLLM 容器与工具链",
+      "source": "docs/source-tracks/llm-dev/L1-dev-environment/gpu-stack-deployment/index.md",
+      "permalink": "/2026/12/02/source-tracks/llm-dev/L1-dev-environment/gpu-stack-deployment/",
+      "order": 50,
+      "role": "core",
+      "status": "published",
+      "summary": "驱动、CUDA、容器、工具链四层套在一起，任何一层版本对不上，装出来的东西就不是同一个东西。本文按 Ubuntu 与各项目官方文档走完流程：驱动怎么装、CUDA 与驱动为何解耦、vLLM 官方镜像怎么用、llama.cpp 与 Ollama 怎么编译运行，并给出一张集中标出版本坑的兼容矩阵。"
     },
     {
       "id": "L1-dev-environment-dev-toolchain-map",
