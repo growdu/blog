@@ -343,23 +343,34 @@ def test_series_and_collection_counts_are_aggregates():
 def test_every_article_belongs_to_exactly_one_series():
     """一篇文章只落一个系列 —— 聚合才不会被重复计数撑大。
 
-    兜底系列也要算进去：它吸收的是「没写专属规则」的文章，同样是
-    这个合集的内容。
+    归属来自 ``build-learning-path`` 的 ``classify()``（规则表是唯一
+    真相）：系列之间互斥、子阶段的文章留在父系列里、兜底系列吸收
+    「没写专属规则」的文章。三样合起来保证**每篇文章只被一个系列
+    收进去**，聚合时不会重复计数。
+
+    语料走 ``docs/``（源码树），不依赖 ``source/_posts/``——干净检出
+    上 CI 也能跑这条。
     """
     tool = _load_tool()
-    if not (REPO / "source" / "_posts").is_dir():
-        pytest.skip("没有构建产物（source/_posts）—— 先跑 npm run sync")
-    entries = tool.collect_from_products()
+    lp = tool.load_learning_path()
+    rules = json.loads((REPO / "data" / "learning-path.json")
+                       .read_text(encoding="utf-8"))
+    posts = lp.docs_corpus()
+    tracks, unclassified = lp.classify(posts, rules)
+    assert not unclassified, (
+        "有 %d 篇文章没归到任何合集 —— 聚合会漏它们的次数"
+        % len(unclassified))
     seen = {}
-    for row in entries["series"]:
-        for path in row.get("article_paths") or []:
-            assert path not in seen, (
-                "文章 %s 被两个系列各算了一次（%s 与 %s）—— 聚合次数会虚高"
-                % (path, seen[path], row["path"]))
-            seen[path] = row["path"]
-    article_paths = {r["path"] for r in entries["articles"]}
-    assert seen.keys() == article_paths, (
-        "系列没有盖住全部文章：漏了 %s" % sorted(article_paths - seen.keys())[:5])
+    for t in tracks:
+        for s in t["stages"]:
+            for p in s["posts"]:
+                assert p["rel"] not in seen, (
+                    "文章 %s 被两个系列各算了一次（%s 与 %s）—— 聚合次数会虚高"
+                    % (p["rel"], seen[p["rel"]], s["id"]))
+                seen[p["rel"]] = s["id"]
+    assert len(seen) == len(posts), (
+        "系列没有盖住全部文章：漏了 %s"
+        % sorted({p["rel"] for p in posts} - seen.keys())[:5])
 
 
 def test_the_snapshot_schema_holds():
