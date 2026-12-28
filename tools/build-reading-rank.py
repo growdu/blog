@@ -10,6 +10,19 @@
 **合集**（/learning/<id>/）、**系列**（/learning/<id>/<sid>/），
 每榜前 30 名直接展示，其余收进 ``<details>`` 折叠。
 
+**三个粒度的次数不是同一件事**
+----------------------------
+文章榜排的是**单页**的阅读量。系列与合集是**目录页**，读者先点目录
+页、再点里面的文章——目录页自己那点次数只反映了「有多少人翻到过
+这一页」，不反映「这一段内容有多受欢迎」。所以：
+
+* **系列次数** = 该系列的目录页次数 + 该系列下**所有文章**的次数；
+* **合集次数** = 该合集的目录页次数 + 该合集下**所有系列**的次数
+  （系列那一份本身已经含了各系列的文章）。
+
+两处都含目录页自己的次数：目录页也是一页，也是读者真的看过的
+一页。口径写在页面上，读者看得到自己读的是哪一种。
+
 **为什么是构建期快照，不是访客端现查**
 --------------------------------
 Vercount 的读接口（``GET /api/v2/log?url=``）**只读不计数**（POST
@@ -129,15 +142,26 @@ def load_learning_path():
 # --- 条目收集 ------------------------------------------------------------------
 
 
-def _series_rows(tracks: list[dict]) -> list[dict]:
-    """系列榜条目：每个合集下的每个系列一页（/learning/<cid>/<sid>/）。"""
+def _series_rows(tracks: list[dict], post_path) -> list[dict]:
+    """系列榜条目：每个合集下的每个系列一页（/learning/<cid>/<sid>/）。
+
+    条目上还挂着 ``article_paths``：该系列下每篇文章的地址。系列榜的
+    次数是聚合值（目录页 + 该系列全部文章），得知道文章归谁——
+    ``post_path`` 把文章 post dict 换成快照口径的地址（挂载点已剥）。
+    """
     rows = []
     for t in tracks:
         for s in t["stages"]:
+            paths = []
+            for p in s["posts"]:
+                url = post_path(p)
+                if url not in paths:
+                    paths.append(url)
             rows.append({
                 "title": s["title"],
                 "path": "/learning/%s/%s/" % (t["id"], s["id"]),
                 "context": t["title"],
+                "article_paths": paths,
             })
     return rows
 
@@ -178,23 +202,41 @@ def collect_from_products() -> dict[str, list[dict]]:
     # 文章 permalink 带挂载点前缀（镜像构建时是 /blog/...），快照键
     # 是挂载点为空的主站路径——在这里剥掉。
     root = _site_root()
-    articles = []
-    for p in posts:
+
+    def post_path(p: dict) -> str:
+        """文章 post → 快照口径的地址（主站挂载点为空）。"""
         url = p["url"]
         if root and url.startswith(root + "/"):
             url = url[len(root):]
+        return url
+
+    articles = []
+    for p in posts:
         articles.append({
             "title": p["title"],
-            "path": url,
+            "path": post_path(p),
             "date": p["date"][:10],
         })
 
+    series = _series_rows(tracks, post_path)
+
+    # 每个合集名下挂的系列页（合集次数要把它们的次数都算进来）。
+    series_by_track: dict[str, list[str]] = {}
+    for t in tracks:
+        series_by_track[t["id"]] = [
+            "/learning/%s/%s/" % (t["id"], s["id"]) for s in t["stages"]
+        ]
+
     return {
         "collections": [
-            {"title": t["title"], "path": "/learning/%s/" % t["id"]}
+            {
+                "title": t["title"],
+                "path": "/learning/%s/" % t["id"],
+                "series_paths": series_by_track[t["id"]],
+            }
             for t in tracks
         ],
-        "series": _series_rows(tracks),
+        "series": series,
         "articles": articles,
     }
 
@@ -445,6 +487,15 @@ _SECTION_TITLES = {
     "articles": "文章阅读榜",
 }
 
+#: 页面上的口径说明。系列与合集的次数是聚合值——不写清楚，读者会
+#: 拿它跟单篇文章的次数直接比大小，比出个「合集比它最火的一篇还多
+#: 几十倍」的错觉。
+_COUNTING_NOTE = (
+    "口径：文章榜是该文章页的阅读次数；系列榜是**系列目录页 + "
+    "该系列下所有文章**的次数之和；合集榜是**合集目录页 + 该合集下"
+    "所有系列**的次数之和（系列那一份已含各系列文章）。"
+)
+
 #: 页面上的榜序：**文章榜最前**——读者打开排行榜要的是「哪篇最有人读」，
 #: 合集与系列是它的归属语境。与条目的组装顺序（collections → series →
 #: articles）解耦：页面按这里排，组装顺序变了也不动版面。
@@ -477,6 +528,8 @@ def render_page(sections: dict[str, list[dict]], generated_at: str) -> str:
         "",
         "更新于 %s（北京时间）" % _format_snapshot_time(generated_at),
         "",
+        _COUNTING_NOTE,
+        "",
     ]
     # 按页面榜序渲染；顺序表没登记的键跟在后面（别静默吞掉）。
     ordered = ([n for n in _SECTION_ORDER if n in sections]
@@ -493,12 +546,36 @@ def render_page(sections: dict[str, list[dict]], generated_at: str) -> str:
 
 def attach_views(entries: dict[str, list[dict]],
                  snapshot: dict) -> dict[str, list[dict]]:
-    """给条目挂上快照里的阅读量（没登记过的路径按 0 算——新文章的起点）。"""
+    """给条目挂上快照里的阅读量（没登记过的路径按 0 算——新文章的起点）。
+
+    **三个粒度的次数口径不同**（2026-12-28）：
+
+    * 文章榜 = 该文章页自己的次数；
+    * 系列榜 = 该系列的**目录页**次数 + 该系列下**所有文章**的次数；
+    * 合集榜 = 该合集的**目录页**次数 + 该合集下**所有系列**的次数
+      （系列那一份本身已经含了各系列的文章）。
+
+    目录页自己那点次数只说明「有多少人翻到过这一页」，不说明「这一段
+    内容有多受欢迎」——所以上层粒度要把下层的次数都收进来。同一页在
+    自己那一层只被数一次（文章的次数只进系列，不会又直接进合集）。
+    """
     counts = snapshot.get("counts") or {}
     out = {}
     for name, rows in entries.items():
         out[name] = [{**r, "views": int(counts.get(r["path"]) or 0)}
                      for r in rows]
+
+    # 文章榜：单页次数，不叠加。
+    article_views = {r["path"]: r["views"] for r in out.get("articles", [])}
+    # 系列榜：目录页 + 该系列下所有文章（子阶段的文章算在父系列里）。
+    for r in out.get("series", []):
+        r["views"] += sum(article_views.get(p, 0)
+                          for p in r.get("article_paths") or [])
+    # 合集榜：目录页 + 该合集下所有系列（系列次数已含其文章）。
+    series_views = {r["path"]: r["views"] for r in out.get("series", [])}
+    for r in out.get("collections", []):
+        r["views"] += sum(series_views.get(p, 0)
+                          for p in r.get("series_paths") or [])
     return out
 
 

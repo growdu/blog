@@ -40,7 +40,7 @@
 | 成长路线分期 | `data/journey.json` | 人写 | `tools/build-journey.py` → `/journey/` | 调整期的顺序或归属 |
 | 文章首次提交日期 | `data/date-overrides.json` | 人写 | 生成器算年份与起步文章 | 新增文章 |
 | 实质修订台账 | `data/updates.json` | 人写（新增文章不进这里，`tools/build-updates.py` 自动收） | `tools/build-updates.py` → `/updates/` 与首页更新条 | 给既有文章补章节/重大重写时 |
-| 阅读量快照 | `data/view-counts.json` | `tools/build-reading-rank.py refresh`（`.github/workflows/reading-rank.yml` 每天刷，commit 后手动 dispatch 部署） | `tools/build-reading-rank.py build` → `/rank/`；构建期**不联网**（vercount 限流 80 次/分钟，全量查询要十几分钟） | 不手改 |
+| 阅读量快照 | `data/view-counts.json` | `tools/build-reading-rank.py refresh`（`.github/workflows/reading-rank.yml` 每天刷，commit 后手动 dispatch 部署） | `tools/build-reading-rank.py build` → `/rank/`；构建期**不联网**（vercount 限流 80 次/分钟，全量查询要十几分钟）。快照是每个地址各自的次数；榜单上的**系列/合集次数是聚合值**（系列 = 目录页 + 该系列全部文章；合集 = 目录页 + 该合集全部系列），聚合在渲染时算 | 不手改 |
 | 知识树登记 | `data/knowledge/content/documents/<合集>-<系列>.json`、`content/series/<合集>-<系列>.json` | 人写（bootstrap 可派生初版） | `tools/build-knowledge.py` → 系列页与面包屑 | 新增文章或系列 |
 | 公众号草稿台账 | `data/wechat/drafts/<账号别名>/<合集>-<系列>.json` | `tools/upload-wechat-draft.py` / `tools/wechat-ledger.py`（隔离自动 commit） | 上传器防重/更新、`tests/test_wechat_ledger.py` | 搬家（`relocate`）或删稿（`forget`）时同步 |
 

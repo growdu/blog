@@ -298,6 +298,70 @@ def test_missing_paths_count_as_zero():
         "第二天刷新就归位")
 
 
+def test_series_and_collection_counts_are_aggregates():
+    """系列 = 目录页 + 该系列全部文章；合集 = 目录页 + 该合集全部系列。
+
+    目录页自己那点次数只说明「有多少人翻到过这一页」，不说明「这一段
+    内容有多受欢迎」——所以系列榜与合集榜的次数必须是聚合值。合集
+    收的是**系列的聚合值**（系列那一份已含各系列文章），不是把文章
+    又加一遍：文章在一条链上只被数一次。
+    """
+    tool = _load_tool()
+    entries = {
+        "collections": [
+            {"title": "合集", "path": "/learning/c/",
+             "series_paths": ["/learning/c/s1/", "/learning/c/s2/"]},
+        ],
+        "series": [
+            {"title": "系列一", "path": "/learning/c/s1/",
+             "article_paths": ["/a1/", "/a2/"]},
+            {"title": "系列二", "path": "/learning/c/s2/",
+             "article_paths": ["/a3/"]},
+        ],
+        "articles": [
+            {"title": "文章一", "path": "/a1/"},
+            {"title": "文章二", "path": "/a2/"},
+            {"title": "文章三", "path": "/a3/"},
+        ],
+    }
+    sections = tool.attach_views(entries, {"counts": {
+        "/learning/c/": 10,      # 合集目录页
+        "/learning/c/s1/": 20,   # 系列一目录页
+        "/learning/c/s2/": 30,   # 系列二目录页
+        "/a1/": 1, "/a2/": 2, "/a3/": 4,
+    }})
+    assert sections["articles"][0]["views"] == 1, (
+        "文章榜是该文章页自己的次数 —— 不叠加")
+    assert sections["series"][0]["views"] == 20 + 1 + 2, (
+        "系列次数 = 目录页 + 该系列全部文章")
+    assert sections["series"][1]["views"] == 30 + 4, (
+        "系列次数 = 目录页 + 该系列全部文章")
+    assert sections["collections"][0]["views"] == 10 + (20 + 1 + 2) + (30 + 4), (
+        "合集次数 = 目录页 + 各系列的聚合值（文章只被数一次）")
+
+
+def test_every_article_belongs_to_exactly_one_series():
+    """一篇文章只落一个系列 —— 聚合才不会被重复计数撑大。
+
+    兜底系列也要算进去：它吸收的是「没写专属规则」的文章，同样是
+    这个合集的内容。
+    """
+    tool = _load_tool()
+    if not (REPO / "source" / "_posts").is_dir():
+        pytest.skip("没有构建产物（source/_posts）—— 先跑 npm run sync")
+    entries = tool.collect_from_products()
+    seen = {}
+    for row in entries["series"]:
+        for path in row.get("article_paths") or []:
+            assert path not in seen, (
+                "文章 %s 被两个系列各算了一次（%s 与 %s）—— 聚合次数会虚高"
+                % (path, seen[path], row["path"]))
+            seen[path] = row["path"]
+    article_paths = {r["path"] for r in entries["articles"]}
+    assert seen.keys() == article_paths, (
+        "系列没有盖住全部文章：漏了 %s" % sorted(article_paths - seen.keys())[:5])
+
+
 def test_the_snapshot_schema_holds():
     """快照存在时必须可解析、口径正确、计数是整数。
 
