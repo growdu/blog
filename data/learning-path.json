@@ -3296,6 +3296,17 @@
               "path_prefix": "source-tracks/reflections/L1-annual-letters/"
             }
           ]
+        },
+        {
+          "id": "L2",
+          "dir": "L2-essays",
+          "title": "生活随笔",
+          "goal": "写下日常生活里的感触，也给往后的自己留几句话。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/reflections/L2-essays/"
+            }
+          ]
         }
       ]
     }

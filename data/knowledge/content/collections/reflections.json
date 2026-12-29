@@ -16,10 +16,11 @@
   ],
   "status": "active",
   "series_order": [
-    "L1"
+    "L1",
+    "L2"
   ],
   "recommended_start_series": "L1",
   "related_collections": [],
-  "updated_at": "2026-12-22",
+  "updated_at": "2026-12-29",
   "migration_note": "结构由 learning-path.json 派生（tools/build-knowledge.py bootstrap）；scope/prerequisites/related_collections 为编辑字段，就地策展。"
 }
