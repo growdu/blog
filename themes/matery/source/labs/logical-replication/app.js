@@ -1,0 +1,199 @@
+'use strict';
+const $ = id => document.getElementById(id);
+const collection = location.protocol==='file:' ? 'https://growdu.cn/learning/logical-replication/' : '../../learning/logical-replication/';
+document.querySelector('header a').href=collection;
+const modes = Object.keys(lessons);
+const nodes = [
+  ['发布端','pub','M4 6a8 3 0 1 0 16 0a8 3 0 1 0-16 0M4 6v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0','观察发布端普通查询的结果。事务自己写入的值可能更早可见。'],
+  ['解码与槽','buffer','m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5','解码器按事务整理 WAL。槽决定从哪里恢复，确认消费和释放旧 WAL 有不同条件。'],
+  ['逻辑协议','wire','M2 7h19l-5-5m5 5-5 5M22 17H3l5 5m-5-5 5-5','B / R / I / U / C 分别代表 BEGIN、RELATION、INSERT、UPDATE、COMMIT。COPY 使用单独的初始同步路径。'],
+  ['订阅进程','worker','M4 4h16v16H4zM8 9l3 3-3 3M13 15h4','主 apply 负责常规增量。初始同步和大事务可以有其他 worker 参与。'],
+  ['订阅端','sub','M3 4h18v16H3zM3 10h18M3 15h18M10 10v10','这里观察另一个会话在新快照下能看到的已提交数据。']
+];
+let mode, option, frames, index, timer, following = false;
+function button(parent, text, handler) {
+  const el = document.createElement('button');
+  el.textContent = text;
+  el.onclick = handler;
+  $(parent).append(el);
+  return el;
+}
+modes.forEach((key,i) => {
+  const el = button('tabs',lessons[key][0],()=>choose(key,0));
+  const num = document.createElement('b');
+  num.textContent = String(i+1).padStart(2,'0');
+  el.prepend(num);
+});
+nodes.forEach(([name,key,path,info],i)=>{
+  const el = button('nodes',name,()=>{
+    pause();
+    $('inspect').textContent = name+' · '+frames[index][key]+'　'+info;
+  });
+  el.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg>');
+  el.append(document.createElement('small'));
+});
+function pause() {
+  clearInterval(timer);
+  timer = null;
+  $('play').textContent = index === frames.length-1 ? '↻ 重播' : '▶ 播放';
+}
+function play() {
+  if(timer) return pause();
+  if(index===frames.length-1) seek(0);
+  $('play').textContent='Ⅱ 暂停';
+  timer = setInterval(()=>seek(index+1,true),3200/parseFloat($('speed').value));
+}
+function choose(key,n) {
+  mode=key;
+  option=n;
+  frames=simulate(mode,n);
+  const [,question,choices,series]=lessons[mode];
+  $('question').textContent=question;
+  Array.from($('tabs').children).forEach((el,i)=>el.setAttribute('aria-pressed',modes[i]===mode));
+  $('options').replaceChildren();
+  choices.forEach((text,i)=>{
+    const el=button('options',text,()=>{choose(mode,i);$('options').children[i].focus()});
+    el.setAttribute('aria-pressed',i===n);
+  });
+  $('steps').replaceChildren();
+  frames.forEach((f,i)=>{
+    const el=button('steps',(i+1)+' '+f.stage,()=>seek(i));
+    el.title=f.title;
+  });
+  $('seek').max=frames.length-1;
+  $('read').href=collection+'L'+series+'/';
+  $('read').textContent='阅读 L'+series+' · 对应系列 →';
+  $('advance').textContent=mode===modes.at(-1)?'回到实验一 ↺':'下一个实验 →';
+  if(location.hash.slice(1)!==key) location.hash=key;
+  seek(0);
+}
+function showLines(el,line,radius) {
+  el.replaceChildren();
+  pgSource.snippets[line].lines.forEach((value,i)=>{
+    if(Math.abs(i-5)>radius) return;
+    const row=document.createElement('span'), number=document.createElement('i');
+    if(i===5) row.className='hot';
+    number.textContent=line+i-5;
+    row.append(number, document.createTextNode(value));
+    el.append(row);
+  });
+  el.scrollLeft=0;
+}
+function seek(target,auto=false) {
+  const previousIndex=index;
+  index=Math.min(frames.length-1,Math.max(0,target));
+  const f=frames[index], prev=frames[index-1], src=pgSource.snippets[f.line];
+  const end=index===frames.length-1;
+  if(!auto || end) pause();
+  $('seek').value=index;
+  $('count').textContent=(index+1)+' / '+frames.length;
+  $('prev').disabled=$('back').disabled=!index;
+  $('next').disabled=$('forward').disabled=end;
+  Array.from($('steps').children).forEach((el,i)=>el.setAttribute('aria-current',i===index?'step':'false'));
+  const current=$('steps').children[index];
+  if ($('steps').scrollWidth > $('steps').clientWidth) {
+    $('steps').scrollLeft=current.offsetLeft-$('steps').children[0].offsetLeft-60;
+  }
+  nodes.forEach(([name,key],i)=>{
+    const el=$('nodes').children[i];
+    el.classList.toggle('active',f.node===i);
+    el.lastChild.textContent=f[key];
+  });
+  // Highlight the direction of the event, including feedback flowing backwards.
+  const strip=$('nodes');
+  strip.querySelector('.packet')?.remove();
+  if (prev && previousIndex===index-1 && prev.node!==f.node &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const packet=document.createElement('span');
+    packet.className='packet';
+    strip.append(packet);
+    const point=i=>{
+      const box=strip.children[i].getBoundingClientRect();
+      const board=strip.getBoundingClientRect();
+      return {left:box.left-board.left+box.width/2+'px',top:box.top-board.top+box.height/2+'px'};
+    };
+    const motion=packet.animate([point(prev.node),point(f.node)],{duration:480,easing:'ease-in-out'});
+    motion.onfinish=()=>packet.remove();
+  }
+  for (const key of ['pub','sub']) {
+    const el=$(key);
+    el.textContent=f[key];
+    el.classList.toggle('change',!!prev && prev[key]!==f[key]);
+  }
+  $('measure').textContent=mode==='schema'?'orders · 表结构':['decode','conflict'].includes(mode)?'金额 · 订单 1 / 订单 2':'金额 · 订单 1';
+  const changes=[];
+  for(const [key,label] of [['pub','发布'],['sub','订阅']]) {
+    if(prev && prev[key]!==f[key]) changes.push(label+' '+prev[key]+' → '+f[key]);
+  }
+  $('delta').textContent=changes.join(' · ') || (f.pub===f.sub?'当前读数相同':'两端读数不同');
+  $('inspect').textContent='槽 · '+f.slot+'　/　点击链路节点查看说明';
+  $('lsn').replaceChildren();
+  if(f.positions) {
+    ['restart_lsn','confirmed_flush_lsn','示例 WAL 末端'].forEach((key,i)=>{
+      const row=document.createElement('div'),bar=document.createElement('progress');
+      bar.max=f.positions[2];
+      bar.value=f.positions[i];
+      bar.setAttribute('aria-label',key);
+      row.append(key,bar,'0/'+bar.value.toString(16).toUpperCase());
+      $('lsn').append(row);
+    });
+  }
+  $('actor').textContent=nodes[f.node][0]+'  /  '+f.stage;
+  $('title').textContent=f.title;
+  $('text').textContent=f.text;
+  $('code').textContent=src.fn+'()';
+  $('path').textContent=src.path+' · L'+f.line;
+  $('upstream').href='https://github.com/postgres/postgres/blob/'+pgSource.rev+'/'+src.path+'#L'+f.line;
+  showLines($('snippet'),f.line,2);
+  if(following) renderDialog();
+}
+function renderDialog() {
+  $('lines').hidden=$('back').hidden=$('forward').hidden=!following;
+  if(following){
+    $('dialogTitle').textContent=$('code').textContent;
+    $('dialogText').textContent=$('path').textContent+'\n'+frames[index].title;
+    showLines($('lines'),frames[index].line,5);
+  } else {
+    $('dialogTitle').textContent='如何观察一次复制';
+    $('dialogText').textContent='先选择场景和条件，再按空格播放。用 ← → 单步，Home 回到起点，拖动时间轴或点击步骤跳转。切换条件会从头开始。\n\n点击流程节点暂停并查看职责。按 C 打开源码，窗口中的上一步和下一步会跟随实验切换函数。Esc 关闭。\n\n本页基于 PostgreSQL 18 源码制作，使用固定示例，无需连接数据库。金额、事务代号、位置与时间间隔为教学数据。每一步只展示关注的事件，实际进程可并发运行。\n\n源码摘自 PostgreSQL 工程 fc1dbe144d2，行号对应这一提交。完整版权声明随 source.js 提供。';
+  }
+}
+function openDialog(code) {
+  pause();
+  following=code;
+  renderDialog();
+  $('detail').showModal();
+}
+$('detail').onclose=()=>{following=false};
+$('code').onclick=()=>openDialog(true);
+$('help').onclick=()=>openDialog(false);
+$('play').onclick=play;
+$('speed').onchange=()=>{if(timer){pause();play()}};
+$('reset').onclick=()=>seek(0);
+$('prev').onclick=$('back').onclick=()=>seek(index-1);
+$('next').onclick=$('forward').onclick=()=>seek(index+1);
+$('seek').oninput=e=>seek(Number(e.target.value));
+$('advance').onclick=()=>{
+  choose(modes[(modes.indexOf(mode)+1)%modes.length],0);
+  $('tabs').querySelector('[aria-pressed=true]').scrollIntoView({block:'nearest',inline:'nearest'});
+  window.scrollTo(0,0);
+};
+$('full').hidden=!document.fullscreenEnabled;
+$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+document.onfullscreenchange=()=>{$('full').textContent=document.fullscreenElement?'退出全屏':'全屏'};
+document.onkeydown=e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey||e.target.matches('input,select')||($('detail').open&&!following))return;
+  if(e.key==='ArrowLeft')seek(index-1);
+  else if(e.key==='ArrowRight')seek(index+1);
+  else if(e.key==='Home')seek(0);
+  else if(e.key===' '&&!following&&!e.target.matches('button')) play();
+  else if(e.key.toLowerCase()==='c'&&!following) openDialog(true);
+  else return;
+  e.preventDefault();
+};
+function route(){
+  const key=location.hash.slice(1);
+  if(mode!==key) choose(modes.includes(key)?key:'update',0);
+}
+window.addEventListener('hashchange',route);
+route();

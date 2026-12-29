@@ -6,6 +6,8 @@ difficulty: 3
 
 # apply 冲突：七类遭遇与三层处置
 
+> [打开 PG18 实验台 · 比较缺行与主键重复](/labs/logical-replication/#conflict)
+
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |
 | growdu | 初稿,拆 REL_18_7 逻辑复制 apply 与订阅端本地 DML/DDL 冲突的发现点与处置分层,结合 conflict.c、worker.c 与执行器源码 | 2026-12-16 |

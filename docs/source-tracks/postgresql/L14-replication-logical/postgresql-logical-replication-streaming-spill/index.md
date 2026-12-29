@@ -4,6 +4,8 @@ description: "\"我的 pg_replslot/<slot>/ 目录下堆了 500 多万个 .spill 
 
 # 逻辑解码：streaming 与 spill 的分界
 
+> [打开 PG18 实验台 · 切换 streaming 与并行 worker](/labs/logical-replication/#stream)
+
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |
 | growdu | 初稿，结合 PostgreSQL 18 dev 源码 + TPC-C 100WH 实战案例 | 2026-08-26 |

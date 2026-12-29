@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>逻辑复制实验台 · PostgreSQL 18</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="source.js"></script>
+<script defer src="simulation.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<header>
+ <a href="../../learning/logical-replication/">← 返回合集</a>
+ <span>POSTGRESQL 18</span>
+ <h1>逻辑复制实验台</h1>
+ <button id="help">操作说明</button><button id="full">全屏</button>
+</header>
+<main>
+ <nav id="tabs" aria-label="实验场景"></nav>
+ <section id="scenario">
+  <h2 id="question"></h2><div id="options" role="group" aria-label="实验条件"></div>
+ </section>
+ <section class="panel" id="transport">
+  <div class="row">
+   <button id="reset" title="Home">重置</button><button id="prev">← 上一步</button>
+   <button id="play">▶ 播放</button><button id="next">下一步 →</button>
+   <select id="speed" aria-label="播放速度"><option>0.5×</option><option selected>1×</option><option>2×</option><option>4×</option></select>
+   <output id="count" for="seek"></output>
+  </div>
+  <input id="seek" type="range" min="0" value="0" aria-label="跳转步骤">
+  <div id="steps"></div>
+ </section>
+ <div class="layout">
+  <section class="panel board">
+   <div class="row"><h3>复制链路</h3><small>public.orders · 教学模拟</small></div>
+   <div id="nodes"></div>
+   <div id="data">
+    <div><small>业务库 · 新查询</small><strong id="pub"></strong></div>
+    <div><small>报表库 · 新查询</small><strong id="sub"></strong></div>
+   </div>
+   <div class="row"><small id="measure"></small><small id="delta"></small></div>
+   <div id="lsn"></div>
+   <p id="inspect"></p>
+  </section>
+  <section class="panel story" aria-live="polite">
+   <span id="actor"></span>
+   <h2 id="title"></h2>
+   <p id="text"></p>
+   <button id="code" aria-haspopup="dialog"></button>
+  </section>
+ </div>
+ <section class="panel source">
+  <div class="row"><h3>源码定位</h3><a id="upstream" target="_blank" rel="noopener">查看完整文件 ↗</a></div>
+  <small id="path"></small>
+  <pre id="snippet"></pre>
+ </section>
+ <footer><a id="read">阅读对应系列 →</a><span>REL_18_STABLE · fc1dbe144d2</span><button id="advance">下一个实验 →</button></footer>
+</main>
+<dialog id="detail">
+ <form method="dialog"><button>关闭 ✕</button></form>
+ <h2 id="dialogTitle"></h2><p id="dialogText"></p><pre id="lines"></pre>
+ <div class="row"><button id="back">← 上一步</button><button id="forward">下一步 →</button></div>
+</dialog>
+<noscript>请开启 JavaScript 后使用实验台。</noscript>
+</body></html>

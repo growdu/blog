@@ -1216,6 +1216,15 @@ def render_track(track: dict) -> str:
             "**推荐起点**：%s" % _series_nav_link(start_sid),
             "",
         ]
+    # 同一实验可以服务多个系列，合集入口按场景地址去重。
+    labs = {}
+    for topic in (meta or {}).get("series_topics", {}).values():
+        for lab in topic.get("labs", []):
+            labs[lab["href"]] = _linked_meta_entry(lab, cid)
+    if labs:
+        lines += ["**交互实验台** · 可播放、单步回退、切换条件和查看源码", ""]
+        lines += ["- " + link for link in labs.values()]
+        lines.append("")
     # 「读完能做什么」（llm-dev 展示优化方案 §4.1 第 3 项）：规则表里
     # 拆成多条可验证能力的合集按条渲染 —— 不用一段超长句承载全部结果。
     # 没拆的合集照旧整段输出，页面与之前逐字节相同。

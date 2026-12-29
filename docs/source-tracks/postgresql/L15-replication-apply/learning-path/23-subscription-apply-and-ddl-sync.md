@@ -6,6 +6,8 @@ difficulty: 3
 
 # 订阅端 apply 与 DDL 同步：远端事务怎么在本地重放
 
+> [打开 PG18 实验台 · 推演 COPY 与增量交接](/labs/logical-replication/#sync)
+
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |
 | growdu | 初稿。订阅端 apply 的执行路径、事务边界与 replication origin、表同步与槽位同步、PG 18 的冲突检测、并行 apply，以及 DDL 同步在上游的真实边界。源码锚定 REL_18_7（`/work/ai/cwork/postgres-rel18_7`） | 2026-12-11 |

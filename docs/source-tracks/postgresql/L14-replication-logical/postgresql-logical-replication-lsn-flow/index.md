@@ -23,6 +23,8 @@ description: "每个 segment 16MB(wal_segment_size,默认)。段文件名编码 
 
 # 逻辑复制：LSN 推进全景
 
+> [打开 PG18 实验台 · 对比反馈中断前后的 WAL 保留位置](/labs/logical-replication/#slot)
+
 > 配套源码:`src/backend/replication/{walsender.c, slot.c, slotfuncs.c}` + `src/backend/replication/logical/*` + `src/include/access/xlogdefs.h`
 >
 > 读完本文你会理解:

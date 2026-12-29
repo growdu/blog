@@ -784,6 +784,11 @@ def cmd_pages(argv=None) -> int:
                 "# {} · {}".format(sid, series.get("title", sid)),
                 "",
             ]
+            if topic_cfg.get("labs"):
+                from site_root import rooted_path
+                for lab in topic_cfg["labs"]:
+                    lines += ["**互动实验** · [{}]({})".format(
+                        lab["text"], rooted_path(lab["href"])), ""]
             if series.get("summary") and series["summary"] != series.get("learning_goal"):
                 lines += ["> {}".format(series["summary"]), ""]
             if series.get("learning_goal"):

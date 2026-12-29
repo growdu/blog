@@ -3,6 +3,8 @@ description: "逻辑解码把 WAL 还原成行级变更事件。本文从 Postgr
 ---
 # 逻辑解码：从 WAL 到行级变更
 
+> [打开 PG18 实验台 · 切换 A 事务提交或回滚](/labs/logical-replication/#decode)
+
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |
 | growdu | 初稿。逻辑解码全景：WAL 到行级变更的还原链路、输出插件回调表、`get_changes`/`peek_changes` 两条读路径、reorder buffer 内存上限与落盘、快照与 xmin 冻结、各输出插件取舍，结合 PostgreSQL 18.7（REL_18_7）源码 | 2026-03-03 |

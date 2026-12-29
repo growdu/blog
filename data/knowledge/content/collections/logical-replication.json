@@ -103,6 +103,12 @@
             }
           ]
         }
+      ],
+      "labs": [
+        {
+          "text": "从 UPDATE 看到订阅端提交",
+          "href": "/labs/logical-replication/#update"
+        }
       ]
     },
     "L2": {
@@ -142,6 +148,12 @@
             }
           ]
         }
+      ],
+      "labs": [
+        {
+          "text": "切换 A 事务提交或回滚",
+          "href": "/labs/logical-replication/#decode"
+        }
       ]
     },
     "L3": {
@@ -168,6 +180,12 @@
               "id": "L14-replication-logical-postgresql-logical-replication-slot-lsn-advance"
             }
           ]
+        }
+      ],
+      "labs": [
+        {
+          "text": "对比反馈中断前后的 WAL 保留位置",
+          "href": "/labs/logical-replication/#slot"
         }
       ]
     },
@@ -205,6 +223,16 @@
               "tag": "源码深挖"
             }
           ]
+        }
+      ],
+      "labs": [
+        {
+          "text": "推演 COPY 与增量交接",
+          "href": "/labs/logical-replication/#sync"
+        },
+        {
+          "text": "比较缺行与主键重复",
+          "href": "/labs/logical-replication/#conflict"
         }
       ]
     },
@@ -249,6 +277,12 @@
               "id": "L15-replication-apply-逻辑复制性能测试"
             }
           ]
+        }
+      ],
+      "labs": [
+        {
+          "text": "切换 streaming 与并行 worker",
+          "href": "/labs/logical-replication/#stream"
         }
       ]
     },
@@ -325,6 +359,12 @@
             }
           ]
         }
+      ],
+      "labs": [
+        {
+          "text": "改变两端加列顺序",
+          "href": "/labs/logical-replication/#schema"
+        }
       ]
     },
     "L7": {
@@ -397,6 +437,12 @@
               "id": "L15-replication-apply-sqlserver-bbf创建分区表"
             }
           ]
+        }
+      ],
+      "labs": [
+        {
+          "text": "改变两端加列顺序",
+          "href": "/labs/logical-replication/#schema"
         }
       ]
     }
