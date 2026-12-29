@@ -115,7 +115,8 @@ def site_url(config_path: str | None = None) -> str:
     return url
 
 
-def rooted_path(path: str, config_path: str | None = None) -> str:
+def rooted_path(path: str, config_path: str | None = None,
+                root: str | None = None) -> str:
     """A site path that carries the mount point.
 
     ``/feed.xml`` -> ``/feed.xml`` on the primary domain,
@@ -123,8 +124,12 @@ def rooted_path(path: str, config_path: str | None = None) -> str:
 
     Use this for links written into Markdown; use :func:`absolute_url`
     when the domain is needed too (a feed's ``<enclosure>``).
+
+    ``root`` 可以显式给出 —— 调用方手里已经有挂载点时不必再读一遍
+    配置（测试里要把挂载点换成镜像形态，也靠这个参数）。
     """
-    root = site_root(config_path)
+    if root is None:
+        root = site_root(config_path)
     if not path.startswith('/'):
         path = '/' + path
     if not root:

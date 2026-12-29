@@ -46,6 +46,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import urllib.parse  # noqa: E402
 
 from site_root import rooted_path as _rooted_path  # noqa: E402
+from site_root import site_root as _site_root  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 POSTS_DIR = REPO_ROOT / "source" / "_posts"
@@ -61,6 +62,41 @@ PAGE_LIMIT = 50
 HOME_LIMIT = 8
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _unrooted(path: str, root: str | None = None) -> str:
+    """剥掉挂载点前缀，回到**站内根相对**形态。
+
+    一个构建发到两个地方：growdu.cn 挂在 ``/``，GitHub Pages 镜像挂在
+    ``/blog/``（镜像那个 job 会先把 ``_config.yml`` 的 ``root`` 改成
+    ``/blog/``）。于是同一篇文章的地址有两种形态：
+
+        主站   /2026/08/18/source-tracks/...
+        镜像   /blog/2026/08/18/source-tracks/...
+
+    台账 ``data/updates.json`` 按契约写的是**站内根相对**（镜像那条腿
+    也是这么写的），而 ``read_posts()`` 算出来的文章地址带前缀。两边
+    直接比 → 台账里的每一条都被判成死链，构建非零退出（2026-12-29
+    Pages 镜像就是这么炸的）。
+
+    所以内部一律用根相对形态存，渲染时再由 ``site_root.rooted_path``
+    加**一次**前缀 —— 加两次就成了 ``/blog/blog/...``。
+    """
+    if root is None:
+        root = _site_root()
+    if root and path.startswith(root + "/"):
+        return path[len(root):]
+    return path
+
+
+def _rooted(path: str) -> str:
+    """站内根相对 → 带挂载点前缀的站内地址。
+
+    实现还是 ``site_root.rooted_path``（唯一一份），只是把挂载点显式
+    传进去 —— 本模块的 ``_site_root`` 是唯一口径，剥前缀与加前缀
+    必须是同一个值。
+    """
+    return _rooted_path(path, root=_site_root())
 
 
 def load_module(path: Path, name: str):
@@ -104,7 +140,10 @@ def collect():
     for t in tracks:
         for s in t["stages"]:
             for p in s["posts"]:
-                known_urls.add(p["url"])
+                # 比较用根相对形态（台账按契约写的就是站内根相对）；
+                # 存进数据的是带前缀的地址 —— 与 learning-path 的数据
+                # 同款，模板拿它直接用，不再 url_for（套两层会 404）。
+                known_urls.add(_unrooted(p["url"]))
                 if not p.get("date"):
                     continue
                 items.append({
@@ -117,12 +156,11 @@ def collect():
                 })
     # 台账允许链的页面白名单：全站文章 + /learning/ 的合集页、系列页、
     # 总览。修订的对象既可能是文章，也可能是合集/系列页本身。
+    known_urls.update("/learning/%s/" % t["id"] for t in tracks)
     known_urls.update(
-        _rooted_path("/learning/%s/" % t["id"]) for t in tracks)
-    known_urls.update(
-        _rooted_path("/learning/%s/%s/" % (t["id"], s["id"]))
+        "/learning/%s/%s/" % (t["id"], s["id"])
         for t in tracks for s in t["stages"])
-    known_urls.add(_rooted_path("/learning/"))
+    known_urls.add("/learning/")
 
     # 实质修订：人工台账。对不上真实文章的条目直接失败 —— 更新页上的
     # 死链比没有更新页更伤（``check-internal-links`` 产物侧也会兜底，
@@ -145,10 +183,13 @@ def collect():
                 raise SystemExit(
                     "data/updates.json 第 %d 条的 url 必须是站内根路径：%r"
                     % (i + 1, url))
+            # 台账按契约写站内根相对；万一有人把挂载点前缀也写进去了，
+            # 这里剥掉再比。
+            rel_url = _unrooted(url)
             # 台账里的 url 允许写中文原文（未编码形态），与 permalink 的
             # 编码形态都能对上。
-            if (url not in known_urls
-                    and urllib.parse.unquote(url) not in known_urls):
+            if (rel_url not in known_urls
+                    and urllib.parse.unquote(rel_url) not in known_urls):
                 raise SystemExit(
                     "data/updates.json 第 %d 条的 url 指不到站内文章或页面："
                     "%s" % (i + 1, url))
@@ -157,7 +198,10 @@ def collect():
                 "kind": "revision",
                 "tag": (entry.get("tag") or "").strip(),
                 "title": title,
-                "url": url,
+                # 存进数据的是带挂载点前缀的地址（与 learning-path 的
+                # 数据同款）：链接要么直接用，要么交给 url_for，
+                # 不能两样都来。
+                "url": _rooted(rel_url),
                 "note": (entry.get("note") or "").strip(),
             })
 
@@ -191,7 +235,7 @@ def render_page(items: list[dict]) -> str:
         "新增文章与实质性修订都收在这里。**新增**是刚发布的文章；",
         "**修订**是对既有内容的实质更新（补章节、重大重写），人工登记 ——",
         "格式调整、链接修正不算，不占读者的注意力。",
-        "想按时间轴翻全部文章，去[归档](%s)。" % _rooted_path("/archives/"),
+        "想按时间轴翻全部文章，去[归档](%s)。" % _rooted("/archives/"),
         "",
     ]
     shown = items[:PAGE_LIMIT]
@@ -201,7 +245,7 @@ def render_page(items: list[dict]) -> str:
         if ym != month:
             month = ym
             lines += ["## %s" % month, ""]
-        url = _rooted_path(it["url"])
+        url = it["url"]
         kind = "新增" if it["kind"] == "new" else "修订"
         tag = " · %s" % it["tag"] if it["tag"] else ""
         lines.append("- %s %s [%s](%s)%s" % (
@@ -213,7 +257,14 @@ def render_page(items: list[dict]) -> str:
 
 
 def build_home_data(items: list[dict]) -> dict:
-    """首页「最近更新」条的数据：最近 8 条，字段裁到渲染需要的几个。"""
+    """首页「最近更新」条的数据：最近 8 条，字段裁到渲染需要的几个。
+
+    **url 带挂载点前缀**（与 learning-path 的数据同款）：模板
+    ``recent-updates.ejs`` 直接用它渲染链接，不再 url_for —— 数据里的
+    url 已经带前缀，再 url_for 一次就成了 ``/blog/blog/...``（仓库里
+    已经因为同一个原因修过一次，见 tests/test_learning_path.py 的
+    「首页面板不许套两层前缀」）。
+    """
     out = []
     for it in items[:HOME_LIMIT]:
         out.append({
@@ -221,7 +272,7 @@ def build_home_data(items: list[dict]) -> dict:
             "kind": it["kind"],
             "tag": it["tag"],
             "title": it["title"],
-            "url": _rooted_path(it["url"]),
+            "url": it["url"],
             "note": it.get("note") or "",
         })
     return {

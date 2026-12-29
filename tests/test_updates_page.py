@@ -34,6 +34,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import re
+import types
 import urllib.parse
 from pathlib import Path
 
@@ -247,3 +248,90 @@ def test_the_updates_page_has_a_stable_entry():
     learning = _read(LEARNING_EJS)
     assert "crumb_home" in learning, (
         "learning.ejs 不认 crumb_home —— /updates/ 的面包屑没地方挂")
+
+
+# --- 6. 镜像挂载点（GitHub Pages 那条腿） ---------------------------------------
+
+
+def _load_updates_tool():
+    spec = importlib.util.spec_from_file_location("build_updates", UPDATES_TOOL)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_ledger_check_survives_the_mirror_mount_point(monkeypatch, tmp_path):
+    """镜像构建（root=/blog/）下，台账校验还得过，链接还不能带两次前缀。
+
+    一个构建发两个地方：growdu.cn 挂 ``/``，GitHub Pages 镜像挂
+    ``/blog/``。镜像那个 job 在 sync 之前把 ``_config.yml`` 的 ``root``
+    改成 ``/blog/``，于是文章地址全带前缀；而台账 ``data/updates.json``
+    按契约写的是**站内根相对**。两边形态不同 → 台账里每一条都被判成
+    死链 → 构建非零退出（2026-12-29 镜像那条腿就是这么炸的：台账在
+    那之前是空的，第一次有修订记录才暴露）。
+
+    这里把「镜像形态」造出来：站点根前缀是 ``/blog``，文章地址带
+    ``/blog/``，台账写根相对。三条都得守住：
+
+    1. 校验不许把台账判成死链（比的时候两边都归一到根相对）；
+    2. 存进数据的地址带前缀 —— 与 learning-path 的数据同款，模板直接
+       用它，不再 url_for（套两层就成了 ``/blog/blog/...``）；
+    3. 模板不许拿数据里的 url 去 url_for。
+    """
+    tool = _load_updates_tool()
+    monkeypatch.setattr(tool, "_site_root", lambda *a, **k: "/blog")
+
+    post = {
+        "rel": "source-tracks/demo/one",
+        "title": "示例文章",
+        "date": "2026-01-02 00:00:00",
+        "categories": [],
+        "tags": [],
+        # 镜像形态：文章地址带挂载点前缀。
+        "url": "/blog/2026/01/02/source-tracks/demo/one/",
+    }
+    fake = types.SimpleNamespace()
+    fake.read_posts = lambda posts_dir: [post]
+    fake.classify = lambda posts, rules: (
+        [{"id": "demo", "title": "示例合集",
+          "stages": [{"id": "L1", "posts": posts}]}], [])
+    fake._md_escape = lambda s: s
+    monkeypatch.setattr(tool, "load_learning_path", lambda: fake)
+
+    ledger = tmp_path / "updates.json"
+    ledger.write_text(json.dumps({
+        "updates": [{
+            "date": "2026-01-03",
+            "title": "示例修订",
+            # 台账按契约写站内根相对。
+            "url": "/2026/01/02/source-tracks/demo/one/",
+            "tag": "示例合集",
+            "note": "补了一段。",
+        }]
+    }), encoding="utf-8")
+    monkeypatch.setattr(tool, "LEDGER_FILE", ledger)
+
+    data = tool.collect()
+    assert data["items"], "收集不到更新条 —— 台账校验把镜像形态判死了"
+    for it in data["items"]:
+        assert it["url"].startswith("/blog/"), (
+            "更新条里存的地址没带镜像挂载点：%s" % it["url"])
+
+    # 首页更新条的数据同款：带前缀，模板直接用。
+    home = tool.build_home_data(data["items"])
+    for it in home["items"]:
+        assert it["url"] == "/blog/2026/01/02/source-tracks/demo/one/", (
+            "首页更新条的 url 形态不对：%s" % it["url"])
+
+    # /updates/ 页是 markdown 文本，没有 url_for —— 前缀得写进去。
+    page = tool.render_page(data["items"])
+    assert "](/blog/2026/01/02/source-tracks/demo/one/)" in page, (
+        "/updates/ 页的链接没带镜像挂载点 —— 镜像上点不到")
+
+    # 模板不许拿数据里的 url 去 url_for（会套两层前缀）。
+    template = _read(RECENT_PARTIAL)
+    for argument in re.findall(r"url_for\(([^)]*)\)", template):
+        assert ".url" not in argument, (
+            "模板里 url_for(%s) 拿的是数据里的 url —— 那个地址已经带了"
+            "挂载点前缀，再 url_for 会套两层（镜像站 404）"
+            % argument.strip())

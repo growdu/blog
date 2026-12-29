@@ -38,7 +38,10 @@
       <li class="home-updates__row">
         <span class="home-updates__date"><%= item.date.slice(5) %></span>
         <span class="home-updates__kind home-updates__kind--<%= item.kind %>"><%= item.kind === 'revision' ? '修订' : '新增' %></span>
-        <a class="home-updates__title" href="<%- url_for(item.url) %>"><%= item.title %></a>
+        <% /* item.url 已经带了挂载点前缀（生成器用 site_root.rooted_path 算的），
+             再 url_for 一次就成了 /blog/blog/... —— 镜像站上 404。
+             与首页学习路径面板同一个规矩：数据里的 url 直接用。 */ %>
+        <a class="home-updates__title" href="<%- item.url %>"><%= item.title %></a>
         <% if (item.tag) { %>
         <span class="home-updates__tag"><%= item.tag %></span>
         <% } %>
