@@ -36,6 +36,10 @@
       {
         "text": "协议与大字段",
         "series": "L8"
+      },
+      {
+        "text": "故障定位与恢复",
+        "series": "L9"
       }
     ],
     "excludes": [
@@ -67,7 +71,8 @@
     "L5",
     "L6",
     "L7",
-    "L8"
+    "L8",
+    "L9"
   ],
   "recommended_start_series": "L1",
   "related_collections": [
@@ -536,6 +541,27 @@
         {
           "text": "拖动字段大小观察分片",
           "href": "/labs/logical-replication/#toast"
+        }
+      ]
+    },
+    "L9": {
+      "boundary": "从接收中断、锁等待和 WAL 丢失中选择恢复方案，再逐键验收。",
+      "labs": [
+        {
+          "text": "区分断连、锁等待和源端空闲",
+          "href": "/labs/logical-replication/#outage"
+        },
+        {
+          "text": "计算追赶时间",
+          "href": "/labs/logical-replication/#backlog"
+        },
+        {
+          "text": "观察必要 WAL 回收",
+          "href": "/labs/logical-replication/#lost"
+        },
+        {
+          "text": "对比键和值",
+          "href": "/labs/logical-replication/#compare"
         }
       ]
     }

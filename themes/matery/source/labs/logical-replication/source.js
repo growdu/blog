@@ -1726,6 +1726,40 @@ const pgSource = {
         ""
       ]
     },
+    "1841": {
+      "path": "src/backend/replication/slot.c",
+      "fn": "InvalidatePossiblyObsoleteSlot",
+      "lines": [
+        " *",
+        " * This is inherently racy, because we release the LWLock",
+        " * for syscalls, so caller must restart if we return true.",
+        " */",
+        "static bool",
+        "InvalidatePossiblyObsoleteSlot(uint32 possible_causes,",
+        "\t\t\t\t\t\t\t   ReplicationSlot *s,",
+        "\t\t\t\t\t\t\t   XLogRecPtr oldestLSN,",
+        "\t\t\t\t\t\t\t   Oid dboid, TransactionId snapshotConflictHorizon,",
+        "\t\t\t\t\t\t\t   bool *invalidated)",
+        "{"
+      ]
+    },
+    "2069": {
+      "path": "src/backend/replication/slot.c",
+      "fn": "InvalidateObsoleteReplicationSlots",
+      "lines": [
+        " * parameter can be a MASK representing one or more of the defined causes.",
+        " *",
+        " * NB - this runs as part of checkpoint, so avoid raising errors if possible.",
+        " */",
+        "bool",
+        "InvalidateObsoleteReplicationSlots(uint32 possible_causes,",
+        "\t\t\t\t\t\t\t\t   XLogSegNo oldestSegno, Oid dboid,",
+        "\t\t\t\t\t\t\t\t   TransactionId snapshotConflictHorizon)",
+        "{",
+        "\tXLogRecPtr\toldestLSN;",
+        "\tbool\t\tinvalidated = false;"
+      ]
+    },
     "2166": {
       "path": "src/backend/replication/slot.c",
       "fn": "CheckPointReplicationSlots",

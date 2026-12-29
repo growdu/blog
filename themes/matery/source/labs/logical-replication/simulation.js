@@ -17,6 +17,7 @@ const lessons = {
   prepared: ['两阶段提交','门店 9 已准备，报表库能读到它吗？',['等待决议','提交','回滚'],4],
   recovery: ['崩溃恢复','重启后，事务 41 会只剩一半吗？消费者会收到两次吗？',['提交前中断','刷盘后中断','槽位置回退','槽已保存'],4],
   failover: ['主备切换','备库有了订单，为什么还不能接管逻辑订阅？',['计划切换','目录版本不足','缺少一致快照'],5],
+  ...practice,
   schema: ['表结构', '发布端加了一列，订阅端会自动跟上吗？', ['先改发布端', '先改订阅端'], 6]
 };
 
@@ -116,7 +117,8 @@ function simulate(mode, option, amounts, ack=768,setting) {
   const filter = () => filterFrames(step,...(amounts || filterCases[option]));
   const lesson={update,decode,filter,slot,sync,stream,conflict,schema}[mode];
   const workshop={wire:wireFrames,toast:toastFrames,memory:memoryFrames,flush:flushFrames,prepared:preparedFrames}[mode];
-  if(workshop) workshop(step,option,setting);
+  if(practice[mode]) practiceFrames(mode,option,step);
+  else if(workshop) workshop(step,option,setting);
   else if(lesson) lesson();
   else kernelFrames(mode,option,step);
   return frames;

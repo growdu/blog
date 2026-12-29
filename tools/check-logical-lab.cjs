@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const dir = path.join(__dirname, '../themes/matery/source/labs/logical-replication');
 const context = vm.createContext({TextEncoder, TextDecoder});
-for (const file of ['source','protocol','kernel','workshop','wire','simulation']) {
+for (const file of ['source','protocol','kernel','workshop','wire','practice','simulation']) {
   vm.runInContext(fs.readFileSync(path.join(dir,file+'.js'),'utf8'),context,{filename:file+'.js'});
 }
 const {simulate,lessons,pgSource}=vm.runInContext('({simulate,lessons,pgSource})',context);

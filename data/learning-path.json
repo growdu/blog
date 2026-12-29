@@ -2970,6 +2970,34 @@
               "path_exact": "source-tracks/logical-replication/L8-wire/unchanged"
             }
           ]
+        },
+        {
+          "id": "L9",
+          "dir": "L9-incidents",
+          "title": "故障定位与恢复",
+          "goal": "从接收中断、锁等待和 WAL 丢失中选择恢复方案，再逐键验收。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/logical-replication/L9-incidents/"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/logical-replication/L9-incidents/triage"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L9-incidents/budget"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L9-incidents/lost"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L9-incidents/promotion"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L9-incidents/reconcile"
+            }
+          ]
         }
       ],
       "spine": [

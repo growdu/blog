@@ -66,7 +66,11 @@ await_true "$b" "$ready"
 rows='SELECT array_agg(id ORDER BY id) FROM ha_order'
 echo "Before promotion: standby=$(query_node "$b" "$rows") subscriber=$(query_node "$s" "$rows") fence=$fence"
 [[ $(query_node "$s" "$rows") == '{101}' ]]
-pg_ctl -D primary stop -m fast
+case ${1:-planned} in
+  planned) pg_ctl -D primary stop -m fast ;;
+  crash) pg_ctl -D primary stop -m immediate ;;
+  *) exit 2 ;;
+esac
 pg_ctl -D standby promote -w
 await_true "$b" 'SELECT NOT pg_is_in_recovery()'
 query_node "$s" "ALTER SUBSCRIPTION ha_sub CONNECTION 'host=$PGHOST port=$b user=lr_admin dbname=postgres'"

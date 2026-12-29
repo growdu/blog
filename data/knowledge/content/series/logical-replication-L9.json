@@ -1,0 +1,9 @@
+{
+  "id": "L9",
+  "collection_id": "logical-replication",
+  "title": "故障定位与恢复",
+  "summary": "从接收中断、锁等待和 WAL 丢失中选择恢复方案，再逐键验收。",
+  "learning_goal": "从接收中断、锁等待和 WAL 丢失中选择恢复方案，再逐键验收。",
+  "order": 80,
+  "status": "active"
+}

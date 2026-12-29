@@ -23,7 +23,7 @@ LINES = {
     'replication/logical/logicalfuncs': [291],
     'replication/logical/slotsync': [605, 620, 630, 1088],
     'replication/walsender': [1796],
-    'replication/slot': [2166],
+    'replication/slot': [1841, 2069, 2166],
     'replication/logical/relation': [262],
 }
 
