@@ -2372,10 +2372,9 @@ tablesync 同步的是**表数据**。前者在 `slotsync.c`，后者在 `tables
 
 ## 20 同系列前后文
 
-- 上一篇：[逻辑复制：为什么需要，怎么工作](../../L14-replication-logical/learning-path/13-logical-replication.md)
-  —— 发布端讲完，看订阅端怎么 apply 一条变更、冲突怎么检测。
-- 下一篇：[进阶特性](../../L06-access-index/learning-path/10-advanced-topics.md)
-  —— 订阅端讲完，看新特性与扩展怎么进内核。
+- [返回逻辑复制合集](/learning/logical-replication/)
+- 上一篇：[LSN 推进全景](../../L14-replication-logical/postgresql-logical-replication-lsn-flow/index.md)
+- 下一篇：[一条 UPDATE 的全库之旅](../postgresql-logical-replication-one-update-tour/index.md)
 - 延伸：[物理复制与流复制](../../L13-replication-physical/learning-path/12-physical-replication.md)
   —— slot、LSN、walsender 这些概念在物理复制里是什么样子。
 - 延伸：[系统目录：两套缓存与失效广播](../../L08-catalog/learning-path/17-catalog-caches.md)

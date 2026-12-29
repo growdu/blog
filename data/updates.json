@@ -5,35 +5,35 @@
       "date": "2026-12-29",
       "title": "逻辑复制：为什么需要，怎么工作",
       "url": "/2026/08/18/source-tracks/postgresql/L14-replication-logical/learning-path/13-logical-replication/",
-      "tag": "PostgreSQL",
+      "tag": "PostgreSQL 逻辑复制",
       "note": "重写 PG 18 逻辑复制入门，增加可点击的 UPDATE 流程、两端实操与源码导航。"
     },
     {
       "date": "2026-12-29",
       "title": "逻辑复制：一次完整实操",
       "url": "/2026/04/14/source-tracks/postgresql/L14-replication-logical/logical_use/",
-      "tag": "PostgreSQL",
+      "tag": "PostgreSQL 逻辑复制",
       "note": "补齐同实例跨库的独立建槽、权限和建订阅步骤。"
     },
     {
       "date": "2026-12-29",
       "title": "逻辑解码：从 WAL 到行级变更",
       "url": "/2026/03/03/source-tracks/postgresql/L14-replication-logical/%E9%80%BB%E8%BE%91%E8%A7%A3%E7%A0%81/",
-      "tag": "PostgreSQL",
+      "tag": "PostgreSQL 逻辑复制",
       "note": "用两个会话演示提交先后和回滚怎样影响解码输出。"
     },
     {
       "date": "2026-12-29",
       "title": "订阅端 apply 与 DDL 同步：远端事务怎么在本地重放",
       "url": "/2026/12/11/source-tracks/postgresql/L15-replication-apply/learning-path/23-subscription-apply-and-ddl-sync/",
-      "tag": "PostgreSQL",
+      "tag": "PostgreSQL 逻辑复制",
       "note": "交互推演 COPY 与增量交接，区分缺行、来源差异和唯一键冲突。"
     },
     {
       "date": "2026-12-29",
       "title": "逻辑复制：监控视图与诊断 SQL",
       "url": "/2026/08/28/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-monitoring/",
-      "tag": "PostgreSQL",
+      "tag": "PostgreSQL 逻辑复制",
       "note": "按 PG18 源码解释槽统计累计过程，修正两次采样计算速率的 SQL。"
     }
   ]

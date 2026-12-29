@@ -4,7 +4,7 @@
   "title": "测试框架与回归验证",
   "summary": "能读懂 PostgreSQL 怎么测自己：pg_regress 的期望比对、isolationtester 的并发编排、TAP 的节点管理用得起来，给一处行为变化配得上得了 CI 的测试。",
   "learning_goal": "能读懂 PostgreSQL 怎么测自己：pg_regress 的期望比对、isolationtester 的并发编排、TAP 的节点管理用得起来，给一处行为变化配得上得了 CI 的测试。",
-  "order": 210,
+  "order": 200,
   "status": "active",
   "stages": [
     {

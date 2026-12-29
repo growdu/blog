@@ -1,0 +1,9 @@
+{
+  "id": "L6",
+  "collection_id": "logical-replication",
+  "title": "DDL 同步与扩展设计",
+  "summary": "区分 PG18 内置能力和扩展提案，分析 DDL 顺序、对象映射与生命周期。",
+  "learning_goal": "区分 PG18 内置能力和扩展提案，分析 DDL 顺序、对象映射与生命周期。",
+  "order": 50,
+  "status": "active"
+}

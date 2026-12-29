@@ -4,7 +4,7 @@
   "title": "扩展与插件机制",
   "summary": "能说清一个扩展怎么挂进 PG 的执行路径、钩子机制怎么工作。",
   "learning_goal": "能说清一个扩展怎么挂进 PG 的执行路径、钩子机制怎么工作。",
-  "order": 160,
+  "order": 150,
   "status": "active",
   "stages": [
     {

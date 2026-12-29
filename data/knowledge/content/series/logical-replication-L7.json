@@ -1,0 +1,9 @@
+{
+  "id": "L7",
+  "collection_id": "logical-replication",
+  "title": "第三方实现与内核方案",
+  "summary": "对照不同实现，分析并行解码、DDL 传输和跨数据库适配的约束。",
+  "learning_goal": "对照不同实现，分析并行解码、DDL 传输和跨数据库适配的约束。",
+  "order": 60,
+  "status": "active"
+}

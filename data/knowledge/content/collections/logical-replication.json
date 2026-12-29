@@ -1,0 +1,405 @@
+{
+  "id": "logical-replication",
+  "title": "PostgreSQL 逻辑复制",
+  "subtitle": "从发布订阅到 PostgreSQL 18 内核",
+  "summary": "一条 UPDATE 怎么从发布端到达订阅端？从双库实验读到解码、回放和故障诊断。",
+  "scope": {
+    "includes": [
+      {
+        "text": "入门与搭建",
+        "series": "L1"
+      },
+      {
+        "text": "逻辑解码与事务重组",
+        "series": "L2"
+      },
+      {
+        "text": "发布、协议与复制槽",
+        "series": "L3"
+      },
+      {
+        "text": "表同步与订阅端回放",
+        "series": "L4"
+      },
+      {
+        "text": "大事务、并行与监控",
+        "series": "L5"
+      },
+      {
+        "text": "DDL 同步与扩展设计",
+        "series": "L6"
+      },
+      {
+        "text": "第三方实现与内核方案",
+        "series": "L7"
+      }
+    ],
+    "excludes": [
+      {
+        "text": "物理流复制与高可用",
+        "href": "/learning/postgresql/L13/"
+      }
+    ]
+  },
+  "audience": [
+    "会写 SQL，想搭建复制、排查同步延迟或阅读 PostgreSQL 内核的开发者和 DBA。"
+  ],
+  "prerequisites": [
+    "能使用 psql 执行 SQL",
+    {
+      "text": "深入源码前先了解 WAL",
+      "href": "/learning/postgresql/L09/"
+    }
+  ],
+  "outcomes": [
+    "独立搭建发布订阅，沿 WAL、逻辑协议和 apply 追踪一次更新，利用系统视图定位停滞原因。"
+  ],
+  "status": "active",
+  "series_order": [
+    "L1",
+    "L2",
+    "L3",
+    "L4",
+    "L5",
+    "L6",
+    "L7"
+  ],
+  "recommended_start_series": "L1",
+  "related_collections": [
+    {
+      "id": "postgresql",
+      "relation": "prerequisite",
+      "label": "回到 PostgreSQL 源码内核"
+    }
+  ],
+  "updated_at": "2026-12-29",
+  "series_topics": {
+    "L1": {
+      "boundary": "让订单表跑通初始同步和增量更新，验证两端结果。",
+      "series_groups": [
+        {
+          "title": "第一次搭建",
+          "docs": [
+            {
+              "id": "L14-replication-logical-postgresql-logical-replication-docker-setup",
+              "tag": "实操"
+            }
+          ]
+        },
+        {
+          "title": "复制范围与数据流",
+          "docs": [
+            {
+              "id": "L14-replication-logical-逻辑复制解惑"
+            },
+            {
+              "id": "L14-replication-logical-postgresql-replica-identity-full"
+            },
+            {
+              "id": "L14-replication-logical-postgresql逻辑复制-DML"
+            },
+            {
+              "id": "L14-replication-logical-postgresql-logical-replication-end-to-end"
+            }
+          ]
+        }
+      ]
+    },
+    "L2": {
+      "boundary": "跟踪 WAL 记录如何按事务重组，理解目录快照的作用。",
+      "series_groups": [
+        {
+          "title": "解码入口与事务缓存",
+          "docs": [
+            {
+              "id": "L14-replication-logical-postgresql-logical-replication-reorderbuffer-transaction"
+            },
+            {
+              "id": "L14-replication-logical-postgresql-reorderbuffer-c-function-reference",
+              "tag": "参考"
+            }
+          ]
+        },
+        {
+          "title": "快照与可见性",
+          "docs": [
+            {
+              "id": "L14-replication-logical-postgresql-snapbuild-find-snapshot-deep-dive"
+            },
+            {
+              "id": "L14-replication-logical-postgresql-logical-replication-catalog-visibility"
+            }
+          ]
+        },
+        {
+          "title": "消息与扩展点",
+          "docs": [
+            {
+              "id": "L14-replication-logical-LogLogicalMessage详解"
+            },
+            {
+              "id": "L14-replication-logical-postgresql-logical-replication-add-guc"
+            }
+          ]
+        }
+      ]
+    },
+    "L3": {
+      "boundary": "追踪 pgoutput 发出的变更，区分发送、确认和保留位置。",
+      "series_groups": [
+        {
+          "title": "发布端和消费者",
+          "docs": [
+            {
+              "id": "L14-replication-logical-pgoutput_change到HeapTupleSatisfiesVisibility调用栈分析"
+            },
+            {
+              "id": "L14-replication-logical-pg-recvlogical-deep-dive"
+            },
+            {
+              "id": "L14-replication-logical-postgresql-logical-replication-end-to-end-flow"
+            }
+          ]
+        },
+        {
+          "title": "LSN 与 WAL 保留",
+          "docs": [
+            {
+              "id": "L14-replication-logical-postgresql-logical-replication-slot-lsn-advance"
+            }
+          ]
+        }
+      ]
+    },
+    "L4": {
+      "boundary": "跟随一条 UPDATE 从表同步进入常规回放，定位缺行和唯一键冲突。",
+      "series_groups": [
+        {
+          "title": "进程与事务",
+          "docs": [
+            {
+              "id": "L14-replication-logical-postgresql-subscriber-process-model"
+            },
+            {
+              "id": "L14-replication-logical-postgresql-logical-replication-worker-model"
+            },
+            {
+              "id": "L14-replication-logical-postgresql-apply-parallel-worker-code-analysis"
+            },
+            {
+              "id": "L14-replication-logical-postgresql-apply-vs-client-dml"
+            }
+          ]
+        },
+        {
+          "title": "行定位、分区与冲突",
+          "docs": [
+            {
+              "id": "L14-replication-logical-postgresql-logical-replication-with-partitioned-tables"
+            },
+            {
+              "id": "L14-replication-logical-postgresql-logical-replication-partitioned-insert-flow"
+            },
+            {
+              "id": "L14-replication-logical-always-secure-search-path",
+              "tag": "源码深挖"
+            }
+          ]
+        }
+      ]
+    },
+    "L5": {
+      "boundary": "结合复制槽统计和 worker 状态，判断大事务落盘、并行回放和延迟。",
+      "series_groups": [
+        {
+          "title": "流式传输与落盘",
+          "docs": [
+            {
+              "id": "L14-replication-logical-postgresql-logical-replication-stream-publisher"
+            },
+            {
+              "id": "L14-replication-logical-postgresql-logical-replication-spill-deep-dive"
+            }
+          ]
+        },
+        {
+          "title": "并行回放",
+          "docs": [
+            {
+              "id": "L14-replication-logical-postgresql-logical-replication-parallel-worker"
+            },
+            {
+              "id": "L14-replication-logical-postgresql-apply-leader-worker-code-analysis"
+            },
+            {
+              "id": "L14-replication-logical-postgresql-apply-parallel-lock-stream"
+            },
+            {
+              "id": "L14-replication-logical-postgresql-logical-replication-apply-parallel-tuning"
+            }
+          ]
+        },
+        {
+          "title": "监控与基准",
+          "docs": [
+            {
+              "id": "L14-replication-logical-postgresql-logical-replication-throughput-benchmark"
+            },
+            {
+              "id": "L15-replication-apply-逻辑复制性能测试"
+            }
+          ]
+        }
+      ]
+    },
+    "L6": {
+      "boundary": "区分 PG18 内置能力和扩展提案，分析 DDL 顺序、对象映射与生命周期。",
+      "series_groups": [
+        {
+          "title": "上游边界与时序",
+          "docs": [
+            {
+              "id": "L14-replication-logical-逻辑解码支持DDL"
+            },
+            {
+              "id": "L15-replication-apply-postgresql-tablesync-ddl-timing"
+            },
+            {
+              "id": "L14-replication-logical-指定列同步对逻辑复制支持DDL的影响"
+            },
+            {
+              "id": "L15-replication-apply-ai_coding-ddl写入wal日志的影响"
+            }
+          ]
+        },
+        {
+          "title": "架构与回放设计",
+          "docs": [
+            {
+              "id": "L14-replication-logical-pg15逻辑复制支持DDL"
+            },
+            {
+              "id": "L14-replication-logical-ddl同步架构"
+            },
+            {
+              "id": "L14-replication-logical-ddl同步架构-html"
+            },
+            {
+              "id": "L14-replication-logical-逻辑复制支持ddl问题"
+            },
+            {
+              "id": "L14-replication-logical-逻辑解码DDL-Replay框架设计",
+              "tag": "设计资料"
+            },
+            {
+              "id": "L14-replication-logical-postgresql-logical-replication-ddl-trigger-apply-worker"
+            },
+            {
+              "id": "L15-replication-apply-ai_coding-ddl存储生命周期"
+            }
+          ]
+        },
+        {
+          "title": "需求、评审与设计记录",
+          "docs": [
+            {
+              "id": "L15-replication-apply-逻辑复制支持DDL需求分析"
+            },
+            {
+              "id": "L15-replication-apply-ai_coding-逻辑复制支持DDL概要设计"
+            },
+            {
+              "id": "L15-replication-apply-ai_coding-ddl_design_improve"
+            },
+            {
+              "id": "L15-replication-apply-支持ddl评审相关问题"
+            },
+            {
+              "id": "L15-replication-apply-ai_coding-逻辑复制支持同步系统表概要设计"
+            },
+            {
+              "id": "L15-replication-apply-ai_coding-新增逻辑复制同步系统表"
+            },
+            {
+              "id": "L15-replication-apply-ai_coding-逻辑复制支持DDLAI提示词"
+            }
+          ]
+        }
+      ]
+    },
+    "L7": {
+      "boundary": "对照不同实现，分析并行解码、DDL 传输和跨数据库适配的约束。",
+      "series_groups": [
+        {
+          "title": "pglogical 与 PolarDB",
+          "docs": [
+            {
+              "id": "L14-replication-logical-pglogical.so"
+            },
+            {
+              "id": "L14-replication-logical-pglogical详解"
+            },
+            {
+              "id": "L14-replication-logical-ai逻辑解码",
+              "tag": "参考"
+            },
+            {
+              "id": "L14-replication-logical-polardb逻辑解码源码解读",
+              "tag": "参考"
+            }
+          ]
+        },
+        {
+          "title": "并行解码与回放方案",
+          "docs": [
+            {
+              "id": "L15-replication-apply-pa_decode-逻辑复制发布端现状"
+            },
+            {
+              "id": "L15-replication-apply-pa_decode-概要设计说明书-v2"
+            },
+            {
+              "id": "L15-replication-apply-logical_parallel_apply-逻辑复制并行apply概要设计文档"
+            },
+            {
+              "id": "L15-replication-apply-logical_parallel_apply-逻辑复制并行apply接口文档"
+            },
+            {
+              "id": "L15-replication-apply-logical_parallel_apply-逻辑复制并行apply依赖冲突检测设计文档"
+            },
+            {
+              "id": "L14-replication-logical-postgresql-apply-worker-autonomous-transaction"
+            }
+          ]
+        },
+        {
+          "title": "SQL Server 与 Babelfish 适配",
+          "docs": [
+            {
+              "id": "L15-replication-apply-sqlserver-babelfish ddl已知限制"
+            },
+            {
+              "id": "L15-replication-apply-sqlserver-sqlserver模式逻辑复制支持ddl"
+            },
+            {
+              "id": "L15-replication-apply-sqlserver-sqlserver逻辑复制ddl-html"
+            },
+            {
+              "id": "L15-replication-apply-sqlserver-支持逻辑复制同步ddl适配sqlserver方案"
+            },
+            {
+              "id": "L15-replication-apply-逻辑解码ddl replay支持sqlserver模式"
+            },
+            {
+              "id": "L15-replication-apply-sqlserver-内核执行babelfish上下文需要考虑的问题"
+            },
+            {
+              "id": "L15-replication-apply-sqlserver-bbf创建分区表"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "migration_note": "原 PostgreSQL L14 和 L15 的文章保留原路径，按主题归入七个系列。新增文章使用独立合集目录。"
+}

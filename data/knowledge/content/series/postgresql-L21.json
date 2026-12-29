@@ -4,7 +4,7 @@
   "title": "兼容性与迁移",
   "summary": "能把 Oracle、SQL Server、MySQL 的一份 schema 与流量落到 PostgreSQL：兼容层用得上、语法差算得出、增量追得上、割接切得稳。",
   "learning_goal": "能把 Oracle、SQL Server、MySQL 的一份 schema 与流量落到 PostgreSQL：兼容层用得上、语法差算得出、增量追得上、割接切得稳。",
-  "order": 200,
+  "order": 190,
   "status": "active",
   "stages": [
     {

@@ -1,6 +1,6 @@
 ---
 title: "PostgreSQL 源码内核"
-description: "PostgreSQL 源码内核：从编译调试到存储引擎、查询执行、MVCC、WAL、复制与扩展，一条主线 25 章、分 22 个系列，每章都给出 PostgreSQL 18 真实源码里的文件、函数与行号。"
+description: "PostgreSQL 源码内核：从编译调试到存储引擎、查询执行、MVCC、WAL、复制与扩展，一条主线 24 章、分 21 个系列，每章都给出 PostgreSQL 18 真实源码里的文件、函数与行号。"
 cascade:
   categories:
     - PostgreSQL 源码内核
@@ -10,8 +10,8 @@ tags:
 
 # PostgreSQL 源码内核
 
-从编译调试到存储引擎、查询执行、MVCC、WAL、复制与扩展，一条主线 **25 章**、
-分 **22 个系列**：每个系列先给一篇**主线章**把这一段的机制讲透，
+从编译调试到存储引擎、查询执行、MVCC、WAL、复制与扩展，一条主线 **24 章**、
+分 **21 个系列**：每个系列先给一篇**主线章**把这一段的机制讲透，
 主线章之外是延伸阅读与其它材料，按需查阅。
 
 这条线讲的是**源码**：PostgreSQL 的每一层到底在做什么、为什么这么设计、
@@ -27,7 +27,7 @@ tags:
 > 章节里出现的「PG 13+」「PG 16+」这类标注是**特性引入版本**，
 > 不是行号锚点 —— 行号一律以 18.x 为准。
 >
-> 两条补写文（复制槽端到端、逻辑复制端到端）目前仍按各自写作时的版本标注，
+> 复制槽端到端分析按写作时的版本标注，
 > 统一校准排在下一轮。
 
 ## 系列
@@ -45,8 +45,7 @@ tags:
 - [L11 优化器](./L11-optimizer/_index.md) —— 查询树怎么变成执行计划、代价怎么估
 - [L12 内置命令与 DDL](./L12-commands/_index.md) —— 一条 DDL 在命令层、catalog、磁盘之间怎么走完
 - [L13 流复制与高可用](./L13-replication-physical/_index.md) —— 主备之间怎么流复制、复制槽挡住了什么
-- [L14 逻辑复制解码](./L14-replication-logical/_index.md) —— WAL 怎么变成一条可订阅的变更流
-- [L15 订阅端 apply 与 DDL 同步](./L15-replication-apply/_index.md) —— 订阅端怎么 apply、冲突怎么检测
+- [L14 逻辑复制基础](./L14-basics/_index.md) · [逻辑复制合集](/learning/logical-replication/)
 - [L16 通用工具与缓存](./L16-utils/_index.md) —— 内存上下文、注入点这些通用设施怎么被用起来
 - [L17 扩展与插件机制](./L17-extensions/_index.md) —— 一个扩展怎么挂进 PG 的执行路径
 - [L18 列存与外部表](./L18-foreign/_index.md) —— 查询怎么被推到别的引擎去执行
@@ -83,13 +82,12 @@ tags:
 | 16 | L09.1 WAL 写入与记录 | [WAL 与恢复](./L09-xlog/learning-path/09-wal-and-recovery.md) | 一次提交落盘了什么？ |
 | 17 | L09.2 崩溃恢复与时间线 | [崩溃恢复深入](./L09-xlog/learning-path/11-crash-recovery.md) | 崩了以后是怎么爬起来的？ |
 | 18 | L13.1 复制原理与协议 | [物理复制深入](./L13-replication-physical/learning-path/12-physical-replication.md) | 备库是怎么追上主库的？ |
-| 19 | L14.3 DDL 同步与流控 | [逻辑复制：为什么需要，怎么工作](./L14-replication-logical/learning-path/13-logical-replication.md) | 解码、重组、Apply 各落在哪一段代码里？ |
-| 20 | L15.4 订阅端 apply 与 DDL 同步 | [订阅端 apply 与 DDL 同步](./L15-replication-apply/learning-path/23-subscription-apply-and-ddl-sync.md) | 订阅端怎么 apply 一条变更？冲突怎么检测？ |
-| 21 | L06 索引通用层 | [进阶特性](./L06-access-index/learning-path/10-advanced-topics.md) | 扩展怎么写？新特性怎么进内核？ |
-| 22 | L17.1 扩展机制 | [扩展机制：hook、类型系统与 CREATE EXTENSION](./L17-extensions/learning-path/21-extension-mechanism.md) | 一个扩展是怎么被 PostgreSQL 接进来的？ |
-| 23 | L18 列存与外部表 | [列存与 cstore_fdw](./L18-foreign/learning-path/14-column-store.md) | 行存与列存的本质差异是什么？ |
-| 24 | L16.2 注入点与调试工具 | [注入点与调试工具](./L16-utils/learning-path/25-injection-points-and-debugging.md) | 怎么在运行时主动打断代码、观察内部状态？ |
-| 25 | L19 性能剖析与基准 | [性能剖析：把一条慢查询拆到函数一级](./L19-perf/learning-path/22-performance-profiling.md) | 一条慢查询，怎么定位到具体的源码函数？ |
+| 19 | L14 逻辑复制基础 | [逻辑复制基础](./L14-basics/learning-path/logical-replication-basics.md) | 只同步一张表时，发布、订阅和槽分别做什么？ |
+| 20 | L06 索引通用层 | [进阶特性](./L06-access-index/learning-path/10-advanced-topics.md) | 扩展怎么写？新特性怎么进内核？ |
+| 21 | L17.1 扩展机制 | [扩展机制：hook、类型系统与 CREATE EXTENSION](./L17-extensions/learning-path/21-extension-mechanism.md) | 一个扩展是怎么被 PostgreSQL 接进来的？ |
+| 22 | L18 列存与外部表 | [列存与 cstore_fdw](./L18-foreign/learning-path/14-column-store.md) | 行存与列存的本质差异是什么？ |
+| 23 | L16.2 注入点与调试工具 | [注入点与调试工具](./L16-utils/learning-path/25-injection-points-and-debugging.md) | 怎么在运行时主动打断代码、观察内部状态？ |
+| 24 | L19 性能剖析与基准 | [性能剖析：把一条慢查询拆到函数一级](./L19-perf/learning-path/22-performance-profiling.md) | 一条慢查询，怎么定位到具体的源码函数？ |
 
 链上有几处**顺序与系列号不一致**，是刻意排的：
 
@@ -100,21 +98,20 @@ tags:
   一个主动打断代码，一个被动记录数据。
 - **L16 的两篇不在一处**：系列号相邻，主线位置隔得远。这是刻意的。
 
-另有**两篇补写的深挖文**不在主线链上，是查资料用的：
+另有**一篇补写的深挖文**不在主线链上，是查资料用的：
 
 | 系列 | 章节 | 回答什么问题 |
 | --- | --- | --- |
 | L13 | [复制槽端到端源码分析](./L13-replication-physical/postgresql-create-replication-slot-deep-dive/index.md) | 复制槽挡住了什么？ |
-| L14 | [逻辑复制端到端深度拆解](./L14-replication-logical/postgresql-logical-replication-end-to-end/index.md) | WAL 怎么变成一条可订阅的变更流？ |
 
 ## 这条线的读法
 
-1. **主线是一条链，从 01 读到 25。** 每篇读完，页面上有「下一篇」的链接，
+1. **主线是一条链，依次读完 24 章。** 每篇读完，页面上有「下一篇」的链接，
    顺着走就行。链的顺序按**依赖**排，不按系列号排 —— 所以 L11 优化器
    排在 L06 索引之前，尽管系列号更大。
 
 2. **章号不是阅读顺序，是文章身份。** `01`–`25` 是**文章身份** ——
-   这 25 章之间有几百处「见 12.11」「13.22」这样的节号互引，
+   这 24 章之间有几百处「见 12.11」「13.22」这样的节号互引，
    改号要连带改几百处引用。**阅读顺序由上面的表表达**。
 
 3. **主线之外是材料，不是任务。** 每段的「延伸阅读」是行号引用达标

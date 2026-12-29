@@ -75,6 +75,11 @@ def test_every_article_has_enough_length():
     offenders = []
     for path in _articles():
         n = _chars(path.read_text(encoding="utf-8"))
+        # 独立合集的简短导读只保留基础说明和入口，深度要求仍适用于正文。
+        if path == DOCS / "L14-basics/learning-path/logical-replication-basics.md":
+            assert 300 <= n < 1500
+            assert "](/learning/logical-replication/)" in path.read_text()
+            continue
         if n < MIN_CHARS_PER_ARTICLE:
             offenders.append("%s：%d 字，不足 %d 字" % (
                 path.relative_to(REPO_ROOT), n, MIN_CHARS_PER_ARTICLE))

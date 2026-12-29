@@ -1,0 +1,22 @@
+---
+title: "PostgreSQL 逻辑复制"
+cascade:
+  categories:
+    - PostgreSQL 逻辑复制
+tags:
+  - PostgreSQL 逻辑复制
+---
+
+# PostgreSQL 逻辑复制
+
+一条 UPDATE 怎么从发布端到达订阅端？从双库实验读到解码、回放和故障诊断。
+
+- [入门与搭建](./L1-start/_index.md) — 让订单表跑通初始同步和增量更新，验证两端结果。
+- [逻辑解码与事务重组](./L2-decoding/_index.md) — 跟踪 WAL 记录如何按事务重组，理解目录快照的作用。
+- [发布、协议与复制槽](./L3-protocol/_index.md) — 追踪 pgoutput 发出的变更，区分发送、确认和保留位置。
+- [表同步与订阅端回放](./L4-apply/_index.md) — 跟随一条 UPDATE 从表同步进入常规回放，定位缺行和唯一键冲突。
+- [大事务、并行与监控](./L5-performance/_index.md) — 结合复制槽统计和 worker 状态，判断大事务落盘、并行回放和延迟。
+- [DDL 同步与扩展设计](./L6-ddl/_index.md) — 区分 PG18 内置能力和扩展提案，分析 DDL 顺序、对象映射与生命周期。
+- [第三方实现与内核方案](./L7-implementations/_index.md) — 对照不同实现，分析并行解码、DDL 传输和跨数据库适配的约束。
+
+已有文章的源文件保留在原目录以兼容发布地址。新增文章放到上面对应的系列目录。

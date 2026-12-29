@@ -167,13 +167,13 @@ warn 与 DEP-00 两列不变（新文章 0 条信号）；
 
 | 桶 | 含义 | 篇数 | 技术深度五要素 |
 | --- | --- | --- | --- |
-| 1 非内容 | 根本不面向读者：站点目录页、代码仓库说明、内部工作文档、外链指北、只有标题的未成稿 | 172 | 不审 |
+| 1 非内容 | 根本不面向读者：站点目录页、代码仓库说明、内部工作文档、外链指北、只有标题的未成稿 | 181 | 不审 |
 | 2 速查/清单/操作类 | 面向读者，但形态是命令表、步骤、清单，没有成篇解释 | 41 | 不适用 |
 | 3 非技术内容 | 面向读者，但写的是生活、备考、内部规范 | 30 | 不适用 |
 | 4 转载内容 | 标了来源、署名他人的转载稿 | 17 | 不按原创稿审改 |
-| 5 技术文章 | 面向读者的技术解释 | 676 | **审** |
+| 5 技术文章 | 面向读者的技术解释 | 677 | **审** |
 
-**审校工作面 = 676 篇**（桶 5）。桶 2、3 面向读者但不是技术文章，
+**审校工作面 = 677 篇**（桶 5）。桶 2、3 面向读者但不是技术文章，
 可选做表达与结构审，不套五要素；桶 1 不审；桶 4 是转载稿，
 怎么处理（保留标注 / 删除 / 重写）是站长的决定。
 
@@ -225,25 +225,35 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 | nginx | 25 | 9 | 0 | 0 | 0 | 16 | 4 | 3 |
 | pgvector | 22 | 8 | 0 | 0 | 0 | 14 | 3 | 0 |
 | platform-meta | 14 | 4 | 0 | 0 | 0 | 10 | 6 | 2 |
-| postgresql | 253 | 23 | 0 | 0 | 0 | 230 | 190 | 15 |
+| logical-replication | 8 | 8 | 0 | 0 | 0 | 0 | 5 | 5 |
+| postgresql | 255 | 24 | 0 | 0 | 0 | 231 | 193 | 16 |
 | pytorch | 22 | 7 | 0 | 0 | 0 | 15 | 7 | 3 |
 | redis | 25 | 9 | 0 | 0 | 0 | 16 | 20 | 0 |
 | reflections | 6 | 2 | 0 | 0 | 0 | 4 | 3 | 2 |
 | spdk | 19 | 7 | 0 | 0 | 0 | 12 | 14 | 4 |
 | vllm | 19 | 7 | 0 | 0 | 0 | 12 | 18 | 5 |
-| **合计** | **936** | **172** | **41** | **30** | **17** | **676** | **670** | **206** |
+| **合计** | **946** | **181** | **41** | **30** | **17** | **677** | **678** | **212** |
 
 ## 排除清单
 
 下面四桶逐篇列出。契约测试守着两件事：清单里的路径不许悬空；审校记录的原文不许落在清单里。
 
-### 桶 1 非内容（172 篇）
+### 桶 1 非内容（181 篇）
 
 
-#### 站点目录页（161 篇）
+#### 站点目录页（170 篇）
 
 
 - `docs/source-tracks/_index.md`
+- `docs/source-tracks/logical-replication/L1-start/_index.md`
+- `docs/source-tracks/logical-replication/L2-decoding/_index.md`
+- `docs/source-tracks/logical-replication/L3-protocol/_index.md`
+- `docs/source-tracks/logical-replication/L4-apply/_index.md`
+- `docs/source-tracks/logical-replication/L5-performance/_index.md`
+- `docs/source-tracks/logical-replication/L6-ddl/_index.md`
+- `docs/source-tracks/logical-replication/L7-implementations/_index.md`
+- `docs/source-tracks/logical-replication/_index.md`
+- `docs/source-tracks/postgresql/L14-basics/_index.md`
 - `docs/source-tracks/ai-tools/L1-concepts/_index.md`
 - `docs/source-tracks/ai-tools/L2-toolbox/_index.md`
 - `docs/source-tracks/ai-tools/L3-leverage/_index.md`

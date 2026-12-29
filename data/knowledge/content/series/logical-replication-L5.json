@@ -1,0 +1,9 @@
+{
+  "id": "L5",
+  "collection_id": "logical-replication",
+  "title": "大事务、并行与监控",
+  "summary": "结合复制槽统计和 worker 状态，判断大事务落盘、并行回放和延迟。",
+  "learning_goal": "结合复制槽统计和 worker 状态，判断大事务落盘、并行回放和延迟。",
+  "order": 40,
+  "status": "active"
+}

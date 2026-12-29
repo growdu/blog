@@ -528,7 +528,7 @@ def read_section_categories():
 def read_cascade_categories():
     """Walk docs/**/_index.md and collect `cascade.categories` per subdir.
 
-    Returns {subdir_path_relative_to_docs: [list of category names]}.
+    Keys are directory paths or ("article", flat_path) for migrated articles.
     """
     cascades = {}
     for root, dirs, files in os.walk(DOCS):
@@ -550,6 +550,20 @@ def read_cascade_categories():
             if items:
                 rel = os.path.relpath(root, DOCS)
                 cascades[rel] = items
+    # 跨合集迁移保留原文件位置和 URL。用系列的显式匹配规则选择分类目录。
+    rules_file = os.path.join("data", "learning-path.json")
+    if os.path.isfile(rules_file):
+        with open(rules_file, encoding="utf-8") as stream:
+            tracks = json.load(stream)["tracks"]
+        for track in tracks:
+            base = "source-tracks/" + track["id"] + "/"
+            for stage in track["stages"]:
+                for rule in stage.get("match", []):
+                    path = rule.get("path_exact")
+                    if path and not path.startswith(base):
+                        cascades[("article", path)] = (
+                            cascades[base.rstrip("/")] + cascades[base + stage["dir"]]
+                        )
     return cascades
 
 
@@ -564,6 +578,9 @@ def resolve_post_categories(rel, section_titles, cascades):
     section = rel.split(os.sep)[0] if os.sep in rel else ""
     primary = section_titles.get(section, section or "随笔")
     cats = [primary]
+    flat = re.sub(r"(/index)?\.(md|html)$", "", rel)
+    if ("article", flat) in cascades:
+        return cats + cascades[("article", flat)]
     seen = {primary}
     fdir = os.path.dirname(rel)
     if fdir:

@@ -1,0 +1,78 @@
+{
+  "series_id": "L1",
+  "collection_id": "logical-replication",
+  "items": [
+    {
+      "id": "L14-replication-logical-learning-path-13-logical-replication",
+      "title": "逻辑复制：为什么需要，怎么工作",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/learning-path/13-logical-replication.md",
+      "permalink": "/2026/08/18/source-tracks/postgresql/L14-replication-logical/learning-path/13-logical-replication/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "从一条 UPDATE 出发，理解 PostgreSQL 18 逻辑复制的搭建、事务解码、协议传输与订阅端回放。",
+      "spine": true
+    },
+    {
+      "id": "L14-replication-logical-logical_use",
+      "title": "逻辑复制：一次完整实操",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/logical_use.md",
+      "permalink": "/2026/04/14/source-tracks/postgresql/L14-replication-logical/logical_use/",
+      "order": 10,
+      "role": "core",
+      "status": "published",
+      "summary": "在一个 PostgreSQL 18 实例的两个库间手工建槽、建立订阅，再沿 WAL、快照和 LSN 检查同步结果。",
+      "spine": true
+    },
+    {
+      "id": "L14-replication-logical-逻辑复制解惑",
+      "title": "逻辑复制：原理解惑",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/逻辑复制解惑.md",
+      "permalink": "/2026/04/14/source-tracks/postgresql/L14-replication-logical/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E8%A7%A3%E6%83%91/",
+      "order": 20,
+      "role": "core",
+      "status": "published",
+      "summary": "在初次写入数据的时候，ddl写到了系统表，dml先写入日志，然后apply成数据。 当前逻辑复制的原理是根据lsn读取wal日志，将wal日志decode成sql，然后发送目标端。"
+    },
+    {
+      "id": "L14-replication-logical-postgresql逻辑复制-DML",
+      "title": "逻辑复制：DML 数据面全链路",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql逻辑复制-DML/index.md",
+      "permalink": "/2026/07/27/source-tracks/postgresql/L14-replication-logical/postgresql%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6-DML/",
+      "order": 30,
+      "role": "core",
+      "status": "published",
+      "summary": "PostgreSQL 18 逻辑复制的数据面全链路：INSERT、UPDATE、DELETE 三类语句在 WAL 记录、解码 change、pgoutput 协议消息、订阅端 apply 四段各自的走法与差异；并讲清事务原子性、顺序保证、快照阻塞与冲突检测四条一致性边界。"
+    },
+    {
+      "id": "L14-replication-logical-postgresql-logical-replication-docker-setup",
+      "title": "逻辑复制：Docker 一键拉起集群",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-docker-setup/index.md",
+      "permalink": "/2026/09/01/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-docker-setup/",
+      "order": 40,
+      "role": "core",
+      "status": "published",
+      "summary": "PostgreSQL 的逻辑复制（Logical Replication）自 10.0 起成为内核能力，基于 发布（Publication）/ 订阅（Subscription） 模型，把发布端表的 WAL 解码为逻辑变更（pgoutput 插件），由订阅端 apply worker 回放。"
+    },
+    {
+      "id": "L14-replication-logical-postgresql-logical-replication-end-to-end",
+      "title": "逻辑复制：从 WAL 到 apply 端到端",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-end-to-end/index.md",
+      "permalink": "/2026/10/19/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-end-to-end/",
+      "order": 50,
+      "role": "core",
+      "status": "published",
+      "summary": "逻辑复制的本质是:把 publisher 的 WAL 字节流,通过一系列\\\"翻译\\\",变成订阅者能直接 apply 的 SQL 操作流。翻译过程涉及 6 层协作。"
+    },
+    {
+      "id": "L14-replication-logical-postgresql-replica-identity-full",
+      "title": "行身份：REPLICA IDENTITY FULL 与等值比较",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-replica-identity-full/index.md",
+      "permalink": "/2026/12/14/source-tracks/postgresql/L14-replication-logical/postgresql-replica-identity-full/",
+      "order": 60,
+      "role": "core",
+      "status": "published",
+      "summary": "没有主键的表怎么被逻辑复制?本文按 REL_18_7 源码走完行身份的完整链路:REPLICA IDENTITY FULL 把整行旧值打平进 WAL,订阅端拿类型缓存的等值操作符逐列比对找行,再对照 Oracle 的 supplemental logging 与 LOB 回源抓取,看两条产线对同一问题给出的不同答案。"
+    }
+  ]
+}

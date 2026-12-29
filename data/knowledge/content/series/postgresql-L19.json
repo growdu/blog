@@ -4,6 +4,6 @@
   "title": "性能剖析与基准",
   "summary": "会定位一个真实的性能瓶颈：EXPLAIN、等待事件、锁观测与 perf 各管一段。",
   "learning_goal": "会定位一个真实的性能瓶颈：EXPLAIN、等待事件、锁观测与 perf 各管一段。",
-  "order": 180,
+  "order": 170,
   "status": "active"
 }

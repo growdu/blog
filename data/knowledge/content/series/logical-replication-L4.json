@@ -1,0 +1,9 @@
+{
+  "id": "L4",
+  "collection_id": "logical-replication",
+  "title": "表同步与订阅端回放",
+  "summary": "跟随一条 UPDATE 从表同步进入常规回放，定位缺行和唯一键冲突。",
+  "learning_goal": "跟随一条 UPDATE 从表同步进入常规回放，定位缺行和唯一键冲突。",
+  "order": 30,
+  "status": "active"
+}

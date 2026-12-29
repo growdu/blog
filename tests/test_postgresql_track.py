@@ -350,7 +350,14 @@ def test_the_main_chain_table_lists_every_learning_path_chapter():
         p.resolve()
         for p in DOCS.glob("*/learning-path/*.md")
     }
-    missing = sorted(p.relative_to(DOCS).as_posix() for p in on_disk - listed)
+    # 保留旧地址的逻辑复制章节必须出现在独立合集的主线上。
+    import json
+    rules = json.loads((REPO_ROOT / "data/learning-path.json").read_text())
+    lr = next(t for t in rules["tracks"] if t["id"] == "logical-replication")
+    moved = {(REPO_ROOT / "docs" / (r["path_exact"] + ".md")).resolve()
+             for r in lr["spine"] if "/learning-path/" in r["path_exact"]}
+    assert not moved & listed
+    missing = sorted(p.relative_to(DOCS).as_posix() for p in on_disk - listed - moved)
     assert not missing, (
         "这些 learning-path 下的文章没进 _index.md 的主线章节表：\n"
         + "\n".join("  " + m for m in missing)

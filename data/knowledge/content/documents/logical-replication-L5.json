@@ -1,0 +1,119 @@
+{
+  "series_id": "L5",
+  "collection_id": "logical-replication",
+  "items": [
+    {
+      "id": "L14-replication-logical-postgresql-logical-replication-streaming-spill",
+      "title": "逻辑解码：streaming 与 spill 的分界",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-streaming-spill/index.md",
+      "permalink": "/2026/08/26/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-streaming-spill/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "\\\"我的 pg_replslot/<slot>/ 目录下堆了 500 多万个 .spill 文件，磁盘快炸了；监控看到 streaming=on/parallel 已经开了，我以为 streaming 就是流式，就不会 spill。\\\"",
+      "spine": true
+    },
+    {
+      "id": "L14-replication-logical-postgresql-logical-replication-spill-deep-dive",
+      "title": "逻辑解码：spill 文件的增长方程",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-spill-deep-dive/index.md",
+      "permalink": "/2026/08/26/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-spill-deep-dive/",
+      "order": 10,
+      "role": "core",
+      "status": "published",
+      "summary": "在逻辑复制的生态里，spill 是一个高频混淆词。试图搜过 PostgreSQL 官方文档的读者会发现一个尴尬的事实："
+    },
+    {
+      "id": "L14-replication-logical-postgresql-logical-replication-monitoring",
+      "title": "逻辑复制：监控视图与诊断 SQL",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-monitoring/index.md",
+      "permalink": "/2026/08/28/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-monitoring/",
+      "order": 20,
+      "role": "core",
+      "status": "published",
+      "summary": "从发布端的复制槽和反馈位置，到订阅端的表状态和冲突计数，用两次采样诊断逻辑复制。",
+      "spine": true
+    },
+    {
+      "id": "L14-replication-logical-postgresql-logical-replication-throughput-benchmark",
+      "title": "逻辑复制：性能与速率基准",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-throughput-benchmark/index.md",
+      "permalink": "/2026/09/03/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-throughput-benchmark/",
+      "order": 30,
+      "role": "core",
+      "status": "published",
+      "summary": "想测 PostgreSQL 逻辑复制的吞吐率，第一直觉是\\\"找一个叫 logical-replication-benchmark 的工具\\\"——没有。PostgreSQL 官方仓库里没有这种独立 benchmark；pg_logicalbench / logical-replication-ben…"
+    },
+    {
+      "id": "L14-replication-logical-postgresql-logical-replication-parallel-worker",
+      "title": "并行 Apply：解码与回放的全景",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-parallel-worker/index.md",
+      "permalink": "/2026/09/03/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-parallel-worker/",
+      "order": 40,
+      "role": "core",
+      "status": "published",
+      "summary": "看到\\\"PG 逻辑复制并行\\\"这几个字，很多人会想到两种东西："
+    },
+    {
+      "id": "L14-replication-logical-postgresql-apply-parallel-worker",
+      "title": "并行 Apply：运行机制",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-worker/index.md",
+      "permalink": "/2026/09/11/source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-worker/",
+      "order": 50,
+      "role": "core",
+      "status": "published",
+      "summary": "PG 16 引入的 streaming=parallel 选项允许单个大事务在 apply 阶段被切分为多个 stream,并行地由多个 worker 进程同时处理,极大加速大事务的同步延迟。",
+      "spine": true
+    },
+    {
+      "id": "L14-replication-logical-postgresql-logical-replication-apply-parallel-tuning",
+      "title": "并行 Apply：参数调优",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-apply-parallel-tuning/index.md",
+      "permalink": "/2026/09/11/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-apply-parallel-tuning/",
+      "order": 60,
+      "role": "core",
+      "status": "published",
+      "summary": "PG 16 引入 streaming=parallel 之后,逻辑复制的吞吐上了一个量级,但随之而来的是大量可调旋钮——开多了打爆内存、抢占锁导致死锁、Worker 池溢出、spill 文件暴涨……这篇文章把 PG 18 上 Apply Parallel Worker(以下简称 PA)涉及的所有可…"
+    },
+    {
+      "id": "L14-replication-logical-postgresql-logical-replication-stream-publisher",
+      "title": "逻辑解码：流式发布的完整链路",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-stream-publisher/index.md",
+      "permalink": "/2026/09/14/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-stream-publisher/",
+      "order": 70,
+      "role": "core",
+      "status": "published",
+      "summary": "源码位置:src/backend/utils/misc/guc_tables.c:2604,src/include/replication/reorderbuffer.h:27。"
+    },
+    {
+      "id": "L14-replication-logical-postgresql-apply-parallel-lock-stream",
+      "title": "并行 Apply：lock_stream 死锁防护",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-lock-stream/index.md",
+      "permalink": "/2026/09/16/source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-lock-stream/",
+      "order": 80,
+      "role": "core",
+      "status": "published",
+      "summary": "源码位置:src/backend/replication/logical/applyparallelworker.c:1598。"
+    },
+    {
+      "id": "L14-replication-logical-postgresql-apply-leader-worker-code-analysis",
+      "title": "并行 Apply：Leader 的指挥中枢",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-apply-leader-worker-code-analysis/index.md",
+      "permalink": "/2026/09/16/source-tracks/postgresql/L14-replication-logical/postgresql-apply-leader-worker-code-analysis/",
+      "order": 90,
+      "role": "core",
+      "status": "published",
+      "summary": "applyparallelworker.c 表面上是一个 1646 行的文件,但里面同时承载了 两套截然不同的角色:"
+    },
+    {
+      "id": "L15-replication-apply-逻辑复制性能测试",
+      "title": "PostgreSQL Logical Replication Benchmark Suite",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/逻辑复制性能测试.md",
+      "permalink": "/2026/11/09/source-tracks/postgresql/L15-replication-apply/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E6%80%A7%E8%83%BD%E6%B5%8B%E8%AF%95/",
+      "order": 100,
+      "role": "core",
+      "status": "published",
+      "summary": "可以。这里先把范围严格限定为一个独立的 PostgreSQL 逻辑复制 Benchmark Suite，不包含 pg_replication_trace，也不依赖任何自研 PostgreSQL Extension。"
+    }
+  ]
+}

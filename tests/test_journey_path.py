@@ -78,8 +78,13 @@ def _stage_of_path(path: str) -> tuple[str, str] | None:
     """母稿路径 → 它属于哪个系列。
 
     母稿路径的形状是 ``source-tracks/<合集>/<系列目录>/<文件名>``，
-    系列目录名就是规则表里的 ``dir``。这里按目录前缀认。
+    跨合集保留旧地址的文章先按显式规则认，再按系列目录前缀认。
     """
+    flat = path.removesuffix(".md").removesuffix("/index")
+    for track in _all_tracks():
+        for stage in track["stages"]:
+            if any(r.get("path_exact") == flat for r in stage["match"]):
+                return (track["id"], stage["id"])
     for track in _all_tracks():
         for stage in track["stages"]:
             prefix = "source-tracks/%s/%s/" % (track["id"], stage["dir"])
@@ -120,7 +125,7 @@ def test_every_stage_belongs_to_exactly_one_period():
         "、".join("%s/%s" % s for s in unknown))
     assert not duplicated, "有系列被分到了不止一期：%s" % (
         "、".join("%s/%s" % s for s in duplicated))
-    assert len(stages) == 137, "规则表里的系列数变了（现在是 %d），分期表要跟着看" % len(stages)
+    assert len(stages) == 143, "规则表里的系列数变了（现在是 %d），分期表要跟着看" % len(stages)
 
 
 # --------------------------------------------------------------- 2. 引用存在

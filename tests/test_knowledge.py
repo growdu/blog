@@ -221,15 +221,15 @@ def test_the_real_knowledge_tree_validates():
 
 
 def test_the_real_tree_covers_every_current_and_archived_track():
-    """14 条当前合集（active）+ 6 条历史合集（archived）都得在。"""
+    """18 条当前合集（active）+ 6 条历史合集（archived）都得在。"""
     index = json.loads((KB / "content" / "collections.json")
                        .read_text(encoding="utf-8"))
     items = index["items"]
-    assert len(items) == 23, (
-        "合集条目 {} 条 —— 应为 23（17 active + 6 archived）".format(len(items)))
+    assert len(items) == 24, (
+        "合集条目 {} 条 —— 应为 24（18 active + 6 archived）".format(len(items)))
     active = [i for i in items if i["status"] == "active"]
     archived = [i for i in items if i["status"] == "archived"]
-    assert len(active) == 17 and len(archived) == 6, (
+    assert len(active) == 18 and len(archived) == 6, (
         "active/archived 分布不对：{} / {}".format(len(active), len(archived)))
     for item in items:
         path = KB / "content" / item["file"]

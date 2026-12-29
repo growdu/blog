@@ -593,6 +593,7 @@
   "source-tracks/postgresql/L13-replication-physical/postgresql流复制同异步分析.md": "2023-05-17 17:42:05",
   "source-tracks/postgresql/L13-replication-physical/repmgr_cluster.md": "2022-06-13 16:14:13",
   "source-tracks/postgresql/L13-replication-physical/详解完整恢复及基于时间点的恢复.md": "2023-07-21 20:05:28",
+  "source-tracks/postgresql/L14-basics/learning-path/logical-replication-basics.md": "2026-12-29 10:00:00",
   "source-tracks/postgresql/L14-replication-logical/DDL.md": "2026-03-06 17:07:55",
   "source-tracks/postgresql/L14-replication-logical/LogLogicalMessage详解.md": "2026-04-14 16:24:53",
   "source-tracks/postgresql/L14-replication-logical/ai逻辑解码.md": "2026-03-06 17:07:55",

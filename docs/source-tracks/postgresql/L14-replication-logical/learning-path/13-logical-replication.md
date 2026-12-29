@@ -133,4 +133,4 @@ FROM pg_replication_slots WHERE slot_type = 'logical';
 
 参考 [PostgreSQL 18 逻辑复制](https://www.postgresql.org/docs/18/logical-replication.html)与[上游限制](https://www.postgresql.org/docs/18/logical-replication-restrictions.html)。
 
-主线衔接：[上一章：物理复制](../../L13-replication-physical/learning-path/12-physical-replication.md) · [下一章：订阅端 apply 与 DDL 同步](../../L15-replication-apply/learning-path/23-subscription-apply-and-ddl-sync.md)
+[返回逻辑复制合集](/learning/logical-replication/) · [下一篇：一次完整实操](../logical_use.md)

@@ -477,6 +477,7 @@ def classify_stage(members: list[dict], spec_stage: dict,
         "id": spec_stage["id"],
         "title": spec_stage["title"],
         "goal": spec_stage.get("goal", ""),
+        "related_collection": spec_stage.get("related_collection"),
         "posts": hit,
         # 这篇文章是靠兜底系列进来的（没写专属规则）——见 classify() 的注释。
         "fallback_posts": [],
@@ -1473,6 +1474,10 @@ def render_track(track: dict) -> str:
         lines.append("## %s · %s" % (s["id"], s["title"]))
         lines.append("")
         lines.append("%s" % s["goal"])
+        if related_id := s.get("related_collection"):
+            target = _rooted_path("/learning/%s/" % related_id)
+            lines += ["", "[进入 %s 合集 →](%s)" % (
+                _collection_meta(related_id)["title"], target)]
         lines.append("")
         # 段内的两节：**主线章节**与**其它材料**。
         #
