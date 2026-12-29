@@ -129,14 +129,21 @@ CHILD_MARKER = "REVIEW_RECORDS_CONTRACT_CHILD"
 #: ``tools/draft-descriptions.py`` 起草的文章摘要的**复核表**，交给作者过目用，
 #: 不是「对某一篇文章的审校记录」——没有原文路径、没有审校状态、也不进
 #: INDEX.md 的进度表。把它算成记录，等于逼它长成一副记录的样子。
+#:
+#: ``archive/`` 是 2026-12-29 加的：文章重写前的**原稿存档**，留着逐节
+#: 核对与回收（内容含未经核实的版本与机制描述，不作为上游行为依据）。
+#: 它是正文，不是审校记录——没有原文路径、没有审校状态、也不进进度表。
+#: 把它算成记录，等于逼一份存档长成一副记录的样子。
 NON_RECORD_FILES = ("README.md", "INDEX.md")
+
+#: ``review/`` 下**不是**审校记录的子目录。
+NON_RECORD_DIRS = ("specs", "plans", "scope", "archive")
 
 
 def record_files() -> list[Path]:
     return sorted(p for p in REVIEW_ROOT.rglob("*.md")
                   if p.name not in NON_RECORD_FILES
-                  and "specs" not in p.parts and "plans" not in p.parts
-                  and "scope" not in p.parts)
+                  and not any(d in p.parts for d in NON_RECORD_DIRS))
 
 
 def parse_record(path: Path) -> dict:
