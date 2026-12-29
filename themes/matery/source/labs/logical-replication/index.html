@@ -9,6 +9,7 @@
 <script defer src="protocol.js"></script>
 <script defer src="workshop.js"></script>
 <script defer src="kernel.js"></script>
+<script defer src="wire.js"></script>
 <script defer src="simulation.js"></script>
 <script defer src="app.js"></script>
 </head>
@@ -51,6 +52,13 @@
     <input type="range" id="setting">
     <div id="diagram"></div>
    </div>
+   <section id="wireLab" hidden>
+    <p>PG18.7 实测 · 当前消息可编辑。每次只解析一条 pgoutput 载荷。</p>
+    <textarea maxlength="131074" id="hexWire" aria-label="独立消息十六进制"></textarea>
+    <div class="row"><button id="decodeWire">解析修改</button><button id="resetWire">还原样本</button>
+    <label><input type="checkbox" id="inStream">流式段内</label><label><input type="checkbox" id="inParallel">parallel</label></div>
+    <p id="wireStatus" role="status"></p><div id="wireList"></div>
+   </section>
    <div id="lanes"></div>
    <div id="decide" hidden>
     <button id="commitDecision">提交门店 9</button>

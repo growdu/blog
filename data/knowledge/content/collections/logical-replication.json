@@ -32,6 +32,10 @@
       {
         "text": "第三方实现与内核方案",
         "series": "L7"
+      },
+      {
+        "text": "协议与大字段",
+        "series": "L8"
       }
     ],
     "excludes": [
@@ -62,7 +66,8 @@
     "L4",
     "L5",
     "L6",
-    "L7"
+    "L7",
+    "L8"
   ],
   "recommended_start_series": "L1",
   "related_collections": [
@@ -520,7 +525,20 @@
         "task": "选一份扩展方案，写下 DDL 在哪记录、怎样排序、崩溃后从哪里继续。",
         "answer": "用同一事务中的加列和写入新列验证顺序，再考虑回滚和断线重试。逐项查找事务边界、对象映射和恢复依据。仅有传输消息无法证明这些性质。"
       }
+    },
+    "L8": {
+      "boundary": "从一段十六进制载荷识别事务边界，追踪大字段的拆分与恢复。",
+      "labs": [
+        {
+          "text": "逐字节拆解三笔真实事务",
+          "href": "/labs/logical-replication/#wire"
+        },
+        {
+          "text": "拖动字段大小观察分片",
+          "href": "/labs/logical-replication/#toast"
+        }
+      ]
     }
   },
-  "migration_note": "原 PostgreSQL L14 和 L15 的文章保留原路径，按主题归入七个系列。新增文章使用独立合集目录。"
+  "migration_note": "已有文章保留发布地址，新增系列在逻辑复制独立目录维护。"
 }

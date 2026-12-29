@@ -5,6 +5,8 @@ const lessons = {
   memory: ['解码内存','两个事务争用内存，谁先被写入文件？',['B 先提交','A 最终回滚'],2],
   child: ['保存点','释放和回滚保存点，哪些行会发出去？',['RELEASE','ROLLBACK TO'],2],
   snapshot: ['目录快照','为什么建槽有时要等两批事务？',['有旧事务','无旧事务'],2],
+  wire:['协议分析','一笔事务有哪些字节？',['增删改与清空','外置大字段','只改主键'],8],
+  toast:['TOAST','6000 字节怎样从分片回到一列？',['完整值','未修改','缺少分片'],8],
   filter: ['行过滤', '一条 UPDATE 会变成哪种行消息？', ['进入范围','离开范围','始终在内','始终在外'], 3],
   slot: ['复制槽', '消费已经确认，为什么旧 WAL 仍要保留？', ['反馈到达', '反馈中断'], 3],
   sync: ['初始同步', 'COPY 和并发更新如何交接？', ['快照后提交', '快照前提交'], 4],
@@ -113,7 +115,7 @@ function simulate(mode, option, amounts, ack=768,setting) {
   }
   const filter = () => filterFrames(step,...(amounts || filterCases[option]));
   const lesson={update,decode,filter,slot,sync,stream,conflict,schema}[mode];
-  const workshop={memory:memoryFrames,flush:flushFrames,prepared:preparedFrames}[mode];
+  const workshop={wire:wireFrames,toast:toastFrames,memory:memoryFrames,flush:flushFrames,prepared:preparedFrames}[mode];
   if(workshop) workshop(step,option,setting);
   else if(lesson) lesson();
   else kernelFrames(mode,option,step);

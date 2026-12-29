@@ -1,0 +1,61 @@
+{
+  "series_id": "L8",
+  "collection_id": "logical-replication",
+  "items": [
+    {
+      "id": "L8-wire-session",
+      "title": "复制连接怎样进入 CopyBoth",
+      "source": "docs/source-tracks/logical-replication/L8-wire/session/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L8-wire/session/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "同一个字母可以出现在三层协议里。先认清消息边界，再把数据交给解码器。",
+      "spine": true
+    },
+    {
+      "id": "L8-wire-tuple",
+      "title": "从 B 到 C 读懂一次完整提交",
+      "source": "docs/source-tracks/logical-replication/L8-wire/tuple/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L8-wire/tuple/",
+      "order": 10,
+      "role": "core",
+      "status": "published",
+      "summary": "在 PostgreSQL 18.7 上捕获插入、更新、删除和清空表的同一笔事务，逐字节核算中文字段。",
+      "spine": true
+    },
+    {
+      "id": "L8-wire-versions",
+      "title": "协议 v1 到 v4 的分派规则",
+      "source": "docs/source-tracks/logical-replication/L8-wire/versions/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L8-wire/versions/",
+      "order": 20,
+      "role": "core",
+      "status": "published",
+      "summary": "同一张表的 INSERT 在流式片段里多出四个字节。决定布局的是协商结果和当前上下文。",
+      "spine": true
+    },
+    {
+      "id": "L8-wire-chunks",
+      "title": "TOAST 分片怎样变回一列",
+      "source": "docs/source-tracks/logical-replication/L8-wire/chunks/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L8-wire/chunks/",
+      "order": 30,
+      "role": "core",
+      "status": "published",
+      "summary": "用 6000 字节外置文本跟踪 TOAST 表、事务缓存和最终行消息。",
+      "spine": true
+    },
+    {
+      "id": "L8-wire-unchanged",
+      "title": "未修改的大字段为什么只有一个 u",
+      "source": "docs/source-tracks/logical-replication/L8-wire/unchanged/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L8-wire/unchanged/",
+      "order": 40,
+      "role": "core",
+      "status": "published",
+      "summary": "从一次主键修改区分空值、空字符串和沿用目标端旧值，并解释目标行漂移的风险。",
+      "spine": true
+    }
+  ]
+}

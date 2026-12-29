@@ -332,6 +332,261 @@ const pgSource = {
         " * Parse XLOG_HEAP_DELETE from wal into proper tuplebufs."
       ]
     },
+    "78": {
+      "path": "src/backend/replication/logical/proto.c",
+      "fn": "logicalrep_write_commit",
+      "lines": [
+        "",
+        "/*",
+        " * Write COMMIT to the output stream.",
+        " */",
+        "void",
+        "logicalrep_write_commit(StringInfo out, ReorderBufferTXN *txn,",
+        "\t\t\t\t\t\tXLogRecPtr commit_lsn)",
+        "{",
+        "\tuint8\t\tflags = 0;",
+        "",
+        "\tpq_sendbyte(out, LOGICAL_REP_MSG_COMMIT);"
+      ]
+    },
+    "116": {
+      "path": "src/backend/replication/logical/proto.c",
+      "fn": "logicalrep_write_begin_prepare",
+      "lines": [
+        "",
+        "/*",
+        " * Write BEGIN PREPARE to the output stream.",
+        " */",
+        "void",
+        "logicalrep_write_begin_prepare(StringInfo out, ReorderBufferTXN *txn)",
+        "{",
+        "\tpq_sendbyte(out, LOGICAL_REP_MSG_BEGIN_PREPARE);",
+        "",
+        "\t/* fixed fields */",
+        "\tpq_sendint64(out, txn->final_lsn);"
+      ]
+    },
+    "187": {
+      "path": "src/backend/replication/logical/proto.c",
+      "fn": "logicalrep_write_prepare",
+      "lines": [
+        "",
+        "/*",
+        " * Write PREPARE to the output stream.",
+        " */",
+        "void",
+        "logicalrep_write_prepare(StringInfo out, ReorderBufferTXN *txn,",
+        "\t\t\t\t\t\t XLogRecPtr prepare_lsn)",
+        "{",
+        "\tlogicalrep_write_prepare_common(out, LOGICAL_REP_MSG_PREPARE,",
+        "\t\t\t\t\t\t\t\t\ttxn, prepare_lsn);",
+        "}"
+      ]
+    },
+    "237": {
+      "path": "src/backend/replication/logical/proto.c",
+      "fn": "logicalrep_write_commit_prepared",
+      "lines": [
+        "",
+        "/*",
+        " * Write COMMIT PREPARED to the output stream.",
+        " */",
+        "void",
+        "logicalrep_write_commit_prepared(StringInfo out, ReorderBufferTXN *txn,",
+        "\t\t\t\t\t\t\t\t XLogRecPtr commit_lsn)",
+        "{",
+        "\tuint8\t\tflags = 0;",
+        "",
+        "\tpq_sendbyte(out, LOGICAL_REP_MSG_COMMIT_PREPARED);"
+      ]
+    },
+    "293": {
+      "path": "src/backend/replication/logical/proto.c",
+      "fn": "logicalrep_write_rollback_prepared",
+      "lines": [
+        "",
+        "/*",
+        " * Write ROLLBACK PREPARED to the output stream.",
+        " */",
+        "void",
+        "logicalrep_write_rollback_prepared(StringInfo out, ReorderBufferTXN *txn,",
+        "\t\t\t\t\t\t\t\t   XLogRecPtr prepare_end_lsn,",
+        "\t\t\t\t\t\t\t\t   TimestampTz prepare_time)",
+        "{",
+        "\tuint8\t\tflags = 0;",
+        ""
+      ]
+    },
+    "353": {
+      "path": "src/backend/replication/logical/proto.c",
+      "fn": "logicalrep_write_stream_prepare",
+      "lines": [
+        "",
+        "/*",
+        " * Write STREAM PREPARE to the output stream.",
+        " */",
+        "void",
+        "logicalrep_write_stream_prepare(StringInfo out,",
+        "\t\t\t\t\t\t\t\tReorderBufferTXN *txn,",
+        "\t\t\t\t\t\t\t\tXLogRecPtr prepare_lsn)",
+        "{",
+        "\tlogicalrep_write_prepare_common(out, LOGICAL_REP_MSG_STREAM_PREPARE,",
+        "\t\t\t\t\t\t\t\t\ttxn, prepare_lsn);"
+      ]
+    },
+    "374": {
+      "path": "src/backend/replication/logical/proto.c",
+      "fn": "logicalrep_write_origin",
+      "lines": [
+        "",
+        "/*",
+        " * Write ORIGIN to the output stream.",
+        " */",
+        "void",
+        "logicalrep_write_origin(StringInfo out, const char *origin,",
+        "\t\t\t\t\t\tXLogRecPtr origin_lsn)",
+        "{",
+        "\tpq_sendbyte(out, LOGICAL_REP_MSG_ORIGIN);",
+        "",
+        "\t/* fixed fields */"
+      ]
+    },
+    "583": {
+      "path": "src/backend/replication/logical/proto.c",
+      "fn": "logicalrep_write_truncate",
+      "lines": [
+        "",
+        "/*",
+        " * Write TRUNCATE to the output stream.",
+        " */",
+        "void",
+        "logicalrep_write_truncate(StringInfo out,",
+        "\t\t\t\t\t\t  TransactionId xid,",
+        "\t\t\t\t\t\t  int nrelids,",
+        "\t\t\t\t\t\t  Oid relids[],",
+        "\t\t\t\t\t\t  bool cascade, bool restart_seqs)",
+        "{"
+      ]
+    },
+    "640": {
+      "path": "src/backend/replication/logical/proto.c",
+      "fn": "logicalrep_write_message",
+      "lines": [
+        "",
+        "/*",
+        " * Write MESSAGE to stream",
+        " */",
+        "void",
+        "logicalrep_write_message(StringInfo out, TransactionId xid, XLogRecPtr lsn,",
+        "\t\t\t\t\t\t bool transactional, const char *prefix, Size sz,",
+        "\t\t\t\t\t\t const char *message)",
+        "{",
+        "\tuint8\t\tflags = 0;",
+        ""
+      ]
+    },
+    "723": {
+      "path": "src/backend/replication/logical/proto.c",
+      "fn": "logicalrep_write_typ",
+      "lines": [
+        " * Write type info to the output stream.",
+        " *",
+        " * This function will always write base type info.",
+        " */",
+        "void",
+        "logicalrep_write_typ(StringInfo out, TransactionId xid, Oid typoid)",
+        "{",
+        "\tOid\t\t\tbasetypoid = getBaseType(typoid);",
+        "\tHeapTuple\ttup;",
+        "\tForm_pg_type typtup;",
+        ""
+      ]
+    },
+    "767": {
+      "path": "src/backend/replication/logical/proto.c",
+      "fn": "logicalrep_write_tuple",
+      "lines": [
+        "",
+        "/*",
+        " * Write a tuple to the outputstream, in the most efficient format possible.",
+        " */",
+        "static void",
+        "logicalrep_write_tuple(StringInfo out, Relation rel, TupleTableSlot *slot,",
+        "\t\t\t\t\t   bool binary, Bitmapset *columns,",
+        "\t\t\t\t\t   PublishGencolsType include_gencols_type)",
+        "{",
+        "\tTupleDesc\tdesc;",
+        "\tDatum\t   *values;"
+      ]
+    },
+    "1061": {
+      "path": "src/backend/replication/logical/proto.c",
+      "fn": "logicalrep_write_stream_start",
+      "lines": [
+        "",
+        "/*",
+        " * Write the information for the start stream message to the output stream.",
+        " */",
+        "void",
+        "logicalrep_write_stream_start(StringInfo out,",
+        "\t\t\t\t\t\t\t  TransactionId xid, bool first_segment)",
+        "{",
+        "\tpq_sendbyte(out, LOGICAL_REP_MSG_STREAM_START);",
+        "",
+        "\tAssert(TransactionIdIsValid(xid));"
+      ]
+    },
+    "1095": {
+      "path": "src/backend/replication/logical/proto.c",
+      "fn": "logicalrep_write_stream_stop",
+      "lines": [
+        "",
+        "/*",
+        " * Write the stop stream message to the output stream.",
+        " */",
+        "void",
+        "logicalrep_write_stream_stop(StringInfo out)",
+        "{",
+        "\tpq_sendbyte(out, LOGICAL_REP_MSG_STREAM_STOP);",
+        "}",
+        "",
+        "/*"
+      ]
+    },
+    "1104": {
+      "path": "src/backend/replication/logical/proto.c",
+      "fn": "logicalrep_write_stream_commit",
+      "lines": [
+        "",
+        "/*",
+        " * Write STREAM COMMIT to the output stream.",
+        " */",
+        "void",
+        "logicalrep_write_stream_commit(StringInfo out, ReorderBufferTXN *txn,",
+        "\t\t\t\t\t\t\t   XLogRecPtr commit_lsn)",
+        "{",
+        "\tuint8\t\tflags = 0;",
+        "",
+        "\tpq_sendbyte(out, LOGICAL_REP_MSG_STREAM_COMMIT);"
+      ]
+    },
+    "1158": {
+      "path": "src/backend/replication/logical/proto.c",
+      "fn": "logicalrep_write_stream_abort",
+      "lines": [
+        " *",
+        " * If write_abort_info is true, send the abort_lsn and abort_time fields,",
+        " * otherwise don't.",
+        " */",
+        "void",
+        "logicalrep_write_stream_abort(StringInfo out, TransactionId xid,",
+        "\t\t\t\t\t\t\t  TransactionId subxid, XLogRecPtr abort_lsn,",
+        "\t\t\t\t\t\t\t  TimestampTz abort_time, bool write_abort_info)",
+        "{",
+        "\tpq_sendbyte(out, LOGICAL_REP_MSG_STREAM_ABORT);",
+        ""
+      ]
+    },
     "54": {
       "path": "src/backend/replication/logical/proto.c",
       "fn": "logicalrep_write_begin",
@@ -959,6 +1214,57 @@ const pgSource = {
         "",
         "\tCommitTransactionCommand();",
         ""
+      ]
+    },
+    "5103": {
+      "path": "src/backend/replication/logical/reorderbuffer.c",
+      "fn": "ReorderBufferToastAppendChunk",
+      "lines": [
+        " *",
+        " * Appends a toast chunk so we can reconstruct it when the tuple \"owning\" the",
+        " * toasted Datum comes along.",
+        " */",
+        "static void",
+        "ReorderBufferToastAppendChunk(ReorderBuffer *rb, ReorderBufferTXN *txn,",
+        "\t\t\t\t\t\t\t  Relation relation, ReorderBufferChange *change)",
+        "{",
+        "\tReorderBufferToastEnt *ent;",
+        "\tHeapTuple\tnewtup;",
+        "\tbool\t\tfound;"
+      ]
+    },
+    "5186": {
+      "path": "src/backend/replication/logical/reorderbuffer.c",
+      "fn": "ReorderBufferToastReplace",
+      "lines": [
+        " * In particular it can't trigger serialization, which would be pointless",
+        " * anyway as it happens during commit processing right before handing",
+        " * the change to the output plugin.",
+        " */",
+        "static void",
+        "ReorderBufferToastReplace(ReorderBuffer *rb, ReorderBufferTXN *txn,",
+        "\t\t\t\t\t\t  Relation relation, ReorderBufferChange *change)",
+        "{",
+        "\tTupleDesc\tdesc;",
+        "\tint\t\t\tnatt;",
+        "\tDatum\t   *attrs;"
+      ]
+    },
+    "5377": {
+      "path": "src/backend/replication/logical/reorderbuffer.c",
+      "fn": "ReorderBufferToastReset",
+      "lines": [
+        "",
+        "/*",
+        " * Free all resources allocated for toast reconstruction.",
+        " */",
+        "static void",
+        "ReorderBufferToastReset(ReorderBuffer *rb, ReorderBufferTXN *txn)",
+        "{",
+        "\tHASH_SEQ_STATUS hstat;",
+        "\tReorderBufferToastEnt *ent;",
+        "",
+        "\tif (txn->toast_hash == NULL)"
       ]
     },
     "1358": {

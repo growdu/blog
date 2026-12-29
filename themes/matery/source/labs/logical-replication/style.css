@@ -133,3 +133,8 @@ textarea{width:100%;resize:vertical;margin:10px 0;border-radius:6px;border:1px s
 #diagram .safe,#commitDecision{color:var(--aqua);background:#103c39}
 #diagram .pending,#abortDecision{color:var(--warm);background:#3c2927}
 @media(min-width:991px) and (max-width:1180px){nav button{padding:7px 2px}nav b{display:none}}
+#hexWire{width:100%;min-height:72px;font:14px monospace;overflow-wrap:anywhere;background:var(--bg);color:var(--sky)}
+#wireStatus{color:var(--aqua);margin-top:8px}
+#wireList{max-height:270px;overflow:auto;font:14px/1.9 monospace;overflow-wrap:anywhere}
+#wireList div:nth-child(odd){background:#0b1526}
+#wireLab:not([hidden]) + #lanes{display:none}

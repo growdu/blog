@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const dir = path.join(__dirname, '../themes/matery/source/labs/logical-replication');
 const context = vm.createContext({TextEncoder, TextDecoder});
-for (const file of ['source','protocol','kernel','workshop','simulation']) {
+for (const file of ['source','protocol','kernel','workshop','wire','simulation']) {
   vm.runInContext(fs.readFileSync(path.join(dir,file+'.js'),'utf8'),context,{filename:file+'.js'});
 }
 const {simulate,lessons,pgSource}=vm.runInContext('({simulate,lessons,pgSource})',context);
@@ -47,3 +47,9 @@ for(const n of [0,1,2]){
   assert.equal(frames.at(-1).lanes[3][1],n===1?'7 · 8 · 9':'7 · 8');
 }
 console.log(Object.keys(lessons).length+' scenarios, '+branches+' branches, '+steps+' default steps. Workshop boundaries passed.');
+const {parsePayload,capturedWire}=vm.runInContext('({parsePayload,capturedWire})',context);
+assert.equal(capturedWire.map(x=>parsePayload(x).type).join(''),'BRIUDRTCBRICBUC');
+assert.throws(()=>parsePayload(capturedWire[2].slice(0,-2)));
+assert.equal(parsePayload(capturedWire[2]).fields.at(-1).value,'海');
+assert.equal(parsePayload(capturedWire[13]).fields.at(-1).value,'u');
+assert.equal(parsePayload('490000002a000040004e0001740000000131',true).fields[1].value,'42');

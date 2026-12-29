@@ -2942,6 +2942,34 @@
               "path_exact": "source-tracks/postgresql/L14-replication-logical/opengauss-parallel-decoding-design"
             }
           ]
+        },
+        {
+          "id": "L8",
+          "dir": "L8-wire",
+          "title": "协议与大字段",
+          "goal": "从一段十六进制载荷识别事务边界，追踪大字段的拆分与恢复。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/logical-replication/L8-wire/"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/logical-replication/L8-wire/session"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L8-wire/tuple"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L8-wire/versions"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L8-wire/chunks"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L8-wire/unchanged"
+            }
+          ]
         }
       ],
       "spine": [

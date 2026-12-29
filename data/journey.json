@@ -173,6 +173,7 @@
         "logical-replication/L5",
         "logical-replication/L6",
         "logical-replication/L7",
+        "logical-replication/L8",
         "postgresql/L16",
         "postgresql/L17",
         "postgresql/L18",

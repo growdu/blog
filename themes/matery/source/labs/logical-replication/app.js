@@ -122,12 +122,12 @@ function choose(key,n) {
     example();
   }
   $('ack').value=768;
-  const tune=key==='memory'?[96,352,16,192]:key==='flush'?[256,768,1,512]:null;
+  const tune=key==='toast'?[2100,18000,100,6000]:key==='memory'?[96,352,16,192]:key==='flush'?[256,768,1,512]:null;
   $('tuning').hidden=!tune;
   if(tune){
     const [min,max,step,value]=tune;
     Object.assign($('setting'),{min,max,step,value});
-    $('settingName').textContent=key==='memory'?'解码内存阈值':'本地刷盘位置';
+    $('settingName').textContent=key==='toast'?'外部值字节数':key==='memory'?'解码内存阈值':'本地刷盘位置';
   }
   frames=simulate(mode,n,amounts());
   const [,question,choices,series]=lessons[mode];
@@ -172,6 +172,7 @@ function drawWorkshop(f){
   const box=$('diagram');
   box.replaceChildren();
   const hex=n=>'0/'+n.toString(16).toUpperCase();
+  if(mode==='toast') $('amountNow').value=$('setting').value+' B';
   if(f.meter){
     const {used,limit}=f.meter;
     $('amountNow').value=limit+' KiB';
@@ -266,6 +267,8 @@ function seek(target,auto=false) {
     $('inspect').textContent='高亮表示与上一步相比发生变化的值。点右侧函数名查看源码。';
   }
   drawWorkshop(f);
+  $('wireLab').hidden=!f.raw;
+  if(f.raw) loadWire(f.raw);
   $('lanes').replaceChildren();
   f.lanes?.forEach(([label,value],i)=>{
     const row=document.createElement('div'),cell=document.createElement('b');
@@ -341,6 +344,27 @@ document.onkeydown=e=>{
   else return;
   e.preventDefault();
 };
+function loadWire(raw){
+  $('hexWire').value=raw;
+  $('inStream').checked=$('inParallel').checked=false;
+  showWire();
+}
+function showWire(){
+  $('wireList').replaceChildren();
+  try{
+    const {type,fields}=parsePayload($('hexWire').value,$('inStream').checked,$('inParallel').checked);
+    $('wireStatus').textContent=type+' · 偏移 / 字节数 / 字段 / 值（仅下表随输入改变）';
+    for(const f of fields){
+      const row=document.createElement('div');
+      row.textContent=[f.offset,f.n,f.name,f.value.slice(0,70)+(f.value.length>70?'…':'')].join('　');
+      row.title=f.hex.slice(0,140);
+      $('wireList').append(row);
+    }
+  }catch(e){$('wireStatus').textContent=e.message}
+}
+$('decodeWire').onclick=()=>{pause();showWire()};
+$('hexWire').onfocus=pause;
+$('resetWire').onclick=()=>loadWire(frames[index].raw);
 function route(){
   const key=location.hash.slice(1);
   if(mode!==key) choose(modes.includes(key)?key:'update',0);
