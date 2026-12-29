@@ -197,6 +197,9 @@ function processStyle(styleBlock) {
 
 function renderHtml(data) {
   const html = data.text;
+  // Theme labs are standalone pages. Keep their charset, assets and controls.
+  const path = (data.path || '').replace(/\\/g, '/');
+  if (/(?:^|\/)themes\/[^/]+\/source\/labs\//.test(path)) return html;
   const styles = extractStyles(html);
   let body = extractBody(html);
   body = stripDecorativeWrappers(body);
