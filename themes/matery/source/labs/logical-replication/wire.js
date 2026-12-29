@@ -118,3 +118,4 @@ function toastFrames(step,option,total=6000){
   emit('重组','在主行中替换外部引用，按原顺序恢复。',5186,count,'等待');
   emit('写入元组','一个文本字段承载全部字节，回调完成后重置缓存。',5377,0,'t · '+total+' B');
 }
+if(typeof module!=='undefined' && module.exports) module.exports={parsePayload};

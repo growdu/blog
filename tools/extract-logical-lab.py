@@ -17,7 +17,7 @@ LINES = {
     'replication/logical/worker': [2446, 1053, 1112, 1212, 1269, 2314, 3542, 3530, 4616, 481, 1012, 1533, 1549, 1561, 1599, 2193, 2210, 2227, 2242, 2428, 2165, 2304, 2513, 2584, 2745, 2759, 3939, 3940],
     'replication/logical/tablesync': [305, 479, 548, 1493, 1572],
     'replication/logical/reorderbuffer': [5103, 5186, 5377, 1358, 4034, 1423, 3151, 4056, 4067, 4086],
-    'replication/logical/logical': [651, 2000, 1881, 1946, 1972, 1976],
+    'replication/logical/logical': [892, 956, 988, 1215, 805, 802, 651, 2000, 1881, 1946, 1972, 1976],
     'replication/logical/snapbuild': [1334, 1349, 1387, 1407, 1419, 1446],
     'replication/logical/applyparallelworker': [511, 1649],
     'replication/logical/logicalfuncs': [291],

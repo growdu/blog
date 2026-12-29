@@ -3048,6 +3048,47 @@
               "path_exact": "source-tracks/logical-replication/L11-migration/convert"
             }
           ]
+        },
+        {
+          "id": "L12",
+          "dir": "L12-dev",
+          "title": "输出插件和事务消费者",
+          "goal": "编译一个计数插件，再用真实 pgoutput 消息验证消费者的事务边界。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/logical-replication/L12-dev/"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/logical-replication/L12-dev/callbacks"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L12-dev/only-oid"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L12-dev/consumer"
+            }
+          ]
+        },
+        {
+          "id": "L13",
+          "dir": "L13-debug",
+          "title": "内核插桩与回归测试",
+          "goal": "从一次输出定位 C 调用点，用隔离构建和 TAP 断言验证改动。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/logical-replication/L13-debug/"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/logical-replication/L13-debug/trace"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L13-debug/tap"
+            }
+          ]
         }
       ],
       "spine": [

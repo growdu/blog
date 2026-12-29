@@ -53,3 +53,14 @@ assert.throws(()=>parsePayload(capturedWire[2].slice(0,-2)));
 assert.equal(parsePayload(capturedWire[2]).fields.at(-1).value,'海');
 assert.equal(parsePayload(capturedWire[13]).fields.at(-1).value,'u');
 assert.equal(parsePayload('490000002a000040004e0001740000000131',true).fields[1].value,'42');
+for(const [mode,branch,expected] of [['plugin',2,'无'],['oid',1,'无'],['consumer',1,'0'],['probe',1,'ERROR']]){
+  assert.equal(run(mode,branch).at(-1).lanes.at(-1)[1],expected);
+}
+const consume=require('./logical-replication/consume.cjs');
+(async()=>{
+  const results=[];
+  await consume(capturedWire,tx=>results.push(tx.changes.map(c=>c.type).join('')));
+  assert.deepEqual(results,['IUDT','I','U']);
+  await assert.rejects(consume(capturedWire.slice(0,3),assert.fail),/COMMIT/);
+  await assert.rejects(consume([capturedWire[0],capturedWire[2]],assert.fail),/Relation/);
+})().catch(err=>{console.error(err);process.exitCode=1});

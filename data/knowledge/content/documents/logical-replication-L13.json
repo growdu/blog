@@ -1,0 +1,28 @@
+{
+  "series_id": "L13",
+  "collection_id": "logical-replication",
+  "items": [
+    {
+      "id": "L13-debug-trace",
+      "title": "输出了几个字节，在哪里测",
+      "source": "docs/source-tracks/logical-replication/L13-debug/trace/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L13-debug/trace/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "在 PG18.7 的 OutputPluginWrite 里观察一次输出，区分缓冲区、日志与下游确认。",
+      "spine": true
+    },
+    {
+      "id": "L13-debug-tap",
+      "title": "如何证明插件没有多算一次",
+      "source": "docs/source-tracks/logical-replication/L13-debug/tap/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L13-debug/tap/",
+      "order": 10,
+      "role": "core",
+      "status": "published",
+      "summary": "把保存点、回滚、过滤和读取进度拆成七个可重复验证的断言。",
+      "spine": true
+    }
+  ]
+}

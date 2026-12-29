@@ -1,0 +1,39 @@
+{
+  "series_id": "L12",
+  "collection_id": "logical-replication",
+  "items": [
+    {
+      "id": "L12-dev-callbacks",
+      "title": "一行写了三次，输出插件数几次",
+      "source": "docs/source-tracks/logical-replication/L12-dev/callbacks/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L12-dev/callbacks/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "从 PGXS 编译到 commit_cb 输出，解释为什么空表也能产生非空摘要。",
+      "spine": true
+    },
+    {
+      "id": "L12-dev-only-oid",
+      "title": "过滤掉一张表后还能重新消费吗",
+      "source": "docs/source-tracks/logical-replication/L12-dev/only-oid/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L12-dev/only-oid/",
+      "order": 10,
+      "role": "core",
+      "status": "published",
+      "summary": "用同一笔混合事务对照 peek 与 get，区分输出选择和复制槽进度。",
+      "spine": true
+    },
+    {
+      "id": "L12-dev-consumer",
+      "title": "只收到 INSERT，能交给下游吗",
+      "source": "docs/source-tracks/logical-replication/L12-dev/consumer/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L12-dev/consumer/",
+      "order": 20,
+      "role": "core",
+      "status": "published",
+      "summary": "逐行消费真实十六进制报文，验证关系缓存、截断拒绝与提交位置。",
+      "spine": true
+    }
+  ]
+}

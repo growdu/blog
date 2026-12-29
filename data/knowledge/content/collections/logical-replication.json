@@ -48,6 +48,14 @@
       {
         "text": "在线迁移与升级",
         "series": "L11"
+      },
+      {
+        "text": "输出插件和事务消费者",
+        "series": "L12"
+      },
+      {
+        "text": "内核插桩与回归测试",
+        "series": "L13"
       }
     ],
     "excludes": [
@@ -82,7 +90,9 @@
     "L8",
     "L9",
     "L10",
-    "L11"
+    "L11",
+    "L12",
+    "L13"
   ],
   "recommended_start_series": "L1",
   "related_collections": [
@@ -602,6 +612,32 @@
         {
           "text": "逐键验证目标数据",
           "href": "/labs/logical-replication/#compare"
+        }
+      ]
+    },
+    "L12": {
+      "boundary": "编译一个计数插件，再用真实 pgoutput 消息验证消费者的事务边界。",
+      "labs": [
+        {
+          "text": "跟踪四个回调",
+          "href": "/labs/logical-replication/#plugin"
+        },
+        {
+          "text": "改变过滤范围",
+          "href": "/labs/logical-replication/#oid"
+        },
+        {
+          "text": "截断提交消息",
+          "href": "/labs/logical-replication/#consumer"
+        }
+      ]
+    },
+    "L13": {
+      "boundary": "从一次输出定位 C 调用点，用隔离构建和 TAP 断言验证改动。",
+      "labs": [
+        {
+          "text": "观察输出前的长度与保护条件",
+          "href": "/labs/logical-replication/#probe"
         }
       ]
     }

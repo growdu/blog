@@ -1420,6 +1420,108 @@ const pgSource = {
         "\t\t * and should use 0 bytes for changes."
       ]
     },
+    "892": {
+      "path": "src/backend/replication/logical/logical.c",
+      "fn": "startup_cb_wrapper",
+      "lines": [
+        "\t/* set output state */",
+        "\tctx->accept_writes = false;",
+        "\tctx->end_xact = false;",
+        "",
+        "\t/* do the actual work: call callback */",
+        "\tctx->callbacks.startup_cb(ctx, opt, is_init);",
+        "",
+        "\t/* Pop the error context stack */",
+        "\terror_context_stack = errcallback.previous;",
+        "}",
+        ""
+      ]
+    },
+    "956": {
+      "path": "src/backend/replication/logical/logical.c",
+      "fn": "begin_cb_wrapper",
+      "lines": [
+        "\tctx->write_xid = txn->xid;",
+        "\tctx->write_location = txn->first_lsn;",
+        "\tctx->end_xact = false;",
+        "",
+        "\t/* do the actual work: call callback */",
+        "\tctx->callbacks.begin_cb(ctx, txn);",
+        "",
+        "\t/* Pop the error context stack */",
+        "\terror_context_stack = errcallback.previous;",
+        "}",
+        ""
+      ]
+    },
+    "988": {
+      "path": "src/backend/replication/logical/logical.c",
+      "fn": "commit_cb_wrapper",
+      "lines": [
+        "\tctx->write_xid = txn->xid;",
+        "\tctx->write_location = txn->end_lsn; /* points to the end of the record */",
+        "\tctx->end_xact = true;",
+        "",
+        "\t/* do the actual work: call callback */",
+        "\tctx->callbacks.commit_cb(ctx, txn, commit_lsn);",
+        "",
+        "\t/* Pop the error context stack */",
+        "\terror_context_stack = errcallback.previous;",
+        "}",
+        ""
+      ]
+    },
+    "1215": {
+      "path": "src/backend/replication/logical/logical.c",
+      "fn": "change_cb_wrapper",
+      "lines": [
+        "\t */",
+        "\tctx->write_location = change->lsn;",
+        "",
+        "\tctx->end_xact = false;",
+        "",
+        "\tctx->callbacks.change_cb(ctx, txn, relation, change);",
+        "",
+        "\t/* Pop the error context stack */",
+        "\terror_context_stack = errcallback.previous;",
+        "}",
+        ""
+      ]
+    },
+    "805": {
+      "path": "src/backend/replication/logical/logical.c",
+      "fn": "OutputPluginWrite",
+      "lines": [
+        "OutputPluginWrite(struct LogicalDecodingContext *ctx, bool last_write)",
+        "{",
+        "\tif (!ctx->prepared_write)",
+        "\t\telog(ERROR, \"OutputPluginPrepareWrite needs to be called before OutputPluginWrite\");",
+        "",
+        "\tctx->write(ctx, ctx->write_location, ctx->write_xid, last_write);",
+        "\tctx->prepared_write = false;",
+        "}",
+        "",
+        "/*",
+        " * Update progress tracking (if supported)."
+      ]
+    },
+    "802": {
+      "path": "src/backend/replication/logical/logical.c",
+      "fn": "OutputPluginWrite",
+      "lines": [
+        " * Perform a write using the context's output routine.",
+        " */",
+        "void",
+        "OutputPluginWrite(struct LogicalDecodingContext *ctx, bool last_write)",
+        "{",
+        "\tif (!ctx->prepared_write)",
+        "\t\telog(ERROR, \"OutputPluginPrepareWrite needs to be called before OutputPluginWrite\");",
+        "",
+        "\tctx->write(ctx, ctx->write_location, ctx->write_xid, last_write);",
+        "\tctx->prepared_write = false;",
+        "}"
+      ]
+    },
     "651": {
       "path": "src/backend/replication/logical/logical.c",
       "fn": "CreateDecodingContext",

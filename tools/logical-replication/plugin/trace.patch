@@ -1,0 +1,4 @@
+--- a/src/backend/replication/logical/logical.c
++++ b/src/backend/replication/logical/logical.c
+@@ -804,0 +805 @@
++	elog(DEBUG1, "lr_lab payload_bytes=%d", ctx->out->len);

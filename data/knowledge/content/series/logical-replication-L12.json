@@ -1,0 +1,9 @@
+{
+  "id": "L12",
+  "collection_id": "logical-replication",
+  "title": "输出插件和事务消费者",
+  "summary": "编译一个计数插件，再用真实 pgoutput 消息验证消费者的事务边界。",
+  "learning_goal": "编译一个计数插件，再用真实 pgoutput 消息验证消费者的事务边界。",
+  "order": 110,
+  "status": "active"
+}
