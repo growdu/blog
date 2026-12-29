@@ -2,6 +2,7 @@
 const lessons = {
   update: ['一次更新', '发布端已提交，报表库何时能读到 120？', ['提交', '回滚'], 1],
   decode: ['事务重组', 'A 先写，B 先提交。订阅端先看到谁？', ['A 提交', 'A 回滚'], 2],
+  memory: ['解码内存','两个事务争用内存，谁先被写入文件？',['B 先提交','A 最终回滚'],2],
   child: ['保存点','释放和回滚保存点，哪些行会发出去？',['RELEASE','ROLLBACK TO'],2],
   snapshot: ['目录快照','为什么建槽有时要等两批事务？',['有旧事务','无旧事务'],2],
   filter: ['行过滤', '一条 UPDATE 会变成哪种行消息？', ['进入范围','离开范围','始终在内','始终在外'], 3],
@@ -10,12 +11,14 @@ const lessons = {
   stream: ['大事务', '内存吃紧时，变更暂存在哪里？', ['parallel · 有空闲', 'parallel · 无空闲', 'on', 'off'], 5],
   parallel: ['并行回放','A 的两个片段之间插入 B，谁来处理第二段？',['两个名额','一个名额','发送超时'],5],
   conflict: ['回放冲突', '同一笔事务的其他行会怎样？', ['缺少目标行', '主键重复'], 4],
+  flush: ['刷盘映射','本地刷到哪里，才能确认远端的 B？',['正常反馈','反馈后掉电'],4],
+  prepared: ['两阶段提交','门店 9 已准备，报表库能读到它吗？',['等待决议','提交','回滚'],4],
   recovery: ['崩溃恢复','重启后，事务 41 会只剩一半吗？消费者会收到两次吗？',['提交前中断','刷盘后中断','槽位置回退','槽已保存'],4],
   failover: ['主备切换','备库有了订单，为什么还不能接管逻辑订阅？',['计划切换','目录版本不足','缺少一致快照'],5],
   schema: ['表结构', '发布端加了一列，订阅端会自动跟上吗？', ['先改发布端', '先改订阅端'], 6]
 };
 
-function simulate(mode, option, amounts, ack=768) {
+function simulate(mode, option, amounts, ack=768,setting) {
   const frames = [];
   const state = {pub:'100', sub:'100', buffer:'空', wire:'等待', worker:'等待', slot:'待反馈'};
   function step(node, stage, title, text, line, patch = {}) {
@@ -110,7 +113,9 @@ function simulate(mode, option, amounts, ack=768) {
   }
   const filter = () => filterFrames(step,...(amounts || filterCases[option]));
   const lesson={update,decode,filter,slot,sync,stream,conflict,schema}[mode];
-  if(lesson) lesson();
+  const workshop={memory:memoryFrames,flush:flushFrames,prepared:preparedFrames}[mode];
+  if(workshop) workshop(step,option,setting);
+  else if(lesson) lesson();
   else kernelFrames(mode,option,step);
   return frames;
 }

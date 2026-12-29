@@ -123,4 +123,13 @@ textarea{width:100%;resize:vertical;margin:10px 0;border-radius:6px;border:1px s
 #lanes .changed{border-color:var(--aqua);background:#12343a}
 #lanes .changed b{color:var(--aqua)}
 #ack{width:100%}
-@media(min-width:991px){nav{display:grid;grid-template-columns:repeat(7,1fr)}}
+@media(min-width:991px){nav{display:grid;grid-template-columns:repeat(8,1fr)}}
+#tuning{padding:12px 0;color:var(--sky)}
+#setting,#diagram progress{display:block;width:100%;margin:10px 0;accent-color:var(--aqua)}
+#diagram progress.full{accent-color:var(--warm)}
+#amountNow{font:bold 16px monospace;color:var(--aqua);float:right}
+#diagram{font:14px/1.8 ui-monospace,monospace;color:var(--muted)}
+#diagram div{margin-top:5px;padding:5px 9px;border-radius:5px}
+#diagram .safe,#commitDecision{color:var(--aqua);background:#103c39}
+#diagram .pending,#abortDecision{color:var(--warm);background:#3c2927}
+@media(min-width:991px) and (max-width:1180px){nav button{padding:7px 2px}nav b{display:none}}

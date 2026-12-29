@@ -122,6 +122,13 @@ function choose(key,n) {
     example();
   }
   $('ack').value=768;
+  const tune=key==='memory'?[96,352,16,192]:key==='flush'?[256,768,1,512]:null;
+  $('tuning').hidden=!tune;
+  if(tune){
+    const [min,max,step,value]=tune;
+    Object.assign($('setting'),{min,max,step,value});
+    $('settingName').textContent=key==='memory'?'解码内存阈值':'本地刷盘位置';
+  }
   frames=simulate(mode,n,amounts());
   const [,question,choices,series]=lessons[mode];
   $('question').textContent=question;
@@ -131,17 +138,61 @@ function choose(key,n) {
     const el=button('options',text,()=>{choose(mode,i);$('options').children[i].focus()});
     el.setAttribute('aria-pressed',i===n);
   });
+  renderSteps();
+  $('read').href=collection+'L'+series+'/';
+  $('read').textContent='阅读 L'+series+' · 对应系列 →';
+  $('advance').textContent=mode===modes.at(-1)?'回到实验一 ↺':'下一个实验 →';
+  if(location.hash.slice(1)!==key) location.hash=key;
+  seek(0);
+}
+function renderSteps(){
   $('steps').replaceChildren();
   frames.forEach((f,i)=>{
     const el=button('steps',(i+1)+' '+f.stage,()=>seek(i));
     el.title=f.title;
   });
   $('seek').max=frames.length-1;
-  $('read').href=collection+'L'+series+'/';
-  $('read').textContent='阅读 L'+series+' · 对应系列 →';
-  $('advance').textContent=mode===modes.at(-1)?'回到实验一 ↺':'下一个实验 →';
-  if(location.hash.slice(1)!==key) location.hash=key;
-  seek(0);
+}
+$('setting').oninput=()=>{
+  const old=frames[index],last=index===frames.length-1;
+  frames=simulate(mode,option,amounts(),768,Number($('setting').value));
+  renderSteps();
+  const same=frames.findIndex(f=>f.stage===old.stage && f.title===old.title);
+  seek(last?frames.length-1:same>=0?same:index);
+};
+function decide(n){
+  choose('prepared',n);
+  seek(frames.length-1);
+  $('options').children[n].focus();
+}
+$('commitDecision').onclick=()=>decide(1);
+$('abortDecision').onclick=()=>decide(2);
+function drawWorkshop(f){
+  $('decide').hidden=mode!=='prepared'||f.stage!=='准备';
+  const box=$('diagram');
+  box.replaceChildren();
+  const hex=n=>'0/'+n.toString(16).toUpperCase();
+  if(f.meter){
+    const {used,limit}=f.meter;
+    $('amountNow').value=limit+' KiB';
+    const bar=document.createElement('progress');
+    bar.max=limit;
+    bar.value=used;
+    bar.setAttribute('aria-label','内存使用量');
+    bar.classList.toggle('full',used>=limit);
+    box.append(bar,used+' / '+limit+' KiB · '+(used>=limit?'触发溢写':'剩余 '+(limit-used)+' KiB'));
+  }else if(f.mapping){
+    const {local,pairs,covered}=f.mapping;
+    $('amountNow').value=hex(local);
+    box.append('掉电前 · 本地提交 → 远端结束位置');
+    pairs.forEach(([l,r],i)=>{
+      const line=document.createElement('div');
+      line.className=i<covered?'safe':'pending';
+      line.textContent='ABC'[i]+'　'+hex(l)+' → '+hex(r)+'　'+(i<covered?'已覆盖':'待刷盘');
+      box.append(line);
+    });
+  }
+  $('setting').setAttribute('aria-valuetext',$('amountNow').value);
 }
 function showLines(el,line,radius) {
   el.replaceChildren();
@@ -214,6 +265,7 @@ function seek(target,auto=false) {
     $('tableName').textContent='PG18 · 教学模拟';
     $('inspect').textContent='高亮表示与上一步相比发生变化的值。点右侧函数名查看源码。';
   }
+  drawWorkshop(f);
   $('lanes').replaceChildren();
   f.lanes?.forEach(([label,value],i)=>{
     const row=document.createElement('div'),cell=document.createElement('b');

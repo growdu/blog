@@ -417,6 +417,108 @@ const pgSource = {
         ""
       ]
     },
+    "1053": {
+      "path": "src/backend/replication/logical/worker.c",
+      "fn": "apply_handle_begin_prepare",
+      "lines": [
+        "",
+        "/*",
+        " * Handle BEGIN PREPARE message.",
+        " */",
+        "static void",
+        "apply_handle_begin_prepare(StringInfo s)",
+        "{",
+        "\tLogicalRepPreparedTxnData begin_data;",
+        "",
+        "\t/* Tablesync should never receive prepare. */",
+        "\tif (am_tablesync_worker())"
+      ]
+    },
+    "1112": {
+      "path": "src/backend/replication/logical/worker.c",
+      "fn": "apply_handle_prepare_internal",
+      "lines": [
+        "\t * in case of crash.",
+        "\t */",
+        "\treplorigin_session_origin_lsn = prepare_data->end_lsn;",
+        "\treplorigin_session_origin_timestamp = prepare_data->prepare_time;",
+        "",
+        "\tPrepareTransactionBlock(gid);",
+        "}",
+        "",
+        "/*",
+        " * Handle PREPARE message.",
+        " */"
+      ]
+    },
+    "1212": {
+      "path": "src/backend/replication/logical/worker.c",
+      "fn": "apply_handle_commit_prepared",
+      "lines": [
+        "\t * in case of crash.",
+        "\t */",
+        "\treplorigin_session_origin_lsn = prepare_data.end_lsn;",
+        "\treplorigin_session_origin_timestamp = prepare_data.commit_time;",
+        "",
+        "\tFinishPreparedTransaction(gid, true);",
+        "\tend_replication_step();",
+        "\tCommitTransactionCommand();",
+        "\tpgstat_report_stat(false);",
+        "",
+        "\tstore_flush_position(prepare_data.end_lsn, XactLastCommitEnd);"
+      ]
+    },
+    "1269": {
+      "path": "src/backend/replication/logical/worker.c",
+      "fn": "apply_handle_rollback_prepared",
+      "lines": [
+        "\t\treplorigin_session_origin_lsn = rollback_data.rollback_end_lsn;",
+        "\t\treplorigin_session_origin_timestamp = rollback_data.rollback_time;",
+        "",
+        "\t\t/* There is no transaction when ABORT/ROLLBACK PREPARED is called */",
+        "\t\tbegin_replication_step();",
+        "\t\tFinishPreparedTransaction(gid, false);",
+        "\t\tend_replication_step();",
+        "\t\tCommitTransactionCommand();",
+        "",
+        "\t\tclear_subscription_skip_lsn(rollback_data.rollback_end_lsn);",
+        "\t}"
+      ]
+    },
+    "2314": {
+      "path": "src/backend/replication/logical/worker.c",
+      "fn": "apply_handle_commit_internal",
+      "lines": [
+        "\t\t\tCommitTransactionCommand();",
+        "\t\t}",
+        "",
+        "\t\tpgstat_report_stat(false);",
+        "",
+        "\t\tstore_flush_position(commit_data->end_lsn, XactLastCommitEnd);",
+        "\t}",
+        "\telse",
+        "\t{",
+        "\t\t/* Process any invalidation messages that might have accumulated. */",
+        "\t\tAcceptInvalidationMessages();"
+      ]
+    },
+    "3542": {
+      "path": "src/backend/replication/logical/worker.c",
+      "fn": "get_flush_position",
+      "lines": [
+        "\t\tFlushPosition *pos =",
+        "\t\t\tdlist_container(FlushPosition, node, iter.cur);",
+        "",
+        "\t\t*write = pos->remote_end;",
+        "",
+        "\t\tif (pos->local_end <= local_flush)",
+        "\t\t{",
+        "\t\t\t*flush = pos->remote_end;",
+        "\t\t\tdlist_delete(iter.cur);",
+        "\t\t\tpfree(pos);",
+        "\t\t}"
+      ]
+    },
     "3530": {
       "path": "src/backend/replication/logical/worker.c",
       "fn": "get_flush_position",
@@ -740,6 +842,23 @@ const pgSource = {
         "\tExecCloseIndices(relinfo);"
       ]
     },
+    "3939": {
+      "path": "src/backend/replication/logical/worker.c",
+      "fn": "send_feedback",
+      "lines": [
+        "\telse",
+        "\t\tresetStringInfo(reply_message);",
+        "",
+        "\tpq_sendbyte(reply_message, 'r');",
+        "\tpq_sendint64(reply_message, recvpos);\t/* write */",
+        "\tpq_sendint64(reply_message, flushpos);\t/* flush */",
+        "\tpq_sendint64(reply_message, writepos);\t/* apply */",
+        "\tpq_sendint64(reply_message, now);\t/* sendTime */",
+        "\tpq_sendbyte(reply_message, requestReply);\t/* replyRequested */",
+        "",
+        "\telog(DEBUG2, \"sending feedback (force %d) to recv %X/%X, write %X/%X, flush %X/%X\","
+      ]
+    },
     "3940": {
       "path": "src/backend/replication/logical/worker.c",
       "fn": "send_feedback",
@@ -840,6 +959,40 @@ const pgSource = {
         "",
         "\tCommitTransactionCommand();",
         ""
+      ]
+    },
+    "1358": {
+      "path": "src/backend/replication/logical/reorderbuffer.c",
+      "fn": "ReorderBufferIterTXNInit",
+      "lines": [
+        "",
+        "\t\tif (rbtxn_is_serialized(txn))",
+        "\t\t{",
+        "\t\t\t/* serialize remaining changes */",
+        "\t\t\tReorderBufferSerializeTXN(rb, txn);",
+        "\t\t\tReorderBufferRestoreChanges(rb, txn, &state->entries[off].file,",
+        "\t\t\t\t\t\t\t\t\t\t&state->entries[off].segno);",
+        "\t\t}",
+        "",
+        "\t\tcur_change = dlist_head_element(ReorderBufferChange, node,",
+        "\t\t\t\t\t\t\t\t\t\t&txn->changes);"
+      ]
+    },
+    "4034": {
+      "path": "src/backend/replication/logical/reorderbuffer.c",
+      "fn": "ReorderBufferCheckMemoryLimit",
+      "lines": [
+        "\t/*",
+        "\t * Bail out if debug_logical_replication_streaming is buffered and we",
+        "\t * haven't exceeded the memory limit.",
+        "\t */",
+        "\tif (debug_logical_replication_streaming == DEBUG_LOGICAL_REP_STREAMING_BUFFERED &&",
+        "\t\trb->size < logical_decoding_work_mem * (Size) 1024)",
+        "\t\treturn;",
+        "",
+        "\t/*",
+        "\t * If debug_logical_replication_streaming is immediate, loop until there's",
+        "\t * no change. Otherwise, loop until we reach under the memory limit. One"
       ]
     },
     "1423": {

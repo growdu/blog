@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="style.css">
 <script defer src="source.js"></script>
 <script defer src="protocol.js"></script>
+<script defer src="workshop.js"></script>
 <script defer src="kernel.js"></script>
 <script defer src="simulation.js"></script>
 <script defer src="app.js"></script>
@@ -45,7 +46,16 @@
  <div class="layout">
   <section class="panel board">
    <div class="row"><h3 id="boardTitle">复制链路</h3><small id="tableName">public.orders · 教学模拟</small></div>
+   <div id="tuning" hidden>
+    <label for="setting" id="settingName"></label> <output for="setting" id="amountNow"></output>
+    <input type="range" id="setting">
+    <div id="diagram"></div>
+   </div>
    <div id="lanes"></div>
+   <div id="decide" hidden>
+    <button id="commitDecision">提交门店 9</button>
+    <button id="abortDecision">回滚门店 9</button>
+   </div>
    <div id="chain">
    <div id="nodes"></div>
    <div id="data">
