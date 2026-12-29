@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>数据结构与算法实验台</title>
+<link rel="stylesheet" href="../logical-replication/style.css">
+<link rel="stylesheet" href="style.css">
+<script defer src="simulation.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<header>
+ <a href="../../learning/algorithms/">← 返回合集</a>
+ <span>ALGORITHMS</span><h1>数据结构与算法实验台</h1>
+ <button id="help">操作说明</button><button id="full">全屏</button>
+</header>
+<main>
+ <nav id="tabs" aria-label="实验场景"></nav>
+ <section id="scenario"><h2 id="question"></h2><div id="options"></div></section>
+ <section class="panel" id="transport">
+  <div class="row">
+   <button id="reset">重置</button><button id="prev">← 上一步</button>
+   <button id="play">▶ 播放</button><button id="next">下一步 →</button>
+   <select id="speed" aria-label="播放速度"><option>0.5×</option><option selected>1×</option><option>2×</option><option>4×</option></select>
+   <output id="count" for="seek"></output>
+  </div>
+  <input id="seek" type="range" min="0" value="0" aria-label="跳转步骤">
+ </section>
+ <div class="layout">
+  <section class="panel">
+   <div class="row"><h3 id="title"></h3><small id="metric"></small></div>
+   <div id="diagram"></div>
+   <div id="state"></div>
+   <article aria-live="polite"><h3 id="action"></h3><p id="reason"></p></article>
+  </section>
+  <aside class="panel">
+   <h3>先猜一猜</h3><p id="quiz"></p><div id="choices"></div><p id="answer" role="status"></p>
+   <h3>对照伪代码</h3><pre id="pseudo"></pre>
+   <a id="guide">阅读本系列导读 →</a>
+  </aside>
+ </div>
+ <footer><b>算一算代价</b><p id="cost"></p></footer>
+</main>
+<dialog><h2>操作说明</h2><p>先选条件并预测结果，再点下一步。橙色表示当前操作，绿色表示已确认的部分。拖动进度条可以回看任意一步。</p><p>← → 单步移动，空格播放或暂停，Home 回到开头。切换条件会重新开始。</p><form method="dialog"><button>知道了</button></form></dialog>
+</body></html>

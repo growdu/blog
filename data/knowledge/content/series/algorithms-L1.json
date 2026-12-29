@@ -1,0 +1,9 @@
+{
+  "id": "L1",
+  "collection_id": "algorithms",
+  "title": "数组、栈与队列",
+  "summary": "数清数组插入要搬几次，按取出顺序选择栈或队列。",
+  "learning_goal": "数清数组插入要搬几次，按取出顺序选择栈或队列。",
+  "order": 0,
+  "status": "active"
+}

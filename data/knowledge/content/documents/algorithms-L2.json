@@ -1,0 +1,16 @@
+{
+  "series_id": "L2",
+  "collection_id": "algorithms",
+  "items": [
+    {
+      "id": "L2-search-search",
+      "title": "先排好，再一半一半地找",
+      "source": "docs/source-tracks/algorithms/L2-search/search/index.md",
+      "permalink": "/2026/12/29/source-tracks/algorithms/L2-search/search/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "解释插入排序怎样保持前缀有序，以及二分查找如何排除不可能的区间。"
+    }
+  ]
+}

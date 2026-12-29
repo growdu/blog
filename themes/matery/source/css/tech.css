@@ -526,6 +526,7 @@ body.DarkMode .learning-path__history a {
 .lane-card--gpu-systems   { --lane-color: #00bcd4; --lane-tint: rgba(0, 188, 212, .12); }
 .lane-card--pytorch        { --lane-color: #ee4c2c; --lane-tint: rgba(238, 76, 44, .12); }
 .lane-card--vllm          { --lane-color: #558b2f; --lane-tint: rgba(85, 139, 47, .12); }
+.lane-card--algorithms    { --lane-color: #0f766e; --lane-tint: rgba(15, 118, 110, .12); }
 .lane-card--ebpf          { --lane-color: #283593; --lane-tint: rgba(40, 53, 147, .12); }
 .lane-card--ai-stack      { --lane-color: #0d47a1; --lane-tint: rgba(13, 71, 161, .12); }
 .lane-card--reflections   { --lane-color: #5d4037; --lane-tint: rgba(93, 64, 55, .12); }
@@ -935,6 +936,7 @@ body.DarkMode .home-updates__kind--revision {
 .archive-card--gpu-systems   { --lane-color: #00bcd4; }
 .archive-card--pytorch       { --lane-color: #ee4c2c; }
 .archive-card--vllm          { --lane-color: #558b2f; }
+.archive-card--algorithms    { --lane-color: #0f766e; }
 .archive-card--ebpf          { --lane-color: #283593; }
 .archive-card--ai-stack      { --lane-color: #0d47a1; }
 .archive-card--reflections   { --lane-color: #5d4037; }

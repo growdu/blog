@@ -103,7 +103,7 @@ def _periods() -> list[dict]:
 
 
 def test_every_stage_belongs_to_exactly_one_period():
-    """144 个系列，每个**恰好**属于一期。
+    """147 个系列，每个**恰好**属于一期。
 
     少一个 —— 新加的系列没人管，它就悄悄从成长路线上消失了。
     多一个 —— 同一批文章在两页里各出现一次，读者会以为有两篇。
@@ -125,7 +125,7 @@ def test_every_stage_belongs_to_exactly_one_period():
         "、".join("%s/%s" % s for s in unknown))
     assert not duplicated, "有系列被分到了不止一期：%s" % (
         "、".join("%s/%s" % s for s in duplicated))
-    assert len(stages) == 144, "规则表里的系列数变了（现在是 %d），分期表要跟着看" % len(stages)
+    assert len(stages) == 147, "规则表里的系列数变了（现在是 %d），分期表要跟着看" % len(stages)
 
 
 # --------------------------------------------------------------- 2. 引用存在

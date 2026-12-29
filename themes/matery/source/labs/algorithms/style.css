@@ -1,0 +1,32 @@
+#diagram{display:grid;align-content:center;min-height:180px;margin:15px 0;padding:22px 3%;background:linear-gradient(#23395745 1px,transparent 1px),linear-gradient(90deg,#23395745 1px,transparent 1px),#0b1526;background-size:24px 24px;border-radius:12px}
+.cells{display:flex;gap:clamp(3px,1vw,12px);justify-content:center}
+.cell{text-align:center;flex:1;max-width:96px;min-width:0}
+.cell strong{display:grid;place-items:center;height:clamp(44px,7vw,80px);font:600 clamp(17px,2.4vw,29px) monospace;background:#182c46;border:2px solid #37577b;border-radius:9px;margin:6px 0}
+.cell.empty strong{border-style:dashed;background:#0d192b;color:var(--muted)}
+.cell.done strong,circle.done{background:#103e40;fill:#103e40;border-color:var(--aqua);stroke:var(--aqua);color:var(--aqua)}
+.cell.active strong,circle.active{background:#493023;fill:#493023;border-color:var(--warm);stroke:var(--warm);color:var(--warm)}
+.cell.out{opacity:.32}
+#diagram svg{width:100%;max-height:192px;margin:auto}
+#diagram line{stroke:#52708f;stroke-width:3}
+#diagram line.path{stroke:var(--aqua);stroke-width:5}
+circle{fill:#182c46;stroke:#6284a6;stroke-width:2}
+text{fill:white;text-anchor:middle;font:bold 16px monospace}
+#state,#metric,#action{color:var(--aqua)}
+#state{font:600 15px/1.8 ui-monospace,monospace}
+article{margin-top:16px;border-top:1px solid var(--edge);padding-top:16px}
+aside p,article p,dialog p{margin:8px 0}
+#choices{display:flex;gap:6px;flex-wrap:wrap}
+#answer{min-height:26px;color:var(--warm)}
+#pseudo{font:14px/1.9 ui-monospace,monospace;white-space:pre-wrap;background:#091324;padding:10px 0;border-radius:8px}
+#pseudo span{display:block;padding:0 10px}
+#pseudo .current{color:var(--warm);background:#493023;border-left:3px solid}
+footer{padding-bottom:22px}
+footer b{color:var(--sky)}
+@media(max-width:620px){
+ .layout{grid-template-columns:minmax(0,1fr)}
+ #diagram{min-height:120px;padding:12px 4px}
+ .panel,#transport{padding:12px}
+ .row button,nav button{padding:7px;font-size:13px}
+ .cell small{font-size:11px}
+}
+@media(min-width:991px){#tabs{grid-template-columns:repeat(6,1fr)}}

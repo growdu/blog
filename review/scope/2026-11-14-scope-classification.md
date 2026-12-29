@@ -175,13 +175,13 @@ reflections 总数 6 → 8、非内容 2 → 3、非技术 0 → 1、warn 3 → 
 
 | 桶 | 含义 | 篇数 | 技术深度五要素 |
 | --- | --- | --- | --- |
-| 1 非内容 | 根本不面向读者：站点目录页、代码仓库说明、内部工作文档、外链指北、只有标题的未成稿 | 182 | 不审 |
+| 1 非内容 | 根本不面向读者：站点目录页、代码仓库说明、内部工作文档、外链指北、只有标题的未成稿 | 186 | 不审 |
 | 2 速查/清单/操作类 | 面向读者，但形态是命令表、步骤、清单，没有成篇解释 | 41 | 不适用 |
 | 3 非技术内容 | 面向读者，但写的是生活、备考、内部规范 | 31 | 不适用 |
 | 4 转载内容 | 标了来源、署名他人的转载稿 | 17 | 不按原创稿审改 |
-| 5 技术文章 | 面向读者的技术解释 | 677 | **审** |
+| 5 技术文章 | 面向读者的技术解释 | 680 | **审** |
 
-**审校工作面 = 677 篇**（桶 5）。桶 2、3 面向读者但不是技术文章，
+**审校工作面 = 680 篇**（桶 5）。桶 2、3 面向读者但不是技术文章，
 可选做表达与结构审，不套五要素；桶 1 不审；桶 4 是转载稿，
 怎么处理（保留标注 / 删除 / 重写）是站长的决定。
 
@@ -218,6 +218,7 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 | 内容库首页 | 1 | 1 | 0 | 0 | 0 | 0 | 1 | 1 |
 | ai-stack | 8 | 3 | 0 | 0 | 0 | 5 | 2 | 2 |
 | ai-tools | 30 | 4 | 0 | 6 | 17 | 3 | 58 | 9 |
+| algorithms | 7 | 4 | 0 | 0 | 0 | 3 | 6 | 6 |
 | blogging | 10 | 3 | 0 | 0 | 0 | 7 | 7 | 2 |
 | ceph | 23 | 6 | 0 | 0 | 0 | 17 | 19 | 4 |
 | dataplane | 47 | 5 | 9 | 0 | 0 | 33 | 30 | 18 |
@@ -240,16 +241,16 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 | reflections | 8 | 3 | 0 | 1 | 0 | 4 | 5 | 4 |
 | spdk | 19 | 7 | 0 | 0 | 0 | 12 | 14 | 4 |
 | vllm | 19 | 7 | 0 | 0 | 0 | 12 | 18 | 5 |
-| **合计** | **948** | **182** | **41** | **31** | **17** | **677** | **679** | **214** |
+| **合计** | **955** | **186** | **41** | **31** | **17** | **680** | **685** | **220** |
 
 ## 排除清单
 
 下面四桶逐篇列出。契约测试守着两件事：清单里的路径不许悬空；审校记录的原文不许落在清单里。
 
-### 桶 1 非内容（182 篇）
+### 桶 1 非内容（186 篇）
 
 
-#### 站点目录页（171 篇）
+#### 站点目录页（175 篇）
 
 
 - `docs/source-tracks/_index.md`
@@ -425,6 +426,10 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 - `docs/source-tracks/reflections/L1-annual-letters/_index.md`
 - `docs/source-tracks/reflections/L2-essays/_index.md`
 - `docs/source-tracks/reflections/_index.md`
+- `docs/source-tracks/algorithms/L1-linear/_index.md`
+- `docs/source-tracks/algorithms/L2-search/_index.md`
+- `docs/source-tracks/algorithms/L3-graph/_index.md`
+- `docs/source-tracks/algorithms/_index.md`
 #### 只有标题的未成稿（0 篇）
 
 

@@ -2455,6 +2455,55 @@
       ]
     },
     {
+      "id": "algorithms",
+      "title": "数据结构与算法",
+      "icon": "fas fa-project-diagram",
+      "summary": "从插队、撤销到地铁换乘，动手追踪每一次搬移、比较和访问。",
+      "audience": "刚学会循环和条件判断，想弄清算法为什么有效、代价在哪里的读者。",
+      "goal": "给定一组输入，能手推执行过程，解释边界情况，并按操作成本选择数据结构。",
+      "track_match": [
+        {
+          "path_prefix": "source-tracks/algorithms/"
+        }
+      ],
+      "fallback_stage": "L1",
+      "stages": [
+        {
+          "id": "L1",
+          "dir": "L1-linear",
+          "title": "数组、栈与队列",
+          "goal": "数清数组插入要搬几次，按取出顺序选择栈或队列。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/algorithms/L1-linear/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "dir": "L2-search",
+          "title": "排序与二分查找",
+          "goal": "解释插入排序怎样保持前缀有序，以及二分查找如何排除不可能的区间。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/algorithms/L2-search/"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "dir": "L3-graph",
+          "title": "哈希表与图搜索",
+          "goal": "用哈希表判重，用队列在无权图上找到最少边数的路径。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/algorithms/L3-graph/"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "logical-replication",
       "title": "PostgreSQL 逻辑复制",
       "icon": "fas fa-exchange-alt",

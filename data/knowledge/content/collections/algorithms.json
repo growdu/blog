@@ -1,0 +1,80 @@
+{
+  "id": "algorithms",
+  "title": "数据结构与算法",
+  "subtitle": "",
+  "summary": "从插队、撤销到地铁换乘，动手追踪每一次搬移、比较和访问。",
+  "scope": {
+    "includes": [],
+    "excludes": []
+  },
+  "audience": [
+    "刚学会循环和条件判断，想弄清算法为什么有效、代价在哪里的读者。"
+  ],
+  "prerequisites": ["能读懂循环、数组下标和条件判断。"],
+  "migration_note": "三个系列各配两项实验，入口由 series_topics 维护。",
+  "outcomes": [
+    "给定一组输入，能手推执行过程，解释边界情况，并按操作成本选择数据结构。"
+  ],
+  "status": "active",
+  "series_order": [
+    "L1",
+    "L2",
+    "L3"
+  ],
+  "recommended_start_series": "L1",
+  "related_collections": [],
+  "updated_at": "2026-12-29",
+  "series_topics": {
+    "L1": {
+      "labs": [
+        {
+          "text": "数组插入",
+          "href": "/labs/algorithms/#array"
+        },
+        {
+          "text": "栈与队列",
+          "href": "/labs/algorithms/#order"
+        }
+      ],
+      "exercise": {
+        "question": "把 9 插进下标 2，要搬几个数？",
+        "task": "分别试试头部、中间和尾部插入。",
+        "answer": "原来有 5 个数，下标 2 到 4 的三个数各右移一格。尾部已有空位，追加时无需搬移。"
+      }
+    },
+    "L2": {
+      "labs": [
+        {
+          "text": "插入排序",
+          "href": "/labs/algorithms/#sort"
+        },
+        {
+          "text": "二分查找",
+          "href": "/labs/algorithms/#binary"
+        }
+      ],
+      "exercise": {
+        "question": "有序表里没有 7，什么时候可以停止查找？",
+        "task": "比较命中 8 和缺失 7 的最后两步。",
+        "answer": "当左端超过右端时，候选区间为空。只剩一个数时仍要比较。"
+      }
+    },
+    "L3": {
+      "labs": [
+        {
+          "text": "哈希冲突",
+          "href": "/labs/algorithms/#hash"
+        },
+        {
+          "text": "广度优先搜索",
+          "href": "/labs/algorithms/#bfs"
+        }
+      ],
+      "exercise": {
+        "question": "两条线路都经过 D，D 要排几次队？",
+        "task": "观察 B 和 C 先后检查 D 时的队列。",
+        "answer": "第一次入队就标记，所以 D 只入队一次。先发现它的站点成为回溯路径时的前驱。"
+      }
+    }
+  }
+}

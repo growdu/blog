@@ -9,6 +9,9 @@
       "goal": "把工程基本功练成手感 —— 数据结构、编译调试、容器、Web 与检索，这一层不扎实，后面每一层都会漏。",
       "can_do": "不查资料写出一个 C 程序、读懂一次 core dump、用 Docker 起一套环境，也能自己判断该用什么工具去检索答案。",
       "stages": [
+        "algorithms/L1",
+        "algorithms/L2",
+        "algorithms/L3",
         "engineering/L1",
         "engineering/L2",
         "engineering/L3",

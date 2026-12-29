@@ -1,0 +1,16 @@
+{
+  "series_id": "L3",
+  "collection_id": "algorithms",
+  "items": [
+    {
+      "id": "L3-graph-graph",
+      "title": "从查重到找路，怎样避免绕圈？",
+      "source": "docs/source-tracks/algorithms/L3-graph/graph/index.md",
+      "permalink": "/2026/12/29/source-tracks/algorithms/L3-graph/graph/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "用哈希表判重，用队列在无权图上找到最少边数的路径。"
+    }
+  ]
+}
