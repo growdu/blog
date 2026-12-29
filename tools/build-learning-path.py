@@ -1216,15 +1216,22 @@ def render_track(track: dict) -> str:
             "**推荐起点**：%s" % _series_nav_link(start_sid),
             "",
         ]
-    # 同一实验可以服务多个系列，合集入口按场景地址去重。
-    labs = {}
-    for topic in (meta or {}).get("series_topics", {}).values():
-        for lab in topic.get("labs", []):
-            labs[lab["href"]] = _linked_meta_entry(lab, cid)
-    if labs:
-        lines += ["**交互实验台** · 可播放、单步回退、切换条件和查看源码", ""]
-        lines += ["- " + link for link in labs.values()]
-        lines.append("")
+    topics = (meta or {}).get("series_topics", {})
+    if any(t.get("exercise") for t in topics.values()):
+        lines += ["## 选一个问题开始", "",
+                  "| 阶段 | 要解决的问题 | 互动实验 |", "| --- | --- | --- |"]
+        for sid, topic in topics.items():
+            if not topic.get("exercise"):
+                continue
+            links = " · ".join(_linked_meta_entry(lab, cid) for lab in topic.get("labs", []))
+            lines.append("| {} | {} | {} |".format(
+                _series_nav_link(sid), topic["exercise"]["question"], links))
+        lines += ["", "先预测结果，再逐步播放。每个系列页都可以展开核对思路。", ""]
+    else:
+        labs = {lab["href"]: _linked_meta_entry(lab, cid)
+                for topic in topics.values() for lab in topic.get("labs", [])}
+        if labs:
+            lines += ["**交互实验台**", ""] + ["- " + link for link in labs.values()] + [""]
     # 「读完能做什么」（llm-dev 展示优化方案 §4.1 第 3 项）：规则表里
     # 拆成多条可验证能力的合集按条渲染 —— 不用一段超长句承载全部结果。
     # 没拆的合集照旧整段输出，页面与之前逐字节相同。

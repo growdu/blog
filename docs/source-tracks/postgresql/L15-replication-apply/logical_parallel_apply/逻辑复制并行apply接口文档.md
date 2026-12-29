@@ -84,7 +84,7 @@ flowchart LR
 | 编号 | 非目标 | 说明 |
 | --- | --- | --- |
 | N1 | 通用 SQL 并行执行 | 不修改 optimizer / executor 的并行模型 |
-| N2 | 一个事务内部并行 | 单事务内的多 stream 仍由 `streaming=parallel` 处理 |
+| N2 | 一个事务内部并行 | PG18 将同一事务的片段交给同一个并行进程或由主进程处理 |
 | N3 | 完整恢复所有读依赖 | 只识别写依赖(ConflictKey),不识别读依赖 |
 | N4 | 修改事务一致性模型 | 必须保持事务级原子性 + 提交顺序 |
 
@@ -517,7 +517,7 @@ ALTER SUBSCRIPTION sub_from_pubdb SET (transaction_parallel_workers = 8);
 
 | 机制 | 处理对象 |
 | --- | --- |
-| `streaming=parallel` | 单个事务内的多个 stream chunk |
+| `streaming=parallel` | 不同流式事务可并行，同一事务的片段保持顺序 |
 | TWPA | 多个已 commit 的事务 |
 
 ### Q3:能否只对某些表启用 TWPA?

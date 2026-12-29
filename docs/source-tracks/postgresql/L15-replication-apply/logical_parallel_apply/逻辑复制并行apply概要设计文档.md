@@ -118,7 +118,7 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-    A["streaming=parallel<br/>单事务内"]::: root --> B[Parallel Apply Worker]::: root
+    A["streaming=parallel<br/>按流式事务分派"]::: root --> B[Parallel Apply Worker]::: root
     C["TWPA<br/>多事务间"]::: root --> D[Transaction Window Scheduler]::: root
     B --> E["复用<br/>pa_launch_parallel_worker"]
     D --> E
@@ -418,17 +418,17 @@ sequenceDiagram
 
 | 维度 | `streaming=parallel` | TWPA |
 | --- | --- | --- |
-| 粒度 | 单事务内多 stream | 多事务间 |
+| 粒度 | 按流式事务分派 | 多事务间 |
 | 并行触发 | 大事务在 stream 时就分派 | 事务已 commit 后窗口分析 |
-| 冲突 | 同一事务内不存在写写冲突 | 跨事务可能冲突,需依赖分析 |
-| Worker 数量 | 每个事务 ~ N 个 | 整个 window ~ M 个 |
+| 冲突 | 不同事务可能产生锁等待 | 跨事务可能冲突,需依赖分析 |
+| Worker 数量 | 每笔流式事务至多一个并行进程 | 整个 window ~ M 个 |
 
 **两者关系**:
 
 ```mermaid
 flowchart TB
     A[一条事务]::: root --> B{事务大小}
-    B -->|大 / 长| C["streaming=parallel<br/>单事务内并行"]::: root
+    B -->|大 / 长| C["streaming=parallel<br/>按流式事务分派"]::: root
     B -->|小 / 中| D[commit 后进入 TWPA 窗口]::: root
     C --> E[事务完成后 commit]
     D --> F[窗口调度后 commit]

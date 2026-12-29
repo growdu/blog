@@ -1,5 +1,5 @@
 ---
-description: "从一条 UPDATE 出发，理解 PostgreSQL 18 逻辑复制的搭建、事务解码、协议传输与订阅端回放。"
+description: "在两个 PG18 实例上复制一笔订单，分别验证提交和回滚，并沿更新路径定位源码。"
 ---
 # 逻辑复制：为什么需要，怎么工作
 
@@ -8,6 +8,15 @@ description: "从一条 UPDATE 出发，理解 PostgreSQL 18 逻辑复制的搭�
 一张订单表从主库同步到分析库，分析库还需要保留自己的索引。物理复制重放 WAL 中的存储变化，逻辑复制则按表和行的逻辑变化传递数据。两端可以使用不同的大版本；表结构仍需事先准备。
 
 本章以 PostgreSQL 18 上游为基准。先跑通一条 UPDATE，再沿同一条链路定位源码。表全部就绪后，同一订阅按发布端提交顺序应用事务；多个独立订阅之间没有统一提交顺序。
+
+**先记住一个判断方法。** 同一笔订单可以有三个不同的时刻。业务库已经提交，订阅进程已经收到变化，报表库的新查询已经读到结果。排查延迟时要分清你手里的证据属于哪一个时刻。
+
+| 你想先弄懂什么 | 从哪里开始 | 读完后做一次验证 |
+| --- | --- | --- |
+| 第一次搭建 | 下面的双实例实验 | 等表就绪后，把一笔更新改为回滚 |
+| 为什么后写的先到 | [解码与事务重组](../逻辑解码/index.md) | 两个会话更新不同订单，交换提交顺序 |
+| 为什么 UPDATE 变成 INSERT | [协议实验](../逻辑复制源码分析.md) | 将金额从 99 拖到 100，再反过来试 |
+| 为什么报表仍是旧数据 | [三步诊断](../postgresql-logical-replication-monitoring/index.md) | 核对表状态、错误增量和槽位置 |
 
 ## 1. 先跑通：发布、订阅、验证
 
@@ -51,7 +60,21 @@ SELECT amount FROM public.orders WHERE id = 1;
 UPDATE public.orders SET amount = 120 WHERE id = 1;
 ```
 
-订阅端查询 `SELECT * FROM public.orders;`，最终应看到金额 120。若未变化，先看订阅端 `pg_stat_subscription` 和服务日志，再看发布端 `pg_replication_slots` 是否活跃。实验结束后在订阅端执行 `DROP SUBSCRIPTION orders_sub;`，确认发布端对应槽已清理。
+订阅端查询 `SELECT * FROM public.orders;`，最终应看到金额 120。若未变化，先看订阅端 `pg_stat_subscription` 和服务日志，再看发布端 `pg_replication_slots` 是否活跃。想验证事务边界，可以在发布端再做一个小实验。先等上一步的 120 到达，在另一个会话保持自动提交，每次观察都重新查询。
+
+```sql
+BEGIN;
+UPDATE public.orders SET amount = 999 WHERE id = 1;
+SELECT amount FROM public.orders WHERE id = 1;  -- 写入者可见 999
+-- 暂停，切到订阅端查询，再回到这里
+ROLLBACK;
+```
+
+本次事务没有提交，报表库应一直读到 120。为了排除复制已经停滞这种解释，再在发布端提交一次把金额改为 121 的更新，确认报表库能读到 121，最后恢复到 120。这一步给了实验一个对照。
+
+我在本地用同一份 PG18 源码创建了两个临时实例，通过 Unix 套接字连接。订阅端实测依次读到 100、120、120、121。第三次查询发生在 999 回滚之后。最后一次采样时表状态为 r，主进程类型为 apply，采样时等待事件为 LogicalApplyMain。等待新消息的正常进程也会出现等待事件，看到 wait_event 有值还需要结合阻塞列表判断。
+
+实验结束后在订阅端执行 `DROP SUBSCRIPTION orders_sub;`，确认发布端对应槽已清理。
 
 ## 2. 点击观察一条 UPDATE 的旅程
 

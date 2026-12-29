@@ -6,6 +6,8 @@
 <title>逻辑复制实验台 · PostgreSQL 18</title>
 <link rel="stylesheet" href="style.css">
 <script defer src="source.js"></script>
+<script defer src="protocol.js"></script>
+<script defer src="kernel.js"></script>
 <script defer src="simulation.js"></script>
 <script defer src="app.js"></script>
 </head>
@@ -21,6 +23,15 @@
  <section id="scenario">
   <h2 id="question"></h2><div id="options" role="group" aria-label="实验条件"></div>
  </section>
+ <section class="panel" id="filterEdit" hidden>
+  <div class="row"><h3>发布条件 · amount ≥ 100</h3><small>id = 1　/　REPLICA IDENTITY FULL</small></div>
+  <div class="amounts">
+   <label>更新前 <output id="oldValue"></output><input id="oldAmount" type="range" min="0" max="200"></label>
+   <label>更新后 <output id="newValue"></output><input id="newAmount" type="range" min="0" max="200"></label>
+  </div>
+  <div class="row" id="predict">你预计会发出哪种消息？</div>
+  <p id="verdict" role="status"></p>
+ </section>
  <section class="panel" id="transport">
   <div class="row">
    <button id="reset" title="Home">重置</button><button id="prev">← 上一步</button>
@@ -33,13 +44,19 @@
  </section>
  <div class="layout">
   <section class="panel board">
-   <div class="row"><h3>复制链路</h3><small>public.orders · 教学模拟</small></div>
+   <div class="row"><h3 id="boardTitle">复制链路</h3><small id="tableName">public.orders · 教学模拟</small></div>
+   <div id="lanes"></div>
+   <div id="chain">
    <div id="nodes"></div>
    <div id="data">
     <div><small>业务库 · 新查询</small><strong id="pub"></strong></div>
     <div><small>报表库 · 新查询</small><strong id="sub"></strong></div>
    </div>
    <div class="row"><small id="measure"></small><small id="delta"></small></div>
+   </div>
+   <label id="ackEdit" hidden>末次反馈 <output id="ackValue"></output> · 候选门槛 0/300
+    <input id="ack" type="range" min="256" max="768" value="768">
+   </label>
    <div id="lsn"></div>
    <p id="inspect"></p>
   </section>
@@ -50,6 +67,18 @@
    <button id="code" aria-haspopup="dialog"></button>
   </section>
  </div>
+ <section class="panel" id="packetView" hidden>
+  <div class="row"><h3>逐字节读 pgoutput</h3><small>协议 v1 · 两列非空整数 · 文本格式</small></div>
+  <div class="row" id="samples">PG18 实测</div>
+  <p id="packetNote"></p>
+  <div id="fields"></div><p id="fieldInfo" role="status"></p>
+  <details><summary>用自己的 PG18 数据核对</summary>
+   <p>粘贴配套实验中一条 I、U 或 D 消息的十六进制数据。解析只在本页进行，时间轴仍显示模拟场景。</p>
+   <textarea id="packetInput" aria-label="pgoutput 十六进制" maxlength="512" rows="3"></textarea>
+   <div class="row"><button id="parsePacket">解析这一行</button><button id="restorePacket">恢复示例</button></div>
+   <p id="packetError" role="alert"></p>
+  </details>
+ </section>
  <section class="panel source">
   <div class="row"><h3>源码定位</h3><a id="upstream" target="_blank" rel="noopener">查看完整文件 ↗</a></div>
   <small id="path"></small>

@@ -2,14 +2,18 @@
 const lessons = {
   update: ['一次更新', '发布端已提交，报表库何时能读到 120？', ['提交', '回滚'], 1],
   decode: ['事务重组', 'A 先写，B 先提交。订阅端先看到谁？', ['A 提交', 'A 回滚'], 2],
+  child: ['保存点','释放和回滚保存点，哪些行会发出去？',['RELEASE','ROLLBACK TO'],2],
+  snapshot: ['目录快照','为什么建槽有时要等两批事务？',['有旧事务','无旧事务'],2],
+  filter: ['行过滤', '一条 UPDATE 会变成哪种行消息？', ['进入范围','离开范围','始终在内','始终在外'], 3],
   slot: ['复制槽', '消费已经确认，为什么旧 WAL 仍要保留？', ['反馈到达', '反馈中断'], 3],
   sync: ['初始同步', 'COPY 和并发更新如何交接？', ['快照后提交', '快照前提交'], 4],
   stream: ['大事务', '内存吃紧时，变更暂存在哪里？', ['parallel · 有空闲', 'parallel · 无空闲', 'on', 'off'], 5],
+  parallel: ['并行回放','A 的两个片段之间插入 B，谁来处理第二段？',['两个名额','一个名额','发送超时'],5],
   conflict: ['回放冲突', '同一笔事务的其他行会怎样？', ['缺少目标行', '主键重复'], 4],
   schema: ['表结构', '发布端加了一列，订阅端会自动跟上吗？', ['先改发布端', '先改订阅端'], 6]
 };
 
-function simulate(mode, option) {
+function simulate(mode, option, amounts, ack=768) {
   const frames = [];
   const state = {pub:'100', sub:'100', buffer:'空', wire:'等待', worker:'等待', slot:'待反馈'};
   function step(node, stage, title, text, line, patch = {}) {
@@ -52,7 +56,14 @@ function simulate(mode, option) {
     step(4,'消费','B 已在订阅端持久化','报表库能看到 B 的结果。发布端只能根据收到的反馈更新槽，无法直接观察订阅端磁盘。',2304,{sub:'120',worker:'已刷盘'});
     step(3,'反馈',alt?'反馈包未到达':'确认消费到 0/280',alt?'模拟反馈中断。报表库可见性不变，槽里的确认位置仍旧。':'确认点前进到 0/280。长事务 A 仍未结束，较早的 WAL 仍有用。',alt?3940:1946,{wire:alt?'反馈中断':'← 0/280',positions:[256,alt?384:640,768]});
     step(1,'候选','新的重启位置还要等待确认','假设 A 已结束，解码器找到可从 0/240 重新开始的安全点，其生效条件是确认到 0/300。候选值由解码状态决定。',1881,{buffer:'候选 0/240',wire:'待确认',positions:[256,alt?384:640,768]});
-    step(1,'边界',alt?'反馈不足，候选继续等待':'满足条件，重启位置推进',alt?'接收方停滞可能让保留距离不断增大。切换到反馈到达，比较两条线。':'confirmed_flush_lsn 到 0/300，restart_lsn 才能采用候选 0/240。文件能否回收还受其他槽、检查点等因素影响。',1976,{positions:alt?[256,384,768]:[576,768,768],wire:alt?'反馈中断':'← 0/300',slot:alt?'仍保留':'边界推进',buffer:alt?'候选 0/240':'候选已采用'});
+    const ready=!alt && ack>=0x300;
+    const confirmed=alt?0x180:Math.max(0x280,ack);
+    const reason=alt?'反馈中断，确认位置仍是 0/180。':ready?'确认到 0/300，采用候选 0/240。':
+      ack<0x280?'过旧的反馈不能让确认点倒退。':'确认位置还没达到 0/300。';
+    step(1,'边界',ready?'重启位置推进':'候选继续等待',reason+'拖动末次反馈，比较门槛前后相差一个字节的结果。',alt?1972:ready?1976:ack<640?1946:1972,{
+      positions:[ready?576:256,confirmed,768],wire:alt?'反馈中断':'← 0/'+ack.toString(16).toUpperCase(),
+      slot:ready?'边界推进':'仍保留',buffer:ready?'候选已采用':'候选 0/240'
+    });
   }
   function sync() {
     Object.assign(state,{pub:alt?'120':'100',sub:'空表',worker:'d · COPY',slot:'表同步槽'});
@@ -95,6 +106,9 @@ function simulate(mode, option) {
     step(3,'更新','映射成立，更新本地行','订阅端现在能接收三个字段。这里假定类型兼容且没有约束冲突。',2745,{worker:'未提交',wire:'U · 120'});
     step(4,'提交','结构兼容，数据继续同步','添加可空列时可以先改订阅端。删除、改名或变更类型需要单独规划兼容窗口。',2304,{worker:'已提交',wire:'C · COMMIT'});
   }
-  ({update,decode,slot,sync,stream,conflict,schema})[mode]();
+  const filter = () => filterFrames(step,...(amounts || filterCases[option]));
+  const lesson={update,decode,filter,slot,sync,stream,conflict,schema}[mode];
+  if(lesson) lesson();
+  else kernelFrames(mode,option,step);
   return frames;
 }

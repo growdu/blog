@@ -8,7 +8,21 @@ description: "逻辑复制里的 DDL 难题：PostgreSQL 原生逻辑复制只�
 | growdu | 初稿。逻辑复制为什么不带 DDL：协议消息枚举、输出插件回调、is_publishable_class、订阅端按名开表四层证据；pglogical、PolarDB、openGauss 三种补法；订阅端手工建 schema 与加列顺序的运维走法 | 2026-03-06 |
 | growdu | 2026-12-24 复查重写至深稿基准：四层断点逐层贴源码原文（消息枚举、协议版本、RELATION 与 INSERT 消息写法、rmgr 清单、DecodeInsert、失效消息、catalog 快照边界、插件分派、按名开表、缺列报错、message 死路、openGauss 协议），新增协议谱系图、三层断点图、方案路线图与 message 时序图，收尾落断点速查表；修正消息类型计数（19 个）与 attrmap 按列名映射的旧说法 | 2026-12-24 |
 
-> 本文是 L14.3「DDL 同步链路」的第 1 篇，钉「协议与发布端为什么没有 DDL 的位置」。下一篇[《逻辑解码：输出插件够不着 DDL》](逻辑解码支持DDL/index.md)钉「原生解码侧为什么够不着」；再往后[《DDL 同步：一条最小侵入的实现链路》](pg15逻辑复制支持DDL.md)讲接口层到 apply worker 的完整设计。锚点句法 `src/...:行号` 以 REL_18_7（commit `f5c41f6681c910b3f69951bf6fb97c6d74605d25`，树内已核）为准；openGauss 一节锚的是 openGauss-server 树，另行标注。
+> 本文是独立合集 L6「DDL 同步与扩展设计」的第 1 篇，钉「协议与发布端为什么没有 DDL 的位置」。下一篇[《逻辑解码：输出插件够不着 DDL》](逻辑解码支持DDL/index.md)钉「原生解码侧为什么够不着」；再往后[《DDL 同步：一条最小侵入的实现链路》](pg15逻辑复制支持DDL.md)讲接口层到 apply worker 的完整设计。锚点句法 `src/...:行号` 以 REL_18_7（commit `f5c41f6681c910b3f69951bf6fb97c6d74605d25`，树内已核）为准；openGauss 一节锚的是 openGauss-server 树，另行标注。
+
+## 先辨认两种看起来很像的消息
+
+[切换两端加列顺序](/labs/logical-replication/#schema)。在发布端给订单加一个可空的 note 列。假定发布所有列，订阅端的新列也能接受 NULL。
+
+| 先做什么 | 接着观察什么 | 能得出什么结论 |
+| --- | --- | --- |
+| 只在发布端 ADD COLUMN | 在订阅端查看表结构 | 新列没有自动出现 |
+| 发布端再写一行带 note 的数据 | 看订阅端日志中的 missing replicated column | 新的关系描述到达了，目标表还缺列 |
+| 先在订阅端加兼容列，再改发布端并写入 | 在订阅端读回 note | 映射成功，应用进程可继续写行 |
+
+在[协议实验](./逻辑复制源码分析.md)中，第一次收到的 R 消息告诉订阅端如何解释后面的 I。把报文里的表名、列名和类型列出来，再问一个问题，能据此还原列默认值、检查约束、索引和依赖对象吗？这些信息超出了关系描述的用途。源码可对读 `logicalrep_write_rel` 和 `logicalrep_report_missing_or_gen_attrs`。
+
+本例只讨论新增可空列。修改类型、改名、删除列之前，要把尚未回放的旧格式消息也纳入迁移计划。扩展实现的评估方法见[第三方 DDL 实验](./pglogical支持DDL搭建教程.md)。
 
 一条 `ALTER TABLE` 在发布端执行成功，订阅端的同名表纹丝不动——DML 早就复制过去了，DDL 却没有任何效果。这是逻辑复制最常被问到的第一个问题。
 

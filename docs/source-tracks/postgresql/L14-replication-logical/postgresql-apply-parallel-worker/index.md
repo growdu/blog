@@ -11,7 +11,7 @@ tags:
   - streaming
   - 源码分析
   - applyparallelworker
-description: "PG 16 引入的 streaming=parallel 选项允许单个大事务在 apply 阶段被切分为多个 stream,并行地由多个 worker 进程同时处理,极大加速大事务的同步延迟。"
+description: "跟踪两笔交错事务的 worker 分配、文件回退和提交等待，区分流式分段与事务间并行。"
 ---
 
 # 并行 Apply：运行机制
@@ -21,47 +21,37 @@ description: "PG 16 引入的 streaming=parallel 选项允许单个大事务在 
 
 ## 一、什么是 Apply Parallel Worker
 
-PG 16 引入的 `streaming=parallel` 选项允许**单个大事务**在 apply 阶段被切分为多个 stream,**并行**地由多个 worker 进程同时处理,极大加速大事务的同步延迟。
+假设 A 的第一段已经到达，接着收到 B，再收到 A 的第二段。订阅端可以让 W1 一边应用 A，一边让 W2 处理 B。A 的两段共用 W1 的本地事务。发布端先提交 B，订阅端也得先完成 B。
 
-### 1.1 跟"普通 apply"对比
-
-| 维度 | 普通 apply | apply parallel worker |
-| --- | --- | --- |
-| **并行粒度** | 无(单事务串行) | 单事务内多 stream |
-| **进程模型** | 1 个 apply worker | 1 leader + N parallel worker |
-| **数据流** | leader 直接 apply | leader 转发 stream 给 parallel worker |
-| **触发条件** | 默认 | `streaming=parallel` |
-| **commit 顺序** | 自然 | 必须按 publisher commit LSN 顺序 |
-| **死锁风险** | 低 | 中(并发 apply 不同 stream) |
-
-### 1.2 解决什么问题
+[切换两个名额、一个名额和发送超时](/labs/logical-replication/#parallel)。停在 A 后段，注意哪个进程接收它。再走到 B 提交，观察谁在等待。
 
 ```mermaid
-flowchart LR
-    A[publisher 大事务<br/>10 万条 INSERT]::: root --> B[WAL stream]
-    B --> C[leader apply worker<br/>串行 apply]::: cold
-    C --> D[订阅端延迟 30min]
-    E[publisher 大事务]::: root --> F[WAL stream]
-    F --> G[leader 切分 stream]
-    G --> H[PA worker 1]
-    G --> I[PA worker 2]
-    G --> J[PA worker N]
-    H --> K[并行 apply]::: hot
-    I --> K
-    J --> K
-    K --> L[订阅端延迟 3min]
-    classDef root fill:#dcfce7,stroke:#15803d
-    classDef hot fill:#fee2e2,stroke:#dc2626
-    classDef cold fill:#e5e7eb,stroke:#6b7280
+sequenceDiagram
+    participant L as Leader
+    participant X as W1
+    participant Y as W2
+    L->>X: A 第一段
+    L->>Y: B 第一段
+    L->>X: A 第二段
+    L->>Y: 提交 B
+    Y-->>L: B 完成
+    L->>X: 提交 A
+    X-->>L: A 完成
 ```
 
-**核心收益**:大事务 apply 延迟从 O(N) 降到 O(N / parallel_workers)。
+### 逐段对照 PG18 源码
 
-### 1.3 重要的边界
+| 决策 | 源码位置 | 观察点 |
+| --- | --- | --- |
+| A 首段 | worker.c 1532–1535 | 只有 first_segment 才尝试分配进程 |
+| 登记归属 | applyparallelworker.c 499–511 | XID 对应一个 winfo，后续片段沿用映射 |
+| B 没拿到名额 | worker.c 1549、2193 | leader 暂存变更，到流式提交时回读 |
+| B 拿到名额 | worker.c 2207–2210 | 发出提交消息后调用 pa_xact_finish |
+| 等待完成 | applyparallelworker.c 1649 | 等待返回后记录位置映射，随后释放 worker |
 
-- **不是事务间并行**:并行粒度是"单事务内多 stream",**不同事务之间仍串行**
-- **必须保持 commit 顺序**:即使 PA worker 并行 apply stream,**最终 commit 必须按 publisher commit LSN 顺序**
-- **publisher/subscriber schema 可能不一致**:publisher 没有唯一键,subscriber 有 → 可能产生依赖关系导致冲突
+即使只有一个大事务，订阅端提前执行部分变更，也可能缩短发布端提交后的等待。增加名额只对有更多可并行事务的负载有帮助。若发布端没有发出流式片段，这条路径就不会触发。
+
+下文的 C 示例用于说明控制流程，具体签名、锁和调用位置以实验台链接的 PG18 源码为准。
 
 ## 二、整体架构
 
@@ -108,7 +98,7 @@ flowchart TB
 | --- | --- | --- | --- |
 | **Apply Launcher** | bgworker | 启动/管理 apply worker | `launcher.c::ApplyLauncherMain` |
 | **Apply Worker(leader)** | bgworker | 接收 WAL stream,管理 PA worker,推进 origin | `worker.c::ApplyWorkerMain` |
-| **Parallel Apply Worker** | bgworker | 处理单个 stream 块,apply DML | `applyparallelworker.c::ParallelApplyWorkerMain` |
+| **Parallel Apply Worker** | bgworker | 处理分配到的流式事务,apply DML | `applyparallelworker.c::ParallelApplyWorkerMain` |
 
 ### 2.3 数据流
 
@@ -558,21 +548,9 @@ pa_unlock_stream(xid);
 
 ### 6.3 文件 spill(partial serialize)
 
-如果 PA worker 还没空闲,leader 怎么办?
+区分两次决定。首段没有分到 worker，整笔事务由 leader 暂存。已经分到 worker 后，若共享消息队列持续无法写入，leader 可以把剩余消息转存到文件，仍由原 worker 应用。
 
-```c
-/* applyparallelworker.c */
-void pa_switch_to_partial_serialize(ParallelApplyWorkerInfo *winfo,
-                                      StringInfo s)
-{
-    /* 把当前 stream chunk 写到文件 */
-    open_file_for_partial_serialize(...);
-    fwrite(s->data, s->len, 1, fp);
-    /* PA 完成当前事务后,先读这些文件,再继续 */
-}
-```
-
-**触发条件**:`pa_send_data` 阻塞超过超时(`stream_apply_timeout`,默认 `300s`)。
+在 `applyparallelworker.c` 中搜索 `SHM_SEND_TIMEOUT_MS`。PG18 此处有约十秒的内部重试预算。以提交消息为例，跟踪 `worker.c:2218–2230` 的模式切换、文件写入和 `FS_SERIALIZE_DONE`，最后仍需等待原 worker 完成。
 
 ## 七、Worker Pool 设计
 
@@ -792,138 +770,38 @@ void HandleParallelApplyMessageInterrupt(void)
 }
 ```
 
-## 十、配置参数
+## 十、如何验证并行回放
 
-### 10.1 相关 GUC
-
-| 参数 | 默认值 | 范围 | 说明 |
-| --- | --- | --- | --- |
-| `max_parallel_apply_workers_per_subscription` | 2 | [0, 262143] | 每个 subscription 最多并行 worker 数 |
-| `streaming` | `on` | `off/on/parallel` | 是否启用 streaming |
-| `parallel_leader_participation` | `on` | - | leader 是否参与并行(默认参与) |
-| `disable_on_error` | `off` | - | 出错时是否 disable subscription |
-| `stream_apply_timeout` | `300s` | - | stream apply 超时(超时则 spill) |
-
-### 10.2 推荐配置
+在订阅端先核对配置和订阅选项。PG18 默认使用 parallel，实际能否分配还受每订阅上限、全局逻辑复制进程和后台进程容量约束。
 
 ```sql
--- 启用并行 apply
-ALTER SUBSCRIPTION my_sub SET (streaming = parallel);
-
--- 提高并行度(根据 CPU 核数 + 内存)
-ALTER SYSTEM SET max_parallel_apply_workers_per_subscription = 8;
-SELECT pg_reload_conf();
-
--- 大事务场景调优
-ALTER SYSTEM SET logical_decoding_work_mem = '2GB';
-
--- 监控是否触发 spill
--- 看 log: "pa_switch_to_partial_serialize"
+SELECT name, setting, context FROM pg_settings
+WHERE name IN ('max_parallel_apply_workers_per_subscription',
+               'max_logical_replication_workers','max_worker_processes');
+SELECT subname, substream FROM pg_subscription;
+SELECT subname, worker_type, pid, leader_pid, received_lsn
+FROM pg_stat_subscription
+ORDER BY subname, leader_pid, pid;
 ```
 
-## 十一、监控与诊断
+`substream` 中 p 表示 parallel，t 表示 on，f 表示 off。用 psql 的 `\watch 1` 重复最后一条查询，观察 parallel apply 行的 leader_pid。并行进程的 received_lsn 为空，不能用它推算回放延迟。短事务也可能在两次采样之间完成。
 
-### 11.1 关键视图
+在发布端同时采样以下计数。对同一个槽比较两次结果，注意统计重置时间。stream_count 增加只能证明发生了流式解码，无法单独证明订阅端使用了并行进程。
 
 ```sql
--- 查看每个 subscription 的接收/应用进度
-SELECT pid, received_lsn, latest_end_lsn,
-       (latest_end_lsn - received_lsn) AS apply_lag_bytes
-  FROM pg_stat_subscription;
-
--- 查看 publisher 端 replication 状态
-SELECT pid, application_name, state, sync_state,
-       (sent_lsn - replay_lsn) AS bytes_pending
-  FROM pg_stat_replication;
-
--- 查看后台 worker 类型
-SELECT pid, backend_type, application_name
-  FROM pg_stat_activity
- WHERE backend_type LIKE '%logical%'
- ORDER BY pid;
+SELECT slot_name, stream_txns, stream_count, stream_bytes,
+       spill_txns, spill_bytes, stats_reset
+FROM pg_stat_replication_slots;
 ```
 
-### 11.2 日志关键字
+### 设计一次有对照的测试
 
-| 日志关键字 | 含义 |
-| --- | --- |
-| `pa_launch_parallel_worker` | 启动 PA worker |
-| `pa_free_worker` | 释放 PA worker |
-| `pa_switch_to_partial_serialize` | spill 到文件(性能问题征兆) |
-| `pa_lock_stream` | 死锁防护触发 |
-| `parallel apply worker for subscription "X" will stop` | worker 退出 |
+在隔离环境固定表结构、索引、数据量和网络条件。先运行一笔大事务，再运行两笔同时写不同主键范围的大事务。分别在 streaming 为 on 和 parallel 时记录发布端提交到订阅端新查询首次看到标记行的时间。
 
-### 11.3 火焰图分析(配合上篇)
+如果 stream_count 没增长，先检查发布端的 `logical_decoding_work_mem` 和事务规模。若发生流式传输但订阅端没观察到 worker，检查订阅选项、进程额度和采样间隔。若进程在等待锁，继续检查 `pg_stat_activity` 与 `pg_blocking_pids(pid)`。
 
-| 火焰图热函数 | 问题 | 优化 |
-| --- | --- | --- |
-| `pa_send_data` | PA 处理慢,leader 等待 | 增加 max_parallel_apply_workers |
-| `shm_mq_send` | shm_mq 阻塞 | spill;或减少并发事务数 |
-| `pa_switch_to_partial_serialize` | 频繁 spill | 增大 stream_apply_timeout,或 PA worker 不够 |
-| `pa_lock_stream` | 频繁加锁 | publisher/subscriber schema 应一致 |
+## 参考
 
-## 十二、常见误区与最佳实践
-
-### 12.1 三大误区
-
-#### 误区 1:以为并行 = 跨事务并行
-
-```text
-❌ 错:开启 streaming=parallel 后,事务 A 和事务 B 会并行 apply
-✅ 对:并行粒度是"单事务内多 stream",事务 A 和事务 B 仍按 commit LSN 顺序串行
-```
-
-#### 误区 2:`max_parallel_apply_workers_per_subscription` 越大越好
-
-```text
-事实:
-- 过大 → 死锁概率增加(PA 之间竞争 row lock)
-- 过大 → shm 资源消耗
-- 推荐:CPU 核数的 50%~75%
-```
-
-#### 误区 3:publisher/subscriber schema 不一致没关系
-
-```text
-事实:
-- publisher 无 PK、subscriber 有 PK → 高概率死锁(详见源码注释)
-- 推荐:subscriber 表结构应"≥ publisher",最好完全一致
-```
-
-### 12.2 最佳实践
-
-| 场景 | 推荐配置 |
-| --- | --- |
-| 大事务(< 1GB) | `streaming=parallel` + `max_parallel_apply_workers_per_subscription=4` |
-| 大量小事务 | 不开 streaming=parallel(默认 on 即可) |
-| subscriber 性能强 | 调高 `parallel_apply_workers` |
-| 跨大洲复制 | 考虑 `streaming=on` + `parallel_apply_workers=2` |
-| schema 差异大 | **不要开** `streaming=parallel` |
-
-## 十三、源码结构速查
-
-| 文件 | 行数 | 关键函数 |
-| --- | --- | --- |
-| `applyparallelworker.c` | 1646 | `pa_launch_parallel_worker`、`pa_allocate_worker`、`pa_find_worker`、`pa_free_worker`、`pa_send_data`、`pa_switch_to_partial_serialize`、`pa_lock_stream`、`LogicalParallelApplyLoop`、`ParallelApplyWorkerMain` |
-| `worker.c` | 5239 | `ApplyWorkerMain`、`apply_handle_stream_start/stop/chunk/commit/abort`、`pa_launch_parallel_worker` 调用点 |
-| `launcher.c` | 1394 | `ApplyLauncherMain`(launcher 主循环) |
-| `worker_internal.h` | - | `ParallelApplyWorkerShared`、`ParallelApplyWorkerInfo` 定义 |
-| `logicalworker.h` | - | `ParallelApplyWorkerMain`、`HandleParallelApplyMessageInterrupt`、`ProcessParallelApplyMessages`、`IsLogicalParallelApplyWorker` |
-
-## 十四、参考
-
-- **PG 18 源码**:
-  - `src/backend/replication/logical/applyparallelworker.c`
-  - `src/backend/replication/logical/worker.c`
-  - `src/backend/replication/logical/launcher.c`
-  - `src/include/replication/{logicalworker,worker_internal}.h`
-- **官方文档**:
-  - `Documentation/logical-replication.sgml`
-  - `Documentation/subscription.sgml`
-- **设计论文 / 邮件列表**:
-  - PG 16 commit `7c1eba0` "Introduce logical replication apply worker pool"
-  - PG 16 commit `4938d6b` "Introduce streaming=parallel"
-- **配套文章**(本博客):
-  - 《PostgreSQL 逻辑复制吞吐量与速率测试》
-  - 《PostgreSQL 逻辑复制 streaming 与 spill 文件》
-  - 《PostgreSQL 逻辑复制火焰图实战》
+- [PG18 订阅选项](https://www.postgresql.org/docs/18/sql-createsubscription.html)
+- [PG18 统计视图](https://www.postgresql.org/docs/18/monitoring-stats.html)
+- [并行进程实现](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/applyparallelworker.c#L1649)

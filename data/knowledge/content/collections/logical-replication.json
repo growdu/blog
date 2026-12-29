@@ -109,7 +109,12 @@
           "text": "从 UPDATE 看到订阅端提交",
           "href": "/labs/logical-replication/#update"
         }
-      ]
+      ],
+      "exercise": {
+        "question": "发布端刚执行 UPDATE，订阅端为什么还读到 100？",
+        "task": "在发布端分别提交和回滚一次更新，在订阅端用新查询记录金额。",
+        "answer": "写入者可以先看见自己的修改。只有发布端提交、订阅端处理并提交后，订阅端新快照才能看到新值。再做一笔可验证的提交，排除复制停滞。"
+      }
     },
     "L2": {
       "boundary": "跟踪 WAL 记录如何按事务重组，理解目录快照的作用。",
@@ -153,8 +158,21 @@
         {
           "text": "切换 A 事务提交或回滚",
           "href": "/labs/logical-replication/#decode"
+        },
+        {
+          "text": "用保存点验证父子队列的归并顺序",
+          "href": "/labs/logical-replication/#child"
+        },
+        {
+          "text": "比较建槽的两道门槛与快速路径",
+          "href": "/labs/logical-replication/#snapshot"
         }
-      ]
+      ],
+      "exercise": {
+        "question": "后写入的事务能先被回放吗？",
+        "task": "用两个会话分别修改订单 1 和 2，先提交第二个事务。",
+        "answer": "可以。两行互不阻塞时，普通解码路径先输出已提交的事务。再回滚第一个事务，检查第二行不会跟着撤销。"
+      }
     },
     "L3": {
       "boundary": "追踪 pgoutput 发出的变更，区分发送、确认和保留位置。",
@@ -184,10 +202,19 @@
       ],
       "labs": [
         {
+          "text": "改变金额，拆解 pgoutput 的 I、U、D 消息",
+          "href": "/labs/logical-replication/#filter"
+        },
+        {
           "text": "对比反馈中断前后的 WAL 保留位置",
           "href": "/labs/logical-replication/#slot"
         }
-      ]
+      ],
+      "exercise": {
+        "question": "订单从 99 涨到 100，为什么消息首字节是 49？",
+        "task": "设发布条件为金额至少 100，在实验台交换新旧值并逐字段查看。",
+        "answer": "十六进制 49 对应 I。旧行不在范围内，订阅端需要插入。反向移动会得到 44，即 D。只有两边都在范围内才是 U。"
+      }
     },
     "L4": {
       "boundary": "跟随一条 UPDATE 从表同步进入常规回放，定位缺行和唯一键冲突。",
@@ -234,7 +261,12 @@
           "text": "比较缺行与主键重复",
           "href": "/labs/logical-replication/#conflict"
         }
-      ]
+      ],
+      "exercise": {
+        "question": "同一个事务中先更新订单 2，再发现订单 1 缺失，订单 2 会回滚吗？",
+        "task": "比较缺行和主键重复两条分支，并标出错误发生时的事务边界。",
+        "answer": "缺行跳过那一行，无其他错误时订单 2 可以提交。换成唯一键冲突，整个事务回滚。"
+      }
     },
     "L5": {
       "boundary": "结合复制槽统计和 worker 状态，判断大事务落盘、并行回放和延迟。",
@@ -283,8 +315,17 @@
         {
           "text": "切换 streaming 与并行 worker",
           "href": "/labs/logical-replication/#stream"
+        },
+        {
+          "text": "跟踪交错事务的进程分配与提交等待",
+          "href": "/labs/logical-replication/#parallel"
         }
-      ]
+      ],
+      "exercise": {
+        "question": "明明启用了 parallel，为什么订阅端还有临时文件？",
+        "task": "分别选有空闲和无空闲 worker，再关闭 streaming，对照临时文件位置。",
+        "answer": "无空闲并行进程时可在订阅端暂存片段。关闭流式传输后，发布端可能因解码内存压力落盘。两种情况需查不同实例。"
+      }
     },
     "L6": {
       "boundary": "区分 PG18 内置能力和扩展提案，分析 DDL 顺序、对象映射与生命周期。",
@@ -365,7 +406,12 @@
           "text": "改变两端加列顺序",
           "href": "/labs/logical-replication/#schema"
         }
-      ]
+      ],
+      "exercise": {
+        "question": "发布端加了列，为什么第一条新 DML 才报错？",
+        "task": "切换两端加列顺序，观察关系描述和映射失败的步骤。",
+        "answer": "PG18 不自动复制 DDL。使用新列的关系描述到达后，订阅端需要兼容的本地列。对可空新列可先改订阅端。"
+      }
     },
     "L7": {
       "boundary": "对照不同实现，分析并行解码、DDL 传输和跨数据库适配的约束。",
@@ -444,7 +490,12 @@
           "text": "改变两端加列顺序",
           "href": "/labs/logical-replication/#schema"
         }
-      ]
+      ],
+      "exercise": {
+        "question": "如何判断一份 DDL 同步方案能否安全重放？",
+        "task": "选一份扩展方案，写下 DDL 在哪记录、怎样排序、崩溃后从哪里继续。",
+        "answer": "用同一事务中的加列和写入新列验证顺序，再考虑回滚和断线重试。逐项查找事务边界、对象映射和恢复依据。仅有传输消息无法证明这些性质。"
+      }
     }
   },
   "migration_note": "原 PostgreSQL L14 和 L15 的文章保留原路径，按主题归入七个系列。新增文章使用独立合集目录。"

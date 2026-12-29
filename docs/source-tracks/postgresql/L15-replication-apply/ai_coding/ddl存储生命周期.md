@@ -1,13 +1,10 @@
 ---
-description: "可以，下面我直接给你一版接近 PostgreSQL patch 风格的 LogLogicalDDLMessage() 实现草稿。它的设计核心是：复用 PostgreSQL 现有 generic logical decoding message 的 WAL 记录格式与写入路径。现有源码里，xl_lo…"
+title: "设计草稿 · DDL 消息的存储与生命周期"
+description: "探索如何将事务中的 DDL 命令序列化到通用逻辑消息，并区分内存对象、WAL 载荷和订阅端回放。"
 ---
-可以，下面我直接给你一版**接近 PostgreSQL patch 风格**的 `LogLogicalDDLMessage()` 实现草稿。它的设计核心是：**复用 PostgreSQL 现有 generic logical decoding message 的 WAL 记录格式与写入路径**。现有源码里，`xl_logical_message` 记录了 `dbId`、`transactional`、`prefix_size`、`message_size` 和 payload；`LogLogicalMessage()` 会走 `XLogBeginInsert()` / `XLogRegisterData()` / `XLogInsert(RM_LOGICALMSG_ID, XLOG_LOGICAL_MESSAGE)`，并带上 `XLOG_INCLUDE_ORIGIN` 标记。([doxygen.postgresql.org][1])
+# 设计草稿 · DDL 消息的存储与生命周期
 
-先说一句定位：
-
-> `LogicalDDLCommand` 本身只是**后端内存里的瞬时结构**；真正持久化和被 logical decoding 看到的，是它**序列化后的 payload**，并且它会被写成一条 **transactional logical decoding message** 进入 WAL。`pg_logical_emit_message(transactional => true, ...)` 的官方文档也是这个语义：把 generic message 通过 WAL 提供给 logical decoding plugin。([PostgreSQL][2])
-
----
+本文提出一个扩展方案。LogicalDDLCommand 和 LogLogicalDDLMessage 是拟议的结构与函数，PG18 上游已有的接口是 LogLogicalMessage。阅读时沿着后端内存、序列化载荷、事务提交和订阅端执行四个阶段，分别判断数据由谁持有、何时可见，以及回滚时如何处理。
 
 # 1. 设计选择
 

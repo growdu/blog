@@ -10,7 +10,7 @@
       "order": 0,
       "role": "core",
       "status": "published",
-      "summary": "从一条 UPDATE 出发，理解 PostgreSQL 18 逻辑复制的搭建、事务解码、协议传输与订阅端回放。",
+      "summary": "在两个 PG18 实例上复制一笔订单，分别验证提交和回滚，并沿更新路径定位源码。",
       "spine": true
     },
     {

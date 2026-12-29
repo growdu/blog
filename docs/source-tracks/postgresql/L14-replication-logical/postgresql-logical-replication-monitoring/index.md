@@ -1,5 +1,5 @@
 ---
-description: "从发布端的复制槽和反馈位置，到订阅端的表状态和冲突计数，用两次采样诊断逻辑复制。"
+description: "用三组只读查询区分表同步、进程等待、回放错误和发布端槽滞留，再做增量采样。"
 ---
 # 逻辑复制：监控视图与诊断 SQL
 
@@ -7,7 +7,7 @@ description: "从发布端的复制槽和反馈位置，到订阅端的表状态
 | --- | --- | --- |
 | growdu | 初稿，结合 PostgreSQL 18 dev 源码 + 6 张系统视图 + 8 个端到端可执行脚本 | 2026-08-27 |
 
-> 本文是「PostgreSQL 逻辑复制系列」的第 N 篇。配套源码版本：PostgreSQL 18 dev（`~/cwork/postgresql`）。同系列前文：
+> 开篇诊断按 PostgreSQL 18 整理。后面的历史脚本来自开发版本，跨实例时需要分开采样。可先补读以下专题。
 >
 > - [PostgreSQL 逻辑复制表的生命周期：从 `pg_replication_slots` 到 `pg_subscription_rel` 的全景图](../../L08-catalog/postgresql-logical-replication-tables-lifecycle/index.html)
 > - [PostgreSQL 逻辑复制的 worker 模型：launcher、apply worker、tablesync worker 的进程拓扑](../postgresql-logical-replication-worker-model/index.html)
@@ -15,15 +15,54 @@ description: "从发布端的复制槽和反馈位置，到订阅端的表状态
 > - [PostgreSQL 逻辑复制订阅参数全解：从 run_as_owner 到 disable_on_error](../../L12-commands/postgresql-logical-replication-options/index.html)
 > - [PostgreSQL 逻辑复制 spill 文件深度拆解：写-读-清 三阶段与 TPC-C 100WH 增长模型](../postgresql-logical-replication-spill-deep-dive/index.html)
 
-监控逻辑复制这件事，"看 `pg_stat_subscription` 一眼够不够？"——**不够**。原因有三：
+## 订单仍是 100，先去哪里查？
 
-1. **视图分两层**：publisher 端是 `pg_stat_replication` + `pg_stat_replication_slots` + `pg_replication_slots`，subscriber 端是 `pg_stat_subscription` + `pg_stat_subscription_stats` + `pg_subscription_rel`。只看一边，等于闭一只眼看路况。
-2. **计数与速率**。`pg_stat_replication_slots` 按槽累加统计。取两次读数之差，除以实际经过的秒数，得到窗口平均速率。
-3. **延迟有 4 段**：publisher WAL 已生成 → walsender 已发出 → apply worker 已收到 → 已 apply commit。这 4 段对应 4 个不同 LSN，**哪一段大，定位方向完全不同**。只看 `latest_end_lsn`，等于只看到路口不看到高速。
+沿用[双实例实验](../learning-path/13-logical-replication.md)。发布端已提交 120，报表库用新快照查询仍是 100。以下 SQL 均为只读。建议在自动提交模式下间隔几秒采样两次，对照同一订阅的进度和错误增量。
 
-本文用一张 ER 图把六张视图 + 三张 catalog 表串起来，再给出 **8 个端到端可执行脚本**（覆盖：全链路一屏、5 分钟窗口吞吐、4 段 lag 拼接、sync 状态机、worker 水位、错误冲突、spill 健康、slot 长跑体检），最后给出 bash 实时刷新 + Prometheus 接入 + 告警阈值表 + 修改指南**。脚本需按实例拓扑和版本调整，告警阈值请按业务基线设定。
+**第一站，确认订阅、表和进程。** 在订阅端目标数据库查询。即使进程未启动，也要保留订阅这一行。
 
----
+```sql
+SELECT s.subname, s.subenabled, s.subslotname, r.srsubstate,
+       w.worker_type, w.pid, w.received_lsn, w.last_msg_receipt_time,
+       a.wait_event_type, a.wait_event, pg_blocking_pids(w.pid) AS blockers
+FROM pg_subscription s
+LEFT JOIN pg_subscription_rel r ON r.srsubid = s.oid
+  AND r.srrelid = to_regclass('public.orders')
+LEFT JOIN pg_stat_subscription w ON w.subid = s.oid
+LEFT JOIN pg_stat_activity a ON a.pid = w.pid
+WHERE s.subdbid = (SELECT oid FROM pg_database WHERE datname = current_database())
+  AND s.subname = 'orders_sub';
+```
+
+- 查不到订阅，先确认当前库和订阅名。表状态为空时核对目标表是否存在、是否加入订阅。
+- 表还没到 r，结合表同步 worker、日志和下一条查询的同步错误计数定位。[推演 COPY 交接](/labs/logical-replication/#sync)。
+- enabled 为真但没有主 apply PID，留意反复退出、连接异常和 worker 配额。若有多个 worker，分别查看，其他表的同步 worker 也可能出现在结果里。
+- 有阻塞者时先查其事务和 SQL。等待某个锁与收到唯一键错误是两种不同情况。
+
+**第二站，在订阅端区分反复失败与进度前进但数据缺失。**
+
+```sql
+SELECT subname, apply_error_count, sync_error_count, confl_insert_exists,
+       confl_update_missing, confl_delete_missing, stats_reset
+FROM pg_stat_subscription_stats WHERE subname = 'orders_sub';
+```
+
+同一事务反复失败会多次计数。若错误持续增长，按日志中的表、键、事务位置定位。若缺行计数增长，检查目标行和本地写入记录。即使所有位置都在前进，也要对照 publication 的过滤条件逐行核验。详见[冲突判例](../../L15-replication-apply/postgresql-apply-conflict-handling/index.md)。
+
+**第三站，用第一站实际读到的 subslotname 回发布端找发送进程。** 示例使用默认槽名。订阅名称与槽名可以不同。
+
+```sql
+SELECT s.slot_name, s.active, s.wal_status, s.invalidation_reason,
+       s.restart_lsn, s.confirmed_flush_lsn, p.state, p.sent_lsn, p.flush_lsn,
+       pg_wal_lsn_diff(pg_current_wal_lsn(),s.restart_lsn) AS distance_bytes
+FROM pg_replication_slots s
+LEFT JOIN pg_stat_replication p ON p.pid = s.active_pid
+WHERE s.slot_type = 'logical' AND s.slot_name = 'orders_sub';
+```
+
+该查询用于主库发布端。先看槽是否失效和是否活跃。若确认位置前进而 restart_lsn 落后，继续查长事务和解码重启点。[切换反馈中断](/labs/logical-replication/#slot)看看哪一条线会停下。distance_bytes 是发布端 WAL 地址距离，包含其他事务的 WAL，不能换算成剩余订单数、等待秒数或实际目录大小。
+
+**恢复标准**。确认错误计数停止增长、目标表进入 r、同一事务涉及的行均符合预期。再提交一笔有唯一标识的新变化，验证它也能到达。此前缺失的历史行需要单独核对。
 
 ## 一、先看一张图：六视图 + 三表的总线
 

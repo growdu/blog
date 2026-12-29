@@ -14,12 +14,12 @@ tags:
   - Logical Decoding
   - MVCC
   - 源码分析
-description: "逻辑解码的核心矛盾:我们要在 WAL 记录中\"还原\"当时的元组,但元组中的 tid 是 catalog 表的(系统表),而 catalog 表本身也在被并发修改。要读 catalog 的历史版本,只能靠 MVCC 快照。"
+description: "从建槽等待实验理解目录快照的两道事务号门槛，并对照无旧事务时的快速路径。"
 ---
 
 # SnapBuild：目录快照子系统
 
-> 配套源码:`~/cwork/postgresql/src/backend/replication/logical/snapbuild.c`(REL_18_7,2116 行)
+> 配套源码:`~/cwork/postgres/src/backend/replication/logical/snapbuild.c`(fc1dbe144d2)
 >
 > 读完本文你会理解:
 > 1. **为什么逻辑复制需要独立的"目录快照"机制** —— 不能用普通 MVCC 快照
@@ -51,15 +51,48 @@ description: "逻辑解码的核心矛盾:我们要在 WAL 记录中\"还原\"�
 
 ## 一、为什么需要 snapbuild?
 
-逻辑解码的**核心矛盾**:我们要在 WAL 记录中"还原"当时的元组,但元组中的 **tid 是 catalog 表的(系统表)**,而 catalog 表本身**也在被并发修改**。要读 catalog 的历史版本,只能靠 **MVCC 快照**。
+假设周一写入一行订单，周二表结构发生变化，周三才解码周一的 WAL。解码器要按当时的列定义理解元组。TID 只标识元组的物理位置，无法提供那一刻的表定义。SnapBuild 为历史目录查询构造可见性信息。
 
-但 **普通的 MVCC 快照不能直接用**,原因有三:
+### 为什么建槽有时要等两批事务？
 
-| 问题 | 普通 MVCC 快照 | snapbuild 自定义快照 |
-|------|----------------|---------------------|
-| **CLOG 可见性** | 基于"提交后 commit log 才有效" | 待解码事务的提交可能在"未来"才发生 |
-| **xip 语义** | `xip` = 正在运行的事务 | `xip` = **已提交且修改了 catalog** 的事务 |
-| **subxip 跟踪** | 需要 suboverflow 防护 | 因为只看"已提交",**不关心子事务 overflow** |
+打开[快照状态机](/labs/logical-replication/#snapshot)，选择“有旧事务”。以新建槽为例，假设已满足初始 xmin 下限，下面只追踪 `SnapBuildFindSnapshot` 的常规路径，忽略事务号回卷。
+
+| 读到的 oldest / next | 进入的状态 | 下一步等什么 |
+| --- | --- | --- |
+| 90 / 100 | BUILDING_SNAPSHOT | 记住 100，等开始观察前就存在的事务结束 |
+| 100 / 110 | FULL_SNAPSHOT | 目录快照已经完整，记住 110，等过渡期开始的事务结束 |
+| 110 / 120 | CONSISTENT | 清除阶段门槛，按解码起点等条件判断后续输出 |
+
+假设事务 105 在第二条记录之前写了第一行，之后又写了第二行。即使现在能正确解释第二行，也可能漏掉第一行。第二道门槛保护的是整笔事务的完整性。试着把第二条记录的 oldest 改成 99，它仍未越过第一道门槛。
+
+再选“无旧事务”。`snapbuild.c:1334` 发现 oldest 等于 next，直接走到 1349。在恢复已有解码上下文时，还可能复用磁盘快照。建新槽和要求完整快照的路径受 1364 附近的条件限制。
+
+### 在两个会话观察等待
+
+在启用逻辑解码的独立测试库里，用会话 A 执行以下语句。显式分配事务号很重要，单独 BEGIN 可能没有 XID。
+
+```sql
+BEGIN;
+SELECT pg_current_xact_id(), pg_backend_pid();
+```
+
+保持 A 打开，在有复制权限的会话 B 中执行以下语句。确保有空闲槽。超时用来限制等待，临时槽随会话结束释放。
+
+```sql
+SET statement_timeout = '60s';
+SELECT * FROM pg_create_logical_replication_slot('lr_wait','pgoutput',true);
+RESET statement_timeout;
+```
+
+在 A 中查询 B 的等待，再执行 ROLLBACK。若 B 已进入等待，可看到它等待事务结束。其他并发事务和运行事务记录的产生时间也会影响耗时。视图只能显示等待事件，不能直接读出 SnapBuild 状态。
+
+```sql
+SELECT pid, wait_event_type, wait_event, pg_blocking_pids(pid)
+FROM pg_stat_activity
+WHERE query LIKE 'SELECT * FROM pg_create_logical_replication_slot(%'
+  AND state = 'active';
+ROLLBACK;
+```
 
 snapbuild.c 的设计哲学(见文件顶部 `src/backend/replication/logical/snapbuild.c:29` 起的注释):
 
@@ -261,61 +294,22 @@ typedef enum
 
 **这是 snapbuild 最核心的设计**。状态机由 `xl_running_xacts` 记录驱动,**经历至少 2 次 xl_running_xacts 记录**才能到达 CONSISTENT。
 
-### 3.1 状态转换图
+### 3.1 状态转换
 
 ```mermaid
 stateDiagram-v2
-    [*] --> START: 启动<br/>AllocateSnapshotBuilder
-
-    START --> BUILDING_SNAPSHOT: 看到 running_xacts #1<br/>(有正在运行的 xid)<br/>SnapBuildFindSnapshot
-
-    START --> CONSISTENT: 看到 running_xacts #1<br/>(oldestRunningXid == nextXid)<br/>无人在跑
-
-    BUILDING_SNAPSHOT --> FULL_SNAPSHOT: 看到 running_xacts #2<br/>(#1 的人全跑完了)<br/>next_phase_at <= oldestRunningXid
-
-    FULL_SNAPSHOT --> CONSISTENT: 看到 running_xacts #3<br/>(#2 的人全跑完了)<br/>所有"老 tx"结束
-
-    CONSISTENT --> CONSISTENT: 看到任意 WAL 记录<br/>(Serialize 当前快照到磁盘)
-
-    CONSISTENT --> START: 重启 / slot 重建<br/>(不在代码里,用户层面)
+    START --> BUILDING_SNAPSHOT: 记录第一道边界
+    BUILDING_SNAPSHOT --> FULL_SNAPSHOT: 最老活跃事务越过或达到第一道边界
+    FULL_SNAPSHOT --> CONSISTENT: 最老活跃事务越过或达到第二道边界
+    START --> CONSISTENT: 满足下限且没有运行事务
 ```
 
-### 3.2 文字描述(对应 snapbuild.c:66-96 的图)
+### 3.2 区分解码与输出
 
-```
-   +-----------------+
-   |      START      |-----+
-   +-----------------+     |
-            |              |
-            | running_xacts #1
-            v              |
-   +-----------------+     v
-   | BUILDING_SNAPSHOT|--->|  (同状态退出)
-   +-----------------+
-            |
-            | running_xacts #2, #1 的人都结束
-            v
-   +-----------------+
-   |  FULL_SNAPSHOT  |----> (可解码, 但老 tx 还在跑)
-   +-----------------+
-            |
-            | running_xacts with zero xacts
-            v
-   +-----------------+
-   |    CONSISTENT   |<---+
-   +-----------------+    | (如果 START 看到的是 empty running_xacts)
-                          |
-       ↑   saved snapshot at running_xacts's lsn
-       |   (Serialize 到磁盘)
-       +-----------+
-```
+图中画出普通建槽路径以及从 START 直接进入一致状态的例子。构建途中若发现没有运行事务，也可以走快速路径。恢复已有快照另有条件。
 
-**三个"阶段"的作用**:
-- **START** → **BUILDING_SNAPSHOT**: 收集"我开始解码那一刻"之前所有正在运行的 xid 的提交信息
-- **BUILDING_SNAPSHOT** → **FULL_SNAPSHOT**: 等 START 时的 xid 全部结束 → 此刻之后启动的事务都可解码
-- **FULL_SNAPSHOT** → **CONSISTENT**: 等 FULL_SNAPSHOT 时的 xid 全部结束 → 此刻是"理想的初始 slot 位置"
+在 `SnapBuildProcessChange` 里看 FULL_SNAPSHOT 后哪些变化可以开始收集，再到 `SnapBuildCommitTxn` 看一致点之前如何调整输出起点。最后对照 `decode.c` 的 `DecodeTXNNeedSkip`。能处理一条行记录，并不保证它所属的事务可以输出。
 
-> **关键洞察**:CONSISTENT 不是"能解码的开始",而是"可以安全导出快照给用户读 user data"的位置。在 FULL_SNAPSHOT 之后,新事务**已经可以**被解码并发送给订阅者,但**不能保证和 user data 的一致性**(因为 catalog 可能改过)。只有 CONSISTENT 才能 export snapshot 给 `pg_dump` 类工具。
 
 ---
 
@@ -1428,7 +1422,7 @@ sequenceDiagram
 
 ### 14.1 源码
 
-- 配套源码:`~/cwork/postgresql/src/backend/replication/logical/snapbuild.c`(2116 行)
+- 配套源码:`~/cwork/postgres/src/backend/replication/logical/snapbuild.c`(2116 行)
 - 头文件:`src/include/replication/snapbuild.h`(101 行,对外 API)
 - 头文件:`src/include/replication/snapbuild_internal.h`(199 行,数据结构)
 - 协作模块:`src/backend/replication/logical/reorderbuffer.c`(reorder buffer)

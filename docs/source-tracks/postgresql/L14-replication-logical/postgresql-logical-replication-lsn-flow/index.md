@@ -18,12 +18,37 @@ tags:
   - restart_lsn
   - confirmed_flush_lsn
   - 源码分析
-description: "每个 segment 16MB(wal_segment_size,默认)。段文件名编码 LSN 的高地址: - 000000010000000000000003 表示 timeline 1,起始 LSN 0/03000000"
+description: "比较三次采样，读懂 confirmed_flush_lsn、restart_lsn 和候选位置的生效条件。"
 ---
 
 # 逻辑复制：LSN 推进全景
 
 > [打开 PG18 实验台 · 对比反馈中断前后的 WAL 保留位置](/labs/logical-replication/#slot)
+
+## 先读懂同一个槽的三次采样
+
+假设另一个尚未结束的事务 A 需要较早的 WAL，而消费者已经处理了后来提交的事务 B。以下是发布端同一条 WAL 时间线上的教学位置，斜线后为十六进制。
+
+| 时刻 | restart_lsn | confirmed_flush_lsn | 当前 WAL 末端 | 发生了什么 |
+| --- | --- | --- | --- | --- |
+| 收到反馈前 | 0/100 | 0/180 | 0/300 | B 已经可见，发布端还没收到新确认 |
+| 确认 B 后 | 0/100 | 0/280 | 0/300 | 确认点推进，A 仍可能需要旧记录 |
+| 候选点生效后 | 0/240 | 0/300 | 0/300 | 假定 A 结束并已建立有效候选，反馈达到候选生效位置 |
+
+第二行里，未确认距离只有 0x80，即 128 字节。从最早重启位置到 WAL 末端却有 0x200，即 512 字节。它们回答不同问题。先选择反馈到达，跳到最后一步。把末次反馈拖到 0/27F，确认点仍为 0/280。移到 0/2FF，确认点前进，重启点仍为 0/100。再用方向键增加一字节到 0/300，重启点才跳到 0/240。
+
+这三个位置分别对应 `logical.c` 中的确认点单调性检查（1945）、候选生效门槛（1972）和重启点赋值（1976）。0/300 是本例记录候选时的位置，实际运行时由解码器决定。
+
+```sql
+SELECT pg_wal_lsn_diff('0/300','0/280') AS unconfirmed_bytes,
+       pg_wal_lsn_diff('0/300','0/100') AS restart_distance_bytes;
+```
+
+前者包含未必属于此订阅的 WAL，后者也不能直接当作磁盘占用。WAL 以段文件为单位回收，还受其他保留条件影响。真实环境可从[监控篇的三站查询](../postgresql-logical-replication-monitoring/index.md)开始。
+
+**源码练习**。在 `src/backend/replication/logical/logical.c` 的 `LogicalIncreaseRestartDecodingForSlot` 中，区分候选重启位置 candidate_restart_lsn 与允许它生效的 candidate_restart_valid。
+
+再读 `LogicalConfirmReceivedLocation`，解释为什么 0/280 虽然大于 0/240，却仍达不到 0/300 这个生效条件。
 
 > 配套源码:`src/backend/replication/{walsender.c, slot.c, slotfuncs.c}` + `src/backend/replication/logical/*` + `src/include/access/xlogdefs.h`
 >

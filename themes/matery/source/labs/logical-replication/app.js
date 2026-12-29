@@ -43,10 +43,86 @@ function play() {
   $('play').textContent='Ⅱ 暂停';
   timer = setInterval(()=>seek(index+1,true),3200/parseFloat($('speed').value));
 }
+const amounts=()=>[Number($('oldAmount').value),Number($('newAmount').value)];
+let originLabel='模拟消息';
+function inspectRow(raw) {
+  const rows=readRow(raw);
+  $('fields').replaceChildren();
+  $('packetNote').textContent=originLabel+' · '+raw.replace(/^\\x/,'').replace(/\s/g,'').length/2+' 字节 · 点选字段查看解释';
+  rows.forEach((field,i)=>{
+    const {name,offset,n,value,hex}=field;
+    const explain=()=>{
+      for(const item of $('fields').children) item.setAttribute('aria-pressed',item===el);
+      const hint=name.includes('格式')?'t 表示文本。后面 4 字节按大端顺序记录长度。':
+        name.includes('长度')?'只计列值本身的字节。':
+        name.includes('OID')?'用先前 RELATION 消息中的 ID 找表，订阅端本地 OID 可以不同。':
+        name.includes('标记')?'O 引出完整旧行，N 引出新行。':
+        name.includes('amount')||name.includes('id')?'十进制数字按字符编码，一个数字占一个字节。':'';
+      $('fieldInfo').textContent='偏移 '+offset+' · '+n+' 字节　'+name+' = '+value+'　'+hint;
+    };
+    const el=button('fields',name,explain);
+    const code=document.createElement('code');
+    code.textContent=hex.match(/../g).join(' ');
+    el.append(code);
+    if(!i) explain();
+  });
+}
+function example() {
+  originLabel='模拟消息';
+  $('packetError').textContent='';
+  const hex=encodeRow(...amounts());
+  if(hex) inspectRow(hex);
+  else {
+    $('fields').replaceChildren();
+    $('packetNote').textContent='两个金额都小于 100，pgoutput 没有为这次更新生成行消息。';
+    $('fieldInfo').textContent='将更新后金额移到 100，观察第一个字节如何变化。';
+  }
+}
+for(const [key,raw] of Object.entries(captured)) {
+  button('samples',key+' · '+raw.length/2+' B',()=>{
+    pause();
+    originLabel='PG18 实测 '+key+' · 与模拟时间轴独立';
+    $('packetError').textContent='';
+    $('packetInput').value=raw;
+    inspectRow(raw);
+  });
+}
+button('samples','返回模拟',example);
+$('restorePacket').onclick=example;
+$('parsePacket').onclick=()=>{
+  const previous=originLabel;
+  try {
+    originLabel='本地输入';
+    inspectRow($('packetInput').value.trim());
+    $('packetError').textContent='';
+  } catch(error) {
+    originLabel=previous;
+    $('packetError').textContent=error.message+'　上方仍为上一次结果。';
+  }
+};
+for(const [key,label] of Object.entries(actions)) {
+  button('predict',label,()=>{
+    const answer=filterResult(...amounts());
+    $('verdict').textContent=(answer.kind===key?'预测正确。':'结果为 '+actions[answer.kind]+'。')+answer.reason;
+    seek(4);
+    if(matchMedia('(min-width: 990px)').matches) $('verdict').scrollIntoView({block:'nearest'});
+  });
+}
+for(const el of [$('oldAmount'),$('newAmount')]) el.oninput=()=>choose('filter',-1);
 function choose(key,n) {
   mode=key;
   option=n;
-  frames=simulate(mode,n);
+  $('filterEdit').hidden=key!=='filter';
+  $('tableName').textContent=(key==='filter'?'public.lr_orders':'public.orders')+' · 教学模拟';
+  if(key==='filter'){
+    if(n>=0) [$('oldAmount').value,$('newAmount').value]=filterCases[n];
+    $('oldValue').value=$('oldAmount').value;
+    $('newValue').value=$('newAmount').value;
+    $('verdict').textContent='';
+    example();
+  }
+  $('ack').value=768;
+  frames=simulate(mode,n,amounts());
   const [,question,choices,series]=lessons[mode];
   $('question').textContent=question;
   Array.from($('tabs').children).forEach((el,i)=>el.setAttribute('aria-pressed',modes[i]===mode));
@@ -79,11 +155,16 @@ function showLines(el,line,radius) {
   });
   el.scrollLeft=0;
 }
+$('ack').oninput=()=>{
+  frames=simulate(mode,option,amounts(),Number($('ack').value));
+  seek(frames.length-1);
+};
 function seek(target,auto=false) {
   const previousIndex=index;
   index=Math.min(frames.length-1,Math.max(0,target));
   const f=frames[index], prev=frames[index-1], src=pgSource.snippets[f.line];
   const end=index===frames.length-1;
+  $('packetView').hidden=mode!=='filter' || index<4;
   if(!auto || end) pause();
   $('seek').value=index;
   $('count').textContent=(index+1)+' / '+frames.length;
@@ -127,8 +208,25 @@ function seek(target,auto=false) {
   }
   $('delta').textContent=changes.join(' · ') || (f.pub===f.sub?'当前读数相同':'两端读数不同');
   $('inspect').textContent='槽 · '+f.slot+'　/　点击链路节点查看说明';
+  $('chain').hidden=!!f.lanes;
+  $('boardTitle').textContent=f.lanes?lessons[mode][0]:'复制链路';
+  if(f.lanes){
+    $('tableName').textContent='PG18 · 教学模拟';
+    $('inspect').textContent='高亮表示与上一步相比发生变化的值。点右侧函数名查看源码。';
+  }
+  $('lanes').replaceChildren();
+  f.lanes?.forEach(([label,value],i)=>{
+    const row=document.createElement('div'),cell=document.createElement('b');
+    cell.textContent=value;
+    if(prev && prev.lanes[i][1]!==value) row.className='changed';
+    row.append(label,cell);
+    $('lanes').append(row);
+  });
+  $('ackEdit').hidden=mode!=='slot'||option!==0||!end;
+  $('ackValue').value='0/'+Number($('ack').value).toString(16).toUpperCase();
   $('lsn').replaceChildren();
   if(f.positions) {
+    $('inspect').textContent='末端距重启点 '+(f.positions[2]-f.positions[0])+' 字节 · 文件回收还受其他槽和检查点等影响。';
     ['restart_lsn','confirmed_flush_lsn','示例 WAL 末端'].forEach((key,i)=>{
       const row=document.createElement('div'),bar=document.createElement('progress');
       bar.max=f.positions[2];
@@ -182,7 +280,7 @@ $('full').hidden=!document.fullscreenEnabled;
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
 document.onfullscreenchange=()=>{$('full').textContent=document.fullscreenElement?'退出全屏':'全屏'};
 document.onkeydown=e=>{
-  if(e.altKey||e.ctrlKey||e.metaKey||e.target.matches('input,select')||($('detail').open&&!following))return;
+  if(e.altKey||e.ctrlKey||e.metaKey||e.target.matches('input,select,textarea,summary')||($('detail').open&&!following))return;
   if(e.key==='ArrowLeft')seek(index-1);
   else if(e.key==='ArrowRight')seek(index+1);
   else if(e.key==='Home')seek(0);

@@ -31,7 +31,7 @@
       "order": 20,
       "role": "core",
       "status": "published",
-      "summary": "从发布端的复制槽和反馈位置，到订阅端的表状态和冲突计数，用两次采样诊断逻辑复制。",
+      "summary": "用三组只读查询区分表同步、进程等待、回放错误和发布端槽滞留，再做增量采样。",
       "spine": true
     },
     {
@@ -62,7 +62,7 @@
       "order": 50,
       "role": "core",
       "status": "published",
-      "summary": "PG 16 引入的 streaming=parallel 选项允许单个大事务在 apply 阶段被切分为多个 stream,并行地由多个 worker 进程同时处理,极大加速大事务的同步延迟。",
+      "summary": "跟踪两笔交错事务的 worker 分配、文件回退和提交等待，区分流式分段与事务间并行。",
       "spine": true
     },
     {

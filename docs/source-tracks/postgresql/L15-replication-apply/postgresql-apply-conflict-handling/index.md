@@ -1,6 +1,6 @@
 ---
-description: "复制流 DML 与订阅端本地 DML/DDL 相撞,上游没有冲突解决系统:执行器就是冲突现场。拆 REL_18_7 七类冲突的发现点与三层处置——唯一键 ERROR 中断复制、行不符 LOG+跳过、行锁等待只是暂态;以及 relmap 重建、replica identity 前置、SKIP 出口与两套计数账。"
-tldr: "七类冲突,三层处置:唯一键冲突 ERROR 打断事务走重启循环;行找不到/origin 不同 LOG+跳过+计数,复制继续;行锁等待是暂态不是冲突。本地 DDL 相撞走 relmap 重建与 missing column,人工出口是 SKIP。"
+description: "区分目标行缺失、来源不同、唯一约束冲突和锁等待，沿订单事务判断哪些行会提交。"
+tldr: "先看日志里的操作类型。唯一键冲突使事务失败，缺行跳过当前行，来源不同仍尝试执行，行锁等待要查阻塞者。"
 difficulty: 3
 ---
 
@@ -15,24 +15,27 @@ difficulty: 3
 
 > 订阅端日志里,有的冲突只是一条 LOG,复制照跑;有的直接把 apply worker 打死,重启循环到天亮。为什么同样是冲突,处置完全不同?本文把「复制流的 DML 撞上订阅端自己的 DML 或 DDL」的全部遭遇按源码对号。前置:
 >
-> - [订阅端 apply 与 DDL 同步：远端事务怎么在本地重放](./learning-path/23-subscription-apply-and-ddl-sync.md)——七类冲突的类型表与「记账不仲裁」的定性在那篇 §11,本文不重复分类,专讲发现点与处置分层
+> - [订阅端 apply 与 DDL 同步：远端事务怎么在本地重放](../learning-path/23-subscription-apply-and-ddl-sync.md)，先看第 11 节的三个冲突场景。
 > - [Apply Worker：与客户端执行差在哪](../../L14-replication-logical/postgresql-apply-vs-client-dml/index.html)——apply 走普通执行器的路径拆解,本文的冲突都发生在那条路径上
 > - [锁与一致性：apply 端的接缝](../../L05-access-transam/postgresql-lock-consistency-apply/index.html)——apply 的锁语义与死锁检测,本文 §5 的等待分析用那篇的框架
 
-## 0. 开门问题:撞上冲突,服务器怎么裁决,你有哪些选项
+## 先看一笔失败的订单
 
-先立问题:复制流的一条 DML 在订阅端执行,撞上了本地自己的 DML 或 DDL,服务器怎么裁决?答案是它不裁决。上游没有冲突解决系统,没有「谁赢谁输」的仲裁——apply 走的就是普通执行器,撞上的是执行器运行时的事实:唯一约束违例、replica identity 找不到行、行被别的 origin 改过、行被未提交事务锁着。
+业务库把订单 1 的金额从 80 改到 120，报表库却报 `insert_exists`。如果发布规则是 `amount >= 100`，这行刚进入发布范围。发布端可以把 UPDATE 转成 INSERT。报表库若已有同键行，应用时就会碰到主键冲突。
 
-REL_18_7 对这些事实做的全部事情,收在一个函数、一个枚举、一套计数列里:函数负责上报,枚举负责分型,计数列负责记账。裁决只剩一个维度——上报级别(elevel)由发现点按事实类型给定:唯一键三类给 ERROR,行不符四类给 LOG,行锁等待不上报。
+[先推演这条消息](/labs/logical-replication/#filter)，再看[行过滤与字节实验](../../L14-replication-logical/逻辑复制源码分析.md)。
 
-你的处置选项相应只有四个:
+把第二笔订单也放进同一个事务，先更新订单 2，再处理订单 1。猜一猜，订单 2 会不会保留下来？[切换缺行和主键重复](/labs/logical-replication/#conflict)，试着用下面的表解释结果。
 
-| 处置 | 适用遭遇 | 动作 | 自动化程度 |
+| 现场 | PG18 处理 | 订单 2 的结果 | 应核对的证据 |
 | --- | --- | --- | --- |
-| 等 | 行锁等待 | 不动作,本地事务结束后 apply 自动重试 | 全自动 |
-| 跳过 | 行不符四型 | 不动作,LOG+计数后复制继续 | 全自动 |
-| 改数据或 SKIP | 唯一键三类 | 删改本地冲突行,或 `ALTER SUBSCRIPTION ... SKIP` 指定 LSN | 人工 |
-| 对齐结构 | 本地 DDL 相撞 | 建回表、补列、恢复 replica identity | 人工 |
+| 更新或删除找不到旧行 | 报告 missing，跳过这一行 | 无其他错误时会提交 | 缺行计数、目标表、过滤规则 |
+| 找到旧行，检测到来源不同 | 报告 origin_differs，继续尝试更新或删除 | 无其他错误时会提交 | 来源、提交时间跟踪、业务写入权限 |
+| 插入或更新违反唯一约束 | ERROR，整个本地事务回滚 | 同时回滚 | 日志中的关系、键值和事务结束位置 |
+| 行仍被其他事务锁住 | 先等待，解除后重新判断 | 尚无结论 | 阻塞进程、等待事件 |
+| 新列在目标表中不存在 | 映射失败 | 同时回滚 | 两端表定义、列清单与 DDL 顺序 |
+
+`LOG` 表示报告级别。判断有没有执行 DML，要继续读调用方在报告之后走了哪条分支。来源不同的检测依赖提交时间戳信息。若未记录这些信息，来源差异计数为零也不能证明没有本地写入。
 
 判定发生在哪、七类从哪生出来,先看分支图:
 
@@ -40,18 +43,19 @@ REL_18_7 对这些事实做的全部事情,收在一个函数、一个枚举、�
 flowchart TB
     MSG["apply 消息进执行器"] --> KIND{"消息类型"}
     KIND -- "INSERT" --> INS["simple_table_tuple_insert<br/>+ ExecInsertIndexTuples"]
-    KIND -- "UPDATE / DELETE" --> FIND{"replica identity<br/>索引找到本地行?"}
-    FIND -- "没找到" --> MISS["update_missing / delete_missing<br/>LOG+计数,跳过,复制继续"]
+    KIND -- "UPDATE / DELETE" --> FIND{"replica identity<br/>能找到本地行?"}
+    FIND -- "没找到" --> MISS["update_missing / delete_missing<br/>LOG 并跳过此行"]
     FIND -- "找到" --> ORG{"本行 xmin 的 origin<br/>≠ 本次会话 origin?"}
-    ORG -- "不同" --> ODD["update_origin_differs /<br/>delete_origin_differs<br/>LOG+计数,照常覆盖"]
+    ORG -- "不同" --> ODD["update_origin_differs /<br/>delete_origin_differs<br/>LOG 并计数"]
     ORG -- "相同或判不了" --> EXEC["照常执行更新/删除"]
+    ODD --> EXEC
     INS --> UNIQ{"插索引时撞上<br/>非延迟唯一索引?"}
     EXEC --> UNIQ2{"改出的新值撞上<br/>其他唯一索引?"}
     UNIQ -- "是" --> UEX["insert_exists<br/>ERROR 中断"]
     UNIQ2 -- "是" --> UEX2["update_exists /<br/>multiple_unique_conflicts<br/>ERROR 中断"]
 ```
 
-图上三个判定点(找行、对 origin、撞唯一键)分散在三个文件里。没有统一的冲突入口,只有三个互不相干的执行器机械各自撞上各自的意外——这就是分层的全部来源。
+读图时沿找到行的路径走到底。来源差异本身允许后续操作，但一次 UPDATE 仍可能违反另一个唯一约束。
 
 ## 1. 判决机械:一个出口、一个枚举、两套账
 
@@ -204,7 +208,7 @@ errcode_apply_conflict(ConflictType type)
 }
 ```
 
-唯一键三类是 23505(unique_violation),行不符四类是 40001(t_r_serialization_failure)。后者是从 PG 17 全 ERROR 时代继承的编码——那四类如今只记 LOG 不中断,「可序列化失败」的语义已经名不副实,读日志时别被 40001 引导成「重试就能好」。
+唯一键三类使用 23505。缺行和来源差异的报告使用 40001。结合日志级别和操作类型判断事务结果，不能仅凭错误码决定重试。
 
 ### 1.5 分型对照
 
@@ -226,8 +230,10 @@ flowchart LR
         C2["40001<br/>t_r_serialization_failure"]
     end
     subgraph act["处置"]
-        A1["ERROR:回滚+重启循环<br/>人工改数据 / SKIP / disableonerr"]
-        A2["LOG+跳过+计数<br/>复制继续,无需处置"]
+        A1["ERROR:回滚+重启循环<br/>人工改数据 / SKIP / disable_on_error"]
+        A2{"LOG 并计数后<br/>找到了行吗？"}
+        A2 -->|找到| A3["继续尝试 DML"]
+        A2 -->|没找到| A4["跳过该行并核对数据"]
     end
     E1 --> C1
     E2 --> C1
@@ -446,7 +452,7 @@ DETAIL 里的键值行还有一个静默规则:当前用户对涉及的列没有
 -- 计数:confl_insert_exists 加一,apply_error_count 加一。
 ```
 
-处置:删掉或改掉本地冲突行让重放通过;或 SKIP 该事务(§7);或开 disableonerr 停订阅慢慢查。
+处置:删掉或改掉本地冲突行让重放通过;或 SKIP 该事务(§7);或开 disable_on_error 停订阅慢慢查。
 
 ## 3. 判例二:update_exists 与 multiple_unique_conflicts
 
@@ -460,7 +466,7 @@ DETAIL 因此比 INSERT 多一行 replica identity 旧值(`src/backend/replicati
 
 multiple_unique_conflicts 不是独立遭遇,是同一时刻撞了多个仲裁索引的升级打包。复现法:表上建两把唯一索引,发布端 UPDATE 一行让新值同时撞两把——日志只有一条,类型是 multiple_unique_conflicts。处置与后果同判例一:回滚、重启循环、两笔计数各加一。
 
-## 4. 判例三:行不符四型,LOG+跳过,复制继续
+## 4. 同样报告 LOG，为什么有时覆盖、有时跳过？
 
 UPDATE/DELETE 先用 replica identity 索引找本地行,处置全部落在「找到/没找到」两个分支上(`src/backend/replication/logical/worker.c:2703-2761`):
 
@@ -774,7 +780,7 @@ static XLogRecPtr skip_xact_finish_lsn = InvalidXLogRecPtr;
 #define is_skipping_changes() (unlikely(!XLogRecPtrIsInvalid(skip_xact_finish_lsn)))
 ```
 
-三个工程细节都在注释里:跳过是事务粒度的,一旦开始就跳完整个事务;subskiplsn 在成功跳过或应用了任何非空事务后被清掉,防止写错 LSN 空等;并行 apply 下跳不了流式事务——finish LSN 要到收尾才知道。
+三个工程细节都在注释里:跳过是事务粒度的,一旦开始就跳完整个事务;subskiplsn 在成功跳过或应用了任何非空事务后被清掉,防止写错 LSN 空等;并行 worker 在流开始时还不知道 finish LSN。如果已设置跳过位置，`pa_can_start` 会阻止为该事务启动并行 worker。
 
 跳过的开关在事务开始时比对:apply_handle_begin 拿着事务的 finish LSN 调 `maybe_start_skipping_changes`(`worker.c:1014`),匹配则置位并打 LOG "logical replication starts skipping transaction at LSN ..."(`worker.c:4937-4959`)。
 
@@ -835,21 +841,22 @@ SKIP 还有一道前置校验:给的 LSN 必须大于 origin 当前进度,否则
 				}
 ```
 
-出口四,disableonerr:订阅参数置真后,任何 apply 错误直接停用订阅(`worker.c:4560-4561`),重启循环换成显式停机,适合「事故比延迟更贵」的场景。
+出口四,disable_on_error:订阅参数置真后,任何 apply 错误直接停用订阅(`worker.c:4560-4561`),重启循环换成显式停机,适合「事故比延迟更贵」的场景。
 
-四条出口按遭遇对号:
+先区分等待、缺行、来源差异和会使事务失败的错误。
 
 ```mermaid
 flowchart TB
     HIT["apply 撞上冲突"] --> WHAT{"事实类型"}
     WHAT -- "行锁等待" --> W1["等待本地事务结束<br/>pg_stat_activity: transactionid<br/>无需处置"]
-    WHAT -- "行不符四型" --> W2["LOG+计数,自动跳过<br/>查订阅端本地写入源即可"]
+    WHAT -- "缺行" --> W2["跳过该行，核对两端数据"]
+    WHAT -- "来源差异" --> W5["继续尝试 DML，核对覆盖风险"]
     WHAT -- "唯一键三型" --> W3["ERROR,事务回滚<br/>worker 重启循环"]
     WHAT -- "DDL 相撞" --> W4["ERROR:关系不存在/<br/>缺列/无 replica identity"]
     W3 --> H1{"人工处置"}
     H1 -- "改本地数据" --> H1a["删改冲突行,重放自愈"]
     H1 -- "跳过该事务" --> H2["ALTER SUBSCRIPTION SKIP<br/>LSN 取自 ERROR CONTEXT<br/>的 finished at"]
-    H1 -- "止损优先" --> H3["disableonerr = true<br/>循环换成停机"]
+    H1 -- "止损优先" --> H3["disable_on_error = true<br/>循环换成停机"]
     H2 --> H4["subskiplsn 落目录<br/>BEGIN 时比对 finish LSN<br/>跳过成功即清"]
     W4 --> H5["建回表/补列/恢复 RI<br/>无自动愈合"]
 ```
@@ -861,7 +868,7 @@ flowchart TB
 | insert_exists | `execReplication.c:702-704`(先插后查)→ `execReplication.c:626`(ERROR) | confl_insert_exists | 中断进重启循环;改本地行或 SKIP(§7) |
 | update_exists | `execReplication.c:789-791` → 同上 | confl_update_exists | 同上 |
 | multiple_unique_conflicts | `execReplication.c:625-628`(撞多个仲裁索引时升级) | confl_multiple_unique_conflicts | 同上 |
-| update_origin_differs | `worker.c:2717-2731`(找到行,origin 不同) | confl_update_origin_differs | LOG 后照常覆盖,无需处置 |
+| update_origin_differs | `worker.c:2717-2731`(找到行,origin 不同) | confl_update_origin_differs | LOG 后尝试更新，核查本地写入来源 |
 | update_missing | `worker.c:2748-2761`(找不到行,跳过) | confl_update_missing | LOG 跳过;查订阅端本地写入源 |
 | delete_origin_differs | `worker.c:2897-2905` | confl_delete_origin_differs | LOG 后照常删除 |
 | delete_missing | `worker.c:2913-2921` | confl_delete_missing | LOG 跳过 |

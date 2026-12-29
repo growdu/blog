@@ -13,10 +13,63 @@ tags:
   - 源码分析
   - 事务重组
   - Streaming
-description: "PostgreSQL 的逻辑复制链路:"
+description: "用 PG18 的两组 pgoutput 消息验证保存点回滚，跟踪父子事务按 LSN 归并的过程。"
 ---
 
 # ReorderBuffer：事务重组引擎
+
+## 为什么第二行不能排到最后？
+
+[单步观察父、子队列和归并顺序](/labs/logical-replication/#child)。先猜一次。父事务写 1 和 3，保存点里写 2。如果先输出父队列再输出子队列，消费者会收到 1、3、2。把第二行换成引用第一行的明细，再让第三步更新这条明细，就能看出乱序的后果。
+
+### 用 pgoutput 验证
+
+在启用 `wal_level=logical` 且有空闲复制槽的 PG18 测试库，用有建表、创建发布和逻辑解码权限的同一个 psql 会话执行。临时槽随会话退出释放。两个事务用不同 ID，方便从一组消息里分辨结果。
+
+```sql
+CREATE TABLE lr_ticket(id int PRIMARY KEY);
+CREATE PUBLICATION lr_ticket_pub FOR TABLE lr_ticket;
+SELECT * FROM pg_create_logical_replication_slot('lr_child','pgoutput',true);
+BEGIN;
+INSERT INTO lr_ticket VALUES (1);
+SAVEPOINT s;
+INSERT INTO lr_ticket VALUES (2);
+RELEASE SAVEPOINT s;
+INSERT INTO lr_ticket VALUES (3);
+COMMIT;
+BEGIN;
+INSERT INTO lr_ticket VALUES (4);
+SAVEPOINT s;
+INSERT INTO lr_ticket VALUES (5);
+ROLLBACK TO s;
+RELEASE SAVEPOINT s;
+INSERT INTO lr_ticket VALUES (6);
+COMMIT;
+SELECT chr(get_byte(data,0)) AS tag,
+       CASE WHEN get_byte(data,0)=73
+            THEN convert_from(substr(data,14),'UTF8') END AS id
+FROM pg_logical_slot_get_binary_changes('lr_child',NULL,NULL,
+     'proto_version','1','publication_names','lr_ticket_pub');
+DROP PUBLICATION lr_ticket_pub;
+DROP TABLE lr_ticket;
+```
+
+PG18.7 实测得到下面两组消息。B 和 C 标记事务边界，R 描述表结构，I 表示插入。第二组沿用第一组的表描述。
+
+```text
+B  R  I(1)  I(2)  I(3)  C
+B     I(4)        I(6)  C
+```
+
+为什么从第 14 字节截取？这张表只有一个非空文本编码的字段。I 占 1 字节，表 OID 占 4，N 占 1，列数占 2，格式标记占 1，长度占 4。合计 13，SQL 的 substr 从 1 开始计数。多列消息需要逐列解码。
+
+### 带着结果读源码
+
+1. 从 `decode.c:948` 的 INSERT 入队开始。保存点中的写入有自己的子事务 ID。RELEASE 后，外层仍可回滚整笔事务。
+2. 看 `decode.c:717`。解析顶层提交记录时才在这里枚举存活的子事务并调用 `ReorderBufferCommitChild`。第二组中 5 所在的子事务已经回滚，沿 `ReorderBufferAbort` 看清理过程。
+3. 跟到 `reorderbuffer.c:1423` 的 `binaryheap_first`。取走 1 后，父队首变成 3，子队首仍是 2。按变更 LSN 选择下一项，即使把 ID 换成 9、7、1，输出仍按写入顺序。
+
+这里选用协议 v1，观察非流式事务。若要解释提交前已经收到的片段，继续做[大事务实验](/labs/logical-replication/#stream)。
 
 ## 引言:为什么 reorder buffer 是逻辑复制的核心
 

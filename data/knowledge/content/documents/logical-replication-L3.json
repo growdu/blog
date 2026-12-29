@@ -10,7 +10,7 @@
       "order": 0,
       "role": "core",
       "status": "published",
-      "summary": "逻辑复制与物理复制使用相同的发送框架，都在walsender中进行发送。整体流程大致如下：",
+      "summary": "用同一条 UPDATE 验证行过滤的四种结果，逐字节拆解 pgoutput 消息，再追踪 walsender 的读取、发送和反馈。",
       "spine": true
     },
     {
@@ -31,7 +31,7 @@
       "order": 20,
       "role": "core",
       "status": "published",
-      "summary": "每个 segment 16MB(wal_segment_size,默认)。段文件名编码 LSN 的高地址: - 000000010000000000000003 表示 timeline 1,起始 LSN 0/03000000",
+      "summary": "比较三次采样，读懂 confirmed_flush_lsn、restart_lsn 和候选位置的生效条件。",
       "spine": true
     },
     {

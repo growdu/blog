@@ -1,5 +1,5 @@
 ---
-description: "逻辑解码把 WAL 还原成行级变更事件。本文从 PostgreSQL 18.7 源码讲透其核心机制：输出插件接口、pg_logical_slot_get_changes 的两条读路径、快照与 xmin 冻结、reorder buffer 的内存上限与落盘，以及各插件的取舍。"
+description: "用两个会话观察先写后提交的事务，理解解码、重组、目录快照和旧 WAL 保留之间的关系。"
 ---
 # 逻辑解码：从 WAL 到行级变更
 
@@ -10,7 +10,7 @@ description: "逻辑解码把 WAL 还原成行级变更事件。本文从 Postgr
 | growdu | 初稿。逻辑解码全景：WAL 到行级变更的还原链路、输出插件回调表、`get_changes`/`peek_changes` 两条读路径、reorder buffer 内存上限与落盘、快照与 xmin 冻结、各输出插件取舍，结合 PostgreSQL 18.7（REL_18_7）源码 | 2026-03-03 |
 | growdu | 2026-12-24 复查升级至深稿基准：补启动与上下文建立、WAL 记录到回调分派两节的 decode.c/logical.c/walsender.c 源码走读，新增全景、启动时序、分派路径、示例插件输出四张图与 decode.c 分派一个新锚源码块，锚点全部按 REL_18_7 重核，超长段拆分过 AIF-03，收尾补速查表并接到组内下一篇 LogLogicalMessage详解 | 2026-12-24 |
 
-> 目标：读完这篇，你能说清逻辑解码的每个方块在 PostgreSQL 18.7 源码里对应哪个函数、为什么 `pg_logical_slot_get_changes` 和 `peek_changes` 只能二选一、以及逻辑槽是怎么把 `xmin` 冻住的。
+> 先用两笔订单验证事务的输出顺序，再跟着 DecodeUpdate、ReorderBuffer 和插件回调阅读。用 peek 可以反复查看同一批未消费的变化，get 会推进消费位置。
 
 ## 先猜结果，先写入的订单会先到吗？
 
@@ -68,6 +68,16 @@ ROLLBACK;
 ```
 
 在 PG18 的 `src/backend/replication/logical/decode.c` 中，沿 `DecodeUpdate` 找到 `ReorderBufferQueueChange`，再比较 `DecodeCommit` 与 `DecodeAbort`。大事务启用 streaming 时，部分变化能在提交前发出，其他会话看到的结果仍由事务结局决定。实验完成后可在发布端删除订单 2，将订单 1 恢复为 120。
+
+### 为什么 B 先到了，WAL 却可能还不能回收？
+
+让 A 先写、B 后写。此时有三种次序。WAL 先记 A 的修改。B 的提交记录先出现，所以普通解码路径先输出 B。消费者可以确认 B 的进度，但解码器重启时可能还需要从 A 的早期记录重新构建事务。
+
+1. 在[交错事务实验](/labs/logical-replication/#decode)停在 B 提交，记录两端金额。
+2. 切到[复制槽实验](/labs/logical-replication/#slot)，让反馈到达，观察哪一条线仍然落后。
+3. 读[LSN 全景](../postgresql-logical-replication-lsn-flow/index.md)，找出能让 restart_lsn 前移的条件。A 结束只解除一种限制，解码器还需要提出安全候选位置并满足确认条件。
+
+如果你关心一行最终变成了什么消息，直接做[行过滤实验](../逻辑复制源码分析.md)。如果你关心解码器为什么能读到当时的表定义，继续读下面的历史快照部分。
 
 ## 逻辑解码是什么：把 WAL 还原成行级事件
 
@@ -802,7 +812,7 @@ SELECT slot_name,
 | SQL 读路径 | `pg_logical_slot_get_changes_guts()`（`src/backend/replication/logical/logicalfuncs.c:99`） |
 | 流式入口 | `StartLogicalReplication()`（`src/backend/replication/walsender.c:1475`） |
 
-顺着 L14.1「解码与输出插件」这一组往下读，下一篇看[《逻辑解码：LogLogicalMessage 的定位与实现》](../LogLogicalMessage详解.md)：本文回调表里那个可选的 `message_cb`，下一篇专门讲给它送数据的 `LogLogicalMessage` 与 `pg_logical_emit_message`——一条不经过表数据的「通用消息通道」。
+顺着 L2「逻辑解码与事务重组」往下读，下一篇看[《逻辑解码：LogLogicalMessage 的定位与实现》](../LogLogicalMessage详解.md)：本文回调表里那个可选的 `message_cb`，下一篇专门讲给它送数据的 `LogLogicalMessage` 与 `pg_logical_emit_message`——一条不经过表数据的「通用消息通道」。
 
 # reference
 

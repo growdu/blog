@@ -3,10 +3,31 @@
   "updates": [
     {
       "date": "2026-12-29",
+      "title": "并行 Apply：运行机制",
+      "url": "/2026/09/11/source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-worker/",
+      "tag": "PostgreSQL 逻辑复制",
+      "note": "跟踪两笔交错事务的 worker 分配、文件回退和提交等待，区分流式分段与事务间并行。"
+    },
+    {
+      "date": "2026-12-29",
+      "title": "SnapBuild：目录快照子系统",
+      "url": "/2026/10/16/source-tracks/postgresql/L14-replication-logical/postgresql-snapbuild-deep-dive/",
+      "tag": "PostgreSQL 逻辑复制",
+      "note": "从建槽等待实验理解目录快照的两道事务号门槛，并对照无旧事务时的快速路径。"
+    },
+    {
+      "date": "2026-12-29",
+      "title": "ReorderBuffer：事务重组引擎",
+      "url": "/2026/09/17/source-tracks/postgresql/L14-replication-logical/postgresql-reorder-buffer-code-analysis/",
+      "tag": "PostgreSQL 逻辑复制",
+      "note": "用 PG18 的两组 pgoutput 消息验证保存点回滚，跟踪父子事务按 LSN 归并的过程。"
+    },
+    {
+      "date": "2026-12-29",
       "title": "逻辑复制：为什么需要，怎么工作",
       "url": "/2026/08/18/source-tracks/postgresql/L14-replication-logical/learning-path/13-logical-replication/",
       "tag": "PostgreSQL 逻辑复制",
-      "note": "重写 PG 18 逻辑复制入门，增加可点击的 UPDATE 流程、两端实操与源码导航。"
+      "note": "在两个 PG18 实例上复制一笔订单，分别验证提交和回滚，并沿更新路径定位源码。"
     },
     {
       "date": "2026-12-29",
@@ -20,7 +41,7 @@
       "title": "逻辑解码：从 WAL 到行级变更",
       "url": "/2026/03/03/source-tracks/postgresql/L14-replication-logical/%E9%80%BB%E8%BE%91%E8%A7%A3%E7%A0%81/",
       "tag": "PostgreSQL 逻辑复制",
-      "note": "用两个会话演示提交先后和回滚怎样影响解码输出。"
+      "note": "用两个会话观察先写后提交的事务，理解解码、重组、目录快照和旧 WAL 保留之间的关系。"
     },
     {
       "date": "2026-12-29",
@@ -34,7 +55,42 @@
       "title": "逻辑复制：监控视图与诊断 SQL",
       "url": "/2026/08/28/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-monitoring/",
       "tag": "PostgreSQL 逻辑复制",
-      "note": "按 PG18 源码解释槽统计累计过程，修正两次采样计算速率的 SQL。"
+      "note": "用三组只读查询区分表同步、进程等待、回放错误和发布端槽滞留，再做增量采样。"
+    },
+    {
+      "date": "2026-12-29",
+      "title": "逻辑复制：walsender 主链路分析",
+      "url": "/2026/04/14/source-tracks/postgresql/L14-replication-logical/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E6%BA%90%E7%A0%81%E5%88%86%E6%9E%90/",
+      "tag": "PostgreSQL 逻辑复制",
+      "note": "用同一条 UPDATE 验证行过滤的四种结果，逐字节拆解 pgoutput 消息，再追踪 walsender 的读取、发送和反馈。"
+    },
+    {
+      "date": "2026-12-29",
+      "title": "逻辑复制：LSN 推进全景",
+      "url": "/2026/10/19/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-lsn-flow/",
+      "tag": "PostgreSQL 逻辑复制",
+      "note": "比较三次采样，读懂 confirmed_flush_lsn、restart_lsn 和候选位置的生效条件。"
+    },
+    {
+      "date": "2026-12-29",
+      "title": "apply 冲突：七类遭遇与三层处置",
+      "url": "/2026/12/16/source-tracks/postgresql/L15-replication-apply/postgresql-apply-conflict-handling/",
+      "tag": "PostgreSQL 逻辑复制",
+      "note": "区分目标行缺失、来源不同、唯一约束冲突和锁等待，沿订单事务判断哪些行会提交。"
+    },
+    {
+      "date": "2026-12-29",
+      "title": "DDL 同步：协议里为什么没有 DDL",
+      "url": "/2026/03/06/source-tracks/postgresql/L14-replication-logical/DDL/",
+      "tag": "PostgreSQL 逻辑复制",
+      "note": "用加列顺序对照关系消息、缺列报错与 DDL 同步的边界。"
+    },
+    {
+      "date": "2026-12-29",
+      "title": "pglogical：DDL 复制搭建教程",
+      "url": "/2026/03/11/source-tracks/postgresql/L14-replication-logical/pglogical%E6%94%AF%E6%8C%81DDL%E6%90%AD%E5%BB%BA%E6%95%99%E7%A8%8B/",
+      "tag": "PostgreSQL 逻辑复制",
+      "note": "补充第三方 DDL 方案的对照、次序、回滚与恢复验收方法。"
     }
   ]
 }

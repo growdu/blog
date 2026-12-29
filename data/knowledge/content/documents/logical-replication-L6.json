@@ -65,23 +65,23 @@
     },
     {
       "id": "L15-replication-apply-ai_coding-ddl写入wal日志的影响",
-      "title": "一、结论（先说清楚）",
+      "title": "DDL 的 WAL 开销与兼容性评估",
       "source": "docs/source-tracks/postgresql/L15-replication-apply/ai_coding/ddl写入wal日志的影响.md",
       "permalink": "/2026/04/14/source-tracks/postgresql/L15-replication-apply/ai_coding/ddl%E5%86%99%E5%85%A5wal%E6%97%A5%E5%BF%97%E7%9A%84%E5%BD%B1%E5%93%8D/",
       "order": 60,
       "role": "core",
       "status": "published",
-      "summary": "DDL 在 PG 18 里主要是一串系统目录的行变更，不是「一条 DDL 记录」。这篇讲清它对 WAL 量级、物理复制延迟、归档积压、checkpoint 写放大的实际影响，并给出让 AI 生成迁移脚本时必须遵守的清单。"
+      "summary": "区分原生 DDL 写入和扩展额外记录的消息，分别评估表重写、WAL 增量和兼容风险。"
     },
     {
       "id": "L15-replication-apply-ai_coding-ddl存储生命周期",
-      "title": "1. 设计选择",
+      "title": "设计草稿 · DDL 消息的存储与生命周期",
       "source": "docs/source-tracks/postgresql/L15-replication-apply/ai_coding/ddl存储生命周期.md",
       "permalink": "/2026/04/14/source-tracks/postgresql/L15-replication-apply/ai_coding/ddl%E5%AD%98%E5%82%A8%E7%94%9F%E5%91%BD%E5%91%A8%E6%9C%9F/",
       "order": 70,
       "role": "core",
       "status": "published",
-      "summary": "可以，下面我直接给你一版接近 PostgreSQL patch 风格的 LogLogicalDDLMessage() 实现草稿。它的设计核心是：复用 PostgreSQL 现有 generic logical decoding message 的 WAL 记录格式与写入路径。现有源码里，xl_lo…"
+      "summary": "探索如何将事务中的 DDL 命令序列化到通用逻辑消息，并区分内存对象、WAL 载荷和订阅端回放。"
     },
     {
       "id": "L15-replication-apply-ai_coding-逻辑复制支持DDLAI提示词",

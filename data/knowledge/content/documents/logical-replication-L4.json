@@ -91,7 +91,7 @@
       "order": 80,
       "role": "core",
       "status": "published",
-      "summary": "复制流 DML 与订阅端本地 DML/DDL 相撞,上游没有冲突解决系统:执行器就是冲突现场。拆 REL_18_7 七类冲突的发现点与三层处置——唯一键 ERROR 中断复制、行不符 LOG+跳过、行锁等待只是暂态;以及 relmap 重建、replica identity 前置、SKIP 出口与两套计数账。",
+      "summary": "区分目标行缺失、来源不同、唯一约束冲突和锁等待，沿订单事务判断哪些行会提交。",
       "spine": true
     },
     {

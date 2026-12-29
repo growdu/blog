@@ -10,7 +10,7 @@
       "order": 0,
       "role": "core",
       "status": "published",
-      "summary": "逻辑解码把 WAL 还原成行级变更事件。本文从 PostgreSQL 18.7 源码讲透其核心机制：输出插件接口、pg_logical_slot_get_changes 的两条读路径、快照与 xmin 冻结、reorder buffer 的内存上限与落盘，以及各插件的取舍。",
+      "summary": "用两个会话观察先写后提交的事务，理解解码、重组、目录快照和旧 WAL 保留之间的关系。",
       "spine": true
     },
     {
@@ -51,7 +51,7 @@
       "order": 40,
       "role": "core",
       "status": "published",
-      "summary": "PostgreSQL 的逻辑复制链路:",
+      "summary": "用 PG18 的两组 pgoutput 消息验证保存点回滚，跟踪父子事务按 LSN 归并的过程。",
       "spine": true
     },
     {
@@ -62,7 +62,7 @@
       "order": 50,
       "role": "core",
       "status": "published",
-      "summary": "逻辑解码的核心矛盾:我们要在 WAL 记录中\\\"还原\\\"当时的元组,但元组中的 tid 是 catalog 表的(系统表),而 catalog 表本身也在被并发修改。要读 catalog 的历史版本,只能靠 MVCC 快照。",
+      "summary": "从建槽等待实验理解目录快照的两道事务号门槛，并对照无旧事务时的快速路径。",
       "spine": true
     },
     {

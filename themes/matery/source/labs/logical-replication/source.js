@@ -94,6 +94,108 @@ const pgSource = {
         " * BEGIN PREPARE callback"
       ]
     },
+    "1422": {
+      "path": "src/backend/replication/pgoutput/pgoutput.c",
+      "fn": "pgoutput_row_filter",
+      "lines": [
+        "\t\t\ttmp_new_slot->tts_isnull[i] = old_slot->tts_isnull[i];",
+        "\t\t}",
+        "\t}",
+        "",
+        "\tecxt->ecxt_scantuple = old_slot;",
+        "\told_matched = pgoutput_row_filter_exec_expr(filter_exprstate, ecxt);",
+        "",
+        "\tif (tmp_new_slot)",
+        "\t{",
+        "\t\tExecStoreVirtualTuple(tmp_new_slot);",
+        "\t\tecxt->ecxt_scantuple = tmp_new_slot;"
+      ]
+    },
+    "1432": {
+      "path": "src/backend/replication/pgoutput/pgoutput.c",
+      "fn": "pgoutput_row_filter",
+      "lines": [
+        "\t\tecxt->ecxt_scantuple = tmp_new_slot;",
+        "\t}",
+        "\telse",
+        "\t\tecxt->ecxt_scantuple = new_slot;",
+        "",
+        "\tnew_matched = pgoutput_row_filter_exec_expr(filter_exprstate, ecxt);",
+        "",
+        "\t/*",
+        "\t * Case 1: if both tuples don't match the row filter, bailout. Send",
+        "\t * nothing.",
+        "\t */"
+      ]
+    },
+    "1439": {
+      "path": "src/backend/replication/pgoutput/pgoutput.c",
+      "fn": "pgoutput_row_filter",
+      "lines": [
+        "\t/*",
+        "\t * Case 1: if both tuples don't match the row filter, bailout. Send",
+        "\t * nothing.",
+        "\t */",
+        "\tif (!old_matched && !new_matched)",
+        "\t\treturn false;",
+        "",
+        "\t/*",
+        "\t * Case 2: if the old tuple doesn't satisfy the row filter but the new",
+        "\t * tuple does, transform the UPDATE into INSERT.",
+        "\t *"
+      ]
+    },
+    "1452": {
+      "path": "src/backend/replication/pgoutput/pgoutput.c",
+      "fn": "pgoutput_row_filter",
+      "lines": [
+        "\t * while inserting the tuple in the downstream node, we have all the",
+        "\t * required column values.",
+        "\t */",
+        "\tif (!old_matched && new_matched)",
+        "\t{",
+        "\t\t*action = REORDER_BUFFER_CHANGE_INSERT;",
+        "",
+        "\t\tif (tmp_new_slot)",
+        "\t\t\t*new_slot_ptr = tmp_new_slot;",
+        "\t}",
+        ""
+      ]
+    },
+    "1466": {
+      "path": "src/backend/replication/pgoutput/pgoutput.c",
+      "fn": "pgoutput_row_filter",
+      "lines": [
+        "\t *",
+        "\t * This transformation does not require another tuple. The Old tuple will",
+        "\t * be used for DELETE.",
+        "\t */",
+        "\telse if (old_matched && !new_matched)",
+        "\t\t*action = REORDER_BUFFER_CHANGE_DELETE;",
+        "",
+        "\t/*",
+        "\t * Case 4: if both tuples match the row filter, transformation isn't",
+        "\t * required. (*action is default UPDATE).",
+        "\t */"
+      ]
+    },
+    "1473": {
+      "path": "src/backend/replication/pgoutput/pgoutput.c",
+      "fn": "pgoutput_row_filter",
+      "lines": [
+        "\t/*",
+        "\t * Case 4: if both tuples match the row filter, transformation isn't",
+        "\t * required. (*action is default UPDATE).",
+        "\t */",
+        "",
+        "\treturn true;",
+        "}",
+        "",
+        "/*",
+        " * Sends the decoded DML over wire.",
+        " *"
+      ]
+    },
     "1617": {
       "path": "src/backend/replication/pgoutput/pgoutput.c",
       "fn": "pgoutput_change",
@@ -109,6 +211,23 @@ const pgSource = {
         "\t\t\tbreak;",
         "\t\tcase REORDER_BUFFER_CHANGE_DELETE:",
         "\t\t\tlogicalrep_write_delete(ctx->out, xid, targetrel, old_slot,"
+      ]
+    },
+    "717": {
+      "path": "src/backend/replication/logical/decode.c",
+      "fn": "DecodeCommit",
+      "lines": [
+        "\t}",
+        "",
+        "\t/* tell the reorderbuffer about the surviving subtransactions */",
+        "\tfor (i = 0; i < parsed->nsubxacts; i++)",
+        "\t{",
+        "\t\tReorderBufferCommitChild(ctx->reorder, xid, parsed->subxacts[i],",
+        "\t\t\t\t\t\t\t\t buf->origptr, buf->endptr);",
+        "\t}",
+        "",
+        "\t/*",
+        "\t * Send the final commit record if the transaction data is already"
       ]
     },
     "734": {
@@ -196,6 +315,57 @@ const pgSource = {
         "/*"
       ]
     },
+    "417": {
+      "path": "src/backend/replication/logical/proto.c",
+      "fn": "logicalrep_write_insert",
+      "lines": [
+        "\t\tpq_sendint32(out, xid);",
+        "",
+        "\t/* use Oid as relation identifier */",
+        "\tpq_sendint32(out, RelationGetRelid(rel));",
+        "",
+        "\tpq_sendbyte(out, 'N');\t\t/* new tuple follows */",
+        "\tlogicalrep_write_tuple(out, rel, newslot, binary, columns,",
+        "\t\t\t\t\t\t   include_gencols_type);",
+        "}",
+        "",
+        "/*"
+      ]
+    },
+    "478": {
+      "path": "src/backend/replication/logical/proto.c",
+      "fn": "logicalrep_write_update",
+      "lines": [
+        "\t\t\tpq_sendbyte(out, 'K');\t/* old key follows */",
+        "\t\tlogicalrep_write_tuple(out, rel, oldslot, binary, columns,",
+        "\t\t\t\t\t\t\t   include_gencols_type);",
+        "\t}",
+        "",
+        "\tpq_sendbyte(out, 'N');\t\t/* new tuple follows */",
+        "\tlogicalrep_write_tuple(out, rel, newslot, binary, columns,",
+        "\t\t\t\t\t\t   include_gencols_type);",
+        "}",
+        "",
+        "/*"
+      ]
+    },
+    "547": {
+      "path": "src/backend/replication/logical/proto.c",
+      "fn": "logicalrep_write_delete",
+      "lines": [
+        "",
+        "\t/* use Oid as relation identifier */",
+        "\tpq_sendint32(out, RelationGetRelid(rel));",
+        "",
+        "\tif (rel->rd_rel->relreplident == REPLICA_IDENTITY_FULL)",
+        "\t\tpq_sendbyte(out, 'O');\t/* old tuple follows */",
+        "\telse",
+        "\t\tpq_sendbyte(out, 'K');\t/* old key follows */",
+        "",
+        "\tlogicalrep_write_tuple(out, rel, oldslot, binary, columns,",
+        "\t\t\t\t\t\t   include_gencols_type);"
+      ]
+    },
     "673": {
       "path": "src/backend/replication/logical/proto.c",
       "fn": "logicalrep_write_rel",
@@ -264,6 +434,40 @@ const pgSource = {
         "\t{"
       ]
     },
+    "1549": {
+      "path": "src/backend/replication/logical/worker.c",
+      "fn": "apply_handle_stream_start",
+      "lines": [
+        "\t\t\t * tablesync worker in which case it will be committed after",
+        "\t\t\t * processing all the messages. We need this transaction for",
+        "\t\t\t * handling the BufFile, used for serializing the streaming data",
+        "\t\t\t * and subxact info.",
+        "\t\t\t */",
+        "\t\t\tstream_start_internal(stream_xid, first_segment);",
+        "\t\t\tbreak;",
+        "",
+        "\t\tcase TRANS_LEADER_SEND_TO_PARALLEL:",
+        "\t\t\tAssert(winfo);",
+        ""
+      ]
+    },
+    "1561": {
+      "path": "src/backend/replication/logical/worker.c",
+      "fn": "apply_handle_stream_start",
+      "lines": [
+        "\t\t\t * Once we start serializing the changes, the parallel apply",
+        "\t\t\t * worker will wait for the leader to release the stream lock",
+        "\t\t\t * until the end of the transaction. So, we don't need to release",
+        "\t\t\t * the lock or increment the stream count in that case.",
+        "\t\t\t */",
+        "\t\t\tif (pa_send_data(winfo, s->len, s->data))",
+        "\t\t\t{",
+        "\t\t\t\t/*",
+        "\t\t\t\t * Unlock the shared object lock so that the parallel apply",
+        "\t\t\t\t * worker can continue to receive changes.",
+        "\t\t\t\t */"
+      ]
+    },
     "1599": {
       "path": "src/backend/replication/logical/worker.c",
       "fn": "apply_handle_stream_start",
@@ -279,6 +483,74 @@ const pgSource = {
         "\t\t\tpa_set_stream_apply_worker(winfo);",
         "\t\t\tbreak;",
         ""
+      ]
+    },
+    "2193": {
+      "path": "src/backend/replication/logical/worker.c",
+      "fn": "apply_handle_stream_commit",
+      "lines": [
+        "",
+        "\t\t\t/*",
+        "\t\t\t * The transaction has been serialized to file, so replay all the",
+        "\t\t\t * spooled operations.",
+        "\t\t\t */",
+        "\t\t\tapply_spooled_messages(MyLogicalRepWorker->stream_fileset, xid,",
+        "\t\t\t\t\t\t\t\t   commit_data.commit_lsn);",
+        "",
+        "\t\t\tapply_handle_commit_internal(&commit_data);",
+        "",
+        "\t\t\t/* Unlink the files with serialized changes and subxact info. */"
+      ]
+    },
+    "2210": {
+      "path": "src/backend/replication/logical/worker.c",
+      "fn": "apply_handle_stream_commit",
+      "lines": [
+        "\t\t\tAssert(winfo);",
+        "",
+        "\t\t\tif (pa_send_data(winfo, s->len, s->data))",
+        "\t\t\t{",
+        "\t\t\t\t/* Finish processing the streaming transaction. */",
+        "\t\t\t\tpa_xact_finish(winfo, commit_data.end_lsn);",
+        "\t\t\t\tbreak;",
+        "\t\t\t}",
+        "",
+        "\t\t\t/*",
+        "\t\t\t * Switch to serialize mode when we are not able to send the"
+      ]
+    },
+    "2227": {
+      "path": "src/backend/replication/logical/worker.c",
+      "fn": "apply_handle_stream_commit",
+      "lines": [
+        "\t\t\tAssert(winfo);",
+        "",
+        "\t\t\tstream_open_and_write_change(xid, LOGICAL_REP_MSG_STREAM_COMMIT,",
+        "\t\t\t\t\t\t\t\t\t\t &original_msg);",
+        "",
+        "\t\t\tpa_set_fileset_state(winfo->shared, FS_SERIALIZE_DONE);",
+        "",
+        "\t\t\t/* Finish processing the streaming transaction. */",
+        "\t\t\tpa_xact_finish(winfo, commit_data.end_lsn);",
+        "\t\t\tbreak;",
+        ""
+      ]
+    },
+    "2242": {
+      "path": "src/backend/replication/logical/worker.c",
+      "fn": "apply_handle_stream_commit",
+      "lines": [
+        "\t\t\t * close the file before committing.",
+        "\t\t\t */",
+        "\t\t\tif (stream_fd)",
+        "\t\t\t\tstream_close_file();",
+        "",
+        "\t\t\tapply_handle_commit_internal(&commit_data);",
+        "",
+        "\t\t\tMyParallelShared->last_commit_end = XactLastCommitEnd;",
+        "",
+        "\t\t\t/*",
+        "\t\t\t * It is important to set the transaction state as finished before"
       ]
     },
     "2165": {
@@ -485,6 +757,40 @@ const pgSource = {
         ""
       ]
     },
+    "1423": {
+      "path": "src/backend/replication/logical/reorderbuffer.c",
+      "fn": "ReorderBufferIterTXNNext",
+      "lines": [
+        "",
+        "\t/* nothing there anymore */",
+        "\tif (state->heap->bh_size == 0)",
+        "\t\treturn NULL;",
+        "",
+        "\toff = DatumGetInt32(binaryheap_first(state->heap));",
+        "\tentry = &state->entries[off];",
+        "",
+        "\t/* free memory we might have \"leaked\" in the previous *Next call */",
+        "\tif (!dlist_is_empty(&state->old_change))",
+        "\t{"
+      ]
+    },
+    "3151": {
+      "path": "src/backend/replication/logical/reorderbuffer.c",
+      "fn": "ReorderBufferAbort",
+      "lines": [
+        "",
+        "\t/* cosmetic... */",
+        "\ttxn->final_lsn = lsn;",
+        "",
+        "\t/* remove potential on-disk data, and deallocate */",
+        "\tReorderBufferCleanupTXN(rb, txn);",
+        "}",
+        "",
+        "/*",
+        " * Abort all transactions that aren't actually running anymore because the",
+        " * server restarted."
+      ]
+    },
     "4056": {
       "path": "src/backend/replication/logical/reorderbuffer.c",
       "fn": "ReorderBufferCheckMemoryLimit",
@@ -570,6 +876,23 @@ const pgSource = {
         "\t\t{"
       ]
     },
+    "1972": {
+      "path": "src/backend/replication/logical/logical.c",
+      "fn": "LogicalConfirmReceivedLocation",
+      "lines": [
+        "\t\t\t\tupdated_xmin = true;",
+        "\t\t\t}",
+        "\t\t}",
+        "",
+        "\t\tif (MyReplicationSlot->candidate_restart_valid != InvalidXLogRecPtr &&",
+        "\t\t\tMyReplicationSlot->candidate_restart_valid <= lsn)",
+        "\t\t{",
+        "\t\t\tAssert(MyReplicationSlot->candidate_restart_lsn != InvalidXLogRecPtr);",
+        "",
+        "\t\t\tMyReplicationSlot->data.restart_lsn = MyReplicationSlot->candidate_restart_lsn;",
+        "\t\t\tMyReplicationSlot->candidate_restart_lsn = InvalidXLogRecPtr;"
+      ]
+    },
     "1976": {
       "path": "src/backend/replication/logical/logical.c",
       "fn": "LogicalConfirmReceivedLocation",
@@ -585,6 +908,142 @@ const pgSource = {
         "\t\t\tupdated_restart = true;",
         "\t\t}",
         ""
+      ]
+    },
+    "1334": {
+      "path": "src/backend/replication/logical/snapbuild.c",
+      "fn": "SnapBuildFindSnapshot",
+      "lines": [
+        "\t * miss transaction commits, but currently not transactions starting.",
+        "\t *",
+        "\t * NB: We might have already started to incrementally assemble a snapshot,",
+        "\t * so we need to be careful to deal with that.",
+        "\t */",
+        "\tif (running->oldestRunningXid == running->nextXid)",
+        "\t{",
+        "\t\tif (builder->start_decoding_at == InvalidXLogRecPtr ||",
+        "\t\t\tbuilder->start_decoding_at <= lsn)",
+        "\t\t\t/* can decode everything after this */",
+        "\t\t\tbuilder->start_decoding_at = lsn + 1;"
+      ]
+    },
+    "1349": {
+      "path": "src/backend/replication/logical/snapbuild.c",
+      "fn": "SnapBuildFindSnapshot",
+      "lines": [
+        "",
+        "\t\t/* so we can safely use the faster comparisons */",
+        "\t\tAssert(TransactionIdIsNormal(builder->xmin));",
+        "\t\tAssert(TransactionIdIsNormal(builder->xmax));",
+        "",
+        "\t\tbuilder->state = SNAPBUILD_CONSISTENT;",
+        "\t\tbuilder->next_phase_at = InvalidTransactionId;",
+        "",
+        "\t\tereport(LOG,",
+        "\t\t\t\t(errmsg(\"logical decoding found consistent point at %X/%X\",",
+        "\t\t\t\t\t\tLSN_FORMAT_ARGS(lsn)),"
+      ]
+    },
+    "1387": {
+      "path": "src/backend/replication/logical/snapbuild.c",
+      "fn": "SnapBuildFindSnapshot",
+      "lines": [
+        "\t * infeasible to change that with locking.",
+        "\t */",
+        "\telse if (builder->state == SNAPBUILD_START)",
+        "\t{",
+        "\t\tbuilder->state = SNAPBUILD_BUILDING_SNAPSHOT;",
+        "\t\tbuilder->next_phase_at = running->nextXid;",
+        "",
+        "\t\t/*",
+        "\t\t * Start with an xmin/xmax that's correct for future, when all the",
+        "\t\t * currently running transactions have finished. We'll update both",
+        "\t\t * while waiting for the pending transactions to finish."
+      ]
+    },
+    "1407": {
+      "path": "src/backend/replication/logical/snapbuild.c",
+      "fn": "SnapBuildFindSnapshot",
+      "lines": [
+        "\t\t\t\t(errmsg(\"logical decoding found initial starting point at %X/%X\",",
+        "\t\t\t\t\t\tLSN_FORMAT_ARGS(lsn)),",
+        "\t\t\t\t errdetail(\"Waiting for transactions (approximately %d) older than %u to end.\",",
+        "\t\t\t\t\t\t   running->xcnt, running->nextXid)));",
+        "",
+        "\t\tSnapBuildWaitSnapshot(running, running->nextXid);",
+        "\t}",
+        "",
+        "\t/*",
+        "\t * c) transition from BUILDING_SNAPSHOT to FULL_SNAPSHOT.",
+        "\t *"
+      ]
+    },
+    "1419": {
+      "path": "src/backend/replication/logical/snapbuild.c",
+      "fn": "SnapBuildFindSnapshot",
+      "lines": [
+        "\t * is >= than nextXid from when we switched to BUILDING_SNAPSHOT.  This",
+        "\t * means all transactions starting afterwards have enough information to",
+        "\t * be decoded.  Switch to FULL_SNAPSHOT.",
+        "\t */",
+        "\telse if (builder->state == SNAPBUILD_BUILDING_SNAPSHOT &&",
+        "\t\t\t TransactionIdPrecedesOrEquals(builder->next_phase_at,",
+        "\t\t\t\t\t\t\t\t\t\t   running->oldestRunningXid))",
+        "\t{",
+        "\t\tbuilder->state = SNAPBUILD_FULL_SNAPSHOT;",
+        "\t\tbuilder->next_phase_at = running->nextXid;",
+        ""
+      ]
+    },
+    "1446": {
+      "path": "src/backend/replication/logical/snapbuild.c",
+      "fn": "SnapBuildFindSnapshot",
+      "lines": [
+        "\t */",
+        "\telse if (builder->state == SNAPBUILD_FULL_SNAPSHOT &&",
+        "\t\t\t TransactionIdPrecedesOrEquals(builder->next_phase_at,",
+        "\t\t\t\t\t\t\t\t\t\t   running->oldestRunningXid))",
+        "\t{",
+        "\t\tbuilder->state = SNAPBUILD_CONSISTENT;",
+        "\t\tbuilder->next_phase_at = InvalidTransactionId;",
+        "",
+        "\t\tereport(LOG,",
+        "\t\t\t\t(errmsg(\"logical decoding found consistent point at %X/%X\",",
+        "\t\t\t\t\t\tLSN_FORMAT_ARGS(lsn)),"
+      ]
+    },
+    "511": {
+      "path": "src/backend/replication/logical/applyparallelworker.c",
+      "fn": "pa_allocate_worker",
+      "lines": [
+        "\twinfo->shared->xid = xid;",
+        "\tSpinLockRelease(&winfo->shared->mutex);",
+        "",
+        "\twinfo->in_use = true;",
+        "\twinfo->serialize_changes = false;",
+        "\tentry->winfo = winfo;",
+        "}",
+        "",
+        "/*",
+        " * Find the assigned worker for the given transaction, if any.",
+        " */"
+      ]
+    },
+    "1649": {
+      "path": "src/backend/replication/logical/applyparallelworker.c",
+      "fn": "pa_xact_finish",
+      "lines": [
+        "\t/*",
+        "\t * Wait for that worker to finish. This is necessary to maintain commit",
+        "\t * order which avoids failures due to transaction dependencies and",
+        "\t * deadlocks.",
+        "\t */",
+        "\tpa_wait_for_xact_finish(winfo);",
+        "",
+        "\tif (!XLogRecPtrIsInvalid(remote_lsn))",
+        "\t\tstore_flush_position(remote_lsn, winfo->shared->last_commit_end);",
+        "",
+        "\tpa_free_worker(winfo);"
       ]
     },
     "262": {
