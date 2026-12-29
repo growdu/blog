@@ -3,6 +3,8 @@ title: "故障定位与恢复"
 cascade:
   categories:
     - 故障定位与恢复
+tags:
+  - 故障定位与恢复
 ---
 
 # 故障定位与恢复

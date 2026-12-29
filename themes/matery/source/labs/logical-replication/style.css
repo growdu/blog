@@ -138,3 +138,15 @@ textarea{width:100%;resize:vertical;margin:10px 0;border-radius:6px;border:1px s
 #wireList{max-height:270px;overflow:auto;font:14px/1.9 monospace;overflow-wrap:anywhere}
 #wireList div:nth-child(odd){background:#0b1526}
 #wireLab:not([hidden]) + #lanes{display:none}
+.finder{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.finder :is(select,input){font:inherit;color:inherit;background:var(--panel);border:1px solid var(--edge);border-radius:8px;padding:8px 12px}
+.finder input{min-width:0;flex:1 1 245px;max-width:420px}
+#matches{color:var(--muted);font-size:14px}
+#tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(134px,1fr));overflow:visible}
+#tabs button[hidden]{display:none}
+#tabs button{min-height:44px;padding:6px 2px}
+.finder :focus-visible,#tabs :focus-visible{outline:2px solid var(--aqua);outline-offset:2px}
+@media(max-width:540px){
+  .finder input{order:3;flex-basis:100%;max-width:none}
+  #tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

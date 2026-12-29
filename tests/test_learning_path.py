@@ -613,7 +613,11 @@ def test_the_rules_file_is_well_formed(rules):
         assert len(set(stage_ids)) == len(stage_ids), (
             "合集 {} 的系列 id 有重复：{}".format(track["id"], stage_ids)
         )
-        assert stage_ids == sorted(stage_ids), (
+        # 系列编号允许 L1、L2、…、L10，按数字顺序检查。
+        def stage_order(sid):
+            return [int(part) if part.isdigit() else part for part in re.split(r"(\d+)", sid)]
+
+        assert stage_ids == sorted(stage_ids, key=stage_order), (
             "合集 {} 的系列没按顺序排：{}".format(track["id"], stage_ids)
         )
 

@@ -3157,12 +3157,104 @@
           "next": "source-tracks/postgresql/L14-replication-logical/opengauss-parallel-decoding-design"
         },
         {
-          "path_exact": "source-tracks/postgresql/L14-replication-logical/opengauss-parallel-decoding-design"
+          "path_exact": "source-tracks/postgresql/L14-replication-logical/opengauss-parallel-decoding-design",
+          "next": "source-tracks/logical-replication/L8-wire/session"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L8-wire/session",
+          "next": "source-tracks/logical-replication/L8-wire/tuple"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L8-wire/tuple",
+          "next": "source-tracks/logical-replication/L8-wire/versions"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L8-wire/versions",
+          "next": "source-tracks/logical-replication/L8-wire/chunks"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L8-wire/chunks",
+          "next": "source-tracks/logical-replication/L8-wire/unchanged"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L8-wire/unchanged",
+          "next": "source-tracks/logical-replication/L9-incidents/triage"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L9-incidents/triage",
+          "next": "source-tracks/logical-replication/L9-incidents/budget"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L9-incidents/budget",
+          "next": "source-tracks/logical-replication/L9-incidents/lost"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L9-incidents/lost",
+          "next": "source-tracks/logical-replication/L9-incidents/promotion"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L9-incidents/promotion",
+          "next": "source-tracks/logical-replication/L9-incidents/reconcile"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L9-incidents/reconcile",
+          "next": "source-tracks/logical-replication/L10-topology/bidirectional"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L10-topology/bidirectional",
+          "next": "source-tracks/logical-replication/L10-topology/cascade"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L10-topology/cascade",
+          "next": "source-tracks/logical-replication/L10-topology/fan"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L10-topology/fan",
+          "next": "source-tracks/logical-replication/L10-topology/identity"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L10-topology/identity",
+          "next": "source-tracks/logical-replication/L11-migration/cross-version"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L11-migration/cross-version",
+          "next": "source-tracks/logical-replication/L11-migration/sequence"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L11-migration/sequence",
+          "next": "source-tracks/logical-replication/L11-migration/upgrade"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L11-migration/upgrade",
+          "next": "source-tracks/logical-replication/L11-migration/convert"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L11-migration/convert",
+          "next": "source-tracks/logical-replication/L12-dev/callbacks"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L12-dev/callbacks",
+          "next": "source-tracks/logical-replication/L12-dev/only-oid"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L12-dev/only-oid",
+          "next": "source-tracks/logical-replication/L12-dev/consumer"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L12-dev/consumer",
+          "next": "source-tracks/logical-replication/L13-debug/trace"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L13-debug/trace",
+          "next": "source-tracks/logical-replication/L13-debug/tap"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L13-debug/tap"
         }
       ],
       "reading_notes": [
-        "第一次使用先读入门与搭建。遇到同步故障可直接进入表同步与订阅端回放、大事务与监控。",
-        "主线以 PostgreSQL 18 为基准。早期文章请按文中的版本阅读。最后两个系列包含扩展方案和第三方实现，PG18 内置逻辑复制不会自动同步 DDL。"
+        "首次搭建从 L1 开始。跟踪一笔事务按 L2、L3、L8、L4 的顺序读。排障与迁移进入 L5、L9、L10、L11。",
+        "插件开发从 L12 到 L13。L6、L7 讨论 DDL 扩展与第三方实现，阅读时留意各自版本和内置能力边界。"
       ],
       "highlights": [
         {
@@ -3195,6 +3287,42 @@
           "title": "阅读扩展设计",
           "goal": "从上游的 DDL 限制出发，比较插件和内核方案。",
           "ends_with": "source-tracks/postgresql/L14-replication-logical/opengauss-parallel-decoding-design"
+        },
+        {
+          "id": "wire",
+          "title": "拆解报文与大字段",
+          "goal": "从一段十六进制载荷识别事务边界，追踪大字段的拆分与恢复。",
+          "ends_with": "source-tracks/logical-replication/L8-wire/unchanged"
+        },
+        {
+          "id": "incidents",
+          "title": "复现故障并恢复",
+          "goal": "从接收中断、锁等待和 WAL 丢失中选择恢复方案，再逐键验收。",
+          "ends_with": "source-tracks/logical-replication/L9-incidents/reconcile"
+        },
+        {
+          "id": "topology",
+          "title": "设计拓扑与权限",
+          "goal": "按数据归属设计双向和级联链路，核验源端读取与目标端回放身份。",
+          "ends_with": "source-tracks/logical-replication/L10-topology/identity"
+        },
+        {
+          "id": "migration",
+          "title": "验证切换条件",
+          "goal": "实测 PG14 到 PG18 的迁移，比较序列交接、集群升级与物理备库转换。",
+          "ends_with": "source-tracks/logical-replication/L11-migration/convert"
+        },
+        {
+          "id": "plugin",
+          "title": "编写插件与消费者",
+          "goal": "编译一个计数插件，再用真实 pgoutput 消息验证消费者的事务边界。",
+          "ends_with": "source-tracks/logical-replication/L12-dev/consumer"
+        },
+        {
+          "id": "debug",
+          "title": "插桩和回归测试",
+          "goal": "从一次输出定位 C 调用点，用隔离构建和 TAP 断言验证改动。",
+          "ends_with": "source-tracks/logical-replication/L13-debug/tap"
         }
       ]
     },

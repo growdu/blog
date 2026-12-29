@@ -3,6 +3,8 @@ title: "在线迁移与升级"
 cascade:
   categories:
     - 在线迁移与升级
+tags:
+  - 在线迁移与升级
 ---
 
 # 在线迁移与升级

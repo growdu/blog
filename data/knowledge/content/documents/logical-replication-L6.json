@@ -171,7 +171,7 @@
       "order": 160,
       "role": "core",
       "status": "published",
-      "summary": ""
+      "summary": "结合架构图分析 DDL 与行变化的传输顺序、事务边界和对象依赖。"
     },
     {
       "id": "L14-replication-logical-postgresql-logical-replication-ddl-trigger-apply-worker",

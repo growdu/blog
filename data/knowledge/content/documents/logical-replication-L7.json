@@ -81,7 +81,7 @@
       "order": 70,
       "role": "core",
       "status": "published",
-      "summary": ""
+      "summary": "对照 SQL Server 的 DDL 复制行为，分析跨库同步时需要处理的结构变化。"
     },
     {
       "id": "L15-replication-apply-sqlserver-内核执行babelfish上下文需要考虑的问题",

@@ -109,7 +109,39 @@ for(const [key,label] of Object.entries(actions)) {
   });
 }
 for(const el of [$('oldAmount'),$('newAmount')]) el.oninput=()=>choose('filter',-1);
+const topics=[
+  ['入门与解码',[1,2]], ['协议与表结构',[3,6,8]],
+  ['同步和回放',[4,5]], ['故障与迁移',[9,10,11]], ['开发与测试',[12,13]]
+];
+function topicOf(key){
+  return String(topics.findIndex(([,ids])=>ids.includes(lessons[key][3])));
+}
+topics.forEach(([label],i)=>$('topic').add(new Option(label,String(i))));
+function filterTabs(){
+  const q=$('searchLab').value.trim().toLowerCase();
+  let count=0;
+  modes.forEach((key,i)=>{
+    const [name,question,choices,id]=lessons[key];
+    const show=q?[name,question,...choices,key,'L'+id].join(' ').toLowerCase().includes(q)
+      :$('topic').value==='all'||topicOf(key)===$('topic').value;
+    $('tabs').children[i].hidden=!show;
+    if(show)count++;
+  });
+  $('matches').textContent=count?count+' 个实验':'没有匹配项，请换个关键词';
+}
+$('topic').onchange=()=>{$('searchLab').value='';filterTabs()};
+$('searchLab').oninput=filterTabs;
+$('searchLab').onkeydown=e=>{
+  if(e.key==='Enter'&&!e.isComposing)$('tabs').querySelector('button:not([hidden])')?.focus();
+};
+function revealTopic(key){
+  if($('searchLab').value||$('topic').value!=='all')$('topic').value=topicOf(key);
+  $('searchLab').value='';
+  filterTabs();
+}
 function choose(key,n) {
+  if(!mode)$('topic').value=topicOf(key);
+  revealTopic(key);
   mode=key;
   option=n;
   $('filterEdit').hidden=key!=='filter';
