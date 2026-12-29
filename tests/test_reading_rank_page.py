@@ -340,6 +340,93 @@ def test_series_and_collection_counts_are_aggregates():
         "合集次数 = 目录页 + 各系列的聚合值（文章只被数一次）")
 
 
+def test_the_aggregate_reads_the_addresses_the_snapshot_uses():
+    """聚合用的地址 == 快照的键 —— 否则次数会静默变成 0。
+
+    系列榜的次数是「目录页 + 该系列全部文章」的聚合，靠的是**地址**
+    （快照的键）。地址一旦漂了——挂载点没剥、展平规则变了、日期换了
+    ——文章榜与系列聚合会**同时**变成 0，而两边都是绿的。
+
+    这里走源码树（``docs/``）那条腿：构建产物 ``source/_posts/`` 在 CI
+    的干净检出上不存在，只有源码树这条腿能在 CI 上问这个问题。
+
+    钉三件事：
+    1. 构建路径用的地址 == ``refresh`` 要查的地址（两半同一套）；
+    2. 系列的 article_paths 把每篇文章**恰好**收一次（不重不漏）；
+    3. 快照里的每个键榜上都用得上（没有查不到的孤儿键）。
+    """
+    tool = _load_tool()
+    entries = tool.collect_from_docs()
+
+    article_addr = {r["path"] for r in entries["articles"]}
+    series_addr = {r["path"] for r in entries["series"]}
+    collection_addr = {r["path"] for r in entries["collections"]}
+
+    # 1. 两半同一套地址
+    refresh = set(tool.collect_from_sources())
+    assert refresh == article_addr | series_addr | collection_addr, (
+        "refresh 要查的地址与构建路径用的地址不是同一套 —— 快照会存下"
+        "构建路径查不到的次数（文章榜与聚合会同时变成 0）")
+
+    # 2. 归属不重不漏（用真实地址，不是 rel）
+    covered = [p for r in entries["series"] for p in r["article_paths"]]
+    assert len(covered) == len(set(covered)), (
+        "有文章被两个系列各收了一次 —— 聚合次数会虚高")
+    assert set(covered) == article_addr, (
+        "系列没盖住全部文章：漏了 %s"
+        % sorted(article_addr - set(covered))[:5])
+
+    # 3. 快照的键不许有孤儿（键在榜上用不上 = 这次数被丢掉）
+    if SNAPSHOT.is_file():
+        counts = json.loads(_read(SNAPSHOT)).get("counts") or {}
+        orphans = sorted(set(counts) - article_addr - series_addr
+                         - collection_addr)
+        assert not orphans, (
+            "快照里有 %d 个地址榜上用不上（文章被删/改名后还没等下一轮"
+            " refresh，或地址形态漂了）：%s" % (len(orphans), orphans[:5]))
+
+
+def test_every_page_is_counted_exactly_once():
+    """每个页面的次数在榜单里恰好被数一次 —— 聚合的账要平。
+
+    系列 = 目录页 + 该系列全部文章；合集 = 目录页 + 各系列的聚合值。
+    全部加起来应当正好等于「榜上用得上的每个页面的次数之和」：少了是
+    漏（聚合把某页吞了），多了是重（同一页被数了两遍）。文章榜是
+    单页次数，不参与这个和。
+    """
+    tool = _load_tool()
+    if not SNAPSHOT.is_file():
+        pytest.skip("data/view-counts.json 还没有 —— 先跑一轮 refresh")
+    entries = tool.collect_from_docs()
+    snapshot = json.loads(_read(SNAPSHOT))
+    sections = tool.attach_views(entries, snapshot)
+    counts = snapshot.get("counts") or {}
+    used = ({r["path"] for r in entries["articles"]}
+            | {r["path"] for r in entries["series"]}
+            | {r["path"] for r in entries["collections"]})
+    expected = sum(counts.get(p, 0) for p in used)
+    actual = sum(r["views"] for r in sections["collections"])
+    assert actual == expected, (
+        "合集榜的次数加起来是 %d，榜上用得上的页面次数之和是 %d —— "
+        "有页面被重数或漏数了" % (actual, expected))
+
+
+def test_the_mirror_build_reads_the_counts_by_the_main_site_address():
+    """镜像构建（root=/blog）的地址要剥成主站口径 —— 快照的键不带前缀。
+
+    快照的键永远是主站路径（挂载点为空）；镜像站的 permalink 自带
+    ``/blog`` 前缀，拿它去查快照会一个都查不到 —— 文章榜与系列聚合
+    会**同时**变成 0，而且两边都是绿的。
+    """
+    tool = _load_tool()
+    assert tool._snapshot_path("/blog/2026/09/07/x/", "/blog") == \
+        "/2026/09/07/x/"
+    assert tool._snapshot_path("/2026/09/07/x/", "") == "/2026/09/07/x/"
+    # 前缀不在开头就不该乱剥
+    assert tool._snapshot_path("/2026/09/07/blog/x/", "/blog") == \
+        "/2026/09/07/blog/x/"
+
+
 def test_every_article_belongs_to_exactly_one_series():
     """一篇文章只落一个系列 —— 聚合才不会被重复计数撑大。
 

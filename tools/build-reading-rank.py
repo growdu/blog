@@ -58,6 +58,15 @@ Vercount 的读接口（``GET /api/v2/log?url=``）**只读不计数**（POST
 两晚定时刷新秒败就败在这：对着一副空产物把 700 多篇全判成
 「没进产物」）。
 
+**两条腿共用一份组装**
+----------------------
+条目怎么组装只有一份实现（``collect_entries()``）：构建产物那条腿
+（``source/_posts/``）与源码树那条腿（``docs/``）都走它，地址也都算
+在 ``collect_from_docs()`` 里。**快照的键与榜单用的地址因此必然是
+同一套**——地址一旦漂了（挂载点没剥、展平规则变了、日期换了），两边
+会一起变成 0，而两边都是绿的；``tests/test_reading_rank_page.py``
+在 CI 的干净检出上（只有源码树那条腿）先响。
+
 **产物**
 ------
     source/rank/index.md           /rank/ 页（build 子命令）
@@ -166,18 +175,34 @@ def _series_rows(tracks: list[dict], post_path) -> list[dict]:
     return rows
 
 
-def collect_from_products() -> dict[str, list[dict]]:
-    """从构建产物收集三条榜的条目（``build`` / ``check`` 用）。
+def _snapshot_path(url: str, root: str | None) -> str:
+    """文章 permalink → **快照口径**的地址（主站挂载点为空）。
 
-    文章走 ``read_posts()``（真实 front matter 与 permalink），合集与
-    系列走 ``classify()``（规则表是唯一真相）。系列页与合集页是
-    ``build-knowledge.py pages`` / ``build-learning-path.py`` 的产物，
-    这里逐个核对 ``source/learning/`` 下真的有这一页——榜单链了个
-    没生成的地址，比没有榜单更伤。
+    镜像构建（root=/blog）时 permalink 自带 ``/blog`` 前缀，而快照的
+    键永远是主站路径（挂载点为空）——拿镜像地址去查快照会一个都查
+    不到，次数静默变成 0。页面链接另走 ``_rooted_path``（链接要带
+    前缀，计数的键不带）。
+
+    只在前缀真的在开头时剥：``/2026/09/07/blog/x/`` 里的 ``blog``
+    不是挂载点。
     """
-    lp = load_learning_path()
-    rules = json.loads(RULES_FILE.read_text(encoding="utf-8"))
-    posts = lp.read_posts(POSTS_DIR)
+    if root and url.startswith(root + "/"):
+        url = url[len(root):]
+    return url
+
+
+def collect_entries(lp, posts: list[dict], rules: dict,
+                    root: str | None) -> dict[str, list[dict]]:
+    """语料 + 规则表 → 三榜条目。
+
+    **条目怎么组装只有这一份实现**：构建产物（``source/_posts/``）
+    与源码树（``docs/``）两条腿都走它——两条腿互相作保：构建路径
+    改了（地址形态、文章归属、聚合的接线），``docs/`` 那条腿在 CI
+    的干净检出上先响。
+
+    地址一律剥到主站口径（``_snapshot_path``），聚合靠这些地址把
+    文章的次数挂到系列上。
+    """
     tracks, unclassified = lp.classify(posts, rules)
     if unclassified:
         raise SystemExit(
@@ -185,30 +210,9 @@ def collect_from_products() -> dict[str, list[dict]]:
             "先给它们写规则（tools/build-learning-path.py 会报同一批）"
             % len(unclassified))
 
-    # 合集页与系列页必须真的存在（产物核对）。
-    missing = []
-    for t in tracks:
-        if not (LEARNING_DIR / t["id"] / "index.md").is_file():
-            missing.append("/learning/%s/" % t["id"])
-        for s in t["stages"]:
-            if not (LEARNING_DIR / t["id"] / s["id"] / "index.md").is_file():
-                missing.append("/learning/%s/%s/" % (t["id"], s["id"]))
-    if missing:
-        raise SystemExit(
-            "%d 个合集/系列页在 source/learning/ 下不存在（先跑 "
-            "build-learning-path.py 与 build-knowledge.py pages）：%s"
-            % (len(missing), ", ".join(missing[:5])))
-
-    # 文章 permalink 带挂载点前缀（镜像构建时是 /blog/...），快照键
-    # 是挂载点为空的主站路径——在这里剥掉。
-    root = _site_root()
-
     def post_path(p: dict) -> str:
         """文章 post → 快照口径的地址（主站挂载点为空）。"""
-        url = p["url"]
-        if root and url.startswith(root + "/"):
-            url = url[len(root):]
-        return url
+        return _snapshot_path(p["url"], root)
 
     articles = []
     for p in posts:
@@ -239,6 +243,71 @@ def collect_from_products() -> dict[str, list[dict]]:
         "series": series,
         "articles": articles,
     }
+
+
+def collect_from_products() -> dict[str, list[dict]]:
+    """从构建产物收集三条榜的条目（``build`` / ``check`` 用）。
+
+    文章走 ``read_posts()``（真实 front matter 与 permalink），合集与
+    系列走 ``classify()``（规则表是唯一真相）。系列页与合集页是
+    ``build-knowledge.py pages`` / ``build-learning-path.py`` 的产物，
+    这里逐个核对 ``source/learning/`` 下真的有这一页——榜单链了个
+    没生成的地址，比没有榜单更伤。
+    """
+    lp = load_learning_path()
+    rules = json.loads(RULES_FILE.read_text(encoding="utf-8"))
+    posts = lp.read_posts(POSTS_DIR)
+    entries = collect_entries(lp, posts, rules, _site_root())
+
+    # 合集页与系列页必须真的存在（产物核对）。
+    missing = []
+    for row in entries["collections"]:
+        cid = row["path"].split("/")[2]
+        if not (LEARNING_DIR / cid / "index.md").is_file():
+            missing.append(row["path"])
+    for row in entries["series"]:
+        parts = row["path"].split("/")
+        if not (LEARNING_DIR / parts[2] / parts[3] / "index.md").is_file():
+            missing.append(row["path"])
+    if missing:
+        raise SystemExit(
+            "%d 个合集/系列页在 source/learning/ 下不存在（先跑 "
+            "build-learning-path.py 与 build-knowledge.py pages）：%s"
+            % (len(missing), ", ".join(missing[:5])))
+
+    return entries
+
+
+def collect_from_docs() -> dict[str, list[dict]]:
+    """从源码树（``docs/``）收集三条榜的条目 —— **不需要构建产物**。
+
+    与 :func:`collect_from_products` 共用 :func:`collect_entries`，
+    只换语料：文章的地址用 ``date-overrides.json`` 的固化日期算
+    （与 ``refresh`` 侧同一个 permalink 函数）。
+
+    **为什么要有这条腿**：构建产物 ``source/_posts/`` 在 CI 的干净
+    检出上不存在，只有它能在 CI 上验「构建路径用的地址 == 快照的
+    键」——地址一旦漂了（挂载点剥离、展平规则、日期来源），文章榜
+    与系列聚合会**同时**变成 0，而两边都是绿的。
+
+    **标题是文件名不是文章标题**（``docs/`` 语料不带 front matter）：
+    这条腿只用来校验接线，不用来出页面。
+    """
+    lp = load_learning_path()
+    rules = json.loads(RULES_FILE.read_text(encoding="utf-8"))
+    dates = _dates_by_rel(json.loads(DATES_FILE.read_text(encoding="utf-8")))
+    posts = lp.docs_corpus()
+    no_date = [p["rel"] for p in posts if p["rel"] not in dates]
+    if no_date:
+        raise SystemExit(
+            "%d 篇文章在 data/date-overrides.json 里没有日期条目，"
+            "permalink 算不出来（登记方法见 tools/capture-dates.py）：%s"
+            % (len(no_date), ", ".join(no_date[:5])))
+    for p in posts:
+        p["date"] = dates[p["rel"]]
+        # root=""：主站口径，与 refresh 侧（快照的键）同形。
+        p["url"] = _permalink(p["date"], p["rel"], root="")
+    return collect_entries(lp, posts, rules, "")
 
 
 def _dates_by_rel(dates: dict[str, str]) -> dict[str, str]:
@@ -274,13 +343,12 @@ def collect_from_sources() -> list[str]:
     算出——这与 sync 写进 front matter 的日期是同一份（每篇文章都必须
     有日期条目，``build-journey.py --check`` 已把这条钉在 CI 里）。
     合集与系列直接取规则表：/learning/ 页面就是从它生成的。
+
+    **地址算在 :func:`collect_from_docs` 里**（与构建路径共用一份实现），
+    这里只负责「查哪些路径」——两半因此不会各算各的。
     """
     lp = load_learning_path()
-    rules = json.loads(RULES_FILE.read_text(encoding="utf-8"))
-    dates = _dates_by_rel(
-        json.loads(DATES_FILE.read_text(encoding="utf-8")))
 
-    corpus = lp.docs_corpus()
     # 交叉验证只在产物在的时候做（本地跑）：CI 的干净检出没有
     # source/_posts/，corpus_mismatch 对着空产物会把 700 多篇全判成
     # 「没进产物」——每天定时刷新秒败（2026-12-19/20 两晚就败在这）。
@@ -291,26 +359,17 @@ def collect_from_sources() -> list[str]:
                 "docs/ 与 source/_posts/ 语料对不上（先跑 sync）：%s"
                 % "; ".join(mismatch[:5]))
 
-    paths: list[str] = []
-    no_date = []
-    for p in corpus:
-        rel = p["rel"]
-        date = dates.get(rel)
-        if not date:
-            no_date.append(rel)
-            continue
-        # root=""：快照键是主站路径，不带挂载点。
-        paths.append(_permalink(date, rel, root=""))
-    if no_date:
-        raise SystemExit(
-            "%d 篇文章在 data/date-overrides.json 里没有日期条目，"
-            "permalink 算不出来（登记方法见 tools/capture-dates.py）：%s"
-            % (len(no_date), "; ".join(no_date[:5])))
+    entries = collect_from_docs()
 
-    for spec in lp.all_track_specs(rules):
-        paths.append("/learning/%s/" % spec["id"])
-        for s in spec["stages"]:
-            paths.append("/learning/%s/%s/" % (spec["id"], s["id"]))
+    paths: list[str] = [r["path"] for r in entries["articles"]]
+    # /learning/ 页：合集目录页 + 它名下的系列目录页（规则表生成的）。
+    known = {r["path"] for r in entries["series"]}
+    for row in entries["collections"]:
+        paths.append(row["path"])
+        for sp in row["series_paths"]:
+            paths.append(sp)
+            assert sp in known, (
+                "系列路径 %s 不在条目里 —— 快照会查到一个不存在的页面" % sp)
 
     # 去重保序：同一路径查两次白花钱。
     seen = set()
