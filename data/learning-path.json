@@ -2657,6 +2657,9 @@
             },
             {
               "path_exact": "source-tracks/logical-replication/L3-protocol/pg18-slot"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L3-protocol/pg18-redelivery"
             }
           ]
         },
@@ -2715,6 +2718,12 @@
             },
             {
               "path_exact": "source-tracks/logical-replication/L4-apply/pg18-two-phase"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L4-apply/pg18-atomicity"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L4-apply/pg18-durability"
             }
           ]
         },

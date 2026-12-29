@@ -24,4 +24,6 @@ tags:
 - [分区表：逻辑复制的全链路](../../postgresql/L14-replication-logical/postgresql-logical-replication-with-partitioned-tables/index.md)
 - [分区表：INSERT 到 leaf 的完整时序](../../postgresql/L14-replication-logical/postgresql-logical-replication-partitioned-insert-flow/index.md)
 - 主线 · [apply 冲突：七类遭遇与三层处置](../../postgresql/L15-replication-apply/postgresql-apply-conflict-handling/index.md)
+- 主线 · [回放原子性：第二张表被锁住，第一行可见吗](pg18-atomicity/index.md)
+- 主线 · [崩溃恢复：本地提交、刷盘和远端反馈](pg18-durability/index.md)
 - [逻辑复制：always-secure search path](../../postgresql/L14-replication-logical/always-secure-search-path/index.md)

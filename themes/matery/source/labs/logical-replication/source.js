@@ -43,6 +43,23 @@ const pgSource = {
         "/*"
       ]
     },
+    "1456": {
+      "path": "src/backend/access/transam/xact.c",
+      "fn": "RecordTransactionCommit",
+      "lines": [
+        "\t\t\t\t\t\t\tMyXactFlags,",
+        "\t\t\t\t\t\t\tInvalidTransactionId, NULL /* plain commit */ );",
+        "",
+        "\t\tif (replorigin)",
+        "\t\t\t/* Move LSNs forward for this replication origin */",
+        "\t\t\treplorigin_session_advance(replorigin_session_origin_lsn,",
+        "\t\t\t\t\t\t\t\t\t   XactLastRecEnd);",
+        "",
+        "\t\t/*",
+        "\t\t * Record commit timestamp.  The value comes from plain commit",
+        "\t\t * timestamp if there's no replication origin; otherwise, the"
+      ]
+    },
     "6015": {
       "path": "src/backend/access/transam/xact.c",
       "fn": "XactLogCommitRecord",
@@ -58,6 +75,23 @@ const pgSource = {
         "/*",
         " * Log the commit record for a plain or twophase transaction abort.",
         " *"
+      ]
+    },
+    "6252": {
+      "path": "src/backend/access/transam/xact.c",
+      "fn": "xact_redo_commit",
+      "lines": [
+        "\t}",
+        "",
+        "\tif (parsed->xinfo & XACT_XINFO_HAS_ORIGIN)",
+        "\t{",
+        "\t\t/* recover apply progress */",
+        "\t\treplorigin_advance(origin_id, parsed->origin_lsn, lsn,",
+        "\t\t\t\t\t\t   false /* backward */ , false /* WAL */ );",
+        "\t}",
+        "",
+        "\t/* Make sure files supposed to be dropped are dropped */",
+        "\tif (parsed->nrels > 0)"
       ]
     },
     "626": {
@@ -383,6 +417,40 @@ const pgSource = {
         ""
       ]
     },
+    "3530": {
+      "path": "src/backend/replication/logical/worker.c",
+      "fn": "get_flush_position",
+      "lines": [
+        "static void",
+        "get_flush_position(XLogRecPtr *write, XLogRecPtr *flush,",
+        "\t\t\t\t   bool *have_pending_txes)",
+        "{",
+        "\tdlist_mutable_iter iter;",
+        "\tXLogRecPtr\tlocal_flush = GetFlushRecPtr(NULL);",
+        "",
+        "\t*write = InvalidXLogRecPtr;",
+        "\t*flush = InvalidXLogRecPtr;",
+        "",
+        "\tdlist_foreach_modify(iter, &lsn_mapping)"
+      ]
+    },
+    "4616": {
+      "path": "src/backend/replication/logical/worker.c",
+      "fn": "run_apply_worker",
+      "lines": [
+        "\toriginid = replorigin_by_name(originname, true);",
+        "\tif (!OidIsValid(originid))",
+        "\t\toriginid = replorigin_create(originname);",
+        "\treplorigin_session_setup(originid, 0);",
+        "\treplorigin_session_origin = originid;",
+        "\torigin_startpos = replorigin_session_get_progress(false);",
+        "\tCommitTransactionCommand();",
+        "",
+        "\t/* Is the use of a password mandatory? */",
+        "\tmust_use_password = MySubscription->passwordrequired &&",
+        "\t\t!MySubscription->ownersuperuser;"
+      ]
+    },
     "481": {
       "path": "src/backend/replication/logical/worker.c",
       "fn": "should_apply_changes_for_rel",
@@ -551,6 +619,23 @@ const pgSource = {
         "",
         "\t\t\t/*",
         "\t\t\t * It is important to set the transaction state as finished before"
+      ]
+    },
+    "2428": {
+      "path": "src/backend/replication/logical/worker.c",
+      "fn": "apply_handle_insert",
+      "lines": [
+        "\t\treturn;",
+        "",
+        "\tbegin_replication_step();",
+        "",
+        "\trelid = logicalrep_read_insert(s, &newtup);",
+        "\trel = logicalrep_rel_open(relid, RowExclusiveLock);",
+        "\tif (!should_apply_changes_for_rel(rel))",
+        "\t{",
+        "\t\t/*",
+        "\t\t * The relation can't become interesting in the middle of the",
+        "\t\t * transaction so it's safe to unlock it."
       ]
     },
     "2165": {
@@ -842,6 +927,40 @@ const pgSource = {
         "\t\t * and should use 0 bytes for changes."
       ]
     },
+    "651": {
+      "path": "src/backend/replication/logical/logical.c",
+      "fn": "CreateDecodingContext",
+      "lines": [
+        "\tif (start_lsn == InvalidXLogRecPtr)",
+        "\t{",
+        "\t\t/* continue from last position */",
+        "\t\tstart_lsn = slot->data.confirmed_flush;",
+        "\t}",
+        "\telse if (start_lsn < slot->data.confirmed_flush)",
+        "\t{",
+        "\t\t/*",
+        "\t\t * It might seem like we should error out in this case, but it's",
+        "\t\t * pretty common for a client to acknowledge a LSN it doesn't have to",
+        "\t\t * do anything for, and thus didn't store persistently, because the"
+      ]
+    },
+    "2000": {
+      "path": "src/backend/replication/logical/logical.c",
+      "fn": "LogicalConfirmReceivedLocation",
+      "lines": [
+        "\t\t\tif (seg1 != seg2)",
+        "\t\t\t\tINJECTION_POINT(\"logical-replication-slot-advance-segment\", NULL);",
+        "#endif",
+        "",
+        "\t\t\tReplicationSlotMarkDirty();",
+        "\t\t\tReplicationSlotSave();",
+        "\t\t\telog(DEBUG1, \"updated xmin: %u restart: %u\", updated_xmin, updated_restart);",
+        "\t\t}",
+        "",
+        "\t\t/*",
+        "\t\t * Now the new xmin is safely on disk, we can let the global value"
+      ]
+    },
     "1881": {
       "path": "src/backend/replication/logical/logical.c",
       "fn": "LogicalIncreaseRestartDecodingForSlot",
@@ -1044,6 +1163,40 @@ const pgSource = {
         "\t\tstore_flush_position(remote_lsn, winfo->shared->last_commit_end);",
         "",
         "\tpa_free_worker(winfo);"
+      ]
+    },
+    "291": {
+      "path": "src/backend/replication/logical/logicalfuncs.c",
+      "fn": "pg_logical_slot_get_changes_guts",
+      "lines": [
+        "\t\t * Next time, start where we left off. (Hunting things, the family",
+        "\t\t * business..)",
+        "\t\t */",
+        "\t\tif (ctx->reader->EndRecPtr != InvalidXLogRecPtr && confirm)",
+        "\t\t{",
+        "\t\t\tLogicalConfirmReceivedLocation(ctx->reader->EndRecPtr);",
+        "",
+        "\t\t\t/*",
+        "\t\t\t * If only the confirmed_flush_lsn has changed the slot won't get",
+        "\t\t\t * marked as dirty by the above. Callers on the walsender",
+        "\t\t\t * interface are expected to keep track of their own progress and"
+      ]
+    },
+    "2166": {
+      "path": "src/backend/replication/slot.c",
+      "fn": "CheckPointReplicationSlots",
+      "lines": [
+        "",
+        "\t\t/*",
+        "\t\t * Slot's data is not flushed each time the confirmed_flush LSN is",
+        "\t\t * updated as that could lead to frequent writes.  However, we decide",
+        "\t\t * to force a flush of all logical slot's data at the time of shutdown",
+        "\t\t * if the confirmed_flush LSN is changed since we last flushed it to",
+        "\t\t * disk.  This helps in avoiding an unnecessary retreat of the",
+        "\t\t * confirmed_flush LSN after restart.",
+        "\t\t */",
+        "\t\tif (is_shutdown && SlotIsLogical(s))",
+        "\t\t{"
       ]
     },
     "262": {

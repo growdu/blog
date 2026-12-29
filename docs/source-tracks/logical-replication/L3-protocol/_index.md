@@ -19,4 +19,5 @@ tags:
 - [pg_recvlogical：只读消费者](../../postgresql/L14-replication-logical/pg-recvlogical-deep-dive/index.md)
 - [逻辑复制：一个事务的完整旅程](../../postgresql/L14-replication-logical/postgresql-logical-replication-end-to-end-flow/index.md)
 - 主线 · [逻辑复制：LSN 推进全景](../../postgresql/L14-replication-logical/postgresql-logical-replication-lsn-flow/index.md)
+- 主线 · [消息重发：为什么同一条 INSERT 收到两次](pg18-redelivery/index.md)
 - [逻辑复制：restart_lsn 怎么推进](../../postgresql/L14-replication-logical/postgresql-logical-replication-slot-lsn-advance/index.md)

@@ -74,6 +74,17 @@
       "status": "published",
       "summary": "暂停报表库并写入门店 8，核对重连、反馈、WAL 保留量和槽失效风险。",
       "spine": true
+    },
+    {
+      "id": "L3-protocol-pg18-redelivery",
+      "title": "消息重发：为什么同一条 INSERT 收到两次",
+      "source": "docs/source-tracks/logical-replication/L3-protocol/pg18-redelivery/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L3-protocol/pg18-redelivery/",
+      "order": 70,
+      "role": "core",
+      "status": "published",
+      "summary": "对比槽确认位置回退和已保存的两次实验，验证重复消息与幂等消费。",
+      "spine": true
     }
   ]
 }

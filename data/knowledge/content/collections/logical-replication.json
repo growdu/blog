@@ -208,6 +208,10 @@
         {
           "text": "对比反馈中断前后的 WAL 保留位置",
           "href": "/labs/logical-replication/#slot"
+        },
+        {
+          "text": "比较提交前中断、刷盘后重启与槽位置回退",
+          "href": "/labs/logical-replication/#recovery"
         }
       ],
       "exercise": {
@@ -260,6 +264,10 @@
         {
           "text": "比较缺行与主键重复",
           "href": "/labs/logical-replication/#conflict"
+        },
+        {
+          "text": "比较提交前中断、刷盘后重启与槽位置回退",
+          "href": "/labs/logical-replication/#recovery"
         }
       ],
       "exercise": {
