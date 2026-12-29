@@ -21,6 +21,8 @@ LINES = {
     'replication/logical/snapbuild': [1334, 1349, 1387, 1407, 1419, 1446],
     'replication/logical/applyparallelworker': [511, 1649],
     'replication/logical/logicalfuncs': [291],
+    'replication/logical/slotsync': [605, 620, 630, 1088],
+    'replication/walsender': [1796],
     'replication/slot': [2166],
     'replication/logical/relation': [262],
 }

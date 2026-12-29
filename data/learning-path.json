@@ -2779,6 +2779,12 @@
             },
             {
               "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-monitoring"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L5-performance/pg18-failover"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L5-performance/pg18-slotsync"
             }
           ]
         },

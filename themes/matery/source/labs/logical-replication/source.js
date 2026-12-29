@@ -1182,6 +1182,91 @@ const pgSource = {
         "\t\t\t * interface are expected to keep track of their own progress and"
       ]
     },
+    "605": {
+      "path": "src/backend/replication/logical/slotsync.c",
+      "fn": "update_and_persist_local_synced_slot",
+      "lines": [
+        "\t * Check if the primary server has caught up. Refer to the comment atop",
+        "\t * the file for details on this check.",
+        "\t */",
+        "\tif (remote_slot_precedes)",
+        "\t{",
+        "\t\t/*",
+        "\t\t * The remote slot didn't catch up to locally reserved position.",
+        "\t\t *",
+        "\t\t * We do not drop the slot because the restart_lsn can be ahead of the",
+        "\t\t * current location when recreating the slot in the next cycle. It may",
+        "\t\t * take more time to create such a slot. Therefore, we keep this slot"
+      ]
+    },
+    "620": {
+      "path": "src/backend/replication/logical/slotsync.c",
+      "fn": "update_and_persist_local_synced_slot",
+      "lines": [
+        "",
+        "\t/*",
+        "\t * Don't persist the slot if it cannot reach the consistent point from the",
+        "\t * restart_lsn. See comments atop this file.",
+        "\t */",
+        "\tif (!found_consistent_snapshot)",
+        "\t{",
+        "\t\tereport(LOG,",
+        "\t\t\t\terrmsg(\"could not synchronize replication slot \\\"%s\\\"\", remote_slot->name),",
+        "\t\t\t\terrdetail(\"Synchronization could lead to data loss, because the standby could not build a consistent snapshot to decode WALs at LSN %X/%X.\",",
+        "\t\t\t\t\t\t  LSN_FORMAT_ARGS(slot->data.restart_lsn)));"
+      ]
+    },
+    "630": {
+      "path": "src/backend/replication/logical/slotsync.c",
+      "fn": "update_and_persist_local_synced_slot",
+      "lines": [
+        "\t\t\t\t\t\t  LSN_FORMAT_ARGS(slot->data.restart_lsn)));",
+        "",
+        "\t\treturn false;",
+        "\t}",
+        "",
+        "\tReplicationSlotPersist();",
+        "",
+        "\tereport(LOG,",
+        "\t\t\terrmsg(\"newly created replication slot \\\"%s\\\" is sync-ready now\",",
+        "\t\t\t\t   remote_slot->name));",
+        ""
+      ]
+    },
+    "1088": {
+      "path": "src/backend/replication/logical/slotsync.c",
+      "fn": "ValidateSlotSyncParams",
+      "lines": [
+        "/*",
+        " * Return true if all necessary GUCs for slot synchronization are set",
+        " * appropriately, otherwise, return false.",
+        " */",
+        "bool",
+        "ValidateSlotSyncParams(int elevel)",
+        "{",
+        "\t/*",
+        "\t * Logical slot sync/creation requires wal_level >= logical.",
+        "\t */",
+        "\tif (wal_level < WAL_LEVEL_LOGICAL)"
+      ]
+    },
+    "1796": {
+      "path": "src/backend/replication/walsender.c",
+      "fn": "NeedToWaitForStandbys",
+      "lines": [
+        "\t/*",
+        "\t * Note that after receiving the shutdown signal, an ERROR is reported if",
+        "\t * any slots are dropped, invalidated, or inactive. This measure is taken",
+        "\t * to prevent the walsender from waiting indefinitely.",
+        "\t */",
+        "\tif (failover_slot && !StandbySlotsHaveCaughtup(flushed_lsn, elevel))",
+        "\t{",
+        "\t\t*wait_event = WAIT_EVENT_WAIT_FOR_STANDBY_CONFIRMATION;",
+        "\t\treturn true;",
+        "\t}",
+        ""
+      ]
+    },
     "2166": {
       "path": "src/backend/replication/slot.c",
       "fn": "CheckPointReplicationSlots",

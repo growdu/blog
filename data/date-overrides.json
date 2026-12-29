@@ -457,6 +457,8 @@
   "source-tracks/logical-replication/L4-apply/pg18-durability/index.md": "2026-12-29 11:01:00",
   "source-tracks/logical-replication/L4-apply/pg18-origin/index.md": "2026-12-29 10:03:00",
   "source-tracks/logical-replication/L4-apply/pg18-two-phase/index.md": "2026-12-29 10:04:00",
+  "source-tracks/logical-replication/L5-performance/pg18-failover/index.md": "2026-12-29 12:00:00",
+  "source-tracks/logical-replication/L5-performance/pg18-slotsync/index.md": "2026-12-29 12:01:00",
   "source-tracks/nginx/L1-getting-started/learning-path/01-编译与代码地图.md": "2026-12-04 00:00:00",
   "source-tracks/nginx/L1-getting-started/learning-path/02-master与worker进程模型.md": "2026-12-04 00:00:00",
   "source-tracks/nginx/L2-event-model/learning-path/03-epoll与事件循环.md": "2026-12-04 00:00:00",

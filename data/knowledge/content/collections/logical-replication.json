@@ -327,6 +327,10 @@
         {
           "text": "跟踪交错事务的进程分配与提交等待",
           "href": "/labs/logical-replication/#parallel"
+        },
+        {
+          "text": "切换到新主，验证旧订单补发与新订单到达",
+          "href": "/labs/logical-replication/#failover"
         }
       ],
       "exercise": {

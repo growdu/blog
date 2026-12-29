@@ -114,6 +114,28 @@
       "role": "core",
       "status": "published",
       "summary": "可以。这里先把范围严格限定为一个独立的 PostgreSQL 逻辑复制 Benchmark Suite，不包含 pg_replication_trace，也不依赖任何自研 PostgreSQL Extension。"
+    },
+    {
+      "id": "L5-performance-pg18-failover",
+      "title": "主备切换：逻辑订阅怎样跟上新主库",
+      "source": "docs/source-tracks/logical-replication/L5-performance/pg18-failover/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L5-performance/pg18-failover/",
+      "order": 110,
+      "role": "core",
+      "status": "published",
+      "summary": "在 PG18 三节点上保留一笔未消费订单，验证切换后的历史补发与新增数据。",
+      "spine": true
+    },
+    {
+      "id": "L5-performance-pg18-slotsync",
+      "title": "故障转移槽排障：WAL 位置相同为什么还不能切换",
+      "source": "docs/source-tracks/logical-replication/L5-performance/pg18-slotsync/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L5-performance/pg18-slotsync/",
+      "order": 120,
+      "role": "core",
+      "status": "published",
+      "summary": "从目录保留边界不匹配的实测日志追踪槽同步进程，检查接管前提与物理链路等待。",
+      "spine": true
     }
   ]
 }
