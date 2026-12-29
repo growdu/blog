@@ -159,6 +159,14 @@ L1 第 5 章结尾与合集目录页同步改指向新系列。
 **全树 913 → 915 篇**，桶 1 非内容 165 → 166 篇（多的是 L2 目录页），
 桶 5 技术文章 660 → 661 篇，ebpf 总数 7 → 9；
 warn 与 DEP-00 两列不变（新文章 0 条信号）；
+- 2026-12-29 **台账按实况重算**（`reflections` 合集新开 `L2-essays` 生活随笔系列，
+两篇新文件进来之后排除清单与五桶篇数跟着补）：系列目录页进桶 1（站点目录页），
+正文《坚守与坚持》进桶 3（非技术内容）。
+**全树 946 → 948 篇**，桶 1 非内容 181 → 182 篇，桶 3 非技术内容 30 → 31 篇，
+**桶 5 技术文章 677 篇不变**（多出来的两篇都不是技术文章）；
+「逐合集分布」表按 `tools/review-check.py` 重算：postgresql 的 warn 193 → 192 条，
+reflections 总数 6 → 8、非内容 2 → 3、非技术 0 → 1、warn 3 → 5 条、DEP-00 2 → 4 篇，
+合计 warn 678 → 679 条、DEP-00 212 → 214 篇；
 - 依据：`tools/review-check.py` 对 `docs/` 全树（896 篇）跑出的信号，加逐篇读原文的判断
 - 目的：把审校范围从「四支柱 282 篇」扩到全树之前，先把**不面向读者的技术文章**筛掉，
   免得把站点目录页、内部工作文档、命令速查表也按技术深度五要素去审。
@@ -167,9 +175,9 @@ warn 与 DEP-00 两列不变（新文章 0 条信号）；
 
 | 桶 | 含义 | 篇数 | 技术深度五要素 |
 | --- | --- | --- | --- |
-| 1 非内容 | 根本不面向读者：站点目录页、代码仓库说明、内部工作文档、外链指北、只有标题的未成稿 | 181 | 不审 |
+| 1 非内容 | 根本不面向读者：站点目录页、代码仓库说明、内部工作文档、外链指北、只有标题的未成稿 | 182 | 不审 |
 | 2 速查/清单/操作类 | 面向读者，但形态是命令表、步骤、清单，没有成篇解释 | 41 | 不适用 |
-| 3 非技术内容 | 面向读者，但写的是生活、备考、内部规范 | 30 | 不适用 |
+| 3 非技术内容 | 面向读者，但写的是生活、备考、内部规范 | 31 | 不适用 |
 | 4 转载内容 | 标了来源、署名他人的转载稿 | 17 | 不按原创稿审改 |
 | 5 技术文章 | 面向读者的技术解释 | 677 | **审** |
 
@@ -226,22 +234,22 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 | pgvector | 22 | 8 | 0 | 0 | 0 | 14 | 3 | 0 |
 | platform-meta | 14 | 4 | 0 | 0 | 0 | 10 | 6 | 2 |
 | logical-replication | 8 | 8 | 0 | 0 | 0 | 0 | 5 | 5 |
-| postgresql | 255 | 24 | 0 | 0 | 0 | 231 | 193 | 16 |
+| postgresql | 255 | 24 | 0 | 0 | 0 | 231 | 192 | 16 |
 | pytorch | 22 | 7 | 0 | 0 | 0 | 15 | 7 | 3 |
 | redis | 25 | 9 | 0 | 0 | 0 | 16 | 20 | 0 |
-| reflections | 6 | 2 | 0 | 0 | 0 | 4 | 3 | 2 |
+| reflections | 8 | 3 | 0 | 1 | 0 | 4 | 5 | 4 |
 | spdk | 19 | 7 | 0 | 0 | 0 | 12 | 14 | 4 |
 | vllm | 19 | 7 | 0 | 0 | 0 | 12 | 18 | 5 |
-| **合计** | **946** | **181** | **41** | **30** | **17** | **677** | **678** | **212** |
+| **合计** | **948** | **182** | **41** | **31** | **17** | **677** | **679** | **214** |
 
 ## 排除清单
 
 下面四桶逐篇列出。契约测试守着两件事：清单里的路径不许悬空；审校记录的原文不许落在清单里。
 
-### 桶 1 非内容（181 篇）
+### 桶 1 非内容（182 篇）
 
 
-#### 站点目录页（170 篇）
+#### 站点目录页（171 篇）
 
 
 - `docs/source-tracks/_index.md`
@@ -415,6 +423,7 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 - `docs/source-tracks/ai-stack/_index.md`
 - `docs/source-tracks/postgresql/L22-testing/_index.md`
 - `docs/source-tracks/reflections/L1-annual-letters/_index.md`
+- `docs/source-tracks/reflections/L2-essays/_index.md`
 - `docs/source-tracks/reflections/_index.md`
 #### 只有标题的未成稿（0 篇）
 
@@ -487,7 +496,7 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 - `docs/source-tracks/engineering/L4-web/react app教程.md`
 - `docs/source-tracks/engineering/L4-web/vue开发环境搭建.md`
 
-### 桶 3 非技术内容（30 篇）
+### 桶 3 非技术内容（31 篇）
 
 - `docs/source-tracks/ai-tools/L2-toolbox/01-ai常用工具和开发框架.md`
 - `docs/source-tracks/ai-tools/L3-leverage/19_AI是你的杠杆普通人也能用的AI实战教程.md`
@@ -519,6 +528,7 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 - `docs/source-tracks/life/L3-economy/economic-downturn-strategy/index.md`
 - `docs/source-tracks/life/L3-economy/self-host/index.md`
 - `docs/source-tracks/life/L3-economy/A股股票筛选规则.md`
+- `docs/source-tracks/reflections/L2-essays/perseverance.md`
 
 ### 桶 4 转载内容（17 篇）
 
