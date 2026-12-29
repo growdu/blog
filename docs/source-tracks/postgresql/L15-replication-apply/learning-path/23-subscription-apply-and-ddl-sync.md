@@ -1,6 +1,6 @@
 ---
-description: "订阅端怎么把发布端的变化重放到本地：apply worker 的执行路径、一条远端事务对应什么事务边界、replication origin 怎么标记自家写入、表同步与增量的两阶段、PG 17 起的冲突检测、并行 apply，以及 DDL 同步在上游的真实边界。锚定 REL_18_7 源码。"
-tldr: "apply worker 用 apply_dispatch 分发协议消息；一条远端事务在本地对应一个事务；origin 用来认出「这行是我自己写的」；冲突只记录不阻断；上游至今没有 DDL 复制消息。"
+description: "沿着 PostgreSQL 18 的订阅端追踪事务回放，推演 COPY 与增量的交接，区分目标行缺失和唯一键冲突。"
+tldr: "表同步 worker 负责 COPY 和追赶，主 apply 按同步位置接管。目标行缺失会跳过该行，唯一键冲突会让事务失败。"
 difficulty: 3
 ---
 
@@ -8,7 +8,7 @@ difficulty: 3
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |
-| growdu | 初稿。订阅端 apply 的执行路径、事务边界与 replication origin、表同步与槽位同步、PG 17 起的冲突检测、并行 apply，以及 DDL 同步在上游的真实边界。源码锚定 REL_18_7（`/work/ai/cwork/postgres-rel18_7`） | 2026-12-11 |
+| growdu | 初稿。订阅端 apply 的执行路径、事务边界与 replication origin、表同步与槽位同步、PG 18 的冲突检测、并行 apply，以及 DDL 同步在上游的真实边界。源码锚定 REL_18_7（`/work/ai/cwork/postgres-rel18_7`） | 2026-12-11 |
 
 > 上一章 [逻辑复制：为什么需要，怎么工作](../../L14-replication-logical/learning-path/13-logical-replication.md)
 > 走的是发布端：从 WAL 里解码出变化、拼成逻辑复制协议的消息、推给订阅端。
@@ -22,12 +22,12 @@ difficulty: 3
 >
 > 最后还有一节专门讲 DDL 同步。**这一节的结论要先说在前面：REL_18_7 的上游
 > 没有 DDL 复制。** 本仓库 L15 目录下那批 DDL 文章是内部设计稿，不是已合入的
-> 功能。第 15 节把「现状」和「设计稿的想法」的边界划清楚。
+> 功能。第 13 节把「现状」和「设计稿的想法」的边界划清楚。
 >
-> 配套源码：REL_18_7（`/work/ai/cwork/postgres-rel18_7`）。行号一律以这棵树为准。
+> 配套源码：REL_18_7（`/work/ai/cwork/postgres-rel18_7`）。原文行号沿用该标签。本轮表同步与冲突路径按 REL_18_STABLE 的 fc1dbe144d2 核对，以函数名定位。
 
 **一句话主旨**：订阅端 apply 是一台「收协议消息 → 起本地事务 → 把远端行变成
-本地 DML → 提交并推进 origin」的机器；它不做冲突仲裁，只做冲突记账。
+本地 DML → 提交并推进 origin」的机器；遇到冲突时，先判断这次操作还能否执行。
 
 **读者起点**：读过《逻辑复制：为什么需要，怎么工作》，知道逻辑复制协议有哪些消息；知道 `pg_subscription`
 与 `publication` 的关系。没有读过也没关系，本章会重新把要用到的协议消息列一遍。
@@ -768,7 +768,7 @@ apply_handle_insert_internal(ApplyExecutionData *edata,
 }
 ```
 
-`InitConflictIndexes(relinfo)` 这一句是 PG 17 冲突检测的入口：它把表上的唯一索引
+`InitConflictIndexes(relinfo)` 这一句是 PG 18 唯一键冲突检测的入口：它把表上的唯一索引
 装进 `ri_onConflictArbiterIndexes`，于是唯一约束冲突能被识别成
 `CT_INSERT_EXISTS` 而不是一句干巴巴的 unique violation。
 
@@ -950,7 +950,7 @@ apply_handle_update_internal(ApplyExecutionData *edata,
 
 - **找到了行**：先查这行的 origin。如果 origin 不是本会话的 origin，说明这行是
   别人（本地用户或另一个订阅）改的 → 报 `CT_UPDATE_ORIGIN_DIFFERS`。
-  **然后照样更新**。上游 18.7 的冲突处理是「记一笔、继续干」，不是「停下」。
+  **然后照样更新**。这个分支只报告来源差异，后续更新仍可能违反唯一约束。
 - **没找到行**：报 `CT_UPDATE_MISSING`，**什么都不做**——没有 INSERT，也没有报错。
 
 `INJECTION_POINT("apply-update-before-open-indices", NULL)` 是给测试用的注入点，
@@ -1265,6 +1265,56 @@ two_phase 不是一上来就生效的。`src/backend/replication/logical/worker.
 
 ## 9 表同步的两阶段：copy data → 增量
 
+**COPY 正在读订单 1，发布端把金额从 100 改成了 120。谁来补这 20 元？**
+
+先假设开启了 `copy_data`，目标表为空。下面的 8、10、11 表示发布端 WAL 中的相对位置，便于比较先后。第 ⑤ 步给出另一种起点。
+
+<style>
+.pg-handoff {border:1px solid #94a3b8;border-radius:14px;padding:16px;margin:20px 0;overflow-wrap:anywhere}
+.pg-handoff label {display:inline-block;color:inherit;font-size:inherit;border:1px solid #94a3b8;border-radius:8px;padding:6px 10px;margin:4px;cursor:pointer}
+.pg-handoff label:has(:checked) {background:#0f766e;color:white}
+.pg-handoff label:focus-within {outline:3px solid #d97706}
+.pg-handoff input[type=radio] {position:absolute;opacity:0;width:1px;height:1px}
+.pg-handoff section {padding:12px;border-left:3px solid #0d9488;margin-top:10px}
+@supports selector(:has(*)) {
+.pg-handoff section {display:none}
+.pg-handoff:has(#pg-handoff-0:checked) section:nth-child(1) {display:block}
+.pg-handoff:has(#pg-handoff-1:checked) section:nth-child(2) {display:block}
+.pg-handoff:has(#pg-handoff-2:checked) section:nth-child(3) {display:block}
+.pg-handoff:has(#pg-handoff-3:checked) section:nth-child(4) {display:block}
+.pg-handoff:has(#pg-handoff-4:checked) section:nth-child(5) {display:block}
+}
+@media (prefers-reduced-motion:no-preference) { .pg-handoff section {animation:pgStep .25s ease-out} }
+@keyframes pgStep {from {opacity:.4;transform:translateY(5px)} to {opacity:1;transform:translateY(0)}}
+</style>
+<div class="pg-handoff" role="group" aria-label="表同步 · 谁负责 orders？">
+<strong>表同步 · 谁负责 orders？</strong><div>
+<label><input type="radio" name="pg-handoff" id="pg-handoff-0" checked>① 快照</label>
+<label><input type="radio" name="pg-handoff" id="pg-handoff-1">② 并发更新</label>
+<label><input type="radio" name="pg-handoff" id="pg-handoff-2">③ 追赶</label>
+<label><input type="radio" name="pg-handoff" id="pg-handoff-3">④ 接管</label>
+<label><input type="radio" name="pg-handoff" id="pg-handoff-4">⑤ 换个起点</label>
+</div><div aria-live="polite">
+<section><strong>d · 发布端 100　｜　COPY 读取 100</strong><p>表同步 worker 用自己的逻辑槽建立一致性快照，快照与解码起点配套。假设起点是 8。</p></section>
+<section><strong>d · 发布端 120　｜　COPY 仍读取 100</strong><p>位置 10 提交更新。快照固定，COPY 不会中途改读 120。主 apply 即使读到这次更新，也先过滤掉这张表。</p></section>
+<section><strong>f · 已复制 100　｜　表同步 worker 补到 120</strong><p>主 apply 已到 10，表同步还在 8。双方取较大的 10 作目标，表同步 worker 从独立槽读出更新。等待与追赶只在共享内存中表示。</p></section>
+<section><strong>s → r · 订阅端 120　｜　主 apply 接手</strong><p>表同步 worker 达到目标，记录实际完成位置并退出。主 apply 达到该位置后将表设为 READY。位置 11 的后续事务交给主 apply。</p></section>
+<section><strong>表同步从 10 起步　｜　主 apply 还在 8</strong><p>如果 120 已在快照中，COPY 直接带来 120。追赶目标仍是 10，表同步可能一行都不用补。主 apply 会过滤已经覆盖的旧变化。</p></section>
+</div></div>
+
+在订阅端执行下列查询。小表可能第一次就看到 `r`。查不到 `SYNCWAIT` 和 `CATCHUP` 很正常，它们没有写入[系统目录](https://www.postgresql.org/docs/18/catalog-pg-subscription-rel.html)。
+
+```sql
+SELECT r.srrelid::regclass AS table_name, r.srsubstate, r.srsublsn,
+       w.pid AS sync_pid, w.received_lsn
+FROM pg_subscription s
+JOIN pg_subscription_rel r ON r.srsubid = s.oid
+LEFT JOIN pg_stat_subscription w ON w.subid = s.oid AND w.relid = r.srrelid
+WHERE s.subname = 'orders_sub';
+```
+
+`received_lsn` 来自该表的同步进程。进程退出后，左连接保留表状态，进程字段为空。若长时间停在 `d`，查看订阅端日志和 `sync_error_count`，检查发布端的 SELECT 权限以及目标表是否已有冲突行。
+
 一张新表加入订阅后，要经历「先搬存量、再补增量」两个阶段。状态机定义在
 `src/include/catalog/pg_subscription_rel.h:62-74`：
 
@@ -1306,7 +1356,7 @@ tablesync worker 的入口是 `LogicalRepSyncTableStart`
    `BEGIN READ ONLY ISOLATION LEVEL REPEATABLE READ` 事务。
 
 5. 在发布端建一个**持久逻辑槽**（`walrcv_create_slot` 的 temporary 参数传
-   `false`，PG 16 起 tablesync 槽改持久以扛 worker 重启），用
+   `false`，用于支持同步中断后恢复），用
    `CRS_USE_SNAPSHOT`——让槽的快照与 COPY 看到的数据一致
    （`src/backend/replication/logical/tablesync.c:1490-1494`）。
 
@@ -1343,9 +1393,9 @@ stateDiagram-v2
     INIT --> DATASYNC: "tablesync worker 起来<br/>建槽、COPY"
     DATASYNC --> FINISHEDCOPY: "COPY 结束"
     FINISHEDCOPY --> SYNCWAIT: "等 leader 说可以追"
-    SYNCWAIT --> CATCHUP: "leader 通知<br/>apply 已追上"
-    CATCHUP --> SYNCDONE: "增量补齐<br/>apply 位置 >= 同步位置"
-    SYNCDONE --> READY: "leader 确认<br/>并删掉 tablesync origin"
+    SYNCWAIT --> CATCHUP: "leader 取两方位置的较大值"
+    CATCHUP --> SYNCDONE: "表同步进程已达到目标"
+    SYNCDONE --> READY: "leader 到达完成位置并清理 origin"
     READY --> [*]: "正常增量复制"
 ```
 
@@ -1371,11 +1421,7 @@ stateDiagram-v2
 同一步里还有一件重要的事：**删掉 tablesync 的 origin**。
 
 tablesync worker 用的是独立 origin（`pg_<subid>_<relid>`），
-它只对初始 COPY 负责；增量阶段是 leader 的 origin 在管。
-
-所以 `SYNCDONE → READY` 时要把这个 origin 删掉
-（`src/backend/replication/logical/tablesync.c:508-512`），
-免得留下垃圾 origin 让后续的冲突检测误判。
+它记录这张表独立的同步进度，涵盖 COPY 起点和随后的追赶。主 apply 接管后，才清理这个 origin。可以在 `process_syncing_tables_for_apply` 中找 `Max(syncworker->relstate_lsn, current_lsn)`，再到 `process_syncing_tables_for_sync` 看实际完成位置怎样写入目录。
 
 ### 15 两阶段怎么衔接
 
@@ -1389,9 +1435,7 @@ tablesync worker 用的是独立 origin（`pg_<subid>_<relid>`），
 					 rel->statelsn <= remote_final_lsn));
 ```
 
-`rel->statelsn` 是这张表同步完成时的位置，`remote_final_lsn` 是当前远端事务的
-结束位置。如果事务结束位置已经越过了同步完成位置，说明 apply 已经处理过
-「同步点之后」的变化，这时表就可以正常收增量了。
+`rel->statelsn` 是表同步完成位置。普通事务中，`remote_final_lsn` 来自 BEGIN 消息，指向提交记录的起点。这里为什么允许相等？一致性点可能正好指向下一条记录的开头，而下一条恰好就是当前事务的提交记录。写成严格小于会漏掉边界上的事务。此处判断单条变化能否应用，转成 READY 则由表同步管理逻辑负责。
 
 ## 10 槽位同步：slotsync.c
 
@@ -1469,10 +1513,36 @@ synchronize_slots(WalReceiverConn *wrconn)
 | 谁做 | tablesync worker | slot sync worker |
 | 跟 apply 的关系 | 交接点是 `SUBREL_STATE_READY` | 交接点是槽的 LSN 与本地 WAL 位置 |
 
-## 11 冲突检测：PG 17 起的新账本
+## 11 冲突检测与回放结果
 
-冲突检测要回答：**远端这条变化撞上本地数据时，记哪一笔账。**
-上游 REL_18_7 的立场很明确——**只记账，不仲裁**。
+同样是订单 1 在订阅端被人改过，结果取决于本次操作。先根据[PG18 冲突说明](https://www.postgresql.org/docs/18/logical-replication-conflicts.html)判断，再看源码。
+
+<style>
+.pg-conflict {border:1px solid #94a3b8;border-radius:14px;padding:16px;margin:20px 0;overflow-wrap:anywhere}
+.pg-conflict label {display:inline-block;color:inherit;font-size:inherit;border:1px solid #94a3b8;border-radius:8px;padding:6px 10px;margin:4px;cursor:pointer}
+.pg-conflict label:has(:checked) {background:#0f766e;color:white}
+.pg-conflict label:focus-within {outline:3px solid #d97706}
+.pg-conflict input[type=radio] {position:absolute;opacity:0;width:1px;height:1px}
+.pg-conflict section {padding:12px;border-left:3px solid #0d9488;margin-top:10px}
+@supports selector(:has(*)) {
+.pg-conflict section {display:none}
+.pg-conflict:has(#pg-conflict-0:checked) section:nth-child(1) {display:block}
+.pg-conflict:has(#pg-conflict-1:checked) section:nth-child(2) {display:block}
+.pg-conflict:has(#pg-conflict-2:checked) section:nth-child(3) {display:block}
+}
+@media (prefers-reduced-motion:no-preference) { .pg-conflict section {animation:pgStep .25s ease-out} }
+@keyframes pgStep {from {opacity:.4;transform:translateY(5px)} to {opacity:1;transform:translateY(0)}}
+</style>
+<div class="pg-conflict" role="group" aria-label="假设发布端提交一笔事务">
+<strong>假设发布端提交一笔事务</strong><div>
+<label><input type="radio" name="pg-conflict" id="pg-conflict-0" checked>目标行消失</label>
+<label><input type="radio" name="pg-conflict" id="pg-conflict-1">来源不同</label>
+<label><input type="radio" name="pg-conflict" id="pg-conflict-2">主键重复</label>
+</div><div aria-live="polite">
+<section><strong>UPDATE 找不到 id = 1 → 跳过这一行</strong><p>记录 update_missing。订阅端不会自动补 INSERT，同一事务的其他变化仍可执行。即使复制进度前进，两端也可能少一行。</p></section>
+<section><strong>UPDATE 找到行 → 继续更新</strong><p>开启 track_commit_timestamp 且能查到不同来源时，记录 update_origin_differs。若没有其他错误，发布端传来的值会写入。</p></section>
+<section><strong>INSERT 再写 id = 1 → 事务失败</strong><p>记录 insert_exists。主键冲突会使本次事务回滚，后续事务无法越过故障点。先核对两端数据和写入来源，修复冲突后再确认回放恢复。</p></section>
+</div></div>
 
 ### 16 冲突类型
 
@@ -1579,8 +1649,7 @@ ReportApplyConflict(EState *estate, ResultRelInfo *relinfo, int elevel,
 }
 ```
 
-注意 `elevel` 是调用方给的。**上游 18.7 里所有调用点传的都是 `LOG`**——
-也就是「记一条日志，继续跑」。没有「跳过」也没有「报错中止」这两种动作。
+`elevel` 由调用方传入。只搜 `worker.c` 会漏掉执行器的 `ERROR` 分支。可从源码根目录运行 `git grep -n -A2 'ReportApplyConflict(' -- src/backend` 对照。
 
 错误码的选择在 `src/backend/replication/logical/conflict.c:167-185`：
 唯一键冲突用 `ERRCODE_UNIQUE_VIOLATION`，其余用
@@ -1639,29 +1708,17 @@ CREATE VIEW pg_stat_subscription_stats AS
 七种冲突各一列，加上 `apply_error_count`（apply 侧报错次数）与
 `sync_error_count`（表同步侧报错次数）。
 
-### 19 上游 18.7 的边界：没有 skip / error 动作
+### 19 从日志追到执行器
 
-这一点必须写清楚，因为很容易被误传：
+`worker.c` 在目标行缺失或来源不同时用 `LOG` 报告。唯一索引检查走 `src/backend/executor/execReplication.c`，其中 `ReportApplyConflict` 收到 `ERROR`，当前事务失败。默认会重试，若设置 `disable_on_error = true`，错误会禁用订阅。
 
-> **REL_18_7 的上游没有「冲突解决动作」这个概念。**
-> 仓库里 grep 不到 `conflict_resolution` 这样的 GUC，也没有 skip / error
-> 的分支。冲突被 `ReportApplyConflict(..., LOG, ...)` 记一条日志、
-> 在 `pg_stat_subscription_stats` 里加一个计数，然后 apply **继续往下走**。
+```sql
+SELECT subname, apply_error_count, confl_insert_exists, confl_update_exists,
+       confl_update_missing, confl_update_origin_differs, stats_reset
+FROM pg_stat_subscription_stats WHERE subname = 'orders_sub';
+```
 
-可以核实的几处：
-
-- `src/backend/replication/logical/conflict.c:124-130`：`ereport(elevel, ...)`，
-  `elevel` 由调用方传，全部调用点传 `LOG`。
-- `src/backend/replication/logical/worker.c:2729`、`:2759`、`:2902`、`:2919`：
-  四处 `ReportApplyConflict` 调用，`elevel` 参数都是 `LOG`。
-- `src/backend/replication/logical/conflict.c:137-162` 的 `InitConflictIndexes`
-  只是把唯一索引装进 `ri_onConflictArbiterIndexes`——这是执行器已有的
-  ON CONFLICT 仲裁机制被复用，**不是**冲突解决策略。
-
-也就是说：唯一键冲突（`CT_INSERT_EXISTS` / `CT_UPDATE_EXISTS` /
-`CT_MULTIPLE_UNIQUE_CONFLICTS`）在 18.7 里**仍然会让事务失败**——
-它体现为执行器的 unique violation，而不是一个被捕获的冲突。
-只有「origin 不同」和「行缺失」这两类是被优雅处理的。
+计数增长时，按日志里的关系名、键值和事务位置核对两端。反复重试同一事务可能增加多次计数。修复数据后检查订阅是否启用、进度是否恢复、同一事务的其他行是否完整。`ALTER SUBSCRIPTION ... SKIP` 会跳过整个远端事务，先评估并准备补齐其中的全部变更。
 
 ## 12 并行 apply
 
@@ -2136,17 +2193,14 @@ break GetTupleTransactionInfo
 | 现象 | 根因 | 定位点 | 处理方向 |
 | --- | --- | --- | --- |
 | 订阅端表结构没跟上发布端 | 上游不支持 DDL 复制 | `logicalproto.h:57-78` 无 DDL 消息 | 手工在订阅端执行 DDL；或按 13 的设计自行实现 |
-| 冲突类型查出来全是 0 | 没开 commit timestamp tracking | `conflict.c:77-82` | `track_commit_timestamp = on`，重启 |
-| `update_origin_differs` 从不出现 | 同上，origin 取不到 | `worker.c:2717-2719` 的 `&&` 短路 | 同上 |
+| `update_origin_differs` 从不出现 | 未记录提交时间或记录已不可用 | `worker.c:2717-2719` 的 `&&` 短路 | 检查 track_commit_timestamp |
 | apply 卡在「并行 worker 会 stop」 | 有表还没到 READY | `worker.c:471-475` | 等表同步完成，或先手工同步 schema |
 | two_phase 一直是 pending | 仍有表没 READY | `worker.c:4652-4653` | 同上；表全 READY 后 apply 会重启 |
 | 大事务迟迟不落地 | 流式事务先落 spool 文件，提交时才回放 | `worker.c:2187-2194` | 正常行为；看 `pg_stat_activity` 与磁盘 |
 | spool 文件占满磁盘 | 大流式事务 × 事务数 | `worker.c:4429` 的 `stream_write_change` | 限制并发流式事务；监控 `pg_wal` 目录所在分区 |
 | 订阅反复重启 | worker 挂了 launcher 按间隔重拉 | `launcher.c:1204-1224` | 看 `pg_stat_subscription_stats.apply_error_count` 与日志 |
-| 应用报 unique violation 而不是冲突记录 | 唯一键冲突在 18.7 里仍然让事务失败 | `conflict.c:124` 的 `elevel` 全是 `LOG` | 用唯一键之外的规则避免撞车，或自建冲突处理 |
+| 唯一键冲突反复重试 | 本地已有相同键 | `execReplication.c` 的 ERROR 分支 | 核对数据归属，修复冲突并验证回放 |
 | `pg_stat_subscription_stats` 整行为空 | 统计还没被刷出去 | `pgstat_subscription.c:116-121` 的 flush 回调 | `pg_stat_force_next_flush()` |
-| skip 不生效 | 流式事务 + 并行 apply 时不支持 skip | `applyparallelworker.c:302-303` | 关掉 parallel apply，或用非流式模式 |
-| 改了 `pg_subscription.skiplsn` 没反应 | skip 一旦开始就停不下来 | `worker.c:316-329` 的注释 | 一次跳过整个事务，别指望中途改 |
 
 ## 16 常见误区
 
@@ -2161,9 +2215,7 @@ INSERT/UPDATE/DELETE，靠 replica identity 或主键找行。发布端的触发
 （`worker.c:499-513`）。一条全被跳过的远端事务在本地不产生任何事务。
 
 **误区三：「冲突会被解决」。**
-REL_18_7 的上游**只记账**。冲突被记成一条 LOG 日志加一个统计计数，
-apply 继续走。唯一键冲突仍然会让事务失败。「跳过还是报错」这个选择
-在上游还不存在（11.4）。
+唯一键冲突使事务失败，行缺失跳过该行，来源不同仍尝试更新。三者都可能需要业务对账。
 
 **误区四：「replication origin 存在行里」。**
 不在。origin 存在**提交时间戳**里（`pg_commit_ts`），行的 `xmin` 指向那个事务，
@@ -2171,10 +2223,7 @@ apply 继续走。唯一键冲突仍然会让事务失败。「跳过还是报�
 所以不开 `track_commit_timestamp` 就查不出 origin。
 
 **误区五：「表同步完了就等于能收增量」。**
-COPY 完只是 `FINISHEDCOPY`。还要等 apply 追过同步点，才是 `SYNCDONE`，
-再由 leader 转成 `READY` 并删掉 tablesync 的 origin
-（`tablesync.c:468-520`）。中间任何一步没到位，
-`should_apply_changes_for_rel` 就会把这条变化挡掉。
+COPY 结束后表同步 worker 还可能追赶增量。主 apply 在 `SYNCDONE` 时按位置判断，在 `READY` 后正常接管。
 
 **误区六：「slot sync 和 tablesync 是一回事」。**
 两码事。slot sync 同步的是**复制槽**（failover 槽），
@@ -2315,8 +2364,7 @@ tablesync 同步的是**表数据**。前者在 `slotsync.c`，后者在 `tables
 | 两阶段怎么办 | 本地重算 GID，PREPARE + COMMIT PREPARED | `worker.c:1081-1113` |
 | 表同步怎么交接 | `DATASYNC → FINISHEDCOPY → SYNCWAIT → CATCHUP → SYNCDONE → READY` | `tablesync.c:468-520` |
 | 冲突有哪些类型 | 七种，顺序对应统计下标 | `conflict.h:31-59` |
-| 冲突怎么处理 | **只记账**：一条 LOG 日志 + 一个统计计数 | `conflict.c:102-131` |
-| 冲突解决动作存在吗 | **REL_18_7 里不存在** skip / error 这类动作 | `conflict.c:124`（elevel 全是 LOG） |
+| 冲突怎么处理 | 来源差异仍尝试更新，缺行跳过，唯一键冲突使事务失败 | `worker.c`、`execReplication.c` |
 | 并行 apply 靠什么保序 | `xact_state` + `pa_lock_transaction` | `worker_internal.h:144-153` |
 | 上游支持 DDL 复制吗 | **不支持**；协议里没有 DDL 消息 | `logicalproto.h:57-78` |
 | 订阅端怎么处理 `'M'` 消息 | 收到就丢 | `worker.c:3457-3464` |

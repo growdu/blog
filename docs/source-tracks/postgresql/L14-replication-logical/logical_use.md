@@ -1,5 +1,5 @@
 ---
-description: "本文通过实际操作演示 PostgreSQL 15 逻辑复制的完整流程，重点展示： - WAL（Write-Ahead Logging）日志的生成与解析 - LSN（Log Sequence Number）的推进机制 - 事务（Transaction）与 WAL 的关系 - 快照（Snapshot）…"
+description: "在一个 PostgreSQL 18 实例的两个库间手工建槽、建立订阅，再沿 WAL、快照和 LSN 检查同步结果。"
 ---
 # 逻辑复制：一次完整实操
 
@@ -36,7 +36,7 @@ description: "本文通过实际操作演示 PostgreSQL 15 逻辑复制的完整
 # 逻辑解码的前提, POSTMASTER 级参数, 改完必须重启实例
 wal_level = logical
 
-# 每个订阅一个槽, 初始同步期还要叠加临时槽
+# 每个订阅一个槽, 初始同步期还要叠加表同步专用的持久槽
 max_replication_slots = 10
 
 # 每条复制连接占一个 walsender 进程
@@ -51,9 +51,9 @@ log_statement = 'all'
 `wal_level` 的登记在 `src/backend/utils/misc/guc_tables.c:5269-5276`，默认 `replica`；`max_replication_slots` 默认 10 见 `src/backend/utils/misc/guc_tables.c:3081-3090`。改完重启：
 
 ```bash
-sudo systemctl restart postgresql-15
+sudo systemctl restart postgresql-18
 # 或
-pg_ctl restart -D /var/lib/pgsql/15/data
+pg_ctl restart -D /var/lib/pgsql/18/data
 ```
 
 ### 1.2 拓扑：一台实例上的两个库
@@ -66,7 +66,7 @@ flowchart TB
         DB1["数据库 logical_test<br/>发布端"]
         PUB["发布 test_pub<br/>FOR TABLE test_table"]
         WALS["walsender 进程<br/>订阅连接进来时拉起"]
-        SLOT["复制槽 sub_slot<br/>plugin = pgoutput"]
+        SLOT["复制槽 test_sub<br/>plugin = pgoutput"]
         DB2["数据库 logical_sub<br/>订阅端, 同名表预建"]
         LAUNCH["logical replication launcher<br/>随实例常驻"]
         AW["apply worker<br/>拉起后常驻回放"]
@@ -76,7 +76,7 @@ flowchart TB
         DB2 --- LAUNCH
         LAUNCH --> AW
     end
-    AW -->|"START_REPLICATION SLOT sub_slot LOGICAL<br/>拉 pgoutput 变更流"| WALS
+    AW -->|"START_REPLICATION SLOT test_sub LOGICAL<br/>拉 pgoutput 变更流"| WALS
 ```
 
 同实例拓扑还有个好处：两端共用同一个 `pg_wal` 目录，第二部分的 `pg_waldump` 样例与第四部分的解码分析可以共用同一份数据。
@@ -88,7 +88,7 @@ flowchart TB
 CREATE DATABASE logical_test;
 \c logical_test
 CREATE USER repl_user WITH REPLICATION LOGIN PASSWORD 'repl_password';
-GRANT ALL PRIVILEGES ON DATABASE logical_test TO repl_user;
+GRANT CONNECT ON DATABASE logical_test TO repl_user;
 
 -- 订阅端数据库
 CREATE DATABASE logical_sub;
@@ -175,10 +175,10 @@ XLogDumpDisplayRecord(XLogDumpConfig *config, XLogReaderState *record)
 
 ```bash
 # 解析一个 WAL 文件(直接给文件路径)
-pg_waldump /var/lib/pgsql/15/data/pg_wal/000000010000000000000001
+pg_waldump /var/lib/pgsql/18/data/pg_wal/000000010000000000000001
 
 # 只看某段 LSN 区间 / 只看堆表记录 / 只看某事务 / 只出统计
-W=/var/lib/pgsql/15/data/pg_wal/000000010000000000000001
+W=/var/lib/pgsql/18/data/pg_wal/000000010000000000000001
 pg_waldump $W -s 0/1000000 -e 0/2000000
 pg_waldump $W -r Heap
 pg_waldump $W -x 726
@@ -216,6 +216,14 @@ SELECT * FROM pg_publication;
 SELECT * FROM pg_publication_tables;
 ```
 
+**同一实例必须把建槽和建订阅拆开**。自动建槽会等待创建订阅的事务结束，建订阅又在等槽创建完成。参见 [PG18 建订阅说明](https://www.postgresql.org/docs/18/sql-createsubscription.html)。在发布库中用管理员账号执行，打开 psql 自动提交，等建槽成功再切库。
+
+```sql
+GRANT USAGE ON SCHEMA public TO repl_user;
+GRANT SELECT ON public.test_table TO repl_user;
+SELECT * FROM pg_create_logical_replication_slot('test_sub', 'pgoutput');
+```
+
 ### 3.2 订阅端
 
 ```sql
@@ -226,7 +234,7 @@ CREATE TABLE test_table (
 CREATE SUBSCRIPTION test_sub
 CONNECTION 'dbname=logical_test host=localhost user=repl_user password=repl_password'
 PUBLICATION test_pub
-WITH (copy_data = true);
+WITH (copy_data = true, create_slot = false, slot_name = 'test_sub');
 ```
 
 为什么必须先建表：apply 侧把发布端表映射到本地表时按「schema 名 + 表名」直接取 OID，取不到就地报错，没有建表分支。容器篇[逻辑复制：Docker 一键拉起集群](./postgresql-logical-replication-docker-setup/index.html)第 3.1 节贴了这段源码（`relation.c:417-424`），两套环境同一行为。
@@ -493,7 +501,7 @@ xip 的语义在两种快照下是反的：普通 MVCC 快照里是「进行中�
 
 ### 5.3 初始拷贝用的一致性快照
 
-`copy_data = true` 的全量拷贝要保证「COPY 读到的数据」与「之后从槽接的增量」不重不漏。tablesync worker 在发布端开 REPEATABLE READ 只读事务，建临时槽时显式要求用这个快照（`tablesync.c:1470-1495`，`CRS_USE_SNAPSHOT`），再把流灌进本地表：
+`copy_data = true` 的全量拷贝要保证「COPY 读到的数据」与「之后从槽接的增量」不重不漏。tablesync worker 在发布端开 REPEATABLE READ 只读事务，建表同步专用的持久槽时显式要求用这个快照（`tablesync.c:1470-1495`，`CRS_USE_SNAPSHOT`），再把流灌进本地表：
 
 ```c
 /* src/backend/replication/logical/tablesync.c:1267-1281 - 节选 */
@@ -645,7 +653,7 @@ WHERE relname = 'test_table';
 
 ```bash
 # 复制槽状态文件(槽的 confirmed_flush / catalog_xmin 落在这里)
-cat /var/lib/pgsql/15/data/pg_replslot/test_slot/state
+cat /var/lib/pgsql/18/data/pg_replslot/test_slot/state
 # 输出插件(内核自带 pgoutput; test_decoding 是 contrib 的可加载插件)
 ls -la /usr/pgsql-15/lib/ | grep -E '(pgoutput|test_decoding)'
 ```
@@ -656,7 +664,7 @@ ls -la /usr/pgsql-15/lib/ | grep -E '(pgoutput|test_decoding)'
 
 ### 8.1 准备与监控脚本
 
-实验前先把日志参数补齐（1.1 的 `log_statement` 之外再加 `log_connections` / `log_disconnections` / `log_replication_commands`，建议 `log_line_prefix = '%m [%p] %q%u@%d '`），改完 `sudo systemctl restart postgresql-15`。
+实验前先把日志参数补齐（1.1 的 `log_statement` 之外再加 `log_connections` / `log_disconnections` / `log_replication_commands`，建议 `log_line_prefix = '%m [%p] %q%u@%d '`），改完 `sudo systemctl restart postgresql-18`。
 
 ```sql
 -- 重建两库, 换一张实验表
@@ -707,6 +715,9 @@ DELETE FROM experiment_table WHERE id % 20 = 0;
 ```
 
 ```sql
+-- 仍在 logical_test，自动提交
+GRANT SELECT ON public.experiment_table TO repl_user;
+SELECT * FROM pg_create_logical_replication_slot('experiment_sub', 'pgoutput');
 -- 步骤 4: 订阅端建表并创建订阅
 \c logical_sub
 CREATE TABLE experiment_table (
@@ -716,7 +727,7 @@ CREATE TABLE experiment_table (
 CREATE SUBSCRIPTION experiment_sub
 CONNECTION 'dbname=logical_test host=localhost user=repl_user password=repl_password'
 PUBLICATION experiment_pub
-WITH (copy_data = true, create_slot = true);
+WITH (copy_data = true, create_slot = false, slot_name = 'experiment_sub');
 
 -- 回发布端监控槽推进
 \c logical_test
@@ -731,7 +742,7 @@ START_LSN=$(psql -d logical_test -t -A -c "SELECT pg_current_wal_lsn();")
 # ……执行上述步骤 2-4 的 SQL……
 END_LSN=$(psql -d logical_test -t -A -c "SELECT pg_current_wal_lsn();")
 WAL_FILE=$(psql -d logical_test -t -A -c "SELECT pg_walfile_name('${START_LSN}');")
-pg_waldump /var/lib/pgsql/15/data/pg_wal/${WAL_FILE} -s "${START_LSN}" \
+pg_waldump /var/lib/pgsql/18/data/pg_wal/${WAL_FILE} -s "${START_LSN}" \
   -e "${END_LSN}" > experiment_wal_dump.txt
 head -100 experiment_wal_dump.txt
 ```
@@ -844,7 +855,7 @@ SELECT application_name, state,
 FROM pg_stat_replication;
 ```
 
-初稿把 `synchronous_commit = 'off'` 写成了 `CREATE SUBSCRIPTION` 的 `WITH` 选项——它不是订阅选项，是会话 GUC。口径是：建订阅**前**在会话里 `SET synchronous_commit = off;` 让初始拷贝少等落盘，建完改回去，订阅参数本身没有这一项。
+PG18 支持订阅参数 `synchronous_commit`，默认值为 `off`。它控制订阅 worker 的提交行为。建订阅会话的 SET 只影响该会话，无法替代订阅配置。
 
 ## 第十部分 分步核对清单
 
@@ -856,7 +867,7 @@ FROM pg_stat_replication;
 | 2 | 建 logical_test / logical_sub 两库与 repl_user | 两库可连，用户带 `REPLICATION` |
 | 3 | logical_test 建表、灌种子数据、`CREATE PUBLICATION` | `pg_publication_tables` 有一行 |
 | 4 | logical_sub 预建同名表（列名/列序对齐） | `\d test_table` 与发布端列一致 |
-| 5 | logical_sub `CREATE SUBSCRIPTION ... copy_data = true` | NOTICE：`created replication slot` |
+| 5 | logical_sub `CREATE SUBSCRIPTION ... copy_data = true` | 检查 `pg_subscription_rel` 是否到 r |
 | 6 | 发布端查 `pg_replication_slots` | 槽存在，`active = t`，`plugin = pgoutput` |
 | 7 | 订阅端查 `test_table` | 种子数据齐，行数与发布端一致 |
 | 8 | 发布端 INSERT 一行，2 秒后订阅端查 | 订阅端可见同 id 行 |
@@ -948,3 +959,8 @@ rmgr: LogicalMessage len (rec/tot):     53/    53, tx:        731, lsn: 0/0158A4
 ```
 
 来源是 `pg_logical_emit_message('monitor', 'Hello, world!', true)`。非事务消息 `tx: 0` 且不随事务回滚；payload 按 hex 打印。pgoutput 的变更消息不走这条记录——那是复制协议的字节流，见 4.4 节的两层区分。
+
+
+## 实验结束后释放槽
+
+在 logical_sub 中对实际创建的订阅分别执行 `DROP SUBSCRIPTION experiment_sub;` 和 `DROP SUBSCRIPTION test_sub;`，保持发布端可达。在 logical_test 中查询 `pg_replication_slots` 确认订阅槽已删除。独立解码用的 test_slot 或建订阅失败后残留的槽，确认属于本次实验且无人消费后，再用 `pg_drop_replication_slot` 清理。

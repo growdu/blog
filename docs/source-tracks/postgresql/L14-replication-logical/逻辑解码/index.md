@@ -10,6 +10,63 @@ description: "逻辑解码把 WAL 还原成行级变更事件。本文从 Postgr
 
 > 目标：读完这篇，你能说清逻辑解码的每个方块在 PostgreSQL 18.7 源码里对应哪个函数、为什么 `pg_logical_slot_get_changes` 和 `peek_changes` 只能二选一、以及逻辑槽是怎么把 `xmin` 冻住的。
 
+## 先猜结果，先写入的订单会先到吗？
+
+沿用[入门实验](../learning-path/13-logical-replication.md)的 orders 表。先把订单 1 的金额设为 100，再增加一笔金额为 50 的订单 2，等订阅端追平。两个会话各改一行，避免行锁把并发变成排队。以下演示普通非流式事务，金额按订阅端每次新取的快照展示。
+
+<style>
+.pg-decode {border:1px solid #94a3b8;border-radius:14px;padding:16px;margin:20px 0;overflow-wrap:anywhere}
+.pg-decode label {display:inline-block;color:inherit;font-size:inherit;border:1px solid #94a3b8;border-radius:8px;padding:6px 10px;margin:4px;cursor:pointer}
+.pg-decode label:has(:checked) {background:#0f766e;color:white}
+.pg-decode label:focus-within {outline:3px solid #d97706}
+.pg-decode input[type=radio] {position:absolute;opacity:0;width:1px;height:1px}
+.pg-decode section {padding:12px;border-left:3px solid #0d9488;margin-top:10px}
+@supports selector(:has(*)) {
+.pg-decode section {display:none}
+.pg-decode:has(#pg-decode-0:checked) section:nth-child(1) {display:block}
+.pg-decode:has(#pg-decode-1:checked) section:nth-child(2) {display:block}
+.pg-decode:has(#pg-decode-2:checked) section:nth-child(3) {display:block}
+.pg-decode:has(#pg-decode-3:checked) section:nth-child(4) {display:block}
+.pg-decode:has(#pg-decode-4:checked) section:nth-child(5) {display:block}
+}
+@media (prefers-reduced-motion:no-preference) { .pg-decode section {animation:pgStep .25s ease-out} }
+@keyframes pgStep {from {opacity:.4;transform:translateY(5px)} to {opacity:1;transform:translateY(0)}}
+</style>
+<div class="pg-decode" role="group" aria-label="订阅端金额 · 订单 1 / 订单 2">
+<strong>订阅端金额 · 订单 1 / 订单 2</strong><div>
+<label><input type="radio" name="pg-decode" id="pg-decode-0" checked>① A 写入</label>
+<label><input type="radio" name="pg-decode" id="pg-decode-1">② B 写入</label>
+<label><input type="radio" name="pg-decode" id="pg-decode-2">③ B 提交</label>
+<label><input type="radio" name="pg-decode" id="pg-decode-3">④ A 提交</label>
+<label><input type="radio" name="pg-decode" id="pg-decode-4">④ A 回滚</label>
+</div><div aria-live="polite">
+<section><strong>100 / 50　·　A 等待提交</strong><p>A 开始事务，把订单 1 改成 120。解码器读取到这条堆记录时，把变化挂到 A 的事务下。</p></section>
+<section><strong>100 / 50　·　A、B 都未提交</strong><p>B 把订单 2 改为 70。WAL 中两笔事务的记录可以交错，ReorderBuffer 用事务 ID 区分它们。</p></section>
+<section><strong>100 / 70　·　先输出 B</strong><p>B 的提交记录先出现。B 的变化经过 pgoutput 发出并在订阅端提交。A 还没有结果，不能排在 B 前面发出。</p></section>
+<section><strong>120 / 70　·　输出顺序 B → A</strong><p>继续上一步，若 A 提交，解码器输出 A 的变更。订阅端应用完两笔事务后，两行都更新了。</p></section>
+<section><strong>100 / 70　·　只输出 B</strong><p>回到第 ③ 步，改让 A 回滚。解码器丢弃 A 的待输出变化，B 已经提交的结果得以保留。</p></section>
+</div></div>
+
+在发布端打开两个 psql 会话，按注释切换。第 3 步后保持 A 打开，在订阅端用自动提交模式反复查询 `SELECT * FROM public.orders ORDER BY id;`，看见 100 和 70 后再选最后一步。
+
+```sql
+-- 准备，执行一次，确保订单 2 尚不存在
+UPDATE public.orders SET amount = 100 WHERE id = 1;
+INSERT INTO public.orders VALUES (2, 50);
+-- 1 · 会话 A
+BEGIN;
+UPDATE public.orders SET amount = 120 WHERE id = 1;
+-- 2、3 · 切换到会话 B
+BEGIN;
+UPDATE public.orders SET amount = 70 WHERE id = 2;
+COMMIT;
+-- 4 · 回到 A，二选一
+ROLLBACK;
+-- COMMIT;
+```
+
+在 PG18 的 `src/backend/replication/logical/decode.c` 中，沿 `DecodeUpdate` 找到 `ReorderBufferQueueChange`，再比较 `DecodeCommit` 与 `DecodeAbort`。大事务启用 streaming 时，部分变化能在提交前发出，其他会话看到的结果仍由事务结局决定。实验完成后可在发布端删除订单 2，将订单 1 恢复为 120。
+
 ## 逻辑解码是什么：把 WAL 还原成行级事件
 
 一条 UPDATE 落进 WAL 之后，只是一段二进制：页号、块内偏移、字节串，没有表名和列名。物理复制不需要这层语义——备库和主库页对页一样，字节原样搬过去就行。订阅端和外部系统要的是「表 t1 的 id 列从 1 变成 2」这样的行级事件。把页字节翻译回行级事件，就是逻辑解码要解决的问题。

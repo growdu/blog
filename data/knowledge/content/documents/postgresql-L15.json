@@ -10,7 +10,7 @@
       "order": 0,
       "role": "core",
       "status": "published",
-      "summary": "订阅端怎么把发布端的变化重放到本地：apply worker 的执行路径、一条远端事务对应什么事务边界、replication origin 怎么标记自家写入、表同步与增量的两阶段、PG 17 起的冲突检测、并行 apply，以及 DDL 同步在上游的真实边界。锚定 REL_18_7 源码。",
+      "summary": "交互推演 COPY 与增量交接，区分缺行、来源差异和唯一键冲突。",
       "stage_id": "L15.4"
     },
     {

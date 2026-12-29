@@ -1,5 +1,5 @@
 ---
-description: "监控逻辑复制这件事，\"看 pg_stat_subscription 一眼够不够？\"——不够。原因有三："
+description: "从发布端的复制槽和反馈位置，到订阅端的表状态和冲突计数，用两次采样诊断逻辑复制。"
 ---
 # 逻辑复制：监控视图与诊断 SQL
 
@@ -18,10 +18,10 @@ description: "监控逻辑复制这件事，\"看 pg_stat_subscription 一眼够
 监控逻辑复制这件事，"看 `pg_stat_subscription` 一眼够不够？"——**不够**。原因有三：
 
 1. **视图分两层**：publisher 端是 `pg_stat_replication` + `pg_stat_replication_slots` + `pg_replication_slots`，subscriber 端是 `pg_stat_subscription` + `pg_stat_subscription_stats` + `pg_subscription_rel`。只看一边，等于闭一只眼看路况。
-2. **速率 ≠ 累加值**：`pg_stat_replication_slots` 的 `spill_bytes / stream_bytes / total_bytes` 是**自上次报告以来的 delta**——`UpdateDecodingStats()` 在上报完就会把 `ReorderBuffer` 上的计数器清零。所以"今天 spill 了多少"必须用**窗口差分**算，不能直接拿当前的累计值。
+2. **计数与速率**。`pg_stat_replication_slots` 按槽累加统计。取两次读数之差，除以实际经过的秒数，得到窗口平均速率。
 3. **延迟有 4 段**：publisher WAL 已生成 → walsender 已发出 → apply worker 已收到 → 已 apply commit。这 4 段对应 4 个不同 LSN，**哪一段大，定位方向完全不同**。只看 `latest_end_lsn`，等于只看到路口不看到高速。
 
-本文用一张 ER 图把六张视图 + 三张 catalog 表串起来，再给出 **8 个端到端可执行脚本**（覆盖：全链路一屏、5 分钟窗口吞吐、4 段 lag 拼接、sync 状态机、worker 水位、错误冲突、spill 健康、slot 长跑体检），最后给出 bash 实时刷新 + Prometheus 接入 + 告警阈值表 + 修改指南**。看完全文，复制粘贴即可上线一套生产可用的逻辑复制监控。
+本文用一张 ER 图把六张视图 + 三张 catalog 表串起来，再给出 **8 个端到端可执行脚本**（覆盖：全链路一屏、5 分钟窗口吞吐、4 段 lag 拼接、sync 状态机、worker 水位、错误冲突、spill 健康、slot 长跑体检），最后给出 bash 实时刷新 + Prometheus 接入 + 告警阈值表 + 修改指南**。脚本需按实例拓扑和版本调整，告警阈值请按业务基线设定。
 
 ---
 
@@ -151,10 +151,10 @@ CREATE VIEW pg_stat_replication AS
 | `sent_lsn` | `walsnd->sentPtr` (`walsender.c:3961`) | publisher 已发到 TCP 缓冲的下一条 LSN |
 | `write_lsn` | `walsnd->write` | subscriber 端 `walreceiver` 已写到本地 OS page cache |
 | `flush_lsn` | `walsnd->flush` | subscriber 端已 fsync 到磁盘 |
-| `replay_lsn` | `walsnd->apply` | **物理复制** standby 重放到的 LSN。**逻辑复制场景下永远是 0/0** |
+| `replay_lsn` | `walsnd->apply` | 接收方反馈的 apply 位置，具体语义取决于客户端 |
 | `write_lag`/`flush_lag`/`replay_lag` | `walsnd->writeLag` 等 | 时间维度滞后，pg 通过 `LagTrackerRead` 估算 |
 
-**逻辑复制下的真坑**：`pg_stat_replication.replay_lsn` 在逻辑复制里**永远是 `0/0`**，因为它反映的是物理 standby 的重放位点，不是 logical apply 的 commit 位点。**测逻辑复制延迟，请用 `pg_stat_subscription.latest_end_lsn`，不要用 `pg_stat_replication.replay_lsn`**。
+内置订阅的 `worker.c` 在 `send_feedback` 中用 `writepos` 填写 apply 字段。反馈有时间差，想验证业务可见性，可以写入带唯一标识的测试行，在订阅端记录首次读到它的时刻。
 
 ### 2.3 `pg_stat_replication_slots` —— 出站插件的吞吐与 spill
 
@@ -179,7 +179,7 @@ CREATE VIEW pg_stat_replication_slots AS
 | --- | --- | --- |
 | `spill_txns` / `spill_count` / `spill_bytes` | `reorderbuffer.c:4042` | 触发过 spill 的事务数、spill 次数、spill 字节（写盘后的） |
 | `stream_txns` / `stream_count` / `stream_bytes` | `reorderbuffer.c:4414` | 走 streaming 协议直接发到 apply worker 的事务 / 次数 / 字节 |
-| `total_txns` / `total_bytes` | `reorderbuffer.c:1470, 2626` | 累计：spill + stream 字节 |
+| `total_txns` / `total_bytes` | `reorderbuffer.c:1470, 2626` | 解码事务数与字节数 |
 | `stats_reset` | `pgstatfuncs.c:2170` | 上次 `pg_stat_reset_replication_slot()` 时间 |
 
 `spill_bytes + stream_bytes = total_bytes`。三者的**口径都在 publisher 端**，单位是**已解码且交付给 output 插件的字节**，不包含 publisher WAL 已生成但未解码部分（那部分用 `restart_lsn` 看）。
@@ -317,108 +317,30 @@ typedef struct PgStat_StatSubEntry
 
 ---
 
-## 四、核心悖论：`pg_stat_replication_slots` 是 rate-since-last-report，不是 absolute
+## 四、ReorderBuffer 清零后，为什么视图里的数字还在增加？
 
-在写 SQL 之前，必须先想清楚一件事：**`spill_txns`、`spill_count`、`spill_bytes`
-
-下面是一段 sequenceDiagram 把这个悖论的因果链画清楚：
+假设同一个槽先后落盘 8 MiB 和 4 MiB。上报两次后，本地计数器可以回到零，视图仍累计了 12 MiB。若从第一次上报后开始计时，300 秒内只增加了 4 MiB，窗口速率约为 13.65 KiB/s。
 
 ```mermaid
 sequenceDiagram
-  participant RB as ReorderBuffer / (publisher 内存)
-  participant RBAPI as reorderbuffer.c / ReorderBufferSerialize / / ReorderBufferStreamTXN
-  participant Upd as UpdateDecodingStats / logical.c:1954
-  participant PgStat as pgstat 子系统 / (500ms 周期)
-  participant View as pg_stat_replication_slots
-
-  Note over RB: rb->spillBytes / streamBytes / totalBytes<br/>是内存里的「delta 计数器」
-  RBAPI->>RB: rb->spillBytes += size<br/>or rb->streamBytes += size
-  RBAPI->>Upd: UpdateDecodingStats(ctx)
-  Upd->>Upd: if spillBytes<=0 && streamBytes<=0 && totalBytes<=0<br/>return
-  Upd->>Upd: repSlotStat = 本地 struct<br>复制 rb->spillBytes 等
-  Upd->>PgStat: pgstat_report_replslot(slot, &repSlotStat)
-  Upd->>RB: rb->spillBytes = 0<br/>rb->streamBytes = 0<br/>rb->totalBytes = 0
-
-  Note over PgStat,View: 每 PGSTAT_STAT_INTERVAL (500ms)<br/>pgstat 累计 += 本次上报 delta
-  PgStat->>View: SELECT ... FROM pg_replication_slots r,<br/>LATERAL pg_stat_get_replication_slot(slot_name) s
+    participant R as ReorderBuffer
+    participant S as 槽统计
+    participant Q as 监控查询
+    R->>S: 上报 8 MiB
+    Note over R: 清零本地计数
+    S-->>Q: 第一次读取 8 MiB
+    R->>S: 上报 4 MiB
+    S-->>Q: 第二次读取 12 MiB
+    Note over Q: 增量 4 MiB
 ```
 
-> **图说**：`rb->spillBytes` 是**易失的 in-flight 计数器**，每次 `UpdateDecodingStats()` 后归零。pgstat 内部累计的是"多次上报的 delta 之和"，但 pgstat 不会自动清零——所以视图值其实是**"pgstat 自身启动以来的累计"**。要看"5 分钟速率"，必须做差分（脚本 ②）。
+按 PG18 源码跟踪一次统计更新。
 
-、`stream_txns`、`stream_count`、`stream_bytes`、`total_txns`、`total_bytes` 这 7 个字段，到底是"今天的累计"还是"自上次上报以来的 delta"？**
+1. 在 `src/backend/replication/logical/logical.c` 查 `UpdateDecodingStats`，看哪些计数从 ReorderBuffer 交给统计系统，以及何时清零。
+2. 在 `src/backend/utils/activity/pgstat_replslot.c` 查 `pgstat_report_replslot`。重点读 `REPLSLOT_ACC(spill_bytes)` 的宏展开，统计层把收到的数字加到已有计数上。
+3. 在 `src/backend/catalog/system_views.sql` 查 `pg_stat_replication_slots`。同一槽的两次采样要同时记录 `stats_reset`。跨重置或删槽重建的差值没有可比性。
 
-源码就是答案**。看 `~/cwork/postgresql/src/backend/replication/logical/logical.c:1954`：
-
-```c
-void
-UpdateDecodingStats(LogicalDecodingContext *ctx)
-{
-    ReorderBuffer *rb = ctx->reorder;
-    PgStat_StatReplSlotEntry repSlotStat;
-
-    /* Nothing to do if we don't have any replication stats to be sent. */
-    if (rb->spillBytes <= 0 && rb->streamBytes <= 0 && rb->totalBytes <= 0)
-        return;
-
-    /* ... */
-    repSlotStat.spill_txns = rb->spillTxns;
-    repSlotStat.spill_count = rb->spillCount;
-    repSlotStat.spill_bytes = rb->spillBytes;
-    repSlotStat.stream_txns = rb->streamTxns;
-    repSlotStat.stream_count = rb->streamCount;
-    repSlotStat.stream_bytes = rb->streamBytes;
-    repSlotStat.total_txns = rb->totalTxns;
-    repSlotStat.total_bytes = rb->totalBytes;
-
-    pgstat_report_replslot(ctx->slot, &repSlotStat);
-
-    rb->spillTxns = 0;
-    rb->spillCount = 0;
-    rb->spillBytes = 0;
-    rb->streamTxns = 0;
-    rb->streamCount = 0;
-    rb->streamBytes = 0;
-    rb->totalTxns = 0;
-    rb->totalBytes = 0;
-}
-```
-
-**关键 4 行**：
-
-1. `if (rb->spillBytes <= 0 && rb->streamBytes <= 0 && rb->totalBytes <= 0) return;` —— 三者都为 0 直接退出。**这一行的副作用是：完全空闲的 slot 永远不会被报告，于是 `stats_reset` 维持旧值**。
-2. 把 `rb->spillBytes` 等读到 `repSlotStat` 本地 struct。
-3. `pgstat_report_replslot(ctx->slot, &repSlotStat);` —— 把这份本地 struct 上报给 pgstat 子系统，pgstat 再加到累计视图里。
-4. `rb->spillBytes = 0;`（及 streamBytes, totalBytes 等）—— **ReorderBuffer 上的 8 个计数器全部清零**。
-
-触发点是 `~/cwork/postgresql/src/backend/replication/logical/reorderbuffer.c:4042`（spill 路径）和 `reorderbuffer.c:4414`（stream 路径），每次 spill 或 stream 完一个事务就调一次：
-
-```c
-rb->spillCount += 1;
-rb->spillBytes += size;
-rb->spillTxns += (rbtxn_is_serialized(txn) || rbtxn_is_serialized_clear(txn)) ? 0 : 1;
-UpdateDecodingStats((LogicalDecodingContext *) rb->private_data);   // <-- 这里
-```
-
-```c
-rb->streamCount += 1;
-rb->streamBytes += stream_bytes;
-rb->streamTxns += (txn_is_streamed) ? 0 : 1;
-UpdateDecodingStats((LogicalDecodingContext *) rb->private_data);   // <-- 这里
-```
-
-**结论**：
-
-- `pg_stat_replication_slots.spool_*` 是 **publisher 进程内存里的 `ReorderBuffer.spoolBytes` 计数器在 pgstat 收集时刻的瞬时值**——但被反复覆盖（清零后重新累积），所以你读到的就是"自上次清零以来的 delta"。
-- 这个 delta 间隔由 `pgstat` 子系统的 `PGSTAT_STAT_INTERVAL`（默认 500ms）和逻辑复制上报的频率决定，**实际颗粒度在亚秒到秒级**。
-- 视图里的值是 **pgstat 子系统内部的累计**（pgstat 不会自动清零），但 pgstat 里的"累计"加的是 delta，不是绝对量。
-
-**业务侧可观察结论**：
-
-> "我现在读到 `spill_bytes = 12,345,678`" 这个值既不是"今天的累计"，也不是"上 1 秒的 delta"。它是 **"pgstat 上次报告至今的 delta 的累计"，时间窗约等于 `PGSTAT_STAT_INTERVAL`**。想算 5 分钟吞吐，必须**对 5 分钟前后两次的视图值做差**。
-
-下面 §六-2 的 SQL 正是这个差分。
-
----
+`spill_bytes` 衡量解码过程中写到磁盘的数据量。`total_bytes` 统计解码处理的数据，不能简单用落盘字节加流式发送字节替代。参见 [PG18 统计视图](https://www.postgresql.org/docs/18/monitoring-stats.html#MONITORING-PG-STAT-REPLICATION-SLOTS-VIEW)。
 
 ## 五、速率计算的两个口径：byte 速率 vs transaction 速率
 
@@ -427,7 +349,7 @@ flowchart LR
   subgraph SRC[5 个 LSN 源 — 字节维度]
     P1[pg_replication_slots.restart_lsn]:::pub
     P2[pg_stat_replication.sent_lsn]:::pub
-    P3[pg_stat_replication_slots.total_bytes<br/>⚠ delta 语义]:::pub
+    P3[pg_stat_replication_slots.total_bytes<br/>累计值需差分]:::pub
     S1[pg_stat_subscription.received_lsn]:::sub
     S2[pg_stat_subscription.latest_end_lsn]:::sub
     CURR[pg_current_wal_lsn]:::now
@@ -461,7 +383,6 @@ flowchart LR
 ```
 
 **监控逻辑复制速率有两个完全不同的口径**：
-监控逻辑复制速率有两个完全不同的口径：
 
 - **字节速率** —— WAL 生成速度、解码速度、传输速度。单位 MB/s。
 - **事务速率** —— publisher commit 速度、apply worker 应用速度。单位 txn/s。
@@ -579,50 +500,38 @@ ORDER BY s.subname;
 
 ### 脚本 ② 5 分钟窗口吞吐速率（字节 + 事务双口径）
 
-**核心思路**：把"上次读到的视图值"存到一张临时表，5 分钟后再读一次做差分。这正是 §四悖论的直接应用。
+在发布端同一个 psql 会话里执行，保持自动提交。先保存基线，五分钟后执行第二段。统计视图有刷新延迟，太短的采样窗口会放大波动。
 
 ```sql
--- Step 1: 现在执行一次（建议保存为 view 或 cron 每 5 分钟跑）
 CREATE TEMP TABLE lr_rate_t AS
-SELECT
-    now() AS sample_at,
-    slot_name,
-    spill_txns, spill_count, spill_bytes,
-    stream_txns, stream_count, stream_bytes,
-    total_txns, total_bytes
+SELECT statement_timestamp() AS sampled_at, slot_name, stats_reset,
+       spill_bytes, stream_bytes, total_bytes, total_txns
 FROM pg_stat_replication_slots;
-
--- 5 分钟后再执行：
-WITH prev AS (
-    SELECT * FROM lr_rate_t WHERE sample_at = (
-        SELECT max(sample_at) FROM lr_rate_t WHERE sample_at < now() - interval '4 minutes 30 seconds'
-    )
-),
-curr AS (
-    SELECT * FROM lr_rate_t WHERE sample_at = (SELECT max(sample_at) FROM lr_rate_t)
-)
-SELECT
-    curr.slot_name,
-    pg_size_pretty((curr.spill_bytes  - prev.spill_bytes))  AS spill_per_window,
-    pg_size_pretty((curr.stream_bytes - prev.stream_bytes)) AS stream_per_window,
-    pg_size_pretty((curr.total_bytes  - prev.total_bytes))  AS total_per_window,
-    round(((curr.total_bytes - prev.total_bytes)::numeric / 1024 / 1024) /
-          EXTRACT(EPOCH FROM (curr.sample_at - prev.sample_at)), 2) || ' MB/s' AS total_mbps,
-    (curr.total_txns  - prev.total_txns)  AS total_txns_per_window,
-    round((curr.total_txns  - prev.total_txns)::numeric /
-          EXTRACT(EPOCH FROM (curr.sample_at - prev.sample_at)), 2) || ' txn/s' AS total_tps,
-    (curr.spill_txns   - prev.spill_txns)  AS new_spill_txns,
-    round((curr.stream_txns  - prev.stream_txns)::numeric /
-          NULLIF(curr.spill_txns - prev.spill_txns, 0), 2) AS stream_to_spill_ratio
-FROM curr JOIN prev USING (slot_name)
-ORDER BY curr.slot_name;
 ```
 
-`stream_to_spill_ratio` 是关键指标：**比值越大越健康**（多数事务 stream 而不 spill）；比值急剧下降 = 大事务在 publisher 端堆积。
+```sql
+WITH delta AS (
+  SELECT n.slot_name,
+         extract(epoch FROM statement_timestamp() - p.sampled_at) AS seconds,
+         n.spill_bytes - p.spill_bytes AS spilled,
+         n.stream_bytes - p.stream_bytes AS streamed,
+         n.total_bytes - p.total_bytes AS decoded,
+         n.total_txns - p.total_txns AS txns
+  FROM pg_stat_replication_slots n JOIN lr_rate_t p USING (slot_name)
+  WHERE n.stats_reset IS NOT DISTINCT FROM p.stats_reset
+)
+SELECT slot_name, seconds, pg_size_pretty(spilled) AS spill_in_window,
+       pg_size_pretty(streamed) AS stream_in_window,
+       round(decoded / seconds / 1048576, 3) AS decoded_mib_s,
+       round(txns / seconds, 2) AS decoded_txn_s
+FROM delta
+WHERE seconds > 0 AND least(spilled, streamed, decoded, txns) >= 0
+ORDER BY slot_name;
+```
 
-> **生产建议**：把这张 `lr_rate_t` 表落到一张**真实表**里（不写 TEMP），用 cron 每 5 分钟插一行，retention 7 天。这张表是后续所有速率告警的源头。
+再次采样前删除本会话的 `pg_temp.lr_rate_t`，重新执行第一段。长期监控可将采样写入历史表，按实例、槽名和采样时间与上一条比较。已知发生过同名槽重建时重新取基线，即使重置时间和数值检查都通过也要丢弃跨重建窗口。
 
-### 脚本 ③ 端到端 lag 详细分段（含 publisher、walsender、apply 三视角）
+### 脚本 ③### 脚本 ③ 端到端 lag 详细分段（含 publisher、walsender、apply 三视角）
 
 先画 4 段 lag 在时间线上的位置：
 
@@ -1153,11 +1062,11 @@ psql -c "SELECT slot_name, lag_spill_bytes FROM pg_stat_replication_slots;"
 
 ### 11.1 误区一：`pg_stat_replication_slots` 字段是"今天的累计"
 
-**真相**：自上次 pgstat 报告以来的 delta（详见 §四）。要看"今天总共 spill 多少"，必须做窗口差分。
+统计值按槽累计，计算今天的增量需要保留零点基线，并处理期间的统计重置。
 
-### 11.2 误区二：`pg_stat_replication.replay_lsn` 反映逻辑复制延迟
+### 11.2 误区二：只看一个反馈位置就能知道延迟秒数
 
-**真相**：`replay_lsn` 是 `WalSnd.apply`，只反映**物理 standby** 重放位点。逻辑复制场景下永远是 `0/0`。**测延迟请用 `pg_stat_subscription.latest_end_lsn`**。
+`replay_lsn` 可以反映内置逻辑订阅的反馈。`latest_end_lsn` 也是位置。两者都不能直接回答用户等了几秒，需结合业务探针、采样时间和 worker 状态。
 
 ### 11.3 误区三：`pg_stat_subscription` 一行 = 一张订阅表
 
@@ -1244,7 +1153,7 @@ flowchart TB
   subgraph P[Publisher 监控]
     P1[pg_replication_slots<br/>slot_wal_retention / wal_status]
     P2[pg_stat_replication<br/>sent_lsn / write/flush lag]
-    P3[pg_stat_replication_slots<br/>spill_bytes / stream_bytes / total_bytes<br/>⚠ delta 语义]
+    P3[pg_stat_replication_slots<br/>spill_bytes / stream_bytes / total_bytes<br/>累计值需差分]
   end
 
   subgraph S[Subscriber 监控]
@@ -1276,7 +1185,7 @@ flowchart TB
 
 > **记住三件事**：
 >
-> 1. **`pg_stat_replication_slots` 的字段是 delta**——做差分而不是直接读。
+> 1. **`pg_stat_replication_slots` 的字段按槽累计**——做差分而不是直接读。
 > 2. **4 段 lag 拼接**——`pub→sent→flush→received→applied`，每段对应不同调优方向。
 > 3. **三视图分 publisher / subscriber**——监控必须两端都看。
 
