@@ -108,9 +108,9 @@ flowchart TB
 
 > **这张图最重要的观察**：
 >
-> - 视图与 catalog 表的对应关系——`pg_replication_slots` 既是 catalog 也是同名 view，**二者字段集合不同**；`pg_subscription` 是 catalog，监控字段全在 `pg_stat_subscription` view 里。
-> - `pg_stat_subscription` 与 `pg_subscription_rel` 之间**没有 JOIN 键**（一个是 worker 行，一个是表 state 行），需用 `pg_subscription` 做中间表。
-> - 同一份 `slot_name` 在 publisher / subscriber 各有一份引用：publisher 上是 catalog 表里 `pg_replication_slots.slot_name`，subscriber 上是 `pg_subscription.subslotname`。任何"slot 健康"SQL 必须能串起这两边。
+> `pg_replication_slots` 是发布端视图。订阅端目录 `pg_subscription` 记录槽名和订阅配置。两个实例需要分别采样。
+>
+> 在订阅端，用 subid 对应 srsubid，表同步进程还可以用 relid 对应 srrelid。主 apply 没有专属的 relid。
 
 ---
 
@@ -248,18 +248,18 @@ Subscriber 端要回答 **"worker 在哪张表、跑到哪条 LSN、错了多少
 
 这是 subscriber 端最重要的 catalog 表——**每一张订阅关系 = 一行**，存的是表的同步状态机 `srsubstate`。详见同系列 [表的生命周期](../../L08-catalog/postgresql-logical-replication-tables-lifecycle/index.html) §二。
 
-8 种状态字母：
+目录里的五种状态如下。c 和 w 仅用于进程通信，见 `src/include/catalog/pg_subscription_rel.h:71`。
 
 | 状态 | 含义 | 监控语义 |
 | --- | --- | --- |
 | `i` (INIT) | 已记录但未启动 | 排队中 |
 | `d` (DATASYNC) | tablesync worker 正在 COPY | 初始同步进行中 |
-| `c` (CATCHUP) | COPY 完成，apply worker 追 LSN | 追赶中 |
-| `s` (SYNCDONE) | apply worker 追到 tablesync 完成位 | 等 `UpdateSubscriptionRelState` |
+| `f` (FINISHEDCOPY) | 初始 COPY 结束 | 可能仍在追赶 |
+| `s` (SYNCDONE) | 表同步进程完成追赶 | 等主 apply 接管 |
 | `r` (READY) | 同步完成，正常接收 | 健康 |
-| `e` (unknown) | 罕见，不应出现 | bug |
 
-**`srsubstate <> 'r'` 的行 = 卡住的表**，后面 §四的脚本会按这个条件筛。
+
+非 r 表需要结合持续时间、进程和日志判断。同步期间这些状态都是正常的。
 
 ### 3.3 `pg_stat_subscription` —— worker 实时水位
 
@@ -297,12 +297,15 @@ flowchart LR
 | `leader_pid` | `leader_pid` | `worker_internal.h:84` | 仅 parallel apply 有值，指向 leader |
 | `relid` | `relid` | `worker_internal.h:66` | **仅 tablesync worker 有值**；apply worker 这列 NULL |
 | `received_lsn` | `last_lsn` | `launcher.c:1340` | worker 收到的最后一条 LSN，由 `UpdateWorkerStats()` 写 |
-| `last_msg_send_time` | `last_send_time` | `launcher.c:1344` | worker 上次发 `feedback` 包时间 |
-| `last_msg_receipt_time` | `last_recv_time` | `launcher.c:1348` | worker 上次收到消息时间 |
-| `latest_end_lsn` | `reply_lsn` | `launcher.c:1352` | 上次 `send_feedback()` 发回给 publisher 的 `apply` LSN |
-| `latest_end_time` | `reply_time` | `launcher.c:1356` | 上次 `send_feedback()` 的发送时间 |
+| last_msg_send_time | last_send_time | worker.c:3599 | 最近收到的消息在发送端的发送时间 |
 
-**`received_lsn` 与 `latest_end_lsn` 之差 = 内存里尚未 commit 的 WAL 字节（apply worker 已收到但还没应用完的部分）。这是"subscriber 端 transport lag"的最直接观测**。
+| `last_msg_receipt_time` | `last_recv_time` | `launcher.c:1348` | worker 上次收到消息时间 |
+| latest_end_lsn | reply_lsn | worker.c:3603 | 处理 keepalive 时记录的接收位置 |
+| latest_end_time | reply_time | worker.c:3604 | 对应消息的发送时间 |
+
+
+对照 PG18 的 src/backend/replication/logical/worker.c:3596 和第 3737 行。处理 keepalive 时更新 reply_lsn 与 reply_time，不能据此还原每笔事务的本地提交时刻。
+
 
 ### 3.4 `pg_stat_subscription_stats` —— 错误 + 冲突
 
@@ -436,7 +439,7 @@ flowchart LR
 | `pg_replication_slots.confirmed_flush_lsn` | system_views.sql:1032 | publisher 已被 subscriber flush | 已消费落点 |
 | `pg_stat_replication.sent_lsn` | system_views.sql:918 | walsender | publisher TCP 已发 |
 | `pg_stat_subscription.received_lsn` | system_views.sql:986 | apply worker | apply worker 已收 |
-| `pg_stat_subscription.latest_end_lsn` | system_views.sql:988 | apply worker | apply worker 已 commit |
+| `pg_stat_subscription.latest_end_lsn` | system_views.sql | apply worker | 最近报告给发送端的位置，不能单独证明业务行已可见 |
 
 **速率公式**：`(LSN_after - LSN_before) / time_window_seconds`。`pg_wal_lsn_diff()` 在 `~/cwork/postgresql/src/include/catalog/pg_proc.dat:6750` 注册，返回 numeric；除法后用 `pg_size_pretty()` 人类友好显示。
 
@@ -487,56 +490,20 @@ flowchart TB
 下面 8 个脚本按"日常体检 → 故障定位 → 性能调优"排列。**复制即可在 publisher 或 subscriber 端 psql 执行**——所有视图都要求 `pg_read_all_stats` 权限（默认 superuser）。
 下面 8 个脚本按"日常体检 → 故障定位 → 性能调优"排列。**复制即可在 publisher 或 subscriber 端 psql 执行**——所有视图都要求 `pg_read_all_stats` 权限（默认 superuser）。
 
-### 脚本 ① 全链路状态一屏视图（最常用）
+### 脚本 ① 按订阅定位进程和错误
 
-这一条 SQL 是日常巡检的"快门键"——一行把 publisher 端 lag、subscriber 端 lag、apply worker PID、spill/stream 计数、错误冲突全拉齐：
+在订阅端执行。无 PID 时先查是否停用。一个订阅的多行进程共享同一份订阅错误计数，汇总时不能重复累加。
 
 ```sql
-SELECT
-    s.subname,
-    s.subenabled,
-    sub_slot.slot_name,
-    pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), sub_slot.restart_lsn))        AS slot_wal_retention,
-    pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), sub_slot.confirmed_flush_lsn)) AS pub_to_flush_lag,
-    pg_size_pretty(pg_wal_lsn_diff(sub_slot.confirmed_flush_lsn, sub_stats.received_lsn))  AS flush_to_received_lag,
-    pg_size_pretty(pg_wal_lsn_diff(sub_stats.received_lsn, sub_stats.latest_end_lsn))     AS received_to_applied_lag,
-    pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), sub_stats.latest_end_lsn))      AS total_lag,
-    sub_stats.pid                   AS apply_worker_pid,
-    sub_stats.worker_type,
-    rs.spill_txns, rs.spill_count, rs.spill_bytes,
-    rs.stream_txns, rs.stream_count, rs.stream_bytes,
-    ss.apply_error_count, ss.sync_error_count,
-    ss.confl_insert_exists, ss.confl_update_exists,
-    ss.confl_delete_missing, ss.confl_multiple_unique_conflicts
+SELECT s.subname, s.subenabled, s.subslotname, w.worker_type,
+       w.pid, w.received_lsn, e.apply_error_count, e.sync_error_count
 FROM pg_subscription s
-LEFT JOIN pg_replication_slots sub_slot ON sub_slot.slot_name = s.subslotname
-LEFT JOIN pg_stat_subscription sub_stats
-       ON sub_stats.subid = s.oid
-      AND sub_stats.relid IS NULL                 -- leader apply worker 行；tablesync 不算
-LEFT JOIN pg_stat_replication_slots rs
-       ON rs.slot_name = s.subslotname
-LEFT JOIN pg_stat_subscription_stats ss
-       ON ss.subid = s.oid
-ORDER BY s.subname;
+LEFT JOIN pg_stat_subscription w ON w.subid=s.oid
+LEFT JOIN pg_stat_subscription_stats e ON e.subid=s.oid
+WHERE s.subdbid=(SELECT oid FROM pg_database WHERE datname=current_database());
 ```
 
-返回示例：
-
-```
- subname  | subenabled | slot_name     | slot_wal_retention | pub_to_flush_lag | flush_to_received_lag | received_to_applied_lag | total_lag | apply_worker_pid | worker_type | spill_txns | ...
-----------+------------+---------------+--------------------+------------------+----------------------+-------------------------+-----------+------------------+-------------+------------+----
- sub_oltp | t          | sub_oltp_oid  | 8192 MB            | 0 bytes          | 128 kB               | 64 kB                   | 192 kB    | 12345            | apply       |     12     | ...
- sub_bi   | t          | sub_bi_oid    | 0 bytes            | 0 bytes          | 0 bytes              | 0 bytes                 | 0 bytes   | 12346            | apply       |      0     | ...
-```
-
-**4 段 lag 含义**：
-
-- `slot_wal_retention` —— publisher 为该 slot 保留的 WAL 总量。**超过 `max_slot_wal_keep_size` 会被截断 → 触发 slot 失效**。
-- `pub_to_flush_lag` —— subscriber 已 confirm flush 的位点落后于 publisher 当前 WAL 的字节数。**这一段通常很小**（ms 级），大就说明 subscriber 完全断了。
-- `flush_to_received_lag` —— subscriber 已 flush 到本地 WAL（`walreceiver`）但 apply worker 还没读到的字节。**这段对应 TCP 缓冲到 apply worker 的传输延迟**。
-- `received_to_applied_lag` —— apply worker 已读到但还没 commit 的字节。**这段反映 apply worker 的并发能力 + 长事务拖累**。
-- `total_lag` —— publisher 当前 WAL 到 subscriber apply commit 的总距离。
-
+拿到 subslotname 后再去发布端查脚本 ⑧。同名槽可能属于另一套集群，记录主机、数据库和采样时间。
 ### 脚本 ② 5 分钟窗口吞吐速率（字节 + 事务双口径）
 
 在发布端同一个 psql 会话里执行，保持自动提交。先保存基线，五分钟后执行第二段。统计视图有刷新延迟，太短的采样窗口会放大波动。
@@ -570,109 +537,35 @@ ORDER BY slot_name;
 
 再次采样前删除本会话的 `pg_temp.lr_rate_t`，重新执行第一段。长期监控可将采样写入历史表，按实例、槽名和采样时间与上一条比较。已知发生过同名槽重建时重新取基线，即使重置时间和数值检查都通过也要丢弃跨重建窗口。
 
-### 脚本 ③### 脚本 ③ 端到端 lag 详细分段（含 publisher、walsender、apply 三视角）
+### 脚本 ③ 接收消息有多久没更新
 
-先画 4 段 lag 在时间线上的位置：
-
-```mermaid
-flowchart LR
-  subgraph TIMELINE["WAL 时间线（按 LSN 从左到右）"]
-    T0[T0: pub WAL 已生成<br/>pg_current_wal_lsn]:::now
-    T1[T1: walsender 已发<br/>sent_lsn]:::pub
-    T2[T2: subscriber 已 fsync<br/>flush_lsn]:::sub
-    T3[T3: apply worker 已收<br/>received_lsn]:::sub
-    T4[T4: apply worker 已 commit<br/>latest_end_lsn]:::apply
-    T5[T∞: apply worker 已落盘<br/>本地事务 commit]:::apply
-    T0 --- T1 --> T2 --> T3 --> T4 --> T5
-  end
-
-  T0 -.seg_pub_to_sent.-> T1
-  T1 -.seg_sent_to_flush.-> T2
-  T2 -.seg_flush_to_received.-> T3
-  T3 -.seg_received_to_applied.-> T4
-
-  classDef pub fill:#fce7f3,stroke:#be185d,color:#000
-  classDef sub fill:#dcfce7,stroke:#15803d,color:#000
-  classDef apply fill:#dbeafe,stroke:#1d4ed8,color:#000
-  classDef now fill:#fef9c3,stroke:#a16207,color:#000
-```
-
-脚本 ① 给出的是 subscriber 端视角的 4 段。脚本 ③ 把 publisher 端 `pg_stat_replication` 也拼进来，形成"publisher→wire→subscriber"完整路径：
+订阅端执行。空闲时消息间隔也会增加，先确认源端有持续写入。要测端到端耗时，可用同一个客户端记录发布端提交返回到订阅端首次查询到唯一标记行的时间。轮询间隔会影响精度。
 
 ```sql
-SELECT
-    s.subname,
-    sub_slot.slot_name,
-    -- publisher 端 WAL 已生成
-    pg_current_wal_lsn()                                  AS pub_current,
-    -- subscriber 端已 commit
-    sub_stats.latest_end_lsn                              AS sub_latest_end,
-
-    -- 分段 1：publisher WAL 已生成 → walsender 已发
-    pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(),
-                                   walsnd.sent_lsn))      AS seg_pub_to_sent,
-
-    -- 分段 2：walsender 已发 → subscriber walreceiver 已 flush
-    pg_size_pretty(pg_wal_lsn_diff(walsnd.sent_lsn,
-                                   walsnd.flush_lsn))     AS seg_sent_to_flush,
-
-    -- 分段 3：subscriber 已 flush → apply worker 已收到
-    pg_size_pretty(pg_wal_lsn_diff(walsnd.flush_lsn,
-                                   sub_stats.received_lsn)) AS seg_flush_to_received,
-
-    -- 分段 4：apply worker 已收到 → 已 apply commit
-    pg_size_pretty(pg_wal_lsn_diff(sub_stats.received_lsn,
-                                   sub_stats.latest_end_lsn)) AS seg_received_to_applied,
-
-    -- 总距离
-    pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(),
-                                   sub_stats.latest_end_lsn)) AS total_lag,
-
-    walsnd.state, walsnd.sync_state,
-    walsnd.write_lag, walsnd.flush_lag,
-    EXTRACT(EPOCH FROM (now() - walsnd.reply_time)) || ' s' AS reply_age
-FROM pg_subscription s
-JOIN pg_replication_slots sub_slot
-       ON sub_slot.slot_name = s.subslotname
-LEFT JOIN pg_stat_replication walsnd
-       ON walsnd.application_name = s.subname   -- publisher 端 conninfo 里 app_name 通常等于 subname
-LEFT JOIN pg_stat_subscription sub_stats
-       ON sub_stats.subid = s.oid
-      AND sub_stats.relid IS NULL
-ORDER BY s.subname;
+SELECT subname, pid, worker_type, received_lsn, latest_end_lsn,
+       statement_timestamp()-last_msg_receipt_time AS since_message
+FROM pg_stat_subscription WHERE worker_type='apply';
 ```
 
-**判断哪一段是瓶颈的快速法**：
-
-| 哪段最大 | 大概率原因 | 排查方向 |
-| --- | --- | --- |
-| `seg_pub_to_sent` | publisher WAL 生成 > 输出带宽 | publisher CPU / 磁盘；增加 `wal_compression` |
-| `seg_sent_to_flush` | publisher → subscriber 网络慢 | 网络 RTT / 带宽；考虑压缩 (`wal_compression`) |
-| `seg_flush_to_received` | subscriber walreceiver 还没送给 apply | subscriber `wal_receiver_status_interval`；`max_wal_size` |
-| `seg_received_to_applied` | apply worker apply 慢 | 长事务；DDL；`max_replication_flush_size` |
-| `total_lag` 大但无单段大 | 复合瓶颈（多段各占 30%） | 多维调优 |
-
+received_lsn 和 latest_end_lsn 描述复制通信进度。二者之差无法换算成尚未提交的业务数据量。用[刷盘映射实验](/labs/logical-replication/#flush)区分接收、本地提交与持久化反馈。
 ### 脚本 ④ 同步状态机分布（哪些表没准备好）
 
-8 种 `srsubstate` 字母的合法状态机：
+下图展示启用初始复制时的目录状态。
 
 ```mermaid
 stateDiagram-v2
   [*] --> INIT : AddSubscriptionRelState / → srsubstate='i'
   INIT --> DATASYNC : tablesync worker 启动 / (max_logical_replication_workers 池)
-  DATASYNC --> CATCHUP : COPY 完成 / UpdateSubscriptionRelState → 'c'
-  CATCHUP --> SYNCDONE : apply worker 追上 / tablesync finish lsn → 's'
+  DATASYNC --> FINISHEDCOPY : COPY 完成 / UpdateSubscriptionRelState → 'f'
+  FINISHEDCOPY --> SYNCDONE : 同步进程追赶完成 / tablesync finish lsn → 's'
   SYNCDONE --> READY : UpdateSubscriptionRelState → 'r'
   READY --> [*]
 
   INIT --> INIT : worker pool 满 / 等待 (queue)
-  DATASYNC --> INIT : tablesync 失败 / → 回到 i 等下一轮
 
-  note right of DATASYNC : 大表可能持续数十分钟<br/>耗 logical_decoding_work_mem
-  note right of READY : 健康态 — 99%+ 表应停留在此
 ```
 
-每个订阅里有多少表处于 `i / d / c / s` 状态，是 tablesync worker 是否在工作的最直接信号：
+每个订阅里有多少表处于 `i / d / f / s` 状态，是 tablesync worker 是否在工作的最直接信号：
 
 ```sql
 SELECT
@@ -681,7 +574,7 @@ SELECT
     CASE r.srsubstate
         WHEN 'i' THEN 'INIT'
         WHEN 'd' THEN 'DATASYNC'
-        WHEN 'c' THEN 'CATCHUP'
+        WHEN 'f' THEN 'FINISHEDCOPY'
         WHEN 's' THEN 'SYNCDONE'
         WHEN 'r' THEN 'READY'
         ELSE 'UNKNOWN'
@@ -700,70 +593,20 @@ GROUP BY s.subname, r.srsubstate
 ORDER BY s.subname, r.srsubstate;
 ```
 
-**健康画像**：`srsubstate='r'` 行占绝大多数（> 99%），`d` / `c` / `s` 行短暂存在。如果 `i` 状态行存在超过 1 分钟，大概率是 tablesync worker 没启动 / 满了 / 阻塞。
+连续采样检查表状态是否推进。大表在 d 状态可能停留很久，可结合 pg_stat_progress_copy 和进程等待进一步判断。
 
-### 脚本 ⑤ apply worker vs parallel apply worker 实时水位
+### 脚本 ⑤ 对照主进程与并行进程的等待
 
-apply worker 的统计上报链路：
-
-```mermaid
-sequenceDiagram
-  participant Apply as apply worker 后端 / (leader / parallel / tablesync)
-  participant StorePos as store_flush_position() / worker.c:3532
-  participant Upd as UpdateWorkerStats() / worker.c:3597
-  participant Send as send_feedback() / worker.c:3838
-  participant Pub as publisher / walsender
-  participant Mem as LogicalRepWorker / (共享内存)
-  participant SRF as pg_stat_get_subscription() / launcher.c:1301
-  participant View as pg_stat_subscription view
-
-  Apply->>StorePos: 收到 COMMIT / PREPARE / ABORT
-  StorePos->>StorePos: palloc FlushPosition<br/>push to lsn_mapping
-  Apply->>Upd: last_lsn = recvpos<br/>reply_lsn = recvpos
-  Upd->>Mem: 写入 MyLogicalRepWorker->{last_lsn, last_send_time,<br/>last_recv_time, reply_lsn, reply_time}
-  Apply->>Send: 每 wal_receiver_status_interval<br/>(默认 10s) 触发
-  Send->>Pub: 'r' feedback 包<br/>(recvpos / flushpos / apply / now / replyRequested)
-  Pub-->>Apply: 收到 publisher acknowledge
-
-  Note over Mem,View: 视图查询路径
-  SRF->>Mem: LWLockAcquire(LogicalRepWorkerLock, LW_SHARED)<br/>遍历 LogicalRepCtx->workers[]
-  SRF->>View: 序列化 LogicalRepWorker → tuple<br/>(worker_type / pid / relid / received_lsn /<br/>latest_end_lsn / latest_end_time)
-```
-
-PG 13+ 引入 parallel apply——大表的 apply worker 会 fork 出 parallel apply worker 真正执行 DML。监控要分别看：
+在订阅端按 leader_pid 找到关联进程。并行应用进程不直接从发布端接收消息，不能用它的 received_lsn 判断接收是否停滞。
 
 ```sql
-SELECT
-    s.subname,
-    ps.pid,
-    ps.worker_type,
-    ps.leader_pid,
-    pg_size_pretty(pg_wal_lsn_diff(ps.received_lsn, ps.latest_end_lsn))
-        AS in_memory_lag,
-    extract(epoch from (now() - ps.last_msg_send_time)) || ' s'  AS last_send_age,
-    extract(epoch from (now() - ps.last_msg_receipt_time)) || ' s' AS last_recv_age,
-    extract(epoch from (now() - ps.latest_end_time)) || ' s'     AS last_apply_age,
-    pg_get_backend_pid(ps.pid) IS NOT NULL AS alive,
-    (SELECT state FROM pg_stat_activity WHERE pid = ps.pid) AS backend_state,
-    (SELECT wait_event_type FROM pg_stat_activity WHERE pid = ps.pid) AS wait_type,
-    (SELECT wait_event FROM pg_stat_activity WHERE pid = ps.pid)        AS wait_event
-FROM pg_subscription s
-JOIN pg_stat_subscription ps ON ps.subid = s.oid
-ORDER BY s.subname,
-         CASE ps.worker_type
-              WHEN 'apply' THEN 1
-              WHEN 'parallel apply' THEN 2
-              WHEN 'table synchronization' THEN 3
-              ELSE 4
-         END;
+SELECT w.subname, w.worker_type, w.pid, w.leader_pid,
+       w.relid::regclass, a.state, a.wait_event_type, a.wait_event,
+       pg_blocking_pids(w.pid) AS blockers
+FROM pg_stat_subscription w
+LEFT JOIN pg_stat_activity a ON a.pid=w.pid
+WHERE w.pid IS NOT NULL;
 ```
-
-**关键观察**：
-
-- `last_recv_age` 大但 `last_send_age` 小 —— apply worker 在 idle 等待 publisher 发新消息，正常。
-- `last_recv_age` 和 `last_send_age` 都大但 `last_apply_age` 正常 —— worker 在做长事务的 spill 写盘，**用这个脚本配合 spill 脚本（⑦）确认是不是 reorderbuffer 触顶**。
-- `parallel apply` 行的 `leader_pid` 指向一个 leader apply worker（`worker_type='apply'`）。leader 与 parallel 之间是文件 + 文件锁同步，详见 [streaming 与 spill](../postgresql-logical-replication-streaming-spill/index.html) §三。
-
 ### 脚本 ⑥ 错误 + 冲突统计全景
 
 ```sql
@@ -795,12 +638,7 @@ JOIN pg_stat_subscription_stats ss ON ss.subid = s.oid
 ORDER BY total_errors DESC, total_dml_conflicts DESC;
 ```
 
-**判断告警等级**：
-
-- `total_errors > 0` 且 `sync_error_count > 0` —— **严重**：tablesync 失败但 apply worker 没挂，订阅整体在退化。
-- `confl_update_origin_differs > 0` 或 `confl_delete_origin_differs > 0` —— **数据双向写冲突**：`replica_identity` 配错或双写场景需要排查。
-- `confl_insert_exists > 1000` / 5min —— **数据冲突大量**：考虑调大 `apply_error_escalate` 或 `disable_on_error` 行为。
-
+同一订阅比较两次采样，先核对 stats_reset。持续增加时按日志里的关系、键和事务结束位置排查。一次事务反复重试也能累计多次错误。
 ### 脚本 ⑦ spill / stream 健康度
 
 `spill_*` 与 `stream_*` 两个字段的触发点：
@@ -863,117 +701,33 @@ ORDER BY spill_bytes DESC;
 - `spill_pct > 30%` —— publisher 端大事务频繁，或 `logical_decoding_work_mem` 偏小。详见 [spill 文件深度拆解](../postgresql-logical-replication-spill-deep-dive/index.html)。
 - `avg_spill_size > 1 GB` —— 单事务 spill 超大，**该事务就是 lag 飙升的元凶**，需要 `pg_stat_activity` 抓 publisher 端长事务。
 
-### 脚本 ⑧ 长时间运行的 slot 健康体检
+### 脚本 ⑧ 发布端槽保留距离
 
 ```sql
-WITH slot_meta AS (
-    SELECT
-        r.slot_name,
-        r.plugin,
-        r.slot_type,
-        r.active,
-        r.active_pid IS NOT NULL AS has_active_pid,
-        r.active_since,
-        r.restart_lsn,
-        r.confirmed_flush_lsn,
-        r.wal_status,
-        r.inactive_since,
-        r.invalidation_reason,
-        pg_wal_lsn_diff(pg_current_wal_lsn(), r.restart_lsn)        AS bytes_since_restart,
-        pg_wal_lsn_diff(pg_current_wal_lsn(), r.confirmed_flush_lsn) AS bytes_since_confirmed,
-        extract(epoch from (now() - r.inactive_since))               AS inactive_seconds
-    FROM pg_replication_slots r
-    WHERE r.datoid IS NOT NULL
-)
-SELECT
-    slot_name, plugin,
-    wal_status, active, has_active_pid,
-    pg_size_pretty(bytes_since_restart)    AS retained_wal,
-    pg_size_pretty(bytes_since_confirmed)  AS unconsumed_wal,
-    CASE
-        WHEN wal_status = 'lost'              THEN 'CRITICAL: WAL recycled, slot unusable'
-        WHEN NOT active AND inactive_seconds > 600
-                                              THEN 'WARN: inactive > 10 min, WAL piling up'
-        WHEN bytes_since_confirmed > 5*1024*1024*1024::bigint
-                                              THEN 'WARN: unconsumed > 5 GB'
-        WHEN NOT has_active_pid AND active
-                                              THEN 'WARN: marked active but no PID'
-        ELSE 'OK'
-    END AS health_status,
-    invalidation_reason
-FROM slot_meta
-ORDER BY bytes_since_confirmed DESC;
+SELECT slot_name, active, active_pid, inactive_since, wal_status,
+       safe_wal_size, invalidation_reason,
+       pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn) AS retained_distance,
+       pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) AS unconfirmed
+FROM pg_replication_slots WHERE slot_type='logical';
 ```
 
-**4 个 critical / warn 触发条件**对应了 §二-1 的字段。生产监控建议把 `health_status = 'CRITICAL' OR health_status LIKE 'WARN%'` 当作 P0 / P1 告警。
+inactive_since 记录最近变为非活动的时刻。safe_wal_size 为空时，先看 wal_status 和 max_slot_wal_keep_size。保留距离按 WAL 字节计，不等于目录里的文件大小。
 
----
+## 七、持续采样
 
-## 七、bash 实时刷新脚本（运维的"哨兵位"）
-
-把脚本 ① 写成一行命令，挂 `watch` 2 秒刷一次，是 ops 排查现场必备：
-
-```bash
-#!/bin/bash
-# lr_monitor.sh — 实时监控逻辑复制健康度
-# Usage: ./lr_monitor.sh [subname]
-SUB="${1:-}"
-PSQL="psql -h localhost -U postgres -d postgres -At -F'|' --no-align"
-
-$PSQL -c "
-SELECT
-    s.subname || '|' ||
-    s.subenabled || '|' ||
-    COALESCE(sub_slot.slot_name, 'NULL') || '|' ||
-    COALESCE(pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), sub_slot.confirmed_flush_lsn)), 'NULL') || '|' ||
-    COALESCE(pg_size_pretty(pg_wal_lsn_diff(sub_stats.received_lsn, sub_stats.latest_end_lsn)), 'NULL') || '|' ||
-    COALESCE(pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), sub_stats.latest_end_lsn)), 'NULL') || '|' ||
-    COALESCE(sub_stats.pid::text, 'NULL') || '|' ||
-    COALESCE(sub_stats.worker_type, 'NULL') || '|' ||
-    COALESCE(rs.spill_count::text, 'NULL') || '|' ||
-    COALESCE(rs.stream_count::text, 'NULL') || '|' ||
-    COALESCE(ss.apply_error_count::text, '0') || '|' ||
-    COALESCE(ss.sync_error_count::text, '0')
-FROM pg_subscription s
-LEFT JOIN pg_replication_slots sub_slot ON sub_slot.slot_name = s.subslotname
-LEFT JOIN pg_stat_subscription sub_stats
-       ON sub_stats.subid = s.oid AND sub_stats.relid IS NULL
-LEFT JOIN pg_stat_replication_slots rs ON rs.slot_name = s.subslotname
-LEFT JOIN pg_stat_subscription_stats ss ON ss.subid = s.oid
-$([[ -n "$SUB" ]] && echo "WHERE s.subname = '$SUB'")
-ORDER BY s.subname;
-"
-
-echo ""
-echo "=== 实时刷新（2 秒/次，Ctrl-C 退出）==="
-echo "字段: subname|enabled|slot|pub_to_flush|received_to_applied|total|apply_pid|worker_type|spill_count|stream_count|apply_err|sync_err"
-```
-
-执行：
-
-```bash
-chmod +x lr_monitor.sh
-watch -n 2 ./lr_monitor.sh my_sub
-```
-
-更简洁的版本用 `psql -c` 直接执行脚本 ①，再 `watch`：
-
-```bash
-watch -n 2 "psql -U postgres -d postgres -c \"<脚本 ① 的 SQL 全文>\""
-```
-
----
-
+在两个 psql 会话分别执行脚本 ① 和 ⑧，使用 `\watch 5` 刷新。订阅未启用时，先了解维护计划。处于启用状态却没有 PID 时，查看进程额度与服务器日志。若进程正在等锁，按脚本 ⑤ 追踪阻塞者。
 ## 八、Prometheus + Grafana 接入
 
-`postgres_exporter` 默认会暴露 `pg_stat_replication_slots`、`pg_stat_subscription`、`pg_stat_subscription_stats` 的所有列名做指标。Grafana 配 datasource `DS_PG`（PostgreSQL 类型）后，可以直接用 datasource query：
+先核对采集器实际暴露的指标及标签。下面的名字用于示范，需要按采集规则替换。
+
 
 ```promql
 # publisher 端单位时间字节速率（5min rate）
 rate(pg_stat_replication_slots_total_bytes[5m])
 
-# subscriber 端端到端 lag（字节）
-pg_current_wal_lsn - pg_stat_subscription_latest_end_lsn
+# 端到端时延由外部探针测量，以下为自定义指标名
+logical_replication_probe_seconds
+
 
 # apply 错误累计（5min increase）
 increase(pg_stat_subscription_stats_apply_error_count[5m])
@@ -986,7 +740,7 @@ Grafana 面板建议分组：
 
 | Panel | 数据源 | 公式 |
 | --- | --- | --- |
-| Total lag（主面板） | `pg_stat_subscription.latest_end_lsn` | `pg_current_wal_lsn() - latest_end_lsn` |
+| 端到端延迟 | 标记行 | 同一观测端测量提交返回到目标可见的间隔 |
 | Apply throughput | `pg_stat_replication_slots.total_bytes` | `rate(total_bytes[5m])` |
 | Spill 占比 | `pg_stat_replication_slots.spill_bytes` | `spill_bytes / total_bytes` |
 | Apply errors rate | `pg_stat_subscription_stats.apply_error_count` | `increase(apply_error_count[5m])` |
@@ -1117,7 +871,7 @@ psql -c "SELECT slot_name, lag_spill_bytes FROM pg_stat_replication_slots;"
 
 ### 11.5 误区五：`apply_error_count = sync_error_count` 等价于"出过错"
 
-**真相**：错误还有 `disable_on_error` 是否开。开时一次错误即停表，不开时错误计数累加但 worker 继续。要看"现在 worker 还活着没"，看 `pg_stat_subscription.pid IS NOT NULL`，不要看 `apply_error_count`。
+错误计数是历史值。启用 disable_on_error 后相关错误可停用整个订阅，否则失败进程通常退出并由后台重新启动。结合 subenabled、PID 和日志判断。
 
 ---
 
@@ -1150,36 +904,19 @@ WHERE worker_type = 'table synchronization';
 
 -- 3. 看 tablesync worker 是否被 max_logical_replication_workers 限制
 SHOW max_logical_replication_workers;
-SELECT count(*) AS active_workers
-FROM pg_stat_subscription;
+SELECT count(pid) AS active_workers FROM pg_stat_subscription;
 ```
 
-判定：
-- 表存在、`active_workers < max_logical_replication_workers` → worker 启动中。
-- 表存在、`active_workers = max_logical_replication_workers` → 满员，新 worker 排队。
-- 表存在但 `worker_type = 'table synchronization'` 无对应行 → 启动失败，看 server log。
+本库进程数不能代表整个实例剩余名额。还要检查其他数据库、后台进程总量、每订阅同步上限和日志。
 
-### 场景 C："今天 `confl_insert_exists` 涨了 1000 多次"
+### 场景 C：唯一键冲突计数持续增加
 
 ```sql
--- 1. 确认是哪个 sub
-SELECT subname, confl_insert_exists FROM pg_stat_subscription_stats ORDER BY confl_insert_exists DESC LIMIT 5;
-
--- 2. 看 publisher 端有没有给同一 PK 重复 INSERT
-SELECT pubname, tablename FROM pg_publication_tables
-WHERE pubname IN (SELECT unnest(subpublications) FROM pg_subscription WHERE subname = 'my_sub');
-
--- 3. 确认 subscriber 端是否有手动写入
-SELECT relname, n_tup_ins, n_tup_upd FROM pg_stat_user_tables
-WHERE relname IN (SELECT ... );
+SELECT subname, confl_insert_exists, stats_reset
+FROM pg_stat_subscription_stats ORDER BY confl_insert_exists DESC LIMIT 5;
 ```
 
-判定：
-- publisher 端重复 INSERT → 业务 bug，去业务侧修复。
-- subscriber 端有手动写入 → 双写场景，需要用 `apply_error_escalate = off` 让 apply worker 容忍，或停 sub 修复本地再 resume。
-
----
-
+同一条冲突可能反复出现。按日志里的关系和键分别查两端业务数据。先弄清哪端拥有写入权，修复后再验证整笔事务。单看表的插入计数无法区分本地写入与复制回放。
 ## 十三、总结：一张图回忆全文
 
 ```mermaid

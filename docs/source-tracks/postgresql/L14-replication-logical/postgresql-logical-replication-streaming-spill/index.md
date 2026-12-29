@@ -1,5 +1,5 @@
 ---
-description: "\"我的 pg_replslot/<slot>/ 目录下堆了 500 多万个 .spill 文件，磁盘快炸了；监控看到 streaming=on/parallel 已经开了，我以为 streaming 就是流式，就不会 spill。\""
+description: "从解码内存阈值和两端进程分工入手，区分发布端溢写、流式传输和订阅端暂存。"
 ---
 
 # 逻辑解码：streaming 与 spill 的分界
@@ -16,16 +16,17 @@ description: "\"我的 pg_replslot/<slot>/ 目录下堆了 500 多万个 .spill 
 > - [PostgreSQL 逻辑复制的 worker 模型：launcher、apply worker、tablesync worker 的进程拓扑](../postgresql-logical-replication-worker-model/index.html)
 > - [PostgreSQL 逻辑复制订阅参数全解：从 run_as_owner 到 disable_on_error](../../L12-commands/postgresql-logical-replication-options/index.html)
 
-"我的 `pg_replslot/<slot>/` 目录下堆了 500 多万个 `.spill` 文件，磁盘快炸了；监控看到 `streaming=on`/`parallel` 已经开了，我以为 streaming 就是流式，就不会 spill。"
+监控里的 spill_count 已经达到五百万，磁盘上就一定有五百万个文件吗？如果订阅已经启用 parallel，为什么发布端仍然可能写盘？
 
-这是很多运维第一次给链路 rep 配 `streaming=on` 或 `streaming=parallel` (PG 16+) 时遇到的真实场景。本文会沿着 `~/cwork/postgresql/src/backend/replication/logical/{reorderbuffer.c,worker.c,applyparallelworker.c}` 三层，将"**streaming**"和"**spill**"这两个容易被混为一谈的概念拆开，再解释为什么在 **TPC-C 100WH** 这种典型 OLTP 高并发场景里，看似温和的 10 秒超时，能在几小时内堆出几百万个 spill 文件。
+先在[解码内存实验](/labs/logical-replication/#memory)里降低阈值，再看[并行回放实验](/labs/logical-replication/#parallel)的发送超时分支。两个场景都会写文件，负责写入的进程和计数方式不同。
 
 **核心三角**
 
 | 模块 | 谁在做 | 写到磁盘的目录 | 文件名模板 |
 | --- | --- | --- | --- |
 | **`ReorderBuffer`（publisher）** | `walsender → reorderbuffer.c` | `pg_replslot/<slot_name>/` | `xid-<XID>-lsn-<LSN>.spill` |
-| **`stream_fileset`（leader apply）** | `worker.c` / `applyparallelworker.c` | `pg_replslot/<slot_name>/` (重名) | `<subid>-<xid>.changes` + `<subid>-<xid>.subxacts` |
+| **stream_fileset（订阅端）** | worker.c / applyparallelworker.c | 临时 FileSet | 变更和子事务信息 |
+
 | **统计视图** | `pg_stat_replication_slots` + `pg_stat_subscription` | – | – |
 
 两类 spill **不是同一种东西**：
@@ -210,7 +211,7 @@ ReorderBufferCanStartStreaming(ReorderBuffer *rb)
 
 > `ctx->streaming` 来自订阅侧 `set_stream_options` 传给 publisher 的 START_REPLICATION 选项 `streaming_str`（`parallel`/`on`/`NULL`）。`NULL` 意味着 publisher **协议不会发 `STREAM_*` 消息**——所以 `ReorderBufferCanStream` 返回 false。**没有 streaming 的复制，碰上 large txn 就只能 spill**。
 
-> `SnapBuildXactNeedsSkip` 是 `subskiplsn` 决定的："下一个要跳的 WAL 里，如果刚好包含这个事务的某条 record，那么跳过它，**不要试图 streaming**"。因为同时 streaming 和 skip 不存在，这块跳过路径会**频繁触发 spill**（这是另一个经常被忽视的 spill 源头）。
+`SnapBuildXactNeedsSkip` 在发布端比较 WAL 地址与 `start_decoding_at`（`src/backend/replication/logical/snapbuild.c:304`）。订阅端的 `subskiplsn` 由 apply 处理，用于跳过指定结束位置的整笔事务（`src/backend/replication/logical/worker.c:317`）。两者不共享设置。
 
 `ReorderBufferCanStartStreaming` 的两个 false 分支在源码里是硬编码的：`SnapBuildCurrentState(builder) < SNAPBUILD_CONSISTENT`（快照未稳定，`src/backend/replication/logical/reorderbuffer.c:4430`）与 `SnapBuildXactNeedsSkip(...)`（命中 skip LSN，`src/backend/replication/logical/reorderbuffer.c:4439`）。
 
@@ -577,7 +578,8 @@ changes_filename(char *path, Oid subid, TransactionId xid)
 > - 跨多个 stream 块（多轮 partial serialize）→ **仍然 1 个文件**（append 模式）
 > - 同一个 transaction 进入多个 sub-transaction → 同时还有一个 `<subid>-<xid>.subxacts`
 >
-> **关键事实**：一个 **partial-serialize 触发的事务 → 1 spill 文件**（不按 stream 块计）
+一个逻辑文件可由 BufFile 管理多个物理段，不能直接按事务数估算目录中的文件数。
+
 
 ### 3.3 文件何时被清理
 
@@ -592,7 +594,8 @@ changes_filename(char *path, Oid subid, TransactionId xid)
 
 > **观察**：`stream_stop` 时**不清理**。`<.changes>` 文件在 stream_stop 时**已经写完**，要 commit/abort/prepare 三个位置之一才会被删。
 >
-> 后果：**同事务的 partial-serialize → 完整读 + apply 起来 → cleanup** 这个链条只会被**一次**事务终止事件触发。如果中途发生 apply worker crash，那 .changes 文件会**成为孤儿**。这就是把 apply worker 不间断运行数日会观察到的"垃圾文件"来源。
+> 文件生命周期还受 FileSet 和临时文件管理机制影响，不能由进程异常退出直接推断文件永久残留。
+
 
 `stream_cleanup_files` 内（`src/backend/replication/logical/worker.c:4342`）：
 
@@ -700,8 +703,8 @@ ORDER BY latest_end_time DESC;
 | --- | --- | --- |
 | apply worker 日志 | `LOG: logical replication apply worker will serialize the remaining changes of remote transaction <xid> to a file` | 直接 |
 | `pg_stat_replication_slots.spill_count` | publisher 端计数 | subscriber 不可见，需看 publisher |
-| `pg_replication_slots` 实际文件计数 | `ls $PGDATA/pg_replslot/<slot>/*.changes | wc -l` | 直接，但有时该 txn 已 cleanup 没法追到 xid |
-| `pg_stat_subscription.latest_end_lsn` 渐冻 | worker 卡住 | 间接 |
+| latest_end_lsn 不变 | 消息进度样本未更新 | 先核对源端负载和进程等待，无法单独证明部分序列化 |
+
 
 `pg_stat_replication_slots` 没有定义 `parallel_partial_serialize_count` 这类字段——这是 PG 18 dev 到现在还**未补的功能**。
 
@@ -713,12 +716,10 @@ ORDER BY latest_end_time DESC;
 | GUC | 默认 | 影响 | 文件 |
 | --- | --- | --- | --- |
 | `logical_decoding_work_mem` | **64 MB**（PG 15+） | `rb->size >= logical_decoding_work_mem * 1024` 触发 spill/stream 决策 | `src/backend/utils/misc/guc_tables.c:2613` |
-| `streaming` 选项 | `'on'` | 出版端是否拆 stream 协议；`reorderbuffer.c` 的 `ReorderBufferCanStream` | `src/include/catalog/pg_subscription.h:165` |
-| `max_parallel_apply_workers_per_subscription` | `2` | 最多同时并行 apply 多少个 streaming tx；超出 → leader 自己 apply | `src/include/replication/logicallauncher.h:17` |
-| `parallel_leader_participates` | `off` (PG 17+) – 似乎不存在，简单略过 | — | — |
-| `subskiplsn` | `NULL` | 若设置，且 txn 跳过的 WAL 在 sub-xid 内，将阻止 streaming → spill | `src/backend/commands/subscriptioncmds.c:1579` |
+| `streaming` | parallel | 允许按流式事务分派，资源不足时回退 | `src/backend/commands/subscriptioncmds.c:154` |
+| `max_parallel_apply_workers_per_subscription` | 2 | 订阅端每个订阅允许的并行应用进程上限 | `SHOW max_parallel_apply_workers_per_subscription` |
 
-`logical_decoding_work_mem` 这个变量本体定义在 `src/backend/replication/logical/reorderbuffer.c:225`，声明在 `src/include/replication/reorderbuffer.h:27`；GUC 表项（默认值 65536 KB = 64 MB）在 `src/backend/utils/misc/guc_tables.c:2613`。`subskiplsn` 落到 catalog 里是在 `src/backend/commands/subscriptioncmds.c:1579`，而真正判它的是 publisher 端的 `SnapBuildXactNeedsSkip`（`src/backend/replication/logical/snapbuild.c:304`）。
+[调整模拟内存阈值](/labs/logical-replication/#memory)，观察两个事务如何共享解码内存。
 
 源码上的硬数值有两处：
 
@@ -747,225 +748,47 @@ flowchart LR
 
 ---
 
-## 六、TPC-C 100WH：为什么 5M+ spill 是正常的"行为"
+## 六、如何复核高并发负载下的文件增长
 
-### 6.1 100WH 的工作负载先摆出来
+假设监控显示 spill_count 达到五百万。先确认它来自哪个发布端槽，再取两次采样。这个数字可能来自一个很长的统计周期，也可能来自少数事务反复写盘。它不能说明磁盘上同时有五百万个文件。
 
-TPC-C v5 的 NewOrder 事务大致行为：
+| 观察 | 可以推断 | 还要核对 |
+| --- | --- | --- |
+| spill_count 增长，spill_txns 增量很小 | 可能重复溢写 | 事务大小、并发和采样窗口 |
+| stream_count 增长 | 发布端发送了流式片段 | 订阅端是否实际分到并行进程 |
+| 订阅端临时目录增大 | 有进程使用临时空间 | 排序、哈希、逻辑回放等都要排查 |
 
-```text
-BEGIN;
-  INSERT INTO orders (...);                  -- 1 row
-  INSERT INTO new_order (...);               -- 1 row
-  FOR i = 1 TO 5..15 LOOP
-    INSERT INTO order_line (...);            -- ~10 rows typical
-    UPDATE stock SET s_quantity = ...;       -- 1 row hot-update
-  END LOOP;
-COMMIT;
-```
+控制变量做一次对照。固定事务大小和并发数，先改变解码内存，再单独改变订阅的 streaming 选项。每轮分别记录两端文件系统使用量、槽统计增量和目标端最后一条标记行的可见时间。不要将历史写入量和当前空间占用相加。
 
-每事务大约 **15–25 行带 PK 修改**，总修改量在 **5–10kB** 级。但单事务**耗时非常短**——纯 DB 时间 < 10ms。
+## 七、先定位哪一端写了文件
 
-```mermaid
-flowchart LR
-  A[T100 terminal warehouse A] --> P[pub INSERT 1]
-  B[T100 terminal warehouse B] --> P
-  C[T100 terminal warehouse C] --> P
-  P --> Q[ReorderBuffer 中<br/>一个事务 ~ 几个字节就 commit]
-  Q -->|stream| LP[leader apply]
-  LP -->|SHM| PP1[并行 worker 1]
-  LP -->|SHM| PP2[并行 worker 2]
+发布端的 spill 是解码器把内存变化写到磁盘。订阅端也能把流式消息暂存到文件。两者的进程、触发条件和统计口径不同。
 
-  P2[pub INSERT 2] --> Q
-  P3[pub INSERT 3] --> Q
-  ...
-  PN[pub INSERT 30k/s] --> Q
-```
-
-### 6.2 100WH 的真实数字与 parallel 模型期望
-
-- 一台 TPC-C 100WH OLTP 集群 `@ 30,000 tpmC` 表示大约 **30k 个 NewOrder/分钟**（每分钟 500 事务/秒），但是：
-  - 实际吞吐是 `tpmC × 0.016` 粗略转换为 **500–1000 tps**（更高的 OLTP R 上限到 5k tps 不等）
-  - 100w × 12 terminal/warehouse（标准 TPC-C 规格）= 1200 个并发终端
-  - 每个事务耗时 50ms 左右（in ms）
-  - 任意时刻 publisher 上 **大概有 30–80 个 in-flight 事务**（pipeline）
-- subscribe 端开了 `streaming=parallel` + `max_parallel_apply_workers_per_subscription=2` 之后：
-  - 任意时刻 leader 在干的"streaming 事务"数量是 1，**已分给 parallel worker 的也限制 2**
-  - 也就是 `30 in-flight = 2 worker + 28 在 leader 队列里等着`
-- 用户选 SQL stream 选项 "**parallel**"，会**强烈希望**降低同步延迟。**但做不到 — 原因正是这一节我们要讲的"分工锁"**。
-
-### 6.3 致命巧合：10s 硬超时 + 高并发 OLTP
-
-把 `pa_send_data` 的设计放回源码（超时判定在 `src/backend/replication/logical/applyparallelworker.c:1214`，`shm_mq_send` 在 `src/backend/replication/logical/applyparallelworker.c:1189`）：
-
-```c
-// src/backend/replication/logical/applyparallelworker.c:1187-1217
-	for (;;)
-	{
-		result = shm_mq_send(winfo->mq_handle, nbytes, data, true, true);
-
-		if (result == SHM_MQ_SUCCESS)
-			return true;
-		else if (result == SHM_MQ_DETACHED)
-			ereport(ERROR,
-					(errcode(ERRCODE_OBJECT_NOT_IN_PREREQUISITE_STATE),
-					 errmsg("could not send data to shared-memory queue")));
-
-		Assert(result == SHM_MQ_WOULD_BLOCK);
-
-		/* Wait before retrying. */
-		rc = WaitLatch(MyLatch,
-					   WL_LATCH_SET | WL_TIMEOUT | WL_EXIT_ON_PM_DEATH,
-					   SHM_SEND_RETRY_INTERVAL_MS,
-					   WAIT_EVENT_LOGICAL_APPLY_SEND_DATA);
-
-		if (rc & WL_LATCH_SET)
-		{
-			ResetLatch(MyLatch);
-			CHECK_FOR_INTERRUPTS();
-		}
-
-		if (startTime == 0)
-			startTime = GetCurrentTimestamp();
-		else if (TimestampDifferenceExceeds(startTime, GetCurrentTimestamp(),
-											SHM_SEND_TIMEOUT_MS))
-			return false;
-	}
-```
-
-`pa_send_data` 在 SHM queue 满、`shm_mq_send` 返回 `SHM_MQ_WOULD_BLOCK` 时等待。但**它只是等待**——它**不知道** parallel worker **为什么**满——可能是：
-
-1. **真在忙**（apply 中）：正常情况
-2. **卡锁**：被另一个普通 backend 持锁（比如 `stock.S_NAME` 上的 `FOR UPDATE`）
-3. **DDL 应用中**：被 catalog 锁
-4. **索引重建**：build index 中的 backend 在持锁
-
-TPC-C 100WH 的工作模型里，**STOCK 表的索引高度热点**——`UPDATE stock SET s_quantity = ...` 经常在 `idx_stock_i_id` 上冲突。**publisher 上的 NewOrder 事务 commit 是均匀一致的，但 subscriber 上的 apply 由于是在新事务里跑，冲突模式就跟原事务不同**——`ON CONFLICT DO NOTHING` 在 subscriber 默认不存在，于是**任何一个 SELECT/UPDATE 等待都瞬间拉满 10s**。
-
-每 10s 一个事务 fallback 到 partial-serialize，写一个 `.changes` 文件。TPC-C 100WH 在高峰期：
-
-| 项目 | 数量 |
-| --- | --- |
-| 每秒 apply 的 streaming 事务 | 500–1000 |
-| 假设其中 10% 卡 >10s | 50–100/s |
-| **运行 6 小时** | 50 × 21600 = 1,080,000 (1M+) |
-| **运行 24 小时**（常见巡检周期） | 1M × 4 = **4M** |
-| 加其他 sub-DML/DDL | **5M+** |
-
-**5M 的来源就是这个 10s × 高并发率 × 几个百分点的"卡"比率 × 24h 累计**。
-
-> 注意这些是**孤儿** spill 文件——**partial-serialize 的事务在下个 stream_stop 后本来该被 cleanup**。为什么累积？见 6.4。
-
-### 6.4 真正让"5百万文件剩下来"的次级机制
-
-partial-serialize 的 `.changes` 文件本来应该在 stream_commit 完整 commit 时被 `stream_cleanup_files` 删掉。但是——`.changes` 文件也会**在 apply worker 重启时遗留**。
-
-```mermaid
-stateDiagram-v2
-  direction TB
-  [*] --> InFlight: 接收到 1 个 streamed 事务
-  InFlight --> Partial: pa_send_data false（>10s）<br/>file %u-%u.changes 已创建
-  Partial --> Commit: 收到 STREAM_COMMIT
-  Commit --> CommitDone: apply_spooled_messages 读 -> apply_handle_commit_internal -> stream_cleanup_files
-  CommitDone --> [*]: 删除文件
-
-  Partial --> CrashOrError: apply worker 在 stream_stop / commit 之间崩溃
-  Partial --> Restart: apply worker restart
-  CrashOrError --> OrphanFile: spill 文件遗留
-  Restart --> OrphanFile: 启动时只检 xid-*.spill 命名 → 不清理 .changes
-
-  OrphanFile --> Cleanup: 下次 slot drop 时由 ReorderBufferCleanupSerializedTXNs 兜底
-  OrphanFile --> Cleanup2: 重启或主动重连时 StartupReorderBuffer 不清理 .changes
-```
-
-`StartupReorderBuffer` 不会清理 `.changes` 这种 subscriber-侧 spill 文件——它只清理 publisher 侧的 `xid-*.spill`。**这部分没有清理路径**：
-
-- `apply worker 死于 signal`、`Postmaster 立即重启`、`streaming 被打断`时，**`.changes` 文件不会被回收**
-- `pg_replication_slot` 不 drop → 一直累积
-- 直到 instance 重启，由 `StartupReorderBuffer` 在 `ReorderBufferAllocate` 之前把所有 slot 的目录清理一遍——但这是**重启**，不是崩溃修复
-
-### 6.5 一个具体的 100WH 复盘示例
-
-```text
-00:00:00    系统启动，pg_replslot/<slot> 空
-00:01:00    TPC-C 上 0.1% 事务卡 ≈ 1 spill / 秒
-           → 1 小时内累积 ≈ 3,600 .changes 文件
-00:06:00    6 小时的稳定期，200 spill/秒峰值
-           → 4,320,000 文件 (~4M)
-00:06:01    apply worker 被 OOM 杀掉一次（业务峰值触发）
-           → 当前活跃的 3 个 partial-serialize 事务的 .changes 孤儿化
-00:06:30    worker 重连 → 不清 .changes → 总量稳定在 4.32M
-```
-
-**单凭 streaming，文件稀稀拉拉几 M 进得来；只有高频+崩溃/重启时才堆出 5M+ 的异常量**。
-
-
----
-
-## 七、调优与缓解：5 个可以"立竿见影"的办法
-
-### 7.1 不要用 `streaming=parallel`，改回 `streaming=on`
-
-最直接。`streaming=on`（PG 14+）把所有 streaming 放在 leader 上；leader 自己 apply **不涉及 parallel worker** ⇒ 不会触发 `pa_send_data` 超时路径。
+### 7.1 发布端采样
 
 ```sql
-ALTER SUBSCRIPTION my_sub SET (streaming = on);
+SELECT slot_name, spill_count, spill_bytes, stream_count, stream_bytes, stats_reset
+FROM pg_stat_replication_slots;
 ```
 
-**代价**：失去了并行 apply，所以延迟略有上升（leader 顺序 apply 实时赶）
+在相同负载下比较两个时间窗。若重置时间变化，重新取基线。确认真的存在内存压力后，再评估提高发布端 logical_decoding_work_mem 的代价。多个活动解码会话可分别使用这笔预算。
 
-### 7.2 提高 `max_parallel_apply_workers_per_subscription`
+### 7.2 订阅端定位等待
 
 ```sql
-ALTER SUBSCRIPTION my_sub SET (max_parallel_apply_workers_per_subscription = 8);
+SELECT w.subname, w.worker_type, w.pid, w.leader_pid,
+       w.relid::regclass, a.state, a.wait_event_type, a.wait_event,
+       pg_blocking_pids(w.pid) AS blockers
+FROM pg_stat_subscription w
+LEFT JOIN pg_stat_activity a ON a.pid=w.pid
+WHERE w.pid IS NOT NULL;
 ```
 
-更高的并行上限让 streaming 真正能并发地干——但 `pa_send_data` 10s 超时**仍然存在**，只是分母变大了：如果每个 worker 平均 1s 卡住（正常），N 个 worker 的总查询密度扩大 N 倍。这不是治根但减缓。
+观察并行进程是否存在、是否有阻塞者。光看时间差无法确认发生了部分序列化。对照[并行回放实验](/labs/logical-replication/#parallel)，区分首段没有名额和分派后发送超时。进程上限属于实例配置，不能作为订阅选项设置。
 
-### 7.3 加大 `logical_decoding_work_mem`
+### 7.3 处理空间压力
 
-```sql
-ALTER SYSTEM SET logical_decoding_work_mem = '256MB';
-SELECT pg_reload_conf();
-```
-
-减少 publisher 侧 spill：**TPC-C 事务实际只有几 KB，跟 64MB 内存水坝根本无法触达**，所以**实际上 publisher 侧从来就没有 spill**——所有 spill 是 subscriber 侧。所以这一条只对 publisher 侧 spill 有效，对 TPC-C 100WH 用例**无帮助**，但列出以防混淆。
-
-### 7.4 改 publisher 端的 dial-up：避免 sub-side 卡锁
-
-订阅侧 `apply_handle_update` 携带的 `target_list` / `where_clause` 是 publisher schema 拷贝，subscriber 上 target **可能存在不兼容行**（数据冲突）。检查：
-
-```sql
-SELECT r.subname, r.streaming, r.worker_count_stats
-FROM pg_stat_subscription s JOIN pg_subscription r ON r.oid = s.subid
-ORDER BY latest_end_time DESC;
-```
-
-如果 `latest_end_lsn - received_lsn` 缩到接近，且 `last_msg_receipt_time` 时间差超过阈值，**就是 partial-serialize 真在跑**。
-
-### 7.5 周期清理：pg_replication_slot 的 drop/recreate 不可滥用
-
-`.changes` 文件**没有自动清理机制**——**重启 apply worker / publisher 都不清。**最直接：
-
-```bash
-# 1. 在业务低谷期，对每个 sub 做 REFRESH PUBLICATION 来"绕开"现存 .changes
-ALTER SUBSCRIPTION my_sub REFRESH PUBLICATION;
--- 它会从 REFRESH 把所有状态重新归零到 'i'，但 .changes 不会被删掉
-
-# 2. 真正删除 .changes 是 drop subscriber:
-ALTER SUBSCRIPTION my_sub DISABLE;
-ALTER SUBSCRIPTION my_sub SET (slot_name = NONE);  -- 解除 publisher slot
-DROP SUBSCRIPTION my_sub;
--- 然后 reset publisher:
-SELECT pg_drop_replication_slot('my_pub_slot');
-# 这时 .changes 文件及 xid-*.spill 一并清掉
-```
-
-> **重点提醒**：REFRESH 重置 apply worker → 当前 partial-serialize 中止，那 1 个 .changes 会被记录成孤儿；要 purge 必须重 sub。**即 .changes 不像 `.spill` 在 startup 清掉**。
-
-
----
-
+先确认文件所属进程、事务是否结束、磁盘余量和错误日志。不要删除正在使用的临时文件或复制槽。刷新发布表清单不会清理这些文件。确需重建消费链路时，先确定存量数据和增量的交接位置及回退方案。
 ## 八、源码层面动手：增加 partial_serialize 计数
 
 如果你想动手把 subscriber 侧 spill 也"看得见"，可以给 `MyLogicalRepWorker` 加个 counter。**模拟补丁**（**不要直接合 PG**）：
@@ -1073,7 +896,8 @@ flowchart TB
   end
 
   pub4 --> pub5[pg_replslot/<slot>/<br/>xid-...spill]
-  sub5 --> sub6a[pg_replslot/<slot>/<br/>subid-xid.changes]
+  sub5 --> sub6a[订阅端临时 FileSet]
+
   sub6 --> sub6a
   pub3 --> sub1
 ```
@@ -1083,8 +907,9 @@ flowchart TB
 1. `streaming=parallel` 不是"开启 streaming 就不 spill"的保证——它只表示"协议+框架就绪"
 2. **TPC-C 100WH 的 5M spill**：单事务 partial-serialize ≈ 1 文件；10s 超时 + 高频 OLTP 拼出来
 3. **三个 GUC**：`logical_decoding_work_mem`（publisher 阈值，量 ~ 64MB 水坝）、`max_parallel_apply_workers_per_subscription`（subscriber 宽度）、`streaming`（协议开关）
-4. **崩溃或重启下的 `.changes` 是孤儿**——这是 PG 18 前的清理 gap
-5. **认错 .spill 和 .changes**：前者是 publisher 内存换页，后者是 subscriber 协议块兜底——路径上同属于 `pg_replslot/<slot>/` 但语义不同
+4. 文件数量、事务数量和历史写入次数是三个不同指标。
+5. 发布端的解码文件与订阅端 FileSet 需要按进程分开排查。
+
 
 ---
 

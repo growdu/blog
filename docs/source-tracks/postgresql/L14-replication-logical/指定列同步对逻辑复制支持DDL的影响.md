@@ -579,7 +579,7 @@ psql pubsrc -c "CREATE PUBLICATION pub FOR TABLE t (col1, col2);"
 
 ```sql
 -- 列清单以 attnum 数组存进 pg_publication_rel
-SELECT prpubid::regpublication, prrelid::regclass, prattrs
+SELECT (SELECT pubname FROM pg_publication WHERE oid=prpubid) AS pubname, prrelid::regclass, prattrs
 FROM pg_publication_rel;
 ```
 
@@ -657,7 +657,7 @@ pg_recvlogical -d pubsrc -S democol --start -f /dev/stdout \
 
 ```sql
 -- 1. 列清单到底是什么（attnum 数组）
-SELECT prpubid::regpublication, prrelid::regclass, prattrs
+SELECT (SELECT pubname FROM pg_publication WHERE oid=prpubid) AS pubname, prrelid::regclass, prattrs
 FROM pg_publication_rel;
 
 -- 2. 两端各自的列编号与状态（对得上才有映射）
@@ -667,7 +667,7 @@ WHERE c.relname = 't' AND a.attnum > 0
 ORDER BY a.attnum;
 
 -- 3. 订阅端每张表的同步状态与进度
-SELECT srsubid::regsubscription, srrelid::regclass, srsubstate, srsublsn
+SELECT (SELECT subname FROM pg_subscription WHERE oid=srsubid) AS subname, srrelid::regclass, srsubstate, srsublsn
 FROM pg_subscription_rel;
 
 -- 4. apply worker 日志里有没有 missing replicated column

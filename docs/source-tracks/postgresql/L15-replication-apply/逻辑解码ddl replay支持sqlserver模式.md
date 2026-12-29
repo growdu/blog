@@ -1049,7 +1049,7 @@ parser_entry.c
 SELECT slot_name, active, confirmed_flush_lsn FROM pg_replication_slots;
 
 -- 2. 确认订阅端没有报错停住（订阅端）
-SELECT subname, srsubstate, srsublsn FROM pg_subscription_rel;
+SELECT s.subname, r.srsubstate, r.srsublsn FROM pg_subscription_rel r JOIN pg_subscription s ON s.oid=r.srsubid;
 SELECT * FROM pg_stat_subscription;
 
 -- 3. 确认队列里没有积压（订阅端，通道二）

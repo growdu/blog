@@ -602,22 +602,12 @@ max_parallel_apply_workers_per_subscription = 4  -- 单个订阅并行 apply 数
 ### 9.2 监控命令
 
 ```sql
--- 当前活的 worker
-SELECT pid, type, subid, relid, state
-  FROM pg_stat_activity
- WHERE backend_type LIKE '%logical%'
-   OR query LIKE '%logical%'
- ORDER BY pid;
-
--- worker slot 使用情况（共享内存）
-SELECT count(*) FILTER (WHERE in_use) AS used,
-       count(*) FILTER (WHERE NOT in_use) AS free
-  FROM (SELECT (logicalrep_worker_launch(...))::text) ss;  -- 不能直接 SELECT, 用 EXPLAIN 间接看
-
--- 实际监控方法: pg_stat_replication + pg_stat_subscription
-SELECT subname, pid, type, state, sync_state
-  FROM pg_stat_subscription
- ORDER BY pid;
+SELECT w.subname, w.worker_type, w.pid, w.leader_pid,
+       w.relid::regclass, a.state, a.wait_event_type, a.wait_event,
+       pg_blocking_pids(w.pid) AS blockers
+FROM pg_stat_subscription w
+LEFT JOIN pg_stat_activity a ON a.pid=w.pid
+WHERE w.pid IS NOT NULL;
 ```
 
 ### 9.3 资源竞争时的取舍
@@ -645,7 +635,7 @@ SELECT count(*) FROM pg_subscription_rel WHERE srsubstate IN ('i', 'd');
 ```c
 #define SUBREL_STATE_INIT     'i'
 #define SUBREL_STATE_DATASYNC 'd'
-#define SUBREL_STATE_CATCHUP  'c'
+#define SUBREL_STATE_FINISHEDCOPY 'f'
 #define SUBREL_STATE_SYNCDONE 's'
 #define SUBREL_STATE_READY    'r'
 ```
@@ -681,25 +671,22 @@ worker 模型看起来「浪费」——明明分区表有 N 个 leaf，却只�
 
 | 视图 | 看什么 |
 | --- | --- |
-| `pg_stat_subscription` | 每个订阅的 worker 状态、已提交/已写入位点、lag |
-| `pg_stat_progress_subscription` | 初始同步阶段 tablesync 的 COPY 进度（每个分区一行） |
+| `pg_stat_subscription` | 每个订阅的 worker 状态、接收进度与反馈时间 |
+| `pg_subscription_rel` 与 `pg_stat_progress_copy` | 先看每张表的同步状态，再按同步进程 PID 观察正在执行的 COPY |
 | `pg_stat_replication` | publisher 端的复制位点与滞后 |
 | `pg_stat_activity` | apply worker 的当前查询与等待事件 |
 
 ```sql
--- 订阅状态与滞后
-SELECT subname, subenabled, subworker,
-       pid, received_lsn, latest_end_lsn,
-       pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), received_lsn)) AS lag
-FROM pg_stat_subscription;
+SELECT s.subname, s.subenabled, w.worker_type, w.pid, w.received_lsn
+FROM pg_subscription s LEFT JOIN pg_stat_subscription w ON w.subid=s.oid
+WHERE s.subdbid=(SELECT oid FROM pg_database WHERE datname=current_database());
 
--- 初始同步进度（只有 tablesync 阶段有行）
-SELECT * FROM pg_stat_progress_subscription;
+SELECT r.srrelid::regclass, r.srsubstate, w.pid, c.tuples_processed
+FROM pg_subscription_rel r
+LEFT JOIN pg_stat_subscription w ON w.subid=r.srsubid AND w.relid=r.srrelid
+LEFT JOIN pg_stat_progress_copy c ON c.pid=w.pid;
 
--- 各类 worker 各占多少配额
-SELECT count(*) FILTER (WHERE backend_type = 'walsender')  AS walsender,
-       count(*) FILTER (WHERE backend_type LIKE '%apply%') AS applyish
-FROM pg_stat_activity;
+SELECT worker_type, count(pid) FROM pg_stat_subscription GROUP BY worker_type;
 ```
 
 ## 十一、结语

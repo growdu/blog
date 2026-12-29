@@ -255,7 +255,7 @@ CREATE VIEW pg_publication_tables AS
 
 ```sql
 -- 表级清单与列清单（prattrs 是 attnum 数组）
-SELECT prpubid::regpublication, prrelid::regclass, prattrs, prqual
+SELECT (SELECT pubname FROM pg_publication WHERE oid=prpubid) AS pubname, prrelid::regclass, prattrs, prqual
 FROM pg_publication_rel;
 
 -- 对外口径：视图直接给列名

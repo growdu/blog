@@ -10,7 +10,7 @@
       "order": 0,
       "role": "core",
       "status": "published",
-      "summary": "\\\"我的 pg_replslot/<slot>/ 目录下堆了 500 多万个 .spill 文件，磁盘快炸了；监控看到 streaming=on/parallel 已经开了，我以为 streaming 就是流式，就不会 spill。\\\"",
+      "summary": "从解码内存阈值和两端进程分工入手，区分发布端溢写、流式传输和订阅端暂存。",
       "spine": true
     },
     {
@@ -21,7 +21,7 @@
       "order": 10,
       "role": "core",
       "status": "published",
-      "summary": "在逻辑复制的生态里，spill 是一个高频混淆词。试图搜过 PostgreSQL 官方文档的读者会发现一个尴尬的事实："
+      "summary": "跟踪事务溢写文件的生成、归并与清理，区分历史写入量和当前磁盘占用。"
     },
     {
       "id": "L14-replication-logical-postgresql-logical-replication-monitoring",
@@ -42,7 +42,7 @@
       "order": 30,
       "role": "core",
       "status": "published",
-      "summary": "想测 PostgreSQL 逻辑复制的吞吐率，第一直觉是\\\"找一个叫 logical-replication-benchmark 的工具\\\"——没有。PostgreSQL 官方仓库里没有这种独立 benchmark；pg_logicalbench / logical-replication-ben…"
+      "summary": "分别采样 WAL 生成量、订阅接收进度和目标表吞吐量，验证性能瓶颈。"
     },
     {
       "id": "L14-replication-logical-postgresql-logical-replication-parallel-worker",

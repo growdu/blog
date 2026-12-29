@@ -2149,7 +2149,7 @@ FROM pg_stat_subscription_stats
 ORDER BY subname;
 
 -- origin 进度
-SELECT roname, roident FROM pg_replication_origin_status;
+SELECT external_id, local_id, remote_lsn, local_lsn FROM pg_replication_origin_status;
 ```
 
 `pg_stat_subscription_stats` 的定义在

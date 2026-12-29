@@ -1462,7 +1462,7 @@ typedef enum LogicalRepMsgType
 
 **本场景里**：
 
-- 不用 streaming（默认），不用 2PC
+- 本例显式选择 `streaming = off`，关闭两阶段提交。PG18 默认 streaming 为 parallel。
 - 输出消息：1 BEGIN + 1 RELATION (users) + 1 RELATION (pg_attribute, 但被过滤) + 1 INSERT + 1 INSERT + 1 INSERT + 1 UPDATE + 1 DELETE + 1 UPDATE + 1 COMMIT
 - pg_attribute 变更的 RELATION 消息**会被发**（虽然变更本身不发给 subscriber，但 schema 可能需要），但 INSERT 变更（change 6）**不会发**（catalog 表不发布）
 

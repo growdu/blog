@@ -912,7 +912,7 @@ SELECT pid, wait_event_type, wait_event, state, query
  WHERE backend_type = 'logical replication worker';
 
 -- 每个订阅的进度 (LSN)
-SELECT subname, received_lsn, latest_end_lsn, last_msg_send_time, last_msg_replay_time
+SELECT subname, received_lsn, latest_end_lsn, last_msg_send_time, last_msg_receipt_time
   FROM pg_stat_subscription;
 
 -- 哪个 relation 在 sync / 哪个已经 READY

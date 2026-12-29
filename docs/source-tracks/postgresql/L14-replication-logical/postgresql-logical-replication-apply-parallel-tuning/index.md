@@ -196,7 +196,7 @@ sequenceDiagram
 
     TX->>RB: 写入变更
     Note over RB: 内存用满
-    RB->>RB: 溢出到磁盘(pg_replication_slots.spill_txns++)
+    RB->>RB: 溢出到磁盘(pg_stat_replication_slots.spill_txns++)
     RB-->>WALS: 继续发送 stream chunk
     WALS->>SUB: 协议消息流
     SUB->>PA: 分发 stream chunk(走 shm_mq)
@@ -856,7 +856,8 @@ FROM pg_stat_subscription;
 
 -- 字段含义:
 --   received_lsn   : 已经接收到的 LSN(write 位置)
---   latest_end_lsn : 已经 apply 完成的 LSN(flush 位置)
+--   latest_end_lsn 不能代替本地刷盘位置
+
 --   两者差值 = apply 滞后量
 ```
 
@@ -879,79 +880,28 @@ ORDER BY subname, relid;
 ### 7.3 看锁竞争
 
 ```sql
--- 找出正在等待锁的 PA worker
-SELECT
-    pg_class.relname,
-    pg_locks.pid,
-    mode,
-    granted,
-    waitstart,
-    substring(query, 1, 100) AS query_preview
-FROM pg_locks
-JOIN pg_class ON pg_class.oid = pg_locks.relation
-WHERE pg_locks.pid IN (
-    SELECT pid FROM pg_stat_activity
-    WHERE backend_type = 'logical replication worker'
-)
-ORDER BY waitstart NULLS FIRST;
+SELECT w.subname, w.worker_type, w.pid, w.leader_pid,
+       w.relid::regclass, a.state, a.wait_event_type, a.wait_event,
+       pg_blocking_pids(w.pid) AS blockers
+FROM pg_stat_subscription w
+LEFT JOIN pg_stat_activity a ON a.pid=w.pid
+WHERE w.pid IS NOT NULL;
 ```
 
-如果 `waitstart` 不是 NULL,说明 PA 在等锁,可能正在死锁(参考 `applyparallelworker.c:60-150` 的死锁场景)。
+锁等待不一定是死锁。先确认 blockers，检查持锁会话和事务开始时间。
 
-### 7.4 看 spill 文件
+### 7.4 看发布端溢写
 
 ```sql
--- reorder buffer 的 spill 计数
-SELECT slot_name, spill_txns, spill_count, overflowed_txns
-FROM pg_replication_slots;
+SELECT slot_name, spill_txns, spill_count, spill_bytes, stats_reset
+FROM pg_stat_replication_slots;
 ```
 
-```bash
-# PA 的 partial serialize spill 文件
-ls -la $PGDATA/pg_replslot/ | grep spill | wc -l
+订阅端的消息暂存与发布端解码溢写是不同事件。这里的计数只说明发布端。
 
-# 单个 sub 的 spill 文件
-ls -la $PGDATA/pg_replslot/<subid>_*spill* 2>/dev/null | wc -l
-```
+### 7.5 如何判断订阅端是否追平
 
-> 📌 这两个 spill 是**不同来源**:
-> - `pg_replication_slots.spill_*`:Publisher reorder buffer spill
-> - `$PGDATA/pg_replslot/*spill*`:Subscriber PA partial serialize
->
-> 调参方向相反:前者 ⬆ `logical_decoding_work_mem`,后者 ⬆ PA 处理能力。
-
-### 7.5 看 apply 速率(实时)
-
-```sql
--- 计算 apply 速率(每秒 apply 的字节数)
-SELECT
-    subname,
-    pid,
-    received_lsn - lag_received_lsn AS lsn_advance,
-    EXTRACT(EPOCH FROM (last_msg_receipt_time - lag_receipt_time)) AS interval_sec,
-    pg_size_pretty(
-        (received_lsn - lag_received_lsn) /
-        GREATEST(EXTRACT(EPOCH FROM (last_msg_receipt_time - lag_receipt_time)), 0.001)
-    ) AS bytes_per_sec
-FROM (
-    SELECT
-        subname,
-        pid,
-        received_lsn,
-        last_msg_receipt_time,
-        LAG(received_lsn) OVER (PARTITION BY subid ORDER BY last_msg_receipt_time) AS lag_received_lsn,
-        LAG(last_msg_receipt_time) OVER (PARTITION BY subid ORDER BY last_msg_receipt_time) AS lag_receipt_time
-    FROM pg_stat_subscription
-    WHERE last_msg_receipt_time IS NOT NULL
-) t
-WHERE lag_receipt_time IS NOT NULL
-ORDER BY subname;
-```
-
-更详细的脚本见前文:[PG 逻辑复制速率监控](https://growdu.github.io/blog/db/postgresql/postgresql-logical-replication-monitoring/)。
-
----
-
+观察[订阅端刷盘反馈](/labs/logical-replication/#flush)，同时在两端核对标记行。单次查询对不同 PID 做 lag 窗口计算无法得到时间差分。
 ## 八、调优误区与陷阱
 
 ### 误区 1:`max_parallel_apply_workers_per_subscription` 越大越好
@@ -985,16 +935,7 @@ flowchart TB
 
 ### 误区 3:`logical_decoding_work_mem` 调大一定会提升吞吐
 
-不一定。**单事务变更**大时 ⬆ 有效;**变更分散在大量小事务**时,reorder buffer 一次只攒一个事务,内存用不到上限,调了也没用。
-
-```sql
--- 判断 spill 来源:reorder buffer 还是 PA partial serialize?
-SELECT slot_name, spill_txns, spill_count FROM pg_replication_slots;
-ls $PGDATA/pg_replslot/ | grep spill | wc -l   # Subscriber 端
-```
-
-- 如果 `spill_txns` 增长但 `$PGDATA/pg_replslot/` 下 spill 不变 → Publisher 端 spill,⬆ `logical_decoding_work_mem`
-- 如果反过来 → Subscriber 端 PA spill,⬆ `max_parallel_apply_workers_per_subscription`
+ReorderBuffer 同时管理多个事务。先在发布端做两次槽统计采样，再用相同负载验证调节解码内存是否有效。订阅端并行名额需要独立评估。
 
 ### 误区 4:Publisher 端 `wal_sender_timeout=0` 永远安全
 
@@ -1054,8 +995,9 @@ ALTER SUBSCRIPTION my_sub SET (slot_name = 'sub1_slot');
 
 ### 阶段 4:持续监控
 
-- [ ] 告警:`pg_stat_subscription.latest_end_lsn - received_lsn` 超过阈值(> 100MB)
-- [ ] 告警:`pg_replication_slots.spill_count` 增长速率
+- [ ] 同时检查主 apply 的消息间隔、阻塞者和业务标记行。
+- [ ] 在发布端跟踪 pg_stat_replication_slots.spill_count 的增量。
+
 - [ ] 告警:`$PGDATA/pg_replslot/*spill*` 文件数
 - [ ] 告警:PG 日志中 `pa_switch_to_partial_serialize` 出现频率
 - [ ] 周期任务:清理 `idle_replication_slot_timeout` 触发的 slot

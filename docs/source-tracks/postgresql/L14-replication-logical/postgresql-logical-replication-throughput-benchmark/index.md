@@ -1,5 +1,5 @@
 ---
-description: "想测 PostgreSQL 逻辑复制的吞吐率，第一直觉是\"找一个叫 logical-replication-benchmark 的工具\"——没有。PostgreSQL 官方仓库里没有这种独立 benchmark；pg_logicalbench / logical-replication-ben…"
+description: "分别采样 WAL 生成量、订阅接收进度和目标表吞吐量，验证性能瓶颈。"
 ---
 # 逻辑复制：性能与速率基准
 
@@ -225,23 +225,25 @@ CREATE VIEW pg_stat_subscription AS
 | 字段 | 真实含义 |
 | --- | --- |
 | `subid / subname` | 订阅的 oid 和逻辑名 |
-| `worker_type` | `apply` / `parallel apply` / `tablesync`，对应当前 backend 角色 |
+| `worker_type` | `apply` / `parallel apply` / `table synchronization`，对应当前 backend 角色 |
 | `pid` | 当前 worker 进程 PID |
 | `leader_pid` | parallel apply 的 leader PID；非 parallel 时为空 |
 | `relid` | tablesync 时对应 OID；apply 时为空 |
 | **`received_lsn`** | **本 worker 已收到的最大 LSN**（从 publisher 流过来的最后一条消息的 LSN） |
 | `last_msg_send_time` | publisher walsender 发最近一条消息的时间 |
 | `last_msg_receipt_time` | 本 worker 收到最近一条消息的时间 |
-| `latest_end_lsn` | 本 worker 在本地事务提交时实际写盘的 LSN |
-| `latest_end_time` | 本 worker 最后一次 `COMMIT` 时间 |
+| latest_end_lsn | 处理 keepalive 时更新的位置 |
+| latest_end_time | 对应消息的发送时间 |
+
 
 **关键派生指标：**
 
 | 指标 | 公式 | 含义 |
 | --- | --- | --- |
-| 接收速率 | `pg_wal_lsn_diff(curr.received_lsn, prev.received_lsn) / dt` | publisher → subscriber 网络投递带宽 |
-| 应用速率 | `pg_wal_lsn_diff(curr.latest_end_lsn, prev.latest_end_lsn) / dt` | subscriber 实际写本地事务的速率 |
-| 网络延迟 | `last_msg_receipt_time - last_msg_send_time` | 单位：毫秒 |
+| 接收位置推进速率 | 两次 received_lsn 的差除以秒数 | 发布端 WAL 地址推进速度 |
+| 业务吞吐 | 目标端新增可见业务行数除以秒数 | 要明确统计范围 |
+| 消息时间差 | last_msg_receipt_time 减 last_msg_send_time | interval，受两端时钟偏差影响 |
+
 
 ### 3.3 Slot：`pg_stat_replication_slots`（reorder buffer 内部计数）
 
@@ -487,120 +489,27 @@ SELECT * FROM perf.wal_rate_samples ORDER BY sample_at DESC LIMIT 12;
 
 ---
 
-## 六、第二套脚本：subscriber apply 速率（subscriber 端）
+## 六、如何测订阅端接收速率
 
-### 6.1 SQL：当前 subscribe 速率（一次性 + 1 条差分）
-
-```sql
--- file: 04-subs-apply-current-rate.sql
--- 一次性，需先在脚本外壳里跑过两次、差分
-
-WITH snap AS (
-    SELECT now() AS t,
-           sum(pg_wal_lsn_diff(received_lsn, '0/0'::pg_lsn)) AS recv_bytes,
-           sum(pg_wal_lsn_diff(latest_end_lsn, '0/0'::pg_lsn)) AS end_bytes,
-           count(*) FILTER (WHERE worker_type = 'apply') AS n_apply
-    FROM pg_stat_subscription
-    WHERE worker_type IS NOT NULL
-)
-SELECT
-    to_char(t, 'HH24:MI:SS')                                      AS at,
-    pg_size_pretty(recv_bytes)                                    AS received_so_far,
-    pg_size_pretty(end_bytes)                                     AS applied_so_far,
-    (latest_end_lsn)::text                                        AS latest_apply_lsn,
-    n_apply                                                       AS apply_workers
-FROM snap, pg_stat_subscription
-WHERE worker_type = 'apply'
-LIMIT 1;
-```
-
-### 6.2 shell + psql：连续 60 秒
-
-```bash
-#!/usr/bin/env bash
-# file: 05-monitor-apply-rate.sh
-#
-# 监控 subscriber 上 apply worker 的应用速率
-# 用法：./05-monitor-apply-rate.sh SUB_HOST SUB_DB INTERVAL DUR
-#
-# 必须从 publisher 取（pg_stat_subscription 在 subscriber 上看）
-
-SUB_HOST="$1"; SUB_DB="$2"; INTERVAL="${3:-5}"; DURATION="${4:-60}"
-
-PSQL="psql -h $SUB_HOST -d $SUB_DB -At -c"
-
-END=$((SECONDS + DURATION))
-declare -A PREV_APPLY_LSN  # 按 worker pid 区分
-
-echo "## subscriber apply rate @ $SUB_HOST/$SUB_DB"
-printf '%-6s %-9s %-12s %-22s %22s %22s %10s\n' \
-       TIME TYPE LSN_BYTES RECV_LSN LATEST_END_LSN DELTA_KB RATE_KB
-
-while [[ $SECONDS -lt $END ]]; do
-    ROWS=$(eval $PSQL \""SELECT worker_type, pid, pg_wal_lsn_diff(received_lsn, '0/0'::pg_lsn), received_lsn, latest_end_lsn
-                              FROM pg_stat_subscription
-                              WHERE received_lsn IS NOT NULL"\"")
-
-    echo "$ROWS" | while IFS='|' read -r TYPE PID RECV RECV_LSN END_LSN; do
-        PREV=${PREV_APPLY_LSN[$PID]:-0}
-        if [[ "$PREV" = "0" || -z "$PREV" ]]; then
-            DELTA_KB=0; RATE_KB=0
-        else
-            DELTA=$(eval $PSQL \""SELECT pg_wal_lsn_diff('$END_LSN'::pg_lsn, '$PREV'::pg_lsn) / 1024.0"\")
-            DELTA_KB=$(awk -v d="$DELTA" 'BEGIN{printf "%.1f", d}')
-            RATE_KB=$(awk -v d="$DELTA" -v s="$INTERVAL" 'BEGIN{printf "%.1f", d/s}')
-        fi
-        printf '%-6s %-9s %-12s %-22s %22s %12s %10s\n' \
-               "$(date +%H:%M:%S)" "$TYPE" "$RECV" \
-               "$RECV_LSN" "$END_LSN" "$DELTA_KB" "$RATE_KB"
-        PREV_APPLY_LSN[$PID]=$END_LSN
-    done
-    sleep "$INTERVAL"
-done
-```
-
-**关键陷阱**：要把 PID 作为 state key 的索引，否则并行 worker 的样本互相污染。多 worker 时每个 PID 单独维护 LSN baseline。
-
-### 6.3 关键 SQL：找复制延迟（lag）
+同一订阅的多个 worker 属于不同角色。对主 apply 进程连续取样，避免把并行进程的空值当成零。以下两条语句在 S 的同一会话内分别执行，间隔建议至少十秒。
 
 ```sql
--- file: 06-replication-lag.sql
--- 单独跑的"延迟检测"SQL
-
-SELECT
-    subname,
-    worker_type,
-    pid,
-    EXTRACT(EPOCH FROM (now() - last_msg_receipt_time))   AS recv_lag_s,
-    EXTRACT(EPOCH FROM (now() - latest_end_time))        AS apply_lag_s,
-    pg_size_pretty(pg_wal_lsn_diff(
-        (SELECT pg_current_wal_lsn() FROM pg_stat_replication LIMIT 1),
-        received_lsn
-    ))                                                     AS bytes_behind
-FROM pg_stat_subscription;
+CREATE TEMP TABLE lr_recv_base AS
+SELECT subid, pid, received_lsn, statement_timestamp() AS sampled
+FROM pg_stat_subscription WHERE worker_type='apply';
 ```
-
-**注意**：publisher 上 `pg_current_wal_lsn()` 是"现在已经 flushed 的 WAL 末尾"。subscriber 上看到的 `received_lsn - latest_end_lsn` 是"还没 apply 完的字节"。
-
-如果想看真实的复制延迟：publisher 上 `now()` 减去 subscriber 上 `latest_end_time`，得到端到端延迟。
 
 ```sql
--- publisher 端 SQL：
-SELECT
-    subname,
-    EXTRACT(EPOCH FROM (now() - s.latest_end_time)) AS e2e_lag_seconds,
-    pg_size_pretty(
-        pg_wal_lsn_diff(
-            pg_current_wal_lsn(),
-            s.received_lsn
-        )
-    ) AS bytes_behind_total
-FROM pg_stat_subscription s, pg_subscription su
-WHERE s.subid = su.oid;
+SELECT w.subname, w.pid,
+       pg_wal_lsn_diff(w.received_lsn,b.received_lsn) /
+       NULLIF(extract(epoch FROM statement_timestamp()-b.sampled),0) AS wal_bytes_per_second
+FROM pg_stat_subscription w JOIN lr_recv_base b USING(subid,pid)
+WHERE w.received_lsn >= b.received_lsn;
 ```
 
----
+这表示接收位置沿发布端 WAL 前进的速度。未发布的表也能产生 WAL，因此它和业务吞吐量、网络字节数并不相等。进程重启或更换上游后要重取基线。若要测应用速率，另统计目标库同一批业务键在两次采样间新增的可见行数。
 
+`pg_current_wal_lsn()` 返回本地写入位置。检查刷盘使用 `pg_current_wal_flush_lsn()`。两个实例各有自己的 WAL 地址，不能把订阅端本地位置减去收到的远端位置。
 ## 七、第三套脚本：slot 行为（spill vs stream）
 
 只看 publisher 上的 `pg_stat_replication_slots`，最容易发现"reorder buffer 撑爆"的瞬间。
@@ -626,7 +535,7 @@ SELECT
     spill_txns,
     stream_txns,
     total_txns
-FROM pg_stat_replication_slots
+FROM pg_stat_replication_slots JOIN pg_replication_slots USING (slot_name)
 WHERE slot_name LIKE 'sub_%'  -- 假设订阅 slot 命名前缀一致
 ORDER BY total_bytes DESC;
 ```

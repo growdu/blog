@@ -1,5 +1,5 @@
 ---
-description: "在逻辑复制的生态里，spill 是一个高频混淆词。试图搜过 PostgreSQL 官方文档的读者会发现一个尴尬的事实："
+description: "跟踪事务溢写文件的生成、归并与清理，区分历史写入量和当前磁盘占用。"
 ---
 # 逻辑解码：spill 文件的增长方程
 
@@ -30,7 +30,7 @@ flowchart LR
   A[ReorderBuffer 内存<br/>解码的 WAL change 累积]
   A -.rbtxn_has_streamable_change.-> B
   A -.RBTXN_HAS_PARTIAL_CHANGE.-> C
-  A -.subskiplsn 等.-> C
+  A -.解码起点限制.-> C
   B -. streaming=on.-> Stream[ReorderBufferStreamTXN<br/>发 STREAM_* 协议到 pgoutput]
   C --> Spill[ReorderBufferSerializeTXN<br/>写 xid-*.spill 到磁盘]
   Stream -. 内存还是满了 .-> Spill
@@ -452,7 +452,7 @@ flowchart TD
   A["rb->size >= logical_decoding_work_mem*1024?<br/>或 debug=immediate?"] -->|否| Z[返回, 不动]
   A -->|是| B["ReorderBufferCanStartStreaming(rb)?"]
   B -->|false<br/>+snapshot不一致| Sk[snapbuild未达 CONSISTENT]
-  B -->|false<br/>+subskiplsn| Sk[Skip 中有当前 record]
+  B -->|尚未达到解码起点| Sk[暂不能流式发送]
   B -->|true| C["LargestStreamableTopTXN(rb)<br/>(避开 partial change, 必须 top-txn)?"]
   C -->|找到了| PathA[ReorderBufferStreamTXN<br/>stream 一发, 不 spill]
 
@@ -503,7 +503,7 @@ ReorderBufferCanStartStreaming(ReorderBuffer *rb)
 | 条件 | 源码 | 影响 |
 | --- | --- | --- |
 | Snapshot build 未稳定 | `SnapBuildCurrentState(builder) < SNAPBUILD_CONSISTENT` | 启动期、HA 切换期、wal2json 跨 segment 时 |
-| `subskiplsn` 命中的 record | `SnapBuildXactNeedsSkip(builder, ...)` | 部分订阅做"先丢再补" |
+| 未到解码起点 | `SnapBuildXactNeedsSkip` | 结合内存压力判断是否溢写 |
 | 拿到的是 `partial change` 或 `subxact only` | `ReorderBufferLargestStreamableTopTXN` 返回 NULL | 含待交付的残缺变更事务 |
 
 > 这三类场景在生产里**很常见**——尤其 HA 切换的瞬间，snapshot builder 会重置一次，streamable 状态短暂 false，期间所有 transaction 都 spill。等 snapshot 再到 CONSISTENT，spill 文件被重新加载再 stream。
@@ -997,7 +997,7 @@ if (txn->txn_flags & RBTXN_IS_COMMITTED)
 | 3. 长事务 | 单个事务的 WAL 字节 | **减少大事务** | 业务层 |
 | 4. 并发活跃事务 | `rb->size` 累积速度 | 减小峰值 | 业务层 |
 | 5. Snapshot 稳定性 | `SnapBuildCurrentState` | 维持 CONSISTENT | HA 设计 |
-| 6. subskiplsn | 跳过区域内的 record 增长 spill | 不滥用 skip lsn | 业务层 |
+| 6. 解码起点 | 限制可流式发送的范围 | 观察快照状态和解码上下文 |
 | 7. WAL segment 边界 | 一个事务跨多少个 segment | 大 wal_segment_size 减小文件数 | `wal_segment_size` (initdb) |
 
 下面把每条都写细。
@@ -1021,29 +1021,13 @@ SELECT pg_reload_conf();
 ### 6.2 订阅的 `streaming` 选项
 
 `streaming=on` / `streaming=parallel` 的差别在 spill 上的体现（这张表**比官网文档明白**）：
-
-| `streaming` 选项 | spill 触发频率 | spill 文件平均寿命 |
+| 模式 | 达到内存阈值时 | 订阅端 |
 | --- | --- | --- |
-| `off`（默认 PG ≤ 13） | 高，每个长事务必 spill | 长；占空间直到 commit |
-| `on`（PG 14+ 默认） | 低，仅 streaming 受阻时 | 短；立刻被 stream |
-| `parallel`（PG 16+） | 最低；和 `on` 接近 | 短 |
+| off | 不能流式发送，选择占用大的事务落盘 | 提交后接收普通事务 |
+| on | 满足流式条件时发送片段，否则仍可能溢写 | 暂存片段等待提交 |
+| parallel（PG18 默认） | 发布端同样需要满足流式条件 | 有名额时提前回放，否则回退 |
 
-代码层证据在 `ReorderBufferCheckMemoryLimit` 的 `ReorderBufferCanStartStreaming()` 调用：
-
-```c
-if (ReorderBufferCanStartStreaming(rb) &&
-    (txn = ReorderBufferLargestStreamableTopTXN(rb)) != NULL)
-{
-    ReorderBufferStreamTXN(rb, txn);   /* ← 那"off" 也走这一支就太幸运了 */
-}
-else
-{
-    ReorderBufferSerializeTXN(rb, txn); /* ← 真的 spill */
-}
-```
-
-**`streaming=off` 不影响这里的判定**——它只影响 pgoutput 那边（不会发 `STREAM_*` 协议包）。**spill 的频率和 streaming 选项并不严格绑定**。
-
+开启 parallel 不保证减少发布端溢写。用[解码内存实验](/labs/logical-replication/#memory)先看关闭流式传输的情况。
 ### 6.3 长事务的尺寸与堆积
 
 `ReorderBufferLargestTXN()` (`src/backend/replication/logical/reorderbuffer.c:3934`) 选**最大 top-txn** spill：
@@ -1086,23 +1070,9 @@ TPC-C 高并发时**短事务本身就几乎从不 spill**，但有 spot burst �
 
 > 这个因素让 TPC-C **HA** 切换前后**短时间内 spill 文件数翻倍**——因为 snapBuild 不稳。
 
-### 6.6 `subskiplsn` 的反作用
+### 6.6 区分解码起点与订阅跳过
 
-`ALTER SUBSCRIPTION my_sub SET (skiplsn = ...)` 之后，源端 `SnapBuildXactNeedsSkip()` 会认为这个 record 不能 stream：
-
-```c
-// src/backend/replication/logical/reorderbuffer.c:4438-4442
-	if (ReorderBufferCanStream(rb) &&
-		!SnapBuildXactNeedsSkip(builder, ctx->reader->ReadRecPtr))
-		return true;
-
-	return false;
-```
-
-但**`subskiplsn` 不会**阻止 change **进 ReorderBuffer**——它只阻止 streaming。所以 skip 那部分事务的所有变更全部 spill，commit 后才清理。
-
-> **生产观测**：设置 `skiplsn` 后短时间内 spill 累积数倍增；高频 skip 容易把 `xid-*.spill` 弄出 M 级。
-
+`SnapBuildXactNeedsSkip` 在发布端比较 WAL 地址与 `start_decoding_at`（`src/backend/replication/logical/snapbuild.c:304`）。订阅端的 `subskiplsn` 由 apply 处理，用于跳过指定结束位置的整笔事务（`src/backend/replication/logical/worker.c:317`）。两者不共享设置。
 ### 6.7 WAL segment 边界
 
 ```c
@@ -1323,7 +1293,7 @@ WHERE backend_type = 'walsender'
   AND state = 'active'
 ORDER BY xact_start NULLS FIRST;
 
--- 2. 谁在 publisher 端的 reorderbuffer 占了 N 多内存（间接）
+-- 2. 查看发布端各槽的 WAL 保留距离，不代表内存占用
 SELECT slot_name, restart_lsn, confirmed_flush_lsn,
        pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)) AS lag
 FROM pg_replication_slots
@@ -1343,52 +1313,13 @@ FROM pg_stat_replication_slots
 WHERE slot_name = 'mysub';
 ```
 
-### 8.4 关键的清理 gap：5 个隐性陷阱
+### 8.4 排查文件生命周期
 
-```mermaid
-flowchart TD
-  P1["陷阱 1: walsender 被 SIGTERM 而不是 graceful stop"]
-  P1 -.path 1.-> A1["ReorderBufferFree:418 不调用<br/>spill 文件遗留"]
-  P2["陷阱 2: postmaster 崩溃"]
-  P2 -.path 2.-> A2["下次启动 by StartupReorderBuffer<br/>可能清理也可能遗留"]
-  P3["陷阱 3: file backend crash 的事务没有 ReorderBufferTruncateTXN"]
-  P3 -.path 3.-> A3["truncate 没运行, 但 commit log 写过<br/>可能 永久 残留 spill 文件"]
-  P4["陷阱 4: postmaster promote 是新 slot / RecoverXlog"]
-  P4 -.path 4.-> A4["ReorderBufferAllocate:326 调用<br/>CleanupSerializedTXNs:4992 删 <slot>/xid*"]
-  P5["陷阱 5: 开发者临时开 debug_logical_replication_streaming=immediate"]
-  P5 -.path 5.-> A5["立即 spill 所有 change<br/>reset_stats 反而看不出"]
-```
+同一逻辑槽可能经历多次解码会话。先查发布端槽的 active_pid，再查相应进程的事务、等待和日志。spill_bytes 是累计写入量，文件已经删除后仍能看到历史计数。
 
-源码中 5 个 cleanup 路径里，**只有路径 4（`CleanupSerializedTXNs`）保证全删**。其他 4 条路径其实**有遗留文件的可能性**——特别是 PG 14 之前一些 corner case。
+### 8.5 何时需要清理
 
-`★ **生产经验法则** ★`:
-
-- **重启 walsender 不删 spill 文件**：必须 `SELECT pg_drop_replication_slot('xxx')` 或 restart instance 才删
-- **promote / failover 到新 primary** 删 spill 文件的概率最高（`ReorderBufferAllocate` 重启动）
-- **`pg_replication_slots.synced` slot 在 HA 上没 ReleaseResource 的话会有更久遗留**
-
-### 8.5 清理命令
-
-```sql
--- 1. 安全清掉一个 slot (会删所有的 xid-*.spill)
-SELECT pg_drop_replication_slot('mysub');
-
--- 2. 但万一 slot 处于 active 状态没法 drop?
-SELECT active, active_pid FROM pg_replication_slots WHERE slot_name='mysub';
--- 若 active=true，先停订阅端：
-ALTER SUBSCRIPTION mysub DISABLE;
-ALTER SUBSCRIPTION mysub SET (slot_name = NONE);  -- 注意反过来改 slot_name 不删 slot
-DROP SUBSCRIPTION mysub;
-
--- 3. 现在干净删 slot
-SELECT pg_drop_replication_slot('mysub');
-
--- 4. 实例 restart 后 StartupReorderBuffer 自动清理 pg_replslot/<slot>/ 下 xid*
-```
-
-
----
-
+正常事务结束与解码上下文清理会处理相关文件。不要直接删除 pg_replslot 下的文件，也不要为了释放临时空间丢弃仍需消费的槽。删除槽会丢失它维护的恢复位置。若观察到异常残留，先保留文件名、时间、进程和版本信息，核对前文清理路径。
 ## 九、修改指南：如果你想扩展 spill 机制
 
 扩展 spill 机制**慎重**——它影响 PostgreSQL 全局的崩溃恢复语义。但有三种相对安全的扩展：

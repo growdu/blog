@@ -51,7 +51,7 @@ CREATE PUBLICATION name
 
 订阅端创建 subscription，指向一个或多个 publication，两者是多对多。每个订阅必须用一个逻辑槽记录复制进度（LSN），状态在 `pg_stat_subscription` 视图里。
 
-创建参数里与本篇关系最大的是 `streaming`：默认 `'f'` 表示解码到 commit 才发，`'t'` 是大事务边解边发，`'p'` 在此之上让订阅端并行 apply，取值定义在 `src/include/catalog/pg_subscription.h:165`。spill 的分界在系列 streaming-spill 那篇拆过；其余参数是配置面，不进本文。
+PG18 创建订阅时 `streaming` 默认为 parallel（`src/backend/commands/subscriptioncmds.c:154`）。目录中 p 表示允许分配并行进程，t 表示 on，f 表示 off。只有实际产生流式片段后，才会进入流式分派路径。
 
 ## 进程全景：链上只有三个常驻者
 
@@ -683,10 +683,11 @@ test_decoding 能看到而 pgoutput 看不到，问题在 publication 过滤或�
 ### apply 端两个视图
 
 ```sql
--- 订阅端：received_lsn 只说明收到，latest_end_lsn 才是落库进度；
--- received_lsn 在走而 latest_end_lsn 不动 = 收到了但落库卡住
-SELECT subname, received_lsn, latest_end_lsn, apply_error
-FROM pg_stat_subscription;
+-- 订阅端。统计按订阅累计，多行 worker 可能重复显示同一计数。
+SELECT w.subname, w.worker_type, w.pid, w.received_lsn,
+       w.last_msg_receipt_time, e.apply_error_count, e.stats_reset
+FROM pg_stat_subscription w
+LEFT JOIN pg_stat_subscription_stats e USING (subid);
 ```
 
 ## 取舍与代价

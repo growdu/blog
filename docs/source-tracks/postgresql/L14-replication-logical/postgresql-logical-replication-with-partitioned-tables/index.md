@@ -832,7 +832,7 @@ CREATE SUBSCRIPTION sub_orders
 ### 7.4 验证同步
 
 ```sql
-SELECT relid::regclass, srsubstate, srsublsn
+SELECT srrelid::regclass, srsubstate, srsublsn
   FROM pg_subscription_rel
  WHERE srsubid = (SELECT oid FROM pg_subscription WHERE subname = 'sub_orders');
 -- relid   | srsubstate | srsublsn

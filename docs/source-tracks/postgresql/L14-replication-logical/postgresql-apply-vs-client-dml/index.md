@@ -697,7 +697,7 @@ BEFORE 行触发器在建行之前执行,天然满足时序;但**语句级触发
 
 订阅停在原地,发布端 slot 落后、WAL 保留开始累积——触发器里的 DDL 在 apply 里摔跤,摔法就是这一种:不是「跳过」,是「卡死」。
 
-排查入口是 `pg_stat_subscription` 的 `apply_error` 列与日志里的 error context(worker 会在错误回调里带上 relation、remote_attnum 等,见 `apply_error_callback_arg` 的维护,`src/backend/replication/logical/worker.c:2449`)。
+排查入口是 `pg_stat_subscription_stats` 的 `apply_error_count` 累计值与日志里的 error context(worker 会在错误回调里带上 relation、remote_attnum 等,见 `apply_error_callback_arg` 的维护,`src/backend/replication/logical/worker.c:2449`)。
 
 ---
 
@@ -715,9 +715,11 @@ BEFORE 行触发器在建行之前执行,天然满足时序;但**语句级触发
 **想排查「apply 卡住不动」**:
 
 ```sql
--- 订阅端:apply_error 有值就是卡在那批变更上
-SELECT subname, received_lsn, latest_end_lsn, apply_error
-FROM pg_stat_subscription;
+-- 订阅端。结合两次采样的错误增量和日志定位事务。
+SELECT w.subname, w.worker_type, w.pid, w.received_lsn,
+       w.last_msg_receipt_time, e.apply_error_count, e.stats_reset
+FROM pg_stat_subscription w
+LEFT JOIN pg_stat_subscription_stats e USING (subid);
 
 -- 发布端:确认是不是订阅端卡死导致 slot 落后
 SELECT slot_name, active, restart_lsn, confirmed_flush_lsn, wal_status
@@ -739,7 +741,7 @@ FROM pg_replication_slots WHERE slot_type = 'logical';
 | apply 以谁的身份执行用户代码? | 默认表 owner,`run_as_owner = true` 才是订阅 owner | `src/backend/utils/init/usercontext.c:33` |
 | 订阅端还查 FK 吗? | 不查:replica 角色让 O 型触发器全不开火,FK 在其中 | `doc/src/sgml/config.sgml:10254` |
 | 唯一冲突是报错还是跳过? | 所有非延迟唯一索引都是仲裁项,冲突即 ERROR | `src/backend/replication/logical/conflict.c:138` |
-| 订阅卡在哪批变更上? | `pg_stat_subscription` 的 apply_error 列 + 日志 error context | `src/backend/replication/logical/worker.c:2449` |
+| 订阅卡在哪批变更上? | `pg_stat_subscription_stats.apply_error_count` + 日志 error context | `src/backend/replication/logical/worker.c:2449` |
 
 下一篇顺着执行模型往深走一层:[行身份:REPLICA IDENTITY FULL 与等值比较](./postgresql-replica-identity-full/index.html)——本文 4.4 节一句带过的「apply 按 replica identity 找行」,在那篇里展开成完整的等值比较规则与退化路径。
 

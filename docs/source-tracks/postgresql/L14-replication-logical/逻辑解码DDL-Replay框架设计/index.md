@@ -720,7 +720,7 @@ SELECT slot_name, active, confirmed_flush_lsn FROM pg_replication_slots;
 -- 2. 确认消息是事务性的（源库）——观察 begin/commit 是否包裹
 SELECT pg_logical_slot_get_changes('ddl_slot', NULL, NULL);
 -- 3. 确认订阅端没有报错停住（订阅端）
-SELECT subname, srsubstate, srsublsn FROM pg_subscription_rel;
+SELECT s.subname, r.srsubstate, r.srsublsn FROM pg_subscription_rel r JOIN pg_subscription s ON s.oid=r.srsubid;
 SELECT * FROM pg_stat_subscription;
 -- 4. 确认两端 schema 一致（两端各跑）
 SELECT column_name, data_type, is_nullable, column_default

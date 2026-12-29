@@ -17,7 +17,7 @@ description: "本文档定义 TWPA(Transaction Window Parallel Apply,事务窗�
 # 逻辑复制并行 Apply — 用户接口文档
 
 > **文档版本**:v1.0
-> **适配版本**:PostgreSQL 18(含社区已合入的并行 Apply 增强补丁)
+> **设计提案**　本文的 TWPA、pg_stat_subscription_worker 和扩展订阅参数属于拟议接口，原生 PG18 不提供。原生并行回放见[交互实验](/labs/logical-replication/#parallel)。
 > **源码基线**:`src/backend/replication/logical/{worker,applyparallelworker,launcher,tablesync}.c`
 > **读者**:DBA、应用开发者、运维工程师
 

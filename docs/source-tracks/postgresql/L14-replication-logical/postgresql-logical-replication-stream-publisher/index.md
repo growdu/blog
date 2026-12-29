@@ -1793,19 +1793,12 @@ flowchart LR
 **查看复制槽状态**(包括 stream 计数):
 
 ```sql
-SELECT slot_name,
-       restart_lsn,
-       confirmed_flush_lsn,
-       active,
-       active_pid,
-       -- PG 18 提供 stream 相关字段
-       stream_txns,
-       stream_bytes,
-       stream_count
-FROM pg_replication_slots;
+SELECT slot_name, restart_lsn, confirmed_flush_lsn, active, active_pid,
+       stream_txns, stream_bytes, stream_count
+FROM pg_replication_slots JOIN pg_stat_replication_slots USING (slot_name);
 ```
 
-源码位置:`src/include/replication/slot.h` 定义 `ReplicationSlot` 结构,`streamCount` / `streamBytes` / `streamTxns` 三个字段。
+槽的保留位置和活动状态来自 pg_replication_slots，流式解码累计计数来自 pg_stat_replication_slots。
 
 ### 8.2 看 pgoutput 是否开启 streaming
 

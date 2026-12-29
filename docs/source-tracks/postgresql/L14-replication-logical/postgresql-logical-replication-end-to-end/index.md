@@ -870,14 +870,13 @@ SELECT slot_name, plugin, slot_type, database, active,
        restart_lsn, confirmed_flush_lsn, wal_status
 FROM pg_replication_slots;
 
--- 监控 reorder buffer 占用
+-- 监控历史溢写量，不能从累计值反推当前内存占用
 SELECT slot_name, spill_txns, spill_count, spill_bytes
 FROM pg_stat_replication_slots;
 
--- 看 snapbuild 状态(扩展:pg_logicalinspect)
-SELECT (pg_get_snapbuild_state(slot_name)).state
-FROM pg_replication_slots
-WHERE plugin = 'pgoutput';
+-- 快照构建阶段没有按槽名查询的内置状态列。先看是否在等待其他事务。
+SELECT pid, wait_event_type, wait_event, pg_blocking_pids(pid)
+FROM pg_stat_activity WHERE backend_type = 'walsender';
 ```
 
 ### 7.3 内核开发者视角:扩展点
