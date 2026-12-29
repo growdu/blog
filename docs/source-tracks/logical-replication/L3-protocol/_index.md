@@ -13,6 +13,7 @@ tags:
 
 [返回逻辑复制合集](/learning/logical-replication/)
 
+- 主线 · [复制槽实操：暂停订阅后数据去哪了](pg18-slot/index.md)
 - 主线 · [逻辑复制：walsender 主链路分析](../../postgresql/L14-replication-logical/逻辑复制源码分析.md)
 - [pgoutput：变更可见性调用栈](../../postgresql/L14-replication-logical/pgoutput_change到HeapTupleSatisfiesVisibility调用栈分析/index.md)
 - [pg_recvlogical：只读消费者](../../postgresql/L14-replication-logical/pg-recvlogical-deep-dive/index.md)

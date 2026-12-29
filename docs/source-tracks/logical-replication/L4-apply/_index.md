@@ -13,6 +13,8 @@ tags:
 
 [返回逻辑复制合集](/learning/logical-replication/)
 
+- 主线 · [Replication Origin：两套 WAL 如何记录同一次提交](pg18-origin/index.md)
+- 主线 · [两阶段提交：准备之后，报表库能看见什么](pg18-two-phase/index.md)
 - 主线 · [订阅端 apply 与 DDL 同步：远端事务怎么在本地重放](../../postgresql/L15-replication-apply/learning-path/23-subscription-apply-and-ddl-sync.md)
 - [Apply Worker：进程模型三坐标](../../postgresql/L14-replication-logical/postgresql-subscriber-process-model/index.md)
 - [Apply Worker：一个进程撑全场](../../postgresql/L14-replication-logical/postgresql-logical-replication-worker-model/index.md)

@@ -63,6 +63,17 @@
       "role": "core",
       "status": "published",
       "summary": "restart_lsn 只走「候选→确认→提拔」三步，confirmed_flush_lsn 是所有确认路径的唯一汇聚点。本文按 REL_18_7 源码逐函数拆开这两条推进流程：谁在何时改写、何时落盘、卡住时症状是什么。"
+    },
+    {
+      "id": "L3-protocol-pg18-slot",
+      "title": "复制槽实操：暂停订阅后数据去哪了",
+      "source": "docs/source-tracks/logical-replication/L3-protocol/pg18-slot/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L3-protocol/pg18-slot/",
+      "order": 60,
+      "role": "core",
+      "status": "published",
+      "summary": "暂停报表库并写入门店 8，核对重连、反馈、WAL 保留量和槽失效风险。",
+      "spine": true
     }
   ]
 }

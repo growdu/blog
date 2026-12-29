@@ -73,6 +73,28 @@
       "role": "core",
       "status": "published",
       "summary": "没有主键的表怎么被逻辑复制?本文按 REL_18_7 源码走完行身份的完整链路:REPLICA IDENTITY FULL 把整行旧值打平进 WAL,订阅端拿类型缓存的等值操作符逐列比对找行,再对照 Oracle 的 supplemental logging 与 LOB 回源抓取,看两条产线对同一问题给出的不同答案。"
+    },
+    {
+      "id": "L1-start-pg18-publication",
+      "title": "发布规则：订单如何进入报表库",
+      "source": "docs/source-tracks/logical-replication/L1-start/pg18-publication/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L1-start/pg18-publication/",
+      "order": 70,
+      "role": "core",
+      "status": "published",
+      "summary": "用 PG18 存储生成列、列清单和复合键，解释跨越过滤边界时 UPDATE 为什么变成 INSERT 或 DELETE。",
+      "spine": true
+    },
+    {
+      "id": "L1-start-pg18-subscription",
+      "title": "订阅生命周期：从首次复制到新增表",
+      "source": "docs/source-tracks/logical-replication/L1-start/pg18-subscription/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L1-start/pg18-subscription/",
+      "order": 80,
+      "role": "core",
+      "status": "published",
+      "summary": "用两次跨界更新和一张新表，观察 COPY、表状态交接与 REFRESH PUBLICATION。",
+      "spine": true
     }
   ]
 }

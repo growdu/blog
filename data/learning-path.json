@@ -2562,6 +2562,12 @@
             },
             {
               "path_exact": "source-tracks/postgresql/L14-replication-logical/logical_use"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L1-start/pg18-publication"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L1-start/pg18-subscription"
             }
           ]
         },
@@ -2648,6 +2654,9 @@
             },
             {
               "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-lsn-flow"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L3-protocol/pg18-slot"
             }
           ]
         },
@@ -2700,6 +2709,12 @@
             },
             {
               "path_exact": "source-tracks/postgresql/L15-replication-apply/postgresql-apply-conflict-handling"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L4-apply/pg18-origin"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L4-apply/pg18-two-phase"
             }
           ]
         },

@@ -104,6 +104,28 @@
       "status": "published",
       "summary": "一条 UPDATE 从发布端到订阅端,要跨过执行器、堆、索引、WAL、快照、目录、锁、进程十来套既有机械。按 REL_18_7 把这条链拆成七个站,把一致性拆成六道闸:顺序、原子、进度原子固化、解码可见性、约束、初值——每道闸都是既有机械在复制语境下的用法,不是新发明。",
       "spine": true
+    },
+    {
+      "id": "L4-apply-pg18-origin",
+      "title": "Replication Origin：两套 WAL 如何记录同一次提交",
+      "source": "docs/source-tracks/logical-replication/L4-apply/pg18-origin/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L4-apply/pg18-origin/",
+      "order": 100,
+      "role": "core",
+      "status": "published",
+      "summary": "用两次 PG18 实测采样区分远端进度与本地提交位置，追踪 apply 提交和重连源码。",
+      "spine": true
+    },
+    {
+      "id": "L4-apply-pg18-two-phase",
+      "title": "两阶段提交：准备之后，报表库能看见什么",
+      "source": "docs/source-tracks/logical-replication/L4-apply/pg18-two-phase/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L4-apply/pg18-two-phase/",
+      "order": 110,
+      "role": "core",
+      "status": "published",
+      "summary": "让同一笔门店写入分别提交和回滚，观察订阅状态、本地 GID、可见性和槽清理。",
+      "spine": true
     }
   ]
 }
