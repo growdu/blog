@@ -40,6 +40,14 @@
       {
         "text": "故障定位与恢复",
         "series": "L9"
+      },
+      {
+        "text": "复制拓扑与权限",
+        "series": "L10"
+      },
+      {
+        "text": "在线迁移与升级",
+        "series": "L11"
       }
     ],
     "excludes": [
@@ -72,7 +80,9 @@
     "L6",
     "L7",
     "L8",
-    "L9"
+    "L9",
+    "L10",
+    "L11"
   ],
   "recommended_start_series": "L1",
   "related_collections": [
@@ -561,6 +571,36 @@
         },
         {
           "text": "对比键和值",
+          "href": "/labs/logical-replication/#compare"
+        }
+      ]
+    },
+    "L10": {
+      "boundary": "按数据归属设计双向和级联链路，核验源端读取与目标端回放身份。",
+      "labs": [
+        {
+          "text": "改变来源过滤条件",
+          "href": "/labs/logical-replication/#origin"
+        },
+        {
+          "text": "断开一条复制链路",
+          "href": "/labs/logical-replication/#fan"
+        },
+        {
+          "text": "跟踪目标表执行身份",
+          "href": "/labs/logical-replication/#roles"
+        }
+      ]
+    },
+    "L11": {
+      "boundary": "实测 PG14 到 PG18 的迁移，比较序列交接、集群升级与物理备库转换。",
+      "labs": [
+        {
+          "text": "检查四种切换条件",
+          "href": "/labs/logical-replication/#cutover"
+        },
+        {
+          "text": "逐键验证目标数据",
           "href": "/labs/logical-replication/#compare"
         }
       ]

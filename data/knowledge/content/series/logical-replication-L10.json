@@ -1,0 +1,9 @@
+{
+  "id": "L10",
+  "collection_id": "logical-replication",
+  "title": "复制拓扑与权限",
+  "summary": "按数据归属设计双向和级联链路，核验源端读取与目标端回放身份。",
+  "learning_goal": "按数据归属设计双向和级联链路，核验源端读取与目标端回放身份。",
+  "order": 90,
+  "status": "active"
+}

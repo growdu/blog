@@ -111,6 +111,23 @@ const pgSource = {
         "/*"
       ]
     },
+    "1772": {
+      "path": "src/backend/replication/pgoutput/pgoutput.c",
+      "fn": "pgoutput_origin_filter",
+      "lines": [
+        "pgoutput_origin_filter(LogicalDecodingContext *ctx,",
+        "\t\t\t\t\t   RepOriginId origin_id)",
+        "{",
+        "\tPGOutputData *data = (PGOutputData *) ctx->output_plugin_private;",
+        "",
+        "\tif (data->publish_no_origin && origin_id != InvalidRepOriginId)",
+        "\t\treturn true;",
+        "",
+        "\treturn false;",
+        "}",
+        ""
+      ]
+    },
     "654": {
       "path": "src/backend/replication/pgoutput/pgoutput.c",
       "fn": "pgoutput_commit_txn",
@@ -670,6 +687,23 @@ const pgSource = {
         "\tif (TransactionIdIsValid(xid))",
         "\t\tpq_sendint32(out, xid);",
         ""
+      ]
+    },
+    "2446": {
+      "path": "src/backend/replication/logical/worker.c",
+      "fn": "apply_handle_insert",
+      "lines": [
+        "\t * Make sure that any user-supplied code runs as the table owner, unless",
+        "\t * the user has opted out of that behavior.",
+        "\t */",
+        "\trun_as_owner = MySubscription->runasowner;",
+        "\tif (!run_as_owner)",
+        "\t\tSwitchToUntrustedUser(rel->localrel->rd_rel->relowner, &ucxt);",
+        "",
+        "\t/* Set relation for error callback */",
+        "\tapply_error_callback_arg.rel = rel;",
+        "",
+        "\t/* Initialize the executor state. */"
       ]
     },
     "1053": {

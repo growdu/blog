@@ -2998,6 +2998,56 @@
               "path_exact": "source-tracks/logical-replication/L9-incidents/reconcile"
             }
           ]
+        },
+        {
+          "id": "L10",
+          "dir": "L10-topology",
+          "title": "复制拓扑与权限",
+          "goal": "按数据归属设计双向和级联链路，核验源端读取与目标端回放身份。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/logical-replication/L10-topology/"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/logical-replication/L10-topology/bidirectional"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L10-topology/cascade"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L10-topology/fan"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L10-topology/identity"
+            }
+          ]
+        },
+        {
+          "id": "L11",
+          "dir": "L11-migration",
+          "title": "在线迁移与升级",
+          "goal": "实测 PG14 到 PG18 的迁移，比较序列交接、集群升级与物理备库转换。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/logical-replication/L11-migration/"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/logical-replication/L11-migration/cross-version"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L11-migration/sequence"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L11-migration/upgrade"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L11-migration/convert"
+            }
+          ]
         }
       ],
       "spine": [

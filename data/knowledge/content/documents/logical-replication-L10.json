@@ -1,0 +1,50 @@
+{
+  "series_id": "L10",
+  "collection_id": "logical-replication",
+  "items": [
+    {
+      "id": "L10-topology-bidirectional",
+      "title": "两个站点都能写，如何避免循环",
+      "source": "docs/source-tracks/logical-replication/L10-topology/bidirectional/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L10-topology/bidirectional/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "在两个 PG18 实例用站点分区键和 origin=none 同步库存，区分防止回传与解决冲突。",
+      "spine": true
+    },
+    {
+      "id": "L10-topology-cascade",
+      "title": "A 到 B 再到 C，数据在哪里停下",
+      "source": "docs/source-tracks/logical-replication/L10-topology/cascade/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L10-topology/cascade/",
+      "order": 10,
+      "role": "core",
+      "status": "published",
+      "summary": "用两笔不同来源的变化检查级联传播，解释为什么只看 B 上的行无法预测 C 的结果。",
+      "spine": true
+    },
+    {
+      "id": "L10-topology-fan",
+      "title": "一对多和多对一怎样分配槽",
+      "source": "docs/source-tracks/logical-replication/L10-topology/fan/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L10-topology/fan/",
+      "order": 20,
+      "role": "core",
+      "status": "published",
+      "summary": "让一个消费者暂停，检查其他链路能否推进，以及最慢链路会怎样影响整个集群。",
+      "spine": true
+    },
+    {
+      "id": "L10-topology-identity",
+      "title": "谁在读取源表，谁在写入目标表",
+      "source": "docs/source-tracks/logical-replication/L10-topology/identity/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L10-topology/identity/",
+      "order": 30,
+      "role": "core",
+      "status": "published",
+      "summary": "分别核验复制登录角色、订阅所有者、目标表所有者和 RLS，避免用管理员实验掩盖权限问题。",
+      "spine": true
+    }
+  ]
+}
