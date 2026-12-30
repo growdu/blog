@@ -2,13 +2,8 @@
 
 留存优化方案（``design/网站用户留存优化方案.md`` §5.4 / §6 阶段A，
 2026-12-15 落地）：读者回访需要一个「最近有什么新东西」的入口。
-这个站没有可靠的修订日期 —— Hexo 的 ``updated`` 是构建时间，git mtime
-实测一半文章对不上。所以方案 §5.4 定的口径是：
-
-* **新增文章**自动收录（日期来自 sync 固化的 front matter，可靠）；
-* **实质修订**人工策展，台账 ``data/updates.json``。
-  ``tools/build-updates.py`` 把两半编译成 ``/updates/`` 页与
-  ``source/_data/updates.json``（首页「最近更新」条吃这份数据）。
+主线历史记录更新，sync 固化的日期决定原文链接，台账补充说明、排除误报。
+生成器产出 ``/updates/`` 页与 ``source/_data/updates.json``。
 
 **这里守的是五件事**：
 
@@ -98,7 +93,8 @@ def _ledger_url_resolves(url: str, rels: set[str], rules: dict) -> bool:
             if t["id"] == cid:
                 return any(s["id"] == sid for s in t.get("stages") or [])
         return False
-    return url.rstrip("/") == "/learning"
+    return url.rstrip("/") in {"/learning"} | {
+        "/learning/" + t["id"] for t in _all_tracks(rules)}
 
 
 def test_the_updates_ledger_is_wellformed_and_resolvable():
@@ -115,6 +111,12 @@ def test_the_updates_ledger_is_wellformed_and_resolvable():
     tool = _load_tool()
     rules = json.loads(_read(RULES_FILE))
     rels = {p["rel"] for p in tool.source_corpus()}
+
+    exclusions = raw.get('exclude', [])
+    assert isinstance(exclusions, list)
+    for entry in exclusions:
+        assert DATE_RE.fullmatch(entry['date'])
+        assert _ledger_url_resolves(entry['url'], rels, rules)
 
     for i, entry in enumerate(entries):
         where = "data/updates.json 第 {} 条".format(i + 1)
@@ -291,6 +293,9 @@ def test_the_ledger_check_survives_the_mirror_mount_point(monkeypatch, tmp_path)
         "url": "/blog/2026/01/02/source-tracks/demo/one/",
     }
     fake = types.SimpleNamespace()
+    fake.docs_corpus = lambda: []
+    fake.all_track_specs = _all_tracks
+    monkeypatch.setattr(tool, 'history', lambda *args: [])
     fake.read_posts = lambda posts_dir: [post]
     fake.classify = lambda posts, rules: (
         [{"id": "demo", "title": "示例合集",
