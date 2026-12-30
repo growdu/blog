@@ -1,0 +1,29 @@
+{
+  "id": "linux",
+  "title": "Linux 与网络",
+  "subtitle": "",
+  "summary": "操作系统底座：内存、进程、内核模块，加上 TCP/IP 与网络协议",
+  "scope": {
+    "includes": [],
+    "excludes": []
+  },
+  "audience": [
+    "做底层开发、或者想把「性能问题」追到操作系统的人。"
+  ],
+  "prerequisites": [],
+  "outcomes": [
+    "走完这条线，你能用 GDB 和 perf 把一个「系统卡了」的问题定位到具体的内核路径。"
+  ],
+  "status": "archived",
+  "series_order": [
+    "L1",
+    "L2",
+    "L3",
+    "L4",
+    "L5"
+  ],
+  "recommended_start_series": "L1",
+  "related_collections": [],
+  "updated_at": "2026-12-11",
+  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。"
+}

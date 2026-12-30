@@ -1,0 +1,30 @@
+{
+  "id": "gpu-systems",
+  "title": "算力与系统 · GPU 编程",
+  "subtitle": "",
+  "summary": "第一次写 CUDA，按 L1 → L2 → L3 学会拆循环、验结果、找瓶颈。已有项目可以直接看 L4 训练显存、L5 推理延迟或 L6 集群排障。",
+  "scope": {
+    "includes": [],
+    "excludes": []
+  },
+  "audience": [
+    "想把模型跑在 GPU 上、跑快、跑省的人。默认你会写代码，没碰过 GPU。"
+  ],
+  "prerequisites": [],
+  "outcomes": [
+    "能用向量加验证线程索引，用时间线区分搬运与计算开销，再根据显存预算和延迟目标选择并行或调度策略。"
+  ],
+  "status": "active",
+  "series_order": [
+    "L1",
+    "L2",
+    "L3",
+    "L4",
+    "L5",
+    "L6"
+  ],
+  "recommended_start_series": "L1",
+  "related_collections": [],
+  "updated_at": "2026-12-25",
+  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。"
+}

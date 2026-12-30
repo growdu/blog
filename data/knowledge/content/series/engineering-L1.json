@@ -1,0 +1,9 @@
+{
+  "id": "L1",
+  "collection_id": "engineering",
+  "title": "计算机基础与语言入门",
+  "summary": "数据结构、编译工具链、内存、版本控制 —— 语言的底子和天天要用的那几个基础工具。",
+  "learning_goal": "数据结构、编译工具链、内存、版本控制 —— 语言的底子和天天要用的那几个基础工具。",
+  "order": 0,
+  "status": "archived"
+}

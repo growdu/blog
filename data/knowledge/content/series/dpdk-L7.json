@@ -1,0 +1,9 @@
+{
+  "id": "L7",
+  "collection_id": "dpdk",
+  "title": "把 DPDK 跑起来",
+  "summary": "没有真网卡的时候怎么练：vdev 与软件 PMD、多个核怎么分工、以及发包那一侧的 mbuf 所有权怎么交接。",
+  "learning_goal": "没有真网卡的时候怎么练：vdev 与软件 PMD、多个核怎么分工、以及发包那一侧的 mbuf 所有权怎么交接。",
+  "order": 60,
+  "status": "active"
+}

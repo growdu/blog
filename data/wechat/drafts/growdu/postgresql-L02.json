@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "account": "growdu",
+  "collection_id": "postgresql",
+  "series_id": "L02",
+  "items": {
+    "source-tracks/postgresql/L02-postmaster/BgWriter.md": {
+      "status": "ok",
+      "media_id": "08QUqqaDBm_vIgdclIU8XL2gD_Yf3CnATcheXjoXaDN_-6czqt-tG5dFrsFv0u12",
+      "title": "PostgreSQL 源码内核｜L02.02 BgWriter",
+      "source_sha256": "cbc2c23b238fd2c58feb7620cca01bf55fea1a207e27a040c0e51aa244d40d6a",
+      "content_sha256": "021e1126aebf832f61ce84323aa78ee5637f83c859b99ec6d8f8c4fc356d5260",
+      "cover_sha256": "5efe2998a053ad5223da5c38853dce9fde91688cd787c5e913c8d0b9df7145e6",
+      "generator_version": "0.1.0",
+      "part": 1,
+      "parts": 1,
+      "created_at": "2026-12-15T03:41:07Z",
+      "updated_at": "2026-12-15T03:41:07Z",
+      "previous_media_ids": []
+    },
+    "source-tracks/postgresql/L02-postmaster/WalWriter.md": {
+      "status": "ok",
+      "media_id": "08QUqqaDBm_vIgdclIU8XAGUBMwVfnienc2UCCbTFLTHTVOPwNBoj-RpOZBarYDy",
+      "title": "PostgreSQL 源码内核｜L02.03 WalWriter",
+      "source_sha256": "62485e4e89e19e5d023cf856b44bd6d217e8e5086627987d5582049a4f11247c",
+      "content_sha256": "c0e888a305055c209f73be8cee2783af4f0f3a7b56eb782a04a4f7a7fe5deac8",
+      "cover_sha256": "93964146d9bee1995fe3990c3109539c4d94bf933f5c51b02e5c1467bb0ca1de",
+      "generator_version": "0.1.0",
+      "part": 1,
+      "parts": 1,
+      "created_at": "2026-12-15T03:41:14Z",
+      "updated_at": "2026-12-15T03:41:14Z",
+      "previous_media_ids": []
+    },
+    "source-tracks/postgresql/L02-postmaster/checkpoint机制浅析.md": {
+      "status": "ok",
+      "media_id": "08QUqqaDBm_vIgdclIU8XFkslqlh8w_1UeZh0MLe88JISv31xjDkzFOhNwTpDvRG",
+      "title": "PostgreSQL 源码内核｜L02.04 PostgreSQL Checkpoint 机制浅析",
+      "source_sha256": "a08f550b7739b2ea88f5d90d6444e642112dc628e19b0ac36fc40531141136f3",
+      "content_sha256": "3a289bfd7904ccd7a2f0ee64213bb6b09f5c1bb8c39d8950fdf68be6d61094ed",
+      "cover_sha256": "3dc1a7a387a1443c5c31b2717de3205131c72e621d6a3dd1f33e404914ffeed8",
+      "generator_version": "0.1.0",
+      "part": 1,
+      "parts": 1,
+      "created_at": "2026-12-15T03:41:18Z",
+      "updated_at": "2026-12-15T03:41:18Z",
+      "previous_media_ids": []
+    },
+    "source-tracks/postgresql/L02-postmaster/learning-path/15-background-processes.md": {
+      "status": "ok",
+      "media_id": "08QUqqaDBm_vIgdclIU8XDCmGGOIN8UxTj2psKIzYZTElfACxysxswlT0HsEMMLb",
+      "title": "PostgreSQL 源码内核｜L02.01 后台进程家族：postmaster 拉起的每一个进程",
+      "source_sha256": "28d031e09d96660e270a552de7793860f632107cc4ce7a3a6ee2324d59c4dc55",
+      "content_sha256": "5d1c5d96ddde867bff516d52c6dcf58f6e734f4aa0bc8858ada802c52d5504f9",
+      "cover_sha256": "3f70503e8683a1fbdfc5557321d0765e4d853513f30f0f74e3b686ae4fee6f01",
+      "generator_version": "0.1.0",
+      "part": 1,
+      "parts": 1,
+      "created_at": "2026-12-15T03:40:58Z",
+      "updated_at": "2026-12-15T03:40:58Z",
+      "previous_media_ids": []
+    },
+    "source-tracks/postgresql/L02-postmaster/postgresql-background-worker/index.md": {
+      "status": "ok",
+      "media_id": "08QUqqaDBm_vIgdclIU8XF3XwBkbHU30JRYeq2_ouuKthSLjILX-xRb_nCdsUukw",
+      "title": "PostgreSQL 源码内核｜L02.05 PostgreSQL Background Worker 全解",
+      "source_sha256": "59a7ab20e0dd3ecea6ec32c5e7a04e5116016a81380151791f018232e5412c5f",
+      "content_sha256": "74d30f8f72e7bf5843ef85677dd50653ce7a8c41be9174a462725e24071f83c9",
+      "cover_sha256": "39d2dba825c514044be22a36b81bd5887113d2302b4a3ffe39803cda0b413c6b",
+      "generator_version": "0.1.0",
+      "part": 1,
+      "parts": 1,
+      "created_at": "2026-12-15T03:41:37Z",
+      "updated_at": "2026-12-15T03:41:37Z",
+      "previous_media_ids": []
+    }
+  }
+}

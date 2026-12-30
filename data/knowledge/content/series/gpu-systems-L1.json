@@ -1,0 +1,9 @@
+{
+  "id": "L1",
+  "collection_id": "gpu-systems",
+  "title": "GPU 编程入门：从 CPU 到 GPU",
+  "summary": "循环里的每次迭代能独立执行吗？先拆分线程任务，再估算数据往返 GPU 的时间。",
+  "learning_goal": "循环里的每次迭代能独立执行吗？先拆分线程任务，再估算数据往返 GPU 的时间。",
+  "order": 0,
+  "status": "active"
+}

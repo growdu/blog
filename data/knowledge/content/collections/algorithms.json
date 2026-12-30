@@ -1,0 +1,164 @@
+{
+  "id": "algorithms",
+  "title": "数据结构与算法",
+  "subtitle": "",
+  "summary": "从数组插入到 PostgreSQL 索引和 Redis 排名，逐步观察查找、排序、图搜索与任务调度。",
+  "scope": {
+    "includes": [],
+    "excludes": []
+  },
+  "audience": [
+    "刚学会循环和条件判断，想弄清算法为什么有效、代价在哪里的读者。"
+  ],
+  "prerequisites": [
+    "能读懂循环、数组下标和条件判断。"
+  ],
+  "migration_note": "每个系列的实验入口由 series_topics 维护。",
+  "outcomes": [
+    "给定一组输入，能手推执行过程，解释边界情况，并按操作成本选择数据结构。"
+  ],
+  "status": "active",
+  "series_order": [
+    "L1",
+    "L2",
+    "L3",
+    "L4",
+    "L5",
+    "L6"
+  ],
+  "recommended_start_series": "L1",
+  "related_collections": [],
+  "updated_at": "2026-12-29",
+  "series_topics": {
+    "L1": {
+      "labs": [
+        {
+          "text": "数组插入",
+          "href": "/labs/algorithms/#array"
+        },
+        {
+          "text": "栈与队列",
+          "href": "/labs/algorithms/#order"
+        }
+      ],
+      "exercise": {
+        "question": "把 9 插进下标 2，要搬几个数？",
+        "task": "分别试试头部、中间和尾部插入。",
+        "answer": "原来有 5 个数，下标 2 到 4 的三个数各右移一格。尾部已有空位，追加时无需搬移。"
+      }
+    },
+    "L2": {
+      "labs": [
+        {
+          "text": "插入排序",
+          "href": "/labs/algorithms/#sort"
+        },
+        {
+          "text": "二分查找",
+          "href": "/labs/algorithms/#binary"
+        }
+      ],
+      "exercise": {
+        "question": "有序表里没有 7，什么时候可以停止查找？",
+        "task": "比较命中 8 和缺失 7 的最后两步。",
+        "answer": "当左端超过右端时，候选区间为空。只剩一个数时仍要比较。"
+      }
+    },
+    "L3": {
+      "labs": [
+        {
+          "text": "哈希冲突",
+          "href": "/labs/algorithms/#hash"
+        },
+        {
+          "text": "广度优先搜索",
+          "href": "/labs/algorithms/#bfs"
+        },
+        {
+          "text": "深度优先搜索",
+          "href": "/labs/algorithms/#dfs"
+        }
+      ],
+      "exercise": {
+        "question": "两条线路都经过 D，D 要排几次队？",
+        "task": "观察 B 和 C 先后检查 D 时的队列。",
+        "answer": "第一次入队就标记，所以 D 只入队一次。先发现它的站点成为回溯路径时的前驱。"
+      }
+    },
+    "L4": {
+      "labs": [
+        {
+          "text": "二叉搜索树",
+          "href": "/labs/algorithms/#bst"
+        },
+        {
+          "text": "B 树",
+          "href": "/labs/algorithms/#btree"
+        },
+        {
+          "text": "红黑树",
+          "href": "/labs/algorithms/#rbtree"
+        },
+        {
+          "text": "跳表",
+          "href": "/labs/algorithms/#skiplist"
+        }
+      ],
+      "exercise": {
+        "question": "查询订单号 18 到 42，需要从根页出发几次？",
+        "task": "对比点查和跨页扫描，再看同一批键放入内存树和跳表的代价。",
+        "answer": "静态示例里只下降一次，定位下界后沿叶页右链继续。"
+      }
+    },
+    "L5": {
+      "labs": [
+        {
+          "text": "贪心算法",
+          "href": "/labs/algorithms/#greedy"
+        },
+        {
+          "text": "动态规划",
+          "href": "/labs/algorithms/#dp"
+        },
+        {
+          "text": "滑动窗口",
+          "href": "/labs/algorithms/#window"
+        }
+      ],
+      "exercise": {
+        "question": "同一台机器完成的任务最多，收益就最高吗？",
+        "task": "分别运行两种调度的长任务高收益场景。",
+        "answer": "A、B、D 共得 10，单独执行 C 得 12。两种目标需要不同算法。"
+      }
+    },
+    "L6": {
+      "labs": [
+        {
+          "text": "冒泡排序",
+          "href": "/labs/algorithms/#bubble"
+        },
+        {
+          "text": "选择排序",
+          "href": "/labs/algorithms/#selection"
+        },
+        {
+          "text": "快速排序",
+          "href": "/labs/algorithms/#quick"
+        },
+        {
+          "text": "归并排序",
+          "href": "/labs/algorithms/#merge"
+        },
+        {
+          "text": "堆排序",
+          "href": "/labs/algorithms/#heap"
+        }
+      ],
+      "exercise": {
+        "question": "有序的五个数交给快速排序，还要比较几次？",
+        "task": "用末项作基准，把结果与提前退出的冒泡排序对照。",
+        "answer": "每轮只缩短一个位置，共 4 + 3 + 2 + 1 次。冒泡排序一轮只比较 4 次。"
+      }
+    }
+  }
+}

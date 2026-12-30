@@ -1,0 +1,9 @@
+{
+  "id": "L3",
+  "collection_id": "linux",
+  "title": "内核机制与驱动",
+  "summary": "内核怎么调度、字符设备怎么写、模块怎么加载。",
+  "learning_goal": "内核怎么调度、字符设备怎么写、模块怎么加载。",
+  "order": 20,
+  "status": "archived"
+}

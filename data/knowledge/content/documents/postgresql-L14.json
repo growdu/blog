@@ -1,0 +1,17 @@
+{
+  "series_id": "L14",
+  "collection_id": "postgresql",
+  "items": [
+    {
+      "id": "L14-basics-learning-path-logical-replication-basics",
+      "title": "逻辑复制基础",
+      "source": "docs/source-tracks/postgresql/L14-basics/learning-path/logical-replication-basics.md",
+      "permalink": "/2026/12/29/source-tracks/postgresql/L14-basics/learning-path/logical-replication-basics/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "理解发布、订阅和复制槽的分工，了解逻辑复制的适用场景。",
+      "spine": true
+    }
+  ]
+}

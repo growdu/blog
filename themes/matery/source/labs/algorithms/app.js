@@ -1,0 +1,94 @@
+'use strict';
+const el = id => document.getElementById(id);
+const ids = Object.keys(scenes);
+let frames, scene;
+
+const {buttons} = Lab;
+const {pause, seek} = Lab.player({length: () => frames.length, draw, delay: 1750,
+  reset: () => el('options').querySelector('[aria-pressed=true]').click()});
+
+function graphSVG({edges,seen,path},active){
+  const coords={A:[36,95],B:[162,32],C:[162,158],D:[310,32],E:[310,158],F:[436,95]};
+  const lines=edges.map(([u,v])=>{
+    const [x,y]=coords[u], [a,b]=coords[v];
+    const route=path.join('');
+    const onPath=route.includes(u+v)||route.includes(v+u);
+    return `<line class="${onPath?'path':''}" x1="${x}" y1="${y}" x2="${a}" y2="${b}"/>`;
+  });
+  const nodes=Object.entries(coords).map(([v,[x,y]])=>
+    `<circle class="${active.includes(v)?'active':seen.includes(v)?'done':''}" cx="${x}" cy="${y}" r="23"/><text x="${x}" y="${y+6}">${v}</text>`);
+  return `<svg viewBox="0 0 472 190" role="img" aria-label="连线 ${edges.join('、')}">${[...lines,...nodes].join('')}</svg>`;
+}
+
+function engineeringSVG(g){
+  const svg=(body,height)=>`<svg class="engineering" viewBox="0 0 480 ${height}" role="img" aria-label="${scene.name}步骤图">${body}</svg>`;
+  const textAt=(x,y,t)=>`<text x="${x}" y="${y+6}">${t}</text>`;
+  if(g.kind==='jobs'){
+    const scale=Array.from({length:7},(_,i)=>textAt(30+70*i,16,i+'h')).join('');
+    return svg(scale+g.jobs.map(([a,b,v],i)=>{
+      const y=36+i*48;
+      return `<rect x="${30+a*70}" y="${y}" rx="7" width="${(b-a)*70}" height="36" class="${g.chosen.includes(i)?'done':''} ${g.focus===i?'focus':''}"/>`+
+        textAt(30+(a+b)*35,y+18,'ABCD'[i]+' · '+v);
+    }).join(''),235);
+  }
+  const byId=new Map(g.nodes.map(n=>[n[0],n]));
+  const lines=g.edges.map(([u,v,type,label])=>{
+    let [,x,y]=byId.get(u),[,a,b]=byId.get(v);
+    let arrow='';
+    if(g.kind==='directed'||type==='right'){
+      const angle=Math.atan2(b-y,a-x);
+      const offset=type==='right'?63:32;
+      const side=g.kind==='directed'&&g.edges.some(([s,t])=>s===v&&t===u)?8:0;
+      x-=side*Math.sin(angle);y+=side*Math.cos(angle);
+      a-=offset*Math.cos(angle)+side*Math.sin(angle);
+      b-=offset*Math.sin(angle)-side*Math.cos(angle);
+      arrow='marker-end="url(#tip)"';
+    }
+    return `<line x1="${x}" y1="${y}" x2="${a}" y2="${b}" class="${type||''}" ${arrow}/>`+
+      (label?textAt((x+a)/2,y-20,label):'');
+  }).join('');
+  const shapes=g.nodes.map(([id,x,y,label,color])=>{
+    const cls=(color||'')+(id===g.focus?' focus':'');
+    const w=g.kind==='pages'?(id==='root'?224:120):g.kind==='skip'?52:0;
+    return (w?`<rect x="${x-w/2}" y="${y-17}" rx="6" width="${w}" height="34" class="${cls}"/>`:
+      `<circle cx="${x}" cy="${y}" r="${g.kind==='directed'?29:24}" class="${cls}"/>`)+textAt(x,y,label);
+  }).join('');
+  return svg('<defs><marker id="tip" markerWidth="5" markerHeight="5" refX="4" refY="2.5" orient="auto"><path d="M0 0 L5 2.5 L0 5Z" fill="#8bc6ff"/></marker></defs>'+lines+shapes,
+    Math.max(...g.nodes.map(n=>n[2]))+36);
+}
+
+function draw(index){
+  const f = frames[index];
+  for(const key of ['state','metric','action','reason']) el(key).textContent=f[key];
+  el('diagram').innerHTML=f.graph?.kind?engineeringSVG(f.graph):f.graph?graphSVG(f.graph,f.active):
+    '<div class="cells">'+f.a.map((v,i)=>
+      `<div class="cell ${v===null?'empty':''} ${f.active.includes(i)?'active':f.marks[i]||''}">
+       <strong>${v??'·'}</strong><small>[${i}]</small></div>`).join('')+'</div>';
+  Lab.code(scene.code, f.line);
+}
+function loadScene(id){
+  const groups=[
+    ['线性结构','array','order'],['排序与查找','sort','binary'],['哈希与图','hash','bfs','dfs'],
+    ['树与跳表','bst','btree','rbtree','skiplist'],['调度与窗口','greedy','dp','window'],
+    ['排序对比','bubble','selection','quick','merge','heap']
+  ];
+  const n=groups.findIndex(group=>group.includes(id));
+  const tabs=groups[n].slice(1);
+  scene=scenes[id];
+  buttons('series',groups.map(([label],i)=>'0'+(i+1)+'　'+label),n,i=>{location.hash=groups[i][1]});
+  buttons('tabs',tabs.map(k=>scenes[k].name),tabs.indexOf(id),i=>{location.hash=tabs[i]});
+  el('question').textContent=scene.question;
+  el('title').textContent=scene.name;
+  el('cost').textContent=scene.cost;
+  Lab.guide(el('guide'), 'algorithms/L'+(1+n), id, {skiplist:['redis/L3']});
+  function start(i){
+    const result=simulate(id,i);
+    frames=result.frames;
+    Lab.quiz(result.quiz);
+    seek(0);
+  }
+  buttons('options',scene.options,0,start);
+  start(0);
+}
+el('help').onclick=()=>{pause();document.querySelector('dialog').showModal()};
+Lab.route(ids,loadScene);

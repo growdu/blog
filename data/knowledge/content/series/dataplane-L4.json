@@ -1,0 +1,9 @@
+{
+  "id": "L4",
+  "collection_id": "dataplane",
+  "title": "测试、验证与性能",
+  "summary": "压测怎么打、结果怎么读、瓶颈在哪一层。",
+  "learning_goal": "压测怎么打、结果怎么读、瓶颈在哪一层。",
+  "order": 30,
+  "status": "archived"
+}

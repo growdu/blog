@@ -1,0 +1,9 @@
+{
+  "id": "L6",
+  "collection_id": "nginx",
+  "title": "反向代理与负载均衡",
+  "summary": "upstream 怎么选后端、连接怎么复用、各种调度算法各按什么挑。",
+  "learning_goal": "upstream 怎么选后端、连接怎么复用、各种调度算法各按什么挑。",
+  "order": 50,
+  "status": "active"
+}

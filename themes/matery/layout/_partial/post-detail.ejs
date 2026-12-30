@@ -1,0 +1,318 @@
+<!-- 文章内容详情 -->
+<%# 文章阅读量由不蒜子脚本按当前 URL 填入 page_pv。 %>
+<div id="artDetail">
+
+
+
+
+
+
+
+    <%# 三级导航的文档级面包屑（Phase 2）：合集 > 系列 > 本文。
+        数据来自构建期快照 knowledge-breadcrumb.json（键 = rooted
+        permalink，与 page.url 加前导斜杠后对齐）。不在索引里的页面
+        （新文章未抓、历史合集、视频页）不渲染。 %>
+    <% var _kbData = (site.data && site.data['knowledge-breadcrumb']) || null;
+       var _kbIndex = (_kbData && _kbData.pages) || null;
+       var _kbNorm = function (k) {
+         return k.replace(/index\.html$/, '').replace(/\/+$/, '');
+       };
+       var _kbTry = function (k) {
+         /* 快照缺失（CI 漏了 build-knowledge runtime、或本地没跑 sync）时
+            必须静默降级为无面包屑 —— 2026-12-11 起的部署事故就是这里对
+            null 取下标抛异常，hexo 把整个文章页留成空页。 */
+         if (!k || !_kbIndex) return null;
+         var kk = _kbNorm(k);
+         return _kbIndex[kk] || _kbIndex[decodeURIComponent(kk)] || null;
+       };
+       var _kbEntry = _kbTry('/' + (page.path || ''))
+         || _kbTry('/' + (page.url || ''))
+         || null; %>
+
+
+    <% if (_kbEntry) { %>
+    <div class="post-breadcrumb" aria-label="所在位置">
+        <a href="<%- url_for(_kbEntry.collection_url) %>"><%= _kbEntry.collection_title %></a>
+        <i class="fas fa-angle-right"></i>
+        <%# 系列链接指向**系列独立页**（/learning/<合集>/<系列>/，Phase 2
+            落地的第三级）；没有独立页的旧数据退回合集页里的阶段锚点。 %>
+        <a href="<%- url_for(_kbEntry.series_url || _kbEntry.series_anchor_url) %>"><%= _kbEntry.series_title %></a>
+        <i class="fas fa-angle-right"></i>
+        <span>本文</span>
+    </div>
+    <% } %>
+    <div class="card">
+        <div class="card-content article-info">
+            <%# 2026-11-19：分类名与标签 chip 退休了 —— 标签/分类这套页面
+                （/categories/、/tags/ 及其子页）整个删掉了，文章页再链
+                过去就是死链。分类信息还在 front matter 里（学习路径、
+                搜索索引都在用），只是不再往访客面前摆。 %>
+            <div class="post-info">
+                <% if (theme.postInfo.date) { %>
+                <div class="post-date info-break-policy">
+                    <i class="far fa-calendar-minus fa-fw"></i><%- __('publishDate') %>:&nbsp;&nbsp;
+                    <%- date(page.date, 'YYYY-MM-DD') %>
+                </div>
+                <% } %>
+
+                <% if (theme.postInfo.update) { %>
+                <div class="post-date info-break-policy">
+                    <i class="far fa-calendar-check fa-fw"></i><%- __('updateDate') %>:&nbsp;&nbsp;
+                    <%- date(page.updated, 'YYYY-MM-DD') %>
+                </div>
+                <% } %>
+
+                <% if (theme.postInfo.wordCount) { %>
+                <div class="info-break-policy">
+                    <i class="far fa-file-word fa-fw"></i><%- __('wordCount') %>:&nbsp;&nbsp;
+                    <%= wordcount(page.content) %>
+                </div>
+                <% } %>
+
+                <% if (theme.postInfo.min2read) { %>
+                <div class="info-break-policy">
+                    <i class="far fa-clock fa-fw"></i><%- __('readTimes') %>:&nbsp;&nbsp;
+                    <%# min2read-speed-patched: cn=450/en=250 (~1.5x faster than hexo-wordcount defaults of 300/160) %>
+<%= min2read(page.content, {cn: 450, en: 250}) %> <%= __('Minutes') %>
+                </div>
+                <% } %>
+
+                <% if (theme.postInfo.readCount && theme.siteCounter && theme.siteCounter.enable) { %>
+                    <%# pv-no-white-color: 本版式信息行在白色内容卡上(非原版深色
+                        banner),数值切勿用 white-color——白字白底等于隐形,
+                        2026-12-13 曾因此被误判为计数不显示。继承行内深色即可。 %>
+                    <div class="info-break-policy">
+                        <i class="far fa-eye fa-fw"></i><%- __('readCount') %>:&nbsp;&nbsp;
+                        <span id="busuanzi_value_page_pv">—</span>
+                    </div>
+				<% } %>
+            </div>
+        </div>
+        <hr class="clearfix">
+
+        <% if (config.prismjs && config.prismjs.enable) { %>
+        <!-- 是否加载使用自带的 prismjs. -->
+        <link rel="stylesheet" href="<%- theme.jsDelivr.url %><%- url_for(theme.libs.css.prism) %>">
+        <% } %>
+
+        <% if (theme.code.break) { %>
+        <!-- 代码块折行 -->
+        <style type="text/css">
+            code[class*="language-"], pre[class*="language-"] { white-space: pre-wrap !important; }
+        </style>
+        <% } %>
+
+        <div class="card-content article-card-content">
+            <%- partial('_partial/post-tldr') %>
+            <div id="articleContent">
+                <%- page.content %>
+                <% if (theme.bbtime.enable && page.layout == 'bb') { %>
+                    <link rel="stylesheet" href="<%- theme.jsDelivr.url %><%- url_for('/css/bb.css') %>">
+                    <style>
+                        @font-face {
+                            font-family: "iconfont";
+                            src: url('//at.alicdn.com/t/font_1755564_z4mhxbw13mq.eot?t=1586882866168');
+                            /* IE9 */
+                            src: url('//at.alicdn.com/t/font_1755564_z4mhxbw13mq.eot?t=1586882866168#iefix') format('embedded-opentype'),
+                                /* IE6-IE8 */
+                            url('data:application/x-font-woff2;charset=utf-8;base64,d09GMgABAAAAAALcAAsAAAAAB2gAAAKPAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHEIGVgCCfgqCUII8ATYCJAMMCwgABCAFhG0HQBuEBsiuMRkynL4YFCHtLKs4b+k7/80U8DwHIB6+xtr7u3vniDZI6tmnkyDS8NC5iFgJlE7pTPcO8e5b+803aYQy8YtH1JPKyZzY3ttb1EonioVGSBAiRJp4JV9cFppCxLpe2z8sUs37O4QEDFRM0lFeAw4XN6bQPG06zTG8DRwHFOBeGEVWIjE+mP8wduVFPCbQNK4ktN8/OgFJhbEqEFemLkEyFVcUVqoL1ZKDRbyIqafb9AA8+9+PX41IklQyY+PBSZ8KnR+9iBx0OxZcp8PxvGDHyFgACnFY6j8QCfMLIppKPmoCrGtW8OG/y0eufLX/8AiJqDKa22AGWpMzUth6p6aARySQQRUUL4AnSBmuyvIwPdbz21OX5ybO5duOJifaLl6cvkrd1HR7kWEy6yikff29PvgO17V/Tf/9f/oN3PDqz22a719IYlZJHQetpLY08MV6fwFDrF0B6F4XyB3/FyEEnZnU2XGtVwHvpxtA1d6pftKB4AcoWo4U1QQbiiy35Xow27whbwK2NNFlhAc99zeOtM4S6ikFQ1IzhqxuglAoC6ho2UBV3Raa5g0cbxnCRURpYM4pQOh3h6TXG7J+j4RCeULFqFdU9UcETYfRdGHLVJjpHk6SIBXlTTQV5mmWS6SD1jHSVx2JJ1U+a4p4YKawvrSSLQ2QR3yMLcGa3hBCQ40zF/vBc+Q4DH3OLFJExRDCb64un5S9qaIwF9L2cEQiEBWSbUImBePR3PFCOvf5MUS3yiHhNR0VySmEC5jTo7qKWgvCgN5r1XEtrwTW6BoEQYM0HONC/cBLHDPPIL98noUohAqjR7uvWVV1HlVbfWV+o/t8J6DJOJ4jRY6idmVKnmVS1q8tK8zfBAAA') format('woff2'),
+                            url('//at.alicdn.com/t/font_1755564_z4mhxbw13mq.woff?t=1586882866168') format('woff'),
+                            url('//at.alicdn.com/t/font_1755564_z4mhxbw13mq.ttf?t=1586882866168') format('truetype'),
+                                /* chrome, firefox, opera, Safari, Android, iOS 4.2+ */
+                            url('//at.alicdn.com/t/font_1755564_z4mhxbw13mq.svg?t=1586882866168#iconfont') format('svg');
+                            /* iOS 4.1- */
+                        }
+
+                        .iconfont {
+                            font-family: "iconfont" !important;
+                            font-size: 16px;
+                            font-style: normal;
+                            -webkit-font-smoothing: antialiased;
+                            -moz-osx-font-smoothing: grayscale;
+                        }
+
+                        .icon-lianjie:before {
+                            content: "\e6a3";
+                        }
+
+                        .icon-lianjie-copy:before {
+                            content: "\e6a4";
+                        }
+                    </style>
+                    <main id="app">
+                        <p class="tip">共计发送 {{count}} 条说说</p>
+                        <div class="timenode" v-for="item in contents" v-cloak>
+                            <div class="meta">
+                                <p><time v-bind:datetime="item.attributes.time">{{item.attributes.time}}</time></p>
+                            </div>
+                            <div class="body">
+                                <p v-html='item.attributes.content'></p>
+                            </div>
+                        </div>
+                    </main>
+                <% } %>
+            </div>
+            <hr/>
+
+            <%- partial('_partial/reprint-statement') %>
+
+            <div class="tag_share" style="display: block;">
+                <%# 标签 chip 退休了（标签页整个删掉了）—— 这里只剩分享。 %>
+                <div class="post_share" style="zoom: 80%; width: fit-content; display: inline-block; float: right; margin: -0.15rem 0;">
+                    <%- partial('_partial/share') %>
+                </div>
+            </div>
+            <% if (theme.reward && theme.reward.enable) { %>
+                <%- partial('_partial/reward') %>
+            <% } %>
+        </div>
+    </div>
+
+    <%# 文章页「御剑伴读」手机档（2026-12-10，< 993px 显示）：悬浮人物在这档
+        隐藏，改用正文之后的紧凑祝贺卡——图文并排、不弹窗、不自动滚动到视口，
+        评论与推荐照常在下面。文字是可访问文本，不画在图形里。 %>
+    <div class="read-fairy-card">
+        <div class="read-fairy-card__stage" aria-hidden="true">
+            <picture class="read-fairy-card__img">
+                <source srcset="<%- url_for('/images/xianxia-fairy-congrats.webp') %>" type="image/webp">
+                <img src="<%- url_for('/images/xianxia-fairy-congrats.png') %>"
+                     width="420" height="630" alt="" loading="lazy" decoding="async">
+            </picture>
+        </div>
+        <p class="read-fairy-card__text">你好厉害</p>
+    </div>
+
+    <% if (theme.gitalk && theme.gitalk.enable) { %>
+        <%- partial('_partial/related-posts') %>
+    <%- partial('_partial/gitalk-card') %>
+    <% } %>
+
+    <%- partial('_partial/post-actions') %>
+
+    <% if (theme.gitment.enable) { %>
+        <%- partial('_partial/gitment') %>
+    <% } %>
+
+    <% if (theme.disqus.enable) { %>
+        <%- partial('_partial/disqus') %>
+    <% } %>
+
+    <% if (theme.livere && theme.livere.enable) { %>
+    <%- partial('_partial/livere') %>
+    <% } %>
+
+    <% if (theme.valine && theme.valine.enable) { %>
+        <%- partial('_partial/valine') %>
+    <% } %>
+
+    <% if (theme.waline && theme.waline.enable) { %>
+        <%- partial('_partial/waline') %>
+    <% } %>
+
+    <% if (theme.changyan && theme.changyan.enable) { %>
+        <%- partial('_partial/changyan') %>
+    <% } %>
+
+    <% if (theme.twikoo && theme.twikoo.enable) { %>
+        <%- partial('_partial/twikoo') %>
+    <% } %>
+
+    <%# 时间序上下篇（2026-12-15 留存优化方案 §5.1）：只给**没有**系列
+        导航的页面兜底 —— 知识树内的文章读完后该去的是系列的下一章，
+        不是「全站下一篇」（那可能是任意合集的任意文章）。有系列
+        prev/next 的页面由下面的 .post-series-nav 接管出口。 %>
+    <% if (!(_kbEntry && (_kbEntry.prev || _kbEntry.next))) { %>
+    <%- partial('_partial/prev-next') %>
+    <% } %>
+</div>
+
+<% if (theme.copyright.enable) { %>
+<script>
+    $('#articleContent').on('copy', function (e) {
+        // IE8 or earlier browser is 'undefined'
+        if (typeof window.getSelection === 'undefined') return;
+
+        var selection = window.getSelection();
+        // if the selection is short let's not annoy our users.
+        if (('' + selection).length < Number.parseInt('<%- theme.copyright.minCharNumber %>')) {
+            return;
+        }
+
+        // create a div outside of the visible area and fill it with the selected text.
+        var bodyElement = document.getElementsByTagName('body')[0];
+        var newdiv = document.createElement('div');
+        newdiv.style.position = 'absolute';
+        newdiv.style.left = '-99999px';
+        bodyElement.appendChild(newdiv);
+        newdiv.appendChild(selection.getRangeAt(0).cloneContents());
+
+        // we need a <pre> tag workaround.
+        // otherwise the text inside "pre" loses all the line breaks!
+        if (selection.getRangeAt(0).commonAncestorContainer.nodeName === 'PRE' || selection.getRangeAt(0).commonAncestorContainer.nodeName === 'CODE') {
+            newdiv.innerHTML = "<pre>" + newdiv.innerHTML + "</pre>";
+        }
+
+        var url = document.location.href;
+        newdiv.innerHTML += '<br />'
+            + '<%- __("from")  %>: <%= config.title %><br />'
+            + '<%- __("author")  %>: <%= config.author %><br />'
+            + '<%- __("link")  %>: <a href="' + url + '">' + url + '</a><br />'
+            + '<%- theme.copyright.description %>';
+
+        selection.selectAllChildren(newdiv);
+        window.setTimeout(function () {bodyElement.removeChild(newdiv);}, 200);
+    });
+</script>
+<% } %>
+
+<%- partial('_partial/codeblock') %>
+
+<%# 系列感知上下篇(2026-12-10 三级导航):按知识树的登记顺序,
+    而非时间序。数据来自 runtime 发射的面包屑索引(prev/next 字段);
+    不在索引里的页面(新文章未抓、视频页)不渲染。 %>
+<% if (_kbEntry && (_kbEntry.prev || _kbEntry.next)) { %>
+<div class="post-series-nav">
+    <% if (_kbEntry.prev) { %>
+    <a class="post-series-nav__item" href="<%- url_for(_kbEntry.prev.url) %>">
+        <span class="post-series-nav__label">← 系列上一篇</span>
+        <span class="post-series-nav__title"><%= _kbEntry.prev.title %></span>
+    </a>
+    <% } %>
+    <a class="post-series-nav__item post-series-nav__item--home" href="<%- url_for(_kbEntry.series_url || _kbEntry.series_anchor_url) %>">
+        <span class="post-series-nav__label">返回系列</span>
+        <span class="post-series-nav__title"><%= _kbEntry.series_title %></span>
+        <%# 阅读进度（2026-12-15 留存优化方案 §5.1）：本篇在系列主线里
+            的排位，来自快照的 position / total（draft 不占位）。字段
+            缺失（旧快照）时不渲染这一行。 %>
+        <% if (_kbEntry.position && _kbEntry.total) { %>
+        <span class="post-series-nav__pos">第 <%= _kbEntry.position %> / <%= _kbEntry.total %> 章</span>
+        <% } %>
+    </a>
+    <% if (_kbEntry.next) { %>
+    <a class="post-series-nav__item post-series-nav__item--next" href="<%- url_for(_kbEntry.next.url) %>">
+        <span class="post-series-nav__label">系列下一篇 →</span>
+        <span class="post-series-nav__title"><%= _kbEntry.next.title %></span>
+    </a>
+    <% } %>
+</div>
+<% } %>
+
+<%# 前后系列（Phase 2 收尾）：文章页在系列内部之外，还给出**同合集的
+    上一个/下一个系列** —— 读完一段接着读哪一段，按合集的 series_order。
+    数据来自 runtime 索引的 prev_series / next_series。 %>
+<% if (_kbEntry && (_kbEntry.prev_series || _kbEntry.next_series)) { %>
+<div class="post-series-sibling">
+    <% if (_kbEntry.prev_series) { %>
+    <a class="post-series-sibling__item" href="<%- url_for(_kbEntry.prev_series.url) %>">
+        <span class="post-series-sibling__label">← 上一系列</span>
+        <span class="post-series-sibling__title"><%= _kbEntry.prev_series.title %></span>
+    </a>
+    <% } %>
+    <% if (_kbEntry.next_series) { %>
+    <a class="post-series-sibling__item post-series-sibling__item--next" href="<%- url_for(_kbEntry.next_series.url) %>">
+        <span class="post-series-sibling__label">下一系列 →</span>
+        <span class="post-series-sibling__title"><%= _kbEntry.next_series.title %></span>
+    </a>
+    <% } %>
+</div>
+<% } %>

@@ -1,0 +1,9 @@
+{
+  "id": "L2",
+  "collection_id": "logical-replication",
+  "title": "逻辑解码与事务重组",
+  "summary": "跟踪 WAL 记录如何按事务重组，理解目录快照的作用。",
+  "learning_goal": "跟踪 WAL 记录如何按事务重组，理解目录快照的作用。",
+  "order": 10,
+  "status": "active"
+}

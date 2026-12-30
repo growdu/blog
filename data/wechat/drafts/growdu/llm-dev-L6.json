@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "account": "growdu",
+  "collection_id": "llm-dev",
+  "series_id": "L6",
+  "items": {
+    "source-tracks/llm-dev/L6-eval-and-cost/cost-model-and-routing/index.md": {
+      "status": "ok",
+      "media_id": "08QUqqaDBm_vIgdclIU8XCoRc-unOVOp37lDp0Jvle4Jzt0cUqU51nP__v_-P4Fm",
+      "title": "大模型开发｜L6.01 算清大模型的账：token 成本、单位经济学与模型分流",
+      "source_sha256": "616e3eb21880c371812cea8327160246026ae7e64d107a8de9ca29f895511b89",
+      "content_sha256": "5296778b05120428d2198037f6f916208b2aadfd66a2965a96f84af1c1f3bdd1",
+      "cover_sha256": "90e047ec2441497a5817beeef053d980f96842280b4d5cf2167d926ad0b94ea8",
+      "generator_version": "0.1.0",
+      "part": 1,
+      "parts": 1,
+      "created_at": "2026-12-14T14:10:16Z",
+      "updated_at": "2026-12-14T14:10:16Z",
+      "previous_media_ids": []
+    },
+    "source-tracks/llm-dev/L6-eval-and-cost/data-flywheel/index.md": {
+      "status": "ok",
+      "media_id": "08QUqqaDBm_vIgdclIU8XLCMOYfYt9hImIH8Lcplk-5SFM-BuU8CrVRJhqT6C0Fw",
+      "title": "大模型开发｜L6.02 数据飞轮：从生产日志到可回归的评测集",
+      "source_sha256": "415ff6c9d4cab60b35fe6ef2db2680890897f018dd43bd291e9ae042640b786c",
+      "content_sha256": "536b70e5991c8579bc029817380ce285cd4d0adb2902e332e74f1b3dd4ee20b0",
+      "cover_sha256": "ddf0ba8a5af998cfb9758ae727786299c35c3234c6778e92ac760b0f839be733",
+      "generator_version": "0.1.0",
+      "part": 1,
+      "parts": 1,
+      "created_at": "2026-12-14T14:10:20Z",
+      "updated_at": "2026-12-14T14:10:20Z",
+      "previous_media_ids": []
+    },
+    "source-tracks/llm-dev/L6-eval-and-cost/eval-harness/index.md": {
+      "status": "ok",
+      "media_id": "08QUqqaDBm_vIgdclIU8XHwv9-uupLXmqSDqYbTZnHgn_EBSFkFY9wBuYb0f0in5",
+      "title": "大模型开发｜L6.03 给大模型系统做评测：离线评测集、判官与回归",
+      "source_sha256": "661d759c0ae6d4bc2dfb479b869b263312360a3f2b23dd5eece43066a73327b6",
+      "content_sha256": "f0c14a76f83f1641ff6629425acedbec7ed1b319cc2d6e92da17fb693fd6275b",
+      "cover_sha256": "f9611b70c08558b9f0856230a86ddc0ce46d6b8b8e9a269bd68fdbf6434a9e99",
+      "generator_version": "0.1.0",
+      "part": 1,
+      "parts": 1,
+      "created_at": "2026-12-14T14:10:25Z",
+      "updated_at": "2026-12-14T14:10:25Z",
+      "previous_media_ids": []
+    }
+  }
+}

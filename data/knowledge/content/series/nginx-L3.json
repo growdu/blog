@@ -1,0 +1,9 @@
+{
+  "id": "L3",
+  "collection_id": "nginx",
+  "title": "内存与缓冲",
+  "summary": "内存池、slab 分配器、buffer 与 chain —— nginx 的内存为什么几乎不还给系统。",
+  "learning_goal": "内存池、slab 分配器、buffer 与 chain —— nginx 的内存为什么几乎不还给系统。",
+  "order": 20,
+  "status": "active"
+}

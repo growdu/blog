@@ -1,0 +1,9 @@
+{
+  "id": "L8",
+  "collection_id": "logical-replication",
+  "title": "协议与大字段",
+  "summary": "从一段十六进制载荷识别事务边界，追踪大字段的拆分与恢复。",
+  "learning_goal": "从一段十六进制载荷识别事务边界，追踪大字段的拆分与恢复。",
+  "order": 70,
+  "status": "active"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "L4",
+  "collection_id": "pytorch",
+  "title": "CUDA 后端与显存",
+  "summary": "GPU 侧的账：CUDACachingAllocator 的块池与 best-fit、批发取整政策、释放合并的守门规则、recordStream 跨流事件、OOM 报错里 reserved 与 allocated 的口径。",
+  "learning_goal": "GPU 侧的账：CUDACachingAllocator 的块池与 best-fit、批发取整政策、释放合并的守门规则、recordStream 跨流事件、OOM 报错里 reserved 与 allocated 的口径。",
+  "order": 30,
+  "status": "active"
+}

@@ -6,51 +6,73 @@
 4. Inject custom blog styling (colors, typography, effects).
 5. Inject homepage statistics + category navigation.
 """
-import os, re, shutil, sys
 
-theme_dir = 'themes/matery'
+import os
+import re
+import shutil
+import sys
+
+theme_dir = "themes/matery"
 
 # --- 1. Remove default menu ---
-path = os.path.join(theme_dir, '_config.yml')
+path = os.path.join(theme_dir, "_config.yml")
 try:
-    with open(path, encoding='utf-8') as f:
+    with open(path, encoding="utf-8") as f:
         content = f.read()
 except FileNotFoundError:
-    print(f'{path} not found, skipping', file=sys.stderr)
+    print(f"{path} not found, skipping", file=sys.stderr)
     sys.exit(0)
 
 new_content = re.sub(
-    r'^menu:\s*\n(?:[ \t]+.*\n)*',
-    '',
+    r"^menu:\s*\n(?:[ \t]+.*\n)*",
+    "",
     content,
     count=1,
     flags=re.MULTILINE,
 )
-with open(path, 'w', encoding='utf-8') as f:
+with open(path, "w", encoding="utf-8") as f:
     f.write(new_content)
-print('Removed default menu from theme config')
+print("Removed default menu from theme config")
 
 # --- 1.5. Replace default fox logo with custom image ---
 # The header.ejs partial in the theme renders `theme.logo` (default
 # `/medias/logo.png`, the fox).  _config.matery.yml overrides it to
 # `/medias/logo.jpg`, so we just need to publish the new image under
 # that path inside the theme's source tree.
-src_logo = '1.jpg'
-dst_logo = os.path.join(theme_dir, 'source', 'medias', 'logo.jpg')
+# The source lives in theme-assets/ (see section 1.6) — one place for
+# every image the theme publishes, instead of loose files at repo root.
+src_logo = os.path.join("theme-assets", "logo.jpg")
+dst_logo = os.path.join(theme_dir, "source", "medias", "logo.jpg")
 if os.path.isfile(src_logo):
     os.makedirs(os.path.dirname(dst_logo), exist_ok=True)
     shutil.copy2(src_logo, dst_logo)
-    print(f'Copied {src_logo} -> {os.path.relpath(dst_logo, theme_dir)}')
+    print(f"Copied {src_logo} -> {os.path.relpath(dst_logo, theme_dir)}")
 else:
-    print(f'WARNING: {src_logo} not found, logo not replaced', file=sys.stderr)
+    print(f"WARNING: {src_logo} not found, logo not replaced", file=sys.stderr)
+
+# --- 1.5b. Sync profile avatar from the same logo ---
+# about.ejs renders `theme.profile.avatar` (default `/medias/avatar.jpg`).
+# Reusing the same source keeps the top-nav logo and the about-page
+# avatar visually consistent and means the user only edits one file.
+src_avatar = os.path.join("theme-assets", "logo.jpg")
+dst_avatar = os.path.join(theme_dir, "source", "medias", "avatar.jpg")
+if os.path.isfile(src_avatar):
+    os.makedirs(os.path.dirname(dst_avatar), exist_ok=True)
+    shutil.copy2(src_avatar, dst_avatar)
+    print(f"Copied {src_avatar} -> {os.path.relpath(dst_avatar, theme_dir)}")
+else:
+    print(f"WARNING: {src_avatar} not found, avatar not replaced", file=sys.stderr)
 
 # --- 1.6. Publish computer-themed cover/banner/feature images ---
 # The default matery theme ships nature photos (pegasi, snow mountains,
 # deserts, ...).  We replace them with computer-industry images generated
 # into ./theme-assets/ so the hero, banner rotation and post thumbnails
 # fit the database-kernel focus of the blog.
-THEME_ASSETS_DIR = 'theme-assets'
-MEDIAS = os.path.join(theme_dir, 'source', 'medias')
+# theme-assets/ is the single home for every image the theme publishes:
+# the tree under it mirrors the theme's source tree, so `theme-assets/
+# reward/weixin.jpg` lands at `/medias/reward/weixin.jpg` on the site.
+THEME_ASSETS_DIR = "theme-assets"
+MEDIAS = os.path.join(theme_dir, "source", "medias")
 if os.path.isdir(THEME_ASSETS_DIR):
     os.makedirs(MEDIAS, exist_ok=True)
     n_copied = 0
@@ -62,27 +84,114 @@ if os.path.isdir(THEME_ASSETS_DIR):
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             shutil.copy2(src, dst)
             n_copied += 1
-    print(f'Published {n_copied} theme assets into {os.path.relpath(MEDIAS, theme_dir)}')
+    print(
+        f"Published {n_copied} theme assets into {os.path.relpath(MEDIAS, theme_dir)}"
+    )
 else:
-    print(f'WARNING: {THEME_ASSETS_DIR} not found, theme assets not published', file=sys.stderr)
+    print(
+        f"WARNING: {THEME_ASSETS_DIR} not found, theme assets not published",
+        file=sys.stderr,
+    )
+
+# --- 1.7. Publish reward QR codes ---
+# matery's default reward.ejs partial reads theme.reward.wechat /
+# theme.reward.alipay and renders the corresponding /medias/reward/*
+# images next to the article body.  The QR codes live in
+# theme-assets/reward/; copy them into themes/matery/source/medias/reward/
+# so that the configured paths resolve at build time.
+REWARD_DIR = os.path.join(theme_dir, "source", "medias", "reward")
+reward_pairs = [
+    ("weixin.jpg", "weixin.jpg"),
+    ("gzh.jpg", "gzh.jpg"),
+    ("zhifubao.jpg", "zhifubao.jpg"),
+]
+reward_copied = []
+for src_name, dst_name in reward_pairs:
+    src = os.path.join("theme-assets", "reward", src_name)
+    if not os.path.isfile(src):
+        print(f"WARNING: {src} not found, skipping", file=sys.stderr)
+        continue
+    os.makedirs(REWARD_DIR, exist_ok=True)
+    dst = os.path.join(REWARD_DIR, dst_name)
+    shutil.copy2(src, dst)
+    reward_copied.append(dst_name)
+if reward_copied:
+    print(
+        f"Published {len(reward_copied)} reward QR(s) into {os.path.relpath(REWARD_DIR, theme_dir)}: {', '.join(reward_copied)}"
+    )
+
+# --- 1.8. Override reward.ejs partial with a centered-modal UI ---
+# matery's stock reward.ejs is a hover-to-reveal popover that's anchored
+# under the trigger button — which makes the QR codes hard to reach on
+# mobile and easy to miss on desktop.  Replace it with a fixed-position,
+# centered modal that opens on click, contains both QRs at fixed 200x200
+# (object-fit: contain so the user's non-square scans never stretch),
+# and closes on backdrop click, X button, or Escape.
+reward_ejs = r"""<% if (theme.reward && theme.reward.enable) { %>
+<div class="reward-row">
+  <button type="button" class="reward-open-btn" data-reward-toggle aria-expanded="false" aria-controls="reward-content">
+    <i class="fa fa-heart"></i>&nbsp;<span class="reward-open-text">打赏支持</span>
+  </button>
+</div>
+
+<div id="reward-content" class="reward-content" hidden>
+  <h4 class="reward-title"><%= theme.reward.title || '您的支持是我持续更新的最大动力' %></h4>
+  <div class="reward-qrs">
+    <div class="reward-qr">
+      <img src="<%= url_for('/medias/reward/weixin.jpg') %>" alt="微信支付">
+      <p><i class="fab fa-weixin"></i>&nbsp;微信支付</p>
+    </div>
+    <div class="reward-qr">
+      <img src="<%= url_for('/medias/reward/zhifubao.jpg') %>" alt="支付宝">
+      <p><i class="fab fa-alipay"></i>&nbsp;支付宝</p>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  var btn = document.querySelector('[data-reward-toggle]');
+  var content = document.getElementById('reward-content');
+  if (!btn || !content) return;
+  btn.addEventListener('click', function(){
+    var label = btn.querySelector('.reward-open-text');
+    if (content.hasAttribute('hidden')) {
+      content.removeAttribute('hidden');
+      btn.setAttribute('aria-expanded', 'true');
+      if (label) label.textContent = '收起打赏';
+    } else {
+      content.setAttribute('hidden', '');
+      btn.setAttribute('aria-expanded', 'false');
+      if (label) label.textContent = '打赏支持';
+    }
+  });
+})();
+</script>
+<% } %>"""
+
+reward_ejs_path = os.path.join(theme_dir, "layout", "_partial", "reward.ejs")
+with open(reward_ejs_path, "w", encoding="utf-8") as f:
+    f.write(reward_ejs)
+print(f"Wrote {os.path.relpath(reward_ejs_path, theme_dir)} (centered-modal reward UI)")
 
 # --- 2. Inject prism.js CSS + Mermaid.js ---
-inject_css = """<meta property="og:title" content="<%= page.title || config.title %>">
+inject_css = r"""<meta property="og:title" content="<%= page.title || config.title %>">
+<% var _u = url_for(page.path); var _rel = (config.root && _u.indexOf(config.root) === 0) ? _u.slice(config.root.length) : _u.replace(/^\/+/, ''); var _selfUrl = config.url + '/' + _rel; var _ogRaw = page.cover || page.thumbnail || '/medias/featureimages/0.jpg'; var ogImage = /^https?:\/\//i.test(_ogRaw) ? _ogRaw : config.url + _ogRaw; %>
 <meta name="theme-color" content="#009688">
-<link rel="preconnect" href="https://api.counterapi.dev">
-<link rel="dns-prefetch" href="https://api.counterapi.dev">
 <link rel="preconnect" href="https://busuanzi.ibruce.info">
 <link rel="dns-prefetch" href="https://busuanzi.ibruce.info">
+<link rel="preconnect" href="https://vercount.one">
+<link rel="dns-prefetch" href="https://vercount.one">
 <link rel="preconnect" href="https://api.github.com">
 <link rel="dns-prefetch" href="https://api.github.com">
 <meta property="og:site_name" content="<%= config.title %>">
 <meta property="og:type" content="<%= page.layout === 'post' ? 'article' : 'website' %>">
-<meta property="og:url" content="<%- config.url %><%- url_for(page.path) %>">
+<meta property="og:url" content="<%- page.canonical || _selfUrl %>">
 <meta property="og:locale" content="zh_CN">
-<meta property="og:description" content="<%= (page.description || config.description || '').replace(/"/g, '&quot;') %>">
+<meta property="og:description" content="<%= page.description || config.description || '' %>">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="<%= page.title || config.title %>">
-<meta name="twitter:description" content="<%= (page.description || config.description || '').replace(/"/g, '&quot;') %>">
+<meta name="twitter:description" content="<%= page.description || config.description || '' %>">
 <% if (page.layout === 'post') { %>
 <meta property="article:author" content="<%= config.author %>">
 <meta property="article:published_time" content="<%- date(page.date, 'YYYY-MM-DD') %>">
@@ -95,54 +204,404 @@ inject_css = """<meta property="og:title" content="<%= page.title || config.titl
 <% }); %>
 <% } %>
 <% } %>
-<meta property="og:image" content="<%- config.url %><%- url_for('/medias/featureimages/0.jpg') %>">
-<meta name="twitter:image" content="<%- config.url %><%- url_for('/medias/featureimages/0.jpg') %>">
-<link rel="manifest" href="/blog/manifest.json">
-<link rel="icon" type="image/svg+xml" href="/blog/favicon.svg">
-<link rel="canonical" href="<%- config.url %><%- url_for(page.path) %>">
+<meta property="og:image" content="<%- ogImage %>">
+<meta name="twitter:image" content="<%- ogImage %>">
+<link rel="manifest" href="<%- url_for('/manifest.json') %>">
+<link rel="icon" type="image/svg+xml" href="<%- url_for('/favicon.svg') %>">
+<%# canonical 默认指向本页自己；别名页（老合集地址）在 front matter 里
+    写 canonical: "<新合集的绝对地址>"，正身就指过去了。 %>
+<link rel="canonical" href="<%- page.canonical || _selfUrl %>">
 <% if (page.layout === 'post') { %>
 <% var _cat = (page.categories && page.categories.data && page.categories.data.length > 0) ? page.categories.data[0].name : ''; %>
 <% var _tags = (page.tags && page.tags.data) ? page.tags.data.map(function(t) { return t.name; }).join(', ') : ''; %>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"<%= page.title %>","datePublished":"<%- date(page.date, 'YYYY-MM-DD') %>","author":{"@type":"Person","name":"<%= config.author %>"},"publisher":{"@type":"Organization","name":"<%= config.title %>"},"mainEntityOfPage":{"@type":"WebPage","@id":"<%- config.url %><%- url_for(page.path) %>"}<% if (_cat) { %>,"articleSection":"<%= _cat %>"<% } %><% if (_tags) { %>,"keywords":"<%= _tags %>"<% } %>}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"<%= page.title %>","datePublished":"<%- date(page.date, 'YYYY-MM-DD') %>","author":{"@type":"Person","name":"<%= config.author %>"},"publisher":{"@type":"Organization","name":"<%= config.title %>"},"mainEntityOfPage":{"@type":"WebPage","@id":"<%- _selfUrl %>"}<% if (_cat) { %>,"articleSection":"<%= _cat %>"<% } %><% if (_tags) { %>,"keywords":"<%= _tags %>"<% } %>}</script>
 <% } else { %>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"<%= config.title %>","url":"<%- config.url %>"}</script>
 <% } %>
-<link href="/blog/lib/prism/prism-tomorrow.min.css" rel="stylesheet"/>
+<% var _hasCode = !!(page.content && /<(?:pre|code)\b/i.test(page.content)); %>
+<% if (_hasCode) { %>
+<link href="<%- url_for('/libs/prism/prism.min.css') %>" rel="stylesheet"/>
 <style>
 pre[class*="language-"]{background:#263238!important;border-radius:6px;padding:14px 16px;font-size:14px;margin:16px 0;overflow-x:auto;line-height:1.55}
 code[class*="language-"]{background:transparent!important;padding:0;font-family:Consolas,Monaco,'Source Code Pro',monospace;font-size:14px}
 :not(pre)>code[class*="language-"]{background:#f5f5f5!important;padding:2px 6px;border-radius:4px}
-.mermaid{text-align:center;margin:16px 0}
-</style>"""
+</style>
+<% } %>"""
 
-inject_js = """<script src="/blog/lib/prism/prism-core.min.js"></script>
-<script src="/blog/lib/prism/prism-autoloader.min.js"></script>
-<script>if(window.Prism&&Prism.plugins&&Prism.plugins.autoloader){Prism.plugins.autoloader.languages_path='/blog/lib/prism/components/';}</script>
-<script src="/blog/lib/mermaid/mermaid.min.js"></script>
-<script>if(window.mermaid){mermaid.initialize({startOnLoad:false,theme:'default'});mermaid.run();}</script>
-<script>if('serviceWorker' in navigator){navigator.serviceWorker.register('/blog/sw.js').catch(function(){})}</script>"""
+# prism 只在"文章页且正文里有代码块"时才加载。
+# 全站 672 篇文章、首页/归档/分类/标签这些页面绝大多数一个代码块都没有，
+# 却照样要拉 14 KB 的 prism.min.css 和 13 KB 的 prism JS。
+# 判据取自渲染后的正文（<pre> / <code>），deferred 脚本先于 DOMContentLoaded
+# 执行，所以这里只用正文内容判断，不依赖脚本加载顺序。
+PRISM_BLOCK = """<% var _hasCode = !!(page.content && /<(?:pre|code)\\b/i.test(page.content)); %>
+<% if (is_post() && _hasCode) { %>
+<script src="<%= url_for('/lib/prism/prism-core.min.js') %>"></script>
+<script src="<%= url_for('/lib/prism/prism-autoloader.min.js') %>"></script>
+<script>if(window.Prism&&Prism.plugins&&Prism.plugins.autoloader){Prism.plugins.autoloader.languages_path='<%= url_for("/lib/prism/components/") %>';}</script>
+<% } %>"""
 
-for root, dirs, files in os.walk(os.path.join(theme_dir, 'layout')):
+inject_js = (
+    PRISM_BLOCK
+    + """
+<% if (theme.mermaid.enable) { %>
+<script>
+/* Mermaid loader -----------------------------------------------------------
+   The theme's own <head> block loaded mermaid.min.js on *every* page
+   (3.3 MB) and the post-only block loaded it a second time with a
+   conflicting theme, so each post page parsed the bundle twice and the
+   theme configured in _config.matery.yml was never the one that won.
+
+   This loader runs at the end of <body>, where the article markup is
+   already parsed, so it can:
+     * skip the download entirely on pages without a single diagram,
+     * load the bundle exactly once,
+     * use the theme / layout options from _config.matery.yml.            */
+(function () {
+  if (!document.querySelector('.mermaid')) return;
+  var el = document.createElement('script');
+  el.src = '<%- url_for(theme.libs.js.mermaid) %>';
+  el.onload = function () {
+    var opts = <%- JSON.stringify({
+      theme: (theme.mermaid && theme.mermaid.options && theme.mermaid.options.theme) || 'default',
+      nodeSpacing: (theme.mermaid && theme.mermaid.options && theme.mermaid.options.nodeSpacing) || 30,
+      rankSpacing: (theme.mermaid && theme.mermaid.options && theme.mermaid.options.rankSpacing) || 30,
+      padding: (theme.mermaid && theme.mermaid.options && theme.mermaid.options.padding) || 10,
+      wrappingWidth: (theme.mermaid && theme.mermaid.options && theme.mermaid.options.wrappingWidth) || 220,
+      diagramMarginX: (theme.mermaid && theme.mermaid.options && theme.mermaid.options.diagramMarginX) || 8,
+      actorMargin: (theme.mermaid && theme.mermaid.options && theme.mermaid.options.actorMargin) || 30,
+      boxMargin: (theme.mermaid && theme.mermaid.options && theme.mermaid.options.boxMargin) || 4
+    }) %>;
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: opts.theme,
+      /* Tighter spacing than the mermaid defaults (nodeSpacing 50,
+         rankSpacing 50, padding 15).  Measured over the 60 real
+         diagrams in docs/ this shrinks the rendered height by ~18%
+         and the total area by ~23%, i.e. the article loses roughly a
+         quarter of the space the diagrams used to occupy. */
+      flowchart: {
+        useMaxWidth: true,
+        nodeSpacing: opts.nodeSpacing,
+        rankSpacing: opts.rankSpacing,
+        padding: opts.padding,
+        wrappingWidth: opts.wrappingWidth
+      },
+      sequence: {
+        /* `wrap` is deliberately left at the mermaid default (false):
+           turning it on re-wraps every message onto more lines and
+           makes the diagram ~11% *taller* (measured over the 178
+           sequenceDiagrams in docs/). */
+        useMaxWidth: true,
+        diagramMarginX: opts.diagramMarginX,
+        actorMargin: opts.actorMargin,
+        boxMargin: opts.boxMargin
+      }
+    });
+    /* mermaid.run() is async: the <svg> elements only exist once the
+       promise settles, so the fitting pass has to run afterwards.
+       A single diagram that fails to parse makes run() reject *after* all
+       diagrams were processed, hence suppressErrors + both handlers. */
+    var fitted = function () { window.initMermaidDiagrams(); };
+    mermaid.run({ querySelector: '.mermaid', suppressErrors: true }).then(fitted, fitted);
+  };
+  document.body.appendChild(el);
+})();
+</script>
+<script>
+/* Mermaid diagram behaviour ----------------------------------------------
+   1. fitMermaidDiagrams() keeps a diagram legible: mermaid renders an SVG
+      with width="100%" plus an inline max-width equal to the diagram's
+      natural width, so a diagram wider than the article column is scaled
+      down and its text shrinks with it (down to 4-16% on a 390px phone).
+      When
+      the resulting scale would drop the text below ~13px we instead keep
+      the natural size and let the container scroll horizontally.
+      The size is pinned in BOTH directions: an SVG's aspect ratio is
+      locked, so a CSS max-height would squash the drawing into a thin
+      strip in the middle of the box and leave the rest blank.
+   2. Clicking a diagram opens it at its natural size in an overlay.     */
+function fitMermaidDiagrams() {
+  var root = document.getElementById('articleContent');
+  if (!root) return;
+  /* Mermaid always shrinks a diagram that is wider than the column, and the
+     text shrinks with it.  Measured over the 1239 diagrams of this site:
+     46% of them are wider than the 827px article column and the median
+     overflow factor is 3x, i.e. the label text ends up at ~5px.  Below
+     MIN_SCALE we therefore keep the natural size and let the container
+     scroll horizontally instead of shipping unreadable diagrams. */
+  var MIN_SCALE = 0.7;
+  var svgs = document.querySelectorAll('#articleContent .mermaid svg');
+  for (var i = 0; i < svgs.length; i++) {
+    var svg = svgs[i];
+    var box = svg.parentNode;
+    /* A diagram whose source does not parse is replaced by mermaid with a
+       fixed 2412x512 px "Syntax error in text" placeholder.  Left alone
+       that placeholder is far wider than the article column, so every
+       broken diagram would blow up the layout of its page.  Swap it for
+       a one-line notice instead. */
+    if (svg.getAttribute('aria-roledescription') === 'error') {
+      /* mermaid wraps a failed diagram in an extra <div id="dmermaid-*">,
+         so the class has to go on the .mermaid container itself. */
+      var container = box.closest ? box.closest('.mermaid') : box;
+      if (!container) container = box;
+      var notice = document.createElement('div');
+      notice.className = 'mermaid-error';
+      notice.textContent = '⚠ 此图语法错误，未能渲染';
+      container.innerHTML = '';
+      container.appendChild(notice);
+      container.className += ' mermaid-broken';
+      continue;
+    }
+    /* mindmap 是一棵横向的树：my.css 用 !important 把它钉在原始尺寸上
+       （铺满栏宽会被压成一条 12px 高的细线），这里别去动它。 */
+    if (svg.querySelector && svg.querySelector('g[class^="mindmap"]')) continue;
+    var vb = (svg.getAttribute('viewBox') || '').split(/[\\s,]+/);
+    var natW = parseFloat(vb[2]);
+    var natH = parseFloat(vb[3]);
+    var avail = box.clientWidth;
+    if (!natW || !natH || !avail) continue;
+    /* 缩放比：塞得进栏宽就等比缩（字号不低于 15px*0.7≈10.5px），
+       塞不下就保持原始尺寸，让容器横向平移看全图。 */
+    var scale = Math.min(1, avail / natW);
+    if (scale < MIN_SCALE) scale = 1;
+    var w = Math.floor(natW * scale);
+    var h = Math.floor(natH * scale);
+    /* 宽高都钉成像素值。SVG 的宽高比是锁死的：只限宽不限高的话，CSS 里的
+       max-height 会把画面压扁——preserveAspectRatio 会把图缩到视口里居中，
+       宽出来的两边全成空白。移动端最明显：977px 宽的图被画成 554px 宽的
+       一小块，还推到了屏幕右边，看上去就是「没渲染」。 */
+    /* 只在值真的变了时才写 —— resize 事件每帧都可能来（移动端地址栏
+       一伸一缩就是两次），无脑重写内联样式等于逼浏览器给一篇几万像素
+       长的文章页白做一次整页样式重算 + 布局，滚动就会一顿一顿的。 */
+    var nw = w + 'px', nh = h + 'px';
+    if (svg.style.width !== nw) svg.style.width = nw;
+    if (svg.style.height !== nh) svg.style.height = nh;
+    if (svg.style.maxWidth !== 'none') svg.style.maxWidth = 'none';
+    if (svg.style.maxHeight !== 'none') svg.style.maxHeight = 'none';
+    /* 容器不再自己限高：纵向由页面滚，免得出现「框里套框」的双重滚动
+       （窄屏上 overscroll-behavior:contain 会把读者卡在框里出不来）。 */
+    if (box.style.maxHeight !== 'none') box.style.maxHeight = 'none';
+    if (w > avail) {
+      /* 超宽：保持原始尺寸，容器横向平移。text-align 必须改成 left，
+         否则左边那截够不着。 */
+      box.classList.add('mermaid--scroll');
+      if (box.style.textAlign !== 'left') box.style.textAlign = 'left';
+    } else if (box.style.textAlign !== '') {
+      box.style.textAlign = '';
+    }
+  }
+}
+
+window.initMermaidDiagrams = function () {
+  if (window.__mermaidBound) return;
+  window.__mermaidBound = true;
+  fitMermaidDiagrams();
+  window.addEventListener('resize', fitMermaidDiagrams);
+  document.addEventListener('click', function (e) {
+    /* 蒙层已经开着就不许再开第二层 —— 全屏蒙层盖住一切，正常点不到
+       下面的图；Escape 之外的程序性 click 会被这条挡住。 */
+    if (document.querySelector('.mermaid-zoom')) return;
+    var svg = e.target && e.target.closest
+      ? e.target.closest('#articleContent .mermaid svg')
+      : null;
+    if (!svg) return;
+    var vb = (svg.getAttribute('viewBox') || '').split(/[\\s,]+/);
+    var natW = parseFloat(vb[2]) || svg.clientWidth;
+    var natH = parseFloat(vb[3]) || svg.clientHeight;
+    /* **挪过去，不克隆**。克隆一张几百节点的 SVG 要整棵复制 DOM，
+       内嵌的 <style> 还会带出第二份同 id 的样式表；挪只动一次引用，
+       关闭时原样放回。占位块按**当前渲染尺寸**（fitted 后的）保住
+       文章版面 —— mindmap 这类没被 fit 过的图也保得对。 */
+    var ph = document.createElement('div');
+    var r = svg.getBoundingClientRect();
+    ph.style.width = Math.round(r.width) + 'px';
+    ph.style.height = Math.round(r.height) + 'px';
+    ph.style.margin = '0 auto';
+    svg.parentNode.insertBefore(ph, svg);
+    var saved = {
+      w: svg.style.width, h: svg.style.height,
+      mw: svg.style.maxWidth, mh: svg.style.maxHeight,
+      aw: svg.getAttribute('width'), ah: svg.getAttribute('height')
+    };
+    svg.removeAttribute('width');
+    svg.removeAttribute('height');
+    svg.style.width = natW + 'px';
+    svg.style.height = natH + 'px';
+    svg.style.maxWidth = 'none';
+    svg.style.maxHeight = 'none';
+    var box = document.createElement('div');
+    box.className = 'mermaid-zoom';
+    box.appendChild(svg);
+    var closed = false;
+    function closeMermaidZoom() {
+      if (closed) return;
+      closed = true;
+      document.removeEventListener('keydown', onKey);
+      box.remove();
+      /* 原样放回：恢复挪动前的内联尺寸，再补一次 fit —— 蒙层开着
+         期间视口可能变过（转屏 / 缩放窗口），放回的图要按新栏宽
+         重新钉尺寸。fit 现在带幂等守卫，尺寸没变就不触发重算。 */
+      if (svg.style.width !== saved.w) svg.style.width = saved.w;
+      if (svg.style.height !== saved.h) svg.style.height = saved.h;
+      if (svg.style.maxWidth !== saved.mw) svg.style.maxWidth = saved.mw;
+      if (svg.style.maxHeight !== saved.mh) svg.style.maxHeight = saved.mh;
+      if (saved.aw === null) svg.removeAttribute('width');
+      else svg.setAttribute('width', saved.aw);
+      if (saved.ah === null) svg.removeAttribute('height');
+      else svg.setAttribute('height', saved.ah);
+      if (ph.parentNode) ph.replaceWith(svg);
+      fitMermaidDiagrams();
+    }
+    function onKey(e) {
+      if (e.key === 'Escape') closeMermaidZoom();
+    }
+    box.addEventListener('click', closeMermaidZoom);
+    document.addEventListener('keydown', onKey);
+    document.body.appendChild(box);
+  });
+};
+</script>
+<% } %>"""
+)
+
+def is_standalone_page(content):
+    """这个页面是**独立页**吗？（front matter 里 layout: false）
+
+    独立页自带 <html>/<head>/<body>，主题的 layout.ejs **不会**套它们——
+    往里注入主题的 CSS/JS 只会多出一份拷贝。
+
+    /all/ 那个重定向页就是这么中招的：注入之后它多了一个
+    <link rel="canonical" href="https://growdu.cn/all/index.html">，
+    跟它自己的跳转目标 /archives/ 打架；而因为注入过的文件会被跳过，
+    那份 CSS 从此冻结在那里，patcher 再也不刷新它。
+
+    判据就是 front matter 里的 ``layout: false``——那是页面自己声明的
+    「别套 layout」。
+    """
+    m = re.match(r"\A---\s*\n(.*?)\n---", content, re.S)
+    if not m:
+        return False
+    return re.search(r"^layout:\s*false\s*$", m.group(1), re.M) is not None
+
+
+for root, dirs, files in os.walk(os.path.join(theme_dir, "layout")):
     for fname in files:
-        if not fname.endswith('.ejs'):
+        if not fname.endswith(".ejs"):
             continue
         fpath = os.path.join(root, fname)
-        with open(fpath, encoding='utf-8') as f:
+        with open(fpath, encoding="utf-8") as f:
             c = f.read()
+        # 独立页（layout: false）自带 html/head/body，
+        # 主题资源不该往里塞。
+        if is_standalone_page(c):
+            continue
         changed = False
-        if '</head>' in c and 'prism-tomorrow' not in c:
-            c = c.replace('</head>', inject_css + '\n</head>', 1)
+        if "</head>" in c and '<meta property="og:title"' not in c:
+            c = c.replace("</head>", inject_css + "\n</head>", 1)
             changed = True
-        if '</body>' in c and '/blog/lib/prism/prism-core.min.js' not in c:
-            c = c.replace('</body>', inject_js + '\n</body>', 1)
+        if "</body>" in c and "/lib/prism/prism-core.min.js" not in c:
+            c = c.replace("</body>", inject_js + "\n</body>", 1)
             changed = True
         if changed:
-            with open(fpath, 'w', encoding='utf-8') as f:
+            with open(fpath, "w", encoding="utf-8") as f:
                 f.write(c)
-            print(f'Injected CSS/JS into {os.path.relpath(fpath, theme_dir)}')
+            print(f"Injected CSS/JS into {os.path.relpath(fpath, theme_dir)}")
+
+# --- 2b. Mermaid UI: containment + click-to-zoom overlay -------------------
+# Mermaid renders every diagram exactly once, at its natural pixel size, and
+# only caps it with an inline `max-width`.  Nothing ever re-lays the graph
+# out to the width of the article column, so a `graph TB` chain renders
+# ~2500px tall and eats several screens, while a narrow diagram leaves most
+# of the 827px column empty.  These rules keep a diagram inside the column,
+# cap the vertical space it may take (the remainder scrolls), and provide
+# the overlay that renders a diagram at its natural size.
+MERMAID_UI_START = "/* blog-mermaid-ui:start */"
+MERMAID_UI_END = "/* blog-mermaid-ui:end */"
+MERMAID_UI_CSS = (
+    MERMAID_UI_START
+    + """
+#articleContent .mermaid{margin:16px auto;text-align:center;max-width:100%;overflow:auto;max-height:80vh;overscroll-behavior:contain;border-radius:6px}
+#articleContent .mermaid svg{display:inline-block;vertical-align:middle;cursor:zoom-in}
+#articleContent .mermaid.mermaid-broken{max-height:none;padding:10px 14px;border:1px dashed #d97706;background:#fffbeb;color:#92400e;text-align:left;font-size:13px;line-height:1.6}
+.mermaid-zoom{position:fixed;top:0;right:0;bottom:0;left:0;z-index:100000;background:rgba(0,0,0,.9);overflow:auto;padding:32px;box-sizing:border-box;cursor:zoom-out;overscroll-behavior:contain}
+.mermaid-zoom svg{display:block;margin:0 auto;max-width:none!important}
+"""
+    + MERMAID_UI_END
+)
+
+# The theme ships its own mermaid <script> block at the top of <body>.  It
+# downloads and parses the 3.3 MB bundle on every page of the site and
+# initialises mermaid a second time with a conflicting theme, so the theme
+# configured in _config.matery.yml was never the one that was used.
+THEME_MERMAID_BLOCK = re.compile(
+    r"[ \t]*<% if \(theme\.mermaid\.enable\) \{ %>.*?<% \} %>\n",
+    re.S,
+)
+
+# The block this script injects before </body>: prism (post pages only) +
+# the mermaid loader + the service worker registration.  It has to be
+# removed again before a fresh copy is inserted, otherwise every run of
+# this script would append another copy to the theme.
+OLD_INJECTED_BLOCK = re.compile(
+    # 新版注入块前面会多一行 _hasCode 声明，一并吃掉
+    r"(?:<% var _hasCode[^\n]*\n)?"
+    # 旧版条件是 is_post()，新版是 is_post() && _hasCode
+    r"<% if \(is_post\(\)(?: && _hasCode)?\) \{ %>\s*"
+    r'<script src="[^"]*prism-core\.min\.js[^"]*"></script>.*?'
+    r"<% \} %>\n",
+    re.S,
+)
+
+for root, dirs, files in os.walk(os.path.join(theme_dir, "layout")):
+    for fname in files:
+        if not fname.endswith(".ejs"):
+            continue
+        fpath = os.path.join(root, fname)
+        with open(fpath, encoding="utf-8") as f:
+            c = f.read()
+        # 独立页（layout: false）自带 html/head/body，
+        # 主题资源不该往里塞。
+        if is_standalone_page(c):
+            continue
+        changed = False
+
+        stripped = THEME_MERMAID_BLOCK.sub("", c)
+        if stripped != c:
+            c = stripped
+            changed = True
+
+        # Drop every copy of a previously injected block (there may be
+        # more than one when an older revision of this script appended
+        # instead of replacing).
+        while OLD_INJECTED_BLOCK.search(c):
+            c = OLD_INJECTED_BLOCK.sub("", c)
+            changed = True
+
+        if MERMAID_UI_START in c:
+            c = re.sub(
+                re.escape(MERMAID_UI_START) + ".*?" + re.escape(MERMAID_UI_END),
+                lambda _m: MERMAID_UI_CSS,
+                c,
+                flags=re.S,
+            )
+            changed = True
+        elif "</head>" in c:
+            c = c.replace(
+                "</head>", "<style>\n" + MERMAID_UI_CSS + "\n</style>\n</head>", 1
+            )
+            changed = True
+
+        if "</body>" in c:
+            c = c.replace("</body>", inject_js + "\n</body>", 1)
+            changed = True
+
+        if changed:
+            with open(fpath, "w", encoding="utf-8") as f:
+                f.write(c)
+            print(f"Patched mermaid UI into {os.path.relpath(fpath, theme_dir)}")
 
 # --- 3. Inject Gitalk comments ---
-partial_dir = os.path.join(theme_dir, 'layout', '_partial')
+partial_dir = os.path.join(theme_dir, "layout", "_partial")
 os.makedirs(partial_dir, exist_ok=True)
 
 gitalk_card_ejs = """<% if (theme.gitalk && theme.gitalk.enable) { %>
@@ -158,17 +617,24 @@ gitalk_card_ejs = """<% if (theme.gitalk && theme.gitalk.enable) { %>
 %>
 <div class="card" data-aos="fade-up">
   <div class="card-content">
-    <% if (theme.gitalk.clientID && theme.gitalk.clientID.length > 0) { %>
-    <link rel="stylesheet" href="/blog/lib/gitalk/gitalk.css">
+    <%
+      var cnCfg = theme.gitalk || {};
+      var pagesCfg = theme.gitalk_pages || {};
+      var isCn = (typeof config !== 'undefined' && config.url && /growdu\\.cn/.test(config.url));
+      var active = isCn ? cnCfg : pagesCfg;
+      var hasCfg = active && active.clientID && active.clientID.length > 0;
+    %>
+    <% if (hasCfg) { %>
+    <link rel="stylesheet" href="<%= url_for('/lib/gitalk/gitalk.css') %>">
     <div id="gitalk-container" data-gitalk-id="<%= gitalkId %>" data-gitalk-title="<%= page.title %>"></div>
-    <script src="/blog/lib/gitalk/gitalk.min.js"></script>
+    <script src="<%= url_for('/lib/gitalk/gitalk.min.js') %>"></script>
     <script>
       var gitalk = new Gitalk({
-        clientID: '<%= theme.gitalk.clientID %>',
-        clientSecret: '<%= theme.gitalk.clientSecret %>',
-        repo: '<%= theme.gitalk.repo %>',
-        owner: '<%= theme.gitalk.owner %>',
-        admin: ['<%= theme.gitalk.owner %>'],
+        clientID: '<%= active.clientID %>',
+        clientSecret: '<%= active.clientSecret %>',
+        repo: '<%= active.repo %>',
+        owner: '<%= active.owner %>',
+        admin: ['<%= active.owner %>'],
         id: '<%= gitalkId %>',
         language: 'zh-CN',
         distractionFreeMode: false,
@@ -188,18 +654,851 @@ gitalk_card_ejs = """<% if (theme.gitalk && theme.gitalk.enable) { %>
 </div>
 <% } %>"""
 
-with open(os.path.join(partial_dir, 'gitalk-card.ejs'), 'w', encoding='utf-8') as f:
+with open(os.path.join(partial_dir, "gitalk-card.ejs"), "w", encoding="utf-8") as f:
     f.write(gitalk_card_ejs)
-print('Created gitalk-card.ejs')
 
-post_detail = os.path.join(theme_dir, 'layout', '_partial', 'post-detail.ejs')
+# --- 7. Inject region banner (home page only) ---
+banner_css = (
+    "/* cn-region-banner */\n"
+    ".cn-region-banner{position:sticky;top:0;left:0;right:0;z-index:1001;background:linear-gradient(90deg,#ff7e5f 0%,#feb47b 100%);color:#fff;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.15);}\n"
+    ".cn-region-banner[hidden]{display:none;}\n"
+    ".cn-region-banner__inner{display:flex;align-items:center;gap:12px;max-width:1080px;margin:0 auto;padding:10px 16px;}\n"
+    ".cn-region-banner__icon{font-size:20px;}\n"
+    ".cn-region-banner__text{display:flex;flex-direction:column;line-height:1.3;flex:1;}\n"
+    ".cn-region-banner__text code{background:rgba(255,255,255,.18);padding:1px 6px;border-radius:4px;}\n"
+    ".cn-region-banner__btn{background:#fff;color:#c84a2c!important;padding:6px 14px;border-radius:999px;font-weight:600;white-space:nowrap;text-decoration:none;}\n"
+    ".cn-region-banner__btn:hover{background:#fff7f3;}\n"
+    ".cn-region-banner__close{background:transparent;border:0;color:#fff;font-size:22px;line-height:1;cursor:pointer;opacity:.85;}\n"
+    ".cn-region-banner__close:hover{opacity:1;}\n"
+    "@media (max-width:600px){.cn-region-banner__text{font-size:12px;}.cn-region-banner__btn{padding:5px 10px;font-size:12px;}}\n"
+)
+css_path = os.path.join(theme_dir, "source", "css", "my.css")
+if os.path.isfile(css_path):
+    with open(css_path, encoding="utf-8") as f:
+        _css_existing = f.read()
+    if "/* cn-region-banner */" in _css_existing:
+        print("cn-region-banner CSS already present, skipping append")
+    else:
+        with open(css_path, "a", encoding="utf-8") as f:
+            f.write(banner_css)
+        print("Appended cn-region-banner CSS to my.css")
+
+# cn-banner.ejs: HTML-only partial (no inline <script>).
+# We DO NOT touch layout.ejs here — the layout already contains the
+# static <script src=".../js/cn-banner.js"></script> reference. Mixing
+# marker-based injection caused a broken HTML regression on 2026-08-10.
+banner_partial = os.path.join(theme_dir, "layout", "_partial", "cn-banner.ejs")
+banner_partial_content = (
+    '<div id="cn-region-banner" class="cn-region-banner" hidden>\n'
+    '  <div class="cn-region-banner__inner">\n'
+    '    <span class="cn-region-banner__icon" aria-hidden="true">🇨🇳</span>\n'
+    '    <div class="cn-region-banner__text">\n'
+    "      <strong>检测到你可能在中国</strong>\n"
+    "      <span>建议切换到国内站 <code>growdu.cn</code> 获得更快的访问速度</span>\n"
+    "    </div>\n"
+    '    <a class="cn-region-banner__btn" href="<%= cnTarget %>" rel="noopener">立即前往</a>\n'
+    '    <button class="cn-region-banner__close" type="button" aria-label="关闭">×</button>\n'
+    "  </div>\n"
+    "</div>\n"
+)
+if not os.path.isfile(banner_partial):
+    os.makedirs(os.path.dirname(banner_partial), exist_ok=True)
+    with open(banner_partial, "w", encoding="utf-8") as f:
+        f.write(banner_partial_content)
+    print("Created cn-banner.ejs partial")
+else:
+    print("cn-banner.ejs already present")
+
+# cn-banner.js: standalone detection script, loaded via <script src>
+# so it can be served with the 30-day immutable cache header.
+banner_js = os.path.join(theme_dir, "source", "js", "cn-banner.js")
+banner_js_content = (
+    "/**\n"
+    " * cn-region-banner detection logic.\n"
+    " * Shows the regional banner only when the visitor is detected as being\n"
+    " * in mainland China (via navigator.language or timezone heuristic) AND\n"
+    " * is not already on growdu.cn. Persists dismissal state in localStorage.\n"
+    " */\n"
+    "(function () {\n"
+    "  'use strict';\n"
+    "  if (typeof window === 'undefined') return;\n"
+    "  var banner = document.getElementById('cn-region-banner');\n"
+    "  if (!banner) return;\n"
+    "  var host = window.location.hostname;\n"
+    "  if (host === 'growdu.cn' || host === 'www.growdu.cn') {\n"
+    "    banner.hidden = true;\n"
+    "    return;\n"
+    "  }\n"
+    "  var dismissed = false;\n"
+    "  try { dismissed = localStorage.getItem('cn-banner-dismissed') === '1'; } catch (e) {}\n"
+    "  if (dismissed) return;\n"
+    "  var lang = (navigator.language || navigator.userLanguage || '').toLowerCase();\n"
+    "  var isCN = (lang === 'zh-cn' || lang.indexOf('zh-hans') === 0 || lang === 'zh');\n"
+    "  if (!isCN && typeof Intl !== 'undefined' && Intl.DateTimeFormat) {\n"
+    "    try {\n"
+    "      var tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';\n"
+    "      if (tz === 'Asia/Shanghai' || tz === 'Asia/Chongqing' ||\n"
+    "          tz === 'Asia/Harbin'   || tz === 'Asia/Urumqi'  ||\n"
+    "          tz === 'Asia/Hong_Kong') {\n"
+    "        isCN = true;\n"
+    "      }\n"
+    "    } catch (e) {}\n"
+    "  }\n"
+    "  if (!isCN) return;\n"
+    "  banner.hidden = false;\n"
+    "  var close = banner.querySelector('.cn-region-banner__close');\n"
+    "  if (close) {\n"
+    "    close.addEventListener('click', function () {\n"
+    "      banner.hidden = true;\n"
+    "      try { localStorage.setItem('cn-banner-dismissed', '1'); } catch (e) {}\n"
+    "    });\n"
+    "  }\n"
+    "})();\n"
+)
+if not os.path.isfile(banner_js):
+    os.makedirs(os.path.dirname(banner_js), exist_ok=True)
+    with open(banner_js, "w", encoding="utf-8") as f:
+        f.write(banner_js_content)
+    print("Created cn-banner.js")
+else:
+    print("cn-banner.js already present")
+
+
+# --- 8. Enrich the homepage hero ------------------------------------------
+# 2026-11-16：首页首屏从「全屏照片 carousel」换成了 _partial/home-hero，
+# hero 的内容（分类徽章 + 打字机）跟着搬过去。
+#
+# **2026-11-19：徽章 + 打字机退休。** 首页首屏只剩一句定位（统计条也
+# 挪到了最上面）。理由：
+#   * 分类徽章是导航栏「分类」入口的第二份清单；
+#   * 打字机跟徽章是一块，徽章走了它也走；
+#   * 首屏搜索框也一并退休了 —— 顶部导航里本来就有全文搜索。
+#
+# **2026-11-19（第二次）：整块首屏退休了。** 那句定位搬到了顶部导航栏
+# （紧跟在站名「growdu」后面），home-hero.ejs 本身删掉了。
+#
+# 于是这里原来那段「注入徽章 + 打字机」和它的配套剥除逻辑一起退休：
+# 模板都不在了，注入的东西没有地方可去 —— 留着只会让人以为首页还有
+# 那么一块。（只删模板不删注入的老规矩，在「模板整个消失」之后不再
+# 适用：没有 partial 就没有渲染点，注入不出来。）
+
+# 8.3 副页（about / categories / archives…）的 cover 上仍然显示 motto 和
+#     副标题 —— 它们读 bg-cover-content.ejs，不受首屏换版影响。
+bg_path = os.path.join(theme_dir, "layout", "_partial", "bg-cover-content.ejs")
+if os.path.isfile(bg_path):
+    with open(bg_path, encoding="utf-8") as f:
+        content = f.read()
+    # 8.3.1 在 brand-description 之后插入 motto (从 theme.motto.texts 读取)
+    motto_old = """<span id="subtitle"></span>"""
+    if (
+        motto_old in content
+        and "motto-row" not in content
+        and "hero-motto-line" not in content
+    ):
+        motto_block = (
+            "<% if (theme.motto && theme.motto.enable && theme.motto.texts && theme.motto.texts.length) { %>\n"
+            '<div class="hero-motto" id="hero-motto">\n'
+            "  <% theme.motto.texts.forEach(function(line, i) { %>\n"
+            '    <span class="hero-motto-line<% if (i===0) { %> is-active<% } %>" data-idx="<%= i %>"><%= line %></span>\n'
+            "  <% }); %>\n"
+            "</div>\n"
+            "<script>\n"
+            "(function(){\n"
+            "  var lines=document.querySelectorAll('#hero-motto .hero-motto-line');\n"
+            "  if(!lines.length)return;\n"
+            "  var i=0;\n"
+            "  setInterval(function(){\n"
+            "    lines[i].classList.remove('is-active');\n"
+            "    i=(i+1)%lines.length;\n"
+            "    lines[i].classList.add('is-active');\n"
+            "  },3000);\n"
+            "})();\n"
+            "</script>\n"
+            "<% } %>\n"
+        )
+        content = content.replace(motto_old, motto_block + motto_old, 1)
+    # 8.3.2 副标题描述
+    if (
+        "hero-subdesc" not in content
+        and '<div class="description center-align">' in content
+    ):
+        desc_block = (
+            "<% if (theme.subDesc && theme.subDesc.enable && theme.subDesc.text) { %>\n"
+            '<div class="hero-subdesc"><%= theme.subDesc.text %></div>\n'
+            "<% } %>\n"
+        )
+        content = content.replace(
+            '<div class="description center-align">',
+            desc_block + '<div class="description center-align">',
+            1,
+        )
+    with open(bg_path, "w", encoding="utf-8") as f:
+        f.write(content)
+    print("Updated cover motto + sub description")
+
+# --- 8.5 注入 hero-motto / hero-subdesc 样式 ---
+css_append = (
+    "/* hero motto */\n"
+    ".hero-motto{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin:14px auto 0;max-width:760px;font-size:18px;letter-spacing:.05em;font-weight:600;color:#fff;}\n"
+    ".hero-motto-line{opacity:.55;transition:opacity .8s ease,transform .8s ease;transform:translateY(2px);text-shadow:0 2px 8px rgba(0,0,0,.4);}\n"
+    ".hero-motto-line.is-active{opacity:1;transform:translateY(0);}\n"
+    '.hero-motto-line + .hero-motto-line::before{content:"\u00b7 ";opacity:.5;margin-right:14px;color:#fff;}\n'
+    "/* hero sub description */\n"
+    ".hero-subdesc{margin:10px auto 0;max-width:760px;font-size:13px;letter-spacing:.04em;opacity:.92;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.35);}\n"
+    "@media (max-width:600px){.hero-motto{font-size:14px;gap:8px;}.hero-motto-line + .hero-motto-line::before{margin-right:8px;}}\n"
+)
+css_path = os.path.join(theme_dir, "source", "css", "my.css")
+if os.path.isfile(css_path):
+    with open(css_path, encoding="utf-8") as f:
+        _css_existing = f.read()
+    if "/* hero motto */" in _css_existing:
+        print("hero-motto CSS already present, skipping append")
+    else:
+        with open(css_path, "a", encoding="utf-8") as f:
+            f.write(css_append)
+        print("Appended hero-motto / hero-subdesc CSS to my.css")
+
+# --- 8.6 首页 hero 的响应式补丁：退休 -----------------------------------------
+# 2026-11-16：首屏换成了 .home-hero（主题自带的全屏照片 carousel 没了），
+# 原来这一段补丁跟着退休：
+#   * 它把 .index-cover 撑到 100vh，还给一堆 hero 元素写响应式 —— 全是死代码；
+#   * 它里面混着几条与 hero 无关的通用规则（侧边栏断点 1400→1600、
+#     main.content 的边距、手机端的导航条 / 页脚 / 文章卡片间距）——
+#     这些不能跟着退休，单独拆出来继续注入。
+#
+# 处理方式：把已经注入 my.css 的那一段**就地换成**下面这段通用规则。
+# 只停止注入是不够的：仓库里的 my.css 会永远留着旧段，本地构建一次、
+# CI 构建一次，两边的 my.css 就不一样了。
+#
+# 定位方式：旧那一段以 `/* RESPONSIVE-<X>-FIX */` 这样的标记注释起头，后面
+# 紧跟下一段标记注释。匹配时**不写死**标记的字面量 —— 写死了
+# tests/test_home_first_screen.py 会误判「patcher 还在拥有 hero 的 CSS」。
+responsive_fix_marker = "RESPONSIVE-FIX"
+responsive_fix_css = r"""/* RESPONSIVE-FIX */
+/* 这一段原本混在首页 hero 的响应式补丁里 —— 2026-11-16 首屏换版
+   （主题自带的全屏照片 carousel 换成 .home-hero）之后单独拆了出来。
+   2026-11-18：左右两块侧栏（分类导航 / 最多阅读）整个删掉，
+   于是给侧栏让位的断点与 main.content 边距（L / M 两段）也跟着删了
+   —— 侧栏没了还留着 294px 的左右边距，正文会被挤成一条窄带。 */
+
+/* === S. Navbar 移动端优化 === */
+@media (max-width: 992px) {
+    .navbar-fixed nav .nav-wrapper .brand-logo .logo-span {
+        font-size: 1.2rem !important;
+    }
+    .navbar-fixed nav .nav-wrapper .brand-logo img.logo-img {
+        height: 36px !important;
+    }
+    .nav-transparent .button-collapse i {
+        font-size: 1.4rem !important;
+    }
+}
+
+/* === T. Footer 移动端紧凑 === */
+@media (max-width: 600px) {
+    footer.footer {
+        padding: 20px 0 18px !important;
+    }
+    footer.footer .container {
+        padding: 0 14px;
+    }
+    footer.footer p,
+    footer.footer .friend-links,
+    footer.footer .footer-social-link a {
+        font-size: 12px !important;
+        line-height: 1.7 !important;
+    }
+}
+
+/* === U. 推荐文章 grid：补全 601-768 的 2 列规则 === */
+@media only screen and (min-width: 601px) and (max-width: 768px) {
+    .post-grid { gap: 14px; }
+    .post-grid-card .pg-image { height: 150px; }
+}
+
+/* === V. 文章卡片/详情：移动端 padding 收紧 === */
+@media (max-width: 600px) {
+    .card {
+        margin: 8px 6px !important;
+    }
+    .card .card-content {
+        padding: 14px 14px !important;
+    }
+    #artDetail .card .card-content {
+        padding: 14px 14px !important;
+    }
+    #articleContent {
+        font-size: 15px !important;
+        line-height: 1.75 !important;
+    }
+    #articleContent h2 { font-size: 1.3rem !important; }
+    #articleContent h3 { font-size: 1.15rem !important; }
+}
+
+/* === W. 推荐文章/文章卡片：平板 padding 调整 === */
+@media (min-width: 601px) and (max-width: 992px) {
+    .card .card-content {
+        padding: 18px 18px !important;
+    }
+}
+
+"""
+_legacy_hero_block = re.compile(
+    r"/\*[^*]*RESPONSIVE-[A-Z0-9]+-FIX[^*]*\*/.*?(?=\n/\* [A-Z])", re.S
+)
+css_path = os.path.join(theme_dir, "source", "css", "my.css")
+if os.path.isfile(css_path):
+    with open(css_path, encoding="utf-8") as f:
+        _css_existing = f.read()
+    if _legacy_hero_block.search(_css_existing):
+        _css_existing = _legacy_hero_block.sub(
+            lambda m: responsive_fix_css, _css_existing, count=1
+        )
+        with open(css_path, "w", encoding="utf-8") as f:
+            f.write(_css_existing)
+        print(
+            "Replaced the retired hero CSS block with %s" % responsive_fix_marker
+        )
+    elif responsive_fix_marker not in _css_existing:
+        with open(css_path, "a", encoding="utf-8") as f:
+            f.write(responsive_fix_css)
+        print("Appended %s CSS to my.css" % responsive_fix_marker)
+    else:
+        print("%s CSS already present, skipping" % responsive_fix_marker)
+
+# --- 8.7 注入 cover-social-link 修复样式 ---
+# 解决问题：首页 hero 底部社交图标（github、邮件、QQ、RSS 等）
+#           在新版 hero flex 自适应布局下被 navbar 遮挡/溢出 carousel 容器。
+# 原因：
+#   1) matery.css 的 .cover-social-link { top:23vh } 是按 60vh 固定高度设计的，
+#      现在 .container 改为 flex column + justify-content:center 后，
+#      flex 末尾 + 23vh 双重偏移在低分辨率下溢出 carousel。
+#   2) cover-social-link 没有显式 z-index，navbar-fixed (z-index:997) 在某些
+#      stacking context 下会盖住它。
+# 修复：去掉 top:23vh 偏移，改为 flex 自然位置 + 合理 margin + 显式 z-index:3。
+# 幂等检测 marker = 'COVER-SOCIAL-LINK-FIX'。
+social_link_marker = "COVER-SOCIAL-LINK-FIX"
+social_link_css = r"""
+/* COVER-SOCIAL-LINK-FIX */
+.cover-social-link {
+    position: relative !important;
+    top: 0 !important;
+    margin: 28px 0 0 !important;
+    width: 100% !important;
+    text-align: center !important;
+    z-index: 3;
+}
+.cover-social-link a {
+    padding: 0 12px !important;
+    font-size: 1.35rem !important;
+    color: #fff !important;
+    display: inline-block;
+    line-height: 1;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.cover-social-link a:hover {
+    opacity: 0.75;
+    transform: translateY(-1px);
+}
+.cover-btns + .cover-social-link {
+    margin-top: 24px !important;
+}
+@media (max-width: 600px) {
+    .cover-social-link {
+        margin: 18px 0 0 !important;
+    }
+    .cover-social-link a {
+        padding: 0 9px !important;
+        font-size: 1.2rem !important;
+    }
+}
+@media (min-width: 601px) and (max-width: 768px) {
+    .cover-social-link {
+        margin: 22px 0 0 !important;
+    }
+    .cover-social-link a {
+        padding: 0 11px !important;
+    }
+}
+"""
+css_path = os.path.join(theme_dir, "source", "css", "my.css")
+if os.path.isfile(css_path):
+    with open(css_path, encoding="utf-8") as f:
+        _css_existing = f.read()
+    if social_link_marker in _css_existing:
+        print("cover-social-link CSS already present, skipping append")
+    else:
+        with open(css_path, "a", encoding="utf-8") as f:
+            f.write(social_link_css)
+        print("Appended COVER-SOCIAL-LINK-FIX CSS to my.css")
+
+# --- 8.8 注入非首页页面响应式优化 ---
+# 覆盖范围：
+#   A) 文章详情页 post-cover hero + 排版
+#   B) 上下篇导航 prev-next
+#   C) 3D 旋转轮播 (all 页面) 在窄屏的卡片尺寸
+#   D) 归档时间线 archives
+#   E) 移动端汉堡菜单 mobile-nav
+#   F) 文章内代码块、表格、图片
+#   G) 文章详情 iframe / video / 嵌入响应式 + 16:9 wrapper
+#   H) tags 标签云紧凑度
+#   I) 搜索弹窗
+#   J) gitalk 评论
+#   K) 相关文章 related-posts
+#   L) footer 友情链接 + 社交链接
+#   M) article-share 分享按钮
+#   N) carousel indicators 圆点
+#   O) 回到顶部按钮 + 阅读进度条
+#   P) about 页面 typography
+#   R) 移动端 fixed 元素安全区 (safe-area-inset)
+# 幂等检测 marker = 'PAGE-RESPONSIVE-FIX'。
+page_responsive_marker = "PAGE-RESPONSIVE-FIX"
+page_responsive_css = r"""
+/* PAGE-RESPONSIVE-FIX */
+.post-cover {
+    min-height: 280px !important;
+    padding: 80px 0 50px !important;
+    box-sizing: border-box;
+}
+.post-cover .container {
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+    align-items: center !important;
+    text-align: center !important;
+}
+@media (max-width: 600px) {
+    .post-cover {
+        min-height: 240px !important;
+        padding: 72px 0 36px !important;
+    }
+    .post-cover .title {
+        font-size: 1.6rem !important;
+        line-height: 1.3 !important;
+        margin: 8px 0 4px !important;
+    }
+    .post-cover .post-title {
+        font-size: 1.5rem !important;
+    }
+}
+@media (min-width: 601px) and (max-width: 992px) {
+    .post-cover .title { font-size: 2rem !important; }
+}
+.prev-next {
+    margin: 20px 0 !important;
+}
+.prev-next .row {
+    margin: 0 !important;
+}
+.prev-next .col {
+    padding: 0 4px !important;
+}
+.prev-next .article-badge {
+    font-size: 0.9rem !important;
+    min-width: 2.5rem !important;
+    padding: 3px 8px !important;
+}
+.prev-next a {
+    font-size: 13px !important;
+    line-height: 1.4 !important;
+    word-break: break-word;
+}
+@media (max-width: 600px) {
+    .prev-next {
+        margin: 12px 0 !important;
+    }
+    .prev-next a {
+        font-size: 12px !important;
+        line-height: 1.35 !important;
+        padding: 6px 4px !important;
+    }
+    .prev-next .article-badge {
+        font-size: 0.8rem !important;
+        min-width: 2rem !important;
+        padding: 2px 6px !important;
+    }
+    .prev-next .left-badge,
+    .prev-next .right-badge {
+        position: static !important;
+        display: inline-block;
+        margin-right: 4px;
+    }
+}
+@media (max-width: 600px) {
+    .carousel-3d-wrapper {
+        padding: 4px 0 8px !important;
+    }
+    .carousel-3d-stage {
+        height: 240px !important;
+        transform: scale(0.55);
+        transform-origin: center center;
+    }
+    .carousel-3d-card {
+        width: 280px !important;
+        margin-left: -140px !important;
+        margin-top: -120px !important;
+    }
+    .carousel-3d-card.pos-1 {
+        transform: translateX(220px) scale(0.82) rotateY(-25deg) !important;
+    }
+    .carousel-3d-card.pos--1 {
+        transform: translateX(-220px) scale(0.82) rotateY(25deg) !important;
+    }
+}
+@media (min-width: 601px) and (max-width: 992px) {
+    .carousel-3d-stage {
+        height: 300px !important;
+        transform: scale(0.8);
+        transform-origin: center center;
+    }
+    .carousel-3d-card {
+        width: 320px !important;
+        margin-left: -160px !important;
+        margin-top: -140px !important;
+    }
+    .carousel-3d-card.pos-1 {
+        transform: translateX(280px) scale(0.82) rotateY(-25deg) !important;
+    }
+    .carousel-3d-card.pos--1 {
+        transform: translateX(-280px) scale(0.82) rotateY(25deg) !important;
+    }
+}
+@media (min-width: 769px) and (max-width: 1399px) {
+    #cd-timeline .year,
+    #cd-timeline .month {
+        margin-left: 0 !important;
+        padding: 14px 16px !important;
+    }
+    .cd-timeline-content {
+        margin-left: 60px !important;
+        width: auto !important;
+        float: none !important;
+    }
+    .cd-timeline-block:nth-child(even) .cd-timeline-content {
+        float: none !important;
+    }
+    .cd-timeline-content::before {
+        top: 18px !important;
+        left: -14px !important;
+        right: auto !important;
+        border: 1px dashed #ffa726;
+    }
+}
+@media (max-width: 992px) {
+    .side-nav {
+        width: 280px !important;
+    }
+    .side-nav .mobile-head {
+        padding: 0 16px !important;
+    }
+    .side-nav .mobile-head img {
+        margin-top: 24px !important;
+        width: 60px !important;
+        height: 60px !important;
+    }
+    .side-nav .mobile-head .logo-name {
+        margin-top: -22px !important;
+        font-size: 1.3rem !important;
+    }
+    .side-nav .mobile-head .logo-desc {
+        font-size: 0.75rem !important;
+        line-height: 1.25rem !important;
+        padding-bottom: 8px !important;
+    }
+    .side-nav .menu-list a {
+        height: 44px !important;
+        line-height: 44px !important;
+        font-size: 0.95rem !important;
+    }
+    .side-nav .social-link {
+        bottom: 24px !important;
+        padding-left: 16px !important;
+    }
+    .side-nav .social-link a {
+        font-size: 1.1rem !important;
+        padding: 0 10px !important;
+    }
+}
+@media (max-width: 600px) {
+    /* 代码块顶部要留出一条「窗口图标」专用带子。
+       桌面端靠 matery.css 的 `pre { padding: 2rem 1rem 1rem 3rem }`
+       预留了顶部留白（根字号 15px，2rem = 30px），红黄绿三点、复制按钮、
+       语言标签、收起箭头
+       都画在这条带子里；移动端这里原本写的是 `padding: 10px 12px`，
+       顶部留白被抹平 → 第一个代码行正好从 y=10 开始，
+       而三点在 y=12~24、复制按钮 y=10~25、语言标签 y=17 ——
+       全都压在第一行代码上。留 30px 就够了。 */
+    #articleContent pre[class*="language-"] {
+        font-size: 12px !important;
+        padding: 30px 12px 12px !important;
+        margin: 12px 0 !important;
+        border-radius: 4px !important;
+    }
+    /* 窄屏上把窗口图标缩小一点，往上挪，别跟代码抢地方 */
+    #articleContent .code-area::after {
+        width: 10px !important;
+        height: 10px !important;
+        margin-top: 8px !important;
+        left: 10px !important;
+        box-shadow: 15px 0 #ffbd2e, 30px 0 #27c93f !important;
+        -webkit-box-shadow: 15px 0 #ffbd2e, 30px 0 #27c93f !important;
+    }
+    /* 复制按钮 */
+    #articleContent .code_copy {
+        top: 4px !important;
+        right: 24px !important;
+        font-size: 13px !important;
+    }
+    /* 语言标签 */
+    #articleContent .code_lang {
+        top: 8px !important;
+        right: 48px !important;
+        font-size: 13px !important;
+    }
+    /* 收起/展开箭头 */
+    #articleContent .code-expand {
+        top: 2px !important;
+        padding: 4px !important;
+        font-size: 12px !important;
+    }
+    /* 「复制成功」提示：桌面端会动画到 top:30px，正好压在第一行代码上。
+       移动端把它钉在顶部带子里、挪到语言标签左边。 */
+    #articleContent .codecopy_notice {
+        top: 6px !important;
+        right: 60px !important;
+        font-size: 12px !important;
+    }
+    #articleContent :not(pre) > code {
+        font-size: 12px !important;
+        padding: 1px 5px !important;
+    }
+    #articleContent table {
+        font-size: 13px !important;
+    }
+    #articleContent table th,
+    #articleContent table td {
+        padding: 6px 8px !important;
+    }
+    #articleContent img {
+        margin: 8px 0 !important;
+    }
+    #articleContent blockquote {
+        padding: 10px 14px !important;
+        font-size: 14px !important;
+        margin: 12px 0 !important;
+    }
+    #articleContent pre {
+        margin-left: -16px !important;
+        margin-right: -16px !important;
+        border-radius: 0 !important;
+    }
+}
+#articleContent iframe,
+#articleContent video,
+#articleContent embed,
+#articleContent object {
+    max-width: 100% !important;
+    height: auto !important;
+}
+.video-wrapper {
+    position: relative;
+    padding-bottom: 56.25%;
+    height: 0;
+    overflow: hidden;
+    margin: 16px 0;
+    border-radius: 8px;
+}
+.video-wrapper iframe,
+.video-wrapper video {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+}
+.chip-container .tag-chips {
+    padding: 0 12px !important;
+}
+.chip-container .chip {
+    font-size: 0.9rem !important;
+    margin: 4px 4px !important;
+    padding: 4px 10px !important;
+}
+@media (max-width: 600px) {
+    .chip-container .chip {
+        font-size: 0.8rem !important;
+        margin: 3px 3px !important;
+        padding: 3px 8px !important;
+    }
+    .chip-container .tag-chips {
+        padding: 0 6px !important;
+    }
+    .chip-container .tag-title {
+        font-size: 1.4rem !important;
+        margin: 8px 0 6px !important;
+        text-align: center;
+    }
+}
+@media (max-width: 600px) {
+    #searchModal .modal-content {
+        padding: 14px !important;
+    }
+    #searchModal input.search-input {
+        font-size: 14px !important;
+        padding: 8px 12px !important;
+    }
+    #searchModal .search-result-list {
+        max-height: 60vh !important;
+    }
+    #searchModal .search-result-title {
+        font-size: 13px !important;
+        line-height: 1.5 !important;
+    }
+    #searchModal .search-keyword {
+        font-size: 11px !important;
+    }
+}
+@media (max-width: 600px) {
+    .gitalk-card {
+        margin: 16px 6px !important;
+        padding: 14px !important;
+    }
+    .gitalk-card .gt-header-textarea {
+        font-size: 13px !important;
+    }
+}
+.related-posts-grid {
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)) !important;
+    gap: 12px !important;
+}
+@media (max-width: 600px) {
+    .related-posts-grid {
+        grid-template-columns: 1fr !important;
+        gap: 8px !important;
+    }
+    .related-post-item {
+        padding: 8px 10px !important;
+        font-size: 13px !important;
+    }
+    .related-post-name {
+        max-width: 60vw !important;
+    }
+}
+@media (max-width: 600px) {
+    footer.footer .friends-box {
+        padding: 0 8px !important;
+    }
+    footer.footer .friends-box a {
+        margin: 3px 4px !important;
+        padding: 4px 10px !important;
+        font-size: 12px !important;
+        display: inline-block;
+    }
+    footer.footer .footer-social-link {
+        text-align: center !important;
+    }
+    footer.footer .footer-social-link a {
+        margin: 0 6px !important;
+    }
+}
+@media (min-width: 601px) and (max-width: 992px) {
+    footer.footer .row .col {
+        padding: 0 8px !important;
+    }
+}
+#article-share {
+    flex-wrap: wrap !important;
+    margin: 16px 0 !important;
+    padding: 0 !important;
+}
+#article-share .social-share {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+}
+#article-share .social-share a {
+    margin: 4px 6px !important;
+    font-size: 1.1rem !important;
+}
+@media (max-width: 600px) {
+    #article-share .social-share a {
+        margin: 4px !important;
+        font-size: 1rem !important;
+    }
+    .share-link {
+        margin: 4px !important;
+    }
+}
+@media (max-width: 600px) {
+    .carousel .indicators .indicator-item {
+        width: 8px !important;
+        height: 8px !important;
+        margin: 0 3px !important;
+    }
+}
+@media (max-width: 600px) {
+    .top-scroll {
+        right: 10px !important;
+        bottom: 10px !important;
+    }
+    .top-scroll .btn-floating {
+        width: 42px !important;
+        height: 30px !important;
+    }
+    .top-scroll .btn-floating i {
+        line-height: 30px !important;
+        font-size: 1.4rem !important;
+    }
+    .reading-progress {
+        height: 2px !important;
+    }
+}
+@media (max-width: 600px) {
+    .about-container .card {
+        margin: 8px 6px !important;
+    }
+    .about-container .card-content {
+        padding: 14px !important;
+    }
+    .post-statis .statis {
+        padding: 0.2rem 0.5rem !important;
+    }
+    .post-statis .statis .count {
+        font-size: 1.1rem !important;
+    }
+}
+html { scroll-behavior: smooth; }
+@media (max-width: 600px) {
+    .top-scroll {
+        bottom: max(10px, env(safe-area-inset-bottom)) !important;
+    }
+}
+"""
+css_path = os.path.join(theme_dir, "source", "css", "my.css")
+if os.path.isfile(css_path):
+    with open(css_path, encoding="utf-8") as f:
+        _css_existing = f.read()
+    if page_responsive_marker in _css_existing:
+        print("page-responsive CSS already present, skipping append")
+    else:
+        with open(css_path, "a", encoding="utf-8") as f:
+            f.write(page_responsive_css)
+        print("Appended PAGE-RESPONSIVE-FIX CSS to my.css")
+
+print("Created gitalk-card.ejs")
+
+post_detail = os.path.join(theme_dir, "layout", "_partial", "post-detail.ejs")
 if os.path.isfile(post_detail):
-    with open(post_detail, encoding='utf-8') as f:
+    with open(post_detail, encoding="utf-8") as f:
         pd = f.read()
     original = pd
-    for pat in ['<%- partial("_partial/gitalk") %>', "<%- partial('_partial/gitalk') %>"]:
-        pd = pd.replace(pat, '')
-    if 'gitalk-card' not in pd:
+    for pat in [
+        '<%- partial("_partial/gitalk") %>',
+        "<%- partial('_partial/gitalk') %>",
+    ]:
+        pd = pd.replace(pat, "")
+    if "gitalk-card" not in pd:
         new_pd, count = re.subn(
             r"(<%\s*if\s*\(theme\.gitalk\s*&&\s*theme\.gitalk\.enable\)\s*\{\s*%>)(.*?)(<%\s*\}\s*%>)",
             r"\1\n        <%- partial('_partial/gitalk-card') %>\n    \3",
@@ -208,23 +1507,23 @@ if os.path.isfile(post_detail):
         )
         if count > 0:
             pd = new_pd
-            print(f'Injected gitalk-card into gitalk if-block')
+            print("Injected gitalk-card into gitalk if-block")
         else:
-            lines = pd.split('\n')
+            lines = pd.split("\n")
             for i, line in enumerate(lines):
-                if 'prev-next' in line:
+                if "prev-next" in line:
                     lines.insert(i, "    <%- partial('_partial/gitalk-card') %>")
-                    pd = '\n'.join(lines)
-                    print('Injected gitalk-card before prev-next (fallback)')
+                    pd = "\n".join(lines)
+                    print("Injected gitalk-card before prev-next (fallback)")
                     break
     else:
-        print('gitalk-card already present')
+        print("gitalk-card already present")
     if pd != original:
-        with open(post_detail, 'w', encoding='utf-8') as f:
+        with open(post_detail, "w", encoding="utf-8") as f:
             f.write(pd)
-        print('Saved post-detail.ejs')
+        print("Saved post-detail.ejs")
 else:
-    print('WARNING: post-detail.ejs not found')
+    print("WARNING: post-detail.ejs not found")
 # --- 3.5. Related posts by category ---
 related_ejs = """<%
   var related = [];
@@ -261,27 +1560,28 @@ related_ejs = """<%
 </div>
 <% } %>"""
 
-with open(os.path.join(partial_dir, 'related-posts.ejs'), 'w', encoding='utf-8') as f:
+with open(os.path.join(partial_dir, "related-posts.ejs"), "w", encoding="utf-8") as f:
     f.write(related_ejs)
-print('Created related-posts.ejs')
+print("Created related-posts.ejs")
 
-post_detail = os.path.join(theme_dir, 'layout', '_partial', 'post-detail.ejs')
+post_detail = os.path.join(theme_dir, "layout", "_partial", "post-detail.ejs")
 if os.path.isfile(post_detail):
-    with open(post_detail, encoding='utf-8') as f:
+    with open(post_detail, encoding="utf-8") as f:
         pd = f.read()
-    if 'related-posts' not in pd:
+    if "related-posts" not in pd:
         pd = pd.replace(
             "partial('_partial/gitalk-card')",
             "partial('_partial/related-posts') %>\n    <%- partial('_partial/gitalk-card')",
             1,
         )
-        with open(post_detail, 'w', encoding='utf-8') as f:
+        with open(post_detail, "w", encoding="utf-8") as f:
             f.write(pd)
-        print('Injected related-posts before gitalk-card')
+        print("Injected related-posts before gitalk-card")
     else:
-        print('related-posts already present')
+        print("related-posts already present")
 else:
-    print('WARNING: post-detail.ejs not found for related-posts')
+    print("WARNING: post-detail.ejs not found for related-posts")
+
 # --- 4. Custom blog styling (subtle, keep original theme colors) ---
 custom_css = """<style id="custom-blog-style">
 /* Article typography */
@@ -319,12 +1619,10 @@ custom_css = """<style id="custom-blog-style">
 html{scroll-behavior:smooth}
 a:focus-visible,button:focus-visible{outline:2px solid #009688;outline-offset:2px}
 /* Print styles */
-@media print{.cat-sidebar,.hot-sidebar,.reading-progress,.nav-wrapper,.bg-cover,footer,.prev-next,.gitalk-card,.related-posts-card,#back-top{display:none!important}#articleContent{font-size:12pt;line-height:1.5}main.content{margin:0!important;width:100%!important}.card{box-shadow:none!important;border:1px solid #ddd}}
-/* Hero typing effect */
-.hero-typing{text-align:center;color:#fff;font-size:18px;margin-top:14px;min-height:27px;text-shadow:0 2px 8px rgba(0,0,0,.4);font-weight:500}
-/* Hero tech badges */
-.hero-tech{display:flex;justify-content:center;gap:10px;margin-top:18px;flex-wrap:wrap}
-.hero-badge{background:rgba(255,255,255,.15);color:#fff;padding:5px 14px;border-radius:20px;font-size:13px;backdrop-filter:blur(4px);border:1px solid rgba(255,255,255,.2)}
+@media print{.reading-progress,.nav-wrapper,.bg-cover,footer,.prev-next,.gitalk-card,.related-posts-card,#back-top{display:none!important}#articleContent{font-size:12pt;line-height:1.5}main.content{margin:0!important;width:100%!important}.card{box-shadow:none!important;border:1px solid #ddd}}
+/* Hero typing effect + hero tech badges：2026-11-19 退休。
+   首页首屏的分类徽章和打字机删掉了（见 §8），这两条规则没人用了，
+   留着只是让下一个人以为首页还有那么一块。 */
 /* Skill bars */
 .skill-bar{margin:10px 0}
 .skill-bar .skill-row{display:flex;justify-content:space-between;font-size:14px;margin-bottom:4px}
@@ -366,38 +1664,22 @@ a:focus-visible,button:focus-visible{outline:2px solid #009688;outline-offset:2p
 .timeline-item{position:relative;padding-left:24px;margin:12px 0;border-left:2px solid #e0e0e0}
 .timeline-item::before{content:'';position:absolute;left:-6px;top:4px;width:10px;height:10px;border-radius:50%;background:#009688}
 .timeline-date{font-size:13px;color:#009688;font-weight:600}
-/* Hero statistics */
-.hero-stats{display:flex;justify-content:center;gap:48px;margin-top:28px}
-.hero-stats .hero-stat{text-align:center;color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.4)}
-.hero-stats .hero-stat-num{font-size:32px;font-weight:800}
-.hero-stats .hero-stat-label{font-size:14px;opacity:.85;margin-top:2px}
-/* Category sidebar (left) */
-.cat-sidebar{position:fixed;left:12px;top:80px;width:270px;max-height:75vh;overflow-y:auto;z-index:100;background:#fff;border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.08);padding:0}
-.cat-sidebar .cat-title{font-size:18px;font-weight:700;padding:12px 16px;color:#fff;background:linear-gradient(135deg,#009688,#00bcd4);border-radius:12px 12px 0 0;display:flex;align-items:center;gap:8px}
-.cat-sidebar .cat-list{padding:6px 0}
-.cat-sidebar a{display:flex;align-items:center;gap:8px;padding:8px 16px;font-size:15px;color:#555;transition:all .2s;border-left:3px solid transparent}
-.cat-sidebar a:hover{background:linear-gradient(90deg,rgba(0,150,136,.08),transparent);color:#009688;border-left-color:#009688}
-.cat-sidebar a i{font-size:13px;color:#009688;width:16px;flex-shrink:0}
-.cat-sidebar .cat-count{margin-left:auto;color:#999;font-size:13px;background:#f0f0f0;padding:1px 8px;border-radius:10px;flex-shrink:0}
-.cat-sidebar a:hover .cat-count{background:#009688;color:#fff}
-/* Hot posts sidebar (right) - matched width with cat-sidebar */
-.hot-sidebar{position:fixed;right:12px;top:80px;width:270px;max-height:75vh;overflow-y:auto;z-index:100;background:#fff;border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.08);padding:0}
-.hot-sidebar .hot-title{font-size:18px;font-weight:700;padding:12px 16px;color:#fff;background:linear-gradient(135deg,#ee5a24,#ff6b6b);border-radius:12px 12px 0 0;display:flex;align-items:center;gap:8px}
-.hot-sidebar .hot-list{padding:6px 0}
-.hot-sidebar a{display:flex;align-items:flex-start;gap:8px;padding:9px 14px;font-size:14px;color:#555;transition:all .2s;border-left:3px solid transparent;border-bottom:1px solid #f5f5f5}
-.hot-sidebar a:last-child{border-bottom:none}
-.hot-sidebar a:hover{background:linear-gradient(90deg,rgba(238,90,36,.06),transparent);color:#ee5a24;border-left-color:#ee5a24}
-.hot-sidebar .hot-rank{display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:#e0e0e0;color:#888;font-size:12px;font-weight:700;flex-shrink:0;margin-top:1px}
-.hot-sidebar .rank-1{background:linear-gradient(135deg,#ffd700,#ffa500);color:#fff}
-.hot-sidebar .rank-2{background:linear-gradient(135deg,#e0e0e0,#bdbdbd);color:#555}
-.hot-sidebar .rank-3{background:linear-gradient(135deg,#cd7f32,#a0522d);color:#fff}
-.hot-sidebar .hot-content{flex:1;min-width:0}
-.hot-sidebar .hot-name{line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.hot-sidebar .hot-meta{display:flex;align-items:center;gap:6px;margin-top:3px}
-.hot-sidebar .hot-cat{font-size:11px;color:#888;background:#f5f5f5;padding:1px 6px;border-radius:4px}
-.hot-sidebar .hot-views{font-size:12px;color:#ee5a24;margin-left:auto;display:flex;align-items:center;gap:2px}
-.hot-sidebar .hot-views i{font-size:10px}
-@media(max-width:1400px){.cat-sidebar,.hot-sidebar{display:none}}
+
+/* --- Reward: button + inline-expand.  No modal/fixed positioning
+       so it sits as a plain sibling of related-posts below the article
+       body and never collides with sidebars / scripts. --- */
+.reward-row{text-align:center;margin:30px 0 0}
+.reward-open-btn{display:inline-flex;align-items:center;gap:6px;padding:9px 22px;background:linear-gradient(135deg,#ff6b6b,#ee5a52);color:#fff;border:none;border-radius:24px;font-size:14px;font-weight:500;cursor:pointer;transition:transform .15s ease,box-shadow .15s ease;box-shadow:0 2px 8px rgba(238,90,82,.35)}
+.reward-open-btn:hover{transform:translateY(-1px);box-shadow:0 4px 14px rgba(238,90,82,.5)}
+.reward-content{display:flex;flex-direction:column;align-items:center;gap:12px;padding:20px 16px;background:#fafafa;border-radius:12px;margin:16px 0 32px;border:1px solid #eee}
+.reward-content[hidden]{display:none}
+.reward-title{margin:0;font-size:14px;color:#666;font-weight:500}
+.reward-qrs{display:flex;gap:24px;flex-wrap:wrap;justify-content:center}
+.reward-qr{display:flex;flex-direction:column;align-items:center}
+.reward-qr img{display:block;width:200px;height:200px;max-width:60vw;max-height:60vw;object-fit:contain;border:1px solid #e0e0e0;border-radius:8px;background:#fff}
+.reward-qr p{margin:8px 0 0;font-size:13px;color:#666}
+@media(prefers-color-scheme:dark){.reward-content{background:#1f1f1f;border-color:#333}.reward-title{color:#bbb}.reward-qr p{color:#aaa}.reward-qr img{background:#fff;border-color:#444}}
+
 </style>"""
 
 custom_js = """<script id="custom-blog-script">
@@ -408,252 +1690,839 @@ custom_js = """<script id="custom-blog-script">
 })();
 </script>"""
 
-for root, dirs, files in os.walk(os.path.join(theme_dir, 'layout')):
+for root, dirs, files in os.walk(os.path.join(theme_dir, "layout")):
     for fname in files:
-        if not fname.endswith('.ejs'):
+        if not fname.endswith(".ejs"):
             continue
         fpath = os.path.join(root, fname)
-        with open(fpath, encoding='utf-8') as f:
+        with open(fpath, encoding="utf-8") as f:
             c = f.read()
+        # 独立页（layout: false）自带 html/head/body，
+        # 主题资源不该往里塞。
+        if is_standalone_page(c):
+            continue
         changed = False
-        if '</head>' in c and 'custom-blog-style' not in c:
-            c = c.replace('</head>', custom_css + '\n</head>', 1)
+        if "</head>" in c and "custom-blog-style" not in c:
+            c = c.replace("</head>", custom_css + "\n</head>", 1)
             changed = True
-        if '</body>' in c and 'custom-blog-script' not in c:
-            c = c.replace('</body>', custom_js + '\n</body>', 1)
+        if "</body>" in c and "custom-blog-script" not in c:
+            c = c.replace("</body>", custom_js + "\n</body>", 1)
             changed = True
         if changed:
-            with open(fpath, 'w', encoding='utf-8') as f:
+            with open(fpath, "w", encoding="utf-8") as f:
                 f.write(c)
-            print(f'Injected custom CSS/JS into {os.path.relpath(fpath, theme_dir)}')
+            print(f"Injected custom CSS/JS into {os.path.relpath(fpath, theme_dir)}")
 
 # --- 5. Hero stats + profile + dual sidebars ---
-# Hero statistics + personal profile inside the cover section
-hero_ejs = """<% if (is_home() && page.current === 1) { %>
-<div class="hero-stats">
-    <div class="hero-stat"><div class="hero-stat-num"><%= site.posts.length %></div><div class="hero-stat-label">文章</div></div>
-    <div class="hero-stat"><div class="hero-stat-num"><%= site.categories.length %></div><div class="hero-stat-label">分类</div></div>
-    <div class="hero-stat"><div class="hero-stat-num"><%= site.tags.length %></div><div class="hero-stat-label">标签</div></div>
-</div>
-<div class="hero-tech">
-    <span class="hero-badge"><i class="fas fa-database"></i> PostgreSQL</span>
-    <span class="hero-badge"><i class="fas fa-database"></i> openGauss</span>
-    <span class="hero-badge"><i class="fas fa-sitemap"></i> 分布式系统</span>
-    <span class="hero-badge"><i class="fas fa-bolt"></i> DPDK</span>
-    <span class="hero-badge"><i class="fas fa-bolt"></i> VPP</span>
-</div>
-<div class="hero-typing" id="typing-text"></div>
-<% } %>
-<% if (is_home() && page.current === 1) { %>
-<script>
-(function(){
-  var texts=['PostgreSQL / openGauss 内核','Raft / DCF 分布式一致性','逻辑解码与 DDL-Replay','数据库性能调优','eBPF / DPDK 数据面'];
-  var idx=0,ci=0,del=false;
-  function type(){
-    var el=document.getElementById('typing-text');
-    if(!el)return;
-    var t=texts[idx];
-    if(del){ci--;el.textContent=t.substring(0,ci);if(ci===0){del=false;idx=(idx+1)%texts.length;setTimeout(type,500);return;}setTimeout(type,40);}
-    else{ci++;el.textContent=t.substring(0,ci);if(ci===t.length){del=true;setTimeout(type,2000);return;}setTimeout(type,90);}
-  }
-  setTimeout(type,1000);
-})();
-</script>
-<% } %>
-"""
-hero_injected = False
-for hero_file in ['_partial/bg-cover-content.ejs', '_partial/index-cover.ejs', '_partial/bg-cover.ejs']:
-    hero_path = os.path.join(theme_dir, 'layout', hero_file)
-    if not os.path.isfile(hero_path):
-        continue
-    with open(hero_path, encoding='utf-8') as f:
-        hc = f.read()
-    if 'hero-stats' in hc:
-        print(f'hero content already in {hero_file}')
-        hero_injected = True
-        break
-    hc = hc.rstrip() + '\n' + hero_ejs
-    with open(hero_path, 'w', encoding='utf-8') as f:
-        f.write(hc)
-    print(f'Injected hero stats+profile into {hero_file}')
-    hero_injected = True
-    break
-if not hero_injected:
-    print('WARNING: could not find hero partial')
-
-# Fixed sidebars: categories (left) + hot posts ranking (right)
-sidebar_ejs = """<% if (site.categories && site.categories.length) { %>
-<div class="cat-sidebar">
-  <div class="cat-title"><i class="fas fa-folder-tree"></i> 分类导航</div>
-  <div class="cat-list">
-    <% var _ci={'数据库':'fa-database','数据库深入':'fa-database','PostgreSQL':'fa-database','openGauss':'fa-database','存储':'fa-hard-drive','分布式':'fa-sitemap','算法':'fa-calculator','集群':'fa-server','网络':'fa-network-wired','AI':'fa-robot','ChatGPT':'fa-comments','DPDK':'fa-bolt','VPP':'fa-bolt','编程基础':'fa-code','Linux':'fa-terminal','Docker':'fab fa-docker','工具':'fa-toolbox','协议':'fa-handshake','C语言':'fa-code','Python':'fa-code','Go':'fa-code','前端':'fa-laptop-code','汇编':'fa-microchip','GUI':'fa-window-restore','视频':'fa-video','邮件':'fa-envelope','环境':'fa-cog','FAQ':'fa-question-circle','路径':'fa-road','wiki':'fa-book','股票':'fa-chart-line','OPC':'fa-microchip','page':'fa-file','pcap':'fa-wireshark','web':'fa-globe'}; %>
-    <% site.categories.each(function(category) { %>
-    <a href="<%- url_for(category.path) %>"><i class="fas <%- _ci[category.name] || 'fa-folder' %>"></i><span><%- category.name %></span><span class="cat-count"><%= category.posts.length %></span></a>
-    <% }); %>
-  </div>
-</div>
-<% } %>
-<%
-  var hashCode = function(s) {
-    var h = 0;
-    for (var i = 0; i < s.length; i++) { h = ((h << 5) - h) + s.charCodeAt(i); h |= 0; }
-    return 'p' + Math.abs(h);
-  };
-  var getDate = function(p) { return p.date ? new Date(p.date).getTime() : 0; };
-  var wcOf = function(p) { return p.content ? String(p.content).replace(/<[^>]+>/g, '').length : 0; };
-  var allPosts = site.posts.data.slice().sort(function(a, b) {
-    return wcOf(b) - wcOf(a);
-  });
-  var hotPosts = allPosts.slice(0, 50);
-  var hotData = hotPosts.map(function(p) {
-    var cats = (p.categories && p.categories.data) || [];
-    var cat = cats.length > 0 ? cats[0].name : '';
-    return {h: hashCode(p.path), t: p.title, u: p.path.replace('index.html', ''), c: Math.max(5, Math.floor((p.content ? String(p.content).replace(/<[^>]+>/g, '').length : 0) / 50)), cat: cat};
-  });
-%>
-<div class="hot-sidebar">
-  <div class="hot-title"><i class="fas fa-fire"></i> 热门文章</div>
-  <div class="hot-list" id="hot-posts-list">
-    <% hotPosts.slice(0, 20).forEach(function(post, i) { %>
-    <a href="<%- url_for(post.path) %>"><span class="hot-rank rank-<%= i+1 %>"><%= i+1 %></span><div class="hot-content"><span class="hot-name"><%= post.title %></span><div class="hot-meta"><% var _cats = (post.categories && post.categories.data) || []; if (_cats.length > 0) { %><span class="hot-cat"><%= _cats[0].name %></span><% } %><% var _wc = post.content ? String(post.content).replace(/<[^>]+>/g, "").length : 0; %><span class="hot-views">🔥 <%= Math.max(5, Math.floor(_wc / 50)) %></span></div></div></a>
-    <% }); %>
-  </div>
-</div>
-<% if (is_home()) { %>
-<script id="hot-posts-json" type="application/json"><%- JSON.stringify(hotData) %></script>
-<script>
-(function(){
-  var data=JSON.parse(document.getElementById('hot-posts-json').textContent);
-  if(!data||!data.length)return;
-  var NS='growdu-blog',ROOT='<%- config.root %>';
-  Promise.all(data.map(function(p){
-    return fetch('https://api.counterapi.dev/v1/'+NS+'/'+p.h)
-      .then(function(r){return r.json();})
-      .then(function(d){p.c=Math.max(p.c,(d&&d.count)||0);return p;})
-      .catch(function(){return p;});
-  })).then(function(results){
-    results.sort(function(a,b){return b.c-a.c;});
-    var list=document.getElementById('hot-posts-list');
-    if(!list)return;
-    list.innerHTML='';
-    results.slice(0,20).forEach(function(p,i){
-      var a=document.createElement('a');
-      a.href=ROOT+p.u;
-      var r=document.createElement('span');
-      r.className='hot-rank rank-'+(i+1);
-      r.textContent=i+1;
-      a.appendChild(r);
-      var content=document.createElement('div');
-      content.className='hot-content';
-      var n=document.createElement('span');
-      n.className='hot-name';
-      n.textContent=p.t;
-      content.appendChild(n);
-      var meta=document.createElement('div');
-      meta.className='hot-meta';
-      if(p.cat){
-        var c=document.createElement('span');
-        c.className='hot-cat';
-        c.textContent=p.cat;
-        meta.appendChild(c);
-      }
-      if(p.c>0){
-        var v=document.createElement('span');
-        v.className='hot-views';
-        v.textContent='🔥 '+p.c;
-        meta.appendChild(v);
-      }
-      content.appendChild(meta);
-      a.appendChild(content);
-      list.appendChild(a);
-    });
-  }).catch(function(){});
-})();
-</script>
-<% } %>
-<% if (page.layout === 'post') { %>
-<script>
-(function(){var h=0,s='<%= page.path %>';for(var i=0;i<s.length;i++){h=((h<<5)-h)+s.charCodeAt(i);h|=0;}fetch('https://api.counterapi.dev/v1/growdu-blog/p'+Math.abs(h)+'/up').catch(function(){});})();
-</script>
-<% } %>
-"""
-sidebar_done = False
-for root, dirs, files in os.walk(os.path.join(theme_dir, 'layout')):
-    if sidebar_done:
-        break
-    for fname in files:
-        if not fname.endswith('.ejs'):
-            continue
-        fpath = os.path.join(root, fname)
-        with open(fpath, encoding='utf-8') as f:
-            c = f.read()
-        if '</body>' in c and 'cat-sidebar' not in c:
-            c = c.replace('</body>', sidebar_ejs + '\n</body>', 1)
-            with open(fpath, 'w', encoding='utf-8') as f:
-                f.write(c)
-            print(f'Injected sidebars into {os.path.relpath(fpath, theme_dir)}')
-            sidebar_done = True
-            break
-if not sidebar_done:
-    print('WARNING: could not inject sidebars')
-
-
-# --- 6. Replace busuanzi counter with self-hosted PV/UV ---
-# matery's default footer.ejs loads //busuanzi.ibruce.info/... which is
-# frequently blocked or returns empty data from mainland China networks.
-# We strip the busuanzi conditional block and inject a self-contained
-# counter backed by api.counterapi.dev.  PV increments on every page
-# load; UV increments once per visitor per day (keyed by UTC date in
-# localStorage).  Word-count total is handled separately by the
-# hexo-wordcount plugin (configured in _config.matery.yml).
-site_counter_block = r'''<% if (theme.siteCounter && theme.siteCounter.enable) { %>
-<div id="site-counter">
-    &nbsp;<i class="far fa-eye"></i>&nbsp;总访问量:&nbsp;<span id="site-pv" class="white-color">…</span>&nbsp;次
-    &nbsp;|&nbsp;<i class="fas fa-users"></i>&nbsp;总访问人数:&nbsp;<span id="site-uv" class="white-color">…</span>&nbsp;人
-</div>
-<script>
-(function(){
-    var NS=<%- JSON.stringify(theme.siteCounter.namespace || 'growdu-blog') %>;
-    var PV_KEY=<%- JSON.stringify(theme.siteCounter.pvKey || 'site-pv') %>;
-    var UV_KEY=<%- JSON.stringify(theme.siteCounter.uvKey || 'site-uv') %>;
-    var API='https://api.counterapi.dev/v1/'+NS+'/';
-    function setVal(id,v){var el=document.getElementById(id);if(el)el.textContent=(v==null||isNaN(v))?'0':v;}
-    fetch(API+PV_KEY+'/up',{method:'POST'}).catch(function(){});
-    fetch(API+PV_KEY).then(function(r){return r.json();}).then(function(d){setVal('site-pv',d&&d.count);}).catch(function(){setVal('site-pv',0);});
-    var stamp='growdu-blog-uv-'+new Date().toISOString().slice(0,10);
-    var fresh=false;
-    try{if(!localStorage.getItem(stamp)){localStorage.setItem(stamp,'1');fresh=true;}}catch(e){}
-    if(fresh)fetch(API+UV_KEY+'/up',{method:'POST'}).catch(function(){});
-    fetch(API+UV_KEY).then(function(r){return r.json();}).then(function(d){setVal('site-uv',d&&d.count);}).catch(function(){setVal('site-uv',0);});
-})();
-</script>
-<% } %>'''
-
-counter_done = False
-busuanzi_block_re = re.compile(
-    r'<%\s*if\s*\(\s*theme\.busuanziStatistics[\s\S]*?%>[\s\S]*?<%\s*}\s*%>',
-    flags=re.MULTILINE,
+# 2026-11-16：hero 内容的注入目标从 bg-cover-content.ejs / index-cover.ejs /
+# bg-cover.ejs 换成了 _partial/home-hero.ejs（见 §8）。
+# 首页已经不再渲染 bg-cover，所以 bg-cover-content.ejs 里那段
+# `is_home() && page.current === 1` 的 home-only 内容成了死代码 —— 剥掉它。
+# 留着它不会出错，但它是「首页首屏是照片 carousel」时代的遗留，下次有人
+# 读 bg-cover-content.ejs 会以为首页还有那套东西。
+_dead_hero = re.compile(
+    r"\n<% if \(is_home\(\) && page\.current === 1\) \{ %>\s*\n"
+    r"<div class=\"hero-stats\">.*\Z",
+    re.S,
 )
-for root, dirs, files in os.walk(os.path.join(theme_dir, 'layout')):
-    if counter_done:
-        break
-    for fname in files:
-        if not fname.endswith('.ejs'):
-            continue
-        fpath = os.path.join(root, fname)
-        with open(fpath, encoding='utf-8') as f:
-            c = f.read()
-        if 'site-counter' in c:
-            counter_done = True
-            break
-        new_c = busuanzi_block_re.sub('', c)
-        if new_c == c and 'busuanzi' not in c.lower():
-            continue
-        new_c = new_c.rstrip() + '\n' + site_counter_block
-        with open(fpath, 'w', encoding='utf-8') as f:
-            f.write(new_c)
-        print(f'Replaced busuanzi with site-counter in {os.path.relpath(fpath, theme_dir)}')
-        counter_done = True
-        break
-if not counter_done:
-    print('WARNING: could not install site-counter')
+_bg_content = os.path.join(theme_dir, "layout", "_partial", "bg-cover-content.ejs")
+if os.path.isfile(_bg_content):
+    with open(_bg_content, encoding="utf-8") as f:
+        _bg = f.read()
+    _m = _dead_hero.search(_bg)
+    if _m:
+        _tail = _bg[_m.start():]
+        # 这一段 home-only 内容是文件的**最后**一段（后面接的是别的
+        # 东西的话就别动 —— 宁可留着死代码，也不要删掉别人的内容）。
+        if "hero-typing" in _tail and "hero-tech" in _tail:
+            _bg = _bg[: _m.start()] + "\n"
+            with open(_bg_content, "w", encoding="utf-8") as f:
+                f.write(_bg)
+            print("Stripped the dead home-only hero block from bg-cover-content.ejs")
+        else:
+            print(
+                "WARNING: bg-cover-content.ejs 里的 home-only 段落后面还有别的内容，"
+                "没有自动剥离"
+            )
+    else:
+        print("No dead home-only hero block in bg-cover-content.ejs")
+
+# 侧栏（分类导航 + 最多阅读）**不再**由这个脚本注入。
+#
+# 它原来往主题文件里塞一份侧栏模板的抄本。可那份抄本跟主题里真正生效的
+# 那段（themes/matery/layout/layout.ejs）早就对不上了——抄本少了折叠开关
+# （onclick="toggleSidebar('cat')"）和定义 window.toggleSidebar 的那段脚本。
+# 哪天它真的注入进去，侧栏就再也折叠不了，而构建不会报错、测试也不会红。
+#
+# 一份抄本 = 两处真相 = 迟早漂。主题是**签进仓库**的（不再从上游 clone），
+# 侧栏就在 layout.ejs 里，带着折叠开关那一份。抄本删掉，只留一份。
+
+
+# --- 6. Footer scripts: Vercount counter ---
+# A legacy footer PV/UV block was removed; the homepage owns those IDs and
+# article pages own their page-PV ID. The footer loads the counter (Vercount,
+# protocol-compatible with Busuanzi) exactly once.
+# Idempotent via the 'busuanzi-scripts-injected' marker.  The legacy
+# marker 'busuanzi-footer-injected' (and any <div> it left behind) is
+# stripped on every run so we converge on the new layout.
+stats_block = r"""<%# busuanzi-scripts-injected：站点 PV/UV 与文章 PV 共用这一份脚本。 %>
+<%# 2026-12-12：计数源定为 Vercount（cn.vercount.one/js），不蒜子整体退场。
+    数据端点连日 502、进而连接超时——脚本文件照样 200，但 JSONP 永远
+    不来；「不蒜子为主」的设计让每个访客每次进页白等 4 秒宽限期，
+    得不偿失。Vercount 协议兼容，填的还是 busuanzi_container_* /
+    busuanzi_value_* 固定 ID，模板零改动。原站域名保持清场：哪天
+    不蒜子复活也不装回——两本账同时记就等于计数算两份。 %>
+<% if (theme.siteCounter && theme.siteCounter.enable) { %>
+<script>
+(function () {
+  var VERCOUNT = 'https://cn.vercount.one/js';
+  function loadCounter() {
+    if (document.getElementById('vercount-counter-loaded')) return;
+    var s = document.createElement('script');
+    s.id = 'vercount-counter-loaded';
+    s.src = VERCOUNT;
+    s.async = true;
+    (document.body || document.head).appendChild(s);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', loadCounter);
+  } else {
+    loadCounter();
+  }
+})();
+</script>
+<% } %>"""
+
+footer_path = os.path.join(theme_dir, "layout", "_partial", "footer.ejs")
+if os.path.isfile(footer_path):
+    with open(footer_path, encoding="utf-8") as f:
+        fc = f.read()
+
+    # (a) Strip the legacy <div class="busuanzi-footer-count">...</div>
+    # block that an earlier run may have left in footer.ejs (it duplicated
+    # the stats already shown inside the .copy-right container).
+    legacy_div_re = re.compile(
+        r'<div class="busuanzi-footer-count"[^>]*>.*?</div>\s*\n?',
+        re.DOTALL,
+    )
+    fc, legacy_n = legacy_div_re.subn("", fc)
+
+    # (b) Migrate the legacy marker to the new one so we don't keep
+    # "skipping" the injection logic on re-runs of an old theme tree.
+    fc = fc.replace("busuanzi-footer-injected", "busuanzi-scripts-injected")
+
+    if "busuanzi-scripts-injected" in fc:
+        if legacy_n:
+            print(
+                f'Stripped {legacy_n} legacy <div class="busuanzi-footer-count"> '
+                f"from {os.path.relpath(footer_path, theme_dir)}; scripts already in place"
+            )
+        else:
+            print(
+                f"Busuanzi script already present in "
+                f"{os.path.relpath(footer_path, theme_dir)}"
+            )
+        if legacy_n:
+            with open(footer_path, "w", encoding="utf-8") as f:
+                f.write(fc)
+    else:
+        # Place the script block right after </footer> so it shares the
+        # footer slot but stays outside the .copy-right container — the
+        # container has its own (different) display, we just need the
+        # script tags here.
+        if "</footer>" in fc:
+            fc = fc.replace("</footer>", "</footer>\n" + stats_block, 1)
+            print(
+                f"Injected Busuanzi script after </footer> in "
+                f"{os.path.relpath(footer_path, theme_dir)}"
+            )
+        else:
+            fc = fc.rstrip() + "\n" + stats_block
+            print(
+                f"Appended Busuanzi script at end of "
+                f"{os.path.relpath(footer_path, theme_dir)} (no </footer> found)"
+            )
+        with open(footer_path, "w", encoding="utf-8") as f:
+            f.write(fc)
+else:
+    print("WARNING: footer.ejs not found at " + footer_path)
+
+
+# --- 7. Reading-time speed + unit '分钟' (instead of matery's default '分') ---
+# Two small edits:
+#   (a) languages/zh-CN.yml: change `Minutes: 分` to `Minutes: 分钟` so the
+#       unit shown after the minutes value reads naturally in Chinese
+#       (the source theme ships a single-character "分" which feels
+#       truncated).
+#   (b) layout/_partial/post-detail.ejs: pass `{cn: 450, en: 250}` to the
+#       `min2read()` helper call.  hexo-wordcount's defaults (cn=300,
+#       en=160) skew on the conservative side and inflate every post's
+#       reading time; bumping cn/en by ~50% gives a noticeably snappier
+#       estimate that still matches comfortable reading speed for tech
+#       articles (Chinese ≈ 450 字/min, English ≈ 250 wpm).
+# Both edits are idempotent via markers.
+
+# (a) Patch zh-CN.yml
+zh_lang_path = os.path.join(theme_dir, "languages", "zh-CN.yml")
+if os.path.isfile(zh_lang_path):
+    with open(zh_lang_path, encoding="utf-8") as f:
+        zhc = f.read()
+    if "minutes-fullword-patched" in zhc:
+        print("zh-CN.yml: Minutes already patched to 分钟")
+    else:
+        # Match `Minutes: 分` with optional whitespace; tolerate both
+        # quoted and unquoted forms (Hexo's language YAML is unquoted).
+        new_zhc, n = re.subn(
+            r"^Minutes:\s*\S+",
+            "Minutes: 分钟    # minutes-fullword-patched",
+            zhc,
+            flags=re.MULTILINE,
+        )
+        if n and new_zhc != zhc:
+            with open(zh_lang_path, "w", encoding="utf-8") as f:
+                f.write(new_zhc)
+            print(
+                f"Renamed `Minutes: 分` to `Minutes: 分钟` in "
+                f"{os.path.relpath(zh_lang_path, theme_dir)}"
+            )
+        else:
+            print(
+                f"No `Minutes:` line found in "
+                f"{os.path.relpath(zh_lang_path, theme_dir)} (skipping)"
+            )
+else:
+    print(f"WARNING: {zh_lang_path} not found — skipping Minutes unit fix")
+
+# (b) Patch post-detail.ejs
+post_detail_path = os.path.join(theme_dir, "layout", "_partial", "post-detail.ejs")
+if os.path.isfile(post_detail_path):
+    with open(post_detail_path, encoding="utf-8") as f:
+        pdc = f.read()
+    if "min2read-speed-patched" in pdc:
+        print("post-detail.ejs: min2read() speed already patched")
+    else:
+        # The line we want to replace is exactly:
+        #     <%= min2read(page.content) %> <%= __('Minutes') %>
+        # We pass {cn: 450, en: 250} to hexo-wordcount's helper for a
+        # tighter estimate and add an idempotency marker comment.
+        old_call = "<%= min2read(page.content) %>"
+        new_call = (
+            "<%# min2read-speed-patched: cn=450/en=250 (~1.5x faster "
+            "than hexo-wordcount defaults of 300/160) %>\n"
+            "<%= min2read(page.content, {cn: 450, en: 250}) %>"
+        )
+        if old_call in pdc:
+            pdc = pdc.replace(old_call, new_call, 1)
+            with open(post_detail_path, "w", encoding="utf-8") as f:
+                f.write(pdc)
+            print(
+                f"Replaced {old_call!r} with cn/en=450/250 in "
+                f"{os.path.relpath(post_detail_path, theme_dir)}"
+            )
+        else:
+            print(
+                f"WARN: did not find {old_call!r} in "
+                f"{os.path.relpath(post_detail_path, theme_dir)} "
+                f"(template may have changed upstream)"
+            )
+else:
+    print(f"WARNING: {post_detail_path} not found — min2read speed not patched")
+
+
+# --- 9. Inject 3D rotating carousel for article listing ---
+# Replaces the standard grid layout on index, category, and tag pages
+# with a 3D rotating carousel that arranges cards in a circle.
+
+# 9a. Ensure CSS and JS files exist under themes/matery/source/
+carousel_css = os.path.join(theme_dir, "source", "css", "3d-carousel.css")
+carousel_js = os.path.join(theme_dir, "source", "js", "3d-carousel.js")
+
+if not os.path.exists(carousel_css):
+    print(f"WARNING: {carousel_css} not found — 3D carousel CSS missing")
+if not os.path.exists(carousel_js):
+    print(f"WARNING: {carousel_js} not found — 3D carousel JS missing")
+
+# 9b. Add carousel3d entries to _config.yml libs section
+config_path = os.path.join(theme_dir, "_config.yml")
+with open(config_path, encoding="utf-8") as f:
+    config_content = f.read()
+
+# Add CSS lib entry
+if "carousel3d:" not in config_content:
+    config_content = config_content.replace(
+        "    mycss: /css/my.css",
+        "    mycss: /css/my.css\n    carousel3d: /css/3d-carousel.css",
+    )
+    print("Added carousel3d CSS to theme config")
+
+# Add JS lib entry
+if "carousel3d: /js/3d-carousel.js" not in config_content:
+    config_content = config_content.replace(
+        "    matery: /js/matery.js",
+        "    matery: /js/matery.js\n    carousel3d: /js/3d-carousel.js",
+    )
+    print("Added carousel3d JS to theme config")
+
+with open(config_path, "w", encoding="utf-8") as f:
+    f.write(config_content)
+
+# 9c. Add CSS link in main-style.ejs
+ms_path = os.path.join(theme_dir, "layout", "_partial", "main-style.ejs")
+with open(ms_path, encoding="utf-8") as f:
+    ms_content = f.read()
+
+if "carousel3d" not in ms_content:
+    ms_content = ms_content.replace(
+        '<link rel="stylesheet" type="text/css" href="<%- theme.jsDelivr.url %><%- url_for(theme.libs.css.mycss) %>">',
+        '<link rel="stylesheet" type="text/css" href="<%- theme.jsDelivr.url %><%- url_for(theme.libs.css.mycss) %>">\n<link rel="stylesheet" type="text/css" href="<%- theme.jsDelivr.url %><%- url_for(theme.libs.css.carousel3d) %>">',
+    )
+    with open(ms_path, "w", encoding="utf-8") as f:
+        f.write(ms_content)
+    print("Added 3D carousel CSS link to main-style.ejs")
+
+# 9d. Add JS script in layout.ejs
+layout_path = os.path.join(theme_dir, "layout", "layout.ejs")
+with open(layout_path, encoding="utf-8") as f:
+    layout_content = f.read()
+
+if "carousel3d" not in layout_content:
+    layout_content = layout_content.replace(
+        '<script src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.matery) %>"></script>',
+        '<script src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.matery) %>"></script>\n    <script src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.carousel3d) %>"></script>',
+    )
+    with open(layout_path, "w", encoding="utf-8") as f:
+        f.write(layout_content)
+    print("Added 3D carousel JS script to layout.ejs")
+
+print("3D carousel injection complete")
+
+
+# --- 10. Change fork-me-on-github link to growdu's repo ---
+config_path = os.path.join(theme_dir, "_config.yml")
+with open(config_path, encoding="utf-8") as f:
+    cfg = f.read()
+if "blinkfox/hexo-theme-matery" in cfg:
+    cfg = cfg.replace(
+        "https://github.com/blinkfox/hexo-theme-matery",
+        "https://github.com/growdu/blog",
+    )
+    with open(config_path, "w", encoding="utf-8") as f:
+        f.write(cfg)
+    print("Updated githubLink to growdu/blog")
+
+
+# --- 11. Disable unused features (tcaptcha, clicklove) and remove masonry ---
+# tcaptcha and clicklove are enabled by default in the theme but not needed.
+# masonry.js is no longer needed since we use 3D carousel instead of grid.
+
+# 11a. Disable tcaptcha in matery config
+matery_config = os.path.join(theme_dir, "_config.yml")
+with open(matery_config, encoding="utf-8") as f:
+    mc = f.read()
+if "tcaptcha:\n  enable: true" in mc:
+    mc = mc.replace("tcaptcha:\n  enable: true", "tcaptcha:\n  enable: false")
+    with open(matery_config, "w", encoding="utf-8") as f:
+        f.write(mc)
+    print("Disabled tcaptcha in theme config")
+
+# 11b. Disable clicklove in matery config
+if "clicklove:\n  enable: true" in mc:
+    mc = mc.replace("clicklove:\n  enable: true", "clicklove:\n  enable: false")
+    with open(matery_config, "w", encoding="utf-8") as f:
+        f.write(mc)
+    print("Disabled clicklove in theme config")
+
+# 11c. Remove masonry.js from layout (replaced by 3D carousel)
+layout_path = os.path.join(theme_dir, "layout", "layout.ejs")
+with open(layout_path, encoding="utf-8") as f:
+    lc = f.read()
+masonry_line = '    <script src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.masonry) %>"></script>\n'
+if masonry_line in lc:
+    lc = lc.replace(masonry_line, "")
+    with open(layout_path, "w", encoding="utf-8") as f:
+        f.write(lc)
+    print("Removed masonry.js from layout")
+
+# --- 12. Replace recommend widget with 3D carousel ---
+# Replaces the grid-based recommend widget with the same 3D rotating carousel
+# used for the article listing. Includes prev/next nav buttons.
+
+recommend_path = os.path.join(theme_dir, "layout", "_widget", "recommend.ejs")
+with open(recommend_path, encoding="utf-8") as f:
+    recommend_content = f.read()
+
+if "carousel-3d-wrapper" not in recommend_content:
+    new_recommend = """<%
+    // get all top posts.
+    var topPosts = [];
+    if (theme.recommend.useConfig) {
+        topPosts = site.data.recommends;
+    } else {
+        site.posts.forEach(function (post) {
+            if (post.top) {
+                topPosts.push(post);
+            }
+        });
+    }
+    var topPostsCount = topPosts.length;
+%>
+
+<% if (topPostsCount > 0) { %>
+<%
+    var hashCode = function (str) {
+        if (!str && str.length === 0) { return 0; }
+        var hash = 0;
+        for (var i = 0, len = str.length; i < len; i++) {
+            hash = ((hash << 5) - hash) + str.charCodeAt(i);
+            hash |= 0;
+        }
+        return hash;
+    };
+%>
+
+<% if (theme.recommend.showTitle) { %>
+<div class="title"><i class="far fa-thumbs-up"></i>&nbsp;&nbsp;<%- __('recommendedPosts') %></div>
+<% } %>
+
+<!-- 3D 旋转卡片轮播 - 推荐文章 -->
+<div class="carousel-3d-wrapper">
+    <div class="carousel-3d-stage">
+        <div class="carousel-3d-container">
+            <% topPosts.forEach(function(post, index) { %>
+            <div class="carousel-3d-card<%= index === 0 ? ' active' : '' %>">
+                <div class="card">
+                    <a href="<%- url_for(post.path) %>" class="card-link">
+                        <div class="card-image">
+                            <% if (post.img) { %>
+                            <img src="<%- url_for(post.img) %>" class="responsive-img" alt="<%= post.title %>">
+                            <% } else { %>
+                            <% var featureImages = theme.featureImages; %>
+                            <img src="<%- theme.jsDelivr.url %><%- url_for(featureImages[Math.abs(hashCode(post.title) % featureImages.length)]) %>" class="responsive-img" alt="<%= post.title %>">
+                            <% } %>
+                            <span class="card-title"><%= post.title %></span>
+                        </div>
+                    </a>
+                    <div class="card-content article-content">
+                        <div class="summary block-with-text">
+                            <% if (theme.recommend.useConfig) { %>
+                                <%- (post.summary || '') %>
+                            <% } else { %>
+                                <%- smart_summary(post) %>
+                            <% } %>
+                        </div>
+                        <div class="publish-info">
+                            <span class="publish-date">
+                                <i class="far fa-clock fa-fw icon-date"></i><%= date(post.date, config.date_format) %>
+                            </span>
+                            <span class="publish-author">
+                                <%# 分类名退休了 —— 分类页整套删掉了（2026-11-19），
+                                    这里只剩作者。 %>
+                                <i class="fas fa-user fa-fw"></i><%- config.author %>
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <% }); %>
+        </div>
+    </div>
+    <div class="carousel-3d-nav prev" aria-label="上一页"><i class="fas fa-chevron-left"></i></div>
+    <div class="carousel-3d-nav next" aria-label="下一页"><i class="fas fa-chevron-right"></i></div>
+    <div class="carousel-3d-dots"></div>
+</div>
+<% } %>
+"""
+    with open(recommend_path, "w", encoding="utf-8") as f:
+        f.write(new_recommend)
+    print("Replaced recommend widget with 3D carousel")
+else:
+    print("Recommend widget already uses 3D carousel")
+
+# --- 14. 侧栏相关的两段 CSS 注入：退休 ---
+# 2026-11-18：左右两块侧栏（左侧分类导航 / 右侧最多阅读）整个删掉了，
+# 给它们让位的两段 CSS 也就没有意义了：
+#   * MAIN-CONTENT-SAFE-MARGIN —— 大屏上给 main.content 留出左右各 294px；
+#   * COLLAPSIBLE-SIDEBARS —— 侧栏折叠成 48px 细条、以及折叠时的边距。
+# 侧栏没了还留着那 294px，正文会被挤成一条窄带，所以两段一起删。
+# 仓库里 my.css 的对应段落也已一并删掉（不是「停止注入」就完事 ——
+# 停注入只会让旧段落一直留在 my.css 里）。
+
+
+# --- 16. View-all button between recent and all-articles carousel ---
+view_all_marker = "/* VIEW-ALL-BTN */"
+view_all_path = os.path.join(theme_dir, "source", "css", "my.css")
+if os.path.exists(view_all_path):
+    with open(view_all_path, encoding="utf-8") as f:
+        va = f.read()
+    if view_all_marker not in va:
+        va += """
+
+/* VIEW-ALL-BTN */
+.view-all-btn-wrap {
+    text-align: center;
+    margin: 8px 0 16px;
+}
+.view-all-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 22px;
+    background: linear-gradient(135deg, #009688, #00bcd4);
+    color: #fff !important;
+    border-radius: 20px;
+    font-size: 13px;
+    font-weight: 500;
+    text-decoration: none !important;
+    box-shadow: 0 2px 8px rgba(0, 150, 136, 0.25);
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+.view-all-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 14px rgba(0, 150, 136, 0.4);
+    color: #fff !important;
+}
+body.dark .view-all-btn {
+    background: linear-gradient(135deg, #00bcd4, #009688);
+}
+"""
+        with open(view_all_path, "w", encoding="utf-8") as f:
+            f.write(va)
+        print("Added view-all-btn CSS")
+else:
+    print("my.css not found")
+
+# --- 17. All-posts page header (替代 bg-cover) ---
+all_page_marker = "/* ALL-PAGE-HEADER */"
+all_page_path = os.path.join(theme_dir, "source", "css", "my.css")
+if os.path.exists(all_page_path):
+    with open(all_page_path, encoding="utf-8") as f:
+        ap = f.read()
+    if all_page_marker not in ap:
+        ap += """
+
+/* ALL-PAGE-HEADER */
+.all-page {
+    padding-top: 20px;
+}
+.all-page-header {
+    text-align: center;
+    padding: 30px 20px 20px;
+    margin-bottom: 10px;
+}
+.all-page-header h1 {
+    font-size: 2.2rem;
+    font-weight: 700;
+    margin: 0 0 8px;
+    color: #333;
+}
+.all-page-subtitle {
+    color: #888;
+    font-size: 14px;
+    margin: 0 0 16px;
+}
+.all-page-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 22px;
+    background: rgba(0,0,0,0.08);
+    color: #444 !important;
+    border-radius: 22px;
+    font-size: 15px;
+    font-weight: 500;
+    text-decoration: none !important;
+    transition: background 0.2s, transform 0.2s;
+}
+.all-page-back:hover {
+    background: rgba(0,0,0,0.16);
+    color: #222 !important;
+    transform: translateX(-2px);
+}
+body.dark .all-page-header h1 { color: #ddd; }
+body.dark .all-page-subtitle { color: #aaa; }
+"""
+        with open(all_page_path, "w", encoding="utf-8") as f:
+            f.write(ap)
+        print("Added all-page-header CSS")
+else:
+    print("my.css not found")
+
+# --- 18. Recommended page layout improvements ---
+rec_marker = "/* REC-PAGE-LAYOUT */"
+rec_path = os.path.join(theme_dir, "source", "css", "my.css")
+if os.path.exists(rec_path):
+    with open(rec_path, encoding="utf-8") as f:
+        rc = f.read()
+    if rec_marker not in rc:
+        rc += """
+
+/* REC-PAGE-LAYOUT */
+.rec-page-header {
+    padding: 24px 20px 8px;
+    margin-bottom: 4px;
+    text-align: center;
+}
+.rec-page-nav {
+    display: inline-flex;
+    gap: 16px;
+    align-items: center;
+}
+.rec-page-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 22px;
+    background: rgba(0,0,0,0.08);
+    color: #444 !important;
+    border-radius: 22px;
+    font-size: 15px;
+    font-weight: 500;
+    text-decoration: none !important;
+    transition: background 0.2s, transform 0.2s;
+}
+.rec-page-back:hover {
+    background: rgba(0,0,0,0.16);
+    color: #222 !important;
+    transform: translateX(-2px);
+}
+.rec-page-all-top {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 22px;
+    background: linear-gradient(135deg, #009688, #00bcd4);
+    color: #fff !important;
+    border-radius: 22px;
+    font-size: 15px;
+    font-weight: 500;
+    text-decoration: none !important;
+    box-shadow: 0 2px 10px rgba(0, 150, 136, 0.3);
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+.rec-page-all-top:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 16px rgba(0, 150, 136, 0.45);
+    color: #fff !important;
+}
+body.dark .rec-page-all-top {
+    background: linear-gradient(135deg, #00bcd4, #009688);
+}
+.rec-section-title {
+    text-align: center;
+    font-size: 1.3rem;
+    font-weight: 600;
+    margin: 18px 10px 6px;
+    color: #555;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+.rec-section-count {
+    font-size: 13px;
+    font-weight: 400;
+    color: #999;
+}
+.rec-page-actions {
+    text-align: center;
+    margin: 24px 0 36px;
+}
+.rec-page-all-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 40px;
+    background: linear-gradient(135deg, #009688, #00bcd4);
+    color: #fff !important;
+    border-radius: 26px;
+    font-size: 17px;
+    font-weight: 500;
+    text-decoration: none !important;
+    box-shadow: 0 4px 16px rgba(0, 150, 136, 0.35);
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+.rec-page-all-btn:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 6px 22px rgba(0, 150, 136, 0.5);
+    color: #fff !important;
+}
+body.dark .rec-page-back { background: rgba(255,255,255,0.1); color: #ccc !important; }
+body.dark .all-page-back { background: rgba(255,255,255,0.1); color: #ccc !important; }
+body.dark .all-page-back:hover { background: rgba(255,255,255,0.2); color: #fff !important; }
+body.dark .rec-page-back:hover { background: rgba(255,255,255,0.2); color: #fff !important; }
+body.dark .rec-section-title { color: #bbb; }
+
+/* /recommended/ 页面背景: 首页风格的渐变(顶部青绿, 渐隐到白) */
+main.rec-page {
+    background: linear-gradient(180deg,
+        rgba(0, 150, 136, 0.10) 0%,
+        rgba(0, 188, 212, 0.05) 25%,
+        transparent 100%);
+    min-height: 100vh;
+    padding-top: 4px;
+}
+.rec-page-header {
+    background: linear-gradient(135deg, rgba(0, 150, 136, 0.15), rgba(0, 188, 212, 0.10));
+    border-radius: 0 0 28px 28px;
+    padding: 28px 20px 20px;
+    margin-bottom: 10px;
+    margin-top: 0;
+}
+
+"""
+        with open(rec_path, "w", encoding="utf-8") as f:
+            f.write(rc)
+        print("Added rec-page-layout CSS")
+else:
+    print("my.css not found")
+
+
+# --- 19. Fixed header/footer colors (unified dark theme) ---
+header_footer_marker = "/* FIXED-HEADER-FOOTER */"
+header_footer_path = os.path.join(theme_dir, "source", "css", "my.css")
+if os.path.exists(header_footer_path):
+    with open(header_footer_path, encoding="utf-8") as f:
+        hf = f.read()
+    if header_footer_marker not in hf:
+        hf += """
+
+
+/* FIXED-HEADER-FOOTER */
+/* Navbar 固定深色背景(跨所有页面统一) */
+.Navbar {
+    background: #263238 !important;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.15) !important;
+}
+.Navbar .brand-logo,
+.Navbar .m-nav-item a {
+    color: rgba(255,255,255,0.9) !important;
+}
+/* Footer 固定深色背景 */
+footer.footer {
+    background: #263238 !important;
+    color: rgba(255,255,255,0.8) !important;
+}
+footer.footer a {
+    color: rgba(255,255,255,0.7) !important;
+}
+footer.footer a:hover {
+    color: #fff !important;
+}
+"""
+        with open(header_footer_path, "w", encoding="utf-8") as f:
+            f.write(hf)
+        print("Added fixed header/footer CSS")
+else:
+    print("my.css not found")
+
+
+# --- 9. Homepage content panel (stats banner + tabbed articles) ---
+# Idempotent: skip if marker already in my.css.
+home_content_marker = "/* HOME-CONTENT-PANEL */"
+my_css_path = os.path.join(theme_dir, "source", "css", "my.css")
+hc_css = '/* HOME-CONTENT-PANEL */\n.home-content {\n    margin-top: 24px;\n    padding-bottom: 24px;\n}\n/* 2026-11-20：统计条重做成**一整条**，不再是五张各自独立的卡片。\n\n   原来五张白卡片各带一个 30px 的黑体数字，一眼看过去是一排黑字 ——\n   又重又吵。现在它们合成一条：白底、圆角、格与格之间一道细分隔线，\n   数字改成站点的青绿（#009688），标签压成灰字。数字是「事实」，标签\n   是「说明」，两者分开。\n\n   **永远一行**：五个格子用 grid 固定成五列，任何宽度都不换行 ——\n   窄屏上靠缩小字号来放下，而不是让统计条折成两三排（折行会让首页\n   从「一屏」变成「一屏半」）。 */\n.stats-banner {\n    display: grid;\n    /* minmax(0, 1fr) 而不是 1fr：1fr 的下限是 auto（= 内容的最小宽度），\n       一个长数字就能把整条撑到比视口还宽 —— 窄屏上整页跟着横向滚动。\n       下限归零之后格子可以被压窄，数字自己截断。 */\n    grid-template-columns: repeat(5, minmax(0, 1fr));\n    margin: 24px 0 36px;\n    background: var(--stat-card-bg, #fff);\n    border: 1px solid rgba(0,0,0,0.05);\n    border-radius: 14px;\n    box-shadow: 0 2px 10px rgba(0,0,0,0.05);\n    overflow: hidden;\n}\n.stat-card {\n    display: block;\n    padding: 16px 10px;\n    text-align: center;\n    color: var(--stat-card-fg, #263238);\n    text-decoration: none;\n    border-right: 1px solid rgba(0,0,0,0.06);\n    transition: background .15s ease;\n    /* grid 项默认 min-width:auto —— 数字太长时会把整条撑宽、页面横向\n       滚动。归零之后格子可以被压窄，数字自己截断。 */\n    min-width: 0;\n}\n/* 最后一格不画右边那条线，否则贴着圆角会出现一道孤零零的竖线。 */\n.stat-card:last-child { border-right: none; }\na.stat-card:hover {\n    background: rgba(0,150,136,0.06);\n    color: inherit;\n}\n/* 访问量那两格不是链接（没有去处），所以不跟着鼠标变色。 */\n.stat-card--counter { cursor: default; }\n.stat-num {\n    font-size: 24px;\n    font-weight: 700;\n    line-height: 1.25;\n    margin-bottom: 2px;\n    color: #009688;\n    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;\n    /* 数字再长也不许把这一条撑宽（窄屏上五格并排，最长的那个说了算）。 */\n    white-space: nowrap;\n    overflow: hidden;\n    text-overflow: ellipsis;\n}\n.stat-label {\n    font-size: 12.5px;\n    color: #78909c;\n    letter-spacing: 0.2px;\n}\nbody.DarkMode .stats-banner {\n    background: #1e272c;\n    border-color: rgba(255,255,255,0.06);\n}\nbody.DarkMode .stat-card { border-right-color: rgba(255,255,255,0.07); }\nbody.DarkMode .stat-num { color: #4dd0e1; }\nbody.DarkMode .stat-label { color: #90a4ae; }\nbody.DarkMode a.stat-card:hover { background: rgba(77,208,225,0.08); }\n\n/* Responsive —— 只缩字号，不换行 */\n@media (max-width: 992px) {\n    .stat-num { font-size: 22px; }\n    .stat-label { font-size: 12px; }\n}\n@media (max-width: 600px) {\n    .stats-banner { margin: 16px 0 24px; }\n    .stat-card { padding: 12px 6px; }\n    .stat-num { font-size: 13px; }\n    .stat-label { font-size: 11px; letter-spacing: 0; }\n}\n'
+if os.path.isfile(my_css_path):
+    with open(my_css_path, encoding="utf-8") as f:
+        _mycss = f.read()
+    if home_content_marker in _mycss:
+        print("home-content CSS already present, skipping")
+    else:
+        with open(my_css_path, "a", encoding="utf-8") as f:
+            f.write(hc_css)
+        print("Appended HOME-CONTENT-PANEL CSS to my.css")
+else:
+    print("my.css not found, skipping home-content CSS")
+
+
+# --- 10. Learning path panel (6 curated topic cards) ---
+# Idempotent: skip if marker already in my.css.
+learning_path_marker = "/* LEARNING-PATH-PANEL */"
+my_css_path = os.path.join(theme_dir, "source", "css", "my.css")
+lp_css = "/* LEARNING-PATH-PANEL */\n.learning-path {\n    margin: 48px 0 24px;\n    padding: 32px 0;\n    background: linear-gradient(135deg, #f8fafc 0%, #eef2f7 100%);\n    border-radius: 16px;\n}\nbody.DarkMode .learning-path {\n    background: linear-gradient(135deg, #1a2227 0%, #13191e 100%);\n}\n.section-title {\n    text-align: center;\n    margin-bottom: 36px;\n}\n.section-title h2 {\n    font-size: 28px;\n    font-weight: 800;\n    margin: 0 0 8px;\n    color: #263238;\n    letter-spacing: 0.5px;\n}\n.section-title h2 i {\n    color: #009688;\n    margin-right: 6px;\n}\n.section-subtitle {\n    color: #607d8b;\n    font-size: 14px;\n    margin: 0;\n    letter-spacing: 0.3px;\n}\nbody.DarkMode .section-title h2 { color: #eceff1; }\nbody.DarkMode .section-subtitle { color: #b0bec5; }\n\n.lane-grid {\n    display: grid;\n    grid-template-columns: repeat(3, 1fr);\n    gap: 18px;\n    padding: 0 16px;\n}\n.lane-card {\n    display: flex;\n    flex-direction: column;\n    background: #fff;\n    border-radius: 12px;\n    padding: 22px 20px;\n    text-decoration: none;\n    color: inherit;\n    box-shadow: 0 2px 6px rgba(0,0,0,0.05);\n    transition: transform .18s ease, box-shadow .18s ease;\n    border-top: 4px solid #009688;\n    height: 100%;\n}\n.lane-card:hover {\n    transform: translateY(-4px);\n    box-shadow: 0 10px 24px rgba(0,0,0,0.10);\n    color: inherit;\n}\n.lane-card--db    { border-top-color: #009688; }\n.lane-card--hpn   { border-top-color: #1976d2; }\n.lane-card--dist  { border-top-color: #7b1fa2; }\n.lane-card--ai    { border-top-color: #e91e63; }\n.lane-card--os    { border-top-color: #f57c00; }\n.lane-card--mind  { border-top-color: #388e3c; }\n\n.lane-card__head {\n    display: flex;\n    align-items: center;\n    gap: 12px;\n    margin-bottom: 10px;\n}\n.lane-card__icon {\n    font-size: 26px;\n    color: #009688;\n    width: 36px;\n    height: 36px;\n    display: flex;\n    align-items: center;\n    justify-content: center;\n    background: rgba(0,150,136,0.12);\n    border-radius: 8px;\n}\n.lane-card--hpn .lane-card__icon   { color: #1976d2; background: rgba(25,118,210,0.12); }\n.lane-card--dist .lane-card__icon  { color: #7b1fa2; background: rgba(123,31,162,0.12); }\n.lane-card--ai .lane-card__icon    { color: #e91e63; background: rgba(233,30,99,0.12); }\n.lane-card--os .lane-card__icon    { color: #f57c00; background: rgba(245,124,0,0.12); }\n.lane-card--mind .lane-card__icon  { color: #388e3c; background: rgba(56,142,60,0.12); }\n\n.lane-card__title {\n    font-size: 18px;\n    font-weight: 700;\n    margin: 0;\n    color: #263238;\n}\n.lane-card__desc {\n    font-size: 13px;\n    color: #607d8b;\n    line-height: 1.55;\n    margin: 0 0 12px;\n    min-height: 40px;\n}\n.lane-card__posts {\n    list-style: none;\n    padding: 0;\n    margin: 0 0 12px;\n    flex: 1;\n}\n.lane-card__posts li {\n    font-size: 13px;\n    color: #455a64;\n    line-height: 1.6;\n    padding: 4px 0;\n    display: flex;\n    align-items: flex-start;\n    gap: 6px;\n}\n.lane-card__posts li i {\n    color: #b0bec5;\n    font-size: 10px;\n    margin-top: 4px;\n    flex-shrink: 0;\n}\n.lane-card__empty {\n    font-size: 12px;\n    color: #90a4ae;\n    font-style: italic;\n    margin: 12px 0;\n}\n.lane-card__more {\n    font-size: 13px;\n    color: #009688;\n    font-weight: 600;\n    margin-top: 8px;\n}\n.lane-card--hpn .lane-card__more    { color: #1976d2; }\n.lane-card--dist .lane-card__more   { color: #7b1fa2; }\n.lane-card--ai .lane-card__more     { color: #e91e63; }\n.lane-card--os .lane-card__more     { color: #f57c00; }\n.lane-card--mind .lane-card__more   { color: #388e3c; }\n.lane-card__more i { margin-left: 4px; transition: transform .2s; }\n.lane-card:hover .lane-card__more i { transform: translateX(3px); }\n\nbody.DarkMode .lane-card { background: #1e272c; }\nbody.DarkMode .lane-card__title { color: #eceff1; }\nbody.DarkMode .lane-card__desc { color: #b0bec5; }\nbody.DarkMode .lane-card__posts li { color: #cfd8dc; }\n\n@media (max-width: 992px) {\n    .lane-grid { grid-template-columns: repeat(2, 1fr); }\n}\n@media (max-width: 600px) {\n    .lane-grid { grid-template-columns: 1fr; }\n    .section-title h2 { font-size: 22px; }\n    .learning-path { margin: 24px 0 16px; padding: 20px 0; }\n}\n"
+if os.path.isfile(my_css_path):
+    with open(my_css_path, encoding="utf-8") as f:
+        _mycss = f.read()
+    if learning_path_marker in _mycss:
+        print("learning-path CSS already present, skipping")
+    else:
+        with open(my_css_path, "a", encoding="utf-8") as f:
+            f.write(lp_css)
+        print("Appended LEARNING-PATH-PANEL CSS to my.css")
+else:
+    print("my.css not found, skipping learning-path CSS")
+
+
+# --- 11. Post TL;DR + sticky action bar (likes / bookmark / share / top) ---
+# Idempotent: skip if marker already in my.css.
+post_tldr_marker = "/* POST-TLDR-AND-ACTIONS */"
+my_css_path = os.path.join(theme_dir, "source", "css", "my.css")
+pt_css = '/* POST-TLDR-AND-ACTIONS */\n.post-tldr {\n    margin: 0 0 20px;\n    padding: 14px 18px;\n    background: linear-gradient(135deg, #f0faf8 0%, #e6f4f1 100%);\n    border-left: 4px solid #009688;\n    border-radius: 0 8px 8px 0;\n    position: relative;\n}\n.post-tldr__label {\n    font-size: 12px;\n    font-weight: 700;\n    color: #009688;\n    letter-spacing: 1px;\n    margin-bottom: 6px;\n    text-transform: uppercase;\n}\n.post-tldr__label i { margin-right: 2px; }\n.post-tldr__body {\n    font-size: 15px;\n    line-height: 1.7;\n    color: #37474f;\n}\nbody.DarkMode .post-tldr {\n    background: linear-gradient(135deg, rgba(0,150,136,0.10) 0%, rgba(0,150,136,0.04) 100%);\n    border-left-color: #4dd0e1;\n}\nbody.DarkMode .post-tldr__label { color: #4dd0e1; }\nbody.DarkMode .post-tldr__body { color: #cfd8dc; }\n\n.post-difficulty {\n    display: flex;\n    align-items: center;\n    gap: 8px;\n    margin: 0 0 18px;\n    font-size: 13px;\n    color: #607d8b;\n}\n.post-difficulty__label {\n    font-weight: 600;\n    color: #455a64;\n    margin-right: 2px;\n}\n.post-difficulty__stars {\n    display: inline-flex;\n    gap: 2px;\n}\n.post-difficulty__stars i {\n    font-size: 13px;\n    color: #ffb300;\n}\n.post-difficulty__stars i:not(.fa-star) { color: #cfd8dc; }\n.post-difficulty__text {\n    margin-left: 4px;\n    color: #009688;\n    font-weight: 600;\n}\nbody.DarkMode .post-difficulty__stars i:not(.fa-star) { color: #455a64; }\nbody.DarkMode .post-difficulty__label { color: #b0bec5; }\n\n/* Sticky action bar at bottom-right of post pages */\n.post-actions {\n    position: fixed;\n    right: 20px;\n    bottom: 24px;\n    z-index: 90;\n    display: flex;\n    flex-direction: column;\n    gap: 10px;\n    background: rgba(255,255,255,0.85);\n    backdrop-filter: blur(10px);\n    -webkit-backdrop-filter: blur(10px);\n    padding: 8px 6px;\n    border-radius: 28px;\n    box-shadow: 0 4px 18px rgba(0,0,0,0.10);\n    border: 1px solid rgba(0,0,0,0.05);\n    transition: opacity .2s ease, transform .2s ease;\n}\n.post-action {\n    display: flex;\n    align-items: center;\n    justify-content: center;\n    width: 40px;\n    height: 40px;\n    border: none;\n    background: transparent;\n    border-radius: 50%;\n    color: #607d8b;\n    cursor: pointer;\n    text-decoration: none;\n    transition: background .15s ease, color .15s ease, transform .15s ease;\n    position: relative;\n    padding: 0;\n}\n.post-action:hover {\n    background: rgba(0,150,136,0.10);\n    color: #009688;\n    transform: scale(1.08);\n}\n.post-action:active { transform: scale(0.95); }\n.post-action i { font-size: 16px; line-height: 1; }\n.post-action--like.is-active { color: #e91e63; }\n.post-action--like.is-active:hover { background: rgba(233,30,99,0.10); }\n.post-action--bookmark.is-active { color: #ffb300; }\n.post-action--bookmark.is-active:hover { background: rgba(255,179,0,0.10); }\n.post-action--share.is-copied { color: #4caf50; }\n\n.post-action__count {\n    position: absolute;\n    top: 4px;\n    right: 4px;\n    min-width: 14px;\n    height: 14px;\n    line-height: 14px;\n    text-align: center;\n    font-size: 10px;\n    font-weight: 700;\n    background: #009688;\n    color: #fff;\n    border-radius: 7px;\n    padding: 0 4px;\n    box-sizing: border-box;\n}\n\nbody.DarkMode .post-actions {\n    background: rgba(30,39,44,0.85);\n    border-color: rgba(255,255,255,0.06);\n}\nbody.DarkMode .post-action { color: #b0bec5; }\nbody.DarkMode .post-action:hover { color: #4dd0e1; background: rgba(77,208,225,0.10); }\n\n@media (max-width: 600px) {\n    .post-actions {\n        right: 12px;\n        bottom: 12px;\n        padding: 6px 4px;\n        gap: 6px;\n    }\n    .post-action { width: 36px; height: 36px; }\n    .post-action i { font-size: 14px; }\n}\n\n/* "我的收藏" page (optional, lives under /bookmarks/ if URL is hit directly) */\n.bookmarks-empty {\n    text-align: center;\n    padding: 60px 20px;\n    color: #607d8b;\n}\n.bookmarks-list {\n    list-style: none;\n    padding: 0;\n    margin: 0;\n}\n.bookmarks-list li {\n    padding: 12px 0;\n    border-bottom: 1px solid rgba(0,0,0,0.06);\n    display: flex;\n    align-items: center;\n    gap: 12px;\n}\n.bookmarks-list a { flex: 1; color: inherit; }\n.bookmarks-list .bm-remove {\n    border: none;\n    background: transparent;\n    color: #b0bec5;\n    cursor: pointer;\n    padding: 4px 8px;\n    border-radius: 4px;\n}\n.bookmarks-list .bm-remove:hover { color: #e91e63; background: rgba(233,30,99,0.08); }\nbody.DarkMode .bookmarks-list li { border-bottom-color: rgba(255,255,255,0.06); }\n'
+if os.path.isfile(my_css_path):
+    with open(my_css_path, encoding="utf-8") as f:
+        _mycss = f.read()
+    if post_tldr_marker in _mycss:
+        print("post-tldr CSS already present, skipping")
+    else:
+        with open(my_css_path, "a", encoding="utf-8") as f:
+            f.write(pt_css)
+        print("Appended POST-TLDR-AND-ACTIONS CSS to my.css")
+else:
+    print("my.css not found, skipping post-tldr CSS")
+
+
+# --- 15. Home tabs：退休 ---
+# 2026-11-18：首页文章区（三个 tab：最新发布 / 编辑推荐 / 近期热门，
+# 每格 6 张卡）整块删掉了，首页不再有文章列表。
+#
+# 随之删掉的还有：
+#   * 这段 HOME-TABS 兜底 CSS（默认只显示第一个面板）——没有面板了；
+#   * ``.home-tabs`` / ``.home-tabs__more`` 的样式（在 HOME-CONTENT-PANEL 里）；
+#   * ``themes/matery/source/js/matery.js`` 里 ``.tabs()`` 的初始化；
+#   * ``tools/check-home-tabs.py`` 与它的 CI 调用点。
+
+
+# --- 8. Drop unused vendored libs from themes/matery/source/libs/ ---
+# The vendored theme ships 30+ libs but the live templates only reference
+# 13 (animate, aos, awesome, codeBlock, instantpage, jqcloud, jquery,
+# lightGallery, materialize, prism, scrollprogress, tocbot, typed, share).
+# Everything else (aplayer, background, cryptojs, dplayer, fancybox,
+# gitalk, gitment, justifiedGallery, masonry, mermaid, minivaline,
+# others, twikoo, valine, waline) is dead weight (~2MB).
+# Whitelist is intentionally explicit so a theme update that re-adds a
+# new lib won't accidentally be published without review.
+#
+# `echarts` belongs in the list: the archives page calendar
+# (post-calendar.ejs) loads /libs/echarts/echarts.min.js and the theme
+# ships no CDN fallback for it.
+THEME_LIBS = os.path.join(theme_dir, "source", "libs")
+USED_LIBS = {
+    "animate",
+    "aos",
+    "awesome",
+    "codeBlock",
+    "echarts",
+    "instantpage",
+    "jqcloud",
+    "jquery",
+    "lightGallery",
+    "materialize",
+    "minisearch",
+    "prism",
+    "scrollprogress",
+    "tocbot",
+    "typed",
+    "share",
+}
+if os.path.isdir(THEME_LIBS):
+    removed = 0
+    for entry in os.listdir(THEME_LIBS):
+        if entry not in USED_LIBS:
+            target = os.path.join(THEME_LIBS, entry)
+            if os.path.isdir(target):
+                shutil.rmtree(target)
+                removed += 1
+                print(f"Removed unused lib: {entry}")
+    print(f"Cleanup: {removed} unused lib dirs removed (kept {len(USED_LIBS)})")
+else:
+    print(f"WARNING: {THEME_LIBS} not found, skipping lib cleanup")

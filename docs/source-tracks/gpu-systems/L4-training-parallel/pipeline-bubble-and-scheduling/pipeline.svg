@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 284" width="540" height="284" font-family="sans-serif" font-size="19" text-anchor="middle">
+<title>前向流水线  /  3 个阶段，4 个微批</title>
+<rect width="540" height="284" rx="16" fill="#10273d"/>
+<text x="24" y="38" text-anchor="start" fill="white" font-weight="bold" font-size="22">前向流水线  /  3 个阶段，4 个微批</text>
+<text x="65" y="87" fill="#d6e7f6">阶段 1</text>
+<rect x="122" y="60" width="61" height="42" rx="7" fill="#5de0c7"/><text x="152.5" y="88" fill="#10273d">A</text>
+<rect x="188" y="60" width="61" height="42" rx="7" fill="#93c5ff"/><text x="218.5" y="88" fill="#10273d">B</text>
+<rect x="254" y="60" width="61" height="42" rx="7" fill="#ffc978"/><text x="284.5" y="88" fill="#10273d">C</text>
+<rect x="320" y="60" width="61" height="42" rx="7" fill="#dfaaff"/><text x="350.5" y="88" fill="#10273d">D</text>
+<rect x="386" y="60" width="61" height="42" rx="7" fill="#344e65"/><text x="416.5" y="88" fill="#10273d"></text>
+<rect x="452" y="60" width="61" height="42" rx="7" fill="#344e65"/><text x="482.5" y="88" fill="#10273d"></text>
+<text x="65" y="145" fill="#d6e7f6">阶段 2</text>
+<rect x="122" y="118" width="61" height="42" rx="7" fill="#344e65"/><text x="152.5" y="146" fill="#10273d"></text>
+<rect x="188" y="118" width="61" height="42" rx="7" fill="#5de0c7"/><text x="218.5" y="146" fill="#10273d">A</text>
+<rect x="254" y="118" width="61" height="42" rx="7" fill="#93c5ff"/><text x="284.5" y="146" fill="#10273d">B</text>
+<rect x="320" y="118" width="61" height="42" rx="7" fill="#ffc978"/><text x="350.5" y="146" fill="#10273d">C</text>
+<rect x="386" y="118" width="61" height="42" rx="7" fill="#dfaaff"/><text x="416.5" y="146" fill="#10273d">D</text>
+<rect x="452" y="118" width="61" height="42" rx="7" fill="#344e65"/><text x="482.5" y="146" fill="#10273d"></text>
+<text x="65" y="203" fill="#d6e7f6">阶段 3</text>
+<rect x="122" y="176" width="61" height="42" rx="7" fill="#344e65"/><text x="152.5" y="204" fill="#10273d"></text>
+<rect x="188" y="176" width="61" height="42" rx="7" fill="#344e65"/><text x="218.5" y="204" fill="#10273d"></text>
+<rect x="254" y="176" width="61" height="42" rx="7" fill="#5de0c7"/><text x="284.5" y="204" fill="#10273d">A</text>
+<rect x="320" y="176" width="61" height="42" rx="7" fill="#93c5ff"/><text x="350.5" y="204" fill="#10273d">B</text>
+<rect x="386" y="176" width="61" height="42" rx="7" fill="#ffc978"/><text x="416.5" y="204" fill="#10273d">C</text>
+<rect x="452" y="176" width="61" height="42" rx="7" fill="#dfaaff"/><text x="482.5" y="204" fill="#10273d">D</text>
+<style>@media (prefers-reduced-motion:no-preference){.scan{animation:move 6s linear infinite}@keyframes move{to{transform:translateX(391px)}}}</style>
+<path class="scan" d="M122 52 V235" stroke="white" stroke-width="3"/>
+<text x="270" y="265" fill="#b3ccdf" font-size="17">沿对角线追踪 A。深色格为空闲时段，图中省略反向。</text></svg>

@@ -1,0 +1,9 @@
+{
+  "id": "L2",
+  "collection_id": "algorithms",
+  "title": "排序与二分查找",
+  "summary": "解释插入排序怎样保持前缀有序，以及二分查找如何排除不可能的区间。",
+  "learning_goal": "解释插入排序怎样保持前缀有序，以及二分查找如何排除不可能的区间。",
+  "order": 10,
+  "status": "active"
+}

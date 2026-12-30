@@ -1,0 +1,9 @@
+{
+  "id": "L2",
+  "collection_id": "ai-stack",
+  "title": "四仓机制",
+  "summary": "逐仓拆输入、闸门、产物与实测口径，读完能自己上手跑。",
+  "learning_goal": "逐仓拆输入、闸门、产物与实测口径，读完能自己上手跑。",
+  "order": 10,
+  "status": "active"
+}

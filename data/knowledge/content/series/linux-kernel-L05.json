@@ -1,0 +1,9 @@
+{
+  "id": "L05",
+  "collection_id": "linux-kernel",
+  "title": "GPU 驱动专题",
+  "summary": "GPU 驱动这条最长的线：PCIe 枚举与 BAR、DRM 框架、显存的分配与页表、命令提交与调度，最后横向看清开源驱动与厂商专有驱动各自的形状。",
+  "learning_goal": "GPU 驱动这条最长的线：PCIe 枚举与 BAR、DRM 框架、显存的分配与页表、命令提交与调度，最后横向看清开源驱动与厂商专有驱动各自的形状。",
+  "order": 40,
+  "status": "active"
+}

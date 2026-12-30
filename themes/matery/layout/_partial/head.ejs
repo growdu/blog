@@ -1,0 +1,293 @@
+<%
+    var title = page.title;
+
+    // 2026-11-19：分类页、标签页整个删掉了（连带 is_category() / is_tag()
+    // 那两条分支）—— 那两个页面不存在了，标题分支也就没人走了。
+    if (title == 'about') {
+        title = __('about');
+    }
+
+    // archives page title
+    if (is_archive()) {
+        title = __('archives');
+        if (is_month()) {
+            title += ': ' + page.year + '/' + page.month;
+        } else if (is_year()) {
+            title += ': ' + page.year;
+        }
+    }
+
+    // final page title.
+    var pageTitle = title ? title + ' | ' + config.title : config.title;
+
+    // keywords.
+    var keyWords = config.keywords ? config.keywords : config.title;
+    if (page.keywords) {
+        keyWords = page.keywords;
+    } else {
+    	keyWords = title ? title  + ', ' + keyWords : keyWords;
+    }
+
+    // description.
+    var description = config.description ? config.description : config.title;
+    if (page.summary) {
+        description = page.summary;
+    } else if (page.description) {
+        // 文章 front matter 里的 description。
+        //
+        // 主题自己只认 page.summary——568 篇文章里只有 1 篇写了 <!-- more -->，
+        // 于是这一格一直是**正文的前 120 个字**：代码文章的第一段就是代码，
+        // 搜索结果和链接预览里就出现一段 C 代码。
+        //
+        // 优先级和卡片摘要、TL;DR 框一致：作者写的（summary）优先，
+        // description 次之，正文前 120 字垫底。
+        description = page.description;
+    } else if (page.hasOwnProperty('__post') && page.__post) {
+        description = strip_html(page.content).substring(0, 120);
+    }
+
+    let iconType = 'image/png'
+    let faviconExt = theme.favicon.substr(theme.favicon.lastIndexOf('.') + 1, theme.favicon.length)
+    if (faviconExt === 'png') {
+        iconType = 'image/png'
+    } else if (faviconExt === 'svg') {
+        iconType = 'image/svg+xml'
+    } else if (faviconExt === 'gif') {
+        iconType = 'image/gif'
+    } else if (faviconExt === 'jpeg') {
+        iconType = 'image/jpeg'
+    } else if (faviconExt === 'jpg') {
+        iconType = 'image/jpeg'
+    } else if (faviconExt === 'ico') {
+        iconType = 'image/x-icon, image/vnd.microsoft.icon'
+    }
+%>
+
+<head>
+    <meta charset="utf-8">
+    <%# 百度站长平台 HTML 标签验证。验证码跟着站点记录走：2026-12-21 站点记录
+        重加（www 改裸域）后平台换了新码 29wry8ejc3，旧码 BHXMMxHg0Q 作废。
+        验证通过后不能删，删了验证状态会掉；再换站点记录要同步换这里。 %>
+    <meta name="baidu-site-verification" content="codeva-29wry8ejc3" />
+    <meta name="keywords" content="<%= keyWords %>">
+    <meta name="description" content="<%= description %>">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <meta name="renderer" content="webkit|ie-stand|ie-comp">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="format-detection" content="telephone=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="referrer" content="no-referrer-when-downgrade">
+    <%- partial('_partial/google-analytics') %>
+    <title><%= pageTitle %></title>
+    <link rel="icon" type="<%= iconType %>" href="<%- theme.jsDelivr.url %><%- url_for(theme.favicon) %>">
+    <%- partial('_partial/main-style') %>
+
+    <!-- jQuery stays synchronous on purpose: ~15 inline scripts across the
+         theme (dark-mode toggle, cover carousel, TOC, search, galleries)
+         call it while the page is still parsing.  Making it `defer` would
+         need every one of those rewritten and a browser-level smoke test
+         to catch the misses, and the site has no such test in CI. -->
+    <script src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.jquery) %>"></script>
+
+<meta property="og:title" content="<%= page.title || config.title %>">
+<% var _u = url_for(page.path); var _rel = (config.root && _u.indexOf(config.root) === 0) ? _u.slice(config.root.length) : _u.replace(/^\/+/, ''); var _selfUrl = config.url + '/' + _rel; var _ogRaw = page.cover || page.thumbnail || '/medias/featureimages/0.jpg'; var ogImage = /^https?:\/\//i.test(_ogRaw) ? _ogRaw : config.url + _ogRaw; %>
+<meta name="theme-color" content="#009688">
+<link rel="preconnect" href="https://cn.vercount.one">
+<link rel="dns-prefetch" href="https://cn.vercount.one">
+<link rel="preconnect" href="https://api.github.com">
+<link rel="dns-prefetch" href="https://api.github.com">
+<meta property="og:site_name" content="<%= config.title %>">
+<meta property="og:type" content="<%= page.layout === 'post' ? 'article' : 'website' %>">
+<meta property="og:url" content="<%- page.canonical || _selfUrl %>">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:description" content="<%= page.description || config.description || '' %>">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="<%= page.title || config.title %>">
+<meta name="twitter:description" content="<%= page.description || config.description || '' %>">
+<% if (page.layout === 'post') { %>
+<meta property="article:author" content="<%= config.author %>">
+<meta property="article:published_time" content="<%- date(page.date, 'YYYY-MM-DD') %>">
+<% if (page.categories && page.categories.data && page.categories.data.length > 0) { %>
+<meta property="article:section" content="<%= page.categories.data[0].name %>">
+<% } %>
+<% if (page.tags && page.tags.data) { %>
+<% page.tags.data.forEach(function(tag) { %>
+<meta property="article:tag" content="<%= tag.name %>">
+<% }); %>
+<% } %>
+<% } %>
+<meta property="og:image" content="<%- ogImage %>">
+<meta name="twitter:image" content="<%- ogImage %>">
+<link rel="manifest" href="<%- url_for('/manifest.json') %>">
+<link rel="icon" type="image/svg+xml" href="<%- url_for('/favicon.svg') %>">
+<%# canonical 默认指向本页自己；别名页（老合集地址）在 front matter 里
+    写 canonical: "<新合集的绝对地址>"，正身就指过去了。 %>
+<link rel="canonical" href="<%- page.canonical || _selfUrl %>">
+<% if (page.layout === 'post') { %>
+<% var _cat = (page.categories && page.categories.data && page.categories.data.length > 0) ? page.categories.data[0].name : ''; %>
+<% var _tags = (page.tags && page.tags.data) ? page.tags.data.map(function(t) { return t.name; }).join(', ') : ''; %>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"<%= page.title %>","datePublished":"<%- date(page.date, 'YYYY-MM-DD') %>","author":{"@type":"Person","name":"<%= config.author %>"},"publisher":{"@type":"Organization","name":"<%= config.title %>"},"mainEntityOfPage":{"@type":"WebPage","@id":"<%- _selfUrl %>"}<% if (_cat) { %>,"articleSection":"<%= _cat %>"<% } %><% if (_tags) { %>,"keywords":"<%= _tags %>"<% } %>}</script>
+<% } else { %>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"<%= config.title %>","url":"<%- config.url %>"}</script>
+<% } %>
+<% var _hasCode = !!(page.content && /<(?:pre|code)\b/i.test(page.content)); %>
+<% if (_hasCode) { %>
+<link href="<%- url_for('/libs/prism/prism.min.css') %>" rel="stylesheet"/>
+<% } %>
+<style>
+<% if (_hasCode) { %>
+pre[class*="language-"]{background:#263238!important;border-radius:6px;padding:14px 16px;font-size:14px;margin:16px 0;overflow-x:auto;line-height:1.55}
+code[class*="language-"]{background:transparent!important;padding:0;font-family:Consolas,Monaco,'Source Code Pro',monospace;font-size:14px}
+:not(pre)>code[class*="language-"]{background:#f5f5f5!important;padding:2px 6px;border-radius:4px}
+<% } %>
+.mermaid{text-align:center;margin:16px 0}
+</style>
+<style id="custom-blog-style">
+/* Article typography */
+#articleContent{font-size:16px;line-height:1.85}
+#articleContent p{margin-bottom:1.3em}
+#articleContent h2{margin-top:1.8em;margin-bottom:.8em;padding-bottom:.3em;border-bottom:2px solid #e0e0e0;font-weight:700}
+#articleContent h3{margin-top:1.5em;margin-bottom:.6em;font-weight:600}
+#articleContent blockquote{border-left:4px solid #009688;background:#f5f5f5;padding:12px 20px;margin:16px 0;border-radius:0 8px 8px 0;color:#666}
+#articleContent :not(pre)>code{background:#f5f5f5;padding:2px 6px;border-radius:4px;font-size:.9em}
+#articleContent pre>code{background:transparent;padding:0;font-size:inherit;border-radius:0}
+#articleContent table{width:100%;border-collapse:collapse;margin:16px 0;display:block;overflow-x:auto}
+#articleContent th,#articleContent td{border:1px solid #e0e0e0;padding:8px 12px;text-align:left}
+#articleContent th{background:#f5f5f5;font-weight:600}
+#articleContent img{border-radius:8px;max-width:100%}
+/* Reading progress bar */
+.reading-progress{position:fixed;top:0;left:0;height:3px;width:0;background:#009688;z-index:99999;transition:width .1s ease}
+/* Card hover */
+.card{transition:transform .25s ease,box-shadow .25s ease}
+.card:hover{transform:translateY(-4px);box-shadow:0 8px 20px rgba(0,0,0,.1)}
+/* Related posts */
+.related-posts-card{margin:20px 0}
+.related-posts-title{font-size:18px;font-weight:700;margin-bottom:12px;color:#333}
+.related-posts-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.related-post-item{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:#f9f9f9;border-radius:8px;text-decoration:none;color:#555;transition:background .2s}
+.related-post-item:hover{background:#e8f5e9}
+.related-post-name{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px}
+.related-post-date{font-size:12px;color:#aaa;white-space:nowrap;margin-left:8px}
+/* Scrollbar */
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:#f5f5f5}
+::-webkit-scrollbar-thumb{background:#bbb;border-radius:4px}
+::-webkit-scrollbar-thumb:hover{background:#999}
+/* Selection & scroll polish */
+::selection{background:#009688;color:#fff}
+html{scroll-behavior:smooth}
+a:focus-visible,button:focus-visible{outline:2px solid #009688;outline-offset:2px}
+/* Print styles */
+@media print{.reading-progress,.nav-wrapper,.bg-cover,footer,.prev-next,.gitalk-card,.related-posts-card,#back-top{display:none!important}#articleContent{font-size:12pt;line-height:1.5}main.content{margin:0!important;width:100%!important}.card{box-shadow:none!important;border:1px solid #ddd}}
+/* Skill bars */
+.skill-bar{margin:10px 0}
+.skill-bar .skill-row{display:flex;justify-content:space-between;font-size:14px;margin-bottom:4px}
+.skill-bar .skill-track{height:8px;background:#e0e0e0;border-radius:4px;overflow:hidden}
+.skill-bar .skill-fill{height:100%;background:linear-gradient(90deg,#009688,#00bcd4);border-radius:4px;transition:width .8s ease}
+/* GitHub stats card */
+.gh-stats{display:flex;gap:16px;margin:20px 0;flex-wrap:wrap}
+.gh-stat{flex:1;min-width:100px;text-align:center;padding:16px;background:#f5f5f5;border-radius:10px}
+.gh-stat-num{font-size:24px;font-weight:700;color:#009688}
+.gh-stat-label{font-size:13px;color:#666;margin-top:4px}
+/* About page project cards */
+.project-card{display:flex;gap:14px;padding:16px;margin:10px 0;background:#f9f9f9;border-radius:10px;border-left:3px solid #009688;align-items:flex-start;transition:transform .2s ease,box-shadow .2s ease}
+.project-card:hover{transform:translateY(-2px);box-shadow:0 6px 18px rgba(0,150,136,.12)}
+.project-card .proj-icon{width:48px;height:48px;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:22px;flex-shrink:0;box-shadow:0 2px 6px rgba(0,0,0,.08)}
+.project-card .proj-body{flex:1;min-width:0}
+.project-card .proj-name{font-weight:700;font-size:15px;color:#333}
+.project-card .proj-meta{font-size:12px;color:#888;margin-top:2px;line-height:1.5}
+.project-card .proj-desc{font-size:13px;color:#666;margin-top:8px;line-height:1.7}
+.project-card .proj-achievements{margin:8px 0 0;padding-left:18px;font-size:13px;color:#555;line-height:1.7}
+.project-card .proj-achievements li{margin-bottom:2px}
+.project-card .proj-achievements li::marker{color:#009688}
+.project-card .proj-tech{font-size:12px;color:#777;margin-top:8px;padding-top:6px;border-top:1px dashed #e0e0e0}
+/* About page - education grid */
+.edu-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;margin:18px 0}
+.edu-item{padding:16px 18px;background:#f9f9f9;border-radius:10px;border-left:3px solid #009688;transition:transform .2s ease,box-shadow .2s ease}
+.edu-item:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(0,150,136,.12)}
+.edu-school{font-size:16px;font-weight:700;color:#333}
+.edu-major{font-size:13px;color:#666;margin-top:4px}
+.edu-period{font-size:12px;color:#009688;margin-top:6px;font-weight:600}
+.edu-honor{font-size:12px;color:#e65100;margin-top:6px;display:flex;align-items:center;gap:4px}
+/* About page - honor list */
+.honor-list{display:flex;flex-direction:column;gap:8px;margin:14px 0}
+.honor-item{display:flex;align-items:center;gap:14px;padding:10px 14px;background:#f9f9f9;border-radius:8px;border-left:3px solid #ee5a24;flex-wrap:wrap}
+.honor-name{font-weight:600;color:#333;font-size:14px;flex:1;min-width:140px}
+.honor-level{font-size:12px;color:#e65100;background:#fff3e0;padding:2px 10px;border-radius:10px}
+.honor-year{font-size:12px;color:#888;margin-left:auto}
+/* Projects page - grid of repo cards */
+.proj-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px;margin:24px 0}
+.proj-grid-card{display:flex;flex-direction:column;padding:18px;background:#fff;border-radius:12px;border:1px solid #eee;box-shadow:0 2px 8px rgba(0,0,0,.04);transition:transform .25s ease,box-shadow .25s ease,border-color .25s ease;text-decoration:none;color:inherit;overflow:hidden}
+.proj-grid-card:hover{transform:translateY(-4px);box-shadow:0 10px 24px rgba(0,150,136,.15);border-color:#009688}
+.proj-grid-card .proj-grid-head{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.proj-grid-card .proj-grid-icon{width:36px;height:36px;border-radius:8px;background:linear-gradient(135deg,#009688,#00bcd4);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;flex-shrink:0}
+.proj-grid-card .proj-grid-name{font-size:16px;font-weight:700;color:#333;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.proj-grid-card .proj-grid-lang{font-size:12px;color:#fff;background:#009688;padding:2px 8px;border-radius:10px;margin-left:auto;flex-shrink:0}
+.proj-grid-card .proj-grid-desc{font-size:13px;color:#666;line-height:1.6;margin:6px 0 10px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.proj-grid-card .proj-grid-foot{display:flex;align-items:center;gap:14px;font-size:12px;color:#999;margin-top:auto;padding-top:8px;border-top:1px dashed #eee}
+.proj-grid-card .proj-grid-foot .pg-stat{display:flex;align-items:center;gap:4px}
+.proj-grid-card .proj-grid-foot .pg-stat i{font-size:11px;color:#ee5a24}
+.proj-grid-card .proj-grid-foot .pg-link{margin-left:auto;color:#009688;text-decoration:none;font-weight:600}
+.proj-grid-card .proj-grid-foot .pg-link:hover{text-decoration:underline}
+.proj-empty{padding:20px;text-align:center;color:#999;background:#f9f9f9;border-radius:8px}
+/* Database landing page - skill grid */
+.db-skill-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;margin:18px 0 24px}
+.db-skill-card{padding:16px 18px;background:#f9f9f9;border-radius:10px;border-left:3px solid #009688;transition:transform .2s ease,box-shadow .2s ease}
+.db-skill-card:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(0,150,136,.12)}
+.db-skill-card .db-skill-name{font-size:15px;font-weight:700;color:#333;margin-bottom:6px}
+.db-skill-card .db-skill-bar{height:6px;background:#e0e0e0;border-radius:3px;overflow:hidden;margin-bottom:8px}
+.db-skill-card .db-skill-fill{height:100%;background:linear-gradient(90deg,#009688,#00bcd4);border-radius:3px;transition:width .6s ease}
+.db-skill-card .db-skill-meta{font-size:12px;color:#777;line-height:1.5}
+/* Database landing page - topic card grid (auto-generated by sync-hexo.py) */
+.db-topic-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:18px;margin:18px 0 28px}
+.db-topic-card{position:relative;background:#fff;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);border-top:4px solid var(--topic-color,#009688);transition:transform .25s ease,box-shadow .25s ease;overflow:hidden}
+.db-topic-card:hover{transform:translateY(-3px);box-shadow:0 10px 24px rgba(0,0,0,.12)}
+.db-topic-link{display:block;color:inherit;text-decoration:none;padding:18px 20px}
+.db-topic-head{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.db-topic-head .fa-solid{font-size:18px;color:var(--topic-color,#009688);width:24px;text-align:center}
+.db-topic-name{font-size:17px;font-weight:700;color:#222;flex:1}
+.db-topic-count{display:inline-block;min-width:24px;padding:2px 8px;background:var(--topic-color,#009688);color:#fff;border-radius:12px;font-size:12px;font-weight:700;text-align:center;line-height:1.5}
+.db-topic-blurb{font-size:13px;color:#666;line-height:1.6;margin-bottom:12px;min-height:42px}
+.db-topic-posts{list-style:none;padding:0;margin:0;border-top:1px dashed #eee;padding-top:10px}
+.db-topic-posts li{font-size:13px;line-height:1.7;color:#444;padding:2px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.db-topic-posts li a{color:#444;text-decoration:none;transition:color .15s ease}
+.db-topic-posts li a:hover{color:var(--topic-color,#009688)}
+.db-topic-posts li.db-topic-more{font-size:12px;color:#888;margin-top:6px}
+.db-topic-posts li.db-topic-more a{color:var(--topic-color,#009688);font-weight:600}
+@media (max-width:600px){.db-topic-grid{grid-template-columns:1fr;gap:12px}.db-topic-card .db-topic-link{padding:14px 16px}.db-topic-name{font-size:15px}}
+@media (prefers-color-scheme:dark){.db-topic-card{background:#1f1f1f;box-shadow:0 2px 8px rgba(0,0,0,.3)}.db-topic-name{color:#eee}.db-topic-blurb{color:#aaa}.db-topic-posts{border-top-color:#333}.db-topic-posts li{color:#bbb}.db-topic-posts li a{color:#bbb}}
+/* Timeline */
+.timeline-item{position:relative;padding-left:24px;margin:14px 0;border-left:2px solid #e0e0e0}
+.timeline-item::before{content:'';position:absolute;left:-6px;top:6px;width:10px;height:10px;border-radius:50%;background:#009688}
+.timeline-date{font-size:12px;color:#009688;font-weight:700;letter-spacing:.5px}
+.timeline-title{font-size:15px;font-weight:700;color:#333;margin-top:4px}
+.timeline-desc{font-size:13px;color:#666;margin-top:4px;line-height:1.7}
+.about-timeline{margin:18px 0 6px;padding:6px 0}
+
+/* --- Reward: button + inline-expand.  No modal/fixed positioning
+       so it sits as a plain sibling of related-posts below the article
+       body and never collides with sidebars / scripts. --- */
+.reward-row{text-align:center;margin:30px 0 0}
+.reward-open-btn{display:inline-flex;align-items:center;gap:6px;padding:9px 22px;background:linear-gradient(135deg,#ff6b6b,#ee5a52);color:#fff;border:none;border-radius:24px;font-size:14px;font-weight:500;cursor:pointer;transition:transform .15s ease,box-shadow .15s ease;box-shadow:0 2px 8px rgba(238,90,82,.35)}
+.reward-open-btn:hover{transform:translateY(-1px);box-shadow:0 4px 14px rgba(238,90,82,.5)}
+.reward-content{display:flex;flex-direction:column;align-items:center;gap:12px;padding:20px 16px;background:#fafafa;border-radius:12px;margin:16px 0 32px;border:1px solid #eee}
+.reward-content[hidden]{display:none}
+.reward-title{margin:0;font-size:14px;color:#666;font-weight:500}
+.reward-qrs{display:flex;gap:24px;flex-wrap:wrap;justify-content:center}
+.reward-qr{display:flex;flex-direction:column;align-items:center}
+.reward-qr img{display:block;width:200px;height:200px;max-width:60vw;max-height:60vw;object-fit:contain;border:1px solid #e0e0e0;border-radius:8px;background:#fff}
+.reward-qr p{margin:8px 0 0;font-size:13px;color:#666}
+@media(prefers-color-scheme:dark){.reward-content{background:#1f1f1f;border-color:#333}.reward-title{color:#bbb}.reward-qr p{color:#aaa}.reward-qr img{background:#fff;border-color:#444}}
+</style>
+<style>
+/* blog-mermaid-ui:start */
+#articleContent .mermaid{margin:16px auto;text-align:center;max-width:100%;overflow:auto;max-height:80vh;overscroll-behavior:contain;border-radius:6px}
+#articleContent .mermaid svg{display:inline-block;vertical-align:middle;cursor:zoom-in}
+#articleContent .mermaid.mermaid-broken{max-height:none;padding:10px 14px;border:1px dashed #d97706;background:#fffbeb;color:#92400e;text-align:left;font-size:13px;line-height:1.6}
+.mermaid-zoom{position:fixed;top:0;right:0;bottom:0;left:0;z-index:100000;background:rgba(0,0,0,.9);overflow:auto;padding:32px;box-sizing:border-box;cursor:zoom-out;overscroll-behavior:contain}
+.mermaid-zoom svg{display:block;margin:0 auto;max-width:none!important}
+/* blog-mermaid-ui:end */
+</style>
+</head>

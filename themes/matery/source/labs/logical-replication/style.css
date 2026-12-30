@@ -1,0 +1,85 @@
+#nodes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:18px;margin:24px 0}
+#nodes button{display:grid;align-content:center;position:relative;min-height:113px;padding:8px 4px;overflow-wrap:anywhere;background:#0b1526;border-radius:12px}
+#nodes button+button:before{content:"→";position:absolute;right:100%;width:19px;color:#779ac3;top:42%}
+#nodes button.active{border-color:#58acff;box-shadow:0 0 0 3px #2c86dc27;background:#122e50}
+#nodes svg{width:27px;height:27px;margin:0 auto 8px;stroke:var(--sky);stroke-linecap:round;fill:none;stroke-width:1.5}
+#nodes button.active svg{stroke:var(--aqua)}
+#nodes small{font-size:12px}
+#nodes .active:after{content:"";position:absolute;bottom:-2px;left:35%;width:30%;height:4px;background:var(--aqua);box-shadow:0 0 14px #50e3c2}
+#data{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:9px}
+#data div{background:#0b1526;border-left:3px solid var(--sky);padding:10px 15px;border-radius:6px}
+#data div+div{border-color:var(--aqua)}
+#sub{color:var(--aqua)}
+#delta{color:var(--warm)}
+#inspect{color:#b3c8e2;font-size:13px;border-top:1px solid var(--edge);margin-top:14px;padding-top:10px}
+.story{display:flex;flex-direction:column;gap:14px}
+.story p,dialog p{line-height:1.85;color:#c4d6ec}
+#code{margin-top:auto;text-align:left;color:var(--sky);font:14px/1.6 monospace;overflow-wrap:anywhere}
+#code:before{content:"查看 C 源码  ↗";display:block;color:var(--muted);font:12px system-ui;margin-bottom:4px}
+#lsn div{display:grid;grid-template-columns:160px 1fr 65px;align-items:center;gap:8px;font:13px/2 monospace}
+#lsn progress{width:100%;accent-color:var(--aqua)}
+#lsn div:first-child progress{accent-color:var(--warm)}
+#path{overflow-wrap:anywhere}
+pre span.hot{background:#473121;color:#ffd8ac}
+pre i{display:inline-block;width:52px;color:#819ebd;font-style:normal;user-select:none}
+@media(prefers-reduced-motion:no-preference){
+ .active svg{animation:light .55s ease-out}
+ .change{animation:pulse .6s ease-out}
+ @keyframes light{from{transform:translateY(-5px);opacity:.3}}
+ @keyframes pulse{from{color:white;text-shadow:0 0 18px #5ce3c0}}
+}
+@media(max-width:990px){#nodes{margin:14px 0}.story{gap:9px}}
+@media(max-width:630px){
+ #nodes{grid-template-columns:1fr;gap:5px}
+ #nodes button{grid-template-columns:32px 1fr 1.4fr;align-items:center;min-height:40px;padding:6px;text-align:left}
+ #nodes svg{width:19px;height:19px;margin:auto}#nodes small{text-align:right}
+ #nodes button+button:before,#nodes .active:after{display:none}
+ #data div{padding:6px 8px}strong{font-size:21px}
+ #lsn div{grid-template-columns:139px 1fr 50px;font-size:12px}
+}
+@media(max-width:630px){
+ .story{grid-row:1}
+ #nodes button{min-height:34px}
+ #lsn progress{min-width:0}
+}
+
+#nodes{position:relative}
+.packet{position:absolute;width:10px;height:10px;border-radius:50%;background:var(--aqua);box-shadow:0 0 14px #27ffd2;pointer-events:none;transform:translate(-50%,-50%)}
+#filterEdit,#packetView{margin:14px 0}
+.amounts{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin:10px 0}
+.amounts output{color:var(--aqua);font:bold 18px monospace}
+.amounts input{width:100%;accent-color:var(--aqua);cursor:pointer;margin:9px 0}
+#predict{justify-content:flex-start;font-size:14px}
+#predict button:last-child{margin:0}
+#verdict,#fieldInfo{color:var(--aqua);font-size:14px}
+#verdict:not(:empty),#packetNote,#fields,#fieldInfo,details{margin-top:10px}
+#packetNote,details p{color:var(--muted);font-size:14px}
+#fields{display:flex;gap:6px;flex-wrap:wrap}
+#fields button{font-size:12px;text-align:left;padding:6px 10px;max-width:100%}
+#fields code{color:#cdf6ed;font-size:15px;display:block}
+summary{color:var(--sky);cursor:pointer}
+textarea{width:100%;resize:vertical;margin:10px 0;border-radius:6px;border:1px solid #486080;background:var(--bg);color:white;padding:10px}
+#packetError{color:var(--warm)}
+@media(max-width:630px){#predict{font-size:13px}#predict button{font-size:12px;padding:6px}.amounts{gap:10px}}
+
+#samples{margin-top:10px;font-size:14px;color:var(--muted)}
+#samples button{font-size:13px;padding:5px 9px}
+#lanes div{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;padding:12px;margin:10px 0;background:#0b1526;border-left:3px solid var(--edge);color:var(--muted)}
+#lanes b,#ackValue{font:600 15px/1.6 monospace;color:var(--sky)}
+#lanes .changed{border-color:var(--aqua);background:#12343a}
+#lanes .changed b{color:var(--aqua)}
+#ack{width:100%}
+@media(min-width:991px){nav{display:grid;grid-template-columns:repeat(8,1fr)}}
+#tuning{padding:12px 0;color:var(--sky)}
+#setting,#diagram progress{display:block;width:100%;margin:10px 0;accent-color:var(--aqua)}
+#diagram progress.full{accent-color:var(--warm)}
+#amountNow{font:bold 16px monospace;color:var(--aqua);float:right}
+#diagram{font:14px/1.8 ui-monospace,monospace;color:var(--muted)}
+#diagram div{margin-top:5px;padding:5px 9px;border-radius:5px}
+#diagram .safe,#commitDecision{color:var(--aqua);background:#103c39}
+#diagram .pending,#abortDecision{color:var(--warm);background:#3c2927}
+#hexWire{width:100%;min-height:72px;font:14px monospace;overflow-wrap:anywhere;background:var(--bg);color:var(--sky)}
+#wireStatus{color:var(--aqua);margin-top:8px}
+#wireList{max-height:270px;overflow:auto;font:14px/1.9 monospace;overflow-wrap:anywhere}
+#wireList div:nth-child(odd){background:#0b1526}
+#wireLab:not([hidden]) + #lanes{display:none}

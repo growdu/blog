@@ -1,0 +1,9 @@
+{
+  "id": "L4",
+  "collection_id": "gpu-systems",
+  "title": "训练并行与显存优化",
+  "summary": "单卡放不下模型时，先算各项显存，再决定切分什么、怎样安排流水线和跨卡通信。",
+  "learning_goal": "单卡放不下模型时，先算各项显存，再决定切分什么、怎样安排流水线和跨卡通信。",
+  "order": 30,
+  "status": "active"
+}

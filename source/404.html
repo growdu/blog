@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>404 · 页面走丢了 | growdu</title>
+<meta name="description" content="页面不存在。试试在首页搜索，或浏览热门文章。">
+<style>
+:root{--c1:#009688;--c1l:#4dd0e1;--bg:#f8fafc;--card:#fff;--fg:#263238;--muted:#607d8b;--line:rgba(0,0,0,0.08)}
+@media (prefers-color-scheme: dark){:root{--bg:#0f1417;--card:#1e272c;--fg:#eceff1;--muted:#b0bec5;--line:rgba(255,255,255,0.08)}}
+*{margin:0;padding:0;box-sizing:border-box}
+body{min-height:100vh;background:var(--bg);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--fg);display:flex;align-items:center;justify-content:center;padding:32px 16px}
+.wrap{max-width:680px;width:100%}
+.card{background:var(--card);border-radius:18px;padding:48px 40px;box-shadow:0 8px 32px rgba(0,0,0,0.06);text-align:center}
+.brand{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:24px;color:var(--c1);font-weight:700;font-size:18px}
+.brand img{width:32px;height:32px;border-radius:50%}
+h1{font-size:96px;font-weight:900;color:var(--c1);line-height:1;letter-spacing:-2px;margin:0 0 8px}
+h1 small{font-size:24px;color:var(--muted);font-weight:600;display:block;margin-top:6px;letter-spacing:0}
+.lead{color:var(--muted);font-size:15px;margin:0 0 28px;line-height:1.7}
+.search{display:flex;gap:8px;margin:0 0 28px}
+.search input{flex:1;padding:12px 16px;font-size:14px;border:1px solid var(--line);border-radius:24px;background:var(--bg);color:var(--fg);outline:none;transition:border-color .15s}
+.search input:focus{border-color:var(--c1)}
+.search button{padding:0 22px;background:var(--c1);color:#fff;border:none;border-radius:24px;font-weight:600;cursor:pointer;font-size:14px;transition:background .15s}
+.search button:hover{background:#00796b}
+.divider{display:flex;align-items:center;gap:12px;margin:28px 0 16px;color:var(--muted);font-size:12px}
+.divider::before,.divider::after{content:"";flex:1;height:1px;background:var(--line)}
+.recent{list-style:none;text-align:left;margin:0 0 24px}
+.recent li{padding:10px 0;border-bottom:1px solid var(--line)}
+.recent li:last-child{border-bottom:none}
+.recent a{color:var(--fg);text-decoration:none;display:flex;align-items:flex-start;gap:8px;font-size:14px;line-height:1.5}
+.recent a:hover{color:var(--c1)}
+.recent .title{flex:1}
+.recent .cat{font-size:11px;color:var(--muted);background:var(--bg);padding:2px 8px;border-radius:10px;flex-shrink:0}
+.actions{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:8px}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:10px 22px;border-radius:22px;font-size:14px;font-weight:600;text-decoration:none;transition:all .15s}
+.btn-primary{background:var(--c1);color:#fff}
+.btn-primary:hover{background:#00796b;transform:translateY(-1px)}
+.btn-ghost{border:1px solid var(--line);color:var(--fg)}
+.btn-ghost:hover{border-color:var(--c1);color:var(--c1)}
+footer{text-align:center;color:var(--muted);font-size:12px;margin-top:20px}
+footer a{color:var(--muted);text-decoration:none}
+footer a:hover{color:var(--c1)}
+@media (max-width:600px){.card{padding:32px 20px}h1{font-size:72px}.lead{font-size:14px}.actions{flex-direction:column;align-items:stretch}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="card">
+  <div class="brand">
+    <img src="/medias/logo.jpg" alt="growdu">
+    <span>growdu · 技术学习实践</span>
+  </div>
+  <h1>404<small>页面走丢了</small></h1>
+  <p class="lead">你访问的页面可能搬走了、链接已过期，或者根本不存在。<br>试试下面的搜索框，或浏览最近文章 —</p>
+  <form class="search" id="search-form" autocomplete="off">
+    <input type="search" id="q" name="q" placeholder="搜索文章标题、标签…" autofocus>
+    <button type="submit">搜索</button>
+  </form>
+  <div class="divider">最近发布</div>
+  <ul class="recent" id="recent-list">
+    <li style="color:var(--muted);font-size:13px;text-align:center;padding:14px 0">加载中…</li>
+  </ul>
+  <div class="actions">
+    <a href="/" class="btn btn-primary"><i>←</i> 返回首页</a>
+    <a href="javascript:history.length>1?history.back():location.href='/'" class="btn btn-ghost">返回上一页</a>
+  </div>
+</div>
+<footer>
+  <a href="/atom.xml">RSS</a> · <a href="/about/">关于</a> · <a href="mailto:growdu@gmail.com">联系</a>
+</footer>
+</div>
+<script>
+// 1) 站内搜索：用**精简索引**（title / url / cat）做标题匹配。
+//
+//    原来这里 fetch 的是 /search.xml —— 站点里根本没有这个文件
+//    （hexo-generator-searchdb 出的是 search.json），于是这个 fetch 永远
+//    失败，永远跳 Google，国内不可用：等于 404 页没有搜索。
+//
+//    也不直接用 search.json：那是 13.5 MB 的全文索引。让一个「页面不存在」
+//    的页面下载 13.5 MB 才能搜一个词，等于把「搜索等于没有」换成「搜索慢到
+//    等于没有」。全文搜索在首页（那里有 MiniSearch 索引）。
+(function(){
+  var form = document.getElementById('search-form');
+  var input = document.getElementById('q');
+  if (!form) return;
+  var index = null;      // 精简索引，懒加载一次就留着
+  var searched = false;  // 搜过就别让「最近发布」把结果冲掉
+
+  function esc(s){
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){
+      return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c];
+    });
+  }
+
+  function loadIndex(){
+    if (index) return Promise.resolve(index);
+    return fetch('/search-lite.json').then(function(r){return r.json();}).then(function(d){
+      index = Array.isArray(d) ? d : [];
+      return index;
+    });
+  }
+
+  form.addEventListener('submit', function(e){
+    e.preventDefault();
+    var q = (input.value || '').trim();
+    if (!q) { input.focus(); return; }
+    searched = true;
+    var list = document.getElementById('recent-list');
+    var divider = document.querySelector('.divider');
+    loadIndex().then(function(posts){
+      var needle = q.toLowerCase();
+      var matched = posts.filter(function(p){
+        var t = String(p.title || '').toLowerCase();
+        var c = String(p.cat || '').toLowerCase();
+        return t.indexOf(needle) >= 0 || c.indexOf(needle) >= 0;
+      });
+      var hits = matched.slice(0, 10);
+      if (hits.length) {
+        list.innerHTML = hits.map(function(p){
+          return '<li><a href="'+esc(p.url)+'"><span class="title">'+esc(p.title)+'</span><span class="cat">'+esc(p.cat)+'</span></a></li>';
+        }).join('');
+        // 计数是**匹配的总数**，不是列出来的条数：命中 25 篇只列 10 条时，
+        // 写「(10)」会让读者以为只有 10 篇，那 15 篇就无声无息地没了。
+        if (divider) {
+          divider.textContent = '搜索结果 ('+matched.length+')'
+            + (matched.length > hits.length ? '，显示前 '+hits.length+' 条' : '');
+        }
+      } else {
+        list.innerHTML = '<li style="text-align:center;color:var(--muted);padding:14px 0">没有匹配。换个词试试，或者 <a href="https://www.google.com/search?q='+encodeURIComponent(q+' site:growdu.cn')+'" target="_blank" rel="noopener">用搜索引擎找</a></li>';
+        if (divider) divider.textContent = '搜索结果';
+      }
+    }).catch(function(){
+      // 索引都拿不到：至少把 Google 兜底给出去
+      window.location.href = 'https://www.google.com/search?q='+encodeURIComponent(q+' site:growdu.cn');
+    });
+  });
+
+  // 2) Render recent posts from a pre-built JSON written by sync-hexo.py
+  fetch('/recent-posts.json').then(function(r){return r.json();}).then(function(posts){
+    if (!Array.isArray(posts) || !posts.length) return;
+    if (searched) return;
+    var html = posts.map(function(p){
+      return '<li><a href="'+esc(p.url)+'"><span class="title">'+esc(p.title)+'</span><span class="cat">'+esc(p.cat)+'</span></a></li>';
+    }).join('');
+    document.getElementById('recent-list').innerHTML = html;
+  }).catch(function(){});
+})();
+</script>
+</body>
+</html>

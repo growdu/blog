@@ -1,0 +1,9 @@
+{
+  "id": "L1",
+  "collection_id": "dataplane",
+  "title": "环境与入门",
+  "summary": "先把环境搭起来，跑通第一个包。",
+  "learning_goal": "先把环境搭起来，跑通第一个包。",
+  "order": 0,
+  "status": "archived"
+}

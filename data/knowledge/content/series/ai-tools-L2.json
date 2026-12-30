@@ -1,0 +1,9 @@
+{
+  "id": "L2",
+  "collection_id": "ai-tools",
+  "title": "AI 工具箱",
+  "summary": "把它接进你的日常：装好、配好、知道它能替人做哪一步。",
+  "learning_goal": "把它接进你的日常：装好、配好、知道它能替人做哪一步。",
+  "order": 10,
+  "status": "active"
+}

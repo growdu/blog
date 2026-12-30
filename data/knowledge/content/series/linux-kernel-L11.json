@@ -1,0 +1,9 @@
+{
+  "id": "L11",
+  "collection_id": "linux-kernel",
+  "title": "安全模块：LSM 与 SELinux",
+  "summary": "安全检查挂在内核对象上：LSM 钩子怎么声明与注册、一次系统调用经过哪些检查点、SELinux 的标签与策略怎么生效。",
+  "learning_goal": "安全检查挂在内核对象上：LSM 钩子怎么声明与注册、一次系统调用经过哪些检查点、SELinux 的标签与策略怎么生效。",
+  "order": 100,
+  "status": "active"
+}

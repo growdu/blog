@@ -1,0 +1,9 @@
+{
+  "id": "L6",
+  "collection_id": "gpu-systems",
+  "title": "集群通信与算力调度",
+  "summary": "多卡扩展后吞吐没上去？沿着通信、调度和数据输入三条线排查。",
+  "learning_goal": "多卡扩展后吞吐没上去？沿着通信、调度和数据输入三条线排查。",
+  "order": 50,
+  "status": "active"
+}

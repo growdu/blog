@@ -1,0 +1,26 @@
+{
+  "series_id": "L2",
+  "collection_id": "gpu-systems",
+  "items": [
+    {
+      "id": "L2-cuda-kernel-first-cuda-kernel",
+      "title": "写你的第一个 CUDA kernel：从向量加到分块归约",
+      "source": "docs/source-tracks/gpu-systems/L2-cuda-kernel/first-cuda-kernel/index.md",
+      "permalink": "/2026/12/06/source-tracks/gpu-systems/L2-cuda-kernel/first-cuda-kernel/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "从零写一个能跑的 CUDA 项目：.cu 文件、nvcc 编译、线程索引、越界检查、错误检查惯用法，然后写出合并访存的向量加、warp shuffle + 共享内存两级归约，并用 nsys / ncu 做第一次量测。"
+    },
+    {
+      "id": "L2-cuda-kernel-kernel-correctness-and-debugging",
+      "title": "把一个 kernel 写对：精度、竞态、占用率与调试清单",
+      "source": "docs/source-tracks/gpu-systems/L2-cuda-kernel/kernel-correctness-and-debugging/index.md",
+      "permalink": "/2026/12/07/source-tracks/gpu-systems/L2-cuda-kernel/kernel-correctness-and-debugging/",
+      "order": 10,
+      "role": "core",
+      "status": "published",
+      "summary": "kernel 的结果为什么和 CPU 对不上、为什么每次跑都不一样、__syncthreads 到底管多大范围、占用率卡在哪、compute-sanitizer 四个工具分别查什么，以及一张写完 kernel 后的检查清单。"
+    }
+  ]
+}

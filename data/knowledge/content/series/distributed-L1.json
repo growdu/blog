@@ -1,0 +1,9 @@
+{
+  "id": "L1",
+  "collection_id": "distributed",
+  "title": "分布式基础",
+  "summary": "先把问题定义清楚：分布式要解决什么、要付出什么。",
+  "learning_goal": "先把问题定义清楚：分布式要解决什么、要付出什么。",
+  "order": 0,
+  "status": "archived"
+}

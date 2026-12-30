@@ -1,0 +1,9 @@
+{
+  "id": "L5",
+  "collection_id": "vllm",
+  "title": "分布式与并行",
+  "summary": "一张卡放不下之后：张量并行怎么切、流水线并行怎么分段、多机怎么起、KV cache 怎么跨机传。",
+  "learning_goal": "一张卡放不下之后：张量并行怎么切、流水线并行怎么分段、多机怎么起、KV cache 怎么跨机传。",
+  "order": 40,
+  "status": "active"
+}

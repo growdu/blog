@@ -1,0 +1,9 @@
+{
+  "id": "L3",
+  "collection_id": "gpu-systems",
+  "title": "性能分析与算子调优",
+  "summary": "先用时间线定位耗时，再用矩阵乘练习分块，最后比较手写算子、DSL 和现成库。",
+  "learning_goal": "先用时间线定位耗时，再用矩阵乘练习分块，最后比较手写算子、DSL 和现成库。",
+  "order": 20,
+  "status": "active"
+}

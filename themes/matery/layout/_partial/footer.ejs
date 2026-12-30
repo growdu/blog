@@ -1,0 +1,154 @@
+<footer class="page-footer bg-color">
+    <%# 首页动漫装饰（2026-12-09 接入，2026-12-10 改左右对称）：人物立牌是
+        页脚的绝对定位子元素 —— 挂在这里而不是首页正文里，脚才踩得住页脚
+        这条线（首页正文的最后一块是学习路径，一屏版面下页脚不一定贴着
+        视口底边）。左右各站一个（左侧是同一张图的水平镜像），脚下之间沿
+        页脚底边走一条「心电图」折线 —— 心形 + 折线 = 站点还活着，呼应
+        「本站已运行 N 天」。只在首页第一页：翻页页、文章页、合集页一概
+        不渲染。说明见 docs/source-tracks/blogging/L2-content/架构.md
+        「首页的动漫装饰」。 %>
+    <% if (is_home() && page.current === 1) { %>
+        <%- partial('_partial/home-anime', { side: 'left' }) %>
+        <%- partial('_partial/home-anime', { side: 'right' }) %>
+        <svg class="home-anime__baseline" aria-hidden="true"
+             viewBox="0 0 1200 44" preserveAspectRatio="none">
+            <polyline points="0,41 430,41 498,41 534,41 546,25 559,44 571,30 582,41 660,41 760,41 1200,41"/>
+        </svg>
+    <% } %>
+    <% if (theme.music.enable && theme.music.fixed) { %>
+        <%- partial('_widget/music') %>
+    <% } %>
+
+
+    <div class="container row center-align"
+         style="margin-bottom: <% if (theme.time.enable) { %>15<% } else { %>0<% } %>px !important;">
+        <div class="col s12 m8 l8 copy-right">
+            <%# 2026-11-24：这一块原来用 <br> 硬换行 —— 版权一行、总字数一行、
+                再一个 <br> 空出一行、备案号一行，四行高（其中一行是空的，
+                因为 time.enable 是关的，那个 <br> 前面没东西）。
+                首页的页脚因此虚高，用户的话：「这个所在的容器占的空间太多
+                了，这个最多只能有两行，一行是备案号，另一行是其他」。
+
+                现在改成两个块：第一行放「其他的」（版权、Powered by、
+                Theme、总字数、访问量、访问人数、运行天数），
+                第二行单独放备案号 —— 最多两行，省下的两行还给卡片。 %>
+            <div class="copy-right__main">
+            Copyright&nbsp;&copy;
+            <% if (theme.time.year !== new Date().getFullYear()) { %>
+                <span id="year"><%- theme.time.year %>-<%- new Date().getFullYear() %></span>
+            <% } else { %>
+                <span id="year"><%- theme.time.year %></span>
+            <% } %>
+            <a href="<%- url_for('/about') %>" target="_blank"><%- config.author %></a>
+            |&nbsp;Powered by&nbsp;<a href="https://hexo.io/" target="_blank">Hexo</a>
+            |&nbsp;Theme&nbsp;<a href="https://github.com/blinkfox/hexo-theme-matery" target="_blank">Matery</a>
+            <% if (theme.translate.enable) { %>
+                <span id="translate">|&nbsp;繁/简：</span><a id="translateLink" href="javascript:translatePage();">繁</a>
+            <% } %>
+            <% if (theme.postInfo.totalCount) { %>
+                <span class="copy-right__item">&nbsp;|&nbsp;<i class="fas fa-chart-area"></i>&nbsp;<%- __('siteTotalWords') %>:&nbsp;<span
+                        class="white-color"><%= totalcount(site) %></span></span>
+            <% } %>
+            <% let socialClass = '' %>
+            <%# 站点访问统计仅在首页统计条展示，避免同页重复 Busuanzi ID。 %>
+
+            <!-- 运行天数提醒. -->
+            <% if (theme.time.enable) { %>
+                <span class="copy-right__item">&nbsp;|&nbsp;<span id="sitetime"> Loading ...</span></span>
+                <script>
+                    var calcSiteTime = function () {
+                        var seconds = 1000;
+                        var minutes = seconds * 60;
+                        var hours = minutes * 60;
+                        var days = hours * 24;
+                        var years = days * 365;
+                        var today = new Date();
+                        var startYear = "<%- theme.time.year %>";
+                        var startMonth = "<%- theme.time.month %>";
+                        var startDate = "<%- theme.time.date %>";
+                        var startHour = "<%- theme.time.hour %>";
+                        var startMinute = "<%- theme.time.minute %>";
+                        var startSecond = "<%- theme.time.second %>";
+                        var todayYear = today.getFullYear();
+                        var todayMonth = today.getMonth() + 1;
+                        var todayDate = today.getDate();
+                        var todayHour = today.getHours();
+                        var todayMinute = today.getMinutes();
+                        var todaySecond = today.getSeconds();
+                        var t1 = Date.UTC(startYear, startMonth, startDate, startHour, startMinute, startSecond);
+                        var t2 = Date.UTC(todayYear, todayMonth, todayDate, todayHour, todayMinute, todaySecond);
+                        var diff = t2 - t1;
+                        var diffYears = Math.floor(diff / years);
+                        var diffDays = Math.floor((diff / days) - diffYears * 365);
+
+                        // 区分是否有年份.
+                        var language = '<%- config.language %>';
+                        if (startYear === String(todayYear)) {
+                            document.getElementById("year").innerHTML = todayYear;
+                            var daysTip = 'This site has been running for ' + diffDays + ' days';
+                            if (language === 'zh-CN') {
+                                daysTip = '本站已运行 ' + diffDays + ' 天';
+                            } else if (language === 'zh-HK') {
+                                daysTip = '本站已運行 ' + diffDays + ' 天';
+                            }
+                            document.getElementById("sitetime").innerHTML = daysTip;
+                        } else {
+                            document.getElementById("year").innerHTML = startYear + " - " + todayYear;
+                            var yearsAndDaysTip = 'This site has been running for ' + diffYears + ' years and '
+                                + diffDays + ' days';
+                            if (language === 'zh-CN') {
+                                yearsAndDaysTip = '本站已运行 ' + diffYears + ' 年 ' + diffDays + ' 天';
+                            } else if (language === 'zh-HK') {
+                                yearsAndDaysTip = '本站已運行 ' + diffYears + ' 年 ' + diffDays + ' 天';
+                            }
+                            document.getElementById("sitetime").innerHTML = yearsAndDaysTip;
+                        }
+                    }
+
+                    calcSiteTime();
+                </script>
+            <% } %>
+            </div>
+            <% if (theme.icp.enable) { %>
+            <div class="copy-right__icp">
+                <span id="icp"><img src="<%- theme.jsDelivr.url %><%- url_for('/medias/icp.png') %>"
+                                    style="vertical-align: text-bottom;"/>
+                <a href="<%- url_for(theme.icp.url) %>" target="_blank"><%= theme.icp.text %></a>
+            </span>
+            </div>
+            <% } %>
+        </div>
+        <div class="col s12 m4 l4 social-link <%- socialClass %>"><%- partial('_partial/social-link') %></div>
+    </div>
+
+</footer>
+<%# busuanzi-scripts-injected：站点 PV/UV 与文章 PV 共用这一份脚本。 %>
+<%# 2026-12-12：计数源定为 Vercount（cn.vercount.one/js），不蒜子整体退场。
+    数据端点连日 502、进而连接超时——脚本文件照样 200，但 JSONP 永远
+    不来；「不蒜子为主」的设计让每个访客每次进页白等 4 秒宽限期，
+    得不偿失。Vercount 协议兼容，填的还是 busuanzi_container_* /
+    busuanzi_value_* 固定 ID，模板零改动。原站域名保持清场：哪天
+    不蒜子复活也不装回——两本账同时记就等于计数算两份。 %>
+<% if (theme.siteCounter && theme.siteCounter.enable) { %>
+<script>
+(function () {
+  var VERCOUNT = 'https://cn.vercount.one/js';
+  function loadCounter() {
+    if (document.getElementById('vercount-counter-loaded')) return;
+    var s = document.createElement('script');
+    s.id = 'vercount-counter-loaded';
+    s.src = VERCOUNT;
+    s.async = true;
+    (document.body || document.head).appendChild(s);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', loadCounter);
+  } else {
+    loadCounter();
+  }
+})();
+</script>
+<% } %>
+
+<div class="progress-bar"></div>

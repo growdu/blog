@@ -1,0 +1,136 @@
+<%/*
+  Homepage content panel —— 首页正文（统计条 + 学习路径）。
+
+  2026-11-18：这里原来还有一块「文章区」——三个 tab（最新发布 / 编辑推荐 /
+  近期热门），每格 6 张卡片，DOM 里一次躺着 18 张卡。首页因此又长又乱：
+  首屏、统计条、最新一期、学习路径、18 张卡片，全挤在一页里。
+
+  那一块**整块删掉**了，不留「最新文章」列表：想看文章去「归档」页
+  （时间轴 + 年度分页 + 搜索），那里才是看文章的地方。
+
+  同一天，「最新一期」那一块也删掉了（期号 / B站 / 视频号 / 全部期号）：
+  它和首屏的代表作一起把首页变成了三张「作者推荐」的广告位——首屏
+  该回答的是「这个站是什么、从哪儿开始」，不是「作者最近做了什么」。
+  期号线后来随播客一起下线了（2026-12-12），文章页的期号区块也没了。
+
+  **2026-11-19**：统计条挪到了**最上面**。首页第一眼看到的应该是
+  「这个站有多少东西」（580 篇 / 175w 字 / 2701 天），
+  接着就是八个合集 —— 读者不用往下翻就知道这站是什么规模、从哪儿开始读。
+
+  **2026-11-19（第二次）**：定位句（.home-hero）也退休了 —— 它搬到了
+  顶部导航栏里，紧跟在站名「growdu」后面（见 _partial/header.ejs）。
+  首页正文只剩两段：
+
+  0. Stats banner  (3 cards: 文章数 / 字数 / 站龄) —— 在最上面
+  1. 学习路径
+
+  **2026-11-19（第三次）**：第四张「个分类」也退了 —— 分类页整套删掉了，
+  留着它就是一张链到 /categories/ 的死链。统计条从 4 张变 3 张
+  （CSS 那边 grid 也跟着从 4 列改成 3 列）。
+
+  **2026-11-20**：「总访问数」「总访问人数」也搬到了最上面，统计条
+  从 3 张变 5 张。这两个数原来只在 footer 里，读者要滚到底才看得到；
+  它们是「这站有多少人看过」的答案，跟「有多少篇文章」是同一层级的
+  事实，应该并排摆在最上面。
+
+  **2026-12-11**：站点总访问量与访问人数由不蒜子（Busuanzi）在浏览器端
+  实时填充。保持 ``busuanzi_value_site_pv`` / ``busuanzi_value_site_uv``
+  这组固定 ID；统计脚本由 ``patch-theme.py`` 注入，单页只加载一次。
+  同日补记：不蒜子原站数据端点持续 502，脚本换成了协议兼容的
+  Vercount（填同一组 ID，本模板零改动；计数从零起算）。
+
+  **这两段都不带 data-aos**：首页是一个「正好一屏」的固定版面，AOS 的
+  fade-up 会把内容整体往下挪 100px 再淡入 —— 那 100px 让页面在动画
+  期间比视口高出一截，滚动条会闪一下，内容还会跳一下。一屏的版面
+  不要这种入场动画。
+
+  Render only on the very first page of the home paginator so the
+  /page/2/ /page/3/ pseudo-pages stay clean.
+*/%>
+<% if (is_home() && page.current === 1) { %>
+<%
+  // Compute site stats from site.posts (no comment count available at build time).
+  var postCount = site.posts.length;
+  var totalDays = '';
+  try {
+    if (theme.time && theme.time.year) {
+      var start = new Date(theme.time.year, (theme.time.month||1)-1, theme.time.date||1);
+      var now = new Date();
+      totalDays = Math.max(1, Math.floor((now - start) / 86400000));
+    }
+  } catch (e) {}
+  // hexo-wordcount's `totalcount(site)` returns a formatted string like
+  // "659.8k" once the total crosses 1000, which can't be divided — hence
+  // "NaNw" on the homepage. Sum the per-post `wordcount()` ourselves and
+  // parse its "Xk"/"X.Xk" suffix back into a number.
+  var totalWords = 0;
+  site.posts.forEach(function (post) {
+    var w = wordcount(post.content || '');
+    if (typeof w === 'string' && w.slice(-1) === 'k') {
+      w = parseFloat(w.slice(0, -1)) * 1000;
+    }
+    totalWords += w;
+  });
+%>
+
+<%# ============== Stats banner（在最上面） ============== %>
+<%# Busuanzi 通过固定 ID 填入站点 PV / UV；两个卡片只在首页出现一次。 %>
+<section class="home-stats">
+  <div class="container">
+    <div class="stats-banner">
+      <a class="stat-card" href="<%- url_for('/archives/') %>">
+        <div class="stat-num"><%= postCount %></div>
+        <div class="stat-label">篇文章</div>
+      </a>
+      <a class="stat-card" href="<%- url_for('/archives/') %>">
+        <div class="stat-num"><%= Math.round(totalWords / 10000) %>w</div>
+        <div class="stat-label">总字数</div>
+      </a>
+      <a class="stat-card" href="<%- url_for('/about/') %>">
+        <div class="stat-num"><%= totalDays %></div>
+        <div class="stat-label">天持续更新</div>
+      </a>
+      <%# 2026-11-19：「个分类」那块退休了 —— 分类页整个删掉了，
+          留着它就是一个链到 /categories/ 的死链。 %>
+      <%# 站点 PV / UV 由不蒜子脚本按固定 ID 填值；页脚只负责加载脚本，
+          不再渲染同名 ID，避免重复节点。脚本未返回前保留「—」占位符。 %>
+      <div class="stat-card stat-card--counter">
+        <div class="stat-num"><span id="busuanzi_container_site_pv" style="display:none"><span id="busuanzi_value_site_pv">—</span></span></div>
+        <div class="stat-label"><%- __('siteTotalVisits') %></div>
+      </div>
+      <div class="stat-card stat-card--counter">
+        <div class="stat-num"><span id="busuanzi_container_site_uv" style="display:none"><span id="busuanzi_value_site_uv">—</span></span></div>
+        <div class="stat-label"><%- __('siteTotalVisitors') %></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<%# ============== 七个习惯（在统计条与学习路径之间） ==============
+    2026-12-04：首页正文变成三段 ——
+      统计条   「这站有多少东西」
+      习惯条   「这站想让你养成什么」
+      学习路径 「从哪儿开始」
+    少了中间那条，前后的关系是断的：读者看到一堆合集，不知道该拿它们干什么。
+
+    这一段**不在** .home-content 里面 —— 它要跟统计条一样是 body 的直接
+    子元素：首页那个 flex 列（body.home-page）按「统计条 / 习惯条 / 学习路径」
+    三段分高度，套进去就变成学习路径的一部分了。 %>
+<%- partial('_partial/habits') %>
+
+<%# ============== 最近更新（2026-12-15，留存优化方案 §5.4/§6 阶段A） ======
+    首页正文变成四段：
+      统计条   「这站有多少东西」
+      习惯条   「这站想让你养成什么」
+      最近更新 「我上次来之后发生了什么」—— 回访的理由
+      学习路径 「从哪儿开始」
+    同样是 body 的直接子元素（一屏 flex 列的定高块）；矮视口整条隐藏，
+    完整列表在 /updates/。数据由 tools/build-updates.py 编译。 %>
+<%- partial('_partial/recent-updates') %>
+
+<section class="home-content">
+  <div class="container">
+    <%- partial('_partial/learning-path') %>
+  </div>
+</section>
+<% } %>

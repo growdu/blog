@@ -1,0 +1,9 @@
+{
+  "id": "L09",
+  "collection_id": "linux-kernel",
+  "title": "容器隔离：namespace 与 cgroup",
+  "summary": "容器凭什么看起来像一台独立机器：namespace 怎么给每个容器一套自己的视图（pid/mnt/net/uts/ipc/user/time），cgroup 怎么给每个容器一套配额（cpu/memory/pids/io）；以及两者合起来才是一个容器。",
+  "learning_goal": "容器凭什么看起来像一台独立机器：namespace 怎么给每个容器一套自己的视图（pid/mnt/net/uts/ipc/user/time），cgroup 怎么给每个容器一套配额（cpu/memory/pids/io）；以及两者合起来才是一个容器。",
+  "order": 80,
+  "status": "active"
+}

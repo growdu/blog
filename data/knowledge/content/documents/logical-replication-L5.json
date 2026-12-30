@@ -1,0 +1,141 @@
+{
+  "series_id": "L5",
+  "collection_id": "logical-replication",
+  "items": [
+    {
+      "id": "L14-replication-logical-postgresql-logical-replication-streaming-spill",
+      "title": "逻辑解码：streaming 与 spill 的分界",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-streaming-spill/index.md",
+      "permalink": "/2026/08/26/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-streaming-spill/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "从解码内存阈值和两端进程分工入手，区分发布端溢写、流式传输和订阅端暂存。",
+      "spine": true
+    },
+    {
+      "id": "L14-replication-logical-postgresql-logical-replication-spill-deep-dive",
+      "title": "逻辑解码：spill 文件的增长方程",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-spill-deep-dive/index.md",
+      "permalink": "/2026/08/26/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-spill-deep-dive/",
+      "order": 10,
+      "role": "core",
+      "status": "published",
+      "summary": "跟踪事务溢写文件的生成、归并与清理，区分历史写入量和当前磁盘占用。"
+    },
+    {
+      "id": "L14-replication-logical-postgresql-logical-replication-monitoring",
+      "title": "逻辑复制：监控视图与诊断 SQL",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-monitoring/index.md",
+      "permalink": "/2026/08/28/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-monitoring/",
+      "order": 20,
+      "role": "core",
+      "status": "published",
+      "summary": "用三组只读查询区分表同步、进程等待、回放错误和发布端槽滞留，再做增量采样。",
+      "spine": true
+    },
+    {
+      "id": "L14-replication-logical-postgresql-logical-replication-throughput-benchmark",
+      "title": "逻辑复制：性能与速率基准",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-throughput-benchmark/index.md",
+      "permalink": "/2026/09/03/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-throughput-benchmark/",
+      "order": 30,
+      "role": "core",
+      "status": "published",
+      "summary": "分别采样 WAL 生成量、订阅接收进度和目标表吞吐量，验证性能瓶颈。"
+    },
+    {
+      "id": "L14-replication-logical-postgresql-logical-replication-parallel-worker",
+      "title": "并行 Apply：解码与回放的全景",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-parallel-worker/index.md",
+      "permalink": "/2026/09/03/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-parallel-worker/",
+      "order": 40,
+      "role": "core",
+      "status": "published",
+      "summary": "看到\\\"PG 逻辑复制并行\\\"这几个字，很多人会想到两种东西："
+    },
+    {
+      "id": "L14-replication-logical-postgresql-apply-parallel-worker",
+      "title": "并行 Apply：运行机制",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-worker/index.md",
+      "permalink": "/2026/09/11/source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-worker/",
+      "order": 50,
+      "role": "core",
+      "status": "published",
+      "summary": "跟踪两笔交错事务的 worker 分配、文件回退和提交等待，区分流式分段与事务间并行。",
+      "spine": true
+    },
+    {
+      "id": "L14-replication-logical-postgresql-logical-replication-apply-parallel-tuning",
+      "title": "并行 Apply：参数调优",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-apply-parallel-tuning/index.md",
+      "permalink": "/2026/09/11/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-apply-parallel-tuning/",
+      "order": 60,
+      "role": "core",
+      "status": "published",
+      "summary": "PG 16 引入 streaming=parallel 之后,逻辑复制的吞吐上了一个量级,但随之而来的是大量可调旋钮——开多了打爆内存、抢占锁导致死锁、Worker 池溢出、spill 文件暴涨……这篇文章把 PG 18 上 Apply Parallel Worker(以下简称 PA)涉及的所有可…"
+    },
+    {
+      "id": "L14-replication-logical-postgresql-logical-replication-stream-publisher",
+      "title": "逻辑解码：流式发布的完整链路",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-stream-publisher/index.md",
+      "permalink": "/2026/09/14/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-stream-publisher/",
+      "order": 70,
+      "role": "core",
+      "status": "published",
+      "summary": "源码位置:src/backend/utils/misc/guc_tables.c:2604,src/include/replication/reorderbuffer.h:27。"
+    },
+    {
+      "id": "L14-replication-logical-postgresql-apply-parallel-lock-stream",
+      "title": "并行 Apply：lock_stream 死锁防护",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-lock-stream/index.md",
+      "permalink": "/2026/09/16/source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-lock-stream/",
+      "order": 80,
+      "role": "core",
+      "status": "published",
+      "summary": "源码位置:src/backend/replication/logical/applyparallelworker.c:1598。"
+    },
+    {
+      "id": "L14-replication-logical-postgresql-apply-leader-worker-code-analysis",
+      "title": "并行 Apply：Leader 的指挥中枢",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-apply-leader-worker-code-analysis/index.md",
+      "permalink": "/2026/09/16/source-tracks/postgresql/L14-replication-logical/postgresql-apply-leader-worker-code-analysis/",
+      "order": 90,
+      "role": "core",
+      "status": "published",
+      "summary": "applyparallelworker.c 表面上是一个 1646 行的文件,但里面同时承载了 两套截然不同的角色:"
+    },
+    {
+      "id": "L15-replication-apply-逻辑复制性能测试",
+      "title": "PostgreSQL Logical Replication Benchmark Suite",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/逻辑复制性能测试.md",
+      "permalink": "/2026/11/09/source-tracks/postgresql/L15-replication-apply/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E6%80%A7%E8%83%BD%E6%B5%8B%E8%AF%95/",
+      "order": 100,
+      "role": "core",
+      "status": "published",
+      "summary": "可以。这里先把范围严格限定为一个独立的 PostgreSQL 逻辑复制 Benchmark Suite，不包含 pg_replication_trace，也不依赖任何自研 PostgreSQL Extension。"
+    },
+    {
+      "id": "L5-performance-pg18-failover",
+      "title": "主备切换：逻辑订阅怎样跟上新主库",
+      "source": "docs/source-tracks/logical-replication/L5-performance/pg18-failover/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L5-performance/pg18-failover/",
+      "order": 110,
+      "role": "core",
+      "status": "published",
+      "summary": "在 PG18 三节点上保留一笔未消费订单，验证切换后的历史补发与新增数据。",
+      "spine": true
+    },
+    {
+      "id": "L5-performance-pg18-slotsync",
+      "title": "故障转移槽排障：WAL 位置相同为什么还不能切换",
+      "source": "docs/source-tracks/logical-replication/L5-performance/pg18-slotsync/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L5-performance/pg18-slotsync/",
+      "order": 120,
+      "role": "core",
+      "status": "published",
+      "summary": "从目录保留边界不匹配的实测日志追踪槽同步进程，检查接管前提与物理链路等待。",
+      "spine": true
+    }
+  ]
+}

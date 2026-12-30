@@ -1,0 +1,28 @@
+{
+  "id": "dataplane",
+  "title": "数据面：DPDK · VPP",
+  "subtitle": "",
+  "summary": "用户态网卡、巨页、无锁队列，以及在这上面写业务",
+  "scope": {
+    "includes": [],
+    "excludes": []
+  },
+  "audience": [
+    "做网络设备、高性能网关或者音视频传输的人。"
+  ],
+  "prerequisites": [],
+  "outcomes": [
+    "走完这条线，你能独立搭起一套 DPDK/VPP 环境，并说清楚每个性能瓶颈出在哪一层。"
+  ],
+  "status": "archived",
+  "series_order": [
+    "L1",
+    "L2",
+    "L3",
+    "L4"
+  ],
+  "recommended_start_series": "L1",
+  "related_collections": [],
+  "updated_at": "2026-12-11",
+  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。"
+}

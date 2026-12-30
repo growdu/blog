@@ -1,0 +1,36 @@
+{
+  "series_id": "L13",
+  "collection_id": "linux-kernel",
+  "items": [
+    {
+      "id": "L13-network-datapath-learning-path-28-netfilter钩子与conntrack",
+      "title": "netfilter 钩子与 conntrack",
+      "source": "docs/source-tracks/linux-kernel/L13-network-datapath/learning-path/28-netfilter钩子与conntrack.md",
+      "permalink": "/2026/12/08/source-tracks/linux-kernel/L13-network-datapath/learning-path/28-netfilter%E9%92%A9%E5%AD%90%E4%B8%8Econntrack/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "跟一个 IPv4 包走完 netfilter 的五个钩子：钩子表怎么排优先级、iptables 与 nftables 各自落在内核哪一行、conntrack 状态表怎么挂在钩子上、表满时丢的到底是哪个包。"
+    },
+    {
+      "id": "L13-network-datapath-learning-path-29-TC-qdisc与流量整形",
+      "title": "TC：qdisc 与流量整形",
+      "source": "docs/source-tracks/linux-kernel/L13-network-datapath/learning-path/29-TC-qdisc与流量整形.md",
+      "permalink": "/2026/12/08/source-tracks/linux-kernel/L13-network-datapath/learning-path/29-TC-qdisc%E4%B8%8E%E6%B5%81%E9%87%8F%E6%95%B4%E5%BD%A2/",
+      "order": 10,
+      "role": "core",
+      "status": "published",
+      "summary": "从 __dev_queue_xmit 跟到 qdisc 的 enqueue/dequeue：pfifo_fast、fq_codel、htb 各自怎么排队，u32/flower/bpf 怎么分类，tbf 与 police 怎么限速，以及换 qdisc 为什么会改延迟。"
+    },
+    {
+      "id": "L13-network-datapath-learning-path-30-eBPF与XDP-内核可编程数据面",
+      "title": "eBPF 与 XDP：内核可编程数据面",
+      "source": "docs/source-tracks/linux-kernel/L13-network-datapath/learning-path/30-eBPF与XDP-内核可编程数据面.md",
+      "permalink": "/2026/12/18/source-tracks/linux-kernel/L13-network-datapath/learning-path/30-eBPF%E4%B8%8EXDP-%E5%86%85%E6%A0%B8%E5%8F%AF%E7%BC%96%E7%A8%8B%E6%95%B0%E6%8D%AE%E9%9D%A2/",
+      "order": 20,
+      "role": "core",
+      "status": "published",
+      "summary": "数据面的最后一层可编程性：bpf() 系统调用怎么进内核、verifier 与 JIT 两道闸把字节码变成能跑的程序、maps 怎么做数据桥、XDP/tc/kprobe 三类挂载点各自落在收包与系统调用路径的哪一行。行号锚定 linux 7.4.0-rc3。"
+    }
+  ]
+}

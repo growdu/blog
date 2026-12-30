@@ -1,0 +1,9 @@
+{
+  "id": "L3",
+  "collection_id": "algorithms",
+  "title": "哈希表与图搜索",
+  "summary": "用哈希表判重，用队列在无权图上找到最少边数的路径。",
+  "learning_goal": "用哈希表判重，用队列在无权图上找到最少边数的路径。",
+  "order": 20,
+  "status": "active"
+}

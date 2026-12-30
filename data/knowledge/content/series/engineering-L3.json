@@ -1,0 +1,9 @@
+{
+  "id": "L3",
+  "collection_id": "engineering",
+  "title": "容器与环境",
+  "summary": "Docker 把环境问题关进盒子里；自建服务（code-server、媒体中心）也是这一层的事。",
+  "learning_goal": "Docker 把环境问题关进盒子里；自建服务（code-server、媒体中心）也是这一层的事。",
+  "order": 20,
+  "status": "archived"
+}

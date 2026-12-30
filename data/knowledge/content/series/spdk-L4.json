@@ -1,0 +1,9 @@
+{
+  "id": "L4",
+  "collection_id": "spdk",
+  "title": "块设备抽象层",
+  "summary": "bdev 怎么把异构存储统一成一个接口：注册、claim、I/O 提交与完成，以及 blob / lvol / raid 三种虚拟盘。",
+  "learning_goal": "bdev 怎么把异构存储统一成一个接口：注册、claim、I/O 提交与完成，以及 blob / lvol / raid 三种虚拟盘。",
+  "order": 30,
+  "status": "active"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "L3",
+  "collection_id": "distributed",
+  "title": "高可用方案与选型",
+  "summary": "同城双活、两地三中心、主从切换 —— 每种方案的成本和故障半径。",
+  "learning_goal": "同城双活、两地三中心、主从切换 —— 每种方案的成本和故障半径。",
+  "order": 20,
+  "status": "archived"
+}

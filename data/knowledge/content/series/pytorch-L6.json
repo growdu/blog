@@ -1,0 +1,9 @@
+{
+  "id": "L6",
+  "collection_id": "pytorch",
+  "title": "torch.compile",
+  "summary": "编译链路四站：PEP 523 拦帧、字节码到 FX Graph、AOTAutograd 联合追踪与切分、Inductor 下沉——eager 与 compile 共用算子语义，差的是何时做决定。",
+  "learning_goal": "编译链路四站：PEP 523 拦帧、字节码到 FX Graph、AOTAutograd 联合追踪与切分、Inductor 下沉——eager 与 compile 共用算子语义，差的是何时做决定。",
+  "order": 50,
+  "status": "active"
+}

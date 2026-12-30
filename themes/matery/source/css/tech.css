@@ -1,0 +1,2039 @@
+/* tech.css -----------------------------------------------------------------
+   本站自己的样式：导航栏里的定位句（.logo-tagline）和学习路径页
+   （.learning-page）。
+
+   为什么单独开一个文件：
+   docs/blog/重构方案.md §5.4 规定新样式只放这里，不再往 tools/patch-theme.py
+   里塞 CSS —— patcher 注入的样式没法 review、没法单测，出错时也看不出是谁写的。
+
+   历史：这里原来还管着首页首屏 .home-hero（搜索框 + 分类徽章 + 打字机
+   + 一句定位）。2026-11-19 那句定位搬进了顶部导航栏（紧跟站名
+   「growdu」），首屏那块整个退休了 —— 首页只剩统计条 + 学习路径，
+   正好一屏。同一天再调一次：首页上**不再显示**那句定位（导航栏里
+   挂着口号，第一眼看到的应该是「这个站有多少东西」），首页的 h1
+   改成站名。
+   ------------------------------------------------------------------------- */
+
+/* --- 导航栏里的定位句 -----------------------------------------------------
+   2026-11-19：定位句从首屏搬到了导航栏，紧跟在站名后面。
+
+   颜色跟着导航栏走：导航栏是深色底（matery.css 的 header .nav-transparent
+   给的是 #263238），所以这里是浅色字。左边一条竖线把站名和这句
+   分开。
+
+   **首页上不显示它** —— 首页只有统计条 + 学习路径，导航栏里再挂一句
+   口号，第一眼看到的应该是「这个站有多少东西」。首页的 h1 改成站名
+   （见下面 h1.logo-span）。
+
+   窄屏（< 992px）不显示：那时候导航栏右边是汉堡按钮，标题行挤不下，
+   而且手机上「让人写代码成为一种习惯」这种话本来就该往下看。 */
+.logo-tagline {
+  display: inline-block;
+  margin: 0 0 0 14px;
+  padding-left: 14px;
+  border-left: 1px solid rgba(255, 255, 255, .28);
+  font-size: .82rem;
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: .04em;
+  color: rgba(255, 255, 255, .62);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+/* 首页上站名是 h1 —— matery 的 h1 有 48px 的上外边距、2.0rem 的字号和
+   2.0rem 的行高，还是个块级元素（block）：直接用的话，它会把导航栏里
+   的 LOGO 挤到下一行、导航栏凭空高一块。
+   按 .logo-span 的样子重置：inline + 无外边距 + 继承字重行高 ——
+   视觉上跟别的页面一模一样。 */
+header .brand-logo h1.logo-span {
+  display: inline;
+  margin: 0;
+  font-weight: inherit;
+  line-height: inherit;
+}
+
+@media (max-width: 992px) {
+  .logo-tagline {
+    display: none;
+  }
+}
+
+/* learning-page ------------------------------------------------------------
+   学习路径页（/learning/ 和每个合集一页）的排版。
+
+   页面骨架在 themes/matery/layout/learning.ejs，正文是
+   tools/build-learning-path.py 生成的 Markdown。这里只管**索引页特有**的
+   那几件事：面包屑、系列标题、以及「一篇文章一行」的长清单分两栏排。
+
+   为什么清单要分两栏：db-internals 的 L7（逻辑复制与流式）有 85 篇，
+   一栏排下来是一屏接一屏 —— 读者根本看不到这个合集到底有多厚，
+   更看不到「我读到第几篇了」。
+   ------------------------------------------------------------------------- */
+
+.learning-page {
+  --lp-accent: #0b7285;
+  --lp-rule: rgba(31, 41, 51, .12);
+}
+
+.learning-page__container {
+  max-width: 1080px;
+  padding-top: 32px;
+  padding-bottom: 48px;
+}
+
+.learning-page__crumb {
+  margin-bottom: 18px;
+  font-size: 13px;
+  color: #5b6670;
+}
+
+.learning-page__crumb a {
+  color: #5b6670;
+  text-decoration: none;
+}
+
+.learning-page__crumb a:hover,
+.learning-page__crumb a:focus-visible {
+  color: var(--lp-accent);
+  text-decoration: underline;
+}
+
+.learning-page__crumb-sep {
+  margin: 0 8px;
+  color: #9aa5ad;
+}
+
+/* 阅读量：挂在面包屑行尾的弱化小字，不与面包屑链接争视觉权重。
+   值由计数脚本（Vercount）按当前 URL 填进 busuanzi_value_page_pv。 */
+.learning-page__crumb-views {
+  margin-left: 14px;
+  color: #9aa5ad;
+}
+
+.learning-page__crumb-views i {
+  margin-right: 4px;
+}
+
+.learning-page__body {
+  padding: 8px 4px 16px;
+}
+
+/* 阅读榜（/rank/，2026-12-18）：榜单行是「链接 + 归属 + 次数」的
+   一行式结构，列表本身沿用正文 ol 的排版，只补三处弱化——
+   合集归属与次数都是次要信息，不与标题链接争视觉权重；
+   <details> 默认没有主题样式，给 summary 一个可点的手形。
+   次数右对齐用行内 flex，不打在 li 上（2026-12-20）：matery 的
+   ``#articleContent ol li`` 是 id 级 ``display: list-item``，类级
+   规则压不动；真压动了 flex 还会吃掉 ol 的编号。所以 li 保持
+   list-item，格子在 ``.rank-row`` 这层 div 上——标题长到一行
+   放不下时在自己格子里换行，次数恒右对齐；float 的老做法这时会
+   叠进下一行渲染出「8 次8 次」重影，别回去。 */
+.rank-list {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.rank-list li {
+  margin: 0;
+  padding: 9px 0;
+  border-bottom: 1px solid rgba(31, 41, 51, .07);
+}
+
+.rank-list li:nth-child(-n + 3) {
+  padding-top: 11px;
+}
+
+.rank-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.rank-row__main {
+  min-width: 0;
+  display: flex;
+  gap: 9px;
+  align-items: baseline;
+}
+
+.rank-list a {
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.rank-list li:nth-child(1) .rank-row__main::before,
+.rank-list li:nth-child(2) .rank-row__main::before,
+.rank-list li:nth-child(3) .rank-row__main::before {
+  flex: none;
+  width: 20px;
+  color: #0b7285;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.rank-list li:nth-child(1) .rank-row__main::before { content: "01"; }
+.rank-list li:nth-child(2) .rank-row__main::before { content: "02"; }
+.rank-list li:nth-child(3) .rank-row__main::before { content: "03"; }
+
+.rank-list li:nth-child(n + 4) .rank-row__main::before {
+  content: counter(list-item, decimal-leading-zero);
+  flex: none;
+  width: 20px;
+  color: #a3adb5;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rank-row__context {
+  color: #9aa5ad;
+  font-size: 13px;
+}
+
+.rank-row__views {
+  color: #53616b;
+  font-size: 12px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+
+.rank-more {
+  margin: 14px 0 20px;
+  padding-top: 2px;
+}
+
+.rank-more summary {
+  cursor: pointer;
+  color: #5b6670;
+}
+
+.rank-more summary:hover {
+  color: var(--lp-accent);
+}
+
+.rank-more[open] summary {
+  margin-bottom: 10px;
+}
+
+/* 整页宽（2026-12-20）：三榜并排放不进 1080px 的默认容器，/rank/ 在
+   front matter 里申报 rank-page__container（learning.ejs 的
+   container_class 键），把容器放开。双类选择器压过 materialize 的
+   .container 断点宽度（都是单类，谁后加载谁赢不可靠）。 */
+.learning-page__container.rank-page__container {
+  max-width: none;
+  width: 96%;
+  padding-top: 20px;
+}
+
+.rank-page__container .learning-page__body {
+  padding: 0 4px 24px;
+}
+
+.rank-page__container .learning-page__body > h1 {
+  display: inline-block;
+  margin: 0 14px 18px 0;
+  font-size: 2rem;
+}
+
+.rank-page__container .learning-page__body > p {
+  display: inline-block;
+  margin: 0 0 18px;
+  color: #87929a;
+  font-size: 13px;
+  vertical-align: baseline;
+}
+
+/* 三榜并排：一榜一栏，栏内各自整条排下来。grid 而不是 float——
+   栏高互不相干（align-items: start），折叠展开只会推自己的栏。
+   minmax(0, 1fr) 让长标题的栏可以被压缩换行，而不是把邻栏挤走；
+   ≤992px（materialize 的大屏断点）收回单栏，三栏挤在平板上
+   标题链接和右浮的次数会打架。 */
+.rank-boards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  align-items: start;
+}
+
+.rank-board {
+  min-width: 0;
+  padding: 18px 20px 14px;
+  border: 1px solid rgba(31, 41, 51, .09);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 3px 14px rgba(31, 41, 51, .035);
+}
+
+/* 栏内的榜题沿用 h2 的下划线当栏头，但去掉正文 h2 的段前距——
+   三栏的栏头要跟首行列表贴在一起。 */
+.rank-board h2 {
+  margin-top: 0;
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  color: #263238;
+  font-size: 1.35rem;
+}
+
+@media only screen and (max-width: 992px) {
+  .rank-boards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .rank-board:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media only screen and (max-width: 640px) {
+  .rank-boards {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .rank-board:first-child {
+    grid-column: auto;
+  }
+
+  .rank-board {
+    padding: 15px 16px 12px;
+  }
+
+  .rank-page__container .learning-page__body > h1 {
+    margin-bottom: 2px;
+  }
+
+  .rank-page__container .learning-page__body > p {
+    display: block;
+    margin-bottom: 14px;
+  }
+}
+
+/* 系列标题：L1 / L2 …… */
+.learning-page__body h2 {
+  margin-top: 2.2rem;
+  padding-bottom: .35rem;
+  border-bottom: 1px solid var(--lp-rule);
+}
+
+.learning-page__body h3 {
+  margin-top: 1.6rem;
+}
+
+/* 系列里的文章清单：两栏，别让 85 篇文章堆成一堵墙 */
+.learning-page__body ul {
+  columns: 2;
+  column-gap: 2.5rem;
+}
+
+.learning-page__body ul li {
+  break-inside: avoid;
+  -webkit-column-break-inside: avoid;
+  margin-bottom: .35rem;
+}
+
+.learning-page__body table {
+  display: table;
+  width: 100%;
+}
+
+.learning-page__body table td,
+.learning-page__body table th {
+  vertical-align: top;
+}
+
+@media (max-width: 992px) {
+  .learning-page__body ul {
+    columns: 1;
+  }
+}
+
+body.DarkMode .learning-page {
+  --lp-accent: #66c2d0;
+  --lp-rule: rgba(223, 230, 234, .16);
+}
+
+body.DarkMode .learning-page__crumb,
+body.DarkMode .learning-page__crumb a {
+  color: #9fb0b8;
+}
+
+body.DarkMode .learning-page__crumb a:hover,
+body.DarkMode .learning-page__crumb a:focus-visible {
+  color: var(--lp-accent);
+}
+
+/* 首页学习路径面板（当前合集）-------------------------------------------------
+   合集卡片复用了 patch-theme.py 注入的 .lane-grid / .lane-card 类名，
+   颜色改用 CSS 变量 --lane-color / --lane-tint：加一个合集只需要在下面
+   加两行变量，不用再写一遍图标、边框、链接三处颜色。
+
+   2026-11-25：加了 Ceph 源码这个合集，合集从 8 条变成 9 条。四列排
+   9 张卡是「4 + 4 + 1」，第三行那张会被面板裁掉（面板自己是 overflow:auto，
+   所以内容不丢，但读者得在面板里滚一下才看得到最后一条）。
+   改成五列：9 张卡是「5 + 4」，两行放下，第一屏看全。
+
+   2026-12-03：七条历史合集移进「历史学习路径」，首页只画当前合集。
+   同日 `postgresql` 搬回当前合集，历史合集回到六条。
+   **列数改成由数据给的** —— 模板把生成器算出来的列数写进 --lane-columns，
+   这里读变量，不写死。理由很实在：卡片数会变（加一个合集、加一个系列），
+   列数写死就会出现「5 + 1」—— 第二行孤零零一张卡，右边空四格。
+   挑列数的规矩在 tools/build-learning-path.py 的 _column_count：
+   2..5 列、最后一行不许只剩一张卡、行数越少越好。
+   窄一点（1200px 以下）退回两列，再窄照旧退回一列。 */
+
+.lane-grid--tracks {
+  grid-template-columns: repeat(var(--lane-columns, 3), 1fr);
+}
+
+.lane-grid--tracks .lane-card {
+  border-top-color: var(--lane-color, #009688);
+}
+
+.lane-grid--tracks .lane-card__icon {
+  color: var(--lane-color, #009688);
+  background: var(--lane-tint, rgba(0, 150, 136, .12));
+}
+
+.lane-grid--tracks .lane-card__more {
+  color: var(--lane-color, #009688);
+}
+
+.lane-card__count {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 999px;
+  color: var(--lane-color, #009688);
+  background: var(--lane-tint, rgba(0, 150, 136, .12));
+}
+
+/* 首页精选卡不再列系列清单（2026-12-10 改版）：系列目录是系列页自己的
+   职责，卡上只剩标题、简介、「进入系列」。原来那套系列角标样式全家
+   随改版退役（含暗色模式那条）。 */
+
+/* 标题行右边那两条入口（「浏览全部系列」/「重走来时路」）的样式，
+   单独占一行的 .learning-path__all 外壳 2026-11-18 已删。 */
+.learning-path__all-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #00796b;
+  text-decoration: none;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(0, 150, 136, .10);
+  transition: background .2s ease, transform .2s ease;
+}
+
+.learning-path__all-link:hover,
+.learning-path__all-link:focus-visible {
+  background: rgba(0, 150, 136, .18);
+  transform: translateY(-2px);
+}
+
+.learning-path__all-link i {
+  transition: transform .2s ease;
+}
+
+.learning-path__all-link:hover i {
+  transform: translateX(3px);
+}
+
+/* 历史学习路径的入口行（2026-12-03）
+   七条历史合集不在首页画成卡片，但也不能就此消失 —— 面板底下留一行，
+   指到 /learning/history/，那七个合集是它的二级页面。
+
+   这一行是**面板之外**的一行（网格是 flex:1，自己把空间吃满），
+   所以它的高度是从面板里挤出来的：行高压到 1.4，字号 13.5px。 */
+.learning-path__history {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin: 8px 16px 0;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--tech-muted, #5b6670);
+}
+
+.learning-path__history a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: #00796b;
+  text-decoration: none;
+}
+
+.learning-path__history a:hover,
+.learning-path__history a:focus-visible {
+  text-decoration: underline;
+}
+
+.learning-path__history a i {
+  transition: transform .2s ease;
+}
+
+.learning-path__history a:hover i {
+  transform: translateX(3px);
+}
+
+.learning-path__history-note {
+  min-width: 0;
+}
+
+body.DarkMode .learning-path__history a {
+  color: #4db6ac;
+}
+
+/* 合集配色：每个合集一个色（--lane-color 描边/图标/链接，--lane-tint 淡底）
+   类名跟着 `data/learning-path.json` 的 track.id 走 —— 改了合集 id，
+   这里就得跟着改，否则那张卡片会退回默认色（看起来像没配过）。
+   2026-11-26 目录重排：db-internals → postgresql，linux-network → linux。
+   2026-12-01 新增 llm-dev（大模型开发）合集。
+   2026-12-02 新增 dpdk（DPDK 源码内核）合集 —— 琥珀色，与 dataplane 的橙
+   刻意拉开一档：两条线都是 DPDK related，但一张是「环境与实践」，一张是「源码内核」。
+   2026-12-07 新增 vllm（vLLM 源码内核）合集 —— 橄榄绿（#558b2f）。它排在
+   gpu-systems（青）之后、紧挨着 llm-dev（紫），这两个邻居已经把冷色占满了，
+   所以往黄绿那一档走；与 engineering 的深绿、nginx 的绿都隔着明显的色相，
+   也不会跟未配置时的默认青（#009688）撞。 */
+.lane-card--postgresql    { --lane-color: #00796b; --lane-tint: rgba(0, 121, 107, .12); }
+.lane-card--logical-replication    { --lane-color: #0369a1; --lane-tint: rgba(3, 105, 161, .12); }
+.lane-card--distributed    { --lane-color: #6a1b9a; --lane-tint: rgba(106, 27, 154, .12); }
+.lane-card--ceph           { --lane-color: #00838f; --lane-tint: rgba(0, 131, 143, .12); }
+.lane-card--linux-kernel   { --lane-color: #37474f; --lane-tint: rgba(55, 71, 79, .12); }
+.lane-card--linux          { --lane-color: #1565c0; --lane-tint: rgba(21, 101, 192, .12); }
+.lane-card--dataplane      { --lane-color: #ef6c00; --lane-tint: rgba(239, 108, 0, .12); }
+.lane-card--ai-tools       { --lane-color: #c2185b; --lane-tint: rgba(194, 24, 91, .12); }
+.lane-card--llm-dev        { --lane-color: #7e57c2; --lane-tint: rgba(126, 87, 194, .12); }
+.lane-card--engineering    { --lane-color: #2e7d32; --lane-tint: rgba(46, 125, 50, .12); }
+.lane-card--life           { --lane-color: #6d4c41; --lane-tint: rgba(109, 76, 65, .12); }
+.lane-card--blogging       { --lane-color: #3949ab; --lane-tint: rgba(57, 73, 171, .12); }
+.lane-card--platform-meta  { --lane-color: #b71c1c; --lane-tint: rgba(183, 28, 28, .12); }
+.lane-card--dpdk           { --lane-color: #f9a825; --lane-tint: rgba(249, 168, 37, .12); }
+.lane-card--spdk           { --lane-color: #f4511e; --lane-tint: rgba(244, 81, 30, .12); }
+.lane-card--pgvector       { --lane-color: #5e35b1; --lane-tint: rgba(94, 53, 177, .12); }
+.lane-card--nginx         { --lane-color: #009639; --lane-tint: rgba(0, 150, 57, .12); }
+.lane-card--redis         { --lane-color: #c62828; --lane-tint: rgba(198, 40, 40, .12); }
+.lane-card--gpu-systems   { --lane-color: #00bcd4; --lane-tint: rgba(0, 188, 212, .12); }
+.lane-card--pytorch        { --lane-color: #ee4c2c; --lane-tint: rgba(238, 76, 44, .12); }
+.lane-card--vllm          { --lane-color: #558b2f; --lane-tint: rgba(85, 139, 47, .12); }
+.lane-card--algorithms    { --lane-color: #0f766e; --lane-tint: rgba(15, 118, 110, .12); }
+.lane-card--ebpf          { --lane-color: #283593; --lane-tint: rgba(40, 53, 147, .12); }
+.lane-card--ai-stack      { --lane-color: #0d47a1; --lane-tint: rgba(13, 71, 161, .12); }
+.lane-card--reflections   { --lane-color: #5d4037; --lane-tint: rgba(93, 64, 55, .12); }
+
+@media (max-width: 1199px) {
+  .lane-grid--tracks {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 992px) {
+  .lane-grid--tracks {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .lane-grid--tracks {
+    grid-template-columns: 1fr;
+  }
+}
+
+body.DarkMode .lane-card__desc {
+  color: #b0bec5;
+}
+
+/* --- 首页「七个习惯」那一条 ------------------------------------------------
+   2026-12-04：首页正文多了一段，在统计条与学习路径之间。三段是一条叙事：
+     统计条   「这站有多少东西」
+     习惯条   「这站想让你养成什么」
+     学习路径 「从哪儿开始」
+   少了中间那条，前后是断的 —— 读者看到一堆合集，不知道该拿它们干什么。
+
+   七格里，**最后一格（AI）是加宽、带强调色的**：前六格是手艺，第七格是
+   杠杆 ——「让前六件都变成 AI 自动化」。它在版面上宽出一格，是这句话的说法。
+
+   内容在 data/habits.json（sync-hexo 复制到 source/_data/），模板只负责画。 */
+.home-habits {
+  padding: 8px 0 2px;
+}
+
+.habits {
+  display: flex;
+  align-items: stretch;
+  gap: 14px;
+}
+
+/* 左边那一小列：「这个站想让你养成的 / 七个习惯」。 */
+.habits__lead {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  line-height: 1.35;
+  color: var(--tech-muted, #5b6670);
+  font-size: 13px;
+}
+.habits__lead-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: #37474f;
+}
+
+.habits__ladder {
+  flex: 1 1 auto;
+  display: grid;
+  /* 前六格一样宽，第七格（AI）宽出一截 —— 版面要能看出它是收口的那一格。 */
+  grid-template-columns: repeat(6, minmax(0, 1fr)) 1.7fr;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.habits__step a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 100%;
+  padding: 6px 12px;
+  border: 1px solid var(--tech-rule, rgba(31, 41, 51, .14));
+  border-radius: 4px;
+  color: inherit;
+  transition: border-color .2s, box-shadow .2s, transform .2s;
+}
+.habits__step a:hover {
+  border-color: var(--habit-accent, #009688);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .08);
+  transform: translateY(-1px);
+}
+
+/* Habit cards disclose curated next steps without navigating away. */
+.habits__toggle {
+  width: 100%;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 12px;
+  border: 1px solid var(--tech-rule, rgba(31, 41, 51, .14));
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.habits__toggle:hover, .habits__toggle:focus-visible {
+  border-color: var(--habit-accent, #009688);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .08);
+}
+.habits__toggle:focus-visible { outline: 2px solid #009688; outline-offset: 2px; }
+.habits__chevron { margin-left: auto; font-size: 12px; transition: transform .18s ease; }
+.habits__toggle[aria-expanded="true"] .habits__chevron { transform: rotate(180deg); }
+.habits__links {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px 10px 40px;
+  border: 1px solid var(--tech-rule, rgba(31, 41, 51, .14));
+  border-top: 0;
+  border-radius: 0 0 4px 4px;
+  background: rgba(0, 150, 136, .045);
+}
+.habits__links[hidden] { display: none; }
+.habits__links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 7px 10px;
+  border-radius: 18px;
+  background: rgba(0, 150, 136, .10);
+  color: #00796b;
+  line-height: 1.4;
+}
+.habits__links a:hover, .habits__links a:focus-visible { background: rgba(0, 150, 136, .18); }
+.habits__step--capstone .habits__links { background: rgba(194, 24, 91, .05); }
+body.DarkMode .habits__toggle { border-color: rgba(255,255,255,.18); }
+body.DarkMode .habits__links { border-color: rgba(255,255,255,.15); background: rgba(255,255,255,.04); }
+body.DarkMode .habits__links a { color: #80cbc4; background: rgba(128,203,196,.12); }
+@media (prefers-reduced-motion: reduce) { .habits__chevron { transition: none; } }
+
+/* 序号圈 + 右边一列（动作在上、做法在下）。两行排布是因为一行的写法
+   放不下 —— 「复现，定位到根因」八个字会被挤成「复现，定…」。 */
+.habits__idx {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--habit-accent, #607d8b);
+  border-radius: 50%;
+  color: var(--habit-accent, #607d8b);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.habits__body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.habits__verb {
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.habits__verb i {
+  margin-right: 5px;
+  color: var(--habit-accent, #607d8b);
+}
+
+.habits__hint {
+  font-size: 12.5px;
+  color: var(--tech-muted, #5b6670);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 第七格：AI。用 ai-tools 合集那个粉色，认得出是同一样东西。 */
+.habits__step--capstone {
+  --habit-accent: #c2185b;
+}
+.habits__step--capstone a {
+  border-color: rgba(194, 24, 91, .35);
+  background: rgba(194, 24, 91, .06);
+}
+.habits__step--capstone .habits__verb {
+  font-size: 16px;
+}
+
+body.DarkMode .home-habits .habits__lead-title {
+  color: #eceff1;
+}
+body.DarkMode .home-habits .habits__step a {
+  border-color: rgba(255, 255, 255, .12);
+}
+body.DarkMode .home-habits .habits__step--capstone a {
+  border-color: rgba(194, 24, 91, .45);
+  background: rgba(194, 24, 91, .12);
+}
+
+@media (max-width: 992px) {
+  .habits {
+    flex-direction: column;
+    gap: 8px;
+  }
+  .habits__ladder {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .habits__ladder {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+body.DarkMode .learning-path__all-link {
+  color: #4db6ac;
+  background: rgba(77, 182, 172, .12);
+}
+
+body.DarkMode .learning-path__all-link:hover,
+body.DarkMode .learning-path__all-link:focus-visible {
+  background: rgba(77, 182, 172, .20);
+}
+
+/* --- 首页「最近更新」条（留存优化方案 §5.4 / §6 阶段A，2026-12-15） -----
+   习惯条与学习路径面板之间的回访入口：新增文章自动收录 + 实质修订人工
+   台账（data/updates.json），tools/build-updates.py 编译成
+   source/_data/updates.json。条上只列最近 3 条，完整列表在 /updates/。
+
+   一屏预算：在一屏 flex 列里它是定高块（body.home-page 那段给它
+   flex: 0 0 auto），视口矮（≤ 899px）整条隐藏 —— 合集卡片的一屏排布
+   不许被挤散（tests/test_home_one_screen.py 钉着那套预算）。手机
+   （< 993px）走正常文档流，照常渲染。 */
+.home-updates {
+  padding: 10px 0 2px;
+}
+
+.home-updates__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 2px;
+}
+
+.home-updates__heading {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: #37474f;
+}
+.home-updates__heading i {
+  margin-right: 4px;
+  color: #009688;
+  font-size: 14px;
+}
+
+.home-updates__more {
+  font-size: 13px;
+  color: #009688;
+  white-space: nowrap;
+}
+.home-updates__more i {
+  margin-left: 4px;
+  font-size: 11px;
+}
+
+.home-updates__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-updates__row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  padding: 4px 0;
+  border-top: 1px solid rgba(31, 41, 51, .08);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.home-updates__row:first-child {
+  border-top: none;
+}
+
+.home-updates__date {
+  flex: 0 0 auto;
+  color: var(--tech-muted, #5b6670);
+  font-variant-numeric: tabular-nums;
+}
+
+.home-updates__kind {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: 9px;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.home-updates__kind--new {
+  color: #00796b;
+  background: rgba(0, 150, 136, .12);
+}
+.home-updates__kind--revision {
+  color: #b26a00;
+  background: rgba(255, 152, 0, .16);
+}
+
+.home-updates__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: inherit;
+  font-weight: 600;
+}
+.home-updates__title:hover,
+.home-updates__title:focus-visible {
+  color: #009688;
+}
+
+.home-updates__tag {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--tech-muted, #5b6670);
+  font-size: 12px;
+}
+
+body.DarkMode .home-updates__heading {
+  color: #eceff1;
+}
+body.DarkMode .home-updates__row {
+  border-top-color: rgba(223, 230, 234, .12);
+}
+body.DarkMode .home-updates__kind--new {
+  color: #4db6ac;
+  background: rgba(77, 182, 172, .15);
+}
+body.DarkMode .home-updates__kind--revision {
+  color: #ffcc80;
+  background: rgba(255, 183, 77, .15);
+}
+
+@media (max-width: 600px) {
+  .home-updates__tag {
+    display: none;
+  }
+}
+
+/* --- 归档页：日期节点按天收拢 + 卡片上的文章线 ---------------------------
+   2026-12-03：归档页原来有两个毛病，加文章线的时候一起修。
+
+   **一、日期圆点每篇重复**
+   模板原来每篇文章都输出一个日期圆点。同一天新增二十来篇时，树上就是一串
+   一模一样的「02」圆点 —— 日期节点被复制了 N 遍，文章淹没在里面。现在
+   模板改成「当天第一篇才出圆点」，跟 year / month 的处理一致。
+
+   圆点是 `position: absolute` 挂在竖线上的，而卡片靠
+   `margin-top: -40px` 上移去贴住那个圆点。所以圆点没了，卡片不能照样
+   上移 —— 否则同一天的第二篇起，卡片会整体悬空 40px。
+   `.cd-timeline-block--no-marker` 就是给「这一天没有自己的圆点」的
+   那些卡片用的：把负边距抵消掉，位置回到正常流里。 */
+.cd-timeline-block--no-marker .cd-timeline-content {
+  margin-top: 0;
+}
+
+/* **二、卡片上没有合集和系列**
+   归档原来只有标题、摘要、日期、作者。同一天里新增二十来篇时它们长得
+   一模一样 —— 「这个合集的这篇文章线」在归档上既看不出来也点不进去。
+   现在 publish-info 那一行多了「合集 › 系列」：合集是链接，指向
+   /learning/<合集>/。
+
+   标签放在 publish-info 里是为了不占额外高度 —— 归档一页 30 张卡，
+   多一行就长一屏。
+
+   颜色跟首页合集卡片共用 --lane-color 变量（上面 .lane-card--* 那一组），
+   这里给归档卡片补一份同名的变量。 */
+.archive-card--postgresql    { --lane-color: #00796b; }
+.archive-card--logical-replication    { --lane-color: #0369a1; }
+.archive-card--distributed    { --lane-color: #6a1b9a; }
+.archive-card--ceph           { --lane-color: #00838f; }
+.archive-card--linux-kernel   { --lane-color: #37474f; }
+.archive-card--linux          { --lane-color: #1565c0; }
+.archive-card--dataplane      { --lane-color: #ef6c00; }
+.archive-card--ai-tools       { --lane-color: #c2185b; }
+.archive-card--llm-dev        { --lane-color: #7e57c2; }
+.archive-card--engineering    { --lane-color: #2e7d32; }
+.archive-card--life           { --lane-color: #6d4c41; }
+.archive-card--blogging       { --lane-color: #3949ab; }
+.archive-card--platform-meta  { --lane-color: #b71c1c; }
+.archive-card--dpdk           { --lane-color: #f9a825; }
+.archive-card--spdk           { --lane-color: #f4511e; }
+.archive-card--pgvector       { --lane-color: #5e35b1; }
+.archive-card--nginx         { --lane-color: #009639; }
+.archive-card--redis         { --lane-color: #c62828; }
+.archive-card--gpu-systems   { --lane-color: #00bcd4; }
+.archive-card--pytorch       { --lane-color: #ee4c2c; }
+.archive-card--vllm          { --lane-color: #558b2f; }
+.archive-card--algorithms    { --lane-color: #0f766e; }
+.archive-card--ebpf          { --lane-color: #283593; }
+.archive-card--ai-stack      { --lane-color: #0d47a1; }
+.archive-card--reflections   { --lane-color: #5d4037; }
+
+/* 标签本身：合集名是个小胶囊，系列名跟在后面（系列没有独立 URL，只出文字）。
+
+   窄屏（< 600px）上卡片只有 320px 宽，「Ceph 源码 › L5 块存储、管理面与
+   纠删码」这一串放不下 —— 所以整块允许换行（不 nowrap），但**合集名
+   胶囊本身不断行**（断成两截的胶囊很难看）。 */
+#cd-timeline .publish-track {
+  display: inline-block;
+  margin-right: 8px;
+  font-size: .82rem;
+  line-height: 1.4;
+}
+
+#cd-timeline .publish-track .post-category {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 10px;
+  color: #fff;
+  background: var(--lane-color, #607d8b);
+  transition: opacity .2s;
+  white-space: nowrap;
+}
+
+#cd-timeline .publish-track .post-category:hover {
+  opacity: .82;
+  color: #fff;
+}
+
+/* 系列名：浅色文字，不抢合集的注意力。 */
+#cd-timeline .publish-track .publish-stage {
+  padding-left: 5px;
+  color: #90a4ae;
+}
+
+#cd-timeline .publish-track .icon-category {
+  padding-right: 5px;
+  color: var(--lane-color, #607d8b);
+}
+
+body.DarkMode #cd-timeline .publish-track .publish-stage {
+  color: #90a4ae;
+}
+
+/* --- 首页占满一屏（统计条 + 学习路径）-------------------------------------
+   2026-11-18：文章区、「最新一期」、代表作三块删掉之后，首页剩下
+   首屏 + 统计条 + 学习路径。目标是这几块正好占满一屏 —— 读者不用滚动
+   就能看完 8 个合集。
+
+   2026-11-19：首屏里的搜索框和分类徽章也删了，只剩一句定位；统计条
+   挪到了最上面。于是 flex 列的顺序变成：
+
+     body.home-page  → 一个「至少一屏高」的 flex 列
+       .home-stats    统计条，内容固定（flex: 0 0 auto）
+       .home-content  吃掉剩下的空间（flex: 1 1 auto）
+         .learning-path 继续往下分
+           .lane-grid    卡片跟着长高（grid-auto-rows）
+
+   **2026-11-19（第二次）**：定位句（.home-hero）也退休了 —— 它搬到了
+   顶部导航栏，紧跟在站名后面。于是首页正文只剩统计条 + 学习路径两段，
+   省下来的 40px 全给了卡片。
+
+   做法（按 docs/blog/重构方案.md §5.4，新样式只放 tech.css，不进
+   patch-theme.py 注入的那份）：
+
+   **自适应**的三条边界：
+   * 手机（< 993px）时整段不生效，回到正常文档流 —— 窄屏硬塞会把字
+     压得没法看；手机上一屏装不下 8 个合集，本来就该滚；
+   * 空间真的不够时，滚动的是学习路径面板自己（overflow:auto），
+     不是整页 —— 整页滚动会把统计条一起推走；
+   * body 用的是 height（不是 min-height）：flex 的「收缩到刚好装下」
+     要有一个确定的高度才生效。内容装不下时是**溢出可见**的，
+     页面照常能滚，不会被裁掉一块 —— 宁可多滚一屏，不丢内容。
+
+   **2026-11-19（第三次）**：这条界线的下限从 1100px 挪到了 **993px**。
+
+   原来 1100px 以下整段不生效，页面回到正常文档流 —— 于是在
+   1024px 那种「半屏窗口」的宽度上，首页要滚将近一屏（实测溢出
+   957px）。而导航栏是**固定**的：页面一滚，统计条就滑到导航栏底下，
+   看着就像两行字撞在一起。
+
+   现在桌面宽度（≥ 993px）一律是「一屏」版面：整页不滚，统计条永远
+   在导航栏底下，不会撞上。993px 以下是手机，导航栏收成汉堡菜单，
+   定位句也不显示（见上面 .logo-tagline 那条媒体查询）。
+
+   用 dvh 而不是 vh：手机上地址栏收放时 vh 会跳，dvh 跟着实际视口走。
+   ---------------------------------------------------------------------- */
+
+@media (min-width: 993px) {
+  body.home-page {
+    /* 这一组变量原来定义在 .home-hero 上（首屏那块）。首屏退休之后，
+       卡片里那个「+N 个系列」角标还在用其中两个 —— 变量跟着搬过来。 */
+    --tech-muted: #5b6670;
+    --tech-rule: rgba(31, 41, 51, .14);
+
+    display: flex;
+    flex-direction: column;
+    /* height 而不是 min-height：flex 的「收缩到刚好装下」要有一个确定的
+       高度才生效。装不下时内容是**溢出可见**的（body 的 overflow-y:auto
+       兜着），页面照常能滚，不会被裁掉一块。 */
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  /* 夜间模式：跟着原来 .home-hero 的深色值走。 */
+  body.DarkMode.home-page {
+    --tech-muted: #9fb0b8;
+    --tech-rule: rgba(223, 230, 234, .16);
+  }
+
+  /* 首页整体放宽。
+     全站的 .container 上限是 1125px（matery.css），可首页是「一屏塞下八条
+     合集」的版面：1440 屏上左右各空 158px、1920 屏上各空 398px —— 边上的
+     空白比中间的内容还抢眼，内容显得又小又不突出。
+
+     首页单独放宽到 1560px：导航、统计条、学习路径、页脚一起放宽，四块
+     保持在同一条边上（.container 都在 body.home-page 里面，一条规则全中）。
+     1440 屏上边距从 158px 收到 43px，卡片从 232px 宽变成 317px 宽。 */
+  body.home-page .container {
+    width: 94%;
+    max-width: 1560px;
+  }
+
+  /* 学习路径面板**里面**那一层容器回到 100%。
+
+     面板里还套着一个 .container（卡片网格就在它里面）。面板自己已经在
+     94% 的外层容器里了，里面那层再乘一次 94%，卡片网格会比统计条往里
+     缩 40px —— 统计条从 43px 开始，卡片却从 100px 开始，两排东西对不齐。
+     里面这层铺满面板（卡片网格自带 16px 内边距），整页的内容就都贴着
+     同一条边了。 */
+  body.home-page .learning-path > .container {
+    width: 100%;
+  }
+
+  /* --- 统计条：最上面 ---------------------------------------------------- */
+  body.home-page .home-stats {
+    flex: 0 0 auto;
+    /* 顶部留白 = 导航避让：桌面端顶部导航固定悬浮，统计条从导航后方
+       起排的话数字行整个被盖住 —— 这里预留导航栏高度（72px）。
+       2026-12-10：这条原本写在文件靠前的一个独立块里（5a1c4ad8），
+       被本块更靠后的 6px 按级联盖掉、从未生效，守卫当场逮住 ——
+       现在写进本块才是真的生效。矮屏（视口 <800px）在后面的矮屏块里
+       另行收紧。 */
+    padding-top: 72px;
+  }
+
+  /* 统计条压扁：省下来的高度给学习路径。 */
+  body.home-page .stats-banner {
+    flex: 0 0 auto;
+    margin: 0 0 6px;
+  }
+
+  /* 统计条：数字反而放大（20 → 22px），靠收紧上下内边距把总高度压回去 ——
+     数字要「看得清」，条本身要「不占地方」。
+     它是一整条（五格并排，格间一道细线），所以只调内边距和字号，
+     颜色和分隔线归 my.css 管。 */
+  body.home-page .stat-card { padding: 9px 8px; }
+  body.home-page .stat-num { font-size: 22px; margin-bottom: 2px; }
+  body.home-page .stat-label { font-size: 13px; }
+
+  /* --- 习惯条：统计条与学习路径之间 -------------------------------------- */
+  body.home-page .home-habits {
+    /* 固定高度（不跟学习路径面板分）：它就那么一行，弹性布局里让它
+       随内容定高，剩下的一屏全给合集卡片。 */
+    flex: 0 0 auto;
+    padding: 6px 0 0;
+  }
+  body.home-page .habits__step a {
+    padding: 6px 10px;
+  }
+
+  /* --- 最近更新条：习惯条与面板之间的定高块（2026-12-15） ------------
+     留存优化方案 §6 阶段A「首页展示最近更新」。定高（flex: 0 0 auto）
+     不跟面板分高度；面板（flex: 1）吃剩下的空间，矮视口上整条隐藏
+     （见下面 max-height: 899px 那条）—— 合集卡片的一屏排布不动。 */
+  body.home-page .home-updates {
+    flex: 0 0 auto;
+    padding: 2px 0 4px;
+  }
+
+
+  /* --- 下面那块：学习路径 ------------------------------------------------ */
+  body.home-page .home-content {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    margin-top: 0;
+    padding-bottom: 0;
+  }
+
+  body.home-page .home-content > .container {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  body.home-page .learning-path {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    margin: 0;
+    padding: 6px 0 4px;
+  }
+
+  /* 页脚：社交图标落到版权下面一行（见文件末尾那条 .page-footer 规则 ——
+     版权居中、页脚收窄），页脚因此高了三四十像素。首页正好一屏，
+     这点高度从页脚自己身上找回来：上下留白收紧、行距压一档。 */
+  body.home-page .page-footer {
+    padding-top: 4px;
+    padding-bottom: 8px;
+  }
+  body.home-page .page-footer .copy-right {
+    /* 15px 的字，行高 1.5 → 1.4：四行省出 6px，给图标那行的下留白。 */
+    line-height: 1.4;
+  }
+
+  body.home-page .learning-path > .container {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  /* 标题行：标题 + 副标题 +「看完整的学习地图」排成一行。
+     那条链接原来自己占一行（32px），首页一屏放不下，就挪到标题右边了。 */
+  body.home-page .learning-path .section-title {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    text-align: left;
+    margin-bottom: 6px;
+  }
+  body.home-page .learning-path .section-title h2 {
+    /* 标题放大（18 → 22 → 24px）：「学习路径」这一行是首页的分界线，
+       大一号才压得住下面八张卡。 */
+    font-size: 24px;
+    margin: 0;
+    white-space: nowrap;
+  }
+  body.home-page .learning-path .section-subtitle {
+    font-size: 15px;
+    margin: 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  body.home-page .learning-path .learning-path__all-link {
+    margin-left: auto;
+    flex: 0 0 auto;
+    padding: 4px 12px;
+    font-size: 15px;
+  }
+  /* 标题行右边现在有**两个**入口（学科分类 / 重走来时路）。
+     auto 外边距只给第一个 —— 两个都给的话，空隙会被平分，
+     两个按钮会被顶到两头，中间空一大块。第二个靠 flex 的 gap 隔开。 */
+  body.home-page .learning-path .learning-path__all-link--journey {
+    margin-left: 0;
+  }
+
+  /* 卡片网格：行高跟着面板走 —— 面板有多余的空间就分给行，卡片跟着长高，
+     **面板不留一整块空白**（首页看着像少了一半内容）。
+
+     min-content 是下限：卡片的内容比这一行该有的高度还高时，行不会被压
+     扁（字会挤成一团），面板自己滚（overflow: auto）—— 滚的是面板，不是
+     整页。
+
+     卡片内部会不会空，见下面两段：视口矮的时候卡片排 2 列，够高的时候
+     卡片里列出全部系列。 */
+  body.home-page .lane-grid--tracks {
+    flex: 1 1 auto;
+    min-height: 0;
+    grid-auto-rows: minmax(min-content, 1fr);
+    align-content: stretch;
+    overflow: auto;
+  }
+
+  body.home-page .lane-card {
+    /* height:auto —— my.css 里那条 height:100% 在这里是循环依赖
+       （行高由卡片决定，卡片又按行高算），Chrome 会算出比内容更高的高度。
+       放开之后卡片就是内容的高度，多出来的空间给网格去分。 */
+    height: auto;
+    position: relative;
+    padding: 12px 16px 14px;
+    min-height: 0;
+    overflow: hidden;
+    /* 卡片从「面板上的一块白」变成「浮在面板上的一张卡」：
+       阴影加深、四边补一道极浅的边（深色模式另有边色）。 */
+    box-shadow: 0 3px 14px rgba(0, 0, 0, .08);
+    border-left: 1px solid rgba(0, 0, 0, .05);
+    border-right: 1px solid rgba(0, 0, 0, .05);
+    border-bottom: 1px solid rgba(0, 0, 0, .05);
+  }
+  body.DarkMode.home-page .lane-card {
+    border-left-color: rgba(255, 255, 255, .07);
+    border-right-color: rgba(255, 255, 255, .07);
+    border-bottom-color: rgba(255, 255, 255, .07);
+    box-shadow: 0 3px 14px rgba(0, 0, 0, .35);
+  }
+
+  body.home-page .lane-card__head { gap: 10px; margin-bottom: 6px; }
+  body.home-page .lane-card__icon { font-size: 24px; width: 32px; height: 32px; }
+  /* 18px + 行高 1.4：卡片放宽到 317px 宽之后，合集名一行放得下，
+     不用再压到 13px 那种「小字」的感觉了。 */
+  body.home-page .lane-card__title { font-size: 18px; line-height: 1.4; }
+  body.home-page .lane-card__count { font-size: 13.5px; padding: 3px 8px; }
+  body.home-page .lane-card__desc {
+    font-size: 15px;
+    line-height: 1.5;
+    min-height: 0;
+    /* 简介紧跟在标题下面。卡片被拉高的时候（屏幕高），空出来的地方在
+       简介和系列角标之间 —— 那是一张「有页脚的卡片」的样子；
+       把简介推到卡片底部的话，空档就夹在标题和简介中间，像漏了内容。 */
+    margin: 0 0 6px;
+    /* 简介最多一行：卡片等高，第二行不占地方。整句在合集页上有。
+       行数不能放开到两行 —— Chrome 算卡片的最小高度时按行数算，
+       两行的话八张卡一屏就放不下了。 */
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  /* 「进入系列 →」：卡上唯一的行动提示，钉在卡片底部（整卡本来就是
+     链接，这行把去向说明白 —— 去的是这个系列的详情页）。
+     2026-12-10 起它是可见文字，不再是藏起来的纯箭头；
+     margin-top:auto 让它沉到卡底，简介再长也不叠。 */
+  body.home-page .lane-card__more {
+    margin-top: auto;
+    font-size: 13px;
+    line-height: 1.2;
+  }
+  body.home-page .lane-card__more i { font-size: 11px; }
+}
+
+/* 窄屏（≤600px）统计条的小间距与行高：数字和标签给完整的行高与上下
+   空间，避免首行被导航阴影/卡片裁切边缘压住。
+   （2026-12-10 从上面那个 min-width:993px 大块里搬出来 —— 原来嵌在里面
+   语义成了「≥993px 且 ≤600px」的空集，一条都不会生效。） */
+@media (max-width: 600px) {
+  body.home-page .home-stats { padding-top: 12px; }
+  body.home-page .stats-banner { margin-top: 2px; }
+  body.home-page .stat-card { min-height: 58px; padding: 10px 4px; }
+  body.home-page .stat-num { line-height: 1.35; }
+  body.home-page .stat-label { line-height: 1.4; font-size: 11px; }
+}
+
+/* 屏幕够高（1440×900 的笔记本，视口 813px）：卡片被拉高，简介那行就放开
+   成两行 —— 地方多，一句话说不完的话没必要截断。 */
+@media (min-width: 993px) and (min-height: 800px) {
+  body.home-page .lane-card__desc { -webkit-line-clamp: 2; }
+}
+
+/* 中屏：视口不够高（< 900px）**或者**窗口不够宽（< 1200px）的时候，
+   3 列网格的话每张卡太窄 —— 中文标题会折成三四行。改成 2 列 × 3 行：
+   卡片变宽变矮，一行放得下标题、简介和「进入系列」。
+   （2026-12-10：首页改 6 张精选卡，3 列 × 2 行是这个档收窄前的默认；
+   这段只在 993–1199 / 矮于 900px 时把它收成 2 列。） */
+@media (min-width: 993px) and (max-width: 1199px),
+       (min-width: 1100px) and (max-height: 899px) {
+  body.home-page .lane-grid--tracks {
+    grid-template-columns: repeat(2, 1fr);
+    row-gap: 6px;
+  }
+}
+
+/* 矮屏幕（老笔记本、开着开发者工具的浏览器）：视口不到 800px 高的时候，
+   统计条 + 8 张卡放不下，顺序是：先把卡片里那一行简介收起来 ——
+   简介整句在合集页上有。
+   统计条和学习路径本身不动，那是首页要看的东西。 */
+@media (min-width: 993px) and (max-height: 800px) {
+  body.home-page .home-stats { padding-top: 4px; }
+  body.home-page .lane-card__desc { display: none; }
+  /* 统计条和页脚各让一点出来 —— 两张卡 + 标题要的那点高度。 */
+  body.home-page .stats-banner { margin: 0 0 6px; }
+  body.home-page .stat-card { padding: 6px 12px; }
+  body.home-page .learning-path { padding: 4px 0; }
+  body.home-page .learning-path .section-title { margin-bottom: 4px; }
+  body.home-page .page-footer { padding-top: 4px; padding-bottom: 4px; }
+}
+
+/* 最近更新条在矮视口（≤ 899px）整条让位（2026-12-15）：一屏预算
+   优先给统计条 + 合集卡片 —— 那是「首页要看的东西」，更新条的
+   完整列表在 /updates/，少这一眼不会丢信息。 */
+@media (min-width: 993px) and (max-height: 899px) {
+  body.home-page .home-updates {
+    display: none;
+  }
+}
+
+/* --- 页脚：版权居中，内容别摊开 --------------------------------------------
+
+   2026-11-23：首页放宽到 1560px 之后，页脚也跟着摊开了 —— 版权那行字
+   被塞在左边八列里（页面的四分之一处），社交图标甩到最右边，中间空一大
+   片。用户的话：「页脚的 copyright 没居中，然后页脚也太宽了」。
+
+   两处一起改：
+   - **版权居中**：那一行现在是 `col m8 l8`（三分之二宽），文字在这半边
+     里居中 —— 不管页面多宽，它都离页面正中差着四分之一页。改成竖排：
+     版权占满一整行，社交图标落到下面一行，两行都在页面正中。
+   - **页脚别太宽**：内容收到 860px 宽居中。版权那几行字（版权、字数、
+     运行天数、ICP 备案）加起来不到 500px，摊到 1560px 上只是把两堆
+     东西推得更远。页脚的绿底还是满宽的 —— 收窄的只是里面的内容。
+
+   这条是全站的，不只首页：版权那句本来就该在页面正中，首页摊开了、
+   文章页缩着，两边一个样才对。 */
+.page-footer .container.row {
+  /* materialize 的 .row **不是 flex**，里面的列是 `float: left` ——
+     光写 flex-direction 没用，列还是并排浮着。改成 flex 容器，
+     竖着排：版权一行、图标一行。 */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 90%;
+  max-width: 860px;
+}
+/* 两块各占满一行 —— 不再是「左边三分之二 + 右边三分之一」。
+   选择器里带上 .container.row：materialize 那条是 `.row .col.m8`
+   （**三个**类，比 `.page-footer .copy-right` 特异性高，不带就压不住它）。
+   float 在 flex 容器里不起作用，但清掉更保险。 */
+.page-footer .container.row .copy-right,
+.page-footer .container.row .social-link {
+  float: none;
+  width: 100%;
+  max-width: 100%;
+}
+/* 社交图标落到版权下面那行，居中；离版权那几行字留一点距离。 */
+.page-footer .social-link {
+  margin-top: 8px;
+}
+
+/* --- 版权那块最多两行 ------------------------------------------------------
+
+   2026-11-24：版权那块原来用 <br> 硬换行，撑出四行高（版权 / 总字数 /
+   一行空的 / 备案号）—— 那一行是空的，因为 time.enable 关着，
+   <br> 前面没东西。用户的话：「这个最多只能有两行，一行是备案号，
+   另一行是其他」。现在 EJS 里拆成两个块：第一行是「其他的」，
+   第二行单独是备案号。
+
+   行高不在这儿写死 —— 首页那条 body.home-page .page-footer .copy-right
+   把行距压到 1.4（给下面的卡片省高度），在这儿写死会把它盖掉。 */
+.page-footer .copy-right__icp {
+  margin-top: 2px;
+}
+/* 第一行别被撑出第二行：里面的项之间用「|」隔开，一行放不下时整体
+   折行（窄屏），但不撑出空行。 */
+.page-footer .copy-right__main {
+  display: block;
+}
+/* 每一项（含前面的「|」）不拆开 —— 文章页那行还要带总访问量、总访问人数，
+   放不下时整项挪到下一行，不会在「|」和文字中间断开。 */
+.page-footer .copy-right__main .copy-right__item {
+  white-space: nowrap;
+}
+
+
+/* --- 首页动漫装饰：星空 + 人物立牌（2026-12-09）-----------------------------
+
+   设计意图、资源位置与维护方式见 docs/source-tracks/blogging/L2-content/
+   架构.md「首页的动漫装饰」。这里只记实现上的几条约束：
+
+   * 人物挂在 <footer> 上（position: absolute），脚踩页脚底边。页脚是全宽
+     深色带，版权那块收在 860px 居中 —— 桌面宽度下右侧基本是空的。
+     为什么挂在页脚而不是首页正文：正文最后一块是学习路径，而「正好一屏」
+     的版面里页脚不一定贴着视口底边，挂在正文上人物会浮在页脚下面那截
+     灰底上。
+   * 人物不许压卡片。桌面窄于 1720px 时学习路径面板一直铺到页脚上沿，
+     没有可以站人的侧边 —— 这时候缩成「页脚高度的小立牌」；≥1720px
+     才放大，高度由两侧空白算出来（见下面那条媒体查询）；手机
+     （< 993px）整块隐藏。
+   * ≥1720px 时首页容器从 1560px 收到 1440px：2026-11-23 把首页放宽到
+     1560px 是因为「两边空白太多」；现在那两块空白里站着人，空白就成了
+     有内容的留白。五列卡片在 1440px 下每张仍有约 265px，字不折行。
+   * 星星是固定层、z-index 为负：永远在内容（面板、卡片、页脚）底下，
+     只落在 body 的背景上；pointer-events: none，不挡文字、点击和滚动。
+   * prefers-reduced-motion 下星星停在原地（不再飘落）；人物本来就不动。
+   * 颜色走主题变量：浅色模式青绿色低透明度（底色 #eaeaea），暗色模式
+     亮青（暗色底上是主题自带的 .stars-con 星空层，我们的星点压在它上面、
+     内容下面）。
+   ---------------------------------------------------------------------- */
+
+footer.page-footer {
+  position: relative;
+}
+
+.home-anime {
+  position: absolute;
+  right: 18px;
+  bottom: 4px;
+  /* 桌面窄于 1720px 的小立牌：跟页脚的高差不多，站在页脚两端。
+     2026-12-10：从「右侧一个」改成左右各一个（--left 镜像同一张图），
+     中档宽度下页脚两侧各有 170px 左右的空地（内容 860px 居中），站得下。 */
+  height: 84px;
+  z-index: 1;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* 左侧立牌：同一张图水平镜像 —— 姿态对称，零新资源。
+   头顶那颗心形是左右对称的字形，镜像不变形。 */
+.home-anime--left {
+  right: auto;
+  left: 18px;
+  transform: scaleX(-1);
+}
+
+.home-anime picture,
+.home-anime img {
+  display: block;
+  height: 100%;
+  width: auto;
+}
+
+/* 人物脚下的一团青色柔光：暗色模式下人物是深蓝衣服，直接贴在深色页脚上
+   会和背景糊在一起；这团光把轮廓托起来。亮度很低，浅色模式下几乎看不见。 */
+.home-anime::before {
+  content: "";
+  position: absolute;
+  left: -18%;
+  right: -18%;
+  bottom: -6%;
+  height: 62%;
+  background: radial-gradient(ellipse at 50% 100%,
+      rgba(0, 188, 212, .20) 0%,
+      rgba(0, 188, 212, .08) 45%,
+      transparent 72%);
+  z-index: -1;
+}
+
+/* 头顶的一颗小心：「心电图」母题的一半（另一半是页脚底边的折线）。
+   Font Awesome 的心形字形，缓慢上下浮；颜色走主题变量，亮/暗各一个值。 */
+body.home-page {
+  --home-heart-color: rgba(233, 30, 99, .55);
+}
+
+body.DarkMode.home-page {
+  --home-heart-color: rgba(255, 138, 168, .5);
+}
+
+.home-anime__heart {
+  position: absolute;
+  top: -7%;
+  right: 14%;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--home-heart-color);
+  animation: home-heart-float 6s ease-in-out infinite;
+}
+
+@keyframes home-heart-float {
+  0%, 100% { transform: translateY(0); opacity: .75; }
+  50%      { transform: translateY(-9px); opacity: 1; }
+}
+
+/* 两个立牌脚下之间的一条「心电图」折线：沿页脚底边走，中间一记心跳。
+   折线 + 心形 = 站点还活着，呼应页脚的「本站已运行 N 天」。
+   颜色复用星空变量（亮/暗都有现成的低对比值）；vector-effect 让
+   preserveAspectRatio="none" 的拉伸不把线宽拉花。z-index 0：压在人物
+   （z-index 1）脚下、页脚内容之上 —— 一条 2px 的线，谁也不挡。 */
+.home-anime__baseline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 44px;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.home-anime__baseline polyline {
+  fill: none;
+  stroke: var(--home-star-color);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+@media (min-width: 1720px) {
+  /* 把两侧的空白让给人物。首页容器在 94% / 1560px 那套里，这里单独收窄 ——
+     只收窄首页，别的页面（文章页是另一套宽度）不受影响。 */
+  body.home-page .container {
+    max-width: 1440px;
+  }
+
+  body.home-page .home-anime {
+    right: 18px;
+    bottom: 0;
+    /* 高度 = 两侧空白 × 1.5（图宽:高 = 2:3），封顶 316px。
+       1720px 视口下两侧各 140px，人物 122×183；1920px 下两侧各 240px，
+       人物 211×316。任何时候都不越进面板。左右两个立牌共用这个公式。 */
+    height: min(316px, calc((100vw - 1440px) * 0.75 - 27px));
+  }
+
+  body.home-page .home-anime--left {
+    right: auto;
+    left: 18px;
+  }
+}
+
+/* 手机：人物整块隐藏，星星减到一半（窄屏上星星一多就碎）。 */
+@media (max-width: 992px) {
+  /* 这两条不带 body.home-page 前缀：装饰本来就只在首页渲染。
+     顺带一个硬约束 —— tests/test_home_one_screen.py 要求「凡是含
+     body.home-page 的媒体查询都得是 min-width」，那是给「占满一屏」
+     那套布局定的规矩，装饰不该被卷进去。 */
+  .home-anime {
+    display: none;
+  }
+  .home-anime__baseline {
+    display: none;
+  }
+  .home-fairies {
+    display: none;
+  }
+  .home-stars i:nth-child(n + 7) {
+    display: none;
+  }
+}
+
+/* --- 星空 ------------------------------------------------------------------ */
+
+body.home-page {
+  --home-star-color: rgba(0, 150, 136, .34);
+}
+
+body.DarkMode.home-page {
+  --home-star-color: rgba(139, 226, 226, .52);
+}
+
+.home-stars {
+  position: fixed;
+  inset: 0;
+  /* 负 z-index：压在 body 背景之上、所有内容之下。 */
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.home-stars i {
+  position: absolute;
+  top: var(--top, 20%);
+  left: var(--x, 10%);
+  width: var(--size, 8px);
+  height: var(--size, 8px);
+  background: var(--home-star-color);
+  /* 四角星：不是圆点 —— 圆点看着像脏东西，四角星才像「星」。 */
+  clip-path: polygon(50% 0%, 60% 40%, 100% 50%, 60% 60%,
+                     50% 100%, 40% 60%, 0% 50%, 40% 40%);
+  opacity: .9;
+  animation: home-star-drift var(--dur, 44s) linear infinite;
+  animation-delay: var(--delay, 0s);
+  will-change: transform;
+}
+
+/* 从视口上沿外一点点开始，落到下沿外一点点。速度按 --dur（46~66 秒），
+   每颗星的左右漂移量按 --sway —— 慢、稀、不抢注意力。 */
+@keyframes home-star-drift {
+  from {
+    transform: translate3d(0, -8vh, 0);
+  }
+  to {
+    transform: translate3d(var(--sway, 0px), 112vh, 0);
+  }
+}
+
+/* 十二颗星的落点 / 大小 / 节奏。位置错开、大小错开，别排成一列。 */
+.home-stars i:nth-child(1)  { --x: 6%;  --top: 8%;  --size: 9px;  --dur: 46s; --delay: -12s; --sway: 26px; }
+.home-stars i:nth-child(2)  { --x: 15%; --top: 30%; --size: 6px;  --dur: 58s; --delay: -40s; --sway: -18px; }
+.home-stars i:nth-child(3)  { --x: 23%; --top: 55%; --size: 11px; --dur: 52s; --delay: -26s; --sway: 30px; }
+.home-stars i:nth-child(4)  { --x: 32%; --top: 72%; --size: 7px;  --dur: 64s; --delay: -8s;  --sway: -24px; }
+.home-stars i:nth-child(5)  { --x: 44%; --top: 12%; --size: 8px;  --dur: 49s; --delay: -33s; --sway: 16px; }
+.home-stars i:nth-child(6)  { --x: 52%; --top: 44%; --size: 6px;  --dur: 62s; --delay: -55s; --sway: -20px; }
+.home-stars i:nth-child(7)  { --x: 61%; --top: 68%; --size: 10px; --dur: 55s; --delay: -18s; --sway: 22px; }
+.home-stars i:nth-child(8)  { --x: 70%; --top: 88%; --size: 7px;  --dur: 60s; --delay: -45s; --sway: -26px; }
+.home-stars i:nth-child(9)  { --x: 79%; --top: 25%; --size: 9px;  --dur: 47s; --delay: -6s;  --sway: 18px; }
+.home-stars i:nth-child(10) { --x: 87%; --top: 60%; --size: 6px;  --dur: 57s; --delay: -29s; --sway: -14px; }
+.home-stars i:nth-child(11) { --x: 94%; --top: 82%; --size: 8px;  --dur: 51s; --delay: -50s; --sway: 20px; }
+.home-stars i:nth-child(12) { --x: 48%; --top: 38%; --size: 7px;  --dur: 66s; --delay: -21s; --sway: -22px; }
+
+/* 减少动态效果：星星停在 --top / --x 标好的原地，不再飘落；
+   立牌头顶的心形也不浮了。人物本来就不动，不用另外处理。 */
+@media (prefers-reduced-motion: reduce) {
+  .home-stars i {
+    animation: none;
+  }
+  .home-anime__heart {
+    animation: none;
+  }
+}
+
+/* --- 御剑飞行的仙女（顶部天空带，2026-12-10） --------------------------- */
+
+body.home-page {
+  --home-fairy-color: rgba(15, 118, 110, .42);
+}
+
+body.DarkMode.home-page {
+  --home-fairy-color: rgba(139, 226, 226, .38);
+}
+
+/* 与星空同一套层语义：fixed、负 z-index、overflow 裁掉飞出视口的部分。
+   只钉住顶部那截「天空带」（导航栏与统计条之间，y ≈ 64–134px），
+   仙女从内容**底下**飞过，碰到不透明的统计卡就从卡后面钻过去。 */
+.home-fairies {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 240px;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.home-fairy {
+  position: absolute;
+  width: 130px;
+}
+
+.home-fairy svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  /* 内层管上下浮动（外层管横移 —— 两个动画拆在父子两层，互不打架）。 */
+  animation: home-fairy-bob 7s ease-in-out infinite;
+}
+
+.home-fairy .ink {
+  fill: var(--home-fairy-color);
+  stroke: var(--home-fairy-color);
+}
+
+.home-fairy .ink-line {
+  fill: none;
+  stroke: var(--home-fairy-color);
+}
+
+/* 向右飞：俯身驭剑。负 delay 让开场时她已经在半路上。 */
+.home-fairy--east {
+  top: 64px;
+  left: -160px;
+  animation: home-fairy-east 80s linear infinite;
+  animation-delay: -18s;
+}
+
+/* 向左飞：回望扬袖。更小（远一档）、更慢，方向相反。 */
+.home-fairy--west {
+  top: 74px;
+  left: calc(100vw + 40px);
+  width: 104px;
+  animation: home-fairy-west 104s linear infinite;
+  animation-delay: -52s;
+}
+
+.home-fairy--west svg {
+  animation-duration: 8.5s;
+  animation-delay: -3.4s;
+}
+
+@keyframes home-fairy-east {
+  from { transform: translateX(0); }
+  to   { transform: translateX(calc(100vw + 340px)); }
+}
+
+@keyframes home-fairy-west {
+  from { transform: translateX(0); }
+  to   { transform: translateX(calc(-100vw - 340px)); }
+}
+
+@keyframes home-fairy-bob {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-10px); }
+}
+
+/* 减少动态效果：两只仙女停在天空带两端（一左一右，像落在云头歇脚），
+   不再横穿。 */
+@media (prefers-reduced-motion: reduce) {
+  .home-fairy--east {
+    left: 9%;
+    animation: none;
+  }
+  .home-fairy--west {
+    left: auto;
+    right: 7%;
+    animation: none;
+  }
+  .home-fairy svg {
+    animation: none;
+  }
+}
+
+/* --- 文章页「御剑伴读」（2026-12-10） --------------------------------- */
+
+body.post-page {
+  --read-fairy-bubble-bg: rgba(255, 255, 255, .96);
+  --read-fairy-bubble-border: rgba(31, 41, 51, .14);
+  --read-fairy-bubble-text: #455a64;
+}
+
+body.DarkMode.post-page {
+  --read-fairy-bubble-bg: rgba(30, 39, 44, .96);
+  --read-fairy-bubble-border: rgba(223, 230, 234, .16);
+  --read-fairy-bubble-text: #cfd8dc;
+}
+
+/* 文末哨兵：零高度，只给脚本一个「正文真正结束」的坐标。 */
+.read-fairy__sentinel {
+  height: 0;
+  margin: 0;
+  padding: 0;
+}
+
+/* 桌面端悬浮人物：正文列外侧的留白里，视口左下、操作按钮对面
+   （2026-12-14 用户定的站位：70% 版式撤回时连带的换边不算数，
+   仙女站在哪边与版式无关）。基准隐藏，状态由脚本切换
+   （hidden → reading → done ⇄ reading → gone）。 */
+.read-fairy--float {
+  position: fixed;
+  left: 18px;
+  bottom: 150px;
+  width: clamp(150px, 12vw, 190px);
+  z-index: 900;
+  pointer-events: none;
+  user-select: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .5s ease, visibility .5s ease, transform .6s ease;
+}
+
+/* 站位在左侧（目录住容器内部，左侧留白没有别的住户）。
+   左边留白放得下仙女时才出场，见下面的宽度闸门。 */
+.read-fairy--float.read-fairy--reading,
+.read-fairy--float.read-fairy--done {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* 离场：向左侧滑出（顺着自己站的方向）。 */
+.read-fairy--float.read-fairy--gone {
+  opacity: 0;
+  transform: translateX(-48px);
+}
+
+/* 宽度闸门：容器回到「居中 + 1250px 上限」后，两侧留白变成
+   (视口 − min(90% 视口, 1250px)) / 2，不再恒定 15%。仙女最宽 190px
+   还要留出边距，视口得 ≥ 1250 + 2×210 = 1670px，左边才装得下它；
+   更窄的桌面屏上悬浮层整层退场（手机 < 993px 那层退场在下面，
+   由祝贺卡接棒），别让装饰盖住正文或目录。 */
+@media (max-width: 1669px) {
+  .read-fairy--float {
+    display: none;
+  }
+}
+
+/* 系列性下移：脚本写 --read-fairy-drift（0→110px 五档），档间靠
+   transition 平滑 —— 设计明确不做高频逐帧追踪。 */
+.read-fairy__stage {
+  position: relative;
+  transform: translateY(var(--read-fairy-drift, 0px));
+  transition: transform .8s ease-out;
+}
+
+.read-fairy__img {
+  margin: 0;
+  transition: opacity .5s ease;
+}
+
+.read-fairy__img img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* 两张图叠在同一个舞台：陪读图基准可见，点赞图绝对定位、切换时交叉淡入。 */
+.read-fairy__img--done {
+  position: absolute;
+  left: 50%;
+  bottom: -12px;
+  transform: translateX(-46%);
+  opacity: 0;
+}
+
+.read-fairy__img--done img {
+  width: clamp(170px, 13.5vw, 210px);
+}
+
+.read-fairy--done .read-fairy__img--flight {
+  opacity: 0;
+}
+
+.read-fairy--done .read-fairy__img--done {
+  opacity: 1;
+}
+
+/* 「你好厉害」气泡：真文本在 aria-hidden 之外；离开 done 态就收起来，
+   不抢焦点、不用 live announcement。仙女站左，气泡锚舞台右缘、
+   尾巴朝右下指仙女 —— 朝右开口。 */
+.read-fairy__bubble {
+  position: absolute;
+  bottom: calc(100% - 30px);
+  right: 0;
+  padding: 8px 14px;
+  font-size: 14px;
+  line-height: 1.4;
+  white-space: nowrap;
+  color: var(--read-fairy-bubble-text);
+  background: var(--read-fairy-bubble-bg);
+  border: 1px solid var(--read-fairy-bubble-border);
+  border-radius: 12px 12px 2px 12px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .08);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(8px);
+  transition: opacity .5s ease .15s, transform .5s ease .15s, visibility .5s ease .15s;
+}
+
+.read-fairy--done .read-fairy__bubble {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
+
+/* 手机（< 993px）：悬浮人物整层隐藏，换成正文之后的紧凑祝贺卡。 */
+@media (max-width: 992px) {
+  .read-fairy--float {
+    display: none;
+  }
+
+  .read-fairy-card {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    margin: 10px 0 4px;
+    padding: 14px 18px;
+  }
+
+  .read-fairy-card__stage {
+    flex: 0 0 auto;
+    width: 110px;
+  }
+
+  .read-fairy-card__img {
+    margin: 0;
+  }
+
+  .read-fairy-card__img img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .read-fairy-card__text {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--read-fairy-bubble-text);
+  }
+}
+
+@media (min-width: 993px) {
+  .read-fairy-card {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .read-fairy__stage,
+  .read-fairy__img,
+  .read-fairy__bubble,
+  .read-fairy--float {
+    transition: none;
+  }
+
+  /* 飞行下移停用；状态切换（换点赞图）照常。 */
+  .read-fairy__stage {
+    transform: none;
+  }
+
+  .read-fairy--float.read-fairy--gone {
+    transform: none;
+  }
+}
+
+/* --- 首页精选卡：系列牌回归 + 拉伸链接（2026-12-10 第三次迭代） --------
+   三级导航的首页级：整卡 = 进入系列；系列牌 = 直达系列页里该系列的锚点
+   （render_track 在每个系列标题前输出 <a id="stage-<id>">）；超出上限的
+   系列折进「更多 N 个系列」，点击在卡内展开全部。
+   卡从 <a> 换成 <div>：系列牌是真链接，<a> 套 <a> 浏览器不认。 */
+
+.lane-grid--tracks .lane-card {
+  position: relative;
+}
+
+/* 卡片数除以列数余 1 时，最后一张卡（按排序规矩是压底的 platform-meta）
+   跨整行 —— 不出孤卡，2026-12-10 列数上限收到 4 时引入。 */
+.lane-grid--tracks .lane-card--span {
+  grid-column: 1 / -1;
+}
+
+/* 拉伸链接：一个铺满卡片的透明 <a>，承载「进入系列」这个整卡动作。 */
+.lane-card__link {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+}
+
+.lane-card__link:focus-visible {
+  outline: 3px solid var(--lane-color, #009688);
+  outline-offset: 2px;
+}
+
+.lane-card__stages {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  /* 压过拉伸链接（z-index 1）：系列牌是真链接，点击要落在牌上。 */
+  position: relative;
+  z-index: 2;
+}
+
+.lane-card__stage a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #546e7a;
+  background: rgba(0, 0, 0, .04);
+  border-radius: 6px;
+  padding: 3px 8px;
+  transition: color .15s ease, background-color .15s ease;
+}
+
+.lane-card__stage a:hover {
+  color: var(--lane-color, #009688);
+  background: var(--lane-tint, rgba(0, 150, 136, .12));
+}
+
+body.DarkMode .lane-card__stage a {
+  color: #b0bec5;
+  background: rgba(255, 255, 255, .06);
+}
+
+.lane-card__stage-id {
+  font-weight: 700;
+  color: var(--lane-color, #009688);
+}
+
+/* 超出上限的系列牌（--extra）：默认藏起，点「更多」随展开态放出；
+   折叠时不进 Tab 序、不进读屏（模板里 tabindex="-1" + aria-hidden）。 */
+.lane-card__stage--extra {
+  display: none;
+}
+
+.lane-card--expanded .lane-card__stage--extra {
+  display: inline-flex;
+}
+
+/* 「更多 N 个系列」开关：虚线框、可点控件，z-index 同系列牌 ——
+   在拉伸链接之上，点击不会被整卡链接抢走。 */
+.lane-card__stage--more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  padding: 3px 8px;
+  color: var(--lane-color, #009688);
+  background: transparent;
+  border: 1px dashed var(--lane-color, #009688);
+  border-radius: 6px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.lane-card__stage--more i {
+  transition: transform .18s ease;
+}
+
+.lane-card--expanded .lane-card__stage--more i {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lane-card__stage--more i {
+    transition: none;
+  }
+}

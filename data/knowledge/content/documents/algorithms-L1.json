@@ -1,0 +1,16 @@
+{
+  "series_id": "L1",
+  "collection_id": "algorithms",
+  "items": [
+    {
+      "id": "L1-linear-linear",
+      "title": "插队和撤销，谁得挪位置？",
+      "source": "docs/source-tracks/algorithms/L1-linear/linear/index.md",
+      "permalink": "/2026/12/29/source-tracks/algorithms/L1-linear/linear/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "数清数组插入要搬几次，按取出顺序选择栈或队列。"
+    }
+  ]
+}

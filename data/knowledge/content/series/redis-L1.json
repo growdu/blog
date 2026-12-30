@@ -1,0 +1,9 @@
+{
+  "id": "L1",
+  "collection_id": "redis",
+  "title": "环境与起步",
+  "summary": "先把这棵树编译起来，把它的地图画出来 —— 顶层 Makefile 与 src/Makefile 的分工、模块编排层、版本号的真相；再把 main() 到事件循环这条启动链走一遍，看配置是怎么被一张表管住并逐行应用的。",
+  "learning_goal": "先把这棵树编译起来，把它的地图画出来 —— 顶层 Makefile 与 src/Makefile 的分工、模块编排层、版本号的真相；再把 main() 到事件循环这条启动链走一遍，看配置是怎么被一张表管住并逐行应用的。",
+  "order": 0,
+  "status": "active"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "L5",
+  "collection_id": "pytorch",
+  "title": "分布式 c10d",
+  "summary": "多卡协作的组织层：rendezvous 会合与 Store 公告板、ProcessGroup 翻译层、NCCL 调用边界、async_op 与流的汇合、DDP 的桶化接入。",
+  "learning_goal": "多卡协作的组织层：rendezvous 会合与 Store 公告板、ProcessGroup 翻译层、NCCL 调用边界、async_op 与流的汇合、DDP 的桶化接入。",
+  "order": 40,
+  "status": "active"
+}

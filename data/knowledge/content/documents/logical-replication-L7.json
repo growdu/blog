@@ -1,0 +1,198 @@
+{
+  "series_id": "L7",
+  "collection_id": "logical-replication",
+  "items": [
+    {
+      "id": "L14-replication-logical-ai逻辑解码",
+      "title": "PolarDB：DDL 自动传输原理",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/ai逻辑解码.md",
+      "permalink": "/2026/03/06/source-tracks/postgresql/L14-replication-logical/ai%E9%80%BB%E8%BE%91%E8%A7%A3%E7%A0%81/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "基于对PolarDB源码和PostgreSQL LogLogicalMessage 机制的分析，以下是DDL自动传输的实现原理详解："
+    },
+    {
+      "id": "L14-replication-logical-pglogical详解",
+      "title": "pglogical：回调接口与 DDL 通道",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/pglogical详解/index.md",
+      "permalink": "/2026/03/06/source-tracks/postgresql/L14-replication-logical/pglogical%E8%AF%A6%E8%A7%A3/",
+      "order": 10,
+      "role": "core",
+      "status": "published",
+      "summary": "pglogical 是挂在 PostgreSQL 逻辑解码框架上的第三方插件。本文从 OutputPluginCallbacks 接口面讲清它怎么填回调、怎么自带 DDL 通道、origin 过滤与冲突处理怎么落地，以及 PG 18 上怎么验证。"
+    },
+    {
+      "id": "L14-replication-logical-polardb逻辑解码源码解读",
+      "title": "PolarDB：逻辑解码怎么接 DDL",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/polardb逻辑解码源码解读/index.md",
+      "permalink": "/2026/03/06/source-tracks/postgresql/L14-replication-logical/polardb%E9%80%BB%E8%BE%91%E8%A7%A3%E7%A0%81%E6%BA%90%E7%A0%81%E8%A7%A3%E8%AF%BB/",
+      "order": 20,
+      "role": "core",
+      "status": "published",
+      "summary": "PolarDB 共享存储下 DDL 靠 WAL 里的 DDL 锁做集群级同步，而原生逻辑解码不产出可解析的 DDL 记录。本文从 PostgreSQL 18.7 的输出插件接口面讲清这条链路该怎么接、怎么验证。"
+    },
+    {
+      "id": "L14-replication-logical-pglogical.so",
+      "title": "pglogical.so：加载机制拆解",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/pglogical.so.md",
+      "permalink": "/2026/03/11/source-tracks/postgresql/L14-replication-logical/pglogical.so/",
+      "order": 30,
+      "role": "core",
+      "status": "published",
+      "summary": "pglogical 是 PostgreSQL 上常用的第三方逻辑复制扩展。本文从 PostgreSQL 18.7 源码讲清它怎么被加载：dlopen 与 magic block、CREATE EXTENSION 的 SQL 层、输出插件回调表，以及 DDL 走的队列表通道。"
+    },
+    {
+      "id": "L14-replication-logical-pglogical支持DDL搭建教程",
+      "title": "pglogical：DDL 复制搭建教程",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/pglogical支持DDL搭建教程.md",
+      "permalink": "/2026/03/11/source-tracks/postgresql/L14-replication-logical/pglogical%E6%94%AF%E6%8C%81DDL%E6%90%AD%E5%BB%BA%E6%95%99%E7%A8%8B/",
+      "order": 40,
+      "role": "core",
+      "status": "published",
+      "summary": "在两个 PG 实例上装 pglogical 并跑通 DDL 复制：编译、双实例参数、节点与复制集、订阅建链、进程观察，表同步与 replicate_ddl_command 两条同步路径，附排障判定与分步核对清单。",
+      "spine": true
+    },
+    {
+      "id": "L15-replication-apply-sqlserver-babelfish ddl已知限制",
+      "title": "Babelfish DDL 同步已知限制与客户使用建议",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/sqlserver/babelfish ddl已知限制.md",
+      "permalink": "/2026/07/03/source-tracks/postgresql/L15-replication-apply/sqlserver/babelfish%20ddl%E5%B7%B2%E7%9F%A5%E9%99%90%E5%88%B6/",
+      "order": 50,
+      "role": "core",
+      "status": "published",
+      "summary": "本文档汇总 Babelfish 插件在 SQL Server 模式下使用逻辑复制 DDL 自动同步时的已知限制，并按客户使用影响给出分级和建议做法。"
+    },
+    {
+      "id": "L15-replication-apply-sqlserver-sqlserver模式逻辑复制支持ddl",
+      "title": "sqlserver模式逻辑复制支持ddl",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/sqlserver/sqlserver模式逻辑复制支持ddl.md",
+      "permalink": "/2026/07/03/source-tracks/postgresql/L15-replication-apply/sqlserver/sqlserver%E6%A8%A1%E5%BC%8F%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E6%94%AF%E6%8C%81ddl/",
+      "order": 60,
+      "role": "core",
+      "status": "published",
+      "summary": "SQL Server 的 CDC 只捕获 DML，DDL 靠数据库级 DDL 触发器单独抓。这篇讲清两套机制的分工、DDL 事件的形态、PostgreSQL 侧 pgoutput 的缺口、绕过去的几条路、各自的漏网之鱼，以及 DDL 必须走评审的运维结论。"
+    },
+    {
+      "id": "L15-replication-apply-sqlserver-sqlserver逻辑复制ddl-html",
+      "title": "SQLServer模式逻辑复制DDL支持 - 架构分析",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/sqlserver/sqlserver逻辑复制ddl-html.html",
+      "permalink": "/2026/07/03/source-tracks/postgresql/L15-replication-apply/sqlserver/sqlserver%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6ddl-html/",
+      "order": 70,
+      "role": "core",
+      "status": "published",
+      "summary": "对照 SQL Server 的 DDL 复制行为，分析跨库同步时需要处理的结构变化。"
+    },
+    {
+      "id": "L15-replication-apply-sqlserver-内核执行babelfish上下文需要考虑的问题",
+      "title": "内核执行 Babelfish 上下文需要考虑的问题",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/sqlserver/内核执行babelfish上下文需要考虑的问题.md",
+      "permalink": "/2026/07/03/source-tracks/postgresql/L15-replication-apply/sqlserver/%E5%86%85%E6%A0%B8%E6%89%A7%E8%A1%8Cbabelfish%E4%B8%8A%E4%B8%8B%E6%96%87%E9%9C%80%E8%A6%81%E8%80%83%E8%99%91%E7%9A%84%E9%97%AE%E9%A2%98/",
+      "order": 80,
+      "role": "core",
+      "status": "published",
+      "summary": "SQL Server 和 PG 本身在数据库架构层面 schema 的含义就不一致："
+    },
+    {
+      "id": "L15-replication-apply-sqlserver-支持逻辑复制同步ddl适配sqlserver方案",
+      "title": "支持逻辑复制同步 DDL 适配 SQL Server 方案",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/sqlserver/支持逻辑复制同步ddl适配sqlserver方案.md",
+      "permalink": "/2026/07/03/source-tracks/postgresql/L15-replication-apply/sqlserver/%E6%94%AF%E6%8C%81%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E5%90%8C%E6%AD%A5ddl%E9%80%82%E9%85%8Dsqlserver%E6%96%B9%E6%A1%88/",
+      "order": 90,
+      "role": "core",
+      "status": "published",
+      "summary": "Babelfish 是 PostgreSQL 的一个扩展，通过双端口设计支持 SQL Server 协议："
+    },
+    {
+      "id": "L15-replication-apply-逻辑解码ddl replay支持sqlserver模式",
+      "title": "逻辑解码ddl replay支持sqlserver模式",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/逻辑解码ddl replay支持sqlserver模式.md",
+      "permalink": "/2026/07/03/source-tracks/postgresql/L15-replication-apply/%E9%80%BB%E8%BE%91%E8%A7%A3%E7%A0%81ddl%20replay%E6%94%AF%E6%8C%81sqlserver%E6%A8%A1%E5%BC%8F/",
+      "order": 100,
+      "role": "core",
+      "status": "published",
+      "summary": "用 DDL replay 框架支撑 SQL Server 模式的逻辑复制：捕获点、编码通道、订阅端执行路径，以及幂等、顺序、事务边界三条硬要求；重点说清原生 apply worker 为什么接不住 logical message。"
+    },
+    {
+      "id": "L15-replication-apply-sqlserver-bbf创建分区表",
+      "title": "逻辑复制适配sqlserver模式分区表问题分析",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/sqlserver/bbf创建分区表.md",
+      "permalink": "/2026/07/09/source-tracks/postgresql/L15-replication-apply/sqlserver/bbf%E5%88%9B%E5%BB%BA%E5%88%86%E5%8C%BA%E8%A1%A8/",
+      "order": 110,
+      "role": "core",
+      "status": "published",
+      "summary": "问题原因：逻辑复制同步DDL在sqlserver模式下不支持分区表同步，根本原因为分区表创建依赖于Partition Function 、Partition Scheme，但这两个语句不走PG标准的执行流程（ProcessUtility），无法被捕获。"
+    },
+    {
+      "id": "L15-replication-apply-logical_parallel_apply-逻辑复制并行apply依赖冲突检测设计文档",
+      "title": "TWPA 依赖冲突检测设计文档",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/logical_parallel_apply/逻辑复制并行apply依赖冲突检测设计文档.md",
+      "permalink": "/2026/09/07/source-tracks/postgresql/L15-replication-apply/logical_parallel_apply/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E5%B9%B6%E8%A1%8Capply%E4%BE%9D%E8%B5%96%E5%86%B2%E7%AA%81%E6%A3%80%E6%B5%8B%E8%AE%BE%E8%AE%A1%E6%96%87%E6%A1%A3/",
+      "order": 120,
+      "role": "core",
+      "status": "published",
+      "summary": "定义 TWPA 中依赖冲突检测的算法、数据结构、调度策略,包括:"
+    },
+    {
+      "id": "L15-replication-apply-logical_parallel_apply-逻辑复制并行apply接口文档",
+      "title": "逻辑复制并行 Apply 用户接口文档",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/logical_parallel_apply/逻辑复制并行apply接口文档.md",
+      "permalink": "/2026/09/07/source-tracks/postgresql/L15-replication-apply/logical_parallel_apply/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E5%B9%B6%E8%A1%8Capply%E6%8E%A5%E5%8F%A3%E6%96%87%E6%A1%A3/",
+      "order": 130,
+      "role": "core",
+      "status": "published",
+      "summary": "本文档定义 TWPA(Transaction Window Parallel Apply,事务窗口并行 Apply) 用户可见的接口规范,包括:"
+    },
+    {
+      "id": "L15-replication-apply-logical_parallel_apply-逻辑复制并行apply概要设计文档",
+      "title": "TWPA 概要设计文档",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/logical_parallel_apply/逻辑复制并行apply概要设计文档.md",
+      "permalink": "/2026/09/07/source-tracks/postgresql/L15-replication-apply/logical_parallel_apply/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E5%B9%B6%E8%A1%8Capply%E6%A6%82%E8%A6%81%E8%AE%BE%E8%AE%A1%E6%96%87%E6%A1%A3/",
+      "order": 140,
+      "role": "core",
+      "status": "published",
+      "summary": "定义 TWPA(Transaction Window Parallel Apply)的总体架构、核心数据流、组件交互与状态机。本文不展开:"
+    },
+    {
+      "id": "L14-replication-logical-opengauss-parallel-decoding-design",
+      "title": "openGauss：并行解码三层架构",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/opengauss-parallel-decoding-design/index.md",
+      "permalink": "/2026/10/19/source-tracks/postgresql/L14-replication-logical/opengauss-parallel-decoding-design/",
+      "order": 150,
+      "role": "core",
+      "status": "published",
+      "summary": "PG 原版逻辑复制采用单线程顺序解码(参考 ~/cwork/postgresql/src/backend/replication/logical/reorderbuffer.c 5615 行、decode.c 1316 行):",
+      "spine": true
+    },
+    {
+      "id": "L15-replication-apply-pa_decode-逻辑复制发布端现状",
+      "title": "逻辑复制发布端现状",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/pa_decode/逻辑复制发布端现状.md",
+      "permalink": "/2026/10/21/source-tracks/postgresql/L15-replication-apply/pa_decode/%E9%80%BB%E8%BE%91%E5%A4%8D%E5%88%B6%E5%8F%91%E5%B8%83%E7%AB%AF%E7%8E%B0%E7%8A%B6/",
+      "order": 160,
+      "role": "core",
+      "status": "published",
+      "summary": "逻辑复制发布端解码运行在一个叫LogicalDecodingContext的上下文里，该上下文主要包含如下几个核心部分："
+    },
+    {
+      "id": "L15-replication-apply-pa_decode-概要设计说明书-v2",
+      "title": "PostgreSQL 18 逻辑复制并行解码概要设计说明书",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/pa_decode/概要设计说明书-v2.md",
+      "permalink": "/2026/11/09/source-tracks/postgresql/L15-replication-apply/pa_decode/%E6%A6%82%E8%A6%81%E8%AE%BE%E8%AE%A1%E8%AF%B4%E6%98%8E%E4%B9%A6-v2/",
+      "order": 170,
+      "role": "core",
+      "status": "published",
+      "summary": "PostgreSQL 逻辑复制由发布端逻辑解码、逻辑复制协议、网络传输和订阅端逻辑复制应用组成。"
+    },
+    {
+      "id": "L14-replication-logical-postgresql-apply-worker-autonomous-transaction",
+      "title": "Apply Worker：自治事务五处适配",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-apply-worker-autonomous-transaction/index.md",
+      "permalink": "/2026/12/10/source-tracks/postgresql/L14-replication-logical/postgresql-apply-worker-autonomous-transaction/",
+      "order": 180,
+      "role": "core",
+      "status": "published",
+      "summary": "apply worker 想执行自治事务(独立提交的审计、失败留痕、触发器自治写),五处要先适配:错误模型分层、借进程的路径、origin 进度与幂等键、退出清理、replica 角色语义。全部以 REL_18_7 源码为据。"
+    }
+  ]
+}

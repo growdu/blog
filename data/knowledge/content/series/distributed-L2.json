@@ -1,0 +1,9 @@
+{
+  "id": "L2",
+  "collection_id": "distributed",
+  "title": "一致性协议",
+  "summary": "Raft 与 DCF 怎么选主、怎么记账、怎么在分区时保证不脑裂。",
+  "learning_goal": "Raft 与 DCF 怎么选主、怎么记账、怎么在分区时保证不脑裂。",
+  "order": 10,
+  "status": "archived"
+}

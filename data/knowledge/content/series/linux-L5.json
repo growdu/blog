@@ -1,0 +1,9 @@
+{
+  "id": "L5",
+  "collection_id": "linux",
+  "title": "存储与文件系统",
+  "summary": "本地文件怎么组织，NFS/Samba 怎么配。",
+  "learning_goal": "本地文件怎么组织，NFS/Samba 怎么配。",
+  "order": 40,
+  "status": "archived"
+}

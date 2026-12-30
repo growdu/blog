@@ -1,0 +1,16 @@
+{
+  "series_id": "L1",
+  "collection_id": "pytorch",
+  "items": [
+    {
+      "id": "L1-overview-pytorch-architecture-map",
+      "title": "PyTorch：用途、定位与架构分层",
+      "source": "docs/source-tracks/pytorch/L1-overview/pytorch-architecture-map/index.md",
+      "permalink": "/2026/12/14/source-tracks/pytorch/L1-overview/pytorch-architecture-map/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "PyTorch 的架构地图：它是什么、在大模型栈里站在哪一层、仓库六大层怎么分、一次 nn.Linear 的调用怎么穿过这些层。全文引用按 /work/ai/cwork/pytorch（2.17.0a0 trunk，commit 6dfe25f39f8）逐字核验。"
+    }
+  ]
+}

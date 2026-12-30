@@ -1,0 +1,16 @@
+{
+  "series_id": "L6",
+  "collection_id": "algorithms",
+  "items": [
+    {
+      "id": "L6-sorting-compare",
+      "title": "同一批请求耗时，六种排序各花了什么代价",
+      "source": "docs/source-tracks/algorithms/L6-sorting/compare/index.md",
+      "permalink": "/2026/12/29/source-tracks/algorithms/L6-sorting/compare/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "对照有序、逆序和重复键，比较六种排序，再看 PostgreSQL 如何合并放不进内存的数据。"
+    }
+  ]
+}

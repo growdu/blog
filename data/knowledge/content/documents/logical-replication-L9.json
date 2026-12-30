@@ -1,0 +1,61 @@
+{
+  "series_id": "L9",
+  "collection_id": "logical-replication",
+  "items": [
+    {
+      "id": "L9-incidents-triage",
+      "title": "报表停在昨天，先查网络还是锁",
+      "source": "docs/source-tracks/logical-replication/L9-incidents/triage/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L9-incidents/triage/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "同一个查询结果可能来自没有新订单、连接中断或事务等待。以一条确定提交的业务键建立排查顺序。",
+      "spine": true
+    },
+    {
+      "id": "L9-incidents-budget",
+      "title": "WAL 每秒增长 12 MiB，多久会追平",
+      "source": "docs/source-tracks/logical-replication/L9-incidents/budget/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L9-incidents/budget/",
+      "order": 10,
+      "role": "core",
+      "status": "published",
+      "summary": "用两次采样分开计算生成速率、确认速率和空间余量，判断恢复连接之后是否真的在追赶。",
+      "spine": true
+    },
+    {
+      "id": "L9-incidents-lost",
+      "title": "失效槽恢复：为什么不能只重建同名槽",
+      "source": "docs/source-tracks/logical-replication/L9-incidents/lost/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L9-incidents/lost/",
+      "order": 20,
+      "role": "core",
+      "status": "published",
+      "summary": "实际触发一次 wal_removed，验证槽名无法代替缺失历史，并设计可退回的重建步骤。",
+      "spine": true
+    },
+    {
+      "id": "L9-incidents-promotion",
+      "title": "旧主突然退出，怎样证明新主能接管",
+      "source": "docs/source-tracks/logical-replication/L9-incidents/promotion/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L9-incidents/promotion/",
+      "order": 30,
+      "role": "core",
+      "status": "published",
+      "summary": "对照正常切换和 immediate 停止，检查物理重放、逻辑槽持久化与订阅重连的证据。",
+      "spine": true
+    },
+    {
+      "id": "L9-incidents-reconcile",
+      "title": "同样三行订单，怎样查出错键和错值",
+      "source": "docs/source-tracks/logical-replication/L9-incidents/reconcile/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L9-incidents/reconcile/",
+      "order": 40,
+      "role": "core",
+      "status": "published",
+      "summary": "用一条可直接运行的 FULL JOIN 找出源端独有、目标独有和列值不一致三类差异。",
+      "spine": true
+    }
+  ]
+}

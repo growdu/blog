@@ -1,0 +1,9 @@
+{
+  "id": "L7",
+  "collection_id": "pgvector",
+  "title": "落地与调优",
+  "summary": "一条向量检索链路怎么搭起来、怎么调好：建表与灌数据的顺序、索引什么时候建、过滤为什么只能放在扫描之后（execScan.c 的堆层过滤）、迭代扫描的两个终止条件、分区与多租户隔离、vacuum 的代价；以及召回率怎么量（recall@k 与精确答案的取得）、延迟怎么量、ef_search / ef_construction / m / lists / probes 各自的调参因果链与 ef_construction ≥ 2 × m 的硬约束。",
+  "learning_goal": "一条向量检索链路怎么搭起来、怎么调好：建表与灌数据的顺序、索引什么时候建、过滤为什么只能放在扫描之后（execScan.c 的堆层过滤）、迭代扫描的两个终止条件、分区与多租户隔离、vacuum 的代价；以及召回率怎么量（recall@k 与精确答案的取得）、延迟怎么量、ef_search / ef_construction / m / lists / probes 各自的调参因果链与 ef_construction ≥ 2 × m 的硬约束。",
+  "order": 60,
+  "status": "active"
+}

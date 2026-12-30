@@ -1,0 +1,9 @@
+{
+  "id": "L3",
+  "collection_id": "dpdk",
+  "title": "数据面主链路",
+  "summary": "一个包从网卡描述符变成 mbuf 的完整路径 —— mbuf 的布局、ethdev 的设备模型、PMD 的收包实现。",
+  "learning_goal": "一个包从网卡描述符变成 mbuf 的完整路径 —— mbuf 的布局、ethdev 的设备模型、PMD 的收包实现。",
+  "order": 20,
+  "status": "active"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "L1",
+  "collection_id": "logical-replication",
+  "title": "入门与搭建",
+  "summary": "让订单表跑通初始同步和增量更新，验证两端结果。",
+  "learning_goal": "让订单表跑通初始同步和增量更新，验证两端结果。",
+  "order": 0,
+  "status": "active"
+}

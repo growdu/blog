@@ -1,0 +1,36 @@
+{
+  "series_id": "L4",
+  "collection_id": "algorithms",
+  "items": [
+    {
+      "id": "L4-trees-postgres-btree",
+      "title": "从二叉树到 PostgreSQL 的一次范围扫描",
+      "source": "docs/source-tracks/algorithms/L4-trees/postgres-btree/index.md",
+      "permalink": "/2026/12/29/source-tracks/algorithms/L4-trees/postgres-btree/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "用订单号查找对比二叉搜索树的高度、B 树的扇出和叶页右链。"
+    },
+    {
+      "id": "L4-trees-gin-rbtree",
+      "title": "GIN 建索引时，红黑树怎样归并重复词条",
+      "source": "docs/source-tracks/algorithms/L4-trees/gin-rbtree/index.md",
+      "permalink": "/2026/12/29/source-tracks/algorithms/L4-trees/gin-rbtree/",
+      "order": 10,
+      "role": "core",
+      "status": "published",
+      "summary": "跟踪 PostgreSQL GIN 内存累加器里的旋转、换色和同键合并。"
+    },
+    {
+      "id": "L4-trees-redis-skiplist",
+      "title": "Redis 排行榜怎样跳到第几名",
+      "source": "docs/source-tracks/algorithms/L4-trees/redis-skiplist/index.md",
+      "permalink": "/2026/12/29/source-tracks/algorithms/L4-trees/redis-skiplist/",
+      "order": 20,
+      "role": "core",
+      "status": "published",
+      "summary": "在 Redis 有序集合中区分按成员找分数和按跨度算排名，验证同分与缺失成员的行为。"
+    }
+  ]
+}

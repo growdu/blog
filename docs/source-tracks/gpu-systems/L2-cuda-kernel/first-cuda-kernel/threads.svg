@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 342" width="540" height="342" font-family="sans-serif" font-size="19" text-anchor="middle">
+<title>向量加  /  6 个元素，启动 8 个线程</title>
+<rect width="540" height="342" rx="16" fill="#10273d"/>
+<text x="24" y="38" text-anchor="start" fill="white" font-weight="bold" font-size="22">向量加  /  6 个元素，启动 8 个线程</text>
+<text x="65" y="87" fill="#d6e7f6">全局索引</text>
+<rect x="122" y="60" width="44" height="42" rx="7" fill="#5de0c7"/><text x="144.0" y="88" fill="#10273d">0</text>
+<rect x="171" y="60" width="44" height="42" rx="7" fill="#5de0c7"/><text x="193.0" y="88" fill="#10273d">1</text>
+<rect x="220" y="60" width="44" height="42" rx="7" fill="#5de0c7"/><text x="242.0" y="88" fill="#10273d">2</text>
+<rect x="269" y="60" width="44" height="42" rx="7" fill="#5de0c7"/><text x="291.0" y="88" fill="#10273d">3</text>
+<rect x="318" y="60" width="44" height="42" rx="7" fill="#93c5ff"/><text x="340.0" y="88" fill="#10273d">4</text>
+<rect x="367" y="60" width="44" height="42" rx="7" fill="#93c5ff"/><text x="389.0" y="88" fill="#10273d">5</text>
+<rect x="416" y="60" width="44" height="42" rx="7" fill="#93c5ff"/><text x="438.0" y="88" fill="#10273d">6</text>
+<rect x="465" y="60" width="44" height="42" rx="7" fill="#93c5ff"/><text x="487.0" y="88" fill="#10273d">7</text>
+<text x="65" y="145" fill="#d6e7f6">a[i]</text>
+<rect x="122" y="118" width="44" height="42" rx="7" fill="#5de0c7"/><text x="144.0" y="146" fill="#10273d">0</text>
+<rect x="171" y="118" width="44" height="42" rx="7" fill="#5de0c7"/><text x="193.0" y="146" fill="#10273d">1</text>
+<rect x="220" y="118" width="44" height="42" rx="7" fill="#5de0c7"/><text x="242.0" y="146" fill="#10273d">2</text>
+<rect x="269" y="118" width="44" height="42" rx="7" fill="#5de0c7"/><text x="291.0" y="146" fill="#10273d">3</text>
+<rect x="318" y="118" width="44" height="42" rx="7" fill="#5de0c7"/><text x="340.0" y="146" fill="#10273d">4</text>
+<rect x="367" y="118" width="44" height="42" rx="7" fill="#5de0c7"/><text x="389.0" y="146" fill="#10273d">5</text>
+<rect x="416" y="118" width="44" height="42" rx="7" fill="#344e65"/><text x="438.0" y="146" fill="#10273d"></text>
+<rect x="465" y="118" width="44" height="42" rx="7" fill="#344e65"/><text x="487.0" y="146" fill="#10273d"></text>
+<text x="65" y="203" fill="#d6e7f6">b[i]</text>
+<rect x="122" y="176" width="44" height="42" rx="7" fill="#93c5ff"/><text x="144.0" y="204" fill="#10273d">10</text>
+<rect x="171" y="176" width="44" height="42" rx="7" fill="#93c5ff"/><text x="193.0" y="204" fill="#10273d">10</text>
+<rect x="220" y="176" width="44" height="42" rx="7" fill="#93c5ff"/><text x="242.0" y="204" fill="#10273d">10</text>
+<rect x="269" y="176" width="44" height="42" rx="7" fill="#93c5ff"/><text x="291.0" y="204" fill="#10273d">10</text>
+<rect x="318" y="176" width="44" height="42" rx="7" fill="#93c5ff"/><text x="340.0" y="204" fill="#10273d">10</text>
+<rect x="367" y="176" width="44" height="42" rx="7" fill="#93c5ff"/><text x="389.0" y="204" fill="#10273d">10</text>
+<rect x="416" y="176" width="44" height="42" rx="7" fill="#344e65"/><text x="438.0" y="204" fill="#10273d"></text>
+<rect x="465" y="176" width="44" height="42" rx="7" fill="#344e65"/><text x="487.0" y="204" fill="#10273d"></text>
+<text x="65" y="261" fill="#d6e7f6">输出</text>
+<rect x="122" y="234" width="44" height="42" rx="7" fill="#ffc978"/><text x="144.0" y="262" fill="#10273d">10</text>
+<rect x="171" y="234" width="44" height="42" rx="7" fill="#ffc978"/><text x="193.0" y="262" fill="#10273d">11</text>
+<rect x="220" y="234" width="44" height="42" rx="7" fill="#ffc978"/><text x="242.0" y="262" fill="#10273d">12</text>
+<rect x="269" y="234" width="44" height="42" rx="7" fill="#ffc978"/><text x="291.0" y="262" fill="#10273d">13</text>
+<rect x="318" y="234" width="44" height="42" rx="7" fill="#ffc978"/><text x="340.0" y="262" fill="#10273d">14</text>
+<rect x="367" y="234" width="44" height="42" rx="7" fill="#ffc978"/><text x="389.0" y="262" fill="#10273d">15</text>
+<rect x="416" y="234" width="44" height="42" rx="7" fill="#344e65"/><text x="438.0" y="262" fill="#10273d"></text>
+<rect x="465" y="234" width="44" height="42" rx="7" fill="#344e65"/><text x="487.0" y="262" fill="#10273d"></text>
+<text x="270" y="323" fill="#b3ccdf" font-size="17">每块 4 个线程。索引 6 和 7 在访问数组之前返回。</text></svg>

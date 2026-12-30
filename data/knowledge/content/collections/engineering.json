@@ -1,0 +1,28 @@
+{
+  "id": "engineering",
+  "title": "工程与语言",
+  "subtitle": "",
+  "summary": "语言、构建、容器、测试、前端 —— 写得出、交付得了",
+  "scope": {
+    "includes": [],
+    "excludes": []
+  },
+  "audience": [
+    "想补齐工程基本功，或者在陌生语言/工具链里快速上手的人。"
+  ],
+  "prerequisites": [],
+  "outcomes": [
+    "走完这条线，你能在一天内跑起一个陌生语言的项目，能读懂它的构建脚本，并给它加上自动化测试。"
+  ],
+  "status": "archived",
+  "series_order": [
+    "L1",
+    "L2",
+    "L3",
+    "L4"
+  ],
+  "recommended_start_series": "L1",
+  "related_collections": [],
+  "updated_at": "2026-12-11",
+  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。"
+}

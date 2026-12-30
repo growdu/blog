@@ -1,15 +1,25 @@
 # Site
 title: growdu
-subtitle: 数据库内核工程师的源码阅读与工程实践笔记
+subtitle: 技术·学习·实践·人生·哲学
 author: growdu
 language: zh-CN
-timezone: Asia/Shanghai
-description: 资深后端研发工程师的技术博客，专注数据库内核（PostgreSQL/openGauss）、分布式系统（Raft/DCF）、高性能网络（DPDK/VPP）等领域的技术分享与实践笔记。
-keywords: PostgreSQL,openGauss,数据库,分布式系统,Raft,DCF,DPDK,VPP,C语言,后端开发,编程,存储,高可用
+timezone:
+description: 技术学习实践，涵盖数据库内核（PostgreSQL/openGauss）、分布式系统、高性能网络（DPDK/VPP）等工程实践，同时记录工具评测、股票与金融、哲学思辨、人生感悟与社会观察。
+# 那句定位话。跟上面的 description 分工：
+#   description —— 给搜索引擎看的那句长描述（meta description、分享卡片）；
+#   home_hero_lead —— 给人看的那句短话。
+# 2026-11-19：它从首页首屏搬到了顶部导航栏里，紧跟在站名「growdu」
+# 后面 —— 首页正文因此只剩统计条 + 学习路径，正好一屏。
+# 同一天再调一次：**首页不显示它**（导航栏里挂着口号，第一眼看到的
+# 应该是「这个站有多少东西」）；别的页面照旧显示。
+# 首屏那行 13px 的小标签（config.subtitle「技术·学习·实践·人生·哲学」）已经
+# 去掉了：它列的就是下面 9 个徽章里的同一批东西。
+home_hero_lead: 让写代码成为一种习惯
+keywords: PostgreSQL,openGauss,数据库,分布式系统,Raft,DCF,DPDK,VPP,C语言,后端开发,编程,存储,高可用,股票,金融,投资,哲学,人生,社会,工具
 
 # URL
-url: https://growdu.github.io/blog
-root: /blog/
+url: https://growdu.cn
+root: /
 permalink: :year/:month/:day/:title/
 permalink_defaults:
 
@@ -29,6 +39,10 @@ default_layout: post
 titlecase: false
 external_link:
   enable: true
+  # Recommended: nofollow adds the full safe rel (noopener + external +
+  # nofollow + noreferrer). Safer for reverse-tabnabbing + privacy.
+  # Turn off if you want to credit specific outbound links for SEO.
+  nofollow: true
   field: site
   exclude: ''
 filename_case: 0
@@ -46,22 +60,44 @@ prismjs:
 # Home page
 index_generator:
   path: ''
-  per_page: 20
+  # 首页是**单页**设计：内容全在 home-content.ejs 里，而那个 partial 只在
+  # `page.current === 1` 时渲染。per_page 为 0 时 hexo-pagination 只产出
+  # 首页一页；留着 10 会生成 /page/2/ … /page/57/ 共 57 个零内容页
+  # （既没有封面也没有列表，站内还没有入口链到它们）。
+  per_page: 0
   order_by: -date
 
 # Category & Tag
+# 2026-11-19：分类页、标签页整套退休了 —— hexo-generator-category /
+# hexo-generator-tag 两个生成器从 package.json 里卸掉了（配置里关不掉：
+# 那两个插件只认 per_page，不认 false），所以每个分类/标签的子页面
+# 不会再生成。/categories/ 与 /tags/ 的旧地址由 sync-hexo.py 写成
+# 重定向页（跳到 /all/），不是 404 也不是 403。
+#
+# 文章 front matter 里的 categories / tags 字段**留着** —— 学习路径
+# 的归类规则、搜索索引的字段都还在用它们，只是不再往访客面前摆。
 default_category: uncategorized
 category_map:
+
 tag_map:
 
 # Pagination
-per_page: 20
+per_page: 10
 pagination_dir: page
 
-# Archive pagination (473 posts - paginate for performance)
+# Archive pagination (4xx posts - paginate for performance)
+#
+# 2026-12-04: 30 -> 60. 一天里发了三个合集（pgvector 10 + nginx 16 +
+# redis 16 = 42 篇），30 篇的首页被 12-04 一天塞满，前一天的 Ceph 四章
+# （12-02）被挤到第二页 —— 归档首页就「看不到最近发布的 Ceph 文章」了。
+# 60 篇能覆盖一整天的批量发布（42）+ 前一天（25），归档首页仍然一屏
+# 看得到上一批的合集。
 archive_generator:
-  per_page: 20
+  per_page: 60
   yearly: true
+  # The archive timeline links every month (see themes/matery/layout/
+  # archive.ejs), so the monthly pages have to exist -- otherwise
+  # /archives/2022/11/ 404s from every archive page.
   monthly: true
 
 # RSS Feed
@@ -70,14 +106,23 @@ feed:
   type: atom
   path: atom.xml
   limit: 20
-  content: true
+  content: false
+
+# Sitemap
+# 2026-11-19：分类/标签那套页面退休了 —— sitemap 里不要再列它们的地址。
+# hexo-generator-sitemap 默认 tags/categories 都是 true，会把每个分类/标签的
+# permalink 列进去；那些地址现在是重定向页（noindex），列进 sitemap 等于
+# 叫搜索引擎收录一个跳转页。
+sitemap:
+  tags: false
+  categories: false
 
 # Extensions
 theme: matery
 
 # Search
 search:
-  path: search.xml
+  path: search.json
   field: post
   content: true
   format: strip

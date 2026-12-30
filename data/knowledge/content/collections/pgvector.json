@@ -1,0 +1,31 @@
+{
+  "id": "pgvector",
+  "title": "pgvector 源码内核",
+  "subtitle": "",
+  "summary": "向量扩展的每一层到底在做什么：类型布局、距离算子、HNSW 分层图、IVFFlat 倒排，一条主线一个问题。",
+  "scope": {
+    "includes": [],
+    "excludes": []
+  },
+  "audience": [
+    "做向量检索、或者想把 pgvector 的行为讲清楚的人。默认你会 SQL，知道向量数据库大概是什么；不要求你读过 PostgreSQL 扩展源码。"
+  ],
+  "prerequisites": [],
+  "outcomes": [
+    "走完这条线，你能指着 pgvector 0.8.7 的源码说清四种向量类型各自躺在什么字节上，能讲明白四种距离算子怎么算、SIMD 怎么分派，也能说清 HNSW 的图怎么建、IVFFlat 的倒排怎么分，两种索引各自在什么场景下选。"
+  ],
+  "status": "active",
+  "series_order": [
+    "L1",
+    "L2",
+    "L3",
+    "L4",
+    "L5",
+    "L6",
+    "L7"
+  ],
+  "recommended_start_series": "L1",
+  "related_collections": [],
+  "updated_at": "2026-12-11",
+  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。"
+}

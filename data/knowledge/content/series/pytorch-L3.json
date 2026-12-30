@@ -1,0 +1,9 @@
+{
+  "id": "L3",
+  "collection_id": "pytorch",
+  "title": "autograd 引擎",
+  "summary": "拆反向执行器：前向记下的 Node 与 Edge、backward() 的参数翻译、GraphTask 的依赖计数、工作线程主循环、InputBuffer 的偷取与累加、AccumulateGrad 落到叶子上的判据。",
+  "learning_goal": "拆反向执行器：前向记下的 Node 与 Edge、backward() 的参数翻译、GraphTask 的依赖计数、工作线程主循环、InputBuffer 的偷取与累加、AccumulateGrad 落到叶子上的判据。",
+  "order": 20,
+  "status": "active"
+}

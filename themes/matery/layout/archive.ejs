@@ -1,0 +1,219 @@
+<%- partial('_partial/bg-cover') %>
+
+<main class="content">
+
+    <% if (theme.postCalendar) { %>
+    <%- partial('_widget/post-calendar') %>
+    <% } %>
+
+    <%
+    /**
+     * hashCode function.
+     *
+     * @param str str
+     * @returns {number}
+     */
+    var hashCode = function (str) {
+        if (!str && str.length === 0) {
+            return 0;
+        }
+
+        var hash = 0;
+        for (var i = 0, len = str.length; i < len; i++) {
+            hash = ((hash << 5) - hash) + str.charCodeAt(i);
+            hash |= 0;
+        }
+        return hash;
+    };
+
+    // init year, month and day variable.
+    var year = '1970';
+    var month = '1970-01';
+    var day = '1970-01-01';
+
+    /**
+     * 文章 → 合集 / 系列 的反查表。
+     *
+     * **为什么要有它**
+     * 归档页原来只画时间线：卡片上只有标题、摘要、日期、作者。同一天里
+     * 新增二十来篇文章时，它们长得一模一样 —— 「这个合集的这篇文章线」
+     * 在归档上完全看不出来，也点不进去。补上合集和系列两个链接之后，
+     * 每张卡片才同时挂在**时间线**（日期）和**文章线**（合集 › 系列）上。
+     *
+     * **数据从哪来**
+     * `tools/build-learning-path.py` 把全站文章按「合集 + 系列」归类，生成
+     * `source/_data/learning.json`。键是文章 permalink（**编码后**的，
+     * 与 `url_for(post.path)` 的产出逐字节相同），值是合集与系列。
+     *
+     * **系列 id 不全局唯一**
+     * 每个合集都有 L1、L2 —— 键必须是 (合集 id, 系列 id) 这一对，
+     * 只拿系列 id 会把不同合集的 L1 混成同一个。
+     *
+     * **没有数据就不画**
+     * 数据文件是构建产物。没跑生成器时 `site.data.learning` 是空的，
+     * 这时卡片照常渲染，只是没有合集/系列标签 —— 不会出现点进去是空的
+     * 入口，也不会因为缺数据就把归档页整个搞坏。
+     */
+    var _lpData = (site.data && site.data.learning) || null;
+    var _lpByUrl = {};
+    /* 反查表要覆盖**全部**合集：2026-12-03 起 learning.json 的 tracks
+       只放当前在更新的那几条，历史的那六条在 history.tracks 里。
+       两边都得进这张表 —— 少一半，那半数的文章在归档页上就没有合集链接、
+       也没有按合集上色（而归档页上的文章有一半是历史合集的）。
+       两层的条目同形，所以直接拼起来遍历。 */
+    var _lpAllTracks = _lpData
+      ? (_lpData.tracks || []).concat((((_lpData.history || {}).tracks) || []))
+      : [];
+    _lpAllTracks.forEach(function (track) {
+        (track.stages || []).forEach(function (stage) {
+            (stage.posts || []).forEach(function (p) {
+                _lpByUrl[p.url] = {
+                    trackId: track.id,
+                    trackTitle: track.title,
+                    stageId: stage.id,
+                    stageTitle: stage.title
+                };
+            });
+        });
+    });
+
+    // post feature image.
+    var featureimg = url_for('/medias/featureimages/0.jpg');
+    var featureImages = theme.featureImages;
+    %>
+
+    <div id="cd-timeline" class="container">
+        <% page.posts.each(function(post) { %>
+        <%
+            // 这一天是不是这一页的第一篇？
+            //
+            // 原来每篇文章都输出一个日期圆点，同一天新增二十来篇时树上就是
+            // 一串一模一样的「02」。现在改成「当天第一篇才出圆点」。
+            //
+            // `_hasDayMarker` 同时决定 block 的类名：没有自己圆点的那些
+            // 卡片要加 `--no-marker`，否则它们的负边距（用来贴住圆点的
+            // margin-top: -40px）会把卡片整体吊在树上（见 tech.css）。
+            var _dayKey = date(post.date, 'YYYY-MM-DD');
+            var _hasDayMarker = (_dayKey != day);
+            if (_hasDayMarker) {
+                day = _dayKey;
+            }
+            // 这篇文章属于哪个合集的哪个系列（见上面的反查表）。
+            var _lp = _lpByUrl[url_for(post.path)];
+        %>
+        <div class="cd-timeline-block<% if (!_hasDayMarker) { %> cd-timeline-block--no-marker<% } %>">
+
+            <%# year. %>
+            <% if (date(post.date, 'YYYY') != year) { %>
+            <% year = date(post.date, 'YYYY'); %>
+            <div class="cd-timeline-img year" data-aos="zoom-in-up">
+                <a href="<%- url_for('/archives/' + year) %>"><%- year %></a>
+            </div>
+            <% } %>
+
+            <%# month. %>
+            <% if (date(post.date, 'YYYY-MM') != month) { %>
+            <%
+                month = date(post.date, 'YYYY-MM');
+                var m = date(post.date, 'MM')
+            %>
+            <div class="cd-timeline-img month" data-aos="zoom-in-up">
+                <a href="<%- url_for('/archives/' + year + '/' + m) %>"><%- m %></a>
+            </div>
+            <% } %>
+
+            <%# every day posts.
+                2026-12-03：原来这个圆点是**每篇文章都出一次**。同一天新增
+                二十来篇时，树上就是一串一模一样的「02」圆点 —— 日期节点被
+                复制了 N 遍，文章淹没在里面。现在改成「当天第一篇才出」，
+                跟 year / month 的处理一致（那两个本来就有去重判断）。
+                判断已经在上面那个 EJS 代码块里做完（`_hasDayMarker`），
+                这里只负责把圆点画出来。
+
+                注意：这段注释里不能写出 EJS 标签的字面样例 —— 注释遇到
+                第一个百分号加尖括号就闭合，后面那个尖括号会被当成新标签
+                开头，模板直接编译失败（归档页会整个渲染成空）。 %>
+            <% if (_hasDayMarker) { %>
+            <div class="cd-timeline-img day" data-aos="zoom-in-up">
+                <span><%- _dayKey.substring(8, 10) %></span>
+            </div>
+            <% } %>
+            <article class="cd-timeline-content" data-aos="fade-up">
+                <div class="article col s12 m6">
+                    <%# 卡片上的合集类名（2026-12-03）：`archive-card--<合集 id>`。
+                        让 CSS 能按合集给标签上色，跟首页合集卡片（.lane-card--*）
+                        用同一套 --lane-color 变量。 %>
+                    <div class="card<% if (_lp) { %> archive-card--<%- _lp.trackId %><% } %>">
+                        <a href="<%- url_for(post.path) %>">
+                            <div class="card-image">
+                                <% if (post.img) { %>
+                                <img src="<%- url_for(post.img) %>" class="responsive-img" alt="<%= post.title %>">
+                                <% } else { %>
+                                <%
+                                    featureimg = featureImages[Math.abs(hashCode(post.title) % featureImages.length)];
+                                %>
+                                <img src="<%- theme.jsDelivr.url %><%- url_for(featureimg) %>" class="responsive-img" alt="<%= post.title %>">
+                                <% } %>
+                                <span class="card-title"><%= post.title %></span>
+                            </div>
+                        </a>
+                        <div class="card-content article-content">
+                            <div class="summary block-with-text">
+                                <% if (post.summary && post.summary.length > 0) { %>
+                                    <%- post.summary %>
+                                <% } else { %>
+                                    <%- strip_html(post.content).substring(0, 120) %>
+                                <% } %>
+                            </div>
+                            <div class="publish-info">
+                                <%# 合集 + 系列（2026-12-03）：文章线。
+                                    放在 publish-info 这一行是为了不占额外高度 ——
+                                    归档一页 30 张卡，多一行就长一屏。
+                                    合集指向 /learning/合集/，系列名在同一页里
+                                    不单独成页（系列没有独立 URL），所以只出文字。
+                                    `_lp` 在上面那个 EJS 代码块里已经算好。
+
+                                    注意：这段注释里不能出现尖括号的 EJS 标签字面量
+                                    —— 理由同上。 %>
+                                <% if (_lp) { %>
+                                <span class="publish-track">
+                                    <i class="fas fa-route fa-fw icon-category"></i>
+                                    <%# 合集链接自己拼路径再交给 url_for() ——
+                                        **不能**直接用 learning.json 里的
+                                        track.url：那个值已经带了挂载点前缀
+                                        （镜像站是 /blog/learning/…），再套
+                                        url_for() 就成了 /blog/blog/learning/…，
+                                        全断。其他模板（learning-path.ejs）也是
+                                        自己拼路径的，这里跟着同一套做法。 %>
+                                    <a href="<%- url_for('/learning/' + _lp.trackId + '/') %>" class="post-category"><%- _lp.trackTitle %></a>
+                                    <span class="publish-stage">&rsaquo; <%- _lp.stageId %> <%- _lp.stageTitle %></span>
+                                </span>
+                                <% } %>
+                                <span class="publish-date">
+                                    <i class="far fa-clock fa-fw icon-date"></i><%= date(post.date, config.date_format) %>
+                                </span>
+                                <span class="publish-author">
+                                    <% if (post.author && post.author.length > 0) { %>
+                                    <i class="fas fa-user fa-fw"></i>
+                                    <%- post.author %>
+                                    <% } else { %>
+                                    <i class="fas fa-user fa-fw"></i>
+                                    <%- config.author %>
+                                    <% } %>
+                                </span>
+                            </div>
+                        </div>
+
+                        
+                    </div>
+                </div>
+            </article>
+        </div>
+        <% }); %>
+    </div>
+
+</main>
+
+<% if (page.total > 1) { %>
+<%- partial('_partial/paging') %>
+<% } %>

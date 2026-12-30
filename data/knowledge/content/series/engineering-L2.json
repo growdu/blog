@@ -1,0 +1,9 @@
+{
+  "id": "L2",
+  "collection_id": "engineering",
+  "title": "工程化：编译、测试、调试",
+  "summary": "Make/CMake、单测、调试器、代码注释工具。",
+  "learning_goal": "Make/CMake、单测、调试器、代码注释工具。",
+  "order": 10,
+  "status": "archived"
+}

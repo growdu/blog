@@ -1,0 +1,30 @@
+{
+  "id": "vllm",
+  "title": "vLLM 源码内核",
+  "subtitle": "",
+  "summary": "vLLM 的每一层到底在做什么：编译与代码地图、引擎与调度、KV cache 与显存、模型执行与算子、分布式并行、服务化与调优，一个真实问题一条主线。",
+  "scope": {
+    "includes": [],
+    "excludes": []
+  },
+  "audience": [
+    "写推理服务、调 GPU 性能，或者想把 vLLM 的行为讲清楚的人。默认你会 Python 与 C++，知道 Transformer、KV cache 与 CUDA 大概是什么；没读过 vLLM 的代码。"
+  ],
+  "prerequisites": [],
+  "outcomes": [
+    "走完这条线，你能指着 vLLM v0.35 的源码说清一次请求从 HTTP 进来到 token 推回去的完整路径，讲明白调度器、KV cache 管理、attention 后端与多卡并行各自解决什么问题，也能判断一个线上性能问题出在排队、调度、显存、算子还是通信。"
+  ],
+  "status": "active",
+  "series_order": [
+    "L1",
+    "L2",
+    "L3",
+    "L4",
+    "L5",
+    "L6"
+  ],
+  "recommended_start_series": "L1",
+  "related_collections": [],
+  "updated_at": "2026-12-11",
+  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。"
+}

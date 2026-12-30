@@ -1,0 +1,9 @@
+{
+  "id": "L07",
+  "collection_id": "linux-kernel",
+  "title": "内核工程实践",
+  "summary": "把主线的最后三章补完：内核里的几十种锁怎么选、怎么把内核观测出来（perf、ftrace、bpftrace、crash、eBPF）、以及这十几年内核换掉了什么（Rust、io_uring、RISC-V 与多架构）。",
+  "learning_goal": "把主线的最后三章补完：内核里的几十种锁怎么选、怎么把内核观测出来（perf、ftrace、bpftrace、crash、eBPF）、以及这十几年内核换掉了什么（Rust、io_uring、RISC-V 与多架构）。",
+  "order": 60,
+  "status": "active"
+}

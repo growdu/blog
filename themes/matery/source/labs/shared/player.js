@@ -1,0 +1,119 @@
+'use strict';
+// One player per standalone document. Domain models own their snapshots.
+const Lab = (() => {
+  const get = id => document.getElementById(id);
+
+  function player({length, draw, delay = 2400, reset, followCode, openCode}) {
+    let position = 0, timer = null;
+    function pause() {
+      clearInterval(timer);
+      timer = null;
+      get('play').textContent = position === length()-1 ? '↻ 重播' : '▶ 播放';
+    }
+    function seek(target, auto = false) {
+      const last = length()-1;
+      const old = position;
+      position = Math.min(last, Math.max(0, target));
+      if (!auto || position === last) pause();
+      get('seek').max = last;
+      get('seek').value = position;
+      get('count').textContent = `${position+1} / ${last+1}`;
+      get('prev').disabled = position === 0;
+      get('next').disabled = position === last;
+      draw(position, old);
+    }
+    function play() {
+      if (timer !== null) return pause();
+      if (position === length()-1) seek(0);
+      get('play').textContent = 'Ⅱ 暂停';
+      timer = setInterval(() => seek(position+1, true), delay / parseFloat(get('speed').value));
+    }
+    get('prev').onclick = () => seek(position-1);
+    get('next').onclick = () => seek(position+1);
+    get('reset').onclick = reset || (() => seek(0));
+    get('play').onclick = play;
+    get('seek').oninput = e => seek(Number(e.target.value));
+    get('speed').onchange = () => { if (timer !== null) { pause(); play(); } };
+    get('full').hidden = !document.fullscreenEnabled;
+    get('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+    document.onfullscreenchange = () => { get('full').textContent = document.fullscreenElement ? '退出全屏' : '全屏'; };
+    document.addEventListener('keydown', e => {
+      const following = followCode?.();
+      if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing ||
+          e.target.closest?.('input,select,textarea,summary,[contenteditable]') ||
+          (document.querySelector('dialog[open]') && !following)) return;
+      if (e.key === 'ArrowLeft') seek(position-1);
+      else if (e.key === 'ArrowRight') seek(position+1);
+      else if (e.key === 'Home') seek(0);
+      else if (e.key === ' ' && !following && !e.target.closest?.('button,a')) play();
+      else if (e.key.toLowerCase() === 'c' && openCode && !following) openCode();
+      else return;
+      e.preventDefault();
+    });
+    return {seek, pause};
+  }
+
+  function buttons(id, labels, selected, choose) {
+    const group = get(id);
+    group.replaceChildren(...labels.map((label, i) => {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.setAttribute('aria-pressed', i === selected);
+      b.onclick = () => {
+        for (const item of group.children) item.setAttribute('aria-pressed', item === b);
+        choose(i);
+      };
+      return b;
+    }));
+  }
+  function quiz([question, choices, correct, hint]) {
+    get('quiz').textContent = question;
+    get('answer').textContent = '';
+    buttons('choices', choices, -1, i => {
+      get('answer').textContent = (choices[i] === correct ? '答对了！' : '再想想。') + hint;
+    });
+  }
+  function code(lines, current) {
+    get('pseudo').replaceChildren(...lines.map((line, i) => {
+      const span = document.createElement('span');
+      span.textContent = line;
+      if (i === current) { span.className = 'current'; span.setAttribute('aria-current','step'); }
+      return span;
+    }));
+  }
+  function finder(keys, keywords, visible) {
+    const search = get('searchLab');
+    function filter() {
+      const q = search.value.trim().toLowerCase();
+      let count = 0;
+      keys.forEach((key, i) => {
+        const show = q ? [key, ...keywords(key)].join(' ').toLowerCase().includes(q) : visible(key);
+        get('tabs').children[i].hidden = !show;
+        if (show) count++;
+      });
+      get('matches').textContent = count ? `${count} 个实验` : '没有匹配项，请换个关键词';
+    }
+    search.oninput = filter;
+    search.onkeydown = e => {
+      if (e.key === 'Enter' && !e.isComposing) get('tabs').querySelector('button:not([hidden])')?.focus();
+    };
+    return filter;
+  }
+  function route(keys, select) {
+    function load() {
+      const key = location.hash.slice(1);
+      select(keys.includes(key) ? key : keys[0]);
+    }
+    window.addEventListener('hashchange', load);
+    load();
+  }
+  // Only registered secondary origins may override a scene's default reading link.
+  function guide(link, owner, key, alternatives = {}) {
+    const from = new URLSearchParams(location.search).get('from');
+    const destination = alternatives[key]?.includes(from) ? from : owner;
+    const prefix = location.protocol === 'file:' ? 'https://growdu.cn/' : '../../';
+    link.href = `${prefix}learning/${destination}/`;
+    link.textContent = `阅读 ${destination.split('/')[1]} · 对应系列 →`;
+  }
+  return {player, buttons, quiz, code, finder, route, guide};
+})();

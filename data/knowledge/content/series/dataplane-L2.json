@@ -1,0 +1,9 @@
+{
+  "id": "L2",
+  "collection_id": "dataplane",
+  "title": "架构与核心数据结构",
+  "summary": "buffer、ring、vector 怎么串起来，报文在网卡和用户态之间怎么走。",
+  "learning_goal": "buffer、ring、vector 怎么串起来，报文在网卡和用户态之间怎么走。",
+  "order": 10,
+  "status": "archived"
+}

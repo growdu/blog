@@ -1,0 +1,37 @@
+{
+  "id": "linux-kernel",
+  "title": "Linux 源码",
+  "subtitle": "",
+  "summary": "从一次系统调用的完整链路，读到进程调度与内存管理，再自己写驱动模块，一路读到 GPU 驱动的显存与命令提交",
+  "scope": {
+    "includes": [],
+    "excludes": []
+  },
+  "audience": [
+    "想读懂内核、或者想把「系统卡了」「IO 慢」追到内核里的人。默认你会 C，没读过内核源码。"
+  ],
+  "prerequisites": [],
+  "outcomes": [
+    "走完这条线，你能说清一次 write 从用户态走到盘上、再回到用户态的每一步，能用 GDB 和 perf 把一个系统级问题定位到具体的内核函数；能自己写出一个加载得起来的内核模块与字符设备；能说清一块 GPU 的 BAR、显存页表与一次命令提交在源码里的落点。"
+  ],
+  "status": "active",
+  "series_order": [
+    "L01",
+    "L02",
+    "L03",
+    "L04",
+    "L05",
+    "L06",
+    "L07",
+    "L08",
+    "L09",
+    "L10",
+    "L11",
+    "L12",
+    "L13"
+  ],
+  "recommended_start_series": "L01",
+  "related_collections": [],
+  "updated_at": "2026-12-11",
+  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。"
+}

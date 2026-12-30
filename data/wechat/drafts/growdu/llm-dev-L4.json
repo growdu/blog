@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "account": "growdu",
+  "collection_id": "llm-dev",
+  "series_id": "L4",
+  "items": {
+    "source-tracks/llm-dev/L4-rag/embedding-and-vector-db/index.md": {
+      "status": "ok",
+      "media_id": "08QUqqaDBm_vIgdclIU8XOT_Bx_hvFqPsqQlLHUOasg_m1R7o07L9vs1WHzoLa5j",
+      "title": "大模型开发｜L4.01 向量库与嵌入模型选型：索引类型、维度、距离与重建",
+      "source_sha256": "ecbeeea2685dac8b7a5fe20ecb87dcb8fc049fc66fca4ea3272cd4a302a3f30c",
+      "content_sha256": "7076b7836890f9e7d1cd8566edbc8095b6466bd0b8d31a91200dd57ba79e777d",
+      "cover_sha256": "8598539abe7e69443829c313368ac1bff856bc333d68d5a7c00bd83687248d70",
+      "generator_version": "0.1.0",
+      "part": 1,
+      "parts": 1,
+      "created_at": "2026-12-14T14:09:24Z",
+      "updated_at": "2026-12-14T14:09:24Z",
+      "previous_media_ids": []
+    },
+    "source-tracks/llm-dev/L4-rag/rag-in-practice/index.md": {
+      "status": "ok",
+      "media_id": "08QUqqaDBm_vIgdclIU8XATgg9FdRamYJFaiqFAo7cN4_3iePyTNgpbihbp0d5i-",
+      "title": "大模型开发｜L4.02 检索增强实战：分块、嵌入、重排，与「检索到什么就答什么」",
+      "source_sha256": "b765c131e30b4ab89b89f3048fc1446d576eb8a97d80635911960f2c90245986",
+      "content_sha256": "759afbe9540502a4fcfa34242ed903eed4c69ecbdd17820bfd8ace3849d6c76b",
+      "cover_sha256": "4ed9b5593eb290fe4bfad2a492ff4b755ae607fb2e440ca2d391a91d7336490b",
+      "generator_version": "0.1.0",
+      "part": 1,
+      "parts": 1,
+      "created_at": "2026-12-14T14:09:28Z",
+      "updated_at": "2026-12-14T14:09:28Z",
+      "previous_media_ids": []
+    },
+    "source-tracks/llm-dev/L4-rag/retrieval-quality-engineering/index.md": {
+      "status": "ok",
+      "media_id": "08QUqqaDBm_vIgdclIU8XK51vI1zPHE3gQsaHBVN0P6sr61aUNPOR2kjnt7WKomi",
+      "title": "大模型开发｜L4.03 检索质量工程：用评测集把召回率拉到九成",
+      "source_sha256": "85e2bd9d894b0555f30e05c32ba401c37d9096bdc1878fbd4c9e1c2fbaabdf1f",
+      "content_sha256": "9bf2eefd49e66ea2c12f13d2b17a052f55e2bb6114f9ba8abc945edf73de05f6",
+      "cover_sha256": "35e3324e1196eb21af96d18b9944b4941c18f1f72756c41c7caa61679dbece7f",
+      "generator_version": "0.1.0",
+      "part": 1,
+      "parts": 1,
+      "created_at": "2026-12-14T14:09:32Z",
+      "updated_at": "2026-12-14T14:09:32Z",
+      "previous_media_ids": []
+    }
+  }
+}

@@ -1,0 +1,99 @@
+{
+  "series_id": "L2",
+  "collection_id": "logical-replication",
+  "items": [
+    {
+      "id": "L14-replication-logical-逻辑解码",
+      "title": "逻辑解码：从 WAL 到行级变更",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/逻辑解码/index.md",
+      "permalink": "/2026/03/03/source-tracks/postgresql/L14-replication-logical/%E9%80%BB%E8%BE%91%E8%A7%A3%E7%A0%81/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "用两个会话观察先写后提交的事务，理解解码、重组、目录快照和旧 WAL 保留之间的关系。",
+      "spine": true
+    },
+    {
+      "id": "L14-replication-logical-LogLogicalMessage详解",
+      "title": "逻辑解码：LogLogicalMessage 的定位与实现",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/LogLogicalMessage详解.md",
+      "permalink": "/2026/04/14/source-tracks/postgresql/L14-replication-logical/LogLogicalMessage%E8%AF%A6%E8%A7%A3/",
+      "order": 10,
+      "role": "core",
+      "status": "published",
+      "summary": "本文面向需要理解 PostgreSQL 逻辑复制/逻辑解码链路的开发人员，解释 LogLogicalMessage 的定位、内部实现、设计初衷和工程使用方式。"
+    },
+    {
+      "id": "L14-replication-logical-postgresql-logical-replication-reorderbuffer-transaction",
+      "title": "ReorderBuffer：事务与变更流的绑定",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-reorderbuffer-transaction/index.md",
+      "permalink": "/2026/08/28/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-reorderbuffer-transaction/",
+      "order": 20,
+      "role": "core",
+      "status": "published",
+      "summary": "很多人以为逻辑复制就是\\\"publisher 解码 WAL → subscriber 重放\\\"——把它想成一份 tcpdump -X + psql -f。但只要你想过一次\\\"如果事务在 publisher 上回滚了，subscriber 怎么办？\\\"、\\\"如果 publisher 写到一半崩了，重…"
+    },
+    {
+      "id": "L14-replication-logical-postgresql-logical-replication-add-guc",
+      "title": "逻辑解码：新增一个 GUC 参数",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-add-guc/index.md",
+      "permalink": "/2026/09/14/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-add-guc/",
+      "order": 30,
+      "role": "core",
+      "status": "published",
+      "summary": "PG 的 GUC(Grand Unified Configuration)是 一切配置参数的总称。在内核开发者眼里,一个 GUC 由 5 部分组成:"
+    },
+    {
+      "id": "L14-replication-logical-postgresql-reorder-buffer-code-analysis",
+      "title": "ReorderBuffer：事务重组引擎",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-reorder-buffer-code-analysis/index.md",
+      "permalink": "/2026/09/17/source-tracks/postgresql/L14-replication-logical/postgresql-reorder-buffer-code-analysis/",
+      "order": 40,
+      "role": "core",
+      "status": "published",
+      "summary": "用 PG18 的两组 pgoutput 消息验证保存点回滚，跟踪父子事务按 LSN 归并的过程。",
+      "spine": true
+    },
+    {
+      "id": "L14-replication-logical-postgresql-snapbuild-deep-dive",
+      "title": "SnapBuild：目录快照子系统",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-snapbuild-deep-dive/index.md",
+      "permalink": "/2026/10/16/source-tracks/postgresql/L14-replication-logical/postgresql-snapbuild-deep-dive/",
+      "order": 50,
+      "role": "core",
+      "status": "published",
+      "summary": "从建槽等待实验理解目录快照的两道事务号门槛，并对照无旧事务时的快速路径。",
+      "spine": true
+    },
+    {
+      "id": "L14-replication-logical-postgresql-snapbuild-find-snapshot-deep-dive",
+      "title": "SnapBuild：快照状态机逐路径拆解",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-snapbuild-find-snapshot-deep-dive/index.md",
+      "permalink": "/2026/10/19/source-tracks/postgresql/L14-replication-logical/postgresql-snapbuild-find-snapshot-deep-dive/",
+      "order": 60,
+      "role": "core",
+      "status": "published",
+      "summary": "由 LogStandbySnapshot()(src/backend/storage/ipc/standby.c:1282)周期生成: - bgwriter 周期 15s - checkpointer 在 CHECKPOINT 前 - SnapBuildWaitSnapshot 等老 xid 结束"
+    },
+    {
+      "id": "L14-replication-logical-postgresql-logical-replication-catalog-visibility",
+      "title": "逻辑解码：catalog 与可见性判定",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-catalog-visibility/index.md",
+      "permalink": "/2026/10/20/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-catalog-visibility/",
+      "order": 70,
+      "role": "core",
+      "status": "published",
+      "summary": "PostgreSQL 逻辑复制的 catalog 改动如何影响可见性判定，以及 xmin/xmax 是怎么推进的——一篇源码级的全景分析。"
+    },
+    {
+      "id": "L14-replication-logical-postgresql-reorderbuffer-c-function-reference",
+      "title": "ReorderBuffer：95 个函数逐个拆",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-reorderbuffer-c-function-reference/index.md",
+      "permalink": "/2026/10/20/source-tracks/postgresql/L14-replication-logical/postgresql-reorderbuffer-c-function-reference/",
+      "order": 80,
+      "role": "core",
+      "status": "published",
+      "summary": "为能读懂本文: - 看完 postgresql-reorder-buffer-code-analysis 这篇 1321 行架构综述,可以建立顶层方法论 - SnapshotData、pairingheap、HTAB、Slab、GenerationMemoryContext、dlist_*、dc…"
+    }
+  ]
+}

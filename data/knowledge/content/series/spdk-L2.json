@@ -1,0 +1,9 @@
+{
+  "id": "L2",
+  "collection_id": "spdk",
+  "title": "运行时地基",
+  "summary": "环境初始化怎么落到 DPDK 的 EAL 上：线程模型、无锁队列与对象池怎么搭起来。",
+  "learning_goal": "环境初始化怎么落到 DPDK 的 EAL 上：线程模型、无锁队列与对象池怎么搭起来。",
+  "order": 10,
+  "status": "active"
+}

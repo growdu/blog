@@ -1,0 +1,9 @@
+{
+  "id": "L6",
+  "collection_id": "dpdk",
+  "title": "可观测与性能定位",
+  "summary": "瓶颈出在哪一层，怎么查：telemetry 与 xstats 怎么用，五层排查流程怎么走。",
+  "learning_goal": "瓶颈出在哪一层，怎么查：telemetry 与 xstats 怎么用，五层排查流程怎么走。",
+  "order": 50,
+  "status": "active"
+}

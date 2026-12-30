@@ -1,0 +1,9 @@
+{
+  "id": "L07",
+  "collection_id": "postgresql",
+  "title": "B-tree 与 Hash 索引",
+  "summary": "能说清 B-tree 怎么分裂、怎么并发、可见性怎么参与。",
+  "learning_goal": "能说清 B-tree 怎么分裂、怎么并发、可见性怎么参与。",
+  "order": 60,
+  "status": "active"
+}

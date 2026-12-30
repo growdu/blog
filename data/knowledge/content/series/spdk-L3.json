@@ -1,0 +1,9 @@
+{
+  "id": "L3",
+  "collection_id": "spdk",
+  "title": "NVMe 协议栈",
+  "summary": "控制器与队列对怎么建模、doorbell 怎么敲、一次 NVMe 读请求怎么走到硬件再走回来。",
+  "learning_goal": "控制器与队列对怎么建模、doorbell 怎么敲、一次 NVMe 读请求怎么走到硬件再走回来。",
+  "order": 20,
+  "status": "active"
+}

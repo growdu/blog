@@ -1,0 +1,9 @@
+{
+  "id": "L3",
+  "collection_id": "pgvector",
+  "title": "HNSW 分层图",
+  "summary": "HNSW 怎么把向量变成一张图：两种元组的磁盘布局、对数分布的层级分配、closer 启发式的邻居选择、论文四个算法的对应实现，以及迭代扫描与 vacuum 修图。",
+  "learning_goal": "HNSW 怎么把向量变成一张图：两种元组的磁盘布局、对数分布的层级分配、closer 启发式的邻居选择、论文四个算法的对应实现，以及迭代扫描与 vacuum 修图。",
+  "order": 20,
+  "status": "active"
+}

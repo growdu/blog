@@ -1,0 +1,9 @@
+{
+  "id": "L6",
+  "collection_id": "llm-dev",
+  "title": "评测与成本",
+  "summary": "怎么证明它变好了、算清每一分钱：离线评测集与回归门禁、token 成本模型、模型分流与批处理。",
+  "learning_goal": "怎么证明它变好了、算清每一分钱：离线评测集与回归门禁、token 成本模型、模型分流与批处理。",
+  "order": 60,
+  "status": "active"
+}

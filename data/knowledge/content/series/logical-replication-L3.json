@@ -1,0 +1,9 @@
+{
+  "id": "L3",
+  "collection_id": "logical-replication",
+  "title": "发布、协议与复制槽",
+  "summary": "追踪 pgoutput 发出的变更，区分发送、确认和保留位置。",
+  "learning_goal": "追踪 pgoutput 发出的变更，区分发送、确认和保留位置。",
+  "order": 20,
+  "status": "active"
+}

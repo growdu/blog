@@ -1,0 +1,9 @@
+{
+  "id": "L14",
+  "collection_id": "postgresql",
+  "title": "逻辑复制基础",
+  "summary": "理解发布、订阅和复制槽的分工，了解逻辑复制的适用场景。",
+  "learning_goal": "理解发布、订阅和复制槽的分工，了解逻辑复制的适用场景。",
+  "order": 130,
+  "status": "active"
+}

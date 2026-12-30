@@ -1,0 +1,153 @@
+{
+  "series_id": "L4",
+  "collection_id": "logical-replication",
+  "items": [
+    {
+      "id": "L15-replication-apply-learning-path-23-subscription-apply-and-ddl-sync",
+      "title": "订阅端 apply 与 DDL 同步：远端事务怎么在本地重放",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/learning-path/23-subscription-apply-and-ddl-sync.md",
+      "permalink": "/2026/12/11/source-tracks/postgresql/L15-replication-apply/learning-path/23-subscription-apply-and-ddl-sync/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "沿着 PostgreSQL 18 的订阅端追踪事务回放，推演 COPY 与增量的交接，区分目标行缺失和唯一键冲突。",
+      "spine": true
+    },
+    {
+      "id": "L14-replication-logical-postgresql-logical-replication-with-partitioned-tables",
+      "title": "分区表：逻辑复制的全链路",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-with-partitioned-tables/index.md",
+      "permalink": "/2026/08/24/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-with-partitioned-tables/",
+      "order": 10,
+      "role": "core",
+      "status": "published",
+      "summary": "主要源码路径： - ~/cwork/postgresql/src/backend/replication/logical/worker.c - ~/cwork/postgresql/src/backend/replication/logical/tablesync.c - ~/cwork/post…"
+    },
+    {
+      "id": "L14-replication-logical-postgresql-logical-replication-worker-model",
+      "title": "Apply Worker：一个进程撑全场",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-worker-model/index.md",
+      "permalink": "/2026/08/24/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-worker-model/",
+      "order": 20,
+      "role": "core",
+      "status": "published",
+      "summary": "主要源码路径： - ~/cwork/postgresql/src/backend/replication/logical/launcher.c - ~/cwork/postgresql/src/backend/replication/logical/worker.c - ~/cwork/postg…"
+    },
+    {
+      "id": "L14-replication-logical-postgresql-logical-replication-partitioned-insert-flow",
+      "title": "分区表：INSERT 到 leaf 的完整时序",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-partitioned-insert-flow/index.md",
+      "permalink": "/2026/08/24/source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-partitioned-insert-flow/",
+      "order": 30,
+      "role": "core",
+      "status": "published",
+      "summary": "主要源码路径： - ~/cwork/postgresql/src/backend/replication/pgoutput/pgoutput.c - ~/cwork/postgresql/src/backend/replication/logical/proto.c - ~/cwork/postg…"
+    },
+    {
+      "id": "L14-replication-logical-postgresql-apply-parallel-worker-code-analysis",
+      "title": "Apply Worker：1655 行源码解析",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-worker-code-analysis/index.md",
+      "permalink": "/2026/09/16/source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-worker-code-analysis/",
+      "order": 40,
+      "role": "core",
+      "status": "published",
+      "summary": "源码位置:src/backend/replication/logical/applyparallelworker.c(1655 行)。"
+    },
+    {
+      "id": "L14-replication-logical-postgresql-apply-vs-client-dml",
+      "title": "Apply Worker：与客户端执行差在哪",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-apply-vs-client-dml/index.md",
+      "permalink": "/2026/12/09/source-tracks/postgresql/L14-replication-logical/postgresql-apply-vs-client-dml/",
+      "order": 50,
+      "role": "core",
+      "status": "published",
+      "summary": "客户端执行一条 INSERT 要过词法、语义、计划器十几道关卡,订阅端 apply 收到的却是协议字节流里的成品元组。本文按 REL_18_7 源码逐函数对照两条路径,并回答:靠触发器在 DML 里执行的 DDL,订阅端会不会跟着执行。"
+    },
+    {
+      "id": "L14-replication-logical-postgresql-subscriber-process-model",
+      "title": "Apply Worker：进程模型三坐标",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/postgresql-subscriber-process-model/index.md",
+      "permalink": "/2026/12/11/source-tracks/postgresql/L14-replication-logical/postgresql-subscriber-process-model/",
+      "order": 60,
+      "role": "core",
+      "status": "published",
+      "summary": "订阅端进程模型源码拆解:postmaster 拉起 launcher 与 apply worker 的两条路径,apply worker 与普通 backend 在入口循环、认证、协议方向、信号、错误模型、PGPROC 标识上的逐项差异,以及进程预算池与重启语义。按 REL_18_7 逐处锚定。"
+    },
+    {
+      "id": "L14-replication-logical-always-secure-search-path",
+      "title": "逻辑复制：always-secure search path",
+      "source": "docs/source-tracks/postgresql/L14-replication-logical/always-secure-search-path/index.md",
+      "permalink": "/2026/12/15/source-tracks/postgresql/L14-replication-logical/always-secure-search-path/",
+      "order": 70,
+      "role": "core",
+      "status": "published",
+      "summary": "逻辑复制的 apply worker 与 walsender 会话为什么把 search_path 钉成空串：pg_catalog.set_config 与 SET 的真实差别、PGC_S_OVERRIDE 的优先级机制，以及 CVE-2018-1058 与 CVE-2020-14349 的威胁模型。"
+    },
+    {
+      "id": "L15-replication-apply-postgresql-apply-conflict-handling",
+      "title": "apply 冲突：七类遭遇与三层处置",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/postgresql-apply-conflict-handling/index.md",
+      "permalink": "/2026/12/16/source-tracks/postgresql/L15-replication-apply/postgresql-apply-conflict-handling/",
+      "order": 80,
+      "role": "core",
+      "status": "published",
+      "summary": "区分目标行缺失、来源不同、唯一约束冲突和锁等待，沿订单事务判断哪些行会提交。",
+      "spine": true
+    },
+    {
+      "id": "L15-replication-apply-postgresql-logical-replication-one-update-tour",
+      "title": "逻辑复制：一条 UPDATE 的全库之旅",
+      "source": "docs/source-tracks/postgresql/L15-replication-apply/postgresql-logical-replication-one-update-tour/index.md",
+      "permalink": "/2026/12/16/source-tracks/postgresql/L15-replication-apply/postgresql-logical-replication-one-update-tour/",
+      "order": 90,
+      "role": "core",
+      "status": "published",
+      "summary": "一条 UPDATE 从发布端到订阅端,要跨过执行器、堆、索引、WAL、快照、目录、锁、进程十来套既有机械。按 REL_18_7 把这条链拆成七个站,把一致性拆成六道闸:顺序、原子、进度原子固化、解码可见性、约束、初值——每道闸都是既有机械在复制语境下的用法,不是新发明。",
+      "spine": true
+    },
+    {
+      "id": "L4-apply-pg18-origin",
+      "title": "Replication Origin：两套 WAL 如何记录同一次提交",
+      "source": "docs/source-tracks/logical-replication/L4-apply/pg18-origin/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L4-apply/pg18-origin/",
+      "order": 100,
+      "role": "core",
+      "status": "published",
+      "summary": "用两次 PG18 实测采样区分远端进度与本地提交位置，追踪 apply 提交和重连源码。",
+      "spine": true
+    },
+    {
+      "id": "L4-apply-pg18-two-phase",
+      "title": "两阶段提交：准备之后，报表库能看见什么",
+      "source": "docs/source-tracks/logical-replication/L4-apply/pg18-two-phase/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L4-apply/pg18-two-phase/",
+      "order": 110,
+      "role": "core",
+      "status": "published",
+      "summary": "让同一笔门店写入分别提交和回滚，观察订阅状态、本地 GID、可见性和槽清理。",
+      "spine": true
+    },
+    {
+      "id": "L4-apply-pg18-atomicity",
+      "title": "回放原子性：第二张表被锁住，第一行可见吗",
+      "source": "docs/source-tracks/logical-replication/L4-apply/pg18-atomicity/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L4-apply/pg18-atomicity/",
+      "order": 120,
+      "role": "core",
+      "status": "published",
+      "summary": "用两张表、一次锁等待和订阅端异常停止，验证同一订阅的事务边界。",
+      "spine": true
+    },
+    {
+      "id": "L4-apply-pg18-durability",
+      "title": "崩溃恢复：本地提交、刷盘和远端反馈",
+      "source": "docs/source-tracks/logical-replication/L4-apply/pg18-durability/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L4-apply/pg18-durability/",
+      "order": 130,
+      "role": "core",
+      "status": "published",
+      "summary": "两次重启订阅端，沿提交 WAL、Origin 和反馈映射定位恢复起点。",
+      "spine": true
+    }
+  ]
+}

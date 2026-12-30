@@ -1,0 +1,9 @@
+{
+  "id": "L5",
+  "collection_id": "pgvector",
+  "title": "SQL 表面与运维",
+  "summary": "pgvector 在 SQL 层暴露了什么：三个新类型与 I/O 五件套、typmod 怎么承载 vector(3)、40 个算子与 24 个 operator class、两句 CREATE ACCESS METHOD、23 个 cast 的方向分工；以及扩展怎么升级：43 个升级脚本构成的链、开发期版本号与内容错位的陷阱、跨版本升级为什么不需要 REINDEX。",
+  "learning_goal": "pgvector 在 SQL 层暴露了什么：三个新类型与 I/O 五件套、typmod 怎么承载 vector(3)、40 个算子与 24 个 operator class、两句 CREATE ACCESS METHOD、23 个 cast 的方向分工；以及扩展怎么升级：43 个升级脚本构成的链、开发期版本号与内容错位的陷阱、跨版本升级为什么不需要 REINDEX。",
+  "order": 40,
+  "status": "active"
+}

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 226" width="540" height="226" font-family="sans-serif" font-size="19" text-anchor="middle">
+<title>8 张卡  /  TP = 4，DP = 2</title>
+<rect width="540" height="226" rx="16" fill="#10273d"/>
+<text x="24" y="38" text-anchor="start" fill="white" font-weight="bold" font-size="22">8 张卡  /  TP = 4，DP = 2</text>
+<text x="65" y="87" fill="#d6e7f6">副本 0</text>
+<rect x="122" y="60" width="94" height="42" rx="7" fill="#5de0c7"/><text x="169.0" y="88" fill="#10273d">GPU 0</text>
+<rect x="221" y="60" width="94" height="42" rx="7" fill="#93c5ff"/><text x="268.0" y="88" fill="#10273d">GPU 1</text>
+<rect x="320" y="60" width="94" height="42" rx="7" fill="#ffc978"/><text x="367.0" y="88" fill="#10273d">GPU 2</text>
+<rect x="419" y="60" width="94" height="42" rx="7" fill="#dfaaff"/><text x="466.0" y="88" fill="#10273d">GPU 3</text>
+<text x="65" y="145" fill="#d6e7f6">副本 1</text>
+<rect x="122" y="118" width="94" height="42" rx="7" fill="#5de0c7"/><text x="169.0" y="146" fill="#10273d">GPU 4</text>
+<rect x="221" y="118" width="94" height="42" rx="7" fill="#93c5ff"/><text x="268.0" y="146" fill="#10273d">GPU 5</text>
+<rect x="320" y="118" width="94" height="42" rx="7" fill="#ffc978"/><text x="367.0" y="146" fill="#10273d">GPU 6</text>
+<rect x="419" y="118" width="94" height="42" rx="7" fill="#dfaaff"/><text x="466.0" y="146" fill="#10273d">GPU 7</text>
+<text x="270" y="207" fill="#b3ccdf" font-size="17">横向一起计算一层，纵向同步相同分片的梯度。</text></svg>

@@ -1,0 +1,419 @@
+<!DOCTYPE HTML>
+<html lang="<%= config.language %>">
+<%- partial('_partial/head') %>
+
+<%# home-page：只有首页第一页有。tech.css 用它把首屏 + 统计条 + 学习路径
+    做成正好一屏（不用滚动就能看完 8 个合集）。其余页面不带这个类，
+    布局完全不受影响。
+    post-page：文章页标记。御剑伴读的气泡配色变量（tech.css）挂在它上面，
+    版式不再依赖它 —— 文章页容器已回到居中上限（2026-12-14 撤销 70% 版式）。
+    两个条件写在同一个表达式里：首页的判断必须留在 body class 上，
+    tests/test_home_one_screen.py 就在那儿盯着它。 %>
+<body class="<%- (is_home() && page.current === 1 ? 'home-cn-banner home-page' : '') + (is_post() ? 'post-page' : '') %>">
+    <%- partial('_partial/header') %>
+
+    <%- partial('_partial/cn-banner', { cnTarget: 'https://growdu.cn/' }) %>
+    <script defer src="<%- url_for('/js/cn-banner.js') %>"></script>
+    <%- body %>
+
+    <%- partial('_partial/footer') %>
+
+    <%- partial('_partial/search') %>
+    <%- partial('_widget/day-night') %>
+    <%- partial('_partial/back-top') %>
+
+    <script defer src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.materialize) %>"></script>
+    <script defer src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.aos) %>"></script>
+    <script defer src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.scrollProgress) %>"></script>
+    <script defer src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.lightgallery) %>"></script>
+    <script defer src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.matery) %>"></script>
+    <script defer src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.carousel3d) %>"></script>
+
+
+    <% if (theme.translate.enable) { %>
+        <script type="text/javascript" src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.sc2tc) %>"></script>
+        <script type="text/javascript">
+          var defaultEncoding = 2; //网站编写字体是否繁体，1-繁体，2-简体
+          var translateDelay = 0; //延迟时间,若不在前, 要设定延迟翻译时间, 如100表示100ms,默认为0
+          var cookieDomain = "<%= config.url %>"; //Cookie地址, 一定要设定, 通常为你的网址
+          var msgToTraditionalChinese = "繁"; //此处可以更改为你想要显示的文字
+          var msgToSimplifiedChinese = "简"; //同上，但两处均不建议更改
+          var translateButtonId = "translateLink"; //默认互换id
+          translateInitilization();
+        </script>
+    <% } %>
+    
+    <% if (theme.sakura.enable) { %>
+        
+        <script type="text/javascript">
+            // 只在桌面版网页启用特效
+            var windowWidth = window.innerWidth;
+            if (windowWidth > 768) {
+                document.write('<script type="text/javascript" src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.sakura) %>"><\/script>');
+            }
+        </script>
+    <% } %>
+
+    <!-- 雪花特效 -->
+    <% if (theme.snowdown.enable) { %> 
+        <script type="text/javascript">
+            // 只在桌面版网页启用特效
+            var windowWidth = window.innerWidth;
+            if (windowWidth > 768) {
+                document.write('<script type="text/javascript" src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.snow) %>"><\/script>');
+            }
+        </script>
+    <% } %>
+
+    <!-- 鼠标星星特效 -->
+    <% if (theme.mouseStar.enable) { %> 
+        <script type="text/javascript">
+            // 只在桌面版网页启用特效
+            var windowWidth = window.innerWidth;
+            if (windowWidth > 768) {
+                document.write('<script type="text/javascript" src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.star) %>"><\/script>');
+            }
+        </script>
+    <% } %>
+
+    <% if (theme.tcaptcha.enable) { %> 
+        <script defer src="https://ssl.captcha.qq.com/TCaptcha.js"></script>
+        <script defer src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.tcaptcha) %>"></script>
+        <button id="TencentCaptcha" data-appid="<%- theme.tcaptcha.appid %>" data-cbfn="callback" type="button" hidden></button>
+    <% } %>
+
+    <%- partial('_partial/baidu-analytics') %>
+    <%- partial('_partial/baidu-push') %>
+    <% if (theme.clicklove.enable) { %>
+    <script src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.clicklove) %>" async="async"></script>
+    <% } %>
+    <% if (theme.busuanziStatistics && theme.busuanziStatistics.enable) { %>
+    <script async src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.busuanzi) %>"></script>
+    <% } %>
+
+    <% if (theme.tidio.enable) { %>
+        <script defer src="//code.tidio.co/<%- theme.tidio.public_key %>.js"></script>
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                setInterval(change_Tidio, 50);
+                function change_Tidio() {
+                    var tidio=$("#tidio-chat iframe");
+                    if(tidio.css("display")=="block"&& $(window).width()>977 ){
+                        document.getElementById("tidio-chat-iframe").style.bottom= ($("div#backTop.top-scroll").css("display")=="none" &&$(window).width()>977)>0? "-40px" : ($("div.toc-title").length&&$(window).width()>977)>0?"<%if(theme.toc.showToggleBtn){%>85px<%}else{%>20px<%}%>":"20px";
+                        document.getElementById("tidio-chat-iframe").style.right="-15px";
+                        document.getElementById("tidio-chat-iframe").style.height=parseInt(tidio.css("height"))>=520?"520px":tidio.css("height");
+                        document.getElementById("tidio-chat-iframe").style.zIndex="997";
+                    }
+                    else if(tidio.css("display")=="block"&&$(window).width()>601 &&$(window).width()<992 ){
+                        document.getElementById("tidio-chat-iframe").style.bottom= ($("div#backTop.top-scroll").css("display")=="none" && 601< $(window).width()<992)>0? "-40px":"20px" ;
+                        document.getElementById("tidio-chat-iframe").style.right="-15px";
+                        document.getElementById("tidio-chat-iframe").style.zIndex="997";
+                    }
+                    else if(tidio.css("display")=="block"&&$(window).width()<601 && parseInt(tidio.css("height"))<230){
+                        document.getElementById("tidio-chat-iframe").style.bottom= ($("div#backTop.top-scroll").css("display")=="none" && $(window).width()<601)>0? "-10px":"45px" ;
+                        document.getElementById("tidio-chat-iframe").style.zIndex="997";
+                    }
+                    if( tidio.css("display")=="block"&&$(window).width()<601 && parseInt(tidio.css("height"))>=230){
+                        document.getElementById("tidio-chat-iframe").style.zIndex="998";
+                    }
+                }
+            });
+        </script>
+    <% } %>
+
+    <% if (theme.daovoice.enable) { %>
+    <script>
+        (function (i, s, o, g, r, a, m) {
+            i["DaoVoiceObject"] = r;
+            i[r] = i[r] || function () {
+                (i[r].q = i[r].q || []).push(arguments)
+            }, i[r].l = 1 * new Date();
+            a = s.createElement(o), m = s.getElementsByTagName(o)[0];
+            a.async = 1;
+            a.src = g;
+            a.charset = "utf-8";
+            m.parentNode.insertBefore(a, m)
+        })(window, document, "script", ('https:' == document.location.protocol ? 'https:' : 'http:') +
+            "//widget.daovoice.io/widget/6984b559.js", "daovoice")
+        daovoice('init', {
+            app_id: "<%- theme.daovoice.app_id %>"
+        });
+        daovoice('update');
+    </script>
+    <% } %>
+
+    <!--腾讯兔小巢-->
+    <% if (theme.tuxiaochao.enable) { %>
+        <div style="position:fixed;bottom:125px;right:16px;cursor: pointer;">
+            <a title="兔小巢" href="https://support.qq.com/products/<%- theme.tuxiaochao.productId %>"><i class="fa fa-comments fa-3x"  aria-hidden="true"></i></a>
+        </div>
+    <%}%>
+    <% if (theme.canvas_nest.enable) { %>
+    <script type="text/javascript" color="<%- theme.canvas_nest.color %>"
+        pointColor="<%- theme.canvas_nest.pointColor %>" opacity='<%- theme.canvas_nest.opacity %>'
+        zIndex="<%- theme.canvas_nest.zIndex %>" count="<%- theme.canvas_nest.count %>"
+        src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.canvas_nest) %>"></script>
+    <% } %>
+
+    <% if (theme.ribbon.enable) { %>
+    <% var ribbonSrc = theme.ribbon.clickChange ? theme.libs.js.ribbon : theme.libs.js.ribbonRefresh; %>
+    <script type="text/javascript" size="<%- theme.ribbon.size %>" alpha='<%- theme.ribbon.alpha %>'
+        zIndex="<%- theme.ribbon.zIndex %>" src="<%- theme.jsDelivr.url %><%- url_for(ribbonSrc) %>" async="async"></script>
+    <% } %>
+
+    <% if (theme.ribbon_dynamic.enable) { %>
+    <script type="text/javascript" src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.ribbon_dynamic) %>" async="async"></script>
+    <% } %>
+
+    <% if (theme.instantpage.enable) { %>
+    <script src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.instantpage) %>" type="module"></script>
+    <% } %>
+
+<script>if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catch(function(){})}</script>
+<script id="custom-blog-script">
+(function(){
+  var bar=document.createElement('div');bar.className='reading-progress';document.body.appendChild(bar);
+  function updateBar(){var st=window.scrollY,dh=document.documentElement.scrollHeight-window.innerHeight;bar.style.width=(dh>0?(st/dh*100):0)+'%';}
+  window.addEventListener('scroll',updateBar,{passive:true});updateBar();
+})();
+</script>
+<%# 左侧「分类导航」与右侧「最多阅读」两块侧栏已于 2026-11-18 移除。
+    页面不再有侧栏：首页与文章页都按整幅宽度排版。
+    分类从顶部导航的「分类」进，热度从「归档」页看。 %>
+<%# Per-page view counter is handled by Vercount embed below. %>
+
+<script>if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catch(function(){})}</script>
+<script>
+(function(){
+  var main = document.querySelector('main[data-page="rec-all"]');
+  if (main) document.body.classList.add('on-rec-all-page');
+})();
+</script>
+<% var _hasCode = !!(page.content && /<(?:pre|code)\b/i.test(page.content)); %>
+<% if (is_post() && _hasCode) { %>
+<script src="<%= url_for('/lib/prism/prism-core.min.js') %>"></script>
+<script src="<%= url_for('/lib/prism/prism-autoloader.min.js') %>"></script>
+<script>if(window.Prism&&Prism.plugins&&Prism.plugins.autoloader){Prism.plugins.autoloader.languages_path='<%= url_for("/lib/prism/components/") %>';}</script>
+<% } %>
+<% if (theme.mermaid.enable) { %>
+<script>
+/* Mermaid loader -----------------------------------------------------------
+   The theme's own <head> block loaded mermaid.min.js on *every* page
+   (3.3 MB) and the post-only block loaded it a second time with a
+   conflicting theme, so each post page parsed the bundle twice and the
+   theme configured in _config.matery.yml was never the one that won.
+
+   This loader runs at the end of <body>, where the article markup is
+   already parsed, so it can:
+     * skip the download entirely on pages without a single diagram,
+     * load the bundle exactly once,
+     * use the theme / layout options from _config.matery.yml.            */
+(function () {
+  if (!document.querySelector('.mermaid')) return;
+  var el = document.createElement('script');
+  el.src = '<%- url_for(theme.libs.js.mermaid) %>';
+  el.onload = function () {
+    var opts = <%- JSON.stringify({
+      theme: (theme.mermaid && theme.mermaid.options && theme.mermaid.options.theme) || 'default',
+      nodeSpacing: (theme.mermaid && theme.mermaid.options && theme.mermaid.options.nodeSpacing) || 30,
+      rankSpacing: (theme.mermaid && theme.mermaid.options && theme.mermaid.options.rankSpacing) || 30,
+      padding: (theme.mermaid && theme.mermaid.options && theme.mermaid.options.padding) || 10,
+      wrappingWidth: (theme.mermaid && theme.mermaid.options && theme.mermaid.options.wrappingWidth) || 220,
+      diagramMarginX: (theme.mermaid && theme.mermaid.options && theme.mermaid.options.diagramMarginX) || 8,
+      actorMargin: (theme.mermaid && theme.mermaid.options && theme.mermaid.options.actorMargin) || 30,
+      boxMargin: (theme.mermaid && theme.mermaid.options && theme.mermaid.options.boxMargin) || 4
+    }) %>;
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: opts.theme,
+      /* Tighter spacing than the mermaid defaults (nodeSpacing 50,
+         rankSpacing 50, padding 15).  Measured over the 60 real
+         diagrams in docs/ this shrinks the rendered height by ~18%
+         and the total area by ~23%, i.e. the article loses roughly a
+         quarter of the space the diagrams used to occupy. */
+      flowchart: {
+        useMaxWidth: true,
+        nodeSpacing: opts.nodeSpacing,
+        rankSpacing: opts.rankSpacing,
+        padding: opts.padding,
+        wrappingWidth: opts.wrappingWidth
+      },
+      sequence: {
+        /* `wrap` is deliberately left at the mermaid default (false):
+           turning it on re-wraps every message onto more lines and
+           makes the diagram ~11% *taller* (measured over the 178
+           sequenceDiagrams in docs/). */
+        useMaxWidth: true,
+        diagramMarginX: opts.diagramMarginX,
+        actorMargin: opts.actorMargin,
+        boxMargin: opts.boxMargin
+      }
+    });
+    /* mermaid.run() is async: the <svg> elements only exist once the
+       promise settles, so the fitting pass has to run afterwards.
+       A single diagram that fails to parse makes run() reject *after* all
+       diagrams were processed, hence suppressErrors + both handlers. */
+    var fitted = function () { window.initMermaidDiagrams(); };
+    mermaid.run({ querySelector: '.mermaid', suppressErrors: true }).then(fitted, fitted);
+  };
+  document.body.appendChild(el);
+})();
+</script>
+<script>
+/* Mermaid diagram behaviour ----------------------------------------------
+   1. fitMermaidDiagrams() keeps a diagram legible: mermaid renders an SVG
+      with width="100%" plus an inline max-width equal to the diagram's
+      natural width, so a diagram wider than the article column is scaled
+      down and its text shrinks with it (down to 4-16% on a 390px phone).
+      When
+      the resulting scale would drop the text below ~13px we instead keep
+      the natural size and let the container scroll horizontally.
+      The size is pinned in BOTH directions: an SVG's aspect ratio is
+      locked, so a CSS max-height would squash the drawing into a thin
+      strip in the middle of the box and leave the rest blank.
+   2. Clicking a diagram opens it at its natural size in an overlay.     */
+function fitMermaidDiagrams() {
+  var root = document.getElementById('articleContent');
+  if (!root) return;
+  /* Mermaid always shrinks a diagram that is wider than the column, and the
+     text shrinks with it.  Measured over the 1239 diagrams of this site:
+     46% of them are wider than the 827px article column and the median
+     overflow factor is 3x, i.e. the label text ends up at ~5px.  Below
+     MIN_SCALE we therefore keep the natural size and let the container
+     scroll horizontally instead of shipping unreadable diagrams. */
+  var MIN_SCALE = 0.7;
+  var svgs = document.querySelectorAll('#articleContent .mermaid svg');
+  for (var i = 0; i < svgs.length; i++) {
+    var svg = svgs[i];
+    var box = svg.parentNode;
+    /* A diagram whose source does not parse is replaced by mermaid with a
+       fixed 2412x512 px "Syntax error in text" placeholder.  Left alone
+       that placeholder is far wider than the article column, so every
+       broken diagram would blow up the layout of its page.  Swap it for
+       a one-line notice instead. */
+    if (svg.getAttribute('aria-roledescription') === 'error') {
+      /* mermaid wraps a failed diagram in an extra <div id="dmermaid-*">,
+         so the class has to go on the .mermaid container itself. */
+      var container = box.closest ? box.closest('.mermaid') : box;
+      if (!container) container = box;
+      var notice = document.createElement('div');
+      notice.className = 'mermaid-error';
+      notice.textContent = '⚠ 此图语法错误，未能渲染';
+      container.innerHTML = '';
+      container.appendChild(notice);
+      container.className += ' mermaid-broken';
+      continue;
+    }
+    /* mindmap 是一棵横向的树：my.css 用 !important 把它钉在原始尺寸上
+       （铺满栏宽会被压成一条 12px 高的细线），这里别去动它。 */
+    if (svg.querySelector && svg.querySelector('g[class^="mindmap"]')) continue;
+    var vb = (svg.getAttribute('viewBox') || '').split(/[\s,]+/);
+    var natW = parseFloat(vb[2]);
+    var natH = parseFloat(vb[3]);
+    var avail = box.clientWidth;
+    if (!natW || !natH || !avail) continue;
+    /* 缩放比：塞得进栏宽就等比缩（字号不低于 15px*0.7≈10.5px），
+       塞不下就保持原始尺寸，让容器横向平移看全图。 */
+    var scale = Math.min(1, avail / natW);
+    if (scale < MIN_SCALE) scale = 1;
+    var w = Math.floor(natW * scale);
+    var h = Math.floor(natH * scale);
+    /* 宽高都钉成像素值。SVG 的宽高比是锁死的：只限宽不限高的话，CSS 里的
+       max-height 会把画面压扁——preserveAspectRatio 会把图缩到视口里居中，
+       宽出来的两边全成空白。移动端最明显：977px 宽的图被画成 554px 宽的
+       一小块，还推到了屏幕右边，看上去就是「没渲染」。 */
+    /* 只在值真的变了时才写 —— resize 事件每帧都可能来（移动端地址栏
+       一伸一缩就是两次），无脑重写内联样式等于逼浏览器给一篇几万像素
+       长的文章页白做一次整页样式重算 + 布局，滚动就会一顿一顿的。 */
+    var nw = w + 'px', nh = h + 'px';
+    if (svg.style.width !== nw) svg.style.width = nw;
+    if (svg.style.height !== nh) svg.style.height = nh;
+    if (svg.style.maxWidth !== 'none') svg.style.maxWidth = 'none';
+    if (svg.style.maxHeight !== 'none') svg.style.maxHeight = 'none';
+    /* 容器不再自己限高：纵向由页面滚，免得出现「框里套框」的双重滚动
+       （窄屏上 overscroll-behavior:contain 会把读者卡在框里出不来）。 */
+    if (box.style.maxHeight !== 'none') box.style.maxHeight = 'none';
+    if (w > avail) {
+      /* 超宽：保持原始尺寸，容器横向平移。text-align 必须改成 left，
+         否则左边那截够不着。 */
+      box.classList.add('mermaid--scroll');
+      if (box.style.textAlign !== 'left') box.style.textAlign = 'left';
+    } else if (box.style.textAlign !== '') {
+      box.style.textAlign = '';
+    }
+  }
+}
+
+window.initMermaidDiagrams = function () {
+  if (window.__mermaidBound) return;
+  window.__mermaidBound = true;
+  fitMermaidDiagrams();
+  window.addEventListener('resize', fitMermaidDiagrams);
+  document.addEventListener('click', function (e) {
+    /* 蒙层已经开着就不许再开第二层 —— 全屏蒙层盖住一切，正常点不到
+       下面的图；Escape 之外的程序性 click 会被这条挡住。 */
+    if (document.querySelector('.mermaid-zoom')) return;
+    var svg = e.target && e.target.closest
+      ? e.target.closest('#articleContent .mermaid svg')
+      : null;
+    if (!svg) return;
+    var vb = (svg.getAttribute('viewBox') || '').split(/[\s,]+/);
+    var natW = parseFloat(vb[2]) || svg.clientWidth;
+    var natH = parseFloat(vb[3]) || svg.clientHeight;
+    /* **挪过去，不克隆**。克隆一张几百节点的 SVG 要整棵复制 DOM，
+       内嵌的 <style> 还会带出第二份同 id 的样式表；挪只动一次引用，
+       关闭时原样放回。占位块按**当前渲染尺寸**（fitted 后的）保住
+       文章版面 —— mindmap 这类没被 fit 过的图也保得对。 */
+    var ph = document.createElement('div');
+    var r = svg.getBoundingClientRect();
+    ph.style.width = Math.round(r.width) + 'px';
+    ph.style.height = Math.round(r.height) + 'px';
+    ph.style.margin = '0 auto';
+    svg.parentNode.insertBefore(ph, svg);
+    var saved = {
+      w: svg.style.width, h: svg.style.height,
+      mw: svg.style.maxWidth, mh: svg.style.maxHeight,
+      aw: svg.getAttribute('width'), ah: svg.getAttribute('height')
+    };
+    svg.removeAttribute('width');
+    svg.removeAttribute('height');
+    svg.style.width = natW + 'px';
+    svg.style.height = natH + 'px';
+    svg.style.maxWidth = 'none';
+    svg.style.maxHeight = 'none';
+    var box = document.createElement('div');
+    box.className = 'mermaid-zoom';
+    box.appendChild(svg);
+    var closed = false;
+    function closeMermaidZoom() {
+      if (closed) return;
+      closed = true;
+      document.removeEventListener('keydown', onKey);
+      box.remove();
+      /* 原样放回：恢复挪动前的内联尺寸，再补一次 fit —— 蒙层开着
+         期间视口可能变过（转屏 / 缩放窗口），放回的图要按新栏宽
+         重新钉尺寸。fit 现在带幂等守卫，尺寸没变就不触发重算。 */
+      if (svg.style.width !== saved.w) svg.style.width = saved.w;
+      if (svg.style.height !== saved.h) svg.style.height = saved.h;
+      if (svg.style.maxWidth !== saved.mw) svg.style.maxWidth = saved.mw;
+      if (svg.style.maxHeight !== saved.mh) svg.style.maxHeight = saved.mh;
+      if (saved.aw === null) svg.removeAttribute('width');
+      else svg.setAttribute('width', saved.aw);
+      if (saved.ah === null) svg.removeAttribute('height');
+      else svg.setAttribute('height', saved.ah);
+      if (ph.parentNode) ph.replaceWith(svg);
+      fitMermaidDiagrams();
+    }
+    function onKey(e) {
+      if (e.key === 'Escape') closeMermaidZoom();
+    }
+    box.addEventListener('click', closeMermaidZoom);
+    document.addEventListener('keydown', onKey);
+    document.body.appendChild(box);
+  });
+};
+</script>
+<% } %>
+</body>
+
+</html>

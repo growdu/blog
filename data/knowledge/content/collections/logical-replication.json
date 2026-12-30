@@ -1,0 +1,678 @@
+{
+  "id": "logical-replication",
+  "title": "PostgreSQL 逻辑复制",
+  "subtitle": "从发布订阅到 PostgreSQL 18 内核",
+  "summary": "从一笔订单开始，跟踪 PostgreSQL 18 如何把 WAL 变成订阅端的行变化，再动手复现故障、迁移数据和编写输出插件。",
+  "scope": {
+    "includes": [
+      {
+        "text": "入门与搭建",
+        "series": "L1"
+      },
+      {
+        "text": "逻辑解码与事务重组",
+        "series": "L2"
+      },
+      {
+        "text": "发布、协议与复制槽",
+        "series": "L3"
+      },
+      {
+        "text": "表同步与订阅端回放",
+        "series": "L4"
+      },
+      {
+        "text": "大事务、并行与监控",
+        "series": "L5"
+      },
+      {
+        "text": "DDL 同步与扩展设计",
+        "series": "L6"
+      },
+      {
+        "text": "第三方实现与内核方案",
+        "series": "L7"
+      },
+      {
+        "text": "协议与大字段",
+        "series": "L8"
+      },
+      {
+        "text": "故障定位与恢复",
+        "series": "L9"
+      },
+      {
+        "text": "复制拓扑与权限",
+        "series": "L10"
+      },
+      {
+        "text": "在线迁移与升级",
+        "series": "L11"
+      },
+      {
+        "text": "输出插件和事务消费者",
+        "series": "L12"
+      },
+      {
+        "text": "内核插桩与回归测试",
+        "series": "L13"
+      }
+    ],
+    "excludes": [
+      {
+        "text": "物理流复制与高可用",
+        "href": "/learning/postgresql/L13/"
+      }
+    ]
+  },
+  "audience": [
+    "会写 SQL，想搭建复制、排查同步延迟或阅读 PostgreSQL 内核的开发者和 DBA。"
+  ],
+  "prerequisites": [
+    "能使用 psql 执行 SQL",
+    {
+      "text": "深入源码前先了解 WAL",
+      "href": "/learning/postgresql/L09/"
+    }
+  ],
+  "outcomes": [
+    "搭建发布订阅，用一笔订单解释初始同步、事务重组、协议传输和回放。",
+    "定位积压、冲突和槽失效，验证故障恢复与跨版本迁移的写入边界。",
+    "编译 PG18 输出插件，解析真实事务，用内核日志和 TAP 测试验证判断。"
+  ],
+  "status": "active",
+  "series_order": [
+    "L1",
+    "L2",
+    "L3",
+    "L4",
+    "L5",
+    "L6",
+    "L7",
+    "L8",
+    "L9",
+    "L10",
+    "L11",
+    "L12",
+    "L13"
+  ],
+  "recommended_start_series": "L1",
+  "related_collections": [
+    {
+      "id": "postgresql",
+      "relation": "prerequisite",
+      "label": "回到 PostgreSQL 源码内核"
+    }
+  ],
+  "updated_at": "2026-12-29",
+  "series_topics": {
+    "L1": {
+      "boundary": "让订单表跑通初始同步和增量更新，验证两端结果。",
+      "series_groups": [
+        {
+          "title": "第一次搭建",
+          "docs": [
+            {
+              "id": "L14-replication-logical-postgresql-logical-replication-docker-setup",
+              "tag": "实操"
+            }
+          ]
+        },
+        {
+          "title": "复制范围与数据流",
+          "docs": [
+            {
+              "id": "L14-replication-logical-逻辑复制解惑"
+            },
+            {
+              "id": "L14-replication-logical-postgresql-replica-identity-full"
+            },
+            {
+              "id": "L14-replication-logical-postgresql逻辑复制-DML"
+            },
+            {
+              "id": "L14-replication-logical-postgresql-logical-replication-end-to-end"
+            }
+          ]
+        }
+      ],
+      "labs": [
+        {
+          "text": "从 UPDATE 看到订阅端提交",
+          "href": "/labs/logical-replication/#update"
+        }
+      ],
+      "exercise": {
+        "question": "发布端刚执行 UPDATE，订阅端为什么还读到 100？",
+        "task": "在发布端分别提交和回滚一次更新，在订阅端用新查询记录金额。",
+        "answer": "写入者可以先看见自己的修改。只有发布端提交、订阅端处理并提交后，订阅端新快照才能看到新值。再做一笔可验证的提交，排除复制停滞。"
+      }
+    },
+    "L2": {
+      "boundary": "跟踪 WAL 记录如何按事务重组，理解目录快照的作用。",
+      "series_groups": [
+        {
+          "title": "解码入口与事务缓存",
+          "docs": [
+            {
+              "id": "L14-replication-logical-postgresql-logical-replication-reorderbuffer-transaction"
+            },
+            {
+              "id": "L14-replication-logical-postgresql-reorderbuffer-c-function-reference",
+              "tag": "参考"
+            }
+          ]
+        },
+        {
+          "title": "快照与可见性",
+          "docs": [
+            {
+              "id": "L14-replication-logical-postgresql-snapbuild-find-snapshot-deep-dive"
+            },
+            {
+              "id": "L14-replication-logical-postgresql-logical-replication-catalog-visibility"
+            }
+          ]
+        },
+        {
+          "title": "消息与扩展点",
+          "docs": [
+            {
+              "id": "L14-replication-logical-LogLogicalMessage详解"
+            },
+            {
+              "id": "L14-replication-logical-postgresql-logical-replication-add-guc"
+            }
+          ]
+        }
+      ],
+      "labs": [
+        {
+          "text": "切换 A 事务提交或回滚",
+          "href": "/labs/logical-replication/#decode"
+        },
+        {
+          "text": "用保存点验证父子队列的归并顺序",
+          "href": "/labs/logical-replication/#child"
+        },
+        {
+          "text": "比较建槽的两道门槛与快速路径",
+          "href": "/labs/logical-replication/#snapshot"
+        },
+        {
+          "text": "调整解码内存，追踪事务队列与溢写",
+          "href": "/labs/logical-replication/#memory"
+        }
+      ],
+      "exercise": {
+        "question": "后写入的事务能先被回放吗？",
+        "task": "用两个会话分别修改订单 1 和 2，先提交第二个事务。",
+        "answer": "可以。两行互不阻塞时，普通解码路径先输出已提交的事务。再回滚第一个事务，检查第二行不会跟着撤销。"
+      }
+    },
+    "L3": {
+      "boundary": "追踪 pgoutput 发出的变更，区分发送、确认和保留位置。",
+      "series_groups": [
+        {
+          "title": "发布端和消费者",
+          "docs": [
+            {
+              "id": "L14-replication-logical-pgoutput_change到HeapTupleSatisfiesVisibility调用栈分析"
+            },
+            {
+              "id": "L14-replication-logical-pg-recvlogical-deep-dive"
+            },
+            {
+              "id": "L14-replication-logical-postgresql-logical-replication-end-to-end-flow"
+            }
+          ]
+        },
+        {
+          "title": "LSN 与 WAL 保留",
+          "docs": [
+            {
+              "id": "L14-replication-logical-postgresql-logical-replication-slot-lsn-advance"
+            }
+          ]
+        }
+      ],
+      "labs": [
+        {
+          "text": "改变金额，拆解 pgoutput 的 I、U、D 消息",
+          "href": "/labs/logical-replication/#filter"
+        },
+        {
+          "text": "对比反馈中断前后的 WAL 保留位置",
+          "href": "/labs/logical-replication/#slot"
+        },
+        {
+          "text": "比较提交前中断、刷盘后重启与槽位置回退",
+          "href": "/labs/logical-replication/?from=logical-replication/L3#recovery"
+        }
+      ],
+      "exercise": {
+        "question": "订单从 99 涨到 100，为什么消息首字节是 49？",
+        "task": "设发布条件为金额至少 100，在实验台交换新旧值并逐字段查看。",
+        "answer": "十六进制 49 对应 I。旧行不在范围内，订阅端需要插入。反向移动会得到 44，即 D。只有两边都在范围内才是 U。"
+      }
+    },
+    "L4": {
+      "boundary": "跟随一条 UPDATE 从表同步进入常规回放，定位缺行和唯一键冲突。",
+      "series_groups": [
+        {
+          "title": "进程与事务",
+          "docs": [
+            {
+              "id": "L14-replication-logical-postgresql-subscriber-process-model"
+            },
+            {
+              "id": "L14-replication-logical-postgresql-logical-replication-worker-model"
+            },
+            {
+              "id": "L14-replication-logical-postgresql-apply-parallel-worker-code-analysis"
+            },
+            {
+              "id": "L14-replication-logical-postgresql-apply-vs-client-dml"
+            }
+          ]
+        },
+        {
+          "title": "行定位、分区与冲突",
+          "docs": [
+            {
+              "id": "L14-replication-logical-postgresql-logical-replication-with-partitioned-tables"
+            },
+            {
+              "id": "L14-replication-logical-postgresql-logical-replication-partitioned-insert-flow"
+            },
+            {
+              "id": "L14-replication-logical-always-secure-search-path",
+              "tag": "源码深挖"
+            }
+          ]
+        }
+      ],
+      "labs": [
+        {
+          "text": "推演 COPY 与增量交接",
+          "href": "/labs/logical-replication/#sync"
+        },
+        {
+          "text": "比较缺行与主键重复",
+          "href": "/labs/logical-replication/#conflict"
+        },
+        {
+          "text": "比较提交前中断、刷盘后重启与槽位置回退",
+          "href": "/labs/logical-replication/#recovery"
+        },
+        {
+          "text": "拖动刷盘位置，模拟掉电和重连",
+          "href": "/labs/logical-replication/#flush"
+        },
+        {
+          "text": "为预备事务选择最终决议",
+          "href": "/labs/logical-replication/#prepared"
+        }
+      ],
+      "exercise": {
+        "question": "同一个事务中先更新订单 2，再发现订单 1 缺失，订单 2 会回滚吗？",
+        "task": "比较缺行和主键重复两条分支，并标出错误发生时的事务边界。",
+        "answer": "缺行跳过那一行，无其他错误时订单 2 可以提交。换成唯一键冲突，整个事务回滚。"
+      }
+    },
+    "L5": {
+      "boundary": "结合复制槽统计和 worker 状态，判断大事务落盘、并行回放和延迟。",
+      "series_groups": [
+        {
+          "title": "流式传输与落盘",
+          "docs": [
+            {
+              "id": "L14-replication-logical-postgresql-logical-replication-stream-publisher"
+            },
+            {
+              "id": "L14-replication-logical-postgresql-logical-replication-spill-deep-dive"
+            }
+          ]
+        },
+        {
+          "title": "并行回放",
+          "docs": [
+            {
+              "id": "L14-replication-logical-postgresql-logical-replication-parallel-worker"
+            },
+            {
+              "id": "L14-replication-logical-postgresql-apply-leader-worker-code-analysis"
+            },
+            {
+              "id": "L14-replication-logical-postgresql-apply-parallel-lock-stream"
+            },
+            {
+              "id": "L14-replication-logical-postgresql-logical-replication-apply-parallel-tuning"
+            }
+          ]
+        },
+        {
+          "title": "监控与基准",
+          "docs": [
+            {
+              "id": "L14-replication-logical-postgresql-logical-replication-throughput-benchmark"
+            },
+            {
+              "id": "L15-replication-apply-逻辑复制性能测试"
+            }
+          ]
+        }
+      ],
+      "labs": [
+        {
+          "text": "切换 streaming 与并行 worker",
+          "href": "/labs/logical-replication/#stream"
+        },
+        {
+          "text": "跟踪交错事务的进程分配与提交等待",
+          "href": "/labs/logical-replication/#parallel"
+        },
+        {
+          "text": "切换到新主，验证旧订单补发与新订单到达",
+          "href": "/labs/logical-replication/#failover"
+        }
+      ],
+      "exercise": {
+        "question": "明明启用了 parallel，为什么订阅端还有临时文件？",
+        "task": "分别选有空闲和无空闲 worker，再关闭 streaming，对照临时文件位置。",
+        "answer": "无空闲并行进程时可在订阅端暂存片段。关闭流式传输后，发布端可能因解码内存压力落盘。两种情况需查不同实例。"
+      }
+    },
+    "L6": {
+      "boundary": "区分 PG18 内置能力和扩展提案，分析 DDL 顺序、对象映射与生命周期。",
+      "series_groups": [
+        {
+          "title": "上游边界与时序",
+          "docs": [
+            {
+              "id": "L14-replication-logical-逻辑解码支持DDL"
+            },
+            {
+              "id": "L15-replication-apply-postgresql-tablesync-ddl-timing"
+            },
+            {
+              "id": "L14-replication-logical-指定列同步对逻辑复制支持DDL的影响"
+            },
+            {
+              "id": "L15-replication-apply-ai_coding-ddl写入wal日志的影响"
+            }
+          ]
+        },
+        {
+          "title": "架构与回放设计",
+          "docs": [
+            {
+              "id": "L14-replication-logical-pg15逻辑复制支持DDL"
+            },
+            {
+              "id": "L14-replication-logical-ddl同步架构"
+            },
+            {
+              "id": "L14-replication-logical-ddl同步架构-html"
+            },
+            {
+              "id": "L14-replication-logical-逻辑复制支持ddl问题"
+            },
+            {
+              "id": "L14-replication-logical-逻辑解码DDL-Replay框架设计",
+              "tag": "设计资料"
+            },
+            {
+              "id": "L14-replication-logical-postgresql-logical-replication-ddl-trigger-apply-worker"
+            },
+            {
+              "id": "L15-replication-apply-ai_coding-ddl存储生命周期"
+            }
+          ]
+        },
+        {
+          "title": "需求、评审与设计记录",
+          "docs": [
+            {
+              "id": "L15-replication-apply-逻辑复制支持DDL需求分析"
+            },
+            {
+              "id": "L15-replication-apply-ai_coding-逻辑复制支持DDL概要设计"
+            },
+            {
+              "id": "L15-replication-apply-ai_coding-ddl_design_improve"
+            },
+            {
+              "id": "L15-replication-apply-支持ddl评审相关问题"
+            },
+            {
+              "id": "L15-replication-apply-ai_coding-逻辑复制支持同步系统表概要设计"
+            },
+            {
+              "id": "L15-replication-apply-ai_coding-新增逻辑复制同步系统表"
+            },
+            {
+              "id": "L15-replication-apply-ai_coding-逻辑复制支持DDLAI提示词"
+            }
+          ]
+        }
+      ],
+      "labs": [
+        {
+          "text": "改变两端加列顺序",
+          "href": "/labs/logical-replication/#schema"
+        }
+      ],
+      "exercise": {
+        "question": "发布端加了列，为什么第一条新 DML 才报错？",
+        "task": "切换两端加列顺序，观察关系描述和映射失败的步骤。",
+        "answer": "PG18 不自动复制 DDL。使用新列的关系描述到达后，订阅端需要兼容的本地列。对可空新列可先改订阅端。"
+      }
+    },
+    "L7": {
+      "boundary": "对照不同实现，分析并行解码、DDL 传输和跨数据库适配的约束。",
+      "series_groups": [
+        {
+          "title": "pglogical 与 PolarDB",
+          "docs": [
+            {
+              "id": "L14-replication-logical-pglogical.so"
+            },
+            {
+              "id": "L14-replication-logical-pglogical详解"
+            },
+            {
+              "id": "L14-replication-logical-ai逻辑解码",
+              "tag": "参考"
+            },
+            {
+              "id": "L14-replication-logical-polardb逻辑解码源码解读",
+              "tag": "参考"
+            }
+          ]
+        },
+        {
+          "title": "并行解码与回放方案",
+          "docs": [
+            {
+              "id": "L15-replication-apply-pa_decode-逻辑复制发布端现状"
+            },
+            {
+              "id": "L15-replication-apply-pa_decode-概要设计说明书-v2"
+            },
+            {
+              "id": "L15-replication-apply-logical_parallel_apply-逻辑复制并行apply概要设计文档"
+            },
+            {
+              "id": "L15-replication-apply-logical_parallel_apply-逻辑复制并行apply接口文档"
+            },
+            {
+              "id": "L15-replication-apply-logical_parallel_apply-逻辑复制并行apply依赖冲突检测设计文档"
+            },
+            {
+              "id": "L14-replication-logical-postgresql-apply-worker-autonomous-transaction"
+            }
+          ]
+        },
+        {
+          "title": "SQL Server 与 Babelfish 适配",
+          "docs": [
+            {
+              "id": "L15-replication-apply-sqlserver-babelfish ddl已知限制"
+            },
+            {
+              "id": "L15-replication-apply-sqlserver-sqlserver模式逻辑复制支持ddl"
+            },
+            {
+              "id": "L15-replication-apply-sqlserver-sqlserver逻辑复制ddl-html"
+            },
+            {
+              "id": "L15-replication-apply-sqlserver-支持逻辑复制同步ddl适配sqlserver方案"
+            },
+            {
+              "id": "L15-replication-apply-逻辑解码ddl replay支持sqlserver模式"
+            },
+            {
+              "id": "L15-replication-apply-sqlserver-内核执行babelfish上下文需要考虑的问题"
+            },
+            {
+              "id": "L15-replication-apply-sqlserver-bbf创建分区表"
+            }
+          ]
+        }
+      ],
+      "labs": [
+        {
+          "text": "改变两端加列顺序",
+          "href": "/labs/logical-replication/?from=logical-replication/L7#schema"
+        }
+      ],
+      "exercise": {
+        "question": "如何判断一份 DDL 同步方案能否安全重放？",
+        "task": "选一份扩展方案，写下 DDL 在哪记录、怎样排序、崩溃后从哪里继续。",
+        "answer": "用同一事务中的加列和写入新列验证顺序，再考虑回滚和断线重试。逐项查找事务边界、对象映射和恢复依据。仅有传输消息无法证明这些性质。"
+      }
+    },
+    "L8": {
+      "boundary": "从一段十六进制载荷识别事务边界，追踪大字段的拆分与恢复。",
+      "labs": [
+        {
+          "text": "逐字节拆解三笔真实事务",
+          "href": "/labs/logical-replication/#wire"
+        },
+        {
+          "text": "拖动字段大小观察分片",
+          "href": "/labs/logical-replication/#toast"
+        }
+      ],
+      "exercise": {
+        "question": "只改主键，为什么没有重发 6000 字节的值？",
+        "task": "播放协议分析的最后一笔更新，找到 u，再切换到缺少分片。",
+        "answer": "u 表示沿用未变的外部值。缺少分片时无法重组完整新值，不能把缺片当成沿用。"
+      }
+    },
+    "L9": {
+      "boundary": "从接收中断、锁等待和 WAL 丢失中选择恢复方案，再逐键验收。",
+      "labs": [
+        {
+          "text": "区分断连、锁等待和源端空闲",
+          "href": "/labs/logical-replication/#outage"
+        },
+        {
+          "text": "计算追赶时间",
+          "href": "/labs/logical-replication/#backlog"
+        },
+        {
+          "text": "观察必要 WAL 回收",
+          "href": "/labs/logical-replication/#lost"
+        },
+        {
+          "text": "对比键和值",
+          "href": "/labs/logical-replication/#compare"
+        }
+      ],
+      "exercise": {
+        "question": "订阅端没新行，恢复连接就够了吗？",
+        "task": "分别模拟锁等待和槽失效，记录各自第一项检查。",
+        "answer": "锁等待要定位阻塞者。若必要 WAL 已被移除，重连无法补齐缺口，需要选择可信基线重新同步并核对键值。"
+      }
+    },
+    "L10": {
+      "boundary": "按数据归属设计双向和级联链路，核验源端读取与目标端回放身份。",
+      "labs": [
+        {
+          "text": "改变来源过滤条件",
+          "href": "/labs/logical-replication/#origin"
+        },
+        {
+          "text": "断开一条复制链路",
+          "href": "/labs/logical-replication/#fan"
+        },
+        {
+          "text": "跟踪目标表执行身份",
+          "href": "/labs/logical-replication/#roles"
+        }
+      ],
+      "exercise": {
+        "question": "双向链路中，两端能同时改同一行吗？",
+        "task": "切换来源过滤条件，再给每个站点分配写入范围。",
+        "answer": "origin=none 限制带来源的变化回传，不能仲裁并发业务写入。需要明确行归属或冲突策略。"
+      }
+    },
+    "L11": {
+      "boundary": "实测 PG14 到 PG18 的迁移，比较序列交接、集群升级与物理备库转换。",
+      "labs": [
+        {
+          "text": "检查四种切换条件",
+          "href": "/labs/logical-replication/#cutover"
+        },
+        {
+          "text": "逐键验证目标数据",
+          "href": "/labs/logical-replication/?from=logical-replication/L11#compare"
+        }
+      ],
+      "exercise": {
+        "question": "目标已有全部订单，为什么还不能切流？",
+        "task": "分别保留旧库写入和未校准的序列，观察切换在哪一步中止。",
+        "answer": "先隔离旧写入并验证尾部事务，再核对数据及下一次生成的键。显式复制来的键值不会自动推进目标序列。"
+      }
+    },
+    "L12": {
+      "boundary": "编译一个计数插件，再用真实 pgoutput 消息验证消费者的事务边界。",
+      "labs": [
+        {
+          "text": "跟踪四个回调",
+          "href": "/labs/logical-replication/#plugin"
+        },
+        {
+          "text": "改变过滤范围",
+          "href": "/labs/logical-replication/#oid"
+        },
+        {
+          "text": "截断提交消息",
+          "href": "/labs/logical-replication/#consumer"
+        }
+      ],
+      "exercise": {
+        "question": "插入再删除后，哪一层还能看到变化？",
+        "task": "对比输出插件摘要和缺少 COMMIT 的消费者。",
+        "answer": "插件可以数到已提交事务内的两次行变化。离线消费者缺少提交消息时必须拒绝输出未完成的事务。"
+      }
+    },
+    "L13": {
+      "boundary": "从一次输出定位 C 调用点，用隔离构建和 TAP 断言验证改动。",
+      "labs": [
+        {
+          "text": "观察输出前的长度与保护条件",
+          "href": "/labs/logical-replication/#probe"
+        }
+      ],
+      "exercise": {
+        "question": "三条写出日志能证明提交了三笔事务吗？",
+        "task": "先算摘要长度，再对照 peek 和 get 的读取次数。",
+        "answer": "同一笔事务可以被重复解码。日志记录写出前的缓冲区长度，不能据此判断下游是否已经持久化。"
+      }
+    }
+  },
+  "migration_note": "已有文章保留发布地址，新增系列在逻辑复制独立目录维护。"
+}

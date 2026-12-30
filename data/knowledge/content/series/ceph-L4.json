@@ -1,0 +1,9 @@
+{
+  "id": "L4",
+  "collection_id": "ceph",
+  "title": "上层应用",
+  "summary": "文件存储和对象存储分别在 RADOS 之上加了什么；对象类框架和新的架构方向在替换什么。",
+  "learning_goal": "文件存储和对象存储分别在 RADOS 之上加了什么；对象类框架和新的架构方向在替换什么。",
+  "order": 30,
+  "status": "active"
+}

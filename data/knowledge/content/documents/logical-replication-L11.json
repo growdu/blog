@@ -1,0 +1,50 @@
+{
+  "series_id": "L11",
+  "collection_id": "logical-replication",
+  "items": [
+    {
+      "id": "L11-migration-cross-version",
+      "title": "PG14 到 PG18 的在线迁移演练",
+      "source": "docs/source-tracks/logical-replication/L11-migration/cross-version/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L11-migration/cross-version/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "先搬一张有历史账单的表，再验证新写入，最后让目标端自己生成第一张账单号。",
+      "spine": true
+    },
+    {
+      "id": "L11-migration-sequence",
+      "title": "账单已经到 2，为什么下一次还会取到 1",
+      "source": "docs/source-tracks/logical-replication/L11-migration/sequence/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L11-migration/sequence/",
+      "order": 10,
+      "role": "core",
+      "status": "published",
+      "summary": "对照 setval 的第三个参数、序列缓存和旧写入者，设计可检查的切换边界。",
+      "spine": true
+    },
+    {
+      "id": "L11-migration-upgrade",
+      "title": "用 pg_upgrade 前怎样核查逻辑槽和订阅",
+      "source": "docs/source-tracks/logical-replication/L11-migration/upgrade/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L11-migration/upgrade/",
+      "order": 20,
+      "role": "core",
+      "status": "published",
+      "summary": "旧版本决定哪些状态可以迁移。先检查源集群版本、槽健康、目标容量和订阅状态。",
+      "spine": true
+    },
+    {
+      "id": "L11-migration-convert",
+      "title": "从物理备库转换到逻辑订阅的边界",
+      "source": "docs/source-tracks/logical-replication/L11-migration/convert/index.md",
+      "permalink": "/2026/12/29/source-tracks/logical-replication/L11-migration/convert/",
+      "order": 30,
+      "role": "core",
+      "status": "published",
+      "summary": "pg_createsubscriber 借用已有物理副本作为存量基线。转换之前，先确定失去一台物理备库的代价。",
+      "spine": true
+    }
+  ]
+}

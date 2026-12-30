@@ -1,0 +1,9 @@
+{
+  "id": "L8",
+  "collection_id": "nginx",
+  "title": "stream 与扩展",
+  "summary": "TCP 代理怎么做、DNS 怎么解析、日志怎么落盘、编译期选项怎么决定这些模块在不在。",
+  "learning_goal": "TCP 代理怎么做、DNS 怎么解析、日志怎么落盘、编译期选项怎么决定这些模块在不在。",
+  "order": 70,
+  "status": "active"
+}

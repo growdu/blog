@@ -1,0 +1,9 @@
+{
+  "id": "L11",
+  "collection_id": "logical-replication",
+  "title": "在线迁移与升级",
+  "summary": "实测 PG14 到 PG18 的迁移，比较序列交接、集群升级与物理备库转换。",
+  "learning_goal": "实测 PG14 到 PG18 的迁移，比较序列交接、集群升级与物理备库转换。",
+  "order": 100,
+  "status": "active"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "L3",
+  "collection_id": "vllm",
+  "title": "KV cache 与显存",
+  "summary": "显存账怎么算平：block 怎么管、前缀缓存怎么复用、显存不够时怎么抢占与恢复。",
+  "learning_goal": "显存账怎么算平：block 怎么管、前缀缓存怎么复用、显存不够时怎么抢占与恢复。",
+  "order": 20,
+  "status": "active"
+}

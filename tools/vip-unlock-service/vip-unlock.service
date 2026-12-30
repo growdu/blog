@@ -1,0 +1,37 @@
+# 精华系列解锁服务的 systemd 单元模板（M3）。
+#
+# 安装：拷到 /etc/systemd/system/vip-unlock.service 后
+#   systemctl daemon-reload && systemctl enable --now vip-unlock
+# **先把下面的 User= 改成你的部署用户名**（CI rsync 用它写文件——服务若以
+# 别的用户（如 www-data）跑，rsync 更新数据时会撞所有权，部署变红；
+# 服务只监听 127.0.0.1，nginx 走 TCP 连它，以部署用户跑没有任何问题）。
+#
+# service.py 与数据目录约定（与 CI 的 Deploy vip unlock service 步骤一致；
+# 放 webroot 树内、current 软链之外——部署用户可写，不需要 root）：
+#   /var/www/blog/vip-service/service.py        服务脚本（CI rsync）
+#   /var/www/blog/vip-service/data/quiz.json    题库（CI rsync，来自私有仓）
+#   /var/www/blog/vip-service/data/content-key  内容密钥（CI rsync，来自私有仓）
+#   /var/www/blog/vip-service/data/secret       签名密钥（首次启动自动生成）
+#   /var/www/blog/vip-service/data/revoked.json 吊销清单（可选，人工编辑即刻生效）
+
+[Unit]
+Description=growdu.cn vip unlock service (essence-series paywall)
+After=network.target
+
+[Service]
+Type=simple
+# ←←← 改成你的部署用户名（CI rsync 的那个用户），否则数据更新会撞所有权
+User=deploy
+Group=deploy
+ExecStart=/usr/bin/python3 /var/www/blog/vip-service/service.py --data-dir /var/www/blog/vip-service/data --port 8761
+Restart=always
+RestartSec=3
+# 环境变量：每轮题数（默认 3，拍板允许 3-5）。
+Environment=VIP_QUIZ_N=3
+# 加固：只有回环监听；数据目录之外全盘只读。
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/www/blog/vip-service/data
+
+[Install]
+WantedBy=multi-user.target

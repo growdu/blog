@@ -1,0 +1,9 @@
+{
+  "id": "L5",
+  "collection_id": "nginx",
+  "title": "HTTP 协议栈",
+  "summary": "请求行、请求头、请求体怎么被解析；HTTP/2 与 HTTP/3 各换了哪一层。",
+  "learning_goal": "请求行、请求头、请求体怎么被解析；HTTP/2 与 HTTP/3 各换了哪一层。",
+  "order": 40,
+  "status": "active"
+}

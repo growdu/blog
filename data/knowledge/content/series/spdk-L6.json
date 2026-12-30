@@ -1,0 +1,9 @@
+{
+  "id": "L6",
+  "collection_id": "spdk",
+  "title": "落地与调优",
+  "summary": "app/ 里的真实应用怎么跑起来、JSON-RPC 控制面怎么用，以及一次性能排查怎么分层走。",
+  "learning_goal": "app/ 里的真实应用怎么跑起来、JSON-RPC 控制面怎么用，以及一次性能排查怎么分层走。",
+  "order": 50,
+  "status": "active"
+}

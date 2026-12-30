@@ -1,0 +1,32 @@
+{
+  "id": "nginx",
+  "title": "nginx 源码内核",
+  "subtitle": "",
+  "summary": "nginx 的每一层到底在做什么：进程模型、事件循环、内存池、配置、HTTP 协议栈、反向代理、缓存，一个真实问题一条主线。",
+  "scope": {
+    "includes": [],
+    "excludes": []
+  },
+  "audience": [
+    "写网关、反向代理、接入层，或者想把 nginx 的行为讲清楚的人。默认你会 C、写过 HTTP 服务，知道 socket 与 epoll 是什么；没读过 nginx 的代码。"
+  ],
+  "prerequisites": [],
+  "outcomes": [
+    "走完这条线，你能指着 nginx 1.31 的源码说清一个请求从 accept 到响应的完整路径，能讲明白 master/worker、事件循环、内存池、upstream 各自解决什么问题，也能判断一个线上问题出在配置、连接管理、后端还是缓存。"
+  ],
+  "status": "active",
+  "series_order": [
+    "L1",
+    "L2",
+    "L3",
+    "L4",
+    "L5",
+    "L6",
+    "L7",
+    "L8"
+  ],
+  "recommended_start_series": "L1",
+  "related_collections": [],
+  "updated_at": "2026-12-11",
+  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。"
+}

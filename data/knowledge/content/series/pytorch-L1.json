@@ -1,0 +1,9 @@
+{
+  "id": "L1",
+  "collection_id": "pytorch",
+  "title": "全景与架构",
+  "summary": "把整条线的地图立起来：PyTorch 是什么、在大模型栈的哪一层、仓库目录怎么对应架构、一次调用怎么穿过六层。",
+  "learning_goal": "把整条线的地图立起来：PyTorch 是什么、在大模型栈的哪一层、仓库目录怎么对应架构、一次调用怎么穿过六层。",
+  "order": 0,
+  "status": "active"
+}

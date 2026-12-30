@@ -1,0 +1,9 @@
+{
+  "id": "L12",
+  "collection_id": "linux-kernel",
+  "title": "虚拟化：KVM、EPT 与 virtio",
+  "summary": "一条 guest 指令怎么变成 VM exit：KVM 的三个 ioctl、vcpu_enter_guest 的前后两半、EPT 内存虚拟化、virtio 与 vCPU 调度。",
+  "learning_goal": "一条 guest 指令怎么变成 VM exit：KVM 的三个 ioctl、vcpu_enter_guest 的前后两半、EPT 内存虚拟化、virtio 与 vCPU 调度。",
+  "order": 110,
+  "status": "active"
+}

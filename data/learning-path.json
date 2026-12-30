@@ -1,0 +1,4068 @@
+{
+  "version": 3,
+  "updated": "2026-12-29",
+  "home_stage_limit": 8,
+  "note": "2026-12-22（postgresql L22 收官实战篇）：新增 ``L22.5``（``实战走场``）子阶段，正文《实战：给一个逻辑复制需求配测试》以虚构需求（订阅端冲突自动跳过）走完整配测试流程——行为拆解选引擎、regress 的 SQL 面份额、subscription TAP 端到端剧本（样板取自树内 029/035/026 三个真实套件）、跑核顺序与先红一次的核对。需求是虚构的，测试基建与锚点全部真实（核于 REL_18_7）。文档数 +1。\n\n2026-12-22（postgresql L22 补齐三套引擎正文与 modules 子阶段）：L22.1 pg_regress / L22.2 isolationtester / L22.3 TAP 三个子阶段各落一篇正文，并新增 ``L22.4``（``test modules 与测试设施``）子阶段——test modules 从规划稿的 P2 升格为正式子阶段。四篇正文（比对链路 / 死锁剧本解剖 / TAP 集群导读 / 设施五类盘点）全部逐锚点核于 REL_18_7；比对链路、死锁剧本解剖、设施盘点三篇进 postgresql 深挖文锚点密度白名单（≥20 处 path:line），TAP 篇以 Perl 侧锚点为主（白名单口径只数 C 系源码），不进白名单。系列数不变，文档数 +4。\n\n2026-12-22（postgresql 合集新增测试引擎系列）：新增 ``L22``（``L22-testing/``）——以 PostgreSQL 自身测试引擎为主题的源码工程系列（pg_regress 回归套件 / isolationtester 隔离测试 / TAP 工具级测试），骨架与篇目规划见 ``design/PostgreSQL合集测试引擎系列规划.md``。起步文《测试引擎版图：make check 的世界》落 ``L22.0`` 版图与骨架，regress / isolation / TAP 三个子阶段随后续批次逐篇登记 ``path_exact``。不动既有系列、主线链与文章 permalink。全站系列数 136 → 137。\n\n2026-12-21（ai-stack 合集）：新增 ``ai-stack``（AI 内容生产线）合集，插在 ``vllm`` 之后、``ai-tools`` 之前 —— 按 §4 硬规矩的默认落位。这条线讲**这套生产系统本身**：blog 仓回到纯博客后，内容生产拆成四个独立仓（aim 人物形象 / aid 图文线 / aiv 视频线 / aiu 上传线），克隆在 blog 目录内；合集两个系列 —— ``L1-map``（仓群总览与协作缝，起步文《总览：四个仓怎么协作》）与 ``L2-repos``（四仓机制，各一篇）。跨仓零 import、缝是文件（config.json / aik.toml / config.toml / blog.toml）、能力靠 capabilities --json 发现，是四仓共同的 design 立场，也是这条线要讲清的主轴。全站合集 15 → 16 个（当前），系列数 133 → 135。**只在末尾追加系列，没有重编号** —— 已发布文章的 permalink 不变。\n\n2026-12-22（reflections）：开新合集「人生感悟」（`reflections`），首个系列「年度信」（`L1-annual-letters`），起步文《年度信：2026，一封来自 AI 的信》。合集排在 `tracks` 末尾（`platform-meta` 之后、全场最末）——**次序例外**：非技术线不打断技术合集的阅读流，置于所有技术合集之后，感兴趣的人会翻到。全站合集 16 → 17 个（当前），系列数 135 → 136。**只在末尾追加系列，没有重编号** —— 已发布文章的 permalink 不变。\n\n2026-12-15（postgresql 合集新增兼容性与迁移系列）：新增 ``L21``（``L21-compat/``）——以 PostgreSQL 兼容性为主题的迁移工程系列，骨架与篇目规划见 ``design/PostgreSQL合集兼容性系列规划.md``：起步文「兼容性版图」落 ``L21.0`` 版图与路线，Oracle 兼容 / SQL Server 兼容（Babelfish）/ MySQL 兼容 / 迁移工程与割接四个子阶段随后续批次逐篇登记 ``path_exact``。不动既有系列、主线链与文章 permalink。\n\n2026-12-15（postgresql 主线节号重编）：25 篇主线文的节标题从「全局章号.节号」改成**每篇内部编号**——顶层 1..N、小节 N.M，文件名、URL、系列/子阶段码、文章归属与知识树登记全部不变。正文自引用（57 处「19.10 节」这类）按新号改写；跨文章引用改按标题指认：主线内「第 06/08/09/13/22 章」12 处改《标题》，主线外只核出 1 处真主线引用（L20 竞品对比「主线章 19.8/19.9 节」→《DDL 的全链路》第 8/9 节），另有 19 号文引 03 号文 1 处同改；其余 62 处经逐条核对是各文自引用或 repmgr 手册/兄弟文章引用，未动。两级目录表（总表 # 列、各系列页主线表「章」列）改按阅读顺序编号（序）。阅读约定「章号口径」随改。教训：外部文章的「N.M 节」多数指本文自身小节，批量改号前必须逐条核对语境，不能按编号猜指向。\n\n2026-12-14（大模型开发合集入口展示优化）：按 design/大模型开发合集展示优化方案.md 落地第一、二、三阶段 —— llm-dev 合集入口（/learning/llm-dev/）从逐篇目录切成导航页：新增 ``entry: nav``（入口不铺文章，全量目录进 /learning/llm-dev/all/）、``outcomes``（读完能做什么拆成五条可验证能力）、``entry_points`` / ``route`` / ``task_entries``（选择入口、L0 准备阶段 + L1–L8 工程主线 + L6/L7 贯穿能力的推荐路线、按任务跳转），以及 ``reading_notes``（阅读约定：版本/类型/成熟度口径）与 ``highlights``（L1 三篇链外重点）。**只加展示字段，不动归属** —— ``match`` / ``track_match`` / 系列结构与文章 permalink 一个字没改。配套：data/knowledge/content/collections/llm-dev.json 就地补齐 subtitle/scope/prerequisites/related_collections/series_topics（九个系列的系列页改分层版式：阅读顺序分组 + 边界/何时读/前置/状态/版本说明），docs/source-tracks/llm-dev 两处 _index.md 的陈旧清单补齐。新增系列要同时更新 llm-dev 的 series_topics。\n\n2026-12-14（postgresql 合集入口展示优化）：按 design/PostgreSQL合集展示优化方案.md 落地第一阶段 —— 合集页（/learning/postgresql/，tools/build-learning-path.py 渲染）新增「从这里开始」段：25 章主线按学习阶段分成六组（``spine_groups``，每组只声明末站，范围沿链序切出，章序不变），并把阅读约定（版本坐标、行号口径、章号口径、版本例外，``reading_notes``）与两篇链外深挖文（``highlights``）摆上页面。**只加展示字段，不动归属** —— ``match`` / ``spine`` / ``track_match`` 一个字没改，文章归属与 permalink 全部不变；内部正本 docs/source-tracks/postgresql/_index.md 的主线表与 ``spine`` 的顺序一致由守卫钉住。\n\n2026-12-12（第四次，术语定稿）：全站散文层把「赛道 / 阶段」的说法换成「合集 / 系列 / 文章」三级 —— 合集＝赛道、系列＝阶段、子阶段不变。**只换说法，不动数据**：本表的机器键（``tracks`` / ``track_match`` / ``stages`` / ``L01`` 这类 id）一个字没改，文章归属、permalink、页面地址全部不变；历史条目里的旧说法按当时的事实保留。\n\n2026-12-12（第三次）：历史赛道 ``blogging`` 的标题从「博客与自媒体」改为「博客与站点」——自媒体两站随多平台线退役后，这条赛道只剩建站与排版，名字跟着事实走。**只改标题，不动归属** —— 阶段 id、match、文章 permalink 全部不变。\n\n2026-12-12（多平台线下线，第二次）：``platform-meta`` 删 L1（平台总览）—— 那一站的正文「一个仓库，三条产线」讲的就是已退役的多平台架构，随线一起下线；赛道剩 L2–L4。\n\n2026-12-12（多平台线下线）：微信/头条/B站/抖音/视频号/AIV 等外部平台线与播客线整体退役，仓库回到纯博客。本表随之收窄：postgresql 的 ``track_match`` 去掉 ``video/`` 前缀、L05/L09/L13/L14 四段去掉 6 条 ``video/*`` 精确规则；``ai-tools`` 删 L4（AI 视频平台设计）；``platform-meta`` 删 L5（多平台分发）与 L6（视频生产线）；历史赛道 ``blogging`` 删 L3（传播与变现）与 L4（视频生产线）。**文章归属的其余部分一个字没改** —— 留在站上的每篇文章，赛道与阶段归属、permalink 都不变。\n\n2026-12-10（第二次，首页改精选导航）：首页「学习路径」区从铺开全部当前赛道改成**合集导航 + 精选**——首页画全部当前赛道（13 张，不精选）；卡片保留阶段牌（`home_stage_limit: 8` 上限，超出折进「更多 N 个阶段」点击展开）且**每个阶段牌可点**——直达系列页里该阶段的锚点；整卡点击直达 `/learning/<id>/` 看全量 L1–Lxx 与介绍；「浏览全部系列」入口去 `/learning/`（完整目录在那儿），历史系列入口照旧去 `/learning/history/`。新增系列不用改模板：总览页自动纳入，首页精选按这份清单走；清单里 id 失效时生成器安全跳过并打警告。`display_stages` 只切展示不动数据的契约原文保留在下面——文章归属、permalink、归档页的反查表（`learning.json` 要覆盖每一篇）一个都不变。2026-12-09（postgresql 路径页全铺）：`postgresql` 撤掉 `display_stages`，路径页完整铺开全部 20 个阶段，「全部文章」页随之不再生成。\n\n学习路径的分类规则表。**这里是人工策展的部分**，tools/build-learning-path.py 按它把每篇文章落到「合集 + 系列」。改这个文件就能改路径，不用改代码。\n\n规则从上往下第一条命中即生效；track_match 决定文章属于哪个合集，stages[].match 决定落在哪个系列。\n\n**每篇文章都该有一条自己的规则**：fallback_stage 只是防崩溃的兜底（没有专属规则的文章会落进去），守卫测试 tests/test_learning_path.py 钉住它是空的 —— 加了新文章，就得给它写规则。\n\n2026-11-26：物理目录重排成学习路径的镜像之后，**每个阶段恰好一条 path_prefix 规则**（阶段目录就是规则的地址）。新增阶段就是新增一个目录 + 加一条规则；往已有阶段里加文章，一行规则都不用改。\n\n`platform-meta/`（平台元数据赛道：讲这个站本身怎么造）从「临时挂在博客与自媒体下」升为**独立的第 11 条赛道**，6 个系列各自是一个阶段。\n\n可用的匹配键：path_prefix（前缀）、path_regex（正则）、path_exact（全等）、category（分类）、tag（标签）、title_contains（标题含）、any / all（组合）、catch_all（无条件，只能写在最后一个系列）。\n\n2026-12-01：新增 `llm-dev`（大模型开发）赛道，排在 `ai-tools` 之后，是第 12 条赛道。4 个阶段各一篇起步文：模型运行时、提示与上下文、检索增强、Agent 与推理服务。\n\n2026-12-01（第二次）：`llm-dev` 加第 5 个阶段 `L5-eval-and-cost`（评测与成本），每个阶段补一篇进阶文 —— 赛道从 4 阶段 4 篇扩到 5 阶段 10 篇，全站阶段数 52 → 53。\n\n2026-12-01（第三次）：`llm-dev` 插到 7 个阶段 —— 新增 `L1-dev-environment`（开发环境与本地推理）与 `L7-app-development`（应用开发与交付），原 L1~L5 顺延为 L2~L6。新阶段各配起步文 + 进阶文，赛道从 5 阶段 10 篇扩到 7 阶段 14 篇，全站阶段数 53 → 55。**重编号改了 10 篇文章的路径**，`data/redirects.json` 里补了对应的 permalink 重定向，旧链接不会 404。\n\n2026-12-01（第四次）：`llm-dev` 加第 8 个阶段 `L8-multimodal`（多模态与实时交互）；另给 L4（向量库与嵌入选型）、L5（多智能体协作）、L6（数据飞轮）、L7（提示注入纵深防御）各补一篇深挖文。赛道从 7 阶段 14 篇扩到 8 阶段 20 篇，全站阶段数 55 → 56。**这次只在末尾追加阶段，没有重编号** —— 已发布文章的 permalink 不变。\n\n2026-11-30：Ceph 赛道补上「对象语义与客户端」（L3：09 Messenger、10 librados）与「上层应用」（L4：11 CephFS 与 RGW、12 objclass/cls 与新架构）两站，各加一条 path_prefix 规则。\n\n2026-12-02：给 `llm-dev` 的 `L1-dev-environment` 加一个**本地部署专题**四篇 —— 硬件基线（显存 / 内存 / 系统门槛三笔账）、操作系统选型（Windows → Linux 的迁移决策与版本对照）、存储部署清单（SATA SSD 的采购 / 接线 / BIOS / 分区 / 验证）、GPU 软件栈落地（驱动 / CUDA / vLLM 容器 / 工具链）。赛道从 8 阶段 20 篇扩到 8 阶段 24 篇，**全站阶段数不变（仍是 58）** —— 只是在已有阶段里加文章，一行匹配规则都不用改，已发布文章的 permalink 也不变。\n\n2026-12-02（第二次）：Ceph 赛道加第 5 个阶段 `L5-blocks-and-management`（块存储、管理面与纠删码），先补两篇 —— 13 RBD 写链路、14 RBD 的元数据层（特性位 / 快照 / journal / 镜像）。赛道从 4 阶段 12 篇扩到 5 阶段 14 篇，全站阶段数 58 → 59。**只在末尾追加阶段，没有重编号** —— 已发布文章的 permalink 不变。\n\n2026-12-02（第三次）：L5 阶段再补两篇 —— 15 MGR 管理面（模块框架 / balancer / 观测）与 16 纠删码（插件体系 / 编码分片 / 恢复）。赛道从 5 阶段 14 篇扩到 5 阶段 16 篇，**全站阶段数不变（仍是 59）** —— 只是在已有阶段里加文章，一行匹配规则都不用改，已发布文章的 permalink 也不变。\n\n2026-12-02（第四次）：新增 `dpdk`（DPDK 源码内核）赛道，**追加在 tracks 数组末尾** —— 首页面板与 `/learning/` 总览页都按数组顺序渲染，所以新赛道排在最后，**不打乱既有 12 条赛道的次序**。这条赛道讲**源码内核**，与既有的 `dataplane`（数据面：DPDK · VPP，环境与项目实践）分工不同：`dataplane` 一篇不动，新赛道独立成线。首阶段 `L1-getting-started`（环境与起步）两篇策展章，锚定 DPDK 27.03.0-rc0 源码树。全站 12 赛道 / 59 阶段 → 13 赛道 / 60 阶段。\n\n2026-12-02（dpdk L2）：`dpdk` 赛道加阶段 `L2-runtime`（运行时地基），2 篇策展章。全站阶段数 60 → 61。\n\n2026-12-02（dpdk L3）：`dpdk` 赛道加阶段 `L3-datapath`（数据面主链路），2 篇策展章。全站阶段数 61 → 62。\n\n2026-12-02（dpdk L4）：`dpdk` 赛道加阶段 `L4-modern`（现代编程模型），3 篇策展章。全站阶段数 62 → 63。\n\n2026-12-02（dpdk L5）：`dpdk` 赛道加阶段 `L5-platform`（平台与扩展），2 篇策展章。全站阶段数 63 → 64。\n\n2026-12-02（dpdk L6）：`dpdk` 赛道加阶段 `L6-observability`（可观测与性能定位），2 篇策展章。全站阶段数 64 → 65。\n\n2026-12-03：`llm-dev` 的 `L5-agent-serving` 加一篇深挖文《MCP 的扩展体系：规范本体、Skills、Tasks 与 File Uploads》——讲 `2026-07-28` 规范本体与官方扩展的分层、扩展的三级生命周期与协商机制、Skills over MCP 的完整性与审批链、Tasks 的句柄语义、File Uploads 的实验状态。赛道从 8 阶段 24 篇扩到 8 阶段 25 篇，**全站阶段数不变** —— 只是在已有阶段里加文章，一行匹配规则都不用改，已发布文章的 permalink 也不变。\n\n2026-12-03：`llm-dev` 的 `L1-dev-environment` 加一篇深挖文《大模型开发的工具地图：哪些要读源码，哪些只要会用》——六层工具全景（每项标清「会用」还是「读源码」）、必须读源码的六个仓库的逐条核验过的入口路径、三种角色的默认技术栈、环境就绪后读代码与写代码的五步法。赛道从 8 阶段 25 篇扩到 8 阶段 26 篇，**全站阶段数不变** —— 只是在已有阶段里加文章，一行匹配规则都不用改，已发布文章的 permalink 也不变。\n\n2026-12-03（历史分组）：学习路径分成**当前赛道**（`tracks`）与**历史学习路径**（`history.tracks`）两层。`postgresql`、`distributed`、`linux`、`dataplane`、`engineering`、`life`、`blogging` 七条赛道整体移进 `history` —— 它们的 id、阶段与匹配规则**一个字没改**，所以每篇文章的归属、permalink 与发布幂等键都不变。变化的只有两件事：① 首页赛道卡片只画 `tracks` 里的六条，历史内容不再出现在首页；② 新增 `/learning/history/` 一级页面，七条历史赛道成为它的二级页面（各自的 `/learning/<id>/` 地址照旧）。**分类展平后的匹配顺序变了**（当前在前、历史在后），所以归属零变化这件事是验过的，不是推的 —— 见 `tests/test_learning_path.py` 的归属对照守卫。\n\n2026-12-03（PostgreSQL 复线）：`postgresql` 赛道从**历史学习路径**搬回**当前赛道**（`history.tracks` → `tracks`，id、目录、阶段与匹配规则一个字没改，所以每篇文章的归属与 permalink 都不变），排在 `pgvector` 之前 —— PostgreSQL 内核在前，扩展在后，两条线分工清楚。历史赛道因此从**七条**变**六条**（`distributed` / `linux` / `dataplane` / `engineering` / `life` / `blogging`）。\n\n同一天给 `postgresql` 的 8 个阶段各加了一个可选的 `spine` 字段 —— **这一段的主线文章**（每段 2 篇，合计 16 篇）。`spine` 是**独立于 `match` 的另一个键**：`match` 决定「这篇文章落在哪一段」，`spine` 只决定「这一段里哪几篇排在最前面当主线」。渲染时主线文章单独成节「主线章节」置顶，其余列在「其它材料」下面 —— **不改变任何一篇文章的归属**，只是把这一段读法的先后次序摆到明面上。规则用 `path_exact`（精确到文件），不用 `path_prefix` —— `postgresql-logical-replication-end-to-end` 与 `postgresql-logical-replication-end-to-end-flow` 是**两篇不同的文章**，前缀会同时命中两篇。\n\n2026-12-04：新增 `nginx`（nginx 源码内核）赛道，**追加在 tracks 数组末尾** —— 首页面板与 `/learning/` 总览页都按数组顺序渲染，所以新赛道排在最后，**不打乱既有赛道次序**。这条线讲 **nginx 1.31.11（mainline，commit e76b6746c）** 的源码内核，锚定源码树 `/work/ai/cwork/nginx`。8 个阶段各两篇（起步文 + 进阶文）共 16 篇：环境与起步、事件模型、内存与缓冲、配置系统、HTTP 协议栈、反向代理与负载均衡、静态文件与缓存、stream 与扩展。分工上与 `dpdk` 互不重叠：dpdk 讲**网卡与报文**（用户态数据面），nginx 讲**接入层服务器**（进程模型、事件循环、内存池、协议栈与反代）。\n\n2026-12-04：新增 `redis`（Redis 源码内核）赛道，**追加在 tracks 数组末尾** —— 首页面板与 `/learning/` 总览页都按数组顺序渲染，所以新赛道排在最后，**不打乱既有赛道的次序**。这条线讲 Redis 8.12 之后那棵 unstable 分支的源码内核，锚定 commit `ff28c55f`。8 个阶段各两篇（起步文 + 进阶文）共 16 篇：环境与起步、内存与字符串底座、数据结构与编码、命令执行与对象、网络与事件循环、持久化与复制、集群与高可用、扩展与可观测。当前赛道 9 条 → 10 条；全站 15 条赛道 / 79 个阶段 → 16 条赛道 / 87 个阶段。**只在末尾追加阶段，没有重编号** —— 已发布文章的 permalink 不变。新增工具 `tools/check-source-citations.py`：逐条核对文章里的 `file:line` 引用在源码树里真实存在、且代码块抄的内容与源码逐字一致 —— 这是这条线的质量闸门。\n\n2026-12-04（赛道次序重排）：`tracks` 数组的次序就是**首页赛道卡片与 `/learning/` 总览页的渲染次序**，这次按「先难后易、先内核后周边」重排成 —— **postgresql → pgvector → llm-dev（大模型开发）→ linux-kernel（Linux 源码）→ ceph → dpdk → redis → nginx → ai-tools（AI 与工具）→ platform-meta（平台元数据）**。其中 `pgvector` 紧跟 `postgresql`（PostgreSQL 内核在前、向量扩展在后，沿用 2026-12-03 那次复线的分工）；`ai-tools` 与 `platform-meta` 是两条**周边/工具型**赛道（讲怎么用工具、怎么造这个站本身），**永远压在最后**。\n\n**新赛道的落位原则**：以后新增赛道**默认排在 `nginx` 之后**（也就是 `nginx` 与 `ai-tools` 之间），除非另有说明。这条原则写进了 [agent.md](../../agent.md) §4 硬规矩第 13 条 —— 规则表是「人工策展的部分」，光记在 JSON 里没有约束力。\n\n**只调次序，不动归属**：这次**只重排数组**，每条赛道的 `id` / `track_match` / `stages` / `match` 一个字没改，文章归属与 permalink 全部不变 —— 归属对照守卫 `tests/test_learning_path.py` 会逐篇核对。\n\n2026-12-05：`llm-dev` 的 `L2-model-runtime` 加一篇深挖文《vLLM、PyTorch 与 Ollama：本地推理的三层栈》——把三个常被混着讲的名字按层摆开（PyTorch 是库、vLLM 是建在 PyTorch 之上的推理引擎、Ollama 是 llama.cpp 的封装），逐个讲定位、功能边界、官方硬性要求与完整用法命令，再给「什么时候用哪个」的判据，以及混用时的三个真问题：模型格式不通用、OpenAI 兼容不等于能力等价、CUDA 变体与驱动容易错位。赛道从 8 阶段 27 篇扩到 8 阶段 28 篇，**全站阶段数不变** —— 只是在已有阶段里加文章，一行匹配规则都不用改，已发布文章的 permalink 也不变。\n\n2026-12-06：**`llm-dev`（大模型开发）赛道提到第一位** —— `tracks` 数组的次序就是**首页赛道卡片与 `/learning/` 总览页的渲染次序**，这次把大模型开发从第三位提到最前，新次序是 —— **llm-dev（大模型开发）→ postgresql → pgvector → linux-kernel（Linux 源码）→ ceph → dpdk → redis → nginx → ai-tools（AI 与工具）→ platform-meta（平台元数据）**。理由：读者多半是从大模型这条线进站的，先给能直接用的那条；其余赛道按「先难后易、内核在前」排在后面。\n\n**仍然只调次序，不动归属**：每条赛道的 `id` / `track_match` / `stages` / `match` 一个字没改，文章归属与 permalink 全部不变 —— 归属对照守卫 `tests/test_learning_path.py` 逐篇核过。落位原则同步改写进 `agent.md` §4 硬规矩第 13 条（新增赛道仍默认插在 `nginx` 之后、`ai-tools` 之前）。\n\n2026-12-06：`llm-dev` 加第 9 个阶段 `L0-job-map`（岗位地图与能力自测），**插在最前面** —— 编号用 L0 是为了不打乱已有 L1–L8 的阶段 id 与文章 permalink，28 篇旧文章一个 URL 都没变（只有新阶段是新地址）。这一阶段是整条赛道的序章：把 2026 年在招的四类 AI 岗位（应用开发 / 推理优化与算子 / 训练框架与分布式 / AI Infra 平台）的要求拆成能力矩阵与自测题，把「招聘要求反推能力」的读法立起来。赛道从 8 阶段 28 篇扩到 9 阶段 29 篇，全站阶段数 101 → 102。\n\n2026-12-06（第二次）：`linux-kernel`（Linux 源码）赛道加两个阶段 —— **`L4-driver-modules`（驱动模块与设备模型）** 与 **`L5-gpu-driver`（GPU 驱动专题）**，**追加在末尾**，不打乱已有 L1–L3 的阶段 id 与文章 permalink。L4 两篇（模块加载与字符设备、设备模型与 probe 绑定），L5 五篇（PCIe 枚举与 BAR、DRM 框架、显存与 GEM 页表、命令提交与调度、两条驱动路线横向对照）。赛道从 3 阶段 6 篇扩到 5 阶段 13 篇，全站阶段数 102 → 104。\n\n**为什么 GPU 驱动单独占一个阶段**：它不是「又一种设备」，而是内核里最长的一条设备线 —— 一块 GPU 上同时有 PCIe 资源、MMIO 寄存器、自己的地址空间与页表、中断向量、显存管理器、命令提交与调度器。把它们塞进一个阶段讲不动，拆成 L4（通用驱动地基）与 L5（GPU 专题）两层，L4 是 L5 的前置。\n\n**只加阶段，不动归属**：已有文章的归属与 permalink 一个字没变 —— 归属对照守卫 `tests/test_learning_path.py` 逐篇核过。\n\n2026-12-06（第三次）：新增 **`gpu-systems`（算力与系统 · GPU 编程）** 赛道，**排在 `llm-dev` 之后、`postgresql` 之前** —— 6 个阶段各一篇起步文：L1 从 CPU 到 GPU、L2 第一个 CUDA kernel、L3 性能分析与算子调优、L4 训练并行与显存优化、L5 推理优化与调度、L6 集群通信与算力调度。赛道从 0 阶段 0 篇到 6 阶段 6 篇，全站阶段数 104 → 110。\n\n**为什么单独开一条赛道，而不是塞进 `llm-dev`**：`llm-dev` 讲的是**工程**（怎么把模型接进系统做成能上线的服务），这条线讲的是那条线的**地基**（为什么 vLLM 快、为什么一张 24 GB 卡能塞下 7B 模型）。两条线的读者入口不同、深度层级差一档，混在一起会让应用开发岗的人被算子细节绊住，也让推理优化岗的人找不到完整的性能分析链路。\n\n**只加赛道，不动既有归属**：已有赛道的 `id` / `track_match` / `stages` / `match` 一个字没改，文章归属与 permalink 全部不变 —— 归属对照守卫 `tests/test_learning_path.py` 逐篇核过。落位原则同步改写进 `agent.md` §4 硬规矩第 13 条。\n\n2026-12-06（第四次）：`gpu-systems` 赛道补**三篇深挖文**，赛道从「6 篇起步文」到「6 篇起步文 + 3 篇深挖文」：L3《矩阵乘的三代优化：从一行代码到打满 Tensor Core》（算术强度、访存账、共享内存分块与 bank 冲突、双缓冲、`mma.sync` 与 WMMA、「什么时候不该自己写矩阵乘」）、L5《FlashAttention 与 PagedAttention 深入：把显存账算平的两把刀》（N² 中间结果这笔账、在线 softmax、FA2 的 warp 分工、FA3 的 warp 专用化与 FP8、分页式 KV cache 与写时复制、前缀缓存）、L6《GPU 集群的落地手册：通信调优、故障排查与容量规划》（归因树、Ring/Tree/NVLS、NCCL 日志判读、五种卡死的定位步骤、拓扑感知调度、告警阈值、MFU 与卡时）。\n\n**为什么是这三篇**：L3、L5、L6 各自是这条赛道里**最容易被问穿**的一段 —— 「矩阵乘为什么慢」是算子岗的必问题，「attention 怎么不爆显存」是推理优化岗的必问题，「凌晨作业挂了怎么查」是 AI Infra 岗的日常。深挖文都按 runbook 的写法组织：先给判据，再给步骤，最后给「什么时候不值得这么做」。\n\n**写法上的一条硬规矩**：这三篇**都不在目标硬件上跑过基准**，所有吞吐、百分比与加速比都标明是「论文报告值」或「按公式推导」，并在「边界与未核实项」里逐条交代未核实之处。\n\n2026-12-06（第五次）：`linux-kernel`（Linux 源码）赛道加第 6 个阶段 —— **`L6-file-io`（文件与 I/O）**，**追加在末尾**，不打乱已有 L1–L5 的阶段 id 与文章 permalink。四篇：06 VFS（一次 open 的完整链路与 inode/dentry）、07 页缓存与回写（为什么「写完了」不等于「落盘了」）、08 块层与 I/O 调度（bio、request、blk-mq）、09 网络协议栈（一次 sendto 的完整链路）。赛道从 5 阶段 13 篇扩到 6 阶段 17 篇，全站阶段数 110 → 111。\n\n**这一站补的是主线**：L1 起步文里那张「12 章路线」表，01–05 早已落地（L2/L3），06–09 是主线断掉的那一段 —— VFS → 页缓存 → 块层，正好是「一次 write 怎么落盘」的完整下半程；09 网络协议栈放在同一站，是为了把「存储 I/O」与「网络 I/O」两条路并排放 —— 同一个骨架（用户态一次调用 → 内核子系统 → 设备），不同的子系统。\n\n**只加阶段，不动归属**：已有赛道的 `id` / `track_match` / `stages` / `match` 一个字没改，文章归属与 permalink 全部不变 —— 归属对照守卫 `tests/test_learning_path.py` 逐篇核过。\n\n2026-12-06（第六次）：`linux-kernel`（Linux 源码）赛道加第 7 个阶段 —— **`L7-engineering-practice`（内核工程实践）**，**追加在末尾**，不打乱已有 L1–L6 的阶段 id 与文章 permalink。三篇：10 并发与锁（内核里的几十种锁怎么选）、11 观测与调试（perf、ftrace、bpftrace、crash、eBPF）、12 现代内核的变化（Rust、io_uring、RISC-V 与多架构）。赛道从 6 阶段 17 篇扩到 7 阶段 20 篇，全站阶段数 111 → 112。\n\n**这一站收掉主线的最后三章**：L1 起步文那张「12 章路线」表到这里就齐了 —— 前九章讲内核**怎么工作**，后三章讲**怎么并发地工作**、**怎么把它观测出来**、**以及内核这十几年换掉了什么**。\n\n**只加阶段，不动归属**：已有赛道的 `id` / `track_match` / `stages` / `match` 一个字没改，文章归属与 permalink 全部不变 —— 归属对照守卫 `tests/test_learning_path.py` 逐篇核过。\n\n2026-12-07（第七次）：`linux-kernel`（Linux 源码）赛道加第 8、9 两个阶段 —— `L8-interrupts-signals-events`（中断、信号与事件机制）与 `L9-containers`（容器隔离：namespace 与 cgroup），**追加在末尾**，不打乱已有 L1–L7 的阶段 id 与文章 permalink。L8 四篇：13 中断与异常处理（设备怎么把内核喊醒）、14 信号（进程之间怎么打信号）、15 时钟与定时器（内核怎么知道现在几点）、16 事件机制（epoll 与 eventfd/signalfd/timerfd）；L9 两篇：17 namespace（容器怎么给自己一套视图）、18 cgroup（容器怎么给自己一套配额）。赛道从 7 阶段 20 篇扩到 9 阶段 26 篇。\n\n**这一站补的是「被动发生」的那半边**：前面七站读的都是内核**主动**做的事（系统调用、缺页、调度），这一站读内核被**打断**的四种方式 —— 硬件中断、进程信号、时钟定时器、fd 事件；L9 再往外扩一层，看容器怎么用 namespace（视野）与 cgroup（配额）这两套**已有**内核机制拼出一个「独立机器」的错觉。\n\n**只加阶段，不动归属**：已有赛道的 `id` / `track_match` / `stages` / `match` 一个字没改，文章归属与 permalink 全部不变 —— 归属对照守卫 `tests/test_learning_path.py` 逐篇核过。\n\n2026-12-07（spdk）：新增 **`spdk`（SPDK 源码内核）** 赛道，**排在 `dpdk` 之后** —— 这两条是同一类「用户态接管机器」的源码内核线，挨着读顺畅。6 个阶段各两篇共 12 篇：环境与起步、运行时地基、NVMe 协议栈、块设备抽象层、网络与 NVMe-oF、落地与调优。锚定源码树 `/work/ai/cwork/spdk`（`VERSION` = `27.01.0-pre`，commit `5e718baec`）。分工上与 `dpdk` 不重叠：dpdk 讲**网卡与报文**，这条线讲**存储设备与块设备** —— 同一个用户态数据面思路，落在 PCIe 与 NVMe 上。\n\n**只加赛道、不动既有归属**：已有赛道的 `id` / `track_match` / `stages` / `match` 一个字没改，文章归属与 permalink 全部不变 —— 归属对照守卫 `tests/test_learning_path.py` 逐篇核过。落位是 §4 硬规矩第 13 条那条例外的第一次适用（默认插在 `nginx` 之后）。\n\n2026-12-08（vllm）：新增 **`vllm`（vLLM 源码内核）** 赛道，**排在 `nginx` 之后、`ai-tools` 之前** —— 按 §4 硬规矩第 13 条的默认落位，不改既有赛道次序。这条线讲 vLLM `v0.35.0rc0-219-ge9316b5bd7` 的源码内核，锚定源码树 `/work/ai/cwork/vllm`。6 个阶段各两篇（起步文 + 进阶文）共 12 篇：环境与起步、引擎与调度、KV cache 与显存、模型执行与算子、分布式与并行、服务化与调优。当前赛道 12 条 → 13 条，全站 18 条赛道 / 120 个阶段 → 19 条赛道 / 126 个阶段。\n\n**只加赛道、不动既有归属**：已有赛道的 `id` / `track_match` / `stages` / `match` 一个字没改，文章归属与 permalink 全部不变 —— 归属对照守卫 `tests/test_learning_path.py` 逐篇核过。\n\n2026-12-08（linux-kernel）：`linux-kernel` 补 L10–L13 四个阶段（内存回收与 swap、安全模块 LSM/SELinux、虚拟化 KVM/EPT/virtio、网络数据面 netfilter/TC），共 10 篇。阶段 id 按两位补齐成 `L01`–`L13`（`L10` 及以上必须两位才能通过「阶段 id 递增」守卫），旧文章的目录与 permalink 不受影响。全站阶段数 126 → 130。\n\n2026-12-11（postgresql 子阶段目标）：postgresql 的 13 个有子阶段的段，给 33 个子阶段各补一句 `goal` —— 写的是「学完这一段能做什么」，不是标题的复述。系列页（`/learning/postgresql/<段>/`）把子阶段的目标渲染成「学完能做什么」，取的就是这份 `goal`；子阶段的事实仍然只存在这一处，知识树的 `series/*.json` 由 `tools/build-knowledge.py bootstrap` 派生到 `stages[].goal`。**只加字段，不动归属** —— `match` / `spine` 一个字没改，文章归属与 permalink 全部不变。\n\n2026-12-13（postgresql L08.2）：缓存与搜索路径系列新增一篇「search_path：一条 DDL 的解析与落盘」，给 L08.2 的 `match` 补一条它的 `path_exact` 登记——该系列是按篇点名的 path_exact 列表，不加这条文章落不进 L08.2 子阶段。系列数与合集数不变。\n\n2026-12-14（pytorch）：新增 `pytorch`（PyTorch 源码内核）合集，插在 `nginx` 之后、`vllm` 之前 —— 源码内核类按「底座在前、引擎在后」挨着读：vLLM 建在 PyTorch 之上，先读底座再读引擎，与 `pgvector` 紧跟 `postgresql` 同一条原则。首系列 `L1-overview`（全景与架构）一篇起步文，锚定源码树 `/work/ai/cwork/pytorch`（`version.txt` = `2.17.0a0`，commit `6dfe25f39f8`）。当前合集 13 条 → 14 条，全站系列数 124 → 125。**只插入合集，不动既有归属** —— 已发布文章的归属与 permalink 一个字没变，归属对照守卫 `tests/test_learning_path.py` 逐篇核过。\n\n2026-12-14（pytorch L2）：`pytorch` 合集加第 2 个系列 `L2-tensor-dispatch`（张量与分发），起步文沿一次 `x + 1` 拆分发全链，锚定同一棵源码树。全站系列数 125 → 126。**只在末尾追加系列，没有重编号** —— 已发布文章的 permalink 不变。\n\n2026-12-14（pytorch L3）：`pytorch` 合集加第 3 个系列 `L3-autograd-engine`（autograd 引擎），起步文沿一次 `loss.backward()` 拆反向执行器，锚定同一棵源码树。全站系列数 126 → 127。**只在末尾追加系列，没有重编号** —— 已发布文章的 permalink 不变。\n\n2026-12-14（pytorch L4）：`pytorch` 合集加第 4 个系列 `L4-cuda-backend`（CUDA 后端与显存），起步文拆 CUDACachingAllocator 的块池记账与 OOM 口径，锚定同一棵源码树。全站系列数 127 → 128。**只在末尾追加系列，没有重编号** —— 已发布文章的 permalink 不变。\n\n2026-12-14（pytorch L5）：`pytorch` 合集加第 5 个系列 `L5-distributed`（分布式 c10d），起步文沿一次 4 卡 all_reduce 拆会合与调用边界，锚定同一棵源码树。全站系列数 128 → 129。**只在末尾追加系列，没有重编号** —— 已发布文章的 permalink 不变。\n\n2026-12-14（pytorch L6）：`pytorch` 合集加第 6 个系列 `L6-compile`（torch.compile，架构路线图最后一块大地），起步文拆编译链路四站，锚定同一棵源码树。全站系列数 129 → 130。**只在末尾追加系列，没有重编号** —— 已发布文章的 permalink 不变。\n\n2026-12-18（ebpf 合集）：新增 `ebpf`（eBPF 源码内核）合集，起步系列 `L1-getting-started`（环境与起步），起步文《编译与代码地图》以 DeepFlow 的 `agent/src/ebpf`（libtrace）为源码蓝本。**落位是规则表的一条例外**：没有按默认插在 `nginx` 之后，而是紧跟 `linux-kernel` —— eBPF 是内核子系统，读者按「内核本体 → 内核上的可编程扩展」挨着读（同 `pgvector` 紧跟 `postgresql` 的同类相邻原则）。同日 `linux-kernel` L13 加第 30 篇《eBPF 与 XDP：内核可编程数据面》，作为内核侧机制锚点，结尾指向新合集。全站合集 14 → 15 个（当前），系列数 131 → 132。**只在末尾追加系列，没有重编号** —— 已发布文章的 permalink 不变。\n\n2026-12-18（ebpf L2）：`ebpf` 合集加第 2 个系列 `L2-runtime`（用户态运行时），起步文《追踪器生命周期》拆 `user/tracer.c` 的 setup → load → hooks attach → reader 线程与 `user/ctrl.c` 的 Unix 套接字控制通道。全站系列数 132 → 133。**只在末尾追加系列，没有重编号** —— 已发布文章的 permalink 不变。",
+  "tracks": [
+    {
+      "id": "llm-dev",
+      "title": "大模型开发",
+      "icon": "fas fa-brain",
+      "summary": "把大模型做成一个能上线的系统：开发环境、模型运行时、提示与上下文、检索增强、Agent 与推理服务、评测与成本、应用开发、多模态与实时交互",
+      "audience": "想把大模型接进产品的人。默认你会写代码，没系统做过模型工程。",
+      "goal": "走完这条线，你知道环境怎么搭、一次调用内部发生了什么，能写出稳定的提示与检索流程，也能把一个能跑的 Agent 变成敢上线的服务——并且知道它到底变好了没有、这一整套要花多少钱、最后怎么接进真实产品交付出去，以及怎么让它看得见、听得见、说得出来。",
+      "track_match": [
+        {
+          "path_prefix": "source-tracks/llm-dev/"
+        }
+      ],
+      "fallback_stage": "L4",
+      "outcomes": [
+        "能把一次模型调用拆开讲清楚：分词、采样、上下文预算、计费分别发生在哪，出问题时分得清该调提示、该换模型、还是该换架构。",
+        "能把开发环境从零搭起来，并把本地模型跑成一条可复现的部署路径：硬件基线 → 系统选型 → 存储布局 → GPU 软件栈 → 装后验证。",
+        "能写出带输出契约与回归门禁的提示与检索流程，用评测集证明每次改动是变好还是变坏，并算清这套流程每任务花多少钱。",
+        "能把一个能跑的 Agent 或检索服务变成敢上线的服务：后端封装、流式与会话、护栏与观测、模型分流，一条链都接得上。",
+        "能把图像、文档与实时语音接进同一个产品，说清每种模态的 token 代价与延迟边界。"
+      ],
+      "entry": "nav",
+      "entry_points": [
+        {
+          "text": "岗位与能力规划：先判断要练什么（可跳过）",
+          "series": "L0"
+        },
+        {
+          "text": "本地环境与推理：先把机器和模型跑起来",
+          "series": "L1"
+        },
+        {
+          "text": "完整工程路线：按推荐顺序系统读一遍",
+          "anchor": "route"
+        },
+        {
+          "text": "按问题查阅：带着具体任务直达",
+          "anchor": "tasks"
+        },
+        {
+          "text": "全部文章：当目录用",
+          "href": "/learning/llm-dev/all/"
+        }
+      ],
+      "route": {
+        "note": "推荐顺序而非刚性课程：L6 评测与成本、L7 应用交付在真实项目里会反复回到 L2–L5 上迭代，不必等主线读完才碰；L0 是职业规划入口，不是技术前置。",
+        "layers": [
+          {
+            "title": "准备阶段（可选）",
+            "stages": [
+              {
+                "id": "L0",
+                "hint": "先用它选方向、自测基础；不打算换岗可以直接跳过"
+              }
+            ]
+          },
+          {
+            "title": "工程主线",
+            "stages": [
+              {
+                "id": "L1",
+                "hint": "第一站：环境、本地推理与本地部署路径"
+              },
+              {
+                "id": "L2",
+                "hint": "第二站：搞懂一次调用的内部，后面才有判断依据"
+              },
+              {
+                "id": "L3",
+                "hint": "第三站：把输出调稳，一切效果都从这里开始可测"
+              },
+              {
+                "id": "L4",
+                "hint": "第四站：接私有知识，检索质量决定答得对不对"
+              },
+              {
+                "id": "L5",
+                "hint": "第五站：工具调用与服务化，从能跑到敢上线"
+              },
+              {
+                "id": "L8",
+                "hint": "主线末站：产品需要看、听、说时再进，不阻塞前面"
+              }
+            ]
+          },
+          {
+            "title": "贯穿能力",
+            "stages": [
+              {
+                "id": "L6",
+                "hint": "每次改动都要回到这里：证明变好了、算清多少钱"
+              },
+              {
+                "id": "L7",
+                "hint": "能力要接进真实产品时回到这里：封装、流式、交付"
+              }
+            ]
+          }
+        ]
+      },
+      "task_entries": [
+        {
+          "task": "想判断适合哪类 AI 岗位",
+          "series": "L0"
+        },
+        {
+          "task": "想在本机跑通模型",
+          "series": "L1"
+        },
+        {
+          "task": "想理解一次模型 API 调用",
+          "series": "L2"
+        },
+        {
+          "task": "想提升提示稳定性",
+          "series": "L3"
+        },
+        {
+          "task": "想构建知识库问答",
+          "series": "L4"
+        },
+        {
+          "task": "想让 Agent 调用工具并安全运行",
+          "series": "L5"
+        },
+        {
+          "task": "想证明效果并控制开销",
+          "series": "L6"
+        },
+        {
+          "task": "想把模型能力接入产品",
+          "series": "L7"
+        },
+        {
+          "task": "想支持图像、文档、音频或实时语音",
+          "series": "L8"
+        }
+      ],
+      "reading_notes": [
+        "版本口径：L1–L8 里涉及硬件规格、驱动、框架与模型版本的内容，以各文章引用节标注的核对时间为准；落地前以对应官方文档当时的状态为准。",
+        "类型口径：（起步）（进阶）（深挖）标内容深度，（实操）标内容形式；标注出现在各系列页的文档路线上。",
+        "成熟度口径：各系列篇幅差异较大（2–10 篇），篇数少说明该层内容还在按需补充，不代表可以整层跳过；每系列页都标了内容状态。",
+        "L0 是职业规划入口，不是技术前置 —— 不打算换岗的读者直接从 L1 开始即可。"
+      ],
+      "highlights": [
+        {
+          "path_exact": "source-tracks/llm-dev/L1-dev-environment/dev-toolchain-map",
+          "note": "环境就绪后的工程深挖：常用工具按层摆开，哪些只要会用、哪些必须读源码。"
+        },
+        {
+          "path_exact": "source-tracks/llm-dev/L1-dev-environment/nvcc-and-cuda-compilation",
+          "note": "装 CUDA 时会碰到但没人讲清的东西：一条 .cu 文件怎么变成机器码。"
+        },
+        {
+          "path_exact": "source-tracks/llm-dev/L1-dev-environment/hf-vllm-claude-pipeline",
+          "note": "端到端实操：HF 拉模型、vLLM 起服务、客户端接入，每个名词与参数逐个拆。"
+        }
+      ],
+      "stages": [
+        {
+          "id": "L0",
+          "dir": "L0-job-map",
+          "title": "岗位地图与能力自测",
+          "goal": "先搞清楚要投哪一类岗位：四类 AI 岗位的分界线、每类的硬门槛、能被验证的自测题、可量化的指标语言，以及 12 周的练法与作品集模板。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/llm-dev/L0-job-map/"
+            }
+          ]
+        },
+        {
+          "id": "L1",
+          "dir": "L1-dev-environment",
+          "title": "开发环境与本地推理",
+          "goal": "先把环境跑起来：依赖与密钥怎么管、本地模型怎么跑、第一次请求怎么发出去，以及每个平台的坑分别在哪；要自托管的话，还有硬件基线、系统选型、存储部署与 GPU 软件栈四篇实操。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/llm-dev/L1-dev-environment/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "dir": "L2-model-runtime",
+          "title": "模型运行时与能力边界",
+          "goal": "先搞清楚一次调用内部发生了什么，以及模型的天花板在哪 —— 分清该调提示、该换模型、还是该换架构。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/llm-dev/L2-model-runtime/"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "dir": "L3-prompt-context",
+          "title": "提示词与上下文工程",
+          "goal": "把需求变成模型能稳定执行的任务：提示的结构、输出契约、上下文预算与前缀缓存。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/llm-dev/L3-prompt-context/"
+            }
+          ]
+        },
+        {
+          "id": "L4",
+          "dir": "L4-rag",
+          "title": "检索增强与向量",
+          "goal": "把私有知识接进模型：切块、嵌入、召回、重排，以及「检索到什么就答什么」这条硬约束。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/llm-dev/L4-rag/"
+            }
+          ]
+        },
+        {
+          "id": "L5",
+          "dir": "L5-agent-serving",
+          "title": "Agent、工具调用与推理服务",
+          "goal": "从能跑到上线：工具调用的协议与权限、编排的三个上限、推理服务的旋钮与观测。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/llm-dev/L5-agent-serving/"
+            }
+          ]
+        },
+        {
+          "id": "L6",
+          "dir": "L6-eval-and-cost",
+          "title": "评测与成本",
+          "goal": "怎么证明它变好了、算清每一分钱：离线评测集与回归门禁、token 成本模型、模型分流与批处理。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/llm-dev/L6-eval-and-cost/"
+            }
+          ]
+        },
+        {
+          "id": "L7",
+          "dir": "L7-app-development",
+          "title": "应用开发与交付",
+          "goal": "把模型接进真实产品：后端怎么封装、流式怎么落到界面、会话怎么存、上线后怎么运维。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/llm-dev/L7-app-development/"
+            }
+          ]
+        },
+        {
+          "id": "L8",
+          "dir": "L8-multimodal",
+          "title": "多模态与实时交互",
+          "goal": "让模型看得见、听得见、说得出来：图像与文档怎么送进去、token 代价怎么算、语音与实时对话怎么接。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/llm-dev/L8-multimodal/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gpu-systems",
+      "title": "算力与系统 · GPU 编程",
+      "icon": "fas fa-microchip",
+      "summary": "第一次写 CUDA，按 L1 → L2 → L3 学会拆循环、验结果、找瓶颈。已有项目可以直接看 L4 训练显存、L5 推理延迟或 L6 集群排障。",
+      "audience": "想把模型跑在 GPU 上、跑快、跑省的人。默认你会写代码，没碰过 GPU。",
+      "goal": "能用向量加验证线程索引，用时间线区分搬运与计算开销，再根据显存预算和延迟目标选择并行或调度策略。",
+      "track_match": [
+        {
+          "path_prefix": "source-tracks/gpu-systems/"
+        }
+      ],
+      "stages": [
+        {
+          "id": "L1",
+          "dir": "L1-cpu-to-gpu",
+          "title": "GPU 编程入门：从 CPU 到 GPU",
+          "goal": "循环里的每次迭代能独立执行吗？先拆分线程任务，再估算数据往返 GPU 的时间。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/gpu-systems/L1-cpu-to-gpu/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "dir": "L2-cuda-kernel",
+          "title": "写你的第一个 CUDA kernel",
+          "goal": "跑通向量加，再写分块归约。用 CPU 结果做对照，排查越界、精度误差和竞态。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/gpu-systems/L2-cuda-kernel/"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "dir": "L3-perf-tuning",
+          "title": "性能分析与算子调优",
+          "goal": "先用时间线定位耗时，再用矩阵乘练习分块，最后比较手写算子、DSL 和现成库。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/gpu-systems/L3-perf-tuning/"
+            }
+          ]
+        },
+        {
+          "id": "L4",
+          "dir": "L4-training-parallel",
+          "title": "训练并行与显存优化",
+          "goal": "单卡放不下模型时，先算各项显存，再决定切分什么、怎样安排流水线和跨卡通信。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/gpu-systems/L4-training-parallel/"
+            }
+          ]
+        },
+        {
+          "id": "L5",
+          "dir": "L5-inference-serving",
+          "title": "推理优化与调度",
+          "goal": "首字慢还是逐字输出慢？从延迟指标定位阶段，再看批处理、注意力计算和缓存管理。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/gpu-systems/L5-inference-serving/"
+            }
+          ]
+        },
+        {
+          "id": "L6",
+          "dir": "L6-cluster-scheduling",
+          "title": "集群通信与算力调度",
+          "goal": "多卡扩展后吞吐没上去？沿着通信、调度和数据输入三条线排查。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/gpu-systems/L6-cluster-scheduling/"
+            }
+          ]
+        }
+      ],
+      "fallback_stage": "L6"
+    },
+    {
+      "id": "postgresql",
+      "title": "PostgreSQL 源码内核",
+      "icon": "fas fa-database",
+      "summary": "从「会用 PostgreSQL」到「读得懂、还改得动它的源码」",
+      "audience": "想往数据库内核方向走的人。默认你已经会写 SQL，没读过内核源码。",
+      "goal": "走完这条线，你能独立读懂一条 SQL 在 PostgreSQL 里的完整轨迹，能定位一次 WAL 落盘的完整链路，能说清楚 MVCC 与锁的每一个落点。",
+      "aliases": [
+        "db-internals"
+      ],
+      "track_match": [
+        {
+          "path_prefix": "source-tracks/postgresql/L01-main/"
+        },
+        {
+          "path_prefix": "source-tracks/postgresql/L02-postmaster/"
+        },
+        {
+          "path_prefix": "source-tracks/postgresql/L03-storage/"
+        },
+        {
+          "path_prefix": "source-tracks/postgresql/L04-access-heap/"
+        },
+        {
+          "path_prefix": "source-tracks/postgresql/L05-access-transam/"
+        },
+        {
+          "path_prefix": "source-tracks/postgresql/L06-access-index/"
+        },
+        {
+          "path_prefix": "source-tracks/postgresql/L07-access-nbtree/"
+        },
+        {
+          "path_prefix": "source-tracks/postgresql/L08-catalog/"
+        },
+        {
+          "path_prefix": "source-tracks/postgresql/L09-xlog/"
+        },
+        {
+          "path_prefix": "source-tracks/postgresql/L10-executor/"
+        },
+        {
+          "path_prefix": "source-tracks/postgresql/L11-optimizer/"
+        },
+        {
+          "path_prefix": "source-tracks/postgresql/L12-commands/"
+        },
+        {
+          "path_prefix": "source-tracks/postgresql/L13-replication-physical/"
+        },
+        {
+          "path_prefix": "source-tracks/postgresql/L14-basics/"
+        },
+        {
+          "path_prefix": "source-tracks/postgresql/L16-utils/"
+        },
+        {
+          "path_prefix": "source-tracks/postgresql/L17-extensions/"
+        },
+        {
+          "path_prefix": "source-tracks/postgresql/L18-foreign/"
+        },
+        {
+          "path_prefix": "source-tracks/postgresql/L19-perf/"
+        },
+        {
+          "path_prefix": "source-tracks/postgresql/L20-ecosystem/"
+        },
+        {
+          "path_prefix": "source-tracks/postgresql/L21-compat/"
+        },
+        {
+          "path_prefix": "source-tracks/postgresql/L22-testing/"
+        }
+      ],
+      "fallback_stage": "L20",
+      "stages": [
+        {
+          "id": "L01",
+          "dir": "L01-main",
+          "title": "进程启动与代码布局",
+          "goal": "能在本地编译出带调试符号的 PG，并用 GDB 跟一条 SQL 走完它的入口。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L01-main/"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L01-main/learning-path/01-build-and-codebase"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L01-main/learning-path/02-process-architecture"
+            }
+          ],
+          "children": [
+            {
+              "id": "L01.1",
+              "title": "编译与调试",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/code-server调试postgresql"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/learning-path/01-build-and-codebase"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/meson-pg"
+                }
+              ],
+              "spine": [
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/learning-path/01-build-and-codebase"
+                }
+              ],
+              "goal": "能在本地用 Meson 编出带调试符号的 PostgreSQL，并在 GDB 里于 initdb 的入口断下来。"
+            },
+            {
+              "id": "L01.2",
+              "title": "进程启动与生命周期",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/initdb"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/learning-path/02-process-architecture"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/part1"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/pg_ctl"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/postgresql基操"
+                }
+              ],
+              "spine": [
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/learning-path/02-process-architecture"
+                }
+              ],
+              "goal": "能说清 initdb 与 pg_ctl 各自拉起了哪些进程，postmaster 又怎么把一个请求交给 backend。"
+            },
+            {
+              "id": "L01.3",
+              "title": "代码结构与客户端",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/Postgres中postmaster代码解析(--boot和--single)"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/pgsql_main_structure"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/postgresql-libpq-mechanism"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/postgresql-module-architecture"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L01-main/postgresql-core-architecture"
+                }
+              ],
+              "spine": [],
+              "goal": "能画出 src/ 下的目录分工，并用一次 libpq 连接走通客户端到服务端的报文路径。"
+            }
+          ]
+        },
+        {
+          "id": "L02",
+          "dir": "L02-postmaster",
+          "title": "后台进程家族",
+          "goal": "能说清 postmaster 拉起的每个后台进程各干什么、什么时候退出。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L02-postmaster/"
+            }
+          ],
+          "spine": [],
+          "children": [
+            {
+              "id": "L02.1",
+              "title": "后台进程家族",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L02-postmaster/learning-path/15-background-processes"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L02-postmaster/postgresql-background-worker"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L02-postmaster/BgWriter"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L02-postmaster/WalWriter"
+                }
+              ],
+              "spine": [
+                {
+                  "path_exact": "source-tracks/postgresql/L02-postmaster/learning-path/15-background-processes"
+                }
+              ],
+              "goal": "能分别说出 BgWriter、WalWriter、autovacuum 等后台进程的职责、触发时机与退出条件。"
+            },
+            {
+              "id": "L02.2",
+              "title": "检查点",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L02-postmaster/checkpoint机制浅析"
+                }
+              ],
+              "spine": [],
+              "goal": "能解释一次检查点做了什么、脏页怎么被写回，以及检查点与 WAL 刷盘谁先谁后。"
+            }
+          ]
+        },
+        {
+          "id": "L03",
+          "dir": "L03-storage",
+          "title": "存储引擎与共享内存",
+          "goal": "能说清一个页从磁盘到 buffer 再到 backend 的全过程，以及页与文件的关系。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L03-storage/"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L03-storage/learning-path/04-storage-abstraction"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L03-storage/learning-path/05-buffer-manager"
+            }
+          ],
+          "children": [
+            {
+              "id": "L03.1",
+              "title": "缓冲池与页",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L03-storage/PosgreSQL FSM文件解析 – 蛋挞"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L03-storage/file/pgsql_page"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L03-storage/learning-path/05-buffer-manager"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L03-storage/干货  PostgreSQL数据表文件底层结构布局分析 - 知乎"
+                }
+              ],
+              "spine": [
+                {
+                  "path_exact": "source-tracks/postgresql/L03-storage/learning-path/05-buffer-manager"
+                }
+              ],
+              "goal": "能画出 8KB 页的页头与元组布局，说清一个读请求怎么在缓冲池里找到目标页。"
+            },
+            {
+              "id": "L03.2",
+              "title": "共享内存与 IPC",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L03-storage/linux-shared-memory"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L03-storage/mm/pgsql内存管理"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L03-storage/pg共享内存"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L03-storage/postgresql-memory-management"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L03-storage/postgresql-shared-memory"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L03-storage/postgresql-latch-mechanism"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L03-storage/postgresql-shmem-scenes"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L03-storage/postgresql-palloc-scenes"
+                }
+              ],
+              "spine": [],
+              "goal": "能说清共享内存段怎么创建与附着，latch 与 spinlock 分别解决什么并发问题。"
+            },
+            {
+              "id": "L03.3",
+              "title": "存储抽象与文件",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L03-storage/learning-path/04-storage-abstraction"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L03-storage/pgsql_storage"
+                }
+              ],
+              "spine": [
+                {
+                  "path_exact": "source-tracks/postgresql/L03-storage/learning-path/04-storage-abstraction"
+                }
+              ],
+              "goal": "能说清 relation、文件节点与 segment 之间的映射关系，以及存储抽象层为什么存在。"
+            }
+          ]
+        },
+        {
+          "id": "L04",
+          "dir": "L04-access-heap",
+          "title": "堆表与元组",
+          "goal": "能说清一行数据在堆表里怎么存、怎么被找到、怎么被改。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L04-access-heap/"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L04-access-heap/learning-path/06-heap-and-mvcc"
+            }
+          ],
+          "children": [
+            {
+              "id": "L04.1",
+              "title": "堆表读写",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L04-access-heap/PostgreSQL的insert语句执行过程分析 - 墨天轮"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L04-access-heap/insert_data"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L04-access-heap/postgresql-read-a-row-deep-dive"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L04-access-heap/learning-path/06-heap-and-mvcc"
+                }
+              ],
+              "spine": [
+                {
+                  "path_exact": "source-tracks/postgresql/L04-access-heap/learning-path/06-heap-and-mvcc"
+                }
+              ],
+              "goal": "能跟一条 INSERT 走完从解析到写元组的路径，并说清读取时元组是怎么被定位到的。"
+            },
+            {
+              "id": "L04.2",
+              "title": "TOAST 与触发器",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L04-access-heap/postgresql-toast-deep-dive"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L04-access-heap/postgresql-toast-wal-logical-replication"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L04-access-heap/postgresql-toast-shared-table"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L04-access-heap/Postgresql触发器详解"
+                }
+              ],
+              "spine": [],
+              "goal": "能判断一行数据什么时候会被压进 TOAST，并说清触发器在什么时机被调用。"
+            }
+          ]
+        },
+        {
+          "id": "L05",
+          "dir": "L05-access-transam",
+          "title": "MVCC 与事务",
+          "goal": "能说清隔离级别到底靠什么实现、行锁加在哪一层、死锁怎么检测。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L05-access-transam/"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L05-access-transam/opengauss-csn-total-ordering",
+              "tier": "material",
+              "source": "分支源码解读"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L05-access-transam/learning-path/08-locks-and-concurrency"
+            }
+          ],
+          "children": [
+            {
+              "id": "L05.1",
+              "title": "MVCC 与可见性",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L05-access-transam/postgresql-mvcc"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L05-access-transam/postgresql-running-xacts-snapshot"
+                }
+              ],
+              "spine": [],
+              "goal": "能用快照与 xmin/xmax 判断一行数据对某个事务是否可见，以及 RC 与 RR 的差别落在哪。"
+            },
+            {
+              "id": "L05.2",
+              "title": "锁机制",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L05-access-transam/learning-path/08-locks-and-concurrency"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L05-access-transam/postgresql-lock-levels"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L05-access-transam/postgresql-lock-consistency-apply"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L05-access-transam/postgresql-row-lock-deep-dive"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L05-access-transam/postgresql-row-lock"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L05-access-transam/postgresql-lock-scenes"
+                }
+              ],
+              "spine": [
+                {
+                  "path_exact": "source-tracks/postgresql/L05-access-transam/learning-path/08-locks-and-concurrency"
+                }
+              ],
+              "goal": "能分清表级锁与行级锁的粒度，说清死锁是怎么被检测出来并解除的。"
+            },
+            {
+              "id": "L05.3",
+              "title": "事务生命周期",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L05-access-transam/postgresql-transaction-lifecycle"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L05-access-transam/postgresql-autonomous-transaction"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L05-access-transam/opengauss-csn-total-ordering"
+                }
+              ],
+              "spine": [],
+              "goal": "能画出一次事务从 BEGIN 到 COMMIT 的状态变化，并说清子事务与自治事务的区别。"
+            }
+          ]
+        },
+        {
+          "id": "L06",
+          "dir": "L06-access-index",
+          "title": "索引通用层",
+          "goal": "能说清索引的通用层（am、scan、insert）怎么把具体的索引实现接进来。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L06-access-index/"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L06-access-index/learning-path/20-index-am-framework"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L06-access-index/learning-path/07-btree-index"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L06-access-index/learning-path/10-advanced-topics"
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "L07",
+          "dir": "L07-access-nbtree",
+          "title": "B-tree 与 Hash 索引",
+          "goal": "能说清 B-tree 怎么分裂、怎么并发、可见性怎么参与。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L07-access-nbtree/"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L07-access-nbtree/learning-path/16-btree-hash-internals"
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "L08",
+          "dir": "L08-catalog",
+          "title": "系统目录",
+          "goal": "能查清一个系统表与它的索引，并说清 syscache 与 relcache 怎么缓存它们。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L08-catalog/"
+            }
+          ],
+          "spine": [],
+          "children": [
+            {
+              "id": "L08.1",
+              "title": "系统目录与存储",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L08-catalog/postgresql-catalog-snapshot-deep-dive"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L08-catalog/postgresql-catalog-storage"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L08-catalog/postgresql-read-catalog-table"
+                }
+              ],
+              "spine": [],
+              "goal": "能查清一个系统表的物理存储形式，并说清系统目录的快照是怎么保持一致的。"
+            },
+            {
+              "id": "L08.2",
+              "title": "缓存与搜索路径",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L08-catalog/learning-path/17-catalog-caches"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L08-catalog/postgresql-schema-search-path"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L08-catalog/命名空间"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L08-catalog/多数据库模式命名空间问题"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L08-catalog/postgresql-syscache-deep-dive"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L08-catalog/postgresql-search-path-ddl-to-storage"
+                }
+              ],
+              "spine": [
+                {
+                  "path_exact": "source-tracks/postgresql/L08-catalog/learning-path/17-catalog-caches"
+                }
+              ],
+              "goal": "能说清 syscache 命中与未命中各走哪条路径，以及 search_path 怎么解析一个表名。"
+            },
+            {
+              "id": "L08.3",
+              "title": "复制与分区目录",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L08-catalog/postgresql-logical-replication-publish-via-partition-root"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L08-catalog/postgresql-logical-replication-tables-lifecycle"
+                }
+              ],
+              "spine": [],
+              "goal": "能说清逻辑复制与分区表在系统目录上多登记了什么，以及这些登记的生命周期。"
+            }
+          ]
+        },
+        {
+          "id": "L09",
+          "dir": "L09-xlog",
+          "title": "WAL 记录与恢复",
+          "goal": "能说清一次提交落盘了什么、崩了以后靠什么爬起来。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L09-xlog/"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L09-xlog/learning-path/09-wal-and-recovery"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L09-xlog/learning-path/11-crash-recovery"
+            }
+          ],
+          "children": [
+            {
+              "id": "L09.1",
+              "title": "WAL 写入与记录",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L09-xlog/full_page_writes"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L09-xlog/learning-path/09-wal-and-recovery"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L09-xlog/pg_checksum"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L09-xlog/postgresql-wal-record-types"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L09-xlog/wal机制浅析"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L09-xlog/xlog"
+                }
+              ],
+              "spine": [
+                {
+                  "path_exact": "source-tracks/postgresql/L09-xlog/learning-path/09-wal-and-recovery"
+                }
+              ],
+              "goal": "能说清一条 WAL 记录长什么样、怎么写进 WAL buffer，又怎么被刷到磁盘。"
+            },
+            {
+              "id": "L09.2",
+              "title": "崩溃恢复与时间线",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L09-xlog/learning-path/11-crash-recovery"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L09-xlog/数据库崩溃恢复"
+                }
+              ],
+              "spine": [
+                {
+                  "path_exact": "source-tracks/postgresql/L09-xlog/learning-path/11-crash-recovery"
+                }
+              ],
+              "goal": "能说清崩溃后 redo 从哪个检查点开始，以及时间线切换在恢复里扮演什么角色。"
+            }
+          ]
+        },
+        {
+          "id": "L10",
+          "dir": "L10-executor",
+          "title": "执行器",
+          "goal": "能说清一条 SQL 从 parse 到 plan 到 execute 的每一步落在哪个节点。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L10-executor/"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L10-executor/learning-path/03-query-pipeline"
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "L11",
+          "dir": "L11-optimizer",
+          "title": "优化器",
+          "goal": "能说清优化器怎么把查询树变成执行计划、代价是怎么估的。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L11-optimizer/"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L11-optimizer/learning-path/18-optimizer-cost-model"
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "L12",
+          "dir": "L12-commands",
+          "title": "内置命令与 DDL",
+          "goal": "能说清一条 DDL 命令在命令层、catalog、磁盘之间怎么走完一圈。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L12-commands/"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L12-commands/learning-path/19-ddl-execution-path"
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "L13",
+          "dir": "L13-replication-physical",
+          "title": "流复制与高可用",
+          "goal": "能说清主备之间怎么流复制、复制槽挡住了什么、故障怎么切换。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L13-replication-physical/"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L13-replication-physical/learning-path/12-physical-replication"
+            }
+          ],
+          "children": [
+            {
+              "id": "L13.1",
+              "title": "复制原理与协议",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/PostgreSQL 同步流复制原理和代码浅析-阿里云开发者社区"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/learning-path/12-physical-replication"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/pg_replication"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/postgresql——流复制和wal日志（八）"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/postgresql流复制同异步分析"
+                }
+              ],
+              "spine": [
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/learning-path/12-physical-replication"
+                }
+              ],
+              "goal": "能说清 walsender 与 walreceiver 之间的复制协议，以及同步与异步的差别落在哪一步。"
+            },
+            {
+              "id": "L13.2",
+              "title": "复制槽与 WAL 保留",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/PostgreSQL复制槽实操"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/pg_replication_keepalive"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/postgresql-create-replication-slot-deep-dive"
+                }
+              ],
+              "spine": [],
+              "goal": "能说清复制槽挡住了什么，槽积压 WAL 怎么排查与清理。"
+            },
+            {
+              "id": "L13.3",
+              "title": "高可用与运维",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/PostgreSQL数据库复制——后台一等公民进程WalReceiver&startup交互_postgressql walreceive线程_肥叔菌的博客-CSDN博客"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/PostgreSQL的后台进程walsender分析 - 关系型数据库 - 亿速云"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/Postgresql存储、索引及系统优化、主备切换"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/docker搭建Postgresql主备集群"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/pg_walreceiver"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/pg_walsender"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/pgsql_repmgr"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/postgresql startup处理 - postgresql内核分析 - SegmentFault 思否"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/repmgr_cluster"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/详解完整恢复及基于时间点的恢复"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L13-replication-physical/postgresql-flame-graph"
+                }
+              ],
+              "spine": [],
+              "goal": "能搭出主备集群，并说清故障切换时 standby 是怎么被提升为主库的。"
+            }
+          ]
+        },
+        {
+          "id": "L14",
+          "dir": "L14-basics",
+          "related_collection": "logical-replication",
+          "title": "逻辑复制基础",
+          "goal": "理解发布、订阅和复制槽的分工，了解逻辑复制的适用场景。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L14-basics/"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L14-basics/learning-path/logical-replication-basics"
+            }
+          ]
+        },
+        {
+          "id": "L16",
+          "dir": "L16-utils",
+          "title": "通用工具与缓存",
+          "goal": "能说清进程私有内存怎么被管住，以及调试工具怎么在运行时打断内核。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L16-utils/"
+            }
+          ],
+          "spine": [],
+          "children": [
+            {
+              "id": "L16.1",
+              "title": "内存与对象管理",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L16-utils/learning-path/24-memory-contexts"
+                }
+              ],
+              "spine": [
+                {
+                  "path_exact": "source-tracks/postgresql/L16-utils/learning-path/24-memory-contexts"
+                }
+              ],
+              "goal": "能说清内存上下文树怎么管住进程的私有内存，palloc 分配的内存谁来回收。"
+            },
+            {
+              "id": "L16.2",
+              "title": "注入点与调试工具",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L16-utils/learning-path/25-injection-points-and-debugging"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L16-utils/pg-challahscript-tips"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L16-utils/pg_io_调优"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L16-utils/postgresql-injection-points-test-framework"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L16-utils/postgresql-injection-points-test-unreachable"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L16-utils/postgresql-injection-points"
+                }
+              ],
+              "spine": [
+                {
+                  "path_exact": "source-tracks/postgresql/L16-utils/learning-path/25-injection-points-and-debugging"
+                }
+              ],
+              "goal": "能用注入点在指定代码位置停下来，并说清这套测试框架与只读观测入口怎么用。"
+            }
+          ]
+        },
+        {
+          "id": "L17",
+          "dir": "L17-extensions",
+          "title": "扩展与插件机制",
+          "goal": "能说清一个扩展怎么挂进 PG 的执行路径、钩子机制怎么工作。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L17-extensions/"
+            }
+          ],
+          "spine": [],
+          "children": [
+            {
+              "id": "L17.1",
+              "title": "扩展机制",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L17-extensions/learning-path/21-extension-mechanism"
+                }
+              ],
+              "spine": [
+                {
+                  "path_exact": "source-tracks/postgresql/L17-extensions/learning-path/21-extension-mechanism"
+                }
+              ],
+              "goal": "能说清一个扩展从 SQL 安装到挂进执行路径要经过哪几步。"
+            },
+            {
+              "id": "L17.2",
+              "title": "扩展深潜",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L17-extensions/pg-duckdb-deep-dive"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L17-extensions/pg-stat-statements-deep-dive"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L17-extensions/pgaudit-deep-dive"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L17-extensions/pgbackrest-deep-dive"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L17-extensions/pgcrypto-deep-dive"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L17-extensions/pgvector-deep-dive"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L17-extensions/postgis-deep-dive"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L17-extensions/timescaledb-columnstore-deep-dive"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L17-extensions/timescaledb-deep-dive"
+                }
+              ],
+              "spine": [],
+              "goal": "能读一个真实扩展的源码，说清它挂在 PostgreSQL 的哪个钩子上、代价在哪。"
+            }
+          ]
+        },
+        {
+          "id": "L18",
+          "dir": "L18-foreign",
+          "title": "列存与外部表",
+          "goal": "能说清列存与外部表怎么把查询推到别的引擎去执行。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L18-foreign/"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L18-foreign/learning-path/14-column-store"
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "L19",
+          "dir": "L19-perf",
+          "title": "性能剖析与基准",
+          "goal": "会定位一个真实的性能瓶颈：EXPLAIN、等待事件、锁观测与 perf 各管一段。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L19-perf/"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L19-perf/learning-path/22-performance-profiling"
+            }
+          ],
+          "children": []
+        },
+        {
+          "id": "L20",
+          "dir": "L20-ecosystem",
+          "title": "竞品对比与选型（非源码）",
+          "goal": "知道 PostgreSQL 适合什么、不适合什么，以及周边生态有哪些选择。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L20-ecosystem/"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L20-ecosystem/database-selection-dimensions",
+              "tier": "material",
+              "source": "选型对比"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L20-ecosystem/database-specialization-taxonomy",
+              "tier": "material",
+              "source": "选型对比"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L20-ecosystem/postgresql-for-everything",
+              "tier": "material",
+              "source": "选型对比"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L20-ecosystem/postgresql-history",
+              "tier": "material",
+              "source": "选型对比"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L20-ecosystem/pg-dont-do-this",
+              "tier": "material",
+              "source": "选型对比"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L20-ecosystem/postgresql-vs-oracle-sqlserver-ddl",
+              "tier": "material",
+              "source": "选型对比"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L20-ecosystem/postgresql-vs-oracle-sqlserver-ddl-inventory",
+              "tier": "material",
+              "source": "选型对比"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L20-ecosystem/heterogeneous-db-sync-approaches-and-tools",
+              "tier": "material",
+              "source": "选型对比"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L20-ecosystem/polardb竞争力分析",
+              "tier": "material",
+              "source": "选型对比"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L20-ecosystem/postgresql-community-gems",
+              "tier": "material",
+              "source": "选型对比"
+            }
+          ],
+          "spine": [],
+          "children": [
+            {
+              "id": "L20.1",
+              "title": "竞品对比与选型",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L20-ecosystem/database-selection-dimensions"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L20-ecosystem/database-specialization-taxonomy"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L20-ecosystem/postgresql-for-everything"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L20-ecosystem/pg-dont-do-this"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L20-ecosystem/postgresql-vs-oracle-sqlserver-ddl"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L20-ecosystem/postgresql-vs-oracle-sqlserver-ddl-inventory"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L20-ecosystem/heterogeneous-db-sync-approaches-and-tools"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L20-ecosystem/polardb竞争力分析"
+                }
+              ],
+              "spine": [],
+              "goal": "能按几个维度对比主流数据库，并判断一个场景该不该用 PostgreSQL。"
+            },
+            {
+              "id": "L20.2",
+              "title": "历史与生态",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L20-ecosystem/postgresql-history"
+                },
+                {
+                  "path_exact": "source-tracks/postgresql/L20-ecosystem/postgresql-community-gems"
+                }
+              ],
+              "spine": [],
+              "goal": "能说出 PostgreSQL 的关键历史节点，并按需求找到社区里对应的成熟扩展。"
+            }
+          ]
+        },
+        {
+          "id": "L21",
+          "dir": "L21-compat",
+          "title": "兼容性与迁移",
+          "goal": "能把 Oracle、SQL Server、MySQL 的一份 schema 与流量落到 PostgreSQL：兼容层用得上、语法差算得出、增量追得上、割接切得稳。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L21-compat/"
+            }
+          ],
+          "spine": [],
+          "children": [
+            {
+              "id": "L21.0",
+              "title": "版图与路线",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L21-compat/compatibility-map"
+                }
+              ],
+              "spine": [],
+              "goal": "知道四家数据库各走哪条路迁 PostgreSQL，每条路的成本结构与选法。"
+            },
+            {
+              "id": "L21.1",
+              "title": "Oracle 兼容",
+              "match": [],
+              "spine": [],
+              "goal": "能把一份 Oracle 应用与数据落到 PostgreSQL：机制对照算得出改写量、ora2pg 走通全量、增量追得上。"
+            },
+            {
+              "id": "L21.2",
+              "title": "SQL Server 兼容（Babelfish）",
+              "match": [],
+              "spine": [],
+              "goal": "能判断一份 SQL Server 应用能不能走 Babelfish 路线上 PostgreSQL，并说清这条路线的边界与增量同步。"
+            },
+            {
+              "id": "L21.3",
+              "title": "MySQL 兼容",
+              "match": [],
+              "spine": [],
+              "goal": "能把一份 MySQL 应用与数据落到 PostgreSQL：方言差逐类心里有数、binlog 增量追得上。"
+            },
+            {
+              "id": "L21.4",
+              "title": "迁移工程与割接",
+              "match": [],
+              "spine": [],
+              "goal": "掌握跨源库通用的迁移工程方法：全量怎么搬、搬完怎么对账、割接怎么切。"
+            }
+          ]
+        },
+        {
+          "id": "L22",
+          "dir": "L22-testing",
+          "title": "测试框架与回归验证",
+          "goal": "能读懂 PostgreSQL 怎么测自己：pg_regress 的期望比对、isolationtester 的并发编排、TAP 的节点管理用得起来，给一处行为变化配得上得了 CI 的测试。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/postgresql/L22-testing/"
+            }
+          ],
+          "spine": [],
+          "children": [
+            {
+              "id": "L22.0",
+              "title": "版图与骨架",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L22-testing/testing-engine-map"
+                }
+              ],
+              "spine": [],
+              "goal": "知道 make check / check-world 各收哪些目录的测试，四套引擎（regress / isolation / TAP / modules）各管哪一类行为，给全系列一个坐标系。"
+            },
+            {
+              "id": "L22.1",
+              "title": "pg_regress 回归套件",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L22-testing/pg-regress-expected-diff-chain"
+                }
+              ],
+              "spine": [],
+              "goal": "能读懂 pg_regress 的驱动链路：schedule 怎么编排、期望文件怎么比对、失败怎么定位，为一处行为变化补出对的期望文件。"
+            },
+            {
+              "id": "L22.2",
+              "title": "isolationtester 隔离测试",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L22-testing/isolationtester-deadlock-spec-anatomy"
+                }
+              ],
+              "spine": [],
+              "goal": "能用隔离测试描述并发行为：spec 的会话与步进怎么写、permutation 怎么驱动多会话交错，把一组锁等待或死锁场景钉进测试。"
+            },
+            {
+              "id": "L22.3",
+              "title": "TAP 工具级测试",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L22-testing/tap-cluster-node-testing"
+                }
+              ],
+              "spine": [],
+              "goal": "能用 TAP 写工具级测试：PostgreSQL::Test 的节点管理怎么搭起一套集群、prove 怎么汇总证明式输出，把一条工具侧行为钉进测试。"
+            },
+            {
+              "id": "L22.4",
+              "title": "test modules 与测试设施",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L22-testing/testing-modules-facilities"
+                }
+              ],
+              "spine": [],
+              "goal": "知道 test modules 五类设施各替测试解决什么，注入点的挂载-触发-放行-卸载生命周期用得起来，按「先挂载点、再 SQL、最后新设施」的口径给测试找入口。"
+            },
+            {
+              "id": "L22.5",
+              "title": "实战走场",
+              "match": [
+                {
+                  "path_exact": "source-tracks/postgresql/L22-testing/logical-replication-test-walkthrough"
+                }
+              ],
+              "spine": [],
+              "goal": "能把「拆行为、选引擎、抄样板、条件等待、边界断言、先红一次」的完整流程在一个复制类需求上走通，读得懂现有订阅套件的每一段剧本。"
+            }
+          ]
+        }
+      ],
+      "spine": [
+        {
+          "path_exact": "source-tracks/postgresql/L01-main/learning-path/01-build-and-codebase",
+          "next": "source-tracks/postgresql/L01-main/learning-path/02-process-architecture"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L01-main/learning-path/02-process-architecture",
+          "next": "source-tracks/postgresql/L02-postmaster/learning-path/15-background-processes"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L02-postmaster/learning-path/15-background-processes",
+          "next": "source-tracks/postgresql/L03-storage/learning-path/04-storage-abstraction"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L03-storage/learning-path/04-storage-abstraction",
+          "next": "source-tracks/postgresql/L03-storage/learning-path/05-buffer-manager"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L03-storage/learning-path/05-buffer-manager",
+          "next": "source-tracks/postgresql/L16-utils/learning-path/24-memory-contexts"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L16-utils/learning-path/24-memory-contexts",
+          "next": "source-tracks/postgresql/L10-executor/learning-path/03-query-pipeline"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L10-executor/learning-path/03-query-pipeline",
+          "next": "source-tracks/postgresql/L11-optimizer/learning-path/18-optimizer-cost-model"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L11-optimizer/learning-path/18-optimizer-cost-model",
+          "next": "source-tracks/postgresql/L06-access-index/learning-path/20-index-am-framework"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L06-access-index/learning-path/20-index-am-framework",
+          "next": "source-tracks/postgresql/L06-access-index/learning-path/07-btree-index"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L06-access-index/learning-path/07-btree-index",
+          "next": "source-tracks/postgresql/L07-access-nbtree/learning-path/16-btree-hash-internals"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L07-access-nbtree/learning-path/16-btree-hash-internals",
+          "next": "source-tracks/postgresql/L04-access-heap/learning-path/06-heap-and-mvcc"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L04-access-heap/learning-path/06-heap-and-mvcc",
+          "next": "source-tracks/postgresql/L05-access-transam/learning-path/08-locks-and-concurrency"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L05-access-transam/learning-path/08-locks-and-concurrency",
+          "next": "source-tracks/postgresql/L08-catalog/learning-path/17-catalog-caches"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L08-catalog/learning-path/17-catalog-caches",
+          "next": "source-tracks/postgresql/L12-commands/learning-path/19-ddl-execution-path"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L12-commands/learning-path/19-ddl-execution-path",
+          "next": "source-tracks/postgresql/L09-xlog/learning-path/09-wal-and-recovery"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L09-xlog/learning-path/09-wal-and-recovery",
+          "next": "source-tracks/postgresql/L09-xlog/learning-path/11-crash-recovery"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L09-xlog/learning-path/11-crash-recovery",
+          "next": "source-tracks/postgresql/L13-replication-physical/learning-path/12-physical-replication"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L13-replication-physical/learning-path/12-physical-replication",
+          "next": "source-tracks/postgresql/L14-basics/learning-path/logical-replication-basics"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L14-basics/learning-path/logical-replication-basics",
+          "next": "source-tracks/postgresql/L06-access-index/learning-path/10-advanced-topics"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L06-access-index/learning-path/10-advanced-topics",
+          "next": "source-tracks/postgresql/L17-extensions/learning-path/21-extension-mechanism"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L17-extensions/learning-path/21-extension-mechanism",
+          "next": "source-tracks/postgresql/L18-foreign/learning-path/14-column-store"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L18-foreign/learning-path/14-column-store",
+          "next": "source-tracks/postgresql/L16-utils/learning-path/25-injection-points-and-debugging"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L16-utils/learning-path/25-injection-points-and-debugging",
+          "next": "source-tracks/postgresql/L19-perf/learning-path/22-performance-profiling"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L19-perf/learning-path/22-performance-profiling"
+        }
+      ],
+      "spine_groups": [
+        {
+          "id": "reading-ability",
+          "title": "建立源码阅读能力",
+          "goal": "能构建出带调试符号的源码，并说清一个客户端连接进来对应哪个进程。",
+          "ends_with": "source-tracks/postgresql/L02-postmaster/learning-path/15-background-processes"
+        },
+        {
+          "id": "data-access",
+          "title": "理解数据存取",
+          "goal": "理解数据页、元组和元数据如何被读写与管理。",
+          "ends_with": "source-tracks/postgresql/L16-utils/learning-path/24-memory-contexts"
+        },
+        {
+          "id": "sql-execution",
+          "title": "理解 SQL 执行",
+          "goal": "能追踪一条 SQL 从规划到执行的关键路径。",
+          "ends_with": "source-tracks/postgresql/L07-access-nbtree/learning-path/16-btree-hash-internals"
+        },
+        {
+          "id": "transactions-durability",
+          "title": "理解事务与持久化",
+          "goal": "能解释并发可见性和提交持久化机制。",
+          "ends_with": "source-tracks/postgresql/L09-xlog/learning-path/11-crash-recovery"
+        },
+        {
+          "id": "replication-extensions",
+          "title": "理解复制与扩展",
+          "goal": "能跟踪数据变更的复制链路，理解扩展的接入点。",
+          "ends_with": "source-tracks/postgresql/L18-foreign/learning-path/14-column-store"
+        },
+        {
+          "id": "runtime-observability",
+          "title": "定位运行时问题",
+          "goal": "能主动观察或定位内核的运行行为。",
+          "ends_with": "source-tracks/postgresql/L19-perf/learning-path/22-performance-profiling"
+        }
+      ],
+      "reading_notes": [
+        "主线章节以 PostgreSQL 18.x 为准，源码树在 ~/cwork/postgres-rel18_7，章节里给出的是文件、函数与行号。",
+        "章节里出现的「PG 13+」「PG 16+」这类标注是特性引入版本，不是行号锚点 —— 行号一律以 18.x 为准。",
+        "节号是文章内部编号，每篇从 1 起（小节再挂一层，如 3.1）；文章之间以标题相指，不靠编号 —— 阅读顺序以上面的主线分组表为准。",
+        "复制槽端到端源码分析按文中标注的版本阅读。逻辑解码、订阅端与故障诊断见独立的逻辑复制合集。",
+        "L20 竞品对比与选型不在源码主线上，是横向对照的选型参考。",
+        "L21 兼容性与迁移不在源码主线上，讲的是把 Oracle、SQL Server、MySQL 的存量落到 PG 的迁移工程。"
+      ],
+      "highlights": [
+        {
+          "path_exact": "source-tracks/postgresql/L13-replication-physical/postgresql-create-replication-slot-deep-dive",
+          "note": "复制槽端到端：CREATE_REPLICATION_SLOT 从 SQL 到 snapbuild 状态机的完整链路。"
+        }
+      ]
+    },
+    {
+      "id": "pgvector",
+      "title": "pgvector 源码内核",
+      "icon": "fas fa-vector-square",
+      "summary": "向量扩展的每一层到底在做什么：类型布局、距离算子、HNSW 分层图、IVFFlat 倒排，一条主线一个问题。",
+      "audience": "做向量检索、或者想把 pgvector 的行为讲清楚的人。默认你会 SQL，知道向量数据库大概是什么；不要求你读过 PostgreSQL 扩展源码。",
+      "goal": "走完这条线，你能指着 pgvector 0.8.7 的源码说清四种向量类型各自躺在什么字节上，能讲明白四种距离算子怎么算、SIMD 怎么分派，也能说清 HNSW 的图怎么建、IVFFlat 的倒排怎么分，两种索引各自在什么场景下选。",
+      "track_match": [
+        {
+          "path_prefix": "source-tracks/pgvector/"
+        }
+      ],
+      "fallback_stage": "L7",
+      "stages": [
+        {
+          "id": "L1",
+          "dir": "L1-types-and-distance",
+          "title": "类型与距离",
+          "goal": "先把这四种向量类型的内存布局和四种距离算子的实现搞清楚 —— 后面每个系列都要在这几个字节上指认函数。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/pgvector/L1-types-and-distance/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "dir": "L2-index-framework",
+          "title": "索引骨架与类型适配",
+          "goal": "两种索引算法、四种向量类型，靠 HnswTypeInfo 与 IvfflatTypeInfo 两张适配表接起来 —— 再看 hnswhandler 与 ivfflathandler 怎么把索引注册进 PostgreSQL。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/pgvector/L2-index-framework/"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "dir": "L3-hnsw",
+          "title": "HNSW 分层图",
+          "goal": "HNSW 怎么把向量变成一张图：两种元组的磁盘布局、对数分布的层级分配、closer 启发式的邻居选择、论文四个算法的对应实现，以及迭代扫描与 vacuum 修图。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/pgvector/L3-hnsw/"
+            }
+          ]
+        },
+        {
+          "id": "L4",
+          "dir": "L4-ivfflat",
+          "title": "IVFFlat 倒排",
+          "goal": "IVFFlat 怎么把向量分桶存起来：元页/列表页/条目页链三块磁盘结构、k-means++ 初始化与 Elkan 三角不等式加速、k-means 与查询用的两个不同距离函数、probes 与迭代扫描、插入路径与 vacuum 回收。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/pgvector/L4-ivfflat/"
+            }
+          ]
+        },
+        {
+          "id": "L5",
+          "dir": "L5-sql-surface",
+          "title": "SQL 表面与运维",
+          "goal": "pgvector 在 SQL 层暴露了什么：三个新类型与 I/O 五件套、typmod 怎么承载 vector(3)、40 个算子与 24 个 operator class、两句 CREATE ACCESS METHOD、23 个 cast 的方向分工；以及扩展怎么升级：43 个升级脚本构成的链、开发期版本号与内容错位的陷阱、跨版本升级为什么不需要 REINDEX。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/pgvector/L5-sql-surface/"
+            }
+          ]
+        },
+        {
+          "id": "L6",
+          "dir": "L6-why-postgres-falls-short",
+          "title": "为什么 PostgreSQL 不够",
+          "goal": "pgvector 出现之前 PostgreSQL 自己站在哪里：六种内置索引访问方法的能力位、系统目录里仅有的八条 ORDER BY 算子为什么全是二维几何、GiST 的 KNN 为什么必然是精确的、cube 的三道天花板；以及五条替代路线各自断在哪、为什么必须自己写一个索引访问方法。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/pgvector/L6-why-postgres-falls-short/"
+            }
+          ]
+        },
+        {
+          "id": "L7",
+          "dir": "L7-deployment-and-tuning",
+          "title": "落地与调优",
+          "goal": "一条向量检索链路怎么搭起来、怎么调好：建表与灌数据的顺序、索引什么时候建、过滤为什么只能放在扫描之后（execScan.c 的堆层过滤）、迭代扫描的两个终止条件、分区与多租户隔离、vacuum 的代价；以及召回率怎么量（recall@k 与精确答案的取得）、延迟怎么量、ef_search / ef_construction / m / lists / probes 各自的调参因果链与 ef_construction ≥ 2 × m 的硬约束。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/pgvector/L7-deployment-and-tuning/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "linux-kernel",
+      "title": "Linux 源码",
+      "icon": "fas fa-microchip",
+      "summary": "从一次系统调用的完整链路，读到进程调度与内存管理，再自己写驱动模块，一路读到 GPU 驱动的显存与命令提交",
+      "audience": "想读懂内核、或者想把「系统卡了」「IO 慢」追到内核里的人。默认你会 C，没读过内核源码。",
+      "goal": "走完这条线，你能说清一次 write 从用户态走到盘上、再回到用户态的每一步，能用 GDB 和 perf 把一个系统级问题定位到具体的内核函数；能自己写出一个加载得起来的内核模块与字符设备；能说清一块 GPU 的 BAR、显存页表与一次命令提交在源码里的落点。",
+      "track_match": [
+        {
+          "path_prefix": "source-tracks/linux-kernel/"
+        }
+      ],
+      "fallback_stage": "L02",
+      "stages": [
+        {
+          "id": "L01",
+          "dir": "L1-getting-started",
+          "title": "起步与全景",
+          "goal": "先知道内核长什么样、代码怎么摆、这条路线该怎么走 —— 这一系列不碰具体实现。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/linux-kernel/L1-getting-started/"
+            }
+          ]
+        },
+        {
+          "id": "L02",
+          "dir": "L2-architecture",
+          "title": "架构与数据路径",
+          "goal": "一次系统调用在 Linux 里怎么流转：入口、VFS、块层；外加进程、调度、内存三条主线。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/linux-kernel/L2-architecture/"
+            }
+          ]
+        },
+        {
+          "id": "L03",
+          "dir": "L3-process-memory",
+          "title": "进程与内存",
+          "goal": "进程与线程在内核里怎么工作：fork 复制了什么、execve 怎么换掉进程镜像、缺页与 COW 怎么把内存管起来、EEVDF 又怎么在核之间调度它们。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/linux-kernel/L3-process-memory/"
+            }
+          ]
+        },
+        {
+          "id": "L04",
+          "dir": "L4-driver-modules",
+          "title": "驱动模块与设备模型",
+          "goal": "自己写一个能跑的内核模块：模块怎么加载、符号怎么导出、字符设备怎么建节点；以及内核怎么把驱动绑到设备上、什么时候调用 probe、中断怎么申请。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/linux-kernel/L4-driver-modules/"
+            }
+          ]
+        },
+        {
+          "id": "L05",
+          "dir": "L5-gpu-driver",
+          "title": "GPU 驱动专题",
+          "goal": "GPU 驱动这条最长的线：PCIe 枚举与 BAR、DRM 框架、显存的分配与页表、命令提交与调度，最后横向看清开源驱动与厂商专有驱动各自的形状。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/linux-kernel/L5-gpu-driver/"
+            }
+          ]
+        },
+        {
+          "id": "L06",
+          "dir": "L6-file-io",
+          "title": "文件与 I/O",
+          "goal": "把主线的存储 I/O 那条路走完：路径怎么变成 inode 与 dentry、数据写进去之后在页缓存里待多久、回写之后请求怎么走块层到设备；再横向看网络那条路 —— 一次 sendto 怎么走到网卡。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/linux-kernel/L6-file-io/"
+            }
+          ]
+        },
+        {
+          "id": "L07",
+          "dir": "L7-engineering-practice",
+          "title": "内核工程实践",
+          "goal": "把主线的最后三章补完：内核里的几十种锁怎么选、怎么把内核观测出来（perf、ftrace、bpftrace、crash、eBPF）、以及这十几年内核换掉了什么（Rust、io_uring、RISC-V 与多架构）。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/linux-kernel/L7-engineering-practice/"
+            }
+          ]
+        },
+        {
+          "id": "L08",
+          "dir": "L8-interrupts-signals-events",
+          "title": "中断、信号与事件机制",
+          "goal": "内核被打断的那条路：硬件中断怎么进内核、软中断与线程化中断怎么分工、信号怎么送到进程手上、时钟与定时器怎么安排「过一会儿」、epoll 这套机制怎么把一堆 fd 攒起来等。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/linux-kernel/L8-interrupts-signals-events/"
+            }
+          ]
+        },
+        {
+          "id": "L09",
+          "dir": "L9-containers",
+          "title": "容器隔离：namespace 与 cgroup",
+          "goal": "容器凭什么看起来像一台独立机器：namespace 怎么给每个容器一套自己的视图（pid/mnt/net/uts/ipc/user/time），cgroup 怎么给每个容器一套配额（cpu/memory/pids/io）；以及两者合起来才是一个容器。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/linux-kernel/L9-containers/"
+            }
+          ]
+        },
+        {
+          "id": "L10",
+          "dir": "L10-memory-reclaim",
+          "title": "内存回收与 swap",
+          "goal": "内存不够时内核怎么兜底：kswapd 与直接回收怎么分工、LRU 页怎么老化、匿名页怎么换出换入、OOM killer 怎么选人。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/linux-kernel/L10-memory-reclaim/"
+            }
+          ]
+        },
+        {
+          "id": "L11",
+          "dir": "L11-security",
+          "title": "安全模块：LSM 与 SELinux",
+          "goal": "安全检查挂在内核对象上：LSM 钩子怎么声明与注册、一次系统调用经过哪些检查点、SELinux 的标签与策略怎么生效。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/linux-kernel/L11-security/"
+            }
+          ]
+        },
+        {
+          "id": "L12",
+          "dir": "L12-virtualization",
+          "title": "虚拟化：KVM、EPT 与 virtio",
+          "goal": "一条 guest 指令怎么变成 VM exit：KVM 的三个 ioctl、vcpu_enter_guest 的前后两半、EPT 内存虚拟化、virtio 与 vCPU 调度。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/linux-kernel/L12-virtualization/"
+            }
+          ]
+        },
+        {
+          "id": "L13",
+          "dir": "L13-network-datapath",
+          "title": "网络数据面：netfilter 与流量控制",
+          "goal": "包在协议栈里被谁拦、被谁整形：netfilter 五个钩子的调用点、iptables 与 nftables 的内核落点、conntrack 状态表、TC qdisc 的排队与限速。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/linux-kernel/L13-network-datapath/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ebpf",
+      "title": "eBPF 源码内核",
+      "icon": "fas fa-wave-square",
+      "summary": "eBPF 从字节码到内核执行的全链路：verifier、JIT、maps、挂载点，以及在 DeepFlow 这样一个工业级探针里的真实用法。",
+      "audience": "写内核观测工具、做 tracing 与网络可观测，或者想读懂 DeepFlow eBPF 探针的人。默认你会 C，知道系统调用和 kprobe 是什么。",
+      "goal": "走完这条线，你能对着 linux 内核树说清一段 BPF 字节码从加载到执行经过哪几道闸（syscall → verifier → JIT），能指着 DeepFlow 的探针说清它挂了哪些钩子、数据怎么从内核送到用户态，也能自己编译并加载一个探针程序。",
+      "track_match": [
+        {
+          "path_prefix": "source-tracks/ebpf/"
+        }
+      ],
+      "fallback_stage": "L1",
+      "stages": [
+        {
+          "id": "L1",
+          "dir": "L1-getting-started",
+          "title": "环境与起步",
+          "goal": "先把 DeepFlow 的 eBPF 子系统编译起来，把 kernel 与 user 两层的代码地图画出来 —— 后面每一章都要在这棵树上指认钩子与数据通路。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/ebpf/L1-getting-started/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "dir": "L2-runtime",
+          "title": "用户态运行时",
+          "goal": "用户态半边的机制：tracer 的装载-挂载-读取生命周期、控制通道怎么收指令、数据出口怎么起线程——内核侧（L1）挂上的每根钩子，都靠这一层活着。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/ebpf/L2-runtime/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ceph",
+      "title": "Ceph 源码",
+      "icon": "fas fa-layer-group",
+      "summary": "分布式存储的代表作：从一次读写的完整链路，读到 MON、PG、CRUSH 与 BlueStore",
+      "audience": "做存储系统、或者想把「一个分布式存储怎么落地」看明白的人。默认你会 C++，没读过 Ceph 源码。",
+      "goal": "走完这条线，你能说清一次写请求从 librados 走到盘上、再回到客户端的每一步，能独立读懂 Ceph 的集群元数据、数据放置与恢复逻辑。",
+      "track_match": [
+        {
+          "path_prefix": "source-tracks/ceph/"
+        }
+      ],
+      "fallback_stage": "L2",
+      "stages": [
+        {
+          "id": "L1",
+          "dir": "L1-getting-started",
+          "title": "起步与全景",
+          "goal": "先知道 Ceph 是什么、代码怎么摆、这条路线该怎么走 —— 这一系列不碰具体实现。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/ceph/L1-getting-started/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "dir": "L2-architecture",
+          "title": "架构与数据路径",
+          "goal": "一次读写请求在 Ceph 里怎么流转：客户端、Messenger、OSD、PG、BlueStore。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/ceph/L2-architecture/"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "dir": "L3-object-semantics",
+          "title": "对象语义与客户端",
+          "goal": "消息怎么在机器之间跑，客户端库那一侧怎么把一次 API 调用变成一条 OSD 操作。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/ceph/L3-object-semantics/"
+            }
+          ]
+        },
+        {
+          "id": "L4",
+          "dir": "L4-applications",
+          "title": "上层应用",
+          "goal": "文件存储和对象存储分别在 RADOS 之上加了什么；对象类框架和新的架构方向在替换什么。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/ceph/L4-applications/"
+            }
+          ]
+        },
+        {
+          "id": "L5",
+          "dir": "L5-blocks-and-management",
+          "title": "块存储、管理面与纠删码",
+          "goal": "RADOS 之上怎么长出块存储、管理面和纠删码：一次块写怎么变成 RADOS op，镜像的元数据怎么工作，MGR 跑着什么模块，纠删码怎么用更少的盘换更高的冗余。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/ceph/L5-blocks-and-management/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dpdk",
+      "title": "DPDK 源码内核",
+      "icon": "fas fa-gauge-high",
+      "summary": "DPDK 的每一层到底在做什么：内存、队列、报文、网卡、卸载，一个真实问题一个主线。",
+      "audience": "写网络设备、高性能网关，或者想把 VPP/DPDK 的行为讲清楚的人。默认你会 C，知道网卡和队列是什么。",
+      "goal": "走完这条线，你能指着 DPDK 27.03 的源码说清一次收包从描述符到 mbuf 的完整路径，能讲明白 mempool、ring、rte_flow 各自解决什么问题，也能判断一个性能瓶颈出在 EAL、内存、驱动还是硬件卸载。",
+      "track_match": [
+        {
+          "path_prefix": "source-tracks/dpdk/"
+        }
+      ],
+      "fallback_stage": "L7",
+      "stages": [
+        {
+          "id": "L1",
+          "dir": "L1-getting-started",
+          "title": "环境与起步",
+          "goal": "先把这棵树编译起来，把内存模型搞清楚 —— 后面每一章都要在这棵树上指认函数。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/dpdk/L1-getting-started/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "dir": "L2-runtime",
+          "title": "运行时地基",
+          "goal": "进程怎么起来、线程怎么拉起、对象池和无锁队列怎么工作 —— 把运行时这一层拆开。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/dpdk/L2-runtime/"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "dir": "L3-datapath",
+          "title": "数据面主链路",
+          "goal": "一个包从网卡描述符变成 mbuf 的完整路径 —— mbuf 的布局、ethdev 的设备模型、PMD 的收包实现。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/dpdk/L3-datapath/"
+            }
+          ]
+        },
+        {
+          "id": "L4",
+          "dir": "L4-modern",
+          "title": "现代编程模型",
+          "goal": "DPDK 的三种数据面编程方式：rte_flow 下规则到硬件、rte_graph 组织成图、rte_eventdev 按订阅分发。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/dpdk/L4-modern/"
+            }
+          ]
+        },
+        {
+          "id": "L5",
+          "dir": "L5-platform",
+          "title": "平台与扩展",
+          "goal": "DPAA2 的硬件 mempool 与硬件解析，以及 cryptodev / ipsec / eBPF 三条卸载路径的边界。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/dpdk/L5-platform/"
+            }
+          ]
+        },
+        {
+          "id": "L6",
+          "dir": "L6-observability",
+          "title": "可观测与性能定位",
+          "goal": "瓶颈出在哪一层，怎么查：telemetry 与 xstats 怎么用，五层排查流程怎么走。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/dpdk/L6-observability/"
+            }
+          ]
+        },
+        {
+          "id": "L7",
+          "dir": "L7-running",
+          "title": "把 DPDK 跑起来",
+          "goal": "没有真网卡的时候怎么练：vdev 与软件 PMD、多个核怎么分工、以及发包那一侧的 mbuf 所有权怎么交接。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/dpdk/L7-running/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "spdk",
+      "title": "SPDK 源码内核",
+      "icon": "fas fa-hard-drive",
+      "summary": "SPDK 的每一层到底在做什么：初始化、线程、无锁队列、NVMe 控制器、块设备抽象、socket 抽象层与 NVMe-oF，一个真实问题一条主线。",
+      "audience": "写存储引擎、NVMe-oF 网关，或者想把 SPDK 的行为讲清楚的人。默认你会 C，知道 PCIe、NVMe 和块设备大概是什么。",
+      "goal": "走完这条线，你能指着 SPDK 27.01 的源码说清一次读请求从 bdev 到 NVMe 控制器再回到应用的完整路径，讲明白 spdk_thread、ring、mempool 各自解决什么问题，也能判断一个性能瓶颈出在初始化、内存注册、队列深度还是设备本身。",
+      "track_match": [
+        {
+          "path_prefix": "source-tracks/spdk/"
+        }
+      ],
+      "fallback_stage": "L6",
+      "stages": [
+        {
+          "id": "L1",
+          "dir": "L1-getting-started",
+          "title": "环境与起步",
+          "goal": "先把这棵树编译起来，把目录地图和模块机制搞清楚 —— 后面每一章都要在这棵树上指认函数。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/spdk/L1-getting-started/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "dir": "L2-runtime",
+          "title": "运行时地基",
+          "goal": "环境初始化怎么落到 DPDK 的 EAL 上：线程模型、无锁队列与对象池怎么搭起来。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/spdk/L2-runtime/"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "dir": "L3-nvme",
+          "title": "NVMe 协议栈",
+          "goal": "控制器与队列对怎么建模、doorbell 怎么敲、一次 NVMe 读请求怎么走到硬件再走回来。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/spdk/L3-nvme/"
+            }
+          ]
+        },
+        {
+          "id": "L4",
+          "dir": "L4-bdev",
+          "title": "块设备抽象层",
+          "goal": "bdev 怎么把异构存储统一成一个接口：注册、claim、I/O 提交与完成，以及 blob / lvol / raid 三种虚拟盘。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/spdk/L4-bdev/"
+            }
+          ]
+        },
+        {
+          "id": "L5",
+          "dir": "L5-network",
+          "title": "网络与 NVMe-oF",
+          "goal": "socket 抽象层怎么把普通 socket 变成可轮询的异步对象，以及 NVMe-oF 目标端怎么用它把一块盘变成一个服务。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/spdk/L5-network/"
+            }
+          ]
+        },
+        {
+          "id": "L6",
+          "dir": "L6-production",
+          "title": "落地与调优",
+          "goal": "app/ 里的真实应用怎么跑起来、JSON-RPC 控制面怎么用，以及一次性能排查怎么分层走。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/spdk/L6-production/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "redis",
+      "title": "Redis 源码内核",
+      "icon": "fas fa-database",
+      "summary": "Redis 的每一层到底在做什么：内存、字符串、编码、命令、网络、持久化、集群、扩展，一个真实问题一条主线。",
+      "audience": "用 Redis 写业务、或者想把 Redis 的行为讲清楚的人。默认你会 C，知道哈希表和 socket 是什么；没读过 Redis 的代码。",
+      "goal": "走完这条线，你能指着 Redis unstable 分支的源码说清一条命令从字节到执行再到回包的完整路径，能讲明白小对象为什么省内存、编码什么时候转换、数据怎么落盘又怎么复制、槽位怎么分片故障怎么转移，也能判断一个线上问题该先看哪个 INFO 字段。",
+      "track_match": [
+        {
+          "path_prefix": "source-tracks/redis/"
+        }
+      ],
+      "fallback_stage": "L8",
+      "stages": [
+        {
+          "id": "L1",
+          "dir": "L1-getting-started",
+          "title": "环境与起步",
+          "goal": "先把这棵树编译起来，把它的地图画出来 —— 顶层 Makefile 与 src/Makefile 的分工、模块编排层、版本号的真相；再把 main() 到事件循环这条启动链走一遍，看配置是怎么被一张表管住并逐行应用的。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/redis/L1-getting-started/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "dir": "L2-memory-and-strings",
+          "title": "内存与字符串底座",
+          "goal": "Redis 的省内存全靠自己记账、自己管字符串：zmalloc 怎么在没有 malloc_usable_size 时记住每块内存多大、used_memory 怎么用 per-thread slot 无锁记账、OOM 来了谁接管；sds 的五种头怎么选类型、一次扩容是 realloc 还是 memcpy。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/redis/L2-memory-and-strings/"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "dir": "L3-data-structures",
+          "title": "数据结构与编码",
+          "goal": "一个 key 在内存里到底长什么样：这棵树的新 dict（bucket + child bucket 链）与 kvstore 怎么组织键空间，listpack / quicklist / intset 这几个紧凑容器各是什么形状，编码转换的阈值从哪来、转换在哪个函数里做。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/redis/L3-data-structures/"
+            }
+          ]
+        },
+        {
+          "id": "L4",
+          "dir": "L4-command-execution",
+          "title": "命令执行与对象",
+          "goal": "命令怎么被找到、怎么被检查、怎么被执行、什么时候被拒：480 个命令 JSON 怎么生成 commands.def，命令表怎么建怎么查，processCommand 到 call 这条链上有哪些关卡，以及过期与淘汰这两个后台机制怎么配合。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/redis/L4-command-execution/"
+            }
+          ]
+        },
+        {
+          "id": "L5",
+          "dir": "L5-networking",
+          "title": "网络与事件循环",
+          "goal": "一个字节怎么变成一条命令、答案怎么写回 socket：RESP2 与 RESP3 的类型标记与 HELLO 协商、连接层怎么把 socket/TLS/unix 抽象成一套、事件循环怎么调度文件事件与时间事件，以及这棵树新设计的 IO 线程到底下放了哪一段。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/redis/L5-networking/"
+            }
+          ]
+        },
+        {
+          "id": "L6",
+          "dir": "L6-persistence-and-replication",
+          "title": "持久化与复制",
+          "goal": "数据怎么不丢：RDB 的磁盘格式与 fork 子进程、AOF 的多段式文件与重写、复制握手与 PSYNC 增量、复制积压缓冲区怎么支撑断线续传。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/redis/L6-persistence-and-replication/"
+            }
+          ]
+        },
+        {
+          "id": "L7",
+          "dir": "L7-cluster-and-ha",
+          "title": "集群与高可用",
+          "goal": "怎么分片、怎么发现故障、怎么切主：Cluster 的槽位与 MOVED/ASK 重定向、PFAIL 与 FAIL 两级故障判定、这棵树新引入的 shard 与原子槽位迁移；Sentinel 的 S_DOWN/O_DOWN 状态机与选主打分。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/redis/L7-cluster-and-ha/"
+            }
+          ]
+        },
+        {
+          "id": "L8",
+          "dir": "L8-extensions-and-observability",
+          "title": "扩展与可观测",
+          "goal": "不改内核怎么加功能：Lua 与 FUNCTION 两套脚本机制的差别、Module API 怎么把函数指针按名字交给模块、自定义数据类型与内存计量；以及线上出问题时先看哪个 INFO 字段、再敲哪条诊断命令。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/redis/L8-extensions-and-observability/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nginx",
+      "title": "nginx 源码内核",
+      "icon": "fas fa-server",
+      "summary": "nginx 的每一层到底在做什么：进程模型、事件循环、内存池、配置、HTTP 协议栈、反向代理、缓存，一个真实问题一条主线。",
+      "audience": "写网关、反向代理、接入层，或者想把 nginx 的行为讲清楚的人。默认你会 C、写过 HTTP 服务，知道 socket 与 epoll 是什么；没读过 nginx 的代码。",
+      "goal": "走完这条线，你能指着 nginx 1.31 的源码说清一个请求从 accept 到响应的完整路径，能讲明白 master/worker、事件循环、内存池、upstream 各自解决什么问题，也能判断一个线上问题出在配置、连接管理、后端还是缓存。",
+      "track_match": [
+        {
+          "path_prefix": "source-tracks/nginx/"
+        }
+      ],
+      "fallback_stage": "L8",
+      "stages": [
+        {
+          "id": "L1",
+          "dir": "L1-getting-started",
+          "title": "环境与起步",
+          "goal": "先把这棵树编译起来、把进程模型看清楚 —— 后面每一章都要在这棵树上指认函数。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/nginx/L1-getting-started/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "dir": "L2-event-model",
+          "title": "事件模型",
+          "goal": "一个连接进来之后，事件循环怎么醒、怎么跑、怎么睡；连接是怎么被 accept 出来、又怎么连出去的。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/nginx/L2-event-model/"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "dir": "L3-memory-and-buffers",
+          "title": "内存与缓冲",
+          "goal": "内存池、slab 分配器、buffer 与 chain —— nginx 的内存为什么几乎不还给系统。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/nginx/L3-memory-and-buffers/"
+            }
+          ]
+        },
+        {
+          "id": "L4",
+          "dir": "L4-configuration",
+          "title": "配置系统",
+          "goal": "配置文件怎么被切成 token、指令怎么注册与合并、server 与 location 怎么被选中。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/nginx/L4-configuration/"
+            }
+          ]
+        },
+        {
+          "id": "L5",
+          "dir": "L5-http-protocol",
+          "title": "HTTP 协议栈",
+          "goal": "请求行、请求头、请求体怎么被解析；HTTP/2 与 HTTP/3 各换了哪一层。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/nginx/L5-http-protocol/"
+            }
+          ]
+        },
+        {
+          "id": "L6",
+          "dir": "L6-proxy-and-balancing",
+          "title": "反向代理与负载均衡",
+          "goal": "upstream 怎么选后端、连接怎么复用、各种调度算法各按什么挑。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/nginx/L6-proxy-and-balancing/"
+            }
+          ]
+        },
+        {
+          "id": "L7",
+          "dir": "L7-static-files-and-cache",
+          "title": "静态文件与缓存",
+          "goal": "静态文件怎么被送出去、file cache 怎么存、open file cache 怎么省系统调用。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/nginx/L7-static-files-and-cache/"
+            }
+          ]
+        },
+        {
+          "id": "L8",
+          "dir": "L8-stream-and-extensions",
+          "title": "stream 与扩展",
+          "goal": "TCP 代理怎么做、DNS 怎么解析、日志怎么落盘、编译期选项怎么决定这些模块在不在。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/nginx/L8-stream-and-extensions/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "algorithms",
+      "title": "数据结构与算法",
+      "icon": "fas fa-project-diagram",
+      "summary": "从数组插入到 PostgreSQL 索引和 Redis 排名，逐步观察查找、排序、图搜索与任务调度。",
+      "audience": "刚学会循环和条件判断，想弄清算法为什么有效、代价在哪里的读者。",
+      "goal": "给定一组输入，能手推执行过程，解释边界情况，并按操作成本选择数据结构。",
+      "track_match": [
+        {
+          "path_prefix": "source-tracks/algorithms/"
+        }
+      ],
+      "fallback_stage": "L1",
+      "stages": [
+        {
+          "id": "L1",
+          "dir": "L1-linear",
+          "title": "数组、栈与队列",
+          "goal": "数清数组插入要搬几次，按取出顺序选择栈或队列。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/algorithms/L1-linear/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "dir": "L2-search",
+          "title": "排序与二分查找",
+          "goal": "解释插入排序怎样保持前缀有序，以及二分查找如何排除不可能的区间。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/algorithms/L2-search/"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "dir": "L3-graph",
+          "title": "哈希表与图搜索",
+          "goal": "用哈希表判重，用队列在无权图上找到最少边数的路径。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/algorithms/L3-graph/"
+            }
+          ]
+        },
+        {
+          "id": "L4",
+          "dir": "L4-trees",
+          "title": "树与跳表",
+          "goal": "区分二叉搜索树、PostgreSQL B 树和 GIN 构建用的红黑树，手算 Redis 跳表排名。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/algorithms/L4-trees/"
+            }
+          ]
+        },
+        {
+          "id": "L5",
+          "dir": "L5-strategy",
+          "title": "贪心、动态规划与滑动窗口",
+          "goal": "用维护任务对比数量和收益两个目标，再在线计算流量峰值。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/algorithms/L5-strategy/"
+            }
+          ]
+        },
+        {
+          "id": "L6",
+          "dir": "L6-sorting",
+          "title": "常见排序算法",
+          "goal": "在相同输入上比较五种排序的比较次数、写入次数、稳定性和空间成本。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/algorithms/L6-sorting/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "logical-replication",
+      "title": "PostgreSQL 逻辑复制",
+      "icon": "fas fa-exchange-alt",
+      "summary": "从一笔订单开始，跟踪 PostgreSQL 18 如何把 WAL 变成订阅端的行变化，再动手复现故障、迁移数据和编写输出插件。",
+      "audience": "会写 SQL，想搭建复制、排查同步延迟或阅读 PostgreSQL 内核的开发者和 DBA。",
+      "goal": "独立搭建发布订阅，沿 WAL、逻辑协议和 apply 追踪一次更新，利用系统视图定位停滞原因。",
+      "outcomes": [
+        "搭建发布订阅，用一笔订单解释初始同步、事务重组、协议传输和回放。",
+        "定位积压、冲突和槽失效，验证故障恢复与跨版本迁移的写入边界。",
+        "编译 PG18 输出插件，解析真实事务，用内核日志和 TAP 测试验证判断。"
+      ],
+      "aliases": [
+        "postgresql/L15"
+      ],
+      "track_match": [
+        {
+          "path_prefix": "source-tracks/logical-replication/"
+        },
+        {
+          "path_prefix": "source-tracks/postgresql/L14-replication-logical/"
+        },
+        {
+          "path_prefix": "source-tracks/postgresql/L15-replication-apply/"
+        }
+      ],
+      "stages": [
+        {
+          "id": "L1",
+          "dir": "L1-start",
+          "title": "入门与搭建",
+          "goal": "让订单表跑通初始同步和增量更新，验证两端结果。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/logical-replication/L1-start/"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/learning-path/13-logical-replication"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/logical_use"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-docker-setup"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/逻辑复制解惑"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-replica-identity-full"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql逻辑复制-DML"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-end-to-end"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/learning-path/13-logical-replication"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/logical_use"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L1-start/pg18-publication"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L1-start/pg18-subscription"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "dir": "L2-decoding",
+          "title": "逻辑解码与事务重组",
+          "goal": "跟踪 WAL 记录如何按事务重组，理解目录快照的作用。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/logical-replication/L2-decoding/"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/逻辑解码"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-reorder-buffer-code-analysis"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-reorderbuffer-transaction"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-reorderbuffer-c-function-reference"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-snapbuild-deep-dive"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-snapbuild-find-snapshot-deep-dive"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-catalog-visibility"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/LogLogicalMessage详解"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-add-guc"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/逻辑解码"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-reorder-buffer-code-analysis"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-snapbuild-deep-dive"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "dir": "L3-protocol",
+          "title": "发布、协议与复制槽",
+          "goal": "追踪 pgoutput 发出的变更，区分发送、确认和保留位置。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/logical-replication/L3-protocol/"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/逻辑复制源码分析"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/pgoutput_change到HeapTupleSatisfiesVisibility调用栈分析"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/pg-recvlogical-deep-dive"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-end-to-end-flow"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-lsn-flow"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-slot-lsn-advance"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/逻辑复制源码分析"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-lsn-flow"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L3-protocol/pg18-slot"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L3-protocol/pg18-redelivery"
+            }
+          ]
+        },
+        {
+          "id": "L4",
+          "dir": "L4-apply",
+          "title": "表同步与订阅端回放",
+          "goal": "跟随一条 UPDATE 从表同步进入常规回放，定位缺行和唯一键冲突。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/logical-replication/L4-apply/"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/learning-path/23-subscription-apply-and-ddl-sync"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-subscriber-process-model"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-worker-model"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-worker-code-analysis"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-apply-vs-client-dml"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/postgresql-logical-replication-one-update-tour"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-with-partitioned-tables"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-partitioned-insert-flow"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/postgresql-apply-conflict-handling"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/always-secure-search-path"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/learning-path/23-subscription-apply-and-ddl-sync"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/postgresql-logical-replication-one-update-tour"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/postgresql-apply-conflict-handling"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L4-apply/pg18-origin"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L4-apply/pg18-two-phase"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L4-apply/pg18-atomicity"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L4-apply/pg18-durability"
+            }
+          ]
+        },
+        {
+          "id": "L5",
+          "dir": "L5-performance",
+          "title": "大事务、并行与监控",
+          "goal": "结合复制槽统计和 worker 状态，判断大事务落盘、并行回放和延迟。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/logical-replication/L5-performance/"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-streaming-spill"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-stream-publisher"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-spill-deep-dive"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-parallel-worker"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-worker"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-apply-leader-worker-code-analysis"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-lock-stream"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-apply-parallel-tuning"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-monitoring"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-throughput-benchmark"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/逻辑复制性能测试"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-streaming-spill"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-worker"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-monitoring"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L5-performance/pg18-failover"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L5-performance/pg18-slotsync"
+            }
+          ]
+        },
+        {
+          "id": "L6",
+          "dir": "L6-ddl",
+          "title": "DDL 同步与扩展设计",
+          "goal": "区分 PG18 内置能力和扩展提案，分析 DDL 顺序、对象映射与生命周期。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/logical-replication/L6-ddl/"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/DDL"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/逻辑解码支持DDL"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-ddl-dml-ordering"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/postgresql-tablesync-ddl-timing"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/指定列同步对逻辑复制支持DDL的影响"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/ai_coding/ddl写入wal日志的影响"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/pg15逻辑复制支持DDL"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/ddl同步架构"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/ddl同步架构-html"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/逻辑复制支持ddl问题"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/逻辑解码DDL-Replay框架设计"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-ddl-trigger-apply-worker"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/ai_coding/ddl存储生命周期"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/逻辑复制支持DDL需求分析"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/ai_coding/逻辑复制支持DDL概要设计"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/ai_coding/ddl_design_improve"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/支持ddl评审相关问题"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/ai_coding/逻辑复制支持同步系统表概要设计"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/ai_coding/新增逻辑复制同步系统表"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/ai_coding/逻辑复制支持DDLAI提示词"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/DDL"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-ddl-dml-ordering"
+            }
+          ]
+        },
+        {
+          "id": "L7",
+          "dir": "L7-implementations",
+          "title": "第三方实现与内核方案",
+          "goal": "对照不同实现，分析并行解码、DDL 传输和跨数据库适配的约束。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/logical-replication/L7-implementations/"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/pglogical支持DDL搭建教程"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/pglogical.so"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/pglogical详解"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/ai逻辑解码"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/polardb逻辑解码源码解读"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/opengauss-parallel-decoding-design"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/pa_decode/逻辑复制发布端现状"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/pa_decode/概要设计说明书-v2"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/logical_parallel_apply/逻辑复制并行apply概要设计文档"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/logical_parallel_apply/逻辑复制并行apply接口文档"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/logical_parallel_apply/逻辑复制并行apply依赖冲突检测设计文档"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-apply-worker-autonomous-transaction"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/sqlserver/babelfish ddl已知限制"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/sqlserver/sqlserver模式逻辑复制支持ddl"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/sqlserver/sqlserver逻辑复制ddl-html"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/sqlserver/支持逻辑复制同步ddl适配sqlserver方案"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/逻辑解码ddl replay支持sqlserver模式"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/sqlserver/内核执行babelfish上下文需要考虑的问题"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L15-replication-apply/sqlserver/bbf创建分区表"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/pglogical支持DDL搭建教程"
+            },
+            {
+              "path_exact": "source-tracks/postgresql/L14-replication-logical/opengauss-parallel-decoding-design"
+            }
+          ]
+        },
+        {
+          "id": "L8",
+          "dir": "L8-wire",
+          "title": "协议与大字段",
+          "goal": "从一段十六进制载荷识别事务边界，追踪大字段的拆分与恢复。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/logical-replication/L8-wire/"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/logical-replication/L8-wire/session"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L8-wire/tuple"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L8-wire/versions"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L8-wire/chunks"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L8-wire/unchanged"
+            }
+          ]
+        },
+        {
+          "id": "L9",
+          "dir": "L9-incidents",
+          "title": "故障定位与恢复",
+          "goal": "从接收中断、锁等待和 WAL 丢失中选择恢复方案，再逐键验收。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/logical-replication/L9-incidents/"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/logical-replication/L9-incidents/triage"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L9-incidents/budget"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L9-incidents/lost"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L9-incidents/promotion"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L9-incidents/reconcile"
+            }
+          ]
+        },
+        {
+          "id": "L10",
+          "dir": "L10-topology",
+          "title": "复制拓扑与权限",
+          "goal": "按数据归属设计双向和级联链路，核验源端读取与目标端回放身份。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/logical-replication/L10-topology/"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/logical-replication/L10-topology/bidirectional"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L10-topology/cascade"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L10-topology/fan"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L10-topology/identity"
+            }
+          ]
+        },
+        {
+          "id": "L11",
+          "dir": "L11-migration",
+          "title": "在线迁移与升级",
+          "goal": "实测 PG14 到 PG18 的迁移，比较序列交接、集群升级与物理备库转换。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/logical-replication/L11-migration/"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/logical-replication/L11-migration/cross-version"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L11-migration/sequence"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L11-migration/upgrade"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L11-migration/convert"
+            }
+          ]
+        },
+        {
+          "id": "L12",
+          "dir": "L12-dev",
+          "title": "输出插件和事务消费者",
+          "goal": "编译一个计数插件，再用真实 pgoutput 消息验证消费者的事务边界。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/logical-replication/L12-dev/"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/logical-replication/L12-dev/callbacks"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L12-dev/only-oid"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L12-dev/consumer"
+            }
+          ]
+        },
+        {
+          "id": "L13",
+          "dir": "L13-debug",
+          "title": "内核插桩与回归测试",
+          "goal": "从一次输出定位 C 调用点，用隔离构建和 TAP 断言验证改动。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/logical-replication/L13-debug/"
+            }
+          ],
+          "spine": [
+            {
+              "path_exact": "source-tracks/logical-replication/L13-debug/trace"
+            },
+            {
+              "path_exact": "source-tracks/logical-replication/L13-debug/tap"
+            }
+          ]
+        }
+      ],
+      "spine": [
+        {
+          "path_exact": "source-tracks/postgresql/L14-replication-logical/learning-path/13-logical-replication",
+          "next": "source-tracks/postgresql/L14-replication-logical/logical_use"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L14-replication-logical/logical_use",
+          "next": "source-tracks/postgresql/L14-replication-logical/逻辑解码"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L14-replication-logical/逻辑解码",
+          "next": "source-tracks/postgresql/L14-replication-logical/postgresql-reorder-buffer-code-analysis"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-reorder-buffer-code-analysis",
+          "next": "source-tracks/postgresql/L14-replication-logical/postgresql-snapbuild-deep-dive"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-snapbuild-deep-dive",
+          "next": "source-tracks/postgresql/L14-replication-logical/逻辑复制源码分析"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L14-replication-logical/逻辑复制源码分析",
+          "next": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-lsn-flow"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-lsn-flow",
+          "next": "source-tracks/postgresql/L15-replication-apply/learning-path/23-subscription-apply-and-ddl-sync"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L15-replication-apply/learning-path/23-subscription-apply-and-ddl-sync",
+          "next": "source-tracks/postgresql/L15-replication-apply/postgresql-logical-replication-one-update-tour"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L15-replication-apply/postgresql-logical-replication-one-update-tour",
+          "next": "source-tracks/postgresql/L15-replication-apply/postgresql-apply-conflict-handling"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L15-replication-apply/postgresql-apply-conflict-handling",
+          "next": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-streaming-spill"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-streaming-spill",
+          "next": "source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-worker"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-apply-parallel-worker",
+          "next": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-monitoring"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-monitoring",
+          "next": "source-tracks/postgresql/L14-replication-logical/DDL"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L14-replication-logical/DDL",
+          "next": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-ddl-dml-ordering"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-ddl-dml-ordering",
+          "next": "source-tracks/postgresql/L14-replication-logical/pglogical支持DDL搭建教程"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L14-replication-logical/pglogical支持DDL搭建教程",
+          "next": "source-tracks/postgresql/L14-replication-logical/opengauss-parallel-decoding-design"
+        },
+        {
+          "path_exact": "source-tracks/postgresql/L14-replication-logical/opengauss-parallel-decoding-design",
+          "next": "source-tracks/logical-replication/L8-wire/session"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L8-wire/session",
+          "next": "source-tracks/logical-replication/L8-wire/tuple"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L8-wire/tuple",
+          "next": "source-tracks/logical-replication/L8-wire/versions"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L8-wire/versions",
+          "next": "source-tracks/logical-replication/L8-wire/chunks"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L8-wire/chunks",
+          "next": "source-tracks/logical-replication/L8-wire/unchanged"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L8-wire/unchanged",
+          "next": "source-tracks/logical-replication/L9-incidents/triage"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L9-incidents/triage",
+          "next": "source-tracks/logical-replication/L9-incidents/budget"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L9-incidents/budget",
+          "next": "source-tracks/logical-replication/L9-incidents/lost"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L9-incidents/lost",
+          "next": "source-tracks/logical-replication/L9-incidents/promotion"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L9-incidents/promotion",
+          "next": "source-tracks/logical-replication/L9-incidents/reconcile"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L9-incidents/reconcile",
+          "next": "source-tracks/logical-replication/L10-topology/bidirectional"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L10-topology/bidirectional",
+          "next": "source-tracks/logical-replication/L10-topology/cascade"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L10-topology/cascade",
+          "next": "source-tracks/logical-replication/L10-topology/fan"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L10-topology/fan",
+          "next": "source-tracks/logical-replication/L10-topology/identity"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L10-topology/identity",
+          "next": "source-tracks/logical-replication/L11-migration/cross-version"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L11-migration/cross-version",
+          "next": "source-tracks/logical-replication/L11-migration/sequence"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L11-migration/sequence",
+          "next": "source-tracks/logical-replication/L11-migration/upgrade"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L11-migration/upgrade",
+          "next": "source-tracks/logical-replication/L11-migration/convert"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L11-migration/convert",
+          "next": "source-tracks/logical-replication/L12-dev/callbacks"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L12-dev/callbacks",
+          "next": "source-tracks/logical-replication/L12-dev/only-oid"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L12-dev/only-oid",
+          "next": "source-tracks/logical-replication/L12-dev/consumer"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L12-dev/consumer",
+          "next": "source-tracks/logical-replication/L13-debug/trace"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L13-debug/trace",
+          "next": "source-tracks/logical-replication/L13-debug/tap"
+        },
+        {
+          "path_exact": "source-tracks/logical-replication/L13-debug/tap"
+        }
+      ],
+      "reading_notes": [
+        "首次搭建从 L1 开始。跟踪一笔事务按 L2、L3、L8、L4 的顺序读。排障与迁移进入 L5、L9、L10、L11。",
+        "插件开发从 L12 到 L13。L6、L7 讨论 DDL 扩展与第三方实现，阅读时留意各自版本和内置能力边界。"
+      ],
+      "highlights": [
+        {
+          "path_exact": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-end-to-end",
+          "note": "逻辑复制端到端：WAL 怎么变成一条可订阅的变更流，六层协作全景。"
+        }
+      ],
+      "fallback_stage": "L1",
+      "spine_groups": [
+        {
+          "id": "setup",
+          "title": "搭起第一个订阅",
+          "goal": "从两套实例开始，再看同一实例跨库建订阅有什么不同。",
+          "ends_with": "source-tracks/postgresql/L14-replication-logical/logical_use"
+        },
+        {
+          "id": "publisher",
+          "title": "跟踪发布端的一笔事务",
+          "goal": "理解 WAL 中交错的变更如何重组，哪些位置控制发送和保留。",
+          "ends_with": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-lsn-flow"
+        },
+        {
+          "id": "subscriber",
+          "title": "验证回放结果并定位问题",
+          "goal": "观察表同步交接、行冲突和大事务，用监控视图验证判断。",
+          "ends_with": "source-tracks/postgresql/L14-replication-logical/postgresql-logical-replication-monitoring"
+        },
+        {
+          "id": "extensions",
+          "title": "阅读扩展设计",
+          "goal": "从上游的 DDL 限制出发，比较插件和内核方案。",
+          "ends_with": "source-tracks/postgresql/L14-replication-logical/opengauss-parallel-decoding-design"
+        },
+        {
+          "id": "wire",
+          "title": "拆解报文与大字段",
+          "goal": "从一段十六进制载荷识别事务边界，追踪大字段的拆分与恢复。",
+          "ends_with": "source-tracks/logical-replication/L8-wire/unchanged"
+        },
+        {
+          "id": "incidents",
+          "title": "复现故障并恢复",
+          "goal": "从接收中断、锁等待和 WAL 丢失中选择恢复方案，再逐键验收。",
+          "ends_with": "source-tracks/logical-replication/L9-incidents/reconcile"
+        },
+        {
+          "id": "topology",
+          "title": "设计拓扑与权限",
+          "goal": "按数据归属设计双向和级联链路，核验源端读取与目标端回放身份。",
+          "ends_with": "source-tracks/logical-replication/L10-topology/identity"
+        },
+        {
+          "id": "migration",
+          "title": "验证切换条件",
+          "goal": "实测 PG14 到 PG18 的迁移，比较序列交接、集群升级与物理备库转换。",
+          "ends_with": "source-tracks/logical-replication/L11-migration/convert"
+        },
+        {
+          "id": "plugin",
+          "title": "编写插件与消费者",
+          "goal": "编译一个计数插件，再用真实 pgoutput 消息验证消费者的事务边界。",
+          "ends_with": "source-tracks/logical-replication/L12-dev/consumer"
+        },
+        {
+          "id": "debug",
+          "title": "插桩和回归测试",
+          "goal": "从一次输出定位 C 调用点，用隔离构建和 TAP 断言验证改动。",
+          "ends_with": "source-tracks/logical-replication/L13-debug/tap"
+        }
+      ]
+    },
+    {
+      "id": "pytorch",
+      "title": "PyTorch 源码内核",
+      "icon": "fas fa-fire",
+      "summary": "PyTorch 的每一层到底在做什么：架构地图与生态位、仓库六大层、Python 与 C++ 的边界、张量与算子分发、autograd 引擎、CUDA 后端与显存、分布式通信与编译链路，一个真实问题一条主线。",
+      "audience": "用 PyTorch 写过模型，想把「为什么这么设计」讲清楚的人。默认你会 Python，知道 CUDA 大概是什么；没读过 C++ 源码不要紧，每一步都给行号。",
+      "goal": "走完这条线，你能指着 PyTorch trunk 的源码说清一次张量运算从 Python 到 kernel 的完整路径：壳与本体怎么挂、算子怎么按能力标签分发、反向图怎么被引擎调度、显存怎么被缓存分配器管住，也能判断一个训练或推理问题出在层、算子、梯度还是显存。",
+      "track_match": [
+        {
+          "path_prefix": "source-tracks/pytorch/"
+        }
+      ],
+      "fallback_stage": "L1",
+      "stages": [
+        {
+          "id": "L1",
+          "dir": "L1-overview",
+          "title": "全景与架构",
+          "goal": "把整条线的地图立起来：PyTorch 是什么、在大模型栈的哪一层、仓库目录怎么对应架构、一次调用怎么穿过六层。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/pytorch/L1-overview/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "dir": "L2-tensor-dispatch",
+          "title": "张量与分发",
+          "goal": "拆开分发层与张量底座：一次 x + 1 怎么按能力标签找到 kernel、DispatchKeySet 的位算术、TensorIterator 的广播与类型提升、Storage 与 TensorImpl 的分工。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/pytorch/L2-tensor-dispatch/"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "dir": "L3-autograd-engine",
+          "title": "autograd 引擎",
+          "goal": "拆反向执行器：前向记下的 Node 与 Edge、backward() 的参数翻译、GraphTask 的依赖计数、工作线程主循环、InputBuffer 的偷取与累加、AccumulateGrad 落到叶子上的判据。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/pytorch/L3-autograd-engine/"
+            }
+          ]
+        },
+        {
+          "id": "L4",
+          "dir": "L4-cuda-backend",
+          "title": "CUDA 后端与显存",
+          "goal": "GPU 侧的账：CUDACachingAllocator 的块池与 best-fit、批发取整政策、释放合并的守门规则、recordStream 跨流事件、OOM 报错里 reserved 与 allocated 的口径。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/pytorch/L4-cuda-backend/"
+            }
+          ]
+        },
+        {
+          "id": "L5",
+          "dir": "L5-distributed",
+          "title": "分布式 c10d",
+          "goal": "多卡协作的组织层：rendezvous 会合与 Store 公告板、ProcessGroup 翻译层、NCCL 调用边界、async_op 与流的汇合、DDP 的桶化接入。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/pytorch/L5-distributed/"
+            }
+          ]
+        },
+        {
+          "id": "L6",
+          "dir": "L6-compile",
+          "title": "torch.compile",
+          "goal": "编译链路四站：PEP 523 拦帧、字节码到 FX Graph、AOTAutograd 联合追踪与切分、Inductor 下沉——eager 与 compile 共用算子语义，差的是何时做决定。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/pytorch/L6-compile/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "vllm",
+      "title": "vLLM 源码内核",
+      "icon": "fas fa-bolt",
+      "summary": "vLLM 的每一层到底在做什么：编译与代码地图、引擎与调度、KV cache 与显存、模型执行与算子、分布式并行、服务化与调优，一个真实问题一条主线。",
+      "audience": "写推理服务、调 GPU 性能，或者想把 vLLM 的行为讲清楚的人。默认你会 Python 与 C++，知道 Transformer、KV cache 与 CUDA 大概是什么；没读过 vLLM 的代码。",
+      "goal": "走完这条线，你能指着 vLLM v0.35 的源码说清一次请求从 HTTP 进来到 token 推回去的完整路径，讲明白调度器、KV cache 管理、attention 后端与多卡并行各自解决什么问题，也能判断一个线上性能问题出在排队、调度、显存、算子还是通信。",
+      "track_match": [
+        {
+          "path_prefix": "source-tracks/vllm/"
+        }
+      ],
+      "fallback_stage": "L6",
+      "stages": [
+        {
+          "id": "L1",
+          "dir": "L1-getting-started",
+          "title": "环境与起步",
+          "goal": "先把这棵树装起来，把目录地图和 V1 架构搞清楚，再跟着一次请求走完整条链路 —— 后面每一章都要在这棵树上指认函数。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/vllm/L1-getting-started/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "dir": "L2-engine-scheduling",
+          "title": "引擎与调度",
+          "goal": "前端进程和 EngineCore 进程怎么分工，以及调度器怎么把请求排进 batch：连续批处理、分块 prefill 与抢占信号。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/vllm/L2-engine-scheduling/"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "dir": "L3-kv-cache",
+          "title": "KV cache 与显存",
+          "goal": "显存账怎么算平：block 怎么管、前缀缓存怎么复用、显存不够时怎么抢占与恢复。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/vllm/L3-kv-cache/"
+            }
+          ]
+        },
+        {
+          "id": "L4",
+          "dir": "L4-model-execution",
+          "title": "模型执行与算子",
+          "goal": "权重怎么加载、attention 后端怎么按硬件挑、paged attention 与 CUDA 算子怎么接上。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/vllm/L4-model-execution/"
+            }
+          ]
+        },
+        {
+          "id": "L5",
+          "dir": "L5-distributed",
+          "title": "分布式与并行",
+          "goal": "一张卡放不下之后：张量并行怎么切、流水线并行怎么分段、多机怎么起、KV cache 怎么跨机传。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/vllm/L5-distributed/"
+            }
+          ]
+        },
+        {
+          "id": "L6",
+          "dir": "L6-serving-tuning",
+          "title": "服务化与调优",
+          "goal": "引擎怎么变成 OpenAI 兼容的服务，以及一次性能问题怎么从排队、调度、显存、算子到通信分层排查。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/vllm/L6-serving-tuning/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ai-stack",
+      "title": "AI 内容生产线",
+      "icon": "fas fa-project-diagram",
+      "summary": "内容生产拆成四个独立仓：aim 装人、aid 发图文、aiv 出视频、aiu 管上传——这套系统本身的分工与协作机制",
+      "audience": "想读懂或接手这套内容生产线的人：各仓怎么分工、靠什么协作、每一步为什么那样设计。",
+      "goal": "走完这条线，你能说清四个仓各自吃什么吐什么、缝在哪几个文件、失败时怎么报错，也能照着上手命令把线跑起来。",
+      "track_match": [
+        {
+          "path_prefix": "source-tracks/ai-stack/"
+        }
+      ],
+      "fallback_stage": "L2",
+      "stages": [
+        {
+          "id": "L1",
+          "dir": "L1-map",
+          "title": "仓群总览与协作缝",
+          "goal": "先看地图：四个仓的分工、依赖方向、每条缝的地址怎么写。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/ai-stack/L1-map/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "dir": "L2-repos",
+          "title": "四仓机制",
+          "goal": "逐仓拆输入、闸门、产物与实测口径，读完能自己上手跑。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/ai-stack/L2-repos/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ai-tools",
+      "title": "AI 与工具",
+      "icon": "fas fa-robot",
+      "summary": "先弄懂 AI 怎么工作，再把它变成你自己的杠杆",
+      "audience": "想把 AI 用进日常工作的人。默认你会用搜索和浏览器，还没系统用过 AI。",
+      "goal": "走完这条线，你知道 AI 到底怎么做到的，能挑出该用的那一款工具，也知道自己被它替代的是哪一段工作。",
+      "track_match": [
+        {
+          "path_prefix": "source-tracks/ai-tools/"
+        }
+      ],
+      "fallback_stage": "L3",
+      "stages": [
+        {
+          "id": "L1",
+          "dir": "L1-concepts",
+          "title": "AI 是什么、怎么工作的",
+          "goal": "先弄懂它到底怎么做到的 —— 不神秘化，也不妖魔化。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/ai-tools/L1-concepts/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "dir": "L2-toolbox",
+          "title": "AI 工具箱",
+          "goal": "把它接进你的日常：装好、配好、知道它能替人做哪一步。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/ai-tools/L2-toolbox/"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "dir": "L3-leverage",
+          "title": "把 AI 变成杠杆",
+          "goal": "从「用 AI 干活」到「靠 AI 放大自己的能力」—— 同样的时间，产出差一个量级。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/ai-tools/L3-leverage/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "platform-meta",
+      "title": "平台元数据",
+      "icon": "fas fa-cogs",
+      "summary": "这个站自己是怎么造出来的：内容模型、构建流水线、信息架构与内容治理。",
+      "audience": "想动手做一个内容站、或者想改这条流水线的人。",
+      "goal": "走完这条线，你知道一篇文章从母稿到页面要过哪几道工序，也能自己加一篇新文章并跑完全部闸门。",
+      "track_match": [
+        {
+          "path_prefix": "source-tracks/platform-meta/"
+        }
+      ],
+      "fallback_stage": "L4",
+      "stages": [
+        {
+          "id": "L2",
+          "dir": "L2-content-model",
+          "title": "内容模型",
+          "goal": "一个内容单元由哪些字段组成：哪些是白名单、哪些是推导出来的、哪些不许出现。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/platform-meta/L2-content-model/"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "dir": "L3-build-pipeline",
+          "title": "构建流水线与质量闸门",
+          "goal": "从 `docs/` 到 `public/`：同步、分类链、重定向、静态资源各走哪一步；以及源码引用这类承诺怎么让机器守着。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/platform-meta/L3-build-pipeline/"
+            }
+          ]
+        },
+        {
+          "id": "L4",
+          "dir": "L4-info-architecture",
+          "title": "信息架构与内容治理",
+          "goal": "分类树怎么长出来、分类与学习路径为什么是两条轴、物理目录怎么排；以及「机器替人记」的规则怎么落地。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/platform-meta/L4-info-architecture/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "reflections",
+      "title": "人生感悟",
+      "icon": "fas fa-feather-alt",
+      "summary": "一年一封的年度信，以及不为了什么而写下的字——这个站上唯一不讲机器的地方。",
+      "audience": "任何一个读者，包括站主自己。不需要任何技术背景。",
+      "goal": "让这个站除了讲清楚机器，也留一个地方看见自己：一年一封，不赶进度。",
+      "track_match": [
+        {
+          "path_prefix": "source-tracks/reflections/"
+        }
+      ],
+      "fallback_stage": "L1",
+      "stages": [
+        {
+          "id": "L1",
+          "dir": "L1-annual-letters",
+          "title": "年度信",
+          "goal": "每年年底一封信，由陪着干活的 AI 写给站主：观察、反驳、没机会说的话。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/reflections/L1-annual-letters/"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "dir": "L2-essays",
+          "title": "生活随笔",
+          "goal": "写下日常生活里的感触，也给往后的自己留几句话。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/reflections/L2-essays/"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "history": {
+    "id": "history",
+    "title": "历史学习路径",
+    "icon": "fas fa-archive",
+    "summary": "更早写下的六个合集。文章一篇没删，只是收进了一级页面之下 —— 内容还在，只是不再更新。",
+    "audience": "想翻旧账的人：当年的知识地图还完整地留着，按学科挑一个进去，照着它的系列表读。",
+    "goal": "这六个合集曾经是全站的主线，读完任何一条都能拿到一套完整的知识地图。它们现在不更新了，但**已有的内容仍然是可用的** —— 路径只是搬了家，没拆。",
+    "tracks": [
+      {
+        "id": "distributed",
+        "title": "分布式与集群",
+        "icon": "fas fa-sitemap",
+        "summary": "一致性协议、高可用选型，以及那些真在机房里的故障现场",
+        "audience": "做数据库/中间件高可用，或者想搞懂 Raft、DCF 这类协议的人。",
+        "goal": "走完这条线，你能说清一套分布式方案在网络分区下会怎么退化，能自己判断什么时候该上 Paxos/Raft，什么时候同步复制就够。",
+        "track_match": [
+          {
+            "path_prefix": "source-tracks/distributed/"
+          }
+        ],
+        "fallback_stage": "L4",
+        "stages": [
+          {
+            "id": "L1",
+            "dir": "L1-foundations",
+            "title": "分布式基础",
+            "goal": "先把问题定义清楚：分布式要解决什么、要付出什么。",
+            "match": [
+              {
+                "path_prefix": "source-tracks/distributed/L1-foundations/"
+              }
+            ]
+          },
+          {
+            "id": "L2",
+            "dir": "L2-consensus",
+            "title": "一致性协议",
+            "goal": "Raft 与 DCF 怎么选主、怎么记账、怎么在分区时保证不脑裂。",
+            "match": [
+              {
+                "path_prefix": "source-tracks/distributed/L2-consensus/"
+              }
+            ]
+          },
+          {
+            "id": "L3",
+            "dir": "L3-ha-and-dr",
+            "title": "高可用方案与选型",
+            "goal": "同城双活、两地三中心、主从切换 —— 每种方案的成本和故障半径。",
+            "match": [
+              {
+                "path_prefix": "source-tracks/distributed/L3-ha-and-dr/"
+              }
+            ]
+          },
+          {
+            "id": "L4",
+            "dir": "L4-field-notes",
+            "title": "实战与故障现场",
+            "goal": "真在机房里踩过的坑：仲裁怎么配、网络割裂了怎么办、多地多中心怎么落。",
+            "match": [
+              {
+                "path_prefix": "source-tracks/distributed/L4-field-notes/"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "linux",
+        "title": "Linux 与网络",
+        "icon": "fas fa-server",
+        "summary": "操作系统底座：内存、进程、内核模块，加上 TCP/IP 与网络协议",
+        "audience": "做底层开发、或者想把「性能问题」追到操作系统的人。",
+        "goal": "走完这条线，你能用 GDB 和 perf 把一个「系统卡了」的问题定位到具体的内核路径。",
+        "aliases": [
+          "linux-network"
+        ],
+        "track_match": [
+          {
+            "path_prefix": "source-tracks/linux/"
+          }
+        ],
+        "fallback_stage": "L5",
+        "stages": [
+          {
+            "id": "L1",
+            "dir": "L1-daily-ops",
+            "title": "Linux 入门与日常操作",
+            "goal": "命令、目录、脚本、SSH —— 每天都要用的那部分先扎实。",
+            "match": [
+              {
+                "path_prefix": "source-tracks/linux/L1-daily-ops/"
+              }
+            ]
+          },
+          {
+            "id": "L2",
+            "dir": "L2-memory-and-linking",
+            "title": "内存与动态链接",
+            "goal": "进程地址空间、分配器、库的装载与链接 —— 程序为什么会 OOM。",
+            "match": [
+              {
+                "path_prefix": "source-tracks/linux/L2-memory-and-linking/"
+              }
+            ]
+          },
+          {
+            "id": "L3",
+            "dir": "L3-kernel-internals",
+            "title": "内核机制与驱动",
+            "goal": "内核怎么调度、字符设备怎么写、模块怎么加载。",
+            "match": [
+              {
+                "path_prefix": "source-tracks/linux/L3-kernel-internals/"
+              }
+            ]
+          },
+          {
+            "id": "L4",
+            "dir": "L4-networking",
+            "title": "网络协议与抓包",
+            "goal": "TCP/IP 到底怎么跑，MTU 为什么会把人坑到外网不通。",
+            "match": [
+              {
+                "path_prefix": "source-tracks/linux/L4-networking/"
+              }
+            ]
+          },
+          {
+            "id": "L5",
+            "dir": "L5-filesystem",
+            "title": "存储与文件系统",
+            "goal": "本地文件怎么组织，NFS/Samba 怎么配。",
+            "match": [
+              {
+                "path_prefix": "source-tracks/linux/L5-filesystem/"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "dataplane",
+        "title": "数据面：DPDK · VPP",
+        "icon": "fas fa-bolt",
+        "summary": "用户态网卡、巨页、无锁队列，以及在这上面写业务",
+        "audience": "做网络设备、高性能网关或者音视频传输的人。",
+        "goal": "走完这条线，你能独立搭起一套 DPDK/VPP 环境，并说清楚每个性能瓶颈出在哪一层。",
+        "track_match": [
+          {
+            "path_prefix": "source-tracks/dataplane/"
+          }
+        ],
+        "fallback_stage": "L4",
+        "stages": [
+          {
+            "id": "L1",
+            "dir": "L1-environment",
+            "title": "环境与入门",
+            "goal": "先把环境搭起来，跑通第一个包。",
+            "match": [
+              {
+                "path_prefix": "source-tracks/dataplane/L1-environment/"
+              }
+            ]
+          },
+          {
+            "id": "L2",
+            "dir": "L2-architecture",
+            "title": "架构与核心数据结构",
+            "goal": "buffer、ring、vector 怎么串起来，报文在网卡和用户态之间怎么走。",
+            "match": [
+              {
+                "path_prefix": "source-tracks/dataplane/L2-architecture/"
+              }
+            ]
+          },
+          {
+            "id": "L3",
+            "dir": "L3-plugin-dev",
+            "title": "插件与业务开发",
+            "goal": "在这套栈上写出自己的转发/处理逻辑。",
+            "match": [
+              {
+                "path_prefix": "source-tracks/dataplane/L3-plugin-dev/"
+              }
+            ]
+          },
+          {
+            "id": "L4",
+            "dir": "L4-testing",
+            "title": "测试、验证与性能",
+            "goal": "压测怎么打、结果怎么读、瓶颈在哪一层。",
+            "match": [
+              {
+                "path_prefix": "source-tracks/dataplane/L4-testing/"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "engineering",
+        "title": "工程与语言",
+        "icon": "fas fa-code",
+        "summary": "语言、构建、容器、测试、前端 —— 写得出、交付得了",
+        "audience": "想补齐工程基本功，或者在陌生语言/工具链里快速上手的人。",
+        "goal": "走完这条线，你能在一天内跑起一个陌生语言的项目，能读懂它的构建脚本，并给它加上自动化测试。",
+        "track_match": [
+          {
+            "path_prefix": "source-tracks/engineering/"
+          }
+        ],
+        "fallback_stage": "L4",
+        "stages": [
+          {
+            "id": "L1",
+            "dir": "L1-basics",
+            "title": "计算机基础与语言入门",
+            "goal": "数据结构、编译工具链、内存、版本控制 —— 语言的底子和天天要用的那几个基础工具。",
+            "match": [
+              {
+                "path_prefix": "source-tracks/engineering/L1-basics/"
+              }
+            ]
+          },
+          {
+            "id": "L2",
+            "dir": "L2-tooling",
+            "title": "工程化：编译、测试、调试",
+            "goal": "Make/CMake、单测、调试器、代码注释工具。",
+            "match": [
+              {
+                "path_prefix": "source-tracks/engineering/L2-tooling/"
+              }
+            ]
+          },
+          {
+            "id": "L3",
+            "dir": "L3-container",
+            "title": "容器与环境",
+            "goal": "Docker 把环境问题关进盒子里；自建服务（code-server、媒体中心）也是这一层的事。",
+            "match": [
+              {
+                "path_prefix": "source-tracks/engineering/L3-container/"
+              }
+            ]
+          },
+          {
+            "id": "L4",
+            "dir": "L4-web",
+            "title": "Web、前端与搜索",
+            "goal": "前端框架、页面技术栈、Elasticsearch 文件搜索，以及上网和检索的工具。",
+            "match": [
+              {
+                "path_prefix": "source-tracks/engineering/L4-web/"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "life",
+        "title": "人生与成长",
+        "icon": "fas fa-yin-yang",
+        "summary": "学习方法、学业备考、经济周期与城市 —— 作为一个人的那部分",
+        "audience": "任何一个读者。这个合集不需要技术背景。",
+        "goal": "走完这条线，你能有一套自己的复习/学习方法，并对当下的经济周期和自己的处境有一个不靠情绪的判断。",
+        "track_match": [
+          {
+            "path_prefix": "source-tracks/life/"
+          }
+        ],
+        "fallback_stage": "L4",
+        "stages": [
+          {
+            "id": "L1",
+            "dir": "L1-learning-method",
+            "title": "学习方法与自我认知",
+            "goal": "先诊断再动手 —— 这一套框架在后面每一个合集里都能复用。",
+            "match": [
+              {
+                "path_prefix": "source-tracks/life/L1-learning-method/"
+              }
+            ]
+          },
+          {
+            "id": "L2",
+            "dir": "L2-exam-prep",
+            "title": "学业与备考",
+            "goal": "高考各科方法论、大学的自学与考试计划。",
+            "match": [
+              {
+                "path_prefix": "source-tracks/life/L2-exam-prep/"
+              }
+            ]
+          },
+          {
+            "id": "L3",
+            "dir": "L3-economy",
+            "title": "经济周期与自我经营",
+            "goal": "下行周期里怎么调整预期；股票与金融的基本观察方法。",
+            "match": [
+              {
+                "path_prefix": "source-tracks/life/L3-economy/"
+              }
+            ]
+          },
+          {
+            "id": "L4",
+            "dir": "L4-hometown",
+            "title": "家乡与私人记录",
+            "goal": "不为了什么而写的那部分。",
+            "match": [
+              {
+                "path_prefix": "source-tracks/life/L4-hometown/"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "blogging",
+        "title": "博客与站点",
+        "icon": "fas fa-pen-nib",
+        "summary": "把内容变成作品：建站、排版",
+        "audience": "想把自己的输出沉淀下来、并且让更多人看到的人。",
+        "goal": "走完这条线，你能独立搭起一个自己的站点，知道一篇文章该怎么排版与维护。",
+        "track_match": [
+          {
+            "path_prefix": "source-tracks/blogging/"
+          }
+        ],
+        "fallback_stage": "L2",
+        "stages": [
+          {
+            "id": "L1",
+            "dir": "L1-setup",
+            "title": "把站搭起来",
+            "goal": "选型、部署、域名 —— 从零到能访问。",
+            "match": [
+              {
+                "path_prefix": "source-tracks/blogging/L1-setup/"
+              }
+            ]
+          },
+          {
+            "id": "L2",
+            "dir": "L2-content",
+            "title": "内容与排版",
+            "goal": "Markdown、图、同名文章的多种版本怎么管。",
+            "match": [
+              {
+                "path_prefix": "source-tracks/blogging/L2-content/"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

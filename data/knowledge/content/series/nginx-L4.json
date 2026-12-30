@@ -1,0 +1,9 @@
+{
+  "id": "L4",
+  "collection_id": "nginx",
+  "title": "配置系统",
+  "summary": "配置文件怎么被切成 token、指令怎么注册与合并、server 与 location 怎么被选中。",
+  "learning_goal": "配置文件怎么被切成 token、指令怎么注册与合并、server 与 location 怎么被选中。",
+  "order": 30,
+  "status": "active"
+}

@@ -1,0 +1,233 @@
+#articleContent h1::before,
+#articleContent h2::before,
+#articleContent h3::before,
+#articleContent h4::before,
+#articleContent h5::before,
+#articleContent h6::before {
+    display: block;
+    content: " ";
+    height: 100px;
+    margin-top: -100px;
+    visibility: hidden;
+}
+
+#articleContent :focus {
+    outline: none;
+}
+
+/* 目录抽屉（2026-12-17）：正文恒全宽后目录不再占栅格列，改为右侧
+   fixed 抽屉，默认展开（2026-12-18 起，模板初始类带 expanded），点
+   按钮或点抽屉外任意处收起；浮在正文之上、不压缩正文。
+   <993px 由模板的 hide-on-med-and-down 整层隐藏。
+   z-index 89 的落位：正文卡片无 z-index（auto，在其上）、操作条 90、
+   目录钮/回顶部 998、导航 997、mermaid 蒙层 100000 —— 抽屉压得住
+   正文，又永远被悬浮控件压着，按钮随时点得到。 */
+#toc-aside {
+    display: none;
+    position: fixed;
+    top: 76px;
+    right: 16px;
+    z-index: 89;
+}
+
+#toc-aside.expanded {
+    display: block;
+}
+
+/* 目录列表自己限高滚动（title 约 74px + 顶距 76px，留出呼吸空间；
+   不要用 flex 撑满——自适应高度容器里 flex-basis 0 会把列表塌成零）。 */
+#toc-aside #toc-content {
+    max-height: calc(100vh - 220px);
+}
+
+.toc-widget {
+    width: 345px;
+    padding-left: 20px;
+}
+
+.toc-widget .toc-title {
+    padding: 35px 0 15px 17px;
+    font-size: 1.5rem;
+    font-weight: bold;
+    line-height: 1.5rem;
+}
+
+.toc-widget ol {
+    padding: 0;
+    list-style: none;
+}
+
+#toc-content {
+    padding-bottom: 30px;
+    overflow: auto;
+}
+
+#toc-content ol {
+    padding-left: 10px;
+}
+
+#toc-content ol li {
+    padding-left: 10px;
+}
+
+#toc-content .toc-link:hover {
+    color: #42b983;
+    font-weight: 700;
+    text-decoration: underline;
+}
+
+#toc-content .toc-link::before {
+    background-color: transparent;
+    max-height: 25px;
+
+    position: absolute;
+    right: 23.5vw;
+    display: block;
+}
+
+#toc-content .is-active-link {
+    color: #42b983;
+}
+
+/* 右下角是**两列**（2026-12-14，用户报「收藏和目录收起重合」）：
+   操作条（点赞/收藏/分享）贴角占 right:20px、纵向约 150px；本钮原先
+   贴边 right:15px bottom:76px 整个落进操作条的纵向跨度里，z-index
+   还更高，直接盖在收藏/分享上。挪到操作条左侧一列、与回顶部上下排：
+   right 88 = 操作条右缘 72 + 16 间距，bottom 88 = 回顶部顶 72 + 16。 */
+#floating-toc-btn {
+    position: fixed;
+    right: 88px;
+    bottom: 88px;
+    padding-top: 15px;
+    margin-bottom: 0;
+    z-index: 998;
+}
+
+#floating-toc-btn .btn-floating {
+    width: 48px;
+    height: 48px;
+}
+
+#floating-toc-btn .btn-floating i {
+    line-height: 48px;
+    font-size: 1.4rem;
+}
+
+/* === 文章页面包屑：合集 > 系列 > 本文（2026-12-10 三级导航） ============== */
+.post-breadcrumb {
+    font-size: 13px;
+    color: #78909c;
+    margin: 0 0 10px;
+    padding-left: 4px;
+}
+
+.post-breadcrumb a {
+    color: #009688;
+    font-weight: 600;
+}
+
+.post-breadcrumb a:hover {
+    text-decoration: underline;
+}
+
+.post-breadcrumb i {
+    margin: 0 6px;
+    font-size: 11px;
+}
+
+.post-breadcrumb span {
+    color: #546e7a;
+}
+
+/* === 系列感知上下篇(2026-12-10 三级导航) ================================ */
+.post-series-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 18px 0 6px;
+}
+
+.post-series-nav__item {
+    flex: 1 1 30%;
+    min-width: 200px;
+    padding: 10px 14px;
+    border: 1px solid rgba(0, 150, 136, .25);
+    border-radius: 8px;
+    color: inherit;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    transition: border-color .15s ease, background-color .15s ease;
+}
+
+.post-series-nav__item:hover {
+    border-color: #009688;
+    background: rgba(0, 150, 136, .05);
+    color: inherit;
+}
+
+.post-series-nav__label {
+    font-size: 12px;
+    color: #78909c;
+}
+
+.post-series-nav__title {
+    font-size: 14px;
+    font-weight: 600;
+    color: #009688;
+}
+
+.post-series-nav__item--home {
+    flex: 0 0 auto;
+    justify-content: center;
+}
+
+/* 阅读进度（2026-12-15 留存优化方案 §5.1）：「第 4 / 25 章」，挂在
+   「返回系列」那格下面，告诉读者这条系列还有多长。 */
+.post-series-nav__pos {
+    font-size: 12px;
+    color: #009688;
+    white-space: nowrap;
+}
+
+/* 前后系列：同一合集里读完这一段接着读哪一段 */
+.post-series-sibling {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 6px 0 18px;
+}
+
+.post-series-sibling__item {
+    flex: 1 1 30%;
+    min-width: 200px;
+    padding: 10px 14px;
+    border: 1px dashed rgba(0, 150, 136, .25);
+    border-radius: 8px;
+    color: inherit;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    transition: border-color .15s ease, background-color .15s ease;
+}
+
+.post-series-sibling__item:hover {
+    border-color: #009688;
+    background: rgba(0, 150, 136, .05);
+    color: inherit;
+}
+
+.post-series-sibling__label {
+    font-size: 12px;
+    color: #78909c;
+}
+
+.post-series-sibling__title {
+    font-size: 14px;
+    font-weight: 600;
+    color: #00796b;
+}
+
+.post-series-sibling__item--next {
+    text-align: right;
+}

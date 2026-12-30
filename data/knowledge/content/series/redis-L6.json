@@ -1,0 +1,9 @@
+{
+  "id": "L6",
+  "collection_id": "redis",
+  "title": "持久化与复制",
+  "summary": "数据怎么不丢：RDB 的磁盘格式与 fork 子进程、AOF 的多段式文件与重写、复制握手与 PSYNC 增量、复制积压缓冲区怎么支撑断线续传。",
+  "learning_goal": "数据怎么不丢：RDB 的磁盘格式与 fork 子进程、AOF 的多段式文件与重写、复制握手与 PSYNC 增量、复制积压缓冲区怎么支撑断线续传。",
+  "order": 50,
+  "status": "active"
+}

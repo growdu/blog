@@ -1,0 +1,9 @@
+{
+  "id": "L2",
+  "collection_id": "gpu-systems",
+  "title": "写你的第一个 CUDA kernel",
+  "summary": "跑通向量加，再写分块归约。用 CPU 结果做对照，排查越界、精度误差和竞态。",
+  "learning_goal": "跑通向量加，再写分块归约。用 CPU 结果做对照，排查越界、精度误差和竞态。",
+  "order": 10,
+  "status": "active"
+}

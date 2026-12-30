@@ -5,22 +5,36 @@ jsDelivr:
   url:
 
 # Custom site logo (replaces the default fox).  The image is copied
-# from <repo-root>/1.jpg into themes/matery/source/medias/logo.jpg by
+# from theme-assets/logo.jpg into themes/matery/source/medias/logo.jpg by
 # tools/patch-theme.py on every build, so this single path is enough.
 logo: /medias/logo.jpg
 
 
-# Hero typing animation strings (overrides theme defaults like
-# "从来没有真正的绝境, 只有心灵的迷途" with database-kernel content).
+# Hero typing animation strings — comprehensive site covering code, finance, philosophy, life.
 subtitle:
   enable: true
-  sub1: '读一行内核源码，写一段生产代码'
-  sub2: 'Read kernel source, ship production code'
+  sub1: '不过些许风霜罢了'
+  sub2: '技术、学习、实践'
+  sub3: '人生、哲学、金融与社会'
+  sub4: 'From kernels to markets, from tools to life'
   startDelay: 300
   typeSpeed: 80
   backSpeed: 30
   loop: true
   showCursor: true
+
+# Hero sub-description displayed below the typing animation.
+# Disabled on 2026-08-11 — hero now shows only title + motto.
+subDesc:
+  enable: false
+  text: '数据库内核 · 分布式系统 · 用户态协议 · 高性能网络 · 工具 / 视频 / 培训 · 股票 · 哲学 · 人生 · 社会'
+
+# Three-stage life motto (replaces the default "从来没有真正的绝境..." on the homepage).
+motto:
+  enable: true
+  texts:
+    - '山是山，水是水；山不是山，水不是水；山还是山，水还是水'
+
 
 # Navigation menu - matery expects objects with url + icon, not plain strings
 menu:
@@ -30,18 +44,33 @@ menu:
   归档:
     url: /archives/
     icon: fa-solid fa-archive
-  项目:
-    url: /projects/
-    icon: fa-solid fa-rocket
-  分类:
-    url: /categories/
-    icon: fa-solid fa-bookmark
-  数据库:
-    url: /database/
-    icon: fa-solid fa-database
-  标签:
-    url: /tags/
-    icon: fa-solid fa-tags
+  # 2026-12-15：最近更新进菜单（留存优化方案 §6 阶段A）—— 回访触达
+  # 需要一条常驻路径：新增文章自动收录、实质修订人工策展（台账
+  # data/updates.json），tools/build-updates.py 生成 /updates/ 页。
+  # 首页的「最近更新」条只放最近 3 条，完整列表从这进。
+  最近更新:
+    url: /updates/
+    icon: fa-solid fa-arrows-rotate
+  # 2026-11-27：学习路径进菜单。
+  # 之前它只能从首页的面板进 —— 站内没有任何一条常驻的路径通向它，
+  # 一张新页面（成长路线 /journey/）只会更没人看见。
+  # 这里放的是**按学科**的那一套（/learning/）；按顺序走的那一套
+  # （/journey/，成长路线）在首页面板的标题行里也有一份入口。
+  学习路径:
+    url: /learning/
+    icon: fa-solid fa-route
+  # 2026-12-18：阅读榜进菜单（/rank/）。合集、系列、文章三个粒度的
+  # 热度各排一条 —— 「站里哪篇最有人读」原来没有一处能回答，现在有。
+  # 数据是构建期快照（每天由 reading-rank.yml 定时刷新），页面本身
+  # 由 tools/build-reading-rank.py 在 sync 链上直出。
+  阅读榜:
+    url: /rank/
+    icon: fa-solid fa-ranking-star
+  # 2026-11-19：「分类」「标签」两项退休了 —— 分类页、标签页（/categories/、
+  # /tags/，以及它们底下的每个分类/标签子页）整套删掉了，菜单里留着
+  # 就是死链（而且那两个总览页本来就是 403）。
+  # 2026-12-12：「播客」与整条多平台线一起下线了 —— 期号区块（上一期 /
+  # 下一期）与播客 RSS（/feed.xml）随之退役；博客文章的订阅走 atom.xml。
   关于:
     url: /about/
     icon: fa-solid fa-user
@@ -82,22 +111,41 @@ video:
 # Gitalk comments (https://github.com/gitalk/gitalk)
 # Uses GitHub Issues - no extra services needed
 # Setup: 1) Go to GitHub Settings > Developer settings > OAuth Apps > New OAuth App
-#        2) Homepage URL: https://growdu.github.io/blog/
-#        3) Callback URL: https://growdu.github.io/blog/
+#        2) Homepage URL: https://growdu.cn/
+#        3) Callback URL: https://growdu.cn/
 #        4) Copy Client ID and generate Client Secret
+# Gitalk client IDs / secrets are injected at build time by .github/workflows/hexo.yml
+# __GITALK_CN_CLIENT_ID__       => https://growdu.cn
+# __GITALK_CN_CLIENT_SECRET__   => https://growdu.cn
+# __GITALK_PAGES_CLIENT_ID__    => https://growdu.github.io/blog
+# __GITALK_PAGES_CLIENT_SECRET__=> https://growdu.github.io/blog
 gitalk:
   enable: true
-  clientID: "Ov23liyvdyO0U0lfqI2u"
-  clientSecret: "__GITALK_CLIENT_SECRET__"
+  clientID: "__GITALK_CN_CLIENT_ID__"
+  clientSecret: "__GITALK_CN_CLIENT_SECRET__"
+  repo: blog
+  owner: growdu
+
+gitalk_pages:
+  enable: true
+  clientID: "__GITALK_PAGES_CLIENT_ID__"
+  clientSecret: "__GITALK_PAGES_CLIENT_SECRET__"
   repo: blog
   owner: growdu
 
 # Social links (displayed on homepage cover and footer)
 # Format: key: url  (icon is auto-derived from key name by the theme)
+# 注意：email 填裸地址即可，模板会自己补 mailto: 前缀（填全了会变成 mailto:mailto:）；
+# qq 只收裸 QQ 号：图标悬停显示号码，不拼任何临时会话/加好友链接。
 socialLink:
   github: https://github.com/growdu
-  email: mailto:growdu@gmail.com
-  qq: http://wpa.qq.com/msgrd?v=3&uin=2689304284&site=qq&menu=yes
+  email: growdu@gmail.com
+  qq: 2689304284
+
+# Fork Me on GitHub 角标：右上角 github-corner 折角 + 移动端侧栏入口。
+# 2026-12-13 移除——仓库入口留在页脚 socialLink.github 与首页第二按钮即可。
+githubLink:
+  enable: false
 
 # GitHub link on homepage cover (next to "开始阅读" button)
 github:
@@ -109,24 +157,273 @@ wordcount:
   enable: true
   post_wordcount: true
 
-# Site-level PV/UV via api.counterapi.dev (replaces busuanzi.ibruce.info
-# which is frequently blocked / slow from mainland China networks).
-# PV increments on every page load; UV increments once per visitor per day
-# via localStorage.
+# Toggles the site-wide and per-page counters injected by patch-theme.py.
+# 2026-12-12: Vercount (cn.vercount.one) is the only counter source —
+# protocol-compatible with Busuanzi, fills the same busuanzi_container_* /
+# busuanzi_value_* IDs. Busuanzi itself is fully retired (data endpoint dead);
+# keep its domain off the pages even if it ever comes back, or hits get
+# counted twice.
 siteCounter:
   enable: true
-  namespace: growdu-blog
-  pvKey: site-pv
-  uvKey: site-uv
 
-# Backwards-compatible flag kept so the theme's default footer.ejs does not
-# try to load the busuanzi.pure.mini.js script (we inject our own counter).
+# Keep Matery's local Busuanzi loader disabled; patch-theme.py injects the
+# Vercount loader once, avoiding a duplicate request.
 busuanziStatistics:
   enable: false
 
 postInfo:
   readCount: true
+  wordCount: true
+  min2read: true
+  totalCount: true   # 站点总字数（在 footer.ejs copy-right 容器内显示）
 
 # Table of contents on post pages (floating button + slide-out panel)
 toc:
   enable: true
+
+# Reward / 打赏
+# WeChat and Alipay QR codes live in theme-assets/reward/ (weixin.jpg,
+# zhifubao.jpg, gzh.jpg) and are published into
+# themes/matery/source/medias/reward/ by patch-theme.py section 1.7
+# on every build.
+reward:
+  enable: true
+  title: 您的支持是我持续更新的最大动力
+  wechat: /medias/reward/weixin.jpg
+  alipay: /medias/reward/zhifubao.jpg
+
+# Disable Tencent Captcha (not used)
+tcaptcha:
+  enable: false
+
+# Disable click love effect
+clicklove:
+  enable: false
+
+# ─── Footer subscribe card ────────────────────────────────────────
+# Each field is optional. RSS is shown by default unless rss: false.
+# Fill in your real handles — leave empty to hide that chip.
+subscribe:
+  rss: true
+  # 知乎主页 (or any platform)
+  zhihu: 'https://www.zhihu.com/people/duan-ying-tian-82'
+  # GitHub 主页
+  github: 'https://github.com/growdu'
+  # 联系邮箱
+  email: 'growdu@gmail.com'
+
+# ─── Personal profile (overrides theme defaults) ───────────────
+# Source: ~/Documents/jianli/段应寿的求职简历.pdf + 新增经历（海量数据 / 电科金仓）
+# 头像: /medias/avatar.jpg (theme-assets/logo.jpg copied to themes/matery/source/medias/avatar.jpg by patch-theme.py)
+profile:
+  avatar: /medias/avatar.jpg
+  career: 数据库内核开发专家 / 架构师
+  introduction: ''
+
+# 我的时间线 (在「关于我」标题下渲染时间线式个人履历)
+myTimeline:
+  enable: true
+  data:
+    - period: '2026.03 - 至今'
+      title: 海量数据 · 数据库内核开发专家
+      desc: 主导 PostgreSQL 逻辑复制 DDL 同步架构与 DDL replay 框架，负责跨 PG / SQL Server 双模式的端到端一致性。
+    - period: '2022.04 - 2026.03'
+      title: 电科金仓 · 高级软件工程师 / 架构师
+      desc: 主导两地三中心 / 三地五中心金融级高可用数据库集群的设计与实现，RTO≈0、RPO=0。
+    - period: '2020.03 - 2022.04'
+      title: 华为云应用平台部 · 底层软件工程师
+      desc: 基于 DPDK / AF_XDP 实现用户态 TCP/UDP 代理与高精度测试，跨 arm64 / x86_64 双平台落地。
+    - period: '2018.07 - 2020.03'
+      title: 恒生聚源数据服务有限公司 · 后端工程师
+      desc: 主导文件工厂架构与 PDF 表格识别模块，配合 pdfbox / xpdf 完成多格式解析流水线。
+    - period: '2014 - 2018'
+      title: 合肥工业大学 · 机械设计制造及其自动化（本科）
+      desc: 主修机械设计制造及其自动化，获工大图书王称号、全国大学生数学建模大赛省级二等奖。
+
+# 我的项目 (在关于页面渲染项目卡片)
+myProjects:
+  enable: true
+  data:
+    PostgreSQL 逻辑复制 DDL 同步:
+      icon: fas fa-database
+      iconBackground: 'linear-gradient(to bottom right, #3367D6 0%, #0084FF 100%)'
+      url: 'https://github.com/growdu/blog'
+      time: '2024.06 - 至今'
+      company: 海量数据
+      role: 数据库内核开发专家 / 主架构师
+      desc: 在海量数据主导 PostgreSQL 逻辑复制 DDL 同步架构的设计与实现，目标是让逻辑复制在 DDL 场景下也能做到端到端一致。
+      achievements:
+        - 设计并实现跨 PG / SQL Server 双模式的逻辑复制 DDL 同步通道
+        - 主导 DDL replay 框架落地，把任意 DDL 翻译为逻辑解码可消费的子操作序列
+        - 配合 logical_decode 子模块完成 13 篇源码修炼系列文章的实战沉淀
+      tech: 'C / PostgreSQL 内核 / 逻辑解码 / libpq / Raft'
+    电科金仓两地三中心:
+      icon: fas fa-network-wired
+      iconBackground: 'linear-gradient(to bottom right, #F06292 0%, #EF5350 100%)'
+      url: 'https://github.com/growdu/blog'
+      time: '2022.04 - 2026.03'
+      company: 电科金仓
+      role: 高级软件工程师 / 架构师
+      desc: 主导两地三中心金融级高可用数据库集群的架构设计与核心模块开发，覆盖同城主备、异地灾备与仲裁切换。
+      achievements:
+        - 基于 Raft + epoll + Protobuf 设计分布式元信息存储系统
+        - 实现 RTO≈0、RPO=0 的金融级切换能力，支持三地五中心扩展
+        - 在金融、政务等核心场景完成多次生产级演练与上线
+      tech: 'C/C++ / Raft / Protobuf / epoll / PostgreSQL 衍生内核'
+    高性能协议栈测试仪:
+      icon: fas fa-bolt
+      iconBackground: 'linear-gradient(to bottom right, #FF9966 0%, #FF5E62 100%)'
+      url: 'https://github.com/growdu/blog'
+      time: '2020.03 - 2022.04'
+      company: 华为云应用平台部
+      role: 底层软件工程师
+      desc: 基于 DPDK / AF_XDP 实现用户态 TCP/UDP 代理与高精度测试工具，绕过内核协议栈完整跑通 TCP 状态机。
+      achievements:
+        - 完整实现 TCP 三次握手 / 保活 / 四次挥手，状态机跨平台稳定
+        - 高精度时延与高精度均匀发包能力，用于 5G / 4G / 3G 合法监听协议验证
+        - 在 arm64 / x86_64 双平台落地，配套 wireshark 抓包分析工具链
+      tech: 'C / DPDK / AF_XDP / linux (arm/x86) / cmake / wireshark'
+    恒生聚源文件工厂:
+      icon: fas fa-file-alt
+      iconBackground: 'linear-gradient(to bottom right, #6A5ACD 0%, #9370DB 100%)'
+      url: 'https://github.com/growdu/blog'
+      time: '2018.07 - 2020.03'
+      company: 恒生聚源数据服务有限公司
+      role: 后端工程师
+      desc: 通用文件解析与提取平台，覆盖 PDF / Office / 金融文档等格式的结构化抽取与对外服务化。
+      achievements:
+        - 主导文件工厂架构设计，把多格式解析统一为插件化的流水线
+        - 落地 PDF 表格识别模块，配合 pdfbox / xpdf 完成版面还原
+        - 通过 restful API 对外提供文件解析能力，支撑下游业务系统
+      tech: 'Java / dotnet / pdfbox / xpdf / restful API'
+    oh-my-code:
+      icon: fab fa-docker
+      iconBackground: 'linear-gradient(to bottom right, #2496ED 0%, #41B883 100%)'
+      url: 'https://github.com/growdu/oh-my-code'
+      time: '2023 - 至今'
+      company: 个人项目
+      role: 作者
+      desc: 用 Docker 把研发编译环境虚拟化，集成 code-server、C 编译环境等常用组件，让编程随时随地开始。
+      achievements:
+        - 一条命令拉起 code-server + C 编译环境的开发容器
+        - 沉淀常用工具脚本与 dotfiles，避免换机就要重新折腾
+      tech: 'Docker / code-server / shell / dotfiles'
+    oh-my-search:
+      icon: fas fa-search
+      iconBackground: 'linear-gradient(to bottom right, #29B6F6 0%, #1E88E5 100%)'
+      url: 'https://github.com/growdu/oh-my-search'
+      time: '2024 - 至今'
+      company: 个人项目
+      role: 作者
+      desc: 用 Elasticsearch + search-ui 搭建个人搜索引擎，快速查找资源与文件。
+      achievements:
+        - 用 ES 聚合本地 + 网盘 + 笔记三处资源，统一搜索入口
+        - search-ui 提供可定制的前端，开箱即用
+      tech: 'Elasticsearch / search-ui / Docker'
+
+# 专业技能 (在关于页面渲染进度条)
+mySkills:
+  enable: true
+  data:
+    PostgreSQL 内核:
+      background: 'linear-gradient(to right, #336791 0%, #4B8BBE 100%)'
+      percent: 90%
+    分布式 / 高可用架构:
+      background: 'linear-gradient(to right, #FF0066 0%, #FF00CC 100%)'
+      percent: 90%
+    DPDK / 用户态协议栈:
+      background: 'linear-gradient(to right, #FF9900 0%, #FFCC00 100%)'
+      percent: 88%
+    TCP/IP 内核协议栈:
+      background: 'linear-gradient(to right, #2196F3 0%, #42A5F5 100%)'
+      percent: 88%
+    C / C++ 系统编程:
+      background: 'linear-gradient(to right, #00599C 0%, #004482 100%)'
+      percent: 85%
+    Linux 内核:
+      background: 'linear-gradient(to right, #FCC624 0%, #FFB900 100%)'
+      percent: 80%
+    Go / Python:
+      background: 'linear-gradient(to right, #00ADD8 0%, #5DC9E2 100%)'
+      percent: 75%
+    Docker / 容器化:
+      background: 'linear-gradient(to right, #2496ED 0%, #41B883 100%)'
+      percent: 80%
+
+# 教育背景 (在关于页面渲染学历卡片)
+myEducation:
+  enable: true
+  data:
+    - school: 合肥工业大学
+      major: 机械设计制造及其自动化
+      degree: 本科
+      period: '2014 - 2018'
+      honor: 工大图书王
+    - school: 腾冲市第一中学
+      major: 高中
+      degree: 高中
+      period: '2012 - 2014'
+
+# 个人荣誉 (在关于页面渲染荣誉列表)
+myHonors:
+  enable: true
+  data:
+    - name: 全国大学生数学建模大赛
+      level: 省级 二等奖
+      year: '2017'
+    - name: 合肥工业大学数学建模竞赛
+      level: 校级 二等奖
+      year: '2017'
+    - name: 合肥工业大学工大图书王
+      level: 校级 称号
+      year: '2017'
+    - name: 太极集团最佳新人
+      level: 集团级 称号
+      year: ''
+    - name: 太极集团年度杰出青年
+      level: 集团级 称号
+      year: ''
+
+# mermaid 图。
+#
+# 加载方式：patch-theme.py 把 loader 注入到 layout.ejs 的 </body> 之前，
+# loader 先检查页面上是否存在 .mermaid 容器，没有就完全不下载 mermaid。
+# 因此只有真正含图的 138 个页面会拉取这 3.3 MB 的库（此前是全站每个页面
+# 都加载，且文章页会重复加载两次）。
+#
+# options 下的布局参数会传给 mermaid.initialize()，用于压缩图表占用的版面：
+# mermaid 默认 nodeSpacing/rankSpacing 都是 50、padding 15，实测把 docs/ 里
+# 60 张真实图表的高度压掉约 18%、面积压掉约 23%。
+mermaid:
+  enable: true
+  version: 'latest'
+  options:
+    # 实际渲染用的主题。主题自带的 layout.ejs 里硬编码了 'forest'，而
+    # 这里的取值此前从未生效过；现在以本配置为准。
+    theme: 'forest'
+    # flowchart 布局密度
+    nodeSpacing: 30
+    rankSpacing: 30
+    padding: 10
+    wrappingWidth: 220
+    # sequenceDiagram 布局（不开启 wrap：开启后消息换行会让图反而变高 11%）
+    diagramMarginX: 8
+    actorMargin: 30
+    boxMargin: 4
+
+# 主题默认 libs.js.mermaid 指向 /libs/mermaid/mermaid.min.js (复数)，
+# 但 copy-vendor.py 把 mermaid 复制到 source/lib/mermaid/ (单数)，
+# Hexo 又按 source/ 路径生成 /lib/... 部署。统一覆盖为单数 /lib/ 路径。
+libs:
+  js:
+    mermaid: /lib/mermaid/mermaid.min.js
+  css:
+    # 首页首屏的新样式（docs/source-tracks/blogging/L1-setup/重构方案.md §5.4：新 CSS 不再塞进 patch-theme.py）
+    tech: /css/tech.css
+
+# 公网备案 (页脚显示，需 theme.icp.enable 为 true 才会渲染)
+# 图标: themes/matery/source/medias/icp.png (主题自带)
+icp:
+  enable: true
+  url: https://beian.miit.gov.cn/
+  text: 滇ICP备2026016996号-1

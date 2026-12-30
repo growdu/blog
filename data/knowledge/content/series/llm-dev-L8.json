@@ -1,0 +1,9 @@
+{
+  "id": "L8",
+  "collection_id": "llm-dev",
+  "title": "多模态与实时交互",
+  "summary": "让模型看得见、听得见、说得出来：图像与文档怎么送进去、token 代价怎么算、语音与实时对话怎么接。",
+  "learning_goal": "让模型看得见、听得见、说得出来：图像与文档怎么送进去、token 代价怎么算、语音与实时对话怎么接。",
+  "order": 80,
+  "status": "active"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "L3",
+  "collection_id": "redis",
+  "title": "数据结构与编码",
+  "summary": "一个 key 在内存里到底长什么样：这棵树的新 dict（bucket + child bucket 链）与 kvstore 怎么组织键空间，listpack / quicklist / intset 这几个紧凑容器各是什么形状，编码转换的阈值从哪来、转换在哪个函数里做。",
+  "learning_goal": "一个 key 在内存里到底长什么样：这棵树的新 dict（bucket + child bucket 链）与 kvstore 怎么组织键空间，listpack / quicklist / intset 这几个紧凑容器各是什么形状，编码转换的阈值从哪来、转换在哪个函数里做。",
+  "order": 20,
+  "status": "active"
+}

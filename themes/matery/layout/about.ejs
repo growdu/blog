@@ -1,0 +1,63 @@
+<style type="text/css">
+    /* don't remove. */
+    .about-cover {
+        height: 35vh;
+    }
+</style>
+
+<div class="bg-cover pd-header about-cover">
+    <div class="container"></div>
+</div>
+<% if (theme.banner.enable) { %>
+<script>
+    var bannerUrl = "<%- theme.jsDelivr.url %><%- url_for('/medias/banner/') %>" + new Date().getDay() + '.jpg';
+    $('.bg-cover.about-cover').css('background-image', 'url(' + bannerUrl + ')');
+</script>
+<% } %>
+
+<main class="content">
+
+    <div id="aboutme" class="container about-container">
+        <div class="card">
+            <div class="card-content">
+                <div class="row">
+                    <div class="post-statis col l4 hide-on-med-and-down" data-aos="zoom-in-right">
+                        <%- partial('_partial/post-statis') %>
+                    </div>
+                    <div class="col s12 m12 l4">
+                        <div class="profile center-align">
+                            <a class="avatar about-avatar-link" href="<%- url_for('/about/') %>" aria-label="访问关于我页面">
+                                <img src="<%- theme.jsDelivr.url %><%- url_for(theme.profile.avatar) %>" alt="<%- config.author %>"
+                                     class="circle responsive-img avatar-img">
+                            </a>
+                            <div class="author">
+                                <div class="post-statis hide-on-large-only" data-aos="zoom-in-right">
+                                    <%- partial('_partial/post-statis') %>
+                                </div>
+                                <a class="title about-author-link" href="<%- url_for('/about/') %>"><%- config.author %></a>
+                                <div class="career"><%- theme.profile.career %></div>
+                                <div class="social-link hide-on-large-only" data-aos="zoom-in-left">
+                                    <%- partial('_partial/social-link') %>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col l4 hide-on-med-and-down" data-aos="zoom-in-left">
+                        <div class="social-link">
+                            <%- partial('_partial/social-link') %>
+                        </div>
+                    </div>
+                </div>
+
+                <% if (theme.profile.introduction && theme.profile.introduction.length > 0) { %>
+                <div class="introduction center-align" data-aos="fade-up"><%- theme.profile.introduction %></div>
+                <% } %>
+
+                <div class="about-content">
+                    <%- page.content %>
+                </div>
+                
+            </div>
+        </div>
+    </div>
+</main>
