@@ -115,6 +115,7 @@ def course_guides(collections, series, courses, entries, labs):
         order = [cid+'/'+sid for sid in collection['series_order']]
         for i, group in enumerate(order):
             courses[group]['collection'] = collection['title']
+            courses[group]['series'] = series[group]['title']
             exercises = [dict(id=k, title=labs[k]['title'], url=rooted_path(href))
                          for k, href in entries[group]]
             guides[group] = dict(goal=series[group].get('learning_goal'), labs=exercises,

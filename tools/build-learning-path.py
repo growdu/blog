@@ -585,6 +585,7 @@ def render_track(track: dict) -> str:
         "layout: learning",
         "study_view: collection",
         f"collection_id: {cid}",
+        "description: " + json.dumps((meta or {}).get("summary") or track.get("description") or track["title"], ensure_ascii=False),
         "---",
         "",
         "# %s" % track["title"],
