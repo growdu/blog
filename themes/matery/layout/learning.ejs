@@ -55,3 +55,14 @@
     </div>
   </div>
 </main>
+<% if (page.update_batches) { %>
+<script>
+  // 首页摘要直达对应批次；没有脚本时仍可通过原生 details 展开。
+  function openUpdateBatch() {
+    const target = document.getElementById(location.hash.slice(1));
+    if (target && target.matches('details.update-batch')) target.open = true;
+  }
+  openUpdateBatch();
+  window.addEventListener('hashchange', openUpdateBatch);
+</script>
+<% } %>

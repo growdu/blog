@@ -304,6 +304,7 @@ def docs_corpus(docs_dir: Path = DOCS_DIR) -> list[dict]:
                 flat = os.path.join(fdir, stem) if fdir and fdir != "." else stem
             posts.append({
                 "rel": flat.replace(os.sep, "/"),
+                "source": rel.replace(os.sep, "/"),
                 "title": os.path.splitext(name)[0],
                 "date": "",
                 "categories": [],

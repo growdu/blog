@@ -19,10 +19,14 @@
 | `redirects.json` | 旧 URL → 新 URL 的重定向表 | `tools/migrate-tree.py`（迁移时重写） | 能 —— 带日期的键要手工补 |
 | `retired-taxonomy-paths.json` | 历史上用过、现在没有文章归进去的分类名 | 人写 | 能 |
 | `habits.json` | 首页「打卡习惯」卡的数据 | `tools/sync-hexo.py`（复制进 source/_data） | **能** |
-| `updates.json` | 「最近更新」的**实质修订**台账（新增文章不进这里，`tools/build-updates.py` 自动从语料收；收录标准见文件头 `_comment`） | `tools/build-updates.py`（读；生成 /updates/ 页与首页更新条数据） | **能** —— 给既有文章补新章节、重大重写才记一条 |
+| `updates.json` | 「最近更新」人工补充项（规则见下） | `tools/build-updates.py` 读 Git 历史和这份表，生成 `/updates/` 与首页摘要 | **能** —— 只补说明、补漏或排除误报 |
 | `view-counts.json` | 阅读量快照：路径（主站挂载点为空）→ Vercount page_pv，`tools/build-reading-rank.py` 读它直出 /rank/ 页。vercount 按 IP 限流 80 次/分钟，全量查询由定时工作流 `reading-rank.yml` 每天跑一次落盘。快照里是**每个地址各自**的次数；榜单上的系列/合集次数是聚合值（系列 = 目录页 + 该系列全部文章；合集 = 目录页 + 该合集全部系列），聚合在渲染时算，不回写快照 | `tools/build-reading-rank.py refresh` | **不能** —— 手改会被下一轮刷新覆盖；口径见工具文件头 |
 | `postgresql-substages.json` | postgresql 合集的子阶段定义 | 2026-12 的重排工具生成（已完成使命并移除） | 不要手改 |
 | `pgvector-opclasses.json` | pgvector 索引算子清单 | `tests/test_pgvector_track.py`（对照文档） | **能** |
+
+**最近更新**：`npm run sync` 从 HEAD 往前读 30 天主线历史（完整检出，合并与第一父提交比较）。按北京时间和提交批次排序；同日同页合并，保留最新时刻，新文或实验标识不被修订覆盖。新合集、系列看 `learning-path.json` 新增的 ID；文章看 `docs/`，实验看新增的 `/labs/` 链接或 `data-gpu-lab`。忽略标题、元数据、链接目标和排版后，正文增减约 80 字或等量重写才自动记修订。窗口外的文章沿用原发布日期；更新不改永久链接。`/updates/` 展示最近 50 批，首页选 3 批，同日优先展示新合集。
+
+少量但重要的结论修正、合集改版可手动补入 `updates`，也可以给自动记录补 `note`；误报在 `exclude` 里填 `{"date":"2026-12-29","url":"/learning/algorithms/"}`。日期是更新日，不一定是 URL 中的日期。提交后跑 `npm run sync` 查看生成结果；`python3 tools/build-updates.py --check` 只检查，不写文件。
 
 > 重定向表里的**带日期的键**（`2022/10/25/…` 那种）是手工补的：合并重复文章时，
 > 新文件的日期对不上旧 URL 的日期段，得手写日期才落得准。历次迁移工具重写这张表时

@@ -758,10 +758,24 @@ body.DarkMode .learning-path__all-link:focus-visible {
   background: rgba(77, 182, 172, .20);
 }
 
+/* /updates/ 上同批次的文章折叠展示。锚点避开固定导航栏。 */
+.update-batch {
+  scroll-margin-top: 80px;
+  margin: .6rem 0;
+}
+.update-batch > summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: .4rem 0;
+}
+.update-batch:target > summary {
+  border-left: 3px solid #009688;
+  padding-left: .6rem;
+}
+
 /* --- 首页「最近更新」条（留存优化方案 §5.4 / §6 阶段A，2026-12-15） -----
-   习惯条与学习路径面板之间的回访入口：新增文章自动收录 + 实质修订人工
-   台账（data/updates.json），tools/build-updates.py 编译成
-   source/_data/updates.json。条上只列最近 3 条，完整列表在 /updates/。
+   习惯条与学习路径面板之间的回访入口。tools/build-updates.py 按主线提交
+   生成 source/_data/updates.json。只列 3 条摘要，完整列表在 /updates/。
 
    一屏预算：在一屏 flex 列里它是定高块（body.home-page 那段给它
    flex: 0 0 auto），视口矮（≤ 899px）整条隐藏 —— 合集卡片的一屏排布
@@ -834,7 +848,7 @@ body.DarkMode .learning-path__all-link:focus-visible {
   font-size: 11.5px;
   line-height: 1.5;
 }
-.home-updates__kind--new {
+.home-updates__kind:not(.home-updates__kind--revision) {
   color: #00796b;
   background: rgba(0, 150, 136, .12);
 }
@@ -872,7 +886,7 @@ body.DarkMode .home-updates__heading {
 body.DarkMode .home-updates__row {
   border-top-color: rgba(223, 230, 234, .12);
 }
-body.DarkMode .home-updates__kind--new {
+body.DarkMode .home-updates__kind:not(.home-updates__kind--revision) {
   color: #4db6ac;
   background: rgba(77, 182, 172, .15);
 }
