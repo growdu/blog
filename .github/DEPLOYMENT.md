@@ -6,7 +6,7 @@
 
 1. **按已暴露处置历史数据。** 清点并删除历史私密构建包，包括原 `vip-service-data`；确认公开日志、缓存和旧 release 的可见范围。撤销两个旧 Gitalk OAuth 应用的 client secret，移除 `GITALK_CN_*`、`GITALK_PAGES_*`，刷新可能留存旧页面或脚本的缓存。撤销下载权限不能追回已下载副本；在受信环境评估并轮换曾进入旧包的内容密钥及支付、邀请等凭证，检查题库和授权记录。不要把新密钥提交给本仓。
 2. **把解锁服务交给私有发布流程。** 先在私有仓、受管服务器或受信管理机准备服务代码、题库、内容密钥、按需支付和邀请配置。核对现有服务的运行账号、数据目录与反向代理；备份并保留签名密钥、订单、凭据吊销和兑换状态，不能用静态包覆盖运行数据。服务目录必须在 HTTP 根和静态发布账号的写权限之外；限制数据为服务账号可读，取消静态发布账号的服务重启权限。仅由私有流程更新、重启并检查本机 `/healthz`，用测试授权验证新旧读者的解锁。旧说明中“公开 CI 同步服务和数据”的步骤已废止。**不要先停当前服务**。
-3. 在 GitHub **Settings → Environments → production** 限定仅 `master` 部署，配置必需审批人并保护 `master`，尤其审查 workflow、依赖和构建工具改动。将下表中的 Secrets 放在该环境，确认可用后移除旧仓库级副本。迁移期 `hexo.yml` 只向主站调用显式传递仓库级 `DEPLOY_SSH_KEY` 和 `DEPLOY_VIP_KEY`，不使用 `secrets: inherit`；仅 `production` 发布任务引用这两项，PR 和镜像不接收。环境中同名值优先，待两项均迁入环境且验证成功，移除仓库级副本和过渡映射。GitHub Pages 用 `github-pages` 环境，发布来源为 Actions。
+3. 在 GitHub **Settings → Environments → production** 限定仅 `master` 部署，配置必需审批人并保护 `master`，尤其审查 workflow、依赖和构建工具改动。将下表中的 Secrets 放在该环境，确认可用后移除旧仓库级副本。`hexo.yml` 的 `deploy-server` 直接绑定 `production`，不经 `workflow_call` 转发凭据。迁移期间两把部署私钥可使用同名仓库级配置，环境级同名配置优先。公共构建、PR 和镜像不引用这些凭据。GitHub Pages 用 `github-pages` 环境，发布来源为 Actions。
 
    | 环境 Secret | 含义与权限 |
    | --- | --- |
@@ -20,7 +20,7 @@
 ## 每次发布
 
 - `master` 推送或手动运行 `hexo.yml`（分支选 `master`），调用同一 SHA 的 `site-guard.yml`：Node 22、`npm ci`、Python 3.12，运行实验测试；另一路先 `npm run build:public`（含 sync）和知识覆盖校验，使用 Chrome 渲染成品中的 Mermaid 图，再跑完整 pytest（含 bootstrap）。任一失败两个站点均不发布。阅读榜刷新仍由 `reading-rank.yml` 显式触发此入口。
-- 通过后，`deploy-growdu-cn` 与 `deploy-github-pages` 分组调用 `deploy-site.yml`。同组不取消运行中的版本、只保留最新等待项；两站互不等待。实际执行的 job 均限时 30 分钟。`production` 审批等待不占镜像组。不要批准过期的旧运行或并行重跑旧提交。
+- 通过后，两站分别调用 `deploy-site.yml` 公开构建。主站由 `hexo.yml` 的 `deploy-server` 独立发布，镜像在可复用工作流内发布。两组发布锁为 `deploy-growdu-cn` 与 `deploy-github-pages`。同组不取消运行中的版本、只保留最新等待项；两站互不等待。实际执行的 job 均限时 30 分钟。`production` 审批等待不占镜像组。不要批准过期的旧运行或并行重跑旧提交。
 - 两站分别设置 `https://growdu.cn` + `/` 和 `https://growdu.github.io/blog` + `/blog/`，再调用 `npm run build:public`。公共产物校验、SW/首页版本、XML 检查失败即停止；字体裁剪与依赖审计只发告警。公开仓 artifact 只能是检查过的静态公开目录，**包括主站包也不含 VIP**。
 - 主站发布 job 用当前仓库的短期 `issues: write` 权限按原 `page.path` 的 `p数字` 标签初始化讨论，两站都链接到同一公开 Issue 搜索（含关闭的讨论）。无需客户端授权；阅读在 GitHub，留言在那里登录。只有主站发布 job 从私仓读取必要构建输入，生成落地、解锁、密文阅读页，检查后清除私有工作副本。它只 rsync 静态目录，复用上版未变文件，原子切换 `current`，保留最近十版。没有私密 artifact、服务部署或服务重启。镜像仅用 Pages 与 OIDC 写权限发布。
 
