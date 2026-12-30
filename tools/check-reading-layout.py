@@ -36,6 +36,16 @@ def check(chrome, url):
         expect(fits)
         expect('document.querySelector(".stat-card").getBoundingClientRect().top >= '
                'document.querySelector("#headNav").getBoundingClientRect().bottom')
+        if w < 600:
+            expect('document.querySelector(".lane-card").getBoundingClientRect().bottom <= innerHeight')
+    resize(390, 844)
+    chrome.eval('document.querySelector(".habits__compact").click()')
+    expect('document.querySelector(".habits__ladder").offsetHeight > 0')
+    chrome.eval('document.querySelector(".habits__compact").click()')
+    expect('!document.querySelector(".habits__ladder").offsetHeight')
+    chrome.eval('document.querySelector(".lane-card__stage--more").click()')
+    expect('document.querySelector(".lane-card__stage:nth-child(4) a").offsetHeight > 0')
+    resize(1440, 900)
     visit('/archives/', '#post-calendar canvas')
     resize(390, 844)
     expect(fits)

@@ -2018,7 +2018,7 @@ body.DarkMode .lane-card__stage a {
 }
 
 /* 超出上限的系列牌（--extra）：默认藏起，点「更多」随展开态放出；
-   折叠时不进 Tab 序、不进读屏（模板里 tabindex="-1" + aria-hidden）。 */
+   display:none 自动移出键盘与读屏顺序，展开后恢复。 */
 .lane-card__stage--extra {
   display: none;
 }
@@ -2057,4 +2057,45 @@ body.DarkMode .lane-card__stage a {
   .lane-card__stage--more i {
     transition: none;
   }
+}
+
+/* 首页紧凑档：先给出实验、续读和学习方向，理念与完整系列按需查看。 */
+.home-page footer.page-footer.bg-color { background: #263b41; }
+.home-page .learning-path__all-link:first-of-type { background: #00695c; color: white; }
+.home-page .lane-card { box-shadow: 0 2px 10px rgba(25,50,65,.08); }
+.home-page .lane-card__link:focus-visible { outline: 3px solid #008577; outline-offset: -3px; }
+.habits__compact, .lane-card__stage--compact, .lane-card__compact-label,
+.lane-card__close-label, .lane-card--expanded .lane-card__more-label { display: none; }
+.lane-card--expanded .lane-card__close-label { display: inline; }
+@media (min-width: 993px) and (max-width: 1199px) {
+  .habits__lead-text, .habits__hint, .habits__idx { display: none; }
+  .home-page .habits__toggle { justify-content: center; padding: 8px 4px; }
+}
+@media (max-width: 992px) {
+  .home-page .home-habits { padding: 8px 0 0; }
+  .habits__lead, .habits__compact[aria-expanded="false"] + .habits__ladder,
+  .home-updates__row:nth-child(n+3), .learning-path .section-subtitle { display: none; }
+  .habits__compact {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 12px; min-height: 42px; color: inherit; background: transparent;
+    border: 1px solid #81939a66; border-radius: 8px; cursor: pointer;
+  }
+  .habits__compact[aria-expanded="true"] i { transform: rotate(180deg); }
+  .home-page .home-updates { padding: 8px 0; }
+  .home-page .learning-path { margin-top: 8px; padding: 12px 0; }
+  .home-page .learning-path > .container { width: 100%; padding: 0 8px; }
+  .learning-path .section-title {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 12px;
+  }
+  .learning-path .section-title h2 { grid-column: 1/-1; margin: 0 0 6px; text-align: left; }
+  .learning-path .learning-path__all-link { justify-content: center; min-height: 40px; padding: 5px; }
+  .lane-card__stage--compact { display: inline-flex; }
+  .lane-card:not(.lane-card--expanded) .lane-card__stage:nth-child(n+4):not(.lane-card__stage--more),
+  .lane-card__more-label { display: none; }
+  .lane-card:not(.lane-card--expanded) .lane-card__compact-label { display: inline; }
+  .lane-card .lane-card__desc {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+    overflow: hidden; font-size: 14px; line-height: 1.6;
+  }
+  .lane-card__stage a, .lane-card__stage--more { min-height: 34px; font-size: 13px; }
 }

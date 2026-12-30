@@ -154,11 +154,12 @@
   if (el('lab-hub')) hub();
   if (el('study-home')) study();
   if (el('study-resume')) {
-    const post = store.list('post').find(p => !p.read && resume(p));
+    const post = store.list('post').find(p => !p.read && p.position > 0 && resume(p));
     if (post) {
       el('study-resume').href = resume(post);
       el('study-resume').title = post.title;
-      el('study-resume').textContent = '继续阅读';
+      el('study-resume').textContent = `继续阅读 ${Math.round(post.position*100)}%`;
+      el('study-resume').setAttribute('aria-label', '继续阅读：'+post.title);
     }
   }
 })();
