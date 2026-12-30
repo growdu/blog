@@ -1333,7 +1333,7 @@ body.DarkMode #cd-timeline .publish-track .publish-stage {
    简介整句在合集页上有。
    统计条和学习路径本身不动，那是首页要看的东西。 */
 @media (min-width: 993px) and (max-height: 800px) {
-  body.home-page .home-stats { padding-top: 4px; }
+  body.home-page .home-stats { padding-top: 68px; } /* 固定导航 64 + 间距 4 */
   body.home-page .lane-card__desc { display: none; }
   /* 统计条和页脚各让一点出来 —— 两张卡 + 标题要的那点高度。 */
   body.home-page .stats-banner { margin: 0 0 6px; }
@@ -1480,9 +1480,9 @@ footer.page-footer {
 .home-anime::before {
   content: "";
   position: absolute;
-  left: -18%;
-  right: -18%;
-  bottom: -6%;
+  left: max(-18%, -16px);
+  right: max(-18%, -16px);
+  bottom: 0;
   height: 62%;
   background: radial-gradient(ellipse at 50% 100%,
       rgba(0, 188, 212, .20) 0%,

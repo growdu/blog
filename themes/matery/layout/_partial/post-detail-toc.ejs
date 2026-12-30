@@ -18,9 +18,9 @@
 <!-- TOC 悬浮按钮. -->
 <% if (theme.toc.enable && theme.toc.showToggleBtn) { %>
 <div id="floating-toc-btn" class="hide-on-med-and-down">
-    <a class="btn-floating btn-large bg-color">
+    <button type="button" class="btn-floating btn-large bg-color" aria-label="文章目录" aria-controls="toc-aside" aria-expanded="true">
         <i class="fas fa-list-ul"></i>
-    </a>
+    </button>
 </div>
 <% } %>
 
@@ -37,19 +37,36 @@
 
         <% if (theme.toc.enable && theme.toc.showToggleBtn) { %>
         /* 目录抽屉的展开/收起：正文宽度不随开关变化，按钮只控制抽屉显隐。 */
-        const expandedClass = 'expanded';
-        let $tocAside = $('#toc-aside');
-        $('#floating-toc-btn .btn-floating').click(function (e) {
-            e.stopPropagation();
-            $tocAside.toggleClass(expandedClass);
+        const panel = document.getElementById('toc-aside');
+        const button = document.querySelector('#floating-toc-btn button');
+        const article = document.getElementById('articleContent');
+        let manual = false;
+        function show(open) {
+            panel.classList.toggle('expanded', open);
+            button.setAttribute('aria-expanded', String(open));
+        }
+        function fit() {
+            if (manual) return;
+            const rect = article.getBoundingClientRect();
+            show(window.scrollY < 40 || rect.right + 370 <= innerWidth);
+        }
+        fit();
+        addEventListener('scroll', fit, {passive:true});
+        addEventListener('resize', fit);
+        button.onclick = () => {
+            manual = true;
+            show(!panel.classList.contains('expanded'));
+        };
+        document.addEventListener('click', event => {
+            if (button.contains(event.target) || panel.contains(event.target)) return;
+            if (panel.classList.contains('expanded')) { manual = true; show(false); }
         });
-
-        /* 点抽屉外任何地方收起 —— 抽屉盖着正文，得留按钮之外的出口。 */
-        $(document).click(function () {
-            $tocAside.removeClass(expandedClass);
-        });
-        $tocAside.click(function (e) {
-            e.stopPropagation();
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && panel.classList.contains('expanded')) {
+                manual = true;
+                show(false);
+                button.focus();
+            }
         });
         <% } %>
     });

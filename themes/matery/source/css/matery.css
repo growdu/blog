@@ -1182,9 +1182,11 @@ article .article-tags .chip {
     text-indent: 0.2rem;
 }
 
+body.DarkMode #articleContent a { color: #80e3ce; }
+
 #articleContent a {
     padding: 0 2px;
-    color: #42b983;
+    color: #00695c;
     font-weight: 500;
     text-decoration: underline;
     word-wrap: break-word;

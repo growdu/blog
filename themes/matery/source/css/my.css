@@ -840,6 +840,7 @@ footer.footer a:hover {
         padding: 14px !important;
     }
     #searchModal input.search-input {
+        box-sizing: border-box;
         font-size: 14px !important;
         padding: 8px 12px !important;
     }
@@ -1382,15 +1383,18 @@ body.DarkMode .post-actions {
 body.DarkMode .post-action { color: #b0bec5; }
 body.DarkMode .post-action:hover { color: #4dd0e1; background: rgba(77,208,225,0.10); }
 
-@media (max-width: 600px) {
+/* 小屏把操作放回文末，不让悬浮层截住代码和段落的末尾。 */
+@media (max-width: 1199px) {
     .post-actions {
-        right: 12px;
-        bottom: 12px;
-        padding: 6px 4px;
-        gap: 6px;
+        position: static;
+        flex-direction: row;
+        justify-content: center;
+        margin: 12px auto;
+        width: fit-content;
+        gap: 18px;
     }
-    .post-action { width: 36px; height: 36px; }
-    .post-action i { font-size: 14px; }
+    .post-action { width: 44px; height: 44px; }
+    body.post-page #backTop { position: static; text-align: center; margin: 12px 0; }
 }
 
 /* "我的收藏" page (optional, lives under /bookmarks/ if URL is hit directly) */
