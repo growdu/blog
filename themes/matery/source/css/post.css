@@ -274,33 +274,76 @@ body.DarkMode .post-breadcrumb a, body.DarkMode .post-difficulty__text, body.Dar
   .post-page #articleContent .mermaid--scroll::before { content: '左右滑动查看全图，轻触放大'; display: block; position: sticky; left: 0; font-size: 13px; }
 }
 
-/* Code remains a single selectable, horizontally scrollable Prism block. */
-.code-reader { margin: 1em 0; border-radius: 8px; overflow: hidden; background: #252e39; }
-.reader-tools { display:flex; flex-wrap:wrap; align-items:center; gap:4px; padding:5px 8px; color:#deebf7; font: 14px/1.4 system-ui; }
-.reader-tools span { margin-right:auto; }
-.reader-tools button { background:#384859; color:white; border:none; border-radius:5px; padding:7px 9px; cursor:pointer; }
-.reader-tools button:is(:hover,[aria-pressed=true]) { background:#00695c; }
-.reader-tools button:focus-visible { outline:2px solid #8bffdc; }
+/* Code remains a single selectable, horizontally scrollable Prism block.
+
+   外观沿用旧站的 mac 风格：单色深灰蓝卡片（#263238）+ 6px 圆角 +
+   Consolas 等宽字，工具条做成 mac 标题栏的样子——左边红黄绿三点，
+   中间语言标签，右边复制/行号/全屏。功能是新的（行号、行高亮、
+   全屏、展开），观感是旧的。 */
+.code-reader {
+  margin: 1em 0;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #263238;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .12);
+}
+.reader-tools {
+  position: relative;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
+  padding: 6px 10px 6px 78px;
+  color: #b7c2cc;
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  border-bottom: 1px solid rgba(255, 255, 255, .07);
+}
+/* 红黄绿三点：mac 交通灯，压在工具条最左边 */
+.reader-tools::before {
+  content: "";
+  position: absolute; left: 14px; top: 50%;
+  margin-top: -6px;
+  width: 12px; height: 12px; border-radius: 50%;
+  background: #ff5f56;
+  box-shadow: 20px 0 #ffbd2e, 40px 0 #27c93f;
+  -webkit-box-shadow: 20px 0 #ffbd2e, 40px 0 #27c93f;
+}
+.reader-tools span { margin-right: auto; color: #9fb0bd; }
+.reader-tools button {
+  background: transparent; color: #b7c2cc;
+  border: none; border-radius: 5px; padding: 4px 9px;
+  cursor: pointer; font: inherit;
+}
+.reader-tools button:is(:hover,[aria-pressed=true]) { background: rgba(255, 255, 255, .08); color: #fff; }
+.reader-tools button:focus-visible { outline: 2px solid #8bffdc; }
 body :is(#articleContent,.reader-screen) .code-reader pre {
   display:flex; align-items:flex-start; overflow:auto; white-space:pre !important; color:#e0e7f1;
-  padding:12px !important; margin:0 !important; background:#1d242e !important; border-radius:0 !important;
+  padding:14px 16px !important; margin:0 !important; background:transparent !important; border-radius:0 !important;
 }
 body :is(#articleContent,.reader-screen) .code-reader pre > :is(code,.reader-lines) {
-  white-space:pre !important; color:#e0e7f1; font:14px/1.65 ui-monospace,monospace !important;
+  white-space:pre !important; color:#e0e7f1;
+  font:14px/1.65 Consolas, Monaco, 'Source Code Pro', ui-monospace, monospace !important;
   flex:none; padding:0 !important; margin:0; border:0;
 }
 body :is(#articleContent,.reader-screen) .code-reader pre code {
   flex-grow:1; background: linear-gradient(#c181204d,#c181204d) 0 calc(var(--marked-line,-1) * 1.65em) / 100% 1.65em no-repeat !important;
 }
-.code-reader .reader-lines { position:sticky; left:-12px; background:#1d242e; user-select:none; }
+.code-reader .reader-lines { position:sticky; left:-16px; background:#263238; user-select:none; }
 .reader-lines span { display:block; cursor:pointer; text-align:right; padding:0 12px 0 6px; color:#9dc1d7; }
 .reader-lines span::before { content:attr(data-n); }
-.reader-lines span:is(.marked,:hover) { color:#ffde89; background:#384859; }
+.reader-lines span:is(.marked,:hover) { color:#ffde89; background:#37474f; }
 #articleContent .short-code pre { max-height:18rem; }
-.reader-screen { width:100vw; max-width:none; height:100dvh; max-height:none; margin:0; padding:0; border:0; background:#1d242e; }
-.reader-screen .code-reader { display:flex; flex-direction:column; height:100%; margin:0; }
+.reader-screen { width:100vw; max-width:none; height:100dvh; max-height:none; margin:0; padding:0; border:0; background:#263238; }
+.reader-screen .code-reader { display:flex; flex-direction:column; height:100%; margin:0; background:transparent; border-radius:0; box-shadow:none; }
 .reader-screen .reader-tools button[aria-expanded] { display:none; }
 .reader-screen pre { flex:1; min-height:0; }
+@media (max-width: 600px) {
+  /* 窄屏把三点缩小、间距收窄，别把标题挤没 */
+  .reader-tools { padding: 5px 8px 5px 58px; }
+  .reader-tools::before {
+    width: 10px; height: 10px; margin-top: -5px; left: 10px;
+    box-shadow: 15px 0 #ffbd2e, 30px 0 #27c93f;
+    -webkit-box-shadow: 15px 0 #ffbd2e, 30px 0 #27c93f;
+  }
+  .reader-tools button { padding: 4px 7px; }
+}
 .inline-lab { margin:20px 0; padding:12px; border:1px solid #16878b88; border-radius:10px; }
 .inline-lab summary { cursor:pointer; font-weight:bold; padding-block:8px; }
 #articleContent .inline-lab iframe { width:100%; height:min(76vh,760px) !important; border:0; }
