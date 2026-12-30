@@ -45,6 +45,10 @@ def test_registered_models_and_reading_paths_on_mirror(monkeypatch):
                 assert link['label'] == '主线下一章'
                 assert unquote(link['url']).endswith('/'+rule['next']+'/')
     links = {p['url']: {e['url']: e['label'] for e in p['links']} for p in pages.values()}
+    for course in syllabus['courses'].values():
+        urls = course['articles']
+        for here, following in zip(urls, urls[1:]):
+            assert following in links[here]
     for a, kind, b in study.read(study.KB/'relations/bridges.json'):
         source = articles[a]['url']
         if kind == 'experiment':

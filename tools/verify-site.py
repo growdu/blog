@@ -60,7 +60,7 @@ def verify(public):
         if not path.stat().st_size:
             errors.append(f'空文件：{path}')
     for asset in ['sw.js','labs/shared/player.js','labs/shared/progress.js','js/study.js',
-                  'js/search-worker.js','js/search-tokenize.js','css/study.css','study/courses.json',
+                  'js/course.js','js/search-worker.js','js/search-tokenize.js','css/study.css','study/courses.json',
                   'recent-posts.json','search-lite.json']:
         if not (public/asset).is_file() or not (public/asset).stat().st_size:
             errors.append(f'缺少资源：{asset}')
@@ -75,7 +75,12 @@ def verify(public):
         if html and 'data-url="'+url+'"' not in html:
             errors.append(f'文章与登记路径不符：{url}')
     for url in expected['collection'] + expected['series']:
-        page(url, 'id="articleContent"')
+        html = page(url, 'id="articleContent"')
+        if html and root:
+            content = html.split('id="articleContent"', 1)[1].split('</main>', 1)[0]
+            for href in re.findall(r'<a\b[^>]*\bhref="(/(?!/)[^"]*)"', content):
+                if not href.startswith(root+'/') or href.startswith(root+root+'/'):
+                    errors.append(f'{url} 学习链接挂载路径错误：{href}')
     for cid in {lab['collection'] for lab in labs}:
         url = rooted_path('/labs/'+cid+'/')
         html = page(url, '../shared/player.js', False)

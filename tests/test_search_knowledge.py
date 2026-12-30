@@ -105,7 +105,7 @@ function type(value) { events.input.call({value}); if (value) timer(); }
 function $(fn) { fn(); }
 $.ajax = opts => {
     requests.push(opts.url);
-    if (opts.url.endsWith('search-lite.json')) opts.success([{title:'PostgreSQL 入门',url:'/blog/post/',cat:'数据库'}]);
+    if (opts.url.endsWith('search-lite.json')) opts.success([{title:'PostgreSQL 入门',url:'/blog/post/',cat:'source-tracks'}]);
     else opts.error();
 };
 const B = require(theme + '/source/js/search-tokenize.js');
@@ -123,6 +123,7 @@ events.focus(); events.focus();
 assert.deepEqual(requests, ['/blog/search-lite.json']);
 type('PG'); type('postgres');
 assert.match(result.innerHTML, /PostgreSQL 入门/);
+assert.doesNotMatch(result.innerHTML, /source-tracks/);
 assert.equal(sent.length, 1);
 assert.equal(sent[0].urls.index, '/blog/search-index.json');
 worker.onmessage({data:{ready:true}});
@@ -133,6 +134,7 @@ const groups = B.groupResults(['article','collection','series','lab'].map(type =
 worker.onmessage({data:{seq:sent[2].seq, groups}});
 for (const label of ['文章','合集','系列','实验']) assert.ok(result.innerHTML.includes(label + ' · 1'));
 assert.ok(!result.innerHTML.includes('/blog/blog/'));
+assert.match(result.innerHTML, /data-group="lab"/);
 assert.match(result.innerHTML, /&amp; text/);
 worker.onmessage({data:{seq:sent[1].seq, groups:{}}});
 assert.match(result.innerHTML, /新词/);

@@ -79,7 +79,8 @@ $(function () {
 
     /*文章内容详情的一些初始化特性*/
     let articleInit = function () {
-        $('#articleContent a').attr('target', '_blank');
+        // Keep learning navigation and in-page anchors in the same tab.
+        $('.post-page #articleContent a[href]:not([href^="#"])').attr('target', '_blank');
 
         $('#articleContent img').each(function () {
             let imgPath = $(this).attr('src');

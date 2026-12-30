@@ -49,10 +49,9 @@
     <div class="section-title">
       <h2><i class="fas fa-compass"></i>&nbsp; 学习路径</h2>
       <p class="section-subtitle">
-        内容按合集组织，每个合集提供分系列的阅读路线 ——
-        全站 <%= _lpData.total %> 篇文章，<%= ((_lpData.tracks) || []).length %> 个合集在持续更新（<%= _lpCurrentCount %> 篇）<% if (_lpHistory) { %>，更早的 <%= _lpHistory.count %> 篇收在历史学习路径里<% } %>。
+        <%= _lpTracks.length %> 个持续更新的合集 · <%= _lpCurrentCount %> 篇文章，按系列读源码、做实验
       </p>
-      <a class="learning-path__all-link" href="<%- url_for('/labs/') %>">实验中心</a>
+      <a class="learning-path__all-link" href="<%- url_for('/labs/') %>"><i class="fas fa-flask" aria-hidden="true"></i>实验中心</a>
       <a class="learning-path__all-link" id="study-resume" href="<%- url_for('/study/') %>">我的学习</a>
       <a class="learning-path__all-link" href="<%- url_for('/learning/') %>">
         浏览全部合集<i class="fas fa-arrow-right"></i>
@@ -91,16 +90,18 @@
           <% _stages.forEach(function (stage, i) {
                var folded = i >= _limit; %>
           <li class="lane-card__stage<%= folded ? ' lane-card__stage--extra' : '' %>">
-            <a href="<%- url_for('/learning/' + track.id + '/' + stage.id + '/') %>"<%= folded ? ' tabindex="-1" aria-hidden="true"' : '' %>>
+            <a href="<%- url_for('/learning/' + track.id + '/' + stage.id + '/') %>">
               <span class="lane-card__stage-id"><%= stage.id %></span>
               <span class="lane-card__stage-title"><%= stage.title %></span>
             </a>
           </li>
           <% }); %>
-          <% if (_hidden > 0) { %>
-          <li class="lane-card__stage lane-card__stage--more" role="button"
+          <% if (_stages.length > Math.min(3, _limit)) { %>
+          <li class="lane-card__stage lane-card__stage--more<%= _hidden ? '' : ' lane-card__stage--compact' %>" role="button"
               tabindex="0" aria-expanded="false">
-            <span class="lane-card__more-label" data-label="更多 <%= _hidden %> 个系列">更多 <%= _hidden %> 个系列</span>
+            <span class="lane-card__more-label">更多 <%= _hidden %> 个系列</span>
+            <span class="lane-card__compact-label">更多 <%= _stages.length - Math.min(3, _limit) %> 个系列</span>
+            <span class="lane-card__close-label">收起</span>
             <i class="fas fa-chevron-down"></i>
           </li>
           <% } %>
@@ -124,12 +125,6 @@
               if (!card) return;
               var open = card.classList.toggle('lane-card--expanded');
               btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-              var label = btn.querySelector('.lane-card__more-label');
-              if (label) {
-                label.textContent = open
-                  ? '收起'
-                  : (label.getAttribute('data-label') || label.textContent);
-              }
             };
             btn.addEventListener('click', toggle);
             btn.addEventListener('keydown', function (e) {

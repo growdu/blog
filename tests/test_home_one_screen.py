@@ -534,7 +534,7 @@ def test_the_top_of_the_homepage_is_compressed():
     （5a1c4ad8 之后）：桌面端导航**固定悬浮**，统计条从导航后方起排的
     话数字行整个被盖住 —— 宽屏的顶部留白改成导航避让的 72px，这是
     有意的取舍，不再往 8px 压；矮屏（视口 <800px）一屏预算更紧，
-    4px 的收紧照旧；统计条**下面**的留白 ≤8px 也照旧。
+    在导航下留 4px；统计条**下面**的留白 ≤8px 也照旧。
 
     两条留白按「文件里最后一条同查询规则生效」的级联口径钉 —— 谁在
     同查询块里再加一条 padding-top，守卫盯的是**实际生效**的那条。
@@ -560,8 +560,8 @@ def test_the_top_of_the_homepage_is_compressed():
     )
 
     short = _effective_padding_top("(min-width: 993px) and (max-height: 800px)")
-    assert short <= 8, (
-        "矮屏顶部留白 {}px —— 一屏预算在矮屏上更紧，别放宽".format(short)
+    assert 64 <= short <= 72, (
+        "矮屏必须给固定导航留 64px，再加至多 8px 间距，实际 {}px".format(short)
     )
 
     block = _home_page_block(css)

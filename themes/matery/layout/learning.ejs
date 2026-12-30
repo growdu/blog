@@ -48,7 +48,22 @@
       <div class="card-content learning-page__body">
         <%# id="articleContent"：主题的正文排版（表格、引用、列表、代码块）
             都挂在 #articleContent 上，用别的类名就会掉回浏览器默认样式。 %>
-        <div id="articleContent">
+        <div id="articleContent" data-view="<%= page.study_view || '' %>">
+          <% if (page.course_id && site.data.study) {
+               let minutes = 0;
+               const lessons = [];
+               site.posts.forEach(post => {
+                 const key = decodeURIComponent(post.path).replace(/\/index\.html$|\/$/, '');
+                 const item = site.data.study[key];
+                 if (!item || item.group !== page.course_id) return;
+                 minutes += Number(min2read(post.content, {cn:450, en:250}));
+                 lessons.push(item.url);
+               });
+               if (lessons.length) { %>
+            <div id="series-progress" data-lessons="<%= JSON.stringify(lessons) %>">
+              预计阅读 <%= minutes %> 分钟 · <span><%= lessons.length %> 篇</span>
+            </div>
+          <% } } %>
           <% if (page.study_view === 'labs' || page.study_view === 'study') { %>
             <%- partial('_partial/' + page.study_view) %>
           <% } else { %>
@@ -69,4 +84,8 @@
   openUpdateBatch();
   window.addEventListener('hashchange', openUpdateBatch);
 </script>
+<% } %>
+
+<% if (page.study_view === 'collection' || page.study_view === 'series') { %>
+<script defer src="<%- url_for('/js/course.js') %>" data-view="<%= page.study_view %>" data-root="<%= config.root %>"></script>
 <% } %>

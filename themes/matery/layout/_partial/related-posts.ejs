@@ -10,6 +10,7 @@
       <a href="<%= entry.series_url %>">回到本系列</a>
       <a href="<%- url_for('/study/') %>">我的学习</a>
     </div>
+    <% if (entry.links.length) { %><strong>接下来可以读或做</strong><% } %>
     <div class="related-posts-grid">
       <% entry.links.forEach(function(link) { %>
         <a href="<%= link.url %>" class="related-post-item">

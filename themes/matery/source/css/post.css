@@ -11,14 +11,14 @@
     visibility: hidden;
 }
 
-#articleContent :focus {
-    outline: none;
+#articleContent :focus-visible {
+    outline: 2px solid currentColor;
 }
 
 /* 目录抽屉（2026-12-17）：正文恒全宽后目录不再占栅格列，改为右侧
    fixed 抽屉，默认展开（2026-12-18 起，模板初始类带 expanded），点
    按钮或点抽屉外任意处收起；浮在正文之上、不压缩正文。
-   <993px 由模板的 hide-on-med-and-down 整层隐藏。
+   <993px 默认收起，正文前开关。
    z-index 89 的落位：正文卡片无 z-index（auto，在其上）、操作条 90、
    目录钮/回顶部 998、导航 997、mermaid 蒙层 100000 —— 抽屉压得住
    正文，又永远被悬浮控件压着，按钮随时点得到。 */
@@ -230,4 +230,46 @@
 
 .post-series-sibling__item--next {
     text-align: right;
+}
+
+/* Technical posts put the title and series above the fold, without a hero image. */
+.reading-title { background: #233c44; color: white; padding: 24px 5% 22px; }
+.reading-title h1 { max-width: 1250px; font-size: clamp(1.5rem, 3vw, 2rem); line-height: 1.45; margin: auto; color: inherit; overflow-wrap: anywhere; }
+.reading-title + main #artDetail { margin-top: 16px; }
+.reading-title + main .post-breadcrumb { line-height: 2; }
+.reading-title + main .post-breadcrumb a, .post-page .post-tldr__label,
+.post-page .post-difficulty__text, #toc-content .is-active-link { color: #00695c; }
+.post-page #artDetail .post-info { display: flex; gap: 4px 14px; flex-wrap: wrap; line-height: 1.7; font-size: 14px; }
+.post-page #artDetail .post-info > div { width: auto; margin: 0; padding: 0; }
+.post-page .post-tldr { margin-bottom: 12px; }
+.post-page #articleContent :is(p,li) { line-height: 1.85; overflow-wrap: anywhere; }
+.post-page #articleContent p { margin: 0 0 1.05em; }
+.post-page #study-read[aria-pressed=false] { color: white; background: #00695c; }
+#study-article .related-post-item:first-child { border-left: 3px solid #008577; padding-left: 12px; }
+body.DarkMode #artDetail :is(.post-info,.post-breadcrumb span), body.DarkMode .toc-widget { color: #d4e2ed; }
+body.DarkMode .toc-widget.card { background: #23313b !important; }
+body.DarkMode .post-breadcrumb a, body.DarkMode .post-difficulty__text, body.DarkMode #toc-content .is-active-link { color: #80e3ce; }
+@media (max-width: 992px) {
+  .post-page #toc-aside:not(.mobile-open) { display: none; }
+  .post-page #toc-aside { right: 8px; top: 64px; }
+  .post-page .toc-widget { width: min(345px, calc(100vw - 16px)); }
+  .post-page #toc-content { overscroll-behavior: contain; }
+  .post-page #toc-content a { display: block; padding: 8px 0; }
+  .post-page #floating-toc-btn { position: static; padding: 0; margin-bottom: 12px; }
+  #floating-toc-btn .btn-floating { width: auto; height: 42px; line-height: 42px; border-radius: 8px; padding: 0 14px; }
+  #floating-toc-btn .btn-floating i { width: auto; line-height: inherit; font-size: 1rem; }
+  #floating-toc-btn button::after { content: ' 文章目录'; }
+}
+@media (max-width: 600px) {
+  .reading-title { padding: 18px 5% 16px; }
+  .post-page #artDetail .article-info { padding: 12px 16px; }
+  .post-page #artDetail .post-info { font-size: 13px; gap: 4px 10px; }
+  .post-page #artDetail .article-card-content { padding-top: 10px; }
+  .post-page #artDetail .article-info + hr { margin: 6px auto; }
+  .post-page #articleContent :is(p,li) { font-size: 16px; }
+  .post-page #articleContent :is(pre,table,.mermaid) { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
+  .post-page #articleContent pre[class*="language-"] { font-size: 13px !important; line-height: 1.65; }
+  .post-page #articleContent table { display: block; table-layout: auto; }
+  .post-page #articleContent :is(th,td) { min-width: 6em; }
+  .post-page #articleContent .mermaid--scroll::before { content: '左右滑动查看全图，轻触放大'; display: block; position: sticky; left: 0; font-size: 13px; }
 }

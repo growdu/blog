@@ -464,3 +464,15 @@ def test_the_snapshot_schema_holds():
     bad = [k for k, v in counts.items()
            if not isinstance(v, int) or not k.startswith("/")]
     assert not bad, "counts 的键必须是 / 开头的路径、值必须是整数：%s" % bad[:3]
+
+
+def test_observed_intervals_skip_new_urls_and_counter_resets():
+    tool = _load_tool()
+    old = dict(base_url=PRIMARY_BASE_URL, generated_at='2026-12-27T03:00:00+00:00',
+               counts={'/a/': 7, '/b/': 100, '/c/': 1},
+               intervals=[dict(start='2026-11-01T03:00:00+00:00')])
+    new = dict(base_url=PRIMARY_BASE_URL, generated_at='2026-12-30T02:00:00+00:00',
+               counts={'/a/': 10, '/b/': 1, '/c/': 1, '/new/': 80})
+    assert tool.recent_changes({}, new) == []
+    assert tool.recent_changes(old, new) == [dict(start=old['generated_at'], end=new['generated_at'],
+                                                  increases={'/a/': 3}, resets=['/b/'])]

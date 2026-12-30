@@ -4,11 +4,20 @@
   <div class="study-tools">
     <a href="<%- url_for('/learning/') %>">浏览合集</a>
     <a href="<%- url_for('/labs/') %>">实验中心</a>
-    <button type="button" id="study-clear" hidden>清除进度（保留收藏）</button>
   </div>
+  <details class="path-fold">
+    <summary>备份与管理进度</summary>
+    <p>仅含阅读和实验记录，不含收藏与点赞。导入时保留每篇文章、每个实验较新的记录。</p>
+    <div class="study-tools">
+      <button type="button" id="study-export" disabled>导出 JSON</button>
+      <button type="button" id="study-import" disabled>导入 JSON</button>
+      <input type="file" id="study-file" accept="application/json,.json" hidden>
+      <button type="button" id="study-clear" hidden>清除进度（保留收藏）</button>
+    </div>
+  </details>
   <noscript>请启用 JavaScript 查看本地学习记录。</noscript>
   <p id="study-status" role="status"></p>
-  <% for (const [key,label] of Object.entries({recent:'最近阅读', courses:'系列与主线', labs:'最近实验', review:'错题复习', bookmarks:'我的收藏'})) { %>
+  <% for (const [key,label] of Object.entries({next:'下一步', recent:'最近阅读', courses:'系列与主线', labs:'最近实验', review:'错题复习', bookmarks:'我的收藏'})) { %>
     <h2><%= label %></h2>
     <ul id="study-<%= key %>"></ul>
   <% } %>

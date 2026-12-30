@@ -107,4 +107,6 @@
     };
 
     myChart.setOption(option);
+    // 容器跟随视口变化，画布不会自动重算宽度。
+    new ResizeObserver(() => myChart.resize()).observe(myChart.getDom());
 </script>

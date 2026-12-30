@@ -265,21 +265,15 @@ def _track_data(track: dict) -> dict:
     }
 
 
-# 「已经在写数据库内核」那一格指向哪个合集的哪个系列。
-# 这里写的是**查表用的 id**，不是地址：合集改名、系列重排之后，
-# 这一格跟着规则表走，不会指向一个已经不存在的页面。
-DEEP_DIVE_TRACK = "postgresql"
-DEEP_DIVE_STAGE = "L7"
-
-
-def _deep_dive_cell(tracks: list[dict]) -> str:
-    track = next((t for t in tracks if t["id"] == DEEP_DIVE_TRACK), None)
-    if track is None:
-        return "从下面挑一个合集"
-    stage = next((s for s in track["stages"] if s["id"] == DEEP_DIVE_STAGE), None)
-    url = _rooted_path("/learning/%s/" % track["id"])
-    label = stage["title"] if stage else DEEP_DIVE_STAGE
-    return "直接进 [%s](%s) 的 **%s**" % (track["title"], url, label)
+# 这里只指定学习目标；标题和链接跟随合集规则，新合集仍在下方的完整地图中。
+GOALS = {
+    "理解数据库与复制": ("postgresql", "logical-replication", "redis", "pgvector"),
+    "跟读内核与网络源码": ("linux-kernel", "ebpf", "dpdk", "nginx"),
+    "研究存储与分布式系统": ("ceph", "spdk"),
+    "开发模型与推理服务": ("llm-dev", "gpu-systems", "pytorch", "vllm"),
+    "读年度来信": ("reflections",),
+    "练习算法与工程工具": ("algorithms", "ai-tools", "ai-stack", "platform-meta"),
+}
 
 
 def render_overview(tracks: list[dict], total: int,
@@ -293,45 +287,42 @@ def render_overview(tracks: list[dict], total: int,
         "date: 2026-01-01 00:00:00",
         "type: learning",
         "layout: learning",
+        "study_view: overview",
         "---",
         "",
         "# 学习路径",
         "",
-        "全站 %d 篇文章，按**合集**和**系列**排成了一条可以从头读到尾的路。" % total,
-        "每个合集都说明了：读它之前该会什么、读完能做什么、下一篇读哪篇。",
+        "全站 %d 篇文章。选一个学习目标，或从[成长路线](%s)按顺序读。" % (
+            total, _rooted_path("/journey/")),
         "",
-        "**不是分类，是顺序。** 文章按主题分了类（分类页 2026-11-19 整套退休了，",
-        "那一层只留在文章自己的 front matter 里），那是**检索**用的；",
-        "这里是**导航**用的 —— 告诉你先读什么。",
+        "[动手做实验](%s) · [继续学习](%s) · [按时间找文章](%s)" % (
+            _rooted_path("/labs/"), _rooted_path("/study/"), _rooted_path("/archives/")),
         "",
-        "## 从哪开始",
-        "",
-        "| 你是谁 | 从这里进 |",
-        "| --- | --- |",
-        "| 只想找一篇能马上用的文章 | [归档页](%s)，按时间翻 |" % _rooted_path("/archives/"),
-        "| 想系统学一门技术 | 下面挑一个合集，从它的 **L1** 开始 |",
-        "| 想按**一条线**从头走到尾 | [成长路线](%s) —— 我自己走过的顺序，5 期主线 + 一段选修 |"
-        % _rooted_path("/journey/"),
-        "| 已经在写数据库内核 | %s |" % _deep_dive_cell(tracks),
-        "| 想先动手验证机制 | [实验中心](%s)，按问题和难度找实验 |" % _rooted_path("/labs/"),
-        "| 想接着读或复习 | [我的学习](%s)，查看本机记录 |" % _rooted_path("/study/"),
-        "| 只想看看这个站长什么样 | [首页](%s) |" % _rooted_path("/"),
-        "",
-        "## 合集地图",
+        "## 按目标选择",
         "",
     ]
+    titles = {t["id"]: t["title"] for t in tracks}
+    for goal, ids in GOALS.items():
+        links = ["[%s](%s)" % (titles[cid], _rooted_path("/learning/%s/" % cid))
+                 for cid in ids if cid in titles]
+        if links:
+            lines += ["**%s**　%s" % (goal, " · ".join(links)), ""]
+    lines += ["## 合集地图", ""]
     for t in tracks:
         lines.append("### [%s](%s) · %d 篇" % (
             t["title"], _rooted_path("/learning/%s/" % t["id"]), t["count"]))
         lines.append("")
         lines.append("%s" % t["summary"])
         lines.append("")
+        lines += ["<details class=\"path-fold\"><summary>查看系列目录</summary>", ""]
         lines.append("| 系列 | 主题 | 文章数 |")
         lines.append("| --- | --- | ---: |")
         all_stages = t.get("stages") or []
         shown = _display_stages(t)
         for s in shown:
-            lines.append("| **%s** | %s | %d |" % (s["id"], s["title"], len(s["posts"])))
+            lines.append("| **%s** | [%s](%s) | %d |" % (
+                s["id"], s["title"], _rooted_path("/learning/%s/%s/" % (t["id"], s["id"])),
+                len(s["posts"])))
         rest = all_stages[len(shown):]
         if rest:
             lines.append("| [**%s**](%s) | 更多系列（不在路径上） | %d |" % (
@@ -343,7 +334,7 @@ def render_overview(tracks: list[dict], total: int,
             # 不让这一页成为只能从合集页进去的孤岛。
             lines.append("| [**全部**](%s) | 全量目录（入口是路线导航） | %d |" % (
                 _track_all_url(t), t["count"]))
-        lines.append("")
+        lines += ["", "</details>", ""]
 
     # 历史学习路径（2026-12-03 起）：总览页上**不铺开**那七个合集 ——
     # 铺开的话这一页就变成两倍长，而它们已经不在更新序列里了。
@@ -362,12 +353,6 @@ def render_overview(tracks: list[dict], total: int,
         lines.append("[进历史学习路径 →](%s)" % _rooted_path("/learning/history/"))
         lines.append("")
 
-    lines.append("---")
-    lines.append("")
-    lines.append("这份路径由 `tools/build-learning-path.py` 生成，")
-    lines.append("分类规则在仓库根的 `data/learning-path.json`。")
-    lines.append("加了新文章却没归类的话，CI 会红。")
-    lines.append("")
     return "\n".join(lines)
 
 
@@ -592,9 +577,12 @@ def render_track(track: dict) -> str:
         "date: 2026-01-01 00:00:00",
         "type: learning",
         "layout: learning",
+        "study_view: collection",
         "---",
         "",
         "# %s" % track["title"],
+        "",
+        "%d 个系列 · %d 篇文章" % (len(all_stages), track["count"]),
         "",
     ]
     if meta and meta.get("subtitle"):
@@ -820,8 +808,7 @@ def render_track(track: dict) -> str:
         for s in shown:
             lines.append('<a id="stage-%s"></a>' % s["id"])
         lines.append("")
-    if start_here:
-        lines.append('<a id="series-map"></a>')
+    lines.append('<a id="series-map"></a>')
     lines += [
         "## 系列一览",
         "",
