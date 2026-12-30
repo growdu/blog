@@ -25,6 +25,90 @@
   ],
   "recommended_start_series": "L1",
   "related_collections": [],
-  "updated_at": "2026-12-25",
-  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。"
+  "updated_at": "2026-12-30",
+  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。",
+  "series_topics": {
+    "L1": {
+      "labs": [
+        {
+          "text": "warp 分支",
+          "href": "/labs/gpu-systems/#warp"
+        }
+      ],
+      "exercise": {
+        "question": "同样数量的线程做重活，分到几个 warp 有区别吗？",
+        "task": "把 32 个重任务先连续、再交替地分给两个 warp。",
+        "answer": "连续分配时两个 warp 各走一条路径；交替分配时，每个 warp 内都有两组线程走不同路径。"
+      }
+    },
+    "L2": {
+      "labs": [
+        {
+          "text": "CUDA 索引",
+          "href": "/labs/gpu-systems/#index"
+        }
+      ],
+      "exercise": {
+        "question": "向量加最后一个 block 里，哪些线程可以写回？",
+        "task": "固定每块 8 线程，把向量长度从 16 改到 18，再取消保护。",
+        "answer": "长度 18 需要启动 24 个线程。末块只有下标 16、17 能写，其余六个必须跳过。"
+      }
+    },
+    "L3": {
+      "labs": [
+        {
+          "text": "合并访存",
+          "href": "/labs/gpu-systems/#sectors"
+        },
+        {
+          "text": "矩阵分块",
+          "href": "/labs/gpu-systems/#tile"
+        }
+      ],
+      "exercise": {
+        "question": "一个 warp 只读 128 B，为什么会碰到第五个扇区？",
+        "task": "先连续读，把起点平移一个 float，再试跨步读取。",
+        "answer": "对齐的连续读取覆盖四个 32 B 扇区。偏移 4 B 后，最后一个线程读到了第五个扇区。"
+      }
+    },
+    "L4": {
+      "labs": [
+        {
+          "text": "训练显存分片",
+          "href": "/labs/gpu-systems/#zero"
+        }
+      ],
+      "exercise": {
+        "question": "四卡训练时，只切 Adam 状态能把单卡静态占用压到 24 GB 吗？",
+        "task": "设为 40 亿参数，比较 ZeRO-1 和 ZeRO-2。",
+        "answer": "只切 Adam 状态时每卡占 28 GB，再切梯度降至 22 GB。这里没算激活和临时缓冲。"
+      }
+    },
+    "L5": {
+      "labs": [
+        {
+          "text": "KV 分页",
+          "href": "/labs/gpu-systems/#pages"
+        }
+      ],
+      "exercise": {
+        "question": "六个物理页能容下两个序列的 24 个 token 吗？",
+        "task": "让 A 和 B 先后申请 8 和 16 个位置，再换成 9 和 15。",
+        "answer": "第一组需要 2 + 4 页；第二组各自向上取整后需要 3 + 4 页。两个序列不能合用尾页。"
+      }
+    },
+    "L6": {
+      "labs": [
+        {
+          "text": "环形 AllReduce",
+          "href": "/labs/gpu-systems/#ring"
+        }
+      ],
+      "exercise": {
+        "question": "把 128 MiB 的梯度拆给更多卡，每卡发送量会减半吗？",
+        "task": "对比四卡与八卡，记录每阶段每卡发送量。",
+        "answer": "完整归约包含两个阶段，每卡分别发送 192 MiB 和 224 MiB。分片缩小了，轮数却在增加。"
+      }
+    }
+  }
 }

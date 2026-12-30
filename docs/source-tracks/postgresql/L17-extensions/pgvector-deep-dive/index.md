@@ -52,19 +52,19 @@ quadrantChart
 
 ```mermaid
 mindmap
-  root((pgvector 核心能力))
+root((pgvector 核心能力))
   数据类型
-    vector (768+ 维)
-    halfvec (768+ 维 half)
-    bit (binary)
-    sparsevec (sparse)
+    vector（768+ 维）
+    halfvec（768+ 维 half）
+    bit（binary）
+    sparsevec（sparse）
   索引
-    HNSW (Hierarchical NSW)
-    IVFFlat (Inverted File)
+    HNSW（Hierarchical NSW）
+    IVFFlat（Inverted File）
   距离
     cosine / L2 / L1
     inner product
-    Hamming (bit)
+    Hamming（bit）
   集成
     LangChain
     LlamaIndex

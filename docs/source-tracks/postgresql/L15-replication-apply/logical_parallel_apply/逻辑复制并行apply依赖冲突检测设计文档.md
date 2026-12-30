@@ -346,9 +346,9 @@ typedef struct DependencyEdge {
 
 ```mermaid
 flowchart LR
-    A["T0 outside window<br/>write R.K=5"]::: out
-    B["T1 in window<br/>write R.K=5"]::: in
-    C["T2 in window<br/>write R.K=5"]::: in
+    A["T0 outside window<br/>write R.K=5"]:::out
+    B["T1 in window<br/>write R.K=5"]:::in
+    C["T2 in window<br/>write R.K=5"]:::in
     A -->|依赖| B
     B -->|依赖| C
     classDef out fill:#e5e7eb,stroke:#6b7280

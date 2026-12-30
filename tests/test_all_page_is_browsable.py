@@ -139,40 +139,6 @@ def test_the_archive_page_exists_in_the_built_site():
 # --- 独立页不该被注入主题资源 -----------------------------------------------
 
 
-def _patcher_function(name: str):
-    """把 ``patch-theme.py`` 里某个函数抠出来单独跑。
-
-    那个脚本是一路执行下来的（没有 ``main()`` 保护），import 它会把整个
-    主题改一遍——所以只能抠出函数体自己 exec。
-    """
-    text = (REPO / "tools" / "patch-theme.py").read_text(encoding="utf-8")
-    rest = text[text.index("def {}(".format(name)):]
-    # 函数体到**第一个顶格行**为止（下一个模块级语句）。
-    lines = rest.split("\n")
-    body_lines = [lines[0]]  # def 那一行本身是顶格的
-    for line in lines[1:]:
-        if line and not line.startswith((" ", "\t")):
-            break
-        body_lines.append(line)
-    body = "\n".join(body_lines)
-    namespace = {"re": re}
-    exec(compile(body, "patch-theme.py", "exec"), namespace)
-    return namespace[name]
-
-
-def test_the_patcher_recognises_a_standalone_page():
-    """``layout: false`` 的页面自带 html/head/body，主题资源不该往里塞。"""
-    is_standalone = _patcher_function("is_standalone_page")
-
-    assert is_standalone(
-        "---\nlayout: false\n---\n<html><head></head><body></body></html>"
-    )
-    assert not is_standalone(
-        "---\ntitle: x\n---\n<html><head></head><body></body></html>"
-    )
-    assert not is_standalone("<html><head></head><body></body></html>")
-
-
 def test_the_all_page_is_not_polluted_with_the_theme_assets():
     """``/all/`` 是个重定向页，不该背着一整份主题 CSS。
 

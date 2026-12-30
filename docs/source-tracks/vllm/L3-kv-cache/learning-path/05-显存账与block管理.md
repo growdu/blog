@@ -190,6 +190,8 @@ K 和 V 共用一个 latent 向量 —— 同样的 head 维度下，MLA 的 KV 
 （`vllm/v1/core/kv_cache_utils.py:1146`）就是把每个组在 `max_model_len` 下
 需要的 block 数加起来再除。
 
+用[KV 块预算](/labs/vllm/#kv)算 1025 个 token 的序列。池子固定为 512 MiB，先用 32 个 KV 头，再改为 8 个，最后一块的取整会影响几条请求？
+
 ## 1.2 这块显存是怎么落地的
 
 ### 1.2.1 有多少显存给 KV cache：先 profile 一遍

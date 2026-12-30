@@ -91,7 +91,7 @@ flowchart TB
 flowchart TB
     CPU["Socket 0<br/>(一颗物理 CPU)"] --> D1[Die / Package]
     D1 --> C0["Core 0"]
-    D1 --> C1["Core 1]
+    D1 --> C1["Core 1"]
     C0 --> S0["SMT Thread 0"]
     C0 --> S1["SMT Thread 1<br/>(超线程兄弟)"]
     C1 --> S2["Thread 2"]

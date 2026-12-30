@@ -623,23 +623,23 @@ typedef struct xl_xact_commit {
 
 ```mermaid
 gantt
-    title WAL 流里的 12 条记录（按 LSN 顺序）
+    title WAL 流里的 13 条记录（按 LSN 顺序）
     dateFormat  X
     axisFormat  %s
     section LSN 序
-    1:HEAP_INSERT xid=500      :a1, 0, 1
-    2:HEAP_INSERT xid=500      :a2, 1, 2
-    3:XACT_ASSIGNMENT 501→500  :a3, 2, 3
-    4:HEAP_INSERT xid=501      :a4, 3, 4
-    5:HEAP_UPDATE xid=501      :a5, 4, 5
-    6:HEAP_DELETE xid=501      :a6, 5, 6
-    7:XACT_COMMIT xid=501      :a7, 6, 7
-    8:XLOG_RUNNING_XACTS       :a8, 7, 8
-    9:HEAP_INSERT catalog      :a9, 8, 9
-    10:HEAP2_NEW_CID           :a10, 9, 10
-    11:XACT_INVALIDATIONS      :a11, 10, 11
-    12:HEAP_UPDATE xid=500     :a12, 11, 12
-    13:XACT_COMMIT xid=500     :a13, 12, 13
+    1：HEAP_INSERT xid=500      :a1, 0, 1
+    2：HEAP_INSERT xid=500      :a2, 1, 2
+    3：XACT_ASSIGNMENT 501→500  :a3, 2, 3
+    4：HEAP_INSERT xid=501      :a4, 3, 4
+    5：HEAP_UPDATE xid=501      :a5, 4, 5
+    6：HEAP_DELETE xid=501      :a6, 5, 6
+    7：XACT_COMMIT xid=501      :a7, 6, 7
+    8：XLOG_RUNNING_XACTS       :a8, 7, 8
+    9：HEAP_INSERT catalog      :a9, 8, 9
+    10：HEAP2_NEW_CID           :a10, 9, 10
+    11：XACT_INVALIDATIONS      :a11, 10, 11
+    12：HEAP_UPDATE xid=500     :a12, 11, 12
+    13：XACT_COMMIT xid=500     :a13, 12, 13
 ```
 
 **关键观察**：

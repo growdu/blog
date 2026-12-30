@@ -150,26 +150,9 @@ def test_the_footer_loads_vercount_only():
     assert "busuanzi.ibruce.info" not in head
 
 
-def test_the_patcher_copy_of_the_loader_agrees_with_the_footer():
-    """patch-theme.py 的注入抄本必须与 footer.ejs 的现役块逐字节一致。
-
-    这份抄本只在主题树缺 ``busuanzi-scripts-injected`` 标记时才会真的
-    写下去——仓库主题自带标记，平时注入被跳过，**正因为平时不跑，
-    两份抄本漂了也没人发现**；等哪天从干净主题树重建，写进去的就是
-    一份过期的计数策略。
-    """
-    patcher = _read(PATCH_THEME)
-    m = re.search(r"stats_block = r\"\"\"(.*?)\"\"\"", patcher, re.S)
-    assert m, "patch-theme.py 里没有 stats_block"
-    stats = m.group(1)
-    footer = _read(FOOTER)
-    first_line = stats.splitlines()[0]
-    assert first_line in footer, "footer 里没有注入块的起始注释"
-    start = footer.index(first_line)
-    end = footer.index("<% } %>", start) + len("<% } %>")
-    assert stats == footer[start:end], (
-        "patch-theme.py 的 stats_block 与 footer.ejs 的计数块漂移了 —— "
-        "改计数策略时两份抄本要一起改")
+def test_counter_has_no_second_template():
+    assert 'vercount.one' not in _read(PATCH_THEME)
+    assert _read(FOOTER).count('busuanzi-scripts-injected') == 1
 
 
 def test_the_built_pages_carry_the_counter_script():
@@ -290,25 +273,8 @@ def test_the_stats_banner_is_never_allowed_to_wrap_into_two_rows():
     assert not other, "my.css 里还有别的 grid-template-columns 写法 —— 统计条会折行"
 
 
-def test_the_patcher_and_the_stylesheet_agree_on_the_column_count():
-    """``my.css`` 里那段是 ``patch-theme.py`` 注入的，两边得一致。
-
-    只改 my.css 的话，CI 重新注入（或者哪天主题目录被重新同步）时，
-    列数就被改回去了。
-    """
-    patcher = _read(PATCH_THEME)
-
-    # 先把注入的那段 CSS 抠出来（hc_css = '...'），再在里面找列数
-    start = patcher.index("hc_css = '")
-    end = patcher.index("\nif os.path.isfile(my_css_path):", start)
-    literal = patcher[start:end]
-
-    counts = re.findall(r"grid-template-columns:\s*repeat\(\s*(\d+)\s*,", literal)
-    assert counts, "patch-theme.py 里读不出统计条的列数"
-    for count in counts:
-        assert int(count) == 5, (
-            "patch-theme.py 注入的统计条是 {} 列 —— 应该是 5 列".format(count)
-        )
+def test_counter_layout_only_lives_in_theme():
+    assert 'stats-banner' not in _read(PATCH_THEME)
 
 
 def test_the_homepage_renders_five_stat_cards():

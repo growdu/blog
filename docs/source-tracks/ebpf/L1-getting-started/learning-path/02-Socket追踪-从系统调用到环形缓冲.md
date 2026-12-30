@@ -99,6 +99,8 @@ BPF_HASH(socket_info_map, __u64, struct socket_info_s, MAP_MAX_ENTRIES_DEF, FEAT
 （连接级信息缓存在这里，`gen_conn_key_id()` 的拼接方式见
 `kernel/include/socket_trace.h:442`）。
 
+在[系统调用字节计数](/labs/ebpf/#accounting)里，让申请写入的 8 KiB 只完成 3 KiB。再去掉入口记录，区分没有写入与无法配对。
+
 ## 2.3 从 fd 到 socket：顺着 task_struct 走一遍
 
 kprobe 手里只有 fd 这个整数，内核态没有现成的「fd → socket」函数可调

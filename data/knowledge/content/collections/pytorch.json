@@ -25,6 +25,90 @@
   ],
   "recommended_start_series": "L1",
   "related_collections": [],
-  "updated_at": "2026-12-14",
-  "migration_note": "结构由 learning-path.json 派生（tools/build-knowledge.py bootstrap）；scope/prerequisites/related_collections 为编辑字段，就地策展。"
+  "updated_at": "2026-12-30",
+  "migration_note": "结构由 learning-path.json 派生（tools/build-knowledge.py bootstrap）；scope/prerequisites/related_collections 为编辑字段，就地策展。",
+  "series_topics": {
+    "L1": {
+      "labs": [
+        {
+          "text": "Linear 前向",
+          "href": "/labs/pytorch/#linear"
+        }
+      ],
+      "exercise": {
+        "question": "权重形状是 [2,3]，为什么输入最后一维要是 3？",
+        "task": "关闭偏置，先输入三个特征，再改为两个。",
+        "answer": "每个输出都要与权重的一整行点乘。输入长度为 3 时结果是 [3,6]，长度为 2 时收缩维不匹配。"
+      }
+    },
+    "L2": {
+      "labs": [
+        {
+          "text": "张量广播与步长",
+          "href": "/labs/pytorch/#broadcast"
+        }
+      ],
+      "exercise": {
+        "question": "给 [2,3] 张量加一个向量，需要把向量复制两份吗？",
+        "task": "用长度 3 的行向量和长度 2 的列向量定位输出右下角。",
+        "answer": "广播把扩展维的步长置零。行向量读下标 2，列向量读下标 1，都不用复制数据。"
+      }
+    },
+    "L3": {
+      "labs": [
+        {
+          "text": "反向图与梯度累加",
+          "href": "/labs/pytorch/#backward"
+        },
+        {
+          "text": "view 版本检查",
+          "href": "/labs/pytorch/#version"
+        }
+      ],
+      "exercise": {
+        "question": "对 y = x² + 3x 做反向，两条边的梯度如何汇合？",
+        "task": "把 x 设为 −2，比较普通反向、切断线性项和预存梯度。",
+        "answer": "本轮两路贡献为 −4 和 3。普通反向得到 −1，切断线性项得到 −4，保留原有梯度 5 则最终得到 4。"
+      }
+    },
+    "L4": {
+      "labs": [
+        {
+          "text": "显存块复用",
+          "href": "/labs/pytorch/#allocator"
+        }
+      ],
+      "exercise": {
+        "question": "缓存里明明有 12 MiB，为什么还接不下 10 MiB 的申请？",
+        "task": "申请 10 MiB，比较相邻空闲、被活跃块隔开和等待事件。",
+        "answer": "只有相邻且可复用的两块能合成 12 MiB。找不到合适的缓存块不代表驱动也无法分配。"
+      }
+    },
+    "L5": {
+      "labs": [
+        {
+          "text": "DDP 桶顺序",
+          "href": "/labs/pytorch/#buckets"
+        }
+      ],
+      "exercise": {
+        "question": "第二个梯度桶先就绪，它能先发起归约吗？",
+        "task": "桶 0 固定在第 6 ms 就绪，让桶 1 分别在第 2 和第 6 ms 就绪。",
+        "answer": "桶 1 两次都在第 6 ms 发起，先后等待 4 ms 和 0 ms。等待的是发起顺序，不是前一次通信结束。"
+      }
+    },
+    "L6": {
+      "labs": [
+        {
+          "text": "逐点算子融合",
+          "href": "/labs/pytorch/#fusion"
+        }
+      ],
+      "exercise": {
+        "question": "计算 relu(2x+1)，中间结果写回多少次？",
+        "task": "固定 256 个 FP32 元素，逐次合并三个算子。",
+        "answer": "三次独立发射要写回两个中间结果。全部融合后只读原输入、写最终结果，少读和少写各 2048 B。"
+      }
+    }
+  }
 }

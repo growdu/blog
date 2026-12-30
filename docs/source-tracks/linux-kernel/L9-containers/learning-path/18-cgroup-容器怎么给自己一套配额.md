@@ -1119,6 +1119,8 @@ but that's tolerable for the watermark.」——**水位线允许略有偏差**�
 这也解释了 `pids.current` 的语义：它是**整棵子树的总数**，
 不是「直属进程数」。父 cgroup 的 `pids.current` 是子 cgroup 的超集。
 
+让兄弟组多跑两个任务，再去[分层任务配额](/labs/linux-kernel/#pids)试一次 fork。留意失败时子组试加的那一笔是否撤销。
+
 ## 18.11 memory 控制器：page_counter
 
 memory 控制器最复杂，因为它要跟页分配器打交道。

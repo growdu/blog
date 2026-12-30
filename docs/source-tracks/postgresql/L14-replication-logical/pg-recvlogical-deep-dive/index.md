@@ -625,7 +625,7 @@ flowchart TD
     OW --> W["ctx->write = WalSndWriteData"]
     W --> CD["CopyData 'd' + 'w' 头 25 字节 + 载荷"]
     CD --> CLI["pg_recvlogical 剥掉 25 字节头"]
-    CLI --> F["write(载荷) + write('\n')"]
+    CLI --> F["write(载荷) + write('#92;n')"]
     style W fill:#fef3c7,stroke:#d97706
     style CLI fill:#dbeafe,stroke:#1d4ed8
 ```
@@ -759,9 +759,9 @@ logicalrep_write_begin(StringInfo out, ReorderBufferTXN *txn)
 ```mermaid
 flowchart LR
     subgraph F["pg_recvlogical 写出的文件（pgoutput 插件）"]
-      A1["'B' BEGIN ..."] --> NL1["\\n"]
-      NL1 --> A2["'R' RELATION ..."] --> NL2["\\n"]
-      NL2 --> A3["'I' INSERT ..."] --> NL3["\\n"]
+      A1["'B' BEGIN ..."] --> NL1["#92;n"]
+      NL1 --> A2["'R' RELATION ..."] --> NL2["#92;n"]
+      NL2 --> A3["'I' INSERT ..."] --> NL3["#92;n"]
       NL3 --> A4["'C' COMMIT ..."]
     end
     style F fill:#fef3c7,stroke:#d97706

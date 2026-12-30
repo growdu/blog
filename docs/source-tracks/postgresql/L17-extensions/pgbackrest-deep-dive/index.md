@@ -46,25 +46,25 @@ quadrantChart
 
 ```mermaid
 mindmap
-  root((pgBackRest 6 大能力))
+root((pgBackRest 6 大能力))
   并行
-    备份 (多进程)
-    还原 (多进程)
-    校验 (并行)
+    备份（多进程）
+    还原（多进程）
+    校验（并行）
   增量
     全量
-    增量 (block-level)
-    差异 (diff)
+    增量（block-level）
+    差异（diff）
   存储
     本地
     S3 / GCS / Azure
-    加密 (AES-256)
+    加密（AES-256）
   校验
     全量校验
     校验和
   归档
     pgBackRest 推 WAL
-    时间点恢复 (PITR)
+    时间点恢复（PITR）
   监控
     Prometheus
     JSON status

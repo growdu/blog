@@ -414,6 +414,8 @@ for pos in (3, 4, 7, 8, 9):
   <noscript><p class="gpu-lab__static">浏览器未启用 JavaScript。规则不变：KV cache 按固定大小的逻辑块分配，通过页表映射到非连续物理显存页。</p></noscript>
 </div>
 
+把 24 个 token 分成 8 + 16 和 9 + 15 两组，分别放进[六页的 KV 池](/labs/gpu-systems/#pages)。第二组空着的位置为什么给不了另一个请求？
+
 ### 5.1 问题：KV cache 为什么浪费
 
 回到 §1.2：Llama-3-8B 每请求 536 MB。如果按**最大长度**预留连续空间

@@ -264,6 +264,8 @@ vector_add<<<blocks, threads>>>(d_a, d_b, d_c, n);
   <noscript><p class="gpu-lab__static">浏览器未启用 JavaScript。规则不变：最后一组 block 中，超过 n 的线程会走到保护分支，不能读写内存。</p></noscript>
 </div>
 
+刚才只看了哪些线程越界。到[索引实验台](/labs/gpu-systems/#index)把保护条件去掉，分别试 16 和 18 个元素：哪组数据会让错误悄悄通过？
+
 ## 四、第一个 kernel：向量加
 
 ![向量加  /  6 个元素，启动 8 个线程](./threads.svg)

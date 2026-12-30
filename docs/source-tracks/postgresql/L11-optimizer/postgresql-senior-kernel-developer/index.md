@@ -108,15 +108,15 @@ gantt
     dateFormat  YYYY-MM-DD
     axisFormat  %m-%d
     section 阶段一: L1 Reader → L2 Modifier
-    M1: 编译 PG + 第 1 个 patch       :m1, 2026-10-15, 60d
-    M2: 1 个 contrib 扩展 + 5 个 patch  :m2, 2026-12-15, 120d
+    M1： 编译 PG + 第 1 个 patch       :m1, 2026-10-15, 60d
+    M2： 1 个 contrib 扩展 + 5 个 patch  :m2, 2026-12-15, 120d
     section 阶段二: L2 Modifier → L3 Designer
-    M3: 1 个子系统的完整理解 + 30 patch :m3, 2027-04-15, 180d
+    M3： 1 个子系统的完整理解 + 30 patch :m3, 2027-04-15, 180d
     section 阶段三: L3 Designer → 资深
-    M4: 1 个 feature 设计 + 30 封邮件  :m4, 2027-10-15, 120d
-    M5: 1 次 PGConf talk + 1 篇 RFC    :m5, 2028-02-15, 120d
+    M4： 1 个 feature 设计 + 30 封邮件  :m4, 2027-10-15, 120d
+    M5： 1 次 PGConf talk + 1 篇 RFC    :m5, 2028-02-15, 120d
     section 阶段四: 资深 → Committer 候选
-    M6: 1 个 feature 合并 + co-maintain :m6, 2028-06-15, 180d
+    M6： 1 个 feature 合并 + co-maintain :m6, 2028-06-15, 180d
 ```
 
 ### 2.2 阶段一：L1 Reader → L2 Modifier（6 个月，2026-10 ~ 2027-04）
@@ -482,8 +482,8 @@ sequenceDiagram
 
 ```mermaid
 graph LR
-    SQL[SQL]:::parser-->[expr tree]:::parser
-    expr tree --> planner
+    SQL[SQL]:::parser --> Expr[expr tree]:::parser
+    Expr --> planner
     planner --> plan
     plan --> executor
     executor --> heap[heap_insert]:::storage
@@ -565,7 +565,7 @@ graph LR
     B --> C[gram.y<br/>Bison]
     C --> D[RawStmt list]
     D --> E[parse_analyze]
-    E --> F[Query<br/>(RTE + Expr)]
+    E --> F["Query<br/>(RTE + Expr)"]
     F --> G[pg_analyze_rewrite]
     G --> H[最终 Query]
 
@@ -646,7 +646,7 @@ src/backend/executor/
 ```mermaid
 graph TB
     A[PlannedStmt] --> B[InitPlan]
-    B --> C[PlanState<br/>(递归)]
+    B --> C["PlanState<br/>(递归)"]
     C --> D[SeqScanState]
     C --> E[IndexScanState]
     C --> F[HashJoinState]

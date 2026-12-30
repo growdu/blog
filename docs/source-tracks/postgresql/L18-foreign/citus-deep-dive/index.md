@@ -55,7 +55,7 @@ quadrantChart
 
 ```mermaid
 mindmap
-  root((Citus 5 大能力))
+root((Citus 5 大能力))
   Sharding
     hash / range
     coordinator / worker

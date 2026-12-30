@@ -25,7 +25,7 @@
    口号，第一眼看到的应该是「这个站有多少东西」。首页的 h1 改成站名
    （见下面 h1.logo-span）。
 
-   窄屏（< 992px）不显示：那时候导航栏右边是汉堡按钮，标题行挤不下，
+   导航入口增至八项后，普通笔记本屏幕也要给菜单留出空间，
    而且手机上「让人写代码成为一种习惯」这种话本来就该往下看。 */
 .logo-tagline {
   display: inline-block;
@@ -53,7 +53,14 @@ header .brand-logo h1.logo-span {
   line-height: inherit;
 }
 
-@media (max-width: 992px) {
+@media (min-width: 1181px) {
+  #headNav .nav-menu > li > a { padding-inline: 11px; }
+}
+@media (min-width: 993px) and (max-width: 1180px) {
+  #headNav .nav-menu > li > a { padding: 0 8px; }
+  #headNav .nav-menu > .nav-item > a > i { display:none; }
+}
+@media (max-width: 1399px) {
   .logo-tagline {
     display: none;
   }

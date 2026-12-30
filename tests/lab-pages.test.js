@@ -6,6 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const Hexo = require('hexo');
 const {JSDOM} = require('jsdom');
+const run = require('../themes/matery/source/labs/shared/systems');
 const root = path.resolve(__dirname,'..');
 const base = path.join(root,'themes/matery/source/labs');
 const content = path.join(root,'data/knowledge/content');
@@ -140,10 +141,19 @@ for (const [id,keys] of routes) test(`播放、回退、答题和边界 ${id}`,a
     get('reset').click();
     assert.equal(get('seek').value,'0');
     if (id === 'logical-replication') return; // check-page.cjs covers the PG-specific controls.
+    const models = w.document.querySelector('script[src$="shared/systems.js"]')
+      ? require(path.join(base,id,'simulation.js')) : null;
+    if (models) assert.deepEqual(new Set(Object.keys(models)),keys);
     for (const key of keys) {
       w.location.hash = key;
       w.dispatchEvent(new w.HashChangeEvent('hashchange'));
-      for (const btn of [...get('options').children]) {
+      const scene = models?.[key];
+      if (scene) {
+        assert.equal(get('options').children.length,scene.options.length);
+        assert.equal(get('parameter').hidden,!scene.control);
+        assert.equal(get('guide').pathname,`/learning/${id}/${scene.series}/`);
+      }
+      for (const [branch,btn] of [...get('options').children].entries()) {
         btn.click();
         assert.equal(get('answer').textContent,'');
         get('choices').firstElementChild.click();
@@ -161,6 +171,23 @@ for (const [id,keys] of routes) test(`播放、回退、答题和边界 ${id}`,a
           assert.equal(Number(get('seek').value),i);
         }
         assert.ok(get('prev').disabled);
+        if (scene?.control) {
+          const setting = get('setting');
+          const {min,max,initial} = scene.control;
+          assert.equal(Number(setting.value),initial);
+          for (const v of [min,max]) {
+            setting.value = v;
+            setting.dispatchEvent(new w.Event('input'));
+            assert.equal(get('answer').textContent,'');
+            assert.equal(Number(get('value').textContent),v);
+            const {frames,quiz} = run(scene,branch,v);
+            assert.equal(Number(get('seek').max),frames.length-1);
+            get('choices').children[scene.answers.indexOf(quiz[2])].click();
+            assert.match(get('answer').textContent,/答对/,`${id}/${key} branch=${branch} value=${v}`);
+          }
+          get('reset').click();
+          assert.equal(Number(setting.value),initial);
+        }
       }
     }
   } finally { w.close(); }

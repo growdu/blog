@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
-import importlib.util
 import json
 import sys
 from collections import Counter, defaultdict
@@ -35,12 +34,12 @@ def _rooted(path):
     return rooted_path(path, root=_site_root())
 
 
+sys.path.insert(0, str(REPO_ROOT / 'src'))
+from blog_builder import corpus
+
+
 def load_learning_path():
-    spec = importlib.util.spec_from_file_location(
-        'build_learning_path', REPO_ROOT / 'tools' / 'build-learning-path.py')
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return corpus
 
 
 def _catalog(tracks):

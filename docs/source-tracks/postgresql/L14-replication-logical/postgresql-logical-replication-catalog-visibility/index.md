@@ -412,8 +412,8 @@ flowchart TD
     B --是--> B1[start_decoding_at = lsn+1<br/>return]
     B --否--> C[遍历所有 subxact]
     C --> D{sb_xid_has_catalog?}
-    D --是--> D1[needs_snapshot=true<br/>AddCommitted<br/>xmax = max(xmax, subxid)]
-    D --否,且 needs_timetravel--> D2[AddCommitted<br/>xmax = max(xmax, subxid)]
+    D --是--> D1["needs_snapshot=true<br/>AddCommitted<br/>xmax = max(xmax, subxid)"]
+    D --否,且 needs_timetravel--> D2["AddCommitted<br/>xmax = max(xmax, subxid)"]
     D --否--> S[继续下个 subxact]
     C --> E[检查 top xid 本身]
     E --> F{top 改过 catalog?}
@@ -811,7 +811,7 @@ sequenceDiagram
     WAL-->>Decode: 每条 XLOG_HEAP2_NEW_CID
     Decode->>SB: SnapBuildProcessNewCid(builder, xid, lsn, xlrec)
     SB->>RB: ReorderBufferXidSetCatalogChanges(rb, xid, lsn)
-    RB->>RB: 取/建 stub txn;txn_flags |= RBTXN_HAS_CATALOG_CHANGES
+    RB->>RB: 取/建 stub txn#59;txn_flags |= RBTXN_HAS_CATALOG_CHANGES
     SB->>RB: ReorderBufferAddNewTupleCids(... top_xid, locator, tid, cmin, cmax, combocid)
     RB->>RB: 新建/更新 txn->tuplecid_hash[(locator,tid)] = (cmin,cmax,combocid)
     SB->>RB: ReorderBufferAddNewCommandId(rb, xid, lsn, max(cmin,cmax)+1)
@@ -851,7 +851,7 @@ flowchart TD
     D --否--> E[elog DEBUG2]
     E --> F["SnapBuildSnapIncRefcount(builder.snapshot)"]
     F --> G["ReorderBufferAddSnapshot(reorder, txn.xid, lsn, snapshot)"]
-    G --> H{txn.xid == xid(本次提交者)?}
+    G --> H{"txn.xid == xid(本次提交者)?"}
     H --是--> I[结束本轮<br/>已 commit 的事务不需要再收]
     H --否--> J["ReorderBufferGetInvalidations(reorder, xid, &msgs)"]
     J --> K{ninvalidations &gt; 0?}

@@ -244,6 +244,8 @@ epoch 也在这里分两种：**选举用奇数 epoch，正常期用偶数 epoch
 （`ElectionLogic::declare_victory`，`src/mon/ElectionLogic.cc:209`）。
 这样一眼就能从 epoch 的奇偶看出「现在是选举期还是稳定期」。
 
+把[MON 多数派](/labs/ceph/#quorum)里的 A 侧固定为两个成员，分别看四成员和五成员的分区。每一侧究竟拿谁当分母？
+
 ## 3.6 Paxos：状态变更是怎么被表决的
 
 这是本章的核心。三个类：

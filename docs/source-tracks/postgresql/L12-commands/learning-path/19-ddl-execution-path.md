@@ -1684,6 +1684,8 @@ deleteOneObject(const ObjectAddress *object, Relation *depRel, int flags)
 （`src/backend/catalog/dependency.c:1268-1273`）：并发删除会在内部提交事务，
 放在 `doDeletion` 之前的改动会被提前提交，一旦删除失败就收不回来了。
 
+若 v2 读 v1，v1 又读 t，删除 t 会影响谁？在[级联删除](/labs/postgresql/#drop)里先选 RESTRICT，看看失败后索引还在不在。
+
 ## 13 DROP TABLE 为什么自动删掉索引与序列
 
 把 11 与 12 合起来看：

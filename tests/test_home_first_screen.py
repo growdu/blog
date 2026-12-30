@@ -383,16 +383,8 @@ def test_the_patcher_no_longer_owns_the_hero_css():
     )
 
 
-def test_the_patcher_strips_the_hero_css_it_used_to_inject():
-    """patcher 要有「把已注入的那段从 my.css 里剥掉」的逻辑。
-
-    只停止注入的话，仓库里的 my.css 会永远留着旧段——本地构建一次、
-    CI 构建一次，两边的 my.css 就不一样了。
-    """
-    patcher = _read(PATCH_THEME)
-
-    assert re.search(r"re\.sub|subn\(", patcher), "patch-theme.py 里没有替换逻辑"
-    assert "my.css" in patcher, "patch-theme.py 没有动过 my.css"
+def test_media_sync_cannot_inject_hero_css():
+    assert 'my.css' not in _read(PATCH_THEME)
 
 
 def test_the_patcher_no_longer_injects_the_hero_badges():

@@ -26,6 +26,99 @@
   ],
   "recommended_start_series": "L1",
   "related_collections": [],
-  "updated_at": "2026-12-11",
-  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。"
+  "updated_at": "2026-12-30",
+  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。",
+  "series_topics": {
+    "L1": {
+      "labs": [
+        {
+          "text": "距离算子",
+          "href": "/labs/pgvector/#distance"
+        }
+      ],
+      "exercise": {
+        "question": "只放大一个向量的长度，最近邻会变吗？",
+        "task": "把 B 的横坐标从 1 调到 3，对比 L2、负内积和余弦排序。",
+        "answer": "B 始终与查询同向，余弦距离为零。放大 B 提高内积，但横坐标变成 3 后，按 L2 排在 A 后面。"
+      }
+    },
+    "L2": {
+      "labs": [
+        {
+          "text": "HNSW 维度上限",
+          "href": "/labs/pgvector/#dimensions"
+        }
+      ],
+      "exercise": {
+        "question": "列能存下 3072 维向量，为什么建 HNSW 索引还会失败？",
+        "task": "比较两种稠密类型，试试 2000、3072 和 4001 维。",
+        "answer": "列类型允许的维度不等于索引上限。HNSW 对 vector 和 halfvec 的上限分别为 2000 和 4000 维。"
+      }
+    },
+    "L3": {
+      "labs": [
+        {
+          "text": "HNSW 候选搜索",
+          "href": "/labs/pgvector/#hnsw"
+        }
+      ],
+      "exercise": {
+        "question": "最近的入口邻居是死路，ef_search 多留一项能绕过去吗？",
+        "task": "从 E 出发，把 ef_search 从 1 提到 2，再改从 B 进入。",
+        "answer": "只留一项时，较远的 B 被 A 挤掉，通往 C 的路中断。多留一项或直接从 B 进入，才能找到 C。"
+      }
+    },
+    "L4": {
+      "labs": [
+        {
+          "text": "IVFFlat 探测列表",
+          "href": "/labs/pgvector/#probes"
+        }
+      ],
+      "exercise": {
+        "question": "最近的质心所在列表，一定包含最近的向量吗？",
+        "task": "查询 49，先只探测一张列表，再多探测一张。",
+        "answer": "质心 20 比 80 更近，但第二个列表里的 51 距查询只有 2，比第一个列表的 40 更近。"
+      }
+    },
+    "L5": {
+      "labs": [
+        {
+          "text": "并行向量平均",
+          "href": "/labs/pgvector/#average"
+        }
+      ],
+      "exercise": {
+        "question": "两个 worker 各算一次平均，再把结果除以二，哪里会出错？",
+        "task": "让 A 有一行、B 有两行，再把两边行数调成一样。",
+        "answer": "每一行权重相同。合并计数与逐维和再相除，第一种情况第一维为 11/3，第二种才等于 3。"
+      }
+    },
+    "L6": {
+      "labs": [
+        {
+          "text": "KNN 下界",
+          "href": "/labs/pgvector/#bound"
+        }
+      ],
+      "exercise": {
+        "question": "能把质心距离当作整棵子树的下界吗？",
+        "task": "把未访问子树中的近点放在 2，比较区间端点和质心。",
+        "answer": "区间下界 2 小于当前距离 5，需继续访问。若误把质心距离 8 当下界，就会漏掉距离为 2 的点。"
+      }
+    },
+    "L7": {
+      "labs": [
+        {
+          "text": "过滤与召回率",
+          "href": "/labs/pgvector/#recall"
+        }
+      ],
+      "exercise": {
+        "question": "LIMIT 3 已经返回三行，为什么 Recall@3 还不到 100%？",
+        "task": "首批读取三个候选，比较漏掉 D 后补扫与没有漏掉 D 的结果。",
+        "answer": "精确前三是 B、D、E，补回 G 只能凑足行数，交集仍是 B、E，召回率为三分之二。"
+      }
+    }
+  }
 }

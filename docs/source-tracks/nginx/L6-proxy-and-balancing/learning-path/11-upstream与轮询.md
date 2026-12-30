@@ -281,6 +281,8 @@ peer 结构体（`src/http/ngx_http_upstream_round_robin.h:47`）里有三个容
 
 也就是说 backup 组的机器可以跟主组重复：主组某台试过了，backup 那台照样能试。
 
+权重 3:1，第三个请求交给谁？在[平滑加权轮询](/labs/nginx/#roundrobin)里逐次核对胜者扣减前后的累计权重。
+
 ## 11.4 后端挂了怎么被摘掉
 
 ### 11.4.1 失败记账：free 时才更新

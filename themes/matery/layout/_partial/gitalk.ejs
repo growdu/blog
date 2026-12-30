@@ -1,25 +1,13 @@
-<link rel="stylesheet" href="<%- theme.jsDelivr.url %><%- url_for(theme.libs.css.gitalk) %>">
-<link rel="stylesheet" href="<%- theme.jsDelivr.url %><%- url_for('/css/my-gitalk.css') %>">
-
-<div class="card gitalk-card" data-aos="fade-up">
-    <div class="comment_headling" style="font-size: 20px; font-weight: 700; position: relative; padding-left: 20px; top: 15px; padding-bottom: 5px;">
-        <i class="fas fa-comments fa-fw" aria-hidden="true"></i>
-        <span>评论</span>
-    </div>
-    <div id="gitalk-container" class="card-content"></div>
+<%# Contact and friends used a date label, not post-detail's hash. %>
+<% if (theme.gitalk && theme.gitalk.enable) { %>
+<%
+  var legacyId = date(page.date, 'YYYY-MM-DDTHH-mm-ss');
+  var tracker = 'https://github.com/' + theme.gitalk.owner + '/' + theme.gitalk.repo + '/issues';
+  var discussion = tracker + '?q=' + encodeURIComponent('is:issue label:Gitalk label:' + legacyId);
+%>
+<div class="card gitalk-card">
+  <div class="card-content">
+    <a href="<%= discussion %>" target="_blank" rel="noopener noreferrer">在 GitHub 查看评论或参与讨论</a>
+  </div>
 </div>
-
-<script src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.gitalk) %>"></script>
-<script>
-    let gitalk = new Gitalk({
-        clientID: '<%- theme.gitalk.oauth.clientId %>',
-        clientSecret: '<%- theme.gitalk.oauth.clientSecret %>',
-        repo: '<%- theme.gitalk.repo %>',
-        owner: '<%- theme.gitalk.owner %>',
-        admin: <%- JSON.stringify(theme.gitalk.admin) %>,
-        id: '<%- date(page.date, 'YYYY-MM-DDTHH-mm-ss') %>',
-        distractionFreeMode: false  // Facebook-like distraction free mode
-    });
-
-    gitalk.render('gitalk-container');
-</script>
+<% } %>

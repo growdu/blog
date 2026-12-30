@@ -1628,6 +1628,8 @@ void eventfd_signal_mask(struct eventfd_ctx *ctx, __poll_t mask)
 `eventfd_signal_mask` 是给驱动用的：加 1 并唤醒等待者。
 它可以在不能睡眠的上下文里调用（比如中断处理程序）。
 
+连续三次写入 1，不等于后面一定有三次成功读取。切换[eventfd 计数](/labs/linux-kernel/#eventfd)的信号量模式，核对第一次读完还剩多少。
+
 ## 16.11 signalfd：把信号变成 fd
 
 `signalfd` 的状态比 `eventfd` 简单得多——它**什么都不存**：

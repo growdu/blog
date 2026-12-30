@@ -118,6 +118,129 @@
   "updated_at": "2026-12-30",
   "migration_note": "结构由 learning-path.json 派生（tools/build-knowledge.py bootstrap）；scope/prerequisites/related_collections 为编辑字段，就地策展。",
   "series_topics": {
+    "L01": {
+      "labs": [
+        {
+          "text": "连接槽位",
+          "href": "/labs/postgresql/#slots"
+        }
+      ],
+      "exercise": {
+        "question": "还有空闲连接槽，普通客户端为什么进不去？",
+        "task": "只剩 4 个空槽时，换成有保留连接权限的角色再连一次。",
+        "answer": "普通角色要留下 5 个槽，有保留连接权限的角色只需留下 3 个，后者可以连接。"
+      },
+      "topic_groups": {
+        "L01.1": [
+          {
+            "title": "调试环境与构建验证",
+            "docs": [
+              {
+                "id": "L01-main-code-server调试postgresql"
+              },
+              {
+                "id": "L01-main-meson-pg"
+              }
+            ]
+          }
+        ],
+        "L01.2": [
+          {
+            "title": "从初始化到启动管理",
+            "docs": [
+              {
+                "id": "L01-main-initdb"
+              },
+              {
+                "id": "L01-main-pg_ctl"
+              },
+              {
+                "id": "L01-main-postgresql基操"
+              },
+              {
+                "id": "L01-main-part1"
+              }
+            ]
+          }
+        ],
+        "L01.3": [
+          {
+            "title": "代码入口与整体架构",
+            "docs": [
+              {
+                "id": "L01-main-pgsql_main_structure"
+              },
+              {
+                "id": "L01-main-Postgres中postmaster代码解析(--boot和--single)"
+              },
+              {
+                "id": "L01-main-postgresql-module-architecture"
+              },
+              {
+                "id": "L01-main-postgresql-core-architecture"
+              }
+            ]
+          },
+          {
+            "title": "客户端通信",
+            "docs": [
+              {
+                "id": "L01-main-postgresql-libpq-mechanism"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "L02": {
+      "labs": [
+        {
+          "text": "后台写脏页",
+          "href": "/labs/postgresql/#bgwriter"
+        }
+      ],
+      "exercise": {
+        "question": "扫过四个缓冲区，bgwriter 就要写四页吗？",
+        "task": "先把写页上限设成 4，再让 B 被固定、C 刚刚被使用。",
+        "answer": "四个脏页里只有 A 和 D 可写。上限限制写出的页数，不是扫描步数。"
+      },
+      "topic_groups": {
+        "L02.1": [
+          {
+            "title": "进程职责与扩展入口",
+            "docs": [
+              {
+                "id": "L02-postmaster-learning-path-15-background-processes"
+              },
+              {
+                "id": "L02-postmaster-postgresql-background-worker"
+              }
+            ]
+          },
+          {
+            "title": "数据页与日志写出",
+            "docs": [
+              {
+                "id": "L02-postmaster-BgWriter"
+              },
+              {
+                "id": "L02-postmaster-WalWriter"
+              }
+            ]
+          }
+        ],
+        "L02.2": [
+          {
+            "title": "检查点推进",
+            "docs": [
+              {
+                "id": "L02-postmaster-checkpoint机制浅析"
+              }
+            ]
+          }
+        ]
+      }
+    },
     "L03": {
       "labs": [
         {
@@ -331,6 +454,19 @@
         ]
       }
     },
+    "L06": {
+      "labs": [
+        {
+          "text": "索引与回表",
+          "href": "/labs/postgresql/#visibility"
+        }
+      ],
+      "exercise": {
+        "question": "执行计划是 Index Only Scan，Heap Fetches 为什么不一定为零？",
+        "task": "四条记录命中四个页，给其中三个置上 all-visible，再加一个非索引列。",
+        "answer": "覆盖查询只回表一次；从索引拿不到输出列时，普通索引扫描仍要访问四页。"
+      }
+    },
     "L07": {
       "labs": [
         {
@@ -342,6 +478,80 @@
         "question": "父页还没更新，读者怎样找到刚移到右页的键？",
         "task": "选择左页命中、右页命中和未命中，比较何时跟随右链。",
         "answer": "键超过当前页上界时可沿右链修正落点。找到正确的叶页并不保证键存在。"
+      }
+    },
+    "L08": {
+      "labs": [
+        {
+          "text": "同名表解析",
+          "href": "/labs/postgresql/#path"
+        }
+      ],
+      "exercise": {
+        "question": "同样是 SELECT * FROM t，调换 search_path 会读哪一张表？",
+        "task": "让 app 和 public 都有 t，调换路径顺序，再取消 app 的 USAGE。",
+        "answer": "先命中路径上第一个有 t 的有效 schema。没有 USAGE 的 app 不参与这次查找。"
+      },
+      "topic_groups": {
+        "L08.1": [
+          {
+            "title": "目录读取与快照",
+            "docs": [
+              {
+                "id": "L08-catalog-postgresql-read-catalog-table"
+              },
+              {
+                "id": "L08-catalog-postgresql-catalog-storage"
+              },
+              {
+                "id": "L08-catalog-postgresql-catalog-snapshot-deep-dive"
+              }
+            ]
+          }
+        ],
+        "L08.2": [
+          {
+            "title": "目录缓存与失效",
+            "docs": [
+              {
+                "id": "L08-catalog-learning-path-17-catalog-caches"
+              },
+              {
+                "id": "L08-catalog-postgresql-syscache-deep-dive"
+              }
+            ]
+          },
+          {
+            "title": "命名空间与对象归属",
+            "docs": [
+              {
+                "id": "L08-catalog-命名空间"
+              },
+              {
+                "id": "L08-catalog-多数据库模式命名空间问题"
+              },
+              {
+                "id": "L08-catalog-postgresql-schema-search-path"
+              },
+              {
+                "id": "L08-catalog-postgresql-search-path-ddl-to-storage"
+              }
+            ]
+          }
+        ],
+        "L08.3": [
+          {
+            "title": "发布与表同步元数据",
+            "docs": [
+              {
+                "id": "L08-catalog-postgresql-logical-replication-publish-via-partition-root"
+              },
+              {
+                "id": "L08-catalog-postgresql-logical-replication-tables-lifecycle"
+              }
+            ]
+          }
+        ]
       }
     },
     "L09": {
@@ -420,6 +630,19 @@
         "question": "有索引，为什么还可能选顺序扫描？",
         "task": "调整估计命中率，再把随机页代价从 4 改成 1.1。",
         "answer": "模型中的全表成本固定。提高选择率会增加索引路径的堆页访问成本，降低随机页代价则推迟翻转点。"
+      }
+    },
+    "L12": {
+      "labs": [
+        {
+          "text": "级联删除",
+          "href": "/labs/postgresql/#drop"
+        }
+      ],
+      "exercise": {
+        "question": "表上既有索引又有视图，DROP TABLE 需要 CASCADE 吗？",
+        "task": "从只有索引开始，增加一层视图，再对照 RESTRICT 与 CASCADE。",
+        "answer": "索引是自动依赖；有视图时 RESTRICT 会整体失败，CASCADE 会连同间接依赖的视图一起删除。"
       }
     },
     "L13": {
@@ -544,6 +767,231 @@
         "question": "发布端提交后，订阅端能立刻读到新金额吗？",
         "task": "选择提交和回滚，分别观察两端的订单金额。",
         "answer": "发布端提交不等于订阅端已经提交。订阅端完成本地事务后，新快照才能看到更新。"
+      }
+    },
+    "L16": {
+      "labs": [
+        {
+          "text": "上下文重置",
+          "href": "/labs/postgresql/#context"
+        }
+      ],
+      "exercise": {
+        "question": "每行都申请临时内存，为什么有的查询越跑占用越大？",
+        "task": "让三行各申请 2 KiB，在子、父上下文中各跑一次。",
+        "answer": "只重置逐行上下文时，挂在查询上下文里的三个对象还在，共 6 KiB。"
+      },
+      "topic_groups": {
+        "L16.1": [
+          {
+            "title": "内存上下文与对象生存期",
+            "docs": [
+              {
+                "id": "L16-utils-learning-path-24-memory-contexts"
+              }
+            ]
+          }
+        ],
+        "L16.2": [
+          {
+            "title": "注入点与测试集成",
+            "docs": [
+              {
+                "id": "L16-utils-learning-path-25-injection-points-and-debugging"
+              },
+              {
+                "id": "L16-utils-postgresql-injection-points"
+              },
+              {
+                "id": "L16-utils-postgresql-injection-points-test-unreachable"
+              },
+              {
+                "id": "L16-utils-postgresql-injection-points-test-framework"
+              }
+            ]
+          },
+          {
+            "title": "运行经验与 I/O 调优",
+            "docs": [
+              {
+                "id": "L16-utils-pg_io_调优"
+              },
+              {
+                "id": "L16-utils-pg-challahscript-tips"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "L17": {
+      "labs": [
+        {
+          "text": "查询统计归并",
+          "href": "/labs/postgresql/#stats"
+        }
+      ],
+      "exercise": {
+        "question": "两次查询只改了常量，pg_stat_statements 会多一行吗？",
+        "task": "第二次执行先只改整数常量，再分别切换用户和表。",
+        "answer": "只改常量仍会合并。换用户会改变统计键，换表会改变查询标识，两者都会另记一行。"
+      },
+      "topic_groups": {
+        "L17.1": [
+          {
+            "title": "扩展接口与类型系统",
+            "docs": [
+              {
+                "id": "L17-extensions-learning-path-21-extension-mechanism"
+              }
+            ]
+          }
+        ],
+        "L17.2": [
+          {
+            "title": "空间、向量与时序数据",
+            "docs": [
+              {
+                "id": "L17-extensions-postgis-deep-dive"
+              },
+              {
+                "id": "L17-extensions-pgvector-deep-dive"
+              },
+              {
+                "id": "L17-extensions-timescaledb-deep-dive"
+              },
+              {
+                "id": "L17-extensions-timescaledb-columnstore-deep-dive"
+              }
+            ]
+          },
+          {
+            "title": "统计、审计与加密",
+            "docs": [
+              {
+                "id": "L17-extensions-pg-stat-statements-deep-dive"
+              },
+              {
+                "id": "L17-extensions-pgaudit-deep-dive"
+              },
+              {
+                "id": "L17-extensions-pgcrypto-deep-dive"
+              }
+            ]
+          },
+          {
+            "title": "备份与分析引擎",
+            "docs": [
+              {
+                "id": "L17-extensions-pgbackrest-deep-dive"
+              },
+              {
+                "id": "L17-extensions-pg-duckdb-deep-dive"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "L18": {
+      "labs": [
+        {
+          "text": "列块裁剪",
+          "href": "/labs/postgresql/#pruning"
+        }
+      ],
+      "exercise": {
+        "question": "等值过滤没有匹配行，为什么仍要读一个列块？",
+        "task": "查找不存在的 4，比较按值聚集与交错存放时的读块数。",
+        "answer": "聚集时两个区间都能排除 4；交错后两个区间都包含 4，读完才知道没有命中。"
+      }
+    },
+    "L19": {
+      "labs": [
+        {
+          "text": "采样栈归因",
+          "href": "/labs/postgresql/#samples"
+        }
+      ],
+      "exercise": {
+        "question": "父函数占了八成样本，先优化它自己的代码吗？",
+        "task": "A 出现在八个样本里，六个样本停在 B。按两种统计口径分别比较。",
+        "answer": "含子调用时 A 占八个样本，B 占六个；只看自身指令时 A 剩两个，B 仍有六个。"
+      }
+    },
+    "L22": {
+      "labs": [
+        {
+          "text": "并发测试排列",
+          "href": "/labs/postgresql/#isolation"
+        }
+      ],
+      "exercise": {
+        "question": "两个会话各锁一行，下一条 UPDATE 等待就说明死锁了吗？",
+        "task": "先停在第三步，再让 B 提交或反向请求 A 手里的行。",
+        "answer": "第三步 A 等 B，尚未成环。第四步 B 提交能解除阻塞，反向等待才形成死锁。"
+      },
+      "topic_groups": {
+        "L22.0": [
+          {
+            "title": "测试入口与目录布局",
+            "docs": [
+              {
+                "id": "L22-testing-testing-engine-map"
+              }
+            ]
+          }
+        ],
+        "L22.1": [
+          {
+            "title": "期望文件与实际输出",
+            "docs": [
+              {
+                "id": "L22-testing-pg-regress-expected-diff-chain"
+              }
+            ]
+          }
+        ],
+        "L22.2": [
+          {
+            "title": "并发剧本与等待判定",
+            "docs": [
+              {
+                "id": "L22-testing-isolationtester-deadlock-spec-anatomy"
+              }
+            ]
+          }
+        ],
+        "L22.3": [
+          {
+            "title": "实例管理与断言",
+            "docs": [
+              {
+                "id": "L22-testing-tap-cluster-node-testing"
+              }
+            ]
+          }
+        ],
+        "L22.4": [
+          {
+            "title": "内核测试模块",
+            "docs": [
+              {
+                "id": "L22-testing-testing-modules-facilities"
+              }
+            ]
+          }
+        ],
+        "L22.5": [
+          {
+            "title": "复制需求的测试设计",
+            "docs": [
+              {
+                "id": "L22-testing-logical-replication-test-walkthrough"
+              }
+            ]
+          }
+        ]
       }
     }
   }

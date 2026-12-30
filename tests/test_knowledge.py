@@ -551,12 +551,9 @@ def test_the_post_breadcrumb_degrades_without_the_snapshot():
     detail = _read(REPO / "themes/matery/layout/_partial/post-detail.ejs")
     assert "!_kbIndex" in detail, (
         "_kbTry 没守 null 快照 —— 快照缺失会让文章页整页渲染失败")
-    workflow = _read(REPO / ".github/workflows/hexo.yml")
-    assert workflow.count("build-knowledge.py runtime") == 2, (
-        "CI 两个构建 job 都得有 build-knowledge runtime —— npm sync 有、"
-        "CI 没有就是这个事故的根因")
-    assert "build-knowledge.py pages" in workflow, (
-        "CI 没构建系列独立页（三级导航第三级会整个缺席）")
+    assert "run: npm run build:public" in _read(REPO / ".github/workflows/deploy-site.yml")
+    sync = json.loads(_read(REPO / "package.json"))["scripts"]["sync"]
+    assert sync.index("build-knowledge.py runtime") < sync.index("build-knowledge.py pages")
 
 
 def test_the_post_page_links_to_the_series_page_and_its_neighbours():

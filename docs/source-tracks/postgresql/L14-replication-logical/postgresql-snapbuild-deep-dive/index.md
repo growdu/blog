@@ -107,7 +107,7 @@ flowchart TB
     end
 
     subgraph SnapBuildMVCC[逻辑复制快照]
-        S1[只跟踪"已提交且改 catalog"的 xid]
+        S1[只跟踪“已提交且改 catalog”的 xid]
         S2[xip = 待解码的已提交事务]
         S3[可见: xid &lt; xmin OR xid in xip]
         S4[SNAPSHOT_HISTORIC_MVCC<br/>SetupHistoricSnapshot 激活]
@@ -456,7 +456,7 @@ static Snapshot SnapBuildBuildSnapshot(SnapBuild *builder);
 
 ```mermaid
 flowchart TD
-    A[SnapBuildBuildSnapshot] --> B[计算 ssize:<br/>sizeof SnapshotData + xcnt*sizeof(Xid) + 1*toplevel Xid]
+    A[SnapBuildBuildSnapshot] --> B["计算 ssize:<br/>sizeof SnapshotData + xcnt*sizeof(Xid) + 1*toplevel Xid"]
     B --> C[MemoryContextAllocZero<br/>在 builder context 分配]
     C --> D[snapshot_type = SNAPSHOT_HISTORIC_MVCC]
     D --> E[xmin = builder->xmin<br/>xmax = builder->xmax]
@@ -511,7 +511,7 @@ flowchart TD
     F --> G{safeXid follows snap.xmin?}
     G -->|是| ERR3[elog ERROR]
     G -->|否| H[MyProc->xmin = snap->xmin]
-    H --> I[构造"反向"快照<br/>SnapBuildBuildSnapshot]
+    H --> I[构造“反向”快照<br/>SnapBuildBuildSnapshot]
     I --> J[newxip = palloc GetMaxSnapshotXidCount]
     J --> K[遍历 xid from xmin to xmax]
     K --> L{xid 在 snap.xip 中?}
@@ -701,7 +701,7 @@ void SnapBuildCommitTxn(SnapBuild *builder, XLogRecPtr lsn, TransactionId xid,
 
 ```mermaid
 flowchart TD
-    A[SnapBuildCommitTxn] --> B{state == START OR<br/>(BUILDING_SNAPSHOT && xid &lt; next_phase_at)?}
+    A[SnapBuildCommitTxn] --> B{"state == START OR<br/>(BUILDING_SNAPSHOT && xid &lt; next_phase_at)?"}
     B -->|是| C1[start_decoding_at = max start_decoding_at, lsn+1]
     B -->|是| C2[return]
     B -->|否| D{state &lt; CONSISTENT?}
@@ -1128,7 +1128,7 @@ flowchart TD
     J -->|否| L[sscanf '%X-%X.snap']
     L --> M{解析成功?}
     M -->|否| N1[ereport LOG 'cannot parse name']
-    M -->|是| O[lsn = hi &lt;&lt; 32 | lo]
+    M -->|是| O["lsn = hi &lt;&lt; 32 | lo"]
     O --> P{lsn &lt; cutoff OR cutoff == Invalid?}
     P -->|是| Q1[unlink path]
     P -->|否| F
@@ -1179,8 +1179,8 @@ sequenceDiagram
     Caller->>SB: AllocateSnapshotBuilder<br/>state=START
     Note over SB: xmin=Invalid, xmax=Invalid<br/>committed.includes_all_transactions=true
 
-    Note over Caller,RB: === 阶段 2:看到 running_xacts #1 ===
-    Decoding->>WAL: 读 xl_running_xacts #1
+    Note over Caller,RB: === 阶段 2:看到 running_xacts #35;1 ===
+    Decoding->>WAL: 读 xl_running_xacts #35;1
     Decoding->>SB: SnapBuildProcessRunningXacts
     SB->>SB: SnapBuildFindSnapshot
     Note over SB: state=START, running.xcnt > 0<br/>(有人跑)
@@ -1188,13 +1188,13 @@ sequenceDiagram
     SB->>SB: SnapBuildWaitSnapshot
     Note over SB: 等 < nextXid 的 xid 跑完<br/>(或下一条 running_xacts 出现)
 
-    Note over Caller,RB: === 阶段 3:看到 running_xacts #2 ===
-    Decoding->>WAL: 读 xl_running_xacts #2
+    Note over Caller,RB: === 阶段 3:看到 running_xacts #35;2 ===
+    Decoding->>WAL: 读 xl_running_xacts #35;2
     Decoding->>SB: SnapBuildProcessRunningXacts
     SB->>SB: SnapBuildFindSnapshot
-    Note over SB: state=BUILDING_SNAPSHOT<br/>#1 的 xid 都跑完了
+    Note over SB: state=BUILDING_SNAPSHOT<br/>#35;1 的 xid 都跑完了
     SB->>SB: state = FULL_SNAPSHOT<br/>next_phase_at = running.nextXid
-    Note over SB: 此时 xid 起点 &gt;= FULL_SNAPSHOT<br/>的 next_phase_at 的事务可解码
+    Note over SB: 此时 xid 起点 >= FULL_SNAPSHOT<br/>的 next_phase_at 的事务可解码
 
     Note over Caller,RB: === 阶段 4:catalog 改动事务提交 ===
     Decoding->>SB: SnapBuildCommitTxn(xid=500, xinfo=HAS_INVALS)
@@ -1207,11 +1207,11 @@ sequenceDiagram
     SB->>RB: SnapBuildDistributeSnapshotAndInval
     Note over RB: 把 snapshot 分发给所有 in-progress<br/>事务的 reorder buffer entry
 
-    Note over Caller,RB: === 阶段 5:看到 running_xacts #3 ===
-    Decoding->>WAL: 读 xl_running_xacts #3
+    Note over Caller,RB: === 阶段 5:看到 running_xacts #35;3 ===
+    Decoding->>WAL: 读 xl_running_xacts #35;3
     Decoding->>SB: SnapBuildProcessRunningXacts
     SB->>SB: SnapBuildFindSnapshot
-    Note over SB: state=FULL_SNAPSHOT<br/>#2 的 xid 也都跑完了
+    Note over SB: state=FULL_SNAPSHOT<br/>#35;2 的 xid 也都跑完了
     SB->>SB: state = CONSISTENT<br/>next_phase_at = InvalidTransactionId
     SB->>SB: SnapBuildSerialize
     Note over SB: 写 %X-%X.snap 文件<br/>last_serialized_snapshot = lsn
@@ -1268,7 +1268,7 @@ sequenceDiagram
     Slot->>SB: AllocateSnapshotBuilder<br/>(building_full_snapshot=true,<br/>in_slot_creation=true)
     Note over SB: state = START
     Slot->>SB: SnapBuildSerializationPoint(lsn)
-    Note over SB: state &lt; CONSISTENT<br/>走 restore 路径
+    Note over SB: state < CONSISTENT<br/>走 restore 路径
     SB->>Disk: SnapBuildRestore
     Note over SB: in_slot_creation=true<br/>不恢复!直接返回 false
     Slot->>SB: 下一条 xl_running_xacts
@@ -1354,7 +1354,7 @@ sequenceDiagram
 
     Note over Slot: 到达 restart_lsn 后<br/>调用 SnapBuildSerializationPoint
     Slot->>SB: SnapBuildSerializationPoint(lsn=restart_lsn)
-    SB->>SB: state &lt; CONSISTENT
+    SB->>SB: state < CONSISTENT
     SB->>Disk: SnapBuildRestore
     Disk-->>SB: ondisk 读出,checksum OK
     SB->>SB: builder.state = ondisk.state = CONSISTENT

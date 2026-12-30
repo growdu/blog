@@ -443,6 +443,8 @@ object_off = off & ((1 << order) - 1)
 这个拆分发生在 `io::ObjectDispatch` 层（`src/librbd/io/ObjectDispatch.cc`），
 每个对象一个请求。
 
+让[RBD 跨对象写](/labs/ceph/#rbd)从 4092 KiB 开始写，核对刚好写到边界和多写 4 KiB 时各自的对象号与对象内偏移。
+
 ## 13.6 第五跳：object map——RBD 的写放大从哪来
 
 **这是 RBD 最有特色的一块机制，也是「RBD 为什么比裸 RADOS 慢」的主要答案。**

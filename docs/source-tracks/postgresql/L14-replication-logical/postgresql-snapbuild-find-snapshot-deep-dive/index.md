@@ -77,9 +77,9 @@ SnapBuildFindSnapshot(SnapBuild *builder, XLogRecPtr lsn, xl_running_xacts *runn
 
 ```mermaid
 flowchart TD
-    A[DecodingContextFindStartpoint<br/>(src/backend/replication/logical/logical.c:728)] --> B[XLogReadRecord]
-    B --> C[LogicalDecodingProcessRecord<br/>(src/backend/replication/logical/decode.c:88)]
-    C -->|rmgr=RM_STANDBY_ID<br/>info=XLOG_RUNNING_XACTS| D[standby_decode<br/>(src/backend/replication/logical/decode.c:359)]
+    A["DecodingContextFindStartpoint<br/>(src/backend/replication/logical/logical.c:728)"] --> B[XLogReadRecord]
+    B --> C["LogicalDecodingProcessRecord<br/>(src/backend/replication/logical/decode.c:88)"]
+    C -->|rmgr=RM_STANDBY_ID<br/>info=XLOG_RUNNING_XACTS| D["standby_decode<br/>(src/backend/replication/logical/decode.c:359)"]
     D --> E["SnapBuildProcessRunningXacts<br/>(src/backend/replication/logical/snapbuild.c:1176)"]
     E --> F{state &lt; CONSISTENT?}
     F -->|是| G[SnapBuildFindSnapshot]

@@ -508,7 +508,7 @@ SET log_min_messages = DEBUG3;
 flowchart LR
     A[WAL Reader] --> B[logical.c Decode]
     B --> C[reorderbuffer.c 排队]
-    C --> D{snapbuild.c}<br/>Commit 到达 xmin/xmax 边界?
+    C --> D{"snapbuild.c<br/>Commit 到达 xmin/xmax 边界?"}
     D -- 是 --> E[ActivateHistoricSnapshot]
     E --> F[OutputPlugin change_cb<br/>= pgoutput_change]
     F --> G[pgoutput_change → syscache → HeapTupleSatisfiesVisibility<br/>HISTORIC_MVCC]

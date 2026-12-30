@@ -608,6 +608,8 @@ spdk_nvme_poll_group_process_completions()   lib/nvme/nvme_poll_group.c:386
 **`idle_polls` 这个计数器非常有用**：它统计「这一轮轮询一个 completion
 都没收到」。如果它一直在涨，说明设备没活干或者 poll group 太大了。
 
+同样是设备完成两条命令，[NVMe 请求槽](/labs/spdk/#tracker)里只切换是否轮询 CQ。看看第六条请求何时才能进 SQ。
+
 ## 6.12 从 tracker 回到应用
 
 `nvme_pcie_qpair_complete_tracker()`（`lib/nvme/nvme_pcie_common.c:713`）

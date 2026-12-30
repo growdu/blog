@@ -85,17 +85,17 @@ description: "\"中等水平\"不是一个统一的人，三种中等生的提�
 ```mermaid
 gantt
     title 高考数学 120 分钟时间分配（中等水平）
-    dateFormat  mm:ss
-    axisFormat  %M:%S
+    dateFormat  HH:mm
+    axisFormat  %H:%M
     section 拿分区
     选择题 11 题     :a1, 00:00, 1800s
-    填空题 3 题      :a2, 30:00, 900s
+    填空题 3 题      :a2, 00:30, 900s
     section 保底区
-    解答 15-17       :a3, 45:00, 2400s
+    解答 15-17       :a3, 00:45, 2400s
     section 拉分区
-    解答 18-19       :a4, 85:00, 1620s
+    解答 18-19       :a4, 01:25, 1620s
     section 兜底
-    涂卡 + 回头检查   :a5, 112:00, 480s
+    涂卡 + 回头检查   :a5, 01:52, 480s
 ```
 
 | 阶段 | 用时 | 硬性纪律 | 中断条件 |

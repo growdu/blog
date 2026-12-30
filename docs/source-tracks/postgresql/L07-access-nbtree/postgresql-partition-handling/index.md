@@ -894,7 +894,7 @@ sequenceDiagram
     end
     FR-->>Exec: ResultRelInfo
   else intermediate
-    FR->>FR: dispatch = pd[dispatch.indexes[partidx]]; loop
+    FR->>FR: dispatch = pd[dispatch.indexes[partidx]]#59; loop
   end
 ```
 

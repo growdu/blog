@@ -90,19 +90,19 @@ description: "2026 全国二卷，19 题，150 分，120 分钟："
 ```mermaid
 gantt
     title 2026 全国二卷 120 分钟考场流水（中等生版）
-    dateFormat  mm:ss
-    axisFormat  %M:%S
+    dateFormat  HH:mm
+    axisFormat  %H:%M
     section 稳拿
     单选 8 题        :a1, 00:00, 1200s
-    多选 3 题        :a2, 20:00, 600s
+    多选 3 题        :a2, 00:20, 600s
     section 抢分
-    填空 3 题        :a3, 30:00, 900s
+    填空 3 题        :a3, 00:30, 900s
     section 必争
-    解答 15-17       :a4, 45:00, 2400s
+    解答 15-17       :a4, 00:45, 2400s
     section 拉分
-    解答 18-19       :a5, 85:00, 1620s
+    解答 18-19       :a5, 01:25, 1620s
     section 收尾
-    检查             :a6, 112:00, 480s
+    检查             :a6, 01:52, 480s
 ```
 
 | 阶段 | 我在干嘛 | 硬规矩 |

@@ -26,6 +26,34 @@
   ],
   "recommended_start_series": "L1",
   "related_collections": [],
-  "updated_at": "2026-12-11",
-  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。"
+  "updated_at": "2026-12-30",
+  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。",
+  "series_topics": {
+    "L2": {
+      "labs": [
+        {
+          "text": "ring 批量入队",
+          "href": "/labs/dpdk/#ring"
+        }
+      ],
+      "exercise": {
+        "question": "队列只剩三个名额，提交四个对象会接收几个？",
+        "task": "只留三个空位，先申请三个对象，再申请四个，分别用 bulk 和 burst。",
+        "answer": "三个都能放下。申请四个时 bulk 返回零，burst 接收三个；写完并发布后消费者才能看见。"
+      }
+    },
+    "L7": {
+      "labs": [
+        {
+          "text": "TX 所有权",
+          "href": "/labs/dpdk/#tx"
+        }
+      ],
+      "exercise": {
+        "question": "提交六个 mbuf，tx_burst 返回四个，哪些还归应用？",
+        "task": "提交六个包，只让 PMD 接收四个，再选择重试或释放。",
+        "answer": "应用只负责编号 4、5 的两个包；释放这两个后没有待重试包，PMD 持有的前四个不变。"
+      }
+    }
+  }
 }

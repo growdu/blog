@@ -137,9 +137,9 @@ flowchart TB
     A --> C["2. 跨架构的可移植性<br/>(是否能在所有支持的 OS 上跑)"]
     A --> D["3. 不可动 catalog 的原则<br/>(是否强制加 catalog 行)"]
 
-    B -.->|"MERGE / SQL 存储过程 是 SQL 标准"<br/>PG 主动接受
-    C -.->|"10 逻辑复制 / 12 可插拔 AM 是“跨架构”"]
-    D -.->|"access method 代替 set relkinkind = optimizer 限制"]
+    B -.-> SQL["MERGE / SQL 存储过程 是 SQL 标准<br/>PG 主动接受"]
+    C -.-> Portability["10 逻辑复制 / 12 可插拔 AM 是“跨架构”"]
+    D -.-> Catalog["access method 代替 set relkind = optimizer 限制"]
 
     style A fill:#dbeafe,stroke:#1d4ed8
     style B fill:#dcfce7,stroke:#15803d
@@ -247,7 +247,7 @@ src/include/access/xlogreader.h         // WAL reader 接口
 ```mermaid
 flowchart LR
     A["7.1 crash safety<br/>从 checkpoint 恢复"] -->|"8.0 PITR"| B["从任意时间点恢复<br/>recovery_target_time"]
-    A["8.0 PITR"] --> C["现代 PostgreSQL"]
+    B --> C["现代 PostgreSQL"]
 
     style A fill:#fee2e2,stroke:#b91c1c
     style B fill:#dcfce7,stroke:#15803d
@@ -811,7 +811,7 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-    A["文档 text"] --> "tsvector (to_tsvector)"
+    A["文档 text"] --> T["tsvector (to_tsvector)"]
     A --> B["分词器 (simple / english / chinese)"]
     A --> C["lexeme + position"]
 
@@ -969,13 +969,11 @@ flowchart TB
 
 ```mermaid
 quadrantChart
-    title PG vs MySQL 决策原则对比
-    x-axis "接近 SQL" vs "接近业务"
-    y-axis "学术严谨" vs "生产快糙猛"
-    version-1-1 PG
-    version-1-2 MySQL
-    version-1-3
-    version-1-4
+    title PG vs MySQL 决策原则对比（示意）
+    x-axis "接近 SQL" --> "接近业务"
+    y-axis "学术严谨" --> "生产快糙猛"
+    PG: [0.25, 0.25]
+    MySQL: [0.75, 0.75]
 ```
 
 ---

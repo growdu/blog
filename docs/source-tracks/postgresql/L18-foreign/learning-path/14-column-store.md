@@ -366,6 +366,8 @@ EXPLAIN VERBOSE SELECT * FROM events WHERE id < 2;
 EXPLAIN SELECT count(*) FROM events_cstore WHERE id > 1000000;
 ```
 
+把同样六个数换一种排列，查询结果不变，读块数却能从零变成二。打开[列块裁剪](/labs/postgresql/#pruning)查找 4，对照每块的上下界。
+
 ## 12 决策：什么时候用列存
 
 | 场景 | 推荐 | 理由 |

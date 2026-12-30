@@ -272,7 +272,7 @@ def test_running_the_tool_breaks_the_cache_chain(
 
 def test_the_ci_step_is_the_one_that_subsets() -> None:
     """CI 里跑的就是这个工具（跑别的工具等于没修）。"""
-    workflow = (REPO / ".github" / "workflows" / "hexo.yml").read_text(
+    workflow = (REPO / ".github" / "workflows" / "deploy-site.yml").read_text(
         encoding="utf-8"
     )
     assert "tools/subset-icons.py" in workflow

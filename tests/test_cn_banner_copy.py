@@ -55,31 +55,21 @@ def test_the_patcher_does_not_keep_the_old_copy():
     assert "内地" not in text, "patch-theme.py 里还有「内地」两个字"
 
 
-def test_the_patcher_regenerates_the_same_banner(tmp_path):
-    """删掉横幅文件再跑 patcher，生成的横幅跟仓库里的一字不差。
+def test_sync_preserves_all_theme_sources_and_detects_missing_banner(tmp_path):
+    theme = tmp_path / 'themes/matery'
+    shutil.copytree(THEME, theme)
+    assets = tmp_path / 'theme-assets'
+    assets.mkdir()
+    (assets / 'logo.jpg').write_bytes(b'logo')
 
-    这是「一处真相」的硬检查：两份抄本只要有一处漂移，这里就红。
-    """
-    theme_copy = tmp_path / "themes" / "matery"
-    theme_copy.parent.mkdir(parents=True)
-    shutil.copytree(str(THEME), str(theme_copy))
+    def snapshot():
+        return {p: p.read_bytes() for p in theme.rglob('*')
+                if p.suffix in ('.ejs', '.css', '.js', '.yml')}
 
-    banner = theme_copy / "layout" / "_partial" / "cn-banner.ejs"
-    banner.unlink()
-
-    result = subprocess.run(
-        [sys.executable, str(PATCH_THEME)],
-        cwd=str(tmp_path),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
-    assert result.returncode == 0, "patch-theme.py 跑挂了：\n{}\n{}".format(
-        result.stdout, result.stderr
-    )
-
-    assert banner.is_file(), "跑完 patcher，横幅文件没被造出来"
-    assert banner.read_text(encoding="utf-8") == BANNER_EJS.read_text(
-        encoding="utf-8"
-    ), "patcher 生成的横幅跟仓库里的不一样 —— 两份抄本漂移了"
+    before = snapshot()
+    for _ in range(2):
+        subprocess.run([sys.executable, str(PATCH_THEME)], cwd=tmp_path, check=True)
+        assert snapshot() == before
+        assert (theme / 'source/medias/avatar.jpg').read_bytes() == b'logo'
+    (theme / 'layout/_partial/cn-banner.ejs').unlink()
+    assert subprocess.run([sys.executable, str(PATCH_THEME)], cwd=tmp_path).returncode != 0

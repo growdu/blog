@@ -1,6 +1,9 @@
 'use strict';
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const base = path.resolve(__dirname,'../themes/matery/source/labs');
 const run = require('../themes/matery/source/labs/shared/systems');
 const redis = require('../themes/matery/source/labs/redis/simulation');
 
@@ -24,13 +27,20 @@ test('PSYNC starts after processed bytes and respects both inclusive bounds',()=
   }
 });
 
-function verify(scenes, outcomes) {
-  assert.deepEqual(Object.keys(scenes).sort(), Object.keys(outcomes).sort());
-  for (const [key,scene] of Object.entries(scenes)) test(scene.name+' · 全分支与参数范围',()=>{
-    const {min=0,max=0,step=1}=scene.control || {};
-    assert.equal(scene.options.length,outcomes[key].length);
+// Discover every lab that loads the shared player, including collections without
+// a hard-coded baseline here. Standalone players have their own simulation API.
+for (const id of fs.readdirSync(base)) {
+  const page=path.join(base,id,'index.html');
+  if (!fs.existsSync(page) || !fs.readFileSync(page,'utf8').includes('shared/systems.js')) continue;
+  const scenes=require(path.join(base,id,'simulation.js'));
+  assert.ok(Object.keys(scenes).length,id);
+  for (const [key,scene] of Object.entries(scenes)) test(`${id}/${key} · 全分支与参数范围`,()=>{
+    const {min=0,max=0,step=1,initial=0}=scene.control || {};
+    assert.ok(step>0 && min<=initial && initial<=max);
+    assert.ok(scene.options.length>=2 && scene.answers.length>=2);
+    for (const field of ['series','name','question','predict','hint','boundary']) assert.ok(scene[field]?.trim(),field);
     scene.options.forEach((_,n)=>{
-      assert.equal(run(scene,n).quiz[2],outcomes[key][n]);
+      assert.ok(scene.answers.includes(run(scene,n).quiz[2]));
       for (let v=min;v<=max;v+=step) {
         const result = run(scene,n,v);
         assert.deepEqual(result,run(scene,n,v));
@@ -43,6 +53,13 @@ function verify(scenes, outcomes) {
       }
     });
   });
+}
+function verify(scenes, outcomes) {
+  assert.deepEqual(Object.keys(scenes).sort(),Object.keys(outcomes).sort());
+  for (const [key,expected] of Object.entries(outcomes)) {
+    const scene=scenes[key];
+    assert.deepEqual(scene.options.map((_,n)=>run(scene,n).quiz[2]),expected,key);
+  }
 }
 verify(redis,{
   config:['6380','6381','配置报错'], sds:['需求翻倍','需求翻倍'],
@@ -67,7 +84,10 @@ verify(pg,{
   clock:['C','B','没有可用缓冲区'], hot:['不需要','需要'], mvcc:['120','100','100'],
   locks:['读到一行','等待','立即报错','跳过此行'], btree:['左页','右页','未命中'],
   wal:['100','100','120','120'], join:[4,4,4], cost:['顺序扫描','索引扫描'],
-  sync:['本地刷盘','备库写入','备库刷盘','备库回放']
+  sync:['本地刷盘','备库写入','备库刷盘','备库回放'],
+  slots:['拒绝','接受','接受'], bgwriter:['写了一部分','写了一部分'], visibility:[1,4],
+  path:['app','public','public'], drop:['全保留','全部删除'], context:['已释放','还在'],
+  stats:[1,2,2], pruning:[0,2], samples:['A','B'], isolation:['形成环','没有等待']
 });
 test('PG：索引入口、时钟扫描和扫描成本的翻转点',()=>{
   assert.equal(run(pg.clock,0,1).quiz[2],'A');

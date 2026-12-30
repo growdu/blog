@@ -230,6 +230,8 @@ vector_spherical_distance(PG_FUNCTION_ARGS)
 `acos` 的参数也要夹：`acos(1.0000001)` 会返回 NaN，
 所以先夹到 `[-1, 1]`。
 
+查询 `[1,0]`，候选是 `[1,1]` 和 `[3,0]`。[切换四种距离算子](/labs/pgvector/#distance)，再把第二个候选缩短一半以上，看看哪种排序只看方向。
+
 ## 2.3 实现层：稠密 float4 版
 
 ### 2.3.1 四个函数的核心都是朴素循环

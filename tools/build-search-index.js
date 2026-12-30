@@ -20,10 +20,8 @@
  * 13.2 秒是**冻结**：那段时间里页面上的滚动、点击、输入全都没反应。
  * 用户看到的是「搜索卡死了」。这不是网速问题，是把索引构建放错了地方。
  *
- * 改完还剩 1.25 秒的 ``loadJSON``（主线程，同一次会话只付一次）。
- * 那一次也在主线程上，所以主题里让**鼠标移到搜索按钮上**就提前开始加载
- * （见 ``themes/matery/layout/_partial/search.ejs``）——等用户真的点开
- * 输入框时索引多半已经就绪，冻结就落在一个无所谓的时刻。
+ * 剩下的 loadJSON 和查询交给搜索 Worker。输入框先用 404 页共用的
+ * search-lite.json 返回标题命中，完整索引就绪后再补正文与其他类型。
  *
  * 怎么做
  * ------
@@ -65,10 +63,10 @@ const BlogSearch = require(
 const DEFAULT_LIMIT = 1200;
 
 /**
- * 解析命令行参数。只认 ``--public`` / ``--limit`` / ``--out``。
+ * 解析命令行参数。``--root`` 可显式覆盖站点挂载点。
  *
  * 自己解析而不是引一个依赖：CI 里多装一个包就多一个装不上的机会，
- * 而这三个参数用 ``process.argv`` 十几行就够。
+ * 而这几个参数用 ``process.argv`` 十几行就够。
  */
 function parseArgs(argv) {
     const opts = { publicDir: 'public', limit: DEFAULT_LIMIT, out: null };
@@ -80,6 +78,8 @@ function parseArgs(argv) {
             opts.limit = parseInt(argv[++i], 10);
         } else if (arg === '--out' && argv[i + 1]) {
             opts.out = argv[++i];
+        } else if (arg === '--root' && argv[i + 1]) {
+            opts.root = argv[++i];
         }
     }
     if (!Number.isFinite(opts.limit) || opts.limit < 0) {
@@ -115,13 +115,63 @@ function trimDoc(doc, limit) {
     const url = doc.url || '';
     const text = stripHtml(doc.content);
     return {
-        id: url || doc.title,
+        id: doc.type ? `${doc.type}:${doc.id || url}` : url || doc.title,
+        type: doc.type || 'article',
         title: doc.title || '',
         url: url,
         categories: doc.categories || [],
         tags: doc.tags || [],
-        content: limit > 0 ? text.slice(0, limit) : ''
+        content: limit > 0 ? text.slice(0, limit) : '',
+        // 源码讲解常在文章后半段。只补函数标识符，不保存整篇正文。
+        symbols: BlogSearch.symbols(text.slice(limit))
     };
+}
+
+function readJson(file) {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+}
+
+// 与 site_root.py 一样读发布时的 root，不能从构建机器上的目录名推断。
+function siteRoot() {
+    const config = fs.readFileSync(path.join(REPO, '_config.yml'), 'utf8');
+    const match = config.match(/^root:\s*['"]?([^\s'"#]+)/m);
+    return match ? match[1] : '/';
+}
+
+function knowledgeDocs(publicDir, root) {
+    const tree = path.join(REPO, 'data/knowledge/content');
+    const docs = [];
+    const prefix = root.replace(/^\/+|\/+$/g, '');
+    for (const item of readJson(path.join(tree, 'collections.json')).items) {
+        const collection = readJson(path.join(tree, item.file));
+        const url = `${prefix ? '/' + prefix : ''}/learning/${collection.id}/`;
+        docs.push({
+            type: 'collection', title: collection.title, url,
+            content: [collection.subtitle, collection.summary].join(' '),
+            tags: [collection.id]
+        });
+        // 和 build-knowledge.py pages 采用相同的系列清单，含仍有独立页的历史系列。
+        for (const sid of collection.series_order) {
+            const series = readJson(path.join(tree, 'series', `${collection.id}-${sid}.json`));
+            docs.push({
+                type: 'series', title: series.title, url: `${url}${sid}/`,
+                content: series.summary, categories: [collection.title, sid],
+                tags: [collection.id]
+            });
+        }
+    }
+    const catalog = [path.join(publicDir, 'labs/catalog.json'), path.join(REPO, 'source/labs/catalog.json')]
+        .find(file => fs.existsSync(file));
+    if (catalog) {
+        for (const lab of readJson(catalog)) {
+            docs.push({
+                type: 'lab', id: lab.id, title: lab.title, url: lab.url,
+                content: lab.question, tags: [lab.collection, ...(lab.topics || [])],
+                categories: [lab.collection_title || lab.collection, lab.series, lab.difficulty].filter(Boolean)
+            });
+        }
+    }
+    return docs;
 }
 
 function main() {
@@ -150,7 +200,8 @@ function main() {
     const indexOptions = BlogSearch.options();
 
     const index = new MiniSearch(indexOptions);
-    const trimmed = docs.map((doc) => trimDoc(doc, opts.limit));
+    const extra = knowledgeDocs(publicDir, opts.root || siteRoot());
+    const trimmed = docs.concat(extra).map((doc) => trimDoc(doc, opts.limit));
     const started = Date.now();
     index.addAll(trimmed);
     const buildMs = Date.now() - started;
@@ -162,7 +213,7 @@ function main() {
     const gzipBytes = zlib.gzipSync(Buffer.from(serialized)).length;
     const corpusBytes = Buffer.byteLength(JSON.stringify(trimmed));
     console.log(
-        `搜索索引：${trimmed.length} 篇，正文前 ${opts.limit} 字，` +
+        `搜索索引：${docs.length} 篇文章，${extra.length} 个知识入口，正文前 ${opts.limit} 字，` +
         `建索引 ${buildMs} ms`
     );
     console.log(

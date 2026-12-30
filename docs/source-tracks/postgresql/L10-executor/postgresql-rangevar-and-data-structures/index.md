@@ -704,7 +704,7 @@ graph LR
         C3 --> C4[ProcessCopy]
     end
     subgraph "路径 D: 逻辑复制"
-        D1[pgoutput plugin] --> D2[OpenTable<br/>(RangeVar 重新构造)]
+        D1[pgoutput plugin] --> D2["OpenTable<br/>(RangeVar 重新构造)"]
         D2 --> D3[table_open]
     end
 

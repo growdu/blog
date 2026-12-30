@@ -1,5 +1,52 @@
 'use strict';
 const scenes = {
+  slots: {
+    series:'L01', name:'连接槽位', question:'还有空闲连接槽，普通客户端为什么进不去？',
+    options:['普通角色','有 pg_use_reserved_connections 权限','超级用户'],
+    control:{label:'连接前的空闲槽数',min:0,max:8,initial:4},
+    predict:'新连接能完成启动吗？', answers:['接受','拒绝'],hint:'保留配额是入场门槛，不是另外增加的连接数。',
+    boundary:'只看普通数据库连接。设 reserved_connections=2、superuser_reserved_connections=3，忽略角色连接上限、认证失败与并发变化。',
+    code:['count free slots','reserve = superuser ? 0 : privileged ? 3 : 5','if free > reserve: free--'],
+    run(n, free, step) {
+      const reserve = [5,3,0][n];
+      const state = {'空闲槽':free,'须留给其他角色':'待定','新连接':'等待'};
+      step(0,'检查可用名额','已有连接占据的槽不参与这次分配。',state);
+      state['须留给其他角色']=reserve;
+      step(1,'按角色计算门槛',`分配后至少还要剩 ${reserve} 个。`,state);
+      const ok = free>reserve;
+      if (ok) state['空闲槽']--;
+      state['新连接']=ok?'接受':'拒绝';
+      step(2,'决定是否分配',ok?'新会话占用一个槽。':free?'空闲槽已在保留范围内。':'没有剩余槽位。',state);
+      return state['新连接'];
+    }
+  },
+  bgwriter: {
+    series:'L02',name:'后台写脏页',question:'扫过四个缓冲区，bgwriter 就要写四页吗？',
+    options:['A、B、C、D 都冷','B 被固定，C 刚用过'],control:{label:'bgwriter_lru_maxpages',min:0,max:5,initial:3},
+    predict:'这一轮能写完四个脏页吗？',answers:['停写','写了一部分','全部写完'],hint:'上限管写出的页，不管跳过的页。',
+    boundary:'只走一圈。四页都脏，可复用页目标足够大，不模拟分配速率估计、并发和 WAL 等待。',
+    code:['written = 0','if limit == 0: stop','skip pinned or recently used','write page; written++','stop at limit or end of scan'],
+    run(n, limit, step) {
+      const state = {'扫描位置':'起点','上限':limit,'已写':0,'仍脏':4};
+      step(0,'估算后开始扫描','本例的目标是尽量攒够四个可复用页。',state);
+      if (!limit) {
+        step(1,'本轮不写','配成零会停掉这条后台清理路径，不影响检查点写页。',state);
+        return '停写';
+      }
+      for (const page of 'ABCD') {
+        state['扫描位置']=page;
+        if (n && 'BC'.includes(page)) {
+          step(2,'跳过 '+page,page==='B'?'仍有引用。':'使用计数非零。',state);
+          continue;
+        }
+        state['已写']++; state['仍脏']--;
+        step(3,'写出 '+page,'未被固定且使用计数为零，可以清理。',state);
+        if (state['已写']===limit) break;
+      }
+      step(4,'本轮结束',state['已写']===limit?'触及写页上限。':'扫完了指定范围。',state);
+      return state['仍脏']?'写了一部分':'全部写完';
+    }
+  },
   clock: {
     series:'L03', name:'缓冲区时钟扫描', question:'一个页面刚被访问过，扫描指针会选中它吗？',
     options:['B 被固定','B 已释放','全部被固定'], control:{label:'A 的初始 usage_count',min:0,max:5,initial:2},
@@ -98,6 +145,24 @@ const scenes = {
       return answer;
     }
   },
+  visibility: {
+    series:'L06',name:'索引与回表',question:'执行计划是 Index Only Scan，Heap Fetches 为什么不一定为零？',
+    options:['覆盖查询列','还要读非索引列'],control:{label:'四个命中页中标为 all-visible 的页数',min:0,max:4,initial:3},
+    predict:'需要访问几个堆页？',answers:[0,1,2,3,4],hint:'索引能提供列值与可以免做元组可见性检查，是两个条件。',
+    boundary:'B-tree，四条命中记录在不同堆页且对本快照可见。只比较 Index Only Scan 与普通 Index Scan，不估计物理读次数。',
+    code:['choose scan according to projection','for each matching TID:','  if covered and VM[page]: use index','  else: fetch heap tuple'],
+    run(n, visible, step) {
+      const state = {'扫描':n?'Index Scan':'Index Only Scan','堆页':'—','VM 位':'—','回表次数':0};
+      step(0,'核对输出列',n?'索引给不出全部字段。':'索引能提供所有字段，接下来还要判断可见性。',state);
+      for (let i=0;i<4;i++) {
+        state['堆页']=i; state['VM 位']=n?'不检查':Number(i<visible);
+        const skip = !n && i<visible;
+        if (!skip) state['回表次数']++;
+        step(skip?2:3,skip?'直接读索引':'访问堆元组',n?'从堆中取缺少的列。':skip?'整页可见，可略过堆访问。':'VM 位没置上不表示不可见，要去堆里核实。',state);
+      }
+      return state['回表次数'];
+    }
+  },
   btree: {
     series:'L07',name:'B-tree 页分裂',question:'父页还没更新，读者怎样找到刚移到右页的键？',
     options:['查 20','查 50','查 60'],
@@ -119,6 +184,28 @@ const scenes = {
       const answer=(move?right:left).includes(target)?state['读者']:'未命中';
       step(3,answer==='未命中'?'没有目标键':`命中${answer}`,'父页随后补上新链接，本次读者不依赖它。',state);
       return answer;
+    }
+  },
+  path: {
+    series:'L08',name:'同名表解析',question:'同样是 SELECT * FROM t，调换 search_path 会读哪一张表？',
+    options:['app 在前','public 在前','app 缺少 USAGE'],control:{label:'app、public、archive 中前几个已建 t',min:0,max:3,initial:2},
+    predict:'最终命中哪个 schema？',answers:['app','public','没有找到'],hint:'先确定有效路径，再按序寻找第一个匹配；建表顺序不决定优先级。',
+    boundary:'只找未限定的关系名。archive 不在路径上，临时命名空间和 pg_catalog 没有 t，假设表的 SELECT 权限充足。',
+    code:['path = configured schemas with USAGE','for schema in path: look up t','return first match or error'],
+    run(n, count, step) {
+      const schemas=['app','public','archive'], tables=schemas.slice(0,count);
+      const path=[['app','public'],['public','app'],['public']][n];
+      const state={'有 t 的 schema':tables.join(', ')||'无','有效候选':path.join(' → '),'检查':'—','结果':'待定'};
+      step(0,'生成候选列表',n===2?'app 没有 USAGE，被跳过。':'只列出可能命中的路径项。',state);
+      for (const schema of path) {
+        state['检查']=schema;
+        const hit=tables.includes(schema);
+        step(1,'查找 '+schema+'.t',hit?'找到了对应的关系 OID。':'此处没有 t。',state);
+        if (hit) { state['结果']=schema; break; }
+      }
+      if (state['结果']==='待定') state['结果']='没有找到';
+      step(2,'解析结束','不会为了找同名表而搜索路径之外的 schema。',state);
+      return state['结果'];
     }
   },
   wal: {
@@ -213,6 +300,27 @@ const scenes = {
       return state['选择'];
     }
   },
+  drop: {
+    series:'L12',name:'级联删除',question:'表上既有索引又有视图，DROP TABLE 需要 CASCADE 吗？',
+    options:['RESTRICT','CASCADE'],control:{label:'依次引用上一层的视图数',min:0,max:4,initial:2},
+    predict:'语句结束后哪些对象还在？',answers:['全保留','全部删除'],hint:'索引随表自动删除；视图这样的普通依赖会拦住 RESTRICT。',
+    boundary:'只看一张表、一个普通索引和一串视图。将视图重写规则折叠到所属视图，不模拟锁与并发 DDL。',
+    code:['plan = [table, index]','follow normal dependencies recursively','if restricted and views: abort','delete dependent objects and table'],
+    run(n, depth, step) {
+      const plan=['t','idx'];
+      const state={'待删':plan.join('、'),'仍存在':depth+2,'结果':'检查中'};
+      step(0,'找到自动依赖','idx 不能独立于 t 存在。',state);
+      for (let i=1;i<=depth;i++) {
+        plan.push('v'+i); state['待删']=plan.join('、');
+        step(1,`发现 v${i}`,`它引用 ${i===1?'t':'v'+(i-1)}，也在影响范围内。`,state);
+      }
+      const reject=!n && depth>0;
+      if (!reject) state['仍存在']=0;
+      state['结果']=reject?'全保留':'全部删除';
+      step(reject?2:3,reject?'依赖检查失败':'执行删除',reject?'没有先删掉索引再报错。':'待删列表包含所有依赖对象，一并移除。',state);
+      return state['结果'];
+    }
+  },
   sync: {
     series:'L13', name:'同步复制',question:'备库收到了 WAL，主库就能向客户端返回吗？',
     options:['local','remote_write','on','remote_apply'],
@@ -227,6 +335,106 @@ const scenes = {
         'on 等到同步备库持久化。','现在备库上的新快照才能读到这次提交。'
       ][i],{'主库刷盘':'完成','备库进度':i?name:'未反馈','客户端':i>=n?'已返回':'等待','备库新查询':i===3?'可见':'不可见'}));
       return names[n];
+    }
+  },
+  context: {
+    series:'L16',name:'上下文重置',question:'每行都申请临时内存，为什么有的查询越跑占用越大？',
+    options:['在逐行上下文申请','在查询上下文申请'],control:{label:'处理的行数',min:1,max:8,initial:3},
+    predict:'最后一次逐行重置后，临时对象还在吗？',answers:['已释放','还在'],hint:'重置子上下文不会释放挂在父上下文的对象。',
+    boundary:'只计每行新增的 2 KiB 活对象，不计分配器保留块和进程 RSS。观测点在查询结束清理前。',
+    code:['create query → row context','allocate 2 KiB in selected context','reset(row)','inspect live allocations'],
+    run(n, rows, step) {
+      const state={'行号':0,'查询 KiB':0,'逐行 KiB':0};
+      step(0,'创建父子上下文','在谁名下申请，决定对象能活多久。',state);
+      for (let i=1;i<=rows;i++) {
+        state['行号']=i; state[n?'查询 KiB':'逐行 KiB']+=2;
+        step(1,'为本行分配','本轮新增 2 KiB。',state);
+        state['逐行 KiB']=0;
+        step(2,'准备下一行','仅逐行上下文被重置。',state);
+      }
+      step(3,'检查父上下文',`此时仍有 ${state['查询 KiB']} KiB 活对象。`,state);
+      return state['查询 KiB']?'还在':'已释放';
+    }
+  },
+  stats: {
+    series:'L17',name:'查询统计归并',question:'两次查询只改了常量，pg_stat_statements 会多一行吗？',
+    options:['相同用户与表','换用户','换到另一张表'],control:{label:'第二次查询的整数常量',min:1,max:9,initial:5},
+    predict:'完成两次执行后有几条统计？',answers:[1,2],hint:'常量值一般不参与查询标识，关系 OID 和统计键里的用户仍有影响。',
+    boundary:'同一数据库、顶层 SELECT、相同整数类型，两张表结构相同。Q1/Q2 代表不同结构标识，不模拟碰撞、淘汰或归一化文本细节。',
+    code:['record (user A, Q1)','resolve relation, ignore integer value','group by (db, user, queryid, toplevel)'],
+    run(n, value, step) {
+      const state={'条件':'t.id = 1','用户':'A','查询标识':'Q1','A / Q1 次数':1,'其他条目次数':0};
+      step(0,'统计第一条查询','此时只有 A 的一条统计。',state);
+      state['条件']=`${n===2?'u':'t'}.id = ${value}`;
+      state['用户']=n===1?'B':'A'; state['查询标识']=n===2?'Q2':'Q1';
+      step(1,'分析第二条查询',n===2?'解析出的表 OID 变了。':'整数常量用同一类型的占位符表示。',state);
+      const match=state['用户']==='A' && state['查询标识']==='Q1';
+      state[match?'A / Q1 次数':'其他条目次数']++;
+      step(2,'按完整统计键聚合',match?'原条目的 calls 加一。':'新建条目，原条目不变。',state);
+      return match?1:2;
+    }
+  },
+  pruning: {
+    series:'L18',name:'列块裁剪',question:'等值过滤没有匹配行，为什么仍要读一个列块？',
+    options:['按值聚集','交错存放'],control:{label:'要查找的值',min:0,max:10,initial:4},
+    predict:'有多少块需要读数据？',answers:[0,1,2],hint:'min/max 只能排除范围外的块，不能确认范围内一定有这个值。',
+    boundary:'两个非空块各有三个整数，区间端点来自真实块内容。只计算读取过滤列的块数，不计元数据与解压成本。',
+    code:['read block min, max','if x < min or x > max: skip','else: read block and test rows'],
+    run(n, x, step) {
+      const blocks=n?[[1,3,8],[2,5,9]]:[[1,2,3],[5,8,9]];
+      const state={'目标':x,'块范围':'—','读取内容':'—','已读块数':0,'命中行数':0};
+      for (const [i,block] of blocks.entries()) {
+        const lo=Math.min(...block), hi=Math.max(...block);
+        state['块范围']=`${i}: [${lo}, ${hi}]`; state['读取内容']='—';
+        step(0,'查看块元数据','不用先解压就能比较端点。',state);
+        if (x<lo || x>hi) step(1,'排除整块','没有一行能满足条件。',state);
+        else {
+          state['已读块数']++; state['读取内容']=block.join(', ');
+          state['命中行数']+=block.filter(v=>v===x).length;
+          step(2,'逐行验证','落在闭区间内只是必要条件。',state);
+        }
+      }
+      return state['已读块数'];
+    }
+  },
+  samples: {
+    series:'L19',name:'采样栈归因',question:'父函数占了八成样本，先优化它自己的代码吗？',
+    options:['按含子调用的样本数','只按栈顶样本数'],control:{label:'8 个 A 样本中停在子函数 B 的个数',min:0,max:8,initial:6},
+    predict:'按选定口径，A 和 B 谁占得更多？',answers:['A','B','一样多'],hint:'B 运行时，调用栈上也有 A，但 CPU 没在执行 A 自己的指令。',
+    boundary:'十个等权 CPU 样本，另两个不经过 A 或 B。只比较样本数，不推断请求墙钟时间、调用次数或实际加速比。',
+    code:['collect stacks A, A→B, other','inclusive(A) = self(A) + self(B)','compare selected counts'],
+    run(n, child, step) {
+      const state={'仅 A':8-child,'A → B':child,'其他':2,'A 计数':'—','B 计数':'—'};
+      step(0,'按完整调用栈分桶','每个样本只进一个桶。',state);
+      const a=n?8-child:8;
+      state['A 计数']=a; state['B 计数']=child;
+      step(1,'选择统计口径',n?'只归给采样时正在执行的函数。':'嵌套调用在父子两层各计一次。',state);
+      const result=a===child?'一样多':a>child?'A':'B';
+      step(2,'核对样本差值',`两者相差 ${Math.abs(a-child)} 个样本。`,state);
+      return result;
+    }
+  },
+  isolation: {
+    series:'L22',name:'并发测试排列',question:'两个会话各锁一行，下一条 UPDATE 等待就说明死锁了吗？',
+    options:['交叉申请另一行','B 先提交'],control:{label:'执行到第几步',min:1,max:4,initial:4},
+    predict:'此时等待图是什么形状？',answers:['没有等待','单向等待','形成环'],hint:'先出现等待边，再看另一端是否反过来等自己。',
+    boundary:'事务已开启，两行互异，只看行锁冲突。停在死锁检测器选择牺牲者之前；提交后假定等待者立即获锁。',
+    code:['A locks 1','B locks 2','A requests 2','B commits or requests 1'],
+    run(n, end, step) {
+      const state={'行 1':'空闲','行 2':'空闲','等待边':'无'};
+      step(0,'开始排列','两会话尚未执行更新。',state);
+      for (let i=0;i<end;i++) {
+        if (i===0) state['行 1']='A';
+        if (i===1) state['行 2']='B';
+        if (i===2) state['等待边']='A → B';
+        if (i===3) {
+          if (n) { state['行 2']='A'; state['等待边']='无'; }
+          else state['等待边']='A → B → A';
+        }
+        step(i,['A 更新行 1','B 更新行 2','A 请求行 2',n?'B 提交':'B 请求行 1'][i],
+          i<2?'目标行空闲。':i===2?'A 被 B 挡住，测试器仍能调度 B。':n?'释放行 2，A 继续。':'双方都依赖对方释放资源。',state);
+      }
+      return state['等待边']==='无'?'没有等待':end===3?'单向等待':'形成环';
     }
   }
 };

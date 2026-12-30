@@ -439,7 +439,7 @@ graph TB
     M -->|DSM TupleQueue| W4["worker N"]
     
     subgraph DSM[Dynamic Shared Memory]
-        TQ[1["TupleQueue<br/>(tqueue.c)"]
+        TQ["TupleQueue<br/>(tqueue.c)"]
     end
     
     M -.-> TQ

@@ -63,6 +63,12 @@ menu:
   # 热度各排一条 —— 「站里哪篇最有人读」原来没有一处能回答，现在有。
   # 数据是构建期快照（每天由 reading-rank.yml 定时刷新），页面本身
   # 由 tools/build-reading-rank.py 在 sync 链上直出。
+  实验中心:
+    url: /labs/
+    icon: fa-solid fa-flask
+  我的学习:
+    url: /study/
+    icon: fa-solid fa-bookmark
   阅读榜:
     url: /rank/
     icon: fa-solid fa-ranking-star
@@ -108,28 +114,9 @@ music:
 video:
   enable: false
 
-# Gitalk comments (https://github.com/gitalk/gitalk)
-# Uses GitHub Issues - no extra services needed
-# Setup: 1) Go to GitHub Settings > Developer settings > OAuth Apps > New OAuth App
-#        2) Homepage URL: https://growdu.cn/
-#        3) Callback URL: https://growdu.cn/
-#        4) Copy Client ID and generate Client Secret
-# Gitalk client IDs / secrets are injected at build time by .github/workflows/hexo.yml
-# __GITALK_CN_CLIENT_ID__       => https://growdu.cn
-# __GITALK_CN_CLIENT_SECRET__   => https://growdu.cn
-# __GITALK_PAGES_CLIENT_ID__    => https://growdu.github.io/blog
-# __GITALK_PAGES_CLIENT_SECRET__=> https://growdu.github.io/blog
+# Both sites link to the existing Gitalk labels in the same public issue tracker.
 gitalk:
   enable: true
-  clientID: "__GITALK_CN_CLIENT_ID__"
-  clientSecret: "__GITALK_CN_CLIENT_SECRET__"
-  repo: blog
-  owner: growdu
-
-gitalk_pages:
-  enable: true
-  clientID: "__GITALK_PAGES_CLIENT_ID__"
-  clientSecret: "__GITALK_PAGES_CLIENT_SECRET__"
   repo: blog
   owner: growdu
 
@@ -157,7 +144,7 @@ wordcount:
   enable: true
   post_wordcount: true
 
-# Toggles the site-wide and per-page counters injected by patch-theme.py.
+# Toggles the site-wide and per-page counters in the theme templates.
 # 2026-12-12: Vercount (cn.vercount.one) is the only counter source —
 # protocol-compatible with Busuanzi, fills the same busuanzi_container_* /
 # busuanzi_value_* IDs. Busuanzi itself is fully retired (data endpoint dead);

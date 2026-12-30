@@ -426,8 +426,8 @@ graph TB
     subgraph "实战场景"
         A -.锁住不影响别人 FK 检查.-> FK[外键验证]
         B -.锁住不允许别人 UPDATE.-> U[普通读 + 分享]
-        C -.锁住不允许别人读修改。-> UP[修改非 key 列]
-        D -.锁住不允许任何写修改。-> UB[修改 key / DELETE]
+        C -.锁住不允许别人读修改.-> UP[修改非 key 列]
+        D -.锁住不允许任何写修改.-> UB[修改 key / DELETE]
     end
 
     style A fill:#dcfce7

@@ -1272,6 +1272,8 @@ static int deferred_devs_show(struct seq_file *s, void *data)
   辅助函数，它在「initcall 已完成且模块被禁用」时返回 `-ENODEV`，
   在「超时且模块可用」时返回 `-ETIMEDOUT`，把 defer 变成确定的失败。
 
+把[延迟探测](/labs/linux-kernel/#probe)的观察窗口从两轮延长到四轮。若首轮返回的是 -ENODEV，而非 -EPROBE_DEFER，增加轮次还有用吗？
+
 ## D2.7 devres：probe 失败时的自动收尾
 
 ### D2.7.1 手动释放的经典 bug

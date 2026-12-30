@@ -800,7 +800,7 @@ sequenceDiagram
     participant PA as Parallel Apply<br/>(applyparallelworker.c)
     participant DB as 订阅端 DB
 
-    Pub->>RB: BEGIN; INSERT ... x N
+    Pub->>RB: BEGIN#59; INSERT ... x N
     Note over RB: 超 logical_decoding_work_mem<br/>触发 stream
     RB->>WAL: STREAM_START
     WAL->>Wire: 发送

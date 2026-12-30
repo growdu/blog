@@ -49,7 +49,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 TOOLS = REPO_ROOT / "tools"
 RULES_FILE = REPO_ROOT / "data" / "learning-path.json"
 TOOL = TOOLS / "build-learning-path.py"
-WORKFLOW = REPO_ROOT / ".github" / "workflows" / "hexo.yml"
+WORKFLOW = REPO_ROOT / ".github" / "workflows" / "deploy-site.yml"
 THEME_LAYOUT = REPO_ROOT / "themes" / "matery" / "layout" / "learning.ejs"
 HOME_HERO = REPO_ROOT / "themes" / "matery" / "layout" / "_partial" / "home-hero.ejs"
 HOME_CONTENT = REPO_ROOT / "themes" / "matery" / "layout" / "_partial" / "home-content.ejs"
@@ -1204,28 +1204,15 @@ def test_the_workflow_builds_the_learning_path_in_both_jobs():
     prefix.
     """
     text = WORKFLOW.read_text(encoding="utf-8")
-    steps = re.findall(r"- name: (.*?)\n(?:.*\n)*?\s*run: (.*?)\n", text)
-    names = [name.strip() for name, _ in steps]
-    assert names.count("Build learning path") == 2, (
-        "两个 job（主站 + GitHub Pages）都要跑生成器，实际出现了 {} 次".format(
-            names.count("Build learning path"))
-    )
-
-    for name, run in steps:
-        if name.strip() != "Build learning path":
-            continue
-        assert "build-learning-path.py" in run
+    assert text.index("tools/site-release.py configure") < text.index("run: npm run build:public")
+    scripts = json.loads((REPO_ROOT / "package.json").read_text(encoding="utf-8"))["scripts"]
+    assert "tools/build-learning-path.py" in scripts["sync"]
 
 
 def test_the_learning_pages_are_built_after_the_content_sync():
-    """Ordering: sync → learning path → hexo generate."""
-    text = WORKFLOW.read_text(encoding="utf-8")
-    sync_at = text.index("python3 tools/sync-hexo.py")
-    learning_at = text.index("python3 tools/build-learning-path.py")
-    generate_at = text.index("npx hexo generate")
-    assert sync_at < learning_at < generate_at, (
-        "生成器必须排在 sync 之后、hexo generate 之前"
-    )
+    """Both jobs call the same public builder; test_ci_build_chain checks sync → Hexo."""
+    sync = json.loads((REPO_ROOT / "package.json").read_text(encoding="utf-8"))["scripts"]["sync"]
+    assert sync.index("tools/sync-hexo.py") < sync.index("tools/build-learning-path.py")
 
 
 # --------------------------------------------------------------- 8. 多叉树
@@ -1620,8 +1607,8 @@ def test_same_day_articles_follow_the_series_index_order(tool, tmp_path, monkeyp
     跟着错，作者手改派生 json 又被知识树幂等测试打回。章节表是 agent.md
     写明的阅读序正本，平局交给它。
     """
-    monkeypatch.setattr(tool, "DOCS_DIR", tmp_path)
-    tool._SERIES_INDEX_POS.clear()
+    monkeypatch.setattr(tool.corpus, "DOCS_DIR", tmp_path)
+    tool.corpus._SERIES_INDEX_POS.clear()
     series = tmp_path / "source-tracks" / "demo" / "L3-tuning"
     series.mkdir(parents=True)
     # 章节表故意反着字母序写：起步文 slug 字母序反而在后。
@@ -1646,5 +1633,5 @@ def test_same_day_articles_follow_the_series_index_order(tool, tmp_path, monkeyp
     assert order == ["01-numbered", "aaa-earlier", "perf-analysis",
                      "matmul-tiles", "zzz-unlisted"], order
     # 缓存按系列目录键入；清掉再读一次结论不变（幂等）。
-    tool._SERIES_INDEX_POS.clear()
+    tool.corpus._SERIES_INDEX_POS.clear()
     assert [p["rel"].rsplit("/", 1)[-1][:-3] for p in sorted(posts, key=tool.sort_key)] == order

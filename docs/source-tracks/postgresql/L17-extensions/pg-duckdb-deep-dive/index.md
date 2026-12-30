@@ -46,7 +46,7 @@ quadrantChart
 
 ```mermaid
 mindmap
-  root((pg_duckdb 5 大能力))
+root((pg_duckdb 5 大能力))
   DuckDB 内嵌
     进程内嵌
     列存引擎

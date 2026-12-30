@@ -41,7 +41,7 @@ flowchart LR
 
 ```mermaid
 mindmap
-  root((cstore_fdw 5 大能力))
+root((cstore_fdw 5 大能力))
   列存布局
     Footer / Column Stripe
     Row index
@@ -205,7 +205,7 @@ OPTIONS (stripe_row_count '500000')
 
 ```mermaid
 mindmap
-  root((cstore_fdw 压缩))
+root((cstore_fdw 压缩))
   Run-Length
     RLE for INTEGER
     字典 for TEXT
@@ -215,8 +215,8 @@ mindmap
   Bit-Packing
     int8 / int16
   LZ
-    pglz (内置)
-    zstd (扩展)
+    pglz（内置）
+    zstd（扩展）
 ```
 
 ### 5.2 压缩率基准

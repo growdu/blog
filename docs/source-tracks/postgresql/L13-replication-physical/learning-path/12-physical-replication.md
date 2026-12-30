@@ -497,15 +497,15 @@ stateDiagram-v2
     Created --> Active: START_REPLICATION 连接
     
     Active --> Streaming: 持续发 WAL + 收 standby reply
-    Streaming --> Lagging: restart_lsn &lt; primary 当前 LSN
+    Streaming --> Lagging: restart_lsn < primary 当前 LSN
     
     state Lagging {
         [*] --> CheckLag
-        CheckLag --> Warn: lag &gt; 阈值
+        CheckLag --> Warn: lag > 阈值
         CheckLag --> Alert: lag 持续增长
         Warn --> CheckLag
         Alert --> AlertAction: 监控告警<br/>(磁盘满风险)
-    end
+    }
     
     Lagging --> Streaming: 追上 primary
     Streaming --> Inactive: 断开连接

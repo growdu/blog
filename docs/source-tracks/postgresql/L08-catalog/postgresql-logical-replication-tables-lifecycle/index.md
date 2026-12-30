@@ -605,7 +605,7 @@ flowchart LR
     Row["row { srsubid=S, srrelid=T, srsubstate=?, srsublsn=LSN }"]
   end
 
-  subgraph workers[共享内存 workers[] (max_logical_replication_workers 个槽)]
+  subgraph workers["共享内存 workers[] (max_logical_replication_workers 个槽)"]
     AW[apply worker<br/>type=APPLY<br/>subid=S, relid=0]
     TW1[tablesync worker<br/>type=TABLESYNC<br/>subid=S, relid=T1]
     TW2[tablesync worker<br/>type=TABLESYNC<br/>subid=S, relid=T2]
@@ -681,7 +681,7 @@ erDiagram
     bool subrunasowner
     bool subfailover
     text subconninfo
-    name subslotname FK-to-pg_replication_slots
+    name subslotname "引用 pg_replication_slots.slot_name"
   }
   pg_subscription_rel {
     oid srsubid FK
@@ -1008,10 +1008,10 @@ flowchart TB
   A --> B4[订阅里 每张表 的状态<br/>pg_subscription_rel.srsubstate]
   A --> B5[分享内存里的 worker<br/>pg_stat_subscription]
 
-  B1 -.订阅 subpublications-> B3
-  B3 -.FK srsubid-> B4
+  B1 -.订阅 subpublications.-> B3
+  B3 -.FK srsubid.-> B4
   B2 -. slot_name 同名 .-> B3
-  B3 -.subid-> B5
+  B3 -.subid.-> B5
   B4 -.relid 走 apply 看 .-> B5
 ```
 

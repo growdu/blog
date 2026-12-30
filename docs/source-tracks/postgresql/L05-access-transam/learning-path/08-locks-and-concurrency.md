@@ -970,8 +970,8 @@ graph LR
 
 ```mermaid
 graph LR
-    T1[事务 A<br/>持: lock(id=1)<br/>等: lock(id=2)]
-    T2[事务 B<br/>持: lock(id=2)<br/>等: lock(id=1)]
+    T1["事务 A<br/>持: lock(id=1)<br/>等: lock(id=2)"]
+    T2["事务 B<br/>持: lock(id=2)<br/>等: lock(id=1)"]
     
     T1 -.->|BEFORE| T2
     T2 -.->|BEFORE| T1

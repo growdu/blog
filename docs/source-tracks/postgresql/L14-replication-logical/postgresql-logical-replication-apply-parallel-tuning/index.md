@@ -376,7 +376,7 @@ flowchart TB
     Ck -->|有| Get[取出空闲 PA]
     Ck -->|没有| Launch{已启动 < GUC?}
     Launch -->|是| Spawn[launch_parallel_worker]
-    Launch -->|否| Serial[退回 LA 自己 apply<br/>(不并行)]
+    Launch -->|否| Serial["退回 LA 自己 apply<br/>(不并行)"]
 
     Get --> Apply[应用 stream chunk]
     Spawn --> Apply

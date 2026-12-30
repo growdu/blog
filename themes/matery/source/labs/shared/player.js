@@ -3,6 +3,12 @@
 const Lab = (() => {
   const get = id => document.getElementById(id);
 
+  let scene;
+  function record(change) {
+    if (scene) window.StudyProgress?.save('lab', scene, change);
+  }
+  function answer(correct) { record({answer:correct}); }
+
   function player({length, draw, delay = 2400, reset, followCode, openCode}) {
     let position = 0, timer = null;
     function pause() {
@@ -21,6 +27,7 @@ const Lab = (() => {
       get('prev').disabled = position === 0;
       get('next').disabled = position === last;
       draw(position, old);
+      record({step:position+1, total:last+1});
     }
     function play() {
       if (timer !== null) return pause();
@@ -70,6 +77,7 @@ const Lab = (() => {
     get('quiz').textContent = question;
     get('answer').textContent = '';
     buttons('choices', choices, -1, i => {
+      answer(choices[i] === correct);
       get('answer').textContent = (choices[i] === correct ? '答对了！' : '再想想。') + hint;
     });
   }
@@ -107,13 +115,34 @@ const Lab = (() => {
     window.addEventListener('hashchange', load);
     load();
   }
+  // The series link also works offline. Load article links once per lab page.
+  let catalog;
+  async function articleLink(link, ref, destination) {
+    document.querySelector('.lab-article')?.remove();
+    if (location.protocol === 'file:' || typeof fetch !== 'function') return;
+    try {
+      catalog ??= fetch('../catalog.json').then(response => response.json());
+      const articles = (await catalog).find(lab => lab.id === ref)?.articles;
+      if (scene !== ref || !articles?.length || document.querySelector('.lab-article')) return;
+      const source = articles.find(a => a.group === destination) || articles[0];
+      const url = new URL(source.url, location.origin);
+      if (url.origin !== location.origin || url.protocol !== location.protocol) return;
+      const anchor = document.createElement('a');
+      anchor.className = 'lab-article';
+      anchor.href = url.href;
+      anchor.textContent = '原文：' + source.title;
+      link.after(anchor);
+    } catch (_) { /* Unavailable or outdated catalog: keep the series link. */ }
+  }
   // Only registered secondary origins may override a scene's default reading link.
   function guide(link, owner, key, alternatives = {}) {
+    scene = owner.split('/')[0]+'.'+key;
     const from = new URLSearchParams(location.search).get('from');
     const destination = alternatives[key]?.includes(from) ? from : owner;
     const prefix = location.protocol === 'file:' ? 'https://growdu.cn/' : '../../';
     link.href = `${prefix}learning/${destination}/`;
     link.textContent = `阅读 ${destination.split('/')[1]} · 对应系列 →`;
+    articleLink(link, scene, destination);
   }
-  return {player, buttons, quiz, code, finder, route, guide};
+  return {player, answer, buttons, quiz, code, finder, route, guide};
 })();

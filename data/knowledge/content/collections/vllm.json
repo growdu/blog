@@ -25,6 +25,94 @@
   ],
   "recommended_start_series": "L1",
   "related_collections": [],
-  "updated_at": "2026-12-11",
-  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。"
+  "updated_at": "2026-12-30",
+  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。",
+  "series_topics": {
+    "L1": {
+      "labs": [
+        {
+          "text": "采样与 top-k",
+          "href": "/labs/vllm/#sample"
+        }
+      ],
+      "exercise": {
+        "question": "同一个随机数，截断候选以后还会选中同一个 token 吗？",
+        "task": "固定随机数 0.55，比较全量、top-k 为 2 和贪心。",
+        "answer": "全量时 A 占 50%，选 B。只保留前两名后 A 占 62.5%，选 A；贪心则始终选 A。"
+      }
+    },
+    "L2": {
+      "labs": [
+        {
+          "text": "分块预填充",
+          "href": "/labs/vllm/#budget"
+        },
+        {
+          "text": "连续批处理",
+          "href": "/labs/vllm/#batch"
+        }
+      ],
+      "exercise": {
+        "question": "两个请求正在解码，新来的六个 prompt token 还能排进本轮吗？",
+        "task": "固定预算 5，比较整段准入和分块，再把预算加到 8。",
+        "answer": "两次解码各占一枚，剩下三枚只够部分预填充。预算达到 8 时两种策略都能放下整个 prompt。"
+      }
+    },
+    "L3": {
+      "labs": [
+        {
+          "text": "KV 块预算",
+          "href": "/labs/vllm/#kv"
+        },
+        {
+          "text": "前缀缓存",
+          "href": "/labs/vllm/#prefix"
+        }
+      ],
+      "exercise": {
+        "question": "同样是 32 层，改成 GQA 后能同时放下几条 1025 token 的序列？",
+        "task": "KV 池设为 512 MiB，分别选择 32 和 8 个 KV 头。",
+        "answer": "每条 1025 token 序列占 65 块。MHA 池只有 64 块，GQA 池有 256 块，能放三条完整序列。"
+      }
+    },
+    "L4": {
+      "labs": [
+        {
+          "text": "Attention 槽映射",
+          "href": "/labs/vllm/#slot"
+        }
+      ],
+      "exercise": {
+        "question": "序列位置加一，写入 KV 的物理地址也只加一吗？",
+        "task": "换用离散块表，比较位置 4 和位置 8 的槽号变化。",
+        "answer": "从位置 3 到 4，槽号从 11 跳到 20；从 7 到 8，槽号从 23 降到 4。块内偏移连续，跨块要查表。"
+      }
+    },
+    "L5": {
+      "labs": [
+        {
+          "text": "TP 头切分",
+          "href": "/labs/vllm/#parallel"
+        }
+      ],
+      "exercise": {
+        "question": "张量并行度超过 KV 头数后，每卡 KV 还会继续变小吗？",
+        "task": "选两个 KV 头，把 TP 从 2 调到 4，再试 3。",
+        "answer": "TP 为 4 时，每卡仍要一个 KV 头，每个头复制两份。TP 为 3 时，32 个查询头已无法整分。"
+      }
+    },
+    "L6": {
+      "labs": [
+        {
+          "text": "首 token 与解码延迟",
+          "href": "/labs/vllm/#latency"
+        }
+      ],
+      "exercise": {
+        "question": "总耗时相近，先排查排队还是逐 token 解码？",
+        "task": "输出 6 枚 token，对照两种排队时长与解码间隔。",
+        "answer": "两组首 token 时间分别为 100 和 40 ms，后续五个间隔合计 25 和 100 ms。前一组先看排队，后一组先看解码。"
+      }
+    }
+  }
 }

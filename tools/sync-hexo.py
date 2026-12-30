@@ -96,7 +96,6 @@ DATE_OVERRIDES = {
     "source-tracks/life/L3-economy/economic-downturn-deep-dive/index.md": "2026-10-28 16:30:00",
     "source-tracks/life/L3-economy/self-host/index.md": "2026-10-23 14:28:54",
     "source-tracks/life/L3-economy/area.md": "2026-10-21 16:38:27",
-    "source-tracks/life/L3-economy/zhuangxiu.md": "2026-10-21 16:38:27",
 }
 
 # Permalinks that changed when docs/life/ was restructured into
@@ -119,7 +118,6 @@ REDIRECTS = {
     "life/economic-downturn-deep-dive": "source-tracks/life/L3-economy/economic-downturn-deep-dive",
     "life/self-host": "source-tracks/life/L3-economy/self-host",
     "life/area": "source-tracks/life/L3-economy/area",
-    "life/zhuangxiu": "source-tracks/life/L3-economy/zhuangxiu",
 }
 
 
@@ -1617,7 +1615,7 @@ def process(filepath, section_titles, cascades):
     # breaking navigation.  Must run after rewrite_images (which already
     # turned `![]()` into `images/...`) so it only sees link references.
     body_out = rewrite_links(body_out, rel)
-    body_out = re.sub(r"^#\s+.+\n?", "", body_out, count=1, flags=re.MULTILINE)
+    body_out = re.sub(r"^#(?:[ \t]+[^\n]*)?(?:\n|$)", "", body_out, count=1, flags=re.MULTILINE)
 
     top_val = FEATURED_POSTS.get(rel)
     top_line = f"\ntop: {top_val}" if top_val else ""
@@ -2212,17 +2210,19 @@ def main():
     with open(sw_path, "w", encoding="utf-8") as f:
         f.write(
             """const CACHE='__SW_CACHE_NAME__';
+const PREFIX='growdu:'+self.registration.scope+':';
+const CURRENT=PREFIX+CACHE;
 self.addEventListener('install',e=>self.skipWaiting());
-self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==CACHE).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith(PREFIX)&&x!==CURRENT).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{
   if(e.request.method!=='GET')return;
   const u=new URL(e.request.url);
-  if(u.origin!==location.origin)return;
-  const put=async(req,res)=>{try{if(res&&res.status===200&&res.clone){await caches.open(CACHE).then(c=>c.put(req,res.clone()));}}catch(_){}};
+  if(!u.href.startsWith(self.registration.scope))return;
+  const put=async(req,res)=>{try{if(res&&res.status===200&&res.clone){await caches.open(CURRENT).then(c=>c.put(req,res.clone()));}}catch(_){}};
   const isHtml=!!(e.request.headers.get('accept')&&e.request.headers.get('accept').includes('text/html'));
   if(isHtml){
     // HTML：永远走网络。页面是最新的，缓存它只会把旧页面留住。
-    e.respondWith(fetch(e.request).then(r=>{put(e.request,r);return r}).catch(()=>caches.match(e.request)));
+    e.respondWith(fetch(e.request).then(r=>{put(e.request,r);return r}).catch(()=>caches.match(e.request,{cacheName:CURRENT})));
     return;
   }
   // 静态资源：缓存优先。
@@ -2230,7 +2230,7 @@ self.addEventListener('fetch',e=>{
   //   内容不会变 —— 命中就是最新的，直接给，不用再跟服务器来回一趟；
   //   不带版本号的（图片之类）在后台顺手跟服务器对一次，免得一直发旧的。
   const versioned=u.search.indexOf('v=')!==-1;
-  e.respondWith(caches.match(e.request).then(c=>{
+  e.respondWith(caches.match(e.request,{cacheName:CURRENT}).then(c=>{
     if(c){
       if(!versioned){
         // 后台那次刷新的失败不许影响这一次的响应 —— try/catch 是因为
@@ -2242,7 +2242,7 @@ self.addEventListener('fetch',e=>{
       }
       return c;
     }
-    return fetch(e.request).then(r=>{put(e.request,r);return r}).catch(()=>caches.match(e.request));
+    return fetch(e.request).then(r=>{put(e.request,r);return r}).catch(()=>caches.match(e.request,{cacheName:CURRENT}));
   }));
 });"""
         )

@@ -56,15 +56,13 @@ SUPPORTED_SCHEMA = {"1.0"}
 TODAY = dt.date.today().isoformat()
 
 
-def _load_build_lp():
-    """加载 ``build-learning-path.py``（它自己会把 tools/ 插进 sys.path）。"""
-    import importlib.util
+sys.path.insert(0, str(REPO_ROOT / "tools"))
+sys.path.insert(0, str(REPO_ROOT / "src"))
+from blog_builder import corpus
 
-    path = REPO_ROOT / "tools" / "build-learning-path.py"
-    spec = importlib.util.spec_from_file_location("build_learning_path", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+
+def _load_build_lp():
+    return corpus
 
 
 def flatten_walk(docs_dir: Path = DOCS_DIR) -> dict[str, str]:

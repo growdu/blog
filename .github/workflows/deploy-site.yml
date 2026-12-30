@@ -1,0 +1,186 @@
+name: Build and publish one site
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        required: true
+        type: string
+    secrets:
+      DEPLOY_SSH_KEY:
+        required: false
+      DEPLOY_VIP_KEY:
+        required: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Security audit
+        run: npm audit --audit-level=high || echo '::warning::Review npm audit output'
+      - run: python3 -m pip install -r requirements/dev.txt
+      - name: Configure site before sync
+        env:
+          TARGET: ${{ inputs.target }}
+        run: python3 tools/site-release.py configure "$TARGET"
+      - run: npm run build:public
+      - name: Subset Font Awesome fonts
+        run: |
+          python3 -m pip install --quiet fonttools && python3 tools/subset-icons.py --public public \
+            || echo '::warning::字体裁剪失败，保留原字体'
+      - name: Stamp service worker, validate XML and public boundary
+        id: release
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          version="${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          python3 tools/site-release.py finalize "$TARGET" --version "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      # 两个 job 只传公开产物。私仓在主站发布 job 才检出，不会进入 artifact。
+      - name: Upload public site
+        if: inputs.target == 'primary'
+        uses: actions/upload-artifact@v7
+        with:
+          name: blog-public
+          path: ./public
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+      - name: Upload GitHub Pages artifact
+        if: inputs.target == 'mirror'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./public
+
+  deploy-server:
+    if: inputs.target == 'primary' && github.ref == 'refs/heads/master'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: python3 -m pip install -r requirements/dev.txt
+      # 避开 GitHub artifact 索引刚上传时偶发的最终一致性延迟。
+      - name: Wait for the artifact index to settle
+        run: sleep 30
+      - uses: actions/download-artifact@v8
+        with:
+          name: blog-public
+          path: ./public
+      # 两站沿用同一个 page.path 标签；只有主站写 Issue，避免重复建帖。
+      - name: Initialize Gitalk issues
+        run: node tools/init-gitalk-issues.js
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITALK_SITE_URL: https://growdu.cn
+          GITALK_SITE_ROOT: /
+      # 只读 key。只取加密构建需要的文件，工作副本远离 public/。
+      - name: Checkout VIP build inputs
+        uses: actions/checkout@v7
+        with:
+          repository: growduai/vip
+          ref: main
+          path: .private-vip
+          ssh-key: ${{ secrets.DEPLOY_VIP_KEY }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /_index.md
+            /*/*/index.md
+            /content-key
+            /vvip.json
+      - name: Build encrypted VIP pages with the active service key
+        env:
+          VIP_ACTIVE_KEY_SHA256: ${{ secrets.VIP_ACTIVE_KEY_SHA256 }}
+        run: |
+          python3 tools/site-release.py check-key
+          # 私有输入的解析异常也可能引用原文，不能出现在公开日志中。
+          python3 tools/build-vip.py --vip-dir .private-vip --out public/vip >/dev/null 2>&1 \
+            || { echo '::error::VIP 构建失败，请在受信环境检查输入'; exit 1; }
+          python3 tools/site-release.py check-vip
+      - name: Remove private working copy
+        if: always()
+        run: rm -rf -- .private-vip
+      - name: Deploy via rsync
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p ~/.ssh
+          trap 'rm -f ~/.ssh/id_ed25519' EXIT
+          printf '%s\n' "${DEPLOY_SSH_KEY:?}" > ~/.ssh/id_ed25519
+          printf '%s\n' "${DEPLOY_KNOWN_HOSTS:?}" > ~/.ssh/known_hosts
+          unset DEPLOY_SSH_KEY DEPLOY_KNOWN_HOSTS
+          SSH_OPTS="-p ${DEPLOY_PORT} -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=20"
+          REMOTE="${DEPLOY_USER}@${DEPLOY_HOST}"
+          REL_DIR=/var/www/blog/releases
+          TIMESTAMP=$(date -u +%Y%m%d%H%M%S)
+          PREV=$(ssh ${SSH_OPTS} "${REMOTE}" 'readlink -f /var/www/blog/current || true')
+          LINK_OPT=()
+          if [[ "$PREV" == "$REL_DIR/"* ]]; then LINK_OPT=("--link-dest=$PREV"); fi
+          rsync -az --checksum --delete "${LINK_OPT[@]}" -e "ssh ${SSH_OPTS}" \
+            ./public/ "${REMOTE}:${REL_DIR}/${TIMESTAMP}/"
+          ssh ${SSH_OPTS} "${REMOTE}" "
+            ln -sfn ${REL_DIR}/${TIMESTAMP} /var/www/blog/current.new &&
+            mv -Tf /var/www/blog/current.new /var/www/blog/current
+          "
+          ssh ${SSH_OPTS} "${REMOTE}" "cd ${REL_DIR} && ls -1t | tail -n +11 | xargs -r rm -rf --"
+      - name: Smoke test primary
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: python3 tools/site-release.py smoke primary --version "$VERSION"
+
+  deploy-github-pages:
+    if: inputs.target == 'mirror' && github.ref == 'refs/heads/master'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
+      - name: Smoke test mirror
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: python3 tools/site-release.py smoke mirror --version "$VERSION"

@@ -56,7 +56,7 @@ description: "定义 TWPA(Transaction Window Parallel Apply)的总体架构、�
 ```mermaid
 flowchart TB
     subgraph Pub[Publisher]
-        WAL[WAL]::: pub --> DEC[Logical Decoding]::: pub
+        WAL[WAL]:::pub --> DEC[Logical Decoding]:::pub
     end
 
     subgraph Net[Network<br/>流复制协议]
@@ -64,16 +64,16 @@ flowchart TB
     end
 
     subgraph Sub[Subscriber]
-        STREAM --> LA["Apply Launcher<br/>bgworker"]::: sub
-        LA --> AW["Apply Worker<br/>leader"]::: sub
+        STREAM --> LA["Apply Launcher<br/>bgworker"]:::sub
+        LA --> AW["Apply Worker<br/>leader"]:::sub
 
         subgraph TWPA[TWPA Engine]
-            TB[Transaction Buffer]::: twpa
-            CH[Conflict Hash]::: twpa
-            DA[Dependency Analyzer]::: twpa
-            DAG[Dependency DAG]::: twpa
-            SCH[Scheduler]::: twpa
-            CC[Commit Coordinator]::: twpa
+            TB[Transaction Buffer]:::twpa
+            CH[Conflict Hash]:::twpa
+            DA[Dependency Analyzer]:::twpa
+            DAG[Dependency DAG]:::twpa
+            SCH[Scheduler]:::twpa
+            CC[Commit Coordinator]:::twpa
         end
 
         AW --> TB
@@ -81,12 +81,12 @@ flowchart TB
         CH --> DA
         DA --> DAG
         DAG --> SCH
-        SCH --> WP["Worker Pool<br/>TWPA Workers"]::: sub
-        WP --> AW2[TWPA Worker 1]::: sub
-        WP --> AW3[TWPA Worker 2]::: sub
-        WP --> AWN[TWPA Worker N]::: sub
+        SCH --> WP["Worker Pool<br/>TWPA Workers"]:::sub
+        WP --> AW2[TWPA Worker 1]:::sub
+        WP --> AW3[TWPA Worker 2]:::sub
+        WP --> AWN[TWPA Worker N]:::sub
 
-        AW2 --> DB["(Subscriber DB)"]::: db
+        AW2 --> DB["(Subscriber DB)"]:::db
         AW3 --> DB
         AWN --> DB
         AW2 --> CC
@@ -118,8 +118,8 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-    A["streaming=parallel<br/>按流式事务分派"]::: root --> B[Parallel Apply Worker]::: root
-    C["TWPA<br/>多事务间"]::: root --> D[Transaction Window Scheduler]::: root
+    A["streaming=parallel<br/>按流式事务分派"]:::root --> B[Parallel Apply Worker]:::root
+    C["TWPA<br/>多事务间"]:::root --> D[Transaction Window Scheduler]:::root
     B --> E["复用<br/>pa_launch_parallel_worker"]
     D --> E
     E --> F[共享 DSM + shm_mq]
@@ -276,9 +276,9 @@ typedef struct ApplyTxn {
 
 ```mermaid
 flowchart LR
-    A[T1 已 commit]::: old --> B[T2 在 window 1]::: cur
-    B --> C[T3 在 window 1]::: cur
-    D[T4 在 window 2]::: next
+    A[T1 已 commit]:::old --> B[T2 在 window 1]:::cur
+    B --> C[T3 在 window 1]:::cur
+    D[T4 在 window 2]:::next
     A -.->|写依赖| D
     classDef root fill:#fce7f3,stroke:#be185d
     classDef old fill:#e5e7eb,stroke:#6b7280
@@ -330,8 +330,8 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-    A[Tx1]::: n --> C[Tx3]
-    B[Tx2]::: n --> C
+    A[Tx1]:::n --> C[Tx3]
+    B[Tx2]:::n --> C
     C --> D[Tx4]
     B --> D
     A --> D
@@ -427,9 +427,9 @@ sequenceDiagram
 
 ```mermaid
 flowchart TB
-    A[一条事务]::: root --> B{事务大小}
-    B -->|大 / 长| C["streaming=parallel<br/>按流式事务分派"]::: root
-    B -->|小 / 中| D[commit 后进入 TWPA 窗口]::: root
+    A[一条事务]:::root --> B{事务大小}
+    B -->|大 / 长| C["streaming=parallel<br/>按流式事务分派"]:::root
+    B -->|小 / 中| D[commit 后进入 TWPA 窗口]:::root
     C --> E[事务完成后 commit]
     D --> F[窗口调度后 commit]
     classDef root fill:#fef9c3,stroke:#a16207

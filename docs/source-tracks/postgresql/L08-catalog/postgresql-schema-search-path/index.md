@@ -319,6 +319,8 @@ CREATE TABLE public.orders (...);
 
 实现位于 `~/cwork/postgresql/src/backend/catalog/namespace.c:482`。
 
+两张表都叫 t。先调换路径顺序，再撤掉 app 的 USAGE，用[同名表解析](/labs/postgresql/#path)对照两次查找究竟检查了哪些名字。
+
 ## 五、创建对象：默认 namespace 与查找不同
 
 以下 SQL：

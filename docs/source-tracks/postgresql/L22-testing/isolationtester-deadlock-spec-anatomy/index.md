@@ -611,6 +611,8 @@ sequenceDiagram
     S-->>T: 结果集或 ERROR 正文
 ```
 
+把[并发测试排列](/labs/postgresql/#isolation)停在第三步，先别把等待当成死锁。接下来让 B 提交一次、反向申请一次，看等待边怎么变。
+
 ## 两个标记：阻塞与哑标记
 
 标本文件最精致的是最后一段（`src/test/isolation/specs/deadlock-hard.spec:71`）：

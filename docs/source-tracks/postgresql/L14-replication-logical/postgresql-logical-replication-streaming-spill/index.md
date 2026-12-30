@@ -829,7 +829,7 @@ WHERE w.pid IS NOT NULL;
 ```mermaid
 flowchart TB
   Start[修改需求] --> Q1{涉及 publisher-side 还是 subscriber-side?}
-  Q1 -- Publisher --> P1[改 ReorderBufferXXX (reorderbuffer.c)]
+  Q1 -- Publisher --> P1["改 ReorderBufferXXX (reorderbuffer.c)"]
   Q1 -- Subscriber --> S1[改 leader/parallel worker 文件逻辑]
 
   P1 --> P2[注意 RBTXN_IS_SERIALIZED 状态的恢复路径<br/>ReorderBufferRestoreChanges / CleanupTXN]
@@ -879,9 +879,7 @@ flowchart TB
 flowchart TB
   subgraph PG_pub[Publisher 侧]
     pub1[reorderbuffer.c 决定]
-    pub1 --> pub2{streaming + |
-                                  snapshot
-                                  + 无 subskip<br/>+ 有 streamable txn?}
+    pub1 --> pub2{streaming + snapshot<br/>+ 无 subskip<br/>+ 有 streamable txn?}
     pub2 -- 是 --> pub3[ReorderBufferStreamTXN<br/>发 STREAM_* 协议,<br/>在协议层 streaming]
     pub2 -- 否 --> pub4[ReorderBufferSerializeTXN<br/>写 xid-X-lsn-Y-L-Z.spill 文件]
   end
@@ -895,7 +893,7 @@ flowchart TB
     sub2 -- 否 --> sub6[TRANS_LEADER_SERIALIZE<br/>直接写 .changes,<br/>由 leader commit 时统一处理]
   end
 
-  pub4 --> pub5[pg_replslot/<slot>/<br/>xid-...spill]
+  pub4 --> pub5[pg_replslot/&lt;slot&gt;/<br/>xid-...spill]
   sub5 --> sub6a[订阅端临时 FileSet]
 
   sub6 --> sub6a

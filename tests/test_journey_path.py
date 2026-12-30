@@ -37,7 +37,7 @@ THEME_LAYOUT = REPO / "themes" / "matery" / "layout" / "learning.ejs"
 HOME_PANEL = REPO / "themes" / "matery" / "layout" / "_partial" / "learning-path.ejs"
 MATERY_CONFIG = REPO / "_config.matery.yml"
 PACKAGE_JSON = REPO / "package.json"
-WORKFLOW = REPO / ".github" / "workflows" / "hexo.yml"
+WORKFLOW = REPO / ".github" / "workflows" / "deploy-site.yml"
 
 
 def _load(path: Path):
@@ -308,32 +308,12 @@ def test_the_learning_overview_points_at_the_journey():
 
 
 def test_the_journey_is_built_after_the_content_sync():
-    """顺序：sync → video pages → learning path → journey → hexo generate。
-
-    成长路线读 ``source/_posts/``（真实标题、真实 permalink、真实日期），
-    所以必须在 sync 之后；它引用规则表里的系列，所以必须在 learning path
-    之后；页面要进产物，所以必须在 hexo generate 之前。
-    """
-    text = WORKFLOW.read_text(encoding="utf-8")
-    assert text.count("Build journey path") == 2, (
-        "两个 job 都得构建成长路线（主站 + 镜像站）")
-    for name in ("Build journey path",):
-        for match in re.finditer(r"- name: %s\n(.*?)(?=\n      - name:)" % name,
-                                 text, re.S):
-            block = match.group(1)
-            assert "build-journey.py" in block, (
-                "%s 这一步没跑 build-journey.py" % name)
-
-    sync_at = text.index("python3 tools/sync-hexo.py")
-    journey_at = text.index("python3 tools/build-journey.py")
-    generate_at = text.index("npx hexo generate")
-    assert sync_at < journey_at < generate_at, (
-        "成长路线的构建位置不对：必须在 sync 之后、hexo generate 之前"
-    )
-    learning_at = text.index("python3 tools/build-learning-path.py")
-    assert learning_at < journey_at, (
-        "成长路线必须在学习路径之后构建 —— 期页引用的是规则表里的系列"
-    )
+    """两站共享 sync；检查和生成必须分两步执行，且都排在学习路径之后。"""
+    assert "run: npm run build:public" in WORKFLOW.read_text(encoding="utf-8")
+    sync = json.loads(PACKAGE_JSON.read_text(encoding="utf-8"))["scripts"]["sync"].split(" && ")
+    steps = ["python3 tools/sync-hexo.py", "python3 tools/build-learning-path.py",
+             "python3 tools/build-journey.py --check", "python3 tools/build-journey.py"]
+    assert [s for s in sync if s in steps] == steps
 
 
 def test_the_local_sync_script_builds_the_journey_too():

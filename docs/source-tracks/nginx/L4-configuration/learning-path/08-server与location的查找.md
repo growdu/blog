@@ -250,6 +250,8 @@ location（`src/http/ngx_http_core_module.c:1468-1471`）。
 > 也会**先试正则**（前缀命中不代表最终胜出）。
 > 所以 `location /a` 和 `location ~ /a/b` 并存时，`/a/b` 落到正则那个。
 
+用[location 查找](/labs/nginx/#location)分别试 7.png 和 0.png。前者能检验 ^~ 的作用，后者能看出精确规则在哪一步结束查找。
+
 ## 8.5 `if` 什么时候求值
 
 `if` **不是**一个 location —— 它是 rewrite 模块的一条指令

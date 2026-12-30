@@ -311,6 +311,8 @@ struct rte_ring_headtail {
 > 只有当你的场景是**多个核同时往同一个 ring 塞包**，
 > 且实测发现有序性问题时，才需要换。
 
+在[ring 批量入队](/labs/dpdk/#ring)里找出生产者已预留槽位、消费者却还看不到新对象的那一步。再把提交量从三调到四，比较两种接口。
+
 ## 4.4 stack：LIFO 那一族
 
 `lib/stack/rte_stack.c:30` 是 `rte_stack` 的实现。与 ring 的区别：

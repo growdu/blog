@@ -861,7 +861,7 @@ sequenceDiagram
     NET->>WK: COPY 协议数据
     WK->>WK: 解析 'B' message
     WK->>WK: 解析 'U' (UPDATE)
-    WK->>SubDB: BEGIN; UPDATE t SET val=100 WHERE id=1; COMMIT
+    WK->>SubDB: BEGIN#59; UPDATE t SET val=100 WHERE id=1#59; COMMIT
     SubDB-->>WK: commit OK
     WK->>WK: UpdateWorkerStats(0/1500158, now, true)
 

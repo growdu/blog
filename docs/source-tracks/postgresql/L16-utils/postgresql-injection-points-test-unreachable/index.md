@@ -436,7 +436,7 @@ sequenceDiagram
     participant CB as Callback
     participant GIN as GIN split 流程
 
-    Test->>GIN: BEGIN; INSERT INTO gin_index ...
+    Test->>GIN: BEGIN#59; INSERT INTO gin_index ...
     GIN->>GIN: 正常分裂
     GIN->>CB: INJECTION_POINT(name, arg=stack)
     CB->>GIN: GinPageGetOpaque(page)->flags |= GIN_INCOMPLETE_SPLIT

@@ -66,8 +66,8 @@ flowchart TB
     LA -- "am_leader_apply_worker() == true" --> SHARED
     PA -- "am_parallel_apply_worker() == true" --> SHARED
 
-    LA -. "调用: pa_send_data / pa_lock_stream / pa_xact_finish ..." --> PA
-    PA -. "设置: shared->xact_state / fileset_state ..." --> LA
+    LA -.->|"调用: pa_send_data / pa_lock_stream / pa_xact_finish ..."| PA
+    PA -.->|"设置: shared->xact_state / fileset_state ..."| LA
 
     classDef la fill:#fce7f3,stroke:#be185d,color:#000
     classDef pa fill:#dbeafe,stroke:#1d4ed8,color:#000
@@ -1235,7 +1235,7 @@ sequenceDiagram
     participant LA as LogicalRepApplyLoop
     participant AHSC as apply_handle_stream_commit (worker.c:2152)
     participant GA as get_transaction_apply_action
-    participant PFW as pa_find_worker
+    participant FindWorker as pa_find_worker
     participant PSD as pa_send_data
     participant PWF as pa_wait_for_xact_finish
     participant PLT as pa_lock_transaction
@@ -1249,6 +1249,8 @@ sequenceDiagram
     Pub->>LA: STREAM_COMMIT (end_lsn, commit_lsn)
     LA->>AHSC: 解析消息
     AHSC->>GA: get_transaction_apply_action(xid, &winfo)
+    GA->>FindWorker: pa_find_worker(xid)
+    FindWorker-->>GA: winfo
 
     alt winfo && !serialize_changes
         AHSC->>PSD: 投 STREAM_COMMIT 消息

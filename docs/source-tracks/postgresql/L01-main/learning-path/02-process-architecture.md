@@ -106,6 +106,8 @@ PostgresMain(int argc, char *argv[])
 }
 ```
 
+空闲槽还剩四个，为什么有的角色能拿到新会话，有的不能？在[连接槽位](/labs/postgresql/#slots)里切换连接角色，再把余量减到三个。
+
 ## 4 信号机制
 
 PG 用自实现的 `pqsignal()` 取代 `sigaction()`，原因是同一信号在不同平台上行为不同，需要可移植封装。

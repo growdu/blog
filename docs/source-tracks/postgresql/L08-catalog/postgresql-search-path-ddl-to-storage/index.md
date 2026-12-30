@@ -498,7 +498,7 @@ InvalidationCallback(Datum arg, int cacheid, uint32 hashvalue)
 
 ```mermaid
 flowchart TB
-    A["search_path 文本<br/>&quot;$user&quot;, public"] --> B["SplitIdentifierString 拆名"]
+    A["search_path 文本<br/>#quot;$user#quot;, public"] --> B["SplitIdentifierString 拆名"]
     B --> C1{"$user"}
     B --> C2{"pg_temp"}
     B --> C3{"普通名字"}
