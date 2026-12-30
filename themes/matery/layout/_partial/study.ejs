@@ -17,8 +17,17 @@
   </details>
   <noscript>请启用 JavaScript 查看本地学习记录。</noscript>
   <p id="study-status" role="status"></p>
-  <% for (const [key,label] of Object.entries({next:'下一步', recent:'最近阅读', courses:'系列与主线', labs:'最近实验', review:'错题复习', bookmarks:'我的收藏'})) { %>
-    <h2><%= label %></h2>
-    <ul id="study-<%= key %>"></ul>
+  <% for (const [key,label] of Object.entries({
+    next:'下一步', collections:'学习中的合集', courses:'在读系列与主线', complete:'已读完的系列',
+    pending:'未走完的实验', review:'错题复习', unread:'收藏未读', week:'最近七天更新过的记录',
+    recent:'最近阅读', labs:'最近实验', bookmarks:'我的收藏'
+  })) { %>
+    <% if (key === 'next') { %><h2><%= label %></h2><ul id="study-next"></ul>
+    <% } else { %>
+      <details class="path-fold" <%= ['collections','courses'].includes(key) ? 'open' : '' %>>
+        <summary><%= label %></summary>
+        <ul id="study-<%= key %>"></ul>
+      </details>
+    <% } %>
   <% } %>
 </section>

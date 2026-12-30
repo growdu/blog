@@ -23,8 +23,9 @@ type: learning
 study_view: {view}
 ---
 ''', encoding='utf-8')
+    guides = dict(courses=syllabus['courses'], guides=syllabus.pop('guides'), routes=syllabus.pop('routes'))
     picks = syllabus.pop('picks')
-    for name, value in [('_data/picks', {'topics':picks}), ('labs/catalog', labs), ('study/courses', syllabus), ('_data/study', pages),
+    for name, value in [('_data/learning_guides', guides), ('_data/picks', {'topics':picks}), ('labs/catalog', labs), ('study/courses', syllabus), ('_data/study', pages),
                         ('_data/labs', {'items': labs})]:
         (source/(name+'.json')).write_text(json.dumps(value, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     print(f'实验中心：{len(labs)} 个场景；学习记录：{len(pages)} 篇文章，{len(syllabus["courses"])} 个系列')

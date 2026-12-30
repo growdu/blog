@@ -1,0 +1,7 @@
+{
+  "postgresql": [
+    {"title":"快速入门", "requires":"会写 SQL，先读每个系列的开篇", "series":["L10","L04","L05","L09"], "first_only":true},
+    {"title":"源码精读", "requires":"能在 Linux 下编译 C 程序、用调试器看调用栈", "series":["L01","L03","L04","L05","L10"]},
+    {"title":"专项研究 · 日志与复制", "requires":"理解事务提交和磁盘页，想跟踪变更如何到达另一台机器", "series":["L09","L13","L14"]}
+  ]
+}

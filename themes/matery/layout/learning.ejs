@@ -49,21 +49,9 @@
         <%# id="articleContent"：主题的正文排版（表格、引用、列表、代码块）
             都挂在 #articleContent 上，用别的类名就会掉回浏览器默认样式。 %>
         <div id="articleContent" data-view="<%= page.study_view || '' %>">
-          <% if (page.course_id && site.data.study) {
-               let minutes = 0;
-               const lessons = [];
-               site.posts.forEach(post => {
-                 const key = decodeURIComponent(post.path).replace(/\/index\.html$|\/$/, '');
-                 const item = site.data.study[key];
-                 if (!item || item.group !== page.course_id) return;
-                 minutes += Number(min2read(post.content, {cn:450, en:250}));
-                 lessons.push(item.url);
-               });
-               if (lessons.length) { %>
-            <div id="series-progress" data-lessons="<%= JSON.stringify(lessons) %>">
-              预计阅读 <%= minutes %> 分钟 · <span><%= lessons.length %> 篇</span>
-            </div>
-          <% } } %>
+          <% if (page.course_id || site.data.learning_guides?.routes[page.collection_id]) { %>
+            <%- partial('_partial/course-guide') %>
+          <% } %>
           <% if (['labs', 'study', 'picks'].includes(page.study_view)) { %>
             <%- partial('_partial/' + page.study_view) %>
           <% } else { %>

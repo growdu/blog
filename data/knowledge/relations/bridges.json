@@ -1,4 +1,6 @@
 [
+  ["logical-replication/L3-protocol-pg18-slot", "prerequisite", "logical-replication/L14-replication-logical-postgresql-logical-replication-lsn-flow"],
+  ["logical-replication/L14-replication-logical-postgresql-logical-replication-lsn-flow", "prerequisite", "postgresql/L09-xlog-learning-path-09-wal-and-recovery"],
   ["linux/L2-memory-and-linking-linux内存管理指北", "revisit", "linux-kernel/L3-process-memory-learning-path-04-内存管理-地址空间缺页页分配器"],
   ["dataplane/L2-architecture-dpdk无锁队列实现", "revisit", "dpdk/L2-runtime-learning-path-04-mempool与无锁队列"],
   ["algorithms/L4-trees-postgres-btree", "implementation", "postgresql/L06-access-index-learning-path-07-btree-index"],

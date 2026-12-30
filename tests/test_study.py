@@ -24,7 +24,11 @@ def test_registered_models_and_reading_paths_on_mirror(monkeypatch):
     assert len({p['url'] for p in picks}) == len(picks)
     assert all(p['url'].startswith('/blog/') and p['why'] and p['requires'] for p in picks)
     assert {l['url'] for l in labs if l['recommended']} <= {p['lab']['url'] for p in picks if p['lab']}
-    assert set(syllabus['courses']) == set(series)
+    assert set(syllabus['courses']) == set(series) == set(syllabus['guides'])
+    assert syllabus['guides']['postgresql/L14']['next'] == 'postgresql/L16'
+    assert len(syllabus['routes']['postgresql']) == 3
+    for guide in syllabus['guides'].values():
+        assert all(l['url'].startswith('/blog/labs/') for l in guide['labs'])
     assert {lab['collection'] for lab in labs} == {
         p.parent.name for p in (ROOT/'themes/matery/source/labs').glob('*/simulation.js')}
     assert len({lab['id'] for lab in labs}) == len(labs)

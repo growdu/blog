@@ -109,6 +109,19 @@ def reading_picks(groups, articles, labs):
     return result
 
 
+def course_guides(collections, series, courses, entries, labs):
+    guides = {}
+    for cid, collection in collections.items():
+        order = [cid+'/'+sid for sid in collection['series_order']]
+        for i, group in enumerate(order):
+            courses[group]['collection'] = collection['title']
+            exercises = [dict(id=k, title=labs[k]['title'], url=rooted_path(href))
+                         for k, href in entries[group]]
+            guides[group] = dict(goal=series[group].get('learning_goal'), labs=exercises,
+                                 next=order[i+1] if i+1 < len(order) else None)
+    return guides
+
+
 def build():
     collections, series, articles = registry()
     models = json.loads(subprocess.check_output(['node', ROOT/'tools/lab-models.cjs']))
@@ -180,4 +193,13 @@ def build():
             series_url=courses[group]['url'], links=exits[ref])
 
     picks = reading_picks(read(ROOT/'data/reading-picks.json'), articles, labs)
-    return list(labs.values()), pages, dict(courses=courses, spines=spines, picks=picks)
+    guides = course_guides(collections, series, courses, entries, labs)
+    routes = read(ROOT/'data/study-routes.json')
+    for cid, paths in routes.items():
+        for path in paths:
+            groups = [cid+'/'+sid for sid in path['series']]
+            if not groups or len(set(groups)) != len(groups) or not set(groups) <= courses.keys():
+                raise ValueError(f'学习路线系列无效：{groups}')
+            path['groups'] = groups
+    return list(labs.values()), pages, dict(courses=courses, spines=spines, picks=picks,
+                                            guides=guides, routes=routes)
