@@ -1,0 +1,9 @@
+{
+  "id": "L4",
+  "collection_id": "algorithms",
+  "title": "树与跳表",
+  "summary": "区分二叉搜索树、PostgreSQL B 树和 GIN 构建用的红黑树，手算 Redis 跳表排名。",
+  "learning_goal": "区分二叉搜索树、PostgreSQL B 树和 GIN 构建用的红黑树，手算 Redis 跳表排名。",
+  "order": 30,
+  "status": "active"
+}

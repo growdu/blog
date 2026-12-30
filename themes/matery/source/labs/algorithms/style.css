@@ -30,3 +30,25 @@ footer b{color:var(--sky)}
  .cell small{font-size:11px}
 }
 @media(min-width:991px){#tabs{grid-template-columns:repeat(6,1fr)}}
+#series{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+#tabs{display:flex;border-top:none;justify-content:center}
+#tabs button{flex:none;color:var(--sky)}
+#tabs button[aria-pressed=true]{background:#123b3d;color:var(--aqua);border-color:#329b89}
+#diagram svg.engineering{max-height:296px;overflow:visible}
+.engineering rect{fill:#182c46;stroke:#6284a6;stroke-width:2}
+.engineering rect.done{fill:#135044;stroke:var(--aqua)}
+.engineering .red{fill:#ac243e;stroke:#ff8197}
+.engineering .black{fill:#020509;stroke:#b5cbe4}
+.engineering .gray{fill:#536377;stroke:#aec1d9}
+.engineering .focus{stroke:var(--warm);stroke-width:5}
+#diagram .engineering line.down{stroke-dasharray:6 5}
+#diagram .engineering line.right{stroke:var(--sky)}
+.engineering text{font-size:18px}
+#state,#metric{overflow-wrap:anywhere}
+@media(max-width:950px){#series{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:520px){
+ #series{grid-template-columns:repeat(2,1fr)}
+ #tabs{gap:3px}
+ #tabs button{font-size:12px}
+ #diagram:has(.engineering){padding:10px 0}
+}

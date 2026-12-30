@@ -1,0 +1,26 @@
+{
+  "series_id": "L5",
+  "collection_id": "algorithms",
+  "items": [
+    {
+      "id": "L5-strategy-jobs",
+      "title": "同一份维护计划，贪心和动态规划为什么选得不一样",
+      "source": "docs/source-tracks/algorithms/L5-strategy/jobs/index.md",
+      "permalink": "/2026/12/29/source-tracks/algorithms/L5-strategy/jobs/",
+      "order": 0,
+      "role": "core",
+      "status": "published",
+      "summary": "从区间调度推导最早结束策略和带权调度递推式，并用反例区分两个目标。"
+    },
+    {
+      "id": "L5-strategy-window",
+      "title": "接口流量峰值，为什么只加一次再减一次",
+      "source": "docs/source-tracks/algorithms/L5-strategy/window/index.md",
+      "permalink": "/2026/12/29/source-tracks/algorithms/L5-strategy/window/",
+      "order": 10,
+      "role": "core",
+      "status": "published",
+      "summary": "用逐秒请求计数推导固定滑动窗口，并区分峰值统计和滚动限流。"
+    }
+  ]
+}

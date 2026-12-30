@@ -164,6 +164,8 @@ const scenes = {
   }
 };
 
+Object.assign(scenes,typeof module==="undefined"?engineering:require("./engineering"));
+
 function simulate(id,option){
   const frames=[];
   const quiz=scenes[id].run(option,(a,line,action,reason,state,metric,active,marks=[],graph)=>{

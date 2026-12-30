@@ -11,6 +11,16 @@
       "role": "core",
       "status": "published",
       "summary": "用哈希表判重，用队列在无权图上找到最少边数的路径。"
+    },
+    {
+      "id": "L3-graph-dependencies",
+      "title": "构建依赖图里，遇见两次就是环吗？",
+      "source": "docs/source-tracks/algorithms/L3-graph/dependencies/index.md",
+      "permalink": "/2026/12/29/source-tracks/algorithms/L3-graph/dependencies/",
+      "order": 10,
+      "role": "core",
+      "status": "published",
+      "summary": "用模块编译顺序理解有向图、深度优先搜索、回溯与环检测。"
     }
   ]
 }

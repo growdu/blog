@@ -1,0 +1,9 @@
+{
+  "id": "L6",
+  "collection_id": "algorithms",
+  "title": "常见排序算法",
+  "summary": "在相同输入上比较五种排序的比较次数、写入次数、稳定性和空间成本。",
+  "learning_goal": "在相同输入上比较五种排序的比较次数、写入次数、稳定性和空间成本。",
+  "order": 50,
+  "status": "active"
+}

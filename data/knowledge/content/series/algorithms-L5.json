@@ -1,0 +1,9 @@
+{
+  "id": "L5",
+  "collection_id": "algorithms",
+  "title": "贪心、动态规划与滑动窗口",
+  "summary": "用维护任务对比数量和收益两个目标，再在线计算流量峰值。",
+  "learning_goal": "用维护任务对比数量和收益两个目标，再在线计算流量峰值。",
+  "order": 40,
+  "status": "active"
+}

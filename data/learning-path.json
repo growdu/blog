@@ -2458,7 +2458,7 @@
       "id": "algorithms",
       "title": "数据结构与算法",
       "icon": "fas fa-project-diagram",
-      "summary": "从插队、撤销到地铁换乘，动手追踪每一次搬移、比较和访问。",
+      "summary": "从数组插入到 PostgreSQL 索引和 Redis 排名，逐步观察查找、排序、图搜索与任务调度。",
       "audience": "刚学会循环和条件判断，想弄清算法为什么有效、代价在哪里的读者。",
       "goal": "给定一组输入，能手推执行过程，解释边界情况，并按操作成本选择数据结构。",
       "track_match": [
@@ -2498,6 +2498,39 @@
           "match": [
             {
               "path_prefix": "source-tracks/algorithms/L3-graph/"
+            }
+          ]
+        },
+        {
+          "id": "L4",
+          "dir": "L4-trees",
+          "title": "树与跳表",
+          "goal": "区分二叉搜索树、PostgreSQL B 树和 GIN 构建用的红黑树，手算 Redis 跳表排名。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/algorithms/L4-trees/"
+            }
+          ]
+        },
+        {
+          "id": "L5",
+          "dir": "L5-strategy",
+          "title": "贪心、动态规划与滑动窗口",
+          "goal": "用维护任务对比数量和收益两个目标，再在线计算流量峰值。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/algorithms/L5-strategy/"
+            }
+          ]
+        },
+        {
+          "id": "L6",
+          "dir": "L6-sorting",
+          "title": "常见排序算法",
+          "goal": "在相同输入上比较五种排序的比较次数、写入次数、稳定性和空间成本。",
+          "match": [
+            {
+              "path_prefix": "source-tracks/algorithms/L6-sorting/"
             }
           ]
         }
