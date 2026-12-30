@@ -35,7 +35,7 @@ description: "sendfile 到底省掉了哪一次拷贝？aio 什么时候反而�
 
 三者的挂载方式一模一样 —— 都是 `postconfiguration` 里往 phase 的
 handler 数组尾部 push 一个函数。静态模块的 `ngx_http_static_init()`
-在 `src/http/modules/ngx_http_static_module.c:281-297`：
+在 `src/http/modules/ngx_http_static_module.c:ngx_http_static_init`：
 
 ```c
 // src/http/modules/ngx_http_static_module.c:281-297
@@ -59,11 +59,11 @@ ngx_http_static_init(ngx_conf_t *cf)
 ```
 
 `autoindex` 的 `ngx_http_autoindex_init()` 在
-`src/http/modules/ngx_http_autoindex_module.c:1058-1074`，形状完全一致。
+`src/http/modules/ngx_http_autoindex_module.c:ngx_http_autoindex_init`，形状完全一致。
 
 > **同一 phase 里，handler 的执行顺序 = 模块的注册顺序**，
 > 也就是 `auto/modules` 里 `ngx_module_order` 的顺序。
-> 在 `auto/modules:171-177` 那张单子里，`ngx_http_static_module`
+> 在 `auto/modules` 的 `ngx_module_order` 单子里，`ngx_http_static_module`
 > 排在 `ngx_http_autoindex_module` 和 `ngx_http_index_module` **前面**。
 >
 > 也就是说：**static 先试，autoindex 次之，index 最后**。
@@ -72,13 +72,13 @@ ngx_http_static_init(ngx_conf_t *cf)
 > 所以 static 放在最前面做最便宜的尝试。
 >
 > 但要注意：static 遇到 URI 以 `/` 结尾就直接 `NGX_DECLINED`
-> （`src/http/modules/ngx_http_static_module.c:67-69`），
+> （`src/http/modules/ngx_http_static_module.c:ngx_http_static_handler`），
 > 所以正常情况下 static 和后面两个不会打架。
 
 ## 13.2 静态请求走过的路
 
 `ngx_http_static_handler()` 的骨架很短。开头两行就是两道闸门
-（`src/http/modules/ngx_http_static_module.c:63-69`）：
+（`src/http/modules/ngx_http_static_module.c:ngx_http_static_handler`）：
 
 ```c
 // src/http/modules/ngx_http_static_module.c:63-69
@@ -132,7 +132,7 @@ ngx_http_static_init(ngx_conf_t *cf)
 
 从 `ngx_open_cached_file()` 出来之后，静态模块要的东西都装在
 `ngx_open_file_info_t` 里。填这个结构体的代码在
-`src/http/modules/ngx_http_static_module.c:88-97`：
+`src/http/modules/ngx_http_static_module.c:ngx_http_static_handler`：
 
 ```c
 // src/http/modules/ngx_http_static_module.c:88-97
@@ -152,7 +152,7 @@ ngx_http_static_init(ngx_conf_t *cf)
 挂 `O_DIRECT`，后者是 open file cache 的有效期。
 这两个字段分别连到第 13.4 节和第 14 章。
 
-组装 buf 的代码在 `src/http/modules/ngx_http_static_module.c:261-277`：
+组装 buf 的代码在 `src/http/modules/ngx_http_static_module.c:ngx_http_static_handler`：
 
 ```c
 // src/http/modules/ngx_http_static_module.c:261-277
@@ -236,7 +236,7 @@ ngx_http_static_init(ngx_conf_t *cf)
 
 ### 13.3.2 sendfile 在 nginx 里怎么开关
 
-指令定义在 `src/http/ngx_http_core_module.c:404-418`：
+指令定义在 `src/http/ngx_http_core_module.c:ngx_http_core_commands`：
 
 ```c
 // src/http/ngx_http_core_module.c:404-418
@@ -257,7 +257,7 @@ ngx_http_static_init(ngx_conf_t *cf)
 ```
 
 对应字段在 `ngx_http_core_loc_conf_t` 里
-（`src/http/ngx_http_core_module.h:370` 和 `:403`）：
+（`src/http/ngx_http_core_module.h:sendfile_max_chunk`）：
 
 ```c
 // src/http/ngx_http_core_module.h:370-370
@@ -269,7 +269,7 @@ ngx_http_static_init(ngx_conf_t *cf)
     ngx_flag_t    sendfile;                /* sendfile */
 ```
 
-默认值在 merge 阶段定（`src/http/ngx_http_core_module.c:3958-3960`）：
+默认值在 merge 阶段定（`src/http/ngx_http_core_module.c:ngx_http_core_merge_loc_conf`）：
 
 ```c
 // src/http/ngx_http_core_module.c:3958-3960
@@ -282,7 +282,7 @@ ngx_http_static_init(ngx_conf_t *cf)
 
 `sendfile` 不是全局开关 —— 它会被拷进连接对象。
 `ngx_http_update_location_config()` 里做这件事
-（`src/http/ngx_http_core_module.c:1370-1376`）：
+（`src/http/ngx_http_core_module.c:ngx_http_update_location_config`）：
 
 ```c
 // src/http/ngx_http_core_module.c:1370-1376
@@ -299,7 +299,7 @@ ngx_http_static_init(ngx_conf_t *cf)
 不能用的话，`ngx_io.flags` 里就没有这个位，`sendfile on` 是死指令。
 
 copy filter 随后把它交给输出链
-（`src/http/ngx_http_copy_filter_module.c:116`）：
+（`src/http/ngx_http_copy_filter_module.c:ngx_http_copy_filter`）：
 
 ```c
 // src/http/ngx_http_copy_filter_module.c:116-116
@@ -309,7 +309,7 @@ copy filter 随后把它交给输出链
 ### 13.3.3 决策点：ngx_output_chain_as_is()
 
 真正判断「这个 buf 能不能不碰用户态」的函数是
-`ngx_output_chain_as_is()`，在 `src/core/ngx_output_chain.c:264-289`：
+`ngx_output_chain_as_is()`，在 `src/core/ngx_output_chain.c:ngx_output_chain_as_is`：
 
 ```c
 // src/core/ngx_output_chain.c:264-289
@@ -380,7 +380,7 @@ extern ssize_t sendfile(int s, int fd, int32_t *offset, size_t size);
 2GB 以外的文件它根本表达不出来。
 
 而 `NGX_HAVE_SENDFILE64` 是 configure 时探测出来的
-（`auto/os/linux:154-168`，跑一小段 `sendfile()` 看能不能用）。
+（`auto/os/linux:sendfile`，跑一小段 `sendfile()` 看能不能用）。
 现代 Linux 都有 `sendfile64()`，所以走的是 `#if` 那一支 ——
 `NGX_SENDFILE_LIMIT` **根本没被定义**。
 
@@ -394,14 +394,14 @@ extern ssize_t sendfile(int s, int fd, int32_t *offset, size_t size);
 > 读这种平台条件代码，一定要先问「这个宏在我这台机器上定义了吗」。
 
 那 2GB 的限制在现代 Linux 上由谁管？由 `NGX_SENDFILE_MAXSIZE` 管
-（`src/os/unix/ngx_linux_sendfile_chain.c:46`），值 `2147483647L`。
+（`src/os/unix/ngx_linux_sendfile_chain.c:NGX_SENDFILE_MAXSIZE`），值 `2147483647L`。
 
-原因写在同文件的注释里（`src/os/unix/ngx_linux_sendfile_chain.c:40-44`）：
+原因写在 `NGX_SENDFILE_MAXSIZE` 上方的注释里：
 Linux 2.6.16 之后 `sendfile()` 会**悄悄把 count 参数截到 2G 减一页大小**，
 哪怕你在 64 位平台上。
 
 所以 nginx 自己先把这个上限算出来，
-在 `src/os/unix/ngx_linux_sendfile_chain.c:70-74` 那里钳位。
+在 `src/os/unix/ngx_linux_sendfile_chain.c:ngx_linux_sendfile_chain` 那里钳位。
 
 注意这两个 2GB 是**不同的东西**：
 `NGX_SENDFILE_LIMIT` 是「关掉 sendfile」的闸门（按文件偏移），
@@ -409,7 +409,7 @@ Linux 2.6.16 之后 `sendfile()` 会**悄悄把 count 参数截到 2G 减一页�
 后者**不会**让 sendfile 失效，只是把大文件切成多次调用。
 
 而 `NGX_HAVE_SENDFILE_NODISKIO` 指的是 `sendfile(SF_NODISKIO)` 这个标志。
-FreeBSD 有它，Linux 没有（`auto/os/freebsd:50` 是唯一定义它的地方）。
+FreeBSD 有它，Linux 没有（`auto/os/freebsd:NGX_HAVE_SENDFILE_NODISKIO` 是唯一定义它的地方）。
 
 Linux 上如果拿 `O_DIRECT` 的 fd 去 sendfile，
 读出来的内容是**绕过 page cache 的、和文件内容可能不一致**的
@@ -418,7 +418,7 @@ Linux 上如果拿 `O_DIRECT` 的 fd 去 sendfile，
 
 一旦 sendfile 被关掉，`as_is()` 就返回 0，
 `ngx_output_chain()` 会调用 `ngx_output_chain_copy_buf()`
-把文件内容读进用户态 buffer（`src/core/ngx_output_chain.c:514-545`）：
+把文件内容读进用户态 buffer（`src/core/ngx_output_chain.c:ngx_output_chain_copy_buf`）：
 
 ```c
 // src/core/ngx_output_chain.c:514-545
@@ -460,13 +460,13 @@ Linux 上如果拿 `O_DIRECT` 的 fd 去 sendfile，
 是两个东西。
 
 `ctx->directio` 在 `ngx_output_chain_align_file_buf()`
-里被置位（`src/core/ngx_output_chain.c:390`），表示
+里被置位（`src/core/ngx_output_chain.c:ngx_output_chain_align_file_buf`），表示
 「这次要按 `O_DIRECT` 的对齐要求准备用户态 buffer」。
 
 ### 13.3.4 sendfile_max_chunk：为什么要切块
 
 `sendfile_max_chunk` 默认 2MB，它限制的是**一次写事件里最多发多少字节**。
-写 filter 在算 limit 的地方用它（`src/http/ngx_http_write_filter_module.c:284-292`）：
+写 filter 在算 limit 的地方用它（`src/http/ngx_http_write_filter_module.c:ngx_http_write_filter`）：
 
 ```c
 // src/http/ngx_http_write_filter_module.c:284-292
@@ -482,8 +482,8 @@ Linux 上如果拿 `O_DIRECT` 的 fd 去 sendfile，
 ```
 
 这个 limit 一路传到 `c->send_chain()`，Linux 上就是
-`ngx_linux_sendfile_chain()`（`src/os/unix/ngx_linux_sendfile_chain.c:49`）。
-它内部还有个硬上限（`src/os/unix/ngx_linux_sendfile_chain.c:72-74`）：
+`ngx_linux_sendfile_chain()`（`src/os/unix/ngx_linux_sendfile_chain.c:ngx_linux_sendfile_chain`）。
+它内部还有个硬上限：
 
 ```c
 // src/os/unix/ngx_linux_sendfile_chain.c:72-74
@@ -504,7 +504,7 @@ Linux 上如果拿 `O_DIRECT` 的 fd 去 sendfile，
 
 ### 13.4.1 aio 的两个实现
 
-`aio` 指令在 `src/http/ngx_http_core_module.c:426-432`：
+`aio` 指令在 `src/http/ngx_http_core_module.c:ngx_http_core_commands`：
 
 ```c
 // src/http/ngx_http_core_module.c:426-432
@@ -516,7 +516,7 @@ Linux 上如果拿 `O_DIRECT` 的 fd 去 sendfile，
       NULL },
 ```
 
-`ngx_http_core_set_aio()`（`src/http/ngx_http_core_module.c:4881`）
+`ngx_http_core_set_aio()`（`src/http/ngx_http_core_module.c:ngx_http_core_set_aio`）
 解析三种取值：
 
 | 取值 | 常量 | 实现 | 平台要求 |
@@ -527,7 +527,7 @@ Linux 上如果拿 `O_DIRECT` 的 fd 去 sendfile，
 
 `on` 的实现在 `src/os/unix/ngx_linux_aio_read.c`。
 `ngx_file_aio_read()` 的核心是填一个 `iocb` 然后 `io_submit`
-（`src/os/unix/ngx_linux_aio_read.c:96-117`）：
+（`src/os/unix/ngx_linux_aio_read.c:ngx_file_aio_read`）：
 
 ```c
 // src/os/unix/ngx_linux_aio_read.c:96-117
@@ -562,7 +562,7 @@ Linux 上如果拿 `O_DIRECT` 的 fd 去 sendfile，
 ### 13.4.2 aio 和 sendfile 为什么互斥
 
 看 copy filter 里 aio 的挂载点
-（`src/http/ngx_http_copy_filter_module.c:131-135`）：
+（`src/http/ngx_http_copy_filter_module.c:ngx_http_copy_filter`）：
 
 ```c
 // src/http/ngx_http_copy_filter_module.c:131-135
@@ -574,7 +574,7 @@ Linux 上如果拿 `O_DIRECT` 的 fd 去 sendfile，
 ```
 
 再看 `ngx_output_chain_copy_buf()` 里 aio 分支的位置
-（`src/core/ngx_output_chain.c:576-585`）：
+（`src/core/ngx_output_chain.c:ngx_output_chain_copy_buf`）：
 
 ```c
 // src/core/ngx_output_chain.c:576-585
@@ -618,12 +618,12 @@ buffer 之后」才会被走到。也就是说：
 长到值得付一次事件循环往返」。SSD 上的小文件两条都不满足。
 
 原生 AIO 还有个硬伤：一次 `io_submit` 只提交一个 iocb
-（`src/os/unix/ngx_linux_aio_read.c:111` 的 `io_submit(ngx_aio_ctx, 1, piocb)`），
+（`src/os/unix/ngx_linux_aio_read.c:ngx_file_aio_read` 的 `io_submit(ngx_aio_ctx, 1, piocb)`），
 没有批量提交。
 
 而且 `ngx_file_aio` 是个全局开关，
 `io_submit` 返回 `ENOSYS` 时会被永久关掉
-（`src/os/unix/ngx_linux_aio_read.c:128-131`）：
+（`src/os/unix/ngx_linux_aio_read.c:ngx_file_aio_read`）：
 
 ```c
 // src/os/unix/ngx_linux_aio_read.c:128-131
@@ -638,9 +638,9 @@ buffer 之后」才会被走到。也就是说：
 > nginx 会静默退化成同步读 —— 日志里什么也看不出来。
 
 还有一个保护性上限：`r->main->blocked >= NGX_HTTP_MAX_BLOCKED`
-（250，见 `src/http/ngx_http_request.h:14`）时，
+（250，见 `src/http/ngx_http_request.h:NGX_HTTP_MAX_BLOCKED`）时，
 copy filter 会摘掉 aio handler，改成同步读
-（`src/http/ngx_http_copy_filter_module.c:164-171`）：
+（`src/http/ngx_http_copy_filter_module.c:ngx_http_copy_filter`）：
 
 ```c
 // src/http/ngx_http_copy_filter_module.c:164-171
@@ -658,7 +658,7 @@ copy filter 会摘掉 aio handler，改成同步读
 
 ## 13.5 directio 与 sendfile 的关系
 
-`directio` 指令的定义在 `src/http/ngx_http_core_module.c:447-453`：
+`directio` 指令的定义在 `src/http/ngx_http_core_module.c:ngx_http_core_commands`：
 
 ```c
 // src/http/ngx_http_core_module.c:447-453
@@ -670,7 +670,7 @@ copy filter 会摘掉 aio handler，改成同步读
       NULL },
 ```
 
-`ngx_http_core_directio()`（`src/http/ngx_http_core_module.c:4978`）
+`ngx_http_core_directio()`（`src/http/ngx_http_core_module.c:ngx_http_core_directio`）
 解析 `off` 或一个字节数（`directio 4k` / `directio 512`）：
 
 ```c
@@ -693,7 +693,7 @@ copy filter 会摘掉 aio handler，改成同步读
 文件偏移都得按扇区对齐**。nginx 在两处处理这件事：
 
 1. 打开文件时挂标志位 —— `ngx_open_and_stat_file()`
-   （`src/core/ngx_open_file_cache.c:922-930`）：
+   （`src/core/ngx_open_file_cache.c:ngx_open_and_stat_file`）：
 
 ```c
 // src/core/ngx_open_file_cache.c:922-930
@@ -710,12 +710,12 @@ copy filter 会摘掉 aio handler，改成同步读
 
 2. 分配用户态 buffer 时按 `directio_alignment` 对齐 ——
    `ngx_output_chain_get_buf()` 里用 `ngx_pmemalign()`
-   （`src/core/ngx_output_chain.c:471-479`）。
+   （`src/core/ngx_output_chain.c:ngx_output_chain_get_buf`）。
 
 **回到 sendfile**：前面说过，`O_DIRECT` 的 fd 不能 sendfile
 （Linux 没有 `SF_NODISKIO`）。所以
 `ngx_output_chain_as_is()` 里有这么一段
-（`src/core/ngx_output_chain.c:277-284`）：
+（`src/core/ngx_output_chain.c:ngx_output_chain_as_is`）：
 
 ```c
 // src/core/ngx_output_chain.c:277-284
@@ -740,7 +740,7 @@ copy filter 会摘掉 aio handler，改成同步读
 > 或者干脆别同时开。
 
 `directio_alignment` 默认 512 字节
-（`src/http/ngx_http_core_module.c:3974-3975`）：
+（`src/http/ngx_http_core_module.c:ngx_http_core_merge_loc_conf`）：
 
 ```c
 // src/http/ngx_http_core_module.c:3974-3975
@@ -755,7 +755,7 @@ copy filter 会摘掉 aio handler，改成同步读
 
 它在 **`NGX_HTTP_PRECONTENT_PHASE`**（precontent phase），
 比 content phase 早一档。`ngx_http_try_files_init()`
-在 `src/http/modules/ngx_http_try_files_module.c:404-420`：
+在 `src/http/modules/ngx_http_try_files_module.c:ngx_http_try_files_init`：
 
 ```c
 // src/http/modules/ngx_http_try_files_module.c:404-420
@@ -802,7 +802,7 @@ ngx_http_try_files_init(ngx_conf_t *cf)
 再 `NGX_DECLINED` 让 content phase 的 static 接手**。
 
 探测存在性用的是同一个 `ngx_open_cached_file()`
-（`src/http/modules/ngx_http_try_files_module.c:232-240`）：
+（`src/http/modules/ngx_http_try_files_module.c:ngx_http_try_files_handler`）：
 
 ```c
 // src/http/modules/ngx_http_try_files_module.c:232-240
@@ -820,7 +820,7 @@ ngx_http_try_files_init(ngx_conf_t *cf)
 **`of.test_only = 1` 是关键** —— 它告诉
 `ngx_open_cached_file()`：「我只想知道这个路径在不在，
 不要真的打开文件」。实现见
-`src/core/ngx_open_file_cache.c:161-181`：走
+`src/core/ngx_open_file_cache.c:ngx_open_cached_file`：走
 `ngx_file_info_wrapper()` 拿 stat 信息就返回，
 不调 `open()`。
 

@@ -154,7 +154,8 @@ front matter 切分（`split_fm`）、标题提取（`front_matter_title` / `ext
 | `fix-markdown.py` | 自动修上面那批里安全的问题 | `check-markdown` 报出问题后 |
 | `check-mermaid.py` | 渲染不出来的 mermaid 图 | 改了图之后 |
 | `check-source-citations.py` | 源码引用逐字核对（闸门） | 动了内核/Redis/DPDK/nginx 线之后 |
-| `audit-source-refs.py` | 行内 `file:line` 引用审计 | 闸门过了之后的加深体检 |
+| `inline-anchors-to-symbols.py` | 正文行号引用 → 符号锚的迁移 | 清理正文行号（默认 dry-run） |
+| `audit-source-refs.py` | 行内引用审计（行号指没指对 / 符号在不在） | 闸门过了之后的加深体检 |
 | `fix-source-anchors.py` | 锚注释行号漂移的机械修复 | 闸门报漂移之后 |
 | `review-check.py` | 审校机械信号（AIF/SEQ/STR…） | 改稿定优先级 |
 | `sync-review-scope.py` | 审校台账整表重算 | 加删文章之后 |
@@ -208,13 +209,39 @@ front matter 切分（`split_fm`）、标题提取（`front_matter_title` / `ext
 ```
 
 另有 `--source`（指源码树）、`--kernel-tree`、`--extra-prefix`、`--root-file`、
-`--audit-anchors`、`--quiet`。
+`--audit-anchors`、`--audit-inline-lines`、`--quiet`。
+
+2026-12-30 起正文里的行号引用逐步改成**符号锚**（`src/dict.c:160` →
+`src/dict.c:dictAdd`）：代码已经贴在文章里，函数名就在眼前，行号是多余的。
+闸门相应多认一条**行内符号引用**，核「文件在不在、符号在不在文件里」
+（标识符边界，不是子串）。块首锚注释**保留行号**——逐字核对靠它。
+`--audit-inline-lines` 是这次迁移的验收手段、也是防回潮的守卫：把正文里
+还残留的行号引用（含裸文件名的、以及只剩冒号和行号的 ``（`:1184`）``）
+全端出来，不用源码树就能跑。
+
+### inline-anchors-to-symbols.py —— 正文行号引用迁移
+
+把正文（围栏外）里的 `path:行号` 改成 `path:符号`，符号从源码树反推
+（散文里已经写出的名字 → 行号所在的最外层函数 → typedef 收尾 → 文件作用域
+定义），每一步都过标识符边界的存在性校验。默认 `--dry-run` 只出工单，
+`--apply` 只写「可机械改」那一类；表格整列行号、散文「第 N 行」、mermaid
+节点里的行号一律列进人工清单。围栏内的块首锚一个字不碰。
+
+```bash
+.venv/bin/python tools/inline-anchors-to-symbols.py \
+    --source /work/ai/cwork/nginx --docs docs/source-tracks/nginx --report /tmp/工单.txt
+```
+
+`--source` 必须显式给（不带时闸门默认仓库根，引用会全报「文件不存在」）。
+用哪棵树与闸门 docstring 里那张表一致。
 
 ### audit-source-refs.py —— 行内引用审计
 
-闸门管「引用还在不在」，这个管**行内引用**（散文里的 `` `src/foo.cc:123` ``）
-指没指对：按容差 `--tol`（默认 ±3 行）核对行号，`--source` 指源码树、`--docs`
-圈文章范围。体检必须按赛道跑，否则赛道配置全丢。
+闸门管「引用还在不在」，这个管**行内引用**指没指对：还没迁移的行号引用
+（散文里的 `` `src/foo.cc:123` ``）按容差 `--tol`（默认 ±3 行）核对行号；
+已迁移的合集则审**正文符号引用**——这个符号在文件里有没有非注释的出现
+（机械迁移挑中过注释里的词，闸门查存在性时它是绿的）。`--source` 指源码树、
+`--docs` 圈文章范围。体检必须按赛道跑，否则赛道配置全丢。
 
 ### fix-source-anchors.py —— 锚注释机械修复
 
