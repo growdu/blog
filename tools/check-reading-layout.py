@@ -29,9 +29,18 @@ def check(chrome, url):
 
     fits = 'document.documentElement.scrollWidth <= innerWidth'
     chrome.cmd('Page.addScriptToEvaluateOnNewDocument', {
-        'source': "localStorage.setItem('cn-banner-dismissed', '1')"})
+        'source': """localStorage.setItem('cn-banner-dismissed', '1');
+        window.vitals = {cls:0};
+        new PerformanceObserver(l => { for(const e of l.getEntries()) vitals.lcp = Math.round(e.startTime); })
+          .observe({type:'largest-contentful-paint',buffered:true});
+        new PerformanceObserver(l => { for(const e of l.getEntries()) if(!e.hadRecentInput) vitals.cls += e.value; })
+          .observe({type:'layout-shift',buffered:true});"""})
     resize(390, 844)
     visit('/', '.lane-card')
+    expect('!document.querySelector(`script[src*="lightgallery"],script[src*="3d-carousel"]`)')
+    # Report timing rather than failing on shared runner jitter. No field INP in a synthetic visit.
+    expect('window.vitals?.lcp > 0')
+    print('Mobile home (local):', chrome.eval('window.vitals'), 'budget: LCP 2500ms, CLS 0.1')
     for w, h in SIZES:
         resize(w, h)
         expect(fits)
@@ -58,6 +67,12 @@ def check(chrome, url):
     chrome.eval('document.querySelector(".course-jump a[href*=series-map]").click()')
     expect('document.querySelector("#series-map").closest("details").open')
     expect(fits)
+    chrome.eval('M.Modal.getInstance(document.querySelector("#searchModal")).open(); '
+                'document.querySelector("#searchInput").value="MVCC"; '
+                'document.querySelector("#searchInput").dispatchEvent(new Event("input"))')
+    expect('document.querySelector("#searchScope").checked && !!document.querySelector("#search-article")')
+    chrome.eval('document.querySelector("#searchScope").click()')
+    expect('!document.querySelector("#searchScope").checked && !!document.querySelector("#search-article")')
     visit('/learning/postgresql/L14/', '#series-progress a')
     expect('document.querySelector("#series-progress a").pathname.includes("/L14-basics/")')
     post = max(Path('public').glob('**/13-logical-replication/index.html'), key=lambda p: p.stat().st_size)
@@ -89,7 +104,16 @@ def check(chrome, url):
     visit('/labs/logical-replication/#update', '#options button:nth-child(2)')
     chrome.eval('document.querySelector("#options button:nth-child(2)").click(); '
                 'document.querySelector("#next").click()')
+    visit('/labs/', '#lab-recent a')
+    visit('/labs/logical-replication/#update', '#lab-continue')
+    expect('StudyProgress.read("lab","logical-replication.update").step === 2')
+    chrome.eval('document.querySelector("#lab-continue").click()')
+    expect('document.querySelector("#count").textContent.startsWith("2 / 3")')
     visit('/study/', '#study-next a[href*="resume=1"]')
+    expect('!document.querySelector("#study-export").disabled')
+    chrome.eval('window.backup = StudyProgress.transfer({}, [{id:"logical-replication.update",branches:2}],"/"); '
+                'window.snapshot = backup.dump(); StudyProgress.clear(); backup.restore(snapshot)')
+    expect('StudyProgress.read("lab","logical-replication.update").branch === 1')
     expect(fits)
     chrome.eval('document.body.classList.add("DarkMode")')
     expect('getComputedStyle(document.querySelector("#study-home summary")).color === "rgb(224, 235, 242)"')

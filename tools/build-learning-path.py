@@ -578,6 +578,7 @@ def render_track(track: dict) -> str:
         "type: learning",
         "layout: learning",
         "study_view: collection",
+        f"collection_id: {cid}",
         "---",
         "",
         "# %s" % track["title"],

@@ -119,7 +119,8 @@
         ['pg', 'postgres', 'postgresql'], ['wal', '预写日志', 'write ahead log'],
         ['mvcc', '多版本并发控制'], ['vacuum', '垃圾回收'],
         ['llm', '大语言模型', '大模型'], ['rag', '检索增强生成'],
-        ['gpu', '图形处理器', '显卡'], ['kv cache', 'kv缓存'],
+        ['gpu', '图形处理器', '显卡'], ['cuda', '统一计算设备架构'],
+        ['lsn', '日志序列号'], ['jit', '即时编译'], ['kv cache', 'kv缓存'],
         ['向量检索', '向量搜索'], ['逻辑复制', 'logical replication']
     ];
 

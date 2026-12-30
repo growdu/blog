@@ -15,7 +15,7 @@ const hexo = new Hexo(root,{silent:true});
 const ready = hexo.init();
 const pages = new Map();
 
-async function open(href, prefix = '/blog') {
+async function open(href, prefix = '/blog', saved = {}) {
   const url = new URL(prefix+href, 'https://example.org');
   const dir = path.join(base,href.split('/')[2]);
   await ready;
@@ -24,6 +24,7 @@ async function open(href, prefix = '/blog') {
   assert.ok(html.includes('<head>') && !html.includes('�'));
   const dom = new JSDOM(html,{url,runScripts:'outside-only'});
   const w = dom.window;
+  for (const [key,value] of Object.entries(saved)) w.localStorage.setItem(key,value);
   const get = id => w.document.getElementById(id);
   const timers = new Map();
   let seq = 0;
@@ -37,6 +38,21 @@ async function open(href, prefix = '/blog') {
   }
   return {w, get, timers};
 }
+
+test('只打开实验不写进度；恢复不会重算答题或时间，重新开始才覆盖位置', async () => {
+  const name = 'growdu:study:v1:lab:redis.rehash';
+  const record = JSON.stringify({id:'redis.rehash',step:2,total:4,branch:1,ts:100,wrong:1,values:{setting:2}});
+  const {w,get} = await open('/labs/redis/#rehash','/blog',{[name]:record});
+  try {
+    assert.equal(w.localStorage.getItem(name),record);
+    get('lab-continue').click();
+    assert.equal(get('seek').value,'1');
+    assert.equal(w.localStorage.getItem(name),record);
+    get('reset').click();
+    assert.equal(JSON.parse(w.localStorage.getItem(name)).step,1);
+    assert.equal(JSON.parse(w.localStorage.getItem(name)).wrong,1);
+  } finally { w.close(); }
+});
 
 const routes = new Map();
 for (const name of fs.readdirSync(path.join(content,'collections'))) {

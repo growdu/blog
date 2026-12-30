@@ -19,7 +19,7 @@ function button(parent, text, handler) {
   return el;
 }
 modes.forEach((key,i) => {
-  const el = button('tabs',lessons[key][0],()=>choose(key,0));
+  const el = button('tabs',lessons[key][0],()=>{ if (key !== mode) choose(key,0); });
   const num = document.createElement('b');
   num.textContent = String(i+1).padStart(2,'0');
   el.prepend(num);

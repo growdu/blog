@@ -3,7 +3,7 @@
 const Lab = (() => {
   const get = id => document.getElementById(id);
 
-  let scene, pending, restoring = false;
+  let scene, initializing = false, restoring = false;
   const controls = ['setting','ack','oldAmount','newAmount'];
   function snapshot() {
     const branch = Array.from(get('options').children).findIndex(b => b.getAttribute('aria-pressed') === 'true');
@@ -15,9 +15,18 @@ const Lab = (() => {
     return {branch, values};
   }
   function record(change) {
-    if (scene) window.StudyProgress?.save('lab', scene, change);
+    if (!scene || restoring) return;
+    if (initializing && change.step) {
+      initializing = false; // first paint is not a learner action
+      return;
+    }
+    if (change.step) get('lab-resume')?.remove();
+    window.StudyProgress?.save('lab', scene, change);
   }
-  function answer(correct) { record({answer:correct}); }
+  function answer(correct) {
+    const slider = get('seek');
+    record({answer:correct, step:Number(slider.value)+1, total:Number(slider.max)+1, ...snapshot()});
+  }
 
   function player({length, draw, delay = 2400, reset, followCode, openCode}) {
     let position = 0, timer = null;
@@ -123,13 +132,31 @@ const Lab = (() => {
       select(keys.includes(key) ? key : keys[0]);
     }
     window.addEventListener('hashchange', load);
-    restoring = new URLSearchParams(location.search).get('resume') === '1';
     load();
-    restoring = false;
-    // Only the explicit continue link restores a run. Normal visits and resets start at step one.
-    const saved = pending;
-    pending = null;
+    if (new URLSearchParams(location.search).get('resume') === '1') get('lab-continue')?.click();
+  }
+  function offerResume() {
+    get('lab-resume')?.remove();
+    const saved = window.StudyProgress?.read('lab', scene);
     if (!saved?.step || saved.finished) return;
+    const row = document.createElement('div');
+    row.id = 'lab-resume';
+    row.className = 'row panel';
+    const resume = document.createElement('button');
+    resume.id = 'lab-continue';
+    resume.textContent = `继续上次 · 第 ${saved.step} / ${saved.total} 步`;
+    resume.onclick = () => {
+      restoring = true;
+      try { restore(saved); } finally { restoring = false; }
+      row.remove();
+    };
+    const restart = document.createElement('button');
+    restart.textContent = '重新开始';
+    restart.onclick = () => get('reset').click();
+    row.append(resume, restart);
+    get('scenario').before(row);
+  }
+  function restore(saved) {
     if (saved.branch > 0) get('options').children[saved.branch]?.click();
     for (const id of controls) {
       const input = get(id), value = saved.values?.[id];
@@ -164,8 +191,12 @@ const Lab = (() => {
   }
   // Only registered secondary origins may override a scene's default reading link.
   function guide(link, owner, key, alternatives = {}) {
-    scene = owner.split('/')[0]+'.'+key;
-    if (restoring) pending = window.StudyProgress?.read('lab', scene);
+    const next = owner.split('/')[0]+'.'+key;
+    if (scene !== next) {
+      scene = next;
+      initializing = true;
+      offerResume();
+    }
     const from = new URLSearchParams(location.search).get('from');
     const destination = alternatives[key]?.includes(from) ? from : owner;
     const prefix = location.protocol === 'file:' ? 'https://growdu.cn/' : '../../';

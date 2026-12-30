@@ -6,6 +6,12 @@
             <input type="search" id="searchInput" name="s" placeholder="搜文章、合集、系列、实验，或输入函数名"
                    class="search-input" maxlength="120" autocomplete="off">
         </div>
+        <% const item = site.data.study?.[decodeURIComponent(page.path || '').replace(/\/index\.html$|\/$/, '')];
+           const scope = page.collection_id || (page.course_id || item?.group || '').split('/')[0]; %>
+        <div id="searchPrefs">
+            <% if (scope) { %><label><input type="checkbox" id="searchScope" value="<%= scope %>" checked><span>仅搜当前合集</span></label><% } %>
+            <div id="searchHistory" hidden></div>
+        </div>
         <div id="searchResult" aria-live="polite"></div>
     </div>
 </div>
@@ -15,7 +21,10 @@
     body.DarkMode #searchModal #searchResult .search-result-title { color:#80e3ce; }
     body.DarkMode #searchModal #searchResult :is(.search-result-meta,.search-result-tags) { color:#bdcdd6; }
     #searchResult .search-jump { display:flex; flex-wrap:wrap; gap:6px; }
-    #searchResult button { color:inherit; background:transparent; border:1px solid #81939a; padding:8px; border-radius:6px; cursor:pointer; }
+    #searchPrefs {margin:8px 0; color:inherit}
+    #searchPrefs label {color:inherit}
+    #searchHistory button {margin:4px 6px 0 0;overflow-wrap:anywhere;max-width:100%}
+    #searchHistory button, #searchResult button { color:inherit; background:transparent; border:1px solid #81939a; padding:8px; border-radius:6px; cursor:pointer; }
     #searchResult { margin: 0; overflow-wrap: anywhere; }
     #searchResult .search-group { margin: 1.25rem 0 .25rem; font-size: 1.05rem; font-weight: 600; }
     #searchResult .search-result-list { margin: 0; }
@@ -44,7 +53,47 @@ $(function () {
     var WORKER_URL = assetUrl('<%- url_for("/js/search-worker.js") %>');
     var LIB_URL = assetUrl('<%- url_for("/libs/minisearch/minisearch.min.js") %>');
     var tokenizer = document.getElementById('searchTokenizer');
-    var DEBOUNCE_MS = 200;
+    var DEBOUNCE_MS = 130;
+    var scope = document.getElementById('searchScope');
+    var historyBox = document.getElementById('searchHistory');
+    var historyKey = 'growdu:search:recent';
+    var recent = [];
+    try {
+        var cached = JSON.parse(localStorage.getItem(historyKey));
+        if (Array.isArray(cached)) recent = cached.filter(x => typeof x === 'string' && x.length <= 120).slice(0,5);
+    } catch (_) { /* private mode */ }
+    function historyButtons() {
+        if (!historyBox?.replaceChildren) return;
+        historyBox.hidden = !!$input.value || !recent.length;
+        historyBox.replaceChildren();
+        if (historyBox.hidden) return;
+        for (const term of [...recent, null]) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = term || '清除历史';
+            button.onclick = () => {
+                if (!term) {
+                    recent = [];
+                    try { localStorage.removeItem(historyKey); } catch (_) {}
+                    historyButtons();
+                } else {
+                    $input.value = term;
+                    $input.dispatchEvent(new Event('input'));
+                }
+                $input.focus();
+            };
+            historyBox.append(button);
+        }
+    }
+    function remember() {
+        if (!latestQuery) return;
+        recent = [latestQuery, ...recent.filter(x => x !== latestQuery)].slice(0,5);
+        try { localStorage.setItem(historyKey, JSON.stringify(recent)); } catch (_) {}
+    }
+    function scoped() { return scope?.checked && /^[a-z0-9-]+$/.test(scope.value); }
+    function indexUrl() {
+        return scoped() ? INDEX_URL.replace('search-index.json','search/'+scope.value+'.json') : INDEX_URL;
+    }
     var labels = { article: '文章', collection: '合集', series: '系列', lab: '实验' };
 
     function escapeRe(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
@@ -120,6 +169,7 @@ $(function () {
     }
 
     $resultContent.onclick = function (event) {
+        if (event.target.closest?.('a')) remember();
         var type = event.target.dataset.group;
         if (type && labels[type]) document.getElementById('search-' + type).focus();
     };
@@ -132,6 +182,7 @@ $(function () {
     function preview() {
         if (!latestQuery || state === 'ready') return;
         var groups = {};
+        if (scoped()) { render({}, "正在搜索当前合集…"); return; }
         if (lite) {
             var hits = typeof BlogSearch !== 'undefined' && BlogSearch.titles
                 ? BlogSearch.titles(lite, latestQuery)
@@ -144,7 +195,7 @@ $(function () {
     }
 
     function ensureLite() {
-        if (liteStarted || state === 'ready') return;
+        if (scoped() || liteStarted || state === 'ready') return;
         liteStarted = true;
         $.ajax({ url: LITE_URL, dataType: 'json', timeout: 8000,
             success: function (docs) {
@@ -166,17 +217,26 @@ $(function () {
     }
 
     function ready() {
+        if (scope?.value) scope.disabled = false;
         state = 'ready';
         queryIndex();
     }
 
     function failed() {
+        if (scoped()) { expandScope(); return; }
+        if (scope?.value) scope.disabled = false;
         state = 'failed';
         preview();
     }
 
     // 无 Worker 或脚本受限时走原来的两级请求，分批恢复索引，仍只加载一次。
+    function expandScope() {
+        scope.checked = false;
+        scope.parentElement.querySelector('span').textContent = '仅搜当前合集（加载失败，已回到全站）';
+        scope.onchange();
+    }
     function loadFullIndex() {
+        if (scoped()) { expandScope(); return; }
         $.ajax({ url: FULL_URL, dataType: 'json', timeout: 30000,
             success: async function (docs) {
                 try {
@@ -192,11 +252,12 @@ $(function () {
 
     function loadOnPage() {
         if (worker) { worker.terminate(); worker = null; }
+        if (scope?.value) scope.disabled = true;
         state = 'loading';
         if (typeof BlogSearch === 'undefined' || !BlogSearch.search) { failed(); return; }
         function loadIndex() {
             if (typeof MiniSearch === 'undefined') { failed(); return; }
-            $.ajax({ url: INDEX_URL, dataType: 'text', timeout: 15000,
+            $.ajax({ url: indexUrl(), dataType: 'text', timeout: 15000,
                 success: async function (payload) {
                     try {
                         index = await MiniSearch.loadJSONAsync(payload, BlogSearch.options());
@@ -229,18 +290,25 @@ $(function () {
                 else if (data.seq === seq && latestQuery) render(data.groups);
             };
             worker.postMessage({ urls: {
-                index: INDEX_URL, full: FULL_URL, library: LIB_URL,
+                index: indexUrl(), full: scoped() ? null : FULL_URL, library: LIB_URL,
                 tokenizer: tokenizer && tokenizer.src
             } });
         } catch (_) { loadOnPage(); }
     }
 
-    $input.addEventListener('focus', ensureLite);
+    if (scope?.value) scope.onchange = function () {
+        if (worker) { worker.terminate(); worker = null; }
+        state = 'idle'; index = null;
+        $input.dispatchEvent(new Event('input'));
+    };
+    $input.addEventListener('focus', function () { historyButtons(); ensureLite(); });
+    $input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) remember(); });
     $input.addEventListener('input', function () {
         // 清空时也立即使在途结果过期，防抖窗口内不渲染上一轮查询。
         seq++;
         latestQuery = '';
         clearTimeout(debounceTimer);
+        historyButtons();
         var value = this.value.trim();
         if (!value) { $resultContent.innerHTML = ''; return; }
         ensureLite();

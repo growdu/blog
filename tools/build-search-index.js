@@ -174,6 +174,32 @@ function knowledgeDocs(publicDir, root) {
     return docs;
 }
 
+// Build scoped indexes from registered URLs, never from legacy directory names.
+function writeScopes(dir, docs) {
+    const courses = path.join(dir, 'study/courses.json');
+    if (!fs.existsSync(courses)) return; // standalone index fixtures
+    const owner = new Map();
+    const scopes = new Map();
+    for (const [id, course] of Object.entries(readJson(courses).courses)) {
+        const cid = id.split('/')[0];
+        if (!scopes.has(cid)) scopes.set(cid, []);
+        for (const url of course.articles) owner.set(decodeURIComponent(url), cid);
+    }
+    for (const doc of docs) {
+        const cid = doc.type === 'article' ? owner.get(decodeURIComponent(doc.url)) : doc.tags[0];
+        if (!scopes.has(cid)) throw new Error(`没有检索合集：${doc.url}`);
+        scopes.get(cid).push(doc);
+    }
+    const folder = path.join(dir, 'search');
+    fs.mkdirSync(folder, {recursive:true});
+    for (const [cid, entries] of scopes) {
+        if (!/^[a-z0-9-]+$/.test(cid)) throw new Error(`未知合集：${cid}`);
+        const index = new MiniSearch(BlogSearch.options());
+        index.addAll(entries);
+        fs.writeFileSync(path.join(folder, cid + '.json'), JSON.stringify(index));
+    }
+}
+
 function main() {
     const opts = parseArgs(process.argv.slice(2));
     const publicDir = path.resolve(REPO, opts.publicDir);
@@ -208,6 +234,7 @@ function main() {
 
     const serialized = JSON.stringify(index.toJSON());
     fs.writeFileSync(output, serialized);
+    if (!opts.out) writeScopes(publicDir, trimmed);
 
     const rawBytes = Buffer.byteLength(serialized);
     const gzipBytes = zlib.gzipSync(Buffer.from(serialized)).length;

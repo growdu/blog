@@ -95,6 +95,14 @@ def verify(public):
     wanted = Counter((kind,unquote(url)) for kind, urls in expected.items() for url in urls)
     if not search['index'] or search['documentCount'] != len(wanted) or indexed != wanted:
         errors.append(f'搜索覆盖不符，缺少 {list((wanted-indexed).keys())[:3]}，多出 {list((indexed-wanted).keys())[:3]}')
+    scoped = Counter()
+    for cid in collections:
+        shard = read(public/'search'/(cid+'.json'))
+        scoped.update((d['type'],unquote(d['url'])) for d in shard['storedFields'].values())
+        if not shard['index']:
+            errors.append(f'合集检索为空：{cid}')
+    if scoped != wanted:
+        errors.append('合集检索与全站覆盖不一致')
     if len(read(public/'search.json')) != len(posts):
         errors.append('降级搜索文章数不符')
     if errors:
