@@ -247,7 +247,7 @@
         },
         {
           "text": "比较提交前中断、刷盘后重启与槽位置回退",
-          "href": "/labs/logical-replication/#recovery"
+          "href": "/labs/logical-replication/?from=logical-replication/L3#recovery"
         }
       ],
       "exercise": {
@@ -544,7 +544,7 @@
       "labs": [
         {
           "text": "改变两端加列顺序",
-          "href": "/labs/logical-replication/#schema"
+          "href": "/labs/logical-replication/?from=logical-replication/L7#schema"
         }
       ],
       "exercise": {
@@ -628,7 +628,7 @@
         },
         {
           "text": "逐键验证目标数据",
-          "href": "/labs/logical-replication/#compare"
+          "href": "/labs/logical-replication/?from=logical-replication/L11#compare"
         }
       ],
       "exercise": {

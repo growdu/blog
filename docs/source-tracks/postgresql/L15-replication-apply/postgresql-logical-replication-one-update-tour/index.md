@@ -34,6 +34,8 @@ flowchart LR
 
 ---
 
+[逐步回放这条 UPDATE](/labs/logical-replication/#update)，停在订阅端已经写入、尚未提交的那一步。另一个会话现在能读到新金额吗？读到第六站再核对。
+
 ## 1. 站 1 · 写:一行 UPDATE 变成两条元组与一条 WAL 记录
 
 ### 1.1 旧键先于临界区备好

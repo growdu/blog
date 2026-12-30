@@ -156,6 +156,7 @@ def cmd_bootstrap(argv=None) -> int:
 
     lp = _load_build_lp()
     rules = json.loads(RULES_FILE.read_text(encoding="utf-8"))
+    from docsource import html_description
     posts = lp.read_posts(POSTS_DIR)
     tracks, unclassified = lp.classify(posts, rules)
     if unclassified:
@@ -283,7 +284,9 @@ def cmd_bootstrap(argv=None) -> int:
                     text = (DOCS_DIR / source).read_text(
                         encoding="utf-8", errors="replace")
                     m = re.match(r"^---\s*\n(.*?)\n---", text, re.S)
-                    if m:
+                    if source.lower().endswith((".html", ".htm")):
+                        meta_desc = html_description(text)
+                    elif m:
                         dm = re.search(
                             r"^description:\s*[\"']?(.*?)[\"']?\s*$",
                             m.group(1), re.M)

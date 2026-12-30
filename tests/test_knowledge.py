@@ -267,6 +267,15 @@ def test_the_series_topic_maps_cover_every_document_once():
     assert checked >= 1, "一个主题策展都没查到 —— series_topics 是不是被冲掉了？"
 
 
+def test_html_description_from_head(monkeypatch):
+    monkeypatch.syspath_prepend(str(REPO / "tools"))
+    from docsource import html_description
+
+    tag = '<META content=" A &amp; B " name="Description">'
+    assert html_description(f"<head>{tag}</head>") == "A & B"
+    assert html_description(f"<head></head><body>{tag}</body>") == ""
+
+
 def test_the_html_article_inverse_flattening_regression():
     """``ddl同步架构-html.html`` 这类文件名的展平逆运算回归。
 

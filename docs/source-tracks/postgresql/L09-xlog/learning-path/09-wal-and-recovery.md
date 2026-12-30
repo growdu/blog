@@ -145,6 +145,8 @@ void XLogFlush(XLogRecPtr record)
 
 ## 5 checkpoint
 
+沿着[WAL 崩溃恢复](/labs/postgresql/#wal)从最近完成的检查点向后走：先看页 LSN，再问事务有没有提交记录。两个判断不要合并。
+
 `src/backend/postmaster/checkpointer.c:CheckpointerMain()`：
 
 ```c

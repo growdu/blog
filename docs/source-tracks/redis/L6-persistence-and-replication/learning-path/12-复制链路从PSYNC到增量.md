@@ -211,6 +211,8 @@ Redis 的复制是**单向**的：实例要么是主节点（master），要么�
 
 ## 12.4 PSYNC 与 replication ID / offset
 
+把[PSYNC 续传](/labs/redis/#psync)的已处理偏移停在 98，然后向右挪一格。主节点需要提供的第一个字节变了，结果也就不同了。
+
 握手完成后副本发 PSYNC，格式是 `PSYNC <replid> <offset>`：
 
 ```c

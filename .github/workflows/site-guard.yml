@@ -10,8 +10,7 @@ name: Site guard
 # 这条工作流补上那一格。它**不阻塞部署**（独立工作流、独立并发组），
 # 挂了只报注解（不登录也能从 API 看到是哪条挂了），不挡别人的推送。
 #
-# 只跑根级 tests/：AIV 流水线那套测试由 aiv-pipeline.yml 负责，
-# 两边各管各的，失败时才知道该看哪边的注解。
+# 站点契约与交互实验分开执行。实验直接渲染主题源码，不依赖本机生成的页面。
 
 on:
   push:
@@ -27,6 +26,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  labs:
+    name: 交互实验与页面回归
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npm run test:labs
+
   guard:
     name: 跑站点契约测试
     runs-on: ubuntu-latest

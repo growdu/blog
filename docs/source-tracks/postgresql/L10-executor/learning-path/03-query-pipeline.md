@@ -226,6 +226,8 @@ typedef struct Path {
 
 ## 7 执行：`ExecutorRun`
 
+把[连接执行](/labs/postgresql/#join)右表中键 2 的行数调成 3，比较三种执行方式分别在哪一步产生结果。
+
 `src/backend/executor/execMain.c:ExecutorRun()` 是统一入口，被 prepared statement / simple query / cursor 都复用。
 
 ```c

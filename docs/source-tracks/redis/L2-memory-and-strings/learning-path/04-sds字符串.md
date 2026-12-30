@@ -254,6 +254,8 @@ static inline int adjustTypeIfNeeded(char *type, int *hdrlen, size_t bufsize) {
 
 ## 4.4 一次扩容的完整过程
 
+打开[SDS 追加](/labs/redis/#sds)，让字符串只剩四字节空位。追加 4 和 5 字节，分别需要多少新容量？
+
 这一节回答：**`APPEND` 之后，sds 到底做了什么？什么时候 `realloc`，什么时候 `malloc`？**
 
 核心函数是 `_sdsMakeRoomFor()`，逐字抄：

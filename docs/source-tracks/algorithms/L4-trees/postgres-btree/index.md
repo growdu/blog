@@ -40,4 +40,6 @@ SQL 用连续编号，预期返回 25 行。看实际计划的扫描节点、索
 
 ## 三、并发分裂时为什么还找得到
 
-[PostgreSQL 18 的 nbtree 设计说明](https://github.com/postgres/postgres/blob/REL_18_STABLE/src/backend/access/nbtree/README)解释了页面的高键与右链。假如拿到父页指针后子页刚好分裂，目标可能已经搬到右边。查找发现超出当前页范围时可以沿右链追过去。实验只展示静态范围扫描，省略了并发、重复键的 TID 排序和可见性检查。
+[PostgreSQL 18 的 nbtree 设计说明](https://github.com/postgres/postgres/blob/REL_18_STABLE/src/backend/access/nbtree/README)解释了页面的高键与右链。
+
+假如拿到父页指针后子页刚好分裂，目标可能已经搬到右边。查找发现超出当前页范围时可以沿右链追过去。实验只展示静态范围扫描，省略了并发、重复键的 TID 排序和可见性检查。

@@ -2540,9 +2540,14 @@
       "id": "logical-replication",
       "title": "PostgreSQL 逻辑复制",
       "icon": "fas fa-exchange-alt",
-      "summary": "一条 UPDATE 怎么从发布端到达订阅端？从双库实验读到解码、回放和故障诊断。",
+      "summary": "从一笔订单开始，跟踪 PostgreSQL 18 如何把 WAL 变成订阅端的行变化，再动手复现故障、迁移数据和编写输出插件。",
       "audience": "会写 SQL，想搭建复制、排查同步延迟或阅读 PostgreSQL 内核的开发者和 DBA。",
       "goal": "独立搭建发布订阅，沿 WAL、逻辑协议和 apply 追踪一次更新，利用系统视图定位停滞原因。",
+      "outcomes": [
+        "搭建发布订阅，用一笔订单解释初始同步、事务重组、协议传输和回放。",
+        "定位积压、冲突和槽失效，验证故障恢复与跨版本迁移的写入边界。",
+        "编译 PG18 输出插件，解析真实事务，用内核日志和 TAP 测试验证判断。"
+      ],
       "aliases": [
         "postgresql/L15"
       ],

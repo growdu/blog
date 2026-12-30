@@ -15,11 +15,6 @@ text{fill:white;text-anchor:middle;font:bold 16px monospace}
 #state{font:600 15px/1.8 ui-monospace,monospace}
 article{margin-top:16px;border-top:1px solid var(--edge);padding-top:16px}
 aside p,article p,dialog p{margin:8px 0}
-#choices{display:flex;gap:6px;flex-wrap:wrap}
-#answer{min-height:26px;color:var(--warm)}
-#pseudo{font:14px/1.9 ui-monospace,monospace;white-space:pre-wrap;background:#091324;padding:10px 0;border-radius:8px}
-#pseudo span{display:block;padding:0 10px}
-#pseudo .current{color:var(--warm);background:#493023;border-left:3px solid}
 footer{padding-bottom:22px}
 footer b{color:var(--sky)}
 @media(max-width:620px){
@@ -52,3 +47,5 @@ footer b{color:var(--sky)}
  #tabs button{font-size:12px}
  #diagram:has(.engineering){padding:10px 0}
 }
+
+#tabs{flex-wrap:wrap}

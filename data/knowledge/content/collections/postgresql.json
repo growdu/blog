@@ -115,11 +115,436 @@
       "label": "补齐 Linux 内核基础"
     }
   ],
-  "updated_at": "2026-12-29",
+  "updated_at": "2026-12-30",
   "migration_note": "结构由 learning-path.json 派生（tools/build-knowledge.py bootstrap）；scope/prerequisites/related_collections 为编辑字段，就地策展。",
   "series_topics": {
+    "L03": {
+      "labs": [
+        {
+          "text": "缓冲区时钟扫描",
+          "href": "/labs/postgresql/#clock"
+        }
+      ],
+      "exercise": {
+        "question": "一个页面刚被访问过，扫描指针会选中它吗？",
+        "task": "对比 B 被固定、已释放和三个缓冲区全被固定。",
+        "answer": "先排除被固定的页。未固定页的使用计数在本轮减到零，要等下次检查才能选中。"
+      },
+      "topic_groups": {
+        "L03.1": [
+          {
+            "title": "页布局与空闲空间",
+            "docs": [
+              {
+                "id": "L03-storage-file-pgsql_page"
+              },
+              {
+                "id": "L03-storage-干货  PostgreSQL数据表文件底层结构布局分析 - 知乎",
+                "tag": "参考"
+              },
+              {
+                "id": "L03-storage-PosgreSQL FSM文件解析 – 蛋挞",
+                "tag": "参考"
+              }
+            ]
+          }
+        ],
+        "L03.2": [
+          {
+            "title": "分配器与内存上下文",
+            "docs": [
+              {
+                "id": "L03-storage-postgresql-memory-management"
+              },
+              {
+                "id": "L03-storage-mm-pgsql内存管理"
+              },
+              {
+                "id": "L03-storage-postgresql-palloc-scenes",
+                "tag": "实操"
+              }
+            ]
+          },
+          {
+            "title": "进程共享与唤醒",
+            "docs": [
+              {
+                "id": "L03-storage-linux-shared-memory"
+              },
+              {
+                "id": "L03-storage-postgresql-shared-memory"
+              },
+              {
+                "id": "L03-storage-pg共享内存"
+              },
+              {
+                "id": "L03-storage-postgresql-shmem-scenes",
+                "tag": "实操"
+              },
+              {
+                "id": "L03-storage-postgresql-latch-mechanism"
+              }
+            ]
+          }
+        ],
+        "L03.3": [
+          {
+            "title": "从关系到文件",
+            "docs": [
+              {
+                "id": "L03-storage-pgsql_storage"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "L04": {
+      "labs": [
+        {
+          "text": "HOT 更新",
+          "href": "/labs/postgresql/#hot"
+        }
+      ],
+      "exercise": {
+        "question": "更新的列没有索引，新版本一定能走 HOT 吗？",
+        "task": "比较原页刚好放下、少一个字节和修改索引键三种情况。",
+        "answer": "同页且没有改变阻止 HOT 的索引属性才可以沿 HOT 链读取。普通更新也可能有 t_ctid 指向后继。"
+      },
+      "topic_groups": {
+        "L04.1": [
+          {
+            "title": "插入与读取一行",
+            "docs": [
+              {
+                "id": "L04-access-heap-insert_data"
+              },
+              {
+                "id": "L04-access-heap-PostgreSQL的insert语句执行过程分析 - 墨天轮",
+                "tag": "参考"
+              },
+              {
+                "id": "L04-access-heap-postgresql-read-a-row-deep-dive"
+              }
+            ]
+          }
+        ],
+        "L04.2": [
+          {
+            "title": "大字段的存放与复制",
+            "docs": [
+              {
+                "id": "L04-access-heap-postgresql-toast-deep-dive"
+              },
+              {
+                "id": "L04-access-heap-postgresql-toast-shared-table"
+              },
+              {
+                "id": "L04-access-heap-postgresql-toast-wal-logical-replication"
+              }
+            ]
+          },
+          {
+            "title": "写入触发器",
+            "docs": [
+              {
+                "id": "L04-access-heap-Postgresql触发器详解"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "L05": {
+      "labs": [
+        {
+          "text": "MVCC 与隔离级别",
+          "href": "/labs/postgresql/#mvcc"
+        },
+        {
+          "text": "行锁与等待",
+          "href": "/labs/postgresql/#locks"
+        }
+      ],
+      "exercise": {
+        "question": "同一事务查两次，会看到另一会话刚提交的修改吗？",
+        "task": "先对比读已提交和可重复读，再让写事务回滚。",
+        "answer": "读已提交为下一条语句取得新快照。可重复读沿用先前快照，回滚版本则对两者都不可见。"
+      },
+      "topic_groups": {
+        "L05.1": [
+          {
+            "title": "版本判断与快照",
+            "docs": [
+              {
+                "id": "L05-access-transam-postgresql-mvcc"
+              },
+              {
+                "id": "L05-access-transam-postgresql-running-xacts-snapshot"
+              }
+            ]
+          }
+        ],
+        "L05.2": [
+          {
+            "title": "行锁与 MultiXact",
+            "docs": [
+              {
+                "id": "L05-access-transam-postgresql-row-lock"
+              },
+              {
+                "id": "L05-access-transam-postgresql-row-lock-deep-dive"
+              }
+            ]
+          },
+          {
+            "title": "锁层级与回放冲突",
+            "docs": [
+              {
+                "id": "L05-access-transam-postgresql-lock-levels"
+              },
+              {
+                "id": "L05-access-transam-postgresql-lock-scenes",
+                "tag": "实操"
+              },
+              {
+                "id": "L05-access-transam-postgresql-lock-consistency-apply"
+              }
+            ]
+          }
+        ],
+        "L05.3": [
+          {
+            "title": "事务边界与提交顺序",
+            "docs": [
+              {
+                "id": "L05-access-transam-postgresql-transaction-lifecycle"
+              },
+              {
+                "id": "L05-access-transam-postgresql-autonomous-transaction"
+              },
+              {
+                "id": "L05-access-transam-opengauss-csn-total-ordering"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "L07": {
+      "labs": [
+        {
+          "text": "B-tree 页分裂",
+          "href": "/labs/postgresql/#btree"
+        }
+      ],
+      "exercise": {
+        "question": "父页还没更新，读者怎样找到刚移到右页的键？",
+        "task": "选择左页命中、右页命中和未命中，比较何时跟随右链。",
+        "answer": "键超过当前页上界时可沿右链修正落点。找到正确的叶页并不保证键存在。"
+      }
+    },
+    "L09": {
+      "labs": [
+        {
+          "text": "WAL 崩溃恢复",
+          "href": "/labs/postgresql/#wal"
+        }
+      ],
+      "exercise": {
+        "question": "堆页写过了，崩溃重启后这笔更新就可见吗？",
+        "task": "对比已写堆页但未刷提交记录，与提交已刷但堆页尚未写回。",
+        "answer": "重做更新用页 LSN 判断，读者能否看见新版还要看事务提交状态。两种判断不能互相替代。"
+      },
+      "topic_groups": {
+        "L09.1": [
+          {
+            "title": "记录生成与类型",
+            "docs": [
+              {
+                "id": "L09-xlog-wal机制浅析"
+              },
+              {
+                "id": "L09-xlog-xlog"
+              },
+              {
+                "id": "L09-xlog-postgresql-wal-record-types"
+              }
+            ]
+          },
+          {
+            "title": "整页写入与校验",
+            "docs": [
+              {
+                "id": "L09-xlog-full_page_writes"
+              },
+              {
+                "id": "L09-xlog-pg_checksum"
+              }
+            ]
+          }
+        ],
+        "L09.2": [
+          {
+            "title": "重做与恢复",
+            "docs": [
+              {
+                "id": "L09-xlog-数据库崩溃恢复"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "L10": {
+      "labs": [
+        {
+          "text": "连接执行",
+          "href": "/labs/postgresql/#join"
+        }
+      ],
+      "exercise": {
+        "question": "两边都有重复键，三种内连接会返回相同行数吗？",
+        "task": "固定左右两表，分别运行嵌套循环、哈希连接和归并连接，再删除右表的匹配项。",
+        "answer": "内连接返回全部匹配行对。左表有两个 2，右表有几个 2 就对应两倍的输出行数。"
+      }
+    },
+    "L11": {
+      "labs": [
+        {
+          "text": "选择率与扫描成本",
+          "href": "/labs/postgresql/#cost"
+        }
+      ],
+      "exercise": {
+        "question": "有索引，为什么还可能选顺序扫描？",
+        "task": "调整估计命中率，再把随机页代价从 4 改成 1.1。",
+        "answer": "模型中的全表成本固定。提高选择率会增加索引路径的堆页访问成本，降低随机页代价则推迟翻转点。"
+      }
+    },
+    "L13": {
+      "labs": [
+        {
+          "text": "同步复制",
+          "href": "/labs/postgresql/#sync"
+        }
+      ],
+      "exercise": {
+        "question": "备库收到了 WAL，主库就能向客户端返回吗？",
+        "task": "保持同步备库不变，比较 local、remote_write、on、remote_apply 的返回位置。",
+        "answer": "前三级分别等主库刷盘、备库写入和备库刷盘。remote_apply 还要求同步备库回放提交。"
+      },
+      "topic_groups": {
+        "L13.1": [
+          {
+            "title": "流复制连接与同步条件",
+            "docs": [
+              {
+                "id": "L13-replication-physical-pg_replication"
+              },
+              {
+                "id": "L13-replication-physical-postgresql——流复制和wal日志（八）",
+                "tag": "参考"
+              },
+              {
+                "id": "L13-replication-physical-postgresql流复制同异步分析"
+              },
+              {
+                "id": "L13-replication-physical-PostgreSQL 同步流复制原理和代码浅析-阿里云开发者社区",
+                "tag": "参考"
+              }
+            ]
+          }
+        ],
+        "L13.2": [
+          {
+            "title": "复制槽与心跳",
+            "docs": [
+              {
+                "id": "L13-replication-physical-PostgreSQL复制槽实操",
+                "tag": "实操"
+              },
+              {
+                "id": "L13-replication-physical-postgresql-create-replication-slot-deep-dive"
+              },
+              {
+                "id": "L13-replication-physical-pg_replication_keepalive"
+              }
+            ]
+          }
+        ],
+        "L13.3": [
+          {
+            "title": "发送、接收与恢复进程",
+            "docs": [
+              {
+                "id": "L13-replication-physical-pg_walsender"
+              },
+              {
+                "id": "L13-replication-physical-PostgreSQL的后台进程walsender分析 - 关系型数据库 - 亿速云",
+                "tag": "参考"
+              },
+              {
+                "id": "L13-replication-physical-pg_walreceiver"
+              },
+              {
+                "id": "L13-replication-physical-PostgreSQL数据库复制——后台一等公民进程WalReceiver&startup交互_postgressql walreceive线程_肥叔菌的博客-CSDN博客",
+                "tag": "参考"
+              },
+              {
+                "id": "L13-replication-physical-postgresql startup处理 - postgresql内核分析 - SegmentFault 思否",
+                "tag": "参考"
+              }
+            ]
+          },
+          {
+            "title": "搭建集群、切换与恢复",
+            "docs": [
+              {
+                "id": "L13-replication-physical-docker搭建Postgresql主备集群",
+                "tag": "实操"
+              },
+              {
+                "id": "L13-replication-physical-pgsql_repmgr"
+              },
+              {
+                "id": "L13-replication-physical-repmgr_cluster",
+                "tag": "实操"
+              },
+              {
+                "id": "L13-replication-physical-Postgresql存储、索引及系统优化、主备切换"
+              },
+              {
+                "id": "L13-replication-physical-详解完整恢复及基于时间点的恢复",
+                "tag": "实操"
+              }
+            ]
+          },
+          {
+            "title": "扩展阅读：分析逻辑复制开销",
+            "docs": [
+              {
+                "id": "L13-replication-physical-postgresql-flame-graph",
+                "tag": "实操"
+              }
+            ]
+          }
+        ]
+      }
+    },
     "L14": {
-      "boundary": "[进入 PostgreSQL 逻辑复制合集 →](/learning/logical-replication/)"
+      "boundary": "[进入 PostgreSQL 逻辑复制合集 →](/learning/logical-replication/)",
+      "labs": [
+        {
+          "text": "一次更新（逻辑复制合集）",
+          "href": "/labs/logical-replication/?from=postgresql/L14#update"
+        }
+      ],
+      "exercise": {
+        "question": "发布端提交后，订阅端能立刻读到新金额吗？",
+        "task": "选择提交和回滚，分别观察两端的订单金额。",
+        "answer": "发布端提交不等于订阅端已经提交。订阅端完成本地事务后，新快照才能看到更新。"
+      }
     }
   }
 }

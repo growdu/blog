@@ -10,7 +10,7 @@ const nodes = [
   ['订阅进程','worker','M4 4h16v16H4zM8 9l3 3-3 3M13 15h4','主 apply 负责常规增量。初始同步和大事务可以有其他 worker 参与。'],
   ['订阅端','sub','M3 4h18v16H3zM3 10h18M3 15h18M10 10v10','这里观察另一个会话在新快照下能看到的已提交数据。']
 ];
-let mode, option, frames, index, timer, following = false;
+let mode, option, frames, index, following = false;
 function button(parent, text, handler) {
   const el = document.createElement('button');
   el.textContent = text;
@@ -32,17 +32,8 @@ nodes.forEach(([name,key,path,info],i)=>{
   el.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg>');
   el.append(document.createElement('small'));
 });
-function pause() {
-  clearInterval(timer);
-  timer = null;
-  $('play').textContent = index === frames.length-1 ? '↻ 重播' : '▶ 播放';
-}
-function play() {
-  if(timer) return pause();
-  if(index===frames.length-1) seek(0);
-  $('play').textContent='Ⅱ 暂停';
-  timer = setInterval(()=>seek(index+1,true),3200/parseFloat($('speed').value));
-}
+const {pause, seek} = Lab.player({length: () => frames.length, draw, delay: 3200,
+  followCode: () => following, openCode: () => openDialog(true)});
 const amounts=()=>[Number($('oldAmount').value),Number($('newAmount').value)];
 let originLabel='模拟消息';
 function inspectRow(raw) {
@@ -117,23 +108,11 @@ function topicOf(key){
   return String(topics.findIndex(([,ids])=>ids.includes(lessons[key][3])));
 }
 topics.forEach(([label],i)=>$('topic').add(new Option(label,String(i))));
-function filterTabs(){
-  const q=$('searchLab').value.trim().toLowerCase();
-  let count=0;
-  modes.forEach((key,i)=>{
-    const [name,question,choices,id]=lessons[key];
-    const show=q?[name,question,...choices,key,'L'+id].join(' ').toLowerCase().includes(q)
-      :$('topic').value==='all'||topicOf(key)===$('topic').value;
-    $('tabs').children[i].hidden=!show;
-    if(show)count++;
-  });
-  $('matches').textContent=count?count+' 个实验':'没有匹配项，请换个关键词';
-}
+const filterTabs = Lab.finder(modes, key => {
+  const [name,question,choices,id] = lessons[key];
+  return [name,question,...choices,'L'+id];
+}, key => $('topic').value === 'all' || topicOf(key) === $('topic').value);
 $('topic').onchange=()=>{$('searchLab').value='';filterTabs()};
-$('searchLab').oninput=filterTabs;
-$('searchLab').onkeydown=e=>{
-  if(e.key==='Enter'&&!e.isComposing)$('tabs').querySelector('button:not([hidden])')?.focus();
-};
 function revealTopic(key){
   if($('searchLab').value||$('topic').value!=='all')$('topic').value=topicOf(key);
   $('searchLab').value='';
@@ -171,8 +150,10 @@ function choose(key,n) {
     el.setAttribute('aria-pressed',i===n);
   });
   renderSteps();
-  $('read').href=collection+'L'+series+'/';
-  $('read').textContent='阅读 L'+series+' · 对应系列 →';
+  Lab.guide($('read'), 'logical-replication/L'+series, key, {
+    recovery:['logical-replication/L3'], schema:['logical-replication/L7'],
+    compare:['logical-replication/L11'], update:['postgresql/L14']
+  });
   $('advance').textContent=mode===modes.at(-1)?'回到实验一 ↺':'下一个实验 →';
   if(location.hash.slice(1)!==key) location.hash=key;
   seek(0);
@@ -243,17 +224,13 @@ $('ack').oninput=()=>{
   frames=simulate(mode,option,amounts(),Number($('ack').value));
   seek(frames.length-1);
 };
-function seek(target,auto=false) {
-  const previousIndex=index;
-  index=Math.min(frames.length-1,Math.max(0,target));
+function draw(position, previousIndex) {
+  index = position;
   const f=frames[index], prev=frames[index-1], src=pgSource.snippets[f.line];
   const end=index===frames.length-1;
   $('packetView').hidden=mode!=='filter' || index<4;
-  if(!auto || end) pause();
-  $('seek').value=index;
-  $('count').textContent=(index+1)+' / '+frames.length;
-  $('prev').disabled=$('back').disabled=!index;
-  $('next').disabled=$('forward').disabled=end;
+  $('back').disabled=!index;
+  $('forward').disabled=end;
   Array.from($('steps').children).forEach((el,i)=>el.setAttribute('aria-current',i===index?'step':'false'));
   const current=$('steps').children[index];
   if ($('steps').scrollWidth > $('steps').clientWidth) {
@@ -352,29 +329,12 @@ function openDialog(code) {
 $('detail').onclose=()=>{following=false};
 $('code').onclick=()=>openDialog(true);
 $('help').onclick=()=>openDialog(false);
-$('play').onclick=play;
-$('speed').onchange=()=>{if(timer){pause();play()}};
-$('reset').onclick=()=>seek(0);
-$('prev').onclick=$('back').onclick=()=>seek(index-1);
-$('next').onclick=$('forward').onclick=()=>seek(index+1);
-$('seek').oninput=e=>seek(Number(e.target.value));
+$('back').onclick=()=>seek(index-1);
+$('forward').onclick=()=>seek(index+1);
 $('advance').onclick=()=>{
   choose(modes[(modes.indexOf(mode)+1)%modes.length],0);
   $('tabs').querySelector('[aria-pressed=true]').scrollIntoView({block:'nearest',inline:'nearest'});
   window.scrollTo(0,0);
-};
-$('full').hidden=!document.fullscreenEnabled;
-$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
-document.onfullscreenchange=()=>{$('full').textContent=document.fullscreenElement?'退出全屏':'全屏'};
-document.onkeydown=e=>{
-  if(e.altKey||e.ctrlKey||e.metaKey||e.target.matches('input,select,textarea,summary')||($('detail').open&&!following))return;
-  if(e.key==='ArrowLeft')seek(index-1);
-  else if(e.key==='ArrowRight')seek(index+1);
-  else if(e.key==='Home')seek(0);
-  else if(e.key===' '&&!following&&!e.target.matches('button')) play();
-  else if(e.key.toLowerCase()==='c'&&!following) openDialog(true);
-  else return;
-  e.preventDefault();
 };
 function loadWire(raw){
   $('hexWire').value=raw;
@@ -397,9 +357,4 @@ function showWire(){
 $('decodeWire').onclick=()=>{pause();showWire()};
 $('hexWire').onfocus=pause;
 $('resetWire').onclick=()=>loadWire(frames[index].raw);
-function route(){
-  const key=location.hash.slice(1);
-  if(mode!==key) choose(modes.includes(key)?key:'update',0);
-}
-window.addEventListener('hashchange',route);
-route();
+Lab.route(modes, key => { if (key !== mode) choose(key,0); });

@@ -27,6 +27,128 @@
   ],
   "recommended_start_series": "L1",
   "related_collections": [],
-  "updated_at": "2026-12-11",
-  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。"
+  "updated_at": "2026-12-30",
+  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。",
+  "series_topics": {
+    "L1": {
+      "labs": [
+        {
+          "text": "配置覆盖",
+          "href": "/labs/redis/#config"
+        }
+      ],
+      "exercise": {
+        "question": "配置文件里的端口和启动参数冲突，监听哪个端口？",
+        "task": "比较只读配置、合法覆盖和越界参数。",
+        "answer": "命令行在文件之后生效；越界值使配置校验失败，不会启动旧端口。"
+      }
+    },
+    "L2": {
+      "labs": [
+        {
+          "text": "SDS 追加",
+          "href": "/labs/redis/#sds"
+        }
+      ],
+      "exercise": {
+        "question": "还剩 4 字节空间，追加第 5 字节会申请多少容量？",
+        "task": "先让追加量跨过剩余空间，再把原长切到接近 1 MiB。",
+        "answer": "先比较可用空间，只有不足时才按所需新长度选择预分配策略。"
+      }
+    },
+    "L3": {
+      "labs": [
+        {
+          "text": "渐进式 rehash",
+          "href": "/labs/redis/#rehash"
+        },
+        {
+          "text": "Hash 编码转换",
+          "href": "/labs/redis/#encoding"
+        },
+        {
+          "text": "跳表与排名（算法合集）",
+          "href": "/labs/algorithms/?from=redis/L3#skiplist"
+        }
+      ],
+      "exercise": {
+        "question": "搬过一部分桶之后，要去哪里找一个键？",
+        "task": "查 B，分别迁移 3 个和 4 个桶；再查一个同桶但不存在的键。",
+        "answer": "迁移游标之前的旧桶已经清空。桶号只能定位候选位置，仍要比对键。"
+      }
+    },
+    "L4": {
+      "labs": [
+        {
+          "text": "命令执行",
+          "href": "/labs/redis/#command"
+        }
+      ],
+      "exercise": {
+        "question": "INCR 到了服务端，计数器一定会增加吗？",
+        "task": "记录每条失败路径最后通过的检查，并核对 dirty 增量。",
+        "answer": "参数和权限在分派时检查，值是否合法还要由命令实现判定。三种失败都没有修改示例计数器。"
+      }
+    },
+    "L5": {
+      "labs": [
+        {
+          "text": "事件循环",
+          "href": "/labs/redis/#events"
+        }
+      ],
+      "exercise": {
+        "question": "定时任务到期了，为什么还要等客户端？",
+        "task": "切换就绪客户端数，再调 A 的耗时，记录第一次超期的位置。",
+        "answer": "这一批文件回调先执行。回调总耗时超过 5 ms 时，定时任务必须等它们结束。"
+      }
+    },
+    "L6": {
+      "labs": [
+        {
+          "text": "PSYNC 续传",
+          "href": "/labs/redis/#psync"
+        },
+        {
+          "text": "RDB 与 AOF",
+          "href": "/labs/redis/#persistence"
+        }
+      ],
+      "exercise": {
+        "question": "只差一个字节，为什么要重新传整份数据？",
+        "task": "固定当前 ID，对比已处理偏移 98、99 和 109，再改用上任 ID。",
+        "answer": "请求的是下一字节。缓冲区保存 100 至 109，请求 110 也合法；上任 ID 还有单独的截止位置。"
+      }
+    },
+    "L7": {
+      "labs": [
+        {
+          "text": "槽迁移",
+          "href": "/labs/redis/#cluster"
+        },
+        {
+          "text": "Sentinel 选举",
+          "href": "/labs/redis/#sentinel"
+        }
+      ],
+      "exercise": {
+        "question": "请求仍发给 A，要永久改写槽位表吗？",
+        "task": "对比键已迁走与槽主已改变两种响应，追踪客户端的槽表。",
+        "answer": "ASK 只指引一次重试；收到 MOVED 才应更新对该槽归属的认知。"
+      }
+    },
+    "L8": {
+      "labs": [
+        {
+          "text": "慢日志",
+          "href": "/labs/redis/#slowlog"
+        }
+      ],
+      "exercise": {
+        "question": "客户端等了很久，SLOWLOG 一定有记录吗？",
+        "task": "固定总耗时，调整阈值到 1500 μs，比较传输和执行各自占用的时间。",
+        "answer": "慢日志只比较命令执行耗时；到达阈值即可记录，慢在网络时不一定有记录。"
+      }
+    }
+  }
 }

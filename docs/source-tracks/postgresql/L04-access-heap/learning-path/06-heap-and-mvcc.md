@@ -199,6 +199,8 @@ TM_Result heap_delete(...)
 
 ## 6 HOT（Heap-Only Tuples）
 
+只改备注，先给旧页留 95 字节，再加 1 字节。用[HOT 更新](/labs/postgresql/#hot)核对两次更新后的索引入口数。
+
 PG 8.3+ 的核心优化。规则：
 - 新 tuple 与老 tuple 都在 **同一页**
 - 新 tuple 的索引键未变化

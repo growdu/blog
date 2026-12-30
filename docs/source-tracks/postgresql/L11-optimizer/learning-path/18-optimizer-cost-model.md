@@ -256,6 +256,8 @@ set_rel_pathlist(PlannerInfo *root, RelOptInfo *rel,
 
 ## 5 代价模型：给方案标价
 
+在[选择率与扫描成本](/labs/postgresql/#cost)里找出计划翻转的第一个命中率。这里故意只保留页的代价，不能用它预测真实 EXPLAIN 数字。
+
 代价是一个三元组（`src/include/nodes/primnodes.h` 里的 `Cost`）：
 
 - `startup_cost`：**出第一行之前**要花的钱；
