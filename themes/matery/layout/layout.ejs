@@ -23,11 +23,17 @@
     <%- partial('_partial/back-top') %>
 
     <script defer src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.materialize) %>"></script>
-    <script defer src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.aos) %>"></script>
+    <% if (body.includes('data-aos=')) { %>
+        <script defer src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.aos) %>"></script>
+    <% } %>
     <script defer src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.scrollProgress) %>"></script>
-    <script defer src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.lightgallery) %>"></script>
+    <% if (body.includes('<img') && (body.includes('articleContent') || body.includes('myGallery'))) { %>
+        <script defer src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.lightgallery) %>"></script>
+    <% } %>
     <script defer src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.matery) %>"></script>
-    <script defer src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.carousel3d) %>"></script>
+    <% if (body.includes('carousel-3d-wrapper')) { %>
+        <script defer src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.carousel3d) %>"></script>
+    <% } %>
 
 
     <% if (theme.translate.enable) { %>

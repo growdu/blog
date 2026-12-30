@@ -1,0 +1,12 @@
+{
+  "postgresql/L03-storage-learning-path-05-buffer-manager": {
+    "version": "PostgreSQL 18.7",
+    "base": "https://github.com/postgres/postgres/blob/REL_18_7/src/backend/storage/buffer/",
+    "symbols": [
+      ["ReadBuffer", "bufmgr.c", 758],
+      ["BufTableLookup", "buf_table.c", 90],
+      ["PinBuffer", "bufmgr.c", 3090],
+      ["StrategyGetBuffer", "freelist.c", 196]
+    ]
+  }
+}

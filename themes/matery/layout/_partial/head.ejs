@@ -92,7 +92,14 @@
     <script src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.jquery) %>"></script>
 
 <meta property="og:title" content="<%= page.title || config.title %>">
-<% var _u = url_for(page.path); var _rel = (config.root && _u.indexOf(config.root) === 0) ? _u.slice(config.root.length) : _u.replace(/^\/+/, ''); var _selfUrl = config.url + '/' + _rel; var _ogRaw = page.cover || page.thumbnail || '/medias/featureimages/0.jpg'; var ogImage = /^https?:\/\//i.test(_ogRaw) ? _ogRaw : config.url + _ogRaw; %>
+<%
+  const _u = url_for(page.path);
+  const _rel = (_u.startsWith(config.root) ? _u.slice(config.root.length) : _u.replace(/^\/+/, '')).replace(/(^|\/)index\.html$/, '$1');
+  const canonicalBase = config.url === 'https://growdu.github.io/blog' ? 'https://growdu.cn' : config.url;
+  const _selfUrl = canonicalBase + '/' + _rel;
+  const _ogRaw = page.cover || page.thumbnail || '/medias/featureimages/0.jpg';
+  const ogImage = /^https?:\/\//i.test(_ogRaw) ? _ogRaw : config.url + '/' + _ogRaw.replace(/^\/+/, '');
+%>
 <meta name="theme-color" content="#009688">
 <link rel="preconnect" href="https://cn.vercount.one">
 <link rel="dns-prefetch" href="https://cn.vercount.one">
@@ -102,10 +109,10 @@
 <meta property="og:type" content="<%= page.layout === 'post' ? 'article' : 'website' %>">
 <meta property="og:url" content="<%- page.canonical || _selfUrl %>">
 <meta property="og:locale" content="zh_CN">
-<meta property="og:description" content="<%= page.description || config.description || '' %>">
+<meta property="og:description" content="<%= description %>">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="<%= page.title || config.title %>">
-<meta name="twitter:description" content="<%= page.description || config.description || '' %>">
+<meta name="twitter:description" content="<%= description %>">
 <% if (page.layout === 'post') { %>
 <meta property="article:author" content="<%= config.author %>">
 <meta property="article:published_time" content="<%- date(page.date, 'YYYY-MM-DD') %>">
@@ -118,19 +125,41 @@
 <% }); %>
 <% } %>
 <% } %>
-<meta property="og:image" content="<%- ogImage %>">
-<meta name="twitter:image" content="<%- ogImage %>">
+<meta property="og:image" content="<%= ogImage %>">
+<meta name="twitter:image" content="<%= ogImage %>">
 <link rel="manifest" href="<%- url_for('/manifest.json') %>">
 <link rel="icon" type="image/svg+xml" href="<%- url_for('/favicon.svg') %>">
-<%# canonical 默认指向本页自己；别名页（老合集地址）在 front matter 里
-    写 canonical: "<新合集的绝对地址>"，正身就指过去了。 %>
+<%# 镜像的正身为主站同一页面；旧地址的显式 canonical 优先。 %>
 <link rel="canonical" href="<%- page.canonical || _selfUrl %>">
-<% if (page.layout === 'post') { %>
-<% var _cat = (page.categories && page.categories.data && page.categories.data.length > 0) ? page.categories.data[0].name : ''; %>
-<% var _tags = (page.tags && page.tags.data) ? page.tags.data.map(function(t) { return t.name; }).join(', ') : ''; %>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"<%= page.title %>","datePublished":"<%- date(page.date, 'YYYY-MM-DD') %>","author":{"@type":"Person","name":"<%= config.author %>"},"publisher":{"@type":"Organization","name":"<%= config.title %>"},"mainEntityOfPage":{"@type":"WebPage","@id":"<%- _selfUrl %>"}<% if (_cat) { %>,"articleSection":"<%= _cat %>"<% } %><% if (_tags) { %>,"keywords":"<%= _tags %>"<% } %>}</script>
-<% } else { %>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"<%= config.title %>","url":"<%- config.url %>"}</script>
+<%
+  const schema = {'@context':'https://schema.org'};
+  const structured = [];
+  if (page.layout === 'post') {
+    const entry = site.data.study?.[decodeURIComponent(_rel).replace(/\/$/, '')];
+    const course = site.data.learning_guides?.courses[entry?.group];
+    const published = date(page.date, 'YYYY-MM-DD');
+    const revision = entry && site.data.updates?.revisions?.[decodeURIComponent(entry.url)];
+    const post = {...schema, '@type':'BlogPosting', headline:page.title, description, image:ogImage,
+      datePublished:published, author:{'@type':'Person', name:config.author},
+      publisher:{'@type':'Organization', name:config.title},
+      mainEntityOfPage:{'@type':'WebPage','@id':page.canonical || _selfUrl}};
+    if (revision && revision >= published) post.dateModified = revision;
+    if (page.tags?.data?.length) post.keywords = page.tags.data.map(t => t.name).join(', ');
+    if (course) {
+      post.articleSection = course.collection;
+      const collection = entry.group.split('/')[0];
+      const crumbs = [[config.title,canonicalBase+'/'], [course.collection,canonicalBase+'/learning/'+collection+'/'],
+        [course.series,canonicalBase+'/learning/'+entry.group+'/'], [page.title,post.mainEntityOfPage['@id']]];
+      structured.push({...schema, '@type':'BreadcrumbList', itemListElement:crumbs.map(([name,item],i) =>
+        ({'@type':'ListItem',position:i+1,name,item}))});
+    }
+    structured.unshift(post);
+  } else {
+    structured.push({...schema, '@type':'WebSite', name:config.title,url:canonicalBase});
+  }
+  for (const data of structured) {
+%>
+<script type="application/ld+json"><%- JSON.stringify(data).replace(/</g,'\\u003c') %></script>
 <% } %>
 <% var _hasCode = !!(page.content && /<(?:pre|code)\b/i.test(page.content)); %>
 <% if (_hasCode) { %>

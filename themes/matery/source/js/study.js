@@ -18,6 +18,20 @@
   function article(box) {
     const {url, title} = box.dataset;
     const body = el('articleContent');
+    for (const lab of body.querySelectorAll('.inline-lab')) {
+      const details = lab.querySelector('details');
+      details.ontoggle = () => {
+        // Closing the experiment must also stop any running playback.
+        if (!details.open) return details.querySelector('iframe')?.remove();
+        const frame = document.createElement('iframe');
+        const src = new URL(lab.querySelector('a').href);
+        src.searchParams.set('embed', '1');
+        frame.title = details.querySelector('summary').textContent;
+        frame.allowFullscreen = true;
+        frame.src = src.href;
+        details.append(frame);
+      };
+    }
     const last = store.read('post',url);
     const toggle = el('study-read');
     if (!store.save('post',url,{title})) return;
@@ -175,8 +189,18 @@
     for (const post of posts.slice(0,12)) {
       row('recent',post.title,resume(post),post.read ? '已读' : post.position ? `续读 ${Math.round(post.position*100)}%` : '访问过');
     }
+    const week = [], now = Date.now();
+    for (const p of posts) week.push([p.ts, p.title, resume(p)]);
+    function articleKey(path) {
+      try { return decodeURIComponent(new URL(path, location.origin).pathname).replace(/\/(index\.html)?$/, ''); }
+      catch { return null; }
+    }
+    const read = new Set(posts.filter(p => p.read).map(p => articleKey(p.id)));
     for (const bm of store.list('bookmark')) {
-      if (typeof bm.path === 'string') row('bookmarks',bm.title,root+bm.path.replace(/^\/+/,''));
+      if (typeof bm.path !== 'string') continue;
+      const href = root+bm.path.replace(/^\/+/,'');
+      row('bookmarks',bm.title,href);
+      if (!read.has(articleKey(href))) row('unread',bm.title,href);
     }
     async function json(path) {
       const response = await fetch(root+path);
@@ -193,11 +217,22 @@
           const next = course?.articles.slice(course.articles.indexOf(current.id)+1).find(url => !visits.get(url)?.read);
           if (next) row('next','系列下一篇：'+course.title,next);
         }
+        const collections = new Map();
+        for (const [id,course] of Object.entries(courses)) {
+          const cid = id.split('/')[0];
+          if (!collections.has(cid)) collections.set(cid, {title:course.collection, articles:[]});
+          collections.get(cid).articles.push(...course.articles);
+        }
+        for (const [cid,group] of collections) {
+          if (!group.articles.some(url => visits.has(url))) continue;
+          const done = group.articles.filter(url => visits.get(url)?.read).length;
+          if (done < group.articles.length) row('collections',group.title,root+'learning/'+cid+'/',`已读 ${done} / ${group.articles.length}`);
+        }
         for (const [id,course] of Object.entries({...spines,...courses})) {
           const seen = course.articles.filter(a => visits.has(a));
           if (!seen.length) continue;
           const count = seen.filter(a => visits.get(a).read).length;
-          row('courses', (course.url ? '' : '主线 · ')+course.title, course.url || root+'learning/'+id+'/',
+          row(course.url && count === course.articles.length ? 'complete' : 'courses', (course.url ? '' : '主线 · ')+course.title, course.url || root+'learning/'+id+'/',
               `已读 ${count} / ${course.articles.length}`);
         }
         return courses;
@@ -212,6 +247,8 @@
             (entry.right || entry.wrong ? ` · 答对 ${entry.right||0} 次，答错 ${entry.wrong||0} 次` : ' · 暂无答题记录');
           const href = labLink(lab.url, entry);
           row('labs',lab.title,href,note);
+          if (!entry.finished) row('pending',lab.title,href,note);
+          week.push([entry.ts, '实验：'+lab.title, href]);
           if (!continued && !entry.finished && entry.step > 1) {
             row('next','继续实验：'+lab.title,href,note);
             continued = true;
@@ -228,6 +265,13 @@
     if (results.some(r => r.status === 'rejected')) status.textContent = '部分目录未加载，请稍后刷新。';
     else backup(results[0].value, results[1].value, status);
     if (!el('study-next').children.length) row('next','从学习目标选择合集',root+'learning/');
+    for (const [ts,title,href] of week.sort((a,b) => b[0]-a[0])) {
+      if (ts <= now && ts >= now-7*86400000) row('week',title,href,new Date(ts).toLocaleDateString('zh-CN'));
+    }
+    for (const list of el('study-home').querySelectorAll('details ul')) {
+      list.parentNode.querySelector('summary').append(` · ${list.children.length}`);
+      if (!list.children.length) list.parentNode.open = false;
+    }
     for (const ul of el('study-home').querySelectorAll('ul:empty')) {
       const li = document.createElement('li');
       li.textContent = '暂无记录';

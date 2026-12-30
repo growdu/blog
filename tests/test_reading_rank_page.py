@@ -476,3 +476,22 @@ def test_observed_intervals_skip_new_urls_and_counter_resets():
     assert tool.recent_changes({}, new) == []
     assert tool.recent_changes(old, new) == [dict(start=old['generated_at'], end=new['generated_at'],
                                                   increases={'/a/': 3}, resets=['/b/'])]
+
+
+def test_observed_windows_use_real_endpoints_and_exclude_resets(monkeypatch):
+    tool = _load_tool()
+    articles = [dict(path='/a/', title='A'), dict(path='/b/', title='B')]
+    end = '2026-12-31T00:00:00+00:00'
+    start = '2026-12-24T08:20:00+08:00'
+    snapshot = dict(generated_at=end, intervals=[
+        dict(start='2026-12-01T00:00:00+00:00', end=start, increases={'/a/':7}, resets=['/b/']),
+        dict(start=start, end=end, increases={'/a/':2, '/b/':4, '/learning/':99}, resets=[])])
+    week = tool.observed_window(articles, snapshot, 7)
+    assert [row['views'] for row in week[1]] == [4, 2]
+    assert tool.observed_window(articles, snapshot, 30)[1] == [dict(articles[0], views=9)]
+    monkeypatch.setattr(tool, '_rooted_path', lambda path: '/blog' + path)
+    assert 'href="/blog/b/"' in '\n'.join(tool.recent_boards(articles, snapshot))
+    snapshot['intervals'][0]['end'] = '2026-12-20T00:00:00+00:00'
+    assert tool.observed_window(articles, snapshot, 30) is None
+    snapshot['intervals'] = []
+    assert '暂不排名' in '\n'.join(tool.recent_boards(articles, snapshot))

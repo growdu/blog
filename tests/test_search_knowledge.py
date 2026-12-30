@@ -31,6 +31,13 @@ def test_build_and_search_real_knowledge_tree(tmp_path, root):
         "topics": ["多版本并发控制"], "difficulty": "beginner",
     }
     (tmp_path / "search.json").write_text(json.dumps(docs))
+    (tmp_path / "study").mkdir()
+    # Minimal course registry for all real collection/series fixtures, plus a moved article.
+    ids = [p.stem for p in (REPO / "data/knowledge/content/collections").glob("*.json")]
+    courses = {cid + "/L1": {"articles": []} for cid in ids}
+    courses["postgresql/L1"]["articles"] = [root + "article/"]
+    courses["linux/L1"]["articles"] = [root + "other/"]
+    (tmp_path / "study/courses.json").write_text(json.dumps({"courses": courses}))
     (tmp_path / "labs").mkdir()
     (tmp_path / "labs/catalog.json").write_text(json.dumps([lab]))
     subprocess.run(
@@ -43,6 +50,9 @@ const [theme, dir, root] = process.argv.slice(1);
 const MiniSearch = require(theme + '/source/libs/minisearch/minisearch.min.js');
 const B = require(theme + '/source/js/search-tokenize.js');
 const idx = MiniSearch.loadJSON(require('fs').readFileSync(dir + '/search-index.json', 'utf8'), B.options());
+const scoped = MiniSearch.loadJSON(require('fs').readFileSync(dir + '/search/postgresql.json', 'utf8'), B.options());
+assert.deepEqual(B.search(scoped,'heap_insert').map(d => d.url), [root+'article/']);
+assert.ok(!scoped.has(root+'other/'));
 const search = q => B.search(idx, q);
 const hits = search('PG');
 for (const [type, path] of Object.entries({ article:'article/', collection:'learning/postgresql/',

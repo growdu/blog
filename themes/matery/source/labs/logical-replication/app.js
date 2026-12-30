@@ -19,7 +19,7 @@ function button(parent, text, handler) {
   return el;
 }
 modes.forEach((key,i) => {
-  const el = button('tabs',lessons[key][0],()=>choose(key,0));
+  const el = button('tabs',lessons[key][0],()=>{ if (key !== mode) choose(key,0); });
   const num = document.createElement('b');
   num.textContent = String(i+1).padStart(2,'0');
   el.prepend(num);
@@ -150,6 +150,13 @@ function choose(key,n) {
     const el=button('options',text,()=>{choose(mode,i);$('options').children[i].focus()});
     el.setAttribute('aria-pressed',i===n);
   });
+  $('update-quiz').hidden = key !== 'update';
+  if (key === 'update') {
+    const choices = ['发布端写入时', '订阅端提交后', '这次不会读到'];
+    Lab.quiz(['报表库的新查询何时能看到 120？', choices, choices[n === 0 ? 1 : 2],
+      n === 0 ? '写入和收到消息都不等于提交；订阅端本地事务提交后，新快照才能看到修改。'
+              : '事务回滚，解码器会丢弃待输出的变化，报表库仍读到 100。']);
+  }
   renderSteps();
   Lab.guide($('read'), 'logical-replication/L'+series, key, {
     recovery:['logical-replication/L3'], schema:['logical-replication/L7'],

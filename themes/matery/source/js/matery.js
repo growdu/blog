@@ -71,7 +71,7 @@ $(function () {
         });
     }
 
-    AOS.init({
+    window.AOS?.init({
         easing: 'ease-in-out-sine',
         duration: 700,
         delay: 100
@@ -110,7 +110,7 @@ $(function () {
                 this.insertAdjacentElement('afterend', captionDiv)
             }
         });
-        $('#articleContent, #myGallery').lightGallery({
+        $('#articleContent, #myGallery').lightGallery?.({
             selector: '.img-item',
             // 启用字幕
             subHtmlSelectorRelative: true
@@ -118,7 +118,7 @@ $(function () {
 
         // progress bar init
         const progressElement = window.document.querySelector('.progress-bar');
-        if (progressElement) {
+        if (progressElement && typeof ScrollProgress !== 'undefined') {
             new ScrollProgress((x, y) => {
                 progressElement.style.width = y * 100 + '%';
             });

@@ -572,7 +572,50 @@ _COUNTING_NOTE = (
 _SECTION_ORDER = ("articles", "collections", "series")
 
 
-def render_page(sections: dict[str, list[dict]], generated_at: str) -> str:
+def observed_window(articles, snapshot, days):
+    """Prefer the closest whole observation to the cutoff, never prorate a delta."""
+    end = dt.datetime.fromisoformat(snapshot['generated_at'])
+    cutoff = end - dt.timedelta(days=days)
+    cursor = end
+    totals, resets = {}, set()
+    for interval in reversed(snapshot.get('intervals', [])):
+        start = dt.datetime.fromisoformat(interval['start'])
+        if dt.datetime.fromisoformat(interval['end']) != cursor or start >= cursor:
+            return None
+        if abs(start - cutoff) >= abs(cursor - cutoff):
+            break
+        resets.update(interval['resets'])
+        for path, delta in interval['increases'].items():
+            if delta > 0:
+                totals[path] = totals.get(path, 0) + delta
+        cursor = start
+        if cursor <= cutoff:
+            break
+    # Daily refresh can drift. Show actual timestamps; skip badly missed boundaries.
+    if abs(cursor - cutoff) > dt.timedelta(hours=6):
+        return None
+    rows = [dict(a, views=totals[a['path']]) for a in articles
+            if a['path'] in totals and a['path'] not in resets]
+    return cursor.isoformat(), _sort_rows(rows)[:10]
+
+
+def recent_boards(articles, snapshot):
+    lines = ['[编辑精选](%s) · 下方三榜为累计阅读量。' % _rooted_path('/picks/'), '']
+    for days in (7, 30):
+        label = f'近 {days} 日热门文章'
+        window = observed_window(articles, snapshot, days)
+        if window is None:
+            lines += [label + '：观测期不足或缺少连续快照，暂不排名。', '']
+            continue
+        start, rows = window
+        lines += [f'<details class="recent-rank"><summary>{label}</summary>',
+                  '<p>北京时间 %s 至 %s。按实测新增阅读次数排序，首次采样不计增量，期间计数回退的文章不参与。</p>'
+                  % (_format_snapshot_time(start), _format_snapshot_time(snapshot['generated_at'])),
+                  _render_list(rows, 1) if rows else '<p>暂无新增阅读。</p>', '</details>', '']
+    return lines
+
+
+def render_page(sections: dict[str, list[dict]], generated_at: str, snapshot=None) -> str:
     """/rank/ 页：三个榜 + 一段口径说明。
 
     版式沿用最近更新那套（learning 版式 + ``crumb_home``）：这是索引
@@ -601,6 +644,8 @@ def render_page(sections: dict[str, list[dict]], generated_at: str) -> str:
         _COUNTING_NOTE,
         "",
     ]
+    if snapshot is not None:
+        body.extend(recent_boards(sections['articles'], snapshot))
     # 按页面榜序渲染；顺序表没登记的键跟在后面（别静默吞掉）。
     ordered = ([n for n in _SECTION_ORDER if n in sections]
                + [n for n in sections if n not in _SECTION_ORDER])
@@ -680,7 +725,7 @@ def cmd_build() -> int:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     out = OUT_DIR / "index.md"
     out.write_text(
-        render_page(sections, snapshot.get("generated_at") or ""),
+        render_page(sections, snapshot["generated_at"], snapshot),
         encoding="utf-8")
     print("Wrote %s" % out)
     return 0

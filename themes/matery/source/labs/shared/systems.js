@@ -104,8 +104,7 @@ function mountSystemsLab(collection, scenes) {
   get('setting').oninput = () => compute(true);
   get('help').onclick = () => { pause(); document.querySelector('dialog').showModal(); };
   Lab.buttons('tabs',keys.map(k=>scenes[k].name),-1,i=>{
-    if (location.hash === '#'+keys[i]) select(keys[i]);
-    else { pause(); location.hash = keys[i]; }
+    if (location.hash !== '#'+keys[i]) { pause(); location.hash = keys[i]; }
   });
   function select(key) {
     active = scenes[key];

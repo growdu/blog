@@ -19,7 +19,16 @@ def test_registered_models_and_reading_paths_on_mirror(monkeypatch):
     labs, pages, syllabus = study.build()
     collections, series, articles = study.registry()
     assert len(pages) == len(articles)
-    assert set(syllabus['courses']) == set(series)
+    picks = [item for group in syllabus['picks'] for item in group['items']]
+    assert 15 <= len(picks) <= 20
+    assert len({p['url'] for p in picks}) == len(picks)
+    assert all(p['url'].startswith('/blog/') and p['why'] and p['requires'] for p in picks)
+    assert {l['url'] for l in labs if l['recommended']} <= {p['lab']['url'] for p in picks if p['lab']}
+    assert set(syllabus['courses']) == set(series) == set(syllabus['guides'])
+    assert syllabus['guides']['postgresql/L14']['next'] == 'postgresql/L16'
+    assert len(syllabus['routes']['postgresql']) == 3
+    for guide in syllabus['guides'].values():
+        assert all(l['url'].startswith('/blog/labs/') for l in guide['labs'])
     assert {lab['collection'] for lab in labs} == {
         p.parent.name for p in (ROOT/'themes/matery/source/labs').glob('*/simulation.js')}
     assert len({lab['id'] for lab in labs}) == len(labs)
@@ -33,6 +42,9 @@ def test_registered_models_and_reading_paths_on_mirror(monkeypatch):
         assert lab['readings'] and all(r['url'].startswith('/blog/learning/') for r in lab['readings'])
     assert sum(len(l['readings']) for l in labs) == sum(
         len(s.get('labs', [])) for c in collections.values() for s in c.get('series_topics', {}).values())
+    embeds = [e for p in pages.values() for e in p['embeds']]
+    assert {e['id'] for e in embeds} == study.INTRO
+    assert all(e['url'].startswith('/blog/labs/') and e['question'] for e in embeds)
     for entry in pages.values():
         urls = [item['url'] for item in entry['links']]
         assert len(urls) == len(set(urls)) and entry['url'] not in urls

@@ -785,6 +785,7 @@ def cmd_pages(argv=None) -> int:
                 "layout: learning",
                 "study_view: series",
                 f"course_id: {cid}/{sid}",
+                "description: " + json.dumps(series.get("learning_goal") or series.get("summary") or series["title"], ensure_ascii=False),
                 "---",
                 "",
                 "[← 返回 {} 合集]({})".format(ctitle, rooted_path("/learning/{}/".format(cid))),

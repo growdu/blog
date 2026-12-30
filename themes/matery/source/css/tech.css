@@ -2099,3 +2099,14 @@ body.DarkMode .lane-card__stage a {
   }
   .lane-card__stage a, .lane-card__stage--more { min-height: 34px; font-size: 13px; }
 }
+
+.home-picks {flex:none;white-space:nowrap;color:#00695c;font-weight:600;line-height:2}
+body.DarkMode .home-picks, body.DarkMode .archive-years a {color:#80e3ce}
+@media(max-width:992px){
+  .home-page .learning-path .section-title h2 {grid-column:1}
+  .home-picks {justify-self:end}
+}
+.archive-years {padding:14px 18px;margin-block:18px;background:var(--lp-card,white);border-radius:12px}
+body.DarkMode .archive-years {background:#262d35;color:#e0ebf2}
+.archive-years summary {cursor:pointer;font-weight:600}
+.archive-years a {display:inline-block;margin-right:16px;padding:8px 0;color:#00695c;text-decoration:underline}

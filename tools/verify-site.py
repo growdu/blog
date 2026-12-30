@@ -3,6 +3,7 @@
 from collections import Counter
 from html import unescape
 from pathlib import Path
+import json
 import re
 import sys
 from urllib.parse import unquote, urljoin, urlsplit
@@ -27,6 +28,26 @@ def check_page(html, marker, sw=None):
     scripts = '\n'.join(re.findall(r'<script\b[^>]*>(.*?)</script>', html, flags=re.S | re.I))
     if re.search(r'\bclient_?secret\b[\'" ]*:', scripts, re.I):
         raise ValueError('页面包含 OAuth 私密配置字段')
+
+
+def check_metadata(html, canonical, group=None):
+    urls = re.findall(r'<link rel="canonical" href="([^"]+)"', html)
+    if [unquote(unescape(url)) for url in urls] != [unquote(canonical)]:
+        raise ValueError(f'正身地址不符：{urls}')
+    descriptions = re.findall(r'<meta (?:name|property)="(?:og:|twitter:)?description" content="([^"]+)"', html)
+    if len(descriptions) != 3 or len(set(descriptions)) != 1:
+        raise ValueError('摘要为空或分享摘要不一致')
+    if not group:
+        return
+    records = [json.loads(text) for text in re.findall(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)]
+    index = {r['@type']: r for r in records}
+    post = index['BlogPosting']
+    crumbs = index['BreadcrumbList']['itemListElement']
+    if (post['description'] != unescape(descriptions[0]) or
+            post['mainEntityOfPage']['@id'] != urls[0] or
+            crumbs[-2]['item'] != 'https://growdu.cn/learning/'+group+'/' or
+            crumbs[-1]['item'] != urls[0]):
+        raise ValueError('文章结构化摘要或系列面包屑不符')
 
 
 def verify(public):
@@ -60,22 +81,38 @@ def verify(public):
         if not path.stat().st_size:
             errors.append(f'空文件：{path}')
     for asset in ['sw.js','labs/shared/player.js','labs/shared/progress.js','js/study.js',
-                  'js/course.js','js/search-worker.js','js/search-tokenize.js','css/study.css','study/courses.json',
+                  'js/course.js','js/code-reader.js','js/search-worker.js','js/search-tokenize.js','css/study.css','study/courses.json',
                   'recent-posts.json','search-lite.json']:
         if not (public/asset).is_file() or not (public/asset).stat().st_size:
             errors.append(f'缺少资源：{asset}')
     for route, marker in [('/', 'class="home-stats"'), ('/labs/','id="lab-hub"'),
+                          ('/picks/','id="reading-picks"'),
                           ('/study/','id="study-home"'), ('/learning/',rooted_path('/journey/')),
                           ('/journey/','id="articleContent"'), ('/updates/','id="articleContent"'),
                           ('/rank/','id="articleContent"')]:
         page(rooted_path(route), marker)
     page(rooted_path('/404.html'), '<h1>404', False)
-    for url in expected['article']:
+    sitemap = (public/'sitemap.xml').read_text(encoding='utf-8')
+    paths = {unquote(urlsplit(unescape(url)).path).removesuffix('index.html')
+             for url in re.findall(r'<loc>(.*?)</loc>', sitemap)}
+
+    def metadata(url, html, group=None):
+        if unquote(url) not in paths:
+            errors.append(f'sitemap 遗漏：{url}')
+        try:
+            check_metadata(html, 'https://growdu.cn'+url[len(root):], group)
+        except (ValueError, KeyError, IndexError) as exc:
+            errors.append(f'{url} 元数据错误：{exc}')
+
+    for post in posts.values():
+        url = post['url']
         html = page(url, 'id="study-article"')
+        metadata(url, html, post['group'])
         if html and 'data-url="'+url+'"' not in html:
             errors.append(f'文章与登记路径不符：{url}')
     for url in expected['collection'] + expected['series']:
         html = page(url, 'id="articleContent"')
+        metadata(url, html)
         if html and root:
             content = html.split('id="articleContent"', 1)[1].split('</main>', 1)[0]
             for href in re.findall(r'<a\b[^>]*\bhref="(/(?!/)[^"]*)"', content):
@@ -95,6 +132,14 @@ def verify(public):
     wanted = Counter((kind,unquote(url)) for kind, urls in expected.items() for url in urls)
     if not search['index'] or search['documentCount'] != len(wanted) or indexed != wanted:
         errors.append(f'搜索覆盖不符，缺少 {list((wanted-indexed).keys())[:3]}，多出 {list((indexed-wanted).keys())[:3]}')
+    scoped = Counter()
+    for cid in collections:
+        shard = read(public/'search'/(cid+'.json'))
+        scoped.update((d['type'],unquote(d['url'])) for d in shard['storedFields'].values())
+        if not shard['index']:
+            errors.append(f'合集检索为空：{cid}')
+    if scoped != wanted:
+        errors.append('合集检索与全站覆盖不一致')
     if len(read(public/'search.json')) != len(posts):
         errors.append('降级搜索文章数不符')
     if errors:

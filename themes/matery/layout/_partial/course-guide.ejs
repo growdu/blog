@@ -1,0 +1,39 @@
+<%
+  const {courses, guides, routes} = site.data.learning_guides;
+  const minutes = new Map();
+  site.posts.forEach(post => {
+    const item = site.data.study[decodeURIComponent(post.path).replace(/\/index\.html$|\/$/, '')];
+    if (item && (page.course_id ? item.group === page.course_id : item.group.startsWith(page.collection_id + '/'))) {
+      minutes.set(item.url, Number(min2read(post.content, {cn:450, en:250})));
+    }
+  });
+  const duration = urls => urls.reduce((n,url) => n + minutes.get(url), 0);
+  if (page.course_id) {
+    const course = courses[page.course_id], guide = guides[page.course_id];
+%>
+<div id="series-progress" data-lessons="<%= JSON.stringify(course.articles) %>">
+  预计阅读 <%= duration(course.articles) %> 分钟 · <span><%= course.articles.length %> 篇</span>
+  <details class="path-fold" id="series-summary">
+    <summary>系列回顾</summary>
+    <% if (guide.goal) { %><p><%= guide.goal %></p><% } %>
+    <% for (const lab of guide.labs) { %>
+      <a data-exercise="<%= lab.id %>" href="<%= lab.url %>">实验：<%= lab.title %></a>
+    <% } %>
+    <% if (guide.next) { %><a href="<%= courses[guide.next].url %>">下一系列：<%= courses[guide.next].title %></a><% } %>
+  </details>
+</div>
+<% } else { %>
+<section id="study-routes" aria-label="按目标选读">
+  <% for (const path of routes[page.collection_id]) {
+       const lessons = path.groups.flatMap(g => path.first_only ? courses[g].articles.slice(0,1) : courses[g].articles);
+       const labs = new Set(path.groups.flatMap(g => guides[g].labs.map(l => l.id)));
+  %>
+    <details class="path-fold" data-route="<%= JSON.stringify(lessons) %>">
+      <summary><strong><%= path.title %></strong> · <%= lessons.length %> 篇</summary>
+      <p>建议基础：<%= path.requires %>。预计阅读 <%= duration(lessons) %> 分钟，可选系列实验 <%= labs.size %> 个。</p>
+      <p><a class="route-next" href="<%= lessons[0] %>">开始阅读</a></p>
+      <% for (const g of path.groups) { %><a href="<%= courses[g].url %>"><%= courses[g].title %></a><br><% } %>
+    </details>
+  <% } %>
+</section>
+<% } %>

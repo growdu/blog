@@ -262,7 +262,13 @@ def main(argv=None):
         OUT_DIR.mkdir(parents=True, exist_ok=True)
         (OUT_DIR / 'index.md').write_text(render_page(items), encoding='utf-8')
         DATA_OUT.parent.mkdir(parents=True, exist_ok=True)
-        DATA_OUT.write_text(json.dumps(build_home_data(items), ensure_ascii=False, indent=2)
+        home = build_home_data(items)
+        revisions = {}
+        for item in items:
+            if item['kind'] in ('revision', 'lab'):
+                revisions.setdefault(unquote(item['url']), item['date'])
+        home['revisions'] = revisions
+        DATA_OUT.write_text(json.dumps(home, ensure_ascii=False, indent=2)
                             + '\n', encoding='utf-8')
     return 0
 

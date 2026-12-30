@@ -1,0 +1,27 @@
+[
+  {"topic":"从数据结构到数据库","items":[
+    ["algorithms/L1-linear-linear", "入门", "把一个数插进数组中间，看看哪些元素必须让位。"],
+    ["redis/L3-data-structures-learning-path-05-kvstore与dict键空间", "哈希表", "扩容时两张表同时存在，一次查找要去哪里找键？"],
+    ["algorithms/L4-trees-postgres-btree", "二叉树", "顺着叶子页走一遍范围查询，理解索引为什么不用每次都从根找。"],
+    ["postgresql/L03-storage-learning-path-05-buffer-manager", "数据库页", "从一次读页跟到缓冲池，弄清候选页怎样被选中或跳过。"],
+    ["postgresql/L04-access-heap-learning-path-06-heap-and-mvcc", "SQL 事务", "读同一行为什么能得到两个值？从元组版本看快照。"]
+  ]},
+  {"topic":"追踪一次更新","items":[
+    ["postgresql/L10-executor-learning-path-03-query-pipeline", "SQL", "先把解析、规划和执行放回一条查询的时间顺序。"],
+    ["postgresql/L09-xlog-learning-path-09-wal-and-recovery", "事务与磁盘页", "进程突然退出后，哪些修改能靠预写日志找回来？"],
+    ["logical-replication/L14-replication-logical-learning-path-13-logical-replication", "SQL 更新", "从发布到订阅，辨认一条 UPDATE 经过的进程。"],
+    ["logical-replication/L14-replication-logical-逻辑解码", "WAL", "日志里的物理变化如何重新拼成事务里的行变化？"]
+  ]},
+  {"topic":"跟进 Linux 内核","items":[
+    ["linux-kernel/L2-architecture-learning-path-01-整体架构与一次系统调用的完整链路", "C 语言", "跟着一次系统调用越过用户态和内核态的边界。"],
+    ["linux-kernel/L3-process-memory-learning-path-04-内存管理-地址空间缺页页分配器", "指针与进程", "把申请虚拟地址、触发缺页、分到物理页三个时刻分开。"],
+    ["linux-kernel/L3-process-memory-learning-path-05-调度器-EEVDF负载均衡与上下文切换", "进程与线程", "观察一个可运行的任务何时真正得到 CPU。"]
+  ]},
+  {"topic":"从并行计算到推理","items":[
+    ["gpu-systems/L1-cpu-to-gpu-cpu-to-gpu-paradigm", "入门", "同一段代码交给一组线程，分支和访存会有什么不同？"],
+    ["gpu-systems/L2-cuda-kernel-first-cuda-kernel", "C 语言与数组", "从向量加法写到分块归约，逐步改变线程之间的分工。"],
+    ["pgvector/L1-types-and-distance-distance-operators-and-simd", "向量内积", "用同一对向量对比距离算子，再看 CPU 如何选中指令实现。"],
+    ["pytorch/L2-tensor-dispatch-dispatcher-add-journey", "张量", "追踪一次 add，定位设备和数据类型在哪里影响实现选择。"],
+    ["vllm/L3-kv-cache-learning-path-05-显存账与block管理", "注意力机制", "从显存块的分配和释放理解推理服务能同时接待多少请求。"]
+  ]}
+]

@@ -19,6 +19,7 @@ async function loadIndex(urls) {
     try {
         return MiniSearch.loadJSON(await request(urls.index, 15000), BlogSearch.options());
     } catch (_) {
+        if (!urls.full) throw new Error("scope unavailable");
         // 包括返回 HTML 的软 404。仍在 Worker 内建索引，不把全文传回页面。
         const docs = JSON.parse(await request(urls.full, 30000));
         const fallback = new MiniSearch(BlogSearch.options());

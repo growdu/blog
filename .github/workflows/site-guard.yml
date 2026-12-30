@@ -49,6 +49,8 @@ jobs:
           npm run build:public
           test -d source/_posts
           python3 tools/build-knowledge.py validate --check-coverage
+      - name: Check reading layouts and study interactions in Chrome
+        run: python3 tools/check-reading-layout.py
       - name: Render Mermaid diagrams from generated HTML in Chrome
         run: python3 tools/check-mermaid.py --list --timeout 900
       - name: Run site contracts including knowledge bootstrap

@@ -81,9 +81,46 @@ def catalog(collections, series, models):
 
 
 # Label each direction explicitly; experiment edges are not reversible articles.
-RELATIONS = {'next': ('接着读','前置知识'), 'related': ('延伸','延伸'),
+RELATIONS = {'revisit': ('同题新读','早期笔记'), 'next': ('接着读','前置知识'), 'related': ('延伸','延伸'),
              'implementation': ('看实现','前置知识'), 'comparison': ('对照','对照'),
              'prerequisite': ('前置知识','接着读')}
+
+
+def reading_picks(groups, articles, labs):
+    experiments = defaultdict(list)
+    for lab in labs.values():
+        for article in lab['articles']:
+            experiments[article['url']].append(lab)
+    result, seen = [], set()
+    for group in groups:
+        items = []
+        for ref, requires, why in group['items']:
+            if ref not in articles or ref in seen or not requires.strip() or not why.strip():
+                raise ValueError(f'精选文章无效或重复：{ref}')
+            seen.add(ref)
+            post = articles[ref]
+            scenes = experiments[post['url']]
+            scene = next((s for s in scenes if s['recommended']), scenes[0] if scenes else None)
+            items.append(dict(title=post['title'], url=post['url'], requires=requires, why=why,
+                              lab=dict(title=scene['title'], url=scene['url']) if scene else None))
+        if not items:
+            raise ValueError('精选主题不能为空')
+        result.append(dict(topic=group['topic'], items=items))
+    return result
+
+
+def course_guides(collections, series, courses, entries, labs):
+    guides = {}
+    for cid, collection in collections.items():
+        order = [cid+'/'+sid for sid in collection['series_order']]
+        for i, group in enumerate(order):
+            courses[group]['collection'] = collection['title']
+            courses[group]['series'] = series[group]['title']
+            exercises = [dict(id=k, title=labs[k]['title'], url=rooted_path(href))
+                         for k, href in entries[group]]
+            guides[group] = dict(goal=series[group].get('learning_goal'), labs=exercises,
+                                 next=order[i+1] if i+1 < len(order) else None)
+    return guides
 
 
 def build():
@@ -137,6 +174,7 @@ def build():
         # A scene can be discussed outside its own series. Preserve every
         # explicit article backlink, but never infer one from a series fallback.
         mentioned = set()
+        embeds = []
         for match in ROUTE.finditer(text):
             owner, _, key = match.groups()
             scene = owner+'.'+key
@@ -145,6 +183,9 @@ def build():
             if scene not in mentioned:
                 labs[scene]['articles'].append(dict(group=group, title=item['title'], url=item['url']))
                 mentioned.add(scene)
+                if scene in INTRO:
+                    embeds.append(dict(id=scene, title=labs[scene]['title'], question=labs[scene]['question'],
+                                       url=rooted_path(match.group(0))))
         matches = [(k, u) for k, u in entries[group] if u in text]
         for k, href in (matches or entries[group])[:2]:
             link(ref, '对应实验' if matches else '系列实验', dict(title=labs[k]['title'], url=rooted_path(href)))
@@ -154,6 +195,24 @@ def build():
             if other != item['url']:
                 link(ref, '同系列', by_url[other])
         pages[unquote(item['permalink']).strip('/')] = dict(url=item['url'], group=group,
-            series_url=courses[group]['url'], links=exits[ref])
+            series_url=courses[group]['url'], links=exits[ref], embeds=embeds)
 
-    return list(labs.values()), pages, dict(courses=courses, spines=spines)
+    for ref, source in read(ROOT/'data/source-links.json').items():
+        post = articles[ref]
+        body = (ROOT/post['source']).read_text(encoding='utf-8')
+        if not source['base'].startswith('https://') or not all(
+                symbol in body and line > 0 for symbol, file, line in source['symbols']):
+            raise ValueError(f'源码对照失效：{ref}')
+        pages[unquote(post['permalink']).strip('/')]['source_links'] = source
+
+    picks = reading_picks(read(ROOT/'data/reading-picks.json'), articles, labs)
+    guides = course_guides(collections, series, courses, entries, labs)
+    routes = read(ROOT/'data/study-routes.json')
+    for cid, paths in routes.items():
+        for path in paths:
+            groups = [cid+'/'+sid for sid in path['series']]
+            if not groups or len(set(groups)) != len(groups) or not set(groups) <= courses.keys():
+                raise ValueError(f'学习路线系列无效：{groups}')
+            path['groups'] = groups
+    return list(labs.values()), pages, dict(courses=courses, spines=spines, picks=picks,
+                                            guides=guides, routes=routes)
