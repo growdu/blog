@@ -66,7 +66,13 @@ def test_master_and_dispatch_both_require_the_same_quality_gate():
         assert call["uses"] == "./.github/workflows/deploy-site.yml"
         assert call["with"] == {"target": target}
         assert call["needs"] == "quality"
-        assert not {"if", "secrets", "continue-on-error"}.intersection(call)
+        assert not {"if", "continue-on-error"}.intersection(call)
+        if target == "primary":
+            names = ("DEPLOY_SSH_KEY", "DEPLOY_VIP_KEY")
+            assert call["secrets"] == {key: "${{ secrets." + key + " }}" for key in names}
+            assert SITE["on"]["workflow_call"]["secrets"] == {key: {"required": "false"} for key in names}
+        else:
+            assert "secrets" not in call
         assert publish["needs"] == "build"
         assert publish["if"] == f"inputs.target == '{target}' && github.ref == 'refs/heads/master'"
 

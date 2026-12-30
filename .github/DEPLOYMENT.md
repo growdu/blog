@@ -6,7 +6,7 @@
 
 1. **按已暴露处置历史数据。** 清点并删除历史私密构建包，包括原 `vip-service-data`；确认公开日志、缓存和旧 release 的可见范围。撤销两个旧 Gitalk OAuth 应用的 client secret，移除 `GITALK_CN_*`、`GITALK_PAGES_*`，刷新可能留存旧页面或脚本的缓存。撤销下载权限不能追回已下载副本；在受信环境评估并轮换曾进入旧包的内容密钥及支付、邀请等凭证，检查题库和授权记录。不要把新密钥提交给本仓。
 2. **把解锁服务交给私有发布流程。** 先在私有仓、受管服务器或受信管理机准备服务代码、题库、内容密钥、按需支付和邀请配置。核对现有服务的运行账号、数据目录与反向代理；备份并保留签名密钥、订单、凭据吊销和兑换状态，不能用静态包覆盖运行数据。服务目录必须在 HTTP 根和静态发布账号的写权限之外；限制数据为服务账号可读，取消静态发布账号的服务重启权限。仅由私有流程更新、重启并检查本机 `/healthz`，用测试授权验证新旧读者的解锁。旧说明中“公开 CI 同步服务和数据”的步骤已废止。**不要先停当前服务**。
-3. 在 GitHub **Settings → Environments → production** 限定仅 `master` 部署，配置必需审批人并保护 `master`，尤其审查 workflow、依赖和构建工具改动。将下表中的 Secrets 放在该环境，确认可用后移除旧仓库级副本。工作流不使用 `secrets: inherit`，PR、公共构建和镜像都不需要这些 Secrets。GitHub Pages 用 `github-pages` 环境，发布来源为 Actions。
+3. 在 GitHub **Settings → Environments → production** 限定仅 `master` 部署，配置必需审批人并保护 `master`，尤其审查 workflow、依赖和构建工具改动。将下表中的 Secrets 放在该环境，确认可用后移除旧仓库级副本。迁移期 `hexo.yml` 只向主站调用显式传递仓库级 `DEPLOY_SSH_KEY` 和 `DEPLOY_VIP_KEY`，不使用 `secrets: inherit`；仅 `production` 发布任务引用这两项，PR 和镜像不接收。环境中同名值优先，待两项均迁入环境且验证成功，移除仓库级副本和过渡映射。GitHub Pages 用 `github-pages` 环境，发布来源为 Actions。
 
    | 环境 Secret | 含义与权限 |
    | --- | --- |

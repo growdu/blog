@@ -6,6 +6,11 @@ on:
       target:
         required: true
         type: string
+    secrets:
+      DEPLOY_SSH_KEY:
+        required: false
+      DEPLOY_VIP_KEY:
+        required: false
 
 jobs:
   build:

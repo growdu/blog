@@ -27,6 +27,10 @@ jobs:
     uses: ./.github/workflows/deploy-site.yml
     with:
       target: primary
+    # 迁移期仅显式传递两项仓库级部署凭据，镜像和 PR 不接收。
+    secrets:
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      DEPLOY_VIP_KEY: ${{ secrets.DEPLOY_VIP_KEY }}
 
   mirror:
     needs: quality
