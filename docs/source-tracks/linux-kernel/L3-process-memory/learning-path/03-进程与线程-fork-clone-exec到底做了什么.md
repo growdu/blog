@@ -255,6 +255,8 @@ static struct task_struct *dup_task_struct(struct task_struct *orig, int node)
 > 和它实际用了多少物理内存关系不大 —— 但也不是零：一个几百万 VMA 的大进程 fork 会很慢，
 > 这就是 PostgreSQL 等大进程会禁用 `fork`（用 `posix_spawn` 或 `clone` 变体）的原因。
 
+子任务连续写三个不同页后，物理页是六个还是九个？[写时复制](/labs/linux-kernel/#cow)把页数与父任务可见的改动放在一起，方便区分两种共享。
+
 ## 3.7 copy_files / copy_fs / copy_sighand：共享还是复制
 
 每个 `copy_xxx` 都遵循同一个模式：**看 `clone_flags`，共享就加引用计数，不共享就新建并复制内容**。

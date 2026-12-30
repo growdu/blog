@@ -2,6 +2,8 @@
 #
 # 所有模块的测试都用 pytest（仓库里没有 unittest 风格的测试）。
 pytest>=8.0
+# Chrome DevTools transport for tools/check-mermaid.py.
+websocket-client>=1.8,<2
 
 # front matter 解析（sync-hexo / build-knowledge / build-vip 的公共依赖）。
 # hexo.yml 的构建作业靠 runner 预装包就能跑，site-guard 的干净 venv 不行——

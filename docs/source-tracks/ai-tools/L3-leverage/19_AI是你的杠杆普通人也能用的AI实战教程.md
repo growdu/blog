@@ -459,7 +459,7 @@ AI 缺乏:
 
 ```mermaid
 flowchart LR
-    A[你懂 / 会做]::: root --> B[重复的部分]::: warm --> C[交给 AI]::: hot --> D[10x 效率]::: hot
+    A[你懂 / 会做]:::root --> B[重复的部分]:::warm --> C[交给 AI]:::hot --> D[10x 效率]:::hot
     classDef root fill:#dcfce7,stroke:#15803d
     classDef warm fill:#fed7aa,stroke:#ea580c
     classDef hot fill:#fee2e2,stroke:#dc2626
@@ -482,7 +482,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    A[你的独特经验]::: root --> B[结构化 / SOP / 知识库]::: warm --> C[通过 AI 分发]::: hot --> D[无限次复用]::: hot
+    A[你的独特经验]:::root --> B[结构化 / SOP / 知识库]:::warm --> C[通过 AI 分发]:::hot --> D[无限次复用]:::hot
     classDef root fill:#dcfce7,stroke:#15803d
     classDef warm fill:#fed7aa,stroke:#ea580c
     classDef hot fill:#fee2e2,stroke:#dc2626
@@ -674,9 +674,9 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-    A[你现在的处境]::: root --> B{你的时间紧迫?}
-    B -->|是 - 需要当下效率| C[先做第一层<br/>用 AI 帮你干活]::: hot
-    B -->|否 - 想长期受益| D[做第二层<br/>沉淀经验给 AI]::: hot
+    A[你现在的处境]:::root --> B{你的时间紧迫?}
+    B -->|是 - 需要当下效率| C[先做第一层<br/>用 AI 帮你干活]:::hot
+    B -->|否 - 想长期受益| D[做第二层<br/>沉淀经验给 AI]:::hot
     C --> E[省出时间]
     E --> F[再考虑做第二层]
     D --> G[长期复利]

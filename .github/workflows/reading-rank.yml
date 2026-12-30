@@ -41,9 +41,12 @@ jobs:
     runs-on: ubuntu-latest
     # 全量查询 12 分钟上下 + 重试余量。上限是给「挂死」兜底的，
     # 不是给「慢」设限——与 hexo.yml 的超时同一套纪律。
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
       - name: Refresh view-count snapshot
         # 查询用 GET（只读）；vercount 对 POST 才计数，不会污染线上数字。
         # 语料走 docs/ + date-overrides.json（干净检出上没有构建产物，

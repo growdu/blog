@@ -366,6 +366,8 @@ flowchart TD
     H --> K2["1 个 kernel：<br/>x 只从显存读一次"]
 ```
 
+对 `relu(2x+1)`，试着[合并相邻逐点算子](/labs/pytorch/#fusion)。每少发射一个 kernel，256 个 FP32 元素能省掉多少字节的读取和写回？
+
 ---
 
 ## 五、生成 Triton：一个融合 kernel 的诞生

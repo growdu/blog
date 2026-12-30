@@ -398,7 +398,7 @@ flowchart LR
   end
 
   subgraph FORMULA[速率公式]
-    F1[pg_wal_lsn_diff(lsn_a, lsn_b)<br/>+ pg_size_pretty<br/>÷ EXTRACT(EPOCH)]:::calc
+    F1["pg_wal_lsn_diff(lsn_a, lsn_b)<br/>+ pg_size_pretty<br/>÷ EXTRACT(EPOCH)"]:::calc
   end
 
   subgraph OUT[输出 — 3 种业务视图]

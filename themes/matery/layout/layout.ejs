@@ -169,7 +169,6 @@
     <script src="<%- theme.jsDelivr.url %><%- url_for(theme.libs.js.instantpage) %>" type="module"></script>
     <% } %>
 
-<script>if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catch(function(){})}</script>
 <script id="custom-blog-script">
 (function(){
   var bar=document.createElement('div');bar.className='reading-progress';document.body.appendChild(bar);
@@ -182,7 +181,7 @@
     分类从顶部导航的「分类」进，热度从「归档」页看。 %>
 <%# Per-page view counter is handled by Vercount embed below. %>
 
-<script>if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catch(function(){})}</script>
+<script>if('serviceWorker' in navigator){navigator.serviceWorker.register('<%- url_for("/sw.js") %>').catch(function(){})}</script>
 <script>
 (function(){
   var main = document.querySelector('main[data-page="rec-all"]');
@@ -413,6 +412,11 @@ window.initMermaidDiagrams = function () {
   });
 };
 </script>
+<% } %>
+<% if (is_post() || is_home() || page.study_view) { %>
+<link rel="stylesheet" href="<%- url_for('/css/study.css') %>">
+<script defer src="<%- url_for('/labs/shared/progress.js') %>"></script>
+<script defer src="<%- url_for('/js/study.js') %>" data-root="<%= config.root %>"></script>
 <% } %>
 </body>
 

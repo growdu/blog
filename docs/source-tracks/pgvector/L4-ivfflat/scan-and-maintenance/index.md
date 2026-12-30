@@ -214,6 +214,8 @@ CompareLists(const void *a, const void *b)
 **按距离从近到远排**。后面 `GetScanItems` 按这个顺序扫，
 近的列表先扫。
 
+查询点在两个列表的分界附近时，最近点未必属于最近质心。[探测第 2 个列表](/labs/pgvector/#probes)，看查询 49 的第一名会不会换。
+
 ## 8.4 扫条目：read stream 与顺序读
 
 `GetScanItems`（`src/ivfscan.c:373-456`）是真正读条目的地方。

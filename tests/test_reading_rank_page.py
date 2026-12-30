@@ -47,7 +47,7 @@ import pytest
 REPO = Path(__file__).resolve().parent.parent
 TOOLS = REPO / "tools"
 PKG = REPO / "package.json"
-WORKFLOW = REPO / ".github" / "workflows" / "hexo.yml"
+WORKFLOW = REPO / ".github" / "workflows" / "deploy-site.yml"
 REFRESH_WORKFLOW = REPO / ".github" / "workflows" / "reading-rank.yml"
 MENU = REPO / "_config.matery.yml"
 SNAPSHOT = REPO / "data" / "view-counts.json"
@@ -74,23 +74,11 @@ def _load_tool():
 
 
 def test_the_rank_build_is_wired_into_sync_and_ci():
-    """npm sync 有、CI 也得有 —— 两个 build job 各一份，且在 generate 之前。"""
-    pkg = _read(PKG)
-    m = re.search(r'"sync"\s*:\s*"([^"]+)"', pkg)
-    assert m, "package.json 里没有 sync 脚本"
-    assert "tools/build-reading-rank.py" in m.group(1), (
-        "build-reading-rank.py 没挂进 npm run sync —— /rank/ 页谁来生成？")
-
-    workflow = _read(WORKFLOW)
-    hits = workflow.count("tools/build-reading-rank.py")
-    assert hits == 2, (
-        "CI 工作流里 build-reading-rank.py 该出现两次（两个构建 job 各一份），"
-        "现在只有 {} 次".format(hits))
-    for m2 in re.finditer(r"tools/build-reading-rank\.py", workflow):
-        gen_after = workflow.find("hexo generate", m2.start())
-        assert gen_after != -1, (
-            "CI 里 build-reading-rank.py 之后没有 hexo generate —— "
-            "它没挂在构建链上？页面进不了产物")
+    """两站同用离线快照，生成时必须已有系列页。"""
+    sync = json.loads(_read(PKG))["scripts"]["sync"]
+    assert sync.index("tools/build-knowledge.py pages") < sync.index("tools/build-reading-rank.py build")
+    assert "tools/build-reading-rank.py refresh" not in sync
+    assert "run: npm run build:public" in _read(WORKFLOW)
 
 
 # --- 2. 快照工作流接线 ----------------------------------------------------------

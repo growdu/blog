@@ -77,7 +77,7 @@ PostgreSQL 的逻辑复制链路:
 
 ```mermaid
 flowchart LR
-    WAL[WAL Record<br>(heap/heap2/xlog)]:::wal
+    WAL["WAL Record<br>(heap/heap2/xlog)"]:::wal
     XR[XLogReader]:::xr
     DC[decode.c<br>解析 WAL]:::dc
     SB[snapbuild.c<br>构建快照]:::sb
@@ -529,12 +529,12 @@ flowchart TB
     SpChange["rb->stream_change (流式路径)"]:::cb
     Cleanup["Commit/Abort SubTransaction"]:::cleanup
     StreamEnd["rb->stream_stop (流式结束)"]:::cb
-    End["ReorderBufferCleanupTXN"]:::end
+    End["ReorderBufferCleanupTXN"]:::terminal
 
     Start --> Build --> SetupSnap --> BeginXact --> CBegin
     CBegin -->|"否"| BeginCb
     CBegin -->|"是 (prepared)"| BeginPrepCb
-    CBegin -->|"是 (stream)"--> Iter
+    CBegin -->|"是 (stream)"| Iter
     BeginCb --> Iter
     BeginPrepCb --> Iter
     Iter --> Loop
@@ -557,7 +557,7 @@ flowchart TB
     classDef check fill:#f3e8ff,stroke:#6b21a8
     classDef switch fill:#fef9c3,stroke:#a16207
     classDef cleanup fill:#d1fae5,stroke:#065f46
-    classDef end fill:#fecaca,stroke:#991b1b
+    classDef terminal fill:#fecaca,stroke:#991b1b
 ```
 
 **关键设计**:
@@ -606,7 +606,7 @@ flowchart TB
     Largest2["LargestTXN<br>(从 txn_heap 取最大的)"]:::sel
     Serialize["ReorderBufferSerializeTXN<br>(所有 change 写入磁盘)"]:::spill
     Loop{"rb->size 还超限?"}:::q
-    Done["退出循环"]:::end
+    Done["退出循环"]:::terminal
 
     Start --> Check
     Check -->|"否"| Return
@@ -626,7 +626,7 @@ flowchart TB
     classDef sel fill:#fce7f3,stroke:#be185d
     classDef stream fill:#d1fae5,stroke:#065f46
     classDef spill fill:#fed7aa,stroke:#9a3412
-    classDef end fill:#d1fae5,stroke:#065f46
+    classDef terminal fill:#d1fae5,stroke:#065f46
 ```
 
 ### 5.2 Spill-to-Disk 详解:`ReorderBufferSerializeTXN`

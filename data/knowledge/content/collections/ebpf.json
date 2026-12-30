@@ -21,6 +21,34 @@
   ],
   "recommended_start_series": "L1",
   "related_collections": [],
-  "updated_at": "2026-12-18",
-  "migration_note": "结构由 learning-path.json 派生（tools/build-knowledge.py bootstrap）；scope/prerequisites/related_collections 为编辑字段，就地策展。"
+  "updated_at": "2026-12-30",
+  "migration_note": "结构由 learning-path.json 派生（tools/build-knowledge.py bootstrap）；scope/prerequisites/related_collections 为编辑字段，就地策展。",
+  "series_topics": {
+    "L1": {
+      "labs": [
+        {
+          "text": "系统调用字节计数",
+          "href": "/labs/ebpf/#accounting"
+        }
+      ],
+      "exercise": {
+        "question": "请求写 8 KiB，统计时应该累加 8 KiB 吗？",
+        "task": "请求写 8 KiB，分别让调用返回 3 KiB、零或错误，再去掉入口记录。",
+        "answer": "正确配对后只累计成功写入的 3 KiB，零和错误不增加字节数。缺少入口记录则无法归因。"
+      }
+    },
+    "L2": {
+      "labs": [
+        {
+          "text": "map 容量与装载",
+          "href": "/labs/ebpf/#capacity"
+        }
+      ],
+      "exercise": {
+        "question": "把容量从 4 调到 8，已创建的 map 会跟着变大吗？",
+        "task": "插入六个不同统计键，把从四项扩到八项的配置放到装载前后各试一次。",
+        "answer": "装载前修改能容纳六项；只在装载后改用户态配置，已创建的四项容量不变，仍有两个键插不进去。"
+      }
+    }
+  }
 }

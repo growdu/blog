@@ -220,6 +220,8 @@ flowchart LR
     B --> C
 ```
 
+在[广播与步长](/labs/pytorch/#broadcast)里，先用长度 3 的行向量，再用长度 2 的列向量。追踪同一个输出位置 `[1,2]`，它们各从存储的哪个位置取值？
+
 ---
 
 ## 三、dtype 账：与 `torch.result_type` 同一套规则

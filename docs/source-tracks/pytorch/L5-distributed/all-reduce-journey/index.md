@@ -270,7 +270,7 @@ sequenceDiagram
     participant N as NCCL 库
     participant S as Store
     Py->>S: init_process_group：rendezvous 报到
-    S--->>P: 人齐、地址互换，communicator 建成
+    S-->>P: 人齐、地址互换，communicator 建成
     Py->>T: all_reduce(t)
     T->>P: group.allreduce（装 opts）
     P->>N: ncclAllReduce（in-place，专用流）

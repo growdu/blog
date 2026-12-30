@@ -28,7 +28,7 @@ description: "pg_stat_statements 是 PG 8.0 (2005) 进入 contrib 的官方统�
 
 ```mermaid
 mindmap
-  root((PG 观测数据源))
+root((PG 观测数据源))
   pg_stat_statements
     query 文本 + 性能
     pg_stat_activity
@@ -48,16 +48,16 @@ mindmap
   pg_stat_replication
     复制延迟
   pg_stat_progress_*
-    进度 (VACUUM / CREATE INDEX)
+    进度（VACUUM / CREATE INDEX）
 ```
 
 ### 1.2 pg_stat_statements 能力
 
 ```mermaid
 mindmap
-  root((pg_stat_statements))
+root((pg_stat_statements))
   SQL 归一
-    queryid (hash)
+    queryid（hash）
     去除字面值
   性能统计
     total_exec_time
@@ -137,6 +137,8 @@ JumbleQuery(JumbleState *jstate, Query *query)
 ### 3.3 queryid 长度
 
 PG 17+ 是 8 字节 uint64，约 1.8 × 10^19 个唯一值。
+
+在[查询统计归并](/labs/postgresql/#stats)中拆开两个问题：相同查询标识是否一定共用一条统计？相同的条件值又能否保证查询标识相同？
 
 ---
 
@@ -283,7 +285,7 @@ FROM pg_stat_progress_vacuum;
 
 ```mermaid
 mindmap
-  root((wait_event 体系))
+root((wait_event 体系))
   Activity
     AutoVacuumMain
     BgWriterHibernate

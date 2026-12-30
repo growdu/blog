@@ -623,6 +623,8 @@ TC_INDIRECT_SCOPE int tcf_police_act(struct sk_buff *skb,
 `tcfp_ewma_rate` 和 `pps_present` 是后来的字段：前者是「按指数滑动平均速率超限也丢」，
 后者支持按包率（pps）而不只是字节率限速。老文章里 police 只有 `rate` / `burst` 两个维度。
 
+一个 600 B 的包到来时，桶里只有 400 B。[令牌不足时](/labs/linux-kernel/#tokens)让同一个包分别经过整形器和配置为丢弃的监管动作。
+
 ## 29.11 filter：u32 / flower / bpf 怎么分类
 
 filter 挂在 qdisc 或类上，结构是 `struct tcf_proto`，

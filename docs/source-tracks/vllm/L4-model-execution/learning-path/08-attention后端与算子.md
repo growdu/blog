@@ -278,6 +278,8 @@ prepare_attn
 会把每列展开成多个 kernel block。这是 packed KV cache / MLA 的兼容层，展开本身
 要跑一个 `torch.add`，不是零成本。
 
+把块表换成 `[2,5,1]`，沿[物理槽映射](/labs/vllm/#slot)跟到位置 8。逻辑序列明明在向后延伸，槽号为什么变小了？
+
 ## 8.7 prefill 路径
 
 prefill 的特点是 `query_len > 1`，而且本步 K/V 通常也要写进 cache。V1 的顺序是

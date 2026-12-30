@@ -27,6 +27,86 @@
   ],
   "recommended_start_series": "L1",
   "related_collections": [],
-  "updated_at": "2026-12-11",
-  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。"
+  "updated_at": "2026-12-30",
+  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。",
+  "series_topics": {
+    "L2": {
+      "labs": [
+        {
+          "text": "事件循环与定时器",
+          "href": "/labs/nginx/#timer"
+        }
+      ],
+      "exercise": {
+        "question": "距离最近的定时器还有 5 ms，超时回调会按时开始吗？",
+        "task": "定时器在 5 ms 到期，连接在 3 ms 就绪。把回调耗时从 1 ms 改到 4 ms。",
+        "answer": "短回调后还能等到 5 ms；长回调直到 7 ms 才返回，定时器晚了 2 ms。"
+      }
+    },
+    "L3": {
+      "labs": [
+        {
+          "text": "短写与输出链",
+          "href": "/labs/nginx/#chain"
+        }
+      ],
+      "exercise": {
+        "question": "一次写出只接受一部分数据，下次从哪个 buffer 继续？",
+        "task": "把 A 的长度设为 4 字节，分别写出 3、4、5 字节。",
+        "answer": "写出 3 字节后仍从 A 继续；恰好 4 字节时切到 B，写出 5 字节则 B 的起点也要推进一格。"
+      }
+    },
+    "L4": {
+      "labs": [
+        {
+          "text": "location 查找",
+          "href": "/labs/nginx/#location"
+        }
+      ],
+      "exercise": {
+        "question": "请求 /img/7.png，最长前缀与正则谁会胜出？",
+        "task": "先查 /img/7.png，再查 /img/0.png，分别切换普通前缀与 ^~。",
+        "answer": "普通前缀允许正则接管 7.png，^~ 会跳过同层正则；0.png 精确命中后就结束查找。"
+      }
+    },
+    "L5": {
+      "labs": [
+        {
+          "text": "分段请求行",
+          "href": "/labs/nginx/#parser"
+        }
+      ],
+      "exercise": {
+        "question": "读到了 HTTP/1.1 后面的回车，请求行解析结束了吗？",
+        "task": "先收到以 CR 结束的前 15 字节，再分别补一个 LF 或 X。",
+        "answer": "停在 CR 时只能等更多数据，LF 补齐行尾，X 则让请求行解析失败。"
+      }
+    },
+    "L6": {
+      "labs": [
+        {
+          "text": "平滑加权轮询",
+          "href": "/labs/nginx/#roundrobin"
+        }
+      ],
+      "exercise": {
+        "question": "权重为 3:1，前四个请求会连续三次落到 A 吗？",
+        "task": "权重为 3:1 时逐次查看前四次分配，再把 B 摘除。",
+        "answer": "两台健康时顺序是 A、A、B、A；B 被摘除后不参与权重累加，全部交给 A。"
+      }
+    },
+    "L7": {
+      "labs": [
+        {
+          "text": "响应缓存过期",
+          "href": "/labs/nginx/#cache"
+        }
+      ],
+      "exercise": {
+        "question": "缓存文件还在磁盘上，是否一定可以直接返回？",
+        "task": "先让 now 与 valid_sec 相等，再过一秒，比较两种更新条件。",
+        "answer": "相等时仍然有效；过期后通常回源，已有更新者且允许使用旧副本时可以返回旧内容。"
+      }
+    }
+  }
 }

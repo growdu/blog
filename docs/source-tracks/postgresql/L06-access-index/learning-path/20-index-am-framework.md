@@ -819,6 +819,8 @@ MVCC 快照下它再转给 `HeapTupleSatisfiesMVCC`
 不做这件事，因为主库上被 kill 的元组在备库上未必同样不可见，
 乱 kill 会破坏备库的 MVCC。
 
+试着把四个堆页的可见性位都置上。在[索引与回表](/labs/postgresql/#visibility)里追加一个不在索引中的输出列，回表次数为何又变成了四次？
+
 ## 7 支持函数：pg_amproc 目录与 amsupport
 
 有些函数不是任何 WHERE 条件的算子实现，没法放进 `pg_amop`。

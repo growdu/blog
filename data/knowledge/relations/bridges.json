@@ -1,0 +1,15 @@
+[
+  ["algorithms/L4-trees-postgres-btree", "implementation", "postgresql/L06-access-index-learning-path-07-btree-index"],
+  ["linux-kernel/L3-process-memory-learning-path-03-进程与线程-fork-clone-exec到底做了什么", "implementation", "redis/L6-persistence-and-replication-learning-path-11-RDB与AOF"],
+  ["linux-kernel/L8-interrupts-signals-events-learning-path-16-事件机制-epoll与eventfd-signalfd-timerfd", "implementation", "redis/L5-networking-learning-path-10-事件循环与IO多线程"],
+  ["linux-kernel/L8-interrupts-signals-events-learning-path-16-事件机制-epoll与eventfd-signalfd-timerfd", "implementation", "nginx/L2-event-model-learning-path-03-epoll与事件循环"],
+  ["nginx/L2-event-model-learning-path-03-epoll与事件循环", "comparison", "redis/L5-networking-learning-path-10-事件循环与IO多线程"],
+  ["postgresql/L09-xlog-learning-path-09-wal-and-recovery", "next", "logical-replication/L14-replication-logical-逻辑解码"],
+  ["algorithms/L3-graph-graph", "implementation", "redis/L3-data-structures-learning-path-05-kvstore与dict键空间"],
+  ["algorithms/L3-graph-graph", "experiment", "postgresql.join"],
+  ["postgresql/L10-executor-learning-path-03-query-pipeline", "experiment", "algorithms.hash"],
+  ["gpu-systems/L4-training-parallel-training-parallelism-and-memory", "next", "pytorch/L4-cuda-backend-allocator-memory-ledger"],
+  ["pytorch/L4-cuda-backend-allocator-memory-ledger", "related", "vllm/L3-kv-cache-learning-path-05-显存账与block管理"],
+  ["postgresql/L17-extensions-pgvector-deep-dive", "implementation", "pgvector/L3-hnsw-graph-structure-and-insert"],
+  ["pgvector/L3-hnsw-graph-structure-and-insert", "prerequisite", "pgvector/L1-types-and-distance-distance-operators-and-simd"]
+]

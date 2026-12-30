@@ -382,6 +382,8 @@ sequenceDiagram
     Al->>Al: X 解禁，可复用/合并
 ```
 
+4 MiB 加上 8 MiB，能接住 10 MiB 的申请吗？把[缓存分配器](/labs/pytorch/#allocator)里的两个块隔开，再让大块等一个跨流事件，分别检查候选列表。
+
 ---
 
 ## 六、OOM 报错的解剖

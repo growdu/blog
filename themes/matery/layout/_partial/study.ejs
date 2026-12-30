@@ -1,0 +1,15 @@
+<section id="study-home">
+  <h1>我的学习</h1>
+  <p>进度只保存在当前浏览器。文章需手动标为已读，实验走到末步与答题结果分别记录。</p>
+  <div class="study-tools">
+    <a href="<%- url_for('/learning/') %>">浏览合集</a>
+    <a href="<%- url_for('/labs/') %>">实验中心</a>
+    <button type="button" id="study-clear" hidden>清除进度（保留收藏）</button>
+  </div>
+  <noscript>请启用 JavaScript 查看本地学习记录。</noscript>
+  <p id="study-status" role="status"></p>
+  <% for (const [key,label] of Object.entries({recent:'最近阅读', courses:'系列与主线', labs:'最近实验', review:'错题复习', bookmarks:'我的收藏'})) { %>
+    <h2><%= label %></h2>
+    <ul id="study-<%= key %>"></ul>
+  <% } %>
+</section>

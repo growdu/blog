@@ -324,6 +324,8 @@ modified inplace」（错误文案的拼装在
 | base 被改，view 在 grad 模式创建 | grad_fn 按版本计数器惰性重建，梯度正确 |
 | base 被改，view 在 no_grad/inference 创建 | 直接报错（没有可重建的账本） |
 
+同样在 `no_grad` 里改一次切片，[版本检查实验](/labs/pytorch/#version)让你在平方项和线性项之间切换。版本都加了 1，为什么只有一个反向报错？
+
 ---
 
 ## 五、终局时序与速查清单

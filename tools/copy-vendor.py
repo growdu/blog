@@ -3,7 +3,7 @@
 
 Handles:
 1. CDN-localized files (from tools/cdn-manifest.json)
-2. Prism/Mermaid/Gitalk assets (fixed)
+2. Prism/Mermaid assets (fixed)
 3. Font Awesome webfonts (referenced by css/all.min.css)
 
 Run AFTER sync-hexo.py (which creates source/).
@@ -19,8 +19,6 @@ FIXED = [
     ('node_modules/prismjs/components/prism-core.min.js', f'{LIB}/prism/prism-core.min.js'),
     ('node_modules/prismjs/plugins/autoloader/prism-autoloader.min.js', f'{LIB}/prism/prism-autoloader.min.js'),
     ('node_modules/mermaid/dist/mermaid.min.js', f'{LIB}/mermaid/mermaid.min.js'),
-    ('node_modules/gitalk/dist/gitalk.css', f'{LIB}/gitalk/gitalk.css'),
-    ('node_modules/gitalk/dist/gitalk.min.js', f'{LIB}/gitalk/gitalk.min.js'),
 ]
 
 # Directories to copy (fontawesome webfonts referenced by all.min.css)

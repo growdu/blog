@@ -498,6 +498,8 @@ mark_readonly();     /* :1632 —— 把内核映射改成只读 */
 > 交棒逻辑全部收进了 `kernel_init` 函数体里，由 `run_init_process`（`:1529`）逐个尝试。
 > 所以你想改「内核起来之后跑什么」，改 `kernel_init` 或者 `rdinit=` 启动参数，别去找 `init_post`。
 
+假设只有 /sbin/init 无法执行。在[寻找 PID 1 的程序](/labs/linux-kernel/#init)里比较默认搜索和显式指定 init= 两条路径，观察任务编号有没有改变。
+
 ## 2.9 initcall：内核自己的「插件化」初始化
 
 内核里有几千个子系统要做自己的初始化：驱动要 probe、文件系统要注册、网络栈要建队列。

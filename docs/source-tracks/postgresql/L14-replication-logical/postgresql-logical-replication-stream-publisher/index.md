@@ -198,7 +198,7 @@ sequenceDiagram
     participant WAL as WAL / walreader
     participant RB as Reorder Buffer
     participant Output as pgoutput 插件
-    plugin_plugin as logical.proto
+    participant plugin_plugin as logical.proto
     participant Sub as 订阅端
 
     User->>WAL: BEGIN
@@ -1764,7 +1764,7 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    A[一条 INSERT t(1, 'a')] --> B[约 30-100 字节]
+    A["一条 INSERT t(1, 'a')"] --> B[约 30-100 字节]
     B --> C[logical_decoding_work_mem=64KB]
     C --> D[平均 1-2 条变更就会超过]
     D --> E[每事务触发 1+ 次 stream]

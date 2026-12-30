@@ -382,6 +382,8 @@ CREATE AGGREGATE sum(vector) (
 那个本来是 `+` 算子的实现。**`COMBINEFUNC` 也是 `vector_add`**，
 因为「合并两个和」和「加两个向量」是同一件事。
 
+一个 worker 拿到一行，另一个拿到两行。[合并两个向量平均状态](/labs/pgvector/#average)，再和直接平均两个局部均值的结果对照。
+
 ## 9.9 私有函数：给 opclass 用的那些
 
 有一类函数既不是 I/O、也不是用户 API，

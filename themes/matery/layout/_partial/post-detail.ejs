@@ -182,10 +182,8 @@
         <p class="read-fairy-card__text">你好厉害</p>
     </div>
 
-    <% if (theme.gitalk && theme.gitalk.enable) { %>
-        <%- partial('_partial/related-posts') %>
+    <%- partial('_partial/related-posts') %>
     <%- partial('_partial/gitalk-card') %>
-    <% } %>
 
     <%- partial('_partial/post-actions') %>
 

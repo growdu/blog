@@ -24,6 +24,34 @@
   ],
   "recommended_start_series": "L1",
   "related_collections": [],
-  "updated_at": "2026-12-11",
-  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。"
+  "updated_at": "2026-12-30",
+  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。",
+  "series_topics": {
+    "L2": {
+      "labs": [
+        {
+          "text": "MON 多数派",
+          "href": "/labs/ceph/#quorum"
+        }
+      ],
+      "exercise": {
+        "question": "网络分区后，两侧都能更新集群状态吗？",
+        "task": "固定 A 侧有两个 MON，把成员总数由四改为五。",
+        "answer": "四成员对半分时双方都不到三票；五成员分成二和三时，只有 B 侧够票。"
+      }
+    },
+    "L5": {
+      "labs": [
+        {
+          "text": "RBD 跨对象写",
+          "href": "/labs/ceph/#rbd"
+        }
+      ],
+      "exercise": {
+        "question": "同样写 8 KiB，什么时候要拆成两次对象写？",
+        "task": "从 4092 KiB 开始，分别写 4 KiB 和 8 KiB。",
+        "answer": "4 KiB 恰好写到对象末尾；8 KiB 要拆为两段，每个对象各写 4 KiB。"
+      }
+    }
+  }
 }

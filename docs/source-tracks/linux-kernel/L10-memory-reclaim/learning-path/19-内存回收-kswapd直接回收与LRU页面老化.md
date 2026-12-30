@@ -384,6 +384,8 @@ flowchart TD
     G -->|是| H[prepare_kswapd_sleep 睡下]
 ```
 
+同样剩十个空闲页，为什么一边继续睡，另一边接着回收？在[回收水位](/labs/linux-kernel/#watermark)里只切换后台原先的状态。
+
 ## 19.4 直接回收：卡住的是你自己的业务线程
 
 kswapd 来不及的时候，**当前正在分配的线程自己下场回收**。

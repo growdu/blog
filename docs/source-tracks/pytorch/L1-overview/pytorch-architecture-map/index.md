@@ -592,6 +592,8 @@ sequenceDiagram
 autograd 引擎沿前向记的图把梯度传回每个 `Parameter`，
 最后 Python 侧的 `.grad` 更新——整条合集要拆开的就是这两个方向。
 
+给 [Linear 前向](/labs/pytorch/#linear)一行三个特征，再去掉偏置。输出哪两个数会变？把输入长度改成 2，又会停在哪一步？
+
 ---
 
 ## 六、为什么是这些层（取舍）

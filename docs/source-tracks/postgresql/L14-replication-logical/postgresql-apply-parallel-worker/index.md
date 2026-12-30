@@ -60,19 +60,19 @@ sequenceDiagram
 ```mermaid
 flowchart TB
     subgraph Pub[Publisher 端]
-        WAL[WAL 流]::: pub
+        WAL[WAL 流]:::pub
     end
 
     subgraph Sub[Subscriber 端]
         Net[流复制协议]
-        AL[Apply Launcher<br/>bgworker]::: sub
-        Leader[Apply Worker<br/>leader]::: sub
-        PA1[PA Worker 1]::: pa
-        PA2[PA Worker 2]::: pa
-        PA3[PA Worker N]::: pa
+        AL[Apply Launcher<br/>bgworker]:::sub
+        Leader[Apply Worker<br/>leader]:::sub
+        PA1[PA Worker 1]:::pa
+        PA2[PA Worker 2]:::pa
+        PA3[PA Worker N]:::pa
     end
 
-    DB[(Subscriber DB)]::: db
+    DB[(Subscriber DB)]:::db
 
     WAL --> Net --> AL --> Leader
     Leader -->|shm_mq 数据通道| PA1
@@ -558,13 +558,13 @@ pa_unlock_stream(xid);
 
 ```mermaid
 flowchart LR
-    A[ParallelApplyWorkerPool<br/>HTAB]::: root --> B{key = xid}
-    B --> C1[ParallelApplyWorkerInfo #1]::: warm
-    B --> C2[ParallelApplyWorkerInfo #2]::: warm
-    B --> C3[ParallelApplyWorkerInfo #3]::: warm
-    C1 --> D1[in_use: true<br/>xid: 1234]::: hot
-    C2 --> D2[in_use: false<br/>可复用]::: ok
-    C3 --> D3[in_use: true<br/>xid: 5678]::: hot
+    A[ParallelApplyWorkerPool<br/>HTAB]:::root --> B{key = xid}
+    B --> C1[ParallelApplyWorkerInfo #1]:::warm
+    B --> C2[ParallelApplyWorkerInfo #2]:::warm
+    B --> C3[ParallelApplyWorkerInfo #3]:::warm
+    C1 --> D1[in_use: true<br/>xid: 1234]:::hot
+    C2 --> D2[in_use: false<br/>可复用]:::ok
+    C3 --> D3[in_use: true<br/>xid: 5678]:::hot
     classDef root fill:#dcfce7,stroke:#15803d
     classDef warm fill:#dbeafe,stroke:#1d4ed8
     classDef hot fill:#fee2e2,stroke:#dc2626

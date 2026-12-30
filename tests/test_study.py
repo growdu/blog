@@ -1,0 +1,100 @@
+"""Exercise the same model join used by the site, including a mounted build."""
+import json
+from pathlib import Path
+import runpy
+import sys
+from urllib.parse import unquote
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT/'tools'))
+sys.path.insert(0, str(ROOT/'src'))
+from blog_builder import study
+from site_root import rooted_path
+
+
+def test_registered_models_and_reading_paths_on_mirror(monkeypatch):
+    monkeypatch.setattr(study, 'rooted_path', lambda p: rooted_path(p, root='/blog'))
+    labs, pages, syllabus = study.build()
+    collections, series, articles = study.registry()
+    assert len(pages) == len(articles)
+    assert set(syllabus['courses']) == set(series)
+    assert {lab['collection'] for lab in labs} == {
+        p.parent.name for p in (ROOT/'themes/matery/source/labs').glob('*/simulation.js')}
+    assert len({lab['id'] for lab in labs}) == len(labs)
+    assert study.INTRO == {lab['id'] for lab in labs if lab['recommended']}
+    for lab in labs:
+        assert lab['branches'] > 1 and lab['steps'] > 0 and lab['question']
+        assert lab['url'].startswith('/blog/labs/')
+        assert lab['articles']
+        for article in lab['articles']:
+            assert article['url'] in syllabus['courses'][article['group']]['articles']
+        assert lab['readings'] and all(r['url'].startswith('/blog/learning/') for r in lab['readings'])
+    assert sum(len(l['readings']) for l in labs) == sum(
+        len(s.get('labs', [])) for c in collections.values() for s in c.get('series_topics', {}).values())
+    for entry in pages.values():
+        urls = [item['url'] for item in entry['links']]
+        assert len(urls) == len(set(urls)) and entry['url'] not in urls
+        assert all(url.startswith('/blog/') and not url.startswith('/blog/blog/') for url in urls)
+    for track in json.loads((ROOT/'data/learning-path.json').read_text())['tracks']:
+        for rule in track.get('spine', []):
+            if rule.get('next'):
+                page, = [p for path, p in pages.items() if path.split('/', 3)[3] == rule['path_exact']]
+                link = page['links'][0]
+                assert link['label'] == '主线下一章'
+                assert unquote(link['url']).endswith('/'+rule['next']+'/')
+    links = {p['url']: {e['url']: e['label'] for e in p['links']} for p in pages.values()}
+    for a, kind, b in study.read(study.KB/'relations/bridges.json'):
+        source = articles[a]['url']
+        if kind == 'experiment':
+            assert links[source]['/blog/labs/'+b.replace('.', '/#')] == '动手验证'
+        else:
+            target = articles[b]['url']
+            assert (links[source][target], links[target][source]) == study.RELATIONS[kind]
+
+
+def test_lab_origins_duplicates_and_orphans():
+    model = dict(title='demo', question='?', series='L1', options=['yes','no'], steps=3)
+    series = {name: {'title':name} for name in ['a/L1','b/L2']}
+    owner = {'text':'demo', 'href':'/labs/a/#one'}
+    other = {'text':'demo', 'href':'/labs/a/?from=b/L2#one'}
+    registered = [owner]
+    cols = {'a': {'title':'A', 'series_topics':{'L1':{'labs':registered}}},
+            'b': {'title':'B', 'series_topics':{'L2':{'labs':[other]}}}}
+    models = {'a.one':model}
+    labs, _ = study.catalog(cols, series, models)
+    assert len(labs['a.one']['readings']) == 2
+    with pytest.raises(ValueError, match='没有登记'):
+        study.catalog(cols, series, {**models, 'a.missing':model})
+    with pytest.raises(ValueError, match='归属冲突'):
+        study.catalog(cols, series, {'a.one':dict(model, series='L2')})
+    registered.append(owner)
+    with pytest.raises(ValueError, match='归属冲突'):
+        study.catalog(cols, series, models)
+    registered.pop()
+    other['href'] = '/labs/a/?from=a/L1#one'
+    with pytest.raises(ValueError, match='来源不匹配'):
+        study.catalog(cols, series, models)
+
+
+def test_page_guard_rejects_empty_or_misconfigured_pages():
+    check = runpy.run_path(str(ROOT/'tools/verify-site.py'))['check_page']
+    marker = 'id="study-article"'
+    sw = "<script>navigator.serviceWorker.register('/blog/sw.js')</script>"
+    page = '<body><div id="articleContent"> <code>clientSecret: example</code></div><section '+marker+'></section>'+sw+'</body>'
+    check(page, marker, '/blog/sw.js')
+    for broken in [page.replace('<code>clientSecret: example</code>', '\n'),
+                   page.replace(sw,sw+sw), page.replace('/blog/sw.js','/sw.js'),
+                   page.replace(marker,''), page+'<body></body>',
+                   page+'<script>const options={clientSecret: null}</script>']:
+        with pytest.raises(ValueError):
+            check(broken, marker, '/blog/sw.js')
+
+
+def test_empty_heading_cannot_consume_the_only_paragraph(tmp_path, monkeypatch):
+    process = runpy.run_path(str(ROOT/'tools/sync-hexo.py'))['process']
+    monkeypatch.setitem(process.__globals__, 'POSTS', str(tmp_path))
+    rel = 'source-tracks/engineering/L2-tooling/assemble-work/readme.md'
+    assert process(str(ROOT/'docs'/rel), {}, {})
+    assert 'This is about assemble.' in (tmp_path/rel).read_text().split('---',2)[2]

@@ -27,7 +27,7 @@ PG 8.0 (2005) 之前没有内置加密函数。**pgcrypto 是 2000 年进入 con
 
 ```mermaid
 mindmap
-  root((PG 加密层级))
+root((PG 加密层级))
   应用层
     应用代码加密
     KMS 密钥管理
@@ -46,7 +46,7 @@ mindmap
 
 ```mermaid
 mindmap
-  root((pgcrypto 5 大能力))
+root((pgcrypto 5 大能力))
   摘要
     md5 / sha1 / sha224 / sha256 / sha384 / sha512
   对称加密

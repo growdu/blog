@@ -69,11 +69,11 @@
 
 ```bash
 npm run sync      # docs → source：内容编译 + 合集页 + 成长路线页 + 知识树
-npm run build     # hexo generate + 建搜索索引：构建站点到 public/
+npm run build:public  # 自动先 sync，再生成、索引和验收（Node 22，先 npm ci）
 npm run server    # 本地预览
 ```
 
-`npm run sync` 会依次跑 `tools/sync-hexo.py`、`tools/build-learning-path.py`、`tools/build-journey.py`、`tools/build-knowledge.py runtime`、`tools/build-knowledge.py pages`、`tools/build-updates.py`、`tools/build-reading-rank.py build`。**改了 `docs/` 或 `data/` 就要跑一次**，否则 `source/` 与页面停留在上一版。
+`npm run sync` 会依次跑 `tools/sync-hexo.py`、`tools/build-learning-path.py`、`tools/build-journey.py --check`、`tools/build-journey.py`、`tools/build-knowledge.py runtime`、`tools/build-knowledge.py pages`、`tools/build-updates.py`、`tools/build-reading-rank.py build`、`tools/build-study.py`。**改了 `docs/` 或 `data/` 就要跑一次**，否则 `source/` 与页面停留在上一版。
 
 ### 3.2 链接闸门
 
@@ -83,7 +83,7 @@ python3 tools/check-internal-links.py               # 两边都查（产物侧�
 ```
 
 母稿侧断一条就退出码 1，`tests/test_internal_links.py` 也会红（它把「母稿侧零断链」钉住了）。
-产物侧扫的是 `public/` —— 它可能是**上一版**产物（改了 `docs/` 没重跑）。尺子把产物侧的断链分两堆：**母稿里还在用**的（要修的缺陷）与**母稿里已无出处**的（多半是上一版，先跑 `npm run sync && npm run build` 再看这批）。判据是**内容**不是时间戳 —— 文件被 `touch` 过、内容没变，不算过期。
+产物侧扫的是 `public/` —— 它可能是**上一版**产物（改了 `docs/` 没重跑）。尺子把产物侧的断链分两堆：**母稿里还在用**的（要修的缺陷）与**母稿里已无出处**的（多半是上一版，先跑 `npm run build:public` 再看这批）。判据是**内容**不是时间戳 —— 文件被 `touch` 过、内容没变，不算过期。
 尺子只认**渲染出来的链接**：代码块与行内代码里的 markdown 不是链接（`blank_code()` 会抹掉它们），别把它们当死链。
 
 ### 3.3 内容结构的两根轴
@@ -123,7 +123,7 @@ python3 tools/review-check.py docs/         # 审校信号：给改稿排优先�
 用法是拿它的输出给「先改哪几篇」排优先级，改完的稿子写一份审校记录
 到 `review/source-tracks/`（规范见 [review/README.md](review/README.md)）。
 
-CI 的两个工作流各管一段：[`hexo.yml`](.github/workflows/hexo.yml) 构建部署 · [`site-guard.yml`](.github/workflows/site-guard.yml) 根级 `tests/`（**不阻塞部署**，挂了只报注解）。
+[`hexo.yml`](.github/workflows/hexo.yml) 先调用 [`site-guard.yml`](.github/workflows/site-guard.yml)；守卫通过后才会分站调用 [`deploy-site.yml`](.github/workflows/deploy-site.yml)。发布前核对[部署手册](.github/DEPLOYMENT.md)。模板直接改 `themes/matery/`，`tools/patch-theme.py` 不再注入模板。
 
 ---
 
@@ -188,7 +188,7 @@ CI 的两个工作流各管一段：[`hexo.yml`](.github/workflows/hexo.yml) 构
 
 1. `data/learning-path.json` —— 合集里加系列（`id`、`dir`、`title`、`goal`、`match`）。**先想清楚加在哪一层**：当前合集放 `tracks`，历史合集放 `history.tracks`（`history.tracks` 里的合集不出现在首页，但文章照样归类、照样有 `/learning/<id>/` 页面）。
 2. `docs/source-tracks/<合集>/<新系列>/_index.md` —— 新建分类页（`title` / `description` / `cascade.categories` / `tags`）。
-3. `data/knowledge/content/` 知识树 —— **新开一个系列**：建 `content/series/<合集>-<系列>.json`，并把系列 id 登进 `content/collections/<合集>.json` 的 `series_order`（结构变更跑一遍 `bootstrap` 也能派生，策展字段保留）；**系列内加子阶段**：进该系列文件的 `stages` 数组。文档登记的 `stage_id` 引用它们，漏了系列页与面包屑就断引用。**合集写了 `series_topics`**（当前：`llm-dev` 全部系列、`logical-replication` L1–L7）：新系列要补一份 `series_topics.<系列>`（`series_groups` 或 `topic_groups`），往已有系列加文章要往对应主题组 `docs` 里加 `{id, tag}` —— 漏了 `build-knowledge.py pages` 直接报错。
+3. `data/knowledge/content/` 知识树 —— **新开一个系列**：建 `content/series/<合集>-<系列>.json`，并把系列 id 登进 `content/collections/<合集>.json` 的 `series_order`（结构变更跑一遍 `bootstrap` 也能派生，策展字段保留）；**系列内加子阶段**：进该系列文件的 `stages` 数组。文档登记的 `stage_id` 引用它们，漏了系列页与面包屑就断引用。**合集写了 `series_topics`**（以各合集 JSON 为准）：新系列要补一份 `series_topics.<系列>`（`series_groups` 或 `topic_groups`），往已有系列加文章要往对应主题组 `docs` 里加 `{id, tag}` —— 漏了 `build-knowledge.py pages` 直接报错。
 4. `data/journey.json` —— 把这个系列**恰好**归到一期。
 5. `data/date-overrides.json` —— 新文章的首次提交日期。
 6. **系列数** —— 本文件 §3.3 与 [README.md](README.md) 里写的系列总数，以及 `tests/test_journey_path.py` 里的字面量，一起改。
@@ -210,7 +210,7 @@ python3 tools/build-journey.py --check             # 改了规则表或日期表
 python3 -m pytest tests/ -q                        # 改了站点结构或根级逻辑
 ```
 
-**验证豁免**：这次提交如果**只是给已有合集的已有系列加文档**——没开新合集或新系列（§5.2 的八处接线没触发）、没碰主题与代码——上面的本地验证整套免跑，写完直接提交。两条边界：① §5.1 第 4–5 步的登记与日期固化**照做**，那属于「写完」，不属于验证；② 知识树一致性测试在 CI 必跳过、只有本机能跑，登记漏了 CI 不会红——豁免省的是验证，不是登记。
+**验证豁免**：这次提交如果**只是给已有合集的已有系列加文档**——没开新合集或新系列（§5.2 的八处接线没触发）、没碰主题与代码——上面的本地验证整套免跑，写完直接提交。两条边界：① §5.1 第 4–5 步的登记与日期固化**照做**，那属于「写完」，不属于验证；② CI 会先构建再对照知识树，登记漏了会阻塞部署——豁免省的是验证，不是登记。
 
 **交付前自查**：
 
@@ -231,7 +231,7 @@ python3 -m pytest tests/ -q                        # 改了站点结构或根级
 | 在 `docs/` 下建了 `tests/`、`plans/`、`build/`、`frames/` 之类的目录 | 整棵目录被编译层**静默排除**，文章不会出现在站上 | 这些目录名按**目录名**被排除（不按文件名）；工程内部文档放仓库根或 `review/` |
 | 提交之前跑 `capture-dates.py --out` | 新文章没有提交历史，日期被钉在 2024-01-01 | 先 commit，再固化日期，amend 回去 |
 | 在 `docs/` 里加 `_index.md` 当文章 | 它是分类页，不是文章 | 文章用别的文件名 |
-| 改了 `themes/matery/_config.yml` | 下次 `patch-theme.py` 或换主题就没了 | 改 `_config.matery.yml` |
+| 改了 `themes/matery/_config.yml` | 换主题时会被上游默认值覆盖 | 改 `_config.matery.yml` |
 
 ---
 

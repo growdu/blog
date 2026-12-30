@@ -32,6 +32,151 @@
   ],
   "recommended_start_series": "L01",
   "related_collections": [],
-  "updated_at": "2026-12-11",
-  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。"
+  "updated_at": "2026-12-30",
+  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。",
+  "series_topics": {
+    "L02": {
+      "labs": [
+        {
+          "text": "寻找 PID 1 的程序",
+          "href": "/labs/linux-kernel/#init"
+        }
+      ],
+      "exercise": {
+        "question": "根文件系统里缺了 /sbin/init，启动一定会中止吗？",
+        "task": "只让第一个候选程序不可执行，比较默认搜索和显式指定 init=。",
+        "answer": "默认搜索会继续试 /etc/init；明确指定的程序失败时则中止启动。"
+      }
+    },
+    "L03": {
+      "labs": [
+        {
+          "text": "写时复制",
+          "href": "/labs/linux-kernel/#cow"
+        }
+      ],
+      "exercise": {
+        "question": "子任务逐页写入，父任务能看到几个改动？",
+        "task": "子任务修改三个不同页，比较 fork 和共享地址空间的 clone。",
+        "answer": "私有映射会复制三页，父任务仍读原值；共享地址空间时不为此次写入复制数据页，双方看到相同修改。"
+      }
+    },
+    "L04": {
+      "labs": [
+        {
+          "text": "延迟探测",
+          "href": "/labs/linux-kernel/#probe"
+        }
+      ],
+      "exercise": {
+        "question": "设备与驱动已经匹配，为什么还没有完成绑定？",
+        "task": "只观察两轮，再把观察窗口放宽到四轮，比较资源未就绪与永久错误。",
+        "answer": "延迟探测在资源就绪后有机会成功；永久错误不会因为多看两轮而自动重试。"
+      }
+    },
+    "L05": {
+      "labs": [
+        {
+          "text": "GPU 作业依赖",
+          "href": "/labs/linux-kernel/#fence"
+        }
+      ],
+      "exercise": {
+        "question": "提交已经返回，GPU 作业何时才算完成？",
+        "task": "提交后第 3 ms 观察两种作业，再推进到第 6 ms。",
+        "answer": "无依赖作业在第 3 ms 完成；等待前序的作业此时才能开始，到第 6 ms 才完成。"
+      }
+    },
+    "L06": {
+      "labs": [
+        {
+          "text": "脏页回写",
+          "href": "/labs/linux-kernel/#writeback"
+        }
+      ],
+      "exercise": {
+        "question": "四页 write 都成功，此刻断电能保住几页新内容？",
+        "task": "只让后台完成一页，在是否等待 fsync 成功两种条件下模拟掉电。",
+        "answer": "只等 write 返回时，本例仅一页持久化；等 fsync 成功后四页都能恢复。"
+      }
+    },
+    "L07": {
+      "labs": [
+        {
+          "text": "序号锁读快照",
+          "href": "/labs/linux-kernel/#sequence"
+        }
+      ],
+      "exercise": {
+        "question": "读完两个字段时序号是偶数，能直接用吗？",
+        "task": "让写者完成一次更新，分别放在两次读之间和序号验证之后。",
+        "answer": "两次读之间的写入令序号从 2 变成 4，虽是偶数仍须重读。验证完成后才更新则可以接受一致的旧值。"
+      }
+    },
+    "L08": {
+      "labs": [
+        {
+          "text": "eventfd 计数",
+          "href": "/labs/linux-kernel/#eventfd"
+        }
+      ],
+      "exercise": {
+        "question": "通知累积了多次，一次 read 能取走几个？",
+        "task": "连续写三次 1，只读一次，比较普通模式和信号量模式。",
+        "answer": "普通读取返回 3 后清零；信号量读取只取 1，留下 2，仍然可读。"
+      }
+    },
+    "L09": {
+      "labs": [
+        {
+          "text": "分层任务配额",
+          "href": "/labs/linux-kernel/#pids"
+        }
+      ],
+      "exercise": {
+        "question": "子组 pids.current 还没到上限，fork 为什么失败？",
+        "task": "子组有四个任务，兄弟组从一个增加到三个，再试创建。",
+        "answer": "子组试加到五仍合法，但父组从七加到八超过上限，两层都要回滚。"
+      }
+    },
+    "L10": {
+      "labs": [
+        {
+          "text": "回收水位",
+          "href": "/labs/linux-kernel/#watermark"
+        }
+      ],
+      "exercise": {
+        "question": "空闲页已经高过 low，kswapd 还需要继续回收吗？",
+        "task": "空闲页固定为 10，只改变 kswapd 之前是休眠还是正在工作。",
+        "answer": "10 大于 low=8 却未超过 high=12，不必唤醒休眠者，已在回收的后台则继续工作。"
+      }
+    },
+    "L12": {
+      "labs": [
+        {
+          "text": "两层地址转换",
+          "href": "/labs/linux-kernel/#ept"
+        }
+      ],
+      "exercise": {
+        "question": "客体页表已经找到物理页，CPU 能直接访问宿主内存吗？",
+        "task": "把虚拟地址从 3 KiB 移到 4 KiB，分别去掉客体映射和第二层映射。",
+        "answer": "跨页后若客体页表缺项，先发生客体缺页；客体映射有效而第二层缺项，才触发 EPT violation。"
+      }
+    },
+    "L13": {
+      "labs": [
+        {
+          "text": "令牌不足时",
+          "href": "/labs/linux-kernel/#tokens"
+        }
+      ],
+      "exercise": {
+        "question": "令牌只够半个包，整形与限速丢弃有什么区别？",
+        "task": "空闲 4 ms 后送来 600 B 的包，再把空闲时间调到 6 ms。",
+        "answer": "4 ms 只攒了 400 B，整形还需等 2 ms，超限丢弃则不等待；6 ms 时两者都直接放行。"
+      }
+    }
+  }
 }

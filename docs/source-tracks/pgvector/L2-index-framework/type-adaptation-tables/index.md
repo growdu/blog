@@ -143,6 +143,8 @@ HNSW 的元页要存维度数，元素元组要存向量本身。
 **这三个数字是同一个约束的三种表达：元组必须放得进一页。**
 `HNSW_MAX_DIM` 的单位其实是「字节预算 ÷ 每元素字节数」。
 
+给 `vector` 和 `halfvec` 各建一个 3072 维的列。[HNSW 维度实验](/labs/pgvector/#dimensions)把列声明与索引检查拆开，哪一步才会出现不同结果？
+
 ### 3.2.3 `dimensions`：取维度数的函数
 
 `Datum (*dimensions) (PG_FUNCTION_ARGS)` —— 传入一个值，返回它的维度数。

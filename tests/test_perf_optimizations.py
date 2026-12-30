@@ -87,17 +87,9 @@ def test_prism_javascript_is_only_loaded_for_pages_with_code():
 
 
 def test_prism_block_appears_exactly_once():
-    """同一个页面里不能出现两份 prism 脚本。
-
-    ``patch-theme.py`` 会在构建时把注入块先删掉再重新插一遍，所以仓库里
-    留下的那份必须和它注入的形态一致，否则会出现两份（这里踩过一次：
-    改了仓库里的那份，没改脚本注入的那份，构建后两份并存）。
-    """
-    layout = _read(LAYOUT_EJS)
-    marker = "<script src=\"<%= url_for('/lib/prism/prism-core.min.js') %>\"></script>"
-    assert layout.count(marker) == 1, "layout.ejs 里的 prism 脚本不止一份"
-    patch = _read(PATCH_THEME)
-    assert patch.count(marker) == 1, "patch-theme.py 里注入的 prism 脚本不止一份"
+    marker = '/lib/prism/prism-core.min.js'
+    assert _read(LAYOUT_EJS).count(marker) == 1
+    assert marker not in _read(PATCH_THEME)
 
 
 def test_mermaid_style_stays_unconditional():
@@ -116,20 +108,9 @@ def test_mermaid_style_stays_unconditional():
     )
 
 
-def test_patch_theme_mirrors_the_prism_guard():
-    """``patch-theme.py`` 是主题改动的源头，它也必须带同样的条件。
-
-    现在 head.ejs 里有 og:title，patch-theme 的注入会被跳过；等哪天
-    head.ejs 被重写、注入重新生效时，条件得已经在那里了。
-    """
-    text = _read(PATCH_THEME)
-    assert "/libs/prism/prism.min.css" in text
-    assert _guarded_by_has_code(text, "/libs/prism/prism.min.css"), (
-        "patch-theme.py 注入的 prism 样式表没有按需加载的条件"
-    )
-
-
-# --- 脚本加载：第三方脚本 defer，jQuery 保持同步 ----------------------------
+def test_theme_sync_never_injects_prism():
+    assert 'prism.min.css' not in _read(PATCH_THEME)
+    assert _guarded_by_has_code(_read(HEAD_EJS), '/libs/prism/prism.min.css')
 
 
 def test_typed_js_is_deferred_and_initialised_on_dom_ready():

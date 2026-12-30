@@ -344,6 +344,8 @@ SumBackward 产出的梯度张量一路 `move` 到 AccumulateGrad，
 中途没有任何一次复制。只有真正有分支的节点才付「相加」的代价——
 代价付在最需要它的地方。
 
+取 `x = -2`，把 `x² + 3x` 的[两路梯度](/labs/pytorch/#backward)分别算一次。试试只对第二项的 x 做 detach，前向结果和最终梯度各变了多少？
+
 ---
 
 ## 六、落点：AccumulateGrad 的偷取判据

@@ -163,15 +163,15 @@ base/<db_oid>/
 
 ```mermaid
 mindmap
-  root((Columnar 压缩))
+root((Columnar 压缩))
   类型
     Delta-of-delta
     Gorilla XOR
     RLE
     Dictionary
   通用
-    pglz (默认)
-    zstd (PG 14+)
+    pglz（默认）
+    zstd（PG 14+）
   自适应
     每 stripe 自适应
     每列独立选择

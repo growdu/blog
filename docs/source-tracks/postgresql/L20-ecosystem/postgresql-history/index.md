@@ -595,7 +595,7 @@ mindmap
       测试周期重新算
     生态扩展
       云厂商发布新节点
-      商业 PG (EDB / RedHat) 同步更新
+      商业 PG（EDB / RedHat） 同步更新
       工具链升级
     稳定 vs 创新
       minor release 只修 bug
@@ -780,8 +780,8 @@ flowchart TB
     A --> F["SPI<br/>法律实体<br/>2003 成立"]
 
     B -.->|"投票 / -1 veto"| G["新特性 commit 权"]
-    C -.->"提交评审"| G
-    D -.->"提交 patch"| G
+    C -.->|"提交评审"| G
+    D -.->|"提交 patch"| G
 
     style A fill:#dcfce7,stroke:#15803d
     style B fill:#dbeafe,stroke:#1d4ed8

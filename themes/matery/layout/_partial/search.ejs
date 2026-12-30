@@ -2,48 +2,44 @@
 <div id="searchModal" class="modal">
     <div class="modal-content">
         <div class="search-header">
-            <span class="title"><i class="fas fa-search"></i>&nbsp;&nbsp;<%= __('search') %></span>
-            <input type="search" id="searchInput" name="s" placeholder="<%= __('searchTip') %>"
-                   class="search-input">
+            <label for="searchInput" class="title"><i class="fas fa-search"></i>&nbsp;&nbsp;<%= __('search') %></label>
+            <input type="search" id="searchInput" name="s" placeholder="搜文章、合集、系列、实验，或输入函数名"
+                   class="search-input" maxlength="120" autocomplete="off">
         </div>
-        <div id="searchResult"></div>
+        <div id="searchResult" aria-live="polite"></div>
     </div>
 </div>
-
-<script defer src="<%- url_for('/libs/minisearch/minisearch.min.js') %>"></script>
-<%# 分词器与索引配置：构建期（tools/build-search-index.js）与浏览器共用一份。
-    两边切法不一致的话，查询词切不出索引里的词，索引再大也搜不到。 %>
-<script src="<%- url_for('/js/search-tokenize.js') %>"></script>
+<style>
+    #searchResult { margin: 0; overflow-wrap: anywhere; }
+    #searchResult .search-group { margin: 1.25rem 0 .25rem; font-size: 1.05rem; font-weight: 600; }
+    #searchResult .search-result-list { margin: 0; }
+    #searchResult summary { cursor: pointer; padding: .5rem 0; }
+    #searchResult .search-status { font-size: .9rem; margin: .5rem 0; }
+    body.DarkMode #searchModal .search-header .title, body.DarkMode #searchResult .search-result-list { color: #ccd6df; }
+</style>
+<%# template 内的资源不预取，但能和普通脚本一样经 asset-version.js 加上内容版本号。 %>
+<template id="searchAssets">
+    <script src="<%- url_for('/js/search-worker.js') %>"></script>
+    <script src="<%- url_for('/libs/minisearch/minisearch.min.js') %>"></script>
+</template>
+<script id="searchTokenizer" defer src="<%- url_for('/js/search-tokenize.js') %>"></script>
 <script type="text/javascript">
 $(function () {
-    // ============ MiniSearch-powered local search ============
-    // Features vs the legacy indexOf search:
-    //   - Fuzzy match (tolerate typos / missing chars)
-    //   - Prefix match (typing '分布' hits '分布式系统')
-    //   - Chinese bigram tokenization (no space-separated segmentation needed)
-    //   - Multi-keyword AND (each whitespace-separated token must match)
-    //   - Title / tags / categories boosted above body content
-    //   - Highlighting of matched terms in the snippet
-    //
-    // **索引在构建期就建好了**（tools/build-search-index.js → search-index.json，
-    // 1.22 MB gzip）。原来这里现下 18 MB 的 search.json 再在主线程建索引，
-    // 实测冻结 13.2 秒 —— 用户看到的是「搜索卡死了」。现在浏览器只做
-    // loadJSON（实测 1.25 秒，一次会话只付一次），每次查询 3-20 毫秒。
-
     var $input = document.getElementById('searchInput');
     var $resultContent = document.getElementById('searchResult');
-
-    // 构建期建好的索引；拿不到时退回 search.json 现建（慢，但还能搜）。
     var INDEX_URL = '<%- url_for("/search-index.json") %>';
     var FULL_URL = '<%- url_for("/search.json") %>';
-    // 输入防抖：每敲一个字就跑一次检索没有必要，而且长查询本来就贵。
-    var DEBOUNCE_MS = 200;
-
-    // Bail out gracefully if the library failed to load (offline / CDN blocked).
-    if (typeof MiniSearch === 'undefined') {
-        $resultContent.innerHTML = '<p class="search-empty">搜索库加载失败，请刷新页面重试。</p>';
-        return;
+    var LITE_URL = '<%- url_for("/search-lite.json") %>';
+    var assets = document.getElementById('searchAssets');
+    function assetUrl(path) {
+        var script = assets && assets.content && assets.content.querySelector('script[src^="' + path + '"]');
+        return script ? script.getAttribute('src') : path;
     }
+    var WORKER_URL = assetUrl('<%- url_for("/js/search-worker.js") %>');
+    var LIB_URL = assetUrl('<%- url_for("/libs/minisearch/minisearch.min.js") %>');
+    var tokenizer = document.getElementById('searchTokenizer');
+    var DEBOUNCE_MS = 200;
+    var labels = { article: '文章', collection: '合集', series: '系列', lab: '实验' };
 
     function escapeRe(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
     function escapeHtml(s) {
@@ -52,225 +48,187 @@ $(function () {
         });
     }
 
-    // Strip HTML tags from raw post content so the snippet is plain text.
-    function stripHtml(s) {
-        if (!s) return '';
-        return String(s).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-    }
-
-    // Build a highlighted snippet around the first occurrence of any keyword.
-    // Returns {html, found}; html is empty if no keyword matched.
-    function buildSnippet(content, keywords, ctxBefore, ctxAfter) {
-        if (!content) return { html: '', found: false };
-        var lower = content.toLowerCase();
-        var firstIdx = -1;
-        for (var i = 0; i < keywords.length; i++) {
-            var idx = lower.indexOf(String(keywords[i] || '').toLowerCase());
-            if (idx !== -1 && (firstIdx === -1 || idx < firstIdx)) firstIdx = idx;
+    // 只在原文里匹配一次，分段转义。避免高亮标签、HTML 实体被后续词再次匹配。
+    function buildSnippet(content, keywords) {
+        if (!content) return '';
+        var text = String(content).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+        var words = keywords.filter(Boolean).sort((a, b) => b.length - a.length).slice(0, 32);
+        if (!words.length) return '';
+        var re = new RegExp(words.map(escapeRe).join('|'), 'gi');
+        var first = text.search(re);
+        if (first === -1) return '';
+        var start = Math.max(0, first - 30);
+        var slice = text.slice(start, first + 90);
+        var html = start ? '…' : '';
+        var pos = 0, m;
+        while ((m = re.exec(slice))) {
+            html += escapeHtml(slice.slice(pos, m.index)) + '<em class="search-keyword">' + escapeHtml(m[0]) + '</em>';
+            pos = re.lastIndex;
         }
-        if (firstIdx === -1) return { html: '', found: false };
-        var start = Math.max(0, firstIdx - ctxBefore);
-        var end = Math.min(content.length, firstIdx + ctxAfter);
-        var slice = (start > 0 ? '…' : '') + content.substring(start, end) + (end < content.length ? '…' : '');
-        var html = escapeRe(slice);
-        // Highlight keywords (longest first to avoid replacing substrings)
-        var sortedKw = keywords.slice().sort(function (a, b) { return b.length - a.length; });
-        sortedKw.forEach(function (kw) {
-            if (!kw) return;
-            var kwRe = new RegExp(escapeRe(kw), 'gi');
-            html = html.replace(kwRe, function (m) { return '<em class="search-keyword">' + m + '</em>'; });
-        });
-        return { html: html, found: true };
+        return html + escapeHtml(slice.slice(pos)) + (first + 90 < text.length ? '…' : '');
     }
 
-    var searchIndex = null;
-    var indexed = false;
-    var loadError = null;
-
-    // MiniSearch 存下来的字段是 **extractField 的输出**：categories / tags
-    // 在索引里是字符串（saveStoredFields 走的是同一个 extractField），
-    // 不是 search.json 里的数组。直接 .join() 会炸：
-    // 「r.categories.join is not a function」——线上唯一的检索入口就这么废了。
-    //
-    // 显示用的分类与标签用 asList 归一化：数组原样，字符串拆成单项，
-    // 两种都能渲染。
+    // MiniSearch 的 extractField 会把数组存成字符串；原始索引可能仍是数组。
     function asList(v) {
         if (v === null || v === undefined || v === '') return [];
         return Array.isArray(v) ? v : [String(v)];
     }
 
-    function render(query) {
-        var q = (query || '').trim();
-        if (!indexed) {
-            $resultContent.innerHTML = loadError
-                ? '<p class="search-empty">搜索索引加载失败：' + escapeHtml(loadError) + '</p>'
-                : '<p class="search-empty">搜索索引加载中…</p>';
-            return;
-        }
-        if (!q) { $resultContent.innerHTML = ''; return; }
-
-        var results;
-        try {
-            results = searchIndex.search(q, {
-                prefix: true,
-                // fuzzy: 0 = exact, 1 = very loose. Allow 1 edit for 4+ char
-                // queries, slightly stricter for short ones to avoid noise.
-                fuzzy: function (term) { return term.length >= 4 ? 0.2 : 0.3; },
-                combineWith: 'AND',
-                boost: { title: 4, tags: 3, categories: 2 },
-                maxFuzzy: 3
-            });
-        } catch (e) {
-            $resultContent.innerHTML = '<p class="search-empty">搜索出错：' + escapeHtml(e.message) + '</p>';
-            return;
-        }
-
-        if (!results || results.length === 0) {
-            $resultContent.innerHTML = '<p class="search-empty">未找到 "<strong>' + escapeHtml(q) + '</strong>" 的相关结果。</p>';
-            return;
-        }
-
-        var html = '<ul class="search-result-list">';
-        results.slice(0, 20).forEach(function (r) {
-            var url = r.url || ('/' + r.id);
-            var title = r.title || r.id;
-            // Highlight the actual terms MiniSearch matched (r.terms), falling
-            // back to the user's raw query so single-bigram noise still shows.
-            var tokens = (r.terms && r.terms.length) ? r.terms.slice() : [];
-            q.split(/\s+/).forEach(function (t) { if (t && tokens.indexOf(t) === -1) tokens.push(t); });
-            var snippet = buildSnippet(stripHtml(r.content || ''), tokens, 30, 90);
-            var cats = asList(r.categories).join(' · ');
-            var tags = asList(r.tags).join(' · ');
-
-            html += '<li class="search-result-item">';
-            html += '<a href="' + escapeHtml(url) + '" class="search-result-title">' + escapeHtml(title) + '</a>';
-            if (cats) html += '<span class="search-result-meta">' + escapeHtml(cats) + '</span>';
-            if (snippet.found) {
-                html += '<p class="search-result">' + snippet.html + '</p>';
-            }
-            if (tags) html += '<p class="search-result-tags">' + escapeHtml(tags) + '</p>';
-            html += '</li>';
-        });
-        html += '</ul>';
-        if (results.length > 20) {
-            html += '<p class="search-empty">仅显示前 20 条，共匹配 ' + results.length + ' 条结果。</p>';
-        }
-        $resultContent.innerHTML = html;
+    function card(r) {
+        var url = r.url || r.id;
+        if (!url || /^(?:[a-z]+:|\/\/)/i.test(url)) return '';
+        var root = INDEX_URL.slice(0, -'search-index.json'.length);
+        if (!url.startsWith(root)) url = root + url.replace(/^\/+/, '');
+        var tokens = (r.terms || []).concat(latestQuery.split(/\s+/));
+        var snippet = buildSnippet(r.content, tokens);
+        var cats = asList(r.categories || r.cat).join(' · ');
+        var tags = asList(r.tags).join(' · ');
+        var html = '<li class="search-result-item">';
+        html += '<a href="' + escapeHtml(url) + '" class="search-result-title">' + escapeHtml(r.title || r.id) + '</a>';
+        if (cats) html += '<span class="search-result-meta">' + escapeHtml(cats) + '</span>';
+        if (snippet) html += '<p class="search-result">' + snippet + '</p>';
+        if (tags) html += '<p class="search-result-tags">' + escapeHtml(tags) + '</p>';
+        return html + '</li>';
     }
 
-    // Lazy-load the index on first interaction (so it doesn't block
-    // page load on slow networks).
-    //
-    // 两条路：
-    //   1) /search-index.json —— 构建期建好的索引（tools/build-search-index.js），
-    //      0.9 MB gzip，loadJSON 一下就能用；
-    //   2) /search.json —— hexo 生成的全文索引（19 MB）。只有在第 1 条路
-    //      走不通时才用：慢（主线程建索引要十几秒），但总比搜不了强。
-    //
-    // 索引是「取回来再通知」而不是「取回来就返回」：请求在途时来的输入
-    // 不会各发一次请求，而是排在 waiters 里，索引就绪后一起渲染**最新**
-    // 那个查询词。
-    var loaded = false;      // 试过了（成功或失败都算）
-    var loading = false;     // 请求在途
-    var waiters = [];        // 索引就绪后要跑的回调
-    var latestQuery = '';
-
-    function finishLoad() {
-        loading = false;
-        loaded = true;
-        var list = waiters;
-        waiters = [];
-        for (var i = 0; i < list.length; i++) {
-            try { list[i](); } catch (e) { /* 一个回调炸了不该连累别的 */ }
-        }
-    }
-
-    function ensureIndex(cb) {
-        if (loaded) { if (cb) cb(); return; }
-        if (cb) waiters.push(cb);
-        if (loading) return;
-        loading = true;
-        $.ajax({
-            url: INDEX_URL,
-            // 要**字符串**：MiniSearch.loadJSON 收的是序列化的 JSON 文本，
-            // 让 jQuery 先 parse 成对象反而还得再 stringify 一遍。
-            dataType: 'text',
-            timeout: 15000,
-            success: function (payload) {
-                try {
-                    searchIndex = MiniSearch.loadJSON(payload, BlogSearch.options());
-                    indexed = true;
-                } catch (e) {
-                    loadError = e.message || '索引初始化失败';
-                    loadFullIndex();
-                    return;
-                }
-                finishLoad();
-            },
-            error: function () {
-                loadFullIndex();
+    function render(groups, status) {
+        var html = status ? '<p class="search-status">' + status + '</p>' : '';
+        Object.keys(groups).forEach(function (type) {
+            var group = groups[type];
+            var items = group.hits.map(card);
+            html += '<h3 class="search-group">' + labels[type] + ' · ' + group.total + '</h3>';
+            html += '<ul class="search-result-list">' + items.slice(0, 3).join('') + '</ul>';
+            if (items.length > 3) {
+                html += '<details><summary>查看前 ' + items.length + ' 条' + labels[type] + '</summary>';
+                html += '<ul class="search-result-list">' + items.slice(3).join('') + '</ul></details>';
             }
         });
+        $resultContent.innerHTML = html || '<p class="search-empty">未找到 "<strong>' + escapeHtml(latestQuery) + '</strong>" 的相关结果。</p>';
     }
 
-    // 回退：现建索引。慢，但搜索不至于整个没有。
-    function loadFullIndex() {
-        $.ajax({
-            url: FULL_URL,
-            dataType: 'json',
-            timeout: 30000,
+    // 只在聚焦时取一次标题表。正文索引要等到确实发起查询才加载。
+    var lite = null, liteStarted = false;
+    var worker = null, index = null, state = 'idle';
+    var seq = 0, latestQuery = '', debounceTimer;
+
+    function preview() {
+        if (!latestQuery || state === 'ready') return;
+        var groups = {};
+        if (lite) {
+            var hits = typeof BlogSearch !== 'undefined' && BlogSearch.titles
+                ? BlogSearch.titles(lite, latestQuery)
+                : lite.filter(d => d.title.toLowerCase().includes(latestQuery.toLowerCase()));
+            if (hits.length) groups.article = { total: hits.length, hits: hits.slice(0, 20) };
+        }
+        var status = state !== 'failed' ? '正在搜索全文…'
+            : lite ? '全文搜索暂不可用，仅显示标题匹配。' : '搜索加载失败，请刷新后重试。';
+        render(groups, status);
+    }
+
+    function ensureLite() {
+        if (liteStarted || state === 'ready') return;
+        liteStarted = true;
+        $.ajax({ url: LITE_URL, dataType: 'json', timeout: 8000,
             success: function (docs) {
-                try {
-                    var index = new MiniSearch(BlogSearch.options());
-                    // hexo-generator-searchdb's JSON output has no id field,
-                    // so derive one from the URL (guaranteed unique per post).
-                    docs.forEach(function (d) { if (!d.id) d.id = d.url || d.title; });
-                    index.addAll(docs);
-                    searchIndex = index;
-                    indexed = true;
-                } catch (e) {
-                    loadError = e.message || '索引初始化失败';
-                }
-                finishLoad();
+                if (Array.isArray(docs)) lite = docs;
+                preview();
             },
-            error: function (xhr, status, err) {
-                loadError = (err && err.message) || status || '网络错误';
-                finishLoad();
-            }
+            error: preview
         });
     }
 
-    // 点进输入框就开始下载索引：等用户敲完第一个字，索引多半已经就绪。
-    $input.addEventListener('focus', function () {
-        ensureIndex(null);
-    });
-
-    // 鼠标**移上去**就开始下载 —— 那次 loadJSON 还在主线程上（1.25 秒），
-    // 落在「用户正在打字」的时候就是一次卡顿，落在「鼠标刚碰到搜索按钮」
-    // 的时候只是一次无所谓的停顿。延迟 300 毫秒再开始，免得鼠标路过
-    // 也把索引拉下来（那 1.22 MB 得有人用得上才值）。
-    var $searchIcon = document.getElementById('searchIcon');
-    if ($searchIcon) {
-        var preloadTimer = null;
-        function schedulePreload() {
-            if (preloadTimer || loaded) return;
-            preloadTimer = setTimeout(function () {
-                preloadTimer = null;
-                ensureIndex(null);
-            }, 300);
+    function queryIndex() {
+        if (!latestQuery) return;
+        if (worker) {
+            worker.postMessage({ seq: seq, query: latestQuery });
+        } else {
+            try { render(BlogSearch.groupResults(BlogSearch.search(index, latestQuery))); }
+            catch (_) { failed(); }
         }
-        $searchIcon.addEventListener('mouseenter', schedulePreload);
-        // 触屏没有 hover：手指碰到图标就当作要用了
-        $searchIcon.addEventListener('touchstart', schedulePreload);
     }
 
-    var debounceTimer = null;
+    function ready() {
+        state = 'ready';
+        queryIndex();
+    }
+
+    function failed() {
+        state = 'failed';
+        preview();
+    }
+
+    // 无 Worker 或脚本受限时走原来的两级请求，分批恢复索引，仍只加载一次。
+    function loadFullIndex() {
+        $.ajax({ url: FULL_URL, dataType: 'json', timeout: 30000,
+            success: async function (docs) {
+                try {
+                    index = new MiniSearch(BlogSearch.options());
+                    docs.forEach(d => { if (!d.id) d.id = d.url || d.title; });
+                    await index.addAllAsync(docs, { chunkSize: 2 });
+                    ready();
+                } catch (_) { failed(); }
+            },
+            error: failed
+        });
+    }
+
+    function loadOnPage() {
+        if (worker) { worker.terminate(); worker = null; }
+        state = 'loading';
+        if (typeof BlogSearch === 'undefined' || !BlogSearch.search) { failed(); return; }
+        function loadIndex() {
+            if (typeof MiniSearch === 'undefined') { failed(); return; }
+            $.ajax({ url: INDEX_URL, dataType: 'text', timeout: 15000,
+                success: async function (payload) {
+                    try {
+                        index = await MiniSearch.loadJSONAsync(payload, BlogSearch.options());
+                        ready();
+                    } catch (_) { loadFullIndex(); }
+                },
+                error: loadFullIndex
+            });
+        }
+        if (typeof MiniSearch !== 'undefined') { loadIndex(); return; }
+        $.ajax({ url: LIB_URL, dataType: 'script', cache: true, timeout: 8000,
+            success: loadIndex, error: failed });
+    }
+
+    function ensureIndex() {
+        if (state === 'ready') { queryIndex(); return; }
+        preview();
+        if (state !== 'idle') return;
+        state = 'loading';
+        if (typeof Worker === 'undefined') { loadOnPage(); return; }
+        try {
+            worker = new Worker(WORKER_URL);
+            worker.onerror = loadOnPage;
+            worker.onmessage = function (event) {
+                var data = event.data;
+                if (data.seq !== undefined && data.seq !== seq) return;
+                if (data.unavailable) loadOnPage();
+                else if (data.failed) failed();
+                else if (data.ready) ready();
+                else if (data.seq === seq && latestQuery) render(data.groups);
+            };
+            worker.postMessage({ urls: {
+                index: INDEX_URL, full: FULL_URL, library: LIB_URL,
+                tokenizer: tokenizer && tokenizer.src
+            } });
+        } catch (_) { loadOnPage(); }
+    }
+
+    $input.addEventListener('focus', ensureLite);
     $input.addEventListener('input', function () {
-        var value = this.value;
-        if (debounceTimer) clearTimeout(debounceTimer);
+        // 清空时也立即使在途结果过期，防抖窗口内不渲染上一轮查询。
+        seq++;
+        latestQuery = '';
+        clearTimeout(debounceTimer);
+        var value = this.value.trim();
+        if (!value) { $resultContent.innerHTML = ''; return; }
+        ensureLite();
         debounceTimer = setTimeout(function () {
             latestQuery = value;
-            ensureIndex(function () { render(latestQuery); });
+            ensureIndex();
         }, DEBOUNCE_MS);
     });
 });

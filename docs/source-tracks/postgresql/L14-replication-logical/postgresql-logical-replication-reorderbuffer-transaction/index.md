@@ -507,7 +507,7 @@ ReorderBufferCommit(ReorderBuffer *rb, TransactionId xid,
 ```mermaid
 flowchart TB
   START[ReorderBufferReplay<br/>reorderbuffer.c:2813]
-  Q1{rbtxn_is_streamed<br/>(RBTXN_IS_STREAMED)?}
+  Q1{"rbtxn_is_streamed<br/>(RBTXN_IS_STREAMED)?"}
   Q2{txn->base_snapshot<br/>== NULL?}
   STREAM["分支 1: 流式 commit<br/>ReorderBufferStreamCommit()<br/>→ 继续发剩余 change → 调 stream_commit 回调"]
   EARLY["分支 2: 空事务<br/>txn->base_snapshot == NULL<br/>→ 直接 CleanupTXN 释放<br/>(子事务的变更已通过<br/>ReorderBufferCommitChild 转移)"]
@@ -634,7 +634,7 @@ flowchart LR
   A["restart_decoding_lsn<br/>(slot 持久化)"]:::start
   B["first_lsn"]:::lsn
   C["base_snapshot_lsn"]:::lsn
-  D["final_lsn<br/>(commit/abort LSN)"]:::end
+  D["final_lsn<br/>(commit/abort LSN)"]:::terminal
 
   A -->|必须 ≤| B
   A -->|必须 ≤| C
@@ -649,7 +649,7 @@ flowchart LR
 
   classDef lsn fill:#fef9c3,stroke:#a16207,color:#000
   classDef start fill:#fce7f3,stroke:#be185d,color:#000
-  classDef end fill:#dcfce7,stroke:#15803d,color:#000
+  classDef terminal fill:#dcfce7,stroke:#15803d,color:#000
 ```
 
 **这就是为什么"slot 失联会丢数据"**——`current_restart_decoding_lsn` 是 WAL retention 的最低保证，slot 的 restart_lsn 不能小于这个值，否则下次解码的 WAL 已经被 vacuum 掉了。

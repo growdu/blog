@@ -668,7 +668,7 @@ sequenceDiagram
     participant Out as pgoutput
     participant Sub as apply worker
 
-    Sess->>PU: BEGIN; CREATE TABLE t1(...); INSERT INTO t1 ...; COMMIT
+    Sess->>PU: BEGIN#59; CREATE TABLE t1(...)#59; INSERT INTO t1 ...#59; COMMIT
     Note over PU: 设计：hook 判定 DDL 语句<br/>调 LogDDLLogicalMessage()
     PU->>WAL: LogLogicalMessage(transactional=true)<br/>RM_LOGICALMSG_ID 记录
     Note over WAL: 消息带 xid 随事务生效<br/>DDL 回滚则消息作废

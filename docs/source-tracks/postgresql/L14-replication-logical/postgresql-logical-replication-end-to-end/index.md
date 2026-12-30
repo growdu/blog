@@ -580,7 +580,7 @@ sequenceDiagram
     SB->>SB: SnapBuildFindSnapshot
     Note over SB: 走路径 c-1:<br/>state=START → BUILDING_SNAPSHOT<br/>next_phase_at = running.nextXid = 501
     SB->>SB: SnapBuildWaitSnapshot(running, 501)
-    Note over SB: XactLockTableWait xid 401..500<br/>(等 #1 的 xid)
+    Note over SB: XactLockTableWait xid 401..500<br/>(等 #35;1 的 xid)
     LDP->>RB: ReorderBufferAbortOld(401)
     LDP-->>WS: 0 records
 
@@ -773,7 +773,7 @@ sequenceDiagram
     W->>AP: apply_dispatch
     AP->>R: handle_update
     R->>TXN: 当前 apply 事务中
-    R->>DB: UPDATE t SET val=100 WHERE id=1<br/>(或:<br/> DELETE WHERE id=1;<br/> INSERT (1, 100);<br/>如果表无主键)
+    R->>DB: UPDATE t SET val=100 WHERE id=1<br/>(或:<br/> DELETE WHERE id=1#59;<br/> INSERT (1, 100)#59;<br/>如果表无主键)
 
     NET->>W: 收到 'C' message
     W->>AP: apply_dispatch

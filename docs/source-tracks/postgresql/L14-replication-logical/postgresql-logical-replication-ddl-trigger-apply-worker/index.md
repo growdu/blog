@@ -679,7 +679,7 @@ sequenceDiagram
   participant TS as tablesync worker
 
   Note over Pub,HookPub: 同一事务
-  Pub->>HookPub: BEGIN; CREATE TABLE orders ...; CREATE TABLE orders_p1 PARTITION OF ...; ALTER PUBLICATION pub_orders ADD TABLE orders; COMMIT;
+  Pub->>HookPub: BEGIN#59; CREATE TABLE orders ...#59; CREATE TABLE orders_p1 PARTITION OF ...#59; ALTER PUBLICATION pub_orders ADD TABLE orders#59; COMMIT#59;
   HookPub->>HookPub: 收集 DDL parse tree (3 条)
   Pub->>HookPub: COMMIT
   HookPub->>Dec: pgoutput_commit

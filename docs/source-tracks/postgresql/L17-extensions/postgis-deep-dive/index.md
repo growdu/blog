@@ -104,12 +104,12 @@ timeline
 ```mermaid
 mindmap
   root((PostGIS 关键贡献者))
-    Refractions Research (2001+)
+    Refractions Research（2001+）
       Paul Ramsey
       Dave Blasby
       Mark Leslie
       Sandro Santilli
-    OSGeo 项目经理 (2010+)
+    OSGeo 项目经理（2010+）
       Regina Obe
       Leo Hsu
     GEOS 项目
@@ -118,7 +118,7 @@ mindmap
       Stephen Woodbridge
       Daniel Kastl
     pgPointCloud
-      Paul Ramsey (creator)
+      Paul Ramsey（creator）
     pg_tiler
       Bjorn Harrtell
 ```
@@ -246,7 +246,7 @@ typedef struct {
 
 ```mermaid
 mindmap
-  root((ST_* 函数 700+))
+root((ST_* 函数 700+))
   构造函数
     ST_GeomFromText
     ST_Point
@@ -272,7 +272,7 @@ mindmap
   输出函数
     ST_AsBinary / ST_AsText
     ST_AsGeoJSON / ST_AsGML
-    ST_AsMVT (3.5+)
+    ST_AsMVT（3.5+）
 ```
 
 ### 5.2 OGC SFA SQL/MM 函数分类
@@ -537,13 +537,13 @@ flowchart LR
 
 ```mermaid
 mindmap
-  root((GEOS 操作))
+root((GEOS 操作))
   关系
     intersects / disjoint / equals
     contains / within / covers
     crosses / overlaps / touches
   操作
-    buffer (距离)
+    buffer（距离）
     convex_hull
     envelope
   集合
@@ -555,8 +555,8 @@ mindmap
     distance / dwithin
     area / length
   简化
-    simplify (Douglas-Peucker)
-    simplify_vw (Visvalingam-Whyatt)
+    simplify（Douglas-Peucker）
+    simplify_vw（Visvalingam-Whyatt）
 ```
 
 ### 9.3 索引触发 GEOS

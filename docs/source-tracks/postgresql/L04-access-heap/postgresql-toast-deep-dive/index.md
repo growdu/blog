@@ -80,7 +80,7 @@ graph TB
     A[新 tuple 数据<br/>超大字段]:::input --> B1["1. 压缩<br/>(in-place)"]
     B1 -->|"压缩后仍过大"| B2["2. 切片<br/>(multi-row in TOAST)"]
     B2 -->|"切片后仍太大"| B3["3. 外置<br/>(pg_toast.pg_toast_NNNN)"]
-    B3 --> C[Heap page<br/>(8KB 内)]
+    B3 --> C["Heap page<br/>(8KB 内)"]
 
     style A fill:#dbeafe
     style B1 fill:#fef3c7
@@ -1316,7 +1316,7 @@ graph TB
 
 ```mermaid
 graph LR
-    A[SELECT substr(text, 1000, 100)]:::input --> B["detoast_attr_slice<br/>@ detoast.c"]
+    A["SELECT substr(text, 1000, 100)"]:::input --> B["detoast_attr_slice<br/>@ detoast.c"]
     B --> C["toast_fetch_datum_slice<br/>@ detoast.c"]
     C --> D["heap_fetch_toast_slice<br/>@ heaptoast.c"]
     D --> E["索引范围扫描<br/>只读 1 个 chunk"]

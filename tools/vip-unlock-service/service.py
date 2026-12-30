@@ -18,9 +18,9 @@
   GET  /check        同上，204/401 —— nginx auth_request 的校验端点（纵深防御）
   GET  /healthz      "ok"
 
-**数据目录**（--data-dir，CI 部署时 rsync 过来）：
+**数据目录**（--data-dir，由受信私有流程维护）：
 
-  quiz.json     题库（含答案）——来自私有仓，随 CI 的 vip-service-data artifact 下发
+  quiz.json     题库（含答案）——来自私有仓，不进入公开构建包
   content-key   内容密钥（64 hex = 32 字节）——同上
   secret        服务端签名密钥（64 hex）——**首次启动自动生成**，此后不再变；
                 换掉它等于吊销全部在发 token
@@ -102,7 +102,7 @@ class Store:
         if not self.claims_path.is_file():
             self.claims_path.write_text('{"claims": {}}\n', encoding="utf-8")
         # vvip（工程项目开发）挂同一套支付机制：解锁物不是文档而是 GitHub
-        # 私仓 + Organization 邀请。配置在 data/vvip.json（CI 从私有仓同步，
+        # 私仓 + Organization 邀请。配置在 data/vvip.json（私有运维同步，
         # 与落地页读的是同一份），缺席/未启用即整体 404。
         self.vvip = {"enabled": False}
         vvip_path = data_dir / "vvip.json"
@@ -566,8 +566,7 @@ def main(argv=None):
     data_dir = Path(args.data_dir)
     for name in ("quiz.json", "content-key"):
         if not (data_dir / name).is_file():
-            print("错误：{} 缺 {} —— CI 的 Deploy vip unlock service 步骤"
-                  "会 rsync 过来；手动安装见 README.md".format(data_dir, name))
+            print("错误：{} 缺 {} —— 请由私有运维补齐；安装见 README.md".format(data_dir, name))
             return 2
 
     Handler.store = Store(data_dir)

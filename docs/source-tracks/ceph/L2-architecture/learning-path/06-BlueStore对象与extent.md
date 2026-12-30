@@ -805,20 +805,20 @@ void BlueStore::_txc_release_alloc(TransContext *txc)
 
 ```mermaid
 stateDiagram-v2
-    [*] --> PREPARE : _txc_create
-    PREPARE --> AIO_WAIT : 有 pending aio，发 _txc_aio_submit
+    [*] --> PREPARE : `_txc_create`
+    PREPARE --> AIO_WAIT : 有 pending aio，发 `_txc_aio_submit`
     PREPARE --> IO_DONE : 无 pending aio，fall-thru
-    AIO_WAIT --> IO_DONE : _txc_finish_io
+    AIO_WAIT --> IO_DONE : `_txc_finish_io`
     IO_DONE --> KV_QUEUED : set_state，进 kv_queue
-    IO_DONE --> KV_SUBMITTED : sync_submit_transaction，直接 _txc_apply_kv
-    KV_QUEUED --> KV_SUBMITTED : _kv_sync_thread 提交
-    KV_SUBMITTED --> KV_DONE : _txc_committed_kv
+    IO_DONE --> KV_SUBMITTED : sync_submit_transaction，直接 `_txc_apply_kv`
+    KV_QUEUED --> KV_SUBMITTED : `_kv_sync_thread` 提交
+    KV_SUBMITTED --> KV_DONE : `_txc_committed_kv`
     KV_DONE --> DEFERRED_QUEUED : 有 deferred_txn
     KV_DONE --> FINISHING : 无 deferred
     DEFERRED_QUEUED --> DEFERRED_CLEANUP
     DEFERRED_CLEANUP --> DEFERRED_DONE
     DEFERRED_DONE --> FINISHING
-    FINISHING --> DONE : _txc_finish
+    FINISHING --> DONE : `_txc_finish`
     DONE --> [*]
 ```
 

@@ -721,6 +721,7 @@ footer.footer a:hover {
         font-size: 12px !important;
     }
     #articleContent :not(pre) > code {
+        overflow-wrap: anywhere;
         font-size: 12px !important;
         padding: 1px 5px !important;
     }

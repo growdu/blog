@@ -47,7 +47,7 @@ CI 现生成。事实（母稿、规则表、台账、代码）进仓库；能�
 | 层 | 位置 | 职责 | 允许依赖 |
 | --- | --- | --- | --- |
 | **内容层** | `docs/` | 母稿、图片、分类元数据 | 无（纯内容） |
-| **内容编译层** | `tools/` + `scripts/` | `docs/` → Hexo 源、主题补丁、校验 | 只读 `docs/`，只写 `source/` |
+| **内容编译层** | `tools/` + `scripts/` | `docs/` → Hexo 源、主题资源同步、校验 | 只读 `docs/`，只写 `source/` |
 | **展示层** | `themes/matery/` | EJS 模板、CSS/JS、静态资源 | Hexo 运行时 |
 | **审校层** | `review/` | 审校规则、逐篇记录、范围台账 | 只读 `docs/` |
 
@@ -56,15 +56,17 @@ CI 现生成。事实（母稿、规则表、台账、代码）进仓库；能�
 | 模块 | 位置 | 干什么 |
 | --- | --- | --- |
 | 内容编译 | `tools/sync-hexo.py` | `docs/` → `source/_posts/` + `source/images/`，重建 front matter，生成分类/标签/关于等页面与旧 URL 的重定向页 |
-| 合集页 | `tools/build-learning-path.py` | `data/learning-path.json` 的规则表 → `/learning/` 合集页（19 个当前 + 6 个历史 / 152 个系列） |
+| 合集页 | `tools/build-learning-path.py` | `data/learning-path.json` 的规则表 → `/learning/` 合集页（19 个当前 + 6 个历史） |
 | 成长路线 | `tools/build-journey.py` | `data/journey.json` 的分期 → `/journey/` 成长路线页（5 期主线 + 选修） |
 | 知识元数据树 | `tools/build-knowledge.py` | `data/knowledge/` 三级树（合集/系列/文档）的引导与校验（`bootstrap` / `validate`），以及两个构建期产物：面包屑快照 + 系列独立页（`runtime` / `pages`） |
-| 主题补丁 | `tools/patch-theme.py` | marker-based 幂等注入：SEO meta、mermaid UI、相关文章、PV、OG 卡片等 |
-| 素材搬运 | `tools/copy-vendor.py` | logo、打赏图 → 主题 `medias/` |
+| 主题资源 | `tools/patch-theme.py` | 仅同步媒体。模板、样式和脚本直接维护在 `themes/matery/` |
+| 实验与学习 | `tools/build-study.py`、`src/blog_builder/` | 按模型与系列登记生成 `/labs/`、`/study/` 和文章推荐 |
+| 验收 | `tools/verify-site.py` | 按登记逐页核对正文、实验依赖、挂载点和索引覆盖 |
+| 前端依赖 | `tools/copy-vendor.py` | 从 `node_modules/` 复制本地运行库 |
 | 内容校验 | `tools/check-markdown.py` / `fix-markdown.py` | front matter、链接、格式校验与修复 |
 | 链接闸门 | `tools/check-internal-links.py` | 母稿侧站内断链，断一条退出码 1 |
 | 源码引用闸门 | `tools/check-source-citations.py` | 逐条核对文章里的 `file:line` 引用与代码块抄录（内核线合集） |
-| 评论初始化 | `tools/init-gitalk-issues.js` | 为新文章预创建 Gitalk issue |
+| 评论初始化 | `tools/init-gitalk-issues.js` | 保留 GitHub Issue 讨论串；页面只提供公开讨论入口 |
 | Hexo 扩展 | `scripts/*.js` | filter/helper：mermaid 渲染、HTML 文章处理、智能摘要 |
 | 主题 | `themes/matery/` | 站点外观；覆盖配置在根目录 `_config.matery.yml`（**不要改主题自带的 `_config.yml`**） |
 
@@ -82,7 +84,7 @@ CI 现生成。事实（母稿、规则表、台账、代码）进仓库；能�
 - **学习路径**：全站内容按「**合集 → 系列 → 文章**」三级组织——**合集**是一门
   学科的入口与边界，**系列**是合集里的一个子模块（`L01` 这类 id），**文章**是
   最小的学习单元。**19 个合集在持续更新**（首页画出来的就是这十九个）+
-  **6 个历史合集**收在「历史学习路径」下 —— 合计 25 个合集 / 152 个系列。
+  **6 个历史合集**收在「历史学习路径」下 —— 合计 25 个合集。
   每个系列写明「读它之前该会什么、读完能做什么、下一篇读哪篇」。
   词汇是 2026-12-12 定稿的：旧称「赛道 / 阶段」一律改说「合集 / 系列」；
   机器键（`tracks` / `stages`）、目录名与 URL 一律不变，带日期的变更记录里
@@ -93,7 +95,7 @@ CI 现生成。事实（母稿、规则表、台账、代码）进仓库；能�
 
 **当前合集与历史合集**（2026-12-03 起）：
 
-规则表 `data/learning-path.json` 分两层：`tracks` 是当前在更新的十四个，
+规则表 `data/learning-path.json` 分两层：`tracks` 是当前在更新的合集，
 `history.tracks` 是收进历史的那六个。变化只有两处：
 
 1. **首页只画当前合集**。历史内容不再摆在首页上——面板底下留一个入口，
@@ -110,7 +112,7 @@ CI 现生成。事实（母稿、规则表、台账、代码）进仓库；能�
 排在最前面当主线」。渲染时主线单独成节「主线章节」置顶，
 其余列在「其它材料」下面，**不改变任何一篇文章的归属**。
 
-**PostgreSQL 主线链与系列页**（2026-12-11/12）：主线已扩成 **25 章连续链**
+**PostgreSQL 主线链与系列页**（2026-12-11/12）：主线按 `data/learning-path.json` 中的 `spine` 串联
 （`spine` 每章带 `next` 指针），按**依赖**排不按系列号排，三处刻意偏离都在
 合集落地页写明理由；落地页有主线章节总表，各系列页置顶「主线章节」节。
 导航的第三级也落地了：`data/knowledge/` 的三级知识元数据树（合集/系列/文档）
@@ -125,7 +127,7 @@ CI 现生成。事实（母稿、规则表、台账、代码）进仓库；能�
 
 三条规矩：
 
-1. **分期只引用现有系列，不新增分类**——152 个系列每个恰好归到一期；系列标题与
+1. **分期只引用现有系列，不新增分类**——每个系列恰好归到一期；系列标题与
    文章清单全部来自规则表，不复制一份（复制就会多一处会漂移的地方）。
 2. **顺序不是我拍脑袋定的**：每一篇文章的**首次提交日期**固化在
    `data/date-overrides.json`，生成器按「期包含的系列」把这些文章的年份统计出来。
@@ -222,14 +224,18 @@ CI 现生成。事实（母稿、规则表、台账、代码）进仓库；能�
 
 ## 六、常用命令
 
+从完整 Git 检出构建（最近更新使用主线历史）。公开构建应在没有 `public/vip/` 的干净目录执行；若本机之前构建过私有页面，请另开工作区，不要把旧产物混入公开包。
+
 ```bash
 # 站点
-npm run sync          # docs → source：内容编译 + 合集页 + 成长路线页 + 知识树
-npm run build         # hexo generate + 建搜索索引
+npm ci                # Node 22，按 package-lock.json 安装
+npm run build:public  # 包含 sync、主题媒体、依赖、Hexo、搜索和验收
+python3 tools/check-mermaid.py --list  # 需 Chrome 或 Chromium；检查 Hexo 输出，不只看母稿
+npm run test:labs     # 场景、分支边界、页面交互及本地记录
 npm run server        # 本地预览
 
 # 内容结构的两根轴（npm run sync 也会跑，这里是单独调）
-python3 tools/build-learning-path.py       # /learning/ 合集页（19 个当前 + 6 个历史 / 152 个系列）
+python3 tools/build-learning-path.py       # /learning/ 合集页（19 个当前 + 6 个历史）
 python3 tools/build-journey.py             # /journey/ 成长路线页（5 期主线 + 选修）
 python3 tools/build-journey.py --check     # 只检查：篇数自洽、站内链接无死链
 
@@ -250,7 +256,8 @@ python3 -m pytest tests/ -q                          # 根级站点契约测试
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements/dev.txt        # pytest（跑测试用）
+pip install -r requirements/dev.txt
+npm ci
 ```
 
 系统依赖：Node.js 22+（Hexo）、Python 3.11+（构建与测试脚本）。
@@ -259,17 +266,15 @@ pip install -r requirements/dev.txt        # pytest（跑测试用）
 
 | 工作流 | 干什么 | 触发 |
 | --- | --- | --- |
-| `hexo.yml` | 构建与部署：全链构建（`npm run sync` 的手工影子，步骤顺序被 `tests/test_ci_build_chain.py` 钉住——漏一步不报错，只静默缺一块数据）→ rsync 到自建服务器（时间戳 release 目录 + `--link-dest` 硬链接 + 原子切换 `current` symlink），并行出一份 GitHub Pages 构建 | push 到 master |
-| `site-guard.yml` | 根级站点契约测试：部署工作流的形状、文档死链与页内锚点、站点根路径前缀、**术语守卫**、知识元数据树、合集页与成长路线页的契约 | push 或 PR |
+| `hexo.yml` | 先调用站点守卫，成功后分组调度主站与镜像 | master 推送、手动 |
+| `site-guard.yml` | 公开构建后用 Chrome 检查成品图表，跑知识树、实验与站点契约测试 | PR、复用调用、手动 |
+| `deploy-site.yml` | 配置挂载点，共用 `npm run build:public`；主站 rsync 原子切换，镜像发布到 Pages | 由 `hexo.yml` 调用 |
 
-`site-guard.yml` 跑的是根级 `tests/`：这些测试以前只在本机跑，CI 里没有任何
-地方执行它们，于是「测试全绿」和「CI 绿」是两件事。它是独立工作流、
-独立并发组，**不阻塞 `hexo.yml` 的部署**；但红了它自己会红（exit 1），
-失败条目同时报成 `::error::` 注解——不登录也能从 API 看到是哪条挂了。
+**上线前**先按[部署手册](.github/DEPLOYMENT.md)完成环境和服务迁移。公开构建不包含私有服务数据，镜像不提供付费内容。部署失败或守卫红灯不能当作上线成功。
 
 根级 `tests/` 里除了站点的形状契约，还有两条**内容契约**：
 一是**术语守卫**（§2.4，退役词不许回流），二是**合集页与成长路线页的契约**
-（§2.3，152 个系列每个恰好归到一期、主线恰好 5 期、篇数自洽）。
+（§2.3，每个系列恰好归到一期、主线恰好 5 期、篇数自洽）。
 
 ---
 
@@ -277,10 +282,10 @@ pip install -r requirements/dev.txt        # pytest（跑测试用）
 
 | 模块 | 状态 |
 | --- | --- |
-| 站点构建 | 成熟，CI 全自动（2~3 分钟）；构建完 rsync 到自建服务器原子切换，GitHub Pages 并行出一份 |
-| 内容结构 | 两根轴都已上线：`/learning/` 19 个当前合集 + 6 个历史（`/learning/history/`）、152 个系列，`/journey/` 5 期主线 + 选修；顺序从提交记录量出来，不是拍脑袋。第三级也已落地：系列独立页 + 文章页面包屑（知识元数据树 `data/knowledge/`）；postgresql 主线 25 章 |
+| 站点构建 | 由站点守卫放行；构建完 rsync 到自建服务器原子切换，GitHub Pages 并行出一份 |
+| 内容结构 | 两根轴都已上线：`/learning/` 19 个当前合集 + 6 个历史（`/learning/history/`），`/journey/` 5 期主线 + 选修；顺序从提交记录量出来，不是拍脑袋。第三级也已落地：系列独立页 + 文章页面包屑（知识元数据树 `data/knowledge/`） |
 | 审校 | 机器信号 + 范围台账 + 逐篇记录已落地；**术语守卫**（§2.4）守住退役词不回流；**源码引用闸门**把内核线的 `file:line` 引用逐条核过（失效引用清零），体检模式可按合集复检 |
-| 计数 | 站点 PV/UV 与文章阅读量由 Vercount（`cn.vercount.one/js`，协议兼容不蒜子的固定 ID）在浏览器端填充，不蒜子已整体退役；构建流水线不抓取或保存统计快照 |
+| 计数 | 站点 PV/UV 与文章阅读量由 Vercount（`cn.vercount.one/js`，协议兼容不蒜子的固定 ID）在浏览器端填充，不蒜子已整体退役；阅读榜使用每日更新的 `data/view-counts.json`，站点构建本身不联网抓取 |
 
 > 2026-12-12：仓库里的多平台分发线（公众号 / 头条号 / 视频号 / B 站 / 抖音）、
 > AIV 视频生产线与播客线整体退役，本仓库回到纯博客。

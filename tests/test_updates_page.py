@@ -40,7 +40,7 @@ TOOLS = REPO / "tools"
 THEME = REPO / "themes" / "matery"
 LEDGER = REPO / "data" / "updates.json"
 PKG = REPO / "package.json"
-WORKFLOW = REPO / ".github" / "workflows" / "hexo.yml"
+WORKFLOW = REPO / ".github" / "workflows" / "deploy-site.yml"
 MENU = REPO / "_config.matery.yml"
 UPDATES_TOOL = TOOLS / "build-updates.py"
 LEARNING_PATH_TOOL = TOOLS / "build-learning-path.py"
@@ -136,28 +136,10 @@ def test_the_updates_ledger_is_wellformed_and_resolvable():
 
 
 def test_the_updates_step_is_wired_into_sync_and_ci():
-    """npm sync 有、CI 也得有 —— 两个 build job 各一份。
-
-    ``test_ci_build_chain.py`` 钉的是「sync 链里每个 tools/*.py 都要在
-    工作流里出现」；这里额外钉**次数**：工作流有两个构建 job
-    （growdu.cn 与 GitHub Pages 镜像），只加一份就是漏了一个站。
-    """
-    pkg = _read(PKG)
-    m = re.search(r'"sync"\s*:\s*"([^"]+)"', pkg)
-    assert m, "package.json 里没有 sync 脚本"
-    assert "tools/build-updates.py" in m.group(1), (
-        "build-updates.py 没挂进 npm run sync —— 最近更新页面与数据谁来生成？")
-
-    workflow = _read(WORKFLOW)
-    assert workflow.count("tools/build-updates.py") == 2, (
-        "CI 工作流里 build-updates.py 该出现两次（两个构建 job 各一份），"
-        "现在只有 {} 次".format(workflow.count("tools/build-updates.py")))
-    # 顺序契约：每个 job 里都在 hexo generate 之前（页面要进产物）。
-    for m2 in re.finditer(r"tools/build-updates\.py", workflow):
-        gen_after = workflow.find("hexo generate", m2.start())
-        assert gen_after != -1, (
-            "CI 里 build-updates.py 之后没有 hexo generate —— "
-            "它没挂在构建链上？")
+    """主站与镜像都在共享构建里执行 sync，再交给 Hexo。"""
+    sync = json.loads(_read(PKG))["scripts"]["sync"]
+    assert sync.index("tools/sync-hexo.py") < sync.index("tools/build-updates.py")
+    assert "run: npm run build:public" in _read(WORKFLOW)
 
 
 # --- 3. 首页更新条接线 ---------------------------------------------------------

@@ -54,7 +54,7 @@ quadrantChart
 
 ```mermaid
 mindmap
-  root((TimescaleDB 6 大特性))
+root((TimescaleDB 6 大特性))
   自动分区
     hypertable
     chunk 自动拆分

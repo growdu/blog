@@ -71,25 +71,17 @@ def test_npm_build_runs_the_index_step():
     漏了就等于构建产物里没有 ``search-index.json``，浏览器每次都退回
     现建 —— 又变回 13.2 秒冻结，而且没有任何报错。
     """
-    pkg = json.loads(_read(PACKAGE_JSON))
-    build = pkg["scripts"]["build"]
-    assert "hexo generate" in build, build
-    assert "build-search-index.js" in build, build
+    scripts = json.loads(_read(PACKAGE_JSON))["scripts"]
+    assert scripts["build"].startswith("npm run build:public && ")
+    assert scripts["build:public"] == "python3 tools/build-site.py"
+    assert "tools/build-search-index.js" in _read(REPO / "tools/build-site.py")
 
 
-def test_ci_builds_the_index():
-    """CI 的构建步骤里也得有这一条。"""
-    workflow = _read(REPO / ".github" / "workflows" / "hexo.yml")
-    assert "tools/build-search-index.js" in workflow
-
-
-def test_index_build_is_a_soft_failure():
-    """构建索引失败**不许**把整条发布链带崩。
-
-    失败了就退回现建索引：慢，但搜索还在。发布链断掉更糟。
-    """
-    workflow = _read(REPO / ".github" / "workflows" / "hexo.yml")
-    assert "::warning::" in workflow, "搜索索引构建失败应当只发一条注解"
+def test_ci_requires_the_prebuilt_index():
+    """浏览器仍可回退；新发布必须成功构建并验证索引。"""
+    workflow = _read(REPO / ".github" / "workflows" / "deploy-site.yml")
+    assert "run: npm run build:public\n" in workflow
+    assert "search-index.json" in _read(REPO / "tools/verify-site.py")
 
 
 def _write_fake_search_json(public: Path, docs: list[dict]) -> None:

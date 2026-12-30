@@ -133,14 +133,13 @@ sequenceDiagram
     Note over LA: LA 在执行 TX-2
     Note over PA: PA 在执行 TX-1
 
+    rect rgb(254, 226, 226)
     LA->>DB: INSERT/UPDATE 触发 unique key 冲突
     DB-->>LA: 等待 PA 释放 unique key 锁
     Note over PA: PA 处理完一轮 stream,等 LA 发下一批
     PA->>LA: 等下一批 stream chunks
     Note over LA: LA 被 PA 阻塞,<br/>而 PA 等 LA → 死锁!
-
-    style LA fill:#fee2e2,stroke:#dc2626,color:#000
-    style PA fill:#fee2e2,stroke:#dc2626,color:#000
+    end
 ```
 
 **wait-for 图**:
@@ -431,7 +430,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    LA[LA 等 PA-2 完成] -->|LA 拿 AccessShare<br/>(等 PA-2 释放 XACT lock)| P2[PA-2 持 Exclusive]
+    LA[LA 等 PA-2 完成] -->|"LA 拿 AccessShare<br/>(等 PA-2 释放 XACT lock)"| P2[PA-2 持 Exclusive]
     P2 -->|PA-2 等业务锁| P1[PA-1]
     P1 -->|"pa_lock_stream"| LA
     LA -.lmgr 看到.-> P2

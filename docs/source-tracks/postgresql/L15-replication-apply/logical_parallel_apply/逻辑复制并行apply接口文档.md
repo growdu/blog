@@ -52,7 +52,7 @@ description: "本文档定义 TWPA(Transaction Window Parallel Apply,事务窗�
 
 ```mermaid
 flowchart LR
-    A[Logical Replication]::: root --> B["Serial Apply<br/>单事务"]
+    A[Logical Replication]:::root --> B["Serial Apply<br/>单事务"]
     A --> C["streaming=parallel<br/>大事务流式"]
     A --> D["TWPA<br/>事务窗口并行"]
     B --> E[现有 apply_dispatch]
@@ -74,8 +74,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    A[大量小事务]::: root --> B[串行 apply] --> C[CPU 利用率低] --> D[Subscriber 瓶颈]
-    E[TWPA]::: root --> F[窗口 + 依赖分析] --> G[并行 apply] --> H[提升吞吐]
+    A[大量小事务]:::root --> B[串行 apply] --> C[CPU 利用率低] --> D[Subscriber 瓶颈]
+    E[TWPA]:::root --> F[窗口 + 依赖分析] --> G[并行 apply] --> H[提升吞吐]
     classDef root fill:#dcfce7,stroke:#15803d
 ```
 
@@ -217,7 +217,7 @@ ALTER SUBSCRIPTION sub SET (transaction_parallel_window_size = 2000);
 
 ```mermaid
 flowchart LR
-    A[已提交事务 1..N]::: in --> B[Transaction Window]
+    A[已提交事务 1..N]:::in --> B[Transaction Window]
     B --> C{"事务数 ≥ window_size?"}
     C -->|是| D[触发依赖分析]
     C -->|否| E[继续等待]

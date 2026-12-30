@@ -1109,6 +1109,7 @@ CV 的关键：**睡在 MyLatch 上**。唤醒通过 `SetLatch(&cv_proc->procLat
 ```mermaid
 sequenceDiagram
     participant Client as 客户端
+    participant B as 后端 B
     participant Port as B 的 Port(MyProcPort)
     participant MyLatch as B 的 MyLatch (= &MyProc->procLatch)
     participant WES as B 的 LatchWaitSet
@@ -1117,19 +1118,19 @@ sequenceDiagram
 
     Client->>Port: 发送 'Q' (Query)
     Note over Port: 内核把 socket 标为 readable
-    - 内核把 SIGURG 投到 B 的 signalfd
-    - Port->>WES: epoll_wait 返回<br/>(EPOLLIN socket + EPOLLIN signalfd)
-    - WES->>WES: drain signalfd
-    - WES->>MyLatch: 确认 latch.is_set
-    - WES-->>B: WaitLatch 返回
-    - B->>B: 处理查询
+    Note over Signal: 内核把 SIGURG 投到 B 的 signalfd
+    Port->>WES: epoll_wait 返回<br/>(EPOLLIN socket + EPOLLIN signalfd)
+    WES->>WES: drain signalfd
+    WES->>MyLatch: 确认 latch.is_set
+    WES-->>B: WaitLatch 返回
+    B->>B: 处理查询
     Note over Post: postmaster 死亡场景
-    - Post->>Post: 关闭 postmaster_alive_fds[POSTMASTER_FD_WATCH]
-    - 内核把 read 端设为 EOF
-    - WES->>WES: epoll_wait 返回 EPOLLHUP
-    - WES->>Post: PostmasterIsAliveInternal() 返回 false
-    - WES-->>B: WaitLatch 返回 WL_POSTMASTER_DEATH
-    - B->>B: 走 exit_on_postmaster_death → proc_exit(1)
+    Post->>Post: 关闭 postmaster_alive_fds[POSTMASTER_FD_WATCH]
+    Note over Post: 内核把 read 端设为 EOF
+    WES->>WES: epoll_wait 返回 EPOLLHUP
+    WES->>Post: PostmasterIsAliveInternal() 返回 false
+    WES-->>B: WaitLatch 返回 WL_POSTMASTER_DEATH
+    B->>B: 走 exit_on_postmaster_death → proc_exit(1)
 ```
 
 ### 7.2 SIGUSR1 + Latch 的跨进程信号传递
@@ -1137,17 +1138,17 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     participant A as 发起进程<br/>(set_locktimeout 之类)
-    procSendSignal::procSendSignal as 目标进程
-    procSendSignal::sig as procsignal_sigusr1_handler
+    participant Target as 目标进程
+    participant Handler as procsignal_sigusr1_handler
 
     A->>A: SendProcSignal(pid, PROCSIG_X)<br/>spinlock 保护下<br/>写 pss_signalFlags[PROCSIG_X]
-    A->>procSendSignal::procSendSignal: kill(pid, SIGUSR1)
-    procSendSignal::procSendSignal->>procSendSignal::sig: SIGUSR1 抵达
-    procSendSignal::sig->>procSendSignal::sig: CheckProcSignal(PROCSIG_X)<br/>读共享内存
-    procSendSignal::sig->>procSendSignal::sig: HandleXxxInterrupt()
-    procSendSignal::sig->>procSendSignal::sig: SetLatch(MyLatch)
-    Note over procSendSignal::sig: SetLatch 走 SIGURG<br/>唤醒 WaitLatch
-    procSendSignal::procSendSignal-->>procSendSignal::procSendSignal: 用户 WaitLatch 返回
+    A->>Target: kill(pid, SIGUSR1)
+    Target->>Handler: SIGUSR1 抵达
+    Handler->>Handler: CheckProcSignal(PROCSIG_X)<br/>读共享内存
+    Handler->>Handler: HandleXxxInterrupt()
+    Handler->>Handler: SetLatch(MyLatch)
+    Note over Handler: SetLatch 走 SIGURG<br/>唤醒 WaitLatch
+    Target-->>Target: 用户 WaitLatch 返回
 ```
 
 注意：**SIGUSR1 是异步信号**，处理时可能任何时刻打断；**SIGURG 是同步信号**（在 `SetLatch` 里触发），PG 默认让它通过 signalfd 走，避免打断。

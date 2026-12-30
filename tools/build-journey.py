@@ -44,7 +44,6 @@
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
 import os
 import re
@@ -66,21 +65,13 @@ OUT_DIR = REPO_ROOT / "source" / "journey"
 LINK_RE = re.compile(r"\]\(([^)\s]+)")
 
 
-def load_module(path: Path, name: str):
-    """按路径加载一个脚本当模块（``tools/`` 不是包）。"""
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+sys.path.insert(0, str(REPO_ROOT / "tools"))
+sys.path.insert(0, str(REPO_ROOT / "src"))
+from blog_builder import corpus
 
 
 def load_learning_path():
-    """加载 ``tools/build-learning-path.py``。
-
-    归类的唯一真相在那儿：``read_posts()`` 与 ``classify()``。这里不重写。
-    """
-    return load_module(REPO_ROOT / "tools" / "build-learning-path.py",
-                       "build_learning_path")
+    return corpus
 
 
 def _md_escape(text: str) -> str:

@@ -225,10 +225,5 @@ def test_the_og_description_is_not_escaped_twice():
             assert "&quot;" not in line, line
 
 
-def test_the_theme_patcher_injects_the_same_un_escaped_tags():
-    """head.ejs 是 patch-theme.py 生成的——两处必须一致，否则下次跑 patch 又坏了。"""
-    patch = PATCH_THEME.read_text(encoding="utf-8")
-
-    for line in patch.splitlines():
-        if "og:description" in line or "twitter:description" in line:
-            assert "&quot;" not in line, line
+def test_media_sync_never_injects_meta_tags():
+    assert '<meta' not in PATCH_THEME.read_text(encoding='utf-8')

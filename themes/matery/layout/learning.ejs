@@ -49,7 +49,11 @@
         <%# id="articleContent"：主题的正文排版（表格、引用、列表、代码块）
             都挂在 #articleContent 上，用别的类名就会掉回浏览器默认样式。 %>
         <div id="articleContent">
-          <%- page.content %>
+          <% if (page.study_view === 'labs' || page.study_view === 'study') { %>
+            <%- partial('_partial/' + page.study_view) %>
+          <% } else { %>
+            <%- page.content %>
+          <% } %>
         </div>
       </div>
     </div>

@@ -136,7 +136,7 @@ flowchart TB
     PGC_SIGHUP --> D1[写入 postgresql.auto.conf]
     PGC_USERSET --> D1
 
-    D1 --> E1[需要 pg_reload_conf() 才会生效]:::sighupapply
+    D1 --> E1["需要 pg_reload_conf() 才会生效"]:::sighupapply
     D1 --> F1[自动在当前 backend 生效]:::userapply
 
     classDef sighup fill:#fef9c3,stroke:#a16207,color:#000

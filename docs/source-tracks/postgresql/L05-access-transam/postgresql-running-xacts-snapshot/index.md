@@ -235,7 +235,7 @@ XLogRecPtr LogStandbySnapshot(void)
 
 ```mermaid
 mindmap
-  root((LogStandbySnapshot 触发点))
+root((LogStandbySnapshot 触发点))
   Checkpointer
     每个 checkpoint
   BgWriter
@@ -1577,7 +1577,7 @@ flowchart TB
     D["4. xmax 可以小于 xmin (合法)"]
     E["5. 状态机 4 步: START → BUILDING → FULL → CONSISTENT"]
     F["6. CONSISTENT 之后每次 RUNNING_XACTS 都序列化"]
-    G["7. txn->base_snapshot 是 ReorderBuffer 视角的"事务能否发送"开关<br/>(NULL → 不发;非 NULL → 以 base_snapshot 为模板拼 snapshot_now)"]
+    G["7. txn->base_snapshot 是 ReorderBuffer 视角的“事务能否发送”开关<br/>(NULL → 不发;非 NULL → 以 base_snapshot 为模板拼 snapshot_now)"]
 
     A --> B --> C --> D --> E --> F --> G
     style A fill:#dbeafe,stroke:#1d4ed8

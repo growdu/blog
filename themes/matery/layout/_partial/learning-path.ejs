@@ -52,6 +52,8 @@
         内容按合集组织，每个合集提供分系列的阅读路线 ——
         全站 <%= _lpData.total %> 篇文章，<%= ((_lpData.tracks) || []).length %> 个合集在持续更新（<%= _lpCurrentCount %> 篇）<% if (_lpHistory) { %>，更早的 <%= _lpHistory.count %> 篇收在历史学习路径里<% } %>。
       </p>
+      <a class="learning-path__all-link" href="<%- url_for('/labs/') %>">实验中心</a>
+      <a class="learning-path__all-link" id="study-resume" href="<%- url_for('/study/') %>">我的学习</a>
       <a class="learning-path__all-link" href="<%- url_for('/learning/') %>">
         浏览全部合集<i class="fas fa-arrow-right"></i>
       </a>

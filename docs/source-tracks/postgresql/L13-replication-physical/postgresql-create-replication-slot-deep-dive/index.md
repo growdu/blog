@@ -168,7 +168,7 @@ flowchart TD
     B --> C[CheckSlotPermissions<br/>检查 REPLICATION 权限]
     C --> D[CheckLogicalDecodingRequirements<br/>检查 wal_level=logical]
     D --> E["create_logical_replication_slot<br/>(name, plugin, temp, 2pc, failover,<br/>InvalidXLogRecPtr, true)"]
-    E --> F[构造 (slot_name, lsn) 元组]
+    E --> F["构造 (slot_name, lsn) 元组"]
     F --> G[返回 HeapTuple]
     style A fill:#dcfce7,stroke:#15803d,color:#000
 ```
@@ -1138,7 +1138,7 @@ flowchart TD
     A[StartupDecodingContext] --> B["AllocSetContextCreate<br/>'Logical decoding context'"]
     B --> C[MemoryContextSwitchTo context]
     C --> D[palloc0 sizeof LogicalDecodingContext]
-    D --> E[LoadOutputPlugin 加载 plugin<br/>(fast_forward 时跳过)]
+    D --> E["LoadOutputPlugin 加载 plugin<br/>(fast_forward 时跳过)"]
     E --> F{非事务中?}
     F -->|是| F1[设 PROC_IN_LOGICAL_DECODING 标志]
     F -->|否| SKIP_FLAG
@@ -1690,7 +1690,7 @@ sequenceDiagram
     participant State as builder->state
 
     Note over Find,State: 初始 state=START
-    Find->>LDP: XLOG_RUNNING_XACTS #1 (有 xid 在跑)
+    Find->>LDP: XLOG_RUNNING_XACTS #35;1 (有 xid 在跑)
     LDP->>SB: SnapBuildProcessRunningXacts
     SB->>SB: SnapBuildFindSnapshot 路径 c-1
     Note over State: START → BUILDING_SNAPSHOT
@@ -1701,13 +1701,13 @@ sequenceDiagram
     LDP->>SB: state < FULL_SNAPSHOT, 直接 return
     Note over SB: state 不变
 
-    Find->>LDP: XLOG_RUNNING_XACTS #2 (#1 的 xid 都跑完)
+    Find->>LDP: XLOG_RUNNING_XACTS #35;2 (#35;1 的 xid 都跑完)
     LDP->>SB: SnapBuildProcessRunningXacts
     SB->>SB: SnapBuildFindSnapshot 路径 c-2
     Note over State: BUILDING_SNAPSHOT → FULL_SNAPSHOT
     SB->>SB: next_phase_at = running.nextXid = 520
 
-    Find->>LDP: XLOG_RUNNING_XACTS #3 (#2 的 xid 也都跑完)
+    Find->>LDP: XLOG_RUNNING_XACTS #35;3 (#35;2 的 xid 也都跑完)
     LDP->>SB: SnapBuildProcessRunningXacts
     SB->>SB: SnapBuildFindSnapshot 路径 c-3
     Note over State: FULL_SNAPSHOT → CONSISTENT

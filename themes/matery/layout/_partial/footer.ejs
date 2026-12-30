@@ -47,7 +47,7 @@
             <% } %>
             <% if (theme.postInfo.totalCount) { %>
                 <span class="copy-right__item">&nbsp;|&nbsp;<i class="fas fa-chart-area"></i>&nbsp;<%- __('siteTotalWords') %>:&nbsp;<span
-                        class="white-color"><%= totalcount(site) %></span></span>
+                        class="white-color"><%= build_totalcount(site) %></span></span>
             <% } %>
             <% let socialClass = '' %>
             <%# 站点访问统计仅在首页统计条展示，避免同页重复 Busuanzi ID。 %>

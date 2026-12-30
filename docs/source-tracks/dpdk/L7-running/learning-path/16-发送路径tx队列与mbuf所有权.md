@@ -242,6 +242,8 @@ flowchart TD
     E --> F["nb_tx_free 回升"]
 ```
 
+六个包送进去只收了四个。切换[TX 所有权](/labs/dpdk/#tx)里的重试与释放，核对还有哪些编号由应用负责。
+
 ## 16.4 `tx_free_thresh` 与 `tx_rs_thresh`
 
 ### 16.4.1 两个阈值

@@ -128,15 +128,15 @@ flowchart TB
 flowchart LR
     IN[/"postgres [args]"/]:::in
 
-    IN -->|"默认 / 无 --xxx"| MAIN["PostmasterMain&#40;&#41;<br/>主路径 · 生产服务器"]:::main
-    IN -->|"--boot"| BOOT["BootstrapModeMain&#40;false&#41;<br/>initdb 内部调用"]:::aux
-    IN -->|"--check"| CHK["BootstrapModeMain&#40;check=true&#41;<br/>pg_controldata 或 pg_resetwal"]:::aux
-    IN -->|"--single"| SING["PostgresSingleUserMain&#40;&#41;<br/>单机调试 / 恢复"]:::aux
-    IN -->|"--describe-config"| DC["GucInfoMain&#40;&#41;<br/>postgres -C guc"]:::aux
-    IN -->|"--forkchild=N"| FK["SubPostmasterMain&#40;&#41;<br/>EXEC_BACKEND 专用"]:::execk
+    IN -->|"默认 / 无 --xxx"| MAIN["PostmasterMain()<br/>主路径 · 生产服务器"]:::main
+    IN -->|"--boot"| BOOT["BootstrapModeMain(false)<br/>initdb 内部调用"]:::aux
+    IN -->|"--check"| CHK["BootstrapModeMain(check=true)<br/>pg_controldata 或 pg_resetwal"]:::aux
+    IN -->|"--single"| SING["PostgresSingleUserMain()<br/>单机调试 / 恢复"]:::aux
+    IN -->|"--describe-config"| DC["GucInfoMain()<br/>postgres -C guc"]:::aux
+    IN -->|"--forkchild=N"| FK["SubPostmasterMain()<br/>EXEC_BACKEND 专用"]:::execk
 
-    IN -.->|"--version / -V"| V[/"打印 PG_VERSION<br/>exit&#40;0&#41;"/]:::exit
-    IN -.->|"--help"| H[/"打印 help 文本<br/>exit&#40;0&#41;"/]:::exit
+    IN -.->|"--version / -V"| V[/"打印 PG_VERSION<br/>exit(0)"/]:::exit
+    IN -.->|"--help"| H[/"打印 help 文本<br/>exit(0)"/]:::exit
 
     classDef in fill:#dcfce7,stroke:#15803d,color:#000
     classDef main fill:#fce7f3,stroke:#be185d,color:#000

@@ -1,34 +1,23 @@
 <%
-  var related = [];
-  var pageCats = {};
-  if (page.categories && page.categories.data) {
-    page.categories.data.forEach(function(c) { pageCats[c.name] = true; });
-  }
-  if (Object.keys(pageCats).length > 0) {
-    site.posts.data.forEach(function(p) {
-      if (p.path === page.path) return;
-      if (p.categories && p.categories.data) {
-        for (var i = 0; i < p.categories.data.length; i++) {
-          if (pageCats[p.categories.data[i].name]) { related.push(p); break; }
-        }
-      }
-    });
-    related.sort(function(a, b) { return new Date(b.date) - new Date(a.date); });
-    related = related.slice(0, 6);
-  }
+  const path = decodeURIComponent(page.path).replace(/index\.html$/, '').replace(/^\/+|\/+$/g, '');
+  const entry = site.data.study && site.data.study[path];
 %>
-<% if (related.length > 0) { %>
-<div class="card related-posts-card" data-aos="fade-up">
+<% if (entry) { %>
+<section class="card related-posts-card" id="study-article" data-url="<%= entry.url %>" data-title="<%= page.title %>">
   <div class="card-content">
-    <div class="related-posts-title"><i class="fas fa-link"></i> 相关文章</div>
+    <div class="study-tools">
+      <button type="button" hidden id="study-read">标为已读</button>
+      <a href="<%= entry.series_url %>">回到本系列</a>
+      <a href="<%- url_for('/study/') %>">我的学习</a>
+    </div>
     <div class="related-posts-grid">
-      <% related.forEach(function(post) { %>
-      <a href="<%- url_for(post.path) %>" class="related-post-item">
-        <span class="related-post-name"><%= post.title %></span>
-        <span class="related-post-date"><%- date(post.date, 'YYYY-MM-DD') %></span>
-      </a>
+      <% entry.links.forEach(function(link) { %>
+        <a href="<%= link.url %>" class="related-post-item">
+          <span class="related-post-date"><%= link.label %></span>
+          <span class="related-post-name"><%= link.title %></span>
+        </a>
       <% }); %>
     </div>
   </div>
-</div>
+</section>
 <% } %>

@@ -178,6 +178,8 @@ int noinline kvm_mmu_page_fault(struct kvm_vcpu *vcpu, gpa_t cr2_or_gpa, u64 err
 
 三个统计计数（`pf_fixed` / `pf_emulate` / `pf_spurious`）会出现在 `perf kvm stat` 的输出里，是判断「缺页到底花在哪儿」的第一手数据。
 
+把[两层地址转换](/labs/linux-kernel/#ept)中的地址从 3 KiB 挪到 4 KiB，先让第一层缺项，再让第二层缺项。两次各停在哪一步？
+
 ## 26.4 struct kvm_page_fault：一次缺页的全部输入
 
 `kvm_mmu_do_page_fault` 把散在各处的信息收进一个结构体：

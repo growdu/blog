@@ -1,0 +1,35 @@
+<% const labs = site.data.labs.items;
+   const collections = new Map(labs.map(l => [l.collection,l.collection_title]));
+   const levels = {beginner:'入门', intermediate:'进阶', advanced:'深入'}; %>
+<section id="lab-hub">
+  <h1>实验中心</h1>
+  <p>先猜结果，再改变参数、逐步对照。难度和时间按系列顺序、默认步数与分支数估算。</p>
+  <div class="study-tools">
+    <input type="search" id="lab-query" aria-label="搜索实验" placeholder="问题、术语或场景名">
+    <select class="browser-default" id="lab-collection" aria-label="选择合集">
+      <option value="">全部合集</option>
+      <% collections.forEach((name,id) => { %><option value="<%= id %>"><%= name %></option><% }); %>
+    </select>
+    <select class="browser-default" id="lab-level" aria-label="选择难度">
+      <option value="">全部难度</option>
+      <% Object.entries(levels).forEach(([id,name]) => { %><option value="<%= id %>"><%= name %></option><% }); %>
+    </select>
+    <a href="<%- url_for('/study/') %>">我的学习</a>
+  </div>
+  <p id="lab-recent" hidden></p>
+  <p aria-live="polite" id="lab-count"><%= labs.length %> 个实验</p>
+  <div class="lab-catalog">
+    <% labs.slice().sort((a,b) => b.recommended-a.recommended).forEach(l => { %>
+    <section data-key="<%= l.id %>" data-collection="<%= l.collection %>" data-level="<%= l.difficulty %>" data-terms="<%= l.topics.join(' ') %>">
+      <small><%= l.recommended ? '推荐起步 · ' : '' %><%= l.collection_title %> / <%= l.series %></small>
+      <h2><a href="<%= l.url %>"><%= l.title %> →</a></h2>
+      <p><%= l.question %></p>
+      <small><%= levels[l.difficulty] %> · 约 <%= l.duration_minutes %> 分钟 · <%= l.branches %> 个分支</small>
+      <% if (l.articles.length) { %>
+        <a href="<%= l.articles[0].url %>">原文：<%= l.articles[0].title %></a>
+      <% } %>
+      <% l.readings.forEach(r => { %><a href="<%= r.url %>">阅读：<%= r.title %></a><% }); %>
+    </section>
+    <% }); %>
+  </div>
+</section>

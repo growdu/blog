@@ -198,6 +198,8 @@ CountElement(HnswElement skipElement, HnswElement e)
 确保并发写入的 `heaptidsLength` 可见。
 这是并行构建时的正确性保证。
 
+假设从 E 进图，A 比 B 近，但通向最近点 C 的边在 B 上。把[底层搜索](/labs/pgvector/#hnsw)的 `ef_search` 从 1 调到 2，看看 B 什么时候进了待扩展队列。
+
 ### 6.2.4 内存构建 vs 磁盘构建
 
 `src/hnswutils.c:1088-1091`：

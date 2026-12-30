@@ -94,6 +94,7 @@ $('parsePacket').onclick=()=>{
 for(const [key,label] of Object.entries(actions)) {
   button('predict',label,()=>{
     const answer=filterResult(...amounts());
+    Lab.answer(answer.kind===key);
     $('verdict').textContent=(answer.kind===key?'预测正确。':'结果为 '+actions[answer.kind]+'。')+answer.reason;
     seek(4);
     if(matchMedia('(min-width: 990px)').matches) $('verdict').scrollIntoView({block:'nearest'});

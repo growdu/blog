@@ -451,7 +451,7 @@ ReorderBufferQueueChange(ReorderBuffer *rb, TransactionId xid, XLogRecPtr lsn,
 flowchart TD
   A["rb->size >= logical_decoding_work_mem*1024?<br/>或 debug=immediate?"] -->|否| Z[返回, 不动]
   A -->|是| B["ReorderBufferCanStartStreaming(rb)?"]
-  B -->|false<br/>+snapshot不一致| Sk[snapbuild未达 CONSISTENT]
+  B -->|false<br/>+snapshot不一致| NotReady[snapbuild 未达 CONSISTENT]
   B -->|尚未达到解码起点| Sk[暂不能流式发送]
   B -->|true| C["LargestStreamableTopTXN(rb)<br/>(避开 partial change, 必须 top-txn)?"]
   C -->|找到了| PathA[ReorderBufferStreamTXN<br/>stream 一发, 不 spill]
@@ -465,6 +465,7 @@ flowchart TD
   D -->|找到| S[ReorderBufferSerializeTXN<br/>spill 到 xid-*.spill]
   D -->|没找到| AssertFail["Assert: rb->size != 0 矛盾"]
 
+  NotReady --> D
   Sk --> D
 ```
 

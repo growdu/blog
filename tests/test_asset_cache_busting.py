@@ -41,7 +41,7 @@ ASSET_VERSION_JS = THEME / "scripts" / "asset-version.js"
 SYNC_HEXO = REPO / "tools" / "sync-hexo.py"
 SOURCE_SW = REPO / "source" / "sw.js"
 NGINX_SCRIPT = REPO / "tools" / "update-nginx-cache.sh"
-HEXO_WORKFLOW = REPO / ".github" / "workflows" / "hexo.yml"
+HEXO_WORKFLOW = REPO / ".github" / "workflows" / "deploy-site.yml"
 
 NODE = shutil.which("node")
 
@@ -138,8 +138,9 @@ def test_committed_sw_matches_generator():
 def test_ci_stamps_the_cache_name():
     """CI 得真的把占位符换成带 SHA 的名字。"""
     text = _read(HEXO_WORKFLOW)
-    assert "__SW_CACHE_NAME__" in text
-    assert re.search(r"sed -i .*__SW_CACHE_NAME__", text)
+    assert 'version="${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"' in text
+    assert 'tools/site-release.py finalize "$TARGET" --version "$version"' in text
+    # 测试 test_site_release.py 用临时产物验证实际生成的缓存名与线上探针一致。
 
 
 def test_sw_cache_name_is_not_hardcoded():

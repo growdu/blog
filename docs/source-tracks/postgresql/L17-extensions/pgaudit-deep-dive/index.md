@@ -30,9 +30,9 @@ description: "pgAudit 靠 PostgreSQL 预留的钩子拿到语句、对象与权�
 
 ```mermaid
 mindmap
-  root((PG 审计能力))
+root((PG 审计能力))
   内核
-    log_statement (none / ddl / mod / all)
+    log_statement（none / ddl / mod / all）
     log_min_duration_statement
     log_line_prefix
   pgAudit

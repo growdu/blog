@@ -1423,6 +1423,8 @@ wait 端在**驱动内部**和**用户态**两个地方。
 驱动层面的「signal」是 `dma_fence_signal()`；用户态层面的「wait」是
 `dma_fence_wait()` / `poll(sync_file)`。三层，别搞混。
 
+对照[GPU 作业依赖](/labs/linux-kernel/#fence)的两种时序。第 3 ms 到达的信号到底解除了前序依赖，还是表明本次任务已经执行完毕？
+
 ## G4.8 命令里地址写错了会怎样：GPU page fault
 
 如果命令包里写的虚拟地址不合法，GPU 取指令或访存时会触发 page fault。

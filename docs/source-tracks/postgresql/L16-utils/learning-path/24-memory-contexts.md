@@ -467,6 +467,8 @@ flowchart LR
 但「分配时当前上下文是谁」必须清楚。`repalloc`（`mcxt.c:1579`）走的是
 同一条反查路径：它拿到旧指针，从 chunk 头找出所属上下文，再把内容搬过去。
 
+每处理一行就重置，仍可能留下三份临时对象。把[上下文重置](/labs/postgresql/#context)里的分配位置从逐行改到查询，核对最后一次重置后的存量。
+
 ## 6 八个全局上下文
 
 `src/include/utils/memutils.h:58` 到 `memutils.h:67` 声明了这些全局变量。

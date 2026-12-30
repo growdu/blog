@@ -25,6 +25,34 @@
   ],
   "recommended_start_series": "L1",
   "related_collections": [],
-  "updated_at": "2026-12-11",
-  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。"
+  "updated_at": "2026-12-30",
+  "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。",
+  "series_topics": {
+    "L2": {
+      "labs": [
+        {
+          "text": "消息批次",
+          "href": "/labs/spdk/#poll"
+        }
+      ],
+      "exercise": {
+        "question": "同一线程收到九条消息，第一次 poll 会把它们都跑完吗？",
+        "task": "排入九条普通消息，将每轮上限从八改为四。",
+        "answer": "每轮八条时最后一条落在第二轮，每轮四条时落在第三轮。"
+      }
+    },
+    "L3": {
+      "labs": [
+        {
+          "text": "NVMe 请求槽",
+          "href": "/labs/spdk/#tracker"
+        }
+      ],
+      "exercise": {
+        "question": "设备写回了完成项，排队的请求就能拿到 tracker 吗？",
+        "task": "让四个槽位全被占用，再让设备完成两条，比较是否轮询 CQ。",
+        "answer": "未消费 CQ 时第五、第六条仍排队；消费两项后各回收一个槽位，两条等待请求都能补交。"
+      }
+    }
+  }
 }

@@ -408,6 +408,8 @@ WAL 写满 `max_wal_size` 时由 `XLogCheckpointNeeded()` → `RequestCheckpoint
 
 两者在 `pg_stat_checkpointer` 里分别落到 `num_timed` 和 `num_requested`。
 
+调高上限不一定能多写一页。让[后台写脏页](/labs/postgresql/#bgwriter)扫过两个不能清理的页，对照扫描位置和实际写出量。
+
 ## 怎么观察与验证
 
 先看进程活着没有、状态是什么：

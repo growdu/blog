@@ -107,41 +107,19 @@ KEY SHARE        conflict
 
 ```mermaid
 flowchart TB
-    subgraph Matrix["冲突矩阵 (Y=持有 X=请求)"]
-        H1["请求 ↓ / 持有 →"]
-        H2["FOR UPDATE"]:::excl
-        H3["FOR NO KEY UPDATE"]:::excl
-        H4["FOR SHARE"]:::shr
-        H5["FOR KEY SHARE"]:::shr
-    end
+    H1["行锁冲突矩阵：请求模式 → 已持有模式<br/>C = 冲突，- = 兼容"]
+    H1 --> H2["FOR UPDATE"]:::excl
+    H1 --> H3["FOR NO KEY UPDATE"]:::excl
+    H1 --> H4["FOR SHARE"]:::shr
+    H1 --> H5["FOR KEY SHARE"]:::shr
 
-    H1 --> C1[""]:::excl
-    H1 --> C2["C"]:::conflict
-    H1 --> C3["C"]:::conflict
-    H1 --> C4["C"]:::conflict
-    H1 --> C5["C"]:::conflict
-
-    H2 --> C1["C"]:::conflict
-    H2 --> C2["C"]:::conflict
-    H2 --> C3["C"]:::conflict
-    H2 --> C4["-"]:::ok
-
-    H3 --> C1["C"]:::conflict
-    H3 --> C2["C"]:::conflict
-    H3 --> C3["-"]:::ok
-    H3 --> C4["-"]:::ok
-
-    H4 --> C1["C"]:::conflict
-    H4 --> C2["-"]:::ok
-    H4 --> C3["-"]:::ok
-    H4 --> C4["-"]:::ok
-
-    H5 --> C1["-"]:::ok
+    H2 --> C1["FOR UPDATE: C<br/>FOR NO KEY UPDATE: C<br/>FOR SHARE: C<br/>FOR KEY SHARE: C"]
+    H3 --> C2["FOR UPDATE: C<br/>FOR NO KEY UPDATE: C<br/>FOR SHARE: C<br/>FOR KEY SHARE: -"]
+    H4 --> C3["FOR UPDATE: C<br/>FOR NO KEY UPDATE: C<br/>FOR SHARE: -<br/>FOR KEY SHARE: -"]
+    H5 --> C4["FOR UPDATE: C<br/>FOR NO KEY UPDATE: -<br/>FOR SHARE: -<br/>FOR KEY SHARE: -"]
 
     classDef excl fill:#fee2e2,stroke:#dc2626,color:#000
     classDef shr fill:#fef9c3,stroke:#a16207,color:#000
-    classDef conflict fill:#dc2626,stroke:#000,color:#fff
-    classDef ok fill:#dcfce7,stroke:#15803d,color:#000
 ```
 
 **关键观察**:

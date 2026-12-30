@@ -111,20 +111,13 @@ def test_ejs_compiles():
     注释里解释「注释里不能有 EJS 标签」时，示例本身带了标签字面量，
     把自己坑了。
     """
-    try:
-        import ejs  # type: ignore
-    except ImportError:
-        import pytest
-
-        pytest.skip("没装 ejs（Node 侧依赖），跳过模板编译检查")
-
     import subprocess
 
     r = subprocess.run(
         ["node", "-e",
          "const ejs=require('ejs');"
          "ejs.compile(require('fs').readFileSync(0,'utf8'),{filename:'a.ejs'});"],
-        input=ARCHIVE_EJS.read_text(encoding="utf-8"),
+        cwd=REPO, input=ARCHIVE_EJS.read_text(encoding="utf-8"),
         text=True, capture_output=True,
     )
     assert r.returncode == 0, \
