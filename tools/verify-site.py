@@ -60,7 +60,7 @@ def verify(public):
         if not path.stat().st_size:
             errors.append(f'空文件：{path}')
     for asset in ['sw.js','labs/shared/player.js','labs/shared/progress.js','js/study.js',
-                  'js/course.js','js/search-worker.js','js/search-tokenize.js','css/study.css','study/courses.json',
+                  'js/course.js','js/code-reader.js','js/search-worker.js','js/search-tokenize.js','css/study.css','study/courses.json',
                   'recent-posts.json','search-lite.json']:
         if not (public/asset).is_file() or not (public/asset).stat().st_size:
             errors.append(f'缺少资源：{asset}')

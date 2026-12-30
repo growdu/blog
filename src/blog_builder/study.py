@@ -173,6 +173,7 @@ def build():
         # A scene can be discussed outside its own series. Preserve every
         # explicit article backlink, but never infer one from a series fallback.
         mentioned = set()
+        embeds = []
         for match in ROUTE.finditer(text):
             owner, _, key = match.groups()
             scene = owner+'.'+key
@@ -181,6 +182,9 @@ def build():
             if scene not in mentioned:
                 labs[scene]['articles'].append(dict(group=group, title=item['title'], url=item['url']))
                 mentioned.add(scene)
+                if scene in INTRO:
+                    embeds.append(dict(id=scene, title=labs[scene]['title'], question=labs[scene]['question'],
+                                       url=rooted_path(match.group(0))))
         matches = [(k, u) for k, u in entries[group] if u in text]
         for k, href in (matches or entries[group])[:2]:
             link(ref, '对应实验' if matches else '系列实验', dict(title=labs[k]['title'], url=rooted_path(href)))
@@ -190,7 +194,15 @@ def build():
             if other != item['url']:
                 link(ref, '同系列', by_url[other])
         pages[unquote(item['permalink']).strip('/')] = dict(url=item['url'], group=group,
-            series_url=courses[group]['url'], links=exits[ref])
+            series_url=courses[group]['url'], links=exits[ref], embeds=embeds)
+
+    for ref, source in read(ROOT/'data/source-links.json').items():
+        post = articles[ref]
+        body = (ROOT/post['source']).read_text(encoding='utf-8')
+        if not source['base'].startswith('https://') or not all(
+                symbol in body and line > 0 for symbol, file, line in source['symbols']):
+            raise ValueError(f'源码对照失效：{ref}')
+        pages[unquote(post['permalink']).strip('/')]['source_links'] = source
 
     picks = reading_picks(read(ROOT/'data/reading-picks.json'), articles, labs)
     guides = course_guides(collections, series, courses, entries, labs)

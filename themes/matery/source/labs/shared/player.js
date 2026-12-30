@@ -2,6 +2,9 @@
 // One player per standalone document. Domain models own their snapshots.
 const Lab = (() => {
   const get = id => document.getElementById(id);
+  if (window !== window.top && new URLSearchParams(location.search).get('embed') === '1') {
+    document.documentElement.classList.add('embedded');
+  }
 
   let scene, initializing = false, restoring = false;
   const controls = ['setting','ack','oldAmount','newAmount'];
@@ -93,11 +96,18 @@ const Lab = (() => {
     }));
   }
   function quiz([question, choices, correct, hint]) {
+    if (document.documentElement.classList.contains('embedded') && !get('prediction') && !get('update-quiz')) {
+      const prediction = document.createElement('section');
+      prediction.id = 'prediction';
+      prediction.className = 'panel';
+      prediction.append(get('quiz').previousElementSibling, get('quiz'), get('choices'), get('answer'));
+      get('scenario').after(prediction);
+    }
     get('quiz').textContent = question;
     get('answer').textContent = '';
     buttons('choices', choices, -1, i => {
       answer(choices[i] === correct);
-      get('answer').textContent = (choices[i] === correct ? '答对了！' : '再想想。') + hint;
+      get('answer').textContent = (choices[i] === correct ? '答对了！' : `当前条件下应选「${correct}」。`) + hint;
     });
   }
   function code(lines, current) {

@@ -42,6 +42,9 @@ def test_registered_models_and_reading_paths_on_mirror(monkeypatch):
         assert lab['readings'] and all(r['url'].startswith('/blog/learning/') for r in lab['readings'])
     assert sum(len(l['readings']) for l in labs) == sum(
         len(s.get('labs', [])) for c in collections.values() for s in c.get('series_topics', {}).values())
+    embeds = [e for p in pages.values() for e in p['embeds']]
+    assert {e['id'] for e in embeds} == study.INTRO
+    assert all(e['url'].startswith('/blog/labs/') and e['question'] for e in embeds)
     for entry in pages.values():
         urls = [item['url'] for item in entry['links']]
         assert len(urls) == len(set(urls)) and entry['url'] not in urls

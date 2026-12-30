@@ -106,6 +106,23 @@
             <%- partial('_partial/post-tldr') %>
             <div id="articleContent">
                 <%- page.content %>
+                <% const studyPage = site.data.study?.[decodeURIComponent(page.path).replace(/\/index\.html$|\/$/, '')]; %>
+                <% if (studyPage?.source_links) { const source = studyPage.source_links; %>
+                  <aside class="source-links">
+                    <strong>源码对照 · <%= source.version %></strong>（正文示意代码与实现可能不同）
+                    <% for (const [symbol,file,line] of source.symbols) { %>
+                      <br><a href="<%= source.base + file + '#L' + line %>" rel="noopener"><%= symbol %> · <%= file %>:<%= line %></a>
+                    <% } %>
+                  </aside>
+                <% } %>
+                <% for (const lab of studyPage?.embeds || []) { %>
+                  <section class="inline-lab">
+                    <details>
+                      <summary>动手验证 · <%= lab.title %>：<%= lab.question %></summary>
+                    </details>
+                    <a href="<%= lab.url %>" target="_blank" rel="noopener">在独立实验台打开：<%= lab.title %> ↗</a>
+                  </section>
+                <% } %>
                 <% if (theme.bbtime.enable && page.layout == 'bb') { %>
                     <link rel="stylesheet" href="<%- theme.jsDelivr.url %><%- url_for('/css/bb.css') %>">
                     <style>

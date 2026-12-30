@@ -18,6 +18,20 @@
   function article(box) {
     const {url, title} = box.dataset;
     const body = el('articleContent');
+    for (const lab of body.querySelectorAll('.inline-lab')) {
+      const details = lab.querySelector('details');
+      details.ontoggle = () => {
+        // Closing the experiment must also stop any running playback.
+        if (!details.open) return details.querySelector('iframe')?.remove();
+        const frame = document.createElement('iframe');
+        const src = new URL(lab.querySelector('a').href);
+        src.searchParams.set('embed', '1');
+        frame.title = details.querySelector('summary').textContent;
+        frame.allowFullscreen = true;
+        frame.src = src.href;
+        details.append(frame);
+      };
+    }
     const last = store.read('post',url);
     const toggle = el('study-read');
     if (!store.save('post',url,{title})) return;

@@ -79,3 +79,8 @@ footer{justify-content:space-between;padding:20px 0 36px}
 #pseudo span{width:auto;overflow-wrap:anywhere}
 #choices button[aria-pressed=true]{outline:2px solid var(--sky)}
 [hidden]{display:none!important}
+
+/* Article embeds stay on one scene. The standalone link retains the directory. */
+.embedded :is(header,.finder,#tabs,#advance,.lab-article,#guide,#read){display:none}
+.embedded main{padding-block:10px}
+.embedded #scenario{margin-top:0}
