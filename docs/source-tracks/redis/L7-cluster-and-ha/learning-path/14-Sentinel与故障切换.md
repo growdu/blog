@@ -436,6 +436,8 @@ ODOWN 的判定在 `sentinelCheckObjectivelyDown()`（`src/sentinel.c:4821`）�
 在遍历完所有实例后统一处理（`src/sentinel.c:5639-5645`），这样保证「整个字典遍历完再改配置」。
 
 ## 14.4 故障是怎么被发现的
+
+试试[Sentinel 选举](/labs/redis/#sentinel)：五个节点里有两个同意下线，quorum 也设成 2。再多一票会改变哪一步？
 这一节回答：从「主进程被 kill -9」到「Sentinel 知道主挂了」，中间发生了什么？
 
 ### 定时器

@@ -1219,14 +1219,14 @@ def render_track(track: dict) -> str:
     topics = (meta or {}).get("series_topics", {})
     if any(t.get("exercise") for t in topics.values()):
         lines += ["## 选一个问题开始", "",
-                  "| 阶段 | 要解决的问题 | 互动实验 |", "| --- | --- | --- |"]
+                  "| 系列 | 要解决的问题 | 互动实验 |", "| --- | --- | --- |"]
         for sid, topic in topics.items():
             if not topic.get("exercise"):
                 continue
             links = " · ".join(_linked_meta_entry(lab, cid) for lab in topic.get("labs", []))
             lines.append("| {} | {} | {} |".format(
                 _series_nav_link(sid), topic["exercise"]["question"], links))
-        lines += ["", "先预测结果，再逐步播放。每个系列页都可以展开核对思路。", ""]
+        lines += ["", "先预测结果，再逐步播放。打开表中对应的系列页，可以展开核对思路。", ""]
     else:
         labs = {lab["href"]: _linked_meta_entry(lab, cid)
                 for topic in topics.values() for lab in topic.get("labs", [])}

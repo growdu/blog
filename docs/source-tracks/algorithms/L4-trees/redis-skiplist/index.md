@@ -36,6 +36,8 @@ ZRANK demo:rank X
 
 ## 三、为什么小榜单看不到跳表
 
-Redis 7.2 的小有序集合可能采用 listpack。上面的六个成员通常就属于这种情况，命令结果相同，内部路径不同。对于跳表编码，字典负责按成员找分数，跳表按分数和成员维持顺序。可在 [Redis 7.2 的 t_zset.c](https://github.com/redis/redis/blob/7.2/src/t_zset.c) 里从 `zsetRank` 跟到 `zslGetRank`，观察每次前进怎样把 span 加到排名上。
+Redis 7.2 的小有序集合可能采用 listpack。上面的六个成员通常就属于这种情况，命令结果相同，内部路径不同。对于跳表编码，字典负责按成员找分数，跳表按分数和成员维持顺序。
+
+可在 [Redis 7.2 的 t_zset.c](https://github.com/redis/redis/blob/7.2/src/t_zset.c) 里从 `zsetRank` 跟到 `zslGetRank`，观察每次前进怎样把 span 加到排名上。
 
 想实际看到编码差异，可以在独立测试库的另一个空键上用默认配置写入 200 个不同成员，再查 OBJECT ENCODING。编码阈值可以配置，以自己的实例结果为准。

@@ -26,6 +26,7 @@ from docsource import (
     fallback_title,
     front_matter_title as _front_matter_title,
     has_fm_title,
+    html_description,
     is_excluded_dir,
     prune_excluded_dirs,
     split_fm,
@@ -1707,9 +1708,12 @@ def process_html(filepath, section_titles, cascades):
     top_val = FEATURED_POSTS.get(rel)
     top_line = f"\ntop: {top_val}" if top_val else ""
     cats_block = categories_yaml(post_cats)
+    desc = html_description(html_text)
+    desc_line = f'description: "{yaml_escape(desc)}"\n' if desc else ""
     fm_out = (
         f"---\n"
         f'title: "{yaml_escape(title)}"\n'
+        f"{desc_line}"
         f"date: {date}\n"
         f"author: growdu{top_line}\n"
         f"categories:\n{cats_block}\n"

@@ -1,22 +1,11 @@
 'use strict';
 const el = id => document.getElementById(id);
 const ids = Object.keys(scenes);
-let frames, pos, timer, scene;
+let frames, scene;
 
-function buttons(id, labels, selected, choose) {
-  const group = el(id);
-  group.replaceChildren();
-  labels.forEach((label,i)=>{
-    const b=document.createElement('button');
-    b.textContent=label;
-    b.setAttribute('aria-pressed',i===selected);
-    b.onclick=()=>{
-      Array.from(group.children).forEach(item=>item.setAttribute('aria-pressed',item===b));
-      choose(i);
-    };
-    group.append(b);
-  });
-}
+const {buttons} = Lab;
+const {pause, seek} = Lab.player({length: () => frames.length, draw, delay: 1750,
+  reset: () => el('options').querySelector('[aria-pressed=true]').click()});
 
 function graphSVG({edges,seen,path},active){
   const coords={A:[36,95],B:[162,32],C:[162,158],D:[310,32],E:[310,158],F:[436,95]};
@@ -69,40 +58,15 @@ function engineeringSVG(g){
 }
 
 function draw(index){
-  pos=Math.max(0,Math.min(index,frames.length-1));
-  const f=frames[pos];
-  if(pos===frames.length-1) stop();
-  el('seek').value=pos;
-  el('count').textContent=(pos+1)+' / '+frames.length;
-  el('prev').disabled=pos===0;
-  el('next').disabled=pos===frames.length-1;
+  const f = frames[index];
   for(const key of ['state','metric','action','reason']) el(key).textContent=f[key];
   el('diagram').innerHTML=f.graph?.kind?engineeringSVG(f.graph):f.graph?graphSVG(f.graph,f.active):
     '<div class="cells">'+f.a.map((v,i)=>
       `<div class="cell ${v===null?'empty':''} ${f.active.includes(i)?'active':f.marks[i]||''}">
        <strong>${v??'·'}</strong><small>[${i}]</small></div>`).join('')+'</div>';
-  el('pseudo').replaceChildren(...scene.code.map((line,i)=>{
-    const span=document.createElement('span');
-    span.textContent=line;
-    if(i===f.line) span.className='current';
-    return span;
-  }));
+  Lab.code(scene.code, f.line);
 }
-function stop(){
-  clearInterval(timer);
-  timer=null;
-  el('play').textContent='▶ 播放';
-}
-function play(){
-  stop();
-  if(pos===frames.length-1) draw(0);
-  el('play').textContent='Ⅱ 暂停';
-  timer=setInterval(()=>draw(pos+1),1750/parseFloat(el('speed').value));
-}
-function jump(i){stop();draw(i)}
-function loadScene(){
-  const key=location.hash.slice(1);
-  const id=ids.includes(key)?key:ids[0];
+function loadScene(id){
   const groups=[
     ['线性结构','array','order'],['排序与查找','sort','binary'],['哈希与图','hash','bfs','dfs'],
     ['树与跳表','bst','btree','rbtree','skiplist'],['调度与窗口','greedy','dp','window'],
@@ -116,40 +80,15 @@ function loadScene(){
   el('question').textContent=scene.question;
   el('title').textContent=scene.name;
   el('cost').textContent=scene.cost;
-  el('guide').href='../../learning/algorithms/L'+(1+n)+'/';
+  Lab.guide(el('guide'), 'algorithms/L'+(1+n), id, {skiplist:['redis/L3']});
   function start(i){
     const result=simulate(id,i);
     frames=result.frames;
-    el('seek').max=frames.length-1;
-    const [question,choices,correct,hint]=result.quiz;
-    el('quiz').textContent=question;
-    el('answer').textContent='';
-    buttons('choices',choices,-1,j=>{
-      el('answer').textContent=(choices[j]===correct?'答对了！':'再想想。')+hint;
-    });
-    jump(0);
+    Lab.quiz(result.quiz);
+    seek(0);
   }
   buttons('options',scene.options,0,start);
   start(0);
 }
-el('prev').onclick=()=>jump(pos-1);
-el('next').onclick=()=>jump(pos+1);
-el('reset').onclick=()=>el('options').querySelector('[aria-pressed=true]').click();
-el('seek').oninput=e=>jump(Number(e.target.value));
-el('speed').onchange=()=>{if(timer)play()};
-el('play').onclick=()=>timer?stop():play();
-el('help').onclick=()=>{stop();document.querySelector('dialog').showModal()};
-el('full').hidden=!document.fullscreenEnabled;
-el('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
-document.onfullscreenchange=()=>{el('full').textContent=document.fullscreenElement?'退出全屏':'全屏'};
-document.addEventListener('keydown',e=>{
-  if(e.altKey||e.metaKey||e.ctrlKey||document.querySelector('dialog[open]')||e.target.matches('input,select'))return;
-  if(e.key==='ArrowLeft')jump(pos-1);
-  else if(e.key==='ArrowRight')jump(pos+1);
-  else if(e.key==='Home')jump(0);
-  else if(e.key===' '&&!e.target.matches('button,a'))el('play').click();
-  else return;
-  e.preventDefault();
-});
-window.addEventListener('hashchange',loadScene);
-loadScene();
+el('help').onclick=()=>{pause();document.querySelector('dialog').showModal()};
+Lab.route(ids,loadScene);

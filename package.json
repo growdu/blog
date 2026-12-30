@@ -3,12 +3,16 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
+    "test:labs": "node tools/check-logical-lab.cjs && node tools/logical-replication/check-page.cjs && node --test tests/*.test.js",
     "build": "hexo generate && node tools/build-search-index.js && python3 tools/build-vip.py",
     "server": "hexo server",
     "sync": "python3 tools/sync-hexo.py && python3 tools/build-learning-path.py && python3 tools/build-journey.py && python3 tools/build-knowledge.py runtime && python3 tools/build-knowledge.py pages && python3 tools/build-updates.py && python3 tools/build-reading-rank.py build"
   },
   "hexo": {
     "version": "7.3.0"
+  },
+  "devDependencies": {
+    "jsdom": "^25.0.1"
   },
   "dependencies": {
     "hexo": "^7.0.0",

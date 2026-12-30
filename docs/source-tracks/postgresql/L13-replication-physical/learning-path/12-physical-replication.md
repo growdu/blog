@@ -126,6 +126,8 @@ state         # 文件，记录 restart_lsn
 
 ## 5 同步复制
 
+切换[同步复制](/labs/postgresql/#sync)的四个提交级别。把客户端已经收到成功回复、备库新查询仍看不到数据的步骤找出来。
+
 `synchronous_commit` 参数：
 - `on`：fsync WAL 后 commit
 - `remote_apply`：等 standby replay 才 commit

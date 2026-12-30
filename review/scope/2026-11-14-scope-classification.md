@@ -218,7 +218,7 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 | 内容库首页 | 1 | 1 | 0 | 0 | 0 | 0 | 1 | 1 |
 | ai-stack | 8 | 3 | 0 | 0 | 0 | 5 | 2 | 2 |
 | ai-tools | 30 | 4 | 0 | 6 | 17 | 3 | 58 | 9 |
-| algorithms | 17 | 7 | 0 | 0 | 0 | 10 | 14 | 11 |
+| algorithms | 17 | 7 | 0 | 0 | 0 | 10 | 11 | 11 |
 | blogging | 10 | 3 | 0 | 0 | 0 | 7 | 7 | 2 |
 | ceph | 23 | 6 | 0 | 0 | 0 | 17 | 19 | 4 |
 | dataplane | 47 | 5 | 9 | 0 | 0 | 33 | 30 | 18 |
@@ -241,7 +241,7 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 | reflections | 8 | 3 | 0 | 1 | 0 | 4 | 5 | 4 |
 | spdk | 19 | 7 | 0 | 0 | 0 | 12 | 14 | 4 |
 | vllm | 19 | 7 | 0 | 0 | 0 | 12 | 18 | 5 |
-| **合计** | **1004** | **195** | **41** | **31** | **17** | **720** | **700** | **230** |
+| **合计** | **1004** | **195** | **41** | **31** | **17** | **720** | **697** | **230** |
 
 ## 排除清单
 
@@ -250,7 +250,7 @@ python3 tools/review-check.py docs --json --out /tmp/all_docs.json
 ### 桶 1 非内容（195 篇）
 
 
-#### 站点目录页（182 篇）
+#### 站点目录页（184 篇）
 
 
 - `docs/source-tracks/_index.md`

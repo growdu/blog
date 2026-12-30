@@ -727,6 +727,8 @@ static inline int entryIsNormal(const dictEntry *de) {
 
 ## 5.8 键怎么落到 kvstore 里
 
+在[渐进式 rehash](/labs/redis/#rehash)里先查 A，再查 B。把迁移桶数从 3 调到 4，找找哪一次查找可以直接跳过旧表。
+
 从 `db.c` 看一次完整的写入。`dbAddInternal()` 是核心：
 
 ```c

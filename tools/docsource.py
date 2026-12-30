@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import os
 import re
+from html.parser import HTMLParser
 from typing import TypeGuard
 
 # 内部工程目录（sync-hexo §4.3 的路径排除规则）：路径中任意一级目录名命中
@@ -130,3 +131,28 @@ def front_matter_title(text):
         return (value[1:end] if end != -1 else value[1:]).replace("''", "'").strip()
     # 裸标量：` #` 之后是 YAML 注释，不算标题的一部分。
     return re.split(r"\s+#", value, maxsplit=1)[0].strip()
+
+
+def html_description(text: str) -> str:
+    """Read the first description in an HTML article's head, regardless of attribute order."""
+    class DescriptionParser(HTMLParser):
+        description = ""
+        done = False
+
+        def handle_endtag(self, tag):
+            if tag == "head":
+                self.done = True
+
+        def handle_starttag(self, tag, attrs):
+            if tag == "body":
+                self.done = True
+            if tag == "meta" and not self.done:
+                meta = dict(attrs)
+                if (meta.get("name") or "").lower() == "description":
+                    self.description = " ".join((meta.get("content") or "").split())
+                    self.done = True
+
+    parser = DescriptionParser()
+    parser.feed(text)
+    parser.close()
+    return parser.description

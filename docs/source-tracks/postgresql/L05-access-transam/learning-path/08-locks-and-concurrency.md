@@ -61,6 +61,8 @@ typedef struct TransactionStateData {
 
 ## 3 Snapshot（快照）
 
+打开[MVCC 与隔离级别](/labs/postgresql/#mvcc)，让事务 42 在两次普通 SELECT 之间提交。观察第二次查询到底沿用了哪一份快照。
+
 `src/include/utils/snapshot.h`：
 
 ```c
@@ -124,6 +126,8 @@ typedef struct PGPROC {
 `subtrans.c` 记录父 xid → 子 xid 数组。当父提交时还要 update 自己的 clog 标记。
 
 ## 6 锁子系统（lmgr）
+
+在[行锁与等待](/labs/postgresql/#locks)里，A 不修改数据，只持有 FOR UPDATE。分别让 B 普通读取、等待、立即失败和跳过，记录第一次尝试的结果。
 
 PG 的锁分两种：
 

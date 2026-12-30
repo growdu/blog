@@ -180,6 +180,8 @@ PG 中三个易混淆的概念：
 
 ## 5 替换策略：clock-sweep
 
+把[缓冲区时钟扫描](/labs/postgresql/#clock)的 A 设为 1，保持 B 固定。指针第一次回到 A 时，它还能再获得一次机会吗？
+
 `src/backend/storage/buffer/freelist.c`：
 
 - 维护一个环形数组，每个 `BufferDesc` 有 `usage_count`（0–5）

@@ -17,6 +17,8 @@ description: "理解发布、订阅和复制槽的分工，了解逻辑复制的
 
 从双库实验开始，逐步观察事务解码、初始同步和冲突处理，再对照源码追踪一次 UPDATE。
 
+在[一次更新（逻辑复制合集）](/labs/logical-replication/?from=postgresql/L14#update)里从 100 跟到 120，分别记录发布端提交和订阅端新查询可见的时刻。
+
 ## 1 同系列前后文
 
 - 上一篇：[物理复制与流复制](../../L13-replication-physical/learning-path/12-physical-replication.md)

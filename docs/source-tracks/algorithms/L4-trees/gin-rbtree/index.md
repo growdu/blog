@@ -15,7 +15,9 @@ description: "跟踪 PostgreSQL GIN 内存累加器里的旋转、换色和同�
 
 ## 一、键相同和键有序是两件事
 
-在 [PostgreSQL 18 的 ginbulk.c](https://github.com/postgres/postgres/blob/REL_18_STABLE/src/backend/access/gin/ginbulk.c) 里搜 `rbt_create`，观察比较函数与合并函数。比较器判断两个条目是不是同一个键，合并器为相同条目累积堆元组位置。多列索引还要区分列号。这里讨论的是构建过程中的内存结构，最终 GIN 索引还有自己的入口树和倒排列表或倒排树。
+在 [PostgreSQL 18 的 ginbulk.c](https://github.com/postgres/postgres/blob/REL_18_STABLE/src/backend/access/gin/ginbulk.c) 里搜 `rbt_create`，观察比较函数与合并函数。
+
+比较器判断两个条目是不是同一个键，合并器为相同条目累积堆元组位置。多列索引还要区分列号。这里讨论的是构建过程中的内存结构，最终 GIN 索引还有自己的入口树和倒排列表或倒排树。
 
 打开[红黑树实验](/labs/algorithms/#rbtree)，把编号当作词条。选择「重复词条」，输入 30、20、20 时，第二个 20 让节点变成 20×2。这里只有两个不同键。
 

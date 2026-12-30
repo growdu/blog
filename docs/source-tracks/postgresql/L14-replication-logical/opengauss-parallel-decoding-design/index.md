@@ -104,6 +104,8 @@ openGauss 在 PG 9.4/PG 10 基础上做了三件大事:
 
 ---
 
+可以先看一个反例：[PostgreSQL 的并行回放](/labs/logical-replication/#parallel)。把可用名额从两个改为一个，观察谁在订阅端处理事务。下面的 openGauss 方案把解码工作分给发布端的线程，实验中的 worker 不能直接对应这里的解码线程。
+
 ## 二、整体架构:三层线程拓扑与数据流
 
 ### 2.1 三层线程模型
