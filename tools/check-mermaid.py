@@ -34,6 +34,7 @@ render 才是真正画出 SVG 的那条路径；parse 只查语法，查不出�
 from __future__ import annotations
 
 import argparse
+import errno
 import functools
 import hashlib
 import html as htmllib
@@ -231,7 +232,15 @@ class Chrome:
                 except subprocess.TimeoutExpired:
                     self.proc.kill()
                     self.proc.wait()
-            self.profile.cleanup()
+            # Chrome 子进程偶尔在主进程退出后才写完 Default/，只重试目录非空。
+            for attempt in range(5):
+                try:
+                    self.profile.cleanup()
+                    break
+                except OSError as exc:
+                    if exc.errno != errno.ENOTEMPTY or attempt == 4:
+                        raise
+                    time.sleep(0.1 * 2**attempt)
 
     def cmd(self, method, params=None):
         self._id += 1

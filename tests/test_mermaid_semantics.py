@@ -16,6 +16,26 @@ REPO = Path(__file__).resolve().parents[1]
 check = runpy.run_path(str(REPO / 'tools/check-mermaid.py'))
 
 
+def test_chrome_retries_only_transient_profile_writes(monkeypatch):
+    import errno
+    from unittest.mock import Mock
+
+    chrome = check['Chrome']()
+    chrome.profile = Mock()
+    monkeypatch.setattr(check['time'], 'sleep', lambda _: None)
+    busy = OSError(errno.ENOTEMPTY, 'late Chrome write')
+    chrome.profile.cleanup.side_effect = [busy, None]
+    chrome.__exit__()
+    assert chrome.profile.cleanup.call_count == 2
+    for error, calls in [(busy, 5), (PermissionError(errno.EACCES, 'denied'), 1)]:
+        chrome.profile.cleanup.reset_mock()
+        chrome.profile.cleanup.side_effect = error
+        with pytest.raises(OSError) as failure:
+            chrome.__exit__()
+        assert failure.value.errno == error.errno
+        assert chrome.profile.cleanup.call_count == calls
+
+
 def test_only_indexed_docs_are_collected_and_fingerprints_ignore_prose(tmp_path):
     index = tmp_path / 'data/knowledge/content/documents'
     index.mkdir(parents=True)

@@ -30,7 +30,7 @@ DEPLOY = workflow("hexo.yml")
 GUARD = workflow("site-guard.yml")
 SITE = workflow("deploy-site.yml")
 BUILD = SITE["jobs"]["build"]
-SERVER = SITE["jobs"]["deploy-server"]
+SERVER = DEPLOY["jobs"]["deploy-server"]
 PAGES = SITE["jobs"]["deploy-github-pages"]
 
 
@@ -47,7 +47,7 @@ def test_master_and_dispatch_both_require_the_same_quality_gate():
     assert DEPLOY["on"]["push"]["branches"] == ["master"]
     assert "workflow_dispatch" in DEPLOY["on"]
     jobs = DEPLOY["jobs"]
-    assert set(jobs) == {"quality", "primary", "mirror"}
+    assert set(jobs) == {"quality", "primary", "mirror", "deploy-server"}
     assert jobs["quality"] == {"if": "github.ref == 'refs/heads/master'",
                                "uses": "./.github/workflows/site-guard.yml"}
     assert "workflow_call" in GUARD["on"] and "pull_request" in GUARD["on"]
@@ -56,7 +56,7 @@ def test_master_and_dispatch_both_require_the_same_quality_gate():
     assert GUARD["permissions"] == DEPLOY["permissions"] == {"contents": "read"}
     assert "secrets." not in json.dumps(GUARD)
     assert "workflow_call" in SITE["on"] and len(SITE["on"]) == 1
-    assert set(SITE["jobs"]) == {"build", "deploy-server", "deploy-github-pages"}
+    assert set(SITE["jobs"]) == {"build", "deploy-github-pages"}
     assert BUILD["if"] == "github.ref == 'refs/heads/master'" and "needs" not in BUILD
     for job in [*GUARD["jobs"].values(), BUILD, SERVER, PAGES]:
         assert "continue-on-error" not in job
@@ -66,20 +66,18 @@ def test_master_and_dispatch_both_require_the_same_quality_gate():
         assert call["uses"] == "./.github/workflows/deploy-site.yml"
         assert call["with"] == {"target": target}
         assert call["needs"] == "quality"
-        assert not {"if", "continue-on-error"}.intersection(call)
-        if target == "primary":
-            names = ("DEPLOY_SSH_KEY", "DEPLOY_VIP_KEY")
-            assert call["secrets"] == {key: "${{ secrets." + key + " }}" for key in names}
-            assert SITE["on"]["workflow_call"]["secrets"] == {key: {"required": "false"} for key in names}
-        else:
-            assert "secrets" not in call
-        assert publish["needs"] == "build"
-        assert publish["if"] == f"inputs.target == '{target}' && github.ref == 'refs/heads/master'"
+        assert not {"if", "secrets", "continue-on-error"}.intersection(call)
+    assert "secrets" not in SITE["on"]["workflow_call"] and "secrets." not in json.dumps(SITE)
+    assert SITE["on"]["workflow_call"]["outputs"]["version"]["value"] == "${{ jobs.build.outputs.version }}"
+    assert SERVER["needs"] == "primary" and SERVER["if"] == "github.ref == 'refs/heads/master'"
+    assert PAGES["needs"] == "build" and PAGES["if"] == "inputs.target == 'mirror' && github.ref == 'refs/heads/master'"
+    assert SERVER["steps"][0]["env"] == {"PIN": "${{ secrets.VIP_ACTIVE_KEY_SHA256 }}",
+                                         "HOST_KEYS": "${{ secrets.DEPLOY_KNOWN_HOSTS }}"}
 
 
 def test_sites_queue_independently_without_cancelling_running_versions():
     assert "concurrency" not in DEPLOY and "concurrency" not in SITE
-    locks = [DEPLOY["jobs"][target]["concurrency"] for target in ("primary", "mirror")]
+    locks = [DEPLOY["jobs"][target]["concurrency"] for target in ("deploy-server", "mirror")]
     assert len({lock["group"] for lock in locks}) == 2
     for lock in locks:
         assert re.fullmatch(r"[a-z-]+", lock["group"]) and lock["cancel-in-progress"] == "false"
@@ -129,7 +127,8 @@ def test_guard_syncs_before_bootstrap_and_keeps_the_real_pytest_status(tmp_path,
 
 def test_no_private_data_in_artifacts_or_mirror():
     assert BUILD["permissions"] == {"contents": "read"}
-    assert DEPLOY["jobs"]["primary"]["permissions"] == {"contents": "read", "issues": "write"}
+    assert DEPLOY["jobs"]["primary"]["permissions"] == {"contents": "read"}
+    assert SERVER["permissions"] == {"contents": "read", "issues": "write"}
     assert DEPLOY["jobs"]["mirror"]["permissions"] == {
         "contents": "read", "pages": "write", "id-token": "write"}
     for job in [BUILD, PAGES, *GUARD["jobs"].values()]:
@@ -185,7 +184,8 @@ def test_post_deploy_probes_use_the_actual_artifact_version():
     assert BUILD["outputs"]["version"] == "${{ steps.release.outputs.version }}"
     for target, job in (("primary", SERVER), ("mirror", PAGES)):
         last = job["steps"][-1]
-        assert last["env"]["VERSION"] == "${{ needs.build.outputs.version }}"
+        dependency = "primary" if target == "primary" else "build"
+        assert last["env"]["VERSION"] == "${{ needs." + dependency + ".outputs.version }}"
         assert last["run"] == f'python3 tools/site-release.py smoke {target} --version "$VERSION"'
     assert steps(PAGES, "deploy-pages")
 

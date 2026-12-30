@@ -49,7 +49,9 @@ def test_sync_produces_all_required_snapshots_and_checks_the_journey_first():
 def test_vip_is_still_part_of_the_full_build_but_not_the_public_one():
     assert SCRIPTS["build"].split(" && ") == ["npm run build:public", "python3 tools/build-vip.py"]
     assert "build-vip" not in SCRIPTS["sync"]
-    assert [name for name, job in JOBS.items() if "tools/build-vip.py" in json.dumps(job)] == ["deploy-server"]
+    entry = yaml.safe_load((REPO / ".github/workflows/hexo.yml").read_text(encoding="utf-8"))["jobs"]
+    assert "tools/build-vip.py" not in json.dumps(JOBS)
+    assert [name for name, job in entry.items() if "tools/build-vip.py" in json.dumps(job)] == ["deploy-server"]
 
 
 @pytest.mark.parametrize("body", ["raise SystemExit(9)", "print('ERROR page failed')", "print('\\033[31mFATAL error')"])
