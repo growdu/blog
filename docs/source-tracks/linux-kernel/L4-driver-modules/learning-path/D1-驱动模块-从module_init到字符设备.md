@@ -1708,12 +1708,15 @@ int cdev_add(struct cdev *p, dev_t dev, unsigned count)
 	return 0;
 ```
 
-`kobj_map` 把这个 `cdev` 挂进 `cdev_map` —— 一棵按设备号索引的树。
+`kobj_map` 把这个 `cdev` 挂进 `cdev_map` —— 一张按主设备号分桶（`MAJOR(dev) % 255`）、
+桶内按号段长度升序排的表（`drivers/base/map.c:19-30`、`36-63`）。
 挂进去之后，用户态 `open("/dev/mydev")` 才找得到对应的 `file_operations`。
 
 **漏掉 `cdev_add` 的后果**：`/proc/devices` 里能看到你的名字（因为
 `alloc_chrdev_region` 登记了号段），但 `open("/dev/mydev")` 会返回
-`ENOENT` 或者 `ENXIO` —— 节点在，但没人应答。这是最常见的「驱动加载了但设备打不开」。
+`-ENXIO` —— 节点在，但没人应答。这是最常见的「驱动加载了但设备打不开」。
+
+同一 major 换 minor，open 拿到的 fops 变不变？[设备号到 fops](/labs/linux-kernel/#chrdev)把三种登记情况放在一起。
 
 `cdev_del` 是注销：
 

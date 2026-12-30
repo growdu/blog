@@ -1082,7 +1082,7 @@ int ioremap_change_attr(unsigned long vaddr, unsigned long size,
 ```
 
 UC = UnCacheable（不可缓存），WC = Write Combining（写合并），WT = Write Through（写直达）。
-`ioremap()` 默认 UC，`ioremap_wc()` 是 WC，`ioremap_cache()` 是可缓存。
+`ioremap()` 在 x86 上默认是 UC_MINUS（`arch/x86/mm/ioremap.c:353`，要严格的 UC 得用 `ioremap_uc()`），`ioremap_wc()` 是 WC，`ioremap_cache()` 是可缓存。
 **这一层是「设备地址」和「普通内存」在硬件层面的分界线**，
 也是 G1.5.4 节里「同一个芯片上两套映射策略」的物理基础。
 
@@ -1278,8 +1278,9 @@ PSP（安全处理器）、UMP（统一内存）、NBIO（PCIe 接口）……
    这是 8.4.2 说的「为什么用 `readl` 而不是裸访问」的直接例证：
    指针加法只是算地址，真正的访问必须走 MMIO 访问器。
 3. 偏移超出 `rmmio_size` 时走另一条路（`amdgpu_reg_pcie_rd32`）——
-   说明**有些寄存器根本不在 BAR5 里**，要通过 PCIe 配置空间（或者别的 BAR）访问。
-   这也是「一个 BAR 不是全部」的又一个例证。
+   但它并不是走 PCIe 配置空间：现代 ASIC 装的是 `amdgpu_device_indirect_rreg`，
+   用 BAR5 映射里的 index/data 寄存器对做间接访问（`amdgpu_reg_access.c:590-610`），
+   基址仍然是 `adev->rmmio`。变的只是「偏移怎么算」，不是「从哪个 BAR 读」。
 
 **这段代码回答了「一个 BAR 怎么被切成好几个 IP 块段」这个问题。**
 在这棵树里，切分的实现方式是：
@@ -1334,6 +1335,8 @@ WC 意味着写不会被写回内存，而是直接合并写进显存，
 
 同一颗芯片上两套截然不同的映射策略，根源就在于
 「这段地址后面是显存还是寄存器」——而这件事，**只有驱动知道**。
+
+同一个 BAR 地址，CPU 写下去的是显存还是寄存器？[BAR 窗口背后是什么](/labs/linux-kernel/#bar)把三个窗口各走一遍。
 
 ### G1.5.5 门铃区：BAR2 后面也是显存
 

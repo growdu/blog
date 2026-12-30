@@ -35,11 +35,28 @@
   "updated_at": "2026-12-30",
   "migration_note": "Phase 1 引导数据：由 tools/build-knowledge.py bootstrap 从 learning-path.json 派生。scope/prerequisites 为编辑待补项。",
   "series_topics": {
+    "L01": {
+      "labs": [
+        {
+          "text": "符号在不在内核里",
+          "href": "/labs/linux-kernel/#map"
+        }
+      ],
+      "exercise": {
+        "question": "源码里搜到的函数，运行的内核里一定有吗？",
+        "task": "把 CONFIG_EXT4_FS 在 y、m、n 之间切换，再决定 ext4.ko 要不要 insmod。",
+        "answer": "y 链进 vmlinux；m 生成 ext4.ko，不 insmod 就查不到符号；n 连 .ko 都不生成。"
+      }
+    },
     "L02": {
       "labs": [
         {
           "text": "寻找 PID 1 的程序",
           "href": "/labs/linux-kernel/#init"
+        },
+        {
+          "text": "系统调用号分发",
+          "href": "/labs/linux-kernel/#syscall"
         }
       ],
       "exercise": {
@@ -53,6 +70,10 @@
         {
           "text": "写时复制",
           "href": "/labs/linux-kernel/#cow"
+        },
+        {
+          "text": "缺页分派",
+          "href": "/labs/linux-kernel/#fault"
         }
       ],
       "exercise": {
@@ -66,6 +87,10 @@
         {
           "text": "延迟探测",
           "href": "/labs/linux-kernel/#probe"
+        },
+        {
+          "text": "设备号到 fops",
+          "href": "/labs/linux-kernel/#chrdev"
         }
       ],
       "exercise": {
@@ -79,6 +104,10 @@
         {
           "text": "GPU 作业依赖",
           "href": "/labs/linux-kernel/#fence"
+        },
+        {
+          "text": "BAR 窗口背后是什么",
+          "href": "/labs/linux-kernel/#bar"
         }
       ],
       "exercise": {
@@ -92,6 +121,10 @@
         {
           "text": "脏页回写",
           "href": "/labs/linux-kernel/#writeback"
+        },
+        {
+          "text": "dentry 缓存命中",
+          "href": "/labs/linux-kernel/#lookup"
         }
       ],
       "exercise": {
@@ -105,6 +138,10 @@
         {
           "text": "序号锁读快照",
           "href": "/labs/linux-kernel/#sequence"
+        },
+        {
+          "text": "提交环消费",
+          "href": "/labs/linux-kernel/#io_uring"
         }
       ],
       "exercise": {
@@ -118,6 +155,14 @@
         {
           "text": "eventfd 计数",
           "href": "/labs/linux-kernel/#eventfd"
+        },
+        {
+          "text": "中断后半段交给谁",
+          "href": "/labs/linux-kernel/#irq"
+        },
+        {
+          "text": "一位一次还是真排队",
+          "href": "/labs/linux-kernel/#signal"
         }
       ],
       "exercise": {
@@ -131,6 +176,10 @@
         {
           "text": "分层任务配额",
           "href": "/labs/linux-kernel/#pids"
+        },
+        {
+          "text": "多层进程号",
+          "href": "/labs/linux-kernel/#ns"
         }
       ],
       "exercise": {
@@ -144,6 +193,10 @@
         {
           "text": "回收水位",
           "href": "/labs/linux-kernel/#watermark"
+        },
+        {
+          "text": "谁最该被杀",
+          "href": "/labs/linux-kernel/#oom"
         }
       ],
       "exercise": {
@@ -152,11 +205,32 @@
         "answer": "10 大于 low=8 却未超过 high=12，不必唤醒休眠者，已在回收的后台则继续工作。"
       }
     },
+    "L11": {
+      "labs": [
+        {
+          "text": "权限检查的先后",
+          "href": "/labs/linux-kernel/#lsm"
+        },
+        {
+          "text": "两层缓存与一次判定",
+          "href": "/labs/linux-kernel/#selinux"
+        }
+      ],
+      "exercise": {
+        "question": "root 写一个 0600 的文件，为什么还会被拒？",
+        "task": "先让 LSM 放行，再把 LSM 的判定改成拒绝，比较普通用户与 root 的返回。",
+        "answer": "普通用户在 rwx 位那层就被拒，LSM 不会被问到；root 靠 CAP_DAC_OVERRIDE 绕过 rwx 位，但排在最后的 LSM 照样能拒。"
+      }
+    },
     "L12": {
       "labs": [
         {
           "text": "两层地址转换",
           "href": "/labs/linux-kernel/#ept"
+        },
+        {
+          "text": "要不要敲门铃",
+          "href": "/labs/linux-kernel/#virtio"
         }
       ],
       "exercise": {
@@ -170,6 +244,10 @@
         {
           "text": "令牌不足时",
           "href": "/labs/linux-kernel/#tokens"
+        },
+        {
+          "text": "认流与确认",
+          "href": "/labs/linux-kernel/#conntrack"
         }
       ],
       "exercise": {

@@ -329,6 +329,8 @@ int inode_permission(const struct mnt_idmap *idmap,
 
 这个顺序有个实际后果：传统权限先拒了，LSM 就看不到这次访问。排查「SELinux 为什么不记这条 denied」时，先确认前面几层没先把它拦掉。
 
+普通用户和 root 写 0600 的文件，谁先被拒？[权限检查的先后](/labs/linux-kernel/#lsm)里再把 LSM 判成拒绝。
+
 ### 22.5.2 may_open：打开方式合不合法
 
 找到最后一个分量之后，`may_open`（`fs/namei.c:4237`）按文件类型检查打开标志，最后再问一次 `inode_permission`，这次带 `MAY_OPEN`：
@@ -340,7 +342,7 @@ int inode_permission(const struct mnt_idmap *idmap,
 		return error;
 ```
 
-`MAY_OPEN` 是给 LSM 用的一个额外位，SELinux 把它映射成 `FILE__OPEN` 权限（第 23 篇会看到这张映射表）。
+`MAY_OPEN` 传进 `inode_permission` 之后，本树里的内建 LSM 并不在 `inode_permission` 钩子里读它：SELinux 开头就把 `mask` 过滤成 `MAY_READ|MAY_WRITE|MAY_EXEC|MAY_APPEND`（`security/selinux/hooks.c:3277`）。`FILE__OPEN` 来自另一条路 —— `selinux_file_open` 里的 `open_file_to_av`（`security/selinux/hooks.c:2071`），由 `selinux_policycap_openperm()` 开关（第 23 篇会看到这张映射表）。
 
 ### 22.5.3 do_dentry_open：拿到 struct file 之后
 

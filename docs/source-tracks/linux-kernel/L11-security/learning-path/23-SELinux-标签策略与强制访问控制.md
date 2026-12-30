@@ -744,6 +744,8 @@ flowchart TD
 
 注意 miss 路径上 `security_compute_av` 是唯一的重活，而它同时会被写回 AVC 和每任务 AVD 缓存，所以一次 miss 之后后续判定都走快路径。
 
+同一个 shadow_t 文件，第二次判定还查策略吗？[两层缓存与一次判定](/labs/linux-kernel/#selinux)里换主体域再试。
+
 ## 23.10 permissive 与 neveraudit：三个层次的开关
 
 ```c
