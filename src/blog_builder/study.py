@@ -115,6 +115,13 @@ def build():
                 if rule.get('next'):
                     link(track['id']+'/'+item['id'], '主线下一章', by_path[rule['next']])
 
+    by_url = {a['url']: a for a in articles.values()}
+    ref_by_url = {a['url']: ref for ref, a in articles.items()}
+    # Prefer the next actual lesson over an arbitrary earlier item from this series.
+    for course in courses.values():
+        for current, following in zip(course['articles'], course['articles'][1:]):
+            link(ref_by_url[current], '系列下一篇', by_url[following])
+
     for source, kind, target in read(KB/'relations/bridges.json'):
         if kind == 'experiment':
             link(source, '动手验证', labs[target])
@@ -123,7 +130,6 @@ def build():
             link(source, forward, articles[target])
             link(target, reverse, articles[source])
 
-    by_url = {a['url']: a for a in articles.values()}
     pages = {}
     for ref, item in articles.items():
         group = item['group']

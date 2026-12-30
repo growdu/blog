@@ -38,7 +38,7 @@
             落地的第三级）；没有独立页的旧数据退回合集页里的阶段锚点。 %>
         <a href="<%- url_for(_kbEntry.series_url || _kbEntry.series_anchor_url) %>"><%= _kbEntry.series_title %></a>
         <i class="fas fa-angle-right"></i>
-        <span>本文</span>
+        <span><%= _kbEntry.total ? `第 ${_kbEntry.position} / ${_kbEntry.total} 篇` : '本文' %></span>
     </div>
     <% } %>
     <div class="card">

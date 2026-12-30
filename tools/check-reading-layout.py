@@ -68,6 +68,15 @@ def check(chrome, url):
     resize(390, 844)
     expect(fits)
     expect('["post-actions", "backTop"].every(id => getComputedStyle(document.getElementById(id)).position === "static")')
+    chrome.eval('scrollTo(0,0)')
+    expect('scrollY === 0 && document.querySelector(".reading-title h1").getBoundingClientRect().top >= 56')
+    expect('document.querySelector("#articleContent").getBoundingClientRect().top < 560')
+    chrome.eval('document.querySelector("#floating-toc-btn button").click()')
+    expect('document.querySelector("#toc-aside").offsetWidth > 0')
+    chrome.eval('document.querySelector("#toc-content a").click()')
+    expect('!document.querySelector("#toc-aside").offsetWidth && scrollY > 0')
+    chrome.eval('document.querySelector("#study-read").click()')
+    expect('document.querySelector("#study-read").getAttribute("aria-pressed") === "true"')
     print(f'Chrome: {len(SIZES)} home layouts, archive resize and article controls OK')
 
 
