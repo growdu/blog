@@ -709,6 +709,10 @@ def cmd_pages(argv=None) -> int:
 
     content = Path(args.kb) / "content"
     out_root = Path(args.out)
+    from site_root import rooted_path
+    def article_url(item):
+        return rooted_path(item["permalink"]) if item.get("permalink") else "#"
+
     n_pages = 0
     # 系列页的完成状态行（留存优化方案 阶段A）：「共 N 篇 · 最新一篇
     # 发布于 X」。日期来自 ``source/_posts`` 的 front matter —— sync
@@ -778,9 +782,11 @@ def cmd_pages(argv=None) -> int:
                 "date: 2026-01-01 00:00:00",
                 "type: learning",
                 "layout: learning",
+                "study_view: series",
+                f"course_id: {cid}/{sid}",
                 "---",
                 "",
-                "[← 返回 {} 合集]({})".format(ctitle, "/learning/{}/".format(cid)),
+                "[← 返回 {} 合集]({})".format(ctitle, rooted_path("/learning/{}/".format(cid))),
                 "",
                 "# {} · {}".format(sid, series.get("title", sid)),
                 "",
@@ -790,7 +796,6 @@ def cmd_pages(argv=None) -> int:
                 lines += ["**先猜一猜**　" + exercise["question"], "",
                           exercise["task"], ""]
             if topic_cfg.get("labs"):
-                from site_root import rooted_path
                 for lab in topic_cfg["labs"]:
                     lines += ["**互动实验** · [{}]({})".format(
                         lab["text"], rooted_path(lab["href"])), ""]
@@ -832,9 +837,9 @@ def cmd_pages(argv=None) -> int:
                 if isinstance(entry, str):
                     return entry
                 if isinstance(entry, dict) and entry.get("series"):
-                    return "[{}](/learning/{}/{}/)".format(
-                        entry.get("text") or entry["series"], cid,
-                        entry["series"])
+                    return "[{}]({})".format(
+                        entry.get("text") or entry["series"],
+                        rooted_path(f"/learning/{cid}/{entry['series']}/"))
                 return str(entry)
 
             if topic_cfg.get("when_to_read"):
@@ -854,7 +859,7 @@ def cmd_pages(argv=None) -> int:
                 tail = " — {}".format(summary) if summary else ""
                 return "- {}[{}{}]({}){}{}".format(
                     star, it.get("title", it.get("id")), prefix,
-                    it.get("permalink") or "#", tail, "")
+                    article_url(it), tail, "")
 
             if grouped:
                 # 分层版式（展示优化方案 §5）：主线章节单独成节，其余按
@@ -872,10 +877,10 @@ def cmd_pages(argv=None) -> int:
                         tail = " — {}".format(summary) if summary else ""
                         lines.append("- [{}]({}){}".format(
                             it.get("title", it.get("id")),
-                            it.get("permalink") or "#", tail))
+                            article_url(it), tail))
                     lines.append("")
-                    lines.append("完整主线的阅读顺序见[这条线的合集页](/learning/{}/)。".format(
-                        cid))
+                    lines.append("完整主线的阅读顺序见[这条线的合集页]({})。".format(
+                        rooted_path(f"/learning/{cid}/")))
                     lines.append("")
                 lines += ["## 文档路线", ""]
                 if topic_cfg.get("series_groups"):
@@ -897,7 +902,7 @@ def cmd_pages(argv=None) -> int:
                             tail = " — {}".format(summary) if summary else ""
                             lines.append("- [{}{}]({}){}".format(
                                 it.get("title", it.get("id")), prefix,
-                                it.get("permalink") or "#", tail))
+                                article_url(it), tail))
                         lines.append("")
                 else:
                     lines += ["共 {} 篇：主线 {} 篇在上面一节，其余按子阶段分组、"
@@ -927,7 +932,7 @@ def cmd_pages(argv=None) -> int:
                                 tail = " — {}".format(summary) if summary else ""
                                 lines.append("- [{}{}]({}){}".format(
                                     it.get("title", it.get("id")), prefix,
-                                    it.get("permalink") or "#", tail))
+                                    article_url(it), tail))
                             lines.append("")
                         lines.append("")
                     # 没有子阶段的条目（如 ``-html`` 美化版）照旧落「其它材料」。
@@ -951,8 +956,9 @@ def cmd_pages(argv=None) -> int:
                     order += groups[label]
             if not grouped and order:
                 lines += ["## 文档路线", ""]
-                lines += ["共 {} 篇；★ = 系列主线（先读），（选读）/（参考）= 按需。".format(
-                    len(order)), ""]
+                if len(order) > 1:
+                    lines += ["共 {} 篇；★ = 系列主线（先读），（选读）/（参考）= 按需。".format(
+                        len(order)), ""]
                 # 子阶段分组：分组的事实住在系列文件的 stages 里，文档只带
                 # stage_id。没有子阶段的系列不硬凑分组标题——直接平铺。
                 sub_stages = {s.get("id"): s for s in series.get("stages") or []
@@ -985,7 +991,7 @@ def cmd_pages(argv=None) -> int:
                     tail = " — {}".format(summary) if summary else ""
                     return "- {}[{}{}]({}){}{}".format(
                         star, it.get("title", it.get("id")), prefix,
-                        it.get("permalink") or "#", tail, "")
+                        article_url(it), tail, "")
 
                 if buckets:
                     for gkey in sorted(buckets):
@@ -1024,18 +1030,18 @@ def cmd_pages(argv=None) -> int:
                 prev_sid = sids[pos - 1]
                 prev_series = _load_json(
                     content / "series" / "{}-{}.json".format(cid, prev_sid))
-                nav.append("[← 上一系列：{}](/learning/{}/{}/)".format(
-                    prev_series.get("title", prev_sid), cid, prev_sid))
+                nav.append("[← 上一系列：{}]({})".format(
+                    prev_series.get("title", prev_sid), rooted_path(f"/learning/{cid}/{prev_sid}/")))
             if pos + 1 < len(sids):
                 next_sid = sids[pos + 1]
                 next_series = _load_json(
                     content / "series" / "{}-{}.json".format(cid, next_sid))
-                nav.append("[下一系列：{} →](/learning/{}/{}/)".format(
-                    next_series.get("title", next_sid), cid, next_sid))
+                nav.append("[下一系列：{} →]({})".format(
+                    next_series.get("title", next_sid), rooted_path(f"/learning/{cid}/{next_sid}/")))
             if nav:
                 lines += ["---", "", " | ".join(nav), ""]
-            lines += ["---", "", "[← 返回 {} 合集]({}) | [浏览全部合集](/learning/)".format(
-                ctitle, "/learning/{}/".format(cid)), ""]
+            lines += ["---", "", "[← 返回 {} 合集]({}) | [浏览全部合集]({})".format(
+                ctitle, rooted_path(f"/learning/{cid}/"), rooted_path("/learning/")), ""]
 
             page_dir = out_root / cid / sid
             page_dir.mkdir(parents=True, exist_ok=True)
