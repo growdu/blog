@@ -9,13 +9,13 @@
     "sync": "python3 tools/sync-hexo.py && python3 tools/build-learning-path.py && python3 tools/build-journey.py && python3 tools/build-knowledge.py runtime && python3 tools/build-knowledge.py pages && python3 tools/build-updates.py && python3 tools/build-reading-rank.py build"
   },
   "hexo": {
-    "version": "7.3.0"
+    "version": "8.1.2"
   },
   "devDependencies": {
     "jsdom": "^25.0.1"
   },
   "dependencies": {
-    "hexo": "^7.0.0",
+    "hexo": "^8.1.2",
     "hexo-renderer-marked": "^7.0.1",
     "hexo-renderer-stylus": "^3.0.0",
     "hexo-renderer-ejs": "^2.0.0",
