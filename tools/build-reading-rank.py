@@ -416,6 +416,25 @@ def _fetch_page_pv(path: str, timeout: float = 15.0) -> int:
                      % (path, last_error))
 
 
+def recent_changes(previous: dict, current: dict) -> list[dict]:
+    """Keep observed intervals, not inferred daily totals. A new URL needs a baseline."""
+    if not previous or previous.get("base_url") != current["base_url"]:
+        return []
+    start, end = previous["generated_at"], current["generated_at"]
+    now = dt.datetime.fromisoformat(end)
+    if dt.datetime.fromisoformat(start) >= now:
+        raise ValueError("阅读快照时间必须递增")
+    before = previous["counts"]
+    after = current["counts"]
+    delta = {path: count - before[path] for path, count in after.items()
+             if path in before and count > before[path]}
+    resets = [path for path, count in after.items() if path in before and count < before[path]]
+    intervals = [*previous.get("intervals", []),
+                 {"start": start, "end": end, "increases": delta, "resets": resets}]
+    cutoff = now - dt.timedelta(days=31)
+    return [row for row in intervals if dt.datetime.fromisoformat(row["start"]) >= cutoff]
+
+
 def refresh_snapshot(base_url: str = PRIMARY_BASE_URL) -> dict:
     """查全量地址，落 ``data/view-counts.json``（原子写）。"""
     paths = collect_from_sources()
@@ -446,6 +465,8 @@ def refresh_snapshot(base_url: str = PRIMARY_BASE_URL) -> dict:
         "base_url": base_url,
         "counts": counts,
     }
+    previous = load_snapshot() if SNAPSHOT_FILE.exists() else {}
+    snapshot["intervals"] = recent_changes(previous, snapshot)
     tmp = SNAPSHOT_FILE.with_suffix(".json.tmp")
     tmp.write_text(
         json.dumps(snapshot, ensure_ascii=False, indent=2) + "\n",

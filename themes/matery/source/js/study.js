@@ -62,31 +62,92 @@
     }, {passive:true});
     addEventListener('pagehide',save);
   }
+  function labLink(url, entry) {
+    const href = new URL(url, location.origin);
+    if (entry.step && !entry.finished) href.searchParams.set('resume','1');
+    return href.href;
+  }
   function hub() {
-    const cards = Array.from(document.querySelectorAll('.lab-catalog > section'));
-    const q = el('lab-query'), group = el('lab-collection'), level = el('lab-level');
+    const cards = [...document.querySelectorAll('.lab-catalog > section')];
+    const q = el('lab-query'), groups = el('lab-groups'), level = el('lab-level'), more = el('lab-more');
+    const recent = el('lab-recent');
+    let group = '', limit = 12;
+    for (const entry of store.list('lab')) {
+      const card = cards.find(c => c.dataset.key === entry.id);
+      if (!card || !entry.total) continue;
+      const note = entry.finished ? '已完成' : `第 ${entry.step} / ${entry.total} 步`;
+      const status = document.createElement('strong');
+      status.textContent = note + (entry.answer === false ? ' · 待复习' : '');
+      card.prepend(status);
+      if (entry.finished || entry.step < 2) continue;
+      const link = card.querySelector('h2 a');
+      link.href = labLink(link.href, entry);
+      if (recent.childElementCount >= 3) continue;
+      if (recent.hidden) recent.append('继续实验');
+      recent.hidden = false;
+      const resume = link.cloneNode(true);
+      resume.append(' '+note);
+      recent.append(resume);
+    }
     function update() {
       let count = 0;
       const query = q.value.trim().toLowerCase();
       for (const card of cards) {
         const data = card.dataset;
-        card.hidden = !!((group.value && data.collection !== group.value) ||
-          (level.value && data.level !== level.value) ||
-          ![data.key,data.terms,card.textContent].join(' ').toLowerCase().includes(query));
-        if (!card.hidden) count++;
+        const match = (!group || (group === 'featured' ? data.featured === 'true' : data.collection === group)) &&
+          (!level.value || data.level === level.value) &&
+          [data.key,data.terms,card.textContent].join(' ').toLowerCase().includes(query);
+        if (match) count++;
+        card.hidden = !match || count > limit;
       }
-      el('lab-count').textContent = count ? `${count} 个实验` : '没有匹配项，请换个关键词或取消筛选。';
+      more.hidden = count <= limit;
+      el('lab-count').textContent = count ? `共 ${count} 个实验 · 已显示 ${Math.min(count,limit)} 个` : '没有匹配项，请换个关键词或取消筛选。';
     }
-    q.oninput = group.onchange = level.onchange = update;
-    const recent = el('lab-recent');
-    for (const lab of store.list('lab').slice(0,3)) {
-      const card = cards.find(c => c.dataset.key === lab.id);
-      if (!card) continue;
-      if (recent.hidden) recent.append('最近实验：');
-      recent.hidden = false;
-      recent.append(card.querySelector('h2 a').cloneNode(true),'　');
+    groups.hidden = false;
+    const collection = el('lab-collection');
+    function select(value) {
+      group = value;
+      collection.value = value === 'featured' ? '' : value;
+      for (const b of groups.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.group === value));
+      limit = 12;
+      update();
     }
+    collection.onchange = () => select(collection.value);
+    groups.onclick = e => { if (e.target.matches('button')) select(e.target.dataset.group); };
+    more.onclick = () => { limit += 12; update(); };
+    q.oninput = level.onchange = () => { limit = 12; update(); };
     update();
+  }
+  function backup(courses, catalog, status) {
+    const transfer = store.transfer(courses,catalog,root);
+    const file = el('study-file');
+    el('study-import').disabled = el('study-export').disabled = false;
+    el('study-export').onclick = () => {
+      try {
+        const blob = new Blob([JSON.stringify(transfer.dump())], {type:'application/json'});
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'growdu-study.json';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      } catch { status.textContent = '导出失败，请检查本地记录。'; }
+    };
+    el('study-import').onclick = () => file.click();
+    file.onchange = async () => {
+      const selected = file.files[0];
+      if (!selected) return;
+      file.value = '';
+      if (selected.size > 2*1024*1024) { status.textContent = '备份文件不能超过 2 MB。'; return; }
+      try {
+        const data = JSON.parse(await selected.text());
+        if (!confirm('合并学习进度？每项保留最新记录。')) return;
+        const count = transfer.restore(data);
+        if (count) location.reload();
+        else status.textContent = '已是最新进度。';
+      } catch (error) {
+        status.textContent = error.name === 'QuotaExceededError' ? '空间不足，仅部分记录可能已导入。' : '导入失败，请检查备份版本和内容。';
+      }
+    };
   }
   async function study() {
     const status = el('study-status');
@@ -109,6 +170,8 @@
       el('study-'+list).append(li);
     }
     const posts = store.list('post');
+    const unfinished = posts.find(p => !p.read && p.position > 0 && resume(p));
+    if (unfinished) row('next','继续阅读：'+unfinished.title,resume(unfinished),`${Math.round(unfinished.position*100)}%`);
     for (const post of posts.slice(0,12)) {
       row('recent',post.title,resume(post),post.read ? '已读' : post.position ? `续读 ${Math.round(post.position*100)}%` : '访问过');
     }
@@ -120,9 +183,16 @@
       if (!response.ok) throw new Error(path);
       return response.json();
     }
+    const coursesData = json('study/courses.json'), labData = json('labs/catalog.json');
     const results = await Promise.allSettled([
-      json('study/courses.json').then(({courses,spines}) => {
+      coursesData.then(({courses,spines}) => {
         const visits = new Map(posts.map(p => [p.id,p]));
+        if (!unfinished) {
+          const current = posts.find(p => p.read);
+          const course = current && Object.values(courses).find(c => c.articles.includes(current.id));
+          const next = course?.articles.slice(course.articles.indexOf(current.id)+1).find(url => !visits.get(url)?.read);
+          if (next) row('next','系列下一篇：'+course.title,next);
+        }
         for (const [id,course] of Object.entries({...spines,...courses})) {
           const seen = course.articles.filter(a => visits.has(a));
           if (!seen.length) continue;
@@ -130,20 +200,34 @@
           row('courses', (course.url ? '' : '主线 · ')+course.title, course.url || root+'learning/'+id+'/',
               `已读 ${count} / ${course.articles.length}`);
         }
+        return courses;
       }),
-      json('labs/catalog.json').then(catalog => {
+      labData.then(catalog => {
         const labs = new Map(catalog.map(l => [l.id,l]));
+        let continued = false, review = false;
         for (const entry of store.list('lab')) {
           const lab = labs.get(entry.id);
           if (!lab) continue;
           const note = (entry.finished ? '已走完' : `第 ${entry.step} / ${entry.total} 步`)+
             (entry.right || entry.wrong ? ` · 答对 ${entry.right||0} 次，答错 ${entry.wrong||0} 次` : ' · 暂无答题记录');
-          row('labs',lab.title,lab.url,note);
+          const href = labLink(lab.url, entry);
+          row('labs',lab.title,href,note);
+          if (!continued && !entry.finished && entry.step > 1) {
+            row('next','继续实验：'+lab.title,href,note);
+            continued = true;
+          }
+          if (!review && entry.answer === false) {
+            row('next','复习：'+lab.title,lab.url,lab.question);
+            review = true;
+          }
           if (entry.answer === false) row('review',lab.title,lab.url,lab.question);
         }
+        return catalog;
       })
     ]);
     if (results.some(r => r.status === 'rejected')) status.textContent = '部分目录未加载，请稍后刷新。';
+    else backup(results[0].value, results[1].value, status);
+    if (!el('study-next').children.length) row('next','从学习目标选择合集',root+'learning/');
     for (const ul of el('study-home').querySelectorAll('ul:empty')) {
       const li = document.createElement('li');
       li.textContent = '暂无记录';

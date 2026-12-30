@@ -10,6 +10,12 @@
     </div>
 </div>
 <style>
+    #searchModal #searchResult .search-result-title { display:block; color:#00695c; font-weight:600; }
+    #searchModal #searchResult :is(.search-result-meta,.search-result-tags) { margin-left:0; font-size:13px; color:#546872; }
+    body.DarkMode #searchModal #searchResult .search-result-title { color:#80e3ce; }
+    body.DarkMode #searchModal #searchResult :is(.search-result-meta,.search-result-tags) { color:#bdcdd6; }
+    #searchResult .search-jump { display:flex; flex-wrap:wrap; gap:6px; }
+    #searchResult button { color:inherit; background:transparent; border:1px solid #81939a; padding:8px; border-radius:6px; cursor:pointer; }
     #searchResult { margin: 0; overflow-wrap: anywhere; }
     #searchResult .search-group { margin: 1.25rem 0 .25rem; font-size: 1.05rem; font-weight: 600; }
     #searchResult .search-result-list { margin: 0; }
@@ -57,15 +63,15 @@ $(function () {
         var re = new RegExp(words.map(escapeRe).join('|'), 'gi');
         var first = text.search(re);
         if (first === -1) return '';
-        var start = Math.max(0, first - 30);
-        var slice = text.slice(start, first + 90);
+        var start = Math.max(0, first - 20);
+        var slice = text.slice(start, first + 60);
         var html = start ? '…' : '';
         var pos = 0, m;
         while ((m = re.exec(slice))) {
             html += escapeHtml(slice.slice(pos, m.index)) + '<em class="search-keyword">' + escapeHtml(m[0]) + '</em>';
             pos = re.lastIndex;
         }
-        return html + escapeHtml(slice.slice(pos)) + (first + 90 < text.length ? '…' : '');
+        return html + escapeHtml(slice.slice(pos)) + (first + 60 < text.length ? '…' : '');
     }
 
     // MiniSearch 的 extractField 会把数组存成字符串；原始索引可能仍是数组。
@@ -81,22 +87,29 @@ $(function () {
         if (!url.startsWith(root)) url = root + url.replace(/^\/+/, '');
         var tokens = (r.terms || []).concat(latestQuery.split(/\s+/));
         var snippet = buildSnippet(r.content, tokens);
-        var cats = asList(r.categories || r.cat).join(' · ');
+        var cats = asList(r.categories || r.cat).join(' · ').split(' · ')
+            .filter(name => name !== 'source-tracks').join(' · ');
         var tags = asList(r.tags).join(' · ');
         var html = '<li class="search-result-item">';
         html += '<a href="' + escapeHtml(url) + '" class="search-result-title">' + escapeHtml(r.title || r.id) + '</a>';
         if (cats) html += '<span class="search-result-meta">' + escapeHtml(cats) + '</span>';
         if (snippet) html += '<p class="search-result">' + snippet + '</p>';
-        if (tags) html += '<p class="search-result-tags">' + escapeHtml(tags) + '</p>';
+        if (tags && tags !== cats) html += '<p class="search-result-tags">' + escapeHtml(tags) + '</p>';
         return html + '</li>';
     }
 
     function render(groups, status) {
         var html = status ? '<p class="search-status">' + status + '</p>' : '';
-        Object.keys(groups).forEach(function (type) {
+        var types = Object.keys(groups);
+        if (types.length > 1) {
+            html += '<div class="search-jump">' + types.map(type =>
+                '<button type="button" data-group="'+type+'">'+labels[type]+' '+groups[type].total+'</button>'
+            ).join('') + '</div>';
+        }
+        types.forEach(function (type) {
             var group = groups[type];
             var items = group.hits.map(card);
-            html += '<h3 class="search-group">' + labels[type] + ' · ' + group.total + '</h3>';
+            html += '<h3 class="search-group" tabindex="-1" id="search-' + type + '">' + labels[type] + ' · ' + group.total + '</h3>';
             html += '<ul class="search-result-list">' + items.slice(0, 3).join('') + '</ul>';
             if (items.length > 3) {
                 html += '<details><summary>查看前 ' + items.length + ' 条' + labels[type] + '</summary>';
@@ -105,6 +118,11 @@ $(function () {
         });
         $resultContent.innerHTML = html || '<p class="search-empty">未找到 "<strong>' + escapeHtml(latestQuery) + '</strong>" 的相关结果。</p>';
     }
+
+    $resultContent.onclick = function (event) {
+        var type = event.target.dataset.group;
+        if (type && labels[type]) document.getElementById('search-' + type).focus();
+    };
 
     // 只在聚焦时取一次标题表。正文索引要等到确实发起查询才加载。
     var lite = null, liteStarted = false;
@@ -120,7 +138,7 @@ $(function () {
                 : lite.filter(d => d.title.toLowerCase().includes(latestQuery.toLowerCase()));
             if (hits.length) groups.article = { total: hits.length, hits: hits.slice(0, 20) };
         }
-        var status = state !== 'failed' ? '正在搜索全文…'
+        var status = state !== 'failed' ? '标题匹配预览，正在搜索全文…'
             : lite ? '全文搜索暂不可用，仅显示标题匹配。' : '搜索加载失败，请刷新后重试。';
         render(groups, status);
     }

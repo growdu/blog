@@ -15,7 +15,11 @@
 #study-article .related-post-date{white-space:nowrap}
 #study-article .related-post-item{gap:.7rem}
 
-body.DarkMode .study-tools, body.DarkMode .study-continue {color:#e0ebf2}
+body.DarkMode .study-tools, body.DarkMode .study-continue,
+body.DarkMode .learning-page #articleContent:not([data-view=""]),
+body.DarkMode .learning-page #articleContent :is(summary, #series-progress, .lab-catalog small, .lab-catalog strong) {
+  color: #e0ebf2;
+}
 
 /* 学习页只增强导航，正文表格和榜单不受影响。 */
 #articleContent .path-fold { border-bottom: 1px solid var(--lp-rule); }
@@ -37,3 +41,11 @@ body.DarkMode .study-tools, body.DarkMode .study-continue {color:#e0ebf2}
   #articleContent[data-view=collection].course-ready td { padding: 3px 6px; border: none; text-align: left !important; overflow-wrap: anywhere; }
   #articleContent[data-view=collection].course-ready td:not(:empty)::before { content: attr(data-label) '　'; font-size: .85em; font-weight: bold; }
 }
+
+#lab-groups[hidden] { display: none; }
+#lab-groups { gap: 6px; }
+#lab-groups button { font-size: .92rem; padding: 8px; }
+#lab-groups button[aria-pressed=true], #lab-more { color: white; background: #00695c; }
+#articleContent #study-next, #lab-recent { columns: 1; background: #16878b12; padding: 14px 24px; border-radius: 10px; }
+#lab-recent a { display: block; }
+#study-home .study-tools { margin-bottom: 0; }

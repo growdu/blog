@@ -710,6 +710,7 @@ def cmd_pages(argv=None) -> int:
     content = Path(args.kb) / "content"
     out_root = Path(args.out)
     from site_root import rooted_path
+
     def article_url(item):
         return rooted_path(item["permalink"]) if item.get("permalink") else "#"
 
@@ -829,7 +830,10 @@ def cmd_pages(argv=None) -> int:
             # 逐字节相同。``boundary`` 沿用 postgresql 试点的引用行版式；
             # 新增的三行用粗体标签行，与「学完这一系列」同一形状。
             if topic_cfg.get("boundary"):
-                lines += ["> **边界**：{}".format(topic_cfg["boundary"]), ""]
+                # 策展说明中的链接也要带镜像挂载点，外链和页内锚点保持原样。
+                boundary = re.sub(r"\]\((/(?!/)[^)]*)\)",
+                                  lambda m: "](" + rooted_path(m[1]) + ")", topic_cfg["boundary"])
+                lines += ["> **边界**：{}".format(boundary), ""]
 
             def _series_link_entry(entry):
                 # 前置条目：纯字符串原样；{"text", "series"} 链到本合集

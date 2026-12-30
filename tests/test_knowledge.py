@@ -594,6 +594,22 @@ def test_the_pages_mode_generates_series_pages(tmp_path):
         "系列页缺返回/总览入口")
 
 
+def test_series_mirror_mount_includes_links_in_curated_markdown(tmp_path, monkeypatch):
+    tool = _load_tool()
+    import site_root
+    monkeypatch.setattr(site_root, "site_root", lambda *_: "/blog")
+    kb, out = tmp_path / "kb", tmp_path / "learning"
+    _make_ok_tree(kb, tmp_path / "docs")
+    path = kb / "content" / "collections" / "demo.json"
+    coll = json.loads(path.read_text(encoding="utf-8"))
+    coll["series_topics"] = {"L01": {"boundary": "[另一个合集](/learning/other/) · [本节](#here)"}}
+    path.write_text(json.dumps(coll), encoding="utf-8")
+    assert tool.cmd_pages(["--kb", str(kb), "--out", str(out)]) == 0
+    text = (out / "demo" / "L01" / "index.md").read_text(encoding="utf-8")
+    assert "](/blog/learning/other/)" in text and "](#here)" in text
+    assert "](/blog/2026/01/01/hello/)" in text and "/blog/blog/" not in text
+
+
 def test_the_series_page_carries_the_completion_status(tmp_path, monkeypatch):
     """系列页给「共 N 篇 · 最新一篇发布于 X」（留存优化方案 阶段A）。
 

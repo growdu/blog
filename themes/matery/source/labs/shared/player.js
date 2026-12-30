@@ -3,7 +3,17 @@
 const Lab = (() => {
   const get = id => document.getElementById(id);
 
-  let scene;
+  let scene, pending, restoring = false;
+  const controls = ['setting','ack','oldAmount','newAmount'];
+  function snapshot() {
+    const branch = Array.from(get('options').children).findIndex(b => b.getAttribute('aria-pressed') === 'true');
+    const values = {};
+    for (const id of controls) {
+      const input = get(id);
+      if (input && !input.closest('[hidden]')) values[id] = Number(input.value);
+    }
+    return {branch, values};
+  }
   function record(change) {
     if (scene) window.StudyProgress?.save('lab', scene, change);
   }
@@ -27,7 +37,7 @@ const Lab = (() => {
       get('prev').disabled = position === 0;
       get('next').disabled = position === last;
       draw(position, old);
-      record({step:position+1, total:last+1});
+      record({step:position+1, total:last+1, ...snapshot()});
     }
     function play() {
       if (timer !== null) return pause();
@@ -113,7 +123,25 @@ const Lab = (() => {
       select(keys.includes(key) ? key : keys[0]);
     }
     window.addEventListener('hashchange', load);
+    restoring = new URLSearchParams(location.search).get('resume') === '1';
     load();
+    restoring = false;
+    // Only the explicit continue link restores a run. Normal visits and resets start at step one.
+    const saved = pending;
+    pending = null;
+    if (!saved?.step || saved.finished) return;
+    if (saved.branch > 0) get('options').children[saved.branch]?.click();
+    for (const id of controls) {
+      const input = get(id), value = saved.values?.[id];
+      if (!input || !Number.isFinite(value) || input.closest('[hidden]') || Number(input.value) === value) continue;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    }
+    const slider = get('seek');
+    if (saved.total === Number(slider.max)+1) {
+      slider.value = saved.step-1;
+      slider.dispatchEvent(new Event('input'));
+    }
   }
   // The series link also works offline. Load article links once per lab page.
   let catalog;
@@ -137,6 +165,7 @@ const Lab = (() => {
   // Only registered secondary origins may override a scene's default reading link.
   function guide(link, owner, key, alternatives = {}) {
     scene = owner.split('/')[0]+'.'+key;
+    if (restoring) pending = window.StudyProgress?.read('lab', scene);
     const from = new URLSearchParams(location.search).get('from');
     const destination = alternatives[key]?.includes(from) ? from : owner;
     const prefix = location.protocol === 'file:' ? 'https://growdu.cn/' : '../../';

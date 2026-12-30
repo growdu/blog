@@ -86,3 +86,38 @@ test('wordcount is computed exactly once per generation, not once per footer', (
   }
   assert.equal(calls,2);
 });
+
+
+test('portable study backup uses registry URLs, keeps newer entries and never recounts answers', () => {
+  const src = storage(), store = progress(src);
+  src['growdu:bm:private'] = 'private';
+  src.unrelated = 'private';
+  store.save('post','/blog/a/',{title:'lesson', position:.6});
+  store.save('lab','db.demo',{step:2,total:5,branch:1,values:{setting:3},answer:false});
+  const transfer = (s,root) => s.transfer({course:{articles:[root+'a/']}},[{id:'db.demo', branches:2}],root);
+  const data = transfer(store,'/blog/').dump();
+  assert.doesNotMatch(JSON.stringify(data), /private|blog/);
+  const dest = progress(storage()), target = transfer(dest,'/');
+  assert.equal(target.restore(data),2);
+  assert.equal(target.restore(data),0);
+  assert.equal(dest.read('post','/a/').position,.6);
+  assert.equal(dest.read('lab','db.demo').wrong,1);
+  assert.equal(dest.read('lab','db.demo').values.setting,3);
+  data.post[0].ts = 1;
+  data.post[0].position = .1;
+  assert.equal(target.restore(data),0);
+  assert.equal(dest.read('post','/a/').position,.6);
+});
+
+test('study import validates the whole file before writing any records', () => {
+  const store = progress(storage());
+  const {restore} = store.transfer({c:{articles:['/x/']}},[{id:'lab.a',branches:2}],'/');
+  const post = [{id:'x/',ts:10,title:'x'}];
+  const data = {version:1,post,lab:[]};
+  for (const item of [{version:2}, {post:[{...post[0],id:'//other.example/'}]},
+    {post:[{...post[0],position:2}]}, {lab:[{id:'lab.a',step:5,total:4,ts:10}]},
+    {lab:[{id:'lab.a',step:1,total:4,ts:10,values:{other:1}}]}, {post:[...post,...post]}]) {
+    assert.throws(() => restore({...data,...item}));
+    assert.equal(store.list('post').length,0);
+  }
+});

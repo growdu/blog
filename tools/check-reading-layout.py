@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Run after build:public. Check actual layout with the same offline Chrome as Mermaid."""
+import json
 import runpy
 import time
 from pathlib import Path
@@ -24,7 +25,7 @@ def check(chrome, url):
 
     def visit(path, selector):
         chrome.cmd('Page.navigate', {'url': url + path})
-        expect(f'document.readyState === "complete" && !!document.querySelector("{selector}")')
+        expect(f'document.readyState === "complete" && !!document.querySelector({json.dumps(selector)})')
 
     fits = 'document.documentElement.scrollWidth <= innerWidth'
     chrome.cmd('Page.addScriptToEvaluateOnNewDocument', {
@@ -54,7 +55,7 @@ def check(chrome, url):
     chrome.eval('location.hash = "stage-L01"')
     expect('document.querySelector("#stage-L01").closest("details").open')
     expect(fits)
-    chrome.eval('location.hash = "series-map"')
+    chrome.eval('document.querySelector(".course-jump a[href*=series-map]").click()')
     expect('document.querySelector("#series-map").closest("details").open')
     expect(fits)
     visit('/learning/postgresql/L14/', '#series-progress a')
@@ -77,7 +78,32 @@ def check(chrome, url):
     expect('!document.querySelector("#toc-aside").offsetWidth && scrollY > 0')
     chrome.eval('document.querySelector("#study-read").click()')
     expect('document.querySelector("#study-read").getAttribute("aria-pressed") === "true"')
-    print(f'Chrome: {len(SIZES)} home layouts, archive resize and article controls OK')
+    visit('/labs/', '#lab-groups button')
+    visible = 'document.querySelectorAll(".lab-catalog > section:not([hidden])").length'
+    expect(visible + ' === 12')
+    chrome.eval('document.querySelector("#lab-more").click()')
+    expect(visible + ' === 24')
+    chrome.eval('document.querySelector("[data-group=featured]").click()')
+    expect(visible + ' === document.querySelectorAll("[data-featured=true]").length')
+    expect(fits)
+    visit('/labs/logical-replication/#update', '#options button:nth-child(2)')
+    chrome.eval('document.querySelector("#options button:nth-child(2)").click(); '
+                'document.querySelector("#next").click()')
+    visit('/study/', '#study-next a[href*="resume=1"]')
+    expect(fits)
+    chrome.eval('document.body.classList.add("DarkMode")')
+    expect('getComputedStyle(document.querySelector("#study-home summary")).color === "rgb(224, 235, 242)"')
+    chrome.eval('document.querySelector(`#study-next a[href*="resume=1"]`).click()')
+    expect('document.querySelector("#count")?.textContent.startsWith("2 /")')
+    expect('document.querySelector("#options button:nth-child(2)").getAttribute("aria-pressed") === "true"')
+    visit('/labs/', '#lab-recent a')
+    chrome.eval('M.Modal.getInstance(document.querySelector("#searchModal")).open(); '
+                'document.querySelector("#searchInput").value="逻辑复制"; '
+                'document.querySelector("#searchInput").dispatchEvent(new Event("input"))')
+    expect('!!document.querySelector("#searchResult [data-group=lab]")')
+    chrome.eval('document.querySelector("#searchResult [data-group=lab]").click()')
+    expect('document.activeElement.id === "search-lab"')
+    print(f'Chrome: {len(SIZES)} home layouts, archive, learning, article, lab resume and search OK')
 
 
 if __name__ == '__main__':
