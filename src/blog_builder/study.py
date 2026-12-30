@@ -81,9 +81,32 @@ def catalog(collections, series, models):
 
 
 # Label each direction explicitly; experiment edges are not reversible articles.
-RELATIONS = {'next': ('接着读','前置知识'), 'related': ('延伸','延伸'),
+RELATIONS = {'revisit': ('同题新读','早期笔记'), 'next': ('接着读','前置知识'), 'related': ('延伸','延伸'),
              'implementation': ('看实现','前置知识'), 'comparison': ('对照','对照'),
              'prerequisite': ('前置知识','接着读')}
+
+
+def reading_picks(groups, articles, labs):
+    experiments = defaultdict(list)
+    for lab in labs.values():
+        for article in lab['articles']:
+            experiments[article['url']].append(lab)
+    result, seen = [], set()
+    for group in groups:
+        items = []
+        for ref, requires, why in group['items']:
+            if ref not in articles or ref in seen or not requires.strip() or not why.strip():
+                raise ValueError(f'精选文章无效或重复：{ref}')
+            seen.add(ref)
+            post = articles[ref]
+            scenes = experiments[post['url']]
+            scene = next((s for s in scenes if s['recommended']), scenes[0] if scenes else None)
+            items.append(dict(title=post['title'], url=post['url'], requires=requires, why=why,
+                              lab=dict(title=scene['title'], url=scene['url']) if scene else None))
+        if not items:
+            raise ValueError('精选主题不能为空')
+        result.append(dict(topic=group['topic'], items=items))
+    return result
 
 
 def build():
@@ -156,4 +179,5 @@ def build():
         pages[unquote(item['permalink']).strip('/')] = dict(url=item['url'], group=group,
             series_url=courses[group]['url'], links=exits[ref])
 
-    return list(labs.values()), pages, dict(courses=courses, spines=spines)
+    picks = reading_picks(read(ROOT/'data/reading-picks.json'), articles, labs)
+    return list(labs.values()), pages, dict(courses=courses, spines=spines, picks=picks)

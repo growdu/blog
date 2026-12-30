@@ -19,6 +19,11 @@ def test_registered_models_and_reading_paths_on_mirror(monkeypatch):
     labs, pages, syllabus = study.build()
     collections, series, articles = study.registry()
     assert len(pages) == len(articles)
+    picks = [item for group in syllabus['picks'] for item in group['items']]
+    assert 15 <= len(picks) <= 20
+    assert len({p['url'] for p in picks}) == len(picks)
+    assert all(p['url'].startswith('/blog/') and p['why'] and p['requires'] for p in picks)
+    assert {l['url'] for l in labs if l['recommended']} <= {p['lab']['url'] for p in picks if p['lab']}
     assert set(syllabus['courses']) == set(series)
     assert {lab['collection'] for lab in labs} == {
         p.parent.name for p in (ROOT/'themes/matery/source/labs').glob('*/simulation.js')}

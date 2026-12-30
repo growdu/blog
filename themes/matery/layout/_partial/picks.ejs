@@ -1,0 +1,23 @@
+<section id="reading-picks">
+  <h1>编辑精选</h1>
+  <p>选一个想弄懂的问题。每篇都标出建议基础，有配套实验的可以边读边试。</p>
+  <div class="course-jump">
+    <% site.data.picks.topics.forEach((topic, i) => { %>
+      <a href="#pick-<%= i %>"><%= topic.topic %></a>
+    <% }); %>
+  </div>
+  <% site.data.picks.topics.forEach((topic, i) => { %>
+    <h2 id="pick-<%= i %>"><%= topic.topic %></h2>
+    <ol>
+      <% topic.items.forEach(post => { %>
+        <li>
+          <a href="<%= post.url %>"><%= post.title %></a>
+          <p><%= post.why %></p>
+          <small><%= post.requires === '入门' ? '适合入门' : '建议基础：'+post.requires %>
+          <% if (post.lab) { %> · <a href="<%= post.lab.url %>">实验：<%= post.lab.title %></a><% } %></small>
+        </li>
+      <% }); %>
+    </ol>
+  <% }); %>
+  <a href="<%- url_for('/learning/history/') %>">翻阅早期笔记</a> · <a href="<%- url_for('/rank/') %>">看阅读榜</a>
+</section>

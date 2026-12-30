@@ -382,6 +382,12 @@ def render_history(archived: list[dict], history_meta: dict | None = None) -> st
     if meta.get("goal"):
         lines.append("**读完能做什么**：%s" % meta["goal"])
         lines.append("")
+    lines += ["## 按主题找旧文", ""]
+    for track in archived:
+        lines.append("**%s**　%s" % (track["title"], " · ".join(
+            "[%s](%s)" % (stage["title"], _rooted_path(f"/learning/{track['id']}/{stage['id']}/"))
+            for stage in track["stages"])))
+        lines.append("")
     lines.append("## %d 个合集" % len(archived))
     lines.append("")
     lines.append("| 合集 | 系列 | 文章数 | 是什么 |")

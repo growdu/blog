@@ -64,7 +64,7 @@
               预计阅读 <%= minutes %> 分钟 · <span><%= lessons.length %> 篇</span>
             </div>
           <% } } %>
-          <% if (page.study_view === 'labs' || page.study_view === 'study') { %>
+          <% if (['labs', 'study', 'picks'].includes(page.study_view)) { %>
             <%- partial('_partial/' + page.study_view) %>
           <% } else { %>
             <%- page.content %>

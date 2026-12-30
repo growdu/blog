@@ -82,6 +82,21 @@
     var featureImages = theme.featureImages;
     %>
 
+    <% const years = new Map();
+       site.posts.forEach(post => {
+         const y = date(post.date, 'YYYY');
+         years.set(y, (years.get(y) || 0) + 1);
+       }); %>
+    <div class="container archive-years">
+      <details open>
+        <summary>按年份浏览</summary>
+        <% [...years.keys()].sort().reverse().forEach(y => { %>
+          <a href="<%- url_for('/archives/' + y + '/') %>"><%= y %> · <%= years.get(y) %> 篇</a>
+        <% }); %>
+      </details>
+      <a href="<%- url_for('/learning/history/') %>">按历史主题找文章</a>
+      <a href="<%- url_for('/picks/') %>">编辑精选</a>
+    </div>
     <div id="cd-timeline" class="container">
         <% page.posts.each(function(post) { %>
         <%
@@ -147,12 +162,12 @@
                         <a href="<%- url_for(post.path) %>">
                             <div class="card-image">
                                 <% if (post.img) { %>
-                                <img src="<%- url_for(post.img) %>" class="responsive-img" alt="<%= post.title %>">
+                                <img loading="lazy" src="<%- url_for(post.img) %>" class="responsive-img" alt="<%= post.title %>">
                                 <% } else { %>
                                 <%
                                     featureimg = featureImages[Math.abs(hashCode(post.title) % featureImages.length)];
                                 %>
-                                <img src="<%- theme.jsDelivr.url %><%- url_for(featureimg) %>" class="responsive-img" alt="<%= post.title %>">
+                                <img loading="lazy" src="<%- theme.jsDelivr.url %><%- url_for(featureimg) %>" class="responsive-img" alt="<%= post.title %>">
                                 <% } %>
                                 <span class="card-title"><%= post.title %></span>
                             </div>
@@ -186,7 +201,7 @@
                                         全断。其他模板（learning-path.ejs）也是
                                         自己拼路径的，这里跟着同一套做法。 %>
                                     <a href="<%- url_for('/learning/' + _lp.trackId + '/') %>" class="post-category"><%- _lp.trackTitle %></a>
-                                    <span class="publish-stage">&rsaquo; <%- _lp.stageId %> <%- _lp.stageTitle %></span>
+                                    <a class="publish-stage" href="<%- url_for('/learning/'+_lp.trackId+'/'+_lp.stageId+'/') %>">&rsaquo; <%= _lp.stageId %> <%= _lp.stageTitle %></a>
                                 </span>
                                 <% } %>
                                 <span class="publish-date">

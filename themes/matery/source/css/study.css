@@ -49,3 +49,10 @@ body.DarkMode .learning-page #articleContent :is(summary, #series-progress, .lab
 #articleContent #study-next, #lab-recent { columns: 1; background: #16878b12; padding: 14px 24px; border-radius: 10px; }
 #lab-recent a { display: block; }
 #study-home .study-tools { margin-bottom: 0; }
+
+#reading-picks h2 {scroll-margin-top:80px}
+#reading-picks ol {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr));gap:12px;padding:0}
+#reading-picks ol li {display:flex;flex-direction:column;list-style:none;border:1px solid var(--lp-rule);border-radius:10px;padding:16px}
+#reading-picks li > a {font-weight:600}
+#reading-picks li p {flex:1;margin:.55em 0}
+#reading-picks small {font-size:.9rem}

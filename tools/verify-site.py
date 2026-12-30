@@ -65,6 +65,7 @@ def verify(public):
         if not (public/asset).is_file() or not (public/asset).stat().st_size:
             errors.append(f'缺少资源：{asset}')
     for route, marker in [('/', 'class="home-stats"'), ('/labs/','id="lab-hub"'),
+                          ('/picks/','id="reading-picks"'),
                           ('/study/','id="study-home"'), ('/learning/',rooted_path('/journey/')),
                           ('/journey/','id="articleContent"'), ('/updates/','id="articleContent"'),
                           ('/rank/','id="articleContent"')]:
