@@ -41,7 +41,7 @@ A 和 B 都写入 C 时，两份订阅有各自的事务顺序。若 A 提供商
 
 ## 源码对照
 
-- [src/backend/replication/slot.c:2069](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/slot.c#L2069)
-- [src/backend/replication/logical/logical.c:1917](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/logical.c#L1917)
+- [src/backend/replication/slot.c:InvalidateObsoleteReplicationSlots](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/slot.c#L2069)
+- [src/backend/replication/logical/logical.c:LogicalConfirmReceivedLocation](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/logical.c#L1917)
 
 [A 到 B 再到 C，数据在哪里停下](../cascade/index.md)　·　[返回 L10](/learning/logical-replication/L10/)　·　[谁在读取源表，谁在写入目标表](../identity/index.md)

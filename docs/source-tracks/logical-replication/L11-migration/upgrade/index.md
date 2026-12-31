@@ -43,7 +43,7 @@ flowchart LR
 
 ## 源码对照
 
-- [src/bin/pg_upgrade/check.c:619](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/bin/pg_upgrade/check.c#L619)
-- [src/bin/pg_upgrade/check.c:2054](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/bin/pg_upgrade/check.c#L2054)
+- [src/bin/pg_upgrade/check.c:check_and_dump_old_cluster](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/bin/pg_upgrade/check.c#L619)
+- [src/bin/pg_upgrade/check.c:check_new_cluster_logical_replication_slots](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/bin/pg_upgrade/check.c#L2054)
 
 [账单已经到 2，为什么下一次还会取到 1](../sequence/index.md)　·　[返回 L11](/learning/logical-replication/L11/)　·　[从物理备库转换到逻辑订阅的边界](../convert/index.md)

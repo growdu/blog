@@ -137,11 +137,11 @@ flowchart TD
 
 | 入口 | 对照实验 |
 | --- | --- |
-| `src/backend/commands/publicationcmds.c:832` | CreatePublication 处理发布定义 |
-| `src/include/catalog/pg_publication.h:127` | Publication 表示发布级配置 |
-| `src/backend/replication/pgoutput/pgoutput.c:126` | RelationSyncEntry 缓存单表所需信息 |
-| `src/backend/replication/pgoutput/pgoutput.c:916` | pgoutput_row_filter_init 汇总适用表达式 |
-| `src/backend/replication/pgoutput/pgoutput.c:1301` | pgoutput_row_filter 比较新旧行 |
+| `src/backend/commands/publicationcmds.c:CreatePublication` | 处理发布定义 |
+| `src/include/catalog/pg_publication.h:Publication` | 表示发布级配置 |
+| `src/backend/replication/pgoutput/pgoutput.c:RelationSyncEntry` | 缓存单表所需信息 |
+| `src/backend/replication/pgoutput/pgoutput.c:pgoutput_row_filter_init` | 汇总适用表达式 |
+| `src/backend/replication/pgoutput/pgoutput.c:pgoutput_row_filter` | 比较新旧行 |
 
 如果准备修改过滤规则，先区分语法检查和运行时判定。增加一种允许的表达式，需要验证建发布时的限制、旧行是否提供所需字段，以及初始复制与增量输出的结果能否一致。
 

@@ -48,7 +48,7 @@ flowchart TD
 
 ## 源码对照
 
-- [src/backend/replication/logical/worker.c:2428](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/worker.c#L2428)
-- [src/backend/replication/logical/worker.c:3737](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/worker.c#L3737)
+- [src/backend/replication/logical/worker.c:apply_handle_insert](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/worker.c#L2428)
+- [src/backend/replication/logical/worker.c:LogicalRepApplyLoop](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/worker.c#L3737)
 
 [返回 L9](/learning/logical-replication/L9/)　·　[WAL 每秒增长 12 MiB，多久会追平](../budget/index.md)

@@ -83,9 +83,11 @@ sequenceDiagram
 
 第一次运行直接在 CHECKPOINT 后插入，再消费，没有预先做那次读取。重启前后确认位置都是 0/17578A0，第二次没有 INSERT。调整读取时点后才得到上面的回退记录。仅凭这两个样本不能确定具体是哪一次磁盘保存生效。
 
-从 `src/backend/replication/logical/logicalfuncs.c:291` 跟到 LogicalConfirmReceivedLocation。确认位置可以先在内存中更新。若同时更新了目录保留下限或重启位置，`src/backend/replication/logical/logical.c:2000` 还会调用 ReplicationSlotSave。
+从 `src/backend/replication/logical/logicalfuncs.c:pg_logical_slot_get_changes_guts` 跟到 `src/backend/replication/logical/logical.c:LogicalConfirmReceivedLocation`。
 
-`src/backend/replication/slot.c:2166` 附近解释了为什么每一次消费确认不必同步写槽文件。普通运行中的确认单调前进，与崩溃时重新装入旧的持久状态并不矛盾。
+确认位置可以先在内存中更新。若同时更新了目录保留下限或重启位置，它还会调用 ReplicationSlotSave。
+
+`src/backend/replication/slot.c:CheckPointReplicationSlots` 附近解释了为什么每一次消费确认不必同步写槽文件。普通运行中的确认单调前进，与崩溃时重新装入旧的持久状态并不矛盾。
 
 ```mermaid
 flowchart TD

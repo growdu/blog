@@ -44,7 +44,7 @@ flowchart LR
 
 ## 源码对照
 
-- [src/backend/replication/logical/proto.c:403](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/proto.c#L403)
-- [src/backend/replication/logical/proto.c:767](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/proto.c#L767)
+- [src/backend/replication/logical/proto.c:logicalrep_write_insert](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/proto.c#L403)
+- [src/backend/replication/logical/proto.c:logicalrep_write_tuple](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/proto.c#L767)
 
 [复制连接怎样进入 CopyBoth](../session/index.md)　·　[返回 L8](/learning/logical-replication/L8/)　·　[协议 v1 到 v4 的分派规则](../versions/index.md)

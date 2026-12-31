@@ -55,7 +55,7 @@ flowchart TD
 
 ## 源码对照
 
-- [src/backend/replication/logical/proto.c:767](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/proto.c#L767)
-- [src/backend/replication/logical/worker.c:2584](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/worker.c#L2584)
+- [src/backend/replication/logical/proto.c:logicalrep_write_tuple](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/proto.c#L767)
+- [src/backend/replication/logical/worker.c:apply_handle_update](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/worker.c#L2584)
 
 [TOAST 分片怎样变回一列](../chunks/index.md)　·　[返回 L8](/learning/logical-replication/L8/)

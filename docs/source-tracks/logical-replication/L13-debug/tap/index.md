@@ -43,8 +43,8 @@ bash "$d/test.sh"
 
 ## 源码对照
 
-- [src/backend/replication/logical/logical.c:956](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/logical.c#L956)
-- [src/backend/replication/logical/logical.c:1215](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/logical.c#L1215)
-- [src/backend/replication/logical/logicalfuncs.c:291](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/logicalfuncs.c#L291)
+- [src/backend/replication/logical/logical.c:begin_cb_wrapper](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/logical.c#L956)
+- [src/backend/replication/logical/logical.c:change_cb_wrapper](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/logical.c#L1215)
+- [src/backend/replication/logical/logicalfuncs.c:pg_logical_slot_get_changes_guts](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/logicalfuncs.c#L291)
 
 [输出了几个字节，在哪里测](../trace/index.md)　·　[返回 L13](/learning/logical-replication/L13/)

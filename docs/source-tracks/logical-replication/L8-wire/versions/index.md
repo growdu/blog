@@ -55,7 +55,7 @@ E 只结束片段。下次 S 可能属于另一个事务。A 里若子事务号�
 
 ## 源码对照
 
-- [src/backend/replication/logical/proto.c:1061](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/proto.c#L1061)
-- [src/backend/replication/logical/proto.c:1158](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/proto.c#L1158)
+- [src/backend/replication/logical/proto.c:logicalrep_write_stream_start](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/proto.c#L1061)
+- [src/backend/replication/logical/proto.c:logicalrep_write_stream_abort](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/proto.c#L1158)
 
 [从 B 到 C 读懂一次完整提交](../tuple/index.md)　·　[返回 L8](/learning/logical-replication/L8/)　·　[TOAST 分片怎样变回一列](../chunks/index.md)

@@ -47,8 +47,8 @@ FROM pg_replication_slots WHERE slot_name='lab';
 
 ## 源码对照
 
-- [src/backend/replication/logical/logical.c:892](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/logical.c#L892)
-- [src/backend/replication/logical/logical.c:1215](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/logical.c#L1215)
-- [src/backend/replication/logical/logicalfuncs.c:291](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/logicalfuncs.c#L291)
+- [src/backend/replication/logical/logical.c:startup_cb_wrapper](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/logical.c#L892)
+- [src/backend/replication/logical/logical.c:change_cb_wrapper](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/logical.c#L1215)
+- [src/backend/replication/logical/logicalfuncs.c:pg_logical_slot_get_changes_guts](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/logicalfuncs.c#L291)
 
 [一行写了三次，输出插件数几次](../callbacks/index.md)　·　[返回 L12](/learning/logical-replication/L12/)　·　[只收到 INSERT，能交给下游吗](../consumer/index.md)

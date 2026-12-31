@@ -55,7 +55,7 @@ FROM pg_subscription WHERE subname = 'lr_sub';
 | p | 已请求，尚未生效 | 检查有无订阅表、每张表是否就绪和进程状态 |
 | e | 已生效 | 开始 PREPARE 对照实验 |
 
-`src/include/catalog/pg_subscription.h:148` 附近定义了这三个值。`src/backend/replication/logical/worker.c:4667` 附近可以看到更新为 ENABLED 的分支。状态切换可能很快，不一定能抓到 p。
+`src/include/catalog/pg_subscription.h:LOGICALREP_TWOPHASE_STATE_DISABLED` 附近定义了这三个值。`src/backend/replication/logical/worker.c:run_apply_worker` 附近可以看到更新为 ENABLED 的分支。状态切换可能很快，不一定能抓到 p。
 
 在 P 查看槽的 two_phase 标志。不要仅凭参数修改成功就开始计时。
 
@@ -159,7 +159,7 @@ flowchart TD
   E -->|回滚| G[撤销同一笔预备事务]
 ```
 
-PG18 的逻辑复制协议从版本 3 起支持两阶段消息。本例关闭流式传输，只跟踪普通准备路径。对照 `src/include/replication/logicalproto.h:144` 的 LogicalRepPreparedTxnData，关注 xid 与 end_lsn。
+PG18 的逻辑复制协议从版本 3 起支持两阶段消息。本例关闭流式传输，只跟踪普通准备路径。对照 `src/include/replication/logicalproto.h:LogicalRepPreparedTxnData`，关注 xid 与 end_lsn。
 
 在 `src/backend/replication/logical/worker.c` 中依次定位这些调用点。
 

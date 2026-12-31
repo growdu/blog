@@ -43,7 +43,7 @@ PG18.7 两边都查到 A、1、8 和 B、1、10，订阅错误计数为零。pgo
 
 ## 源码对照
 
-- [src/backend/replication/pgoutput/pgoutput.c:1767](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/pgoutput/pgoutput.c#L1767)
-- [src/backend/replication/logical/worker.c:2301](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/worker.c#L2301)
+- [src/backend/replication/pgoutput/pgoutput.c:pgoutput_origin_filter](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/pgoutput/pgoutput.c#L1767)
+- [src/backend/replication/logical/worker.c:apply_handle_commit_internal](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/worker.c#L2301)
 
 [返回 L10](/learning/logical-replication/L10/)　·　[A 到 B 再到 C，数据在哪里停下](../cascade/index.md)

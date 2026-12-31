@@ -112,7 +112,7 @@ sequenceDiagram
 
 ## 四、为什么物理备库慢，报表库也慢
 
-到 P 的 `src/backend/replication/walsender.c:1796` 查看 NeedToWaitForStandbys。对于 failover 槽，发送端检查指定物理槽是否已经跟上。这有助于避免订阅端跑到候选主库前面，也会把物理链路的延迟带给逻辑链路。
+到 P 的 `src/backend/replication/walsender.c:NeedToWaitForStandbys` 查看 NeedToWaitForStandbys。对于 failover 槽，发送端检查指定物理槽是否已经跟上。这有助于避免订阅端跑到候选主库前面，也会把物理链路的延迟带给逻辑链路。
 
 ```sql
 SHOW synchronized_standby_slots;

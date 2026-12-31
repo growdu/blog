@@ -46,7 +46,7 @@ flowchart TD
 
 ## 源码对照
 
-- [src/backend/replication/logical/worker.c:2513](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/worker.c#L2513)
-- [src/backend/commands/sequence.c:957](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/commands/sequence.c#L957)
+- [src/backend/replication/logical/worker.c:apply_handle_insert_internal](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/worker.c#L2513)
+- [src/backend/commands/sequence.c:do_setval](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/commands/sequence.c#L957)
 
 [PG14 到 PG18 的在线迁移演练](../cross-version/index.md)　·　[返回 L11](/learning/logical-replication/L11/)　·　[用 pg_upgrade 前怎样核查逻辑槽和订阅](../upgrade/index.md)
