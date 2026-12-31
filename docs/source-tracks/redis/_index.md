@@ -21,7 +21,7 @@ tags:
 > **本线的版本坐标**：所有行号锚定 `/work/ai/cwork/redis`，分支 `unstable`，
 > `git describe --tags` = `8.12-m02-int-184-gff28c55fc`，HEAD = `ff28c55f`。
 >
-> **版本号为什么是 `255.255.255`**：`src/version.h:1` 是 unstable 分支的占位符，
+> **版本号为什么是 `255.255.255`**：`src/version.h:REDIS_VERSION` 是 unstable 分支的占位符，
 > 真实发布号在切稳定分支时人工改写。认准 `git describe --tags` 的结果，
 > 别拿 `INFO` 里的 `redis_version` 当版本。
 >
