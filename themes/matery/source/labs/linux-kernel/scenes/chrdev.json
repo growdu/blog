@@ -1,0 +1,33 @@
+{
+  "order": 7,
+  "series": "L04",
+  "name": "设备号到 fops",
+  "question": "open 一个字符设备节点，内核怎么从设备号找到驱动的 file_operations？",
+  "options": [
+    "号段已 cdev_add",
+    "只登记号段、没 cdev_add",
+    "同 major 另有一个 cdev"
+  ],
+  "control": {
+    "label": "次设备号",
+    "min": 0,
+    "max": 5,
+    "initial": 1
+  },
+  "predict": "这次 open 拿到的是哪份 file_operations？",
+  "answers": [
+    "驱动 A 的 fops",
+    "驱动 B 的 fops",
+    "-ENXIO"
+  ],
+  "hint": "号段表和 cdev_map 是两张表：/proc/devices 里有名字只说明号段登记了，open 还得在 cdev_map 里查到 cdev。",
+  "boundary": "major 固定为 240。驱动 A 用 cdev_add 登记 minor 0–3；第三个分支里驱动 B 另登记 minor 4–5，两段不重叠。只模拟一次 open：inode 上已缓存 i_cdev 时不再查 cdev_map、cdev_del 之后已打开的文件仍可用、号段重叠时窄段优先，都不模拟。",
+  "code": [
+    "major, minor = MAJOR/MINOR(inode->i_rdev)",
+    "p = kobj_lookup(cdev_map, dev, &idx)",
+    "if !p: base_probe → request_module; return -ENXIO",
+    "exact_lock: cdev_get(p) → try_module_get(owner)",
+    "fops = fops_get(p->ops); replace_fops(filp, fops)",
+    "if filp->f_op->open: call it"
+  ]
+}

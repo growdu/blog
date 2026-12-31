@@ -1,0 +1,30 @@
+{
+  "order": 17,
+  "series": "L09",
+  "name": "分层任务配额",
+  "question": "子组 pids.current 还没到上限，fork 为什么失败？",
+  "options": [
+    "兄弟组有 1 个任务",
+    "兄弟组有 3 个任务"
+  ],
+  "control": {
+    "label": "子组已有任务数",
+    "min": 1,
+    "max": 5,
+    "initial": 4
+  },
+  "predict": "本次创建会发生什么？",
+  "answers": [
+    "成功",
+    "子组超限",
+    "父组超限"
+  ],
+  "hint": "一次创建会同时计入子组与祖先；任一超限都要撤回本次记账。",
+  "boundary": "cgroup v2，子组上限 5、父组上限 7，父组只有这两个子组。已有任务可能在调低上限后超过配额，不模拟其他资源限制。",
+  "code": [
+    "charge child",
+    "if child ≤ 5: charge parent",
+    "if a limit exceeded: roll back",
+    "else: keep charges"
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "order": 12,
+  "series": "L07",
+  "name": "序号锁读快照",
+  "question": "读完两个字段时序号是偶数，能直接用吗？",
+  "options": [
+    "写入发生在两次读之间",
+    "写入发生在验证之后"
+  ],
+  "control": {
+    "label": "连续完成的写入次数",
+    "min": 0,
+    "max": 4,
+    "initial": 1
+  },
+  "predict": "第一次读取能否通过校验？",
+  "answers": [
+    "接受",
+    "重读"
+  ],
+  "hint": "结束时要和起始序号相同；只有偶数还不够。",
+  "boundary": "单写者，每次同时把 x、y 加一；读者从偶数开始，写者在两个观测点之间完成，不考虑回绕或指针生命周期。",
+  "code": [
+    "start = read_seqcount_begin(); read x",
+    "writer: seq++; update pair; seq++",
+    "read y",
+    "retry if seq != start"
+  ]
+}

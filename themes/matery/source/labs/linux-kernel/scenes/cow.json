@@ -1,0 +1,34 @@
+{
+  "order": 4,
+  "series": "L03",
+  "name": "写时复制",
+  "question": "子任务逐页写入，父任务能看到几个改动？",
+  "options": [
+    "fork 私有映射",
+    "clone 共享地址空间"
+  ],
+  "control": {
+    "label": "子任务写入的不同页数",
+    "min": 0,
+    "max": 6,
+    "initial": 3
+  },
+  "predict": "需要复制几张数据页？",
+  "answers": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "hint": "共享同一地址空间与暂时共享物理页是两件事。",
+  "boundary": "六个已驻留的普通匿名私有页，父任务仍映射原页，子任务从第 0 页开始写。忽略页表本身、透明大页与其他开销。",
+  "code": [
+    "child = share_mm or copy_page_tables",
+    "if private: allocate and copy page",
+    "write child mapping",
+    "compare parent mappings"
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "order": 19,
+  "series": "L10",
+  "name": "回收水位",
+  "question": "空闲页已经高过 low，kswapd 还需要继续回收吗？",
+  "options": [
+    "后台原先休眠",
+    "后台正在回收"
+  ],
+  "control": {
+    "label": "可用于水位判断的空闲页",
+    "min": 4,
+    "max": 14,
+    "initial": 10
+  },
+  "predict": "按这次水位检查，后台该工作还是休眠？",
+  "answers": [
+    "工作",
+    "休眠"
+  ],
+  "hint": "分配路径看 low，正在回收的后台看 high，两个检查点不同。",
+  "boundary": "单 zone、order 0、无保留页与水位提升，low=8、high=12。只演示水位检查对后台的信号，不含直接回收、唤醒竞态及睡眠前重试。",
+  "code": [
+    "mark = running ? high : low",
+    "balanced = free > mark",
+    "wake or continue if not balanced"
+  ]
+}

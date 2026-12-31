@@ -1,0 +1,33 @@
+{
+  "order": 3,
+  "series": "L02",
+  "name": "系统调用号分发",
+  "question": "一个系统调用号越界了，内核还会再试别的表吗？",
+  "options": [
+    "普通 64 位号",
+    "带 x32 位的号",
+    "带 x32 位、x32 ABI 未编入"
+  ],
+  "control": {
+    "label": "系统调用号（带 x32 位时另加 0x40000000）",
+    "min": 0,
+    "max": 600,
+    "initial": 1,
+    "step": 1
+  },
+  "predict": "这个号最后由谁分发？",
+  "answers": [
+    "x64_sys_call",
+    "x32_sys_call",
+    "直接写 -ENOSYS"
+  ],
+  "hint": "x64 只认小于 473 的号；带 x32 位的号要先减去 0x40000000，再和 548 比。",
+  "boundary": "只演示 do_syscall_64 里按号范围的三次判断，号由入口汇编按 int 符号扩展后传进来。不模拟 seccomp、ptrace 改号、入口的栈随机化，也不讨论 nr == -1 时不改写 ax 的历史特例。第三分支假定内核没编 CONFIG_X86_X32_ABI。",
+  "code": [
+    "do_syscall_64(regs, nr)",
+    "if nr < NR_syscalls: ax = x64_sys_call(regs, nr)",
+    "if nr - __X32_SYSCALL_BIT < X32_NR_syscalls: ax = x32_sys_call(regs, nr)",
+    "else: ax = -ENOSYS",
+    "switch (nr) 里没有这一行 → ni_syscall"
+  ]
+}

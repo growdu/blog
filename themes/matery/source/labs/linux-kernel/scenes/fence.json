@@ -1,0 +1,30 @@
+{
+  "order": 8,
+  "series": "L05",
+  "name": "GPU 作业依赖",
+  "question": "提交已经返回，GPU 作业何时才算完成？",
+  "options": [
+    "无外部依赖",
+    "前序 fence 在 3 ms 发信号"
+  ],
+  "control": {
+    "label": "提交后经过的时间（ms）",
+    "min": 0,
+    "max": 7,
+    "initial": 3
+  },
+  "predict": "观察时作业走到哪一步？",
+  "answers": [
+    "等依赖",
+    "执行中",
+    "已完成"
+  ],
+  "hint": "提交成功、具备执行条件、完成信号到达，是三个时间点。",
+  "boundary": "一个空闲引擎，一条必须等待完成的外部依赖。作业运行 3 ms，完成中断立即处理，不模拟抢占与超时。",
+  "code": [
+    "enqueue(job)",
+    "wait for dependency",
+    "dispatch and execute",
+    "signal finished fence"
+  ]
+}

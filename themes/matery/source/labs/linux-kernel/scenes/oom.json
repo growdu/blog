@@ -1,0 +1,35 @@
+{
+  "order": 20,
+  "series": "L10",
+  "name": "谁最该被杀",
+  "question": "内存不够时，内核怎么算出谁最该被杀？",
+  "options": [
+    "批处理是普通进程",
+    "批处理设了 oom_score_adj=-1000",
+    "批处理是内核线程"
+  ],
+  "control": {
+    "label": "缓存的 oom_score_adj",
+    "min": -1000,
+    "max": 1000,
+    "initial": 0,
+    "step": 50
+  },
+  "predict": "最后被杀的是哪个任务？",
+  "answers": [
+    "批处理",
+    "缓存",
+    "监控"
+  ],
+  "hint": "分数 = 占用页数 + adj × totalpages/1000；adj 为 -1000 直接记 LONG_MIN，比较时只有严格小于才被跳过。",
+  "boundary": "全局 OOM，totalpages 取 1000 页，于是 oom_score_adj 每 1 分恰好折合 1 页；扫描顺序固定为批处理 → 缓存 → 监控，rss、swap 与页表合并成占用页数。不模拟 memcg 与 cpuset 约束、oom_task_origin、MMF_OOM_SKIP、oom_reaper 与整组杀。",
+  "code": [
+    "chosen_points = LONG_MIN",
+    "if is_global_init(p) or PF_KTHREAD: next",
+    "if adj == OOM_SCORE_ADJ_MIN: points = LONG_MIN",
+    "points = rss + swapents + pgtables + adj * totalpages / 1000",
+    "if points == LONG_MIN or points < chosen_points: next",
+    "chosen, chosen_points = p, points",
+    "oom_kill_process(chosen)"
+  ]
+}

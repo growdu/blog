@@ -1,0 +1,36 @@
+{
+  "order": 15,
+  "series": "L08",
+  "name": "中断后半段交给谁",
+  "question": "同一个中断到来，重活儿交给谁才允许睡？",
+  "options": [
+    "handler 就地做完",
+    "raise_softirq 交给软中断",
+    "返回 IRQ_WAKE_THREAD"
+  ],
+  "control": {
+    "label": "这段重活儿要睡眠的次数",
+    "min": 0,
+    "max": 2,
+    "initial": 0
+  },
+  "predict": "这份重活儿最后在哪儿跑完？",
+  "answers": [
+    "就地做完",
+    "退出中断时跑完",
+    "交给 irq 线程，能睡",
+    "非法：这里不能睡"
+  ],
+  "hint": "硬中断与软中断都带着抢占计数，睡眠会触发 scheduling while atomic；只有 irq 线程是真正的进程上下文。",
+  "boundary": "单根中断线、一个 action，不模拟共享中断的伪中断记账（note_interrupt）、oneshot 屏蔽与强制线程化。软中断以 NET_RX 为例，只走「中断里置位、退出中断时执行」这条路，不模拟 ksoftirqd 兜底与 PREEMPT_RT。ksoftirqd 线程本身在两轮之间可以睡，但软中断处理函数内部不能睡。",
+  "code": [
+    "irq_enter: preempt_count += HARDIRQ_OFFSET",
+    "res = action->handler(irq, dev_id)",
+    "res == IRQ_HANDLED: 计数并返回",
+    "res == IRQ_WAKE_THREAD: __irq_wake_thread()",
+    "raise_softirq_irqoff(nr): 置 pending 位",
+    "if !in_interrupt(): wakeup_softirqd()",
+    "irq exit: invoke_softirq()",
+    "irq 线程: action->thread_fn()"
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "order": 13,
+  "series": "L07",
+  "name": "提交环消费",
+  "question": "环里放好 4 个 SQE，一次 io_uring_enter 就提交 4 个吗？",
+  "options": [
+    "普通 ring，提交并等完成",
+    "SQPOLL，enter 只唤醒线程"
+  ],
+  "control": {
+    "label": "SQ 环里写好的 SQE 个数",
+    "min": 0,
+    "max": 4,
+    "initial": 4
+  },
+  "predict": "这次 enter 返回时，内核消费了几个 SQE？",
+  "answers": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "hint": "io_submit_sqes 取的是 to_submit 与环里实际个数的较小值；SQPOLL 模式下 enter 自己一个都不消费。",
+  "boundary": "to_submit 固定为 4，环容量足够，不模拟 SQ 环满、array 下标越界（sq_dropped）、CQ overflow、io-wq punt、min_complete 超时与 IOPOLL。普通 ring 一律带 IORING_ENTER_GETEVENTS，min_complete 为 1。",
+  "code": [
+    "entries = sq.tail - sq.head",
+    "submit = min(to_submit, entries)",
+    "if submit != to_submit: return submit",
+    "SQPOLL: wake iou-sqp; submit = 0",
+    "io_cqring_wait(min_complete)"
+  ]
+}

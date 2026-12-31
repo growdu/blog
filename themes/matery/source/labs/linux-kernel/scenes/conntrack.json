@@ -1,0 +1,28 @@
+{
+  "order": 26,
+  "series": "L13",
+  "name": "认流与确认",
+  "question": "同一个五元组，conntrack 靠什么认出它是新流还是已有流？",
+  "options": [
+    "首包，表里没有这个五元组",
+    "同向后续包，对端已回过包",
+    "对端回复方向的包"
+  ],
+  "predict": "这个包被标成哪种 ctinfo？",
+  "answers": [
+    "IP_CT_NEW",
+    "IP_CT_ESTABLISHED",
+    "IP_CT_ESTABLISHED_REPLY"
+  ],
+  "hint": "回复方向不看 status，直接是 ESTABLISHED_REPLY；只有原始方向才去看 IPS_SEEN_REPLY。",
+  "boundary": "只走 IPv4 转发路径的 PRE_ROUTING 与 POST_ROUTING 两个 conntrack 钩子。不模拟 LOCAL_OUT / LOCAL_IN 的确认位置、zone 二次查找、TCP 状态机、helper、expect、表满丢包与端口复用撞表。条目已在表里但还没见过回复包时，原始方向的包仍是 IP_CT_NEW，这里只演示已见过回复的那一种。",
+  "code": [
+    "tuple = nf_ct_get_tuple(skb)",
+    "h = __nf_conntrack_find_get(net, tuple, hash)",
+    "if !h: h = init_conntrack(net, tuple)",
+    "ctinfo = dir == REPLY ? ESTABLISHED_REPLY : SEEN_REPLY ? ESTABLISHED : NEW",
+    "nf_ct_set(skb, ct, ctinfo)",
+    "if ctinfo == ESTABLISHED_REPLY: test_and_set_bit(IPS_SEEN_REPLY)",
+    "POST_ROUTING: if !confirmed: __nf_conntrack_confirm(skb)"
+  ]
+}

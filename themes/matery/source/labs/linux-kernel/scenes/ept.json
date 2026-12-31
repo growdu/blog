@@ -1,0 +1,31 @@
+{
+  "order": 23,
+  "series": "L12",
+  "name": "两层地址转换",
+  "question": "客体页表已经找到物理页，CPU 能直接访问宿主内存吗？",
+  "options": [
+    "EPT 完整",
+    "EPT 缺少第 2 页",
+    "客体未映射第二页"
+  ],
+  "control": {
+    "label": "客体虚拟地址（KiB）",
+    "min": 0,
+    "max": 7,
+    "initial": 4
+  },
+  "predict": "最后一步是什么？",
+  "answers": [
+    "访问宿主页",
+    "客体缺页",
+    "EPT violation"
+  ],
+  "hint": "第一层缺映射由客体处理，第二层缺映射才在这里触发 EPT violation。",
+  "boundary": "4 KiB 页，页号从 0 开始，GVA 页 0、1 分别映到 GPA 页 5、2。忽略页表遍历本身的二次转换、权限与 TLB。",
+  "code": [
+    "vpn, offset = divmod(gva, 4)",
+    "gpn = guest[vpn] or #PF",
+    "hpn = EPT[gpn] or violation",
+    "hpa = 4 * hpn + offset"
+  ]
+}

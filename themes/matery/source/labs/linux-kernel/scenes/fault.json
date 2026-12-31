@@ -1,0 +1,28 @@
+{
+  "order": 5,
+  "series": "L03",
+  "name": "缺页分派",
+  "question": "同一个从未访问过的地址，缺页会落到哪一步？",
+  "options": [
+    "读匿名页",
+    "写匿名页",
+    "读文件映射页"
+  ],
+  "predict": "这次缺页之后，PTE 指向哪个物理页？",
+  "answers": [
+    "零页",
+    "新分配的匿名页",
+    "页缓存里的文件页"
+  ],
+  "hint": "读匿名页只映射零页，写匿名页才向页分配器要新页，读文件映射页拿的是页缓存里的页。",
+  "boundary": "一个从未访问过的地址，4 KiB 页、4 级页表，只处理单页。私有映射，不含 swap、NUMA 提示、userfaultfd、透明大页、do_fault_around 的预映射与磁盘读；写只读映射的复制留给「写时复制」场景。",
+  "code": [
+    "do_user_addr_fault：按 error_code 记下读写标志",
+    "__handle_mm_fault：逐级补页表",
+    "if (!vmf->pte) return do_pte_missing(vmf)",
+    "vma_is_anonymous(vma) ? do_anonymous_page : do_fault",
+    "读匿名 → 映射零页；写匿名 → alloc_anon_folio",
+    "do_fault → do_read_fault → filemap_fault",
+    "set_pte_at：PTE 指向物理页，指令重试"
+  ]
+}

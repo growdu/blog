@@ -1,0 +1,33 @@
+{
+  "order": 24,
+  "series": "L12",
+  "name": "要不要敲门铃",
+  "question": "guest 往 virtqueue 塞了描述符，宿主什么时候被叫醒？",
+  "options": [
+    "未协商 EVENT_IDX，宿主照常要通知",
+    "未协商 EVENT_IDX，宿主设了 NO_NOTIFY",
+    "协商 EVENT_IDX，宿主写下 avail_event=98"
+  ],
+  "control": {
+    "label": "本次 kick 前新增的描述符数",
+    "min": 1,
+    "max": 8,
+    "initial": 2
+  },
+  "predict": "这次 kick 会不会写门铃？",
+  "answers": [
+    "已写门铃",
+    "未写门铃"
+  ],
+  "hint": "没有 EVENT_IDX 时只看 used->flags 的 NO_NOTIFY 位；有 EVENT_IDX 时要 new 跨过 avail_event 才 kick。",
+  "boundary": "split vring、单个队列，影子索引固定在 100，宿主写在 used 环尾的 avail_event 固定为 98。只算 guest 侧 virtqueue_kick_prepare_split 的判断，不模拟 packed vring、宿主侧 vhost_notify、irqfd 注入与门铃之后的 EPT violation。",
+  "code": [
+    "avail->ring[old..new-1] = head; virtio_wmb()",
+    "avail->idx = avail_idx_shadow",
+    "old = new - num_added; num_added = 0",
+    "need = vring_need_event(avail_event, new, old)",
+    "need = !(used->flags & VRING_USED_F_NO_NOTIFY)",
+    "if need: iowrite16(vq->index, notify)",
+    "else: 不写门铃，等宿主自己来看"
+  ]
+}

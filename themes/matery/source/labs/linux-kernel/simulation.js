@@ -1,16 +1,33 @@
 'use strict';
+// 由 tools/build-lab-scenes.cjs 从 scenes/ 聚合生成，请勿手改。
 const scenes = {
   map: {
-    series:'L01',name:'符号在不在内核里',question:'源码里搜到的函数，一定能在运行的内核里断到吗？',
-    options:['CONFIG_EXT4_FS=y','CONFIG_EXT4_FS=m','CONFIG_EXT4_FS=n'],
-    control:{label:'ext4.ko 是否已 insmod',min:0,max:1,initial:1,step:1},
-    predict:'ext4_file_write_iter 最终在哪？',
-    answers:['在 vmlinux 里','在已加载的 ext4.ko 里','在 ext4.ko 里但没加载','连 ext4.ko 都不生成'],
-    hint:'Makefile 里那一行 obj-$(CONFIG_EXT4_FS) 决定它编不编、编成什么。',
-    boundary:'假定 CONFIG_KALLSYMS=y，只跟踪 ext4_file_write_iter 一个符号；不看 CONFIG_KALLSYMS_ALL 与 kptr_restrict 对地址列的影响，也不讨论模块依赖、版本校验和 modprobe 的加载失败原因。',
-    code:['rg -n ext4_file_write_iter fs/ext4/file.c','obj-$(CONFIG_EXT4_FS) += ext4.o','insmod ext4.ko（只有 m 才生成了这个文件）',
-      'cat /proc/kallsyms | grep ext4_file_write_iter','gdb 里 b ext4_file_write_iter'],
-    run(n, loaded, step) {
+    series: "L01",
+    name: "符号在不在内核里",
+    question: "源码里搜到的函数，一定能在运行的内核里断到吗？",
+    options: [
+      "CONFIG_EXT4_FS=y",
+      "CONFIG_EXT4_FS=m",
+      "CONFIG_EXT4_FS=n"
+    ],
+    control: {"label":"ext4.ko 是否已 insmod","min":0,"max":1,"initial":1,"step":1},
+    predict: "ext4_file_write_iter 最终在哪？",
+    answers: [
+      "在 vmlinux 里",
+      "在已加载的 ext4.ko 里",
+      "在 ext4.ko 里但没加载",
+      "连 ext4.ko 都不生成"
+    ],
+    hint: "Makefile 里那一行 obj-$(CONFIG_EXT4_FS) 决定它编不编、编成什么。",
+    boundary: "假定 CONFIG_KALLSYMS=y，只跟踪 ext4_file_write_iter 一个符号；不看 CONFIG_KALLSYMS_ALL 与 kptr_restrict 对地址列的影响，也不讨论模块依赖、版本校验和 modprobe 的加载失败原因。",
+    code: [
+      "rg -n ext4_file_write_iter fs/ext4/file.c",
+      "obj-$(CONFIG_EXT4_FS) += ext4.o",
+      "insmod ext4.ko（只有 m 才生成了这个文件）",
+      "cat /proc/kallsyms | grep ext4_file_write_iter",
+      "gdb 里 b ext4_file_write_iter"
+    ],
+    run: function run(n, loaded, step) {
       const state={'源码里有定义':'是','编译产物':'—','lsmod 里的 ext4':'—','kallsyms 那一行':'—','能断到吗':'—'};
       step(0,'在源码树里搜到定义','rg 不看 CONFIG，函数就在 fs/ext4/file.c:785。',state);
       state['编译产物']=['ext4.o 链进 vmlinux','ext4.ko','不编译'][n];
@@ -40,12 +57,31 @@ const scenes = {
     }
   },
   init: {
-    series:'L02',name:'寻找 PID 1 的程序',question:'根文件系统里缺了 /sbin/init，启动一定会中止吗？',
-    options:['默认搜索','指定 init=/sbin/init'],control:{label:'按尝试顺序，前几个程序不可执行',min:0,max:4,initial:1},
-    predict:'PID 1 最终执行什么？',answers:['/sbin/init','/etc/init','/bin/init','/bin/sh','panic'],hint:'显式指定 init= 失败时，不继续搜索默认候选。',
-    boundary:'根文件系统已就绪，跳过 initramfs 的 /init，没有 CONFIG_DEFAULT_INIT。只考察能否成功 exec，不讨论程序后续退出。',
-    code:['paths = explicit ? [init] : defaults','for path in paths: try exec','on success: enter userspace','no usable init: panic'],
-    run(n, missing, step) {
+    series: "L02",
+    name: "寻找 PID 1 的程序",
+    question: "根文件系统里缺了 /sbin/init，启动一定会中止吗？",
+    options: [
+      "默认搜索",
+      "指定 init=/sbin/init"
+    ],
+    control: {"label":"按尝试顺序，前几个程序不可执行","min":0,"max":4,"initial":1},
+    predict: "PID 1 最终执行什么？",
+    answers: [
+      "/sbin/init",
+      "/etc/init",
+      "/bin/init",
+      "/bin/sh",
+      "panic"
+    ],
+    hint: "显式指定 init= 失败时，不继续搜索默认候选。",
+    boundary: "根文件系统已就绪，跳过 initramfs 的 /init，没有 CONFIG_DEFAULT_INIT。只考察能否成功 exec，不讨论程序后续退出。",
+    code: [
+      "paths = explicit ? [init] : defaults",
+      "for path in paths: try exec",
+      "on success: enter userspace",
+      "no usable init: panic"
+    ],
+    run: function run(n, missing, step) {
       const paths=['/sbin/init','/etc/init','/bin/init','/bin/sh'].slice(0,n?1:4);
       const state={'PID':1,'待试程序':paths.join(' → '),'结果':'尚未执行'};
       step(0,'内核准备交给用户态',n?'命令行只指定了一个程序。':'逐个尝试默认路径。',state);
@@ -61,15 +97,31 @@ const scenes = {
     }
   },
   syscall: {
-    series:'L02',name:'系统调用号分发',question:'一个系统调用号越界了，内核还会再试别的表吗？',
-    options:['普通 64 位号','带 x32 位的号','带 x32 位、x32 ABI 未编入'],
-    control:{label:'系统调用号（带 x32 位时另加 0x40000000）',min:0,max:600,initial:1,step:1},
-    predict:'这个号最后由谁分发？',answers:['x64_sys_call','x32_sys_call','直接写 -ENOSYS'],
-    hint:'x64 只认小于 473 的号；带 x32 位的号要先减去 0x40000000，再和 548 比。',
-    boundary:'只演示 do_syscall_64 里按号范围的三次判断，号由入口汇编按 int 符号扩展后传进来。不模拟 seccomp、ptrace 改号、入口的栈随机化，也不讨论 nr == -1 时不改写 ax 的历史特例。第三分支假定内核没编 CONFIG_X86_X32_ABI。',
-    code:['do_syscall_64(regs, nr)','if nr < NR_syscalls: ax = x64_sys_call(regs, nr)','if nr - __X32_SYSCALL_BIT < X32_NR_syscalls: ax = x32_sys_call(regs, nr)',
-      'else: ax = -ENOSYS','switch (nr) 里没有这一行 → ni_syscall'],
-    run(n, value, step) {
+    series: "L02",
+    name: "系统调用号分发",
+    question: "一个系统调用号越界了，内核还会再试别的表吗？",
+    options: [
+      "普通 64 位号",
+      "带 x32 位的号",
+      "带 x32 位、x32 ABI 未编入"
+    ],
+    control: {"label":"系统调用号（带 x32 位时另加 0x40000000）","min":0,"max":600,"initial":1,"step":1},
+    predict: "这个号最后由谁分发？",
+    answers: [
+      "x64_sys_call",
+      "x32_sys_call",
+      "直接写 -ENOSYS"
+    ],
+    hint: "x64 只认小于 473 的号；带 x32 位的号要先减去 0x40000000，再和 548 比。",
+    boundary: "只演示 do_syscall_64 里按号范围的三次判断，号由入口汇编按 int 符号扩展后传进来。不模拟 seccomp、ptrace 改号、入口的栈随机化，也不讨论 nr == -1 时不改写 ax 的历史特例。第三分支假定内核没编 CONFIG_X86_X32_ABI。",
+    code: [
+      "do_syscall_64(regs, nr)",
+      "if nr < NR_syscalls: ax = x64_sys_call(regs, nr)",
+      "if nr - __X32_SYSCALL_BIT < X32_NR_syscalls: ax = x32_sys_call(regs, nr)",
+      "else: ax = -ENOSYS",
+      "switch (nr) 里没有这一行 → ni_syscall"
+    ],
+    run: function run(n, value, step) {
       const nr=n?0x40000000+value:value;
       const x64ok=nr<473;
       const x32ok=n!==2&&nr>=0x40000000&&nr-0x40000000<548;
@@ -97,12 +149,33 @@ const scenes = {
     }
   },
   cow: {
-    series:'L03',name:'写时复制',question:'子任务逐页写入，父任务能看到几个改动？',
-    options:['fork 私有映射','clone 共享地址空间'],control:{label:'子任务写入的不同页数',min:0,max:6,initial:3},
-    predict:'需要复制几张数据页？',answers:[0,1,2,3,4,5,6],hint:'共享同一地址空间与暂时共享物理页是两件事。',
-    boundary:'六个已驻留的普通匿名私有页，父任务仍映射原页，子任务从第 0 页开始写。忽略页表本身、透明大页与其他开销。',
-    code:['child = share_mm or copy_page_tables','if private: allocate and copy page','write child mapping','compare parent mappings'],
-    run(n, writes, step) {
+    series: "L03",
+    name: "写时复制",
+    question: "子任务逐页写入，父任务能看到几个改动？",
+    options: [
+      "fork 私有映射",
+      "clone 共享地址空间"
+    ],
+    control: {"label":"子任务写入的不同页数","min":0,"max":6,"initial":3},
+    predict: "需要复制几张数据页？",
+    answers: [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    hint: "共享同一地址空间与暂时共享物理页是两件事。",
+    boundary: "六个已驻留的普通匿名私有页，父任务仍映射原页，子任务从第 0 页开始写。忽略页表本身、透明大页与其他开销。",
+    code: [
+      "child = share_mm or copy_page_tables",
+      "if private: allocate and copy page",
+      "write child mapping",
+      "compare parent mappings"
+    ],
+    run: function run(n, writes, step) {
       const state={'数据页总数':6,'已复制':0,'子任务改动':0,'父任务可见改动':0};
       step(0,'创建子任务',n?'CLONE_VM 让两个任务使用同一份地址空间。':'两份页表仍指向相同的六个物理页。',state);
       for (let page=0;page<writes;page++) {
@@ -119,16 +192,32 @@ const scenes = {
     }
   },
   fault: {
-    series:'L03',name:'缺页分派',question:'同一个从未访问过的地址，缺页会落到哪一步？',
-    options:['读匿名页','写匿名页','读文件映射页'],
-    predict:'这次缺页之后，PTE 指向哪个物理页？',
-    answers:['零页','新分配的匿名页','页缓存里的文件页'],
-    hint:'读匿名页只映射零页，写匿名页才向页分配器要新页，读文件映射页拿的是页缓存里的页。',
-    boundary:'一个从未访问过的地址，4 KiB 页、4 级页表，只处理单页。私有映射，不含 swap、NUMA 提示、userfaultfd、透明大页、do_fault_around 的预映射与磁盘读；写只读映射的复制留给「写时复制」场景。',
-    code:['do_user_addr_fault：按 error_code 记下读写标志','__handle_mm_fault：逐级补页表','if (!vmf->pte) return do_pte_missing(vmf)',
-      'vma_is_anonymous(vma) ? do_anonymous_page : do_fault','读匿名 → 映射零页；写匿名 → alloc_anon_folio',
-      'do_fault → do_read_fault → filemap_fault','set_pte_at：PTE 指向物理页，指令重试'],
-    run(n, value, step) {
+    series: "L03",
+    name: "缺页分派",
+    question: "同一个从未访问过的地址，缺页会落到哪一步？",
+    options: [
+      "读匿名页",
+      "写匿名页",
+      "读文件映射页"
+    ],
+    predict: "这次缺页之后，PTE 指向哪个物理页？",
+    answers: [
+      "零页",
+      "新分配的匿名页",
+      "页缓存里的文件页"
+    ],
+    hint: "读匿名页只映射零页，写匿名页才向页分配器要新页，读文件映射页拿的是页缓存里的页。",
+    boundary: "一个从未访问过的地址，4 KiB 页、4 级页表，只处理单页。私有映射，不含 swap、NUMA 提示、userfaultfd、透明大页、do_fault_around 的预映射与磁盘读；写只读映射的复制留给「写时复制」场景。",
+    code: [
+      "do_user_addr_fault：按 error_code 记下读写标志",
+      "__handle_mm_fault：逐级补页表",
+      "if (!vmf->pte) return do_pte_missing(vmf)",
+      "vma_is_anonymous(vma) ? do_anonymous_page : do_fault",
+      "读匿名 → 映射零页；写匿名 → alloc_anon_folio",
+      "do_fault → do_read_fault → filemap_fault",
+      "set_pte_at：PTE 指向物理页，指令重试"
+    ],
+    run: function run(n, value, step) {
       const state={'访问方式':n===1?'写':'读','VMA':n===2?'文件映射':'匿名','PTE':'不存在','分派到':'待定','指向':'—'};
       step(0,'CPU 触发缺页异常',n===1?'error_code 带 X86_PF_WRITE，flags 里加上 FAULT_FLAG_WRITE。':'没有写标志，按读访问处理。',state);
       state['PTE']='仍为空';
@@ -152,12 +241,30 @@ const scenes = {
     }
   },
   probe: {
-    series:'L04',name:'延迟探测',question:'设备与驱动已经匹配，为什么还没有完成绑定？',
-    options:['资源第二轮就绪','资源第四轮就绪','首次探测返回永久错误'],control:{label:'允许观察的探测轮数',min:1,max:5,initial:2},
-    predict:'观察结束时处于哪种状态？',answers:['已绑定','等待重试','探测失败'],hint:'只有返回 -EPROBE_DEFER 才在这里进入延迟探测队列。',
-    boundary:'仅一个候选驱动，匹配成功；每轮由外部事件触发一次重试。忽略超时、手工重绑和其他驱动。',
-    code:['match(device, driver)','ret = probe()','if ret == -EPROBE_DEFER: queue','else: bind on success or stop'],
-    run(n, rounds, step) {
+    series: "L04",
+    name: "延迟探测",
+    question: "设备与驱动已经匹配，为什么还没有完成绑定？",
+    options: [
+      "资源第二轮就绪",
+      "资源第四轮就绪",
+      "首次探测返回永久错误"
+    ],
+    control: {"label":"允许观察的探测轮数","min":1,"max":5,"initial":2},
+    predict: "观察结束时处于哪种状态？",
+    answers: [
+      "已绑定",
+      "等待重试",
+      "探测失败"
+    ],
+    hint: "只有返回 -EPROBE_DEFER 才在这里进入延迟探测队列。",
+    boundary: "仅一个候选驱动，匹配成功；每轮由外部事件触发一次重试。忽略超时、手工重绑和其他驱动。",
+    code: [
+      "match(device, driver)",
+      "ret = probe()",
+      "if ret == -EPROBE_DEFER: queue",
+      "else: bind on success or stop"
+    ],
+    run: function run(n, rounds, step) {
       const state={'轮次':0,'返回值':'—','绑定状态':'匹配成功'};
       step(0,'总线完成匹配','匹配只选出候选驱动。',state);
       for (let i=1;i<=rounds;i++) {
@@ -172,16 +279,32 @@ const scenes = {
     }
   },
   chrdev: {
-    series:'L04',name:'设备号到 fops',question:'open 一个字符设备节点，内核怎么从设备号找到驱动的 file_operations？',
-    options:['号段已 cdev_add','只登记号段、没 cdev_add','同 major 另有一个 cdev'],
-    control:{label:'次设备号',min:0,max:5,initial:1},
-    predict:'这次 open 拿到的是哪份 file_operations？',
-    answers:['驱动 A 的 fops','驱动 B 的 fops','-ENXIO'],
-    hint:'号段表和 cdev_map 是两张表：/proc/devices 里有名字只说明号段登记了，open 还得在 cdev_map 里查到 cdev。',
-    boundary:'major 固定为 240。驱动 A 用 cdev_add 登记 minor 0–3；第三个分支里驱动 B 另登记 minor 4–5，两段不重叠。只模拟一次 open：inode 上已缓存 i_cdev 时不再查 cdev_map、cdev_del 之后已打开的文件仍可用、号段重叠时窄段优先，都不模拟。',
-    code:['major, minor = MAJOR/MINOR(inode->i_rdev)','p = kobj_lookup(cdev_map, dev, &idx)','if !p: base_probe → request_module; return -ENXIO',
-      'exact_lock: cdev_get(p) → try_module_get(owner)','fops = fops_get(p->ops); replace_fops(filp, fops)','if filp->f_op->open: call it'],
-    run(n, minor, step) {
+    series: "L04",
+    name: "设备号到 fops",
+    question: "open 一个字符设备节点，内核怎么从设备号找到驱动的 file_operations？",
+    options: [
+      "号段已 cdev_add",
+      "只登记号段、没 cdev_add",
+      "同 major 另有一个 cdev"
+    ],
+    control: {"label":"次设备号","min":0,"max":5,"initial":1},
+    predict: "这次 open 拿到的是哪份 file_operations？",
+    answers: [
+      "驱动 A 的 fops",
+      "驱动 B 的 fops",
+      "-ENXIO"
+    ],
+    hint: "号段表和 cdev_map 是两张表：/proc/devices 里有名字只说明号段登记了，open 还得在 cdev_map 里查到 cdev。",
+    boundary: "major 固定为 240。驱动 A 用 cdev_add 登记 minor 0–3；第三个分支里驱动 B 另登记 minor 4–5，两段不重叠。只模拟一次 open：inode 上已缓存 i_cdev 时不再查 cdev_map、cdev_del 之后已打开的文件仍可用、号段重叠时窄段优先，都不模拟。",
+    code: [
+      "major, minor = MAJOR/MINOR(inode->i_rdev)",
+      "p = kobj_lookup(cdev_map, dev, &idx)",
+      "if !p: base_probe → request_module; return -ENXIO",
+      "exact_lock: cdev_get(p) → try_module_get(owner)",
+      "fops = fops_get(p->ops); replace_fops(filp, fops)",
+      "if filp->f_op->open: call it"
+    ],
+    run: function run(n, minor, step) {
       const state={'设备号':'240:'+minor,'命中登记':'—','段内偏移':'—','fops':'def_chr_fops'};
       step(0,'取出设备号','字符设备节点的 i_rdev 由 init_special_inode 填好，MAJOR/MINOR 拆出主次号。',state);
       const hit=n===1?null:(minor<=3?['驱动 A（minor 0–3）',0,'驱动 A 的 fops']:(n===2?['驱动 B（minor 4–5）',4,'驱动 B 的 fops']:null));
@@ -204,12 +327,29 @@ const scenes = {
     }
   },
   fence: {
-    series:'L05',name:'GPU 作业依赖',question:'提交已经返回，GPU 作业何时才算完成？',
-    options:['无外部依赖','前序 fence 在 3 ms 发信号'],control:{label:'提交后经过的时间（ms）',min:0,max:7,initial:3},
-    predict:'观察时作业走到哪一步？',answers:['等依赖','执行中','已完成'],hint:'提交成功、具备执行条件、完成信号到达，是三个时间点。',
-    boundary:'一个空闲引擎，一条必须等待完成的外部依赖。作业运行 3 ms，完成中断立即处理，不模拟抢占与超时。',
-    code:['enqueue(job)','wait for dependency','dispatch and execute','signal finished fence'],
-    run(n, now, step) {
+    series: "L05",
+    name: "GPU 作业依赖",
+    question: "提交已经返回，GPU 作业何时才算完成？",
+    options: [
+      "无外部依赖",
+      "前序 fence 在 3 ms 发信号"
+    ],
+    control: {"label":"提交后经过的时间（ms）","min":0,"max":7,"initial":3},
+    predict: "观察时作业走到哪一步？",
+    answers: [
+      "等依赖",
+      "执行中",
+      "已完成"
+    ],
+    hint: "提交成功、具备执行条件、完成信号到达，是三个时间点。",
+    boundary: "一个空闲引擎，一条必须等待完成的外部依赖。作业运行 3 ms，完成中断立即处理，不模拟抢占与超时。",
+    code: [
+      "enqueue(job)",
+      "wait for dependency",
+      "dispatch and execute",
+      "signal finished fence"
+    ],
+    run: function run(n, now, step) {
       const ready=n?3:0;
       const state={'时间 ms':0,'作业':'已提交','完成 fence':'未触发'};
       step(0,'提交返回','用户态不必等到硬件跑完。',state);
@@ -228,16 +368,32 @@ const scenes = {
     }
   },
   bar: {
-    series:'L05',name:'BAR 窗口背后是什么',question:'CPU 访问同一段 BAR 地址，落点是显存还是寄存器？',
-    options:['BAR0 显存孔径','BAR2 门铃窗口','BAR5 寄存器窗口'],
-    control:{label:'访问偏移（dword）',min:0,max:12,initial:4},
-    predict:'这次访问最后落到哪里？',
-    answers:['显存（VRAM）','显存里的门铃区','GPU 寄存器','BAR5 里的间接寄存器对'],
-    hint:'BAR 只是窗口：背后是显存、门铃区还是寄存器只有驱动知道；偏移超出寄存器窗口长度时改走间接寄存器对。',
-    boundary:'把三个窗口缩到能演示偏移检查：BAR0、BAR2 各 64 字节，BAR5 只有 32 字节（真实 BAR5 是 2 MB）。只走 amdgpu_device_rreg/wreg 的两条分支，不模拟 SR-IOV 的 KIQ 路径、D3cold 下读全 1、posted write 与 wmb/rmb、IP 块的段内偏移表和用户态 mmap。',
-    code:['start,len,flags = pci_resource_*(dev, bar)','kaddr = ioremap_wc(aper) | doorbell.cpu_addr | ioremap(rmmio)',
-      'access = 写孔径 | writel(门铃) | readl/writel(rmmio + reg*4)','if reg*4 >= rmmio_size: 改走 index/data 间接访问','device answers: VRAM | 门铃区 | 寄存器'],
-    run(n, reg, step) {
+    series: "L05",
+    name: "BAR 窗口背后是什么",
+    question: "CPU 访问同一段 BAR 地址，落点是显存还是寄存器？",
+    options: [
+      "BAR0 显存孔径",
+      "BAR2 门铃窗口",
+      "BAR5 寄存器窗口"
+    ],
+    control: {"label":"访问偏移（dword）","min":0,"max":12,"initial":4},
+    predict: "这次访问最后落到哪里？",
+    answers: [
+      "显存（VRAM）",
+      "显存里的门铃区",
+      "GPU 寄存器",
+      "BAR5 里的间接寄存器对"
+    ],
+    hint: "BAR 只是窗口：背后是显存、门铃区还是寄存器只有驱动知道；偏移超出寄存器窗口长度时改走间接寄存器对。",
+    boundary: "把三个窗口缩到能演示偏移检查：BAR0、BAR2 各 64 字节，BAR5 只有 32 字节（真实 BAR5 是 2 MB）。只走 amdgpu_device_rreg/wreg 的两条分支，不模拟 SR-IOV 的 KIQ 路径、D3cold 下读全 1、posted write 与 wmb/rmb、IP 块的段内偏移表和用户态 mmap。",
+    code: [
+      "start,len,flags = pci_resource_*(dev, bar)",
+      "kaddr = ioremap_wc(aper) | doorbell.cpu_addr | ioremap(rmmio)",
+      "access = 写孔径 | writel(门铃) | readl/writel(rmmio + reg*4)",
+      "if reg*4 >= rmmio_size: 改走 index/data 间接访问",
+      "device answers: VRAM | 门铃区 | 寄存器"
+    ],
+    run: function run(n, reg, step) {
       const off=reg*4;
       const state={'BAR 号':['BAR0','BAR2','BAR5'][n],'映射':['ioremap_wc（写合并）','doorbell.cpu_addr（不可缓存）','ioremap（UC_MINUS）'][n],
         '偏移 B':off,'走的路径':'—','落点':'—'};
@@ -258,12 +414,31 @@ const scenes = {
     }
   },
   writeback: {
-    series:'L06',name:'脏页回写',question:'四页 write 都成功，此刻断电能保住几页新内容？',
-    options:['只等后台回写','另等 fsync 成功'],control:{label:'后台已持久化的页数',min:0,max:4,initial:1},
-    predict:'恢复后有几页是新内容？',answers:[0,1,2,3,4],hint:'普通缓冲写返回时，数据可能只在页缓存里。',
-    boundary:'覆盖已有文件的四个整页，按页顺序持久化。忽略元数据、撕裂写和设备缓存，未持久化的数据全部丢失。',
-    code:['write 4 pages into cache','write back completed pages','if fsync: wait for remaining I/O','power loss; read durable pages'],
-    run(n, count, step) {
+    series: "L06",
+    name: "脏页回写",
+    question: "四页 write 都成功，此刻断电能保住几页新内容？",
+    options: [
+      "只等后台回写",
+      "另等 fsync 成功"
+    ],
+    control: {"label":"后台已持久化的页数","min":0,"max":4,"initial":1},
+    predict: "恢复后有几页是新内容？",
+    answers: [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    hint: "普通缓冲写返回时，数据可能只在页缓存里。",
+    boundary: "覆盖已有文件的四个整页，按页顺序持久化。忽略元数据、撕裂写和设备缓存，未持久化的数据全部丢失。",
+    code: [
+      "write 4 pages into cache",
+      "write back completed pages",
+      "if fsync: wait for remaining I/O",
+      "power loss; read durable pages"
+    ],
+    run: function run(n, count, step) {
       const state={'缓存中新页':4,'待写页':4,'持久化新页':0};
       step(0,'write 返回','现在读缓存能看到四页新数据。',state);
       state['待写页']-=count; state['持久化新页']+=count;
@@ -278,15 +453,30 @@ const scenes = {
     }
   },
   lookup: {
-    series:'L06',name:'dentry 缓存命中',question:'同一个路径再 open 一次，一定不用问文件系统吗？',
-    options:['文件存在','文件不存在','缓存条目要重验证'],
-    control:{label:'这是第几次 open 这个路径',min:1,max:2,initial:2},
-    predict:'这次 open 的结果是什么？',answers:['打开成功','ENOENT'],
-    hint:'负 dentry 也在 dcache 里；命中它同样不问文件系统，只是结果变成 -ENOENT。',
-    boundary:'只看最后一段名字，不带 O_CREAT；文件系统是 ext4（没有 atomic_open，本地 dentry 不做重验证）。第三种情况假设 d_revalidate 返回 0。不模拟符号链接、挂载点切换、并发 rename 与 dentry 回收。',
-    code:['dentry = __d_lookup_rcu(parent, name)','if !dentry: d_alloc_parallel + i_op->lookup','if d_revalidate == 0: d_invalidate, redo',
-      'd_add(dentry, inode)   # 挂进 dcache','if !dentry->d_inode: return -ENOENT'],
-    run(n, times, step) {
+    series: "L06",
+    name: "dentry 缓存命中",
+    question: "同一个路径再 open 一次，一定不用问文件系统吗？",
+    options: [
+      "文件存在",
+      "文件不存在",
+      "缓存条目要重验证"
+    ],
+    control: {"label":"这是第几次 open 这个路径","min":1,"max":2,"initial":2},
+    predict: "这次 open 的结果是什么？",
+    answers: [
+      "打开成功",
+      "ENOENT"
+    ],
+    hint: "负 dentry 也在 dcache 里；命中它同样不问文件系统，只是结果变成 -ENOENT。",
+    boundary: "只看最后一段名字，不带 O_CREAT；文件系统是 ext4（没有 atomic_open，本地 dentry 不做重验证）。第三种情况假设 d_revalidate 返回 0。不模拟符号链接、挂载点切换、并发 rename 与 dentry 回收。",
+    code: [
+      "dentry = __d_lookup_rcu(parent, name)",
+      "if !dentry: d_alloc_parallel + i_op->lookup",
+      "if d_revalidate == 0: d_invalidate, redo",
+      "d_add(dentry, inode)   # 挂进 dcache",
+      "if !dentry->d_inode: return -ENOENT"
+    ],
+    run: function run(n, times, step) {
       const state={'dcache 命中':'否','重验证':'不需要','问文件系统':'否','d_inode':'—','结果':'—'};
       const cached=times===2, has=n!==1;
       if (!cached) {
@@ -314,12 +504,28 @@ const scenes = {
     }
   },
   sequence: {
-    series:'L07',name:'序号锁读快照',question:'读完两个字段时序号是偶数，能直接用吗？',
-    options:['写入发生在两次读之间','写入发生在验证之后'],control:{label:'连续完成的写入次数',min:0,max:4,initial:1},
-    predict:'第一次读取能否通过校验？',answers:['接受','重读'],hint:'结束时要和起始序号相同；只有偶数还不够。',
-    boundary:'单写者，每次同时把 x、y 加一；读者从偶数开始，写者在两个观测点之间完成，不考虑回绕或指针生命周期。',
-    code:['start = read_seqcount_begin(); read x','writer: seq++; update pair; seq++','read y','retry if seq != start'],
-    run(n, writes, step) {
+    series: "L07",
+    name: "序号锁读快照",
+    question: "读完两个字段时序号是偶数，能直接用吗？",
+    options: [
+      "写入发生在两次读之间",
+      "写入发生在验证之后"
+    ],
+    control: {"label":"连续完成的写入次数","min":0,"max":4,"initial":1},
+    predict: "第一次读取能否通过校验？",
+    answers: [
+      "接受",
+      "重读"
+    ],
+    hint: "结束时要和起始序号相同；只有偶数还不够。",
+    boundary: "单写者，每次同时把 x、y 加一；读者从偶数开始，写者在两个观测点之间完成，不考虑回绕或指针生命周期。",
+    code: [
+      "start = read_seqcount_begin(); read x",
+      "writer: seq++; update pair; seq++",
+      "read y",
+      "retry if seq != start"
+    ],
+    run: function run(n, writes, step) {
       const state={'起始序号':2,'当前序号':2,'内存 (x,y)':'0,0','读到 (x,y)':'0,—'};
       step(0,'先取 x','序号为偶数，可以开始读取。',state);
       function update() {
@@ -336,14 +542,32 @@ const scenes = {
     }
   },
   io_uring: {
-    series:'L07',name:'提交环消费',question:'环里放好 4 个 SQE，一次 io_uring_enter 就提交 4 个吗？',
-    options:['普通 ring，提交并等完成','SQPOLL，enter 只唤醒线程'],
-    control:{label:'SQ 环里写好的 SQE 个数',min:0,max:4,initial:4},
-    predict:'这次 enter 返回时，内核消费了几个 SQE？',answers:[0,1,2,3,4],
-    hint:'io_submit_sqes 取的是 to_submit 与环里实际个数的较小值；SQPOLL 模式下 enter 自己一个都不消费。',
-    boundary:'to_submit 固定为 4，环容量足够，不模拟 SQ 环满、array 下标越界（sq_dropped）、CQ overflow、io-wq punt、min_complete 超时与 IOPOLL。普通 ring 一律带 IORING_ENTER_GETEVENTS，min_complete 为 1。',
-    code:['entries = sq.tail - sq.head','submit = min(to_submit, entries)','if submit != to_submit: return submit','SQPOLL: wake iou-sqp; submit = 0','io_cqring_wait(min_complete)'],
-    run(n, queued, step) {
+    series: "L07",
+    name: "提交环消费",
+    question: "环里放好 4 个 SQE，一次 io_uring_enter 就提交 4 个吗？",
+    options: [
+      "普通 ring，提交并等完成",
+      "SQPOLL，enter 只唤醒线程"
+    ],
+    control: {"label":"SQ 环里写好的 SQE 个数","min":0,"max":4,"initial":4},
+    predict: "这次 enter 返回时，内核消费了几个 SQE？",
+    answers: [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    hint: "io_submit_sqes 取的是 to_submit 与环里实际个数的较小值；SQPOLL 模式下 enter 自己一个都不消费。",
+    boundary: "to_submit 固定为 4，环容量足够，不模拟 SQ 环满、array 下标越界（sq_dropped）、CQ overflow、io-wq punt、min_complete 超时与 IOPOLL。普通 ring 一律带 IORING_ENTER_GETEVENTS，min_complete 为 1。",
+    code: [
+      "entries = sq.tail - sq.head",
+      "submit = min(to_submit, entries)",
+      "if submit != to_submit: return submit",
+      "SQPOLL: wake iou-sqp; submit = 0",
+      "io_cqring_wait(min_complete)"
+    ],
+    run: function run(n, queued, step) {
       const take=Math.min(4,queued);
       const state={'SQ head':0,'SQ tail':queued,'已提交 SQE':0,'enter 返回值':'—','等完成':'否'};
       step(0,'读 SQ 环','用户写 tail，内核从 head 开始消费。',state);
@@ -362,12 +586,29 @@ const scenes = {
     }
   },
   eventfd: {
-    series:'L08',name:'eventfd 计数',question:'通知累积了多次，一次 read 能取走几个？',
-    options:['普通模式','EFD_SEMAPHORE'],control:{label:'写入 1 的次数',min:0,max:6,initial:3},
-    predict:'第一次 read 后还可读吗？',answers:['仍可读','不再可读','首次即 EAGAIN'],hint:'普通读取取走整个计数；信号量模式每次只取一。',
-    boundary:'初值 0，非阻塞，按 8 字节读写且只有一个读者，观察水平触发的可读条件。',
-    code:['counter += writes','if counter == 0: EAGAIN','read = semaphore ? 1 : counter','counter -= read'],
-    run(n, writes, step) {
+    series: "L08",
+    name: "eventfd 计数",
+    question: "通知累积了多次，一次 read 能取走几个？",
+    options: [
+      "普通模式",
+      "EFD_SEMAPHORE"
+    ],
+    control: {"label":"写入 1 的次数","min":0,"max":6,"initial":3},
+    predict: "第一次 read 后还可读吗？",
+    answers: [
+      "仍可读",
+      "不再可读",
+      "首次即 EAGAIN"
+    ],
+    hint: "普通读取取走整个计数；信号量模式每次只取一。",
+    boundary: "初值 0，非阻塞，按 8 字节读写且只有一个读者，观察水平触发的可读条件。",
+    code: [
+      "counter += writes",
+      "if counter == 0: EAGAIN",
+      "read = semaphore ? 1 : counter",
+      "counter -= read"
+    ],
+    run: function run(n, writes, step) {
       const state={'计数':writes,'读出':'—','可读':writes?'是':'否'};
       step(0,'汇总写入','写入的值累加，不保存独立的消息。',state);
       if (!writes) {
@@ -382,16 +623,35 @@ const scenes = {
     }
   },
   irq: {
-    series:'L08',name:'中断后半段交给谁',question:'同一个中断到来，重活儿交给谁才允许睡？',
-    options:['handler 就地做完','raise_softirq 交给软中断','返回 IRQ_WAKE_THREAD'],
-    control:{label:'这段重活儿要睡眠的次数',min:0,max:2,initial:0},
-    predict:'这份重活儿最后在哪儿跑完？',answers:['就地做完','退出中断时跑完','交给 irq 线程，能睡','非法：这里不能睡'],
-    hint:'硬中断与软中断都带着抢占计数，睡眠会触发 scheduling while atomic；只有 irq 线程是真正的进程上下文。',
-    boundary:'单根中断线、一个 action，不模拟共享中断的伪中断记账（note_interrupt）、oneshot 屏蔽与强制线程化。软中断以 NET_RX 为例，只走「中断里置位、退出中断时执行」这条路，不模拟 ksoftirqd 兜底与 PREEMPT_RT。ksoftirqd 线程本身在两轮之间可以睡，但软中断处理函数内部不能睡。',
-    code:['irq_enter: preempt_count += HARDIRQ_OFFSET','res = action->handler(irq, dev_id)','res == IRQ_HANDLED: 计数并返回',
-      'res == IRQ_WAKE_THREAD: __irq_wake_thread()','raise_softirq_irqoff(nr): 置 pending 位','if !in_interrupt(): wakeup_softirqd()',
-      'irq exit: invoke_softirq()','irq 线程: action->thread_fn()'],
-    run(n, sleeps, step) {
+    series: "L08",
+    name: "中断后半段交给谁",
+    question: "同一个中断到来，重活儿交给谁才允许睡？",
+    options: [
+      "handler 就地做完",
+      "raise_softirq 交给软中断",
+      "返回 IRQ_WAKE_THREAD"
+    ],
+    control: {"label":"这段重活儿要睡眠的次数","min":0,"max":2,"initial":0},
+    predict: "这份重活儿最后在哪儿跑完？",
+    answers: [
+      "就地做完",
+      "退出中断时跑完",
+      "交给 irq 线程，能睡",
+      "非法：这里不能睡"
+    ],
+    hint: "硬中断与软中断都带着抢占计数，睡眠会触发 scheduling while atomic；只有 irq 线程是真正的进程上下文。",
+    boundary: "单根中断线、一个 action，不模拟共享中断的伪中断记账（note_interrupt）、oneshot 屏蔽与强制线程化。软中断以 NET_RX 为例，只走「中断里置位、退出中断时执行」这条路，不模拟 ksoftirqd 兜底与 PREEMPT_RT。ksoftirqd 线程本身在两轮之间可以睡，但软中断处理函数内部不能睡。",
+    code: [
+      "irq_enter: preempt_count += HARDIRQ_OFFSET",
+      "res = action->handler(irq, dev_id)",
+      "res == IRQ_HANDLED: 计数并返回",
+      "res == IRQ_WAKE_THREAD: __irq_wake_thread()",
+      "raise_softirq_irqoff(nr): 置 pending 位",
+      "if !in_interrupt(): wakeup_softirqd()",
+      "irq exit: invoke_softirq()",
+      "irq 线程: action->thread_fn()"
+    ],
+    run: function run(n, sleeps, step) {
       const state={'上下文':'硬中断','抢占计数':'HARDIRQ','剩余睡眠':sleeps,'结果':'handler 运行中'};
       step(0,'进入硬中断上下文','入口先把抢占计数加上 HARDIRQ_OFFSET。',state);
       step(1,'调用 action->handler','handler 运行时中断是关着的，开了会 WARN。',state);
@@ -420,15 +680,33 @@ const scenes = {
     }
   },
   signal: {
-    series:'L08',name:'一位一次还是真排队',question:'同一个信号连发几次，进程能收到几次？',
-    options:['普通信号 SIGTERM','实时信号（sigqueue 发）','普通信号被 blocked 屏蔽'],
-    control:{label:'同一个信号连发次数',min:1,max:3,initial:3},
-    predict:'这一轮下来，进程收到几次？',answers:[0,1,2,3],
-    hint:'位图管「有没有」，链表管「排了几个」；普通信号被 legacy_queue 挡成一位一次，实时信号每次都排一个节点。',
-    boundary:'单线程进程、信号都没被忽略、动作表里有用户处理函数。实时信号只模拟 sigqueue 发的 SI_QUEUE，不模拟 kill 发实时信号分配失败时丢 siginfo；不模拟 RLIMIT_SIGPENDING 溢出、synchronous 信号优先与 ptrace。屏蔽分支只看屏蔽期间，不模拟解除屏蔽后的补投递。',
-    code:['pending = shared_pending 或 t->pending','if legacy_queue(pending, sig): goto ret','q = sigqueue_alloc(); list_add_tail(); sigaddset()',
-      'recalc_sigpending_tsk: PENDING(pending, blocked)','sig = next_signal(pending, &current->blocked)','collect_signal: 摘节点，最后一个才 sigdelset'],
-    run(n, sends, step) {
+    series: "L08",
+    name: "一位一次还是真排队",
+    question: "同一个信号连发几次，进程能收到几次？",
+    options: [
+      "普通信号 SIGTERM",
+      "实时信号（sigqueue 发）",
+      "普通信号被 blocked 屏蔽"
+    ],
+    control: {"label":"同一个信号连发次数","min":1,"max":3,"initial":3},
+    predict: "这一轮下来，进程收到几次？",
+    answers: [
+      0,
+      1,
+      2,
+      3
+    ],
+    hint: "位图管「有没有」，链表管「排了几个」；普通信号被 legacy_queue 挡成一位一次，实时信号每次都排一个节点。",
+    boundary: "单线程进程、信号都没被忽略、动作表里有用户处理函数。实时信号只模拟 sigqueue 发的 SI_QUEUE，不模拟 kill 发实时信号分配失败时丢 siginfo；不模拟 RLIMIT_SIGPENDING 溢出、synchronous 信号优先与 ptrace。屏蔽分支只看屏蔽期间，不模拟解除屏蔽后的补投递。",
+    code: [
+      "pending = shared_pending 或 t->pending",
+      "if legacy_queue(pending, sig): goto ret",
+      "q = sigqueue_alloc(); list_add_tail(); sigaddset()",
+      "recalc_sigpending_tsk: PENDING(pending, blocked)",
+      "sig = next_signal(pending, &current->blocked)",
+      "collect_signal: 摘节点，最后一个才 sigdelset"
+    ],
+    run: function run(n, sends, step) {
       const state={'已发':0,'位图位':'未置','队列节点':0,'已投递':0,'屏蔽':n===2?'是':'否'};
       step(0,'挑队列','kill 用 PIDTYPE_TGID，信号落在线程组共享队列。',state);
       for (let i=1;i<=sends;i++) {
@@ -459,12 +737,29 @@ const scenes = {
     }
   },
   pids: {
-    series:'L09',name:'分层任务配额',question:'子组 pids.current 还没到上限，fork 为什么失败？',
-    options:['兄弟组有 1 个任务','兄弟组有 3 个任务'],control:{label:'子组已有任务数',min:1,max:5,initial:4},
-    predict:'本次创建会发生什么？',answers:['成功','子组超限','父组超限'],hint:'一次创建会同时计入子组与祖先；任一超限都要撤回本次记账。',
-    boundary:'cgroup v2，子组上限 5、父组上限 7，父组只有这两个子组。已有任务可能在调低上限后超过配额，不模拟其他资源限制。',
-    code:['charge child','if child ≤ 5: charge parent','if a limit exceeded: roll back','else: keep charges'],
-    run(n, current, step) {
+    series: "L09",
+    name: "分层任务配额",
+    question: "子组 pids.current 还没到上限，fork 为什么失败？",
+    options: [
+      "兄弟组有 1 个任务",
+      "兄弟组有 3 个任务"
+    ],
+    control: {"label":"子组已有任务数","min":1,"max":5,"initial":4},
+    predict: "本次创建会发生什么？",
+    answers: [
+      "成功",
+      "子组超限",
+      "父组超限"
+    ],
+    hint: "一次创建会同时计入子组与祖先；任一超限都要撤回本次记账。",
+    boundary: "cgroup v2，子组上限 5、父组上限 7，父组只有这两个子组。已有任务可能在调低上限后超过配额，不模拟其他资源限制。",
+    code: [
+      "charge child",
+      "if child ≤ 5: charge parent",
+      "if a limit exceeded: roll back",
+      "else: keep charges"
+    ],
+    run: function run(n, current, step) {
       const parent=current+(n?3:1);
       const state={'子组 / 5':current,'父组 / 7':parent,'创建':'尚未开始'};
       step(0,'读取当前计数','父组包含兄弟组已有的任务。',state);
@@ -483,14 +778,31 @@ const scenes = {
     }
   },
   ns: {
-    series:'L09',name:'多层进程号',question:'同一个进程，从不同的 pid namespace 查它的号，得到什么？',
-    options:['从宿主机 pid ns 查','从容器 pid ns 查','从更内层 pid ns 查'],
-    control:{label:'进程所在的 pid ns 层级',min:0,max:2,initial:1},
-    predict:'这次查到的号是？',answers:['4242','1','7','查不到'],
-    hint:'pid_nr_ns 用查询方的 level 去索引 numbers[]；层级比进程深就没有对应槽位。',
-    boundary:'一个进程对应一个 struct pid，numbers[] 每层一个槽位：宿主 4242、容器 1、更内层 7。只演示 pid_nr_ns 的取值，不模拟 alloc_pid 的分配、/proc/<pid>/status 的 NSpid 打印、pidfd 与 find_task_by_pid_ns；查询方只取祖先链上的 namespace。',
-    code:['ns = 查询方所在的 pid namespace','if (ns->level > pid->level) return 0','upid = &pid->numbers[ns->level]','return upid->ns == ns ? upid->nr : 0'],
-    run(n, level, step) {
+    series: "L09",
+    name: "多层进程号",
+    question: "同一个进程，从不同的 pid namespace 查它的号，得到什么？",
+    options: [
+      "从宿主机 pid ns 查",
+      "从容器 pid ns 查",
+      "从更内层 pid ns 查"
+    ],
+    control: {"label":"进程所在的 pid ns 层级","min":0,"max":2,"initial":1},
+    predict: "这次查到的号是？",
+    answers: [
+      "4242",
+      "1",
+      "7",
+      "查不到"
+    ],
+    hint: "pid_nr_ns 用查询方的 level 去索引 numbers[]；层级比进程深就没有对应槽位。",
+    boundary: "一个进程对应一个 struct pid，numbers[] 每层一个槽位：宿主 4242、容器 1、更内层 7。只演示 pid_nr_ns 的取值，不模拟 alloc_pid 的分配、/proc/<pid>/status 的 NSpid 打印、pidfd 与 find_task_by_pid_ns；查询方只取祖先链上的 namespace。",
+    code: [
+      "ns = 查询方所在的 pid namespace",
+      "if (ns->level > pid->level) return 0",
+      "upid = &pid->numbers[ns->level]",
+      "return upid->ns == ns ? upid->nr : 0"
+    ],
+    run: function run(n, level, step) {
       const nums=['4242','1','7'];
       const state={'查询方 level':n,'进程 level':level,'numbers[]':nums.slice(0,level+1).join(' / '),'槽位':'待定','返回值':'—'};
       step(0,'确定查询方',['查询方在第 0 层 pid namespace。','查询方在第 1 层 pid namespace。','查询方在第 2 层 pid namespace。'][n],state);
@@ -511,12 +823,27 @@ const scenes = {
     }
   },
   watermark: {
-    series:'L10',name:'回收水位',question:'空闲页已经高过 low，kswapd 还需要继续回收吗？',
-    options:['后台原先休眠','后台正在回收'],control:{label:'可用于水位判断的空闲页',min:4,max:14,initial:10},
-    predict:'按这次水位检查，后台该工作还是休眠？',answers:['工作','休眠'],hint:'分配路径看 low，正在回收的后台看 high，两个检查点不同。',
-    boundary:'单 zone、order 0、无保留页与水位提升，low=8、high=12。只演示水位检查对后台的信号，不含直接回收、唤醒竞态及睡眠前重试。',
-    code:['mark = running ? high : low','balanced = free > mark','wake or continue if not balanced'],
-    run(n, free, step) {
+    series: "L10",
+    name: "回收水位",
+    question: "空闲页已经高过 low，kswapd 还需要继续回收吗？",
+    options: [
+      "后台原先休眠",
+      "后台正在回收"
+    ],
+    control: {"label":"可用于水位判断的空闲页","min":4,"max":14,"initial":10},
+    predict: "按这次水位检查，后台该工作还是休眠？",
+    answers: [
+      "工作",
+      "休眠"
+    ],
+    hint: "分配路径看 low，正在回收的后台看 high，两个检查点不同。",
+    boundary: "单 zone、order 0、无保留页与水位提升，low=8、high=12。只演示水位检查对后台的信号，不含直接回收、唤醒竞态及睡眠前重试。",
+    code: [
+      "mark = running ? high : low",
+      "balanced = free > mark",
+      "wake or continue if not balanced"
+    ],
+    run: function run(n, free, step) {
       const mark=n?12:8;
       const state={'空闲页':free,'检查水位':mark,'通过检查':'待定','后台':n?'工作':'休眠'};
       step(0,'选择水位',n?'正在回收，检查是否达到停止条件。':'分配时检查是否需要唤醒后台。',state);
@@ -528,16 +855,33 @@ const scenes = {
     }
   },
   oom: {
-    series:'L10',name:'谁最该被杀',question:'内存不够时，内核怎么算出谁最该被杀？',
-    options:['批处理是普通进程','批处理设了 oom_score_adj=-1000','批处理是内核线程'],
-    control:{label:'缓存的 oom_score_adj',min:-1000,max:1000,initial:0,step:50},
-    predict:'最后被杀的是哪个任务？',answers:['批处理','缓存','监控'],
-    hint:'分数 = 占用页数 + adj × totalpages/1000；adj 为 -1000 直接记 LONG_MIN，比较时只有严格小于才被跳过。',
-    boundary:'全局 OOM，totalpages 取 1000 页，于是 oom_score_adj 每 1 分恰好折合 1 页；扫描顺序固定为批处理 → 缓存 → 监控，rss、swap 与页表合并成占用页数。不模拟 memcg 与 cpuset 约束、oom_task_origin、MMF_OOM_SKIP、oom_reaper 与整组杀。',
-    code:['chosen_points = LONG_MIN','if is_global_init(p) or PF_KTHREAD: next','if adj == OOM_SCORE_ADJ_MIN: points = LONG_MIN',
-      'points = rss + swapents + pgtables + adj * totalpages / 1000','if points == LONG_MIN or points < chosen_points: next',
-      'chosen, chosen_points = p, points','oom_kill_process(chosen)'],
-    run(n, adj, step) {
+    series: "L10",
+    name: "谁最该被杀",
+    question: "内存不够时，内核怎么算出谁最该被杀？",
+    options: [
+      "批处理是普通进程",
+      "批处理设了 oom_score_adj=-1000",
+      "批处理是内核线程"
+    ],
+    control: {"label":"缓存的 oom_score_adj","min":-1000,"max":1000,"initial":0,"step":50},
+    predict: "最后被杀的是哪个任务？",
+    answers: [
+      "批处理",
+      "缓存",
+      "监控"
+    ],
+    hint: "分数 = 占用页数 + adj × totalpages/1000；adj 为 -1000 直接记 LONG_MIN，比较时只有严格小于才被跳过。",
+    boundary: "全局 OOM，totalpages 取 1000 页，于是 oom_score_adj 每 1 分恰好折合 1 页；扫描顺序固定为批处理 → 缓存 → 监控，rss、swap 与页表合并成占用页数。不模拟 memcg 与 cpuset 约束、oom_task_origin、MMF_OOM_SKIP、oom_reaper 与整组杀。",
+    code: [
+      "chosen_points = LONG_MIN",
+      "if is_global_init(p) or PF_KTHREAD: next",
+      "if adj == OOM_SCORE_ADJ_MIN: points = LONG_MIN",
+      "points = rss + swapents + pgtables + adj * totalpages / 1000",
+      "if points == LONG_MIN or points < chosen_points: next",
+      "chosen, chosen_points = p, points",
+      "oom_kill_process(chosen)"
+    ],
+    run: function run(n, adj, step) {
       const tasks=[['批处理',300,n===1?-1000:0],['缓存',250,adj],['监控',200,0]];
       const state={'扫描到':'—','本轮分数':'—','已选':'无','已选分数':'LONG_MIN'};
       let best=-Infinity;
@@ -573,20 +917,31 @@ const scenes = {
     }
   },
   lsm: {
-    series:'L11',name:'权限检查的先后',question:'root 打开一个 0600 的文件写，为什么还会被拒？',
-    options:['普通用户（无 CAP_DAC_OVERRIDE）','root（有 CAP_DAC_OVERRIDE）'],
-    control:{label:'LSM 对这次写入的判定（0 放行，1 拒绝）',min:0,max:1,initial:0,step:1},
-    predict:'这次 inode_permission 返回什么？',
-    answers:['0（放行）','-EACCES（rwx 位先拒，LSM 未被询问）','-EACCES（LSM 拒绝）'],
-    hint:'capability 不是独立一层：它在 rwx 位那一层里把 -EACCES 变成 0，绕不过排在最后的 LSM。',
-    boundary:'只看一次 inode_permission(MAY_WRITE) 的五步：只读挂载、immutable、rwx 位与 ACL、capability 绕过、设备 cgroup、LSM。文件是 0600、属主不是当前任务，inode 的 uid/gid 在当前 user namespace 里都有映射。不模拟 may_lookup 的 IOP_FASTPERM_MAY_EXEC 快路径、idmapped mount、may_open 传的 MAY_OPEN（本树里没有内建 LSM 在 inode_permission 钩子里读它），以及 audit 记录。',
-    code:['if sb_rdonly(sb) or IS_IMMUTABLE(inode): return -EROFS / -EPERM',
-      'ret = acl_permission_check(inode, mask)   # rwx 位与 ACL',
-      'if ret == -EACCES: ret = capable_wrt_inode_uidgid(CAP_DAC_OVERRIDE) ? 0 : -EACCES',
-      'if ret: return ret',
-      'ret = devcgroup_inode_permission(inode, mask)',
-      'return security_inode_permission(idmap, inode, mask)'],
-    run(n, deny, step) {
+    series: "L11",
+    name: "权限检查的先后",
+    question: "root 打开一个 0600 的文件写，为什么还会被拒？",
+    options: [
+      "普通用户（无 CAP_DAC_OVERRIDE）",
+      "root（有 CAP_DAC_OVERRIDE）"
+    ],
+    control: {"label":"LSM 对这次写入的判定（0 放行，1 拒绝）","min":0,"max":1,"initial":0,"step":1},
+    predict: "这次 inode_permission 返回什么？",
+    answers: [
+      "0（放行）",
+      "-EACCES（rwx 位先拒，LSM 未被询问）",
+      "-EACCES（LSM 拒绝）"
+    ],
+    hint: "capability 不是独立一层：它在 rwx 位那一层里把 -EACCES 变成 0，绕不过排在最后的 LSM。",
+    boundary: "只看一次 inode_permission(MAY_WRITE) 的五步：只读挂载、immutable、rwx 位与 ACL、capability 绕过、设备 cgroup、LSM。文件是 0600、属主不是当前任务，inode 的 uid/gid 在当前 user namespace 里都有映射。不模拟 may_lookup 的 IOP_FASTPERM_MAY_EXEC 快路径、idmapped mount、may_open 传的 MAY_OPEN（本树里没有内建 LSM 在 inode_permission 钩子里读它），以及 audit 记录。",
+    code: [
+      "if sb_rdonly(sb) or IS_IMMUTABLE(inode): return -EROFS / -EPERM",
+      "ret = acl_permission_check(inode, mask)   # rwx 位与 ACL",
+      "if ret == -EACCES: ret = capable_wrt_inode_uidgid(CAP_DAC_OVERRIDE) ? 0 : -EACCES",
+      "if ret: return ret",
+      "ret = devcgroup_inode_permission(inode, mask)",
+      "return security_inode_permission(idmap, inode, mask)"
+    ],
+    run: function run(n, deny, step) {
       const state={'当前层':'挂载与 immutable','rwx 位':'待判','capability':'未问','LSM':'未被询问','返回':'继续'};
       step(0,'检查挂载与 immutable','只读挂载或 immutable 在这一步就拒，与身份无关。',state);
       state['当前层']='rwx 位与 ACL'; state['rwx 位']='不通过'; state['返回']='-EACCES';
@@ -609,22 +964,32 @@ const scenes = {
     }
   },
   selinux: {
-    series:'L11',name:'两层缓存与一次判定',question:'同一个 shadow_t 文件，第二次判定还查策略吗？',
-    options:['主体域 unconfined_t','主体域 httpd_t'],
-    control:{label:'此前已判定过的次数（0 首次，1 再次）',min:0,max:1,initial:0,step:1},
-    predict:'对 /etc/shadow 的这次写入判定返回什么？',
-    answers:['0（放行，不记日志）','-EACCES（记 avc: denied）'],
-    hint:'每任务缓存只收目录，文件永远落到 AVC。缓存只省掉重活，不改判定。',
-    boundary:'只判两个对象：目录 /etc（etc_t，dir）与文件 /etc/shadow（shadow_t，file）。假设策略里有 allow unconfined_t shadow_t:file write、没有 allow httpd_t shadow_t:file write——策略文件不在内核树里，这是设想的。假设全局 enforcing=1、两个域都不是 permissive、没有 dontaudit / auditallow 规则、策略未重新加载、每任务缓存四个槽都归这两个对象。不模拟 neveraudit、permissive 域的 avc_update_node 补权限、扩展权限 xperms，以及每任务缓存命中时那段内联的 enforcing 判断。',
-    code:['perms = file_mask_to_av(inode->i_mode, mask)',
-      'rc = task_avdcache_search(tsec, isec)   # 非目录直接 -ENOENT',
-      'if rc == 0: denied = perms & ~avdc->avd.allowed   # 每任务缓存命中',
-      'else: rc = avc_has_perm_noaudit(sid, isec->sid, isec->sclass, perms); task_avdcache_update()',
-      '  node = avc_lookup(ssid, tsid, tclass)   # 命中则直接算 denied',
-      '  if !node: avc_perm_nonode → security_compute_av → avc_insert',
-      '  if denied: avc_denied() → enforcing && !permissive ? -EACCES : 0',
-      'audited = avc_audit_required(perms, avd, rc); if audited: audit_inode_permission()'],
-    run(n, seen, step) {
+    series: "L11",
+    name: "两层缓存与一次判定",
+    question: "同一个 shadow_t 文件，第二次判定还查策略吗？",
+    options: [
+      "主体域 unconfined_t",
+      "主体域 httpd_t"
+    ],
+    control: {"label":"此前已判定过的次数（0 首次，1 再次）","min":0,"max":1,"initial":0,"step":1},
+    predict: "对 /etc/shadow 的这次写入判定返回什么？",
+    answers: [
+      "0（放行，不记日志）",
+      "-EACCES（记 avc: denied）"
+    ],
+    hint: "每任务缓存只收目录，文件永远落到 AVC。缓存只省掉重活，不改判定。",
+    boundary: "只判两个对象：目录 /etc（etc_t，dir）与文件 /etc/shadow（shadow_t，file）。假设策略里有 allow unconfined_t shadow_t:file write、没有 allow httpd_t shadow_t:file write——策略文件不在内核树里，这是设想的。假设全局 enforcing=1、两个域都不是 permissive、没有 dontaudit / auditallow 规则、策略未重新加载、每任务缓存四个槽都归这两个对象。不模拟 neveraudit、permissive 域的 avc_update_node 补权限、扩展权限 xperms，以及每任务缓存命中时那段内联的 enforcing 判断。",
+    code: [
+      "perms = file_mask_to_av(inode->i_mode, mask)",
+      "rc = task_avdcache_search(tsec, isec)   # 非目录直接 -ENOENT",
+      "if rc == 0: denied = perms & ~avdc->avd.allowed   # 每任务缓存命中",
+      "else: rc = avc_has_perm_noaudit(sid, isec->sid, isec->sclass, perms); task_avdcache_update()",
+      "  node = avc_lookup(ssid, tsid, tclass)   # 命中则直接算 denied",
+      "  if !node: avc_perm_nonode → security_compute_av → avc_insert",
+      "  if denied: avc_denied() → enforcing && !permissive ? -EACCES : 0",
+      "audited = avc_audit_required(perms, avd, rc); if audited: audit_inode_permission()"
+    ],
+    run: function run(n, seen, step) {
       const denied=n===1;
       const state={'对象':'/etc（dir）','每任务 AVD 缓存':'待查','AVC':'待查','判定':'待定','审计':'不记'};
       step(0,'目录的 MAY_EXEC 译成 DIR__SEARCH','目录的 x 位对应 search，不是 execute。',state);
@@ -655,12 +1020,30 @@ const scenes = {
     }
   },
   ept: {
-    series:'L12',name:'两层地址转换',question:'客体页表已经找到物理页，CPU 能直接访问宿主内存吗？',
-    options:['EPT 完整','EPT 缺少第 2 页','客体未映射第二页'],control:{label:'客体虚拟地址（KiB）',min:0,max:7,initial:4},
-    predict:'最后一步是什么？',answers:['访问宿主页','客体缺页','EPT violation'],hint:'第一层缺映射由客体处理，第二层缺映射才在这里触发 EPT violation。',
-    boundary:'4 KiB 页，页号从 0 开始，GVA 页 0、1 分别映到 GPA 页 5、2。忽略页表遍历本身的二次转换、权限与 TLB。',
-    code:['vpn, offset = divmod(gva, 4)','gpn = guest[vpn] or #PF','hpn = EPT[gpn] or violation','hpa = 4 * hpn + offset'],
-    run(n, address, step) {
+    series: "L12",
+    name: "两层地址转换",
+    question: "客体页表已经找到物理页，CPU 能直接访问宿主内存吗？",
+    options: [
+      "EPT 完整",
+      "EPT 缺少第 2 页",
+      "客体未映射第二页"
+    ],
+    control: {"label":"客体虚拟地址（KiB）","min":0,"max":7,"initial":4},
+    predict: "最后一步是什么？",
+    answers: [
+      "访问宿主页",
+      "客体缺页",
+      "EPT violation"
+    ],
+    hint: "第一层缺映射由客体处理，第二层缺映射才在这里触发 EPT violation。",
+    boundary: "4 KiB 页，页号从 0 开始，GVA 页 0、1 分别映到 GPA 页 5、2。忽略页表遍历本身的二次转换、权限与 TLB。",
+    code: [
+      "vpn, offset = divmod(gva, 4)",
+      "gpn = guest[vpn] or #PF",
+      "hpn = EPT[gpn] or violation",
+      "hpa = 4 * hpn + offset"
+    ],
+    run: function run(n, address, step) {
       const vpn=Math.floor(address/4), offset=address%4;
       const state={'虚拟页':vpn,'偏移 KiB':offset,'客体物理页':'—','宿主物理页':'—','宿主地址 KiB':'—'};
       step(0,'拆分页号和偏移','两层转换都保留页内偏移。',state);
@@ -680,16 +1063,32 @@ const scenes = {
     }
   },
   virtio: {
-    series:'L12',name:'要不要敲门铃',question:'guest 往 virtqueue 塞了描述符，宿主什么时候被叫醒？',
-    options:['未协商 EVENT_IDX，宿主照常要通知','未协商 EVENT_IDX，宿主设了 NO_NOTIFY','协商 EVENT_IDX，宿主写下 avail_event=98'],
-    control:{label:'本次 kick 前新增的描述符数',min:1,max:8,initial:2},
-    predict:'这次 kick 会不会写门铃？',answers:['已写门铃','未写门铃'],
-    hint:'没有 EVENT_IDX 时只看 used->flags 的 NO_NOTIFY 位；有 EVENT_IDX 时要 new 跨过 avail_event 才 kick。',
-    boundary:'split vring、单个队列，影子索引固定在 100，宿主写在 used 环尾的 avail_event 固定为 98。只算 guest 侧 virtqueue_kick_prepare_split 的判断，不模拟 packed vring、宿主侧 vhost_notify、irqfd 注入与门铃之后的 EPT violation。',
-    code:['avail->ring[old..new-1] = head; virtio_wmb()','avail->idx = avail_idx_shadow','old = new - num_added; num_added = 0',
-      'need = vring_need_event(avail_event, new, old)','need = !(used->flags & VRING_USED_F_NO_NOTIFY)',
-      'if need: iowrite16(vq->index, notify)','else: 不写门铃，等宿主自己来看'],
-    run(n, added, step) {
+    series: "L12",
+    name: "要不要敲门铃",
+    question: "guest 往 virtqueue 塞了描述符，宿主什么时候被叫醒？",
+    options: [
+      "未协商 EVENT_IDX，宿主照常要通知",
+      "未协商 EVENT_IDX，宿主设了 NO_NOTIFY",
+      "协商 EVENT_IDX，宿主写下 avail_event=98"
+    ],
+    control: {"label":"本次 kick 前新增的描述符数","min":1,"max":8,"initial":2},
+    predict: "这次 kick 会不会写门铃？",
+    answers: [
+      "已写门铃",
+      "未写门铃"
+    ],
+    hint: "没有 EVENT_IDX 时只看 used->flags 的 NO_NOTIFY 位；有 EVENT_IDX 时要 new 跨过 avail_event 才 kick。",
+    boundary: "split vring、单个队列，影子索引固定在 100，宿主写在 used 环尾的 avail_event 固定为 98。只算 guest 侧 virtqueue_kick_prepare_split 的判断，不模拟 packed vring、宿主侧 vhost_notify、irqfd 注入与门铃之后的 EPT violation。",
+    code: [
+      "avail->ring[old..new-1] = head; virtio_wmb()",
+      "avail->idx = avail_idx_shadow",
+      "old = new - num_added; num_added = 0",
+      "need = vring_need_event(avail_event, new, old)",
+      "need = !(used->flags & VRING_USED_F_NO_NOTIFY)",
+      "if need: iowrite16(vq->index, notify)",
+      "else: 不写门铃，等宿主自己来看"
+    ],
+    run: function run(n, added, step) {
       const shadow=100, event=98, old=shadow-added, u16=v=>v&0xffff;
       const state={'本批新增':added,'影子索引':shadow,'已发布 avail->idx':old,
         '宿主约定':n===2?'avail_event=98':n===1?'used->flags=NO_NOTIFY':'used->flags=0','门铃':'待定'};
@@ -713,12 +1112,29 @@ const scenes = {
     }
   },
   tokens: {
-    series:'L13',name:'令牌不足时',question:'令牌只够半个包，整形与限速丢弃有什么区别？',
-    options:['TBF 排队整形','police 超限丢弃'],control:{label:'到包前空闲时间（ms）',min:0,max:10,initial:4},
-    predict:'这个包到达时会怎样？',answers:['立即通过','排队等待','丢弃'],hint:'令牌不足时，整形器可以等待补充，配置为 drop 的监管动作直接丢弃。',
-    boundary:'令牌初始耗尽，每 ms 补 100 B，上限 800 B。只来一个 600 B 包，队列有空间，不考虑峰值桶、头部开销和定时误差。',
-    code:['credit = min(800, idle * 100)','if credit ≥ 600: consume','else if police: drop','else: wait for deficit and send'],
-    run(n, idle, step) {
+    series: "L13",
+    name: "令牌不足时",
+    question: "令牌只够半个包，整形与限速丢弃有什么区别？",
+    options: [
+      "TBF 排队整形",
+      "police 超限丢弃"
+    ],
+    control: {"label":"到包前空闲时间（ms）","min":0,"max":10,"initial":4},
+    predict: "这个包到达时会怎样？",
+    answers: [
+      "立即通过",
+      "排队等待",
+      "丢弃"
+    ],
+    hint: "令牌不足时，整形器可以等待补充，配置为 drop 的监管动作直接丢弃。",
+    boundary: "令牌初始耗尽，每 ms 补 100 B，上限 800 B。只来一个 600 B 包，队列有空间，不考虑峰值桶、头部开销和定时误差。",
+    code: [
+      "credit = min(800, idle * 100)",
+      "if credit ≥ 600: consume",
+      "else if police: drop",
+      "else: wait for deficit and send"
+    ],
+    run: function run(n, idle, step) {
       const credit=Math.min(800,idle*100);
       const state={'令牌 B':credit,'等待 ms':0,'包':'刚到达'};
       step(0,'按时间补充令牌','超过桶容量的部分不会累积。',state);
@@ -737,15 +1153,32 @@ const scenes = {
     }
   },
   conntrack: {
-    series:'L13',name:'认流与确认',question:'同一个五元组，conntrack 靠什么认出它是新流还是已有流？',
-    options:['首包，表里没有这个五元组','同向后续包，对端已回过包','对端回复方向的包'],
-    predict:'这个包被标成哪种 ctinfo？',answers:['IP_CT_NEW','IP_CT_ESTABLISHED','IP_CT_ESTABLISHED_REPLY'],
-    hint:'回复方向不看 status，直接是 ESTABLISHED_REPLY；只有原始方向才去看 IPS_SEEN_REPLY。',
-    boundary:'只走 IPv4 转发路径的 PRE_ROUTING 与 POST_ROUTING 两个 conntrack 钩子。不模拟 LOCAL_OUT / LOCAL_IN 的确认位置、zone 二次查找、TCP 状态机、helper、expect、表满丢包与端口复用撞表。条目已在表里但还没见过回复包时，原始方向的包仍是 IP_CT_NEW，这里只演示已见过回复的那一种。',
-    code:['tuple = nf_ct_get_tuple(skb)','h = __nf_conntrack_find_get(net, tuple, hash)','if !h: h = init_conntrack(net, tuple)',
-      'ctinfo = dir == REPLY ? ESTABLISHED_REPLY : SEEN_REPLY ? ESTABLISHED : NEW','nf_ct_set(skb, ct, ctinfo)',
-      'if ctinfo == ESTABLISHED_REPLY: test_and_set_bit(IPS_SEEN_REPLY)','POST_ROUTING: if !confirmed: __nf_conntrack_confirm(skb)'],
-    run(n, value, step) {
+    series: "L13",
+    name: "认流与确认",
+    question: "同一个五元组，conntrack 靠什么认出它是新流还是已有流？",
+    options: [
+      "首包，表里没有这个五元组",
+      "同向后续包，对端已回过包",
+      "对端回复方向的包"
+    ],
+    predict: "这个包被标成哪种 ctinfo？",
+    answers: [
+      "IP_CT_NEW",
+      "IP_CT_ESTABLISHED",
+      "IP_CT_ESTABLISHED_REPLY"
+    ],
+    hint: "回复方向不看 status，直接是 ESTABLISHED_REPLY；只有原始方向才去看 IPS_SEEN_REPLY。",
+    boundary: "只走 IPv4 转发路径的 PRE_ROUTING 与 POST_ROUTING 两个 conntrack 钩子。不模拟 LOCAL_OUT / LOCAL_IN 的确认位置、zone 二次查找、TCP 状态机、helper、expect、表满丢包与端口复用撞表。条目已在表里但还没见过回复包时，原始方向的包仍是 IP_CT_NEW，这里只演示已见过回复的那一种。",
+    code: [
+      "tuple = nf_ct_get_tuple(skb)",
+      "h = __nf_conntrack_find_get(net, tuple, hash)",
+      "if !h: h = init_conntrack(net, tuple)",
+      "ctinfo = dir == REPLY ? ESTABLISHED_REPLY : SEEN_REPLY ? ESTABLISHED : NEW",
+      "nf_ct_set(skb, ct, ctinfo)",
+      "if ctinfo == ESTABLISHED_REPLY: test_and_set_bit(IPS_SEEN_REPLY)",
+      "POST_ROUTING: if !confirmed: __nf_conntrack_confirm(skb)"
+    ],
+    run: function run(n, value, step) {
       const state={'查表':'未查','方向':'—','ct->status':'—','skb ctinfo':'—','哈希表':n?'有条目':'无条目'};
       step(0,'从包头抽出五元组',n===2?'源和目的对调，正好是条目的 reply tuple。':n?'和首包是同一组地址与端口。':'conntrack 的查表钩子注册在 PRE_ROUTING，优先级 -200。',state);
       if (!n) {
@@ -776,4 +1209,4 @@ const scenes = {
   }
 };
 if (typeof module !== 'undefined') module.exports = scenes;
-else mountSystemsLab('linux-kernel',scenes);
+else mountSystemsLab('linux-kernel', scenes);
