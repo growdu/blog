@@ -35,10 +35,10 @@ commit `90b50e9b879`，2026-10-28）。
 
 | 层 | 是什么 | v22 状态 | 证据 |
 | --- | --- | --- | --- |
-| OSD 的 op journal | FileStore 时代那块独立的 journal 设备，OSD op 先写它 | **整个没了** | `src/os/ObjectStore.cc:52-54` |
-| ObjectStore 的 journal 接口 | 基类上的 `needs_journal()` 等接口 | **接口还在，BlueStore 全答「不要」** | `src/os/bluestore/BlueStore.h:1649-1651` |
-| RocksDB 的 WAL | RocksDB 自己的 redo log，元数据的原子性靠它 | **在，而且是唯一的元数据原子性来源** | `src/kv/RocksDBStore.cc:1641-1646` |
-| BlueFS 的 metadata log | BlueFS 自己的元数据日志，ino=1 | **在** | `src/os/bluestore/BlueFS.cc:3808` |
+| OSD 的 op journal | FileStore 时代那块独立的 journal 设备，OSD op 先写它 | **整个没了** | `src/os/ObjectStore.cc:create` |
+| ObjectStore 的 journal 接口 | 基类上的 `needs_journal()` 等接口 | **接口还在，BlueStore 全答「不要」** | `src/os/bluestore/BlueStore.h:BlueStore` |
+| RocksDB 的 WAL | RocksDB 自己的 redo log，元数据的原子性靠它 | **在，而且是唯一的元数据原子性来源** | `src/kv/RocksDBStore.cc:submit_transaction_sync` |
+| BlueFS 的 metadata log | BlueFS 自己的元数据日志，ino=1 | **在** | `src/os/bluestore/BlueFS.cc:_flush_and_sync_log_core` |
 
 ### 7.1.1 FileStore 已经被整个删掉
 
@@ -57,7 +57,7 @@ src/os/
 ```
 
 `FileStore.cc` / `FileStore.h` **不在了**。而 `ObjectStore::create` 里还留着
-一句给老配置看的提示（`src/os/ObjectStore.cc:44-56`）：
+一句给老配置看的提示（`src/os/ObjectStore.cc:create`）：
 
 ```cpp
 std::unique_ptr<ObjectStore> ObjectStore::create(
@@ -81,7 +81,7 @@ std::unique_ptr<ObjectStore> ObjectStore::create(
 
 ### 7.1.2 接口还在，但 BlueStore 全说「不要」
 
-`src/os/bluestore/BlueStore.h:1649-1651`：
+`src/os/bluestore/BlueStore.h:BlueStore`：
 
 ```cpp
   bool needs_journal() override { return false; };
@@ -95,8 +95,8 @@ BlueFS 的 metadata log），不是 FileStore 意义上的 journal 盘。
 
 ### 7.1.3 `flush_journal` 这个命令还在，但它是空转
 
-OSD 的 admin socket 里还注册着 `flush_journal`（`src/osd/OSD.cc:4816-4819`），
-处理函数在 `src/osd/OSD.cc:2853-2854`：
+OSD 的 admin socket 里还注册着 `flush_journal`（`src/osd/OSD.cc:shutdown`），
+处理函数在 `src/osd/OSD.cc:asok_command`：
 
 ```cpp
   } else if (prefix == "flush_journal") {
@@ -104,7 +104,7 @@ OSD 的 admin socket 里还注册着 `flush_journal`（`src/osd/OSD.cc:4816-4819
 ```
 
 但 `ObjectStore::flush_journal()` 的默认实现是
-`src/os/ObjectStore.h:787`：
+`src/os/ObjectStore.h:flush_journal`：
 
 ```cpp
   virtual int flush_journal() { return -EOPNOTSUPP; }
@@ -124,7 +124,7 @@ ok
 ### 7.1.4 那两个真的在的日志
 
 **RocksDB 的 WAL**：`RocksDBStore::submit_transaction_sync`
-（`src/kv/RocksDBStore.cc:1641-1646`）：
+（`src/kv/RocksDBStore.cc:submit_transaction_sync`）：
 
 ```cpp
 int RocksDBStore::submit_transaction_sync(KeyValueDB::Transaction t)
@@ -141,7 +141,7 @@ int RocksDBStore::submit_transaction_sync(KeyValueDB::Transaction t)
 
 **BlueFS 的 metadata log**：BlueFS 自己要记录「文件 A 的第 3 块分配到了
 设备 1 的偏移 X」这类元数据变化，它用一块 ino=1 的文件当日志，
-写在 `src/os/bluestore/BlueFS.cc:3808` 的 `_flush_and_sync_log_core()` 里。
+写在 `src/os/bluestore/BlueFS.cc:_flush_and_sync_log_core` 的 `_flush_and_sync_log_core()` 里。
 
 于是完整的元数据落盘链路是**三级**的：
 
@@ -157,7 +157,7 @@ BlueFS 文件 + metadata log（ino=1）
 
 ## 7.2 ObjectStore 事务的三个回调
 
-`src/os/Transaction.h` 的文件头注释（`:26-59`）把这个契约写得很清楚，
+`src/os/Transaction.h` 的文件头注释把这个契约写得很清楚，
 值得原文引用：
 
 ```cpp
@@ -186,11 +186,11 @@ BlueFS 文件 + metadata log（ino=1）
 
 | 回调 | 含义 | 触发线程 | BlueStore 里的位置 |
 | --- | --- | --- | --- |
-| `on_applied_sync` | 改动**可读**了 | ObjectStore 执行线程（调用方的线程） | `BlueStore.cc:12445-12447`，提交后**立刻** |
-| `on_applied` | 同上，但可以抢锁 | Finisher 线程 | `BlueStore.cc:12527-12533` |
-| `on_commit` | 改动**已持久化** | Finisher 线程 | `BlueStore.cc:12444-12448` |
+| `on_applied_sync` | 改动**可读**了 | ObjectStore 执行线程（调用方的线程） | `BlueStore.cc:queue_transactions`，提交后**立刻** |
+| `on_applied` | 同上，但可以抢锁 | Finisher 线程 | 同上 |
+| `on_commit` | 改动**已持久化** | Finisher 线程 | 同上 |
 
-注册接口在 `src/os/Transaction.h:311-311`：
+注册接口在 `src/os/Transaction.h:register_on_applied`：
 
 ```cpp
   void register_on_applied(Context *c) {
@@ -210,7 +210,7 @@ BlueFS 文件 + metadata log（ino=1）
 注意 `on_applied` 和 `on_commit` 的区别不是「早一点晚一点」，而是
 **持久性**：前者只保证读得到，后者保证崩了也不丢。
 
-BlueStore 的 `on_applied_sync` 特别值得一提——`src/os/bluestore/BlueStore.cc:12520-12558`：
+BlueStore 的 `on_applied_sync` 特别值得一提——`src/os/bluestore/BlueStore.cc:_txc_aio_submit`：
 
 ```cpp
   // we're immediately readable (unlike FileStore)
@@ -223,9 +223,9 @@ BlueStore 的 `on_applied_sync` 特别值得一提——`src/os/bluestore/BlueSt
 `Onode` / `ExtentMap` 上做的，数据也已经进了 BlueStore 的 cache。
 这也是为什么 BlueStore 敢不要 journal：它不需要等落盘就能服务读。
 
-Finisher 是一个独立的工作线程（`src/common/Finisher.h:45`），
+Finisher 是一个独立的工作线程（`src/common/Finisher.h:Finisher`），
 BlueStore 里那个叫 `commit_finisher` / 线程名 `cfin`
-（`src/os/bluestore/BlueStore.cc:1951`）：
+（`src/os/bluestore/BlueStore.cc:BlueStore`）：
 
 ```cpp
   finisher(cct, "commit_finisher", "cfin"),
@@ -250,20 +250,20 @@ flowchart TD
 
 | 步骤 | 位置 |
 | --- | --- |
-| PG 层把写登记进逻辑事务 | `src/osd/PrimaryLogPG.cc:5843`（`t-&gt;write(soid, op.extent.offset, op.extent.length, osd_op.indata, op.flags)`） |
-| 逻辑事务展开成物理事务 | `src/osd/ReplicatedBackend.cc:615`（`generate_transaction(...)`） |
-| 物理事务对象诞生 | `src/osd/ReplicatedBackend.cc:672`（`ObjectStore::Transaction op_t{...}`） |
-| 挂上 commit 回调 | `src/osd/ReplicatedBackend.cc:668-669` |
-| 交给 ObjectStore | `src/osd/ReplicatedBackend.cc:672`（`parent-&gt;queue_transactions(tls, op.op)`） |
-| 转手给 store | `src/osd/PrimaryLogPG.h:386-389`（`osd-&gt;store-&gt;queue_transactions(ch, tls, op, NULL)`） |
+| PG 层把写登记进逻辑事务 | `src/osd/PrimaryLogPG.cc:C_ExtentCmpRead`（`t-&gt;write(soid, op.extent.offset, op.extent.length, osd_op.indata, op.flags)`） |
+| 逻辑事务展开成物理事务 | `src/osd/ReplicatedBackend.cc:submit_transaction`（`generate_transaction(...)`） |
+| 物理事务对象诞生 | 同上（`ObjectStore::Transaction op_t{...}`） |
+| 挂上 commit 回调 | 同上 |
+| 交给 ObjectStore | 同上（`parent-&gt;queue_transactions(tls, op.op)`） |
+| 转手给 store | `src/osd/PrimaryLogPG.h:PrimaryLogPG`（`osd-&gt;store-&gt;queue_transactions(ch, tls, op, NULL)`） |
 
-注意 `src/osd/PrimaryLogPG.cc:7934` 那个 `t` 是 `PGTransaction*`
-（`ctx-&gt;op_t.get()`，见 `src/osd/PrimaryLogPG.cc:7934`），
+注意 `src/osd/PrimaryLogPG.cc:do_osd_ops` 那个 `t` 是 `PGTransaction*`
+（`ctx-&gt;op_t.get()`），
 **不是** `ObjectStore::Transaction`。`PGTransaction` 是 PG 层的中间表示，
 它甚至不认识 `ObjectStore::Transaction`；两者之间的转换由
 `PGBackend::generate_transaction()` 完成。
 
-而 BlueStore 这一侧，入口是 `src/os/bluestore/BlueStore.cc:12437`
+而 BlueStore 这一侧，入口是 `src/os/bluestore/BlueStore.cc:queue_transactions`
 的 `queue_transactions()`，它把一串 `Transaction` 合成**一个**
 `TransContext`：
 
@@ -281,14 +281,14 @@ flowchart TD
   _txc_write_nodes(txc, txc->t);
 ```
 
-（`BlueStore.cc:12464-12558`）
+（`BlueStore.cc:_txc_aio_submit`）
 
 **一次 `queue_transactions` = 一个 BlueStore 事务 = 一个 RocksDB 事务。**
 这是理解后面所有事情的前提。
 
 ## 7.4 BlueStore 事务的 11 个状态
 
-状态定义在 `src/os/bluestore/BlueStore_components.h:134-147`：
+状态定义在 `src/os/bluestore/BlueStore_components.h:TransContext`：
 
 ```cpp
     typedef enum {
@@ -306,7 +306,7 @@ flowchart TD
     } state_t;
 ```
 
-驱动它的是 `_txc_state_proc()`（`src/os/bluestore/BlueStore.cc:11089`）。
+驱动它的是 `_txc_state_proc()`（`src/os/bluestore/BlueStore.cc:_txc_state_proc`）。
 只关心持久化的话，主干是这六步：
 
 ```mermaid
@@ -327,12 +327,12 @@ stateDiagram-v2
 
 | 跳 | 代码位置 | 说明 |
 | --- | --- | --- |
-| PREPARE → AIO_WAIT | `BlueStore.cc:11098-11107` | `txc->ioc.has_pending_aios()` 为真就发 aio |
-| AIO_WAIT → IO_DONE | `BlueStore.cc:11123` | `_txc_finish_io(txc)` |
-| IO_DONE → KV_QUEUED | `BlueStore.cc:11170` | |
-| KV_QUEUED → KV_SUBMITTED | `BlueStore.cc:11374-11376` | `db->submit_transaction(txc->t)` |
-| KV_SUBMITTED → KV_DONE | `BlueStore.cc:11176-11177` | `_txc_committed_kv(txc)` |
-| KV_DONE → FINISHING → DONE | `BlueStore.cc:11179` / `:11194` | |
+| PREPARE → AIO_WAIT | `BlueStore.cc:_txc_state_proc` | `txc->ioc.has_pending_aios()` 为真就发 aio |
+| AIO_WAIT → IO_DONE | 同上 | `_txc_finish_io(txc)` |
+| IO_DONE → KV_QUEUED | 同上 |  |
+| KV_QUEUED → KV_SUBMITTED | `BlueStore.cc:_txc_apply_kv` | `db->submit_transaction(txc->t)` |
+| KV_SUBMITTED → KV_DONE | `_txc_state_proc` | `_txc_committed_kv(txc)` |
+| KV_DONE → FINISHING → DONE | `_txc_state_proc` |  |
 
 **这里有一个关键点：`_txc_committed_kv()` 是在 `STATE_KV_SUBMITTED`
 之后才被调用的，而 `STATE_KV_SUBMITTED` 只表示「WAL 写了」，不表示
@@ -342,7 +342,7 @@ stateDiagram-v2
 
 ## 7.5 提交的两条通道
 
-`STATE_IO_DONE` 这个状态里有一个岔路口（`BlueStore.cc:11126-11150`）：
+`STATE_IO_DONE` 这个状态里有一个岔路口（`BlueStore.cc:_txc_state_proc`）：
 
 ```cpp
       txc->set_state(TransContext::STATE_KV_QUEUED);
@@ -371,10 +371,10 @@ stateDiagram-v2
     txc->set_state(TransContext::STATE_KV_SUBMITTED);
 ```
 
-（`BlueStore.cc:11376-11409`）
+（`BlueStore.cc:_txc_apply_kv`）
 
 这条路的开关是 `bluestore_sync_submit_transaction`，默认 **false**
-（`src/common/options/global.yaml.in:5672-5677`）：
+（`src/common/options/global.yaml.in`）：
 
 ```yaml
 - name: bluestore_sync_submit_transaction
@@ -389,7 +389,7 @@ stateDiagram-v2
 WAL 写的时机提前，fsync 还在原地。
 
 **通道 B（`_kv_sync_thread`）**：默认路径。事务先进 `kv_queue`，
-由专门的 `_kv_sync_thread()`（`BlueStore.cc:11747`）统一提交：
+由专门的 `_kv_sync_thread()`（`BlueStore.cc:_kv_sync_thread`）统一提交：
 
 ```cpp
       for (auto txc : kv_committing) {
@@ -403,7 +403,7 @@ WAL 写的时机提前，fsync 还在原地。
 	}
 ```
 
-（`BlueStore.cc:11889-12033`）
+（`BlueStore.cc:_kv_sync_thread`）
 
 **两条通道的差别只有「WAL 什么时候被写」。fsync 都在同一个地方**——
 `_kv_sync_thread` 里的 `submit_transaction_sync`。这是下面这节的重点。
@@ -412,7 +412,7 @@ WAL 写的时机提前，fsync 还在原地。
 
 ### 7.6.1 一个「空事务」负责逼出 fsync
 
-`_kv_sync_thread` 里有一个看起来很奇怪的东西（`BlueStore.cc:11747-11748`）：
+`_kv_sync_thread` 里有一个看起来很奇怪的东西（`BlueStore.cc:_kv_sync_thread`）：
 
 ```cpp
       // we will use one final transaction to force a sync
@@ -420,7 +420,7 @@ WAL 写的时机提前，fsync 还在原地。
 ```
 
 这个 `synct` 通常是空的（最多带上 `nid_max` / `blobid_max` 的更新，
-见 `BlueStore.cc:11878-11896`）。它的唯一作用是**逼一次 fsync**：
+见 `BlueStore.cc:_kv_sync_thread`）。它的唯一作用是**逼一次 fsync**：
 
 ```cpp
       // submit synct synchronously (block and wait for it to commit)
@@ -429,7 +429,7 @@ WAL 写的时机提前，fsync 还在原地。
       ceph_assert(r == 0);
 ```
 
-（`BlueStore.cc:11921-12024`）
+（`BlueStore.cc:_kv_sync_thread`）
 
 这是整条链路的关键一步，要理解它得知道 RocksDB 的 WAL 是什么：
 **同一批 RocksDB 事务共用同一个 WAL 文件**。前面那些 txc 的 WAL 记录
@@ -441,13 +441,13 @@ WAL 刷出去并 fsync，于是**前面所有记录的持久性一起被兑现**
 
 ### 7.6.2 RocksDB → BlueFS
 
-`RocksDBStore::submit_transaction_sync`（`src/kv/RocksDBStore.cc:1641`）
+`RocksDBStore::submit_transaction_sync`（`src/kv/RocksDBStore.cc:submit_transaction_sync`）
 把 `woptions.sync` 设成 `!disableWAL`，然后走 `submit_common`
-（`:1597`）里的 `db->Write(woptions, &_t->bat)`。
+（`src/kv/RocksDBStore.cc:submit_common`）里的 `db->Write(woptions, &_t->bat)`。
 
 RocksDB 写完之后要 fsync 它的 WAL 文件。它的 WAL 文件是由 **BlueFS**
 提供的——BlueRocksEnv 实现了 RocksDB 的 `Env` 接口。`Sync()` 在
-`src/os/bluestore/BlueRocksEnv.cc:240-243`：
+`src/os/bluestore/BlueRocksEnv.cc:BlueRocksWritableFile`：
 
 ```cpp
   rocksdb::Status Sync() override { // sync data
@@ -456,8 +456,8 @@ RocksDB 写完之后要 fsync 它的 WAL 文件。它的 WAL 文件是由 **Blue
   }
 ```
 
-`fs` 是 `BlueFS*`。于是落到 `BlueFS::fsync`（`BlueFS.cc:4516`）
-→ `_fsync`（`BlueFS.cc:4522`）：
+`fs` 是 `BlueFS*`。于是落到 `BlueFS::fsync`（`BlueFS.cc:fsync`）
+→ `_fsync`（`BlueFS.cc:_fsync`）：
 
 ```cpp
 int BlueFS::_fsync(FileWriter *h, bool force_dirty)
@@ -477,20 +477,20 @@ int BlueFS::_fsync(FileWriter *h, bool force_dirty)
   }
 ```
 
-（`BlueFS.cc:4548-4579`）
+（`BlueFS.cc:_flush_bdev`）
 
 `_flush_and_sync_log_LD` 最终走到 `_flush_and_sync_log_core`
-（`BlueFS.cc:3808`），把 BlueFS 的 metadata log（ino=1）追加写出去：
+（`BlueFS.cc:_flush_and_sync_log_core`），把 BlueFS 的 metadata log（ino=1）追加写出去：
 
 ```cpp
   log.writer->append(bl);
 ```
 
-（`BlueFS.cc:3832`）
+（`BlueFS.cc:_flush_and_sync_log_core`）
 
 ### 7.6.3 BlueFS → 块设备
 
-写完 log 还要把数据刷到设备上。`_flush_bdev`（`BlueFS.cc:4556`）
+写完 log 还要把数据刷到设备上。`_flush_bdev`（`BlueFS.cc:_flush_bdev`）
 先等 aio 完成，然后：
 
 ```cpp
@@ -505,10 +505,10 @@ void BlueFS::_flush_bdev(std::array<bool, MAX_BDEV>& dirty_bdevs)
 }
 ```
 
-（`BlueFS.cc:4584-4592`）
+（`BlueFS.cc:_flush_bdev`）
 
-`BlockDevice::flush()` 是个纯虚函数（`src/blk/BlockDevice.h:298`），
-内核后端的实现在 `src/blk/kernel/KernelDevice.cc:521-562`：
+`BlockDevice::flush()` 是个纯虚函数（`src/blk/BlockDevice.h:flush`），
+内核后端的实现在 `src/blk/kernel/KernelDevice.cc:flush`：
 
 ```cpp
   utime_t start = ceph_clock_now();
@@ -516,7 +516,7 @@ void BlueFS::_flush_bdev(std::array<bool, MAX_BDEV>& dirty_bdevs)
   utime_t end = ceph_clock_now();
 ```
 
-（`KernelDevice.cc:553`）
+（`KernelDevice.cc:flush`）
 
 ### 7.6.4 整条链路
 
@@ -540,7 +540,7 @@ flowchart TD
 ## 7.7 数据先，元数据后
 
 上一章说过：用户数据不进 RocksDB，它由 `bdev->aio_write()`
-（`BlueStore.cc:13990`）直接写设备。那**数据写**和**元数据提交**
+（`BlueStore.cc:_do_alloc_write`）直接写设备。那**数据写**和**元数据提交**
 谁先谁后？
 
 答案是：**数据先**。
@@ -548,7 +548,7 @@ flowchart TD
 ### 7.7.1 状态机强制了这个顺序
 
 `STATE_PREPARE` 里，只要还有 aio 要发，就先进 `STATE_AIO_WAIT`
-（`BlueStore.cc:11111-11120`）：
+（`BlueStore.cc:_txc_state_proc`）：
 
 ```cpp
     case TransContext::STATE_PREPARE:
@@ -564,7 +564,7 @@ flowchart TD
 ```
 
 `_txc_aio_submit` 把所有攒着的 aio 一次性发出去
-（`BlueStore.cc:12548-12552`）：
+（`BlueStore.cc:_txc_aio_submit`）：
 
 ```cpp
 void BlueStore::_txc_aio_submit(TransContext *txc)
@@ -574,7 +574,7 @@ void BlueStore::_txc_aio_submit(TransContext *txc)
 }
 ```
 
-**所有 aio 都完成之后**（`_txc_finish_io`，`BlueStore.cc:11208`）
+**所有 aio 都完成之后**（`_txc_finish_io`，`BlueStore.cc:_txc_finish_io`）
 才会进 `STATE_IO_DONE`，进而进 `STATE_KV_QUEUED` 去提交元数据。
 
 也就是说：**元数据提交一定发生在数据 aio 完成之后**。
@@ -593,9 +593,9 @@ aio 完成只说明「数据交给了设备」。设备自己可能还有易失�
 	bdev->flush();
 ```
 
-（`BlueStore.cc:11842-11752`）
+（`BlueStore.cc:_kv_sync_thread`）
 
-注意这是 `BlueStore::bdev`（数据设备，`src/os/bluestore/BlueStore.h:904`），
+注意这是 `BlueStore::bdev`（数据设备，`src/os/bluestore/BlueStore.h:bdev`），
 **不是** BlueFS 的设备。BlueFS 的设备在 §7.6.3 里已经各自 flush 过了。
 
 ### 7.7.3 为什么这个顺序不能反
@@ -619,7 +619,7 @@ aio 完成只说明「数据交给了设备」。设备自己可能还有易失�
 ### 7.8.1 什么情况下会 deferred
 
 小写入会被「推迟」，先不写设备。`_do_write_small` 里
-（`BlueStore.cc:13021-13033`）：
+（`BlueStore.cc:_do_write_small`）：
 
 ```cpp
       if (!g_conf()->bluestore_debug_omit_block_device_write) {
@@ -633,13 +633,13 @@ aio 完成只说明「数据交给了设备」。设备自己可能还有易失�
 ```
 
 `_do_write_data` 里对大对象也有同样的判断
-（`BlueStore.cc:14067-14081`）。
+（`BlueStore.cc:_do_write_data`）。
 
 ### 7.8.2 deferred 记录本身要落盘
 
 推迟的这笔写，会被记进一个 `bluestore_deferred_transaction_t`，
 编码后写进 RocksDB 的 `PREFIX_DEFERRED`（`L` 前缀，
-`BlueStore.cc:143`）：
+`BlueStore.cc:PREFIX_DEFERRED`）：
 
 ```cpp
   // journal deferred items
@@ -653,7 +653,7 @@ aio 完成只说明「数据交给了设备」。设备自己可能还有易失�
   }
 ```
 
-（`BlueStore.cc:12473-12556`）
+（`BlueStore.cc:_txc_aio_submit`）
 
 **注意这个记录是跟着同一个 txc 一起提交的**——也就是说，
 deferred 写的事务会**先**提交元数据，数据**后**写。
@@ -669,14 +669,14 @@ STATE_KV_DONE
    → STATE_FINISHING
 ```
 
-`_deferred_queue`（`BlueStore.cc:12102`）把 txc 挂到 osr 的 pending 队列；
-`deferred_try_submit`（`BlueStore.cc:12147`）在攒够或者超时后
-统一把数据写出去（`_deferred_submit_unlock`，`BlueStore.cc:12183`）。
+`_deferred_queue`（`BlueStore.cc:_deferred_queue`）把 txc 挂到 osr 的 pending 队列；
+`deferred_try_submit`（`BlueStore.cc:deferred_try_submit`）在攒够或者超时后
+统一把数据写出去（`_deferred_submit_unlock`，`BlueStore.cc:_deferred_submit_unlock`）。
 
 ### 7.8.4 "done" 和 "stable" 的区别
 
 `_kv_sync_thread` 里有一段很容易看漏的逻辑
-（`BlueStore.cc:11747-11754`）：
+（`BlueStore.cc:_kv_sync_thread`）：
 
 ```cpp
         // if we flush then deferred done are now deferred stable
@@ -692,7 +692,7 @@ STATE_KV_DONE
 **「deferred done」只是说数据写完了（aio 完成）；
 「deferred stable」才说数据真的在设备上了（设备 flush 过）。**
 
-只有 stable 的 deferred 记录才能被删除（`BlueStore.cc:11905-11954`）：
+只有 stable 的 deferred 记录才能被删除（`BlueStore.cc:_kv_sync_thread`）：
 
 ```cpp
       // cleanup sync deferred keys
@@ -715,10 +715,10 @@ STATE_KV_DONE
 | 配置 | 默认 | 含义 |
 | --- | --- | --- |
 | `bluestore_prefer_deferred_size` | 0 | 小于这个大小的写走 deferred。**默认 0 = 不 deferred** |
-| `bluestore_prefer_deferred_size_hdd` | 64_K | HDD 上的默认值（`src/common/options/global.yaml.in:4871-4875`） |
-| `bluestore_prefer_deferred_size_ssd` | 0 | SSD 上的默认值（`src/common/options/global.yaml.in:4881-4885`） |
-| `bluestore_max_deferred_txc` | 32 | 攒够多少个 txc 强制提交 deferred（`global.yaml.in:5476-5482`） |
-| `bluestore_max_defer_interval` | 3 | 最多推迟多少秒（`global.yaml.in:5483-5488`） |
+| `bluestore_prefer_deferred_size_hdd` | 64_K | HDD 上的默认值（`src/common/options/global.yaml.in`） |
+| `bluestore_prefer_deferred_size_ssd` | 0 | SSD 上的默认值（`src/common/options/global.yaml.in`） |
+| `bluestore_max_deferred_txc` | 32 | 攒够多少个 txc 强制提交 deferred（`global.yaml.in`） |
+| `bluestore_max_defer_interval` | 3 | 最多推迟多少秒（`global.yaml.in`） |
 | `bluestore_deferred_batch_ops` | 按介质定 | 一批合并多少个 deferred op |
 
 注意 `prefer_deferred_size` 这一组**默认是关的**（主配置项默认 0，
@@ -733,7 +733,7 @@ deferred 这条路径平时根本不走——它主要是为机械盘准备的�
 
 ### 7.9.1 回包挂在 `on_commit` 上
 
-`src/osd/PrimaryLogPG.cc:4495-4762`：
+`src/osd/PrimaryLogPG.cc:execute_ctx`：
 
 ```cpp
   ctx->register_on_commit(
@@ -763,7 +763,7 @@ deferred 这条路径平时根本不走——它主要是为机械盘准备的�
 这个等待在 `ReplicatedBackend` 里。
 
 提交时把所有 acting 副本都塞进等待集合
-（`src/osd/ReplicatedBackend.cc:638-640`）：
+（`src/osd/ReplicatedBackend.cc:submit_transaction`）：
 
 ```cpp
   op.waiting_for_commit.insert(
@@ -772,7 +772,7 @@ deferred 这条路径平时根本不走——它主要是为机械盘准备的�
 ```
 
 副本回执里带 `CEPH_OSD_FLAG_ONDISK` 表示「我这边也持久化了」
-（`src/osd/ReplicatedBackend.cc:738-744`）：
+（`src/osd/ReplicatedBackend.cc:do_repop_reply`）：
 
 ```cpp
     if (r->ack_type & CEPH_OSD_FLAG_ONDISK) {
@@ -781,7 +781,7 @@ deferred 这条路径平时根本不走——它主要是为机械盘准备的�
 ```
 
 primary 自己那一份，是在 `op_commit` 里从等待集合里删掉的
-（`src/osd/ReplicatedBackend.cc:681-685`）：
+（`src/osd/ReplicatedBackend.cc:op_commit`）：
 
 ```cpp
   op->waiting_for_commit.erase(get_parent()->whoami_shard());
@@ -823,10 +823,10 @@ flowchart TD
 
 | 说法 | 严格判据 | 位置 |
 | --- | --- | --- |
-| 客户端看到写成功 | 全部副本 ONDISK + primary 本机 txc commit | `PrimaryLogPG.cc:4776` |
-| BlueStore 说 commit 了 | WAL 的 fsync 完成了 | `BlueStore.cc:12021` 返回 |
-| 元数据真在盘上 | BlueFS log 落盘 + `fdatasync` | `KernelDevice.cc:552` |
-| 数据真在盘上 | aio 完成 + `bdev->flush()` | `BlueStore.cc:11842` |
+| 客户端看到写成功 | 全部副本 ONDISK + primary 本机 txc commit | `PrimaryLogPG.cc:do_backfill_remove` |
+| BlueStore 说 commit 了 | WAL 的 fsync 完成了 | `BlueStore.cc:_kv_finalize_thread` 返回 |
+| 元数据真在盘上 | BlueFS log 落盘 + `fdatasync` | `KernelDevice.cc:flush` |
+| 数据真在盘上 | aio 完成 + `bdev->flush()` | `BlueStore.cc:_kv_sync_thread` |
 
 老文章里最常见的错法，是把第一行当成第四行——**客户端拿到 ACK 的那一刻，
 数据可能还在设备的易失缓存里**（虽然 BlueStore 已经 `bdev->flush()` 过一次，
@@ -845,25 +845,25 @@ ceph daemon osd.0 perf dump | grep bluestore
 ```
 
 跟这一章有关的计数器（名字前缀 `bluestore.`，
-`BlueStore.cc:2482` 的 `PerfCountersBuilder b(cct, "bluestore", ...)`）：
+`BlueStore.cc:_init_logger` 的 `PerfCountersBuilder b(cct, "bluestore", ...)`）：
 
 | 计数器 | 类型 | 含义 | 定义处 |
 | --- | --- | --- | --- |
-| `bluestore.txc_count` | 计数 | 提交的事务数 | `BlueStore.cc:2553` |
-| `bluestore.txc_submit_lat` | 平均 | 从进 `queue_transactions` 到 `_txc_state_proc` 的时间 | `BlueStore.cc:11089` |
-| `bluestore.txc_commit_lat` | 平均 | 从事务创建到 commit 完成（**含 fsync**） | `BlueStore.cc:2550` |
-| `bluestore.kv_flush_lat` | 平均 | kv_sync 线程里设备 flush 的耗时 | `BlueStore.cc:2579` |
-| `bluestore.kv_commit_lat` | 平均 | 设备 flush 到提交完成之间的时间 | `BlueStore.cc:2582` |
-| `bluestore.kv_sync_lat` | 平均 | 整个 kv_sync 周期 | `BlueStore.cc:2585` |
-| `bluestore.kv_final_lat` | 平均 | finalize 线程处理一批的耗时 | `BlueStore.cc:2588` |
-| `bluestore.state_kv_commiting_lat` | 平均 | 事务停在 KV 阶段的时间 | `BlueStore.cc:2519` |
+| `bluestore.txc_count` | 计数 | 提交的事务数 | `BlueStore.cc:_init_logger` |
+| `bluestore.txc_submit_lat` | 平均 | 从进 `queue_transactions` 到 `_txc_state_proc` 的时间 | `BlueStore.cc:_txc_state_proc` |
+| `bluestore.txc_commit_lat` | 平均 | 从事务创建到 commit 完成（**含 fsync**） | `_init_logger` |
+| `bluestore.kv_flush_lat` | 平均 | kv_sync 线程里设备 flush 的耗时 | `_init_logger` |
+| `bluestore.kv_commit_lat` | 平均 | 设备 flush 到提交完成之间的时间 | `_init_logger` |
+| `bluestore.kv_sync_lat` | 平均 | 整个 kv_sync 周期 | `_init_logger` |
+| `bluestore.kv_final_lat` | 平均 | finalize 线程处理一批的耗时 | `_init_logger` |
+| `bluestore.state_kv_commiting_lat` | 平均 | 事务停在 KV 阶段的时间 | `_init_logger` |
 
 排查「写慢」的时候，`kv_sync_lat` 大而 `kv_commit_lat` 小，
 说明瓶颈在设备 flush；反过来则是 RocksDB 侧慢。
 
 另外 `bluestore.slow_committed_kv_count`
-（`BlueStore.cc:2868`）是「commit 慢到需要告警」的次数，
-`bluestore_log_op_age`（默认 5 秒，`global.yaml.in:6024-6028`）
+（`BlueStore.cc:_init_logger`）是「commit 慢到需要告警」的次数，
+`bluestore_log_op_age`（默认 5 秒，`global.yaml.in`）
 是触发这个告警的阈值。
 
 ### 7.10.2 admin socket
@@ -885,7 +885,7 @@ ceph daemon osd.0 flush_journal
 ### 7.10.3 想验证「数据先于元数据」
 
 有一个专门为此设计的开关，`bluestore_debug_omit_block_device_write`
-（`global.yaml.in:5853-5857`，默认 false）：
+（`global.yaml.in`，默认 false）：
 
 ```bash
 [osd]
@@ -897,7 +897,7 @@ bluestore_debug_omit_block_device_write = true
 「元数据先于数据」有多危险**。
 
 配套的还有 `bluestore_debug_omit_kv_commit`
-（`global.yaml.in:5863-5867`）：跳过 RocksDB 提交，
+（`global.yaml.in`）：跳过 RocksDB 提交，
 用来演示「元数据没提交会怎样」。
 
 两个开关都是 `level: dev`，只在测试环境用。
@@ -906,16 +906,16 @@ bluestore_debug_omit_block_device_write = true
 
 | 想看什么 | 断点 |
 | --- | --- |
-| 事务怎么建起来的 | `BlueStore::_txc_create`（`BlueStore.cc:11014`） |
-| 一个 op 怎么变成写 | `BlueStore::_write`（`BlueStore.cc:14506`） |
-| aio 发了没 | `BlueStore::_txc_aio_submit`（`BlueStore.cc:12548`） |
-| 状态机走到哪了 | `BlueStore::_txc_state_proc`（`BlueStore.cc:11089`） |
-| WAL 写在哪 | `BlueStore::_txc_apply_kv`（`BlueStore.cc:11360`） |
-| fsync 在哪 | `BlueStore::_kv_sync_thread`（`BlueStore.cc:11747`，看 `:11747`） |
-| RocksDB 侧 | `RocksDBStore::submit_transaction_sync`（`RocksDBStore.cc:1641`） |
-| BlueFS 侧 | `BlueFS::_fsync`（`BlueFS.cc:3808`）、`BlueFS::_flush_and_sync_log_core`（`BlueFS.cc:3808`） |
-| 真正落盘 | `KernelDevice::flush`（`KernelDevice.cc:521`） |
-| 客户端回包 | `PrimaryLogPG.cc:4495` 的 lambda |
+| 事务怎么建起来的 | `BlueStore::_txc_create`（`BlueStore.cc:_txc_create`） |
+| 一个 op 怎么变成写 | `BlueStore::_write`（`BlueStore.cc:_write`） |
+| aio 发了没 | `BlueStore::_txc_aio_submit`（`BlueStore.cc:_txc_aio_submit`） |
+| 状态机走到哪了 | `BlueStore::_txc_state_proc`（`BlueStore.cc:_txc_state_proc`） |
+| WAL 写在哪 | `BlueStore::_txc_apply_kv`（`BlueStore.cc:_txc_apply_kv`） |
+| fsync 在哪 | `BlueStore::_kv_sync_thread`（`BlueStore.cc:_kv_sync_thread`） |
+| RocksDB 侧 | `RocksDBStore::submit_transaction_sync`（`RocksDBStore.cc:submit_transaction_sync`） |
+| BlueFS 侧 | `BlueFS::_fsync`（`BlueFS.cc:_fsync`）、`BlueFS::_flush_and_sync_log_core`（`BlueFS.cc:_flush_and_sync_log_core`） |
+| 真正落盘 | `KernelDevice::flush`（`KernelDevice.cc:flush`） |
+| 客户端回包 | `PrimaryLogPG.cc:execute_ctx` 的 lambda |
 
 ### 7.10.5 源码里的测试
 
@@ -930,10 +930,10 @@ ls src/test/objectstore/
 | `store_test.cc` | 主测试，反复做 write → sync → 校验的循环 |
 | `test_deferred.cc` | **专门测 deferred write**，本章 §7.8 的行为验证从这里读起 |
 | `test_bluefs.cc` / `test_bluerocksenv.cc` | BlueFS 和 RocksDB Env 的行为 |
-| `allocator_replay_test.cc` | 重放 allocator 的 dump 日志（见 `allocator_replay_test.cc:383` 的注释） |
+| `allocator_replay_test.cc` | 重放 allocator 的 dump 日志（见 `allocator_replay_test.cc:replay_free_dump_and_apply` 的注释） |
 | `run_test_deferred.sh` | deferred 的测试脚本 |
 
-另外 `src/test/objectstore/store_test.cc:6841` 有一句注释提到
+另外 `src/test/objectstore/store_test.cc:OMapIterator` 有一句注释提到
 「FileStore 可能在两个活跃 iterator 之间死锁」——这是树里仅剩的
 两处 FileStore 提及之一，可以当成「这东西已经没人维护了」的旁证。
 
@@ -941,32 +941,32 @@ ls src/test/objectstore/
 
 - **v22 里「journal」有四层含义，命运不同**：
   FileStore 的 op journal 随 FileStore 一起删干净了
-  （`ObjectStore.cc:59-61`）；ObjectStore 的 journal 接口还在，
-  BlueStore 三个方法全返回 false（`BlueStore.h:1643-1645`）；
-  RocksDB WAL 在（`RocksDBStore.cc:1641-1646`）；
-  BlueFS metadata log 在（`BlueFS.cc:4991`）。
+  （`ObjectStore.cc:create`）；ObjectStore 的 journal 接口还在，
+  BlueStore 三个方法全返回 false（`BlueStore.h:BlueStore`）；
+  RocksDB WAL 在（`RocksDBStore.cc:submit_transaction_sync`）；
+  BlueFS metadata log 在（`BlueFS.cc:_flush_and_sync_log_core`）。
 - **`flush_journal` 这个 admin 命令还在，但是空转**
-  （`ObjectStore.h:254`，BlueStore 未覆盖，OSD 还不看返回值）。
+  （`ObjectStore.h:flush_journal`，BlueStore 未覆盖，OSD 还不看返回值）。
 - **ObjectStore 事务有三个回调**：`on_applied_sync`（可读，立即）、
   `on_applied`（可读，Finisher 线程）、`on_commit`（已持久化）。
-  契约写在 `src/os/Transaction.h:272-305`。
+  契约写在 `src/os/Transaction.h:Transaction`。
 - **一次 `queue_transactions` = 一个 BlueStore 事务 = 一个 RocksDB 事务**
-  （`BlueStore.cc:11155-11165`）。
-- **状态机 11 态**（`BlueStore_components.h:133-146`），
+  （`BlueStore.cc:queue_transactions`）。
+- **状态机 11 态**（`BlueStore_components.h:TransContext`），
   持久化相关的主干是 PREPARE → AIO_WAIT → IO_DONE → KV_QUEUED
   → KV_SUBMITTED → KV_DONE → FINISHING → DONE。
 - **提交有两条通道**（inline `_txc_apply_kv(txc, true)` vs
   `_kv_sync_thread`），但 **fsync 只有一处**：
-  `submit_transaction_sync`（`BlueStore.cc:11155`）。
+  `submit_transaction_sync`（`BlueStore.cc:submit_transaction_sync`）。
 - **落盘链路是三级**：RocksDB WAL → BlueFS 文件 + metadata log
-  → 块设备 `fdatasync`（`KernelDevice.cc:552`）。
-- **数据先、元数据后**：aio 全部完成才进 KV 提交（`BlueStore.cc:11155-11180`），
-  提交前还要 `bdev->flush()`（`:11155`）。顺序反了会读出脏数据。
+  → 块设备 `fdatasync`（`KernelDevice.cc:flush`）。
+- **数据先、元数据后**：aio 全部完成才进 KV 提交（`BlueStore.cc:_txc_state_proc`），
+  提交前还要 `bdev->flush()`（`BlueStore.cc:_kv_sync_thread`）。顺序反了会读出脏数据。
 - **deferred write 是唯一的例外**，靠 `PREFIX_DEFERRED` 记录兜底恢复；
-  「done」和「stable」是两回事（`BlueStore.cc:11155-11162`）。
-- **客户端的 ACK 挂在 `on_commit` 上**（`PrimaryLogPG.cc:1260-1271`），
+  「done」和「stable」是两回事（见上面的状态机）。
+- **客户端的 ACK 挂在 `on_commit` 上**（`PrimaryLogPG.cc:execute_ctx`），
   且要等**所有副本**都回 `CEPH_OSD_FLAG_ONDISK`
-  （`ReplicatedBackend.cc:738-764`）。
+  （`ReplicatedBackend.cc:do_repop_reply`）。
 
 下一章（[08 RADOS 对象语义：omap、快照、xattr、watch/notify](../../L3-object-semantics/learning-path/08-RADOS对象语义.md)）
 会讲 RADOS 的对象语义：omap、快照、xattr、watch/notify
@@ -976,28 +976,28 @@ ls src/test/objectstore/
 
 | 老文章里通常这么写 | v22（本树）实际是 |
 | --- | --- |
-| Ceph 有 journal 盘，`osd_journal` 指定路径 | **没有这个配置项**。FileStore 已删（`ObjectStore.cc:52-54`） |
+| Ceph 有 journal 盘，`osd_journal` 指定路径 | **没有这个配置项**。FileStore 已删（`ObjectStore.cc:create`） |
 | `osd_objectstore = filestore` 可用 | **起不来**。`ObjectStore::create` 直接返回 `nullptr` |
-| BlueStore 有自己的 journal 分区 | **没有**。`BlueStore.h:1643-1645` 三个接口全 false |
+| BlueStore 有自己的 journal 分区 | **没有**。`BlueStore.h:BlueStore` 三个接口全 false |
 | `bluestore_block_wal_path` 是 BlueStore 的 journal 盘 | **是 BlueFS 的 WAL 设备**（RocksDB WAL + BlueFS metadata log 落这儿） |
-| `ceph daemon osd.N flush_journal` 能强制刷盘 | **命令还在，但是空转**（`ObjectStore.h:787`，BlueStore 未覆盖） |
-| `ceph daemon osd.N dump_journal` 能看 journal 内容 | **接口在（`ObjectStore.h:789`），但没人调用它** |
-| 写顺序是「先写 journal，再写 data」 | **反了**。BlueStore 是**数据先、元数据后**（`BlueStore.cc:11089-11114`） |
-| 数据写完要 fsync 才算提交 | **元数据提交靠 WAL fsync**；数据靠 aio + `bdev->flush()`（`:11842`） |
+| `ceph daemon osd.N flush_journal` 能强制刷盘 | **命令还在，但是空转**（`ObjectStore.h:flush_journal`，BlueStore 未覆盖） |
+| `ceph daemon osd.N dump_journal` 能看 journal 内容 | **接口在（`ObjectStore.h:dump_journal`），但没人调用它** |
+| 写顺序是「先写 journal，再写 data」 | **反了**。BlueStore 是**数据先、元数据后**（`BlueStore.cc:_txc_state_proc`） |
+| 数据写完要 fsync 才算提交 | **元数据提交靠 WAL fsync**；数据靠 aio + `bdev->flush()`（`BlueStore.cc:_kv_sync_thread`） |
 | `on_commit` = 数据可读 | **`on_commit` = 已持久化**。可读是 `on_applied` / `on_applied_sync` |
-| 每个事务一次 fsync | **一批事务共用一次 fsync**（`synct` 逼出来的，`BlueStore.cc:11911` / `:11920`） |
-| `BlueStore::_txc_apply_kv` 里就 fsync 了 | **不在**。它在 `:11747` 只写 WAL，fsync 在 `_kv_sync_thread` |
+| 每个事务一次 fsync | **一批事务共用一次 fsync**（`synct` 逼出来的，`_kv_sync_thread`） |
+| `BlueStore::_txc_apply_kv` 里就 fsync 了 | **不在**。它只写 WAL，fsync 在 `_kv_sync_thread` |
 | `bluestore_sync_submit_transaction` 让提交变同步 | **只是把 WAL 写提前到调用方线程**，fsync 位置不变 |
-| `bluestore_sync_submit_transaction` 默认开 | **默认 false**（`global.yaml.in:5672-5677`） |
+| `bluestore_sync_submit_transaction` 默认开 | **默认 false**（`global.yaml.in`） |
 | BlueStore 有 `journal` 相关的 admin socket 子命令 | **没有**。BlueStore 不注册 admin socket，命令都在 OSD 侧 |
-| `BlueStore::flush_journal()` 有实现 | **不存在**。基类默认 `-EOPNOTSUPP`（`ObjectStore.h:787`） |
-| OSD 的 op 先落 op journal 才能回 ACK | **op journal 没了**。回 ACK 挂在 BlueStore 的 `on_commit`（`src/osd/PrimaryLogPG.cc:4495`） |
-| 副本回了 ACK 就算数 | **要 `CEPH_OSD_FLAG_ONDISK`**，表示副本自己也持久化了（`ReplicatedBackend.cc:738`） |
+| `BlueStore::flush_journal()` 有实现 | **不存在**。基类默认 `-EOPNOTSUPP`（`flush_journal`） |
+| OSD 的 op 先落 op journal 才能回 ACK | **op journal 没了**。回 ACK 挂在 BlueStore 的 `on_commit`（`src/osd/PrimaryLogPG.cc:execute_ctx`） |
+| 副本回了 ACK 就算数 | **要 `CEPH_OSD_FLAG_ONDISK`**，表示副本自己也持久化了（`ReplicatedBackend.cc:do_repop_reply`） |
 | 客户端 ACK = 数据已掉电安全 | **不等价**。ACK 只保证元数据 fsync；数据在设备易失缓存里仍可能丢 |
-| `PGTransaction` 就是 `ObjectStore::Transaction` | **两个类**。转换在 `PGBackend::generate_transaction()`（`ReplicatedBackend.cc:615`） |
-| `ObjectStore::Transaction::write` 直接写设备 | **它只是登记一条 op**（`Transaction.h:922`），真正写发生在 BlueStore 的 `_write`（`:922`） |
+| `PGTransaction` 就是 `ObjectStore::Transaction` | **两个类**。转换在 `PGBackend::generate_transaction()`（`ReplicatedBackend.cc:submit_transaction`） |
+| `ObjectStore::Transaction::write` 直接写设备 | **它只是登记一条 op**（`Transaction.h:write`），真正写发生在 BlueStore 的 `_write`（`BlueStore.cc:_write`） |
 | deferred write 是「缓存起来以后再写」 | **是**，而且它会**打破「数据先于元数据」**，靠 `PREFIX_DEFERRED` 记录恢复 |
-| deferred 的数据写完就能删记录 | **不行**。要等「stable」（设备 flush 过），见 `BlueStore.cc:11750-11757` |
+| deferred 的数据写完就能删记录 | **不行**。要等「stable」（设备 flush 过），见 `_kv_sync_thread` |
 | `bluestore_debug_omit_kv_commit` 会让数据也丢 | **只跳过 RocksDB 提交**。数据照写，只是元数据没了 |
 | `bluestore_bdev_fsync` 控制要不要 fsync | **这个配置项 v22 没有了**。`bdev-&gt;flush()` 是无条件调用的 |
 | BlueStore 的元数据落盘 = 写 BlueFS 的 metadata log | **还要先过 RocksDB WAL**。metadata log 是第三级，不是第一级 |

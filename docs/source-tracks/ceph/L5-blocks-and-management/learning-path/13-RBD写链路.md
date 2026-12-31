@@ -50,13 +50,13 @@ description: "一次 rbd 写是怎么变成一条 RADOS op 的？本章顺着 v2
   }
 ```
 
-（`src/librbd/ImageCtx.cc:434`）
+（`src/librbd/ImageCtx.cc:get_object_size`）
 
 `order` 是 2 的幂的对数。`order = 22` 意味着对象大小是 `1 << 22` = 4 MB。
 
 这个值存在镜像的 header 对象里（`cls_rbd` 的 `image_meta_t` 里，
-字段就叫 `order`，见 `src/cls/rbd/cls_rbd.cc:773`），
-打开镜像时读出来（`src/librbd/image/OpenRequest.cc:285`）。
+字段就叫 `order`，见 `src/cls/rbd/cls_rbd.cc:create`），
+打开镜像时读出来（`src/librbd/image/OpenRequest.cc:handle_v2_get_initial_metadata`）。
 
 所以一个 10 GB 的镜像，在 order=22 时是 2560 个对象。
 
@@ -115,7 +115,7 @@ struct Io {
 };
 ```
 
-（`src/librbd/api/Io.h:17-18`）
+（`src/librbd/api/Io.h:Io`）
 
 这个模板化的意义是：**同一份 API 代码既能服务普通镜像，也能服务迁移中的镜像**
 （迁移时镜像被换成一个特殊的 `ImageCtx` 子类，见 `src/librbd/migration/`）。
@@ -127,13 +127,13 @@ struct Io {
 
 | # | 位置 | 干什么 |
 | --- | --- | --- |
-| 1 | `rbd_write`（`src/librbd/librbd.cc:6265`） | C API 入口，组装 `bufferlist` |
-| 2 | `api::Io<>::write`（`src/librbd/api/Io.cc:59`） | 同步接口其实是异步接口的壳 |
-| 3 | `api::Io<>::aio_write`（`src/librbd/api/Io.cc:246`） | 造出 `ImageDispatchSpec::Write` 并 `send()` |
+| 1 | `rbd_write`（`src/librbd/librbd.cc:rbd_write`） | C API 入口，组装 `bufferlist` |
+| 2 | `api::Io<>::write`（`src/librbd/api/Io.cc:write`） | 同步接口其实是异步接口的壳 |
+| 3 | `api::Io<>::aio_write`（`src/librbd/api/Io.cc:aio_write`） | 造出 `ImageDispatchSpec::Write` 并 `send()` |
 | 4 | `io::ImageDispatcher`（`src/librbd/io/ImageDispatcher.cc`） | 按 spec 类型分派给具体实现 |
-| 5 | `io::WriteBlockImageDispatch::write`（`src/librbd/io/WriteBlockImageDispatch.cc:128`） | 处理写阻塞，然后 `process_io` |
-| 6 | `io::ObjectWriteRequest` → `AbstractObjectWriteRequest::write_object`（`src/librbd/io/ObjectRequest.cc:489`） | 先更新 object map，再写数据对象 |
-| 7 | `neorados::RADOS::execute_`（`src/neorados/RADOS.cc:986`）→ `Objecter::mutate`（`src/neorados/RADOS.cc:1011`） | 交给 RADOS——**从这里开始就是第 10 章的内容** |
+| 5 | `io::WriteBlockImageDispatch::write`（`src/librbd/io/WriteBlockImageDispatch.cc:write`） | 处理写阻塞，然后 `process_io` |
+| 6 | `io::ObjectWriteRequest` → `AbstractObjectWriteRequest::write_object`（`src/librbd/io/ObjectRequest.cc:write_object`） | 先更新 object map，再写数据对象 |
+| 7 | `neorados::RADOS::execute_`（`src/neorados/RADOS.cc:execute_`）→ `Objecter::mutate`（在 `execute_` 里调用） | 交给 RADOS——**从这里开始就是第 10 章的内容** |
 
 一句话版本：
 
@@ -164,7 +164,7 @@ rbd_write
     librados::IoCtx md_ctx;
 ```
 
-（`src/librbd/ImageCtx.h:120`、`123`、`124`）
+（`src/librbd/ImageCtx.h:rados_api`、`src/librbd/ImageCtx.h:data_ctx`、`src/librbd/ImageCtx.h:md_ctx`）
 
 | 成员 | 指向哪个池 | 放什么 |
 | --- | --- | --- |
@@ -178,7 +178,7 @@ rbd_write
     ObjectMap<ImageCtx> *object_map;
 ```
 
-（`src/librbd/ImageCtx.h:197`）
+（`src/librbd/ImageCtx.h:object_map`）
 
 所以 RBD 一次写会涉及**同一个池里的两个不同对象**——数据对象和 object map
 对象——这正是「写放大」的来源，下一节会展开。
@@ -202,7 +202,7 @@ extern "C" ssize_t rbd_write(rbd_image_t image, uint64_t ofs, size_t len,
 }
 ```
 
-（`src/librbd/librbd.cc:6265`）
+（`src/librbd/librbd.cc:rbd_write`）
 
 三件事：取 `ImageCtx`、把裸 buffer 包成 `bufferlist`、调 `api::Io`。
 
@@ -225,7 +225,7 @@ ssize_t Io<I>::write(
 }
 ```
 
-（`src/librbd/api/Io.cc:59`）
+（`src/librbd/api/Io.cc:write`）
 
 `C_SaferCond` 是 Ceph 的条件变量包装（`src/common/Cond.h`），
 `ctx.wait()` 会一直等到 `aio_comp` 回调被触发。
@@ -240,7 +240,7 @@ ssize_t Io<I>::write(
   }
 ```
 
-（`src/librbd/api/Io.cc:263`）
+（`src/librbd/api/Io.cc:aio_write`）
 
 `aio_write` 的核心是最后三行：
 
@@ -251,7 +251,7 @@ ssize_t Io<I>::write(
   req->send();
 ```
 
-（`src/librbd/api/Io.cc:270-273`）
+（`src/librbd/api/Io.cc:aio_write`）
 
 三个参数值得看：
 
@@ -267,7 +267,7 @@ ssize_t Io<I>::write(
     IMAGE_DISPATCH_LAYER_REFRESH,
   ```
 
-  （`src/librbd/io/Types.h:58-63`）
+  （`src/librbd/io/Types.h:ImageDispatchLayer`）
 
   这几层对应 `io/` 里的几个 dispatcher 包装：
   `QueueImageDispatch`（排队）、`QosImageDispatch`（限流）、
@@ -298,7 +298,7 @@ ssize_t Io<I>::write(
       ...
 ```
 
-（`src/librbd/io/ImageDispatchSpec.h:151`）
+（`src/librbd/io/ImageDispatchSpec.h:create_write`）
 
 `io::ImageDispatcher` 是一个 **visitor**，按 spec 的具体类型分派：
 
@@ -310,7 +310,7 @@ ssize_t Io<I>::write(
     bool operator()(ImageDispatchSpec::Flush& flush) const {
 ```
 
-（`src/librbd/io/ImageDispatcher.cc:39`、`63`、`99`）
+（`src/librbd/io/ImageDispatcher.cc:SendVisitor`，三处）
 
 这个 visitor 模式在这里解决了一个具体问题：**RBD 有五六种不同的写**
 （普通写、同写、零写、discard、compare-and-write），
@@ -336,7 +336,7 @@ bool WriteBlockImageDispatch<I>::write(
 }
 ```
 
-（`src/librbd/io/WriteBlockImageDispatch.cc:128`）
+（`src/librbd/io/WriteBlockImageDispatch.cc:write`）
 
 **注意它把 `image_extents` 和 `bl` 丢掉了** —— 它不关心写什么，
 只关心「现在能不能写」。
@@ -347,14 +347,14 @@ bool WriteBlockImageDispatch<I>::write(
 int WriteBlockImageDispatch<I>::block_writes() {
 ```
 
-（`src/librbd/io/WriteBlockImageDispatch.cc:49`）
+（`src/librbd/io/WriteBlockImageDispatch.cc:block_writes`）
 
 谁会阻塞写？全仓库只有两个地方调用 `block_writes`：
 
 | 调用点 | 场景 |
 | --- | --- |
-| `src/librbd/operation/EnableFeaturesRequest.cc:95` | **改镜像特性**（开/关 object map、layering、 journaling） |
-| `src/librbd/operation/SnapshotRollbackRequest.cc:124` | **回滚快照** |
+| `src/librbd/operation/EnableFeaturesRequest.cc:send_block_writes` | **改镜像特性**（开/关 object map、layering、 journaling） |
+| `src/librbd/operation/SnapshotRollbackRequest.cc:send_block_writes` | **回滚快照** |
 
 两个都是**元数据大改**。为什么必须阻塞写？
 
@@ -370,7 +370,7 @@ int WriteBlockImageDispatch<I>::block_writes() {
   image_ctx.io_image_dispatcher->unblock_writes();
 ```
 
-（`src/librbd/operation/SnapshotRollbackRequest.cc:100`）
+（`src/librbd/operation/SnapshotRollbackRequest.cc:SnapshotRollbackRequest`）
 
 这是 RBD 里**唯一**需要「写屏障」的地方。看懂了它，就看懂了
 「为什么 RBD 的元数据操作必须串行化」。
@@ -385,9 +385,9 @@ template <typename ImageCtxT = ImageCtx>
 class ObjectWriteRequest : public AbstractObjectWriteRequest<ImageCtxT> {
 ```
 
-（`src/librbd/io/ObjectRequest.h:261`）
+（`src/librbd/io/ObjectRequest.h:ObjectWriteRequest`）
 
-它继承自 `AbstractObjectWriteRequest`（`src/librbd/io/ObjectRequest.h:154`），
+它继承自 `AbstractObjectWriteRequest`（`src/librbd/io/ObjectRequest.h:AbstractObjectWriteRequest`），
 后者管的是**所有写类操作共有的流程**：先更新 object map，再写数据，
 处理 `-ENOENT` 时的 copyup。
 
@@ -406,7 +406,7 @@ class ObjectWriteRequest : public AbstractObjectWriteRequest<ImageCtxT> {
     }
 ```
 
-（`src/librbd/ImageCtx.cc:249-255`）
+（`src/librbd/ImageCtx.cc:ImageCtx`）
 
 `old_format` 是给老镜像（order ≤ 17，即对象 ≤ 128 KB）留的兼容格式
 （12 位而不是 16 位十六进制）。新镜像是 `rbd_data.<image_id>.<012x>` 这种形式。
@@ -424,10 +424,10 @@ std::string data_object_name(I* image_ctx, uint64_t object_no) {
 }
 ```
 
-（`src/librbd/Utils.h:156`）
+（`src/librbd/Utils.h:data_object_name`）
 
 注意 `format_string` 本身是**按镜像缓存的**（`ImageCtx` 的成员，
-`src/librbd/ImageCtx.h:163`）——所以拼名字不用每次格式化，
+`src/librbd/ImageCtx.h:format_string`）——所以拼名字不用每次格式化，
 直接 `snprintf` 到栈上就行。
 
 ### 块偏移怎么映射到对象
@@ -462,7 +462,7 @@ object map 记录「哪些对象有数据」，是一个 **BitVector\<2\>**—�
     m_object_map[object_no] = new_state;
 ```
 
-（`src/librbd/ObjectMap.h:59-63`）
+（`src/librbd/ObjectMap.h:set_state`）
 
 2 bit 能表示 4 种状态，实际用到的通常是 3 种：
 「不存在」「存在」「只有 header」（第三种用于 copyup 之后的中间态）。
@@ -490,7 +490,7 @@ object map 记录「哪些对象有数据」，是一个 **BitVector\<2\>**—�
         Context, &AbstractObjectWriteRequest<I>::handle_pre_write_object_map_update>(
 ```
 
-（`src/librbd/io/ObjectRequest.cc:461`）
+（`src/librbd/io/ObjectRequest.cc:pre_write_object_map_update`）
 
 写完 object map，才写数据：
 
@@ -501,7 +501,7 @@ void AbstractObjectWriteRequest<I>::handle_pre_write_object_map_update(int r) {
 }
 ```
 
-（`src/librbd/io/ObjectRequest.cc:475`）
+（`src/librbd/io/ObjectRequest.cc:handle_pre_write_object_map_update`）
 
 所以**一次 4 KB 的块写，产生的 RADOS op 数量是 2**：
 一次 object map 写（改几个 bit）+ 一次数据写。
@@ -519,7 +519,7 @@ void AbstractObjectWriteRequest<I>::handle_pre_write_object_map_update(int r) {
 
 ### object map 在哪个池
 
-在 **data pool** 里。`ImageCtx::object_map`（`src/librbd/ImageCtx.h:197`）
+在 **data pool** 里。`ImageCtx::object_map`（`src/librbd/ImageCtx.h:object_map`）
 和 `data_ctx` 指向同一个池的不同对象。
 
 所以一次写是**同一个池里的两个对象的写**——在 RADOS 层，
@@ -560,7 +560,7 @@ void AbstractObjectWriteRequest<I>::write_object() {
 }
 ```
 
-（`src/librbd/io/ObjectRequest.cc:489-518`）
+（`src/librbd/io/ObjectRequest.cc:write_object`）
 
 **注意 `neorados::WriteOp`** —— 这不是 legacy librados 的
 `librados::ObjectWriteOperation`。
@@ -584,7 +584,7 @@ void RADOS::execute_(Object o, IOContext _ioc, WriteOp _op,
     std::move(c), objver, osd_reqid_t{}, &trace, subsystem);
 ```
 
-（`src/neorados/RADOS.cc:986`、`1011`）
+（`src/neorados/RADOS.cc:execute_`）
 
 **`impl->objecter->mutate(...)`** —— 这就是第 10 章讲的
 `osdc::Objecter` 的 `mutate`。从这里往后，RBD 和 RADOS 就接上了：
@@ -614,7 +614,7 @@ RADOS 会返回 `-ENOENT` 而不是悄悄创建，RBD 据此触发 copyup：
       return;
 ```
 
-（`src/librbd/io/ObjectRequest.cc:527-530`）
+（`src/librbd/io/ObjectRequest.cc:handle_write_object`）
 
 ## 13.8 flush 到底 flush 了什么
 
@@ -635,7 +635,7 @@ int Io<I>::flush(I &image_ctx) {
 }
 ```
 
-（`src/librbd/api/Io.cc:197`）
+（`src/librbd/api/Io.cc:flush`）
 
 `aio_flush` 最后造的是 `create_flush` spec：
 
@@ -646,7 +646,7 @@ int Io<I>::flush(I &image_ctx) {
   req->send();
 ```
 
-（`src/librbd/api/Io.cc:546-549`）
+（`src/librbd/api/Io.cc:aio_flush`）
 
 ### 三种 flush 来源
 
@@ -655,7 +655,7 @@ enum FlushSource {
   FLUSH_SOURCE_USER,
 ```
 
-（`src/librbd/io/Types.h:33-34`）
+（`src/librbd/io/Types.h:FlushSource`）
 
 `FLUSH_SOURCE_USER` 是用户显式调的 `rbd_flush`。
 另外两种来源在枚举里继续（用户 flush 是第一种），
@@ -670,7 +670,7 @@ enum FlushSource {
   }
 ```
 
-（`src/librbd/io/WriteBlockImageDispatch.cc:189-191`）
+（`src/librbd/io/WriteBlockImageDispatch.cc:flush`）
 
 意思是：**这一层只处理用户发起的 flush**，
 其他来源的 flush 在更上面（`ImageDispatcher`）就被处理掉了，
@@ -714,7 +714,7 @@ RBD 支持**子镜像**：子镜像可以有一个父镜像，初始时子镜像
       return;
 ```
 
-（`src/librbd/io/ObjectRequest.cc:527-530`）
+（`src/librbd/io/ObjectRequest.cc:handle_write_object`）
 
 另一处触发点在读路径：
 
@@ -722,7 +722,7 @@ RBD 支持**子镜像**：子镜像可以有一个父镜像，初始时子镜像
   copyup();
 ```
 
-（`src/librbd/io/ObjectRequest.cc:453`）
+（`src/librbd/io/ObjectRequest.cc:pre_write_object_map_update`）
 
 ### copyup 做了什么
 
@@ -738,7 +738,7 @@ RBD 支持**子镜像**：子镜像可以有一个父镜像，初始时子镜像
     bool sent = image_ctx.object_map->template aio_update<Context>(
 ```
 
-（`src/librbd/io/CopyupRequest.cc:84`）
+（`src/librbd/io/CopyupRequest.cc:update_head`）
 
 注意 copyup **不是**「读父写子」的简单复制——
 它还要正确地维护 object map 的状态位，否则子镜像会以为自己拥有
@@ -801,10 +801,10 @@ gdb -p $(pgrep -f 'librbd|rbd' | head -1)
 
 | 断点 | 位置 | 看什么 |
 | --- | --- | --- |
-| `librbd::api::Io<librbd::ImageCtx>::aio_write` | `src/librbd/api/Io.cc:246` | 公开 API 入口 |
-| `librbd::io::WriteBlockImageDispatch<librbd::ImageCtx>::write` | `src/librbd/io/WriteBlockImageDispatch.cc:128` | 写路径的关口 |
-| `librbd::io::AbstractObjectWriteRequest<librbd::ImageCtx>::write_object` | `src/librbd/io/ObjectRequest.cc:489` | 造 RADOS op |
-| `neorados::RADOS::execute_` | `src/neorados/RADOS.cc:986` | 交给 Objecter |
+| `librbd::api::Io<librbd::ImageCtx>::aio_write` | `src/librbd/api/Io.cc:aio_write` | 公开 API 入口 |
+| `librbd::io::WriteBlockImageDispatch<librbd::ImageCtx>::write` | `src/librbd/io/WriteBlockImageDispatch.cc:write` | 写路径的关口 |
+| `librbd::io::AbstractObjectWriteRequest<librbd::ImageCtx>::write_object` | `src/librbd/io/ObjectRequest.cc:write_object` | 造 RADOS op |
+| `neorados::RADOS::execute_` | `src/neorados/RADOS.cc:execute_` | 交给 Objecter |
 
 在 `write_object` 里停住时，看这两个变量：
 
@@ -863,16 +863,16 @@ rados bench --no-cleanup -b 4096 --write 64 --pool pool1 write pool1/img1
 
 | 老文章里通常这么写 | v22 实际是 |
 | --- | --- |
-| `ImageCtx::write()` / `ImageCtx::aio_write()` | `api::Io<ImageCtx>::write()` / `aio_write()`（`src/librbd/api/Io.cc:59`/`246`） |
-| `class RBDObject` | **不存在**。对象级请求是 `io::ObjectRequest` 一族（`src/librbd/io/ObjectRequest.h:37`） |
+| `ImageCtx::write()` / `ImageCtx::aio_write()` | `api::Io<ImageCtx>::write()` / `aio_write()`（`src/librbd/api/Io.cc:write`/`src/librbd/api/Io.cc:aio_write`） |
+| `class RBDObject` | **不存在**。对象级请求是 `io::ObjectRequest` 一族（`src/librbd/io/ObjectRequest.h:ObjectRequest`） |
 | `class AioRequest` | **不存在**。拆成 `io::AioCompletion`（回调）+ `io::ImageDispatchSpec`（请求描述） |
 | `class BufferedWrite` | **不存在**。v22 的写没有客户端侧缓冲，直接进 RADOS |
-| `librbd::ObjectWriteOperation` | `neorados::WriteOp`（`src/librbd/io/ObjectRequest.cc:493`） |
+| `librbd::ObjectWriteOperation` | `neorados::WriteOp`（`src/librbd/io/ObjectRequest.cc:write_object`） |
 | `ImageCtx` 里全是实现 | `ImageCtx` 只剩 378 行头的句柄；实现搬到 `api/`、`io/`、`operation/` |
-| RBD 走 `librados::Objecter` | 走 `neorados::RADOS::execute_` → `osdc::Objecter::mutate`（`src/neorados/RADOS.cc:1011`） |
-| 对象名 `rbd_data.<id>.<object_no>` | 一样，但十六进制补齐到 16 位（老镜像是 12 位，`src/librbd/ImageCtx.cc:249-255`） |
+| RBD 走 `librados::Objecter` | 走 `neorados::RADOS::execute_` → `osdc::Objecter::mutate`（`src/neorados/RADOS.cc:execute_`） |
+| 对象名 `rbd_data.<id>.<object_no>` | 一样，但十六进制补齐到 16 位（老镜像是 12 位，`src/librbd/ImageCtx.cc:ImageCtx`） |
 | `rbd_commit` | `rbd_commit` 是 `rbd_flush` 的别名 |
-| object map 在 metadata pool | 在 **data pool**（`src/librbd/ImageCtx.h:197` 的 `object_map` 与 `:123` 的 `data_ctx` 同池） |
+| object map 在 metadata pool | 在 **data pool**（`src/librbd/ImageCtx.h:object_map` 的 `object_map` 与 `src/librbd/ImageCtx.h:data_ctx` 的 `data_ctx` 同池） |
 | 写缓冲由 `BufferedWrite` 管 | 写直接发 RADOS；顺序由 `io/QueueImageDispatch.cc` 保证 |
 
 ## 13.13 相关阅读与源码入口
@@ -880,12 +880,12 @@ rados bench --no-cleanup -b 4096 --write 64 --pool pool1 write pool1/img1
 | 想搞清楚 | 去读 |
 | --- | --- |
 | 公开 API 的形状 | `src/librbd/api/Io.h`、`src/librbd/api/Image.h` |
-| 写路径的骨架 | `src/librbd/api/Io.cc:246` → `src/librbd/io/ImageDispatchSpec.h:151` |
-| 写阻塞 | `src/librbd/io/WriteBlockImageDispatch.cc:49` |
-| 对象切分与命名 | `src/librbd/Utils.h:156`、`src/librbd/ImageCtx.cc:434` |
+| 写路径的骨架 | `src/librbd/api/Io.cc:aio_write` → `src/librbd/io/ImageDispatchSpec.h:create_write` |
+| 写阻塞 | `src/librbd/io/WriteBlockImageDispatch.cc:block_writes` |
+| 对象切分与命名 | `src/librbd/Utils.h:data_object_name`、`src/librbd/ImageCtx.cc:get_object_size` |
 | object map | `src/librbd/ObjectMap.h`、`src/librbd/ObjectMap.cc` |
 | copyup | `src/librbd/io/CopyupRequest.cc` |
-| neorados 的入口 | `src/neorados/RADOS.cc:986` |
+| neorados 的入口 | `src/neorados/RADOS.cc:execute_` |
 | RBD 的元数据在 RADOS 里长什么样 | `src/cls/rbd/cls_rbd.cc`（`image_meta_t`） |
 | 客户端 API 之后 | 第 10 章《librados 客户端库那一侧》 |
 
