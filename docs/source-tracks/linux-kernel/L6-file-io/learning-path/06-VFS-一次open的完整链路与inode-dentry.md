@@ -41,7 +41,7 @@ flowchart TD
     G["path_openat<br/>fs/namei.c:4996"]
     G --> H["path_init + link_path_walk<br/>fs/namei.c:2683 / fs/namei.c:2584"]
     H --> I["lookup_fast：RCU 快速查 dcache<br/>fs/namei.c:1849"]
-    H --> J["lookup_open → lookup_slow → i_op->lookup<br/>fs/namei.c:4437 / fs/namei.c:1935"]
+    H --> J["lookup_open → d_alloc_parallel → i_op->lookup<br/>fs/namei.c:4437 / fs/namei.c:4479"]
     G --> K["do_open<br/>fs/namei.c:4796"]
     K --> L["may_open → inode_permission<br/>fs/namei.c:4237 / fs/namei.c:628"]
     L --> M["vfs_open_consume → do_dentry_open<br/>fs/open.c:1124 / fs/open.c:939"]
@@ -607,8 +607,11 @@ static struct dentry *lookup_fast(struct nameidata *nd)
 
 ### 6.3.2 慢路径：问文件系统
 
-`lookup_fast` 没查到（或重验证失败），就落到 `lookup_open`（`fs/namei.c:4437`），
-最终走到 `lookup_slow`（`fs/namei.c:1935`）→ `__lookup_slow`（`fs/namei.c:1899`）：
+`lookup_fast` 没查到（或重验证失败），就落到 `lookup_open`（`fs/namei.c:4437`）。
+open 的**最后一段**走的是它自己那条路：`d_lookup`（`:4476`）→ `d_alloc_parallel`（`:4479`）
+→ `d_revalidate`（`:4486`）→ `dir_inode->i_op->lookup`（`:4536`）→ `d_lookup_done`（`:4538`），
+里面**没有** `lookup_slow`。`lookup_slow`（`fs/namei.c:1935`）→ `__lookup_slow`（`fs/namei.c:1899`）
+服务的是路径的**中间段**（`walk_component`，`:2288`）：
 
 ```c
 // fs/namei.c:1899-1933
@@ -780,6 +783,8 @@ dcache 是内核里的**名字缓存**：一张全局哈希表，把 `(父目录
 
 命中之后 `lookup_fast` 直接返回，全程不碰磁盘。
 **dentry 缓存把「一次目录项查找」从「一次 I/O」降到了「一次哈希」。**
+
+第二次 open 一定不问磁盘吗？[dentry 缓存命中](/labs/linux-kernel/#lookup)把存在、不存在、要重验证三种情况放在一起。
 这也是为什么「反复 open 同一个文件」比「open 一千个不同文件」快得多 ——
 后者每次都要走慢路径，而 dcache 的容量有限（dentry 太多会被回收，见下）。
 

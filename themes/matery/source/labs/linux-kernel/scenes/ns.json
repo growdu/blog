@@ -1,0 +1,32 @@
+{
+  "order": 18,
+  "series": "L09",
+  "name": "多层进程号",
+  "question": "同一个进程，从不同的 pid namespace 查它的号，得到什么？",
+  "options": [
+    "从宿主机 pid ns 查",
+    "从容器 pid ns 查",
+    "从更内层 pid ns 查"
+  ],
+  "control": {
+    "label": "进程所在的 pid ns 层级",
+    "min": 0,
+    "max": 2,
+    "initial": 1
+  },
+  "predict": "这次查到的号是？",
+  "answers": [
+    "4242",
+    "1",
+    "7",
+    "查不到"
+  ],
+  "hint": "pid_nr_ns 用查询方的 level 去索引 numbers[]；层级比进程深就没有对应槽位。",
+  "boundary": "一个进程对应一个 struct pid，numbers[] 每层一个槽位：宿主 4242、容器 1、更内层 7。只演示 pid_nr_ns 的取值，不模拟 alloc_pid 的分配、/proc/<pid>/status 的 NSpid 打印、pidfd 与 find_task_by_pid_ns；查询方只取祖先链上的 namespace。",
+  "code": [
+    "ns = 查询方所在的 pid namespace",
+    "if (ns->level > pid->level) return 0",
+    "upid = &pid->numbers[ns->level]",
+    "return upid->ns == ns ? upid->nr : 0"
+  ]
+}

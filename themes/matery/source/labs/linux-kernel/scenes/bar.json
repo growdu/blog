@@ -1,0 +1,33 @@
+{
+  "order": 9,
+  "series": "L05",
+  "name": "BAR 窗口背后是什么",
+  "question": "CPU 访问同一段 BAR 地址，落点是显存还是寄存器？",
+  "options": [
+    "BAR0 显存孔径",
+    "BAR2 门铃窗口",
+    "BAR5 寄存器窗口"
+  ],
+  "control": {
+    "label": "访问偏移（dword）",
+    "min": 0,
+    "max": 12,
+    "initial": 4
+  },
+  "predict": "这次访问最后落到哪里？",
+  "answers": [
+    "显存（VRAM）",
+    "显存里的门铃区",
+    "GPU 寄存器",
+    "BAR5 里的间接寄存器对"
+  ],
+  "hint": "BAR 只是窗口：背后是显存、门铃区还是寄存器只有驱动知道；偏移超出寄存器窗口长度时改走间接寄存器对。",
+  "boundary": "把三个窗口缩到能演示偏移检查：BAR0、BAR2 各 64 字节，BAR5 只有 32 字节（真实 BAR5 是 2 MB）。只走 amdgpu_device_rreg/wreg 的两条分支，不模拟 SR-IOV 的 KIQ 路径、D3cold 下读全 1、posted write 与 wmb/rmb、IP 块的段内偏移表和用户态 mmap。",
+  "code": [
+    "start,len,flags = pci_resource_*(dev, bar)",
+    "kaddr = ioremap_wc(aper) | doorbell.cpu_addr | ioremap(rmmio)",
+    "access = 写孔径 | writel(门铃) | readl/writel(rmmio + reg*4)",
+    "if reg*4 >= rmmio_size: 改走 index/data 间接访问",
+    "device answers: VRAM | 门铃区 | 寄存器"
+  ]
+}

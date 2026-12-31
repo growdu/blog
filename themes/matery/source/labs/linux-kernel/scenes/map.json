@@ -1,0 +1,34 @@
+{
+  "order": 1,
+  "series": "L01",
+  "name": "符号在不在内核里",
+  "question": "源码里搜到的函数，一定能在运行的内核里断到吗？",
+  "options": [
+    "CONFIG_EXT4_FS=y",
+    "CONFIG_EXT4_FS=m",
+    "CONFIG_EXT4_FS=n"
+  ],
+  "control": {
+    "label": "ext4.ko 是否已 insmod",
+    "min": 0,
+    "max": 1,
+    "initial": 1,
+    "step": 1
+  },
+  "predict": "ext4_file_write_iter 最终在哪？",
+  "answers": [
+    "在 vmlinux 里",
+    "在已加载的 ext4.ko 里",
+    "在 ext4.ko 里但没加载",
+    "连 ext4.ko 都不生成"
+  ],
+  "hint": "Makefile 里那一行 obj-$(CONFIG_EXT4_FS) 决定它编不编、编成什么。",
+  "boundary": "假定 CONFIG_KALLSYMS=y，只跟踪 ext4_file_write_iter 一个符号；不看 CONFIG_KALLSYMS_ALL 与 kptr_restrict 对地址列的影响，也不讨论模块依赖、版本校验和 modprobe 的加载失败原因。",
+  "code": [
+    "rg -n ext4_file_write_iter fs/ext4/file.c",
+    "obj-$(CONFIG_EXT4_FS) += ext4.o",
+    "insmod ext4.ko（只有 m 才生成了这个文件）",
+    "cat /proc/kallsyms | grep ext4_file_write_iter",
+    "gdb 里 b ext4_file_write_iter"
+  ]
+}

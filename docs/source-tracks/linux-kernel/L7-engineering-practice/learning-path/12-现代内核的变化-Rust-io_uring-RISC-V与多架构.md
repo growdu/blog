@@ -716,9 +716,11 @@ SYSCALL_DEFINE6(io_uring_enter, unsigned int, fd, u32, to_submit,
 
 | 条件 | 行为 |
 | --- | --- |
-| `ctx->flags & IORING_SETUP_SQPOLL` | 不真正提交，只负责**唤醒 SQPOLL 线程**或等它把队列排空 |
+| `ctx->flags & IORING_SETUP_SQPOLL` | 不真正提交，只负责**唤醒 SQPOLL 线程**，或等 SQ 环不再满（`io_sqpoll_wait_sq()`） |
 | `to_submit` 非零且非 SQPOLL | 加锁后调 `io_submit_sqes()`（`io_uring/io_uring.c` 第 2177 行）真正提交 |
 | `flags & IORING_ENTER_GETEVENTS` | 走 `io_cqring_wait()` 等完成事件 |
+
+环里放 4 个 SQE，enter 就一定提交 4 个吗？[提交环消费](/labs/linux-kernel/#io_uring)对照普通 ring 与 SQPOLL 两条路。
 
 `io_uring_register` 是个大分发器，`__io_uring_register()`（`io_uring/register.c` 第 800 行）
 里一个 switch 覆盖了 38 个注册 opcode：

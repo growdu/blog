@@ -55,6 +55,13 @@
 （HeapTuple 结构图 + UPDATE 流程图）的信号数因此各 +1。
 **已合入的文章不保证信号为 0**——规则是后加的，之前的稿子没按新规则重审。
 
+2026-12-30 正文行号清理之后，nginx 十六篇里有十四篇信号各 +1（`AIF-03`）：
+正文引用从 `path:行号` 改成了 `path:符号`，符号比行号长，把原本 190 多字的
+段落顶过了 200 字线（实测 201~263 字）。这是字数口径的变化，不是内容变差——
+按篇重审时顺手拆段就能销掉（`03 epoll 与事件循环` 清理冗余引用后已回到 0）。
+范围分类表的「逐合集分布」已按检查器实跑重算（nginx 4→18；
+linux-kernel 12→16 是此前就有的旧账，一并对齐）。
+
 > `FIG-01` 的判定原先会抖：算「一条流程多长」时由 `set` 的迭代顺序决定
 > DFS 从哪个框出发，而字符串哈希每进程随机 —— 同一棵树连跑四次，
 > warn 在 509 / 510 之间来回跳（`tools/review-check.py` 的 `_longest_path`）。
@@ -166,19 +173,19 @@ mermaid 渲染失败 **109 张，与 2026-11-17 的基线持平**
 | [一文读懂openguass dcf网络模块](source-tracks/distributed/L2-consensus/一文读懂openguass dcf网络模块.md) | distributed | 建议中 | 3 | 7 | 0 | 2 |
 | [03-epoll与事件循环](source-tracks/nginx/L2-event-model/learning-path/03-epoll与事件循环.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
 | [01-编译与代码地图](source-tracks/nginx/L1-getting-started/learning-path/01-编译与代码地图.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
-| [02-master与worker进程模型](source-tracks/nginx/L1-getting-started/learning-path/02-master与worker进程模型.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
-| [04-连接管理](source-tracks/nginx/L2-event-model/learning-path/04-连接管理.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
-| [05-内存池与slab分配器](source-tracks/nginx/L3-memory-and-buffers/learning-path/05-内存池与slab分配器.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
-| [06-buffer与chain](source-tracks/nginx/L3-memory-and-buffers/learning-path/06-buffer与chain.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
-| [07-指令解析](source-tracks/nginx/L4-configuration/learning-path/07-指令解析.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
-| [08-server与location的查找](source-tracks/nginx/L4-configuration/learning-path/08-server与location的查找.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
-| [09-请求解析](source-tracks/nginx/L5-http-protocol/learning-path/09-请求解析.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
-| [10-HTTP2与HTTP3](source-tracks/nginx/L5-http-protocol/learning-path/10-HTTP2与HTTP3.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
-| [11-upstream与轮询](source-tracks/nginx/L6-proxy-and-balancing/learning-path/11-upstream与轮询.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
-| [12-连接池与调度算法](source-tracks/nginx/L6-proxy-and-balancing/learning-path/12-连接池与调度算法.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
-| [13-静态文件与sendfile](source-tracks/nginx/L7-static-files-and-cache/learning-path/13-静态文件与sendfile.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
-| [14-文件缓存](source-tracks/nginx/L7-static-files-and-cache/learning-path/14-文件缓存.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
-| [15-stream代理](source-tracks/nginx/L8-stream-and-extensions/learning-path/15-stream代理.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
-| [16-DNS日志与编译期选项](source-tracks/nginx/L8-stream-and-extensions/learning-path/16-DNS日志与编译期选项.md) | nginx | 已合入 | 0 | 0 | 2 | 3 |
+| [02-master与worker进程模型](source-tracks/nginx/L1-getting-started/learning-path/02-master与worker进程模型.md) | nginx | 已合入 | 1 | 0 | 2 | 3 |
+| [04-连接管理](source-tracks/nginx/L2-event-model/learning-path/04-连接管理.md) | nginx | 已合入 | 1 | 0 | 2 | 3 |
+| [05-内存池与slab分配器](source-tracks/nginx/L3-memory-and-buffers/learning-path/05-内存池与slab分配器.md) | nginx | 已合入 | 1 | 0 | 2 | 3 |
+| [06-buffer与chain](source-tracks/nginx/L3-memory-and-buffers/learning-path/06-buffer与chain.md) | nginx | 已合入 | 1 | 0 | 2 | 3 |
+| [07-指令解析](source-tracks/nginx/L4-configuration/learning-path/07-指令解析.md) | nginx | 已合入 | 1 | 0 | 2 | 3 |
+| [08-server与location的查找](source-tracks/nginx/L4-configuration/learning-path/08-server与location的查找.md) | nginx | 已合入 | 1 | 0 | 2 | 3 |
+| [09-请求解析](source-tracks/nginx/L5-http-protocol/learning-path/09-请求解析.md) | nginx | 已合入 | 1 | 0 | 2 | 3 |
+| [10-HTTP2与HTTP3](source-tracks/nginx/L5-http-protocol/learning-path/10-HTTP2与HTTP3.md) | nginx | 已合入 | 1 | 0 | 2 | 3 |
+| [11-upstream与轮询](source-tracks/nginx/L6-proxy-and-balancing/learning-path/11-upstream与轮询.md) | nginx | 已合入 | 1 | 0 | 2 | 3 |
+| [12-连接池与调度算法](source-tracks/nginx/L6-proxy-and-balancing/learning-path/12-连接池与调度算法.md) | nginx | 已合入 | 1 | 0 | 2 | 3 |
+| [13-静态文件与sendfile](source-tracks/nginx/L7-static-files-and-cache/learning-path/13-静态文件与sendfile.md) | nginx | 已合入 | 1 | 0 | 2 | 3 |
+| [14-文件缓存](source-tracks/nginx/L7-static-files-and-cache/learning-path/14-文件缓存.md) | nginx | 已合入 | 1 | 0 | 2 | 3 |
+| [15-stream代理](source-tracks/nginx/L8-stream-and-extensions/learning-path/15-stream代理.md) | nginx | 已合入 | 1 | 0 | 2 | 3 |
+| [16-DNS日志与编译期选项](source-tracks/nginx/L8-stream-and-extensions/learning-path/16-DNS日志与编译期选项.md) | nginx | 已合入 | 1 | 0 | 2 | 3 |
 | [审校：年度信：2026，一封来自 ChatGPT 的信](source-tracks/reflections/L1-annual-letters/2026-chatgpt.md) | reflections | 已合入 | 0 | 0 | 0 | 6 |
 | [审校：年度信：2026，一封来自 GLM 的信](source-tracks/reflections/L1-annual-letters/2026-glm.md) | reflections | 已合入 | 0 | 0 | 2 | 6 |

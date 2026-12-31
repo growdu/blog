@@ -30,7 +30,7 @@ description: "nginx 的心脏长什么样：worker 的事件循环如何醒来�
 
 master 只做三件事：读配置、fork worker、发信号。真正干活的是 worker，全部工作写在
 `src/os/unix/ngx_process_cycle.c` 的 `ngx_worker_process_cycle()` 里，循环体短得
-出奇（`src/os/unix/ngx_process_cycle.c:749-751`）：
+出奇（`src/os/unix/ngx_process_cycle.c:ngx_worker_process_cycle`）：
 
 ```c
 // src/os/unix/ngx_process_cycle.c:749-751
@@ -61,8 +61,7 @@ master 只做三件事：读配置、fork worker、发信号。真正干活的�
 ## 3.2 骨架：`ngx_process_events_and_timers()` 的七步
 
 函数名已经说明了职责：**处理事件 + 处理定时器**。前半段算出这次能睡多久
-（`src/event/ngx_event.c:204-217`），后半段是真正干活的部分
-（`src/event/ngx_event.c:252-264`）：
+（`src/event/ngx_event.c:ngx_process_events_and_timers`），后半段是真正干活的部分：
 
 ```c
 // src/event/ngx_event.c:252-264
@@ -82,15 +81,15 @@ master 只做三件事：读配置、fork worker、发信号。真正干活的�
 ```
 
 
-| # | 做什么 | 在哪 | 为什么这么排 |
-| --- | --- | --- | --- |
-| 1 | 查定时器树算睡眠时长 | `src/event/ngx_event.c:205` | 睡多久取决于最近的那个定时器（那棵树见 3.3） |
-| 2 | 抢 accept mutex | `src/event/ngx_event.c:224` | 多 worker 共享监听 fd 时要排队 |
-| 3 | 处理 next 队列，超时改成 0 | `src/event/ngx_event.c:241` | 有活要干就别睡了 |
-| 4 | `ngx_process_events()` 去睡 | `src/event/ngx_event.c:248` | `epoll_wait()` 在这里 |
-| 5 | 处理 accept 事件队列 | `src/event/ngx_event.c:255` | accept 单独一个队列，优先级高 |
-| 6 | 释放 accept mutex | `src/event/ngx_event.c:258` | accept 做完就还锁 |
-| 7 | 过期定时器 + 处理普通队列 | `src/event/ngx_event.c:261` | 收尾 |
+| # | 做什么 | 为什么这么排 |
+| --- | --- | --- |
+| 1 | 查定时器树算睡眠时长 | 睡多久取决于最近的那个定时器（那棵树见 3.3） |
+| 2 | 抢 accept mutex | 多 worker 共享监听 fd 时要排队 |
+| 3 | 处理 next 队列，超时改成 0 | 有活要干就别睡了 |
+| 4 | `ngx_process_events()` 去睡 | `epoll_wait()` 在这里 |
+| 5 | 处理 accept 事件队列 | accept 单独一个队列，优先级高 |
+| 6 | 释放 accept mutex | accept 做完就还锁 |
+| 7 | 过期定时器 + 处理普通队列 | 收尾 |
 
 表里有三个词第一次出现，先说清楚：
 
@@ -119,35 +118,35 @@ master 只做三件事：读配置、fork worker、发信号。真正干活的�
 
 nginx 没有 `timerfd`，没有 `timer_create`，没有独立的定时器线程。它的定时器
 就是**一棵按到期时间排序的红黑树**，根在 `ngx_event_timer_rbtree`
-（`src/event/ngx_event_timer.c:13`）。
+（`src/event/ngx_event_timer.c:ngx_event_timer_rbtree`）。
 
 树上的节点不是独立结构体，而是**内嵌在 `ngx_event_t` 里的
-`ngx_rbtree_node_t`**（`src/event/ngx_event.h:97`）——一个连接本来就有
+`ngx_rbtree_node_t`**（`src/event/ngx_event.h:ngx_event_s`）——一个连接本来就有
 read/write 两个事件，定时器直接长在事件上，不要时整个事件一起释放。
 
 ### 3.3.1 挂上去与问「能睡多久」
 
 `ngx_add_timer()` 是 `ngx_event_add_timer()` 的宏别名
-（`src/event/ngx_event.h:381`），本体是个 `static ngx_inline`。
+（`src/event/ngx_event.h:ngx_add_timer`），本体是个 `static ngx_inline`。
 
 它先算到期时刻 `key = ngx_current_msec + timer`，再和旧的到期时间比一比：
 差值绝对值不到 `NGX_TIMER_LAZY_DELAY` 就**直接用旧的，不动树**
-（`src/event/ngx_event_timer.h:66-73`）。
+（`src/event/ngx_event_timer.h:ngx_event_add_timer`）。
 
-`NGX_TIMER_LAZY_DELAY` 是 300 毫秒（`src/event/ngx_event_timer.h:19`）。对绝大多数连接
+`NGX_TIMER_LAZY_DELAY` 是 300 毫秒（`src/event/ngx_event_timer.h:NGX_TIMER_LAZY_DELAY`）。对绝大多数连接
 来说「早 300ms 触发」和「晚 300ms 触发」没区别，但省掉了一次红黑树的删除加插入。
 高并发短连接场景下这个优化很值钱。
 
 反过来，「能睡多久」只有一句复杂度：红黑树的最小值就是最先到期的定时器
-（`src/event/ngx_event_timer.c:38-50`）。树空返回 `NGX_TIMER_INFINITE`
+（`src/event/ngx_event_timer.c:ngx_event_find_timer`）。树空返回 `NGX_TIMER_INFINITE`
 （永远阻塞在 `epoll_wait()` 里）；返回 0 表示**已经有过期的了**，
 这次 `epoll_wait()` 超时参数是 0，**不睡，立刻回去干活**。
 
 ### 3.3.2 收掉
 
-`ngx_event_expire_timers()`（`src/event/ngx_event_timer.c:53-96`）是一个 while
+`ngx_event_expire_timers()`（`src/event/ngx_event_timer.c:ngx_event_expire_timers`）是一个 while
 循环，把**所有**已到期的定时器在这一轮里清掉。摘出来之后做两件事：清 `timer_set`，
-置 `timedout`，然后调 handler（`src/event/ngx_event_timer.c:90-94`）：
+置 `timedout`，然后调 handler：
 
 ```c
 // src/event/ngx_event_timer.c:90-94
@@ -183,8 +182,8 @@ nginx 的主路径用水平触发。代价是同一批数据会被重复通知�
 上层只认 `ngx_add_event()` 这种抽象动作，具体落到哪个系统调用由后端决定。
 
 epoll 后端初始化时把这排指针装到全局
-（`src/event/modules/ngx_epoll_module.c:369-377`），同时设好 `ngx_event_flags` ——
-这几个 bit 是事件层的「方言表」（`src/event/ngx_event.h:179-213`）：
+（`src/event/modules/ngx_epoll_module.c:ngx_epoll_init`），同时设好 `ngx_event_flags` ——
+这几个 bit 是事件层的「方言表」（`src/event/ngx_event.h:NGX_USE_LEVEL_EVENT`）：
 
 | 标志 | 值 | 含义 |
 | --- | --- | --- |
@@ -193,7 +192,7 @@ epoll 后端初始化时把这排指针装到全局
 | `NGX_USE_GREEDY_EVENT` | `0x20` | 必须一直读到 `EAGAIN` 为止——epoll |
 | `NGX_USE_EPOLL_EVENT` | `0x40` | 后端是 epoll |
 
-`NGX_USE_GREEDY_EVENT` 的实际影响在 `src/os/unix/ngx_recv.c:173-177`：读到的字节数
+`NGX_USE_GREEDY_EVENT` 的实际影响在 `src/os/unix/ngx_recv.c:ngx_unix_recv`：读到的字节数
 少于请求的字节数，**不**说明读空了 —— 只有 `EAGAIN` 能证明读空，所以 epoll 路径下
 `rev->ready` 不会被清掉。
 
@@ -218,17 +217,17 @@ epoll 后端初始化时把这排指针装到全局
 那就用 `EPOLL_CTL_MOD` 把新方向**并进去**（`events |= prev`）。
 
 注册的事件掩码来自 `NGX_READ_EVENT` / `NGX_WRITE_EVENT`，在 epoll 平台上是
-`EPOLLIN|EPOLLRDHUP` 和 `EPOLLOUT`（`src/event/ngx_event.h:327-328`）。
+`EPOLLIN|EPOLLRDHUP` 和 `EPOLLOUT`（`src/event/ngx_event.h:NGX_READ_EVENT`）。
 
 **注意里面没有 `EPOLLET`。** 也就是说 **nginx 的 epoll 主路径是水平触发**：
 数据没读完，内核还会一直报，nginx 读一次处理不完，原样还回去即可。
 
 `ee.data.ptr` 存的是**连接指针 | instance 位**
-（`src/event/modules/ngx_epoll_module.c:620-621`），把指针塞进 `void *` 省掉了「fd →
+（`src/event/modules/ngx_epoll_module.c:ngx_epoll_add_event`），把指针塞进 `void *` 省掉了「fd →
 connection」的一次查表；多出来的最低位是 `instance`，用来识别过期事件（见 3.5.1）。
 
-注销走 `ngx_epoll_del_event()`（`src/event/modules/ngx_epoll_module.c:642-697`），
-有一处**优化**（`src/event/modules/ngx_epoll_module.c:657-660`）。
+注销走 `ngx_epoll_del_event()`（`src/event/modules/ngx_epoll_module.c:ngx_epoll_del_event`），
+有一处**优化**。
 
 关连接时内核本来就会把 fd 从 epoll 队列里摘掉，所以 nginx 不多做一次
 `EPOLL_CTL_DEL` 系统调用，只把 `active` 位清掉。
@@ -237,7 +236,7 @@ connection」的一次查表；多出来的最低位是 `instance`，用来识�
 
 上面说的 `ngx_epoll_add_event()` 是水平触发。但 nginx 还有另一个函数
 `ngx_epoll_add_connection()`，走 `ngx_add_conn` 这条抽象动作
-（`src/event/ngx_event.h:376`）：
+（`src/event/ngx_event.h:ngx_add_conn`）：
 
 ```c
 // src/event/modules/ngx_epoll_module.c:703-706
@@ -248,19 +247,19 @@ connection」的一次查表；多出来的最低位是 `instance`，用来识�
 ```
 
 **这里是边缘触发**（`EPOLLET`），而且读写一次性全注册。这条路径用在**主动连出去**
-的连接上 —— 比如 nginx 反代后端时（`src/event/ngx_event_connect.c:212-216`）。
+的连接上 —— 比如 nginx 反代后端时（`src/event/ngx_event_connect.c:ngx_event_connect_peer`）。
 边缘触发只在状态变化时通知一次，所以必须一次把读和写都注册上，并假设「通知到了
 就一定有事可做」。
 
 > **坑**：别被 `NGX_USE_CLEAR_EVENT` 的注释误导 ——
-> `src/event/ngx_event.h:187-191` 那句「notifies only the changes and an initial
+> 那句「notifies only the changes and an initial
 > level」描述的是 **kqueue 的 EV_CLEAR 语义**，被 epoll 借用了同一个 flag 名。
 > 它对 epoll 的含义是「收到通知后需要重新注册」，与**触发模式**是两回事。
 
 ## 3.5 一次 `epoll_wait()` 返回之后发生了什么
 
 `ngx_epoll_process_events()` 是后端的 `ngx_process_events()` 实现，先睡
-（`src/event/modules/ngx_epoll_module.c:794-834`）：
+（`src/event/modules/ngx_epoll_module.c:ngx_epoll_process_events`）：
 
 | 情况 | `events` | nginx 怎么办 |
 | --- | --- | --- |
@@ -274,7 +273,7 @@ connection」的一次查表；多出来的最低位是 `instance`，用来识�
 ### 3.5.1 先剔除过期事件
 
 拿到 `event_list` 之后逐条处理，第一件事是**剔除过期事件**
-（`src/event/modules/ngx_epoll_module.c:836-854`）：把 `data.ptr` 里的指针和
+（`src/event/modules/ngx_epoll_module.c:ngx_epoll_process_events`）：把 `data.ptr` 里的指针和
 `instance` 位拆开。
 
 如果 `c->fd == -1` 或者 `rev->instance` 和当初注册进去的那个对不上，
@@ -285,17 +284,17 @@ connection」的一次查表；多出来的最低位是 `instance`，用来识�
 不去重，第 50 条就会被派发到**一个已经释放掉的连接上**，经典 use-after-free。
 
 解法就是那个 `instance` 位：`ngx_get_connection()` 每次复用连接时把
-`rev->instance` **取反**（`src/core/ngx_connection.c:1257-1258`），注册时把当时的
+`rev->instance` **取反**（`src/core/ngx_connection.c:ngx_get_connection`），注册时把当时的
 instance 塞进指针最低位，派发时对比，**对不上就是过期事件，扔掉**。
 
 ### 3.5.2 再把事件派发出去
 
 `EPOLLERR` / `EPOLLHUP` 不会单独触发 read/write handler，nginx 强行把它们并进
-`EPOLLIN|EPOLLOUT`（`src/event/modules/ngx_epoll_module.c:862-873`）。
+`EPOLLIN|EPOLLOUT`（`src/event/modules/ngx_epoll_module.c:ngx_epoll_process_events`）。
 
 这样至少有一个活着的 handler 会被调用，它内部再 `getsockopt(SO_ERROR)`
 拿真正的错误码。然后是读事件的派发
-（`src/event/modules/ngx_epoll_module.c:891-902`）：
+（`src/event/modules/ngx_epoll_module.c:ngx_epoll_process_events`）：
 
 ```c
 // src/event/modules/ngx_epoll_module.c:891-902
@@ -313,12 +312,12 @@ instance 塞进指针最低位，派发时对比，**对不上就是过期事件
             }
 ```
 
-写事件几乎一样（`src/event/modules/ngx_epoll_module.c:905-932`），同样要求
+写事件几乎一样（`src/event/modules/ngx_epoll_module.c:ngx_epoll_process_events`），同样要求
 `&& wev->active`：**只有当前处于「已注册」状态的事件才会被派发**。这是水平触发
 的必然要求 —— 一个 nginx 主动关掉读兴趣的连接，即使内核还报可读，
 nginx 也不会去处理它。
 
-`flags & NGX_POST_EVENTS` 什么时候是开的？看 `src/event/ngx_event.c:219-239`：
+`flags & NGX_POST_EVENTS` 什么时候是开的？看 `src/event/ngx_event.c:ngx_process_events_and_timers`：
 多 worker 共享监听套接字时（`accept_mutex on`），一旦抢到锁就置上这个 flag，
 于是所有事件**先入队、后统一处理**。
 
@@ -326,7 +325,7 @@ nginx 也不会去处理它。
 不排队的话它会一路同步处理完，别人只能干等。
 
 入队之后由 `ngx_event_process_posted()`
-（`src/event/ngx_event_posted.c:18-36`）统一执行，它被调**两次** —— 一次处理
+（`src/event/ngx_event_posted.c:ngx_event_process_posted`）统一执行，它被调**两次** —— 一次处理
 accept 队列，一次处理普通队列，分开是为了让 accept 优先。
 
 ## 3.6 `ngx_event_t`：一串标志位各是什么意思
@@ -334,11 +333,11 @@ accept 队列，一次处理普通队列，分开是为了让 accept 优先。
 前面几节反复出现 `rev->ready`、`wev->active`、`ev->timedout`——它们都是
 `ngx_event_t` 上的位标志。这节把它们一次讲全。
 
-事件层的核心结构体是 `ngx_event_t`（`src/event/ngx_event.h:19-67`），它只有一个
+事件层的核心结构体是 `ngx_event_t`（`src/event/ngx_event.h:ngx_event_s`），它只有一个
 `void *data` 加上一堆位标志。
 
 为什么全是位标志？因为 `ngx_event_t` 是**按数量预分配**的 ——
-`worker_connections` 有多少就有多少个（`src/event/ngx_event.c:758-768`），
+`worker_connections` 有多少就有多少个（`src/event/ngx_event.c:ngx_event_process_init`），
 把状态压成 bit，内存才省得下来。关键标志逐个拆解：
 
 | 标志 | 含义 | 谁写它 |
@@ -366,11 +365,11 @@ accept 队列，一次处理普通队列，分开是为了让 accept 优先。
 > **坑：`delayed` 不在 `ngx_handle_read_event()` 里**
 >
 > `delayed` 的语义是「**这次事件被推迟处理了**」，典型场景是限速：
-> `src/http/ngx_http_write_filter_module.c:274-277` 在超出 `limit_rate`
+> `src/http/ngx_http_write_filter_module.c:ngx_http_write_filter` 在超出 `limit_rate`
 > 时把 `c->write->delayed = 1` 并挂一个定时器。
 > 而 `ngx_handle_read_event()` **完全不看 `delayed`** —— 它只认 `active` 和 `ready`。
 >
-> `delayed` 真正起作用的地方在调用方，比如 `src/event/ngx_event_pipe.c:71-78`：
+> `delayed` 真正起作用的地方在调用方，比如 `src/event/ngx_event_pipe.c:ngx_event_pipe`：
 > 「如果这个事件被推迟了，就不要用常规的读超时去管它」——
 > 推迟期间的超时由推迟它的那段逻辑自己负责。
 
@@ -378,7 +377,7 @@ accept 队列，一次处理普通队列，分开是为了让 accept 优先。
 
 handler 处理完之后，往往要决定「还要不要继续监听这个方向」。这就是
 `ngx_handle_read_event()` / `ngx_handle_write_event()` 的职责。epoll 分支
-（`src/event/ngx_event.c:286-294`）：
+（`src/event/ngx_event.c:ngx_handle_read_event`）：
 
 ```c
 // src/event/ngx_event.c:286-294
@@ -397,7 +396,7 @@ handler 处理完之后，往往要决定「还要不要继续监听这个方向
 的含义是「通知一次就清，得重新注册」。所以 kqueue 和 epoll 在这里一样 —— 只有在
 **「没注册（`!active`）而且不 ready（说明确实想继续读）」**时才 add。
 
-写方向多一个 `lowat`（`src/event/ngx_event.c:364-377`），是「发送缓冲区剩余空间
+写方向多一个 `lowat`（`src/event/ngx_event.c:ngx_handle_write_event`），是「发送缓冲区剩余空间
 小于 `lowat` 字节时不要急着写」的水位线。`send_lowat` 在 kqueue 上是
 `NOTE_LOWAT`，epoll 没有对应实现。
 
@@ -407,7 +406,7 @@ add** 一次即可。
 
 ## 3.8 小结
 
-- worker 的循环只有一件事：`ngx_process_events_and_timers()`（`src/event/ngx_event.c:195`）。
+- worker 的循环只有一件事：`ngx_process_events_and_timers()`（`src/event/ngx_event.c:ngx_process_events_and_timers`）。
 - 一轮七步：算睡眠时长 → 抢 accept mutex → 处理 next 队列 → 睡 →
   处理 accept 队列 → 放锁 → 过期定时器 + 处理普通队列。
 - **定时器不是「先处理」，是「先查询、后过期」**：查询决定 `epoll_wait()` 睡多久。

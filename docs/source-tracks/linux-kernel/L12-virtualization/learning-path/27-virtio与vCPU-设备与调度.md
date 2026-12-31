@@ -371,6 +371,8 @@ static bool virtqueue_kick_prepare_split(struct vring_virtqueue *vq)
 
 「要不要 kick」的判断走两条路：协商了 `EVENT_IDX` 就用 `vring_need_event` 精确算（`new` 和 `old` 之间有没有跨过 host 写下的事件索引），否则看 host 有没有设 `VRING_USED_F_NO_NOTIFY`。
 
+攒一个包和攒两个包，宿主都会被叫醒吗？在[要不要敲门铃](/labs/linux-kernel/#virtio)里改本批个数，并换一种宿主约定。
+
 外面一层：
 
 ```c

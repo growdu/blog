@@ -1,0 +1,32 @@
+{
+  "order": 2,
+  "series": "L02",
+  "name": "寻找 PID 1 的程序",
+  "question": "根文件系统里缺了 /sbin/init，启动一定会中止吗？",
+  "options": [
+    "默认搜索",
+    "指定 init=/sbin/init"
+  ],
+  "control": {
+    "label": "按尝试顺序，前几个程序不可执行",
+    "min": 0,
+    "max": 4,
+    "initial": 1
+  },
+  "predict": "PID 1 最终执行什么？",
+  "answers": [
+    "/sbin/init",
+    "/etc/init",
+    "/bin/init",
+    "/bin/sh",
+    "panic"
+  ],
+  "hint": "显式指定 init= 失败时，不继续搜索默认候选。",
+  "boundary": "根文件系统已就绪，跳过 initramfs 的 /init，没有 CONFIG_DEFAULT_INIT。只考察能否成功 exec，不讨论程序后续退出。",
+  "code": [
+    "paths = explicit ? [init] : defaults",
+    "for path in paths: try exec",
+    "on success: enter userspace",
+    "no usable init: panic"
+  ]
+}

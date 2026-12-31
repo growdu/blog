@@ -467,6 +467,8 @@ abort:
 
 比较是 `points < oc->chosen_points` 就跳过，所以**同分时后扫到的胜出**。
 
+占用最多的进程一定被杀吗？在[谁最该被杀](/labs/linux-kernel/#oom)里只改缓存的 oom_score_adj，看选人怎么翻转。
+
 ## 21.7 select_bad_process：全局与 memcg 两条扫描路
 
 ```

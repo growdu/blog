@@ -56,7 +56,7 @@ HTTP/3:    QUIC 连接 ═╤═ stream 1
 **关键洞察**：HTTP/2 和 HTTP/3 的请求处理**几乎共用同一套 HTTP 语义代码**。
 
 HTTP/2 在 `src/http/v2/`，HTTP/3 在 `src/http/v3/`，但它们最终都调用同一个
-`ngx_http_process_request()`（`src/http/ngx_http_request.c:2126`）。
+`ngx_http_process_request()`（`src/http/ngx_http_request.c:ngx_http_process_request`）。
 
 也就是说，**location 查找、上游、内容处理这些逻辑是共享的**，
 两套协议各自只负责「把字节变成 `ngx_http_request_t`」这一段。
@@ -76,7 +76,7 @@ HTTP/2 在 `src/http/v2/`，HTTP/3 在 `src/http/v3/`，但它们最终都调用
 HTTP/2 的第一个字节是一段固定的前言
 `PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n`。
 nginx 在 `ngx_http_wait_request_handler()`
-（`src/http/ngx_http_request.c:377`）里做嗅探，
+（`src/http/ngx_http_request.c:ngx_http_wait_request_handler`）里做嗅探，
 嗅探代码在这段的末尾：
 
 ```c
@@ -105,11 +105,11 @@ nginx 在 `ngx_http_wait_request_handler()`
 ```
 
 **注意 `!hc->ssl`** —— 走 TLS 时不做嗅探，
-因为 ALPN 协商已经确定了协议（`src/http/ngx_http_request.c:853`）。
+因为 ALPN 协商已经确定了协议（`src/http/ngx_http_request.c:ngx_http_ssl_handshake_handler`）。
 
 ### 10.2.2 连接的建立
 
-`ngx_http_v2_init()`（`src/http/v2/ngx_http_v2.c:205`）干的事：
+`ngx_http_v2_init()`（`src/http/v2/ngx_http_v2.c:ngx_http_v2_init`）干的事：
 
 ```c
 // src/http/v2/ngx_http_v2.c:287-296
@@ -142,7 +142,7 @@ nginx 在 `ngx_http_wait_request_handler()`
 ### 10.2.3 帧状态机
 
 帧类型到处理器的映射是一张**函数指针表**
-（`src/http/v2/ngx_http_v2.c:187`）：
+（`src/http/v2/ngx_http_v2.c:ngx_http_v2_frame_states`）：
 
 ```c
 // src/http/v2/ngx_http_v2.c:187-198
@@ -161,7 +161,7 @@ static ngx_http_v2_handler_pt ngx_http_v2_frame_states[] = {
 ```
 
 10 种帧类型，**下标就是帧类型号**。分派在 `ngx_http_v2_state_head()`
-（`src/http/v2/ngx_http_v2.c:883`）：
+（`src/http/v2/ngx_http_v2.c:ngx_http_v2_state_head`）：
 
 ```c
 // src/http/v2/ngx_http_v2.c:883-919
@@ -204,7 +204,7 @@ ngx_http_v2_state_head(ngx_http_v2_connection_t *h2c, u_char *pos, u_char *end)
 }
 ```
 
-**9 字节帧头**（`NGX_HTTP_V2_FRAME_HEADER_SIZE`，`src/http/v2/ngx_http_v2.h:27`）：
+**9 字节帧头**（`NGX_HTTP_V2_FRAME_HEADER_SIZE`，`src/http/v2/ngx_http_v2.h:NGX_HTTP_V2_FRAME_HEADER_SIZE`）：
 3 字节长度 + 1 字节类型 + 1 字节标志 + 4 字节 stream id。
 
 整个状态机是这样转的：
@@ -243,17 +243,17 @@ ngx_http_v2_state_head(ngx_http_v2_connection_t *h2c, u_char *pos, u_char *end)
 ```
 
 **载荷不完整怎么办**：`ngx_http_v2_state_save()`
-（`src/http/v2/ngx_http_v2.c:2670`）把当前状态和已读的那点字节
+（`src/http/v2/ngx_http_v2.c:ngx_http_v2_state_save`）把当前状态和已读的那点字节
 存进 `h2c->state.buffer`（16 字节，`NGX_HTTP_V2_STATE_BUFFER_SIZE`），
 返回去等下一次可读事件。
 
-下次进来先把这 16 字节拼回去（`src/http/v2/ngx_http_v2.c:397`：
+下次进来先把这 16 字节拼回去（`src/http/v2/ngx_http_v2.c:ngx_http_v2_read_handler`：
 `end = ngx_cpymem(p, h2c->state.buffer, h2c->state.buffer_used);`）。
 
 ### 10.2.4 stream：多路复用的落点
 
 **多路复用的核心是 `ngx_http_v2_stream_t`**
-（`src/http/v2/ngx_http_v2.h:183`）：
+（`src/http/v2/ngx_http_v2.h:ngx_http_v2_stream_s`）：
 
 ```c
 // src/http/v2/ngx_http_v2.h:183-224
@@ -308,7 +308,7 @@ struct ngx_http_v2_stream_s {
 这是「多路复用」的物理形态：**N 个 stream = N 个独立的请求上下文，
 共用一个 TCP 连接**。
 
-stream 的创建在 `ngx_http_v2_create_stream()`（`src/http/v2/ngx_http_v2.c:3064`）。
+stream 的创建在 `ngx_http_v2_create_stream()`（`src/http/v2/ngx_http_v2.c:ngx_http_v2_create_stream`）。
 它有一段很有意思的代码 —— **造一个「假连接」**：
 
 ```c
@@ -357,7 +357,7 @@ stream 的创建在 `ngx_http_v2_create_stream()`（`src/http/v2/ngx_http_v2.c:3
 HTTP/2 **没有请求行**。方法、路径、协议、authority 被拆成四个**伪头**
 （以 `:` 开头）：`:method`、`:path`、`:scheme`、`:authority`。
 
-nginx 在 `ngx_http_v2_construct_request_line()`（`src/http/v2/ngx_http_v2.c:3618`）
+nginx 在 `ngx_http_v2_construct_request_line()`（`src/http/v2/ngx_http_v2.c:ngx_http_v2_construct_request_line`）
 里**把伪头拼回一条假的请求行**：
 
 ```c
@@ -398,7 +398,7 @@ ngx_http_v2_construct_request_line(ngx_http_request_t *r)
 所以 HTTP/2 下 access log 里还是能看到一行请求行，
 那是 nginx **伪造**出来的，不是网络上真的传了这么一行。
 
-拼装本身在 `src/http/v2/ngx_http_v2.c:3649`：
+拼装本身在 `src/http/v2/ngx_http_v2.c:ngx_http_v2_construct_request_line`：
 
 ```c
 // src/http/v2/ngx_http_v2.c:3649-3651
@@ -407,7 +407,8 @@ ngx_http_v2_construct_request_line(ngx_http_request_t *r)
                           + sizeof(ending) - 1;
 ```
 
-这个函数有两处调用点（`src/http/v2/ngx_http_v2.c:1800` 和 `:3969`），
+这个函数有两处调用点（`src/http/v2/ngx_http_v2.c:ngx_http_v2_state_process_header` 和
+`src/http/v2/ngx_http_v2.c:ngx_http_v2_run_request`），
 但开头那句 `if (r->request_line.len) { return NGX_OK; }`
 保证**只会真正拼一次** —— 拼好之后缓存起来复用。
 
@@ -419,10 +420,10 @@ HTTP/2 的头压缩是 HPACK（RFC 7541）。nginx 的实现在
 
 HPACK 的解码状态机在 `ngx_http_v2_state_field_len()`、
 `ngx_http_v2_state_field_huff()`、`ngx_http_v2_state_field_raw()`
-（`src/http/v2/ngx_http_v2.c:1473`、`1560`、`1615`）这几个状态之间转。
+（`src/http/v2/ngx_http_v2.c:ngx_http_v2_state_field_len`、`1560`、`1615`）这几个状态之间转。
 
 关键的一点：**HPACK 的动态表是连接级的**，
-存在 `h2c->hpack`（`src/http/v2/ngx_http_v2.h:148`），
+存在 `h2c->hpack`（`src/http/v2/ngx_http_v2.h:ngx_http_v2_connection_s`），
 所以**同一个连接的所有 stream 共享一张表**。
 
 > **坑**：HPACK 动态表被**投毒**是 HTTP/2 的经典攻击面。
@@ -431,16 +432,16 @@ HPACK 的解码状态机在 `ngx_http_v2_state_field_len()`、
 > nginx 的对策是给每个 stream 限一个头总长度：
 > `h2c->state.header_limit`
 > = `large_client_header_buffers.size × large_client_header_buffers.num`
-> （`src/http/v2/ngx_http_v2.c:1261`），
+> （`src/http/v2/ngx_http_v2.c:ngx_http_v2_state_headers`），
 > 超了就 `ENHANCE_YOUR_CALM`
-> （`src/http/v2/ngx_http_v2.c:1750`）。
+> （`src/http/v2/ngx_http_v2.c:ngx_http_v2_state_process_header`）。
 
 ### 10.2.7 输出：帧怎么排队
 
 HTTP/2 的响应不是直接写 socket，而是先排成**帧队列**。
 
 输出过滤器 `ngx_http_v2_filter_module` 装在 HTTP 输出链的头部
-（`src/http/v2/ngx_http_v2_filter_module.c:1780`）：
+（`src/http/v2/ngx_http_v2_filter_module.c:ngx_http_v2_filter_init`）：
 
 ```c
 // src/http/v2/ngx_http_v2_filter_module.c:1779-1789
@@ -457,15 +458,15 @@ ngx_http_v2_filter_init(ngx_conf_t *cf)
 }
 ```
 
-`ngx_http_v2_header_filter()`（`src/http/v2/ngx_http_v2_filter_module.c:107`）
+`ngx_http_v2_header_filter()`（`src/http/v2/ngx_http_v2_filter_module.c:ngx_http_v2_header_filter`）
 把 HTTP 头转成 HEADERS 帧，
-`ngx_http_v2_send_chain()`（`src/http/v2/ngx_http_v2_filter_module.c:1063`）
+`ngx_http_v2_send_chain()`（`src/http/v2/ngx_http_v2_filter_module.c:ngx_http_v2_send_chain`）
 把响应体切成 DATA 帧。
 
 **每个 stream 的帧先进自己的队列，
 最后由连接统一按优先级刷出去**。
 刷出的动作在 `ngx_http_v2_send_output_queue()`
-（`src/http/v2/ngx_http_v2.c:507`）：
+（`src/http/v2/ngx_http_v2.c:ngx_http_v2_send_output_queue`）：
 
 ```c
 // src/http/v2/ngx_http_v2.c:530-544
@@ -487,12 +488,12 @@ ngx_http_v2_filter_init(ngx_conf_t *cf)
 ```
 
 **优先级排序**在 `ngx_http_v2_stream_precedes()`
-（`src/http/v2/ngx_http_v2.h:245`）—— 先比 urgency，
+（`src/http/v2/ngx_http_v2.h:ngx_http_v2_stream_precedes`）—— 先比 urgency，
 再比 incremental，最后按 stream id FIFO。
 
 > **坑**：HTTP/2 的优先级实现（RFC 7540 §5.3.2）后来被 RFC 9218
 > （Extensible Priorities）废弃了。nginx 支持 `priority` 伪头
-> （`ngx_http_v2_process_priority()`，`src/http/v2/ngx_http_v2.c:3826`），
+> （`ngx_http_v2_process_priority()`，`src/http/v2/ngx_http_v2.c:ngx_http_v2_process_priority`），
 > 但那是另一套（RFC 9218 的 urgency/incremental 模型），
 > 和 HTTP/2 原本的「依赖树」不是一回事。
 
@@ -502,23 +503,23 @@ HTTP/2 有**两级流控**：
 
 | 级别 | 变量 | 位置 |
 | --- | --- | --- |
-| 连接级 | `h2c->send_window` / `h2c->recv_window` | `src/http/v2/ngx_http_v2.h:137` |
-| stream 级 | `stream->send_window` / `stream->recv_window` | `src/http/v2/ngx_http_v2.h:194` |
+| 连接级 | `h2c->send_window` / `h2c->recv_window` | `src/http/v2/ngx_http_v2.h:ngx_http_v2_connection_s` |
+| stream 级 | `stream->send_window` / `stream->recv_window` | `src/http/v2/ngx_http_v2.h:ngx_http_v2_stream_s` |
 
 默认窗口 65535（`NGX_HTTP_V2_DEFAULT_WINDOW`，
-`src/http/v2/ngx_http_v2.h:51`），
-上限 2^31-1（`NGX_HTTP_V2_MAX_WINDOW`，`src/http/v2/ngx_http_v2.h:50`）。
+`src/http/v2/ngx_http_v2.h:NGX_HTTP_V2_DEFAULT_WINDOW`），
+上限 2^31-1（`NGX_HTTP_V2_MAX_WINDOW`，`src/http/v2/ngx_http_v2.h:NGX_HTTP_V2_MAX_WINDOW`）。
 
-收数据的一侧在 `ngx_http_v2_state_data()`（`src/http/v2/ngx_http_v2.c:923`）：
+收数据的一侧在 `ngx_http_v2_state_data()`（`src/http/v2/ngx_http_v2.c:ngx_http_v2_state_data`）：
 先用连接级窗口卡一道 —— 超过 `h2c->recv_window` 直接
-`FLOW_CTRL_ERROR`（`src/http/v2/ngx_http_v2.c:977`）。
+`FLOW_CTRL_ERROR`。
 
 再扣窗口，**窗口低于上限的 1/4 就发 WINDOW_UPDATE 补回来**
-（`src/http/v2/ngx_http_v2.c:983`：
+（`src/http/v2/ngx_http_v2.c:ngx_http_v2_state_data`：
 `if (h2c->recv_window < NGX_HTTP_V2_MAX_WINDOW / 4)`）。
 
 stream 级窗口同理，在 `ngx_http_v2_state_data()` 里另行检查
-（`src/http/v2/ngx_http_v2.c:1005`）——
+（`src/http/v2/ngx_http_v2.c:ngx_http_v2_state_data`）——
 超了是**终结那一条 stream**（`ngx_http_v2_terminate_stream()`），
 不是掐断整条连接。
 
@@ -552,9 +553,9 @@ UDP 收包用 `recvmsg()` 而不是 `recv()` ——
 因为 QUIC 需要拿到**源地址**和**目的地址**
 （连接迁移、`connid` 路由都要用）。
 
-普通 UDP 用 `ngx_event_recvmsg()`（`src/event/ngx_event_udp.c:25`），
+普通 UDP 用 `ngx_event_recvmsg()`（`src/event/ngx_event_udp.c:ngx_event_recvmsg`），
 但 **QUIC 有自己的一套**：`ngx_quic_recvmsg()`
-（`src/event/quic/ngx_event_quic_udp.c:20`）——
+（`src/event/quic/ngx_event_quic_udp.c:ngx_quic_recvmsg`）——
 它要按地址哈希把包分给对应的 QUIC 连接。
 
 ```c
@@ -581,7 +582,7 @@ ngx_quic_recvmsg(ngx_event_t *ev)
 ```
 
 **收下来之后**：按地址找到 QUIC 连接，
-交给 `ngx_quic_input_handler()`（`src/event/quic/ngx_event_quic.c:406`）：
+交给 `ngx_quic_input_handler()`（`src/event/quic/ngx_event_quic.c:ngx_quic_input_handler`）：
 
 ```c
 // src/event/quic/ngx_event_quic.c:444-465
@@ -612,7 +613,7 @@ ngx_quic_recvmsg(ngx_event_t *ev)
 ### 10.3.3 QUIC 流：HTTP/3 的「stream」从哪来
 
 HTTP/3 的每个请求也是一个 QUIC **双向流**。
-QUIC 流的建立在 `ngx_quic_get_stream()`（`src/event/quic/ngx_event_quic_streams.c:382`）：
+QUIC 流的建立在 `ngx_quic_get_stream()`（`src/event/quic/ngx_event_quic_streams.c:ngx_quic_get_stream`）：
 
 ```c
 // src/event/quic/ngx_event_quic_streams.c:382-398
@@ -638,22 +639,22 @@ ngx_quic_get_stream(ngx_connection_t *c, uint64_t id)
 **stream id 的位含义**（RFC 9000 §2.1，nginx 里是
 `NGX_QUIC_STREAM_SERVER_INITIATED` = `0x01`、
 `NGX_QUIC_STREAM_UNIDIRECTIONAL` = `0x02`，
-见 `src/event/quic/ngx_event_quic.h:43`）：最低位是**发起方**
+见 `src/event/quic/ngx_event_quic.h:NGX_QUIC_STREAM_SERVER_INITIATED`）：最低位是**发起方**
 （0 = 客户端，1 = 服务端）。
 
 次低位是**方向**（0 = 双向，1 = 单向）。所以客户端发起的双向流 id 是
 0、4、8……（每次 +4），客户端发起的单向流是 2、6、10……。
 
 nginx 里到处用 `id >> 2` 把这个四进制序号还原成「第几个流」
-（`src/http/v3/ngx_http_v3_request.c:200`：
+（`src/http/v3/ngx_http_v3_request.c:ngx_http_v3_init_request_stream`：
 `n = c->quic->id >> 2;`）。
 
 新建的流先进 `qc->streams.uninitialized` 队列，
 等 TLS 握手完成（`ngx_quic_do_init_streams()`，
-`src/event/quic/ngx_event_quic_streams.c:615`）才批量初始化。
+`src/event/quic/ngx_event_quic_streams.c:ngx_quic_do_init_streams`）才批量初始化。
 
 初始化时通过 `rev->handler = ngx_quic_init_stream_handler`
-（`src/event/quic/ngx_event_quic_streams.c:479`）挂上回调，
+（`src/event/quic/ngx_event_quic_streams.c:ngx_quic_get_stream`）挂上回调，
 最后调 `c->listening->handler(c)` —— **这一步把控制权交回 HTTP 层**。
 
 ```c
@@ -684,7 +685,7 @@ ngx_quic_init_stream_handler(ngx_event_t *ev)
 
 ### 10.3.4 HTTP/3 侧：init_stream 的分岔
 
-`ngx_http_v3_init_stream()`（`src/http/v3/ngx_http_v3_request.c:59`）
+`ngx_http_v3_init_stream()`（`src/http/v3/ngx_http_v3_request.c:ngx_http_v3_init_stream`）
 是 HTTP/3 的入口，**它按流的类型分岔**：
 
 ```c
@@ -735,20 +736,20 @@ ngx_http_v3_init_stream(ngx_connection_t *c)
 | 情况 | 去哪 |
 | --- | --- |
 | `c->quic == NULL` | **第一次进来的那个连接** —— 启动 QUIC（`ngx_quic_run()`） |
-| 单向流 | `ngx_http_v3_init_uni_stream()`（`src/http/v3/ngx_http_v3_uni.c:26`） |
-| 双向流 | `ngx_http_v3_init_request_stream()`（`src/http/v3/ngx_http_v3_request.c:180`） |
+| 单向流 | `ngx_http_v3_init_uni_stream()`（`src/http/v3/ngx_http_v3_uni.c:ngx_http_v3_init_uni_stream`） |
+| 双向流 | `ngx_http_v3_init_request_stream()`（`src/http/v3/ngx_http_v3_request.c:ngx_http_v3_init_request_stream`） |
 
 **单向流**在 HTTP/3 里是**控制流**：QPACK 的编码器/解码器流、
 SETTINGS 确认流都走这里。
 
 `ngx_http_v3_init_uni_stream()` 按流类型分派到不同处理器
-（`src/http/v3/ngx_http_v3_uni.c:105` 的 `ngx_http_v3_register_uni_stream()`）。
+（`src/http/v3/ngx_http_v3_uni.c:ngx_http_v3_register_uni_stream` 的 `ngx_http_v3_register_uni_stream()`）。
 
-读的时候走 `ngx_http_v3_uni_read_handler()`（`src/http/v3/ngx_http_v3_uni.c:173`），
-再调 `ngx_http_v3_parse_uni()`（`src/http/v3/ngx_http_v3_parse.c:1895`）解帧。
+读的时候走 `ngx_http_v3_uni_read_handler()`（`src/http/v3/ngx_http_v3_uni.c:ngx_http_v3_uni_read_handler`），
+再调 `ngx_http_v3_parse_uni()`（`src/http/v3/ngx_http_v3_parse.c:ngx_http_v3_parse_uni`）解帧。
 
 **双向流**才是请求。`ngx_http_v3_init_request_stream()`
-（`src/http/v3/ngx_http_v3_request.c:180`）算了一下 stream id 来限流：
+（`src/http/v3/ngx_http_v3_request.c:ngx_http_v3_init_request_stream`）算了一下 stream id 来限流：
 
 ```c
 // src/http/v3/ngx_http_v3_request.c:200-207
@@ -767,7 +768,7 @@ SETTINGS 确认流都走这里。
 
 ### 10.3.5 请求头解析：QPACK
 
-`ngx_http_v3_wait_request_handler()`（`src/http/v3/ngx_http_v3_request.c:275`）
+`ngx_http_v3_wait_request_handler()`（`src/http/v3/ngx_http_v3_request.c:ngx_http_v3_wait_request_handler`）
 读完头之后建请求对象：
 
 ```c
@@ -798,7 +799,7 @@ SETTINGS 确认流都走这里。
 原因很简单：**HTTP/3 的每个 QUIC 流只有这一个请求**，
 没有共享状态的需要。
 
-然后 `ngx_http_v3_process_request()`（`src/http/v3/ngx_http_v3_request.c:463`）
+然后 `ngx_http_v3_process_request()`（`src/http/v3/ngx_http_v3_request.c:ngx_http_v3_process_request`）
 开始解帧：
 
 ```c
@@ -816,14 +817,14 @@ SETTINGS 确认流都走这里。
         }
 ```
 
-`ngx_http_v3_parse_headers()`（`src/http/v3/ngx_http_v3_parse.c:248`）
+`ngx_http_v3_parse_headers()`（`src/http/v3/ngx_http_v3_parse.c:ngx_http_v3_parse_headers`）
 是 HTTP/3 的帧解析状态机 —— 结构和 HTTP/2 的 `state_head` 类似，
 但它解的是 **HTTP/3 帧**（类型 + 变长整数长度 + 载荷），
 不是 HTTP/2 帧（9 字节固定头）。
 
 QPACK 的解码在 `ngx_http_v3_parse_decoder()`
-（`src/http/v3/ngx_http_v3_parse.c:1706`）和 `ngx_http_v3_parse_field_rep()`
-（`src/http/v3/ngx_http_v3_parse.c:499`）等一堆函数里。
+（`src/http/v3/ngx_http_v3_parse.c:ngx_http_v3_parse_decoder`）和 `ngx_http_v3_parse_field_rep()`
+（`src/http/v3/ngx_http_v3_parse.c:ngx_http_v3_parse_field_rep`）等一堆函数里。
 
 动态表在 `src/http/v3/ngx_http_v3_table.c`。
 
@@ -844,22 +845,22 @@ HTTP/2 长度是固定 3 字节，HTTP/3 用 1-8 字节的变长整数，
 小数字省空间。
 
 数据进了 QUIC 流之后，最终的出口是
-`ngx_quic_stream_send_chain()`（`src/event/quic/ngx_event_quic_streams.c:954`）——
-它挂在流的 `send_chain` 上（`src/event/quic/ngx_event_quic_streams.c:767`）。
+`ngx_quic_stream_send_chain()`（`src/event/quic/ngx_event_quic_streams.c:ngx_quic_stream_send_chain`）——
+它挂在流的 `send_chain` 上（`src/event/quic/ngx_event_quic_streams.c:ngx_quic_create_stream`）。
 
 再往下由 QUIC 层负责加密、编号、组包，
-经 `ngx_sendmsg()`（`src/event/quic/ngx_event_quic_output.c:472`）发出去。
+经 `ngx_sendmsg()`（`src/event/quic/ngx_event_quic_output.c:ngx_sendmsg`）发出去。
 
 > 对照着看：**HTTP/2 的出口是 `c->send_chain()`**
-> （`src/http/v2/ngx_http_v2.c:544`），
+> （`src/http/v2/ngx_http_v2.c:ngx_http_v2_send_output_queue`），
 > **HTTP/3 的出口是 `ngx_quic_stream_send_chain()`**——
 > 差别就在于后者还要再穿过一层 QUIC 的加密与丢包重传。
 
 ### 10.3.7 HTTP/3 的连接级状态
 
 HTTP/3 的**连接级**状态在 `ngx_http_v3_session_t` 里
-（`src/http/v3/ngx_http_v3.h:123`），
-在 `ngx_http_v3_init_session()`（`src/http/v3/ngx_http_v3.c:18`）里创建：
+（`src/http/v3/ngx_http_v3.h:ngx_http_v3_session_s`），
+在 `ngx_http_v3_init_session()`（`src/http/v3/ngx_http_v3.c:ngx_http_v3_init_session`）里创建：
 
 ```c
 // src/http/v3/ngx_http_v3.c:17-30
@@ -881,7 +882,7 @@ ngx_http_v3_init_session(ngx_connection_t *c)
 
 会话里存着 QPACK 表、keepalive 定时器、总字节计数（防洪用）。
 
-**防洪机制**在 `ngx_http_v3_check_flood()`（`src/http/v3/ngx_http_v3.c:96`）：
+**防洪机制**在 `ngx_http_v3_check_flood()`（`src/http/v3/ngx_http_v3.c:ngx_http_v3_check_flood`）：
 
 ```c
 // src/http/v3/ngx_http_v3.c:95-111
@@ -907,7 +908,7 @@ ngx_http_v3_check_flood(ngx_connection_t *c)
 **总字节 / 8 > 载荷字节 + 1MB** 就判定为洪水 ——
 这是「头部字节远多于内容」的经典放大攻击特征。
 HTTP/2 那边有对应的 `ngx_http_v2_read_handler()` 里的同样判断
-（`src/http/v2/ngx_http_v2.c:432`）。
+（`src/http/v2/ngx_http_v2.c:ngx_http_v2_read_handler`）。
 
 ## 10.4 状态机挪到了哪里
 
@@ -915,11 +916,11 @@ HTTP/2 那边有对应的 `ngx_http_v2_read_handler()` 里的同样判断
 
 | 层次 | HTTP/1.1 | HTTP/2 | HTTP/3 |
 | --- | --- | --- | --- |
-| 字节 → 帧 | 无（直接就是行） | `h2c->state.handler`<br>（`src/http/v2/ngx_http_v2.c:187`） | `st->state`<br>（`src/http/v3/ngx_http_v3_parse.c:266`） |
-| 帧 → 请求 | `r->state`<br>（`src/http/ngx_http_parse.c:111`） | `ngx_http_v2_state_process_header`<br>（`src/http/v2/ngx_http_v2.c:1702`） | `ngx_http_v3_process_header`<br>（`src/http/v3/ngx_http_v3_request.c:613`） |
-| 请求 → 主干 | `ngx_http_process_request`<br>（`src/http/ngx_http_request.c:2126`） | **同一个** | **同一个** |
-| 连接对象 | `ngx_http_connection_t` | `ngx_http_v2_connection_t`<br>（`src/http/v2/ngx_http_v2.h:124`） | `ngx_http_v3_session_t` |
-| 一个连接的请求数 | 1 | N（`http2_max_concurrent_streams`，默认 128） | N（`http3_max_concurrent_streams`，默认也是 128，`src/http/v3/ngx_http_v3_module.c:233`） |
+| 字节 → 帧 | 无（直接就是行） | `h2c->state.handler`<br>（`src/http/v2/ngx_http_v2.c:ngx_http_v2_frame_states`） | `st->state`<br>（`src/http/v3/ngx_http_v3_parse.c:ngx_http_v3_parse_headers`） |
+| 帧 → 请求 | `r->state`<br>（`src/http/ngx_http_parse.c:ngx_http_parse_request_line`） | `ngx_http_v2_state_process_header`<br>（`src/http/v2/ngx_http_v2.c:ngx_http_v2_state_process_header`） | `ngx_http_v3_process_header`<br>（`src/http/v3/ngx_http_v3_request.c:ngx_http_v3_process_header`） |
+| 请求 → 主干 | `ngx_http_process_request`<br>（`src/http/ngx_http_request.c:ngx_http_process_request`） | **同一个** | **同一个** |
+| 连接对象 | `ngx_http_connection_t` | `ngx_http_v2_connection_t`<br>（`src/http/v2/ngx_http_v2.h:ngx_http_v2_connection_s`） | `ngx_http_v3_session_t` |
+| 一个连接的请求数 | 1 | N（`http2_max_concurrent_streams`，默认 128） | N（`http3_max_concurrent_streams`，默认也是 128，`src/http/v3/ngx_http_v3_module.c:ngx_http_v3_merge_srv_conf`） |
 | 流控 | 无 | 连接级 + stream 级 | QUIC 层管 |
 | 头压缩 | 无 | HPACK（`src/http/v2/ngx_http_v2_table.c`） | QPACK（`src/http/v3/ngx_http_v3_table.c`） |
 | 传输 | TCP | TCP | UDP + QUIC（`src/event/quic/`） |
@@ -933,7 +934,7 @@ HTTP/2 那边有对应的 `ngx_http_v2_read_handler()` 里的同样判断
 
 ### 10.5.1 worker_connections 是什么
 
-`worker_connections` 指令定义在 `src/event/ngx_event.c:123`，
+`worker_connections` 指令定义在 `src/event/ngx_event.c:ngx_event_core_commands`，
 它限制的是**一个 worker 进程能同时持有的连接数**：
 
 ```c
@@ -968,7 +969,7 @@ HTTP/1.1 里，一条连接同一时刻只处理一个请求
 
 HTTP/2 里，一条连接上可以**同时**有 N 个活跃请求。
 N 的上限是 `http2_max_concurrent_streams`，**默认 128**
-（`src/http/v2/ngx_http_v2_module.c:346`）：
+（`src/http/v2/ngx_http_v2_module.c:ngx_http_v2_merge_srv_conf`）：
 
 ```c
 // src/http/v2/ngx_http_v2_module.c:346-347
@@ -977,7 +978,7 @@ N 的上限是 `http2_max_concurrent_streams`，**默认 128**
 ```
 
 nginx 在收到 HEADERS 帧时检查这个上限
-（`src/http/v2/ngx_http_v2.c:1267`）：
+（`src/http/v2/ngx_http_v2.c:ngx_http_v2_state_headers`）：
 
 ```c
 // src/http/v2/ngx_http_v2.c:1267-1273
@@ -1001,10 +1002,10 @@ nginx 在收到 HEADERS 帧时检查这个上限
 
 | 每 stream 的开销 | 从哪来 |
 | --- | --- |
-| 一个 `ngx_http_request_t` | `ngx_http_create_request()`，`src/http/v2/ngx_http_v2.c:3143` |
-| 一个内存池 | `h2scf->pool_size`，默认 4096（`src/http/v2/ngx_http_v2_module.c:344`） |
-| 一个 `client_header_buffer_size` 缓冲 | `src/http/v2/ngx_http_v2.c:3158` |
-| 一个假连接 + 假事件 + 假日志 | `src/http/v2/ngx_http_v2.c:3086` 起 |
+| 一个 `ngx_http_request_t` | `ngx_http_create_request()`，`src/http/v2/ngx_http_v2.c:ngx_http_create_request` |
+| 一个内存池 | `h2scf->pool_size`，默认 4096（`src/http/v2/ngx_http_v2_module.c:ngx_http_v2_merge_srv_conf`） |
+| 一个 `client_header_buffer_size` 缓冲 | `src/http/v2/ngx_http_v2.c:ngx_http_v2_create_stream` |
+| 一个假连接 + 假事件 + 假日志 | 同上 |
 
 所以 HTTP/2 下的实际瓶颈是**内存**：
 
@@ -1021,7 +1022,7 @@ nginx 在收到 HEADERS 帧时检查这个上限
 > 让总并发请求数落在可控范围。
 
 > **另一个坑**：`worker_connections` 还受 `open file resource limit` 约束。
-> nginx 启动时会检查并告警（`src/event/ngx_event.c:529`）：
+> nginx 启动时会检查并告警（`src/event/ngx_event.c:ngx_event_module_init`）：
 > 「worker_connections exceed open file resource limit」。
 > HTTP/2 下连接数少（因为复用），这个约束反而更宽松。
 
@@ -1053,11 +1054,11 @@ QUIC 连接不受 `worker_connections` 的**直接**限制 ——
 - **三者的结构差别**：HTTP/1.1 是「连接 + 顺序状态机」，
   HTTP/2 是「连接 + 帧 + stream」，HTTP/3 是「UDP + QUIC + 流」。
 - **HTTP/2 的多路复用**落在 `ngx_http_v2_stream_t`
-  （`src/http/v2/ngx_http_v2.h:183`）上 ——
+  （`src/http/v2/ngx_http_v2.h:ngx_http_v2_stream_s`）上 ——
   每个 stream 一个独立请求、独立内存池、独立流控窗口，
   共用一个 TCP 连接。
 - **HTTP/2 的状态机**在 `h2c->state.handler`（**函数指针**），
-  帧类型到处理器是一张表（`src/http/v2/ngx_http_v2.c:187`）。
+  帧类型到处理器是一张表（`src/http/v2/ngx_http_v2.c:ngx_http_v2_frame_states`）。
 - **HTTP/2 用「假连接」复用 HTTP 主干**：
   `ngx_http_v2_create_stream()` 造一个 `ngx_connection_t` 浅拷贝，
   主干代码完全不用改。
@@ -1066,7 +1067,7 @@ QUIC 连接不受 `worker_connections` 的**直接**限制 ——
 - **HTTP/3 的 QUIC 在 `src/event/quic/`**，跟 HTTP 完全解耦；
   UDP 收包用 `recvmsg()`，单 QUIC 连接由 connid 哈希索引。
 - **HTTP/3 的解析状态挂在请求对象上**（`r->v3_parse`，
-  `src/http/ngx_http_request.h:463`），
+  `src/http/ngx_http_request.h:ngx_http_request_s`），
   不像 HTTP/2 挂在连接上（`h2c->state`）。
 - **状态机的落点**：
   HTTP/1.1 在字节上，HTTP/2 和 HTTP/3 在帧上，

@@ -1,0 +1,32 @@
+{
+  "order": 10,
+  "series": "L06",
+  "name": "脏页回写",
+  "question": "四页 write 都成功，此刻断电能保住几页新内容？",
+  "options": [
+    "只等后台回写",
+    "另等 fsync 成功"
+  ],
+  "control": {
+    "label": "后台已持久化的页数",
+    "min": 0,
+    "max": 4,
+    "initial": 1
+  },
+  "predict": "恢复后有几页是新内容？",
+  "answers": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "hint": "普通缓冲写返回时，数据可能只在页缓存里。",
+  "boundary": "覆盖已有文件的四个整页，按页顺序持久化。忽略元数据、撕裂写和设备缓存，未持久化的数据全部丢失。",
+  "code": [
+    "write 4 pages into cache",
+    "write back completed pages",
+    "if fsync: wait for remaining I/O",
+    "power loss; read durable pages"
+  ]
+}

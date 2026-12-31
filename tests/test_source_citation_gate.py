@@ -321,6 +321,66 @@ def test_audit_is_quiet_when_every_anchor_parses(tmp_path):
     assert not checker.audit_findings
 
 
+# ------------------------------------------------------- 正文里的行内引用
+def test_inline_symbol_reference_checks_the_symbol_exists(tmp_path):
+    """正文里的符号引用（``src/foo.c:CreateTableSpace``）要核「符号在不在」。
+
+    2026-12-30 起正文里的行号逐步改成符号锚 —— 认不出来就等于这批引用
+    没人核过，而闸门会照旧报「全部核对通过」。
+    """
+    _make_tree(tmp_path, "src/foo.c", "void CreateTableSpace(void);\n")
+    checker = _check(tmp_path, "正文里写 `src/foo.c:CreateTableSpace` 是有据可查的。\n")
+    assert not checker.problems
+
+    checker = _check(tmp_path, "正文里写 `src/foo.c:CreateTableSpaces` 是有据可查的。\n")
+    assert checker.problems
+    assert "没有这个符号" in checker.problems[0][2]
+
+
+def test_inline_symbol_reference_needs_an_identifier_boundary(tmp_path):
+    """``LockAcquires`` 不算 ``LockAcquire`` —— 子串搜索是永远绿的守卫。
+
+    正文行号改成符号锚之后，符号引用成了主力形态；一个靠子串搜索的
+    守卫等于永远绿，比没有守卫更坏。
+    """
+    _make_tree(tmp_path, "src/backend/storage/lmgr/lock.c",
+               "void LockAcquire(void);\n")
+    checker = _check(tmp_path, "见 `src/backend/storage/lmgr/lock.c:LockAcquires`。\n")
+    assert checker.problems, "子串搜索会让 LockAcquires 假绿"
+
+
+def test_inline_symbol_prefix_form_checks_a_family(tmp_path):
+    """``heapam_xlog.h:XLH_*`` 指的是**一族宏** —— 核「有没有以它开头的标识符」。"""
+    _make_tree(tmp_path, "src/include/access/heapam_xlog.h",
+               "#define XLH_INSERT 0x00\n")
+    checker = _check(tmp_path, "见 `src/include/access/heapam_xlog.h:XLH_*`。\n")
+    assert not checker.problems
+
+    _make_tree(tmp_path, "src/include/access/heapam_xlog.h",
+               "#define XLOG_HEAP 0x00\n")
+    checker = _check(tmp_path, "见 `src/include/access/heapam_xlog.h:XLH_*`。\n")
+    assert checker.problems
+    assert "没有以它开头的符号" in checker.problems[0][2]
+
+
+def test_leftover_prose_line_numbers_are_surfaced(tmp_path):
+    """正文里没清掉的行号引用要能端出来（``--audit-inline-lines`` 的依据）。
+
+    三种形状都得认：带目录前缀的、裸文件名的、以及**只剩冒号和行号**的
+    （``（`:1184`）`` —— 文件写在前面一句里）。只认第一种的话，
+    「正文已清干净」是个假绿。
+    """
+    _make_tree(tmp_path, "src/foo.c", "int a;\nint b;\n")
+    checker = _check(tmp_path, "见 `src/foo.c:2`，还有 `foo.c:1`，以及（`:2`）。\n")
+    found = {msg.rsplit("：", 1)[-1] for _p, _l, msg in checker.inline_line_findings}
+    assert {"src/foo.c:2", "foo.c:1", "`:2`"} <= found, found
+
+    # 符号引用不是残留；块首锚注释里的行号也不是（那是闸门核对的依据）
+    checker = _check(tmp_path,
+                     "见 `src/foo.c:a`。\n\n```c\n// src/foo.c:1\nint a;\n```\n")
+    assert not checker.inline_line_findings
+
+
 # ------------------------------------------------------------------ 消息
 def test_line_count_message_says_how_many_lines_the_source_has(tmp_path):
     """「行数对不上」那条消息要说的是**行数**，不是行号。

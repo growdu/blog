@@ -28,7 +28,7 @@ description: "nginx 的内存几乎不还给系统：一块内存怎么被切成
 ### 5.1.1 ngx_pool_t：一个池子的骨架
 
 pool 是 nginx 内存分配的**第一级**，全部状态就是这一个结构体
-（`src/core/ngx_palloc.h:57-65`）：
+（`src/core/ngx_palloc.h:ngx_pool_s`）：
 
 ```c
 // src/core/ngx_palloc.h:57-65
@@ -52,40 +52,40 @@ struct ngx_pool_s {
 | `large` | 单独 malloc 出来的大块，销毁时逐个 free |
 | `cleanup` | 销毁时要跑的回调链（关 fd、删临时文件） |
 
-`d` 的类型是 `ngx_pool_data_t`（`src/core/ngx_palloc.h:49-54`）：`last` 与
+`d` 的类型是 `ngx_pool_data_t`（`src/core/ngx_palloc.h:ngx_pool_data_t`）：`last` 与
 `end` 是这一段的两条水位线，`next` 把多段串起来，`failed` 记录这一段被
 跳过几次。
 
 大块单独挂在 `large` 链表上，节点是 `ngx_pool_large_t`
-（`src/core/ngx_palloc.h:41-46`），其中 `alloc` 是真正 `malloc` 出来的指针
+（`src/core/ngx_palloc.h:ngx_pool_large_s`），其中 `alloc` 是真正 `malloc` 出来的指针
 —— 而这个结构体自己是从 pool 里分配的。
 
-最底层的内存由 `ngx_memalign()` 拿（`src/os/unix/ngx_alloc.c:51-69`），
+最底层的内存由 `ngx_memalign()` 拿（`src/os/unix/ngx_alloc.c:ngx_memalign`），
 `free` 连包装都没有。
 
 > **坑**：`posix_memalign()` 要求 **alignment 是 2 的幂，且是
 > `sizeof(void*)` 的整数倍**，`ngx_memalign(3, 100, log)` 返回 `EINVAL`。
 > nginx 里所有对齐参数都是 `NGX_POOL_ALIGNMENT`（16，
-> `src/core/ngx_palloc.h:24`）这类 2 的幂，所以永远不出事。
+> `src/core/ngx_palloc.h:NGX_POOL_ALIGNMENT`）这类 2 的幂，所以永远不出事。
 
 ### 5.1.2 ngx_create_pool()：一上来就向系统要多少
 
-建一个 pool 就是一次 `memalign` 加一堆初始化（`src/core/ngx_palloc.c:18-43`）。
+建一个 pool 就是一次 `memalign` 加一堆初始化（`src/core/ngx_palloc.c:ngx_create_pool`）。
 
 `p->d.last` 从 `sizeof(ngx_pool_t)` 开始 —— pool 结构体自己占头，剩下的
 空间才是给用户分的。
 
-`p->max` 被钳到 `NGX_MAX_ALLOC_FROM_POOL`（`src/core/ngx_palloc.h:20`），
+`p->max` 被钳到 `NGX_MAX_ALLOC_FROM_POOL`（`src/core/ngx_palloc.h:NGX_MAX_ALLOC_FROM_POOL`），
 值是 `ngx_pagesize - 1`（x86 上 4095）。意思是**再小的 pool，超过 4KB 的
 单次分配也不走池内路径** —— 一页 4KB，超过这个尺寸用 bump 指针切就不划算。
 
-默认 pool 是 16KB（`NGX_DEFAULT_POOL_SIZE`，`src/core/ngx_palloc.h:22`），
+默认 pool 是 16KB（`NGX_DEFAULT_POOL_SIZE`，`src/core/ngx_palloc.h:NGX_DEFAULT_POOL_SIZE`），
 HTTP 请求的 pool 由 `request_pool_size` 决定，默认 **4096**
-（`src/http/ngx_http_core_module.c:3626-3627`）。
+（`src/http/ngx_http_core_module.c:ngx_http_core_merge_srv_conf`）。
 
 ## 5.2 分配：两条岔口，三条路径
 
-`ngx_palloc()` 本身很短（`src/core/ngx_palloc.c:122-132`）：
+`ngx_palloc()` 本身很短（`src/core/ngx_palloc.c:ngx_palloc`）：
 
 ```c
 // src/core/ngx_palloc.c:122-132
@@ -108,7 +108,7 @@ large（单独 malloc）。`ngx_palloc_small()` 切不动时会掉进
 
 ### 5.2.1 路径一：小块 —— ngx_palloc_small
 
-核心在 `src/core/ngx_palloc.c:157-167`：
+核心在 `src/core/ngx_palloc.c:ngx_palloc_small`：
 
 ```c
 // src/core/ngx_palloc.c:157-167
@@ -129,12 +129,12 @@ large（单独 malloc）。`ngx_palloc_small()` 切不动时会掉进
 没有链表、没有空闲表，**O(1)，且不产生碎片**（碎片只留在最后一段的尾巴上）。
 
 两个细节：`align` 决定要不要对齐到 `NGX_ALIGNMENT`（`ngx_palloc()` 传 1，
-`ngx_pnalloc()` 传 0，见 `src/core/ngx_palloc.c:135-145`）；分配只前进
+`ngx_pnalloc()` 传 0，见 `src/core/ngx_palloc.c:ngx_pnalloc`）；分配只前进
 不后退，`p->d.last` 只增不减 —— 这是「不还给系统」最直接的体现。
 
 ### 5.2.2 路径二：新挂一段 —— ngx_palloc_block
 
-当前段切不下了，`ngx_palloc_block()`（`src/core/ngx_palloc.c:177-210`）
+当前段切不下了，`ngx_palloc_block()`（`src/core/ngx_palloc.c:ngx_palloc_block`）
 会 `memalign` 一块**和原来一样大**的内存，当成 pool 的新一段挂上去。
 
 新段大小 `psize` 取的是**第一段的大小**，不是这次要的 size。
@@ -145,17 +145,17 @@ large（单独 malloc）。`ngx_palloc_small()` 切不动时会掉进
 ### 5.2.3 路径三：大块 —— ngx_palloc_large
 
 超过 `pool->max` 的分配不进池内，而是单独 `malloc` 出来挂到 `large`
-链表上（完整实现 `src/core/ngx_palloc.c:213-249`）。
+链表上（完整实现 `src/core/ngx_palloc.c:ngx_palloc_large`）。
 
 这里有个巧思：`large` 链表节点的 `alloc` 字段**为 NULL 表示「这一格空着」**
-（`src/core/ngx_palloc.c:225-236`）—— `ngx_pfree()` 释放一个大块后会把
+（`src/core/ngx_palloc.c:ngx_palloc_large`）—— `ngx_pfree()` 释放一个大块后会把
 `alloc` 置 NULL 而不是摘链，下次再有大块分配就直接复用这个槽位。
 
 链表前 4 个节点会被优先扫（`n++ > 3`），再往后就不看了 —— 免得链表太长
 导致 O(n²)。
 
-同族还有 `ngx_pcalloc()`（分配后清零，`src/core/ngx_palloc.c:297-308`）
-和 `ngx_pmemalign()`（指定对齐，`src/core/ngx_palloc.c:252-274`）。
+同族还有 `ngx_pcalloc()`（分配后清零，`src/core/ngx_palloc.c:ngx_pcalloc`）
+和 `ngx_pmemalign()`（指定对齐，`src/core/ngx_palloc.c:ngx_pmemalign`）。
 
 > **坑**：**`ngx_palloc()` 返回的内存不清零**。第一次用之前必须自己初始化，
 > 否则会把别处的残留数据当成有效值 —— 这类 bug 表现为「某些请求才出错」。
@@ -165,7 +165,7 @@ large（单独 malloc）。`ngx_palloc_small()` 切不动时会掉进
 
 ### 5.3.1 它不是 free
 
-这是本章最容易搞错的一点。`ngx_pfree()`（`src/core/ngx_palloc.c:277-294`）：
+这是本章最容易搞错的一点。`ngx_pfree()`（`src/core/ngx_palloc.c:ngx_pfree`）：
 
 ```c
 // src/core/ngx_palloc.c:282-293
@@ -187,7 +187,7 @@ large（单独 malloc）。`ngx_palloc_small()` 切不动时会掉进
 - 池内的小块（`ngx_palloc_small` / `ngx_palloc_block` 切的）根本不在
   `large` 链表里，扫不到，返回 `NGX_DECLINED`。
 - 它**不缩小 `d.last`**。哪怕它能释放，`d.last` 也只会在
-  `ngx_reset_pool()`（`src/core/ngx_palloc.c:99-119`）里被重置。
+  `ngx_reset_pool()`（`src/core/ngx_palloc.c:ngx_reset_pool`）里被重置。
 
 一句话：**`ngx_pfree()` 是「大块提前退场」，不是「小块退场」。**
 
@@ -195,8 +195,8 @@ large（单独 malloc）。`ngx_palloc_small()` 切不动时会掉进
 
 既然小块不能单独释放，nginx 给了一条正路：注册一个回调。
 
-`ngx_pool_cleanup_add()`（`src/core/ngx_palloc.c:311-339`）从 pool 里分配
-一个 `ngx_pool_cleanup_t`（`src/core/ngx_palloc.h:30-38`）挂到 `p->cleanup`
+`ngx_pool_cleanup_add()`（`src/core/ngx_palloc.c:ngx_pool_cleanup_add`）从 pool 里分配
+一个 `ngx_pool_cleanup_t`（`src/core/ngx_palloc.h:ngx_pool_cleanup_s`）挂到 `p->cleanup`
 链表头。
 
 它只有三个字段：`handler`（回调，类型是 `ngx_pool_cleanup_pt`）、
@@ -207,9 +207,9 @@ large（单独 malloc）。`ngx_palloc_small()` 切不动时会掉进
 清理是**后进先出**的：新的 `cleanup` 挂在链表头，销毁时从头遍历，
 所以后注册的可能先跑。
 
-销毁 pool 时这些回调会被逐个执行（`src/core/ngx_palloc.c:53-59`）；
+销毁 pool 时这些回调会被逐个执行（`src/core/ngx_palloc.c:ngx_destroy_pool`）；
 nginx 自带的例子是 `ngx_pool_cleanup_file` 和 `ngx_pool_delete_file`
-（`src/core/ngx_palloc.c:363-401`）。
+（`src/core/ngx_palloc.c:ngx_pool_cleanup_file`）。
 
 > **坑**：**fd 必须靠 cleanup 关**。如果你 `open()` 了一个文件却没注册
 > cleanup，fd 会一直泄漏到 pool 销毁为止。请求级 pool 一秒能销毁上万个，
@@ -220,7 +220,7 @@ nginx 自带的例子是 `ngx_pool_cleanup_file` 和 `ngx_pool_delete_file`
 真正把内存还给系统的地方只有两个：`ngx_destroy_pool()` 和
 `ngx_reset_pool()`。
 
-销毁分两步（`src/core/ngx_palloc.c:83-96`）：先把 `large` 链表上的大块
+销毁分两步（`src/core/ngx_palloc.c:ngx_destroy_pool`）：先把 `large` 链表上的大块
 逐个 `ngx_free()` 掉，再把 pool 的每一段都 `ngx_free()` 掉。
 
 中间那些小块（还在 `d.last` 以下的）随着整段一起被 free 掉了 ——
@@ -237,7 +237,7 @@ pool 解决的是「**一块内存活多久**」，它完全够用 —— 只要
 `limit_conn` 的连接计数、upstream zone 的 peer 列表。
 
 这些结构体在多个进程之间都要看得见、都要能改，只能 `mmap` 一块
-`MAP_SHARED` 内存（`src/os/unix/ngx_shmem.c:12-28`）。
+`MAP_SHARED` 内存（`src/os/unix/ngx_shmem.c:ngx_shm_alloc`）。
 
 > 共享内存区是长期存在的，不会随着某个请求结束而消失。所以「pool
 > 那种一次性分配、整体释放」的模型在这儿不适用 —— 你需要的是**能单独分配、
@@ -255,8 +255,8 @@ pool 解决的是「**一块内存活多久**」，它完全够用 —— 只要
 
 ### 5.4.2 ngx_slab_pool_t 与三层结构
 
-slab 的状态是 `ngx_slab_pool_t`（`src/core/ngx_slab.h:34-59`），页的描述符
-是 `ngx_slab_page_t`（`src/core/ngx_slab.h:16-22`），后者只有 `slab`、
+slab 的状态是 `ngx_slab_pool_t`（`src/core/ngx_slab.h:ngx_slab_pool_t`），页的描述符
+是 `ngx_slab_page_t`（`src/core/ngx_slab.h:ngx_slab_page_s`），后者只有 `slab`、
 `next`、`prev` 三个字段。slab 整体分三层：
 
 | 层 | 是什么 | 怎么找 |
@@ -267,19 +267,19 @@ slab 的状态是 `ngx_slab_pool_t`（`src/core/ngx_slab.h:34-59`），页的描
 
 `slab` 这个字段身兼两职，看页处在什么状态而有不同含义。
 
-页的类型用低 2 位标记（`src/core/ngx_slab.c:11-15`）：`NGX_SLAB_PAGE` 是整页节点，
+页的类型用低 2 位标记（`src/core/ngx_slab.c:NGX_SLAB_PAGE`）：`NGX_SLAB_PAGE` 是整页节点，
 属于空闲页链表；`NGX_SLAB_SMALL` / `NGX_SLAB_EXACT` / `NGX_SLAB_BIG` 表示
 这页被切成了小块，对应三种位图布局。
 
-分界由 `ngx_slab_sizes_init()`（`src/core/ngx_slab.c:85-95`）定下。
+分界由 `ngx_slab_sizes_init()`（`src/core/ngx_slab.c:ngx_slab_sizes_init`）定下。
 
 `ngx_slab_max_size` = 一页的一半（2048 字节），**超过这个尺寸的请求直接按整页给**，
 不走位图；`ngx_slab_exact_size` = 一页能塞下多少个「指针宽」的块（64 位下是 64），
 这个尺寸的块恰好用一个 `uintptr_t` 的位图就能标记完。
 
-`ngx_slab_init()`（`src/core/ngx_slab.c:98-165`）是主体。
+`ngx_slab_init()`（`src/core/ngx_slab.c:ngx_slab_init`）是主体。
 
-`pool->min_shift = 3` 在 `ngx_init_zone_pool()`（`src/core/ngx_cycle.c:1002`）里设，
+`pool->min_shift = 3` 在 `ngx_init_zone_pool()`（`src/core/ngx_cycle.c:ngx_init_zone_pool`）里设，
 也就是最小块 8 字节。
 
 slot 数量 `n = ngx_pagesize_shift - pool->min_shift`，即 9 个
@@ -289,11 +289,11 @@ slot 数量 `n = ngx_pagesize_shift - pool->min_shift`，即 9 个
 
 ### 5.4.3 ngx_slab_alloc_locked()：三种尺寸走三条路
 
-`ngx_slab_alloc()`（`src/core/ngx_slab.c:168-180`）加锁后转给
+`ngx_slab_alloc()`（`src/core/ngx_slab.c:ngx_slab_alloc`）加锁后转给
 `ngx_slab_alloc_locked()`。后者先分两条大路：**超大块（> 2048）走整页
 路径** —— `ngx_slab_alloc_pages()` 一次给若干整页，块落在页首。
 
-剩下的走槽位路径，先算 shift 和 slot（`src/core/ngx_slab.c:208-216`）：
+剩下的走槽位路径，先算 shift 和 slot（`src/core/ngx_slab.c:ngx_slab_alloc_locked`）：
 
 ```c
 // src/core/ngx_slab.c:208-216
@@ -313,7 +313,7 @@ slot 数量 `n = ngx_pagesize_shift - pool->min_shift`，即 9 个
 槽位下标。
 
 然后在 `slots[slot].next` 指向的页里找空位 —— 但找空位的方式分三种
-（`src/core/ngx_slab.c:228-326`），取决于 shift 和
+（`src/core/ngx_slab.c:ngx_slab_alloc_locked`），取决于 shift 和
 `ngx_slab_exact_shift`（64 位下是 6）：
 
 | 条件 | 页类型 | 位图放哪 |
@@ -329,7 +329,7 @@ slot 数量 `n = ngx_pagesize_shift - pool->min_shift`，即 9 个
 三种分支长得几乎一样：找位图 → 扫位图找空位 → 置位 → 算地址。
 **本质是位图的置位与复位**。
 
-大块路径的 `ngx_slab_alloc_pages()`（`src/core/ngx_slab.c:677-730`）从空闲
+大块路径的 `ngx_slab_alloc_pages()`（`src/core/ngx_slab.c:ngx_slab_alloc_pages`）从空闲
 页链表里划出连续的页；该链表**按大小降序**排列（`page->slab` 存这一段
 连续页的数量），凑不出足够的连续页就返回 `NULL` 并打
 `ngx_slab_alloc() failed: no memory`。
@@ -337,7 +337,7 @@ slot 数量 `n = ngx_pagesize_shift - pool->min_shift`，即 9 个
 ### 5.4.4 ngx_slab_free()：能单独释放
 
 slab 和 pool 最大的差别在这里：`ngx_slab_free()`
-（`src/core/ngx_slab.c:449-457`）**真能单独释放一个块**：
+（`src/core/ngx_slab.c:ngx_slab_free`）**真能单独释放一个块**：
 
 ```c
 // src/core/ngx_slab.c:449-457
@@ -352,12 +352,12 @@ ngx_slab_free(ngx_slab_pool_t *pool, void *p)
 }
 ```
 
-`ngx_slab_free_locked()`（`src/core/ngx_slab.c:460-478`）先算出 p 在第几页，
+`ngx_slab_free_locked()`（`src/core/ngx_slab.c:ngx_slab_free_locked`）先算出 p 在第几页，
 再看那页的类型。
 
 然后按类型分派：SMALL / EXACT / BIG 三种布局各自清对应的位，PAGE 类型则把
-整页还回空闲链表（`src/core/ngx_slab.c:482-645`）；整页都空了还调
-`ngx_slab_free_pages()`（`src/core/ngx_slab.c:733-745`）。
+整页还回空闲链表（`src/core/ngx_slab.c:ngx_slab_free_locked`）；整页都空了还调
+`ngx_slab_free_pages()`（`src/core/ngx_slab.c:ngx_slab_free_pages`）。
 
 **而页被还回的是 slab 自己的空闲链表，不是系统** —— 底层那块 `mmap` 出来
 的共享内存自始至终不还给内核。
@@ -378,8 +378,8 @@ ngx_slab_free(ngx_slab_pool_t *pool, void *p)
 
 **三、内存占用是有上界的，不是泄漏。** nginx 的内存被几个固定的池子框住：
 cycle pool 覆盖整个进程，connection pool 一条连接 256 字节
-（`src/event/ngx_event_accept.c:159`），request pool 一个请求 4096 字节
-（`src/http/ngx_http_core_module.c:3626-3627`）。
+（`src/event/ngx_event_accept.c:ngx_event_accept`），request pool 一个请求 4096 字节
+（`src/http/ngx_http_core_module.c:ngx_http_core_merge_srv_conf`）。
 
 每个请求的 pool 在请求结束时 `ngx_destroy_pool()` 一次，内存**确实**还给了
 系统 —— 只是还的是「一整块」。
@@ -392,7 +392,7 @@ cycle pool 覆盖整个进程，connection pool 一条连接 256 字节
 
 - **两级分配器是并列的，不是上下级**：`pool` 管进程私有内存的**生命周期
   作用域**，slab 管共享内存里**小块对象的单独分配与释放**。
-- `ngx_pool_t`（`src/core/ngx_palloc.h:57-65`）里 `d` 是水位线、`max` 是
+- `ngx_pool_t`（`src/core/ngx_palloc.h:ngx_pool_s`）里 `d` 是水位线、`max` 是
   阈值、`current` 是游标，`large` 挂大块，`cleanup` 挂析构钩子。
 - `ngx_palloc()` 有三条路：**small**（bump 切当前段）、**block**（新挂一段
   同样大的内存）、**large**（单独 malloc + 挂链表）。

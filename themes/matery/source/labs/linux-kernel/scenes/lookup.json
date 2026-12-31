@@ -1,0 +1,31 @@
+{
+  "order": 11,
+  "series": "L06",
+  "name": "dentry 缓存命中",
+  "question": "同一个路径再 open 一次，一定不用问文件系统吗？",
+  "options": [
+    "文件存在",
+    "文件不存在",
+    "缓存条目要重验证"
+  ],
+  "control": {
+    "label": "这是第几次 open 这个路径",
+    "min": 1,
+    "max": 2,
+    "initial": 2
+  },
+  "predict": "这次 open 的结果是什么？",
+  "answers": [
+    "打开成功",
+    "ENOENT"
+  ],
+  "hint": "负 dentry 也在 dcache 里；命中它同样不问文件系统，只是结果变成 -ENOENT。",
+  "boundary": "只看最后一段名字，不带 O_CREAT；文件系统是 ext4（没有 atomic_open，本地 dentry 不做重验证）。第三种情况假设 d_revalidate 返回 0。不模拟符号链接、挂载点切换、并发 rename 与 dentry 回收。",
+  "code": [
+    "dentry = __d_lookup_rcu(parent, name)",
+    "if !dentry: d_alloc_parallel + i_op->lookup",
+    "if d_revalidate == 0: d_invalidate, redo",
+    "d_add(dentry, inode)   # 挂进 dcache",
+    "if !dentry->d_inode: return -ENOENT"
+  ]
+}

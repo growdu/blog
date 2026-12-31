@@ -1,0 +1,33 @@
+{
+  "order": 21,
+  "series": "L11",
+  "name": "权限检查的先后",
+  "question": "root 打开一个 0600 的文件写，为什么还会被拒？",
+  "options": [
+    "普通用户（无 CAP_DAC_OVERRIDE）",
+    "root（有 CAP_DAC_OVERRIDE）"
+  ],
+  "control": {
+    "label": "LSM 对这次写入的判定（0 放行，1 拒绝）",
+    "min": 0,
+    "max": 1,
+    "initial": 0,
+    "step": 1
+  },
+  "predict": "这次 inode_permission 返回什么？",
+  "answers": [
+    "0（放行）",
+    "-EACCES（rwx 位先拒，LSM 未被询问）",
+    "-EACCES（LSM 拒绝）"
+  ],
+  "hint": "capability 不是独立一层：它在 rwx 位那一层里把 -EACCES 变成 0，绕不过排在最后的 LSM。",
+  "boundary": "只看一次 inode_permission(MAY_WRITE) 的五步：只读挂载、immutable、rwx 位与 ACL、capability 绕过、设备 cgroup、LSM。文件是 0600、属主不是当前任务，inode 的 uid/gid 在当前 user namespace 里都有映射。不模拟 may_lookup 的 IOP_FASTPERM_MAY_EXEC 快路径、idmapped mount、may_open 传的 MAY_OPEN（本树里没有内建 LSM 在 inode_permission 钩子里读它），以及 audit 记录。",
+  "code": [
+    "if sb_rdonly(sb) or IS_IMMUTABLE(inode): return -EROFS / -EPERM",
+    "ret = acl_permission_check(inode, mask)   # rwx 位与 ACL",
+    "if ret == -EACCES: ret = capable_wrt_inode_uidgid(CAP_DAC_OVERRIDE) ? 0 : -EACCES",
+    "if ret: return ret",
+    "ret = devcgroup_inode_permission(inode, mask)",
+    "return security_inode_permission(idmap, inode, mask)"
+  ]
+}

@@ -705,6 +705,8 @@ nf_conntrack_in(struct sk_buff *skb, const struct nf_hook_state *state)
 所以 `nf_conntrack_event_cache(IPCT_REPLY, ct)` 只触发一次，
 `conntrackd` 之类的用户态监听者不会被重复通知。
 
+首包、同向后续包、对端回复包，conntrack 挂的状态各不相同。[认流与确认](/labs/linux-kernel/#conntrack)把这三种情况各走一遍。
+
 
 
 

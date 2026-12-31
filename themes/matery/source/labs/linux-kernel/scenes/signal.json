@@ -1,0 +1,34 @@
+{
+  "order": 16,
+  "series": "L08",
+  "name": "一位一次还是真排队",
+  "question": "同一个信号连发几次，进程能收到几次？",
+  "options": [
+    "普通信号 SIGTERM",
+    "实时信号（sigqueue 发）",
+    "普通信号被 blocked 屏蔽"
+  ],
+  "control": {
+    "label": "同一个信号连发次数",
+    "min": 1,
+    "max": 3,
+    "initial": 3
+  },
+  "predict": "这一轮下来，进程收到几次？",
+  "answers": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "hint": "位图管「有没有」，链表管「排了几个」；普通信号被 legacy_queue 挡成一位一次，实时信号每次都排一个节点。",
+  "boundary": "单线程进程、信号都没被忽略、动作表里有用户处理函数。实时信号只模拟 sigqueue 发的 SI_QUEUE，不模拟 kill 发实时信号分配失败时丢 siginfo；不模拟 RLIMIT_SIGPENDING 溢出、synchronous 信号优先与 ptrace。屏蔽分支只看屏蔽期间，不模拟解除屏蔽后的补投递。",
+  "code": [
+    "pending = shared_pending 或 t->pending",
+    "if legacy_queue(pending, sig): goto ret",
+    "q = sigqueue_alloc(); list_add_tail(); sigaddset()",
+    "recalc_sigpending_tsk: PENDING(pending, blocked)",
+    "sig = next_signal(pending, &current->blocked)",
+    "collect_signal: 摘节点，最后一个才 sigdelset"
+  ]
+}

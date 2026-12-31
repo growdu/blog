@@ -31,8 +31,8 @@ description: "nginx 的 stream 子系统为什么不是一个 http 模块：它�
 `src/event/`（事件循环），但**不碰 `src/http/` 的任何一行**。
 
 硬证据是模块类型常量：
-HTTP 的是 `NGX_HTTP_MODULE`（`src/http/ngx_http_config.h:39`），stream 的是
-`NGX_STREAM_MODULE`（`src/stream/ngx_stream.h:315`）：
+HTTP 的是 `NGX_HTTP_MODULE`（`src/http/ngx_http_config.h:NGX_HTTP_MODULE`），stream 的是
+`NGX_STREAM_MODULE`（`src/stream/ngx_stream.h:NGX_STREAM_MODULE`）：
 
 ```c
 // src/stream/ngx_stream.h:315-315
@@ -46,7 +46,7 @@ HTTP 的是 `NGX_HTTP_MODULE`（`src/http/ngx_http_config.h:39`），stream 的�
 ### 15.1.2 自己的 phase 引擎
 
 HTTP 的 phase 引擎住在 `src/http/ngx_http.c`，stream 的住在 `src/stream/ngx_stream.c`
-—— 两份独立的实现。枚举在 `src/stream/ngx_stream.h:85`：
+—— 两份独立的实现。枚举在 `src/stream/ngx_stream.h:ngx_stream_phases`：
 
 ```c
 // src/stream/ngx_stream.h:85-91
@@ -63,27 +63,27 @@ HTTP 的 phase 引擎住在 `src/http/ngx_http.c`，stream 的住在 `src/stream
 
 | phase | stream 里的模块（注册点） | 干什么 |
 | --- | --- | --- |
-| POST_ACCEPT | `ngx_stream_realip_module`（`src/stream/ngx_stream_realip_module.c:340`） | 连接刚建好，改写源地址 |
-| PREACCESS | `ngx_stream_limit_conn_module`（`src/stream/ngx_stream_limit_conn_module.c:745`）、`ngx_stream_set_module`（`src/stream/ngx_stream_set_module.c:129`） | 限连接数、算变量 |
-| ACCESS | `ngx_stream_access_module`（`src/stream/ngx_stream_access_module.c:445`） | allow / deny |
-| SSL | `ngx_stream_ssl_module`（`src/stream/ngx_stream_ssl_module.c:1728`） | TLS 握手 |
+| POST_ACCEPT | `ngx_stream_realip_module`（`src/stream/ngx_stream_realip_module.c:ngx_stream_realip_init`） | 连接刚建好，改写源地址 |
+| PREACCESS | `ngx_stream_limit_conn_module`（`src/stream/ngx_stream_limit_conn_module.c:ngx_stream_limit_conn_init`）、`ngx_stream_set_module`（`src/stream/ngx_stream_set_module.c:ngx_stream_set_init`） | 限连接数、算变量 |
+| ACCESS | `ngx_stream_access_module`（`src/stream/ngx_stream_access_module.c:ngx_stream_access_init`） | allow / deny |
+| SSL | `ngx_stream_ssl_module`（`src/stream/ngx_stream_ssl_module.c:ngx_stream_ssl_init`） | TLS 握手 |
 | PREREAD | `ngx_stream_ssl_preread_module` | **偷看**客户端第一段字节 |
 | CONTENT | `ngx_stream_proxy_handler`（来自每个 `server{}` 的 `cscf->handler`） | 真正的转发逻辑 |
-| LOG | `ngx_stream_log_module`（`src/stream/ngx_stream_log_module.c:1657`） | 收尾写日志 |
+| LOG | `ngx_stream_log_module`（`src/stream/ngx_stream_log_module.c:ngx_stream_log_init`） | 收尾写日志 |
 
 除 CONTENT 外，其余 phase 的模块都在 `postconfiguration` 里注册。
 
-`ngx_stream_init_phases()`（`src/stream/ngx_stream.c:281`）给除 CONTENT 外的六个 phase
+`ngx_stream_init_phases()`（`src/stream/ngx_stream.c:ngx_stream_init_phases`）给除 CONTENT 外的六个 phase
 各建一个 handler 数组。
 
-`ngx_stream_init_phase_handlers()`（`src/stream/ngx_stream.c:330`）再把它们
-压成一条**扁平链表**（`src/stream/ngx_stream.c:376`）。
+`ngx_stream_init_phase_handlers()`（`src/stream/ngx_stream.c:ngx_stream_init_phase_handlers`）再把它们
+压成一条**扁平链表**。
 
 细节在于 **CONTENT phase 被特殊
 对待**：它不进链表，单独占一个位置，checker 是 `ngx_stream_core_content_phase`；
 其余 phase 全部共用 `ngx_stream_core_generic_phase`。
 
-跑起来的样子在 `src/stream/ngx_stream_core_module.c:179`：`while` 循环里不断取
+跑起来的样子在 `src/stream/ngx_stream_core_module.c:ngx_stream_core_run_phases`：`while` 循环里不断取
 `ph[s->phase_handler].checker`，把 `s` 和 `&ph[s->phase_handler]` 交给它，返回 `NGX_OK`
 就收工，否则下标自动前进。
 
@@ -94,7 +94,7 @@ HTTP 的 phase 引擎住在 `src/http/ngx_http.c`，stream 的住在 `src/stream
 ### 15.1.3 自己的 session 结构
 
 HTTP 的核心状态挂在 `ngx_http_request_t` 上，stream 的挂在
-`ngx_stream_session_t` 上（`src/stream/ngx_stream.h:261`）：
+`ngx_stream_session_t` 上（`src/stream/ngx_stream.h:ngx_stream_session_s`）：
 
 ```c
 // src/stream/ngx_stream.h:261-266
@@ -108,14 +108,14 @@ struct ngx_stream_session_s {
 `headers_in` / `headers_out` / `method` / `uri` / `request_body`。
 
 per-server 的配置结构也
-一样（`src/stream/ngx_stream.h:145`）—— 有 `handler`、`server_names`、`resolver`，
+一样（`src/stream/ngx_stream.h:ngx_stream_core_srv_conf_t`）—— 有 `handler`、`server_names`、`resolver`，
 **但没有 location 树、没有 header 列表、没有 upstream 数组**。`handler` 那一个函数指针
 就是全部：content phase 拿到它，调一下，完事。
 
 > **一个坑**：在 `stream{}` 里写 `location /foo { }`，nginx 会报
 > `unknown directive "location"`。这不是 bug，是设计：TCP 流里没有 URL。stream 版的
 > 「路由」靠 `server_name`（配合 SNI 或 preread 提取的地址），见
-> `ngx_stream_find_virtual_server()`（`src/stream/ngx_stream_core_module.c:668`）。
+> `ngx_stream_find_virtual_server()`（`src/stream/ngx_stream_core_module.c:ngx_stream_find_virtual_server`）。
 
 ## 15.2 TCP 代理和 HTTP 代理的差别落在哪一层
 
@@ -126,7 +126,7 @@ per-server 的配置结构也
 | --- | --- | --- |
 | 输入单位 | 一个请求（method + URI + headers + body） | 一段字节，没有边界 |
 | 路由 | `location` 树 + `server_name` 虚拟主机 | 只有 `server_name`（可为空） |
-| 请求头 | `proxy_set_header` 增删改（`src/http/modules/ngx_http_proxy_module.c:336`） | **不存在** |
+| 请求头 | `proxy_set_header` 增删改（`src/http/modules/ngx_http_proxy_module.c:ngx_http_proxy_commands`） | **不存在** |
 | 响应头 | 要解析、要改写、要算长度 | **不存在** |
 | 缓冲 | 请求体、响应体各有缓冲，可能落盘 | 固定 `proxy_buffer_size` 的环形缓冲 |
 | 复用 | keepalive + HTTP/1.1 pipeline | TCP 连接一一对应，`proxy_half_close` 控制半关闭 |
@@ -137,20 +137,20 @@ stream 里根本没有「消息头」这个概念。可以把 stream proxy 想�
 phase 里**偷看**第一段字节而不消费它。
 
 PREREAD phase 的 checker
-（`src/stream/ngx_stream_core_module.c:231`）先看 `c->read->timedout`（超时就跳过），
-再在没设定时器时把读事件交给 handler（`src/stream/ngx_stream_core_module.c:249`）跑一次。
+（`src/stream/ngx_stream_core_module.c:ngx_stream_core_preread_phase`）先看 `c->read->timedout`（超时就跳过），
+再在没设定时器时把读事件交给 handler 跑一次。
 
 注意 `c->buffer` —— preread 读到的数据**不会被丢弃**，proxy 之后会把它一起发给上游
-（`src/stream/ngx_stream_proxy_module.c:945` 附近那段 `stream proxy add preread buffer`）。
+（`src/stream/ngx_stream_proxy_module.c:ngx_stream_proxy_init_upstream` 附近那段 `stream proxy add preread buffer`）。
 
 > **一个坑**：preread 会**占住**这条连接直到 `preread_timeout`（默认 30 秒，
-> `src/stream/ngx_stream_core_module.c:861`）。如果你的上游协议不是「客户端一定先说话」，
+> `src/stream/ngx_stream_core_module.c:ngx_stream_core_merge_srv_conf`）。如果你的上游协议不是「客户端一定先说话」，
 > preread 会直接超时 —— 它只在明确知道客户端先发字节时才该用。
 
 ## 15.3 proxy 的四段流程
 
 `proxy_pass` 的处理函数 `ngx_stream_proxy_pass()`
-（`src/stream/ngx_stream_proxy_module.c:2752`）干了一件关键事：
+（`src/stream/ngx_stream_proxy_module.c:ngx_stream_proxy_pass`）干了一件关键事：
 
 ```c
 // src/stream/ngx_stream_proxy_module.c:2766-2770
@@ -172,7 +172,7 @@ proxy 最像的地方」：content phase 拿到一个函数指针然后调用它
   域名? -> 解析
 ```
 
-**第一段 `ngx_stream_proxy_handler()`**（`src/stream/ngx_stream_proxy_module.c:440`）
+**第一段 `ngx_stream_proxy_handler()`**（`src/stream/ngx_stream_proxy_module.c:ngx_stream_proxy_handler`）
 做三件事：分配 `ngx_stream_upstream_t` 挂到 `s->upstream`；分配**一块**缓冲
 （`proxy_buffer_size`，默认 16K）作为双向转发的中转站；
 
@@ -181,13 +181,13 @@ proxy 最像的地方」：content phase 拿到一个函数指针然后调用它
 `ngx_event_connect_peer()`）。
 
 写的是**域名**时还要先解析，走 `ngx_resolve_start()`
-（`src/stream/ngx_stream_proxy_module.c:590`）：起一个解析上下文，`ctx->handler` 挂上
+（`src/stream/ngx_stream_proxy_module.c:ngx_stream_proxy_handler`）：起一个解析上下文，`ctx->handler` 挂上
 `ngx_stream_proxy_resolve_handler`，`ctx->data = s`；
 
 返回 `NGX_NO_RESOLVER` 就是
 「没配 resolver」，直接以 500 收场。
 
-**第二段 `ngx_stream_proxy_connect()`**（`src/stream/ngx_stream_proxy_module.c:755`）：
+**第二段 `ngx_stream_proxy_connect()`**（`src/stream/ngx_stream_proxy_module.c:ngx_stream_proxy_connect`）：
 先把 `c->log->action` 置成 `connecting to upstream`，再把 `u->connected` 清零、
 `u->proxy_protocol` 抄自配置。
 
@@ -202,21 +202,21 @@ proxy 最像的地方」：content phase 拿到一个函数指针然后调用它
 | `NGX_DECLINED` | 这个 peer 挂了 | `ngx_stream_proxy_next_upstream()` 换下一个 |
 | `NGX_BUSY` | 所有 peer 都满了 | 报 `no live upstreams`，返回 502 |
 
-**第三段 `ngx_stream_proxy_init_upstream()`**（`src/stream/ngx_stream_proxy_module.c:855`）
+**第三段 `ngx_stream_proxy_init_upstream()`**（`src/stream/ngx_stream_proxy_module.c:ngx_stream_proxy_init_upstream`）
 连上之后做三件事：设 `TCP_NODELAY`（如果 `tcp_nodelay on`）；开了 `proxy_ssl` 就做 TLS
 握手；
 
 开了 `proxy_protocol` 就**在第一个业务字节之前**插一个 PROXY 头。
 
 第一件事是
-`TCP_NODELAY`（`src/stream/ngx_stream_proxy_module.c:872`）：`pc->type == SOCK_STREAM && cscf->tcp_nodelay` 时调
+`TCP_NODELAY`（`src/stream/ngx_stream_proxy_module.c:ngx_stream_proxy_init_upstream`）：`pc->type == SOCK_STREAM && cscf->tcp_nodelay` 时调
 `ngx_tcp_nodelay(pc)`，失败就直接 `ngx_stream_proxy_next_upstream(s)` 换下一个 peer。
 
-PROXY 头的写出在同一个函数的后半段（`src/stream/ngx_stream_proxy_module.c:965`）：`ngx_proxy_protocol_write()` 出 v1 格式，
+PROXY 头的写出在同一个函数的后半段（`src/stream/ngx_stream_proxy_module.c:ngx_proxy_protocol_write`）：`ngx_proxy_protocol_write()` 出 v1 格式，
 `ngx_proxy_protocol_v2_write()` 出 v2 格式，写完塞进 `u->upstream_out` 链表的**最前面**，
 所以一定排在业务数据前面。
 
-**第四段 `ngx_stream_proxy_process()`**（`src/stream/ngx_stream_proxy_module.c:1923`）
+**第四段 `ngx_stream_proxy_process()`**（`src/stream/ngx_stream_proxy_module.c:ngx_stream_proxy_process`）
 是真正搬字节的地方，它的签名是
 `ngx_stream_proxy_process(s, from_upstream, do_write)` ——
 **同一个函数处理两个方向**，靠 `from_upstream` 参数分岔：
@@ -230,23 +230,23 @@ PROXY 头的写出在同一个函数的后半段（`src/stream/ngx_stream_proxy_
 「读请求 → 生成响应」的语义，只有一个字节泵**。
 
 事件回调是
-`ngx_stream_proxy_process_connection()`（`src/stream/ngx_stream_proxy_module.c:1740`）。
+`ngx_stream_proxy_process_connection()`（`src/stream/ngx_stream_proxy_module.c:ngx_stream_proxy_process_connection`）。
 
 `from_upstream` 从 `ev->write` 推出来 ——
 `ngx_stream_proxy_downstream_handler()` 传 `ev->write`，
 `ngx_stream_proxy_upstream_handler()` 传 `!ev->write`。
 
 这两个 handler 的落点分别是
-`src/stream/ngx_stream_proxy_module.c:1657` 与
-`src/stream/ngx_stream_proxy_module.c:1733`。
+`src/stream/ngx_stream_proxy_module.c:ngx_stream_proxy_downstream_handler` 与
+`src/stream/ngx_stream_proxy_module.c:ngx_stream_proxy_upstream_handler`。
 
 ## 15.4 UDP 代理是怎么做的
 
 UDP 的支持**不在 stream 模块里单独实现**，而是同一份 proxy 代码在
 `c->type == SOCK_DGRAM` 时走另一条路。开启方式是 `listen ... udp`
-（`src/stream/ngx_stream_core_module.c:1044`）：把监听 socket 换成 `SOCK_DGRAM`。
+（`src/stream/ngx_stream_core_module.c:ngx_stream_core_listen`）：把监听 socket 换成 `SOCK_DGRAM`。
 
-连接建立时的收发函数也跟着换（`src/event/ngx_event_connect.c:191`）：
+连接建立时的收发函数也跟着换（`src/event/ngx_event_connect.c:ngx_event_connect_peer`）：
 `c->recv = ngx_udp_recv`，并置 `c->need_flush_buf = 1` —— UDP 没有「攒够再发」的语义，
 每读到一个 datagram 就是一条完整的消息。
 
@@ -257,9 +257,9 @@ UDP 没有连接，也没有「流结束」，所以 stream 给它加了两个�
 | `proxy_requests` | 期望发出去的请求包数 | 0（不限） |
 | `proxy_responses` | 每个请求期望收到的响应包数 | 0（不限） |
 
-它们在 `src/stream/ngx_stream_proxy_module.c:242` 和 `src/stream/ngx_stream_proxy_module.c:249`
+它们在 `src/stream/ngx_stream_proxy_module.c:ngx_stream_proxy_commands` 里
 注册，结束条件写在
-`ngx_stream_proxy_test_finalize()`（`src/stream/ngx_stream_proxy_module.c:2145`）：
+`ngx_stream_proxy_test_finalize()`（`src/stream/ngx_stream_proxy_module.c:ngx_stream_proxy_test_finalize`）：
 
 ```c
 // src/stream/ngx_stream_proxy_module.c:2161-2172
@@ -276,14 +276,14 @@ UDP 没有连接，也没有「流结束」，所以 stream 给它加了两个�
 ```
 
 逻辑很清楚：**发够了 `requests` 个包、并且收到了 `responses × requests` 个响应包，才算完**。
-收不满就一直挂着，直到超时（`src/stream/ngx_stream_proxy_module.c:1784`）：超时了但
+收不满就一直挂着，直到超时（`src/stream/ngx_stream_proxy_module.c:ngx_stream_proxy_process_connection`）：超时了但
 **响应数已经够** —— 那就算成功，安静收场。
 
 那行 `udp timed out` 日志会打出包数和字节数，
 是排查 UDP 代理问题时的第一现场。
 
 > **一个坑**：UDP 上不能开 `proxy_protocol`，配置期就会拒
-> （`src/stream/ngx_stream_core_module.c:1371`）：`"proxy_protocol" parameter is
+> （`src/stream/ngx_stream_core_module.c:ngx_stream_core_listen`）：`"proxy_protocol" parameter is
 > incompatible with "udp"`。原因很实在 —— PROXY protocol 是**面向连接**的协议，它假设
 > 后面跟着一个字节流；UDP 是无连接的，「这个包属于哪个客户端」本身就没有答案。
 > 想给 UDP 传递客户端地址，得自己在应用层做。
@@ -293,12 +293,12 @@ UDP 没有连接，也没有「流结束」，所以 stream 给它加了两个�
 PROXY protocol 有**两个方向**，源码里落在**两个不同的文件**。
 
 **方向一：读**（nginx 当客户端，从上游那里读），即 `listen ... proxy_protocol;`。
-配置解析在 `src/stream/ngx_stream_core_module.c:1321`，挂在 `lsopt`（监听选项）上，
+配置解析在 `src/stream/ngx_stream_core_module.c:ngx_stream_core_listen`，挂在 `lsopt`（监听选项）上，
 最终落到 `addr_conf->proxy_protocol`。
 
 连接建立时，
-`ngx_stream_init_connection()`（`src/stream/ngx_stream_handler.c:21`）会检查它并
-**把读事件的 handler 换掉**（`src/stream/ngx_stream_handler.c:183`）：
+`ngx_stream_init_connection()`（`src/stream/ngx_stream_handler.c:ngx_stream_init_connection`）会检查它并
+**把读事件的 handler 换掉**：
 
 ```c
 // src/stream/ngx_stream_handler.c:183-188
@@ -309,7 +309,7 @@ PROXY protocol 有**两个方向**，源码里落在**两个不同的文件**。
 ```
 
 注意这是**在 session 正式初始化之前**发生的 —— 等
-`ngx_stream_proxy_protocol_handler()`（`src/stream/ngx_stream_handler.c:210`）读完那行头，
+`ngx_stream_proxy_protocol_handler()`（`src/stream/ngx_stream_handler.c:ngx_stream_proxy_protocol_handler`）读完那行头，
 才转交棒给 `ngx_stream_session_handler()`，再由它调 `ngx_stream_core_run_phases()`。
 
 这个函数用 `MSG_PEEK` 读 —— **只看不吃**：peek 出来看清头长什么样，确认了再真的 `recv`
@@ -318,19 +318,19 @@ PROXY protocol 有**两个方向**，源码里落在**两个不同的文件**。
 **方向二：写**（nginx 当服务端，往上游写），即 `proxy_protocol on;`（或 `v2`）。
 
 指令定义在
-`src/stream/ngx_stream_proxy_module.c:277`，取值集合是
-`ngx_stream_proxy_protocol_versions` —— 三个（`src/stream/ngx_stream_proxy_module.c:148`）：`off` / `on`（v1）/ `v2`。
+`src/stream/ngx_stream_proxy_module.c:ngx_stream_proxy_commands`，取值集合是
+`ngx_stream_proxy_protocol_versions` —— 三个（`src/stream/ngx_stream_proxy_module.c:ngx_stream_proxy_protocol_versions`）：`off` / `on`（v1）/ `v2`。
 
 | 方向 | 配置写法 | 源码位置 | 干什么 |
 | --- | --- | --- | --- |
-| 读 | `listen 80 proxy_protocol;` | `src/stream/ngx_stream_core_module.c:1321`；处理在 `src/stream/ngx_stream_handler.c:183`、`src/stream/ngx_stream_handler.c:210` | 从 TCP 流头部摘出原始客户端地址 |
-| 写 | `proxy_protocol on;` | `src/stream/ngx_stream_proxy_module.c:277`；写出在 `src/stream/ngx_stream_proxy_module.c:965` | 往上游发一个 PROXY 头，告诉上游「真正的客户端是谁」 |
+| 读 | `listen 80 proxy_protocol;` | `src/stream/ngx_stream_core_module.c:ngx_stream_core_listen`；处理在 `src/stream/ngx_stream_handler.c:ngx_stream_init_connection`、`src/stream/ngx_stream_handler.c:ngx_stream_proxy_protocol_handler` | 从 TCP 流头部摘出原始客户端地址 |
+| 写 | `proxy_protocol on;` | `src/stream/ngx_stream_proxy_module.c:ngx_stream_proxy_commands`；写出在 `src/stream/ngx_stream_proxy_module.c:ngx_stream_proxy_init_upstream` | 往上游发一个 PROXY 头，告诉上游「真正的客户端是谁」 |
 
 这两个方向**必须成对**：nginx 从上游读 PROXY 头，往上游转发时就得写 PROXY 头，否则链路
 中间断了一截，上游会一直等一个永远不来的头。
 
 > **一个坑**：`proxy_protocol_timeout` 默认 30 秒
-> （`src/stream/ngx_stream_core_module.c:853`）。客户端连上但不说话，
+> （`src/stream/ngx_stream_core_module.c:ngx_stream_core_merge_srv_conf`）。客户端连上但不说话，
 > nginx 会一直等那行头。
 
 ## 15.6 轮询：stream 的 round robin
@@ -338,14 +338,14 @@ PROXY protocol 有**两个方向**，源码里落在**两个不同的文件**。
 stream 的上游选择器**独立于 HTTP**，住在 `src/stream/ngx_stream_upstream_round_robin.c`。
 
 `ngx_stream_upstream_init_round_robin_peer()`
-（`src/stream/ngx_stream_upstream_round_robin.c:425`）给每个 session 分配一份 `rrp`
+（`src/stream/ngx_stream_upstream_round_robin.c:ngx_stream_upstream_init_round_robin_peer`）给每个 session 分配一份 `rrp`
 （round robin peer data），并挂上三个回调：`peer.get` / `peer.free` / `peer.notify`。
 
 `rrp->tried` 是一个**位图**，记录本次连接已经试过哪些 peer —— `proxy_next_upstream`
 换 peer 时靠它跳过已经试过的；peer 超过 8 个时位图才另行分配。
 
 真正挑 peer 的是
-`ngx_stream_upstream_get_peer()`（`src/stream/ngx_stream_upstream_round_robin.c:713`）：
+`ngx_stream_upstream_get_peer()`（`src/stream/ngx_stream_upstream_round_robin.c:ngx_stream_upstream_get_peer`）：
 
 ```c
 // src/stream/ngx_stream_upstream_round_robin.c:733-745
@@ -390,8 +390,8 @@ peer A weight=3, peer B weight=1
 ## 15.7 小结
 
 - **stream 是独立子系统**，不是 http 的模块：模块类型常量
-  （`src/stream/ngx_stream.h:315`）、phase 引擎（`src/stream/ngx_stream.c:330`）、session
-  结构（`src/stream/ngx_stream.h:261`）、上游选择器全是自己一套，复用的只有 `core/` 和
+  （`src/stream/ngx_stream.h:NGX_STREAM_MODULE`）、phase 引擎（`src/stream/ngx_stream.c:ngx_stream_init_phase_handlers`）、session
+  结构（`src/stream/ngx_stream.h:ngx_stream_session_s`）、上游选择器全是自己一套，复用的只有 `core/` 和
   `event/`。
 
 - **TCP 代理和 HTTP 代理的差别在协议语义层**：没有 location、没有 header、没有请求响应
@@ -408,8 +408,8 @@ peer A weight=3, peer B weight=1
 - **UDP 靠计数收尾**：`proxy_requests` / `proxy_responses`，收不满就等到超时；UDP 与
   `proxy_protocol` 互斥。
 
-- **PROXY protocol 有两个方向、两处落点**：读在 `src/stream/ngx_stream_handler.c:183`，
-  写在 `src/stream/ngx_stream_proxy_module.c:965`。
+- **PROXY protocol 有两个方向、两处落点**：读在 `src/stream/ngx_stream_handler.c:ngx_stream_init_connection`，
+  写在 `src/stream/ngx_stream_proxy_module.c:ngx_stream_proxy_init_upstream`。
 - **round robin 是加权平滑算法**：四道过滤 + `current_weight` 记账。
 
 ## 15.8 排查清单：stream 代理出问题先看什么

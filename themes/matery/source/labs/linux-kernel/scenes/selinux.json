@@ -1,0 +1,34 @@
+{
+  "order": 22,
+  "series": "L11",
+  "name": "两层缓存与一次判定",
+  "question": "同一个 shadow_t 文件，第二次判定还查策略吗？",
+  "options": [
+    "主体域 unconfined_t",
+    "主体域 httpd_t"
+  ],
+  "control": {
+    "label": "此前已判定过的次数（0 首次，1 再次）",
+    "min": 0,
+    "max": 1,
+    "initial": 0,
+    "step": 1
+  },
+  "predict": "对 /etc/shadow 的这次写入判定返回什么？",
+  "answers": [
+    "0（放行，不记日志）",
+    "-EACCES（记 avc: denied）"
+  ],
+  "hint": "每任务缓存只收目录，文件永远落到 AVC。缓存只省掉重活，不改判定。",
+  "boundary": "只判两个对象：目录 /etc（etc_t，dir）与文件 /etc/shadow（shadow_t，file）。假设策略里有 allow unconfined_t shadow_t:file write、没有 allow httpd_t shadow_t:file write——策略文件不在内核树里，这是设想的。假设全局 enforcing=1、两个域都不是 permissive、没有 dontaudit / auditallow 规则、策略未重新加载、每任务缓存四个槽都归这两个对象。不模拟 neveraudit、permissive 域的 avc_update_node 补权限、扩展权限 xperms，以及每任务缓存命中时那段内联的 enforcing 判断。",
+  "code": [
+    "perms = file_mask_to_av(inode->i_mode, mask)",
+    "rc = task_avdcache_search(tsec, isec)   # 非目录直接 -ENOENT",
+    "if rc == 0: denied = perms & ~avdc->avd.allowed   # 每任务缓存命中",
+    "else: rc = avc_has_perm_noaudit(sid, isec->sid, isec->sclass, perms); task_avdcache_update()",
+    "  node = avc_lookup(ssid, tsid, tclass)   # 命中则直接算 denied",
+    "  if !node: avc_perm_nonode → security_compute_av → avc_insert",
+    "  if denied: avc_denied() → enforcing && !permissive ? -EACCES : 0",
+    "audited = avc_audit_required(perms, avd, rc); if audited: audit_inode_permission()"
+  ]
+}

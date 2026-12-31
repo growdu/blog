@@ -25,7 +25,8 @@ tags:
 > **本线的版本坐标**：主线章节以 **nginx 1.31.11（mainline）** 为准，
 > 源码树在 `/work/ai/cwork/nginx`，HEAD 是 `e76b6746c`
 > （`git describe` = `release-1.31.10-17-ge76b6746c`）。
-> 章节里给出的都是**文件、函数与行号**。
+> 章节里给出的都是**文件与函数**：正文指到函数名，
+> 代码块首的锚注释标行号。
 >
 > nginx 的 mainline 与 stable 分支行号会差 —— 换分支读之前，
 > 先按函数名对一遍，别照抄行号。
@@ -73,11 +74,12 @@ tags:
    **阅读顺序由系列表达**：从 L1 往下走，每段两篇，读完再进下一段。
 
 3. **落点是源码，不是概念。** 读完一章，你应该能打开
-   `/work/ai/cwork/nginx` 指出对应的文件、函数与行号。
+   `/work/ai/cwork/nginx` 指出对应的文件与函数。
 
-4. **每一处行号都能当场核对。** 这条线上的 `path:line` 引用由
-   `tools/check-source-citations.py` 机器核过 —— 文件存在、行号在范围内、
-   代码块逐字抄对了。**自己核对一遍**，别信我说的。
+4. **每一处引用都能当场核对。** 这条线上的引用由
+   `tools/check-source-citations.py` 机器核过 —— 正文里的 `path:符号`
+   核这个符号在不在文件里，代码块首的 `path:行号` 核行号在范围内、
+   代码逐字抄对了。**自己核对一遍**，别信我说的。
 
 5. **参数是机制的投影。** `worker_processes`、`worker_connections`、
    `proxy_buffer_size`、`keepalive` 这些参数在这条线里都能落到具体代码上；

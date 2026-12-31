@@ -1,0 +1,30 @@
+{
+  "order": 14,
+  "series": "L08",
+  "name": "eventfd 计数",
+  "question": "通知累积了多次，一次 read 能取走几个？",
+  "options": [
+    "普通模式",
+    "EFD_SEMAPHORE"
+  ],
+  "control": {
+    "label": "写入 1 的次数",
+    "min": 0,
+    "max": 6,
+    "initial": 3
+  },
+  "predict": "第一次 read 后还可读吗？",
+  "answers": [
+    "仍可读",
+    "不再可读",
+    "首次即 EAGAIN"
+  ],
+  "hint": "普通读取取走整个计数；信号量模式每次只取一。",
+  "boundary": "初值 0，非阻塞，按 8 字节读写且只有一个读者，观察水平触发的可读条件。",
+  "code": [
+    "counter += writes",
+    "if counter == 0: EAGAIN",
+    "read = semaphore ? 1 : counter",
+    "counter -= read"
+  ]
+}

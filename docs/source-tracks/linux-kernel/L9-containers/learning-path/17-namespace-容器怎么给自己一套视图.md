@@ -1002,7 +1002,9 @@ struct pid_namespace *task_active_pid_ns(struct task_struct *tsk)
 EXPORT_SYMBOL_GPL(task_active_pid_ns);
 ```
 
-`ns_of_pid(task_pid(tsk))`——从任务的 pid 一路回溯到最内层那个 namespace。
+`ns_of_pid(task_pid(tsk))`——直接取 `pid->numbers[pid->level].ns`，也就是最内层那个 namespace。
+
+同一个进程，从宿主机、容器、更内层各查一次号，会得到什么？在[多层进程号](/labs/linux-kernel/#ns)里逐层试。
 
 ### 17.7.3 pid namespace 的层级上限
 

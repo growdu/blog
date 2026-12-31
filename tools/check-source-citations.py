@@ -284,8 +284,8 @@ def _track_id(docs_root: Path) -> str | None:
     return None
 
 
-def build_patterns(extra_prefixes=None, root_files=None):
-    """按本次要查的源码树，编出「行内引用」与「锚注释」两套正则。
+def _path_alts(extra_prefixes=None, root_files=None):
+    """路径正则的两条分支：带一级目录前缀的、以及加上裸文件名的。
 
     ``extra_prefixes`` 是**这次额外认的**一级目录名（Linux 内核树用
     ``kernel`` / ``drivers`` / ``include`` …）。它只影响本次运行 ——
@@ -310,13 +310,55 @@ def build_patterns(extra_prefixes=None, root_files=None):
     #: 文件名在树里**唯一**时「哪个文件」并无歧义，闸门拿 basename 去源码树里
     #: 解析（见 :meth:`Checker._bare_name_candidates`）；树里**多处同名**时不猜，
     #: 按失效引用报出来，让人补全前缀。
-    #:
-    #: 只给**锚注释**用（代码块抄了源码，是明确的引用）；散文里的裸文件名
-    #: 行内引用**不**走这条 —— 那类是另一批活儿，见 :data:`TRACK_PREFIXES`
-    #: 开头那段说明。
     BARE_FILE = (r"[A-Za-z_][\w.-]*\.(?:c|cc|cpp|h|hpp|hxx|py|pyi|rs|go|sql"
                  r"|toml|yaml|yml|json|js|ts)")
     path_full = r"(?:" + path_alt + r"|" + BARE_FILE + r")"
+    return path_alt, path_full
+
+
+def build_inline_patterns(extra_prefixes=None, root_files=None):
+    """散文里的两种引用：**符号锚**（要核）与**行号**（只体检）。
+
+    2026-12-30 起，正文里的行号引用逐步改成符号锚
+    （``src/dict.c:160`` → ``src/dict.c:dictAdd``）—— 代码已经贴在文章里，
+    函数名就在眼前，行号是多余的。改成符号锚之后**不能让它变成静默跳过**：
+    认不出来的引用在这个闸门里等于没核过。所以这里给符号锚开一条行内分支，
+    核「文件在不在、符号在不在文件里」；行号那一支留着，只往
+    :attr:`Checker.inline_line_findings` 里记，供 ``--audit-inline-lines``
+    端出「正文里还没清的残留」。
+
+    与锚注释不同，行内符号引用**认裸文件名**（``worker.c:symbol``）——
+    正文里那批裸文件名行号引用改成符号锚之后，不认就等于把这批引用
+    悄悄放过去。
+    """
+    _path_alt, path_full = _path_alts(extra_prefixes, root_files)
+    inline_symbol = re.compile(
+        r"(?P<path>" + path_full + r")"
+        r":(?P<symbol>[A-Za-z_][A-Za-z0-9_]*)"
+        r"(?![A-Za-z0-9_])")
+    inline_line = re.compile(
+        r"(?P<path>" + path_full + r")"
+        r":(?P<start>\d+)(?:-(?P<end>\d+))?")
+    return inline_symbol, inline_line
+
+
+#: 散文里**只剩冒号和行号**的引用：``（`:1184`）``、``| `:4325` |``。
+#:
+#: 「行号在哪个文件」写在前面一句或表格的「文件」行里，正文只留 ``:1184``。
+#: 2026-12-30 迁移时发现 postgresql / ceph / spdk 那几篇里有 **1500 多处**
+#: 这种写法 —— 只认 ``path:行号`` 的体检会整批漏掉它们，于是「正文已清干净」
+#: 是个假绿。所以单独给它一条正则，体检模式一并端出来。
+INLINE_BARE_LINE = re.compile(r"`:\d+(?:-\d+)?`")
+
+
+def build_patterns(extra_prefixes=None, root_files=None):
+    """按本次要查的源码树，编出「行内引用」与「锚注释」两套正则。
+
+    ``extra_prefixes`` / ``root_files`` 的含义见 :func:`_path_alts`。
+    """
+    path_alt, path_full = _path_alts(extra_prefixes, root_files)
+    #: 散文里的行内引用只认**带目录前缀**的（裸文件名那一支只给锚注释，
+    #: 见 :func:`_path_alts` 里 ``BARE_FILE`` 的说明）。
     inline_ref = re.compile(
         r"(?P<path>" + path_alt + r")"
         r":(?P<start>\d+)(?:-(?P<end>\d+))?"
@@ -616,11 +658,16 @@ class Checker:
         (self.inline_ref, self.anchor, self.anchor_elided,
          self.anchor_symbol, self.anchor_like) = build_patterns(
             extra_prefixes, root_files)
+        (self.inline_symbol, self.inline_line) = build_inline_patterns(
+            extra_prefixes, root_files)
         self._cache: dict[str, list[tuple[Path, list[str]]]] = {}
         self._repo_paths: set[str] = set()
         self.problems: list[tuple[Path, int, str]] = []
         #: 「看着像锚、闸门认不出来」的锚 —— 只在 ``--audit-anchors`` 时报。
         self.audit_findings: list[tuple[Path, int, str]] = []
+        #: 正文里**还没清掉的行号引用** —— 只在 ``--audit-inline-lines`` 时报。
+        #: 行号引用本身照旧核（``inline_ref``）；这里记的是「该改成符号锚了」。
+        self.inline_line_findings: list[tuple[Path, int, str]] = []
         #: 扫过的代码块：``(文档, 块首行号, 锚, 块内各行, 是不是节选, 锚行号, 锚原文)``。
         #: 供 :meth:`anchor_fix_lines` 算「锚该改成什么」。
         self.blocks: list[tuple] = []
@@ -780,11 +827,20 @@ class Checker:
         return False
 
     # -- 文档侧 -----------------------------------------------------------
-    def check_symbol(self, doc: Path, line_no: int, rel: str, symbol: str) -> None:
+    def check_symbol(self, doc: Path, line_no: int, rel: str, symbol: str,
+                     prefix: bool = False) -> None:
         """核「这个文件里有没有这个符号」。
 
         符号锚（``path:CreateTableSpace``）指的是**函数/结构体**而不是某一行 ——
         行号对不上是常事，但「文件在不在、东西在不在」是可以核的。
+
+        2026-12-30 收紧：此前是**子串**搜索（``symbol in line``），
+        ``LockAcquires`` 在 ``LockAcquire`` 面前照样「存在」。正文行号
+        改成符号锚之后，符号引用会变成主力形态 —— 一个靠子串搜索的
+        守卫等于永远绿，比没有守卫更坏。所以要求**标识符边界**。
+
+        ``prefix=True`` 是给 ``heapam_xlog.h:XLH_*`` 这种**一族宏**的写法留的：
+        核「文件里有没有以它开头的标识符」，而不是要求存在一个叫 ``XLH_`` 的东西。
         """
         if self.is_repo_path(rel):
             return
@@ -792,11 +848,18 @@ class Checker:
         if not candidates:
             self.problems.append(
                 (doc, line_no, self._missing_msg(
-                    rel, "符号锚 {}".format(symbol))))
+                    rel, "符号锚 {}".format(symbol + ("*" if prefix else "")))))
             return
+        tail = r"" if prefix else r"(?![A-Za-z0-9_])"
+        pattern = re.compile(r"(?<![A-Za-z0-9_])" + re.escape(symbol) + tail)
         for _root, lines in candidates:
-            if any(symbol in line for line in lines):
+            if any(pattern.search(line) for line in lines):
                 return
+        if prefix:
+            self.problems.append(
+                (doc, line_no,
+                 "源码文件里没有以它开头的符号：{}:{}*".format(rel, symbol)))
+            return
         self.problems.append(
             (doc, line_no, "源码文件里没有这个符号：{}:{}".format(rel, symbol)))
 
@@ -890,6 +953,27 @@ class Checker:
                 start = int(m.group("start"))
                 end = int(m.group("end")) if m.group("end") else None
                 self.check_range(doc, idx, rel, start, end, "行内引用")
+            # 散文里的**符号锚**（``src/dict.c:dictAdd``）—— 2026-12-30 起
+            # 正文行号逐步改成这种形态，认不出来就等于这批引用没人核过。
+            for m in self.inline_symbol.finditer(raw):
+                # ``heapam_xlog.h:XLH_*`` 指的是「一族宏」，核前缀而不是整名。
+                wildcard = raw[m.end():m.end() + 1] == "*"
+                self.check_symbol(doc, idx, m.group("path"), m.group("symbol"),
+                                  prefix=wildcard)
+            # 还没清掉的正文行号 —— 只记不报（``--audit-inline-lines`` 才端出来）。
+            # 这一支**认裸文件名**：正文里 ``worker.c:1496`` 那种漏了目录前缀的
+            # 引用，``inline_ref`` 不认，可它照样是该清的正文行号。
+            for m in self.inline_line.finditer(raw):
+                self.inline_line_findings.append(
+                    (doc, idx, "正文里还有行号引用（该改成符号锚）：{}".format(
+                        m.group(0))))
+            # 只剩冒号和行号的（``（`:1184`）``）—— 文件写在前面一句里，
+            # 只认 ``path:行号`` 的话这 1500 多处会整批漏掉。
+            for m in INLINE_BARE_LINE.finditer(raw):
+                self.inline_line_findings.append(
+                    (doc, idx,
+                     "正文里还有行号引用（该删掉或改成符号锚）：{}".format(
+                         m.group(0))))
 
     def _check_block(self, doc: Path, block_start: int,
                      anchor: tuple[str, int, int | None, tuple[int, ...]],
@@ -1404,6 +1488,10 @@ def main() -> int:
                         help=("体检模式：只报「像锚注释、但闸门认不出来」的锚。"
                               "认不出来的锚不报错、闸门当没看见 —— 那一块代码"
                               "就此没人核，所以要专门端出来看。"))
+    parser.add_argument("--audit-inline-lines", action="store_true",
+                        help=("体检模式：只报**正文里还没清掉的行号引用**。"
+                              "2026-12-30 起正文行号逐步改成符号锚，这个模式"
+                              "是迁移的验收手段，也是防回潮的守卫。不用源码树。"))
     args = parser.parse_args()
 
     extra = list(args.extra_prefix or [])
@@ -1414,8 +1502,8 @@ def main() -> int:
 
     sources = args.source or ["/work/ai/cwork/redis"]
     source_roots: list[Path] = []
-    if not args.audit_anchors:
-        # 体检模式不碰源码（它只问「锚注释认不认得出」），
+    if not (args.audit_anchors or args.audit_inline_lines):
+        # 体检模式不碰源码（它只问「锚注释认不认得出」/「正文还有没有行号」），
         # 所以没装源码树也能跑。
         for one in sources:
             root = Path(one)
@@ -1446,6 +1534,19 @@ def main() -> int:
     checker = Checker(source_roots, docs_root, extra, roots)
     for doc in docs:
         checker.check_doc(doc)
+
+    if args.audit_inline_lines:
+        if checker.inline_line_findings:
+            print("发现 {} 处正文行号引用（该改成符号锚）：\n".format(
+                len(checker.inline_line_findings)))
+            for path, line, msg in checker.inline_line_findings:
+                rel = path.relative_to(REPO_ROOT) if REPO_ROOT in path.parents else path
+                print("  {}:{}: {}".format(rel, line, msg))
+            print()
+            print("共检查 {} 篇文章。".format(len(docs)))
+            return 1
+        print("{} 篇文章的正文里没有残留的行号引用。".format(len(docs)))
+        return 0
 
     if args.audit_anchors:
         # 体检模式只谈锚注释 —— 核对内容是另一件事，别混在一张单子里。
