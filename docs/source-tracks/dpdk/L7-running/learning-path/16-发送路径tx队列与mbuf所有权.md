@@ -62,7 +62,7 @@ rte_eth_tx_burst(uint16_t port_id, uint16_t queue_id,
 }
 ```
 
-`lib/ethdev/rte_ethdev.h:6521-6540`（函数指针调用在同函数尾部）。
+`lib/ethdev/rte_ethdev.h:rte_eth_tx_burst`（函数指针调用在同函数尾部）。
 
 **和 `rte_eth_rx_burst()` 是同一个套路**（06 章）：
 一层薄薄的转发，把队列数据指针交给驱动的 `tx_pkt_burst`。
@@ -82,7 +82,7 @@ rte_eth_tx_prepare(uint16_t port_id, uint16_t queue_id,
 }
 ```
 
-`lib/ethdev/rte_ethdev.h:6639`、调用点 `:6676`。
+声明与调用点都在 `lib/ethdev/rte_ethdev.h:rte_eth_tx_prepare`。
 
 prepare 干的是「发之前的检查和改写」：校验 mbuf 合不合法、
 按 offload 标志填硬件描述符需要的字段（IP 头长、TCP 头长、MSS……）。
@@ -91,7 +91,7 @@ prepare 干的是「发之前的检查和改写」：校验 mbuf 合不合法、
 > 因为不同网卡要的描述符格式不一样，但应用层看到的 mbuf 是一样的。
 > prepare 就是「把通用 mbuf 翻译成这张卡要的描述符」的地方。
 > 驱动如果不支持某个能力，`tx_pkt_prepare` 会被替换成
-> `rte_eth_tx_pkt_prepare_dummy`（`lib/ethdev/ethdev_driver.c:870-872`），
+> `rte_eth_tx_pkt_prepare_dummy`（`lib/ethdev/ethdev_driver.c:rte_eth_tx_pkt_prepare_dummy`），
 > 也就是什么都不做。
 
 ## 16.3 mbuf 所有权的三段交接
@@ -118,7 +118,7 @@ prepare 干的是「发之前的检查和改写」：校验 mbuf 合不合法、
  * of those packets whose transmission was effectively completed.
 ```
 
-`lib/ethdev/rte_ethdev.h:6476-6490`。
+`lib/ethdev/rte_ethdev.h:rte_eth_tx_burst`。
 
 拆成两句人话：
 
@@ -143,12 +143,12 @@ struct ci_tx_entry {
 };
 ```
 
-`drivers/net/intel/common/tx.h:166`（完整路径用这个）；
-向量路径用更精简的 `struct ci_tx_entry_vec`（`:174`，只有一个 mbuf 指针）。
+`drivers/net/intel/common/tx.h:ci_tx_entry`（完整路径用这个）；
+向量路径用更精简的 `struct ci_tx_entry_vec`（`drivers/net/intel/common/tx.h:ci_tx_entry_vec`，只有一个 mbuf 指针）。
 
 i40e 的发送队列结构也在 `drivers/net/intel/common/tx.h`，
 `tx_next_dd` 记录「下一个待检查的描述符」，
-`nb_tx_free` 记录「还剩多少空闲描述符」（`:199`、`:211`）。
+`nb_tx_free` 记录「还剩多少空闲描述符」（`drivers/net/intel/common/tx.h:tx_next_dd`、`drivers/net/intel/common/tx.h:nb_tx_free`）。
 
 ### 16.3.3 第三段：驱动 → mempool
 
@@ -201,7 +201,7 @@ done:
 }
 ```
 
-`drivers/net/intel/common/tx.h:321-386`（批量释放的快路径在 `:346-351`）。
+`drivers/net/intel/common/tx.h:ci_tx_free_bufs_vec`（批量释放的快路径在同一函数内）。
 
 三个设计点：
 
@@ -256,7 +256,7 @@ struct rte_eth_txconf {
 };
 ```
 
-`lib/ethdev/rte_ethdev.h:1214-1217`。
+`lib/ethdev/rte_ethdev.h:rte_eth_txconf`。
 
 | 阈值 | 管什么 | 谁在用 |
 | --- | --- | --- |
@@ -275,7 +275,7 @@ struct rte_eth_txconf {
  *     the size of the ring...
 ```
 
-`lib/ethdev/rte_ethdev.h:2543-2551`。
+`lib/ethdev/rte_ethdev.h:rte_eth_tx_queue_setup`。
 
 i40e 在建队列时把这条约束检查了一遍：
 
@@ -299,7 +299,7 @@ i40e 在建队列时把这条约束检查了一遍：
 	}
 ```
 
-`drivers/net/intel/i40e/i40e_rxtx.c:2030-2070`。
+`drivers/net/intel/i40e/i40e_rxtx.c:i40e_dev_tx_queue_setup`。
 
 > **这三条检查是驱动层的护栏**：参数写错在 `rte_eth_tx_queue_setup()`
 > 阶段就会失败，而不是等到跑起来才出怪问题。
@@ -321,9 +321,9 @@ i40e 在建队列时把这条约束检查了一遍：
 		return 0;
 ```
 
-`drivers/net/intel/common/tx_scalar.h:92-103`。
+`drivers/net/intel/common/tx_scalar.h:ci_xmit_burst_simple`。
 
-**第 101 行是发送侧最重要的一行**：
+**这一行是发送侧最重要的一行**：
 `nb_pkts = RTE_MIN(txq->nb_tx_free, nb_pkts)` ——
 空闲描述符不够就只发这么多，**这就是 `rte_eth_tx_burst()` 返回值小于传入值的根本原因**。
 
@@ -335,9 +335,9 @@ i40e 在建队列时把这条约束检查了一遍：
 | --- | --- | --- |
 | `rte_eth_tx_done()` | **已删除** | 全树零命中 |
 | `rte_eth_tx_buffer_release()` | **已删除** | 全树零命中（注意别和 `rte_eth_tx_buffer_init()` 混起来，后者还在） |
-| `rte_eth_tx_done_cleanup()` | 还在 | `lib/ethdev/rte_ethdev.h:3909`，实现在 `lib/ethdev/rte_ethdev.c:3058` |
+| `rte_eth_tx_done_cleanup()` | 还在 | `lib/ethdev/rte_ethdev.h:rte_eth_tx_done_cleanup`，实现在 `lib/ethdev/rte_ethdev.c:rte_eth_tx_done_cleanup` |
 
-`rte_eth_tx_done_cleanup()` 是 20.02 引入的（`doc/guides/rel_notes/release_20_02.rst:59`），
+`rte_eth_tx_done_cleanup()` 是 20.02 引入的（`doc/guides/rel_notes/release_20_02.rst:rte_eth_tx_done_cleanup`），
 它是「显式要求驱动清理已完成发送」的入口：
 
 ```c
@@ -360,7 +360,7 @@ rte_eth_tx_done_cleanup(uint16_t port_id, uint16_t queue_id, uint32_t free_cnt)
 }
 ```
 
-`lib/ethdev/rte_ethdev.c:3058-3079`。
+`lib/ethdev/rte_ethdev.c:rte_eth_tx_done_cleanup`。
 
 i40e 的实现按当前生效的发送路径分派到三个版本：
 
@@ -384,15 +384,15 @@ i40e_tx_done_cleanup(void *txq, uint32_t free_cnt)
 }
 ```
 
-`drivers/net/intel/i40e/i40e_rxtx.c:2398-2414`。
+`drivers/net/intel/i40e/i40e_rxtx.c:i40e_tx_done_cleanup`。
 
 三个版本分别是：
 
-| 版本 | 位置 | 做什么 |
-| --- | --- | --- |
-| `_full` | `:2311` | 沿 sw_ring 一格格走，把 mbuf 逐个 `rte_pktmbuf_free_seg()` 掉 |
-| `_simple` | `:2369` | 按 `tx_rs_thresh` 成批调用 `ci_tx_free_bufs_simple()` |
-| `_vec` | `:2393` | **直接返回 `-ENOTSUP`** —— 向量路径不支持显式清理 |
+| 版本 | 做什么 |
+| --- | --- |
+| `_full` | 沿 sw_ring 一格格走，把 mbuf 逐个 `rte_pktmbuf_free_seg()` 掉 |
+| `_simple` | 按 `tx_rs_thresh` 成批调用 `ci_tx_free_bufs_simple()` |
+| `_vec` | **直接返回 `-ENOTSUP`** —— 向量路径不支持显式清理 |
 
 > **什么时候需要显式调用它？**
 > 正常情况下不需要 —— 驱动在 `tx_burst` 里会自己回收。
@@ -417,16 +417,16 @@ struct rte_eth_dev_tx_buffer {
 };
 ```
 
-`lib/ethdev/rte_ethdev.h:3771-3778`。
+`lib/ethdev/rte_ethdev.h:rte_eth_dev_tx_buffer`。
 
 配套接口：
 
-| 接口 | 位置 | 作用 |
-| --- | --- | --- |
-| `rte_eth_tx_buffer_init()` | `:3800` | 初始化缓冲区 |
-| `rte_eth_tx_buffer_set_err_callback()` | `:3827` | 注册「发不出去」的回调 |
-| `rte_eth_tx_buffer()` | `:6776` | 缓冲一个包，等满了再发 |
-| `rte_eth_tx_buffer_flush()` | `:6723` | 立即把缓冲的包发出去 |
+| 接口 | 作用 |
+| --- | --- |
+| `rte_eth_tx_buffer_init()` | 初始化缓冲区 |
+| `rte_eth_tx_buffer_set_err_callback()` | 注册「发不出去」的回调 |
+| `rte_eth_tx_buffer()` | 缓冲一个包，等满了再发 |
+| `rte_eth_tx_buffer_flush()` | 立即把缓冲的包发出去 |
 
 flush 的实现把「发不出去」这件事处理得很干净：
 
@@ -455,11 +455,11 @@ rte_eth_tx_buffer_flush(uint16_t port_id, uint16_t queue_id,
 }
 ```
 
-`lib/ethdev/rte_ethdev.h:6722-6743`。
+`lib/ethdev/rte_ethdev.h:rte_eth_tx_buffer_flush`。
 
 **默认的回调是把发不出去的包直接还回 mempool**
-（`rte_eth_tx_buffer_drop_callback`，`lib/ethdev/rte_ethdev.c:2996`），
-也可以换成只计数的版本（`rte_eth_tx_buffer_count_callback`，`:3006`）。
+（`rte_eth_tx_buffer_drop_callback`，`lib/ethdev/rte_ethdev.c:rte_eth_tx_buffer_drop_callback`），
+也可以换成只计数的版本（`lib/ethdev/rte_ethdev.c:rte_eth_tx_buffer_count_callback`）。
 
 > **这就是「队列满了怎么办」的官方答案**：
 > 要么自己重试，要么注册回调。
@@ -501,7 +501,7 @@ static const struct ci_tx_path_info i40e_tx_path_infos[] = {
 };
 ```
 
-`drivers/net/intel/i40e/i40e_rxtx.c:1049-1109`。
+`drivers/net/intel/i40e/i40e_rxtx.c:i40e_tx_path_infos`。
 
 **路径在驱动初始化时选一次**，不是运行时切换：
 
@@ -514,17 +514,17 @@ static const struct ci_tx_path_info i40e_tx_path_infos[] = {
 	dev->tx_pkt_prepare = i40e_tx_path_infos[ad->tx_func_type].pkt_prep;
 ```
 
-`drivers/net/intel/i40e/i40e_rxtx.c:3122-3128`。
+`drivers/net/intel/i40e/i40e_rxtx.c:i40e_set_tx_function`。
 
 > **`mbuf_check` 是第三个选项**：打开后发包前会逐个检查 mbuf
-> （`i40e_xmit_pkts_check`，`:1113`），检查内容包括
+> （`drivers/net/intel/i40e/i40e_rxtx.c:i40e_xmit_pkts_check`），检查内容包括
 > mbuf 结构是否合法、`data_len` 是否超出上下限、`nb_segs` 是否超过硬件上限。
 > **代价是每包都要检查，热路径上很贵** —— 它是调试开关，不是性能选项。
 
 ### 16.7.1 simple 路径：不做 offload
 
-标量 simple 路径（`i40e_xmit_pkts_simple`，`:1017` → `ci_xmit_burst_simple`，
-`drivers/net/intel/common/tx_scalar.h:82`）填描述符时非常直接：
+标量 simple 路径（`drivers/net/intel/i40e/i40e_rxtx.c:i40e_xmit_pkts_simple` → `ci_xmit_burst_simple`，
+`drivers/net/intel/common/tx_scalar.h:ci_xmit_burst_simple`）填描述符时非常直接：
 
 ```c
 	for (i = 0; i < mainpart; i += N_PER_LOOP) {
@@ -536,7 +536,7 @@ static const struct ci_tx_path_info i40e_tx_path_infos[] = {
 	}
 ```
 
-`drivers/net/intel/common/tx_scalar.h:54-60`。
+`drivers/net/intel/common/tx_scalar.h:ci_tx_fill_hw_ring_simple`。
 
 **没有 TSO、没有 checksum offload** —— 一个包一个描述符，长度直接写进去。
 代价是 CPU 开销大，好处是行为简单、容易验证。
@@ -568,7 +568,7 @@ mbuf 上有一批「发送 offload 请求」位，驱动按这些位决定怎么
 #define RTE_MBUF_F_TX_VLAN          (1ULL << 57)
 ```
 
-`lib/mbuf/rte_mbuf_core.h:207-357`。
+`lib/mbuf/rte_mbuf_core.h:RTE_MBUF_F_TX_OUTER_UDP_CKSUM`。
 
 注意几个位是**互斥编码**而不是独立开关：
 
@@ -631,7 +631,7 @@ mbuf 上有一批「发送 offload 请求」位，驱动按这些位决定怎么
 驱动只在**描述符环转回来**时才还。也就是说：
 发送队列里有 N 个描述符被占着，就有 N 个 mbuf 在飞。
 **校验办法**：`mempool` 的空闲对象数（12 章：`/mempool/info <池名>`，
-注册在 `lib/mempool/rte_mempool.c:1686`）与池子总大小对一下，
+注册在 `lib/mempool/rte_mempool.c:RTE_INIT`）与池子总大小对一下，
 差值就是在飞的 mbuf 数。
 
 ### 坑 3：还在用 `rte_eth_tx_done()` / `rte_eth_tx_buffer_release()`
@@ -649,7 +649,7 @@ mbuf 上有一批「发送 offload 请求」位，驱动按这些位决定怎么
  * in this case, mbufs may be modified.
 ```
 
-`lib/ethdev/rte_ethdev.h:6499-6502`。
+`lib/ethdev/rte_ethdev.h:rte_eth_tx_prepare`。
 
 驱动在 `tx_burst` 里可能**异步**读 mbuf 的内容（写描述符、
 DMA 之前的准备阶段）。你如果在这之后改数据，线上出去的就是改过的包。

@@ -41,7 +41,7 @@ typedef uint16_t rte_edge_t;       /**< Edge id type. */
 typedef uint16_t rte_graph_t;      /**< Graph id type. */
 ```
 
-`lib/graph/rte_graph.h:42-44`。
+`lib/graph/rte_graph.h:rte_node_t`。
 
 > **注意三个类型的宽度不一样**：node id 是 32 位，edge id 和 graph id 都是 16 位。
 > 写代码时别假设它们一样大。
@@ -72,7 +72,7 @@ struct rte_node_register {
 };
 ```
 
-`lib/graph/rte_graph.h:495`。
+`lib/graph/rte_graph.h:rte_node_register`。
 
 | 字段 | 作用 |
 | --- | --- |
@@ -94,9 +94,9 @@ struct rte_node_register {
 #define RTE_NODE_REGISTER(node)                                                \
 ```
 
-`lib/graph/rte_graph.h:533`。
+`lib/graph/rte_graph.h:RTE_NODE_REGISTER`。
 
-用法（以 `lib/node/null.c:23` 为例，最简单的节点）：
+用法（以 `lib/node/null.c:null_node` 为例，最简单的节点）：
 
 ```c
 RTE_NODE_REGISTER(null_node);
@@ -110,7 +110,7 @@ RTE_NODE_REGISTER(null_node);
 rte_node_process_t
 ```
 
-`lib/graph/rte_graph.h:95`。签名大致是：
+`lib/graph/rte_graph.h:rte_node_process_t`。签名大致是：
 
 ```c
 uint16_t (*rte_node_process)(struct rte_graph *graph,
@@ -130,23 +130,23 @@ uint16_t (*rte_node_process)(struct rte_graph *graph,
 
 | 节点 | 注册处 | 干什么 |
 | --- | ---: | --- |
-| `ethdev_rx` | `ethdev_rx.c:228` | **源节点**：从网卡收包 |
-| `ethdev_tx` | `ethdev_tx.c:85` | 把包发回网卡 |
-| `ip4_lookup` | `ip4_lookup.c:246` | IPv4 路由查找 |
-| `ip4_lookup_fib` | `ip4_lookup_fib.c:329` | IPv4 查找（FIB 版本，26.x 新） |
-| `ip4_local` | `ip4_local.c:87` | 判断是不是发给本机的包 |
-| `ip4_rewrite` | `ip4_rewrite.c:604` | 改 IPv4 头（重写源/目的） |
-| `ip4_reassembly` | `ip4_reassembly.c:197` | IP 分片重组 |
-| `ip6_lookup` | `ip6_lookup.c:368` | IPv6 路由查找 |
-| `ip6_lookup_fib` | `ip6_lookup_fib.c:319` | IPv6 查找（FIB 版本） |
-| `ip6_rewrite` | `ip6_rewrite.c:329` | 改 IPv6 头 |
-| `kernel_rx` | `kernel_rx.c:276` | **源节点**：从内核收包 |
-| `kernel_tx` | `kernel_tx.c:122` | 把包交给内核 |
-| `null` | `null.c:23` | 什么都不做（调试用） |
-| `pkt_cls` | `pkt_cls.c:240` | 报文分类 |
-| `pkt_drop` | `pkt_drop.c:25` | **丢包** |
-| `udp4_input` | `udp4_input.c:228` | UDP 输入处理 |
-| `interface_tx_feature` | `interface_tx_feature.c:205` | 出口特性处理 |
+| `ethdev_rx` | `lib/node/ethdev_rx.c:ethdev_rx_node_base` | **源节点**：从网卡收包 |
+| `ethdev_tx` | `lib/node/ethdev_tx.c:ethdev_tx_node_base` | 把包发回网卡 |
+| `ip4_lookup` | `lib/node/ip4_lookup.c:ip4_lookup_node` | IPv4 路由查找 |
+| `ip4_lookup_fib` | `lib/node/ip4_lookup_fib.c:ip4_lookup_fib_node` | IPv4 查找（FIB 版本，26.x 新） |
+| `ip4_local` | `lib/node/ip4_local.c:ip4_local_node` | 判断是不是发给本机的包 |
+| `ip4_rewrite` | `lib/node/ip4_rewrite.c:ip4_rewrite_node` | 改 IPv4 头（重写源/目的） |
+| `ip4_reassembly` | `lib/node/ip4_reassembly.c:ip4_reassembly_node` | IP 分片重组 |
+| `ip6_lookup` | `lib/node/ip6_lookup.c:ip6_lookup_node` | IPv6 路由查找 |
+| `ip6_lookup_fib` | `lib/node/ip6_lookup_fib.c:ip6_lookup_fib_node` | IPv6 查找（FIB 版本） |
+| `ip6_rewrite` | `lib/node/ip6_rewrite.c:ip6_rewrite_node` | 改 IPv6 头 |
+| `kernel_rx` | `lib/node/kernel_rx.c:kernel_rx_node_base` | **源节点**：从内核收包 |
+| `kernel_tx` | `lib/node/kernel_tx.c:kernel_tx_node_base` | 把包交给内核 |
+| `null` | `lib/node/null.c:null_node` | 什么都不做（调试用） |
+| `pkt_cls` | `lib/node/pkt_cls.c:pkt_cls_node` | 报文分类 |
+| `pkt_drop` | `lib/node/pkt_drop.c:pkt_drop_node` | **丢包** |
+| `udp4_input` | `lib/node/udp4_input.c:udp4_input_node` | UDP 输入处理 |
+| `interface_tx_feature` | `lib/node/interface_tx_feature.c:if_tx_feature_node` | 出口特性处理 |
 
 > `ethdev_rx` 和 `kernel_rx` 是**源节点**（带 `RTE_NODE_SOURCE_F` 标志）——
 > 图的入口从它们开始。
@@ -163,10 +163,10 @@ uint16_t (*rte_node_process)(struct rte_graph *graph,
 rte_graph_create()
 ```
 
-`lib/graph/rte_graph.h:262`。参数是 `struct rte_graph_param`（`:168`），
-里面最关键的是 `node_patterns`（`:171`）—— **节点名的通配模式**。
+`lib/graph/rte_graph.h:rte_graph_create`。参数是 `struct rte_graph_param`，
+里面最关键的是 `node_patterns`—— **节点名的通配模式**。
 
-`examples/l3fwd-graph/main.c:998-1002` 里写的就是：
+`examples/l3fwd-graph/main.c:main` 里写的就是：
 
 ```c
 static const char * const default_patterns[] = {
@@ -192,7 +192,7 @@ static const char * const default_patterns[] = {
 rte_graph_walk(graph);
 ```
 
-`examples/l3fwd-graph/main.c:815`。这个函数在 `lib/graph/rte_graph_worker.h:26`，
+`examples/l3fwd-graph/main.c:graph_main_loop`。这个函数在 `lib/graph/rte_graph_worker.h:rte_graph_walk`，
 是个 **inline**，按编译期的图模型分派：
 
 ```c
@@ -217,7 +217,7 @@ rte_graph_walk(struct rte_graph *graph)
 **分派有三条路**：编译期指定（`RTE_GRAPH_MODEL_SELECT` 宏）优先；
 没指定就**运行时看图自己的模型**；运行时也没设就走 default。
 
-两种模型（`lib/graph/rte_graph_worker_common.h:33,36`）：
+两种模型（`lib/graph/rte_graph_worker_common.h:RTE_GRAPH_MODEL_RTC` / `lib/graph/rte_graph_worker_common.h:RTE_GRAPH_MODEL_MCORE_DISPATCH`）：
 
 | 模型 | 常量 | 含义 |
 | --- | --- | --- |
@@ -232,7 +232,7 @@ rte_graph_walk(struct rte_graph *graph)
 #define RTE_GRAPH_MODEL_DEFAULT RTE_GRAPH_MODEL_RTC /**< Default graph model. */
 ```
 
-`lib/graph/rte_graph_worker_common.h:33-35`。
+`lib/graph/rte_graph_worker_common.h:RTE_GRAPH_MODEL_RTC`。
 
 > **RTC vs 多核分派是 graph 最有价值的一个选择**：
 > RTC 模式下**没有核间通信**，一个核拿到包，一路走到出口，
@@ -240,7 +240,7 @@ rte_graph_walk(struct rte_graph *graph)
 > 换来的代价是核间传包。
 
 `examples/l3fwd-graph/main.c` 里两种都有实现
-（`graph_config_rtc()` `:953`、`graph_config_mcore_dispatch()` `:857`）。
+（`examples/l3fwd-graph/main.c:graph_config_rtc`、`examples/l3fwd-graph/main.c:graph_config_mcore_dispatch`）。
 
 ### 8.4.3 节点运行时的结构
 
@@ -248,7 +248,7 @@ rte_graph_walk(struct rte_graph *graph)
 struct __rte_cache_aligned rte_node {
 ```
 
-`lib/graph/rte_graph_worker_common.h:93`。
+`lib/graph/rte_graph_worker_common.h:rte_node`。
 
 **注意这个结构体在私有头文件里** —— 应用代码看不到它，
 只能通过 `rte_node` 类型（uint32_t 的 id）操作节点。
@@ -259,22 +259,24 @@ struct __rte_cache_aligned rte_node {
 static_assert(offsetof(struct rte_node, nodes) - offsetof(struct rte_node, ctx)
 ```
 
-`:173`。**意思是：ctx 到 nodes 之间的部分必须装得进一条 cache 行** ——
+`lib/graph/rte_graph_worker_common.h:rte_node`。**意思是：ctx 到 nodes 之间的部分必须装得进一条 cache 行** ——
 超过就会让热路径多一次 cache miss。
 
 ## 8.5 26.11 改了什么
 
 这一章的节点代码不是老样子。26.11 对 graph 做了两处实打实的改动
-（`doc/guides/rel_notes/release_26_11.rst:300-315`）：
+（`doc/guides/rel_notes/release_26_11.rst`）：
 
 ### 8.5.1 调度算法重写
 
 > **graph 调度机制改为拓扑序 bitmap 扫描**（原环形缓冲），
 > 减少重复访问。
 
-代码落在 `lib/graph/graph.c:472,590`（注释写的是
-"Compute topological depth for bitmap scheduling order"）
-和 `lib/graph/graph_populate.c:223,248`（构建 source bitmap）。
+代码落在 `lib/graph/graph.c:rte_graph_create` 与 `lib/graph/graph.c:graph_clone`（注释写的是
+"Compute topological depth for bitmap scheduling order"）。
+
+bitmap 的构建在 `lib/graph/graph_populate.c:graph_src_bitmap_populate` 与
+`lib/graph/graph_populate.c:graph_src_bitmap_rebuild`。
 
 **为什么重要**：老算法是「按环形缓冲的顺序逐个访问节点」，
 新算法是「算出拓扑深度 → 按拓扑序扫 bitmap」。
@@ -351,7 +353,7 @@ static_assert(offsetof(struct rte_node, nodes) - offsetof(struct rte_node, ctx)
 3. **16 个内置节点**，入口是 `ethdev_rx` / `kernel_rx`
 4. **两种执行模型**：RTC（一个核跑完整张图，延迟最低）和多核分派
 5. **26.11 重写了调度算法**（拓扑序 bitmap 扫描）并加了 profiling
-6. **快路径有 cache 行预算**：`static_assert` 守着（`rte_graph_worker_common.h:173`）
+6. **快路径有 cache 行预算**：`static_assert` 守着（`rte_graph_worker_common.h:rte_node`）
 
 ## 8.7 接下来
 

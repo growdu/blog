@@ -34,20 +34,20 @@ telemetry 的模型极简：**程序注册若干个命令，每个命令是一�
 rte_telemetry_register_cmd(const char *cmd, telemetry_cb fn, const char *help);
 ```
 
-`lib/telemetry/rte_telemetry.h:344`。
+`lib/telemetry/rte_telemetry.h:rte_telemetry_register_cmd`。
 
 ```c
 rte_telemetry_register_cmd_arg(const char *cmd, telemetry_arg_cb fn, void *arg, const char *help);
 ```
 
-`:366`。带 `arg` 的版本可以传参数（比如指定端口号）。
+`lib/telemetry/rte_telemetry.h:rte_telemetry_register_cmd_arg`。带 `arg` 的版本可以传参数（比如指定端口号）。
 
 **关键点**：`rte_telemetry.h` 里**只有这两个注册接口**。
 所有能问的东西，都是某个库注册进去的一个回调。
 
 ### 12.1.2 访问方式
 
-socket 在 `lib/telemetry/telemetry.c` 里初始化（`rte_telemetry_init()`，`:659`）。
+socket 在 `lib/telemetry/telemetry.c` 里初始化（`lib/telemetry/telemetry.c:rte_telemetry_init`）。
 EAL 启动时会建好这个 socket，一般在运行时目录里：
 
 ```bash
@@ -63,7 +63,7 @@ echo "/ethdev/list" | socat - UNIX-CONNECT:/var/run/dpdk/telemetry.0
 
 ### 12.1.3 ethdev 注册了哪些命令
 
-`lib/ethdev/rte_ethdev_telemetry.c` 注册了一批 `/ethdev/*` 命令（`:1548` 起）：
+`lib/ethdev/rte_ethdev_telemetry.c` 注册了一批 `/ethdev/*` 命令（`lib/ethdev/rte_ethdev_telemetry.c:ethdev_init_telemetry`）：
 
 | 命令 | 干什么 |
 | --- | --- |
@@ -93,7 +93,7 @@ int rte_eth_stats_get(uint16_t port_id, struct rte_eth_stats *stats);
 int rte_eth_stats_reset(uint16_t port_id);
 ```
 
-`lib/ethdev/rte_ethdev.h:3190,3203`。
+`lib/ethdev/rte_ethdev.h:rte_eth_stats_get`、`lib/ethdev/rte_ethdev.h:rte_eth_stats_reset`。
 
 **固定结构体**，字段在 `struct rte_eth_stats` 里写死：收包数、发包数、
 丢包数、错误数……**所有网卡通用**。
@@ -134,7 +134,7 @@ int rte_eth_xstats_get_names(uint16_t port_id, ...);
 int rte_eth_xstats_get(uint16_t port_id, struct rte_eth_xstat *xstats, ...);
 ```
 
-`lib/ethdev/rte_ethdev.h:3234,3271`。
+`lib/ethdev/rte_ethdev.h:rte_eth_xstats_get_names`、`lib/ethdev/rte_ethdev.h:rte_eth_xstats_get`。
 
 **先取名字，再取值** —— 因为 xstats 的数量和内容**每款网卡都不一样**：
 
@@ -145,11 +145,11 @@ struct rte_eth_xstat {
 };
 ```
 
-**名字在另一个数组里**（`struct rte_eth_xstat_name`，`rte_ethdev.h:1950`）：
+**名字在另一个数组里**（`struct rte_eth_xstat_name`，`rte_ethdev.h:rte_eth_xstat_name`）：
 先 `rte_eth_xstats_get_names()` 拿到一串名字，再用 `id` 去
 `rte_eth_xstats_get()` 取值 —— 两者靠 **id** 对齐。
 
-驱动侧通过 `eth_xstats_get_t`（`lib/ethdev/ethdev_driver.h:489`）这类回调把
+驱动侧通过 `eth_xstats_get_t`（`lib/ethdev/ethdev_driver.h:eth_xstats_get_t`）这类回调把
 自己的计数器交出来。
 
 ### 12.2.3 什么时候用哪个
@@ -190,7 +190,7 @@ struct rte_eth_xstat {
 | `lib/pmu/rte_pmu_pmc_x86_64.h` | x86 的事件定义 |
 | `lib/pmu/rte_pmu_pmc_arm64.h` | arm64 的事件定义 |
 
-`lib/pmu/rte_pmu.h:141` 的 `__rte_pmu_enable_group()` 是启用一组计数的入口。
+`lib/pmu/rte_pmu.h:__rte_pmu_enable_group` 的 `__rte_pmu_enable_group()` 是启用一组计数的入口。
 
 ### 12.3.1 PMU 能回答什么
 
@@ -239,9 +239,9 @@ flowchart TD
 
 ## 12.5 本章要点回顾
 
-1. **telemetry 只有两个注册接口**（`rte_telemetry.h:344,366`），
+1. **telemetry 只有两个注册接口**（`lib/telemetry/rte_telemetry.h:rte_telemetry_register_cmd` 与 `lib/telemetry/rte_telemetry.h:rte_telemetry_register_cmd_arg`），
    一切能问的东西都是注册进去的回调
-2. **ethdev 注册了 14 条 `/ethdev/*` 命令**（`rte_ethdev_telemetry.c:1548` 起），
+2. **ethdev 注册了 14 条 `/ethdev/*` 命令**（`rte_ethdev_telemetry.c:ethdev_init_telemetry` 起），
    其中 `/ethdev/dump_priv` 能 dump 驱动私有结构
 3. **标准 stats 固定、xstats 每卡不同**；`rx_nombuf` 是最该盯的计数器
    —— 它涨就是 mempool 不够

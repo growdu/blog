@@ -53,7 +53,7 @@ struct __rte_cache_aligned rte_eth_dev {
 };
 ```
 
-`lib/ethdev/ethdev_driver.h:63`。
+`lib/ethdev/ethdev_driver.h:rte_eth_dev`。
 
 > **一处搬家**：这个结构体**不在 `rte_ethdev.h` 里**，而在
 > `lib/ethdev/ethdev_driver.h`。按老文章去 `rte_ethdev.h` 找 `struct rte_eth_dev`
@@ -77,7 +77,7 @@ struct __rte_cache_aligned rte_eth_dev {
 rte_eth_rx_burst(uint16_t port_id, uint16_t queue_id,
 ```
 
-`lib/ethdev/rte_ethdev.h:6183`。
+`lib/ethdev/rte_ethdev.h:rte_eth_rx_burst`。
 
 这个函数**本身几乎什么都不做**。它做的是：
 
@@ -95,7 +95,7 @@ rte_eth_rx_burst(uint16_t port_id, uint16_t queue_id,
 eth_dev_fp_ops_setup(struct rte_eth_fp_ops *fpo,
 ```
 
-`lib/ethdev/ethdev_private.c:285`。
+`lib/ethdev/ethdev_private.c:eth_dev_fp_ops_setup`。
 
 它把 `struct rte_eth_dev` 里那些函数指针**拷贝**到一张以端口号为下标的表
 （`rte_eth_fp_ops[]`）。拷贝而不是直接引用，是为了热路径上**只碰一张紧凑的表**，
@@ -120,7 +120,7 @@ rte_eth_dev_create()   lib/ethdev/ethdev_driver.c:311
 
 ### 6.3.1 匹配逻辑
 
-`pci_probe_device()`（`drivers/bus/pci/pci_common.c:183`）按 PCI 的
+`pci_probe_device()`（`drivers/bus/pci/pci_common.c:pci_probe_device`）按 PCI 的
 vendor id / device id 找驱动。找不到就没人认领这个设备 ——
 **这就是「网卡在 lspci 里看得见，但端口列表是空的」的常见原因**。
 
@@ -139,7 +139,7 @@ if (pci_dev->device.numa_node < 0 && rte_socket_count() > 1)
 rte_eth_dev_configure(uint16_t port_id, uint16_t nb_rx_q, uint16_t nb_tx_q,
 ```
 
-`lib/ethdev/rte_ethdev.c:1330`。它把三样东西定下来：
+`lib/ethdev/rte_ethdev.c:rte_eth_dev_configure`。它把三样东西定下来：
 
 | 参数 | 定的事 |
 | --- | --- |
@@ -153,7 +153,7 @@ rte_eth_dev_configure(uint16_t port_id, uint16_t nb_rx_q, uint16_t nb_tx_q,
 struct rte_eth_intr_conf {
 ```
 
-`lib/ethdev/rte_ethdev.h:1508`。里面的位域 `lsc` / `rxq` / `rmv` 决定：
+`lib/ethdev/rte_ethdev.h:rte_eth_intr_conf`。里面的位域 `lsc` / `rxq` / `rmv` 决定：
 
 | 模式 | 配置 | 效果 |
 | --- | --- | --- |
@@ -178,11 +178,11 @@ DPDK 的性能模型建立在轮询之上。**中断模式会引入两个致命�
 dev->rx_pkt_burst = i40e_recv_pkts;
 ```
 
-`drivers/net/intel/i40e/i40e_ethdev.c:1373`。
+`drivers/net/intel/i40e/i40e_ethdev.c:eth_i40e_dev_init`。
 
 ### 6.5.2 逐行读 `i40e_recv_pkts()`
 
-入口在 `drivers/net/intel/i40e/i40e_rxtx.c:607`。核心循环长这样：
+入口在 `drivers/net/intel/i40e/i40e_rxtx.c:i40e_recv_pkts`。核心循环长这样：
 
 ```c
 sw_ring = rxq->sw_ring;                                  /* :632 */
@@ -225,7 +225,7 @@ flowchart TD
 if (!(rx_status & (1 << I40E_RX_DESC_STATUS_DD_SHIFT)))
 ```
 
-`:642`。**DD = Descriptor Done**。网卡把包写进内存后，会在描述符的状态位里置上 DD。
+`i40e_rxtx.c:i40e_recv_pkts`。**DD = Descriptor Done**。网卡把包写进内存后，会在描述符的状态位里置上 DD。
 
 **这是所有 PMD 的通用套路**：读描述符 → 看完成位 → 没完成就说明队列是空的。
 
@@ -235,7 +235,7 @@ if (!(rx_status & (1 << I40E_RX_DESC_STATUS_DD_SHIFT)))
 nmb = rte_mbuf_raw_alloc(rxq->mp);
 ```
 
-`:645`。网卡描述符的数量是**固定的**（比如 1024 个），而包是连续的。
+`i40e_rxtx.c:i40e_recv_pkts`。网卡描述符的数量是**固定的**（比如 1024 个），而包是连续的。
 所以每次网卡把一个描述符用掉，驱动必须**马上补一个新的 mbuf 上去**，
 否则描述符用光，网卡就收不了包了。
 
@@ -243,7 +243,7 @@ nmb = rte_mbuf_raw_alloc(rxq->mp);
 rxdp->read.pkt_addr = dma_addr;
 ```
 
-`:682` —— 把替补 mbuf 的 DMA 地址写回描述符。**网卡下次收包就直接写进这块内存**，
+`i40e_rxtx.c:i40e_recv_pkts` —— 把替补 mbuf 的 DMA 地址写回描述符。**网卡下次收包就直接写进这块内存**，
 这就是零拷贝：包从网卡到应用，**一次 memcpy 都没有**。
 
 ### 6.5.5 关键点三：sw_ring 是「网卡侧」和「应用侧」的交接面
@@ -252,7 +252,7 @@ rxdp->read.pkt_addr = dma_addr;
 rxe = &sw_ring[rx_id];
 ```
 
-`:660`。网卡描述符（`rxdp`）在**网卡的内存**里（PCI BAR 空间），
+`i40e_rxtx.c:i40e_recv_pkts`。网卡描述符（`rxdp`）在**网卡的内存**里（PCI BAR 空间），
 应用不能直接读 —— 那会造成不可缓存的访存。
 
 所以 i40e 维护了一张**软件环** `sw_ring`：每项存一个 mbuf 指针。
@@ -270,7 +270,7 @@ rte_prefetch0(sw_ring[rx_id].mbuf);
 rte_prefetch0(RTE_PTR_ADD(rxm->buf_addr, RTE_PKTMBUF_HEADROOM));
 ```
 
-`:666` 和 `:688`。第一次预取 mbuf 指针，第二次预取**数据区**。
+`i40e_rxtx.c:i40e_recv_pkts` 里两次预取：。第一次预取 mbuf 指针，第二次预取**数据区**。
 
 数据区的地址 = `buf_addr + RTE_PKTMBUF_HEADROOM`（05 章那个编译期常量，
 默认 128）—— 因为数据不是从 buffer 开头开始的。
@@ -366,13 +366,13 @@ Date:   Tue Aug 1 09:05:00 2023 -0800
 
 ## 6.8 本章要点回顾
 
-1. **`struct rte_eth_dev` 在 `lib/ethdev/ethdev_driver.h:63`**，
+1. **`struct rte_eth_dev` 在 `lib/ethdev/ethdev_driver.h:rte_eth_dev`**，
    不在 `rte_ethdev.h` 里
-2. **`rte_eth_rx_burst()` 几乎什么都不做**（`rte_ethdev.h:6183`），
+2. **`rte_eth_rx_burst()` 几乎什么都不做**（`rte_ethdev.h:rte_eth_rx_burst`），
    它只是转到驱动的 `rx_pkt_burst`
 3. **快慢路径分离**：热路径只有函数指针，慢路径在 `dev_ops` 里
-4. **DD 位**是「网卡写完了」的标志（`i40e_rxtx.c:642`）
-5. **描述符补位**是零拷贝的关键（`:645` 取替补、`:682` 写回 DMA 地址）
+4. **DD 位**是「网卡写完了」的标志（`i40e_rxtx.c:i40e_recv_pkts`）
+5. **描述符补位**是零拷贝的关键（取替补 mbuf、把 DMA 地址写回描述符）
 6. **sw_ring 是网卡侧与应用侧的交接面**，硬件 ring 不可直接读
 
 ## 6.9 接下来

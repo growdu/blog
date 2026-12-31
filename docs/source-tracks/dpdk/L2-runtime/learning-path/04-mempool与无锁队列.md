@@ -48,7 +48,7 @@ drivers/mempool/
 
 ### 4.1.1 驱动是怎么注册的
 
-mempool 的 ops 表在 `lib/mempool/rte_mempool_ops.c:19`：
+mempool 的 ops 表在 `lib/mempool/rte_mempool_ops.c:rte_mempool_ops_table`：
 
 ```c
 struct rte_mempool_ops_table rte_mempool_ops_table = {
@@ -59,14 +59,14 @@ struct rte_mempool_ops_table rte_mempool_ops_table = {
 
 ring 驱动注册了 **6 个 ops**（`drivers/mempool/ring/rte_mempool_ring.c`）：
 
-| ops 名称 | 行号 | 含义 |
-| --- | ---: | --- |
-| `ring_mp_mc` | `:146` | 多生产者 / 多消费者（默认） |
-| `ring_sp_sc` | `:155` | 单生产者 / 单消费者 |
-| `ring_mp_sc` | `:164` | 多生产者 / 单消费者 |
-| `ring_sp_mc` | `:173` | 单生产者 / 多消费者 |
-| `ring_mt_rts` | `:183` | **RTS 内存序**变体 |
-| `ring_mt_hts` | `:193` | **HTS 内存序**变体 |
+| ops 名称 | 含义 |
+| --- | --- |
+| `ring_mp_mc` | 多生产者 / 多消费者（默认） |
+| `ring_sp_sc` | 单生产者 / 单消费者 |
+| `ring_mp_sc` | 多生产者 / 单消费者 |
+| `ring_sp_mc` | 单生产者 / 多消费者 |
+| `ring_mt_rts` | **RTS 内存序**变体 |
+| `ring_mt_hts` | **HTS 内存序**变体 |
 
 用户可以在建池时指定用哪个：
 
@@ -90,7 +90,7 @@ rte_mempool_set_ops_byname(mp, "ring_sp_sc");
 
 ### 4.2.1 结构
 
-`lib/mempool/rte_mempool.h:239`：
+`lib/mempool/rte_mempool.h:rte_mempool`：
 
 ```c
 struct __rte_cache_aligned rte_mempool {
@@ -127,7 +127,7 @@ struct __rte_cache_aligned rte_mempool {
 
 ### 4.2.2 per-lcore cache
 
-`lib/mempool/rte_mempool.h:90`：
+`lib/mempool/rte_mempool.h:rte_mempool_cache`：
 
 ```c
 struct __rte_cache_aligned rte_mempool_cache {
@@ -172,7 +172,7 @@ struct rte_mempool_cache *local_cache; /**< Per-lcore local cache */
 uint32_t sizeof_cache_per_lcore;       /**< Multiplier for indexing into the local cache. */
 ```
 
-26.11 对这块做过调整（`doc/guides/rel_notes/release_26_11.rst:491-497`）：
+26.11 对这块做过调整（`doc/guides/rel_notes/release_26_11.rst`）：
 `rte_mempool` 新增 `sizeof_cache_per_lcore` 字段用于索引，
 `rte_mempool_cache` 删掉了废弃的 `flushthresh` 和 `unused` 字段，
 `objs[]` 从固定大小改成**变长**。
@@ -180,15 +180,15 @@ uint32_t sizeof_cache_per_lcore;       /**< Multiplier for indexing into the loc
 ### 4.2.4 建池的调用链
 
 ```
-rte_mempool_create()                    lib/mempool/rte_mempool.c:990
-  └─ rte_mempool_create_empty()         :806
+rte_mempool_create()                    lib/mempool/rte_mempool.c:rte_mempool_create
+  └─ rte_mempool_create_empty()         lib/mempool/rte_mempool.c:rte_mempool_create_empty
        ├─ rte_memzone_reserve()         ← 池本体落在 memzone 上（02 章）
        ├─ rte_mempool_set_ops_byname()   ← 选驱动
-       └─ rte_mempool_populate_default() :489   ← 真正填满对象
-            （由 :1007 调用）
+       └─ rte_mempool_populate_default() lib/mempool/rte_mempool.c:rte_mempool_populate_default   ← 真正填满对象
+            （由 rte_mempool_create 调用）
 ```
 
-`common_ring_alloc()`（`drivers/mempool/ring/rte_mempool_ring.c:109`）把
+`common_ring_alloc()`（`drivers/mempool/ring/rte_mempool_ring.c:common_ring_alloc`）把
 mempool 的 SP/SC 标志翻译成 ring 的标志：
 
 ```c
@@ -206,7 +206,7 @@ common_ring_alloc(struct rte_mempool *mp)
 }
 ```
 
-而 RTS / HTS 变体是另外两个 ops（`:124`、`:132`），直接带上新的 flag：
+而 RTS / HTS 变体是另外两个 ops（`rte_mempool_ring.c:rts_ring_alloc`、`rte_mempool_ring.c:hts_ring_alloc`），直接带上新的 flag：
 
 ```c
 static int
@@ -220,7 +220,7 @@ rts_ring_alloc(struct rte_mempool *mp)
 
 ### 4.3.1 结构：三个变体，一个 union
 
-`lib/ring/rte_ring_core.h:116`：
+`lib/ring/rte_ring_core.h:rte_ring`：
 
 ```c
 struct rte_ring {
@@ -262,7 +262,7 @@ struct rte_ring {
 
 ### 4.3.2 为什么头尾是「单调递增 + mask」
 
-经典的 headtail（`lib/ring/rte_ring_core.h:65`）里：
+经典的 headtail（`lib/ring/rte_ring_core.h:rte_ring_headtail`）里：
 
 ```c
 struct rte_ring_headtail {
@@ -289,11 +289,11 @@ struct rte_ring_headtail {
 
 | 变体 | headtail 类型 | 什么时候用 |
 | --- | --- | --- |
-| 经典 | `rte_ring_headtail`（`:65`） | 默认 |
-| **RTS** | `rte_ring_rts_headtail`（`:85`） | Relaxed Store / Sequential consistency 组合 |
-| **HTS** | `rte_ring_hts_headtail`（`:101`） | 高度线程安全变体 |
+| 经典 | `rte_ring_headtail` | 默认 |
+| **RTS** | `rte_ring_rts_headtail` | Relaxed Store / Sequential consistency 组合 |
+| **HTS** | `rte_ring_hts_headtail` | 高度线程安全变体 |
 
-对应的 flag（`lib/ring/rte_ring_core.h:160-164`）：
+对应的 flag（`lib/ring/rte_ring_core.h:RING_F_MP_RTS_ENQ`）：
 
 ```c
 #define RING_F_MP_RTS_ENQ 0x0008 /**< The default enqueue is "MP RTS". */
@@ -315,7 +315,7 @@ struct rte_ring_headtail {
 
 ## 4.4 stack：LIFO 那一族
 
-`lib/stack/rte_stack.c:30` 是 `rte_stack` 的实现。与 ring 的区别：
+`lib/stack/rte_stack.c:rte_stack_init` 是 `rte_stack` 的实现。与 ring 的区别：
 
 | | `rte_ring` | `rte_stack` |
 | --- | --- | --- |
@@ -342,7 +342,7 @@ $ grep -rn "rte_rlibring" ~/cwork/dpdk
 
 1. **mempool 在 26.11 变成驱动**：`lib/mempool/rte_mempool_ring.c` →
    `drivers/mempool/ring/rte_mempool_ring.c`，共 7 种实现、6 个 ring ops
-2. **per-lcore cache 是性能的关键**（`rte_mempool.h:90`）：
+2. **per-lcore cache 是性能的关键**（`rte_mempool.h:rte_mempool_cache`）：
    热路径上无锁、无原子操作
 3. **ring 的头尾是单调递增计数器**，靠 `mask` 取下标；生产/消费各占一条 cache 行
 4. **26.11 新增 RTS / HTS 两种内存序变体**，整个 ring 的内存序被重写过

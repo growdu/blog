@@ -78,13 +78,13 @@ eventdev 的核心是**事件环**（event ring）。软件实现的版本在
 rxa_eth_rx(struct event_eth_rx_adapter *rx_adapter, uint16_t port_id,
 ```
 
-`lib/eventdev/rte_event_eth_rx_adapter.c:1032`。它做的第一件事是：
+`lib/eventdev/rte_event_eth_rx_adapter.c:rxa_eth_rx`。它做的第一件事是：
 
 ```c
 n = rte_eth_rx_burst(port_id, queue_id, mbufs, BATCH_SIZE);
 ```
 
-`:1053`。
+`lib/eventdev/rte_event_eth_rx_adapter.c:rte_eth_rx_burst`。
 
 **它还在调 `rte_eth_rx_burst()`。**
 
@@ -139,15 +139,15 @@ lib/eal/include/rte_service_component.h:114
 `examples/eventdev_pipeline/pipeline_worker_generic.c` 是最好的入门材料。
 它的初始化顺序很清晰：
 
-| 步骤 | API | 行号 |
-| --- | --- | ---: |
-| 配置 event device | `rte_event_dev_configure()` | `:200` |
-| 建队列（worker 侧） | `rte_event_queue_setup()` | `:209` |
-| 建队列（tx 侧） | `rte_event_queue_setup()` | `:243` |
-| 建端口 | `rte_event_port_setup()` | `:260` |
-| **连端口** | `rte_event_port_link()` | `:267` |
-| 建 rx adapter | `rte_event_eth_rx_adapter_create()` | `:449` |
-| 建 tx adapter | `rte_event_eth_tx_adapter_create()` | `:455` |
+| 步骤 | API |
+| --- | --- |
+| 配置 event device | `rte_event_dev_configure()` |
+| 建队列（worker 侧） | `rte_event_queue_setup()` |
+| 建队列（tx 侧） | `rte_event_queue_setup()` |
+| 建端口 | `rte_event_port_setup()` |
+| **连端口** | `rte_event_port_link()` |
+| 建 rx adapter | `rte_event_eth_rx_adapter_create()` |
+| 建 tx adapter | `rte_event_eth_tx_adapter_create()` |
 
 工作线程的循环就两行：
 
@@ -157,7 +157,7 @@ nb_rx = rte_event_dequeue_burst(dev_id, port_id, &ev, 1, 0);   /* :32 */
 nb_tx = rte_event_enqueue_burst(dev_id, port_id, &ev, ...);      /* :54 */
 ```
 
-批量版本在 `:89`（dequeue）和 `:113,115`（enqueue）。
+批量版本在 `examples/eventdev_pipeline/pipeline_worker_generic.c:rte_event_dequeue_burst`（dequeue）和 `examples/eventdev_pipeline/pipeline_worker_generic.c:rte_event_enqueue_burst`（enqueue）。
 
 **「连端口」（`rte_event_port_link`）是 eventdev 的关键一步** ——
 它把「网卡队列 → 事件端口」连起来，也把「事件端口 → 事件端口」连起来。
@@ -171,20 +171,20 @@ nb_tx = rte_event_enqueue_burst(dev_id, port_id, &ev, ...);      /* :54 */
 typedef bool (*rte_dispatcher_match_t)(const struct rte_event *event,
 ```
 
-`lib/dispatcher/rte_dispatcher.h:56`。
+`lib/dispatcher/rte_dispatcher.h:rte_dispatcher_match_t`。
 
 ```c
 typedef void (*rte_dispatcher_process_t)(uint8_t event_dev_id,
 ```
 
-`:81`。
+`lib/dispatcher/rte_dispatcher.h:rte_dispatcher_process_t`。
 
-| API | 行号 | 作用 |
-| --- | ---: | --- |
-| `rte_dispatcher_create()` | `:132` | 建一个 dispatcher |
-| `rte_dispatcher_register()` | `:294` | 注册一条「匹配函数 + 处理函数」 |
-| `rte_dispatcher_bind_port_to_lcore()` | `:204` | 把端口绑到某个核 |
-| `rte_dispatcher_service_id_get()` | `:159` | 拿服务 id |
+| API | 作用 |
+| --- | --- |
+| `rte_dispatcher_create()` | 建一个 dispatcher |
+| `rte_dispatcher_register()` | 注册一条「匹配函数 + 处理函数」 |
+| `rte_dispatcher_bind_port_to_lcore()` | 把端口绑到某个核 |
+| `rte_dispatcher_service_id_get()` | 拿服务 id |
 
 **它解决的问题**：eventdev 的端口是**静态连**的 ——
 端口 A 的包一定去端口 B。但真实业务里，「什么包去哪里」往往是**按内容决定的**
@@ -199,7 +199,7 @@ rte_dispatcher_register(struct rte_dispatcher *dispatcher,
 	rte_dispatcher_process_t process_fun, void *process_cb_data);
 ```
 
-`:294-296`。
+`lib/dispatcher/rte_dispatcher.h:rte_dispatcher_register`。
 
 ## 9.7 三种模型怎么选
 
@@ -217,7 +217,7 @@ rte_dispatcher_register(struct rte_dispatcher *dispatcher,
 ## 9.8 本章要点回顾
 
 1. **device 管事件环，adapter 把真实数据源接进来**
-2. **adapter 内部仍在轮询**（`rte_event_eth_rx_adapter.c:1053` 调 `rte_eth_rx_burst`）
+2. **adapter 内部仍在轮询**（`rte_event_eth_rx_adapter.c:rxa_eth_rx` 调 `rte_eth_rx_burst`）
    —— 事件驱动改的是软件里的分发，不是硬件取包
 3. **API 改名**：`rte_eventdev_configure` → `rte_event_dev_configure`，
    老名字只在注释里还留着
