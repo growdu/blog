@@ -190,7 +190,7 @@ struct swap_info_struct {
 
 `max` 与 `pages` 那个 `max - 1` 的关系在 `swapon` 里被显式校验过：
 `si->pages != si->max - 1` 就报 `swap:%u != (max:%u - 1)` 并返回 `-EINVAL`
-（`mm/swapfile.c:SYSCALL_DEFINE2`）。
+（`mm/swapfile.c:swapon`）。
 
 第 0 页存的是 `union swap_header`，`mkswap` 写在上面的签名和坏页表就在那里。
 
@@ -778,8 +778,8 @@ struct folio *swapin_readahead(swp_entry_t entry, gfp_t gfp_mask,
 | `swap_cluster_readahead` | 磁盘上相邻的槽可能都要用 | 顺序访问、预读窗口由 `page-cluster` 控制 |
 | `swap_vma_readahead` | 虚拟地址相邻的页可能都要用 | 访问模式在地址空间上连续，但落盘位置散乱 |
 
-`page-cluster` 是可调的 sysctl（`mm/swap_state.c:swap_readahead_sysctl_table` 的 `swap_readahead_sysctl_table`），
-以 2 的幂计页数。默认 `enable_vma_readahead` 为真（`mm/swap_state.c:__read_mostly`），
+`page-cluster` 是可调的 sysctl（`mm/swap_state.c:swap_readahead_sysctl_table`），
+以 2 的幂计页数。默认 `enable_vma_readahead` 为真（`mm/swap_state.c:enable_vma_readahead`），
 所以这棵树默认走 VMA 预读。
 
 `swapin_sync` 则完全没有预读这一层：
@@ -920,7 +920,7 @@ SYSCALL_DEFINE2(swapon, const char __user *, specialfile, int, swap_flags)
 在 `enable_swap_info` 复活它的 percpu 引用并暴露出去之前，
 没有任何路径能访问它的内容。swapon 的整个前半段都在这层保护里完成。
 
-后半段的关键几步（`mm/swapfile.c:SYSCALL_DEFINE2` 起）：
+后半段的关键几步（`mm/swapfile.c:swapon` 起）：
 
 ```
 // mm/swapfile.c:3805-3843
@@ -1112,7 +1112,7 @@ static int zram_add(void)
 ```
 
 `BLK_FEAT_SYNCHRONOUS` 会在 `swapon` 时被翻译成 `SWP_SYNCHRONOUS_IO`
-（`mm/swapfile.c:SYSCALL_DEFINE2`）。这一个标志在 swap 路径上开了三个口子：
+（`mm/swapfile.c:swapon`）。这一个标志在 swap 路径上开了三个口子：
 
 | 位置 | 效果 |
 | --- | --- |
@@ -1121,7 +1121,7 @@ static int zram_add(void)
 | `mm/memory.c:do_swap_page` | 换入不做预读，走 `swapin_sync` |
 | `mm/shmem.c:shmem_swapin_folio` | shmem 换入同样跳过预读 |
 
-`BLK_FEAT_STABLE_WRITES` 则对应 `SWP_STABLE_WRITES`（`mm/swapfile.c:SYSCALL_DEFINE2`）：
+`BLK_FEAT_STABLE_WRITES` 则对应 `SWP_STABLE_WRITES`（`mm/swapfile.c:swapon`）：
 压缩块不能被原地部分改写，所以块层要保证写请求的稳定性。
 
 注意 zram 的 `physical_block_size = io_min = io_opt = PAGE_SIZE` ——

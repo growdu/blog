@@ -1017,9 +1017,9 @@ bool blk_attempt_plug_merge(struct request_queue *q, struct bio *bio,
 
 | 名称 | 文件 | `.elevator_name` 位置 | 特点 |
 | --- | --- | --- | --- |
-| `mq-deadline` | `block/mq-deadline.c` | `block/mq-deadline.c:DEADLINE_NEXT_RQ_ATTR` | 默认值，带超时保证：读请求等太久就强制下发 |
-| `bfq` | `block/bfq-iosched.c` | `block/bfq-iosched.c:BFQ_ATTR` | 面向桌面/交互，带公平性，牺牲一点吞吐 |
-| `kyber` | `block/kyber-iosched.c` | `block/kyber-iosched.c:KYBER_HCTX_DOMAIN_ATTRS` | 面向高延迟网络设备，用令牌桶限深 |
+| `mq-deadline` | `block/mq-deadline.c` | `block/mq-deadline.c:mq_deadline` | 默认值，带超时保证：读请求等太久就强制下发 |
+| `bfq` | `block/bfq-iosched.c` | `block/bfq-iosched.c:bfq` | 面向桌面/交互，带公平性，牺牲一点吞吐 |
+| `kyber` | `block/kyber-iosched.c` | `block/kyber-iosched.c:kyber_sched` | 面向高延迟网络设备，用令牌桶限深 |
 
 电梯的通用接口是 `struct elevator_mq_ops`（`block/elevator.h:elevator_mq_ops`），
 每个电梯实现其中一部分：

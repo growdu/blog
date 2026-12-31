@@ -1985,7 +1985,7 @@ int main(void)
 还多出来的新东西：
 
 - `ns_id`——namespace 的 64 位稳定标识。
-- `listns(2)`——枚举 namespace 的系统调用（`kernel/nstree.c:SYSCALL_DEFINE4`）。
+- `listns(2)`——枚举 namespace 的系统调用（`kernel/nstree.c:listns`）。
 - `ns_tree`——把所有 namespace 串成一棵全局树。
 - `__ns_ref_active`——第二级引用计数，区分「内存里还在」和「还有人在用」。
 

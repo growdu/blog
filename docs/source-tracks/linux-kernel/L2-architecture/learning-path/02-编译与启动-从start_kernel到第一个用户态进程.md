@@ -378,7 +378,7 @@ static noinline void __ref __noreturn rest_init(void)
 
 | pid | 是谁 | 怎么来的 | 干什么 |
 | --- | --- | --- | --- |
-| 0 | `init_task`（swapper/idle） | 不是 clone 出来的，是编译期静态定义（`init/init_task.c:__aligned`） | 没有活干时跑 `cpu_idle` |
+| 0 | `init_task`（swapper/idle） | 不是 clone 出来的，是编译期静态定义（`init/init_task.c:init_task`） | 没有活干时跑 `cpu_idle` |
 | 1 | `kernel_init` | `kernel_clone(&init_args)` | 完成剩下的初始化，然后 `execve` 成 `/sbin/init` |
 | 2 | `kthreadd` | `kernel_thread(kthreadd, ...)` | 所有内核线程的「线程工厂」 |
 
@@ -397,13 +397,13 @@ cpu_startup_entry(CPUHP_ONLINE);        /* :789 */
 而不是被调度器换下去的。
 
 > **注意**：老文章里有个经典错误说法：「`init_task` 是 pid 1，它负责创建 init 和 kthreadd」。
-> 在这棵树里 `init_task`（`init/init_task.c:__aligned`）是 **pid 0**，它是**编译期就存在的静态结构体**，
+> 在这棵树里 `init_task`（`init/init_task.c:init_task`）是 **pid 0**，它是**编译期就存在的静态结构体**，
 > 不经过任何 clone。真正创建 pid 1 / pid 2 的是 `rest_init` 里的两次 `kernel_clone` / `kernel_thread`。
 > `init_task` 扮演的角色是「调度器启动前的临时任务」，它自己从不 `execve`，也从不真正「运行」。
 >
 > 另一个细节：`kernel_clone`（`kernel/fork.c:kernel_clone`）和 `kernel_thread`（`kernel/fork.c:kernel_thread`）
 > 是**同一个底层机制**的两种包装。`kernel_thread` 是 `kernel_clone` + `.kthread = 1`。
-> 这个 `.kthread` 标记决定了进程创建时会不会被设上 `PF_KTHREAD` 标志（`kernel/fork.c:PF_KTHREAD`）。
+> 这个 `.kthread` 标记决定了进程创建时会不会被设上 `PF_KTHREAD` 标志（`kernel/fork.c:copy_process`）。
 
 ## 2.8 kernel_init：从内核线程到用户态 init
 
@@ -526,7 +526,7 @@ mark_readonly();     /* :1632 —— 把内核映射改成只读 */
 | `device_initcall` | 6 | `include/linux/init.h:device_initcall` | level 6（大多数驱动） |
 | `late_initcall` | 7 | `include/linux/init.h:late_initcall` | level 7（最后） |
 
-等级数组定义在 `init/main.c:__initdata`：
+等级数组定义在 `init/main.c:initcall_levels`：
 
 ```c
 static initcall_entry_t *initcall_levels[] __initdata = {
@@ -887,14 +887,14 @@ gdb /work/cwork/linux/vmlinux
 | `kernel_thread(fn, arg, flags)` 三参数 | 四参数，多了 `name`：`kernel_thread(fn, arg, name, flags)`（`kernel/fork.c:fn`） |
 | `rest_init` 是 `__init` 函数 | 是 **`__ref` 且 `noinline`**（`init/main.c:rest_init`） |
 | `do_basic_setup` 里调 `init_IRQ()` | `init_IRQ()` 在 `start_kernel` 里就调了（`init/main.c:init_IRQ`）；`do_basic_setup`只做 cpuset/ksysfs/driver/init_irq_proc/ctors/initcalls |
-| `initcall_level_names` 数组里有 `"early"` | **没有**。数组从 `"pure"` 起（`init/main.c:__initdata`）；early 走 `do_pre_smp_initcalls`，直接遍历 `__initcall_start` 到 `__initcall0_start` |
+| `initcall_level_names` 数组里有 `"early"` | **没有**。数组从 `"pure"` 起（`init/main.c:initcall_level_names`）；early 走 `do_pre_smp_initcalls`，直接遍历 `__initcall_start` 到 `__initcall0_start` |
 | `free_initmem` 是架构相关的函数 | **弱符号**（`init/main.c:free_initmem`），默认实现 `free_initmem_default`（`include/linux/mm.h:free_initmem_default`）；各架构可覆盖 |
 | `mark_readonly()` 在 `mm/` 里 | 是 **`init/main.c:mark_readonly`** 的 static 函数 |
 | `mm_init()` / `init_mm()` 在 `init/main.c` | 没有了。`mm_core_init_early()`（`mm/mm_init.c:mm_core_init_early`）+ `mm_core_init()`；`init_mm_internals()` 在 **`mm/vmstat.c:init_mm_internals`** |
 | `kernel_execve` 在 `init/main.c` | 在 **`fs/exec.c:kernel_execve`**，开头有 `WARN_ON_ONCE(current->flags & PF_KTHREAD)` |
 | `kernel_init` 同步跑完 initcall | `populate_rootfs` 是**异步**的（`init/initramfs.c:async_schedule_domain`，`async_schedule_domain`），`kernel_init_freeable` 里用 `wait_for_initramfs()`等 |
 | `ramdisk_execute_command` 在 `init/do_mounts.c` | 定义在 **`init/main.c:ramdisk_execute_command`**，默认 `"/init"`；`prepare_namespace` 在 `init/do_mounts.c:prepare_namespace` |
-| `struct task_struct init_task` 是 pid 1 | **`init_task`（`init/init_task.c:__aligned`）是 pid 0**（swapper/idle）；pid 1 是 `rest_init` 里 `kernel_clone` 出来的 `kernel_init` |
+| `struct task_struct init_task` 是 pid 1 | **`init_task`（`init/init_task.c:init_task`）是 pid 0**（swapper/idle）；pid 1 是 `rest_init` 里 `kernel_clone` 出来的 `kernel_init` |
 
 **读老文章的心法**：启动流程的**阶段划分**（bootloader → 自解压 → 架构入口 → 核心初始化 → 交棒）
 还有效，这部分思路通用；但**具体到函数签名、文件名、参数个数**的部分要按这棵树重新对一遍。

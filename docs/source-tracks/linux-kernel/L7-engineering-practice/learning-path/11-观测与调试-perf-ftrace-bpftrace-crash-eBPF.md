@@ -782,7 +782,7 @@ static const struct file_operations kprobe_events_ops = {
 };
 ```
 
-写进去的语法（`Documentation/trace/kprobetrace.rst:probe` 起）：
+写进去的语法（`Documentation/trace/kprobetrace.rst` 起）：
 
 ```text
 p[:[GRP/][EVENT]] [MOD:]SYM[+offs]|MEMADDR [FETCHARGS]	: Set a probe
@@ -791,7 +791,7 @@ p[:[GRP/][EVENT]] [MOD:]SYM[+0]%return [FETCHARGS]	: Set a return probe
 -:[GRP/][EVENT]						: Clear a probe
 ```
 
-参数说明在 `Documentation/trace/kprobetrace.rst:probe` 附近：
+参数说明在 `Documentation/trace/kprobetrace.rst` 附近：
 
 | 记号 | 含义 |
 | --- | --- |
@@ -824,7 +824,7 @@ echo '-:vfs_read_enter' >> kprobe_events
 echo '-:vfs_read_ret' >> kprobe_events
 ```
 
-也可以用 `dynamic_events` 这个统一入口（`Documentation/trace/kprobetrace.rst:probe`）：
+也可以用 `dynamic_events` 这个统一入口（`Documentation/trace/kprobetrace.rst`）：
 
 ```text
 You can also use /sys/kernel/tracing/dynamic_events instead of
@@ -2855,7 +2855,7 @@ gdb ./vmlinux /var/crash/vmcore
    tracepoint 是内核自己埋的，代价接近零；kprobe 要下断点，代价高一个数量级；
    eBPF 最灵活但要过 verifier。先用便宜的，不够再升级。
 2. **tracepoint 是最该优先使用的一层。** 这棵树里
-   `include/trace/events/sched.h:TRACE_EVENT` 那种 `TRACE_EVENT` 定义，
+   `include/trace/events/sched.h:sched_switch` 那种 `TRACE_EVENT` 定义，
    加上 `include/linux/tracepoint.h:__DEFINE_TRACE_EXT` 生成的 `struct tracepoint`，
    构成了 ftrace 的全部基础。它的调用点是一个 static branch，
    未启用时几乎零开销。

@@ -258,7 +258,7 @@ TC_INDIRECT_SCOPE int cls_bpf_classify(struct sk_buff *skb,
 	list_for_each_entry_rcu(prog, &head->plist, link) {
 ```
 
-它挂在 tcf_proto 的 `.classify` 操作上（`net/sched/cls_bpf.c:__read_mostly`）。
+它挂在 tcf_proto 的 `.classify` 操作上（`net/sched/cls_bpf.c:cls_bpf_classify`）。
 与 XDP 的区别一句话：**XDP 在 skb 之前，tc 在 skb 之后**——
 tc 程序看到的是完整的 sk_buff，能用上协议栈的元信息，代价是比 XDP 晚。
 

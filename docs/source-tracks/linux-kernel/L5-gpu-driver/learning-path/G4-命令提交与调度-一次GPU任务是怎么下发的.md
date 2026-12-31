@@ -1744,12 +1744,12 @@ Last emitted                 0x0000002b
 
 | tracepoint | 定义位置 | 看什么 |
 | --- | --- | --- |
-| `amdgpu:amdgpu_cs_ioctl` | `drivers/gpu/drm/amd/amdgpu/amdgpu_trace.h:TRACE_EVENT` | 一次 ioctl 的全貌：chunk 列表、BO、fence |
+| `amdgpu:amdgpu_cs_ioctl` | `drivers/gpu/drm/amd/amdgpu/amdgpu_trace.h:amdgpu_cs_ioctl` | 一次 ioctl 的全貌：chunk 列表、BO、fence |
 | `amdgpu:amdgpu_cs` | 同上 | 单个 IB chunk 的内容 |
 | `amdgpu:amdgpu_sched_run_job` | 同上 | job 真正上 ring 的时刻 |
 | `amdgpu:amdgpu_iv` | 同上 | 每个中断向量 |
 | `amdgpu:amdgpu_ib_pipe_sync` | 同上 | 什么时候插了 pipeline sync |
-| `drm_sched:drm_sched_job_run` | `drivers/gpu/drm/scheduler/gpu_scheduler_trace.h:DEFINE_EVENT` | 调度器挑中 job 的时刻 |
+| `drm_sched:drm_sched_job_run` | `drivers/gpu/drm/scheduler/gpu_scheduler_trace.h:drm_sched_job_run` | 调度器挑中 job 的时刻 |
 
 ```bash
 # 打开提交路径的 trace

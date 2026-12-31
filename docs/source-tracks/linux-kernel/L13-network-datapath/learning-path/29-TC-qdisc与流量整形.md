@@ -849,7 +849,7 @@ sudo bpftrace -e 'tracepoint:skb:kfree_skb { @[args->location] = count(); }'
 | 老文章里通常这么写 | 现在（本树 `v7.4.0-rc3`）实际是 |
 | --- | --- |
 | `pfifo_fast` 的三个 band 是三条 `struct sk_buff_head` 链表 | `struct skb_array q[PFIFO_FAST_BANDS]`，无锁环（`net/sched/sch_generic.c:pfifo_fast_priv`） |
-| pfifo_fast 需要 root lock | `.static_flags = TCQ_F_NOLOCK \| TCQ_F_CPUSTATS`（`net/sched/sch_generic.c:__read_mostly`） |
+| pfifo_fast 需要 root lock | `.static_flags = TCQ_F_NOLOCK \| TCQ_F_CPUSTATS`（`net/sched/sch_generic.c:pfifo_fast_ops`） |
 | `qdisc_enqueue(skb, sch)` | `qdisc_enqueue(skb, sch, to_free)`，丢包交给调用方统一释放（`include/net/sch_generic.h:sk_buff`） |
 | qdisc 只有「有锁」一条发送路径 | `TCQ_F_NOLOCK` 走 bypass 快路径，否则走 `defer_list` 无锁入队 + 上限 `qdisc_max_burst`（`net/core/dev.c:__dev_xmit_skb`） |
 | `struct codel_params` 只有 `interval`/`target`/`mtu`/`ecn` | 多了 `ce_threshold` / `ce_threshold_selector` / `ce_threshold_mask`（`include/net/codel_impl.h:interval`） |

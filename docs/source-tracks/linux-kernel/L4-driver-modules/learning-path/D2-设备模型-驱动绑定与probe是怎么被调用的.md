@@ -1139,7 +1139,7 @@ static void deferred_probe_work_func(struct work_struct *work)
 ```
 
 work 本身是 `static DECLARE_WORK(deferred_probe_work, deferred_probe_work_func);`
-（`drivers/base/dd.c:DECLARE_WORK`）。
+（`drivers/base/dd.c:deferred_probe_work`）。
 
 **谁来触发重试？** 关键是 `driver_deferred_probe_trigger()`（`drivers/base/dd.c:driver_deferred_probe_trigger`）。
 任何「某个设备刚刚 probe 成功」的事件都会调它，把 pending 列表里的设备搬到
@@ -1157,7 +1157,7 @@ active 列表、重新排队 work。
 - `driver_deferred_probe_timeout`（`drivers/base/dd.c:driver_deferred_probe_timeout`），默认值来自
   `CONFIG_DRIVER_DEFERRED_PROBE_TIMEOUT`，也可以用内核参数
   `deferred_probe_timeout=` 覆盖（`drivers/base/dd.c:deferred_probe_timeout_setup`）；
-- 超时工作项 `deferred_probe_timeout_work`（`drivers/base/dd.c:DECLARE_DELAYED_WORK`），
+- 超时工作项 `deferred_probe_timeout_work`（`drivers/base/dd.c:deferred_probe_timeout_work`），
   跑 `deferred_probe_timeout_work_func()`（`drivers/base/dd.c:deferred_probe_timeout_work_func`），
   它把超时置 0、强制触发一轮重试，并打印还在 pending 的设备：
 
@@ -1818,7 +1818,7 @@ int __pci_register_driver(struct pci_driver *drv, struct module *owner,
 | 单个中断的详情 | `ls /proc/irq/`、`cat /proc/irq/N/effective_affinity_list` | 亲和性、NUMA 节点 |
 | 在线换绑 | `echo 0000:03:00.0 > /sys/bus/pci/drivers/<drv>/unbind` | `unbind_store()`，`drivers/base/bus.c:unbind_store` |
 | 强制指定驱动 | `echo -n <drv> > /sys/bus/pci/devices/0000:03:00.0/driver_override` | `driver_override_store()`，`drivers/base/bus.c:driver_override_store` |
-| 重新扫一遍总线 | `echo 1 > /sys/bus/pci/drivers_probe` | `bus_attr_drivers_probe`，`drivers/base/bus.c:BUS_ATTR_WO` |
+| 重新扫一遍总线 | `echo 1 > /sys/bus/pci/drivers_probe` | `bus_attr_drivers_probe`，`drivers/base/bus.c:bus_attr_drivers_probe` |
 | 关掉自动 probe | `echo 0 > /sys/bus/pci/drivers_autoprobe` | 之后只能手工 `bind` |
 | 设备被占用 | `lspci -vv -s 03:00.0` | "Region 0: Memory at ... (disabled)" |
 

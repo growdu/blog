@@ -720,7 +720,7 @@ nf_conntrack_in(struct sk_buff *skb, const struct nf_hook_state *state)
 ## 28.11 超时与 TCP 状态机
 
 conntrack 不是「有包就更新」的简单表，它有自己的一套 TCP 状态机，
-即 `net/netfilter/nf_conntrack_proto_tcp.c:INVALID` 起的
+即 `net/netfilter/nf_conntrack_proto_tcp.c:tcp_conntracks` 起的
 `tcp_conntracks[2][6][TCP_CONNTRACK_MAX]`。
 
 这张表把 TCP 标志位组合映射成 conntrack 状态转移，

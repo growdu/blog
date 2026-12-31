@@ -1391,7 +1391,7 @@ int security_file_open(struct file *file)
 
 这棵树里没有 `FMODE_APPEND` 这个标志位了 —— 标志被转换成了 `IOCB_APPEND`
 （`iocb_flags()`，`include/linux/fs.h:iocb_flags`），存在 `f->f_iocb_flags` 里
-（`fs/open.c:open` 就是那句 `f->f_iocb_flags = iocb_flags(f);`）。
+（`fs/open.c:do_dentry_open` 就是那句 `f->f_iocb_flags = iocb_flags(f);`）。
 
 于是**每次写 I/O 的时候**，构造 `kiocb` 会把 `f_iocb_flags` 拷进 `ki_flags`
 （`init_sync_kiocb()`，`include/linux/fs.h:init_sync_kiocb`），
@@ -1411,7 +1411,7 @@ int security_file_open(struct file *file)
 后者是 `f_pos` 的语义，与 `O_APPEND` 无关。
 
 > **注意**：`f->f_flags &= ~(O_CREAT | O_EXCL | O_NOCTTY | O_TRUNC | __O_REGULAR);`
-> 这一行（`fs/open.c:open`）是 v7.x 的写法：**open 成功后，这些一次性标志被清掉**，
+> 这一行（`fs/open.c:do_dentry_open`）是 v7.x 的写法：**open 成功后，这些一次性标志被清掉**，
 > 所以 `/proc/<pid>/fdinfo` 里看到的 `flags` **不含** `O_TRUNC` 和 `O_CREAT`。
 > 老内核保留这些标志，看 fdinfo 时容易误判。
 
@@ -1505,7 +1505,7 @@ ino:	131089
 
 逐行：`pos: 0` 是刚打开、还没读；`flags: 0100000` 是八进制的 `O_LARGEFILE`
 （`0x8000`，也就是 `1 << 15`）—— 64 位系统上内核会强制带上这个标志
-（`fs/open.c:SYSCALL_DEFINE4` 的 `flags |= O_LARGEFILE;`）。
+（`fs/open.c:do_sys_openat2` 的 `flags |= O_LARGEFILE;`）。
 
 注意这里**没有** `O_CLOEXEC`，因为 `exec 7<` 打开的 fd 不会自动带 `O_CLOEXEC`；
 `mnt_id` 是挂载点编号；`ino` 是 inode 号。
@@ -1582,7 +1582,7 @@ grep dentry /proc/sys/fs/dentry-state
 | `sget()` 拿 super_block | VFS 里**再无 `sget()` 这个函数**（只剩 `drivers/scsi/qedi` 里一个同前缀的无关函数）；拆成 `sget_fc()`（`fs/super.c:sget_fc`）、`get_tree_super()`（`fs/super.c:get_tree_super`）、`get_tree_keyed()`（`fs/super.c:get_tree_keyed`）、`get_tree_nodev()`（`fs/super.c:get_tree_nodev`） |
 | `struct super_block` 在 `include/linux/fs.h` | 搬到了 `include/linux/fs/super_types.h:super_block`；`include/linux/fs.h` 里**搜不到**这个结构体定义 |
 | `struct nameidata` 在 `include/linux/namei.h` | 定义在 `fs/namei.c:nameidata`（`.c` 文件里，是 VFS 私有结构）；且 `nd->last` 现在是 `struct qstr`（含长度 + 哈希），不再是「未切开的字符串指针」 |
-| `file->f_mode & FMODE_APPEND` 判断追加写 | `FMODE_APPEND` **不存在**；`O_APPEND` 被转成 `IOCB_APPEND` 存进 `f->f_iocb_flags`（`include/linux/fs.h:IOCB_APPEND`、`fs/open.c:open`） |
+| `file->f_mode & FMODE_APPEND` 判断追加写 | `FMODE_APPEND` **不存在**；`O_APPEND` 被转成 `IOCB_APPEND` 存进 `f->f_iocb_flags`（`include/linux/fs.h:IOCB_APPEND`、`fs/open.c:do_dentry_open`） |
 | `inode_permission(inode, mask)` | 签名变成 `inode_permission(const struct mnt_idmap *, struct inode *, int)`（`fs/namei.c:inode_permission`）；多出来的 idmap 来自 idmapped mount |
 | `security_file_open` 是唯一的 open LSM 钩子 | 还有 `security_file_post_open`（`security/security.c:security_file_post_open`），在 `do_open` 里、截断之前调用（`fs/namei.c:do_open`） |
 | `d_revalidate()` 是 dcache.c 里的导出函数 | 它是 `fs/namei.c:d_revalidate` 的静态内联函数；`d_revalidate` 本身只是 `struct dentry_operations` 的一个回调（`include/linux/dcache.h:dentry_operations`） |

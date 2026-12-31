@@ -308,7 +308,7 @@ static inline unsigned long decode_bar(struct pci_dev *dev, u32 bar)
 		flags |= IORESOURCE_PREFETCH;
 ```
 
-`IORESOURCE_*` 这一套标志定义在 `include/linux/ioport.h:IORESOURCE_BITS`，
+`IORESOURCE_*` 这一套标志定义在 `include/linux/ioport.h`，
 是内核资源树的通用词汇。注意 `IORESOURCE_PREFETCH`
 （`include/linux/ioport.h:IORESOURCE_PREFETCH`）的注释是 `/* No side effects */`：
 
@@ -722,7 +722,7 @@ CPU 看到的却是「系统全局地址」。桥（PCI-to-PCI bridge）负责�
 而能力集也可能不一样（桥的每一段都有最大带宽和窗口上限）。
 
 资源树里的每个节点还带一组 `IORESOURCE_*` 标志
-（`include/linux/ioport.h:IORESOURCE_BITS`），最常用的几个：
+（`include/linux/ioport.h`），最常用的几个：
 
 | 标志 | 含义 | 谁在用 |
 | --- | --- | --- |
@@ -2015,7 +2015,7 @@ EOP（End Of Packet）中断就是按 pipe 报的，
 
 而且驱动往往还要在中断上下文里做很轻的事（置一个位、唤醒等待者），
 把它推迟到 work 里处理更划算 —— 注意 `amdgpu_irq_init()` 里那五个
-`INIT_WORK`（`drivers/gpu/drm/amd/amdgpu/amdgpu_irq.c:INIT_WORK`）。
+`INIT_WORK`（`drivers/gpu/drm/amd/amdgpu/amdgpu_irq.c:amdgpu_irq_init`）。
 
 ih1 / ih2 / ih_soft / ih_psp / ih_ualink 这五个 IH 环各自有独立的 work，
 处理被推迟到进程上下文。

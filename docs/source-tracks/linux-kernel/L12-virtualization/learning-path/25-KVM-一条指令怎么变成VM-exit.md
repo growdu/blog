@@ -712,7 +712,7 @@ union vmx_exit_reason {
 
 `array_index_nospec` 是 Spectre v1 的防护：`basic` 是从 VMCS 读出来的、攻击者可控的值，直接当下标可能诱导投机执行去读数组外的内存。
 
-它把下标钳在数组边界内（`kvm_vmx_max_exit_handlers` 是 `ARRAY_SIZE`，定义在 `arch/x86/kvm/vmx/vmx.c:ARRAY_SIZE`）。后面还有一次 `static_assert(EXIT_REASON_UNDEFINED >= ARRAY_SIZE(...))`，保证数组覆盖了所有合法原因码。
+它把下标钳在数组边界内（`kvm_vmx_max_exit_handlers` 是 `ARRAY_SIZE`，定义在 `arch/x86/kvm/vmx/vmx.c:kvm_vmx_max_exit_handlers`）。后面还有一次 `static_assert(EXIT_REASON_UNDEFINED >= ARRAY_SIZE(...))`，保证数组覆盖了所有合法原因码。
 
 那张表本身有 57 项（`arch/x86/kvm/vmx/vmx.c:vmx_get_msr_imm_reg`），开头长这样：
 

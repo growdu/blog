@@ -479,7 +479,7 @@ static inline unsigned int skb_headlen(const struct sk_buff *skb)
 | 函数 | 位置 | 数据拷不拷 | 结构体拷不拷 | 用来干嘛 |
 | --- | --- | --- | --- | --- |
 | `skb_copy` | `net/core/skbuff.c:skb_alloc_rx_flag` | **全拷** | 拷 | 要改一份完全私有的副本 |
-| `skb_clone` | `net/core/skbuff.c:EXPORT_SYMBOL_GPL` | **不拷** | 只拷头 | 多个 skb 共享同一块数据 |
+| `skb_clone` | `net/core/skbuff.c:skb_clone` | **不拷** | 只拷头 | 多个 skb 共享同一块数据 |
 | `skb_split` | `net/core/skbuff.c:skb_split` | 不拷（共享） | 拆 | 把一个包切成两半 |
 
 `skb_copy` 的实现：
@@ -616,7 +616,7 @@ EXPORT_SYMBOL(tcp_sendmsg);
 
 **为什么拆成两个函数**？因为 TCP 发送路径上有好几处要在**已持有 socket 锁**
 时再调「加锁版」内部函数（比如 `tcp_sendmsg_fastopen`）。
-拆开后，`tcp_sendmsg_locked` 是导出的（`EXPORT_SYMBOL_GPL`，`net/ipv4/tcp.c:EXPORT_SYMBOL_GPL`），
+拆开后，`tcp_sendmsg_locked` 是导出的（`EXPORT_SYMBOL_GPL`，`net/ipv4/tcp.c:tcp_sendmsg_locked`），
 MPTCP 之类的模块可以直接调它而不死锁。
 
 > **注意**：老文章里「`tcp_sendmsg()` 是 TCP 发送的全部」已经不准确 ——
@@ -1338,8 +1338,8 @@ endif
 
 | qdisc | 位置 | 干什么 |
 | --- | --- | --- |
-| `fq_codel` | `net/sched/sch_fq_codel.c:__read_mostly`（`.id = "fq_codel"`） | **Fair Queueing + CoDel**：按流哈希分流，每个流一个子队列，再用 CoDel 控制延迟 |
-| `netem` | `net/sched/sch_netem.c:__read_mostly`（`.id = "netem"`） | 网络模拟器：加延迟、丢包、乱序、限速 |
+| `fq_codel` | `net/sched/sch_fq_codel.c:fq_codel_qdisc_ops`（`.id = "fq_codel"`） | **Fair Queueing + CoDel**：按流哈希分流，每个流一个子队列，再用 CoDel 控制延迟 |
+| `netem` | `net/sched/sch_netem.c:netem_qdisc_ops`（`.id = "netem"`） | 网络模拟器：加延迟、丢包、乱序、限速 |
 
 **`netem` 是调试网络栈的利器**。比如在网卡出口挂一个 `netem`，
 加上 100ms 延迟和 1% 丢包，就能立刻看出自己的应用对高延迟和丢包有多敏感：
@@ -1619,7 +1619,7 @@ gdb /work/ai/cwork/linux-v7.4-rc3/vmlinux
 ```
 
 或者干脆用 ftrace 的 tracepoint：`trace_tcp_sendmsg_locked`
-（`include/trace/events/tcp.h:TRACE_EVENT`）就是专门为这件事准备的。
+（`include/trace/events/tcp.h:tcp_sendmsg_locked`）就是专门为这件事准备的。
 
 ### 9.9.5 其它几个有用的观测点
 

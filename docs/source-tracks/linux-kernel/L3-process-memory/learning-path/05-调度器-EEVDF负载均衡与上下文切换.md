@@ -67,7 +67,7 @@ idle_sched_class      最低：没别的可跑时跑 idle
 这张顺序表在 `kernel/sched/sched.h:sched_class` 有一组 `extern` 声明，实际的「谁高谁低」由链接段
 `__sched_class_highest`/`__sched_class_lowest`（`include/asm-generic/vmlinux.lds.h:__sched_class_highest`）排定。
 
-`kernel/sched/core.c:BUG_ON` 的 `BUG_ON` 钉死了顺序：`fair` 必须在 `ext` 之上，`ext` 必须在 `idle` 之上。
+`kernel/sched/core.c:sched_init` 的 `BUG_ON` 钉死了顺序：`fair` 必须在 `ext` 之上，`ext` 必须在 `idle` 之上。
 
 普通进程（你在 shell 里敲出来的几乎所有东西）都在 `fair_sched_class` 里。
 它的优先级不是「数字越大越优先」，而是 **nice 值 → 权重**：
@@ -589,7 +589,7 @@ gdb /work/cwork/linux/vmlinux
 | `run_rebalance_domains()`（软中断） | 改名 `sched_balance_softirq`（`kernel/sched/fair.c:sched_balance_softirq`） |
 | `newidle_balance()` | 改名 `sched_balance_newidle`（`kernel/sched/fair.c:sched_balance_newidle`） |
 | `migrate_tasks()` 搬任务 | **没有了**；主动平衡走 `active_load_balance_cpu_stop`（`kernel/sched/fair.c:active_load_balance_cpu_stop`）+ `stop_one_cpu_nowait` |
-| 只有 stop / dl / rt / fair / idle 五个类 | 多了 **ext**（sched_ext，`kernel/sched/ext/ext.c:DEFINE_SCHED_CLASS`），BPF 可自定义调度器 |
+| 只有 stop / dl / rt / fair / idle 五个类 | 多了 **ext**（sched_ext，`kernel/sched/ext/ext.c:ext_sched_class`），BPF 可自定义调度器 |
 | `rq->curr` 就是正在跑的任务 | 开了 `CONFIG_SCHED_PROXY_EXEC` 时 `donor` 与 `curr` **分离**（`kernel/sched/sched.h:donor`） |
 | `kernel/sched/switch.c` 里的 `__switch_to` | x86 的 `__switch_to` 在 `arch/x86/kernel/process_64.c:__switch_to`，`context_switch` 在 `kernel/sched/core.c:context_switch` |
 | 任务只会被搬向忙的核 | v7.x 新增 **preferred CPU**：不往非首选核拉，还会把任务推走（`kernel/sched/core.c:sched_push_current_non_preferred_cpu`） |

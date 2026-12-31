@@ -2334,7 +2334,7 @@ LT 模式下 `epoll_wait` 每次都返回；ET 模式下只在计数从 0 变正
 | `ep_send_events_proc` / `ep_send_events_helper` | 合并成 `ep_send_events` | `fs/eventpoll.c:ep_send_events` |
 | 没有溢出链表 | 新增 `ovflist`（LIFO）承接扫描期事件 | `fs/eventpoll.c:ovflist` |
 | 嵌套 epoll 靠 `ep_nested` 计数 | `EP_MAX_NESTS = 4` + 环路检测 | `fs/eventpoll.c:EP_MAX_NESTS` |
-| 没有 `ns_id` 之类的接口 | 本版新增 `ns_id` / `listns(2)`（第 17 篇） | `include/linux/ns_common.h`、`kernel/nstree.c:SYSCALL_DEFINE4` |
+| 没有 `ns_id` 之类的接口 | 本版新增 `ns_id` / `listns(2)`（第 17 篇） | `include/linux/ns_common.h`、`kernel/nstree.c:listns` |
 
 另外 `fs/eventpoll.c` 开头新增了一大段自述（Overview / Locking /
 Field protection / Ready-list state machine / Removal paths /

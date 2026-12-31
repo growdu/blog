@@ -1423,7 +1423,7 @@ SYSCALL_DEFINE3(ioctl, unsigned int, fd, unsigned int, cmd, unsigned long, arg)
 }
 ```
 
-三步：LSM 检查（`security_file_ioctl`）、`do_vfs_ioctl()` 处理那些特殊的 `cmd`（比如 `FIOCLEX` 这种 VFS 自己的 magic，`fs/ioctl.c:vfs_ioctl`）、最后 `vfs_ioctl()`（`fs/ioctl.c:FIOCLEX`）调用 `filp->f_op->unlocked_ioctl`。
+三步：LSM 检查（`security_file_ioctl`）、`do_vfs_ioctl()` 处理那些特殊的 `cmd`（比如 `FIOCLEX` 这种 VFS 自己的 magic，`fs/ioctl.c:do_vfs_ioctl`）、最后 `vfs_ioctl()`（`fs/ioctl.c:vfs_ioctl`）调用 `filp->f_op->unlocked_ioctl`。
 
 DRM 的 `unlocked_ioctl` 就是 `drm_ioctl`（在 `amdgpu_driver_kms_fops` 里，`.unlocked_ioctl = drm_ioctl`，`drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c:amdgpu_driver_kms_fops`）。
 
@@ -1541,7 +1541,7 @@ DRM 1.0 的 ioctl 几乎都是「一次往返」的风格：调一次，返回�
 
 | 步骤 | 函数 | 位置 |
 | --- | --- | --- |
-| 1 | `sys_ioctl` | `fs/ioctl.c:SYSCALL_DEFINE3` |
+| 1 | `sys_ioctl` | `fs/ioctl.c:ioctl` |
 | 2 | `vfs_ioctl` → `filp->f_op->unlocked_ioctl` | `fs/ioctl.c:vfs_ioctl` |
 | 3 | `drm_ioctl`（查表） | `drivers/gpu/drm/drm_ioctl.c:drm_ioctl` |
 | 4 | `copy_from_user` → `kdata` | 同上 |

@@ -276,7 +276,7 @@ modpost 在生成这段代码时，
 ### D1.3.1 用户态：`insmod` 只是个 `finit_module` 的封装
 
 `insmod` 这个命令本身是 util-linux 里的一个很薄的壳。它打开 `.ko` 文件，
-然后调 `finit_module(2)`。内核侧对应的系统调用在 `kernel/module/main.c:SYSCALL_DEFINE3`：
+然后调 `finit_module(2)`。内核侧对应的系统调用在 `kernel/module/main.c:finit_module`：
 
 ```c
 // kernel/module/main.c:3835-3852
@@ -562,7 +562,7 @@ ELF 里除了符号地址，还有各种重定位项：`.text` 里的相对跳�
 ```
 
 `module_exit` 是**可选的**。只写 `module_init` 不写 `module_exit` 的模块
-仍然能加载，但卸不掉 —— `kernel/module/main.c:SYSCALL_DEFINE2` 有这个检查：
+仍然能加载，但卸不掉 —— `kernel/module/main.c:delete_module` 有这个检查：
 
 ```c
 // kernel/module/main.c:858-866
@@ -649,7 +649,7 @@ constructor 做不到这件事：链接器把 `.init_array` 放在固定位置�
 
 ### D1.4.3 initcall 是怎么被调用的
 
-`init/main.c:__initdata` 定义了每一级的起止位置：
+`init/main.c:initcall_levels` 定义了每一级的起止位置：
 
 ```c
 // init/main.c:1439-1461

@@ -1075,7 +1075,7 @@ dmesg | tail -30
 | OOM 只分全局和 memcg | 约束更细：`enum oom_constraint` 有 NONE / CPUSET / MEMORY_POLICY / MEMCG 四种（`mm/oom_kill.c:oom_constraint_text` 起的 `oom_constraint_text`） |
 | 杀完就完了 | 有 `oom_reaper` 线程异步拆地址空间，延迟 `2*HZ`、最多重试 10 次（`mm/oom_kill.c:MAX_OOM_REAP_RETRIES`） |
 | 没有「整组杀」 | cgroup v2 的 `memory.oom.group`（`mm/oom_kill.c:oom_kill_process` 起） |
-| 没有主动释放内存的系统调用 | 有 `process_mrelease()`（`mm/oom_kill.c:SYSCALL_DEFINE2`），拿 pidfd 让内核立刻 reap 一个正在退出的进程 |
+| 没有主动释放内存的系统调用 | 有 `process_mrelease()`（`mm/oom_kill.c:process_mrelease`），拿 pidfd 让内核立刻 reap 一个正在退出的进程 |
 | memcg OOM 入口是 `mem_cgroup_oom()` | 入口是 `mem_cgroup_out_of_memory()`（`mm/memcontrol.c:mem_cgroup_out_of_memory`）；另有缺页路径的 `pagefault_out_of_memory()`（`mm/oom_kill.c:pagefault_out_of_memory`） |
 | `__oom_kill_process` 先标记再发信号 | 顺序是**先 SIGKILL 再 `mark_oom_victim`**（`mm/oom_kill.c:mark_oom_victim`），注释解释了原因：防止 victim 从用户态把保留内存耗光 |
 | 单位是 `struct page`，用 `page_mapcount` | 全部换成了 folio 语义：`mm_pgtables_bytes`、`get_mm_counter_sum`、`find_lock_task_mm` |

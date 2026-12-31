@@ -775,7 +775,7 @@ drm_gem_handle_create_tail(struct drm_file *file_priv,
 
 1. `idr_alloc(&file_priv->object_idr, NULL, ...)` —— **先占位（NULL），最后才 `idr_replace()` 填入真正的对象**。这样在 `obj->funcs->open()` 回调执行期间，这个 handle 还没有真正指向对象，避免回调里重入查找拿到半成品。
 2. `drm_vma_node_allow()` —— 只有「被允许的 `drm_file`」才能 mmap 这个对象，这是 DRM 的基本安全模型。
-3. `obj->funcs->open()` —— 驱动在这里挂上自己的 per-file 状态。amdgpu 的 `open` 回调（`drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c:open`）会把这个 BO 加进进程的 `amdgpu_vm`，也就是「让它进入这个进程的 GPU 地址空间」。
+3. `obj->funcs->open()` —— 驱动在这里挂上自己的 per-file 状态。amdgpu 的 `open` 回调（`drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c:amdgpu_gem_object_open`）会把这个 BO 加进进程的 `amdgpu_vm`，也就是「让它进入这个进程的 GPU 地址空间」。
 
 而 `name` 的分配在 `GEM_FLINK` ioctl 里：
 

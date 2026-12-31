@@ -350,12 +350,12 @@ ret_from_fork_asm          arch/x86/entry/entry_64.S:228
 
 | 入口 | 位置 | 共享了什么 | 典型用途 |
 | --- | --- | --- | --- |
-| `fork` | `kernel/fork.c:SYSCALL_DEFINE0` | 什么都不共享 | 通用进程创建 |
+| `fork` | `kernel/fork.c:fork` | 什么都不共享 | 通用进程创建 |
 | `vfork` | 同上 | `CLONE_VFORK \| CLONE_VM` —— 共享地址空间 + 父进程挂起 | 创建后立刻 `execve` 的子进程 |
 | `clone` | `kernel/fork.c:clone`+（多份 `SYSCALL_DEFINE5` 按架构） | 调用者指定 | pthread 底层 |
 | `clone3` | `kernel/fork.c:clone_args` | 用 `struct clone_args` 结构体传参，可扩展 | 新代码推荐用这个 |
 
-`vfork` 的细节（`kernel/fork.c:SYSCALL_DEFINE0`）：
+`vfork` 的细节（`kernel/fork.c:vfork`）：
 
 ```c
 SYSCALL_DEFINE0(vfork)
@@ -385,7 +385,7 @@ SYSCALL_DEFINE2(clone3, struct clone_args __user *, uargs, size_t, size)
 `clone3` 用一个结构体，内核按 `size` 判断字段存不存在 —— 加字段**不破坏 ABI**。
 glibc 2.34 起 `pthread_create` 底层就是 `clone3`。
 
-> 注意：`clone` 在源码里有多份 `SYSCALL_DEFINE5`（`kernel/fork.c:SYSCALL_DEFINE5` 起），
+> 注意：`clone` 在源码里有多份 `SYSCALL_DEFINE5`（`kernel/fork.c:clone` 起），
 > 那是按架构 ABI 差异生成的（`CONFIG_CLONE_BACKWARDS`、`CLONE_BACKWARDS2`、`CLONE_BACKWARDS3`），
 > 不是四个不同的函数。**它们的实现体是同一个 `kernel_clone`**，参数顺序不同而已。
 > 别在源码里找「`clone` 的定义」找到好几份就懵了。

@@ -89,9 +89,9 @@ flowchart TD
 | --- | --- | --- |
 | 内核接口 | DRM 框架：`drm_dev_register`（`drivers/gpu/drm/drm_drv.c:drm_dev_register`）、`drm_driver` ops（`include/drm/drm_drv.h:drm_driver`）、render 节点、syncobj、scheduler | **不走 DRM**。自己注册 `pci_driver`，自己实现 ioctl、内存映射、同步原语 |
 | 用户态接口 | `/dev/dri/cardN`、`/dev/dri/renderDN`（`drivers/gpu/drm/drm_sysfs.c:drm_sysfs_minor_alloc`）、`/sys/class/drm/`、`/sys/kernel/debug/dri/<uniq>/`（`drivers/gpu/drm/drm_debugfs.c:drm_debugfs_dev_init`） | `/dev/nvidiactl`、`/dev/nvidia0`、`/dev/nvidia-uvm`（**树外事实**）；`/proc/driver/nvidia/version`（**树外事实**） |
-| 固件依赖 | 每家自己那套：AMD 的 `amdgpu/*_ip_discovery.bin`（`drivers/gpu/drm/amd/amdgpu/amdgpu_discovery.c:MODULE_FIRMWARE`）、Intel 的 GuC/HuC（`drivers/gpu/drm/xe/xe_uc_fw.c:XE_GUC_FIRMWARE_DEFS`）、NVIDIA 的 GSP RM | NVIDIA 专有固件（GSP 等），随闭源驱动分发（**树外事实**） |
+| 固件依赖 | 每家自己那套：AMD 的 `amdgpu/*_ip_discovery.bin`（`drivers/gpu/drm/amd/amdgpu/amdgpu_discovery.c`）、Intel 的 GuC/HuC（`drivers/gpu/drm/xe/xe_uc_fw.c:XE_GUC_FIRMWARE_DEFS`）、NVIDIA 的 GSP RM | NVIDIA 专有固件（GSP 等），随闭源驱动分发（**树外事实**） |
 | 调试手段 | debugfs（`drm_debugfs_create_files`，`drivers/gpu/drm/drm_debugfs.c:drm_debugfs_create_files`）、sysfs 属性、DRM 打印分类（`drm_print.c`） | 厂商自己的工具链（**树外事实**）；树内能看到的只有内核侧日志与 `dmesg` |
-| 许可 | GPL / GPL v2 / "GPL and additional rights"（如 `drivers/gpu/drm/nouveau/nouveau_drm.c:MODULE_DESCRIPTION`、`drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c:MODULE_DESCRIPTION`） | NVIDIA 专有许可（**树外事实**）；但注意 `nvidia.ko` 本身是 **GPL 许可的**——它以「GPL + 专有例外」的形式发布，才能用 GPL-only 的内核符号 |
+| 许可 | GPL / GPL v2 / "GPL and additional rights"（如 `drivers/gpu/drm/nouveau/nouveau_drm.c:MODULE_LICENSE`、`drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c:MODULE_LICENSE`） | NVIDIA 专有许可（**树外事实**）；但注意 `nvidia.ko` 本身是 **GPL 许可的**——它以「GPL + 专有例外」的形式发布，才能用 GPL-only 的内核符号 |
 | 版本耦合 | 与内核版本耦合弱（同一套源码编出不同发行版的 ko） | **极强**：内核模块、用户态 libcuda、`nvidia-smi` 三者版本必须严格一致（**树外事实**） |
 
 关于最后一行「许可」那一格，有个容易搞混的点：模块加载时内核会检查
@@ -433,7 +433,7 @@ static inline int device_match_driver_override(struct device *dev,
   另外 `nvidia-drm` 组件与 `nouveau` 也互斥：它们不能同时驱动同一个 DRM 设备。
 
 - **树外事实**：`nouveau` 自己也提供开关——内核命令行 `nouveau.modeset=0` /
-  `nouveau.config=NvGsp` 之类（树内能看到参数定义：`drivers/gpu/drm/nouveau/nouveau_drm.c:DECLARE_DYNDBG_CLASSMAP`），
+  `nouveau.config=NvGsp` 之类（树内能看到参数定义：`drivers/gpu/drm/nouveau/nouveau_drm.c:nouveau_config`），
   以及 `nouveau.config` 里的 `NvGspRm` 选项（`drivers/gpu/drm/nouveau/nvkm/subdev/gsp/tu102.c:tu102_gsp_load_rm`）。
 
 ## G5.4 NVIDIA 的开源化：从 GSP 到树里的 nova
@@ -588,7 +588,7 @@ Turing 及以后芯片上 GPU 的中断控制器。注意它把 NVIDIA 的开源
 > call it ``NV_GIN``. … OpenRM, NVIDIA's open-source GPU kernel driver, is cited
 > wherever nova-core follows it.
 
-（`Documentation/gpu/nova/core/interrupts.rst:GPU`）
+（`Documentation/gpu/nova/core/interrupts.rst`）
 
 它定义的三级结构（`Documentation/gpu/nova/core/interrupts.rst:Terminology`）：
 
@@ -784,7 +784,7 @@ OpenRM 逐条对上。
 
 回到树内。nouveau 是所有树内 GPU 驱动里工程结构最有意思的一个，
 因为它有一个**明确分层的抽象层**，而且这个分层在 `Documentation/gpu/nouveau.rst`
-里被写下来了（`Documentation/gpu/nouveau.rst:NVKM`）：
+里被写下来了（`Documentation/gpu/nouveau.rst`）：
 
 > NVKM: NVIDIA Kernel Manager
 > The NVKM component serves as the core abstraction layer within the nouveau
@@ -1330,7 +1330,7 @@ config DRM_NOUVEAU_SVM
 
 ### G5.6.1 IP block 是什么
 
-amdgpu 的文档把这件事讲得最清楚（`Documentation/gpu/amdgpu/driver-core.rst:GPU`）：
+amdgpu 的文档把这件事讲得最清楚（`Documentation/gpu/amdgpu/driver-core.rst`）：
 
 > Each ASIC is a collection of hardware blocks. We refer to them as
 > "IPs" (Intellectual Property blocks). Each IP encapsulates certain
@@ -1341,7 +1341,7 @@ amdgpu 的文档把这件事讲得最清楚（`Documentation/gpu/amdgpu/driver-c
 **关键在于「版本化」和「可混搭」**：一块 Navi 卡和一个 datacenter 卡可能共用同一个
 SDMA 5.x IP，但 GC 版本不同。所以驱动不按「芯片型号」组织，而按「IP + 版本」组织。
 
-文档接着列了主要 IP（`Documentation/gpu/amdgpu/driver-core.rst:GPU`）：
+文档接着列了主要 IP（`Documentation/gpu/amdgpu/driver-core.rst`）：
 
 | IP | 干什么 | 硬件对应 |
 | --- | --- | --- |
@@ -1441,7 +1441,7 @@ int amdgpu_discovery_set_ip_blocks(struct amdgpu_device *adev)
 
 现代 AMD 卡在系统内存里放一块「discovery 二进制」，
 `amdgpu_discovery_init`（`amdgpu_discovery.c:amdgpu_discovery_init`）把它读出来。支持的固件名
-在 `drivers/gpu/drm/amd/amdgpu/amdgpu_discovery.c:MODULE_FIRMWARE`：
+在 `drivers/gpu/drm/amd/amdgpu/amdgpu_discovery.c`：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_discovery.c:137-145
@@ -1572,7 +1572,7 @@ struct amdgpu_ip_block_version {
 ### G5.6.5 soc 文件：SoC 层面的共性
 
 IP block 是「功能块」，**soc 文件是「整芯片层面」的事**。
-文档说（`Documentation/gpu/amdgpu/driver-core.rst:GPU`）：
+文档说（`Documentation/gpu/amdgpu/driver-core.rst`）：
 
 > The soc files (e.g., vi.c, soc15.c nv.c) contain code for aspects of the
 > SoC itself rather than specific IPs. E.g., things like GPU resets and
