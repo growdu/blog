@@ -44,7 +44,7 @@ description: "把 KV cache 的显存账算平：一个 token 在一层占多少�
 ### 1.1.1 公式藏在哪个 property 里
 
 一个 token 在一层里占的字节数，vLLM 没有把它写成一个到处引用的常量，
-而是挂在 `AttentionSpec` 的三个 property 上（`vllm/v1/kv_cache_interface.py:497-513`）：
+而是挂在 `AttentionSpec` 的三个 property 上（`vllm/v1/kv_cache_interface.py:AttentionSpec`）：
 
 ```python
 # vllm/v1/kv_cache_interface.py:497-513
@@ -78,7 +78,7 @@ description: "把 KV cache 的显存账算平：一个 token 在一层占多少�
 - `num_heads` —— KV 的 head 数。默认就是 `num_kv_heads`
   （`num_head_slots` 被后端用来表达「打包后不止一个槽位」的特例）。
 - `num_states` —— 一个 block 里有几个「状态」。对普通 attention，
-  `tokens_per_state` 是 1（`vllm/v1/kv_cache_interface.py:476`），
+  `tokens_per_state` 是 1（`vllm/v1/kv_cache_interface.py:tokens_per_state`），
   所以 `num_states` 就等于 `block_size` —— **一个 token 一个状态**。
 - `state_content_size_bytes` —— 一个状态里 K 加 V 的字节数。
   `(head_size + head_size_v) * dtype_size` 里的 `head_size` 是 K，
@@ -91,14 +91,14 @@ description: "把 KV cache 的显存账算平：一个 token 在一层占多少�
 ```
 
 有一个例外值得单独记一笔：MLA 没有独立的 V。`MLAAttentionSpec` 把
-`head_size_v` 钉成 0（`vllm/v1/kv_cache_interface.py:530-531`），
+`head_size_v` 钉成 0（`vllm/v1/kv_cache_interface.py:MLAAttentionSpec`），
 K 和 V 共用一个 latent 向量 —— 同样的 head 维度下，MLA 的 KV cache 直接砍一半。
 这也是为什么这段代码要把 K、V 写成两个字段而不是一个 `2 * head_size`。
 
 ### 1.1.2 这三个数从哪来
 
 不是从 config 里猜的，是**每一层自己报上来的**。`Attention` 层在
-`get_kv_cache_config` 里构造 spec（`vllm/model_executor/layers/attention/attention.py:749-758`）：
+`get_kv_cache_config` 里构造 spec（`vllm/model_executor/layers/attention/attention.py:get_kv_cache_config`）：
 
 ```python
 # vllm/model_executor/layers/attention/attention.py:749-758
@@ -117,12 +117,12 @@ K 和 V 共用一个 latent 向量 —— 同样的 head 维度下，MLA 的 KV 
 注意 `block_size` 是从 `vllm_config.cache_config.block_size` 现取的 ——
 注释里写了「block size 可能在模型加载后被更新过，所以这里刷新一次」。
 这个字段的默认值是 **64**，不是网上到处写的 16
-（`vllm/config/cache.py:185` 的 `DEFAULT_BLOCK_SIZE: ClassVar[int] = 64`）。
-`vllm/config/cache.py:486-489` 那个 validator 决定：用户没显式给，就用 64；
+（`vllm/config/cache.py:CacheConfig` 的 `DEFAULT_BLOCK_SIZE: ClassVar[int] = 64`）。
+`vllm/config/cache.py:_apply_block_size_default` 那个 validator 决定：用户没显式给，就用 64；
 给了就记下 `user_specified_block_size = True`。
 
 `self.num_kv_heads` 已经是**张量并行切过之后**的数。各个模型自己算，
-写法大同小异，以 `vllm/models/beam/nvidia/attention.py:59-67` 为例：
+写法大同小异，以 `vllm/models/beam/nvidia/attention.py:__init__` 为例：
 
 ```python
 # vllm/models/beam/nvidia/attention.py:59-67
@@ -142,7 +142,7 @@ K 和 V 共用一个 latent 向量 —— 同样的 head 维度下，MLA 的 KV 
 也就是说 **TP 不会让 KV cache 无限变小** —— 它受 KV head 数封顶。
 
 层数不在 spec 里。spec 是「一层」的规格；一个 `KVCacheGroup` 把若干层
-捆在一起，组的 `page_size_bytes` 是各层之和（`vllm/v1/kv_cache_interface.py:731-734`）：
+捆在一起，组的 `page_size_bytes` 是各层之和（`vllm/v1/kv_cache_interface.py:page_size_bytes`）：
 
 ```python
 # vllm/v1/kv_cache_interface.py:731-734
@@ -170,7 +170,7 @@ K 和 V 共用一个 latent 向量 —— 同样的 head 维度下，MLA 的 KV 
 但每块的内部浪费也跟着变小。06 章讲前缀缓存时会看到，block 粒度同时也是
 缓存命中的粒度 —— 这是同一个旋钮的两面。
 
-真正的数不用手算，启动日志里有（`vllm/v1/core/kv_cache_utils.py:1218-1225`）：
+真正的数不用手算，启动日志里有（`vllm/v1/core/kv_cache_utils.py:update_kv_cache_capacity`）：
 
 ```python
 # vllm/v1/core/kv_cache_utils.py:1218-1225
@@ -187,7 +187,7 @@ K 和 V 共用一个 latent 向量 —— 同样的 head 维度下，MLA 的 KV 
 `tokens` 是**按组算出来的容量**，不是简单的 `num_blocks × block_size` ——
 混合模型（同一个模型里既有全 attention 又有 Mamba 状态）下一个请求要同时占好几个组，
 直接乘会算错。`get_max_concurrency_for_kv_cache_config`
-（`vllm/v1/core/kv_cache_utils.py:1146`）就是把每个组在 `max_model_len` 下
+（`vllm/v1/core/kv_cache_utils.py:get_max_concurrency_for_kv_cache_config`）就是把每个组在 `max_model_len` 下
 需要的 block 数加起来再除。
 
 用[KV 块预算](/labs/vllm/#kv)算 1025 个 token 的序列。池子固定为 512 MiB，先用 32 个 KV 头，再改为 8 个，最后一块的取整会影响几条请求？
@@ -197,9 +197,9 @@ K 和 V 共用一个 latent 向量 —— 同样的 head 维度下，MLA 的 KV 
 ### 1.2.1 有多少显存给 KV cache：先 profile 一遍
 
 vLLM 不是「总显存减去权重」，而是**先跑一遍假 batch 量峰值**。
-`GPUWorker.determine_available_memory`（`vllm/v1/worker/gpu_worker.py:751`）
+`GPUWorker.determine_available_memory`（`vllm/v1/worker/gpu_worker.py:determine_available_memory`）
 拿 dummy 输入跑一次 forward，记下激活峰值，再减掉 CUDA graph 的预估占用
-（`vllm/v1/worker/gpu_worker.py:854-859`）：
+（同一个函数里）：
 
 ```python
 # vllm/v1/worker/gpu_worker.py:854-860
@@ -214,12 +214,12 @@ vLLM 不是「总显存减去权重」，而是**先跑一遍假 batch 量峰值
 
 `requested_memory` 是 `gpu_memory_utilization × 总显存`。
 这个默认值本身也变了：不开可扩展 KV cache 时是 0.92，开了就是 1.0
-（`vllm/config/cache.py:492-499` 的 `resolved_gpu_memory_utilization`）。
+（`vllm/config/cache.py:resolved_gpu_memory_utilization` 的 `resolved_gpu_memory_utilization`）。
 
 ### 1.2.2 block 数：一次整除
 
 拿到可用字节数之后，除以「一个 block 的字节数」就完事了
-（`vllm/v1/core/kv_cache_planning.py:1455-1465`）：
+（`vllm/v1/core/kv_cache_planning.py:get_kv_cache_configs`）：
 
 ```python
 # vllm/v1/core/kv_cache_planning.py:1455-1465
@@ -239,14 +239,14 @@ vLLM 不是「总显存减去权重」，而是**先跑一遍假 batch 量峰值
 注意 `if projected_groups else 1` —— 一个完全没有 attention 层的模型
 也得分 1 个 block，因为 `BlockPool` 永远需要一个 null block 占位。
 多卡情况下后面还有一步：取所有 rank 里**最小的** `num_blocks`，
-让每个 rank 的 block 数一致（`vllm/v1/core/kv_cache_planning.py:1468-1471`）。
+让每个 rank 的 block 数一致（`vllm/v1/core/kv_cache_planning.py:get_kv_cache_configs`）。
 
 ### 1.2.3 一次分配，全层共享
 
 这是最容易被想错的一点：**vLLM 不是每层 `torch.zeros` 一个张量，
 而是整块显存一次分配，再给每层切视图**。
 `allocate_kv_cache` 的 docstring 把地址公式写得很直白
-（`vllm/v1/worker/utils.py:596-611`）：
+（`vllm/v1/worker/utils.py:allocate_kv_cache`）：
 
 ```python
 # vllm/v1/worker/utils.py:596-611
@@ -270,7 +270,7 @@ def allocate_kv_cache(
 
 「layer `l` of block `b` starts at `offset + l * layer_stride + b * block_stride`」
 —— 这一行就是整块显存的寻址公式。底下那个 buffer 是个 `int8` 张量
-（`vllm/v1/worker/utils.py:668-679`）：
+（`vllm/v1/worker/utils.py:_allocate_kv_cache_buffer`）：
 
 ```python
 # vllm/v1/worker/utils.py:668-679
@@ -302,7 +302,7 @@ def _allocate_kv_cache_buffer(raw_size: int, device: torch.device) -> torch.Tens
 ### 1.3.1 一个 block 的元数据长什么样
 
 GPU 上的 block 是一段字节，CPU 上它是一个 60 字节不到的对象
-（`vllm/v1/core/kv_cache_utils.py:159-184`）：
+（`vllm/v1/core/kv_cache_utils.py:init_none_hash`）：
 
 ```python
 # vllm/v1/core/kv_cache_utils.py:159-184
@@ -342,7 +342,7 @@ class KVCacheBlock:
 ### 1.3.2 空闲 block 为什么不用 deque
 
 `FreeKVCacheBlockQueue` 的 docstring 直接回答了这个问题
-（`vllm/v1/core/kv_cache_utils.py:248-269`）：
+（`vllm/v1/core/kv_cache_utils.py:FreeKVCacheBlockQueue`）：
 
 ```python
 # vllm/v1/core/kv_cache_utils.py:248-269
@@ -384,7 +384,7 @@ class FreeKVCacheBlockQueue:
 
 ### 1.3.3 BlockPool：账本 + 链表 + 哈希表
 
-`BlockPool.__init__` 里三样东西一次建好（`vllm/v1/core/block_pool.py:146-165`）：
+`BlockPool.__init__` 里三样东西一次建好（`vllm/v1/core/block_pool.py:__init__`）：
 
 ```python
 # vllm/v1/core/block_pool.py:146-165
@@ -421,7 +421,7 @@ class FreeKVCacheBlockQueue:
 
 ### 1.3.4 取 block：popleft_n
 
-分配走 `get_new_blocks`（`vllm/v1/core/block_pool.py:693-722`）：
+分配走 `get_new_blocks`（`vllm/v1/core/block_pool.py:get_new_blocks`）：
 
 ```python
 # vllm/v1/core/block_pool.py:693-722
@@ -469,7 +469,7 @@ class FreeKVCacheBlockQueue:
 
 ### 1.3.5 还 block：两条队
 
-释放走 `free_blocks`（`vllm/v1/core/block_pool.py:826-851`）：
+释放走 `free_blocks`（`vllm/v1/core/block_pool.py:free_blocks`）：
 
 ```python
 # vllm/v1/core/block_pool.py:826-851
@@ -514,7 +514,7 @@ class FreeKVCacheBlockQueue:
 
 ### 1.4.1 调度器算出的 block id 怎么到 worker
 
-调度器侧只有 `KVCacheBlocks` 这个壳（`vllm/v1/core/kv_cache_manager.py:35-42`）：
+调度器侧只有 `KVCacheBlocks` 这个壳（`vllm/v1/core/kv_cache_manager.py:KVCacheBlocks`）：
 
 ```python
 # vllm/v1/core/kv_cache_manager.py:35-42
@@ -531,7 +531,7 @@ class KVCacheBlocks:
 它对调度器只暴露 `get_block_ids()`。调度器把 block id 塞进
 `SchedulerOutput`（新请求在 `NewRequestData.block_ids`，
 老请求在 `CachedRequestData.new_block_ids`），worker 收到后调
-`BlockTables.append_block_ids`（`vllm/v1/worker/gpu/block_table.py:138-157`）：
+`BlockTables.append_block_ids`（`vllm/v1/worker/gpu/block_table.py:append_block_ids`）：
 
 ```python
 # vllm/v1/worker/gpu/block_table.py:138-157
@@ -565,7 +565,7 @@ block table 的形状是 `[max_num_reqs, max_num_blocks]`，`int32`，
 ### 1.4.2 slot mapping：一行算术
 
 attention kernel 不认 block，它认 **slot**（显存里第几个 token 位置）。
-翻译在一个 Triton kernel 里（`vllm/v1/worker/gpu/block_table.py:420-432`）：
+翻译在一个 Triton kernel 里（`vllm/v1/worker/gpu/block_table.py:_compute_slot_mappings_kernel`）：
 
 ```python
 # vllm/v1/worker/gpu/block_table.py:420-432
@@ -591,7 +591,7 @@ attention kernel 不认 block，它认 **slot**（显存里第几个 token 位�
 ### 1.4.3 交给后端
 
 `build_attn_metadata` 把 batch 的公共部分打成
-`CommonAttentionMetadata`（`vllm/v1/worker/gpu/attn_utils.py:540-561`），
+`CommonAttentionMetadata`（`vllm/v1/worker/gpu/attn_utils.py:CommonAttentionMetadata`），
 `block_table_tensor` 与 `slot_mapping` 就在里面：
 
 ```python
@@ -629,7 +629,7 @@ attention kernel 不认 block，它认 **slot**（显存里第几个 token 位�
 ### 1.5.1 信号是 `None`
 
 不是异常、不是标志位、不是回调。`KVCacheManager.allocate_slots`
-在 block 不够时**返回 `None`**（`vllm/v1/core/kv_cache_manager.py:634-651`）：
+在 block 不够时**返回 `None`**（`vllm/v1/core/kv_cache_manager.py:allocate_slots`）：
 
 ```python
 # vllm/v1/core/kv_cache_manager.py:634-651
@@ -653,7 +653,7 @@ attention kernel 不认 block，它认 **slot**（显存里第几个 token 位�
             return None
 ```
 
-`get_num_free_blocks()` 就是空闲链表的长度（`vllm/v1/core/block_pool.py:918-925`），
+`get_num_free_blocks()` 就是空闲链表的长度（`vllm/v1/core/block_pool.py:get_num_free_blocks`），
 O(1)。`deficit > 0` 就是「显存不够」的全部内容。
 
 ### 1.5.2 两个调用点，两种反应
@@ -662,10 +662,10 @@ O(1)。`deficit > 0` 就是「显存不够」的全部内容。
 
 | 队列 | 位置 | 拿到 `None` 之后 |
 | --- | --- | --- |
-| waiting（新请求 / 被抢占回来的请求） | `vllm/v1/core/sched/scheduler.py:1536` | `break` —— 整个等待队列到此为止，不再往下试 |
-| running（已经在跑的请求要加 block） | `vllm/v1/core/sched/scheduler.py:915` | 进 `while True`，**抢占一个低优先级请求腾地方**，再试 |
+| waiting（新请求 / 被抢占回来的请求） | `vllm/v1/core/sched/scheduler.py:schedule` | `break` —— 整个等待队列到此为止，不再往下试 |
+| running（已经在跑的请求要加 block） | `schedule` | 进 `while True`，**抢占一个低优先级请求腾地方**，再试 |
 
-running 那条路径就是抢占（`vllm/v1/core/sched/scheduler.py:913-944`）：
+running 那条路径就是抢占（`vllm/v1/core/sched/scheduler.py:schedule`）：
 
 ```python
 # vllm/v1/core/sched/scheduler.py:913-944
@@ -709,7 +709,7 @@ running 那条路径就是抢占（`vllm/v1/core/sched/scheduler.py:913-944`）�
 ### 1.5.3 watermark：给回来的请求留余量
 
 有一个容易被忽略的细节：waiting 队列准入时会额外要求一段余量
-（`vllm/v1/core/kv_cache_manager.py:566-573`）：
+（`vllm/v1/core/kv_cache_manager.py:allocate_slots`）：
 
 ```python
 # vllm/v1/core/kv_cache_manager.py:566-573
@@ -771,32 +771,32 @@ block 数           = 可用 KV 显存 / 一个 block 字节      （整除，�
 ```
 
 其中 `num_kv_heads = max(1, 总 KV head / TP)`，`head_size_v` 对 MLA 是 0。
-`block_size` 默认 64（`vllm/config/cache.py:185`）。
+`block_size` 默认 64（`vllm/config/cache.py:CacheConfig`）。
 
 ### 1.7.2 排查清单
 
 | 症状 | 先看什么 | 锚点 |
 | --- | --- | --- |
-| 并发上不去 | 启动日志 `KV cache size: N tokens` | `vllm/v1/core/kv_cache_utils.py:1218` |
-| KV 显存比预期小 | `Available KV cache memory: X GiB` 那行 | `vllm/v1/worker/gpu_worker.py:854` |
-| 抢占频繁 | `Preemptions: N` 与 `KV cache usage: X%` | `vllm/v1/metrics/loggers.py:323` |
-| 想定住 block 数做实验 | `--num-gpu-blocks-override` | `vllm/config/cache.py:265` |
-| 想知道每层到底多大 | `page_size_bytes` / `state_content_size_bytes` | `vllm/v1/kv_cache_interface.py:497` |
-| 混合模型容量算错 | `get_max_concurrency_for_kv_cache_config` | `vllm/v1/core/kv_cache_utils.py:1146` |
+| 并发上不去 | 启动日志 `KV cache size: N tokens` | `vllm/v1/core/kv_cache_utils.py:update_kv_cache_capacity` |
+| KV 显存比预期小 | `Available KV cache memory: X GiB` 那行 | `vllm/v1/worker/gpu_worker.py:determine_available_memory` |
+| 抢占频繁 | `Preemptions: N` 与 `KV cache usage: X%` | `vllm/v1/metrics/loggers.py:log` |
+| 想定住 block 数做实验 | `--num-gpu-blocks-override` | `vllm/config/cache.py:device_memory_utilization` |
+| 想知道每层到底多大 | `page_size_bytes` / `state_content_size_bytes` | `vllm/v1/kv_cache_interface.py:state_content_size_bytes` |
+| 混合模型容量算错 | `get_max_concurrency_for_kv_cache_config` | `vllm/v1/core/kv_cache_utils.py:get_max_concurrency_for_kv_cache_config` |
 
 ### 1.7.3 源码入口表
 
 | 想弄清 | 从这里进 |
 | --- | --- |
-| 一层的显存规格 | `vllm/model_executor/layers/attention/attention.py:658` |
-| 每 token 每层多少字节 | `vllm/v1/kv_cache_interface.py:497` |
-| block 数怎么定 | `vllm/v1/core/kv_cache_planning.py:1455` |
-| 显存怎么落地 | `vllm/v1/worker/utils.py:596` |
-| block 元数据与空闲队列 | `vllm/v1/core/kv_cache_utils.py:159`、`vllm/v1/core/kv_cache_utils.py:248` |
-| 分配 / 释放 | `vllm/v1/core/block_pool.py:681`、`vllm/v1/core/block_pool.py:812` |
-| 调度器侧的入口 | `vllm/v1/core/kv_cache_manager.py:428` |
-| block table 与 slot mapping | `vllm/v1/worker/gpu/block_table.py:138`、`vllm/v1/worker/gpu/block_table.py:351` |
-| 「显存不够」信号 | `vllm/v1/core/kv_cache_manager.py:634` |
+| 一层的显存规格 | `vllm/model_executor/layers/attention/attention.py:get_kv_cache_config` |
+| 每 token 每层多少字节 | `vllm/v1/kv_cache_interface.py:page_size_bytes` |
+| block 数怎么定 | `vllm/v1/core/kv_cache_planning.py:get_kv_cache_configs` |
+| 显存怎么落地 | `vllm/v1/worker/utils.py:allocate_kv_cache` |
+| block 元数据与空闲队列 | `vllm/v1/core/kv_cache_utils.py:init_none_hash`、`vllm/v1/core/kv_cache_utils.py:FreeKVCacheBlockQueue` |
+| 分配 / 释放 | `vllm/v1/core/block_pool.py:get_new_blocks`、`vllm/v1/core/block_pool.py:free_blocks` |
+| 调度器侧的入口 | `vllm/v1/core/kv_cache_manager.py:allocate_slots` |
+| block table 与 slot mapping | `vllm/v1/worker/gpu/block_table.py:append_block_ids`、`vllm/v1/worker/gpu/block_table.py:_gather_block_tables_kernel` |
+| 「显存不够」信号 | `vllm/v1/core/kv_cache_manager.py:available_blocks` |
 
 ### 1.7.4 接下来
 
