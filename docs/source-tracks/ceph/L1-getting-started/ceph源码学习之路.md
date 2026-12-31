@@ -171,25 +171,6 @@ src/
 > 这条线分五站：**起步与全景**（这篇总览 + 02）、**架构与数据路径**（01、03–07）、
 > **对象语义与客户端**（08–10）、**上层应用**（11、12）、
 > **块存储、管理面与纠删码**（13–16）。
-> 每一站对应 `data/learning-path.json` 里的一条 `path_prefix` 规则 ——
-> 站不能是空的，那是 CI 会拦的事（见仓库里的 `tests/test_learning_path.py`）。
->
-> **进度**：16 章全部写完（[01](../L2-architecture/learning-path/01-整体架构与一次写请求的完整链路.md)、
-> [02](./learning-path/02-环境编译与代码地图.md)、
-> [03](../L2-architecture/learning-path/03-MON集群状态的产生与分发.md)、
-> [04](../L2-architecture/learning-path/04-PG状态机与恢复.md)、
-> [05](../L2-architecture/learning-path/05-CRUSH数据放置.md)、
-> [06](../L2-architecture/learning-path/06-BlueStore对象与extent.md)、
-> [07](../L2-architecture/learning-path/07-事务与journal写什么时候算落盘.md)、
-> [08](../L3-object-semantics/learning-path/08-RADOS对象语义.md)、
-> [09](../L3-object-semantics/learning-path/09-Messenger消息怎么在机器之间跑.md)、
-> [10](../L3-object-semantics/learning-path/10-librados客户端库那一侧.md)、
-> [11](../L4-applications/learning-path/11-CephFS与RGW.md)、
-> [12](../L4-applications/learning-path/12-objclass与新架构.md)、
-> [13](../L5-blocks-and-management/learning-path/13-RBD写链路.md)、
-> [14](../L5-blocks-and-management/learning-path/14-RBD特性快照与镜像.md)、
-> [15](../L5-blocks-and-management/learning-path/15-MGR管理面.md)、
-> [16](../L5-blocks-and-management/learning-path/16-纠删码.md)）。
 
 ## 3. 怎么在 Ceph 这棵树上读代码
 
