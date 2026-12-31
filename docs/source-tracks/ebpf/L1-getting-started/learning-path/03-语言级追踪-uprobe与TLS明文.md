@@ -28,8 +28,8 @@ description: "加密层之下的明文怎么被旁路：uprobe 与 kprobe 的分
 section 名就是挂载点），uprobe 挂在**用户态进程的一个绝对地址**上。
 
 地址要探针自己找：用户态逐进程解析 ELF、算出函数入口、再把探针注册上去
-（`user/tracer.c:860` 的 `exec_attach_uprobe()` 最终落到
-`user/probe.c:347` 的 `program__attach_uprobe()`）。
+（`user/tracer.c:exec_attach_uprobe` 最终落到
+`user/probe.c:program__attach_uprobe`）。
 
 代价与收益都从这里来：地址是按**进程**挂的（pid + 二进制路径 + 偏移），
 所以每个目标进程都要单独解析一遍；但 buf 参数是**函数级**的——
@@ -38,7 +38,7 @@ section 名就是挂载点），uprobe 挂在**用户态进程的一个绝对地
 ## 3.2 OpenSSL 路线：符号在 ELF 里
 
 OpenSSL 是动态库，`SSL_write/SSL_read` 是导出符号——用 libelf 遍历
-符号表就能拿到地址。挂载清单在 `user/ssl_tracer.c:32` 起，
+符号表就能拿到地址。挂载清单在 `user/ssl_tracer.c:symbols` 起，
 每对函数登记 enter/ret 两个探针：
 
 ```c
@@ -58,15 +58,15 @@ static struct symbol symbols[] = {
 	},
 ```
 
-地址解析在 `user/symbol.c`：`find_sym()` 回调（`:131`）比对符号名，
-遍历走 `bcc_elf_foreach_sym()`（`:335`）；非 PIE 的 `ET_EXEC`
-还要按 program header 把虚拟地址换算成文件偏移（`:362-374`）。
+地址解析在 `user/symbol.c`：`find_sym()` 回调比对符号名，
+遍历走 `bcc_elf_foreach_sym()`；非 PIE 的 `ET_EXEC`
+还要按 program header 把虚拟地址换算成文件偏移。
 
 ## 3.3 明文从哪来：buf 就是参数
 
 `SSL_write(SSL *ssl, const void *buf, int num)` 的三个参数，
 在入口探针里就是三个寄存器
-（`kernel/openssl.bpf.c:130-144`）：
+（`kernel/openssl.bpf.c:openssl_write_enter`）：
 
 ```c
 // kernel/openssl.bpf.c:130-144
@@ -89,8 +89,7 @@ UPROG(openssl_write_enter) (struct pt_regs *ctx)
 `buf` 指向的就是**加密前**的明文。返回探针拿到实际写出的字节数，
 组装成 `data_args_t` 交给 `process_data()`——注意
 `extra.source = DATA_SOURCE_OPENSSL_UPROBE`：uprobe 抓的明文
-汇入的正是 02 章拆过的那条推断链，协议识别照常工作
-（`kernel/openssl.bpf.c:167-178`，节选）：
+汇入的正是 02 章拆过的那条推断链，协议识别照常工作：
 
 ```c
 // kernel/openssl.bpf.c:167-178（节选）
@@ -109,17 +108,17 @@ UPROG(openssl_write_enter) (struct pt_regs *ctx)
 			      PROG_DATA_SUBMIT_KP_IDX);
 ```
 
-数据来源是个显式枚举（`kernel/include/common.h:110-115`）：
+数据来源是个显式枚举（`kernel/include/common.h:process_data_extra_source`）：
 `DATA_SOURCE_SYSCALL` / `GO_TLS_UPROBE` / `GO_HTTP2_UPROBE` /
-`OPENSSL_UPROBE` / `GO_HTTP2_DATAFRAME_UPROBE`——同一条数据链，
-来源打标，用户态据此区分「这次抓的是密文管道还是明文内容」。
+`OPENSSL_UPROBE` / `GO_HTTP2_DATAFRAME_UPROBE`。
+
+同一条数据链，来源打标，用户态据此区分「这次抓的是密文管道还是明文内容」。
 
 ## 3.4 OpenSSL 3.2 的暗礁：结构体改版
 
-`get_fd_from_openssl_ssl()`（`kernel/openssl.bpf.c:41`）要从 `SSL *`
+`get_fd_from_openssl_ssl()`（`kernel/openssl.bpf.c:get_fd_from_openssl_ssl`）要从 `SSL *`
 里挖出 fd——路径是 `ssl → rbio → bio → fd`，而 `rbio` 的偏移
-**OpenSSL 3.2 前后不一样**。函数头那段注释把检测逻辑写得非常清楚
-（`kernel/openssl.bpf.c:47-70`，节选）：
+**OpenSSL 3.2 前后不一样**。函数头那段注释把检测逻辑写得非常清楚：
 
 ```c
 // kernel/openssl.bpf.c:47-60（节选）
@@ -149,7 +148,7 @@ Go 的方法不走 ELF 导出符号表，`crypto/tls.(*Conn).Write` 的地址
 
 **第一步，认出版本是哪个 Go**：读 ELF 的 `.go.buildinfo` 段，
 偏移 `0x21` 处直接 `sscanf("go%d.%d")`
-（`user/go_tracer.c:415-424`，节选）：
+（`user/go_tracer.c:fetch_go_elf_version`，节选）：
 
 ```c
 // user/go_tracer.c:415-424（节选）
@@ -168,17 +167,17 @@ Go 的方法不走 ELF 导出符号表，`crypto/tls.(*Conn).Write` 的地址
 ```
 
 **第二步，按版本查偏移表**：Go 结构体的字段偏移随版本漂移，
-`user/go_tracer.c:75` 起一张表列出每个目标字段的默认偏移与版本修正
+`user/go_tracer.c:offsets` 起一张表列出每个目标字段的默认偏移与版本修正
 ——`runtime.g` 的 `goid` 默认在 `152`，`crypto/tls.Conn` 的
 `conn` 字段各版本各有其值（表按 Go 版本逐行给出）。
 
 **第三步，挂上去之后靠偏移读参数**。Go 的调用约定还分两代——
-`is_register_based_call()`（`kernel/uprobe_base.bpf.c:443-450`）
+`is_register_based_call()`（`kernel/uprobe_base.bpf.c:is_register_based_call`）
 以版本为界：x86_64 上 **Go 1.17** 起（arm64 上 1.18 起）参数走寄存器，
 老版本走栈。
 
 入口探针两个分支都写了
-（`kernel/go_tls.bpf.c:71-100`，节选）：
+（`kernel/go_tls.bpf.c:go_tls_write_enter`，节选）：
 
 ```c
 // kernel/go_tls.bpf.c:71-100（节选）
@@ -213,29 +212,29 @@ UPROG(go_tls_write_enter) (struct pt_regs *ctx)
 	}
 ```
 
-寄存器宏在 `kernel/include/bpf_base.h:285` 起：
+寄存器宏在 `kernel/include/bpf_base.h:PT_GO_REGS_PARM1`：
 `PT_GO_REGS_PARM1(x)` x86_64 是 `rax`、arm64 是 `regs[0]`——
-Go 自己的寄存器分配，与 C ABI 的 `rdi/rsi` 一套**不是**一回事。
+Go 自己的寄存器分配，与 C ABI 的 `rdi/rsi` **不是**一回事。
 `c.buffer` 指向的同样是加密前明文（`tls.Conn.Write` 的入参）。
 
 ## 3.6 goroutine 归因：请求是协程的，线程不是
 
 Go 把 goroutine 调度到任意线程上，`pid_tgid`（线程）不等于请求的归属者。
 
-`get_current_goroutine()`（`kernel/uprobe_base.bpf.c:224-232`）从
+`get_current_goroutine()`（`kernel/uprobe_base.bpf.c:get_current_goroutine`）从
 `goroutines_map`（线程 → goid，由运行时事件维护）拿当前协程号，
 读写事件以 `{tgid, goid}` 为键关联起来
-（`go_tls.bpf.c:98-99` 的 `tls_conn_map` 就是这个键形）。
+（`kernel/go_tls.bpf.c:tls_conn_map` 就是这个键形）。
 
 归因还有一层修正：一次请求可能跨多个协程接力，直接记「当前协程」会断链。
 
-`get_rw_goid()`（`kernel/uprobe_base.bpf.c:256` 起）的注释把规则
+`get_rw_goid()`（`kernel/uprobe_base.bpf.c:get_rw_goid` 起）的注释把规则
 讲得很直白——找一个**能代表这次请求**的祖先协程：条件一是它近期
 有过 socket 读写，条件二是它的所有祖先都不满足条件一；
 找不到就把自己登记为代表。
 
-HTTP/2 那条线（`kernel/go_http2.bpf.c:547` 起，ClientConn/ServerConn
-的 Header 读写四个 uprobe）就依赖这套协程归因把 header 与数据帧连起来。
+HTTP/2 那条线（`kernel/go_http2.bpf.c:go_http2ClientConn_writeHeader` 等
+ClientConn/ServerConn 的 Header 读写四个 uprobe）就依赖这套协程归因把 header 与数据帧连起来。
 
 ## 3.7 两条路线，一条链
 
