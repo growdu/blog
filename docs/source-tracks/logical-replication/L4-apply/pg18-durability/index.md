@@ -112,11 +112,11 @@ flowchart TD
   F --> G[启动时读取远端起点]
 ```
 
-再读 `src/backend/access/transam/xact.c:1456` 和 `src/backend/access/transam/xact.c:6252`。前者推进会话的复制来源进度，后者在重做携带来源信息的提交时调用 replorigin_advance。进程退出后可借助持久状态和 WAL 重做恢复，内存反馈队列无需原样保留。
+再读 `src/backend/access/transam/xact.c:RecordTransactionCommit` 和同文件的 `xact_redo_commit`。前者推进会话的复制来源进度，后者在重做携带来源信息的提交时调用 replorigin_advance。进程退出后可借助持久状态和 WAL 重做恢复，内存反馈队列无需原样保留。
 
 ## 五、重连时两个位置如何配合
 
-在 `src/backend/replication/logical/logical.c:651`，发布端比较请求起点和槽确认位置。请求比槽确认位置更旧时，不能强迫该槽重新提供已确认的历史。若请求更靠后，则正常解码按请求过滤输出。解码器仍可能从更早的 restart_lsn 读 WAL 以重建上下文。
+在 `src/backend/replication/logical/logical.c:CreateDecodingContext`，发布端比较请求起点和槽确认位置。请求比槽确认位置更旧时，不能强迫该槽重新提供已确认的历史。若请求更靠后，则正常解码按请求过滤输出。解码器仍可能从更早的 restart_lsn 读 WAL 以重建上下文。
 
 这条规则依赖双方正确维护进度。若人为推进槽、替换数据库、恢复了不同时间点的备份或切换到另一条历史，首先核验数据基线。不要把取较大位置当作修复任何不一致的通用操作。
 

@@ -50,9 +50,9 @@ bash tools/logical-replication/plugin/test.sh
 
 ## 源码对照
 
-- [src/backend/replication/logical/logical.c:892](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/logical.c#L892)
-- [src/backend/replication/logical/logical.c:956](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/logical.c#L956)
-- [src/backend/replication/logical/logical.c:1215](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/logical.c#L1215)
-- [src/backend/replication/logical/logical.c:988](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/logical.c#L988)
+- [src/backend/replication/logical/logical.c:startup_cb_wrapper](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/logical.c#L892)
+- [src/backend/replication/logical/logical.c:begin_cb_wrapper](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/logical.c#L956)
+- [src/backend/replication/logical/logical.c:change_cb_wrapper](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/logical.c#L1215)
+- [src/backend/replication/logical/logical.c:commit_cb_wrapper](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/logical.c#L988)
 
 [返回 L12](/learning/logical-replication/L12/)　·　[过滤掉一张表后还能重新消费吗](../only-oid/index.md)

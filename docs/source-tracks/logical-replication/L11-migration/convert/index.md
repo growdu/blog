@@ -43,7 +43,7 @@ flowchart LR
 
 ## 源码对照
 
-- [src/bin/pg_basebackup/pg_createsubscriber.c:876](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/bin/pg_basebackup/pg_createsubscriber.c#L876)
-- [src/bin/pg_basebackup/pg_createsubscriber.c:1810](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/bin/pg_basebackup/pg_createsubscriber.c#L1810)
+- [src/bin/pg_basebackup/pg_createsubscriber.c:check_publisher](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/bin/pg_basebackup/pg_createsubscriber.c#L876)
+- [src/bin/pg_basebackup/pg_createsubscriber.c:create_subscription](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/bin/pg_basebackup/pg_createsubscriber.c#L1810)
 
 [用 pg_upgrade 前怎样核查逻辑槽和订阅](../upgrade/index.md)　·　[返回 L11](/learning/logical-replication/L11/)

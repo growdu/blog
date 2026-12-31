@@ -51,7 +51,7 @@ flowchart LR
 
 ## 源码对照
 
-- [src/backend/replication/pgoutput/pgoutput.c:1301](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/pgoutput/pgoutput.c#L1301)
-- [src/backend/replication/logical/worker.c:2301](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/worker.c#L2301)
+- [src/backend/replication/pgoutput/pgoutput.c:pgoutput_row_filter](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/pgoutput/pgoutput.c#L1301)
+- [src/backend/replication/logical/worker.c:apply_handle_commit_internal](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/worker.c#L2301)
 
 [旧主突然退出，怎样证明新主能接管](../promotion/index.md)　·　[返回 L9](/learning/logical-replication/L9/)

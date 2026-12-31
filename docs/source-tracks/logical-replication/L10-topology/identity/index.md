@@ -50,7 +50,7 @@ PG18 创建订阅需要数据库 CREATE 和 pg_create_subscription 的相应权�
 
 ## 源码对照
 
-- [src/backend/commands/subscriptioncmds.c:565](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/commands/subscriptioncmds.c#L565)
-- [src/backend/replication/logical/worker.c:2446](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/worker.c#L2446)
+- [src/backend/commands/subscriptioncmds.c:CreateSubscription](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/commands/subscriptioncmds.c#L565)
+- [src/backend/replication/logical/worker.c:apply_handle_insert](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/worker.c#L2446)
 
 [一对多和多对一怎样分配槽](../fan/index.md)　·　[返回 L10](/learning/logical-replication/L10/)

@@ -102,9 +102,9 @@ PG18.7 实测等待期间返回 0 和 0。脚本此时用 immediate 模式停止
 
 ## 四、为什么第一行没有单独生效
 
-在 `src/backend/replication/logical/worker.c:2428`，INSERT 处理请求目标关系的写锁。在同文件第 2513 行，普通表写入走 ExecSimpleRelationInsert。第一次执行能通过，第二次在打开回执表时等待。
+INSERT 处理在 `src/backend/replication/logical/worker.c:apply_handle_insert` 里请求目标关系的写锁，普通表写入交给 `src/backend/replication/logical/worker.c:ExecSimpleRelationInsert`。第一次执行能通过，第二次在打开回执表时等待。
 
-真正决定事务可见性的是后面的 `apply_handle_commit_internal`。沿 `src/backend/replication/logical/worker.c:2301` 读到 CommitTransactionCommand。即使第一行的修改已经产生本地 WAL，缺少有效提交的事务也不会因为数据页写盘而变成已提交。
+真正决定事务可见性的是后面的 `apply_handle_commit_internal`。沿 `src/backend/replication/logical/worker.c:apply_handle_commit_internal` 读到 CommitTransactionCommand。即使第一行的修改已经产生本地 WAL，缺少有效提交的事务也不会因为数据页写盘而变成已提交。
 
 ```mermaid
 flowchart TD

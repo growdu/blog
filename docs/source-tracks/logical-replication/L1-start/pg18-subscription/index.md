@@ -137,11 +137,11 @@ flowchart LR
 
 ## 六、阅读 PG18 的控制流程
 
-`src/include/catalog/pg_subscription.h:109` 的 Subscription 描述整个订阅。`src/include/catalog/pg_subscription_rel.h:69` 则定义了单表的 READY 状态。它们回答不同的问题。
+`src/include/catalog/pg_subscription.h:Subscription` 描述整个订阅。`src/include/catalog/pg_subscription_rel.h:SUBREL_STATE_READY` 则定义了单表的 READY 状态。它们回答不同的问题。
 
-从 `src/backend/commands/subscriptioncmds.c:565` 的 CreateSubscription 开始，和同文件 `:846` 的 AlterSubscription_refresh 对读。若要改变新增表的默认行为，先跟踪 copy_data 如何决定单表初态，再验证已有表刷新不会重复 COPY。
+从 `src/backend/commands/subscriptioncmds.c:CreateSubscription` 开始，和同文件的 `AlterSubscription_refresh` 对读。若要改变新增表的默认行为，先跟踪 copy_data 如何决定单表初态，再验证已有表刷新不会重复 COPY。
 
-最后看 `src/backend/commands/subscriptioncmds.c:1658` 的 DropSubscription。删除本地目录项与清理远端槽涉及不同实例，远端连接异常时要单独处理。
+最后看 `src/backend/commands/subscriptioncmds.c:DropSubscription`。删除本地目录项与清理远端槽涉及不同实例，远端连接异常时要单独处理。
 
 参考 [CREATE SUBSCRIPTION](https://www.postgresql.org/docs/18/sql-createsubscription.html) 和 [ALTER SUBSCRIPTION](https://www.postgresql.org/docs/18/sql-altersubscription.html)。
 

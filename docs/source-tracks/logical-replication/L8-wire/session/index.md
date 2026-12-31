@@ -47,7 +47,7 @@ r 包含写入、刷盘、应用位置、时间和请求标志。对外部消费
 
 ## 源码对照
 
-- [src/backend/replication/walsender.c:1476](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/walsender.c#L1476)
-- [src/backend/replication/logical/worker.c:3737](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/worker.c#L3737)
+- [src/backend/replication/walsender.c:StartLogicalReplication](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/walsender.c#L1476)
+- [src/backend/replication/logical/worker.c:LogicalRepApplyLoop](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/worker.c#L3737)
 
 [返回 L8](/learning/logical-replication/L8/)　·　[从 B 到 C 读懂一次完整提交](../tuple/index.md)

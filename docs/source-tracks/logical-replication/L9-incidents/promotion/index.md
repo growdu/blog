@@ -52,7 +52,7 @@ synchronized_standby_slots 约束逻辑流发送，不能替业务事务选择�
 
 ## 源码对照
 
-- [src/backend/replication/logical/slotsync.c:630](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/slotsync.c#L630)
-- [src/backend/replication/walsender.c:1796](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/walsender.c#L1796)
+- [src/backend/replication/logical/slotsync.c:update_and_persist_local_synced_slot](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/slotsync.c#L630)
+- [src/backend/replication/walsender.c:NeedToWaitForStandbys](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/walsender.c#L1796)
 
 [失效槽恢复：为什么不能只重建同名槽](../lost/index.md)　·　[返回 L9](/learning/logical-replication/L9/)　·　[同样三行订单，怎样查出错键和错值](../reconcile/index.md)

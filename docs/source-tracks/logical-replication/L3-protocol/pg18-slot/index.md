@@ -122,9 +122,9 @@ flowchart TD
 
 依次拖到 0/27F、0/2FF、0/300。第一次确认点不会倒退，第二次确认点前进但重启点仍为 0/100，第三次才采用 0/240。
 
-在 `src/include/replication/slot.h:70` 查看 ReplicationSlotPersistentData。
+在 `src/include/replication/slot.h:ReplicationSlotPersistentData` 查看 ReplicationSlotPersistentData。
 
-转到 `src/backend/replication/logical/logical.c:1881`，区分候选值和候选生效位置。再读同文件 `:1917` 的 LogicalConfirmReceivedLocation，重点看 1945、1972、1976 三处判断或赋值。
+转到 `src/backend/replication/logical/logical.c:LogicalIncreaseRestartDecodingForSlot`，区分候选值和候选生效位置。再读同文件的 `LogicalConfirmReceivedLocation`，重点看 confirmed_flush 的推进条件和候选重启位置的生效判断。
 
 若改变候选推进逻辑，至少测试过期反馈、门槛前一个字节、恰好到达和重启后重新解码。只观察最终能否追平，会漏掉提前释放 WAL 的错误。
 

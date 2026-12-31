@@ -52,7 +52,7 @@ ReorderBufferToastAppendChunk 归集片段，ReorderBufferToastReplace 处理主
 
 ## 源码对照
 
-- [src/backend/replication/logical/reorderbuffer.c:5103](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/reorderbuffer.c#L5103)
-- [src/backend/replication/logical/reorderbuffer.c:5186](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/reorderbuffer.c#L5186)
+- [src/backend/replication/logical/reorderbuffer.c:ReorderBufferToastAppendChunk](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/reorderbuffer.c#L5103)
+- [src/backend/replication/logical/reorderbuffer.c:ReorderBufferToastReplace](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/reorderbuffer.c#L5186)
 
 [协议 v1 到 v4 的分派规则](../versions/index.md)　·　[返回 L8](/learning/logical-replication/L8/)　·　[未修改的大字段为什么只有一个 u](../unchanged/index.md)

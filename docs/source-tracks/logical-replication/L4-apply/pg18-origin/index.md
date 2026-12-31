@@ -108,15 +108,15 @@ sequenceDiagram
 
 跟踪本例有本地写入的普通事务。为避免混入表同步或并行进程，先通过 pg_stat_subscription 确认主 apply 的 PID。
 
-1. `src/backend/replication/logical/worker.c:2301` 把远端 end_lsn 赋给 replorigin_session_origin_lsn，随后提交本地事务。这里要区分提交记录的起点和结束位置。
-2. `src/backend/access/transam/xact.c:1456` 在提交路径调用 replorigin_session_advance，把本地 WAL 位置一并传入。
-3. `src/backend/replication/logical/origin.c:109` 定义 ReplicationState。同文件 `:1242` 在锁内分别判断两个位置是否应前进。
-4. 回到 `src/backend/replication/logical/worker.c:2314` 附近，store_flush_position 记录反馈需要的位置关系。这个步骤和保存来源进度用途不同。
-5. `src/backend/replication/logical/worker.c:4616` 在启动路径读取来源进度，继续追踪它如何用于发起复制请求。
+1. `src/backend/replication/logical/worker.c:apply_handle_commit_internal` 把远端 end_lsn 赋给 replorigin_session_origin_lsn，随后提交本地事务。这里要区分提交记录的起点和结束位置。
+2. `src/backend/access/transam/xact.c:RecordTransactionCommit` 在提交路径调用 replorigin_session_advance，把本地 WAL 位置一并传入。
+3. `src/backend/replication/logical/origin.c:ReplicationState` 定义 ReplicationState。同文件 `src/backend/replication/logical/origin.c:replorigin_session_advance` 在锁内分别判断两个位置是否应前进。
+4. 回到 `src/backend/replication/logical/worker.c:apply_handle_commit_internal` 附近，store_flush_position 记录反馈需要的位置关系。这个步骤和保存来源进度用途不同。
+5. `src/backend/replication/logical/worker.c:run_apply_worker` 在启动路径读取来源进度，继续追踪它如何用于发起复制请求。
 
 ### 读到进度就意味着落盘了吗
 
-看 `src/backend/replication/logical/origin.c:1260`。读取函数在锁内取出两个位置，需要刷盘时用本地位置调用 XLogFlush，最后返回远端位置。仅凭状态行更新，无法证明发布端已经收到这次刷盘反馈。
+看 `src/backend/replication/logical/origin.c:replorigin_session_get_progress`。读取函数在锁内取出两个位置，需要刷盘时用本地位置调用 XLogFlush，最后返回远端位置。仅凭状态行更新，无法证明发布端已经收到这次刷盘反馈。
 
 若要修改反馈逻辑，至少区分本地提交、刷盘、返回消息到达三个时刻。进程退出和整个实例崩溃也应分开测试。本篇只验证正常提交期间的进度变化。
 

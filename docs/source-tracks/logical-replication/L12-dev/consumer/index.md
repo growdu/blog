@@ -48,8 +48,8 @@ head -n 3 "$sample" | node tools/logical-replication/consume.cjs
 
 ## 源码对照
 
-- [src/backend/replication/logical/proto.c:54](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/proto.c#L54)
-- [src/backend/replication/logical/proto.c:673](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/proto.c#L673)
-- [src/backend/replication/logical/proto.c:78](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/proto.c#L78)
+- [src/backend/replication/logical/proto.c:logicalrep_write_begin](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/proto.c#L54)
+- [src/backend/replication/logical/proto.c:logicalrep_write_rel](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/proto.c#L673)
+- [src/backend/replication/logical/proto.c:logicalrep_write_commit](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/proto.c#L78)
 
 [过滤掉一张表后还能重新消费吗](../only-oid/index.md)　·　[返回 L12](/learning/logical-replication/L12/)

@@ -44,7 +44,7 @@ flowchart LR
 
 ## 源码对照
 
-- [src/backend/commands/subscriptioncmds.c:565](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/commands/subscriptioncmds.c#L565)
-- [src/backend/replication/logical/worker.c:2513](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/worker.c#L2513)
+- [src/backend/commands/subscriptioncmds.c:CreateSubscription](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/commands/subscriptioncmds.c#L565)
+- [src/backend/replication/logical/worker.c:apply_handle_insert_internal](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/worker.c#L2513)
 
 [返回 L11](/learning/logical-replication/L11/)　·　[账单已经到 2，为什么下一次还会取到 1](../sequence/index.md)

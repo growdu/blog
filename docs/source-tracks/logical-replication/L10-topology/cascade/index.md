@@ -43,7 +43,7 @@ flowchart LR
 
 ## 源码对照
 
-- [src/backend/replication/pgoutput/pgoutput.c:1772](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/pgoutput/pgoutput.c#L1772)
-- [src/backend/replication/logical/worker.c:4616](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/worker.c#L4616)
+- [src/backend/replication/pgoutput/pgoutput.c:pgoutput_origin_filter](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/pgoutput/pgoutput.c#L1772)
+- [src/backend/replication/logical/worker.c:run_apply_worker](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/worker.c#L4616)
 
 [两个站点都能写，如何避免循环](../bidirectional/index.md)　·　[返回 L10](/learning/logical-replication/L10/)　·　[一对多和多对一怎样分配槽](../fan/index.md)

@@ -48,7 +48,7 @@ PATH="$d/pg/bin:$PATH" TRACE=1 bash tools/logical-replication/plugin/test.sh
 
 ## 源码对照
 
-- [src/backend/replication/logical/logical.c:802](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/logical.c#L802)
-- [src/backend/replication/logical/logical.c:805](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/logical.c#L805)
+- [src/backend/replication/logical/logical.c:OutputPluginWrite](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/logical.c#L802)
+- [src/backend/replication/logical/logical.c:OutputPluginWrite](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/logical/logical.c#L805)
 
 [返回 L13](/learning/logical-replication/L13/)　·　[如何证明插件没有多算一次](../tap/index.md)

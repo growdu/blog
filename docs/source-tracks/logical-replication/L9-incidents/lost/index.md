@@ -43,7 +43,7 @@ flowchart TD
 
 ## 源码对照
 
-- [src/backend/replication/slot.c:1841](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/slot.c#L1841)
-- [src/backend/replication/slot.c:2069](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/slot.c#L2069)
+- [src/backend/replication/slot.c:InvalidatePossiblyObsoleteSlot](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/slot.c#L1841)
+- [src/backend/replication/slot.c:InvalidateObsoleteReplicationSlots](https://github.com/postgres/postgres/blob/fc1dbe144d265f61bab632b1ea8aec598f68780a/src/backend/replication/slot.c#L2069)
 
 [WAL 每秒增长 12 MiB，多久会追平](../budget/index.md)　·　[返回 L9](/learning/logical-replication/L9/)　·　[旧主突然退出，怎样证明新主能接管](../promotion/index.md)
