@@ -1642,24 +1642,7 @@ typedef struct AbstractTuple_v1 ...  // ❌ PG 不喜欢
 
 ---
 
-## 附录 A：35 篇现有文档 → 主题对照表
-
-| L | 主题 | 文档数 | 我的深度 | 待补 |
-|---|---|---|---|---|
-| L1 | 进程层 | 4 | ★★★ | 1 篇 |
-| L2 | SQL 处理 | 1 | ★★★ | 2 篇 |
-| L3 | 优化层 | 0 | ★ | **3 篇必写** |
-| L4 | 执行层 | 0 | ★ | **3 篇必写** |
-| L5 | 存储层 | 5 | ★★★★★ | — |
-| L6 | 索引 | 0 | ★ | **3 篇必写** |
-| L7 | 事务 / 锁 | 3 | ★★★★ | 1 篇 |
-| L8 | 复制 | 14 | ★★★★★ | — |
-| L9 | Catalog | 2 | ★★★★★ | 1 篇 |
-| L10 | 工具 / 运维 | 5 | ★★★ | — |
-
-**重点拓展**：优化器、执行器、索引 9 篇新文档。
-
-## 附录 B：18 个月的可验证 KPI
+## 附录 A：18 个月的可验证 KPI
 
 | 月份 | KPI | 数字 |
 |---|---|---|
@@ -1683,7 +1666,7 @@ typedef struct AbstractTuple_v1 ...  // ❌ PG 不喜欢
 | 2028-03 | feature 合并 | 1 |
 | 2028-04 | 第 1 次成为 reviewer | 1 |
 
-## 附录 C：关键源码文件速查表
+## 附录 B：关键源码文件速查表
 
 | 子系统 | 关键文件 | 行数 |
 |---|---|---|
@@ -1705,7 +1688,7 @@ typedef struct AbstractTuple_v1 ...  // ❌ PG 不喜欢
 | HashJoin | `src/backend/executor/nodeHashjoin.c` | 1500 |
 | B-Tree | `src/backend/access/nbtree/nbtinsert.c` | 3500 |
 
-## 附录 D：7 篇必读 paper
+## 附录 C：7 篇必读 paper
 
 | # | Paper | 价值 |
 |---|---|---|
@@ -1717,7 +1700,7 @@ typedef struct AbstractTuple_v1 ...  // ❌ PG 不喜欢
 | 6 | Architecture of a Database System（Hellerstein 2007） | DB 架构 |
 | 7 | Readings in Database Systems（5th Ed 免费） | 数据库论文集 |
 
-## 附录 E：8 个推荐资源
+## 附录 D：8 个推荐资源
 
 - https://www.postgresql.org/docs/ —— 官方文档
 - https://www.postgresql.org/list/pgsql-hackers/ —— 邮件列表

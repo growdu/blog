@@ -1702,9 +1702,7 @@ gdb /work/ai/cwork/linux-v7.4-rc3/vmlinux
 `tcp_push_pending_frames` 一分为二）、**页的处理方式**（folio 化）。
 所以读的时候，把老文章当**路线图**用，把行号和函数名全部当**待核对项**。
 
-## 9.12 下一章
-
-下一章是 **10 并发与锁：内核里的几十种锁怎么选**（尚未写）。
+## 9.12 这一章碰到过的锁
 
 先回 [学习路线](../../L1-getting-started/linux源码学习之路.md) 看全貌。
 
@@ -1714,8 +1712,3 @@ gdb /work/ai/cwork/linux-v7.4-rc3/vmlinux
 qdisc 的 `qdisc_lock()`（`net/core/dev.c:4395`）、
 TCP 的 `lock_sock(sk)`（`net/ipv4/tcp.c:1464`）、
 `sk_lock` 本身（`include/net/sock.h:474`）。
-
-下一章就把这些一次性理清楚：自旋锁、读写锁、原子操作、RCU、seqcount、
-引用计数、锁的层次顺序（lockdep 那套）分别解决什么问题、
-在什么场合该选哪一把。读完你就能回答「为什么这里必须用自旋锁不能用睡眠锁」
-这类问题。
