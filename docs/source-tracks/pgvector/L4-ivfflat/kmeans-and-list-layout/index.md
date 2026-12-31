@@ -51,7 +51,7 @@ IVFFlat 解决的是同一个问题——「给一个查询向量，找出最近
 
 ### 元页（block 0）
 
-`src/ivfflat.h:253-259`：
+`src/ivfflat.h:IvfflatMetaPageData`：
 
 ```c
 typedef struct IvfflatMetaPageData
@@ -65,16 +65,16 @@ typedef struct IvfflatMetaPageData
 
 四个字段，各 4 + 4 + 2 + 2 字节，正好 12 字节。
 
-`magicNumber` 是 `0x14FF1A7`（`src/ivfflat.h:53`）。
+`magicNumber` 是 `0x14FF1A7`（`src/ivfflat.h:IVFFLAT_MAGIC_NUMBER`）。
 每次读元页都会先校验它，对不上直接报 `ivfflat index is not valid`
-（`src/ivfutils.c:227-228`）。
+（`src/ivfutils.c:IvfflatGetMetaPageInfo`）。
 
 `dimensions` 和 `lists` 存的是**建索引时定下的**值。
 维度和列表数后面都改不了——改了索引里存的数据就对不上了。
 
 ### 列表页（block 1 起）
 
-`src/ivfflat.h:272-277`：
+`src/ivfflat.h:IvfflatListData`：
 
 ```c
 typedef struct IvfflatListData
@@ -87,7 +87,7 @@ typedef struct IvfflatListData
 
 `center` 在结构体里是个**指针**，但磁盘上不是指针——
 `CreateListPages` 用 `memcpy` 把质心的字节直接拷到 `&list->center` 指向的位置
-（`src/ivfbuild.c:541`）：
+（`src/ivfbuild.c:CreateListPages`）：
 
 ```c
 memcpy(&list->center, VectorArrayGet(centers, i), VARSIZE_ANY(VectorArrayGet(centers, i)));
@@ -101,7 +101,7 @@ memcpy(&list->center, VectorArrayGet(centers, i), VARSIZE_ANY(VectorArrayGet(cen
 | 4 | `uint32 insertPage` —— 该列表当前往哪一页追加 |
 | 8 | 质心本体：varlena 头 + `int16 dim` + `float x[dim]` |
 
-列表项的总长由 `IVFFLAT_LIST_SIZE` 算（`src/ivfflat.h:72`）：
+列表项的总长由 `IVFFLAT_LIST_SIZE` 算（`src/ivfflat.h:IVFFLAT_LIST_SIZE`）：
 
 ```c
 #define IVFFLAT_LIST_SIZE(size)	add_size(offsetof(IvfflatListData, center), size)
@@ -120,7 +120,7 @@ memcpy(&list->center, VectorArrayGet(centers, i), VARSIZE_ANY(VectorArrayGet(cen
 列表项里的 `startPage` 指向一个页，那个页的 `nextblkno` 再指向下一个页，
 直到 `InvalidBlockNumber`。这是一条**单向链表**。
 
-链表指针存在页的 opaque 区（`src/ivfflat.h:263-268`）：
+链表指针存在页的 opaque 区（`src/ivfflat.h:IvfflatPageOpaqueData`）：
 
 ```c
 typedef struct IvfflatPageOpaqueData
@@ -131,7 +131,7 @@ typedef struct IvfflatPageOpaqueData
 }			IvfflatPageOpaqueData;
 ```
 
-`page_id` 固定是 `IVFFLAT_PAGE_ID` = `0xFF84`（`src/ivfflat.h:54`）。
+`page_id` 固定是 `IVFFLAT_PAGE_ID` = `0xFF84`（`src/ivfflat.h:IVFFLAT_PAGE_ID`）。
 
 **列表页和条目页分开存**，是为了让「插入」变简单——
 插入只要在某个列表的条目链尾部接一页，不用动列表页本身。
@@ -139,7 +139,7 @@ typedef struct IvfflatPageOpaqueData
 
 ## 7.3 构建的三个阶段
 
-`BuildIndex` 是总入口（`src/ivfbuild.c:1082-1100`）：
+`BuildIndex` 是总入口（`src/ivfbuild.c:BuildIndex`）：
 
 ```c
 static void
@@ -161,7 +161,7 @@ BuildIndex(Relation heap, Relation index, IndexInfo *indexInfo,
 四步：**初始化状态 → 算质心 → 建元页和列表页 → 装条目**。
 
 这三个阶段在 `pg_stat_progress_create_index` 里有对应的子阶段号
-（`src/ivfflat.h:66-70`）：
+（`src/ivfflat.h:PROGRESS_IVFFLAT_PHASE_KMEANS`）：
 
 | 子阶段号 | 宏 | 对应 |
 | --- | --- | --- |
@@ -173,7 +173,7 @@ BuildIndex(Relation heap, Relation index, IndexInfo *indexInfo,
 
 ## 7.4 采样：跟 ANALYZE 同一套
 
-`ComputeCenters` 先决定要采多少样本（`src/ivfbuild.c:438-460`）：
+`ComputeCenters` 先决定要采多少样本（`src/ivfbuild.c:ComputeCenters`）：
 
 ```c
 		/* Target 50 samples per list, with at least 10000 samples */
@@ -198,7 +198,7 @@ BuildIndex(Relation heap, Relation index, IndexInfo *indexInfo,
 被第 2 条抬到 10000。
 
 采样本身用的是 `BlockSampler` + 蓄水池
-（`SampleRows`，`src/ivfbuild.c:123-147`）：
+（`SampleRows`，`src/ivfbuild.c:SampleRows`）：
 
 ```c
 	BlockSampler_Init(&buildstate->bs, totalblocks, targsamples, pg_prng_uint32(&pg_global_prng_state));
@@ -215,7 +215,7 @@ BuildIndex(Relation heap, Relation index, IndexInfo *indexInfo,
 先随机挑块，块内再按蓄水池算法抽行——这样每个块被抽中的概率一样，
 不会因为堆表物理顺序倾斜而让样本偏斜。
 
-**采到的样本会先被筛一遍**。`AddSample`（`src/ivfbuild.c:51-93`）里有两道关：
+**采到的样本会先被筛一遍**。`AddSample`（`src/ivfbuild.c:AddSample`）里有两道关：
 
 ```c
 	/* Check dimensions match index */
@@ -238,7 +238,7 @@ BuildIndex(Relation heap, Relation index, IndexInfo *indexInfo,
 
 ## 7.5 k-means++ 初始化
 
-`IvfflatKmeans` 是入口（`src/ivfkmeans.c:518-535`），只有两条路：
+`IvfflatKmeans` 是入口（`src/ivfkmeans.c:IvfflatKmeans`），只有两条路：
 
 ```c
 	if (samples->length == 0)
@@ -248,10 +248,10 @@ BuildIndex(Relation heap, Relation index, IndexInfo *indexInfo,
 ```
 
 一条都没采到（比如表是空的）就走 `RandomCenters`，
-用随机数直接填质心（`src/ivfkmeans.c:108-128`）。
+用随机数直接填质心（`src/ivfkmeans.c:RandomCenters`）。
 
 正常路径走 `ElkanKmeans`，它的第一步是 `InitCenters`——
-**k-means++** 的初始化（`src/ivfkmeans.c:23-89`，
+**k-means++** 的初始化（`src/ivfkmeans.c:InitCenters`，
 论文是 Arthur & Vassilvitskii, *k-means++: the advantages of careful seeding*, SODA 2007）。
 
 第一个质心均匀随机选：
@@ -298,7 +298,7 @@ BuildIndex(Relation heap, Relation index, IndexInfo *indexInfo,
 Elkan 的办法（论文 *The use of triangle inequality for accelerating k-means*, ICML 2003）
 是用三角不等式推出**下界**，提前排除掉不可能更近的组合。
 
-`ElkanKmeans`（`src/ivfkmeans.c:214-452`）维护四个数组：
+`ElkanKmeans`（`src/ivfkmeans.c:ElkanKmeans`）维护四个数组：
 
 | 数组 | 含义 |
 | --- | --- |
@@ -345,7 +345,7 @@ d(x, c) ≥ d(x, y) - d(y, c)
 ```
 
 **Step 3**：逐样本判断还剩下哪些质心需要真算距离。
-三道跳过条件（`src/ivfkmeans.c:363-381`）：
+三道跳过条件（`src/ivfkmeans.c:ElkanKmeans`）：
 
 ```c
 			/* Step 2: Identify all points x such that u(x) <= s(c(x)) */
@@ -408,7 +408,7 @@ d(x, c) ≥ d(x, y) - d(y, c)
 
 这是 IVFFlat 里最容易看错的一处。
 
-`sql/vector.sql:406-411` 里 `vector_l2_ops` 的定义：
+`sql/vector.sql:vector_l2_ops` 里 `vector_l2_ops` 的定义：
 
 ```sql
 CREATE OPERATOR CLASS vector_l2_ops
@@ -427,7 +427,7 @@ CREATE OPERATOR CLASS vector_l2_ops
 
 **查询用平方距离，k-means 用非平方距离。** 差一个 `sqrt`。
 
-原因在 `src/ivfkmeans.c:206-212` 的注释里：
+原因在 `src/ivfkmeans.c:ElkanKmeans` 的注释里：
 
 ```c
 /*
@@ -441,7 +441,7 @@ CREATE OPERATOR CLASS vector_l2_ops
 **平方距离不满足三角不等式**——`(a+b)² ≥ a² + b²`，方向反了。
 Elkan 的整套下界推导都建立在三角不等式上，用平方距离就全错了。
 
-再看内积和余弦（`sql/vector.sql:412-426`）：
+再看内积和余弦（`sql/vector.sql:vector_ip_ops`）：
 
 ```sql
 CREATE OPERATOR CLASS vector_ip_ops
@@ -452,7 +452,7 @@ CREATE OPERATOR CLASS vector_ip_ops
 	FUNCTION 4 vector_norm(vector);
 ```
 
-k-means 用的是 `vector_spherical_distance`（`src/vector.c:639-658`）：
+k-means 用的是 `vector_spherical_distance`（`src/vector.c:vector_spherical_distance`）：
 
 ```c
 /*
@@ -475,7 +475,7 @@ k-means 用的是 `vector_spherical_distance`（`src/vector.c:639-658`）：
 **角距离 = acos(内积) / π**，单位是 π，取值 [0, 1]。
 球面距离满足三角不等式，所以可以喂给 Elkan。
 
-而**查询时用的是负内积**（`vector_negative_inner_product`，`src/vector.c:592-602`），
+而**查询时用的是负内积**（`vector_negative_inner_product`，`src/vector.c:vector_negative_inner_product`），
 返回 `-dot(a, b)`。两者完全不是一回事。
 
 **这就解释了一个反直觉的现象**：同一个 `vector_ip_ops` 索引，
@@ -487,7 +487,7 @@ k-means 用的是 `vector_spherical_distance`（`src/vector.c:639-658`）：
 
 ## 7.8 归一化的两条路径
 
-support function 的编号体系（`src/ivfflat.h:44-50`）：
+support function 的编号体系（`src/ivfflat.h:IVFFLAT_DISTANCE_PROC`）：
 
 ```c
 /* Support functions */
@@ -524,9 +524,9 @@ support function 的编号体系（`src/ivfflat.h:44-50`）：
 
 归一化在哪儿发生：
 
-- **插入**：`AddTupleToSort`（`src/ivfbuild.c:165-171`）和
-  `InsertTuple`（`src/ivfinsert.c:93-100`）都用 `normprocinfo`（FUNCTION 2）；
-- **查询**：`GetScanValue`（`src/ivfscan.c:491-498`）也是 FUNCTION 2；
+- **插入**：`AddTupleToSort`（`src/ivfbuild.c:AddTupleToSort`）和
+  `InsertTuple`（`src/ivfinsert.c:InsertTuple`）都用 `normprocinfo`（FUNCTION 2）；
+- **查询**：`GetScanValue`（`src/ivfscan.c:GetScanValue`）也是 FUNCTION 2；
 - **k-means**：`SampleRows` 末尾和 `NormCenters` 用的是 FUNCTION 4。
 
 **用 FUNCTION 2 还是 4，决定了归一化是「全链路」还是「只在训练时」。**
@@ -535,7 +535,7 @@ support function 的编号体系（`src/ivfflat.h:44-50`）：
 
 质心算完了，接下来要把每个向量指派给最近的质心。
 
-`AddTupleToSort`（`src/ivfbuild.c:152-213`）是分配的核心：
+`AddTupleToSort`（`src/ivfbuild.c:AddTupleToSort`）是分配的核心：
 
 ```c
 	/* Find the list that minimizes the distance */
@@ -572,7 +572,7 @@ k-means 的角距离只用来训练质心的位置，不用来分配。
 	ExecStoreVirtualTuple(slot);
 ```
 
-`(列表号, 堆 TID, 向量)`。排序键是第一列（`src/ivfbuild.c:610-619`）：
+`(列表号, 堆 TID, 向量)`。排序键是第一列（`src/ivfbuild.c:InitBuildSortState`）：
 
 ```c
 	AttrNumber	attNums[] = {1};
@@ -586,7 +586,7 @@ k-means 的角距离只用来训练质心的位置，不用来分配。
 这一步是整个 IVFFlat 构建里最漂亮的一步：
 **它用一次外部排序，换来了「每个列表的条目连续存放在磁盘上」**。
 
-`InsertTuples`（`src/ivfbuild.c:265-325`）顺着排序结果写页：
+`InsertTuples`（`src/ivfbuild.c:InsertTuples`）顺着排序结果写页：
 
 ```c
 	for (int i = 0; i < buildstate->centers->length; i++)
@@ -632,7 +632,7 @@ k-means 的角距离只用来训练质心的位置，不用来分配。
 
 ## 7.10 并行构建
 
-`AssignTuples`（`src/ivfbuild.c:1013-1054`）会尝试起并行 worker：
+`AssignTuples`（`src/ivfbuild.c:AssignTuples`）会尝试起并行 worker：
 
 ```c
 	/* Calculate parallel workers */
@@ -646,7 +646,7 @@ k-means 的角距离只用来训练质心的位置，不用来分配。
 
 **关键设计：质心只算一次，在 leader 里算完，然后共享给所有 worker。**
 
-`IvfflatBeginParallel`（`src/ivfbuild.c:853-1008`）把质心拷进共享内存：
+`IvfflatBeginParallel`（`src/ivfbuild.c:IvfflatBeginParallel`）把质心拷进共享内存：
 
 ```c
 	estcenters = mul_size(buildstate->centers->itemsize, buildstate->centers->maxlen);
@@ -656,7 +656,7 @@ k-means 的角距离只用来训练质心的位置，不用来分配。
 	memcpy(ivfcenters, buildstate->centers->items, estcenters);
 ```
 
-worker 从共享内存读回来（`src/ivfbuild.c:679-680`）：
+worker 从共享内存读回来（`src/ivfbuild.c:IvfflatParallelScanAndSort`）：
 
 ```c
 	memcpy(buildstate.centers->items, ivfcenters, mul_size(buildstate.centers->itemsize, buildstate.centers->maxlen));
@@ -671,7 +671,7 @@ worker 从共享内存读回来（`src/ivfbuild.c:679-680`）：
 
 几个建索引时会撞到的墙：
 
-**不支持 `varbit`**（`src/ivfbuild.c:342-346`）：
+**不支持 `varbit`**（`src/ivfbuild.c:InitBuildState`）：
 
 ```c
 	/* Disallow varbit since require fixed dimensions */
@@ -685,9 +685,10 @@ worker 从共享内存读回来（`src/ivfbuild.c:679-680`）：
 变长的 `varbit(3)` 不行（`VARBITOID`）——因为变长类型没有固定维度，
 索引没法确定每个值占多少位。
 
-**维度上限**（`src/ivfbuild.c:354-367`）：上限来自类型本身，
-`vector` 是 2000（`IVFFLAT_MAX_DIM`），`halfvec` 是 4000，`bit` 是 64000
-（分别来自 `src/ivfutils.c:429`、`:449`、`:466`）。
+**维度上限**（`src/ivfbuild.c:InitBuildState`）：上限来自类型本身，
+`vector` 是 2000（`IVFFLAT_MAX_DIM`），`halfvec` 是 4000，`bit` 是 64000。
+
+三个数分别由 `src/ivfutils.c:IvfflatGetTypeInfo` 及同文件的 `ivfflat_halfvec_support`、`ivfflat_bit_support` 给出。
 
 超了会报错，并给一条提示：
 
@@ -698,7 +699,7 @@ worker 从共享内存读回来（`src/ivfbuild.c:679-680`）：
 			hint = "Use binary quantization if possible.";
 ```
 
-**内存上限**（`IvfflatCheckMemoryUsage`，`src/ivfutils.c:124-133`）：
+**内存上限**（`IvfflatCheckMemoryUsage`，`src/ivfutils.c:IvfflatCheckMemoryUsage`）：
 
 ```c
 	/* Add one to error message to ceil */
@@ -708,13 +709,13 @@ worker 从共享内存读回来（`src/ivfbuild.c:679-680`）：
 				 errmsg("memory required is %zu MB, maintenance_work_mem is %d MB", ...)));
 ```
 
-k-means 的内存账在 `ElkanKmeans`（`src/ivfkmeans.c:232-257`）里算，
+k-means 的内存账在 `ElkanKmeans`（`src/ivfkmeans.c:ElkanKmeans`）里算，
 最大的一块是 `lowerBound`：`numSamples × numCenters × sizeof(float)`。
 
 样本 10000、列表 100，就是 10000 × 100 × 4 = 4 MB。
 列表开到 1000，就是 40 MB——**`maintenance_work_mem` 不够就直接建不了索引**。
 
-**数据太少会提醒你**（`src/ivfbuild.c:470-476`）：
+**数据太少会提醒你**（`src/ivfbuild.c:ComputeCenters`）：
 
 ```c
 		if (buildstate->samples->length < buildstate->lists)
@@ -771,30 +772,30 @@ HEAD = `11d2b80`，核对时间：2026-12-04）：
 
 | 事实 | 出处 |
 | --- | --- |
-| `IvfflatMetaPageData` 的四个字段 | `src/ivfflat.h:253-259` |
-| `IvfflatListData` 的三个字段 | `src/ivfflat.h:272-277` |
-| `IvfflatPageOpaqueData` 与 `IVFFLAT_PAGE_ID` | `src/ivfflat.h:263-268`、`54` |
-| `IVFFLAT_LIST_SIZE` 的扁平布局算法 | `src/ivfflat.h:72` |
-| support function 编号 1–5 | `src/ivfflat.h:44-50` |
-| 构建子阶段号 2/3/4 | `src/ivfflat.h:66-70` |
-| `BuildIndex` 的四步 | `src/ivfbuild.c:1082-1100` |
-| 质心内联存储的 `memcpy` | `src/ivfbuild.c:541` |
-| 样本量 `lists × 50` 与下限 10000 | `src/ivfbuild.c:452-459` |
-| `BlockSampler` + 蓄水池采样 | `src/ivfbuild.c:123-147` |
-| 零向量被丢弃 | `src/ivfbuild.c:67-71` |
-| k-means++ 的 D² 加权抽样 | `src/ivfkmeans.c:41-86` |
-| Elkan 的七个步骤 | `src/ivfkmeans.c:322-447` |
-| 500 轮上限与提前退出 | `src/ivfkmeans.c:314`、`449-450` |
-| `l2_distance` 与平方距离的差别 | `src/vector.c:546-572` |
-| `vector_spherical_distance` 是角距离 | `src/vector.c:639-658` |
-| 各 opclass 的 support function 编号 | `sql/vector.sql:406-426` |
-| `updateCenter` / `sumCenter` 的类型适配 | `src/ivfutils.c:330-415` |
-| 空簇随机重置与 `isinf` 兜底 | `src/ivfkmeans.c:174-199` |
-| 分配的 `tuplesort` 按列表号排序 | `src/ivfbuild.c:152-213`、`610-619` |
-| `InsertTuples` 逐列表写页 | `src/ivfbuild.c:265-325` |
-| 并行构建共享质心 | `src/ivfbuild.c:853-1008`、`660-721` |
-| `varbit` 不被支持 | `src/ivfbuild.c:342-346` |
-| 维度上限与提示 | `src/ivfbuild.c:354-367`、`src/ivfutils.c:429`、`449`、`466` |
-| `IvfflatCheckMemoryUsage` | `src/ivfutils.c:124-133` |
-| 「数据太少」的 NOTICE | `src/ivfbuild.c:470-476` |
-| `MaxHeapTuplesPerPage` = 291（PG17） | PostgreSQL `src/include/access/htup_details.h:577` |
+| `IvfflatMetaPageData` 的四个字段 | `src/ivfflat.h:IvfflatMetaPageData` |
+| `IvfflatListData` 的三个字段 | `src/ivfflat.h:IvfflatListData` |
+| `IvfflatPageOpaqueData` 与 `IVFFLAT_PAGE_ID` | `src/ivfflat.h:IvfflatPageOpaqueData`、`src/ivfflat.h:IVFFLAT_PAGE_ID` |
+| `IVFFLAT_LIST_SIZE` 的扁平布局算法 | `src/ivfflat.h:IVFFLAT_LIST_SIZE` |
+| support function 编号 1–5 | `src/ivfflat.h:IVFFLAT_DISTANCE_PROC` |
+| 构建子阶段号 2/3/4 | `src/ivfflat.h:PROGRESS_IVFFLAT_PHASE_KMEANS` |
+| `BuildIndex` 的四步 | `src/ivfbuild.c:BuildIndex` |
+| 质心内联存储的 `memcpy` | `src/ivfbuild.c:CreateListPages` |
+| 样本量 `lists × 50` 与下限 10000 | `src/ivfbuild.c:ComputeCenters` |
+| `BlockSampler` + 蓄水池采样 | `src/ivfbuild.c:SampleRows` |
+| 零向量被丢弃 | `src/ivfbuild.c:AddSample` |
+| k-means++ 的 D² 加权抽样 | `src/ivfkmeans.c:InitCenters` |
+| Elkan 的七个步骤 | `src/ivfkmeans.c:ElkanKmeans` |
+| 500 轮上限与提前退出 | 同上 |
+| `l2_distance` 与平方距离的差别 | `src/vector.c:l2_distance` |
+| `vector_spherical_distance` 是角距离 | `src/vector.c:vector_spherical_distance` |
+| 各 opclass 的 support function 编号 | `sql/vector.sql:vector_l2_ops` |
+| `updateCenter` / `sumCenter` 的类型适配 | `src/ivfutils.c:VectorUpdateCenter` |
+| 空簇随机重置与 `isinf` 兜底 | `src/ivfkmeans.c:ComputeNewCenters` |
+| 分配的 `tuplesort` 按列表号排序 | `src/ivfbuild.c:AddTupleToSort`、`src/ivfbuild.c:InitBuildSortState` |
+| `InsertTuples` 逐列表写页 | `src/ivfbuild.c:InsertTuples` |
+| 并行构建共享质心 | `src/ivfbuild.c:IvfflatBeginParallel`、`src/ivfbuild.c:IvfflatParallelScanAndSort` |
+| `varbit` 不被支持 | `src/ivfbuild.c:InitBuildState` |
+| 维度上限与提示 | `InitBuildState`、`src/ivfutils.c:IvfflatGetTypeInfo`、`src/ivfutils.c:ivfflat_halfvec_support`、`src/ivfutils.c:ivfflat_bit_support` |
+| `IvfflatCheckMemoryUsage` | `src/ivfutils.c:IvfflatCheckMemoryUsage` |
+| 「数据太少」的 NOTICE | `ComputeCenters` |
+| `MaxHeapTuplesPerPage` = 291（PG17） | PostgreSQL `src/include/access/htup_details.h:MaxHeapTuplesPerPage` |

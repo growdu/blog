@@ -22,7 +22,7 @@ description: "HNSW 怎么把一次 ORDER BY 查询变成近似最近邻？本文
 
 ## 6.1 查询分两段
 
-`src/hnswscan.c:22-61`（论文的 Algorithm 5）：
+`src/hnswscan.c:GetScanItems`（论文的 Algorithm 5）：
 
 ```c
 /*
@@ -62,7 +62,7 @@ GetScanItems(IndexScanDesc scan, Datum value)
 
 ## 6.2 `HnswSearchLayer`：论文的 Algorithm 2
 
-`src/hnswutils.c:1010-1184` 是整个 HNSW 的核心。
+`src/hnswutils.c:HnswSearchLayer` 是整个 HNSW 的核心。
 
 ```c
 /*
@@ -113,7 +113,7 @@ while (!pairingheap_is_empty(C))
 这是贪心的核心不变式：**一旦「最近的候选」都追不上「最差的结果」，
 再往下走也不可能找到更好的。**
 
-**内层终止条件**（`src/hnswutils.c:1108-1112`）：
+**内层终止条件**（`src/hnswutils.c:HnswSearchLayer`）：
 
 ```c
 if (inMemory)
@@ -149,7 +149,7 @@ if (!(float8_lt(eDistance, f->distance) || alwaysAdd))
 **为什么？** 因为结果集不满的时候，「最差的那个」没有意义
 （队列还没满，谈不上淘汰）。等满了之后才开始比较。
 
-**`ef` 满了之后的截断**（`src/hnswutils.c:1159-1171`）：
+**`ef` 满了之后的截断**（`src/hnswutils.c:HnswSearchLayer`）：
 
 ```c
 if (CountElement(skipElement, eElement))
@@ -170,7 +170,7 @@ if (CountElement(skipElement, eElement))
 **被踢掉的那个候选进了 `discarded` 堆**——
 **这正是迭代扫描的原料**（6.4 节讲）。
 
-**`CountElement` 这个包装**（`src/hnswutils.c:730-743`）：
+**`CountElement` 这个包装**（`src/hnswutils.c:CountElement`）：
 
 ```c
 static inline bool
@@ -202,7 +202,7 @@ CountElement(HnswElement skipElement, HnswElement e)
 
 ### 6.2.4 内存构建 vs 磁盘构建
 
-`src/hnswutils.c:1088-1091`：
+`src/hnswutils.c:HnswSearchLayer`：
 
 ```c
 if (inMemory)
@@ -214,7 +214,7 @@ else
 **内存构建**（`index == NULL`，建索引时）：
 邻接数组在内存里，直接 `memcpy` 一份到本地缓冲区。
 
-`src/hnswutils.c:748-771`：
+`src/hnswutils.c:HnswLoadUnvisitedFromMemory`：
 
 ```c
 	/* Get the neighborhood at layer lc */
@@ -232,7 +232,7 @@ else
 **磁盘构建**（查索引时）：
 邻接数据在页里，要读页。
 
-`src/hnswutils.c:811-839` 的 `HnswLoadUnvisitedFromDisk` 里有一处关键：
+`src/hnswutils.c:HnswLoadUnvisitedFromDisk` 的 `HnswLoadUnvisitedFromDisk` 里有一处关键：
 
 ```c
 	if (HnswLoadNeighborTids(element, indextids, index, m, lm, lc))
@@ -255,7 +255,7 @@ else
 
 ### 6.2.5 `visited_hash`：三种实现对应三种场景
 
-`src/hnswutils.c:701-725`：
+`src/hnswutils.c:AddToVisited`：
 
 ```c
 static inline void
@@ -284,7 +284,7 @@ AddToVisited(char *base, visited_hash * v, HnswElementPtr elementPtr, bool inMem
 }
 ```
 
-**三种哈希表**（`src/hnsw.h:401-412`）：
+**三种哈希表**（`src/hnsw.h:pointers`）：
 
 | 场景 | 表 | 键 |
 | --- | --- | --- |
@@ -296,12 +296,12 @@ AddToVisited(char *base, visited_hash * v, HnswElementPtr elementPtr, bool inMem
 因为 TID 在并行构建时可以**跨 worker 通用**——
 两个 worker 看到同一个点，算出来的 TID 是一样的。
 
-**`element->hash` 是预计算的**（`PrecomputeHash`，`src/hnswutils.c:1461-1472`）——
+**`element->hash` 是预计算的**（`PrecomputeHash`，`src/hnswutils.c:PrecomputeHash`）——
 哈希表要比较键的哈希值，预先算好省一次寻址。
 
 ### 6.2.6 读流与预取
 
-`src/hnsw.h:21-29`：
+`src/hnsw.h:HNSW_USE_READ_STREAM`：
 
 ```c
 #if PG_VERSION_NUM >= 190000
@@ -314,7 +314,7 @@ AddToVisited(char *base, visited_hash * v, HnswElementPtr elementPtr, bool inMem
 **PG 19+ 用 `ReadStream`（顺序读优化）**，
 更早的版本用 `PrefetchBuffer`（预取）。
 
-PG 19 之前，`HnswSearchNextBuffer`（`src/hnswutils.c:934-1010`）
+PG 19 之前，`HnswSearchNextBuffer`（`src/hnswutils.c:HnswSearchNextBuffer`）
 自己维护一个预取列表：
 
 ```c
@@ -332,7 +332,7 @@ HNSW 的访问模式是「随机读一堆页」——
 
 ### 6.2.7 扫描时的 MVCC 要求
 
-`src/hnswscan.c:219-226`：
+`src/hnswscan.c:hnswgettuple`：
 
 ```c
 /* Safety check */
@@ -362,7 +362,7 @@ PostgreSQL 的规则是：**不能保持 pin 的索引扫描必须用 MVCC 快�
 
 ## 6.3 查询值的归一化
 
-`src/hnswscan.c:97-119`：
+`src/hnswscan.c:GetScanValue`：
 
 ```c
 static Datum
@@ -413,7 +413,7 @@ GetScanValue(IndexScanDesc scan)
 
 ### 6.4.2 三个模式
 
-`src/hnsw.h:155-160`：
+`src/hnsw.h:HnswIterativeScanMode`：
 
 ```c
 typedef enum HnswIterativeScanMode
@@ -436,7 +436,7 @@ typedef enum HnswIterativeScanMode
 迭代扫描把这些**踢掉的候选存起来**（`pairingheap_add(*discarded, &d->w_node)`），
 下次扫描从它们接着往下走。
 
-`src/hnswscan.c:66-92`：
+`src/hnswscan.c:ResumeScanItems`：
 
 ```c
 static List *
@@ -476,7 +476,7 @@ ResumeScanItems(IndexScanDesc scan)
 
 ### 6.4.4 两条终止条件
 
-`src/hnswscan.c:256-298`：
+`src/hnswscan.c:hnswgettuple`：
 
 ```c
 if (list_length(so->w) == 0)
@@ -521,7 +521,7 @@ if (list_length(so->w) == 0)
 
 ### 6.4.5 内存上限怎么算
 
-`src/hnswscan.c:160-163`：
+`src/hnswscan.c:hnswbeginscan`：
 
 ```c
 	/* Calculate max memory */
@@ -536,7 +536,7 @@ if (list_length(so->w) == 0)
 「Add 256 extra bytes to fill last block when close」——
 填充最后一个内存块时会有一点额外开销，所以预留一点余量。
 
-**临时内存上下文故意开得很小**（`src/hnswscan.c:156-158`）：
+**临时内存上下文故意开得很小**（`src/hnswscan.c:hnswbeginscan`）：
 
 ```c
 	/*
@@ -553,7 +553,7 @@ if (list_length(so->w) == 0)
 
 ### 6.4.6 strict_order 怎么保证顺序
 
-`src/hnswscan.c:320-326`：
+`src/hnswscan.c:hnswgettuple`：
 
 ```c
 if (hnsw_iterative_scan == HNSW_ITERATIVE_SCAN_STRICT)
@@ -576,12 +576,12 @@ if (hnsw_iterative_scan == HNSW_ITERATIVE_SCAN_STRICT)
 但它会**跳过**那些距离更近的候选，所以可能漏掉真正的 top-k 里的某些项。
 
 `so->previousDistance` 在 `hnswrescan` 里初始化为
-`-get_float8_infinity()`（`src/hnswscan.c:183`）——负无穷，
+`-get_float8_infinity()`（`src/hnswscan.c:hnswrescan`）——负无穷，
 保证第一个候选不会被跳过。
 
 ## 6.5 vacuum：五遍修复
 
-`src/hnswvacuum.c:919-944`：
+`src/hnswvacuum.c:hnswbulkdelete`：
 
 ```c
 IndexBulkDeleteResult *
@@ -618,7 +618,7 @@ hnswbulkdelete(IndexBulkDeleteResult *info, ...)
 
 ### 6.5.1 第一遍：摘掉失效的堆 TID
 
-`RemoveHeapTids`（`src/hnswvacuum.c:41-`）扫全索引，
+`RemoveHeapTids`（`src/hnswvacuum.c:RemoveHeapTids`）扫全索引，
 对每个元素检查它的 `heaptids[]`：
 **用 `callback` 问 PostgreSQL「这个 TID 还活着吗」**，
 死的就摘掉。
@@ -635,7 +635,7 @@ hnswbulkdelete(IndexBulkDeleteResult *info, ...)
 
 ### 6.5.2 第二遍：修图
 
-`RepairGraph`（`src/hnswvacuum.c:400-`）的第一件事是**等插入停下来**：
+`RepairGraph`（`src/hnswvacuum.c:RepairGraph`）的第一件事是**等插入停下来**：
 
 ```c
 	/*
@@ -656,13 +656,13 @@ hnswbulkdelete(IndexBulkDeleteResult *info, ...)
 **然后 `RepairGraphEntryPoint` 先修入口点**，
 再逐页扫过去修普通元素。
 
-**每个元素的修复逻辑**（`src/hnswvacuum.c:232-` 的 `RepairGraphElement`）：
+**每个元素的修复逻辑**（`src/hnswvacuum.c:RepairGraphElement` 的 `RepairGraphElement`）：
 如果这个元素「缺邻居」（`NeedsUpdated`），
 就用 `HnswFindElementNeighbors` 重新找一批邻居连上。
 
 ### 6.5.3 第四遍：确认修好了
 
-`ConfirmRepaired`（`src/hnswvacuum.c:647-`）是**自检**——
+`ConfirmRepaired`（`src/hnswvacuum.c:ConfirmRepaired`）是**自检**——
 再扫一遍，确认没有元素还指着已删除的元素。
 
 **为什么需要？**
@@ -722,25 +722,25 @@ HEAD = `11d2b80`，核对时间：2026-12-04）：
 
 | 事实 | 出处 |
 | --- | --- |
-| `GetScanItems` 的两段式搜索（论文 Algorithm 5） | `src/hnswscan.c:22-61` |
-| `HnswSearchLayer` 的 C/W 双堆与主循环 | `src/hnswutils.c:1010-1184` |
-| 外层终止条件 `c->distance > f->distance` | `src/hnswutils.c:1083-1084` |
-| `alwaysAdd` 与 `ef` 截断、被踢候选进 `discarded` | `src/hnswutils.c:1104`、`1133-1143`、`1159-1171` |
-| `CountElement` 与 `pg_memory_barrier()` | `src/hnswutils.c:730-743` |
-| 内存构建 vs 磁盘构建的邻居加载 | `src/hnswutils.c:748-771`、`811-839` |
-| `AddToVisited` 的三种哈希表 | `src/hnswutils.c:701-725` |
-| `HnswLoadNeighborTids` 对 version 与 count 的校验 | `src/hnswutils.c:794` |
-| `PrecomputeHash` | `src/hnswutils.c:1461-1472` |
-| `HNSW_USE_READ_STREAM` 与预取深度 | `src/hnsw.h:21-29`、`src/hnswutils.c:934-1010` |
-| 扫描的 MVCC 要求与 ORDER BY 要求 | `src/hnswscan.c:219-226` |
-| `GetScanValue` 的归一化与两个 Assert | `src/hnswscan.c:97-119` |
-| `ResumeScanItems` 从 `discarded` 续扫 | `src/hnswscan.c:66-92` |
-| 迭代扫描的两条终止条件 | `src/hnswscan.c:256-298` |
-| `maxMemory` 的计算与 `+ 256` | `src/hnswscan.c:160-163` |
-| 临时内存上下文的 `minBlockSize = 0` | `src/hnswscan.c:152-158` |
-| `strict_order` 用 `previousDistance` 保序 | `src/hnswscan.c:320-326` |
-| `previousDistance` 的初始化 | `src/hnswscan.c:183` |
-| vacuum 的五遍流程 | `src/hnswvacuum.c:919-944` |
-| `RepairGraph` 用排他锁等插入退出 | `src/hnswvacuum.c:409-417` |
-| `RemoveHeapTids` 对入口点的特殊处理 | `src/hnswvacuum.c:36-41` |
-| `HnswIterativeScanMode` 的三个取值 | `src/hnsw.h:155-160` |
+| `GetScanItems` 的两段式搜索（论文 Algorithm 5） | `src/hnswscan.c:GetScanItems` |
+| `HnswSearchLayer` 的 C/W 双堆与主循环 | `src/hnswutils.c:HnswSearchLayer` |
+| 外层终止条件 `c->distance > f->distance` | 同上 |
+| `alwaysAdd` 与 `ef` 截断、被踢候选进 `discarded` | 同上 |
+| `CountElement` 与 `pg_memory_barrier()` | `src/hnswutils.c:CountElement` |
+| 内存构建 vs 磁盘构建的邻居加载 | `src/hnswutils.c:HnswLoadUnvisitedFromMemory`、`src/hnswutils.c:HnswLoadUnvisitedFromDisk` |
+| `AddToVisited` 的三种哈希表 | `src/hnswutils.c:AddToVisited` |
+| `HnswLoadNeighborTids` 对 version 与 count 的校验 | `src/hnswutils.c:HnswLoadNeighborTids` |
+| `PrecomputeHash` | `src/hnswutils.c:PrecomputeHash` |
+| `HNSW_USE_READ_STREAM` 与预取深度 | `src/hnsw.h:HNSW_USE_READ_STREAM`、`src/hnswutils.c:HnswSearchNextBuffer` |
+| 扫描的 MVCC 要求与 ORDER BY 要求 | `src/hnswscan.c:hnswgettuple` |
+| `GetScanValue` 的归一化与两个 Assert | `src/hnswscan.c:GetScanValue` |
+| `ResumeScanItems` 从 `discarded` 续扫 | `src/hnswscan.c:ResumeScanItems` |
+| 迭代扫描的两条终止条件 | `hnswgettuple` |
+| `maxMemory` 的计算与 `+ 256` | `src/hnswscan.c:hnswbeginscan` |
+| 临时内存上下文的 `minBlockSize = 0` | 同上 |
+| `strict_order` 用 `previousDistance` 保序 | `hnswgettuple` |
+| `previousDistance` 的初始化 | `src/hnswscan.c:hnswrescan` |
+| vacuum 的五遍流程 | `src/hnswvacuum.c:hnswbulkdelete` |
+| `RepairGraph` 用排他锁等插入退出 | `src/hnswvacuum.c:RepairGraph` |
+| `RemoveHeapTids` 对入口点的特殊处理 | `src/hnswvacuum.c:RemoveHeapTids` |
+| `HnswIterativeScanMode` 的三个取值 | `src/hnsw.h:HnswIterativeScanMode` |

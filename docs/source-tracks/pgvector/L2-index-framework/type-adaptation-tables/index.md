@@ -44,7 +44,7 @@ pgvector 的答案是**两张函数指针表**——
 
 ## 3.2 `HnswTypeInfo`：六个字段
 
-`src/hnsw.h:293-301`：
+`src/hnsw.h:HnswTypeInfo`：
 
 ```c
 typedef struct HnswTypeInfo
@@ -82,7 +82,7 @@ typedef struct HnswTypeInfo
 | `bit` | 无显式上限 | `HNSW_MAX_DIM * 32` = 64000 | 索引更松 |
 | `sparsevec` | 10 亿 | `SPARSEVEC_MAX_DIM` = 10 亿 | 一样 |
 
-`src/hnswutils.c:1649-1707` 的四张表：
+`src/hnswutils.c:HnswGetTypeInfo` 的四张表：
 
 ```c
 static const HnswTypeInfo typeInfo = {
@@ -150,7 +150,7 @@ HNSW 的元页要存维度数，元素元组要存向量本身。
 `Datum (*dimensions) (PG_FUNCTION_ARGS)` —— 传入一个值，返回它的维度数。
 
 它是**通过 `DirectFunctionCall1Coll` 调用**的，不是直接调 C 函数指针。
-看 `src/hnswutils.c:1610-1618`：
+看 `src/hnswutils.c:HnswCheckDim`：
 
 ```c
 void
@@ -206,7 +206,7 @@ SparsevecCheckValue(Pointer v)
 }
 ```
 
-`HNSW_MAX_NNZ` = 1000（`src/hnsw.h:44`）。
+`HNSW_MAX_NNZ` = 1000（`src/hnsw.h:HNSW_MAX_NNZ`）。
 
 **为什么 HNSW 对稀疏向量有额外的 nnz 上限，而类型本身允许 16000？**
 
@@ -217,7 +217,7 @@ SparsevecCheckValue(Pointer v)
 `HNSW_MAX_NNZ = 1000` 是个性能上的护栏：
 它保证单次距离比较的成本可控。
 
-这个检查发生在**入索引**的时候（`src/hnswutils.c:430-431`）：
+这个检查发生在**入索引**的时候（`src/hnswutils.c:HnswFormIndexValue`）：
 
 ```c
 /* Check value */
@@ -231,7 +231,7 @@ if (typeInfo->checkValue != NULL)
 
 `bool useFsm` —— 是否使用 PostgreSQL 的 **FSM（Free Space Map，空闲空间图）**。
 
-`src/hnswinsert.c:170`：
+`src/hnswinsert.c:AddElementOnDisk`：
 
 ```c
 bool		useFsm = !building && HnswGetTypeInfo(index)->useFsm;
@@ -252,7 +252,7 @@ FSM 的作用是：告诉索引「哪些页还有空位，可以往里插」，
 而稀疏向量的大小差了两个数量级，必须靠 FSM 那种
 「按空闲字节数记账」的机制，才能知道哪一页还塞得下一个大元组。
 
-`src/hnswvacuum.c:737` 也用了同一个标志：
+`src/hnswvacuum.c:MarkDeleted` 也用了同一个标志：
 
 ```c
 bool		useFsm = HnswGetTypeInfo(index)->useFsm;
@@ -264,7 +264,7 @@ bool		useFsm = HnswGetTypeInfo(index)->useFsm;
 
 ## 3.3 `IvfflatTypeInfo`：多三个字段
 
-`src/ivfflat.h:188-197`：
+`src/ivfflat.h:IvfflatTypeInfo`：
 
 ```c
 typedef struct IvfflatTypeInfo
@@ -307,7 +307,7 @@ IVFFlat 与 HNSW 的根本差别：
 
 ### 3.3.2 `itemSize`
 
-`src/ivfutils.c:312-328`：
+`src/ivfutils.c:VectorItemSize`：
 
 ```c
 static Size
@@ -331,7 +331,7 @@ BitItemSize(int dimensions)
 
 这三个函数就是 L1 讲过的那三个尺寸宏的薄包装。
 
-`itemSize` 的用途在 `src/ivfflat.h:343`：
+`itemSize` 的用途在 `src/ivfflat.h:VECTOR_ARRAY_SIZE`：
 
 ```c
 #define VECTOR_ARRAY_SIZE(_length, _size) add_size(sizeof(VectorArrayData), mul_size(_length, MAXALIGN(_size)))
@@ -355,7 +355,7 @@ typedef struct VectorArrayData
 
 ### 3.3.3 `updateCenter`：写回类型世界
 
-`src/ivfutils.c:330-377` 三个实现：
+`src/ivfutils.c:VectorUpdateCenter` 三个实现：
 
 ```c
 static void
@@ -455,7 +455,7 @@ for (uint32 i = 0; i < VARBITBYTES(vec); i++)
 
 ### 3.3.4 `sumCenter`：读回 float 世界
 
-`src/ivfutils.c:379-415`：
+`src/ivfutils.c:VectorSumCenter`：
 
 ```c
 static void
@@ -516,7 +516,7 @@ BitSumCenter(Pointer v, int dimensions, float *x)
 
 ### 3.4.1 走 support function 还是走默认
 
-`src/hnswutils.c:1642-1662`：
+`src/hnswutils.c:HnswGetTypeInfo`：
 
 ```c
 const		HnswTypeInfo *
@@ -573,7 +573,7 @@ CREATE OPERATOR CLASS halfvec_l2_ops
 
 ### 3.4.2 support function 只是个返回指针的壳
 
-`src/hnswutils.c:1664-1678`：
+`src/hnswutils.c:hnsw_halfvec_support`：
 
 ```c
 FUNCTION_PREFIX PG_FUNCTION_INFO_V1(hnsw_halfvec_support);
@@ -606,7 +606,7 @@ opclass 才能引用它。
 每次调用返回同一个指针——所以调用方可以安全地缓存它。
 
 `PGDLLEXPORT Datum vector_dims(PG_FUNCTION_ARGS);` 这类前置声明
-（`src/hnswutils.c:1620-1626`）就是为了让 `hnswutils.c` 能引用
+（`src/hnswutils.c:vector_dims`）就是为了让 `hnswutils.c` 能引用
 定义在 `vector.c` 里的那些函数：
 
 ```c
@@ -623,7 +623,7 @@ PGDLLEXPORT Datum sparsevec_l2_normalize(PG_FUNCTION_ARGS);
 
 ### 3.5.1 归一化发生在入索引之前
 
-`src/hnswutils.c:423-445`：
+`src/hnswutils.c:HnswFormIndexValue`：
 
 ```c
 bool
@@ -697,7 +697,7 @@ HnswFormIndexValue(Datum *out, Datum *values, bool *isnull, const HnswTypeInfo *
 
 ### 3.5.3 IVFFlat 的归一化：批量版本
 
-IVFFlat 多了一个 `IvfflatNormVectors`（`src/ivfutils.c:101-119`）：
+IVFFlat 多了一个 `IvfflatNormVectors`（`src/ivfutils.c:IvfflatNormVectors`）：
 
 ```c
 void
@@ -814,21 +814,21 @@ HEAD = `11d2b80`，核对时间：2026-12-04）：
 
 | 事实 | 出处 |
 | --- | --- |
-| `HnswTypeInfo` 的六个字段 | `src/hnsw.h:293-301` |
-| `IvfflatTypeInfo` 的九个字段 | `src/ivfflat.h:188-197` |
-| `HNSW_MAX_DIM` = 2000、`HNSW_MAX_NNZ` = 1000、`IVFFLAT_MAX_DIM` = 2000 | `src/hnsw.h:43-44`、`src/ivfflat.h:42` |
-| 四种类型的 `HnswTypeInfo` 实例 | `src/hnswutils.c:1649-1707` |
-| `HnswGetTypeInfo` 的默认分支与 support function 分支 | `src/hnswutils.c:1642-1662` |
-| `hnsw_halfvec_support` / `hnsw_bit_support` / `hnsw_sparsevec_support` 的实现 | `src/hnswutils.c:1664-1709` |
-| `SparsevecCheckValue` 的 nnz 上限检查 | `src/hnswutils.c:1628-1637` |
-| `HnswCheckDim` 用 `DirectFunctionCall1Coll` 取维度 | `src/hnswutils.c:1609-1618` |
-| `HnswFormIndexValue` 的四步：detoast → checkValue → 归一化 → 赋值 | `src/hnswutils.c:423-445` |
-| `HnswCheckNorm` 的零范数判断 | `src/hnswutils.c:181-185` |
-| `useFsm` 的使用点（插入与 vacuum） | `src/hnswinsert.c:170`、`src/hnswvacuum.c:737` |
-| `VectorItemSize` / `HalfvecItemSize` / `BitItemSize` | `src/ivfutils.c:312-328` |
-| `VectorUpdateCenter` / `HalfvecUpdateCenter`（含钳位）/ `BitUpdateCenter`（含清零与 0.5 阈值） | `src/ivfutils.c:330-377` |
-| `VectorSumCenter` / `HalfvecSumCenter` / `BitSumCenter` | `src/ivfutils.c:379-415` |
-| `IvfflatNormVectors` 的逐个归一化 + 上下文重置 | `src/ivfutils.c:101-119` |
-| `VectorArray` 的结构与 `VECTOR_ARRAY_SIZE` | `src/ivfflat.h:113-121`、`343` |
+| `HnswTypeInfo` 的六个字段 | `src/hnsw.h:HnswTypeInfo` |
+| `IvfflatTypeInfo` 的九个字段 | `src/ivfflat.h:IvfflatTypeInfo` |
+| `HNSW_MAX_DIM` = 2000、`HNSW_MAX_NNZ` = 1000、`IVFFLAT_MAX_DIM` = 2000 | `src/hnsw.h:HNSW_MAX_DIM`、`src/ivfflat.h:IVFFLAT_MAX_DIM` |
+| 四种类型的 `HnswTypeInfo` 实例 | `src/hnswutils.c:HnswGetTypeInfo` |
+| `HnswGetTypeInfo` 的默认分支与 support function 分支 | 同上 |
+| `hnsw_halfvec_support` / `hnsw_bit_support` / `hnsw_sparsevec_support` 的实现 | `src/hnswutils.c:hnsw_halfvec_support` |
+| `SparsevecCheckValue` 的 nnz 上限检查 | `src/hnswutils.c:SparsevecCheckValue` |
+| `HnswCheckDim` 用 `DirectFunctionCall1Coll` 取维度 | `src/hnswutils.c:HnswCheckDim` |
+| `HnswFormIndexValue` 的四步：detoast → checkValue → 归一化 → 赋值 | `src/hnswutils.c:HnswFormIndexValue` |
+| `HnswCheckNorm` 的零范数判断 | `src/hnswutils.c:HnswCheckNorm` |
+| `useFsm` 的使用点（插入与 vacuum） | `src/hnswinsert.c:AddElementOnDisk`、`src/hnswvacuum.c:MarkDeleted` |
+| `VectorItemSize` / `HalfvecItemSize` / `BitItemSize` | `src/ivfutils.c:VectorItemSize` |
+| `VectorUpdateCenter` / `HalfvecUpdateCenter`（含钳位）/ `BitUpdateCenter`（含清零与 0.5 阈值） | `src/ivfutils.c:VectorUpdateCenter` |
+| `VectorSumCenter` / `HalfvecSumCenter` / `BitSumCenter` | `src/ivfutils.c:VectorSumCenter` |
+| `IvfflatNormVectors` 的逐个归一化 + 上下文重置 | `src/ivfutils.c:IvfflatNormVectors` |
+| `VectorArray` 的结构与 `VECTOR_ARRAY_SIZE` | `src/ivfflat.h:VectorArrayData`、`src/ivfflat.h:VECTOR_ARRAY_SIZE` |
 | opclass 里 FUNCTION 3 的有无决定走哪张表 | `sql/vector.sql` |
 | `sparsevec` 只有 hnsw opclass、没有 ivfflat | `sql/vector.sql` |

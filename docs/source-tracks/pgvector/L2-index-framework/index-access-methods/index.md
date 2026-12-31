@@ -33,7 +33,7 @@ CREATE FUNCTION hnswhandler(internal) RETURNS index_am_handler
 	AS 'MODULE_PATHNAME' LANGUAGE C;
 ```
 
-对应的 C 函数在 `src/hnsw.c:466-527`：
+对应的 C 函数在 `src/hnsw.c:hnswhandler`：
 
 ```c
 FUNCTION_PREFIX PG_FUNCTION_INFO_V1(hnswhandler);
@@ -65,7 +65,7 @@ hnswhandler(PG_FUNCTION_ARGS)
 这等于强制扩展作者在新版 PostgreSQL 上更新代码。
 动态分配则只在你用到新字段时才需要改。
 
-（同样的模式在 `src/ivfflat.c:388-513` 里，`ivfflathandler` 是老版本的写法。）
+（同样的模式在 `src/ivfflat.c:ivfflathandler` 里，`ivfflathandler` 是老版本的写法。）
 
 ## 4.2 标志位：ANN 索引的「能力清单」
 
@@ -172,7 +172,7 @@ B-tree 不行——没有 key 就没法定位。
   不通过「扫描 key」实现，而是通过 opfamily 里的算子。
 - **`amsupport = 3` / `5`**：索引有 3 个 / 5 个 support function 槽位。
 
-HNSW 的三个槽位（`src/hnsw.h:47-50`）：
+HNSW 的三个槽位（`src/hnsw.h:HNSW_DISTANCE_PROC`）：
 
 ```c
 #define HNSW_DISTANCE_PROC 1
@@ -181,7 +181,7 @@ HNSW 的三个槽位（`src/hnsw.h:47-50`）：
 #define HNSW_NPROCS 3
 ```
 
-IVFFlat 的五个（`src/ivfflat.h:45-50`）：
+IVFFlat 的五个（`src/ivfflat.h:IVFFLAT_DISTANCE_PROC`）：
 
 ```c
 #define IVFFLAT_DISTANCE_PROC 1
@@ -227,7 +227,7 @@ FUNCTION 3 是 `vector_spherical_distance`——**k-means 专用的距离**
 
 ## 4.3 `amvalidate`：opclass 的合法性检查
 
-`hnswvalidate`（`src/hnsw.c:285-464`）在 `CREATE OPERATOR CLASS`
+`hnswvalidate`（`src/hnsw.c:hnswvalidate`）在 `CREATE OPERATOR CLASS`
 或 `ALTER OPERATOR FAMILY` 时跑，检查 opfamily 里的算子与函数是否合规。
 
 ### 4.3.1 策略号必须是 1
@@ -315,7 +315,7 @@ switch (procform->amprocnum)
 
 这是因为 SQL 层的 support function 固定带一个 `internal` 参数。
 
-回头看 `hnsw_halfvec_support` 的实现（`src/hnswutils.c:1664-1678`）：
+回头看 `hnsw_halfvec_support` 的实现（`src/hnswutils.c:hnsw_halfvec_support`）：
 它的 `PG_FUNCTION_ARGS` 里确实一个参数都没用——
 但**签名上**它有那个 `internal` 参数。
 
@@ -348,7 +348,7 @@ if (procform->amproclefttype != opcintype)
 
 ### 4.4.1 HNSW 的 reloption
 
-`src/hnsw.c:96-100`：
+`src/hnsw.c:HnswInit`：
 
 ```c
 hnsw_relopt_kind = add_reloption_kind();
@@ -371,7 +371,7 @@ add_int_reloption(hnsw_relopt_kind, "ef_construction", "Size of the dynamic cand
 
 ### 4.4.2 HNSW 的 GUC
 
-`src/hnsw.c:102-120`：
+`src/hnsw.c:HnswInit`：
 
 ```c
 DefineCustomIntVariable("hnsw.ef_search", "Sets the size of the dynamic candidate list for search",
@@ -405,7 +405,7 @@ MarkGUCPrefixReserved("hnsw");
 **`hnsw.ef_search` 是最常调的那个**：调大召回率上升、延迟上升；
 调小反之。它是**查询时**的旋钮，不用重建索引。
 
-**`hnsw.iterative_scan` 的三个取值**（`src/hnsw.h:155-160`）：
+**`hnsw.iterative_scan` 的三个取值**（`src/hnsw.h:HnswIterativeScanMode`）：
 
 ```c
 typedef enum HnswIterativeScanMode
@@ -432,7 +432,7 @@ ANN 索引返回的 10 条里有 8 条被过滤掉了，结果不满 10 条。
 
 ### 4.4.3 IVFFlat 的参数
 
-`src/ivfflat.c:46-70`：
+`src/ivfflat.c:IvfflatInit`：
 
 ```c
 ivfflat_relopt_kind = add_reloption_kind();
@@ -485,7 +485,7 @@ HNSW 的图遍历是**逐层下降**的，严格顺序意味着「要保证 top-
 探下一个 list 就是在扩大候选集，顺序上更接近「探过的 list 里取最优」，
 做严格保证的代价与收益不成比例。
 
-（`src/ivfflat.h:107-111` 也印证了这点：
+（`src/ivfflat.h:IvfflatIterativeScanMode` 也印证了这点：
 ```c
 typedef enum IvfflatIterativeScanMode
 {
@@ -536,7 +536,7 @@ if (path->indexorderbys == NIL)
 }
 ```
 
-（`src/hnsw.c:157-171`、`src/ivfflat.c:109-123`）
+（`src/hnsw.c:hnswcostestimate`、`src/ivfflat.c:ivfflatcostestimate`）
 
 **成本设成无穷大** —— 规划器绝不会选它。
 
@@ -549,7 +549,7 @@ PG 18+ 还额外设了 `disabled_nodes = 2`，
 
 ### 4.5.2 HNSW 的估算公式
 
-`src/hnsw.c:184-224` 的注释把公式讲得很清楚：
+`src/hnsw.c:hnswcostestimate` 的注释把公式讲得很清楚：
 
 ```
 numIndexTuples = entryLevel * m + layer0TuplesMax * layer0Selectivity
@@ -576,10 +576,10 @@ if (tuples > 0)
 
 1. **`entryLevel * m`** ——「降到 L0 需要扫多少元组」。
    `entryLevel = log(tuples) * HnswGetMl(m)`，
-   `HnswGetMl(m) = 1 / log(m)`（`src/hnsw.h:128`，论文里的最优 ml）。
+   `HnswGetMl(m) = 1 / log(m)`（`src/hnsw.h:HnswGetMl`，论文里的最优 ml）。
    每层扫 `m` 个点，所以是 `entryLevel * m`；
 2. **`layer0TuplesMax`** —— 「L0 层最多要扫多少元组」。
-   `HnswGetLayerM(m, 0)` 是 L0 的连接数（`m * 2`，见 `src/hnsw.h:125`），
+   `HnswGetLayerM(m, 0)` 是 L0 的连接数（`m * 2`，见 `src/hnsw.h:HnswGetLayerM`），
    乘以 `ef_search`；
 3. **`layer0Selectivity`** —— 「考虑已访问去重后，实际扫的比例」，
    乘一个硬编码的 `scalingFactor = 0.55`。
@@ -593,7 +593,7 @@ if (tuples > 0)
 
 ### 4.5.3 IVFFlat 的估算公式
 
-`src/ivfflat.c:138-148`：
+`src/ivfflat.c:ivfflatcostestimate`：
 
 ```c
 /* Get the ratio of lists that we need to visit */
@@ -704,22 +704,22 @@ HEAD = `11d2b80`，核对时间：2026-12-04）：
 
 | 事实 | 出处 |
 | --- | --- |
-| `hnswhandler` 与 `IndexAmRoutine` 的 PG19 / 老版本两条路 | `src/hnsw.c:466-527` |
-| `ivfflathandler` 的 amroutine 字段赋值 | `src/ivfflat.c:388-513` |
-| HNSW 的 amroutine 标志位 | `src/hnsw.c:471-524` |
-| `amvalidate` 的策略号 / 算子签名 / support function 签名检查 | `src/hnsw.c:285-424` |
-| `check_amproc_signature` 的三组签名要求 | `src/hnsw.c:351-371` |
-| `lefttype != opcintype` 时跳过签名检查 | `src/hnsw.c:347-348` |
-| HNSW 的 reloption 与 GUC 定义 | `src/hnsw.c:96-120` |
-| `hnsw.iterative_scan` 的三个取值 | `src/hnsw.c:37-42`、`src/hnsw.h:155-160` |
-| `HnswGetMl` / `HnswGetLayerM` | `src/hnsw.h:125-128` |
-| HNSW 成本估算公式与 0.55 的说明 | `src/hnsw.c:184-224` |
-| IVFFlat 的 reloption 与 GUC 定义 | `src/ivfflat.c:46-70` |
-| `ivfflat.max_probes` 与 probes 的关系注释 | `src/ivfflat.c:65-67` |
-| IVFFlat 迭代扫描只有两个取值 | `src/ivfflat.c:38-43`、`src/ivfflat.h:107-111` |
-| IVFFlat 成本估算的 ratio 与 sequentialRatio | `src/ivfflat.c:138-148` |
-| 两处「没有 ORDER BY 就设成无穷大」 | `src/hnsw.c:157-171`、`src/ivfflat.c:109-123` |
-| `HnswMetaPageData` 与 `IvfflatMetaPageData` | `src/hnsw.h:353-364`、`src/ivfflat.h:253-259` |
-| `HNSW_MAGIC_NUMBER` / `HNSW_PAGE_ID` / IVFFlat 对应常量 | `src/hnsw.h:52-58`、`src/ivfflat.h:52-58` |
-| support function 槽位编号 | `src/hnsw.h:47-50`、`src/ivfflat.h:45-50` |
+| `hnswhandler` 与 `IndexAmRoutine` 的 PG19 / 老版本两条路 | `src/hnsw.c:hnswhandler` |
+| `ivfflathandler` 的 amroutine 字段赋值 | `src/ivfflat.c:ivfflathandler` |
+| HNSW 的 amroutine 标志位 | `hnswhandler` |
+| `amvalidate` 的策略号 / 算子签名 / support function 签名检查 | `src/hnsw.c:hnswvalidate` |
+| `check_amproc_signature` 的三组签名要求 | 同上 |
+| `lefttype != opcintype` 时跳过签名检查 | 同上 |
+| HNSW 的 reloption 与 GUC 定义 | `src/hnsw.c:HnswInit` |
+| `hnsw.iterative_scan` 的三个取值 | `src/hnsw.c:hnsw_iterative_scan_options`、`src/hnsw.h:HnswIterativeScanMode` |
+| `HnswGetMl` / `HnswGetLayerM` | `src/hnsw.h:HnswGetLayerM` |
+| HNSW 成本估算公式与 0.55 的说明 | `src/hnsw.c:hnswcostestimate` |
+| IVFFlat 的 reloption 与 GUC 定义 | `src/ivfflat.c:IvfflatInit` |
+| `ivfflat.max_probes` 与 probes 的关系注释 | 同上 |
+| IVFFlat 迭代扫描只有两个取值 | `src/ivfflat.c:ivfflat_iterative_scan_options`、`src/ivfflat.h:IvfflatIterativeScanMode` |
+| IVFFlat 成本估算的 ratio 与 sequentialRatio | `src/ivfflat.c:ivfflatcostestimate` |
+| 两处「没有 ORDER BY 就设成无穷大」 | `hnswcostestimate`、`ivfflatcostestimate` |
+| `HnswMetaPageData` 与 `IvfflatMetaPageData` | `src/hnsw.h:HnswMetaPageData`、`src/ivfflat.h:IvfflatMetaPageData` |
+| `HNSW_MAGIC_NUMBER` / `HNSW_PAGE_ID` / IVFFlat 对应常量 | `src/hnsw.h:HNSW_VERSION`、`src/ivfflat.h:IVFFLAT_MAGIC_NUMBER` |
+| support function 槽位编号 | `src/hnsw.h:HNSW_DISTANCE_PROC`、`src/ivfflat.h:IVFFLAT_DISTANCE_PROC` |
 | opclass 里各 FUNCTION 的分配 | `sql/vector.sql` |

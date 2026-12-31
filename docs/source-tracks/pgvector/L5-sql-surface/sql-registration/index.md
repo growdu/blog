@@ -43,7 +43,7 @@ description: "pgvector 往 PostgreSQL 里到底注册了什么？本文按 sql/v
 
 ## 9.2 类型：I/O 五件套
 
-每种类型都要注册五个 I/O 函数（`sql/vector.sql:8-32`）：
+每种类型都要注册五个 I/O 函数（`sql/vector.sql:vector_in`）：
 
 ```sql
 CREATE FUNCTION vector_in(cstring, oid, integer) RETURNS vector
@@ -77,7 +77,7 @@ CREATE FUNCTION vector_send(vector) RETURNS bytea
 
 ### 类型定义块
 
-`sql/vector.sql:33-42`：
+`sql/vector.sql:vector`：
 
 ```sql
 CREATE TYPE vector (
@@ -91,7 +91,7 @@ CREATE TYPE vector (
 ```
 
 **`STORAGE = external`** 是关键：值按原样存，不做压缩也不做 TOAST 压缩。
-`halfvec` 和 `sparsevec` 也是 `external`（`sql/vector.sql:477`、`942`）。
+`halfvec` 和 `sparsevec` 也是 `external`（`sql/vector.sql:halfvec`、`sql/vector.sql:sparsevec`）。
 
 ## 9.3 typmod：`vector(3)` 的维度怎么走
 
@@ -100,7 +100,7 @@ CREATE TYPE vector (
 链路是这样的：
 
 1. **DDL 解析**：`vector_typmod_in` 收到 `cstring[]`，取出那个整数
-   （`src/vector.c:328-345`）：
+   （`src/vector.c:vector_typmod_in`）：
 
    ```c
    	tl = ArrayGetIntegerTypmods(ta, &n);
@@ -117,11 +117,11 @@ CREATE TYPE vector (
    ```
 
 2. **写入时校验**：另一个函数 `vector(vector, integer, boolean)`
-   是 `vector → vector` 的 cast（`sql/vector.sql:196-198`），
+   是 `vector → vector` 的 cast（`sql/vector.sql:vector`），
    也是 `CREATE TYPE` 里 `STORAGE = external` 之后**自动施加**的那道闸。
    它的第三个参数 `boolean` 是 PostgreSQL 约定的「是否显式」标志。
 
-3. **cast 注册为 IMPLICIT**（`sql/vector.sql:234-235`）：
+3. **cast 注册为 IMPLICIT**（`sql/vector.sql:vector`）：
 
    ```sql
    CREATE CAST (vector AS vector)
@@ -130,7 +130,7 @@ CREATE TYPE vector (
 
    **一个类型到自己的 cast**，就是 PostgreSQL 里实现 typmod 校验的标准做法。
 
-维度上限是 `VECTOR_MAX_DIM` = 16000（`src/vector.h:11`），
+维度上限是 `VECTOR_MAX_DIM` = 16000（`src/vector.h:VECTOR_MAX_DIM`），
 和索引的 `IVFFLAT_MAX_DIM` = 2000 是两回事——**类型能存 16000 维，
 但 IVFFlat 索引只支持 2000 维**。
 
@@ -138,7 +138,7 @@ CREATE TYPE vector (
 
 40 个算子。但**函数比算子多**——每个算子背后有两个函数。
 
-看 `<->` 的定义（`sql/vector.sql:254-257`）：
+看 `<->` 的定义（`sql/vector.sql:l2_distance`）：
 
 ```sql
 CREATE OPERATOR <-> (
@@ -149,7 +149,7 @@ CREATE OPERATOR <-> (
 
 `PROCEDURE = l2_distance`——**没有 `vector_` 前缀**。
 
-再看他要用的索引距离函数（`sql/vector.sql:148-148`）：
+再看他要用的索引距离函数（`sql/vector.sql:vector_l2_squared_distance`）：
 
 ```sql
 CREATE FUNCTION vector_l2_squared_distance(vector, vector) RETURNS float8
@@ -170,7 +170,7 @@ L4 讲的那个「k-means 与查询用不同距离函数」，在 SQL 层的体�
 
 ### 比较算子挂的选择性函数
 
-比较算子比距离算子多两行（`sql/vector.sql:300-306`）：
+比较算子比距离算子多两行（`sql/vector.sql:vector_lt`）：
 
 ```sql
 CREATE OPERATOR < (
@@ -192,12 +192,12 @@ PostgreSQL 只能用默认的 `restriction_is_record_equal` 之类，
 对向量的比较会给出离谱的选择性估计。
 
 `vector_lt` 这些「私有函数」在 SQL 里的注释统一是
-`'implementation of < operator'`（`sql/vector.sql:302`）。
+`'implementation of < operator'`（`sql/vector.sql:vector_lt`）。
 
 ## 9.5 operator class：FUNCTION 编号就是接口
 
 24 个 operator class。其中 btree 的三个是「默认 opclass」
-（`sql/vector.sql:397-404`）：
+（`sql/vector.sql:vector_ops`）：
 
 ```sql
 CREATE OPERATOR CLASS vector_ops
@@ -213,7 +213,7 @@ CREATE OPERATOR CLASS vector_ops
 **`DEFAULT FOR TYPE vector USING btree`** 意味着
 `CREATE INDEX ON t (embedding)` 不写 opclass 时走这个。
 
-ANN 的那些（`sql/vector.sql:406-448`）：
+ANN 的那些（`sql/vector.sql:vector_l2_ops`）：
 
 ```sql
 CREATE OPERATOR CLASS vector_l2_ops
@@ -241,7 +241,7 @@ CREATE OPERATOR CLASS vector_cosine_ops
 **`OPERATOR 1 ... FOR ORDER BY float_ops`** 是 ANN 索引的必需项——
 它告诉规划器「这个算子可以走 ORDER BY 加速」。
 
-**`FUNCTION 1` 到 `FUNCTION 5` 就是索引的接口**（编号定义在 `src/ivfflat.h:44-50`）：
+**`FUNCTION 1` 到 `FUNCTION 5` 就是索引的接口**（编号定义在 `src/ivfflat.h:IVFFLAT_DISTANCE_PROC`）：
 
 | 编号 | 名字 | 谁在用 |
 | --- | --- | --- |
@@ -270,17 +270,17 @@ CREATE FUNCTION ivfflat_halfvec_support(internal) RETURNS internal
 	AS 'MODULE_PATHNAME' LANGUAGE C IMMUTABLE STRICT PARALLEL SAFE;
 ```
 
-五个（`sql/vector.sql:374-396`）：
+五个（`sql/vector.sql:ivfflat_bit_support`）：
 `ivfflat_halfvec_support`、`ivfflat_bit_support`、
 `hnsw_halfvec_support`、`hnsw_bit_support`、`hnsw_sparsevec_support`。
 
 **`vector` 类型没有对应的 support function**——
-`IvfflatGetTypeInfo` 里为它准备了默认的静态表（`src/ivfutils.c:427-437`）。
+`IvfflatGetTypeInfo` 里为它准备了默认的静态表（`src/ivfutils.c:IvfflatGetTypeInfo`）。
 **`sparsevec` 只有 hnsw 版**，因为 IVFFlat 不支持稀疏向量。
 
 ## 9.6 access method：两句 DDL
 
-`sql/vector.sql:349-366`：
+`sql/vector.sql:ivfflathandler`：
 
 ```sql
 CREATE FUNCTION ivfflathandler(internal) RETURNS index_am_handler
@@ -323,7 +323,7 @@ pgvector 现在最低支持 PG 15，所以可以放心用新语法。
 - **ASSIGNMENT**：只在显式写 `::` 时才转。
   实际影响：`halfvec` 列要拿回 `vector` 精度，得写 `embedding::vector`。
 
-数组到向量的 cast 全是 ASSIGNMENT（`sql/vector.sql:240-250`）：
+数组到向量的 cast 全是 ASSIGNMENT（`sql/vector.sql:array_to_vector`）：
 
 ```sql
 CREATE CAST (integer[] AS vector)
@@ -337,7 +337,7 @@ CREATE CAST (integer[] AS vector)
 
 四个聚合：`avg` / `sum` × `vector` / `halfvec`。
 
-`avg(vector)` 的定义（`sql/vector.sql:180-189`）：
+`avg(vector)` 的定义（`sql/vector.sql:avg`）：
 
 ```sql
 CREATE AGGREGATE avg(vector) (
@@ -367,7 +367,7 @@ CREATE AGGREGATE avg(vector) (
 这个设计避免了累加过程中的精度损失，而且天然是「逐维度」的，
 合并两个状态就是逐元素相加。
 
-`sum(vector)` 更简单（`sql/vector.sql:191-196`）：
+`sum(vector)` 更简单（`sql/vector.sql:sum`）：
 
 ```sql
 CREATE AGGREGATE sum(vector) (
@@ -400,10 +400,10 @@ CREATE AGGREGATE sum(vector) (
 **同名函数、不同参数类型**是 PostgreSQL 的标准做法——
 `l2_distance(vector, vector)`、`l2_distance(halfvec, halfvec)`、
 `l2_distance(sparsevec, sparsevec)` 是三个不同的函数
-（`sql/vector.sql:48`、`716`、`963`）。
+（三处 `CREATE FUNCTION`，锚都是 `sql/vector.sql:l2_distance`）。
 
 **注意 `l2_distance` 对 `sparsevec` 指向的是 `sparsevec_l2_distance`**
-（`sql/vector.sql:963-964`）：
+（`sql/vector.sql:l2_distance`）：
 
 ```sql
 CREATE FUNCTION l2_distance(sparsevec, sparsevec) RETURNS float8
@@ -434,22 +434,22 @@ HEAD = `11d2b80`，核对时间：2026-12-04）：
 
 | 事实 | 出处 |
 | --- | --- |
-| `vector` 的 I/O 五件套 | `sql/vector.sql:8-32` |
-| `CREATE TYPE vector (...)` 与 `STORAGE = external` | `sql/vector.sql:33-42` |
-| `halfvec` / `sparsevec` 的类型定义块 | `sql/vector.sql:477`、`942` |
-| `vector_typmod_in` 的维度校验 | `src/vector.c:328-345` |
-| `VECTOR_MAX_DIM` = 16000 | `src/vector.h:11` |
-| `vector → vector` 的 IMPLICIT cast | `sql/vector.sql:234-235` |
-| 公共距离函数与 `vector_` 前缀私有函数 | `sql/vector.sql:48-66`、`148-160` |
-| 比较算子的 `COMMUTATOR` / `NEGATOR` / `RESTRICT` / `JOIN` | `sql/vector.sql:300-306` |
-| `vector_ops` 是 btree 的默认 opclass | `sql/vector.sql:397-404` |
-| `vector_l2_ops` / `vector_ip_ops` / `vector_cosine_ops`（ivfflat） | `sql/vector.sql:406-426` |
-| support function 的编号含义 | `src/ivfflat.h:44-50` |
-| `vector` 没有 support function，用默认静态表 | `src/ivfutils.c:427-437` |
-| 五个 support function | `sql/vector.sql:374-396` |
-| `CREATE ACCESS METHOD` 两句 | `sql/vector.sql:349-366` |
-| cast 的 IMPLICIT / ASSIGNMENT 分工 | `sql/vector.sql:688-712`、`1086-1112` |
-| `avg(vector)` 的聚合定义 | `sql/vector.sql:180-189` |
-| `sum(vector)` 的聚合定义 | `sql/vector.sql:191-196` |
-| `l2_distance(sparsevec, ...)` 指向 `sparsevec_l2_distance` | `sql/vector.sql:963-964` |
-| `bit` 是内置类型（OID 1560），`varbit` 是 1562 | PostgreSQL `src/include/catalog/pg_type.dat:333-341` |
+| `vector` 的 I/O 五件套 | `sql/vector.sql:vector_in` |
+| `CREATE TYPE vector (...)` 与 `STORAGE = external` | `sql/vector.sql:vector` |
+| `halfvec` / `sparsevec` 的类型定义块 | `sql/vector.sql:halfvec`、`sql/vector.sql:sparsevec` |
+| `vector_typmod_in` 的维度校验 | `src/vector.c:vector_typmod_in` |
+| `VECTOR_MAX_DIM` = 16000 | `src/vector.h:VECTOR_MAX_DIM` |
+| `vector → vector` 的 IMPLICIT cast | `vector` |
+| 公共距离函数与 `vector_` 前缀私有函数 | `sql/vector.sql:l2_distance`、`sql/vector.sql:vector_l2_squared_distance` |
+| 比较算子的 `COMMUTATOR` / `NEGATOR` / `RESTRICT` / `JOIN` | `sql/vector.sql:vector_lt` |
+| `vector_ops` 是 btree 的默认 opclass | `sql/vector.sql:vector_ops` |
+| `vector_l2_ops` / `vector_ip_ops` / `vector_cosine_ops`（ivfflat） | `sql/vector.sql:vector_l2_ops` |
+| support function 的编号含义 | `src/ivfflat.h:IVFFLAT_DISTANCE_PROC` |
+| `vector` 没有 support function，用默认静态表 | `src/ivfutils.c:IvfflatGetTypeInfo` |
+| 五个 support function | `sql/vector.sql:ivfflat_bit_support` |
+| `CREATE ACCESS METHOD` 两句 | `sql/vector.sql:ivfflathandler` |
+| cast 的 IMPLICIT / ASSIGNMENT 分工 | `halfvec`、`sparsevec` |
+| `avg(vector)` 的聚合定义 | `sql/vector.sql:avg` |
+| `sum(vector)` 的聚合定义 | `sql/vector.sql:sum` |
+| `l2_distance(sparsevec, ...)` 指向 `sparsevec_l2_distance` | `l2_distance` |
+| `bit` 是内置类型（OID 1560），`varbit` 是 1562 | PostgreSQL `src/include/catalog/pg_type.dat` |
