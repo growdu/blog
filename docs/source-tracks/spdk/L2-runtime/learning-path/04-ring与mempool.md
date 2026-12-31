@@ -39,10 +39,10 @@ SPDK 只保留了一层薄薄的包装。
 
 | | 声明 | 实现 |
 | --- | --- | --- |
-| ring | `include/spdk/env.h:686-744` | `lib/env_dpdk/env.c:391-447` |
-| mempool | `include/spdk/env.h:309-456` | `lib/env_dpdk/env.c:180-311` |
+| ring | `include/spdk/env.h:spdk_ring` | `lib/env_dpdk/env.c:spdk_ring_create` |
+| mempool | `include/spdk/env.h:spdk_mempool` | `lib/env_dpdk/env.c:spdk_mempool_create_ctor` |
 
-`include/spdk/env.h:686` 只有一句：
+`include/spdk/env.h:spdk_ring` 只有一句：
 
 ```c
 // include/spdk/env.h:686-686
@@ -65,7 +65,7 @@ ring 和 mempool 只是这个换法的又两个例子。
 
 ### 4.2.1 类型
 
-`include/spdk/env.h:688-692`：
+`include/spdk/env.h:spdk_ring_type`：
 
 ```c
 // include/spdk/env.h:688-692
@@ -81,7 +81,7 @@ enum spdk_ring_type {
 
 ### 4.2.2 类型怎么变成 DPDK flag
 
-`lib/env_dpdk/env.c:391-421`：
+`lib/env_dpdk/env.c:spdk_ring_create`：
 
 ```c
 // lib/env_dpdk/env.c:391-416（节选）
@@ -119,7 +119,7 @@ spdk_ring_create(enum spdk_ring_type type, size_t count, int numa_id)
    `RING_F_SP_ENQ` 让入队端不用 CAS，`RING_F_SC_DEQ` 让出队端不用 CAS。
    **这是 SPDK 里最重要的性能开关之一** ——
    能确定只有一个人写的队列，就别用原子指令。
-3. **名字带 pid**：`ring_<counter>_<pid>`（`:413-414`），
+3. **名字带 pid**：`ring_<counter>_<pid>`，
    方便在 DPDK 的内存统计里认出来。
 
 ### 4.2.3 enqueue / dequeue 也是批量的
@@ -141,19 +141,19 @@ spdk_ring_dequeue(struct spdk_ring *ring, void **objs, size_t count)
 }
 ```
 
-（`lib/env_dpdk/env.c:435-447`）
+（`lib/env_dpdk/env.c:spdk_ring_enqueue` / `lib/env_dpdk/env.c:spdk_ring_dequeue`）
 
 **注意是 `enqueue_bulk` / `dequeue_burst`**，不是一次一个。
-这一点在 03 章已经出现过两次：消息队列一次取 8 条（`lib/thread/thread.c:34`），
-iobuf 一次取 32 个（`lib/thread/iobuf.c:725`）。
+这一点在 03 章已经出现过两次：消息队列一次取 8 条（`lib/thread/thread.c:SPDK_MSG_BATCH_SIZE`），
+iobuf 一次取 32 个（`lib/thread/iobuf.c:IOBUF_BATCH_SIZE`）。
 
 ### 4.2.4 SPDK 里的 ring 都用哪种模式
 
 | 用途 | 位置 | 模式 |
 | --- | --- | --- |
-| reactor 事件队列 | `lib/event/reactor.c:217` | `MP_SC` |
-| 线程消息队列 | `lib/thread/thread.c:564` | `MP_SC` |
-| iobuf 中心池 | `lib/thread/iobuf.c:128`、`:144` | `MP_MC` |
+| reactor 事件队列 | `lib/event/reactor.c:reactor_construct` | `MP_SC` |
+| 线程消息队列 | `lib/thread/thread.c:spdk_thread_create` | `MP_SC` |
+| iobuf 中心池 | `lib/thread/iobuf.c:iobuf_node_initialize` | `MP_MC` |
 
 **为什么事件队列和消息队列都是 `MP_SC`**：
 生产者是「从别的核投过来的」，可以是很多人；消费者只有 reactor 自己。
@@ -170,25 +170,25 @@ iobuf 一次取 32 个（`lib/thread/iobuf.c:725`）。
 
 ### 4.3.1 API 面
 
-`include/spdk/env.h:309-456`，主要几个：
+`include/spdk/env.h:spdk_mempool`，主要几个：
 
-| 函数 | 行号 | 说明 |
-| --- | ---: | --- |
-| `spdk_mempool_create(name, count, ele_size, cache_size, numa_id)` | `:326` | 建池 |
-| `spdk_mempool_create_ctor(...)` | `:361` | 带对象初始化回调的版本 |
-| `spdk_mempool_get(mp)` | `:386` | 取一个，**空则返回 NULL** |
-| `spdk_mempool_get_bulk(mp, arr, count)` | `:397` | 批量取 |
-| `spdk_mempool_put(mp, ele)` | `:405` | 还一个 |
-| `spdk_mempool_put_bulk(...)` | `:414` | 批量还 |
-| `spdk_mempool_count(pool)` | `:423` | **注意：这是「可用数」不是「总数」** |
-| `spdk_mempool_lookup(name)` | `:456` | 按名字查 |
+| 函数 | 说明 |
+| --- | --- |
+| `spdk_mempool_create(name, count, ele_size, cache_size, numa_id)` | 建池 |
+| `spdk_mempool_create_ctor(...)` | 带对象初始化回调的版本 |
+| `spdk_mempool_get(mp)` | 取一个，**空则返回 NULL** |
+| `spdk_mempool_get_bulk(mp, arr, count)` | 批量取 |
+| `spdk_mempool_put(mp, ele)` | 还一个 |
+| `spdk_mempool_put_bulk(...)` | 批量还 |
+| `spdk_mempool_count(pool)` | **注意：这是「可用数」不是「总数」** |
+| `spdk_mempool_lookup(name)` | 按名字查 |
 
-`SPDK_MEMPOOL_DEFAULT_CACHE_SIZE`（`:311`）等于 `SIZE_MAX`，
+`SPDK_MEMPOOL_DEFAULT_CACHE_SIZE`等于 `SIZE_MAX`，
 意思是「你不用管，我自己算」。
 
 ### 4.3.2 cache_size 被钳住了
 
-`lib/env_dpdk/env.c:193-200`：
+`lib/env_dpdk/env.c:spdk_mempool_create_ctor`：
 
 ```c
 // lib/env_dpdk/env.c:193-200
@@ -216,8 +216,8 @@ iobuf 一次取 32 个（`lib/thread/iobuf.c:725`）。
 
 | 用途 | 建池位置 | 对象类型 |
 | --- | --- | --- |
-| 事件对象池 | `lib/event/reactor.c:285` | `struct spdk_event` |
-| 消息对象池 | `lib/thread/thread.c:374-396` | `struct spdk_msg` |
+| 事件对象池 | `lib/event/reactor.c:spdk_reactors_init` | `struct spdk_event` |
+| 消息对象池 | `lib/thread/thread.c:_thread_lib_init` | `struct spdk_msg` |
 
 事件池的建法：
 
@@ -230,7 +230,7 @@ iobuf 一次取 32 个（`lib/thread/iobuf.c:725`）。
 			       SPDK_ENV_NUMA_ID_ANY);
 ```
 
-对象本身（`include/spdk_internal/event.h:20-25`）：
+对象本身（`include/spdk_internal/event.h:spdk_event`）：
 
 ```c
 // include/spdk_internal/event.h:20-25
@@ -244,11 +244,11 @@ struct spdk_event {
 
 **很小** —— 四个字段。事件对象是**一次性**的：
 `spdk_event_call()` 塞进 ring，跑完立刻 `spdk_mempool_put_bulk()` 还回去
-（`lib/event/reactor.c:643`）。
+（`lib/event/reactor.c:event_queue_run_batch`）。
 
 ### 4.3.4 消息对象：本地缓存 + 中心池
 
-消息比事件多一层优化。`spdk_thread_send_msg()`（`lib/thread/thread.c:1416`）
+消息比事件多一层优化。`spdk_thread_send_msg()`（`lib/thread/thread.c:spdk_thread_send_msg`）
 优先从**发送方线程自己的** `msg_cache` 里拿：
 
 ```c
@@ -267,7 +267,7 @@ struct spdk_event {
 ```
 
 而 `spdk_thread_create()` 时会**预填** 1024 个
-（`SPDK_MSG_MEMPOOL_CACHE_SIZE`，`include/spdk/thread.h:178`）：
+（`SPDK_MSG_MEMPOOL_CACHE_SIZE`，`include/spdk/thread.h:SPDK_MSG_MEMPOOL_CACHE_SIZE`）：
 
 ```c
 // lib/thread/thread.c:572-572
@@ -287,7 +287,7 @@ struct spdk_event {
 这一节讲 **SPDK 自己真正写的那块**。
 
 **iobuf 是 SPDK 的缓冲区管理器**，在 `lib/thread/iobuf.c`（935 行），
-声明在 `include/spdk/thread.h:1191-1323`。
+声明在 `include/spdk/thread.h:spdk_iobuf_initialize` 那一段。
 
 ### 4.4.1 为什么需要它
 
@@ -301,9 +301,9 @@ iobuf 的办法：**定两个档位**。
 | --- | --- | --- |
 | 块大小 | 8 KB | 132 KB |
 | 块数 | 8192 | 1024 |
-| 常量 | `IOBUF_DEFAULT_SMALL_BUFSIZE`（`lib/thread/iobuf.c:19`） | `IOBUF_DEFAULT_LARGE_BUFSIZE`（`:24`） |
+| 常量 | `IOBUF_DEFAULT_SMALL_BUFSIZE`（`lib/thread/iobuf.c:IOBUF_DEFAULT_SMALL_BUFSIZE`） | `IOBUF_DEFAULT_LARGE_BUFSIZE` |
 
-（默认值在 `lib/thread/iobuf.c:72-75`）
+（默认值在 `lib/thread/iobuf.c:g_iobuf`）
 
 **大池是 132 KB 不是 128 KB** —— 因为 NVMe 的一次最大传输是
 128 KB + 4 KB 的 PRP 描述空间。
@@ -325,7 +325,7 @@ iobuf 的办法：**定两个档位**。
    └─────────────────────┘  └─────────────────────┘
 ```
 
-中心池是 `iobuf_node_initialize()`（`lib/thread/iobuf.c:117`）建的：
+中心池是 `iobuf_node_initialize()`（`lib/thread/iobuf.c:iobuf_node_initialize`）建的：
 
 ```c
 // lib/thread/iobuf.c:128-137（节选）
@@ -341,7 +341,7 @@ iobuf 的办法：**定两个档位**。
 
 ### 4.4.3 取：`spdk_iobuf_get()`
 
-`lib/thread/iobuf.c:728`：
+`lib/thread/iobuf.c:spdk_iobuf_get`：
 
 ```c
 // lib/thread/iobuf.c:727-780（节选）
@@ -404,7 +404,7 @@ spdk_iobuf_get(struct spdk_iobuf_channel *ch, uint64_t len,
 
 1. **先查本地缓存**（`STAILQ_FIRST(&pool->cache)`）—— 命中就是纯指针操作，
    无锁无原子。
-2. **缓存空了批量取 32 个**（`IOBUF_BATCH_SIZE`，`:725`），
+2. **缓存空了批量取 32 个**（`IOBUF_BATCH_SIZE`，`lib/thread/iobuf.c:IOBUF_BATCH_SIZE`），
    留 31 个进缓存，返 1 个。
 3. **取不到不阻塞、不失败，而是排队等回调**：
    `entry` 挂到 `pool->queue` 上，别人还缓冲区时调 `entry->cb_fn` 通知你。
@@ -415,7 +415,7 @@ spdk_iobuf_get(struct spdk_iobuf_channel *ch, uint64_t len,
 
 ### 4.4.4 还：`spdk_iobuf_put()`
 
-`lib/thread/iobuf.c:783`。对称的逻辑，但**多了一步：攒够一批再还**。
+`lib/thread/iobuf.c:spdk_iobuf_put`。对称的逻辑，但**多了一步：攒够一批再还**。
 
 ```c
 // lib/thread/iobuf.c:818-834（节选）
@@ -436,7 +436,7 @@ spdk_iobuf_get(struct spdk_iobuf_channel *ch, uint64_t len,
 
 ### 4.4.5 统计：三个计数器
 
-`struct spdk_iobuf_pool_stats`（`include/spdk/thread.h:1117`）：
+`struct spdk_iobuf_pool_stats`（`include/spdk/thread.h:spdk_iobuf_pool_stats`）：
 
 | 计数器 | 含义 | 读它能看出什么 |
 | --- | --- | --- |
@@ -446,7 +446,7 @@ spdk_iobuf_get(struct spdk_iobuf_channel *ch, uint64_t len,
 
 `retry` 是最有用的那个：**它不为 0 就说明池子偏小或者有内存泄漏。**
 
-`spdk_iobuf_get_stats()`（`lib/thread/iobuf.c:902`）把这套统计报出来，
+`spdk_iobuf_get_stats()`（`lib/thread/iobuf.c:spdk_iobuf_get_stats`）把这套统计报出来，
 通过 RPC 可以查（见第 11 章）。
 
 ## 4.5 内存这件事，SPDK 分了三层
@@ -463,12 +463,12 @@ env 层那一层值得单独看一眼：
 
 | API | 位置 | 干什么 |
 | --- | --- | --- |
-| `spdk_dma_malloc(size, align, unused)` | `include/spdk/env.h:184` / `lib/env_dpdk/env.c:88` | 分配 **DMA 可用**内存 |
-| `spdk_memzone_reserve(name, len, numa_id, flags)` | `include/spdk/env.h:267` | 命名内存区 |
-| `spdk_mem_register(vaddr, len)` | `include/spdk/env.h:1531` | **注册**给设备做 DMA |
-| `spdk_vtophys(buf, size)` | `include/spdk/env.h:768` | **虚地址 → 物理地址** |
+| `spdk_dma_malloc(size, align, unused)` | `include/spdk/env.h:spdk_dma_malloc` / `lib/env_dpdk/env.c:spdk_dma_malloc` | 分配 **DMA 可用**内存 |
+| `spdk_memzone_reserve(name, len, numa_id, flags)` | `include/spdk/env.h:spdk_memzone_reserve` | 命名内存区 |
+| `spdk_mem_register(vaddr, len)` | `include/spdk/env.h:spdk_mem_register` | **注册**给设备做 DMA |
+| `spdk_vtophys(buf, size)` | `include/spdk/env.h:spdk_vtophys` | **虚地址 → 物理地址** |
 
-`spdk_vtophys()` 的实现在 `lib/env_dpdk/memory.c:1925-1943`，
+`spdk_vtophys()` 的实现在 `lib/env_dpdk/memory.c:spdk_vtophys`，
 最后一步是**把页内偏移加回去**：
 
 ```c
@@ -492,9 +492,9 @@ env 层那一层值得单独看一眼：
 
 | 层次 | 手段 | 在哪 |
 | --- | --- | --- |
-| **NUMA 节点** | `spdk_malloc(..., numa_id, SPDK_MALLOC_DMA)` | `lib/env_dpdk/env.c:29` |
-| **每个核** | mempool 的 per-core cache | `lib/env_dpdk/env.c:193-200` |
-| **每个线程** | iobuf 的 per-channel 缓存 | `lib/thread/iobuf.c:745` |
+| **NUMA 节点** | `spdk_malloc(..., numa_id, SPDK_MALLOC_DMA)` | `lib/env_dpdk/env.c:spdk_malloc` |
+| **每个核** | mempool 的 per-core cache | `lib/env_dpdk/env.c:spdk_mempool_create_ctor` |
+| **每个线程** | iobuf 的 per-channel 缓存 | `lib/thread/iobuf.c:spdk_iobuf_get` |
 
 **每一层都在做同一件事：让数据尽量待在离使用者最近的地方。**
 
@@ -505,8 +505,8 @@ env 层那一层值得单独看一眼：
 ## 4.7 本章要点回顾
 
 1. **27.01 里没有 `spdk_ring` / `spdk_mempool` 这两个文件**——
-   ring 声明在 `include/spdk/env.h:686-744`，实现是 `lib/env_dpdk/env.c:391-447`
-   里的 DPDK 包装
+   ring 声明在 `include/spdk/env.h:spdk_ring`，实现是 `lib/env_dpdk/env.c:spdk_ring_create`
+   那一串 DPDK 包装
 2. **只有三种 ring 模式**，单消费者那一侧才能免原子操作；
    SPDK 的事件队列和消息队列都是 `MP_SC`
 3. **enqueue/dequeue 都是批量的**（bulk / burst）

@@ -73,7 +73,7 @@ module/sock/
 ## 9.2 插件接口：`struct spdk_net_impl`
 
 抽象层的全部内容，就是一张**函数指针表**。
-定义在 `include/spdk_internal/sock_module.h:77`：
+定义在 `include/spdk_internal/sock_module.h:spdk_net_impl`：
 
 ```c
 // include/spdk_internal/sock_module.h:77-108
@@ -151,7 +151,7 @@ SPDK 的做法是：定义一张函数指针表，每个实现填一张自己的
 
 ## 9.3 注册：构造函数 + 一条全局链表
 
-`lib/sock/sock.c:1350` 只有五行：
+`lib/sock/sock.c:spdk_net_impl` 只有五行：
 
 ```c
 // lib/sock/sock.c:1350-1354
@@ -163,14 +163,14 @@ spdk_net_impl_register(struct spdk_net_impl *impl)
 ```
 
 `STAILQ_INSERT_HEAD` —— **后注册的排在链表头**。
-全局链表就一条，定义在 `lib/sock/sock.c:29`：
+全局链表就一条，定义在 `lib/sock/sock.c:g_net_impls`：
 
 ```c
 static STAILQ_HEAD(, spdk_net_impl) g_net_impls = STAILQ_HEAD_INITIALIZER(g_net_impls);
 ```
 
 那谁来调 `spdk_net_impl_register()`？答案是**构造函数**。
-`include/spdk_internal/sock_module.h:136`：
+`include/spdk_internal/sock_module.h:SPDK_NET_IMPL_REGISTER`：
 
 ```c
 // include/spdk_internal/sock_module.h:136-147
@@ -194,7 +194,7 @@ static void __attribute__((constructor)) net_impl_register_default_##name(void) 
 只要 `.so` 被链进去，实现就自己登记上了。
 
 `posix` 这个默认实现就是这么注册的
-（`module/sock/posix/posix.c:2457`）：
+（`module/sock/posix/posix.c:SPDK_NET_IMPL_REGISTER_DEFAULT`）：
 
 ```c
 SPDK_NET_IMPL_REGISTER_DEFAULT(posix, &g_posix_net_impl);
@@ -215,7 +215,7 @@ SPDK_NET_IMPL_REGISTER_DEFAULT(posix, &g_posix_net_impl);
 >
 > 1. 调 `spdk_sock_initialize()`，把 `enable_interrupt_mode` 这个全局开关设好；
 > 2. 读环境变量 `SPDK_SOCK_IMPL_DEFAULT`，覆盖默认实现
->    （`module/event/subsystems/sock/sock.c:17`、`:32`）。
+>    （`module/event/subsystems/sock/sock.c:sock_subsystem_init`）。
 >
 > **各实现本身的注册，仍然是构造函数干的活，不受子系统框架管。**
 > 这是从老模块框架残留下来的形状。
@@ -226,13 +226,13 @@ SPDK_NET_IMPL_REGISTER_DEFAULT(posix, &g_posix_net_impl);
 
 | 名字 | 在哪 | 干什么 | 怎么注册 |
 | --- | --- | --- | --- |
-| `posix` | `module/sock/posix/posix.c:2425` | **默认实现**：普通 BSD socket + `epoll` | 构造函数，兼设默认 |
-| `ssl` | `module/sock/posix/posix.c:2504` | 在 posix 之上套 TLS | 构造函数（`:2536`） |
-| `uring` | `module/sock/uring/uring.c:2055` | 用 **io_uring** 做收发 | 构造函数 |
-| `xlio` | `module/sock/xlio/xlio.c:1485` | Intel **XLIO** 高速 TCP | 构造函数（`:1520`） |
-| `sock_error` | `module/sock/error/sock_error.c:393` | **故障注入**：故意让收发出错 | **运行期 RPC 注册** |
+| `posix` | `module/sock/posix/posix.c:g_posix_net_impl` | **默认实现**：普通 BSD socket + `epoll` | 构造函数，兼设默认 |
+| `ssl` | `module/sock/posix/posix.c:g_ssl_net_impl` | 在 posix 之上套 TLS | 构造函数（`module/sock/posix/posix.c:SPDK_NET_IMPL_REGISTER`） |
+| `uring` | `module/sock/uring/uring.c:g_uring_net_impl` | 用 **io_uring** 做收发 | 构造函数（`module/sock/uring/uring.c:net_impl_register_uring`） |
+| `xlio` | `module/sock/xlio/xlio.c:g_xlio_net_impl` | Intel **XLIO** 高速 TCP | 构造函数（`module/sock/xlio/xlio.c:SPDK_NET_IMPL_REGISTER`） |
+| `sock_error` | `module/sock/error/sock_error.c:sock_error_register_impl` | **故障注入**：故意让收发出错 | **运行期 RPC 注册** |
 
-`posix` 的实现表长这样（`module/sock/posix/posix.c:2425`）：
+`posix` 的实现表长这样（`module/sock/posix/posix.c:g_posix_net_impl`）：
 
 ```c
 // module/sock/posix/posix.c:2425-2455
@@ -280,7 +280,7 @@ static struct spdk_net_impl g_posix_net_impl = {
 ### 9.4.1 `sock_error` 是个很特别的实现
 
 前四个都是构造函数注册的，第五个不是。
-`module/sock/error/sock_error.c:393`：
+`module/sock/error/sock_error.c:sock_error_register_impl`：
 
 ```c
 // module/sock/error/sock_error.c:393-425
@@ -329,14 +329,14 @@ sock_error_register_impl(const char *base_impl_name)
 
 于是就有了「**用 posix 的实现，但让它按剧本出错**」这样的能力。
 
-它的注册入口是 JSON-RPC（`module/sock/error/sock_error_rpc.c:67`）：
+它的注册入口是 JSON-RPC（`module/sock/error/sock_error_rpc.c:rpc_sock_error_register`）：
 
 ```c
 SPDK_RPC_REGISTER("sock_error_register", rpc_sock_error_register, SPDK_RPC_STARTUP)
 ```
 
 注意状态是 `SPDK_RPC_STARTUP` —— **只能在启动期注册**。
-运行期由 `sock_error_inject_error`（同一个文件，`:44`）
+运行期由 `sock_error_inject_error`（`module/sock/error/sock_error_rpc.c:rpc_sock_error_inject_error`）
 下发「接下来第 N 次 write 失败 / 返回错误码 / 把数据改坏」这类指令。
 
 > **这是 SPDK 里少见的「可编程的故障注入」**，
@@ -346,7 +346,7 @@ SPDK_RPC_REGISTER("sock_error_register", rpc_sock_error_register, SPDK_RPC_START
 
 ### 9.4.2 `xlio` 的实现表比别家多两项
 
-`module/sock/xlio/xlio.c:1485` 的表里有两个别家没有的回调：
+`module/sock/xlio/xlio.c:g_xlio_net_impl` 的表里有两个别家没有的回调：
 
 ```c
 	.writev_async_ext = xlio_sock_writev_async_ext,
@@ -358,7 +358,7 @@ SPDK_RPC_REGISTER("sock_error_register", rpc_sock_error_register, SPDK_RPC_START
 `get_memory_domain` 用来把这个 socket 所在的内存域交出去
 （DPDK 的 `rte_mempool` 域，可以直接喂给网卡做零拷贝）。
 
-这两个字段是**绑定的** —— `lib/sock/sock.c:1352` 那行断言管的就是这件事：
+这两个字段是**绑定的** —— `lib/sock/sock.c:spdk_net_impl_register` 那行断言管的就是这件事：
 
 ```c
 	assert(impl->get_memory_domain == NULL || impl->writev_async_ext != NULL);
@@ -368,10 +368,10 @@ SPDK_RPC_REGISTER("sock_error_register", rpc_sock_error_register, SPDK_RPC_START
 网卡能看见的那块内存里。
 
 > XLIO 真正的库代码不在 SPDK 树里。
-> `lib/xlio/xlio.c:25` 里 `dlopen("libxlio.so")` 从运行期加载，
+> `lib/xlio/xlio.c:xlio_load` 里 `dlopen("libxlio.so")` 从运行期加载，
 > 路径由环境变量 `SPDK_XLIO_PATH` 指定；
 > 没设这个变量，XLIO 就是关着的
-> （`lib/xlio/xlio.c:126` 会打一行
+> （`lib/xlio/xlio.c:spdk_xlio_init` 会打一行
 > 「XLIO socket implementation is disabled」）。
 
 ## 9.5 `spdk_sock_group`：轮询的单元
@@ -379,7 +379,7 @@ SPDK_RPC_REGISTER("sock_error_register", rpc_sock_error_register, SPDK_RPC_START
 `spdk_sock`（一个连接）和 `spdk_sock_group`（一批连接）的关系，
 类比 NVMe 那边的 `qpair` 和 `poll_group`。
 
-`spdk_sock_group_create()`（`lib/sock/sock.c:1007`）的骨架：
+`spdk_sock_group_create()`（`lib/sock/sock.c:spdk_sock_group_create`）的骨架：
 
 ```c
 // lib/sock/sock.c:1024-1069
@@ -446,7 +446,7 @@ struct spdk_sock_group
 
 这带来一个直接后果：**你在 `opts.impl_name` 里选哪个实现，
 决定了你的 socket 进哪个 group_impl**。
-`spdk_sock_connect()`（`lib/sock/sock.c:649`）里选实现的逻辑是：
+`spdk_sock_connect()`（`lib/sock/sock.c:spdk_sock_connect`）里选实现的逻辑是：
 
 ```c
 // lib/sock/sock.c:663-667
@@ -469,7 +469,7 @@ struct spdk_sock_group
 	}
 ```
 
-找不到就返回 `NULL`（`lib/sock/sock.c:680`）。
+找不到就返回 `NULL`（`lib/sock/sock.c:spdk_sock_connect`）。
 
 找到实现之后，还要拿它在这个 group 里的那一份：
 
@@ -477,9 +477,9 @@ struct spdk_sock_group
 	group_impl = spdk_sock_group_get_impl(opts->group, impl);
 ```
 
-（`lib/sock/sock.c:685`）
+（`lib/sock/sock.c:spdk_sock_connect`）
 
-`spdk_sock_group_get_impl()`（`lib/sock/sock.c:44`）
+`spdk_sock_group_get_impl()`（`lib/sock/sock.c:spdk_sock_group_get_impl`）
 就是在这条 `group_impls` 链表里线性找一遍。
 
 > **为什么一个 group 里要塞这么多实现的副本？**
@@ -490,7 +490,7 @@ struct spdk_sock_group
 
 ### 9.5.1 谁来轮询
 
-`spdk_sock_group_poll()`（`lib/sock/sock.c:1190`）是这一层唯一的「干活」入口：
+`spdk_sock_group_poll()`（`lib/sock/sock.c:spdk_sock_group_poll`）是这一层唯一的「干活」入口：
 
 ```c
 // lib/sock/sock.c:1158-1187
@@ -538,10 +538,10 @@ sock_group_poll_count(struct spdk_sock_group *group, int max_events)
 		group->rx_cb(sock->cb_arg, group, sock);
 	}
 ```
-（回调在 `lib/sock/sock.c:1151`）
+（回调在 `lib/sock/sock.c:sock_group_impl_poll_count`）
 
 注意一次最多只取 32 个事件 ——
-`MAX_EVENTS_PER_POLL` 定义在 `include/spdk_internal/sock_module.h:25`。
+`MAX_EVENTS_PER_POLL` 定义在 `include/spdk_internal/sock_module.h:MAX_EVENTS_PER_POLL`。
 这是为了**不让某个 group_impl 饿死其它实现**：
 一轮里 posix 报了 32 个事件，uring 也还能轮到。
 
@@ -555,7 +555,7 @@ sock_group_poll_count(struct spdk_sock_group *group, int max_events)
 ### 9.6.1 模式一：主动轮询（poll group）
 
 调用方自己在一个循环里反复调 `spdk_sock_group_poll()`。
-NVMe-oF 的 TCP 传输就是这么干的（`lib/nvmf/tcp.c:3536`）：
+NVMe-oF 的 TCP 传输就是这么干的（`lib/nvmf/tcp.c:nvmf_tcp_poll_group_poll`）：
 
 ```c
 // lib/nvmf/tcp.c:3536-3554
@@ -588,7 +588,7 @@ nvmf_tcp_poll_group_poll(struct spdk_nvmf_transport_poll_group *group)
 
 **思路是：不让 reactor 空转去 poll，而是让内核在 socket 有数据时把 reactor 叫醒。**
 
-`lib/sock/sock.c:1469`：
+`lib/sock/sock.c:spdk_sock_group_get_interruptfd`：
 
 ```c
 // lib/sock/sock.c:1469-1482
@@ -614,7 +614,7 @@ spdk_sock_group_get_interruptfd(struct spdk_sock_group *group)
 一个 reactor 线程可以 `epoll_wait` 在它上面。
 
 拿到 fd 之后，交给 SPDK 的中断机制。
-`lib/nvmf/tcp.c:863`：
+`lib/nvmf/tcp.c:nvmf_tcp_create`：
 
 ```c
 // lib/nvmf/tcp.c:864-876
@@ -645,9 +645,9 @@ spdk_sock_group_get_interruptfd(struct spdk_sock_group *group)
 ### 9.6.3 两种模式什么时候用
 
 `enable_interrupt_mode` 这个开关决定 group 里要不要建 `spdk_fd_group`
-（`lib/sock/sock.c:1034`）。默认值是 `true`（`lib/sock/sock.c:33`）。
+（`lib/sock/sock.c:spdk_sock_group_create`）。默认值是 `true`（`lib/sock/sock.c:g_init_opts`）。
 
-但它会被 `sock` 子系统改掉（`module/event/subsystems/sock/sock.c:23`）：
+但它会被 `sock` 子系统改掉（`module/event/subsystems/sock/sock.c:sock_subsystem_init`）：
 
 ```c
 	init_opts.enable_interrupt_mode = spdk_interrupt_mode_is_enabled();
@@ -666,7 +666,7 @@ ssize_t spdk_sock_writev(struct spdk_sock *sock, struct iovec *iov, int iovcnt);
 ```
 
 异步发送就复杂一点，用的是 `struct spdk_sock_request`。
-定义在 `include/spdk/sock.h:37`：
+定义在 `include/spdk/sock.h:spdk_sock_request`：
 
 ```c
 // include/spdk/sock.h:37-73
@@ -715,7 +715,7 @@ SPDK_STATIC_ASSERT(sizeof(struct spdk_sock_request) == 64, "Incorrect size.");
 只有一个注释掉的 `/* struct iovec iov[]; */`。
 真正的 iovec 数组**紧跟在结构体后面**，由调用者一起分配。
 
-取第 i 个 iovec 的宏是（`include/spdk/sock.h:73`）：
+取第 i 个 iovec 的宏是（`include/spdk/sock.h:SPDK_SOCK_REQUEST_IOV`）：
 
 ```c
 #define SPDK_SOCK_REQUEST_IOV(req, i) ((struct iovec *)(((uint8_t *)req + sizeof(struct spdk_sock_request)) + (sizeof(struct iovec) * i)))
@@ -739,14 +739,14 @@ SPDK_STATIC_ASSERT(sizeof(struct spdk_sock_request) == 64, "Incorrect size.");
 是按「PDU 大小 + 头部」一次性分配的。
 
 `SPDK_STATIC_ASSERT(sizeof(struct spdk_sock_request) == 64, "Incorrect size.")`
-（`include/spdk/sock.h:71`）守着这个结构的 ABI ——
+（`include/spdk/sock.h:spdk_sock_request`）守着这个结构的 ABI ——
 改结构体就得改这个数字。
 
 ### 9.7.1 两个请求队列
 
 每个 socket 有两条请求队列（`struct spdk_sock` 里的
 `queued_reqs` 和 `pending_reqs`）。它们的迁移规则写在
-`include/spdk_internal/sock_module.h:149`：
+`include/spdk_internal/sock_module.h:spdk_sock_request_queue`：
 
 ```c
 // include/spdk_internal/sock_module.h:149-181
@@ -805,21 +805,21 @@ spdk_sock_request_pend(struct spdk_sock *sock, struct spdk_sock_request *req)
 ### 9.7.2 zero-copy 发送
 
 `posix` 实现支持内核级零拷贝发送。
-`module/sock/posix/posix.c:35` 是个编译期开关：
+`module/sock/posix/posix.c:SPDK_ZEROCOPY` 是个编译期开关：
 
 ```c
 #if defined(SO_ZEROCOPY) && defined(MSG_ZEROCOPY)
 ```
 
 开了之后，socket 建的时候设 `SO_ZEROCOPY`
-（`module/sock/posix/posix.c:464`），
+（`module/sock/posix/posix.c:posix_sock_init`），
 发的时候带 `MSG_ZEROCOPY` 标志
-（`module/sock/posix/posix.c:1437`）。
+（`module/sock/posix/posix.c:_sock_flush`）。
 
 代价是**发送完成变成异步的**：
 内核要等数据真的被网卡发出去，才通过错误队列回报。
 所以有了 `pending_zcopy` 这个状态位，和 `_sock_check_zcopy()`
-（`module/sock/posix/posix.c:1274`）去错误队列里捞回执。
+（`module/sock/posix/posix.c:_sock_check_zcopy`）去错误队列里捞回执。
 
 > 这就是 `queued_reqs` / `pending_reqs` 两条队列存在的另一个理由：
 > 零拷贝的请求在「已发送但未完成」这个状态上停留的时间，
@@ -832,15 +832,15 @@ spdk_sock_request_pend(struct spdk_sock *sock, struct spdk_sock_request *req)
 
 | 干什么 | 调谁 | 在哪 |
 | --- | --- | --- |
-| 建一个 group（监听用） | `spdk_sock_group_create()` | `lib/nvmf/tcp.c:856` |
-| 监听 | `spdk_sock_listen()` | `lib/nvmf/tcp.c:1066` |
+| 建一个 group（监听用） | `spdk_sock_group_create()` | `lib/nvmf/tcp.c:spdk_sock_group_create` |
+| 监听 | `spdk_sock_listen()` | `lib/nvmf/tcp.c:spdk_sock_listen` |
 | 收连接 | `spdk_sock_accept()` | `lib/nvmf/tcp.c` 的 accept 回调 |
-| 发 PDU | `spdk_sock_writev_async()` | `lib/nvmf/tcp.c:1231` |
-| 冲刷 | `spdk_sock_flush()` | `lib/nvmf/tcp.c:1207` |
-| 收数据 | `spdk_sock_group_poll()` | `lib/nvmf/tcp.c:3547` |
-| 拿对端地址 | `spdk_sock_getaddr()` | `lib/nvmf/tcp.c:1458` |
-| 判地址族 | `spdk_sock_is_ipv4()` | `lib/nvmf/tcp.c:1075` |
-| 拿 NUMA id | `spdk_sock_get_numa_id()` | `lib/nvmf/tcp.c:1503` |
+| 发 PDU | `spdk_sock_writev_async()` | `lib/nvmf/tcp.c:spdk_sock_writev_async` |
+| 冲刷 | `spdk_sock_flush()` | `lib/nvmf/tcp.c:spdk_sock_flush` |
+| 收数据 | `spdk_sock_group_poll()` | `lib/nvmf/tcp.c:spdk_sock_group_poll` |
+| 拿对端地址 | `spdk_sock_getaddr()` | `lib/nvmf/tcp.c:spdk_sock_getaddr` |
+| 判地址族 | `spdk_sock_is_ipv4()` | `lib/nvmf/tcp.c:spdk_sock_is_ipv4` |
+| 拿 NUMA id | `spdk_sock_get_numa_id()` | `lib/nvmf/tcp.c:spdk_sock_get_numa_id` |
 
 画成一张图：
 
@@ -876,14 +876,14 @@ TCP 流没有消息边界，一个 PDU 可能被拆到好几个 `readv()` 里，
 三个层次，从高到低：
 
 1. **环境变量**：`SPDK_SOCK_IMPL_DEFAULT=uring`
-   （`module/event/subsystems/sock/sock.c:17`）—— 改默认实现。
+   （`module/event/subsystems/sock/sock.c:sock_subsystem_init`）—— 改默认实现。
 2. **每次连接**：`struct spdk_sock_opts` 里的 `impl_name` 字段
-   （`include/spdk/sock.h:285`）—— 这一个 socket 用别的实现。
+   （`include/spdk/sock.h:impl_name`）—— 这一个 socket 用别的实现。
 3. **实现自己的开关**：`spdk_sock_impl_get_opts()` /
-   `spdk_sock_impl_set_opts()`（`lib/sock/sock.c:1254`、`:1275`）
+   `spdk_sock_impl_set_opts()`（`lib/sock/sock.c:spdk_sock_impl_get_opts`、`lib/sock/sock.c:spdk_sock_impl_set_opts`）
    —— 调 `posix` 特有的选项，比如缓冲区大小、是否开零拷贝。
 
-`struct spdk_sock_impl_opts`（`include/spdk/sock.h:106`）里的字段
+`struct spdk_sock_impl_opts`（`include/spdk/sock.h:spdk_sock_impl_opts`）里的字段
 大部分只对某些实现有意义，比如：
 
 | 字段 | 谁认 |
@@ -903,9 +903,10 @@ TCP 流没有消息边界，一个 PDU 可能被拆到好几个 `readv()` 里，
 用来表达「我要待在哪个 CPU 上」。
 
 `lib/sock/sock.c` 里有一套 `spdk_sock_map` 机制
-（`lib/sock/sock.c:76` 起）在维护 placement id → group_impl 的映射，
+（`lib/sock/sock.c:spdk_sock_map_insert` 起）在维护 placement id → group_impl 的映射。
+
 配套的查询函数是 `spdk_sock_get_optimal_sock_group()`
-（`lib/sock/sock.c:213`）：
+（`lib/sock/sock.c:spdk_sock_get_optimal_sock_group`）：
 
 ```c
 	group_impl = sock->net_impl->group_impl_get_optimal(sock, hint_group_impl);
@@ -922,7 +923,7 @@ xlio 的在 `module/sock/xlio/xlio.c` 里）。
 
 ### 9.9.3 限流：连接超时和 ACK 超时
 
-`struct spdk_sock_opts`（`include/spdk/sock.h:223`）里还有两个超时：
+`struct spdk_sock_opts`（`include/spdk/sock.h:spdk_sock_opts`）里还有两个超时：
 
 | 字段 | 含义 |
 | --- | --- |
@@ -930,7 +931,7 @@ xlio 的在 `module/sock/xlio/xlio.c` 里）。
 | `ack_timeout` | 等 ACK 等多久，超了就**强行关连接**（毫秒，0 = 不限） |
 
 `connect_timeout` 在 `spdk_sock_connect()` 里被检查过
-（`lib/sock/sock.c:693`）：
+（`lib/sock/sock.c:spdk_sock_connect`）：
 
 ```c
 	if (opts_local.connect_timeout > INT_MAX) {
@@ -947,20 +948,20 @@ xlio 的在 `module/sock/xlio/xlio.c` 里）。
 ## 9.10 要点回顾
 
 1. **SPDK 27.01 的树里没有网卡层**。网络出口是 `lib/sock/` 这一层 socket 抽象。
-2. `struct spdk_net_impl`（`include/spdk_internal/sock_module.h:77`）是插件接口，
+2. `struct spdk_net_impl`（`include/spdk_internal/sock_module.h:spdk_net_impl`）是插件接口，
    一张函数指针表，实现者填自己的表。
-3. 注册靠 `__attribute__((constructor))`（`include/spdk_internal/sock_module.h:136`），
-   链到全局链表 `g_net_impls`（`lib/sock/sock.c:29`）。
+3. 注册靠 `__attribute__((constructor))`（`include/spdk_internal/sock_module.h:SPDK_NET_IMPL_REGISTER`），
+   链到全局链表 `g_net_impls`（`lib/sock/sock.c:g_net_impls`）。
    **socket 层没有走 SPDK 27.01 的子系统框架** —— 这是一处旧形状的残留。
 4. 五个实现：`posix`（默认）、`ssl`、`uring`、`xlio`、`sock_error`。
    前四个构造函数注册，最后一个运行期 RPC 注册。
 5. `spdk_sock_group` 是**轮询单元**，内部**每个实现各有一个 group_impl**。
-   `spdk_sock_group_poll()`（`lib/sock/sock.c:1190`）是唯一的干活入口，
-   一次最多 32 个事件（`include/spdk_internal/sock_module.h:25`）。
+   `spdk_sock_group_poll()`（`lib/sock/sock.c:spdk_sock_group_poll`）是唯一的干活入口，
+   一次最多 32 个事件（`include/spdk_internal/sock_module.h:MAX_EVENTS_PER_POLL`）。
 6. 接进事件循环有两条路：**主动轮询**（poll group）和**中断**
-   （`spdk_sock_group_get_interruptfd()`，`lib/sock/sock.c:1469`）。
+   （`spdk_sock_group_get_interruptfd()`，`lib/sock/sock.c:spdk_sock_group_get_interruptfd`）。
    中断只负责「什么时候醒」，不负责搬数据。
-7. `struct spdk_sock_request`（`include/spdk/sock.h:37`）把 iovec 数组
+7. `struct spdk_sock_request`（`include/spdk/sock.h:spdk_sock_request`）把 iovec 数组
    **内嵌在结构体后面**，用指针算术取 —— 因为零长数组是 GNU 扩展。
 8. 每个 socket 两条队列：`queued_reqs`（没发）和 `pending_reqs`（发了没回）。
    零拷贝发送让请求在后者上停留很久。

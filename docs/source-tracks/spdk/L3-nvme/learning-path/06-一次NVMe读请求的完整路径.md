@@ -32,52 +32,50 @@ commit `5e718baec`）。
 ```
 应用层
   spdk_bdev_readv_blocks(desc, ch, iov, iovcnt, offset_blocks, num_blocks, cb, cb_arg)
-        │  lib/bdev/bdev.c:6153
+        │
         ▼
 bdev 通用层 ──────────────── 跟「盘是什么」无关，只跟「怎么提交一个 IO」有关
-  bdev_readv_blocks_with_md()          lib/bdev/bdev.c:6100
-    ├─ 填 struct spdk_bdev_io          lib/bdev/bdev.c:6120-6128
+  bdev_readv_blocks_with_md()
+    ├─ 填 struct spdk_bdev_io
     ├─ bdev_io_init()
-    └─ _bdev_io_submit_ext()            lib/bdev/bdev.c:4012
-         └─ bdev_io_submit()            lib/bdev/bdev.c:3852
-              └─ _bdev_io_submit()      lib/bdev/bdev.c:3735
-                   └─ bdev_io_do_submit()          lib/bdev/bdev.c:2973
-                        └─ bdev_submit_request()   lib/bdev/bdev.c:1637
+    └─ _bdev_io_submit_ext()
+         └─ bdev_io_submit()
+              └─ _bdev_io_submit()
+                   └─ bdev_io_do_submit()
+                        └─ bdev_submit_request()
                              └─ bdev->fn_table->submit_request(ioch, bdev_io)
         ▼
 NVMe 后端 ────────────────── 「盘是什么」的部分
-  bdev_nvme_submit_request()            module/bdev/nvme/bdev_nvme.c:3591
-    └─ _bdev_nvme_submit_request()      module/bdev/nvme/bdev_nvme.c:3415
-         └─ bdev_nvme_readv()           module/bdev/nvme/bdev_nvme.c:8876
-              └─ spdk_nvme_ns_cmd_read_iov()      lib/nvme/nvme_ns_cmd.c:1241
-                   └─ nvme_ns_cmd_rw_iov_ext()    lib/nvme/nvme_ns_cmd.c:1185
-                        └─ nvme_qpair_submit_request()   lib/nvme/nvme_qpair.c:1257
-                             └─ _nvme_qpair_submit_request()  lib/nvme/nvme_qpair.c:1119
+  bdev_nvme_submit_request()
+    └─ _bdev_nvme_submit_request()
+         └─ bdev_nvme_readv()
+              └─ spdk_nvme_ns_cmd_read_iov()
+                   └─ nvme_ns_cmd_rw_iov_ext()
+                        └─ nvme_qpair_submit_request()
+                             └─ _nvme_qpair_submit_request()
                                   └─ nvme_transport_qpair_submit_request()
-                                                          lib/nvme/nvme_transport.c:678
                                        └─ [pcie] nvme_pcie_qpair_submit_request()
-                                                          lib/nvme/nvme_pcie_common.c:1900
-                                            ├─ 抢 tracker，建 PRP          :1243
-                                            ├─ 命令拷进 SQ               :692
-                                            └─ 敲 doorbell                :248
+                                            ├─ 抢 tracker，建 PRP
+                                            ├─ 命令拷进 SQ
+                                            └─ 敲 doorbell
         ▼
 硬件 ──► SQ ──► 设备执行 ──► CQ ──► reactor 轮询回收
-        nvme_pcie_qpair_process_completions()  lib/nvme/nvme_pcie_common.c:873
-          └─ nvme_pcie_qpair_complete_tracker()  lib/nvme/nvme_pcie_common.c:713
-               └─ nvme_complete_request()        lib/nvme/nvme_internal.h:1779
+        nvme_pcie_qpair_process_completions()
+          └─ nvme_pcie_qpair_complete_tracker()
+               └─ nvme_complete_request()
                     └─ cb_fn(cb_arg, cpl)  →  bdev_nvme 的完成回调
-                         └─ __bdev_nvme_io_complete()  module/bdev/nvme/bdev_nvme.c:1117
-                              └─ spdk_bdev_io_complete()  lib/bdev/bdev.c:8211
-                                   └─ bdev_io_complete()   lib/bdev/bdev.c:8080
+                         └─ __bdev_nvme_io_complete()
+                              └─ spdk_bdev_io_complete()
+                                   └─ bdev_io_complete()
                                         └─ 你的 cb(bdev_io, success, cb_arg)
 ```
 
 这条链有 **29 个函数**。接下来按「提交方向」和「完成方向」各走一遍，
-每一站都给文件行号。
+每一站都标出它所在的文件与函数。
 
 ## 6.2 第一站：bdev 的通用入口
 
-应用调的是 `spdk_bdev_readv_blocks()`（`lib/bdev/bdev.c:6153`）：
+应用调的是 `spdk_bdev_readv_blocks()`（`lib/bdev/bdev.c:spdk_bdev_readv_blocks`）：
 
 ```c
 // lib/bdev/bdev.c:6153-6162
@@ -94,7 +92,7 @@ spdk_bdev_readv_blocks(struct spdk_bdev_desc *desc, struct spdk_io_channel *ch,
 ```
 
 它自己不干活，只把参数转交给 `bdev_readv_blocks_with_md()`
-（`lib/bdev/bdev.c:6100`）。这个函数才是真正填 `struct spdk_bdev_io` 的地方：
+（`lib/bdev/bdev.c:bdev_readv_blocks_with_md`）。这个函数才是真正填 `struct spdk_bdev_io` 的地方：
 
 ```c
 // lib/bdev/bdev.c:6120-6128
@@ -110,7 +108,7 @@ spdk_bdev_readv_blocks(struct spdk_bdev_desc *desc, struct spdk_io_channel *ch,
 ```
 
 **这里有一个关键点**：`bdev_io` 不是调用者提供的，是从**通道的空闲池**里取的 ——
-`bdev_channel_get_io()`（`lib/bdev/bdev.c:2688`）。取不到就是 `-ENOMEM`。
+`bdev_channel_get_io()`（`lib/bdev/bdev.c:bdev_channel_get_io`）。取不到就是 `-ENOMEM`。
 所以 bdev 的 I/O 对象是**每个 io_channel 一份私有池**，跨线程复用同一个
 `struct spdk_bdev_io` 是非法的。
 
@@ -133,7 +131,7 @@ spdk_bdev_readv_blocks(struct spdk_bdev_desc *desc, struct spdk_io_channel *ch,
 }
 ```
 
-`_bdev_io_submit_ext()`（`lib/bdev/bdev.c:4012`）是 bdev 层的第一道闸门。
+`_bdev_io_submit_ext()`（`lib/bdev/bdev.c:_bdev_io_submit_ext`）是 bdev 层的第一道闸门。
 它依次检查四件事，任何一件不满足就直接把 IO 判失败：
 
 | 检查 | 函数 | 不满足时 |
@@ -168,7 +166,7 @@ spdk_bdev_readv_blocks(struct spdk_bdev_desc *desc, struct spdk_io_channel *ch,
 
 ## 6.3 bdev 层的四道闸门
 
-`bdev_io_submit()`（`lib/bdev/bdev.c:3852`）是 bdev 层的第二道闸门，
+`bdev_io_submit()`（`lib/bdev/bdev.c:bdev_io_submit`）是 bdev 层的第二道闸门，
 做三件事：
 
 1. **检查锁定区间**（`ch->locked_ranges`）—— 有人正在对这个区域做
@@ -196,7 +194,7 @@ spdk_bdev_readv_blocks(struct spdk_bdev_desc *desc, struct spdk_io_channel *ch,
 IO 会被拆成多个子 IO，每个子 IO 独立提交，父 IO 等全部子 IO 回来才完成。
 这在 NVMe 上就是**一次大读变成多条小命令**。
 
-拆完之后进 `_bdev_io_submit()`（`lib/bdev/bdev.c:3735`），
+拆完之后进 `_bdev_io_submit()`（`lib/bdev/bdev.c:_bdev_io_submit`），
 它按 `bdev_ch->flags` 分派：
 
 - `flags == 0`（最常见）：直接 `bdev_io_do_submit()`；
@@ -205,7 +203,7 @@ IO 会被拆成多个子 IO，每个子 IO 独立提交，父 IO 等全部子 IO
 
 ## 6.4 落到方法表
 
-`bdev_io_do_submit()`（`lib/bdev/bdev.c:2973`）是 bdev 层最后一道闸门。
+`bdev_io_do_submit()`（`lib/bdev/bdev.c:bdev_io_do_submit`）是 bdev 层最后一道闸门。
 它做一件本篇文章最想强调的事：**在真正交给后端之前，先判断内存够不够**。
 
 ```c
@@ -223,7 +221,7 @@ IO 会被拆成多个子 IO，每个子 IO 独立提交，父 IO 等全部子 IO
 比如 NVMe 后端要为一个很大的读申请 PRP 列表，或者 bounce buffer 不够。
 
 处理办法是**排队 + 退避**：IO 挂进 `nomem_io`，等有 IO 完成释放出资源，
-再由 `bdev_shared_ch_retry_io()`（`lib/bdev/bdev.c:1672`）重新提交。
+再由 `bdev_shared_ch_retry_io()`（`lib/bdev/bdev.c:bdev_shared_ch_retry_io`）重新提交。
 
 > **排查启示**：bdev 层如果出现 IO 堆积，先看是不是 `nomem_io` 不空。
 > 它指向的是**内存**，不是设备。
@@ -244,7 +242,7 @@ IO 会被拆成多个子 IO，每个子 IO 独立提交，父 IO 等全部子 IO
 ## 6.5 NVMe 后端接棒
 
 `submit_request` 的具体实现取决于后端。以 NVMe 为例是
-`bdev_nvme_submit_request()`（`module/bdev/nvme/bdev_nvme.c:3591`）：
+`bdev_nvme_submit_request()`（`module/bdev/nvme/bdev_nvme.c:bdev_nvme_submit_request`）：
 
 ```c
 // module/bdev/nvme/bdev_nvme.c:3590-3594
@@ -256,13 +254,13 @@ bdev_nvme_submit_request(struct spdk_io_channel *ch, struct spdk_bdev_io *bdev_i
 ```
 
 **第一件事是挑一条 I/O 路径**：`bdev_nvme_find_io_path(nbdev_ch)`
-（`module/bdev/nvme/bdev_nvme.c:3606`）。
+（`module/bdev/nvme/bdev_nvme.c:bdev_nvme_submit_request`）。
 
 NVMe 后端有**多条路径**：一个控制器可以有好几个 IO 队列对，
 bdev 会按「哪个队列对最闲」来挑一条。挑不到（控制器挂了）就
 `-ENXIO` 直接失败。
 
-然后进 `_bdev_nvme_submit_request()`（`module/bdev/nvme/bdev_nvme.c:3415`），
+然后进 `_bdev_nvme_submit_request()`（`module/bdev/nvme/bdev_nvme.c:_bdev_nvme_submit_request`），
 按 IO 类型分派：
 
 ```c
@@ -289,9 +287,9 @@ bdev 会按「哪个队列对最闲」来挑一条。挑不到（控制器挂了
 
 ## 6.6 NVMe 层造命令
 
-`bdev_nvme_readv()`（`module/bdev/nvme/bdev_nvme.c:8876`）把 bdev 的语义
+`bdev_nvme_readv()`（`module/bdev/nvme/bdev_nvme.c:bdev_nvme_readv`）把 bdev 的语义
 翻译成 NVMe 的语义，最后调 `spdk_nvme_ns_cmd_read_iov()`
-（`lib/nvme/nvme_ns_cmd.c:1241`）：
+（`lib/nvme/nvme_ns_cmd.c:spdk_nvme_ns_cmd_read_iov`）：
 
 ```c
 // lib/nvme/nvme_ns_cmd.c:1202-1213
@@ -312,9 +310,9 @@ bdev 会按「哪个队列对最闲」来挑一条。挑不到（控制器挂了
 PRP 怎么组织。NVMe 规范只认 PRP（物理地址页表）和 SGL（散列表），
 **它不知道什么叫 iovec**。
 
-再往里 `nvme_ns_cmd_rw_iov_ext()`（`lib/nvme/nvme_ns_cmd.c:1185`）
+再往里 `nvme_ns_cmd_rw_iov_ext()`（`lib/nvme/nvme_ns_cmd.c:nvme_ns_cmd_rw_iov_ext`）
 填命令字段、拆请求（一个读太大就拆成多条命令），
-最后调 `nvme_qpair_submit_request()`（`lib/nvme/nvme_qpair.c:1257`）。
+最后调 `nvme_qpair_submit_request()`（`lib/nvme/nvme_qpair.c:nvme_qpair_submit_request`）。
 
 ## 6.7 队列对的第二道闸门
 
@@ -366,7 +364,7 @@ PRP 怎么组织。NVMe 规范只认 PRP（物理地址页表）和 SGL（散列
 
 ## 6.8 传输层：一张方法表打天下
 
-`nvme_transport_qpair_submit_request()`（`lib/nvme/nvme_transport.c:678`）
+`nvme_transport_qpair_submit_request()`（`lib/nvme/nvme_transport.c:nvme_transport_qpair_submit_request`）
 很短，但**它体现了 SPDK NVMe 驱动最重要的设计**：
 
 ```c
@@ -391,7 +389,7 @@ nvme_transport_qpair_submit_request(struct spdk_nvme_qpair *qpair, struct nvme_r
 它必须能找到「这个控制器当初是用什么传输建起来的」。
 
 再往下就是 PCIe 传输的实现 `nvme_pcie_qpair_submit_request()`
-（`lib/nvme/nvme_pcie_common.c:1900`）。它做的第一件事是**抢一个 tracker**：
+（`lib/nvme/nvme_pcie_common.c:nvme_pcie_qpair_submit_request`）。它做的第一件事是**抢一个 tracker**：
 
 ```c
 // lib/nvme/nvme_pcie_common.c:1915-1933
@@ -420,7 +418,7 @@ nvme_transport_qpair_submit_request(struct spdk_nvme_qpair *qpair, struct nvme_r
 也是最直接的一个：**tracker 不够**。
 
 tracker 是什么？05 章讲过：它是 **SPDK 侧的请求槽位**，
-里面内嵌了 PRP 列表和 SGL 描述符（`lib/nvme/nvme_pcie_internal.h:82`）。
+里面内嵌了 PRP 列表和 SGL 描述符（`lib/nvme/nvme_pcie_internal.h:nvme_tracker`）。
 一个 tracker 恰好 4096 字节，连续分配，保证设备能直接访问。
 
 > **所以「队列深度」在 NVMe 这层的物理含义是 tracker 的个数**。
@@ -434,7 +432,7 @@ tracker 是什么？05 章讲过：它是 **SPDK 侧的请求槽位**，
 
 SPDK 的解法是：**PRP 列表内嵌在 tracker 里**。
 
-tracker 构造的时候（`lib/nvme/nvme_pcie_common.c:89`）：
+tracker 构造的时候（`lib/nvme/nvme_pcie_common.c:nvme_qpair_construct_tracker`）：
 
 ```c
 // lib/nvme/nvme_pcie_common.c:88-94
@@ -449,7 +447,7 @@ nvme_qpair_construct_tracker(struct nvme_tracker *tr, uint16_t cid, uint64_t phy
 
 `prp_sgl_bus_addr` 是 **tracker 里那片 PRP 数组的物理地址**。
 
-然后 `nvme_pcie_prp_list_append()`（`lib/nvme/nvme_pcie_common.c:1244`）
+然后 `nvme_pcie_prp_list_append()`（`lib/nvme/nvme_pcie_common.c:nvme_pcie_prp_list_append`）
 把用户的每一段虚拟地址翻译成物理地址，一条条塞进去：
 
 ```c
@@ -502,7 +500,7 @@ nvme_qpair_construct_tracker(struct nvme_tracker *tr, uint16_t cid, uint64_t phy
 ## 6.10 敲 doorbell
 
 命令构造完了，该把命令放进 SQ、敲 doorbell 了。
-`nvme_pcie_qpair_submit_tracker()`（`lib/nvme/nvme_pcie_common.c:667`）
+`nvme_pcie_qpair_submit_tracker()`（`lib/nvme/nvme_pcie_common.c:nvme_pcie_qpair_submit_tracker`）
 做这件事：
 
 ```c
@@ -534,7 +532,7 @@ nvme_qpair_construct_tracker(struct nvme_tracker *tr, uint16_t cid, uint64_t phy
 ```
 
 **`delay_cmd_submit` 是一个开关**。打开之后，doorbell 不在这里敲，
-而是攒到下一轮轮询时一起敲（`lib/nvme/nvme_pcie_common.c:993-998`）。
+而是攒到下一轮轮询时一起敲（`lib/nvme/nvme_pcie_common.c:nvme_pcie_qpair_process_completions`）。
 这是「**批量化 doorbell**」的优化 —— 一批命令只敲一次门，
 而不是一个命令敲一次。
 
@@ -550,14 +548,13 @@ nvme_qpair_construct_tracker(struct nvme_tracker *tr, uint16_t cid, uint64_t phy
 轮询的入口是 poll group（05 章讲过）：
 
 ```
-spdk_nvme_poll_group_process_completions()   lib/nvme/nvme_poll_group.c:386
-  └─ STAILQ_FOREACH(tgroup)                    lib/nvme/nvme_poll_group.c:401-409
+spdk_nvme_poll_group_process_completions()
+  └─ STAILQ_FOREACH(tgroup)
        └─ nvme_transport_qpair_process_completions()
             └─ [pcie] nvme_pcie_qpair_process_completions()
-                                            lib/nvme/nvme_pcie_common.c:873
 ```
 
-`nvme_pcie_qpair_process_completions()` 的主循环（`lib/nvme/nvme_pcie_common.c:929`）
+`nvme_pcie_qpair_process_completions()` 的主循环（`lib/nvme/nvme_pcie_common.c:nvme_pcie_qpair_process_completions`）
 从 `pqpair->cpl[pqpair->cq_head]` 开始，**靠 phase 位判断这一项是不是真的**：
 
 ```c
@@ -612,7 +609,7 @@ spdk_nvme_poll_group_process_completions()   lib/nvme/nvme_poll_group.c:386
 
 ## 6.12 从 tracker 回到应用
 
-`nvme_pcie_qpair_complete_tracker()`（`lib/nvme/nvme_pcie_common.c:713`）
+`nvme_pcie_qpair_complete_tracker()`（`lib/nvme/nvme_pcie_common.c:nvme_pcie_qpair_complete_tracker`）
 把 tracker 还回池子、把请求还给上层：
 
 ```c
@@ -637,7 +634,7 @@ spdk_nvme_poll_group_process_completions()   lib/nvme/nvme_poll_group.c:386
 **`tr->req = NULL` 之后 tracker 才回到 `free_tr`** —— 这个顺序保证
 「tracker 在飞的时候不会被复用」。
 
-`nvme_complete_request()`（`lib/nvme/nvme_internal.h:1779`）最后调回调：
+`nvme_complete_request()`（`lib/nvme/nvme_internal.h:nvme_complete_request`）最后调回调：
 
 ```c
 // lib/nvme/nvme_internal.h:1824-1829
@@ -650,7 +647,7 @@ spdk_nvme_poll_group_process_completions()   lib/nvme/nvme_poll_group.c:386
 ```
 
 这里的 `cb_fn` 是 NVMe 层的回调，对 bdev 后端来说就是
-`bdev_nvme_readv_done`（`module/bdev/nvme/bdev_nvme.c:8434`）。
+`bdev_nvme_readv_done`（`module/bdev/nvme/bdev_nvme.c:bdev_nvme_readv_done`）。
 它把 NVMe 的状态码翻译成 bdev 的状态码：
 
 ```c
@@ -671,10 +668,10 @@ __bdev_nvme_io_complete(struct spdk_bdev_io *bdev_io, enum spdk_bdev_io_status s
 
 **这一层是「翻译层」**：NVMe 的 `sct`/`sc`（状态码类型 + 状态码）
 被翻译成 bdev 的 `SPDK_BDEV_IO_STATUS_*`。翻译规则在
-`spdk_bdev_io_complete_nvme_status()`（`lib/bdev/bdev.c:8381`）。
+`spdk_bdev_io_complete_nvme_status()`（`lib/bdev/bdev.c:spdk_bdev_io_complete_nvme_status`）。
 
 再往上一层就是 bdev 的通用完成路径 `spdk_bdev_io_complete()`
-（`lib/bdev/bdev.c:8211`）：
+（`lib/bdev/bdev.c:spdk_bdev_io_complete`）：
 
 ```c
 // lib/bdev/bdev.c:8210-8223
@@ -697,7 +694,7 @@ spdk_bdev_io_complete(struct spdk_bdev_io *bdev_io, enum spdk_bdev_io_status sta
 **注意那个 `assert(false)`** —— 一个 IO 完成两次是 SPDK 里的严重错误，
 不是可以恢复的 bug。
 
-最后一站是 `bdev_io_complete()`（`lib/bdev/bdev.c:8080`），
+最后一站是 `bdev_io_complete()`（`lib/bdev/bdev.c:bdev_io_complete`），
 它干两件事：算延迟、防止递归。
 
 ```c
@@ -716,7 +713,7 @@ spdk_bdev_io_complete(struct spdk_bdev_io *bdev_io, enum spdk_bdev_io_status sta
 **这是全文最实用的一段代码。**
 
 `in_submit_request` 这个标志在 `bdev_io_do_submit()` 里被置上
-（`lib/bdev/bdev.c:3002`），在提交返回时清掉（`:3004`）。
+（`lib/bdev/bdev.c:bdev_io_do_submit`），在提交返回时清掉。
 如果设备**同步**完成了这个 IO（有些后端会这样，比如本地文件），
 完成回调就会在提交栈上被调用 —— 而用户回调里如果又提交新 IO，
 就会无限递归下去。
@@ -734,16 +731,16 @@ SPDK 的处理是：**把完成推到消息队列里，异步做**。
 
 | 排队点 | 在哪 | 触发条件 | 返回值 | 该查什么 |
 | --- | --- | --- | --- | --- |
-| `nomem_io` | `lib/bdev/bdev.c:3006` | 内存 / PRP 列表 / bounce buffer 拿不到 | 不返回，等回调 | mempool 有没有被 per-core cache 吃掉 |
-| `queued_req` | `lib/nvme/nvme_qpair.c:1279` | 上一个请求还没发出去 | 返回 0 | 队列对是不是在 reset |
-| `free_tr` 空 | `lib/nvme/nvme_pcie_common.c:1917` | tracker 用完 | `-EAGAIN` | 队列深度 / `--io-qsize` |
+| `nomem_io` | `lib/bdev/bdev.c:bdev_queue_nomem_io_tail` | 内存 / PRP 列表 / bounce buffer 拿不到 | 不返回，等回调 | mempool 有没有被 per-core cache 吃掉 |
+| `queued_req` | `lib/nvme/nvme_qpair.c:nvme_qpair_submit_request` | 上一个请求还没发出去 | 返回 0 | 队列对是不是在 reset |
+| `free_tr` 空 | `lib/nvme/nvme_pcie_common.c:nvme_pcie_qpair_submit_request` | tracker 用完 | `-EAGAIN` | 队列深度 / `--io-qsize` |
 
 还有第四个，**不在这条链上**：
 
 | 排队点 | 在哪 | 触发条件 |
 | --- | --- | --- |
-| `locked_ranges` | `lib/bdev/bdev.c:3865` | 同一区域正在 flush / reset |
-| QoS 队列 | `lib/bdev/bdev.c:3752` | 限速 |
+| `locked_ranges` | `lib/bdev/bdev.c:bdev_io_submit` | 同一区域正在 flush / reset |
+| QoS 队列 | `lib/bdev/bdev.c:_bdev_io_submit` | 限速 |
 
 > **排查顺序建议**：先看 NVMe 层的 `free_tr`（队列深度够不够），
 > 再看 bdev 层的 `nomem_io`（内存够不够），最后看 QoS / locked_ranges。
@@ -755,14 +752,14 @@ SPDK 的处理是：**把完成推到消息队列里，异步做**。
 
 | 看什么 | 在哪 | 含义 |
 | --- | --- | --- |
-| `pqpair->stat->queued_requests` | `lib/nvme/nvme_pcie_common.c:1918` | tracker 不够的次数 |
-| `pqpair->stat->submitted_requests` | `lib/nvme/nvme_pcie_common.c:1924` | 真正发出去的次数 |
-| `pqpair->stat->completions` | `lib/nvme/nvme_pcie_common.c:987` | 回收的 completion 数 |
-| `pqpair->stat->idle_polls` | `lib/nvme/nvme_pcie_common.c:990` | 轮询了但啥也没收到 |
-| `bdev_io->internal.submit_tsc` | `lib/bdev/bdev.c:3873` | 提交时刻，算延迟的基准 |
+| `pqpair->stat->queued_requests` | `lib/nvme/nvme_pcie_common.c:nvme_pcie_qpair_submit_request` | tracker 不够的次数 |
+| `pqpair->stat->submitted_requests` | 同上 | 真正发出去的次数 |
+| `pqpair->stat->completions` | `lib/nvme/nvme_pcie_common.c:nvme_pcie_qpair_process_completions` | 回收的 completion 数 |
+| `pqpair->stat->idle_polls` | 同上 | 轮询了但啥也没收到 |
+| `bdev_io->internal.submit_tsc` | `lib/bdev/bdev.c:bdev_io_submit` | 提交时刻，算延迟的基准 |
 
 `submit_tsc` 值得单独说一句：它是在 `bdev_io_submit()` 里打的，
-完成时在 `bdev_io_complete()` 里用 `spdk_get_ticks()` 减（`lib/bdev/bdev.c:8096-8097`），
+完成时在 `bdev_io_complete()` 里用 `spdk_get_ticks()` 减（`lib/bdev/bdev.c:spdk_get_ticks`），
 得到的就是**这个 IO 在 SPDK 内部待了多久** —— 从 bdev 提交到 bdev 完成，
 **不含设备之前的排队，也不含用户回调本身的时间**。
 
