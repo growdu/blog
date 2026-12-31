@@ -23,22 +23,24 @@ description: "一条 write() 调用怎么被旁路成一条协议记录：kprobe
 ## 2.1 钩子全景：一个系统调用，两个锚点
 
 主程序挂的钩子覆盖了 socket 读写与生命周期的全家族
-（行号都在 `kernel/socket_trace.bpf.c`）：
+（钩子都在 `kernel/socket_trace.bpf.c`）：
 
 | 系统调用 | 入口 KPROG | 返回 KRETPROG |
 | --- | --- | --- |
-| write | `ksys_write`:2069 / `sys_write`:2075 | :2111 / :2116 |
-| read | `ksys_read`:2155 / `sys_read`:2161 | :2198 / :2203 |
-| sendto | `__sys_sendto`:2281 / `sys_sendto`:2287 | :2326 / :2331 |
-| recvfrom | `__sys_recvfrom`:2374 / `sys_recvfrom`:2383 | :2429 / :2434 |
-| sendmsg / sendmmsg | :2448 / :2531 | :2488 / :2582 |
-| recvmsg / recvmmsg | :2618 / :2697 | :2659 / :2749 |
-| writev / readv | `sys_writev`:2776、`do_writev`:2778 / `sys_readv`:2845、`do_readv`:2847 | 各自带 ret 版 |
+| write | `ksys_write` / `sys_write` | `ksys_write` / `sys_write` |
+| read | `ksys_read` / `sys_read` | `ksys_read` / `sys_read` |
+| sendto | `__sys_sendto` / `sys_sendto` | `__sys_sendto` / `sys_sendto` |
+| recvfrom | `__sys_recvfrom` / `sys_recvfrom` | `__sys_recvfrom` / `sys_recvfrom` |
+| sendmsg / sendmmsg | `__sys_sendmsg` / `__sys_sendmmsg` | `__sys_sendmsg` / `__sys_sendmmsg` |
+| recvmsg / recvmmsg | `__sys_recvmsg` / `__sys_recvmmsg` | `__sys_recvmsg` / `__sys_recvmmsg` |
+| writev / readv | `sys_writev`、`do_writev` / `sys_readv`、`do_readv` | 各自带 ret 版 |
 
-生命周期类单独一组：`__close_fd`:2984（fd 关闭，清 map）、
-`KRETPROG(__sys_socket)`:3053（socket 创建）、`KRETPROG(__sys_accept4)`:3108
-（连接接受）、`KPROG(__sys_connect)`:3144（主动连接）。
-每个钩子都成对出现的原因在下一节——**入口拿参数，出口拿结果**，
+同一符号在两个方向各挂一次：入口宏 `kernel/include/bpf_base.h:KPROG` 把 `F`
+展开成 `df_K_##F`，返回宏 `KRETPROG` 展开成 `df_KR_##F`。
+
+生命周期类单独一组：`__close_fd`（fd 关闭，清 map）、`__sys_socket`（socket 创建，
+只挂返回）、`__sys_accept4`（连接接受，只挂返回）、`__sys_connect`（主动连接，
+只挂入口）。读写类钩子都成对出现的原因在下一节——**入口拿参数，出口拿结果**，
 两段各拿一半。
 
 ## 2.2 enter/ret 两段式：参数接力靠一张 map
@@ -79,8 +81,7 @@ KRETPROG(ksys_write) (struct pt_regs *ctx) {
 ```
 
 `PT_REGS_RC` 是系统调用的返回值（写了多少字节），加上入口存的
-buf 指针与时间戳，处理所需的全部材料就齐了。承载接力的是三张 hash
-（`kernel/socket_trace.bpf.c:149-157`）：
+buf 指针与时间戳，处理所需的全部材料就齐了。承载接力的是三张 hash：
 
 ```c
 // kernel/socket_trace.bpf.c:149-157（节选）
@@ -97,7 +98,7 @@ BPF_HASH(socket_info_map, __u64, struct socket_info_s, MAP_MAX_ENTRIES_DEF, FEAT
 
 `socket_info_map` 的键换成 `{pid + fd}`——生命周期跨多次系统调用
 （连接级信息缓存在这里，`gen_conn_key_id()` 的拼接方式见
-`kernel/include/socket_trace.h:442`）。
+`kernel/include/socket_trace.h:gen_conn_key_id`）。
 
 在[系统调用字节计数](/labs/ebpf/#accounting)里，让申请写入的 8 KiB 只完成 3 KiB。再去掉入口记录，区分没有写入与无法配对。
 
@@ -105,7 +106,7 @@ BPF_HASH(socket_info_map, __u64, struct socket_info_s, MAP_MAX_ENTRIES_DEF, FEAT
 
 kprobe 手里只有 fd 这个整数，内核态没有现成的「fd → socket」函数可调
 （BPF 程序不能随便调内核函数），所以自己推：
-`get_socket_from_fd()`（`kernel/include/task_struct_utils.h:196`）
+`get_socket_from_fd()`（`kernel/include/task_struct_utils.h:get_socket_from_fd`）
 沿着进程描述符表走：
 
 ```c
@@ -141,13 +142,13 @@ static __inline void *get_socket_from_fd(int fd_num,
 老内核退回「运行期量出偏移」。
 
 `members_offset` 那张 per-CPU map（01 章地图里的
-`kernel/socket_trace.bpf.c:104`）存的就是这些偏移，由用户态启动时探测填入。
+`kernel/socket_trace.bpf.c:members_offset`）存的就是这些偏移，由用户态启动时探测填入。
 **结构体偏移在内核版本间会变**，这是整个探针里最大的版本敏感点。
 
 ## 2.4 门卫：process_data 的五道检查
 
 材料齐了先别急着读数据——`process_data()`
-（`kernel/socket_trace.bpf.c:1801`）按顺序过五道检查：
+（`kernel/socket_trace.bpf.c:process_data`）按顺序过五道检查：
 
 1. 参数有效性；
 2. `members_offset` 就绪（`offset->ready`）；
@@ -177,8 +178,7 @@ static __inline void *get_socket_from_fd(int fd_num,
 	}
 ```
 
-`kprobe_port_bitmap`（01 章提过的那张 `MAP_ARRAY`，定义在
-`kernel/socket_trace.bpf.c:137`）两张各管一件事：**bypass** 按端口直接丢
+`kernel/socket_trace.bpf.c:kprobe_port_bitmap`（01 章提过的那张 `MAP_ARRAY`）两张各管一件事：**bypass** 按端口直接丢
 （用户明确不想看的端口），**allow** 按端口直接定性 `PROTO_CUSTOM`
 （用户明确认得的私有协议端口，跳过推断）。配置从用户态写进 map，
 数据面零改动。
@@ -186,8 +186,7 @@ static __inline void *get_socket_from_fd(int fd_num,
 ## 2.5 协议推断：三段 tail call，绕开 4096 条指令
 
 十几种协议的识别逻辑塞不进一个 BPF 程序——Linux 5.2 之前
-单程序上限 4096 条指令。代码里那幅 ASCII 图就是答案
-（`kernel/include/protocol_inference.h:24-34`，节选）：
+单程序上限 4096 条指令。代码里那幅 ASCII 图就是答案：
 
 ```c
 // kernel/include/protocol_inference.h:24-34（节选）
@@ -208,7 +207,7 @@ static __inline void *get_socket_from_fd(int fd_num,
 入口程序做第一段推断（`infer_l7_class_1`），认不出就 `bpf_tail_call`
 跳进「protocol inference 2」，再认不出跳第三段，认出了走 data submission。
 
-第一段的入口（`kernel/socket_trace.bpf.c:823-841`，节选）：
+第一段的入口（`kernel/socket_trace.bpf.c:infer_l7_class_1`，节选）：
 认不出时返回 `INFER_CONTINUE`（接力往下），认出返回 `INFER_FINISH`，
 异常返回 `INFER_TERMINATE`：
 
@@ -237,12 +236,12 @@ infer_l7_class_1(struct ctx_info_s *ctx,
 	}
 ```
 
-跳转目的地登记在 `progs_jmp_kp_map` / `progs_jmp_tp_map` 两张
-`BPF_MAP_TYPE_PROG_ARRAY`（`kernel/socket_trace.bpf.c:88-89`）——
+跳转目的地登记在 `kernel/socket_trace.bpf.c:progs_jmp_kp_map` / `progs_jmp_tp_map` 两张
+`BPF_MAP_TYPE_PROG_ARRAY` ——
 kp/tp 各一套，对应 kprobe 与 tracepoint 两种挂载形态。
 
 真正的推断从复制 32 字节样本开始（`infer_protocol_1`，
-定义在 `kernel/include/protocol_inference.h:4399`）：
+定义在 `kernel/include/protocol_inference.h:infer_protocol_1`）：
 `bpf_probe_read_user` 把用户态 buf 的前 32 字节拉进内核、TLS 按端口
 前置过滤（避免把 TLS 流量误判成 MQTT/DUBBO，注释原话）。
 
@@ -268,7 +267,7 @@ kp/tp 各一套，对应 kprobe 与 tracepoint 两种挂载形态。
 			break;
 ```
 
-缓存 80 槽（`PROTO_INFER_CACHE_SIZE`，`kernel/socket_trace.bpf.c:34`），
+缓存 80 槽（`PROTO_INFER_CACHE_SIZE`，`kernel/socket_trace.bpf.c:PROTO_INFER_CACHE_SIZE`），
 槽位从 pid 派生。
 
 switch 里每个 case 一个 `infer_<协议>_message()`
@@ -279,7 +278,7 @@ switch 里每个 case 一个 `infer_<协议>_message()`
 ## 2.6 数据出口：per-CPU perf event 与 getppid 冲刷
 
 认出协议的数据走 `__data_submit()`，最终从 per-CPU perf event 数组
-`socket_data`（`MAP_PERF_EVENT`，`kernel/socket_trace.bpf.c:68`）出去。
+`socket_data`（`MAP_PERF_EVENT`，`kernel/socket_trace.bpf.c:socket_data`）出去。
 出口处有个值得记的细节——**长度加一绕过老内核校验**：
 
 ```c
@@ -320,29 +319,29 @@ KPROG(sys_getppid) (struct pt_regs *ctx) {
 #else
 ```
 
-`push_socket_data()`（`:3739`）在每次心跳里检查缓冲的积攒时长
+`push_socket_data()` 在每次心跳里检查缓冲的积攒时长
 （`PERIODIC_PUSH_DELAY_TIME_NS`，超时统计还会记进 `trace_stats_map`），
 到点就把整缓冲 `bpf_perf_event_output` 推给用户态。
 x86_64/arm64 两套符号名与 01 章讲的「4.17 前后系统调用改名」是同一个兼容套路。
 
 ## 2.7 一条数据的完整旅程
 
-把全章收成一条线（右侧行号都在 `kernel/socket_trace.bpf.c`，
+把全章收成一条线（图中符号都在 `kernel/socket_trace.bpf.c`，
 另注明者除外）：
 
 ```text
 write(fd, buf, count)
-  └─ KPROG(sys_write):2075 ── 存参数 ──▶ active_write_args_map:149
-        └─ ret: KRETPROG(sys_write):2116 ── 补字节数 ──▶ process_data:1801
-              ├─ get_socket_from_fd（task_struct_utils.h:196）→ socket
-              ├─ 端口 bypass/allow（:1924）
-              ├─ infer_l7_class_1:823 ─ 认不出 ─ tail_call ─▶ 推断 2/3（progs_jmp:88）
-              │                                              └─ 协议缓存（protocol_inference.h:4542）
-              └─ 认出 ─▶ __data_submit ─▶ perf event「socket_data」:68（输出 :3185）
-                    └─ user/socket.c 收事件 ──▶ Rust ebpf_l7_callback（:649，见 01 章 §1.6）
+  └─ KPROG(sys_write) ── 存参数 ──▶ active_write_args_map
+        └─ ret: KRETPROG(sys_write) ── 补字节数 ──▶ process_data
+              ├─ get_socket_from_fd（task_struct_utils.h）→ socket
+              ├─ 端口 bypass/allow（kprobe_port_bitmap）
+              ├─ infer_l7_class_1 ─ 认不出 ─ tail_call ─▶ 推断 2/3（progs_jmp_kp_map）
+              │                                              └─ 协议缓存（protocol_inference.h 的 proto_infer_cache_map）
+              └─ 认出 ─▶ __data_submit ─▶ perf event「socket_data」（finalize_data_output 输出）
+                    └─ user/socket.c 收事件 ──▶ Rust ebpf_l7_callback（agent/src/ebpf_dispatcher.rs，见 01 章 §1.6）
 ```
 
-对照这张图读源码，任何一个环节都能从行号直接跳进去。
+对照这张图读源码，任何一个环节都能按符号直接跳进去。
 
 ## 2.8 下一步
 
