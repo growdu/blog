@@ -19,7 +19,7 @@ description: "块层把 bio 翻译成 request，blk-mq 用软队列和硬件队�
 
 ## 8.1 全景：块层在整条链路里的位置
 
-上一章的末尾，`submit_bio` 把一个 bio 交了出去（`block/blk-core.c:960`）。
+上一章的末尾，`submit_bio` 把一个 bio 交了出去（`block/blk-core.c:submit_bio`）。
 从这一行往下，块层要做的事情可以拆成三问：
 
 | 问题 | 谁回答 | 数据结构 |
@@ -72,23 +72,23 @@ flowchart TD
 
 1. **岔路一（拆分与合并）**：一个 bio 的长度可能超过设备单次传输上限（`max_sectors_kb`），
    必须拆成多个 request；反过来，两个挨着的 bio 如果扇区连续，也可以合并成一个 request。
-   拆分的入口在 `block/blk-mq.c:3181`，合并的入口在 `block/blk-mq.c:3190`。
+   拆分的入口在 `block/blk-mq.c:blk_mq_submit_bio`，合并的入口在 。
 2. **岔路二（是否走调度器）**：`blk_mq_insert_request` 里有个判断
-   （`block/blk-mq.c:2657`）：`q->elevator` 为空就把请求塞进软件队列，
+   （`block/blk-mq.c:blk_mq_insert_request`）：`q->elevator` 为空就把请求塞进软件队列，
    否则交给 elevator 排队。
-   再往前一步，`blk_mq_submit_bio` 里还有第二个判断（`block/blk-mq.c:3237`）
+   再往前一步，`blk_mq_submit_bio` 里还有第二个判断（`blk_mq_submit_bio`）
    决定是「先排队再派发」还是「直接硬发」。
    换句话说，**调度器不是必经之路，它是一条可选支线**。
 
 > **注意**：整条链路里「谁把 bio 变成 request」只有一个地方 —— `blk_mq_bio_to_request`
-> （`block/blk-mq.c:2678`）。第 02 章的《整体架构》里给过一张同类的表，
-> 但把 `blk_mq_sched_dispatch_requests` 标成了 `block/blk-mq.c:2380`；
+> （`block/blk-mq.c:blk_mq_bio_to_request`）。第 02 章的《整体架构》里给过一张同类的表，
+> 但把 `blk_mq_sched_dispatch_requests` 标成了 `block/blk-mq.c:blk_mq_sched_dispatch_requests`；
 > 2380 只是 `blk_mq_run_hw_queue` 里的**调用点**，函数定义其实在
-> `block/blk-mq-sched.c:317`。本章会把整个派发链拆开讲。
+> `block/blk-mq-sched.c:blk_mq_sched_dispatch_requests`。本章会把整个派发链拆开讲。
 
 ## 8.2 bio：内存侧的 I/O 描述
 
-`struct bio` 定义在 `include/linux/blk_types.h:210`。它是「一次 I/O 涉及哪些内存」的回答：
+`struct bio` 定义在 `include/linux/blk_types.h:bio`。它是「一次 I/O 涉及哪些内存」的回答：
 
 ```c
 // include/linux/blk_types.h:210-250
@@ -150,7 +150,7 @@ struct bio {
 | `bi_iter` | 遍历器 | 当前读到第几段、段内偏移多少 |
 | `bi_end_io` | 完成回调 | bio 全部完成后调用上层给的回调 |
 
-内存段本身是 `struct bio_vec`（`include/linux/bvec.h:28`），只有三个字段：
+内存段本身是 `struct bio_vec`（`include/linux/bvec.h:bio_vec`），只有三个字段：
 页指针、页内偏移、长度。bio 之所以用「段数组」而不是一个连续缓冲区，
 是因为**用户空间的缓冲区在物理内存上通常是不连续的**。
 `struct bio_vec` 的定义：
@@ -164,7 +164,7 @@ struct bio_vec {
 };
 ```
 
-遍历状态单独放在 `struct bvec_iter`（`include/linux/bvec.h:92`）里：
+遍历状态单独放在 `struct bvec_iter`（`include/linux/bvec.h:bvec_iter`）里：
 
 ```c
 // include/linux/bvec.h:92-115
@@ -209,10 +209,10 @@ flowchart LR
     D --> E["bio_put<br/>block/bio.c:862"]
 ```
 
-- `bio_init`（`block/bio.c:217`）把一个已经分配好的 bio 重置成可用状态；
-  从 bioset 里取一个空 bio 用的是 `bio_alloc_bioset`（`block/bio.c:555`）。
-- `bio_add_page`（`block/bio.c:1071`）往段数组里追加一段内存。
-- `bio_endio`（`block/bio.c:1863`）是**上半部分和下半部分的交接点**：
+- `bio_init`（`block/bio.c:bio_init`）把一个已经分配好的 bio 重置成可用状态；
+  从 bioset 里取一个空 bio 用的是 `bio_alloc_bioset`（`block/bio.c:bio_alloc_bioset`）。
+- `bio_add_page`（`block/bio.c:bio_add_page`）往段数组里追加一段内存。
+- `bio_endio`（`block/bio.c:bio_endio`）是**上半部分和下半部分的交接点**：
   当一个 request 覆盖了 bio 的全部数据，块层就用它把控制权交还给页缓存。
 
 > **提示**：调试 bio 时最有用的是 `bio_bi_end_io` 这类钩子，但更实用的还是 tracepoint。
@@ -221,7 +221,7 @@ flowchart LR
 
 ## 8.3 request：设备侧的 I/O 描述
 
-`struct request` 定义在 `include/linux/blk-mq.h:105`。它回答的是另一个问题：
+`struct request` 定义在 `include/linux/blk-mq.h:request`。它回答的是另一个问题：
 **设备要读写哪一段扇区**。
 
 ```c
@@ -265,11 +265,11 @@ struct request {
 
 内部字段刻意加了 `__` 前缀（`__data_len` / `__sector`），注释写得很直白：
 **「以下字段是内部的，永远不要直接访问」**。要读就用 `blk_rq_pos` / `blk_rq_bytes`
-这两个 inline（`include/linux/blk-mq.h:1123`、`include/linux/blk-mq.h:1128`）。
+这两个 inline（`include/linux/blk-mq.h:request`）。
 
 ### 翻译：`blk_mq_bio_to_request`
 
-两边模型的转换点只有一个函数，`block/blk-mq.c:2678`：
+两边模型的转换点只有一个函数，`block/blk-mq.c:blk_mq_bio_to_request`：
 
 ```c
 // block/blk-mq.c:2678-2701
@@ -300,7 +300,7 @@ static void blk_mq_bio_to_request(struct request *rq, struct bio *bio,
 ```
 
 它做的事情只有一件：**把 bio 的段数组折算成设备层面的「起始扇区 + 长度」**。
-`blk_recalc_rq_segments`（`block/blk-merge.c:537`）顺便算一下这个 request
+`blk_recalc_rq_segments`（`block/blk-merge.c:blk_recalc_rq_segments`）顺便算一下这个 request
 需要拆成几个 DMA 段（`rq->nr_segments`）。
 
 翻译之后，request 还会把 bio 挂在自己身上（`rq->bio` / `rq->biotail`），
@@ -346,7 +346,7 @@ static void blk_mq_bio_to_request(struct request *rq, struct bio *bio,
 | 驱动 tag | `hctx->tags` | **派发时**才分配 | 驱动用来反查「这个 tag 对应哪个 request」 |
 | 调度器 tag | `hctx->sched_tags` | **分配 request 时**就分配 | 调度器内部记账，占着就意味着「排队中」 |
 
-tag 的存储是 sbitmap（`struct blk_mq_tags`，`include/linux/blk-mq.h:777`）：
+tag 的存储是 sbitmap（`struct blk_mq_tags`，`include/linux/blk-mq.h:blk_mq_tags`）：
 
 ```c
 // include/linux/blk-mq.h:777-795
@@ -371,8 +371,8 @@ struct blk_mq_tags {
 };
 ```
 
-拿到 tag 之后用 `blk_mq_tag_to_rq`（`include/linux/blk-mq.h:797`）反查 request。
-释放 tag 的地方是 `blk_mq_put_tag`（`block/blk-mq-tag.c:241`）。
+拿到 tag 之后用 `blk_mq_tag_to_rq`（`include/linux/blk-mq.h:blk_mq_tag_to_rq`）反查 request。
+释放 tag 的地方是 `blk_mq_put_tag`（`block/blk-mq-tag.c:blk_mq_put_tag`）。
 
 > **为什么分两级？** 因为「排队等待」和「已经发给硬件」是两种不同的占用。
 > 调度器需要在请求刚被创建时就占住一个位置（否则同时涌进来的请求会撑爆队列），
@@ -388,11 +388,11 @@ blk-mq 这个名字容易让人误解：它不是「块层的调度器」，而�
 
 | 对象 | 类型 | 数量 | 归属 |
 | --- | --- | --- | --- |
-| 硬件队列 | `struct blk_mq_hw_ctx`（`include/linux/blk-mq.h:322`） | `q->nr_hw_queues` 个 | 驱动，每个对应一个中断向量 / 一对 SQ-CQ |
-| 软件队列 | `struct blk_mq_ctx` | 每 CPU 一个（`block/blk-mq.h:19`） | 块层，内核态 |
-| 标签集 | `struct blk_mq_tag_set`（`include/linux/blk-mq.h:536`） | 每个设备一份（或多份） | 块层 + 驱动共享 |
+| 硬件队列 | `struct blk_mq_hw_ctx`（`include/linux/blk-mq.h:blk_mq_hw_ctx`） | `q->nr_hw_queues` 个 | 驱动，每个对应一个中断向量 / 一对 SQ-CQ |
+| 软件队列 | `struct blk_mq_ctx` | 每 CPU 一个（`block/blk-mq.h:blk_mq_ctx`） | 块层，内核态 |
+| 标签集 | `struct blk_mq_tag_set`（`include/linux/blk-mq.h:blk_mq_tag_set`） | 每个设备一份（或多份） | 块层 + 驱动共享 |
 
-映射关系存在 `struct blk_mq_queue_map` 里（`include/linux/blk-mq.h:475`）：
+映射关系存在 `struct blk_mq_queue_map` 里（`include/linux/blk-mq.h:blk_mq_queue_map`）：
 
 ```c
 // include/linux/blk-mq.h:475-479
@@ -405,9 +405,9 @@ struct blk_mq_queue_map {
 
 `mq_map` 是一张「CPU → 硬件队列号」的表。构建这张表有两个入口：
 
-- `blk_mq_map_hw_queues`（`block/blk-mq-cpumap.c:108`）：**优先听驱动的话**，
+- `blk_mq_map_hw_queues`（`block/blk-mq-cpumap.c:blk_mq_map_hw_queues`）：**优先听驱动的话**，
   通过 `dev->bus->irq_get_affinity` 拿每个队列的中断亲和性，让 CPU 和硬件队列对齐；
-- `blk_mq_map_queues`（`block/blk-mq-cpumap.c:59`）：拿不到亲和性时的兜底 ——
+- `blk_mq_map_queues`（`block/blk-mq-cpumap.c:blk_mq_map_queues`）：拿不到亲和性时的兜底 ——
   用 `group_cpus_evenly` 把 CPU **尽量均匀**地摊到各队列上。
 
 ```c
@@ -431,7 +431,7 @@ void blk_mq_map_queues(struct blk_mq_queue_map *qmap)
 ```
 
 块层自己还要把「每 CPU 的软件队列」挂到「硬件队列」上，这一步在
-`blk_mq_map_swqueue`（`block/blk-mq.c:4199`）：
+`blk_mq_map_swqueue`（`block/blk-mq.c:blk_mq_map_swqueue`）：
 
 ```c
 // block/blk-mq.c:4199-4211
@@ -457,7 +457,7 @@ static void blk_mq_map_swqueue(struct request_queue *q)
 
 ### 硬件队列有三种类型
 
-`enum hctx_type`（`include/linux/blk-mq.h:488`）定义了三类硬件队列：
+`enum hctx_type`（`include/linux/blk-mq.h:hctx_type`）定义了三类硬件队列：
 
 ```c
 // include/linux/blk-mq.h:488-494
@@ -494,7 +494,7 @@ flowchart TD
     F --> G["q->mq_ops->queue_rq<br/>block/blk-mq.c:2141"]
 ```
 
-第一步，`blk_mq_run_hw_queue`（`block/blk-mq.c:2345`）：
+第一步，`blk_mq_run_hw_queue`（`block/blk-mq.c:blk_mq_run_hw_queue`）：
 
 ```c
 // block/blk-mq.c:2345-2381
@@ -540,11 +540,11 @@ void blk_mq_run_hw_queue(struct blk_mq_hw_ctx *hctx, bool async)
 它做了三件检查：队列有没有被 quiesce（停掉）、当前 CPU 是不是这个 hctx 的
 属主（不是就交给 `blk_mq_delay_run_hw_queue` 排到软中断）、然后才真正派发。
 最后一行 `blk_mq_sched_dispatch_requests(hctx)` 就是**第 02 章标错位置的那个调用点**
-（`block/blk-mq.c:2380`）。
+（`blk-mq.c:blk_mq_run_hw_queue`）。
 
-第二步，调度层。`blk_mq_sched_dispatch_requests`（`block/blk-mq-sched.c:317`）
+第二步，调度层。`blk_mq_sched_dispatch_requests`（`blk-mq-sched.c:blk_mq_sched_dispatch_requests`）
 是个薄壳，真正的逻辑在 `__blk_mq_sched_dispatch_requests`
-（`block/blk-mq-sched.c:268`）：
+（`block/blk-mq-sched.c:__blk_mq_sched_dispatch_requests`）：
 
 ```c
 // block/blk-mq-sched.c:268-315
@@ -614,11 +614,11 @@ static int __blk_mq_sched_dispatch_requests(struct blk_mq_hw_ctx *hctx)
 
 | 条件 | 走向 | 函数 |
 | --- | --- | --- |
-| `hctx->queue->elevator` 非空 | 走**调度器**，让 elevator 挑请求 | `blk_mq_do_dispatch_sched`（`block/blk-mq-sched.c:176`） |
-| elevator 为空且队列忙 | 直接从**软件队列**取 | `blk_mq_do_dispatch_ctx`（`block/blk-mq-sched.c:213`） |
+| `hctx->queue->elevator` 非空 | 走**调度器**，让 elevator 挑请求 | `blk_mq_do_dispatch_sched`（`block/blk-mq-sched.c:blk_mq_do_dispatch_sched`） |
+| elevator 为空且队列忙 | 直接从**软件队列**取 | `blk_mq_do_dispatch_ctx`（`block/blk-mq-sched.c:blk_mq_do_dispatch_ctx`） |
 | 都不满足 | 刷一遍别的 CPU 的软队列 | `blk_mq_flush_busy_ctxs` |
 
-第三步，把请求交给驱动。`blk_mq_dispatch_rq_list`（`block/blk-mq.c:2109`）：
+第三步，把请求交给驱动。`blk_mq_dispatch_rq_list`（`block/blk-mq.c:blk_mq_dispatch_rq_list`）：
 
 ```c
 // block/blk-mq.c:2109-2155
@@ -671,7 +671,7 @@ bool blk_mq_dispatch_rq_list(struct blk_mq_hw_ctx *hctx, struct list_head *list,
 	} while (!list_empty(list));
 ```
 
-核心就一行：`ret = q->mq_ops->queue_rq(hctx, &bd);`（`block/blk-mq.c:2141`）。
+核心就一行：`ret = q->mq_ops->queue_rq(hctx, &bd);`（`block/blk-mq.c:blk_mq_dispatch_rq_list`）。
 返回值决定后续动作：
 
 | 返回值 | 含义 | 块层的反应 |
@@ -681,7 +681,7 @@ bool blk_mq_dispatch_rq_list(struct blk_mq_hw_ctx *hctx, struct list_head *list,
 | `BLK_STS_DEV_RESOURCE` | 设备满了 | 同上 |
 | 其他 | 出错了 | `blk_mq_end_request(rq, ret)` 直接报错结束 |
 
-塞回去的代码在 `block/blk-mq.c:2182`：
+塞回去的代码在 `block/blk-mq.c:blk_mq_dispatch_rq_list`：
 
 ```c
 // block/blk-mq.c:2174-2183
@@ -707,7 +707,7 @@ bool blk_mq_dispatch_rq_list(struct blk_mq_hw_ctx *hctx, struct list_head *list,
 
 `hctx->dispatch_busy` 是一个 EWMA（指数加权移动平均），
 表示「这个硬件队列最近是不是忙不过来」。
-维护它的函数是 `blk_mq_update_dispatch_busy`（`block/blk-mq.c:2006`）：
+维护它的函数是 `blk_mq_update_dispatch_busy`（`block/blk-mq.c:blk_mq_update_dispatch_busy`）：
 
 ```c
 // block/blk-mq.c:2006-2021
@@ -729,7 +729,7 @@ static void blk_mq_update_dispatch_busy(struct blk_mq_hw_ctx *hctx, bool busy)
 }
 ```
 
-这个值在 `blk_mq_submit_bio` 里被用来做决策（`block/blk-mq.c:3237`）：
+这个值在 `blk_mq_submit_bio` 里被用来做决策（`block/blk-mq.c:blk_mq_submit_bio`）：
 
 ```c
 // block/blk-mq.c:3236-3244
@@ -750,7 +750,7 @@ static void blk_mq_update_dispatch_busy(struct blk_mq_hw_ctx *hctx, bool busy)
 - `hctx->dispatch_busy && (q->nr_hw_queues == 1 || !is_sync)`：硬件队列忙，
   而且（只有一个硬件队列，或者这不是同步请求）—— 那就先入队，别硬塞。
 
-否则走 `blk_mq_try_issue_directly`（`block/blk-mq.c:2761`），
+否则走 `blk_mq_try_issue_directly`（`block/blk-mq.c:blk_mq_try_issue_directly`），
 直接尝试下发，绕过排队。
 
 > **为什么同步读要特殊对待？** 因为同步读就是 `read()` 里等结果的那个请求。
@@ -761,7 +761,7 @@ static void blk_mq_update_dispatch_busy(struct blk_mq_hw_ctx *hctx, bool busy)
 
 ### 拆分：bio 大于设备单次上限
 
-设备的 `struct queue_limits`（`include/linux/blkdev.h:383`）里有一堆上限，
+设备的 `struct queue_limits`（`include/linux/blkdev.h:queue_limits`）里有一堆上限，
 最要紧的是 `max_sectors` / `max_hw_sectors` / `chunk_sectors`：
 
 ```c
@@ -791,11 +791,11 @@ struct queue_limits {
 `chunk_sectors` 是「一次可以合并成一个大请求的最大扇区数」，
 `max_sectors` 是「单个 request 的扇区上限」。超了就得拆。
 
-拆分的判断从 `bio_split_io_at`（`block/blk-merge.c:371`）开始，
+拆分的判断从 `bio_split_io_at`（`block/blk-merge.c:bio_split_io_at`）开始，
 它遍历 bio 的段数组（`bio_for_each_bvec`），累加字节数，
 一旦超过 `max_bytes` 或者段数超过 `lim->max_segments` 就停。
 
-拆分的入口在 `blk_mq_submit_bio`（`block/blk-mq.c:3181`）：
+拆分的入口在 `blk_mq_submit_bio`（`block/blk-mq.c:blk_mq_submit_bio`）：
 
 ```c
 // block/blk-merge.c:428-458
@@ -836,7 +836,7 @@ split:
 「在不超过设备限制的前提下，这一趟最多能搬多少字节？」
 返回 0 表示不用拆；否则 `bytes` 就是拆分点。
 
-真正动手切的是 `bio_submit_split_bioset`（`block/blk-merge.c:120`）：
+真正动手切的是 `bio_submit_split_bioset`（`block/blk-merge.c:bio_submit_split_bioset`）：
 
 ```c
 // block/blk-merge.c:120-140
@@ -868,7 +868,7 @@ struct bio *bio_submit_split_bioset(struct bio *bio, unsigned int split_sectors,
 于是拆分后的两个 bio 是**先后提交**的关系，而不是同时躺在队列里 ——
 这正是块层能在拆完之后继续合并的原因。
 
-包装层是 `__bio_split_to_limits`（`block/blk.h:445`），
+包装层是 `__bio_split_to_limits`（`block/blk.h:__bio_split_to_limits`），
 它按操作类型分派到 `bio_split_rw` / `bio_split_discard` /
 `bio_split_write_zeroes`，直到 bio 满足所有设备限制：
 
@@ -907,7 +907,7 @@ static inline struct bio *__bio_split_to_limits(struct bio *bio,
 
 反过来，页缓存一次刷出很多相邻的脏页时，每个页一个 bio 会导致
 设备上出现大量小请求。合并逻辑的入口是 `blk_mq_attempt_bio_merge`
-（`block/blk-mq.c:3027`）：
+（`block/blk-mq.c:blk_mq_attempt_bio_merge`）：
 
 ```c
 // block/blk-mq.c:3027-3037
@@ -925,7 +925,7 @@ static bool blk_mq_attempt_bio_merge(struct request_queue *q,
 ```
 
 它先问电梯（elevator）愿不愿意合并 —— `blk_mq_sched_bio_merge`
-（`block/blk-mq-sched.c:335`）：
+（`block/blk-mq-sched.c:blk_mq_sched_bio_merge`）：
 
 ```c
 // block/blk-mq-sched.c:335-368
@@ -966,7 +966,7 @@ out_put:
 ```
 
 如果设备没有电梯（比如 NVMe 的多队列模式下），就走通用的
-`blk_attempt_plug_merge`（`block/blk-merge.c:1134`）：
+`blk_attempt_plug_merge`（`block/blk-merge.c:blk_attempt_plug_merge`）：
 
 ```c
 // block/blk-merge.c:1134-1159
@@ -998,7 +998,7 @@ bool blk_attempt_plug_merge(struct request_queue *q, struct bio *bio,
 }
 ```
 
-它遍历 plug 队列（`struct blk_plug`，`include/linux/blk_plug.h:27`），
+它遍历 plug 队列（`struct blk_plug`，`include/linux/blk_plug.h:blk_plug`），
 找最后一个 request，看它的扇区末尾是不是正好接着新 bio 的开头，
 而且合并后的长度不超过 `chunk_sectors`。是，就把新 bio 挂到那个 request 上。
 
@@ -1017,11 +1017,11 @@ bool blk_attempt_plug_merge(struct request_queue *q, struct bio *bio,
 
 | 名称 | 文件 | `.elevator_name` 位置 | 特点 |
 | --- | --- | --- | --- |
-| `mq-deadline` | `block/mq-deadline.c` | `block/mq-deadline.c:1009` | 默认值，带超时保证：读请求等太久就强制下发 |
-| `bfq` | `block/bfq-iosched.c` | `block/bfq-iosched.c:7614` | 面向桌面/交互，带公平性，牺牲一点吞吐 |
-| `kyber` | `block/kyber-iosched.c` | `block/kyber-iosched.c:1017` | 面向高延迟网络设备，用令牌桶限深 |
+| `mq-deadline` | `block/mq-deadline.c` | `block/mq-deadline.c:DEADLINE_NEXT_RQ_ATTR` | 默认值，带超时保证：读请求等太久就强制下发 |
+| `bfq` | `block/bfq-iosched.c` | `block/bfq-iosched.c:BFQ_ATTR` | 面向桌面/交互，带公平性，牺牲一点吞吐 |
+| `kyber` | `block/kyber-iosched.c` | `block/kyber-iosched.c:KYBER_HCTX_DOMAIN_ATTRS` | 面向高延迟网络设备，用令牌桶限深 |
 
-电梯的通用接口是 `struct elevator_mq_ops`（`block/elevator.h:57`），
+电梯的通用接口是 `struct elevator_mq_ops`（`block/elevator.h:elevator_mq_ops`），
 每个电梯实现其中一部分：
 
 | 钩子 | 作用 |
@@ -1032,9 +1032,9 @@ bool blk_attempt_plug_merge(struct request_queue *q, struct bio *bio,
 | `elevator_init_fn` | 老式（非 mq）电梯的初始化 |
 
 驱动侧通过 `q->elevator->type->ops.insert_requests(...)` 调用
-（`block/blk-mq.c:2663`）。
+（`block/blk-mq.c:blk_mq_insert_request`）。
 
-**默认电梯是怎么定的？** 看 `elevator_set_default`（`block/elevator.c:729`）：
+**默认电梯是怎么定的？** 看 `elevator_set_default`（`block/elevator.c:elevator_set_default`）：
 
 ```c
 // block/elevator.c:729-760
@@ -1084,7 +1084,7 @@ void elevator_set_default(struct request_queue *q)
 
 ### `/sys/block/<dev>/queue/` 里的旋钮
 
-块层把大部分可调参数暴露在 sysfs 下。定义在 `block/blk-sysfs.c:611` 附近：
+块层把大部分可调参数暴露在 sysfs 下。定义在 `block/blk-sysfs.c:QUEUE_LIM_RW_ENTRY` 附近：
 
 ```c
 // block/blk-sysfs.c:611-627
@@ -1123,10 +1123,10 @@ QUEUE_LIM_RO_ENTRY(queue_io_opt, "optimal_io_size");
 | `read_ahead_kb` | 预读窗口 | 顺序读吞吐的关键旋钮 |
 
 读写入口是 `queue_requests_show` / `queue_requests_store`
-（`block/blk-sysfs.c:55`、`block/blk-sysfs.c:66`）。
+（`block/blk-sysfs.c:gendisk`、`block/blk-sysfs.c:queue_requests_store`）。
 
 > **提示**：`scheduler` 这个文件的**写**接口走的是 `elv_iosched_store`
-> （`block/elevator.c:786`），它会先 `elevator_change`（`block/elevator.c:653`）
+> （`block/elevator.c:elevator_change`），它会先 `elevator_change`
 > 把当前电梯摘掉、再挂新的上去。所以「切调度器」不是改个字段，
 > 而是一次真正的换装，中途会 flush 队列。
 > 切之前最好先看看 `/sys/block/<dev>/queue/scheduler` 里列出来的候选：
@@ -1162,7 +1162,7 @@ flowchart TD
 
 ### 完成的两个岔路：本地完成，还是延后/远程完成
 
-驱动侧最常用的入口是 `blk_mq_complete_request`（`block/blk-mq.c:1342`）：
+驱动侧最常用的入口是 `blk_mq_complete_request`（`block/blk-mq.c:blk_mq_complete_request`）：
 
 ```c
 // block/blk-mq.c:1342-1347
@@ -1176,7 +1176,7 @@ EXPORT_SYMBOL(blk_mq_complete_request);
 ```
 
 它先问一句「这个请求要不要交给别人完成」，问的是
-`blk_mq_complete_request_remote`（`block/blk-mq.c:1308`）：
+`blk_mq_complete_request_remote`（`block/blk-mq.c:blk_mq_complete_request_remote`）：
 
 ```c
 // block/blk-mq.c:1308-1332
@@ -1216,7 +1216,7 @@ bool blk_mq_complete_request_remote(struct request *rq)
 | 开了 `QUEUE_FLAG_SAME_COMP`，当前 CPU 与提交者不在同一个 cache 域 | 发 IPI 到提交者的 CPU | 「同核完成」，唤醒等待者时不用跨核 |
 | 设备只有一个硬件队列 | 拉起 `BLOCK_SOFTIRQ` 软中断 | 硬中断上下文里不能做 `bio_endio` |
 
-最后一条值得展开。`blk_mq_raise_softirq`（`block/blk-mq.c:1297`）
+最后一条值得展开。`blk_mq_raise_softirq`（`block/blk-mq.c:blk_mq_raise_softirq`）
 把 request 挂进当前 CPU 的 `blk_cpu_done` 链表，然后拉起 `BLOCK_SOFTIRQ`：
 
 ```c
@@ -1233,8 +1233,8 @@ static void blk_mq_raise_softirq(struct request *rq)
 }
 ```
 
-软中断的处理函数 `blk_done_softirq`（`block/blk-mq.c:1245`）注册在
-`block/blk-mq.c:5372`：
+软中断的处理函数 `blk_done_softirq`（`block/blk-mq.c:blk_done_softirq`）注册在
+`block/blk-mq.c:blk_mq_init`：
 
 ```c
 // block/blk-mq.c:1245-1259
@@ -1263,7 +1263,7 @@ static void __blk_mq_complete_request_remote(void *data)
 >
 > **提示**：`blk_mq_complete_request_remote` 返回 `true` 的含义是
 > 「这个 request 已经交给块层了，你别再碰它」。
-> NVMe 就是这么做的：`nvme_try_complete_req`（`drivers/nvme/host/nvme.h:835`）
+> NVMe 就是这么做的：`nvme_try_complete_req`（`drivers/nvme/host/nvme.h:nvme_try_complete_req`）
 > 直接返回 `blk_mq_complete_request_remote(req)` 的结果，
 > `nvme_handle_cqe` 里只有它返回 `false` 时才自己把请求完成掉。
 > 如果在这里返回 `true` 又顺手调一次 `blk_mq_end_request`，
@@ -1271,7 +1271,7 @@ static void __blk_mq_complete_request_remote(void *data)
 
 ### 部分完成：`blk_update_request`
 
-`blk_mq_end_request`（`block/blk-mq.c:1165`）：
+`blk_mq_end_request`（`block/blk-mq.c:blk_mq_end_request`）：
 
 ```c
 // block/blk-mq.c:1139-1171
@@ -1310,11 +1310,11 @@ void blk_mq_end_request(struct request *rq, blk_status_t error)
 EXPORT_SYMBOL(blk_mq_end_request);
 ```
 
-它先调 `blk_update_request`（`block/blk-mq.c:974`）——
+它先调 `blk_update_request`（`block/blk-mq.c:blk_update_request`）——
 这个函数处理的是**部分完成**：设备可能只搬完了一部分数据就报错，
 这时 request 里还剩数据没搬完，要保留 request 继续用。
 
-全部完成时走 `blk_complete_request`（`block/blk-mq.c:905`）：
+全部完成时走 `blk_complete_request`（`block/blk-mq.c:blk_complete_request`）：
 
 ```c
 // block/blk-mq.c:905-950
@@ -1374,8 +1374,8 @@ static void blk_complete_request(struct request *req)
 ## 8.7 NVMe 实例：从 request 到 SQE
 
 这一节把上面抽象的流程落到一个具体驱动上。NVMe 的命令结构在这棵树里叫
-`struct nvme_command`（`include/linux/nvme.h:1992`），
-完成结构叫 `struct nvme_completion`（`include/linux/nvme.h:2252`）。
+`struct nvme_command`（`include/linux/nvme.h:nvme_command`），
+完成结构叫 `struct nvme_completion`（`include/linux/nvme.h:nvme_completion`）。
 
 ### 队列是怎么建起来的
 
@@ -1388,7 +1388,7 @@ flowchart TD
     E --> F["nvme_setup_irqs<br/>drivers/nvme/host/pci.c:3130"]
 ```
 
-`nvme_alloc_io_tag_set`（`drivers/nvme/host/core.c:5090`）决定队列深度：
+`nvme_alloc_io_tag_set`（`drivers/nvme/host/core.c:nvme_alloc_io_tag_set`）决定队列深度：
 
 ```c
 // drivers/nvme/host/core.c:5090-5116
@@ -1422,10 +1422,10 @@ int nvme_alloc_io_tag_set(struct nvme_ctrl *ctrl, struct blk_mq_tag_set *set,
 ```
 
 `set->queue_depth = min_t(unsigned, ctrl->sqsize, BLK_MQ_MAX_DEPTH - 1);`
-（`drivers/nvme/host/core.c:5098`）—— 控制器上报的 SQ 大小和内核上限取小。
-`BLK_MQ_MAX_DEPTH` 是 10240（`include/linux/blk-mq.h:717`）。
+（`drivers/nvme/host/core.c:nvme_alloc_io_tag_set`）—— SQ 大小与内核上限取小。
+`BLK_MQ_MAX_DEPTH` 是 10240（`include/linux/blk-mq.h`）。
 
-`nvme_pci_map_queues`（`drivers/nvme/host/pci.c:692`）决定「几条硬件队列、每条映射到哪些 CPU」：
+`nvme_pci_map_queues`（`drivers/nvme/host/pci.c:nvme_pci_map_queues`）决定「几条硬件队列、每条映射到哪些 CPU」：
 
 ```c
 // drivers/nvme/host/pci.c:692-719
@@ -1459,12 +1459,12 @@ static void nvme_pci_map_queues(struct blk_mq_tag_set *set)
 }
 ```
 
-建队列时会给每条 I/O 队列配中断，`queue_request_irq`（`drivers/nvme/host/pci.c:2403`）
+建队列时会给每条 I/O 队列配中断，`queue_request_irq`（`drivers/nvme/host/pci.c:queue_request_irq`）
 负责向 PCI 层申请中断向量。
 
 ### 提交一个请求
 
-请求进入驱动后的第一站是 `nvme_queue_rq`（`drivers/nvme/host/pci.c:1663`）：
+请求进入驱动后的第一站是 `nvme_queue_rq`（`drivers/nvme/host/pci.c:nvme_queue_rq`）：
 
 ```c
 // drivers/nvme/host/pci.c:1663-1690
@@ -1500,7 +1500,7 @@ static blk_status_t nvme_queue_rq(struct blk_mq_hw_ctx *hctx,
 
 三步走：
 
-1. `nvme_prep_rq`（`drivers/nvme/host/pci.c:1626`）—— 填命令、映射数据段：
+1. `nvme_prep_rq`（`drivers/nvme/host/pci.c:nvme_prep_rq`）—— 填命令、映射数据段：
 
 ```c
 // drivers/nvme/host/pci.c:1626-1660
@@ -1541,8 +1541,8 @@ out_free_cmd:
 	return ret;
 ```
 
-   里面 `nvme_setup_cmd`（`drivers/nvme/host/core.c:1107`）决定读写命令的具体字段，
-   `nvme_setup_rw`（`drivers/nvme/host/core.c:1016`）填 LBA 和长度：
+   里面 `nvme_setup_cmd`（`drivers/nvme/host/core.c:nvme_setup_cmd`）决定读写命令的具体字段，
+   `nvme_setup_rw`（`drivers/nvme/host/core.c:nvme_setup_rw`）填 LBA 和长度：
 
 ```c
 // drivers/nvme/host/core.c:1016-1058
@@ -1591,13 +1591,13 @@ static inline blk_status_t nvme_setup_rw(struct nvme_ns *ns,
 	cmnd->rw.lbatm = 0;
 ```
 
-   `nvme_map_data`（`drivers/nvme/host/pci.c:1469`）则负责把内存段翻译成
+   `nvme_map_data`（`drivers/nvme/host/pci.c:nvme_map_data`）则负责把内存段翻译成
    PRP（Page Reference Pointer）或 SGL（Scatter Gather List）。
 
-2. `nvme_sq_copy_cmd`（`drivers/nvme/host/pci.c:742`）—— 把 `struct nvme_command`
+2. `nvme_sq_copy_cmd`（`drivers/nvme/host/pci.c:nvme_sq_copy_cmd`）—— 把 `struct nvme_command`
    写进提交队列的 CQ 里。
 
-3. `nvme_write_sq_db`（`drivers/nvme/host/pci.c:724`）—— **敲门铃**：
+3. `nvme_write_sq_db`（`drivers/nvme/host/pci.c:nvme_write_sq_db`）—— **敲门铃**：
 
 ```c
 // drivers/nvme/host/pci.c:724-740
@@ -1626,13 +1626,13 @@ static inline void nvme_write_sq_db(struct nvme_queue *nvmeq, bool write_sq)
 
 > **提示**：NVMe 有一个「doorbell 写缓冲」（`q->dbbuf`）机制，
 > 目的是合并多次门铃写。`nvme_dbbuf_update_and_check_event` 就是它的一部分
-> （见 `drivers/nvme/host/pci.c:1773` 的 `nvme_ring_cq_doorbell`）。
+> （见 `drivers/nvme/host/pci.c:nvme_ring_cq_doorbell` 的 `nvme_ring_cq_doorbell`）。
 > 排查「NVMe 性能上不去」时，`/sys/kernel/debug/block/nvme0n1/` 下的
 > `nvme` 子目录能看出门铃写被合并了多少次。
 
 ### 完成一个请求
 
-设备把结果写进完成队列（CQ），然后拉中断。`nvme_irq`（`drivers/nvme/host/pci.c:1862`）：
+设备把结果写进完成队列（CQ），然后拉中断。`nvme_irq`（`drivers/nvme/host/pci.c:nvme_irq`）：
 
 ```c
 // drivers/nvme/host/pci.c:1862-1873
@@ -1650,8 +1650,8 @@ static irqreturn_t nvme_irq(int irq, void *data)
 }
 ```
 
-`nvme_poll_cq`（`drivers/nvme/host/pci.c:1841`）循环取 CQE，
-`nvme_handle_cqe`（`drivers/nvme/host/pci.c:1789`）：
+`nvme_poll_cq`（`drivers/nvme/host/pci.c:nvme_poll_cq`）循环取 CQE，
+`nvme_handle_cqe`（`drivers/nvme/host/pci.c:nvme_handle_cqe`）：
 
 ```c
 // drivers/nvme/host/pci.c:1789-1822
@@ -1691,8 +1691,8 @@ static inline void nvme_handle_cqe(struct nvme_queue *nvmeq,
 	if (!nvme_try_complete_req(req, cqe->status, cqe->result) &&
 ```
 
-用 `command_id` 反查 request —— `nvme_find_rq`（`drivers/nvme/host/nvme.h:700`）
-在 tag 数组里查。查到之后调 `nvme_complete_rq`（`drivers/nvme/host/core.c:513`）：
+用 `command_id` 反查 request —— `nvme_find_rq`（`drivers/nvme/host/nvme.h:nvme_find_rq`）
+在 tag 数组里查。查到之后调 `nvme_complete_rq`（`drivers/nvme/host/core.c:nvme_complete_rq`）：
 
 ```c
 // drivers/nvme/host/core.c:474-511
@@ -1736,9 +1736,9 @@ static void __nvme_complete_rq(struct request *req)
 }
 ```
 
-往下是 `nvme_complete_rq`（`drivers/nvme/host/core.c:513`）→
-`__nvme_complete_rq`（`drivers/nvme/host/core.c:474`）→
-`nvme_end_req`（`drivers/nvme/host/core.c:466`）→
+往下是 `nvme_complete_rq`（`drivers/nvme/host/core.c:nvme_complete_rq`）→
+`__nvme_complete_rq`（同文件）→
+`nvme_end_req`（`drivers/nvme/host/core.c:nvme_end_req`）→
 `blk_mq_end_request`，回到 8.6 那条完成路径。
 
 注意这条路径**不经过** `blk_mq_complete_request`：
@@ -1746,7 +1746,7 @@ NVMe 在处理 CQE 时已经自己判断过要不要远程完成
 （就是刚才那个 `nvme_try_complete_req`），
 所以它直接调 `blk_mq_end_request` 把活干完。
 
-> **注意**：CQE 的读取顺序有个坑。`nvme_cqe_pending`（`drivers/nvme/host/pci.c:1766`）
+> **注意**：CQE 的读取顺序有个坑。`nvme_cqe_pending`（`drivers/nvme/host/pci.c:nvme_cqe_pending`）
 > **先只读 phase 位**判断这一格有没有新完成项，确认有了才读其余字段 ——
 > 否则会读到设备正在写的半成品。注释写得很明确：
 > 「We read the CQE phase first to check if the rest of the entry is valid」。
@@ -1759,8 +1759,8 @@ NVMe 在处理 CQE 时已经自己判断过要不要远程完成
 | --- | --- |
 | 硬件队列 `hctx` | 一对 SQ / CQ（`struct nvme_queue`） |
 | `hctx->tags` | NVMe 的 `tagset.tags[qid-1]` |
-| `queue_rq` 回调 | `nvme_queue_rq`（`drivers/nvme/host/pci.c:1663`） |
-| `complete` 回调 | `nvme_pci_complete_rq`（`drivers/nvme/host/pci.c:1754`） |
+| `queue_rq` 回调 | `nvme_queue_rq`（`drivers/nvme/host/pci.c:nvme_queue_rq`） |
+| `complete` 回调 | `nvme_pci_complete_rq`（`drivers/nvme/host/pci.c:nvme_pci_complete_rq`） |
 | 「下发请求」 | 写 SQ + 敲 SQ 门铃 |
 | 「请求完成」 | 读 CQE |
 | 中断 | `nvme_irq` / `nvme_irq_check`（轮询模式下没有） |
@@ -1769,7 +1769,7 @@ NVMe 在处理 CQE 时已经自己判断过要不要远程完成
 
 ### `/sys/block/<dev>/stat`
 
-设备统计在 `block/genhd.c:1066`：
+设备统计在 `block/genhd.c:part_stat_show`：
 
 ```c
 // block/genhd.c:1066-1108
@@ -1846,8 +1846,8 @@ ssize_t part_stat_show(struct device *dev,
 ### blk-mq 的 debugfs
 
 blk-mq 自己的调试信息在 `/sys/kernel/debug/block/<disk_name>/` 下
-（debugfs 根在 `block/blk-core.c:1334` 创建，每个磁盘的目录在
-`block/blk-sysfs.c:968`）：
+（debugfs 根在 `block/blk-core.c:blk_dev_init` 创建，每个磁盘的目录在
+`block/blk-sysfs.c:blk_register_queue`）：
 
 ```c
 // block/blk-mq-debugfs.c:601-622
@@ -1885,7 +1885,7 @@ static const struct blk_mq_debugfs_attr blk_mq_debugfs_ctx_attrs[] = {
 
 硬件队列目录下最常看的几个：
 
-这些文件在 `block/blk-mq-debugfs.c:601` 一带注册：
+这些文件在 `block/blk-mq-debugfs.c:blk_mq_debugfs_hctx_attrs` 一带注册：
 
 | 文件 | 看什么 |
 | --- | --- |
@@ -1929,17 +1929,17 @@ $ blkparse /tmp/trace.dat | head -20
 
 | 断点 | 位置 | 看什么 |
 | --- | --- | --- |
-| `submit_bio` | `block/blk-core.c:960` | bio 从哪来、`bi_opf` 是什么 |
-| `__bio_split_to_limits` | `block/blk.h:445` | bio 为什么要拆、拆成几段 |
-| `blk_mq_bio_to_request` | `block/blk-mq.c:2678` | 翻译出来的 `rq->sector` / `nr_bytes` |
-| `blk_mq_insert_request` | `block/blk-mq.c:2616` | 有没有电梯、进了哪条队列 |
-| `blk_mq_run_hw_queue` | `block/blk-mq.c:2345` | 哪个 hctx 在派发 |
-| `blk_mq_dispatch_rq_list` | `block/blk-mq.c:2109` | 派了几个、驱动返回了什么 |
-| `blk_mq_prep_dispatch_rq` | `block/blk-mq.c:2038` | tag 够不够、预算够不够 |
-| `nvme_queue_rq` | `drivers/nvme/host/pci.c:1663` | SQE 长什么样 |
-| `nvme_handle_cqe` | `drivers/nvme/host/pci.c:1789` | CQE 的状态码 |
-| `blk_update_request` | `block/blk-mq.c:974` | 完成了几字节、还剩多少 |
-| `bio_endio` | `block/bio.c:1863` | 数据交还给上层了 |
+| `submit_bio` | `block/blk-core.c:submit_bio` | bio 从哪来、`bi_opf` 是什么 |
+| `__bio_split_to_limits` | `block/blk.h:bio_may_need_split` | bio 为什么要拆、拆成几段 |
+| `blk_mq_bio_to_request` | `block/blk-mq.c:blk_mq_bio_to_request` | 翻译出来的 `rq->sector` / `nr_bytes` |
+| `blk_mq_insert_request` | `block/blk-mq.c:blk_mq_insert_request` | 有没有电梯、进了哪条队列 |
+| `blk_mq_run_hw_queue` | `block/blk-mq.c:blk_mq_run_hw_queue` | 哪个 hctx 在派发 |
+| `blk_mq_dispatch_rq_list` | `block/blk-mq.c:blk_mq_dispatch_rq_list` | 派了几个、驱动返回了什么 |
+| `blk_mq_prep_dispatch_rq` | `block/blk-mq.c:blk_mq_prep_dispatch_rq` | tag 够不够、预算够不够 |
+| `nvme_queue_rq` | `drivers/nvme/host/pci.c:nvme_queue_rq` | SQE 长什么样 |
+| `nvme_handle_cqe` | `drivers/nvme/host/pci.c:nvme_handle_cqe` | CQE 的状态码 |
+| `blk_update_request` | `block/blk-mq.c:blk_update_request` | 完成了几字节、还剩多少 |
+| `bio_endio` | `block/bio.c:bio_endio` | 数据交还给上层了 |
 
 ```gdb
 (gdb) break submit_bio
@@ -1950,7 +1950,7 @@ $ blkparse /tmp/trace.dat | head -20
 > end
 ```
 
-> **提示**：`blk_mq_prep_dispatch_rq`（`block/blk-mq.c:2038`）是排查
+> **提示**：`blk_mq_prep_dispatch_rq`（`block/blk-mq.c:blk_mq_prep_dispatch_rq`）是排查
 > 「请求发不出去」的最佳断点 —— 它会告诉你请求是因为没 tag、没预算、
 > 还是因为队列被 quiesce 而卡住：
 
@@ -1969,20 +1969,20 @@ $ blkparse /tmp/trace.dat | head -20
 
 1. **bio 和 request 是两套坐标系，靠一个函数翻译。**
    bio 站在内存侧（页 + 偏移 + 长度），request 站在设备侧（扇区 + 长度），
-   `blk_mq_bio_to_request`（`block/blk-mq.c:2678`）负责翻译。
-   拆分在前（`block/blk-mq.c:3181`），翻译在后。
+   `blk_mq_bio_to_request`（`block/blk-mq.c:blk_mq_bio_to_request`）负责翻译。
+   拆分在前（`block/blk-mq.c:blk_mq_submit_bio`），翻译在后。
 2. **blk-mq 是队列框架，不是调度器。**
    它把每 CPU 的软件队列映射到少数硬件队列上（`blk_mq_map_swqueue`，
-   `block/blk-mq.c:4199`），派发链是
+   `block/blk-mq.c:blk_mq_map_swqueue`），派发链是
    `blk_mq_run_hw_queue` → `blk_mq_sched_dispatch_requests` →
    `blk_mq_dispatch_rq_list` → `q->mq_ops->queue_rq`。
    真正的「排什么顺序」由可选的 elevator 决定，
    而这棵树里 `mq-deadline` **只在单硬件队列或共享 tag 时才被挂上**
-   （`block/elevator.c:752`）。
+   （`block/elevator.c:elevator_set_default`）。
 3. **完成路径和提交路径一样重要，而且更容易被忽略。**
-   `blk_mq_complete_request`（`block/blk-mq.c:1342`）先判断要不要跨 CPU 完成，
-   跨 CPU 时靠 `BLOCK_SOFTIRQ`（`block/blk-mq.c:5372`）把请求交回原 CPU；
-   最后由 `blk_complete_request`（`block/blk-mq.c:905`）遍历 bio 链，
+   `blk_mq_complete_request`（`block/blk-mq.c:blk_mq_complete_request`）先判断要不要跨 CPU 完成，
+   跨 CPU 时靠 `BLOCK_SOFTIRQ`（`block/blk-mq.c:blk_mq_init`）把请求交回原 CPU；
+   最后由 `blk_complete_request`（`block/blk-mq.c:blk_complete_request`）遍历 bio 链，
    逐个 `bio_endio` 把数据还给页缓存。
 
 ## 8.10 v7.4 变化对照表
@@ -1992,22 +1992,22 @@ $ blkparse /tmp/trace.dat | head -20
 
 | 老文章里的说法 | 这棵树里的实际情况 |
 | --- | --- |
-| `blk_mq_map_request()` 把请求挂到硬件队列上 | 函数**不存在**；现在由 `blk_mq_map_swqueue`（`block/blk-mq.c:4199`）和 `blk_mq_map_queue_type`（`block/blk-mq.h:83`）负责映射 |
-| `__blk_mq_dispatch()` 是派发主函数 | 函数**不存在**；派发入口是 `blk_mq_sched_dispatch_requests`（`block/blk-mq-sched.c:317`）和 `blk_mq_dispatch_rq_list`（`block/blk-mq.c:2109`） |
-| `blk_mq_sched_dispatch_requests()` 在 `block/blk-mq.c` 里 | 它在**单独的文件** `block/blk-mq-sched.c:317`（这个文件 v4.10 才出现，见 `bd166ef183c2`） |
-| `blk_mq_tag_to_tag()` 查 tag | 叫 `blk_mq_tag_to_rq`（`include/linux/blk-mq.h:797`），返回的是 request 指针 |
-| `blk_finish_request()` 收尾 | 叫 `blk_mq_finish_request`（`block/blk-mq.c:802`），而且是**静态**函数 |
-| `blk_mq_complete_rq()` 完成请求 | 叫 `blk_mq_complete_request`（`block/blk-mq.c:1342`）；`blk_mq_complete_rq` 不存在 |
-| `bio_alloc_init()` 分配并初始化 bio | 拆成两步：`bio_alloc_bioset`（`block/bio.c:555`）取、`bio_init`（`block/bio.c:217`）初始化 |
-| 调度器 tag 就是驱动 tag | **两级 tag**：`hctx->tags`（派发时分配）和 `hctx->sched_tags`（分配 request 时分配），见 `include/linux/blk-mq.h:422`、`include/linux/blk-mq.h:428` |
-| `elevator_init(q, name)` 挂电梯 | 现在是 `elevator_set_default`（`block/elevator.c:729`）+ `elevator_type` 注册表（`block/elevator.c:498`） |
-| 默认一定挂 `mq-deadline` | **只在 `nr_hw_queues == 1` 或共享 tag 时才挂**（`block/elevator.c:752`）；多队列 NVMe 默认无电梯 |
-| `nvme_map_irq()` 给队列配中断 | 叫 `queue_request_irq`（`drivers/nvme/host/pci.c:2403`）；`nvme_map_irq` 不存在 |
-| `nvme_pci_alloc_queue()` 分配队列 | 叫 `nvme_alloc_queue`（`drivers/nvme/host/pci.c:2368`）+ `nvme_create_queue`（`drivers/nvme/host/pci.c:2456`） |
-| NVMe 的命令结构叫 `nvme_sqe` / `nvme_cqe` | 这棵树里叫 `struct nvme_command`（`include/linux/nvme.h:1992`）和 `struct nvme_completion`（`include/linux/nvme.h:2252`） |
-| `struct request` 里有 `int cpu` 字段 | 换成了 `struct blk_mq_hw_ctx *mq_hctx`（`include/linux/blk-mq.h:108`） |
-| `struct request` 里有 `cmd_type` / `cmd_flags` | 拆成 `cmd_flags`（`blk_opf_t`）和 `rq_flags`（`req_flags_t`）（`include/linux/blk-mq.h:110`、`include/linux/blk-mq.h:111`） |
-| `struct bio` 有 `bi_error`、`bi_phys_segments`、`bi_seg_front_size` | 全部没了：错误走 `bi_status`（`include/linux/blk_types.h:220`），段数由 `bi_bvec_gap_bit` 和 request 的 `nr_phys_segments` 承担 |
+| `blk_mq_map_request()` 把请求挂到硬件队列上 | 函数**不存在**；现在由 `blk_mq_map_swqueue`（`block/blk-mq.c:blk_mq_map_swqueue`）和 `blk_mq_map_queue_type`（`block/blk-mq.h:blk_mq_map_queue_type`）负责映射 |
+| `__blk_mq_dispatch()` 是派发主函数 | 函数**不存在**；派发入口是 `blk_mq_sched_dispatch_requests`（`block/blk-mq-sched.c:blk_mq_sched_dispatch_requests`）和 `blk_mq_dispatch_rq_list`（`block/blk-mq.c:blk_mq_dispatch_rq_list`） |
+| `blk_mq_sched_dispatch_requests()` 在 `block/blk-mq.c` 里 | 它在**单独的文件** `block/blk-mq-sched.c`（函数同上；这个文件 v4.10 才出现，见 `bd166ef183c2`） |
+| `blk_mq_tag_to_tag()` 查 tag | 叫 `blk_mq_tag_to_rq`（`include/linux/blk-mq.h:blk_mq_tag_to_rq`），返回的是 request 指针 |
+| `blk_finish_request()` 收尾 | 叫 `blk_mq_finish_request`（`block/blk-mq.c:blk_mq_finish_request`），而且是**静态**函数 |
+| `blk_mq_complete_rq()` 完成请求 | 叫 `blk_mq_complete_request`（`block/blk-mq.c:blk_mq_complete_request`）；`blk_mq_complete_rq` 不存在 |
+| `bio_alloc_init()` 分配并初始化 bio | 拆成两步：`bio_alloc_bioset`（`block/bio.c:bio_alloc_bioset`）取、`bio_init`（`block/bio.c:bio_init`）初始化 |
+| 调度器 tag 就是驱动 tag | **两级 tag**：`hctx->tags`（派发时分配）和 `hctx->sched_tags`（分配 request 时分配），见 `include/linux/blk-mq.h:blk_mq_hw_ctx`、`include/linux/blk-mq.h:sched_tags` |
+| `elevator_init(q, name)` 挂电梯 | 现在是 `elevator_set_default`（`block/elevator.c:elevator_set_default`）+ `elevator_type` 注册表（`block/elevator.c:elevator_type`） |
+| 默认一定挂 `mq-deadline` | **只在 `nr_hw_queues == 1` 或共享 tag 时才挂**（同上）；多队列 NVMe 默认无电梯 |
+| `nvme_map_irq()` 给队列配中断 | 叫 `queue_request_irq`（`drivers/nvme/host/pci.c:queue_request_irq`）；`nvme_map_irq` 不存在 |
+| `nvme_pci_alloc_queue()` 分配队列 | 叫 `nvme_alloc_queue`（`drivers/nvme/host/pci.c:nvme_alloc_queue`）+ `nvme_create_queue`（`drivers/nvme/host/pci.c:nvme_create_queue`） |
+| NVMe 的命令结构叫 `nvme_sqe` / `nvme_cqe` | 这棵树里叫 `struct nvme_command`（`include/linux/nvme.h:nvme_command`）和 `struct nvme_completion`（`include/linux/nvme.h:nvme_completion`） |
+| `struct request` 里有 `int cpu` 字段 | 换成了 `struct blk_mq_hw_ctx *mq_hctx`（`include/linux/blk-mq.h:mq_hctx`） |
+| `struct request` 里有 `cmd_type` / `cmd_flags` | 拆成 `cmd_flags`（`blk_opf_t`）和 `rq_flags`（`req_flags_t`）（`include/linux/blk-mq.h:cmd_flags`、`include/linux/blk-mq.h:rq_flags`） |
+| `struct bio` 有 `bi_error`、`bi_phys_segments`、`bi_seg_front_size` | 全部没了：错误走 `bi_status`（`include/linux/blk_types.h:bio`），段数由 `bi_bvec_gap_bit` 和 request 的 `nr_phys_segments` 承担 |
 | 块层 I/O 调度器并进了 `kernel/sched/fair.c` | **从来没有并进去**；`kernel/sched/fair.c` 里 `blk` 出现 0 次，块层调度器是独立的 elevator 机制（`block/elevator.c`） |
 
 **读老文章的心法**：块层的**大框架**（bio → request → blk-mq → 驱动 → 完成）

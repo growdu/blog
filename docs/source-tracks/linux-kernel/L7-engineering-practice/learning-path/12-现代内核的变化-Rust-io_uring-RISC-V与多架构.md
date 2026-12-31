@@ -175,7 +175,7 @@ pub trait Module: Sized + Sync + Send {
 }
 ```
 
-对照 C 侧的写法（`include/linux/module.h` 第 80 行起）：
+对照 C 侧的写法（`include/linux/module.h:module_init`）：
 
 ```c
 // include/linux/module.h:80-89
@@ -257,8 +257,8 @@ let global_asm = format!(
 也就是说：**Rust 模块在内核里的启动时序，跟 C 模块是同一套机制**。
 
 **第四步：生成 `ModuleMetadata` impl**，把 `THIS_MODULE` 指针绑到 Rust 类型上。
-`rust/kernel/module.rs` 第 41 行起的 `pub trait ModuleMetadata` 就是这个契约，
-`THIS_MODULE` 的类型是 `ThisModule`（`rust/kernel/module.rs` 第 59 行）。
+`rust/kernel/module.rs:ModuleMetadata` 就是这个契约，
+`THIS_MODULE` 的类型是 `rust/kernel/module.rs:ThisModule`。
 
 于是整个「Rust 模块 → 内核」的链路是：
 
@@ -277,14 +277,14 @@ let global_asm = format!(
 
 | 维度 | 用户态 Rust | 内核 Rust | 树里哪里写着 |
 | --- | --- | --- | --- |
-| 标准库 | `std`（有 `Vec`/`String`/`Box`/线程/文件/网络） | **只能 `core`**，没有 `std` | `rust/kernel/lib.rs` 第 14 行 |
+| 标准库 | `std`（有 `Vec`/`String`/`Box`/线程/文件/网络） | **只能 `core`**，没有 `std` | `rust/kernel/lib.rs:no_std` |
 | 分配器 | 全局堆分配器（`malloc`） | **必须用内核的分配器**，且分 slab / vmalloc 等多档 | `rust/kernel/alloc.rs`、`rust/kernel/alloc/kbox.rs` |
-| panic | 默认 unwind，可以 `catch_unwind` | **不能 unwind**，直接 `BUG()` | `rust/kernel/lib.rs` 第 181–187 行 |
+| panic | 默认 unwind，可以 `catch_unwind` | **不能 unwind**，直接 `BUG()` | `rust/kernel/lib.rs:panic` |
 | 线程 | `std::thread` | 只能创建内核线程，且受 `kthread` 规则约束 | `rust/kernel/task.rs` |
 | 可见性 | 随便看 | 受 `EXPORT_SYMBOL` 限制 | `rust/exports.c` |
-| 编译器特性 | 随便用 nightly 特性 | 只能用白名单里的四个 | `scripts/Makefile.build` 第 342 行 |
+| 编译器特性 | 随便用 nightly 特性 | 只能用白名单里的四个 | `scripts/Makefile.build:rust_allowed_features` |
 
-先看 `no_std`。`rust/kernel/lib.rs` 第 14 行就一句：
+先看 `no_std`。`rust/kernel/lib.rs:no_std` 就一句：
 
 ```rust
 // rust/kernel/lib.rs:14-14
@@ -369,7 +369,7 @@ rust_common_cmd = \
 ```
 
 注意 `-Zcrate-attr=no_std` —— **不是每个 crate 自己写 `#![no_std]`，构建系统统一注入**。
-这一条比 `rust/kernel/lib.rs` 第 14 行更根本：连 `rust/macros/` 这种过程宏 crate 也被强制 `no_std`。
+这一条比 `rust/kernel/lib.rs:no_std` 更根本：连 `rust/macros/` 这种过程宏 crate 也被强制 `no_std`。
 
 ### 12.2.5 `rust/helpers/` 与 `rust/bindings/`：C 与 Rust 的两个交界面
 
@@ -413,7 +413,7 @@ rust_helper_atomic_read(const atomic_t *v)
 69 个 `.c` 文件覆盖了原子操作、位图、链表、字符串、同步原语等等。
 
 每个 helper 都带 `__rust_helper` 标记，编译时会被 special-case 处理
-（`rust/Makefile` 第 20–22 行明确关掉了 `-Wmissing-prototypes` 警告）。
+（`rust/Makefile:CFLAGS_REMOVE_helpers` 明确关掉了 `-Wmissing-prototypes` 警告）。
 
 ### 12.2.6 树里已经有真实 Rust 实现的地方
 
@@ -443,9 +443,9 @@ macro_rules! module_pci_driver {
 }
 ```
 
-同族的还有 `module_platform_driver!`（`rust/kernel/platform.rs` 第 156 行）、
-`module_auxiliary_driver!`（`rust/kernel/auxiliary.rs` 第 127 行）、
-`module_i2c_driver!`（`rust/kernel/i2c.rs` 第 243 行）。
+同族的还有 `rust/kernel/platform.rs:module_platform_driver`、
+`rust/kernel/auxiliary.rs:module_auxiliary_driver`、
+`rust/kernel/i2c.rs:module_i2c_driver`。
 
 ### 12.2.7 渐进路线：不是整棵树重写
 
@@ -675,9 +675,9 @@ io_uring 只有三个系统调用，其余一切都是内存操作。
 
 | 系统调用 | 在哪 | 干什么 |
 | --- | --- | --- |
-| `io_uring_setup(entries, params)` | `io_uring/io_uring.c` 第 3404 行 | 建 ring：分配内核结构、mmap 共享内存、回填 `params` |
-| `io_uring_enter(fd, to_submit, min_complete, flags, argp, argsz)` | `io_uring/io_uring.c` 第 2852 行 | 提交请求 / 等完成 / 唤醒 SQPOLL 线程 |
-| `io_uring_register(fd, opcode, arg, nr_args)` | `io_uring/register.c` 第 1081 行 | 注册固定文件、固定缓冲、事件 fd、BPF 过滤器等 |
+| `io_uring_setup(entries, params)` | `io_uring/io_uring.c:io_uring_setup` | 建 ring：分配内核结构、mmap 共享内存、回填 `params` |
+| `io_uring_enter(fd, to_submit, min_complete, flags, argp, argsz)` | `io_uring/io_uring.c:io_uring_enter` | 提交请求 / 等完成 / 唤醒 SQPOLL 线程 |
+| `io_uring_register(fd, opcode, arg, nr_args)` | `io_uring/register.c:io_uring_register` | 注册固定文件、固定缓冲、事件 fd、BPF 过滤器等 |
 
 `io_uring_setup` 的入口极短：
 
@@ -712,17 +712,17 @@ SYSCALL_DEFINE6(io_uring_enter, unsigned int, fd, u32, to_submit,
 		return -EINVAL;
 ```
 
-`io_uring_enter` 里有三条分支（`io_uring/io_uring.c` 第 2886 行起）：
+`io_uring_enter` 里有三条分支（`io_uring/io_uring.c:io_uring_enter`）：
 
 | 条件 | 行为 |
 | --- | --- |
 | `ctx->flags & IORING_SETUP_SQPOLL` | 不真正提交，只负责**唤醒 SQPOLL 线程**，或等 SQ 环不再满（`io_sqpoll_wait_sq()`） |
-| `to_submit` 非零且非 SQPOLL | 加锁后调 `io_submit_sqes()`（`io_uring/io_uring.c` 第 2177 行）真正提交 |
+| `to_submit` 非零且非 SQPOLL | 加锁后调 `io_submit_sqes()`（`io_uring/io_uring.c:io_submit_sqes`）真正提交 |
 | `flags & IORING_ENTER_GETEVENTS` | 走 `io_cqring_wait()` 等完成事件 |
 
 环里放 4 个 SQE，enter 就一定提交 4 个吗？[提交环消费](/labs/linux-kernel/#io_uring)对照普通 ring 与 SQPOLL 两条路。
 
-`io_uring_register` 是个大分发器，`__io_uring_register()`（`io_uring/register.c` 第 800 行）
+`io_uring_register` 是个大分发器，`__io_uring_register()`（`io_uring/register.c:__io_uring_register`）
 里一个 switch 覆盖了 38 个注册 opcode：
 
 ```c
@@ -891,7 +891,7 @@ opcode 家族可以按「操作对象」分成几组：
 
 ### 12.3.5 三种「提交模式」：LINK、HARDLINK、固定资源
 
-`IOSQE_*` 标志位（`include/uapi/linux/io_uring.h` 第 158 行起）里，
+`IOSQE_*` 标志位（`include/uapi/linux/io_uring.h:IOSQE_FIXED_FILE`）里，
 最有用的是这几个：
 
 ```c
@@ -922,7 +922,7 @@ opcode 家族可以按「操作对象」分成几组：
 **固定文件（fixed file）**：`IORING_REGISTER_FILES` 一次注册一批 fd，
 之后 SQE 里写 `sqe->fd = 下标` 并置 `IOSQE_FIXED_FILE`。
 省掉的是「每次操作都做一遍 fd → `struct file` 的查找」。
-注册代码在 `io_uring/rsrc.c`（`io_sqe_files_register`，第 676 行）。
+注册代码在 `io_uring/rsrc.c:io_sqe_files_register`。
 
 **注册缓冲（registered buffer）**：`IORING_REGISTER_BUFFERS` 一次把一批用户页
 登记进内核，之后用 `IORING_OP_READ_FIXED` / `WRITE_FIXED`。
@@ -952,13 +952,13 @@ int __io_import_reg_buf(struct io_kiocb *req, struct iov_iter *iter,
 **注意 `node->buf` 已经在注册时就映射好了** —— 这正是省开销的地方。
 
 另一条路线是 provided buffer（`IORING_OP_PROVIDE_BUFFERS`，
-`io_uring/kbuf.c` 第 515 行的 `io_provide_buffers_prep`）：
+`io_uring/kbuf.c:io_provide_buffers_prep`）：
 内核维护一个缓冲池，SQE 不用带地址，内核自己挑一个出来。
 这是 5.19 之后才有的、更彻底的方案。
 
 ### 12.3.6 SQPOLL：内核线程替你轮询队列
 
-`IORING_SETUP_SQPOLL`（`include/uapi/linux/io_uring.h` 第 176 行）会**创建一个内核线程**，
+`IORING_SETUP_SQPOLL`（`include/uapi/linux/io_uring.h:IORING_SETUP_SQPOLL`）会**创建一个内核线程**，
 专门盯着 SQ 环：
 
 ```c
@@ -975,7 +975,7 @@ static int io_sq_thread(void *data)
 	if (!current->io_uring) {
 ```
 
-这个线程的名字是 `iou-sqp-<pid>`（`io_uring/sqpoll.c` 第 320 行），
+这个线程的名字是 `iou-sqp-<pid>`（`io_uring/sqpoll.c:io_sq_thread`），
 它在 `while (1)` 里不停地：看 SQ 尾指针有没有新 SQE → 有就取出来执行 → 写 CQE。
 
 **收益**：提交请求**完全不需要系统调用**。用户态写完 SQE、推进 tail，
@@ -988,11 +988,11 @@ SQPOLL 线程下一轮就看到了。延迟从「一次陷入 + 一次调度」�
 | **占一个 CPU** | 一个 ring 一个内核线程，空闲时也会 `schedule()` 睡一会儿，但活跃时是实打实占核 |
 | **忙轮询烧电** | 低延迟场景（高频交易、数据库）才划算；普通场景是净亏 |
 | **`sq_thread_idle` 要调** | `params.sq_thread_idle` 决定它空闲多久后进入睡眠，睡眠就有延迟 |
-| **绑核** | `params.sq_thread_cpu` 指定它跑在哪个 CPU 上（`io_uring/sqpoll.c` 第 327 行的 `set_cpus_allowed_ptr`） |
+| **绑核** | `params.sq_thread_cpu` 指定它跑在哪个 CPU 上（`io_uring/sqpoll.c:set_cpus_allowed_ptr`） |
 | **和 `IORING_SETUP_SQ_REWIND` 不兼容** | 头文件里明确写了 SQPOLL 用户态不能改 head/tail |
 
-SQPOLL 的替代品是 `IORING_SETUP_COOP_TASKRUN`（第 190 行）和
-`IORING_SETUP_DEFER_TASKRUN`（第 210 行）：
+SQPOLL 的替代品是 `include/uapi/linux/io_uring.h:IORING_SETUP_COOP_TASKRUN` 和
+`include/uapi/linux/io_uring.h:IORING_SETUP_DEFER_TASKRUN`：
 它们不是「省一次系统调用」，而是**让内核在任务本来就要切换时顺手完成请求**，
 省掉的是「为了完成请求而强制打断用户态」。
 
@@ -1018,11 +1018,11 @@ static int io_wq_worker(void *data)
 	set_task_comm(current, buf);
 ```
 
-worker 线程叫 `iou-wrk-<pid>`。主循环在 `io_uring/io-wq.c` 第 758 行：
+worker 线程叫 `iou-wrk-<pid>`。主循环在 `io_uring/io-wq.c:io_wq_worker`：
 拿活（`io_acct_run_queue`）、干活（`io_worker_handle_work`）、没活就睡。
 
 **什么时候请求会被丢给 io-wq？** 决策点在 `io_uring/io_uring.c` 的 `io_queue_sqe()`
-（第 1787 行）：先尝试直接执行（`io_issue_sqe`），**失败了才 punt 给 io-wq**：
+（`io_uring/io_uring.c:io_queue_sqe`）：先尝试直接执行（`io_issue_sqe`），**失败了才 punt 给 io-wq**：
 
 ```c
 // io_uring/io_uring.c:1787-1802
@@ -1089,11 +1089,11 @@ io_uring 把请求原样递过去。这样一来：
 | 驱动自己解析 cmd 号 | 驱动自己解析 cmd 号（**没变**） |
 | 不能组合 | 可以和 `IO_LINK` 组合成事务 |
 
-对应到 uapi：`include/uapi/linux/io_uring.h` 第 1066 行起有
+对应到 uapi：`include/uapi/linux/io_uring.h:io_uring_socket_op` 前有
 「`IORING_OP_URING_CMD` 在 file 是 socket 时的参数」注释，
-第 335 行有 `IORING_URING_CMD_FIXED`（用注册缓冲）等标志。
+`include/uapi/linux/io_uring.h:IORING_URING_CMD_FIXED`（用注册缓冲）等标志。
 
-`IORING_OP_URING_CMD128` 是它的 128 字节 SQE 版本（`include/uapi/linux/io_uring.h` 第 321 行），
+`IORING_OP_URING_CMD128`（`include/uapi/linux/io_uring.h:IORING_OP_URING_CMD128`）是它的 128 字节 SQE 版本，
 配合 `IORING_SETUP_SQE128` 使用，可以带更大的命令负载。
 
 ### 12.3.9 「减少了什么」：把账算清楚
@@ -1244,12 +1244,12 @@ long __sbi_base_ecall(int fid)
 
 | SBI 扩展 | 干什么 | 代码位置 |
 | --- | --- | --- |
-| `SBI_EXT_TIME` | 设置定时器（时钟中断） | `arch/riscv/kernel/sbi.c` 第 180 行 |
-| `SBI_EXT_IPI` | 核间中断（IPI） | `arch/riscv/kernel/sbi.c` 第 192 行 |
-| `SBI_EXT_RFENCE` | 远程 fence / TLB 刷新 | `arch/riscv/kernel/sbi.c` 第 207 行 |
-| `SBI_EXT_SRST` | 系统复位 | `arch/riscv/kernel/sbi.c` 第 510 行 |
-| `SBI_EXT_FWFT` | 固件特性查询 | `arch/riscv/kernel/sbi.c` 第 333 行 |
-| `SBI_EXT_0_1_CONSOLE_PUTCHAR` | 早期控制台输出 | `arch/riscv/kernel/sbi.c` 第 60 行 |
+| `SBI_EXT_TIME` | 设置定时器（时钟中断） | `arch/riscv/kernel/sbi.c:SBI_EXT_TIME` |
+| `SBI_EXT_IPI` | 核间中断（IPI） | `arch/riscv/kernel/sbi.c:SBI_EXT_IPI` |
+| `SBI_EXT_RFENCE` | 远程 fence / TLB 刷新 | `arch/riscv/kernel/sbi.c:SBI_EXT_RFENCE` |
+| `SBI_EXT_SRST` | 系统复位 | `arch/riscv/kernel/sbi.c:SBI_EXT_SRST` |
+| `SBI_EXT_FWFT` | 固件特性查询 | `arch/riscv/kernel/sbi.c:SBI_EXT_FWFT` |
+| `SBI_EXT_0_1_CONSOLE_PUTCHAR` | 早期控制台输出 | `arch/riscv/kernel/sbi.c:SBI_EXT_0_1_CONSOLE_PUTCHAR` |
 
 **为什么 IPI 和远程 fence 必须经过 SBI？**
 IPI 是「核 A 让核 B 干活」，在 M-mode 固件里实现最自然（固件知道所有 hart）；
@@ -1324,7 +1324,7 @@ M-mode 下固件可以把 hart id 放在 `a0` 里传进来，S-mode 下必须自
 #### 异常入口：`entry.S`
 
 RISC-V 的异常入口在 `arch/riscv/kernel/entry.S`。
-核心是 `handle_exception`（第 128 行），它做三件事：
+核心是 `handle_exception`（`arch/riscv/kernel/entry.S:handle_exception`），它做三件事：
 **切栈 → 存上下文 → 分发**。
 
 存上下文这段是理解「RISC-V 怎么保存寄存器」的关键：
@@ -1374,7 +1374,7 @@ RISC-V 的异常入口在 `arch/riscv/kernel/entry.S`。
 
 `scause` 的最高位区分中断和异常：
 最高位是 1 → 中断 → `call do_irq`；
-最高位是 0 → 异常 → 拿 `scause` 当下标去 `excp_vect_table`（在 `arch/riscv/kernel/entry.S` 第 485 行）查处理函数。
+最高位是 0 → 异常 → 拿 `scause` 当下标去 `excp_vect_table`（在 `arch/riscv/kernel/entry.S:excp_vect_table`）查处理函数。
 
 **对比 x86 的 IDT**：x86 也是「一张表 + 一个下标」，但表项是 `gate_desc`（门描述符），
 里面带门类型、IST 索引、选择子、偏移 —— 信息更多，因为 x86 的异常种类更杂
@@ -1460,7 +1460,7 @@ x86 是最老也最特殊的一个架构。三个标志性文件：
 | 方面 | 文件 | 关键内容 |
 | --- | --- | --- |
 | **异常向量表** | `arch/x86/kernel/idt.c` | `idt_table[IDT_ENTRIES]`，`IDT_ENTRIES` = 256 |
-| **页表** | `arch/x86/mm/pgtable.c`、`arch/x86/mm/init_64.c` | 4 级页表（PGD→PUD→PMD→PTE），`paging_init()` 在 `arch/x86/mm/init_64.c` 第 833 行 |
+| **页表** | `arch/x86/mm/pgtable.c`、`arch/x86/mm/init_64.c` | 4 级页表（PGD→PUD→PMD→PTE），`paging_init()` 在 `arch/x86/mm/init_64.c:paging_init` |
 | **CPU 特性** | `arch/x86/kernel/cpu/` | 47 个条目，`match.c` 负责 CPUID 匹配，`common.c` 是通用路径 |
 
 x86 的 IDT 长这样：
@@ -1485,7 +1485,7 @@ IDT 在现代 x86 上有两个身份：
 
 | 维度 | x86_64 | arm64 | riscv |
 | --- | --- | --- | --- |
-| **异常模型** | IDT（256 项门描述符，含门类型/IST/选择子），`arch/x86/kernel/idt.c` 第 176 行 | `vectors` 表（`arch/arm64/kernel/entry.S` 第 529 行），按 EL 分组 | `excp_vect_table`（`arch/riscv/kernel/entry.S` 第 485 行），按 `scause` 下标 |
+| **异常模型** | IDT（256 项门描述符，含门类型/IST/选择子），`arch/x86/kernel/idt.c:idt_table` | `vectors` 表（`arch/arm64/kernel/entry.S:vectors`），按 EL 分组 | `excp_vect_table`（`arch/riscv/kernel/entry.S:excp_vect_table`），按 `scause` 下标 |
 | **中断 vs 异常区分** | `vector` 号区分（0–31 异常，32–255 中断） | `ecr` 的 `ECR_ELx.IsSync` 位 | `scause` 最高位（bit 63） |
 | **特权级** | Ring 0/1/2/3（`CR0`/`CR3`/`CR4`） | EL0/EL1/EL2/EL3 | U/S/M（+ 虚拟化扩展 H/G） |
 | **页表格式** | 4 级（PAE，PGD/PUD/PMD/PTE），可用 5 级 LA57 | 4 级（48 位 VA）或 3 级（39 位），`arch/arm64/mm/pgd.c` | Sv39/Sv48/Sv57 可选，4/5 级，`arch/riscv/mm/pgtable.c` |
@@ -1511,7 +1511,7 @@ RISC-V 也是「一张表 + 一个下标」，但**中断的投递必须绕道�
 
 | 特征 | 例子 |
 | --- | --- |
-| `module_init(fn)` 注册初始化函数 | `include/linux/module.h` 第 89 行 |
+| `module_init(fn)` 注册初始化函数 | `include/linux/module.h:module_init` |
 | `goto` 错误处理 | `ret = foo(); if (ret) goto err;` |
 | 手写引用计数 | `kref_get()` / `kref_put()` |
 | 手写 vtable | `struct file_operations` 里的函数指针 |
@@ -1560,7 +1560,7 @@ Rust 范式的关键区别是**「安全边界被编译器强制标注了」**�
 | **模块边界** | 一个模块可以一半 C 一半 Rust（比如 `drivers/gpu/drm/tyr/`） | Rust 文件 + C 胶水层 |
 
 具体到「一个 C 驱动调用一个 Rust 函数」，走的是 `#[export]` 宏
-（`rust/macros/lib.rs` 第 241 行）：
+（`rust/macros/lib.rs:export`）：
 
 ```text
 // rust/macros/lib.rs:240-244
@@ -1601,9 +1601,9 @@ DEFINE_SCHED_CLASS(ext) = {
 	.set_cpus_allowed	= set_cpus_allowed_scx,
 ```
 
-这就是 `ext_sched_class`（声明在 `kernel/sched/sched.h` 第 1929 行）。
+这就是 `ext_sched_class`（声明在 `kernel/sched/sched.h:ext_sched_class`）。
 它和 `fair`（EEVDF）、`rt`、`dl`、`stop`、`idle` 并列，
-在内核里由 `init_sched_ext_class()`（`kernel/sched/core.c` 第 9101 行）挂进调度类链表。
+在内核里由 `init_sched_ext_class()`（`kernel/sched/core.c:init_sched_ext_class`）挂进调度类链表。
 
 **sched_ext 的核心思想：调度策略本身是一个 BPF 程序。**
 内核提供一套 BPF 可调用的回调（`struct scx_ops`），
@@ -1614,10 +1614,10 @@ DEFINE_SCHED_CLASS(ext) = {
 | 事实 | 细节 |
 | --- | --- |
 | 依赖很重 | `CONFIG_SCHED_CLASS_EXT` 依赖 `BPF_SYSCALL && BPF_JIT && DEBUG_INFO_BTF` |
-| 开关位置 | `kernel/Kconfig.preempt` 第 170 行起 |
+| 开关位置 | `kernel/Kconfig.preempt:SCHED_CLASS_EXT` |
 | **代码位置变了** | 从 `kernel/sched/ext*.c`（10 个文件）搬到了 `kernel/sched/ext/` 子目录 |
 | **编译方式特殊** | 不是独立的 `.o`，而是被 `#include` 进 `kernel/sched/build_policy.c` |
-| 策略号 | `SCHED_EXT` = 7（`include/uapi/linux/sched.h` 第 131 行） |
+| 策略号 | `SCHED_EXT` = 7（`include/uapi/linux/sched.h:SCHED_EXT`） |
 
 「编译方式特殊」这条值得展开。`kernel/sched/Makefile` 只有 42 行，
 只列了 `core.o` / `fair.o` / `build_policy.o` / `build_utility.o` ——
@@ -1718,12 +1718,12 @@ grep -n "^int io_send" /work/ai/cwork/linux-v7.4-rc3/io_uring/net.c
 
 | 步骤 | 函数 | 文件 |
 | --- | --- | --- |
-| 1. 取出 SQE | `io_submit_sqes()` | `io_uring/io_uring.c` 第 2177 行 |
+| 1. 取出 SQE | `io_submit_sqes()` | `io_uring/io_uring.c:io_submit_sqes` |
 | 2. 解析 SQE | `io_init_req()` + `io_issue_defs[opcode].prep` | 各 opcode 的 `*_prep` |
-| 3. 派发 | `io_queue_sqe()` | `io_uring/io_uring.c` 第 1787 行 |
+| 3. 派发 | `io_queue_sqe()` | `io_uring/io_uring.c:io_queue_sqe` |
 | 4. 阻塞 punt | `io_queue_async()` → io-wq | `io_uring/io-wq.c` |
 | 5. 执行 | `io_issue_defs[opcode].issue` | 如 `io_read`、`io_send` |
-| 6. 完成 | `io_req_set_res()` + 写 CQE | `include/linux/io_uring.h` 第 19 行 |
+| 6. 完成 | `io_req_set_res()` + 写 CQE | `include/linux/io_uring.h:io_req_set_res` |
 
 ### 12.6.3 跑一个最小的 io_uring 示例
 
@@ -1839,8 +1839,8 @@ strace -e trace=io_uring_setup,io_uring_enter,io_uring_register,mmap ./demo
 # 内核里的 opcode 支持情况（写个小程序调 IORING_REGISTER_PROBE）
 ```
 
-`/proc/<pid>/fdinfo/<ring_fd>` 的实现是 `io_uring/fdinfo.c` 第 60 行的
-`__io_uring_show_fdinfo()` —— 它会打印 SQ/CQ 的大小、features 位、以及**每个 opcode 的支持情况**。
+`/proc/<pid>/fdinfo/<ring_fd>` 的实现是 `io_uring/fdinfo.c:__io_uring_show_fdinfo` ——
+它会打印 SQ/CQ 的大小、features 位、以及**每个 opcode 的支持情况**。
 
 ### 12.6.4 看 RISC-V 的启动汇编
 
@@ -1896,18 +1896,18 @@ grep -rn "arch_.*_init\b" /work/ai/cwork/linux-v7.4-rc3/arch/riscv/
 
 | # | 断点（函数名） | 文件 | 断下来看什么 |
 | --- | --- | --- | --- |
-| 1 | `io_uring_setup` | `io_uring/io_uring.c` 第 3404 行 | `entries`、`params` 的初始值；单步到 `io_uring_setup()` 内部看 `sq_entries` / `cq_entries` 怎么定下来 |
-| 2 | `io_uring_enter` | `io_uring/io_uring.c` 第 2852 行 | `to_submit`、`min_complete`、`flags`；`ctx->flags` 判断是不是 SQPOLL |
-| 3 | `io_submit_sqes` | `io_uring/io_uring.c` 第 2177 行 | `ctx->submit_state`；`state->index` 是当前处理到第几个 SQE |
-| 4 | `io_queue_sqe` | `io_uring/io_uring.c` 第 1787 行 | `req->opcode`、`req->file`；`io_issue_sqe()` 返回非 0 就说明要 punt 给 io-wq |
+| 1 | `io_uring_setup` | `io_uring/io_uring.c:io_uring_setup` | `entries`、`params` 的初始值；单步到 `io_uring_setup()` 内部看 `sq_entries` / `cq_entries` 怎么定下来 |
+| 2 | `io_uring_enter` | `io_uring/io_uring.c:io_uring_enter` | `to_submit`、`min_complete`、`flags`；`ctx->flags` 判断是不是 SQPOLL |
+| 3 | `io_submit_sqes` | `io_uring/io_uring.c:io_submit_sqes` | `ctx->submit_state`；`state->index` 是当前处理到第几个 SQE |
+| 4 | `io_queue_sqe` | `io_uring/io_uring.c:io_queue_sqe` | `req->opcode`、`req->file`；`io_issue_sqe()` 返回非 0 就说明要 punt 给 io-wq |
 | 5 | `io_issue_defs` 的 `prep` 回调（比如 `io_prep_readv`） | `io_uring/rw.c` | `sqe->addr` / `sqe->len` / `sqe->flags`；`req->file` 有没有解析出来 |
-| 6 | `io_uring_cmd` | `io_uring/uring_cmd.c` 第 226 行 | `file->f_op->uring_cmd` 是不是 NULL；`ioucmd->cmd_op` 是驱动自己的命令号 |
-| 7 | `io_sq_thread` | `io_uring/sqpoll.c` 第 303 行 | `sqd->sq_cpu`、`sqd->sq_thread_idle`；`current->comm` 应该是 `iou-sqp-<pid>` |
-| 8 | `io_wq_worker` | `io_uring/io-wq.c` 第 744 行 | `worker->flags`、`acct->nr_workers`；`current->comm` 应该是 `iou-wrk-<pid>` |
-| 9 | `handle_exception` | `arch/riscv/kernel/entry.S` 第 128 行 | 单步到 `csrr s4, CSR_CAUSE`（第 192 行）看 `s4` 的值：最高位区分中断/异常，低位是原因码 |
-| 10 | `handle_page_fault` | `arch/riscv/mm/fault.c` 第 278 行 | `regs->cause`、`regs->badaddr`（就是 `entry.S` 里存的 `CSR_CAUSE` / `CSR_TVAL`） |
-| 11 | `__sbi_base_ecall` | `arch/riscv/kernel/sbi_ecall.c` 第 8 行 | `fid` 是哪个 SBI 扩展；返回的 `ret.error` |
-| 12 | `io_import_fixed` | `io_uring/rsrc.c` 第 1297 行 | `node->buf` 里预映射好的页；对比普通路径每次重新映射的开销 |
+| 6 | `io_uring_cmd` | `io_uring/uring_cmd.c:io_uring_cmd` | `file->f_op->uring_cmd` 是不是 NULL；`ioucmd->cmd_op` 是驱动自己的命令号 |
+| 7 | `io_sq_thread` | `io_uring/sqpoll.c:io_sq_thread` | `sqd->sq_cpu`、`sqd->sq_thread_idle`；`current->comm` 应该是 `iou-sqp-<pid>` |
+| 8 | `io_wq_worker` | `io_uring/io-wq.c:io_wq_worker` | `worker->flags`、`acct->nr_workers`；`current->comm` 应该是 `iou-wrk-<pid>` |
+| 9 | `handle_exception` | `arch/riscv/kernel/entry.S:handle_exception` | 单步到 `csrr s4, CSR_CAUSE`（同上）看 `s4` 的值：最高位区分中断/异常，低位是原因码 |
+| 10 | `handle_page_fault` | `arch/riscv/mm/fault.c:handle_page_fault` | `regs->cause`、`regs->badaddr`（就是 `entry.S` 里存的 `CSR_CAUSE` / `CSR_TVAL`） |
+| 11 | `__sbi_base_ecall` | `arch/riscv/kernel/sbi_ecall.c:__sbi_base_ecall` | `fid` 是哪个 SBI 扩展；返回的 `ret.error` |
+| 12 | `io_import_fixed` | `io_uring/rsrc.c:io_import_fixed` | `node->buf` 里预映射好的页；对比普通路径每次重新映射的开销 |
 
 几个好用的 gdb 命令：
 
@@ -1944,9 +1944,9 @@ grep -rn "arch_.*_init\b" /work/ai/cwork/linux-v7.4-rc3/arch/riscv/
    但实现仍在 C 侧。真正的新东西是 `module!` 宏展开出的那套
    `.modinfo` / `.init.text` / `.initcall6.init` —— **Rust 模块和 C 模块走同一条加载路径**。
 
-2. **内核 Rust 和用户态 Rust 是两种语言。** `#![no_std]`（`rust/kernel/lib.rs` 第 14 行）、
+2. **内核 Rust 和用户态 Rust 是两种语言。** `#![no_std]`（`rust/kernel/lib.rs:no_std`）、
    没有 unwind（panic 直接 `BUG()`）、分配器分 `kmalloc`/`vmalloc`/用户地址三档、
-   只允许四个 nightly 特性（`scripts/Makefile.build` 第 342 行）。
+   只允许四个 nightly 特性（`scripts/Makefile.build:rust_allowed_features`）。
 
 3. **io_uring 换的是模型：控制反转。** 请求写进共享内存的 SQ 环，
    内核异步执行，完成写进 CQ 环。三个系统调用
@@ -1956,7 +1956,7 @@ grep -rn "arch_.*_init\b" /work/ai/cwork/linux-v7.4-rc3/arch/riscv/
 
 4. **SQPOLL 和 io-wq 是两件事。** SQPOLL 让你**提交**不用系统调用（代价是占一个 CPU），
    io-wq 让你**执行阻塞请求**有地方可去（`iou-wrk-*` 线程池）。
-   `io_queue_sqe()`（`io_uring/io_uring.c` 第 1787 行）的逻辑是：
+   `io_queue_sqe()`（`io_uring/io_uring.c:io_queue_sqe`）的逻辑是：
    **先自己干，干不动才 punt**。
 
 5. **`IORING_OP_URING_CMD` 是 io_uring 最有意思的一步。**
@@ -1984,23 +1984,23 @@ grep -rn "arch_.*_init\b" /work/ai/cwork/linux-v7.4-rc3/arch/riscv/
 | --- | --- |
 | 内核完全用 C 写 | 有 **414 个 `.rs`** 在 `rust/` 下，全树 **568 个**；真实驱动有 `drivers/gpu/nova-core/`（86 个 `.rs`）、`drivers/android/binder/`、`drivers/block/rnull/rnull.rs`、`drivers/net/phy/ax88796b_rust.rs` |
 | `rust/` 只是个「驱动框架」，几十个文件 | `rust/` 下 **710 个文件、414 个 `.rs`**；`rust/kernel/lib.rs` 里 **91 个** `pub mod`/`pub use` 声明，基本覆盖内核每个子系统 |
-| Rust 内核代码能链接 `std` | **不能**。`rust/kernel/lib.rs` 第 14 行 `#![no_std]`；构建系统还额外注入 `-Zcrate-attr=no_std`（`scripts/Makefile.build` 第 351 行）；文档明说只能链 `core`（`Documentation/rust/general-information.rst`） |
-| Rust 里 `panic` 会 unwind，可以 `catch_unwind` | **不会 unwind**。`rust/kernel/lib.rs` 第 181–187 行的 `#[panic_handler]` 打一条 `pr_emerg!` 然后直接 `bindings::BUG()` |
-| Rust 侧用 `module_init()` 宏 | 用的是 **`module!{}` 过程宏**（`rust/macros/lib.rs` 第 134 行），展开成 `.modinfo` 静态串、`init_module`/`cleanup_module`（`#[no_mangle]`）、`.initcall6.init` 段的 `.long` 偏移（`rust/macros/module.rs` 第 485 行起） |
-| Rust 内核代码可以用任意 nightly 特性 | **只有四个**：`arbitrary_self_types,asm_goto,generic_arg_infer,used_with_arg`（`scripts/Makefile.build` 第 342 行） |
+| Rust 内核代码能链接 `std` | **不能**。`rust/kernel/lib.rs:no_std` `#![no_std]`；构建系统还额外注入 `-Zcrate-attr=no_std`（`scripts/Makefile.build:rust_common_cmd`）；文档明说只能链 `core`（`Documentation/rust/general-information.rst`） |
+| Rust 里 `panic` 会 unwind，可以 `catch_unwind` | **不会 unwind**。`rust/kernel/lib.rs:panic`（带 `#[panic_handler]`）打一条 `pr_emerg!` 然后直接 `bindings::BUG()` |
+| Rust 侧用 `module_init()` 宏 | 用的是 **`module!{}` 过程宏**（`rust/macros/lib.rs:module`），展开成 `.modinfo` 静态串、`init_module`/`cleanup_module`（`#[no_mangle]`）、`.initcall6.init` 段的 `.long` 偏移（`rust/macros/module.rs:global_asm`） |
+| Rust 内核代码可以用任意 nightly 特性 | **只有四个**：`arbitrary_self_types,asm_goto,generic_arg_infer,used_with_arg`（`scripts/Makefile.build:rust_allowed_features`） |
 | `io_uring/` 只有 `io_uring.c` 几个文件 | **91 个条目、约 2.9 万行**；opcode 热路径表在 `io_uring/opdef.c`，冷路径表同名文件后半段，还有 `sqpoll.c`、`io-wq.c`、`uring_cmd.c`、`zcrx.c`、`kbuf.c`、`msg_ring.c`、`tctx.c`、`fdinfo.c` 等 |
-| io_uring 只有 `NOP`/`READV`/`WRITEV`/`FSYNC` 几个 opcode | `enum io_uring_op`（`include/uapi/linux/io_uring.h` 第 256 行）已经 **65 个**，包括 `IORING_OP_URING_CMD`（第 303 行）、`IORING_OP_MSG_RING`、`IORING_OP_FUTEX_WAITV`、`IORING_OP_EPOLL_WAIT`、`IORING_OP_RECV_ZC`、`IORING_OP_READ_MULTISHOT` |
-| `IORING_SETUP_SQPOLL` 只是一个标志位 | 是一整族：`IORING_SETUP_COOP_TASKRUN`（第 190 行）、`IORING_SETUP_DEFER_TASKRUN`（第 210 行）、`IORING_SETUP_NO_MMAP`（第 215 行）、`IORING_SETUP_SQE128`、`IORING_SETUP_CQE32`、`IORING_SETUP_SINGLE_ISSUER`、`IORING_SETUP_R_DISABLED`、`IORING_SETUP_SUBMIT_ALL`、`IORING_SETUP_SQ_REWIND`（第 256 行附近） |
-| io_uring 有很多个系统调用 | **仍然只有三个**：`io_uring_setup`（`io_uring/io_uring.c` 第 3404 行）、`io_uring_enter`（第 2852 行）、`io_uring_register`（`io_uring/register.c` 第 1081 行）。功能扩展都走 `register` 的 opcode，现在有 **38 个**（`enum io_uring_register_op`，`include/uapi/linux/io_uring.h` 第 654 行） |
-| 固定文件用 `sqe->fd` 传负数下标 | 用 **`IOSQE_FIXED_FILE` 标志 + 下标**（`include/uapi/linux/io_uring.h` 第 158 行）；SQE 里还多了一个 `personality` 字段（`include/uapi/linux/io_uring.h` 第 89 行） |
-| 内核只有 stop / dl / rt / fair / idle 五个调度类 | **六个**：多了 `ext`（sched_ext）。定义是 `DEFINE_SCHED_CLASS(ext)`（`kernel/sched/ext/ext.c` 第 5899 行），声明在 `kernel/sched/sched.h` 第 1929 行 |
-| sched_ext 的代码在 `kernel/sched/ext.c` | 搬到了 **`kernel/sched/ext/` 子目录**（5 个 `.c` 共 18768 行 + 8 个 `.h`），而且**不是独立的 `.o`** —— 被 `#include` 进 `kernel/sched/build_policy.c` 第 60–76 行 |
-| sched_ext 可以随便打开 | `CONFIG_SCHED_CLASS_EXT` 依赖 `BPF_SYSCALL && BPF_JIT && DEBUG_INFO_BTF`（`kernel/Kconfig.preempt` 第 170 行起） |
-| RISC-V 内核直接跑在硬件上 | S-mode 下**必须经过 SBI**：`CONFIG_RISCV_SBI`（`arch/riscv/Kconfig` 第 287 行）、`arch/riscv/kernel/sbi.c`（704 行）、`arch/riscv/kernel/sbi_ecall.c`；M-mode 是另一条路（`CONFIG_RISCV_M_MODE`） |
-| RISC-V 的页表代码在 `arch/riscv/kernel/vm.c` | **这个文件不存在**。地址空间在 `arch/riscv/mm/pgtable.c`、`arch/riscv/mm/init.c`；缺页处理是 `arch/riscv/mm/fault.c` 第 278 行的 `handle_page_fault()` |
-| RISC-V 的异常入口是一张 `vectors` 表 | 是 **`excp_vect_table`**（`arch/riscv/kernel/entry.S` 第 485 行），入口 `handle_exception` 在第 128 行；上下文保存靠 `csrr` 读 `CSR_STATUS`/`CSR_EPC`/`CSR_TVAL`/`CSR_CAUSE`（第 188–193 行） |
+| io_uring 只有 `NOP`/`READV`/`WRITEV`/`FSYNC` 几个 opcode | `enum io_uring_op`（`include/uapi/linux/io_uring.h:io_uring_op`）已经 **65 个**，包括 `IORING_OP_URING_CMD`（`include/uapi/linux/io_uring.h:IORING_OP_URING_CMD`）、`IORING_OP_MSG_RING`、`IORING_OP_FUTEX_WAITV`、`IORING_OP_EPOLL_WAIT`、`IORING_OP_RECV_ZC`、`IORING_OP_READ_MULTISHOT` |
+| `IORING_SETUP_SQPOLL` 只是一个标志位 | 是一整族：`IORING_SETUP_COOP_TASKRUN`（`include/uapi/linux/io_uring.h:IORING_SETUP_COOP_TASKRUN`）、`IORING_SETUP_DEFER_TASKRUN`（`include/uapi/linux/io_uring.h:IORING_SETUP_DEFER_TASKRUN`）、`IORING_SETUP_NO_MMAP`（`include/uapi/linux/io_uring.h:IORING_SETUP_NO_MMAP`）、`IORING_SETUP_SQE128`、`IORING_SETUP_CQE32`、`IORING_SETUP_SINGLE_ISSUER`、`IORING_SETUP_R_DISABLED`、`IORING_SETUP_SUBMIT_ALL`、`IORING_SETUP_SQ_REWIND`（`include/uapi/linux/io_uring.h:IORING_SETUP_SQ_REWIND`） |
+| io_uring 有很多个系统调用 | **仍然只有三个**：`io_uring_setup`（`io_uring/io_uring.c:io_uring_setup`）、`io_uring_enter`（`io_uring/io_uring.c:io_uring_enter`）、`io_uring_register`（`io_uring/register.c:io_uring_register`）。功能扩展都走 `register` 的 opcode，现在有 **38 个**（`enum io_uring_register_op`，`include/uapi/linux/io_uring.h:io_uring_register_op`） |
+| 固定文件用 `sqe->fd` 传负数下标 | 用 **`IOSQE_FIXED_FILE` 标志 + 下标**（`include/uapi/linux/io_uring.h:IOSQE_FIXED_FILE`）；SQE 里还多了一个 `personality` 字段（`include/uapi/linux/io_uring.h:personality`） |
+| 内核只有 stop / dl / rt / fair / idle 五个调度类 | **六个**：多了 `ext`（sched_ext）。定义是 `DEFINE_SCHED_CLASS(ext)`（`kernel/sched/ext/ext.c:ext_sched_class`），声明在 `kernel/sched/sched.h:ext_sched_class` |
+| sched_ext 的代码在 `kernel/sched/ext.c` | 搬到了 **`kernel/sched/ext/` 子目录**（5 个 `.c` 共 18768 行 + 8 个 `.h`），而且**不是独立的 `.o`** —— 被 `#include` 进 `kernel/sched/build_policy.c` |
+| sched_ext 可以随便打开 | `CONFIG_SCHED_CLASS_EXT` 依赖 `BPF_SYSCALL && BPF_JIT && DEBUG_INFO_BTF`（`kernel/Kconfig.preempt:SCHED_CLASS_EXT`） |
+| RISC-V 内核直接跑在硬件上 | S-mode 下**必须经过 SBI**：`CONFIG_RISCV_SBI`（`arch/riscv/Kconfig:RISCV_SBI`）、`arch/riscv/kernel/sbi.c`（704 行）、`arch/riscv/kernel/sbi_ecall.c`；M-mode 是另一条路（`CONFIG_RISCV_M_MODE`） |
+| RISC-V 的页表代码在 `arch/riscv/kernel/vm.c` | **这个文件不存在**。地址空间在 `arch/riscv/mm/pgtable.c`、`arch/riscv/mm/init.c`；缺页处理是 `arch/riscv/mm/fault.c:handle_page_fault` |
+| RISC-V 的异常入口是一张 `vectors` 表 | 是 **`excp_vect_table`**（`arch/riscv/kernel/entry.S:excp_vect_table`），入口 `handle_exception` 在 `arch/riscv/kernel/entry.S:handle_exception`；上下文保存靠 `csrr` 读 `CSR_STATUS`/`CSR_EPC`/`CSR_TVAL`/`CSR_CAUSE`（同上） |
 | 内核支持三十几种架构 | `arch/` 下实际是 **21 个目录**（alpha…xtensa，含 `um` 这个用户态 ABI 模拟）；RISC-V 和 loongarch 是近十年新增的 |
-| 「读一次 `read()` 就是一次系统调用」 | 依然成立，但 io_uring 提供了另一条路；`io_uring/` 的 opcode 表在 `io_uring/opdef.c` 第 54 行（热）与第 596 行（冷） |
+| 「读一次 `read()` 就是一次系统调用」 | 依然成立，但 io_uring 提供了另一条路；`io_uring/` 的 opcode 表在 `io_uring/opdef.c:io_issue_defs`（热）与 `io_uring/opdef.c:io_cold_defs`（冷） |
 | 学习路线里标的 `io_uring/` 89 个、`rust/` 73 个 | **那两个数没错** —— 那张表的口径是**只数 `.c` / `.h`**（`arch/` 9214、`tools/` 5332 都是这么来的）。按同一口径现在仍是 89 与 73；连 `Makefile`、`Kconfig` 一起数才是 `io_uring/` 91 个条目、`rust/` 710 个文件 |
 
 **读老文章的心法**：这一章涉及的三样东西**迭代速度远快于内核其它部分**。
@@ -2021,7 +2021,7 @@ Rust 的目录结构两年一换、io_uring 的 opcode 表每个版本都在加�
 怎么注册字符设备、用户态 `open()` 怎么走到驱动的 `read()`/`write()` 串起来。
 
 这一章里 `rust/macros/module.rs` 展开出的 `init_module` 符号、
-`include/linux/module.h` 第 89 行的 `module_init` 宏，
+`include/linux/module.h:module_init` 宏，
 在那篇里都会落到具体代码上。
 
 再往前可以走 **[D2 设备模型：驱动绑定与 probe 是怎么被调用的](../../L4-driver-modules/learning-path/D2-设备模型-驱动绑定与probe是怎么被调用的.md)** ——

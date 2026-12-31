@@ -298,7 +298,7 @@ struct proc_ns_operations {
 		if (IS_ERR(pid)) {
 ```
 
-注意第 13 行 `alloc_pid(p->nsproxy->pid_ns_for_children, ...)`：
+注意 `alloc_pid(p->nsproxy->pid_ns_for_children, ...)`：
 pid 的分配用的是**刚复制出来的** `pid_ns_for_children`。
 子进程自己的 pid 号，是在分配的那一刻按新 pid namespace 算出来的。
 
@@ -718,11 +718,11 @@ out:
 }
 ```
 
-注意第 359 行：`create_new_namespaces(0, me, ...)`——**flags 传 0**。
+注意 `create_new_namespaces(0, me, ...)`——**flags 传 0**。
 意思是「一个都不新建，但每个都拿一份引用」。
 新建出来的是一份**空壳 nsproxy**，只等着被 `install` 填内容。
 
-`fs_struct` 只在真需要时才复制（第 371-377 行）：
+`fs_struct` 只在真需要时才复制：
 只换 mount ns 就直接复用，换别的才复制一份临时的。
 
 ### 17.6.2 validate：检查权限并安装
@@ -1027,8 +1027,8 @@ EXPORT_SYMBOL_GPL(task_active_pid_ns);
 ```
 
 `level` 是层级，`parent` 是上一层。
-`MAX_PID_NS_LEVEL` 定的是 32（`include/linux/pid_namespace.h:15`），
-理由写在同文件第 14 行的注释里：限制 `struct pid` 的大小。
+`MAX_PID_NS_LEVEL` 定的是 32（`include/linux/pid_namespace.h:MAX_PID_NS_LEVEL`），
+理由写在同文件的注释里：限制 `struct pid` 的大小。
 
 创建时的检查：
 
@@ -1809,12 +1809,12 @@ namespace 解决的是**「看到什么」**。它解决不了**「用多少」*
 
 | 需求 | namespace 给得了吗 | 谁来给 |
 | --- | --- | --- |
-| 看到不同的 PID | 能 | `kernel/pid.c:236-308` |
-| 不同的 hostname | 能 | `kernel/utsname.c:57-62` |
-| 不同的挂载视图 | 能 | `fs/namespace.c:4431-4450` |
-| 不同的网卡/路由 | 能 | `net/core/net_namespace.c:557-607` |
-| 不同的 SysV IPC | 能 | `ipc/namespace.c:110-116` |
-| 不同的时钟偏移 | 能 | `kernel/time/namespace.c:134-141` |
+| 看到不同的 PID | 能 | `kernel/pid.c:alloc_pid` |
+| 不同的 hostname | 能 | `kernel/utsname.c:clone_uts_ns` |
+| 不同的挂载视图 | 能 | `fs/namespace.c:copy_mnt_ns` |
+| 不同的网卡/路由 | 能 | `net/core/net_namespace.c:copy_net_ns` |
+| 不同的 SysV IPC | 能 | `ipc/namespace.c:copy_ipcs` |
+| 不同的时钟偏移 | 能 | `kernel/time/namespace.c:time_namespace` |
 | **CPU 上限** | **不能** | cgroup 的 cpu 控制器 |
 | **内存上限** | **不能** | cgroup 的 memory 控制器 |
 | **IO 上限** | **不能** | cgroup 的 io 控制器 |
@@ -1969,15 +1969,15 @@ int main(void)
 
 | 老版本的名字 | v7.4 实际 | 位置 |
 | --- | --- | --- |
-| `struct namespace` | `struct ns_common` | `include/linux/ns/ns_common_types.h:111` |
-| `install_namespaces` | `validate_ns` + `ns->ops->install` | `kernel/nsproxy.c:386` |
-| `move_task_namespaces` | `switch_task_namespaces` | `kernel/nsproxy.c:245` |
-| `nsget` | `ns_ref_get` / `__ns_ref_get` | `include/linux/ns_common.h:86` |
-| `copy_uts_ns` | `copy_utsname`（内部另有 `clone_uts_ns`） | `kernel/utsname.c:79` |
-| `copy_ipc_ns` | `copy_ipcs` | `ipc/namespace.c:110` |
-| `clone_nsproxy` | `create_nsproxy` | `kernel/nsproxy.c:54` |
+| `struct namespace` | `struct ns_common` | `include/linux/ns/ns_common_types.h:ns_common` |
+| `install_namespaces` | `validate_ns` + `ns->ops->install` | `kernel/nsproxy.c:validate_ns` |
+| `move_task_namespaces` | `switch_task_namespaces` | `kernel/nsproxy.c:switch_task_namespaces` |
+| `nsget` | `ns_ref_get` / `__ns_ref_get` | `include/linux/ns_common.h:__ns_ref_get` |
+| `copy_uts_ns` | `copy_utsname`（内部另有 `clone_uts_ns`） | `kernel/utsname.c:dec_uts_namespaces` |
+| `copy_ipc_ns` | `copy_ipcs` | `ipc/namespace.c:dec_ipc_namespaces` |
+| `clone_nsproxy` | `create_nsproxy` | `kernel/nsproxy.c:nsproxy` |
 | `pid_for_task` | `find_task_by_pid_ns` / `get_task_pid` | `kernel/pid.c` |
-| `struct mnt_namespace` 用链表 | 改成 rbtree | `fs/mount.h:13-35` |
+| `struct mnt_namespace` 用链表 | 改成 rbtree | `fs/mount.h:mnt_namespace` |
 | `fs/proc/net.c` | `fs/proc/proc_net.c` | — |
 | `ipc/ipc_namespace.c` | `ipc/namespace.c` | — |
 | `kernel/time_namespace.c` | `kernel/time/namespace.c` | — |
@@ -1985,7 +1985,7 @@ int main(void)
 还多出来的新东西：
 
 - `ns_id`——namespace 的 64 位稳定标识。
-- `listns(2)`——枚举 namespace 的系统调用（`kernel/nstree.c:751`）。
+- `listns(2)`——枚举 namespace 的系统调用（`kernel/nstree.c:SYSCALL_DEFINE4`）。
 - `ns_tree`——把所有 namespace 串成一棵全局树。
 - `__ns_ref_active`——第二级引用计数，区分「内存里还在」和「还有人在用」。
 

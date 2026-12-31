@@ -43,7 +43,7 @@ LSM_HOOK(int, 0, binder_set_context_mgr, const struct cred *mgr)
 
 这份列表被反复 `#include`，每次配一个不同的 `LSM_HOOK` 宏定义，于是同一份文本生成了：
 
-- `union security_list_options`（每个钩子的函数指针类型，`include/linux/lsm_hooks.h:38`）；
+- `union security_list_options`（每个钩子的函数指针类型，`include/linux/lsm_hooks.h:security_list_options`）；
 - `struct lsm_static_calls_table`（每个钩子一排 static call 槽位）；
 - 每个 `security_<hook>()` 包装函数里那一行 `call_int_hook`；
 - 每个钩子的默认值常量 `LSM_RET_DEFAULT(<hook>)`。
@@ -251,7 +251,7 @@ int security_inode_permission(const struct mnt_idmap *idmap,
 
 ### 22.5.1 路径查找：每走一层目录都要过一次
 
-路径解析每跨过一个目录，都要确认「能不能在这个目录里继续找下去」，也就是 MAY_EXEC。走的是 `may_lookup`（`fs/namei.c:1961`），它调的是 `lookup_inode_permission_may_exec`（`fs/namei.c:683`）：
+路径解析每跨过一个目录，都要确认「能不能在这个目录里继续找下去」，也就是 MAY_EXEC。走的是 `may_lookup`（`fs/namei.c:may_lookup`），它调的是 `lookup_inode_permission_may_exec`（`fs/namei.c:lookup_inode_permission_may_exec`）：
 
 ```c
 // fs/namei.c:683-705
@@ -333,7 +333,7 @@ int inode_permission(const struct mnt_idmap *idmap,
 
 ### 22.5.2 may_open：打开方式合不合法
 
-找到最后一个分量之后，`may_open`（`fs/namei.c:4237`）按文件类型检查打开标志，最后再问一次 `inode_permission`，这次带 `MAY_OPEN`：
+找到最后一个分量之后，`may_open`（`fs/namei.c:may_open`）按文件类型检查打开标志，最后再问一次 `inode_permission`，这次带 `MAY_OPEN`：
 
 ```c
 // fs/namei.c:4275-4277
@@ -342,11 +342,11 @@ int inode_permission(const struct mnt_idmap *idmap,
 		return error;
 ```
 
-`MAY_OPEN` 传进 `inode_permission` 之后，本树里的内建 LSM 并不在 `inode_permission` 钩子里读它：SELinux 开头就把 `mask` 过滤成 `MAY_READ|MAY_WRITE|MAY_EXEC|MAY_APPEND`（`security/selinux/hooks.c:3277`）。`FILE__OPEN` 来自另一条路 —— `selinux_file_open` 里的 `open_file_to_av`（`security/selinux/hooks.c:2071`），由 `selinux_policycap_openperm()` 开关（第 23 篇会看到这张映射表）。
+`MAY_OPEN` 传进 `inode_permission` 之后，本树里的内建 LSM 并不在 `inode_permission` 钩子里读它：SELinux 开头就把 `mask` 过滤成 `MAY_READ|MAY_WRITE|MAY_EXEC|MAY_APPEND`（`security/selinux/hooks.c:selinux_inode_permission`）。`FILE__OPEN` 来自另一条路 —— `selinux_file_open` 里的 `open_file_to_av`（`security/selinux/hooks.c:open_file_to_av`），由 `selinux_policycap_openperm()` 开关（第 23 篇会看到这张映射表）。
 
 ### 22.5.3 do_dentry_open：拿到 struct file 之后
 
-`may_open` 过了之后才真正填 `struct file`。`do_dentry_open`（`fs/open.c:939`）里，LSM 钩子在文件系统自己的 `->open` **之前**：
+`may_open` 过了之后才真正填 `struct file`。`do_dentry_open`（`fs/open.c:do_dentry_open`）里，LSM 钩子在文件系统自己的 `->open` **之前**：
 
 ```c
 // fs/open.c:972-979
@@ -360,9 +360,9 @@ int inode_permission(const struct mnt_idmap *idmap,
 		goto cleanup_all;
 ```
 
-`security_file_open` 的语义不是「再查一遍权限」，而是**把 open 时刻的标签存下来**，供之后的 `file_permission` 判断要不要重新校验。SELinux 的 `selinux_file_open`（`security/selinux/hooks.c:4384`）就干这个：存 `isec->sid` 和当时的策略序号 `pseqno`。
+`security_file_open` 的语义不是「再查一遍权限」，而是**把 open 时的标签存下来**，供之后的 `file_permission` 判断是否重校验。SELinux 的 `selinux_file_open`（`security/selinux/hooks.c:selinux_file_open`）就干这个：存 `isec->sid` 和当时的策略序号 `pseqno`。
 
-再往后，`do_open` 里还有一个 `security_file_post_open`（`fs/namei.c:4853`），它是 open **成功之后**的钩子，给需要读文件内容才能做决定的 LSM 用（比如 IPE、IMA）。
+再往后，`do_open` 里还有一个 `security_file_post_open`（`fs/namei.c:security_file_post_open`），它是 open **成功之后**的钩子，给需要读文件内容才能做决定的 LSM 用（比如 IPE、IMA）。
 
 ### 22.5.4 read / write：每次 IO 都要过
 
@@ -382,10 +382,10 @@ int inode_permission(const struct mnt_idmap *idmap,
 ```mermaid
 flowchart TD
     A["openat() 进内核"] --> B["路径查找<br/>每个目录过 may_lookup"]
-    B --> C["security_inode_permission<br/>fs/namei.c:661"]
-    C --> D["may_open<br/>fs/namei.c:4275"]
-    D --> E["do_dentry_open<br/>security_file_open fs/open.c:977"]
-    E --> F["security_file_post_open<br/>fs/namei.c:4853"]
+    B --> C["security_inode_permission<br/>fs/namei.c"]
+    C --> D["may_open<br/>fs/namei.c"]
+    D --> E["do_dentry_open → security_file_open<br/>fs/open.c"]
+    E --> F["security_file_post_open<br/>fs/namei.c"]
     F --> G["read/write → rw_verify_area<br/>security_file_permission"]
 ```
 
@@ -429,7 +429,7 @@ static bool ns_capable_common(struct user_namespace *ns,
 
 三处细节：
 
-- `security_capable` 是个 LSM 钩子。默认实现是 capabilities 模块的 `cap_capable`（`security/commoncap.c:124`），但 SELinux 可以再叠一层判断。
+- `security_capable` 是个 LSM 钩子。默认实现是 capabilities 模块的 `cap_capable`（`security/commoncap.c:cap_capable`），但 SELinux 可以再叠一层判断。
 - 通过时打上 `PF_SUPERPRIV`。这个标志让 `/proc/<pid>/status` 里的 `CapEff` 之外多一个记账点，audit 也会用到。
 - `opts` 有三个取值：`CAP_OPT_NONE`、`CAP_OPT_NOAUDIT`（不产生审计记录）、`CAP_OPT_INSETID`（在 setuid/setgroups 路径里用）。审计噪音就是靠这个控制的。
 
@@ -499,12 +499,12 @@ static inline int cap_capable_helper(const struct cred *cred,
 
 内核可以同时编译进十几个 LSM。哪些真正启用、什么顺序，由两处决定：
 
-- 编译期的 `CONFIG_LSM`（`security/Kconfig:269`），一个逗号分隔的有序列表；
-- 启动参数 `lsm=`（`security/lsm_init.c:83`），运行时覆盖；老参数 `security=` 还在（`security/lsm_init.c:72`），但只用来选 legacy major LSM。
+- 编译期的 `CONFIG_LSM`（`security/Kconfig:LSM`），一个逗号分隔的有序列表；
+- 启动参数 `lsm=`（`security/lsm_init.c:lsm_choose_lsm`），运行时覆盖；老参数 `security=` 还在（`security/lsm_init.c:lsm_choose_security`），但只用来选 legacy major LSM。
 
-启用结果可以从 `/sys/kernel/security/lsm` 读到（`security/inode.c:376` 创建，`:315` 处的 `lsm_read` 拼字符串）。
+启用结果可以从 `/sys/kernel/security/lsm` 读到（`security/inode.c:securityfs_init` 创建，`security/inode.c:lsm_read` 处的 `lsm_read` 拼字符串）。
 
-排序规则在 `lsm_order_parse`（`security/lsm_init.c:198`）：`LSM_ORDER_FIRST`（只有 capabilities）→ 配置里列的 mutable LSM → legacy major → `LSM_ORDER_LAST`（integrity 那类）。
+排序规则在 `lsm_order_parse`（`security/lsm_init.c:lsm_order_parse`）：`LSM_ORDER_FIRST`（只有 capabilities）→ 配置里列的 mutable LSM → legacy major → `LSM_ORDER_LAST`（integrity 那类）。
 
 **但「能叠」不等于「随便叠」**。SELinux 声明了自己是排他的：
 
@@ -520,7 +520,7 @@ DEFINE_LSM(selinux) = {
 };
 ```
 
-`LSM_FLAG_EXCLUSIVE` 在 `lsm_order_append`（`security/lsm_init.c:153`）里处理：已经有一个 exclusive LSM 时，后一个会被 `lsm_enabled_set(lsm, false)` 关掉。所以 SELinux 和 AppArmor、SMACK、Tomoyo **不能同时启用**，它们都是 major LSM。
+`LSM_FLAG_EXCLUSIVE` 在 `lsm_order_append`（`lsm_init.c:lsm_order_append`）里处理：已经有一个 exclusive LSM 时，后一个会被 `lsm_enabled_set(lsm, false)` 关掉。所以 SELinux 和 AppArmor、SMACK、Tomoyo **不能同时启用**，它们都是 major LSM。
 
 能跟 SELinux 叠的是那些非排他的：Landlock、Yama、LoadPin、SafeSetID、Lockdown、IPE、BPF LSM、IMA/EVM。典型的生产配置是 SELinux + Yama + Lockdown + IMA。
 
@@ -557,7 +557,7 @@ struct lsm_blob_sizes selinux_blob_sizes __ro_after_init = {
 };
 ```
 
-启动时 `lsm_prepare`（`security/lsm_init.c:285`）调 `lsm_blob_size_update`：把每个 LSM 报的大小对齐、累加，再把算出来的偏移写回 `lbs_*` 字段。
+启动时 `lsm_prepare`（`security/lsm_init.c:lsm_prepare`）调 `lsm_blob_size_update`：把每个 LSM 报的大小对齐、累加，再把算出来的偏移写回 `lbs_*` 字段。
 
 所以同一个 `lbs_inode` 字段，初始化前是「我要多大」，初始化后是「我在哪」。偏移是 `lsm_blob_size_update` 最后一步 `*sz_req = offset` 写回去的。
 
@@ -592,7 +592,7 @@ static int lsm_blob_alloc(void **dest, size_t size, gfp_t gfp)
 
 性能上还有一层：inode / file 的 blob 走的是专用 `kmem_cache`（`lsm_inode_cache`、`lsm_file_cache`，在 `security_init` 里建），因为它们在热路径上分配；cred、task、socket 那些直接 `kzalloc`。
 
-取自己那一段的方式是 `selinux_inode(inode)`（`security/selinux/include/objsec.h:215`），本质是 `(struct inode_security_struct *)(inode->i_security + selinux_blob_sizes.lbs_inode)`。
+取自己那一段的方式是 `selinux_inode(inode)`（`security/selinux/include/objsec.h:selinux_inode`），本质是 `(struct inode_security_struct *)(inode->i_security + selinux_blob_sizes.lbs_inode)`。
 
 ## 22.10 为什么 LSM 只能在对象上打钩
 
@@ -725,16 +725,16 @@ SELinux 这类 major LSM 声明了 `LSM_FLAG_EXCLUSIVE`，所以「LSM 栈」实
 
 | 老文章里通常这么写 | 现在（本树 `v7.4.0-rc3`）实际是 |
 | --- | --- |
-| `struct security_hook_heads`，每个钩子一个 `hlist_head` | **结构没了**，只剩 `include/linux/lsm_hook_defs.h:23` 的注释；钩子表变成 `struct lsm_static_calls_table`（`include/linux/lsm_hooks.h:67`） |
-| `call_int_hook` 用 `hlist_for_each_entry_rcu` 遍历链表 | 用 `LSM_LOOP_UNROLL` 展开成 `MAX_LSM_COUNT` 段直线代码，每段一个 `static_call` + 一个 `static_key`（`security/security.c:493`） |
-| LSM 数量没有上限 | `MAX_LSM_COUNT` 是**编译期常量**（`include/linux/lsm_count.h:112`），槽位用尽时 `security_add_hooks` 直接 `panic` |
-| `security_add_hooks()` 挂在 `security/security.c` | 挪到了 `security/lsm_init.c:369`，初始化逻辑整体搬到 `security/lsm_init.c`（576 行） |
-| 钩子注册用 `struct security_hook_list` 里的 `hlist_node` | `struct security_hook_list` 还在（`include/linux/lsm_hooks.h:95`），但字段变成 `scalls` / `hook` / `lsmid`，`hlist_node` 没了 |
-| `lsm_blob_sizes` 叫 `lsm_blob_sizes`、字段是 `lbs_*` | 名字和字段都还在（`include/linux/lsm_hooks.h:104`），但新增了 `lbs_backing_file`、`lbs_bpf_token`、`lbs_ns`、`lbs_tun_dev` 等 |
-| capability 检查函数是 `cap_capable()` | 还在（`security/commoncap.c:124`），但外层 `capable()` 系列现在整段包在 `#ifdef CONFIG_MULTIUSER` 里（`kernel/capability.c:32`、`include/linux/capability.h:141`） |
-| `inode_permission` 的 LSM 钩子叫 `security_inode_permission()` | 名字没变，签名多了 `const struct mnt_idmap *idmap`（`fs/namei.c:628`）—— idmapped mount 之后加的 |
-| 审计开关是 `TIF_SYSCALL_AUDIT` | 换成 `set_task_syscall_work(tsk, SYSCALL_AUDIT)`（`kernel/auditsc.c:1082`） |
-| `security/lsm_audit.c:437` 的 `common_lsm_audit` 直接拼 audit 记录 | 还在，但记录里的 LSM 上下文换成了按 ID 区分的 `struct lsm_prop`（`include/linux/security.h:166`）（`kernel/audit.h:155` 里的 `target_ref`），LSM 上下文改成按 ID 区分 |
+| `struct security_hook_heads`，每个钩子一个 `hlist_head` | **结构没了**，只剩 `include/linux/lsm_hook_defs.h:hlist_head` 的注释；钩子表变成 `struct lsm_static_calls_table`（`include/linux/lsm_hooks.h:lsm_static_calls_table`） |
+| `call_int_hook` 用 `hlist_for_each_entry_rcu` 遍历链表 | 用 `LSM_LOOP_UNROLL` 展开成 `MAX_LSM_COUNT` 段直线代码，每段一个 `static_call` + 一个 `static_key`（`security/security.c:__CALL_STATIC_INT`） |
+| LSM 数量没有上限 | `MAX_LSM_COUNT` 是**编译期常量**（`include/linux/lsm_count.h:MAX_LSM_COUNT`），槽位用尽时 `security_add_hooks` 直接 `panic` |
+| `security_add_hooks()` 挂在 `security/security.c` | 挪到了 `security/lsm_init.c:security_add_hooks`，初始化逻辑整体搬到 `security/lsm_init.c`（576 行） |
+| 钩子注册用 `struct security_hook_list` 里的 `hlist_node` | `struct security_hook_list` 还在（`include/linux/lsm_hooks.h:security_hook_list`），但字段变成 `scalls` / `hook` / `lsmid`，`hlist_node` 没了 |
+| `lsm_blob_sizes` 叫 `lsm_blob_sizes`、字段是 `lbs_*` | 名字和字段都还在（`include/linux/lsm_hooks.h:lsm_blob_sizes`），但新增了 `lbs_backing_file`、`lbs_bpf_token`、`lbs_ns`、`lbs_tun_dev` 等 |
+| capability 检查函数是 `cap_capable()` | 还在（`security/commoncap.c:cap_capable`），但外层 `capable()` 系列现在整段包在 `#ifdef CONFIG_MULTIUSER` 里（`kernel/capability.c:warn_legacy_capability_use`、`include/linux/capability.h:CONFIG_MULTIUSER`） |
+| `inode_permission` 的 LSM 钩子叫 `security_inode_permission()` | 名字没变，签名多了 `const struct mnt_idmap *idmap`（`fs/namei.c:security_inode_permission`）—— idmapped mount 之后加的 |
+| 审计开关是 `TIF_SYSCALL_AUDIT` | 换成 `set_task_syscall_work(tsk, SYSCALL_AUDIT)`（`kernel/auditsc.c:audit_alloc`） |
+| `security/lsm_audit.c:common_lsm_audit` 的 `common_lsm_audit` 直接拼 audit 记录 | 还在，但记录里的 LSM 上下文换成了按 ID 区分的 `struct lsm_prop`（`include/linux/security.h:lsm_prop`）（`kernel/audit.h:audit_context` 里的 `target_ref`），LSM 上下文改成按 ID 区分 |
 
 > 这张表只是 LSM 这一层。SELinux 自己的变化见 [23 SELinux](./23-SELinux-标签策略与强制访问控制.md) 末尾那张表。
 

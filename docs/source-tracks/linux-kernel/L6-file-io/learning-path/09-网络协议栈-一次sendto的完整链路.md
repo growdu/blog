@@ -27,7 +27,7 @@ description: "一次 sendto 从系统调用走到网卡：socket 层、sk_buff�
 然后一路 C 代码走到设备侧（这条入口路径见
 [01 整体架构与一次系统调用的完整链路](../../L2-architecture/learning-path/01-整体架构与一次系统调用的完整链路.md)）。
 
-`sendto` 的系统调用号是 **44**（`arch/x86/entry/syscalls/syscall_64.tbl:56`），
+`sendto` 的系统调用号是 **44**（`arch/x86/entry/syscalls/syscall_64.tbl:sys_sendto`），
 `socket` 是 41，`sendmsg` 是 46。
 
 整条链分三段看：系统调用到 socket 层、传输层到 netfilter、IP 层到驱动。
@@ -114,8 +114,8 @@ flowchart TD
 
 ### 9.2.1 `__sys_sendto`：第一件事是搬地址，第二件事是搬数据描述符
 
-`sendto` 的入口在 `net/socket.c:2286`，它把参数转交给 `__sys_sendto`
-（`net/socket.c:2248`）。这段代码不长，但每一行都有讲究：
+`sendto` 的入口在 `net/socket.c:__sys_sendto`，它把参数转交给 `__sys_sendto`
+（`__sys_sendto`）。这段代码不长，但每一行都有讲究：
 
 ```c
 // net/socket.c:2248-2284
@@ -176,26 +176,26 @@ int __sys_sendto(int fd, void __user *buff, size_t len, unsigned int flags,
 > **注意**：`sendto` 的 `msg` 是**栈上局部变量**，`msg_iter` 里挂着用户指针。
 > 所以在 `__sys_sendmsg`（`sendmsg`/`sendmmsg` 那一族）里，
 > `msghdr` 是从用户态整个拷进来的，而 `iov` 数组会被转成迭代器
-> （`net/socket.c:2752` 的 `___sys_sendmsg`）。
+> （`net/socket.c:___sys_sendmsg` 的 `___sys_sendmsg`）。
 > **老文章讲「`msghdr` 里有 `msg_iov` 和 `msg_iovlen` 两个字段」已经不成立** ——
 > 这棵树里 `struct msghdr` 只有一个 `struct iov_iter msg_iter`
-> （`include/linux/socket.h:77`）。
+> （`include/linux/socket.h:msghdr`）。
 
 ### 9.2.2 `struct msghdr`：一个消息的描述符
 
-`struct msghdr` 定义在 `include/linux/socket.h:71`，关键字段：
+`struct msghdr` 定义在 `include/linux/socket.h:msghdr`，关键字段：
 
 | 字段 | 位置 | 是什么 |
 | --- | --- | --- |
-| `msg_name` / `msg_namelen` | `include/linux/socket.h:72` | 对端地址（发送时是目的地，接收时是来源） |
-| `msg_inq` | `include/linux/socket.h:75` | 输出用：队列里还剩多少字节 |
-| `msg_iter` | `include/linux/socket.h:77` | **数据本体**：`struct iov_iter`，描述「字节从哪来、到哪去」 |
-| `msg_control` | `include/linux/socket.h:85` | 辅助数据（cmsg）缓冲区 |
-| `msg_flags` | `include/linux/socket.h:90` | 收发方向上的标志位 |
-| `msg_controllen` | `include/linux/socket.h:91` | 辅助数据长度 |
-| `msg_ubuf` | `include/linux/socket.h:92` | 零拷贝用的用户缓冲描述符 |
+| `msg_name` / `msg_namelen` | `include/linux/socket.h:msg_name` | 对端地址（发送时是目的地，接收时是来源） |
+| `msg_inq` | `include/linux/socket.h:msg_inq` | 输出用：队列里还剩多少字节 |
+| `msg_iter` | `include/linux/socket.h:msg_iter` | **数据本体**：`struct iov_iter`，描述「字节从哪来、到哪去」 |
+| `msg_control` | `include/linux/socket.h:msg_control` | 辅助数据（cmsg）缓冲区 |
+| `msg_flags` | `include/linux/socket.h:msg_flags` | 收发方向上的标志位 |
+| `msg_controllen` | `include/linux/socket.h:msg_controllen` | 辅助数据长度 |
+| `msg_ubuf` | `include/linux/socket.h:msg_ubuf` | 零拷贝用的用户缓冲描述符 |
 
-`struct iov_iter`（`include/linux/uio.h:45`）是内核表示「一段连续或多段内存」的统一抽象。
+`struct iov_iter`（`include/linux/uio.h:iov_iter`）是内核表示「一段连续或多段内存」的统一抽象。
 一次 `sendto` 里它一开始只描述用户态那块内存；到了 TCP/UDP 层，
 同样的结构被用来描述「从用户内存往 skb 里填」。
 
@@ -203,7 +203,7 @@ int __sys_sendto(int fd, void __user *buff, size_t len, unsigned int flags,
 
 这是新手最容易混的一处。**一个文件描述符背后有两层对象**：
 
-`struct socket`（`include/linux/net.h:192`）是「VFS 眼中的 socket」：
+`struct socket`（`include/linux/net.h:socket`）是「VFS 眼中的 socket」：
 
 ```c
 // include/linux/net.h:192-204
@@ -230,28 +230,28 @@ struct socket {
 | `sk` | 关联的 `struct sock`（协议栈实体） |
 | `ops` | `struct proto_ops` 函数表，socket 层的动作入口 |
 
-`struct sock`（`include/net/sock.h:366`）才是协议栈的核心对象，
+`struct sock`（`include/net/sock.h:sock`）才是协议栈的核心对象，
 它同时也是「TCP 的」「UDP 的」「Unix 域套接字的」——
-靠前面的 `struct sock_common`（`include/net/sock.h:156`）里的
+靠前面的 `struct sock_common`（`include/net/sock.h:sock_common`）里的
 `skc_prot`（指向 `struct proto`）和 `skc_family` 区分。
 
 > **注意**：**这棵树里 `include/linux/sock.h` 已经不存在了**，`struct sock` 搬到了
-> **`include/net/sock.h:366`**。而且 `struct sock` 自己也拆了：地址、端口、哈希、
+> **`include/net/sock.h:sock`**。而且 `struct sock` 自己也拆了：地址、端口、哈希、
 > `skc_state`、`skc_prot` 这些「所有协议共用」的字段被抽进了 `struct sock_common`，
 > `struct sock` 通过一堆 `#define sk_xxx __sk_common.skc_xxx` 的宏暴露它们。
 > 所以你在 `struct sock` 的定义里**看不到 `sk_state` 这个字段**，
-> 只能看到 `include/net/sock.h:391` 的那行宏。
+> 只能看到 `sock` 的那行宏。
 
 `struct sock` 里和网络发送关系最大的几个字段：
 
 | 字段 | 位置 | 是什么 |
 | --- | --- | --- |
-| `sk_wmem_alloc` | `include/net/sock.h:486` | **发送队列已占用的字节数**（引用计数语义） |
-| `sk_write_queue` | `include/net/sock.h:492` | **发送队列**：已经排好、等待发出的 skb 链表 |
-| `sk_dst_cache` | `include/net/sock.h:515` | 路由缓存：上次用的路由，避免每次重新查表 |
-| `sk_sndbuf` | `include/net/sock.h:527` | 发送缓冲区上限（`SO_SNDBUF`） |
-| `sk_lock` | `include/net/sock.h:474` | socket 锁 |
-| `sk_err` | `include/net/sock.h:460` | 粘住的错误码，下次系统调用时返回给用户 |
+| `sk_wmem_alloc` | `include/net/sock.h:sk_wmem_alloc` | **发送队列已占用的字节数**（引用计数语义） |
+| `sk_write_queue` | `include/net/sock.h:sk_write_queue` | **发送队列**：已经排好、等待发出的 skb 链表 |
+| `sk_dst_cache` | `include/net/sock.h:sk_dst_cache` | 路由缓存：上次用的路由，避免每次重新查表 |
+| `sk_sndbuf` | `include/net/sock.h:sk_sndbuf` | 发送缓冲区上限（`SO_SNDBUF`） |
+| `sk_lock` | `include/net/sock.h:sk_lock` | socket 锁 |
+| `sk_err` | `include/net/sock.h:sk_err` | 粘住的错误码，下次系统调用时返回给用户 |
 
 ### 9.2.4 socket 状态机：`TCP_ESTABLISHED` 这些常量在哪
 
@@ -281,22 +281,22 @@ enum {
 **注意这个位置**：老文章几乎都写「`TCP_ESTABLISHED` 在 `include/uapi/linux/tcp.h`」。
 
 在这棵树里，`include/uapi/linux/tcp.h` 只剩 `struct tcphdr` 了，状态枚举搬到了
-内核内部的 `include/net/tcp_states.h:13` —— `TCP_LISTEN`、`TCP_CLOSE_WAIT` 这些也都搬了。
+内核内部的 `include/net/tcp_states.h:_LINUX_TCP_STATES_H` —— `TCP_LISTEN`、`TCP_CLOSE_WAIT` 这些也都搬了。
 
 状态机本身是**用位图加速判断**的：同一份头文件里还有一组 `TCPF_*` 常量
-（`include/net/tcp_states.h:34` 的匿名枚举），
+（`include/net/tcp_states.h:TCP_ACTION_FIN` 的匿名枚举），
 把每个状态对应成一个 `1 << TCP_xxx` 的位。
 
 代码里于是可以写
 `((1 << sk->sk_state) & ~(TCPF_ESTABLISHED | TCPF_CLOSE_WAIT))`
-来判断「当前状态是不是这两个之一」（`net/ipv4/tcp.c:1205`），
+来判断「当前状态是不是这两个之一」（`net/ipv4/tcp.c:tcp_sendmsg_locked`），
 一次位与就代替了两次比较。
 
 ### 9.2.5 分发：从 `sock_sendmsg` 到 `tcp_sendmsg`
 
-`sock_sendmsg`（`net/socket.c:829`）是给内核内部调用者用的导出符号，
+`sock_sendmsg`（`net/socket.c:sock_sendmsg`）是给内核内部调用者用的导出符号，
 它做的事情是「把 `msg_name` 复制一份到栈上，免得被下层改坏」。
-真正的入口是 `__sock_sendmsg`（`net/socket.c:813`）：
+真正的入口是 `__sock_sendmsg`（`net/socket.c:__sock_sendmsg`）：
 
 ```c
 // net/socket.c:798-819
@@ -328,13 +328,13 @@ static int __sock_sendmsg(struct socket *sock, struct msghdr *msg)
 
 1. **`security_socket_sendmsg`** —— LSM（安全模块）的钩子。
    SELinux/AppArmor 在这里可以拒绝这次发送。**所有 socket 发送都会经过它**。
-2. **`sock->ops->sendmsg`** —— `struct proto_ops`（`include/linux/net.h:236`）
+2. **`sock->ops->sendmsg`** —— `struct proto_ops`（`include/linux/net.h:proto_ops`）
    里的函数表。`SOCK_DGRAM`/`SOCK_STREAM` 的 IPv4 实现是 `inet_sendmsg`。
 3. **`INDIRECT_CALL_INET`** —— 这是内核为了性能做的「间接调用优化」：
    编译器会为 `inet6_sendmsg` / `inet_sendmsg` 各生成一份特化副本，
    避免 C++ 风格的虚调用开销。这不是 C++，是内核手写的。
 
-`inet_sendmsg`（`net/ipv4/af_inet.c:857`）再往下一层分发到传输层：
+`inet_sendmsg`（`net/ipv4/af_inet.c:inet_sendmsg`）再往下一层分发到传输层：
 
 ```c
 // net/ipv4/af_inet.c:857-868
@@ -352,7 +352,7 @@ int inet_sendmsg(struct socket *sock, struct msghdr *msg, size_t size)
 }
 ```
 
-**`prot->sendmsg` 是一个函数指针**，它指向 `struct proto`（`include/net/sock.h:1295`）里的成员。
+**`prot->sendmsg` 是一个函数指针**，它指向 `struct proto`（`include/net/sock.h:proto`）里的成员。
 `sock` 创建时按类型填好：TCP socket 填 `tcp_sendmsg`，UDP socket 填 `udp_sendmsg`。
 **这就是「TCP 的发送和 UDP 的发送从这里开始分道扬镳」的那一刀**。
 
@@ -360,7 +360,7 @@ int inet_sendmsg(struct socket *sock, struct msghdr *msg, size_t size)
 
 ### 9.3.1 它是什么：元数据 + 外挂的数据缓冲
 
-`struct sk_buff`（`include/linux/skbuff.h:892`）是网络协议栈的核心数据结构。
+`struct sk_buff`（`include/linux/skbuff.h:sk_buff`）是网络协议栈的核心数据结构。
 最要紧的一点是：**`sk_buff` 本身不持有包数据**。
 它是一份「元数据」，描述数据在哪儿、有多少、属于哪个 socket、要往哪发。
 
@@ -409,10 +409,10 @@ int inet_sendmsg(struct socket *sock, struct msghdr *msg, size_t size)
 
 翻译一下这张图（图中 `[page frag]` 就是分片数组里的元素）：
 
-- **`head`** —— 整个缓冲区的起点（`include/linux/skbuff.h:1100`）。
-- **`data`** —— 当前协议头开始的位置（`include/linux/skbuff.h:1101`）。
-- **`tail`** —— 有效数据的末尾（`include/linux/skbuff.h:1098`）。
-- **`end`** —— 缓冲区的末尾（`include/linux/skbuff.h:1099`）。
+- **`head`** —— 整个缓冲区的起点（`include/linux/skbuff.h:sk_buff`）。
+- **`data`** —— 当前协议头开始的位置（`include/linux/skbuff.h:data`）。
+- **`tail`** —— 有效数据的末尾（`sk_buff`）。
+- **`end`** —— 缓冲区的末尾（`sk_buff`）。
 - **`headroom`** = `data - head`，**`tailroom`** = `end - tail`。
 - **`skb_shared_info`** —— 紧跟在 `end` 之后，是「分片数组」所在。
 
@@ -426,14 +426,14 @@ TCP 层要挤 20 字节的 TCP 头。skb 一开始就预留好了空间（`alloc
 
 | 字段 | 位置 | 是什么 |
 | --- | --- | --- |
-| `dev` | `include/linux/skbuff.h:900` | 从哪个设备进来 / 要从哪个设备出去 |
-| `len` | `include/linux/skbuff.h:941` | **总长度**（含分片） |
-| `data_len` | `include/linux/skbuff.h:942` | **分片里的数据总长** |
-| `protocol` | `include/linux/skbuff.h:1086` | 链路层协议号（网络序，`htons(ETH_P_IP)`） |
-| `truesize` | `include/linux/skbuff.h:1102` | 这个 skb 实际占用的内存（含缓冲） |
-| `users` | `include/linux/skbuff.h:1103` | 引用计数 |
-| `cb` | `include/linux/skbuff.h:925` | 48 字节的「每层私有」控制块 |
-| `sk` | `include/linux/skbuff.h:913` | 属于哪个 socket |
+| `dev` | `include/linux/skbuff.h:dev` | 从哪个设备进来 / 要从哪个设备出去 |
+| `len` | `include/linux/skbuff.h:sk_buff` | **总长度**（含分片） |
+| `data_len` | 同上 | **分片里的数据总长** |
+| `protocol` | `include/linux/skbuff.h:protocol` | 链路层协议号（网络序，`htons(ETH_P_IP)`） |
+| `truesize` | `include/linux/skbuff.h:truesize` | 这个 skb 实际占用的内存（含缓冲） |
+| `users` | `include/linux/skbuff.h:users` | 引用计数 |
+| `cb` | 同上 | 48 字节的「每层私有」控制块 |
+| `sk` | 同上 | 属于哪个 socket |
 
 ### 9.3.2 线性数据与分片：`len` 和 `data_len` 的关系
 
@@ -464,10 +464,10 @@ static inline unsigned int skb_headlen(const struct sk_buff *skb)
 > **注意**：`skb_is_nonlinear()` 这套判定逻辑本身没变，
 > 但**「页」的处理方式已经全面 folio 化**。老文章里「skb 的分片就是 `struct page` 数组」
 > 这句话在实现层面已经不准确了：分片数组还在（`struct skb_shared_info.frags`，
-> `include/linux/skbuff.h:599`），但往分片里填数据的方式变了 ——
-> TCP 发送侧用 `page_frag` 池（`struct page_frag`，`net/core/sock.c:3292` 的
+> `include/linux/skbuff.h:skb_shared_info`），但往分片里填数据的方式变了 ——
+> TCP 发送侧用 `page_frag` 池（`struct page_frag`，`net/core/sock.c:page_frag` 的
 > `sk_page_frag_refill`）+ `skb_copy_to_page_nocache`
-> （`include/net/sock.h:2364`），把用户数据**散着写进若干个页里**，
+> （`include/net/sock.h:skb_copy_to_page_nocache`），把用户数据**散着写进若干个页里**，
 > 而不是先凑成一块连续内存再拷一次。
 > 这就是为什么 TCP 发送路径上「小包合并」（coalesce）那么重要：
 > 页是散着的，不合并就没法交给需要线性头的网卡。
@@ -478,9 +478,9 @@ static inline unsigned int skb_headlen(const struct sk_buff *skb)
 
 | 函数 | 位置 | 数据拷不拷 | 结构体拷不拷 | 用来干嘛 |
 | --- | --- | --- | --- | --- |
-| `skb_copy` | `net/core/skbuff.c:2183` | **全拷** | 拷 | 要改一份完全私有的副本 |
-| `skb_clone` | `net/core/skbuff.c:2103` | **不拷** | 只拷头 | 多个 skb 共享同一块数据 |
-| `skb_split` | `net/core/skbuff.c:4297` | 不拷（共享） | 拆 | 把一个包切成两半 |
+| `skb_copy` | `net/core/skbuff.c:skb_alloc_rx_flag` | **全拷** | 拷 | 要改一份完全私有的副本 |
+| `skb_clone` | `net/core/skbuff.c:EXPORT_SYMBOL_GPL` | **不拷** | 只拷头 | 多个 skb 共享同一块数据 |
+| `skb_split` | `net/core/skbuff.c:skb_split` | 不拷（共享） | 拆 | 把一个包切成两半 |
 
 `skb_copy` 的实现：
 
@@ -573,8 +573,8 @@ static inline int skb_shared(const struct sk_buff *skb)
 
 > **注意**：**老文章里的 `skb_shared_buf()` 函数在这棵树里不存在**。
 > 全树搜不到这个名字。共享信息的落点是 `struct skb_shared_info`
-> （`include/linux/skbuff.h:599`），共享与否的判断靠 `skb->users` 的引用计数
-> （`skb_shared()`，`include/linux/skbuff.h:2100`）。
+> （`include/linux/skbuff.h:skb_shared_info`），共享与否的判断靠 `skb->users` 的引用计数
+> （`skb_shared()`，`include/linux/skbuff.h:skb_shared`）。
 > 顺带一提，`skb_shared_info` 这个名字现在只指「分片数组 + 硬件时间戳」，
 > 跟「缓冲是否共享」已经没有关系了 —— 名字保留下来了，语义变了。
 
@@ -585,19 +585,19 @@ static inline int skb_shared(const struct sk_buff *skb)
 | 分配一个空 skb | `alloc_skb` / `netdev_alloc_skb` | `net/core/skbuff.c` |
 | 分配带预留的头部 | `alloc_skb` 传入 `headroom` 参数 | `net/core/skbuff.c` |
 | TCP 发送侧分配 | `tcp_stream_alloc_skb` | `net/ipv4/tcp.c`（`tcp_sendmsg_locked` 里调） |
-| UDP 发送侧分配 | `ip_make_skb` | `net/ipv4/ip_output.c:1571` |
+| UDP 发送侧分配 | `ip_make_skb` | `net/ipv4/ip_output.c:ip_make_skb` |
 | 释放 | `consume_skb`（丢给上层复用）/ `kfree_skb`（真释放） | `include/linux/skbuff.h` |
 
-内存记账用的是 **`skb->truesize`**（`include/linux/skbuff.h:1102`），
+内存记账用的是 **`skb->truesize`**（`include/linux/skbuff.h:sk_buff`），
 不是 `len` —— 因为一个 100 字节的 skb 可能占着 4KB 的页。
-socket 的发送缓冲区用量统计走的是 `sk_wmem_alloc`（`include/net/sock.h:486`），
+socket 的发送缓冲区用量统计走的是 `sk_wmem_alloc`（`include/net/sock.h:sock`），
 它累加的也是 `truesize`。
 
 ## 9.4 TCP 发送：从「用户缓冲区」到「交给 IP 层」
 
 ### 9.4.1 两层壳：`tcp_sendmsg` 与 `tcp_sendmsg_locked`
 
-`tcp_sendmsg`（`net/ipv4/tcp.c:1460`）现在只是个加锁壳：
+`tcp_sendmsg`（`net/ipv4/tcp.c:tcp_sendmsg`）现在只是个加锁壳：
 
 ```c
 // net/ipv4/tcp.c:1460-1470
@@ -614,27 +614,27 @@ int tcp_sendmsg(struct sock *sk, struct msghdr *msg, size_t size)
 EXPORT_SYMBOL(tcp_sendmsg);
 ```
 
-**为什么要拆成两个函数**？因为 TCP 发送路径上有好几处需要在**已经持有 socket 锁**
-的情况下再调用「加锁版」的内部函数（比如 `tcp_sendmsg_fastopen`）。
-拆开之后，`tcp_sendmsg_locked` 是导出的（`EXPORT_SYMBOL_GPL`，`net/ipv4/tcp.c:1458`），
-MPTCP 之类的模块可以直接调用它而不会死锁。
+**为什么拆成两个函数**？因为 TCP 发送路径上有好几处要在**已持有 socket 锁**
+时再调「加锁版」内部函数（比如 `tcp_sendmsg_fastopen`）。
+拆开后，`tcp_sendmsg_locked` 是导出的（`EXPORT_SYMBOL_GPL`，`net/ipv4/tcp.c:EXPORT_SYMBOL_GPL`），
+MPTCP 之类的模块可以直接调它而不死锁。
 
 > **注意**：老文章里「`tcp_sendmsg()` 是 TCP 发送的全部」已经不准确 ——
-> 真正的实现搬到了 `tcp_sendmsg_locked`（`net/ipv4/tcp.c:1122`），
+> 真正的实现搬到了 `tcp_sendmsg_locked`（`net/ipv4/tcp.c:tcp_sendmsg_locked`），
 > `tcp_sendmsg` 只剩加锁和解锁。
 
 ### 9.4.2 主循环：往发送队列里塞 skb
 
 `tcp_sendmsg_locked` 的主体是一个 `while (msg_data_left(msg))` 循环
-（`net/ipv4/tcp.c:1247`）。每一轮做三件事：
+（`net/ipv4/tcp.c:tcp_sendmsg_locked`）。每一轮做三件事：
 
-1. **看能不能往当前这个 skb 里续写**（`net/ipv4/tcp.c:1250`）：
+1. **看能不能往当前这个 skb 里续写**（`net/ipv4/tcp.c:tcp_sendmsg_locked`）：
    `skb = tcp_write_queue_tail(sk)` 拿到发送队列尾部的 skb，
    如果它还没填满（`copy = size_goal - skb->len` 还大于 0），
    就直接往里塞 —— 这就是**小包合并**。
-2. **不能续写就新开一个 skb**（`net/ipv4/tcp.c:1260` 的 `new_segment:`）：
+2. **不能续写就新开一个 skb**（`tcp_sendmsg_locked` 的 `new_segment:`）：
    `tcp_stream_alloc_skb` 分配一个新的 skb，`tcp_skb_entail` 挂到队列尾部。
-3. **把用户数据拷进去**（`net/ipv4/tcp.c:1320` 附近）。
+3. **把用户数据拷进去**（`tcp_sendmsg_locked` 附近）。
 
 拷贝这一步用的是 `skb_copy_to_page_nocache`：
 
@@ -656,7 +656,7 @@ MPTCP 之类的模块可以直接调用它而不会死锁。
 
 | 要点 | 说明 |
 | --- | --- |
-| `page_frag` 池 | `sk_page_frag_refill`（`net/core/sock.c:3292`）给 socket 配一批页，循环用，避免每次都去页分配器 |
+| `page_frag` 池 | `sk_page_frag_refill`（`net/core/sock.c:sk_page_frag_refill`）给 socket 配一批页，循环用，避免每次都去页分配器 |
 | `tcp_wmem_schedule` | 按 `sk_wmem_alloc` 和 `sk_sndbuf` 决定这次能拷多少，防止撑爆发送缓冲区 |
 | `nocache` | 写进去的页不进 CPU cache（马上要交给网卡），省一次缓存折腾 |
 
@@ -698,7 +698,7 @@ MPTCP 之类的模块可以直接调用它而不会死锁。
   或者延迟 ACK 相关的场景）。
 - **`tcp_push_one`** —— 只发一个包（发送队列头那个）。
 
-`tcp_push`（`net/ipv4/tcp.c:744`）最终会调 `__tcp_push_pending_frames`：
+`tcp_push`（`net/ipv4/tcp.c:tcp_push`）最终会调 `__tcp_push_pending_frames`：
 
 ```c
 // net/ipv4/tcp_output.c:3299-3312
@@ -719,7 +719,7 @@ void __tcp_push_pending_frames(struct sock *sk, unsigned int cur_mss,
 
 ```
 
-`tcp_write_xmit`（`net/ipv4/tcp_output.c:3028`）才是真正「把队列里的包推出去」的地方。
+`tcp_write_xmit`（`net/ipv4/tcp_output.c:tcp_write_xmit`）才是真正「把队列里的包推出去」的地方。
 它逐个取发送队列的队首 skb，判断能不能发：
 
 ```c
@@ -775,7 +775,7 @@ void __tcp_push_pending_frames(struct sock *sk, unsigned int cur_mss,
 ```
 
 `icsk_af_ops` 是「地址族操作表」，IPv4 的 TCP 实例在
-`net/ipv4/tcp_ipv4.c:2366` 把 `.queue_xmit = ip_queue_xmit` 填了进去。
+`net/ipv4/tcp_ipv4.c:ipv4_specific` 把 `.queue_xmit = ip_queue_xmit` 填了进去。
 所以 IPv4 的 TCP 包，最终是从 `ip_queue_xmit` 交出去的。
 
 **这就是「TCP 与 UDP 的交棒点」**：
@@ -798,7 +798,7 @@ GSO（Generic Segmentation Offload）的意思是：**内核交给网卡一个�
 GSO 的信息记在 `skb_shinfo(skb)->gso_segs`（段数）和 `gso_size`（每段多大）。
 
 `tcp_write_xmit` 里 `max_segs = tcp_tso_segs(sk, mss_now)`
-（`net/ipv4/tcp_output.c:3057`）算的就是「这一轮最多能推多少个段」。
+（`net/ipv4/tcp_output.c:tcp_write_xmit`）算的就是「这一轮最多能推多少个段」。
 `__tcp_transmit_skb` 在填完 TCP 头后写：
 
 ```c
@@ -808,7 +808,7 @@ GSO 的信息记在 `skb_shinfo(skb)->gso_segs`（段数）和 `gso_size`（每�
 ```
 
 对端不支持 GSO、或者要过隧道（MTU 变小）时，GSO skb 会在
-`ip_finish_output_gso`（`net/ipv4/ip_output.c:248`）里被 `skb_gso_segment` 拆开。
+`ip_finish_output_gso`（`net/ipv4/ip_output.c:ip_finish_output_gso`）里被 `skb_gso_segment` 拆开。
 
 ### 9.4.6 拥塞控制：名字变了好几轮
 
@@ -816,16 +816,16 @@ GSO 的信息记在 `skb_shinfo(skb)->gso_segs`（段数）和 `gso_size`（每�
 
 | 老文章里的说法 | 这棵树里的实际情况 |
 | --- | --- |
-| `tcp_cong_avoid()` 是拥塞控制入口 | **函数没了**。通用算法叫 `tcp_cong_avoid_ai`（`net/ipv4/tcp_cong.c:470`），每个算法各有自己的 `xxx_cong_avoid`（如 `cubictcp_cong_avoid`，`net/ipv4/tcp_cubic.c:321`） |
-| `tcp_cwnd` 直接在 `struct tcp_sock` 里 | 窗口大小由 `struct tcp_congestion_ops`（`include/net/tcp.h:1356`）提供，读取走 `tcp_snd_cwnd(tp)`（`include/net/tcp.h:1566`） |
-| 默认是 Reno | 默认是 **CUBIC**（`net/ipv4/Kconfig:754`，`CONFIG_DEFAULT_TCP_CONG`） |
+| `tcp_cong_avoid()` 是拥塞控制入口 | **函数没了**。通用算法叫 `tcp_cong_avoid_ai`（`net/ipv4/tcp_cong.c:tcp_cong_avoid_ai`），每个算法各有自己的 `xxx_cong_avoid`（如 `cubictcp_cong_avoid`，`net/ipv4/tcp_cubic.c:cubictcp_cong_avoid`） |
+| `tcp_cwnd` 直接在 `struct tcp_sock` 里 | 窗口大小由 `struct tcp_congestion_ops`（`include/net/tcp.h:tcp_congestion_ops`）提供，读取走 `tcp_snd_cwnd(tp)`（`include/net/tcp.h:tcp_sock`） |
+| 默认是 Reno | 默认是 **CUBIC**（`net/ipv4/Kconfig:DEFAULT_TCP_CONG`） |
 
 `struct tcp_congestion_ops` 就是网络版的「设备驱动表」：
 每个拥塞控制算法注册一张表，内核在 `tcp_assign_congestion_control`
-（`net/ipv4/tcp_cong.c:216`）里把它挂到 `net->ipv4.tcp_congestion_control`。
+（`net/ipv4/tcp_cong.c:tcp_assign_congestion_control`）里把它挂到 `net->ipv4.tcp_congestion_control`。
 
 换个拥塞控制算法不需要重编内核 —— `sysctl net.ipv4.tcp_congestion_control`
-就是干这个的（`net/ipv4/sysctl_net_ipv4.c:237`）。
+就是干这个的（`net/ipv4/sysctl_net_ipv4.c:proc_tcp_congestion_control`）。
 
 ## 9.5 UDP 与 IP 发送：把包变成「有 IP 头的报文」
 
@@ -834,16 +834,16 @@ UDP 的发送比 TCP 简单得多：**没有发送队列、没有窗口、没有
 
 ### 9.5.1 `udp_sendmsg`：查路由、造 skb、写 UDP 头
 
-`udp_sendmsg`（`net/ipv4/udp.c:1256`）的主线是：
+`udp_sendmsg`（`net/ipv4/udp.c:udp_sendmsg`）的主线是：
 
-1. **处理 cork**（`net/ipv4/udp.c:1258`）：如果 socket 被 cork 过（`MSG_MORE`），
+1. **处理 cork**（`net/ipv4/udp.c:udp_sendmsg`）：如果 socket 被 cork 过（`MSG_MORE`），
    数据先攒着不发。
-2. **解析目的地址**（`net/ipv4/udp.c:1310` 起）：`usin` 为空说明是 connected socket，
+2. **解析目的地址**（`udp_sendmsg` 起）：`usin` 为空说明是 connected socket，
    直接用 `inet->inet_daddr` / `inet->inet_dport`。
-3. **查路由**（`net/ipv4/udp.c:1432` 的 `ip_route_output_flow`）：
+3. **查路由**（`net/ipv4/udp.c:ip_route_output_flow` 的 `ip_route_output_flow`）：
    UDP 是无连接的，每次发送都可能要查路由表；
    connected socket 可以复用 `sk_dst_cache`。
-4. **造 skb**（`net/ipv4/udp.c:1462`）：
+4. **造 skb**（`udp_sendmsg`）：
 
 ```c
 // net/ipv4/udp.c:1458-1467
@@ -859,11 +859,11 @@ UDP 的发送比 TCP 简单得多：**没有发送队列、没有窗口、没有
 		goto out;
 ```
 
-`ip_make_skb`（`net/ipv4/ip_output.c:1571`）的内部是 `__ip_append_data` +
+`ip_make_skb`（`net/ipv4/ip_output.c:ip_make_skb`）的内部是 `__ip_append_data` +
 `__ip_make_skb`：先把 UDP 头（8 字节）预留出来当传输层头，
 再把用户数据填进去。
 
-5. **写 UDP 头并算校验和**（`udp_send_skb`，`net/ipv4/udp.c:1114`）：
+5. **写 UDP 头并算校验和**（`udp_send_skb`，`net/ipv4/udp.c:udp_send_skb`）：
 
 ```c
 // net/ipv4/udp.c:1126-1134
@@ -878,24 +878,24 @@ UDP 的发送比 TCP 简单得多：**没有发送队列、没有窗口、没有
 	uh->check = 0;
 ```
 
-校验和有三条路（`net/ipv4/udp.c:1167`）：
+校验和有三条路（`net/ipv4/udp.c:udp_send_skb`）：
 
 | 情况 | 做法 |
 | --- | --- |
 | `sk_no_check_tx` | 完全不算（`skb->ip_summed = CHECKSUM_NONE`） |
-| `CHECKSUM_PARTIAL` | 交给网卡算（`udp4_hwcsum`，`net/ipv4/udp.c:1049`） |
+| `CHECKSUM_PARTIAL` | 交给网卡算（`udp4_hwcsum`，`net/ipv4/udp.c:udp4_hwcsum`） |
 | 默认 | 软件算：`csum_tcpudp_magic`（含伪首部） |
 
 **UDP 的校验和是可选的**（IPv4 下 `uh->check == 0` 表示不算），
 但 TCP 的校验和是必须的 —— 这也是「UDP 更快」的原因之一。
 
-6. **交给 IP 层**：`ip_send_skb`（`net/ipv4/ip_output.c:1524`）→
+6. **交给 IP 层**：`ip_send_skb`（`net/ipv4/ip_output.c:ip_send_skb`）→
    `ip_local_out`。
 
 ### 9.5.2 IP 层：写 IP 头 + netfilter
 
-`ip_queue_xmit`（`net/ipv4/ip_output.c:545`）本身只有三行，
-真正的工作在 `__ip_queue_xmit`（`net/ipv4/ip_output.c:462`）：
+`ip_queue_xmit`（`net/ipv4/ip_output.c:ip_queue_xmit`）本身只有三行，
+真正的工作在 `__ip_queue_xmit`（`net/ipv4/ip_output.c:__ip_queue_xmit`）：
 
 ```c
 // net/ipv4/ip_output.c:506-517
@@ -922,11 +922,11 @@ IP 头写完后：
 	res = ip_local_out(net, sk, skb);
 ```
 
-（`net/ipv4/ip_output.c:533`）
+（`net/ipv4/ip_output.c:fl4`）
 
 ### 9.5.3 `ip_local_out` 与两个 netfilter 钩子
 
-`ip_local_out`（`net/ipv4/ip_output.c:125`）调 `__ip_local_out`（`net/ipv4/ip_output.c:102`），
+`ip_local_out`（`net/ipv4/ip_output.c:ip_local_out`）调 `__ip_local_out`（`net/ipv4/ip_output.c:__ip_local_out`），
 后者是**发送路径上的第一个 netfilter 钩子**：
 
 ```c
@@ -964,7 +964,7 @@ netfilter 的语义是：
 > 如果某个钩子返回了 verdict（`NF_ACCEPT` / `NF_DROP` / `NF_QUEUE` …），
 > 包就在那一层被消费掉了，`okfn` **不会**被调用。
 
-`dst_output`（`include/net/dst.h:469`）是内联函数，
+`dst_output`（`include/net/dst.h:dst_output`）是内联函数，
 它走的是路由项里存的 `output` 函数指针：
 
 ```c
@@ -980,7 +980,7 @@ static inline int dst_output(struct net *net, struct sock *sk, struct sk_buff *s
 INDIRECT_CALLABLE_DECLARE(int ip6_input(struct sk_buff *));
 ```
 
-IPv4 的 `dst->output` 就是 `ip_output`（`net/ipv4/ip_output.c:427`）：
+IPv4 的 `dst->output` 就是 `ip_output`（`net/ipv4/ip_output.c:ip_output`）：
 
 ```c
 // net/ipv4/ip_output.c:427-444
@@ -1008,11 +1008,11 @@ EXPORT_SYMBOL(ip_output);
 
 | 钩子 | 位置 | 干什么 |
 | --- | --- | --- |
-| `NF_INET_LOCAL_OUT` | `net/ipv4/ip_output.c:119` | 包刚要离开本机 |
-| `NF_INET_POST_ROUTING` | `net/ipv4/ip_output.c:437` | 包已经选了路由，即将交给设备 |
+| `NF_INET_LOCAL_OUT` | `net/ipv4/ip_output.c:output` | 包刚要离开本机 |
+| `NF_INET_POST_ROUTING` | `net/ipv4/ip_output.c:ip_output` | 包已经选了路由，即将交给设备 |
 
-`ip_output` 之后是 `ip_finish_output`（`net/ipv4/ip_output.c:317`），
-它先跑 cgroup BPF 的 egress 钩子，然后进 `__ip_finish_output`（`net/ipv4/ip_output.c:296`）：
+`ip_output` 之后是 `ip_finish_output`（`net/ipv4/ip_output.c:ip_finish_output`），
+它先跑 cgroup BPF 的 egress 钩子，然后进 `__ip_finish_output`（`net/ipv4/ip_output.c:__ip_finish_output`）：
 
 ```c
 // net/ipv4/ip_output.c:307-314
@@ -1027,15 +1027,15 @@ EXPORT_SYMBOL(ip_output);
 ```
 
 三选一：**GSO 包**（交给网卡切）、**超 MTU 的包**（IP 分片）、
-**普通包**（走 `ip_finish_output2`，`net/ipv4/ip_output.c:199`）。
+**普通包**（走 `ip_finish_output2`，`net/ipv4/ip_output.c:ip_finish_output2`）。
 
-`ip_finish_output2` 最后调 `neigh_output`（`include/net/neighbour.h:541`）——
+`ip_finish_output2` 最后调 `neigh_output`（`include/net/neighbour.h:neigh_output`）——
 查 ARP 表、填以太头、然后 `dev_queue_xmit`。
 
 ### 9.5.4 IP 头的校验和
 
 IP 头校验和只覆盖 IP 头本身（20 字节），不包含载荷。
-计算在 `ip_send_check`（`net/ipv4/ip_output.c:95`）：
+计算在 `ip_send_check`（`net/ipv4/ip_output.c:ip_send_check`）：
 
 ```c
 // net/ipv4/ip_output.c:95-100
@@ -1048,7 +1048,7 @@ EXPORT_SYMBOL(ip_send_check);
 ```
 
 `ip_fast_csum` 是一个只做 16 位折叠累加的快速版本。
-**注意它在 `__ip_local_out` 里就被调用了**（`net/ipv4/ip_output.c:109`），
+**注意它在 `__ip_local_out` 里就被调用了**（`net/ipv4/ip_output.c:output`），
 也就是在 netfilter 的 `LOCAL_OUT` 钩子**之前**。
 
 所以如果你用 iptables 改了 IP 头的某些字段（比如 TTL），
@@ -1059,9 +1059,9 @@ EXPORT_SYMBOL(ip_send_check);
 
 | 环节 | TCP | UDP |
 | --- | --- | --- |
-| 入口 | `tcp_sendmsg`（`net/ipv4/tcp.c:1460`） | `udp_sendmsg`（`net/ipv4/udp.c:1256`） |
-| 锁 | `lock_sock` / `release_sock` | 无锁快路（`net/ipv4/udp.c:1455`） |
-| 发送队列 | `sk_write_queue`（`include/net/sock.h:492`） | 无（cork 时才暂存） |
+| 入口 | `tcp_sendmsg`（`net/ipv4/tcp.c:tcp_sendmsg`） | `udp_sendmsg`（`net/ipv4/udp.c:udp_sendmsg`） |
+| 锁 | `lock_sock` / `release_sock` | 无锁快路（`net/ipv4/udp.c:release_sock`） |
+| 发送队列 | `sk_write_queue`（`include/net/sock.h:sock`） | 无（cork 时才暂存） |
 | 数据去向 | 拷进 `sk_write_queue` 里的 skb | 直接造一个 skb |
 | 发送时机 | 由窗口/拥塞/Nagle 决定，可能延后 | 立刻发 |
 | 分段 | 按 MSS 切，GSO 交给网卡 | 不切 |
@@ -1149,18 +1149,18 @@ static int __net_init netfilter_net_init(struct net *net)
 
 ```
 
-注册走 `nf_register_net_hook`（`include/linux/netfilter.h:206`）。
+注册走 `nf_register_net_hook`（`include/linux/netfilter.h:nf_register_net_hook`）。
 **iptables 和 nftables 插进来的方式不一样**：
 
 | 框架 | 注册点 | 代码位置 |
 | --- | --- | --- |
-| iptables（xtables） | `xt_hook_ops_alloc` 生成 `nf_hook_ops` 数组，再 `ipt_register_table` | `net/netfilter/x_tables.c:1938`、`net/ipv4/netfilter/iptable_filter.c:49` |
-| nftables | 每个 base chain 一条 `nf_hook_ops` | `net/netfilter/nf_tables_api.c:445` |
+| iptables（xtables） | `xt_hook_ops_alloc` 生成 `nf_hook_ops` 数组，再 `ipt_register_table` | `net/netfilter/x_tables.c:nf_hook_ops`、`net/ipv4/netfilter/iptable_filter.c:ipt_register_table` |
+| nftables | 每个 base chain 一条 `nf_hook_ops` | `net/netfilter/nf_tables_api.c:nf_hook_ops` |
 
 **优先级**：同一钩子点上可能有多个模块注册，靠优先级排序。
 连接跟踪（conntrack）的优先级是 `NF_IP_PRI_CONNTRACK`，
 nat 是 `NF_IP_PRI_NAT_SRC` / `NF_IP_PRI_NAT_DST`，
-过滤表是 `NF_IP_PRI_FILTER`（`net/ipv4/netfilter/iptable_filter.c:28`）。
+过滤表是 `NF_IP_PRI_FILTER`（`iptable_filter.c:packet_filter`）。
 
 **优先级小的先跑**，所以 conntrack 一定在 filter 之前 ——
 filter 要用连接跟踪的信息，必须等 conntrack 先记完账。
@@ -1168,7 +1168,7 @@ filter 要用连接跟踪的信息，必须等 conntrack 先记完账。
 > **注意**：老文章写「iptables 的实现在 `net/ipv4/netfilter/ipt_filter.c`」——
 > **文件已经改名成 `iptable_filter.c`**（`net/ipv4/netfilter/iptable_filter.c`），
 > 而且表名从代码里的字面量搬到了 `xt_table` 模板结构里
-> （`net/ipv4/netfilter/iptable_filter.c:24`）。
+> （`net/ipv4/netfilter/iptable_filter.c:packet_filter`）。
 > `ip_tables.c` 还在，负责通用框架。
 
 ### 9.6.3 conntrack 在哪一步记账
@@ -1209,7 +1209,7 @@ static const struct nf_hook_ops ipv4_conntrack_ops[] = {
 
 ```
 
-`ipv4_conntrack_local`（`net/netfilter/nf_conntrack_proto.c:215`）会查表：
+`ipv4_conntrack_local`（`net/netfilter/nf_conntrack_proto.c:ipv4_conntrack_local`）会查表：
 没见过就新建一条 `nf_conn` 并插进哈希表；
 见过就更新状态（`SENT`、`ESTABLISHED`、`ASSURED` …）。
 
@@ -1219,7 +1219,7 @@ static const struct nf_hook_ops ipv4_conntrack_ops[] = {
 才能匹配上同一条连接。如果挂在 `POST_ROUTING`，NAT 之后的地址就变了，
 回包对不上。
 
-`POST_ROUTING` 上挂的是 `nf_confirm`（`net/netfilter/nf_conntrack_proto.c:134`），
+`POST_ROUTING` 上挂的是 `nf_confirm`（`net/netfilter/nf_conntrack_proto.c:nf_confirm`），
 负责在包真正发出去之后把连接状态确认（`ASSURED`）下来。
 
 **这一节点到为止。** conntrack 内部怎么算超时、怎么打标签、
@@ -1232,7 +1232,7 @@ static const struct nf_hook_ops ipv4_conntrack_ops[] = {
 先纠正一个几乎所有老文章都写错的地方：
 
 **`dev_queue_xmit()` 在这棵树里是一个 `static inline` 函数**，
-定义在 `include/linux/netdevice.h:3483`：
+定义在 `include/linux/netdevice.h:sk_buff`：
 
 ```c
 // include/linux/netdevice.h:3480-3486
@@ -1245,7 +1245,7 @@ static inline int dev_queue_xmit(struct sk_buff *skb)
 }
 ```
 
-真正干活的是 `__dev_queue_xmit`（`net/core/dev.c:4989`）。
+真正干活的是 `__dev_queue_xmit`（`net/core/dev.c:__dev_queue_xmit`）。
 
 > **注意**：老文章说「`dev_queue_xmit()` 在 `net/core/dev.c` 里」——
 > **不成立**。它在头文件里，是个薄包装。
@@ -1283,7 +1283,7 @@ int __dev_queue_xmit(struct sk_buff *skb, struct net_device *sb_dev)
 3. `rcu_read_lock_bh()` —— 关软中断（下面的锁不能被打断）。
 4. `skb_update_prio(skb)` —— 按 skb 的优先级字段重算 qdisc 用的 `prio`。
 5. **egress 分类**（`CONFIG_NET_EGRESS`）：tc egress + `nf_hook_egress`。
-6. **选发送队列**：`txq = netdev_core_pick_tx(dev, skb, sb_dev)`（`net/core/dev.c:5052`），
+6. **选发送队列**：`txq = netdev_core_pick_tx(dev, skb, sb_dev)`（`net/core/dev.c:__dev_queue_xmit`），
    多队列网卡在这里按 CPU 哈希选队列。
 7. **拿 qdisc**：`q = rcu_dereference_bh(txq->qdisc)`。
 8. **入队**：
@@ -1300,8 +1300,8 @@ int __dev_queue_xmit(struct sk_buff *skb, struct net_device *sb_dev)
 ```
 
 **「包是在哪一步被排进队列的」——答案就是这里**：`q->enqueue`。
-`__dev_xmit_skb`（`net/core/dev.c:4390`）会调 `dev_qdisc_enqueue`
-（`net/core/dev.c:4378` 的 `q->enqueue(skb, q, to_free)`）。
+`__dev_xmit_skb`（`net/core/dev.c:__dev_xmit_skb`）会调 `dev_qdisc_enqueue`
+（`net/core/dev.c:dev_qdisc_enqueue` 的 `q->enqueue(skb, q, to_free)`）。
 
 ### 9.7.3 qdisc：网卡的「门口排队区」
 
@@ -1316,7 +1316,7 @@ qdisc 负责**排队 + 整形 + 限速**。
 const struct Qdisc_ops *default_qdisc_ops = &pfifo_fast_ops;
 ```
 
-但这是可以在编译时换掉的（`net/sched/Kconfig:469` 的 `CONFIG_DEFAULT_NET_SCH`）：
+但这是可以在编译时换掉的（`net/sched/Kconfig:DEFAULT_NET_SCH`）：
 
 ```c
 // net/sched/Kconfig:469-477
@@ -1331,15 +1331,15 @@ config DEFAULT_NET_SCH
 endif
 ```
 
-运行期也能改：`qdisc_set_default`（`net/sched/sch_api.c:222`），
+运行期也能改：`qdisc_set_default`（`net/sched/sch_api.c:qdisc_set_default`），
 对应 `sysctl net.core.default_qdisc`。
 
 两个最该认识的 qdisc：
 
 | qdisc | 位置 | 干什么 |
 | --- | --- | --- |
-| `fq_codel` | `net/sched/sch_fq_codel.c:764`（`.id = "fq_codel"`） | **Fair Queueing + CoDel**：按流哈希分流，每个流一个子队列，再用 CoDel 控制延迟 |
-| `netem` | `net/sched/sch_netem.c:1403`（`.id = "netem"`） | 网络模拟器：加延迟、丢包、乱序、限速 |
+| `fq_codel` | `net/sched/sch_fq_codel.c:__read_mostly`（`.id = "fq_codel"`） | **Fair Queueing + CoDel**：按流哈希分流，每个流一个子队列，再用 CoDel 控制延迟 |
+| `netem` | `net/sched/sch_netem.c:__read_mostly`（`.id = "netem"`） | 网络模拟器：加延迟、丢包、乱序、限速 |
 
 **`netem` 是调试网络栈的利器**。比如在网卡出口挂一个 `netem`，
 加上 100ms 延迟和 1% 丢包，就能立刻看出自己的应用对高延迟和丢包有多敏感：
@@ -1357,7 +1357,7 @@ tc qdisc del dev eth0 root
 
 ### 9.7.4 从 qdisc 到网卡驱动
 
-qdisc 排完队之后，调用 `sch_direct_xmit`（`net/sched/sch_generic.c:383`）
+qdisc 排完队之后，调用 `sch_direct_xmit`（`net/sched/sch_generic.c:sch_direct_xmit`）
 把包交给设备。如果队列空了，设备可能要求「立刻发」，
 `__dev_xmit_skb` 里有这条快路径：
 
@@ -1386,7 +1386,7 @@ qdisc 排完队之后，调用 `sch_direct_xmit`（`net/sched/sch_generic.c:383`
 			goto free_skbs;
 ```
 
-`sch_direct_xmit` 最终调到 `dev_hard_start_xmit`（`net/core/dev.c:4074`）：
+`sch_direct_xmit` 最终调到 `dev_hard_start_xmit`（`net/core/dev.c:dev_hard_start_xmit`）：
 
 ```c
 // net/core/dev.c:4074-4094
@@ -1413,9 +1413,9 @@ struct sk_buff *dev_hard_start_xmit(struct sk_buff *first, struct net_device *de
 		}
 ```
 
-`xmit_one`（`net/core/dev.c:4057`）调 `netdev_start_xmit`
-（`include/linux/netdevice.h:5460`），它最终落到驱动的
-`dev->netdev_ops->ndo_start_xmit`（`include/linux/netdevice.h:1472`）。
+`xmit_one`（`net/core/dev.c:xmit_one`）调 `netdev_start_xmit`
+（`include/linux/netdevice.h:netdev_start_xmit`），它最终落到驱动的
+`dev->netdev_ops->ndo_start_xmit`（`include/linux/netdevice.h:net_device_ops`）。
 
 **从这里开始就是「设备侧」了** —— PCIe 枚举、MMIO 映射、中断向量这些前置概念，
 在 [G1 GPU 硬件与 PCIe 枚举：BAR、MMIO 与中断](../../L5-gpu-driver/learning-path/G1-GPU硬件与PCIe枚举-BAR-MMIO与中断.md)
@@ -1438,7 +1438,7 @@ struct sk_buff *dev_hard_start_xmit(struct sk_buff *first, struct net_device *de
 **发送路径是进程上下文**（用户态 `sendto` 直接在那个进程里跑），
 所以它可以睡眠、可以分配内存、可以等拥塞窗口。
 **接收路径才是中断上下文**：硬中断只做「把包从网卡硬件搬到内存」，
-真正的协议栈处理被推迟到软中断里批量做（`net/core/dev.c:8050` 的 `napi_poll`）。
+真正的协议栈处理被推迟到软中断里批量做（`net/core/dev.c:napi_poll` 的 `napi_poll`）。
 
 这个分工是「高吞吐 + 低延迟」的关键：
 如果每收一个包就处理一次，中断开销会吃掉大部分 CPU 时间；
@@ -1452,18 +1452,18 @@ NAPI 的做法是「一次中断处理一批包」，用吞吐换延迟。
 | --- | --- | --- |
 | 1 | 网卡 DMA 把包写进 ring，敲中断 | 驱动 |
 | 2 | 硬中断：确认中断、关中断、调度 NAPI | 驱动 + `napi_schedule` |
-| 3 | 软中断：`napi_poll` 批量取包 | `net/core/dev.c:8050` |
-| 4 | 交给协议栈：`netif_receive_skb` | `net/core/dev.c:6699` |
-| 5 | 分发：`__netif_receive_skb_core` 按 `skb->protocol` 找 `packet_type` | `net/core/dev.c:6209` |
-| 6 | IP 层：`ip_rcv` → `ip_rcv_finish` → `ip_local_deliver` | `net/ipv4/ip_input.c:603` |
-| 7 | 查表找到 socket：`tcp_v4_rcv` → `__inet_lookup_skb` | `net/ipv4/tcp_ipv4.c:2077` |
-| 8 | 状态机：`tcp_v4_do_rcv` → `tcp_rcv_established` | `net/ipv4/tcp_ipv4.c:1835` |
-| 9 | 入接收队列：`tcp_data_queue` → `__sock_queue_rcv_skb` | `net/core/sock.c:490` |
-| 10 | 唤醒进程：`sock_def_readable` | `net/core/sock.c:3728` |
+| 3 | 软中断：`napi_poll` 批量取包 | `net/core/dev.c:napi_poll` |
+| 4 | 交给协议栈：`netif_receive_skb` | `net/core/dev.c:netif_receive_skb` |
+| 5 | 分发：`__netif_receive_skb_core` 按 `skb->protocol` 找 `packet_type` | `net/core/dev.c:__netif_receive_skb_core` |
+| 6 | IP 层：`ip_rcv` → `ip_rcv_finish` → `ip_local_deliver` | `net/ipv4/ip_input.c:ip_rcv` |
+| 7 | 查表找到 socket：`tcp_v4_rcv` → `__inet_lookup_skb` | `net/ipv4/tcp_ipv4.c:tcp_v4_rcv` |
+| 8 | 状态机：`tcp_v4_do_rcv` → `tcp_rcv_established` | `net/ipv4/tcp_ipv4.c:tcp_v4_do_rcv` |
+| 9 | 入接收队列：`tcp_data_queue` → `__sock_queue_rcv_skb` | `net/core/sock.c:__sock_queue_rcv_skb` |
+| 10 | 唤醒进程：`sock_def_readable` | `net/core/sock.c:sock_def_readable` |
 
 第 5 步的「按协议号分发」是这样做的：每个协议注册一张 `struct packet_type`，
-IPv4 的 TCP 是 `net_hotdata.tcp_protocol`（在 `net/ipv4/af_inet.c:1942` 通过
-`inet_add_protocol` 注册，`net/ipv4/protocol.c:32`）。
+IPv4 的 TCP 是 `net_hotdata.tcp_protocol`（在 `net/ipv4/af_inet.c:inet_init` 通过
+`inet_add_protocol` 注册，`net/ipv4/protocol.c:inet_add_protocol`）。
 
 `__netif_receive_skb_core` 遍历 `ptype_all` 链表，
 找到 `type == skb->protocol` 的那一项，调它的 `->func`：
@@ -1506,14 +1506,14 @@ ss -ti                # 带内部信息（拥塞窗口、RTT 等）
 | `wscale` | 窗口缩放因子 | `tp->rx_opt.rcv_wscale` |
 | `rto` | 重传超时 | `icsk->icsk_ack.rto` |
 | `rtt` / `rttvar` | 平滑往返时间 | `tp->srtt` / `tp->rttvar` |
-| `cwnd` | 拥塞窗口 | `tcp_snd_cwnd(tp)`（`include/net/tcp.h:1566`） |
+| `cwnd` | 拥塞窗口 | `tcp_snd_cwnd(tp)`（`include/net/tcp.h:tcp_sock`） |
 | `mss` | 最大段长 | `tp->mss_cache` |
 | `unacked` | 未确认的段数 | `tp->packets_out` |
 | `bytes_sent` | 已发送字节 | `tp->bytes_sent` |
 
 ### 9.9.2 `/proc/net/tcp`：逐列读懂
 
-`/proc/net/tcp` 的输出格式在 `tcp4_seq_show`（`net/ipv4/tcp_ipv4.c:2861`）里：
+`/proc/net/tcp` 的输出格式在 `tcp4_seq_show`（`net/ipv4/tcp_ipv4.c:tcp4_seq_show`）里：
 
 ```c
 // net/ipv4/tcp_ipv4.c:2861-2872
@@ -1537,7 +1537,7 @@ static int tcp4_seq_show(struct seq_file *seq, void *v)
   sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
 ```
 
-逐列解释（对照 `get_tcp4_sock`，`net/ipv4/tcp_ipv4.c:2776`）：
+逐列解释（对照 `get_tcp4_sock`，`net/ipv4/tcp_ipv4.c:get_tcp4_sock`）：
 
 | 列 | 含义 | 说明 |
 | --- | --- | --- |
@@ -1590,14 +1590,14 @@ gdb /work/ai/cwork/linux-v7.4-rc3/vmlinux
 
 | 断点 | 位置 | 想看什么 |
 | --- | --- | --- |
-| `__sys_sendto` | `net/socket.c:2248` | `len`、`addr`、`msg.msg_iter` 指向哪 |
-| `inet_sendmsg` | `net/ipv4/af_inet.c:857` | `sk->sk_prot->sendmsg` 指向谁（TCP 还是 UDP） |
-| `tcp_sendmsg_locked` | `net/ipv4/tcp.c:1122` | `size`、`msg`、当前 socket 状态 |
-| `tcp_write_xmit` | `net/ipv4/tcp_output.c:3028` | `mss_now`、`push_one`、队列里有多少 skb |
-| `ip_queue_xmit` | `net/ipv4/ip_output.c:545` | `skb->len`、`skb->protocol` |
-| `__ip_local_out` | `net/ipv4/ip_output.c:102` | `iph->totlen`、TTL |
-| `__dev_queue_xmit` | `net/core/dev.c:4989` | `skb->dev`、`txq`、qdisc 名字 |
-| `xmit_one` | `net/core/dev.c:4057` | 最后的 skb，`dev->name` |
+| `__sys_sendto` | `net/socket.c:__sys_sendto` | `len`、`addr`、`msg.msg_iter` 指向哪 |
+| `inet_sendmsg` | `net/ipv4/af_inet.c:inet_sendmsg` | `sk->sk_prot->sendmsg` 指向谁（TCP 还是 UDP） |
+| `tcp_sendmsg_locked` | `net/ipv4/tcp.c:tcp_sendmsg_locked` | `size`、`msg`、当前 socket 状态 |
+| `tcp_write_xmit` | `net/ipv4/tcp_output.c:tcp_write_xmit` | `mss_now`、`push_one`、队列里有多少 skb |
+| `ip_queue_xmit` | `net/ipv4/ip_output.c:ip_queue_xmit` | `skb->len`、`skb->protocol` |
+| `__ip_local_out` | `net/ipv4/ip_output.c:__ip_local_out` | `iph->totlen`、TTL |
+| `__dev_queue_xmit` | `net/core/dev.c:__dev_queue_xmit` | `skb->dev`、`txq`、qdisc 名字 |
+| `xmit_one` | `net/core/dev.c:xmit_one` | 最后的 skb，`dev->name` |
 
 几个好用的 gdb 命令：
 
@@ -1619,7 +1619,7 @@ gdb /work/ai/cwork/linux-v7.4-rc3/vmlinux
 ```
 
 或者干脆用 ftrace 的 tracepoint：`trace_tcp_sendmsg_locked`
-（`include/trace/events/tcp.h:335`）就是专门为这件事准备的。
+（`include/trace/events/tcp.h:TRACE_EVENT`）就是专门为这件事准备的。
 
 ### 9.9.5 其它几个有用的观测点
 
@@ -1641,25 +1641,25 @@ gdb /work/ai/cwork/linux-v7.4-rc3/vmlinux
 这一章的核心是五句话：
 
 1. **一次 `sendto` 穿过七道门，但用户态的数据只被搬了一次。**
-   入口 `__sys_sendto`（`net/socket.c:2248`）只把地址搬进内核、
+   入口 `__sys_sendto`（`net/socket.c:__sys_sendto`）只把地址搬进内核、
    把用户缓冲包装成 `iov_iter`；真正的字节拷贝发生在 TCP 的
-   `skb_copy_to_page_nocache`（`net/ipv4/tcp.c:1324`）
-   或 UDP 的 `ip_make_skb`（`net/ipv4/ip_output.c:1571`）里。
+   `skb_copy_to_page_nocache`（`net/ipv4/tcp.c:skb_copy_to_page_nocache`）
+   或 UDP 的 `ip_make_skb`（`net/ipv4/ip_output.c:ip_make_skb`）里。
 
 2. **`sk_buff` 是元数据，不是数据。** 数据在 `head`/`data`/`tail` 指的那块内存
    和分片数组里；`skb->len` 是总量，`skb->data_len` 是分片那部分。
-   `skb_copy` 深拷贝、`skb_clone` 只拷头、`skb_split` 拆包（`net/core/skbuff.c:2183`、
-   `net/core/skbuff.c:2103`、`net/core/skbuff.c:4297`）。
+   `skb_copy` 深拷贝、`skb_clone` 只拷头、`skb_split` 拆包（`net/core/skbuff.c:skb_copy`、
+   `net/core/skbuff.c:skb_clone`、`net/core/skbuff.c:skb_split`）。
 
 3. **TCP 和 UDP 在 `inet_sendmsg` 处分道扬镳，在 IP 层汇合。**
    TCP 走「发送队列 → 窗口/拥塞 → `tcp_write_xmit` → `queue_xmit`」，
    UDP 走「立刻造包 → `udp_send_skb` → `ip_send_skb`」。
-   交棒给 IP 的那一下，TCP 是 `icsk_af_ops->queue_xmit`（`net/ipv4/tcp_output.c:1772`），
-   UDP 是 `ip_local_out`（`net/ipv4/ip_output.c:125`）。
+   交棒给 IP 的那一下，TCP 是 `icsk_af_ops->queue_xmit`（`net/ipv4/tcp_output.c:__tcp_transmit_skb`），
+   UDP 是 `ip_local_out`（`net/ipv4/ip_output.c:ip_local_out`）。
 
 4. **包在两处排队：socket 的发送队列，和网卡的 qdisc。**
-   真正入队在 `q->enqueue`（`net/core/dev.c:5057`），
-   之后经 `sch_direct_xmit` → `dev_hard_start_xmit`（`net/core/dev.c:4074`）
+   真正入队在 `q->enqueue`（`net/core/dev.c:__dev_queue_xmit`），
+   之后经 `sch_direct_xmit` → `dev_hard_start_xmit`（`net/core/dev.c:dev_hard_start_xmit`）
    → 驱动的 `ndo_start_xmit`。
 
 5. **`sendto` 返回不等于数据出去了。** TCP 侧数据可能还压在发送队列里
@@ -1674,25 +1674,25 @@ gdb /work/ai/cwork/linux-v7.4-rc3/vmlinux
 
 | 老文章里的说法 | 这棵树里的实际情况 |
 | --- | --- |
-| `struct sock` 在 `include/linux/sock.h` | 在 **`include/net/sock.h:366`**；`include/linux/sock.h` **不存在** |
-| `struct sock` 里有 `sk_state`、`sk_daddr` 这些字段 | 它们被抽进了 **`struct sock_common`**（`include/net/sock.h:156`），`struct sock` 用 `#define` 宏转出来 |
-| `TCP_ESTABLISHED` 在 `include/uapi/linux/tcp.h` | 在 **`include/net/tcp_states.h:13`**；uapi 头里只剩 `struct tcphdr` |
-| `struct msghdr` 有 `msg_iov` / `msg_iovlen` | **没有了**；现在是 `struct iov_iter msg_iter`（`include/linux/socket.h:77`） |
-| `dev_queue_xmit()` 是 `net/core/dev.c` 里的函数 | 它是 **`include/linux/netdevice.h:3483` 的 `static inline`**；真正干活的是 `__dev_queue_xmit`（`net/core/dev.c:4989`），签名多了 `sb_dev` 参数 |
-| `ip_queue_xmit()` 直接调 `dev_queue_xmit` | 中间多了 `ip_local_out` → `nf_hook(NF_INET_LOCAL_OUT)` → `dst_output` → `ip_output` → `nf_hook(NF_INET_POST_ROUTING)` → `ip_finish_output` → `neigh_output`（`net/ipv4/ip_output.c:125`、`net/ipv4/ip_output.c:427`、`net/ipv4/ip_output.c:317`、`net/ipv4/ip_output.c:199`） |
-| `ip_finish_output()` 是 IP 输出的最后一步 | 它只是一层 **cgroup BPF egress** 包装（`net/ipv4/ip_output.c:317`）；真正的发包在 `__ip_finish_output`（`net/ipv4/ip_output.c:296`）→ `ip_finish_output2`（`net/ipv4/ip_output.c:199`）→ `neigh_output` |
-| `skb_shared_buf()` 判断缓冲是否共享 | **函数没了**，全树搜不到；现在是 `skb_shared()` 读 `skb->users` 引用计数（`include/linux/skbuff.h:2100`） |
-| `skb_shared_info` 存的是「共享缓冲」信息 | 它存的是**分片数组 + 硬件时间戳**（`include/linux/skbuff.h:599`），跟「是否共享」无关了 |
-| `skb->dev` 是一个独立字段 | 它和 `dev_scratch` 挤在一个 union 里（`include/linux/skbuff.h:899`-`905`），UDP 收包路径会借用这 8 字节 |
-| `tcp_sendmsg()` 就是 TCP 发送的全部 | 拆成了加锁壳 `tcp_sendmsg`（`net/ipv4/tcp.c:1460`）和真正的实现 `tcp_sendmsg_locked`（`net/ipv4/tcp.c:1122`） |
-| `tcp_push_pending_frames()` 负责推送 | 拆成 `__tcp_push_pending_frames`（`net/ipv4/tcp_output.c:3299`）和 `tcp_push_one`（`net/ipv4/tcp_output.c:3317`） |
-| `tcp_cong_avoid()` 是拥塞控制入口 | **函数没了**；通用算法叫 `tcp_cong_avoid_ai`（`net/ipv4/tcp_cong.c:470`），各算法各有 `xxx_cong_avoid`（如 `cubictcp_cong_avoid`，`net/ipv4/tcp_cubic.c:321`） |
-| 默认拥塞控制是 Reno | 默认是 **CUBIC**（`net/ipv4/Kconfig:754` 的 `CONFIG_DEFAULT_TCP_CONG`） |
-| iptables 的实现是 `net/ipv4/netfilter/ipt_filter.c` | 文件改名 **`iptable_filter.c`**；表名搬进 `xt_table` 模板（`net/ipv4/netfilter/iptable_filter.c:24`） |
-| conntrack 用一个 `nf_hook_ops` 注册 | 是 **`ipv4_conntrack_ops[]` 数组**（`net/netfilter/nf_conntrack_proto.c:240`），`LOCAL_OUT` 上是 `ipv4_conntrack_local`（`net/netfilter/nf_conntrack_proto.c:215`） |
-| `skb` 的分片就是 `struct page` 数组 | 分片数组还在，但**页处理已全面 folio 化**：TCP 发送侧改用 `page_frag` 池（`net/core/sock.c:3292`）+ `skb_copy_to_page_nocache`（`include/net/sock.h:2364`） |
-| `skb->cb` 是 48 字节控制块 | 仍然是（`include/linux/skbuff.h:925`），但 `__tcp_transmit_skb` 发包前会把它 `memset` 掉（`net/ipv4/tcp_output.c:1767`） |
-| 默认 qdisc 是 `pfifo_fast` | **仍然是**（`net/sched/sch_generic.c:37`），但可由 `CONFIG_DEFAULT_NET_SCH` 改成 `fq_codel` 等（`net/sched/Kconfig:469`） |
+| `struct sock` 在 `include/linux/sock.h` | 在 **`include/net/sock.h:sock`**；`include/linux/sock.h` **不存在** |
+| `struct sock` 里有 `sk_state`、`sk_daddr` 这些字段 | 它们被抽进了 **`struct sock_common`**（`include/net/sock.h:sock_common`），`struct sock` 用 `#define` 宏转出来 |
+| `TCP_ESTABLISHED` 在 `include/uapi/linux/tcp.h` | 在 **`include/net/tcp_states.h:TCP_ESTABLISHED`**；uapi 头里只剩 `struct tcphdr` |
+| `struct msghdr` 有 `msg_iov` / `msg_iovlen` | **没有了**；现在是 `struct iov_iter msg_iter`（`include/linux/socket.h:msghdr`） |
+| `dev_queue_xmit()` 是 `net/core/dev.c` 里的函数 | 它是 **`include/linux/netdevice.h:dev_queue_xmit` 的 `static inline`**；真正干活的是 `__dev_queue_xmit`（`net/core/dev.c:__dev_queue_xmit`），签名多了 `sb_dev` 参数 |
+| `ip_queue_xmit()` 直接调 `dev_queue_xmit` | 中间多了 `ip_local_out` → `nf_hook(NF_INET_LOCAL_OUT)` → `dst_output` → `ip_output` → `nf_hook(NF_INET_POST_ROUTING)` → `ip_finish_output` → `neigh_output`（`net/ipv4/ip_output.c:dst_output`、`net/ipv4/ip_output.c:ip_finish_output`、`net/ipv4/ip_output.c:neigh_output`） |
+| `ip_finish_output()` 是 IP 输出的最后一步 | 它只是一层 **cgroup BPF egress** 包装；真正的发包在 `__ip_finish_output`（`net/ipv4/ip_output.c:__ip_finish_output`）→ `ip_finish_output2`（`net/ipv4/ip_output.c:ip_finish_output2`）→ `neigh_output` |
+| `skb_shared_buf()` 判断缓冲是否共享 | **函数没了**，全树搜不到；现在是 `skb_shared()` 读 `skb->users` 引用计数（`include/linux/skbuff.h:skb_shared`） |
+| `skb_shared_info` 存的是「共享缓冲」信息 | 它存的是**分片数组 + 硬件时间戳**（`include/linux/skbuff.h:skb_shared_info`），跟「是否共享」无关了 |
+| `skb->dev` 是一个独立字段 | 它和 `dev_scratch` 挤在一个 union 里（`include/linux/skbuff.h:dev_scratch`），UDP 收包路径会借用这 8 字节 |
+| `tcp_sendmsg()` 就是 TCP 发送的全部 | 拆成了加锁壳 `tcp_sendmsg`（`net/ipv4/tcp.c:tcp_sendmsg`）和真正的实现 `tcp_sendmsg_locked`（`net/ipv4/tcp.c:tcp_sendmsg_locked`） |
+| `tcp_push_pending_frames()` 负责推送 | 拆成 `__tcp_push_pending_frames`（`net/ipv4/tcp_output.c:__tcp_push_pending_frames`）和 `tcp_push_one`（`net/ipv4/tcp_output.c:tcp_push_one`） |
+| `tcp_cong_avoid()` 是拥塞控制入口 | **函数没了**；通用算法叫 `tcp_cong_avoid_ai`（`net/ipv4/tcp_cong.c:tcp_cong_avoid_ai`），各算法各有 `xxx_cong_avoid`（如 `cubictcp_cong_avoid`，`net/ipv4/tcp_cubic.c:cubictcp_cong_avoid`） |
+| 默认拥塞控制是 Reno | 默认是 **CUBIC**（`net/ipv4/Kconfig:DEFAULT_TCP_CONG`） |
+| iptables 的实现是 `net/ipv4/netfilter/ipt_filter.c` | 文件改名 **`iptable_filter.c`**；表名搬进 `xt_table` 模板（`net/ipv4/netfilter/iptable_filter.c:xt_table`） |
+| conntrack 用一个 `nf_hook_ops` 注册 | 是 **`ipv4_conntrack_ops[]` 数组**（`net/netfilter/nf_conntrack_proto.c:ipv4_conntrack_ops`），`LOCAL_OUT` 上是 `ipv4_conntrack_local`（`net/netfilter/nf_conntrack_proto.c:ipv4_conntrack_local`） |
+| `skb` 的分片就是 `struct page` 数组 | 分片数组还在，但**页处理已全面 folio 化**：TCP 发送侧改用 `page_frag` 池（`net/core/sock.c:page_frag`）+ `skb_copy_to_page_nocache`（`include/net/sock.h:skb_copy_to_page_nocache`） |
+| `skb->cb` 是 48 字节控制块 | 仍然是（`include/linux/skbuff.h:cb`），但 `__tcp_transmit_skb` 发包前会把它 `memset` 掉（`net/ipv4/tcp_output.c:__tcp_transmit_skb`） |
+| 默认 qdisc 是 `pfifo_fast` | **仍然是**（`net/sched/sch_generic.c:pfifo_fast_ops`），但可由 `CONFIG_DEFAULT_NET_SCH` 改成 `fq_codel` 等（`net/sched/Kconfig:DEFAULT_NET_SCH`） |
 
 **读老文章的心法**：网络协议栈的**大框架**（socket → 传输层 → IP → netfilter → qdisc → 驱动）
 二十年来基本没变，变的是三样东西：
@@ -1708,7 +1708,7 @@ gdb /work/ai/cwork/linux-v7.4-rc3/vmlinux
 
 这一章里其实已经碰到了好几把锁，只是没展开讲：
 
-`__dev_queue_xmit` 里的 `rcu_read_lock_bh()`（`net/core/dev.c:5014`）、
-qdisc 的 `qdisc_lock()`（`net/core/dev.c:4395`）、
-TCP 的 `lock_sock(sk)`（`net/ipv4/tcp.c:1464`）、
-`sk_lock` 本身（`include/net/sock.h:474`）。
+`__dev_queue_xmit` 的 `rcu_read_lock_bh()`（`net/core/dev.c:rcu_read_lock_bh`）、
+qdisc 的 `qdisc_lock()`（同文件）、
+TCP 的 `lock_sock`（`net/ipv4/tcp.c:tcp_sendmsg`）、
+`sk_lock`（`include/net/sock.h:sock`）。

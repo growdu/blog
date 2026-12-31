@@ -38,9 +38,9 @@ GPU 页表之所以必须存在，根子也在这里：**GPU 是一个独立指�
 
 这也是「显存不足时可以拿系统内存顶上」的**硬件前提**：GPU 的 MMU（AMD 叫 GMC，Graphics Memory Controller）必须支持多级页表，且页表项能指向「非显存」的物理地址。
 
-amdgpu 里这件事的入口是 `amdgpu_ttm_tt_pde_flags()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c:1447`）—— 它把「这个 buffer 现在在系统内存里」这件事翻译成一个页表项标志位 `AMDGPU_PTE_SYSTEM`。
+amdgpu 里这件事的入口是 `amdgpu_ttm_tt_pde_flags()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c:amdgpu_ttm_tt_pde_flags`）—— 它把「这个 buffer 现在在系统内存里」这件事翻译成一个页表项标志位 `AMDGPU_PTE_SYSTEM`。
 
-> 顺带说清 GTT 名字的来历：它本来是 **Graphics Address Translation Table**，指 GPU 里那张「GART」（Graphics Address Relocation Table）—— 一张由驱动用软件维护的、指向系统内存的二级页表。在老架构里 GART 是一张固定大小的硬件表；后来 GPU 有了自己的多级页表，GART 就退化成了「GTT 窗口」这个概念。amdgpu 里 `adev->gmc.gart_size` 是 GART 表的大小，`adev->gmc.gart_size >> PAGE_SHIFT` 正好是 GTT 的页数（`drivers/gpu/drm/amd/amdgpu/amdgpu_gtt_mgr.c:389`）。
+> 顺带说清 GTT 名字的来历：它本来是 **Graphics Address Translation Table**，指 GPU 里那张「GART」（Graphics Address Relocation Table）—— 一张由驱动用软件维护的、指向系统内存的二级页表。在老架构里 GART 是一张固定大小的硬件表；后来 GPU 有了自己的多级页表，GART 就退化成了「GTT 窗口」这个概念。amdgpu 里 `adev->gmc.gart_size` 是 GART 表的大小，`adev->gmc.gart_size >> PAGE_SHIFT` 正好是 GTT 的页数（`drivers/gpu/drm/amd/amdgpu/amdgpu_gtt_mgr.c:amdgpu_gtt_mgr_init`）。
 
 ## G3.2 全景：一次显存分配到底经过哪几层
 
@@ -50,33 +50,33 @@ amdgpu 里这件事的入口是 `amdgpu_ttm_tt_pde_flags()`（`drivers/gpu/drm/a
 
 ```mermaid
 flowchart TD
-    A[用户态 ioctl<br/>AMDGPU_GEM_CREATE] --> B[amdgpu_gem_create_ioctl<br/>amdgpu_gem.c:448]
-    B --> C[amdgpu_gem_object_create<br/>amdgpu_gem.c:171]
-    C --> D[amdgpu_bo_create_user<br/>amdgpu_object.c:776]
-    D --> E[amdgpu_bo_create<br/>amdgpu_object.c:638]
-    E --> F[amdgpu_bo_placement_from_domain<br/>amdgpu_object.c:112]
-    F --> G[ttm_bo_init_reserved<br/>ttm_bo.c:1184]
-    G --> H[ttm_bo_validate<br/>ttm_bo.c:1073]
+    A[用户态 ioctl<br/>AMDGPU_GEM_CREATE] --> B[amdgpu_gem_create_ioctl<br/>amdgpu_gem.c]
+    B --> C[amdgpu_gem_object_create<br/>amdgpu_gem.c]
+    C --> D[amdgpu_bo_create_user<br/>amdgpu_object.c]
+    D --> E[amdgpu_bo_create<br/>amdgpu_object.c]
+    E --> F[amdgpu_bo_placement_from_domain<br/>amdgpu_object.c]
+    F --> G[ttm_bo_init_reserved<br/>ttm_bo.c]
+    G --> H[ttm_bo_validate<br/>ttm_bo.c]
 ```
 
 第二张是「落到哪」这一段：TTM 按 placement 找到对应的 manager，物理资源在这里真正分配出来。
 
 ```mermaid
 flowchart TD
-    I[ttm_bo_alloc_resource<br/>ttm_bo.c:961] --> J[ttm_bo_alloc_at_place<br/>ttm_bo.c:519]
-    J --> K[ttm_resource_alloc<br/>ttm_resource.c:421]
+    I[ttm_bo_alloc_resource<br/>ttm_bo.c] --> J[ttm_bo_alloc_at_place<br/>ttm_bo.c]
+    J --> K[ttm_resource_alloc<br/>ttm_resource.c]
     K --> L{manager 的 alloc 回调}
-    L -->|TTM_PL_VRAM| M[amdgpu_vram_mgr_new<br/>amdgpu_vram_mgr.c:444]
-    L -->|TTM_PL_TT| N[amdgpu_gtt_mgr_new<br/>amdgpu_gtt_mgr.c:138]
-    L -->|TTM_PL_SYSTEM| O[ttm_tt_create / ttm_pool_alloc<br/>ttm_tt.c:68]
+    L -->|TTM_PL_VRAM| M[amdgpu_vram_mgr_new<br/>amdgpu_vram_mgr.c]
+    L -->|TTM_PL_TT| N[amdgpu_gtt_mgr_new<br/>amdgpu_gtt_mgr.c]
+    L -->|TTM_PL_SYSTEM| O[ttm_tt_create / ttm_pool_alloc<br/>ttm_tt.c]
 ```
 
 第三张是「让 GPU 能访问它」这一段：不管物理资源落在哪个 manager，最后都要登记进 GPU 页表，再回到用户态的 handle。
 
 ```mermaid
 flowchart TD
-    P[GPU 页表：amdgpu_vm_ptes_update<br/>amdgpu_vm_pt.c:817] --> Q[amdgpu_gmc_set_pte_pde<br/>amdgpu_gmc.c:170]
-    Q --> R[drm_gem_handle_create<br/>drm_gem.c:554]
+    P[GPU 页表：amdgpu_vm_ptes_update<br/>amdgpu_vm_pt.c] --> Q[amdgpu_gmc_set_pte_pde<br/>amdgpu_gmc.c]
+    Q --> R[drm_gem_handle_create<br/>drm_gem.c]
     R --> S[用户态拿到 handle]
 ```
 
@@ -255,7 +255,7 @@ struct ttm_resource {
 
 一个 BO 反复搬动时，`resource` 会被换掉，但 `ttm_buffer_object` 本身不变——这就是「TTM 负责数据放置，驱动负责地址空间」的分界。
 
-`ttm_resource_init()`（`drivers/gpu/drm/ttm/ttm_resource.c:340`）做两件事：填好 resource 字段，然后**把它挂到 manager 的 LRU 链表上并累加 `man->usage`**。这个 `usage` 就是「这个 manager 现在用了多少字节」，是判断显存是否吃紧的唯一依据。
+`ttm_resource_init()`（`drivers/gpu/drm/ttm/ttm_resource.c:ttm_resource_init`）做两件事：填好 resource 字段，然后**把它挂到 manager 的 LRU 链表上并累加 `man->usage`**。这个 `usage` 就是「这个 manager 现在用了多少字节」，是判断显存是否吃紧的唯一依据。
 
 ```c
 // drivers/gpu/drm/ttm/ttm_resource.c:340-364
@@ -286,7 +286,7 @@ void ttm_resource_init(struct ttm_buffer_object *bo,
 }
 ```
 
-注意 `man->usage += res->size` 这一行：**manager 的用量统计是在资源初始化时加的，销毁时减**（`ttm_resource_fini()`，`drivers/gpu/drm/ttm/ttm_resource.c:377`）。后面 amdgpu 判断「显存够不够」用的就是它。
+注意 `man->usage += res->size` 这一行：**manager 的用量统计是在资源初始化时加的，销毁时减**（`ttm_resource_fini()`，`drivers/gpu/drm/ttm/ttm_resource.c:ttm_resource_fini`）。后面 amdgpu 判断「显存够不够」用的就是它。
 
 ### G3.3.4 分配路径：ttm_bo_init_reserved → ttm_bo_validate
 
@@ -319,7 +319,7 @@ int ttm_bo_init_reserved(struct ttm_device *bdev, struct ttm_buffer_object *bo,
 
 它本身**不分配内存**，只是把 BO 的字段填好、把资源锁准备好，然后调 `ttm_bo_validate()`。真正的分配在 `ttm_bo_validate()` 里。
 
-`ttm_bo_validate()`（`drivers/gpu/drm/ttm/ttm_bo.c:1073`）的逻辑是：
+`ttm_bo_validate()`（`drivers/gpu/drm/ttm/ttm_bo.c:ttm_bo_validate`）的逻辑是：
 
 1. 如果 `placement->num_placement == 0`，说明调用方想「把 backing store 扔掉」，走 `ttm_bo_pipeline_gutting()`；
 2. 否则检查当前 resource 是否已经兼容（`ttm_resource_compatible()`）——兼容就直接返回，不用搬；
@@ -368,7 +368,7 @@ int ttm_bo_init_reserved(struct ttm_device *bdev, struct ttm_buffer_object *bo,
 
 这个区分很重要：**`-ENOSPC` 意味着「这条路彻底堵死」，`-EBUSY` 意味着「这条路要靠挤掉别人才能走通」**。对应到用户态的体验就是：显存满时，程序要么悄悄降级到 GTT（慢，但能跑），要么直接失败。
 
-再往下一层，`ttm_bo_alloc_at_place()`（`drivers/gpu/drm/ttm/ttm_bo.c:519`）最终会调到 `ttm_resource_alloc()`（`drivers/gpu/drm/ttm/ttm_resource.c:421`），后者再调到具体 manager 的 `alloc` 回调：
+再往下一层，`ttm_bo_alloc_at_place()`（`drivers/gpu/drm/ttm/ttm_bo.c:ttm_bo_alloc_at_place`）最终会调到 `ttm_resource_alloc()`（`drivers/gpu/drm/ttm/ttm_resource.c:ttm_resource_alloc`），后者再调到具体 manager 的 `alloc` 回调：
 
 - `TTM_PL_VRAM` → `amdgpu_vram_mgr_new()`
 - `TTM_PL_TT` → `amdgpu_gtt_mgr_new()`
@@ -437,11 +437,13 @@ out:
 
 读法：
 
-1. `bo->bdev->funcs->evict_flags(bo, &placement)`：**由驱动决定「这个 BO 可以被换到哪里去」**。amdgpu 的实现在 `amdgpu_evict_flags()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c:95`）。如果驱动返回「没有可去的落点」，那就只能把 backing store 扔掉（`ttm_bo_pipeline_gutting()`）——数据没了，但至少不占显存。
+1. `bo->bdev->funcs->evict_flags(bo, &placement)`：**由驱动决定「这个 BO 可以被换到哪里去」**。amdgpu 的实现在 `amdgpu_evict_flags()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c:amdgpu_evict_flags`）。如果驱动返回「没有可去的落点」，那就只能把 backing store 扔掉（`ttm_bo_pipeline_gutting()`）——数据没了，但至少不占显存。
 2. `ttm_bo_mem_space()` 给这个被踢的 BO 找一个新家（通常是系统内存）。
 3. `ttm_bo_handle_move_mem()` 真正搬数据。这里面有一个「多跳（multihop）」的概念：有些硬件不能直接从 VRAM 跳到系统页，必须借道一块临时的中间缓冲（VRAM→VRAM 临时块→系统内存）。驱动返回 `-EMULTIHOP` 表示「我需要中转」，TTM 就会先 `ttm_bo_bounce_temp_buffer()` 腾一块临时地方，再重试。
 
-**谁被踢？** manager 维护了一条按优先级分组的 LRU 链表（`ttm_resource_manager.lru[TTM_MAX_BO_PRIORITY]`，见 `include/drm/ttm/ttm_resource.h:219`）。`ttm_bo_evict_first()`（`drivers/gpu/drm/ttm/ttm_bo.c:445`）从链表头取一个：
+**谁被踢？** manager 维护了一条按优先级分组的 LRU 链表（`ttm_resource_manager.lru[TTM_MAX_BO_PRIORITY]`，见 `include/drm/ttm/ttm_resource.h:ttm_resource_manager`）。
+
+`ttm_bo_evict_first()`（`drivers/gpu/drm/ttm/ttm_bo.c:ttm_bo_evict_first`）从链表头取一个：
 
 ```c
 // drivers/gpu/drm/ttm/ttm_bo.c:454-484
@@ -493,7 +495,7 @@ out_no_lock:
 - **write-combined（`ttm_write_combined`）**：GPU 写内存直接写到内存，不进 cache。适合「大块顺序写」，读会慢。
 - **uncached（`ttm_uncached`）**：完全不 cache。
 
-`ttm_pool` 就是按 (NUMA 节点 × 缓存属性 × order) 维护的页池，`struct ttm_pool`（`include/drm/ttm/ttm_pool.h:69`）里是 `caching[TTM_NUM_CACHING_TYPES].orders[NR_PAGE_ORDERS]` 这样一个二维数组。
+`ttm_pool` 就是按 (NUMA 节点 × 缓存属性 × order) 维护的页池，`struct ttm_pool`（`include/drm/ttm/ttm_pool.h:ttm_pool`）里是 `caching[TTM_NUM_CACHING_TYPES].orders[NR_PAGE_ORDERS]` 这样一个二维数组。
 
 缓存属性的切换用 x86 的 `set_pages_array_wc()` / `set_pages_array_uc()`：
 
@@ -527,9 +529,9 @@ static int ttm_pool_apply_caching(struct ttm_pool_alloc_state *alloc)
 
 ### G3.3.7 amdgpu 怎么挂到 TTM 上
 
-TTM 的 device 层是 `ttm_device_init()`（`drivers/gpu/drm/ttm/ttm_device.c:205`），它做三件事：建 workqueue、初始化页池、把自己挂到全局链表。
+TTM 的 device 层是 `ttm_device_init()`（`drivers/gpu/drm/ttm/ttm_device.c:ttm_device_init`），它做三件事：建 workqueue、初始化页池、把自己挂到全局链表。
 
-然后各个 manager 通过 `ttm_set_driver_manager()` 注册自己。amdgpu 的注册顺序在 `amdgpu_ttm_init()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c:2135`）里：
+然后各个 manager 通过 `ttm_set_driver_manager()` 注册自己。amdgpu 的注册顺序在 `amdgpu_ttm_init()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c:amdgpu_ttm_init`）里：
 
 1. `ttm_device_init()` —— 建立 TTM 设备；
 2. `amdgpu_ttm_pools_init()` —— 初始化 WC/UC/DMA32 页池；
@@ -563,7 +565,7 @@ GTT 大小怎么定的，值得单独看一眼，因为它是「显存不够时�
 		 (unsigned int)(gtt_size / (1024 * 1024)));
 ```
 
-GTT 的默认大小来自 TTM 的 `pages_limit` 模块参数（`ttm_tt_pages_limit()`，`drivers/gpu/drm/ttm/ttm_tt.c:532`）。`gttsize=` 这个 amdgpu 自己的模块参数已经标记为 deprecated。
+GTT 的默认大小来自 TTM 的 `pages_limit` 模块参数（`ttm_tt_pages_limit()`，`drivers/gpu/drm/ttm/ttm_tt.c:ttm_tt_pages_limit`）。`gttsize=` 这个 amdgpu 自己的模块参数已经标记为 deprecated。
 
 GTT manager 本身：
 
@@ -675,10 +677,10 @@ GEM 的核心结构体是 `drm_gem_object`：
 
 两个初始化函数值得区分：
 
-- `drm_gem_object_init()`（`drivers/gpu/drm/drm_gem.c:184`）——**shmem 后备**的通用 GEM，给不需要专用内存的驱动用；
-- `drm_gem_private_object_init()`（`drivers/gpu/drm/drm_gem.c:219`）——**驱动私有**的通用 GEM，驱动自己管后备存储。
+- `drm_gem_object_init()`（`drivers/gpu/drm/drm_gem.c:drm_gem_object_init`）——**shmem 后备**的通用 GEM，给不需要专用内存的驱动用；
+- `drm_gem_private_object_init()`（`drivers/gpu/drm/drm_gem.c:drm_gem_private_object_init`）——**驱动私有**的通用 GEM，驱动自己管后备存储。
 
-amdgpu 用的是后者——`amdgpu_bo_create()` 里调的是 `drm_gem_private_object_init()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_object.c:679`），因为它的后备存储是 VRAM/GTT，不是 shmem：
+amdgpu 用的是后者——`amdgpu_bo_create()` 里调的是 `drm_gem_private_object_init()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_object.c:drm_gem_private_object_init`），因为它的后备存储是 VRAM/GTT，不是 shmem：
 
 ```c
 // drivers/gpu/drm/drm_gem.c:219-239
@@ -773,7 +775,7 @@ drm_gem_handle_create_tail(struct drm_file *file_priv,
 
 1. `idr_alloc(&file_priv->object_idr, NULL, ...)` —— **先占位（NULL），最后才 `idr_replace()` 填入真正的对象**。这样在 `obj->funcs->open()` 回调执行期间，这个 handle 还没有真正指向对象，避免回调里重入查找拿到半成品。
 2. `drm_vma_node_allow()` —— 只有「被允许的 `drm_file`」才能 mmap 这个对象，这是 DRM 的基本安全模型。
-3. `obj->funcs->open()` —— 驱动在这里挂上自己的 per-file 状态。amdgpu 的 `open` 回调（`drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c:234`）会把这个 BO 加进进程的 `amdgpu_vm`，也就是「让它进入这个进程的 GPU 地址空间」。
+3. `obj->funcs->open()` —— 驱动在这里挂上自己的 per-file 状态。amdgpu 的 `open` 回调（`drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c:open`）会把这个 BO 加进进程的 `amdgpu_vm`，也就是「让它进入这个进程的 GPU 地址空间」。
 
 而 `name` 的分配在 `GEM_FLINK` ioctl 里：
 
@@ -988,7 +990,7 @@ void amdgpu_bo_placement_from_domain(struct amdgpu_bo *abo, u32 domain)
 
 ### G3.5.3 VRAM manager：把显存当 buddy 分配器用
 
-VRAM manager 的核心是 `amdgpu_vram_mgr_new()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_vram_mgr.c:444`）。它用 DRM 的 **buddy 分配器**（`drm_buddy`）管理整块 VRAM：
+VRAM manager 的核心是 `amdgpu_vram_mgr_new()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_vram_mgr.c:amdgpu_vram_mgr_new`）。它用 DRM 的 **buddy 分配器**（`drm_buddy`）管理整块 VRAM：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_vram_mgr.c:461-494
@@ -1108,7 +1110,7 @@ err_free:
 
 物理页是后来才有的：`ttm_bo_handle_move_mem()` 发现新落点 `use_tt == true` 时，会先 `ttm_tt_create()` 建翻译表、`ttm_bo_populate()` 填页，然后再调驱动的 bind 回调把页登记进 GART。
 
-这个 bind 回调是 `amdgpu_ttm_backend_bind()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c:938`），它最终调 `amdgpu_gart_bind()`，把「一串 DMA 地址」写进 GART 表：
+这个 bind 回调是 `amdgpu_ttm_backend_bind()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c:amdgpu_ttm_backend_bind`），它最终调 `amdgpu_gart_bind()`，把「一串 DMA 地址」写进 GART 表：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c:912-930
@@ -1177,9 +1179,11 @@ int amdgpu_bo_kmap(struct amdgpu_bo *bo, void **ptr)
 
 `ttm_bo_kmap()` 会按 buffer 当前所在的位置选不同的映射方式：系统内存用 `vmap`/`kmap`，VRAM 用 `ioremap`（因为 VRAM 在 PCI 空间里，不能用普通映射）。
 
-`amdgpu_bo_kptr()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_object.c:874`）最后调 `ttm_kmap_obj_virtual()` 拿到地址。
+`amdgpu_bo_kptr()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_object.c:amdgpu_bo_kptr`）最后调 `ttm_kmap_obj_virtual()` 拿到地址。
 
-**路径二：用户态 mmap**——`amdgpu_gem_object_mmap()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c:385`）转给 `drm_gem_ttm_mmap()`（`drivers/gpu/drm/drm_gem_ttm_helper.c:101`），后者调 `ttm_bo_mmap_obj()` 建立 VMA。
+**路径二：用户态 mmap**——`amdgpu_gem_object_mmap()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c:amdgpu_gem_object_mmap`）转给 `drm_gem_ttm_mmap()`（`drivers/gpu/drm/drm_gem_ttm_helper.c:drm_gem_ttm_mmap`）。
+
+后者调 `ttm_bo_mmap_obj()` 建立 VMA。
 
 **路径三：用户态 mmap 后第一次访问**——缺页，走 `amdgpu_gem_fault()`：
 
@@ -1270,7 +1274,7 @@ unlock:
 
 ### G3.6.2 页表是怎么建起来的
 
-`amdgpu_vm_init()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c:2614`）在最后建页表根：
+`amdgpu_vm_init()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c:amdgpu_vm_init`）在最后建页表根：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c:2666-2694
@@ -1305,7 +1309,7 @@ unlock:
 	return 0;
 ```
 
-注意 **页表根本身是一个 `TTM_PL_VRAM` 的 BO**——`amdgpu_vm_pt_create()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_vm_pt.c:446`）里：
+注意 **页表根本身是一个 `TTM_PL_VRAM` 的 BO**——`amdgpu_vm_pt_create()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_vm_pt.c:amdgpu_vm_pt_create`）里：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_vm_pt.c:456-466
@@ -1330,11 +1334,11 @@ unlock:
 
 这一层的函数名在这棵树里跟老版本不同了。老版本是 `amdgpu_vm_set_pt_entry()`；现在拆成了：
 
-- `amdgpu_vm_ptes_update()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_vm_pt.c:817`）—— 处理一段地址范围的 PTE；
-- `amdgpu_vm_pde_update()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_vm_pt.c:655`）—— 更新上一级目录项；
-- `amdgpu_vm_pt_alloc()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_vm_pt.c:517`）—— 按需分配中间层页表。
+- `amdgpu_vm_ptes_update()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_vm_pt.c:amdgpu_vm_ptes_update`）—— 处理一段地址范围的 PTE；
+- `amdgpu_vm_pde_update()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_vm_pt.c:amdgpu_vm_pde_update`）—— 更新上一级目录项；
+- `amdgpu_vm_pt_alloc()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_vm_pt.c:amdgpu_vm_pt_alloc`）—— 按需分配中间层页表。
 
-真正把一个 64 位值写进页表内存的，是 `amdgpu_vm_cpu_update()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_vm_cpu.c:74`）：
+真正把一个 64 位值写进页表内存的，是 `amdgpu_vm_cpu_update()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_vm_cpu.c:amdgpu_vm_cpu_update`）：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_vm_cpu.c:74-110
@@ -1425,7 +1429,7 @@ int amdgpu_gmc_set_pte_pde(struct amdgpu_device *adev, void *cpu_pt_addr,
 
 ### G3.6.4 页表项的每一位
 
-标志位定义在 `drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h:57`：
+标志位定义在 `drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h:AMDGPU_PTE_VALID`：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h:57-70
@@ -1458,7 +1462,7 @@ int amdgpu_gmc_set_pte_pde(struct amdgpu_device *adev, void *cpu_pt_addr,
 | bit 6 | `WRITEABLE` | 可写 |
 | bit 7-11 | `FRAG` | **fragment size**：把页粒度从 4KB 放大到 `1 << (12 + frag)`，且这一段**物理上必须连续**。硬件 L1 TLB 可以只存一条 PTE 就覆盖整个 fragment，TLB 压力大时吞吐提升明显 |
 
-FRAG 这一位的细节在 `amdgpu_vm_pte_fragment()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_vm_pt.c:754`）的注释里写得很清楚：
+FRAG 这一位的细节在 `amdgpu_vm_pte_fragment()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_vm_pt.c:amdgpu_vm_pte_fragment`）的注释里写得很清楚：
 
 MC 的 L1 TLB 支持可变大小的页，fragment 字段非零时粒度从 4KB 变成 `1 << (12 + frag)`，**fragment 范围内的所有 PTE 共用同一组标志位，且假定物理连续**；
 
@@ -1514,7 +1518,7 @@ uint64_t amdgpu_ttm_tt_pde_flags(struct ttm_tt *ttm, struct ttm_resource *mem)
 
 **两边都 uncached 就不需要 snoop 机制**——这就是 `ttm_write_combined` 这个缓存属性存在的理由。
 
-对应的 PTE 标志计算在 `amdgpu_ttm_tt_pte_flags()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c:1488`），它加上读写权限：
+对应的 PTE 标志计算在 `amdgpu_ttm_tt_pte_flags()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c:amdgpu_ttm_tt_pte_flags`），它加上读写权限：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c:1488-1500
@@ -1543,7 +1547,7 @@ uint64_t amdgpu_ttm_tt_pte_flags(struct amdgpu_device *adev, struct ttm_tt *ttm,
 
 答案是 VMID（Virtual Machine ID）。硬件里有一个寄存器指向「当前页表根」，VMID 就是这个寄存器的高位编号：VMID 不同 → 页表根不同 → 地址空间不同。
 
-amdgpu 的 VMID 管理器在 `amdgpu_vmid_mgr_init()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ids.c:672`）：
+amdgpu 的 VMID 管理器在 `amdgpu_vmid_mgr_init()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ids.c:amdgpu_vmid_mgr_init`）：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_ids.c:672-692
@@ -1573,8 +1577,8 @@ void amdgpu_vmid_mgr_init(struct amdgpu_device *adev)
 几个细节：
 
 - **VMID 0 是 system VM**，专门给内核使用（页表更新、copy blit 等都不属于任何用户进程）。循环从 `vmid_mask` 里跳过 0。
-- **`AMDGPU_NUM_VMID` 是 16**（`drivers/gpu/drm/amd/amdgpu/amdgpu_ids.h:36`）。所以**一块卡最多同时支持 16 个用户地址空间**。
-- **每个 VM hub 一套独立的 VMID 池**（`AMDGPU_MAX_VMHUBS` = 13）。因为 GFX、MMHUB、SDMA 各有自己的 VMID 空间和页表根寄存器。`struct amdgpu_vmid`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ids.h:66`）里的 `pd_gpu_addr` 就是「这个 VMID 的页表根物理地址」。
+- **`AMDGPU_NUM_VMID` 是 16**（`drivers/gpu/drm/amd/amdgpu/amdgpu_ids.h:AMDGPU_NUM_VMID`）。所以**一块卡最多同时支持 16 个用户地址空间**。
+- **每个 VM hub 一套独立的 VMID 池**（`AMDGPU_MAX_VMHUBS` = 13）。因为 GFX、MMHUB、SDMA 各有自己的 VMID 空间和页表根寄存器。`struct amdgpu_vmid`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ids.h:amdgpu_vmid`）里的 `pd_gpu_addr` 就是「这个 VMID 的页表根物理地址」。
 
 16 这个数字在实践中是个硬约束：开了太多应用/容器，每个进程一个 VMID，VMID 就会耗尽。amdgpu 的做法是给 VMID 做 LRU，闲置的可以被回收（`ids_lru` 那条链表就是干这个的）。
 
@@ -1809,7 +1813,7 @@ struct drm_gem_object *amdgpu_gem_prime_import(struct drm_device *dev,
 
 B 拿到的 GEM object 就是 A 的那个（同一个 `drm_gem_object`），数据在显存里的同一块物理页。
 
-B 要访问，只需要在**自己的 `amdgpu_vm` 里**给这块 BO 建一个新的 GPU 虚拟地址映射（`amdgpu_vm_bo_map()`，`drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c:1876`），并往自己的页表里写 PTE。
+B 要访问，只需要在**自己的 `amdgpu_vm` 里**给这块 BO 建一个新的 GPU 虚拟地址映射（`amdgpu_vm_bo_map()`，`drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c:amdgpu_vm_bo_map`），并往自己的页表里写 PTE。
 
 「各自有一套句柄」的意思是：
 
@@ -1839,7 +1843,7 @@ Vulkan 创建一个 buffer，导出成 dma-buf；OpenGL 用 `eglImageTargetRende
 
 ### G3.8.1 第一步：分配返回 -EBUSY，触发换页
 
-`ttm_bo_alloc_at_place()` 拿到的 `-ENOSPC` 会被转成 `-EBUSY`（`drivers/gpu/drm/ttm/ttm_bo.c:589-590`），`ttm_bo_alloc_resource()` 看到 `-EBUSY` 就调 `ttm_bo_evict_alloc()`，去 LRU 上找牺牲品。
+`ttm_bo_alloc_at_place()` 拿到的 `-ENOSPC` 会被转成 `-EBUSY`（`drivers/gpu/drm/ttm/ttm_bo.c:ttm_bo_alloc_at_place`），`ttm_bo_alloc_resource()` 看到 `-EBUSY` 就调 `ttm_bo_evict_alloc()`，去 LRU 上找牺牲品。
 
 ### G3.8.2 第二步：换页本身也可能失败
 
@@ -1875,7 +1879,7 @@ Vulkan 创建一个 buffer，导出成 dma-buf；OpenGL 用 `eglImageTargetRende
 
 如果 VRAM 满了但 GTT 还能用，`amdgpu_bo_placement_from_domain()` 里给 GTT 打上的 `TTM_PL_FLAG_FALLBACK` 会让 TTM 在换页路径上选择 GTT。这就是「显存不足时用系统内存顶上」在代码里的确切落点。
 
-amdgpu 的 `amdgpu_gem_create_ioctl()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c:448`）里还有一层**用户态层面的重试**：
+amdgpu 的 `amdgpu_gem_create_ioctl()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c:amdgpu_gem_create_ioctl`）里还有一层**用户态层面的重试**：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c:508-524
@@ -1950,7 +1954,7 @@ cat /sys/class/drm/card0/device/mem_info_gtt_total
 cat /sys/class/drm/card0/device/mem_info_gtt_used
 ```
 
-这些节点由 `drivers/gpu/drm/amd/amdgpu/amdgpu_vram_mgr.c:209` 和 `drivers/gpu/drm/amd/amdgpu/amdgpu_gtt_mgr.c:76` 注册。
+这些节点由 `drivers/gpu/drm/amd/amdgpu/amdgpu_vram_mgr.c:mem_info_vram_total` 和 `drivers/gpu/drm/amd/amdgpu/amdgpu_gtt_mgr.c:mem_info_gtt_total` 这两组 `DEVICE_ATTR` 注册。
 
 **`mem_info_vis_vram_used` 接近 `mem_info_vis_vram_total` 是显示问题的第一嫌疑**——可见区被占满，新来的显示 buffer 就没地方放。
 
@@ -1964,11 +1968,11 @@ dmesg | grep -i -E "amdgpu|ttm|gtt"
 
 | 日志 | 含义 |
 | --- | --- |
-| `Failed to find memory space for buffer 0x... eviction` | 被踢的 BO 连新家都找不到——系统内存也紧张（`ttm_bo.c:388`） |
-| `Buffer eviction failed` | 换页搬移失败（`ttm_bo.c:406`） |
-| `Failed to allocate GEM object (...)` | 驱动层分配彻底失败（`amdgpu_gem.c:521`，DEBUG 级别） |
+| `Failed to find memory space for buffer 0x... eviction` | 被踢的 BO 连新家都找不到——系统内存也紧张（`ttm_bo.c:ttm_bo_evict`） |
+| `Buffer eviction failed` | 换页搬移失败 |
+| `Failed to allocate GEM object (...)` | 驱动层分配彻底失败（`amdgpu_gem.c:amdgpu_gem_create_ioctl`，DEBUG 级别） |
 | `Failed initializing GTT heap` / `Failed initializing VRAM heap` | 初始化阶段就缺内存 |
-| `Capping GTT to %uM to not exceed available system memory` | GTT 被截断到物理内存上限（`amdgpu_ttm.c:2231`） |
+| `Capping GTT to %uM to not exceed available system memory` | GTT 被截断到物理内存上限（`amdgpu_ttm.c:amdgpu_ttm_init`） |
 | `Out of memory` + `amdgpu` | GPU 侧 OOM |
 | `GPU fault` / `page fault` | GPU 访问了没映射的地址 |
 
@@ -1978,7 +1982,9 @@ dmesg | grep -i -E "amdgpu|ttm|gtt"
 cat /sys/kernel/debug/dri/0/amdgpu_gem_info
 ```
 
-这个节点由 `amdgpu_debugfs_gem_init()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c:1425`）创建，内容是按进程分组列出每个 GEM 对象的 id 和详细信息（`amdgpu_bo_print_info()`，`drivers/gpu/drm/amd/amdgpu/amdgpu_object.c:1667`）。
+这个节点由 `amdgpu_debugfs_gem_init()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c:amdgpu_debugfs_gem_init`）创建。
+
+内容是按进程分组列出每个 GEM 对象的 id 和详细信息（`amdgpu_bo_print_info()`，`drivers/gpu/drm/amd/amdgpu/amdgpu_object.c:amdgpu_bo_print_info`）。
 
 **「哪个进程吃掉了显存」这个问题，答案在这个文件里。**
 
@@ -1997,7 +2003,7 @@ echo 1 > /sys/kernel/debug/dri/0/amdgpu_evict_vram
 echo 1 > /sys/kernel/debug/dri/0/amdgpu_evict_gtt
 ```
 
-节点在 `drivers/gpu/drm/amd/amdgpu/amdgpu_debugfs.c:2224` 和 `drivers/gpu/drm/amd/amdgpu/amdgpu_debugfs.c:2226`。**这是验证「是不是显存不足导致程序变慢」的最快手段**：换完之后程序明显变快，说明它之前在显存不足的环境里挣扎。
+节点由 `drivers/gpu/drm/amd/amdgpu/amdgpu_debugfs.c:amdgpu_debugfs_init` 注册（`amdgpu_evict_vram` / `amdgpu_evict_gtt` 各一次 `debugfs_create_file()`）。**这是验证「是不是显存不足导致程序变慢」的最快手段**：换完之后程序明显变快，说明它之前在显存不足的环境里挣扎。
 
 ### G3.9.5 CMA 与 GPU 的关系
 
@@ -2005,7 +2011,7 @@ echo 1 > /sys/kernel/debug/dri/0/amdgpu_evict_gtt
 grep -i cma /proc/meminfo
 ```
 
-`CmaTotal` / `CmaFree` 来自 `fs/proc/meminfo.c:155`：
+`CmaTotal` / `CmaFree` 来自 `fs/proc/meminfo.c:meminfo_proc_show`：
 
 ```c
 // fs/proc/meminfo.c:154-158
@@ -2019,7 +2025,7 @@ grep -i cma /proc/meminfo
 **CMA（Contiguous Memory Allocator）和 GPU 的关系，需要说准**：
 
 - CMA 是内核的一个**通用**连续内存分配器。它在启动时预留一片物理内存，只能整块整块地分配/释放。
-- 任何驱动调用 `dma_alloc_coherent()` / `dma_alloc_attrs()` 时，默认的 DMA ops 会先尝试 `dma_alloc_contiguous()`（`kernel/dma/ops_helpers.c:69`、`kernel/dma/direct.c:128`），那里会去 CMA 要内存：
+- 任何驱动调用 `dma_alloc_coherent()` / `dma_alloc_attrs()` 时，默认的 DMA ops 会先尝试 `dma_alloc_contiguous()`（`kernel/dma/ops_helpers.c:dma_alloc_contiguous`、`kernel/dma/direct.c:__dma_direct_alloc_pages`），那里会去 CMA 要内存：
 
 ```c
 // kernel/dma/contiguous.c:415-444
@@ -2074,7 +2080,7 @@ struct page *dma_alloc_contiguous(struct device *dev, size_t size, gfp_t gfp)
 
 所以排查时的判据是：**`CmaFree` 很低 + GPU 分配失败**，说明问题出在「GPU 需要连续系统内存」这条路上；**`CmaFree` 正常 + GPU 分配失败**，说明问题出在 VRAM 容量或者 GART/GTT 上，跟 CMA 无关。
 
-顺带一提，TTM 的 GTT 池在设备不支持 64 位 DMA 时会走 DMA32 池（`TTM_ALLOCATION_POOL_USE_DMA32`，见 `amdgpu_ttm_init()`，`drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c:2148`），DMA32 的 4G 以下限制也可能逼着驱动去用 CMA。
+顺带一提，TTM 的 GTT 池在设备不支持 64 位 DMA 时会走 DMA32 池（`TTM_ALLOCATION_POOL_USE_DMA32`，见 `amdgpu_ttm_init()`，`drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c:amdgpu_ttm_init`），DMA32 的 4G 以下限制也可能逼着驱动去用 CMA。
 
 ### G3.9.6 常用命令速查
 
@@ -2177,10 +2183,10 @@ TTM（放哪儿） → GEM（用户态怎么引用） → amdgpu（具体怎么�
 | 「显存不够」 | `mem_info_vram_used` vs `mem_info_vram_total`；`dmesg \| grep -i ttm` |
 | 「程序跑得特别慢，像是显存不够」 | `echo 1 > /sys/kernel/debug/dri/0/amdgpu_evict_vram` 前后对比 |
 | 「只有一小块显存可用」 | `mem_info_vis_vram_total` vs `mem_info_vram_total`（BAR 是不是小 BAR） |
-| 「CPU 访问显存很慢 / 数据不一致」 | 查 `AMDGPU_PTE_SNOOPED` / `AMDGPU_PTE_SYSTEM` 的判定（`amdgpu_ttm_tt_pde_flags()`，`drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c:1447`） |
-| 「两个进程共享显存是不是拷贝了」 | `amdgpu_gem_info` 里看是不是同一个 GEM object；`drm_gem_prime_import_dev()` 的 `drm_gem_is_prime_exported_dma_buf()` 分支（`drivers/gpu/drm/drm_prime.c:977`） |
-| 「GPU 地址空间不够用 / VMID 耗尽」 | `AMDGPU_NUM_VMID` = 16（`drivers/gpu/drm/amd/amdgpu/amdgpu_ids.h:36`） |
-| 「系统内存也不够」 | `/proc/meminfo` 的 `CmaFree`、`MemAvailable`；`kernel/dma/contiguous.c:415` 的 CMA 路径 |
+| 「CPU 访问显存很慢 / 数据不一致」 | 查 `AMDGPU_PTE_SNOOPED` / `AMDGPU_PTE_SYSTEM` 的判定（`amdgpu_ttm_tt_pde_flags()`，`drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c:amdgpu_ttm_tt_pde_flags`） |
+| 「两个进程共享显存是不是拷贝了」 | `amdgpu_gem_info` 里看是不是同一个 GEM object；`drm_gem_prime_import_dev()` 的 `drm_gem_is_prime_exported_dma_buf()` 分支（`drivers/gpu/drm/drm_prime.c:drm_gem_is_prime_exported_dma_buf`） |
+| 「GPU 地址空间不够用 / VMID 耗尽」 | `AMDGPU_NUM_VMID` = 16（`drivers/gpu/drm/amd/amdgpu/amdgpu_ids.h:AMDGPU_NUM_VMID`） |
+| 「系统内存也不够」 | `/proc/meminfo` 的 `CmaFree`、`MemAvailable`；`kernel/dma/contiguous.c:dma_alloc_contiguous` 的 CMA 路径 |
 
 ## G3.12 下一章
 

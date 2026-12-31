@@ -78,16 +78,16 @@ flowchart TD
 - `fork()` ≈ 什么都不共享 —— 新任务有独立的 mm、files、fs、sighand。**这就是「进程」**。
 - `pthread_create` 最终走 `clone(CLONE_VM | CLONE_FS | CLONE_FILES | CLONE_SIGHAND | CLONE_THREAD | ...)`
   —— 把上面这些全共享了。**这就是「线程」**，在内核眼里它只是「一个和别人共享了一堆东西的 task」。
-- `CLONE_SIGHAND` 蕴含 `CLONE_VM`（`kernel/fork.c:2064` 有检查），`CLONE_THREAD` 蕴含 `CLONE_SIGHAND` ——
+- `CLONE_SIGHAND` 蕴含 `CLONE_VM`（`kernel/fork.c:copy_process` 有检查），`CLONE_THREAD` 蕴含 `CLONE_SIGHAND` ——
   所以「共享信号处理方式但不共享地址空间」这种组合是**不合法**的，代码直接拒绝。
 
-> 注意：`struct task_struct` 本体在 `include/linux/sched.h:836`（上一章 1.2 节说过，
+> 注意：`struct task_struct` 本体在 `include/linux/sched.h:task_struct`（上一章 1.2 节说过，
 > 它从 `include/linux/sched/task.h` 搬走了）。而 `getpid()` 返回的是 **tgid**（线程组 id），
 > `gettid()` 返回的才是 **pid**（任务自己的 id）—— 这就是「线程组内所有线程 getpid 相同」的原因。
 
 ## 3.3 fork 的完整调用链
 
-`fork` 的入口是个系统调用定义（`kernel/fork.c:2879`）：
+`fork` 的入口是个系统调用定义（`kernel/fork.c:fork`）：
 
 ```c
 // kernel/fork.c:2879（节选，省略了 nommu 分支里的注释）
@@ -111,14 +111,14 @@ SYSCALL_DEFINE0(fork)
 
 | 环节 | 位置 | 干什么 |
 | --- | --- | --- |
-| `kernel_clone` | `kernel/fork.c:2744` | 参数校验 + 调 `copy_process` + `wake_up_new_task` |
-| `copy_process` | `kernel/fork.c:2029` | **真正的复制工作**：逐个复制 task 的各部分 |
-| `wake_up_new_task` | `kernel/fork.c:2829`（定义在 `kernel/sched/core.c:5015`） | 把新任务交给调度器，让它有机会上 CPU |
-| `sched_fork` | `kernel/sched/core.c:4877` | 给新任务分配调度类（默认 CFS 的 `p->sched_class`） |
-| `alloc_pid` | `kernel/fork.c:2344` | 分配 pid 编号 |
-| `trace_sched_process_fork` | `kernel/fork.c:2808` | tracepoint，给 ftrace/perf 用 |
+| `kernel_clone` | `kernel/fork.c:kernel_clone` | 参数校验 + 调 `copy_process` + `wake_up_new_task` |
+| `copy_process` | `kernel/fork.c:need_futex_hash_allocate_default` | **真正的复制工作**：逐个复制 task 的各部分 |
+| `wake_up_new_task` | `kernel/fork.c:wake_up_new_task`（定义在 `kernel/sched/core.c:wake_up_new_task`） | 把新任务交给调度器，让它有机会上 CPU |
+| `sched_fork` | `kernel/sched/core.c:sched_fork` | 给新任务分配调度类（默认 CFS 的 `p->sched_class`） |
+| `alloc_pid` | 同上 | 分配 pid 编号 |
+| `trace_sched_process_fork` | 同上 | tracepoint，给 ftrace/perf 用 |
 
-`kernel_clone` 的骨架（`kernel/fork.c:2744` 起）：
+`kernel_clone` 的骨架（`kernel/fork.c:kernel_clone` 起）：
 
 ```c
 	p = copy_process(NULL, trace, NUMA_NO_NODE, args);   /* :2798 */
@@ -148,24 +148,24 @@ SYSCALL_DEFINE0(fork)
 
 ## 3.4 copy_process：复制的顺序即依赖
 
-`copy_process`（`kernel/fork.c:2029`）是 `fork` 的主体，200 多行。它按**严格顺序**复制一个任务，
+`copy_process`（`kernel/fork.c:copy_process`）是 `fork` 的主体，200 多行。它按**严格顺序**复制一个任务，
 顺序本身就是设计：前面的东西出问题，后面的清理路径直接回滚。
 
 | 顺序 | 步骤 | 位置 |
 | --- | --- | --- |
-| 1 | 参数合法性检查（`CLONE_SIGHAND` ⇒ `CLONE_VM` 等） | `kernel/fork.c:2040` 附近 |
+| 1 | 参数合法性检查（`CLONE_SIGHAND` ⇒ `CLONE_VM` 等） | `kernel/fork.c:copy_process` 附近 |
 | 2 | `dup_task_struct` —— 复制 `task_struct` + 内核栈 | 见 3.5 节 |
-| 3 | `copy_creds` —— 凭证（uid/gid 等） | `kernel/fork.c:2188` |
-| 4 | `sched_fork` —— 调度类、`se`（调度实体）初始化 | `kernel/sched/core.c:4877` |
-| 5 | `copy_files` —— 文件描述符表 | `kernel/fork.c:1676` |
-| 6 | `copy_fs` —— 文件系统信息 | `kernel/fork.c:1634` |
-| 7 | `copy_sighand` —— 信号处理方式 | `kernel/fork.c:1707` |
-| 8 | `copy_signal` —— 信号队列、统计计数 | `kernel/fork.c:1756` |
-| 9 | `copy_mm` —— 地址空间 | `kernel/fork.c:1575` |
-| 10 | `copy_namespaces` —— 命名空间 | `kernel/fork.c:2331` |
-| 11 | `copy_io` —— io_uring 上下文 | `kernel/fork.c:2334` |
-| 12 | `copy_thread` —— 内核栈上的返回路径（x86） | `arch/x86/kernel/process.c:170` |
-| 13 | `alloc_pid` —— pid 编号 | `kernel/fork.c:2344` |
+| 3 | `copy_creds` —— 凭证（uid/gid 等） | `kernel/fork.c:need_futex_hash_allocate_default` |
+| 4 | `sched_fork` —— 调度类、`se`（调度实体）初始化 | `kernel/sched/core.c:sched_fork` |
+| 5 | `copy_files` —— 文件描述符表 | `kernel/fork.c:copy_files` |
+| 6 | `copy_fs` —— 文件系统信息 | `kernel/fork.c:copy_fs` |
+| 7 | `copy_sighand` —— 信号处理方式 | `kernel/fork.c:copy_sighand` |
+| 8 | `copy_signal` —— 信号队列、统计计数 | `kernel/fork.c:copy_signal` |
+| 9 | `copy_mm` —— 地址空间 | `kernel/fork.c:copy_mm` |
+| 10 | `copy_namespaces` —— 命名空间 | 同上 |
+| 11 | `copy_io` —— io_uring 上下文 | 同上 |
+| 12 | `copy_thread` —— 内核栈上的返回路径（x86） | `arch/x86/kernel/process.c:copy_thread` |
+| 13 | `alloc_pid` —— pid 编号 | 同上 |
 
 **顺序不是随便排的**：
 
@@ -182,7 +182,7 @@ SYSCALL_DEFINE0(fork)
 
 ## 3.5 dup_task_struct：新任务的「壳」从哪来
 
-`dup_task_struct`（`kernel/fork.c:916`）干的事：
+`dup_task_struct`（`kernel/fork.c:dup_task_struct`）干的事：
 
 ```c
 // kernel/fork.c:916（节选，省略了错误处理分支）
@@ -205,22 +205,22 @@ static struct task_struct *dup_task_struct(struct task_struct *orig, int node)
 
 | 东西 | 复制还是新建 | 位置 |
 | --- | --- | --- |
-| `struct task_struct` 本体 | **复制**（`arch_dup_task_struct` 在 x86 是 `arch/x86/kernel/process.c:105`） | `kernel/fork.c:919` |
-| **内核栈** | **新建**（`alloc_thread_stack_node`，默认 16KB） | `kernel/fork.c:921` |
+| `struct task_struct` 本体 | **复制**（`arch_dup_task_struct` 在 x86 是 `arch/x86/kernel/process.c:arch_dup_task_struct`） | `kernel/fork.c:task_struct` |
+| **内核栈** | **新建**（`alloc_thread_stack_node`，默认 16KB） | `kernel/fork.c:alloc_thread_stack_node` |
 | `thread_info` | 在 `THREAD_INFO_IN_TASK` 配置下，**在 task_struct 里**（不单独分配） | — |
-| `pid` | 后面 `alloc_pid` 分配，不在这里 | `kernel/fork.c:2344` |
-| `stack_end_magic` | 写入栈底，用于检测爆栈 | `kernel/fork.c:947` |
+| `pid` | 后面 `alloc_pid` 分配，不在这里 | `kernel/fork.c:pid` |
+| `stack_end_magic` | 写入栈底，用于检测爆栈 | `kernel/fork.c:set_task_stack_end_magic` |
 
 所以新任务和父任务的**内核栈是两回事** —— 这解释了为什么上一章 1.3 节说「系统调用的现场压在内核栈上」：
 每个任务有自己的内核栈，`fork` 之后父子各用各的。
 
-> 注意：`arch_dup_task_struct` 是**架构相关**的。x86 的版本在 `arch/x86/kernel/process.c:105`，
+> 注意：`arch_dup_task_struct` 是**架构相关**的。x86 的版本在 `arch/x86/kernel/process.c:arch_dup_task_struct`，
 > 它复制 `thread_struct`（保存的寄存器、FS/GS base、io_bitmap 等）和 x86 特有的字段。
 > 别的架构有自己的版本。读代码时先确认你在看哪个架构的实现。
 
 ## 3.6 copy_mm 与 COW：fork 不复制物理页
 
-`copy_mm`（`kernel/fork.c:1575`）是 `fork` 里最容易被高估成本的一步：
+`copy_mm`（`kernel/fork.c:copy_mm`）是 `fork` 里最容易被高估成本的一步：
 
 ```c
 // kernel/fork.c:1598（节选，省略了 dup_mm 失败的返回）
@@ -233,7 +233,7 @@ static struct task_struct *dup_task_struct(struct task_struct *orig, int node)
 ```
 
 - **`CLONE_VM`**（线程）→ `mmget` 加引用计数，**父子共享同一个 `mm_struct`**，物理页一个字节都不复制。
-- **没有 `CLONE_VM`**（`fork`）→ `dup_mm` → `dup_mmap`（`mm/mmap.c:1708`）→ `copy_page_range`（`mm/memory.c:1550`），
+- **没有 `CLONE_VM`**（`fork`）→ `dup_mm` → `dup_mmap`（`mm/mmap.c:dup_mmap`）→ `copy_page_range`（`mm/memory.c:copy_page_range`），
   复制的是**虚拟地址空间（VMA 树）**，**不是物理页**。
 
 物理页怎么处理？答案是 **COW（Copy-On-Write）**：
@@ -241,9 +241,9 @@ static struct task_struct *dup_task_struct(struct task_struct *orig, int node)
 1. `copy_page_range` 把父进程的页表项复制给子进程，但把**读写权限改成只读**（`_PAGE_RW` 去掉），
    并把页的引用计数 `++`。
 2. 父子进程**共享同一批物理页**。
-3. 任何一方**尝试写**某个共享页 → CPU 触发缺页异常 → `do_wp_page`（`mm/memory.c:4458`）：
+3. 任何一方**尝试写**某个共享页 → CPU 触发缺页异常 → `do_wp_page`（`mm/memory.c:do_wp_page`）：
    - 分配新页；
-   - 把旧页内容复制过去（`wp_page_copy`，`mm/memory.c:4058`）；
+   - 把旧页内容复制过去（`wp_page_copy`，`mm/memory.c:wp_page_copy`）；
    - 修改当前进程的页表项指向新页、恢复写权限；
    - 旧页引用计数 `--`。
 
@@ -263,13 +263,13 @@ static struct task_struct *dup_task_struct(struct task_struct *orig, int node)
 
 | 函数 | 位置 | 不共享时复制什么 | 共享 flag |
 | --- | --- | --- | --- |
-| `copy_files` | `kernel/fork.c:1676` | `files_struct` 表（fd → `file*` 的数组，每个 `file` 引用计数 `++`） | `CLONE_FILES` |
-| `copy_fs` | `kernel/fork.c:1634` | `fs_struct`（cwd、root、umask、`in_exec`） | `CLONE_FS` |
-| `copy_sighand` | `kernel/fork.c:1707` | 信号处理函数表（`action[]` 数组） | `CLONE_SIGHAND` |
-| `copy_signal` | `kernel/fork.c:1756` | `signal_struct`（信号队列、统计、rlimit 等） | `CLONE_THREAD` |
-| `copy_namespaces` | `kernel/fork.c:2331` | 命名空间引用 | `CLONE_NEWNS` 等 |
-| `copy_io` | `kernel/fork.c:2334` | io_uring 上下文 | `CLONE_IO` |
-| `copy_creds` | `kernel/fork.c:2188` | 凭证（uid/gid/capabilities/…） | 一般复制 |
+| `copy_files` | `kernel/fork.c:copy_files` | `files_struct` 表（fd → `file*` 的数组，每个 `file` 引用计数 `++`） | `CLONE_FILES` |
+| `copy_fs` | `kernel/fork.c:copy_fs` | `fs_struct`（cwd、root、umask、`in_exec`） | `CLONE_FS` |
+| `copy_sighand` | `kernel/fork.c:copy_sighand` | 信号处理函数表（`action[]` 数组） | `CLONE_SIGHAND` |
+| `copy_signal` | `kernel/fork.c:copy_signal` | `signal_struct`（信号队列、统计、rlimit 等） | `CLONE_THREAD` |
+| `copy_namespaces` | `kernel/fork.c:need_futex_hash_allocate_default` | 命名空间引用 | `CLONE_NEWNS` 等 |
+| `copy_io` | 同上 | io_uring 上下文 | `CLONE_IO` |
+| `copy_creds` | 同上 | 凭证（uid/gid/capabilities/…） | 一般复制 |
 
 以 `copy_files` 为例，规则很直白：
 
@@ -303,7 +303,7 @@ static int copy_files(u64 clone_flags, struct task_struct *tsk, int no_files)
 
 ## 3.8 copy_thread：子进程的第一行代码在哪
 
-`fork` 的最后一步 `copy_thread`（x86 在 `arch/x86/kernel/process.c:170`）决定了**子任务被调度器选中时，从哪开始执行**。
+`fork` 的最后一步 `copy_thread`（x86 在 `arch/x86/kernel/process.c:copy_thread`）决定了**子任务被调度器选中时，从哪开始执行**。
 
 ```c
 // arch/x86/kernel/process.c:170（节选，省略了局部变量的声明）
@@ -340,7 +340,7 @@ ret_from_fork_asm          arch/x86/entry/entry_64.S:228
 **这就是为什么子进程里 `fork() == 0` 而父进程里 `fork() == pid`：**
 内核用同一个返回地址把子任务送进用户态，靠 `regs->ax` 区分父子。
 
-> 注意：`ret_from_fork` 在 `arch/x86/kernel/process.c:151`，
+> 注意：`ret_from_fork` 在 `arch/x86/kernel/process.c:ret_from_fork`，
 > 它对**所有**从 `fork` 出来的任务生效，包括内核线程（`kthreadd`、工作队列那些）。
 > 内核线程的 `fn` 是内核函数，`fn(fn_arg)` 在内核态跑；跑完之后 `regs->ax = 0`，
 > 然后 `syscall_exit_to_user_mode` —— 对内核线程来说这行基本不会真正执行到用户态，
@@ -350,12 +350,12 @@ ret_from_fork_asm          arch/x86/entry/entry_64.S:228
 
 | 入口 | 位置 | 共享了什么 | 典型用途 |
 | --- | --- | --- | --- |
-| `fork` | `kernel/fork.c:2879` | 什么都不共享 | 通用进程创建 |
-| `vfork` | `kernel/fork.c:2896` | `CLONE_VFORK \| CLONE_VM` —— 共享地址空间 + 父进程挂起 | 创建后立刻 `execve` 的子进程 |
-| `clone` | `kernel/fork.c:2908`+（多份 `SYSCALL_DEFINE5` 按架构） | 调用者指定 | pthread 底层 |
-| `clone3` | `kernel/fork.c:3080` | 用 `struct clone_args` 结构体传参，可扩展 | 新代码推荐用这个 |
+| `fork` | `kernel/fork.c:SYSCALL_DEFINE0` | 什么都不共享 | 通用进程创建 |
+| `vfork` | 同上 | `CLONE_VFORK \| CLONE_VM` —— 共享地址空间 + 父进程挂起 | 创建后立刻 `execve` 的子进程 |
+| `clone` | `kernel/fork.c:clone`+（多份 `SYSCALL_DEFINE5` 按架构） | 调用者指定 | pthread 底层 |
+| `clone3` | `kernel/fork.c:clone_args` | 用 `struct clone_args` 结构体传参，可扩展 | 新代码推荐用这个 |
 
-`vfork` 的细节（`kernel/fork.c:2896`）：
+`vfork` 的细节（`kernel/fork.c:SYSCALL_DEFINE0`）：
 
 ```c
 SYSCALL_DEFINE0(vfork)
@@ -368,13 +368,13 @@ SYSCALL_DEFINE0(vfork)
 }
 ```
 
-`CLONE_VFORK` 让父进程在 `kernel_clone` 里 `init_completion(&vfork)`（`kernel/fork.c:2817`），
+`CLONE_VFORK` 让父进程在 `kernel_clone` 里 `init_completion(&vfork)`（`kernel/fork.c:kernel_clone`），
 子进程 `execve` 或退出时 `complete(&vfork_done)`（`fs/exec.c` 的 `exec_mmap` 路径里），
 父进程才从 `kernel_clone` 返回。
 
 这期间父进程**卡在 `kernel_clone` 里出不去**。
 
-`clone3`（`kernel/fork.c:3080`）相比 `clone` 的改进是**参数可扩展**：
+`clone3`（`kernel/fork.c:clone3`）相比 `clone` 的改进是**参数可扩展**：
 
 ```c
 // struct clone_args 在用户态定义，内核按 size 解析
@@ -385,7 +385,7 @@ SYSCALL_DEFINE2(clone3, struct clone_args __user *, uargs, size_t, size)
 `clone3` 用一个结构体，内核按 `size` 判断字段存不存在 —— 加字段**不破坏 ABI**。
 glibc 2.34 起 `pthread_create` 底层就是 `clone3`。
 
-> 注意：`clone` 在源码里有多份 `SYSCALL_DEFINE5`（`kernel/fork.c:2908` 起），
+> 注意：`clone` 在源码里有多份 `SYSCALL_DEFINE5`（`kernel/fork.c:SYSCALL_DEFINE5` 起），
 > 那是按架构 ABI 差异生成的（`CONFIG_CLONE_BACKWARDS`、`CLONE_BACKWARDS2`、`CLONE_BACKWARDS3`），
 > 不是四个不同的函数。**它们的实现体是同一个 `kernel_clone`**，参数顺序不同而已。
 > 别在源码里找「`clone` 的定义」找到好几份就懵了。
@@ -398,30 +398,30 @@ glibc 2.34 起 `pthread_create` 底层就是 `clone3`。
 
 | 环节 | 位置 |
 | --- | --- |
-| `do_execveat_common` | `fs/exec.c:1895` |
-| `bprm_execve` | `fs/exec.c:1841` |
-| `exec_binprm` | `fs/exec.c:1792` |
-| `search_binary_handler` | `fs/exec.c:1758` |
-| `load_elf_binary` | `fs/binfmt_elf.c:829` |
-| `begin_new_exec` | `fs/exec.c:1125` |
-| `exec_mmap`（换掉 mm） | `fs/exec.c:843` |
-| `start_thread`（设用户态入口） | `arch/x86/kernel/process_64.c:582` |
+| `do_execveat_common` | `fs/exec.c:do_execveat_common` |
+| `bprm_execve` | `fs/exec.c:bprm_execve` |
+| `exec_binprm` | `fs/exec.c:exec_binprm` |
+| `search_binary_handler` | `fs/exec.c:search_binary_handler` |
+| `load_elf_binary` | `fs/binfmt_elf.c:load_elf_binary` |
+| `begin_new_exec` | `fs/exec.c:begin_new_exec` |
+| `exec_mmap`（换掉 mm） | `fs/exec.c:exec_mmap` |
+| `start_thread`（设用户态入口） | `arch/x86/kernel/process_64.c:start_thread` |
 
-`begin_new_exec`（`fs/exec.c:1125`）是「换壳」的主战场，它按固定顺序做这些事：
+`begin_new_exec`（`fs/exec.c:begin_new_exec`）是「换壳」的主战场，它按固定顺序做这些事：
 
 | 顺序 | 步骤 | 位置 | 干什么 |
 | --- | --- | --- | --- |
-| 1 | `bprm_creds_from_file` | `fs/exec.c:1134` | 计算新镜像的 uid/gid/capabilities |
-| 2 | `point_of_no_return = true` | `fs/exec.c:1146` | **从这行开始，任何错误都不再回滚**（旧进程已经被破坏） |
-| 3 | `io_uring_task_cancel` | `fs/exec.c:1155` | 取消 io_uring 上下文 |
-| 4 | `de_thread` | `fs/exec.c:1161`（定义 `:923`） | **把线程组砍成只剩自己**（杀掉其他线程，自己是最后一个就变普通任务） |
-| 5 | `unshare_fd(CLONE_FILES)` | `fs/exec.c:1178` | fd 表不共享时复制一份（`CLOEXEC` 在下一步生效） |
-| 6 | `close_cloexec_files` | `fs/exec.c:1196` | 关掉带 `CLOEXEC` 的 fd |
-| 7 | `set_mm_exe_file` | `fs/exec.c:1203` | 记录新的 exe 文件（`/proc/self/exe` 的来源） |
-| 8 | `exec_mmap(bprm)` | `fs/exec.c:1216`（定义 `:843`） | **换掉 `mm_struct`**：旧 mm 的引用计数 `--`，新 mm 挂上 |
-| 9 | `exec_task_namespaces` | `fs/exec.c:1222` | 命名空间处理 |
-| 10 | `unshare_sighand` | `fs/exec.c:1229`（定义 `:1065`） | 信号处理表不共享时复制 |
-| 11 | `flush_thread` | `fs/exec.c:1235` | 清掉 FPU/SIMD/FSGS 状态 |
+| 1 | `bprm_creds_from_file` | `fs/exec.c:bprm_creds_from_file` | 计算新镜像的 uid/gid/capabilities |
+| 2 | `point_of_no_return = true` | `fs/exec.c:begin_new_exec` | **从这行开始，任何错误都不再回滚**（旧进程已经被破坏） |
+| 3 | `io_uring_task_cancel` | 同上 | 取消 io_uring 上下文 |
+| 4 | `de_thread` | `fs/exec.c:de_thread` | **把线程组砍成只剩自己**（杀掉其他线程，自己是最后一个就变普通任务） |
+| 5 | `unshare_fd(CLONE_FILES)` | 同上 | fd 表不共享时复制一份（`CLOEXEC` 在下一步生效） |
+| 6 | `close_cloexec_files` | 同上 | 关掉带 `CLOEXEC` 的 fd |
+| 7 | `set_mm_exe_file` | 同上 | 记录新的 exe 文件（`/proc/self/exe` 的来源） |
+| 8 | `exec_mmap(bprm)` | 同上（定义 `fs/exec.c:exec_mmap`） | **换掉 `mm_struct`**：旧 mm 的引用计数 `--`，新 mm 挂上 |
+| 9 | `exec_task_namespaces` | 同上 | 命名空间处理 |
+| 10 | `unshare_sighand` | `fs/exec.c:unshare_sighand` | 信号处理表不共享时复制 |
+| 11 | `flush_thread` | 同上 | 清掉 FPU/SIMD/FSGS 状态 |
 
 **`execve` 成功的三件事**：
 
@@ -471,14 +471,14 @@ gdb /path/to/your_program
 | 断点 | 位置 | 看什么 |
 | --- | --- | --- |
 | `fork` | 用户态（libc） | 系统调用入口 |
-| `kernel_clone` | `kernel/fork.c:2744` | `args->flags` 里有哪些 `CLONE_*` |
-| `copy_process` | `kernel/fork.c:2029` | 新 `task_struct` 的地址 |
-| `dup_task_struct` | `kernel/fork.c:916` | 新内核栈地址 |
-| `copy_mm` | `kernel/fork.c:1575` | 有没有 `CLONE_VM` |
-| `wake_up_new_task` | `kernel/fork.c:2829` | 子任务交给调度器 |
-| `do_execveat_common` | `fs/exec.c:1895` | `filename` 是什么 |
-| `begin_new_exec` | `fs/exec.c:1125` | `point_of_no_return` 之前还能回滚 |
-| `exec_mmap` | `fs/exec.c:843` | mm 被换掉的瞬间 |
+| `kernel_clone` | `kernel/fork.c:kernel_clone` | `args->flags` 里有哪些 `CLONE_*` |
+| `copy_process` | `kernel/fork.c:task_struct` | 新 `task_struct` 的地址 |
+| `dup_task_struct` | `kernel/fork.c:set_task_stack_end_magic` | 新内核栈地址 |
+| `copy_mm` | `kernel/fork.c:copy_mm` | 有没有 `CLONE_VM` |
+| `wake_up_new_task` | 同上 | 子任务交给调度器 |
+| `do_execveat_common` | `fs/exec.c:do_execveat_common` | `filename` 是什么 |
+| `begin_new_exec` | `fs/exec.c:begin_new_exec` | `point_of_no_return` 之前还能回滚 |
+| `exec_mmap` | `fs/exec.c:exec_mmap` | mm 被换掉的瞬间 |
 
 ```gdb
 (gdb) break kernel_clone
@@ -520,13 +520,13 @@ gdb /path/to/your_program
 
 | 老文章里的说法 | 这棵树里的实际情况 |
 | --- | --- |
-| `do_fork()` 是创建进程的入口 | **已删除**。入口是 `kernel_clone`（`kernel/fork.c:2744`），`fork` 系统调用是 `SYSCALL_DEFINE0(fork)`（`:2879`），`clone`/`clone3` 都走 `kernel_clone` |
-| `copy_process` 在 `kernel/fork.c` 的某个固定位置 | 在 `kernel/fork.c:2029`，但**内部步骤的行号和顺序和 5.x 差别很大**：`sched_fork` 挪去了 `kernel/sched/core.c:4877`，`copy_thread` 挪去了 `arch/x86/kernel/process.c:170` |
-| `copy_thread` 在 `arch/x86/kernel/process_64.c` | 在 **`arch/x86/kernel/process.c:170`**（`process_64.c` 还在，但 `copy_thread` 搬走了） |
-| `ret_from_fork` 在 `kernel/fork.c` | 在 **`arch/x86/kernel/process.c:151`** |
-| `flush_old_exec()` 是 `execve` 的一个步骤 | **没有这个函数了**。它的职责并进了 `begin_new_exec`（`fs/exec.c:1125`） |
-| `start_thread` 在 `arch/x86/kernel/process_64.c:582` | 还在原处（`:582`），但它的实现 `start_thread_common` 在 `:530` |
-| `kernel_execve` 在 `init/main.c` | 在 **`fs/exec.c:1966`** |
+| `do_fork()` 是创建进程的入口 | **已删除**。入口是 `kernel_clone`（`kernel/fork.c:kernel_clone`），`fork` 系统调用是 `SYSCALL_DEFINE0(fork)`，`clone`/`clone3` 都走 `kernel_clone` |
+| `copy_process` 在 `kernel/fork.c` 的某个固定位置 | 在 `kernel/fork.c:copy_process`，但**内部步骤的行号和顺序和 5.x 差别很大**：`sched_fork` 挪去了 `kernel/sched/core.c:sched_fork`，`copy_thread` 挪去了 `arch/x86/kernel/process.c` |
+| `copy_thread` 在 `arch/x86/kernel/process_64.c` | 在 **`arch/x86/kernel/process.c:copy_thread`**（`process_64.c` 还在，但 `copy_thread` 搬走了） |
+| `ret_from_fork` 在 `kernel/fork.c` | 在 **`arch/x86/kernel/process.c:ret_from_fork`** |
+| `flush_old_exec()` 是 `execve` 的一个步骤 | **没有这个函数了**。它的职责并进了 `begin_new_exec`（`fs/exec.c:begin_new_exec`） |
+| `start_thread` 在 `arch/x86/kernel/process_64.c:start_thread` | 还在原处，但它的实现 `start_thread_common` 在 `arch/x86/kernel/process_64.c:start_thread_common` |
+| `kernel_execve` 在 `init/main.c` | 在 **`fs/exec.c:kernel_execve`** |
 | `copy_thread` 里 `task_pt_regs(p)` 拿的是用户态寄存器 | 对，但它是**内核栈顶**的 `pt_regs` —— 每个任务有自己的内核栈（上一章 2.7 节） |
 | `vfork` 会复制页表 | **不复制**。`vfork` 是 `CLONE_VM`，父子共享地址空间 |
 

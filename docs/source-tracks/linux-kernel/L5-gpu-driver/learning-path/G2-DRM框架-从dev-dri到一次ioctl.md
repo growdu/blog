@@ -142,12 +142,12 @@ flowchart TD
 	ddev = adev_to_drm(adev);
 ```
 
-`devm_drm_dev_alloc` 是个宏（`include/drm/drm_drv.h:466-468`），底层是 `__devm_drm_dev_alloc()`（`drivers/gpu/drm/drm_drv.c:837`）。它做两件容易被忽略的事：
+`devm_drm_dev_alloc` 是个宏（`include/drm/drm_drv.h:__devm_drm_dev_alloc`），底层是 `__devm_drm_dev_alloc()`（`drivers/gpu/drm/drm_drv.c:devm_drm_dev_init`）。它做两件容易被忽略的事：
 
 1. **允许驱动把 `struct drm_device` 嵌在自己的私有结构里**（上面 amdgpu 传的 `typeof(*adev)` 和 `ddev` 偏移量就是这个意思）。老的 `drm_dev_alloc()` 做不到这点，只能单独分配一个 `drm_device`，两者靠 `container_of` 反向关联。嵌入的好处是：驱动私有数据和 DRM 核心数据在同一次分配里，生命周期天然绑定，也不会出现两次分配的先后顺序问题。
 2. **走 devres**：设备解绑时内核自动释放，不需要驱动写一堆 `goto err_free`。
 
-真正的初始化在 `drm_dev_init()`（`drivers/gpu/drm/drm_drv.c:720`）。它做的第一件有实质意义的事，是**按驱动能力决定要建哪几个 minor**：
+真正的初始化在 `drm_dev_init()`（`drivers/gpu/drm/drm_drv.c:drm_dev_init`）。它做的第一件有实质意义的事，是**按驱动能力决定要建哪几个 minor**：
 
 ```c
 // drivers/gpu/drm/drm_drv.c:778-792
@@ -168,13 +168,13 @@ flowchart TD
 	}
 ```
 
-注意这几行的**互斥关系**：一个设备要么是「计算加速设备」（`DRIVER_COMPUTE_ACCEL`，比如 Intel 的 NPU，只能有 ACCEL 节点，走独立主设备号），要么是「图形设备」（有 PRIMARY，可能还有 RENDER）。上面第 745-750 行还专门检查了「不能同时是计算加速和图形设备」，直接返回 `-EINVAL`。
+注意这几行的**互斥关系**：一个设备要么是「计算加速设备」（`DRIVER_COMPUTE_ACCEL`，比如 Intel 的 NPU，只能有 ACCEL 节点，走独立主设备号），要么是「图形设备」（有 PRIMARY，可能还有 RENDER）。上面还专门检查了「不能同时是计算加速和图形设备」，直接返回 `-EINVAL`。
 
 这是一个**硬件约束的体现**：计算加速卡和显示通路是两回事，让一个设备同时扮演两种角色会让权限模型变得没法推理——计算卡上没有 CRTC，而 DRM 的「primary 节点」语义天然包含 modeset。
 
 ### G2.3.2 `drm_minor_alloc`：minor 号是怎么分的
 
-DRM 用的是老式的「主设备号 + 次设备号」模型。**整个 DRM 子系统共用一个主设备号 226**（`include/drm/drm_ioctl.h:72` 的 `DRM_MAJOR`），在内核初始化时一次性注册：
+DRM 用的是老式的「主设备号 + 次设备号」模型。**整个 DRM 子系统共用一个主设备号 226**（`include/drm/drm_ioctl.h:DRM_MAJOR` 的 `DRM_MAJOR`），在内核初始化时一次性注册：
 
 ```c
 // drivers/gpu/drm/drm_drv.c:1282-1284
@@ -185,7 +185,7 @@ DRM 用的是老式的「主设备号 + 次设备号」模型。**整个 DRM 子
 
 注意注册的是 `drm_stub_fops` —— 一份**占位的** `file_operations`，真正的驱动 fops 要等到 `open()` 的时候才换上去。这个设计后面 G2.5 节会展开。
 
-次设备号（minor）的分配规则写死在 `drivers/gpu/drm/drm_drv.c:130-142`：
+次设备号（minor）的分配规则写死在 `drivers/gpu/drm/drm_drv.c:drm_minor_alloc_release`：
 
 ```c
 // drivers/gpu/drm/drm_drv.c:130-142
@@ -263,7 +263,7 @@ static int drm_minor_alloc(struct drm_device *dev, enum drm_minor_type type)
 
 - **号段满了就溢出到扩展段**（`-EBUSY` 时再分配一次，这次不限定类型）。所以在一台插了 64 块以上 GPU 的机器上，第 65 块的 primary 节点可能变成 `card192`。
 - **`minor->kdev` 是个 `struct device`**，它才是最终变成 `/dev/dri/xxx` 的东西。
-- **`*drm_minor_get_slot(dev, type) = minor`**：一个设备最多一个 primary、一个 render，存在 `dev->primary` / `dev->render` 里。`drm_minor_get_slot()`（`drivers/gpu/drm/drm_drv.c:104-117`）是个 switch，注意它的 `default: BUG()` —— **DRM_MINOR_CONTROL 在这棵树里已经彻底没有实现者了**。
+- **`*drm_minor_get_slot(dev, type) = minor`**：一个设备最多一个 primary、一个 render，存在 `dev->primary` / `dev->render` 里。`drm_minor_get_slot()`（`drivers/gpu/drm/drm_drv.c:drm_minor_get_slot`）是个 switch，注意它的 `default: BUG()` —— **DRM_MINOR_CONTROL 在这棵树里已经彻底没有实现者了**。
 
 ### G2.3.3 设备节点的名字：`card0` 与 `renderD128`
 
@@ -302,16 +302,16 @@ static char *drm_devnode(const struct device *dev, umode_t *mode)
 
 所以 `dev_name(kdev)` = `"card0"` → devnode 回调返回 `"dri/card0"` → devtmpfs 在 `/dev/` 下建出 `/dev/dri/card0`。渲染节点同理得到 `/dev/dri/renderD128`。
 
-这个 `devnode` 回调是内核通用的机制（`drivers/base/core.c:4052` 的 `device_get_devnode()`：先问 `dev->type->devnode`，再问 `dev->class->devnode`）。
+这个 `devnode` 回调是内核通用的机制（`drivers/base/core.c:devnode` 的 `device_get_devnode()`：先问 `dev->type->devnode`，再问 `dev->class->devnode`）。
 
 DRM 挂在 class 上而不是 type 上，意味着**每个设备都自己带一个 `struct device`**，这正是为什么 DRM 的一个物理设备能派生出好几个节点。
 
 ### G2.3.4 `drm_dev_register`：把节点挂出去
 
-`drm_dev_register()`（`drivers/gpu/drm/drm_drv.c:1078`）在 amdgpu 里紧跟在 `amdgpu_driver_load_kms()` 之后（`drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c:2502`）。它做四件事：
+`drm_dev_register()`（`drivers/gpu/drm/drm_drv.c:drm_dev_register`）在 amdgpu 里紧跟在 `amdgpu_driver_load_kms()` 之后（`drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c:amdgpu_driver_load_kms`）。它做四件事：
 
 1. 注册 debugfs 目录（`drm_debugfs_dev_register()`，或者 accel 设备走 `accel_debugfs_register()`）。
-2. 依次 `drm_minor_register()` RENDER、PRIMARY、ACCEL 三种 minor。`drm_minor_register()`（`drivers/gpu/drm/drm_drv.c:176`）内部会 `device_add(minor->kdev)`——**这一刻 `/dev/dri/card0` 才真正出现在文件系统里**。
+2. 依次 `drm_minor_register()` RENDER、PRIMARY、ACCEL 三种 minor。`drm_minor_register()`（`drivers/gpu/drm/drm_drv.c:drm_minor_register`）内部会 `device_add(minor->kdev)`——**这一刻 `/dev/dri/card0` 才真正出现在文件系统里**。
 3. `create_compat_control_link(dev)`（见 9.4.3）。
 4. 调 `driver->load`，然后 `drm_modeset_register_all(dev)`——把 KMS 的 CRTC/connector/plane/encoder 全部注册进 `drm_mode_config`。
 
@@ -319,22 +319,22 @@ DRM 挂在 class 上而不是 type 上，意味着**每个设备都自己带一�
 
 ### G2.3.5 注册顺序与热插拔：为什么顺序不能乱
 
-`drm_dev_register()`（`drivers/gpu/drm/drm_drv.c:1078`）里的顺序不是随便排的，每一步都对应一个「用户态可能已经在等」的承诺：
+`drm_dev_register()`（`drivers/gpu/drm/drm_drv.c:drm_dev_register`）里的顺序不是随便排的，每一步都对应一个「用户态可能已经在等」的承诺：
 
-1. **注册 debugfs**（`:1091-1094`）——先让 `/sys/kernel/debug/dri/` 有东西，诊断工具才有地方输出。
-2. **注册 RENDER / PRIMARY / ACCEL 三个 minor**（`:1096-1106`）——`device_add()` 一执行，devtmpfs 就把 `/dev/dri/card0` 建出来了。**此刻用户态已经可以 open 它**，尽管驱动还没跑 `driver->load`。
-3. **建 controlD 软链接**（`:1108`）。
-4. **置 `dev->registered = true`**（`:1112`）。
-5. **调 `driver->load(dev, flags)`**（`:1115-1119`）——驱动在这里做真正的硬件初始化：申请 BAR、映射寄存器、初始化内存管理器。
-6. **`drm_modeset_register_all(dev)`**（`:1121-1125`）——把 CRTC / connector / plane / encoder 全部挂进 `mode_config`。
+1. **注册 debugfs**——先让 `/sys/kernel/debug/dri/` 有东西，诊断工具才有地方输出。
+2. **注册 RENDER / PRIMARY / ACCEL 三个 minor**——`device_add()` 一执行，devtmpfs 就把 `/dev/dri/card0` 建出来了。**此刻用户态已经可以 open 它**，尽管驱动还没跑 `driver->load`。
+3. **建 controlD 软链接**。
+4. **置 `dev->registered = true`**。
+5. **调 `driver->load(dev, flags)`**——驱动在这里做真正的硬件初始化：申请 BAR、映射寄存器、初始化内存管理器。
+6. **`drm_modeset_register_all(dev)`**——把 CRTC / connector / plane / encoder 全部挂进 `mode_config`。
 
 第 2 步和第 6 步之间的这个窗口期是真实存在的：**节点已经可见，但显示拓扑还没注册**。这时用户态调 `DRM_IOCTL_MODE_GETRESOURCES`，会拿到 0 个 connector。
 
-DRM 对这个窗口的处理方式有点粗暴但有效：`drm_mode_getresources()` 里有一段 FIXME 明确写着这个隐患（`drivers/gpu/drm/drm_mode_config.c:157-165`），而真正的解法是**驱动自己的责任**——「驱动应该只在静态 connector 全部初始化完之后才注册自己，动态 connector 也应该只在完全初始化好之后才加进链表」。
+DRM 对这个窗口的处理方式有点粗暴但有效：`drm_mode_getresources()` 里有一段 FIXME 明确写着这个隐患（`drm_mode_config.c:drm_mode_getresources`），而真正的解法是**驱动自己的责任**——「驱动应该只在静态 connector 全部初始化完之后才注册自己，动态 connector 也应该只在完全初始化好之后才加进链表」。
 
-反过来说，**`drm_dev_register()` 必须在驱动硬件初始化完成之后调用**。amdgpu 的顺序就是 `amdgpu_driver_load_kms()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c:2497`）→ `drm_dev_register()`（同文件 `:2502`）。反过来的话，用户态可能在 BAR 还没映射的时候就打开节点。
+反过来，**`drm_dev_register()` 必须在硬件初始化完之后调用**。amdgpu 顺序是 `amdgpu_driver_load_kms()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c:amdgpu_driver_load_kms`）→ `drm_dev_register()`（同文件）。反过来，用户态可能在 BAR 未映射时就打开节点。
 
-**热插拔是反过来的。** 设备被拔掉时，驱动调 `drm_dev_unregister()`（`drivers/gpu/drm/drm_drv.c:1175`）：
+**热插拔是反过来的。** 设备被拔掉时，驱动调 `drm_dev_unregister()`（`drivers/gpu/drm/drm_drv.c:drm_dev_unregister`）：
 
 ```c
 // drivers/gpu/drm/drm_drv.c:1175-1195
@@ -361,11 +361,11 @@ void drm_dev_unregister(struct drm_device *dev)
 }
 ```
 
-顺序和注册时**严格相反**：先撤 KMS 对象，再撤 minor（设备节点消失），最后撤 debugfs。`drm_minor_unregister()`（`drivers/gpu/drm/drm_drv.c:216`）里会 `device_unregister()`，`/dev/dri/card0` 就没了。
+顺序和注册时**严格相反**：先撤 KMS 对象，再撤 minor（设备节点消失），最后撤 debugfs。`drm_minor_unregister()`（`drivers/gpu/drm/drm_drv.c:drm_minor_unregister`）里会 `device_unregister()`，`/dev/dri/card0` 就没了。
 
-而「设备被拔掉但内核模块还在」（比如 Thunderbolt 转接的 eGPU）走的是另一条路：`drm_dev_unplug()`（`drivers/gpu/drm/drm_drv.c:505`）只置 `dev->unplugged = true`。
+而「设备被拔掉但内核模块还在」（比如 Thunderbolt 转接的 eGPU）走的是另一条路：`drm_dev_unplug()`（`drivers/gpu/drm/drm_drv.c:drm_dev_unplug`）只置 `dev->unplugged = true`。
 
-节点还在，但所有 ioctl 都返回 `-ENODEV`——这个检查在 `drm_ioctl()` 的最前面（`drivers/gpu/drm/drm_ioctl.c:850-851`）和 `drm_ioctl_kernel()` 里各做一次（`:810-811`）。
+节点还在，但所有 ioctl 都返回 `-ENODEV`——这个检查在 `drm_ioctl()` 的最前面（`drivers/gpu/drm/drm_ioctl.c:drm_ioctl_kernel`）和 `drm_ioctl_kernel()` 里各做一次。
 
 **这是 eGPU 被拔掉时用户态看到 `ENODEV` 而不是 `EIO` 的原因。**
 
@@ -386,7 +386,7 @@ void drm_dev_unregister(struct drm_device *dev)
 
 先说文件权限，再说能力边界——这两件事经常被混为一谈。
 
-**文件权限**：内核的 devtmpfs 默认给新节点 `0600`（`drivers/base/devtmpfs.c:194-195`：`if (req.mode == 0) req.mode = 0600;`），因为 DRM 的 `devnode` 回调没有设置 mode。发行版随后用 udev 规则（通常是 `60-drm.rules`）把它改成：
+**文件权限**：内核的 devtmpfs 默认给新节点 `0600`（`drivers/base/devtmpfs.c:devtmpfs_create_node`：`if (req.mode == 0) req.mode = 0600;`），因为 DRM 的 `devnode` 回调没有设置 mode。发行版随后用 udev 规则（通常是 `60-drm.rules`）把它改成：
 
 - `cardN` → `0660 root:video`
 - `renderDN` → `0660 root:render`
@@ -431,9 +431,9 @@ static int drm_ioctl_permit(u32 flags, struct drm_file *file_priv)
 
 看最后一条和第三条的配合就明白了 render 节点的思路：
 
-- `DRM_IOCTL_MODE_SETCRTC` 的 flags 是 `DRM_MASTER`（`drivers/gpu/drm/drm_ioctl.c:687`）。render 客户端永远不是 master，直接被第三条拦掉。
-- `DRM_IOCTL_VERSION` 的 flags 是 `DRM_RENDER_ALLOW`（`drivers/gpu/drm/drm_ioctl.c:645`）。它没有 `DRM_AUTH`，所以 primary 节点上未认证的进程也能调——版本查询是只读的，没什么好防的。
-- `DRM_IOCTL_AMDGPU_CS` 的 flags 是 `DRM_AUTH|DRM_RENDER_ALLOW`（`drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c:3115`）。render 客户端因为是 render client 所以满足 `DRM_AUTH`；primary 客户端则必须先认证。
+- `DRM_IOCTL_MODE_SETCRTC` 的 flags 是 `DRM_MASTER`（`drivers/gpu/drm/drm_ioctl.c:drm_ioctls`）。render 客户端永远不是 master，直接被第三条拦掉。
+- `DRM_IOCTL_VERSION` 的 flags 是 `DRM_RENDER_ALLOW`（`drm_ioctls`）。它没有 `DRM_AUTH`，所以 primary 节点上未认证的进程也能调——版本查询是只读的，没什么好防的。
+- `DRM_IOCTL_AMDGPU_CS` 的 flags 是 `DRM_AUTH|DRM_RENDER_ALLOW`（`drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c:amdgpu_ioctls_kms`）。render 客户端因为是 render client 所以满足 `DRM_AUTH`；primary 客户端则必须先认证。
 
 ### G2.4.3 render 节点为什么值得单独拆出来
 
@@ -473,7 +473,7 @@ int drm_getmagic(struct drm_device *dev, void *data, struct drm_file *file_priv)
 
 你看到 `file_priv->master->magic_map` —— **认证的前提是「存在一个 master」**。这就把一个纯粹的计算需求，变成了「必须先有一个图形服务器在跑、并且愿意认证我」的依赖。容器里跑训练任务、无头服务器上跑 CUDA ——全都卡在这里。
 
-render 节点就是为拆掉这个依赖而生的。DRM 官方文档把理由讲得很直白（`Documentation/gpu/drm-uapi.rst:142-165`）：
+render 节点就是为拆掉这个依赖而生的。DRM 官方文档把理由讲得很直白（`Documentation/gpu/drm-uapi.rst:operations`）：
 
 > With the increased use of offscreen renderers and GPGPU applications, clients no longer require running compositors or graphics servers to make use of a GPU. But the DRM API required unprivileged clients to authenticate to a DRM-Master prior to getting GPU access.
 
@@ -490,15 +490,15 @@ render 节点就是为拆掉这个依赖而生的。DRM 官方文档把理由讲
 
 这里必须纠正一个流传很广的说法。
 
-`DRM_MINOR_CONTROL = 1` 这个枚举值还在（`include/drm/drm_file.h:64`），历史文档也说 control 节点会被创建（`Documentation/gpu/drm-uapi.rst:135-140`：「a currently unused control node, called controlD<num> is also created」）。
+`DRM_MINOR_CONTROL = 1` 这个枚举值还在（`drm_file.h:drm_minor_type`），历史文档也说 control 节点会被创建（`Documentation/gpu/drm-uapi.rst:operations`：「a currently unused control node, called controlD<num> is also created」）。
 
 **但在这棵 v7.4-rc3 树里，control 节点已经是一个真正的设备节点这件事是不成立的。**
 
 证据有三条：
 
-1. `drm_minor_get_slot()`（`drivers/gpu/drm/drm_drv.c:104-117`）的 switch 里根本没有 `DRM_MINOR_CONTROL` 分支，落到 `default: BUG()`。
-2. `drm_dev_init()`（`drivers/gpu/drm/drm_drv.c:778-792`）只分配 ACCEL / RENDER / PRIMARY。
-3. 全树 grep `DRM_MINOR_CONTROL` 只有 `include/drm/drm_file.h:64` 这一处定义，没有任何使用者。
+1. `drm_minor_get_slot()`（`drivers/gpu/drm/drm_drv.c:drm_minor_get_slot`）的 switch 里根本没有 `DRM_MINOR_CONTROL` 分支，落到 `default: BUG()`。
+2. `drm_dev_init()`（`drivers/gpu/drm/drm_drv.c:drm_dev_init`）只分配 ACCEL / RENDER / PRIMARY。
+3. 全树 grep `DRM_MINOR_CONTROL` 只有 `include/drm/drm_file.h:drm_minor_type` 这一处定义，没有任何使用者。
 
 那 `controlD64` 这个名字去哪了？留了一个 **sysfs 软链接**，纯粹是为了兼容老用户态：
 
@@ -529,7 +529,7 @@ render 节点就是为拆掉这个依赖而生的。DRM 官方文档把理由讲
 | | 状态 |
 | --- | --- |
 | `/dev/dri/controlD64` 这个**设备节点** | **不存在**（v7.4-rc3） |
-| sysfs 里的 `controlD64` **软链接** | 存在，但只在驱动支持 `DRIVER_MODESET` 时才建（`drm_drv.c:1008`） |
+| sysfs 里的 `controlD64` **软链接** | 存在，但只在驱动支持 `DRIVER_MODESET` 时才建（`drm_drv.c:create_compat_control_link`） |
 | 号段 64-127 | 保留不用（`DRM_MINOR_LIMIT(DRM_MINOR_CONTROL)` 算出来还是这个段，但没人用） |
 
 **排查时不要在 `/dev/dri/` 里找 `controlD*`，找不到是对的。**
@@ -640,7 +640,7 @@ static const struct file_operations amdgpu_driver_kms_fops = {
 };
 ```
 
-注意 `.open = drm_open` —— 不是驱动自己写的 open。DRM 核心已经把「建立 `drm_file`」这件事做完了，驱动要做的只是往 `file_priv->driver_priv` 里塞自己的私有数据（`.open` 回调 `drm_driver.open`，见 `drivers/gpu/drm/drm_file.c:175-179`）。
+注意 `.open = drm_open` —— 不是驱动自己写的 open。DRM 核心已经把「建立 `drm_file`」这件事做完了，驱动要做的只是往 `file_priv->driver_priv` 里塞自己的私有数据（`.open` 回调 `drm_driver.open`，见 `drivers/gpu/drm/drm_file.c:drm_file`）。
 
 那 primary 和 render 的差别在哪？**在运行时，靠 `file_priv->minor->type` 判断。** 这两个内联函数就是全部答案：
 
@@ -666,11 +666,11 @@ static inline bool drm_is_render_client(const struct drm_file *file_priv)
 }
 ```
 
-`file_priv->minor` 是打开时从 inode 的次设备号反查出来的那个 `drm_minor`（`drivers/gpu/drm/drm_file.c:375`），它的 `type` 字段从 alloc 时就定死了（`drivers/gpu/drm/drm_drv.c:153`）。
+`file_priv->minor` 是打开时从 inode 的次设备号反查出来的那个 `drm_minor`（`drivers/gpu/drm/drm_file.c:drm_minor`），它的 `type` 字段从 alloc 时就定死了（`drivers/gpu/drm/drm_drv.c:drm_minor`）。
 
 **所以准确的表述是：primary 和 render 节点共用同一套 fops、同一套 ioctl 派发代码、同一张 `drm_ioctls` 表；差别全部体现在 `drm_ioctl_permit()` 的四条规则里。**
 
-那句「render 节点不允许 modeset」在代码里的准确落点是：modeset 的 ioctl 带 `DRM_MASTER` 标志，而 render 客户端永远不是 master（`drm_is_current_master()` 见 `drivers/gpu/drm/drm_auth.c:82`）。
+那句「render 节点不允许 modeset」在代码里的准确落点是：modeset 的 ioctl 带 `DRM_MASTER` 标志，而 render 客户端永远不是 master（`drm_is_current_master()` 见 `drivers/gpu/drm/drm_auth.c:drm_is_current_master`）。
 
 ### G2.5.3 `drm_open` 与 `drm_open_helper`
 
@@ -719,7 +719,7 @@ err_undo:
 
 1. **`drm_minor_acquire(&drm_minors_xa, iminor(inode))`**：`iminor(inode)` 从 inode 拿到次设备号，再从 xarray 里反查出 `struct drm_minor`。这就是「用户态打开哪个节点 → 内核知道自己是哪个节点」的关键一跳。
 2. **`filp->f_mapping = dev->anon_inode->i_mapping`**：所有属于同一个 DRM 设备的字符设备**共享同一个 address_space**。这样用户在 card0 和 renderD128 上 mmap 同一个 GEM 对象时，虚拟地址空间是连通的——否则 `mmap` 同一个 buffer 会得到两个不相干的映射。
-3. **`drm_global_mutex`**：一个全局大锁。`drm_dev_needs_global_mutex()`（`drivers/gpu/drm/drm_file.c:57`）判断这个设备要不要它——老驱动需要，新驱动不需要。这是 DRM 里著名的「全局大锁」，也是 DRM 框架历史上被诟病最多的地方之一（一个卡的 open/close 能把所有卡的 open/close 全串起来）。
+3. **`drm_global_mutex`**：一个全局大锁。`drm_dev_needs_global_mutex()`（`drivers/gpu/drm/drm_file.c:drm_dev_needs_global_mutex`）判断这个设备要不要它——老驱动需要，新驱动不需要。这是 DRM 里著名的「全局大锁」，也是 DRM 框架历史上被诟病最多的地方之一（一个卡的 open/close 能把所有卡的 open/close 全串起来）。
 
 真正的初始化在 `drm_open_helper()`：
 
@@ -743,7 +743,7 @@ err_undo:
 	return 0;
 ```
 
-**`if (drm_is_primary_client(priv))`** —— 这就是 primary 与 render 在打开路径上的**唯一**结构性差异：primary 客户端会去申请一个 `struct drm_master`（`drm_master_open()`，`drivers/gpu/drm/drm_auth.c:317`），render 客户端不会。
+**`if (drm_is_primary_client(priv))`** —— 这就是 primary 与 render 在打开路径上的**唯一**结构性差异：primary 客户端会去申请一个 `struct drm_master`（`drm_master_open()`，`drivers/gpu/drm/drm_auth.c:drm_master_open`），render 客户端不会。
 
 这一行的存在，直接对应了 9.4.3 里「render 节点不需要 master」。
 
@@ -751,7 +751,7 @@ err_undo:
 
 ### G2.5.4 `struct drm_file`：一个 fd 的全部私有状态
 
-`drm_file_alloc()` 建立的 `struct drm_file`（`include/drm/drm_file.h:165`）是「一个文件描述符 = 一份 GPU 上下文」的载体：
+`drm_file_alloc()` 建立的 `struct drm_file`（`include/drm/drm_file.h:drm_file`）是「一个文件描述符 = 一份 GPU 上下文」的载体：
 
 ```c
 // drivers/gpu/drm/drm_file.c:143-181
@@ -800,17 +800,17 @@ err_undo:
 
 | 字段 | 行号 | 内容 | 为什么重要 |
 | --- | --- | --- | --- |
-| `minor` | `include/drm/drm_file.h:304` | 指向本次打开的 `drm_minor` | **primary/render 判定的唯一依据** |
-| `client_id` | `include/drm/drm_file.h:290` | 全局递增的客户端编号 | debugfs 里 `/sys/kernel/debug/dri/card0/clients/client-<id>/` 的目录名 |
-| `authenticated` | `include/drm/drm_file.h:175` | 是否已完成 DRM 认证 | `drm_ioctl_permit()` 的 `DRM_AUTH` 分支查它 |
-| `master` | `include/drm/drm_file.h:274` | 指向 `struct drm_master` | primary 客户端才有；magic number 挂在它上面 |
-| `object_idr` | `include/drm/drm_file.h:315` | **per-file 的 GEM 句柄表** | 这是隔离的核心：句柄只在创建它的进程里有效 |
-| `magic` | `include/drm/drm_file.h:293` | 本客户端的 magic number | 认证流程的凭证 |
-| `fbs` / `fbs_lock` | `include/drm/drm_file.h:343` | 本客户端持有的 framebuffer 链表 | `DRM_IOCTL_MODE_GETRESOURCES` 只返回自己的 fb |
-| `event_list` / `event_space` | `include/drm/drm_file.h:376` / `include/drm/drm_file.h:385` | 事件队列与配额 | `read()` / `poll()` 的实现基础 |
-| `driver_priv` | `include/drm/drm_file.h:332` | 驱动的私有数据 | amdgpu 挂的是 `struct amdgpu_fpriv` |
+| `minor` | `include/drm/drm_file.h:minor` | 指向本次打开的 `drm_minor` | **primary/render 判定的唯一依据** |
+| `client_id` | `include/drm/drm_file.h:client_id` | 全局递增的客户端编号 | debugfs 里 `/sys/kernel/debug/dri/card0/clients/client-<id>/` 的目录名 |
+| `authenticated` | `include/drm/drm_file.h:authenticated` | 是否已完成 DRM 认证 | `drm_ioctl_permit()` 的 `DRM_AUTH` 分支查它 |
+| `master` | `include/drm/drm_file.h:master` | 指向 `struct drm_master` | primary 客户端才有；magic number 挂在它上面 |
+| `object_idr` | `include/drm/drm_file.h:object_idr` | **per-file 的 GEM 句柄表** | 这是隔离的核心：句柄只在创建它的进程里有效 |
+| `magic` | `include/drm/drm_file.h:magic` | 本客户端的 magic number | 认证流程的凭证 |
+| `fbs` / `fbs_lock` | `include/drm/drm_file.h:fbs` | 本客户端持有的 framebuffer 链表 | `DRM_IOCTL_MODE_GETRESOURCES` 只返回自己的 fb |
+| `event_list` / `event_space` | `include/drm/drm_file.h:drm_file` / `include/drm/drm_file.h:event_space` | 事件队列与配额 | `read()` / `poll()` 的实现基础 |
+| `driver_priv` | `include/drm/drm_file.h:driver_priv` | 驱动的私有数据 | amdgpu 挂的是 `struct amdgpu_fpriv` |
 
-**`object_idr` 这一条值得展开**：GEM 句柄的分配在 `drm_gem_handle_create_tail()`（`drivers/gpu/drm/drm_gem.c:481-482`），它在 `file_priv->table_lock` 这把自旋锁下往 `file_priv->object_idr` 里 `idr_alloc` 一个号。
+**`object_idr` 这一条值得展开**：GEM 句柄的分配在 `drm_gem_handle_create_tail()`（`drivers/gpu/drm/drm_gem.c:drm_gem_handle_create_tail`），它在 `file_priv->table_lock` 这把自旋锁下往 `file_priv->object_idr` 里 `idr_alloc` 一个号。
 
 这正是 render 节点安全性承诺的物理实现：**句柄 42 在进程 A 里指 buffer X，在进程 B 里指的就是完全无关的东西**。用户态拿到的只是一个 int，必须回到发起 ioctl 的那个 fd 才能翻译成对象。这也是为什么 DRM 1.0 时代的 FLINK（全局名字）被视为安全隐患——FLINK 是全局的，猜得到就能访问。
 
@@ -818,15 +818,15 @@ err_undo:
 
 fops 里这三个回调不是「字符设备的标准三件套」，各有专门用途：
 
-- **`drm_read`**（`drivers/gpu/drm/drm_file.c:540`）：读**事件**。DRM 的异步事件（vblank、page flip 完成、hotplug）不是通过 ioctl 返回的，而是排队塞进 `file_priv->event_list`，用户态 `read()` 时逐个取出。每个事件带一个 `struct drm_event` 头，里面有 type 和长度。
-- **`drm_poll`**（`drivers/gpu/drm/drm_file.c:624`）：告诉用户态「事件队列非空，可以读了」。实现极简——挂上 `event_wait` 等待队列，如果 `event_list` 非空就返回 `EPOLLIN | EPOLLRDNORM`。用户态的 `poll()`/`epoll()` 靠它实现「等 vblank」。
-- **`drm_gem_mmap`**（`drivers/gpu/drm/drm_gem.c:1379`）：把 GEM 对象的 GPU 虚拟地址映射到用户态。这里有硬件背景：**GPU 有自己的地址空间**，用户态拿到的 mmap 地址其实是「GPU 地址」，CPU 通过 GTT 页表或 BAR 窗口间接访问它。下一篇（G3）会展开这一层。
+- **`drm_read`**（`drivers/gpu/drm/drm_file.c:drm_read`）：读**事件**。DRM 的异步事件（vblank、page flip 完成、hotplug）不是通过 ioctl 返回的，而是排队塞进 `file_priv->event_list`，用户态 `read()` 时逐个取出。每个事件带一个 `struct drm_event` 头，里面有 type 和长度。
+- **`drm_poll`**（`drivers/gpu/drm/drm_file.c:drm_poll`）：告诉用户态「事件队列非空，可以读了」。实现极简——挂上 `event_wait` 等待队列，如果 `event_list` 非空就返回 `EPOLLIN | EPOLLRDNORM`。用户态的 `poll()`/`epoll()` 靠它实现「等 vblank」。
+- **`drm_gem_mmap`**（`drivers/gpu/drm/drm_gem.c:drm_gem_mmap`）：把 GEM 对象的 GPU 虚拟地址映射到用户态。这里有硬件背景：**GPU 有自己的地址空间**，用户态拿到的 mmap 地址其实是「GPU 地址」，CPU 通过 GTT 页表或 BAR 窗口间接访问它。下一篇（G3）会展开这一层。
 
-`event_space = 4096`（`drivers/gpu/drm/drm_file.c:158`）是个配额：每个客户端最多攒 4KB 未读事件，防止一个不读 `read()` 的客户端把内核内存吃光。
+`event_space = 4096`（`drivers/gpu/drm/drm_file.c:drm_file_alloc`）是个配额：每个客户端最多攒 4KB 未读事件，防止一个不读 `read()` 的客户端把内核内存吃光。
 
 ### G2.5.6 DRM-Master：一个全局唯一的角色
 
-`struct drm_master`（`include/drm/drm_auth.h:47`）是 DRM 里唯一一个**设备级唯一**的角色：一块卡同时只能有一个 master。
+`struct drm_master`（`include/drm/drm_auth.h:drm_master`）是 DRM 里唯一一个**设备级唯一**的角色：一块卡同时只能有一个 master。
 
 master 的产生在 `drm_master_open()`：
 
@@ -857,9 +857,9 @@ int drm_master_open(struct drm_file *file_priv)
 
 （严格说，上面这段逻辑对 render 客户端不会执行到——`drm_open_helper()` 只对 primary 客户端调它，见 9.5.3。这句注释是在提醒读代码的人：别在这里给 render 客户端建 master。）
 
-master 的交接靠两个 ioctl：`DRM_IOCTL_SET_MASTER`（`include/uapi/drm/drm.h:1127`，nr = 0x1E）对应 `drm_setmaster_ioctl()`。
+master 的交接靠两个 ioctl：`DRM_IOCTL_SET_MASTER`（`include/uapi/drm/drm.h:DRM_IOCTL_SET_MASTER`，nr = 0x1E）对应 `drm_setmaster_ioctl()`。
 
-`DRM_IOCTL_DROP_MASTER`（`include/uapi/drm/drm.h:1128`）对应 `drm_dropmaster_ioctl()`（`drivers/gpu/drm/drm_auth.c:288`）。
+`DRM_IOCTL_DROP_MASTER`（`include/uapi/drm/drm.h:DRM_IOCTL_DROP_MASTER`）对应 `drm_dropmaster_ioctl()`（`drivers/gpu/drm/drm_auth.c:drm_dropmaster_ioctl`）。
 
 ```c
 // drivers/gpu/drm/drm_auth.c:245-278
@@ -901,7 +901,7 @@ int drm_setmaster_ioctl(struct drm_device *dev, void *data,
 
 `if (dev->master) return -EBUSY;` 这一行是并发的关键：**master 只能有一个**，已经有主了再来抢就失败。这不是「后来者覆盖」，因为「显示输出归谁管」必须在硬件层面唯一——两个 compositor 同时驱动一块屏，硬件上无法收敛到一个确定的状态。
 
-X server 崩溃重启时，靠的就是 `DROP_MASTER` 把位置腾出来：旧 master 退出时 `drm_master_release()`（`drivers/gpu/drm/drm_auth.c:337`）会撤销它持有的所有输出租约（`drm_lease_revoke()`），然后新 master 才能进来。
+X server 崩溃重启时，靠的就是 `DROP_MASTER` 把位置腾出来：旧 master 退出时 `drm_master_release()`（`drivers/gpu/drm/drm_auth.c:drm_master_release`）会撤销它持有的所有输出租约（`drm_lease_revoke()`），然后新 master 才能进来。
 
 ### G2.5.7 `drm_client`：内核里的「客户端」
 
@@ -941,7 +941,7 @@ err_free:
 }
 ```
 
-看 `drm_client_open(client)`——**内核客户端最终也是去 `open()` 那个设备节点**，拿到一个真正的 `struct drm_file`（`struct drm_client_dev` 里的 `file` 字段，`include/drm/drm_client.h:142`）。
+看 `drm_client_open(client)`——**内核客户端最终也是去 `open()` 那个设备节点**，拿到一个真正的 `struct drm_file`（`struct drm_client_dev` 里的 `file` 字段，`include/drm/drm_client.h:drm_client_dev`）。
 
 所以内核客户端和用户态客户端在 DRM 核心眼里**没有区别**：都是「一个持有 `drm_file` 的客户端」。
 
@@ -1019,13 +1019,13 @@ ioctl 命令码是一个 32 位整数，四段拼起来：
 | `type` | 8 | 15-8 | 驱动自定义的「类型」字节，DRM 固定用 `'d'`（0x64） |
 | `nr` | 8 | 7-0 | 命令序号 |
 
-编码规则在 `include/uapi/asm-generic/ioctl.h:69`（`_IOC`），拆位宏在同文件 `:96-97`（`_IOC_NR` / `_IOC_SIZE`）。
+编码规则在 `include/uapi/asm-generic/ioctl.h:_IOC`（`_IOC`），拆位宏在同文件 `include/uapi/asm-generic/ioctl.h:_IOC_NR`（`_IOC_NR` / `_IOC_SIZE`）。
 
 **为什么 size 只有 14 位**：因为它存的是**字节数**，14 位最多表达 16KB。DRM 的 ioctl 结构体里要塞的最多是「一堆 ID 指针」，几十字节量级，绰绰有余。
 
 **为什么 nr 只有 8 位**：这是 16 位时代的遗产——当年 ioctl 命令码就是一个 16 位整数，`type` 和 `nr` 各占 8 位。8 位序号意味着一个驱动最多有 256 个私有 ioctl。DRM 把 `0x40-0x9F` 这一段（96 个）划给驱动用，剩下的留给核心 ioctl。
 
-DRM 在 `include/uapi/drm/drm.h:1076-1084` 定义了自己的包装：
+DRM 在 `include/uapi/drm/drm.h:DRM_IOCTL_BASE` 定义了自己的包装：
 
 ```c
 // include/uapi/drm/drm.h:1076-1084
@@ -1042,8 +1042,8 @@ DRM 在 `include/uapi/drm/drm.h:1076-1084` 定义了自己的包装：
 
 三个关键点：
 
-1. **type 固定是 `'d'`（0x64）**。`drm_ioctl()` 里第一件事就是检查这个（`drivers/gpu/drm/drm_ioctl.c:853-854`）：`if (DRM_IOCTL_TYPE(cmd) != DRM_IOCTL_BASE) return -ENOTTY;`。这样一个非 DRM 的 ioctl 命令打过来，会被干净地拒掉。
-2. **nr 是 8 位**，取值 0x00-0xFF。这个 8 位空间被切成两段（`include/uapi/drm/drm.h:1363-1364`）：
+1. **type 固定是 `'d'`（0x64）**。`drm_ioctl()` 里第一件事就是检查这个（`drivers/gpu/drm/drm_ioctl.c:drm_ioctl`）：`if (DRM_IOCTL_TYPE(cmd) != DRM_IOCTL_BASE) return -ENOTTY;`。这样一个非 DRM 的 ioctl 命令打过来，会被干净地拒掉。
+2. **nr 是 8 位**，取值 0x00-0xFF。这个 8 位空间被切成两段（`include/uapi/drm/drm.h:DRM_COMMAND_BASE`）：
 
 ```c
 // include/uapi/drm/drm.h:1363-1364
@@ -1087,13 +1087,13 @@ DRM 在 `include/uapi/drm/drm.h:1076-1084` 定义了自己的包装：
 
 注意 `0xA0`、`0xB0`、`0xBC`、`0xCE` 全都**不在** `[0x40, 0xA0)` 里——KMS 的 ioctl 一个都不在驱动段。这就是 `is_driver_ioctl` 的判定用 `< DRM_COMMAND_END` 而不是 `<=` 的原因。
 
-`struct drm_version` 的 64 字节是这么来的（`include/uapi/drm/drm.h:121-131`）：三个 `int`（12 字节）+ `__kernel_size_t` 的 padding + 三个 8 字节指针 + 三个 8 字节的 size_t，正好 64。
+`struct drm_version` 的 64 字节是这么来的（`include/uapi/drm/drm.h:drm_version`）：三个 `int`（12 字节）+ `__kernel_size_t` 的 padding + 三个 8 字节指针 + 三个 8 字节的 size_t，正好 64。
 
 ### G2.6.2 两张表
 
 DRM 有**两张** ioctl 表，一张在核心，一张在驱动。
 
-核心表在 `drivers/gpu/drm/drm_ioctl.c:643-748`，用 `DRM_IOCTL_DEF` 宏定义：
+核心表在 `drivers/gpu/drm/drm_ioctl.c:DRM_IOCTL_DEF`，用 `DRM_IOCTL_DEF` 宏定义：
 
 ```c
 // drivers/gpu/drm/drm_ioctl.c:635-647
@@ -1112,7 +1112,7 @@ static const struct drm_ioctl_desc drm_ioctls[] = {
 	DRM_IOCTL_DEF(DRM_IOCTL_GET_MAGIC, drm_getmagic, 0),
 ```
 
-关键在 `[DRM_IOCTL_NR(ioctl)] = {...}` —— **这是一个指定下标的数组初始化器**，下标就是命令码里的 nr 字段。`DRM_IOCTL_NR(ioctl)` 定义在 `include/drm/drm_ioctl.h:70`，就是 `_IOC_NR(n)`。
+关键在 `[DRM_IOCTL_NR(ioctl)] = {...}` —— **这是一个指定下标的数组初始化器**，下标就是命令码里的 nr 字段。`DRM_IOCTL_NR(ioctl)` 定义在 `include/drm/drm_ioctl.h:DRM_IOCTL_NR`，就是 `_IOC_NR(n)`。
 
 于是 `drm_ioctls[0]` 是 VERSION，`drm_ioctls[0xA0]` 是 MODE_GETRESOURCES。**查表就是一次数组下标运算。**
 
@@ -1131,7 +1131,7 @@ static const struct drm_ioctl_desc drm_ioctls[] = {
 
 减去 `DRM_COMMAND_BASE`（0x40）之后，驱动表的范围变成 0x00-0x5F，与核心表互不重叠。
 
-两张表的元素类型都是 `struct drm_ioctl_desc`（`include/drm/drm_ioctl.h:134-139`）：
+两张表的元素类型都是 `struct drm_ioctl_desc`（`include/drm/drm_ioctl.h:drm_ioctl_desc`）：
 
 | 字段 | 含义 |
 | --- | --- |
@@ -1189,11 +1189,11 @@ long drm_ioctl(struct file *filp,
 
 细节值得逐条拆：
 
-- **`nr = DRM_IOCTL_NR(cmd)`**（`:841`）：从用户态传来的 32 位命令码里抠出 nr 字段。
-- **`DRM_IOCTL_TYPE(cmd) != DRM_IOCTL_BASE`**（`:853`）：type 必须是 `'d'`。
-- **`is_driver_ioctl = nr >= 0x40 && nr < 0xA0`**（`:856`）：号段判定。注意这是**闭区间下开区间**，`0xA0`（MODE_GETRESOURCES）落在核心区。
-- **`array_index_nospec()`**（`:864` / `:870`）：这是 Spectre v1 缓解措施。数组下标如果来自用户态且没做边界检查，CPU 的分支预测器可能根据历史值「猜」出一个越界地址，泄露别的内存。`array_index_nospec` 强制 CPU 相信真实下标。
-- **`num_ioctls` 是 `ARRAY_SIZE(dev->driver->ioctls)`**（`include/drm/drm_drv.h:419`）。注意驱动表的实际长度是**最大下标 + 1**，因为用的是指定下标初始化器，中间可能有大片空洞。所以 `num_ioctls` 是个偏大的上界。
+- **`nr = DRM_IOCTL_NR(cmd)`**：从用户态传来的 32 位命令码里抠出 nr 字段。
+- **`DRM_IOCTL_TYPE(cmd) != DRM_IOCTL_BASE`**：type 必须是 `'d'`。
+- **`is_driver_ioctl = nr >= 0x40 && nr < 0xA0`**：号段判定。注意这是**闭区间下开区间**，`0xA0`（MODE_GETRESOURCES）落在核心区。
+- **`array_index_nospec()`**（`drivers/gpu/drm/drm_ioctl.c:array_index_nospec`）：这是 Spectre v1 缓解措施。数组下标如果来自用户态且没做边界检查，CPU 的分支预测器可能根据历史值「猜」出一个越界地址，泄露别的内存。`array_index_nospec` 强制 CPU 相信真实下标。
+- **`num_ioctls` 是 `ARRAY_SIZE(dev->driver->ioctls)`**（`include/drm/drm_drv.h:drm_driver`）。注意驱动表的实际长度是**最大下标 + 1**，因为用的是指定下标初始化器，中间可能有大片空洞。所以 `num_ioctls` 是个偏大的上界。
 
 然后是数据搬运：
 
@@ -1246,9 +1246,9 @@ long drm_ioctl(struct file *filp,
 
 几个安全设计：
 
-- **`func = ioctl->func` 用的是内核自己表里的指针**（`:887-888`，注释直接写着 "Do not trust userspace, use our own definition"）。用户态传的 `cmd` 只用来取 nr 和 size，**函数指针永远来自内核的静态表**。
-- **`ksize` 取三者的最大值**（`:880`）：用户态传的 size、内核表的 size、方向位算出来的 size。为什么要取最大？因为用户态可能用旧的、更小的结构体调（内核表里的 size 更新）。多出来的部分会被清零（`:911-912`），保证处理函数看到的是一个填好的、不会泄露旧栈内容的结构体。
-- **128 字节以内走栈上缓冲区**（`char stack_kdata[128]`，`:843`），超过才 kmalloc。绝大多数 ioctl 的结构体都很小，走栈省一次分配。
+- **`func = ioctl->func` 用的是内核自己表里的指针**（`drivers/gpu/drm/drm_ioctl.c:drm_ioctl`，注释直接写着 "Do not trust userspace, use our own definition"）。用户态传的 `cmd` 只用来取 nr 和 size，**函数指针永远来自内核的静态表**。
+- **`ksize` 取三者的最大值**：用户态传的 size、内核表的 size、方向位算出来的 size。为什么要取最大？因为用户态可能用旧的、更小的结构体调（内核表里的 size 更新）。多出来的部分会被清零，保证处理函数看到的是一个填好的、不会泄露旧栈内容的结构体。
+- **128 字节以内走栈上缓冲区**（`char stack_kdata[128]`，`drivers/gpu/drm/drm_ioctl.c:stack_kdata`），超过才 kmalloc。绝大多数 ioctl 的结构体都很小，走栈省一次分配。
 - **`copy_from_user` / `copy_to_user`**：数据只在进 ioctl 处理的**那一刻**跨越用户/内核边界。
 
 ### G2.6.4 `drm_ioctl_kernel`：内核侧的分权
@@ -1321,7 +1321,7 @@ long drm_compat_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 }
 ```
 
-同样是查表，只是查的是 `drm_compat_ioctls[]`（`drivers/gpu/drm/drm_ioc32.c:330-347`）。
+同样是查表，只是查的是 `drm_compat_ioctls[]`（`drivers/gpu/drm/drm_ioc32.c:compat_drm_mode_addfb2`）。
 
 这张表里只有 **7 个** ioctl 需要特殊处理（VERSION、GET_UNIQUE、GET_CLIENT、GET_STATS、SET_UNIQUE、UPDATE_DRAW、WAIT_VBLANK、MODE_ADDFB2），因为它们的结构体里有指针或者 `long`，32 位和 64 位布局不一样。
 
@@ -1346,7 +1346,7 @@ DRM 的用户态 ABI 定义在 `include/uapi/drm/` 下。这个目录是内核�
 
 `Documentation/gpu/drm-uapi.rst` 是这一整套约定的正本，写给驱动作者和用户态库作者看。里面还规定了「哪些 ioctl 可以在 render 节点上用」——就是 `DRM_RENDER_ALLOW` 那一套，以及「驱动必须保证 render 节点在没有 master 的情况下也能工作」。
 
-**反过来说，`include/drm/`（内核内部头）里的东西没有这个约束。** `struct drm_file`（`include/drm/drm_file.h:165`）、`struct drm_mode_config`（`include/drm/drm_mode_config.h:360`）——内核随时可以改，因为用户态看不到它们。
+**反过来说，`include/drm/`（内核内部头）里的东西没有这个约束。** `struct drm_file`（`include/drm/drm_file.h:drm_file`）、`struct drm_mode_config`（`include/drm/drm_mode_config.h:drm_mode_config`）——内核随时可以改，因为用户态看不到它们。
 
 所以读 DRM 代码时要分清：**`include/uapi/drm/` 里的是「契约」，`include/drm/` 里的是「实现」。** 看到内核内部结构体变了不用惊讶，那不是 ABI；看到 uapi 结构体变了才是事故。
 
@@ -1371,7 +1371,7 @@ res.count_encoders = 16;
 ioctl(fd, DRM_IOCTL_MODE_GETRESOURCES, &res);
 ```
 
-结构体定义（`include/uapi/drm/drm_mode.h:253-266`）：
+结构体定义（`include/uapi/drm/drm_mode.h:Copyright`）：
 
 ```c
 // include/uapi/drm/drm_mode.h:253-266
@@ -1423,9 +1423,9 @@ SYSCALL_DEFINE3(ioctl, unsigned int, fd, unsigned int, cmd, unsigned long, arg)
 }
 ```
 
-三步：LSM 检查（`security_file_ioctl`）、`do_vfs_ioctl()` 处理那些特殊的 `cmd`（比如 `FIOCLEX` 这种 VFS 自己的 magic，`fs/ioctl.c:493`）、最后 `vfs_ioctl()`（`fs/ioctl.c:45`）调用 `filp->f_op->unlocked_ioctl`。
+三步：LSM 检查（`security_file_ioctl`）、`do_vfs_ioctl()` 处理那些特殊的 `cmd`（比如 `FIOCLEX` 这种 VFS 自己的 magic，`fs/ioctl.c:vfs_ioctl`）、最后 `vfs_ioctl()`（`fs/ioctl.c:FIOCLEX`）调用 `filp->f_op->unlocked_ioctl`。
 
-DRM 的 `unlocked_ioctl` 就是 `drm_ioctl`（在 `amdgpu_driver_kms_fops` 里，`.unlocked_ioctl = drm_ioctl`，`drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c:3077`）。
+DRM 的 `unlocked_ioctl` 就是 `drm_ioctl`（在 `amdgpu_driver_kms_fops` 里，`.unlocked_ioctl = drm_ioctl`，`drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c:amdgpu_driver_kms_fops`）。
 
 **第 2 步：`drm_ioctl` 查表。**
 
@@ -1439,7 +1439,7 @@ DRM 的 `unlocked_ioctl` 就是 `drm_ioctl`（在 `amdgpu_driver_kms_fops` 里�
 		ioctl = &drm_ioctls[nr];
 ```
 
-`DRM_CORE_IOCTL_COUNT` = `ARRAY_SIZE(drm_ioctls)`（`drivers/gpu/drm/drm_ioctl.c:750`）。查到的表项是：
+`DRM_CORE_IOCTL_COUNT` = `ARRAY_SIZE(drm_ioctls)`（`drivers/gpu/drm/drm_ioctl.c:DRM_CORE_IOCTL_COUNT`）。查到的表项是：
 
 ```c
 // drivers/gpu/drm/drm_ioctl.c:678
@@ -1510,8 +1510,8 @@ int drm_mode_getresources(struct drm_device *dev, void *data,
 
 几个细节：
 
-- **`drm_core_check_feature(dev, DRIVER_MODESET)`**（`:110`）：不支持 modeset 的驱动直接 `-EOPNOTSUPP`。
-- **framebuffer 只返回本客户端持有的**（`list_for_each_entry(fb, &file_priv->fbs, ...)`）。CRTC 和 encoder 是全局的（`drm_for_each_crtc(dev)`），但 connector 还要过 `drm_lease_held()`（`:172`）——这是 DRM 输出租约（lease）机制：虚拟机里可以把某个显示器「租」给一个专用的 guest。
+- **`drm_core_check_feature(dev, DRIVER_MODESET)`**：不支持 modeset 的驱动直接 `-EOPNOTSUPP`。
+- **framebuffer 只返回本客户端持有的**（`list_for_each_entry(fb, &file_priv->fbs, ...)`）。CRTC 和 encoder 是全局的（`drm_for_each_crtc(dev)`），但 connector 还要过 `drm_lease_held()`——这是 DRM 输出租约（lease）机制：虚拟机里可以把某个显示器「租」给一个专用的 guest。
 - **`put_user()` 逐个写回用户空间**，写失败返回 `-EFAULT`。
 - **`count` 是真实数量**，会覆盖用户态传入的 `count_*`。用户态拿 `count_crtcs` 就知道实际有多少个。
 
@@ -1531,9 +1531,9 @@ DRM 1.0 的 ioctl 几乎都是「一次往返」的风格：调一次，返回�
 
 32 位下指针只有 4 字节，如果直接用指针，同一份 uapi 头文件在 32/64 位上编出来的结构体大小就不同了，ioctl 的 size 段对不上。
 
-统一成 64 位整数，布局就固定了；32 位用户态把指针塞进去时，内核用 `u64_to_user_ptr()` 转回来（`drivers/gpu/drm/drm_mode_config.c:115`）。
+统一成 64 位整数，布局就固定了；32 位用户态把指针塞进去时，内核用 `u64_to_user_ptr()` 转回来（`drivers/gpu/drm/drm_mode_config.c:u64_to_user_ptr`）。
 
-这也是 `drm_compat_ioctls[]`（`drivers/gpu/drm/drm_ioc32.c:330-347`）里**没有** `MODE_GETRESOURCES` 的原因：它天然兼容，不需要额外的转换函数。
+这也是 `drm_compat_ioctls[]`（`drivers/gpu/drm/drm_ioc32.c:compat_drm_mode_addfb2`）里**没有** `MODE_GETRESOURCES` 的原因：它天然兼容，不需要额外的转换函数。
 
 **最后一步**：`drm_ioctl` 里的 `copy_to_user((void __user *)arg, kdata, out_size)` 把填好的 `drm_mode_card_res` 拷回用户态。用户态再按 `count_*` 去读那些数组。
 
@@ -1541,33 +1541,33 @@ DRM 1.0 的 ioctl 几乎都是「一次往返」的风格：调一次，返回�
 
 | 步骤 | 函数 | 位置 |
 | --- | --- | --- |
-| 1 | `sys_ioctl` | `fs/ioctl.c:584` |
-| 2 | `vfs_ioctl` → `filp->f_op->unlocked_ioctl` | `fs/ioctl.c:45` |
-| 3 | `drm_ioctl`（查表） | `drivers/gpu/drm/drm_ioctl.c:834` |
-| 4 | `copy_from_user` → `kdata` | `drivers/gpu/drm/drm_ioctl.c:906` |
-| 5 | `drm_ioctl_kernel` | `drivers/gpu/drm/drm_ioctl.c:800` |
-| 6 | `drm_ioctl_permit` | `drivers/gpu/drm/drm_ioctl.c:611` |
-| 7 | `drm_mode_getresources` | `drivers/gpu/drm/drm_mode_config.c:95` |
-| 8 | `copy_to_user` | `drivers/gpu/drm/drm_ioctl.c:915` |
+| 1 | `sys_ioctl` | `fs/ioctl.c:SYSCALL_DEFINE3` |
+| 2 | `vfs_ioctl` → `filp->f_op->unlocked_ioctl` | `fs/ioctl.c:vfs_ioctl` |
+| 3 | `drm_ioctl`（查表） | `drivers/gpu/drm/drm_ioctl.c:drm_ioctl` |
+| 4 | `copy_from_user` → `kdata` | 同上 |
+| 5 | `drm_ioctl_kernel` | `drivers/gpu/drm/drm_ioctl.c:drm_ioctl_kernel` |
+| 6 | `drm_ioctl_permit` | `drivers/gpu/drm/drm_ioctl.c:drm_ioctl_permit` |
+| 7 | `drm_mode_getresources` | `drivers/gpu/drm/drm_mode_config.c:drm_mode_getresources` |
+| 8 | `copy_to_user` | 同上 |
 
 ## G2.8 模式设置（KMS）：四类对象与两代协议
 
 ### G2.8.1 `struct drm_mode_config`：显示子系统的全部状态
 
-KMS 的所有状态都挂在 `struct drm_mode_config`（`include/drm/drm_mode_config.h:360`）里，它内嵌在 `struct drm_device` 中。核心字段：
+KMS 的所有状态都挂在 `struct drm_mode_config`（`include/drm/drm_mode_config.h:drm_mode_config`）里，它内嵌在 `struct drm_device` 中。核心字段：
 
 | 字段 | 行号 | 内容 |
 | --- | --- | --- |
-| `mutex` | `include/drm/drm_mode_config.h:371` | 「modeset 大锁」，保护一切没被更细粒度锁保护的东西。注释里自己都写着 "the big scary modeset BKL" |
-| `connection_mutex` | `include/drm/drm_mode_config.h:381` | 保护 connector 状态与 connector→encoder→CRTC 路由链 |
-| `object_idr` | `include/drm/drm_mode_config.h:407` | **所有 KMS 对象的 ID 分配器**（fb、crtc、connector、plane 统一编号） |
-| `tile_idr` | `include/drm/drm_mode_config.h:415` | 单独给 tiled sink 用的 ID 空间 |
-| `fb_list` / `num_fb` | `include/drm/drm_mode_config.h:422` / `include/drm/drm_mode_config.h:420` | 全局 framebuffer 链表 |
-| `crtc_list` / `num_crtc` | `include/drm/drm_mode_config.h:534` / `include/drm/drm_mode_config.h:527` | CRTC 链表 |
-| `connector_list` / `num_connector` | `include/drm/drm_mode_config.h:445` / `include/drm/drm_mode_config.h:433` | connector 链表 |
-| `encoder_list` / `num_encoder` | `include/drm/drm_mode_config.h:475` / `include/drm/drm_mode_config.h:467` | encoder 链表 |
-| `plane_list` / `num_total_plane` | `include/drm/drm_mode_config.h:491` / `include/drm/drm_mode_config.h:484` | plane 链表 |
-| `property_list` | `include/drm/drm_mode_config.h:543` | 全局 property 链表 |
+| `mutex` | `include/drm/drm_mode_config.h:mutex` | 「modeset 大锁」，保护一切没被更细粒度锁保护的东西。注释里自己都写着 "the big scary modeset BKL" |
+| `connection_mutex` | `include/drm/drm_mode_config.h:connection_mutex` | 保护 connector 状态与 connector→encoder→CRTC 路由链 |
+| `object_idr` | `include/drm/drm_mode_config.h:object_idr` | **所有 KMS 对象的 ID 分配器**（fb、crtc、connector、plane 统一编号） |
+| `tile_idr` | `include/drm/drm_mode_config.h:tile_idr` | 单独给 tiled sink 用的 ID 空间 |
+| `fb_list` / `num_fb` | `include/drm/drm_mode_config.h:fb_list` / `include/drm/drm_mode_config.h:num_fb` | 全局 framebuffer 链表 |
+| `crtc_list` / `num_crtc` | `include/drm/drm_mode_config.h:crtc_list` / `include/drm/drm_mode_config.h:num_crtc` | CRTC 链表 |
+| `connector_list` / `num_connector` | `include/drm/drm_mode_config.h:connector_list` / `include/drm/drm_mode_config.h:num_connector` | connector 链表 |
+| `encoder_list` / `num_encoder` | `include/drm/drm_mode_config.h:encoder_list` / `include/drm/drm_mode_config.h:num_encoder` | encoder 链表 |
+| `plane_list` / `num_total_plane` | `include/drm/drm_mode_config.h:plane_list` / `include/drm/drm_mode_config.h:num_total_plane` | plane 链表 |
+| `property_list` | `include/drm/drm_mode_config.h:property_list` | 全局 property 链表 |
 
 初始化在 `drmm_mode_config_init()`：
 
@@ -1606,10 +1606,10 @@ int drmm_mode_config_init(struct drm_device *dev)
 
 | KMS 对象 | 对应的硬件 | 数量特征 | 注册函数 |
 | --- | --- | --- | --- |
-| **CRTC** | 显示控制器：把 framebuffer 按时序扫描出来，产生像素流 | 一块卡有几个显示输出就有几个 CRTC | `drm_crtc_init_with_planes()`（`drivers/gpu/drm/drm_crtc.c:356`） |
-| **Encoder** | 编码器：把 CRTC 的像素流转成某种信号协议（DP/HDMI/DSI/VGA） | 一个 CRTC 可以有多个 encoder（DP++ 场景） | `drm_encoder_init()`（`drivers/gpu/drm/drm_encoder.c:164`） |
-| **Connector** | 物理接口：DP 口、HDMI 口 | 一个输出口一个 | `drm_connector_init()`（`drivers/gpu/drm/drm_connector.c:402`） |
-| **Plane** | 硬件合成器的一层：把若干块内存按位置、缩放、alpha 混合成一张图 | 通常比 CRTC 多（每个 CRTC 有主 plane + overlay plane） | `drm_universal_plane_init()`（`include/drm/drm_plane.h:888`） |
+| **CRTC** | 显示控制器：把 framebuffer 按时序扫描出来，产生像素流 | 一块卡有几个显示输出就有几个 CRTC | `drm_crtc_init_with_planes()`（`drivers/gpu/drm/drm_crtc.c:drm_crtc_init_with_planes`） |
+| **Encoder** | 编码器：把 CRTC 的像素流转成某种信号协议（DP/HDMI/DSI/VGA） | 一个 CRTC 可以有多个 encoder（DP++ 场景） | `drm_encoder_init()`（`drivers/gpu/drm/drm_encoder.c:drm_encoder_init`） |
+| **Connector** | 物理接口：DP 口、HDMI 口 | 一个输出口一个 | `drm_connector_init()`（`drivers/gpu/drm/drm_connector.c:drm_connector_init`） |
+| **Plane** | 硬件合成器的一层：把若干块内存按位置、缩放、alpha 混合成一张图 | 通常比 CRTC 多（每个 CRTC 有主 plane + overlay plane） | `drm_universal_plane_init()`（`include/drm/drm_plane.h:drm_universal_plane_init`） |
 | **Framebuffer** | 一块被硬件能读到的内存 + 格式描述 | 不属于 `mode_config` 的四类，但共用 `object_idr` | `drm_framebuffer_init()` |
 
 **注意「plane 数量 > CRTC 数量」不是软件抽象，是硬件事实**：一块 4K 屏的桌面要叠视频窗口，硬件至少要两层合成单元。plane 的 zpos（层叠顺序）、src/dst 矩形、格式、亮度，都是「plane 能不能同时上硬件」这个问题的产物。
@@ -1618,12 +1618,12 @@ int drmm_mode_config_init(struct drm_device *dev)
 
 **legacy（DRM 1.0）** 是「一条 ioctl 改一件事」的模型：
 
-- `DRM_IOCTL_MODE_SETCRTC`（`include/uapi/drm/drm.h:1198`，nr = 0xA2）改 CRTC：设 fb、设位置、设 mode。
+- `DRM_IOCTL_MODE_SETCRTC`（`include/uapi/drm/drm.h:DRM_IOCTL_MODE_SETCRTC`，nr = 0xA2）改 CRTC：设 fb、设位置、设 mode。
 - `DRM_IOCTL_MODE_SETPLANE` 改 plane。
 - `DRM_IOCTL_MODE_ADDFB2` 加 framebuffer。
 - 各自带 `DRM_MASTER` 标志。
 
-每个 ioctl 单独生效，中间状态是可见的。核心实现是 `drm_mode_setcrtc()`（`drivers/gpu/drm/drm_crtc.c:715`）。
+每个 ioctl 单独生效，中间状态是可见的。核心实现是 `drm_mode_setcrtc()`（`drivers/gpu/drm/drm_crtc.c:drm_mode_setcrtc`）。
 
 **legacy 的问题在硬件上是硬伤。** 假设你要换分辨率：一块 4K 屏从 1920x1080 切到 3840x2160，这不是一个操作，而是**至少三四个必须原子完成的动作**：改 CRTC 的时序寄存器、关掉旧的 plane、把新的 framebuffer 挂上去、重新使能 plane。在 legacy 模型下，这些是多个独立的 ioctl，每个都会短暂地生效。
 
@@ -1631,14 +1631,14 @@ int drmm_mode_config_init(struct drm_device *dev)
 
 **atomic** 引入的解决方案是：**用户态描述「我想要什么」，内核一次性验证并一次性提交。**
 
-用户态传一个 `struct drm_mode_atomic`（`include/uapi/drm/drm.h:1256`，nr = 0xBC），里面是三组平行数组：对象 ID 列表、每个对象的 property 数量、每个 property 的 ID 和值。
+用户态传一个 `struct drm_mode_atomic`（`include/uapi/drm/drm.h:DRM_IOCTL_MODE_ATOMIC`，nr = 0xBC），里面是三组平行数组：对象 ID 列表、每个对象的 property 数量、每个 property 的 ID 和值。
 
-内核侧 `drm_mode_atomic_ioctl()`（`drivers/gpu/drm/drm_atomic_uapi.c:1618`）：
+内核侧 `drm_mode_atomic_ioctl()`（`drivers/gpu/drm/drm_atomic_uapi.c:drm_mode_atomic_ioctl`）：
 
-1. 检查驱动支持 atomic（`drm_core_check_feature(dev, DRIVER_ATOMIC)`，`:1635`）。
-2. 检查用户态开了 atomic cap（`file_priv->atomic`，`:1642`）。**这个 cap 是显式协商的**——用户态必须先调 `DRM_IOCTL_SET_CLIENT_CAP` 声明「我懂 atomic 协议」，否则内核拒绝。这是为了防止老用户态误调。
+1. 检查驱动支持 atomic（`drm_core_check_feature(dev, DRIVER_ATOMIC)`，`drivers/gpu/drm/drm_atomic_uapi.c:drm_core_check_feature`）。
+2. 检查用户态开了 atomic cap（`file_priv->atomic`，`drivers/gpu/drm/drm_atomic_uapi.c:file_priv`）。**这个 cap 是显式协商的**——用户态必须先调 `DRM_IOCTL_SET_CLIENT_CAP` 声明「我懂 atomic 协议」，否则内核拒绝。这是为了防止老用户态误调。
 3. `drm_atomic_commit_alloc(dev)` 建一个 `struct drm_atomic_commit`。
-4. 遍历对象列表，对每个对象调 `drm_atomic_set_property()`（`drivers/gpu/drm/drm_atomic_uapi.c:1210`）把 property 值写进对象的 state。
+4. 遍历对象列表，对每个对象调 `drm_atomic_set_property()`（`drivers/gpu/drm/drm_atomic_uapi.c:drm_atomic_set_property`）把 property 值写进对象的 state。
 5. 提交。
 
 提交的核心：
@@ -1664,7 +1664,7 @@ int drm_atomic_commit(struct drm_atomic_commit *state)
 }
 ```
 
-**`drm_atomic_check_only()`（`drivers/gpu/drm/drm_atomic.c:1755`）是「验证」阶段**：逐个检查 plane、CRTC、connector 的新旧状态是否自洽（`drm_atomic_plane_check()`、`drm_atomic_crtc_check()`、`drm_atomic_connector_check()`）。
+**`drm_atomic_check_only()`（`drm_atomic.c:drm_atomic_check_only`）是「验证」阶段**：逐个检查 plane、CRTC、connector 的新旧状态是否自洽（`drm_atomic_plane_check()`、`drm_atomic_crtc_check()`、`drm_atomic_connector_check()`）。
 
 任何一项不合法就整体拒绝，**不改动任何硬件**。
 
@@ -1700,7 +1700,7 @@ int drm_atomic_helper_check(struct drm_device *dev,
 }
 ```
 
-`drm_atomic_helper_check_modeset()`（`drivers/gpu/drm/drm_atomic_helper.c:650`）是硬件约束的集中体现：
+`drm_atomic_helper_check_modeset()`（`drivers/gpu/drm/drm_atomic_helper.c:drm_atomic_helper_check_modeset`）是硬件约束的集中体现：
 
 检查 CRTC 的时序能不能被当前 encoder 支持、plane 的尺寸/格式/位置是否落在 CRTC 的能力范围内、多个 plane 的 zpos 是否冲突、CRTC 的 active 变化是否和 plane 的 enable 状态匹配。
 
@@ -1720,7 +1720,7 @@ int drm_atomic_helper_check(struct drm_device *dev,
 
 atomic 模型里，用户态手里有完整的显示状态（它自己维护了一份「每个 connector 接哪个 CRTC、每个 plane 放什么」的模型），可以一次性算出所有约束并提交。
 
-这就是 `drm_atomic_helper_check_modeset()` 存在的意义：**它是内核替用户态「把关」的最后一道门，但不是替用户态做决策。** 用户态可以先用 `DRM_MODE_ATOMIC_TEST_ONLY` 标志试提交一次（`drm_atomic_uapi.c:1669`），内核只校验不提交，失败就返回错误，用户态据此调整。
+这就是 `drm_atomic_helper_check_modeset()` 存在的意义：**它是内核替用户态「把关」的最后一道门，但不是替用户态做决策。** 用户态可以先用 `DRM_MODE_ATOMIC_TEST_ONLY` 标志试提交一次（`drm_atomic_uapi.c:drm_mode_atomic_ioctl`），内核只校验不提交，失败就返回错误，用户态据此调整。
 
 ### G2.8.4 一次分辨率切换：两种协议的实际差别
 
@@ -1754,7 +1754,7 @@ props       = [ MODE_ID, CRTC_ID, ... FB_ID, ... ]
 prop_values = [ &mode,  1,        &fb_handle ]
 ```
 
-内核侧 `drm_mode_atomic_ioctl()`（`drivers/gpu/drm/drm_atomic_uapi.c:1618`）逐个对象调 `drm_atomic_set_property()`：
+内核侧 `drm_mode_atomic_ioctl()`（`drivers/gpu/drm/drm_atomic_uapi.c:drm_mode_atomic_ioctl`）逐个对象调 `drm_atomic_set_property()`：
 
 ```c
 // drivers/gpu/drm/drm_atomic_uapi.c:1210-1222
@@ -1779,7 +1779,7 @@ property 是「一个带类型的名字-值对」——比如 `DPMS` 只能是 O
 
 property 机制让「改一个属性」变成一个通用的、可扩展的操作，而不需要为每个新特性增加一个 ioctl。
 
-这也是为什么 KMS 的对象 ID 是**带类型的**（`include/uapi/drm/drm_mode.h:615-624`）：
+这也是为什么 KMS 的对象 ID 是**带类型的**（`include/uapi/drm/drm_mode.h:Copyright`）：
 
 ```c
 #define DRM_MODE_OBJECT_CRTC 0xcccccccc
@@ -1793,9 +1793,9 @@ property 机制让「改一个属性」变成一个通用的、可扩展的操�
 
 这些魔数看着费解，其实是为了让**用户态一眼看出 ID 是哪类对象**——`0xcccccccc` 结尾的必然是 CRTC，`0xeeeeeeee` 结尾的必然是 plane。
 
-ID 本身是 `object_idr` 里的一个小整数（`include/drm/drm_mode_config.h:407`），用户态在构造请求时必须自己把「类型标记」和「小整数」拼起来（`id | type`），内核再靠低位区分。
+ID 本身是 `object_idr` 里的一个小整数（`include/drm/drm_mode_config.h:drm_mode_config`），用户态在构造请求时必须自己把「类型标记」和「小整数」拼起来（`id | type`），内核再靠低位区分。
 
-所有 property 都写完之后，状态进入 `drm_atomic_check_only()`（`drivers/gpu/drm/drm_atomic.c:1755`）做全局校验：
+所有 property 都写完之后，状态进入 `drm_atomic_check_only()`（`drivers/gpu/drm/drm_atomic.c:drm_atomic_check_only`）做全局校验：
 
 - 每个 plane 的新 src/dst 矩形是否在 fb 的尺寸内？
 - plane 的格式是否被 CRTC 支持？
@@ -1832,27 +1832,27 @@ ID 本身是 `object_idr` 里的一个小整数（`include/drm/drm_mode_config.h
 - 层叠顺序（zpos）、像素格式、是否 blend
 - CRTC 用哪个 mode、接哪个 connector
 
-**这整份快照一次性交给内核**（`DRM_IOCTL_MODE_ATOMIC`，`include/uapi/drm/drm.h:1256`）。内核拿到后**先 check，再 commit**，两步都不能省：
+**这整份快照一次性交给内核**（`DRM_IOCTL_MODE_ATOMIC`，`include/uapi/drm/drm.h:DRM_IOCTL_MODE_ATOMIC`）。内核拿到后**先 check，再 commit**，两步都不能省：
 
 **第一步：check —— 全部一起验，验不过就一个都不做。**
 
-- `drm_atomic_helper_check()`（`drivers/gpu/drm/drm_atomic_helper.c:1113`）是总入口
-- 它调 `drm_atomic_helper_check_planes()`（同文件 `:1025`）逐个 plane 验：格式这个 plane 支不支持、dst 矩形有没有超出 CRTC 的可见区、zpos 有没有冲突，最后交给**驱动自己的** `atomic_check` 回调
-- 再调 `drm_atomic_helper_check_modeset()`（同文件 `:650`）验显示链路：mode 变了没有、enable 和 connector_mask 对不对得上、connector 有没有能驱动它的 encoder
+- `drm_atomic_helper_check()`（`drivers/gpu/drm/drm_atomic_helper.c:drm_atomic_helper_check`）是总入口
+- 它调 `drm_atomic_helper_check_planes()`（同文件 `drivers/gpu/drm/drm_atomic_helper.c:drm_atomic_helper_check_planes`）逐个 plane 验：格式这个 plane 支不支持、dst 矩形有没有超出 CRTC 的可见区、zpos 有没有冲突，最后交给**驱动自己的** `atomic_check` 回调
+- 再调 `drm_atomic_helper_check_modeset()`（同文件 `drivers/gpu/drm/drm_atomic_helper.c:drm_atomic_helper_check_modeset`）验显示链路：mode 变了没有、enable 和 connector_mask 对不对得上、connector 有没有能驱动它的 encoder
 
 **第二步：commit —— 驱动把状态翻译成寄存器写。**
 
-`drm_atomic_commit()`（`drivers/gpu/drm/drm_atomic.c:1868`）最终走到 `drm_atomic_helper_commit()`（`drivers/gpu/drm/drm_atomic_helper.c:2251`），驱动在这里写硬件。
+`drm_atomic_commit()`（`drivers/gpu/drm/drm_atomic.c:drm_atomic_commit`）最终走到 `drm_atomic_helper_commit()`（`drivers/gpu/drm/drm_atomic_helper.c:drm_atomic_helper_commit`），驱动在这里写硬件。
 
 **硬件上发生了什么：**
 
-- `struct drm_mode_modeinfo`（`include/uapi/drm/drm_mode.h:233-251`）里的 `clock`、`htotal`、`vtotal`、`hsync_start/end`、`vsync_start/end`，被写进显示控制器的**时序发生器**。`htotal`/`vtotal` 决定一帧的总周期，`clock` 是像素时钟——刷新率就是 `clock / (htotal * vtotal)`。这就是为什么 modeset 本质上是「改时序寄存器」。
+- `struct drm_mode_modeinfo`（`include/uapi/drm/drm_mode.h:Copyright`）里的 `clock`、`htotal`、`vtotal`、`hsync_start/end`、`vsync_start/end`，被写进显示控制器的**时序发生器**。`htotal`/`vtotal` 决定一帧的总周期，`clock` 是像素时钟——刷新率就是 `clock / (htotal * vtotal)`。这就是为什么 modeset 本质上是「改时序寄存器」。
 - 每个 plane 的 fb 地址、格式、src/dst 矩形、alpha，被写进**合成器单元**的取数参数。硬件扫描引擎按 `htotal × vtotal` 的节奏一行行把像素从显存读出来、缩放、混合、输出。
 - encoder 再把像素流编码成 DP 的 8b/10b 或 HDMI 的 TMDS 信号送出去。
 
 **为什么决策必须在用户态？** 因为要满足的约束是**全局的、互相冲突的**：哪个 plane 分配到哪个 zpos、哪个 CRTC 带哪个 connector、要不要为了省带宽改用压缩格式、显存带宽够不够支撑两个 4K 输出。这些约束之间要解一个组合优化问题，而**只有用户态知道全局意图**（窗口叠了几层、有没有视频要硬解、要不要省电）。
 
-内核只做两件事：验（能不能做到）和落（把状态写下去）。legacy 的 `DRM_IOCTL_MODE_SETCRTC`（`drivers/gpu/drm/drm_crtc.c:715`）做不到「全有或全无」——它一次只改一个 CRTC 的 fb，中途失败就可能停在半配置状态，屏幕上就是黑屏或撕裂。atomic 的价值就在这里。
+内核只做两件事：验（能不能做到）和落（把状态写下去）。legacy 的 `DRM_IOCTL_MODE_SETCRTC`（`drivers/gpu/drm/drm_crtc.c:drm_mode_setcrtc`）做不到「全有或全无」——它一次只改一个 CRTC 的 fb，中途失败就可能停在半配置状态，屏幕上就是黑屏或撕裂。atomic 的价值就在这里。
 
 ## G2.9 计算侧：render 节点上的 `DRM_IOCTL_AMDGPU_CS`
 
@@ -1870,7 +1870,7 @@ ID 本身是 `object_idr` 里的一个小整数（`include/drm/drm_mode_config.h
 #define DRM_IOCTL_AMDGPU_INFO		DRM_IOW(DRM_COMMAND_BASE + DRM_AMDGPU_INFO, struct drm_amdgpu_info)
 ```
 
-`DRM_AMDGPU_CS = 0x04`（`include/uapi/drm/amdgpu_drm.h:45`），加上 `DRM_COMMAND_BASE = 0x40`，nr = **0x44**。落在 `[0x40, 0xA0)` 里 → **驱动私有段**。
+`DRM_AMDGPU_CS = 0x04`（`include/uapi/drm/amdgpu_drm.h:DRM_AMDGPU_CS`），加上 `DRM_COMMAND_BASE = 0x40`，nr = **0x44**。落在 `[0x40, 0xA0)` 里 → **驱动私有段**。
 
 驱动表：
 
@@ -1894,7 +1894,7 @@ const struct drm_ioctl_desc amdgpu_ioctls_kms[] = {
 
 `num_ioctls = ARRAY_SIZE(amdgpu_ioctls_kms)` 就是最大下标 + 1。
 
-空洞处的 `func` 是 NULL，`drm_ioctl` 里有这个检查（`drivers/gpu/drm/drm_ioctl.c:890-894`）：`if (unlikely(!func)) { retcode = -EINVAL; goto err_i1; }`。
+空洞处的 `func` 是 NULL，`drm_ioctl` 里有这个检查（`drivers/gpu/drm/drm_ioctl.c:func`）：`if (unlikely(!func)) { retcode = -EINVAL; goto err_i1; }`。
 
 ### G2.9.2 处理函数
 
@@ -1964,7 +1964,7 @@ int amdgpu_cs_ioctl(struct drm_device *dev, void *data, struct drm_file *filp)
 
 **第二套是调度器。** 多个客户端（不同进程、不同上下文）可能同时往 GPU 上排队，而 GPU 只有有限的硬件通道（graphics、compute、copy、decode……），每个通道同一时刻只能跑一个任务。谁先谁后，就是内核调度器要解决的问题。
 
-DRM 把这部分抽象成 `struct drm_exec`（`drivers/gpu/drm/drm_exec.c`）加驱动提供的调度实体实现（amdgpu 侧对应 `struct drm_sched_entity`，`include/drm/gpu_scheduler.h:88`）。内核负责：
+DRM 把这部分抽象成 `struct drm_exec`（`drivers/gpu/drm/drm_exec.c`）加驱动提供的调度实体实现（amdgpu 侧对应 `struct drm_sched_entity`，`include/drm/gpu_scheduler.h:drm_sched_entity`）。内核负责：
 
 - 维护每个客户端的**调度队列**（一串还没跑的 job）
 - 在客户端之间做**公平调度**
@@ -1991,14 +1991,14 @@ amdgpu 的 job 队列在用户态侧的对应物是 `DRM_IOCTL_AMDGPU_SCHED`（n
 
 **GEM 句柄表是 per-file 的。**
 
-`struct drm_file` 里那个 `object_idr`（`include/drm/drm_file.h:315`）是每个打开的文件私有的 ID 分配器：primary 客户端 `ioctl(fd, DRM_IOCTL_MODE_ADDFB, ...)` 拿到一个 fb id = 3，这个 3 只在**这个 fd 的表里**有意义；
+`struct drm_file` 里那个 `object_idr`（`include/drm/drm_file.h:drm_file`）是每个打开的文件私有的 ID 分配器：primary 客户端 `ioctl(fd, DRM_IOCTL_MODE_ADDFB, ...)` 拿到一个 fb id = 3，这个 3 只在**这个 fd 的表里**有意义；
 
 render 客户端即使拿到 3，查的也是自己的表，压根不是同一个东西。
 
 那跨进程怎么共享显存？靠 **PRIME / dma-buf**：
 
-- 导出方调 `drm_gem_prime_export()`（`drivers/gpu/drm/drm_prime.c:916`），把一个 GEM 对象变成一个 **dma-buf**，再通过 `DRM_IOCTL_PRIME_HANDLE_TO_FD`（`include/uapi/drm/drm.h:1156`）传成一个文件描述符
-- 导入方拿到这个 fd，调 `drm_gem_prime_import()`（`drivers/gpu/drm/drm_prime.c:1036`），在自己的句柄表里得到一个新的 id，但**底下是同一块物理显存**
+- 导出方调 `drm_gem_prime_export()`（`drivers/gpu/drm/drm_prime.c:drm_gem_prime_export`），把一个 GEM 对象变成一个 **dma-buf**，再通过 `DRM_IOCTL_PRIME_HANDLE_TO_FD`（`include/uapi/drm/drm.h:DRM_IOCTL_PRIME_HANDLE_TO_FD`）传成一个文件描述符
+- 导入方拿到这个 fd，调 `drm_gem_prime_import()`（`drivers/gpu/drm/drm_prime.c:drm_gem_prime_import`），在自己的句柄表里得到一个新的 id，但**底下是同一块物理显存**
 
 为什么不用整数 id 共享？因为整数 id 是 per-file 的进程内概念，跨进程没有意义；dma-buf 是内核里的**独立对象**，有自己的生命周期、自己的句柄机制（`dma_buf` + `fops`），还能跨驱动、跨 GPU 导出。这就是 Wayland 合成器把渲染好的帧交给客户端（游戏、VA-API 硬解、`wl_drm`）的标准路径。
 
@@ -2075,7 +2075,7 @@ cat /sys/kernel/debug/dri/card0/clients/client-1/proc_info
 # ...
 ```
 
-`clients/` 目录由 `drm_debugfs_clients_add()`（`drivers/gpu/drm/drm_debugfs.c:356`）在 `drm_file_alloc()` 里创建（`drivers/gpu/drm/drm_file.c:172-173`）。
+`clients/` 目录由 `drm_debugfs_clients_add()`（`drivers/gpu/drm/drm_debugfs.c:drm_debugfs_clients_add`）在 `drm_file_alloc()` 里创建（`drivers/gpu/drm/drm_file.c:drm_file`）。
 
 **这是判断「谁占着 card0」的最好工具**：一个 `drm-master: 1` 的客户端就是当前的 DRM-Master，其他没 master 的客户端要么是已认证的普通客户端，要么就是「在等认证」的状态。
 
@@ -2113,7 +2113,7 @@ dmesg | grep -i "Initialized.*for.*on minor"
 # 每次 DRM 设备注册成功都会打一行，注意 "on minor N"
 ```
 
-最后那行日志来自 `drm_dev_register()`（`drivers/gpu/drm/drm_drv.c:1129`），**它告诉你这块卡分到了哪个 minor 号**——这是把「`/dev/dri/card0`」和「内核里的 minor 0」对上的最直接证据。
+最后那行日志来自 `drm_dev_register()`（`drivers/gpu/drm/drm_drv.c:drm_dev_register`），**它告诉你这块卡分到了哪个 minor 号**——这是把「`/dev/dri/card0`」和「内核里的 minor 0」对上的最直接证据。
 
 ### G2.10.5 每个进程的 GPU 用量
 
@@ -2135,7 +2135,7 @@ cat /proc/$(pidof your_gui_app)/fdinfo/3
 grep -l drm-client-id /proc/*/fdinfo/* 2>/dev/null
 ```
 
-这比 `/proc/dri/` 靠谱——`/proc/dri/` 那个接口已经从内核里删掉了。实现是 `drm_show_fdinfo()`（`drivers/gpu/drm/drm_file.c:974`）。
+这比 `/proc/dri/` 靠谱——`/proc/dri/` 那个接口已经从内核里删掉了。实现是 `drm_show_fdinfo()`（`drivers/gpu/drm/drm_file.c:drm_show_fdinfo`）。
 
 ### G2.10.6 ioctl 报错时的排查顺序
 
@@ -2151,7 +2151,7 @@ grep -l drm-client-id /proc/*/fdinfo/* 2>/dev/null
 | `EBUSY` | 硬件不 ready（`adev->accel_working` 为假），或者设备已经是别人的 master | `dmesg \| grep -i drm` |
 | `ENOMEM` | `kmalloc` 失败，或者事件队列配额用完 | 内存是不是紧张 |
 
-其中 `EACCES` 最常见，也最值得多说一句：**它几乎总是「能力」问题，而不是「文件权限」问题。** 具体是哪一条规则拦的，看 `drm_ioctl_permit()` 的四条（`drivers/gpu/drm/drm_ioctl.c:611-633`）：
+其中 `EACCES` 最常见，也最值得多说一句：**它几乎总是「能力」问题，而不是「文件权限」问题。** 具体是哪一条规则拦的，看 `drm_ioctl_permit()` 的四条（`drivers/gpu/drm/drm_ioctl.c:drm_ioctl_permit`）：
 
 - 带的 flags 有 `DRM_MASTER` → 你不是当前 master
 - 带的 flags 有 `DRM_AUTH` → 你既不是 render 客户端，也没认证过
@@ -2172,8 +2172,8 @@ dmesg -w | grep drm
 ```
 
 - `auth=0` 说明这个客户端**没认证过**。
-- 前缀 `[drm]` 来自 `__drm_dev_vprintk()`（`drivers/gpu/drm/drm_print.c:185-206`），`comm`/`pid`/`dev`/`auth`/ioctl 名五段分别对应 `drm_dbg_core()`（`drivers/gpu/drm/drm_ioctl.c:882-884`）里的格式串。
-- `dev=0xe200` 是老式编码的主次设备号（`old_encode_dev()`，`include/linux/kdev_t.h:29`：`(MAJOR(dev) << 8) | MINOR(dev)`）——`0xe2` 就是 226 = `DRM_MAJOR`，`0x00` 是 minor 0，也就是 `card0`；`renderD128` 会是 `0xe280`。
+- 前缀 `[drm]` 来自 `__drm_dev_vprintk()`（`drivers/gpu/drm/drm_print.c:__drm_dev_vprintk`），`comm`/`pid`/`dev`/`auth`/ioctl 名五段分别对应 `drm_dbg_core()`（`drivers/gpu/drm/drm_ioctl.c:drm_dbg_core`）里的格式串。
+- `dev=0xe200` 是老式编码的主次设备号（`old_encode_dev()`，`include/linux/kdev_t.h:old_encode_dev`：`(MAJOR(dev) << 8) | MINOR(dev)`）——`0xe2` 就是 226 = `DRM_MAJOR`，`0x00` 是 minor 0，也就是 `card0`；`renderD128` 会是 `0xe280`。
 - 最后一个字段是**查表命中的表项名字**。从名字就能反查它带的是哪个 flags 标志——回到 `drivers/gpu/drm/drm_ioctl.c` 里搜 `DRM_IOCTL_DEF(DRM_IOCTL_MODE_SETCRTC, ...)`，第三个参数就是。
 
 ## G2.11 动手：亲手看一次 ioctl 怎么被派发
@@ -2187,7 +2187,7 @@ cat /sys/class/drm/renderD128/dev   # 期望 226:128
 grep -i "on minor" /dev/null; dmesg | grep -i "on minor"
 ```
 
-对上了：`226` 就是 `include/drm/drm_ioctl.h:72` 的 `DRM_MAJOR`，`0` 和 `128` 就是 `DRM_MINOR_LIMIT()` 算出来的号段。
+对上了：`226` 就是 `include/drm/drm_ioctl.h:DRM_MAJOR` 的 `DRM_MAJOR`，`0` 和 `128` 就是 `DRM_MINOR_LIMIT()` 算出来的号段。
 
 ### G2.11.2 算出 ioctl 命令码
 
@@ -2260,7 +2260,7 @@ echo 'file drivers/gpu/drm/drm_ioctl.c +p' > /sys/kernel/debug/dynamic_debug/con
 dmesg -w | grep drm
 ```
 
-`drm_ioctl()` 里的这行调试（`drivers/gpu/drm/drm_ioctl.c:882-885`）会把**每一次 ioctl 的命令名、pid、dev、auth 状态**打出来：
+`drm_ioctl()` 里的这行调试（`drivers/gpu/drm/drm_ioctl.c:drm_ioctl`）会把**每一次 ioctl 的命令名、pid、dev、auth 状态**打出来：
 
 ```c
 	drm_dbg_core(dev, "comm=\"%s\" pid=%d, dev=0x%lx, auth=%d, %s\n",
@@ -2311,24 +2311,24 @@ gcc -o /tmp/rn /tmp/rn.c && /tmp/rn
 把全篇压成几句：
 
 1. **DRM 是一层框架，不是驱动。** 它提供设备抽象、GEM 内存抽象、命令提交抽象、KMS 模式设置抽象、PRIME 共享这五件事；厂商驱动在上面写自己的寄存器编程。
-2. **一个物理 GPU 对应多个设备节点。** `devm_drm_dev_alloc()` → `drm_dev_init()`（`drivers/gpu/drm/drm_drv.c:720`）按驱动能力分配 minor → `drm_sysfs_minor_alloc()`（`drivers/gpu/drm/drm_sysfs.c:551`）定名字 → `drm_dev_register()`（`drivers/gpu/drm/drm_drv.c:1078`）把节点挂出去。号段由 `DRM_MINOR_LIMIT()`（`drivers/gpu/drm/drm_drv.c:138`）写死：primary 0-63、control 64-127、render 128-191。
-3. **`controlD*` 在 v7.4-rc3 里已经不是设备节点了**，只剩一个 sysfs 软链接（`drivers/gpu/drm/drm_drv.c:1002`），为的是让老用户态的 `readdir` 还能用。
-4. **primary 和 render 在内核代码里的差别只有一处判定**：`file_priv->minor->type`。共用同一套 fops、同一张 `drm_ioctls` 表、同一个 `drm_ioctl` 派发函数。真正的差别体现在 `drm_ioctl_permit()`（`drivers/gpu/drm/drm_ioctl.c:611`）的四条权限规则上。
+2. **一个物理 GPU 对应多个设备节点。** `devm_drm_dev_alloc()` → `drm_dev_init()`（`drivers/gpu/drm/drm_drv.c:drm_dev_init`）按驱动能力分配 minor → `drm_sysfs_minor_alloc()`（`drivers/gpu/drm/drm_sysfs.c:drm_sysfs_minor_alloc`）定名字 → `drm_dev_register()`（`drivers/gpu/drm/drm_drv.c:drm_dev_register`）把节点挂出去。号段由 `DRM_MINOR_LIMIT()`（`drivers/gpu/drm/drm_drv.c:DRM_MINOR_LIMIT`）写死：primary 0-63、control 64-127、render 128-191。
+3. **`controlD*` 在 v7.4-rc3 里已经不是设备节点了**，只剩一个 sysfs 软链接（`drivers/gpu/drm/drm_drv.c:create_compat_control_link`），为的是让老用户态的 `readdir` 还能用。
+4. **primary 和 render 在内核代码里的差别只有一处判定**：`file_priv->minor->type`。共用同一套 fops、同一张 `drm_ioctls` 表、同一个 `drm_ioctl` 派发函数。真正的差别体现在 `drm_ioctl_permit()`（`drivers/gpu/drm/drm_ioctl.c:drm_ioctl_permit`）的四条权限规则上。
 5. **`drm_ioctl` 是查表不是 switch。** `DRM_IOCTL_NR(cmd)` 取出 8 位 nr，`0x40-0x9F` 查驱动表（`dev->driver->ioctls`，下标减 0x40），其余查核心表（`drm_ioctls`，下标就是 nr）。函数指针永远取自内核的静态表，用户态的命令码只用来取 nr 和 size。
-6. **KMS 把决策放在用户态，内核只做校验和原子执行。** `drm_atomic_check_only()`（`drivers/gpu/drm/drm_atomic.c:1755`）验证，`drm_atomic_helper_check_modeset()`（`drivers/gpu/drm/drm_atomic_helper.c:650`）拿硬件能力对一遍用户的意图，硬件状态永远不会被改到一半。
+6. **KMS 把决策放在用户态，内核只做校验和原子执行。** `drm_atomic_check_only()`（`drivers/gpu/drm/drm_atomic.c:drm_atomic_check_only`）验证，`drm_atomic_helper_check_modeset()`（`drivers/gpu/drm/drm_atomic_helper.c:drm_atomic_helper_check_modeset`）拿硬件能力对一遍用户的意图，硬件状态永远不会被改到一半。
 
 **下次遇到 X，先看哪里：**
 
 | 症状 | 先看 |
 | --- | --- |
-| `open("/dev/dri/card0")` 报 `EACCES` / `EPERM` | ① 文件权限：`ls -l /dev/dri/` 和你的组；② `drm_ioctl_permit()`（`drivers/gpu/drm/drm_ioctl.c:611`）四条规则；③ `drm_ioctl_flags()`（`drivers/gpu/drm/drm_ioctl.c:947`）——只有 vmwgfx 还在用它 |
-| ioctl 返回 `-ENOTTY` | type 不是 `'d'`（`drivers/gpu/drm/drm_ioctl.c:853`），或 nr 超出表范围（`:862` / `:868`） |
+| `open("/dev/dri/card0")` 报 `EACCES` / `EPERM` | ① 文件权限：`ls -l /dev/dri/` 和你的组；② `drm_ioctl_permit()`（`drivers/gpu/drm/drm_ioctl.c:drm_ioctl_permit`）四条规则；③ `drm_ioctl_flags()`（`drivers/gpu/drm/drm_ioctl.c:drm_ioctl_flags`）——只有 vmwgfx 还在用它 |
+| ioctl 返回 `-ENOTTY` | type 不是 `'d'`，或 nr 超出表范围（都在 `drivers/gpu/drm/drm_ioctl.c:drm_ioctl`） |
 | ioctl 返回 `-EACCES` | flags 里有没有 `DRM_MASTER`（你不是 master）/ `DRM_AUTH`（你没认证）/ 缺 `DRM_RENDER_ALLOW`（你在 render 节点上） |
-| ioctl 返回 `-EINVAL` 且命令码没报错 | 查表命中了空洞（`func == NULL`，`drivers/gpu/drm/drm_ioctl.c:890`） |
-| `drm_mode_getresources` 返回的 connector 是 0 个 | `drm_dev_register()` 里 `drm_modeset_register_all()`（`drivers/gpu/drm/drm_mode_config.c:41`）跑没跑；驱动有没有 `DRIVER_MODESET` |
-| 想看谁占着 card0 | `/sys/kernel/debug/dri/card0/clients/`（`drm_debugfs_clients_add()`，`drivers/gpu/drm/drm_debugfs.c:356`） |
+| ioctl 返回 `-EINVAL` 且命令码没报错 | 查表命中了空洞（`func == NULL`，也在 `drm_ioctl()` 里） |
+| `drm_mode_getresources` 返回的 connector 是 0 个 | `drm_dev_register()` 里 `drm_modeset_register_all()`（`drivers/gpu/drm/drm_mode_config.c:drm_modeset_register_all`）跑没跑；驱动有没有 `DRIVER_MODESET` |
+| 想看谁占着 card0 | `/sys/kernel/debug/dri/card0/clients/`（`drm_debugfs_clients_add()`，`drivers/gpu/drm/drm_debugfs.c:drm_debugfs_clients_add`） |
 | 想知道某个 fd 是 primary 还是 render | `cat /proc/<pid>/fdinfo/<fd>` 里的 `drm-client-id`，对应 debugfs 的 `client-<id>` 目录 |
-| 想知道 minor 号怎么来的 | `DRM_MINOR_LIMIT()`（`drivers/gpu/drm/drm_drv.c:138`）+ `dmesg | grep "on minor"` |
+| 想知道 minor 号怎么来的 | `DRM_MINOR_LIMIT()`（`drivers/gpu/drm/drm_drv.c:DRM_MINOR_LIMIT`）+ `dmesg | grep "on minor"` |
 
 下一篇（G3）会顺着这条链路往下走：`drm_ioctl` 落到驱动之后，显存是怎么被分配的，GEM 对象怎么变成用户态 mmap 到的地址，以及 GPU 页表项的每一位到底是什么意思。
 

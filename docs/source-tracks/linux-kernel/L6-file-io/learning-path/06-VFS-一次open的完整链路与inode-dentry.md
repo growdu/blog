@@ -54,9 +54,9 @@ flowchart TD
 
 | 岔口 | 位置 | 分什么 |
 | --- | --- | --- |
-| RCU 路径 / ref-walk 路径 | `do_file_open`（`fs/namei.c:5035`） | 第一次用 `LOOKUP_RCU` 试，走不动就退回非 RCU 重来 |
-| dcache 命中 / 未命中 | `open_last_lookups`（`fs/namei.c:4741`） | 命中走 `lookup_fast_for_open`，未命中才走 `lookup_open` 去问文件系统 |
-| 已存在 / 要新建 | `lookup_open`（`fs/namei.c:4437`） | 有 `O_CREAT` 且文件不存在时交给 `i_op->atomic_open` 或 `create` |
+| RCU 路径 / ref-walk 路径 | `do_file_open`（`fs/namei.c:do_file_open`） | 第一次用 `LOOKUP_RCU` 试，走不动就退回非 RCU 重来 |
+| dcache 命中 / 未命中 | `open_last_lookups`（`fs/namei.c:open_last_lookups`） | 命中走 `lookup_fast_for_open`，未命中才走 `lookup_open` 去问文件系统 |
+| 已存在 / 要新建 | `lookup_open`（`fs/namei.c:lookup_open`） | 有 `O_CREAT` 且文件不存在时交给 `i_op->atomic_open` 或 `create` |
 
 **一句话概括整条链**：用户态给的只是一段路径字符串和一个标志位；内核把它切成一段段名字，
 一段段名字去 dcache 里查（查不到就问具体文件系统），最终落成一个 `struct inode`；
@@ -66,9 +66,9 @@ flowchart TD
 **路径解析解决「哪个 inode」，file 构造解决「怎么用它」，fd 表解决「用户态怎么再找到它」。**
 
 > **注意**：老文章里 `open` 的入口常写成 `do_filp_open()`，这棵树里**没有这个函数**。
-> 现在是 `do_file_open()`（`fs/namei.c:5035`）和 `do_file_open_root()`（`fs/namei.c:5054`）。
-> 改名只发生在函数名上：**函数体里的局部变量还叫 `filp`**（`fs/namei.c:5045`），
-> `struct file` 本身也还是 `struct file`（`include/linux/fs.h:1258`）——
+> 现在是 `do_file_open()`（`fs/namei.c:do_file_open`）和 `do_file_open_root()`（`fs/namei.c:do_file_open_root`）。
+> 改名只发生在函数名上：**函数体里的局部变量还叫 `filp`**（`do_file_open`），
+> `struct file` 本身也还是 `struct file`（`include/linux/fs.h:file`）——
 > 这是一次「去掉 `filp` 缩写」的局部改名，不是类型体系的重构。
 
 ## 6.2 六个核心结构体
@@ -95,15 +95,15 @@ struct path {
 所以内核从不单独传一个 dentry 表示「路径」，一律传 `struct path`。
 `f_path`、`nd->path`、`nd->root` 全是这个二元组。
 
-`struct vfsmount`（`include/linux/mount.h:58`）也只有四个字段：
+`struct vfsmount`（`include/linux/mount.h:vfsmount`）也只有四个字段：
 
 根 dentry、所属 super_block、标志位，以及 `mnt_idmap` —— 后者是这棵树里
 idmapped mount 的载体，权限检查时一路传下去的 `const struct mnt_idmap *idmap`
-就是从 `mnt_idmap()`（`include/linux/mount.h:65`）取出来的。
+就是从 `mnt_idmap()`（`include/linux/mount.h:mnt_idmap`）取出来的。
 
 ### 6.2.2 `struct file`：一次打开的「会话状态」
 
-`struct file`（`include/linux/fs.h:1258`）代表**一次打开**。同一个文件被打开两次，
+`struct file`（`include/linux/fs.h:file`）代表**一次打开**。同一个文件被打开两次，
 就有两个 `struct file`，各有各的 `f_pos`（读写位置）、`f_flags`、`f_op`。
 
 ```c
@@ -137,46 +137,46 @@ struct file {
 
 | 字段 | 位置 | 是什么 |
 | --- | --- | --- |
-| `f_path` | `include/linux/fs.h:1271` | 这个 file 对应的 `struct path`（挂载点 + dentry） |
-| `f_inode` | `include/linux/fs.h:1264` | 指向 `struct inode` |
-| `f_op` | `include/linux/fs.h:1261` | 指向 `struct file_operations` |
-| `f_mode` | `include/linux/fs.h:1260` | `FMODE_READ` / `FMODE_WRITE` / `FMODE_OPENED` 等状态位 |
-| `f_flags` | `include/linux/fs.h:1265` | 用户传的 `O_*` 标志 |
-| `f_iocb_flags` | `include/linux/fs.h:1266` | 派生标志（`IOCB_APPEND` / `IOCB_DIRECT` 等），见 6.7 |
-| `f_pos` | `include/linux/fs.h:1280` | 当前读写偏移 |
-| `f_ref` | `include/linux/fs.h:1296` | 引用计数（`file_ref_t`） |
+| `f_path` | `include/linux/fs.h:f_path` | 这个 file 对应的 `struct path`（挂载点 + dentry） |
+| `f_inode` | `include/linux/fs.h:f_inode` | 指向 `struct inode` |
+| `f_op` | `include/linux/fs.h:f_op` | 指向 `struct file_operations` |
+| `f_mode` | `include/linux/fs.h:f_mode` | `FMODE_READ` / `FMODE_WRITE` / `FMODE_OPENED` 等状态位 |
+| `f_flags` | `include/linux/fs.h:f_flags` | 用户传的 `O_*` 标志 |
+| `f_iocb_flags` | `include/linux/fs.h:f_iocb_flags` | 派生标志（`IOCB_APPEND` / `IOCB_DIRECT` 等），见 6.7 |
+| `f_pos` | `include/linux/fs.h:f_pos` | 当前读写偏移 |
+| `f_ref` | `include/linux/fs.h:f_ref` | 引用计数（`file_ref_t`） |
 
 `f_path` 与 `f_inode` **不是冗余**：`f_path.dentry->d_inode` 是「通过这条路径看到的 inode」，
 `f_inode` 是「打开那一刻拿到的 inode」。
 
-`file_dentry()`（`include/linux/fs.h:1362`）
+`file_dentry()`（`include/linux/fs.h:file_dentry`）
 里直接 `WARN_ON_ONCE` 断言两者一致 —— overlayfs 当年用「假路径」把两者拆开，
 那套 hack 已被内核判为「不该存在」。
 
 ### 6.2.3 `struct inode`：文件系统里的那个「文件本体」
 
-`struct inode`（`include/linux/fs.h:763`）是**文件本体**：权限、大小、时间戳、链接数、
+`struct inode`（`include/linux/fs.h:inode`）是**文件本体**：权限、大小、时间戳、链接数、
 所在文件系统，以及一整套操作回调。它最要紧的字段：
 
 | 字段 | 位置 | 是什么 |
 | --- | --- | --- |
-| `i_mode` | `include/linux/fs.h:764` | 类型 + 权限位（`S_IFREG` / `S_IFDIR` …） |
-| `i_uid` / `i_gid` | `include/linux/fs.h:771`–`772` | 属主与属组 |
-| `i_op` | `include/linux/fs.h:774` | `struct inode_operations`：查找、创建、改属性 |
-| `i_sb` | `include/linux/fs.h:775` | 所属 `struct super_block` |
-| `i_mapping` | `include/linux/fs.h:776` | 页缓存（下一章的主题） |
-| `i_ino` | `include/linux/fs.h:783` | inode 号（同一文件系统内唯一） |
-| `i_nlink` | `include/linux/fs.h:792` | 硬链接数 |
-| `i_size` | `include/linux/fs.h:796` | 文件大小 |
-| `i_hash` | `include/linux/fs.h:824` | 挂进 inode 哈希表，供 `find_inode` 查找 |
-| `i_fop` | `include/linux/fs.h:850` | 这个 inode 用哪套 `file_operations` |
+| `i_mode` | `include/linux/fs.h:i_mode` | 类型 + 权限位（`S_IFREG` / `S_IFDIR` …） |
+| `i_uid` / `i_gid` | `include/linux/fs.h:i_uid` | 属主与属组 |
+| `i_op` | `include/linux/fs.h:i_op` | `struct inode_operations`：查找、创建、改属性 |
+| `i_sb` | `include/linux/fs.h:i_sb` | 所属 `struct super_block` |
+| `i_mapping` | `include/linux/fs.h:i_mapping` | 页缓存（下一章的主题） |
+| `i_ino` | `include/linux/fs.h:i_ino` | inode 号（同一文件系统内唯一） |
+| `i_nlink` | `include/linux/fs.h:i_nlink` | 硬链接数 |
+| `i_size` | `include/linux/fs.h:i_size` | 文件大小 |
+| `i_hash` | `include/linux/fs.h:i_hash` | 挂进 inode 哈希表，供 `find_inode` 查找 |
+| `i_fop` | `include/linux/fs.h:i_fop` | 这个 inode 用哪套 `file_operations` |
 
-`i_fop` 是从 `i_op->default_file_ops` 挪过来的（`include/linux/fs.h:850` 的注释还留着旧名）。
+`i_fop` 是从 `i_op->default_file_ops` 挪过来的（`include/linux/fs.h:inode` 的注释还留着旧名）。
 它决定了「这个 inode 被 open 之后，`f_op` 会指向哪张函数表」。
 
 ### 6.2.4 `struct dentry`：名字与 inode 的绑定
 
-`struct dentry`（`include/linux/dcache.h:93`）是「**某个目录下的某个名字**」：
+`struct dentry`（`include/linux/dcache.h:dentry`）是「**某个目录下的某个名字**」：
 
 ```c
 // include/linux/dcache.h:93-112
@@ -204,15 +204,15 @@ struct dentry {
 
 | 字段 | 位置 | 是什么 |
 | --- | --- | --- |
-| `d_parent` | `include/linux/dcache.h:98` | 父目录的 dentry |
-| `d_name` | `include/linux/dcache.h:101` | 名字（`struct qstr`：长度 + 哈希 + 指针） |
-| `d_inode` | `include/linux/dcache.h:103` | 指向 inode；**为 NULL 表示这是个负 dentry** |
-| `d_hash` | `include/linux/dcache.h:97` | 挂进 dcache 哈希桶 |
-| `d_seq` | `include/linux/dcache.h:96` | seqlock，RCU 路径读 dentry 时用它做一致性校验 |
-| `d_op` | `include/linux/dcache.h:109` | 这套 dentry 的操作回调（`d_revalidate` 等） |
-| `d_sb` | `include/linux/dcache.h:110` | 所属 super_block |
-| `d_lockref` | `include/linux/dcache.h:114` | 锁 + 引用计数 |
-| `d_alias` | `include/linux/dcache.h:130` | inode 的别名链表（硬链接在这里串起来） |
+| `d_parent` | `include/linux/dcache.h:d_parent` | 父目录的 dentry |
+| `d_name` | `include/linux/dcache.h:d_name` | 名字（`struct qstr`：长度 + 哈希 + 指针） |
+| `d_inode` | `include/linux/dcache.h:d_inode` | 指向 inode；**为 NULL 表示这是个负 dentry** |
+| `d_hash` | `include/linux/dcache.h:d_hash` | 挂进 dcache 哈希桶 |
+| `d_seq` | `include/linux/dcache.h:d_seq` | seqlock，RCU 路径读 dentry 时用它做一致性校验 |
+| `d_op` | `include/linux/dcache.h:d_op` | 这套 dentry 的操作回调（`d_revalidate` 等） |
+| `d_sb` | `include/linux/dcache.h:d_sb` | 所属 super_block |
+| `d_lockref` | `include/linux/dcache.h:d_lockref` | 锁 + 引用计数 |
+| `d_alias` | `include/linux/dcache.h:d_alias` | inode 的别名链表（硬链接在这里串起来） |
 
 **dentry 与 inode 是多对一。** 一个 inode 可以有多个 dentry —— 这正是硬链接的机制：
 `/usr/bin/gcc` 和 `/usr/bin/cc` 是两个不同的 dentry（名字不同），
@@ -228,7 +228,7 @@ struct dentry {
 
 ### 6.2.5 `struct super_block`：一个文件系统的实例
 
-`struct super_block`（`include/linux/fs/super_types.h:142`）代表「某个文件系统的某个实例」。
+`struct super_block`（`include/linux/fs/super_types.h:super_block`）代表「某个文件系统的某个实例」。
 挂载一个分区就有一个 super_block；同一文件系统类型挂两次（bind mount 或挂两个分区），
 就有两个。
 
@@ -262,42 +262,42 @@ struct super_block {
 
 | 字段 | 位置 | 是什么 |
 | --- | --- | --- |
-| `s_type` | `include/linux/fs/super_types.h:149` | `struct file_system_type`（ext4、tmpfs …） |
-| `s_op` | `include/linux/fs/super_types.h:150` | `struct super_operations`（挂载、卸载、statfs 等） |
-| `s_root` | `include/linux/fs/super_types.h:157` | 这个 super_block 的根 dentry |
-| `s_flags` | `include/linux/fs/super_types.h:154` | `SB_RDONLY` / `SB_ACTIVE` / `SB_BORN` 等状态位 |
-| `s_umount` | `include/linux/fs/super_types.h:158` | 卸载锁 |
-| `s_bdev` | `include/linux/fs/super_types.h:179` | 底层块设备（内存文件系统为 NULL） |
+| `s_type` | `include/linux/fs/super_types.h:s_type` | `struct file_system_type`（ext4、tmpfs …） |
+| `s_op` | `include/linux/fs/super_types.h:s_op` | `struct super_operations`（挂载、卸载、statfs 等） |
+| `s_root` | `include/linux/fs/super_types.h:s_root` | 这个 super_block 的根 dentry |
+| `s_flags` | `include/linux/fs/super_types.h:s_flags` | `SB_RDONLY` / `SB_ACTIVE` / `SB_BORN` 等状态位 |
+| `s_umount` | `include/linux/fs/super_types.h:s_umount` | 卸载锁 |
+| `s_bdev` | `include/linux/fs/super_types.h:s_bdev` | 底层块设备（内存文件系统为 NULL） |
 
 ### 6.2.6 `struct file_operations`：具体文件系统怎么读写
 
-VFS 不认识 ext4，也不认识 tmpfs。它只认识这张函数表（`include/linux/fs.h:1923`）：
+VFS 不认识 ext4，也不认识 tmpfs。它只认识这张函数表（`include/linux/fs.h:file_operations`）：
 
 | 回调 | 位置 | 干什么 |
 | --- | --- | --- |
-| `->open` | `include/linux/fs.h:1938` | open 时文件系统唯一能插手的地方：设备初始化、pipe 准备 |
-| `->read` / `->read_iter` | `include/linux/fs.h:1927`、`1929` | 读路径 |
-| `->write` / `->write_iter` | `include/linux/fs.h:1928`、`1930` | 写路径（L2-architecture 的 [§1.6](../../L2-architecture/learning-path/01-整体架构与一次系统调用的完整链路.md) 与 §1.11 讲过 write 的完整链路与调用链表） |
-| `->iterate_shared` | `include/linux/fs.h:1933` | 目录遍历（`readdir`） |
-| `->mmap` | `include/linux/fs.h:1937` | 建立映射 |
-| `->flush` / `->release` | `include/linux/fs.h:1939`、`1940` | close 时收尾 |
-| `->show_fdinfo` | `include/linux/fs.h:1953` | 决定 `/proc/<pid>/fdinfo` 里多出来的几行 |
+| `->open` | `include/linux/fs.h:open` | open 时文件系统唯一能插手的地方：设备初始化、pipe 准备 |
+| `->read` / `->read_iter` | `include/linux/fs.h:read`、`include/linux/fs.h:read_iter` | 读路径 |
+| `->write` / `->write_iter` | `include/linux/fs.h:write`、`include/linux/fs.h:write_iter` | 写路径（L2-architecture 的 [§1.6](../../L2-architecture/learning-path/01-整体架构与一次系统调用的完整链路.md) 与 §1.11 讲过 write 的完整链路与调用链表） |
+| `->iterate_shared` | `include/linux/fs.h:iterate_shared` | 目录遍历（`readdir`） |
+| `->mmap` | `include/linux/fs.h:mmap` | 建立映射 |
+| `->flush` / `->release` | `include/linux/fs.h:flush`、`include/linux/fs.h:release` | close 时收尾 |
+| `->show_fdinfo` | `include/linux/fs.h:show_fdinfo` | 决定 `/proc/<pid>/fdinfo` 里多出来的几行 |
 
-`struct inode_operations`（`include/linux/fs.h:2001`）是另一张表，管的是「目录项与 inode 的转换」：
+`struct inode_operations`（`include/linux/fs.h:inode_operations`）是另一张表，管的是「目录项与 inode 的转换」：
 
-`->lookup`（`include/linux/fs.h:2002`）问文件系统「这个目录里有没有这个名字」，
-`->get_link`（`include/linux/fs.h:2003`）读符号链接的目标，
-`->atomic_open`（`include/linux/fs.h:2031`）把「查找 + 创建 + 打开」合成一次原子操作。
+`->lookup`（`include/linux/fs.h:inode_operations`）问文件系统「这个目录里有没有这个名字」，
+`->get_link`（`inode_operations`）读符号链接的目标，
+`->atomic_open`（`inode_operations`）把「查找 + 创建 + 打开」合成一次原子操作。
 
 > **注意**：这棵树里 `struct file_operations` 开头多了一个 `fop_flags_t fop_flags`
-> （`include/linux/fs.h:1925`），用 `FOP_*` 常量（`include/linux/fs.h:1971` 起）
+> （`include/linux/fs.h:file_operations`），用 `FOP_*` 常量（`include/linux/fs.h:FOP_BUFFER_RASYNC` 起）
 > 声明「支持异步 buffered 读」「支持同步缺页」这类能力。
 > 老文章里 `struct file_operations` 的第一个字段是 `owner`（模块引用），
-> 现在 `owner` 还在（`include/linux/fs.h:1924`），但后面插了 `fop_flags`。
+> 现在 `owner` 还在（`file_operations`），但后面插了 `fop_flags`。
 
 ### 6.2.7 `struct nameidata`：路径解析的状态机
 
-路径解析的状态放在 `struct nameidata`（`fs/namei.c:734`）。注意它**定义在 .c 文件里**
+路径解析的状态放在 `struct nameidata`（`fs/namei.c:nameidata`）。注意它**定义在 .c 文件里**
 （不是头文件），因为它是 VFS 内部的私有结构。
 
 ```c
@@ -330,14 +330,14 @@ struct nameidata {
 
 | 字段 | 位置 | 是什么 |
 | --- | --- | --- |
-| `path` | `fs/namei.c:735` | 当前的挂载点 + 目录项 |
-| `last` | `fs/namei.c:736` | 当前正在处理的这一段名字（长度 + 哈希 + 指针） |
-| `root` | `fs/namei.c:737` | 路径起点（`openat2` 的 `RESOLVE_IN_ROOT` 用它） |
-| `inode` | `fs/namei.c:738` | `path.dentry.d_inode` 的缓存，省一次解引用 |
-| `flags` | `fs/namei.c:739` | `LOOKUP_*` 标志位 |
-| `stack` | `fs/namei.c:749` | 符号链接展开时的栈（深度上限 `MAXSYMLINKS` = 40） |
-| `total_link_count` | `fs/namei.c:743` | 一共跟了多少个符号链接 |
-| `dfd` | `fs/namei.c:754` | `openat` 的第一个参数（目录 fd） |
+| `path` | `fs/namei.c:path` | 当前的挂载点 + 目录项 |
+| `last` | `fs/namei.c:last` | 当前正在处理的这一段名字（长度 + 哈希 + 指针） |
+| `root` | `fs/namei.c:root` | 路径起点（`openat2` 的 `RESOLVE_IN_ROOT` 用它） |
+| `inode` | `fs/namei.c:inode` | `path.dentry.d_inode` 的缓存，省一次解引用 |
+| `flags` | `fs/namei.c:nameidata` | `LOOKUP_*` 标志位 |
+| `stack` | 同上 | 符号链接展开时的栈（深度上限 `MAXSYMLINKS` = 40） |
+| `total_link_count` | `fs/namei.c:total_link_count` | 一共跟了多少个符号链接 |
+| `dfd` | `fs/namei.c:dfd` | `openat` 的第一个参数（目录 fd） |
 
 `nd->last` 的类型值得注意：它现在是 `struct qstr`（**长度 + 哈希 + 名字指针**），
 不是「一段还没切开的字符串」。
@@ -348,7 +348,7 @@ struct nameidata {
 
 ## 6.3 路径解析：一次 open 分成几段
 
-路径解析的主循环在 `link_path_walk`（`fs/namei.c:2584`），
+路径解析的主循环在 `link_path_walk`（`fs/namei.c:link_path_walk`），
 它做的事情可以概括成「切一段 → 查一段 → 跳一段」：
 
 ```c
@@ -454,9 +454,9 @@ OK:
 
 逐句看：
 
-1. **`may_lookup(idmap, nd)`**（`fs/namei.c:1961`）——检查当前目录有没有 `+x` 权限。
+1. **`may_lookup(idmap, nd)`**（`fs/namei.c:may_lookup`）——检查当前目录有没有 `+x` 权限。
    没有执行权限，连「列出里面有什么」都不允许，更别说往下走。
-2. **`hash_name(nd, name, &lastword)`**（`fs/namei.c:2458`）——把路径切出一段，
+2. **`hash_name(nd, name, &lastword)`**（`fs/namei.c:hash_name`）——把路径切出一段，
    同时算出长度和哈希，填进 `nd->last`，顺带识别 `.` 与 `..`。
    **这一步就是「路径字符串被切成 dentry 名」的确切位置。**
 
@@ -482,11 +482,11 @@ OK:
    一趟就切出一段的名字，**哈希也在同一趟里算完**（`fold_hash`）。
    这就是为什么路径解析本身不是瓶颈：**切名字和算哈希是一次操作，不是一遍字符串扫描。**
 
-3. **`walk_component(nd, WALK_MORE)`**（`fs/namei.c:2271`）——拿这一段名字去 dcache 里查。
+3. **`walk_component(nd, WALK_MORE)`**（`fs/namei.c:walk_component`）——拿这一段名字去 dcache 里查。
 4. 查出来的是符号链接，就**把链接目标压进 `nd->stack`，从目标重新开始**，
-   最多跟 40 层（`include/linux/namei.h:14`）。
+   最多跟 40 层（`include/linux/namei.h:MAXSYMLINKS`）。
 
-`path_openat`（`fs/namei.c:4996`）是这段流程的总调度：
+`path_openat`（`fs/namei.c:path_openat`）是这段流程的总调度：
 
 ```c
 // fs/namei.c:4996-5033
@@ -541,7 +541,7 @@ static struct file *path_openat(struct nameidata *nd,
 
 ### 6.3.1 快路径：RCU 查 dcache
 
-`lookup_fast`（`fs/namei.c:1849`）是 RCU 模式下的快速查找：
+`lookup_fast`（`fs/namei.c:lookup_fast`）是 RCU 模式下的快速查找：
 
 ```c
 // fs/namei.c:1849-1896
@@ -597,21 +597,21 @@ static struct dentry *lookup_fast(struct nameidata *nd)
 
 要点：
 
-- RCU 模式下用 `__d_lookup_rcu()`（`fs/dcache.c:2588`）——**完全不加锁**，
+- RCU 模式下用 `__d_lookup_rcu()`（`fs/dcache.c:__d_lookup_rcu`）——**完全不加锁**，
   靠 seqlock（`d_seq`）事后校验。并发 rename 可能造成「假阴性」（漏查），
   但不会造成「假阳性」（查错），所以漏查时退回慢路径重来就对了。
-- 非 RCU 模式下用 `__d_lookup()`（`fs/dcache.c:2706`）。
-- 两条路都要过 `d_revalidate()`（`fs/namei.c:1037`）——
+- 非 RCU 模式下用 `__d_lookup()`（`fs/dcache.c:__d_lookup`）。
+- 两条路都要过 `d_revalidate()`（`fs/namei.c:d_revalidate`）——
   问文件系统「这个缓存条目还作数吗」。ext4 这类本地文件系统不做重验证，
   NFS 这类网络文件系统必须做，否则会拿到已被删除的 inode。
 
 ### 6.3.2 慢路径：问文件系统
 
-`lookup_fast` 没查到（或重验证失败），就落到 `lookup_open`（`fs/namei.c:4437`）。
-open 的**最后一段**走的是它自己那条路：`d_lookup`（`:4476`）→ `d_alloc_parallel`（`:4479`）
-→ `d_revalidate`（`:4486`）→ `dir_inode->i_op->lookup`（`:4536`）→ `d_lookup_done`（`:4538`），
-里面**没有** `lookup_slow`。`lookup_slow`（`fs/namei.c:1935`）→ `__lookup_slow`（`fs/namei.c:1899`）
-服务的是路径的**中间段**（`walk_component`，`:2288`）：
+`lookup_fast` 没查到（或重验证失败），就落到 `lookup_open`（`fs/namei.c:lookup_open`）。
+open 的**最后一段**走的是它自己那条路：`d_lookup`→ `d_alloc_parallel`
+→ `d_revalidate`→ `dir_inode->i_op->lookup`→ `d_lookup_done`，
+里面**没有** `lookup_slow`。`lookup_slow`（`fs/namei.c:lookup_slow`）→ `__lookup_slow`（`fs/namei.c:__lookup_slow`）
+服务的是路径的**中间段**（`walk_component`，`fs/namei.c:reserve_stack`）：
 
 ```c
 // fs/namei.c:1899-1933
@@ -654,7 +654,7 @@ again:
 
 慢路径干三件事：
 
-1. `d_alloc_parallel(dir, name)`（`fs/dcache.c:3032`）——分配一个 dentry 并挂上哈希。
+1. `d_alloc_parallel(dir, name)`（`fs/dcache.c:d_alloc_parallel`）——分配一个 dentry 并挂上哈希。
    函数名里的 `parallel` 指「并发查找同一目录同一名字时，只有一个线程去问文件系统，
    其它线程等它」——`d_in_lookup()` 为真表示「别人正在查」。
 2. `d_revalidate()` ——还是先问一次缓存能不能用。
@@ -663,7 +663,7 @@ again:
 
 ### 6.3.3 RCU 失败怎么办：三级降级
 
-`do_file_open`（`fs/namei.c:5035`）是「重试策略」的所在地：
+`do_file_open`（`fs/namei.c:do_file_open`）是「重试策略」的所在地：
 
 ```c
 // fs/namei.c:5035-5052
@@ -753,7 +753,7 @@ finish_lookup:
 }
 ```
 
-它先试 `lookup_fast_for_open`（`fs/namei.c:4711`）——
+它先试 `lookup_fast_for_open`（`fs/namei.c:lookup_fast_for_open`）——
 这是专为 `open` 场景裁剪过的快速查找，处理 `O_CREAT`、`O_EXCL`、末尾带斜杠这些特殊情况。
 没命中才走 `lookup_open`（慢路径 + 可能创建文件）。
 
@@ -761,11 +761,11 @@ finish_lookup:
 
 ### 6.4.1 dcache 是什么
 
-dcache 是内核里的**名字缓存**：一张全局哈希表，把 `(父目录 dentry, 名字)` 映射到 `dentry`。
-哈希桶的计算在 `d_hash()`（`fs/dcache.c:120`），表本身是 `dentry_hashtable`
-（`fs/dcache.c:118`）。dentry 通过 `d_hash`（`include/linux/dcache.h:97`）挂进桶里。
+dcache 是内核的**名字缓存**：一张全局哈希表，把 `(父目录 dentry, 名字)` 映射到 `dentry`。
+哈希桶在 `d_hash()`（`fs/dcache.c:d_hash`），表是 `dentry_hashtable`
+（同文件）。dentry 通过 `d_hash`（`include/linux/dcache.h:dentry`）挂进桶。
 
-`__d_lookup_rcu`（`fs/dcache.c:2588`）是查这张表的核心：
+`__d_lookup_rcu`（`fs/dcache.c:__d_lookup_rcu`）是查这张表的核心：
 拿 `nd->last.hash_len` 算出桶，在桶里遍历 `d_hash` 链表，
 逐个比对 `d_parent`、`d_name.hash_len`、以及名字内容。
 **关键点：哈希值是在路径解析阶段（`hash_name`）就算好的**，
@@ -790,7 +790,7 @@ dcache 是内核里的**名字缓存**：一张全局哈希表，把 `(父目录
 
 ### 6.4.3 `d_revalidate`：缓存不一定作数
 
-`d_revalidate` 是 `fs/namei.c:1037` 的一个静态内联函数：
+`d_revalidate` 是 `fs/namei.c:d_revalidate` 的一个静态内联函数：
 
 ```c
 // fs/namei.c:1037-1044
@@ -812,7 +812,7 @@ static inline int d_revalidate(struct inode *dir, const struct qstr *name,
 
 ### 6.4.4 作废与回收：`d_invalidate` 与 `dentry_kill`
 
-`d_invalidate`（`fs/dcache.c:1914`）把一个 dentry 从 dcache 里摘掉：
+`d_invalidate`（`fs/dcache.c:d_invalidate`）把一个 dentry 从 dcache 里摘掉：
 
 ```c
 // fs/dcache.c:1914-1948
@@ -856,12 +856,12 @@ void d_invalidate(struct dentry *dentry)
 它先在锁里 `__d_drop(dentry)`（从哈希表摘除）；负 dentry 到此为止（没有 inode 就没有子树要收缩）；
 对正 dentry，它等 `d_set_mounted_lock` 那一轮 seqlock 结束。
 
-然后先 `shrink_dcache_parent(dentry)`（`fs/dcache.c:1814`）收缩父目录的子树，
+然后先 `shrink_dcache_parent(dentry)`（`fs/dcache.c:dentry`）收缩父目录的子树，
 再一轮轮地 `d_walk()` 找出挂在它下面的子挂载、`detach_mounts()` 摘掉，
 摘到过的还要再收缩一次父目录。**摘链和收缩是分开的：先让 dentry 从 dcache 里消失，
 再回收它的子树。**
 
-真正的**驱逐**（内存回收）是 `dentry_kill`（`fs/dcache.c:830`）干的：
+真正的**驱逐**（内存回收）是 `dentry_kill`（`fs/dcache.c:dentry_kill`）干的：
 它把 dentry 标记为 dead，从哈希表摘除，从 inode 的别名链表摘除，
 通知文件系统（`d_op->d_prune`），最后才释放内存。
 
@@ -869,9 +869,9 @@ void d_invalidate(struct dentry *dentry)
 > （全树搜不到）。现在的分工是：`d_invalidate()` 负责「作废并摘链」，
 > `dentry_kill()` 负责「驱逐一个 dentry」，`shrink_dcache_parent()` /
 > `shrink_dcache_tree()` 负责「批量收缩一棵树」，
-> `shrink_dcache_sb()`（`fs/dcache.c:1448`）负责「按 super_block 收缩」。
+> `shrink_dcache_sb()`（`fs/dcache.c:shrink_dcache_sb`）负责「按 super_block 收缩」。
 > 另外 `d_alloc_anchor()` 也不存在了，取而代之的是
-> `d_alloc_parallel()`（`fs/dcache.c:3032`）和 `d_alloc_trylock()`（`include/linux/dcache.h:264`）。
+> `d_alloc_parallel()`（`fs/dcache.c:d_alloc_parallel`）和 `d_alloc_trylock()`（`include/linux/dcache.h:d_alloc_trylock`）。
 
 ### 6.4.5 硬链接：多个 dentry 指向一个 inode
 
@@ -885,8 +885,8 @@ void d_invalidate(struct dentry *dentry)
 但 `d_inode` 指向同一个 inode。
 
 它们通过 inode 的 `i_dentry` 别名链表
-（`include/linux/fs.h:838`）串起来，链表节点就是 dentry 里的 `d_alias`
-（`include/linux/dcache.h:130`）。
+（`include/linux/fs.h:inode`）串起来，链表节点就是 dentry 里的 `d_alias`
+（`include/linux/dcache.h:dentry`）。
 
 推论有三条：
 
@@ -897,7 +897,7 @@ void d_invalidate(struct dentry *dentry)
    但它们的 `f_inode` 相同，共享同一份页缓存（`i_mapping`）。
 
 符号链接则完全不同：符号链接**自己就是一个 inode**（`S_IFLNK`），
-内容是目标路径字符串。解析符号链接要走 `i_op->get_link`（`include/linux/fs.h:2003`），
+内容是目标路径字符串。解析符号链接要走 `i_op->get_link`（`include/linux/fs.h:inode_operations`），
 所以符号链接会打断 dcache 的快速路径。
 
 ## 6.5 super_block 与挂载
@@ -919,30 +919,30 @@ mount(2)                       fs/namespace.c:4540
                  └─ vfs_create_mount     fs/namespace.c:1260
 ```
 
-`sget_fc`（`fs/super.c:811`）是「找或建一个 super_block」：
+`sget_fc`（`fs/super.c:sget_fc`）是「找或建一个 super_block」：
 它遍历该文件系统类型已挂载的实例列表（`fs_supers` 链表），用 `test` 回调比对；
 命中就复用（`grab_super`），没命中就 `alloc_super` 新建一个。
 **这是「同一个设备挂两次会共享一个 super_block」的机制来源。**
 
-`get_tree_super`（`fs/super.c:1347`）在上面套了一层：拿到 super_block 后，
+`get_tree_super`（`fs/super.c:get_tree_super`）在上面套了一层：拿到 super_block 后，
 如果它还没有根（`!sb->s_root`），就调 `fill_super` 让具体文件系统把它填满
 （ext4 的在 `fs/ext4/super.c`），并置上 `SB_ACTIVE`。
 
-`vfs_get_tree`（`fs/super.c:1870`）在最后调 `super_wake(sb, SB_BORN)`，
+`vfs_get_tree`（`fs/super.c:vfs_get_tree`）在最后调 `super_wake(sb, SB_BORN)`，
 把 super_block 从「半构造」推进到「已诞生」状态，随后调 `security_sb_set_mnt_opts()`
-（`fs/super.c:1906`）让 LSM 过一遍挂载选项。
+（`vfs_get_tree`）让 LSM 过一遍挂载选项。
 
 > **注意**：老文章讲挂载时写的是 `sget()` + 文件系统自己的 `->get_tree` 回调。
 > 这棵树里 `sget()` 这个函数**没有了**，被拆成了：
-> `sget_fc()`（`fs/super.c:811`，通用版）、
-> `get_tree_super()`（`fs/super.c:1347`，匿名 super_block）、
-> `get_tree_keyed()`（`fs/super.c:1392`，按 key 复用）、
-> `get_tree_nodev()`（`fs/super.c:1376`，nodev 文件系统）。
-> `sget_dev()`（`fs/super.c:1439`）还在，但只是 `get_tree_keyed` 的一个包装。
+> `sget_fc()`（`fs/super.c:sget_fc`，通用版）、
+> `get_tree_super()`（`fs/super.c:get_tree_super`，匿名 super_block）、
+> `get_tree_keyed()`（`fs/super.c:get_tree_keyed`，按 key 复用）、
+> `get_tree_nodev()`（`fs/super.c:get_tree_nodev`，nodev 文件系统）。
+> `sget_dev()`（`fs/super.c:sget_dev`）还在，但只是 `get_tree_keyed` 的一个包装。
 
 ### 6.5.2 挂载点：`struct vfsmount`
 
-`vfs_create_mount`（`fs/namespace.c:1260`）造出挂载点：
+`vfs_create_mount`（`fs/namespace.c:vfs_create_mount`）造出挂载点：
 
 ```c
 // fs/namespace.c:1260-1277
@@ -966,15 +966,15 @@ struct vfsmount *vfs_create_mount(struct fs_context *fc)
 }
 ```
 
-注意返回的是 `&mnt->mnt` —— 真正的 `struct mount`（`fs/mount.h:52`）
+注意返回的是 `&mnt->mnt` —— 真正的 `struct mount`（`fs/mount.h:mount`）
 **内嵌**了一个 `struct vfsmount`。这是命名空间能同时表达「挂载点」和「挂载树节点」的原因。
 
 ### 6.5.3 mount tree 与命名空间
 
-`struct mount`（`fs/mount.h:52`）里有 `mnt_parent`（父挂载）、`mnt_mountpoint`（挂载点 dentry）、
+`struct mount`（`fs/mount.h:mount`）里有 `mnt_parent`（父挂载）、`mnt_mountpoint`（挂载点 dentry）、
 `mnt_mounts` / `mnt_child`（子挂载双向链表）、`mnt`（内嵌的 `struct vfsmount`）。
 
-一个命名空间（`struct mnt_namespace`，`fs/mount.h:13`）持有一棵 mount tree：
+一个命名空间（`struct mnt_namespace`，`fs/mount.h:mnt_namespace`）持有一棵 mount tree：
 
 ```c
 // fs/mount.h:13-35
@@ -1016,7 +1016,7 @@ struct mnt_namespace {
 
 ### 6.6.1 两层结构：`files_struct` 与 `fdtable`
 
-`struct files_struct`（`include/linux/fdtable.h:38`）挂在 `task_struct->files` 上，
+`struct files_struct`（`include/linux/fdtable.h:files_struct`）挂在 `task_struct->files` 上，
 代表「一个进程的打开文件集合」。它分两半：
 
 ```c
@@ -1043,7 +1043,7 @@ struct files_struct {
 };
 ```
 
-`struct fdtable`（`include/linux/fdtable.h:26`）是真正装 `struct file *` 的表：
+`struct fdtable`（`include/linux/fdtable.h:fdtable`）是真正装 `struct file *` 的表：
 
 ```c
 // include/linux/fdtable.h:26-33
@@ -1064,11 +1064,11 @@ struct fdtable {
 2. **`open_fds` 是一级位图**，一个 bit 对应一个 fd，记录它是否被占用。
    **`full_fds_bits` 是二级位图**，一个 bit 对应 `open_fds` 里的一个 `unsigned long`
    单元，置位表示「这一整组 64 个 fd 全被占满了」。
-   `find_next_fd()`（`fs/file.c:621`）先用 `find_next_zero_bit()` 在当前这一组里找空洞，
+   `find_next_fd()`（`fs/file.c:find_next_fd`）先用 `find_next_zero_bit()` 在当前这一组里找空洞，
    找不到就用 `full_fds_bits` 整组整组地跳过 —— **这就是为什么 fd 表放大到几千上万之后，
    分配一个 fd 依然是 O(1) 级别的位运算，而不是扫数组**。
 3. **`close_on_exec` 是另一张独立的位图**，承载 `FD_CLOEXEC` 的语义：
-   `__set_open_fd()`（`fs/file.c:333`）在置 `open_fds` 的同时顺手调
+   `__set_open_fd()`（`fs/file.c:__set_open_fd`）在置 `open_fds` 的同时顺手调
    `__set_close_on_exec()`，两张表始终一致。
 4. **`NR_OPEN_DEFAULT` = `BITS_PER_LONG`**（64 位机上就是 64），对应内联的 `fd_array[64]`。
 
@@ -1129,14 +1129,14 @@ out:
 3. 超过 `end`（通常是 `RLIMIT_NOFILE`）就返回 `-EMFILE`；
 4. 超过 `fdt->max_fds` 就调 `expand_files()` 扩容，然后**回到 `repeat` 重新来一遍**。
 
-`expand_files`（`fs/file.c:288`）是扩容路径：它分配一个更大的 `fdtable`，
+`expand_files`（`fs/file.c:expand_files`）是扩容路径：它分配一个更大的 `fdtable`，
 把旧表的内容拷过去，用 `rcu_assign_pointer` 把 `files->fdt` 指过去，
 旧的靠 `rcu_head` 延迟释放。**读侧不需要加锁**（RCU），写侧靠 `files->file_lock`。
 
-装进表里的动作是 `fd_install`（`fs/file.c:756`）。
+装进表里的动作是 `fd_install`（`fs/file.c:fd_install`）。
 
-这棵树里 `open` 的收尾用了一个新宏 `FD_ADD`（`include/linux/file.h:220`），
-它把「分配 fd」和「安装 file」合成一步，`do_sys_openat2`（`fs/open.c:1434`）最后一行就是它：
+这棵树里 `open` 的收尾用了一个新宏 `FD_ADD`（`include/linux/file.h:FD_ADD`），
+它把「分配 fd」和「安装 file」合成一步，`do_sys_openat2`（`fs/open.c:do_sys_openat2`）最后一行就是它：
 
 ```c
 // fs/open.c:1443-1443
@@ -1148,7 +1148,7 @@ out:
 
 `FD_ADD` 用一个带 `__cleanup` 的 `struct fd_prepare` 守卫把这段窗口收窄了：
 先在守卫的初始化里分配 fd（`get_unused_fd_flags()`，失败时 fd 为负、
-`file` 置 NULL），再由 `fd_publish()`（`include/linux/file.h:196`）调 `fd_install()` 装表。
+`file` 置 NULL），再由 `fd_publish()`（`include/linux/file.h:fd_publish`）调 `fd_install()` 装表。
 
 中途任何一条 `return` 路径都会触发 `__cleanup` 把 fd 还回去。
 
@@ -1157,15 +1157,15 @@ out:
 
 ### 6.6.3 `/proc/<pid>/fd` 与 `fdinfo`
 
-`/proc/<pid>/fd/` 是一个目录，readdir 的实现是 `proc_readfd_common`（`fs/proc/fd.c:243`），
-它从 `ctx->pos` 开始逐个 fd 调 `fget_task_next()`（`fs/file.c:1283`）。
+`/proc/<pid>/fd/` 是一个目录，readdir 的实现是 `proc_readfd_common`（`fs/proc/fd.c:proc_readfd_common`），
+它从 `ctx->pos` 开始逐个 fd 调 `fget_task_next()`（`fs/file.c:fget_task_next`）。
 
 后者在 RCU 读侧里顺着 `fdt->fd[]` 找下一个非空的槽位，
 再为这个 fd 号生成一个 dentry（名字就是十进制的 fd 号）。
 **注意它扫的是整个 fd 数组而不是 `open_fds` 位图** —— fd 号很稀疏时，
 `/proc/<pid>/fd` 的 readdir 会有明显的空洞。
 
-`/proc/<pid>/fdinfo/<fd>` 的内容在 `fs/proc/fd.c:57`：
+`/proc/<pid>/fdinfo/<fd>` 的内容在 `fs/proc/fd.c:seq_show`：
 
 ```c
 // fs/proc/fd.c:57-60
@@ -1184,7 +1184,7 @@ out:
 | `mnt_id` | 挂载点编号（`real_mount(mnt)->mnt_id`），同一个挂载点的 fd 相同 |
 | `ino` | `file_inode(file)->i_ino`，inode 号 |
 
-如果文件系统实现了 `->show_fdinfo`（`include/linux/fs.h:1953`），
+如果文件系统实现了 `->show_fdinfo`（`include/linux/fs.h:file_operations`），
 后面还会追加该文件系统自己的行。
 
 **`mnt_id` 那一行是排查「这个 fd 到底来自哪个挂载点」的关键** ——
@@ -1194,7 +1194,7 @@ out:
 
 ### 6.7.1 `may_open`：能不能以这个模式打开
 
-`may_open`（`fs/namei.c:4237`）在 `do_open`（`fs/namei.c:4796`）里被调用，
+`may_open`（`fs/namei.c:may_open`）在 `do_open`（`fs/namei.c:do_open`）里被调用，
 位置在「路径已经解析完成、但 `struct file` 还没造好」之间。
 
 ```c
@@ -1265,7 +1265,7 @@ static int may_open(const struct mnt_idmap *idmap, const struct path *path,
 | --- | --- |
 | `S_IFLNK` | 直接 `-ELOOP`（符号链接不能作为最终目标被打开） |
 | `S_IFDIR` | 不能以写方式打开（`-EISDIR`）；不能以执行方式打开（`-EACCES`） |
-| `S_IFBLK` / `S_IFCHR` | `may_open_dev()`（`fs/namei.c:4231`）检查挂载点有没有 `MNT_NODEV`、super_block 有没有 `SB_I_NODEV`（`include/linux/fs/super_types.h:345`），有就 `-EACCES`；也不能 exec |
+| `S_IFBLK` / `S_IFCHR` | `may_open_dev()`（`fs/namei.c:may_open_dev`）检查挂载点有没有 `MNT_NODEV`、super_block 有没有 `SB_I_NODEV`（`include/linux/fs/super_types.h:SB_I_NODEV`），有就 `-EACCES`；也不能 exec |
 | `S_IFIFO` / `S_IFSOCK` | 不能 exec；**顺带把 `O_TRUNC` 清掉** |
 | `S_IFREG` | 要 exec 的话挂载点不能带 `noexec` |
 
@@ -1278,13 +1278,13 @@ static int may_open(const struct mnt_idmap *idmap, const struct path *path,
 
 ### 6.7.2 `inode_permission`：传统权限位 + ACL + LSM
 
-`inode_permission`（`fs/namei.c:628`）分四层：
+`inode_permission`（`fs/namei.c:inode_permission`）分四层：
 
 | 层 | 做什么 |
 | --- | --- |
-| `sb_permission()`（`fs/namei.c:604`） | super_block 级：只读文件系统上写操作返回 `-EROFS` |
+| `sb_permission()`（`fs/namei.c:sb_permission`） | super_block 级：只读文件系统上写操作返回 `-EROFS` |
 | 不可变检查 | `IS_IMMUTABLE(inode)`（`chattr +i`）的 inode 不给写权限 |
-| `do_inode_permission()`（`fs/namei.c:578`） | inode 级：优先走 `i_op->permission`，否则 `generic_permission()`（`fs/namei.c:521`）走 rwx 位 |
+| `do_inode_permission()`（`fs/namei.c:do_inode_permission`） | inode 级：优先走 `i_op->permission`，否则 `generic_permission()`（`fs/namei.c:generic_permission`）走 rwx 位 |
 | `devcgroup_inode_permission()` | 设备 cgroup（`/sys/fs/cgroup/devices`）限制 |
 | `security_inode_permission()` | LSM 钩子 |
 
@@ -1314,14 +1314,14 @@ VFS 通过 `security_*` 系列函数调用 LSM（SELinux、AppArmor、Landlock �
 
 | 钩子 | 声明 | 在 open 链上的调用点 |
 | --- | --- | --- |
-| `security_inode_permission` | `include/linux/security.h:429` | `inode_permission` 末尾（`fs/namei.c:661`） |
-| `security_file_open` | `include/linux/security.h:501` | `do_dentry_open`（`fs/open.c:977`） |
-| `security_file_post_open` | `include/linux/security.h:502` | `do_open`（`fs/namei.c:4853`） |
-| `security_path_mknod` | `include/linux/security.h:2116` | `may_o_create`（`fs/namei.c:4325`） |
-| `security_sb_set_mnt_opts` | `include/linux/security.h:382`（实现在 `security/security.c:1145`） | `vfs_get_tree`（`fs/super.c:1906`） |
-| `security_sb_kern_mount` | `include/linux/security.h:375`（实现在 `security/security.c:1049`） | `do_new_mount_fc`（`fs/namespace.c:3917`） |
+| `security_inode_permission` | `include/linux/security.h:security_inode_permission` | `inode_permission` 末尾（`fs/namei.c:inode_permission`） |
+| `security_file_open` | `include/linux/security.h:security_file_open` | `do_dentry_open`（`fs/open.c:do_dentry_open`） |
+| `security_file_post_open` | `include/linux/security.h:security_file_post_open` | `do_open`（`fs/namei.c:do_open`） |
+| `security_path_mknod` | `include/linux/security.h:security_path_mknod` | `may_o_create`（`fs/namei.c:may_o_create`） |
+| `security_sb_set_mnt_opts` | `include/linux/security.h:security_sb_set_mnt_opts`（实现在 `security/security.c:security_sb_set_mnt_opts`） | `vfs_get_tree`（`fs/super.c:vfs_get_tree`） |
+| `security_sb_kern_mount` | `include/linux/security.h:security_sb_kern_mount`（实现在 `security/security.c:security_sb_kern_mount`） | `do_new_mount_fc`（`fs/namespace.c:do_new_mount_fc`） |
 
-`security_file_open` 的实现就三行（`security/security.c:2759`）：
+`security_file_open` 的实现就三行（`security/security.c:security_file_open`）：
 
 ```c
 // security/security.c:2759-2762
@@ -1332,17 +1332,17 @@ int security_file_open(struct file *file)
 ```
 
 `call_int_hook` 遍历已注册的 LSM；一个 LSM 都没注册时，
-`security_file_open` 在 `include/linux/security.h:1241` 就是一个直接返回 0 的内联函数 ——
+`security_file_open` 在 `include/linux/security.h:security_file_open` 就是一个直接返回 0 的内联函数 ——
 **没配 SELinux 的机器上，LSM 这一层是零开销的**。
 
-`security_file_post_open`（`security/security.c:2775`）的注释说明了它的用途：
+`security_file_post_open`（`security/security.c:security_file_post_open`）的注释说明了它的用途：
 「需要看到文件内容才能做决定的 LSM 用它」。
 
 ### 6.7.4 `O_APPEND` 与 `O_TRUNC` 在哪一步生效
 
 这是两件不同的事，容易混。
 
-**`O_TRUNC` 在 `do_open`（`fs/namei.c:4796`）里生效**：
+**`O_TRUNC` 在 `do_open`（`fs/namei.c:do_open`）里生效**：
 
 ```c
 // fs/namei.c:4831-4865
@@ -1385,20 +1385,20 @@ int security_file_open(struct file *file)
 
 顺序是：**先拿挂载点的写权限 → 权限检查 → 打开文件 → LSM 后置检查 → 最后才真正截断**。
 截断放在最后，是为了「权限不够就不该有任何副作用」。
-`handle_truncate`（`fs/namei.c:4296`）还会调 `security_file_truncate()` 这个 LSM 钩子。
+`handle_truncate`（`fs/namei.c:handle_truncate`）还会调 `security_file_truncate()` 这个 LSM 钩子。
 
 **`O_APPEND` 不在 open 时生效，它是个「每次写都追加」的属性。**
 
 这棵树里没有 `FMODE_APPEND` 这个标志位了 —— 标志被转换成了 `IOCB_APPEND`
-（`iocb_flags()`，`include/linux/fs.h:3445`），存在 `f->f_iocb_flags` 里
-（`fs/open.c:1017` 就是那句 `f->f_iocb_flags = iocb_flags(f);`）。
+（`iocb_flags()`，`include/linux/fs.h:iocb_flags`），存在 `f->f_iocb_flags` 里
+（`fs/open.c:open` 就是那句 `f->f_iocb_flags = iocb_flags(f);`）。
 
 于是**每次写 I/O 的时候**，构造 `kiocb` 会把 `f_iocb_flags` 拷进 `ki_flags`
-（`init_sync_kiocb()`，`include/linux/fs.h:2196`），
+（`init_sync_kiocb()`，`include/linux/fs.h:init_sync_kiocb`），
 `kiocb->ki_flags` 上就带着 `IOCB_APPEND`。
 
 真正「把写位置定到文件末尾」的地方是 `generic_write_checks_count()`
-（`fs/read_write.c:1730`）：
+（`fs/read_write.c:generic_write_checks_count`）：
 
 ```c
 // fs/read_write.c:1730-1731
@@ -1411,7 +1411,7 @@ int security_file_open(struct file *file)
 后者是 `f_pos` 的语义，与 `O_APPEND` 无关。
 
 > **注意**：`f->f_flags &= ~(O_CREAT | O_EXCL | O_NOCTTY | O_TRUNC | __O_REGULAR);`
-> 这一行（`fs/open.c:1016`）是 v7.x 的写法：**open 成功后，这些一次性标志被清掉**，
+> 这一行（`fs/open.c:open`）是 v7.x 的写法：**open 成功后，这些一次性标志被清掉**，
 > 所以 `/proc/<pid>/fdinfo` 里看到的 `flags` **不含** `O_TRUNC` 和 `O_CREAT`。
 > 老内核保留这些标志，看 fdinfo 时容易误判。
 
@@ -1459,15 +1459,15 @@ strace -k -e trace=openat ls -l /etc/passwd
 
 | 断点 | 位置 | 看什么 |
 | --- | --- | --- |
-| `path_openat` | `fs/namei.c:4996` | `nd->pathname`、`op->open_flag`、`file->f_flags` |
-| `link_path_walk` | `fs/namei.c:2584` | `nd->last.name`、`nd->last.len`、`nd->last.hash` |
-| `lookup_fast` | `fs/namei.c:1849` | 返回的 `dentry`；`nd->flags & LOOKUP_RCU` 是否为真 |
-| `lookup_slow` | `fs/namei.c:1935` | 说明 dcache 未命中，接下来会调 `i_op->lookup` |
-| `open_last_lookups` | `fs/namei.c:4741` | 走的是 `lookup_fast_for_open` 还是 `lookup_open` |
-| `do_open` | `fs/namei.c:4796` | `acc_mode`、`do_truncate` 是否为真 |
-| `may_open` | `fs/namei.c:4237` | `acc_mode`、`flag` |
-| `do_dentry_open` | `fs/open.c:939` | `f->f_op`、`f->f_mode`、`f->f_iocb_flags` |
-| `alloc_fd` | `fs/file.c:646` | 分配到的 fd 号、`fdt->max_fds` |
+| `path_openat` | `fs/namei.c:file` | `nd->pathname`、`op->open_flag`、`file->f_flags` |
+| `link_path_walk` | `fs/namei.c:link_path_walk` | `nd->last.name`、`nd->last.len`、`nd->last.hash` |
+| `lookup_fast` | `fs/namei.c:dentry` | 返回的 `dentry`；`nd->flags & LOOKUP_RCU` 是否为真 |
+| `lookup_slow` | `fs/namei.c:handle_mounts` | 说明 dcache 未命中，接下来会调 `i_op->lookup` |
+| `open_last_lookups` | `fs/namei.c:trailing_slashes` | 走的是 `lookup_fast_for_open` 还是 `lookup_open` |
+| `do_open` | `fs/namei.c:do_open` | `acc_mode`、`do_truncate` 是否为真 |
+| `may_open` | `fs/namei.c:may_open` | `acc_mode`、`flag` |
+| `do_dentry_open` | `fs/open.c:do_dentry_open` | `f->f_op`、`f->f_mode`、`f->f_iocb_flags` |
+| `alloc_fd` | `fs/file.c:alloc_fd` | 分配到的 fd 号、`fdt->max_fds` |
 
 看 dcache 命中的具体过程：
 
@@ -1481,7 +1481,7 @@ strace -k -e trace=openat ls -l /etc/passwd
 > end
 ```
 
-`LOOKUP_RCU` 的值是 `BIT(8)` = `0x100`（`include/linux/namei.h:25`）。
+`LOOKUP_RCU` 的值是 `BIT(8)` = `0x100`（`include/linux/namei.h:LOOKUP_RCU`）。
 `nd->last.name` 是**还没被 NUL 截断的指针**（长度在 `nd->last.len` 里），
 所以别指望 `printf %s` 能打对 —— 长度要配合 `nd->last.len` 一起看。
 
@@ -1505,7 +1505,7 @@ ino:	131089
 
 逐行：`pos: 0` 是刚打开、还没读；`flags: 0100000` 是八进制的 `O_LARGEFILE`
 （`0x8000`，也就是 `1 << 15`）—— 64 位系统上内核会强制带上这个标志
-（`fs/open.c:1463` 的 `flags |= O_LARGEFILE;`）。
+（`fs/open.c:SYSCALL_DEFINE4` 的 `flags |= O_LARGEFILE;`）。
 
 注意这里**没有** `O_CLOEXEC`，因为 `exec 7<` 打开的 fd 不会自动带 `O_CLOEXEC`；
 `mnt_id` 是挂载点编号；`ino` 是 inode 号。
@@ -1537,7 +1537,7 @@ strace -k -e trace=openat cat /etc/hosts
 grep dentry /proc/sys/fs/dentry-state
 ```
 
-`/proc/sys/fs/dentry-state` 的六个字段来自 `struct dentry_stat_t`（`fs/dcache.c:136`），
+`/proc/sys/fs/dentry-state` 的六个字段来自 `struct dentry_stat_t`（`fs/dcache.c:dentry_stat_t`），
 依次是：
 
 | 字段 | 含义 |
@@ -1555,17 +1555,17 @@ grep dentry /proc/sys/fs/dentry-state
 ## 6.9 小结
 
 1. **一次 open 是三段拼接**：路径解析（`link_path_walk` + `open_last_lookups`）解决
-   「哪个 inode」；`do_dentry_open`（`fs/open.c:939`）解决「这个 inode 怎么用」
+   「哪个 inode」；`do_dentry_open`（`fs/open.c:do_dentry_open`）解决「这个 inode 怎么用」
    （填充 `struct file`、调 `f_op->open`、过 LSM）；`FD_ADD` / `alloc_fd`
-   （`fs/file.c:646`）解决「用户态怎么再找到它」。
-2. **路径字符串是在 `hash_name`（`fs/namei.c:2458`）里被切成一段段的**，
+   （`fs/file.c:alloc_fd`）解决「用户态怎么再找到它」。
+2. **路径字符串是在 `hash_name`（`fs/namei.c:hash_name`）里被切成一段段的**，
    每切一段就顺手算出哈希填进 `nd->last`；查 dcache 时直接用这个哈希。
-3. **第二次 open 快，靠的是 `lookup_fast`（`fs/namei.c:1849`）命中 dcache**，
+3. **第二次 open 快，靠的是 `lookup_fast`（`fs/namei.c:lookup_fast`）命中 dcache**，
    全程不碰磁盘。命中与否在 strace 的内核栈里一眼能看出来。
 4. **dentry 与 inode 是多对一**：硬链接让多个 dentry 指向同一个 inode，
    所以两个路径 `stat` 出来 `i_ino` 相同，但 open 出来是两个不同的 `struct file`。
-5. **权限分三层**：`may_open`（`fs/namei.c:4237`）管类型相关的规则，
-   `inode_permission`（`fs/namei.c:628`）管 rwx 位、ACL、不可变属性，
+5. **权限分三层**：`may_open`（`fs/namei.c:may_open`）管类型相关的规则，
+   `inode_permission`（`fs/namei.c:inode_permission`）管 rwx 位、ACL、不可变属性，
    LSM 管策略。`O_TRUNC` 在 `do_open` 最后才真正截断，
    `O_APPEND` 则是转成 `IOCB_APPEND` 每次写都生效。
 
@@ -1576,21 +1576,21 @@ grep dentry /proc/sys/fs/dentry-state
 
 | 老文章里的说法 | 这棵树里的实际情况 |
 | --- | --- |
-| `do_filp_open()` 是 open 的入口 | 改名 `do_file_open()`（`fs/namei.c:5035`）+ `do_file_open_root()`（`fs/namei.c:5054`）；**全树再无 `do_filp_open` 这个符号**（只剩 `tools/perf/builtin-ftrace.c:877` 起的注释里提到过它） |
-| `d_alloc_anchor()` 分配 dentry | 函数**不存在**；现在是 `d_alloc_parallel()`（`fs/dcache.c:3032`）与 `d_alloc_trylock()`（`include/linux/dcache.h:264`） |
-| `shrink_dcache_forget()` 回收 dentry | 函数**不存在**；驱逐走 `dentry_kill()`（`fs/dcache.c:830`），作废走 `d_invalidate()`（`fs/dcache.c:1914`），批量收缩走 `shrink_dcache_parent()`（`fs/dcache.c:1814`） |
-| `sget()` 拿 super_block | VFS 里**再无 `sget()` 这个函数**（只剩 `drivers/scsi/qedi` 里一个同前缀的无关函数）；拆成 `sget_fc()`（`fs/super.c:811`）、`get_tree_super()`（`fs/super.c:1347`）、`get_tree_keyed()`（`fs/super.c:1392`）、`get_tree_nodev()`（`fs/super.c:1376`） |
-| `struct super_block` 在 `include/linux/fs.h` | 搬到了 `include/linux/fs/super_types.h:142`；`include/linux/fs.h` 里**搜不到**这个结构体定义 |
-| `struct nameidata` 在 `include/linux/namei.h` | 定义在 `fs/namei.c:734`（`.c` 文件里，是 VFS 私有结构）；且 `nd->last` 现在是 `struct qstr`（含长度 + 哈希），不再是「未切开的字符串指针」 |
-| `file->f_mode & FMODE_APPEND` 判断追加写 | `FMODE_APPEND` **不存在**；`O_APPEND` 被转成 `IOCB_APPEND` 存进 `f->f_iocb_flags`（`include/linux/fs.h:3445`、`fs/open.c:1017`） |
-| `inode_permission(inode, mask)` | 签名变成 `inode_permission(const struct mnt_idmap *, struct inode *, int)`（`fs/namei.c:628`）；多出来的 idmap 来自 idmapped mount |
-| `security_file_open` 是唯一的 open LSM 钩子 | 还有 `security_file_post_open`（`security/security.c:2775`），在 `do_open` 里、截断之前调用（`fs/namei.c:4853`） |
-| `d_revalidate()` 是 dcache.c 里的导出函数 | 它是 `fs/namei.c:1037` 的静态内联函数；`d_revalidate` 本身只是 `struct dentry_operations` 的一个回调（`include/linux/dcache.h:163`） |
-| `struct file_operations` 第一个字段是 `owner` | 现在第二个字段是 `fop_flags_t fop_flags`（`include/linux/fs.h:1925`），声明异步 buffered I/O 等能力；`->iterate` 改名 `->iterate_shared`（`include/linux/fs.h:1933`） |
-| `struct dentry` 里的 `d_iname` 是 `char[]` | 现在是 `union shortname_store d_shortname`（`include/linux/dcache.h:105`），宏 `d_iname` 指向它的 `.string` 成员（`include/linux/dcache.h:90`） |
-| open 成功后 `f_flags` 里还留着 `O_TRUNC` / `O_CREAT` | `do_dentry_open` 收尾时清掉：`f->f_flags &= ~(O_CREAT | O_EXCL | O_NOCTTY | O_TRUNC | __O_REGULAR);`（`fs/open.c:1016`） |
-| `get_unused_fd()` 与 `fd_install()` 是两步 | 现在有 `FD_ADD` 宏（`include/linux/file.h:220`）把分配与安装合成一步，`do_sys_openat2` 最后一行就是它（`fs/open.c:1443`） |
-| RCU 路径失败只退回普通模式一次 | 现在是三级：`LOOKUP_RCU` → 无标志 → `LOOKUP_REVAL`（`fs/namei.c:5045`–`5049`） |
+| `do_filp_open()` 是 open 的入口 | 改名 `do_file_open()`（`fs/namei.c:do_file_open`）+ `do_file_open_root()`（`fs/namei.c:do_file_open_root`）；**全树再无 `do_filp_open` 这个符号**（只剩 `tools/perf/builtin-ftrace.c:do_filp_open` 起的注释里提到过它） |
+| `d_alloc_anchor()` 分配 dentry | 函数**不存在**；现在是 `d_alloc_parallel()`（`fs/dcache.c:d_alloc_parallel`）与 `d_alloc_trylock()`（`include/linux/dcache.h:d_alloc_trylock`） |
+| `shrink_dcache_forget()` 回收 dentry | 函数**不存在**；驱逐走 `dentry_kill()`（`fs/dcache.c:dentry_kill`），作废走 `d_invalidate()`（`fs/dcache.c:d_invalidate`），批量收缩走 `shrink_dcache_parent()`（`fs/dcache.c:shrink_dcache_parent`） |
+| `sget()` 拿 super_block | VFS 里**再无 `sget()` 这个函数**（只剩 `drivers/scsi/qedi` 里一个同前缀的无关函数）；拆成 `sget_fc()`（`fs/super.c:sget_fc`）、`get_tree_super()`（`fs/super.c:get_tree_super`）、`get_tree_keyed()`（`fs/super.c:get_tree_keyed`）、`get_tree_nodev()`（`fs/super.c:get_tree_nodev`） |
+| `struct super_block` 在 `include/linux/fs.h` | 搬到了 `include/linux/fs/super_types.h:super_block`；`include/linux/fs.h` 里**搜不到**这个结构体定义 |
+| `struct nameidata` 在 `include/linux/namei.h` | 定义在 `fs/namei.c:nameidata`（`.c` 文件里，是 VFS 私有结构）；且 `nd->last` 现在是 `struct qstr`（含长度 + 哈希），不再是「未切开的字符串指针」 |
+| `file->f_mode & FMODE_APPEND` 判断追加写 | `FMODE_APPEND` **不存在**；`O_APPEND` 被转成 `IOCB_APPEND` 存进 `f->f_iocb_flags`（`include/linux/fs.h:IOCB_APPEND`、`fs/open.c:open`） |
+| `inode_permission(inode, mask)` | 签名变成 `inode_permission(const struct mnt_idmap *, struct inode *, int)`（`fs/namei.c:inode_permission`）；多出来的 idmap 来自 idmapped mount |
+| `security_file_open` 是唯一的 open LSM 钩子 | 还有 `security_file_post_open`（`security/security.c:security_file_post_open`），在 `do_open` 里、截断之前调用（`fs/namei.c:do_open`） |
+| `d_revalidate()` 是 dcache.c 里的导出函数 | 它是 `fs/namei.c:d_revalidate` 的静态内联函数；`d_revalidate` 本身只是 `struct dentry_operations` 的一个回调（`include/linux/dcache.h:dentry_operations`） |
+| `struct file_operations` 第一个字段是 `owner` | 现在第二个字段是 `fop_flags_t fop_flags`（`include/linux/fs.h:file_operations`），声明异步 buffered I/O 等能力；`->iterate` 改名 `->iterate_shared`（`include/linux/fs.h:iterate_shared`） |
+| `struct dentry` 里的 `d_iname` 是 `char[]` | 现在是 `union shortname_store d_shortname`（`include/linux/dcache.h:dentry`），宏 `d_iname` 指向它的 `.string` 成员（`include/linux/dcache.h:d_iname`） |
+| open 成功后 `f_flags` 里还留着 `O_TRUNC` / `O_CREAT` | `do_dentry_open` 收尾时清掉：`f->f_flags &= ~(O_CREAT | O_EXCL | O_NOCTTY | O_TRUNC | __O_REGULAR);`（`fs/open.c:f_flags`） |
+| `get_unused_fd()` 与 `fd_install()` 是两步 | 现在有 `FD_ADD` 宏（`include/linux/file.h:FD_ADD`）把分配与安装合成一步，`do_sys_openat2` 最后一行就是它（`fs/open.c:do_sys_openat2`） |
+| RCU 路径失败只退回普通模式一次 | 现在是三级：`LOOKUP_RCU` → 无标志 → `LOOKUP_REVAL`（都在 `do_file_open` 里） |
 
 **读老文章的心法**：VFS 的**大框架**（inode / dentry / super_block / file 四件套、
 dcache 缓存、fd 表）从 2.6 时代到今天没变过，这部分老文章仍然可信。
@@ -1599,8 +1599,8 @@ dcache 缓存、fd 表）从 2.6 时代到今天没变过，这部分老文章�
 「去 `filp` 化」「`sget` 拆成 `sget_fc`」「`struct super_block` 拆文件」
 「`nameidata` 私有化」「`FMODE_APPEND` 退役」等一系列改动。
 
-读这棵树时先认四处：`path_openat`（`fs/namei.c:4996`）、`lookup_fast`（`fs/namei.c:1849`）、
-`do_dentry_open`（`fs/open.c:939`）、`alloc_fd`（`fs/file.c:646`）；
+读这棵树时先认四处：`path_openat`（`fs/namei.c:path_openat`）、`lookup_fast`（`fs/namei.c:lookup_fast`）、
+`do_dentry_open`（`fs/open.c:do_dentry_open`）、`alloc_fd`（`fs/file.c:alloc_fd`）；
 
 看到 `do_filp_open`、`d_alloc_anchor`、`shrink_dcache_forget`、`sget`、`FMODE_APPEND`
 就当是老文章。

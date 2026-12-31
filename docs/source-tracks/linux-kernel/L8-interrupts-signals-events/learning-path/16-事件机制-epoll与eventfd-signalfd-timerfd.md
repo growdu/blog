@@ -359,7 +359,7 @@ SYSCALL_DEFINE4(epoll_ctl, int, epfd, int, op, int, fd,
 ```
 
 `ep_op_has_event(op)` 对 `EPOLL_CTL_DEL` 返回假——DEL 不带事件掩码，
-所以不用从用户态拷贝。判断逻辑在 `include/linux/eventpoll.h:75-79`。
+所以不用从用户态拷贝。判断逻辑在 `include/linux/eventpoll.h:ep_op_has_event`。
 
 往下走是真正干活的 `do_epoll_ctl_file`。它先做三道检查：
 
@@ -1048,7 +1048,7 @@ static int ep_poll(struct eventpoll *ep, struct epoll_event __user *events,
 2. 超时了就返回 0。
 3. 没事件就把自己挂进 `ep->wq`，然后 `schedule_hrtimeout_range` 睡下。
 
-第 4 行 `__add_wait_queue_exclusive(&ep->wq, &wait)` 用的是 exclusive 队列，
+`__add_wait_queue_exclusive(&ep->wq, &wait)` 用的是 exclusive 队列，
 所以多个线程等同一个 epoll 时，一次 `wake_up` 只唤醒一个——
 这就是 16.5 里 `EPOLLEXCLUSIVE` 那段逻辑的用武之地。
 
@@ -2158,9 +2158,9 @@ static u64 timerfd_restart(struct timerfd_ctx *ctx)
 它们共同的点是：**都实现了 `f_op->poll`**，所以都能进 `epoll`。
 内核里对应的 `.poll` 函数：
 
-- `eventfd_poll`（`fs/eventfd.c:118`）
-- `signalfd_poll`（`fs/signalfd.c:63`）
-- `timerfd_poll`（`fs/timerfd.c:284`）
+- `eventfd_poll`（`fs/eventfd.c:eventfd_poll`）
+- `signalfd_poll`（`fs/signalfd.c:signalfd_poll`）
+- `timerfd_poll`（`fs/timerfd.c:timerfd_poll`）
 
 还有一个共同点：**三个的等待队列都在 `ctx` 自己的 `wqh` 上**，
 只有 signalfd 例外——它挂的是 `current->sighand->signalfd_wqh`，
@@ -2220,7 +2220,7 @@ tfd:        4 events:       5 data:                0 pos:0 ino:1234 sdev:fd01
 cat /proc/self/fdinfo/5
 ```
 
-`fs/eventfd.c:282-300` 的 `eventfd_show_fdinfo` 会打出三行：
+`fs/eventfd.c:eventfd_show_fdinfo` 的 `eventfd_show_fdinfo` 会打出三行：
 `eventfd-count`、`eventfd-id`、`eventfd-semaphore`。
 
 ### 16.14.3 写个小程序把三个 fd 塞进同一个 epoll
@@ -2329,12 +2329,12 @@ LT 模式下 `epoll_wait` 每次都返回；ET 模式下只在计数从 0 变正
 
 | 老版本 | v7.4 | 出处 |
 | --- | --- | --- |
-| `ep_scan_ready_list` | 拆成 `ep_start_scan` + `ep_done_scan` | `fs/eventpoll.c:965`、`fs/eventpoll.c:986` |
-| `epi->fd` + `epi->file` 两个字段 | 合并成 `epi->ffd`（`struct epoll_key`） | `include/linux/eventpoll.h:64-67` |
-| `ep_send_events_proc` / `ep_send_events_helper` | 合并成 `ep_send_events` | `fs/eventpoll.c:2136` |
-| 没有溢出链表 | 新增 `ovflist`（LIFO）承接扫描期事件 | `fs/eventpoll.c:327` |
-| 嵌套 epoll 靠 `ep_nested` 计数 | `EP_MAX_NESTS = 4` + 环路检测 | `fs/eventpoll.c:220` |
-| 没有 `ns_id` 之类的接口 | 本版新增 `ns_id` / `listns(2)`（第 17 篇） | `include/linux/ns_common.h`、`kernel/nstree.c:751` |
+| `ep_scan_ready_list` | 拆成 `ep_start_scan` + `ep_done_scan` | `fs/eventpoll.c:ep_start_scan`、`fs/eventpoll.c:ep_done_scan` |
+| `epi->fd` + `epi->file` 两个字段 | 合并成 `epi->ffd`（`struct epoll_key`） | `include/linux/eventpoll.h:epoll_key` |
+| `ep_send_events_proc` / `ep_send_events_helper` | 合并成 `ep_send_events` | `fs/eventpoll.c:ep_send_events` |
+| 没有溢出链表 | 新增 `ovflist`（LIFO）承接扫描期事件 | `fs/eventpoll.c:ovflist` |
+| 嵌套 epoll 靠 `ep_nested` 计数 | `EP_MAX_NESTS = 4` + 环路检测 | `fs/eventpoll.c:EP_MAX_NESTS` |
+| 没有 `ns_id` 之类的接口 | 本版新增 `ns_id` / `listns(2)`（第 17 篇） | `include/linux/ns_common.h`、`kernel/nstree.c:SYSCALL_DEFINE4` |
 
 另外 `fs/eventpoll.c` 开头新增了一大段自述（Overview / Locking /
 Field protection / Ready-list state machine / Removal paths /

@@ -104,7 +104,7 @@ flowchart TD
 所以 `pci_resource_start(dev, 5)` 直接就能给出 BAR5 的基址 ——
 驱动根本不需要自己找地址空间。
 
-驱动 probe 的入口在 `drivers/pci/pci-driver.c:496`：
+驱动 probe 的入口在 `drivers/pci/pci-driver.c:pci_device_probe`：
 
 ```c
 // drivers/pci/pci-driver.c:496-519
@@ -134,7 +134,7 @@ static int pci_device_probe(struct device *dev)
 }
 ```
 
-再往里一层是 `local_pci_probe()`（`drivers/pci/pci-driver.c:336`），
+再往里一层是 `local_pci_probe()`（`drivers/pci/pci-driver.c:local_pci_probe`），
 它最后调 `pci_drv->probe(pci_dev, ddi->id)` —— 这就是 amdgpu 的
 `amdgpu_pci_probe()` 被调用的地方。
 
@@ -237,7 +237,7 @@ CPU 通过孔径访问显存，不等于 CPU 就是在访问 BAR 本身。
 
 amdgpu 的代码把这层关系写得很直白，比如读 FB 内容的辅助函数
 `amdgpu_device_read_fb_via_bar0()`
-（`drivers/gpu/drm/amd/amdgpu/amdgpu_device.c:770`）里，
+（`amdgpu_device.c:amdgpu_device_read_fb_via_bar0`）里，
 它先把 BAR0 的范围和 `adev->gmc.aper_base`（显存孔径基址）对一遍，
 对不上就直接报错：
 
@@ -262,7 +262,7 @@ amdgpu 的代码把这层关系写得很直白，比如读 FB 内容的辅助函
 ### G1.2.3 BAR 里的位
 
 BAR 不是一个纯粹的地址寄存器，低几位是属性位。
-定义在 `include/uapi/linux/pci_regs.h:102-111`：
+定义在 `include/uapi/linux/pci_regs.h:PCI_BASE_ADDRESS_SPACE`：
 
 ```c
 // include/uapi/linux/pci_regs.h:102-111
@@ -308,9 +308,9 @@ static inline unsigned long decode_bar(struct pci_dev *dev, u32 bar)
 		flags |= IORESOURCE_PREFETCH;
 ```
 
-`IORESOURCE_*` 这一套标志定义在 `include/linux/ioport.h:37-72`，
+`IORESOURCE_*` 这一套标志定义在 `include/linux/ioport.h:IORESOURCE_BITS`，
 是内核资源树的通用词汇。注意 `IORESOURCE_PREFETCH`
-（`include/linux/ioport.h:47`）的注释是 `/* No side effects */`：
+（`include/linux/ioport.h:IORESOURCE_PREFETCH`）的注释是 `/* No side effects */`：
 
 - **可预取（prefetchable）**：读这个窗口不会有副作用，CPU 可以提前把后面的
   数据拉进缓存。对显存孔径来说这是天大的好事 —— 顺序读纹理数据能飞起来。
@@ -351,7 +351,7 @@ GPU 的 BAR 分工基本上按这个性质来：显存孔径是可预取的，
 在 32 位地址时代，PCI 总线地址只有 32 位，PCIe 为了兼容只能沿用
 「一个寄存器 32 位」的老布局，于是 64 位地址被劈成两半。
 
-内核把这件事记在 `IORESOURCE_MEM_64` 标志里（`include/linux/ioport.h:56`），
+内核把这件事记在 `IORESOURCE_MEM_64` 标志里（`include/linux/ioport.h:IORESOURCE_MEM_64`），
 资源分配和 `pci_resource_len()` 都会把它考虑进去。
 对读者来说，实际影响是：**看 `lspci -v` 时如果某个 BAR 标了 64 位，
 下一个 BAR 不是独立资源，而是它的上半截。**
@@ -370,7 +370,7 @@ BAR 的分工是设备自己定的，PCIe 规范不规定。但 GPU 的行业惯
 | BAR4 | 随芯片而异：可能是 64 位 BAR 的低半，也可能未使用 | — | — |
 | BAR5 | **MMIO 寄存器空间**（BONAIRE 之后） | `adev->rmmio_base` | `ioremap` + `readl`/`writel` |
 
-门铃的基址在 `drivers/gpu/drm/amd/amdgpu/amdgpu_doorbell_mgr.c:210`
+门铃的基址在 `drivers/gpu/drm/amd/amdgpu/amdgpu_doorbell_mgr.c:amdgpu_doorbell_init`
 直接取自 BAR2：
 
 ```c
@@ -418,7 +418,7 @@ BAR 里存的是地址，但内核需要知道这段地址有多长 —— 不�
 掩码位被硬件强制清零。读回来时，地址位还是 1（你写的是 1），
 掩码位是 0。于是「读回值里最低的那个 1 位的位号」就编码了 BAR 的大小。
 
-内核的实现是 `__pci_size_bars()`（`drivers/pci/probe.c:166`）：
+内核的实现是 `__pci_size_bars()`（`drivers/pci/probe.c:__pci_size_bars`）：
 
 ```c
 // drivers/pci/probe.c:166-178
@@ -444,7 +444,7 @@ static void __pci_size_bars(struct pci_dev *dev, int count,
 否则在 BAR 里写全 1 的那段时间里，设备会试图应答一个乱七八糟的地址，
 可能引发总线错误，或者把请求抢走。
 
-`pci_read_bases()`（`drivers/pci/probe.c:325`）负责这件事：
+`pci_read_bases()`（`drivers/pci/probe.c:pci_read_bases`）负责这件事：
 
 ```c
 // drivers/pci/probe.c:341-356
@@ -468,12 +468,12 @@ static void __pci_size_bars(struct pci_dev *dev, int count,
 
 这里 `__pci_size_stdbars()` 一次性把**所有**标准 BAR 都探测完，
 而不是一个一个探测 —— 函数注释里解释了原因
-（`drivers/pci/probe.c:160-164`）：在虚拟化环境里 PCI BAR 可能非常大，
+（`drivers/pci/probe.c:PCI_COMMAND_DECODE_ENABLE`）：在虚拟化环境里 PCI BAR 可能非常大，
 一个一个探测意味着反复地关/开解码，开销不可接受。
 
 还有一条退路：如果内核重新分配地址失败，
 `pci_assign_resource()` 会调 `pci_revert_fw_address()`
-（`drivers/pci/setup-res.c:203`），退回去用固件留下的那个地址 ——
+（`setup-res.c:pci_revert_fw_address`），退回去用固件留下的那个地址 ——
 注释里写得很直白：「至少有机会能工作，比干脆不使能设备强」。
 这是内核里典型的优雅降级思路：**能凑合就别彻底放弃**。
 
@@ -494,7 +494,7 @@ OS 拿去和别的设备一起做全局规划。如果 OS 擅自改地址，
 ### G1.3.2 读回 BAR：pci_setup_device 与 pci_read_bases
 
 内核侧的第一步是 `pci_setup_device()`
-（`drivers/pci/probe.c:2026`），它做的是「把设备在配置空间里写的东西读出来，
+（`drivers/pci/probe.c:pci_setup_device`），它做的是「把设备在配置空间里写的东西读出来，
 翻译成内核能用的结构」：
 
 ```c
@@ -502,10 +502,10 @@ OS 拿去和别的设备一起做全局规划。如果 OS 擅自改地址，
 		pci_read_bases(dev, PCI_STD_NUM_BARS, PCI_ROM_ADDRESS);
 ```
 
-`pci_read_bases()`（`drivers/pci/probe.c:325`）会遍历所有标准 BAR
-（`PCI_STD_NUM_BARS` = 6，定义在 `include/uapi/linux/pci_regs.h:37`）
-外加 ROM BAR。真正干活的单个 BAR 读取是 `__pci_read_base()`
-（`drivers/pci/probe.c:201`）：
+`pci_read_bases()`（`drivers/pci/probe.c:pci_read_bases`）遍历所有标准 BAR
+（`PCI_STD_NUM_BARS` = 6，`pci_regs.h:PCI_STD_NUM_BARS`）
+外加 ROM BAR。单个 BAR 的读取是 `__pci_read_base()`
+（同文件）：
 
 ```c
 // drivers/pci/probe.c:201-212
@@ -526,7 +526,7 @@ int __pci_read_base(struct pci_dev *dev, enum pci_bar_type type,
 `pci_read_config_dword(dev, pos, &l)` 是真正读配置空间的那一下。
 `pos` 就是 BAR 的偏移（`PCI_BASE_ADDRESS_0` = 0x10，
 `PCI_BASE_ADDRESS_4` = 0x20，`PCI_BASE_ADDRESS_5` = 0x24，
-见 `include/uapi/linux/pci_regs.h:96-101`）。
+见 `pci_regs.h:PCI_BASE_ADDRESS_0`）。
 
 `sz` 是这个 BAR 的**大小**。大小怎么知道？靠一个经典技巧：
 **往 BAR 里写全 1，再读回来。**
@@ -538,7 +538,7 @@ int __pci_read_base(struct pci_dev *dev, enum pci_bar_type type,
 所以内核在探测前后要小心处理命令寄存器的使能位。
 
 读回来的东西被塞进 `dev->resource[bar]` —— 一个 `struct resource`
-（`include/linux/ioport.h:22`）。这个结构体是内核资源树的基本单元：
+（`ioport.h:resource`）。这个结构体是内核资源树的基本单元：
 `start` / `end` / `flags` / `name`。
 **至此，「BAR 是窗口」这件事在数据结构上落地了：**
 内核把它变成了资源树里的一个节点，有起止地址和属性标志。
@@ -548,7 +548,7 @@ int __pci_read_base(struct pci_dev *dev, enum pci_bar_type type,
 这是本节最值得记的一组区分，也是实际写驱动时最容易搞错的地方。
 
 **动作一：分配地址。** 把「这段资源该放在总线的哪个物理地址」决定下来。
-这是 `pci_assign_resource()` 的活（`drivers/pci/setup-res.c:378`）：
+这是 `pci_assign_resource()` 的活（`drivers/pci/setup-res.c:pci_assign_resource`）：
 
 ```c
 // drivers/pci/setup-res.c:378-397
@@ -578,7 +578,7 @@ int pci_assign_resource(struct pci_dev *dev, int resno)
 把 `start`/`end` 填好。**这一步只决定地址，不产生任何独占效果。**
 
 **动作二：占用资源。** 声明「从现在起这段地址归我，别人别碰」。
-这是 `pci_request_regions()` 的活（`drivers/pci/pci.c:4045`），
+这是 `pci_request_regions()` 的活（`drivers/pci/pci.c:pci_request_regions`），
 它最终落到 `__pci_request_region()`：
 
 ```c
@@ -624,7 +624,7 @@ err_out:
 **两者的顺序不能颠倒**：先有地址，才能占用地址。
 `pci_request_regions()` 内部会检查地址是否已分配，没分配会报错。
 
-顺带说 `pci_claim_resource()`（`drivers/pci/setup-res.c:136`）——
+顺带说 `pci_claim_resource()`（`drivers/pci/setup-res.c:pci_claim_resource`）——
 这个是「我已经自己管理这段地址了，别去重新分配它」的标记，
 和 `pci_request_regions()` 不是一回事。
 
@@ -634,8 +634,8 @@ err_out:
 这靠 PCI 命令寄存器（offset 0x04）里的 `PCI_COMMAND_MEMORY`（内存空间使能）
 和 `PCI_COMMAND_IO`（I/O 空间使能）两位。
 
-`pci_enable_device_mem()`（`drivers/pci/pci.c:2161`）只开内存空间，
-`pci_enable_device()`（`drivers/pci/pci.c:2178`）两个都开：
+`pci_enable_device_mem()`（`drivers/pci/pci.c:pci_enable_device_mem`）只开内存空间，
+`pci_enable_device()`（`drivers/pci/pci.c:pci_enable_device`）两个都开：
 
 ```c
 // drivers/pci/pci.c:2161-2182
@@ -669,7 +669,7 @@ EXPORT_SYMBOL(pci_enable_device);
 某些老设备的怪问题。
 
 `pci_enable_device_flags()` 内部会先 `pci_set_power_state(dev, PCI_D0)`
-把设备唤醒到 D0，再去开命令寄存器（`drivers/pci/pci.c:2118` 附近的
+把设备唤醒到 D0，再去开命令寄存器（`drivers/pci/pci.c:pci_enable_device_flags` 附近的
 `do_pci_enable_device()`）。
 
 **这一点很重要**：GPU 卡如果被 runtime PM 挂到了 D3cold，
@@ -681,16 +681,16 @@ EXPORT_SYMBOL(pci_enable_device);
 GPU 还有一个特殊的 BAR：**ROM BAR**（配置空间 offset 0x30，
 `PCI_ROM_ADDRESS`）。它里面装的是 VBIOS（老的叫法）或 VBIOS2（UEFI 用的）。
 
-内核读 ROM BAR 的地方在 `drivers/pci/probe.c:2119` 那一行的参数里
+内核读 ROM BAR 的地方在 `drivers/pci/probe.c:pci_setup_device` 那一行的参数里
 （`pci_read_bases(dev, PCI_STD_NUM_BARS, PCI_ROM_ADDRESS)`），
-x86 上把 ROM 拷进内核内存的代码在 `arch/x86/pci/common.c:665`。
+x86 上把 ROM 拷进内核内存的代码在 `arch/x86/pci/common.c:pcibios_device_add`。
 
 **注意 ROM BAR 和标准 BAR 是两套东西**：
 标准 BAR 是「设备内部空间的窗口」，ROM BAR 是「一段只读固件的窗口」。
 它的 `IORESOURCE_ROM_ENABLE` 位（`include/linux/ioport.h` 系列）
 表示当前是否使能。
 
-amdgpu 读 VBIOS 的代码在 `drivers/gpu/drm/amd/amdgpu/amdgpu_bios.c:273`，
+amdgpu 读 VBIOS 的代码在 `drivers/gpu/drm/amd/amdgpu/amdgpu_bios.c:amdgpu_read_platform_bios`，
 用的是 `adev->pdev->rom` 这个物理地址，然后 `ioremap` 进来。
 
 ### G1.3.6 资源树：地址不是随便挑的
@@ -722,7 +722,7 @@ CPU 看到的却是「系统全局地址」。桥（PCI-to-PCI bridge）负责�
 而能力集也可能不一样（桥的每一段都有最大带宽和窗口上限）。
 
 资源树里的每个节点还带一组 `IORESOURCE_*` 标志
-（`include/linux/ioport.h:37-72`），最常用的几个：
+（`include/linux/ioport.h:IORESOURCE_BITS`），最常用的几个：
 
 | 标志 | 含义 | 谁在用 |
 | --- | --- | --- |
@@ -734,23 +734,23 @@ CPU 看到的却是「系统全局地址」。桥（PCI-to-PCI bridge）负责�
 | `IORESOURCE_EXCLUSIVE` | 用户态不许映射 | 保留资源 |
 
 `IORESOURCE_UNSET` 尤其值得注意：`pci_assign_resource()` 一开始就给它打上
-（`drivers/pci/setup-res.c:388`），分配成功后再清掉
-（`drivers/pci/setup-res.c:414`）。
+（`drivers/pci/setup-res.c:pci_assign_resource`），分配成功后再清掉
+（`pci_assign_resource`）。
 
 这样任何时刻都能从标志位看出
 「这段资源的地址定了没」，`pci_enable_resources()`
-（`drivers/pci/setup-res.c:488`）就是靠这个标志来拒绝使能一个还没分配好的设备。
+（`drivers/pci/setup-res.c:pci_enable_resources`）就是靠这个标志来拒绝使能一个还没分配好的设备。
 
 ### G1.3.7 小结表
 
 | 阶段 | 谁做 | 干什么 | 出处 |
 | --- | --- | --- | --- |
 | 上电 | 固件 | 分配地址、写进 BAR | UEFI/ACPI |
-| 枚举 | `pci_setup_device` → `pci_read_bases` | 读回 BAR，探测大小，解码成 `struct resource` | `drivers/pci/probe.c:2026` |
-| 分配 | `pci_assign_resource` | 在资源树上给这段空间选地址 | `drivers/pci/setup-res.c:378` |
-| 使能 | `pci_enable_device_mem` | 打开 MEM 解码，设备开始应答 | `drivers/pci/pci.c:2161` |
-| 占用 | `pci_request_regions` | 声明所有权，防止别人抢 | `drivers/pci/pci.c:4045` |
-| 映射 | `ioremap` / `pci_iomap` | 变成内核可访问的虚拟地址 | `drivers/pci/iomap.c:29` |
+| 枚举 | `pci_setup_device` → `pci_read_bases` | 读回 BAR，探测大小，解码成 `struct resource` | `drivers/pci/probe.c:pci_setup_device` |
+| 分配 | `pci_assign_resource` | 在资源树上给这段空间选地址 | `drivers/pci/setup-res.c:pci_assign_resource` |
+| 使能 | `pci_enable_device_mem` | 打开 MEM 解码，设备开始应答 | `drivers/pci/pci.c:pci_enable_device_mem` |
+| 占用 | `pci_request_regions` | 声明所有权，防止别人抢 | `drivers/pci/pci.c:pci_request_regions` |
+| 映射 | `ioremap` / `pci_iomap` | 变成内核可访问的虚拟地址 | `drivers/pci/iomap.c:pci_iomap_range` |
 
 ## G1.4 把 BAR 映射进内核
 
@@ -789,20 +789,20 @@ void __iomem *devm_ioremap_resource(struct device *dev,
 
 它在 `ioremap()` 的基础上做了三件事：
 **（1）检查资源是不是内存型**（`__devm_ioremap_resource()` 在
-`lib/devres.c:134` 检查 `resource_type(res) != IORESOURCE_MEM`）；
+`lib/devres.c:__devm_ioremap_resource` 检查 `resource_type(res) != IORESOURCE_MEM`）；
 
 **（2）用 `devm_` 托管**——设备解绑时自动 `iounmap`，不会泄漏；
 **（3）把资源标记成「已映射」**（`res->flags |= IORESOURCE_MAPPED`）。
 
-`devm_ioremap_resource_wc()`（`lib/devres.c:204`）是 write-combined 版本。
+`devm_ioremap_resource_wc()`（`lib/devres.c:devm_ioremap_resource_wc`）是 write-combined 版本。
 
 #### `pci_iomap()` —— PCI 子系统里的版本
 
 这就是 PCIe 驱动和普通驱动最容易被搞混的一个区别。
 
 `pci_iomap()` 在这棵树里住在 **`drivers/pci/iomap.c`**
-（不是在老文章常说的 `drivers/pci/bus.c`），实现在 `drivers/pci/iomap.c:123`，
-真正的逻辑在 `pci_iomap_range()`（`drivers/pci/iomap.c:29`）：
+（不是在老文章常说的 `drivers/pci/bus.c`），实现在 `drivers/pci/iomap.c:pci_iomap`，
+真正的逻辑在 `pci_iomap_range()`（`drivers/pci/iomap.c:pci_iomap_range`）：
 
 ```c
 // drivers/pci/iomap.c:29-57
@@ -846,7 +846,7 @@ void __iomem *pci_iomap_range(struct pci_dev *dev,
 | 自动处理 IO 空间吗 | 不会（你得自己用 `ioport_map`） | 会：按 `IORESOURCE_IO` 自动选 `__pci_ioport_map` 还是 `ioremap` |
 | 会检查 BAR 合法性吗 | 不会 | 会：`pci_bar_index_is_valid()` |
 | 会做资源记账吗 | 不会 | **会**：地址取自 `dev->resource[bar]`，和内核资源树里的那一段是同一个东西 |
-| 谁负责 unmap | 调用方 | 调用方 `pci_iounmap()`（`drivers/pci/iomap.c:177`） |
+| 谁负责 unmap | 调用方 | 调用方 `pci_iounmap()`（`drivers/pci/iomap.c:pci_iounmap`） |
 
 所谓「`pci_iomap` 在 PCI 子系统里做资源记账」，具体指的就是：
 **它通过 `pci_resource_start()` / `pci_resource_len()` / `pci_resource_flags()`
@@ -914,7 +914,7 @@ static inline u32 readl(const volatile void __iomem *addr)
 3. **tracepoint 埋点**：内核可以追踪每一次 MMIO 读写，
    这是排查「GPU 固件在读哪个寄存器」这类问题的利器。
 
-`writel()`（`include/asm-generic/io.h:286-298`）对称：
+`writel()`（`include/asm-generic/io.h:writel`）对称：
 
 ```c
 // include/asm-generic/io.h:286-298
@@ -1019,7 +1019,7 @@ amdgpu 里这两个 barrier 都有真实用例。看 IH 环（中断处理环）
 
 还有一类 barrier 是 **CPU 之间的**，用 `smp_rmb()` / `smp_wmb()`。
 GPU 驱动里多核访问同一份状态时需要它们，比如
-`drivers/gpu/drm/amd/amdgpu/amdgpu_sdma.c:372` 就用到了 `smp_rmb()`。
+`drivers/gpu/drm/amd/amdgpu/amdgpu_sdma.c:smp_rmb` 就用到了 `smp_rmb()`。
 
 **小结一下三种 barrier 的分工：**
 
@@ -1045,7 +1045,7 @@ GPU 驱动里多核访问同一份状态时需要它们，比如
 把 CPU 层面的重排也一并管住。
 
 **`ioremap()` 在 x86 上到底做了什么？**
-它最终走到 `arch/x86/mm/ioremap.c:184` 的 `__ioremap_caller()`，
+它最终走到 `arch/x86/mm/ioremap.c:__ioremap_caller` 的 `__ioremap_caller()`，
 建立页表映射。映射建立之后，一次 `readl()` 大致是：
 
 1. CPU 用虚拟地址查页表，得到物理地址；
@@ -1059,7 +1059,7 @@ GPU 驱动里多核访问同一份状态时需要它们，比如
 写操作也可能被重排或合并，设备行为立刻变得不可预测。
 
 那缓存属性是怎么定下来的？看 `ioremap_change_attr()`
-（`arch/x86/mm/ioremap.c:45`）：
+（`arch/x86/mm/ioremap.c:ioremap_change_attr`）：
 
 ```c
 // arch/x86/mm/ioremap.c:45-60
@@ -1082,7 +1082,7 @@ int ioremap_change_attr(unsigned long vaddr, unsigned long size,
 ```
 
 UC = UnCacheable（不可缓存），WC = Write Combining（写合并），WT = Write Through（写直达）。
-`ioremap()` 在 x86 上默认是 UC_MINUS（`arch/x86/mm/ioremap.c:353`，要严格的 UC 得用 `ioremap_uc()`），`ioremap_wc()` 是 WC，`ioremap_cache()` 是可缓存。
+`ioremap()` 在 x86 上默认是 UC_MINUS（`arch/x86/mm/ioremap.c:ioremap_uc`，要严格的 UC 得用 `ioremap_uc()`），`ioremap_wc()` 是 WC，`ioremap_cache()` 是可缓存。
 **这一层是「设备地址」和「普通内存」在硬件层面的分界线**，
 也是 G1.5.4 节里「同一个芯片上两套映射策略」的物理基础。
 
@@ -1102,7 +1102,7 @@ UC = UnCacheable（不可缓存），WC = Write Combining（写合并），WT = 
 ### G1.5.1 probe 链路
 
 amdgpu 在这棵树里的入口不是老文章常写的 `amdgpu_probe`，
-而是 `amdgpu_pci_probe()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c:2431`）：
+而是 `amdgpu_pci_probe()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c:amdgpu_pci_probe`）：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c:2489-2497
@@ -1130,7 +1130,7 @@ amdgpu_pci_probe          drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c:2431
 发现 ASIC 型号 → 查 IP-discovery 固件拿到各 IP 块的寄存器基址 →
 映射 BAR → 初始化各个 IP 块（GFX / SDMA / VCN / PSP …）→ 初始化中断 → 初始化复位框架。
 
-IP 块的发现发生在 `drivers/gpu/drm/amd/amdgpu/amdgpu_device.c:2059`：
+IP 块的发现发生在 `drivers/gpu/drm/amd/amdgpu/amdgpu_device.c:amdgpu_device_ip_early_init`：
 `amdgpu_discovery_set_ip_blocks(adev)`。
 
 ### G1.5.2 一块 GPU 上有十几个 IP 块
@@ -1196,8 +1196,8 @@ PSP（安全处理器）、UMP（统一内存）、NBIO（PCIe 接口）……
 有几个实例（instance）、每个实例的寄存器基址（base address）是什么。
 
 解析代码在 `amdgpu_discovery_reg_base_init()`
-（`drivers/gpu/drm/amd/amdgpu/amdgpu_discovery.c:1835`），
-最终落地的赋值在 `drivers/gpu/drm/amd/amdgpu/amdgpu_discovery.c:2012-2018`：
+（`drivers/gpu/drm/amd/amdgpu/amdgpu_discovery.c:amdgpu_discovery_reg_base_init`），
+最终落地的赋值在 `amdgpu_discovery_reg_base_init`：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_discovery.c:2012-2018
@@ -1210,7 +1210,7 @@ PSP（安全处理器）、UMP（统一内存）、NBIO（PCIe 接口）……
 						ip->base_address;
 ```
 
-`adev->reg_offset` 的类型在 `drivers/gpu/drm/amd/amdgpu/amdgpu.h:862`：
+`adev->reg_offset` 的类型在 `drivers/gpu/drm/amd/amdgpu/amdgpu.h:amdgpu_device`：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu.h:861-862
@@ -1222,8 +1222,8 @@ PSP（安全处理器）、UMP（统一内存）、NBIO（PCIe 接口）……
 
 | 维度 | 含义 | 上限 |
 | --- | --- | --- |
-| `hwip` | 哪种 IP 块（GFX / SDMA / VCN …） | `MAX_HWIP` = 72（`amdgpu_ip.h:72`） |
-| `instance` | 这种 IP 块的第几个实例（一颗芯片可能有 4 个 SDMA） | `HWIP_MAX_INSTANCE` = 48（`amdgpu_ip.h:75`） |
+| `hwip` | 哪种 IP 块（GFX / SDMA / VCN …） | `MAX_HWIP` = 72（`amdgpu_ip.h:amd_hw_ip_block_type`） |
+| `instance` | 这种 IP 块的第几个实例（一颗芯片可能有 4 个 SDMA） | `HWIP_MAX_INSTANCE` = 48（`amdgpu_ip.h:HWIP_MAX_INSTANCE`） |
 | `seg`（段） | 同一个 IP 块内部的第几段寄存器空间 | 由 `base_address[]` 数组长度决定 |
 
 `base_address` 是**数组**（`ip->base_address` 是指针），
@@ -1234,7 +1234,7 @@ PSP（安全处理器）、UMP（统一内存）、NBIO（PCIe 接口）……
 **注意这里 `reg_offset` 存的是「段内偏移」而不是「绝对地址」** ——
 它是在 BAR 内部的相对位置。加到 `adev->rmmio` 上才是真正的虚拟地址。
 
-取用这些偏移的宏在 `drivers/gpu/drm/amd/amdgpu/soc15.h:94`：
+取用这些偏移的宏在 `drivers/gpu/drm/amd/amdgpu/soc15.h:SOC15_REG_ENTRY_OFFSET`：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/soc15.h:94-98
@@ -1253,7 +1253,7 @@ PSP（安全处理器）、UMP（统一内存）、NBIO（PCIe 接口）……
 ```
 
 最后一步在 `amdgpu_device_rreg()`
-（`drivers/gpu/drm/amd/amdgpu/amdgpu_reg_access.c:363`）：
+（`drivers/gpu/drm/amd/amdgpu/amdgpu_reg_access.c:amdgpu_device_rreg`）：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_reg_access.c:371-382
@@ -1279,7 +1279,7 @@ PSP（安全处理器）、UMP（统一内存）、NBIO（PCIe 接口）……
    指针加法只是算地址，真正的访问必须走 MMIO 访问器。
 3. 偏移超出 `rmmio_size` 时走另一条路（`amdgpu_reg_pcie_rd32`）——
    但它并不是走 PCIe 配置空间：现代 ASIC 装的是 `amdgpu_device_indirect_rreg`，
-   用 BAR5 映射里的 index/data 寄存器对做间接访问（`amdgpu_reg_access.c:590-610`），
+   用 BAR5 映射里的 index/data 寄存器对做间接访问（`amdgpu_reg_access.c:amdgpu_device_indirect_rreg`），
    基址仍然是 `adev->rmmio`。变的只是「偏移怎么算」，不是「从哪个 BAR 读」。
 
 **这段代码回答了「一个 BAR 怎么被切成好几个 IP 块段」这个问题。**
@@ -1300,9 +1300,9 @@ PSP（安全处理器）、UMP（统一内存）、NBIO（PCIe 接口）……
 
 | BAR | 内容 | 映射方式 | 访问方式 | 代码位置 |
 | --- | --- | --- | --- | --- |
-| BAR0 | VRAM 孔径 | `ioremap_cache` / `ioremap_wc` | 普通内存访问 | `drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c:2177` |
-| BAR2 | 门铃 | `devm_ioremap_resource` / `ioremap` | `writel` | `drivers/gpu/drm/amd/amdgpu/amdgpu_doorbell_mgr.c:210` |
-| BAR5 | MMIO 寄存器 | `ioremap`（整块一次） | `readl` / `writel` | `drivers/gpu/drm/amd/amdgpu/amdgpu_device.c:3926` |
+| BAR0 | VRAM 孔径 | `ioremap_cache` / `ioremap_wc` | 普通内存访问 | `drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c:amdgpu_ttm_init` |
+| BAR2 | 门铃 | `devm_ioremap_resource` / `ioremap` | `writel` | `drivers/gpu/drm/amd/amdgpu/amdgpu_doorbell_mgr.c:amdgpu_doorbell_init` |
+| BAR5 | MMIO 寄存器 | `ioremap`（整块一次） | `readl` / `writel` | `drivers/gpu/drm/amd/amdgpu/amdgpu_device.c:amdgpu_device_init` |
 
 孔径的映射特别值得看一眼，因为它最直观地体现了「BAR 是窗口」：
 
@@ -1321,7 +1321,7 @@ PSP（安全处理器）、UMP（统一内存）、NBIO（PCIe 接口）……
 ```
 
 `adev->gmc.aper_base` 就是 BAR0 的基址（见
-`drivers/gpu/drm/amd/amdgpu/gmc_v7_0.c:344`），
+`drivers/gpu/drm/amd/amdgpu/gmc_v7_0.c:gmc_v7_0_mc_init`），
 `ioremap_cache` 是可缓存映射，`ioremap_wc` 是 write-combining 映射。
 
 **为什么孔径要可缓存 / WC？** 因为 CPU 访问孔径 = 访问 VRAM，
@@ -1344,7 +1344,7 @@ WC 意味着写不会被写回内存，而是直接合并写进显存，
 其实在 amdgpu 上，**门铃区本身是显存里划出来的一块**，
 BAR2 是开在这块显存上的一个窗口。
 
-证据在显存分配器里（`drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c:679`）：
+证据在显存分配器里（`drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c:amdgpu_ttm_io_mem_reserve`）：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c:679-684
@@ -1385,9 +1385,9 @@ CPU 往槽位里写「队列序号」，GPU 收到后去取对应的命令。
 
 - **kernel doorbell**：内核自己用的（GFX 的 RING00/RING01、SDMA 队列）。
   数量由 `adev->doorbell.num_kernel_doorbells` 限定，
-  计算方式在 `drivers/gpu/drm/amd/amdgpu/amdgpu_doorbell_mgr.c:213-215`。
+  计算方式在 `drivers/gpu/drm/amd/amdgpu/amdgpu_doorbell_mgr.c:amdgpu_doorbell_init`。
   实际分配走 `amdgpu_doorbell_create_kernel_doorbells()`
-  （`drivers/gpu/drm/amd/amdgpu/amdgpu_doorbell_mgr.c:149`），
+  （`drivers/gpu/drm/amd/amdgpu/amdgpu_doorbell_mgr.c:amdgpu_doorbell_create_kernel_doorbells`），
   它在显存里申请一块 BO 并拿到内核虚拟地址 `adev->doorbell.cpu_addr`。
 - **user doorbell**：留给用户态进程的队列用。
 
@@ -1462,7 +1462,7 @@ DRM 为每个 buffer object 分配一段连续的、虚拟的偏移空间，
 - **安全**：用户态拿不到任何物理地址，也就无法绕过驱动去乱改内存。
 - **可移植**：偏移是 DRM 分配的，跨设备、跨进程都有统一语义。
 - **可复用**：同一个 BO 可以被多个进程 mmap，DRM 用
-  `drm_vma_node_is_allowed()`（`drivers/gpu/drm/drm_gem.c:1310` 附近）
+  `drm_vma_node_is_allowed()`（`drivers/gpu/drm/drm_gem.c:drm_vma_node_is_allowed` 附近）
   检查访问权限。
 
 反查的代码：
@@ -1477,7 +1477,7 @@ DRM 为每个 buffer object 分配一段连续的、虚拟的偏移空间，
 ```
 
 注意 `drm_gem_object_lookup_at_offset()` 的注释里那句说明
-（`drivers/gpu/drm/drm_gem.c:1292-1301`）：
+（`drivers/gpu/drm/drm_gem.c:drm_gem_object_lookup_at_offset`）：
 如果查到的对象引用计数已经是 0，说明它正在被销毁，必须当成无效。
 
 ### G1.6.3 落到 TTM：VM_PFNMAP
@@ -1534,7 +1534,7 @@ int ttm_bo_mmap_obj(struct vm_area_struct *vma, struct ttm_buffer_object *bo)
 用户态怎么拿到那个 VMA offset？amdgpu 提供了专门的 ioctl。
 
 第一条是 `AMDGPU_GEM_MMAP` ioctl，入口
-`amdgpu_gem_mmap_ioctl()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c:669`）：
+`amdgpu_gem_mmap_ioctl()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c:amdgpu_gem_mmap_ioctl`）：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c:647-677
@@ -1571,7 +1571,7 @@ int amdgpu_gem_mmap_ioctl(struct drm_device *dev, void *data,
 }
 ```
 
-`amdgpu_bo_mmap_offset()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_object.h:232`）
+`amdgpu_bo_mmap_offset()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_object.h:amdgpu_bo_mmap_offset`）
 就是把 BO 的 VMA 节点偏移取出来：
 
 ```c
@@ -1583,7 +1583,7 @@ static inline u64 amdgpu_bo_mmap_offset(struct amdgpu_bo *bo)
 ```
 
 第二条是读寄存器：`AMDGPU_INFO_READ_MMR_REG` ioctl，
-处理代码在 `drivers/gpu/drm/amd/amdgpu/amdgpu_kms.c:889`。
+处理代码在 `drivers/gpu/drm/amd/amdgpu/amdgpu_kms.c:amdgpu_info_ioctl`。
 用户态传一个寄存器偏移，内核用 `amdgpu_asic_read_register()` 读出来返回。
 
 **为什么读寄存器要走 ioctl，而不是让用户态直接 mmap BAR？**
@@ -1592,7 +1592,7 @@ static inline u64 amdgpu_bo_mmap_offset(struct amdgpu_bo *bo)
 1. **安全**。寄存器能改 GPU 的几乎所有状态。让用户态直接映射寄存器窗口，
    等于把 GPU 完全交到用户进程手里，任何越界写都是灾难。
    amdgpu 在映射代码里那句 `/* TODO: block userspace mapping of io register */`
-   （`drivers/gpu/drm/amd/amdgpu/amdgpu_device.c:3924`）
+   （`drivers/gpu/drm/amd/amdgpu/amdgpu_device.c:amdgpu_device_init`）
    就是这个意思——**当年就没打算放开，后来也没放开**。
 2. **需要上下文**。SRAM/MMR 读写的语义依 ASIC 而定，
    有的需要先切换时钟域、有的要走特殊通道。ioctl 让内核有机会做这些。
@@ -1614,7 +1614,7 @@ DRM / TTM 这一层把「BO 的物理页在哪」和「用户态的虚拟地址�
 这是虚拟内存的老把戏，GPU 只是把「页」换成了「显存的物理页」。
 
 VMA 偏移的分配也是同一个思路。`drm_vma_offset_add()`
-（`drivers/gpu/drm/drm_vma_manager.c:202`）：
+（`drivers/gpu/drm/drm_vma_manager.c:drm_vma_offset_add`）：
 
 ```c
 // drivers/gpu/drm/drm_vma_manager.c:202-217
@@ -1666,10 +1666,10 @@ MSI/MSI-X 的本质是「**写内存触发中断**」，所以它天然支持多
 
 驱动通过 `pci_alloc_irq_vectors()` 申请向量。
 
-这棵树里它住在
+它住在
 **`drivers/pci/msi/api.c`**（不是老路径 `drivers/pci/msi/msi.c`），
-实现在 `drivers/pci/msi/api.c:232`，真正干活的是
-`pci_alloc_irq_vectors_affinity()`（`drivers/pci/msi/api.c:252`）：
+入口是 `pci_alloc_irq_vectors`，真正干活的是
+`pci_alloc_irq_vectors_affinity()`（`drivers/pci/msi/api.c:pci_alloc_irq_vectors_affinity`）：
 
 ```c
 // drivers/pci/msi/api.c:267-296
@@ -1710,7 +1710,7 @@ MSI/MSI-X 的本质是「**写内存触发中断**」，所以它天然支持多
 MSI-X 不可用就退到 MSI，再不行退到 INTx。
 `pci_alloc_irq_vectors()` 的 `min_vecs` / `max_vecs` 是**向量数区间**。
 
-`__pci_enable_msix_range()`（`drivers/pci/msi/msi.c:803`）里有个关键约束：
+`__pci_enable_msix_range()`（`drivers/pci/msi/msi.c:__pci_enable_msix_range`）里有个关键约束：
 
 ```c
 // drivers/pci/msi/msi.c:826-842
@@ -1770,18 +1770,18 @@ int amdgpu_irq_add_domain(struct amdgpu_device *adev)
 ```
 
 `AMDGPU_MAX_IRQ_SRC_ID` = 0x100 = 256
-（`drivers/gpu/drm/amd/amdgpu/amdgpu_irq.h:33`），
+（`drivers/gpu/drm/amd/amdgpu/amdgpu_irq.h:AMDGPU_MAX_IRQ_SRC_ID`），
 所以这是一个 256 级的 linear domain。
 
 **注意一个容易搞错的地方**：`irq_domain_add_irq()` 这个 API
 **在这棵树里已经不存在了**。
 
 新代码用 `irq_domain_alloc_irqs()`
-（`include/linux/irqdomain.h:624`，转调 `__irq_domain_alloc_irqs()`
-在 `kernel/irq/irqdomain.c:1701`）
+（`include/linux/irqdomain.h:__irq_domain_alloc_irqs`，转调 `__irq_domain_alloc_irqs()`
+在 `kernel/irq/irqdomain.c:__irq_domain_alloc_irqs`）
 
 或者 `irq_create_mapping()`
-（`include/linux/irqdomain.h:498`，实现在 `kernel/irq/irqdomain.c:827`）。
+（`include/linux/irqdomain.h:irq_create_mapping`，实现在 `kernel/irq/irqdomain.c:irq_create_mapping_affinity`）。
 
 amdgpu 用的是后者，因为它要的是「按需映射某一个 src_id」：
 
@@ -1805,7 +1805,7 @@ unsigned int amdgpu_irq_create_mapping(struct amdgpu_device *adev, unsigned int 
 「GPU 一个队列一个中断向量」说法并不一样。
 
 很多资料说「GPU 每个队列一个中断向量」。在这棵树里，**amdgpu 不是这样做的**。
-`amdgpu_irq_init()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_irq.c:358`）的代码写得很明确：
+`amdgpu_irq_init()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_irq.c:amdgpu_irq_init`）的代码写得很明确：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_irq.c:363-393
@@ -1849,7 +1849,7 @@ unsigned int amdgpu_irq_create_mapping(struct amdgpu_device *adev, unsigned int 
   `/* we only need one vector */` 说得很直白。
 - `pci_irq_vector(adev->pdev, 0)`：用的是 **0 号向量**。
 - `request_irq(irq, amdgpu_irq_handler, IRQF_SHARED, ...)`
-  （`drivers/gpu/drm/amd/amdgpu/amdgpu_irq.c:396`）：
+  （`drivers/gpu/drm/amd/amdgpu/amdgpu_irq.c:amdgpu_irq_init`）：
   注册的处理器只有一个 `amdgpu_irq_handler`。
 
 **那么十几个队列的中断去哪了？**
@@ -1859,7 +1859,7 @@ unsigned int amdgpu_irq_create_mapping(struct amdgpu_device *adev, unsigned int 
 写进一块**主机可见的内存环**里；CPU 收到那唯一的一个 MSI-X 中断后，
 去读这个环，把里面的 IV 逐条分发到对应的 IP 块。
 
-IH 环的结构在 `drivers/gpu/drm/amd/amdgpu/amdgpu_ih.h:53`：
+IH 环的结构在 `drivers/gpu/drm/amd/amdgpu/amdgpu_ih.h:amdgpu_ih_ring`：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_ih.h:53-72
@@ -1908,7 +1908,7 @@ static irqreturn_t amdgpu_irq_handler(int irq, void *arg)
 }
 ```
 
-然后 `amdgpu_ih_process()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ih.c:209`）
+然后 `amdgpu_ih_process()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ih.c:amdgpu_ih_process`）
 逐条取 IV，交给 `amdgpu_irq_dispatch()`：
 
 ```c
@@ -1937,7 +1937,7 @@ static irqreturn_t amdgpu_irq_handler(int irq, void *arg)
 > 两个字段做的软件解复用。**
 
 那 `client_id` 和 `src_id` 怎么把「哪个队列」区分出来的？
-靠的是 `enum amdgpu_cp_irq`（`drivers/gpu/drm/amd/amdgpu/amdgpu.h:336-348`）：
+靠的是 `enum amdgpu_cp_irq`（`drivers/gpu/drm/amd/amdgpu/amdgpu.h:amdgpu_cp_irq`）：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu.h:336-349
@@ -1967,7 +1967,7 @@ EOP（End Of Packet）中断就是按 pipe 报的，
 这是典型的 **interrupt coalescing**（中断合并）：
 把多个小事件合并成一次中断，减少中断风暴。
 
-`amdgpu_irq_add_id()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_irq.c:476`）
+`amdgpu_irq_add_id()`（`drivers/gpu/drm/amd/amdgpu/amdgpu_irq.c:amdgpu_irq_add_id`）
 就是把一个 IP 块的中断源注册到这张分发表上：
 
 ```c
@@ -2015,7 +2015,7 @@ EOP（End Of Packet）中断就是按 pipe 报的，
 
 而且驱动往往还要在中断上下文里做很轻的事（置一个位、唤醒等待者），
 把它推迟到 work 里处理更划算 —— 注意 `amdgpu_irq_init()` 里那五个
-`INIT_WORK`（`drivers/gpu/drm/amd/amdgpu/amdgpu_irq.c:383-387`）。
+`INIT_WORK`（`drivers/gpu/drm/amd/amdgpu/amdgpu_irq.c:INIT_WORK`）。
 
 ih1 / ih2 / ih_soft / ih_psp / ih_ualink 这五个 IH 环各自有独立的 work，
 处理被推迟到进程上下文。
@@ -2058,21 +2058,21 @@ ACP（音频协处理器）、PSP、UCSI 等，各占各的行。
 - **linear（线性域）**：hwirq 就是 0..N 的连续编号，和硬件编号一一对应，
   映射关系存在一张数组里。amdgpu 用的就是这种：
   `irq_domain_create_linear(NULL, AMDGPU_MAX_IRQ_SRC_ID, ...)`
-  （`drivers/gpu/drm/amd/amdgpu/amdgpu_irq.c:837`），256 级。
+  （`drivers/gpu/drm/amd/amdgpu/amdgpu_irq.c:amdgpu_irq_add_domain`），256 级。
   好处是查表 O(1)；代价是域的大小在创建时定死了。
 - **hierarchical（层级域）**：hwirq 被拆成若干段（segment），每段再往下细分。
   适合「中断号很多、需要按组分配」的场景，比如 PCIe switch 后面的设备。
 
 linear 域有一个副作用值得记住：**没被使用的 src_id 也占掉一个槽位**，
 只是不占 Linux 的 virq —— 因为 virq 是懒创建的
-（`irq_create_mapping()`，`include/linux/irqdomain.h:498`）。
+（`irq_create_mapping()`，`include/linux/irqdomain.h:irq_create_mapping`）。
 所以一个 256 级的域，实际用到的 virq 可能只有十几个。
 
 **那 virq 到底是谁的？** virq 就是 Linux 的中断号，
 `/proc/interrupts` 里显示的就是它。
 
 `generic_handle_domain_irq(adev->irq.domain, src_id)`
-（`drivers/gpu/drm/amd/amdgpu/amdgpu_irq.c:558`）的作用是：
+（`drivers/gpu/drm/amd/amdgpu/amdgpu_irq.c:amdgpu_irq_dispatch`）的作用是：
 把硬件的这个 src_id 翻译成 virq，再调用注册在这个 virq 上的处理函数。
 
 换句话说，**GPU 既是一个 PCI 设备，又是一个中断控制器**，
@@ -2091,8 +2091,8 @@ MSI-X 在设备里有一张表，每个表项 16 字节，格式是：
 | 12 | 4 | Vector Control（bit0 = mask，置 1 表示屏蔽这个向量） |
 
 表项数量写死在设备的能力位里（`PCI_MSIX_FLAGS_QSIZE`，
-`include/uapi/linux/pci_regs.h:333`，掩码 `0x07FF`，即最多 2048 个）。
-内核读它的代码是 `pci_msix_vec_count()`（`drivers/pci/msi/api.c:70`）：
+`include/uapi/linux/pci_regs.h:PCI_MSIX_FLAGS_QSIZE`，掩码 `0x07FF`，即最多 2048 个）。
+内核读它的代码是 `pci_msix_vec_count()`（`drivers/pci/msi/api.c:pci_msix_vec_count`）：
 
 ```c
 // drivers/pci/msi/api.c:70-79
@@ -2134,7 +2134,7 @@ PCI 设备的电源状态分 D0（工作）、D1、D2、D3hot、D3cold。
 D3cold 意味着「设备主电被切断了」——**这时候 BAR 完全不可访问**。
 
 进入 D3cold 的代码在 `__pci_set_power_state()`
-（`drivers/pci/pci.c:1571`）：
+（`drivers/pci/pci.c:__pci_set_power_state`）：
 
 ```c
 // drivers/pci/pci.c:1604-1617
@@ -2159,14 +2159,14 @@ D3hot 是「主电还在、时钟可能停了」，D3cold 是「主电断了」�
 必须一级一级降。这个顺序约束在 `pci_set_low_power_state()` 里实现。
 
 驱动侧的入口是 **runtime PM**。PCI 核心提供了
-`pci_pm_runtime_suspend()`（`drivers/pci/pci-driver.c:1377`）、
-`pci_pm_runtime_resume()`（`drivers/pci/pci-driver.c:1434`）。
+`pci_pm_runtime_suspend()`（`drivers/pci/pci-driver.c:pci_pm_runtime_suspend`）、
+`pci_pm_runtime_resume()`（`drivers/pci/pci-driver.c:pci_pm_runtime_resume`）。
 
-`pci_pm_runtime_idle()`（`drivers/pci/pci-driver.c:1464`），
-挂在 `pci_dev_pm_ops`（`drivers/pci/pci-driver.c:1482`）上。
+`pci_pm_runtime_idle()`（`drivers/pci/pci-driver.c:pci_pm_runtime_idle`），
+挂在 `pci_dev_pm_ops`（`drivers/pci/pci-driver.c:pci_dev_pm_ops`）上。
 
 GPU 驱动一般用 `pm_runtime_get_sync()` / `pm_runtime_put_autosuspend()` 包裹每一次
-寄存器访问。看 amdgpu 的中断处理器（`drivers/gpu/drm/amd/amdgpu/amdgpu_irq.c:235`），
+寄存器访问。看 amdgpu 的中断处理器（`drivers/gpu/drm/amd/amdgpu/amdgpu_irq.c:amdgpu_irq_handler`），
 里面有一句：
 
 ```c
@@ -2189,8 +2189,8 @@ GPU 驱动一般用 `pm_runtime_get_sync()` / `pm_runtime_put_autosuspend()` 包
 
 FLR 的实现分两层：PCIe 规范的「写一个寄存器触发」，
 和「走 CFG 空间的 FLR 能力位」。内核里的入口是 `pcie_flr()`
-（`drivers/pci/pci.c:4441`）和 `pcie_reset_flr()`
-（`drivers/pci/pci.c:4484`），能力位是 `PCI_EXP_DEVCTL_BCR_FLR`。
+（`drivers/pci/pci.c:pcie_flr`）和 `pcie_reset_flr()`
+（`drivers/pci/pci.c:pcie_reset_flr`），能力位是 `PCI_EXP_DEVCTL_BCR_FLR`。
 
 **FLR 什么时候用？**
 
@@ -2199,7 +2199,7 @@ FLR 的实现分两层：PCIe 规范的「写一个寄存器触发」，
 - **GPU reset 的一种实现**：某些 ASIC 支持通过 FLR 触发内部复位。
 
 amdgpu 里 FLR 出现在虚拟化路径上，`amdgpu_virt_pre_reset()`
-（`drivers/gpu/drm/amd/amdgpu/amdgpu_virt.c:1301`）里
+（`drivers/gpu/drm/amd/amdgpu/amdgpu_virt.c:amdgpu_sriov_vf_mode`）里
 能看到驱动把 MP1 状态机置到 `PP_MP1_STATE_FLR`。
 
 **FLR 和「GPU reset」不是一回事**，这点要分清：
@@ -2218,9 +2218,9 @@ GPU 挂死（Xid、RAS 错误、MMIO fault）之后，
 amdgpu 为此建了一套框架。
 
 **框架的入口**是 `amdgpu_device_gpu_recover()`
-（`drivers/gpu/drm/amd/amdgpu/amdgpu_device.c:5737`），
+（`amdgpu_device.c:amdgpu_device_gpu_recover`），
 它最终会调到 `amdgpu_reset_perform_reset()`
-（`drivers/gpu/drm/amd/amdgpu/amdgpu_reset.c:250`）：
+（`drivers/gpu/drm/amd/amdgpu/amdgpu_reset.c:amdgpu_reset_perform_reset`）：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_reset.c:250-268
@@ -2250,15 +2250,15 @@ int amdgpu_reset_perform_reset(struct amdgpu_device *adev,
 1. `get_reset_handler()`：根据 reset 的**来源**（`reset_context->src`）
    选出合适的复位策略。不同来源用不同的复位方法
    （`AMD_RESET_METHOD_MODE1` 还是 `AMD_RESET_METHOD_MODE2`，
-   定义在 `drivers/gpu/drm/amd/amdgpu/amdgpu_reset.h:49` 附近）。
+   定义在 `drivers/gpu/drm/amd/amdgpu/amdgpu_reset.h:AMDGPU_RESET_SRCS` 附近）。
 2. `perform_reset()`：真正执行复位。
 3. `restore_hwcontext()`：把软件状态重新推给硬件（队列、上下文、时钟……）。
 
 复位框架的初始化在 `amdgpu_reset_init()`
-（`drivers/gpu/drm/amd/amdgpu/amdgpu_reset.c:181`），
-由 `amdgpu_device_init()` 调用（`drivers/gpu/drm/amd/amdgpu/amdgpu_device.c:4053`）。
+（`drivers/gpu/drm/amd/amdgpu/amdgpu_reset.c:amdgpu_reset_init`），
+由 `amdgpu_device_init()` 调用（`drivers/gpu/drm/amd/amdgpu/amdgpu_device.c:amdgpu_device_init`）。
 
-**复位来源**枚举在 `drivers/gpu/drm/amd/amdgpu/amdgpu_reset.h:39-47`：
+**复位来源**枚举在 `drivers/gpu/drm/amd/amdgpu/amdgpu_reset.h:AMDGPU_RESET_SRCS`：
 
 | 来源 | 含义 |
 | --- | --- |
@@ -2295,7 +2295,7 @@ RAS 报致命错误时，走的是和普通作业超时一样的恢复通道，
 
 上面 `reset_context.src = AMDGPU_RESET_SRC_RAS;` 标记了来源，
 最后调到 `amdgpu_device_gpu_recover(ras->adev, NULL, &reset_context);`
-（`drivers/gpu/drm/amd/amdgpu/amdgpu_ras.c:2832`）。
+（`drivers/gpu/drm/amd/amdgpu/amdgpu_ras.c:amdgpu_ras_do_recovery`）。
 
 **所以「Xid 类错误 ↔ reset」这个关系，在开源树里的准确表述是**：
 
@@ -2304,24 +2304,24 @@ RAS 报致命错误时，走的是和普通作业超时一样的恢复通道，
 > → `amdgpu_reset_perform_reset()` 按来源选策略 → 复位 → 恢复上下文。
 
 复位方式的选择见 `amdgpu_reset_get_desc()`
-（`drivers/gpu/drm/amd/amdgpu/amdgpu_reset.c:325`），
+（`drivers/gpu/drm/amd/amdgpu/amdgpu_reset.c:amdgpu_reset_get_desc`），
 `AMDGPU_RAS_GPU_RESET_MODE1_RESET` / `MODE2_RESET`
 
-（`drivers/gpu/drm/amd/amdgpu/amdgpu_ras.h:392-393`）说明
+（`drivers/gpu/drm/amd/amdgpu/amdgpu_ras.h:AMDGPU_RAS_GPU_RESET_MODE2_RESET`）说明
 **连 RAS 错误本身都有两种复位强度**。
 
 ### G1.8.5 PCIe 错误恢复回调
 
 还有一层：PCIe 层面的错误（AER）也会触发恢复。
 内核通过 `struct pci_error_handlers` 让驱动挂钩四个回调。
-amdgpu 的注册在 `drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c:3182`：
+amdgpu 的注册在 `drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c:amdgpu_pci_err_handler`：
 
 | 回调 | 何时被调用 | amdgpu 的实现 |
 | --- | --- | --- |
-| `error_detected` | PCI 总线错误被检测到 | `amdgpu_pci_error_detected`（`amdgpu_device.c:6208`） |
-| `mmio_enabled` | MMIO 解码被重新打开 | `amdgpu_pci_mmio_enabled`（`amdgpu_device.c:6271`） |
-| `slot_reset` | 插槽被复位 | `amdgpu_pci_slot_reset`（`amdgpu_device.c:6296`） |
-| `err_handler` | 汇总 | `amdgpu_pci_err_handler`（`amdgpu_drv.c:3182`） |
+| `error_detected` | PCI 总线错误被检测到 | `amdgpu_pci_error_detected`（`amdgpu_device.c:amdgpu_pci_error_detected`） |
+| `mmio_enabled` | MMIO 解码被重新打开 | `amdgpu_pci_mmio_enabled`（`amdgpu_device.c:amdgpu_pci_mmio_enabled`） |
+| `slot_reset` | 插槽被复位 | `amdgpu_pci_slot_reset`（`amdgpu_device.c:amdgpu_pci_slot_reset`） |
+| `err_handler` | 汇总 | `amdgpu_pci_err_handler`（`amdgpu_drv.c:amdgpu_pci_err_handler`） |
 
 这套机制处理的是「PCIe 总线本身出错」的情况
 （比如 GPU 从 PCIe 插槽里物理松动了一下又插回去了）。
@@ -2354,7 +2354,7 @@ GPU 的省电不只有 D3cold 一个层次，实际上有好几层可以同时�
 
 这就是为什么 GPU 驱动的寄存器访问路径上到处都有
 `amdgpu_device_skip_hw_access()` 这样的检查
-（`drivers/gpu/drm/amd/amdgpu/amdgpu_device.c:909`）：
+（`drivers/gpu/drm/amd/amdgpu/amdgpu_device.c:amdgpu_device_skip_hw_access`）：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_device.c:908-912
@@ -2371,7 +2371,7 @@ bool amdgpu_device_skip_hw_access(struct amdgpu_device *adev)
 
 **SRBM 软复位**能只复位一个 IP 块而不动整颗 GPU，
 比如复位一个挂死的 SDMA 引擎，而不用把整张卡重启。
-相关代码在 `drivers/gpu/drm/amd/amdgpu/gfx_v7_0.c:4537` 的
+相关代码在 `drivers/gpu/drm/amd/amdgpu/gfx_v7_0.c:gfx_v7_0_soft_reset` 的
 `gfx_v7_0_soft_reset()`：
 
 ```c
@@ -2596,7 +2596,7 @@ lspci -k -s 01:00.0
 ### G1.10.9 把这一篇的结论在启动日志里对一遍
 
 amdgpu 初始化时会打印寄存器窗口的基址和大小，
-这两行正是 `drivers/gpu/drm/amd/amdgpu/amdgpu_device.c:3940-3943` 打出来的：
+这两行正是 `drivers/gpu/drm/amd/amdgpu/amdgpu_device.c:amdgpu_device_init` 打出来的：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_device.c:3940-3943
@@ -2629,9 +2629,9 @@ amdgpu 0000:01:00.0: register mmio size: 2097152
 dmesg | grep -iE "using MSI|irq initialized"
 ```
 
-对应 `drivers/gpu/drm/amd/amdgpu/amdgpu_irq.c:380` 的
+对应 `drivers/gpu/drm/amd/amdgpu/amdgpu_irq.c:amdgpu_irq_init` 的
 `dev_dbg(adev->dev, "using MSI/MSI-X.\n");` 和
-`drivers/gpu/drm/amd/amdgpu/amdgpu_irq.c:405` 的
+`amdgpu_irq_init` 的
 `dev_dbg(adev->dev, "irq initialized.\n");`。
 
 **如果「using MSI」那行没出现，说明 MSI 没使能成功，驱动退回了 INTx** ——
@@ -2641,13 +2641,13 @@ dmesg | grep -iE "using MSI|irq initialized"
 
 | 日志片段 | 来自 | 说明 |
 | --- | --- | --- |
-| `register mmio base/size` | `amdgpu_device.c:3940-3943` | 内核用的寄存器窗口在哪 |
-| `using MSI/MSI-X.` | `amdgpu_irq.c:380` | 中断走的是 MSI/MSI-X 还是 INTx |
-| `irq initialized.` | `amdgpu_irq.c:405` | 中断装好了 |
-| `Failed to alloc msi vectors` | `amdgpu_irq.c:374` | 向量申请失败，驱动会退回 probe 失败 |
-| `BAR %d: can't reserve %pR` | `drivers/pci/pci.c:3923` | BAR 占用失败，**通常说明另一个驱动抢了同一段资源** |
-| `%s %pR: can't assign; no space` | `drivers/pci/setup-res.c:405` | 地址分配失败（总线空间不够） |
-| `%s %pR: failed to assign` | `drivers/pci/setup-res.c:410` | 彻底分配不出来 |
+| `register mmio base/size` | `drivers/gpu/drm/amd/amdgpu/amdgpu_device.c:amdgpu_device_init` | 内核用的寄存器窗口在哪 |
+| `using MSI/MSI-X.` | `drivers/gpu/drm/amd/amdgpu/amdgpu_irq.c:amdgpu_irq_init` | 中断走的是 MSI/MSI-X 还是 INTx |
+| `irq initialized.` | 同上 | 中断装好了 |
+| `Failed to alloc msi vectors` | 同上 | 向量申请失败，驱动会退回 probe 失败 |
+| `BAR %d: can't reserve %pR` | `drivers/pci/pci.c:__pci_request_region` | BAR 占用失败，**通常说明另一个驱动抢了同一段资源** |
+| `%s %pR: can't assign; no space` | `drivers/pci/setup-res.c:pci_assign_resource` | 地址分配失败（总线空间不够） |
+| `%s %pR: failed to assign` | 同上 | 彻底分配不出来 |
 | `register mmio base` 之后没有别的 | — | probe 在映射之后失败，去看紧跟着的 `dev_err` |
 | `GPU reset` / `reset domain` 相关 | `amdgpu_reset.c` | GPU 被复位了，去找触发源（RAS / JOB / USER） |
 | `page fault` / `MMIO` 相关 | `amdgpu_ras.c` | 硬件级错误，RAS 上报了 |
@@ -2676,8 +2676,8 @@ dmesg | grep -iE "using MSI|irq initialized"
    BAR0 上的显存孔径是通往 VRAM 的窗口，VRAM 本身是芯片上的 DRAM。
 
 2. **地址分配和资源占用是两件事。**
-   `pci_assign_resource()`（`drivers/pci/setup-res.c:378`）决定地址放哪；
-   `pci_request_regions()`（`drivers/pci/pci.c:4045`）声明所有权。
+   `pci_assign_resource()`（`drivers/pci/setup-res.c:pci_assign_resource`）决定地址放哪；
+   `pci_request_regions()`（`drivers/pci/pci.c:pci_request_regions`）声明所有权。
 
 3. **`ioremap` 和 `pci_iomap` 不是替代关系。**
    前者是裸映射，后者知道 PCI 设备、能自动区分 IO/内存空间、
@@ -2692,24 +2692,24 @@ dmesg | grep -iE "using MSI|irq initialized"
    `rmb()` 保证「读到新指针后数据已就位」。
 
 6. **一个 BAR 切给十几个 IP 块，靠的是「一次映射 + 段内偏移」。**
-   `adev->rmmio` 是整块 BAR 的映射（`amdgpu_device.c:3936`），
+   `adev->rmmio` 是整块 BAR 的映射（`amdgpu_device.c:amdgpu_device_init`），
    `adev->reg_offset[hwip][inst][seg]` 是各段的偏移
-   （`amdgpu_discovery.c:2017`，来自 IP-discovery 固件）。
+   （`amdgpu_discovery.c:amdgpu_discovery_reg_base_init`，来自 IP-discovery 固件）。
 
 7. **用户态 mmap 的 offset 是 DRM 分配的 VMA 偏移，不是物理地址也不是 BAR 地址。**
-   `drm_gem_mmap()`（`drivers/gpu/drm/drm_gem.c:1379`）→
+   `drm_gem_mmap()`（`drivers/gpu/drm/drm_gem.c:drm_gem_mmap`）→
    `drm_gem_object_lookup_at_offset()` 反查 BO →
-   `ttm_bo_mmap_obj()`（`drivers/gpu/drm/ttm/ttm_bo_vm.c:489`）设上 `VM_PFNMAP`。
+   `ttm_bo_mmap_obj()`（`drivers/gpu/drm/ttm/ttm_bo_vm.c:ttm_bo_mmap_obj`）设上 `VM_PFNMAP`。
 
-8. **这棵树里的 amdgpu 只申请一个 MSI-X 向量**（`amdgpu_irq.c:372`）。
+8. **这棵树里的 amdgpu 只申请一个 MSI-X 向量**（`amdgpu_irq.c:amdgpu_irq_init`）。
    队列级区分在 GPU 内部用 IH 环 + `client_id`/`src_id` 做软件解复用，
-   粒度是「通道」而不是「队列」（`enum amdgpu_cp_irq`，`amdgpu.h:336`）。
+   粒度是「通道」而不是「队列」（`enum amdgpu_cp_irq`，`amdgpu.h:amdgpu_cp_irq`）。
    数 `/proc/interrupts` 里 GPU 的行数，就知道你机器上是哪种模型。
 
 9. **GPU 挂死之后谁决定 reset。**
    RAS（AMD 的说法，对应 NVIDIA 闭源驱动里的 Xid）→ 设置 reset 来源 →
    `amdgpu_device_gpu_recover()` → `amdgpu_reset_perform_reset()`
-   （`amdgpu_reset.c:250`）按来源选策略 → 复位 → 恢复上下文。
+   （`amdgpu_reset.c:amdgpu_reset_perform_reset`）按来源选策略 → 复位 → 恢复上下文。
 
 下一篇开始，我们会把视角抬高一层：这些 BAR、这些中断向量、
 这些显存窗口，在 DRM 这一层是怎么被组织成「一个能用的图形设备」的。

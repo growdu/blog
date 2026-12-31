@@ -127,10 +127,10 @@ Linux 内核里**没有「线程」这个独立概念**：
 
 | 文件 | 干什么 |
 | --- | --- |
-| `include/linux/sched.h` | `struct task_struct`（`:836`）—— 进程的全貌 |
-| `include/linux/mm_types.h` | `struct mm_struct`（`:1214`）、`struct vm_area_struct` —— 内存的全貌 |
-| `include/linux/fs.h` | `struct file`（`:1258`）、`struct file_operations`（`:1923`）—— 文件的全貌 |
-| `include/linux/blk_types.h` | `struct bio`（`:210`）—— 块 I/O 的全貌 |
+| `include/linux/sched.h` | `struct task_struct` —— 进程的全貌 |
+| `include/linux/mm_types.h` | `struct mm_struct`、`struct vm_area_struct` —— 内存的全貌 |
+| `include/linux/fs.h` | `struct file`、`struct file_operations` —— 文件的全貌 |
+| `include/linux/blk_types.h` | `struct bio` —— 块 I/O 的全貌 |
 | `init/main.c` | `start_kernel` → `rest_init` → `kernel_init`，启动的骨架 |
 | `kernel/sched/core.c` | 调度器的核心，1 万多行 |
 | `mm/memory.c` | 缺页处理、fork 的内存复制，核心中的核心 |
@@ -359,14 +359,14 @@ perf report
 
 | 断点 | 位置 | 看什么 |
 | --- | --- | --- |
-| `do_syscall_64` | `arch/x86/entry/syscall_64.c:84` | 系统调用分派点 |
-| `vfs_write` | `fs/read_write.c:647` | 进 VFS |
-| `ksys_write` | `fs/read_write.c:708` | fd 解析成 `struct file` |
+| `do_syscall_64` | `arch/x86/entry/syscall_64.c:do_syscall_64` | 系统调用分派点 |
+| `vfs_write` | `fs/read_write.c:vfs_write` | 进 VFS |
+| `ksys_write` | `fs/read_write.c:ksys_write` | fd 解析成 `struct file` |
 | `ext4_file_write_iter` | `fs/ext4/file.c` | 进具体文件系统 |
 | `iomap_write_iter` | `fs/iomap/buffered-io.c` | 拷进页缓存、标脏 |
 | `submit_bio` | `block/blk-core.c` | 交给块层 |
 | `blk_mq_dispatch_rq_list` | `block/blk-mq.c` | 派发给驱动 |
-| `struct task_struct` | `include/linux/sched.h:836` | 想看「当前是谁在跑」时 |
+| `struct task_struct` | `include/linux/sched.h:task_struct` | 想看「当前是谁在跑」时 |
 
 ```text
 (gdb) set pagination off
@@ -384,37 +384,37 @@ perf report
 
 | 老文章里通常这么写 | 现在（本树 `v7.4.0-rc3`）实际是 |
 | --- | --- |
-| `system_call` / `system_call_fastpath` 宏 | **没有了**。入口是 `arch/x86/entry/entry_64.S` 的 `entry_SYSCALL_64`（`:87`） |
-| `sys_call_table` 数组 | **还在，但不管分发**（`arch/x86/entry/syscall_64.c:29`），只剩 `kernel/trace/trace_syscalls.c:1346` 一处引用；真正的分发是 `x64_sys_call`（`:37`）那个 `switch` |
-| `vfs_iter_write` 在 `write()` 路径上 | **不是**。`write()` 走 `vfs_write`（`fs/read_write.c:647`）→ `new_sync_write`（`:565`）→ `f_op->write_iter`；`vfs_iter_write`（`:940`）只服务 `writev` 那类带迭代器的路径 |
-| `do_syscall_64` 自己读 `regs->orig_ax` 取号 | 取号挪到了**通用代码**里（`include/linux/entry-common.h:151` 的 `syscall_get_nr`），`do_syscall_64` 现在把 `nr` 当参数收 |
-| `handle_mm_fault` 一把梭 | 现在拆成 `handle_mm_fault`（`mm/memory.c:6949`）/ `__handle_mm_fault`（`:6714`） |
-| `mm->map` 是红黑树 `rb_root` | 现在是 **maple tree**：`mm->mm_mt`（`include/linux/mm_types.h:1231`） |
-| `do_signal` | 改名 `get_signal`（`kernel/signal.c:2877`） |
-| `send_signal` | 改名 `send_signal_locked`（`kernel/signal.c:1207`） |
-| `copy_process` 在 `fs/fork.c` | 搬到 `kernel/fork.c:2029`；入口是 `kernel_clone`（`:2744`），`do_fork` **已删除** |
-| `struct task_struct` 在 `include/linux/sched/task.h` | 实际在 `include/linux/sched.h:836` |
-| `load_balance` / `find_busiest_cgroup` / `migrate_tasks` | **全没了**。`kernel/sched/balance.c` 不存在，改成 `sched_balance_domains`（`kernel/sched/fair.c:14261`） |
-| CFS 按 `vruntime` 最小挑任务、`cfs_rq->min_vruntime` 作基准 | 公平调度器已是 **EEVDF**：按 eligibility + `deadline` 挑（`kernel/sched/fair.c:1130`），`cfs_rq` 里没有 `min_vruntime`；`sched_slice()` 也不存在了 |
-| `kernel/sched/switch.c` 里的 `context_switch` | 合并进 `kernel/sched/core.c:5525` |
-| `tick_sched_handle_tick`（`kernel/sched/time.c`） | 改名 `tick_sched_handle`（`kernel/time/tick-sched.c:275`）；`kernel/sched/time.c` **不存在** |
-| `__alloc_pages` / `___alloc_pages` | 改名 `__alloc_pages_noprof`（`mm/page_alloc.c:5527`）/ `__alloc_frozen_pages_noprof`（`:5437`） |
+| `system_call` / `system_call_fastpath` 宏 | **没有了**。入口是 `arch/x86/entry/entry_64.S` 的 `entry_SYSCALL_64` |
+| `sys_call_table` 数组 | **还在，但不管分发**（`arch/x86/entry/syscall_64.c:sys_call_table`），只剩 `kernel/trace/trace_syscalls.c:arch_syscall_addr` 一处引用；真正的分发是 `x64_sys_call` 那个 `switch` |
+| `vfs_iter_write` 在 `write()` 路径上 | **不是**。`write()` 走 `vfs_write`（`fs/read_write.c:vfs_write`）→ `new_sync_write` → `f_op->write_iter`；`vfs_iter_write` 只服务 `writev` 那类带迭代器的路径 |
+| `do_syscall_64` 自己读 `regs->orig_ax` 取号 | 取号挪到了**通用代码**里（`include/linux/entry-common.h:syscall_get_nr`），`do_syscall_64` 现在把 `nr` 当参数收 |
+| `handle_mm_fault` 一把梭 | 现在拆成 `handle_mm_fault`（`mm/memory.c:handle_mm_fault`）/ `__handle_mm_fault` |
+| `mm->map` 是红黑树 `rb_root` | 现在是 **maple tree**：`mm->mm_mt`（`include/linux/mm_types.h:mm_mt`） |
+| `do_signal` | 改名 `get_signal`（`kernel/signal.c:get_signal`） |
+| `send_signal` | 改名 `send_signal_locked`（`kernel/signal.c:send_signal_locked`） |
+| `copy_process` 在 `fs/fork.c` | 搬到 `kernel/fork.c:copy_process`；入口是 `kernel_clone`，`do_fork` **已删除** |
+| `struct task_struct` 在 `include/linux/sched/task.h` | 实际在 `include/linux/sched.h:task_struct` |
+| `load_balance` / `find_busiest_cgroup` / `migrate_tasks` | **全没了**。`kernel/sched/balance.c` 不存在，改成 `sched_balance_domains`（`kernel/sched/fair.c:sched_balance_domains`） |
+| CFS 按 `vruntime` 最小挑任务、`cfs_rq->min_vruntime` 作基准 | 公平调度器已是 **EEVDF**：按 eligibility + `deadline` 挑（`kernel/sched/fair.c:pick_eevdf`），`cfs_rq` 里没有 `min_vruntime`；`sched_slice()` 也不存在了 |
+| `kernel/sched/switch.c` 里的 `context_switch` | 合并进 `kernel/sched/core.c:context_switch` |
+| `tick_sched_handle_tick`（`kernel/sched/time.c`） | 改名 `tick_sched_handle`（`kernel/time/tick-sched.c:tick_sched_handle`）；`kernel/sched/time.c` **不存在** |
+| `__alloc_pages` / `___alloc_pages` | 改名 `__alloc_pages_noprof`（`mm/page_alloc.c:__alloc_pages_noprof`）/ `__alloc_frozen_pages_noprof` |
 | per-CPU 分配在 `mm/page_alloc.c` | 拆到了 `mm/percpu.c`（3392 行） |
-| `__vm_area_allocate` | 改名 `vm_area_alloc`（`mm/vma_init.c:32`）；`mm/vma.c`、`mm/vma_exec.c` 是新拆出来的文件 |
-| `do_mmap_pgo` | 现在是 `do_mmap`（`mm/mmap.c:338`）→ `mmap_region`（`mm/vma.c:3147`） |
-| `load_elf_binary` 在 `fs/exec.c` | 在 `fs/binfmt_elf.c:829` |
-| `copy_thread` 在 `arch/x86/kernel/process_64.c` | 搬到了 `arch/x86/kernel/process.c:170`（`process_64.c` 还在，只是换了内容） |
+| `__vm_area_allocate` | 改名 `vm_area_alloc`（`mm/vma_init.c:vm_area_alloc`）；`mm/vma.c`、`mm/vma_exec.c` 是新拆出来的文件 |
+| `do_mmap_pgo` | 现在是 `do_mmap`（`mm/mmap.c:do_mmap`）→ `mmap_region`（`mm/vma.c:mmap_region`） |
+| `load_elf_binary` 在 `fs/exec.c` | 在 `fs/binfmt_elf.c:load_elf_binary` |
+| `copy_thread` 在 `arch/x86/kernel/process_64.c` | 搬到了 `arch/x86/kernel/process.c:copy_thread`（`process_64.c` 还在，只是换了内容） |
 | `blk_mq` 之前的 `generic_make_request` | 早就是 `submit_bio` 一条路了 |
-| `->write` / `->read` 文件操作接口 | **还在**（`include/linux/fs.h:1928`），但只是兼容路径；VFS 优先走 `->write_iter`（`fs/read_write.c:664`） |
-| `mm_init()` / `init/mm.c` | **没了**。现在是 `mm_core_init_early()`（`mm/mm_init.c:2681`）→ `mm_core_init()`（`:2698`） |
-| `mem_map_init` | 改名 `memmap_init`（`mm/mm_init.c:996`） |
-| `setup_boot_cpu_data()` | 改名 `early_identify_cpu(&boot_cpu_data)`（`arch/x86/kernel/cpu/common.c:1930`） |
-| `page_alloc_init` | 改名 `page_alloc_init_late`（`mm/mm_init.c:2295`）/ `page_alloc_init_cpuhp`（`mm/page_alloc.c:6558`） |
-| `setup_per_cpu_pages` | 改名 `setup_per_cpu_pageset`（`mm/page_alloc.c:6429`） |
-| `calibrate_delay()` 在 `arch/x86/kernel/tsc.c` | **通用化**了，在 `init/calibrate.c:277`（x86 用 `GENERIC_CALIBRATE_DELAY`） |
-| `apic_init()` | 改名 `apic_setup_apic_calls`（`arch/x86/kernel/apic/init.c:83`） |
-| `enable_sched_clock_irq()` | 改名 `enable_sched_clock_irqtime`（`kernel/sched/cputime.c:31`） |
-| `kernel_execve` 在 `init/main.c` | 在 **`fs/exec.c:1966`** |
+| `->write` / `->read` 文件操作接口 | **还在**（`include/linux/fs.h:file_operations`），但只是兼容路径；VFS 优先走 `->write_iter` |
+| `mm_init()` / `init/mm.c` | **没了**。现在是 `mm_core_init_early()`（`mm/mm_init.c:mm_core_init_early`）→ `mm_core_init()` |
+| `mem_map_init` | 改名 `memmap_init`（`mm/mm_init.c:memmap_init`） |
+| `setup_boot_cpu_data()` | 改名 `early_identify_cpu(&boot_cpu_data)`（`arch/x86/kernel/cpu/common.c:early_identify_cpu`） |
+| `page_alloc_init` | 改名 `page_alloc_init_late`（`mm/mm_init.c:page_alloc_init_late`）/ `page_alloc_init_cpuhp`（`mm/page_alloc.c:page_alloc_init_cpuhp`） |
+| `setup_per_cpu_pages` | 改名 `setup_per_cpu_pageset`（`mm/page_alloc.c:setup_per_cpu_pageset`） |
+| `calibrate_delay()` 在 `arch/x86/kernel/tsc.c` | **通用化**了，在 `init/calibrate.c:calibrate_delay`（x86 用 `GENERIC_CALIBRATE_DELAY`） |
+| `apic_init()` | 改名 `apic_setup_apic_calls`（`arch/x86/kernel/apic/init.c:apic_setup_apic_calls`） |
+| `enable_sched_clock_irq()` | 改名 `enable_sched_clock_irqtime`（`kernel/sched/cputime.c:enable_sched_clock_irqtime`） |
+| `kernel_execve` 在 `init/main.c` | 在 **`fs/exec.c:kernel_execve`** |
 
 > 这张表只是开头。**每章末尾都会带一张本章相关的对照表** ——
 > 读内核最费时间的往往不是「看不懂」，而是「看懂了老文章，敲了半天发现

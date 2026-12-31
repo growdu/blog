@@ -281,7 +281,7 @@ typedef struct vring_used_elem __attribute__((aligned(VRING_USED_ALIGN_SIZE)))
 #define VRING_DESC_F_INDIRECT	4
 ```
 
-`F_NEXT` 把多个描述符串成一条链（比如一个 skb 的头部和负载）；`F_WRITE` 标记这块缓冲是给设备写的（收包时 guest 提供的接收缓冲）；`F_INDIRECT` 表示这个表项指向**另一张描述符表** —— 一次请求只需要消耗主表里一个槽位，链可以很长。这是 `VIRTIO_RING_F_INDIRECT_DESC`（`include/uapi/linux/virtio_ring.h:78`）的意义。
+`F_NEXT` 把多个描述符串成一条链（比如一个 skb 的头部和负载）；`F_WRITE` 标记这块缓冲是给设备写的（收包时 guest 提供的接收缓冲）；`F_INDIRECT` 表示这个表项指向**另一张描述符表** —— 一次请求只需要消耗主表里一个槽位，链可以很长。这是 `VIRTIO_RING_F_INDIRECT_DESC`（`include/uapi/linux/virtio_ring.h:VIRTIO_RING_F_INDIRECT_DESC`）的意义。
 
 两个方向的「别通知我」标志：
 
@@ -299,7 +299,7 @@ typedef struct vring_used_elem __attribute__((aligned(VRING_USED_ALIGN_SIZE)))
 
 两个都是「优化建议，不可靠」—— 注释里写得很清楚，接收方不能依赖它来保证正确性，只能用它省掉通知。
 
-更精细的版本是 `VIRTIO_RING_F_EVENT_IDX`（`include/uapi/linux/virtio_ring.h:84`）：不再用整个标志位，而是在环尾放一个「事件索引」，精确表示「你处理到第几个再通知我」。这能显著减少中断次数 —— 比如 guest 一次发了 64 个包，只需要最后一个包处理完时中断一次。
+更精细的版本是 `VIRTIO_RING_F_EVENT_IDX`（`include/uapi/linux/virtio_ring.h:VIRTIO_RING_F_EVENT_IDX`）：不再用整个标志位，而是在环尾放一个「事件索引」，精确表示「你处理到第几个再通知我」。这能显著减少中断次数 —— 比如 guest 一次发了 64 个包，只需要最后一个包处理完时中断一次。
 
 ## 27.4 guest 侧：add 与 kick
 
@@ -446,7 +446,7 @@ bool vp_notify(struct virtqueue *vq)
 
 `vq->priv` 就是上一节 `vp_modern_map_vq_notify` 返回的那个地址。写 2 字节，值是队列号。这就是**门铃**。
 
-如果协商了 `VIRTIO_F_NOTIFICATION_DATA`，门铃换成 `vp_notify_with_data`，写 4 字节、带上环索引（`drivers/virtio/virtio_pci_modern.c:702`）。
+如果协商了 `VIRTIO_F_NOTIFICATION_DATA`，门铃换成 `vp_notify_with_data`，写 4 字节、带上环索引（`drivers/virtio/virtio_pci_modern.c:vp_notify_with_data`）。
 
 ## 27.5 kick 那一半：门铃 → ioeventfd
 
@@ -712,7 +712,7 @@ static void handle_rx_kick(struct vhost_work *work)
 	handle_rx(net);
 ```
 
-（两个 handler 挂在 `drivers/vhost/net.c:1377` 那一行。）
+（两个 handler 挂在 `drivers/vhost/net.c:vhost_net_open` 那一行。）
 
 处理完之后通知 guest：
 
@@ -995,7 +995,7 @@ module_param(ple_window, uint, 0444);
 
 两个阈值：`ple_gap` 是「两次 PAUSE 之间隔多久算你在自旋」（实测通常小于 128 个周期），`ple_window` 是「允许你在 PAUSE 循环里转多久」（实测大部分自旋锁持有时间小于 2^12 个周期）。
 
-两个都写到 VMCS 的 `PLE_GAP`（`arch/x86/include/asm/vmx.h:332`）和 `PLE_WINDOW`（`:333`）字段里。硬件计数，超了就报 `EXIT_REASON_PAUSE_INSTRUCTION` 退出。
+两个都写到 VMCS 的 `PLE_GAP`（`arch/x86/include/asm/vmx.h:vmcs_field`）和 `PLE_WINDOW`字段里。硬件计数，超了就报 `EXIT_REASON_PAUSE_INSTRUCTION` 退出。
 
 退出之后：
 

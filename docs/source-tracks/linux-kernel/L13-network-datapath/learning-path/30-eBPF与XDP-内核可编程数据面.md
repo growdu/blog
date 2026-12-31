@@ -63,7 +63,7 @@ SYSCALL_DEFINE5(bpf, int, cmd, union bpf_attr __user *, uattr, unsigned int, siz
 }
 ```
 
-真正干活的是 `__sys_bpf()`（`kernel/bpf/syscall.c:6396`）：一个按 `cmd`
+真正干活的是 `__sys_bpf()`（`kernel/bpf/syscall.c:__sys_bpf`）：一个按 `cmd`
 分发的 switch，`BPF_MAP_CREATE` 与 `BPF_PROG_LOAD` 是其中最重的两个分支：
 
 ```c
@@ -93,15 +93,15 @@ SYSCALL_DEFINE5(bpf, int, cmd, union bpf_attr __user *, uattr, unsigned int, siz
 读这十几个 case 有一个**结构性的认识**：`bpf()` 不是「加载一个程序」，
 而是这一整类对象（map、程序、link、BTF……）的统一门厅。
 
-「加载程序」具体发生在 `bpf_prog_load()`（`kernel/bpf/syscall.c:2952`），
+「加载程序」具体发生在 `bpf_prog_load()`（`kernel/bpf/syscall.c:bpf_prog_load`），
 它从 `union bpf_attr` 里取出字节码、许可协议、程序类型
-（`attr->prog_type`，对应 `include/uapi/linux/bpf.h:1655` 的
+（`attr->prog_type`，对应 `include/uapi/linux/bpf.h:bpf_attr` 的
 `__u32 prog_type` 字段），然后进入下一站的闸门。
 
 ## 30.3 两道闸：verifier 与 JIT
 
 `bpf_prog_load()` 的核心责任是**别让危险代码进内核**。第一道闸是
-verifier——`bpf_check()`（`kernel/bpf/verifier.c:23940`）：
+verifier——`bpf_check()`（`kernel/bpf/verifier.c:bpf_check`）：
 
 ```c
 // kernel/bpf/verifier.c:23940-23955（节选，省略了中段的准备逻辑）
@@ -130,7 +130,7 @@ int bpf_check(struct bpf_prog **prog, union bpf_attr *attr, bpfptr_t uattr,
 
 第二道闸是**落执行形态**：verifier 过了的字节码，优先 JIT 成宿主架构的
 机器码，没有 JIT 的架构退回解释器。两者在
-`bpf_prog_select_runtime()`（`kernel/bpf/core.c:2792-2805`）里收口：
+`bpf_prog_select_runtime()`（`kernel/bpf/core.c:bpf_prog_select_runtime`）里收口：
 
 ```c
 // kernel/bpf/core.c:2792-2805
@@ -150,9 +150,9 @@ struct bpf_prog *bpf_prog_select_runtime(struct bpf_prog *fp, int *err)
 }
 ```
 
-（这段是注释与函数头同拍，注释块在 `2792-2800`，函数体从 `2802` 起——
+（这段是注释与函数头同拍——
 JIT 尝试在 `__bpf_prog_select_runtime()` 内部，其中对各个架构的
-`bpf_int_jit_compile()` 的调用点在 `kernel/bpf/core.c:2704` 与 `2718`。）
+`bpf_int_jit_compile()` 的调用点在 `kernel/bpf/core.c:bpf_prog_jit_compile` 里。）
 
 数据面挂上 XDP 程序之后，每个包都要跑一遍这段程序——
 **JIT 与否直接决定这条路径能不能进生产**，这也是为什么 x86_64
@@ -193,7 +193,7 @@ array（`array_map_alloc`，按索引取值，O(1) 但容量固定）与
 hash（`htab_map_alloc`，键值查找，可扩容，`prealloc` 决定预分配策略）
 的取舍是写 eBPF 程序时的第一个设计决策。
 
-创建走的是 30.2 那个 `BPF_MAP_CREATE` 分支（`kernel/bpf/syscall.c:6436`）——
+创建走的是 30.2 那个 `BPF_MAP_CREATE` 分支（`kernel/bpf/syscall.c:__sys_bpf`）——
 map 和程序一样，都是从 `bpf()` 这一个门厅进来的对象。
 
 ## 30.5 挂载点：XDP 在收包路径的哪一行
@@ -231,8 +231,8 @@ static u32 netif_receive_generic_xdp(struct sk_buff **pskb,
 ```
 
 它的调用点在 `__netif_receive_skb_core()` 的收包主路径上
-（`net/core/dev.c:5903`：`act = netif_receive_generic_xdp(pskb, &xdp, xdp_prog)`），
-非 `XDP_PASS` 的 verdict 从 `:5904` 起的 switch 里逐个处理。
+（`net/core/dev.c:do_xdp_generic`：`act = netif_receive_generic_xdp(pskb, &xdp, xdp_prog)`），
+非 `XDP_PASS` 的 verdict 从 `do_xdp_generic` 起的 switch 里逐个处理。
 
 驱动侧的 **native XDP** 更早、更快——程序在驱动的收包循环里直接跑，
 不经过 skb；generic 版本的存在意义是「任何网卡都能用，但慢」。
@@ -242,7 +242,7 @@ static u32 netif_receive_generic_xdp(struct sk_buff **pskb,
 
 XDP 之后的第二个数据面挂载点是 **tc**（第 29 篇的 qdisc 那一层）。
 cls_bpf 是 tc 的一个 filter：`cls_bpf_classify()`
-（`net/sched/cls_bpf.c:81`）在每条 filter 规则上跑一段 BPF 程序：
+（`net/sched/cls_bpf.c:cls_bpf_classify`）在每条 filter 规则上跑一段 BPF 程序：
 
 ```c
 // net/sched/cls_bpf.c:81-91（节选）
@@ -258,7 +258,7 @@ TC_INDIRECT_SCOPE int cls_bpf_classify(struct sk_buff *skb,
 	list_for_each_entry_rcu(prog, &head->plist, link) {
 ```
 
-它挂在 tcf_proto 的 `.classify` 操作上（`net/sched/cls_bpf.c:722`）。
+它挂在 tcf_proto 的 `.classify` 操作上（`net/sched/cls_bpf.c:__read_mostly`）。
 与 XDP 的区别一句话：**XDP 在 skb 之前，tc 在 skb 之后**——
 tc 程序看到的是完整的 sk_buff，能用上协议栈的元信息，代价是比 XDP 晚。
 

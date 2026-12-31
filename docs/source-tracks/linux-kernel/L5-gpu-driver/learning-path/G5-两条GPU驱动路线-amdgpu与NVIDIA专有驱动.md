@@ -67,14 +67,14 @@ flowchart TD
 
 这两张图里有五个关键点，后面每一节都会回到它：
 
-1. **分叉发生在 `pci_match_device`（`drivers/pci/pci-driver.c:190`）**，也就是「哪个
+1. **分叉发生在 `pci_match_device`（`drivers/pci/pci-driver.c:pci_match_device`）**，也就是「哪个
    `pci_driver` 先认领这个设备」。内核不区分「开源」和「闭源」——它只区分
    `pci_driver` 结构体，谁的 `id_table` 匹配、且 `driver_override` 没否决，谁就上。
 2. **树外模块走的是同一个入口**。`nvidia.ko` 也是注册成 `pci_driver`，也要过
-   `module_sig_check` 和 vermagic 校验（`kernel/module/main.c:3472`、`kernel/module/main.c:2669`）。
+   `module_sig_check` 和 vermagic 校验（`kernel/module/main.c:module_sig_check`、`kernel/module/main.c:check_modinfo`）。
    「闭源」不等于「不受内核管」。
 3. **两条路线的用户态出口完全不同**。树内 DRM 驱动产出 `/dev/dri/cardN` 和
-   `renderDN`（`drivers/gpu/drm/drm_sysfs.c:551`）；树外的 nvidia.ko 自己发
+   `renderDN`（`drivers/gpu/drm/drm_sysfs.c:drm_sysfs_minor_alloc`）；树外的 nvidia.ko 自己发
    `/dev/nvidia*`，自己的 ioctl 协议，跟 DRM 框架没有半点关系。
 4. **树内还有第三种出口**：`/dev/accel/accelN`（12.2.1）。加速器驱动复用 DRM
    基础设施，但走自己的 major 号（261）和自己的节点名——**因为它不是显卡**。
@@ -87,17 +87,17 @@ flowchart TD
 
 | 维度 | 树内 DRM 开源路线 | 树外专有模块（NVIDIA `nvidia.ko`） |
 | --- | --- | --- |
-| 内核接口 | DRM 框架：`drm_dev_register`（`drivers/gpu/drm/drm_drv.c:1078`）、`drm_driver` ops（`include/drm/drm_drv.h:176`）、render 节点、syncobj、scheduler | **不走 DRM**。自己注册 `pci_driver`，自己实现 ioctl、内存映射、同步原语 |
-| 用户态接口 | `/dev/dri/cardN`、`/dev/dri/renderDN`（`drivers/gpu/drm/drm_sysfs.c:551`）、`/sys/class/drm/`、`/sys/kernel/debug/dri/<uniq>/`（`drivers/gpu/drm/drm_debugfs.c:401`） | `/dev/nvidiactl`、`/dev/nvidia0`、`/dev/nvidia-uvm`（**树外事实**）；`/proc/driver/nvidia/version`（**树外事实**） |
-| 固件依赖 | 每家自己那套：AMD 的 `amdgpu/*_ip_discovery.bin`（`drivers/gpu/drm/amd/amdgpu/amdgpu_discovery.c:137`）、Intel 的 GuC/HuC（`drivers/gpu/drm/xe/xe_uc_fw.c:122`）、NVIDIA 的 GSP RM | NVIDIA 专有固件（GSP 等），随闭源驱动分发（**树外事实**） |
-| 调试手段 | debugfs（`drm_debugfs_create_files`，`drivers/gpu/drm/drm_debugfs.c:249`）、sysfs 属性、DRM 打印分类（`drm_print.c`） | 厂商自己的工具链（**树外事实**）；树内能看到的只有内核侧日志与 `dmesg` |
-| 许可 | GPL / GPL v2 / "GPL and additional rights"（如 `drivers/gpu/drm/nouveau/nouveau_drm.c:1590`、`drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c:3264`） | NVIDIA 专有许可（**树外事实**）；但注意 `nvidia.ko` 本身是 **GPL 许可的**——它以「GPL + 专有例外」的形式发布，才能用 GPL-only 的内核符号 |
+| 内核接口 | DRM 框架：`drm_dev_register`（`drivers/gpu/drm/drm_drv.c:drm_dev_register`）、`drm_driver` ops（`include/drm/drm_drv.h:drm_driver`）、render 节点、syncobj、scheduler | **不走 DRM**。自己注册 `pci_driver`，自己实现 ioctl、内存映射、同步原语 |
+| 用户态接口 | `/dev/dri/cardN`、`/dev/dri/renderDN`（`drivers/gpu/drm/drm_sysfs.c:drm_sysfs_minor_alloc`）、`/sys/class/drm/`、`/sys/kernel/debug/dri/<uniq>/`（`drivers/gpu/drm/drm_debugfs.c:drm_debugfs_dev_init`） | `/dev/nvidiactl`、`/dev/nvidia0`、`/dev/nvidia-uvm`（**树外事实**）；`/proc/driver/nvidia/version`（**树外事实**） |
+| 固件依赖 | 每家自己那套：AMD 的 `amdgpu/*_ip_discovery.bin`（`drivers/gpu/drm/amd/amdgpu/amdgpu_discovery.c:MODULE_FIRMWARE`）、Intel 的 GuC/HuC（`drivers/gpu/drm/xe/xe_uc_fw.c:XE_GUC_FIRMWARE_DEFS`）、NVIDIA 的 GSP RM | NVIDIA 专有固件（GSP 等），随闭源驱动分发（**树外事实**） |
+| 调试手段 | debugfs（`drm_debugfs_create_files`，`drivers/gpu/drm/drm_debugfs.c:drm_debugfs_create_files`）、sysfs 属性、DRM 打印分类（`drm_print.c`） | 厂商自己的工具链（**树外事实**）；树内能看到的只有内核侧日志与 `dmesg` |
+| 许可 | GPL / GPL v2 / "GPL and additional rights"（如 `drivers/gpu/drm/nouveau/nouveau_drm.c:MODULE_DESCRIPTION`、`drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c:MODULE_DESCRIPTION`） | NVIDIA 专有许可（**树外事实**）；但注意 `nvidia.ko` 本身是 **GPL 许可的**——它以「GPL + 专有例外」的形式发布，才能用 GPL-only 的内核符号 |
 | 版本耦合 | 与内核版本耦合弱（同一套源码编出不同发行版的 ko） | **极强**：内核模块、用户态 libcuda、`nvidia-smi` 三者版本必须严格一致（**树外事实**） |
 
-关于最后一行「许可」那一格，有个容易搞混的点值得展开：模块加载时内核会检查
-`MODULE_LICENSE` 字符串，如果它不是 `"GPL"` 之类的许可，内核会给内核打上
-`TAINT_PROPRIETARY_MODULE` 污点，并拒绝使用那些**只导出给 GPL 模块**的符号。
-这个检查在 `kernel/module/main.c:2651` 附近：
+关于最后一行「许可」那一格，有个容易搞混的点：模块加载时内核会检查
+`MODULE_LICENSE` 字符串，不是 `"GPL"` 之类的许可，内核会被打上
+`TAINT_PROPRIETARY_MODULE` 污点，并拒绝那些**只导出给 GPL 模块**的符号。
+这个检查在 `kernel/module/main.c:module_augment_kernel_taints` 附近：
 
 ```c
 // kernel/module/main.c:2651-2652
@@ -139,7 +139,7 @@ scheduler 这些基础设施完全可以复用。
 内核给的答案是：**复用 DRM，但换一个 major 号和一套设备节点名**。
 
 框架本体在 `drivers/accel/drm_accel.c`，Kconfig 说得很直白
-（`drivers/accel/Kconfig:11`）：
+（`drivers/accel/Kconfig:DRM_ACCEL`）：
 
 ```c
 // drivers/accel/Kconfig:11-25
@@ -161,7 +161,7 @@ menuconfig DRM_ACCEL
 ```
 
 「accel/accel*」这个命名不是随便定的，它由 `accel_devnode` 生成
-（`drivers/accel/drm_accel.c:27`）：
+（`drivers/accel/drm_accel.c:device`）：
 
 ```c
 // drivers/accel/drm_accel.c:27-35
@@ -177,7 +177,7 @@ static const struct class accel_class = {
 ```
 
 所以你会看到 `/dev/accel/accel0` 这种节点，而不是 `/dev/dri/renderD128`。
-major 号是**写死的 261**（`include/drm/drm_accel.h:13`）：
+major 号是**写死的 261**（`include/drm/drm_accel.h:ACCEL_MAJOR`）：
 
 ```c
 // include/drm/drm_accel.h:13-14
@@ -189,7 +189,7 @@ major 号是**写死的 261**（`include/drm/drm_accel.h:13`）：
 `cardN` 是显示设备（用户态要用 X11/Wayland 去 modeset），`renderD*` 是
 渲染节点。加速器设备**没有 primary 节点**——它压根不参与显示。
 
-DRM 内核侧对此有明确的互斥检查（`drivers/gpu/drm/drm_drv.c:747`）：
+DRM 内核侧对此有明确的互斥检查（`drivers/gpu/drm/drm_drv.c:drm_dev_init`）：
 
 ```c
 // drivers/gpu/drm/drm_drv.c:745-750
@@ -206,7 +206,7 @@ DRM 内核侧对此有明确的互斥检查（`drivers/gpu/drm/drm_drv.c:747`）
 在 `/dev/dri/` 下找不到设备（因为加速器只注册 accel minor），却以为
 「设备没绑上驱动」。
 
-设备节点的分配在 `drivers/gpu/drm/drm_sysfs.c:563`：
+设备节点的分配在 `drivers/gpu/drm/drm_sysfs.c:drm_sysfs_minor_alloc`：
 
 ```c
 // drivers/gpu/drm/drm_sysfs.c:563-570
@@ -221,7 +221,7 @@ DRM 内核侧对此有明确的互斥检查（`drivers/gpu/drm/drm_drv.c:747`）
 ```
 
 同一段代码里三个分支，就是三种设备节点形态。debugfs 也跟着分家
-（`drivers/gpu/drm/drm_debugfs.c:298`）：
+（`drivers/gpu/drm/drm_debugfs.c:drm_debugfs_init_root`）：
 
 ```c
 // drivers/gpu/drm/drm_debugfs.c:298-304
@@ -237,19 +237,19 @@ void drm_debugfs_init_root(void)
 所以你会同时看到 `/sys/kernel/debug/dri/` 和 `/sys/kernel/debug/accel/`
 两个根目录。G5.9.6 节的动手命令要分开查这两个。
 
-树里现在有六个加速器驱动（`drivers/accel/Kconfig:27-32`）：
+树里现在有六个加速器驱动（`drivers/accel/Kconfig`）：
 
 | 目录 | 设备 | Kconfig | 模块名 |
 | --- | --- | --- | --- |
-| `drivers/accel/amdxdna/` | AMD AI Engine（NPU，Ryzen AI 300 系列） | `drivers/accel/amdxdna/Kconfig:3` `DRM_ACCEL_AMDXDNA` | `amdxdna` |
-| `drivers/accel/ivpu/` | Intel NPU（Meteor Lake 及以后） | `drivers/accel/ivpu/Kconfig:3` `DRM_ACCEL_IVPU` | `intel_vpu` |
+| `drivers/accel/amdxdna/` | AMD AI Engine（NPU，Ryzen AI 300 系列） | `drivers/accel/amdxdna/Kconfig:DRM_ACCEL_AMDXDNA` | `amdxdna` |
+| `drivers/accel/ivpu/` | Intel NPU（Meteor Lake 及以后） | `drivers/accel/ivpu/Kconfig:DRM_ACCEL_IVPU` | `intel_vpu` |
 | `drivers/accel/habanalabs/` | Habana Gaudi | `drivers/accel/habanalabs/Kconfig` | `habanalabs` |
 | `drivers/accel/ethosu/` | ARM Ethos-U NPU | `drivers/accel/ethosu/Kconfig` | `ethosu` |
 | `drivers/accel/qaic/` | Qualcomm AI Hub | `drivers/accel/qaic/Kconfig` | `qaic` |
 | `drivers/accel/rocket/` | 树内第三方加速器示例 | `drivers/accel/rocket/Kconfig` | `rocket` |
 
 驱动自己声明「我是加速器」的标志就是 `DRIVER_COMPUTE_ACCEL`
-（`drivers/accel/ivpu/ivpu_drv.c:634`）：
+（`drivers/accel/ivpu/ivpu_drv.c:driver`）：
 
 ```c
 // drivers/accel/ivpu/ivpu_drv.c:634-634
@@ -323,14 +323,14 @@ NVIDIA 的专有驱动不是「一个 ko」，而是一组 ko 加一组用户态
 	}
 ```
 
-`vermagic` 是在编译期由 `scripts/module-common.c:21` 写进去的：
+`vermagic` 是在编译期由 `scripts/module-common.c:INCLUDE_VERMAGIC` 写进去的：
 
 ```c
 // scripts/module-common.c:21
 MODULE_INFO(vermagic, VERMAGIC_STRING);
 ```
 
-而 `VERMAGIC_STRING` 的组成在 `include/linux/vermagic.h:41-48`：
+而 `VERMAGIC_STRING` 的组成在 `include/linux/vermagic.h:VERMAGIC_STRING`：
 
 ```c
 // include/linux/vermagic.h:41-46
@@ -350,7 +350,7 @@ MODULE_INFO(vermagic, VERMAGIC_STRING);
 
 对上内核就装得上，对不上直接 `-ENOEXEC`。**注意 `modversions` 这一段**——
 它对应 `CONFIG_MODVERSIONS`，意味着模块里每个用到的内核符号都带一个 CRC，
-内核会逐个校验（`kernel/module/main.c:1302` 的 `check_version`）。
+内核会逐个校验（`kernel/module/main.c:check_version`）。
 树外专有驱动必须针对你的内核 ABI 单独编译，不能「一份 ko 走天下」。
 
 而「内核模块 ↔ 用户态库」那一层的版本一致性，**是树外的**，靠的是闭源驱动自己
@@ -374,7 +374,7 @@ modinfo nvidia | grep -E 'vermagic|version'
 这是**历史原因加功能原因**的叠加，属于树外事实，但可以从树里看出后果：
 
 1. **时间线**：NVIDIA 的专有驱动早于 DRM 框架成熟期。DRM 的 KMS 部分
-   （`drm_modeset_register_all`，`drivers/gpu/drm/drm_drv.c:1121`）是后来才成型的，
+   （`drm_modeset_register_all`，`drivers/gpu/drm/drm_drv.c:drm_modeset_register_all`）是后来才成型的，
    而专有驱动早就在生产环境跑了。
 2. **功能面**：专有驱动要覆盖的东西远超 DRM 的抽象——GSP 固件 RPC、UVM 的
    GPU 页表管理、NVLink、集群通信、vGPU/MIG 虚拟化。这些在 DRM 里没有对应位置。
@@ -399,7 +399,7 @@ modinfo nvidia | grep -E 'vermagic|version'
 同一台机器上如果 `nouveau.ko` 和 `nvidia.ko` 都想认领那块卡，内核只会让一个
 `pci_driver` 绑上去。这是**树外事实 + 树内机制**的组合：
 
-- **树内机制**：`device_match_driver_override`（`include/linux/device.h:909`）提供
+- **树内机制**：`device_match_driver_override`（`include/linux/device.h:device_match_driver_override`）提供
   `driver_override` 机制，让你可以强制指定某个设备绑到某个驱动：
 
 ```c
@@ -414,7 +414,7 @@ static inline int device_match_driver_override(struct device *dev,
 }
 ```
 
-  `pci_match_device` 在匹配前先问它（`drivers/pci/pci-driver.c:198-201`）：
+  `pci_match_device` 在匹配前先问它（`drivers/pci/pci-driver.c:pci_match_device`）：
 
 ```c
 // drivers/pci/pci-driver.c:198-201
@@ -433,8 +433,8 @@ static inline int device_match_driver_override(struct device *dev,
   另外 `nvidia-drm` 组件与 `nouveau` 也互斥：它们不能同时驱动同一个 DRM 设备。
 
 - **树外事实**：`nouveau` 自己也提供开关——内核命令行 `nouveau.modeset=0` /
-  `nouveau.config=NvGsp` 之类（树内能看到参数定义：`drivers/gpu/drm/nouveau/nouveau_drm.c:89-113`），
-  以及 `nouveau.config` 里的 `NvGspRm` 选项（`drivers/gpu/drm/nouveau/nvkm/subdev/gsp/tu102.c:461`）。
+  `nouveau.config=NvGsp` 之类（树内能看到参数定义：`drivers/gpu/drm/nouveau/nouveau_drm.c:DECLARE_DYNDBG_CLASSMAP`），
+  以及 `nouveau.config` 里的 `NvGspRm` 选项（`drivers/gpu/drm/nouveau/nvkm/subdev/gsp/tu102.c:tu102_gsp_load_rm`）。
 
 ## G5.4 NVIDIA 的开源化：从 GSP 到树里的 nova
 
@@ -486,7 +486,7 @@ NVIDIA 的开源仓库：
 `drivers/gpu/drm/nova/`（6 个文件）。这是 NVIDIA 主导、用 Rust 写的
 GSP 架构驱动。
 
-树里的文档把定位说得很清楚（`Documentation/gpu/nova/index.rst:7-9`）：
+树里的文档把定位说得很清楚（`Documentation/gpu/nova/index.rst:nova`）：
 
 > The nova driver project consists out of two separate drivers nova-core and
 > nova-drm and intends to supersede the nouveau driver for NVIDIA GPUs based on
@@ -496,8 +496,8 @@ GSP 架构驱动。
 
 | 模块 | Kconfig | 作用 |
 | --- | --- | --- |
-| `nova-core` | `drivers/gpu/nova-core/Kconfig:2` `config NOVA_CORE` | **一级驱动**：抽象 GPU 的硬件与固件接口（BAR、Falcon、GSP、MM、IRQ），供二级驱动复用 |
-| `nova-drm` | `drivers/gpu/drm/nova/Kconfig:2` `config DRM_NOVA` | **二级驱动**：把 nova-core 接到 DRM 框架上 |
+| `nova-core` | `drivers/gpu/nova-core/Kconfig:NOVA_CORE` | **一级驱动**：抽象 GPU 的硬件与固件接口（BAR、Falcon、GSP、MM、IRQ），供二级驱动复用 |
+| `nova-drm` | `drivers/gpu/drm/nova/Kconfig:DRM_NOVA` | **二级驱动**：把 nova-core 接到 DRM 框架上 |
 
 Kconfig 里两个都明确标了「还在开发中」：
 
@@ -508,9 +508,9 @@ config NOVA_CORE
 	  This driver is work in progress and may not be functional.
 ```
 
-（`drivers/gpu/nova-core/Kconfig:14-15`）
+（`drivers/gpu/nova-core/Kconfig:NOVA_CORE`）
 
-`nova-core` 的模块元数据在 `drivers/gpu/nova-core/nova_core.rs:73-80`：
+`nova-core` 的模块元数据在 `drivers/gpu/nova-core/nova_core.rs:Some`：
 
 ```rust
 // drivers/gpu/nova-core/nova_core.rs:73-80
@@ -538,12 +538,12 @@ kernel::module_auxiliary_driver! {
 ```
 
 这里有个值得学的设计：**auxiliary bus**。`nova-core` 自己是那个**直接绑定 PCI
-设备**的一级驱动（`drivers/gpu/nova-core/driver.rs:94` 的 `impl pci::Driver for
-NovaCoreDriver`，配套的 `pci_device_table!` 在 `:70-92`，只认 NVIDIA 的
+设备**的一级驱动（`drivers/gpu/nova-core/driver.rs:from_class_and_vendor` 的 `impl pci::Driver for
+NovaCoreDriver`，配套的 `pci_device_table!` 只认 NVIDIA 的
 
 VGA / 3D class）。它 probe 完之后通过 auxiliary bus 注册一个「从设备」，
 `nova-drm` 作为二级驱动挂到那个从设备上。树里的文档解释了
-为什么要这么设计（`Documentation/gpu/nova/index.rst:21-24`）：
+为什么要这么设计（`Documentation/gpu/nova/index.rst:Processor`）：
 
 > nova-core, as the 1st level driver, provides an abstraction around the GPUs
 > hard- and firmware interfaces providing a common base for 2nd level drivers,
@@ -551,12 +551,12 @@ VGA / 3D class）。它 probe 完之后通过 auxiliary bus 注册一个「从�
 
 即：**PCI 设备只有 nova-core 认领**，它负责 BAR、Falcon、GSP、MM、IRQ 这些
 「GPU 本身」的事情，然后通过 auxiliary bus 暴露一组 API
-（`NovaCoreApi`，`drivers/gpu/nova-core/api.rs:25`）；
+（`NovaCoreApi`，`drivers/gpu/nova-core/api.rs:NovaCoreApi`）；
 
 二级驱动通过 auxiliary bus 拿到这个 API，不直接碰硬件。将来 vGPU 的
 VFIO 驱动也能复用它——这就是分层的现实收益。
 
-这个两级结构的代码证据在 `drivers/gpu/nova-core/driver.rs:34-36`：
+这个两级结构的代码证据在 `drivers/gpu/nova-core/driver.rs:pub`：
 
 ```rust
 // drivers/gpu/nova-core/driver.rs:34-36
@@ -565,7 +565,7 @@ pub(crate) struct NovaCore<'bound> {
 	_reg: auxiliary::Registration<'bound, ForLt!(NovaCoreApi<'_>)>,
 ```
 
-以及 `drivers/gpu/drm/nova/driver.rs:63-67` 里二级驱动怎么拿 API：
+以及 `drivers/gpu/drm/nova/driver.rs:NovaDriver` 里二级驱动怎么拿 API：
 
 ```rust
 // drivers/gpu/drm/nova/driver.rs:63-68
@@ -588,9 +588,9 @@ Turing 及以后芯片上 GPU 的中断控制器。注意它把 NVIDIA 的开源
 > call it ``NV_GIN``. … OpenRM, NVIDIA's open-source GPU kernel driver, is cited
 > wherever nova-core follows it.
 
-（`Documentation/gpu/nova/core/interrupts.rst:17-21`）
+（`Documentation/gpu/nova/core/interrupts.rst:GPU`）
 
-它定义的三级结构（`Documentation/gpu/nova/core/interrupts.rst:26-40`）：
+它定义的三级结构（`Documentation/gpu/nova/core/interrupts.rst:Terminology`）：
 
 | 层级 | 是什么 | 硬件对应 |
 | --- | --- | --- |
@@ -598,7 +598,7 @@ Turing 及以后芯片上 GPU 的中断控制器。注意它把 NVIDIA 的开源
 | subtree | 连续两个 leaf，用 `TOP` 的一个位概括 | **MSI-X 下是投递单位**：一个 subtree 的所有中断走同一个 MSI-X entry |
 | tree | 一个 `TOP` 寄存器加它下面的 leaf | 每个 PCIe function 一棵树 |
 
-具体数字也在文档里（`Documentation/gpu/nova/core/interrupts.rst:46-50`）：
+具体数字也在文档里（`Documentation/gpu/nova/core/interrupts.rst:Terminology`）：
 CPU doorbell 是 vector 129，GSP event 是 vector 155。
 
 这套寄存器在树里对应 `drivers/gpu/nova-core/irq/` 目录：
@@ -615,14 +615,14 @@ GPU 的资源分配、内存管理、调度这些「系统级」的活儿都由�
 GSP 架构之后，这些活儿被搬进了 GPU 内部那颗 GSP 固件里，
 **驱动变成一个「发 RPC 的客户端」**。
 
-RPC 走两条消息队列（`drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/rpc.c:34-38`）：
+RPC 走两条消息队列（`drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/rpc.c:GSP_MSG_MAX_SIZE`）：
 
 > The GSP command queue and status queue are message queues for the
 > communication between software and GSP. The software submits the GSP
 > RPC via the GSP command queue, GSP writes the status of the submitted
 > RPC in the status queue.
 
-一条消息的元素结构是**三段式**（`rpc.c:39-51`）：
+一条消息的元素结构是**三段式**（`drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/rpc.c:r535_gsp_msg`）：
 
 | 段 | 是什么 | 干什么 |
 | --- | --- | --- |
@@ -630,7 +630,7 @@ RPC 走两条消息队列（`drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/rpc
 | RPC message header（`nvfw_gsp_rpc`） | RPC 元数据 | **RPC 函数号** |
 | payload | 具体参数 | 某个 RPC 函数的参数 |
 
-画出来是这样（`rpc.c:53-71`）：
+画出来是这样（`drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/rpc.c:nvfw_gsp_rpc`）：
 
 ```
     +------------------------+
@@ -654,7 +654,7 @@ RPC 走两条消息队列（`drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/rpc
 这解释了为什么树内 nouveau 要按 RM 版本分目录（`rm/r535/`、`rm/r570/`）——
 **RM 版本变了，函数号和参数布局就可能变**。
 
-消息大小上限是 16 页（`rpc.c:26-28`）：
+消息大小上限是 16 页（`drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/rpc.c:GSP_MSG_MAX_SIZE`）：
 
 ```c
 // drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/rpc.c:26-27
@@ -662,7 +662,7 @@ RPC 走两条消息队列（`drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/rpc
 #define GSP_MSG_MAX_SIZE (GSP_MSG_MIN_SIZE * 16)
 ```
 
-超了怎么办？**拆分成多个元素**（`rpc.c:73-78`）：
+超了怎么办？**拆分成多个元素**（`drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/rpc.c:NV_VGPU_MSG_FUNCTION_CONTINUATION_RECORD`）：
 
 > In the bunch of the split elements, the first element has the expected
 > function number, while the rest of the elements are sent with the
@@ -671,7 +671,7 @@ RPC 走两条消息队列（`drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/rpc
 第一个元素带真正的函数号，后面的都带一个「续传」函数号。**接收方靠这个
 把碎片拼回去。**
 
-这套 RPC 在树里被抽象成一张**函数指针表**（`drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/rm.h:34`）：
+这套 RPC 在树里被抽象成一张**函数指针表**（`drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/rm.h:nvkm_rm_api`）：
 
 ```c
 // drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/rm.h:34-51
@@ -701,7 +701,7 @@ struct nvkm_rm_api {
 一次 GPU 操作要跨 CPU 和 GPU 两个世界，需要有 in-flight 状态的跟踪。
 
 再往上看一层，RM 版本的具体实现挂在 `nvkm_rm_api` 上
-（`drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/rm.c:23-41`）：
+（`drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/rm.c:r535_api`）：
 
 ```c
 // drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/rm.c:23-40
@@ -730,7 +730,7 @@ r535_api = {
 `alloc`/`client`/`device` 是对象管理。
 
 **再上一层**，同一份 API 会按芯片分叉——`r535_rm_tu102` 和 `r535_rm_ga102`
-的 `api` 指针相同，但 `wpr` 不同（`rm.c:43-52`）：
+的 `api` 指针相同，但 `wpr` 不同（`drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/rm.c:r535_rm_tu102`）：
 
 ```c
 // drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/rm.c:42-52
@@ -775,8 +775,8 @@ r535_rm_ga102 = {
 OpenRM 逐条对上。
 
 > **对读者的现实意义**：截至这棵树的版本，`nova` 的 Kconfig 里两个配置都写着
-> 「work in progress and may not be functional」（`drivers/gpu/nova-core/Kconfig:14`、
-> `drivers/gpu/drm/nova/Kconfig:15`）。**别指望它今天能替代 nvidia.ko 跑 CUDA。**
+> 「work in progress and may not be functional」（`drivers/gpu/nova-core/Kconfig:NOVA_CORE`、
+> `drivers/gpu/drm/nova/Kconfig:DRM_NOVA`）。**别指望它今天能替代 nvidia.ko 跑 CUDA。**
 > 它现在是一份「架构宣言 + 正在长的代码」，值得读，但不值得依赖。
 > 真要今天用 NVIDIA 卡上的 CUDA，还是树外的专有驱动。
 
@@ -784,7 +784,7 @@ OpenRM 逐条对上。
 
 回到树内。nouveau 是所有树内 GPU 驱动里工程结构最有意思的一个，
 因为它有一个**明确分层的抽象层**，而且这个分层在 `Documentation/gpu/nouveau.rst`
-里被写下来了（`Documentation/gpu/nouveau.rst:14-16`）：
+里被写下来了（`Documentation/gpu/nouveau.rst:NVKM`）：
 
 > NVKM: NVIDIA Kernel Manager
 > The NVKM component serves as the core abstraction layer within the nouveau
@@ -873,7 +873,7 @@ driver_atomic_kms = {
 };
 ```
 
-选择点在 `drivers/gpu/drm/nouveau/nouveau_drm.c:749-759`（nv50 及以后用 atomic）。
+选择点在 `drivers/gpu/drm/nouveau/nouveau_drm.c:nouveau_drm_device_new`（nv50 及以后用 atomic）。
 这个「一套代码两个 driver 结构体」的做法是 DRM 从 legacy modeset 迁移到 atomic
 modeset 期间的典型产物。
 
@@ -921,8 +921,8 @@ NVIF 层的核心是「**类号 + 对象**」这套模型。类号分两类，�
 | `ifXXXX.h` | NVIF 自己编的类号（`0x0000`–`0x0021` 等） | `if0000.h`（client）、`if0001.h`（control）、`if000c.h`（VMM）、`if0020.h`（channel） |
 | `clXXXX.h` | NVIDIA 硬件/软件自己的类号 | `cl0002.h`（DMA，`0x02`）、`cl0080.h`（device，`0x80`）、`cl9097.h`（ZBC 压缩，`0x97`） |
 
-对象本身的结构在 `drivers/gpu/drm/nouveau/include/nvif/object.h:12-23`，内核侧的对应物在
-`drivers/gpu/drm/nouveau/include/nvkm/core/object.h:10-21`：
+对象本身的结构在 `drivers/gpu/drm/nouveau/include/nvif/object.h:nvif_object`，内核侧的对应物在
+`drivers/gpu/drm/nouveau/include/nvkm/core/object.h:nvkm_object`：
 
 ```c
 // drivers/gpu/drm/nouveau/include/nvkm/core/object.h:10-21
@@ -942,16 +942,16 @@ struct nvkm_object {
 
 这是**面向对象 + C** 的经典写法：每个对象挂一个 `func`（vtable），
 `oclass` 是它的类号。内核侧还有一层 `struct nvkm_oclass`
-（`drivers/gpu/drm/nouveau/include/nvkm/core/oclass.h:17-28`），把「类」的描述和「对象实例」分开。
+（`drivers/gpu/drm/nouveau/include/nvkm/core/oclass.h:nvkm_oclass`），把「类」的描述和「对象实例」分开。
 
-`nvkm_object_func`（`drivers/gpu/drm/nouveau/include/nvkm/core/object.h:28-41`）定义了对象的生命周期钩子：
+`nvkm_object_func`（`drivers/gpu/drm/nouveau/include/nvkm/core/object.h:nvkm_object_func`）定义了对象的生命周期钩子：
 `ctor`/`dtor`/`init`/`fini`/`mthd`/`ntfy`/`map`/`unmap`/`bind`。
 
 ### G5.5.4 NVKM：engine 与 subdev
 
 NVKM 把 GPU 硬件抽象成两类东西：
 
-**engine**（`drivers/gpu/drm/nouveau/include/nvkm/core/engine.h:11-15`）：
+**engine**（`drivers/gpu/drm/nouveau/include/nvkm/core/engine.h:nvkm_engine`）：
 
 ```c
 // drivers/gpu/drm/nouveau/include/nvkm/core/engine.h:11-15
@@ -962,7 +962,7 @@ struct nvkm_engine {
 };
 ```
 
-engine 的**完整清单不在这棵树里，而在 `drivers/gpu/drm/nouveau/include/nvkm/core/layout.h:32-54`**，
+engine 的**完整清单不在这棵树里，而在 `drivers/gpu/drm/nouveau/include/nvkm/core/layout.h:nvkm_engine`**，
 用一套 `NVKM_LAYOUT_ONCE` / `NVKM_LAYOUT_INST` 宏声明，还带实例数：
 
 ```c
@@ -1004,7 +1004,7 @@ GSP 固件本身）、`fb`（framebuffer）、`mmu`（显存管理单元）。
 
 ### G5.5.5 channel 与 fence：GPU 怎么告诉 CPU「我干完了」
 
-**channel**（`struct nouveau_channel`，`drivers/gpu/drm/nouveau/nouveau_chan.h:9-40`）
+**channel**（`struct nouveau_channel`，`drivers/gpu/drm/nouveau/nouveau_chan.h:nouveau_channel`）
 是用户态拿到的一条命令流通道。它的结构体第一行是关键：
 
 ```c
@@ -1038,7 +1038,7 @@ struct nouveau_fence {
 ```
 
 它就是个 `dma_fence` 加上「我挂在哪个 channel 上」。
-真正干活的是 `struct nouveau_fence_chan`（`nouveau_fence.h:35-56`）：
+真正干活的是 `struct nouveau_fence_chan`（`nouveau_fence.h:nouveau_fence_chan`）：
 
 ```c
 // drivers/gpu/drm/nouveau/nouveau_fence.h:35-56
@@ -1080,12 +1080,12 @@ nv10_fence_read(struct nouveau_channel *chan)
 
 机制串起来是这样：
 
-1. `nouveau_fence_emit`（`nouveau_fence.c:208`）给 fence 分配一个单调递增的
-   `seqno`，写进 GPU 的 `SET_REFERENCE` 寄存器（`nv10_fence.c:32-42` 里的
+1. `nouveau_fence_emit`（`nouveau_fence.c:nouveau_fence_emit`）给 fence 分配一个单调递增的
+   `seqno`，写进 GPU 的 `SET_REFERENCE` 寄存器（`nv10_fence.c:nv10_fence_emit` 里的
    `nv10_fence_emit`），同时 kick pushbuffer。**GPU 从这条命令开始，
    之后的命令序号都大于它。**
 2. GPU 干活，中断来了，内核调 `nouveau_fence_update`
-   （`drivers/gpu/drm/nouveau/nouveau_fence.c:123-140`）：
+   （`drivers/gpu/drm/nouveau/nouveau_fence.c:nouveau_fence_update`）：
 
 ```c
 // drivers/gpu/drm/nouveau/nouveau_fence.c:123-140
@@ -1112,10 +1112,10 @@ nouveau_fence_update(struct nouveau_channel *chan, struct nouveau_fence_chan *fc
    `fctx->read(chan)` 读回 GPU 当前完成到哪，把 `pending` 链表里序号不大于它的
    fence 全部 signal 掉。**这就是「GPU 完成」到「内核唤醒等待者」的转换点。**
 
-3. 用户态 `ioctl(FENCE_WAIT)` → `nouveau_fence_wait`（`nouveau_fence.c:324`）。
+3. 用户态 `ioctl(FENCE_WAIT)` → `nouveau_fence_wait`（`nouveau_fence.c:nouveau_fence_wait`）。
 
 Turing 及以后换成了 32 位 semaphore 机制：`gv100_fence_emit32`
-（`drivers/gpu/drm/nouveau/gv100_fence.c:15-44`）。这是典型的
+（`drivers/gpu/drm/nouveau/gv100_fence.c:gv100_fence_emit32`）。这是典型的
 「新硬件改了完成语义，驱动就得多一套后端」的例证。
 
 ### G5.5.6 按 chipset 分文件：`nouveau_bo0039.c` 这类命名
@@ -1139,7 +1139,7 @@ drivers/gpu/drm/nouveau/nouveau_boa0b5.c
 每个文件对应一个「缓冲对象拷贝引擎」的类号，文件负责实现这个类的
 `move` 操作（TTM 里的 buffer move）。
 
-证据在 `drivers/gpu/drm/nouveau/nouveau_bo.c:1023-1030` 的分发表里：
+证据在 `drivers/gpu/drm/nouveau/nouveau_bo.c:nouveau_bo_move_init` 的分发表里：
 
 ```c
 // drivers/gpu/drm/nouveau/nouveau_bo.c:1023-1030
@@ -1157,13 +1157,13 @@ drivers/gpu/drm/nouveau/nouveau_boa0b5.c
 
 | 文件名 | 类号 | 含义 | move 函数 |
 | --- | --- | --- | --- |
-| `nouveau_bo0039.c` | `0x0039` | NV04 时代的 M2MF（memory-to-memory-fill） | `nv04_bo_move_m2mf`（`drivers/gpu/drm/nouveau/nouveau_bo0039.c:47`） |
-| `nouveau_bo5039.c` | `0x5039` | NV50 时代的 M2MF | `nv50_bo_move_m2mf`（`drivers/gpu/drm/nouveau/nouveau_bo5039.c:39`） |
-| `nouveau_bo9039.c` | `0x9039` | NVc0（Fermi）时代的 M2MF | `nvc0_bo_move_m2mf`（`drivers/gpu/drm/nouveau/nouveau_bo9039.c:38`） |
-| `nouveau_bo90b5.c` | `0x90b5` | Fermi 的 COPY | `nvc0_bo_move_copy`（`drivers/gpu/drm/nouveau/nouveau_bo90b5.c:33`） |
-| `nouveau_bo85b5.c` | `0x85b5` | Kepler 的 COPY | `nva3_bo_move_copy`（`drivers/gpu/drm/nouveau/nouveau_bo85b5.c:40`） |
-| `nouveau_boa0b5.c` | `0xa0b5` | Volta 的 COPY | `nve0_bo_move_copy`（`drivers/gpu/drm/nouveau/nouveau_boa0b5.c:38`） |
-| `nouveau_bo74c1.c` | `0x74c1` | NV74 的 **crypto** 类 | `nv84_bo_move_exec`（`drivers/gpu/drm/nouveau/nouveau_bo74c1.c:36`） |
+| `nouveau_bo0039.c` | `0x0039` | NV04 时代的 M2MF（memory-to-memory-fill） | `nv04_bo_move_m2mf`（`drivers/gpu/drm/nouveau/nouveau_bo0039.c:nv04_bo_move_m2mf`） |
+| `nouveau_bo5039.c` | `0x5039` | NV50 时代的 M2MF | `nv50_bo_move_m2mf`（`drivers/gpu/drm/nouveau/nouveau_bo5039.c:nv50_bo_move_m2mf`） |
+| `nouveau_bo9039.c` | `0x9039` | NVc0（Fermi）时代的 M2MF | `nvc0_bo_move_m2mf`（`drivers/gpu/drm/nouveau/nouveau_bo9039.c:nvc0_bo_move_m2mf`） |
+| `nouveau_bo90b5.c` | `0x90b5` | Fermi 的 COPY | `nvc0_bo_move_copy`（`drivers/gpu/drm/nouveau/nouveau_bo90b5.c:nvc0_bo_move_copy`） |
+| `nouveau_bo85b5.c` | `0x85b5` | Kepler 的 COPY | `nva3_bo_move_copy`（`drivers/gpu/drm/nouveau/nouveau_bo85b5.c:nva3_bo_move_copy`） |
+| `nouveau_boa0b5.c` | `0xa0b5` | Volta 的 COPY | `nve0_bo_move_copy`（`drivers/gpu/drm/nouveau/nouveau_boa0b5.c:nve0_bo_move_copy`） |
+| `nouveau_bo74c1.c` | `0x74c1` | NV74 的 **crypto** 类 | `nv84_bo_move_exec`（`drivers/gpu/drm/nouveau/nouveau_bo74c1.c:nv84_bo_move_exec`） |
 
 **这里藏着一段工程史**：nouveau 的 buffer move 一开始只有一个通用实现，
 后来每代 NVIDIA 的 copy 引擎类号都不同（`0x0039` → `0x5039` → `0x9039`），
@@ -1178,9 +1178,9 @@ drivers/gpu/drm/nouveau/nouveau_boa0b5.c
 顺便一提，老文章里说的 `nv04_bo_driver`、`nv50_bo_driver` 这些结构体**在现代
 nouveau 里已经不存在了**。
 
-现在是 `drivers/gpu/drm/nouveau/nouveau_bo.c:995-1031`
+现在是 `drivers/gpu/drm/nouveau/nouveau_bo.c:nouveau_bo_move_init`
 里一张静态分发表，加上一个 `struct ttm_device_funcs nouveau_bo_driver`
-（`nouveau_bo.c:1490`）。
+（`nouveau_bo.c:nouveau_bo_driver`）。
 
 ### G5.5.7 scheduler 与 ABI16
 
@@ -1196,8 +1196,8 @@ static const struct drm_sched_backend_ops nouveau_sched_ops = {
 };
 ```
 
-初始化在 `nouveau_sched_init`（`nouveau_sched.c:400-460`），里面有一段
-很有信息量的注释（`nouveau_sched.c:432-441`）：
+初始化在 `nouveau_sched_init`（`nouveau_sched.c:nouveau_sched_init`），里面有一段
+很有信息量的注释（`nouveau_sched_init`）：
 
 > Using DRM_SCHED_PRIORITY_KERNEL, since that's what we're required to use
 > when we want to have a single run-queue only.
@@ -1209,7 +1209,7 @@ static const struct drm_sched_backend_ops nouveau_sched_ops = {
 是读内核代码时最该留意的一类信息。
 
 **ABI16** 是 nouveau 的老用户态 ABI，在树里还留着，但已经基本只剩兼容用途。
-`drivers/gpu/drm/nouveau/nouveau_abi16.c:76-84` 的注释把话说尽了：
+`drivers/gpu/drm/nouveau/nouveau_abi16.c:nouveau_abi16_put` 的注释把话说尽了：
 
 ```c
 // drivers/gpu/drm/nouveau/nouveau_abi16.c:76-85
@@ -1225,7 +1225,7 @@ static const struct drm_sched_backend_ops nouveau_sched_ops = {
  */
 ```
 
-结构体定义在 `drivers/gpu/drm/nouveau/nouveau_abi16.h:33-37`：
+结构体定义在 `drivers/gpu/drm/nouveau/nouveau_abi16.h:nouveau_abi16`：
 
 ```c
 // drivers/gpu/drm/nouveau/nouveau_abi16.h:33-37
@@ -1236,7 +1236,7 @@ struct nouveau_abi16 {
 };
 ```
 
-配套的 ioctl 在 `drivers/gpu/drm/nouveau/nouveau_abi16.h:59-62`：
+配套的 ioctl 在 `drivers/gpu/drm/nouveau/nouveau_abi16.h:DRM_IOCTL_NOUVEAU_SETPARAM`：
 
 ```c
 // drivers/gpu/drm/nouveau/nouveau_abi16.h:59-62
@@ -1255,7 +1255,7 @@ struct nouveau_abi16 {
 子系统——这正对着 NVIDIA 的 CUDA 那一半。
 
 **UVMM（Unified Virtual Memory Manager）** 管的是 GPU 虚拟地址空间。
-它的数据结构（`drivers/gpu/drm/nouveau/nouveau_uvmm.h:10`）：
+它的数据结构（`drivers/gpu/drm/nouveau/nouveau_uvmm.h:nouveau_uvmm`）：
 
 ```c
 // drivers/gpu/drm/nouveau/nouveau_uvmm.h:10-15
@@ -1268,7 +1268,7 @@ struct nouveau_uvmm {
 ```
 
 第一行 `struct drm_gpuvm base` 是关键：**它把 nouveau 的 UVMM
-挂进了内核的通用 `drm_gpuvm` 框架**（`include/drm/drm_gpuvm.h:227`）。
+挂进了内核的通用 `drm_gpuvm` 框架**（`include/drm/drm_gpuvm.h:drm_gpuvm`）。
 `drm_gpuvm` 是 DRM 为 GPU 虚拟地址空间准备的通用抽象——amdgpu 的
 GPUVM 也用它。**同一个抽象，两个厂商各填各的 ops**。
 
@@ -1277,7 +1277,7 @@ GPUVM 也用它。**同一个抽象，两个厂商各填各的 ops**。
 这个字段是「后来加的」——早期 nouveau 用的是 `drm_mm` 式的区间树。
 
 再看 SVM（Shared Virtual Memory）——**让 GPU 直接访问 CPU 的虚拟地址**，
-不需要显式拷贝。数据结构（`drivers/gpu/drm/nouveau/nouveau_svm.h:9`）：
+不需要显式拷贝。数据结构（`drivers/gpu/drm/nouveau/nouveau_svm.h:nouveau_svmm`）：
 
 ```c
 // drivers/gpu/drm/nouveau/nouveau_svm.h:9-18
@@ -1297,7 +1297,7 @@ struct nouveau_svmm {
 内核通过 notifier 通知驱动，驱动去更新 GPU 页表**。
 `unmanaged.start/limit` 记的是「这一段是用户直接管的，不要动」。
 
-SVM 在树里是**实验性且默认关闭**的（`drivers/gpu/drm/nouveau/Kconfig:94`）：
+SVM 在树里是**实验性且默认关闭**的（`drivers/gpu/drm/nouveau/Kconfig:DRM_NOUVEAU_SVM`）：
 
 ```c
 // drivers/gpu/drm/nouveau/Kconfig:94-100
@@ -1312,7 +1312,7 @@ config DRM_NOUVEAU_SVM
 
 注意 `depends on STAGING`——**这个选项在 STAGING 树阶段就被标记为
 「还没准备好进主线」**。对比 AMD：`HSA_AMD_SVM` 在
-`drivers/gpu/drm/amd/amdkfd/Kconfig:15` 里是 `default y`，没有 STAGING 依赖。
+`drivers/gpu/drm/amd/amdkfd/Kconfig:HSA_AMD_SVM` 里是 `default y`，没有 STAGING 依赖。
 
 **这个对比很能说明问题**：同一个功能（SVM/UVM），AMD 那边的内核实现
 已经稳定到默认开启，nouveau 这边还在 STAGING 里不敢默认开。
@@ -1330,7 +1330,7 @@ config DRM_NOUVEAU_SVM
 
 ### G5.6.1 IP block 是什么
 
-amdgpu 的文档把这件事讲得最清楚（`Documentation/gpu/amdgpu/driver-core.rst:8-16`）：
+amdgpu 的文档把这件事讲得最清楚（`Documentation/gpu/amdgpu/driver-core.rst:GPU`）：
 
 > Each ASIC is a collection of hardware blocks. We refer to them as
 > "IPs" (Intellectual Property blocks). Each IP encapsulates certain
@@ -1341,7 +1341,7 @@ amdgpu 的文档把这件事讲得最清楚（`Documentation/gpu/amdgpu/driver-c
 **关键在于「版本化」和「可混搭」**：一块 Navi 卡和一个 datacenter 卡可能共用同一个
 SDMA 5.x IP，但 GC 版本不同。所以驱动不按「芯片型号」组织，而按「IP + 版本」组织。
 
-文档接着列了主要 IP（`Documentation/gpu/amdgpu/driver-core.rst:31-78`）：
+文档接着列了主要 IP（`Documentation/gpu/amdgpu/driver-core.rst:GPU`）：
 
 | IP | 干什么 | 硬件对应 |
 | --- | --- | --- |
@@ -1381,7 +1381,7 @@ smu  smuio  thm  umc  uvd  vce  vcn  vpe  wafl  xgmi
 | `gmc/gmc_8_2_d.h` | GMC 8.2（GMC 目录里最新的是 8.2，再往后被拆进 umc/mmhub） |
 | `dcn/dcn_3_1_4_offset.h` | DCN 3.1.4 |
 
-命名惯例体现在文件内容里（`drivers/gpu/drm/amd/include/asic_reg/gc/gc_10_1_0_offset.h:24-32`）：
+命名惯例体现在文件内容里（`drivers/gpu/drm/amd/include/asic_reg/gc/gc_10_1_0_offset.h:mmSQ_DEBUG_STS_GLOBAL`）：
 
 ```c
 // drivers/gpu/drm/amd/include/asic_reg/gc/gc_10_1_0_offset.h:24-32
@@ -1401,7 +1401,7 @@ smu  smuio  thm  umc  uvd  vce  vcn  vpe  wafl  xgmi
 注释里的 `addressBlock` / `base address` 告诉你这块寄存器在哪个 MMIO 窗口的什么位置——
 **这就是「寄存器定义」和「硬件内存布局」的连接点**。
 
-访问这些寄存器靠 `soc15_common.h` 里的宏（`drivers/gpu/drm/amd/amdgpu/soc15_common.h:64-66`）：
+访问这些寄存器靠 `soc15_common.h` 里的宏（`drivers/gpu/drm/amd/amdgpu/soc15_common.h:RREG32_SOC15`）：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/soc15_common.h:64-66
@@ -1417,7 +1417,7 @@ smu  smuio  thm  umc  uvd  vce  vcn  vpe  wafl  xgmi
 ### G5.6.3 discovery：怎么认出 ASIC 并挂上 IP block
 
 这是 amdgpu 最有意思的一段工程。核心函数是
-`amdgpu_discovery_set_ip_blocks`（`drivers/gpu/drm/amd/amdgpu/amdgpu_discovery.c:3451`）：
+`amdgpu_discovery_set_ip_blocks`（`drivers/gpu/drm/amd/amdgpu/amdgpu_discovery.c:amdgpu_discovery_set_ip_blocks`）：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_discovery.c:3451-3462
@@ -1440,8 +1440,8 @@ int amdgpu_discovery_set_ip_blocks(struct amdgpu_device *adev)
 **第一级：固件告诉驱动「我有哪些 IP、各什么版本」。**
 
 现代 AMD 卡在系统内存里放一块「discovery 二进制」，
-`amdgpu_discovery_init`（`amdgpu_discovery.c:748`）把它读出来。支持的固件名
-在 `drivers/gpu/drm/amd/amdgpu/amdgpu_discovery.c:137-145`：
+`amdgpu_discovery_init`（`amdgpu_discovery.c:amdgpu_discovery_init`）把它读出来。支持的固件名
+在 `drivers/gpu/drm/amd/amdgpu/amdgpu_discovery.c:MODULE_FIRMWARE`：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_discovery.c:137-145
@@ -1469,14 +1469,14 @@ MODULE_FIRMWARE("amdgpu/aldebaran_ip_discovery.bin");
 								subrev);
 ```
 
-`ip_versions` 的定义在 `drivers/gpu/drm/amd/amdgpu/amdgpu.h:923`：
+`ip_versions` 的定义在 `drivers/gpu/drm/amd/amdgpu/amdgpu.h:amdgpu_device`：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu.h:923
 	uint32_t                        ip_versions[MAX_HWIP][HWIP_MAX_INSTANCE];
 ```
 
-版本号的编码在 `drivers/gpu/drm/amd/amdgpu/amdgpu_ip.h:78-86`：
+版本号的编码在 `drivers/gpu/drm/amd/amdgpu/amdgpu_ip.h:IP_VERSION_FULL`：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_ip.h:78-83
@@ -1489,7 +1489,7 @@ MODULE_FIRMWARE("amdgpu/aldebaran_ip_discovery.bin");
 ```
 
 **major/minor/rev 三段打包进一个 u32** —— 这样比较版本大小可以直接比整数，
-`amdgpu_ip_version()`（`amdgpu.h:988-995`）就是 `& ~0xFFU`（去掉 variant/subrev 低位）。
+`amdgpu_ip_version()`（`amdgpu.h:amdgpu_ip_version`）就是 `& ~0xFFU`（去掉 variant/subrev 低位）。
 
 **第二级：按 IP 版本挂上对应的实现。**
 
@@ -1517,7 +1517,7 @@ static int amdgpu_discovery_set_gc_ip_blocks(struct amdgpu_device *adev)
 GC 9.x 的编程模型。这就是「IPs are versioned and can also be mixed and matched」
 的直接体现。
 
-挂上去的结构体（`drivers/gpu/drm/amd/amdgpu/amdgpu_ip.h:114-118`）：
+挂上去的结构体（`drivers/gpu/drm/amd/amdgpu/amdgpu_ip.h:amdgpu_ip_block`）：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_ip.h:114-118
@@ -1528,7 +1528,7 @@ struct amdgpu_ip_block {
 };
 ```
 
-而 `struct amdgpu_ip_block_version`（`amdgpu_ip.h:106-112`）是静态描述符：
+而 `struct amdgpu_ip_block_version`（`amdgpu_ip.h:amdgpu_ip_block_version`）是静态描述符：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_ip.h:106-112
@@ -1542,7 +1542,7 @@ struct amdgpu_ip_block_version {
 ```
 
 `funcs` 是这个 IP 版本的**操作表**——挂上去之后所有对 GC 的调用都经由它。
-在 `amdgpu.h:841` 有个数组存所有挂上的 IP block：
+在 `amdgpu.h:amdgpu_device` 有个数组存所有挂上的 IP block：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu.h:841-841
@@ -1555,10 +1555,10 @@ struct amdgpu_ip_block_version {
 
 | 编号 | 枚举 | 位置 | 干什么 |
 | --- | --- | --- | --- |
-| `enum amd_hw_ip_block_type` | `GC_HWIP = 1`, `HDP_HWIP`, `SDMA0_HWIP`… | `drivers/gpu/drm/amd/amdgpu/amdgpu_ip.h:32-73` | **硬件 IP 身份**，用于 `ip_versions[hw_ip][inst]` 索引 |
-| `enum amd_ip_block_type` | `AMD_IP_BLOCK_TYPE_COMMON`, `..._GMC`, `..._GFX`… | `drivers/gpu/drm/amd/include/amd_shared.h:96-117` | **驱动组件分类**，用于 IP block 数组下标 |
+| `enum amd_hw_ip_block_type` | `GC_HWIP = 1`, `HDP_HWIP`, `SDMA0_HWIP`… | `drivers/gpu/drm/amd/amdgpu/amdgpu_ip.h:amd_hw_ip_block_type` | **硬件 IP 身份**，用于 `ip_versions[hw_ip][inst]` 索引 |
+| `enum amd_ip_block_type` | `AMD_IP_BLOCK_TYPE_COMMON`, `..._GMC`, `..._GFX`… | `drivers/gpu/drm/amd/include/amd_shared.h:amd_ip_block_type` | **驱动组件分类**，用于 IP block 数组下标 |
 
-第二套的注释在 `drivers/gpu/drm/amd/include/amd_shared.h:59-69`，说明了命名约定：
+第二套的注释在 `drivers/gpu/drm/amd/include/amd_shared.h:amd_apu_flags`，说明了命名约定：
 
 > GPUs are composed of IP (intellectual property) blocks… The IP blocks that
 > comprise a particular GPU are listed in the GPU's respective SoC file… IP
@@ -1572,7 +1572,7 @@ struct amdgpu_ip_block_version {
 ### G5.6.5 soc 文件：SoC 层面的共性
 
 IP block 是「功能块」，**soc 文件是「整芯片层面」的事**。
-文档说（`Documentation/gpu/amdgpu/driver-core.rst:16-18`）：
+文档说（`Documentation/gpu/amdgpu/driver-core.rst:GPU`）：
 
 > The soc files (e.g., vi.c, soc15.c nv.c) contain code for aspects of the
 > SoC itself rather than specific IPs. E.g., things like GPU resets and
@@ -1580,7 +1580,7 @@ IP block 是「功能块」，**soc 文件是「整芯片层面」的事**。
 
 这棵树里的 soc 文件是：`soc15.c`、`soc21.c`、`soc24.c`、`soc_v1_0.c`、`vi.c`。
 
-`soc15.c` 里的 `soc15_reg_base_init`（`drivers/gpu/drm/amd/amdgpu/soc15.c:691-714`）
+`soc15.c` 里的 `soc15_reg_base_init`（`drivers/gpu/drm/amd/amdgpu/soc15.c:soc15_reg_base_init`）
 是典型的「按 ASIC 填寄存器基址」：
 
 ```c
@@ -1597,7 +1597,7 @@ static void soc15_reg_base_init(struct amdgpu_device *adev)
 		break;
 ```
 
-而 `soc15_common_early_init`（`soc15.c:924`）做另一件事——**根据 GC 版本挑出
+而 `soc15_common_early_init`（`soc15.c:soc15_common_early_init`）做另一件事——**根据 GC 版本挑出
 这一代卡的「行为函数表」**：
 
 ```c
@@ -1607,9 +1607,9 @@ static void soc15_reg_base_init(struct amdgpu_device *adev)
 		adev->asic_funcs = &soc15_asic_funcs;
 ```
 
-`soc15_asic_funcs`（`soc15.c:865-883`）、`vega20_asic_funcs`（`soc15.c:885-903`）、
-`aqua_vanjaram_asic_funcs`（`soc15.c:905-922`）是三张「芯片行为表」，
-里面装着 reset、时钟、电源、查询之类跟具体 IP 无关但跟具体芯片有关的操作。
+`soc15_asic_funcs`（`soc15.c:soc15_asic_funcs`）、`vega20_asic_funcs`（`soc15.c:vega20_asic_funcs`）、
+`aqua_vanjaram_asic_funcs`（同文件）是三张「芯片行为表」，
+装着 reset、时钟、电源、查询之类与 IP 无关、与芯片有关的操作。
 
 > **为什么要有 `asic_funcs` 这一层？** 因为有些操作是「跨 IP 的」，没有单一 IP
 > 归属。比如 GPU reset 要同时停 GMC、GC、SDMA，还要跟 PSP/SMU 打交道。
@@ -1620,7 +1620,7 @@ static void soc15_reg_base_init(struct amdgpu_device *adev)
 ### G5.6.6 radeon 与 amdgpu 的分水岭：SI 与 CIK
 
 这棵树里对「radeon vs amdgpu」的说明写得非常明确，就在
-`drivers/gpu/drm/amd/amdgpu/Kconfig:39-52`：
+`drivers/gpu/drm/amd/amdgpu/Kconfig:DRM_AMDGPU_SI`：
 
 ```
 config DRM_AMDGPU_SI
@@ -1639,7 +1639,7 @@ config DRM_AMDGPU_SI
 	  radeon.si_support=1 amdgpu.si_support=0
 ```
 
-以及 CIK（`drivers/gpu/drm/amd/amdgpu/Kconfig:54-71`）：
+以及 CIK（`drivers/gpu/drm/amd/amdgpu/Kconfig:DRM_AMDGPU_CIK`）：
 
 ```
 	  CIK (Sea Islands) are second generation GCN GPUs,
@@ -1692,7 +1692,7 @@ static bool amdgpu_support_enabled(struct device *dev,
 		break;
 ```
 
-模块参数本身在 `drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c:638-641`：
+模块参数本身在 `drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c:amdgpu_si_support`：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c:638-642
@@ -1704,7 +1704,7 @@ module_param_named(si_support, amdgpu_si_support, int, 0444);
 ```
 
 `-1` = 默认，`1` = 强制开，`0` = 强制关。radeon 那边有对称的参数
-（`drivers/gpu/drm/radeon/radeon_drv.c:244-246`）。
+（`drivers/gpu/drm/radeon/radeon_drv.c:radeon_si_support`）。
 
 > **对读者的实用价值**：如果你有一张老 GCN 卡（GCN 1/2 代），
 > 而且发现新内核上 amdgpu 有点问题，可以试 `amdgpu.si_support=0 radeon.si_support=1`
@@ -1713,7 +1713,7 @@ module_param_named(si_support, amdgpu_si_support, int, 0444);
 ### G5.6.7 显存：VRAM 管理器与 GTT
 
 amdgpu 的显存管理建立在 **TTM**（Translation Table Manager）之上。VRAM 管理器
-在 `drivers/gpu/drm/amd/amdgpu/amdgpu_vram_mgr.c:949`：
+在 `drivers/gpu/drm/amd/amdgpu/amdgpu_vram_mgr.c:amdgpu_vram_mgr_init`：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_vram_mgr.c:949-957
@@ -1728,10 +1728,10 @@ int amdgpu_vram_mgr_init(struct amdgpu_device *adev)
 				  adev->gmc.real_vram_size);
 ```
 
-它用的是 `gpu_buddy`（`amdgpu_vram_mgr.c:966`）——**buddy 分配器**，
+它用的是 `gpu_buddy`（`amdgpu_vram_mgr.c:amdgpu_vram_mgr_init`）——**buddy 分配器**，
 和内核页分配器同源，用于在 VRAM 里切分连续块。
 
-GTT 管理器在 `drivers/gpu/drm/amd/amdgpu/amdgpu_gtt_mgr.c:379`：
+GTT 管理器在 `drivers/gpu/drm/amd/amdgpu/amdgpu_gtt_mgr.c:amdgpu_gtt_mgr_init`：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_gtt_mgr.c:379-395
@@ -1758,7 +1758,7 @@ int amdgpu_gtt_mgr_init(struct amdgpu_device *adev, uint64_t gtt_size)
 翻成物理地址。`gmc.gart_size` 就是这块表的大小。
 GPU 侧对应的是 MMHUB 这个 IP（`drivers/gpu/drm/amd/include/asic_reg/mmhub/`）。
 
-`amdgpu_bo_init`（`drivers/gpu/drm/amd/amdgpu/amdgpu_object.c:1109`）是显存探测的入口，
+`amdgpu_bo_init`（`drivers/gpu/drm/amd/amdgpu/amdgpu_object.c:amdgpu_bo_init`）是显存探测的入口，
 它会打印你在 `dmesg` 里看到的那两行：
 
 ```c
@@ -1810,7 +1810,7 @@ amdgpu-y += $(AMDKFD_FILES)
 `amdgpu`，不是 `amdkfd`；`modinfo amdkfd` 也不存在。这解释了一个常见困惑：
 「我明明装了 ROCm，为什么 `lsmod` 里没有 amdkfd？」——因为它压根不是独立模块。
 
-`amdkfd` 的入口是 `kfd_init`（`drivers/gpu/drm/amd/amdkfd/kfd_module.c:29`），
+`amdkfd` 的入口是 `kfd_init`（`drivers/gpu/drm/amd/amdkfd/kfd_module.c:kfd_init`），
 它按顺序做四件事：
 
 ```c
@@ -1835,7 +1835,7 @@ amdgpu-y += $(AMDKFD_FILES)
 	kfd_debugfs_init();
 ```
 
-第一步 `kfd_chardev_init`（`drivers/gpu/drm/amd/amdkfd/kfd_chardev.c:143`）建的是
+第一步 `kfd_chardev_init`（`drivers/gpu/drm/amd/amdkfd/kfd_chardev.c:kfd_chardev_init`）建的是
 **一个字符设备**——不是 DRM 设备：
 
 ```c
@@ -1854,7 +1854,7 @@ amdgpu-y += $(AMDKFD_FILES)
 				   NULL, kfd_dev_name);
 ```
 
-设备名就叫 `"kfd"`（`drivers/gpu/drm/amd/amdkfd/kfd_chardev.c:56`），所以你会在
+设备名就叫 `"kfd"`（`drivers/gpu/drm/amd/amdkfd/kfd_chardev.c:kfd_dev_name`），所以你会在
 `/dev/kfd` 看到它。**这个节点跟 `/dev/dri/renderD128` 是两回事**：后者走 DRM
 ioctl 体系，前者走 KFD 自己的一套 ioctl（`KFD_IOCTL_CREATE_QUEUE` 之类）。
 
@@ -1862,7 +1862,7 @@ ioctl 体系，前者走 KFD 自己的一套 ioctl（`KFD_IOCTL_CREATE_QUEUE` �
 > AMD 这边是 `/dev/kfd`（**树内**）。两边都是「控制面字符设备 + 一堆 GPU 设备节点」
 > 的结构，但 AMD 的控制面在树里。
 
-队列类型在 `drivers/gpu/drm/amd/amdkfd/kfd_priv.h:444`：
+队列类型在 `drivers/gpu/drm/amd/amdkfd/kfd_priv.h:kfd_queue_type`：
 
 ```c
 // drivers/gpu/drm/amd/amdkfd/kfd_priv.h:444-451
@@ -1877,7 +1877,7 @@ enum kfd_queue_type  {
 ```
 
 `HIQ` 那个特别有意思——它不是给用户跑 kernel 的，是**硬件调度器自己用的队列**。
-调度策略的枚举（`drivers/gpu/drm/amd/include/kgd_kfd_interface.h:101`）解释了这套机制：
+调度策略的枚举（`drivers/gpu/drm/amd/include/kgd_kfd_interface.h:kfd_sched_policy`）解释了这套机制：
 
 ```c
 // drivers/gpu/drm/amd/include/kgd_kfd_interface.h:101-105
@@ -1892,7 +1892,7 @@ enum kfd_sched_policy {
 `NO_HWS` = 直接手写 CP 寄存器，**注释里明说「只用于调试」**。
 
 amdgpu 侧怎么把资源交给 KFD，看 `amdgpu_amdkfd_device_init`
-（`drivers/gpu/drm/amd/amdgpu/amdgpu_amdkfd.c:172`）：
+（`drivers/gpu/drm/amd/amdgpu/amdgpu_amdkfd.c:amdgpu_amdkfd_device_init`）：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_amdkfd.c:179-186
@@ -1911,7 +1911,7 @@ amdgpu 侧怎么把资源交给 KFD，看 `amdgpu_amdkfd_device_init`
 两边通过 `kgd2kfd_shared_resources` 这个结构体对齐——**这个结构体就是
 「amdgpu 与 ROCm 内核层之间的 ABI」**，改它就等于改 ROCm 的兼容性下限。
 
-调用点在设备初始化流程里（`drivers/gpu/drm/amd/amdgpu/amdgpu_device.c:2548`），
+调用点在设备初始化流程里（`drivers/gpu/drm/amd/amdgpu/amdgpu_device.c:amdgpu_device_ip_init`），
 但**被刻意加了条件**：
 
 ```c
@@ -1925,7 +1925,7 @@ amdgpu 侧怎么把资源交给 KFD，看 `amdgpu_amdkfd_device_init`
 `AMDGPU_INIT_LEVEL_MINIMAL_XGMI` 是「只初始化到够跑 XGMI 就停」的级别——
 那是 GPU reset 之后的恢复路径，此时还不能建立计算队列。
 
-还有一处调用在 reset 流程里（`drivers/gpu/drm/amd/amdgpu/amdgpu_reset.c:92`），
+还有一处调用在 reset 流程里（`drivers/gpu/drm/amd/amdgpu/amdgpu_reset.c:amdgpu_reset_xgmi_reset_on_init_restore_hwctxt`），
 说明 **GPU reset 之后 KFD 要重新初始化一遍**——这也是「跑着跑着 CUDA/ROCm
 作业就报 device lost」时该看的地方。
 
@@ -1939,7 +1939,7 @@ amdgpu 侧怎么把资源交给 KFD，看 `amdgpu_amdkfd_device_init`
 必须连内核模块一起换——而内核模块一换，就牵扯到 DKMS、内核头文件、
 Secure Boot 签名这一整套。
 
-KFD 还在 sysfs 里暴露了完整的拓扑（`drivers/gpu/drm/amd/amdkfd/kfd_topology.c:855`），
+KFD 还在 sysfs 里暴露了完整的拓扑（`kfd_topology.c:kfd_topology_update_sysfs`），
 节点、内存bank、cache、IO link 都在 `/sys/class/kfd/kfd/topology/` 下面——
 这是 AMD 版的「拓扑发现」，对应 NVIDIA 那边 `nvidia-smi topo -m`（**树外事实**）。
 
@@ -1953,7 +1953,7 @@ KFD 还在 sysfs 里暴露了完整的拓扑（`drivers/gpu/drm/amd/amdkfd/kfd_t
 树里的实现在 `drivers/gpu/drm/amd/amdgpu/amdgpu_xcp.c` 和
 `drivers/gpu/drm/amd/amdxcp/`。
 
-先看 XCP 管理器的数据结构（`drivers/gpu/drm/amd/amdgpu/amdgpu_xcp.h:127`）：
+先看 XCP 管理器的数据结构（`drivers/gpu/drm/amd/amdgpu/amdgpu_xcp.h:amdgpu_xcp_mgr`）：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_xcp.h:127-143
@@ -1977,7 +1977,7 @@ struct amdgpu_xcp_mgr {
 ```
 
 注意 `funcs` 这个成员——**XCP 的行为是插件式的**：切分区、查分区、
-拿某个 IP 的信息、挂起恢复，全是函数指针（`amdgpu_xcp.h:145`）：
+拿某个 IP 的信息、挂起恢复，全是函数指针（`amdgpu_xcp.h:amdgpu_xcp_mgr_funcs`）：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_xcp.h:145-153
@@ -1998,12 +1998,12 @@ struct amdgpu_xcp_mgr_funcs {
 一个说「当前固件允许哪些模式」。
 
 调用方因此只管调 `amdgpu_xcp_switch_partition_mode`
-（`amdgpu_xcp.h:172`），具体怎么切交给 funcs。这是内核里非常典型的手法：
+（`amdgpu_xcp.h:amdgpu_xcp_mgr`），具体怎么切交给 funcs。这是内核里非常典型的手法：
 **接口稳定，实现随硬件变**。
 
 **UALink 是卡间的互联协议**。文档在
 `Documentation/gpu/amdgpu/ualink.rst`，开头就把机制说清楚了
-（`Documentation/gpu/amdgpu/ualink.rst:8`）：
+（`Documentation/gpu/amdgpu/ualink.rst:Overview`）：
 
 > Connected GPUs in a pod can directly access the remove memory on another GPU
 > over UALink. Unlike RMDA, there is no copy involved; it is direct loads/stores
@@ -2013,21 +2013,21 @@ struct amdgpu_xcp_mgr_funcs {
 对 GPU 互访来说这个差别是决定性的：RDMA 要 CPU 参与、要走协议栈、
 延迟在微秒级；直接访存是硬件级的一致性域。
 
-文档接着解释地址空间（`Documentation/gpu/amdgpu/ualink.rst:13`）：远程显存
+文档接着解释地址空间（`Documentation/gpu/amdgpu/ualink.rst:Overview`）：远程显存
 活在 **NPA（Network Physical Address）空间**里，每张卡有自己的一段，
 互相之间交换 NPA 地址——而 **NPA 地址从不暴露给用户态**
-（`Documentation/gpu/amdgpu/ualink.rst:30`）。
+（`Overview`）。
 
-导出/导入的接口只有两个 ioctl（`Documentation/gpu/amdgpu/ualink.rst:47`）：
+导出/导入的接口只有两个 ioctl（`Documentation/gpu/amdgpu/ualink.rst:User`）：
 导出方把 GEM handle 换成 128 位 UALink handle，导入方拿这个 handle
 换成本地的 GEM 对象。
 
 树里的实现在 `drivers/gpu/drm/amd/amdgpu/amdgpu_ualink.c`（编译进 amdgpu 模块，
-见 `drivers/gpu/drm/amd/amdgpu/Makefile:287`），配套的
+见 `drivers/gpu/drm/amd/amdgpu/Makefile:amdgpu_ualink`），配套的
 `drivers/gpu/drm/amd/amdgpu/ualink_v1_0.c` 是协议版本 1.0 的实现。
 
 头文件里能看出协议的形状——比如节点状态机
-（`drivers/gpu/drm/amd/amdgpu/amdgpu_ualink.h:79`）：
+（`drivers/gpu/drm/amd/amdgpu/amdgpu_ualink.h:AMDGPU_UALINK_NODE_STATE`）：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_ualink.h:79-84
@@ -2039,7 +2039,7 @@ enum AMDGPU_UALINK_NODE_STATE {
 };
 ```
 
-还有一组 NPA 地址的位域定义（`amdgpu_ualink.h:63-64`）——比如
+还有一组 NPA 地址的位域定义（`amdgpu_ualink.h:AMDGPU_UALINK_NPA_ADDR_GPUID_SHIFT`）——比如
 `AMDGPU_UALINK_NPA_ADDR_GPUID_MASK` 是「GPU ID 藏在 NPA 地址的第 29–38 位」，
 `AMDGPU_UALINK_NPA_ADDR_RANGE_RESERVED` 是「第 9 位保留」。
 
@@ -2052,7 +2052,7 @@ NVIDIA 参与了 UALink 联盟（**树外事实**），而 XCP 的推动方 AMD 
 
 `amdxcp` 这个目录本身很小——只有三个文件（`amdgpu_xcp_drv.c` 163 行、
 `amdgpu_xcp_drv.h` 30 行、`Makefile` 25 行）。它做的事也很克制
-（`drivers/gpu/drm/amd/amdxcp/amdgpu_xcp_drv.c:41`）：
+（`drivers/gpu/drm/amd/amdxcp/amdgpu_xcp_drv.c:amdgpu_xcp_driver`）：
 
 ```c
 // drivers/gpu/drm/amd/amdxcp/amdgpu_xcp_drv.c:41-46
@@ -2070,7 +2070,7 @@ minor 节点、自己的 GEM 命名空间。分区之间因此天然互相隔离
 每个分区看到的是自己的显存，不是整张卡的。
 
 这跟 12.6.8 讲的 KFD 是配套的——`kgd2kfd_shared_resources` 里那个
-`num_xcp_per_mem_partition` 字段（`amdgpu_xcp.h:137`）就是用来
+`num_xcp_per_mem_partition` 字段（`amdgpu_xcp.h:amdgpu_xcp_mgr`）就是用来
 告诉 KFD「每个 XCP 分区能分到多少显存」的。**分区切分直接影响
 用户态能申请到的显存上限**，这是 XCP 和 ROCm 之间的接缝。
 
@@ -2083,10 +2083,10 @@ Intel 是最特殊的：**同一个厂商同时维护两个完整的 GPU 驱动*
 | | i915 | xe |
 | --- | --- | --- |
 | 目录 | `drivers/gpu/drm/i915/` | `drivers/gpu/drm/xe/` |
-| Kconfig | `drivers/gpu/drm/i915/Kconfig:2` `config DRM_I915` | `drivers/gpu/drm/xe/Kconfig` `config DRM_XE` |
+| Kconfig | `drivers/gpu/drm/i915/Kconfig:DRM_I915` | `drivers/gpu/drm/xe/Kconfig` `config DRM_XE` |
 | 覆盖 | 所有集成显卡（除极早期型号） | 部分「未来」的 GFX 卡；TGL/ADL/DG2 等已支持平台在 xe 下用于**原型开发** |
 | 语言 | C | C（大量使用新内核 C API） |
-| PCI 驱动 | `drivers/gpu/drm/i915/i915_pci.c:1030` | `drivers/gpu/drm/xe/xe_pci.c:1492` |
+| PCI 驱动 | `drivers/gpu/drm/i915/i915_pci.c:i915_pci_driver` | `drivers/gpu/drm/xe/xe_pci.c:xe_pci_driver` |
 
 两边都注册成标准 `pci_driver`：
 
@@ -2125,12 +2125,12 @@ static struct pci_driver xe_pci_driver = {
 
 **证据一：两边都指向同一套显示子系统。**
 
-`Documentation/gpu/i915.rst:13-14`：
+`Documentation/gpu/i915.rst:i915`：
 
 > The display, or :ref:`drm-kms`, support for drm/i915 is provided by
 > :ref:`drm/intel-display`, and shared with :ref:`drm/xe <drm/xe>`.
 
-`Documentation/gpu/xe/index.rst:13-14`：
+`Documentation/gpu/xe/index.rst:Intel`：
 
 > The display, or :ref:`drm-kms`, support for drm/xe is provided by
 > :ref:`drm/intel-display`, and shared with :ref:`drm/i915 <drm/i915>`.
@@ -2140,7 +2140,7 @@ static struct pci_driver xe_pci_driver = {
 
 **证据二：xe 自己说它现在处于「原型」阶段。**
 
-`Documentation/gpu/xe/index.rst:9-11`：
+`Documentation/gpu/xe/index.rst:Intel`：
 
 > The drm/xe driver supports some future GFX cards with rendering, display,
 > compute and media. Support for currently available platforms like TGL, ADL,
@@ -2151,7 +2151,7 @@ static struct pci_driver xe_pci_driver = {
 
 **证据三：两边互为「屏蔽」，用 force_probe 实现。**
 
-`drivers/gpu/drm/xe/xe_pci.c:1161-1171`：
+`drivers/gpu/drm/xe/xe_pci.c:xe_pci_probe`：
 
 ```c
 // drivers/gpu/drm/xe/xe_pci.c:1161-1171
@@ -2174,20 +2174,20 @@ static struct pci_driver xe_pci_driver = {
 也正是同一台机器上需要「先试 i915，不行再试 xe」这种策略的基础。
 
 `desc->require_force_probe` 这个字段在设备表里大量出现
-（`drivers/gpu/drm/xe/xe_pci.c:220`、`:235`、`:253`、`:275`、`:295`、`:314`、
-`:345`、`:358`、`:379`、`:388`、`:492`、`:508`）——**每个「尚未正式支持」的
+（`drivers/gpu/drm/xe/xe_pci.c:tgl_desc`、`rkl_desc`、`adl_s_desc`、`adl_p_desc`、`adl_n_desc`、`dg1_desc`、
+`DG2_FEATURES`）——**每个「尚未正式支持」的
 平台都带这个标记**。
 
-Kconfig 里两边的说明是对称的（`drivers/gpu/drm/i915/Kconfig:59-87` 和
-`drivers/gpu/drm/xe/Kconfig:104-130`）。i915 那边还多一句警告
-（`drivers/gpu/drm/i915/Kconfig:67-70`）：
+Kconfig 里两边的说明是对称的（`drivers/gpu/drm/i915/Kconfig:DRM_I915_FORCE_PROBE` 和
+`drivers/gpu/drm/xe/Kconfig:DRM_XE_FORCE_PROBE`）。i915 那边还多一句警告
+（同上）：
 
 > Force probing an unsupported device taints the kernel. It is recommended to
 > upgrade to a kernel version with proper support as soon as it is
 > available.
 
 **force_probe 会给内核打污点**，但打的是 `TAINT_USER` 而不是
-`TAINT_FORCED_MODULE`（`drivers/gpu/drm/i915/i915_pci.c:985`：
+`TAINT_FORCED_MODULE`（`drivers/gpu/drm/i915/i915_pci.c:i915_pci_probe`：
 
 ```c
 // drivers/gpu/drm/i915/i915_pci.c:982-986
@@ -2199,15 +2199,15 @@ Kconfig 里两边的说明是对称的（`drivers/gpu/drm/i915/Kconfig:59-87` �
 ```
 
 `TAINT_FORCED_MODULE` 是另一条路——那是 `insmod -f` 强塞模块时
-`try_to_force_load()` 打的（`kernel/module/main.c:1119-1129`）。
+`try_to_force_load()` 打的（`kernel/module/main.c:try_to_force_load`）。
 
 和 GPU 驱动的 force_probe 不是一回事。xe 那边的 force_probe
-（`drivers/gpu/drm/xe/xe_pci.c:1161-1171`）**不打污点**，
+（`drivers/gpu/drm/xe/xe_pci.c:xe_pci_probe`）**不打污点**，
 只是 `dev_info` 提示一句——两边在这一步上并不对称。
 
 **证据四：两边共用同一批固件。**
 
-`drivers/gpu/drm/xe/xe_uc_fw.c:122-129`：
+`drivers/gpu/drm/xe/xe_uc_fw.c:XE_GUC_FIRMWARE_DEFS`：
 
 ```c
 // drivers/gpu/drm/xe/xe_uc_fw.c:122-125
@@ -2221,14 +2221,14 @@ Kconfig 里两边的说明是对称的（`drivers/gpu/drm/i915/Kconfig:59-87` �
 xe 加载的 GuC/HuC 固件**文件名还是 `i915/` 目录下的**。因为固件是 Intel 硬件
 自带的，文件名规范是 Intel 定的，两个驱动都得遵守。
 
-`drivers/gpu/drm/xe/xe_uc_fw.c:52-58` 的注释把这件事讲得很清楚：
+`drivers/gpu/drm/xe/xe_uc_fw.c` 的注释把这件事讲得很清楚：
 
 > 1) Platform officially supported by i915 - using Tigerlake as example.
 >    Driver loads the following firmware blobs from disk:
 >    	- i915/tgl_guc_<major>.bin
 >    	- i915/tgl_huc.bin
 
-而「xe 官方支持的平台」用的是 `xe/` 目录（`drivers/gpu/drm/xe/xe_uc_fw.c:74-80`）：
+而「xe 官方支持的平台」用的是 `xe/` 目录（`drivers/gpu/drm/xe/xe_uc_fw.c`）：
 
 > 3) Platform officially supported by xe and out of force-probe. Using
 >    "plat" as a short-name. Except for the different directory, the
@@ -2240,12 +2240,12 @@ xe 加载的 GuC/HuC 固件**文件名还是 `i915/` 目录下的**。因为固�
 
 | 维度 | i915 | xe |
 | --- | --- | --- |
-| 核心抽象 | `struct intel_gt`（`drivers/gpu/drm/i915/gt/intel_gt_types.h:97`）——一个 GT 一个结构体 | `struct xe_gt`（`drivers/gpu/drm/xe/xe_gt_types.h:136`）——**GT 挂在 tile 下** |
+| 核心抽象 | `struct intel_gt`（`drivers/gpu/drm/i915/gt/intel_gt_types.h:intel_gt`）——一个 GT 一个结构体 | `struct xe_gt`（`drivers/gpu/drm/xe/xe_gt_types.h:xe_gt`）——**GT 挂在 tile 下** |
 | 多 GT / tile | i915 的多 GT 概念较弱 | xe 显式引入 **tile** 概念，`xe_gt` 里有 `struct xe_tile *tile` 反指针 |
 | 调度 | execlists / GuC submission | 新的 `xe_exec_queue` + `xe_gpu_scheduler`（`drivers/gpu/drm/xe/xe_gpu_scheduler.c`） |
 | 固件 | GuC / HuC / GSC（`drivers/gpu/drm/i915/gt/uc/`） | GuC / HuC / GSC，且 GSC 有独立的 proxy 机制（`drivers/gpu/drm/xe/xe_gsc_proxy.c`） |
 
-xe 的 GT 结构体开头就体现 tile 化（`drivers/gpu/drm/xe/xe_gt_types.h:136-143`）：
+xe 的 GT 结构体开头就体现 tile 化（`drivers/gpu/drm/xe/xe_gt_types.h:xe_gt`）：
 
 ```c
 // drivers/gpu/drm/xe/xe_gt_types.h:136-143
@@ -2265,7 +2265,7 @@ i915 时代一个 GT 基本等于一个「可独立调度单元」，
 xe 把「tile」（物理上的一组 GT + 共享资源）和「GT」（可独立调度的单元）
 明确分开了。
 
-i915 那边 GT 结构体也带了不少状态（`drivers/gpu/drm/i915/gt/intel_gt_types.h:97-135`）：
+i915 那边 GT 结构体也带了不少状态（`drivers/gpu/drm/i915/gt/intel_gt_types.h:intel_gt`）：
 
 ```c
 // drivers/gpu/drm/i915/gt/intel_gt_types.h:97-111
@@ -2328,7 +2328,7 @@ drivers/gpu/drm/i915/gt/gen9_renderstate.c
 Intel 的固件是理解 i915 与 xe 关系的关键一环——**两套驱动跑在同一批固件上，
 但对固件版本的要求不一样**。
 
-**i915 侧**，固件类型是个三选一的枚举（`drivers/gpu/drm/i915/gt/uc/intel_uc_fw.h:62`）：
+**i915 侧**，固件类型是个三选一的枚举（`drivers/gpu/drm/i915/gt/uc/intel_uc_fw.h:intel_uc_fw_type`）：
 
 ```c
 // drivers/gpu/drm/i915/gt/uc/intel_uc_fw.h:62-67
@@ -2346,7 +2346,7 @@ enum intel_uc_fw_type {
 - **GSC**（Global System Controller）——更新一代的控制器，Meteor Lake 之后
   取代 GuC/HuC 的部分职责。
 
-驱动在加载固件时会打印版本（`drivers/gpu/drm/i915/gt/uc/intel_uc.c:430`）：
+驱动在加载固件时会打印版本（`drivers/gpu/drm/i915/gt/uc/intel_uc.c:intel_gt`）：
 
 ```c
 // drivers/gpu/drm/i915/gt/uc/intel_uc.c:430-437
@@ -2362,10 +2362,10 @@ static void print_fw_ver(struct intel_gt *gt, struct intel_uc_fw *fw)
 
 你在 `dmesg` 里看到的 `GuC firmware i915/mtl_guc_70.53.0.bin version 70.53.0`
 就是这一行。类型名 `GuC`/`HuC`/`GSC` 来自
-`intel_uc_fw_type_repr`（`drivers/gpu/drm/i915/gt/uc/intel_uc_fw.h:210`）。
+`intel_uc_fw_type_repr`（`drivers/gpu/drm/i915/gt/uc/intel_uc_fw.h:intel_uc_fw_type_repr`）。
 
 **xe 侧**的做法有一个关键区别：**匹配「兼容性版本」而不是「发布版本」**
-（`drivers/gpu/drm/xe/xe_uc_fw.c:142`）：
+（`drivers/gpu/drm/xe/xe_uc_fw.c:XE_HUC_FIRMWARE_DEFS`）：
 
 ```c
 // drivers/gpu/drm/xe/xe_uc_fw.c:142-147
@@ -2378,7 +2378,7 @@ static void print_fw_ver(struct intel_gt *gt, struct intel_uc_fw *fw)
 ```
 
 「compatibility version」这个概念在 xe 的类型定义里是显式的
-（`drivers/gpu/drm/xe/xe_uc_fw_types.h:80`）：
+（`drivers/gpu/drm/xe/xe_uc_fw_types.h:xe_uc_fw_version_types`）：
 
 ```c
 // drivers/gpu/drm/xe/xe_uc_fw_types.h:80-84
@@ -2392,7 +2392,7 @@ enum xe_uc_fw_version_types {
 **为什么固件要有两个版本号？** 因为固件是**硬件的 ABI**，它的「发布版本」
 随每次构建递增，但**兼容性版本**才是驱动真正关心的——驱动只关心
 「这个固件的接口跟我对不对得上」。所以 xe 匹配 compatibility，
-i915 那边的 `intel_uc_fw.h:73-74` 注释解释了同一件事：
+i915 那边的 `intel_uc_fw.h:intel_uc_fw_ver` 注释解释了同一件事：
 
 > Originally, the driver required an exact match major/minor/patch firmware
 > file and only supported that one version for any given platform.
@@ -2405,7 +2405,7 @@ GSC 固件还是从 `i915/` 目录加载的**。而 xe 官方支持的平台用 
 
 还有一层细节：xe 的 GSC 固件是 **CPD（Compressible Payload Decompressor）
 格式**，需要解析头才能拿到里面的各个条目。代码在
-`drivers/gpu/drm/xe/xe_uc_fw.c:475`：
+`drivers/gpu/drm/xe/xe_uc_fw.c:is_cpd_header`：
 
 ```c
 // drivers/gpu/drm/xe/xe_uc_fw.c:475-475
@@ -2448,9 +2448,9 @@ GSC 固件还是从 `i915/` 目录加载的**。而 xe 官方支持的平台用 
 - ROCm 的版本跟 amdgpu 的内核驱动版本是**分开**的，但 ROCm 依赖
   amdgpu 暴露的一组特定接口：`amdkfd` 用于 compute、`amdgpu` 用于图形。
 - **耦合点在树内**：`amdkfd` 就在内核树里（`drivers/gpu/drm/amd/amdkfd/`），
-  它和 amdgpu 编译成**同一个 `.ko`**（`drivers/gpu/drm/amd/amdgpu/Makefile:292`）。
+  它和 amdgpu 编译成**同一个 `.ko`**（`drivers/gpu/drm/amd/amdgpu/Makefile:AMDKFD_FILES`）。
   两边的握手协议是 `kgd2kfd_shared_resources` 这个结构体
-  （`drivers/gpu/drm/amd/include/kgd_kfd_interface.h:107`）。
+  （`drivers/gpu/drm/amd/include/kgd_kfd_interface.h:kgd2kfd_shared_resources`）。
 - 所以「发行版自带的 amdgpu 太旧，跑不了新版 ROCm」这个常见问题，
   **根源是可以从树里读出来的**：发行版那个旧模块里的
   `kgd2kfd_shared_resources` 布局和队列语义跟新版 ROCm 用户态库期望的不一样，
@@ -2486,12 +2486,12 @@ dmesg | grep -iE 'nvidia|nouveau|amdgpu|i915|xe|drm'
 
 | dmesg 关键词 | 含义 |
 | --- | --- |
-| `version magic '...' should be '...'` | 模块的 vermagic 与当前内核不匹配（`kernel/module/main.c:2670`）——**编译时内核版本不对** |
-| `module license taints kernel` | `MODULE_LICENSE` 声明成了非 GPL（`kernel/module/main.c:2651`） |
-| `Key was rejected by service` / `invalid signature` | 模块签名校验失败（`kernel/module/signing.c:70`）——**Secure Boot 问题** |
+| `version magic '...' should be '...'` | 模块的 vermagic 与当前内核不匹配（`kernel/module/main.c:check_modinfo`）——**编译时内核版本不对** |
+| `module license taints kernel` | `MODULE_LICENSE` 声明成了非 GPL（`kernel/module/main.c:module_augment_kernel_taints`） |
+| `Key was rejected by service` / `invalid signature` | 模块签名校验失败（`kernel/module/signing.c:module_sig_check`）——**Secure Boot 问题** |
 | `NVRM: Xid` | NVIDIA 专有驱动的 GPU 错误（**树外事实**） |
 | `amdgpu: ... failed` | amdgpu 探测失败 |
-| `nouveau ... NOUVEAU: ...` | nouveau 的调试输出（`NOUVEAU_DEBUG` 控制级别，`drivers/gpu/drm/nouveau/Kconfig:43-61`） |
+| `nouveau ... NOUVEAU: ...` | nouveau 的调试输出（`drivers/gpu/drm/nouveau/Kconfig:NOUVEAU_DEBUG` 控制级别） |
 
 **第 1 步：确认模块在不在、签名过没过。**
 
@@ -2501,7 +2501,7 @@ modinfo nvidia | grep -E 'vermagic|signer|sig_key'
 ```
 
 `modinfo` 的 `vermagic` 必须与 `uname -r` 对得上（构成见
-`include/linux/vermagic.h:41-48`）。
+`include/linux/vermagic.h:VERMAGIC_STRING`）。
 
 **第 2 步（NVIDIA 专有驱动专属）：确认三个版本号。**
 
@@ -2531,16 +2531,16 @@ mokutil --sb-state                    # Secure Boot 是否开启
 dmesg | grep -iE 'lockdown|signature|key'
 ```
 
-树里的机制：`CONFIG_MODULE_SIG`（`kernel/module/Kconfig:252`）打开后，
-模块必须签名才能加载；`CONFIG_MODULE_SIG_FORCE`（`kernel/module/Kconfig:274`）
+树里的机制：`CONFIG_MODULE_SIG`（`kernel/module/Kconfig:MODULE_SIG`）打开后，
+模块必须签名才能加载；`CONFIG_MODULE_SIG_FORCE`（`kernel/module/Kconfig:MODULE_SIG_FORCE`）
 更进一步，**无签名模块一律拒绝**。
 
 检查发生在
-`kernel/module/signing.c:70` 的 `module_sig_check`，在
-`kernel/module/main.c:3472` 被调用——**先做签名检查，再做 ELF 合法性检查**。
+`kernel/module/signing.c:module_sig_check` 的 `module_sig_check`，在
+`kernel/module/main.c:load_module` 被调用——**先做签名检查，再做 ELF 合法性检查**。
 
 注释说得很清楚这是为了「最小化损坏模块在签名检查前造成问题的机会」
-（`kernel/module/main.c:3460-3466`）。
+（`kernel/module/main.c:load_module`）。
 
 **Secure Boot 开着时，NVIDIA 专有驱动必须用 NVIDIA 签名的 DKMS 包，
 或者你自己用受信任密钥（MOK）签。** 这是树外事实，但内核侧的机制是树内的。
@@ -2567,9 +2567,9 @@ sudo lsof /dev/nvidia* | head
 | 症状 | 先看哪里 |
 | --- | --- |
 | 设备节点没出来 | `dmesg \| grep -i drm`，看 `drm_dev_register` 有没有跑 |
-| 节点出来了但 `glxinfo` 报错 | `/sys/kernel/debug/dri/` 下的日志（`drivers/gpu/drm/drm_debugfs.c:401`） |
+| 节点出来了但 `glxinfo` 报错 | `/sys/kernel/debug/dri/` 下的日志（`drivers/gpu/drm/drm_debugfs.c:drm_debugfs_dev_init`） |
 | 多卡只认一张 | `cat /sys/class/drm/card*/device/uevent` 看每张卡的绑定 |
-| amdgpu 显存识别错 | `dmesg \| grep -i "Detected VRAM"`（`amdgpu_object.c:1127`） |
+| amdgpu 显存识别错 | `dmesg \| grep -i "Detected VRAM"`（`amdgpu_object.c:amdgpu_bo_init`） |
 
 ## G5.9 动手：盘清「现在到底是谁在管这块卡」
 
@@ -2601,7 +2601,7 @@ cat /sys/class/drm/card*/device/uevent
 ```
 
 `uevent` 里的 `DRIVER=` 就是当前绑定的驱动名。
-（这个 uevent 由 `drivers/pci/pci-driver.c:1651` 的 `pci_uevent` 生成，
+（这个 uevent 由 `drivers/pci/pci-driver.c:pci_uevent` 的 `pci_uevent` 生成，
 它会填 `PCI_SLOT_NAME`、`MODALIAS`、`PCI_ID` 等。）
 
 ### G5.9.2 第二层：sysfs 的 driver 软链接
@@ -2626,7 +2626,7 @@ cat /sys/bus/pci/devices/0000:01:00.0/driver_override
 > 空的表示没设 override。设置方法：
 > `echo nouveau | sudo tee /sys/bus/pci/devices/0000:01:00.0/driver_override`
 > 清空：写空字符串。
-> 机制在 `include/linux/device.h:909` 的 `device_match_driver_override`。
+> 机制在 `include/linux/device.h:device_match_driver_override` 的 `device_match_driver_override`。
 
 ### G5.9.3 第三层：模块层
 
@@ -2674,9 +2674,9 @@ cat /proc/driver/nvidia/version
 ```
 
 > 树内的模块版本属性来自 `MODULE_VERSION()` 宏
-> （`include/linux/module.h:277`），它把版本串写进 `.modinfo` 段，
+> （`include/linux/module.h:MODULE_VERSION`），它把版本串写进 `.modinfo` 段，
 > 内核再通过 `modinfo_version` 这个 modinfo 属性暴露成
-> `/sys/module/<name>/version`（`kernel/module/main.c:617`、`:1099`）。
+> `/sys/module/<name>/version`（`kernel/module/main.c:MODINFO_ATTR`、`kernel/module/main.c:modinfo_attrs`）。
 
 ### G5.9.6 第六层：DRM 的 debugfs
 
@@ -2690,7 +2690,7 @@ sudo mount -t debugfs none /sys/kernel/debug
 ```
 
 每个设备目录里的内容因驱动而异。通用入口在
-`drivers/gpu/drm/drm_debugfs.c:249` 的 `drm_debugfs_create_files`。
+`drivers/gpu/drm/drm_debugfs.c:drm_debugfs_create_files` 的 `drm_debugfs_create_files`。
 
 **DRM 的调试分类**（`DRM_UT_CORE`、`DRM_UT_DRIVER` 等）可以按类过滤：
 
@@ -2699,9 +2699,9 @@ sudo mount -t debugfs none /sys/kernel/debug
 dmesg | grep -i drm
 ```
 
-`drm_debugfs_init_root`（`drivers/gpu/drm/drm_debugfs.c:298`）创建了两个根目录：
+`drm_debugfs_init_root`（`drm_debugfs.c:drm_debugfs_init_root`）创建了两个根目录：
 `dri/` 给普通 DRM 设备，`accel/` 给 compute accel 设备——
-分流依据是 `DRIVER_COMPUTE_ACCEL` 标志（`drivers/gpu/drm/drm_debugfs.c:401-407`）。
+分流依据是 `DRIVER_COMPUTE_ACCEL` 标志（`drm_debugfs.c:drm_debugfs_dev_init`）。
 
 ### G5.9.7 第七层：加速器与计算栈（不是显卡的那些设备）
 
@@ -2832,39 +2832,39 @@ echo "内核要求: $(uname -r)"
 1. **同一个 Linux 上，GPU 驱动有两条路线**：走内核 DRM 框架的开源驱动
    （amdgpu / radeon / i915 / xe / nouveau），和厂商闭源模块（NVIDIA 的 nvidia.ko）。
    内核对两者一视同仁——都注册成 `pci_driver`，都要过 vermagic 和签名检查
-   （`kernel/module/main.c:2669`、`kernel/module/signing.c:70`）。
-   分叉点在 `pci_match_device`（`drivers/pci/pci-driver.c:190`），
+   （`kernel/module/main.c:check_modinfo`、`kernel/module/signing.c:module_sig_check`）。
+   分叉点在 `pci_match_device`（`drivers/pci/pci-driver.c:pci_match_device`），
    分叉之后用户态出口完全不同（`/dev/dri/*` vs `/dev/nvidia*`）。
 
 2. **树内看 NVIDIA 的开源化，有三样东西**：nouveau（树内，已接 GSP，
    `drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/` 和 `r570/`）、
    Open GPU Kernel Modules（树外，但树内代码直接引用它的头文件，
-   `drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/rpc.c:32`）、
+   `drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/rpc.c:GSP_MSG_MAX_SIZE`）、
    以及这棵树里刚出现的 **nova / nova-core**（树内，Rust，两级 auxiliary bus 架构，
    `drivers/gpu/nova-core/`、`drivers/gpu/drm/nova/`，Kconfig 明说「work in progress」）。
 
 3. **不同厂商的组织风格差异巨大，而且各有道理**：
    nouveau 按 **NVIDIA 硬件类号**分文件（`nouveau_bo5039.c` = 类 `0x5039`，
-   分发表在 `nouveau_bo.c:1023-1030`）；
+   分发表在 `nouveau_bo.c:nouveau_bo_move_init`）；
    amdgpu 按 **IP block + 版本**分（`gfx_v9_0.c`，寄存器在
    `drivers/gpu/drm/amd/include/asic_reg/<ip>/`，靠固件 discovery
-   报出版本，解析结果填进 `adev->ip_versions`（`amdgpu_discovery.c:2037-2043`）；
+   报出版本，解析结果填进 `adev->ip_versions`（`amdgpu_discovery.c:amdgpu_discovery_reg_base_init`）；
    i915 按**芯片代号**分（`gen7_renderstate.c`）。
    看驱动代码前先搞清它按什么分，能省很多搜索时间。
 
 4. **「树内 vs 树外」在计算栈上被 AMD 打破了一半**：`amdkfd`（ROCm 的内核侧）
    **就在树里**（`drivers/gpu/drm/amd/amdkfd/`），而且和 amdgpu 编译成同一个
-   `.ko`（`drivers/gpu/drm/amd/amdgpu/Makefile:292`）。所以
+   `.ko`（`drivers/gpu/drm/amd/amdgpu/Makefile:AMDKFD_FILES`）。所以
    「发行版 amdgpu 太旧跑不了新版 ROCm」不是玄学——是 KFD 握手结构体
-   `kgd2kfd_shared_resources`（`kgd_kfd_interface.h:107`）的 ABI 变了，
+   `kgd2kfd_shared_resources`（`kgd_kfd_interface.h:kgd2kfd_shared_resources`）的 ABI 变了，
    而你没法只升级用户态。NVIDIA 那边则相反：CUDA 的内核/用户态接口
    **完全在树外**（**树外事实**），内核连检查都做不到。
 
 5. **还有一条常被忽略的树内路线**：`drivers/accel/` 的 DRM_ACCEL 框架
-   （`drivers/accel/Kconfig:11`）。NPU、AI 加速卡复用 DRM 的 GEM / syncobj /
-   scheduler 基础设施，但拿**自己的 major 号 261**（`include/drm/drm_accel.h:13`）
+   （`drivers/accel/Kconfig:DRM_ACCEL`）。NPU、AI 加速卡复用 DRM 的 GEM / syncobj /
+   scheduler 基础设施，但拿**自己的 major 号 261**（`include/drm/drm_accel.h:ACCEL_MAJOR`）
    和**自己的节点名 `/dev/accel/accelN`**。内核还专门禁止一个驱动
-   同时是加速器和图形驱动（`drivers/gpu/drm/drm_drv.c:745-750`）。
+   同时是加速器和图形驱动（`drivers/gpu/drm/drm_drv.c:drm_dev_init`）。
    在机器上排查时，**看到 `/dev/accel/` 就要意识到那不是显卡**。
 
 ## G5.11 v7.4 变化对照表
@@ -2874,25 +2874,25 @@ echo "内核要求: $(uname -r)"
 
 | 老文章里的说法 | 这棵树里的实际情况 |
 | --- | --- |
-| nouveau 有 `nouveau_abi16.c` 里的 `nvkm_abi16` 类 | 只有 `struct nouveau_abi16`（`drivers/gpu/drm/nouveau/nouveau_abi16.h:33`）；**没有任何叫 NVK 的东西**（树内零命中） |
-| nouveau 有 `nouveau_chan_init` / `nouveau_chan_alloc` | 是 `nouveau_channel_init`（`nouveau_chan.c:361`）/ `nouveau_channel_new`（`nouveau_chan.c:501`） |
-| nouveau 有 `nouveau_fence_init` / `nouveau_fence_wait_ioctl` | 是 `nouveau_fence_create`（`nouveau_fence.c:404`）/ `nouveau_fence_wait`（`nouveau_fence.c:324`） |
-| nouveau 有 `nv04_bo_driver` / `nv50_bo_driver` | 都没了；现在是 `nouveau_bo.c:995-1031` 的静态分发表 + `nouveau_bo.c:1490` 的 `ttm_device_funcs` |
-| nouveau 的 `nouveau_bo*.c` 里有注释解释编号 | **没有**。编号是 NVIDIA 硬件类号，含义在 `nouveau_bo.c:1023-1030` 的表里 |
+| nouveau 有 `nouveau_abi16.c` 里的 `nvkm_abi16` 类 | 只有 `struct nouveau_abi16`（`drivers/gpu/drm/nouveau/nouveau_abi16.h:nouveau_abi16`）；**没有任何叫 NVK 的东西**（树内零命中） |
+| nouveau 有 `nouveau_chan_init` / `nouveau_chan_alloc` | 是 `nouveau_channel_init`（`nouveau_chan.c:nouveau_channel_init`）/ `nouveau_channel_new`（`nouveau_chan.c:nouveau_channel_new`） |
+| nouveau 有 `nouveau_fence_init` / `nouveau_fence_wait_ioctl` | 是 `nouveau_fence_create`（`nouveau_fence.c:nouveau_fence_create`）/ `nouveau_fence_wait`（`nouveau_fence.c:nouveau_fence_wait`） |
+| nouveau 有 `nv04_bo_driver` / `nv50_bo_driver` | 都没了；现在是 `nouveau_bo.c:nouveau_bo_move_init` 的静态分发表 + `nouveau_bo.c:ttm_device_funcs` 的 `ttm_device_funcs` |
+| nouveau 的 `nouveau_bo*.c` 里有注释解释编号 | **没有**。编号是 NVIDIA 硬件类号，含义在上面那张表里 |
 | amdgpu 寄存器在 `asic_reg/ip_blocks/<ip>/` | **没有 `ip_blocks/` 这一层**。是 `drivers/gpu/drm/amd/include/asic_reg/<ip>/`（39 个目录） |
-| amdgpu 有 `asic_reg.h`、`AMDGPU_ASICIP`、`ASICREG` 宏 | 都没有。寄存器访问宏在 `drivers/gpu/drm/amd/amdgpu/soc15_common.h:64`（`RREG32_SOC15`） |
-| amdgpu 有 `amdgpu_discovery_setasic` / 一个叫 `amdgpu_gfx_init` 的初始化函数 | 是 `amdgpu_discovery_set_ip_blocks`（`amdgpu_discovery.c:3451`）；GFX 的挂载在 `amdgpu_discovery_set_gc_ip_blocks`（`:3068`）。树里的 `amdgpu_gfx_*` 只是 `amdgpu_gfx.h:581` 那种调用 ops 的宏 |
+| amdgpu 有 `asic_reg.h`、`AMDGPU_ASICIP`、`ASICREG` 宏 | 都没有。寄存器访问宏在 `drivers/gpu/drm/amd/amdgpu/soc15_common.h:RREG32_SOC15`（`RREG32_SOC15`） |
+| amdgpu 有 `amdgpu_discovery_setasic` / 一个叫 `amdgpu_gfx_init` 的初始化函数 | 是 `amdgpu_discovery_set_ip_blocks`（`amdgpu_discovery.c:amdgpu_discovery_set_ip_blocks`）；GFX 的挂载在 `amdgpu_discovery_set_gc_ip_blocks`。树里的 `amdgpu_gfx_*` 只是 `amdgpu_gfx.h:amdgpu_gfx_init_spm_golden` 那种调用 ops 的宏 |
 | amdgpu 有 `soc16.c` | 没有。soc 文件是 `soc15.c`、`soc21.c`、`soc24.c`、`soc_v1_0.c`、`vi.c` |
-| amdgpu 有 `CHIP_ALDER_BARAN` | 是 **`CHIP_ALDEBARAN`**（`include/drm/amd_asic_type.h:57`） |
-| amdgpu 有 `struct amdgpu_ip_desc` | 是 `struct amdgpu_ip_block_version`（`amdgpu_ip.h:106`）+ `enum amd_ip_block_type`（`amd_shared.h:96`） |
-| amdgpu 的 `amdgpu_sched_run_job` 是调度入口 | 它只是个 tracepoint 名（`amdgpu_trace.h:194`）；真正的调度入口是 `drivers/gpu/drm/amd/amdgpu/amdgpu_job.c` 里的 `.run_job = amdgpu_job_run`（`:512`） |
+| amdgpu 有 `CHIP_ALDER_BARAN` | 是 **`CHIP_ALDEBARAN`**（`include/drm/amd_asic_type.h:amd_asic_type`） |
+| amdgpu 有 `struct amdgpu_ip_desc` | 是 `struct amdgpu_ip_block_version`（`amdgpu_ip.h:amdgpu_ip_block_version`）+ `enum amd_ip_block_type`（`amd_shared.h:amd_ip_block_type`） |
+| amdgpu 的 `amdgpu_sched_run_job` 是调度入口 | 它只是个 tracepoint 名（`drivers/gpu/drm/amd/amdgpu/amdgpu_trace.h:amdgpu_job`）；真正的调度入口是 `drivers/gpu/drm/amd/amdgpu/amdgpu_job.c` 里的 `.run_job = amdgpu_job_run` |
 | NVIDIA 只有 nouveau 和闭源驱动两个选项 | 这棵树里多了 **nova / nova-core**（`drivers/gpu/nova-core/`、`drivers/gpu/drm/nova/`），Rust 写的 GSP 驱动 |
-| nouveau 是 C 写的单体 | 分三层：NVIF（ABI）、NVKM（硬件抽象）、DRM（框架接入），编译进**同一个** `nouveau.ko`（`drivers/gpu/drm/nouveau/Kbuild:74`） |
-| ROCm 的内核侧是树外的（AMD 闭源模块） | **在树里**：`drivers/gpu/drm/amd/amdkfd/`，Kconfig 是 `HSA_AMD`（`drivers/gpu/drm/amd/amdkfd/Kconfig:6`），且编译进 amdgpu 模块（`amdgpu/Makefile:292`）——`lsmod` 里看不到独立的 `amdkfd` |
-| ROCm 用的是 `/dev/dri/renderD*` 做计算 | 计算走**另一个字符设备** `/dev/kfd`（`drivers/gpu/drm/amd/amdkfd/kfd_chardev.c:56`、`:154`），图形才走 `/dev/dri/` |
-| NPU 驱动都是厂商私有的 | 树里有 `drivers/accel/` 框架（`drivers/accel/Kconfig:11`）和六个驱动（amdxdna / ivpu / habanalabs / ethosu / qaic / rocket），节点是 `/dev/accel/accelN` |
-| DRM 设备节点只有 `cardN` 和 `renderDN` | 还有第三种 `accelN`（`drivers/gpu/drm/drm_sysfs.c:563`），major 号 261，跟 DRM_MAJOR 分开 |
-| `dmesg` 里 GPU 的调试信息都在 `/sys/kernel/debug/dri/` | 加速器在**另一个根目录** `/sys/kernel/debug/accel/`（`drivers/gpu/drm/drm_debugfs.c:298`） |
+| nouveau 是 C 写的单体 | 分三层：NVIF（ABI）、NVKM（硬件抽象）、DRM（框架接入），编译进**同一个** `nouveau.ko`（`drivers/gpu/drm/nouveau/Kbuild:CONFIG_DRM_NOUVEAU`） |
+| ROCm 的内核侧是树外的（AMD 闭源模块） | **在树里**：`drivers/gpu/drm/amd/amdkfd/`，Kconfig 是 `drivers/gpu/drm/amd/amdkfd/Kconfig:HSA_AMD`，且编译进 amdgpu 模块（`drivers/gpu/drm/amd/amdgpu/Makefile:AMDKFD_FILES`）——`lsmod` 里看不到独立的 `amdkfd` |
+| ROCm 用的是 `/dev/dri/renderD*` 做计算 | 计算走**另一个字符设备** `/dev/kfd`（`drivers/gpu/drm/amd/amdkfd/kfd_chardev.c:kfd_dev_name`、`drivers/gpu/drm/amd/amdkfd/kfd_chardev.c:kfd_chardev_init`），图形才走 `/dev/dri/` |
+| NPU 驱动都是厂商私有的 | 树里有 `drivers/accel/` 框架（`drivers/accel/Kconfig:DRM_ACCEL`）和六个驱动（amdxdna / ivpu / habanalabs / ethosu / qaic / rocket），节点是 `/dev/accel/accelN` |
+| DRM 设备节点只有 `cardN` 和 `renderDN` | 还有第三种 `accelN`（`drivers/gpu/drm/drm_sysfs.c:drm_sysfs_minor_alloc`），major 号 261，跟 DRM_MAJOR 分开 |
+| `dmesg` 里 GPU 的调试信息都在 `/sys/kernel/debug/dri/` | 加速器在**另一个根目录** `/sys/kernel/debug/accel/`（`drivers/gpu/drm/drm_debugfs.c:drm_debugfs_init_root`） |
 
 **读老文章的心法**：GPU 驱动的**框架层**（DRM、TTM、scheduler）思路还算稳定，
 但**每个厂商的实现层改名很频繁**。nouveau 早年是一堆 `nvXX_*.c` 的大文件。
