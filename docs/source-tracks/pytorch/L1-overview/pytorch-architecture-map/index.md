@@ -40,7 +40,7 @@ difficulty: 2
 | 推理部署 | 主要用张量 | 训好的模型进推理引擎，只跑前向 |
 
 仓库对「张量库本体」这件事的自我描述只有两行
-（`aten/src/README.md:1-4`）：
+（`aten/src/README.md`）：
 
 ```text
 # aten/src/README.md:1-5
@@ -192,7 +192,7 @@ flowchart TB
 ### 4.1 Python API 是薄皮
 
 `torch/nn` 看起来是「框架」的部分，但每个模块的 forward 都薄得惊人。
-`nn.Linear` 的全部执行逻辑（`torch/nn/modules/linear.py:130-134`）：
+`nn.Linear` 的全部执行逻辑（`torch/nn/modules/linear.py:forward`）：
 
 ```python
 # torch/nn/modules/linear.py:130-134
@@ -212,7 +212,7 @@ C++ 层管「运算怎么执行」。
 
 ### 4.2 边界：`torch._C` 与 THPVariable
 
-`import torch` 的最后一步（`torch/__init__.py:522-524`）：
+`import torch` 的最后一步（`torch/__init__.py:USE_GLOBAL_DEPS`）：
 
 ```python
 # torch/__init__.py:522-524
@@ -222,16 +222,16 @@ C++ 层管「运算怎么执行」。
 ```
 
 `torch._C` 是编译出来的 C 扩展模块，libtorch 的机器码从这里进入进程。
-（`_load_global_deps` 定义在 `torch/__init__.py:434`，负责先把
+（定义在 `torch/__init__.py:_load_global_deps`，负责先把
 libtorch 的全局依赖库以 `RTLD_GLOBAL` 装载，避免多个 .so 各带一份符号。）
 
-真正把扩展初始化起来的调用在 `torch/__init__.py:1463`：
+真正把扩展初始化起来的调用在 `torch/__init__.py:_initExtension`：
 `from torch._C import _initExtension`——这个名字对应
-`torch/csrc/Module.cpp:204` 的 `THPModule_initExtension`，
+`torch/csrc/Module.cpp:THPModule_initExtension`，
 它把算子注册进分发器、把 C++ 类绑定成 Python 类（4.4 节回到这里）。
 
 Python 侧的 Tensor 对象就是这些 C++ 对象的壳。壳长这样
-（`torch/csrc/autograd/python_variable.h:16-23`）：
+（`torch/csrc/autograd/python_variable.h:THPVariable`）：
 
 ```cpp
 // torch/csrc/autograd/python_variable.h:17-23
@@ -259,18 +259,18 @@ sequenceDiagram
     participant M as Module.cpp
     Py->>Init: import torch
     Init->>Init: 版本与依赖检查
-    Init->>Deps: _load_global_deps()（434 行）
+    Init->>Deps: _load_global_deps()
     Deps-->>Init: RTLD_GLOBAL 装载
     Init->>C: from torch._C import *
     C->>M: 加载 .so，符号就位
-    Init->>M: _initExtension（1463 行）
-    M->>M: THPModule_initExtension（204 行）
+    Init->>M: _initExtension
+    M->>M: THPModule_initExtension
     M-->>Init: 算子注册进分发器<br/>C++ 类绑定成 Python 类
 ```
 
 ### 4.3 张量本体：TensorImpl 与它的能力标签
 
-张量的 C++ 本体在 `c10/core/TensorImpl.h:550-567`：
+张量的 C++ 本体在 `c10/core/TensorImpl.h:TensorImpl`：
 
 ```cpp
 // c10/core/TensorImpl.h:550-567
@@ -308,7 +308,7 @@ struct C10_API TensorImpl : public c10::intrusive_ptr_target {
    「在哪个设备、要不要梯度、是不是 lazy」全是标签，
    每个标签对应一节会讲到的一个 key。
 
-能力标签的枚举长这样（`c10/core/DispatchKey.h:136-153`）：
+能力标签的枚举长这样（`c10/core/DispatchKey.h:DispatchKey`）：
 
 ```cpp
 // c10/core/DispatchKey.h:136-153
@@ -343,7 +343,7 @@ Dense + CUDA 相关的 key；`requires_grad=True` 再叠一层 Autograd key；
 ### 4.4 算子与分发：一张按能力索引的函数表
 
 所有算子（`aten::linear`、`aten::add`……）的执行都经过同一个入口
-——分发器（`aten/src/ATen/core/dispatch/Dispatcher.h:72`）：
+——分发器（`aten/src/ATen/core/dispatch/Dispatcher.h:Dispatcher`）：
 
 ```cpp
 // aten/src/ATen/core/dispatch/Dispatcher.h:67-75
@@ -367,7 +367,7 @@ autograd 节点、compile 的包装……）。
 「同一行代码不改动就能在 CPU 和 CUDA 上跑」的全部机制。
 
 而这张表是在 `import torch` 时填的。4.2 节的 `_initExtension`
-启动注册流程，方法表里能直接看到（`torch/csrc/Module.cpp:2064-2071`）：
+启动注册流程，方法表里能直接看到（`torch/csrc/Module.cpp:TorchMethods`）：
 
 ```cpp
 // torch/csrc/Module.cpp:2064-2071（节选）
@@ -403,7 +403,7 @@ flowchart LR
 到真正算数的 kernel。记下来的账是一张**有向图**：
 节点是算子，边是张量的流向。
 
-反向那半是**执行这张图的引擎**（`torch/csrc/autograd/engine.cpp:1472-1479`）：
+反向那半是**执行这张图的引擎**（`torch/csrc/autograd/engine.cpp:Engine::execute`）：
 
 ```cpp
 // torch/csrc/autograd/engine.cpp:1472-1479
@@ -419,14 +419,14 @@ auto Engine::execute(
 
 `loss.backward()` 最终调到这里。引擎做的事：从根出发**拓扑序**遍历
 前向记下的图，每个节点（算子的梯度函数）就绪后送进就绪队列
-（`torch/csrc/autograd/engine.cpp:236` 的 `ReadyQueue::push`），
+（`torch/csrc/autograd/engine.cpp:ReadyQueue::push`），
 工作线程取出来执行——节点之间没有依赖就并行跑。
 一次 backward 的执行流程：
 
 ```mermaid
 flowchart TB
-    A["loss.backward()"] --> B["Engine::execute<br/>（1472 行）"]
-    B --> C["包装成 GraphTask<br/>（715 行）"]
+    A["loss.backward()"] --> B["Engine::execute"]
+    B --> C["包装成 GraphTask<br/>GraphTask::GraphTask"]
     C --> D["根节点进就绪队列"]
     D --> E{"队列非空?"}
     E -- 是 --> F["工作线程取节点<br/>执行梯度函数"]
@@ -452,7 +452,7 @@ flowchart TB
 显存管理值得单独一提，因为训练时「显存只涨不跌」的现象就从这里来。
 CUDA 的 `cudaMalloc` 是同步调用，频繁申请释放既慢又碎。
 PyTorch 自己写了一个**缓存分配器**
-（`c10/cuda/CUDACachingAllocator.cpp:134-142`）：
+（`c10/cuda/CUDACachingAllocator.cpp`）：
 
 ```cpp
 // c10/cuda/CUDACachingAllocator.cpp:134-142
@@ -472,8 +472,8 @@ PyTorch 自己写了一个**缓存分配器**
 副作用是进程侧的显存占用只增不减——`torch.cuda.empty_cache()`
 做的事就是把池里闲置的块还给驱动。
 
-分配器本体是 `c10/cuda/CUDACachingAllocator.cpp:1543` 的
-`DeviceCachingAllocator`，它的块拆分、流感知、碎片整理
+分配器本体是 `c10/cuda/CUDACachingAllocator.cpp:DeviceCachingAllocator`，
+它的块拆分、流感知、碎片整理
 是后续 CUDA 系列的内容。
 
 ### 4.7 三个横切面
@@ -481,7 +481,7 @@ PyTorch 自己写了一个**缓存分配器**
 有三个能力不站在某一层，而是横着切过所有层：
 
 **分布式（`torch/csrc/distributed/c10d/`）。** 把「一组进程」抽象成
-一个进程组基类（`torch/csrc/distributed/c10d/ProcessGroup.hpp:58-78`）：
+一个进程组基类（`torch/csrc/distributed/c10d/ProcessGroup.hpp:ProcessGroup`）：
 
 ```cpp
 // torch/csrc/distributed/c10d/ProcessGroup.hpp:58-78
@@ -513,8 +513,8 @@ class TORCH_API ProcessGroup : public torch::CustomClassHolder {
 DDP、FSDP 都是这一层的使用者。
 
 **编译（`torch/_dynamo/`、`torch/_inductor/`）。** Python 函数的字节码
-被 dynamo 捕获成图（入口在 `torch/_dynamo/convert_frame.py:2581` 的
-`convert_frame`），经 FX 图变换与自动微分改写，最后由 inductor
+被 dynamo 捕获成图（入口在 `torch/_dynamo/convert_frame.py:convert_frame`），
+经 FX 图变换与自动微分改写，最后由 inductor
 生成 Triton/C++ 代码。
 
 整条流程绕着第四节的分发器转：生成的代码以新的 dispatch
@@ -530,7 +530,7 @@ flowchart LR
 ```
 
 **C++ 前端（LibTorch）。** 同一套张量与 autograd 有一份纯 C++ 的 API
-（`torch/csrc/api/include/torch/all.h:11-20`）：
+（`torch/csrc/api/include/torch/all.h`）：
 
 ```cpp
 // torch/csrc/api/include/torch/all.h:11-20（节选）
@@ -634,19 +634,19 @@ autograd 因此是引擎而不是函数——这是 PyTorch 与
 
 | 想看什么 | 去哪 |
 | --- | --- |
-| 张量本体的字段与构造 | `c10/core/TensorImpl.h:550` |
-| 能力标签的枚举 | `c10/core/DispatchKey.h:136` |
-| 分发器的接口与算子表 | `aten/src/ATen/core/dispatch/Dispatcher.h:72` |
-| `import torch` 装载依赖 | `torch/__init__.py:434`（`_load_global_deps`） |
-| `import torch` 的最后一跳 | `torch/__init__.py:522-524` |
-| 扩展初始化与方法表 | `torch/csrc/Module.cpp:204`、`torch/csrc/Module.cpp:2064` |
-| Python 张量壳 | `torch/csrc/autograd/python_variable.h:17` |
-| 反向引擎的入口 | `torch/csrc/autograd/engine.cpp:1472` |
-| 就绪队列 | `torch/csrc/autograd/engine.cpp:236` |
-| CUDA 缓存分配器 | `c10/cuda/CUDACachingAllocator.cpp:1543` |
-| 集合通信的基类 | `torch/csrc/distributed/c10d/ProcessGroup.hpp:78` |
-| dynamo 捕获入口 | `torch/_dynamo/convert_frame.py:2581` |
-| C++ 前端的伞形头文件 | `torch/csrc/api/include/torch/all.h:11` |
+| 张量本体的字段与构造 | `c10/core/TensorImpl.h:TensorImpl` |
+| 能力标签的枚举 | `c10/core/DispatchKey.h:DispatchKey` |
+| 分发器的接口与算子表 | `aten/src/ATen/core/dispatch/Dispatcher.h:Dispatcher` |
+| `import torch` 装载依赖 | `torch/__init__.py:_load_global_deps` |
+| `import torch` 的最后一跳 | `torch/__init__.py:USE_GLOBAL_DEPS` |
+| 扩展初始化与方法表 | `torch/csrc/Module.cpp:THPModule_initExtension`、`torch/csrc/Module.cpp:TorchMethods` |
+| Python 张量壳 | `torch/csrc/autograd/python_variable.h:THPVariable` |
+| 反向引擎的入口 | `torch/csrc/autograd/engine.cpp:Engine::execute` |
+| 就绪队列 | `torch/csrc/autograd/engine.cpp:ReadyQueue::push` |
+| CUDA 缓存分配器 | `c10/cuda/CUDACachingAllocator.cpp:DeviceCachingAllocator` |
+| 集合通信的基类 | `torch/csrc/distributed/c10d/ProcessGroup.hpp:ProcessGroup` |
+| dynamo 捕获入口 | `torch/_dynamo/convert_frame.py:convert_frame` |
+| C++ 前端的伞形头文件 | `torch/csrc/api/include/torch/all.h` |
 | 算子定义的单一来源 | `aten/src/ATen/native/native_functions.yaml` |
 | 代码生成器 | `tools/`（读生成的代码，先读它的输入） |
 

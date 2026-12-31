@@ -37,9 +37,10 @@ f(x)   # 第二次：快（跑编译产物）
 
 Python 3.12 之前的 CPython 提供了一个冷门钩子（PEP 523）：解释器
 允许第三方在 C 层注册**帧评估回调**——每个 Python 函数帧被执行
-前，先问一次回调「要自己来吗」。dynamo 的地基就是它：`@torch.compile`
-最终落到一个 C 函数，把回调装进线程本地
-（`torch/csrc/dynamo/eval_frame.c:634-656`）：
+前，先问一次回调「要自己来吗」。
+
+dynamo 的地基就是它：`@torch.compile` 最终落到一个 C 函数，把回调装进
+线程本地（`torch/csrc/dynamo/eval_frame.c:dynamo_set_eval_frame`）：
 
 ```c
 // torch/csrc/dynamo/eval_frame.c:634-656
@@ -89,7 +90,7 @@ flowchart LR
 ## 二、第一段：字节码到 FX Graph
 
 回调接管的帧不直接跑，而是先读它的**字节码**。入口是
-`torch/_dynamo/convert_frame.py:2581` 的 `convert_frame`
+`torch/_dynamo/convert_frame.py:convert_frame`
 （[架构地图](../../L1-overview/pytorch-architecture-map/index.md)
 引过它的名字）。
 
@@ -118,8 +119,10 @@ graph break 多寡直接决定加速比，
 光有前向图不够——**反向也要编译**，否则 backward 里每个算子
 又落回分发器逐个跑。AOTAutograd（Ahead-Of-Time autograd）
 的方案是先追踪出一张**联合图**（前向 + 反向在一起），再切成
-两张分别编译。API 的 docstring 把这套写得很直白
-（`torch/_functorch/aot_autograd.py:714-752` 节选）：
+两张分别编译。
+
+API 的 docstring 把这套写得很直白
+（`torch/_functorch/aot_autograd.py:aot_function` 节选）：
 
 ```python
 # torch/_functorch/aot_autograd.py:714-752（节选）
@@ -167,7 +170,7 @@ def aot_function(
 ## 四、第三段：Inductor 下沉
 
 切好的前向图与反向图交给后端编译器。默认后端是 Inductor，入口
-的注释指明职责（`torch/_inductor/compile_fx.py:3211-3226` 节选）：
+的注释指明职责（`torch/_inductor/compile_fx.py:compile_fx` 节选）：
 
 ```python
 # torch/_inductor/compile_fx.py:3211-3226（节选）
@@ -207,7 +210,7 @@ Inductor 则是**对任意捕获的图现场生成 kernel**——前者是模板
 编译产物是**对着特定形状、类型、设备**生成的——换个 batch
 大小直接跑会错。dynamo 在编译时顺手生成一批**守卫**（guards）：
 对输入的形状、dtype、设备、Python 全局变量等的一组布尔检查
-（构建于 `torch/_dynamo/guards.py:6518` 的 `build_guards`）。
+（构建于 `torch/_dynamo/guards.py:build_guards`）。
 
 第二次调用的流程因此变成：帧回调仍然接管 → 先评估守卫 →
 **全过**则直接调用缓存的编译产物（微秒级，没有解释与编译）→
@@ -244,11 +247,11 @@ sequenceDiagram
 
 | 想看什么 | 去哪 |
 | --- | --- |
-| 三态回调的 C 入口 | `torch/csrc/dynamo/eval_frame.c:634` |
-| 帧捕获入口 | `torch/_dynamo/convert_frame.py:2581` |
-| 联合追踪与切分的自述 | `torch/_functorch/aot_autograd.py:714` |
-| Inductor 的图编译入口 | `torch/_inductor/compile_fx.py:3211` |
-| 守卫的构建 | `torch/_dynamo/guards.py:6518` |
+| 三态回调的 C 入口 | `torch/csrc/dynamo/eval_frame.c:dynamo_set_eval_frame` |
+| 帧捕获入口 | `torch/_dynamo/convert_frame.py:convert_frame` |
+| 联合追踪与切分的自述 | `torch/_functorch/aot_autograd.py:aot_function` |
+| Inductor 的图编译入口 | `torch/_inductor/compile_fx.py:compile_fx` |
+| 守卫的构建 | `torch/_dynamo/guards.py:build_guards` |
 | 编译产物数量上限 | `torch/_dynamo/config.py`（cache_size_limit） |
 | 图中断的统计 | `torch._dynamo.explain()` |
 

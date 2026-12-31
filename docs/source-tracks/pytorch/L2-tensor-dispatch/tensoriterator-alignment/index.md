@@ -38,7 +38,7 @@ TensorIterator 的任何术语，出现即解释。
 ## 一、kernel 作者眼里的 iterator：一个 config 加两个 lambda
 
 先看使用面。每个手写的 CPU kernel 都长这个形状——
-树里的活样例，`ldexp`（`aten/src/ATen/native/BinaryOps.cpp:1580-1587`）：
+树里的活样例，`ldexp`（`aten/src/ATen/native/BinaryOps.cpp:_ldexp_int_exponent`）：
 
 ```cpp
 // aten/src/ATen/native/BinaryOps.cpp:1580-1587
@@ -63,7 +63,7 @@ kernel 拿着这份计划开循环。
 （见[上一篇](./dispatcher-add-journey/index.md)第五节）。
 
 而循环怎么写，`Loops.h` 的文件头就是说明书
-（`aten/src/ATen/native/cpu/Loops.h:3-13`）：
+（`aten/src/ATen/native/cpu/Loops.h`）：
 
 ```cpp
 // aten/src/ATen/native/cpu/Loops.h:3-13
@@ -86,7 +86,7 @@ kernel 作者只提供两个 lambda：标量版和向量化版（一个数、八
 开 AVX/AVX2，别处的代码写不出 SIMD。
 
 `build()` 内部是一条八道工序的流水
-（`aten/src/ATen/TensorIterator.cpp:1482-1510`）：
+（`aten/src/ATen/TensorIterator.cpp:build`）：
 
 ```cpp
 // aten/src/ATen/TensorIterator.cpp:1482-1510
@@ -146,7 +146,7 @@ flowchart LR
 
 `compute_shape` 的工作是把各张量的形状从右往左对齐，核心一行是
 `shape_ = infer_size_dimvector(shape_, shape)`。规则本体在
-`infer_size_impl`（`aten/src/ATen/ExpandUtils.cpp:24-41`）：
+`infer_size_impl`（`aten/src/ATen/ExpandUtils.cpp:infer_size_impl`）：
 
 ```cpp
 // aten/src/ATen/ExpandUtils.cpp:24-41
@@ -180,13 +180,13 @@ flowchart LR
 | 结果 | (3, 1) | (4,) | **(3, 4)** |
 
 反过来，`torch.randn(3, 2) + torch.randn(4)` 会在最右维撞上
-「3 和 4 都不是 1」——你背得出的报错就是上面第 35-38 行拼出来的：
+「3 和 4 都不是 1」——你背得出的报错就是上面 `infer_size_impl` 里那句 `TORCH_MAYBE_SYM_CHECK` 拼出来的：
 
 > `The size of tensor a (3) must match the size of tensor b (4) at non-singleton dimension 1`
 
 形状有了，第二步是给每个张量算「在这个形状下怎么走」。
 广播的代价优雅到接近零——**大小为 1 的维度，步长直接写 0**
-（`aten/src/ATen/TensorIterator.cpp:1269-1276`）：
+（`aten/src/ATen/TensorIterator.cpp:compute_strides`）：
 
 ```cpp
 // aten/src/ATen/TensorIterator.cpp:1269-1276
@@ -227,7 +227,7 @@ flowchart LR
 ## 三、dtype 账：与 `torch.result_type` 同一套规则
 
 `compute_types` 先扫一遍操作数，记下有没有输入 dtype 不一致；
-有的话才走真正的提升计算（`aten/src/ATen/TensorIterator.cpp:307-320`）：
+有的话才走真正的提升计算（`aten/src/ATen/TensorIterator.cpp:compute_common_dtype`）：
 
 ```cpp
 // aten/src/ATen/TensorIterator.cpp:307-320
@@ -249,7 +249,7 @@ ScalarType TensorIteratorBase::compute_common_dtype() {
 
 值得注意的不是这几行本身，而是它调的那对函数：
 `update_result_type_state` / `result_type`
-（声明在 `aten/src/ATen/native/TypeProperties.h:14-15`）——
+（声明在 `aten/src/ATen/native/TypeProperties.h:update_result_type_state`）——
 **与 `torch.result_type()` 完全同一套**。
 
 所以「float32 加 float64 得 float64」不是 iterator 的私货，
@@ -275,7 +275,7 @@ ScalarType TensorIteratorBase::compute_common_dtype() {
 CPU 的 SIMD 喜欢连续内存，而张量的维度顺序（C 连续是最后一维最快）
 未必让最内层循环踩在连续地址上。两步整理：
 
-**第一步，按步长给维度排序**（`aten/src/ATen/TensorIterator.cpp:227-240`）：
+**第一步，按步长给维度排序**（`aten/src/ATen/TensorIterator.cpp:reorder_dimensions`）：
 
 ```cpp
 // aten/src/ATen/TensorIterator.cpp:227-240
@@ -301,7 +301,7 @@ void TensorIteratorBase::reorder_dimensions() {
 kernel 从此不必关心输入原本是什么布局：反正 perm 已经把
 「最快的方向」放在了最内层。
 
-**第二步，能合并的相邻维度直接捏扁**（`aten/src/ATen/TensorIterator.cpp:617-637`）：
+**第二步，能合并的相邻维度直接捏扁**（`aten/src/ATen/TensorIterator.cpp:coalesce_dimensions`）：
 
 ```cpp
 // aten/src/ATen/TensorIterator.cpp:617-637
@@ -349,7 +349,7 @@ flowchart LR
 ```
 
 整理完的执行计划还有一个布尔查询接口
-（`aten/src/ATen/TensorIterator.cpp:785-793`）：
+（`aten/src/ATen/TensorIterator.cpp:is_contiguous`）：
 
 ```cpp
 // aten/src/ATen/TensorIterator.cpp:785-793
@@ -372,12 +372,12 @@ bool TensorIteratorBase::is_contiguous() const {
 ## 五、分支与兜底：快路、32 位、并行切片
 
 回到 build 流水：如果所有张量都是连续的，`fast_set_up`
-（`aten/src/ATen/TensorIterator.cpp:1337-1342`）直接跳过重排与合并
+（`aten/src/ATen/TensorIterator.cpp:fast_set_up`）直接跳过重排与合并
 ——连续张量的形状天然就是最优排布，连输出分配都按连续格式一步到位。
 最常见的大张量逐元素运算走的就是这条快路。
 
 如果张量太大，还有一层切分。`can_use_32bit_indexing`
-（`aten/src/ATen/TensorIterator.cpp:1281-1296`）检查总元素数和
+（`aten/src/ATen/TensorIterator.cpp:can_use_32bit_indexing`）检查总元素数和
 每个操作数的最大偏移是否都在 int32 范围内：
 
 ```cpp
@@ -403,7 +403,7 @@ bool TensorIteratorBase::can_use_32bit_indexing() const {
 超了就用 `split()` 沿最大维一分为二，递归处理——32 位索引更快，
 代价是超过 2³¹ 个元素时要切成多段。执行时的并行切片也在这里：
 `for_each` 按粒度把任务分给线程池
-（`aten/src/ATen/TensorIterator.cpp:742-754`）：
+（`aten/src/ATen/TensorIterator.cpp:for_each`）：
 
 ```cpp
 // aten/src/ATen/TensorIterator.cpp:742-754
@@ -430,8 +430,8 @@ void TensorIteratorBase::for_each(loop2d_t loop, int64_t grain_size) {
 
 ## 六、循环本体：三条路的分岔
 
-一切就绪，进入循环。选路逻辑在 `VectorizedLoop2d` 的
-`operator()`（`aten/src/ATen/native/cpu/Loops.h:298-324`）：
+一切就绪，进入循环。选路逻辑在 `operator()`
+（`aten/src/ATen/native/cpu/Loops.h:VectorizedLoop2d`）：
 
 ```cpp
 // aten/src/ATen/native/cpu/Loops.h:298-324
@@ -475,7 +475,7 @@ void TensorIteratorBase::for_each(loop2d_t loop, int64_t grain_size) {
    自动向量化兜底。
 
 第一条路的主循环值得细看——两倍向量宽度展开加尾巴处理
-（`aten/src/ATen/native/cpu/Loops.h:241-256`）：
+（`aten/src/ATen/native/cpu/Loops.h:vectorized_loop`）：
 
 ```cpp
 // aten/src/ATen/native/cpu/Loops.h:241-256
@@ -542,18 +542,18 @@ sequenceDiagram
 
 | 想看什么 | 去哪 |
 | --- | --- |
-| build 的八道工序 | `aten/src/ATen/TensorIterator.cpp:1481` |
-| 广播规则与经典报错 | `aten/src/ATen/ExpandUtils.cpp:24` |
-| 广播维步长置 0 | `aten/src/ATen/TensorIterator.cpp:1269` |
-| 类型提升（与 result_type 同源） | `aten/src/ATen/TensorIterator.cpp:307` |
-| 维度按步长重排 | `aten/src/ATen/TensorIterator.cpp:227` |
-| 相邻维度合并的判据 | `aten/src/ATen/TensorIterator.cpp:617` |
-| 「是否连续」的判定 | `aten/src/ATen/TensorIterator.cpp:785` |
-| 32 位索引检查与切分 | `aten/src/ATen/TensorIterator.cpp:1281` |
-| 并行切片的粒度 | `aten/src/ATen/TensorIterator.cpp:742` |
-| 循环三条路的分岔 | `aten/src/ATen/native/cpu/Loops.h:298` |
-| SIMD 主循环与尾巴 | `aten/src/ATen/native/cpu/Loops.h:241` |
-| kernel 作者的使用面 | `aten/src/ATen/native/cpu/Loops.h:3` |
+| build 的八道工序 | `aten/src/ATen/TensorIterator.cpp:build` |
+| 广播规则与经典报错 | `aten/src/ATen/ExpandUtils.cpp:infer_size_impl` |
+| 广播维步长置 0 | `aten/src/ATen/TensorIterator.cpp:compute_strides` |
+| 类型提升（与 result_type 同源） | `aten/src/ATen/TensorIterator.cpp:compute_common_dtype` |
+| 维度按步长重排 | `aten/src/ATen/TensorIterator.cpp:reorder_dimensions` |
+| 相邻维度合并的判据 | `aten/src/ATen/TensorIterator.cpp:coalesce_dimensions` |
+| 「是否连续」的判定 | `aten/src/ATen/TensorIterator.cpp:is_contiguous` |
+| 32 位索引检查与切分 | `aten/src/ATen/TensorIterator.cpp:can_use_32bit_indexing` |
+| 并行切片的粒度 | `aten/src/ATen/TensorIterator.cpp:for_each` |
+| 循环三条路的分岔 | `aten/src/ATen/native/cpu/Loops.h:VectorizedLoop2d` |
+| SIMD 主循环与尾巴 | `aten/src/ATen/native/cpu/Loops.h:vectorized_loop` |
+| kernel 作者的使用面 | `aten/src/ATen/native/cpu/Loops.h` |
 
 到这里，[L2 系列](/learning/pytorch/L2/)的两层地基都拆完了：
 分发层回答「谁来做」，TensorIterator 回答「怎么把原料备齐」。

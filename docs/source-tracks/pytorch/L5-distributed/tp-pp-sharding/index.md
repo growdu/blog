@@ -77,7 +77,7 @@ flowchart TB
   乘完恰好把部分和凑齐，**差一次求和**。
 
 那次求和就是集合通信。PyTorch 的 `parallel/style.py` 把这个
-时机写在注释里（`torch/distributed/tensor/parallel/style.py:293-301`）：
+时机写在注释里（`torch/distributed/tensor/parallel/style.py:_prepare_output_fn`）：
 
 ```python
 # torch/distributed/tensor/parallel/style.py:293-301
@@ -98,7 +98,7 @@ flowchart TB
 顺手按维切好，少搬一半数据）。
 
 两个类的分工在 docstring 里说成一句话
-（`torch/distributed/tensor/parallel/style.py:46-50`）：
+（`torch/distributed/tensor/parallel/style.py:ColwiseParallel`）：
 
 ```python
 # torch/distributed/tensor/parallel/style.py:46-50
@@ -121,8 +121,8 @@ class ColwiseParallel(ParallelStyle):
 ## 三、流水线并行：层间怎么串
 
 PP 不动单层的数学，把**层序列**切开：第 0..11 层在卡 0，
-12..23 在卡 1……每段叫一个 **stage**（`torch/distributed/pipelining/stage.py:150`
-的 `_PipelineStageBase`）。相邻 stage 之间只传激活值——
+12..23 在卡 1……每段叫一个 **stage**（`torch/distributed/pipelining/stage.py:_PipelineStageBase`
+）。相邻 stage 之间只传激活值——
 通信量是「batch × 序列 × 隐层」的一个激活张量，**低频大额**，
 跨机器也扛得住。
 
@@ -135,7 +135,7 @@ PP 不动单层的数学，把**层序列**切开：第 0..11 层在卡 0，
 - **1F1B**：稳态下每个 stage 交替「一次前向、一次反向」——
   反向早早开始，气泡只剩启动/收尾的斜坡。
 
-PyTorch 的 `Schedule1F1B` 自述（`torch/distributed/pipelining/schedules.py:1502-1507`）
+PyTorch 的 `Schedule1F1B` 自述（`torch/distributed/pipelining/schedules.py:Schedule1F1B`）
 与其硬约束：
 
 ```python
@@ -157,7 +157,7 @@ class Schedule1F1B(PipelineScheduleSingle):
     ):
 ```
 
-构造尾部有一个检查（`torch/distributed/pipelining/schedules.py:1527-1529`）：
+构造尾部有一个检查（`torch/distributed/pipelining/schedules.py:n_microbatches`）：
 `n_microbatches` 不得小于 stage 数。
 
 约束背后的几何：1F1B 稳态要求每个 stage 手里始终有一个「正在做
@@ -208,7 +208,7 @@ NVLink），PP 维可以跨机（以太网都行）——所以常见的部署�
 代价的另一面是复杂度：TP 让每层有了跨卡状态（调试时单卡打印
 不再完整）；PP 让「一个 batch」变成「N 个 microbatch 的流水」，
 loss 的聚合、梯度的缩放都要对齐 microbatch 粒度（`scale_grads`
-参数干的就是这个，`torch/distributed/pipelining/schedules.py:1516`）。
+参数干的就是这个，`torch/distributed/pipelining/schedules.py:scale_grads`）。
 
 没有显存压力时，DDP 永远是第一选择——切分是**必要时的税**，
 不是免费的午餐。
@@ -236,14 +236,14 @@ sequenceDiagram
 
 | 想看什么 | 去哪 |
 | --- | --- |
-| Colwise/Rowwise 的组合声明 | `torch/distributed/tensor/parallel/style.py:46` |
-| 「partial 输出补哪次集合」的注释 | `torch/distributed/tensor/parallel/style.py:292` |
+| Colwise/Rowwise 的组合声明 | `torch/distributed/tensor/parallel/style.py:ColwiseParallel` |
+| 「partial 输出补哪次集合」的注释 | `torch/distributed/tensor/parallel/style.py:_prepare_output_fn` |
 | DeviceMesh | `torch/distributed/tensor/device_mesh.py` |
-| PipelineStage 基类 | `torch/distributed/pipelining/stage.py:150` |
-| 1F1B 调度自述 | `torch/distributed/pipelining/schedules.py:1502` |
-| microbatch 数的下限检查 | `torch/distributed/pipelining/schedules.py:1529` |
+| PipelineStage 基类 | `torch/distributed/pipelining/stage.py:_PipelineStageBase` |
+| 1F1B 调度自述 | `torch/distributed/pipelining/schedules.py:Schedule1F1B` |
+| microbatch 数的下限检查 | `torch/distributed/pipelining/schedules.py:n_microbatches` |
 | 点对点传激活 | `torch/distributed/pipelining/_p2p.py` |
-| 梯度按 microbatch 缩放 | `torch/distributed/pipelining/schedules.py:1516` |
+| 梯度按 microbatch 缩放 | `torch/distributed/pipelining/schedules.py:scale_grads` |
 
 两种切法讲完，DDP + TP + PP 的组合拳就是同一套集合通信原语在
 三个 mesh 维度上的不同排布。本系列下一站是这条线上的第三个

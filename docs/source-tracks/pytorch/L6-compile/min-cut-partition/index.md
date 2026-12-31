@@ -52,7 +52,7 @@ def aot_function(
 ```
 
 关键在「joint」这个词。追踪阶段的核心是 `create_joint`
-（`torch/_functorch/_aot_autograd/graph_capture_wrappers.py:295`）：一个
+（`torch/_functorch/_aot_autograd/graph_capture_wrappers.py:create_joint`）：一个
 包装函数，先跑前向，**再当场调用 eager autograd 跑反向**——全程在假张量
 与 proxy 追踪模式里，跑过的每个算子都被录进**同一张** FX 图。
 
@@ -131,7 +131,7 @@ eager autograd 两种都不选：它**逐算子局部决策**——每个 backwa
 表述的优化问题——**选一个保存集合，让总存储开销最小**。
 
 torch.compile 训练路径的默认切分器是 `min_cut_rematerialization_partition`
-（`torch/_inductor/compile_fx.py:2770` 一处调用可证），它的 docstring
+（`torch/_inductor/compile_fx.py:min_cut_rematerialization_partition` 一处调用可证），它的 docstring
 第一句就是这笔交易：
 
 ```python
@@ -150,7 +150,7 @@ def min_cut_rematerialization_partition(
 ```
 
 怎么建模？把联合图改装成一张**容量网络**（`solve_min_cut`，
-`torch/_functorch/partitioners.py:2510`），规则是：
+`torch/_functorch/partitioners.py:solve_min_cut`），规则是：
 
 | 网络里的边 | 容量 | 含义 |
 | --- | --- | --- |
@@ -341,7 +341,7 @@ flowchart TD
 ## 四、求解：一份自家实现的 Dinic
 
 调用落在 `torch/_functorch/_activation_checkpointing/min_cut.py` 的
-`minimum_cut`（`torch/_functorch/_activation_checkpointing/min_cut.py:61`）。
+`minimum_cut`（`torch/_functorch/_activation_checkpointing/min_cut.py:minimum_cut`）。
 文件开头的模块 docstring 把这套建模原样复述了一遍——§二那张建网规则表
 的出处就是它：
 
@@ -375,7 +375,9 @@ and traversal overhead a visible part of compilation.  Selecting NetworkX's
 representation.
 ```
 
-「解好几次」指 `choose_saved_values_set`（`torch/_functorch/partitioners.py:3525`）：
+「解好几次」指 `choose_saved_values_set`
+（`torch/_functorch/partitioners.py:choose_saved_values_set`）。
+
 设了显存预算（`activation_memory_budget`）时，它会用**逐渐激进**的选项
 连解三遍最小割——先按默认禁令解，再放开两条启发式，再放开白名单——
 直到保存量降到预算以内。每次都是一个几万顶点的网络流问题。
@@ -404,7 +406,7 @@ flowchart TD
     C -- "无" --> D["流最大化<br/>残差可达性给出最小割"]
 ```
 
-终止判据是残差可达性（`:39-43`：sink 不可达即流最大化，几个割同值时取
+终止判据是残差可达性（sink 不可达即流最大化，几个割同值时取
 仍能到达 sink 的一侧作反向侧）。工程细节也在这份 docstring 里说尽——
 迭代式实现（长 FX 图撑不爆 Python 递归栈）、`current` 指针避免重扫
 耗尽的边、反向边紧挨着正向边存：
@@ -418,7 +420,7 @@ rescanning exhausted edges within a level-graph phase, and reverse edges are
 stored next to their forward edges so ``edge ^ 1`` finds the reverse edge.
 ```
 
-节点名先映射成稠密整数索引、残差网络用平坦数组存（`:22-26`）——代替
+节点名先映射成稠密整数索引、残差网络用平坦数组存——代替
 networkx 的字典残差网络。图大、解得多，每一点常数开销都乘得起来。
 
 ---
@@ -445,8 +447,8 @@ networkx 的字典残差网络。图大、解得多，每一点常数开销都�
 换成「梯度 + 被保存的值」。被重算的子图只存在于反向图里；被保存的节点
 从前向的额外输出跨过来。死代码消除把两张图里用不到的部分扫掉。
 
-随后反向图要按 eager 引擎的执行序**重排**（`reordering_to_mimic_autograd_engine`，
-`torch/_functorch/partitioners.py:4400`）——编译后的反向图没有引擎的
+随后反向图要按 eager 引擎的执行序**重排**
+（`torch/_functorch/partitioners.py:reordering_to_mimic_autograd_engine`）——编译后的反向图没有引擎的
 依赖计数调度，节点顺序直接就是执行顺序，所以得把 eager 那套拓扑序
 （引擎那篇拆过的就绪队列）预先烙进图里。
 
@@ -463,7 +465,7 @@ sequenceDiagram
     B-->>U: 梯度
 ```
 
-运行时包一层 `runtime_wrapper`（`torch/_functorch/_aot_autograd/runtime_wrappers.py:1211`）
+运行时包一层 `runtime_wrapper`（`torch/_functorch/_aot_autograd/runtime_wrappers.py:runtime_wrapper`）
 把两张编译产物缝回一个可调用对象，backward 语义对外不变——调用方完全
 感知不到中间被切过一刀。
 
@@ -473,19 +475,19 @@ sequenceDiagram
 
 | 想看什么 | 去哪 |
 | --- | --- |
-| AOT 入口 API | `torch/_functorch/aot_autograd.py:714` |
-| 联合追踪入口 | `torch/_functorch/_aot_autograd/graph_capture_wrappers.py:295` |
-| 反向被当场跑出来 | `torch/_functorch/_aot_autograd/graph_capture_wrappers.py:454` |
-| 默认切分器的调用处 | `torch/_inductor/compile_fx.py:2770` |
-| 切分器本体 | `torch/_functorch/partitioners.py:4195` |
-| 建网与求解 | `torch/_functorch/partitioners.py:2510`（调用 `:2968`） |
-| 距离偏置 1.1^dist | `torch/_functorch/partitioners.py:2710` |
-| 禁令清单 | `torch/_functorch/partitioners.py:2630`（reduction 规则 `:2659`） |
-| 最小割实现（Dinic） | `torch/_functorch/_activation_checkpointing/min_cut.py:61` |
-| 预算多解 | `torch/_functorch/partitioners.py:3525` |
-| 拆两张图 | `torch/_functorch/partitioners.py:4386` |
-| 反向图按引擎序重排 | `torch/_functorch/partitioners.py:4400` |
-| 运行时包装 | `torch/_functorch/_aot_autograd/runtime_wrappers.py:1211` |
+| AOT 入口 API | `torch/_functorch/aot_autograd.py:aot_function` |
+| 联合追踪入口 | `torch/_functorch/_aot_autograd/graph_capture_wrappers.py:create_joint` |
+| 反向被当场跑出来 | `torch/_functorch/_aot_autograd/graph_capture_wrappers.py:inner_fn` |
+| 默认切分器的调用处 | `torch/_inductor/compile_fx.py:min_cut_rematerialization_partition` |
+| 切分器本体 | `torch/_functorch/partitioners.py:min_cut_rematerialization_partition` |
+| 建网与求解 | `torch/_functorch/partitioners.py:solve_min_cut`（调用 `torch/_functorch/partitioners.py:minimum_cut`） |
+| 距离偏置 1.1^dist | `torch/_functorch/partitioners.py:get_node_weight` |
+| 禁令清单 | `torch/_functorch/partitioners.py:should_ban_recomputation`（reduction 规则 `torch/_functorch/partitioners.py:ban_if_reduction`） |
+| 最小割实现（Dinic） | `torch/_functorch/_activation_checkpointing/min_cut.py:minimum_cut` |
+| 预算多解 | `torch/_functorch/partitioners.py:choose_saved_values_set` |
+| 拆两张图 | `torch/_functorch/partitioners.py:_extract_fwd_bwd_modules` |
+| 反向图按引擎序重排 | `torch/_functorch/partitioners.py:reordering_to_mimic_autograd_engine` |
+| 运行时包装 | `torch/_functorch/_aot_autograd/runtime_wrappers.py:runtime_wrapper` |
 | 选择性激活检查点 | `torch/_functorch/_activation_checkpointing/`（目录） |
 
 dynamo 送来一张前向图，AOTAutograd 把它和当场跑出来的反向缝成联合图，
