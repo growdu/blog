@@ -199,7 +199,7 @@ git add data/date-overrides.json && git commit -m "chore(dates): 固化 <文章>
 
 为什么顺序不能反：文章的日期不是作者填的，是 `sync-hexo.py` 的
 `git_date()` 从 git 历史里取的最早提交时间；**没有提交历史的路径，
-它返回 2024-01-01**（`tools/sync-hexo.py:612` 的 fallback）。
+它返回 2024-01-01**（`tools/sync-hexo.py:git_date` 的 fallback）。
 
 `--out` 是全表重写——在提交之前跑，这个 fallback 就被写进表里**永久钉死**，
 之后无论怎么重算都是 2024-01-01。这坑真实发生过。
