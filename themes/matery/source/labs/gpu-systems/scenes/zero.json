@@ -1,0 +1,32 @@
+{
+  "order": 5,
+  "series": "L4",
+  "name": "训练显存分片",
+  "question": "四卡训练时，只切 Adam 状态能把单卡静态占用压到 24 GB 吗？",
+  "options": [
+    "DDP",
+    "ZeRO-1",
+    "ZeRO-2",
+    "ZeRO-3"
+  ],
+  "control": {
+    "label": "参数量（十亿）",
+    "min": 1,
+    "max": 10,
+    "initial": 4
+  },
+  "predict": "单卡静态占用相对 24 GB 怎么样？",
+  "answers": [
+    "低于预算",
+    "刚好用尽",
+    "超过预算"
+  ],
+  "hint": "从优化器状态开始切，之后依次切梯度和参数。",
+  "boundary": "四等分，十进制 GB；半精度参数和梯度各 2 B，Adam 含主权重共 12 B。忽略激活、临时聚合与通信，静态装得下不保证可训练。",
+  "code": [
+    "perRank = 0",
+    "add weights / (stage ≥ 3 ? 4 : 1)",
+    "add grads / (stage ≥ 2 ? 4 : 1)",
+    "add Adam / (stage ≥ 1 ? 4 : 1)"
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "order": 2,
+  "series": "L2",
+  "name": "CUDA 索引",
+  "question": "向量加最后一个 block 里，哪些线程可以写回？",
+  "options": [
+    "每块 4 线程",
+    "每块 8 线程",
+    "每块 8 线程，漏掉保护"
+  ],
+  "control": {
+    "label": "向量长度 n",
+    "min": 1,
+    "max": 24,
+    "initial": 18
+  },
+  "predict": "末块的写入会怎样？",
+  "answers": [
+    "全部有效",
+    "部分跳过",
+    "越界"
+  ],
+  "hint": "最大有效下标是 n−1；启动线程数向上取整，访问必须再检查。",
+  "boundary": "沿用文中向量加的一维网格，每线程一个元素。未保护时只统计非法访问意图，不执行越界写。",
+  "code": [
+    "blocks = ceil(n / threads)",
+    "i = blockIdx.x * threads + threadIdx.x",
+    "if guarded && i ≥ n: skip",
+    "C[i] = A[i] + B[i]"
+  ]
+}

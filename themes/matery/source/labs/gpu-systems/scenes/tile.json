@@ -1,0 +1,30 @@
+{
+  "order": 4,
+  "series": "L3",
+  "name": "矩阵分块",
+  "question": "算同一个输出块，把输入搬进共享内存能少读多少次？",
+  "options": [
+    "每个输出独立读",
+    "块内协作加载"
+  ],
+  "control": {
+    "label": "6 × 6 矩阵的方形 tile 边长",
+    "min": 1,
+    "max": 3,
+    "initial": 2
+  },
+  "predict": "相对独立读取，全局读元素数降到多少？",
+  "answers": [
+    "不变",
+    "一半",
+    "三分之一"
+  ],
+  "hint": "在一个输出块内，每个 A 元素供同一行复用，每个 B 元素供同一列复用。",
+  "boundary": "沿用文中 6 × 6 矩阵左上角输出块。A[i,k]=k+1，B[k,j]=k+1。只数显式全局读元素，不含缓存、写回、同步开销。",
+  "code": [
+    "C = zeros(T,T)",
+    "load A and B for next T values of k",
+    "C[i,j] += sum(A[i,k] * B[k,j])",
+    "compare reads with 2 * T² * 6"
+  ]
+}

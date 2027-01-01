@@ -1,0 +1,33 @@
+{
+  "order": 3,
+  "series": "L3",
+  "name": "合并访存",
+  "question": "一个 warp 只读 128 B，为什么会碰到第五个扇区？",
+  "options": [
+    "连续读取",
+    "步长 2 个元素",
+    "步长 8 个元素"
+  ],
+  "control": {
+    "label": "相对对齐地址的偏移（float 个数）",
+    "min": 0,
+    "max": 8,
+    "initial": 1
+  },
+  "predict": "总共触及多少个 32 B 扇区？",
+  "answers": [
+    "4",
+    "5",
+    "8",
+    "9",
+    "32"
+  ],
+  "hint": "用字节地址整除 32，再对扇区编号去重。",
+  "boundary": "基址按 32 B 对齐，32 个 lane 各读一个对齐的 float。只统计单次访存指令覆盖的扇区，不计缓存命中和实际 DRAM 流量。",
+  "code": [
+    "base = offset * 4",
+    "addr = base + lane * stride * 4",
+    "sectors.add(floor(addr / 32))",
+    "bytes = sectors.size * 32"
+  ]
+}

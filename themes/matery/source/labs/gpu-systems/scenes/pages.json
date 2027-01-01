@@ -1,0 +1,30 @@
+{
+  "order": 6,
+  "series": "L5",
+  "name": "KV 分页",
+  "question": "六个物理页能容下两个序列的 24 个 token 吗？",
+  "options": [
+    "A 先占 8 个 token",
+    "A 先占 9 个 token"
+  ],
+  "control": {
+    "label": "B 请求的 token 数",
+    "min": 1,
+    "max": 17,
+    "initial": 15
+  },
+  "predict": "给 B 分配后，页池怎样？",
+  "answers": [
+    "还有空页",
+    "刚好无空页",
+    "页数不足"
+  ],
+  "hint": "每个序列单独向上取整；A 的尾页不能直接塞入 B。",
+  "boundary": "沿用内嵌实验的六页池和每页四个位置。请求整批准入，无前缀共享、释放和抢占。",
+  "code": [
+    "free = 6",
+    "allocate ceil(A / 4)",
+    "need = ceil(B / 4)",
+    "if need ≤ free: allocate B"
+  ]
+}
