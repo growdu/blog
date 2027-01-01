@@ -29,7 +29,7 @@ description: "每个 standby 都： 1. wal receiver 连到 primary（PG 17+ 默�
 
 ## 2 walsender 进程
 
-`src/backend/replication/walsender.c:WalsenderMain()`：
+`src/backend/replication/walsender.c:InitWalSender()`：
 
 ```c
 void WalsenderMain(void)
@@ -58,7 +58,7 @@ void WalsenderMain(void)
 
 ## 3 walreceiver 进程
 
-`src/backend/replication/walreceiver.c:walreceiver_main()`：
+`src/backend/replication/walreceiver.c:WalReceiverMain()`：
 
 ```c
 void walreceiver_main(void)
@@ -276,7 +276,7 @@ pg_ctl -D /tmp/pgb promote
 # 或 SELECT pg_promote();
 ```
 
-`src/backend/postmaster/postmaster.c:ProcessPromoteSignal()`：
+`src/backend/postmaster/postmaster.c:CheckPromoteSignal()`：
 
 ```c
 void ProcessPromoteSignal(void)

@@ -41,10 +41,10 @@ description: "DPDK 有三条把工作交给硬件的路：cryptodev 做加密、
 flowchart TD
     A["应用：我要发一个 IPsec 包"] --> B["rte_ipsec_session_prepare()<br/>准备会话"]
     B --> C{"算密码用谁?"}
-    C -->|"CPU 算"| D["rte_ipsec_pkt_cpu_prepare()<br/>lib/ipsec/rte_ipsec.h:145"]
-    C -->|"加密设备算"| E["rte_ipsec_pkt_crypto_prepare()<br/>lib/ipsec/rte_ipsec.h:138"]
-    E --> F["rte_cryptodev_enqueue_burst()<br/>lib/cryptodev/rte_cryptodev.h:2110"]
-    D --> G["rte_ipsec_pkt_process()<br/>lib/ipsec/rte_ipsec.h:235"]
+    C -->|"CPU 算"| D["rte_ipsec_pkt_cpu_prepare()<br/>lib/ipsec/rte_ipsec.h"]
+    C -->|"加密设备算"| E["rte_ipsec_pkt_crypto_prepare()<br/>lib/ipsec/rte_ipsec.h"]
+    E --> F["rte_cryptodev_enqueue_burst()<br/>lib/cryptodev/rte_cryptodev.h"]
+    D --> G["rte_ipsec_pkt_process()<br/>lib/ipsec/rte_ipsec.h"]
     F --> G
 ```
 
@@ -59,26 +59,26 @@ flowchart TD
 rte_ipsec_session_prepare(struct rte_ipsec_session *ss);
 ```
 
-`lib/ipsec/rte_ipsec.h:114` —— **准备会话**。这一步会算出
+`lib/ipsec/rte_ipsec.h:rte_ipsec_session_prepare` —— **准备会话**。这一步会算出
 「加密需要哪些 IV、要做哪些哈希」，但**不碰具体数据**。
 
 ```c
 rte_ipsec_pkt_cpu_prepare(const struct rte_ipsec_session *ss, ...);
 ```
 
-`:145` —— **用 CPU 算**密码。
+`lib/ipsec/rte_ipsec.h:rte_ipsec_pkt_cpu_prepare` —— **用 CPU 算**密码。
 
 ```c
 rte_ipsec_pkt_crypto_prepare(const struct rte_ipsec_session *ss, ...);
 ```
 
-`:138` —— **交给加密设备算**。
+`lib/ipsec/rte_ipsec.h:rte_ipsec_pkt_crypto_prepare` —— **交给加密设备算**。
 
 ```c
 rte_ipsec_pkt_process(const struct rte_ipsec_session *ss, struct rte_mbuf *mb[], ...);
 ```
 
-`:235` —— **处理包**：组 ESP 头、填 IV、加密载荷。
+`lib/ipsec/rte_ipsec.h:rte_ipsec_pkt_process` —— **处理包**：组 ESP 头、填 IV、加密载荷。
 
 > **关键区别在「prepare」和「process」的分工**：
 > `prepare` 决定「要做哪些运算」，`process` 执行「组包 + 触发运算」。
@@ -91,13 +91,13 @@ rte_ipsec_pkt_process(const struct rte_ipsec_session *ss, struct rte_mbuf *mb[],
 rte_cryptodev_sym_session_create(uint8_t dev_id, ...);
 ```
 
-`lib/cryptodev/rte_cryptodev.h:1212` —— 创建**对称**加密会话。
+`lib/cryptodev/rte_cryptodev.h:rte_cryptodev_sym_session_create` —— 创建**对称**加密会话。
 
 ```c
 rte_cryptodev_enqueue_burst(uint8_t dev_id, uint16_t qp_id, ...);
 ```
 
-`:2110` —— 批量提交运算请求。
+`lib/cryptodev/rte_cryptodev.h:rte_cryptodev_enqueue_burst` —— 批量提交运算请求。
 
 > **cryptodev 的设备五花八门**：软件实现、ARM 的 crypto extension、
 > Intel 的 AES-NI、QuickAssist 卡、NVIDIA 的 GPU……
@@ -113,25 +113,25 @@ eBPF 允许你**写一小段 C，编译成 eBPF 字节码，挂在网卡的收�
 rte_bpf_elf_load(const struct rte_bpf_prm *prm, const char *fname, ...);
 ```
 
-`lib/bpf/rte_bpf.h:312` —— 从 **ELF 文件**加载。
+`lib/bpf/rte_bpf.h:rte_bpf_elf_load` —— 从 **ELF 文件**加载。
 
 ```c
 rte_bpf_exec(const struct rte_bpf *bpf, void *ctx);
 ```
 
-`:327` —— 执行一个包。
+`lib/bpf/rte_bpf.h:rte_bpf_exec` —— 执行一个包。
 
 ```c
 rte_bpf_exec_burst(const struct rte_bpf *bpf, void *ctx[], uint64_t rc[], ...);
 ```
 
-`:366` —— **批量执行**。
+`lib/bpf/rte_bpf.h:rte_bpf_exec_burst` —— **批量执行**。
 
 ```c
 rte_bpf_get_jit(const struct rte_bpf *bpf, struct rte_bpf_jit *jit);
 ```
 
-`:409` —— 拿到 **JIT 编译后的机器码**。
+`lib/bpf/rte_bpf.h:rte_bpf_get_jit` —— 拿到 **JIT 编译后的机器码**。
 
 ### 11.3.2 JIT：eBPF 字节码怎么变成能跑的东西
 
@@ -170,8 +170,8 @@ JIT 后端在 `lib/bpf/bpf_jit_x86.c` 和 `lib/bpf/bpf_jit_arm64.c`。
 
 ### 11.3.4 一个新工具：`dpdk-validate-bpf`
 
-26.11 加了一个预校验工具（`doc/guides/rel_notes/release_26_11.rst:325-328`，
-构建在 `app/meson.build:37`）：
+26.11 加了一个预校验工具（`doc/guides/rel_notes/release_26_11.rst`，
+构建在 `app/meson.build`）：
 
 ```bash
 dpdk-validate-bpf <prog.o>

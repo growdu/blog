@@ -222,10 +222,10 @@ root((cstore_fdw 压缩))
 ### 5.2 压缩率基准
 
 | 数据类型 | 压缩率 | 原因 |
-|---|---|---|
+| --- | --- | --- |
 | 时间戳 | 90% | delta |
 | 整型 | 80% | bit-pack + delta |
-| 文本（重复）| 95% | dict |
+| 文本（重复） | 95% | dict |
 | 浮点 | 50% | Gorilla XOR |
 | JSON | 70% | dict + delta |
 
@@ -284,7 +284,7 @@ Datum cstore_fdw_handler(PG_FUNCTION_ARGS) {
 ### 6.3 推下执行对比
 
 | SQL | 无推下 | 有推下 | 加速 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `count(*)` | 10s | 0.5s | 20x |
 | `avg(value) WHERE user_id=42` | 8s | 0.3s | 26x |
 | `SELECT user_id` | 5s | 0.2s | 25x |
@@ -296,11 +296,11 @@ Datum cstore_fdw_handler(PG_FUNCTION_ARGS) {
 ### 7.1 Citus Columnar vs cstore_fdw
 
 | 维度 | cstore_fdw | Citus Columnar |
-|---|---|---|
+| --- | --- | --- |
 | 实现 | FDW | table AM |
 | 写入 | 批量 INSERT | DML 实时 |
 | UPDATE | ❌ 不可 | ✅ 可 |
-| 索引 | 无（row index 内置）| 完整 PG 索引 |
+| 索引 | 无（row index 内置） | 完整 PG 索引 |
 | 集群 | 单节点 | 多节点 |
 
 ### 7.2 Citus Columnar 内部
@@ -341,7 +341,7 @@ ALTER TABLE events SET ACCESS METHOD heap;
 ### 8.1 对比
 
 | 维度 | cstore_fdw | Citus Columnar | TimescaleDB hypercore | pg_duckdb |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | 写入 | 批量 | 实时 | 实时 | 批量 |
 | UPDATE | ❌ | ✅ | ✅ | ❌ |
 | 索引 | 弱 | 强 | 强 | 弱 |

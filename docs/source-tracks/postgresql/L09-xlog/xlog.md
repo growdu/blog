@@ -144,19 +144,19 @@ typedef uint64 XLogRecPtr;
 ```
 
 WAL 段大小（`wal_segment_size`）在 PG 18 里是**运行时**变量，不再是编译期常量。
-源码树里的默认值定义在 `src/include/pg_config_manual.h:20`，是 16MB。
+源码树里的默认值定义在 `src/include/pg_config_manual.h:DEFAULT_XLOG_SEG_SIZE`，是 16MB。
 
-合法区间在 `src/include/access/xlog_internal.h:87` 起的
+合法区间在 `src/include/access/xlog_internal.h:WalSegMinSize` 起的
 `WalSegMinSize`（1MB）到 `WalSegMaxSize`（1GB），且必须是 2 的幂。
-后端通过 `src/backend/access/transam/xlog.c:144` 的全局变量
+后端通过 `xlog.c:wal_segment_size` 的全局变量
 `wal_segment_size` 访问它。
 
 > 订正说明：原文把段大小写成了编译期宏 `WalSegSz`。在 PG 18 的**后端**代码里
 > 这个宏已经不存在了——`WalSegSz` 只在**前端工具**里还留着
-> （例如 `src/bin/pg_basebackup/streamutil.c:32` 把它定义成一个 `int` 变量）。
+> （例如 `src/bin/pg_basebackup/streamutil.c:WalSegSz` 把它定义成一个 `int` 变量）。
 > 后端一律用运行时的 `wal_segment_size`，段内偏移用
 > `XLogSegmentOffset(xlogptr, wal_segsz_bytes)` 宏算
-> （`src/include/access/xlog_internal.h:107`）。
+> （`src/include/access/xlog_internal.h:XLogSegmentOffset`）。
 
 ## 写入链路：五步
 
@@ -215,7 +215,7 @@ relfilelocator、fork 号和块号：
 	regbuf->rdata_len = 0;
 ```
 
-注意 `BufferGetTag()` 是在 `src/backend/storage/buffer/bufmgr.c:4268` 定义的——
+注意 `BufferGetTag()` 是在 `src/backend/storage/buffer/bufmgr.c:BufferGetTag` 定义的——
 它把 buffer 描述符里的 tag 拷出来，**不持锁**（调用方必须已经 pin 住）。
 这个 tag 就是「这个 buffer 到底是哪个文件的第几块」，写进 WAL 记录后，
 恢复端才知道要把镜像页写回哪里。
@@ -255,7 +255,7 @@ XLogRegisterData(const void *data, uint32 len)
 ```
 
 `XLogRegisterData()` 挂的是 `XLogRecData` 链表（结构定义在
-`src/include/access/xlog_internal.h:312`），是「数据片段链」而不是连续内存——
+`src/include/access/xlog_internal.h:XLogRecData`），是「数据片段链」而不是连续内存——
 WAL 记录在磁盘上不要求载荷连续。
 
 ### 第 3 步：XLogInsert —— 拼装 + 落锤
@@ -296,7 +296,7 @@ WAL 记录在磁盘上不要求载荷连续。
 	return EndPos;
 ```
 
-`GetFullPageWriteInfo()` 在 `src/backend/access/transam/xlog.c:6501`。
+`GetFullPageWriteInfo()` 在 `src/backend/access/transam/xlog.c:GetFullPageWriteInfo`。
 它返回的是**后端私有缓存副本**，注释写得很清楚：可能过期甚至未初始化，
 所以只能用于「先试一下」，最终判定由持锁后的 `XLogInsertRecord()` 复核。
 
@@ -307,7 +307,7 @@ WAL 记录在磁盘上不要求载荷连续。
 ### 第 4 步：XLogInsertRecord —— 放进 WAL buffer
 
 这是最核心的一步。`XLogInsertRecord()` 在
-`src/backend/access/transam/xlog.c:747`，做的是：
+`src/backend/access/transam/xlog.c:XLogInsertRecord`，做的是：
 
 1. 分类（普通记录 / XLOG_SWITCH / XLOG_CHECKPOINT_REDO），后两类要拿**所有**
    插入锁；
@@ -346,7 +346,7 @@ WAL 记录在磁盘上不要求载荷连续。
 **做在线备份期间强制开整页写**，哪怕 `full_page_writes=off`。
 这是备份能自洽的前提——备份开始后的所有页变化都必须能在 WAL 里找到完整镜像。
 
-拷贝进 WAL buffer 的过程在 `src/backend/access/transam/xlog.c:1250` 起的循环里。
+拷贝进 WAL buffer 的过程在 `src/backend/access/transam/xlog.c:CopyXLogRecordToWAL` 起的循环里。
 记录跨越 `XLOG_BLCKSZ` 边界时，剩余部分写进下一页，并在新页头打上
 `XLP_FIRST_IS_CONTRECORD` 标记：
 
@@ -371,11 +371,11 @@ WAL 记录在磁盘上不要求载荷连续。
 ```
 
 这就是 `XLP_FIRST_IS_CONTRECORD` 的定义处
-（`src/include/access/xlog_internal.h:74`）。读侧看到它，就知道这一页开头
+（`src/include/access/xlog_internal.h:XLP_FIRST_IS_CONTRECORD`）。读侧看到它，就知道这一页开头
 不是新记录，而是上一条记录的延续。
 
 另一头 `XLP_FIRST_IS_OVERWRITE_CONTRECORD`
-（`src/include/access/xlog_internal.h:80`）则是恢复期修补缺失 contrecord 用的
+（`src/include/access/xlog_internal.h:XLP_FIRST_IS_OVERWRITE_CONTRECORD`）则是恢复期修补缺失 contrecord 用的
 特殊标记，两者的区别见 [full_page_writes](./full_page_writes/index.md)。
 
 记录尾部还会做 `MAXALIGN64` 对齐，保证下一条记录起点对齐：
@@ -392,7 +392,7 @@ WAL 记录在磁盘上不要求载荷连续。
 ### 第 5 步：XLogFlush → XLogWrite —— 真正落盘
 
 `XLogFlush(record)` 保证「直到 `record` 这个 LSN 为止的 WAL 都已 fsync 到盘」。
-它在 `src/backend/access/transam/xlog.c:2777`：
+它在 `src/backend/access/transam/xlog.c:XLogFlush`：
 
 ```c
 // src/backend/access/transam/xlog.c:2776-2798
@@ -423,10 +423,10 @@ XLogFlush(XLogRecPtr record)
 
 这个函数体现了 **group commit** 的设计：它不会为每个提交单独 fsync，
 而是尽量把排队等 fsync 的后端「捎带」到一起，一次 fsync 覆盖尽可能多的记录。
-锁的争用逻辑在 `src/backend/access/transam/xlog.c:2851` 起的循环里——
+锁的争用逻辑在 `src/backend/access/transam/xlog.c:XLogFlush` 起的循环里——
 拿不到 `WALWriteLock` 就先让出，等别人替自己刷了再复查。
 
-`XLogWrite()` 在 `src/backend/access/transam/xlog.c:2303`，它把 WAL buffer 里
+`XLogWrite()` 在 `src/backend/access/transam/xlog.c:XLogWrite`，它把 WAL buffer 里
 连续的若干页攒成一次 `pg_pwrite()`：
 
 ```c
@@ -446,8 +446,8 @@ XLogFlush(XLogRecPtr record)
 
 ```
 
-写完整段时立刻 fsync（`src/backend/access/transam/xlog.c:2478` 调用
-`issue_xlog_fsync()`，定义在 `src/backend/access/transam/xlog.c:8738`），
+写完整段时立刻 fsync（`src/backend/access/transam/xlog.c:XLogWrite` 调用
+`issue_xlog_fsync()`，定义在 `src/backend/access/transam/xlog.c:issue_xlog_fsync`），
 这样后面再来 fsync 请求时不必回头重开旧段文件。
 
 > 顺序提醒：**写入（`XLogWrite`）不等于持久化（fsync）**。
@@ -505,7 +505,7 @@ typedef struct XLogRecordBlockHeader
 ```
 
 `fork_flags` 的低 4 位是 fork 号，高 4 位是标志位（定义在
-`src/include/access/xlogrecord.h:196` 起的 `BKPBLOCK_FORK_MASK` /
+`src/include/access/xlogrecord.h:BKPBLOCK_FORK_MASK` 起的 `BKPBLOCK_FORK_MASK` /
 `BKPBLOCK_FLAG_MASK`）。
 
 `BKPBLOCK_HAS_IMAGE` 表示带整页镜像，`BKPBLOCK_HAS_DATA` 表示带增量数据，
@@ -546,8 +546,8 @@ typedef struct XLogRecordBlockImageHeader
 | 首次修改（需整页写） | 有 | 整页（去掉 hole） | 无 |
 | 首次修改 + 增量 | 有 | 整页（去掉 hole） | 有 |
 
-第三种由 `REGBUF_KEEP_DATA` 标志触发（`src/include/access/xloginsert.h:39`），
-`XLogRecordAssemble()` 里对应 `src/backend/access/transam/xloginsert.c:629-634`
+第三种由 `REGBUF_KEEP_DATA` 标志触发（`src/include/access/xloginsert.h:REGBUF_KEEP_DATA`），
+`XLogRecordAssemble()` 里对应 `src/backend/access/transam/xloginsert.c:XLogRecordAssemble`
 那段判断。
 
 带了 `REGBUF_KEEP_DATA` 就无条件保留增量数据，
@@ -558,14 +558,14 @@ typedef struct XLogRecordBlockImageHeader
 写进去容易，读出来才是难点——WAL 记录可能跨页、可能压缩、
 可能有整页镜像。读侧的主力是 `src/backend/access/transam/xlogreader.c`。
 
-`XLogReadRecord()`（`src/backend/access/transam/xlogreader.c:393`）是入口，
+`XLogReadRecord()`（`src/backend/access/transam/xlogreader.c:XLogReadRecord`）是入口，
 它取一条已解码的记录。
 
 真正的解码在 `XLogDecodeNextRecord()`
-（`src/backend/access/transam/xlogreader.c:532`）——
+（`src/backend/access/transam/xlogreader.c:XLogDecodeNextRecord`）——
 它处理跨页续记录、页头长度差异、以及 `XLP_FIRST_IS_CONTRECORD` 的跳过逻辑。
 
-`DecodeXLogRecord()`（`src/backend/access/transam/xlogreader.c:1686`）
+`DecodeXLogRecord()`（`src/backend/access/transam/xlogreader.c:DecodeXLogRecord`）
 负责把字节流拆成结构体。它一边拆一边**交叉校验**——
 每个字段读出来都要对得上标志位，否则直接判定记录非法。
 比如块引用头这一段：
@@ -596,7 +596,7 @@ typedef struct XLogRecordBlockImageHeader
 这种「读到多少算多少、但每一步都验」的风格，是 WAL 格式能被外部工具
 （`pg_waldump`、逻辑解码插件）安全解析的前提。
 
-读侧解出的块引用信息，通过 `src/include/access/xlogreader.h:423` 起的
+读侧解出的块引用信息，通过 `src/include/access/xlogreader.h:XLogRecHasBlockImage` 起的
 一组宏暴露：
 
 ```c
@@ -614,7 +614,7 @@ typedef struct XLogRecordBlockImageHeader
 
 两者不等价——`wal_consistency_checking` 打开时，记录里也会带镜像，
 但那是为了校验，不该覆盖数据页（`BKPIMAGE_APPLY` 没置位）。
-置位逻辑在 `src/backend/access/transam/xloginsert.c:725-726`。
+置位逻辑在 `src/backend/access/transam/xloginsert.c:XLogRecordAssemble`。
 
 ## 统计：xlogstats.c
 
@@ -631,7 +631,7 @@ typedef struct XLogRecordBlockImageHeader
 }
 ```
 
-`XLogRecGetLen()` 本身在 `src/backend/access/transam/xlogstats.c:22`。
+`XLogRecGetLen()` 本身在 `src/backend/access/transam/xlogstats.c:XLogRecGetLen`。
 这个拆分就是 `pg_stat_wal` 里 `wal_bytes` 与 `wal_fpi` 两列的来源——
 `wal_fpi` 直接告诉你「有多少字节是整页镜像」。想量化整页写的写放大，
 看这一列比看 `wal_bytes` 有用得多。
@@ -657,8 +657,8 @@ pg_waldump -p $PGDATA/pg_wal -s 0/1E000000 -t 0/1F000000 -w
 pg_waldump -p $PGDATA/pg_wal -s 0/1E000000 -t 0/1F000000 --stats
 ```
 
-`-w` 的实现就在 `src/bin/pg_waldump/pg_waldump.c:781`（帮助文本）
-和 `src/bin/pg_waldump/pg_waldump.c:1279`（筛选逻辑）。
+`-w` 的实现就在 `src/bin/pg_waldump/pg_waldump.c:usage`（帮助文本）
+和 `src/bin/pg_waldump/pg_waldump.c:main`（筛选逻辑）。
 
 ### 用 SQL 看聚合指标
 
@@ -673,7 +673,7 @@ SELECT wal_records, wal_fpi, wal_bytes, wal_buffers_full FROM pg_stat_wal;
 SELECT pg_size_pretty(sum(size)) FROM pg_ls_waldir();
 ```
 
-`pg_stat_wal` 的列定义在 `src/backend/catalog/system_views.sql:1195`。
+`pg_stat_wal` 的列定义在 `src/backend/catalog/system_views.sql`。
 `wal_buffers_full` 计数不为零，说明 `wal_buffers` 不够用——
 WAL 写入者不得不等插入者让出空间，这是调优 `wal_buffers` 的直接信号。
 
@@ -688,7 +688,7 @@ GROUP BY 1, 2 ORDER BY 3 DESC;
 ```
 
 WAL 写入路径上会出现的等待事件是 `WALWrite`（`WAIT_EVENT_WAL_WRITE`，
-在 `src/backend/access/transam/xlog.c:2432` 埋点）和 `WALFlush`
+在 `src/backend/access/transam/xlog.c:XLogWrite` 埋点）和 `WALFlush`
 （`WAIT_EVENT_WAL_FLUSH`）。
 
 大量后端卡在 `WALFlush` 说明磁盘 fsync 是瓶颈，
@@ -708,7 +708,7 @@ WAL 写入路径上会出现的等待事件是 `WALWrite`（`WAIT_EVENT_WAL_WRIT
 段文件数量少一半以上，减少目录项压力和 `archive_command` 的调用次数。
 
 但单个段文件变大意味着归档和恢复时每次要处理的块更大，延迟更毛刺。
-这个值只能在 `initdb` 时定，运行时改不了（`src/backend/utils/misc/guc_tables.c:3512`
+这个值只能在 `initdb` 时定，运行时改不了（`src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`
 里它是 `PGC_INTERNAL` 且 `GUC_DISALLOW_IN_FILE`）。
 
 **WAL buffer 大小**：`wal_buffers` 默认 16MB。太小会让 WAL 写入者频繁等
@@ -716,7 +716,7 @@ WAL 写入路径上会出现的等待事件是 `WALWrite`（`WAIT_EVENT_WAL_WRIT
 经验值是 `wal_buffers ≈ 2 × wal_segment_size` 的下界加一点余量。
 
 **group commit 的延迟换吞吐**：`XLogFlush()` 里的 `CommitDelay` 睡眠
-（`src/backend/access/transam/xlog.c:2878`）故意牺牲一点单事务延迟，
+（`src/backend/access/transam/xlog.c:XLogFlush`）故意牺牲一点单事务延迟，
 换取更多后端挤进同一次 fsync。吞吐优先的批量导入场景收益明显，
 低延迟的 OLTP 场景则要留意。
 
@@ -726,7 +726,7 @@ WAL 写入路径上会出现的等待事件是 `WALWrite`（`WAIT_EVENT_WAL_WRIT
 `XLogWrite()` 返回只说明 `pg_pwrite()` 完成了，字节还在内核页缓存里。
 
 要确认持久化，看 `LogwrtResult.Flush`（源码里对应
-`src/backend/access/transam/xlog.c:6546` 的 `GetFlushRecPtr()`），
+`src/backend/access/transam/xlog.c:GetFlushRecPtr` 的 `GetFlushRecPtr()`），
 而不是 `LogwrtResult.Write`。
 
 **`pg_current_wal_lsn()` 与 `pg_current_wal_insert_lsn()` 不是一回事**。
@@ -736,7 +736,7 @@ WAL 写入路径上会出现的等待事件是 `WALWrite`（`WAIT_EVENT_WAL_WRIT
 **`pg_waldump` 报 `invalid record length` 不一定是 WAL 坏了**。
 常见原因是 `-s` 起点没对齐到记录边界，或者 `-t` 终点切进了记录中间。
 
-`pg_waldump` 会严格按记录边界走（`src/backend/access/transam/xlogreader.c:1686`
+`pg_waldump` 会严格按记录边界走（`src/backend/access/transam/xlogreader.c:DecodeXLogRecord`
 起那段逐字段校验），所以起点错一个字节就会一路报下去。
 先用一个明显是段首的 LSN 试。
 
@@ -745,7 +745,7 @@ WAL 写入路径上会出现的等待事件是 `WALWrite`（`WAIT_EVENT_WAL_WRIT
 只能报错。
 
 PG 在恢复期检测到这种 WAL 会直接拒绝：
-`src/backend/access/transam/xlog.c:8978` 起的错误信息明确写着
+`src/backend/access/transam/xlog.c:do_pg_backup_start` 起的错误信息明确写着
 `WAL generated with "full_page_writes=off" was replayed`。
 
 **在 `REL_18_7` 上核对行号**。WAL 这块代码在近几个大版本里动过不少

@@ -80,7 +80,7 @@ flowchart LR
 
 这个出身解释了很多事：
 
-- 它的默认插件是 `test_decoding`（`src/bin/pg_basebackup/pg_recvlogical.c:60`），而不是 `pgoutput`——因为它诞生时 `pgoutput` 还没进核心（PG10 才加）。
+- 它的默认插件是 `test_decoding`（`src/bin/pg_basebackup/pg_recvlogical.c:plugin`），而不是 `pgoutput`——因为它诞生时 `pgoutput` 还没进核心（PG10 才加）。
 - 它**从来就不打算 apply**——apply 是 pglogical 的活儿。
 - 它只有 `--start`，没有订阅、没有建表同步、没有冲突处理。
 
@@ -94,23 +94,23 @@ flowchart LR
 
 ### 2.1 参数全景
 
-全部选项定义在 `pg_recvlogical.c:694-723`，语义分四组：
+全部选项定义在 `pg_recvlogical.c:main`，语义分四组：
 
 | 组 | 选项 | 默认 | 源码位置 |
 | --- | --- | --- | --- |
-| 动作 | `--create-slot` / `--drop-slot` / `--start` | 无（**必须至少给一个**） | `:838-849` |
-| 动作 | `--if-not-exists` | false | `:848` |
-| 取数 | `--plugin=PLUGIN` | **`test_decoding`** | `:61`, `:824` |
-| 取数 | `--option=NAME[=VALUE]` | 无，可重复 | `:804-822` |
-| 取数 | `--startpos` / `--endpos` | `0/0`（= Invalid） | `:794-803` |
-| 取数 | `--two-phase` | false（**只能配 `--create-slot`**） | `:768`, `:921-926` |
-| 落盘 | `--file=FILE`（`-` 表示 stdout） | **必填**（配 `--start` 时） | `:755`, `:879-884` |
-| 落盘 | `--fsync-interval=SECS` | 10 秒 | `:758-763` |
-| 保活 | `--status-interval=SECS` | 10 秒 | `:827-832` |
-| 行为 | `--no-loop` | false（断线后重连） | `:765` |
-| 行为 | `--verbose` | false | `:771` |
+| 动作 | `--create-slot` / `--drop-slot` / `--start` | 无（**必须至少给一个**） | `pg_recvlogical.c:main` |
+| 动作 | `--if-not-exists` | false | 同上 |
+| 取数 | `--plugin=PLUGIN` | **`test_decoding`** | `pg_recvlogical.c`, 同上 |
+| 取数 | `--option=NAME[=VALUE]` | 无，可重复 | 同上 |
+| 取数 | `--startpos` / `--endpos` | `0/0`（= Invalid） | 同上 |
+| 取数 | `--two-phase` | false（**只能配 `--create-slot`**） | 同上 |
+| 落盘 | `--file=FILE`（`-` 表示 stdout） | **必填**（配 `--start` 时） | 同上 |
+| 落盘 | `--fsync-interval=SECS` | 10 秒 | 同上 |
+| 保活 | `--status-interval=SECS` | 10 秒 | 同上 |
+| 行为 | `--no-loop` | false（断线后重连） | 同上 |
+| 行为 | `--verbose` | false | 同上 |
 
-几条重要的**参数互斥与前置校验**（`pg_recvlogical.c:869-926`）。PG 17 里这些校验用的是 `pg_log_error()` + `exit(1)`，错误正文之外还跟一句 `pg_log_error_hint()` 的 `--help` 提示（`pg_fatal()` 在 PG 17 仍是现行 API，本文件后面也还在用它）：
+几条重要的**参数互斥与前置校验**（`pg_recvlogical.c:main`）。PG 17 里这些校验用的是 `pg_log_error()` + `exit(1)`，错误正文之外还跟一句 `pg_log_error_hint()` 的 `--help` 提示（`pg_fatal()` 在 PG 17 仍是现行 API，本文件后面也还在用它）：
 
 ```c
 	if (replication_slot == NULL)
@@ -167,7 +167,7 @@ flowchart LR
 
 ### 2.2 启动序列
 
-`main()` 的骨架（`pg_recvlogical.c:691-1015`）：
+`main()` 的骨架（`pg_recvlogical.c:main`）：
 
 ```mermaid
 sequenceDiagram
@@ -195,19 +195,19 @@ sequenceDiagram
 
 三个细节：
 
-1. **必须用复制协议连接**：`GetConnection()`（`streamutil.c:63`）连的是 `replication=database` 的库级连接。`RunIdentifySystem()`（`pg_recvlogical.c:952`）之后有一句硬校验——`db_name == NULL` 就 `pg_fatal("could not establish database-specific replication connection")`。因为**逻辑槽是库级的**，连错库服务端会直接拒绝。
-2. **`--create-slot` 之后不会自动 `--start`**：`pg_recvlogical.c:987` 建完槽把 `startpos` 重置成 Invalid，`:990` 判断 `if (!do_start_slot) exit(0);`——所以 `--create-slot` 和 `--start` 要么分两次跑，要么写在同一条命令里（`--create-slot --start` 是合法的）。
-3. **`--drop-slot` 不需要连库**：`pg_recvlogical.c:886` 的校验是 `if (!do_drop_slot && dbname == NULL)`，删槽不需要指定库。
+1. **必须用复制协议连接**：`GetConnection()`（`streamutil.c:GetConnection`）连的是 `replication=database` 的库级连接。`RunIdentifySystem()`（`pg_recvlogical.c:main`）之后有一句硬校验——`db_name == NULL` 就 `pg_fatal("could not establish database-specific replication connection")`。因为**逻辑槽是库级的**，连错库服务端会直接拒绝。
+2. **`--create-slot` 之后不会自动 `--start`**：`main()` 建完槽把 `startpos` 重置成 Invalid，`main()` 判断 `if (!do_start_slot) exit(0);`——所以 `--create-slot` 和 `--start` 要么分两次跑，要么写在同一条命令里（`--create-slot --start` 是合法的）。
+3. **`--drop-slot` 不需要连库**：`main()` 的校验是 `if (!do_drop_slot && dbname == NULL)`，删槽不需要指定库。
 
 ### 2.3 建槽：SNAPSHOT 'nothing' 是有意为之
 
-建槽走的是 `streamutil.c:655` 的 `CreateReplicationSlot()`，拼出来的是：
+建槽走的是 `streamutil.c:CreateReplicationSlot` 的 `CreateReplicationSlot()`，拼出来的是：
 
 ```sql
 CREATE_REPLICATION_SLOT "slot" LOGICAL "test_decoding" (SNAPSHOT 'nothing')
 ```
 
-`SNAPSHOT 'nothing'` 这一行在 `streamutil.c:696-703`，注释写得很直白：
+`SNAPSHOT 'nothing'` 这一行在 `streamutil.c:DropReplicationSlot`，注释写得很直白：
 
 ```c
 			/* pg_recvlogical doesn't use an exported snapshot, so suppress */
@@ -225,15 +225,15 @@ CREATE_REPLICATION_SLOT "slot" LOGICAL "test_decoding" (SNAPSHOT 'nothing')
 
 ### 2.4 拉流：START_REPLICATION SLOT ... LOGICAL
 
-`StreamLogicalLog()`（`pg_recvlogical.c:213`）拼出的第一条命令是（`:245`）：
+`StreamLogicalLog()` 拼出的第一条命令是（`pg_recvlogical.c:StreamLogicalLog`）：
 
 ```sql
 START_REPLICATION SLOT "my_slot" LOGICAL 0/0
 ```
 
-后面如果给了 `--option`，会追加成 `("opt1", 'val1', "opt2")`（`:249-267`），这些就是传给输出插件的启动选项。
+后面如果给了 `--option`，会追加成 `("opt1", 'val1', "opt2")`（`pg_recvlogical.c:StreamLogicalLog`），这些就是传给输出插件的启动选项。
 
-服务端在 `walsender.c:1472` 的 `StartLogicalReplication()` 里处理这条命令，**这棵树（fork）**会在里面分叉——原版 REL_17_4 的 `StartLogicalReplication()` 没有这段：
+服务端在 `walsender.c:StartLogicalReplication` 的 `StartLogicalReplication()` 里处理这条命令，**这棵树（fork）**会在里面分叉——原版 REL_17_4 的 `StartLogicalReplication()` 没有这段：
 
 ```c
 	/*
@@ -256,7 +256,7 @@ START_REPLICATION SLOT "my_slot" LOGICAL 0/0
 	}
 ```
 
-`pg_recvlogical` 不传 `streaming` 选项、也不是并行 apply 的订阅者，所以**永远走 serial 路径**（`walsender.c:1548`）：
+`pg_recvlogical` 不传 `streaming` 选项、也不是并行 apply 的订阅者，所以**永远走 serial 路径**（`walsender.c:StartLogicalReplication`）：
 
 ```c
 	logical_decoding_ctx =
@@ -287,13 +287,13 @@ START_REPLICATION SLOT "my_slot" LOGICAL 0/0
 
 ### 2.5 收数据：只认两种消息头
 
-主循环在 `pg_recvlogical.c:283` 的 `while (!time_to_abort)`。每轮先干三件事，再去读 socket：
+主循环在 `pg_recvlogical.c:StreamLogicalLog` 的 `while (!time_to_abort)`。每轮先干三件事，再去读 socket：
 
-1. **到期就 fsync**（`:304-310`）：`feTimestampDifferenceExceeds(output_last_fsync, now, fsync_interval)` 成立就 `OutputFsync()`。
-2. **到期就发反馈**（`:312-321`）：`standby_message_timeout`（默认 10 秒）到点就 `sendFeedback(conn, now, true, false)`。这个 `force=true` 是必须的——否则 `wal_sender_timeout` 会因为收不到客户端反馈而把 walsender 干掉。
-3. **处理 SIGHUP 轮转**（`:324-332`）：收到 SIGHUP 就 fsync + close，文件句柄置 -1，下一轮重新 open。
+1. **到期就 fsync**（`pg_recvlogical.c:StreamLogicalLog`）：`feTimestampDifferenceExceeds(output_last_fsync, now, fsync_interval)` 成立就 `OutputFsync()`。
+2. **到期就发反馈**：`standby_message_timeout`（默认 10 秒）到点就 `sendFeedback(conn, now, true, false)`。这个 `force=true` 是必须的——否则 `wal_sender_timeout` 会因为收不到客户端反馈而把 walsender 干掉。
+3. **处理 SIGHUP 轮转**：收到 SIGHUP 就 fsync + close，文件句柄置 -1，下一轮重新 open。
 
-然后 `PQgetCopyData(conn, &copybuf, 1)`。返回 0 表示暂时没数据，走 `select()` 超时等待（`:359-440`）；返回 -1 表示流结束，退出循环。
+然后 `PQgetCopyData(conn, &copybuf, 1)`。返回 0 表示暂时没数据，走 `select()` 超时等待（`pg_recvlogical.c:StreamLogicalLog`）；返回 -1 表示流结束，退出循环。
 
 拿到数据后，**只认两种首字节**：
 
@@ -311,7 +311,7 @@ START_REPLICATION SLOT "my_slot" LOGICAL 0/0
 		}
 ```
 
-- **`k`（Keepalive）**：8 字节 walEnd + 8 字节 sendTime + 1 字节 replyRequested。客户端只关心两件事：把 `walEnd` 记进 `output_written_lsn`（`:469`），以及在服务端要求回复时回一个反馈（`:494-499`）。
+- **`k`（Keepalive）**：8 字节 walEnd + 8 字节 sendTime + 1 字节 replyRequested。客户端只关心两件事：把 `walEnd` 记进 `output_written_lsn`，以及在服务端要求回复时回一个反馈（`pg_recvlogical.c:StreamLogicalLog`）。
 - **`w`（XLogData）**：25 字节头 + 载荷。
 
   ```c
@@ -324,13 +324,13 @@ START_REPLICATION SLOT "my_slot" LOGICAL 0/0
 		cur_record_lsn = fe_recvint64(&copybuf[1]);
   ```
 
-  `dataStart` 是**这段载荷对应的 WAL 位置**，客户端把它记进 `output_written_lsn`（`:548`），它是后面反馈和 `--endpos` 判断的依据。
+  `dataStart` 是**这段载荷对应的 WAL 位置**，客户端把它记进 `output_written_lsn`（`pg_recvlogical.c:StreamLogicalLog`），它是后面反馈和 `--endpos` 判断的依据。
 
 **这里有个重要的事实**：`pg_recvlogical` 认识的流复制层消息只有 `k` 和 `w`。逻辑复制协议里那些 `B`/`C`/`I`/`U`/`D`/`R`… **不是流复制层的消息头，而是 `w` 载荷里的第一个字节**（下一节展开）。所以「`pg_recvlogical` 不支持 pgoutput」是个误解——它支持，只是它把载荷当黑盒字节流处理。
 
 ### 2.6 落盘：载荷 + 一个换行
 
-写文件的代码非常朴素（`pg_recvlogical.c:556-581`）：
+写文件的代码非常朴素（`pg_recvlogical.c:StreamLogicalLog`）：
 
 ```c
 		while (bytes_left)
@@ -353,7 +353,7 @@ START_REPLICATION SLOT "my_slot" LOGICAL 0/0
 | `test_decoding` | 一行文本（`BEGIN 693` / `table public.t: INSERT: ...` / `COMMIT 693`） | **正好一行一段**，人直接读 |
 | `pgoutput` | 一条逻辑复制协议消息（`B` / `O` / `Y` / `R` / `I` / `U` / `D` / `T` / `C` …） | **二进制消息之间插了一个 `\n`**——不是合法协议流，需要自己剥掉 |
 
-**关键机制**：`OutputPluginPrepareWrite()` + `OutputPluginWrite()` 这一对调用，**恰好产生一个 `w` 消息**。看 `logical.c:774-795`：
+**关键机制**：`OutputPluginPrepareWrite()` + `OutputPluginWrite()` 这一对调用，**恰好产生一个 `w` 消息**。看 `logical.c:OutputPluginPrepareWrite`：
 
 ```c
 void
@@ -377,7 +377,7 @@ OutputPluginWrite(struct LogicalDecodingContext *ctx, bool last_write)
 }
 ```
 
-而 `prepare_write` 回调（walsender 侧的 `PDPrepareWrite`，`walsender.c:1719`）会**重置** `ctx->out` 并写入 25 字节的 `'w'` 头：
+而 `prepare_write` 回调（walsender 侧的 `PDPrepareWrite`，`walsender.c:WalSndUpdateProgress`）会**重置** `ctx->out` 并写入 25 字节的 `'w'` 头：
 
 ```c
 	resetStringInfo(ctx->out);
@@ -390,19 +390,19 @@ OutputPluginWrite(struct LogicalDecodingContext *ctx, bool last_write)
 
 所以「一次 Prepare+Write = 一个 `w` 消息 = 文件里的一行」这条链是通用的，插件之间没有区别：
 
-- `test_decoding`：`pg_decode_begin_txn`（`test_decoding.c:287`）、`pg_decode_change`（`:600`）、`pg_decode_commit_txn`（`:319`）各自 Prepare+Write 一次 → 文件里 BEGIN 一行、每条变更一行、COMMIT 一行。
-- `pgoutput`：`pgoutput_send_begin`（`src/backend/replication/pgoutput/pgoutput.c:616`）、`pgoutput_change`（`:1606`）、`pgoutput_commit_txn`（`:653`）同样各自 Prepare+Write 一次 → **每条逻辑复制协议消息各占一行**。
+- `test_decoding`：`pg_decode_begin_txn`（`test_decoding.c:pg_decode_begin_txn`）、`pg_decode_change`（`test_decoding.c:pg_decode_change`）、`pg_decode_commit_txn`（`test_decoding.c:pg_decode_commit_txn`）各自 Prepare+Write 一次 → 文件里 BEGIN 一行、每条变更一行、COMMIT 一行。
+- `pgoutput`：`pgoutput_send_begin`（`src/backend/replication/pgoutput/pgoutput.c:pgoutput_send_begin`）、`pgoutput_change`（`src/backend/replication/pgoutput/pgoutput.c:pgoutput_change`）、`pgoutput_commit_txn`（`src/backend/replication/pgoutput/pgoutput.c:pgoutput_commit_txn`）同样各自 Prepare+Write 一次 → **每条逻辑复制协议消息各占一行**。
 
 所以：
 
 - 用 `test_decoding` 时，文件里的**事务边界是显式的**（`BEGIN <xid>` / `COMMIT <xid>` 两行），消费者可以自己判断事务完整性。
 - 用 `pgoutput` 时，文件里是**一条条二进制协议消息**，每条后面跟一个 `\n`。消费者要自己按消息类型（`B`/`C`/`I`…）重新对齐，把 `\n` 当噪声跳过——**这个 `\n` 不属于协议**。
 
-> 顺带一提：`pg_recvlogical` 写 stdout 时（`-f -`）**不会** fsync（`pg_recvlogical.c:200` 的 `if (!output_isfile) return true;`），因为管道/tty 上 fsync 没有意义。这是 2015 年 commit `5c0de384d2c` 修的。
+> 顺带一提：`pg_recvlogical` 写 stdout 时（`-f -`）**不会** fsync（`pg_recvlogical.c:OutputFsync` 的 `if (!output_isfile) return true;`），因为管道/tty 上 fsync 没有意义。这是 2015 年 commit `5c0de384d2c` 修的。
 
 ### 2.7 反馈：把「文件落盘」和「槽推进」绑在一起
 
-这是整个工具**最关键**的一段机制，在 `pg_recvlogical.c:126-175` 的 `sendFeedback()`：
+这是整个工具**最关键**的一段机制，在 `pg_recvlogical.c:sendFeedback` 的 `sendFeedback()`：
 
 ```c
 	replybuf[len] = 'r';
@@ -425,7 +425,7 @@ OutputPluginWrite(struct LogicalDecodingContext *ctx, bool last_write)
 
 **（1）`apply` 恒为 `InvalidXLogRecPtr`。** 物理复制的备库有「重放位置」这个概念，逻辑复制没有——`pg_recvlogical` 从不重放任何东西。
 
-**（2）`flush` 报的是 `output_fsync_lsn`，不是 `output_written_lsn`。** 二者的关系在 `OutputFsync()`（`:184-207`）里：
+**（2）`flush` 报的是 `output_fsync_lsn`，不是 `output_written_lsn`。** 二者的关系在 `OutputFsync()`（`pg_recvlogical.c:OutputFsync`）里：
 
 ```c
 static bool
@@ -442,7 +442,7 @@ OutputFsync(TimestampTz now)
 
 也就是说：**只有文件真正 fsync 到盘了，客户端才告诉服务端「我这块数据安全了」**。这是端到端持久性保证的锚点。
 
-**（3）服务端拿这个 flush 位置推进复制槽。** `walsender.c:2680-2687`：
+**（3）服务端拿这个 flush 位置推进复制槽。** `walsender.c:ProcessStandbyHSFeedbackMessage`：
 
 ```c
 	/*
@@ -457,7 +457,7 @@ OutputFsync(TimestampTz now)
 	}
 ```
 
-`LogicalConfirmReceivedLocation()`（`logical.c:1902`）做三件事：
+`LogicalConfirmReceivedLocation()`（`logical.c:LogicalIncreaseRestartDecodingForSlot`）做三件事：
 
 1. `MyReplicationSlot->data.confirmed_flush = lsn;` —— **槽的「已确认消费位置」**。
 2. 如果 `candidate_xmin_lsn <= lsn`，把候选的 catalog_xmin 落盘（`ReplicationSlotMarkDirty` + `ReplicationSlotSave`），并推进全局 xmin 地平线。
@@ -488,7 +488,7 @@ flowchart LR
 
 ### 2.8 断线重连
 
-主循环（`pg_recvlogical.c:994-1014`）：
+主循环（`pg_recvlogical.c:main`）：
 
 ```c
 	while (true)
@@ -506,7 +506,7 @@ flowchart LR
 	}
 ```
 
-`RECONNECT_SLEEP_TIME` 是 5 秒（`:33`）。重连时会用 `startpos = output_written_lsn`（在 `sendFeedback` 里赋的，`:163`）重新发 `START_REPLICATION`。
+`RECONNECT_SLEEP_TIME` 是 5 秒（`pg_recvlogical.c:STREAM_STOP_NONE`）。重连时会用 `startpos = output_written_lsn`（在 `sendFeedback` 里赋的，`pg_recvlogical.c:sendFeedback`）重新发 `START_REPLICATION`。
 
 **这里有个容易看漏的细节**：服务端并不会因为你报了更高的 LSN 就从那儿开始发。`CreateDecodingContext()`（`logical.c`）里对 `start_lsn` 的处理是：
 
@@ -533,12 +533,12 @@ flowchart LR
 
 ### 2.9 `--endpos`：跑完就停
 
-`--endpos` 让工具在指定 LSN 处优雅退出（`:535-546`、`:583-591`）。判定有两种：
+`--endpos` 让工具在指定 LSN 处优雅退出（`StreamLogicalLog()`、`pg_recvlogical.c:StreamLogicalLog`）。判定有两种：
 
 - 收到 `w` 消息且 `cur_record_lsn > endpos` → 停（`STREAM_STOP_END_OF_WAL`）。
 - 收到 `k` keepalive 且 `walEnd >= endpos` → 停（`STREAM_STOP_KEEPALIVE`）。
 
-停之前会 `flushAndSendFeedback()`（fsync + 反馈），然后 `prepareToTerminate()` 发 `CopyDone` 告诉服务端「我收够了」（`:1042-1069`）。这是把一个槽**抽干**（drain）再退出的正确姿势，也是 `t/030_pg_recvlogical.pl` 里测试的用法。
+停之前会 `flushAndSendFeedback()`（fsync + 反馈），然后 `prepareToTerminate()` 发 `CopyDone` 告诉服务端「我收够了」（`pg_recvlogical.c:flushAndSendFeedback`）。这是把一个槽**抽干**（drain）再退出的正确姿势，也是 `t/030_pg_recvlogical.pl` 里测试的用法。
 
 ---
 
@@ -548,7 +548,7 @@ flowchart LR
 
 ### 3.1 输出插件 API：解码结果怎么变成字节
 
-解码上下文 `LogicalDecodingContext`（`src/include/replication/logical.h:33`）里有三组东西：
+解码上下文 `LogicalDecodingContext`（`src/include/replication/logical.h:LogicalDecodingContext`）里有三组东西：
 
 ```c
 	/* User specified options */
@@ -565,7 +565,7 @@ flowchart LR
 	StringInfo	out;
 ```
 
-而 `OutputPluginCallbacks`（`src/include/replication/output_plugin.h:216`）是插件要实现的回调表：
+而 `OutputPluginCallbacks`（`src/include/replication/output_plugin.h:OutputPluginCallbacks`）是插件要实现的回调表：
 
 | 回调 | 什么时候被调 | 典型实现 |
 | --- | --- | --- |
@@ -598,9 +598,9 @@ flowchart LR
 
 插件不直接碰 socket。它把字节写进 `ctx->out`（一个 `StringInfo`），然后调 `OutputPluginPrepareWrite()` / `OutputPluginWrite()`。
 
-这两个函数在 `logical.c` 里，最终落到 `ctx->write` 回调——walsender 传进来的正是 `WalSndPrepareWrite` / `WalSndWriteData`（`walsender.c:1562-1563`）。
+这两个函数在 `logical.c` 里，最终落到 `ctx->write` 回调——walsender 传进来的正是 `WalSndPrepareWrite` / `WalSndWriteData`（`walsender.c`）。
 
-`WalSndWriteData`（`walsender.c:1760`）干的事：
+`WalSndWriteData`（`walsender.c:PhysicalWakeupLogicalWalSnd`）干的事：
 
 ```c
 	resetStringInfo(&tmpbuf);
@@ -640,7 +640,7 @@ flowchart TD
 | `confirmed_flush` | 客户端已经确认消费到的位置 | `LogicalConfirmReceivedLocation()` | 槽可以安全删除的前提 |
 | `catalog_xmin` | 快照需要的 catalog 可见性 | `LogicalIncreaseXminForSlot()` + 确认 | 旧版本的系统表元组可以被 vacuum 掉 |
 
-「候选 + 确认」的两段式是这里最精妙的设计。看 `LogicalIncreaseRestartDecodingForSlot()`（`logical.c:1826`）：
+「候选 + 确认」的两段式是这里最精妙的设计。看 `LogicalIncreaseRestartDecodingForSlot()`（`logical.c:LogicalIncreaseRestartDecodingForSlot`）：
 
 ```c
 	/* don't overwrite if have a newer restart lsn */
@@ -675,7 +675,7 @@ flowchart TD
 
 ### 4.1 test_decoding：给人看的
 
-`test_decoding` 是内核自带的参考插件（`contrib/test_decoding/test_decoding.c`），输出纯文本。官方文档给的例子（`doc/src/sgml/logicaldecoding.sgml:160`）：
+`test_decoding` 是内核自带的参考插件（`contrib/test_decoding/test_decoding.c`），输出纯文本。官方文档给的例子（`doc/src/sgml/logicaldecoding.sgml`）：
 
 ```console
 $ pg_recvlogical -d postgres --slot=test --create-slot
@@ -691,11 +691,11 @@ COMMIT 693
 
 注意 `BEGIN 693` / `COMMIT 693` 里的数字是 **xid**——`test_decoding` 会打出事务号（`include-xids` 选项控制，默认开）。
 
-> 严谨一点：`test_decoding` 的 `pg_decode_change` 是**每条变更**写一次（`:625` 附近），`pg_decode_begin` / `pg_decode_commit` 各写一次。所以文件里 `BEGIN` 和 `COMMIT` 之间是若干条变更行。**但**这意味着**文件本身不保证事务的原子性**——如果客户端在事务中间挂掉，文件里会有「有 BEGIN 没有 COMMIT」的半截事务。消费端必须自己按 xid 配对。
+> 严谨一点：`test_decoding` 的 `pg_decode_change` 是**每条变更**写一次（`doc/src/sgml/logicaldecoding.sgml` 附近），`pg_decode_begin` / `pg_decode_commit` 各写一次。所以文件里 `BEGIN` 和 `COMMIT` 之间是若干条变更行。**但**这意味着**文件本身不保证事务的原子性**——如果客户端在事务中间挂掉，文件里会有「有 BEGIN 没有 COMMIT」的半截事务。消费端必须自己按 xid 配对。
 
 ### 4.2 pgoutput：给订阅者看的二进制协议
 
-`pgoutput` 是原生逻辑复制专用的插件（`src/backend/replication/pgoutput/pgoutput.c`）。它的输出是**二进制协议**，消息类型定义在 `src/include/replication/logicalproto.h:59`：
+`pgoutput` 是原生逻辑复制专用的插件（`src/backend/replication/pgoutput/pgoutput.c`）。它的输出是**二进制协议**，消息类型定义在 `src/include/replication/logicalproto.h:LOGICAL_REP_MSG_BEGIN`：
 
 | 字节 | 宏 | 含义 |
 | --- | --- | --- |
@@ -816,9 +816,9 @@ pg_recvlogical -d dbname -S slotname --plugin=wal2json -f -
 | 进程 | 源码入口 | 干什么 |
 | --- | --- | --- |
 | launcher | `logical/launcher.c` | 每个订阅一个，负责调度 tablesync / apply |
-| apply worker | `logical/worker.c:4720` `ApplyWorkerMain()` | 订阅主干：解析 pgoutput 协议，把变更落到本地表 |
-| tablesync worker | `logical/tablesync.c:1711` `TablesyncWorkerMain()` | 每张待同步的表一个：COPY 全量数据 |
-| parallel apply worker | `logical/applyparallelworker.c:868` `ParallelApplyWorkerMain()` | PG16+：把一个事务里的多个子事务并行 apply |
+| apply worker | `ApplyWorkerMain()`（`src/backend/replication/logical/worker.c:ApplyWorkerMain`） | 订阅主干：解析 pgoutput 协议，把变更落到本地表 |
+| tablesync worker | `TablesyncWorkerMain()`（`src/backend/replication/logical/tablesync.c:TablesyncWorkerMain`） | 每张待同步的表一个：COPY 全量数据 |
+| parallel apply worker | `ParallelApplyWorkerMain()`（`src/backend/replication/logical/applyparallelworker.c:ParallelApplyWorkerMain`） | PG16+：把一个事务里的多个子事务并行 apply |
 
 外加三份 subscriber 侧的系统目录：`pg_subscription`（订阅本身）、`pg_subscription_rel`（**每张表的状态机**）、`pg_replication_origin`（apply 到哪了）。
 
@@ -847,23 +847,23 @@ pg_recvlogical -d dbname -S slotname --plugin=wal2json -f -
 
 这是最本质的一条。
 
-在 subscriber 上，apply worker 的主循环是 `apply_dispatch()`（`logical/worker.c:3283`）——按消息类型分派：
+在 subscriber 上，apply worker 的主循环是 `apply_dispatch()`（`src/backend/replication/logical/worker.c:apply_dispatch`）——按消息类型分派：
 
 | 消息 | 处理函数 | 动作 |
 | --- | --- | --- |
-| `B` BEGIN | `apply_handle_begin()`（`worker.c:991`） | `StartTransactionCommand()` 开本地事务 |
-| `R` RELATION | `apply_handle_relation()`（`worker.c:2301`） | 记录远端列布局，**按名字**（不是 OID）解析本地表 |
-| `Y` TYPE | `apply_handle_type()`（`worker.c:2324`） | 读完就丢——假定两端类型兼容 |
-| `I` INSERT | `apply_handle_insert()`（`worker.c:2371`） | `ExecSimpleRelationInsert()`（`worker.c:2475`） |
-| `U` UPDATE | `apply_handle_update()`（`worker.c:2524`） | 按 `REPLICA IDENTITY` 找老行，再 `ExecUpdate` |
-| `D` DELETE | `apply_handle_delete()`（`worker.c:2708`） | 同上，`ExecDelete` |
-| `T` TRUNCATE | `apply_handle_truncate()`（`worker.c:3155`） | 截断 |
-| `O` ORIGIN | `apply_handle_origin()`（`worker.c:1408`） | **只校验消息顺序**，内容不存 |
-| `C` COMMIT | `apply_handle_commit()`（`worker.c:1016`） | `CommitTransactionCommand()` + `store_flush_position()` |
+| `B` BEGIN | `apply_handle_begin()`（`worker.c`） | `StartTransactionCommand()` 开本地事务 |
+| `R` RELATION | `apply_handle_relation()`（`worker.c`） | 记录远端列布局，**按名字**（不是 OID）解析本地表 |
+| `Y` TYPE | `apply_handle_type()`（`worker.c`） | 读完就丢——假定两端类型兼容 |
+| `I` INSERT | `apply_handle_insert()`（`worker.c`） | `ExecSimpleRelationInsert()`（`worker.c`） |
+| `U` UPDATE | `apply_handle_update()`（`worker.c`） | 按 `REPLICA IDENTITY` 找老行，再 `ExecUpdate` |
+| `D` DELETE | `apply_handle_delete()`（`worker.c`） | 同上，`ExecDelete` |
+| `T` TRUNCATE | `apply_handle_truncate()`（`worker.c`） | 截断 |
+| `O` ORIGIN | `apply_handle_origin()`（`worker.c`） | **只校验消息顺序**，内容不存 |
+| `C` COMMIT | `apply_handle_commit()`（`worker.c`） | `CommitTransactionCommand()` + `store_flush_position()` |
 
-> **一个反直觉的点**：apply worker **不拼 SQL 文本**，也不走 `exec_simple_query`。它直接驱动执行器——把远端传来的元组塞进 `TupleTableSlot`，然后调 `ExecSimpleRelationInsert` / `ExecUpdate` / `ExecDelete`（`worker.c:2462` 的 `apply_handle_insert_internal`）。这是逻辑复制比「把 SQL 发过去执行」快得多的根本原因。
+> **一个反直觉的点**：apply worker **不拼 SQL 文本**，也不走 `exec_simple_query`。它直接驱动执行器——把远端传来的元组塞进 `TupleTableSlot`，然后调 `ExecSimpleRelationInsert` / `ExecUpdate` / `ExecDelete`（`worker.c` 的 `apply_handle_insert_internal`）。这是逻辑复制比「把 SQL 发过去执行」快得多的根本原因。
 >
-> 另外注意 `apply_handle_relation()`（`worker.c:2301`）——本地表是**按名字**找的（`logical/relation.c:327` 的 `logicalrep_rel_open()` 用 `RangeVarGetRelid`），不是按 OID。所以两端的 OID 不一致也不影响，这是逻辑复制能跨实例工作的前提之一。
+> 另外注意 `apply_handle_relation()`（`worker.c`）——本地表是**按名字**找的（`src/backend/replication/logical/relation.c:logicalrep_rel_open` 的 `logicalrep_rel_open()` 用 `RangeVarGetRelid`），不是按 OID。所以两端的 OID 不一致也不影响，这是逻辑复制能跨实例工作的前提之一。
 
 一句话：**一个事务的变更在目标端要么全落地、要么全不落地**。
 
@@ -894,9 +894,9 @@ CREATE SUBSCRIPTION sub1
     WITH (copy_data = true);
 ```
 
-`copy_data = true` 会让 subscriber 为每张发布的表起一个 **tablesync worker**（`src/backend/replication/logical/tablesync.c:1711` `TablesyncWorkerMain()`），用 COPY 协议把全量数据灌过去，同时把表的 schema（列、类型、默认值）同步过去。灌完再切到增量流。
+`copy_data = true` 会让 subscriber 为每张发布的表起一个 **tablesync worker**（`TablesyncWorkerMain()`），用 COPY 协议把全量数据灌过去，同时把表的 schema（列、类型、默认值）同步过去。灌完再切到增量流。
 
-这套流程由 `pg_subscription_rel.srsubstate` 这个**每表状态机**驱动（常量在 `src/include/catalog/pg_subscription_rel.h:62-74`，流程注释在 `tablesync.c:28-60`）：
+这套流程由 `pg_subscription_rel.srsubstate` 这个**每表状态机**驱动（常量在 `src/include/catalog/pg_subscription_rel.h:SUBREL_STATE_INIT`，流程注释在 `tablesync.c`）：
 
 ```text
 INIT → DATASYNC → FINISHEDCOPY → SYNCWAIT → CATCHUP → SYNCDONE → READY
@@ -904,9 +904,9 @@ INIT → DATASYNC → FINISHEDCOPY → SYNCWAIT → CATCHUP → SYNCDONE → REA
 
 其中 `SYNCWAIT` / `CATCHUP` 只存在于共享内存，不落 catalog；其余四个状态落在 `pg_subscription_rel` 里——**这就是订阅为什么能从崩溃中恢复**：重启后 launcher 读 catalog 就知道每张表同步到哪了。
 
-还有一条容易被忽略的机制：**tablesync worker 会在发布端额外建一个「临时逻辑槽」**（`tablesync.c:1267` 的 `ReplicationSlotNameForTablesync`）专门跑这次 COPY。
+还有一条容易被忽略的机制：**tablesync worker 会在发布端额外建一个「临时逻辑槽」**（`tablesync.c:ReplicationSlotNameForTablesync` 的 `ReplicationSlotNameForTablesync`）专门跑这次 COPY。
 
-用完就删（`tablesync.c:295` 的 `process_syncing_tables_for_sync()` 里 `ReplicationSlotDropAtPubNode()`）。
+用完就删（`tablesync.c:process_syncing_tables_for_sync` 的 `process_syncing_tables_for_sync()` 里 `ReplicationSlotDropAtPubNode()`）。
 
 所以订阅期间，发布端上可能有 **1 + N 个逻辑槽**（1 个主槽 + 每张正在同步的表一个）。
 
@@ -923,9 +923,9 @@ INIT → DATASYNC → FINISHEDCOPY → SYNCWAIT → CATCHUP → SYNCDONE → REA
 原生逻辑复制的 subscriber 端，apply worker 遇到主键冲突会**报错**并中断。有两条出路：
 
 - 报错停下来等人处理（默认）。
-- 配 `disable_on_error = on`：apply worker 走 `DisableSubscriptionAndExit()`（`worker.c:4740`）——把订阅置为 disabled、记下错误上下文（`apply_error_callback()`，`worker.c:4928`），然后退出。**注意它不是「跳过这条继续跑」，而是「整个订阅停掉」**。
+- 配 `disable_on_error = on`：apply worker 走 `DisableSubscriptionAndExit()`（`worker.c`）——把订阅置为 disabled、记下错误上下文（`apply_error_callback()`，`worker.c`），然后退出。**注意它不是「跳过这条继续跑」，而是「整个订阅停掉」**。
 
-另外，UPDATE / DELETE 要在本地找到老行，靠的是 `REPLICA IDENTITY`：`FindReplTupleInLocalRel()`（`worker.c:2859`）按 replica identity 列（默认是主键，没有主键就要显式配 `REPLICA IDENTITY FULL`）匹配。
+另外，UPDATE / DELETE 要在本地找到老行，靠的是 `REPLICA IDENTITY`：`FindReplTupleInLocalRel()`（`worker.c`）按 replica identity 列（默认是主键，没有主键就要显式配 `REPLICA IDENTITY FULL`）匹配。
 
 找不到就报 `replica identity for table "x" does not exist` 之类的错误。
 
@@ -934,7 +934,7 @@ INIT → DATASYNC → FINISHEDCOPY → SYNCWAIT → CATCHUP → SYNCDONE → REA
 回环防护靠的是 **replication origin**：publisher 上标记「这些变更是我自己产生的」，subscriber 收到时用 `filter_by_origin_cb` 过滤掉，避免 A→B→A 的无限循环。
 
 - `pgoutput` 实现了这个回调（`pgoutput.c` 的 `pgoutput_origin_filter`）。
-- `test_decoding` **也实现了**（`test_decoding.c:135` → `pg_decode_filter`，`:460`），但只在开了 `only-local` 选项时才过滤非本地 origin。
+- `test_decoding` **也实现了**（`test_decoding.c:pg_decode_filter` → `pg_decode_filter`，`test_decoding.c:pg_decode_filter_prepare`），但只在开了 `only-local` 选项时才过滤非本地 origin。
 - `wal2json` 有类似的 `include-origin` 选项。
 
 `pg_recvlogical` 作为「文件消费者」，**origin 信息只是载荷里的一个字节**（`O` 消息），它自己不做任何过滤。要防回环，得消费端自己处理。
@@ -950,7 +950,7 @@ INIT → DATASYNC → FINISHEDCOPY → SYNCWAIT → CATCHUP → SYNCDONE → REA
 
 ### 5.6 差别五：**槽的语义与运维**
 
-| | `pg_recvlogical` | 原生逻辑复制 |
+|  | `pg_recvlogical` | 原生逻辑复制 |
 | --- | --- | --- |
 | 槽由谁建 | `pg_recvlogical --create-slot` 或 `pg_create_logical_replication_slot()` | `CREATE SUBSCRIPTION` 自动建 |
 | 发布端槽的数量 | 1 个 | 1 个主槽 + 每张正在同步的表 1 个临时槽 |
@@ -960,7 +960,7 @@ INIT → DATASYNC → FINISHEDCOPY → SYNCWAIT → CATCHUP → SYNCDONE → REA
 | 槽被删 | 数据源消失，**已写文件不受影响** | 订阅失效 |
 | 监控视图 | `pg_replication_slots` / `pg_stat_replication` | 同上 + `pg_stat_subscription` |
 
-subscriber 端那份 `pg_replication_origin`（名字形如 `pg_<订阅oid>`，tablesync 另有 `pg_<订阅oid>_<relid>`）记的是**「apply 到哪了」**——apply worker 用 `store_flush_position()`（`worker.c:3447`）写它，崩溃重启后从那里继续。
+subscriber 端那份 `pg_replication_origin`（名字形如 `pg_<订阅oid>`，tablesync 另有 `pg_<订阅oid>_<relid>`）记的是**「apply 到哪了」**——apply worker 用 `store_flush_position()`（`worker.c`）写它，崩溃重启后从那里继续。
 
 这是「恰好一次」的落地处，也是 `pg_recvlogical` 完全不需要的东西。
 
@@ -999,13 +999,13 @@ flowchart TB
 | 需要初始全量 + DDL 一致 | `CREATE SUBSCRIPTION`（`copy_data = true`） |
 | 需要目标端的事务原子性 | `CREATE SUBSCRIPTION` |
 
-`pg_logical_slot_get_changes()` 与 `pg_recvlogical` 的差别，值得单独说（文档 `doc/src/sgml/ref/pg_recvlogical.sgml:42-48` 也点明了）：
+`pg_logical_slot_get_changes()` 与 `pg_recvlogical` 的差别，值得单独说（文档 `doc/src/sgml/ref/pg_recvlogical.sgml` 也点明了）：
 
 > `pg_recvlogical` has no equivalent to the logical decoding SQL interface's peek and get modes.
 
-- **SQL 接口是「一次性」的**：调用一次返回一批，调用结束就释放槽锁（`logicalfuncs.c:200` 的 `ReplicationSlotAcquire` / 之后的 release）。它**不是流式的**——你不可能拿着它做一个常驻消费者。
+- **SQL 接口是「一次性」的**：调用一次返回一批，调用结束就释放槽锁（`logicalfuncs.c:pg_logical_slot_get_changes_guts` 的 `ReplicationSlotAcquire` / 之后的 release）。它**不是流式的**——你不可能拿着它做一个常驻消费者。
 - **SQL 接口会消费掉数据**：`pg_logical_slot_get_changes` 推进 `confirmed_flush`，`pg_logical_slot_peek_changes` 不推进。
-- **SQL 接口拿的是 `(lsn, xid, data)` 三列**，其中 `data` 就是插件输出的那一行文本（一个 `w` 载荷）。它的实现（`logicalfuncs.c:99` 的 `pg_logical_slot_get_changes_guts`）本质上就是「把流式的解码过程跑在一个事务里，把每一行输出攒成结果集」。
+- **SQL 接口拿的是 `(lsn, xid, data)` 三列**，其中 `data` 就是插件输出的那一行文本（一个 `w` 载荷）。它的实现（`pg_logical_slot_get_changes_guts()` 的 `pg_logical_slot_get_changes_guts`）本质上就是「把流式的解码过程跑在一个事务里，把每一行输出攒成结果集」。
 - **pg_recvlogical 是「流式的」**：常驻进程，服务端推一条它写一条，延迟低（毫秒级），而且**能用 `confirmed_flush` 精确控制 WAL 回收**。
 
 一句话：**SQL 接口是用来「捞」的，`pg_recvlogical` 是用来「订阅」的。**
@@ -1038,7 +1038,7 @@ pg_recvlogical -d postgres -S my_slot --drop-slot
 
 ### 7.2 日志轮转：SIGHUP
 
-`pg_recvlogical` 内置了日志轮转支持（`pg_recvlogical.c:324-332` + `:684-687`）：
+`pg_recvlogical` 内置了日志轮转支持（`pg_recvlogical.c:StreamLogicalLog` + `pg_recvlogical.c:sigexit_handler`）：
 
 ```c
 static void
@@ -1048,7 +1048,7 @@ sighup_handler(SIGNAL_ARGS)
 }
 ```
 
-主循环检测到 `output_reopen` 就 fsync + close 文件，下次迭代重新 `open()`。因为打开时用的是 `O_APPEND`（`:342`），**新文件会接着写**。
+主循环检测到 `output_reopen` 就 fsync + close 文件，下次迭代重新 `open()`。因为打开时用的是 `O_APPEND`（`pg_recvlogical.c:StreamLogicalLog`），**新文件会接着写**。
 
 所以标准的 logrotate 配置是：
 
@@ -1082,7 +1082,7 @@ FROM pg_stat_replication;
 
 `pg_stat_replication` 里能看到 `pg_recvlogical` 的连接，`application_name` 显示为 **`pg_recvlogical`**。
 
-这是 `streamutil.c:133-134` 的 `GetConnection()` 里一句 `fallback_application_name = progname` 的功劳（libpq 的 `fallback_application_name` 在客户端没显式指定 `application_name` 时生效）。
+这是 `streamutil.c:GetConnection` 的 `GetConnection()` 里一句 `fallback_application_name = progname` 的功劳（libpq 的 `fallback_application_name` 在客户端没显式指定 `application_name` 时生效）。
 
 `flush_lag` 就是「客户端落盘的滞后」。
 
@@ -1109,7 +1109,7 @@ PREPARE TRANSACTION 'test', txid 694
 COMMIT PREPARED 'test', txid 694
 ```
 
-（`PREPARE TRANSACTION` 的格式来自 `test_decoding.c:381-393`，`COMMIT PREPARED` 的来自 `:403-415`。）
+（`PREPARE TRANSACTION` 的格式来自 `test_decoding.c:pg_decode_prepare_txn`，`COMMIT PREPARED` 的来自 `test_decoding.c:pg_decode_commit_prepared_txn`。）
 
 注意**两阶段的事务在 `PREPARE` 之后是"悬空"的**——消费端如果只按 `BEGIN`/`COMMIT` 配对，遇到 `PREPARE TRANSACTION` 就必须另做处理。
 
@@ -1140,7 +1140,7 @@ COMMIT PREPARED 'test', txid 694
 | 8 | 建槽时插件名写错 | 启动时报 "could not load output plugin" | 插件必须在 `shared_preload_libraries` 或 `$libdir` 里可见 |
 | 9 | 连错库 | `replication slot "x" was not created in this database` | `IDENTIFY_SYSTEM` 返回的 dbname 要对上 |
 | 10 | 忘了 `--file` | `no target file specified` | `--start` 必须配 `-f` |
-| 11 | stdout 管道上想 fsync | 无效 | 管道不支持 fsync，`pg_recvlogical` 也不做（`:200`） |
+| 11 | stdout 管道上想 fsync | 无效 | 管道不支持 fsync，`pg_recvlogical` 也不做（`pg_recvlogical.c:OutputFsync`） |
 | 12 | 以为 `pg_recvlogical` 能同步 DDL | 文件里永远没有 DDL | 另行处理 |
 
 ---
@@ -1149,36 +1149,36 @@ COMMIT PREPARED 'test', txid 694
 
 | 关注点 | 文件:行 | 说明 |
 | --- | --- | --- |
-| 程序入口、参数、校验 | `src/bin/pg_basebackup/pg_recvlogical.c:691-1015` | `main()` |
-| 流式主循环 | `src/bin/pg_basebackup/pg_recvlogical.c:213-662` | `StreamLogicalLog()` |
-| 反馈消息构造 | `src/bin/pg_basebackup/pg_recvlogical.c:126-175` | `sendFeedback()` |
-| fsync 与 flush 位置 | `src/bin/pg_basebackup/pg_recvlogical.c:184-207` | `OutputFsync()` |
-| 干净退出 | `src/bin/pg_basebackup/pg_recvlogical.c:1042-1069` | `prepareToTerminate()` |
-| SIGHUP 轮转 | `src/bin/pg_basebackup/pg_recvlogical.c:684-687` | `sighup_handler()` |
-| 建槽（逻辑 + SNAPSHOT nothing） | `src/bin/pg_basebackup/streamutil.c:654-756` | `CreateReplicationSlot()` |
-| 服务端：START_REPLICATION LOGICAL | `src/backend/replication/walsender.c:1472-1538` | `StartLogicalReplication()` |
-| 服务端：serial 解码路径 | `src/backend/replication/walsender.c:1548-1577` | `StartSerialLogicalReplication()` |
-| 服务端：写出 'w' 消息 | `src/backend/replication/walsender.c:1760-1796` | `WalSndWriteData()` |
-| 服务端：处理客户端反馈 | `src/backend/replication/walsender.c:2680-2687` | `ProcessStandbyReplyMessage()` 尾部 |
+| 程序入口、参数、校验 | `src/bin/pg_basebackup/pg_recvlogical.c:main` | `main()` |
+| 流式主循环 | `src/bin/pg_basebackup/pg_recvlogical.c:StreamLogicalLog` | `StreamLogicalLog()` |
+| 反馈消息构造 | `src/bin/pg_basebackup/pg_recvlogical.c:sendFeedback` | `sendFeedback()` |
+| fsync 与 flush 位置 | `src/bin/pg_basebackup/pg_recvlogical.c:OutputFsync` | `OutputFsync()` |
+| 干净退出 | `src/bin/pg_basebackup/pg_recvlogical.c:prepareToTerminate` | `prepareToTerminate()` |
+| SIGHUP 轮转 | `src/bin/pg_basebackup/pg_recvlogical.c:sighup_handler` | `sighup_handler()` |
+| 建槽（逻辑 + SNAPSHOT nothing） | `src/bin/pg_basebackup/streamutil.c:CreateReplicationSlot` | `CreateReplicationSlot()` |
+| 服务端：START_REPLICATION LOGICAL | `src/backend/replication/walsender.c:StartLogicalReplication` | `StartLogicalReplication()` |
+| 服务端：serial 解码路径 | `src/backend/replication/walsender.c:WalSndPrepareWrite` | `StartSerialLogicalReplication()` |
+| 服务端：写出 'w' 消息 | `src/backend/replication/walsender.c:WalSndWriteData` | `WalSndWriteData()` |
+| 服务端：处理客户端反馈 | `src/backend/replication/walsender.c:ProcessStandbyReplyMessage` | `ProcessStandbyReplyMessage()` 尾部 |
 | 解码上下文创建、start_lsn 处理 | `src/backend/replication/logical/logical.c`（`CreateDecodingContext`） | `start_lsn` 与 `confirmed_flush` 的关系 |
 | 插件加载与回调包装 | `src/backend/replication/logical/logical.c`（`StartupDecodingContext`） | `LoadOutputPlugin` / `ctx->streaming` 判定 |
-| 槽的确认位置推进 | `src/backend/replication/logical/logical.c:1902-1983` | `LogicalConfirmReceivedLocation()` |
-| restart_lsn 候选机制 | `src/backend/replication/logical/logical.c:1825-1896` | `LogicalIncreaseRestartDecodingForSlot()` |
-| 输出插件 API | `src/include/replication/output_plugin.h:216-243` | `OutputPluginCallbacks` |
-| 解码上下文结构 | `src/include/replication/logical.h:33-115` | `LogicalDecodingContext` |
-| 逻辑复制协议消息码 | `src/include/replication/logicalproto.h:59-77` | `LOGICAL_REP_MSG_*` |
+| 槽的确认位置推进 | `src/backend/replication/logical/logical.c:LogicalConfirmReceivedLocation` | `LogicalConfirmReceivedLocation()` |
+| restart_lsn 候选机制 | `src/backend/replication/logical/logical.c:LogicalIncreaseRestartDecodingForSlot` | `LogicalIncreaseRestartDecodingForSlot()` |
+| 输出插件 API | `src/include/replication/output_plugin.h:OutputPluginCallbacks` | `OutputPluginCallbacks` |
+| 解码上下文结构 | `src/include/replication/logical.h:LogicalDecodingContext` | `LogicalDecodingContext` |
+| 逻辑复制协议消息码 | `src/include/replication/logicalproto.h:LogicalRepMsgType` | `LOGICAL_REP_MSG_*` |
 | 协议编码 | `src/backend/replication/logical/proto.c` | `logicalrep_write_*` |
 | pgoutput 插件 | `src/backend/replication/pgoutput/pgoutput.c` | 逐条消息写出的二进制协议 |
 | test_decoding 插件 | `contrib/test_decoding/test_decoding.c` | 逐条写出的文本格式 |
-| SQL 接口实现 | `src/backend/replication/logical/logicalfuncs.c:99-325` | `pg_logical_slot_get_changes_guts()` |
-| subscriber：apply worker | `src/backend/replication/logical/worker.c:4720` | `ApplyWorkerMain()` |
-| subscriber：消息分派 | `src/backend/replication/logical/worker.c:3283` | `apply_dispatch()` |
-| subscriber：INSERT 落地 | `src/backend/replication/logical/worker.c:2371` / `:2462` | `apply_handle_insert()` / `apply_handle_insert_internal()` |
-| subscriber：按名字解析本地表 | `src/backend/replication/logical/relation.c:327` | `logicalrep_rel_open()` |
-| subscriber：tablesync worker | `src/backend/replication/logical/tablesync.c:1711` | `TablesyncWorkerMain()` |
-| subscriber：每表状态机 | `src/include/catalog/pg_subscription_rel.h:62-74` | `SUBREL_STATE_*` |
-| subscriber：并行 apply | `src/backend/replication/logical/applyparallelworker.c:868` | `ParallelApplyWorkerMain()` |
-| 官方示例 | `doc/src/sgml/logicaldecoding.sgml:157-186` | 两阶段提交示例 |
+| SQL 接口实现 | `src/backend/replication/logical/logicalfuncs.c:pg_logical_slot_get_changes_guts` | `pg_logical_slot_get_changes_guts()` |
+| subscriber：apply worker | `src/backend/replication/logical/worker.c:ApplyWorkerMain` | `ApplyWorkerMain()` |
+| subscriber：消息分派 | `src/backend/replication/logical/worker.c:apply_dispatch` | `apply_dispatch()` |
+| subscriber：INSERT 落地 | `src/backend/replication/logical/worker.c:TargetPrivilegesCheck` / `src/backend/replication/logical/worker.c:apply_handle_insert` | `apply_handle_insert()` / `apply_handle_insert_internal()` |
+| subscriber：按名字解析本地表 | `src/backend/replication/logical/relation.c:logicalrep_rel_open` | `logicalrep_rel_open()` |
+| subscriber：tablesync worker | `src/backend/replication/logical/tablesync.c:TablesyncWorkerMain` | `TablesyncWorkerMain()` |
+| subscriber：每表状态机 | `src/include/catalog/pg_subscription_rel.h:SUBREL_STATE_INIT` | `SUBREL_STATE_*` |
+| subscriber：并行 apply | `src/backend/replication/logical/applyparallelworker.c:ParallelApplyWorkerMain` | `ParallelApplyWorkerMain()` |
+| 官方示例 | `doc/src/sgml/logicaldecoding.sgml` | 两阶段提交示例 |
 | 官方文档 | `doc/src/sgml/ref/pg_recvlogical.sgml` | 参数与行为 |
 | 回归测试 | `src/bin/pg_basebackup/t/030_pg_recvlogical.pl` | 建槽 / endpos / two-phase |
 

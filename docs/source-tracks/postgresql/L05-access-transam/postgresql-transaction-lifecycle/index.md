@@ -35,7 +35,7 @@ COMMIT;
 
 ## 两台状态机装在同一个栈帧里
 
-`xact.c` 顶部定义了这两个枚举（`src/backend/access/transam/xact.c:142` 与 `:158`）：
+`xact.c` 顶部定义了这两个枚举（`src/backend/access/transam/xact.c:TransState` 与 `src/backend/access/transam/xact.c:TBlockState`）：
 
 ```c
 /* src/backend/access/transam/xact.c:142-185 */
@@ -87,7 +87,7 @@ typedef enum TBlockState
 
 `TransState` 只有六个值，每个都对应一段真实在跑的内核代码；`TBlockState` 有二十个值，其中一大半是「等下一条命令」的驻留态，比如 `TBLOCK_ABORT` 表示块内出错、只剩 ROLLBACK 可用。前者的每次跳转都要干活，后者常常只是记下「客户端刚说了什么」。
 
-两台机器不各自漂着，它们装在同一个栈帧里。`TransactionStateData` 同时持有 `state` 与 `blockState` 两个字段（`src/backend/access/transam/xact.c:194-220`），外加这套事务自己的内存上下文与资源所有者：
+两台机器不各自漂着，它们装在同一个栈帧里。`TransactionStateData` 同时持有 `state` 与 `blockState` 两个字段（`src/backend/access/transam/xact.c:TransactionStateData`），外加这套事务自己的内存上下文与资源所有者：
 
 ```c
 /* src/backend/access/transam/xact.c:196-205 */
@@ -130,7 +130,7 @@ flowchart TB
 
 ## 每条 SQL 外面都套着同一层壳
 
-先看外壳。后端处理每条命令时都会经过 `start_xact_command`（`src/backend/tcop/postgres.c:2790-2799`）：
+先看外壳。后端处理每条命令时都会经过 `start_xact_command`（`src/backend/tcop/postgres.c:start_xact_command`）：
 
 ```c
 /* src/backend/tcop/postgres.c:2790-2799 */
@@ -146,11 +146,11 @@ start_xact_command(void)
 	else if (MyXactFlags & XACT_FLAGS_PIPELINING)
 ```
 
-它对 BEGIN、UPDATE、SELECT 一视同仁：只要事务还没启动，就先调 `StartTransactionCommand`。命令收尾时对应的 `finish_xact_command` 调 `CommitTransactionCommand`（`src/backend/tcop/postgres.c:2829-2837`）。
+它对 BEGIN、UPDATE、SELECT 一视同仁：只要事务还没启动，就先调 `StartTransactionCommand`。命令收尾时对应的 `finish_xact_command` 调 `CommitTransactionCommand`（`src/backend/tcop/postgres.c:finish_xact_command`）。
 
 所以「一个事务的边界」不是 BEGIN 画出来的，而是这条壳画出来的——每条 SQL 天生就包在 Start/Commit 之间。
 
-BEGIN 的全部工作，是把壳的收尾动作改掉。`BeginTransactionBlock` 只做一次状态改写（`src/backend/access/transam/xact.c:3952-3963`）：
+BEGIN 的全部工作，是把壳的收尾动作改掉。`BeginTransactionBlock` 只做一次状态改写（`src/backend/access/transam/xact.c:BeginTransactionBlock`）：
 
 ```c
 /* src/backend/access/transam/xact.c:3952-3963 */
@@ -172,7 +172,7 @@ BEGIN 的全部工作，是把壳的收尾动作改掉。`BeginTransactionBlock`
 
 它只把 `blockState` 从 `TBLOCK_STARTED` 拨到 `TBLOCK_BEGIN`，好让紧接着的 `CommitTransactionCommand` 不再把事务提交掉。准确的说法是：**BEGIN 并不是「开事务」的命令，它拦住的是自动提交**。
 
-拦住之后靠什么维持？看 `CommitTransactionCommandInternal` 对四种驻留态的处理（`src/backend/access/transam/xact.c:3220-3252`）：
+拦住之后靠什么维持？看 `CommitTransactionCommandInternal` 对四种驻留态的处理（`src/backend/access/transam/xact.c:CommitTransactionCommandInternal`）：
 
 ```c
 /* src/backend/access/transam/xact.c:3220-3252 */
@@ -213,9 +213,9 @@ BEGIN 的全部工作，是把壳的收尾动作改掉。`BeginTransactionBlock`
 
 这四个分支就是 PostgreSQL 的 autocommit 实现——没有 autocommit 配置项，只有状态机分派：单条语句从 `TBLOCK_STARTED` 进来、提交后回空闲；BEGIN 只改一次状态；块内语句只涨命令号；COMMIT 到来才真的提交。
 
-`TBLOCK_END` 分支提交完还会看一眼 `chain`：`COMMIT AND CHAIN` 会用原来的隔离级别立即开一个新事务（`src/backend/access/transam/xact.c:3253-3259`）。
+`TBLOCK_END` 分支提交完还会看一眼 `chain`：`COMMIT AND CHAIN` 会用原来的隔离级别立即开一个新事务（`src/backend/access/transam/xact.c:CommitTransactionCommandInternal`）。
 
-`CommandCounterIncrement` 值得多看一眼：块内第二条 UPDATE 能看见第一条的结果，靠的就是它推进命令号，让同一事务内的后续命令「看见」前面的改动（`src/backend/access/transam/xact.c:1101`）。
+`CommandCounterIncrement` 值得多看一眼：块内第二条 UPDATE 能看见第一条的结果，靠的就是它推进命令号，让同一事务内的后续命令「看见」前面的改动（`src/backend/access/transam/xact.c:CommandCounterIncrement`）。
 
 用户视角的完整动词表如下，每一行都能在上面的 switch 里找到分支：
 
@@ -233,7 +233,7 @@ BEGIN 的全部工作，是把壳的收尾动作改掉。`BeginTransactionBlock`
 
 ## 起点：StartTransaction
 
-外壳第一圈调到的 `StartTransaction`（`src/backend/access/transam/xact.c:2102-2119`）：
+外壳第一圈调到的 `StartTransaction`（`src/backend/access/transam/xact.c:StartTransaction`）：
 
 ```c
 /* src/backend/access/transam/xact.c:2102-2119 */
@@ -257,21 +257,21 @@ BEGIN 的全部工作，是把壳的收尾动作改掉。`BeginTransactionBlock`
 	s->maxChildXids = 0;
 ```
 
-注意第二行赋值：`fullTransactionId` 一开始就是无效值。事务启动时拿到的只有虚拟事务号 vxid（`src/backend/access/transam/xact.c:2173-2183`：组合进程号与本地号、插进 `VirtualXactLockTable`、登进 proc array）。
+注意第二行赋值：`fullTransactionId` 一开始就是无效值。事务启动时拿到的只有虚拟事务号 vxid（`src/backend/access/transam/xact.c:StartTransaction`：组合进程号与本地号、插进 `VirtualXactLockTable`、登进 proc array）。
 
-真正的 XID 要等第一条需要写数据的语句调 `GetCurrentTransactionId` 时，才由 `AssignTransactionId` 去申请（`src/backend/access/transam/xact.c:636`）。
+真正的 XID 要等第一条需要写数据的语句调 `GetCurrentTransactionId` 时，才由 `AssignTransactionId` 去申请（`src/backend/access/transam/xact.c:AssignTransactionId`）。
 
 这就是只读事务可以一辈子不占 XID 的原因。XID 是 MVCC 可见性的判据，也是 CLOG、快照、回卷保护全都跟着算的东西——只读事务不申请，这些都省掉了。
 
-启动阶段还完成 `AtStart_Memory`/`AtStart_ResourceOwner`、GUC 与缓存的初始化，最后把 `state` 置为 `TRANS_INPROGRESS`（`src/backend/access/transam/xact.c:2170-2228`）。
+启动阶段还完成 `AtStart_Memory`/`AtStart_ResourceOwner`、GUC 与缓存的初始化，最后把 `state` 置为 `TRANS_INPROGRESS`（`src/backend/access/transam/xact.c:StartTransaction`）。
 
 ---
 
 ## 提交：CommitTransaction 的三段动作
 
-客户端发 COMMIT 后，`EndTransactionBlock` 把状态拨到 `TBLOCK_END`（`src/backend/access/transam/xact.c:4063`），外壳在下一圈调 `CommitTransaction`。这个函数的动作次序是排死的，分三段：
+客户端发 COMMIT 后，`EndTransactionBlock` 把状态拨到 `TBLOCK_END`（`src/backend/access/transam/xact.c:EndTransactionBlock`），外壳在下一圈调 `CommitTransaction`。这个函数的动作次序是排死的，分三段：
 
-第一段还能跑用户代码。延迟触发器、可保存游标、ON COMMIT 动作都在这里执行，而且要循环到没有新排队——关闭游标可能再排触发器（`src/backend/access/transam/xact.c:2273-2287`）：
+第一段还能跑用户代码。延迟触发器、可保存游标、ON COMMIT 动作都在这里执行，而且要循环到没有新排队——关闭游标可能再排触发器（`src/backend/access/transam/xact.c:CommitTransaction`）：
 
 ```c
 /* src/backend/access/transam/xact.c:2273-2287 */
@@ -292,7 +292,7 @@ BEGIN 的全部工作，是把壳的收尾动作改掉。`BeginTransactionBlock`
 	}
 ```
 
-第二段是真正落盘。从这里开始不允许再出错：`HOLD_INTERRUPTS` 挡掉取消信号，`state` 拨到 `TRANS_COMMIT`，然后是提交全程最关键的一次调用（`src/backend/access/transam/xact.c:2357-2405`）：
+第二段是真正落盘。从这里开始不允许再出错：`HOLD_INTERRUPTS` 挡掉取消信号，`state` 拨到 `TRANS_COMMIT`，然后是提交全程最关键的一次调用（`src/backend/access/transam/xact.c:CommitTransaction`）：
 
 ```c
 /* src/backend/access/transam/xact.c:2357-2405（节选，省略了并行 worker 分支） */
@@ -334,11 +334,11 @@ BEGIN 的全部工作，是把壳的收尾动作改掉。`BeginTransactionBlock`
 	ProcArrayEndTransaction(MyProc, latestXid);
 ```
 
-注释把次序钉死了：`ProcArrayEndTransaction` 必须在 `RecordTransactionCommit` 之后、放锁之前。原因在 `src/backend/access/transam/README:244-254`：快照与提交被严格串行——`GetSnapshotData` 持共享 `ProcArrayLock` 拍快照，事务退出运行集必须持排他锁。
+注释把次序钉死了：`ProcArrayEndTransaction` 必须在 `RecordTransactionCommit` 之后、放锁之前。原因在 `src/backend/access/transam/README`：快照与提交被严格串行——`GetSnapshotData` 持共享 `ProcArrayLock` 拍快照，事务退出运行集必须持排他锁。
 
 反过来走会怎样？先摘掉自己的 running 标记再落提交记录，别的会话拍快照时我们会「不存在」，可 WAL 里又还没有提交记录，崩溃后一个别人已经看见的提交就凭空丢了。
 
-第三段是收尾释放，次序同样有讲究：先放其他后端看得见的资源（文件、buffer pin），再放锁，最后放后端私有状态（`src/backend/access/transam/xact.c:2407-2421`）。这样等锁的后端醒来时，看到的是一个已经收拾干净的结束者。三段动作连起来看时序：
+第三段是收尾释放，次序同样有讲究：先放其他后端看得见的资源（文件、buffer pin），再放锁，最后放后端私有状态（`src/backend/access/transam/xact.c:CommitTransaction`）。这样等锁的后端醒来时，看到的是一个已经收拾干净的结束者。三段动作连起来看时序：
 
 ```mermaid
 sequenceDiagram
@@ -363,7 +363,7 @@ sequenceDiagram
 
 ### 提交记录、刷盘与 CLOG 的次序
 
-`RecordTransactionCommit` 里藏着本文最重要的一个细节。写 WAL 提交记录之前，先进临界区并把 checkpoint 挡住（`src/backend/access/transam/xact.c:1439-1452`）：
+`RecordTransactionCommit` 里藏着本文最重要的一个细节。写 WAL 提交记录之前，先进临界区并把 checkpoint 挡住（`src/backend/access/transam/xact.c:RecordTransactionCommit`）：
 
 ```c
 /* src/backend/access/transam/xact.c:1439-1452 */
@@ -383,11 +383,11 @@ sequenceDiagram
 							InvalidTransactionId, NULL /* plain commit */ );
 ```
 
-`XactLogCommitRecord`（实现在 `src/backend/access/transam/xact.c:5835`）把子事务列表、待删除文件、失效消息按需打进一条 `XLOG_XACT_COMMIT` 记录，信息有无由 `xinfo` 的标志位决定（`src/include/access/xact.h:188-196`）。
+`XactLogCommitRecord`（实现在 `src/backend/access/transam/xact.c:XactLogCommitRecord`）把子事务列表、待删除文件、失效消息按需打进一条 `XLOG_XACT_COMMIT` 记录，信息有无由 `xinfo` 的标志位决定（`src/include/access/xact.h:XACT_XINFO_HAS_DBINFO`）。
 
-提交时间戳则顺路记进 `pg_commit_ts`，由 `TransactionTreeSetCommitTsData` 写入（`src/backend/access/transam/commit_ts.c:141`），受 `track_commit_timestamp` 参数控制，默认关闭。
+提交时间戳则顺路记进 `pg_commit_ts`，由 `TransactionTreeSetCommitTsData` 写入（`src/backend/access/transam/commit_ts.c:TransactionTreeSetCommitTsData`），受 `track_commit_timestamp` 参数控制，默认关闭。
 
-写完记录后，同步提交与异步提交在这里分开走。同步路径先等 WAL 落盘，再把 CLOG 置位（`src/backend/access/transam/xact.c:1502-1518`）：
+写完记录后，同步提交与异步提交在这里分开走。同步路径先等 WAL 落盘，再把 CLOG 置位（`src/backend/access/transam/xact.c:RecordTransactionCommit`）：
 
 ```c
 /* src/backend/access/transam/xact.c:1502-1518 */
@@ -412,15 +412,15 @@ sequenceDiagram
 
 次序是「先刷 WAL，后置 CLOG」：两条语句之间有个确认窗口，提交记录已在盘上而 CLOG 还没置位，仓库甚至留了 `commit-before-clog-update` 注入点专门测试这个窗口。
 
-异步提交（`synchronous_commit = off`）不在这里等，只把 LSN 交给 walwriter，CLOG 置位也要推迟到 WAL 刷过之后（`src/backend/access/transam/xact.c:1533-1541`：`XLogSetAsyncXactLSN` 加 `TransactionIdAsyncCommitTree`）。
+异步提交（`synchronous_commit = off`）不在这里等，只把 LSN 交给 walwriter，CLOG 置位也要推迟到 WAL 刷过之后（`src/backend/access/transam/xact.c:RecordTransactionCommit`：`XLogSetAsyncXactLSN` 加 `TransactionIdAsyncCommitTree`）。
 
-CLOG 本身是落盘的永久存储，不是「运行时状态」；它不额外写 WAL，靠的是恢复时从提交记录重放。CLOG 页上还挂着一段 LSN（每组 32 个 XID，`src/backend/access/transam/clog.c:92-93`），保证 CLOG 页先于对应 WAL 刷盘的次序不破——细节见 `src/backend/access/transam/README:826-845`。
+CLOG 本身是落盘的永久存储，不是「运行时状态」；它不额外写 WAL，靠的是恢复时从提交记录重放。CLOG 页上还挂着一段 LSN（每组 32 个 XID，`clog.c:CLOG_XACTS_PER_LSN_GROUP`），保证 CLOG 页先于对应 WAL 刷盘的次序不破——细节见 `src/backend/access/transam/README`。
 
-还有一处容易被漏掉：CLOG 已置位时，本事务在 proc array 里仍是 running、锁也还握着，同步复制的等待发生在这之后（`src/backend/access/transam/xact.c:1562-1567`）。也就是说「别人可见」与「我退场」之间隔了 `SyncRepWaitForLSN` 与放锁两步，不是同一瞬间。
+还有一处容易被漏掉：CLOG 已置位时，本事务在 proc array 里仍是 running、锁也还握着，同步复制的等待发生在这之后（`src/backend/access/transam/xact.c:RecordTransactionCommit`）。也就是说「别人可见」与「我退场」之间隔了 `SyncRepWaitForLSN` 与放锁两步，不是同一瞬间。
 
 ### CLOG：每个 XID 只占 2 bit
 
-提交状态存哪了？`pg_xact`（PG 10 前叫 `pg_clog`）。每个 XID 只占两个比特，四种取值定义在 `src/include/access/clog.h:27-31`：
+提交状态存哪了？`pg_xact`（PG 10 前叫 `pg_clog`）。每个 XID 只占两个比特，四种取值定义在 `src/include/access/clog.h:TRANSACTION_STATUS_IN_PROGRESS`：
 
 ```c
 /* src/include/access/clog.h:27-31 */
@@ -430,7 +430,7 @@ CLOG 本身是落盘的永久存储，不是「运行时状态」；它不额外
 #define TRANSACTION_STATUS_SUB_COMMITTED	0x03
 ```
 
-位宽与页容量在 `src/backend/access/transam/clog.c:61-64`：
+位宽与页容量在 `src/backend/access/transam/clog.c:CLOG_BITS_PER_XACT`：
 
 ```c
 /* src/backend/access/transam/clog.c:61-64 */
@@ -446,7 +446,7 @@ CLOG 本身是落盘的永久存储，不是「运行时状态」；它不额外
 
 ## 回滚：默认假设它本来就该回滚
 
-回滚比提交省事，省在 WAL 上。`RecordTransactionAbort` 开头的注释把逻辑挑明（`src/backend/access/transam/xact.c:1791-1804`）：
+回滚比提交省事，省在 WAL 上。`RecordTransactionAbort` 开头的注释把逻辑挑明（`src/backend/access/transam/xact.c:RecordTransactionAbort`）：
 
 ```c
 /* src/backend/access/transam/xact.c:1791-1804 */
@@ -466,7 +466,7 @@ CLOG 本身是落盘的永久存储，不是「运行时状态」；它不额外
 			 xid);
 ```
 
-崩溃恢复对没提交记录的事务一律按「已中止」处理，所以 ABORT 记录写完就完，从不等 fsync。CLOG 置位也照做、同样不等刷盘（`src/backend/access/transam/xact.c:1853-1861`）：
+崩溃恢复对没提交记录的事务一律按「已中止」处理，所以 ABORT 记录写完就完，从不等 fsync。CLOG 置位也照做、同样不等刷盘（`src/backend/access/transam/xact.c:RecordTransactionAbort`）：
 
 ```c
 /* src/backend/access/transam/xact.c:1853-1861 */
@@ -483,11 +483,11 @@ CLOG 本身是落盘的永久存储，不是「运行时状态」；它不额外
 
 中间那条 PANIC 值得记住：一个事务不可能「先提交了又被中止」，`TransactionIdDidCommit` 为真还走中止路径，说明临界区里出了大事，直接 PANIC 进崩溃恢复。
 
-对没有 XID 的事务，`RecordTransactionAbort` 直接返回——没写过数据，没人关心它是否中止（`src/backend/access/transam/xact.c:1783-1789`）。提交那条路同理：`RecordTransactionCommit` 里 `markXidCommitted` 为假时连提交记录都不写。
+对没有 XID 的事务，`RecordTransactionAbort` 直接返回——没写过数据，没人关心它是否中止（`src/backend/access/transam/xact.c:RecordTransactionAbort`）。提交那条路同理：`RecordTransactionCommit` 里 `markXidCommitted` 为假时连提交记录都不写。
 
-语句抛错后走 `AbortCurrentTransaction`（`src/backend/tcop/postgres.c:4457`），按 `blockState` 分派：单语句事务直接 `AbortTransaction` + `CleanupTransaction` 回空闲；块内出错则只做 `AbortTransaction`，停在 `TBLOCK_ABORT` 等 ROLLBACK。
+语句抛错后走 `AbortCurrentTransaction`（`postgres.c:PostgresMain`），按 `blockState` 分派：单语句事务直接 `AbortTransaction` + `CleanupTransaction` 回空闲；块内出错则只做 `AbortTransaction`，停在 `TBLOCK_ABORT` 等 ROLLBACK。
 
-`AbortTransaction` 本身是一场从简到繁的清理（`src/backend/access/transam/xact.c:2844-2871`）：
+`AbortTransaction` 本身是一场从简到繁的清理（`src/backend/access/transam/xact.c:AbortTransaction`）：
 
 ```c
 /* src/backend/access/transam/xact.c:2844-2865 */
@@ -515,9 +515,9 @@ CLOG 本身是落盘的永久存储，不是「运行时状态」；它不额外
 	ConditionVariableCancelSleep();
 ```
 
-先放轻量锁再收拾常规锁，因为清理过程自己还要拿锁；WAL 组装状态、条件变量、等待状态一并复位，最后还要清掉等锁现场（`LockErrorCleanup`，`src/backend/access/transam/xact.c:2867-2871`）。
+先放轻量锁再收拾常规锁，因为清理过程自己还要拿锁；WAL 组装状态、条件变量、等待状态一并复位，最后还要清掉等锁现场（`LockErrorCleanup`，`src/backend/access/transam/xact.c:AbortTransaction`）。
 
-之后写 ABORT 记录、摘 running 标记，次序与提交完全对称（`src/backend/access/transam/xact.c:2950-2971`）：
+之后写 ABORT 记录、摘 running 标记，次序与提交完全对称（`src/backend/access/transam/xact.c:AbortTransaction`）：
 
 ```c
 /* src/backend/access/transam/xact.c:2950-2971 */
@@ -545,9 +545,9 @@ CLOG 本身是落盘的永久存储，不是「运行时状态」；它不额外
 	ProcArrayEndTransaction(MyProc, latestXid);
 ```
 
-`AbortTransaction` 结束时状态停在 `TRANS_ABORT`，要等 ROLLBACK 到来才由 `CleanupTransaction` 删资源所有者、删内存上下文、回 `TRANS_DEFAULT`（`src/backend/access/transam/xact.c:3035-3071`）。
+`AbortTransaction` 结束时状态停在 `TRANS_ABORT`，要等 ROLLBACK 到来才由 `CleanupTransaction` 删资源所有者、删内存上下文、回 `TRANS_DEFAULT`（`src/backend/access/transam/xact.c:CleanupTransaction`）。
 
-两步分开是刻意的：出错现场可能连内存都不够，`AbortTransaction` 开头就切到预留的 `TransactionAbortContext`（`src/backend/access/transam/xact.c:2841`），保证最坏情况下也能把状态机走完。完整路径如下：
+两步分开是刻意的：出错现场可能连内存都不够，`AbortTransaction` 开头就切到预留的 `TransactionAbortContext`（`src/backend/access/transam/xact.c:AbortTransaction`），保证最坏情况下也能把状态机走完。完整路径如下：
 
 ```mermaid
 flowchart TB
@@ -566,7 +566,7 @@ flowchart TB
 
 ## 子事务（SAVEPOINT）：栈上的迷你事务
 
-`SAVEPOINT` 落在 `DefineSavepoint` 上：合法分支只做一件事——`PushTransaction` 压栈一个新的 `TransactionState`，把保存点名存进顶层上下文（`src/backend/access/transam/xact.c:4408-4422`）：
+`SAVEPOINT` 落在 `DefineSavepoint` 上：合法分支只做一件事——`PushTransaction` 压栈一个新的 `TransactionState`，把保存点名存进顶层上下文（`src/backend/access/transam/xact.c:DefineSavepoint`）：
 
 ```c
 /* src/backend/access/transam/xact.c:4408-4422 */
@@ -587,7 +587,7 @@ flowchart TB
 			break;
 ```
 
-真正的启动发生在外壳下一圈：`TBLOCK_SUBBEGIN` 分支调 `StartSubTransaction`，给子事务建自己的内存上下文、自己的资源所有者（子所有者挂在父所有者下面，`src/backend/access/transam/xact.c:5096-5107`）：
+真正的启动发生在外壳下一圈：`TBLOCK_SUBBEGIN` 分支调 `StartSubTransaction`，给子事务建自己的内存上下文、自己的资源所有者（子所有者挂在父所有者下面，`src/backend/access/transam/xact.c:StartSubTransaction`）：
 
 ```c
 /* src/backend/access/transam/xact.c:5096-5107 */
@@ -605,15 +605,15 @@ flowchart TB
 	s->state = TRANS_INPROGRESS;
 ```
 
-收尾时再给扩展回调发一条 `SUBXACT_EVENT_START_SUB`（`src/backend/access/transam/xact.c:5109-5113`）。
+收尾时再给扩展回调发一条 `SUBXACT_EVENT_START_SUB`（`src/backend/access/transam/xact.c:StartSubTransaction`）。
 
-子事务要写数据时同样走 `AssignTransactionId` 拿 XID，并在 `pg_subtrans` 记下父 XID（`src/backend/access/transam/xact.c:707-713`）。
+子事务要写数据时同样走 `AssignTransactionId` 拿 XID，并在 `pg_subtrans` 记下父 XID（`src/backend/access/transam/xact.c:AssignTransactionId`）。
 
-子 XID 每 64 个一批写一条 `XLOG_XACT_ASSIGNMENT`，供备库回放时跟踪运行中的事务（上限值 `src/include/storage/proc.h:39`）。
+子 XID 每 64 个一批写一条 `XLOG_XACT_ASSIGNMENT`，供备库回放时跟踪运行中的事务（上限值 `src/include/storage/proc.h:PGPROC_MAX_CACHED_SUBXIDS`）。
 
-子事务提交时不写任何记录，只把改动并回父事务——注释把历史也讲清楚了（`src/backend/access/transam/xact.c:5159-5163`）：8.4 之前会立刻在 CLOG 置 SUB_COMMITTED，现在这步被推迟到顶层提交时对整棵树一次完成。
+子事务提交时不写任何记录，只把改动并回父事务——注释把历史也讲清楚了（`src/backend/access/transam/xact.c:CommitSubTransaction`）：8.4 之前会立刻在 CLOG 置 SUB_COMMITTED，现在这步被推迟到顶层提交时对整棵树一次完成。
 
-`ROLLBACK TO` 的实现藏在 `TBLOCK_SUBRESTART` 分支（`src/backend/access/transam/xact.c:3406-3428`）：中止并弹出失败子事务，然后 `DefineSavepoint(NULL)` 加 `StartSubTransaction` 重开同名保存点。这里有个容易写错的细节——**XID 从不复用**。看一组具体命令：
+`ROLLBACK TO` 的实现藏在 `TBLOCK_SUBRESTART` 分支（`xact.c:CommitTransactionCommandInternal`）：中止并弹出失败子事务，然后 `DefineSavepoint(NULL)` 加 `StartSubTransaction` 重开同名保存点。这里有个容易写错的细节——**XID 从不复用**。看一组具体命令：
 
 | 命令序列 | 状态栈动作 | XID 与 CLOG |
 | --- | --- | --- |
@@ -629,11 +629,11 @@ flowchart TB
 
 ## 两阶段提交：事务状态离开本进程
 
-`PREPARE TRANSACTION 'gid'` 解决的是另一个问题：事务状态必须活到本进程退出之后。`PrepareTransaction` 先把状态拨到 `TRANS_PREPARE`，然后把事务状态序列化成一份两阶段文件（`src/backend/access/transam/twophase.c:947-953`：文件名 `pg_twophase/<epoch><xid>`）。
+`PREPARE TRANSACTION 'gid'` 解决的是另一个问题：事务状态必须活到本进程退出之后。`PrepareTransaction` 先把状态拨到 `TRANS_PREPARE`，然后把事务状态序列化成一份两阶段文件（`twophase.c:TwoPhaseFilePath`：文件名 `pg_twophase/<epoch><xid>`）。
 
-序列化入口是 `MarkAsPreparing`（`src/backend/access/transam/twophase.c:360`）登记全局事务，随后 `StartPrepare` 与各子系统的 `AtPrepare_*` 把锁、谓词锁、统计、失效消息写进状态文件，`EndPrepare` 收口（`src/backend/access/transam/twophase.c:1144`）。
+序列化入口是 `MarkAsPreparing` 登记全局事务，随后 `StartPrepare` 与各子系统的 `AtPrepare_*` 把锁、谓词锁、统计、失效消息写进状态文件，`EndPrepare` 收口（`src/backend/access/transam/twophase.c:EndPrepare`）。
 
-写完之后关键的一步是把本进程的锁转交给一个占位的 PGPROC（源码注释称 dummy PGPROC，`src/backend/access/transam/xact.c:2709-2721`）：
+写完之后关键的一步是把本进程的锁转交给一个占位的 PGPROC（源码注释称 dummy PGPROC，`src/backend/access/transam/xact.c:PrepareTransaction`）：
 
 ```c
 /* src/backend/access/transam/xact.c:2709-2721 */
@@ -654,13 +654,13 @@ flowchart TB
 
 锁转移必须在摘 running 标记之前，否则 `GetLockConflicts` 会误判「锁已无人持有」。此后本进程与这个事务彻底脱钩：连接可以断、进程可以退，事务靠 `pg_twophase` 目录里的文件活着。
 
-重启后由 `StandbyRecoverPreparedTransactions` 找回（`src/backend/access/transam/twophase.c:2061`），等协调者发 `COMMIT PREPARED` 或 `ROLLBACK PREPARED`。
+重启后由 `StandbyRecoverPreparedTransactions` 找回（`src/backend/access/transam/twophase.c:StandbyRecoverPreparedTransactions`），等协调者发 `COMMIT PREPARED` 或 `ROLLBACK PREPARED`。
 
-两条收尾分别落在 `RecordTransactionCommitPrepared`（`src/backend/access/transam/twophase.c:2325`）与 `RecordTransactionAbortPrepared` 上，动作与普通提交、中止对称。
+两条收尾分别落在 `RecordTransactionCommitPrepared`（`src/backend/access/transam/twophase.c:RecordTransactionCommitPrepared`）与 `RecordTransactionAbortPrepared` 上，动作与普通提交、中止对称。
 
-两条硬限制写在 `PrepareTransaction` 里：碰过临时对象的事务不能 PREPARE（`src/backend/access/transam/xact.c:2630-2633`），导出过快照的事务同样被拒（`src/backend/access/transam/xact.c:2640-2643`）。
+两条硬限制写在 `PrepareTransaction` 里：碰过临时对象的事务不能 PREPARE，导出过快照的事务同样被拒（`src/backend/access/transam/xact.c:PrepareTransaction`）。
 
-`max_prepared_transactions` 必须非零，否则命令直接被拒（`src/backend/access/transam/twophase.c:377`）。
+`max_prepared_transactions` 必须非零，否则命令直接被拒（`src/backend/access/transam/twophase.c:MarkAsPreparing`）。
 
 协调者若在 PREPARE 之后失联，这些事务会握着锁一直等——这是两阶段提交的固有代价，运维上要盯着 `pg_prepared_xacts`。
 
@@ -668,11 +668,11 @@ flowchart TB
 
 ## XID 从哪来，什么时候停发
 
-XID 是 32 位（`src/include/access/transam.h:32-35`：1 是 Bootstrap、2 是 Frozen、普通事务从 3 起，上界 `MaxTransactionId = 0xFFFFFFFF`）。
+XID 是 32 位（`src/include/access/transam.h:BootstrapTransactionId`：1 是 Bootstrap、2 是 Frozen、普通事务从 3 起，上界 `MaxTransactionId = 0xFFFFFFFF`）。
 
-分配点在 `GetNewTransactionId`：持 `XidGenLock` 取 `nextXid`，同时顺手把新页的 CLOG、`pg_subtrans`、`pg_commit_ts` 清零扩展（`src/backend/access/transam/varsup.c:204-206`）。
+分配点在 `GetNewTransactionId`：持 `XidGenLock` 取 `nextXid`，同时顺手把新页的 CLOG、`pg_subtrans`、`pg_commit_ts` 清零扩展（`src/backend/access/transam/varsup.c:GetNewTransactionId`）。
 
-这个函数还承担回卷保护的第一层检查（`src/backend/access/transam/varsup.c:123-145`）：
+这个函数还承担回卷保护的第一层检查（`src/backend/access/transam/varsup.c:GetNewTransactionId`）：
 
 ```c
 /* src/backend/access/transam/varsup.c:123-145 */
@@ -701,9 +701,9 @@ XID 是 32 位（`src/include/access/transam.h:32-35`：1 是 Bootstrap、2 是 
 			SendPostmasterSignal(PMSIGNAL_START_AUTOVAC_LAUNCHER);
 ```
 
-四道限由 `SetTransactionIdLimit` 按最老未冻结 XID 推算（`src/backend/access/transam/varsup.c:382-418`）：`xidWrapLimit` 定在 `oldest_datfrozenxid + 2^31`；距它 300 万个事务设 `xidStopLimit`，距 4000 万设 `xidWarnLimit`。
+四道限由 `SetTransactionIdLimit` 按最老未冻结 XID 推算（`varsup.c:SetTransactionIdLimit`）：`xidWrapLimit` 定在 `oldest_datfrozenxid + 2^31`；距它 300 万个事务设 `xidStopLimit`，距 4000 万设 `xidWarnLimit`。
 
-越过后两道限的后果写在错误文本里——`xidStopLimit` 一过，除单用户模式外所有要 XID 的命令都被拒（`src/backend/access/transam/varsup.c:147-166`）。
+越过后两道限的后果写在错误文本里——`xidStopLimit` 一过，除单用户模式外所有要 XID 的命令都被拒（`src/backend/access/transam/varsup.c:GetNewTransactionId`）。
 
 正常 XID 空间约 21 亿（2^31），四道限按越界深度递进处理：`xidVacLimit` 触发 autovacuum（每 65536 个事务提醒一次）、`xidWarnLimit` 开始告警、`xidStopLimit` 拒发、`xidWrapLimit` 是硬顶。
 
@@ -717,15 +717,15 @@ XID 是 32 位（`src/include/access/transam.h:32-35`：1 是 Bootstrap、2 是 
 
 | 现象 | 先看哪里 | 源码落点 |
 | --- | --- | --- |
-| BEGIN 之后不写任何 WAL | BEGIN 只拨 `blockState`，`TBLOCK_BEGIN` 分支零动作 | `xact.c:3231` |
-| 块内第二条语句看不见第一条的改动 | 命令号没推进 | `xact.c:3243` |
-| COMMIT 卡住很久 | 卡在 `XLogFlush` 等 fsync；查 `synchronous_commit` 档位 | `xact.c:1506` |
-| 提交返回了，备库迟迟不可见 | `SyncRepWaitForLSN` 在等同步复制确认 | `xact.c:1567` |
-| 会话断开，事务还握着锁 | 两阶段 prepared 事务残留 | `twophase.c:2061` |
-| `cannot abort transaction %u, it was already committed` PANIC | 临界区内提交流程中途出错 | `xact.c:1802` |
-| ROLLBACK 后 SAVEPOINT 行为异常 | 子事务栈与 `TBLOCK_SUBRESTART` 重开同名保存点 | `xact.c:3406` |
-| 大量子事务拖慢备库回放 | 每 64 个子 XID 一条 assignment 记录 | `proc.h:39` |
-| `database is not accepting commands that assign new transaction IDs` | XID 停发的四道限，最老库需要全库 VACUUM | `varsup.c:147` |
+| BEGIN 之后不写任何 WAL | BEGIN 只拨 `blockState`，`TBLOCK_BEGIN` 分支零动作 | `xact.c:CommitTransactionCommandInternal` |
+| 块内第二条语句看不见第一条的改动 | 命令号没推进 | 同上 |
+| COMMIT 卡住很久 | 卡在 `XLogFlush` 等 fsync；查 `synchronous_commit` 档位 | `xact.c:RecordTransactionCommit` |
+| 提交返回了，备库迟迟不可见 | `SyncRepWaitForLSN` 在等同步复制确认 | 同上 |
+| 会话断开，事务还握着锁 | 两阶段 prepared 事务残留 | `twophase.c:StandbyRecoverPreparedTransactions` |
+| `cannot abort transaction %u, it was already committed` PANIC | 临界区内提交流程中途出错 | `xact.c:RecordTransactionAbort` |
+| ROLLBACK 后 SAVEPOINT 行为异常 | 子事务栈与 `TBLOCK_SUBRESTART` 重开同名保存点 | `CommitTransactionCommandInternal` |
+| 大量子事务拖慢备库回放 | 每 64 个子 XID 一条 assignment 记录 | `proc.h:PGPROC_MAX_CACHED_SUBXIDS` |
+| `database is not accepting commands that assign new transaction IDs` | XID 停发的四道限，最老库需要全库 VACUUM | `varsup.c:GetNewTransactionId` |
 
 最后说三处最容易踩的点：
 

@@ -64,7 +64,7 @@ flowchart TB
 ### 2.3 二者对比
 
 | 维度 | native compression | hypercore columnar |
-|---|---|---|
+| --- | --- | --- |
 | 存储 | 行存压缩 | **列存压缩** |
 | 写入 | ✅ 直接写 | ⚠️ 转换 |
 | 查询 | 整体解压 | **按列读取** |
@@ -253,7 +253,7 @@ EXPLAIN ANALYZE SELECT avg(cpu) FROM sensors WHERE time > NOW() - INTERVAL '30 d
 ## 六、生产 5 大场景
 
 | 场景 | 行存 | 列存 | 加速 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 最近 1 小时插入 | ✅ | ❌ | 1x |
 | 最近 1 天聚合 | ✅ | ✅ | 5-10x |
 | 最近 30 天聚合 | ⚠️ | ✅ | 10-30x |
@@ -291,7 +291,7 @@ LIMIT 100;
 ## 八、TimescaleDB hypercore vs 其他列存
 
 | 维度 | TimescaleDB hypercore | Citus Columnar | cstore_fdw |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 时序原生 | ✅ | ⚠️ | ❌ |
 | 实时写入 | ✅ | ✅ | ❌ |
 | UPDATE/DELETE | ✅ | ✅ | ❌ |

@@ -136,7 +136,7 @@ flowchart TB
 ### 2.1 环节速查表
 
 | # | 阶段 | 关键入口 | MVCC 是否参与 | 使用的快照 |
-| --- | --- | --- | :---: | --- |
+| --- | --- | --- | --- | --- |
 | 0 | 事务边界 | `StartTransactionCommand` | 否 | 无 |
 | 1 | 快照诞生 | `GetTransactionSnapshot` | **是** | `SNAPSHOT_MVCC`（事务快照） |
 | 2 | 解析 / 规划读系统表 | `SearchSysCache` → `systable_beginscan` | **是** | `SNAPSHOT_MVCC`（目录快照） |
@@ -650,7 +650,7 @@ systable_getnext(SysScanDesc sysscan)
 ### 5.7 catcache 的 MVCC 边界在哪
 
 | 环节 | 是否做 MVCC 判定 | 说明 |
-| --- | :---: | --- |
+| --- | --- | --- |
 | catcache 命中 | 否 | 依赖 invalidation 保证正确性 |
 | catcache 未命中 → 扫 `pg_class` | **是** | 用目录快照 + `HeapTupleSatisfiesVisibility` |
 | 扫到的元组入 catcache | — | 入缓存后由 invalidation 负责失效 |
@@ -1344,7 +1344,7 @@ return false;   ← xmax 已提交且在快照前提交 → 不可见
 ### 9.4 可见性判定决策表
 
 | xmin 状态 | xmax 状态 | 对快照可见？ |
-| --- | --- | :---: |
+| --- | --- | --- |
 | 回滚（INVALID） | — | ❌ |
 | 快照时仍在运行（`xip` 中） | — | ❌ |
 | 已提交但快照后才提交 | — | ❌ |
@@ -1763,7 +1763,7 @@ ExecIndexOnlyScan(PlanState *pstate)
 **两条路径**：
 
 | VM 状态 | 行为 | MVCC 判定 |
-| --- | --- | :---: |
+| --- | --- | --- |
 | `VM_ALL_VISIBLE` 为真 | 直接用索引里的数据填 slot，**不回堆表** | **完全跳过** |
 | 为假 | `index_fetch_heap` 回堆表 → `heap_hot_search_buffer` → `HeapTupleSatisfiesVisibility` | 照常做 |
 
@@ -2117,7 +2117,7 @@ flowchart TB
 ### 14.3 一张表说清"谁用哪个快照"
 
 | 快照 | 获取方式 | 谁在用 | MVCC 判定发生吗 |
-| --- | --- | --- | :---: |
+| --- | --- | --- | --- |
 | 事务快照 | `GetTransactionSnapshot()` | 执行器里的业务表扫描 | ✅ |
 | 目录快照 | `GetCatalogSnapshot(relid)` | `systable_beginscan`、`table_beginscan_catalog` | ✅ |
 | `SnapshotSelf` | 静态 | 自己事务的自我检查 | ✅（简化规则） |
@@ -2263,67 +2263,67 @@ flowchart LR
 
 ## 十七、源码引用索引
 
-| 文件 | 行号 | 内容 |
+| 文件 | 位置 | 内容 |
 | --- | --- | --- |
-| `src/backend/tcop/postgres.c` | 1012 | `exec_simple_query` 入口 |
-| `src/backend/tcop/postgres.c` | 1163 | `PushActiveSnapshot(GetTransactionSnapshot())` |
-| `src/backend/tcop/postgres.c` | 1511 | 扩展协议下的快照设置 |
-| `src/backend/access/transam/xact.c` | 3059 | `StartTransactionCommand` |
-| `src/backend/utils/time/snapmgr.c` | 271 | `GetTransactionSnapshot` |
-| `src/backend/utils/time/snapmgr.c` | 384 | `GetCatalogSnapshot` |
-| `src/backend/utils/time/snapmgr.c` | 409 | `GetNonHistoricCatalogSnapshot` |
-| `src/backend/utils/time/snapmgr.c` | 454 | `InvalidateCatalogSnapshot` |
-| `src/backend/utils/time/snapmgr.c` | 680 | `PushActiveSnapshot` |
-| `src/backend/utils/time/snapmgr.c` | 822 | `RegisterSnapshot` |
-| `src/backend/utils/time/snapmgr.c` | 143 | `SnapshotSelfData` / `SnapshotAnyData` |
-| `src/backend/utils/time/snapmgr.c` | 145 | `SnapshotToastData` |
-| `src/backend/utils/time/snapmgr.c` | 1870 | `XidInMVCCSnapshot` |
-| `src/backend/storage/ipc/procarray.c` | 2095 | `GetSnapshotDataReuse` |
-| `src/backend/storage/ipc/procarray.c` | 2175 | `GetSnapshotData` |
-| `src/backend/commands/portalcmds.c` | 380 | `PushActiveSnapshot(queryDesc->snapshot)` |
-| `src/backend/executor/execMain.c` | 245 | `estate->es_snapshot = RegisterSnapshot(...)` |
-| `src/backend/executor/execScan.c` | 47 | `ExecScan` |
-| `src/include/executor/execScan.h` | 160 | `ExecScanExtended` |
-| `src/backend/executor/nodeSeqscan.c` | 45 | `SeqNext` |
-| `src/backend/executor/nodeSeqscan.c` | 110 | `ExecSeqScan` |
-| `src/backend/executor/nodeIndexscan.c` | 80 | `IndexNext` |
-| `src/backend/executor/nodeIndexscan.c` | 521 | `ExecIndexScan` |
-| `src/backend/executor/nodeIndexonlyscan.c` | 161 | `VM_ALL_VISIBLE` 检查 |
-| `src/backend/executor/nodeIndexonlyscan.c` | 337 | `ExecIndexOnlyScan` |
-| `src/include/access/tableam.h` | 875 | `table_beginscan` |
-| `src/include/access/tableam.h` | 1020 | `table_scan_getnextslot` |
-| `src/backend/access/table/tableam.c` | 113 | `table_beginscan_catalog` |
-| `src/backend/access/index/genam.c` | 388 | `systable_beginscan` |
-| `src/backend/access/index/indexam.c` | 679 | `index_fetch_heap` |
-| `src/backend/access/index/indexam.c` | 723 | `index_getnext_slot` |
-| `src/backend/access/heap/heapam.c` | 899 | `heapgettup` |
-| `src/backend/access/heap/heapam.c` | 1338 | `heap_getnext` |
-| `src/backend/access/heap/heapam.c` | 1387 | `heap_getnextslot` |
-| `src/backend/access/heap/heapam.c` | 1597 | `heap_fetch` |
-| `src/backend/access/heap/heapam.c` | 1717 | `heap_hot_search_buffer` |
-| `src/backend/access/heap/heapam_handler.c` | 115 | `heapam_index_fetch_tuple` |
-| `src/backend/access/heap/heapam_handler.c` | 182 | `heapam_tuple_satisfies_snapshot` |
-| `src/backend/access/heap/heapam_visibility.c` | 170 | `HeapTupleSatisfiesSelf` |
-| `src/backend/access/heap/heapam_visibility.c` | 340 | `HeapTupleSatisfiesAny` |
-| `src/backend/access/heap/heapam_visibility.c` | 362 | `HeapTupleSatisfiesToast` |
-| `src/backend/access/heap/heapam_visibility.c` | 458 | `HeapTupleSatisfiesUpdate` |
-| `src/backend/access/heap/heapam_visibility.c` | 743 | `HeapTupleSatisfiesDirty` |
-| `src/backend/access/heap/heapam_visibility.c` | 960 | `HeapTupleSatisfiesMVCC` |
-| `src/backend/access/heap/heapam_visibility.c` | 1171 | `HeapTupleSatisfiesVacuum` |
-| `src/backend/access/heap/heapam_visibility.c` | 1438 | `HeapTupleSatisfiesNonVacuumable` |
-| `src/backend/access/heap/heapam_visibility.c` | 1596 | `HeapTupleSatisfiesHistoricMVCC` |
-| `src/backend/access/heap/heapam_visibility.c` | 1776 | `HeapTupleSatisfiesVisibility` |
-| `src/backend/access/common/toast_internals.c` | 487 | `SnapshotAny` 的 TOAST 用法 |
-| `src/backend/access/common/toast_internals.c` | 638 | `get_toast_snapshot` |
-| `src/backend/utils/cache/syscache.c` | 208 | `SearchSysCache` |
-| `src/backend/utils/cache/catcache.c` | 1388 | `SearchCatCacheInternal` |
-| `src/backend/utils/cache/catcache.c` | 1499 | `SearchCatCacheMiss` |
-| `src/backend/utils/cache/relcache.c` | 1755 | relcache 读 `pg_opclass`（目录快照） |
-| `src/backend/utils/cache/relcache.c` | 4836 | `RelationGetIndexList` |
-| `src/backend/utils/adt/selfuncs.c` | 5712 | 规划器经 `SearchSysCache3(STATRELATTINH)` 读 `pg_statistic` |
-| `src/include/utils/snapshot.h` | 31 | `SnapshotType` 枚举 |
-| `src/include/utils/snapshot.h` | 138 | `SnapshotData` 结构 |
-| `src/include/utils/snapmgr.h` | 32 | `SnapshotSelf` / `SnapshotAny` 宏 |
+| `src/backend/tcop/postgres.c` | `src/backend/tcop/postgres.c:exec_simple_query` | `exec_simple_query` 入口 |
+| `src/backend/tcop/postgres.c` | 同上 | `PushActiveSnapshot(GetTransactionSnapshot())` |
+| `src/backend/tcop/postgres.c` | `src/backend/tcop/postgres.c:exec_parse_message` | 扩展协议下的快照设置 |
+| `src/backend/access/transam/xact.c` | `src/backend/access/transam/xact.c:StartTransactionCommand` | `StartTransactionCommand` |
+| `src/backend/utils/time/snapmgr.c` | `src/backend/utils/time/snapmgr.c:GetTransactionSnapshot` | `GetTransactionSnapshot` |
+| `src/backend/utils/time/snapmgr.c` | `src/backend/utils/time/snapmgr.c:GetCatalogSnapshot` | `GetCatalogSnapshot` |
+| `src/backend/utils/time/snapmgr.c` | `src/backend/utils/time/snapmgr.c:GetNonHistoricCatalogSnapshot` | `GetNonHistoricCatalogSnapshot` |
+| `src/backend/utils/time/snapmgr.c` | `src/backend/utils/time/snapmgr.c:InvalidateCatalogSnapshot` | `InvalidateCatalogSnapshot` |
+| `src/backend/utils/time/snapmgr.c` | `src/backend/utils/time/snapmgr.c:PushActiveSnapshot` | `PushActiveSnapshot` |
+| `src/backend/utils/time/snapmgr.c` | `src/backend/utils/time/snapmgr.c:RegisterSnapshot` | `RegisterSnapshot` |
+| `src/backend/utils/time/snapmgr.c` | `src/backend/utils/time/snapmgr.c:SnapshotSelfData` | `SnapshotSelfData` / `SnapshotAnyData` |
+| `src/backend/utils/time/snapmgr.c` | `src/backend/utils/time/snapmgr.c:SnapshotToastData` | `SnapshotToastData` |
+| `src/backend/utils/time/snapmgr.c` | `src/backend/utils/time/snapmgr.c:XidInMVCCSnapshot` | `XidInMVCCSnapshot` |
+| `src/backend/storage/ipc/procarray.c` | `src/backend/storage/ipc/procarray.c:GetSnapshotDataReuse` | `GetSnapshotDataReuse` |
+| `src/backend/storage/ipc/procarray.c` | `src/backend/storage/ipc/procarray.c:GetSnapshotData` | `GetSnapshotData` |
+| `src/backend/commands/portalcmds.c` | `src/backend/commands/portalcmds.c:PersistHoldablePortal` | `PushActiveSnapshot(queryDesc->snapshot)` |
+| `src/backend/executor/execMain.c` | `src/backend/executor/execMain.c:standard_ExecutorStart` | `estate->es_snapshot = RegisterSnapshot(...)` |
+| `src/backend/executor/execScan.c` | `src/backend/executor/execScan.c:ExecScan` | `ExecScan` |
+| `src/include/executor/execScan.h` | `src/include/executor/execScan.h:ExecScanExtended` | `ExecScanExtended` |
+| `src/backend/executor/nodeSeqscan.c` | `src/backend/executor/nodeSeqscan.c:SeqNext` | `SeqNext` |
+| `src/backend/executor/nodeSeqscan.c` | `src/backend/executor/nodeSeqscan.c:ExecSeqScan` | `ExecSeqScan` |
+| `src/backend/executor/nodeIndexscan.c` | `src/backend/executor/nodeIndexscan.c:IndexNext` | `IndexNext` |
+| `src/backend/executor/nodeIndexscan.c` | `src/backend/executor/nodeIndexscan.c:ExecIndexScan` | `ExecIndexScan` |
+| `src/backend/executor/nodeIndexonlyscan.c` | `src/backend/executor/nodeIndexonlyscan.c:IndexOnlyNext` | `VM_ALL_VISIBLE` 检查 |
+| `src/backend/executor/nodeIndexonlyscan.c` | `src/backend/executor/nodeIndexonlyscan.c:ExecIndexOnlyScan` | `ExecIndexOnlyScan` |
+| `src/include/access/tableam.h` | `src/include/access/tableam.h:table_beginscan` | `table_beginscan` |
+| `src/include/access/tableam.h` | `src/include/access/tableam.h:table_scan_getnextslot` | `table_scan_getnextslot` |
+| `src/backend/access/table/tableam.c` | `src/backend/access/table/tableam.c:table_beginscan_catalog` | `table_beginscan_catalog` |
+| `src/backend/access/index/genam.c` | `src/backend/access/index/genam.c:systable_beginscan` | `systable_beginscan` |
+| `src/backend/access/index/indexam.c` | `src/backend/access/index/indexam.c:index_fetch_heap` | `index_fetch_heap` |
+| `src/backend/access/index/indexam.c` | `src/backend/access/index/indexam.c:index_getnext_slot` | `index_getnext_slot` |
+| `src/backend/access/heap/heapam.c` | `src/backend/access/heap/heapam.c:heapgettup` | `heapgettup` |
+| `src/backend/access/heap/heapam.c` | `src/backend/access/heap/heapam.c:heap_getnext` | `heap_getnext` |
+| `src/backend/access/heap/heapam.c` | `src/backend/access/heap/heapam.c:heap_getnextslot` | `heap_getnextslot` |
+| `src/backend/access/heap/heapam.c` | `src/backend/access/heap/heapam.c:heap_fetch` | `heap_fetch` |
+| `src/backend/access/heap/heapam.c` | `src/backend/access/heap/heapam.c:heap_hot_search_buffer` | `heap_hot_search_buffer` |
+| `src/backend/access/heap/heapam_handler.c` | `src/backend/access/heap/heapam_handler.c:heapam_index_fetch_tuple` | `heapam_index_fetch_tuple` |
+| `src/backend/access/heap/heapam_handler.c` | `src/backend/access/heap/heapam_handler.c:heapam_fetch_row_version` | `heapam_tuple_satisfies_snapshot` |
+| `src/backend/access/heap/heapam_visibility.c` | `src/backend/access/heap/heapam_visibility.c:HeapTupleSatisfiesSelf` | `HeapTupleSatisfiesSelf` |
+| `src/backend/access/heap/heapam_visibility.c` | `src/backend/access/heap/heapam_visibility.c:HeapTupleSatisfiesAny` | `HeapTupleSatisfiesAny` |
+| `src/backend/access/heap/heapam_visibility.c` | `src/backend/access/heap/heapam_visibility.c:HeapTupleSatisfiesToast` | `HeapTupleSatisfiesToast` |
+| `src/backend/access/heap/heapam_visibility.c` | `src/backend/access/heap/heapam_visibility.c:HeapTupleSatisfiesUpdate` | `HeapTupleSatisfiesUpdate` |
+| `src/backend/access/heap/heapam_visibility.c` | `src/backend/access/heap/heapam_visibility.c:HeapTupleSatisfiesDirty` | `HeapTupleSatisfiesDirty` |
+| `src/backend/access/heap/heapam_visibility.c` | `src/backend/access/heap/heapam_visibility.c:HeapTupleSatisfiesMVCC` | `HeapTupleSatisfiesMVCC` |
+| `src/backend/access/heap/heapam_visibility.c` | `src/backend/access/heap/heapam_visibility.c:HeapTupleSatisfiesVacuum` | `HeapTupleSatisfiesVacuum` |
+| `src/backend/access/heap/heapam_visibility.c` | `src/backend/access/heap/heapam_visibility.c:HeapTupleSatisfiesNonVacuumable` | `HeapTupleSatisfiesNonVacuumable` |
+| `src/backend/access/heap/heapam_visibility.c` | `src/backend/access/heap/heapam_visibility.c:HeapTupleSatisfiesHistoricMVCC` | `HeapTupleSatisfiesHistoricMVCC` |
+| `src/backend/access/heap/heapam_visibility.c` | `src/backend/access/heap/heapam_visibility.c:HeapTupleSatisfiesVisibility` | `HeapTupleSatisfiesVisibility` |
+| `src/backend/access/common/toast_internals.c` | `src/backend/access/common/toast_internals.c:toastrel_valueid_exists` | `SnapshotAny` 的 TOAST 用法 |
+| `src/backend/access/common/toast_internals.c` | `src/backend/access/common/toast_internals.c:get_toast_snapshot` | `get_toast_snapshot` |
+| `src/backend/utils/cache/syscache.c` | `src/backend/utils/cache/syscache.c:SearchSysCache` | `SearchSysCache` |
+| `src/backend/utils/cache/catcache.c` | `src/backend/utils/cache/catcache.c:SearchCatCache3` | `SearchCatCacheInternal` |
+| `src/backend/utils/cache/catcache.c` | `src/backend/utils/cache/catcache.c:SearchCatCacheInternal` | `SearchCatCacheMiss` |
+| `src/backend/utils/cache/relcache.c` | `src/backend/utils/cache/relcache.c:LookupOpclassInfo` | relcache 读 `pg_opclass`（目录快照） |
+| `src/backend/utils/cache/relcache.c` | `src/backend/utils/cache/relcache.c:RelationGetIndexList` | `RelationGetIndexList` |
+| `src/backend/utils/adt/selfuncs.c` | `src/backend/utils/adt/selfuncs.c:strip_all_phvs_mutator` | 规划器经 `SearchSysCache3(STATRELATTINH)` 读 `pg_statistic` |
+| `src/include/utils/snapshot.h` | `src/include/utils/snapshot.h:SnapshotType` | `SnapshotType` 枚举 |
+| `src/include/utils/snapshot.h` | `src/include/utils/snapshot.h:SnapshotData` | `SnapshotData` 结构 |
+| `src/include/utils/snapmgr.h` | `src/include/utils/snapmgr.h:SnapshotSelf` | `SnapshotSelf` / `SnapshotAny` 宏 |
 
 ---
 

@@ -33,7 +33,7 @@ description: "KVM 怎么把 guest 里的一条指令变成一次 VM exit：三�
 
 QEMU 启动时先 `open("/dev/kvm")`，然后按顺序做三件事，每一件都对应一个 ioctl。
 
-这三个 ioctl 的编号在 `include/uapi/linux/kvm.h` 里：`KVM_CREATE_VM` 在 `:716`，`KVM_CREATE_VCPU` 在 `:1266`，`KVM_RUN` 在 `:1361`。API 版本号从 2.6 时代定死成 12 之后没再变过（`include/uapi/linux/kvm.h:22`）。
+三个 ioctl 的编号在 `include/uapi/linux/kvm.h` 里：`KVM_CREATE_VM`（`include/uapi/linux/kvm.h:KVM_CREATE_VM`）、`KVM_CREATE_VCPU`、`KVM_RUN`。API 版本从 2.6 时代定死成 12 后没再变过（`include/uapi/linux/kvm.h:KVM_API_VERSION`）。
 
 `/dev/kvm` 这个 fd 上的 ioctl 只有四个分支：
 
@@ -212,7 +212,7 @@ VM fd 上的 `KVM_CREATE_VCPU` 带一个 vCPU id 进去：
 
 `vcpu->run` 就是那个和用户态共享的 `struct kvm_run` 页 —— 前面 `KVM_GET_VCPU_MMAP_SIZE` 报出来的大小，就是为了 mmap 这一页。QEMU 拿到 vCPU fd 之后第一件事就是 `mmap` 它，之后每次 `KVM_RUN` 返回，QEMU 读的就是这一页里的 `exit_reason` 和那个联合体。
 
-`kvm_arch_vcpu_create` 在 x86 上要建的东西相当多（`arch/x86/kvm/x86.c:9433`）：寄存器缓存、guest 的 FPU 状态、MMU 上下文、本地 APIC、PIO 数据页、MCE bank、指令模拟上下文、PMU，最后调 `kvm_x86_call(vcpu_create)` 落到 VMX 那层去 `alloc_loaded_vmcs`。
+`kvm_arch_vcpu_create` 在 x86 上要建的东西相当多（`x86.c:kvm_arch_vcpu_create`）：寄存器缓存、guest 的 FPU 状态、MMU 上下文、本地 APIC、PIO 数据页、MCE bank、指令模拟上下文、PMU，最后调 `kvm_x86_call(vcpu_create)` 落到 VMX 那层去 `alloc_loaded_vmcs`。
 
 `alloc_loaded_vmcs` 里有一行容易被忽略：
 
@@ -314,11 +314,11 @@ flowchart TD
 
 第一，`vcpu->pid` 只在「跑这个 vCPU 的线程换了」的时候更新，注释里那句 `/* The thread running this VCPU changed. */` 就是全部含义。KVM 不在乎你是哪个线程，只在乎「当前进来的这个线程是不是上次那个」。所以理论上你可以让一个线程池轮流跑同一个 vCPU，只是没人这么干。
 
-第二，`kvm_arch_vcpu_run_pid_change` 在 x86 上是个空函数。`include/linux/kvm_host.h:2499` 那个 `#ifdef __KVM_HAVE_VCPU_RUN_PID_CHANGE` 只有 arm64 和 s390 打开，x86 走 `#else` 分支直接 `return 0`。
+第二，`kvm_arch_vcpu_run_pid_change` 在 x86 上是个空函数。`include/linux/kvm_host.h:kvm_arch_vcpu_run_pid_change` 那个 `#ifdef __KVM_HAVE_VCPU_RUN_PID_CHANGE` 只有 arm64 和 s390 打开，x86 走 `#else` 分支直接 `return 0`。
 
 也就是说 x86 上换线程纯粹是换 `vcpu->pid` 这个记账字段，没有架构状态要搬。
 
-第三，`vcpu->wants_to_run` 取自 `kvm_run` 里那个 `immediate_exit` 标志。这个字段在 v7.4 里被改名成 `immediate_exit__unsafe`，用 `HINT_UNSAFE_IN_KVM` 宏包了一层（`include/uapi/linux/kvm.h:218`）。
+第三，`vcpu->wants_to_run` 取自 `kvm_run` 里那个 `immediate_exit` 标志。这个字段在 v7.4 里被改名成 `immediate_exit__unsafe`，用 `HINT_UNSAFE_IN_KVM` 宏包了一层（`include/uapi/linux/kvm.h:HINT_UNSAFE_IN_KVM`）。
 
 那个宏名的意思是「用户态能改它，而内核读它的时候没有任何同步保护，所以别把它当成可信输入」。
 
@@ -457,7 +457,7 @@ static int vcpu_run(struct kvm_vcpu *vcpu)
 
 ## 25.6 进 guest 之前：vcpu_enter_guest 的前半
 
-`vcpu_enter_guest`（`arch/x86/kvm/x86.c:8127`）是 KVM 里最长的函数之一，但它的结构很规整：**先处理完所有待办请求，再切状态，再进 guest**。
+`vcpu_enter_guest`（`arch/x86/kvm/x86.c:vcpu_enter_guest`）是 KVM 里最长的函数之一，但它的结构很规整：**先处理完所有待办请求，再切状态，再进 guest**。
 
 函数开头先过一遍 `kvm_request_pending`。KVM 的跨 vCPU 通信全靠这套 request 位（`KVM_REQ_TLB_FLUSH`、`KVM_REQ_MMU_FREE_OBSOLETE_ROOTS`、`KVM_REQ_VM_DEAD`……）。
 
@@ -712,9 +712,9 @@ union vmx_exit_reason {
 
 `array_index_nospec` 是 Spectre v1 的防护：`basic` 是从 VMCS 读出来的、攻击者可控的值，直接当下标可能诱导投机执行去读数组外的内存。
 
-它把下标钳在数组边界内（`kvm_vmx_max_exit_handlers` 是 `ARRAY_SIZE`，定义在 `arch/x86/kvm/vmx/vmx.c:6370`）。后面还有一次 `static_assert(EXIT_REASON_UNDEFINED >= ARRAY_SIZE(...))`，保证数组覆盖了所有合法原因码。
+它把下标钳在数组边界内（`kvm_vmx_max_exit_handlers` 是 `ARRAY_SIZE`，定义在 `arch/x86/kvm/vmx/vmx.c:kvm_vmx_max_exit_handlers`）。后面还有一次 `static_assert(EXIT_REASON_UNDEFINED >= ARRAY_SIZE(...))`，保证数组覆盖了所有合法原因码。
 
-那张表本身有 57 项（`arch/x86/kvm/vmx/vmx.c:6311`），开头长这样：
+那张表本身有 57 项（`arch/x86/kvm/vmx/vmx.c:vmx_get_msr_imm_reg`），开头长这样：
 
 ```c
 // arch/x86/kvm/vmx/vmx.c:6311-6326
@@ -1067,8 +1067,8 @@ static int handle_io(struct kvm_vcpu *vcpu)
 | 老文章里通常这么写 | 现在（本树 `v7.4.0-rc3`）实际是 |
 | --- | --- |
 | `arch/x86/kvm/kvm_main.c` | 通用部分早搬到了 `virt/kvm/kvm_main.c`，`arch/x86/kvm/` 只剩架构相关 |
-| `srcu_read_lock(&kvm->srcu)` / `srcu_read_unlock` | 换成 `kvm_vcpu_srcu_read_lock(vcpu)` / `kvm_vcpu_srcu_read_unlock(vcpu)`（`include/linux/kvm_host.h:952`），把 idx 存进 vCPU |
-| `struct kvm_run` 里是 `immediate_exit` | 字段名变成 `immediate_exit__unsafe`，外面套了 `HINT_UNSAFE_IN_KVM()`（`include/uapi/linux/kvm.h:218`） |
+| `srcu_read_lock(&kvm->srcu)` / `srcu_read_unlock` | 换成 `kvm_vcpu_srcu_read_lock(vcpu)` / `kvm_vcpu_srcu_read_unlock(vcpu)`（`include/linux/kvm_host.h:kvm_vcpu`），把 idx 存进 vCPU |
+| `struct kvm_run` 里是 `immediate_exit` | 字段名变成 `immediate_exit__unsafe`，外面套了 `HINT_UNSAFE_IN_KVM()`（`include/uapi/linux/kvm.h:HINT_UNSAFE_IN_KVM`） |
 | `vmx->exit_reason` | 抽到 `struct vcpu_vt`（`arch/x86/kvm/vmx/common.h`），类型是 `union vmx_exit_reason`，VMX 与 TDX 共用 |
 | 退出分派直接查表 `kvm_vmx_exit_handlers[exit_reason](vcpu)` | 中间插了一段 `#ifdef CONFIG_MITIGATION_RETPOLINE` 的直接调用，给最热的七个原因绕开 retpoline |
 | `vcpu->pid` 只有一个 `struct pid *` | 多了 `vcpu->pid_lock` 读写锁，让别的 vCPU 能在本 vCPU 跑在 `KVM_RUN` 里时读它（定向让出要用） |

@@ -152,7 +152,7 @@ BTStack _bt_search(Relation rel, BTScanInsert itup_in_page, Buffer *bufp,
 
 ## 7 插入
 
-`src/backend/access/nbtree/nbtinsert.c:_bt_insert()` 主入口。
+`src/backend/access/nbtree/nbtinsert.c:_bt_doinsert()` 主入口。
 
 ```c
 InsertIndexResult _bt_insert(Relation rel, IndexTuple itup, ...)
@@ -187,7 +187,7 @@ PageSetLSN(page, recptr);
 // posting list: [tid1, tid2, tid3, ...]
 ```
 
-读端反向解：`postinglist.c:btintset`。
+读端反向解：`src/include/access/nbtree.h:BTreeTupleGetPosting` 这组宏拆出 TID 列表（openGauss 的 postinglist.c 里是另一套 btintset）。
 
 收益：
 - 写：少 insert tuple，wins。
@@ -251,7 +251,7 @@ PG 提供 **page delete** 优化：
 - 回收 half-dead page
 - 清理父节点无用 pivot
 
-入口：`nbtpage.c:_bt_vacuum_cycle()`。
+入口：`src/backend/access/nbtree/nbtree.c:btvacuumcleanup`。
 
 ## 11 Index-only scan
 

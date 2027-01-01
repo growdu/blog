@@ -24,7 +24,7 @@ description: "复制链路是 Redis 里最绕的一段协议。本文按源码�
 > `git describe --tags` = `8.12-m02-int-184-gff28c55fc`，HEAD = `ff28c55f`，
 > 核对时间：2026-12-04。
 >
-> **版本号为什么是 `255.255.255`**：`src/version.h:1` 是 unstable 分支的占位符，
+> **版本号为什么是 `255.255.255`**：`src/version.h:REDIS_VERSION` 是 unstable 分支的占位符，
 > 真实发布号在切稳定分支时人工改写。认准 `git describe --tags` 的结果，
 > 别拿 `INFO` 里的 `redis_version` 当版本。
 
@@ -42,7 +42,7 @@ Redis 的复制是**单向**的：实例要么是主节点（master），要么�
             server.masterhost == NULL ? "master" : "slave");
 ```
 
-挂上来的副本客户端带 `CLIENT_SLAVE` 标志（`src/server.h:419-420`），
+挂上来的副本客户端带 `CLIENT_SLAVE` 标志（`src/server.h:CLIENT_SLAVE`），
 主节点遍历 `server.slaves` 链表时据此判断。
 
 | 阶段 | 谁主导 | 走什么 | 本章小节 |
@@ -51,8 +51,8 @@ Redis 的复制是**单向**的：实例要么是主节点（master），要么�
 | 握手协商 | 副本 | PING / AUTH / REPLCONF | 12.2、12.3 |
 | 传数据 | 主节点 | PSYNC 之后是数据流 | 12.4 – 12.7 |
 
-握手全部在 `syncWithMaster()`（`src/replication.c:3165`）里，是副本侧的一个状态机；
-主节点侧对应 `syncCommand()`（`src/replication.c:1230`）。
+握手全部在 `syncWithMaster()`（`src/replication.c:syncWithMaster`）里，是副本侧的一个状态机；
+主节点侧对应 `syncCommand()`（`src/replication.c:syncCommand`）。
 
 **贯穿全章的一个事实**：复制是**异步**的。主节点写完就返回客户端，不等副本确认。
 副本何时追上，是另一套机制（`WAIT`、`REPLCONF ACK`），12.11 单独讲。
@@ -84,11 +84,11 @@ Redis 的复制是**单向**的：实例要么是主节点（master），要么�
 } repl_state;
 ```
 
-枚举的顺序不是随便排的。`slaveIsInHandshakeState()`（`src/replication.c:2194-2197`）
+枚举的顺序不是随便排的。`slaveIsInHandshakeState()`（`src/replication.c:slaveIsInHandshakeState`）
 靠**数值区间**判断「当前还在握手中」：下界 `REPL_STATE_RECEIVE_PING_REPLY`，
 上界 `REPL_STATE_RECEIVE_PSYNC_REPLY`。所以往枚举中间插状态是安全的，
 但只能插在这两个之间。`replicationCron()` 的超时判断直接依赖这个区间
-（`src/replication.c:5153-5160`）：握手阶段超过 `repl-timeout` 就断开重连。
+（`src/replication.c:replicationCron`）：握手阶段超过 `repl-timeout` 就断开重连。
 
 第一个动作是 PING。副本发完 PING 就把状态推进到「等 PONG」：
 
@@ -113,7 +113,7 @@ Redis 的复制是**单向**的：实例要么是主节点（master），要么�
 ## 12.3 REPLCONF：副本向主节点报什么
 
 `REPLCONF` 是握手阶段唯一的信息交换命令，形式是**键值对**。
-`replconfCommand()`（`src/replication.c:1488`）先检查参数个数必须是奇数，
+`replconfCommand()`（`src/replication.c:replconfCommand`）先检查参数个数必须是奇数，
 保证每个选项都有对应的值：
 
 ```c
@@ -124,8 +124,8 @@ Redis 的复制是**单向**的：实例要么是主节点（master），要么�
         addReplyErrorObject(c,shared.syntaxerr);
 ```
 
-副本侧先报端口，好让主节点的 INFO 能列出副本地址（`src/replication.c:3251-3256`）；
-`ip-address` 只在配了 `replica-announce-ip` 时才发（`src/config.c:4260`），
+副本侧先报端口，好让主节点的 INFO 能列出副本地址（`src/replication.c:syncWithMaster`）；
+`ip-address` 只在配了 `replica-announce-ip` 时才发（`src/config.c:static_configs`），
 典型场景是副本在 NAT 后面，需要向主节点报真实可达地址。
 
 紧接着是能力声明：
@@ -164,12 +164,12 @@ Redis 的复制是**单向**的：实例要么是主节点（master），要么�
 
 **`capa` 是能力（我支持什么），`req` 是要求（我想要什么）**。
 两个位掩码存在副本客户端的 `c->slave_capa` 和 `c->slave_req`
-（`src/server.h:1680-1681`）。能力位是 `SLAVE_CAPA_EOF`、`SLAVE_CAPA_PSYNC2`、
-`SLAVE_CAPA_RDB_CHANNEL_REPL`（`src/server.h:639-642`）；请求位多了
+（`src/server.h:replid`）。能力位是 `SLAVE_CAPA_EOF`、`SLAVE_CAPA_PSYNC2`、
+`SLAVE_CAPA_RDB_CHANNEL_REPL`（`src/server.h:SLAVE_CAPA_NONE`）；请求位多了
 `SLAVE_REQ_RDB_CHANNEL`、`SLAVE_REQ_RDB_NO_COMPRESS`、`SLAVE_REQ_RDB_NO_CHECKSUM`
-（`src/server.h:648-654`）。
+（`src/server.h:SLAVE_REQ_NONE`）。
 
-后两个是**新加的**，`src/server.h:644-647` 的注释特意说明它们是「hint 而不是硬性
+后两个是**新加的**，`src/server.h:SLAVE_REQ_NONE` 的注释特意说明它们是「hint 而不是硬性
 要求」——副本不落盘时，压缩和校验和就是纯粹的 CPU 开销，所以请求关掉：
 
 ```c
@@ -233,11 +233,11 @@ Redis 的复制是**单向**的：实例要么是主节点（master），要么�
 1. **`psync_offset` 是 `reploff + 1`**。副本告诉主节点「我已经处理到 X，
    请从 X+1 开始给我」。加一是因为 offset 语义是「下一个字节的位置」。
 2. **`?` 是「我不知道」**。副本第一次连、或者缓存的主节点信息丢了，
-   就发 `? -1`，等于强行要求全量（`src/replication.c:2992-2996`）。
+   就发 `? -1`，等于强行要求全量（`src/replication.c:slaveTryPartialResynchronization`）。
 3. **`FAILOVER` 是第五个参数**，只在主节点正在做故障转移时才带（12.9 展开）。
 
 **replication ID 是什么？** 40 个十六进制字符（`CONFIG_RUN_ID_SIZE` = 40，
-`src/server.h:151`），标识「一段复制历史的血统」。主节点手里有**两个**：
+`src/server.h:CONFIG_RUN_ID_SIZE`），标识「一段复制历史的血统」。主节点手里有**两个**：
 
 ```c
 // src/server.h:2568-2571
@@ -250,7 +250,7 @@ Redis 的复制是**单向**的：实例要么是主节点（master），要么�
 `replid` 是当前的，`replid2` 是「上一段历史的 ID」，只在
 `second_replid_offset` 之前有效。为什么需要两个，12.10 讲。
 
-主节点侧的判断在 `masterTryPartialResynchronization()`（`src/replication.c:1028`），
+主节点侧的判断在 `masterTryPartialResynchronization()`（`src/replication.c:masterTryPartialResynchronization`），
 第一步查 ID：
 
 ```c
@@ -312,7 +312,7 @@ ID 对得上，还要看**数据在不在**。第二步查积压缓冲区：
 | disk-backed | 是 | 主进程从管道读再转发 | `repl-diskless-sync no` |
 | diskless | 否 | fork 出的子进程直接写 | `repl-diskless-sync yes`（默认） |
 
-选择逻辑在 `startBgsaveForReplication()`（`src/replication.c:1145`）：
+选择逻辑在 `startBgsaveForReplication()`（`src/replication.c:startBgsaveForReplication`）：
 
 ```c
 // src/replication.c:1154-1156
@@ -321,14 +321,14 @@ ID 对得上，还要看**数据在不在**。第二步查积压缓冲区：
     serverAssert(socket_target || !(req & SLAVE_REQ_RDB_MASK));
 ```
 
-三个条件缺一不可：`repl_diskless_sync` 为真（默认 1，见 `src/config.c:4215`）；
+三个条件缺一不可：`repl_diskless_sync` 为真（默认 1，见 `src/config.c:static_configs`）；
 或者这次要的是**过滤后的 RDB**（`SLAVE_REQ_RDB_MASK`，比如只传函数不传数据）——
 这时**强制**走 socket，否则会把磁盘上的快照文件覆盖成过滤版；
 副本还必须支持 `capa eof` —— 老副本不认 EOF 格式的流式 RDB。
 
 **diskless 的「less」是「不落盘」，不是「不 fork」。** fork 照做，
 只是子进程把 RDB 字节直接写进 socket。`rdbSaveToSlavesSockets()`
-（`src/rdb.c:5603`）里 fork 之后的分支：
+（`src/rdb.c:rdbSaveToSlavesSockets`）里 fork 之后的分支：
 
 ```c
 // src/rdb.c:5674-5681
@@ -344,7 +344,7 @@ ID 对得上，还要看**数据在不在**。第二步查积压缓冲区：
 
 非 RDB channel 模式下，子进程写管道、主进程转发给副本；
 RDB channel 模式下（`rdb_channel` 为真），子进程直接持有副本的连接，
-用 `rioInitWithConnset()`（`src/rio.h:190`）一次写多个连接。
+用 `rioInitWithConnset()`（`src/rio.h:rioInitWithConnset`）一次写多个连接。
 
 副本那边怎么收，取决于 `repl-diskless-load`：
 
@@ -359,9 +359,9 @@ configEnum repl_diskless_load_enum[] = {
 ```
 
 四个常量分别是 `REPL_DISKLESS_LOAD_DISABLED` / `_WHEN_DB_EMPTY` /
-`_SWAPDB` / `_ALWAYS`（`src/server.h:704-707`）。
+`_SWAPDB` / `_ALWAYS`（`src/server.h:REPL_DISKLESS_LOAD_DISABLED`）。
 
-`disabled` 是默认值（`src/config.c:4292`）—— 默认还是落盘。
+`disabled` 是默认值（`src/config.c:static_configs`）—— 默认还是落盘。
 `on-empty-db` 只在本地库为空时才走 diskless；`swapdb` 会把旧库换个名字、
 加载完再换回来；`flushdb` 是**无条件**走 diskless。
 
@@ -379,14 +379,14 @@ configEnum repl_diskless_load_enum[] = {
 `flushdb` / `REPL_DISKLESS_LOAD_ALWAYS` 是**这棵树新增的**，
 7.4.12 只有 `DISABLED` / `WHEN_DB_EMPTY` / `SWAPDB` 三个值。
 
-全量同步收尾是 `+FULLRESYNC <replid> <offset>`（`src/replication.c:1013`），
+全量同步收尾是 `+FULLRESYNC <replid> <offset>`（`src/replication.c:replicationSetupSlaveForFullResync`），
 告诉副本「新历史的起点」，副本好记下来下次断线用。
 
 ## 12.6 增量同步：replicationFeedSlaves
 
 全量同步完成后，主节点每执行一个写命令，就把它**原样**转发给所有副本。
 入口是 `propagateNow()` 里的 `replicationFeedSlaves()`
-（`src/server.c:3884`）。`replicationFeedSlaves()`（`src/replication.c:673`）开头决定了很多事：
+（`src/server.c:propagateNow`）。`replicationFeedSlaves()`（`src/replication.c:replicationFeedSlaves`）开头决定了很多事：
 
 ```c
 // src/replication.c:686-691
@@ -402,7 +402,7 @@ configEnum repl_diskless_load_enum[] = {
 原封不动地塞给它的副本。这样整条链路上所有副本的 replid、offset 都一样，
 断线重连时任何一层都能直接跟最上层对齐。
 
-编码 RESP 数组的部分（`src/replication.c:757-762`）：
+编码 RESP 数组的部分（`src/replication.c:replicationFeedSlaves`）：
 
 ```c
 // src/replication.c:757-762
@@ -490,16 +490,16 @@ typedef struct replBufBlock {
 这就是「共享缓冲区」的实现：**字节只存一份**，
 发给每个副本时各自维护读指针。
 
-缓冲区初始化在 `createReplicationBacklog()`（`src/replication.c:286-296`）：
+缓冲区初始化在 `createReplicationBacklog()`（`src/replication.c:createReplicationBacklog`）：
 `histlen` 归零，`offset` 设为 `master_repl_offset+1`（下一个字节的位置）。
 
 **链表很长时找 offset 怎么办？** 用 rax 树做稀疏索引，每 64 个块插一个
-（`REPL_BACKLOG_INDEX_PER_BLOCKS` = 64，`src/server.h:666`）：
-`createReplicationBacklogIndex()`（`src/replication.c:336-346`）每满 64 块就往
+（`REPL_BACKLOG_INDEX_PER_BLOCKS` = 64，`src/server.h:REPL_BACKLOG_INDEX_PER_BLOCKS`）：
+`createReplicationBacklogIndex()`（`src/replication.c:createReplicationBacklogIndex`）每满 64 块就往
 rax 里插一条「offset → 链表节点」的映射。
 
-**回收是增量的**。`incrementalTrimReplicationBacklog()`（`src/replication.c:426`）
-每次最多裁 `REPL_BACKLOG_TRIM_BLOCKS_PER_CALL`（64，`src/server.h:662`）个块，
+**回收是增量的**。`incrementalTrimReplicationBacklog()`（`src/replication.c:incrementalTrimReplicationBacklog`）
+每次最多裁 `REPL_BACKLOG_TRIM_BLOCKS_PER_CALL`（64，`src/server.h:REPL_BACKLOG_TRIM_BLOCKS_PER_CALL`）个块，
 裁的时候要盯着引用计数：
 
 ```c
@@ -513,8 +513,8 @@ rax 里插一条「offset → 链表节点」的映射。
 **`refcount != 1` 就停手**：说明还有副本正卡在这块上，裁了就发不出去了。
 宁可缓冲区超一点（`histlen > repl_backlog_size`），也要尽量保住部分重同步的机会。
 
-缓冲区大小 `repl-backlog-size` 默认 1MB（`src/config.c:4389`），
-`repl-backlog-ttl` 默认一小时（`src/config.c:4418`）——
+缓冲区大小 `repl-backlog-size` 默认 1MB（`src/config.c:static_configs`），
+`repl-backlog-ttl` 默认一小时——
 一小时之内没有任何副本，主节点就把 backlog 释放掉（并换掉 replid）。
 
 ## 12.8 这棵树的新东西
@@ -524,7 +524,7 @@ rax 里插一条「offset → 链表节点」的映射。
 
 ### RDB channel 复制
 
-这是最大的变化。设计意图写在 `src/replication.c:3805` 的注释里：
+这是最大的变化。设计意图写在 `src/replication.c:rdbChannelSendHandshake` 的注释里：
 
 ```c
 // src/replication.c:3814-3818
@@ -583,7 +583,7 @@ rax 里插一条「offset → 链表节点」的映射。
     return count;
 ```
 
-这个函数被 INFO 的 `connected_slaves` 用（`src/server.c:7302`）。
+这个函数被 INFO 的 `connected_slaves` 用（`src/server.c:genRedisInfoString`）。
 
 整个功能的开关是 `repl-rdb-channel`：
 
@@ -607,12 +607,12 @@ rax 里插一条「offset → 链表节点」的映射。
 #endif
 ```
 
-`USE_COMPRESSION` 由 `src/Makefile:169` 定义（`-DUSE_COMPRESSION=1`）。
+`USE_COMPRESSION` 由 `src/Makefile:FINAL_CFLAGS` 定义（`-DUSE_COMPRESSION=1`）。
 没编译进来的时候，配置项直接不存在——不是「设了不生效」，是根本没有这个参数。
-`setReplCompression()`（`src/replication.c:84`）里能看到这个分支。
+`setReplCompression()`（`src/replication.c:setReplCompression`）里能看到这个分支。
 
 压缩要走 IO 线程，得先问一句「这条连接配不配得上」：
-`canUseReplCompression()`（`src/replication.c:99`）检查
+`canUseReplCompression()`（`src/replication.c:canUseReplCompression`）检查
 `server.io_threads_num > 1` 且客户端类型在允许列表里。
 协商是双向的：副本发 `REPLCONF compression <level>`，
 主节点要么接受（而且**要求级别完全一致**）要么拒绝：
@@ -645,10 +645,10 @@ rax 里插一条「offset → 链表节点」的映射。
  *    (Node A deletes keys from slots 0-100 since it no longer owns them)
 ```
 
-这就是为什么会出现 `SLAVE_REQ_SLOTS_SNAPSHOT`（`src/server.h:651`）
-和 `+SLOTSSNAPSHOT` 应答（`src/replication.c:986`）。
+这就是为什么会出现 `SLAVE_REQ_SLOTS_SNAPSHOT`（`src/server.h:SLAVE_REQ_SLOTS_SNAPSHOT`）
+和 `+SLOTSSNAPSHOT` 应答（`src/replication.c:replicationSetupSlaveForFullResync`）。
 快照本身是用 RESTORE 命令的格式写的（`slotSnapshotSaveRio()`，
-`src/cluster_asm.c:2547`）。
+`src/cluster_asm.c:slotSnapshotSaveRio`）。
 
 **这一块跟复制链路共用机制**，所以放在本章讲；Cluster 本身在 13 章。
 
@@ -663,11 +663,11 @@ rax 里插一条「offset → 链表节点」的映射。
 
 有两条路：**人工**（`REPLICAOF NO ONE`）和**自动**（`FAILOVER`）。
 
-`REPLICAOF` 的实现是 `replicaofCommand()`（`src/replication.c:4553`）。
+`REPLICAOF` 的实现是 `replicaofCommand()`（`src/replication.c:replicaofCommand`）。
 前置检查有两个：**集群模式下不行**（Cluster 自己管复制），
 **故障转移进行中也不行**。
 
-`REPLICAOF NO ONE` 走 `replicationUnsetMaster()`（`src/replication.c:3705`）：
+`REPLICAOF NO ONE` 走 `replicationUnsetMaster()`（`src/replication.c:replicationUnsetMaster`）：
 
 ```c
 // src/replication.c:3725-3729
@@ -679,11 +679,11 @@ rax 里插一条「offset → 链表节点」的映射。
 ```
 
 `FAILOVER` 是自动故障转移。**它不是新命令**——
-`src/commands/failover.json:6` 写着 `"since": "6.2.0"`。
+`src/commands/failover.json` 写着 `"since": "6.2.0"`。
 
-命令入口是 `failoverCommand()`（`src/replication.c:5489`）。
+命令入口是 `failoverCommand()`（`src/replication.c:failoverCommand`）。
 
-`clusterAllowFailoverCmd()`（`src/cluster_legacy.c:6768`）在集群模式下会拦下
+`clusterAllowFailoverCmd()`（`src/cluster_legacy.c:clusterAllowFailoverCmd`）在集群模式下会拦下
 （集群的故障转移走 Sentinel 或 Cluster 自己的机制）。
 
 故障转移的状态机：
@@ -699,8 +699,8 @@ typedef enum {
 } failover_state;
 ```
 
-推进者是 `updateFailoverStatus()`（`src/replication.c:5605`），
-由 `replicationCron()` 每秒调一次（`src/replication.c:5150`）。
+推进者是 `updateFailoverStatus()`（`src/replication.c:updateFailoverStatus`），
+由 `replicationCron()` 每秒调一次（`src/replication.c:replicationCron`）。
 它要找一个**已经追平**的副本：
 
 ```c
@@ -761,8 +761,8 @@ void shiftReplicationId(void) {
     changeReplicationId();
 ```
 
-`changeReplicationId()`（`src/replication.c:2144`）换一个全新的当前 ID，
-`clearReplicationId2()`（`src/replication.c:2152`）作废旧的第二个 ID。
+`changeReplicationId()`（`src/replication.c:changeReplicationId`）换一个全新的当前 ID，
+`clearReplicationId2()`（`src/replication.c:clearReplicationId2`）作废旧的第二个 ID。
 
 **为什么要两个 replid？** 场景是这样：
 
@@ -780,7 +780,7 @@ void shiftReplicationId(void) {
 反过来说，`shiftReplicationId()` 是**保留**旧 ID 当 `replid2`，
 场景是「我继承了主节点的历史，现在我要自己开一段新的」；
 而从零开始建 backlog 时（`createReplicationBacklogIfNeeded()`，
-`src/replication.c:388`），旧历史直接作废。
+`src/replication.c:createReplicationBacklogIfNeeded`），旧历史直接作废。
 
 INFO 里能看到这些字段：
 
@@ -802,10 +802,10 @@ INFO 里能看到这些字段：
 
 **字节差**最直接：主节点的 `master_repl_offset` 减去副本的 `slave_repl_offset`。
 副本侧的 `slave_repl_offset` 取自 master 客户端的 `reploff`
-（`src/server.c:7248`），也就是「我已经应用到哪了」。
+（`src/server.c:genRedisInfoString`），也就是「我已经应用到哪了」。
 
 **时间差**是 `lag`。副本回报 `REPLCONF ACK <offset>`，主节点记下
-`c->repl_ack_time`（`src/replication.c:1575`），用「现在减最后一次 ACK 的时间」当 lag：
+`c->repl_ack_time`（`src/replication.c:replconfCommand`），用「现在减最后一次 ACK 的时间」当 lag：
 
 ```c
 // src/server.c:7344-7351
@@ -838,7 +838,7 @@ INFO 里能看到这些字段：
 ```
 
 间隔由 `repl-ping-replica-period` 控制，默认 10 秒
-（`src/config.c:4336`，旧名 `repl-ping-slave-period`）。
+（`src/config.c:static_configs`，旧名 `repl-ping-slave-period`）。
 
 注意 `replicationCron()` 里这个 PING 的触发条件带
 `server.repl_stream_lastio + server.repl_ping_slave_period`：
@@ -860,7 +860,7 @@ INFO 里能看到这些字段：
 `fsynced_reploff` 是 `-1` 时说明没有 AOF，不发 FACK。
 
 **`WAIT` 命令靠 ACK 实现同步复制**。主节点要数「有几个副本已经确认到某个 offset」，
-`replicationCountAcksByOffset()`（`src/replication.c:4930-4943`）遍历
+`replicationCountAcksByOffset()`（`src/replication.c:replicationCountAcksByOffset`）遍历
 `server.slaves`，只数 `SLAVE_STATE_ONLINE` 且 `repl_ack_off >= offset` 的副本。
 
 **只数 `SLAVE_STATE_ONLINE` 的副本**，还在加载 RDB 的不算。
@@ -877,8 +877,8 @@ INFO 里能看到这些字段：
     }
 ```
 
-`repl_min_slaves_max_lag` 默认 10 秒（`src/config.c:4343`），
-`repl_min_slaves_to_write` 默认 0（不限制，`src/config.c:4342`）。
+`repl_min_slaves_max_lag` 默认 10 秒（`src/config.c:static_configs`），
+`repl_min_slaves_to_write` 默认 0（不限制）。
 
 ## 12.12 与网文 / 7.x 的差异
 
@@ -886,50 +886,50 @@ INFO 里能看到这些字段：
 
 | 位置 | 教科书（7.x） | 这棵树（unstable） | 出处 |
 | --- | --- | --- | --- |
-| 全量同步通道 | 单连接：RDB 与命令流串行 | **RDB channel：副本开两条连接，RDB 与命令流并行** | `src/replication.c:3814-3818` |
-| `repl-rdb-channel` | 7.4.12 无此配置 | **新增，HIDDEN，默认 1** | `src/config.c:4216` |
-| 复制流压缩 | 7.4.12 无此配置 | **新增，且必须 `USE_COMPRESSION` 编译** | `src/config.c:4352`、`src/Makefile:169` |
-| `repl-diskless-load` 的取值 | disabled / on-empty-db / swapdb 三档 | **多一档 `flushdb`（= `REPL_DISKLESS_LOAD_ALWAYS`）** | `src/config.c:124`、`src/server.h:707` |
-| REPLCONF 请求项 | listening-port / ip-address / capa | **多了 `rdb-no-compress`、`rdb-no-checksum`、`compression`** | `src/replication.c:3274-3275`、`src/replication.c:3284` |
-| `SLAVE_REQ_*` 位 | NONE / EXCLUDE_DATA / EXCLUDE_FUNCTIONS | **多了 RDB_CHANNEL、NO_COMPRESS、NO_CHECKSUM** | `src/server.h:648-654` |
-| 握手状态机 | 9 个 `REPL_STATE_*` | **多了 `REPL_STATE_RECEIVE_REQ_REPLY`、`REPL_STATE_RECEIVE_CLIENT_COMP`** | `src/server.h:583-584` |
-| 副本状态机 | 6 个 `SLAVE_STATE_*` | **多了 `SLAVE_STATE_WAIT_RDB_CHANNEL`、`SLAVE_STATE_SEND_BULK_AND_STREAM`** | `src/server.h:633-636` |
-| 副本数量 | `INFO` 里 slave 行的条数 | RDB channel 下两条连接算一个副本，用 `replicationLogicalReplicaCount()` | `src/replication.c:128`、`src/server.c:7302` |
-| `slave%d` 行 | ip/port/state/offset/lag | **多一个 `io-thread=%d`** | `src/server.c:7349` |
-| `INFO replication` 字段 | 老面孔 | **多 `replica_full_sync_buffer_size` / `_peak` / `master_client_io_thread`** | `src/server.c:7263-7264`、`src/server.c:7290` |
-| 复制流写出 | 逐条 `feedReplicationBuffer()` | **换成批量 `replBufWriter`，一次结算 offset** | `src/replication.c:499` |
-| 原子槽位迁移 | 7.4.12 无 `src/cluster_asm.c` | **新增整套 ASM，复用 RDB channel 传槽位快照** | `src/cluster_asm.c:35-42` |
-| `FAILOVER` 命令 | 6.2.0 引入 | **不是新东西**；本树的新处是它与 RDB channel / ASM 的配合 | `src/commands/failover.json:6` |
+| 全量同步通道 | 单连接：RDB 与命令流串行 | **RDB channel：副本开两条连接，RDB 与命令流并行** | `src/replication.c:rdbChannelSendHandshake` |
+| `repl-rdb-channel` | 7.4.12 无此配置 | **新增，HIDDEN，默认 1** | `src/config.c:static_configs` |
+| 复制流压缩 | 7.4.12 无此配置 | **新增，且必须 `USE_COMPRESSION` 编译** | `static_configs`、`src/Makefile:FINAL_CFLAGS` |
+| `repl-diskless-load` 的取值 | disabled / on-empty-db / swapdb 三档 | **多一档 `flushdb`（= `REPL_DISKLESS_LOAD_ALWAYS`）** | `src/config.c:repl_diskless_load_enum`、`src/server.h:REPL_DISKLESS_LOAD_ALWAYS` |
+| REPLCONF 请求项 | listening-port / ip-address / capa | **多了 `rdb-no-compress`、`rdb-no-checksum`、`compression`** | `src/replication.c:syncWithMaster` |
+| `SLAVE_REQ_*` 位 | NONE / EXCLUDE_DATA / EXCLUDE_FUNCTIONS | **多了 RDB_CHANNEL、NO_COMPRESS、NO_CHECKSUM** | `src/server.h:SLAVE_REQ_NONE` |
+| 握手状态机 | 9 个 `REPL_STATE_*` | **多了 `REPL_STATE_RECEIVE_REQ_REPLY`、`REPL_STATE_RECEIVE_CLIENT_COMP`** | `src/server.h:REPL_STATE_RECEIVE_AUTH_REPLY` |
+| 副本状态机 | 6 个 `SLAVE_STATE_*` | **多了 `SLAVE_STATE_WAIT_RDB_CHANNEL`、`SLAVE_STATE_SEND_BULK_AND_STREAM`** | `src/server.h:SLAVE_STATE_WAIT_RDB_CHANNEL` |
+| 副本数量 | `INFO` 里 slave 行的条数 | RDB channel 下两条连接算一个副本，用 `replicationLogicalReplicaCount()` | `src/replication.c:replicationLogicalReplicaCount`、`src/server.c:genRedisInfoString` |
+| `slave%d` 行 | ip/port/state/offset/lag | **多一个 `io-thread=%d`** | `genRedisInfoString` |
+| `INFO replication` 字段 | 老面孔 | **多 `replica_full_sync_buffer_size` / `_peak` / `master_client_io_thread`** | `genRedisInfoString` |
+| 复制流写出 | 逐条 `feedReplicationBuffer()` | **换成批量 `replBufWriter`，一次结算 offset** | `src/replication.c:replBufWriter` |
+| 原子槽位迁移 | 7.4.12 无 `src/cluster_asm.c` | **新增整套 ASM，复用 RDB channel 传槽位快照** | `src/cluster_asm.c` |
+| `FAILOVER` 命令 | 6.2.0 引入 | **不是新东西**；本树的新处是它与 RDB channel / ASM 的配合 | `src/commands/failover.json` |
 | 分片复制 | 有说 Redis 8 支持 shard replication | **这棵树里没有**任何分片复制实现 | `src/` 下无 `replshard` 标识符 |
 
 顺带一提，有几条网文说法**在这棵树里是对的**，别一并当成错的：
-握手第一个命令确实是 PING（7.4.12 也一样，`src/replication.c:3196`），
-`repl-diskless-sync` 默认确实是 1（`src/config.c:4215`），
-`repl-backlog-size` 默认确实是 1MB（`src/config.c:4389`），
-`repl-backlog-ttl` 默认确实是 3600 秒（`src/config.c:4418`），
-`replica-read-only` 默认是 1（`src/config.c:4227`），
+握手第一个命令确实是 PING（7.4.12 也一样，`src/replication.c:syncWithMaster`），
+`repl-diskless-sync` 默认确实是 1（`src/config.c:static_configs`），
+`repl-backlog-size` 默认确实是 1MB，
+`repl-backlog-ttl` 默认确实是 3600 秒，
+`replica-read-only` 默认是 1，
 `slave_read_repl_offset` 这个 INFO 字段 7.4.12 也有（不是新增）。
 
 ## 12.13 本章要点回顾
 
 ### 关键要点
 
-1. **复制链路三段**：连接 → 握手 → 传数据。副本侧全部由 `syncWithMaster()`（`src/replication.c:3165`）的状态机驱动，主节点侧是 `syncCommand()`（`src/replication.c:1230`）。
-2. **`repl_state` 是有序枚举**，`slaveIsInHandshakeState()` 靠数值区间判断握手中（`src/replication.c:2194-2197`）；新状态只能插在 `RECEIVE_PING_REPLY` 和 `RECEIVE_PSYNC_REPLY` 之间。
-3. **握手第一个命令是 PING**，目的是确认对端真在按协议应答（`src/replication.c:3196`）。REPLCONF 是键值对，参数数必须奇数（`src/replication.c:1491`）；主节点**忽略自己不认识的 capa**（`src/replication.c:1518`），这是新旧版本互通的前提。
-4. **`capa` 是能力（我支持什么），`req` 是要求（我想要什么）**，两个位掩码存在 `c->slave_capa` / `c->slave_req`（`src/server.h:1680-1681`）。`SLAVE_REQ_RDB_NO_COMPRESS` / `NO_CHECKSUM` 是新加的，注释说它们是 hint 不是硬要求（`src/server.h:644-647`）。
-5. **PSYNC 请求的是 `replid:offset+1`**；`?` 加 `-1` 表示「我不知道，强制全量」（`src/replication.c:2988-2996`）。
-6. **部分重同步要过两关**：ID 要匹配 `replid` 或 `replid2`（且 offset 在 `second_replid_offset` 内，`src/replication.c:1040-1042`），offset 要落在 backlog 区间 `[offset, offset+histlen]` 内（`src/replication.c:1067-1069`）。`+CONTINUE` 带 replid 是 PSYNC2 的能力（`src/replication.c:1092-1096`）。
-7. **diskless 的「less」是「不落盘」，不是「不 fork」**。子进程照样 fork，只是直接往 socket 写（`src/rdb.c:5674-5681`）。选择条件见 `src/replication.c:1154`。
-8. **`repl-diskless-load` 多了一档 `flushdb`**（`REPL_DISKLESS_LOAD_ALWAYS`），7.4.12 只有三档。diskless 加载默认**是关的**（`src/config.c:4292`）。
-9. **复制是异步的，offset 按字节算**。`replBufWriterEnd()` 里 `master_repl_offset += wr->total_len`（`src/replication.c:617`），一条 1MB 的 SET 能顶掉一百万。
-10. **副本不重新编码，只转发**。`replicationFeedSlaves()` 在 `server.masterhost != NULL` 时直接 return（`src/replication.c:686`），保证整条链路的 replid、offset 一致。
-11. **积压缓冲区不是独立内存**，是全局复制缓冲区的一个消费者，靠 `replBufBlock.refcount` 与副本共享同一份字节（`src/server.h:1503-1513`、`src/server.h:1257-1264`）。
-12. **backlog 裁剪看 refcount**：`refcount != 1` 说明还有副本卡在这块上，宁可超 `repl_backlog_size` 也不裁（`src/replication.c:445`）。裁剪是增量的，一次最多 64 块。
-13. **RDB channel 复制是这棵树的新东西**：副本开两条连接，命令流和 RDB 并行（`src/replication.c:3814-3818`）。副本因此在主节点看来是两条连接，所以要用 `replicationLogicalReplicaCount()` 去重（`src/replication.c:128`）。
-14. **`repl-rdb-channel` 默认开但是 `HIDDEN_CONFIG`**（`src/config.c:4216`）；`capa rdb-channel-repl` 还要求 `repl_diskless_sync` 同时为真（`src/replication.c:1523`）。
-15. **副本升主要过 replid 这一关**：`shiftReplicationId()` 把当前 ID 挪进 `replid2`、`second_replid_offset = master_repl_offset+1`，让旧副本还能部分重同步（`src/replication.c:2163-2172`）。`FAILOVER` 时副本还会校验 PSYNC 里的 replid 必须跟自己一致（`src/replication.c:1257`）。
-16. **`INFO` 里的 `lag` 是「多久没收到 ACK」**，不是字节差；字节差要自己用 `master_repl_offset - slave_repl_offset` 算（`src/server.c:7345`）。`FAILOVER` 不是新命令（`src/commands/failover.json:6` 是 6.2.0）。
+1. **复制链路三段**：连接 → 握手 → 传数据。副本侧全部由 `syncWithMaster()`（`src/replication.c:syncWithMaster`）的状态机驱动，主节点侧是 `syncCommand()`（`src/replication.c:syncCommand`）。
+2. **`repl_state` 是有序枚举**，`slaveIsInHandshakeState()` 靠数值区间判断握手中（`src/replication.c:slaveIsInHandshakeState`）；新状态只能插在 `RECEIVE_PING_REPLY` 和 `RECEIVE_PSYNC_REPLY` 之间。
+3. **握手第一个命令是 PING**，目的是确认对端真在按协议应答。REPLCONF 是键值对，参数数必须奇数；主节点**忽略自己不认识的 capa**（`src/replication.c:replconfCommand`），这是新旧版本互通的前提。
+4. **`capa` 是能力（我支持什么），`req` 是要求（我想要什么）**，两个位掩码存在 `c->slave_capa` / `c->slave_req`（`src/server.h:replid`）。`SLAVE_REQ_RDB_NO_COMPRESS` / `NO_CHECKSUM` 是新加的，注释说它们是 hint 不是硬要求（`src/server.h:SLAVE_REQ_NONE`）。
+5. **PSYNC 请求的是 `replid:offset+1`**；`?` 加 `-1` 表示「我不知道，强制全量」（`src/replication.c:slaveTryPartialResynchronization`）。
+6. **部分重同步要过两关**：ID 要匹配 `replid` 或 `replid2`（且 offset 在 `second_replid_offset` 内），offset 要落在 backlog 区间 `[offset, offset+histlen]` 内。`+CONTINUE` 带 replid 是 PSYNC2 的能力（`src/replication.c:masterTryPartialResynchronization`）。
+7. **diskless 的「less」是「不落盘」，不是「不 fork」**。子进程照样 fork，只是直接往 socket 写（`src/rdb.c:rdbSaveToSlavesSockets`）。选择条件见 `src/replication.c:startBgsaveForReplication`。
+8. **`repl-diskless-load` 多了一档 `flushdb`**（`REPL_DISKLESS_LOAD_ALWAYS`），7.4.12 只有三档。diskless 加载默认**是关的**（`src/config.c:static_configs`）。
+9. **复制是异步的，offset 按字节算**。`replBufWriterEnd()` 里 `master_repl_offset += wr->total_len`（`src/replication.c:replBufWriterEnd`），一条 1MB 的 SET 能顶掉一百万。
+10. **副本不重新编码，只转发**。`replicationFeedSlaves()` 在 `server.masterhost != NULL` 时直接 return（`src/replication.c:replicationFeedSlaves`），保证整条链路的 replid、offset 一致。
+11. **积压缓冲区不是独立内存**，是全局复制缓冲区的一个消费者，靠 `replBufBlock.refcount` 与副本共享同一份字节（`src/server.h:replBacklog`、`src/server.h:replBufBlock`）。
+12. **backlog 裁剪看 refcount**：`refcount != 1` 说明还有副本卡在这块上，宁可超 `repl_backlog_size` 也不裁（`src/replication.c:incrementalTrimReplicationBacklog`）。裁剪是增量的，一次最多 64 块。
+13. **RDB channel 复制是这棵树的新东西**：副本开两条连接，命令流和 RDB 并行（`src/replication.c:rdbChannelSendHandshake`）。副本因此在主节点看来是两条连接，所以要用 `replicationLogicalReplicaCount()` 去重（`src/replication.c:replicationLogicalReplicaCount`）。
+14. **`repl-rdb-channel` 默认开但是 `HIDDEN_CONFIG`**；`capa rdb-channel-repl` 还要求 `repl_diskless_sync` 同时为真。
+15. **副本升主要过 replid 这一关**：`shiftReplicationId()` 把当前 ID 挪进 `replid2`、`second_replid_offset = master_repl_offset+1`，让旧副本还能部分重同步（`src/replication.c:shiftReplicationId`）。`FAILOVER` 时副本还会校验 PSYNC 里的 replid 必须跟自己一致。
+16. **`INFO` 里的 `lag` 是「多久没收到 ACK」**，不是字节差；字节差要自己用 `master_repl_offset - slave_repl_offset` 算（`src/server.c:genRedisInfoString`）。`FAILOVER` 不是新命令（`src/commands/failover.json` 是 6.2.0）。
 
 ## 12.14 接下来
 
@@ -951,43 +951,43 @@ INFO 里能看到这些字段：
 
 | 事实 | 出处 |
 | --- | --- |
-| 角色判定：`masterhost == NULL` 即主节点 | `src/server.c:7240` |
-| `slaveIsInHandshakeState()` 用数值区间判握手中 | `src/replication.c:2194-2197` |
-| 握手第一枪：PING | `src/replication.c:3191-3198` |
-| REPLCONF 参数个数必须是奇数 | `src/replication.c:1491-1496` |
-| `capa` 的解析（不认识的忽略） | `src/replication.c:1517-1522` |
-| `SLAVE_REQ_*` 位定义（含 NO_COMPRESS 注释） | `src/server.h:644-654` |
-| 副本请求关掉压缩与校验和 | `src/replication.c:3271-3277` |
-| 副本发起 PSYNC（`?` -1 的来路） | `src/replication.c:2988-2996` |
-| 部分重同步的 ID 检查 | `src/replication.c:1040-1043` |
-| 部分重同步的 backlog 区间检查 | `src/replication.c:1067-1070` |
-| `+CONTINUE` 的发出 | `src/replication.c:1092-1096` |
-| `+RDBCHANNELSYNC` 的发出 | `src/replication.c:1341-1345` |
-| `rdbSaveToSlavesSockets()` 的 fork 分支 | `src/rdb.c:5674-5681` |
-| `propagateNow()` 调 `replicationFeedSlaves()` | `src/server.c:3883-3886` |
-| 复制流的 RESP 手工编码 | `src/replication.c:757-762` |
-| `replBufWriter` 结构 | `src/replication.c:499-505` |
-| 副本从共享块读数据写 socket | `src/networking.c:2950-2954` |
-| backlog 的 rax 稀疏索引（每 64 块一个） | `src/replication.c:336-346` |
-| `incrementalTrimReplicationBacklog()` 的 refcount 判断 | `src/replication.c:442-445` |
-| RDB channel 的设计说明 | `src/replication.c:3814-3818` |
-| RDB channel 握手（rdb-only / rdb-channel / main-ch-client-id） | `src/replication.c:3927-3930` |
-| `SLAVE_STATE_*` 与两个新增状态 | `src/server.h:633-636` |
-| `repl-rdb-channel`（HIDDEN，默认 1） | `src/config.c:4216` |
-| `USE_COMPRESSION` 的编译定义 | `src/Makefile:169` |
-| 压缩级别必须一致的协商逻辑 | `src/replication.c:1541-1547` |
-| `replicaofCommand()` 的集群检查 | `src/replication.c:4553-4559` |
-| `replicationUnsetMaster()` 里的 shiftReplicationId | `src/replication.c:3725-3729` |
-| `failover_state` 枚举 | `src/server.h:615-621` |
-| 故障转移时选定目标副本 | `src/replication.c:5649-5654` |
-| 故障转移进入 IN_PROGRESS 并反转角色 | `src/replication.c:5657-5660` |
-| `shiftReplicationId()` | `src/replication.c:2163-2173` |
-| `replid` / `replid2` / offset 字段 | `src/server.h:2568-2571` |
-| INFO 里的 replid 与 backlog 字段 | `src/server.c:7357-7364` |
-| `slave%d` 行（含 `io-thread=`） | `src/server.c:7342-7351` |
-| 主节点 ping 副本的周期判断 | `src/replication.c:5204-5208` |
-| `replicationSendAck()` 发 ACK / FACK | `src/replication.c:4684-4691` |
-| `repl-backlog-size` 默认 1MB | `src/config.c:4389` |
-| `repl-backlog-ttl` 默认 1 小时 | `src/config.c:4418` |
-| `repl-diskless-sync` 默认 1 | `src/config.c:4215` |
-| `FAILOVER` 命令的引入版本 | `src/commands/failover.json:6` |
+| 角色判定：`masterhost == NULL` 即主节点 | `src/server.c:genRedisInfoString` |
+| `slaveIsInHandshakeState()` 用数值区间判握手中 | `src/replication.c:slaveIsInHandshakeState` |
+| 握手第一枪：PING | `src/replication.c:syncWithMaster` |
+| REPLCONF 参数个数必须是奇数 | `src/replication.c:replconfCommand` |
+| `capa` 的解析（不认识的忽略） | 同上 |
+| `SLAVE_REQ_*` 位定义（含 NO_COMPRESS 注释） | `src/server.h:SLAVE_REQ_NONE` |
+| 副本请求关掉压缩与校验和 | `syncWithMaster` |
+| 副本发起 PSYNC（`?` -1 的来路） | `src/replication.c:slaveTryPartialResynchronization` |
+| 部分重同步的 ID 检查 | `src/replication.c:masterTryPartialResynchronization` |
+| 部分重同步的 backlog 区间检查 | 同上 |
+| `+CONTINUE` 的发出 | 同上 |
+| `+RDBCHANNELSYNC` 的发出 | `src/replication.c:syncCommand` |
+| `rdbSaveToSlavesSockets()` 的 fork 分支 | `src/rdb.c:rdbSaveToSlavesSockets` |
+| `propagateNow()` 调 `replicationFeedSlaves()` | `src/server.c:propagateNow` |
+| 复制流的 RESP 手工编码 | `src/replication.c:replicationFeedSlaves` |
+| `replBufWriter` 结构 | `src/replication.c:replBufWriter` |
+| 副本从共享块读数据写 socket | `src/networking.c:_writeToClientSlave` |
+| backlog 的 rax 稀疏索引（每 64 块一个） | `src/replication.c:createReplicationBacklogIndex` |
+| `incrementalTrimReplicationBacklog()` 的 refcount 判断 | `src/replication.c:incrementalTrimReplicationBacklog` |
+| RDB channel 的设计说明 | `src/replication.c:rdbChannelSendHandshake` |
+| RDB channel 握手（rdb-only / rdb-channel / main-ch-client-id） | 同上 |
+| `SLAVE_STATE_*` 与两个新增状态 | `src/server.h:SLAVE_STATE_WAIT_RDB_CHANNEL` |
+| `repl-rdb-channel`（HIDDEN，默认 1） | `src/config.c:static_configs` |
+| `USE_COMPRESSION` 的编译定义 | `src/Makefile:FINAL_CFLAGS` |
+| 压缩级别必须一致的协商逻辑 | `replconfCommand` |
+| `replicaofCommand()` 的集群检查 | `src/replication.c:replicaofCommand` |
+| `replicationUnsetMaster()` 里的 shiftReplicationId | `src/replication.c:replicationUnsetMaster` |
+| `failover_state` 枚举 | `src/server.h:failover_state` |
+| 故障转移时选定目标副本 | `src/replication.c:updateFailoverStatus` |
+| 故障转移进入 IN_PROGRESS 并反转角色 | 同上 |
+| `shiftReplicationId()` | `src/replication.c:shiftReplicationId` |
+| `replid` / `replid2` / offset 字段 | `src/server.h:replid` |
+| INFO 里的 replid 与 backlog 字段 | `genRedisInfoString` |
+| `slave%d` 行（含 `io-thread=`） | `genRedisInfoString` |
+| 主节点 ping 副本的周期判断 | `src/replication.c:replicationCron` |
+| `replicationSendAck()` 发 ACK / FACK | `src/replication.c:replicationSendAck` |
+| `repl-backlog-size` 默认 1MB | `static_configs` |
+| `repl-backlog-ttl` 默认 1 小时 | `static_configs` |
+| `repl-diskless-sync` 默认 1 | `static_configs` |
+| `FAILOVER` 命令的引入版本 | `src/commands/failover.json` |

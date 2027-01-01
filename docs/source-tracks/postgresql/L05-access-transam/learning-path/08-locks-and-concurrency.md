@@ -191,7 +191,7 @@ clog → multixact → lock 三层配合完成行级锁的 MVCC 语义。
 
 ## 7 死锁检测
 
-`src/backend/storage/lmgr/deadlock.c:LockCheckConflicts()`：
+`src/backend/storage/lmgr/lock.c:LockCheckConflicts()`：
 
 - 维护 `DEADLOCK_INFO` 队列
 - 检测算法：从当前等待者画 Edges（依赖图），DFS 找环
@@ -541,7 +541,7 @@ multixact 也会"过期"，由 vacuum 处理。
 
 ### 23 算法
 
-`src/backend/storage/lmgr/deadlock.c:LockCheckConflicts()`：
+`src/backend/storage/lmgr/lock.c:LockCheckConflicts()`：
 
 ```c
 bool DeadLockCheck(PGPROC *proc)

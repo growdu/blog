@@ -152,7 +152,7 @@ checkpoint--->controlFile
 
 WAL 规则只保证「日志先于数据落盘」。但这条规则本身挡不住**撕裂页**。
 
-数据页是 8KB（PG 默认 `BLCKSZ`，见 `configure.ac:253` 的 `blocksize=8`），
+数据页是 8KB（PG 默认 `BLCKSZ`，见 `configure.ac` 的 `blocksize=8`），
 而存储设备的原子写单位往往更小（4KB 扇区组、512B 扇区）。
 一次 8KB 的页写落到 4KB 粒度的设备上，就可能被拆成两次独立提交。
 第一次提交成功、第二次之前断电，磁盘上就留下一张**半新半旧**的页——
@@ -180,7 +180,7 @@ WAL 里记的是「第 3 行的新值 + 行头」。回放时把这行覆盖回�
 
 这个判定的核心是 `RedoRecPtr` —— 当前检查点的 redo 点，
 存在 `XLogCtl->Insert.RedoRecPtr` 里（结构定义见
-`src/backend/access/transam/xlog.c:431`）。
+`src/backend/access/transam/xlog.c:RedoRecPtr`）。
 
 `XLogRecordAssemble()` 逐个检查登记进来的 buffer，判断这一页要不要带镜像：
 
@@ -222,7 +222,7 @@ WAL 里记的是「第 3 行的新值 + 行头」。回放时把这行覆盖回�
 这段代码还顺手收集了 `fpw_lsn`——所有「没带镜像」的页里最小的页 LSN。
 它的用途在下一节讲。
 
-四个 `REGBUF_*` 标志定义在 `src/include/access/xloginsert.h:31`：
+四个 `REGBUF_*` 标志定义在 `src/include/access/xloginsert.h:REGBUF_FORCE_IMAGE`：
 `REGBUF_FORCE_IMAGE`（强制带镜像）、
 `REGBUF_NO_IMAGE`（禁止带镜像）、
 `REGBUF_WILL_INIT`（回放时要重新初始化该页，隐含 NO_IMAGE）、
@@ -313,7 +313,7 @@ WAL 里记的是「第 3 行的新值 + 行头」。回放时把这行覆盖回�
 所以读侧有两个不同的宏：
 `XLogRecHasBlockImage()`（记录里有镜像）与
 `XLogRecBlockImageApply()`（回放时要用它覆盖）。
-两者不等价，这是 `src/include/access/xlogreader.h:423` 起的定义。
+两者不等价，这是 `src/include/access/xlogreader.h:XLogRecHasBlockImage` 起的定义。
 
 ### 拼装期间状态变了怎么办：重试机制
 
@@ -344,13 +344,13 @@ WAL 里记的是「第 3 行的新值 + 行头」。回放时把这行覆盖回�
 这一行是**在线备份强制整页写**的落点：
 只要有备份在进行中，`full_page_writes` 就算关着也要写整页镜像。
 
-备份开始时的计数在 `src/backend/access/transam/xlog.c:8884`（`runningBackups++`），
-备份结束在 `src/backend/access/transam/xlog.c:9204`（`runningBackups--`）。
+备份开始时的计数在 `src/backend/access/transam/xlog.c:do_pg_backup_start`（`runningBackups++`），
+备份结束在 `src/backend/access/transam/xlog.c:do_pg_backup_stop`（`runningBackups--`）。
 那里明确注释了「必须持有全部插入锁，才能与 `XLogInsertRecord()` 正确互锁」。
 
 返回 `InvalidXLogRecPtr` 后，`XLogInsert()` 的
 `do { ... } while (EndPos == InvalidXLogRecPtr)` 循环
-（`src/backend/access/transam/xloginsert.c:504`）会重新拼装一次。
+（`src/backend/access/transam/xloginsert.c:XLogInsert`）会重新拼装一次。
 这正是 `fpw_lsn` 存在的意义——它告诉上层「这些页需要重新算」。
 
 ### 注册 buffer：XLogRegisterBuffer 与 XLogRegisterData
@@ -375,28 +375,28 @@ WAL 里记的是「第 3 行的新值 + 行头」。回放时把这行覆盖回�
 	regbuf->rdata_len = 0;
 ```
 
-`BufferGetTag()` 在 `src/backend/storage/buffer/bufmgr.c:4268`——
+`BufferGetTag()` 在 `src/backend/storage/buffer/bufmgr.c:BufferGetTag`——
 它从 buffer 描述符里取出 relfilelocator / fork 号 / 块号，
 **不持锁**（前提是调用方已经 pin 住 buffer）。
 
 这个 tag 就是恢复端「把镜像写回哪个文件的第几块」的依据。
 页面本体由 `BufferGetPage()` 拿到，就是共享缓冲区里那一页。
 
-调用方有责任先 `MarkBufferDirty()`（`src/backend/storage/buffer/bufmgr.c:2970`）
+调用方有责任先 `MarkBufferDirty()`（`src/backend/storage/buffer/bufmgr.c:MarkBufferDirty`）
 并持有排他锁——`XLogRegisterBuffer()` 里的断言
-（`src/backend/access/transam/xloginsert.c:261`）就是检查这个。
+（`src/backend/access/transam/xloginsert.c:XLogRegisterBuffer`）就是检查这个。
 不锁就注册，脏页可能被并发刷盘，WAL 记的就对不上了。
 
 页相关的增量数据用 `XLogRegisterBufData()` 挂，
 与页无关的主数据用 `XLogRegisterData()` 挂
-（实现见 `src/backend/access/transam/xloginsert.c:364`）。
+（实现见 `src/backend/access/transam/xloginsert.c:XLogRegisterData`）。
 两者的区别在于：主数据在回放时通过 `XLogRecGetData()` 取，
 块数据通过 `XLogRecGetBlockData()` 取。
 
 ### 恢复期怎么用镜像页修页
 
 回放时，redo 函数调 `XLogReadBufferForRedo()`
-（`src/backend/access/transam/xlogutils.c:303`）拿页。
+（`src/backend/access/transam/xlogutils.c:XLogReadBufferForRedo`）拿页。
 它返回四种结果之一：
 
 | 返回值 | 含义 |
@@ -437,7 +437,7 @@ WAL 里记的是「第 3 行的新值 + 行头」。回放时把这行覆盖回�
 先把这一页**清零**再写镜像。这正是整页写能救撕裂页的原因：
 撕裂页的残余内容被彻底抹掉，不会和新镜像混在一起。
 
-`RestoreBlockImage()` 在 `src/backend/access/transam/xlogreader.c:2080`，
+`RestoreBlockImage()` 在 `src/backend/access/transam/xlogreader.c:RestoreBlockImage`，
 它负责把镜像字节解回页面。它还要处理压缩过的镜像
 （`pglz` / `lz4` / `zstd` 三种，对应 `BKPIMAGE_COMPRESS_*` 标志）。
 
@@ -451,7 +451,7 @@ WAL 里记的是「第 3 行的新值 + 行头」。回放时把这行覆盖回�
 
 ### XLP_FIRST_IS_CONTRECORD 与 XLP_FIRST_IS_OVERWRITE_CONTRECORD
 
-这两个标志都定义在 `src/include/access/xlog_internal.h:73` 起的
+这两个标志都定义在 `src/include/access/xlog_internal.h:XLP_FIRST_IS_CONTRECORD` 起的
 页头标志位里，但含义完全不同：
 
 | 标志 | 值 | 含义 |
@@ -461,7 +461,7 @@ WAL 里记的是「第 3 行的新值 + 行头」。回放时把这行覆盖回�
 
 `XLP_FIRST_IS_CONTRECORD` 是正常机制。WAL 记录跨 `XLOG_BLCKSZ` 边界时，
 剩余部分落到下一页，新页头打上这个标志，`xlp_rem_len` 记剩余字节数。
-写侧的设置点在 `src/backend/access/transam/xlog.c:1278` 附近。
+写侧的设置点在 `src/backend/access/transam/xlog.c:CopyXLogRecordToWAL` 附近。
 读侧看到它，就知道这页不是新记录的开始。
 
 `XLP_FIRST_IS_OVERWRITE_CONTRECORD` 则是**恢复期的补救措施**。
@@ -470,7 +470,7 @@ WAL 里记的是「第 3 行的新值 + 行头」。回放时把这行覆盖回�
 
 PG 的处理办法是：在恢复结束时，往那个缺失的位置写一条
 `XLOG_OVERWRITE_CONTRECORD` 记录（`0xD0`，定义在
-`src/include/catalog/pg_control.h:81`），并在页头打上
+`src/include/catalog/pg_control.h:XLOG_OVERWRITE_CONTRECORD`），并在页头打上
 `XLP_FIRST_IS_OVERWRITE_CONTRECORD`。
 
 ```c
@@ -513,7 +513,7 @@ PG 的处理办法是：在恢复结束时，往那个缺失的位置写一条
 
 ### full_page_writes 开关
 
-这个 GUC 的定义在 `src/backend/utils/misc/guc_tables.c:1204`：
+这个 GUC 的定义在 `src/backend/utils/misc/guc_tables.c:ConfigureNamesBool`：
 
 ```c
 // src/backend/utils/misc/guc_tables.c:1203-1215
@@ -538,15 +538,15 @@ PG 的处理办法是：在恢复结束时，往那个缺失的位置写一条
 - 上下文是 `PGC_SIGHUP`——可以 `ALTER SYSTEM SET` 或 reload 改，
   但改完要等 SIGHUP 生效；
 - 改动的生效不是即时的。`UpdateFullPageWrites()`
-  （`src/backend/access/transam/xlog.c:8206`）会写一条
+  （`src/backend/access/transam/xlog.c:UpdateFullPageWrites`）会写一条
   `XLOG_FPW_CHANGE` 记录（`0x80`），
   好让归档恢复也知道这个状态。
 
 关掉它之后，恢复期是能识别的——
-`src/backend/access/transam/xlog.c:8978` 起的错误信息写着
+`src/backend/access/transam/xlog.c:do_pg_backup_start` 起的错误信息写着
 `WAL generated with "full_page_writes=off" was replayed`。
 
-还有一个相关开关 `wal_log_hints`（`src/backend/utils/misc/guc_tables.c:1218`）：
+还有一个相关开关 `wal_log_hints`（`src/backend/utils/misc/guc_tables.c:ConfigureNamesBool`）：
 即使不开校验和，也强制对 hint 位变化写整页镜像。
 它的定位不同——`full_page_writes` 防的是撕裂页，
 `wal_log_hints` 防的是 hint 位更新导致的页损坏。
@@ -559,7 +559,7 @@ NVMe 或带掉电保护写缓存的阵列上，这个风险确实低很多——
 所以这是一个**由硬件可靠性决定**的取舍，不是纯粹的保守/激进。
 
 **在线备份强制开启**：`runningBackups > 0` 时整页写是被强制的，
-`full_page_writes` 关不掉（`src/backend/access/transam/xlog.c:845`）。
+`full_page_writes` 关不掉（`src/backend/access/transam/xlog.c:XLogInsertRecord`）。
 这意味着备份期间的 WAL 量会明显上升，且这个上升是不可避免的。
 
 **压缩换 CPU**：`wal_compression`（PG 15 起支持 `pglz` / `lz4` / `zstd`）
@@ -571,7 +571,7 @@ NVMe 或带掉电保护写缓存的阵列上，这个风险确实低很多——
 发生得越频繁，整页镜像的数量就越多。`max_wal_size_mb` 和
 `checkpoint_timeout` 调小会推高 `wal_fpi`。
 
-`CalculateCheckpointSegments()`（`src/backend/access/transam/xlog.c:2170`）
+`CalculateCheckpointSegments()`（`src/backend/access/transam/xlog.c:CalculateCheckpointSegments`）
 里那句 `max_wal_size_mb / (1.0 + checkpoint_completion_target)`
 就是 PG 对这个放大效应的补偿——它故意让 WAL 提前消耗得更快，
 避免 WAL 目录爆掉。
@@ -586,8 +586,8 @@ NVMe 或带掉电保护写缓存的阵列上，这个风险确实低很多——
 #### 用 pg_waldump 看整页镜像
 
 `pg_waldump` 的 `-w/--fullpage` 参数专门筛出带整页镜像的记录
-（帮助文本在 `src/bin/pg_waldump/pg_waldump.c:781`，
-筛选逻辑在 `src/bin/pg_waldump/pg_waldump.c:1279`）：
+（帮助文本在 `src/bin/pg_waldump/pg_waldump.c:usage`，
+筛选逻辑在 `src/bin/pg_waldump/pg_waldump.c:main`）：
 
 ```shell
 # 先看 WAL 目录，确认段文件在
@@ -626,7 +626,7 @@ SHOW wal_log_hints;
 SHOW wal_compression;
 ```
 
-`pg_stat_wal` 的视图定义在 `src/backend/catalog/system_views.sql:1195`，
+`pg_stat_wal` 的视图定义在 `src/backend/catalog/system_views.sql`，
 底层是 `pg_stat_get_wal()`。
 
 #### 验证 GUC 改动确实生效
@@ -647,10 +647,10 @@ SHOW full_page_writes;
 
 关键在于 `fullPageWrites` 有**两份**：进程私有的 GUC 值，和
 `XLogCtl->Insert.fullPageWrites` 这个共享内存里的权威值。
-真正决定写不写整页的是后者（`src/backend/access/transam/xlog.c:845`）。
+真正决定写不写整页的是后者（`src/backend/access/transam/xlog.c:XLogInsertRecord`）。
 
 共享内存那份由 checkpointer 在启动或收到 SIGHUP 后更新
-（`src/backend/postmaster/checkpointer.c:1386` 的 `UpdateFullPageWrites()`，
+（`src/backend/postmaster/checkpointer.c:UpdateSharedMemoryConfig` 的 `UpdateFullPageWrites()`，
 它挂在 `UpdateSharedMemoryConfig()` 里）。
 所以 `SHOW full_page_writes` 显示 `off` 但 WAL 里仍有整页镜像，
 先别急着怀疑代码——看有没有真的 reload 过。
@@ -670,7 +670,7 @@ SHOW full_page_writes;
 
 **恢复时镜像覆盖会丢弃页上的 hint 位**。
 `RestoreBlockImage()` 覆盖整页后，页 LSN 被重设
-（`src/backend/access/transam/xlogutils.c:412`），
+（`src/backend/access/transam/xlogutils.c:XLogReadBufferForRedoExtended`），
 但之前积累的 hint 位优化成果也没了。
 这不影响正确性，只影响后续性能。
 

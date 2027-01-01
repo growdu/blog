@@ -72,7 +72,7 @@ rte_lcore_id(void)
 }
 ```
 
-`lib/eal/include/rte_lcore.h:83-87`（注释在 `:70-82`）。
+`lib/eal/include/rte_lcore.h:rte_lcore_id`（注释就在它上面）。
 
 **这是 per-lcore 变量**：每个线程一份，读它不花时间。
 实现是编译器扩展的线程局部存储：
@@ -82,7 +82,7 @@ rte_lcore_id(void)
 	__thread type per_lcore_##name
 ```
 
-`lib/eal/include/rte_per_lcore.h:33-34`。
+`lib/eal/include/rte_per_lcore.h:RTE_DEFINE_PER_LCORE`。
 
 > **为什么每个线程要一份 `_lcore_id`？**
 > 因为热路径上要反复问「我是谁」。如果每次都去查全局表，
@@ -100,7 +100,7 @@ enum rte_lcore_role_t {
 };
 ```
 
-`lib/eal/include/rte_lcore.h:33-37`。
+`lib/eal/include/rte_lcore.h:rte_lcore_role_t`。
 
 | 角色 | 含义 |
 | --- | --- |
@@ -125,9 +125,9 @@ elif max_lcores != 'default'
 endif
 ```
 
-`config/meson.build:428-448`。
+`config/meson.build:max_lcores`。
 
-x86 的默认值仍是 128（`config/x86/meson.build:25`），
+x86 的默认值仍是 128（`config/x86/meson.build:RTE_MAX_LCORE`），
 但可以用 `-Dmax_lcores=detect` 让它等于构建机的 CPU 数，
 也可以 `-Dmax_lcores=512` 手工指定。
 
@@ -150,7 +150,7 @@ x86 的默认值仍是 128（`config/x86/meson.build:25`），
 	     i = rte_get_next_lcore(i, 1, 0))
 ```
 
-`lib/eal/include/rte_lcore.h:241-252`。
+`lib/eal/include/rte_lcore.h:RTE_LCORE_FOREACH`。
 
 两者的区别只有一个参数：`skip_main`。
 `RTE_LCORE_FOREACH_WORKER` **跳过主线程所在的那个核**。
@@ -192,7 +192,7 @@ rte_eal_cpu_init(void)
 }
 ```
 
-`lib/eal/common/eal_common_lcore.c:163-247`（核心循环在 `:180-212`）。
+`lib/eal/common/eal_common_lcore.c:rte_eal_cpu_init`（核心循环在同一函数里）。
 
 三个动作：
 
@@ -211,7 +211,7 @@ rte_eal_cpu_init(void)
 	}
 ```
 
-`lib/eal/linux/eal.c:621`（`rte_eal_init` 从 `:566` 开始）。
+`lib/eal/linux/eal.c:rte_eal_init`。
 
 ## 15.4 `--lcores`：改映射的语法
 
@@ -234,7 +234,7 @@ rte_eal_cpu_init(void)
  */
 ```
 
-`lib/eal/common/eal_common_options.c:1355-1368`。
+`lib/eal/common/eal_common_options.c:eal_parse_lcores`。
 
 注释里的例子很说明问题：`--lcores` 描述的是**逻辑核到 CPU 集合的映射**，
 一个逻辑核可以对应多个物理 CPU（`0x41` = CPU 0 和 CPU 6），
@@ -259,15 +259,15 @@ eal_parse_lcores(const char *lcores)
 }
 ```
 
-`lib/eal/common/eal_common_options.c:1369-1399`（解析主循环从 `:1402` 开始）。
+`lib/eal/common/eal_common_options.c:eal_parse_lcores`（解析主循环在同一函数里）。
 
 注意解析的第一步是**把之前探测出来的映射全部清零** ——
 `--lcores` 一旦出现，就完全以它为准，不再用默认的 1:1 映射。
 
 > **`-c/--coremask` 已经废弃**：
 > `LIST_ARG("--coremask", "-c", "[Deprecated] Hexadecimal bitmask of cores to use", coremask)`
-> （`lib/eal/common/eal_option_list.h:39`）。
-> 现在用 `-l/--lcores`（`:45`）。老教程里 `-c 0xf` 的写法要改。
+> （`lib/eal/common/eal_option_list.h:coremask`）。
+> 现在用 `-l/--lcores`。老教程里 `-c 0xf` 的写法要改。
 
 ## 15.5 worker 线程是怎么起来的
 
@@ -293,12 +293,12 @@ eal_worker_thread_create(unsigned int lcore_id)
 }
 ```
 
-`lib/eal/linux/eal.c:518-561`。
+`lib/eal/linux/eal.c:eal_worker_thread_create`。
 
 两个细节：
 
 1. **线程栈默认从普通内存分**；只有开了 `--huge-worker-stack` 才从巨页分
-   （`OPT_STR_ARG("--huge-worker-stack", ...)`，`lib/eal/common/eal_option_list.h:86`），
+   （`OPT_STR_ARG("--huge-worker-stack", ...)`，`lib/eal/common/eal_option_list.h:huge_worker_stack`），
    而且分的时候按 `rte_lcore_to_socket_id(lcore_id)` 放在**本 NUMA 节点**上 ——
    栈在远端节点会导致每次调用碰一次跨 NUMA 访存。
 2. **每个 worker 一个 pthread**，入口参数就是它的 lcore id。
@@ -346,7 +346,7 @@ eal_thread_loop(void *arg)
 }
 ```
 
-`lib/eal/common/eal_common_thread.c:155-217`。
+`lib/eal/common/eal_common_thread.c:eal_thread_loop`。
 
 **这个循环是整章的核心**。worker 线程一生只做三件事：
 等命令 → 跑函数 → 等命令。它**从不返回**，也**从不自己找活干**。
@@ -395,17 +395,17 @@ eal_thread_loop(void *arg)
 	rte_eal_mp_wait_lcore();
 ```
 
-`lib/eal/linux/eal.c:862-898`。
+`lib/eal/linux/eal.c:rte_eal_init`。
 
 这段代码一次做完五件事：
 
-| 动作 | 位置 | 说明 |
-| --- | --- | --- |
-| 建两条管道 | `:868-871` | 每个 worker 一对 `pipe()`，主从各留一端 |
-| 置初始状态 | `:873` | `state = WAIT` —— worker 一上来就在等命令 |
-| 建线程 | `:876` | 见 15.5.1 |
-| 起名字 | `:881-885` | `dpdk-worker%d`，`ps -T` 能直接对上 lcore id |
-| **绑核** | `:887-888` | 主线程对 worker 的 tid 调 `pthread_setaffinity_np` |
+| 动作 | 说明 |
+| --- | --- |
+| 建两条管道 | 每个 worker 一对 `pipe()`，主从各留一端 |
+| 置初始状态 | `state = WAIT` —— worker 一上来就在等命令 |
+| 建线程 | 见 15.5.1 |
+| 起名字 | `dpdk-worker%d`，`ps -T` 能直接对上 lcore id |
+| **绑核** | 主线程对 worker 的 tid 调 `pthread_setaffinity_np` |
 
 绑核的落点是：
 
@@ -420,7 +420,7 @@ rte_thread_set_affinity_by_id(rte_thread_t thread_id,
 }
 ```
 
-`lib/eal/unix/rte_thread.c:405-412`。
+`lib/eal/unix/rte_thread.c:rte_thread_set_affinity_by_id`。
 
 > **为什么主线程能替 worker 绑核**：
 > `pthread_setaffinity_np` 接受的是**线程 id**，
@@ -440,7 +440,7 @@ rte_thread_set_affinity_by_id(rte_thread_t thread_id,
 		&lcore_config[config->main_lcore].cpuset);
 ```
 
-`lib/eal/linux/eal.c:848-855`。
+`lib/eal/linux/eal.c:rte_eal_init`。
 
 而 worker 线程自己的初始化只做「认领身份」：
 
@@ -460,14 +460,14 @@ __rte_thread_init(unsigned int lcore_id, rte_cpuset_t *cpuset)
 }
 ```
 
-`lib/eal/common/eal_common_thread.c:132-144`。
+`lib/eal/common/eal_common_thread.c:__rte_thread_init`。
 
-`thread_update_affinity()`（`:69-87`）把 NUMA id 和 cpuset 存进 TLS，
+`thread_update_affinity()`把 NUMA id 和 cpuset 存进 TLS，
 供 `rte_socket_id()`、`rte_thread_get_affinity()` 这类热路径 API 读取。
 
 > **最后那两句是本章的收尾**：
 > `rte_eal_mp_remote_launch(sync_func, NULL, SKIP_MAIN)` 往每个 worker 派一个
-> **空函数**（`sync_func` 在 `lib/eal/linux/eal.c:458`），
+> **空函数**（`sync_func` 在 `lib/eal/linux/eal.c:sync_func`），
 > 紧接着 `rte_eal_mp_wait_lcore()` 等它们都跑完。
 > 这是一次**握手**：从此以后主线程才知道「所有 worker 都活着且绑好了」，
 > 可以放心地把真活派下去。
@@ -485,7 +485,7 @@ enum rte_lcore_state_t {
 };
 ```
 
-`lib/eal/include/rte_launch.h:21-26`。
+`lib/eal/include/rte_launch.h:rte_lcore_state_t`。
 
 只有两个状态。约定是：
 
@@ -517,15 +517,15 @@ eal_thread_wake_worker(unsigned int worker_id)
 }
 ```
 
-`lib/eal/unix/eal_unix_thread.c:13-32`。
+`lib/eal/unix/eal_unix_thread.c:eal_thread_wake_worker`。
 
 每个 lcore 有**两条管道**（`struct lcore_config` 的 `pipe_main2worker` 与
-`pipe_worker2main`，`lib/eal/common/eal_private.h:26-27`）。
+`pipe_worker2main`，`lib/eal/common/eal_private.h:lcore_config`）。
 唤醒的过程是：
 
 1. 主线程往 `main2worker` **写 1 个字节**；
-2. worker 阻塞在 `read()` 上，被唤醒（`eal_thread_wait_command`，`:35-48`）；
-3. worker **回写 1 个字节**到 `worker2main`，表示「我醒了」（`eal_thread_ack_command`，`:51-64`）；
+2. worker 阻塞在 `read()` 上，被唤醒（`lib/eal/unix/eal_unix_thread.c:eal_thread_wait_command`）；
+3. worker **回写 1 个字节**到 `worker2main`，表示「我醒了」（`lib/eal/unix/eal_unix_thread.c:eal_thread_ack_command`）；
 4. 主线程 `read()` 到这个字节才返回。
 
 > **为什么用管道而不是信号量？**
@@ -564,7 +564,7 @@ finish:
 }
 ```
 
-`lib/eal/common/eal_common_launch.c:35-60`。
+`lib/eal/common/eal_common_launch.c:rte_eal_remote_launch`。
 
 **这里有两处内存序，值得单独看**：
 
@@ -573,8 +573,8 @@ finish:
 | 读 `state` | `acquire` | 保证看到主线程之前写的 `arg` |
 | 写 `f` | `release` | 保证 `f` 和 `arg` 对 worker 可见 |
 
-worker 那边是对称的：读 `f` 用 `acquire`（`eal_common_thread.c:191-193`），
-写 `state = WAIT` 用 `release`（`:209-210`）。
+worker 那边是对称的：读 `f` 用 `acquire`（`eal_common_thread.c:eal_thread_loop`），
+写 `state = WAIT` 用 `release`。
 
 > **一句话记住这个协议**：`state` 是**守卫变量**，
 > 所有跨线程的数据都靠它的 release/acquire 配对来保证可见性。
@@ -611,11 +611,11 @@ rte_eal_mp_remote_launch(int (*f)(void *), void *arg,
 }
 ```
 
-`lib/eal/common/eal_common_launch.c:67-92`。
+`lib/eal/common/eal_common_launch.c:rte_eal_mp_remote_launch`。
 
 **先全部检查，再全部派发** —— 这样不会出现「派了一半发现有 worker 不空闲」
-的半吊子状态。对应的等待接口是 `rte_eal_mp_wait_lcore()`（`:108-117`），
-它对每个 worker 调一次 `rte_eal_wait_lcore()`（`:19-28`），后者是**自旋等状态变回 WAIT**。
+的半吊子状态。对应的等待接口是 `rte_eal_mp_wait_lcore()`，
+它对每个 worker 调一次 `rte_eal_wait_lcore()`，后者是**自旋等状态变回 WAIT**。
 
 > **`rte_eal_launch()` 已经不存在了**。
 > 全树搜索零命中 —— 每一篇老教程里的
@@ -652,8 +652,8 @@ sequenceDiagram
 enum rte_proc_type_t rte_eal_process_type(void);
 ```
 
-`lib/eal/include/rte_eal.h:48`；命令行选项 `--proc-type=primary|secondary|auto`
-（`lib/eal/common/eal_option_list.h:62`）。
+`lib/eal/include/rte_eal.h:rte_proc_type_t`；命令行选项 `--proc-type=primary|secondary|auto`
+（`lib/eal/common/eal_option_list.h:proc_type`）。
 
 主进程负责**创建**网卡、队列、mempool 等资源；
 从进程通过共享内存**附着**到这些资源上。
@@ -695,7 +695,7 @@ rte_mp_channel_init(void)
 }
 ```
 
-`lib/eal/common/eal_common_proc.c:646-705`。
+`lib/eal/common/eal_common_proc.c:rte_mp_channel_init`。
 
 要点：
 
@@ -714,10 +714,10 @@ rte_mp_channel_init(void)
 	if (rte_mp_channel_init() < 0 && rte_errno != ENOTSUP) {
 ```
 
-`lib/eal/linux/eal.c:666-669`（注释在 `:666-667`）。
+`lib/eal/linux/eal.c:rte_eal_init`（注释在同一函数里）。
 
 > **顺序很重要**：多进程通道必须**先于总线扫描**初始化，
-> 因为 vdev 设备在 secondary 里要靠这个通道去 primary 要清单（14 章 `:485-506`）。
+> 因为 vdev 设备在 secondary 里要靠这个通道去 primary 要清单（14 章 `drivers/bus/vdev/vdev.c:vdev_scan`）。
 > 顺序反了，secondary 就看不到 primary 的 vdev。
 
 ## 15.8 非 EAL 线程：自己起的线程怎么算 lcore
@@ -752,7 +752,7 @@ rte_thread_register(void)
 }
 ```
 
-`lib/eal/common/eal_common_thread.c:353-384`。
+`lib/eal/common/eal_common_thread.c:rte_thread_register`。
 
 三个限制：
 
@@ -814,7 +814,7 @@ rte_thread_register(void)
 **校验办法**：`rte_thread_get_affinity()` 读出真实 cpuset，
 或者用 `--log-level=7` 看 EAL 启动日志里的
 `lcore %u is ready (tid=%zx;cpuset=[%s])`
-（`lib/eal/common/eal_common_thread.c:165-167`）。
+（`lib/eal/common/eal_common_thread.c:eal_thread_loop`）。
 
 ### 坑 3：还在用 `rte_eal_launch()`
 

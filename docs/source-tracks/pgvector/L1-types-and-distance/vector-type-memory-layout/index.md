@@ -66,7 +66,7 @@ description: "pgvector 的四种向量类型各自躺在什么字节上？本文
 
 ### 1.3.1 结构体与它的 8 字节头
 
-`src/vector.h:18-24`：
+`src/vector.h:Vector`：
 
 ```c
 typedef struct Vector
@@ -87,7 +87,7 @@ typedef struct Vector
 - `dim` 是 `int16`，因为维度上限 16000 用 16 位有符号整数装得下
   （32767 上限）。这一省直接省在**每一条记录**上。
 - `unused` 是 `int16` 的保留位，永远是 0。它存在的意义在
-  `src/vector.c:373-376`：二进制接收端会检查它：
+  `src/vector.c:vector_recv`：二进制接收端会检查它：
 
   ```c
   if (unused != 0)
@@ -102,7 +102,7 @@ typedef struct Vector
 
 ### 1.3.2 大小的计算：`offsetof` 而不是 `sizeof`
 
-`src/vector.h:13`：
+`src/vector.h:VECTOR_SIZE`：
 
 ```c
 #define VECTOR_SIZE(_dim)		add_size(offsetof(Vector, x), mul_size(sizeof(float), _dim))
@@ -122,7 +122,7 @@ typedef struct Vector
 而不是像 `+` 和 `*` 那样静默回绕。
 
 这不是小题大做：`mul_size(sizeof(float), dim)` 里 `dim` 来自用户输入，
-`vector_recv` 的 `dim` 也是从网络缓冲区里读出来的（`src/vector.c:367`）。
+`vector_recv` 的 `dim` 也是从网络缓冲区里读出来的（`src/vector.c:vector_recv`）。
 用普通乘法，一个恶意构造的 `dim` 就能让分配大小回绕成一个小数字，
 后面再往里写 64 KB——典型的整数溢出漏洞。
 
@@ -143,9 +143,9 @@ PostgreSQL 的 TOAST 阈值是约 2 KB，所以**满维度的向量一定会被 
 
 | 检查 | 位置 | 报什么错 |
 | --- | --- | --- |
-| `CheckDim(dim)` | `src/vector.c:90-101` | 少于 1 维 / 超过 16000 维 |
-| `CheckExpectedDim(typmod, dim)` | `src/vector.c:78-84` | 与列的类型修饰符不符 |
-| `CheckElement(value)` | `src/vector.c:107-118` | NaN / Inf |
+| `CheckDim(dim)` | `src/vector.c:CheckDim` | 少于 1 维 / 超过 16000 维 |
+| `CheckExpectedDim(typmod, dim)` | `src/vector.c:CheckExpectedDim` | 与列的类型修饰符不符 |
+| `CheckElement(value)` | `src/vector.c:CheckElement` | NaN / Inf |
 
 `CheckDim` 的两段报的是**不同的 SQLSTATE**：
 
@@ -200,7 +200,7 @@ CheckElement(float value)
 不是。`vector(3)` 和 `vector` 是**同一个类型**（`vector`），
 区别在**类型修饰符（typmod）**——一个附加在值上的 int32。
 
-`src/vector.c:326-352` 的 `vector_typmod_in` 把 typmod 数组解析成一个整数：
+`src/vector.c:vector_typmod_in` 的 `vector_typmod_in` 把 typmod 数组解析成一个整数：
 
 ```c
 tl = ArrayGetIntegerTypmods(ta, &n);
@@ -219,7 +219,7 @@ if (*tl > VECTOR_MAX_DIM)
 
 1. `vector_in`（文本输入）末尾调 `CheckExpectedDim(typmod, dim)`；
 2. `vector_recv`（二进制输入）同样调；
-3. `vector(PG_FUNCTION_ARGS)`（`src/vector.c:411-421`）——这是一个
+3. `vector(PG_FUNCTION_ARGS)`（`src/vector.c:vector`）——这是一个
    **cast 函数**，存在的唯一目的就是在 cast 时校验 typmod：
 
    ```c
@@ -241,10 +241,10 @@ if (*tl > VECTOR_MAX_DIM)
 
 ### 1.3.7 文本表示与二进制表示
 
-`vector` 的文本格式是 `[1,2,3]`。`src/vector.c:171-276` 的 `vector_in`
+`vector` 的文本格式是 `[1,2,3]`。`src/vector.c:vector_in` 的 `vector_in`
 逐字符解析。
 
-有一个细节是**为了正确性专门写的**（`src/vector.c:222-224`）：
+有一个细节是**为了正确性专门写的**（`src/vector.c:vector_in`）：
 
 ```c
 /* Use strtof like float4in to avoid a double-rounding problem */
@@ -260,7 +260,7 @@ val = strtof(pt, &stringEnd);
 `strtof` 直接解析到 float 精度，只舍入一次。
 PostgreSQL 的 `float4in` 用同样的做法，`vector` 跟着它对齐。
 
-`vector_out`（`src/vector.c:284-321`）反向输出，用的是
+`vector_out`（`src/vector.c:vector_out`）反向输出，用的是
 PostgreSQL 的 `float_to_shortest_decimal_bufn`——输出能**往返**的最短十进制表示。
 这段代码还专门算了缓冲区大小：
 
@@ -290,7 +290,7 @@ buf = (char *) palloc(add_size(mul_size(FLOAT_SHORTEST_DECIMAL_LEN, dim), 3));
 
 ### 1.4.1 结构体：与 `vector` 一模一样，只换了元素类型
 
-`src/halfvec.h:97-103`：
+`src/halfvec.h:HalfVector`：
 
 ```c
 typedef struct HalfVector
@@ -312,7 +312,7 @@ typedef struct HalfVector
 
 ### 1.4.2 `half` 到底是什么：一个宏，三个实现
 
-`src/halfvec.h:82-88`：
+`src/halfvec.h:half`：
 
 ```c
 #ifdef FLT16_SUPPORT
@@ -332,7 +332,7 @@ typedef struct HalfVector
 | **编译器原生 `_Float16`** | 支持 `__FLT16_MAX__` 且非 x86 分派 | `_Float16` | 编译器生成转换 |
 | **纯软件位运算** | 其它所有情况 | `uint16` | 手工搬位 |
 
-选择逻辑在 `src/halfvec.h:75-88`：
+选择逻辑在 `src/halfvec.h:F16C_SUPPORT`：
 
 ```c
 /* F16C has better performance than _Float16 (on x86-64) */
@@ -353,7 +353,7 @@ typedef struct HalfVector
 
 ### 1.4.3 纯软件位运算：手写 IEEE 754 半精度转换
 
-`src/halfutils.h:62-141` 的 `HalfToFloat4` 是最值得读的一段。
+`src/halfutils.h:HalfToFloat4` 的 `HalfToFloat4` 是最值得读的一段。
 在既没有 F16C 也没有 `_Float16` 的编译器上（比如老 MSVC），
 它手工把 16 位半精度扩展成 32 位单精度：
 
@@ -420,7 +420,7 @@ result |= mantissa << 13;
 3. **其它**：正规数，指数从 15 偏移到 127，尾数左移 13 位补进单精度的
    23 位尾数区。
 
-反向的 `Float4ToHalfUnchecked`（`src/halfutils.h:146-239`）
+反向的 `Float4ToHalfUnchecked`（`src/halfutils.h:Float4ToHalfUnchecked`）
 更复杂，因为它要处理**舍入**——尾数 13 位被砍掉的那些位要参与
 「逢入则舍」判断：
 
@@ -433,9 +433,9 @@ if (gr == 3 || (gr == 1 && s != 0))
 
 这段是**单精度转半精度的正确舍入**（round-to-nearest-even 的变体）。
 它还处理了溢出：舍入后如果指数超过 15，就变成 Inf
-（`src/halfutils.h:222-226`）。
+（`src/halfutils.h:Float4ToHalfUnchecked`）。
 
-而带检查的 `Float4ToHalf`（`src/halfutils.h:244-261`）多一步：
+而带检查的 `Float4ToHalf`（`src/halfutils.h:Float4ToHalf`）多一步：
 
 ```c
 half		result = Float4ToHalfUnchecked(num);
@@ -460,7 +460,7 @@ if (unlikely(HalfIsInf(result)) && !isinf(num))
 
 ### 1.4.4 `halfvec` 的输入路径与 `vector` 的一处差别
 
-`src/halfvec.c:239-245`：
+`src/halfvec.c:halfvec_in`：
 
 ```c
 x[dim] = Float4ToHalfUnchecked(val);
@@ -521,7 +521,7 @@ VarBit	   *InitBitVector(int dim);
 （`bit_in` / `bit_out`）、完整的类型修饰符处理。
 pgvector 只需要复用它。
 
-`InitBitVector`（`src/bitvec.c:16-28`）也简单：
+`InitBitVector`（`src/bitvec.c:InitBitVector`）也简单：
 
 ```c
 VarBit *
@@ -546,7 +546,7 @@ InitBitVector(int dim)
 
 ### 1.5.1 `vector` → `bit` 的量化：一位对应一个符号
 
-`src/vector.c:875-901` 的 `binary_quantize`：
+`src/vector.c:binary_quantize` 的 `binary_quantize`：
 
 ```c
 VarBit	   *result = InitBitVector(a->dim);
@@ -593,7 +593,7 @@ for (; i < a->dim; i++)
 
 ### 1.6.1 结构体
 
-`src/sparsevec.h:22-29`：
+`src/sparsevec.h:SparseVector`：
 
 ```c
 typedef struct SparseVector
@@ -620,7 +620,7 @@ typedef struct SparseVector
 
 ### 1.6.2 `SPARSEVEC_SIZE` 与 `SPARSEVEC_VALUES`：为什么值不跟在结构体里
 
-`src/sparsevec.h:33-47`：
+`src/sparsevec.h:SPARSEVEC_SIZE`：
 
 ```c
 static inline Size
@@ -659,7 +659,7 @@ SPARSEVEC_VALUES(SparseVector * x)
 两个循环各自连续访问，缓存友好。
 
 **为什么 `SPARSEVEC_VALUES` 必须是函数而不是宏？**
-文件里的注释说得很直接（`src/sparsevec.h:31`）：
+文件里的注释说得很直接（`src/sparsevec.h:SPARSEVEC_SIZE`）：
 
 ```c
 /* Use functions instead of macros to avoid double evaluation */
@@ -678,7 +678,7 @@ SPARSEVEC_VALUES(SparseVector * x)
 
 ### 1.6.3 三条入参不变量：排序、去重、丢弃零值
 
-`src/sparsevec.h:18-21` 的注释：
+`src/sparsevec.h:SparseVector` 的注释：
 
 ```c
 /*
@@ -687,7 +687,7 @@ SPARSEVEC_VALUES(SparseVector * x)
  */
 ```
 
-「always sorted」是一条硬不变量。`src/sparsevec.c:110-132` 的
+「always sorted」是一条硬不变量。`src/sparsevec.c:CheckIndex` 的
 `CheckIndex` 把它守住了：
 
 ```c
@@ -725,7 +725,7 @@ CheckIndex(int32 *indices, int i, int dim)
 **索引从 1 开始还是从 0 开始？**
 这里有一个**输入输出不对称**的设计，值得单独说：
 
-- **SQL 文本输入**（`src/sparsevec.c:342-343`）用 **1-based**：
+- **SQL 文本输入**（`src/sparsevec.c:sparsevec_in`）用 **1-based**：
 
   ```c
   /* Convert 1-based numbering (SQL) to 0-based (C) */
@@ -738,7 +738,7 @@ CheckIndex(int32 *indices, int i, int dim)
   /* Binary representation uses zero-based numbering for indices */
   ```
 
-  （`src/sparsevec.c:566` 与 `src/sparsevec.c:598`）
+  （`src/sparsevec.c:sparsevec_recv` 与 `src/sparsevec.c:sparsevec_send`）
 
 原因是 PostgreSQL 的**数组下标从 1 开始**，
 `sparsevec` 的文本形态长得像数组（`{1:1,3:2}/10`），
@@ -748,14 +748,14 @@ CheckIndex(int32 *indices, int i, int dim)
 
 ### 1.6.4 输入路径的三步走：解析 → 排序 → 计数
 
-`sparsevec_in`（`src/sparsevec.c:237-445`）是四种类型里最复杂的输入函数。
+`sparsevec_in`（`src/sparsevec.c:sparsevec_in`）是四种类型里最复杂的输入函数。
 文本形态是 `{1:1,3:2}/10`——花括号里是「索引:值」对，斜杠后面是总维度。
 
 流程分四步：
 
 **第一步：解析成临时数组。**
 `SparseInputElement` 是一个 `{index, value}` 对的临时结构，
-用**倍增**的方式增长（`src/sparsevec.c:279-283`）：
+用**倍增**的方式增长（`src/sparsevec.c:sparsevec_in`）：
 
 ```c
 /* Resize if needed */
@@ -768,7 +768,7 @@ if (elementsLength == elementsCapacity)
 
 注意 `mul_size(elementsCapacity, 2)` 也在做溢出检查。
 
-**第二步：`qsort` 按索引排序**（`src/sparsevec.c:409`）：
+**第二步：`qsort` 按索引排序**（`src/sparsevec.c:sparsevec_in`）：
 
 ```c
 qsort(elements, elementsLength, sizeof(SparseInputElement), CompareIndices);
@@ -777,7 +777,7 @@ qsort(elements, elementsLength, sizeof(SparseInputElement), CompareIndices);
 用户输入的 `{3:1,1:2}` 会被排成 `{1:2,3:1}`。
 **这是稀疏格式「有序」不变量的来源**——输入乱序没关系，进来时排好。
 
-**第三步：校验 + 数出 `nnz`**（`src/sparsevec.c:411-430`）：
+**第三步：校验 + 数出 `nnz`**（`src/sparsevec.c:sparsevec_in`）：
 
 ```c
 for (Size i = 0; i < elementsLength; i++)
@@ -798,7 +798,7 @@ for (Size i = 0; i < elementsLength; i++)
 注意 `nnz` 只数**非零值**。
 用户写 `{1:0}/10` 时，这个元素的 value 是 0，**不计入 nnz**。
 
-**第四步：只把非零项写进结果**（`src/sparsevec.c:431-442`）：
+**第四步：只把非零项写进结果**（`src/sparsevec.c:sparsevec_in`）：
 
 ```c
 result = InitSparseVector(dim, nnz);
@@ -826,7 +826,7 @@ FinishAppend(result, j);
 
 ### 1.6.5 `AppendElement` 与 `FinishAppend`：一道安全网
 
-`src/sparsevec.c:177-200`：
+`src/sparsevec.c:AppendElement`：
 
 ```c
 static inline void
@@ -872,7 +872,7 @@ if (checkZero && value == 0)
 
 ### 1.6.6 `CheckNnz`：三个上限
 
-`src/sparsevec.c:88-105`：
+`src/sparsevec.c:CheckNnz`：
 
 ```c
 static inline void
@@ -971,24 +971,24 @@ HEAD = `11d2b80`，核对时间：2026-12-04）：
 
 | 事实 | 出处 |
 | --- | --- |
-| `Vector` / `HalfVector` / `SparseVector` 结构体布局，`dim` 的位宽，`unused` 保留位 | `src/vector.h:18-24`、`src/halfvec.h:97-103`、`src/sparsevec.h:22-29` |
-| `VECTOR_MAX_DIM` = 16000、`HALFVEC_MAX_DIM` = 16000、`SPARSEVEC_MAX_DIM` = 1000000000、`SPARSEVEC_MAX_NNZ` = 16000 | `src/vector.h:11`、`src/halfvec.h:90`、`src/sparsevec.h:11-12` |
-| `VECTOR_SIZE` 用 `offsetof` + `add_size`/`mul_size` | `src/vector.h:13`、`src/sparsevec.h:33-41` |
-| `half` 的三条实现路径与选择顺序（F16C 优先于 `_Float16`） | `src/halfvec.h:75-88` |
-| `HalfToFloat4` 的 IEEE 754 位级展开（正规数 / 次正规数 / Inf / NaN） | `src/halfutils.h:62-141` |
-| `Float4ToHalfUnchecked` 的舍入与溢出处理 | `src/halfutils.h:146-239` |
-| `Float4ToHalf` 的越界错误消息（用最短十进制回显原值） | `src/halfutils.h:244-261` |
-| `CheckDim` / `CheckExpectedDim` / `CheckElement` 的报错与 SQLSTATE 区分 | `src/vector.c:65-118` |
-| `vector_in` 用 `strtof` 避免双重舍入 | `src/vector.c:220-224` |
-| `vector_out` 的缓冲区大小推导 | `src/vector.c:293-303` |
-| `unused != 0` 的二进制接收端校验 | `src/vector.c:373-376` |
-| `halfvec_in` 的两个越界分支（float4 溢出 / half 溢出） | `src/halfvec.c:239-245` |
-| `bit` 复用 `VarBit`，`InitBitVector` 用 `VARBITTOTALLEN` | `src/bitvec.h`、`src/bitvec.c:16-28` |
-| `binary_quantize` 的「正数记 1」规则与大端位序 | `src/vector.c:875-901` |
-| `SPARSEVEC_VALUES` 的指针算术与「用函数不用宏」的理由 | `src/sparsevec.h:31-47` |
-| `CheckIndex` 的三条不变量（不越界 / 严格升序 / 无重复） | `src/sparsevec.c:110-132` |
-| `sparsevec_in` 的解析 → `qsort` → 数 `nnz` → 只写非零项四步 | `src/sparsevec.c:237-445` |
-| SQL 文本 1-based 与内部 0-based 的转换点 | `src/sparsevec.c:342-343`、`src/sparsevec.c:566`、`src/sparsevec.c:598` |
-| `AppendElement` 的零值检查与 `FinishAppend` 的一致性断言 | `src/sparsevec.c:177-200` |
-| `CheckNnz` 的三个上限 | `src/sparsevec.c:88-105` |
+| `Vector` / `HalfVector` / `SparseVector` 结构体布局，`dim` 的位宽，`unused` 保留位 | `src/vector.h:Vector`、`src/halfvec.h:HalfVector`、`src/sparsevec.h:SparseVector` |
+| `VECTOR_MAX_DIM` = 16000、`HALFVEC_MAX_DIM` = 16000、`SPARSEVEC_MAX_DIM` = 1000000000、`SPARSEVEC_MAX_NNZ` = 16000 | `src/vector.h:VECTOR_MAX_DIM`、`src/halfvec.h:HALFVEC_MAX_DIM`、`src/sparsevec.h:SPARSEVEC_MAX_DIM` |
+| `VECTOR_SIZE` 用 `offsetof` + `add_size`/`mul_size` | `src/vector.h:VECTOR_SIZE`、`src/sparsevec.h:SPARSEVEC_SIZE` |
+| `half` 的三条实现路径与选择顺序（F16C 优先于 `_Float16`） | `src/halfvec.h:F16C_SUPPORT` |
+| `HalfToFloat4` 的 IEEE 754 位级展开（正规数 / 次正规数 / Inf / NaN） | `src/halfutils.h:HalfToFloat4` |
+| `Float4ToHalfUnchecked` 的舍入与溢出处理 | `src/halfutils.h:Float4ToHalfUnchecked` |
+| `Float4ToHalf` 的越界错误消息（用最短十进制回显原值） | `src/halfutils.h:Float4ToHalf` |
+| `CheckDim` / `CheckExpectedDim` / `CheckElement` 的报错与 SQLSTATE 区分 | `src/vector.c:CheckDim` |
+| `vector_in` 用 `strtof` 避免双重舍入 | `src/vector.c:vector_in` |
+| `vector_out` 的缓冲区大小推导 | `src/vector.c:vector_out` |
+| `unused != 0` 的二进制接收端校验 | `src/vector.c:vector_recv` |
+| `halfvec_in` 的两个越界分支（float4 溢出 / half 溢出） | `src/halfvec.c:halfvec_in` |
+| `bit` 复用 `VarBit`，`InitBitVector` 用 `VARBITTOTALLEN` | `src/bitvec.h`、`src/bitvec.c:InitBitVector` |
+| `binary_quantize` 的「正数记 1」规则与大端位序 | `src/vector.c:binary_quantize` |
+| `SPARSEVEC_VALUES` 的指针算术与「用函数不用宏」的理由 | `SPARSEVEC_SIZE` |
+| `CheckIndex` 的三条不变量（不越界 / 严格升序 / 无重复） | `src/sparsevec.c:CheckIndex` |
+| `sparsevec_in` 的解析 → `qsort` → 数 `nnz` → 只写非零项四步 | `src/sparsevec.c:sparsevec_in` |
+| SQL 文本 1-based 与内部 0-based 的转换点 | `sparsevec_in`、`src/sparsevec.c:sparsevec_recv`、`src/sparsevec.c:sparsevec_send` |
+| `AppendElement` 的零值检查与 `FinishAppend` 的一致性断言 | `src/sparsevec.c:AppendElement` |
+| `CheckNnz` 的三个上限 | `src/sparsevec.c:CheckNnz` |
 | 稀疏距离函数的签名与稠密版不同（收 `SparseVector *` 而非裸指针） | `src/sparseutils.h`、`src/vecutils.h` |

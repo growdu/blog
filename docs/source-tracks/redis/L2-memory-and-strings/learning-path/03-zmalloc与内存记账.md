@@ -23,7 +23,7 @@ description: "Redis 不直接用 malloc：zmalloc 用 PREFIX_SIZE 手写内存�
 > `git describe --tags` = `8.12-m02-int-184-gff28c55fc`，HEAD = `ff28c55f`，
 > 核对时间：2026-12-04。
 >
-> **版本号为什么是 `255.255.255`**：`src/version.h:1` 是 unstable 分支的占位符，
+> **版本号为什么是 `255.255.255`**：`src/version.h:REDIS_VERSION` 是 unstable 分支的占位符，
 > 真实发布号在切稳定分支时人工改写。认准 `git describe --tags` 的结果，
 > 别拿 `INFO` 里的 `redis_version` 当版本。
 
@@ -35,16 +35,16 @@ description: "Redis 不直接用 malloc：zmalloc 用 PREFIX_SIZE 手写内存�
 
 | 需求 | 直接用 malloc 会怎样 | zmalloc 的解法 | 代码位置 |
 | --- | --- | --- | --- |
-| **OOM 被统一接管** | `malloc` 失败返回 `NULL`，几百个分配点不可能各自处理一遍 | 失败时统一走函数指针 `zmalloc_oom_handler` | `src/zmalloc.c:235` |
-| **每个线程都能记账** | Redis 是多线程的，一个全局计数器意味着每次分配都抢一把锁 | 每个线程一个 slot，各写各的，读时才求和 | `src/zmalloc.c:100-116` |
-| **知道分配器实际占了多少** | 标准 C 的 `malloc` 不告诉你块的大小，但账本要跟 RSS 对得上 | 能问就问，不能问就自己塞一个头 | `src/zmalloc.c:42-51` |
+| **OOM 被统一接管** | `malloc` 失败返回 `NULL`，几百个分配点不可能各自处理一遍 | 失败时统一走函数指针 `zmalloc_oom_handler` | `src/zmalloc.c:zmalloc_oom_handler` |
+| **每个线程都能记账** | Redis 是多线程的，一个全局计数器意味着每次分配都抢一把锁 | 每个线程一个 slot，各写各的，读时才求和 | `src/zmalloc.c:used_memory` |
+| **知道分配器实际占了多少** | 标准 C 的 `malloc` 不告诉你块的大小，但账本要跟 RSS 对得上 | 能问就问，不能问就自己塞一个头 | `src/zmalloc.c:PREFIX_SIZE` |
 
 第三个需求是这一章的主角：`malloc(100)` 实际可能占 112 字节（jemalloc 的 size class）。
 Redis 的账本必须记**分配器真正占下的字节数**，否则 `INFO memory` 里的 `used_memory`
 和 `used_memory_rss` 之间会差出一个无法解释的窟窿。
 
 分工很干净：`src/zmalloc.h` 负责「选谁当分配器」（jemalloc / tcmalloc / macOS / libc）以及由此
-决定 `HAVE_MALLOC_SIZE` 是否成立（`src/zmalloc.h:21-77`）；`src/zmalloc.c` 负责「怎么分配、
+决定 `HAVE_MALLOC_SIZE` 是否成立（`src/zmalloc.h:HAVE_MALLOC_SIZE`）；`src/zmalloc.c` 负责「怎么分配、
 怎么记账、OOM 了怎么办」。
 
 ## 3.2 一层薄包装：zmalloc / ztrymalloc 与它们的 try 版本
@@ -95,12 +95,12 @@ void *ztryrealloc(void *ptr, size_t size) {
 
 | 普通版（失败 → OOM handler） | try 版（失败 → 返回 `NULL`） | 出处 |
 | --- | --- | --- |
-| `zmalloc` | `ztrymalloc` | `src/zmalloc.c:284-294` |
-| `zcalloc` | `ztrycalloc` | `src/zmalloc.c:430-440` |
-| `zrealloc` | `ztryrealloc` | `src/zmalloc.c:545-555` |
-| `zmalloc_usable` | `ztrymalloc_usable` | `src/zmalloc.c:273-307` |
+| `zmalloc` | `ztrymalloc` | `src/zmalloc.c:zmalloc` |
+| `zcalloc` | `ztrycalloc` | `src/zmalloc.c:zcalloc` |
+| `zrealloc` | `ztryrealloc` | `src/zmalloc.c:zrealloc` |
+| `zmalloc_usable` | `ztrymalloc_usable` | `src/zmalloc.c:ztrymalloc_usable` |
 
-`zcalloc_num`（`src/zmalloc.c:417-427`）还额外做了一次乘法溢出检查：`num > SIZE_MAX/size`
+`zcalloc_num`（`src/zmalloc.c:zcalloc_num`）还额外做了一次乘法溢出检查：`num > SIZE_MAX/size`
 时直接走 OOM handler —— 因为 `num*size` 回绕会得到一个「看起来很小」的数字。
 
 ## 3.3 PREFIX_SIZE：没有 malloc_usable_size 时，怎么记住这块内存多大
@@ -125,9 +125,9 @@ void *ztryrealloc(void *ptr, size_t size) {
 
 逐行看：
 
-- **42-43 行**：`HAVE_MALLOC_SIZE` 成立时前缀长度为 **0** —— 能直接问分配器要真实大小。
-- **44-51 行**：否则退回手工前缀。45 行的注释「Use at least 8 bytes alignment on all systems」
-  说明为什么要留这 8 字节：既放得下一个 `size_t`，又保证数据区 8 字节对齐。46-50 行里，
+- **`HAVE_MALLOC_SIZE` 成立的分支**：前缀长度为 **0** —— 能直接问分配器要真实大小。
+- **否则的分支**：退回手工前缀。注释「Use at least 8 bytes alignment on all systems」
+  说明为什么要留这 8 字节：既放得下一个 `size_t`，又保证数据区 8 字节对齐。两个分支里，
   32 位平台固定用 8 字节，64 位平台用 `sizeof(size_t)`，也是 8。
 
 真正把前缀写进去的地方，是 `ztrymalloc_usable_internal`：
@@ -170,7 +170,7 @@ static inline void *ztrymalloc_usable_internal(size_t size, size_t *usable) {
 | B | `HAVE_MALLOC_SIZE` | 是 | `zmalloc_size(ptr)` = 分配器实际占用 | 0 |
 | C | 都没有（libc 回退） | **否，右移 `PREFIX_SIZE`** | `size + PREFIX_SIZE` | 8 字节 |
 
-**分支 C 是全文最值得逐行读懂的一段**（`src/zmalloc.c:264-269`）。假设
+**分支 C 是全文最值得逐行读懂的一段**（`src/zmalloc.c:ztrymalloc_usable_internal`）。假设
 `PREFIX_SIZE = 8`，调用方要 100 字节：
 
 ```text
@@ -182,7 +182,7 @@ malloc 返回 ──▶ [ size_t 长度=100 ][ 数据区 100 字节 ][ 越界 ]
                              └── zmalloc 返回的指针 = malloc 返回的指针 + 8
 ```
 
-- **265 行** `size = MALLOC_MIN_SIZE(size);` —— 该宏定义在 `src/zmalloc.c:53-56`，
+- **265 行** `size = MALLOC_MIN_SIZE(size);` —— 该宏定义在 `src/zmalloc.c:MALLOC_MIN_SIZE`，
   作用是「大小为 0 时按 `sizeof(long)` 申请」，对齐 jemalloc 的行为。
 - **266 行** `*((size_t*)ptr) = size;` —— **把长度写在块的最前面 8 字节**，这是手写前缀机制的全部。
 - **267 行** `update_zmalloc_stat_alloc(size+PREFIX_SIZE);` —— 记账时**把前缀也算进去**，
@@ -216,9 +216,9 @@ void zfree(void *ptr) {
 }
 ```
 
-`src/zmalloc.c:597` 是 269 行的镜像：分配时右移，释放时左移，`update_zmalloc_stat_free`
+`src/zmalloc.c:zfree` 是 269 行的镜像：分配时右移，释放时左移，`update_zmalloc_stat_free`
 与分配时的 `update_zmalloc_stat_alloc` 严格对账。没有 `HAVE_MALLOC_SIZE` 时，
-`zmalloc_size`（`src/zmalloc.c:574-583`）也要靠这个头：退到 `ptr-PREFIX_SIZE` 读出长度，
+`zmalloc_size`（`src/zmalloc.c:zmalloc_size`）也要靠这个头：退到 `ptr-PREFIX_SIZE` 读出长度，
 再加回 `PREFIX_SIZE` 得到「含头」的总占用。
 
 ## 3.4 HAVE_MALLOC_SIZE：jemalloc / tcmalloc / glibc / macOS 的差别
@@ -246,7 +246,7 @@ void zfree(void *ptr) {
 #endif
 ```
 
-tcmalloc 分支（`src/zmalloc.h:21-29`）与 jemalloc 完全同构，只是 `zmalloc_size`
+tcmalloc 分支（`src/zmalloc.h:ZMALLOC_LIB`）与 jemalloc 完全同构，只是 `zmalloc_size`
 换成 `tc_malloc_size(p)`。没被这三个分支命中的，走 libc：
 
 ```c
@@ -276,27 +276,27 @@ tcmalloc 分支（`src/zmalloc.h:21-29`）与 jemalloc 完全同构，只是 `zm
 #endif
 ```
 
-`src/zmalloc.h:58-61` 的条件说明：glibc / FreeBSD / DragonFly / Haiku 这四种 libc
+`src/zmalloc.h:HAVE_MALLOC_SIZE` 的条件说明：glibc / FreeBSD / DragonFly / Haiku 这四种 libc
 自带 `malloc_usable_size()`，直接用；`NO_MALLOC_USABLE_SIZE` 可强制关掉它，
 `USE_MALLOC_USABLE_SIZE` 可强制打开它。
 
 | 平台 / 分配器 | `HAVE_MALLOC_SIZE` | `zmalloc_size(p)` 等价于 | `PREFIX_SIZE` | 出处 |
 | --- | --- | --- | --- | --- |
-| tcmalloc | 1 | `tc_malloc_size(p)` | 0 | `src/zmalloc.h:21-29` |
-| jemalloc | 1 | `je_malloc_usable_size(p)` | 0 | `src/zmalloc.h:31-39` |
-| macOS | 1 | `malloc_size(p)` | 0 | `src/zmalloc.h:41-45` |
-| glibc / FreeBSD / DragonFly / Haiku | 1 | `malloc_usable_size(p)` | 0 | `src/zmalloc.h:55-77` |
-| 其它 libc（无 `malloc_usable_size`） | 0 | 手工前缀兜底 | 8 | `src/zmalloc.c:574-583` |
+| tcmalloc | 1 | `tc_malloc_size(p)` | 0 | `src/zmalloc.h:ZMALLOC_LIB` |
+| jemalloc | 1 | `je_malloc_usable_size(p)` | 0 | 同上 |
+| macOS | 1 | `malloc_size(p)` | 0 | `src/zmalloc.h:HAVE_MALLOC_SIZE` |
+| glibc / FreeBSD / DragonFly / Haiku | 1 | `malloc_usable_size(p)` | 0 | `src/zmalloc.h:zmalloc_size` |
+| 其它 libc（无 `malloc_usable_size`） | 0 | 手工前缀兜底 | 8 | `src/zmalloc.c:zmalloc_size` |
 
-**结论**：Linux 上用默认构建（`src/Makefile:84` 把 `MALLOC` 设成 `jemalloc`），
+**结论**：Linux 上用默认构建（`src/Makefile:MALLOC` 把 `MALLOC` 设成 `jemalloc`），
 `HAVE_MALLOC_SIZE` 成立，`PREFIX_SIZE` 为 0，**没有手写内存头**。此时 `used_memory`
 记的是**分配器实际占用的字节数**，不是调用方的请求量 —— 这直接解释了一个常见现象：
 **你申请 1KB，`used_memory` 涨了 1.2KB**，因为 jemalloc 的 size class 把 1KB 请求
 归到更大的桶里（如 1280 字节），`je_malloc_usable_size` 告诉 Redis 真实占用是 1280。
 
-Linux 上还有一条更细的路径：`HAVE_ALLOC_WITH_USIZE`（`src/zmalloc.h:89-91`，需要 Redis 定制版
+Linux 上还有一条更细的路径：`HAVE_ALLOC_WITH_USIZE`（`src/zmalloc.h:HAVE_ALLOC_WITH_USIZE`，需要 Redis 定制版
 jemalloc 的 `JEMALLOC_ALLOC_WITH_USIZE` 编译开关）—— 开启后分配器在分配时就把 usable size
-一起返回，比事后查询更快，见 `src/zmalloc.c:249-258` 的分支 A。
+一起返回，比事后查询更快，见 `src/zmalloc.c:ztrymalloc_usable_internal` 的分支 A。
 
 ## 3.5 used_memory 是怎么记出来的
 
@@ -325,9 +325,9 @@ static redisAtomic time_t zmalloc_peak_time = 0;
 static __thread long my_thread_index = -1;
 ```
 
-- **100-103 行**：前 8 个线程（主线程 + IO 线程）各占一个**独占** slot，超出的落到
+- **`DEDICATED_ENTRIES` / `SHARED_ENTRIES`**：前 8 个线程（主线程 + IO 线程）各占一个**独占** slot，超出的落到
   8 个**共享** slot 里按线程号取模复用；总共 16 格。
-- **109 行** 的 `padding` 把每个 entry 撑到 `CACHE_LINE_SIZE`（`src/config.h:38-44`），
+- **109 行** 的 `padding` 把每个 entry 撑到 `CACHE_LINE_SIZE`（`src/config.h:CACHE_LINE_SIZE`），
   **112 行** 又用 `aligned(CACHE_LINE_SIZE)` 保证整张表按缓存行对齐 —— 避免 false sharing。
 - **116 行** `__thread long my_thread_index = -1;` —— 每个线程用 TLS 记住自己的槽位，
   `-1` 表示「还没分配过」。
@@ -350,17 +350,17 @@ static inline void update_zmalloc_stat_alloc(long long bytes_delta) {
     if (unlikely(thread_used - thread_last_peak_check_used > PEAK_CHECK_THRESHOLD)) {
 ```
 
-三件事：**182 行** `init_my_thread_index()` 给线程领槽位（`src/zmalloc.c:118-130`，
+三件事：**182 行** `init_my_thread_index()` 给线程领槽位（`src/zmalloc.c:init_my_thread_index`，
 序号小于 8 进独占段，否则按 `idx & SHARED_ENTRIES_MASK` 进共享段）；
 **185 行** 往自己那格加字节数；**192 行** 是**节流** —— 只有本线程的累计计数比上次检查时
-涨过 `PEAK_CHECK_THRESHOLD`（100KB，`src/zmalloc.c:104`）才去做一次全局快照 + CAS
-发布峰值（`src/zmalloc.c:193-220`），否则每分配 1 字节就要遍历 16 个 slot 求和。
+涨过 `PEAK_CHECK_THRESHOLD`（100KB，`src/zmalloc.c:PEAK_CHECK_THRESHOLD`）才去做一次全局快照 + CAS
+发布峰值（`src/zmalloc.c:update_zmalloc_stat_alloc`），否则每分配 1 字节就要遍历 16 个 slot 求和。
 
-第 2 步的原子操作分两种（`src/zmalloc.c:168-179`）：
+第 2 步的原子操作分两种（`src/zmalloc.c:update_used_memory_entry`）：
 
 | slot 类型 | 原子操作 | 代价 |
 | --- | --- | --- |
-| 独占（`my_thread_index < 8`） | `atomicIncrGetSingleWriter` —— 普通 load + add + store，**没有 `lock` 前缀** | 约 20–40 周期降到约 2–3 周期（`src/atomicvar.h:205-221`） |
+| 独占（`my_thread_index < 8`） | `atomicIncrGetSingleWriter` —— 普通 load + add + store，**没有 `lock` 前缀** | 约 20–40 周期降到约 2–3 周期（`src/atomicvar.h:atomicIncrGetSingleWriter`） |
 | 共享（溢出线程） | `atomicIncrGet` —— 完整的 read-modify-write | 贵，但溢出线程是少数 |
 
 **这就是「为什么要 per-thread slot」的答案**：分配是热路径上的高频操作，每次都去改一个
@@ -388,7 +388,7 @@ size_t zmalloc_used_memory(void) {
 ```
 
 读取的代价是 O(线程数)，最多 16 次原子读（`num_active_threads` 被 `MAX_ENTRIES` 夹住）。
-这个值就是 `INFO memory` 里的 `used_memory`（`src/server.c:6897` 取值，`src/server.c:6921` 输出）。
+这个值就是 `INFO memory` 里的 `used_memory`（`genRedisInfoString()` 取值，`src/server.c:genRedisInfoString` 输出）。
 
 ## 3.6 OOM 来了怎么办
 
@@ -409,7 +409,7 @@ static void (*zmalloc_oom_handler)(size_t) = zmalloc_default_oom;
 ```
 
 打印一行到 stderr，然后 `abort()`。`zmalloc_oom_handler` 是一个**函数指针**，初值指向
-这个默认实现；`zmalloc_set_oom_handler()`（`src/zmalloc.c:685-687`）可以换掉它。
+这个默认实现；`zmalloc_set_oom_handler()`（`src/zmalloc.c:zmalloc_set_oom_handler`）可以换掉它。
 Redis 启动时确实换掉了：
 
 ```c
@@ -422,24 +422,24 @@ void redisOutOfMemoryHandler(size_t allocation_size) {
 }
 ```
 
-注册点在 `main()` 里很靠前的位置 —— `src/server.c:8534`：
-`zmalloc_set_oom_handler(redisOutOfMemoryHandler);`。这一行紧跟在 `tzset()` 后面
-（`src/server.c:8533`），比任何子系统初始化都早，所以**整个进程生命周期里发生的
+注册点在 `main()` 里很靠前的位置 —— `src/server.c:main`：
+`zmalloc_set_oom_handler(redisOutOfMemoryHandler);`。这一行紧跟在 `tzset()` 后面，
+比任何子系统初始化都早，所以**整个进程生命周期里发生的
 第一次分配失败，都会被它接管**。
 
-`serverPanic` 是个宏（`src/server.h:883`）：
+`serverPanic` 是个宏（`src/server.h:serverPanic`）：
 
 ```c
 #define serverPanic(...) _serverPanic(__FILE__,__LINE__,__VA_ARGS__),redis_unreachable()
 ```
 
-真正的实现是 `src/debug.c:1598-1622` 的 `_serverPanic()`：打一条 `Guru Meditation` 日志，
+真正的实现是 `src/debug.c:_serverPanic` 的 `_serverPanic()`：打一条 `Guru Meditation` 日志，
 然后（若 `server.crashlog_enabled`）打印栈回溯和 crash report，最后终止进程。
 
 | | `zmalloc_default_oom` | `redisOutOfMemoryHandler` |
 | --- | --- | --- |
 | 走日志系统吗 | 否，直接 `fprintf(stderr, ...)` | 是，`serverLog(LL_WARNING, ...)` 进 Redis 日志文件 |
-| 打栈回溯 / crash report 吗 | 否 | 是（`src/debug.c:1610-1617`，受 `server.crashlog_enabled` 控制） |
+| 打栈回溯 / crash report 吗 | 否 | 是（`src/debug.c:_serverPanic`，受 `server.crashlog_enabled` 控制） |
 | 怎么结束 | `abort()` | `serverPanic` → `bugReportEnd()` |
 | 用在哪 | 单元测试、独立工具等没装 handler 的场合 | Redis 主进程 |
 
@@ -455,8 +455,8 @@ void redisOutOfMemoryHandler(size_t allocation_size) {
 
 | 字段 | 来源 | 含义 |
 | --- | --- | --- |
-| `used_memory` | `zmalloc_used_memory()`（`src/server.c:6897` → `src/zmalloc.c:658`） | Redis **自己分配器账本**上的字节数 |
-| `used_memory_rss` | `server.cron_malloc_stats.process_rss`（`src/server.c:6923`）← `zmalloc_get_rss()`（`src/zmalloc.c:774`） | 操作系统看到的**进程常驻集**大小 |
+| `used_memory` | `zmalloc_used_memory()`（`src/server.c:genRedisInfoString` → `src/zmalloc.c:zmalloc_used_memory`） | Redis **自己分配器账本**上的字节数 |
+| `used_memory_rss` | `server.cron_malloc_stats.process_rss`（`genRedisInfoString`）← `zmalloc_get_rss()`（`src/zmalloc.c:zmalloc_get_rss`） | 操作系统看到的**进程常驻集**大小 |
 
 Linux 上 RSS 的取法：
 
@@ -474,9 +474,9 @@ size_t zmalloc_get_rss(void) {
 }
 ```
 
-`HAVE_PROC_STAT` 定义在 `src/config.h:47-48`。`/proc/self/stat` 的第 24 个字段是 `rss`，
+`HAVE_PROC_STAT` 定义在 `src/config.h:HAVE_PROC_STAT`。`/proc/self/stat` 的第 24 个字段是 `rss`，
 单位是**页**；778 行的注释写明了这一点，780 行乘上页大小换算成字节。macOS 走
-`HAVE_TASKINFO` 分支（`src/zmalloc.c:783-799`）。采样时机在 `cronUpdateMemoryStats()`：
+`HAVE_TASKINFO` 分支（`src/zmalloc.c:zmalloc_get_rss`）。采样时机在 `cronUpdateMemoryStats()`：
 
 ```c
 // src/server.c:1531-1540
@@ -492,9 +492,9 @@ void cronUpdateMemoryStats(void) {
         server.cron_malloc_stats.zmalloc_used = zmalloc_used_memory();
 ```
 
-`run_with_period(100)` 定义在 `src/server.h:878`，展开成 `_run_with_period`
-（`src/server.h:873`）：**每 100 毫秒采一次**（`server.hz` 默认 10，即每 10 个 cron tick）。
-1537-1538 行的注释点出了为什么要同时采两个数 —— 碎片率是两个数相除，取自不同时刻，
+`run_with_period(100)` 定义在 `src/server.h:run_with_period`，展开成 `_run_with_period`
+（`src/server.h:_run_with_period`）：**每 100 毫秒采一次**（`server.hz` 默认 10，即每 10 个 cron tick）。
+`cronUpdateMemoryStats()`（`src/server.c:cronUpdateMemoryStats`）里采两个数之前的注释点出了为什么要同时采两个数 —— 碎片率是两个数相除，取自不同时刻，
 比值就没意义了。
 
 **两个数字不等是正常的**，原因有好几个：
@@ -508,14 +508,14 @@ void cronUpdateMemoryStats(void) {
 
 反过来也可能 `used_memory > used_memory_rss`：刚分配、还没碰过的页是惰性的，
 还没被真正读入物理内存。这个差值就是 `mem_fragmentation_ratio`
-（`src/object.c:1459-1460`：`process_rss / cron_malloc_stats.zmalloc_used`）。
+（`src/object.c:getMemoryOverheadData`：`process_rss / cron_malloc_stats.zmalloc_used`）。
 
 ## 3.8 dataset 是怎么算出来的
 
 这一节回答：**`used_memory_dataset` 到底减掉了哪些东西？**
 
 `used_memory` 是「我一共分配了多少」，`used_memory_dataset` 是「其中有多少是**用户数据**」，
-两者之差就是 Redis 自己的开销。算法在 `getMemoryOverheadData()`（`src/object.c:1449-1620`）：
+两者之差就是 Redis 自己的开销。算法在 `getMemoryOverheadData()`（`src/object.c:getMemoryOverheadData`）：
 先把所有开销项累加进 `mem_total`，最后一步才算差。
 
 ```c
@@ -537,7 +537,7 @@ void cronUpdateMemoryStats(void) {
 ```
 
 **1608 行就是 `used_memory_dataset` 的确切算法**：`dataset = max(zmalloc_used − mem_total, 0)`。
-`zmalloc_used` 取自 `src/object.c:1453`（`zmalloc_used_memory()`），
+`zmalloc_used` 取自 `src/object.c:getMemoryOverheadData`（`zmalloc_used_memory()`），
 `mem_total` 是下面这张表里的总和。逐 db 的那部分是开销的大头：
 
 ```c
@@ -562,26 +562,26 @@ void cronUpdateMemoryStats(void) {
         mem_total+=mem;
 ```
 
-注意 1575-1576 行：`kvstoreMemUsage(db->keys) + keyscount * sizeof(robj)` ——
+注意 `getMemoryOverheadData()` 里这一行（`src/object.c:getMemoryOverheadData`）：`kvstoreMemUsage(db->keys) + keyscount * sizeof(robj)` ——
 **键值对容器本身 + 每个键对应的 `robj` 对象头**都算开销，不算 dataset。只有 `robj` 里
 `ptr` 指向的那个真正的值（sds、listpack、skiplist……）才是 dataset。哈希表自己的 LUT
-与 rehash 开销另外累加（`src/object.c:1593-1601`），blessed 索引也算开销
-（`src/object.c:1584-1589`）。
+与 rehash 开销另外累加，blessed 索引也算开销——下表是完整清单。
+
 
 | 开销项 | 计入 `mem_total` 的位置 |
 | --- | --- |
-| 启动基线 `server.initial_memory_usage` | `src/object.c:1481` |
-| 复制积压缓冲区（backlog + replica 各自的份额） | `src/object.c:1487-1521` |
-| 客户端内存（含共享/非共享修正） | `src/object.c:1530-1534` |
-| cluster link 内存 | `src/object.c:1536-1537` |
-| AOF 写缓冲 `server.aof_buf` | `src/object.c:1539-1544` |
-| Lua / Functions 的引擎与 VM | `src/object.c:1546-1554` |
-| 集群槽位迁移缓冲 | `src/object.c:1560-1563` |
-| 逐 db 的 kvstore + `robj` 头 + expires + blessed 索引 | `src/object.c:1565-1591` |
-| 哈希表 LUT 与 rehash 开销、hotkeys 统计结构 | `src/object.c:1593-1605` |
+| 启动基线 `server.initial_memory_usage` | `src/object.c:getMemoryOverheadData` |
+| 复制积压缓冲区（backlog + replica 各自的份额） | 同上 |
+| 客户端内存（含共享/非共享修正） | 同上 |
+| cluster link 内存 | 同上 |
+| AOF 写缓冲 `server.aof_buf` | 同上 |
+| Lua / Functions 的引擎与 VM | 同上 |
+| 集群槽位迁移缓冲 | 同上 |
+| 逐 db 的 kvstore + `robj` 头 + expires + blessed 索引 | 同上 |
+| 哈希表 LUT 与 rehash 开销、hotkeys 统计结构 | 同上 |
 
-对应的 INFO 字段：`used_memory_overhead` 是 `mh->overhead_total`（`src/server.c:6929`），
-`used_memory_dataset` 是 `mh->dataset`（`src/server.c:6931`）。1613-1616 行还有个细节：
+对应的 INFO 字段：`used_memory_overhead` 是 `mh->overhead_total`，
+`used_memory_dataset` 是 `mh->dataset`（都在 `genRedisInfoString()` 的 memory 段，`src/server.c:genRedisInfoString`）。同一处还有个细节：
 `dataset_perc` 的分母是 `zmalloc_used − startup_allocated`（扣掉启动基线）——
 启动时那堆固定结构不算用户数据，留着会稀释百分比。
 
@@ -589,33 +589,33 @@ void cronUpdateMemoryStats(void) {
 
 | 结论 | 出处 |
 | --- | --- |
-| `zmalloc` = 一层薄包装 + 全局 OOM handler；try 版失败返回 `NULL` | `src/zmalloc.c:283-294` |
-| 没有 `malloc_usable_size` 时，Redis 在每块分配前手写 8 字节长度头 | `src/zmalloc.c:42-51` |
-| 手写前缀路径下，返回给调用者的指针右移 `PREFIX_SIZE`，记账用 `size+PREFIX_SIZE` | `src/zmalloc.c:265-269` |
-| 有 `HAVE_MALLOC_SIZE` 时前缀为 0，`used_memory` 记的是分配器实际占用 | `src/zmalloc.h:21-77` |
-| `zmalloc_used_memory()` 遍历 slot 求和，最多 16 格 | `src/zmalloc.c:658-671` |
-| 记账用 per-thread slot：8 个独占 + 8 个共享，独占槽无锁写 | `src/zmalloc.c:100-116` |
-| OOM 由 `redisOutOfMemoryHandler` → `serverPanic` 接管，Redis 宁可停机也不写坏数据 | `src/server.c:8249-8254` |
-| `used_memory_dataset` = 总分配量 − 各项 overhead 之和 | `src/object.c:1607-1608` |
+| `zmalloc` = 一层薄包装 + 全局 OOM handler；try 版失败返回 `NULL` | `src/zmalloc.c:zmalloc` |
+| 没有 `malloc_usable_size` 时，Redis 在每块分配前手写 8 字节长度头 | `src/zmalloc.c:PREFIX_SIZE` |
+| 手写前缀路径下，返回给调用者的指针右移 `PREFIX_SIZE`，记账用 `size+PREFIX_SIZE` | `src/zmalloc.c:ztrymalloc_usable_internal` |
+| 有 `HAVE_MALLOC_SIZE` 时前缀为 0，`used_memory` 记的是分配器实际占用 | `src/zmalloc.h:ZMALLOC_LIB` |
+| `zmalloc_used_memory()` 遍历 slot 求和，最多 16 格 | `src/zmalloc.c:zmalloc_used_memory` |
+| 记账用 per-thread slot：8 个独占 + 8 个共享，独占槽无锁写 | `src/zmalloc.c:used_memory` |
+| OOM 由 `redisOutOfMemoryHandler` → `serverPanic` 接管，Redis 宁可停机也不写坏数据 | `src/server.c:redisOutOfMemoryHandler` |
+| `used_memory_dataset` = 总分配量 − 各项 overhead 之和 | `src/object.c:getMemoryOverheadData` |
 
 ## 3.10 本章要点回顾
 
 ### 关键要点
 
 1. **Redis 不直接用 `malloc`，是因为要统一接管 OOM、要多线程无锁记账、还要知道分配器的真实占用** —— 分别由 `zmalloc_oom_handler`、per-thread slot 表、`zmalloc_size` 提供。
-2. **`PREFIX_SIZE` 是「每块分配前面手写的长度头」的大小**：有 `HAVE_MALLOC_SIZE` 时为 0，否则是 8 字节（`src/zmalloc.c:42-51`）。
-3. **手工前缀路径下，分配函数返回的指针比 `malloc` 返回的右移了 `PREFIX_SIZE`，记账时却把前缀算在内** —— 这是「申请 100 字节、账上加 108」的原因（`src/zmalloc.c:265-269`）。
-4. **`HAVE_MALLOC_SIZE` 在 jemalloc / tcmalloc / macOS / glibc 上都成立**，此时 `used_memory` 记的是分配器实际占用而不是请求量，所以申请 1KB 涨 1.2KB 是正常现象（`src/zmalloc.h:21-77`）。
-5. **记账是 per-thread slot 的**：前 8 个线程各占一格用无锁写，超出的落到 8 个共享格用原子 RMW，读的时候才遍历求和（`src/zmalloc.c:100-116`、`src/zmalloc.c:658-671`）。
-6. **峰值检查是节流的**：本线程累计涨过 100KB 才做一次全局快照并用 CAS 发布峰值（`src/zmalloc.c:104`、`src/zmalloc.c:192-219`）。
-7. **OOM 时 Redis 调 `serverPanic` 而不是继续跑** —— 它宁可整个进程停机，也不肯在内存耗尽时写坏数据（`src/server.c:8249-8254`、`src/server.c:8534`）。
-8. **`used_memory` 与 `used_memory_rss` 本来就不该相等**：前者是分配器账本，后者是 `/proc/self/stat` 第 24 字段，碎片、arenas、Lua 内存、COW 都会造成差异（`src/zmalloc.c:773-782`）。
-9. **`used_memory_dataset = 总分配量 − 各项 overhead 之和**（`src/object.c:1608`），overhead 包含客户端、复制积压、AOF 缓冲、Lua VM 以及逐 db 的 kvstore 与 `robj` 头。
+2. **`PREFIX_SIZE` 是「每块分配前面手写的长度头」的大小**：有 `HAVE_MALLOC_SIZE` 时为 0，否则是 8 字节（`src/zmalloc.c:PREFIX_SIZE`）。
+3. **手工前缀路径下，分配函数返回的指针比 `malloc` 返回的右移了 `PREFIX_SIZE`，记账时却把前缀算在内** —— 这是「申请 100 字节、账上加 108」的原因（`src/zmalloc.c:ztrymalloc_usable_internal`）。
+4. **`HAVE_MALLOC_SIZE` 在 jemalloc / tcmalloc / macOS / glibc 上都成立**，此时 `used_memory` 记的是分配器实际占用而不是请求量，所以申请 1KB 涨 1.2KB 是正常现象（`src/zmalloc.h:ZMALLOC_LIB`）。
+5. **记账是 per-thread slot 的**：前 8 个线程各占一格用无锁写，超出的落到 8 个共享格用原子 RMW，读的时候才遍历求和（`src/zmalloc.c:used_memory`、`src/zmalloc.c:zmalloc_used_memory`）。
+6. **峰值检查是节流的**：本线程累计涨过 100KB 才做一次全局快照并用 CAS 发布峰值（`src/zmalloc.c:PEAK_CHECK_THRESHOLD`、`src/zmalloc.c:update_zmalloc_stat_alloc`）。
+7. **OOM 时 Redis 调 `serverPanic` 而不是继续跑** —— 它宁可整个进程停机，也不肯在内存耗尽时写坏数据（`src/server.c:redisOutOfMemoryHandler`、`src/server.c:main`）。
+8. **`used_memory` 与 `used_memory_rss` 本来就不该相等**：前者是分配器账本，后者是 `/proc/self/stat` 第 24 字段，碎片、arenas、Lua 内存、COW 都会造成差异（`src/zmalloc.c:zmalloc_get_rss`）。
+9. **`used_memory_dataset` = 总分配量 − 各项 overhead 之和**（`src/object.c:getMemoryOverheadData`），overhead 包含客户端、复制积压、AOF 缓冲、Lua VM 以及逐 db 的 kvstore 与 `robj` 头。
 
 ## 3.11 接下来
 
 - **04 章**：《sds：为什么 Redis 不用 `char*`》—— 字符串的头部布局、5 种长度类型怎么选、
-  `sdsReqType` 的阈值，以及 SDS 底层为什么直接映射到 `zmalloc`（`src/sdsalloc.h:25-35`）。
+  `sdsReqType` 的阈值，以及 SDS 底层为什么直接映射到 `zmalloc`（`src/sdsalloc.h:s_malloc`）。
 - **05 章**：《kvstore 与 dict：键空间怎么组织》—— 上一章提到的 `kvstoreMemUsage` /
   `kvstoreOverheadHashtableLut` 到底在算什么，以及哈希表在 8.x 换成了 bucket 链之后的样子。
 
@@ -628,31 +628,31 @@ void cronUpdateMemoryStats(void) {
 
 | 事实 | 出处 |
 | --- | --- |
-| `PREFIX_SIZE` 的条件编译定义（有 `HAVE_MALLOC_SIZE` 时为 0） | `src/zmalloc.c:42-51` |
-| `MALLOC_MIN_SIZE` 宏：大小为 0 时按 `sizeof(long)` 申请 | `src/zmalloc.c:53-56` |
-| per-thread slot 表：`DEDICATED_ENTRIES` 8、`SHARED_ENTRIES` 8、`MAX_ENTRIES` 16 | `src/zmalloc.c:100-103` |
-| `used_memory_entry` 结构体、缓存行对齐与 `my_thread_index` | `src/zmalloc.c:106-116` |
-| `update_used_memory_entry`：独占槽 single-writer vs 共享槽原子 RMW | `src/zmalloc.c:168-179` |
-| `update_zmalloc_stat_alloc`：记账 + 节流的峰值检查与 CAS 发布 | `src/zmalloc.c:181-220` |
-| `atomicIncrGetSingleWriter` 的语义与代价说明 | `src/atomicvar.h:205-221` |
-| 默认 OOM handler `zmalloc_default_oom`（打印 + `abort`） | `src/zmalloc.c:228-233` |
-| 全局 handler 指针 `zmalloc_oom_handler` 与注册函数 | `src/zmalloc.c:235`、`src/zmalloc.c:685-687` |
-| `ztrymalloc_usable_internal`：三条分配路径与前缀写入 | `src/zmalloc.c:246-271` |
-| `zmalloc` / `ztrymalloc`：失败触发 handler vs 返回 `NULL` | `src/zmalloc.c:284-294` |
-| `zcalloc` / `ztrycalloc` | `src/zmalloc.c:430-440` |
-| `zrealloc` / `ztryrealloc` | `src/zmalloc.c:545-555` |
-| `zfree`：把指针减回 `PREFIX_SIZE` 再释放 | `src/zmalloc.c:585-602` |
-| `zmalloc_used_memory()`：遍历 slot 求和 | `src/zmalloc.c:658-671` |
-| `zmalloc_get_rss()`：读 `/proc/self/stat` 第 24 字段 | `src/zmalloc.c:773-782` |
-| tcmalloc / jemalloc / macOS 的 `HAVE_MALLOC_SIZE` 与 `zmalloc_size` | `src/zmalloc.h:21-45` |
-| libc 走 `malloc_usable_size` 的条件 | `src/zmalloc.h:55-77` |
-| `HAVE_PROC_STAT` 与 `CACHE_LINE_SIZE` 定义 | `src/config.h:47-48`、`src/config.h:38-44` |
-| `run_with_period` 与 `_run_with_period`（每 100ms 一次） | `src/server.h:873-878` |
-| `serverPanic` 宏与 `_serverPanic` 实现 | `src/server.h:883`、`src/debug.c:1598-1622` |
-| `redisOutOfMemoryHandler` 与它的注册点 | `src/server.c:8249-8254`、`src/server.c:8534` |
-| `cronUpdateMemoryStats()`：RSS 与 zmalloc_used 同刻采样 | `src/server.c:1531-1585` |
-| INFO memory 段的字段输出 | `src/server.c:6888-6986` |
-| `getMemoryOverheadData()` 与 `dataset` 的计算 | `src/object.c:1449-1620`、`src/object.c:1607-1608` |
-| 逐 db 的 kvstore / `robj` / expires 开销统计 | `src/object.c:1565-1582` |
-| 哈希表 LUT 与 rehash 开销统计 | `src/object.c:1593-1601` |
-| SDS 的分配器映射（`s_malloc` → `zmalloc`） | `src/sdsalloc.h:25-35` |
+| `PREFIX_SIZE` 的条件编译定义（有 `HAVE_MALLOC_SIZE` 时为 0） | `src/zmalloc.c:PREFIX_SIZE` |
+| `MALLOC_MIN_SIZE` 宏：大小为 0 时按 `sizeof(long)` 申请 | `src/zmalloc.c:MALLOC_MIN_SIZE` |
+| per-thread slot 表：`DEDICATED_ENTRIES` 8、`SHARED_ENTRIES` 8、`MAX_ENTRIES` 16 | `src/zmalloc.c:DEDICATED_ENTRIES` |
+| `used_memory_entry` 结构体、缓存行对齐与 `my_thread_index` | `src/zmalloc.c:used_memory_entry` |
+| `update_used_memory_entry`：独占槽 single-writer vs 共享槽原子 RMW | `src/zmalloc.c:update_used_memory_entry` |
+| `update_zmalloc_stat_alloc`：记账 + 节流的峰值检查与 CAS 发布 | `src/zmalloc.c:update_zmalloc_stat_alloc` |
+| `atomicIncrGetSingleWriter` 的语义与代价说明 | `src/atomicvar.h:atomicIncrGetSingleWriter` |
+| 默认 OOM handler `zmalloc_default_oom`（打印 + `abort`） | `src/zmalloc.c:zmalloc_default_oom` |
+| 全局 handler 指针 `zmalloc_oom_handler` 与注册函数 | `src/zmalloc.c:zmalloc_oom_handler`、`src/zmalloc.c:zmalloc_set_oom_handler` |
+| `ztrymalloc_usable_internal`：三条分配路径与前缀写入 | `src/zmalloc.c:ztrymalloc_usable_internal` |
+| `zmalloc` / `ztrymalloc`：失败触发 handler vs 返回 `NULL` | `src/zmalloc.c:zmalloc` |
+| `zcalloc` / `ztrycalloc` | `src/zmalloc.c:zcalloc` |
+| `zrealloc` / `ztryrealloc` | `src/zmalloc.c:zrealloc` |
+| `zfree`：把指针减回 `PREFIX_SIZE` 再释放 | `src/zmalloc.c:zfree` |
+| `zmalloc_used_memory()`：遍历 slot 求和 | `src/zmalloc.c:zmalloc_used_memory` |
+| `zmalloc_get_rss()`：读 `/proc/self/stat` 第 24 字段 | `src/zmalloc.c:zmalloc_get_rss` |
+| tcmalloc / jemalloc / macOS 的 `HAVE_MALLOC_SIZE` 与 `zmalloc_size` | `src/zmalloc.h:ZMALLOC_LIB` |
+| libc 走 `malloc_usable_size` 的条件 | `src/zmalloc.h:zmalloc_size` |
+| `HAVE_PROC_STAT` 与 `CACHE_LINE_SIZE` 定义 | `src/config.h:HAVE_PROC_STAT`、`src/config.h:CACHE_LINE_SIZE` |
+| `run_with_period` 与 `_run_with_period`（每 100ms 一次） | `src/server.h:_run_with_period` |
+| `serverPanic` 宏与 `_serverPanic` 实现 | `src/server.h:serverPanic`、`src/debug.c:_serverPanic` |
+| `redisOutOfMemoryHandler` 与它的注册点 | `src/server.c:redisOutOfMemoryHandler`、`src/server.c:main` |
+| `cronUpdateMemoryStats()`：RSS 与 zmalloc_used 同刻采样 | `src/server.c:cronUpdateMemoryStats` |
+| INFO memory 段的字段输出 | `src/server.c:genRedisInfoString` |
+| `getMemoryOverheadData()` 与 `dataset` 的计算 | `src/object.c:getMemoryOverheadData` |
+| 逐 db 的 kvstore / `robj` / expires 开销统计 | 同上 |
+| 哈希表 LUT 与 rehash 开销统计 | 同上 |
+| SDS 的分配器映射（`s_malloc` → `zmalloc`） | `src/sdsalloc.h:s_malloc` |

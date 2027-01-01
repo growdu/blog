@@ -53,7 +53,7 @@ int __init selinux_initcall(void)
 		rc = rc_tmp;
 ```
 
-`selinux_init` 在 LSM 框架的 `.init` 里跑完标签基础设施；`selinux_initcall` 挂到 `device_initcall`（`security/lsm_init.c:548`），负责注册 selinuxfs 和网络标签子系统。老文章里 SELinux 的初始化全在 `selinux_init` 一个函数里，现在分开了。
+`selinux_init` 在 LSM 框架的 `.init` 里跑完标签基础设施；`selinux_initcall` 挂到 `device_initcall`（`lsm_init.c:security_initcall_device`），负责注册 selinuxfs 和网络标签子系统。老文章里 SELinux 的初始化全在 `selinux_init` 一个函数里，现在分开了。
 
 ## 23.2 标签长什么样：一个 context 的四个字段
 
@@ -128,7 +128,7 @@ struct file_security_struct {
 
 file 上的标签是打开文件描述符的标签，不是 inode 的。`isid` 和 `pseqno` 记的是 open 那一刻的 inode 标签与策略序号。
 
-SELinux 用这两个字段判断「后来标签或策略变了没有，要不要重新校验」。`selinux_file_open`（`security/selinux/hooks.c:4384`）就是把它们存下来的地方。
+SELinux 用这两个字段判断「后来标签或策略变了没有，要不要重新校验」。`selinux_file_open`（`security/selinux/hooks.c:selinux_file_open`）就是把它们存下来的地方。
 
 这些结构体都不是 `inode->i_security` 的全部内容——上一篇讲过 blob 共享：
 
@@ -202,7 +202,7 @@ int security_context_str_to_sid(const char *scontext, u32 *sid, gfp_t gfp)
 
 `security_sid_to_context` 有 `_force` 和 `_inval` 两个变体，区别在于「策略里查不到这个 context 时是报错还是照样输出字符串」。
 
-audit 路径上用的是 `_inval`（`security/selinux/avc.c:732`）。这就是为什么 `avc: denied` 记录里有时会多出 `srawcon=` 和 `trawcon=` 两个字段。
+audit 路径上用的是 `_inval`（`security/selinux/avc.c:avc_audit_post_callback`）。这就是为什么 `avc: denied` 记录里有时会多出 `srawcon=` 和 `trawcon=` 两个字段。
 
 ## 23.5 标签什么时候被写进 xattr
 
@@ -404,7 +404,7 @@ static int selinux_inode_permission(const struct mnt_idmap *idmap,
 
 然后是两层缓存：先查每任务的 AVD 缓存（23.9），miss 才进 `avc_has_perm_noaudit`。最后 `avc_audit_required` 决定要不要写 audit 记录。
 
-`audit_inode_permission` 不是 SELinux 的函数，它是 audit 子系统用来把 inode 记进当前 syscall 上下文的（`kernel/audit.h:155` 的 `target_ref`）。SELinux 把 `perms` / `audited` / `denied` 一起交给它。
+`audit_inode_permission` 不是 SELinux 的函数，它是 audit 子系统用来把 inode 记进当前 syscall 上下文的（`kernel/audit.h:audit_context` 的 `target_ref`）。SELinux 把 `perms` / `audited` / `denied` 一起交给它。
 
 ## 23.7 策略：avtab 与 access vector
 
@@ -484,7 +484,7 @@ static void context_struct_compute_av(struct policydb *policydb,
 
 这就是为什么 `security_compute_av` 不便宜，也是 AVC 存在的全部理由。
 
-双层循环之后还有一步 constraint 检查（`security/selinux/ss/services.c:687`），MLS 的 `mls_trusted_object` 之类约束就是在这里把 `avd->allowed` 里的位抹掉的。
+双层循环之后还有一步 constraint 检查（`security/selinux/ss/services.c:context_struct_compute_av`），MLS 的 `mls_trusted_object` 之类约束就是在这里把 `avd->allowed` 里的位抹掉的。
 
 判定结果的结构很小：
 
@@ -536,7 +536,7 @@ static inline u32 avc_hash(u32 ssid, u32 tsid, u16 tclass)
 }
 ```
 
-缓存键是 `(ssid, tsid, tclass)` 三元组，哈希到 `AVC_CACHE_SLOTS = 1 << CONFIG_SECURITY_SELINUX_AVC_HASH_BITS` 个桶（`security/selinux/avc.c:38`）。
+缓存键是 `(ssid, tsid, tclass)` 三元组，哈希到 `AVC_CACHE_SLOTS = 1 << CONFIG_SECURITY_SELINUX_AVC_HASH_BITS` 个桶（`security/selinux/avc.c:AVC_CACHE_SLOTS`）。
 
 ```c
 // security/selinux/avc.c:1149-1178
@@ -725,7 +725,7 @@ static inline bool task_avdcache_permnoaudit(struct task_security_struct *tsec,
 
 顺带一提：v6.18 把原来的 `task_security_struct` 改名成了 `cred_security_struct`（`75f72fe289a7`），新名字的 `task_security_struct` 只剩 `avdcache`。
 
-所以老文章里 `tsec->sid` 这个写法在 v7.4 里已经不存在了，`current_sid()` 现在从 cred 里读（`security/selinux/include/objsec.h:238`）。
+所以老文章里 `tsec->sid` 这个写法在 v7.4 里已经不存在了，`current_sid()` 现在从 cred 里读（`security/selinux/include/objsec.h:current_sid`）。
 
 把两层缓存和三条提前返回放在一起，一次目录权限判定的完整路径是下面这张图：
 
@@ -849,7 +849,7 @@ int security_transition_sid(u32 ssid, u32 tsid, u16 tclass,
 
 新 type 的来源分三档：avtab 里有 `type_transition` 规则就用规则里的 type；没有就按 class 的 `default_type`；再没有，process 类回落到 source type（进程保持原域），文件类回落到 target type（继承父目录标签）。
 
-`filename_compute_type`（`security/selinux/ss/services.c:1899`）是第四档：带 `objname` 的调用会再查一次按文件名匹配的 transition 规则。
+`filename_compute_type`（`security/selinux/ss/services.c:filename_compute_type`）是第四档：带 `objname` 的调用会再查一次按文件名匹配的 transition 规则。
 
 ```c
 // security/selinux/hooks.c:2393-2437
@@ -900,7 +900,7 @@ int security_transition_sid(u32 ssid, u32 tsid, u16 tclass,
 			return rc;
 ```
 
-`selinux_bprm_creds_for_exec` 从 `security/selinux/hooks.c:2351` 开始，这里是它的判定部分。三步权限检查，顺序不能换：
+`selinux_bprm_creds_for_exec` 从 `security/selinux/hooks.c:selinux_bprm_creds_for_exec` 开始，这里是它的判定部分。三步权限检查，顺序不能换：
 
 1. 老域 → 新域，`PROCESS__TRANSITION`；
 2. 新域 → 可执行文件，`FILE__ENTRYPOINT`。
@@ -950,7 +950,7 @@ static void avc_audit_pre_callback(struct audit_buffer *ab, void *a)
 
 ```
 
-`{ }` 里的权限名是从 `secclass_map`（`security/selinux/include/classmap.h:48`）里按位取出来的。这就是为什么同一个 `tclass=file` 的记录里可能出现 `read`、`write`、`open`、`execute`——它们是同一位图的不同位。
+`{ }` 里的权限名是从 `secclass_map`（`security/selinux/include/classmap.h:secclass_map`）里按位取出来的。这就是为什么同一个 `tclass=file` 的记录里可能出现 `read`、`write`、`open`、`execute`——它们是同一位图的不同位。
 
 ```c
 // security/selinux/avc.c:696-751
@@ -1151,7 +1151,7 @@ static int selinux_inode_copy_up(struct dentry *src, struct cred **new)
 
 容器镜像层的文件第一次被写时，overlayfs 要把它复制到 upper 层。SELinux 在这里把上层 inode 的标签塞进 `create_sid`，让新文件继承它。
 
-紧接着的 `selinux_inode_copy_up_xattr`（`security/selinux/hooks.c:3740`）把 lower 层带来的 `security.selinux` xattr 丢掉（返回 `-ECANCELED`），避免旧标签盖掉刚算出来的。
+紧接着的 `selinux_inode_copy_up_xattr`（`security/selinux/hooks.c:selinux_inode_copy_up_xattr`）把 lower 层带来的 `security.selinux` xattr 丢掉（返回 `-ECANCELED`），避免旧标签盖掉刚算出来的。
 
 第三块是 backing file 复核。
 
@@ -1222,7 +1222,7 @@ static ssize_t sel_read_enforce(struct file *filp, char __user *buf,
 }
 ```
 
-写路径（`security/selinux/selinuxfs.c:132`）要求 `SECURITY__SETENFORCE` 权限，而且每次翻转都会写一条 `AUDIT_MAC_STATUS` 记录并 `avc_ss_reset(0)` 清掉 AVC。所以切 enforcing 之后的第一批判定会慢一下。
+写路径（`security/selinux/selinuxfs.c:sel_write_enforce`）要求 `SECURITY__SETENFORCE` 权限，而且每次翻转都会写一条 `AUDIT_MAC_STATUS` 记录并 `avc_ss_reset(0)` 清掉 AVC。所以切 enforcing 之后的第一批判定会慢一下。
 
 直接问内核要一次判定结果，不做任何实际操作：
 

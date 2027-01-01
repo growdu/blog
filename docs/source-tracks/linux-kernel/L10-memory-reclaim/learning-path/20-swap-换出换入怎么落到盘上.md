@@ -33,8 +33,8 @@ grep -E 'Swap(Total|Free|Cached)' /proc/meminfo
 `SwapCached` 是 swap cache 里的页数 —— 这些页**同时**在内存里和 swap 上，
 换入路径不用读盘就能直接拿。
 
-`/proc/swaps` 的输出由 `mm/swapfile.c:3382` 的 `swap_show` 打印
-（注册在 `mm/swapfile.c:3409` 的 `swaps_op` 上），`swapon -s` 读的就是同一个文件。
+`/proc/swaps` 的输出由 `mm/swapfile.c:swap_show` 的 `swap_show` 打印
+（注册在 `mm/swapfile.c:swaps_op` 的 `swaps_op` 上），`swapon -s` 读的就是同一个文件。
 
 ## 20.2 寻址：一个 swap 槽就是一个 swp_entry
 
@@ -122,7 +122,7 @@ enum softleaf_type {
 （`SOFTLEAF_DEVICE_PRIVATE_*`，GPU 的 HMM 用）、硬件毒页（`SOFTLEAF_HWPOISON`）
 和 marker 都在同一个枚举里。
 
-`softleaf_from_pte`（`include/linux/leafops.h:55`）负责从 PTE 反解出这个抽象，
+`softleaf_from_pte`（`include/linux/leafops.h:softleaf_from_pte`）负责从 PTE 反解出这个抽象，
 `do_swap_page` 的开头就是靠它分流的（见 20.9）。
 
 老文章里「PTE 里存 swap entry」这句话还成立，但**类型名已经换了**，
@@ -190,13 +190,14 @@ struct swap_info_struct {
 
 `max` 与 `pages` 那个 `max - 1` 的关系在 `swapon` 里被显式校验过：
 `si->pages != si->max - 1` 就报 `swap:%u != (max:%u - 1)` 并返回 `-EINVAL`
-（`mm/swapfile.c:3818`）。第 0 页存的是 `union swap_header`，
-`mkswap` 写在上面的签名和坏页表就在那里。
+（`mm/swapfile.c:swapon`）。
+
+第 0 页存的是 `union swap_header`，`mkswap` 写在上面的签名和坏页表就在那里。
 
 ## 20.4 换出第一步：folio_alloc_swap 拿槽位
 
 第 19 篇里，`shrink_folio_list` 在确认一个匿名页可以换出之后，
-调用的就是 `folio_alloc_swap`（`mm/vmscan.c:1385`）：
+调用的就是 `folio_alloc_swap`（`mm/vmscan.c:folio_alloc_swap`）：
 
 ```
 // mm/swapfile.c:1744-1795
@@ -265,7 +266,7 @@ failed:
 3. **记账**。`mem_cgroup_try_charge_swap` 给这个 memcg 的 swap 用量记账，
    失败则 `swap_cache_del_folio` 把刚占的槽退掉。
 
-失败返回值分得很细，注释在函数上方（`mm/swapfile.c:1740`）：
+失败返回值分得很细，注释在函数上方（`mm/swapfile.c:folio_alloc_swap`）：
 
 - `-E2BIG`：拆开这个大页也许能换出去 —— 调用方（`shrink_folio_list`）会去拆分重试；
 - `-ENOSPC`：全局 swap 空间没了；
@@ -691,7 +692,7 @@ EXPORT_SYMBOL_GPL(swap_fs_activate);
 
 ## 20.8 换入：do_swap_page
 
-访问一个被换出的地址会缺页，进 `do_swap_page`（`mm/memory.c:4987`）。
+访问一个被换出的地址会缺页，进 `do_swap_page`（`mm/memory.c:do_swap_page`）。
 走到 swap 分支之后的核心几步：
 
 ```
@@ -777,8 +778,8 @@ struct folio *swapin_readahead(swp_entry_t entry, gfp_t gfp_mask,
 | `swap_cluster_readahead` | 磁盘上相邻的槽可能都要用 | 顺序访问、预读窗口由 `page-cluster` 控制 |
 | `swap_vma_readahead` | 虚拟地址相邻的页可能都要用 | 访问模式在地址空间上连续，但落盘位置散乱 |
 
-`page-cluster` 是可调的 sysctl（`mm/swap_state.c:1069` 的 `swap_readahead_sysctl_table`），
-以 2 的幂计页数。默认 `enable_vma_readahead` 为真（`mm/swap_state.c:50`），
+`page-cluster` 是可调的 sysctl（`mm/swap_state.c:swap_readahead_sysctl_table`），
+以 2 的幂计页数。默认 `enable_vma_readahead` 为真（`mm/swap_state.c:enable_vma_readahead`），
 所以这棵树默认走 VMA 预读。
 
 `swapin_sync` 则完全没有预读这一层：
@@ -919,7 +920,7 @@ SYSCALL_DEFINE2(swapon, const char __user *, specialfile, int, swap_flags)
 在 `enable_swap_info` 复活它的 percpu 引用并暴露出去之前，
 没有任何路径能访问它的内容。swapon 的整个前半段都在这层保护里完成。
 
-后半段的关键几步（`mm/swapfile.c:3805` 起）：
+后半段的关键几步（`mm/swapfile.c:swapon` 起）：
 
 ```
 // mm/swapfile.c:3805-3843
@@ -974,7 +975,7 @@ SYSCALL_DEFINE2(swapon, const char __user *, specialfile, int, swap_flags)
 - 最后 `setup_swap_clusters_info` 建 cluster 表。
 
 `SWP_SOLIDSTATE` 影响 cluster 的分配策略：固态设备上不需要像磁盘那样
-「按旋转方向顺序分配」，`mm/swapfile.c:3651` 那段就是按这个标志决定要不要建 `global_cluster`。
+「按旋转方向顺序分配」，`mm/swapfile.c:setup_swap_clusters_info` 那段就是按这个标志决定要不要建 `global_cluster`。
 
 最后是那行你一定在 dmesg 里见过的输出：
 
@@ -1034,7 +1035,7 @@ SYSCALL_DEFINE1(swapoff, const char __user *, specialfile)
 		err = -EINVAL;
 ```
 
-前面这段只是「找到那个设备」。真正的重活是 `try_to_unuse`（`mm/swapfile.c:3245` 调用）：
+前面这段只是「找到那个设备」。真正的重活是 `try_to_unuse`（`mm/swapfile.c:try_to_unuse` 调用）：
 
 ```
 // mm/swapfile.c:2838-2858
@@ -1111,16 +1112,16 @@ static int zram_add(void)
 ```
 
 `BLK_FEAT_SYNCHRONOUS` 会在 `swapon` 时被翻译成 `SWP_SYNCHRONOUS_IO`
-（`mm/swapfile.c:3829`）。这一个标志在 swap 路径上开了三个口子：
+（`mm/swapfile.c:swapon`）。这一个标志在 swap 路径上开了三个口子：
 
 | 位置 | 效果 |
 | --- | --- |
-| `mm/page_io.c:368` | 写请求不攒批，立即提交 |
-| `mm/page_io.c:607` | 用 `submit_bio_wait` 同步等完成 |
-| `mm/memory.c:5078` | 换入不做预读，走 `swapin_sync` |
-| `mm/shmem.c:2550` | shmem 换入同样跳过预读 |
+| `mm/page_io.c:swap_add_folio` | 写请求不攒批，立即提交 |
+| `mm/page_io.c:swap_bdev_submit_write` | 用 `submit_bio_wait` 同步等完成 |
+| `mm/memory.c:do_swap_page` | 换入不做预读，走 `swapin_sync` |
+| `mm/shmem.c:shmem_swapin_folio` | shmem 换入同样跳过预读 |
 
-`BLK_FEAT_STABLE_WRITES` 则对应 `SWP_STABLE_WRITES`（`mm/swapfile.c:3826`）：
+`BLK_FEAT_STABLE_WRITES` 则对应 `SWP_STABLE_WRITES`（`mm/swapfile.c:swapon`）：
 压缩块不能被原地部分改写，所以块层要保证写请求的稳定性。
 
 注意 zram 的 `physical_block_size = io_min = io_opt = PAGE_SIZE` ——
@@ -1166,7 +1167,7 @@ bool zswap_store(struct folio *folio)
 ```
 
 `zswap_store` 拿到 folio 与它的 swap entry，把压缩后的数据存进 zswap 池，
-返回 true 就意味着**这一页不需要写盘**。换入时 `zswap_load`（`mm/zswap.c:1642`）
+返回 true 就意味着**这一页不需要写盘**。换入时 `zswap_load`（`mm/zswap.c:zswap_load`）
 先试 zswap，命中就不碰设备（见 20.10）。
 
 两者的分工可以摆成一张表：
@@ -1233,9 +1234,9 @@ gcc -I include tools/accounting/getdelays.c -o /tmp/getdelays
 ```
 
 `getdelays` 的 verbose 模式会打印 `thrashing_count` 与 `thrashing_delay_total`
-（`tools/accounting/getdelays.c:381`），另一份工具是 `tools/accounting/delaytop.c`。
+（`tools/accounting/getdelays.c:print_delayacct`），另一份工具是 `tools/accounting/delaytop.c`。
 
-字段名在 `Documentation/accounting/delay-accounting.rst:192` 有说明。
+字段名在 `Documentation/accounting/delay-accounting.rst:thrashing` 有说明。
 
 除此之外还有三个更便宜的信号：
 
@@ -1273,13 +1274,13 @@ zram 的内存是压缩后的，所以「zram 大小 = 物理内存的一半」�
 
 **踩坑二：给 `swapon` 传了带页缓存的 swap 文件。**
 swap 文件不能有脏页缓存残留，也不能被别的进程写。
-内核在 `swapon` 里用 `O_RDWR | O_LARGEFILE | O_EXCL` 打开它（`mm/swapfile.c:3750`），
+内核在 `swapon` 里用 `O_RDWR | O_LARGEFILE | O_EXCL` 打开它（`mm/swapfile.c:swapon`），
 `O_EXCL` 就是为了防止这个。
 
 **踩坑三：把 `SwapCached` 当成「已经换出的内存」。**
 正好相反。swap cache 里的页**在内存里**，只是同时在 swap 上有一份。
 它占物理内存，但换入时不用读盘。回收路径会优先清 swap cache
-（`folio_free_swap`，`mm/page_io.c:208`）。
+（`folio_free_swap`，`mm/page_io.c:folio_free_swap`）。
 
 **校验：换出真的落到盘上了吗。**
 
@@ -1299,17 +1300,17 @@ iostat -x 1
 
 | 老文章里通常这么写 | 现在（本树 `v7.4.0-rc3`）实际是 |
 | --- | --- |
-| 换出调 `add_to_swap()` 拿槽位 | 叫 `folio_alloc_swap()`（`mm/swapfile.c:1744`）；老名字在树里**搜不到** |
-| 写盘调 `swap_writepage(struct page *, struct writeback_control *)` | 叫 `swap_writeout(struct swap_io_ctx *ctx, struct folio *folio)`（`mm/page_io.c:204`）；老名字**搜不到** |
-| 每个页发一个 bio | 攒批：`swap_add_folio`（`mm/page_io.c:338`）+ `swap_write_submit`（`mm/page_io.c:699`） |
-| swap cache 是 `swapper_space` 里的 XArray | 是**每个 cluster 一张 swap table**（`mm/swap_table.h:21`）；`swapper_space` 只剩注释里的「a fiction」（`mm/swap_state.c:36`） |
-| 后端只有块设备 | 有 `struct swap_ops`（`include/linux/swap_ops.h:30`），块设备与文件系统两条后端 |
-| 换入预读只有一种 | 两种：`swap_cluster_readahead` 与 `swap_vma_readahead`（`mm/swap_state.c:1059`）；同步设备直接走 `swapin_sync` 不预读 |
-| swap entry 存进 PTE，用 `swp_entry_t` 描述 | PTE 里的非 present 条目抽象成 `softleaf_t`（`include/linux/leafops.h:19`），swap 只是 `SOFTLEAF_SWAP` |
+| 换出调 `add_to_swap()` 拿槽位 | 叫 `folio_alloc_swap()`（`mm/swapfile.c:folio_alloc_swap`）；老名字在树里**搜不到** |
+| 写盘调 `swap_writepage(struct page *, struct writeback_control *)` | 叫 `swap_writeout(struct swap_io_ctx *ctx, struct folio *folio)`（`mm/page_io.c:swap_writeout`）；老名字**搜不到** |
+| 每个页发一个 bio | 攒批：`swap_add_folio`（`mm/page_io.c:swap_add_folio`）+ `swap_write_submit`（`mm/page_io.c:swap_write_submit`） |
+| swap cache 是 `swapper_space` 里的 XArray | 是**每个 cluster 一张 swap table**（`mm/swap_table.h:swap_table`）；`swapper_space` 只剩注释里的「a fiction」（`mm/swap_state.c:swap_aops`） |
+| 后端只有块设备 | 有 `struct swap_ops`（`include/linux/swap_ops.h:swap_ops`），块设备与文件系统两条后端 |
+| 换入预读只有一种 | 两种：`swap_cluster_readahead` 与 `swap_vma_readahead`（`mm/swap_state.c:swap_vma_readahead`）；同步设备直接走 `swapin_sync` 不预读 |
+| swap entry 存进 PTE，用 `swp_entry_t` 描述 | PTE 里的非 present 条目抽象成 `softleaf_t`（`include/linux/leafops.h:softleaf_type`），swap 只是 `SOFTLEAF_SWAP` |
 | `mm/swap.c` 存在 | **文件没了**。swap 分散在 `mm/swapfile.c`、`mm/swap_state.c`、`mm/swap_table.h`、`mm/page_io.c`、`mm/zswap.c` |
 | 单位是 `struct page` | 单位是 `struct folio`（`folio_alloc_swap`、`swap_read_folio`） |
-| 抖动只能靠 major fault 猜 | 有 delayacct 的 `thrashing_*` 字段（`include/linux/delayacct.h:48`）与 `getdelays -v` |
-| zram 需要 `SWP_SYNCHRONOUS_IO` 之类的特殊处理 | 标志来自块层的 `BLK_FEAT_SYNCHRONOUS`（`drivers/block/zram/zram_drv.c:3085`），`swapon` 时自动翻译（`mm/swapfile.c:3829`） |
+| 抖动只能靠 major fault 猜 | 有 delayacct 的 `thrashing_*` 字段（`include/linux/delayacct.h:task_delay_info`）与 `getdelays -v` |
+| zram 需要 `SWP_SYNCHRONOUS_IO` 之类的特殊处理 | 标志来自块层的 `BLK_FEAT_SYNCHRONOUS`（`drivers/block/zram/zram_drv.c:zram_add`），`swapon` 时自动翻译（`mm/swapfile.c:swapon`） |
 
 > 这张表只是开头。**每章末尾都会带一张本章相关的对照表** ——
 > 读内核最费时间的往往不是「看不懂」，而是「看懂了老文章，敲了半天发现

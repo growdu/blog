@@ -39,7 +39,7 @@ flowchart TB
 ### 1.2 Citus Columnar vs cstore_fdw
 
 | 维度 | cstore_fdw | Citus Columnar |
-|---|---|---|
+| --- | --- | --- |
 | 实现 | FDW | Table AM |
 | DML | INSERT only | ✅ INSERT/UPDATE/DELETE |
 | 索引 | 弱 | 强 |
@@ -198,10 +198,10 @@ SELECT alter_columnar_table_set_option(
 ### 4.3 压缩率
 
 | 数据类型 | 压缩率 |
-|---|---|
+| --- | --- |
 | 时间戳 | 95% |
 | 整型 | 80% |
-| 文本（重复）| 95% |
+| 文本（重复） | 95% |
 | 浮点 | 50% |
 | JSON | 70% |
 
@@ -230,7 +230,7 @@ SELECT count(*) FROM events WHERE user_id = 42;
 ```
 
 | 推下类型 | 加速 |
-|---|---|
+| --- | --- |
 | Qual pushdown | 10-50x |
 | Projection pushdown | 5-20x |
 | Aggregation pushdown | 10-30x |

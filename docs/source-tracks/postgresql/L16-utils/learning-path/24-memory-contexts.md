@@ -90,7 +90,7 @@ PG 的答案不是「更好地用 malloc」，而是**换一种释放的粒度**
 
 上下文之间是**树**（严格说是森林，但实践里只有一棵，以 `TopMemoryContext`
 为根）。每个上下文记住三件事：**父亲**、**兄弟**、**孩子**。
-数据的形状在 `src/include/nodes/memnodes.h:117`：
+数据的形状在 `src/include/nodes/memnodes.h:MemoryContextData`：
 
 ```c
 // src/include/nodes/memnodes.h:117-134
@@ -118,9 +118,9 @@ typedef struct MemoryContextData
 
 - `type` —— 上下文的具体实现种类。PG 有四种：`AllocSetContext`、
   `SlabContext`、`GenerationContext`、`BumpContext`（判定宏见
-  `src/include/nodes/memnodes.h:143`）。
+  `src/include/nodes/memnodes.h:MemoryContextIsValid`）。
 - `methods` —— **虚函数表指针**。指向 `MemoryContextMethods`
-  （`src/include/nodes/memnodes.h:66`），里面是一组函数指针：
+  （`src/include/nodes/memnodes.h:alloc`），里面是一组函数指针：
   `alloc`、`free_p`、`realloc`、`reset`、`delete_context`、
   `get_chunk_context`、`get_chunk_space`、`is_empty`、`stats`。
   这就是 PG 在 C 里实现「多态」的方式：`MemoryContext` 是抽象基类，
@@ -132,11 +132,11 @@ typedef struct MemoryContextData
   的快路径开关：没分配过就不用真的去清。
 - `reset_cbs` —— **reset/delete 回调链表**。这是 PG 9.5 加的能力：
   上下文被清掉之前，先回调一次，用来关文件、放引用计数。
-  注册接口在 `src/backend/utils/mmgr/mcxt.c:574`。
-- `mem_allocated` —— 记账用的字节数，统计时用（`mcxt.c:768`）。
+  注册接口在 `src/backend/utils/mmgr/mcxt.c:MemoryContextRegisterResetCallback`。
+- `mem_allocated` —— 记账用的字节数，统计时用（`mcxt.c:MemoryContextMemAllocated`）。
 
 `MemoryContext` 这个名字有点误导：它是**指向结构的指针**，不是结构本身。
-`src/include/nodes/memnodes.h:136` 那行注释专门提醒了这件事。
+`src/include/nodes/memnodes.h` 那行注释专门提醒了这件事。
 
 ### 1 上下文树长什么样
 
@@ -167,8 +167,8 @@ flowchart TD
 ## 3 创建上下文
 
 最常用的创建接口是 `AllocSetContextCreate`，声明在
-`src/include/utils/memutils.h:124`。它其实是**一层包装宏**，真正的实现在
-`src/backend/utils/mmgr/aset.c:391` 的 `AllocSetContextCreateInternal`：
+`src/include/utils/memutils.h:AllocSetContextCreate`。它其实是**一层包装宏**，真正的实现在
+`src/backend/utils/mmgr/aset.c:AllocSetContextCreateInternal` 的 `AllocSetContextCreateInternal`：
 
 ```c
 // src/backend/utils/mmgr/aset.c:390-430
@@ -215,7 +215,7 @@ AllocSetContextCreateInternal(MemoryContext parent,
 	Assert(maxBlockSize <= MEMORYCHUNK_MAX_BLOCKOFFSET);
 ```
 
-这个宏包装不是装饰。`memutils.h:124` 那段 `StaticAssertExpr` 强制
+这个宏包装不是装饰。`memutils.h:AllocSetContextCreate` 那段 `StaticAssertExpr` 强制
 **上下文名字必须是编译期常量字符串**：名字会被存进 `MemoryContextData.name`，
 成为统计输出里的标识；如果名字是运行时拼出来的，生命周期就没法保证，
 可能比上下文活得还久。
@@ -228,19 +228,19 @@ AllocSetContextCreateInternal(MemoryContext parent,
 | `initBlockSize` | 第一块的大小 | 8 KB | 1 KB |
 | `maxBlockSize` | 单块上限 | 8 MB | 8 KB |
 
-两组预设定义在 `src/include/utils/memutils.h:157` 与 `memutils.h:167`。
+两组预设定义在 `src/include/utils/memutils.h:ALLOCSET_DEFAULT_MINSIZE` 与 `memutils.h:ALLOCSET_SMALL_MINSIZE`。
 「小」预设用于「预计装不下多少东西」的上下文，比如一个查询计划
 （README 里点名了这个例子）。
 
 `aset.c` 里还有一层**空闲链表复用**：如果新建上下文的尺寸参数正好匹配
 某个预设，就去 `context_freelists` 里捞一个用过的 `AllocSet` 结构改改继续用
-（`aset.c:436` 起）。上下文被 delete 之后，它的管理结构本身不必还给操作系统，
+（`aset.c:AllocSetContextCreateInternal` 起）。上下文被 delete 之后，它的管理结构本身不必还给操作系统，
 下次建同规格的上下文直接复用。这在短命上下文极多的执行器里省下不少
 `malloc`/`free`。
 
 ### 2 四种上下文实现
 
-`MemoryContextMethods` 是虚表，`mcxt.c:47` 的 `mcxt_methods[]` 数组把四种
+`MemoryContextMethods` 是虚表，`mcxt.c:mcxt_methods` 的 `mcxt_methods[]` 数组把四种
 实现挂上去：
 
 ```c
@@ -278,7 +278,7 @@ static const MemoryContextMethods mcxt_methods[] = {
 
 ### 3 palloc：落在当前上下文
 
-`palloc` 的定义在 `src/backend/utils/mmgr/mcxt.c:1345`：
+`palloc` 的定义在 `src/backend/utils/mmgr/mcxt.c:palloc`：
 
 ```c
 // src/backend/utils/mmgr/mcxt.c:1345-1373
@@ -314,20 +314,20 @@ palloc(Size size)
 ```
 
 看第一行注释就明白了：`palloc` 是 `MemoryContextAlloc` 的**手工复制版**，
-目的是省掉一次函数调用的开销（`MemoryContextAlloc` 在 `mcxt.c:1190`）。
+目的是省掉一次函数调用的开销（`MemoryContextAlloc` 在 `mcxt.c:MemoryContextAlloc`）。
 两者的逻辑完全一样：**从 `CurrentMemoryContext` 拿当前上下文**，
 把 `context->methods->alloc` 调下去。
 
 `context->isReset = false` 这一行不能漏：它把上下文标记成「脏了」，
 下一次 `MemoryContextReset` 才知道真的要清理。
 
-`palloc0`（`mcxt.c:1375`）多一步 `MemSetAligned(ret, 0, size)`，
-把内存清零；`palloc_extended`（`mcxt.c:1398`）接受三个标志位
-（`src/include/utils/palloc.h:63`）：
+`palloc0`（`mcxt.c:palloc0`）多一步 `MemSetAligned(ret, 0, size)`，
+把内存清零；`palloc_extended`（`mcxt.c:palloc_extended`）接受三个标志位
+（`src/include/utils/palloc.h:MCXT_ALLOC_HUGE`）：
 
 - `MCXT_ALLOC_HUGE` —— 允许超过 1 GB 的分配。普通分配的硬上限是
   `MaxAllocSize = 0x3fffffff`（1 GB 减 1），定义在
-  `src/include/utils/memutils.h:40`。这个上限不是随手定的：
+  `src/include/utils/memutils.h:MaxAllocSize`。这个上限不是随手定的：
   它对应 varlena 在 TOAST 之前能表示的最大长度，很多数据类型假设
   「可分配的大小都能塞进 varlena 头」。
 - `MCXT_ALLOC_NO_OOM` —— 允许返回 NULL 而不是报错。
@@ -335,7 +335,7 @@ palloc(Size size)
 
 ### 4 pfree：不需要知道当前上下文
 
-`pfree` 在 `src/backend/utils/mmgr/mcxt.c:1559`：
+`pfree` 在 `src/backend/utils/mmgr/mcxt.c:pfree`：
 
 ```c
 // src/backend/utils/mmgr/mcxt.c:1559-1573
@@ -361,7 +361,7 @@ pfree(void *pointer)
 
 PG 要求所有上下文实现产出的 chunk 都**紧挨着**（不留空隙）地在指针前面
 放一个 uint64，其中**低 4 位**存着这个 chunk 所属上下文的
-`MemoryContextMethodID`。`GetMemoryChunkMethodID`（`mcxt.c:226`）读这个头，
+`MemoryContextMethodID`。`GetMemoryChunkMethodID`（`mcxt.c:GetMemoryChunkHeader`）读这个头，
 `mcxt_methods[]` 用它当下标找到对应实现。
 
 于是 `pfree` 有了一个很舒服的性质：**它不依赖 `CurrentMemoryContext`**。
@@ -373,11 +373,11 @@ NULL 没有可查的头。
 
 ### 5 repalloc 与字符串复制
 
-`repalloc`（`mcxt.c:1579`）改一块已分配内存的大小。它的第一个参数是
+`repalloc`（`mcxt.c:repalloc`）改一块已分配内存的大小。它的第一个参数是
 **旧指针**，所以它同样不需要当前上下文；但这带来一个约束：
 **第一次分配不能是 `repalloc`**，得先有块内存才知道往哪个上下文里搬。
 
-`MemoryContextStrdup`（`mcxt.c:1847`）是 `strdup` 的上下文版本——
+`MemoryContextStrdup`（`mcxt.c:MemoryContextStrdup`）是 `strdup` 的上下文版本——
 在指定上下文里复制一份字符串：
 
 ```c
@@ -396,17 +396,17 @@ MemoryContextStrdup(MemoryContext context, const char *string)
 }
 ```
 
-它的姊妹函数 `pstrdup`（`mcxt.c:1860`）与 `pnstrdup`（`mcxt.c:1871`）
+它的姊妹函数 `pstrdup`（`mcxt.c:pstrdup`）与 `pnstrdup`（`mcxt.c:pnstrdup`）
 用当前上下文。PG 里凡是出现裸 `strdup`/`malloc` 的地方都要留心——
 那些内存**不属于**任何上下文，进程退出前不会被回收，属于典型泄漏源。
 
 ## 5 当前上下文：MemoryContextSwitchTo
 
 「下一块内存在哪」这件事，由一个全局变量决定：`CurrentMemoryContext`。
-定义在 `src/backend/utils/mmgr/mcxt.c:144`，声明在
-`src/include/utils/palloc.h:59`。
+定义在 `src/backend/utils/mmgr/mcxt.c:CurrentMemoryContext`，声明在
+`src/include/utils/palloc.h:CurrentMemoryContext`。
 
-切换它的函数是一个**内联函数**，`src/include/utils/palloc.h:136`：
+切换它的函数是一个**内联函数**，`src/include/utils/palloc.h:MemoryContextSwitchTo`：
 
 ```c
 // src/include/utils/palloc.h:136-145
@@ -464,28 +464,28 @@ flowchart LR
 
 这张图的重点是**两条路径不对称**：分配从全局变量取上下文，
 释放从指针自身取上下文。所以「谁分配谁释放」这条纪律可以放松，
-但「分配时当前上下文是谁」必须清楚。`repalloc`（`mcxt.c:1579`）走的是
+但「分配时当前上下文是谁」必须清楚。`repalloc`（`mcxt.c:repalloc`）走的是
 同一条反查路径：它拿到旧指针，从 chunk 头找出所属上下文，再把内容搬过去。
 
 每处理一行就重置，仍可能留下三份临时对象。把[上下文重置](/labs/postgresql/#context)里的分配位置从逐行改到查询，核对最后一次重置后的存量。
 
 ## 6 八个全局上下文
 
-`src/include/utils/memutils.h:58` 到 `memutils.h:67` 声明了这些全局变量。
+`src/include/utils/memutils.h:TopMemoryContext` 到 `memutils.h:PortalContext` 声明了这些全局变量。
 它们的用途，README 的「Globally Known Contexts」一节讲得最全。整理成表：
 
 | 上下文 | 父 | 谁创建 | 什么时候清 | 装什么 |
 | --- | --- | --- | --- | --- |
-| `TopMemoryContext` | 无 | `MemoryContextInit`（`mcxt.c:352`） | 从不清 | 树根；整个 backend 生命周期 |
-| `ErrorContext` | `Top` | `MemoryContextInit`（`mcxt.c:375`） | 错误处理收尾时 | 错误处理期间的临时数据；**常驻 8 KB** |
+| `TopMemoryContext` | 无 | `MemoryContextInit`（`mcxt.c:MemoryContextInit`） | 从不清 | 树根；整个 backend 生命周期 |
+| `ErrorContext` | `Top` | `MemoryContextInit`（同上） | 错误处理收尾时 | 错误处理期间的临时数据；**常驻 8 KB** |
 | `PostmasterContext` | `Top` | postmaster 启动 | backend 认证完成后 | postmaster 的配置副本 |
-| `CacheMemoryContext` | `Top` | `CreateCacheMemoryContext`（`catcache.c:719`） | 从不清 | relcache / typcache 的长期副本 |
-| `MessageContext` | `Top` | `PostgresMain`（`postgres.c:1059` 附近） | 每轮主循环开头 reset | 当前这条前端消息及其派生数据 |
-| `TopTransactionContext` | `Top` | `AtStart_Memory`（`xact.c:1206`） | 事务结束 reset | 顶层事务的数据 |
+| `CacheMemoryContext` | `Top` | `CreateCacheMemoryContext`（`catcache.c:CreateCacheMemoryContext`） | 从不清 | relcache / typcache 的长期副本 |
+| `MessageContext` | `Top` | `PostgresMain`（`postgres.c:PostgresMain` 附近） | 每轮主循环开头 reset | 当前这条前端消息及其派生数据 |
+| `TopTransactionContext` | `Top` | `AtStart_Memory`（`xact.c:AtStart_Memory`） | 事务结束 reset | 顶层事务的数据 |
 | `CurTransactionContext` | `Top` 或父 `Cur` | `AtStart_Memory` / `AtSubStart_Memory` | 子事务提交/回滚时视情况 | 当前事务（含子事务）要活到提交的数据 |
-| `PortalContext` | `TopPortalContext` | `PortalContextSetup`（`portalmem.c:200`） | portal 结束时 delete | 当前活跃 portal 的私有数据 |
+| `PortalContext` | `TopPortalContext` | `PortalContextSetup`（`portalmem.c:CreatePortal`） | portal 结束时 delete | 当前活跃 portal 的私有数据 |
 
-`ErrorContext` 的特殊待遇值得单说。`mcxt.c:362` 那段注释解释得很清楚：
+`ErrorContext` 的特殊待遇值得单说。`mcxt.c:MemoryContextInit` 那段注释解释得很清楚：
 错误处理本身要分配内存（拼错误消息、走回调、收集 backtrace），
 如果这时候内存已经耗尽，就没地方分配了。所以 `ErrorContext` 被创建成
 **固定 8 KB、永不增长**，并且被显式允许在临界区里分配：
@@ -534,7 +534,7 @@ MemoryContextInit(void)
 
 `MemoryContextAllowInCriticalSection(ErrorContext, true)` 这一行是整套
 错误处理能成立的前提。临界区（critical section）里禁止分配内存，
-因为临界区里的 OOM 会被升级成 PANIC（见 `mcxt.c:181` 的
+因为临界区里的 OOM 会被升级成 PANIC（见 `mcxt.c:AssertNotInCriticalSection` 的
 `AssertNotInCriticalSection`）；而 PANIC 发生时错误处理代码自己还要分配内存——
 那就死锁了。
 
@@ -544,15 +544,15 @@ MemoryContextInit(void)
 
 | 时刻 | 函数 | 源码位置 | 干什么 |
 | --- | --- | --- | --- |
-| 事务开始 | `AtStart_Memory` | `src/backend/access/transam/xact.c:1177` | 记下旧上下文，建 `TopTransactionContext`，切进去 |
-| 子事务开始 | `AtSubStart_Memory` | `xact.c:1255` | 在父 `CurTransactionContext` 下再开一棵子树 |
-| 事务提交 | `AtCommit_Memory` | `xact.c:1608` | 切回旧上下文，reset 整棵事务树 |
-| 子事务提交 | `AtSubCommit_Memory` | `xact.c:1645` | 切回父上下文；子上下文为空就删掉 |
-| 事务回滚 | `AtAbort_Memory` | `xact.c:1900` | 切到 `TransactionAbortContext` 干活 |
-| 事务收尾 | `AtCleanup_Memory` | `xact.c:1990` | 切回旧上下文，reset 事务树 |
-| 子事务收尾 | `AtSubCleanup_Memory` | `xact.c:2038` | 切回旧上下文，**delete** 子事务的上下文 |
+| 事务开始 | `AtStart_Memory` | `src/backend/access/transam/xact.c:AtStart_Memory` | 记下旧上下文，建 `TopTransactionContext`，切进去 |
+| 子事务开始 | `AtSubStart_Memory` | `xact.c:AtSubStart_Memory` | 在父 `CurTransactionContext` 下再开一棵子树 |
+| 事务提交 | `AtCommit_Memory` | `xact.c:AtCommit_Memory` | 切回旧上下文，reset 整棵事务树 |
+| 子事务提交 | `AtSubCommit_Memory` | `xact.c:AtSubCommit_Memory` | 切回父上下文；子上下文为空就删掉 |
+| 事务回滚 | `AtAbort_Memory` | `xact.c:AtAbort_Memory` | 切到 `TransactionAbortContext` 干活 |
+| 事务收尾 | `AtCleanup_Memory` | `xact.c:AtCleanup_Memory` | 切回旧上下文，reset 事务树 |
+| 子事务收尾 | `AtSubCleanup_Memory` | `xact.c:AtSubCleanup_Memory` | 切回旧上下文，**delete** 子事务的上下文 |
 
-事务开始时干的事，`src/backend/access/transam/xact.c:1176`：
+事务开始时干的事，`src/backend/access/transam/xact.c:AtStart_Memory`：
 
 ```c
 // src/backend/access/transam/xact.c:1176-1221
@@ -613,7 +613,7 @@ AtStart_Memory(void)
 3. `MemoryContextSwitchTo(CurTransactionContext)` —— 从这一刻起，
    语句里所有的 `palloc` 都落在事务上下文上。
 
-子事务开始时另开一棵子树，`src/backend/access/transam/xact.c:1254`：
+子事务开始时另开一棵子树，`src/backend/access/transam/xact.c:AtSubStart_Memory`：
 
 ```c
 // src/backend/access/transam/xact.c:1254-1278
@@ -647,12 +647,12 @@ AtSubStart_Memory(void)
 「在父上下文下面再建一个同名子上下文」这个手法，是**按时间分级回收**的关键：
 子事务提交了，它的数据要活到顶层提交，所以子上下文不能马上删；
 子事务回滚了，它的数据要立刻消失，所以子上下文整个删掉。
-`AtSubCommit_Memory`（`xact.c:1645`）在提交时做了个折中：
+`AtSubCommit_Memory`（`xact.c:AtSubCommit_Memory`）在提交时做了个折中：
 如果子上下文**是空的**，就删掉它（省掉一次泄漏），否则留着。
 
 ### 6 提交与回滚
 
-提交时，`src/backend/access/transam/xact.c:1607`：
+提交时，`src/backend/access/transam/xact.c:AtCommit_Memory`：
 
 ```c
 // src/backend/access/transam/xact.c:1607-1634
@@ -690,7 +690,7 @@ AtCommit_Memory(void)
 注意 `TopTransactionContext` **本身留着**（下次事务复用），
 只是被清空；它的**子上下文**（包括 `CurTransactionContext`）全部消失。
 
-回滚路径分两步。`AtAbort_Memory`（`xact.c:1899`）先换到一个「安全的地方」：
+回滚路径分两步。`AtAbort_Memory`（`xact.c:AtAbort_Memory`）先换到一个「安全的地方」：
 
 ```c
 // src/backend/access/transam/xact.c:1899-1914
@@ -718,7 +718,7 @@ AtAbort_Memory(void)
 极端情况下还会撞上 OOM。所以 PG 专门留了 `TransactionAbortContext`
 （32 KB）给这段路用。
 
-真正的回收发生在 `AtCleanup_Memory`（`xact.c:1989`）：
+真正的回收发生在 `AtCleanup_Memory`（`xact.c:AtCleanup_Memory`）：
 
 ```c
 // src/backend/access/transam/xact.c:1989-2026
@@ -762,7 +762,7 @@ AtCleanup_Memory(void)
 }
 ```
 
-子事务的回滚走 `AtSubCleanup_Memory`（`xact.c:2037`），用的是
+子事务的回滚走 `AtSubCleanup_Memory`（`xact.c:AtSubCleanup_Memory`），用的是
 `MemoryContextDelete` 而不是 `MemoryContextReset`——**连上下文本身一起删掉**：
 
 ```c
@@ -827,7 +827,7 @@ flowchart TD
 
 ### 7 PG_TRY / PG_CATCH 只是栈，不是内存
 
-`PG_TRY` 展开来就是 `sigsetjmp`，`src/include/utils/elog.h:388`：
+`PG_TRY` 展开来就是 `sigsetjmp`，`src/include/utils/elog.h:PG_TRY`：
 
 ```c
 // src/include/utils/elog.h:388-419
@@ -873,7 +873,7 @@ flowchart TD
 
 ### 8 错误处理期间：切到 ErrorContext
 
-`elog.c` 的错误上报流程，`src/backend/utils/error/elog.c:490` 起：
+`elog.c` 的错误上报流程，`src/backend/utils/error/elog.c:errfinish` 起：
 
 ```c
 // src/backend/utils/error/elog.c:490-546
@@ -938,20 +938,20 @@ flowchart TD
 
 三处关键：
 
-- `oldcontext = MemoryContextSwitchTo(ErrorContext);`（`elog.c:496`）——
+- `oldcontext = MemoryContextSwitchTo(ErrorContext);`（`elog.c:errfinish`）——
   错误处理期间的分配全部落在 `ErrorContext`，不会污染正在跑的语句的上下文；
 - 注释「Note that we leave CurrentMemoryContext set to ErrorContext. The
-  handler should reset it to something else soon.」（`elog.c:539`）——
+  handler should reset it to something else soon.」——
   **`ERROR` 抛出时，当前上下文就留在 `ErrorContext` 上**，
   交给 handler 去处理；
-- `PG_RE_THROW()`（`elog.c:545`）—— 跳到最近的一层 `PG_CATCH`。
+- `PG_RE_THROW()`—— 跳到最近的一层 `PG_CATCH`。
 
 「当前上下文留在 `ErrorContext` 上」这件事看起来像坑，其实是刻意的：
 handler 要在**还能分配内存**的状态下跑。`ErrorContext` 是唯一保证
 「即使全系统 OOM 也还有 8 KB 可用」的地方。
 
-递归报错（错误处理里又出错）时，`errstart`（`elog.c:423`）会把
-`ErrorContext` 整个 reset 掉（`elog.c:430`），避免错误数据无限堆积。
+递归报错（错误处理里又出错）时，`errstart`（`elog.c:errstart`）会把
+`ErrorContext` 整个 reset 掉，避免错误数据无限堆积。
 
 ### 9 ERROR 断事务，不断会话
 
@@ -965,9 +965,9 @@ PG 的错误模型常被概括成「ERROR 断事务不断会话」。在内存�
 | 事务收尾 | `CleanupTransaction` | `AtCleanup_Memory` reset 掉整棵事务子树 |
 | 会话 | 回到 `PostgresMain` 主循环 | `MemoryContextSwitchTo(MessageContext)`，会话还在 |
 
-`PostgresMain` 的最外层错误处理在 `src/backend/tcop/postgres.c:4401`，
-收尾时切回 `MessageContext`（`postgres.c:4483`）；主循环每轮开头
-`MemoryContextReset(MessageContext)`（`postgres.c:4547`）。
+`PostgresMain` 的最外层错误处理在 `src/backend/tcop/postgres.c:PostgresMain`，
+收尾时切回 `MessageContext`（`postgres.c:PostgresMain`）；主循环每轮开头
+`MemoryContextReset(MessageContext)`。
 
 **会话之所以还能继续跑**，靠的就是「事务级内存被整体清掉、而
 `CacheMemoryContext` 那一层没被动过」这两件事同时成立：
@@ -976,8 +976,8 @@ PG 的错误模型常被概括成「ERROR 断事务不断会话」。在内存�
 
 ### 10 错误期间不能分配内存吗
 
-能，但有条件。`MemoryContextAlloc`（`mcxt.c:1190`）里有一句
-`AssertNotInCriticalSection(context)`（`mcxt.c:1196`）：
+能，但有条件。`MemoryContextAlloc`（`mcxt.c:MemoryContextAlloc`）里有一句
+`AssertNotInCriticalSection(context)`：
 
 ```c
 // src/backend/utils/mmgr/mcxt.c:1190-1215
@@ -1011,16 +1011,16 @@ MemoryContextAlloc(MemoryContext context, Size size)
 
 **临界区**（critical section）里禁止分配内存，因为临界区里的失败会被
 升级成 PANIC 而不是 ERROR。`ErrorContext` 是被显式豁免的少数几个之一
-（`mcxt.c:380`）。
+（`mcxt.c:MemoryContextInit`）。
 
-`AssertNotInCriticalSection` 的定义在 `mcxt.c:181`，逻辑是：
+`AssertNotInCriticalSection` 的定义在 `mcxt.c:AssertNotInCriticalSection`，逻辑是：
 「要么现在不在临界区，要么这个上下文被允许在临界区里分配」。
 
 ## 9 与共享内存的分工
 
 一句话把边界讲清：**本章讲的是进程私有堆**。共享内存是另一套系统，
 代码在 `src/backend/storage/ipc/shmem.c`，入口是 `ShmemInitHash`
-（`shmem.c:331`）和 `ShmemInitStruct`（`shmem.c:387`）：
+（`shmem.c:ShmemInitHash`）和 `ShmemInitStruct`（`shmem.c:ShmemInitStruct`）：
 
 ```c
 // src/backend/storage/ipc/shmem.c:331-368
@@ -1066,7 +1066,7 @@ ShmemInitHash(const char *name,		/* table string name for shmem index */
 
 两套的差别在**可见范围**与**分配方式**：
 
-| | 进程私有堆（本章） | 共享内存 |
+|  | 进程私有堆（本章） | 共享内存 |
 | --- | --- | --- |
 | 谁看得见 | 只有本进程 | 所有 backend 与辅助进程 |
 | 怎么分配 | `AllocSetContextCreate` / `palloc` | `ShmemInitStruct` / `ShmemInitHash` |
@@ -1074,15 +1074,15 @@ ShmemInitHash(const char *name,		/* table string name for shmem index */
 | 谁负责同步 | 不需要（单进程） | 要靠 `LWLock` |
 
 共享哈希表在创建时会强制带上 `HASH_SHARED_MEM | HASH_ALLOC | HASH_DIRSIZE`
-三个标志（`shmem.c:350`），并且**目录大小一次定死**——因为别的进程
+三个标志（`shmem.c:ShmemInitHash`），并且**目录大小一次定死**——因为别的进程
 要靠同一个位置找到它，它不能像私有哈希表那样增长。
 
-`src/include/storage/shmem.h:38` 到 `shmem.h:45` 是这一侧的三个声明。
+`src/include/storage/shmem.h:ShmemInitHash` 到 `shmem.h:RequestAddinShmemSpace` 是这一侧的三个声明。
 本章不展开共享内存，记住边界就够了：**凡是要跨进程共享的东西，
 不进内存上下文，进共享内存**。
 
 有一个细节值得点出来，因为它容易看错：私有哈希表（`dynahash`）**并不**
-落在调用者的上下文里。`src/backend/utils/hash/dynahash.c:375`：
+落在调用者的上下文里。`src/backend/utils/hash/dynahash.c:hash_create`：
 
 ```c
 // src/backend/utils/hash/dynahash.c:375-394
@@ -1122,7 +1122,7 @@ ShmemInitHash(const char *name,		/* table string name for shmem index */
 
 ### 11 relcache：副本住在 CacheMemoryContext
 
-relcache 的条目在 `src/backend/utils/cache/relcache.c:415` 建立：
+relcache 的条目在 `src/backend/utils/cache/relcache.c:AllocateRelationDesc` 建立：
 
 ```c
 // src/backend/utils/cache/relcache.c:415-425
@@ -1145,7 +1145,7 @@ relcache 的条目在 `src/backend/utils/cache/relcache.c:415` 建立：
 
 除了关系描述符本身，relcache 还给每个关系开好几个子上下文
 （索引的元数据、触发器、规则、分区键……）。这些子上下文在关系被销毁时
-逐个删掉，`src/backend/utils/cache/relcache.c:2544`：
+逐个删掉，`src/backend/utils/cache/relcache.c:RelationDestroyRelation`：
 
 ```c
 // src/backend/utils/cache/relcache.c:2544-2562
@@ -1173,7 +1173,7 @@ relcache 的条目在 `src/backend/utils/cache/relcache.c:415` 建立：
 ### 12 catcache：先切到缓存上下文
 
 syscache（catcache）的建表代码里有一段注释点破了归属规则，
-`src/backend/utils/cache/catcache.c:913`：
+`src/backend/utils/cache/catcache.c:InitCatCache`：
 
 ```c
 // src/backend/utils/cache/catcache.c:913-921
@@ -1194,7 +1194,7 @@ end of a transaction」——因为 catcache 要跨事务存活，它的分配�
 
 ### 13 typcache：条目在哈希表里
 
-typcache 的哈希表在 `src/backend/utils/cache/typcache.c:385` 建，
+typcache 的哈希表在 `src/backend/utils/cache/typcache.c:lookup_type_cache` 建，
 条目是 `TypeCacheEntry`。按上一节的结论，**表体**在 `dynahash` 子上下文里，
 **条目**也在那个上下文里（`hash_search` 分配的元素跟着表体走），
 只有 `TypeCacheEntry` 里那些指向别处的结构（比如 `TupleDesc`）
@@ -1233,21 +1233,21 @@ flowchart LR
 拆成四步：
 
 **第一步，登记失效。** DDL 改了系统目录的行，`CacheInvalidateHeapTuple`
-（`src/backend/utils/cache/inval.c:1571`）把这次改动登记成一条
+（`src/backend/utils/cache/inval.c:CacheInvalidateHeapTuple`）把这次改动登记成一条
 「catcache 失效」或「relcache 失效」消息。
 
 **第二步，广播。** 事务提交时，消息通过共享失效队列发给所有 backend
-（`SendSharedInvalidMessages`，`src/backend/storage/ipc/sinval.c:47`）。
+（`SendSharedInvalidMessages`，`src/backend/storage/ipc/sinval.c:SendSharedInvalidMessages`）。
 这一步走的是**共享内存**，不是内存上下文——正好是上一节的边界。
 
 **第三步，接收与作废。** 别的 backend 在事务开始时调用
-`AcceptInvalidationMessages`（`inval.c:930`）读队列，触发
-`InvalidateSystemCaches`（`inval.c:916`），最终走到
-`RelationCacheInvalidateEntry`（`relcache.c:2994`）。
+`AcceptInvalidationMessages`（`inval.c:AcceptInvalidationMessages`）读队列，触发
+`InvalidateSystemCaches`（`inval.c:InvalidateSystemCaches`），最终走到
+`RelationCacheInvalidateEntry`（`relcache.c:RelationCacheInvalidateEntry`）。
 
-**第四步，回收副本。** `RelationFlushRelation`（`relcache.c:2883`）
+**第四步，回收副本。** `RelationFlushRelation`（`relcache.c:RelationFlushRelation`）
 按引用计数决定是删还是重建：引用计数为零的直接删
-（`RelationClearRelation`，`relcache.c:2602`），还有人在用的标记为无效、
+（`RelationClearRelation`，`relcache.c:RelationClearRelation`），还有人在用的标记为无效、
 下次访问时重建。删除路径最终落到 `RelationDestroyRelation`，把
 `pfree` 掉的字段和 `MemoryContextDelete` 掉的子上下文一并回收。
 
@@ -1258,8 +1258,8 @@ flowchart LR
 
 typcache 也挂在这条链上：它注册了 relcache 回调
 （`CacheRegisterRelcacheCallback(TypeCacheRelCallback, ...)`，
-`typcache.c:413`），relcache 一失效，typcache 里对应的
-复合类型条目就跟着作废（`TypeCacheRelCallback`，`typcache.c:2414`）。
+`typcache.c:lookup_type_cache`），relcache 一失效，typcache 里对应的
+复合类型条目就跟着作废（`TypeCacheRelCallback`，`typcache.c:TypeCacheRelCallback`）。
 
 ## 11 怎么观测：pg_backend_memory_contexts
 
@@ -1271,7 +1271,7 @@ FROM pg_backend_memory_contexts
 ORDER BY total_bytes DESC;
 ```
 
-这个视图的定义在 `src/backend/catalog/system_views.sql:669`：
+这个视图的定义在 `src/backend/catalog/system_views.sql`：
 
 ```sql
 // src/backend/catalog/system_views.sql:669-675
@@ -1284,9 +1284,9 @@ REVOKE EXECUTE ON FUNCTION pg_get_backend_memory_contexts() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION pg_get_backend_memory_contexts() TO pg_read_all_stats;
 ```
 
-底层的 SRF 是 `pg_get_backend_memory_contexts`（`src/backend/utils/adt/mcxtfuncs.c:183`），
+底层的 SRF 是 `pg_get_backend_memory_contexts`（`src/backend/utils/adt/mcxtfuncs.c:pg_get_backend_memory_contexts`），
 它从 `TopMemoryContext` 开始做**广度优先**遍历，给每个上下文编号，
-再逐个调 `MemoryContextStats`（`mcxt.c:820`）把统计拉出来。
+再逐个调 `MemoryContextStats`（`mcxt.c:MemoryContextStats`）把统计拉出来。
 
 几个用法上的要点：
 
@@ -1298,21 +1298,21 @@ GRANT EXECUTE ON FUNCTION pg_get_backend_memory_contexts() TO pg_read_all_stats;
 - `used_bytes` 才是「实际被占住」的数字；`total_bytes` 含空闲块。
   一个上下文 `total_bytes` 很大而 `used_bytes` 很小，说明块分配得太大
   （考虑用小一点的 `ALLOCSET_SMALL_SIZES`）。
-- 权限：视图只授权给 `pg_read_all_stats`（`system_views.sql:673`）。
+- 权限：视图只授权给 `pg_read_all_stats`（`system_views.sql`）。
 
 ## 12 坑点速查表
 
 | 现象 | 根因 | 定位点 | 处理方向 |
 | --- | --- | --- | --- |
 | backend 内存只涨不落 | 有东西分配在了长命上下文上（`TopMemoryContext` / `CacheMemoryContext`） | `pg_backend_memory_contexts` 看 `name` 与 `parent` | 找到分配点，改到短命上下文里 `MemoryContextSwitchTo` |
-| 一次报错之后内存没降 | 分配在 `CacheMemoryContext` 或更上层，事务 reset 管不到 | `mcxt.c:1625` 只 reset `TopTransactionContext` | 核对分配时切了上下文没有 |
-| 分配的内存提前失效 | `MemoryContextReset` 把当前上下文清空了，但手里还拿着指针 | `mcxt.c:389` | 把数据搬到更长寿的上下文，或改用 reset 之后重建 |
-| `pfree` 崩在野指针 | 指针被 `repalloc` 之后又用旧值释放；或释放了不在任何上下文里的 `malloc` 块 | `mcxt.c:1567` 的 `MCXT_METHOD` 反查 | 用 `repalloc` 的返回值，不要留旧指针 |
-| `pfree(NULL)` 崩 | `pfree` 不接受 NULL（README 明写） | `mcxt.c:1560` | 先判空 |
-| 错误处理里又 OOM | `ErrorContext` 之外没有保留空间 | `mcxt.c:362` 的注释 | 不要在错误路径上分配大块；先 `MemoryContextSwitchTo(ErrorContext)` |
-| 内存涨得快但每个上下文都不大 | 上下文碎片化：大量短命上下文各占一块 | `aset.c:436` 的空闲链表 | 合并上下文；用 `ALLOCSET_SMALL_SIZES` |
-| 子事务回滚后上层数据错乱 | 子事务的数据没从上层链表里摘干净 | `xact.c:2066` 的注释 | 事务 abort 时把子事务状态从上层结构里摘掉 |
-| DDL 之后某个 backend 行为诡异 | 本地副本已作废但有人还握着旧指针 | `relcache.c:2602`、`relcache.c:2994` | 检查有没有绕过 `RelationFlushRelation` 缓存旧描述符 |
+| 一次报错之后内存没降 | 分配在 `CacheMemoryContext` 或更上层，事务 reset 管不到 | `mcxt.c:repalloc_extended` 只 reset `TopTransactionContext` | 核对分配时切了上下文没有 |
+| 分配的内存提前失效 | `MemoryContextReset` 把当前上下文清空了，但手里还拿着指针 | `mcxt.c:MemoryContextReset` | 把数据搬到更长寿的上下文，或改用 reset 之后重建 |
+| `pfree` 崩在野指针 | 指针被 `repalloc` 之后又用旧值释放；或释放了不在任何上下文里的 `malloc` 块 | `mcxt.c:pfree` 的 `MCXT_METHOD` 反查 | 用 `repalloc` 的返回值，不要留旧指针 |
+| `pfree(NULL)` 崩 | `pfree` 不接受 NULL（README 明写） | 同上 | 先判空 |
+| 错误处理里又 OOM | `ErrorContext` 之外没有保留空间 | `mcxt.c:MemoryContextInit` 的注释 | 不要在错误路径上分配大块；先 `MemoryContextSwitchTo(ErrorContext)` |
+| 内存涨得快但每个上下文都不大 | 上下文碎片化：大量短命上下文各占一块 | `aset.c:AllocSetContextCreateInternal` 的空闲链表 | 合并上下文；用 `ALLOCSET_SMALL_SIZES` |
+| 子事务回滚后上层数据错乱 | 子事务的数据没从上层链表里摘干净 | `xact.c:AtSubCleanup_Memory` 的注释 | 事务 abort 时把子事务状态从上层结构里摘掉 |
+| DDL 之后某个 backend 行为诡异 | 本地副本已作废但有人还握着旧指针 | `relcache.c:RelationClearRelation`、`relcache.c:RelationCacheInvalidateEntry` | 检查有没有绕过 `RelationFlushRelation` 缓存旧描述符 |
 
 ## 13 常见误区
 
@@ -1360,7 +1360,7 @@ README 里还提醒：想要「一树空上下文」得
   PG 代码里出现裸 `malloc` 基本都是 bug。
 - **用 `pfree` 当成「释放文件描述符」的手段。**
   文件、锁这类资源应该用 `ResourceOwner` 或上下文 reset 回调
-  （`mcxt.c:574` 的 `MemoryContextRegisterResetCallback`）来管。
+  （`mcxt.c:MemoryContextRegisterResetCallback` 的 `MemoryContextRegisterResetCallback`）来管。
 - **在函数里切了上下文却不恢复。**
   这是最难查的一类内存问题：现象是「别处的数据莫名消失」，
   现场还看不出跟这个函数有关。
@@ -1372,58 +1372,58 @@ README 里还提醒：想要「一树空上下文」得
 
 | 主题 | 文件:行 | 说明 |
 | --- | --- | --- |
-| 上下文结构定义 | `src/include/nodes/memnodes.h:117` | `MemoryContextData`，父/兄弟/孩子链 |
-| 虚函数表 | `src/include/nodes/memnodes.h:66` | `MemoryContextMethods` |
-| 上下文合法性判定 | `src/include/nodes/memnodes.h:143` | `MemoryContextIsValid`，认四种实现 |
-| 全局上下文声明 | `src/include/utils/memutils.h:58` | 八个全局上下文变量 |
-| 分配尺寸预设 | `src/include/utils/memutils.h:157` | `ALLOCSET_DEFAULT_SIZES` 等 |
-| 单次分配上限 | `src/include/utils/memutils.h:40` | `MaxAllocSize` = 1 GB − 1 |
-| 分配标志位 | `src/include/utils/palloc.h:63` | `MCXT_ALLOC_HUGE` 等三个 |
-| 当前上下文变量 | `src/include/utils/palloc.h:59` | `CurrentMemoryContext` |
-| 切换当前上下文 | `src/include/utils/palloc.h:136` | `MemoryContextSwitchTo`（内联） |
-| 方法分发表 | `src/backend/utils/mmgr/mcxt.c:47` | `mcxt_methods[]` |
-| 当前上下文定义 | `src/backend/utils/mmgr/mcxt.c:144` | `CurrentMemoryContext` |
-| 子系统初始化 | `src/backend/utils/mmgr/mcxt.c:344` | `MemoryContextInit`，建 Top 与 Error |
-| ErrorContext 保留空间 | `src/backend/utils/mmgr/mcxt.c:362` | 8 KB 固定 + 允许临界区分配 |
-| 重置上下文 | `src/backend/utils/mmgr/mcxt.c:388` | `MemoryContextReset` |
-| 删除上下文 | `src/backend/utils/mmgr/mcxt.c:459` | `MemoryContextDelete` |
-| 重设父上下文 | `src/backend/utils/mmgr/mcxt.c:642` | `MemoryContextSetParent` |
-| reset 回调注册 | `src/backend/utils/mmgr/mcxt.c:574` | `MemoryContextRegisterResetCallback` |
-| 临界区断言 | `src/backend/utils/mmgr/mcxt.c:181` | `AssertNotInCriticalSection` |
-| 显式分配 | `src/backend/utils/mmgr/mcxt.c:1190` | `MemoryContextAlloc` |
-| palloc | `src/backend/utils/mmgr/mcxt.c:1345` | 落在当前上下文 |
-| pfree | `src/backend/utils/mmgr/mcxt.c:1560` | 从 chunk 头反查所属上下文 |
-| repalloc | `src/backend/utils/mmgr/mcxt.c:1579` | 改大小 |
-| 上下文版 strdup | `src/backend/utils/mmgr/mcxt.c:1847` | `MemoryContextStrdup` |
-| AllocSet 创建 | `src/backend/utils/mmgr/aset.c:390` | `AllocSetContextCreateInternal` |
-| 上下文空闲链表复用 | `src/backend/utils/mmgr/aset.c:436` | 同规格上下文回收再用 |
-| portal 上下文 | `src/backend/utils/mmgr/portalmem.c:196` | `PortalContextSetup` |
-| 事务开始 | `src/backend/access/transam/xact.c:1176` | `AtStart_Memory` |
-| 子事务开始 | `src/backend/access/transam/xact.c:1254` | `AtSubStart_Memory` |
-| 事务提交 | `src/backend/access/transam/xact.c:1607` | `AtCommit_Memory` |
-| 事务回滚 | `src/backend/access/transam/xact.c:1899` | `AtAbort_Memory` |
-| 事务收尾 | `src/backend/access/transam/xact.c:1989` | `AtCleanup_Memory` |
-| 子事务收尾 | `src/backend/access/transam/xact.c:2037` | `AtSubCleanup_Memory` |
-| PG_TRY 宏 | `src/include/utils/elog.h:388` | `PG_TRY` / `PG_CATCH` |
-| 错误上报切上下文 | `src/backend/utils/error/elog.c:496` | `MemoryContextSwitchTo(ErrorContext)` |
-| 递归报错清 ErrorContext | `src/backend/utils/error/elog.c:430` | `MemoryContextReset(ErrorContext)` |
-| 主循环错误收尾 | `src/backend/tcop/postgres.c:4483` | 切回 `MessageContext` |
-| 主循环清 MessageContext | `src/backend/tcop/postgres.c:4547` | 每轮开头 reset |
-| 执行器每查询上下文 | `src/backend/executor/execUtils.c:87` | `CreateExecutorState` |
-| 表达式上下文 | `src/backend/executor/execUtils.c:243` | `ExecInitExprContext` |
-| relcache 副本归属 | `src/backend/utils/cache/relcache.c:415` | 副本进 `CacheMemoryContext` |
-| relcache 释放 | `src/backend/utils/cache/relcache.c:2544` | `MemoryContextDelete` 各子上下文 |
-| catcache 归属 | `src/backend/utils/cache/catcache.c:913` | 先切到缓存上下文再分配 |
-| typcache 哈希表 | `src/backend/utils/cache/typcache.c:385` | `TypeCacheHash` 建立 |
-| typcache relcache 回调 | `src/backend/utils/cache/typcache.c:2414` | `TypeCacheRelCallback` |
-| 失效消息接收 | `src/backend/utils/cache/inval.c:930` | `AcceptInvalidationMessages` |
-| 失效消息广播 | `src/backend/storage/ipc/sinval.c:47` | `SendSharedInvalidMessages` |
-| relcache 逐条作废 | `src/backend/utils/cache/relcache.c:2994` | `RelationCacheInvalidateEntry` |
-| 私有哈希表归属 | `src/backend/utils/hash/dynahash.c:375` | 自建 `dynahash` 子上下文 |
-| 共享哈希表 | `src/backend/storage/ipc/shmem.c:331` | `ShmemInitHash` |
-| 共享内存接口 | `src/include/storage/shmem.h:38` | `ShmemInitHash` / `ShmemInitStruct` |
-| 内存上下文视图 | `src/backend/catalog/system_views.sql:669` | `pg_backend_memory_contexts` |
-| 上下文统计 | `src/backend/utils/mmgr/mcxt.c:820` | `MemoryContextStats` |
+| 上下文结构定义 | `src/include/nodes/memnodes.h:MemoryContextData` | `MemoryContextData`，父/兄弟/孩子链 |
+| 虚函数表 | `src/include/nodes/memnodes.h:alloc` | `MemoryContextMethods` |
+| 上下文合法性判定 | `src/include/nodes/memnodes.h:MemoryContextIsValid` | `MemoryContextIsValid`，认四种实现 |
+| 全局上下文声明 | `src/include/utils/memutils.h:TopMemoryContext` | 八个全局上下文变量 |
+| 分配尺寸预设 | `src/include/utils/memutils.h:ALLOCSET_DEFAULT_MINSIZE` | `ALLOCSET_DEFAULT_SIZES` 等 |
+| 单次分配上限 | `src/include/utils/memutils.h:MaxAllocSize` | `MaxAllocSize` = 1 GB − 1 |
+| 分配标志位 | `src/include/utils/palloc.h:MCXT_ALLOC_HUGE` | `MCXT_ALLOC_HUGE` 等三个 |
+| 当前上下文变量 | `src/include/utils/palloc.h:CurrentMemoryContext` | `CurrentMemoryContext` |
+| 切换当前上下文 | `src/include/utils/palloc.h:MemoryContextSwitchTo` | `MemoryContextSwitchTo`（内联） |
+| 方法分发表 | `src/backend/utils/mmgr/mcxt.c:mcxt_methods` | `mcxt_methods[]` |
+| 当前上下文定义 | `src/backend/utils/mmgr/mcxt.c:CurrentMemoryContext` | `CurrentMemoryContext` |
+| 子系统初始化 | `src/backend/utils/mmgr/mcxt.c:MemoryContextInit` | `MemoryContextInit`，建 Top 与 Error |
+| ErrorContext 保留空间 | 同上 | 8 KB 固定 + 允许临界区分配 |
+| 重置上下文 | `src/backend/utils/mmgr/mcxt.c:MemoryContextReset` | `MemoryContextReset` |
+| 删除上下文 | `src/backend/utils/mmgr/mcxt.c:MemoryContextDelete` | `MemoryContextDelete` |
+| 重设父上下文 | `src/backend/utils/mmgr/mcxt.c:MemoryContextSetParent` | `MemoryContextSetParent` |
+| reset 回调注册 | `src/backend/utils/mmgr/mcxt.c:MemoryContextRegisterResetCallback` | `MemoryContextRegisterResetCallback` |
+| 临界区断言 | `src/backend/utils/mmgr/mcxt.c:AssertNotInCriticalSection` | `AssertNotInCriticalSection` |
+| 显式分配 | `src/backend/utils/mmgr/mcxt.c:MemoryContextAlloc` | `MemoryContextAlloc` |
+| palloc | `src/backend/utils/mmgr/mcxt.c:palloc` | 落在当前上下文 |
+| pfree | `src/backend/utils/mmgr/mcxt.c:pfree` | 从 chunk 头反查所属上下文 |
+| repalloc | `src/backend/utils/mmgr/mcxt.c:repalloc` | 改大小 |
+| 上下文版 strdup | `src/backend/utils/mmgr/mcxt.c:MemoryContextStrdup` | `MemoryContextStrdup` |
+| AllocSet 创建 | `src/backend/utils/mmgr/aset.c:AllocSetContextCreateInternal` | `AllocSetContextCreateInternal` |
+| 上下文空闲链表复用 | 同上 | 同规格上下文回收再用 |
+| portal 上下文 | `src/backend/utils/mmgr/portalmem.c:CreatePortal` | `PortalContextSetup` |
+| 事务开始 | `src/backend/access/transam/xact.c:AtStart_Memory` | `AtStart_Memory` |
+| 子事务开始 | `src/backend/access/transam/xact.c:AtSubStart_Memory` | `AtSubStart_Memory` |
+| 事务提交 | `src/backend/access/transam/xact.c:AtCommit_Memory` | `AtCommit_Memory` |
+| 事务回滚 | `src/backend/access/transam/xact.c:AtAbort_Memory` | `AtAbort_Memory` |
+| 事务收尾 | `src/backend/access/transam/xact.c:AtCleanup_Memory` | `AtCleanup_Memory` |
+| 子事务收尾 | `src/backend/access/transam/xact.c:AtSubCleanup_Memory` | `AtSubCleanup_Memory` |
+| PG_TRY 宏 | `src/include/utils/elog.h:PG_TRY` | `PG_TRY` / `PG_CATCH` |
+| 错误上报切上下文 | `src/backend/utils/error/elog.c:errfinish` | `MemoryContextSwitchTo(ErrorContext)` |
+| 递归报错清 ErrorContext | `src/backend/utils/error/elog.c:errstart` | `MemoryContextReset(ErrorContext)` |
+| 主循环错误收尾 | `src/backend/tcop/postgres.c:PostgresMain` | 切回 `MessageContext` |
+| 主循环清 MessageContext | 同上 | 每轮开头 reset |
+| 执行器每查询上下文 | `src/backend/executor/execUtils.c:CreateExecutorState` | `CreateExecutorState` |
+| 表达式上下文 | `src/backend/executor/execUtils.c:CreateExprContextInternal` | `ExecInitExprContext` |
+| relcache 副本归属 | `src/backend/utils/cache/relcache.c:AllocateRelationDesc` | 副本进 `CacheMemoryContext` |
+| relcache 释放 | `src/backend/utils/cache/relcache.c:RelationDestroyRelation` | `MemoryContextDelete` 各子上下文 |
+| catcache 归属 | `src/backend/utils/cache/catcache.c:InitCatCache` | 先切到缓存上下文再分配 |
+| typcache 哈希表 | `src/backend/utils/cache/typcache.c:lookup_type_cache` | `TypeCacheHash` 建立 |
+| typcache relcache 回调 | `src/backend/utils/cache/typcache.c:TypeCacheRelCallback` | `TypeCacheRelCallback` |
+| 失效消息接收 | `src/backend/utils/cache/inval.c:AcceptInvalidationMessages` | `AcceptInvalidationMessages` |
+| 失效消息广播 | `src/backend/storage/ipc/sinval.c:SendSharedInvalidMessages` | `SendSharedInvalidMessages` |
+| relcache 逐条作废 | `src/backend/utils/cache/relcache.c:RelationCacheInvalidateEntry` | `RelationCacheInvalidateEntry` |
+| 私有哈希表归属 | `src/backend/utils/hash/dynahash.c:hash_create` | 自建 `dynahash` 子上下文 |
+| 共享哈希表 | `src/backend/storage/ipc/shmem.c:ShmemInitHash` | `ShmemInitHash` |
+| 共享内存接口 | `src/include/storage/shmem.h:ShmemInitHash` | `ShmemInitHash` / `ShmemInitStruct` |
+| 内存上下文视图 | `src/backend/catalog/system_views.sql` | `pg_backend_memory_contexts` |
+| 上下文统计 | `src/backend/utils/mmgr/mcxt.c:MemoryContextStats` | `MemoryContextStats` |
 | 内存管理总述 | `src/backend/utils/mmgr/README` | 设计说明，四个全局上下文的权威描述 |
 
 ## 16 核心机制总结
@@ -1431,17 +1431,17 @@ README 里还提醒：想要「一树空上下文」得
 | 问题 | 答案 | 源码落点 |
 | --- | --- | --- |
 | 为什么不用 malloc/free | 整批释放比逐块释放便宜也可靠，且不怕 longjmp 丢栈帧 | `src/backend/utils/mmgr/README` |
-| 上下文是什么 | 一棵树的节点，带虚表指针与父子兄弟链 | `memnodes.h:117` |
-| 分配落在哪 | 当前上下文 `CurrentMemoryContext` | `mcxt.c:1345` |
-| 释放落在哪 | 从指针前面的 chunk 头反查所属上下文 | `mcxt.c:1560` |
-| 怎么切上下文 | `MemoryContextSwitchTo`，返回旧上下文供恢复 | `palloc.h:136` |
-| 上下文怎么被回收 | `Reset` 清内容留对象，`Delete` 连对象一起删 | `mcxt.c:388`、`mcxt.c:459` |
-| 谁触发回收 | 事务边界（`At*_Memory`）、语句边界（`MessageContext`）、错误路径 | `xact.c:1176`、`postgres.c:4547` |
-| 错误时内存怎么收 | 错误处理切到 `ErrorContext`，事务层 reset 事务子树 | `elog.c:496`、`xact.c:1989` |
-| 为什么 ERROR 不杀会话 | 事务级内存被清掉，缓存级内存保留 | `xact.c:1625` |
-| 缓存副本归谁 | `CacheMemoryContext` | `relcache.c:415`、`catcache.c:913` |
-| DDL 怎么让副本失效 | 共享失效消息广播，各 backend 各自释放自己的副本 | `inval.c:930`、`relcache.c:2994` |
-| 与共享内存的边界 | 私有堆归上下文管；跨进程共享的归 `shmem.c` 管 | `shmem.c:331` |
+| 上下文是什么 | 一棵树的节点，带虚表指针与父子兄弟链 | `memnodes.h:MemoryContextData` |
+| 分配落在哪 | 当前上下文 `CurrentMemoryContext` | `mcxt.c:palloc` |
+| 释放落在哪 | 从指针前面的 chunk 头反查所属上下文 | `mcxt.c:pfree` |
+| 怎么切上下文 | `MemoryContextSwitchTo`，返回旧上下文供恢复 | `palloc.h:MemoryContextSwitchTo` |
+| 上下文怎么被回收 | `Reset` 清内容留对象，`Delete` 连对象一起删 | `mcxt.c:MemoryContextReset`、`mcxt.c:MemoryContextDelete` |
+| 谁触发回收 | 事务边界（`At*_Memory`）、语句边界（`MessageContext`）、错误路径 | `xact.c:AtStart_Memory`、`postgres.c:PostgresMain` |
+| 错误时内存怎么收 | 错误处理切到 `ErrorContext`，事务层 reset 事务子树 | `elog.c:errfinish`、`xact.c:AtCleanup_Memory` |
+| 为什么 ERROR 不杀会话 | 事务级内存被清掉，缓存级内存保留 | `xact.c:AtCommit_Memory` |
+| 缓存副本归谁 | `CacheMemoryContext` | `relcache.c:AllocateRelationDesc`、`catcache.c:InitCatCache` |
+| DDL 怎么让副本失效 | 共享失效消息广播，各 backend 各自释放自己的副本 | `inval.c:AcceptInvalidationMessages`、`relcache.c:RelationCacheInvalidateEntry` |
+| 与共享内存的边界 | 私有堆归上下文管；跨进程共享的归 `shmem.c` 管 | `shmem.c:ShmemInitHash` |
 
 ## 17 同系列前后文
 

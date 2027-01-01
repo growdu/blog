@@ -55,16 +55,16 @@ SPDK_SUBSYSTEM_DEPEND(bdev, keyring)
 
 ### 7.2.1 `struct spdk_bdev`
 
-`include/spdk/bdev_module.h:427`。真正要记的是开头那几个字段：
+`include/spdk/bdev_module.h:spdk_bdev`。真正要记的是开头那几个字段：
 
-| 字段 | 行号 | 说明 |
-| --- | ---: | --- |
-| `void *ctxt` | `:429` | **后端自己的上下文**，bdev 层不解释它 |
-| `char *name` | `:432` | 全局唯一的名字 |
-| `uint32_t blocklen` | `:444` | **逻辑块大小** |
-| `uint32_t io_type_supported` | `:450` | **支持哪些 I/O 类型的位图** |
-| `uint64_t blockcnt` | `:453` | 块数 |
-| `const struct spdk_bdev_fn_table *fn_table` | `:710` | **方法表** |
+| 字段 | 说明 |
+| --- | --- |
+| `void *ctxt` | **后端自己的上下文**，bdev 层不解释它 |
+| `char *name` | 全局唯一的名字 |
+| `uint32_t blocklen` | **逻辑块大小** |
+| `uint32_t io_type_supported` | **支持哪些 I/O 类型的位图** |
+| `uint64_t blockcnt` | 块数 |
+| `const struct spdk_bdev_fn_table *fn_table` | **方法表** |
 
 ```c
 // include/spdk/bdev_module.h:442-453
@@ -78,11 +78,11 @@ SPDK_SUBSYSTEM_DEPEND(bdev, keyring)
 	uint64_t blockcnt;
 ```
 
-`io_type_supported` 是位图，bit N 对应 `enum spdk_bdev_io_type` 的第 N 项（判断在 `lib/bdev/bdev.c:4125`）。后端在注册时逐项回答「我支持哪种 I/O」，bdev 层把答案记成位图。
+`io_type_supported` 是位图，bit N 对应 `enum spdk_bdev_io_type` 的第 N 项（判断在 `lib/bdev/bdev.c:io_type_supported`）。后端在注册时逐项回答「我支持哪种 I/O」，bdev 层把答案记成位图。
 
 ### 7.2.2 `fn_table`：能力是可选的表项
 
-`include/spdk/bdev_module.h:299`：
+`include/spdk/bdev_module.h:spdk_bdev_fn_table`：
 
 ```c
 // include/spdk/bdev_module.h:299-316
@@ -102,22 +102,22 @@ struct spdk_bdev_fn_table {
 	struct spdk_io_channel *(*get_io_channel)(void *ctx);
 ```
 
-**只有前四个是必须的** —— `destruct`（`:306`）、`submit_request`（`:309`）、`io_type_supported`（`:312`）、`get_io_channel`（`:315`）。其余的 `dump_info_json`（`:324`）、`write_config_json`（`:340`）、`get_spin_time`（`:345`）、`get_module_ctx`（`:348`）、`get_memory_domain_types`（`:361`）、`reset_device_stat`（`:366`）等**都可以是 NULL**。
+**只有前四个是必须的** —— `destruct`、`submit_request`、`io_type_supported`、`get_io_channel`。其余的 `dump_info_json`、`write_config_json`、`get_spin_time`、`get_module_ctx`、`get_memory_domain_types`、`reset_device_stat`等**都可以是 NULL**。
 
 几个后端填了哪些：
 
 | 后端 | fn_table 位置 | submit_request | io_type_supported | get_io_channel | dump_info_json | write_config_json |
 | --- | --- | :-: | :-: | :-: | :-: | :-: |
-| NVMe | `module/bdev/nvme/bdev_nvme.c:4527` | ✓ | ✓ | ✓ | ✓ | ✓ |
-| RAID | `module/bdev/raid/bdev_raid.c:1281` | ✓ | ✓ | ✓ | ✓ | ✓ |
-| lvol | `module/bdev/lvol/vbdev_lvol.c:1109` | ✓ | ✓ | ✓ | ✓ | ✓ |
-| null | `module/bdev/null/bdev_null.c:252` | ✓ | ✓ | ✓ | — | — |
+| NVMe | `module/bdev/nvme/bdev_nvme.c:nvmelib_fn_table` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| RAID | `module/bdev/raid/bdev_raid.c:g_raid_bdev_fn_table` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| lvol | `module/bdev/lvol/vbdev_lvol.c:vbdev_lvol_fn_table` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| null | `module/bdev/null/bdev_null.c:null_fn_table` | ✓ | ✓ | ✓ | — | — |
 
-`split` 是个例外：静态表（`module/bdev/split/vbdev_split.c:189`）里 `io_type_supported` 和 `get_io_channel` 都是空的 —— 它是「part base」型 vbdev，这两项由 `spdk_bdev_part_base_construct_ext()` 在运行时补上（`lib/bdev/part.c:491-492`）。
+`split` 是个例外：静态表（`module/bdev/split/vbdev_split.c:vbdev_split_fn_table`）里 `io_type_supported` 和 `get_io_channel` 都是空的 —— 它是「part base」型 vbdev，这两项由 `spdk_bdev_part_base_construct_ext()` 在运行时补上（`lib/bdev/part.c:spdk_bdev_part_base_construct_ext`）。
 
 ### 7.2.3 `struct spdk_bdev_io`
 
-`include/spdk/bdev_module.h:1147`：
+`include/spdk/bdev_module.h:spdk_bdev_io`：
 
 ```c
 // include/spdk/bdev_module.h:1149-1165
@@ -134,24 +134,24 @@ struct spdk_bdev_fn_table {
 	struct iovec child_iov[SPDK_BDEV_IO_NUM_CHILD_IOV];
 ```
 
-| 字段 | 行号 | 说明 |
-| --- | ---: | --- |
-| `struct spdk_bdev *bdev` | `:1149` | 这次 I/O 属于谁 |
-| `uint8_t type` | `:1152` | I/O 类型（读 / 写 / flush / unmap / …） |
-| `struct iovec iov` | `:1162` | **内嵌的单个 iovec**，省一次分配 |
-| `union u` | `:1170` | **按类型区分的参数**（bdev / reset / abort / nvme_passthru / zone_mgmt） |
-| `internal` | `:1184` | bdev 层私有，**后端不许碰** |
-| `driver_ctx[0]` | `:1190` | **后端自己的 per-I/O 上下文** |
+| 字段 | 说明 |
+| --- | --- |
+| `struct spdk_bdev *bdev` | 这次 I/O 属于谁 |
+| `uint8_t type` | I/O 类型（读 / 写 / flush / unmap / …） |
+| `struct iovec iov` | **内嵌的单个 iovec**，省一次分配 |
+| `union u` | **按类型区分的参数**（bdev / reset / abort / nvme_passthru / zone_mgmt） |
+| `internal` | bdev 层私有，**后端不许碰** |
+| `driver_ctx[0]` | **后端自己的 per-I/O 上下文** |
 
-`driver_ctx[0]` 是零长数组 —— 后端把自己的 `struct nvme_bdev_io` 挂在这后面，bdev 层只把它当成不透明的字节。读写真正的参数在 `u` 里的 `struct spdk_bdev_io_block_params`（`include/spdk/bdev_module.h:866`）：`iovs` `:868`、`iovcnt` `:871`、`num_blocks` `:874`、`offset_blocks` `:877`。
+`driver_ctx[0]` 是零长数组 —— 后端把自己的 `struct nvme_bdev_io` 挂在这后面，bdev 层只把它当成不透明的字节。读写真正的参数在 `u` 里的 `struct spdk_bdev_io_block_params`（`include/spdk/bdev_module.h:spdk_bdev_io_block_params`）：`iovs` `include/spdk/bdev_module.h:iovs`、`iovcnt` `include/spdk/bdev_module.h:iovcnt`、`num_blocks` `include/spdk/bdev_module.h:num_blocks`、`offset_blocks` `include/spdk/bdev_module.h:offset_blocks`。
 
 ## 7.3 注册与注销
 
-模块先注册。宏是 `SPDK_BDEV_MODULE_REGISTER()`（`include/spdk/bdev_module.h:2003`），它是个构造函数，进程启动时自动调 `spdk_bdev_module_list_add()`（`lib/bdev/bdev.c:10157`）把模块挂进 `g_bdev_mgr.bdev_modules` 链表。**带 `examine_config` / `examine_disk` 回调的模块插到链表头部**（`:10173`），其余插到尾部（`:10175`）—— 这样物理 bdev 注册时，虚拟 bdev 模块已经准备好了。NVMe 后端只有一行（`module/bdev/nvme/bdev_nvme.c:417`）：`SPDK_BDEV_MODULE_REGISTER(nvme, &nvme_if);`
+模块先注册。宏是 `SPDK_BDEV_MODULE_REGISTER()`（`include/spdk/bdev_module.h:SPDK_BDEV_MODULE_REGISTER`），它是个构造函数，进程启动时自动调 `spdk_bdev_module_list_add()`（`lib/bdev/bdev.c:spdk_bdev_module_list_add`）把模块挂进 `g_bdev_mgr.bdev_modules` 链表。**带 `examine_config` / `examine_disk` 回调的模块插到链表头部**，其余插到尾部—— 这样物理 bdev 注册时，虚拟 bdev 模块已经准备好了。NVMe 后端只有一行（`module/bdev/nvme/bdev_nvme.c:SPDK_BDEV_MODULE_REGISTER`）：`SPDK_BDEV_MODULE_REGISTER(nvme, &nvme_if);`
 
-**bdev 注册：名字必须唯一。** `spdk_bdev_register()`（`lib/bdev/bdev.c:9525`）先调 `bdev_register()`（`:8532`）做校验：`bdev->module` 不能为空（`:8540`）、`bdev->name` 不能是空串（`:8542-8550`）、`bdev->blocklen` 不能为 0（`:8552-8555`）；UUID 没给就自己生成（`:8587-8589`）并加成别名（`:8594`）；再逐项问后端支持哪些 I/O 类型，记成位图（`:8603-8611`）。
+**bdev 注册：名字必须唯一。** `spdk_bdev_register()`（`lib/bdev/bdev.c:spdk_bdev_register`）先调 `bdev_register()`做校验：`bdev->module` 不能为空、`bdev->name` 不能是空串、`bdev->blocklen` 不能为 0；UUID 没给就自己生成并加成别名；再逐项问后端支持哪些 I/O 类型，记成位图。
 
-然后 `bdev_name_add()`（`lib/bdev/bdev.c:5153`）把名字塞进全局红黑树：
+然后 `bdev_name_add()`（`lib/bdev/bdev.c:bdev_name_add`）把名字塞进全局红黑树：
 
 ```c
 // lib/bdev/bdev.c:5163-5173
@@ -166,11 +166,11 @@ struct spdk_bdev_fn_table {
 	}
 ```
 
-树是 `g_bdev_mgr.bdev_names`（`lib/bdev/bdev.c:105`），类型 `RB_HEAD(bdev_name_tree, spdk_bdev_name)`（`:87`），比较函数就是 `strcmp`（`:90`）。**`RB_INSERT` 返回非 NULL 就说明重名了**，返回 `-EEXIST`。bdev 的名字是全局唯一的 —— 这就是「`N0`」「`M0`」「`RAID0`」这些名字在 SPDK 里不能随便起的原因。
+树是 `g_bdev_mgr.bdev_names`（`lib/bdev/bdev.c:spdk_bdev_mgr`），类型 `RB_HEAD(bdev_name_tree, spdk_bdev_name)`，比较函数就是 `strcmp`。**`RB_INSERT` 返回非 NULL 就说明重名了**，返回 `-EEXIST`。bdev 的名字是全局唯一的 —— 这就是「`N0`」「`M0`」「`RAID0`」这些名字在 SPDK 里不能随便起的原因。
 
-注册成功之后，`spdk_bdev_register()` 还会给这个 bdev 开一个只读描述符（`:9538`）并调 `bdev_examine()`（`:9552`）—— 通知各虚拟 bdev 模块「有个新设备来了，你看看要不要在上面叠一层」。
+注册成功之后，`spdk_bdev_register()` 还会给这个 bdev 开一个只读描述符并调 `bdev_examine()`—— 通知各虚拟 bdev 模块「有个新设备来了，你看看要不要在上面叠一层」。
 
-**注销。** `spdk_bdev_unregister()`（`lib/bdev/bdev.c:8866`）：状态必须不是 `UNREGISTERING` / `REMOVING`，否则直接回调 `-EBUSY`（`:8873-8880`）；状态置为 `SPDK_BDEV_STATUS_UNREGISTERING`（`:8883`）；遍历所有 channel，把还在跑的 I/O 收尾（`:8900-8901`）。真正的销毁要等**最后一个描述符被关掉**才发生 —— 见 `bdev_close()`（`lib/bdev/bdev.c:9433`），判定条件在 `:9468-9474`。
+**注销。** `spdk_bdev_unregister()`（`lib/bdev/bdev.c:spdk_bdev_unregister`）：状态必须不是 `UNREGISTERING` / `REMOVING`，否则直接回调 `-EBUSY`；状态置为 `SPDK_BDEV_STATUS_UNREGISTERING`；遍历所有 channel，把还在跑的 I/O 收尾。真正的销毁要等**最后一个描述符被关掉**才发生 —— 见 `bdev_close()`（`lib/bdev/bdev.c:bdev_close`）里那个判定条件。
 
 ## 7.4 claim / open / close 三件套
 
@@ -178,7 +178,7 @@ struct spdk_bdev_fn_table {
 
 ### 7.4.1 open：引用计数 + 写权限
 
-`bdev_open()`（`lib/bdev/bdev.c:8993`）：
+`bdev_open()`（`lib/bdev/bdev.c:bdev_open`）：
 
 ```c
 // lib/bdev/bdev.c:9007-9022
@@ -198,11 +198,11 @@ struct spdk_bdev_fn_table {
 	}
 ```
 
-四个要点：**必须在 SPDK 线程上调用** —— `spdk_get_thread()` 为空直接 `-ENOTSUP`（`:8999-9002`）；描述符记住是哪个线程开的（`:9008`），`spdk_bdev_close()` 里有 `assert(desc->thread == spdk_get_thread())`（`:9488`）；**要写必须先没人 claim**（`:9018-9022`）；描述符挂到 `bdev->internal.open_descs` 链表上（`:9031`）。`spdk_bdev_close()`（`:9481`）把它摘下来，`desc->refs` 归零才释放（`:9448-9450`）。
+四个要点：**必须在 SPDK 线程上调用** —— `spdk_get_thread()` 为空直接 `-ENOTSUP`；描述符记住是哪个线程开的，`spdk_bdev_close()` 里有 `assert(desc->thread == spdk_get_thread())`；**要写必须先没人 claim**；描述符挂到 `bdev->internal.open_descs` 链表上。`spdk_bdev_close()`把它摘下来，`desc->refs` 归零才释放。
 
 ### 7.4.2 claim：谁能写
 
-claim 有两代。v1 是 `spdk_bdev_module_claim_bdev()`（`lib/bdev/bdev.c:9564`）—— 独占写：
+claim 有两代。v1 是 `spdk_bdev_module_claim_bdev()`（`lib/bdev/bdev.c:spdk_bdev_module_claim_bdev`）—— 独占写：
 
 ```c
 // lib/bdev/bdev.c:9563-9573
@@ -218,7 +218,7 @@ spdk_bdev_module_claim_bdev(struct spdk_bdev *bdev, struct spdk_bdev_desc *desc,
 	}
 ```
 
-v2 是 `spdk_bdev_module_claim_bdev_desc()`（`lib/bdev/bdev.c:9873`），按描述符 claim，支持五种类型（名字映射在 `spdk_bdev_claim_get_name()`，`:9604`）：
+v2 是 `spdk_bdev_module_claim_bdev_desc()`（`lib/bdev/bdev.c:spdk_bdev_module_claim_bdev_desc`），按描述符 claim，支持五种类型（名字映射在 `spdk_bdev_claim_get_name()`，`lib/bdev/bdev.c:spdk_bdev_claim_get_name`）：
 
 | 类型 | 含义 | 额外要求 |
 | --- | --- | --- |
@@ -228,7 +228,7 @@ v2 是 `spdk_bdev_module_claim_bdev_desc()`（`lib/bdev/bdev.c:9873`），按描
 | `SPDK_BDEV_CLAIM_READ_MANY_WRITE_NONE` | 多读无写 | 描述符必须是只读的 |
 | `SPDK_BDEV_CLAIM_READ_MANY_WRITE_SHARED` | 多读多写 | **必须给 `shared_claim_key`**，而且 key 要一致 |
 
-**claim 失败的原因**（从 `claim_verify_rwo` / `claim_verify_rom` / `claim_verify_rwm` 三个校验函数归纳，`lib/bdev/bdev.c:9718` / `:9755` / `:9790`）：`-EPERM` 是已经被 claim 了、或有别的描述符开着写；`-EINVAL` 是 claim 类型和 opts 对不上（read-write-shared 没给 key、read-write-once 带了 key、拿只读描述符去要 read-only-many claim）；`-EBUSY` 是 claim 类型冲突；`-ENOTSUP` 是类型不认识；`-ENOMEM` 是分配 claim 结构失败（`:9847`）。
+**claim 失败的原因**（从 `claim_verify_rwo` / `claim_verify_rom` / `claim_verify_rwm` 三个校验函数归纳，`lib/bdev/bdev.c:claim_verify_rwo` / `lib/bdev/bdev.c:claim_verify_rom` / `lib/bdev/bdev.c:claim_verify_rwm`）：`-EPERM` 是已经被 claim 了、或有别的描述符开着写；`-EINVAL` 是 claim 类型和 opts 对不上（read-write-shared 没给 key、read-write-once 带了 key、拿只读描述符去要 read-only-many claim）；`-EBUSY` 是 claim 类型冲突；`-ENOTSUP` 是类型不认识；`-ENOMEM` 是分配 claim 结构失败。
 
 > **claim 和 open 是两回事**：open 决定「我能不能用」，claim 决定「写权限归谁」。一个设备可以没有 claim，但被 open 成只读。
 
@@ -238,7 +238,7 @@ v2 是 `spdk_bdev_module_claim_bdev_desc()`（`lib/bdev/bdev.c:9873`），按描
 
 ### 7.5.1 入口与填表
 
-`spdk_bdev_readv_blocks()`（`lib/bdev/bdev.c:6153`）：
+`spdk_bdev_readv_blocks()`（`lib/bdev/bdev.c:spdk_bdev_readv_blocks`）：
 
 ```c
 // lib/bdev/bdev.c:6152-6162
@@ -254,7 +254,7 @@ spdk_bdev_readv_blocks(struct spdk_bdev_desc *desc, struct spdk_io_channel *ch,
 }
 ```
 
-`spdk_bdev_readv_blocks_ext()`（`:6200`）是同一个函数的增强版 —— 多带一个 `opts`，可以指定独立元数据、内存域、accel sequence、DIF 检查标志。真正干活的是 `bdev_readv_blocks_with_md()`（`:6100`）：
+`spdk_bdev_readv_blocks_ext()`是同一个函数的增强版 —— 多带一个 `opts`，可以指定独立元数据、内存域、accel sequence、DIF 检查标志。真正干活的是 `bdev_readv_blocks_with_md()`：
 
 ```c
 // lib/bdev/bdev.c:6115-6128
@@ -273,15 +273,15 @@ spdk_bdev_readv_blocks(struct spdk_bdev_desc *desc, struct spdk_io_channel *ch,
 	bdev_io_init(bdev_io, bdev, cb_arg, cb);
 ```
 
-三件事：**查范围** —— `bdev_io_valid_blocks()`（`:5909`）确认 `offset_blocks + num_blocks` 没超出 `blockcnt`，超出直接 `-EINVAL`；**拿一个 bdev_io** —— `bdev_channel_get_io()`（`:2688`）从本线程的缓存里拿，拿不到才去全局 mempool（`:2704`），这就是 04 章讲的「本地缓存 + 中心池」两级结构；**填字段** —— `u.bdev.iovs` / `iovcnt` / `num_blocks` / `offset_blocks`，然后 `bdev_io_init()`（`:4071`）把内部字段归零。
+三件事：**查范围** —— `bdev_io_valid_blocks()`确认 `offset_blocks + num_blocks` 没超出 `blockcnt`，超出直接 `-EINVAL`；**拿一个 bdev_io** —— `bdev_channel_get_io()`从本线程的缓存里拿，拿不到才去全局 mempool，这就是 04 章讲的「本地缓存 + 中心池」两级结构；**填字段** —— `u.bdev.iovs` / `iovcnt` / `num_blocks` / `offset_blocks`，然后 `bdev_io_init()`把内部字段归零。
 
-紧接着是 `_bdev_io_submit_ext()`（`lib/bdev/bdev.c:4012`）。它先问三件事：需不需要 bounce buffer（用户缓冲区不满足对齐要求，或者元数据要单独处理）、需不需要 accel buffer、需不需要先跑 accel sequence。任一为真就先拐个弯，**否则直接 `bdev_io_submit(bdev_io)`**（`:4053`）。
+紧接着是 `_bdev_io_submit_ext()`（`lib/bdev/bdev.c:_bdev_io_submit_ext`）。它先问三件事：需不需要 bounce buffer（用户缓冲区不满足对齐要求，或者元数据要单独处理）、需不需要 accel buffer、需不需要先跑 accel sequence。任一为真就先拐个弯，**否则直接 `bdev_io_submit(bdev_io)`**。
 
 ### 7.5.2 记账、拆分与通道标志
 
-`bdev_io_submit()`（`lib/bdev/bdev.c:3852`）头几行是断言（`:3856`）和区间锁检查（`:3860-3869`），然后 `bdev_ch_add_to_io_submitted()`（`:3871`）挂到通道的在途链表、记 `submit_tsc`（`:3873`，完成时用它算延迟）、**需要拆分就先拆**（`bdev_io_split()`，`:3879-3882`），否则 `_bdev_io_submit(bdev_io)`（`:3884`）。
+`bdev_io_submit()`（`lib/bdev/bdev.c:bdev_io_submit`）头几行是断言和区间锁检查，然后 `bdev_ch_add_to_io_submitted()`挂到通道的在途链表、记 `submit_tsc`（`lib/bdev/bdev.c:spdk_get_ticks`，完成时用它算延迟）、**需要拆分就先拆**（`bdev_io_split()`，`lib/bdev/bdev.c:bdev_io_split`），否则 `_bdev_io_submit(bdev_io)`。
 
-`_bdev_io_submit()`（`:3735`）处理通道级标志：
+`_bdev_io_submit()`处理通道级标志：
 
 ```c
 // lib/bdev/bdev.c:3734-3743
@@ -296,9 +296,9 @@ _bdev_io_submit(struct spdk_bdev_io *bdev_io)
 	}
 ```
 
-三条分支：**通道干净**（`flags == 0`）直接 `bdev_io_do_submit()`；**正在 reset** 立刻以 `ABORTED` 完成（`:3745-3746`）；**开了 QoS** 挂到 `qos_queued_io` 排队等限速器放行（`:3747-3753`）。
+三条分支：**通道干净**（`flags == 0`）直接 `bdev_io_do_submit()`；**正在 reset** 立刻以 `ABORTED` 完成；**开了 QoS** 挂到 `qos_queued_io` 排队等限速器放行。
 
-`bdev_io_do_submit()`（`:2973`）处理 NOMEM：
+`bdev_io_do_submit()`处理 NOMEM：
 
 ```c
 // lib/bdev/bdev.c:3000-3013
@@ -322,7 +322,7 @@ _bdev_io_submit(struct spdk_bdev_io *bdev_io)
 
 ### 7.5.3 交给后端
 
-`bdev_submit_request()`（`lib/bdev/bdev.c:1637`）。**这是 bdev 层与后端之间的唯一接口点**：
+`bdev_submit_request()`（`lib/bdev/bdev.c:bdev_submit_request`）。**这是 bdev 层与后端之间的唯一接口点**：
 
 ```c
 // lib/bdev/bdev.c:1649-1658
@@ -337,9 +337,9 @@ _bdev_io_submit(struct spdk_bdev_io *bdev_io)
 }
 ```
 
-一行 `bdev->fn_table->submit_request(ioch, bdev_io);` 交出去。注意 `in_submit_request` 这个标志：它在 `bdev_io_do_submit()` 里置位（`:3002`），清除前如果完成回调回来了，bdev 层会把完成**推迟**（见 7.5.4）。
+一行 `bdev->fn_table->submit_request(ioch, bdev_io);` 交出去。注意 `in_submit_request` 这个标志：它在 `bdev_io_do_submit()` 里置位，清除前如果完成回调回来了，bdev 层会把完成**推迟**（见 7.5.4）。
 
-后端这边，NVMe 的 `bdev_nvme_submit_request()`（`module/bdev/nvme/bdev_nvme.c:3591`）：
+后端这边，NVMe 的 `bdev_nvme_submit_request()`（`module/bdev/nvme/bdev_nvme.c:bdev_nvme_submit_request`）：
 
 ```c
 // module/bdev/nvme/bdev_nvme.c:3606-3619
@@ -357,13 +357,13 @@ _bdev_io_submit(struct spdk_bdev_io *bdev_io)
 }
 ```
 
-它先选一条「最优 I/O 路径」（多路径 NVMe 场景下有多个 qpair 可选），然后 `_bdev_nvme_submit_request()` 按 I/O 类型分派（`:3415`）：`SPDK_BDEV_IO_TYPE_READ` → `bdev_nvme_readv()`（`:3427`），`SPDK_BDEV_IO_TYPE_WRITE` → `bdev_nvme_writev()`（`:3444`）。`bdev_nvme_readv()`（`module/bdev/nvme/bdev_nvme.c:8876`）最终落到 `spdk_nvme_ns_cmd_read_iov()`（`:8898`）—— **这就是 05、06 章那条 NVMe 链路了**。
+它先选一条「最优 I/O 路径」（多路径 NVMe 场景下有多个 qpair 可选），然后 `_bdev_nvme_submit_request()` 按 I/O 类型分派：`SPDK_BDEV_IO_TYPE_READ` → `bdev_nvme_readv()`，`SPDK_BDEV_IO_TYPE_WRITE` → `bdev_nvme_writev()`。`bdev_nvme_readv()`（`module/bdev/nvme/bdev_nvme.c:bdev_nvme_readv`）最终落到 `spdk_nvme_ns_cmd_read_iov()`—— **这就是 05、06 章那条 NVMe 链路了**。
 
 **从 bdev 到 NVMe 只隔了一个函数指针。** 中间所有拆分、对齐、QoS、内存域处理，NVMe 后端一概不知。
 
 ### 7.5.4 完成方向：反着走回来
 
-后端拿到 NVMe 的完成队列项后调 `spdk_bdev_io_complete()`（`lib/bdev/bdev.c:8211`）：
+后端拿到 NVMe 的完成队列项后调 `spdk_bdev_io_complete()`（`lib/bdev/bdev.c:spdk_bdev_io_complete`）：
 
 ```c
 // lib/bdev/bdev.c:8210-8224
@@ -382,11 +382,11 @@ spdk_bdev_io_complete(struct spdk_bdev_io *bdev_io, enum spdk_bdev_io_status sta
 	bdev_io->internal.status = status;
 ```
 
-它做三件事：**查重** —— 状态必须还是 `PENDING`，否则 `assert(false)`（`:8217-8222`），一个 I/O 只能完成一次；**记状态** —— `bdev_io->internal.status = status`（`:8223`）；**减在途计数** —— `bdev_io_decrement_outstanding()`（`:8231`），并在 NOMEM 队列非空时唤醒重试。
+它做三件事：**查重** —— 状态必须还是 `PENDING`，否则 `assert(false)`，一个 I/O 只能完成一次；**记状态** —— `bdev_io->internal.status = status`；**减在途计数** —— `bdev_io_decrement_outstanding()`，并在 NOMEM 队列非空时唤醒重试。
 
-然后 `bdev_io_complete()`（`:8080`）：**重入保护** —— 如果正在 `submit_request` 里，不直接调用户回调，而是 `spdk_thread_send_msg()` 推到线程消息队列（`:8086-8094`），因为用户的完成回调里经常会立刻再提交一个 I/O，直接回调会造成无限递归；再统计延迟（`:8096-8097`）、更新直方图（`:8103-8111`）和 I/O 统计（`:8113`）。
+然后 `bdev_io_complete()`：**重入保护** —— 如果正在 `submit_request` 里，不直接调用户回调，而是 `spdk_thread_send_msg()` 推到线程消息队列，因为用户的完成回调里经常会立刻再提交一个 I/O，直接回调会造成无限递归；再统计延迟、更新直方图和 I/O 统计。
 
-最后 `_bdev_io_complete()`（`:8063`）调用户回调：
+最后 `_bdev_io_complete()`调用户回调：
 
 ```c
 // lib/bdev/bdev.c:8071-8077
@@ -397,22 +397,21 @@ spdk_bdev_io_complete(struct spdk_bdev_io *bdev_io, enum spdk_bdev_io_status sta
 }
 ```
 
-**这里有一个硬断言**：`assert(spdk_get_thread() == spdk_bdev_io_get_thread(bdev_io));`（`:8073`）—— **完成回调必须跑在提交 I/O 的那个线程上**。这是 io channel 设计的兑现，也是下一节要讲的东西。
+**这里有一个硬断言**：`assert(spdk_get_thread() == spdk_bdev_io_get_thread(bdev_io));`—— **完成回调必须跑在提交 I/O 的那个线程上**。这是 io channel 设计的兑现，也是下一节要讲的东西。
 
 ### 7.5.5 整条链
 
 ```
-提交：spdk_bdev_readv_blocks() (6153) → bdev_readv_blocks_with_md() (6100) → _bdev_io_submit_ext()
- (4012) → bdev_io_submit() (3852) → _bdev_io_submit() (3735) → bdev_io_do_submit() (2973)
- → bdev_submit_request() (1637) → fn_table->submit_request() → bdev_nvme_submit_request()
- (module/bdev/nvme/bdev_nvme.c:3591) → spdk_nvme_ns_cmd_read_iov() (:8898)
-完成：spdk_bdev_io_complete() (8211) → bdev_io_complete() (8080) → _bdev_io_complete() (8063) → 用户回调
-（括号里是 lib/bdev/bdev.c 的行号，除注明 bdev_nvme.c 的两处）
+提交：spdk_bdev_readv_blocks() → bdev_readv_blocks_with_md() → _bdev_io_submit_ext()
+ → bdev_io_submit() → _bdev_io_submit() → bdev_io_do_submit()
+ → bdev_submit_request() → fn_table->submit_request() → bdev_nvme_submit_request()
+ → spdk_nvme_ns_cmd_read_iov()
+完成：spdk_bdev_io_complete() → bdev_io_complete() → _bdev_io_complete() → 用户回调
 ```
 
 ## 7.6 io channel：为什么必须绑线程
 
-`spdk_bdev_get_io_channel()`（`lib/bdev/bdev.c:5271`）只有一行：
+`spdk_bdev_get_io_channel()`（`lib/bdev/bdev.c:spdk_bdev_get_io_channel`）只有一行：
 
 ```c
 // lib/bdev/bdev.c:5270-5274
@@ -423,23 +422,23 @@ spdk_bdev_get_io_channel(struct spdk_bdev_desc *desc)
 }
 ```
 
-它转手调 `spdk_get_io_channel()`（`lib/thread/thread.c:2359`），那个函数按**「线程 × 设备」**找 channel：找到了就把引用计数加一并返回（`lib/thread/thread.c:2389-2404`），找不到才 `calloc` 一个新的。**同一个线程对同一个设备，永远拿到同一个 channel；不同线程拿到不同的 channel。**
+它转手调 `spdk_get_io_channel()`（`lib/thread/thread.c:spdk_get_io_channel`），那个函数按**「线程 × 设备」**找 channel：找到了就把引用计数加一并返回（`lib/thread/thread.c:thread_get_io_channel`），找不到才 `calloc` 一个新的。**同一个线程对同一个设备，永远拿到同一个 channel；不同线程拿到不同的 channel。**
 
 为什么这是正确性要求？
 
-1. **channel 里存的是无锁的 per-thread 状态** —— bdev_io 缓存（`bdev_channel_get_io()`，`lib/bdev/bdev.c:2688`）、在途 I/O 链表、锁区间链表，都不需要加锁
-2. **后端的 channel 往往绑着硬件资源** —— NVMe 后端的 `bdev_nvme_get_io_channel()`（`module/bdev/nvme/bdev_nvme.c:4024`）拿的是 qpair，qpair 里的 tracker 数组是**单消费者**的
-3. **完成回调必须在原线程** —— 前面那个断言 `assert(spdk_get_thread() == spdk_bdev_io_get_thread(bdev_io));`（`lib/bdev/bdev.c:8073`）就靠这个
+1. **channel 里存的是无锁的 per-thread 状态** —— bdev_io 缓存（`bdev_channel_get_io()`，`lib/bdev/bdev.c:bdev_channel_get_io`）、在途 I/O 链表、锁区间链表，都不需要加锁
+2. **后端的 channel 往往绑着硬件资源** —— NVMe 后端的 `bdev_nvme_get_io_channel()`（`module/bdev/nvme/bdev_nvme.c:bdev_nvme_get_io_channel`）拿的是 qpair，qpair 里的 tracker 数组是**单消费者**的
+3. **完成回调必须在原线程** —— 前面那个断言 `assert(spdk_get_thread() == spdk_bdev_io_get_thread(bdev_io));`（`lib/bdev/bdev.c:_bdev_io_complete`）就靠这个
 
-bdev 层自己建 channel 时第一件事也是问后端要一个 —— `bdev_channel_create()`（`lib/bdev/bdev.c:4549`）里 `ch->channel = bdev->fn_table->get_io_channel(bdev->ctxt);`（`:4559`）。
+bdev 层自己建 channel 时第一件事也是问后端要一个 —— `bdev_channel_create()`（`lib/bdev/bdev.c:bdev_channel_create`）里 `ch->channel = bdev->fn_table->get_io_channel(bdev->ctxt);`。
 
 > **实践含义**：在多线程应用里，**每个线程都要自己 `spdk_bdev_get_io_channel()`**，拿到的是自己的 channel。用别的线程的 channel 提交 I/O 是错的。
 
 ## 7.7 零拷贝与 iov
 
-bdev 层对数据缓冲区**原则上不碰**。`u.bdev.iovs` 指向的就是用户给的 `struct iovec *`（`lib/bdev/bdev.c:6123`），从入口一路传到后端，中间只读不改。后端拿到后自己决定怎么用 —— NVMe 后端把它交给 `spdk_nvme_ns_cmd_read_iov()`（`module/bdev/nvme/bdev_nvme.c:8898`），NVMe 层再决定走 PRP 还是 SGL。
+bdev 层对数据缓冲区**原则上不碰**。`u.bdev.iovs` 指向的就是用户给的 `struct iovec *`（`lib/bdev/bdev.c:bdev_readv_blocks_with_md`），从入口一路传到后端，中间只读不改。后端拿到后自己决定怎么用 —— NVMe 后端把它交给 `spdk_nvme_ns_cmd_read_iov()`（`module/bdev/nvme/bdev_nvme.c:spdk_nvme_ns_cmd_read_iov`），NVMe 层再决定走 PRP 还是 SGL。
 
-**唯一的例外是「单缓冲区」快捷路径**。`spdk_bdev_io_set_buf()`（`lib/bdev/bdev.c:1031`）在 `u.bdev.iovs` 为空时，直接改用 `spdk_bdev_io` 里**内嵌的那个 `struct iovec`**（`include/spdk/bdev_module.h:1162`）：
+**唯一的例外是「单缓冲区」快捷路径**。`spdk_bdev_io_set_buf()`（`lib/bdev/bdev.c:spdk_bdev_io_set_buf`）在 `u.bdev.iovs` 为空时，直接改用 `spdk_bdev_io` 里**内嵌的那个 `struct iovec`**（`include/spdk/bdev_module.h:spdk_bdev_io`）：
 
 ```c
 // lib/bdev/bdev.c:1035-1046
@@ -454,11 +453,11 @@ bdev 层对数据缓冲区**原则上不碰**。`u.bdev.iovs` 指向的就是用
 	iovs[0].iov_len = len;
 ```
 
-用户只给一个连续缓冲区时，不用自己分配 iovec 数组。读方向上还有一条：**用户没给缓冲区时，后端可以向 bdev 要一块**。`spdk_bdev_io_get_buf()`（`lib/bdev/bdev.c:2015`）在 `:2032` 调 `bdev_io_get_buf()`（`:1990`），后者在 `:2007` 调 `spdk_iobuf_get()` —— 走的正是 04 章讲的 iobuf 两级池。
+用户只给一个连续缓冲区时，不用自己分配 iovec 数组。读方向上还有一条：**用户没给缓冲区时，后端可以向 bdev 要一块**。`spdk_bdev_io_get_buf()`（`lib/bdev/bdev.c:spdk_bdev_io_get_buf`）转手调 `bdev_io_get_buf()`，后者再调 `spdk_iobuf_get()`（`lib/bdev/bdev.c:spdk_iobuf_get`）—— 走的正是 04 章讲的 iobuf 两级池。
 
 ## 7.8 状态码
 
-`enum spdk_bdev_io_status`（`include/spdk/bdev_module.h:378`）一共十个值：
+`enum spdk_bdev_io_status`（`include/spdk/bdev_module.h:spdk_bdev_io_status`）一共十个值：
 
 | 值 | 数字 | 含义 |
 | --- | ---: | --- |
@@ -475,18 +474,18 @@ bdev 层对数据缓冲区**原则上不碰**。`u.bdev.iovs` 指向的就是用
 
 **负数是错误，正数是成功，0 是「还没完」**。
 
-`NOMEM` 值得单拎出来：它的语义是「**不是失败，是还没排上**」。后端返回 `-ENOMEM`（NVMe 后端：`module/bdev/nvme/bdev_nvme.c:1806-1807`）会被翻译成 `NOMEM`，bdev 层把它挂到 `shared_resource->nomem_io` 队列，等同通道的其它 I/O 完成后再重试。另外 `SPDK_MIN_BDEV_IO_STATUS`（`:399`）是给错误统计数组当长度用的（`struct spdk_bdev_io_error_stat`，`lib/bdev/bdev.c:387`），**往枚举里加新状态码时得同时更新它**。
+`NOMEM` 值得单拎出来：它的语义是「**不是失败，是还没排上**」。后端返回 `-ENOMEM`（NVMe 后端：`module/bdev/nvme/bdev_nvme.c:bdev_nvme_io_complete`）会被翻译成 `NOMEM`，bdev 层把它挂到 `shared_resource->nomem_io` 队列，等同通道的其它 I/O 完成后再重试。另外 `SPDK_MIN_BDEV_IO_STATUS`是给错误统计数组当长度用的（`struct spdk_bdev_io_error_stat`，`lib/bdev/bdev.c:spdk_bdev_io_error_stat`），**往枚举里加新状态码时得同时更新它**。
 
 ## 7.9 本章要点回顾
 
 1. **bdev 是「只写一遍」的抽象** —— 框架在 `lib/bdev/bdev.c`，子系统注册在 `module/event/subsystems/bdev/bdev.c`
-2. **`struct spdk_bdev`（`include/spdk/bdev_module.h:427`）描述设备**：名字、块大小、块数、支持的 I/O 类型位图（`:450`）、方法表（`:710`）；而 `fn_table`（`:299`）里能力是**可选表项** —— 除了 `destruct` / `submit_request` / `io_type_supported` / `get_io_channel`，其余都可以是 NULL
-3. **`struct spdk_bdev_io`（`:1147`）描述一次 I/O**：`type`（`:1152`）、内嵌 iovec（`:1162`）、参数联合体 `u`（`:1170`）、后端私有 `driver_ctx`（`:1190`）
-4. **名字全局唯一** —— 红黑树 `g_bdev_mgr.bdev_names`（`lib/bdev/bdev.c:105`），`RB_INSERT` 返回非 NULL 就是重名（`:5169`）
+2. **`struct spdk_bdev`（`include/spdk/bdev_module.h:spdk_bdev`）描述设备**：名字、块大小、块数、支持的 I/O 类型位图、方法表；而 `fn_table`里能力是**可选表项** —— 除了 `destruct` / `submit_request` / `io_type_supported` / `get_io_channel`，其余都可以是 NULL
+3. **`struct spdk_bdev_io`描述一次 I/O**：`type`、内嵌 iovec、参数联合体 `u`、后端私有 `driver_ctx`
+4. **名字全局唯一** —— 红黑树 `g_bdev_mgr.bdev_names`（`lib/bdev/bdev.c:spdk_bdev_mgr`），`RB_INSERT` 返回非 NULL 就是重名
 5. **claim 管写权限，open 管使用权** —— claim 失败有 `-EPERM` / `-EINVAL` / `-EBUSY` / `-ENOTSUP` / `-ENOMEM` 五种
 6. **一次读的链路**：`spdk_bdev_readv_blocks()` → `bdev_readv_blocks_with_md()` → `_bdev_io_submit_ext()` → `bdev_io_submit()` → `_bdev_io_submit()` → `bdev_io_do_submit()` → `bdev_submit_request()` → `fn_table->submit_request()`
-7. **完成方向反过来**：`spdk_bdev_io_complete()` → `bdev_io_complete()` → `_bdev_io_complete()` → 用户回调；正在提交时回来的完成会被**推迟**到线程消息队列（`lib/bdev/bdev.c:8086`），避免递归
-8. **io channel 按「线程 × 设备」绑定**（`lib/thread/thread.c:2389`），完成回调必须回到原线程（`lib/bdev/bdev.c:8073`）；**状态码负数是错、正数是成功**，`NOMEM` 是「排队等资源」而不是失败
+7. **完成方向反过来**：`spdk_bdev_io_complete()` → `bdev_io_complete()` → `_bdev_io_complete()` → 用户回调；正在提交时回来的完成会被**推迟**到线程消息队列（`lib/bdev/bdev.c:_bdev_io_complete`），避免递归
+8. **io channel 按「线程 × 设备」绑定**（`lib/thread/thread.c:spdk_get_io_channel`），完成回调必须回到原线程；**状态码负数是错、正数是成功**，`NOMEM` 是「排队等资源」而不是失败
 
 ## 7.10 接下来
 

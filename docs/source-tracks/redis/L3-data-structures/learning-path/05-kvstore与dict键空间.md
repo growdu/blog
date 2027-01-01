@@ -22,7 +22,7 @@ description: "键空间在这棵树里是三层：redisDb 持有 kvstore，kvsto
 > `git describe --tags` = `8.12-m02-int-184-gff28c55fc`，HEAD = `ff28c55f`，
 > 核对时间：2026-12-04。
 >
-> **版本号为什么是 `255.255.255`**：`src/version.h:1` 是 unstable 分支的占位符，
+> **版本号为什么是 `255.255.255`**：`src/version.h:REDIS_VERSION` 是 unstable 分支的占位符，
 > 真实发布号在切稳定分支时人工改写。认准 `git describe --tags` 的结果，
 > 别拿 `INFO` 里的 `redis_version` 当版本。
 
@@ -70,8 +70,8 @@ typedef struct redisDb {
 | `subexpires` | hash / set **成员级**的过期时间 | 是 |
 
 **`blessed_keys` 是这棵树的新东西**：它记的是「哪些 key 被显式保护、淘汰时不能动它」。
-`src/bless.c:99-110` 里的 `blessIsNoEvict` / `blessSetNoEvict` 就是在维护这个索引，
-`no_evict` 这个标志本身存在 kvobj 的 `kvBits` 里（`src/object.h:130`），
+`src/bless.c:blessIsNoEvict` 里的 `blessIsNoEvict` / `blessSetNoEvict` 就是在维护这个索引，
+`no_evict` 这个标志本身存在 kvobj 的 `kvBits` 里（`src/object.h:no_evict`），
 `blessed_keys` 只是它的副索引 —— 目的是**让淘汰算法能快速跳过这些 key**。
 
 ## 5.2 kvstore：一堆 dict 的数组
@@ -176,7 +176,7 @@ struct _kvstore {
 | 非集群 | `0` | **1** 个 |
 | 集群 | `CLUSTER_SLOT_MASK_BITS` = 14 | **16384** 个 |
 
-`CLUSTER_SLOT_MASK_BITS` 的定义在 `src/cluster.h:22`：
+`CLUSTER_SLOT_MASK_BITS` 的定义在 `src/cluster.h:CLUSTER_SLOT_MASK_BITS`：
 槽位总数是 `1 << 14` = 16384，这是 Redis Cluster 从 3.0 沿用至今的定值。
 
 **所以在普通单机 Redis 上，`db->keys` 这个 kvstore 底下只有 1 个 dict。**
@@ -1121,7 +1121,7 @@ lookupKey(db, key, flags, link)            src/db.c:302
 **几个值得注意的点：**
 
 **一、`lookupKey` 会顺手做过期检查。**
-`expireIfNeeded()` 在 `src/db.c:3135`（**不在 `src/expire.c`**）。
+`expireIfNeeded()` 在 `src/db.c:expireIfNeeded`（**不在 `src/expire.c`**）。
 第 08 章会详细讲这个函数。
 
 **二、`lookupKey` 会顺手更新 LRU/LFU。**
@@ -1319,43 +1319,43 @@ long long getExpire(redisDb *db, sds key, kvobj *kv) {
 
 | 位置 | 教科书（7.x） | 这棵树（unstable） | 出处 |
 | --- | --- | --- | --- |
-| 键空间容器 | `redisDb->dict` 是 `dict *` | **`kvstore *`**，底下是 dict 数组 | `src/server.h:1270` |
-| 过期表 | `redisDb->expires` 是 `dict *`，键 sds → 时间戳 | **`kvstore *`**，存 kvobj 指针，**时间戳在 kvobj 元数据里** | `src/server.h:1271`、`src/db.c:2965` |
-| 非集群的 dict 数 | 1 | 1（`slot_count_bits = 0`） | `src/server.c:3180` |
-| 集群的 dict 数 | 1 个大 dict + 槽位标记 | **16384 个 dict**，按槽位切 | `src/server.c:3182` |
-| 哈希桶 | `dictEntry **buckets`，冲突挂 entry 链表 | **64 字节 bucket，7 个槽位，冲突挂子桶** | `src/dict.c:235-240` |
-| 桶的元数据 | 无 | **`presence` 位图 + `hashes[]` 高 8 位 tag** | `src/dict.c:217-240` |
-| 条目分配 | 每个 entry 都 `zmalloc` 一个 `dictEntry` | **`no_value=1` 时直接存 key 指针，省掉 dictEntry** | `src/dict.c:1011-1015` |
-| 键值关系 | key 是 sds，value 是 `robj *` | **统一成 kvobj**，键值合一 | `src/server.c:643` |
-| 查找返回值 | `dictEntry *` | **`dictEntryLink`**（桶槽位地址） | `src/dict.c:1312` |
-| 随机取 key | 按桶随机 | **先按 key 数加权抽 dict，再在 dict 里抽** | `src/kvstore.c:413` |
-| SCAN 游标 | 16 位反转游标 | **64 位：48 位表内定位 + 16 位 dict 索引** | `src/kvstore.c:333-336` |
-| key 元数据 | 只有 expires 表 | **8 个元数据类，类 0 给 TTL，1..7 给模块** | `src/keymeta.h:49-54` |
-| 不可淘汰标记 | 无 | **`blessed_keys` 索引 + kvobj 的 `no_evict` 位** | `src/bless.c:99-110` |
-| 预取 | 无 | **`prefetchEntryValue` 钩子 + `memory_prefetch.c`** | `src/server.c:591` |
+| 键空间容器 | `redisDb->dict` 是 `dict *` | **`kvstore *`**，底下是 dict 数组 | `src/server.h:redisDb` |
+| 过期表 | `redisDb->expires` 是 `dict *`，键 sds → 时间戳 | **`kvstore *`**，存 kvobj 指针，**时间戳在 kvobj 元数据里** | `src/server.h:expires`、`src/db.c:getExpire` |
+| 非集群的 dict 数 | 1 | 1（`slot_count_bits = 0`） | `src/server.c:initServer` |
+| 集群的 dict 数 | 1 个大 dict + 槽位标记 | **16384 个 dict**，按槽位切 | 同上 |
+| 哈希桶 | `dictEntry **buckets`，冲突挂 entry 链表 | **64 字节 bucket，7 个槽位，冲突挂子桶** | `src/dict.c:dictBucket` |
+| 桶的元数据 | 无 | **`presence` 位图 + `hashes[]` 高 8 位 tag** | 同上 |
+| 条目分配 | 每个 entry 都 `zmalloc` 一个 `dictEntry` | **`no_value=1` 时直接存 key 指针，省掉 dictEntry** | `src/dict.c:dictInsertKey` |
+| 键值关系 | key 是 sds，value 是 `robj *` | **统一成 kvobj**，键值合一 | `src/server.c:dbDictType` |
+| 查找返回值 | `dictEntry *` | **`dictEntryLink`**（桶槽位地址） | `src/dict.c:dictFindLink` |
+| 随机取 key | 按桶随机 | **先按 key 数加权抽 dict，再在 dict 里抽** | `src/kvstore.c:kvstoreGetFairRandomDictIndex` |
+| SCAN 游标 | 16 位反转游标 | **64 位：48 位表内定位 + 16 位 dict 索引** | `src/kvstore.c:kvstoreScan` |
+| key 元数据 | 只有 expires 表 | **8 个元数据类，类 0 给 TTL，1..7 给模块** | `src/keymeta.h:KeyMetaClassId` |
+| 不可淘汰标记 | 无 | **`blessed_keys` 索引 + kvobj 的 `no_evict` 位** | `src/bless.c:blessIsNoEvict` |
+| 预取 | 无 | **`prefetchEntryValue` 钩子 + `memory_prefetch.c`** | `src/server.c:dbDictPrefetchEntryValue` |
 
 ## 5.13 本章要点回顾
 
 ### 关键要点
 
-1. **`redisDb->keys` 是 `kvstore *` 不是 `dict *`**（`src/server.h:1270`）。kvstore 是一组按「dict 索引」切分的 dict 数组（`src/kvstore.h:12-23`）。
-2. **dict 的个数由 `num_dicts_bits` 决定**：非集群 1 个，集群 16384 个（`src/server.c:3179-3184`）。非集群下 `getKeySlot()` 恒返回 0（`src/db.c:502`）。
-3. **`kvstore` 的两个 flag**：`KVSTORE_ALLOCATE_DICTS_ON_DEMAND`（用到才建 dict）、`KVSTORE_FREE_EMPTY_DICTS`（空了释放）（`src/kvstore.h:87-88`）。
-4. **`kvstoreCreate` 断言 `num_dicts_bits <= 16`** —— 因为要给 SCAN 游标留 48 位（`src/kvstore.c:197-199`）。
-5. **kvstore 强制接管四个 dictType 回调**（`userdata`/`dictMetadataBytes`/`rehashingStarted`/`rehashingCompleted`），并断言调用方没设（`src/kvstore.c:213-224`）。
-6. **新的 dict 是 64 字节 bucket 链**：64 位机每桶 7 槽位、32 位机 12 槽位（`src/dict.h:216-228`）。桶满了把**最后一个槽位**改成子桶指针。
-7. **桶内存了哈希的高 8 位**（`hashes[]`），查找时先用它过滤掉绝大多数不匹配项，连指针都不解引用（`src/dict.c:217-224`、`src/dict.c:409-415`）。
-8. **`no_value=1` 时桶槽位直接存 key 指针**，省掉 `dictEntry` 分配；主键空间就是这么干的（`src/dict.c:1011-1015`、`src/server.c:643`）。
-9. **指针标记用低 3 位区分三种东西**：`000` 是 dictEntry 指针、`XX1` 是奇地址 key、`010` 是偶地址 key（`src/dict.h:29-40`）。所以 **zmalloc 必须 8 字节对齐**。
-10. **`kvobj` 和 `robj` 是同一个结构体的两个 typedef**（`src/object.h:104-122`）；键和值、TTL 元数据、LRU 全部合一。
-11. **`keyFromStoredKey = kvGetKey`** 补上「存的是 kvobj、查的是 sds」的落差（`src/server.c:645`、`src/server.c:335-338`）。
-12. **树状数组（`src/fwtree.c`）记的是各 dict 的累计 key 数**，用来做「按 key 数加权抽 dict」的公平随机（`src/kvstore.c:413-445`）；**单机模式下树状数组不创建**（`src/kvstore.c:238`）。
-13. **SCAN 游标是 64 位**：48 位高位给哈希表定位，低位给 dict 索引（`src/kvstore.c:333-336`）。
-14. **新的 dict API 返回 `dictEntryLink`（桶槽位地址）而不是 `dictEntry`**，因为 `no_value` 时槽位里存的就是对象本身（`src/dict.c:1275-1294`）。
-15. **拿到 link 后必须立刻用** —— 连普通查找都可能触发一步 rehash 让 link 失效（`src/dict.c:1284-1288`）。`dbRefreshLink()` 是补救（`src/db.c:596-602`）。
-16. **过期时间搬进了 kvobj 的元数据**：类 0 固定给 TTL，类 1..7 留给模块（`src/keymeta.h:49-54`）。`db->expires` 现在存的是 kvobj 指针而不是时间戳（`src/db.c:2965-2969`）。
-17. **`expireIfNeeded` 在 `src/db.c:3135`**，不在 `src/expire.c`（那里是主动过期周期）。
-18. **`blessed_keys` 是新加的 kvstore**，索引被标记为不可淘汰的 key（`src/server.h:1272`、`src/bless.c:99-110`）。
+1. **`redisDb->keys` 是 `kvstore *` 不是 `dict *`**（`src/server.h:redisDb`）。kvstore 是一组按「dict 索引」切分的 dict 数组（`src/kvstore.h`）。
+2. **dict 的个数由 `num_dicts_bits` 决定**：非集群 1 个，集群 16384 个（`src/server.c:initServer`）。非集群下 `getKeySlot()` 恒返回 0（`src/db.c:getKeySlot`）。
+3. **`kvstore` 的两个 flag**：`KVSTORE_ALLOCATE_DICTS_ON_DEMAND`（用到才建 dict）、`KVSTORE_FREE_EMPTY_DICTS`（空了释放）（`src/kvstore.h:kvstoreCreate`）。
+4. **`kvstoreCreate` 断言 `num_dicts_bits <= 16`** —— 因为要给 SCAN 游标留 48 位（`src/kvstore.c:kvstoreCreate`）。
+5. **kvstore 强制接管四个 dictType 回调**（`userdata`/`dictMetadataBytes`/`rehashingStarted`/`rehashingCompleted`），并断言调用方没设。
+6. **新的 dict 是 64 字节 bucket 链**：64 位机每桶 7 槽位、32 位机 12 槽位（`src/dict.h:DICT_BUCKET_SLOTS`）。桶满了把**最后一个槽位**改成子桶指针。
+7. **桶内存了哈希的高 8 位**（`hashes[]`），查找时先用它过滤掉绝大多数不匹配项，连指针都不解引用（`src/dict.c:dictBucket`、`src/dict.c:findHashMatches`）。
+8. **`no_value=1` 时桶槽位直接存 key 指针**，省掉 `dictEntry` 分配；主键空间就是这么干的（`src/dict.c:dictInsertKey`、`src/server.c:dbDictType`）。
+9. **指针标记用低 3 位区分三种东西**：`000` 是 dictEntry 指针、`XX1` 是奇地址 key、`010` 是偶地址 key（`src/dict.h`）。所以 **zmalloc 必须 8 字节对齐**。
+10. **`kvobj` 和 `robj` 是同一个结构体的两个 typedef**（`src/object.h:redisObject`）；键和值、TTL 元数据、LRU 全部合一。
+11. **`keyFromStoredKey = kvGetKey`** 补上「存的是 kvobj、查的是 sds」的落差（`dbDictType`、`src/server.c:kvGetKey`）。
+12. **树状数组（`src/fwtree.c`）记的是各 dict 的累计 key 数**，用来做「按 key 数加权抽 dict」的公平随机（`src/kvstore.c:kvstoreGetFairRandomDictIndex`）；**单机模式下树状数组不创建**。
+13. **SCAN 游标是 64 位**：48 位高位给哈希表定位，低位给 dict 索引（`src/kvstore.c:kvstoreScan`）。
+14. **新的 dict API 返回 `dictEntryLink`（桶槽位地址）而不是 `dictEntry`**，因为 `no_value` 时槽位里存的就是对象本身（`src/dict.c:dictFindLink`）。
+15. **拿到 link 后必须立刻用** —— 连普通查找都可能触发一步 rehash 让 link 失效。`dbRefreshLink()` 是补救（`src/db.c:dbRefreshLink`）。
+16. **过期时间搬进了 kvobj 的元数据**：类 0 固定给 TTL，类 1..7 留给模块（`src/keymeta.h:KeyMetaClassId`）。`db->expires` 现在存的是 kvobj 指针而不是时间戳（`src/db.c:getExpire`）。
+17. **`expireIfNeeded` 在 `src/db.c:expireIfNeeded`**，不在 `src/expire.c`（那里是主动过期周期）。
+18. **`blessed_keys` 是新加的 kvstore**，索引被标记为不可淘汰的 key（`src/server.h:blessed_keys`、`src/bless.c:blessIsNoEvict`）。
 
 ## 5.14 接下来
 
@@ -1378,54 +1378,54 @@ long long getExpire(redisDb *db, sds key, kvobj *kv) {
 
 | 事实 | 出处 |
 | --- | --- |
-| `redisDb` 的字段布局（三个 kvstore + 五个 dict） | `src/server.h:1269-1285` |
-| kvstore 的定位：dict 数组，按 dict 索引切分 | `src/kvstore.h:12-23` |
-| `struct _kvstore` 的全部字段 | `src/kvstore.c:28-44` |
-| kvstore 的两个 flag | `src/kvstore.h:87-88` |
-| `kvstoreCreate()` 全文 | `src/kvstore.c:196-242` |
-| kvstore 强制接管四个 dictType 回调 | `src/kvstore.c:213-224` |
-| `dict_sizes` 只在多 dict 时创建 | `src/kvstore.c:238` |
-| `cumulativeKeyCountAdd()` 与树状数组更新 | `src/kvstore.c:82-99` |
-| `fwTreeUpdate()` 的树状数组步进与不变式断言 | `src/fwtree.c:58-74` |
-| `kvstoreFindDictIndexByKeyIndex()` 与其示例图 | `src/kvstore.c:496-519` |
-| `kvstoreGetFairRandomDictIndex()` 的公平随机算法 | `src/kvstore.c:395-445` |
-| `kvstoreScan()` 的游标拆分 | `src/kvstore.c:327-369` |
-| 游标的两个辅助函数 | `src/kvstore.c:65-80` |
-| `kvstoreDictSetAtLink()` 与按需建 dict | `src/kvstore.c:877-900` |
-| `kvstoreDictFindLink()` | `src/kvstore.c:870-875` |
-| 各 db 的 kvstore/dict 创建（槽位数与 flags） | `src/server.c:3179-3199` |
-| `dbDictType`（`no_value` + `keyFromStoredKey` + 预取钩子） | `src/server.c:634-647` |
-| `dbDictPrefetchEntryValue()` | `src/server.c:585-595` |
-| `kvGetKey()` 与 `dictSdsCompareKV()` | `src/server.c:335-352` |
-| `getKeySlot()` 的槽位复用优化 | `src/db.c:501-517` |
-| `dbAddInternal()` 的写入路径 | `src/db.c:440-470` |
-| `dbFindByLink()` 的 link 两种语义 | `src/db.c:3255-3273` |
-| `lookupKey()` 的过期检查、LRU 更新与命中统计 | `src/db.c:302-361` |
-| `dbRefreshLink()` | `src/db.c:585-602` |
-| `getExpire()` 从 kvobj 元数据读时间戳 | `src/db.c:2960-2969` |
-| `expireIfNeeded()` 的位置与四种返回值 | `src/db.c:3135` |
-| `struct dict` 的字段 | `src/dict.h:160-180` |
-| 指针标记的三种编码与 8 字节对齐要求 | `src/dict.h:16-40` |
-| bucket 尺寸常量（64 字节 / 7 或 12 槽位） | `src/dict.h:216-228` |
-| `dictSize` / `dictBuckets` 等宏 | `src/dict.h:244-253` |
-| `struct dictBucket` 的字段与 static_assert | `src/dict.c:217-242` |
-| `hashTag()` 取哈希高 8 位 | `src/dict.c:357-361` |
-| 桶链相关的内联函数 | `src/dict.c:363-393` |
-| `findHashMatches()` 的高位过滤 | `src/dict.c:409-415` |
-| `bucketFindKey()` 的候选位筛选 | `src/dict.c:572-585` |
-| `findBucketForKey()` 的双表查找 | `src/dict.c:587-616` |
-| `dictInsertKey()` 的 `no_value` 快路径 | `src/dict.c:1003-1031` |
-| `dictFindLink()` 文档：link 的失效条件 | `src/dict.c:1275-1318` |
-| `ENTRY_PTR_*` 标记常量与判定函数 | `src/dict.c:306-327` |
-| `dictExpandIfNeeded()` 的扩容阈值 | `src/dict.c:2279-2306` |
-| `dictShrinkIfNeeded()` 的缩容阈值 | `src/dict.c:2319-2342` |
-| `struct redisObject` 与 `robj`/`kvobj` 别名 | `src/object.h:104-122` |
-| kvobj 的内存布局与元数据位置 | `src/object.h:45-57` |
-| `kvBits` 的字段（`no_evict` 等） | `src/object.h:126-132` |
-| `kvobjGetExpire()` | `src/object.c:263-269` |
-| `kvobjSetExpire()` | `src/object.c:271-287` |
-| keymeta 的 8 个元数据类与掩码 | `src/keymeta.h:49-60` |
-| keymeta 的整体设计说明 | `src/keymeta.h:1-29` |
-| `blessIsNoEvict()` / `blessSetNoEvict()` | `src/bless.c:99-110` |
-| `blessedKvstoreCreate()` | `src/bless.c:71-75` |
-| 槽位总数 16384 的定义 | `src/cluster.h:22-24` |
+| `redisDb` 的字段布局（三个 kvstore + 五个 dict） | `src/server.h:redisDb` |
+| kvstore 的定位：dict 数组，按 dict 索引切分 | `src/kvstore.h` |
+| `struct _kvstore` 的全部字段 | `src/kvstore.c:_kvstore` |
+| kvstore 的两个 flag | `src/kvstore.h:kvstoreCreate` |
+| `kvstoreCreate()` 全文 | `src/kvstore.c:kvstoreCreate` |
+| kvstore 强制接管四个 dictType 回调 | 同上 |
+| `dict_sizes` 只在多 dict 时创建 | 同上 |
+| `cumulativeKeyCountAdd()` 与树状数组更新 | `src/kvstore.c:cumulativeKeyCountAdd` |
+| `fwTreeUpdate()` 的树状数组步进与不变式断言 | `src/fwtree.c:fwTreeUpdate` |
+| `kvstoreFindDictIndexByKeyIndex()` 与其示例图 | `src/kvstore.c:kvstoreFindDictIndexByKeyIndex` |
+| `kvstoreGetFairRandomDictIndex()` 的公平随机算法 | `src/kvstore.c:kvstoreGetFairRandomDictIndex` |
+| `kvstoreScan()` 的游标拆分 | `src/kvstore.c:kvstoreScan` |
+| 游标的两个辅助函数 | `src/kvstore.c:addDictIndexToCursor` |
+| `kvstoreDictSetAtLink()` 与按需建 dict | `src/kvstore.c:kvstoreDictSetAtLink` |
+| `kvstoreDictFindLink()` | `src/kvstore.c:kvstoreDictFindLink` |
+| 各 db 的 kvstore/dict 创建（槽位数与 flags） | `src/server.c:initServer` |
+| `dbDictType`（`no_value` + `keyFromStoredKey` + 预取钩子） | `src/server.c:dbDictType` |
+| `dbDictPrefetchEntryValue()` | `src/server.c:dbDictPrefetchEntryValue` |
+| `kvGetKey()` 与 `dictSdsCompareKV()` | `src/server.c:kvGetKey` |
+| `getKeySlot()` 的槽位复用优化 | `src/db.c:getKeySlot` |
+| `dbAddInternal()` 的写入路径 | `src/db.c:dbAddInternal` |
+| `dbFindByLink()` 的 link 两种语义 | `src/db.c:dbFindByLink` |
+| `lookupKey()` 的过期检查、LRU 更新与命中统计 | `src/db.c:lookupKey` |
+| `dbRefreshLink()` | `src/db.c:dbRefreshLink` |
+| `getExpire()` 从 kvobj 元数据读时间戳 | `src/db.c:getExpire` |
+| `expireIfNeeded()` 的位置与四种返回值 | `src/db.c:expireIfNeeded` |
+| `struct dict` 的字段 | `src/dict.h:dict` |
+| 指针标记的三种编码与 8 字节对齐要求 | `src/dict.h` |
+| bucket 尺寸常量（64 字节 / 7 或 12 槽位） | `src/dict.h:DICT_BUCKET_SLOTS` |
+| `dictSize` / `dictBuckets` 等宏 | `src/dict.h:dictBuckets` |
+| `struct dictBucket` 的字段与 static_assert | `src/dict.c:dictBucket` |
+| `hashTag()` 取哈希高 8 位 | `src/dict.c:hashTag` |
+| 桶链相关的内联函数 | `src/dict.c:numBucketPositions` |
+| `findHashMatches()` 的高位过滤 | `src/dict.c:findHashMatches` |
+| `bucketFindKey()` 的候选位筛选 | `src/dict.c:bucketFindKey` |
+| `findBucketForKey()` 的双表查找 | `src/dict.c:findBucketForKey` |
+| `dictInsertKey()` 的 `no_value` 快路径 | `src/dict.c:dictInsertKey` |
+| `dictFindLink()` 文档：link 的失效条件 | `src/dict.c:dictFindLink` |
+| `ENTRY_PTR_*` 标记常量与判定函数 | `src/dict.c:ENTRY_PTR_MASK` |
+| `dictExpandIfNeeded()` 的扩容阈值 | `src/dict.c:dictExpandIfNeeded` |
+| `dictShrinkIfNeeded()` 的缩容阈值 | `src/dict.c:dictShrinkIfNeeded` |
+| `struct redisObject` 与 `robj`/`kvobj` 别名 | `src/object.h:redisObject` |
+| kvobj 的内存布局与元数据位置 | `src/object.h:kvobj` |
+| `kvBits` 的字段（`no_evict` 等） | `src/object.h:kvBits` |
+| `kvobjGetExpire()` | `src/object.c:kvobjGetExpire` |
+| `kvobjSetExpire()` | `src/object.c:kvobjSetExpire` |
+| keymeta 的 8 个元数据类与掩码 | `src/keymeta.h:KEY_META_ID_EXPIRE` |
+| keymeta 的整体设计说明 | `src/keymeta.h` |
+| `blessIsNoEvict()` / `blessSetNoEvict()` | `src/bless.c:blessIsNoEvict` |
+| `blessedKvstoreCreate()` | `src/bless.c:blessedKvstoreCreate` |
+| 槽位总数 16384 的定义 | `src/cluster.h:CLUSTER_SLOTS` |

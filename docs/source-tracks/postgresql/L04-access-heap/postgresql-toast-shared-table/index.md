@@ -37,13 +37,13 @@ difficulty: 3
 				  / (tuplesPerPage))
 ```
 
-一页扣掉页头与行指针之后想放下 4 条元组,每条最多分到 2032 字节。TOAST 的阈值与外置目标都由这个数推出(常量定义在 `src/include/access/heaptoast.h:46-50`):
+一页扣掉页头与行指针之后想放下 4 条元组,每条最多分到 2032 字节。TOAST 的阈值与外置目标都由这个数推出(常量定义在 `src/include/access/heaptoast.h:TOAST_TUPLES_PER_PAGE`):
 
 - **TOAST_TUPLE_THRESHOLD ≈ 2032 字节**:超过它,这条元组要进 toaster——执行 TOAST 处理的那段代码——走一遍;
 - **TOAST_TUPLE_TARGET ≈ 2032 字节**:压缩与外置要把整条元组缩回的目标;
-- **TOAST_TUPLE_TARGET_MAIN ≈ 8160 字节**:MAIN 存储列的专用目标,放宽到「一页放得下的最大元组」,定义在 `src/include/access/heaptoast.h:56-61`。
+- **TOAST_TUPLE_TARGET_MAIN ≈ 8160 字节**:MAIN 存储列的专用目标,放宽到「一页放得下的最大元组」,定义在 `src/include/access/heaptoast.h:TOAST_TUPLE_TARGET_MAIN`。
 
-那条 INSERT 从执行器走到堆这一层,第一个判定在 heap_prepare_insert(`src/backend/access/heap/heapam.c:2300`,heap_insert 的准备函数)末尾:
+那条 INSERT 从执行器走到堆这一层,第一个判定在 heap_prepare_insert(`src/backend/access/heap/heapam.c:heap_prepare_insert`,heap_insert 的准备函数)末尾:
 
 ```c
 /* src/backend/access/heap/heapam.c:2327-2341 */
@@ -81,7 +81,7 @@ flowchart TB
 
 ## 那张表从哪来:建表流程顺手办的
 
-外置要去的那张表,不是写大字段时现找的,是 CREATE TABLE 的建表流程末尾顺手创建的。入口 NewRelationCreateToastTable(`src/backend/catalog/toasting.c:71`);ALTER TABLE 补建走同文件的 AlterTableCreateToastTable(`src/backend/catalog/toasting.c:58`)。
+外置要去的那张表,不是写大字段时现找的,是 CREATE TABLE 的建表流程末尾顺手创建的。入口 NewRelationCreateToastTable(`toasting.c:NewRelationCreateToastTable`);ALTER TABLE 补建走同文件的 AlterTableCreateToastTable(`AlterTableCreateToastTable`)。
 
 两者都汇入 create_toast_table,先过两道检查:主表的 reltoastrelid 已非 0 就直接返回;再由 needs_toast_table 判断这张表要不要。
 
@@ -124,9 +124,9 @@ TOAST 表的名字与三列,在同一段代码里出来:
 	TupleDescAttr(tupdesc, 2)->attstorage = TYPSTORAGE_PLAIN;
 ```
 
-TOAST 表绝不能被 TOAST,否则递归无解——三列全部强制 TYPSTORAGE_PLAIN,再补一行 attcompression 置为无效(`src/backend/catalog/toasting.c:227-230`),压缩一并禁用。
+TOAST 表绝不能被 TOAST,否则递归无解——三列全部强制 TYPSTORAGE_PLAIN,再补一行 attcompression 置为无效(`src/backend/catalog/toasting.c:create_toast_table`),压缩一并禁用。
 
-索引只有一个,两列联合唯一,由 index_create 建出(`src/backend/catalog/toasting.c:321`)。为什么 (chunk_id, chunk_seq) 两列都要进索引,`src/backend/catalog/toasting.c:276-286` 的注释自己说了。
+索引只有一个,两列联合唯一,由 index_create 建出(`create_toast_table()`)。为什么 (chunk_id, chunk_seq) 两列都要进索引,`src/backend/catalog/toasting.c:create_toast_table` 的注释自己说了。
 
 只按 chunk_id 建单列索引,常规读写照样能跑,但切片读取要靠 chunk_seq 才能直接定位到某一块;唯一性则挡住「chunk 的 OID 重复」这种不该发生的事。
 
@@ -164,7 +164,7 @@ CREATE UNIQUE INDEX pg_toast_65662_index
 	}
 ```
 
-pg_class 里关联 TOAST 表的字段就这一个(`src/include/catalog/pg_class.h:75`,注释注明没有时取 0),没有别的登记。查出来就是这样:
+pg_class 里关联 TOAST 表的字段就这一个(`src/include/catalog/pg_class.h:CATALOG`,注释注明没有时取 0),没有别的登记。查出来就是这样:
 
 ```sql
 SELECT c.oid, c.relname, c.reltoastrelid, t.relname AS toast_table
@@ -182,7 +182,7 @@ TOAST 表的名字就是 `pg_toast_<主表oid>`,从查询输出对上了源码�
 
 「最多一张」的反例之一:没有任何可 TOAST 列的表,reltoastrelid 是 0。plain_ints 全是 int4,定长类型不可 TOAST。
 
-判定在堆 AM 的回调 heapam_relation_needs_toast_table(`src/backend/access/heap/heapam_handler.c:2039`)里:attstorage 为 PLAIN 的列不算可 TOAST 列,一列都没有,直接返回 false,建表时连 TOAST 表都不建:
+判定在堆 AM 的回调 heapam_relation_needs_toast_table(`src/backend/access/heap/heapam_handler.c:heapam_relation_needs_toast_table`)里:attstorage 为 PLAIN 的列不算可 TOAST 列,一列都没有,直接返回 false,建表时连 TOAST 表都不建:
 
 ```c
 /* src/backend/access/heap/heapam_handler.c:2067-2082 */
@@ -211,7 +211,7 @@ TOAST 表的名字就是 `pg_toast_<主表oid>`,从查询输出对上了源码�
  plain_ints |             0
 ```
 
-这段判定还解释了一个细节:varchar(20) 这种定了上限的小列,最大元组算出来到不了阈值,同样一张 TOAST 表都没有——注释里那句「We don't want to create a toast table for something like f1 varchar(20)」(heapam_handler.c:2033-2037)说的就是它。
+这段判定还解释了一个细节:varchar(20) 这种定了上限的小列,最大元组算出来到不了阈值,同样一张 TOAST 表都没有——注释里那句「We don't want to create a toast table for something like f1 varchar(20)」(`heapam_handler.c:heapam_relation_needs_toast_table`)。
 
 建表的最后一步为后面的删行与 DROP 清理做了准备:注册一条内部依赖,主表删除时 TOAST 表跟着删:
 
@@ -284,7 +284,7 @@ INSERT INTO documents VALUES
 这组输出落到实处的,逐条对应源码:
 
 - **两个 chunk_id,来自两行数据的不同列**:65673 是行 2 的 image(bytea,100 KB),65674 是行 3 的 content(text,200 KB)。同一张 TOAST 表,列不同、行不同,互不干扰——区分它们的就是 (chunk_id, chunk_seq) 那个唯一索引。
-- **chunk_id 是 OID,不是普通序号**:取值紧贴 documents 的 oid 65662,因为 chunk_id 与建表对象共用同一个全局 OID 计数器,分配动作在 toast_save_datum(`src/backend/access/common/toast_internals.c:120`)里:
+- **chunk_id 是 OID,不是普通序号**:取值紧贴 documents 的 oid 65662,因为 chunk_id 与建表对象共用同一个全局 OID 计数器,分配动作在 toast_save_datum(`src/backend/access/common/toast_internals.c:toast_save_datum`)里:
 
 ```c
 // src/backend/access/common/toast_internals.c:232-235
@@ -294,9 +294,9 @@ INSERT INTO documents VALUES
 							   (AttrNumber) 1);
 ```
 
-GetNewOidWithIndex 从全局 OID 计数器取值(`src/backend/catalog/catalog.c:518` 的 GetNewObjectId),再拿 TOAST 表自己的唯一索引查重。新值 OID 与同段创建的对象紧挨着——紧贴 documents 的 65662 是正常现象,不是撞号。
+GetNewOidWithIndex 从全局 OID 计数器取值(`src/backend/catalog/catalog.c:GetNewOidWithIndex` 的 GetNewObjectId),再拿 TOAST 表自己的唯一索引查重。新值 OID 与同段创建的对象紧挨着——紧贴 documents 的 65662 是正常现象,不是撞号。
 
-- **每块 1996 字节**:TOAST_MAX_CHUNK_SIZE 的公式在 `src/include/access/heaptoast.h:80-89`。思路是先算一页放下 4 条满尺寸 toast 元组(EXTERN_TUPLES_PER_PAGE = 4,`src/include/access/heaptoast.h:80`)时每条的字节,再减去堆元组头、OID、int32、varlena 头各自要占的份:
+- **每块 1996 字节**:TOAST_MAX_CHUNK_SIZE 的公式在 `EXTERN_TUPLES_PER_PAGE`。思路是先算一页放下 4 条满尺寸 toast 元组(EXTERN_TUPLES_PER_PAGE = 4,`src/include/access/heaptoast.h:EXTERN_TUPLES_PER_PAGE`)时每条的字节,再减去堆元组头、OID、int32、varlena 头各自要占的份:
 
 ```c
 /* src/include/access/heaptoast.h:80-89 */
@@ -342,7 +342,7 @@ GetNewOidWithIndex 从全局 OID 计数器取值(`src/backend/catalog/catalog.c:
 
 chunk_size 取 TOAST_MAX_CHUNK_SIZE 与 data_todo 里小的那个,末块自然不满;chunk_seq 从 0 起每轮自增;每块走一次 heap_insert——TOAST 表里一条 chunk 就是一条堆元组。「200 KB 的字段在 TOAST 表里是 101 行」由此而来:200000 / 1996 = 100.2,向上取整。
 
-循环结束后,函数把去向信息装进指针再返回。`src/backend/access/common/toast_internals.c:371-377` 把 va_toastrelid、va_valueid、原始长度与压缩标记装进 TOAST_POINTER_SIZE(18 字节)的结构——这就是主表行里留下的全部东西。
+循环结束后,函数把去向信息装进指针再返回。`src/backend/access/common/toast_internals.c:toast_save_datum` 把 va_toastrelid、va_valueid、原始长度与压缩标记装进 TOAST_POINTER_SIZE(18 字节)的结构——这就是主表行里留下的全部东西。
 
 「同一行两个大字段」再补一帧:行 4 的 content 与 image 都填不可压缩数据:
 
@@ -366,7 +366,7 @@ FROM documents WHERE id = 4;
 
 回到现场那三行——转折在第一行。repeat('A', 100000) 原始 100 KB,落盘只有 1156 字节:lz4 把重复字符压垮,压完塞得进一条堆元组,于是它**根本没进 TOAST 表**(全量行里没有它的 chunk_id)。100 KB 的字段留在主表行内,以压缩形态存储。
 
-这个观察推翻了一个流传很广的简化:「字段超过 2 KB 就搬走」。TOAST 的决策对象是**整条元组的落盘尺寸**,流程的完整注释写在 heap_toast_insert_or_update(`src/backend/access/heap/heaptoast.c:96`)入口处,四轮一目了然:
+这个观察推翻了一个流传很广的简化:「字段超过 2 KB 就搬走」。TOAST 的决策对象是**整条元组的落盘尺寸**,流程的完整注释写在 heap_toast_insert_or_update(`src/backend/access/heap/heaptoast.c:heap_toast_insert_or_update`)入口处,四轮一目了然:
 
 ```c
 /* src/backend/access/heap/heaptoast.c:159-177 */
@@ -391,7 +391,7 @@ FROM documents WHERE id = 4;
 	maxDataLen = RelationGetToastTupleTarget(rel, TOAST_TUPLE_TARGET) - hoff;
 ```
 
-第一轮之前先算 maxDataLen:目标 2032 减去元组头的实际开销。这个目标不是死的,表级 reloption toast_tuple_target 可以改(`src/include/utils/rel.h:366-368`,没设时才落到 TOAST_TUPLE_TARGET)——大字段多的表常把它调大,减少无谓外置:
+第一轮之前先算 maxDataLen:目标 2032 减去元组头的实际开销。这个目标不是死的,表级 reloption toast_tuple_target 可以改(`src/include/utils/rel.h:RelationGetToastTupleTarget`,没设时才落到 TOAST_TUPLE_TARGET)——大字段多的表常把它调大,减少无谓外置:
 
 ```c
 /* src/include/utils/rel.h:362-368 */
@@ -404,7 +404,7 @@ FROM documents WHERE id = 4;
 	 ((StdRdOptions *) (relation)->rd_options)->toast_tuple_target : (defaulttarg))
 ```
 
-每轮的执行单元是同两个动作:找「最大的那一条字段」下手,然后压缩或外置。「找最大」在 toast_tuple_find_biggest_attribute(`src/backend/access/table/toast_helper.c:181`):挑出尺寸超过 MAXALIGN(TOAST_POINTER_SIZE) 的可处理列,返回最大的一个——不是逐列过阈值,是先处理最大的:
+每轮的执行单元是同两个动作:找「最大的那一条字段」下手,然后压缩或外置。「找最大」在 toast_tuple_find_biggest_attribute(`toast_helper.c:toast_tuple_find_biggest_attribute`):挑出尺寸超过 MAXALIGN(TOAST_POINTER_SIZE) 的可处理列,返回最大的一个——不是逐列过阈值,是先处理最大的:
 
 ```c
 /* src/backend/access/table/toast_helper.c:194-216 */
@@ -433,7 +433,7 @@ FROM documents WHERE id = 4;
 	}
 ```
 
-压缩在 toast_compress_datum(`src/backend/access/common/toast_internals.c:47`)里做:按列的压缩方法分派给 pglz 或 lz4(`src/backend/access/common/toast_internals.c:65-77`),压完还要复核——收益不足就当没压:
+压缩在 toast_compress_datum(`toast_compress_datum()`)里做:按列的压缩方法分派给 pglz 或 lz4(`src/backend/access/common/toast_internals.c:toast_compress_datum`),压完还要复核——收益不足就当没压:
 
 ```c
 /* src/backend/access/common/toast_internals.c:82-104 */
@@ -462,9 +462,9 @@ FROM documents WHERE id = 4;
 	}
 ```
 
-判据是「省下要超过 2 字节」:压缩头部与对齐填充可能吃掉收益,不足就返回 NULL,调用方把这条列标记 INCOMPRESSIBLE(toast_helper.c:248),后续轮次不再碰它。repeat('A') 压到 1156 字节能内联,随机数据压不动只能外置——分野就在这一步。
+判据是「省下要超过 2 字节」:压缩头部与对齐填充可能吃掉收益,不足就返回 NULL,调用方把这条列标记 INCOMPRESSIBLE(`toast_helper.c:toast_tuple_try_compression`),后续轮次不再碰它。repeat('A') 压到 1156 字节能内联,随机数据压不动只能外置——分野就在这一步。
 
-外置换 toast_tuple_externalize(`src/backend/access/table/toast_helper.c:256`)执行:把字段值替换成 toast_save_datum 的返回值,也就是那个 18 字节指针:
+外置换 toast_tuple_externalize(`src/backend/access/table/toast_helper.c:toast_tuple_externalize`)执行:把字段值替换成 toast_save_datum 的返回值,也就是那个 18 字节指针:
 
 ```c
 /* src/backend/access/table/toast_helper.c:255-269 */
@@ -487,7 +487,7 @@ toast_tuple_externalize(ToastTupleContext *ttc, int attribute, int options)
 
 四轮的差异只在「轮到谁」与「目标多宽」。第一轮处理 EXTENDED 列:先压缩,若压缩后这个字段单独仍超过 maxDataLen,当场外置——注释说得直白,免得去压别的字段白费功夫。
 
-第二轮把仍行内的 EXTENDED/EXTERNAL 列直接外置,直到数据区缩进目标。第三轮才轮到 MAIN 列压缩(`src/backend/access/heap/heaptoast.c:243-254`,与第二轮同构,只是 find_biggest_attribute 的 check_main 参数换 true、动作换成压缩)。
+第二轮把仍行内的 EXTENDED/EXTERNAL 列直接外置,直到数据区缩进目标。第三轮才轮到 MAIN 列压缩(`src/backend/access/heap/heaptoast.c:heap_toast_insert_or_update`,与第二轮同构,只是 find_biggest_attribute 的 check_main 参数换 true、动作换成压缩)。
 
 第四轮外置 MAIN,目标放宽到 TOAST_TUPLE_TARGET_MAIN:
 
@@ -588,7 +588,7 @@ flowchart TB
     R34 --> OUT["TOAST_NEEDS_CHANGE 置位才重排元组<br/>否则原元组原样返回"]
 ```
 
-四轮跑完,`src/backend/access/heap/heaptoast.c:281-335` 只在 TOAST_NEEDS_CHANGE 置位时重建元组,否则原元组原样返回——多数小 INSERT 走完四轮,一行没动。
+四轮跑完,`src/backend/access/heap/heaptoast.c:heap_toast_insert_or_update` 只在 TOAST_NEEDS_CHANGE 置位时重建元组,否则原元组原样返回——多数小 INSERT 走完四轮,一行没动。
 
 列能不能被这样处理,由列的存储策略决定,pg_attribute.attstorage 一个字母一列,四个取值的定义:
 
@@ -600,7 +600,7 @@ flowchart TB
 #define  TYPSTORAGE_MAIN		'm' /* like 'x' but try to store inline */
 ```
 
-默认建表的 content/image 都是 x(EXTENDED,压缩+允许外置)。想强制某列永不压缩用 EXTERNAL,永不外置用 PLAIN——塞不下时 heap_insert 在分页前就报 row is too big(`src/backend/access/heap/hio.c:535-539`),上限是 MaxHeapTupleSize ≈ 8160。
+默认建表的 content/image 都是 x(EXTENDED,压缩+允许外置)。想强制某列永不压缩用 EXTERNAL,永不外置用 PLAIN——塞不下时 heap_insert 在分页前就报 row is too big(`hio.c:RelationGetBufferForTuple`),上限是 MaxHeapTupleSize ≈ 8160。
 
 想「尽量留行内」用 MAIN。四个档的完整行为表在深度拆解篇 §1.2。现场验证:
 
@@ -614,9 +614,9 @@ flowchart TB
 
 ## 读回:18 字节指针怎么变回 200 KB
 
-还原的公共入口是 detoast_attr(`src/backend/access/common/detoast.c:125`),它按指针形态分派:ONDISK 外部指针交给 toast_fetch_datum 取回,取回后若是压缩形态再解压(`src/backend/access/common/detoast.c:127-140`)。
+还原的公共入口是 detoast_attr(`detoast_attr()`),它按指针形态分派:ONDISK 外部指针交给 toast_fetch_datum 取回,取回后若是压缩形态再解压(`src/backend/access/common/detoast.c:detoast_attr`)。
 
-行内压缩值直接走 toast_decompress_datum(detoast.c:177-183);短头部值转成 4 字节头。外部指针那支的完整函数:
+行内压缩值直接走 toast_decompress_datum(`detoast.c:detoast_attr`);短头部值转成 4 字节头。外部指针那支的完整函数:
 
 ```c
 /* src/backend/access/common/detoast.c:351-385 */
@@ -659,7 +659,7 @@ toast_fetch_datum(struct varlena *attr)
 
 两处细节值得停一下。一是打开 TOAST 表用的是指针里的 va_toastrelid——去向记在指针自己身上,不从主表反查;二是整段还原也是走切片读取的接口,只是 offset 0、length 全长。
 
-真正的取块与拼装在 heap_fetch_toast_slice(`src/backend/access/heap/heaptoast.c:639`)里。总块数由数据尺寸反推;切片读时起止块号也算得出来,只捞需要的块:
+真正的取块与拼装在 heap_fetch_toast_slice(`src/backend/access/heap/heaptoast.c:heap_fetch_toast_slice`)里。总块数由数据尺寸反推;切片读时起止块号也算得出来,只捞需要的块:
 
 ```c
 /* src/backend/access/heap/heaptoast.c:649-664 */
@@ -709,9 +709,9 @@ toast_fetch_datum(struct varlena *attr)
 									 RelationGetRelationName(toastrel))));
 ```
 
-只取片段的读取(比如 substr)走切边路径 toast_fetch_datum_slice(`src/backend/access/common/detoast.c:405`),按上面的 startchunk/endchunk 只读区间内的块,不必整段捞回。
+只取片段的读取(比如 substr)走切边路径 toast_fetch_datum_slice(`src/backend/access/common/detoast.c:toast_fetch_datum_slice`),按上面的 startchunk/endchunk 只读区间内的块,不必整段捞回。
 
-压缩值是例外:压缩后的数据只能整段解压,片段请求只许取前缀,`src/backend/access/common/detoast.c:424` 的 Assert 明确禁止其余情形。
+压缩值是例外:压缩后的数据只能整段解压,片段请求只许取前缀,`src/backend/access/common/detoast.c:toast_fetch_datum_slice` 的 Assert 明确禁止其余情形。
 
 整条读回路径串起来:
 
@@ -744,7 +744,7 @@ SELECT count(*) FROM pg_toast.pg_toast_65662 WHERE chunk_id > 65674;
 -- 0
 ```
 
-删除的执行单元是 heap_toast_delete(`src/backend/access/heap/heaptoast.c:43`):把主元组拆成字段,对每个外置值调 toast_delete_external——后者按指针找到 TOAST 表,等值扫描 chunk_id,逐条删除(`src/backend/access/common/toast_internals.c:417-441`):
+删除的执行单元是 heap_toast_delete(`src/backend/access/heap/heaptoast.c:heap_toast_delete`):把主元组拆成字段,对每个外置值调 toast_delete_external——后者按指针找到 TOAST 表,等值扫描 chunk_id,逐条删除(`toast_internals.c:toast_delete_datum`):
 
 ```c
 /* src/backend/access/common/toast_internals.c:417-441 */
@@ -775,7 +775,7 @@ SELECT count(*) FROM pg_toast.pg_toast_65662 WHERE chunk_id > 65674;
 	}
 ```
 
-「TOAST 表跟着主表走」还有一层:DROP 主表时,带走 TOAST 表的不是这段删除代码,而是建表时登记的内部依赖(toasting.c:386,DEPENDENCY_INTERNAL)——依赖系统直接把 TOAST 表连同它的索引一起删掉。
+「TOAST 表跟着主表走」还有一层:DROP 主表时,带走 TOAST 表的不是这段删除代码,而是建表时登记的内部依赖(`toasting.c:create_toast_table`,DEPENDENCY_INTERNAL)——依赖系统直接把 TOAST 表连同它的索引一起删掉。
 
 UPDATE 的规则更细。toast_tuple_init 在进入四轮之前先比对新旧两版:旧值是 ONDISK 外部指针、且新值的指针与它逐字节相同(memcmp),就沿用旧指针,TOAST 侧什么都不做;变了(或置空)才标 NEEDS_DELETE_OLD,清理阶段删旧 chunk:
 
@@ -809,7 +809,7 @@ UPDATE 的规则更细。toast_tuple_init 在进入四轮之前先比对新旧�
 			}
 ```
 
-「外置字段没变的行,TOAST 侧不动」由此是源码写明的行为。UPDATE 调用 toaster 的点在 heap_update 里,need_toast 置位时传入旧元组(`src/backend/access/heap/heapam.c:4032-4036`),四轮与 INSERT 共用同一段代码。
+「外置字段没变的行,TOAST 侧不动」由此是源码写明的行为。UPDATE 调用 toaster 的点在 heap_update 里,need_toast 置位时传入旧元组(`src/backend/access/heap/heapam.c:heap_update`),四轮与 INSERT 共用同一段代码。
 
 膨胀的常见根源由此可推:大字段频繁小改,每改一次就是一轮「删旧 chunk、写新 chunk」,新的写进新页,旧的等 autovacuum 回收。TOAST 表的膨胀速度跟着这些字段的修改频率走,不跟主表的行数走。
 
@@ -866,14 +866,14 @@ needs_toast_table(Relation rel)
 
 | 输入形态 | 判定点 | 落点 |
 | --- | --- | --- |
-| 元组 t_len ≤ 2032 | heapam.c:2338 的判定 | 原样进主表页,toaster 一轮都不跑 |
-| EXTENDED 字段压完整条 ≤ 目标 | heaptoast.c:198 压缩成功 | 行内压缩存储,TOAST 表没有它的行 |
-| 压缩后单字段仍 > maxDataLen(≈2008) | heaptoast.c:216 | 立即外置:切块进 TOAST 表,行内留 18 字节指针 |
-| 压缩救不回、合计仍超标 | heaptoast.c:233 第二轮 | 最大的 EXTENDED/EXTERNAL 字段外置 |
-| MAIN 字段 | heaptoast.c:261 目标放宽到 8160 | 先压缩,实在装不下才外置 |
-| PLAIN 字段 | toast_helper.c:126 标记忽略 | 不压缩不外置;装不下时 row is too big 报错 |
-| 分区母表的大字段 | toasting.c:406 | 母表无 TOAST 表,落在各分区的 TOAST 表里 |
-| 读取片段(substr) | detoast.c:405 | 只捞 startchunk..endchunk 区间,不整段还原 |
+| 元组 t_len ≤ 2032 | `heapam.c:heap_prepare_insert` 的判定 | 原样进主表页,toaster 一轮都不跑 |
+| EXTENDED 字段压完整条 ≤ 目标 | `heaptoast.c:heap_toast_insert_or_update` 压缩成功 | 行内压缩存储,TOAST 表没有它的行 |
+| 压缩后单字段仍 > maxDataLen(≈2008) | 同上 | 立即外置:切块进 TOAST 表,行内留 18 字节指针 |
+| 压缩救不回、合计仍超标 | 同上 第二轮 | 最大的 EXTENDED/EXTERNAL 字段外置 |
+| MAIN 字段 | 同上 目标放宽到 8160 | 先压缩,实在装不下才外置 |
+| PLAIN 字段 | `toast_helper.c:toast_tuple_init` 标记忽略 | 不压缩不外置;装不下时 row is too big 报错 |
+| 分区母表的大字段 | `toasting.c:needs_toast_table` | 母表无 TOAST 表,落在各分区的 TOAST 表里 |
+| 读取片段(substr) | `detoast.c:toast_fetch_datum_slice` | 只捞 startchunk..endchunk 区间,不整段还原 |
 
 一张 TOAST 表、三列、一个两列唯一索引,加上「值 = OID、块 = 序号」两个约定,装下了一张主表所有行、所有大列的外置需求。速查表上每一行的落点,都能回到四站的源码里当场核对;源码入口按文件归拢:
 

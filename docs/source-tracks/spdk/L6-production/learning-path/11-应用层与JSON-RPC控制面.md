@@ -58,8 +58,8 @@ commit `5e718baec`）。
 
 这四行在 [第 02 章](../../L1-getting-started/learning-path/02-初始化全流程.md) 那一节已经拆过一遍了。
 这里补一句 `app/spdk_dd/spdk_dd.c` 里的细节：
-`main()` 在 `:1465`，`spdk_app_opts_init()` 在 `:1470`，
-`spdk_app_parse_args()` 在 `:1475`，`spdk_app_start()` 在 `:1531`。
+`main()`（`app/spdk_dd/spdk_dd.c:main`）里依次是 `spdk_app_opts_init()`（`app/spdk_dd/spdk_dd.c:spdk_app_opts_init`）、
+`spdk_app_parse_args()`（`app/spdk_dd/spdk_dd.c:spdk_app_parse_args`）、`spdk_app_start()`（`app/spdk_dd/spdk_dd.c:spdk_app_start`）。
 `spdk_dd` 的命令行参数表 `g_cmdline_opts` 是自己写的，
 通过 `spdk_app_parse_args()` 的第 4 个参数传进去。
 
@@ -70,9 +70,9 @@ commit `5e718baec`）。
 	opts.reactor_mask = "0x1";
 ```
 
-（`app/spdk_dd/spdk_dd.c:1471`、`:1472`）——
+（`app/spdk_dd/spdk_dd.c:main`）——
 **`reactor_mask` 直接写死在代码里**，这个程序只用一个核。
-还有 `opts.rpc_addr = NULL;`（`:1474`）——
+还有 `opts.rpc_addr = NULL;`——
 **`spdk_dd` 干脆不要 RPC 服务器**。
 它是个一次性的拷贝工具，不需要控制面。
 
@@ -92,7 +92,7 @@ SPDK 的控制面是 **JSON-RPC 2.0**，默认监听一个 **Unix domain socket*
 #define SPDK_DEFAULT_RPC_ADDR "/var/tmp/spdk.sock"
 ```
 
-（`include/spdk/init.h:23`）
+（`include/spdk/init.h:SPDK_DEFAULT_RPC_ADDR`）
 
 命令行可以改：
 
@@ -101,7 +101,7 @@ SPDK 的控制面是 **JSON-RPC 2.0**，默认监听一个 **Unix domain socket*
      --no-rpc-server       skip RPC server initialization. This option ignores '--rpc-socket' value.
 ```
 
-（`lib/event/app.c:1208`、`:1209`）
+（`lib/event/app.c:usage`）
 
 为什么是 Unix socket 而不是 TCP？
 
@@ -116,7 +116,7 @@ TCP 也支持（`spdk_jsonrpc_client_tcp.c` 那套），但默认走 Unix socket
 Unix socket 路径有个老问题：**上次进程被 `kill -9` 了，socket 文件还留在那儿**，
 下次启动就 `bind` 不上去。
 
-SPDK 的解法是加一个 `.lock` 文件（`lib/rpc/rpc.c:174`）：
+SPDK 的解法是加一个 `.lock` 文件（`lib/rpc/rpc.c:spdk_rpc_server_listen`）：
 
 ```c
 	rc = snprintf(server->lock_path, sizeof(server->lock_path), "%s.lock",
@@ -153,7 +153,7 @@ SPDK 的解法是加一个 `.lock` 文件（`lib/rpc/rpc.c:174`）：
 
 **但 RPC 服务器没用它。**
 
-`lib/jsonrpc/jsonrpc_server_tcp.c:10`：
+`lib/jsonrpc/jsonrpc_server_tcp.c:spdk_jsonrpc_server_listen`：
 
 ```c
 // lib/jsonrpc/jsonrpc_server_tcp.c:10-65
@@ -251,22 +251,22 @@ spdk_jsonrpc_server_listen(int domain, int protocol,
 客户端（scripts/rpc.py）
    │  JSON over Unix domain socket
    ▼
-jsonrpc_server_conn_recv()            lib/jsonrpc/jsonrpc_server_tcp.c:270
+jsonrpc_server_conn_recv()
    │
    ▼
-jsonrpc_parse_request()                lib/jsonrpc/jsonrpc_server.c:519
+jsonrpc_parse_request()
    │  spdk_json_parse() 解析出完整的 JSON 值
    ▼
-parse_single_request()                 lib/jsonrpc/jsonrpc_server.c:84
+parse_single_request()
    │  拆出 method / params / id
    ▼
-jsonrpc_server_handle_request()        lib/jsonrpc/jsonrpc_server_tcp.c:229
+jsonrpc_server_handle_request()
    │
    ▼
-jsonrpc_handler()                      lib/rpc/rpc.c:103
+jsonrpc_handler()
    │  查方法表、判状态
    ▼
-rpc_bdev_get_bdevs()                   lib/bdev/bdev_rpc.c:709
+rpc_bdev_get_bdevs()
    │  业务逻辑
    ▼
 spdk_jsonrpc_begin_result() / spdk_jsonrpc_end_result()
@@ -277,7 +277,7 @@ jsonrpc_server_send_response() → 客户端
 
 ### 11.4.1 第一站：解析
 
-`jsonrpc_parse_request()`（`lib/jsonrpc/jsonrpc_server.c:519`）：
+`jsonrpc_parse_request()`（`lib/jsonrpc/jsonrpc_server.c:jsonrpc_parse_request`）：
 
 ```c
 // lib/jsonrpc/jsonrpc_server.c:519-599
@@ -399,7 +399,7 @@ jsonrpc_parse_request(struct spdk_jsonrpc_server_conn *conn, const void *json, s
 
 ### 11.4.2 第二站：拆包
 
-`parse_single_request()`（`lib/jsonrpc/jsonrpc_server.c:84`）：
+`parse_single_request()`（`lib/jsonrpc/jsonrpc_server.c:parse_single_request`）：
 
 ```c
 // lib/jsonrpc/jsonrpc_server.c:84-131
@@ -463,12 +463,12 @@ invalid:
 | `id` 必须是字符串 / 数字 / null | `INVALID_REQUEST` |
 | `params` 必须是数组或对象 | `INVALID_REQUEST` |
 
-**`params` 是 `null` 的话当作「没有参数」**（`:117`）——
+**`params` 是 `null` 的话当作「没有参数」**——
 这是 JSON-RPC 2.0 规范里的说法。
 
 ### 11.4.3 第三站：查表 + 判状态
 
-`jsonrpc_handler()`（`lib/rpc/rpc.c:103`）：
+`jsonrpc_handler()`（`lib/rpc/rpc.c:jsonrpc_handler`）：
 
 ```c
 // lib/rpc/rpc.c:103-145
@@ -538,7 +538,7 @@ jsonrpc_handler(struct spdk_jsonrpc_request *request,
 #define SPDK_RPC_RUNTIME	0x2
 ```
 
-（`include/spdk/rpc.h:109`、`:110`）
+（`include/spdk/rpc.h:SPDK_RPC_STARTUP`、`include/spdk/rpc.h:SPDK_RPC_RUNTIME`）
 
 - `SPDK_RPC_STARTUP` —— 只在启动期可用。
 - `SPDK_RPC_RUNTIME` —— 只在运行期可用。
@@ -555,13 +555,13 @@ jsonrpc_handler(struct spdk_jsonrpc_request *request,
 							     "using framework_start_init RPC.");
 ```
 
-（`lib/rpc/rpc.c:132`）
+（`lib/rpc/rpc.c:jsonrpc_handler`）
 
 ## 11.5 方法注册：`SPDK_RPC_REGISTER`
 
 方法不是「启动时一个个注册」的 —— 还是**构造函数**。
 
-`include/spdk/rpc.h:118`：
+`include/spdk/rpc.h:SPDK_RPC_REGISTER`：
 
 ```c
 // include/spdk/rpc.h:109-128
@@ -599,7 +599,7 @@ static void __attribute__((constructor(1001))) rpc_register_##alias(void) \
 C 标准不保证同一编译单元里多个构造函数的执行顺序，
 所以这里用 `constructor(1000)` / `constructor(1001)` 显式排序。
 
-注册本体在 `lib/rpc/rpc.c:223`：
+注册本体在 `lib/rpc/rpc.c:spdk_rpc_register_method`：
 
 ```c
 // lib/rpc/rpc.c:223-246
@@ -643,7 +643,7 @@ spdk_rpc_register_method(const char *method, spdk_rpc_method_handler func, uint3
 ```
 
 `g_rpcs_correct` 会被后面的 `spdk_rpc_verify_methods()`
-（`lib/rpc/rpc.c:282`）检查 —— 启动时校验一遍，
+（`lib/rpc/rpc.c:spdk_rpc_verify_methods`）检查 —— 启动时校验一遍，
 有问题就打日志。
 
 2. **方法表是一条 `SLIST` 单链表**，
@@ -659,7 +659,7 @@ spdk_rpc_register_method(const char *method, spdk_rpc_method_handler func, uint3
 
 ### 11.5.1 一个真实的方法长什么样
 
-`lib/bdev/bdev_rpc.c:709` 的 `bdev_get_bdevs`，
+`lib/bdev/bdev_rpc.c:rpc_bdev_get_bdevs` 的 `bdev_get_bdevs`，
 是这一代 SPDK RPC 的标准写法：
 
 ```c
@@ -732,14 +732,14 @@ SPDK_RPC_REGISTER("bdev_get_bdevs", rpc_bdev_get_bdevs, SPDK_RPC_RUNTIME)
 状态是什么时候切的？
 
 [第 02 章](../../L1-getting-started/learning-path/02-初始化全流程.md) 里说过：`app_subsystem_init_done()`
-（`lib/event/app.c:467`）里两句：
+（`lib/event/app.c:app_subsystem_init_done`）里两句：
 
 ```c
 	spdk_rpc_set_allowlist(g_spdk_app.rpc_allowlist);
 	spdk_rpc_set_state(SPDK_RPC_RUNTIME);
 ```
 
-（`lib/event/app.c:475`、`:476`）
+（`lib/event/app.c:app_subsystem_init_done`）
 
 于是整个生命周期分成两段：
 
@@ -765,14 +765,14 @@ SPDK_RPC_REGISTER("bdev_get_bdevs", rpc_bdev_get_bdevs, SPDK_RPC_RUNTIME)
 
 ### 11.6.1 `--wait-for-rpc`：把两段再切开
 
-`--wait-for-rpc` 模式（`lib/event/app.c:511`）让进程起来之后
+`--wait-for-rpc` 模式（`lib/event/app.c:app_do_spdk_subsystem_init`）让进程起来之后
 **什么都不提供**，直到你调 `framework_start_init`：
 
 ```c
 SPDK_RPC_REGISTER("framework_start_init", rpc_framework_start_init, SPDK_RPC_STARTUP)
 ```
 
-（`lib/event/app.c:1636`）
+（`lib/event/app.c:rpc_framework_start_init`）
 
 这个方法的状态是 `SPDK_RPC_STARTUP` ——
 **它只能在启动期调**。
@@ -784,7 +784,7 @@ SPDK_RPC_REGISTER("framework_start_init", rpc_framework_start_init, SPDK_RPC_STA
 
 ### 11.6.2 allowlist：谁能调哪些方法
 
-`spdk_rpc_set_allowlist()`（`lib/rpc/rpc.c:327`）设一个方法名白名单。
+`spdk_rpc_set_allowlist()`（`lib/rpc/rpc.c:spdk_rpc_set_allowlist`）设一个方法名白名单。
 不在白名单里的方法，`_get_rpc_method()` 直接返回 `NULL` ——
 **在客户端看来，这个方法根本不存在**。
 
@@ -796,7 +796,7 @@ SPDK_RPC_REGISTER("framework_start_init", rpc_framework_start_init, SPDK_RPC_STA
 
 RPC 服务器不是一个独立的线程 —— **它挂在 app 线程的一个 poller 上**。
 
-`lib/init/rpc.c:29`：
+`lib/init/rpc.c:rpc_subsystem_poll_servers`：
 
 ```c
 // lib/init/rpc.c:28-40
@@ -815,7 +815,7 @@ rpc_subsystem_poll_servers(void *arg)
 }
 ```
 
-注册的地方在 `spdk_rpc_initialize()`（`lib/init/rpc.c:130`）：
+注册的地方在 `spdk_rpc_initialize()`（`lib/init/rpc.c:spdk_rpc_initialize`）：
 
 ```c
 	STAILQ_INSERT_TAIL(&g_init_rpc_servers, init_server, link);
@@ -825,7 +825,7 @@ rpc_subsystem_poll_servers(void *arg)
 	}
 ```
 
-`RPC_SELECT_INTERVAL` 是 **4000 微秒（4 毫秒）**（`lib/init/rpc.c:17`）。
+`RPC_SELECT_INTERVAL` 是 **4000 微秒（4 毫秒）**（`lib/init/rpc.c:init_rpc_server`）。
 
 **所以 SPDK 的 RPC 是 4 毫秒级延迟的** —— 不是 busy-poll，
 是一个 4ms 周期的定时器。
@@ -839,7 +839,7 @@ rpc_subsystem_poll_servers(void *arg)
 > 那不是控制面该干的事。
 
 `spdk_rpc_server_pause()` / `spdk_rpc_server_resume()`
-（`lib/init/rpc.c:234`、`:240`）只是把 `init_server->active` 这个标志翻一翻，
+（`lib/init/rpc.c:spdk_rpc_server_pause`、`lib/init/rpc.c:spdk_rpc_server_resume`）只是把 `init_server->active` 这个标志翻一翻，
 poller 里看一眼标志决定要不要 poll。
 
 ## 11.8 27.01 的大变化：schema 驱动的 RPC
@@ -862,7 +862,7 @@ poller 里看一眼标志决定要不要 poll。
 schema/schema.yaml          5707 行，所有 RPC 方法的描述
 ```
 
-方法长这样（`schema/schema.yaml:1386`）：
+方法长这样（`schema/schema.yaml:bdev_get_bdevs`）：
 
 ```c
 // schema/schema.yaml:1386-1394
@@ -885,7 +885,7 @@ schema/schema.yaml          5707 行，所有 RPC 方法的描述
 | `python/spdk/rpc/` | Python CLI | `scripts/rpc.py` |
 | `doc/jsonrpc.md` | 文档 | 人 |
 
-构建规则在 `include/Makefile:30`：
+构建规则在 `include/Makefile`：
 
 ```make
 $(SPDK_ROOT_DIR)/include/spdk_internal/rpc_autogen.h: $(SPDK_ROOT_DIR)/scripts/genrpc.py $(SPDK_ROOT_DIR)/schema/schema.yaml $(SPDK_ROOT_DIR)/include/spdk_internal/rpc_autogen.h.jinja2
@@ -906,7 +906,7 @@ $(SPDK_ROOT_DIR)/include/spdk_internal/rpc_autogen.h: $(SPDK_ROOT_DIR)/scripts/g
         if name not in schema_methods:
             raise ValueError(f"In file {path}: RPC name '{name}' does not appear in schema. Update schema or exception list")
 ```
-（`scripts/genrpc.py:134`）
+（`scripts/genrpc.py:lint_c_code`）
 
 > **这一套的意义不只是「少写代码」。**
 >
@@ -927,7 +927,7 @@ $ scripts/rpc.py bdev_create -b Nvme0n1 -c 1000000
 $ scripts/rpc.py -s /var/run/my.sock bdev_get_bdevs
 ```
 
-`scripts/rpc.py`（`scripts/rpc.py:1`）是个 argparse 的前端，
+`scripts/rpc.py` 是个 argparse 的前端，
 真正的活儿在 `python/spdk/rpc/` 里：
 
 | 模块 | 干什么 |
@@ -941,7 +941,7 @@ $ scripts/rpc.py -s /var/run/my.sock bdev_get_bdevs
 ```python
 from spdk.rpc.client import JSONRPCClient, JSONRPCDryRunClient, JSONRPCException, JSONRPCGoClient
 ```
-（`scripts/rpc.py:16`）
+（`scripts/rpc.py:JSONRPCClient`）
 
 `JSONRPCDryRunClient` **不真的发请求**，只把要发的 JSON 打出来。
 调脚本的时候先 `--dry-run` 看一眼要发什么，比直接打过去看报错快得多。
@@ -955,11 +955,11 @@ nvmf_tgt --json config.json
 ```
 
 这条路径走的是 `spdk_subsystem_load_config()`
-（`include/spdk/init.h:107`），**在所有子系统初始化之前**，
+（`include/spdk/init.h:spdk_subsystem_load_config`），**在所有子系统初始化之前**，
 按 schema 的定义把配置灌进去。
 
 配置文件的处理代码在 `lib/init/json_config.c`，
-里面也提到了 `framework_start_init`（`lib/init/json_config.c:632`）——
+里面也提到了 `framework_start_init`（`lib/init/json_config.c:subsystem_init_done`）——
 **`--json` 和 `--wait-for-rpc` 可以配合使用**：
 先用 JSON 配好一部分，再通过 RPC 触发启动。
 
@@ -969,18 +969,18 @@ nvmf_tgt --json config.json
    骨架永远是 `spdk_app_opts_init` → `spdk_app_parse_args` →
    `spdk_app_start` → `spdk_app_fini`。
 2. 控制面是 **JSON-RPC 2.0 over Unix domain socket**，
-   默认路径 `/var/tmp/spdk.sock`（`include/spdk/init.h:23`）。
+   默认路径 `/var/tmp/spdk.sock`（`include/spdk/init.h:SPDK_DEFAULT_RPC_ADDR`）。
 3. **RPC 服务器不走 `spdk_sock` 抽象层**，用的是裸 POSIX socket
-   （`lib/jsonrpc/jsonrpc_server_tcp.c:10`）。
+   （`lib/jsonrpc/jsonrpc_server_tcp.c:spdk_jsonrpc_server_listen`）。
    因为它必须在所有子系统之前起来，而且控制面要的是可诊断性不是性能。
 4. 一次请求：`jsonrpc_parse_request()` → `parse_single_request()` →
    `jsonrpc_handler()` → 业务函数。
    **JSON 解析了两次**：第一次判断收全了没有，第二次原地解码。
-5. 方法注册靠 `SPDK_RPC_REGISTER`（`include/spdk/rpc.h:118`），
+5. 方法注册靠 `SPDK_RPC_REGISTER`（`include/spdk/rpc.h:SPDK_RPC_REGISTER`），
    **构造函数 + `constructor(1000)` 优先级**，保证别名晚于正主注册。
 6. 状态机就两个状态：`SPDK_RPC_STARTUP`（`0x1`）和 `SPDK_RPC_RUNTIME`（`0x2`），
    方法的 `state_mask` 是位掩码，可以两个都要。
-7. RPC 由 **4 毫秒周期的 poller** 驱动（`lib/init/rpc.c:17`）。
+7. RPC 由 **4 毫秒周期的 poller** 驱动（`lib/init/rpc.c:init_rpc_server`）。
    **控制面不是数据面，别拿它跑 IO。**
 8. 27.01 的 RPC 是 **schema 驱动的**：`schema/schema.yaml` 一份文件，
    `scripts/genrpc.py` 生成 C decoder、Python CLI 和文档，

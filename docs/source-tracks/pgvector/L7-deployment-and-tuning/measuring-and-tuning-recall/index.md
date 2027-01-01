@@ -68,7 +68,7 @@ README 写得很直接：
 
 括号里那句是关键。**`probes = lists` 时规划器干脆不用索引了。**
 
-为什么？`src/ivfflat.c:137-140`：
+为什么？`src/ivfflat.c:ivfflatcostestimate`：
 
 ```c
 	/* Get the ratio of lists that we need to visit */
@@ -77,7 +77,7 @@ README 写得很直接：
 		ratio = 1.0;
 ```
 
-`ratio` 封顶在 1.0，接着 `src/ivfflat.c:146`：
+`ratio` 封顶在 1.0，接着 `src/ivfflat.c:ivfflatcostestimate`：
 
 ```c
 	/* Startup cost is cost before returning the first row */
@@ -228,7 +228,7 @@ ORDER BY mean_exec_time DESC;
 ### 14.4.1 HNSW 的 `ef_search`：查询期唯一的旋钮
 
 `hnsw.ef_search` 决定候选队列的大小，默认 40
-（`src/hnsw.h:71`：`HNSW_DEFAULT_EF_SEARCH 40`）。
+（`src/hnsw.h:HNSW_DEFAULT_EF_SEARCH`：`HNSW_DEFAULT_EF_SEARCH 40`）。
 
 | 调大 | 调小 |
 | --- | --- |
@@ -242,17 +242,17 @@ ORDER BY mean_exec_time DESC;
 SET hnsw.ef_search = 100;
 ```
 
-取值范围 1~1000（`src/hnsw.h:72-73`）。
+取值范围 1~1000（`src/hnsw.h:HNSW_MIN_EF_SEARCH`）。
 
 ### 14.4.2 HNSW 的 `ef_construction` 与 `m`：图的形状
 
 这两个参数决定**索引长什么样**，只在建索引时生效。
 
-`hnsw.ef_construction`（默认 64，`src/hnsw.h:68`）是建图时候选队列的大小。
+`hnsw.ef_construction`（默认 64，`src/hnsw.h:HNSW_DEFAULT_EF_CONSTRUCTION`）是建图时候选队列的大小。
 调大 → 插入时考虑更多邻居 → 图的连通性更好 → 召回更高，
 但构建更慢、索引更大。
 
-`hnsw.m`（默认 16，`src/hnsw.h:65`）是每个节点的邻居数上限。
+`hnsw.m`（默认 16，`src/hnsw.h:HNSW_DEFAULT_M`）是每个节点的邻居数上限。
 调大 → 图更密 → 召回更高，但索引更大、插入更慢。
 
 ```sql
@@ -266,7 +266,7 @@ WITH (m = 16, ef_construction = 64);
 ### 14.4.3 一条硬约束：`ef_construction ≥ 2 × m`
 
 改 `m` 的时候必须一起看 `ef_construction`。
-`src/hnswbuild.c:720-722`：
+`src/hnswbuild.c:InitBuildState`：
 
 ```c
 	if (buildstate->efConstruction / 2 < buildstate->m)
@@ -284,7 +284,7 @@ WITH (m = 16, ef_construction = 64);
 ### 14.4.4 IVFFlat 的 `lists`：分桶的粒度
 
 `lists` 决定把向量分成多少个桶。默认 100
-（`src/ivfflat.h:61`：`IVFFLAT_DEFAULT_LISTS 100`）。
+（`src/ivfflat.h:IVFFLAT_DEFAULT_LISTS`：`IVFFLAT_DEFAULT_LISTS 100`）。
 
 | 调大 | 调小 |
 | --- | --- |
@@ -308,7 +308,7 @@ README 给的起步值是 `sqrt(lists)`：
 
 ### 14.4.5 IVFFlat 的 `probes`：查询期扫几个列表
 
-默认 1（`src/ivfflat.h:64`：`IVFFLAT_DEFAULT_PROBES 1`）。
+默认 1（`src/ivfflat.h:IVFFLAT_DEFAULT_PROBES`：`IVFFLAT_DEFAULT_PROBES 1`）。
 
 ```sql
 SET ivfflat.probes = 10;
@@ -321,7 +321,7 @@ SET ivfflat.probes = 10;
 
 ### 14.4.6 参数怎么变成规划器眼里的代价
 
-`src/ivfflat.c:137-140` 那一段是整条链路的枢纽：
+`src/ivfflat.c:ivfflatcostestimate` 那一段是整条链路的枢纽：
 
 ```c
 	/* Get the ratio of lists that we need to visit */
@@ -332,7 +332,7 @@ SET ivfflat.probes = 10;
 
 `probes` 不是直接进成本的，中间过了这个 `ratio`。
 
-然后 `src/ivfflat.c:146`：
+然后 `src/ivfflat.c:ivfflatcostestimate`：
 
 ```c
 	/* Startup cost is cost before returning the first row */
@@ -356,7 +356,7 @@ SET ivfflat.probes = 10;
 
 ### 14.5.1 二进制量化：32 倍
 
-`binary_quantize` 把每个维度压成一个 bit（`src/vector.c:877`）：
+`binary_quantize` 把每个维度压成一个 bit（`src/vector.c:binary_quantize`）：
 
 ```c
 		for (int j = 0; j < 8; j++)
@@ -408,7 +408,7 @@ SELECT * FROM (
 `ef_construction` / `m` / `lists` 改了，索引还是老的。
 
 **错误二之二：只调 `m` 不动 `ef_construction`。**
-`ef_construction` 必须 ≥ `2 × m`（`src/hnswbuild.c:720-722`），
+`ef_construction` 必须 ≥ `2 × m`（`src/hnswbuild.c:InitBuildState`），
 不然索引根本建不出来，报错是 "ef_construction must be greater than or equal to 2 * m"。
 
 **错误三：只调 `ef_search`，不管过滤条件。**

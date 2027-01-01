@@ -24,7 +24,7 @@ description: "内存用了 90% 为什么不是问题：四条水位线怎么决�
 装机之后第一件事，很多人会去 `free -g` 看剩余内存，然后被 `used` 那一栏吓一跳。
 这行输出里真正跟「还能不能再分配」有关的，不是 `free`，是 `available`。
 
-`available` 的算法在 `mm/show_mem.c:33`，被 `si_meminfo` 之外的一条路径单独暴露给 `/proc/meminfo`：
+`available` 的算法在 `mm/show_mem.c:si_mem_available`，被 `si_meminfo` 之外的一条路径单独暴露给 `/proc/meminfo`：
 
 ```
 // mm/show_mem.c:33-73
@@ -87,7 +87,7 @@ grep -E 'MemTotal|MemFree|MemAvailable|Cached|SReclaimable' /proc/meminfo
 awk '/pages free|min |low |high |promo /' /proc/zoneinfo | head -20
 ```
 
-第二条命令打印的是每个 zone 的四条水位线。它们在 `/proc/zoneinfo` 里的输出位置由 `mm/vmstat.c:1772` 的 `zoneinfo_show_print` 决定，`promo` 那一行是新加的（见 19.2）。
+第二条命令打印的是每个 zone 的四条水位线。它们在 `/proc/zoneinfo` 里的输出位置由 `mm/vmstat.c:zoneinfo_show_print` 的 `zoneinfo_show_print` 决定，`promo` 那一行是新加的（见 19.2）。
 
 ## 19.2 四条水位线：min / low / high / promo
 
@@ -218,12 +218,12 @@ static bool pgdat_balanced(pg_data_t *pgdat, int order, int highest_zoneidx)
 ```
 
 只有 `sysctl_numa_balancing_mode` 带 `NUMA_BALANCING_MEMORY_TIERING` 时才用 promo，
-否则仍然是 high。`shrink_lruvec` 里的判断用的是同一条规则（`mm/vmscan.c:5227`）。
+否则仍然是 high。`shrink_lruvec` 里的判断用的是同一条规则（`mm/vmscan.c:should_abort_scan`）。
 
 ## 19.3 kswapd：什么时候被叫醒，什么时候肯睡
 
 kswapd 是**每个 NUMA 节点一个**的内核线程（`kswapd/N`），不是全局单线程。
-它的主循环在 `mm/vmscan.c:7642`：
+它的主循环在 `mm/vmscan.c:kswapd`：
 
 ```
 // mm/vmscan.c:7642-7686
@@ -326,7 +326,7 @@ void wakeup_kswapd(struct zone *zone, gfp_t gfp_flags, int order,
 三件事值得读：
 
 - `pgdat->kswapd_highest_zoneidx` 和 `pgdat->kswapd_order` 是**唤醒方写、kswapd 读**的两个字段，
-  用 `WRITE_ONCE` / `READ_ONCE` 配对。kswapd 在睡醒之后会把它们重置（`:7682`）。
+  用 `WRITE_ONCE` / `READ_ONCE` 配对。kswapd 在睡醒之后会把它们重置。
 - `kswapd_test_hopeless(pgdat)`：这个节点已经被判定为「救不回来」，
   注释写得很直白 —— *Hopeless node, leave it to direct reclaim if possible*。
 - 满足水位线时**不唤醒 kswapd**，但如果请求是高阶的，会去叫 `kcompactd`：
@@ -591,7 +591,7 @@ enum lru_list {
 ```
 
 `LRU_BASE=0`、`LRU_ACTIVE=1`、`LRU_FILE=2` 这三个偏移让枚举值可以用加法互相推：
-`is_active_lru(lru)` 就是看它是不是 `LRU_ACTIVE_ANON` 或 `LRU_ACTIVE_FILE`（`include/linux/mmzone.h:396`）。
+`is_active_lru(lru)` 就是看它是不是 `LRU_ACTIVE_ANON` 或 `LRU_ACTIVE_FILE`（`include/linux/mmzone.h:lru_list`）。
 
 于是有两条轴：**anon 还是 file**、**active 还是 inactive**。
 
@@ -659,9 +659,9 @@ void folio_mark_accessed(struct folio *folio)
 
 新分配出来的页从 inactive 开始。所以一个页面至少要**被访问两次**才会升到 active，
 也就意味着刚 load 进来的数据不会被一次扫描就保护起来。
-函数上方那段注释（`mm/folio.c:416`）列的正是这张表。
+函数上方那段注释（`mm/folio.c:folio_mark_accessed`）列的正是这张表。
 
-MGLRU（多代 LRU）打开时，`folio_mark_accessed` 直接改走 `lru_gen_inc_refs`（`:430`），
+MGLRU（多代 LRU）打开时，`folio_mark_accessed` 直接改走 `lru_gen_inc_refs`，
 不再维护 active/inactive 这套标志 —— 两条实现并存，见 19.13。
 
 ## 19.7 回收时怎么判「这一页还热不热」
@@ -758,7 +758,7 @@ static enum folio_references folio_check_references(struct folio *folio,
 1. `referenced_ptes == -1` 表示 rmap 锁竞争，`FOLIOREF_KEEP` 也就是「先别动」。
 2. 被 `VM_LOCKED` 映射的页直接 `FOLIOREF_ACTIVATE` —— 它会被挪到 unevictable 链上，
    之后回收不再碰它。
-3. 可执行文件的页在**第一次**被引用后就 activate（`:1028` 的 `is_exec_file_folio`）。
+3. 可执行文件的页在**第一次**被引用后就 activate（`mm/vmscan.c:is_exec_file_folio`）。
    代码页的换入代价高，内核给它更短的考察期。
 4. 上面那句注释「所有被映射的页从实例化缺页的那一刻起就带着页表引用」
    解释了为什么要「看两次」：只被访问一次的映射页，其访问位是缺页时留下的，不算真热。
@@ -875,7 +875,7 @@ static void shrink_node(pg_data_t *pgdat, struct scan_control *sc)
 直接进 `lru_gen_shrink_node` 并**立刻返回** —— 老的那套 active/inactive 链压根不跑。
 `lru_gen_switching()` 是「正在从旧 LRU 切到 MGLRU」的那个中间态，此时两条路径都要走。
 
-`shrink_lruvec`（`mm/vmscan.c:6187`）负责一个 `lruvec` ——
+`shrink_lruvec`（`mm/vmscan.c:shrink_lruvec`）负责一个 `lruvec` ——
 也就是「一个 memcg 在一个 node 上」的 LRU 集合。
 它的第一步是 `prepare_scan_control` 与 `get_scan_count`（见 19.10），
 然后对四条链分别调 `shrink_list`：
@@ -937,7 +937,7 @@ retry:
 ```
 
 它拿到的是一条**已经从 LRU 上摘下来的链表**（`isolate_lru_folios` 干的活，
-在 `mm/vmscan.c:1787`），然后逐页处理。局部变量里有三个值得记住：
+在 `mm/vmscan.c:isolate_lru_folios`），然后逐页处理。局部变量里有三个值得记住：
 
 - `ret_folios`：这轮没回收掉的页，最后 `move_folios_to_lru` 放回去。
 - `demote_folios`：可以降级到慢节点（见 19.13）的页。
@@ -946,7 +946,7 @@ retry:
 逐页处理的主干可以概括成几次「先别急着回收」的检查：
 被映射且引用计数不对的、脏页没写完的、正在回写的、`mlock` 的、
 被 pin 住的（`folio_maybe_dma_pinned`）—— 每一种都有对应的 `keep_locked` / `activate_locked` 出口。
-真正落到「换出」这一步的是 `folio_alloc_swap`（`:1385`），第 20 篇会展开。
+真正落到「换出」这一步的是 `folio_alloc_swap`，第 20 篇会展开。
 
 ## 19.10 get_scan_count：anon 与 file 各扫多少
 
@@ -1071,17 +1071,17 @@ static inline bool can_reclaim_anon_pages(struct mem_cgroup *memcg,
 ```
 
 现在扫描比例靠两个累积出来的**代价**字段：`anon_cost` 与 `file_cost`。
-它们由 `lru_cost` 记账（`mm/vmscan.c:2402`、`:2467`），
+它们由 `lru_cost` 记账（`mm/vmscan.c:lru_cost`），
 每次回收成功都会把对应类型的代价乘上去，做不到时衰减 —— 相当于一个滑动窗口的「哪种页更好收」。
 `may_deactivate` 与 `cache_trim_mode` 是两个新旋钮：
 
 - `may_deactivate`（2 位，`DEACTIVATE_ANON` / `DEACTIVATE_FILE`）：这一轮允许把哪种 active 链降级。
   不允许时 `shrink_list` 直接跳过（见 19.9）。
-- `cache_trim_mode`：当 file 链明显该收而收不动时打开，强制走更激进的缓存裁剪（`:2521`）。
-- `file_is_tiny`：当前节点的文件页少得危险，此时不要再去砍 file 链（`:2557`）。
+- `cache_trim_mode`：当 file 链明显该收而收不动时打开，强制走更激进的缓存裁剪。
+- `file_is_tiny`：当前节点的文件页少得危险，此时不要再去砍 file 链。
 
-`swappiness` 本身还在（`int vm_swappiness = 60;`，`mm/vmscan.c:221`），
-但它通过 `sc_swappiness(sc, memcg)`（`:223`）读取，
+`swappiness` 本身还在（`int vm_swappiness = 60;`，`mm/vmscan.c:vm_swappiness`），
+但它通过 `sc_swappiness(sc, memcg)` 读取，
 正常回收取的是 `mem_cgroup_swappiness(memcg)`，只有主动回收才用 `sc->proactive_swappiness`。
 
 ### 19.10.1 anon 链什么时候连老化都不做
@@ -1170,18 +1170,17 @@ static bool can_age_anon_pages(struct lruvec *lruvec,
 内存分层的 NUMA 机器上，回收多了一个选项：**把冷页挪到慢节点，而不是丢掉**。
 
 `shrink_folio_list` 里 `do_demote_pass` 打开时，冷页会被挂到 `demote_folios` 链表上，
-循环结束后交给 `demote_folio_list`（`mm/vmscan.c:1100`）。
+循环结束后交给 `demote_folio_list`（`mm/vmscan.c:demote_folio_list`）。
 
-后者用 `migrate_pages` 配合 `alloc_demote_folio`（`mm/vmscan.c:1069`）把页搬到下一层。
-降级成功也算回收成功（`mm/vmscan.c:1654` 起，`nr_reclaimed += nr_demoted`）。
+后者用 `migrate_pages` 配合 `alloc_demote_folio`（`mm/vmscan.c:alloc_demote_folio`）把页搬到下一层。
+降级成功也算回收成功（`mm/vmscan.c:shrink_folio_list` 起，`nr_reclaimed += nr_demoted`）。
 
-这条路径的开关是 `can_demote`（`mm/vmscan.c:345`），受 `sc->no_demotion` 限制。
+这条路径的开关是 `can_demote`（`mm/vmscan.c:can_demote`），受 `sc->no_demotion` 限制。
 它和 `can_reclaim_anon_pages` 联动：没有 swap 但能降级时，anon 页依然「可回收」。
 
 ## 19.13 MGLRU：同一件事的第二套实现
 
-这棵树里 LRU 有两套实现，由 `lru_gen_enabled()` 切换（`mm/vmscan.c:2814` 附近的
-`DEFINE_STATIC_KEY_FALSE(lru_switch)`）。
+这棵树里 LRU 有两套实现，由 `lru_gen_enabled()` 切换（开关是 `mm/vmscan.c:lru_switch`）。
 
 旧的那套就是上面讲的 active/inactive 双链 + `PG_referenced`。
 
@@ -1189,12 +1188,12 @@ static bool can_age_anon_pages(struct lruvec *lruvec,
 
 | 动作 | 函数 |
 | --- | --- |
-| 进程挂到某一代 | `lru_gen_add_mm`（`mm/vmscan.c:3062`） |
-| 进程摘出 | `lru_gen_del_mm`（`mm/vmscan.c:3089`） |
-| 回收一个 lruvec | `lru_gen_shrink_lruvec`（`mm/vmscan.c:6175`） |
-| 节点初始化 | `lru_gen_init_pgdat`（`mm/vmscan.c:6077`） |
+| 进程挂到某一代 | `lru_gen_add_mm`（`mm/vmscan.c:lru_gen_add_mm`） |
+| 进程摘出 | `lru_gen_del_mm`（`mm/vmscan.c:lru_gen_del_mm`） |
+| 回收一个 lruvec | `lru_gen_shrink_lruvec`（`mm/vmscan.c:lru_gen_shrink_lruvec`） |
+| 节点初始化 | `lru_gen_init_pgdat`（`mm/vmscan.c:lru_gen_init_pgdat`） |
 
-访问时走 `lru_gen_inc_refs`（`mm/folio.c:431`），回收走 `lru_gen_shrink_node`。
+访问时走 `lru_gen_inc_refs`（`mm/folio.c:lru_gen_inc_refs`），回收走 `lru_gen_shrink_node`。
 
 两套并存带来的直接后果是：`folio_mark_accessed`、`folio_check_references`、
 `shrink_node` 三个函数里都有 `lru_gen_enabled()` 的分支。
@@ -1229,8 +1228,8 @@ awk '/Node|zone|pages free|min |low |high |promo /' /proc/zoneinfo
 
 **三、ftrace 上的 vmscan 事件。**
 
-`mm/vmscan.c` 开头 `#include <trace/events/vmscan.h>`（`:74`），
-对应 `trace_mm_vmscan_wakeup_kswapd`（`:7769`）、`mm_vmscan_lru_shrink_inactive` 等事件：
+`mm/vmscan.c` 开头 `#include <trace/events/vmscan.h>`，
+对应 `trace_mm_vmscan_wakeup_kswapd`、`mm_vmscan_lru_shrink_inactive` 等事件：
 
 ```bash
 trace-cmd record -e vmscan -e kmem -p function_graph -F 'comm == "kswapd0"' sleep 5
@@ -1271,16 +1270,16 @@ kswapd 更早介入、直接回收更少发生，但空闲内存变多、缓存�
 
 | 老文章里通常这么写 | 现在（本树 `v7.4.0-rc3`）实际是 |
 | --- | --- |
-| 水位线是 min / low / high 三条 | **四条**，多了 `WMARK_PROMO`（`include/linux/mmzone.h:788`），由 `mm/page_alloc.c:6722` 设置，memory tiering 下 kswapd 以它为目标 |
-| `struct scan_control` 里有 `swappiness` 字段 | **没有了**。比例靠 `anon_cost` / `file_cost` 两个代价字段，读取走 `sc_swappiness()`（`mm/vmscan.c:223`） |
-| 回收函数叫 `shrink_page_list` | 叫 `shrink_folio_list`（`mm/vmscan.c:1161`），参数是 `struct folio` |
-| 隔离函数叫 `isolate_lru_pages` | 叫 `isolate_lru_folios`（`mm/vmscan.c:1787`） |
-| 换出时调 `add_to_swap()` | 调 `folio_alloc_swap()`（`mm/vmscan.c:1385`），见第 20 篇 |
+| 水位线是 min / low / high 三条 | **四条**，多了 `WMARK_PROMO`（`include/linux/mmzone.h:zone_watermarks`），由 `mm/page_alloc.c:__setup_per_zone_wmarks` 设置，memory tiering 下 kswapd 以它为目标 |
+| `struct scan_control` 里有 `swappiness` 字段 | **没有了**。比例靠 `anon_cost` / `file_cost` 两个代价字段，读取走 `sc_swappiness()`（`mm/vmscan.c:sc_swappiness`） |
+| 回收函数叫 `shrink_page_list` | 叫 `shrink_folio_list`（`mm/vmscan.c:shrink_folio_list`），参数是 `struct folio` |
+| 隔离函数叫 `isolate_lru_pages` | 叫 `isolate_lru_folios`（`mm/vmscan.c:isolate_lru_folios`） |
+| 换出时调 `add_to_swap()` | 调 `folio_alloc_swap()`（`mm/vmscan.c:folio_alloc_swap`），见第 20 篇 |
 | LRU 只有一套实现 | 有两套：`lru_gen_enabled()` 决定走 MGLRU 还是老的 active/inactive |
-| 回收就是「丢掉」 | 还有第三条路 **demotion**：把冷页迁到慢节点（`mm/vmscan.c:1100` 的 `demote_folio_list`） |
+| 回收就是「丢掉」 | 还有第三条路 **demotion**：把冷页迁到慢节点（`mm/vmscan.c:demote_folio_list` 的 `demote_folio_list`） |
 | `struct page` 是回收的单位 | 单位是 `struct folio`；`folio_mark_accessed`、`folio_referenced` 都是 folio 版 |
 | 页面计数看 `page_count()` | `folio_ref_count()` / `folio_expected_ref_count()` |
-| THP 在回收里「会被拆分」 | 更细：拆不动就整块 activate；`-E2BIG` 才拆并计入 `THP_SWPOUT_FALLBACK`（`mm/vmscan.c:1391`） |
+| THP 在回收里「会被拆分」 | 更细：拆不动就整块 activate；`-E2BIG` 才拆并计入 `THP_SWPOUT_FALLBACK`（同上） |
 
 > 这张表只是开头。**每章末尾都会带一张本章相关的对照表** ——
 > 读内核最费时间的往往不是「看不懂」，而是「看懂了老文章，敲了半天发现

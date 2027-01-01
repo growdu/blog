@@ -55,7 +55,7 @@ MVCC 把读写拆成两条独立路径：写的人造一个新版本，不碰旧
 
 ## 元组头：t_xmin、t_xmax、t_cid
 
-每一条堆表记录的最前面是一小段元数据，叫 tuple header。它不存用户数据，只回答「这条记录的来龙去脉」。字段定义在 `src/include/access/htup_details.h:122-132`：
+每一条堆表记录的最前面是一小段元数据，叫 tuple header。它不存用户数据，只回答「这条记录的来龙去脉」。字段定义在 `src/include/access/htup_details.h:HeapTupleFields`：
 
 ```c
 /* src/include/access/htup_details.h:122-132 */
@@ -74,7 +74,7 @@ typedef struct HeapTupleFields
 
 四个字段各管一件事：t_xmin 记插入者；t_xmax 记删除或锁定者，0 即 InvalidTransactionId（「还没人动过」）；t_cid 是命令号，与 t_xvac 共用同一块 4 字节；t_ctid 平时指向自己，被 UPDATE 后改指新版本。
 
-`t_infomask` 是一个 uint16 标志位。与可见性直接相关的六个位定义在 `src/include/access/htup_details.h:228-233`：
+`t_infomask` 是一个 uint16 标志位。与可见性直接相关的六个位定义在 `src/include/access/htup_details.h:HEAP_XMIN_COMMITTED`：
 
 ```c
 /* src/include/access/htup_details.h:228-233 */
@@ -106,7 +106,7 @@ INSERT INTO account VALUES (1, 'Alice', 100);
 
 ### 插入：xmax 留空的初始状态
 
-假设这条 INSERT 由 XID=100 执行。元组头由 `heap_prepare_insert` 初始化，关键几行在 `src/backend/access/heap/heapam.c:2316-2324`：
+假设这条 INSERT 由 XID=100 执行。元组头由 `heap_prepare_insert` 初始化，关键几行在 `src/backend/access/heap/heapam.c:heap_prepare_insert`：
 
 ```c
 /* src/backend/access/heap/heapam.c:2316-2324 */
@@ -127,7 +127,7 @@ INSERT INTO account VALUES (1, 'Alice', 100);
 
 ### 删除：原地改一个 xmax
 
-事务 XID=200 执行 `DELETE FROM account WHERE id = 1;`。heap_delete 在临界区里只改元组头，源码在 `src/backend/access/heap/heapam.c:3127-3136`：
+事务 XID=200 执行 `DELETE FROM account WHERE id = 1;`。heap_delete 在临界区里只改元组头，源码在 `src/backend/access/heap/heapam.c:heap_delete`：
 
 ```c
 /* src/backend/access/heap/heapam.c:3127-3136 */
@@ -147,7 +147,7 @@ INSERT INTO account VALUES (1, 'Alice', 100);
 
 ### 更新：版本链的诞生
 
-事务 XID=300 执行 `UPDATE account SET balance = 200 WHERE id = 1;`。heap_update 做两件事。先把新版本的元组头备好，`src/backend/access/heap/heapam.c:3876-3882`：
+事务 XID=300 执行 `UPDATE account SET balance = 200 WHERE id = 1;`。heap_update 做两件事。先把新版本的元组头备好，`src/backend/access/heap/heapam.c:heap_update`：
 
 ```c
 /* src/backend/access/heap/heapam.c:3876-3882 */
@@ -160,7 +160,7 @@ INSERT INTO account VALUES (1, 'Alice', 100);
 	HeapTupleHeaderSetXmax(newtup->t_data, xmax_new_tuple);
 ```
 
-然后在同一个临界区里插入新版本并改写旧版本，`src/backend/access/heap/heapam.c:4270-4283`：
+然后在同一个临界区里插入新版本并改写旧版本，`src/backend/access/heap/heapam.c:heap_update`：
 
 ```c
 /* src/backend/access/heap/heapam.c:4270-4283 */
@@ -196,7 +196,7 @@ INSERT INTO account VALUES (1, 'Alice', 100);
 
 ## 快照：每个事务眼中的世界
 
-版本链有了，下一个问题：一个事务怎么决定哪一版对它可见。PG 的答案是快照。核心字段定义在 `src/include/utils/snapshot.h:153-183`：
+版本链有了，下一个问题：一个事务怎么决定哪一版对它可见。PG 的答案是快照。核心字段定义在 `src/include/utils/snapshot.h:SnapshotData`：
 
 ```c
 /* src/include/utils/snapshot.h:153-183（节选，省略了字段之间的注释） */
@@ -232,7 +232,7 @@ INSERT INTO account VALUES (1, 'Alice', 100);
 
 xmin 不是「已提交区间的起点」，而是「还在跑的最小 XID」。比 xmin 小的 XID 要么已提交、要么已回滚，可以用区间直接判；落在 [xmin, xmax) 之间的，才需要逐个查 xip 数组。
 
-这两个值由 `GetSnapshotData` 算出，全程握着 ProcArrayLock 共享锁。xmax 定死为 latestCompletedXid 加一，xmin 从 xmax 起往下压，再把在跑 XID 收进 xip，`src/backend/storage/ipc/procarray.c:2247-2324`：
+这两个值由 `GetSnapshotData` 算出，全程握着 ProcArrayLock 共享锁。xmax 定死为 latestCompletedXid 加一，xmin 从 xmax 起往下压，再把在跑 XID 收进 xip，`src/backend/storage/ipc/procarray.c:GetSnapshotData`：
 
 ```c
 /* src/backend/storage/ipc/procarray.c:2247-2324（节选，省略了锁与重用路径） */
@@ -263,9 +263,9 @@ xmin 不是「已提交区间的起点」，而是「还在跑的最小 XID」�
 	xip[count++] = xid;
 ```
 
-logical decoding 的进程自己管 xmin，LAZY VACUUM 通常不分配 XID，都不进 xip。扫描结束后 xmin/xmax/xcnt/curcid 一次性写回快照（`src/backend/storage/ipc/procarray.c:2501-2508`）。
+logical decoding 的进程自己管 xmin，LAZY VACUUM 通常不分配 XID，都不进 xip。扫描结束后 xmin/xmax/xcnt/curcid 一次性写回快照（`src/backend/storage/ipc/procarray.c:GetSnapshotData`）。
 
-curcid 是同一事务内部的「语句号」，它让快照能区分「本事务更早语句写的」与「本条语句刚开始后才写的」，可见性判定一节会看到它上岗。快照拍完之后，「某个 XID 对它来说算不算在跑」由 `XidInMVCCSnapshot` 回答，住在 `src/backend/utils/time/snapmgr.c:1905-1961`：
+curcid 是同一事务内部的「语句号」，它让快照能区分「本事务更早语句写的」与「本条语句刚开始后才写的」，可见性判定一节会看到它上岗。快照拍完之后，「某个 XID 对它来说算不算在跑」由 `XidInMVCCSnapshot` 回答，住在 `src/backend/utils/time/snapmgr.c:XidInMVCCSnapshot`：
 
 ```c
 /* src/backend/utils/time/snapmgr.c:1905-1961（节选，省略了恢复期与溢出分支） */
@@ -293,17 +293,17 @@ curcid 是同一事务内部的「语句号」，它让快照能区分「本事�
 
 ## 可见性判定：HeapTupleSatisfiesMVCC 的分支全景
 
-扫描到一行时，执行器把元组和快照一起交给 `HeapTupleSatisfiesVisibility`。它是个按 `snapshot->snapshot_type` 分发的入口（`src/backend/access/heap/heapam_visibility.c:1777-1799`）。
+扫描到一行时，执行器把元组和快照一起交给 `HeapTupleSatisfiesVisibility`。它是个按 `snapshot->snapshot_type` 分发的入口（`src/backend/access/heap/heapam_visibility.c:HeapTupleSatisfiesVisibility`）。
 
 普通查询走 SNAPSHOT_MVCC，逻辑复制解码走 HISTORIC_MVCC，VACUUM 走 NON_VACUUMABLE，另有 SELF/ANY/TOAST/DIRTY 四种特殊快照。
 
 普通查询落到 `HeapTupleSatisfiesMVCC`。它的骨架是两道闸门：先过「插入者提交了吗」，再过「删除者提交了吗」。
 
-第一道闸门里，本事务自己写的行单独处理（`src/backend/access/heap/heapam_visibility.c:1021-1030`）：xmin 是自己的 XID 时改看命令号，`HeapTupleHeaderGetCmin(tuple) >= snapshot->curcid` 即「插入发生在本条扫描开始之后」，判不可见；否则可见。
+第一道闸门里，本事务自己写的行单独处理（`src/backend/access/heap/heapam_visibility.c:HeapTupleSatisfiesMVCC`）：xmin 是自己的 XID 时改看命令号，`HeapTupleHeaderGetCmin(tuple) >= snapshot->curcid` 即「插入发生在本条扫描开始之后」，判不可见；否则可见。
 
 curcid 在这里上岗——「本条语句开始前插入的行，本条语句看得见」，语句级自见的物理实现。
 
-别人插入的行走快照判定，`src/backend/access/heap/heapam_visibility.c:1063-1074`：
+别人插入的行走快照判定，`src/backend/access/heap/heapam_visibility.c:HeapTupleSatisfiesMVCC`：
 
 ```c
 /* src/backend/access/heap/heapam_visibility.c:1063-1074 */
@@ -321,9 +321,9 @@ curcid 在这里上岗——「本条语句开始前插入的行，本条语句�
 		}
 ```
 
-顺序很讲究：先问「还在跑吗」（查内存里的快照数组），再问「提交了吗」（查 pg_xact）。反过来的话，刚提交的事务可能被误判成崩溃。这个次序约束写在文件头注释里（`src/backend/access/heap/heapam_visibility.c:13-35`），文件头同时声明了：MVCC 快照用 XidInMVCCSnapshot 替代 IsInProgress，其余逻辑一致。
+顺序很讲究：先问「还在跑吗」（查内存里的快照数组），再问「提交了吗」（查 pg_xact）。反过来的话，刚提交的事务可能被误判成崩溃。这个次序约束写在文件头注释里（`src/backend/access/heap/heapam_visibility.c`），文件头同时声明了：MVCC 快照用 XidInMVCCSnapshot 替代 IsInProgress，其余逻辑一致。
 
-还有一个容易漏掉的分支：提示位已经标了「已提交」的行，仍要再过一次快照窗口，`src/backend/access/heap/heapam_visibility.c:1076-1082`：
+还有一个容易漏掉的分支：提示位已经标了「已提交」的行，仍要再过一次快照窗口，`src/backend/access/heap/heapam_visibility.c:HeapTupleSatisfiesMVCC`：
 
 ```c
 /* src/backend/access/heap/heapam_visibility.c:1076-1082 */
@@ -338,9 +338,9 @@ curcid 在这里上岗——「本条语句开始前插入的行，本条语句�
 
 「已提交」是全库事实，「可见」是快照私事。别的会话打上的提示位，挡不住本快照把已提交的插入者继续当成「在跑」。
 
-第一道闸门过了，说明插入者对我而言已完成。第二道闸门看 xmax：xmax 无效（从没人动过，或删它的事务回滚了）与「只锁不杀」（`HEAP_XMAX_IS_LOCKED_ONLY`，SELECT FOR UPDATE 之类，见行锁篇）都直接判活，对应 `src/backend/access/heap/heapam_visibility.c:1086-1090` 的两个提前返回。
+第一道闸门过了，说明插入者对我而言已完成。第二道闸门看 xmax：xmax 无效（从没人动过，或删它的事务回滚了）与「只锁不杀」（`HEAP_XMAX_IS_LOCKED_ONLY`，SELECT FOR UPDATE 之类，见行锁篇）都直接判活，对应 `heapam_visibility.c:HeapTupleSatisfiesMVCC` 的两个提前返回。
 
-剩下的是真正的删除判定，单 xmax 的路径在 `src/backend/access/heap/heapam_visibility.c:1119-1153`：
+剩下的是真正的删除判定，单 xmax 的路径在 `src/backend/access/heap/heapam_visibility.c:HeapTupleSatisfiesMVCC`：
 
 ```c
 /* src/backend/access/heap/heapam_visibility.c:1119-1153 */
@@ -442,7 +442,7 @@ UPDATE account SET balance = 200 WHERE id = 1;
 
 ## 隔离级别：快照换新的频率
 
-四种 SQL 隔离级别的常量按 0-3 编号（`src/include/access/xact.h:36-39`），内核真正区分的只有两档，`src/include/access/xact.h:51-52`：
+四种 SQL 隔离级别的常量按 0-3 编号（`src/include/access/xact.h:XACT_READ_UNCOMMITTED`），内核真正区分的只有两档，`src/include/access/xact.h:IsolationUsesXactSnapshot`：
 
 ```c
 /* src/include/access/xact.h:51-52 */
@@ -450,9 +450,9 @@ UPDATE account SET balance = 200 WHERE id = 1;
 #define IsolationIsSerializable() (XactIsoLevel == XACT_SERIALIZABLE)
 ```
 
-源码注释说得直白：内核实现三档隔离语义，≥ RR 的两档每事务一张快照，其余每条语句一张。Read Uncommitted 这个名字 PG 也收（GUC 枚举里有它，`src/backend/utils/misc/guc_tables.c:217-223`），但没有任何分支给它特殊待遇——数值 0 落进「每语句一张」的档位，行为与 Read Committed 一致。
+源码注释说得直白：内核实现三档隔离语义，≥ RR 的两档每事务一张快照，其余每条语句一张。Read Uncommitted 这个名字 PG 也收（GUC 枚举里有它，`guc_tables.c:isolation_level_options`），但没有任何分支给它特殊待遇——数值 0 落进「每语句一张」的档位，行为与 Read Committed 一致。
 
-快照换不换的判决点在 `GetTransactionSnapshot`，`src/backend/utils/time/snapmgr.c:315-337`：
+快照换不换的判决点在 `GetTransactionSnapshot`，`src/backend/utils/time/snapmgr.c:GetTransactionSnapshot`：
 
 ```c
 /* src/backend/utils/time/snapmgr.c:315-337 */
@@ -483,7 +483,7 @@ UPDATE account SET balance = 200 WHERE id = 1;
 
 RR 与 Serializable 的第一张快照被 `CopySnapshot` 拷贝出来挂进注册表，此后每次调用原样返回；RC 每次都重新调 `GetSnapshotData`。
 
-默认级别由 `default_transaction_isolation` 决定，缺省值是 `XACT_READ_COMMITTED`（`src/backend/utils/misc/guc_tables.c:5103`）。两种策略的差别放在一次并发里看：
+默认级别由 `default_transaction_isolation` 决定，缺省值是 `XACT_READ_COMMITTED`（`src/backend/utils/misc/guc_tables.c:ConfigureNamesEnum`）。两种策略的差别放在一次并发里看：
 
 ```mermaid
 sequenceDiagram
@@ -508,7 +508,7 @@ RR 靠「一张永不换的快照」防住脏读、不可重复读与幻读，�
 
 UPDATE/DELETE 越多，磁盘上不可见的版本越多。一行经历五次 UPDATE 之后，版本链 v1 ←─t_ctid─ v2 ←─ … ←─ v5 里前四个全部不可见，只有 v5 活着。
 
-VACUUM 负责回收，但它不能回收任何「还有人看」的版本——判定用的不是 MVCC 快照，而是 `HeapTupleSatisfiesVacuum`，`src/backend/access/heap/heapam_visibility.c:1170-1190`：
+VACUUM 负责回收，但它不能回收任何「还有人看」的版本——判定用的不是 MVCC 快照，而是 `HeapTupleSatisfiesVacuum`，`src/backend/access/heap/heapam_visibility.c:HeapTupleSatisfiesVacuum`：
 
 ```c
 /* src/backend/access/heap/heapam_visibility.c:1170-1190 */
@@ -535,7 +535,7 @@ HeapTupleSatisfiesVacuum(HeapTuple htup, TransactionId OldestXmin,
 }
 ```
 
-分工明确：`HeapTupleSatisfiesVacuumHorizon` 判「这个元组的删除者是谁」，把删除者 XID 写进 dead_after；外包一层再对比地平线。删除者已提交的行先判 RECENTLY_DEAD，落点在 `src/backend/access/heap/heapam_visibility.c:1422-1423`：
+分工明确：`HeapTupleSatisfiesVacuumHorizon` 判「这个元组的删除者是谁」，把删除者 XID 写进 dead_after；外包一层再对比地平线。删除者已提交的行先判 RECENTLY_DEAD，落点在 `src/backend/access/heap/heapam_visibility.c:HeapTupleSatisfiesVacuumHorizon`：
 
 ```c
 /* src/backend/access/heap/heapam_visibility.c:1422-1423 */
@@ -545,7 +545,7 @@ HeapTupleSatisfiesVacuum(HeapTuple htup, TransactionId OldestXmin,
 
 方向别记反：`TransactionIdPrecedes(dead_after, OldestXmin)` 是 dead_after < OldestXmin 才转 DEAD——删除者比「所有还在跑的事务里最老的那个」更老，才说明没有任何在跑事务还能看见它。
 
-OldestXmin 由 `vacuum_get_cutoffs` 取得（`src/backend/commands/vacuum.c:1152` 调 `GetOldestNonRemovableTransactionId`，后者按表类型在 `src/backend/storage/ipc/procarray.c:2005` 汇总各路地平线）。
+OldestXmin 由 `vacuum_get_cutoffs` 取得（`src/backend/commands/vacuum.c:vacuum_get_cutoffs` 调 `GetOldestNonRemovableTransactionId`，后者按表类型在 `procarray.c:GetOldestNonRemovableTransactionId` 汇总各路地平线）。
 
 一个拖了半小时的长事务，会把 OldestXmin 钉在半小时前，期间所有死元组都停在 RECENTLY_DEAD，表膨胀就是这么来的。
 
@@ -553,7 +553,7 @@ OldestXmin 由 `vacuum_get_cutoffs` 取得（`src/backend/commands/vacuum.c:1152
 
 ## HOT：同页 UPDATE 可以不动索引
 
-每次 UPDATE 都新写一行，索引项指向旧 TID，岂不是所有索引都要重写？PG 的优化叫 HOT（Heap-Only Tuples）：新版本落在同一页、且索引列没被修改时，索引完全不用动，读者顺着旧行的 t_ctid 就能找到新版。决策点在 `heap_update`，`src/backend/access/heap/heapam.c:4133-4142`：
+每次 UPDATE 都新写一行，索引项指向旧 TID，岂不是所有索引都要重写？PG 的优化叫 HOT（Heap-Only Tuples）：新版本落在同一页、且索引列没被修改时，索引完全不用动，读者顺着旧行的 t_ctid 就能找到新版。决策点在 `heap_update`，`src/backend/access/heap/heapam.c:heap_update`：
 
 ```c
 /* src/backend/access/heap/heapam.c:4133-4142 */
@@ -596,7 +596,7 @@ SELECT lp, t_xmin, t_xmax, t_ctid, t_infomask,
 
 ## 提示位：给判定结果打缓存
 
-回到判定的代码，`SetHintBits` 反复出现。它的实现只有二十行，`src/backend/access/heap/heapam_visibility.c:113-132`：
+回到判定的代码，`SetHintBits` 反复出现。它的实现只有二十行，`src/backend/access/heap/heapam_visibility.c:SetHintBits`：
 
 ```c
 /* src/backend/access/heap/heapam_visibility.c:113-132 */
@@ -636,7 +636,7 @@ flowchart LR
     H --> I["后续读者直接看 t_infomask<br/>不再查 pg_xact"]
 ```
 
-图里那道 LSN 互锁是提示位的纪律所在。函数上方的注释（`src/backend/access/heap/heapam_visibility.c:85-94`）写明了约束：只有确认提交记录先于数据页落盘，才允许打「已提交」标——读者可能只握着共享锁，没法推页面的 LSN，只能靠「提交 LSN ≤ 页面 LSN」判断顺序；条件不满足就放弃打标，等下一次读再试。
+图里那道 LSN 互锁是提示位的纪律所在。函数上方的注释（`src/backend/access/heap/heapam_visibility.c`）写明了约束：只有确认提交记录先于数据页落盘，才允许打「已提交」标——读者可能只握着共享锁，没法推页面的 LSN，只能靠「提交 LSN ≤ 页面 LSN」判断顺序；条件不满足就放弃打标，等下一次读再试。
 
 打标本身是写共享缓冲区的动作（MarkBufferDirtyHint），推迟到不得不查 pg_xact 的时刻才做，避免给热点页平添写放大。回滚那一侧没有这个约束：中止状态永远可以立即打标，崩溃恢复本来就把「没有提交记录」当回滚处理。
 
@@ -646,9 +646,9 @@ flowchart LR
 
 t_cid 只有 4 字节，却要同时回答「谁插的（cmin）」和「谁删的（cmax）」。多数时候两者只用其一，直接共存即可；但同一个事务里先 INSERT 再 DELETE 同一行，两个字段就打架了。
 
-PG 的解法叫 combo CID，机制在 `src/backend/utils/time/combocid.c` 顶部注释里讲得很清楚（`src/backend/utils/time/combocid.c:11-15`）：给这种行发一个「组合命令号」，cmin/cmax 的真实值记在后端私有数组里，事务结束即弃。
+PG 的解法叫 combo CID，机制在 `src/backend/utils/time/combocid.c` 顶部注释里讲得很清楚（`src/backend/utils/time/combocid.c`）：给这种行发一个「组合命令号」，cmin/cmax 的真实值记在后端私有数组里，事务结束即弃。
 
-需要 combo 的判决在 `HeapTupleHeaderAdjustCmax`（删除路径必经），`src/backend/utils/time/combocid.c:152-175`：
+需要 combo 的判决在 `HeapTupleHeaderAdjustCmax`（删除路径必经），`src/backend/utils/time/combocid.c:HeapTupleHeaderAdjustCmax`：
 
 ```c
 /* src/backend/utils/time/combocid.c:152-175 */
@@ -686,7 +686,7 @@ HeapTupleHeaderAdjustCmax(const HeapTupleHeaderData *tup,
 
 ## 冻结：让老 XID 退出比较
 
-XID 是 32 位、模 2^32 循环比较的。一个老事务的 xmin 距当前 XID 超过 2^31（约 21 亿）时，比较语义会让它反过来显得「来自未来」，可见性判定整个乱掉。所以 VACUUM 有冻结这道工序：把老到没人再看的元组的 xmin 标成「永久可见」，从此不再参与 XID 比较。三个保留 XID 的常量在 `src/include/access/transam.h:31-33`：
+XID 是 32 位、模 2^32 循环比较的。一个老事务的 xmin 距当前 XID 超过 2^31（约 21 亿）时，比较语义会让它反过来显得「来自未来」，可见性判定整个乱掉。所以 VACUUM 有冻结这道工序：把老到没人再看的元组的 xmin 标成「永久可见」，从此不再参与 XID 比较。三个保留 XID 的常量在 `transam.h:InvalidTransactionId`：
 
 ```c
 /* src/include/access/transam.h:31-33 */
@@ -695,7 +695,7 @@ XID 是 32 位、模 2^32 循环比较的。一个老事务的 xmin 距当前 XI
 #define FrozenTransactionId			((TransactionId) 2)
 ```
 
-常见旧说法是「冻结把 xmin 改写成 2」——现代冻结不这么干。`heap_prepare_freeze_tuple` 只决定「哪些字段要动」，动作是打 HEAP_XMIN_FROZEN 位、xmin 原值保留，`src/backend/access/heap/heapam.c:7500-7535`：
+常见旧说法是「冻结把 xmin 改写成 2」——现代冻结不这么干。`heap_prepare_freeze_tuple` 只决定「哪些字段要动」，动作是打 HEAP_XMIN_FROZEN 位、xmin 原值保留，`src/backend/access/heap/heapam.c:heap_prepare_freeze_tuple`：
 
 ```c
 /* src/backend/access/heap/heapam.c:7500-7535（节选，省略了 xmax 侧的对称逻辑） */
@@ -711,7 +711,7 @@ XID 是 32 位、模 2^32 循环比较的。一个老事务的 xmin 距当前 XI
 	}
 ```
 
-freeze_xmin 的条件是 xmin 已老于 OldestXmin。真正的字段改写发生在 `heap_execute_freeze_tuple`（`src/include/access/heapam.h:441-453`）：
+freeze_xmin 的条件是 xmin 已老于 OldestXmin。真正的字段改写发生在 `heap_execute_freeze_tuple`（`src/include/access/heapam.h:heap_execute_freeze_tuple`）：
 
 ```c
 /* src/include/access/heapam.h:441-453 */
@@ -730,7 +730,7 @@ heap_execute_freeze_tuple(HeapTupleHeader tuple, HeapTupleFreeze *frz)
 }
 ```
 
-xmin 本身不被覆盖，被置成 FrozenTransactionId 的是 t_xvac——那是 pre-9.0 旧式 VACUUM FULL 迁移标记的特例路径。冻结哪些行由 FreezeLimit 决定，算法在 `src/backend/commands/vacuum.c:1203-1209`：
+xmin 本身不被覆盖，被置成 FrozenTransactionId 的是 t_xvac——那是 pre-9.0 旧式 VACUUM FULL 迁移标记的特例路径。冻结哪些行由 FreezeLimit 决定，算法在 `src/backend/commands/vacuum.c:vacuum_get_cutoffs`：
 
 ```c
 /* src/backend/commands/vacuum.c:1203-1209 */
@@ -759,14 +759,14 @@ MVCC 的机制全部围绕一行数据的三个视角：元组的视角——我
 
 | 现象 | 先看哪里 | 源码落点 |
 | --- | --- | --- |
-| RC 下同一查询两次结果行数不同 | 每条语句重拍快照，事务级分支不生效 | `snapmgr.c:336` |
-| RR 下仍读到旧版本 | 快照被 CopySnapshot 固定，后提交一律不可见 | `snapmgr.c:323` |
-| 刚提交的数据读不到 | 提交者还在快照 xip 里，判「在跑」 | `snapmgr.c:1960` |
-| 表膨胀、VACUUM 收不掉 | 长事务钉住 OldestXmin，RECENTLY_DEAD 转不成 DEAD | `heapam_visibility.c:1183` |
-| UPDATE 后索引变慢 | 跨页或索引列变更，没走 HOT | `heapam.c:4140` |
-| 同事务边插边删后 cmin/cmax 不对 | t_cid 已合并为 combo CID，查后端映射数组 | `combocid.c:168` |
-| 老表的 relfrozenxid 推不动 | 冻结只打 HEAP_XMIN_FROZEN 位，xmin 原值保留 | `heapam.c:7534` |
-| pg_xact 查询频繁 | 提示位迟迟没打上，查 LSN 互锁是否长期拒绝 | `heapam_visibility.c:122` |
+| RC 下同一查询两次结果行数不同 | 每条语句重拍快照，事务级分支不生效 | `snapmgr.c:GetTransactionSnapshot` |
+| RR 下仍读到旧版本 | 快照被 CopySnapshot 固定，后提交一律不可见 | 同上 |
+| 刚提交的数据读不到 | 提交者还在快照 xip 里，判「在跑」 | `snapmgr.c:XidInMVCCSnapshot` |
+| 表膨胀、VACUUM 收不掉 | 长事务钉住 OldestXmin，RECENTLY_DEAD 转不成 DEAD | `heapam_visibility.c:HeapTupleSatisfiesVacuum` |
+| UPDATE 后索引变慢 | 跨页或索引列变更，没走 HOT | `heapam.c:heap_update` |
+| 同事务边插边删后 cmin/cmax 不对 | t_cid 已合并为 combo CID，查后端映射数组 | `combocid.c:HeapTupleHeaderAdjustCmax` |
+| 老表的 relfrozenxid 推不动 | 冻结只打 HEAP_XMIN_FROZEN 位，xmin 原值保留 | `heapam.c:heap_prepare_freeze_tuple` |
+| pg_xact 查询频繁 | 提示位迟迟没打上，查 LSN 互锁是否长期拒绝 | `heapam_visibility.c:SetHintBits` |
 
 理解了快照怎么拍、可见性怎么判，下一篇看 [RUNNING_XACTS：快照字段的演化](./postgresql-running-xacts-snapshot/index.html)就顺下来了：同一组 xmin/xmax/xip 字段在逻辑复制里被重新定义，那是快照概念的第二次生命。
 

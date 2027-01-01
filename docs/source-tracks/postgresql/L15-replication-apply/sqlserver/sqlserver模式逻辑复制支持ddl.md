@@ -33,17 +33,17 @@ sqlserver模式的sql就走1433端口，pg模式的sql就走5432端口。
 
 ### postgresql逻辑复制语句
 
-| 类型     | SQL                                |
-| ------ | ---------------------------------- |
-| 发布     | CREATE PUBLICATION                 |
-| 订阅     | CREATE SUBSCRIPTION                |
-| 修改发布   | ALTER PUBLICATION                  |
-| 修改订阅   | ALTER SUBSCRIPTION                 |
-| 删除发布   | DROP PUBLICATION                   |
-| 删除订阅   | DROP SUBSCRIPTION                  |
-| 复制槽    | pg_create_logical_replication_slot |
-| 查看复制   | pg_stat_subscription               |
-| 查看slot | pg_replication_slots               |
+| 类型 | SQL |
+| --- | --- |
+| 发布 | CREATE PUBLICATION |
+| 订阅 | CREATE SUBSCRIPTION |
+| 修改发布 | ALTER PUBLICATION |
+| 修改订阅 | ALTER SUBSCRIPTION |
+| 删除发布 | DROP PUBLICATION |
+| 删除订阅 | DROP SUBSCRIPTION |
+| 复制槽 | pg_create_logical_replication_slot |
+| 查看复制 | pg_stat_subscription |
+| 查看slot | pg_replication_slots |
 
 若选择只使用一个端口的方式，则上述的语句都需要适配到sqlserver模式。
 
@@ -151,7 +151,7 @@ typedef enum ReorderBufferChangeType
 } ReorderBufferChangeType;
 ```
 
-输出插件注册的回调也是这个形状，`pgoutput` 把 `cb->change_cb` 填成了 `pgoutput_change()`（赋值在 `src/backend/replication/pgoutput/pgoutput.c:265`，函数定义在同文件 `:1482`）：
+输出插件注册的回调也是这个形状，`pgoutput` 把 `cb->change_cb` 填成了 `pgoutput_change()`（赋值在 `pgoutput_change()`，函数定义在同文件 `src/backend/replication/pgoutput/pgoutput.c:pgoutput_change`）：
 
 ```c
 // src/include/replication/output_plugin.h:216-225
@@ -185,7 +185,7 @@ pgoutput_change(LogicalDecodingContext *ctx, ReorderBufferTXN *txn,
 	ReorderBufferChangeType action = change->action;
 ```
 
-调用链也很清楚。reorder buffer 遍历事务里的变更时走 `ReorderBufferApplyChange()`（`src/backend/replication/logical/reorderbuffer.c:2072`），按是否流式分发：
+调用链也很清楚。reorder buffer 遍历事务里的变更时走 `ReorderBufferApplyChange()`（`src/backend/replication/logical/reorderbuffer.c:ReorderBufferApplyChange`），按是否流式分发：
 
 ```c
 // src/backend/replication/logical/reorderbuffer.c:2072-2081
@@ -212,7 +212,7 @@ ReorderBufferApplyChange(ReorderBuffer *rb, ReorderBufferTXN *txn,
 	ctx->reorder->message = message_cb_wrapper;
 ```
 
-包装函数最后调 `ctx->callbacks.change_cb(ctx, txn, relation, change)`（同文件 `:1215`），也就是 `pgoutput_change()`。
+包装函数最后调 `ctx->callbacks.change_cb(ctx, txn, relation, change)`（同文件 `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCommitChild`），也就是 `pgoutput_change()`。
 
 **结论：整条 pgoutput 链路里，没有任何一处会看到 DDL。** 这不是配置问题，是链路本身没有承载 DDL 的消息类型。
 
@@ -267,7 +267,7 @@ PG 提供 `pg_logical_emit_message()` 把一段文本写进 WAL，走 `RM_LOGICA
 	lsn = XLogInsert(RM_LOGICALMSG_ID, XLOG_LOGICAL_MESSAGE);
 ```
 
-SQL 层的入口在 `src/backend/replication/logical/logicalfuncs.c:368`：
+SQL 层的入口在 `src/backend/replication/logical/logicalfuncs.c:pg_logical_emit_message_bytea`：
 
 ```c
 // src/backend/replication/logical/logicalfuncs.c:367-379
@@ -288,7 +288,7 @@ pg_logical_emit_message_bytea(PG_FUNCTION_ARGS)
 
 **但这条路线有个必须知道的坑：原生 apply worker 会把逻辑消息直接丢掉。**
 
-订阅端的消息分发在 `apply_dispatch()`（`src/backend/replication/logical/worker.c:3406`），`LOGICAL_REP_MSG_MESSAGE` 分支是空的：
+订阅端的消息分发在 `apply_dispatch()`（`src/backend/replication/logical/worker.c:apply_dispatch`），`LOGICAL_REP_MSG_MESSAGE` 分支是空的：
 
 ```c
 // src/backend/replication/logical/worker.c:3457-3464
@@ -323,7 +323,7 @@ openGauss 选了第三条路。它的逻辑解码层给 DDL 预留了一个变�
         } ddl_msg;
 ```
 
-用户接口上体现为发布选项 `ddl='table'` / `ddl='all'`，openGauss 自己的测试用例就是这么写的（`src/test/subscription/testcase/bugs.sh` 第 213 行）。
+用户接口上体现为发布选项 `ddl='table'` / `ddl='all'`，openGauss 自己的测试用例就是这么写的（`src/test/subscription/testcase/bugs.sh`）。
 
 这条路代价最大（要动解码层和协议），但**不需要在两边各维护一套旁路**。
 
@@ -347,9 +347,9 @@ openGauss 选了第三条路。它的逻辑解码层给 DDL 预留了一个变�
 
 **PG 侧。** `pgoutput` 根本不承载 DDL，所以整类都漏。
 
-`TRUNCATE` 反而**是**复制的：发布端有 `pubtruncate` 开关（`src/include/catalog/pg_publication.h:53`），解码侧对应 `REORDER_BUFFER_CHANGE_TRUNCATE`。
+`TRUNCATE` 反而**是**复制的：发布端有 `pubtruncate` 开关（`src/include/catalog/pg_publication.h:CATALOG`），解码侧对应 `REORDER_BUFFER_CHANGE_TRUNCATE`。
 
-对应的输出插件函数是 `pgoutput_truncate()`（`src/backend/replication/pgoutput/pgoutput.c:1654`）。
+对应的输出插件函数是 `pgoutput_truncate()`（`src/backend/replication/pgoutput/pgoutput.c:pgoutput_truncate`）。
 
 所以「TRUNCATE 不进逻辑复制」不是默认结论，那是 PG 10 及更早的情况，拿旧认知做设计会错。
 
@@ -363,9 +363,9 @@ openGauss 选了第三条路。它的逻辑解码层给 DDL 预留了一个变�
 
 同一合集的《支持ddl评审相关问题》已经把这套清单落到了 PG 源码上，本文直接引用它的结论。
 
-**评审要卡住四点。** 一是锁级别 —— `AlterTableGetLockLevel()`（`src/backend/commands/tablecmds.c:4630`）是唯一真相来源，会重写堆的子命令一律 `AccessExclusiveLock`。
+**评审要卡住四点。** 一是锁级别 —— `AlterTableGetLockLevel()`（`src/backend/commands/tablecmds.c:AlterTableGetLockLevel`）是唯一真相来源，会重写堆的子命令一律 `AccessExclusiveLock`。
 
-二是重写代价 —— event trigger 的 rewrite reason 非零就意味着整表重写，钩子是 `EventTriggerTableRewrite()`（`src/backend/commands/event_trigger.c:1011`），调用点在 `src/backend/commands/tablecmds.c:5998`。
+二是重写代价 —— event trigger 的 rewrite reason 非零就意味着整表重写，钩子是 `EventTriggerTableRewrite()`，调用点在 `src/backend/commands/tablecmds.c:ATRewriteTables`。
 
 三是跨版本的对象兼容性。四是订阅端对象已存在怎么办。
 
@@ -389,7 +389,7 @@ openGauss 选了第三条路。它的逻辑解码层给 DDL 预留了一个变�
 }
 ```
 
-钩子变量声明在 `src/backend/tcop/utility.c:70`，调用点在同文件 `:518`。
+钩子变量声明在 `src/backend/tcop/utility.c:ProcessUtility_hook`，调用点在同文件 `src/backend/tcop/utility.c:ProcessUtility`。
 
 PG 侧的 event trigger 就是 SQL Server 那个「数据库级 DDL 触发器」的对位物 —— 都是语句执行期的旁路钩子，都只对 DDL 生效：
 
@@ -405,7 +405,7 @@ EventTriggerDDLCommandStart(Node *parsetree)
 	EventTriggerData trigdata;
 ```
 
-调用点在 `src/backend/tcop/utility.c:1116`（命令开始）和 `:1949`（命令结束）。
+调用点在 `ProcessUtilitySlow()`（命令开始）和 `src/backend/tcop/utility.c:ProcessUtilitySlow`（命令结束）。
 
 **在 SQL Server 模式下还要多一道。** DDL 同步的实现方式取决于「一个端口还是两个端口」这个产品决策（见上文「sqlserver模式下支持ddl自动同步」）。一个端口时，订阅端本来就在 TSQL 上下文里，DDL 可以直接执行；两个端口时，订阅端要自己初始化 TSQL 上下文、调 bbf 解析执行 —— 适配量和出错面都大得多。
 
@@ -431,9 +431,9 @@ SELECT * FROM pg_logical_slot_get_changes('ddl_check', NULL, NULL);
 
 输出里只有 `INSERT` 那条事务，**`CREATE TABLE` 完全不出现**。
 
-`test_decoding` 的变更回调在 `contrib/test_decoding/test_decoding.c:603`（`pg_decode_change()`），与 `pgoutput_change()` 同源。
+`test_decoding` 的变更回调在 `contrib/test_decoding/test_decoding.c:pg_decode_change`（`pg_decode_change()`），与 `pgoutput_change()` 同源。
 
-读变更流的函数是 `pg_logical_slot_get_changes()`（`src/backend/replication/logical/logicalfuncs.c:331`）。
+读变更流的函数是 `pg_logical_slot_get_changes()`（`src/backend/replication/logical/logicalfuncs.c:pg_logical_slot_get_changes`）。
 
 **验证 SQL Server 侧的 DDL 捕获。** 在发布端建一张表，然后查事件表：
 

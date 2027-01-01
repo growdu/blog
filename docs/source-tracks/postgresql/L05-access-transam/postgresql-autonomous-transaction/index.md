@@ -61,7 +61,7 @@ PostgreSQL 到今天(18.7)都没有这个特性——不是没做,是做不了�
 
 ## 1. 差别的根源:事务的「身家」在一个进程里只有一套
 
-先不谈自治事务,谈谈 PostgreSQL 给一个事务配了哪些家当。看三处全局变量,它们合起来就是「一个进程当前事务」的全部身份。第一处,事务状态栈的栈底和当前指针。`src/backend/access/transam/xact.c:244-261`:
+先不谈自治事务,谈谈 PostgreSQL 给一个事务配了哪些家当。看三处全局变量,它们合起来就是「一个进程当前事务」的全部身份。第一处,事务状态栈的栈底和当前指针。`src/backend/access/transam/xact.c:TopTransactionStateData`:
 
 ```c
 /* src/backend/access/transam/xact.c:248-261 */
@@ -81,7 +81,7 @@ static TransactionState CurrentTransactionState = &TopTransactionStateData;
 
 `CurrentTransactionState` 是一个单指针:不在事务里指向栈底,在顶层事务里指向栈底,在子事务里指向压栈后的当前层。无论多少层,同一时刻这个指针只有一个值,它就是「这个进程现在是谁」的答案;事务生命周期那篇讲的 `TransState`/`TBlockState` 两台状态机,就住在这个指针指向的结构里。
 
-第二处,资源所有者。buffer 的 pin、锁、文件描述符、内存,这些「用完要还」的东西全部记在 ResourceOwner 名下,提交时统一释放;而记账的主体本身也是全局单例,`src/include/utils/resowner.h:33-36`:
+第二处,资源所有者。buffer 的 pin、锁、文件描述符、内存,这些「用完要还」的东西全部记在 ResourceOwner 名下,提交时统一释放;而记账的主体本身也是全局单例,`src/include/utils/resowner.h:CurrentResourceOwner`:
 
 ```c
 /* src/include/utils/resowner.h:33-36 */
@@ -91,7 +91,7 @@ extern PGDLLIMPORT ResourceOwner TopTransactionResourceOwner;
 extern PGDLLIMPORT ResourceOwner AuxProcessResourceOwner;
 ```
 
-第三处最关键:进程身份。每个服务进程在共享内存里有一把 `PGPROC`,事务的 XID 就登记在这把 PGPROC 上,`src/include/storage/proc.h:187-190`:
+第三处最关键:进程身份。每个服务进程在共享内存里有一把 `PGPROC`,事务的 XID 就登记在这把 PGPROC 上,`src/include/storage/proc.h:xid`:
 
 ```c
 /* src/include/storage/proc.h:187-190 */
@@ -103,7 +103,7 @@ extern PGDLLIMPORT ResourceOwner AuxProcessResourceOwner;
 
 注释值得逐词读:「id of top-level transaction currently being executed by this proc」。一把 PGPROC 只有一个顶层 XID 槽位,镜像进 `ProcGlobal->xids[]` 全局数组;所有其他 backend 算快照(`GetSnapshotData`)遍历的就是它,谁的 XID 在里面,谁就对全集群「正在运行」。
 
-一个进程把自己的 XID 写进去,只发生在顶层事务分配 XID 的那一刻,`src/backend/access/transam/varsup.c:250-261`:
+一个进程把自己的 XID 写进去,只发生在顶层事务分配 XID 的那一刻,`src/backend/access/transam/varsup.c:GetNewTransactionId`:
 
 ```c
 /* src/backend/access/transam/varsup.c:250-261 */
@@ -132,7 +132,7 @@ extern PGDLLIMPORT ResourceOwner AuxProcessResourceOwner;
 
 ### 1.1 事务开张时,这套身份是一次整套发的
 
-`StartTransaction`(每次新事务的第一站,`src/backend/access/transam/xact.c:2080`)把这副身份整套重发一遍。资源管理部分最先初始化,`src/backend/access/transam/xact.c:2167-2171`:
+`StartTransaction`(每次新事务的第一站,`StartTransaction()`)把这副身份整套重发一遍。资源管理部分最先初始化,`src/backend/access/transam/xact.c:StartTransaction`:
 
 ```c
 /* src/backend/access/transam/xact.c:2167-2171 */
@@ -143,7 +143,7 @@ extern PGDLLIMPORT ResourceOwner AuxProcessResourceOwner;
 	AtStart_ResourceOwner();
 ```
 
-内存上下文(`TopTransactionContext` 等)和 ResourceOwner 全部新建;随后把虚拟 XID 插进本进程的锁表、登记进 `MyProc`;最后初始化 GUC、缓存回调、AFTER 触发器账本,`src/backend/access/transam/xact.c:2217-2222`:
+内存上下文(`TopTransactionContext` 等)和 ResourceOwner 全部新建;随后把虚拟 XID 插进本进程的锁表、登记进 `MyProc`;最后初始化 GUC、缓存回调、AFTER 触发器账本,`src/backend/access/transam/xact.c:StartTransaction`:
 
 ```c
 /* src/backend/access/transam/xact.c:2217-2222 */
@@ -163,7 +163,7 @@ extern PGDLLIMPORT ResourceOwner AuxProcessResourceOwner;
 
 PostgreSQL 有一种「事务里套事务」的现成构造——子事务,`SAVEPOINT` 的底层实现。它和自治事务长得很像:有自己的 XID、有自己的 ResourceOwner、可以单独回滚。但它在最关键的一点上和自治事务相反:**提交命运仍系于父事务**。
 
-子事务开张分两步。第一步,压栈:`PushTransaction`(`src/backend/access/transam/xact.c:5437`)在 `TopTransactionContext` 里分配一个新栈帧,填好父子关系,最后把单指针拨过去:
+子事务开张分两步。第一步,压栈:`PushTransaction`(`src/backend/access/transam/xact.c:PushTransaction`)在 `TopTransactionContext` 里分配一个新栈帧,填好父子关系,最后把单指针拨过去:
 
 ```c
 /* src/backend/access/transam/xact.c:5466-5473 */
@@ -177,7 +177,7 @@ PostgreSQL 有一种「事务里套事务」的现成构造——子事务,`SAVE
 	s->blockState = TBLOCK_SUBBEGIN;
 ```
 
-栈帧建好后,`PushTransaction` 的最后一行把单指针拨向新帧(`CurrentTransactionState = s`,`src/backend/access/transam/xact.c:5481`);新帧此刻还没有 XID,要等第二步——分配 XID 并登记父子关系,`src/backend/access/transam/xact.c:702-713`:
+栈帧建好后,`PushTransaction` 的最后一行把单指针拨向新帧(`CurrentTransactionState = s`,`PushTransaction()`);新帧此刻还没有 XID,要等第二步——分配 XID 并登记父子关系,`src/backend/access/transam/xact.c:PushTransaction`:
 
 ```c
 /* src/backend/access/transam/xact.c:702-713 */
@@ -194,7 +194,7 @@ PostgreSQL 有一种「事务里套事务」的现成构造——子事务,`SAVE
 						  XidFromFullTransactionId(s->parent->fullTransactionId));
 ```
 
-`SubTransSetParent`(`src/backend/access/transam/subtrans.c:85`)把父子关系写进 pg_subtrans SLRU。**子事务从建立起,父子关系就登记在册了**。
+`SubTransSetParent`(`src/backend/access/transam/subtrans.c:SubTransSetParent`)把父子关系写进 pg_subtrans SLRU。**子事务从建立起,父子关系就登记在册了**。
 
 压栈、弹栈、出错回退三条路画在一起,就是子事务栈的全貌:
 
@@ -208,7 +208,7 @@ flowchart TB
     E -->|"弹栈,指针回到父帧"| A
 ```
 
-然后是全文最关键的一段注释。子事务 `RELEASE` 之后,`CommitSubTransaction`(`src/backend/access/transam/xact.c:5125`)执行「提交」,但它的「提交」是这样的,`src/backend/access/transam/xact.c:5158-5162`:
+然后是全文最关键的一段注释。子事务 `RELEASE` 之后,`CommitSubTransaction`(`CommitSubTransaction()`)执行「提交」,但它的「提交」是这样的,`src/backend/access/transam/xact.c:CommitSubTransaction`:
 
 ```c
 /* src/backend/access/transam/xact.c:5158-5162 */
@@ -221,9 +221,9 @@ flowchart TB
 
 翻译过来:子事务的「提交」不写 CLOG。8.4 以前还写,后来改了——父事务随时可能回滚,回滚时子事务必须一起变脏;如果子提交时就把状态钉进 CLOG,父回滚就得回头改状态。
 
-所以真正的状态落盘被推迟到顶层事务提交或中止的那一刻。落盘的形状是整棵事务树(顶 XID 加全部子 XID)一次性原子写入,函数是 `TransactionIdSetTreeStatus`(`src/backend/access/transam/clog.c:183`),顶层提交路径的调用点在 `src/backend/access/transam/xact.c:1518`。
+所以真正的状态落盘被推迟到顶层事务提交或中止的那一刻。落盘的形状是整棵事务树(顶 XID 加全部子 XID)一次性原子写入,函数是 `TransactionIdSetTreeStatus`(`clog.c:TransactionIdSetTreeStatus`),顶层提交路径的调用点在 `xact.c:RecordTransactionCommit`。
 
-子事务收尾时对锁的处理更能说明问题,`src/backend/access/transam/xact.c:5193-5203`:
+子事务收尾时对锁的处理更能说明问题,`src/backend/access/transam/xact.c:CommitSubTransaction`:
 
 ```c
 /* src/backend/access/transam/xact.c:5193-5203 */
@@ -241,7 +241,7 @@ flowchart TB
 
 子事务自己只释放一样东西:它的 XID 锁。其余全部锁移交给父事务的 ResourceOwner——注意是移交,不是释放。子事务拿的锁从此挂在父事务名下:父提交它们才真正释放,父回滚它们随父一起放掉。这就是子事务和自治事务的分水岭:
 
-| | 子事务 | 自治事务 |
+|  | 子事务 | 自治事务 |
 | --- | --- | --- |
 | 有没有自己的 XID | 有(通过 `GetNewTransactionId`) | 有 |
 | XID 写进哪 | PGPROC 的子事务缓存 + pg_subtrans 父子关系表 | 独立进程的 PGPROC 顶层槽位 |
@@ -254,7 +254,7 @@ flowchart TB
 
 ### 2.1 为什么子事务永远不会「自己等自己」
 
-还有一个隐蔽但致命的差别。子事务和父事务共用同一把 PGPROC,它们的锁全部登记在同一个进程名下;而锁表判断「我要的锁是否已被人持有」时第一步就是查自己,`src/backend/storage/lmgr/lock.c:933-944`:
+还有一个隐蔽但致命的差别。子事务和父事务共用同一把 PGPROC,它们的锁全部登记在同一个进程名下;而锁表判断「我要的锁是否已被人持有」时第一步就是查自己,`src/backend/storage/lmgr/lock.c:LockAcquireExtended`:
 
 ```c
 /* src/backend/storage/lmgr/lock.c:933-944 */
@@ -276,7 +276,7 @@ flowchart TB
 
 自治事务没有这个豁免。它是另一个进程、另一把 PGPROC,锁表把父子当两个独立会话。父事务持有某行的行锁,自治事务去更新同一行,它照常进入等待队列。
 
-等锁超过 `deadlock_timeout`(默认 1000 毫秒,`src/backend/utils/misc/guc_tables.c:2280`)后,`DeadLockCheck`(`src/backend/storage/lmgr/proc.c:1866`)抓出「父持锁 → 子等待 → 父等子」这条环,报 `deadlock detected` 踢掉一个事务。这一坑到 4.3 节展开。
+等锁超过 `deadlock_timeout`(默认 1000 毫秒,`guc_tables.c:ConfigureNamesInt`)后,`DeadLockCheck`(`src/backend/storage/lmgr/proc.c:CheckDeadLock`)抓出「父持锁 → 子等待 → 父等子」这条环,报 `deadlock detected` 踢掉一个事务。这一坑到 4.3 节展开。
 
 顺带把这件事说透:假如有人硬要在同一进程里塞第二个事务,连「死锁」都轮不上。它去拿父事务持有的任何锁,`lock.c` 都会答「你已经持有了」,直接放行——内层事务越过外层事务的锁,隔离性当场破产。这条也从反面解释了为什么自治事务必须是两个进程:不是不想,是单进程的锁语义根本表达不了「两个互斥的事务」。
 
@@ -284,7 +284,7 @@ flowchart TB
 
 子事务不只是给 `SAVEPOINT` 用的。PL/pgSQL 的 `BEGIN...EXCEPTION` 块——第 0 节那个审计函数体的错误骨架——就是拿子事务实现的。
 
-`exec_stmt_block` 遇到带 `EXCEPTION` 子句的块,先把外层的内存上下文和 ResourceOwner 存起来,然后压一个子事务,`src/pl/plpgsql/src/pl_exec.c:1788-1792`:
+`exec_stmt_block` 遇到带 `EXCEPTION` 子句的块,先把外层的内存上下文和 ResourceOwner 存起来,然后压一个子事务,`src/pl/plpgsql/src/pl_exec.c:exec_stmt_block`:
 
 ```c
 /* src/pl/plpgsql/src/pl_exec.c:1788-1792 */
@@ -294,13 +294,13 @@ flowchart TB
 		MemoryContextSwitchTo(oldcontext);
 ```
 
-这里用的不是 `DefineSavepoint`,是 `BeginInternalSubTransaction`(`src/backend/access/transam/xact.c:4713`)。它和 `SAVEPOINT` 走同一个 `PushTransaction`,但允许在 `TBLOCK_STARTED` 这种没进 BEGIN 块的状态下开子事务。
+这里用的不是 `DefineSavepoint`,是 `BeginInternalSubTransaction`(`xact.c:BeginInternalSubTransaction`)。它和 `SAVEPOINT` 走同一个 `PushTransaction`,但允许在 `TBLOCK_STARTED` 这种没进 BEGIN 块的状态下开子事务。
 
-它还自己补齐 `CommitTransactionCommand`/`StartTransactionCommand` 的配对(`src/backend/access/transam/xact.c:4773-4776`),这两点函数头注释写得很直白(`src/backend/access/transam/xact.c:4702-4711`)。
+它还自己补齐 `CommitTransactionCommand`/`StartTransactionCommand` 的配对(`src/backend/access/transam/xact.c:BeginInternalSubTransaction`),这两点函数头注释写得很直白(`src/backend/access/transam/xact.c`)。
 
-块体正常跑完,提交内层子事务、回到外层的上下文(`ReleaseCurrentSubTransaction`,`src/pl/plpgsql/src/pl_exec.c:1828-1831`),外层拿回原来的内存上下文与 ResourceOwner。
+块体正常跑完,提交内层子事务、回到外层的上下文(`ReleaseCurrentSubTransaction`,`src/pl/plpgsql/src/pl_exec.c:exec_stmt_block`),外层拿回原来的内存上下文与 ResourceOwner。
 
-块体内任何一条语句 `ereport(ERROR)`,longjmp 会跳进 `PG_CATCH`:先把错误数据抄进自己的内存上下文,再回滚并弹出内层子事务,`src/pl/plpgsql/src/pl_exec.c:1842-1855`:
+块体内任何一条语句 `ereport(ERROR)`,longjmp 会跳进 `PG_CATCH`:先把错误数据抄进自己的内存上下文,再回滚并弹出内层子事务,`src/pl/plpgsql/src/pl_exec.c:exec_stmt_block`:
 
 ```c
 /* src/pl/plpgsql/src/pl_exec.c:1842-1855 */
@@ -317,11 +317,11 @@ flowchart TB
 			RollbackAndReleaseCurrentSubTransaction();
 ```
 
-回滚用的是 `RollbackAndReleaseCurrentSubTransaction`(`src/backend/access/transam/xact.c:4815`),它一次做完:`AbortSubTransaction` → `CleanupSubTransaction` → 弹栈还指针,`src/backend/access/transam/xact.c:4856-4865`。
+回滚用的是 `RollbackAndReleaseCurrentSubTransaction`（`src/backend/access/transam/xact.c:RollbackAndReleaseCurrentSubTransaction`），它一次做完：`AbortSubTransaction` → `CleanupSubTransaction` → 弹栈还指针。
 
-收拾完残局才轮到 handler 匹配:逐个比 `exception_matches_conditions`,命中就把 `SQLSTATE`/`SQLERRM` 两个变量赋值,然后执行 handler 里的语句(`src/pl/plpgsql/src/pl_exec.c:1892-1924`)。
+收拾完残局才轮到 handler 匹配:逐个比 `exception_matches_conditions`,命中就把 `SQLSTATE`/`SQLERRM` 两个变量赋值,然后执行 handler 里的语句(`src/pl/plpgsql/src/pl_exec.c:exec_stmt_block`)。
 
-一个都不命中,原错误经 `ReThrowError`(`src/pl/plpgsql/src/pl_exec.c:1937-1939`)往外抛,交给上一层——可能是外层异常块,可能是 5.1 节的主循环恢复点。整段生命周期画成时序:
+一个都不命中,原错误经 `ReThrowError`(`src/pl/plpgsql/src/pl_exec.c:exec_stmt_block`)往外抛,交给上一层——可能是外层异常块,可能是 5.1 节的主循环恢复点。整段生命周期画成时序:
 
 ```mermaid
 sequenceDiagram
@@ -346,7 +346,7 @@ sequenceDiagram
 
 **一是过程里的 COMMIT。** PostgreSQL 11 起,`CALL` 执行的过程可以在函数体里写 `COMMIT`/`ROLLBACK`。看起来「事务里提交了一部分」,实际是把当前事务整个了结再开一个新事务——提交点之前的一切全部落地,不存在「外层继续、内层独立」的并行。
 
-这条路径由 SPI 的 nonatomic 上下文承载,`src/backend/executor/spi.c:2434-2441`:
+这条路径由 SPI 的 nonatomic 上下文承载,`src/backend/executor/spi.c:_SPI_execute_plan`:
 
 ```c
 /* src/backend/executor/spi.c:2434-2441 */
@@ -360,7 +360,7 @@ sequenceDiagram
 		!_SPI_current->atomic && !IsSubTransaction();
 ```
 
-而它「提交」的实现是,`src/backend/executor/spi.c:281-285`:
+而它「提交」的实现是,`src/backend/executor/spi.c:_SPI_commit`:
 
 ```c
 /* src/backend/executor/spi.c:281-285 */
@@ -372,7 +372,7 @@ sequenceDiagram
 
 `CommitTransactionCommand` + `StartTransactionCommand`:先了结当前,再开下一个,标准的会话内顺序事务。
 
-顺带注意 2434 行注释里的另一个约束——nonatomic 提交不允许发生在子事务里(`!IsSubTransaction()`),检查在 `src/backend/executor/spi.c:257`。原因注释写得很直白:架在 SPI 上的 PL 拿子事务实现异常块,在异常块里了结顶层事务会击穿异常块的回滚承诺,`src/backend/executor/spi.c:247-256`。
+顺带注意 `_SPI_execute_plan` 注释里的另一个约束——nonatomic 提交不允许发生在子事务里(`!IsSubTransaction()`),检查在 `_SPI_commit()`。原因注释写得很直白:架在 SPI 上的 PL 拿子事务实现异常块,在异常块里了结顶层事务会击穿异常块的回滚承诺,`src/backend/executor/spi.c:_SPI_commit`。
 
 **二是序列号。** `nextval()` 的递增在事务回滚后不恢复——很多人拿它当「PG 有准自治事务」的证据。但序列只是不做 undo:没有独立提交语义,没有独立 XID,也不能在回滚后保留你写的行。排除完,真正可行的路只剩一条,下一节。
 
@@ -386,7 +386,7 @@ sequenceDiagram
 
 dblink 的模型:调用方(你的 backend)通过 libpq 再连回本库一次,postmaster 为这条连接 fork 一个新的 backend,SQL 在新 backend 里跑。新 backend 有自己全套的 `StartTransaction`/`CommitTransaction`/`AbortTransaction`,有自己独立的 PGPROC 和 XID,自己提交。
 
-先拿连接。`dblink_connect`(`contrib/dblink/dblink.c:339`)先校验连接串,再走 libpq 建连,失败就地报 ERROR,`contrib/dblink/dblink.c:396-404`:
+先拿连接。`dblink_connect`(`dblink_connect()`)先校验连接串,再走 libpq 建连,失败就地报 ERROR,`contrib/dblink/dblink.c:dblink_connect`:
 
 ```c
 /* contrib/dblink/dblink.c:396-404 */
@@ -399,13 +399,13 @@ dblink 的模型:调用方(你的 backend)通过 libpq 再连回本库一次,pos
 		libpqsrv_disconnect(conn);
 ```
 
-`libpqsrv_connect`(`src/include/libpq/libpq-be-fe-helpers.h:137`)内部是 `PQconnectStart`:一条真实的客户端连接,走到 postmaster,换来一个真实的新 backend。
+`libpqsrv_connect`(`src/include/libpq/libpq-be-fe-helpers.h:libpqsrv_connect`)内部是 `PQconnectStart`:一条真实的客户端连接,走到 postmaster,换来一个真实的新 backend。
 
-然后 `dblink_exec`(`contrib/dblink/dblink.c:1535`)把 SQL 文本发过去——`libpqsrv_exec`(`src/include/libpq/libpq-be-fe-helpers.h:327`)内部是 `PQexec`。
+然后 `dblink_exec`(`contrib/dblink/dblink.c:dblink_exec`)把 SQL 文本发过去——`libpqsrv_exec`(`src/include/libpq/libpq-be-fe-helpers.h:libpqsrv_exec`)内部是 `PQexec`。
 
 新 backend 收到后走标准的 `exec_simple_query`:单条语句自动包在 `TBLOCK_STARTED` 状态的事务里,语句结束即提交(事务生命周期那篇讲过这条自动包装路径)。
 
-也可以 `dblink_send_query`(`contrib/dblink/dblink.c:764`)异步发,`contrib/dblink/dblink.c:779-782`:
+也可以 `dblink_send_query`(`dblink_send_query()`)异步发,`contrib/dblink/dblink.c:dblink_send_query`:
 
 ```c
 /* contrib/dblink/dblink.c:779-782 */
@@ -415,7 +415,7 @@ dblink 的模型:调用方(你的 backend)通过 libpq 再连回本库一次,pos
 		elog(NOTICE, "could not send query: %s", pchomp(PQerrorMessage(conn)));
 ```
 
-异步版的时序对自治场景很关键:send 完先回调用方,结果以后再取(`dblink_get_result`,`contrib/dblink/dblink.c:789`)。调用方的外层事务完全不用等新 backend 落盘,「审计先记上、业务慢慢跑」就是这么做的。
+异步版的时序对自治场景很关键:send 完先回调用方,结果以后再取(`dblink_get_result`,`contrib/dblink/dblink.c:dblink_get_result`)。调用方的外层事务完全不用等新 backend 落盘,「审计先记上、业务慢慢跑」就是这么做的。
 
 ### 4.2 开箱模板:滚不掉的审计
 
@@ -472,13 +472,13 @@ flowchart LR
 
 **坑二:同步调用把外层挂起。** `dblink_exec` 是同步的:外层事务阻塞着等新 backend 完事才回来,期间外层持有的一切锁继续持有,长事务的恶果一样不少。不需要回值的场景用 `dblink_send_query` 加 `dblink_get_result`,或者接受同步、但把它放在事务的最后一步。
 
-**坑三:临时表和会话状态不属于你。** 临时 schema 挂在进程上(`MyProc->tempNamespaceId`,`src/backend/catalog/namespace.c:4514`)。自治会话是另一个进程,它的临时表、会话级 GUC、游标、`SET` 过的 search_path 全是它自己的,调用方看不见也用不着。
+**坑三:临时表和会话状态不属于你。** 临时 schema 挂在进程上(`MyProc->tempNamespaceId`,`src/backend/catalog/namespace.c:InitTempTableNamespace`)。自治会话是另一个进程,它的临时表、会话级 GUC、游标、`SET` 过的 search_path 全是它自己的,调用方看不见也用不着。
 
 想在自治会话里写临时表再回来读,读不到——那不是 bug,是「独立会话」定义的一部分。
 
 **坑四:连接是付费的。** 每次匿名 `dblink('connstr', ...)` 建一条新连接,fork 一个新 backend,这笔开销摊在一个每行都触发的审计触发器上,完全不可接受。纪律:用命名连接(`dblink_connect('audit_conn', 'loopback')` 一次,后续 `dblink_exec('audit_conn', ...)` 复用)。
 
-且心里要有数——进程名额是同一个总数,`src/backend/utils/init/postinit.c:560-561`:
+且心里要有数——进程名额是同一个总数,`src/backend/utils/init/postinit.c:InitializeMaxBackends`:
 
 ```c
 /* src/backend/utils/init/postinit.c:560-561 */
@@ -498,7 +498,7 @@ flowchart LR
 
 自治事务是一个预期会失败的构造。审计表满了、权限不够、唯一键冲突、被死锁检测器选中——这些都不是「异常」,是这个机制设计里的日常。关键在于失败之后调用方还剩什么。
 
-backend 的主循环 `PostgresMain`(`src/backend/tcop/postgres.c:4192`)里埋着一个恢复点,`sigsetjmp` 在 `src/backend/tcop/postgres.c:4401`,任何 `ereport(ERROR)` 都会被送到这里。看它怎么收拾残局:
+backend 的主循环 `PostgresMain`(`PostgresMain()`)里埋着一个恢复点,`sigsetjmp` 在 `src/backend/tcop/postgres.c:PostgresMain`,任何 `ereport(ERROR)` 都会被送到这里。看它怎么收拾残局:
 
 ```c
 /* src/backend/tcop/postgres.c:4454-4460 */
@@ -510,7 +510,7 @@ backend 的主循环 `PostgresMain`(`src/backend/tcop/postgres.c:4192`)里埋着
 			WalSndErrorCleanup();
 ```
 
-收拾完还把错误状态机清干净,`src/backend/tcop/postgres.c:4479-4484`:
+收拾完还把错误状态机清干净,`src/backend/tcop/postgres.c:PostgresMain`:
 
 ```c
 /* src/backend/tcop/postgres.c:4479-4484 */
@@ -542,9 +542,9 @@ bg worker 也是一个进程,也能装 `BGWORKER_BACKEND_DATABASE_CONNECTION` �
 
 ### 6.1 第一条:错误模型相反——ERROR 在这里等于进程死亡
 
-5.1 节说 backend 错了断事务不断会话。bg worker 的入口 `BackgroundWorkerMain` 里同样有一个 `sigsetjmp` 恢复点(`src/backend/postmaster/bgworker.c:785`)。
+5.1 节说 backend 错了断事务不断会话。bg worker 的入口 `BackgroundWorkerMain` 里同样有一个 `sigsetjmp` 恢复点(`src/backend/postmaster/bgworker.c:BackgroundWorkerMain`)。
 
-但它对自己错误结局的描述只有一句话:clean up, report the error, and go away。`src/backend/postmaster/bgworker.c:800-811`:
+但它对自己错误结局的描述只有一句话:clean up, report the error, and go away。`src/backend/postmaster/bgworker.c:BackgroundWorkerMain`:
 
 ```c
 /* src/backend/postmaster/bgworker.c:800-811 */
@@ -562,7 +562,7 @@ bg worker 也是一个进程,也能装 `BGWORKER_BACKEND_DATABASE_CONNECTION` �
 
 逐句读:`EmitErrorReport()` 把错误写到日志和 leader;然后 `proc_exit(1)`——**进程退场**。没有 `AbortCurrentTransaction` 然后继续,没有恢复循环,worker 的一次 ERROR 就是它的死。
 
-死掉之后 postmaster 按注册时的策略重启它:重启时序由 `bgw_restart_time` 控制,没有 never-restart 旗标的 worker 在崩溃后立即重启,`src/backend/postmaster/bgworker.c:568-576`:
+死掉之后 postmaster 按注册时的策略重启它:重启时序由 `bgw_restart_time` 控制,没有 never-restart 旗标的 worker 在崩溃后立即重启,`src/backend/postmaster/bgworker.c`:
 
 ```c
 /* src/backend/postmaster/bgworker.c:568-576 */
@@ -579,7 +579,7 @@ bg worker 也是一个进程,也能装 `BGWORKER_BACKEND_DATABASE_CONNECTION` �
 
 重启之后,自治事务按设计会以一定频率失败。在 backend 里,失败率 5% 意味着 5% 的调用走异常分支,系统照常服务;在 bg worker 里,失败率 5% 意味着 5% 的 worker 生命周期以 `proc_exit(1)` 收场,重启、再失败、再重启——**自治的偶发失败被错误模型放大成崩溃循环**。这不是能力问题,是失败语义的匹配问题。
 
-真实的 worker 代码即使再讲究,也改变不了这个终局。逻辑复制 apply worker 算是错误处理写得最严谨的 bg worker 了,它的 apply 主函数捕获错误后做的事是,`src/backend/replication/logical/worker.c:4564-4572`:
+真实的 worker 代码即使再讲究,也改变不了这个终局。逻辑复制 apply worker 算是错误处理写得最严谨的 bg worker 了,它的 apply 主函数捕获错误后做的事是,`src/backend/replication/logical/worker.c:start_apply`:
 
 ```c
 /* src/backend/replication/logical/worker.c:4564-4572 */
@@ -597,7 +597,7 @@ bg worker 也是一个进程,也能装 `BGWORKER_BACKEND_DATABASE_CONNECTION` �
 
 ### 6.2 第二条:并行 worker 里,事务控制被内核直接禁止
 
-有一类 bg worker 连「试试」的资格都没有。并行查询的 worker 的事务块状态被钉死在 `TBLOCK_PARALLEL_INPROGRESS`(`src/backend/access/transam/xact.c:168`),用户级 COMMIT 落到这个状态的处理是 FATAL,`src/backend/access/transam/xact.c:4177-4185`:
+有一类 bg worker 连「试试」的资格都没有。并行查询的 worker 的事务块状态被钉死在 `TBLOCK_PARALLEL_INPROGRESS`(`src/backend/access/transam/xact.c:TBLOCK_PARALLEL_INPROGRESS`),用户级 COMMIT 落到这个状态的处理是 FATAL,`EndTransactionBlock`:
 
 ```c
 /* src/backend/access/transam/xact.c:4177-4185 */
@@ -612,13 +612,13 @@ bg worker 也是一个进程,也能装 `BGWORKER_BACKEND_DATABASE_CONNECTION` �
 			break;
 ```
 
-注意级别:**FATAL 不是 ERROR**——ERROR 还能被 `PG_CATCH` 接住,FATAL 直接终止进程。ROLLBACK 同罪,`src/backend/access/transam/xact.c:4304-4308` 的 `cannot abort during a parallel operation`,同为 FATAL。
+注意级别:**FATAL 不是 ERROR**——ERROR 还能被 `PG_CATCH` 接住,FATAL 直接终止进程。ROLLBACK 同罪,`src/backend/access/transam/xact.c:UserAbortTransactionBlock` 的 `cannot abort during a parallel operation`,同为 FATAL。
 
-并行 worker 里唯一被允许的收场方式是 `EndParallelWorkerTransaction`(`src/backend/access/transam/xact.c:5657`),它只在并行操作正常收尾时由 leader 侧的机制触发。换句话说,并行 worker 连「借进程」的资格都被显式剥夺了——它本身就是被借来的进程,内核不许它再造第二层。
+并行 worker 里唯一被允许的收场方式是 `EndParallelWorkerTransaction`(`xact.c:EndParallelWorkerTransaction`),它只在并行操作正常收尾时由 leader 侧的机制触发。换句话说,并行 worker 连「借进程」的资格都被显式剥夺了——它本身就是被借来的进程,内核不许它再造第二层。
 
 ### 6.3 第三条:没有「会话」可依赖——worker 只拿到半套设施
 
-5 节说 backend 有不会因错误终结的会话。bg worker 的初始化路径暴露了它只拿到一半的会话设施。`BackgroundWorkerMain` 里有一段注释说明 InitPostgres 被推迟了,`src/backend/postmaster/bgworker.c:834-837`:
+5 节说 backend 有不会因错误终结的会话。bg worker 的初始化路径暴露了它只拿到一半的会话设施。`BackgroundWorkerMain` 里有一段注释说明 InitPostgres 被推迟了,`src/backend/postmaster/bgworker.c:BackgroundWorkerMain`:
 
 ```c
 /* src/backend/postmaster/bgworker.c:834-837 */
@@ -630,7 +630,7 @@ bg worker 也是一个进程,也能装 `BGWORKER_BACKEND_DATABASE_CONNECTION` �
 
 `InitPostgres` 要等 worker 代码自己调 `BackgroundWorkerInitializeConnection` 才发生;而且不连数据库的 worker 根本不调它——checkpointer、walwriter 这类辅助进程一辈子没有 `MyDatabaseId`,连 SQL 都执行不了。
 
-信号面也分了档:数据库型 worker 装 `StatementCancelHandler`(`src/backend/postmaster/bgworker.c:755-758`),非数据库型直接忽略,`src/backend/postmaster/bgworker.c:764-772`:
+信号面也分了档:数据库型 worker 装 `StatementCancelHandler`(`BackgroundWorkerMain()`),非数据库型直接忽略,`src/backend/postmaster/bgworker.c:BackgroundWorkerMain`:
 
 ```c
 /* src/backend/postmaster/bgworker.c:764-772 */
@@ -655,11 +655,11 @@ bg worker 也是一个进程,也能装 `BGWORKER_BACKEND_DATABASE_CONNECTION` �
 
 退一步,假设某个 worker 全部接受了 6.1-6.3:加 `PG_CATCH` 兜错误、避开并行、只碰没锁的表、容忍阻塞。剩下的还是一笔算不平的账:每个自治调用一条 libpq 连接、一个新 backend,从 `MaxConnections` 里扣。
 
-走 pg_background 式的动态 worker,占的是 `max_worker_processes` 槽位,而 `src/backend/utils/init/postinit.c:560-561` 的算式里这一项也只此一份。N 个 worker 乘每次过账一条自治会话,进程名额直接乘系数,而换来的一切(独立提交)用下一节的模式几乎都能免费拿到。
+走 pg_background 式的动态 worker,占的是 `max_worker_processes` 槽位,而 `src/backend/utils/init/postinit.c:InitializeMaxBackends` 的算式里这一项也只此一份。N 个 worker 乘每次过账一条自治会话,进程名额直接乘系数,而换来的一切(独立提交)用下一节的模式几乎都能免费拿到。
 
 ### 6.5 bg worker 想要「独立提交」?有正路,autovacuum 走给你看
 
-反驳到这里,把正路给出来。bg worker 真正需要的东西,绝大多数时候不是自治事务,而是**顺序的多个顶层事务**——干完一件,提交,放下全部上下文,开下一件。autovacuum 的表循环就是这么干的,`src/backend/postmaster/autovacuum.c:2251-2257`:
+反驳到这里,把正路给出来。bg worker 真正需要的东西,绝大多数时候不是自治事务,而是**顺序的多个顶层事务**——干完一件,提交,放下全部上下文,开下一件。autovacuum 的表循环就是这么干的,`src/backend/postmaster/autovacuum.c:do_autovacuum`:
 
 ```c
 /* src/backend/postmaster/autovacuum.c:2251-2257 */
@@ -726,16 +726,16 @@ bg worker 也是一个进程,也能装 `BGWORKER_BACKEND_DATABASE_CONNECTION` �
 
 | 问题 | 答案 | 源码落点 |
 | --- | --- | --- |
-| 为什么同进程做不了自治事务 | 事务身份只有一套:`CurrentTransactionState` 单指针、`CurrentResourceOwner` 等全局单例、PGPROC 唯一顶层 XID 槽位 | `xact.c:261`、`resowner.h:33-36`、`proc.h:187-190` |
-| 子事务栈怎么进、怎么出 | 压栈走 `PushTransaction`(填 parent,拨单指针);RELEASE 走 `CommitSubTransaction` + `PopTransaction`;出错走 `RollbackAndReleaseCurrentSubTransaction` | `xact.c:5437`、`xact.c:5125`、`xact.c:4815` |
-| 子事务与自治差在哪 | 子事务提交不写 CLOG,状态随顶层事务整树原子落;锁移交父事务 | `xact.c:5158-5162`、`xact.c:5195-5197` |
-| EXCEPTION 块的底层是什么 | `BeginInternalSubTransaction` 压栈,`PG_CATCH` 里 `RollbackAndReleaseCurrentSubTransaction`,全不命中 `ReThrowError` | `pl_exec.c:1790`、`pl_exec.c:1855`、`pl_exec.c:1939` |
-| 同进程两个事务会怎样 | 锁表答「已持有」,内层越过外层锁,隔离性破产 | `lock.c:933-944` |
-| 自治事务今天怎么做 | dblink 回环:libpq 连接 → postmaster fork 新 backend → 标准事务栈独立提交 | `dblink.c:396-404`、`dblink.c:779-782` |
-| 过程里 COMMIT 是不是自治 | 不是:先了结当前事务再开下一个,顺序事务 | `spi.c:281-285` |
-| backend 为什么适合 | ERROR → `AbortCurrentTransaction` → `FlushErrorState` → 会话继续;取消/超时设施齐全 | `postgres.c:4454-4460`、`postgres.c:4479-4484` |
-| bg worker 为什么不适合 | ERROR → `proc_exit(1)` → postmaster 重启 → 崩溃循环;并行 worker 事务控制是 FATAL | `bgworker.c:800-811`、`xact.c:4177-4185` |
-| worker 要独立提交的正路 | 顺序事务:提交即释放全部锁,开下一个事务 | `autovacuum.c:2251-2257` |
+| 为什么同进程做不了自治事务 | 事务身份只有一套:`CurrentTransactionState` 单指针、`CurrentResourceOwner` 等全局单例、PGPROC 唯一顶层 XID 槽位 | `xact.c:CurrentTransactionState`、`resowner.h:CurrentResourceOwner`、`proc.h:xid` |
+| 子事务栈怎么进、怎么出 | 压栈走 `PushTransaction`(填 parent,拨单指针);RELEASE 走 `CommitSubTransaction` + `PopTransaction`;出错走 `RollbackAndReleaseCurrentSubTransaction` | `xact.c:PushTransaction`、`xact.c:CommitSubTransaction`、`xact.c:RollbackAndReleaseCurrentSubTransaction` |
+| 子事务与自治差在哪 | 子事务提交不写 CLOG,状态随顶层事务整树原子落;锁移交父事务 | `CommitSubTransaction` |
+| EXCEPTION 块的底层是什么 | `BeginInternalSubTransaction` 压栈,`PG_CATCH` 里 `RollbackAndReleaseCurrentSubTransaction`,全不命中 `ReThrowError` | `pl_exec.c:exec_stmt_block` |
+| 同进程两个事务会怎样 | 锁表答「已持有」,内层越过外层锁,隔离性破产 | `lock.c:LockAcquireExtended` |
+| 自治事务今天怎么做 | dblink 回环:libpq 连接 → postmaster fork 新 backend → 标准事务栈独立提交 | `dblink.c:dblink_connect`、`dblink.c:dblink_send_query` |
+| 过程里 COMMIT 是不是自治 | 不是:先了结当前事务再开下一个,顺序事务 | `spi.c:_SPI_commit` |
+| backend 为什么适合 | ERROR → `AbortCurrentTransaction` → `FlushErrorState` → 会话继续;取消/超时设施齐全 | `postgres.c:PostgresMain` |
+| bg worker 为什么不适合 | ERROR → `proc_exit(1)` → postmaster 重启 → 崩溃循环;并行 worker 事务控制是 FATAL | `bgworker.c:BackgroundWorkerMain`、`xact.c:EndTransactionBlock` |
+| worker 要独立提交的正路 | 顺序事务:提交即释放全部锁,开下一个事务 | `autovacuum.c:do_autovacuum` |
 
 ---
 

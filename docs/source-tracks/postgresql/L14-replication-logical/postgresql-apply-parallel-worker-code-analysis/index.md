@@ -61,7 +61,7 @@ flowchart TB
 
 ## 二、文件结构划分
 
-源码 `applyparallelworker.c` 顶部注释（`src/backend/replication/logical/applyparallelworker.c:25-156`）揭示了文件骨架:
+源码 `applyparallelworker.c` 顶部注释（`src/backend/replication/logical/applyparallelworker.c`）揭示了文件骨架:
 
 ```mermaid
 flowchart TB
@@ -87,7 +87,7 @@ flowchart TB
 
 ## 三、模块级宏定义
 
-源码 `src/backend/replication/logical/applyparallelworker.c:175-210`:
+源码 `src/backend/replication/logical/applyparallelworker.c:PG_LOGICAL_APPLY_SHM_MAGIC`:
 
 ```c
 // 共享内存 magic(用于校验)
@@ -113,7 +113,7 @@ flowchart TB
 **关键设计决策**:
 
 | 宏 | 含义 | 设计意图 |
-|----|------|---------|
+| --- | --- | --- |
 | `DSM_QUEUE_SIZE = 16MB` | 数据队列 | **够装大多数 stream chunk**,溢出才走 spill 文件 |
 | `DSM_ERROR_QUEUE_SIZE = 16KB` | 错误队列 | **够发一个 ErrorResponse** 而不阻塞 |
 | `PARALLEL_APPLY_KEY_*` | DSM key 1/2/3 | 不像 parallel query 要担心和 plan_node_id 冲突 |
@@ -125,7 +125,7 @@ flowchart TB
 
 ### 4.1 `ParallelApplyWorkerShared`(DSM 中的共享数据)
 
-源码 `src/include/replication/worker_internal.h:138-183`:
+源码 `src/include/replication/worker_internal.h:ParallelApplyWorkerShared`:
 
 ```mermaid
 flowchart LR
@@ -141,7 +141,7 @@ flowchart LR
 **逐字段解读**:
 
 | 字段 | 类型 | 作用 | 访问者 |
-|------|------|------|--------|
+| --- | --- | --- | --- |
 | `mutex` | `slock_t` | 保护其他字段 | LA + PA |
 | `xid` | `TransactionId` | 当前 PA 处理的事务 | LA 写入,PA 读取 |
 | `xact_state` | `ParallelTransState` | **commit 顺序保证** | PA 写入,LA 读取 |
@@ -154,7 +154,7 @@ flowchart LR
 
 ### 4.2 `ParallelApplyWorkerInfo`(LA 端管理)
 
-源码 `src/include/replication/worker_internal.h:188-218`(节选):
+源码 `src/include/replication/worker_internal.h:ParallelApplyWorkerInfo`(节选):
 
 ```c
 typedef struct ParallelApplyWorkerInfo
@@ -174,7 +174,7 @@ typedef struct ParallelApplyWorkerInfo
 
 ### 4.3 两个枚举:状态机
 
-源码 `src/include/replication/worker_internal.h:103-132`:
+源码 `src/include/replication/worker_internal.h:ParallelTransState`:
 
 ```c
 typedef enum ParallelTransState
@@ -205,7 +205,7 @@ stateDiagram-v2
 
 ### 4.4 `ParallelApplyWorkerEntry`(哈希表)
 
-源码 `src/backend/replication/logical/applyparallelworker.c:215-219`:
+源码 `src/backend/replication/logical/applyparallelworker.c:ParallelApplyWorkerEntry`:
 
 ```c
 typedef struct ParallelApplyWorkerEntry
@@ -219,7 +219,7 @@ typedef struct ParallelApplyWorkerEntry
 
 ## 五、模块级全局状态(7 个)
 
-源码 `src/backend/replication/logical/applyparallelworker.c:220-256`:
+源码 `src/backend/replication/logical/applyparallelworker.c:ParallelApplyTxnHash`:
 
 ```mermaid
 flowchart TB
@@ -239,7 +239,7 @@ flowchart TB
 **逐个作用**:
 
 | 变量 | 类型 | 作用 | 在哪里用 |
-|------|------|------|---------|
+| --- | --- | --- | --- |
 | `ParallelApplyTxnHash` | `HTAB *` | xid → winfo 映射,O(1) 查找 PA | `pa_find_worker`、`pa_allocate_worker` |
 | `ParallelApplyWorkerPool` | `List *` | 已结束 PA 的 winfo,供下次复用 | `pa_find_worker`、`pa_free_worker` |
 | `MyParallelShared` | `ParallelApplyWorkerShared *` | **PA 端的关键指针**,指向自己 attach 的 DSM | `ParallelApplyWorkerMain` 入口初始化 |
@@ -256,7 +256,7 @@ flowchart TB
 ### 类别 1:DSM 与初始化(4 个)
 
 | 函数 | 行 | 作用 |
-|------|---|------|
+| --- | --- | --- |
 | `pa_can_start()` | L265 | PA 是否可以启动(检查 LA 状态) |
 | `pa_can_serialize_changes()` | L326 | 是否可以切换到 spill 模式 |
 | `pa_launch_parallel_worker()` | L404 | LA 端:启动一个 PA 子进程 |
@@ -265,7 +265,7 @@ flowchart TB
 ### 类别 2:Worker 分配与查找(4 个)
 
 | 函数 | 行 | 作用 |
-|------|---|------|
+| --- | --- | --- |
 | `pa_allocate_worker()` | L470 | 为某个 xid 分配 PA(池里取 or 新建) |
 | `pa_find_worker()` | L518 | 通过 xid 查找 PA winfo |
 | `pa_free_worker()` | L556 | 释放 PA(返回池 or 销毁) |
@@ -274,21 +274,21 @@ flowchart TB
 ### 类别 3:Worker 池管理(2 个)
 
 | 函数 | 行 | 作用 |
-|------|---|------|
+| --- | --- | --- |
 | `pa_detach_all_error_mq()` | L622 | detach 所有 PA 的错误队列 |
 | `pa_decr_and_wait_stream_block()` | L1607 | 减少计数 + 等下一批 chunk(关键!用了 lock_stream 机制) |
 
 ### 类别 4:Spool/Serialize 文件管理(2 个)
 
 | 函数 | 行 | 作用 |
-|------|---|------|
+| --- | --- | --- |
 | `pa_has_spooled_message_pending()` | L642 | 检查是否有 spool 文件待读 |
 | `pa_process_spooled_messages_if_required()` | L658 | 从 spool 文件读取剩余变更 |
 
 ### 类别 5:主循环与消息处理(5 个)
 
 | 函数 | 行 | 作用 |
-|------|---|------|
+| --- | --- | --- |
 | `ParallelApplyWorkerMain()` | L866 | **PA 进程入口** |
 | `ProcessParallelApplyMessage()` | L1017 | PA 处理从 shm_mq 来的消息 |
 | `ProcessParallelApplyMessages()` | L1079 | PA 循环取消息 |
@@ -298,7 +298,7 @@ flowchart TB
 ### 类别 6:Stream 协议相关(8 个)
 
 | 函数 | 行 | 作用 |
-|------|---|------|
+| --- | --- | --- |
 | `pa_switch_to_partial_serialize()` | L1227 | LA 切换到 spill 文件模式 |
 | `pa_send_data()` | L1162 | LA 往 shm_mq 发数据(10s 超时) |
 | `pa_wait_for_xact_finish()` | L1290 | LA 等 PA 完成事务 |
@@ -311,7 +311,7 @@ flowchart TB
 ### 类别 7:状态与子事务(3 个)
 
 | 函数 | 行 | 作用 |
-|------|---|------|
+| --- | --- | --- |
 | `pa_start_subtrans()` | L1378 | 开始一个子事务 |
 | `pa_reset_subtrans()` | L1418 | 重置子事务 |
 | `pa_savepoint_name()` | L1364 | 生成 subtransaction 的 savepoint 名 |
@@ -319,14 +319,14 @@ flowchart TB
 ### 类别 8:Fileset 状态(2 个)
 
 | 函数 | 行 | 作用 |
-|------|---|------|
+| --- | --- | --- |
 | `pa_get_fileset_state()` | L1534 | 读 fileset_state |
 | `pa_set_fileset_state()` | L1514 | 写 fileset_state |
 
 ### 类别 9:Lock Helper(4 个)
 
 | 函数 | 行 | 作用 |
-|------|---|------|
+| --- | --- | --- |
 | `pa_lock_stream()` | L1556 | stream 锁(用于死锁防护) |
 | `pa_unlock_stream()` | L1563 | 释放 stream 锁 |
 | `pa_lock_transaction()` | L1589 | xact 锁(用于 commit 顺序) |
@@ -338,7 +338,7 @@ flowchart TB
 
 ### 7.1 `ParallelApplyWorkerMain`——PA 进程入口
 
-源码 `src/backend/replication/logical/applyparallelworker.c:866`(节选)。下面是**示意**——省略号处是省略，不是源码原文；逐字版本请直接开 `src/backend/replication/logical/applyparallelworker.c:866`：
+源码 `ParallelApplyWorkerMain()`(节选)。下面是**示意**——省略号处是省略，不是源码原文；逐字版本请直接开 `src/backend/replication/logical/applyparallelworker.c:ParallelApplyWorkerMain`：
 
 ```c
 void
@@ -418,7 +418,7 @@ flowchart LR
 
 ### 7.2 `pa_launch_parallel_worker`——LA 启动 PA
 
-源码 `src/backend/replication/logical/applyparallelworker.c:404`(核心逻辑)。下面的代码块为**示意**，省略号代表被折叠的部分，并非源码原文：
+源码 `src/backend/replication/logical/applyparallelworker.c:pa_launch_parallel_worker`(核心逻辑)。下面的代码块为**示意**，省略号代表被折叠的部分，并非源码原文：
 
 ```c
 static ParallelApplyWorkerInfo *
@@ -494,9 +494,9 @@ sequenceDiagram
 
 ### 7.3 `pa_send_data`——LA 发送 stream chunk
 
-源码 `src/backend/replication/logical/applyparallelworker.c:1162`(核心逻辑)。
+源码 `src/backend/replication/logical/applyparallelworker.c:pa_send_data`(核心逻辑)。
 
-下面是**示意**——真实实现里没有 switch/case，而是 `for (;;)` + `WaitLatch` 重试循环，超时由 `SHM_SEND_TIMEOUT_MS`（`src/backend/replication/logical/applyparallelworker.c:1185`）判定：
+下面是**示意**——真实实现里没有 switch/case，而是 `for (;;)` + `WaitLatch` 重试循环，超时由 `SHM_SEND_TIMEOUT_MS`（`src/backend/replication/logical/applyparallelworker.c:SHM_SEND_TIMEOUT_MS`）判定：
 
 ```c
 bool
@@ -538,7 +538,7 @@ flowchart TB
 
 ### 7.4 `pa_decr_and_wait_stream_block`——PA 等下一批
 
-源码 `src/backend/replication/logical/applyparallelworker.c:1607`(这是 `lock_stream` 机制的核心):
+源码 `src/backend/replication/logical/applyparallelworker.c:pa_decr_and_wait_stream_block`(这是 `lock_stream` 机制的核心):
 
 ```c
 // src/backend/replication/logical/applyparallelworker.c:1606-1628
@@ -571,7 +571,7 @@ pa_decr_and_wait_stream_block(void)
 
 ### 7.5 `pa_wait_for_xact_finish`——LA 等 PA 完成事务
 
-源码 `src/backend/replication/logical/applyparallelworker.c:1290`:
+源码 `src/backend/replication/logical/applyparallelworker.c:pa_wait_for_xact_finish`:
 
 ```c
 // src/backend/replication/logical/applyparallelworker.c:1289-1306
@@ -628,21 +628,21 @@ flowchart TB
 源码 `worker.c` 引用 `applyparallelworker.c` 的 30+ 个位置(按重要性):
 
 | `worker.c` 行 | 调用的 pa_* 函数 | 作用 |
-|--------------|------------------|------|
-| `src/backend/replication/logical/worker.c:1533` | `pa_allocate_worker` | 为 xid 分配 PA |
-| `src/backend/replication/logical/worker.c:5248` | `pa_find_worker` | 路由决策（`get_transaction_apply_action`） |
-| `src/backend/replication/logical/worker.c:1568` | `pa_unlock_stream` | STREAM_START 后释放 |
-| `src/backend/replication/logical/worker.c:1609` | `pa_lock_transaction` | PA 拿 xact lock 持到事务结束 |
-| `src/backend/replication/logical/worker.c:1687` | `pa_lock_stream` | 拿 stream lock |
-| `src/backend/replication/logical/worker.c:1735` | `pa_decr_and_wait_stream_block` | 处理完一批等下一批 |
-| `src/backend/replication/logical/worker.c:1908` / `:1910` | `pa_unlock_stream` / `pa_lock_stream` | STREAM_ABORT 路径重调锁 |
-| `src/backend/replication/logical/worker.c:1986` | `pa_decr_and_wait_stream_block` | 同步路径 |
-| `src/backend/replication/logical/worker.c:2251` | `pa_unlock_transaction` | 处理 xact finish |
-| `src/backend/replication/logical/applyparallelworker.c:1290` | `pa_wait_for_xact_finish` | 阻塞等 PA 完成 |
+| --- | --- | --- |
+| `src/backend/replication/logical/worker.c:apply_handle_stream_start` | `pa_allocate_worker` | 为 xid 分配 PA |
+| `src/backend/replication/logical/worker.c:get_transaction_apply_action` | `pa_find_worker` | 路由决策（`get_transaction_apply_action`） |
+| `apply_handle_stream_start` | `pa_unlock_stream` | STREAM_START 后释放 |
+| `apply_handle_stream_start` | `pa_lock_transaction` | PA 拿 xact lock 持到事务结束 |
+| `src/backend/replication/logical/worker.c:apply_handle_stream_stop` | `pa_lock_stream` | 拿 stream lock |
+| 同上 | `pa_decr_and_wait_stream_block` | 处理完一批等下一批 |
+| `src/backend/replication/logical/worker.c:apply_handle_stream_abort` | `pa_unlock_stream` / `pa_lock_stream` | STREAM_ABORT 路径重调锁 |
+| 同上 | `pa_decr_and_wait_stream_block` | 同步路径 |
+| `src/backend/replication/logical/worker.c:apply_handle_stream_commit` | `pa_unlock_transaction` | 处理 xact finish |
+| `src/backend/replication/logical/applyparallelworker.c:pa_wait_for_xact_finish` | `pa_wait_for_xact_finish` | 阻塞等 PA 完成 |
 
 ### 8.3 `launcher.c` 的关键集成点
 
-源码 `src/backend/replication/logical/launcher.c:485`(PA 的 bgworker 入口):
+源码 `src/backend/replication/logical/launcher.c:logicalrep_worker_launch`(PA 的 bgworker 入口):
 
 ```c
 case WORKERTYPE_PARALLEL_APPLY:
@@ -654,7 +654,7 @@ case WORKERTYPE_PARALLEL_APPLY:
     break;
 ```
 
-源码 `src/backend/replication/logical/launcher.c:421-422`(并发限制):
+源码 `src/backend/replication/logical/launcher.c:logicalrep_worker_launch`(并发限制):
 
 ```c
 if (is_parallel_apply_worker &&
@@ -662,7 +662,7 @@ if (is_parallel_apply_worker &&
     continue;  // 超过上限,跳过启动
 ```
 
-源码 `src/backend/replication/logical/launcher.c:643`(PA 停止):
+源码 `src/backend/replication/logical/launcher.c:logicalrep_pa_worker_stop`(PA 停止):
 
 ```c
 void
@@ -676,7 +676,7 @@ logicalrep_pa_worker_stop(ParallelApplyWorkerInfo *winfo)
 
 源码 `worker_internal.h` 声明的所有 `pa_*` 函数原型:
 
-PG 18.7 原文(`src/include/replication/worker_internal.h:297-327`):
+PG 18.7 原文(`src/include/replication/worker_internal.h:pa_allocate_worker`):
 
 ```c
 // src/include/replication/worker_internal.h:297-327
@@ -749,7 +749,7 @@ extern void pa_xact_finish(ParallelApplyWorkerInfo *winfo, XLogRecPtr remote_lsn
 
 ### 8.5 PA / LA 的代码分支判断
 
-源码 `src/include/replication/worker_internal.h:329-351`(关键宏):
+源码 `src/include/replication/worker_internal.h:isParallelApplyWorker`(关键宏):
 
 ```c
 #define isParallelApplyWorker(worker)     ((worker)->in_use && (worker)->type == WORKERTYPE_PARALLEL_APPLY)
@@ -781,7 +781,7 @@ static inline bool am_parallel_apply_worker(void)
 	}
 ```
 
-> `am_leader_apply_worker` / `am_parallel_apply_worker` / `am_tablesync_worker` 三个判定宏定义在 `src/include/replication/worker_internal.h:334-351`，是 PA/LA 分支的基础。
+> `am_leader_apply_worker` / `am_parallel_apply_worker` / `am_tablesync_worker` 三个判定宏定义在 `src/include/replication/worker_internal.h:am_tablesync_worker`，是 PA/LA 分支的基础。
 
 ---
 
@@ -855,15 +855,15 @@ sequenceDiagram
 **关键调用标注对照表**:
 
 | 标注 | 位置 | 作用 |
-|------|------|------|
+| --- | --- | --- |
 | [1] | worker.c | LA 在 STREAM_START 路径前拿 Exclusive |
-| [2] | `src/backend/replication/logical/applyparallelworker.c:470` | 分配 PA(从池或新建) |
-| [3] | `src/backend/replication/logical/applyparallelworker.c:1556` | LA 释放 Exclusive,PA 可以拿 Share |
-| [4][5] | `src/backend/replication/logical/applyparallelworker.c:1607` | PA 锁立即释放,形成等待边 |
-| [6] | `src/backend/replication/logical/applyparallelworker.c:1162` | 数据通过 shm_mq 传递 |
-| [7] | `src/backend/replication/logical/applyparallelworker.c:1607` | PA 等下一批,lock_stream 路径 |
-| [8] | `src/backend/replication/logical/applyparallelworker.c:1290` | LA 等 PA 完成(commit 顺序) |
-| [9] | `src/backend/replication/logical/applyparallelworker.c:556` | PA 释放,可能进 worker pool |
+| [2] | `src/backend/replication/logical/applyparallelworker.c:pa_allocate_worker` | 分配 PA(从池或新建) |
+| [3] | `src/backend/replication/logical/applyparallelworker.c:pa_lock_stream` | LA 释放 Exclusive,PA 可以拿 Share |
+| [4][5] | `src/backend/replication/logical/applyparallelworker.c:pa_decr_and_wait_stream_block` | PA 锁立即释放,形成等待边 |
+| [6] | `src/backend/replication/logical/applyparallelworker.c:pa_send_data` | 数据通过 shm_mq 传递 |
+| [7] | `pa_decr_and_wait_stream_block` | PA 等下一批,lock_stream 路径 |
+| [8] | `src/backend/replication/logical/applyparallelworker.c:pa_wait_for_xact_finish` | LA 等 PA 完成(commit 顺序) |
+| [9] | `src/backend/replication/logical/applyparallelworker.c:pa_free_worker` | PA 释放,可能进 worker pool |
 
 ---
 
@@ -871,7 +871,7 @@ sequenceDiagram
 
 ### 10.1 为什么用独立 DSM(每 PA 一个)
 
-源码注释(`src/backend/replication/logical/applyparallelworker.c:46`):
+源码注释(`src/backend/replication/logical/applyparallelworker.c`):
 
 > "The leader apply worker will create a separate dynamic shared memory segment when each parallel apply worker starts. The reason for this design is that we cannot predict how many workers will be needed. It may be possible to allocate enough shared memory in one segment based on the maximum number of parallel apply workers (max_parallel_apply_workers_per_subscription), but this would waste memory if no process is actually started."
 
@@ -892,13 +892,13 @@ flowchart LR
 ```
 
 | 队列 | 方向 | 大小 | 设计意图 |
-|------|------|------|---------|
+| --- | --- | --- | --- |
 | `mq` | LA → PA | 16MB | **装大多数 chunk**,溢出才 spill |
 | `error_mq` | PA → LA | 16KB | **够发 ErrorResponse**,PA 出错立刻退出不阻塞 |
 
 ### 10.3 Worker Pool 的阈值
 
-源码 `src/backend/replication/logical/applyparallelworker.c:576-584`:
+源码 `src/backend/replication/logical/applyparallelworker.c:pa_free_worker`:
 
 ```c
 if (winfo->serialize_changes ||
@@ -915,7 +915,7 @@ if (winfo->serialize_changes ||
 
 ### 10.4 `serialize_changes` 标志的语义
 
-源码 `src/include/replication/worker_internal.h:204-209`:
+源码 `src/include/replication/worker_internal.h:ParallelApplyWorkerInfo`:
 
 ```c
 /*
@@ -938,53 +938,53 @@ bool serialize_changes;
 ### 11.1 文件级速查
 
 | 关注点 | 文件 | 行/函数 |
-|--------|------|---------|
-| **完整注释(必读)** | `src/backend/replication/logical/applyparallelworker.c:25` | **L25-156** |
-| `ParallelApplyWorkerShared` 结构 | `src/include/replication/worker_internal.h:138` | L138-183 |
-| `ParallelApplyWorkerInfo` 结构 | `src/include/replication/worker_internal.h:188` | L188-218 |
-| `ParallelTransState` 枚举 | `src/include/replication/worker_internal.h:103` | L103-108 |
-| `PartialFileSetState` 枚举 | `src/include/replication/worker_internal.h:126` | L126-132 |
-| 头文件 / 宏定义 | `src/backend/replication/logical/applyparallelworker.c:158` | L158-210 |
-| `ParallelApplyWorkerEntry` | `src/backend/replication/logical/applyparallelworker.c:215` | L215-219 |
-| 模块级状态变量 | `src/backend/replication/logical/applyparallelworker.c:220` | L220-256 |
-| 静态函数声明 | `src/backend/replication/logical/applyparallelworker.c:257` | L257-262 |
-| `pa_can_start` | `src/backend/replication/logical/applyparallelworker.c:265` | L265 |
-| `pa_setup_dsm` | `src/backend/replication/logical/applyparallelworker.c:327` | L327 |
-| `pa_launch_parallel_worker` | `src/backend/replication/logical/applyparallelworker.c:404` | L404 |
-| `pa_allocate_worker` | `src/backend/replication/logical/applyparallelworker.c:470` | L470 |
-| `pa_find_worker` | `src/backend/replication/logical/applyparallelworker.c:518` | L518 |
-| `pa_free_worker` | `src/backend/replication/logical/applyparallelworker.c:556` | L556 |
-| `pa_free_worker_info` | `src/backend/replication/logical/applyparallelworker.c:595` | L595 |
-| `pa_detach_all_error_mq` | `src/backend/replication/logical/applyparallelworker.c:622` | L622 |
-| `pa_decr_and_wait_stream_block` | `src/backend/replication/logical/applyparallelworker.c:1607` | L1607 |
-| `pa_has_spooled_message_pending` | `src/backend/replication/logical/applyparallelworker.c:642` | L642 |
-| `pa_process_spooled_messages_if_required` | `src/backend/replication/logical/applyparallelworker.c:658` | L658 |
-| `ParallelApplyWorkerMain` | `src/backend/replication/logical/applyparallelworker.c:866` | L866 |
-| `ParallelApplyWorkerHandleMessage` | `src/backend/replication/logical/applyparallelworker.c:1017` | L1017 |
-| `apply_handle_streamed_transaction` | `src/backend/replication/logical/applyparallelworker.c:1017` | L1017 |
-| `pa_fetch_stream_data` | `src/backend/replication/logical/applyparallelworker.c:1079` | L1079 |
-| `pa_process_streamed_message` | `src/backend/replication/logical/applyparallelworker.c:1079` | L1079 |
-| `pa_switch_to_partial_serialize` | `src/backend/replication/logical/applyparallelworker.c:1227` | L1227 |
-| `pa_try_to_fetch_from_stream` | `src/backend/replication/logical/applyparallelworker.c:1260` | L1260 |
-| `pa_wait_for_xact_finish` | `src/backend/replication/logical/applyparallelworker.c:1290` | L1290 |
-| `pa_xact_finish` | `src/backend/replication/logical/applyparallelworker.c:1634` | L1634 |
-| `pa_get_xact_state` | `src/backend/replication/logical/applyparallelworker.c:1335` | L1335 |
-| `pa_set_xact_state` | `src/backend/replication/logical/applyparallelworker.c:1323` | L1323 |
-| `pa_set_stream_apply_worker` | `src/backend/replication/logical/applyparallelworker.c:1350` | L1350 |
-| `pa_stream_abort` | `src/backend/replication/logical/applyparallelworker.c:1432` | L1432 |
-| `pa_start_subtrans` | `src/backend/replication/logical/applyparallelworker.c:1378` | L1378 |
-| `pa_reset_subtrans` | `src/backend/replication/logical/applyparallelworker.c:1418` | L1418 |
-| `pa_get_fileset_state` | `src/backend/replication/logical/applyparallelworker.c:1534` | L1534 |
-| `pa_set_fileset_state` | `src/backend/replication/logical/applyparallelworker.c:1514` | L1514 |
-| `pa_lock_stream` | `src/backend/replication/logical/applyparallelworker.c:1556` | L1556 |
-| `pa_unlock_stream` | `src/backend/replication/logical/applyparallelworker.c:1563` | L1563 |
-| `pa_lock_transaction` | `src/backend/replication/logical/applyparallelworker.c:1589` | L1589 |
-| `pa_unlock_transaction` | `src/backend/replication/logical/applyparallelworker.c:1596` | L1596 |
+| --- | --- | --- |
+| **完整注释(必读)** | `src/backend/replication/logical/applyparallelworker.c` | **L25-156** |
+| `ParallelApplyWorkerShared` 结构 | `src/include/replication/worker_internal.h:ParallelApplyWorkerShared` | L138-183 |
+| `ParallelApplyWorkerInfo` 结构 | `src/include/replication/worker_internal.h:ParallelApplyWorkerInfo` | L188-218 |
+| `ParallelTransState` 枚举 | `src/include/replication/worker_internal.h:ParallelTransState` | L103-108 |
+| `PartialFileSetState` 枚举 | `src/include/replication/worker_internal.h:PartialFileSetState` | L126-132 |
+| 头文件 / 宏定义 | `src/backend/replication/logical/applyparallelworker.c` | L158-210 |
+| `ParallelApplyWorkerEntry` | `src/backend/replication/logical/applyparallelworker.c:ParallelApplyWorkerEntry` | L215-219 |
+| 模块级状态变量 | `src/backend/replication/logical/applyparallelworker.c` | L220-256 |
+| 静态函数声明 | `src/backend/replication/logical/applyparallelworker.c:pa_free_worker_info` | L257-262 |
+| `pa_can_start` | `src/backend/replication/logical/applyparallelworker.c:pa_can_start` | L265 |
+| `pa_setup_dsm` | `src/backend/replication/logical/applyparallelworker.c:pa_setup_dsm` | L327 |
+| `pa_launch_parallel_worker` | `src/backend/replication/logical/applyparallelworker.c:pa_launch_parallel_worker` | L404 |
+| `pa_allocate_worker` | `src/backend/replication/logical/applyparallelworker.c:pa_allocate_worker` | L470 |
+| `pa_find_worker` | `src/backend/replication/logical/applyparallelworker.c:pa_find_worker` | L518 |
+| `pa_free_worker` | `src/backend/replication/logical/applyparallelworker.c:pa_free_worker` | L556 |
+| `pa_free_worker_info` | `pa_free_worker_info` | L595 |
+| `pa_detach_all_error_mq` | `src/backend/replication/logical/applyparallelworker.c:pa_detach_all_error_mq` | L622 |
+| `pa_decr_and_wait_stream_block` | `src/backend/replication/logical/applyparallelworker.c:pa_decr_and_wait_stream_block` | L1607 |
+| `pa_has_spooled_message_pending` | `src/backend/replication/logical/applyparallelworker.c:pa_has_spooled_message_pending` | L642 |
+| `pa_process_spooled_messages_if_required` | `src/backend/replication/logical/applyparallelworker.c:pa_process_spooled_messages_if_required` | L658 |
+| `ParallelApplyWorkerMain` | `src/backend/replication/logical/applyparallelworker.c:ParallelApplyWorkerMain` | L866 |
+| `ParallelApplyWorkerHandleMessage` | `src/backend/replication/logical/applyparallelworker.c:ProcessParallelApplyMessage` | L1017 |
+| `apply_handle_streamed_transaction` | 同上 | L1017 |
+| `pa_fetch_stream_data` | `src/backend/replication/logical/applyparallelworker.c:ProcessParallelApplyMessages` | L1079 |
+| `pa_process_streamed_message` | 同上 | L1079 |
+| `pa_switch_to_partial_serialize` | `src/backend/replication/logical/applyparallelworker.c:pa_switch_to_partial_serialize` | L1227 |
+| `pa_try_to_fetch_from_stream` | `src/backend/replication/logical/applyparallelworker.c:pa_wait_for_xact_state` | L1260 |
+| `pa_wait_for_xact_finish` | `src/backend/replication/logical/applyparallelworker.c:pa_wait_for_xact_finish` | L1290 |
+| `pa_xact_finish` | `src/backend/replication/logical/applyparallelworker.c:pa_xact_finish` | L1634 |
+| `pa_get_xact_state` | `src/backend/replication/logical/applyparallelworker.c:pa_get_xact_state` | L1335 |
+| `pa_set_xact_state` | `src/backend/replication/logical/applyparallelworker.c:pa_set_xact_state` | L1323 |
+| `pa_set_stream_apply_worker` | `src/backend/replication/logical/applyparallelworker.c:pa_set_stream_apply_worker` | L1350 |
+| `pa_stream_abort` | `src/backend/replication/logical/applyparallelworker.c:pa_stream_abort` | L1432 |
+| `pa_start_subtrans` | `src/backend/replication/logical/applyparallelworker.c:pa_start_subtrans` | L1378 |
+| `pa_reset_subtrans` | `src/backend/replication/logical/applyparallelworker.c:pa_reset_subtrans` | L1418 |
+| `pa_get_fileset_state` | `src/backend/replication/logical/applyparallelworker.c:pa_get_fileset_state` | L1534 |
+| `pa_set_fileset_state` | `src/backend/replication/logical/applyparallelworker.c:pa_set_fileset_state` | L1514 |
+| `pa_lock_stream` | `src/backend/replication/logical/applyparallelworker.c:pa_lock_stream` | L1556 |
+| `pa_unlock_stream` | `src/backend/replication/logical/applyparallelworker.c:pa_unlock_stream` | L1563 |
+| `pa_lock_transaction` | `src/backend/replication/logical/applyparallelworker.c:pa_lock_transaction` | L1589 |
+| `pa_unlock_transaction` | `src/backend/replication/logical/applyparallelworker.c:pa_unlock_transaction` | L1596 |
 
 ### 11.2 外部调用速查
 
 | 调用者 | 位置 | 调用内容 |
-|--------|------|---------|
+| --- | --- | --- |
 | `src/backend/replication/logical/worker.c` | L1533, L5248 | `pa_allocate_worker`、`pa_find_worker` |
 | `src/backend/replication/logical/worker.c` | L1568, L1908, L2251 | `pa_unlock_stream`、`pa_unlock_transaction` |
 | `src/backend/replication/logical/worker.c` | L1609, L1687, L1910 | `pa_lock_stream`、`pa_lock_transaction` |
@@ -997,7 +997,7 @@ bool serialize_changes;
 ### 11.3 关键依赖模块
 
 | 依赖 | 用途 |
-|------|------|
+| --- | --- |
 | `storage/dsm.c` | 动态共享内存 |
 | `storage/shm_toc.c` | 共享内存目录(TOC) |
 | `storage/lmgr/lmgr.c` | Lock Manager |

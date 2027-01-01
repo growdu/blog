@@ -28,15 +28,15 @@ description: "想象你是一家快递公司的调度总监。每天有几百万
 - 看懂 Babelfish T-SQL 的 `$PARTITION.PartitionFunction(col)` 是怎么借走 PostgreSQL 那套 bsearch 的。
 
 > 主要源码路径：
-> - `~/cwork/postgresql/src/include/catalog/pg_partitioned_table.h`
-> - `~/cwork/postgresql/src/include/partitioning/{partdefs,partbounds,partdesc}.h`
-> - `~/cwork/postgresql/src/include/utils/partcache.h`
-> - `~/cwork/postgresql/src/backend/catalog/partition.c`
-> - `~/cwork/postgresql/src/backend/partitioning/partbounds.c`
-> - `~/cwork/postgresql/src/backend/utils/adt/partitionfuncs.c`
-> - `~/cwork/postgresql/src/backend/executor/execPartition.c`
-> - `~/cwork/postgresql/src/backend/utils/cache/partcache.c`
-> - `~/cwork/postgresql/src/backend/partitioning/partdesc.c`
+> - `src/include/catalog/pg_partitioned_table.h`
+> - `src/include/partitioning/{partdefs,partbounds,partdesc}.h`
+> - `src/include/utils/partcache.h`
+> - `src/backend/catalog/partition.c`
+> - `src/backend/partitioning/partbounds.c`
+> - `src/backend/utils/adt/partitionfuncs.c`
+> - `src/backend/executor/execPartition.c`
+> - `src/backend/utils/cache/partcache.c`
+> - `src/backend/partitioning/partdesc.c`
 > - `~/cwork/babelfish_extensions/contrib/babelfishpg_tsql/src/pltsql_partition.c`
 
 ---
@@ -186,7 +186,7 @@ PartitionBoundSpec
   ]
 ```
 
-节点定义本身在 `src/include/nodes/parsenodes.h`（约 900–1010 行），关键枚举：
+节点定义本身在 `src/include/nodes/parsenodes.h:PartitionStrategy`，关键枚举：
 
 ```c
 typedef enum PartitionRangeDatumKind

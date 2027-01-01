@@ -55,7 +55,7 @@ FlashAttention 走 `vllm_flash_attn` 的 JIT / 预编译 kernel，Triton 走
    `CommonAttentionMetadata`，再让每个 group 的 builder 生成后端 metadata。
    forward 时 `Attention.forward` 通过 `forward_context` 按层名取回 metadata。
 
-建层时的选择只有几行（`attention.py:383-396`）：
+建层时的选择只有几行（`vllm/model_executor/layers/attention/attention.py:__init__`）：
 
 ```python
 # vllm/model_executor/layers/attention/attention.py:383-396
@@ -80,7 +80,7 @@ FlashAttention 走 `vllm_flash_attn` 的 JIT / 预编译 kernel，Triton 走
 是不是 sliding window。selector 还会从全局 `vllm_config` 补上 TP / DCP / PCP、
 spec-decode、KV connector 等信息。
 
-worker 侧分组在 `attn_utils.py:258-271`，key 是
+worker 侧分组在 `vllm/v1/worker/gpu/attn_utils.py:num_heads_q`，key 是
 `(后端类全名, KV cache spec, num_heads_q)`。同一个 KV cache group 里的层共享
 block table 和 slot mapping，这是 V1 把 metadata 做成 per-group 而不是 per-layer
 的原因。hybrid 模型用 `backend_per_kind` 在**建组阶段**按 KV cache 种类拆开。
@@ -89,40 +89,40 @@ block table 和 slot mapping，这是 V1 把 metadata 做成 per-group 而不是
 
 ### 8.3.1 注册表：枚举值是类路径
 
-`AttentionBackendEnum`（`registry.py:34`）的每个值都是**类的全限定路径字符串**，
+`AttentionBackendEnum`（`vllm/v1/attention/backends/registry.py:AttentionBackendEnum`）的每个值都是**类的全限定路径字符串**，
 例如 `FLASH_ATTN = "vllm.v1.attention.backends.flash_attn.FlashAttentionBackend"`。
 好处是**延迟导入**：枚举本身不 import torch 扩展，`get_class()` 才
 `resolve_obj_by_qualname(self.get_path())`。没装 FlashAttention 的机器上，
 枚举里仍有 `FLASH_ATTN`，只有去取类时才抛 `ImportError`。
 
 `_ATTN_OVERRIDES` 是第二层：`register_backend()` 可以把某个枚举指向另一个类，
-也可以动态注册新名字（`registry.py:362-432`）。`get_path()` 先查 override，
-再退回枚举值（`registry.py:225-233`）。第三方后端接进来走这条路，不改源码。
+也可以动态注册新名字（`vllm/v1/attention/backends/registry.py:register_backend`）。`get_path()` 先查 override，
+再退回枚举值（`vllm/v1/attention/backends/registry.py:get_path`）。第三方后端接进来走这条路，不改源码。
 
 ### 8.3.2 selector：收集信号，交给平台排序
 
-`get_attn_backend`（`selector.py:111`）做三件事：
+`get_attn_backend`（`vllm/v1/attention/selector.py:get_attn_backend`）做三件事：
 
 1. 把单层参数和全局配置合成 `AttentionSelectorConfig`（19 个字段，
-   `selector.py:25-44`）。
+   `vllm/v1/attention/selector.py:AttentionSelectorConfig`）。
 2. 如果配了 `attention_config.backend_per_kind`，按 `KVCacheSpecKind` 覆盖。
 3. 调 `_cached_get_attn_backend`，落到 `current_platform.get_attn_backend_cls`。
 
-第 2 步在 `selector.py:187-208`：`get_attn_spec_kind` 把一层映射成
+第 2 步在 `vllm/v1/attention/selector.py:get_attn_backend`：`get_attn_spec_kind` 把一层映射成
 `FULL_ATTENTION` / `SLIDING_WINDOW` / `MLA_ATTENTION` / `SLIDING_WINDOW_MLA` /
 `CROSS_ATTENTION` 等 kind，再用 `backend_per_kind.get(kind.value, backend)`
 覆盖全局值。一个模型如果一半层全注意力、一半层滑动窗口，就能给两类层配不同后端。
 
 ### 8.3.3 平台优先级：先问用户，再按硬件排
 
-CUDA 的 `get_attn_backend_cls`（`cuda.py:462`）：
+CUDA 的 `get_attn_backend_cls`（`cuda.py:get_attn_backend_cls`）：
 
 - 用户显式指定 `--attention-backend` 时，只校验这一个后端；不合法直接抛
   `ValueError`，不会偷偷换一个。
 - 没指定或 `auto` 时，取候选列表，逐个调 `validate_configuration`，合法的按
   优先级排序，取最小的那个。
 
-自动选择的候选顺序由 `_get_backend_priorities`（`cuda.py:82-180`）给出：
+自动选择的候选顺序由 `_get_backend_priorities`（`cuda.py:_get_backend_priorities`）给出：
 
 | 硬件 / 条件 | 候选顺序（从高到低） |
 | --- | --- |
@@ -136,11 +136,11 @@ SM90 默认 FlashAttention；一旦 `--attention-backend` 写死，优先级表�
 
 ## 8.4 AttentionBackend 接口
 
-`AttentionBackend`（`backend.py:57`）是只含类方法和类变量的抽象类，要回答
+`AttentionBackend`（`vllm/v1/attention/backend.py:AttentionBackend`）是只含类方法和类变量的抽象类，要回答
 三个身份问题（`get_name` / `get_impl_cls` / `get_builder_cls`）和一组能力问题
 （dtype、KV cache dtype、block size、head size、硬件能力）。
 
-前三个是抽象方法（`backend.py:89-102`）。后一组是**能力声明**，基类默认很宽松，
+前三个是抽象方法（`vllm/v1/attention/backend.py:get_supported_kernel_block_sizes_for_layers`）。后一组是**能力声明**，基类默认很宽松，
 具体后端覆盖：
 
 | 能力 | 基类默认 | FlashAttention | Triton |
@@ -159,30 +159,30 @@ SM90 默认 FlashAttention；一旦 `--attention-backend` 写死，优先级表�
 
 如果你拿旧笔记找 `get_kv_cache_shape`，这棵树里基类已经没有这个抽象方法了。
 `grep -rn "get_kv_cache_shape" vllm/` 只剩
-`vllm/v1/attention/backends/mla/flashinfer_mla_sparse_sm90.py:239` 一个局部实现。
+`vllm/v1/attention/backends/mla/flashinfer_mla_sparse_sm90.py:get_kv_cache_shape` 一个局部实现。
 V1 把形状拆成两部分：
 
-- **逻辑形状**由 `AttentionSpec` 描述（`vllm/v1/kv_cache_interface.py:455`）：
+- **逻辑形状**由 `AttentionSpec` 描述（`vllm/v1/kv_cache_interface.py:AttentionSpec`）：
   `num_kv_heads`、`head_size`、`head_size_v`、`dtype`、`block_size`、
   `kv_quant_mode`、`page_size_padded` 等。
-- **物理布局**由 `KVCacheLayout` 描述（`vllm/v1/kv_cache_layout.py:15-28`）。
+- **物理布局**由 `KVCacheLayout` 描述（`vllm/v1/kv_cache_layout.py:KVCacheLayout`）。
   逻辑轴固定是 `[L, B, H, N, C]`，每个枚举值是一组 stride permutation：
   `LBHNC`、`LBNHC`、`LHBNC`、`BLHNC`、`BLNHC`、`BHLNC`。
 
-后端只通过 `supported_kv_cache_layouts()` 表达偏好（`backend.py:392-395`），
+后端只通过 `supported_kv_cache_layouts()` 表达偏好（`vllm/v1/attention/backend.py:supported_kv_cache_layouts`），
 默认返回 `None`，表示“任何布局都能吃”。FlashAttention 和 Triton 都没覆盖它。
 
 对最常见的 NHD 布局，单层 KV cache 形状是
 `[num_blocks, num_kv_heads, block_size, 2 * head_size]`：K 和 V 在最后一维拼在
-一起。两个后端的 forward docstring 都这么写（`flash_attn.py:1303-1304`、
-`triton_attn.py:624-625`），forward 里再用 `transpose(1, 2)` 变成
+一起。两个后端的 forward docstring 都这么写（`vllm/v1/attention/backends/flash_attn.py:forward`、
+`triton_attn.py:forward`），forward 里再用 `transpose(1, 2)` 变成
 `[num_blocks, block_size, num_kv_heads, head_size]`。
 
 ## 8.5 AttentionMetadata 怎么从调度结果构造出来
 
-`AttentionMetadata` 基类是一个空类（`backend.py:402-403`），真正字段由每个后端
+`AttentionMetadata` 基类是一个空类（`vllm/v1/attention/backend.py:AttentionMetadata`），真正字段由每个后端
 自己的 dataclass 定义。共享的是 `CommonAttentionMetadata`
-（`backend.py:409-561`），核心字段：
+（`vllm/v1/attention/backend.py:CommonAttentionMetadata`），核心字段：
 
 ```python
 # vllm/v1/attention/backend.py:417-425
@@ -200,25 +200,25 @@ V1 把形状拆成两部分：
 `query_start_loc` 是 `[batch + 1]` 的前缀和：第 `i` 个请求的 query 在
 `query_start_loc[i]:query_start_loc[i+1]`。`seq_lens[i]` 是这个请求**已经算过**的
 token 数（包括本步 query），所以 `num_computed_tokens = seq_lens - query_lens`
-（`backend.py:500-505`）。prefill 和 decode 共用同一套字段，区别只在 query 长度。
-另外两个关键字段是 `block_table_tensor` 和 `slot_mapping`（`backend.py:434-435`）。
+（`vllm/v1/attention/backend.py:query_lens`）。prefill 和 decode 共用同一套字段，区别只在 query 长度。
+另外两个关键字段是 `block_table_tensor` 和 `slot_mapping`（`vllm/v1/attention/backend.py:block_table_tensor`）。
 
-`build_attn_metadata`（`attn_utils.py:464`）按 KV cache group 循环，每个 group 取
+`build_attn_metadata`（`vllm/v1/worker/gpu/attn_utils.py:build_attn_metadata`）按 KV cache group 循环，每个 group 取
 自己的 block table / slot mapping，拼一个 `CommonAttentionMetadata`
-（`attn_utils.py:540-561`），再交给 builder（`attn_utils.py:587-593`）：
+（`vllm/v1/worker/gpu/attn_utils.py:common_attn_metadata`），再交给 builder（`vllm/v1/worker/gpu/attn_utils.py:build_metadata`）：
 `attn_group.build_metadata(common_attn_metadata, ubatch_idx, ...)`。最后这个
 `dict[layer_name, metadata]` 放进 `forward_context.attn_metadata`。
 `Attention.forward` 里的 Python custom op 按 `layer_name` 取回
-（`attention.py:784-802`）。所以模型代码只写 `attn(query, key, value)`。
+（`vllm/model_executor/layers/attention/attention.py:get_attention_context`）。所以模型代码只写 `attn(query, key, value)`。
 
-`AttentionMetadataBuilder`（`backend.py:603`）还有两个和 CUDA graph 强相关的钩子：
+`AttentionMetadataBuilder`（`vllm/v1/attention/backend.py:AttentionMetadataBuilder`）还有两个和 CUDA graph 强相关的钩子：
 
 - `build_for_cudagraph_capture`：capture 时用。Triton builder 会把 `seq_lens`
   临时填成 1，避免按 `max_model_len` 跑一遍巨慢的 kernel
-  （`triton_attn.py:232-240`）。
+  （`triton_attn.py:build_for_cudagraph_capture`）。
 - `update_block_table`：只换 block table 和 slot mapping，复用其余 metadata
-  （`backend.py:723-735`）。FlashAttention builder 设了
-  `supports_update_block_table = True`（`flash_attn.py:720`）。
+  （`vllm/v1/attention/backend.py:update_block_table`）。FlashAttention builder 设了
+  `supports_update_block_table = True`（`vllm/v1/attention/backends/flash_attn.py:supports_update_block_table`）。
 
 ## 8.6 block table 与 slot mapping
 
@@ -236,28 +236,28 @@ token 数（包括本步 query），所以 `num_computed_tokens = seq_lens - que
 
 ### 8.6.2 BlockTables 的存储与更新
 
-`BlockTables`（`block_table.py:34`）每个 KV cache group 一张表，用
+`BlockTables`（`vllm/v1/worker/gpu/block_table.py:BlockTables`）每个 KV cache group 一张表，用
 `StagedWriteTensor` 包一层。写入先 stage，`apply_staged_writes()` 再统一刷进
 GPU；单 group 直接写，多 group 用一个 fused kernel 一次写完
-（`block_table.py:159-171`）。`append_block_ids`（`block_table.py:138-157`）只写
+（`vllm/v1/worker/gpu/block_table.py:apply_staged_writes`）。`append_block_ids`（`vllm/v1/worker/gpu/block_table.py:append_block_ids`）只写
 staging 区，不在 Python 里做 GPU 同步。
 
-`gather_block_tables`（`block_table.py:173-224`）用一个 Triton kernel 把本批请求
-的行 gather 到 `input_block_tables`（`block_table.py:210-223`）。
+`gather_block_tables`（`vllm/v1/worker/gpu/block_table.py:gather_block_tables`）用一个 Triton kernel 把本批请求
+的行 gather 到 `input_block_tables`（`vllm/v1/worker/gpu/block_table.py:input_block_tables`）。
 
 这里有个容易踩的坑：sliding window 请求的窗口起点之前，block 可能已被释放并
 复用；如果 kernel 仍按 tile 读到这些 block，masked 的 NaN 会顺着 softmax 传播
 到输出。所以给了 `num_computed_tokens` 时，gather 会把整段落在窗口外的表项替换
 成 null block。
 
-`compute_slot_mappings`（`block_table.py:247-278`）用一个 Triton kernel 同时处理
+`compute_slot_mappings`（`vllm/v1/worker/gpu/block_table.py:compute_slot_mappings`）用一个 Triton kernel 同时处理
 所有 group、所有请求；`PAD_SLOT_ID = -1`
-（`vllm/v1/attention/backends/utils.py:55`）。CUDA graph 的 padding token 拿到
+（`vllm/v1/attention/backends/utils.py:PAD_SLOT_ID`）。CUDA graph 的 padding token 拿到
 -1，写 cache 的 kernel 看到负数直接 `return`。
 
 ### 8.6.3 从 worker 到 kernel
 
-`model_runner.prepare_attn`（`model_runner.py:1698-1718`）先
+`model_runner.prepare_attn`（`vllm/v1/worker/gpu/model_runner.py:prepare_attn`）先
 `gather_block_tables`，再 `compute_slot_mappings`，把两组结果返回给
 `build_attn_metadata`。之后：
 
@@ -274,7 +274,7 @@ prepare_attn
 ```
 
 如果后端 kernel block size 比 KV cache manager 的 block size 小，
-`AttentionGroup.map_to_kernel_block_table`（`vllm/v1/worker/utils.py:373-388`）
+`AttentionGroup.map_to_kernel_block_table`（`vllm/v1/worker/utils.py:map_to_kernel_block_table`）
 会把每列展开成多个 kernel block。这是 packed KV cache / MLA 的兼容层，展开本身
 要跑一个 `torch.add`，不是零成本。
 
@@ -288,7 +288,7 @@ prefill 的特点是 `query_len > 1`，而且本步 K/V 通常也要写进 cache
 `impl.do_kv_cache_update` 用 slot mapping 把当前 chunk 的 K/V 散射进 paged cache；
 `impl.forward` 再拿 `key_cache` / `value_cache` / `block_table` 算 attention。
 
-调度在 `attention.py:592-610`：当
+调度在 `vllm/model_executor/layers/attention/attention.py:forward`：当
 `not self.attn_backend.forward_includes_kv_cache_update` 且没有 KV sharing 时，
 先调 `unified_kv_cache_update(key, value, self.layer_name)`，再把返回的
 `kv_cache_dummy_dep` 传给 `unified_attention_with_output`。
@@ -297,14 +297,14 @@ prefill 的特点是 `query_len > 1`，而且本步 K/V 通常也要写进 cache
 保证“写 cache”排在“读 cache”前面。没有它，编译器可能重排两个 custom op。
 
 FlashAttention 的写入就是一行 `reshape_and_cache_flash`
-（`flash_attn.py:1549-1558`）。写完以后，prefill 的 attention 和 decode 用的是
+（`vllm/v1/attention/backends/flash_attn.py:do_kv_cache_update`）。写完以后，prefill 的 attention 和 decode 用的是
 同一个 paged kernel：query 是当前 chunk，key/value 从 cache 里按 block table 读。
 prefix caching 命中的历史 block 和新写入的 block 在 kernel 眼里没有区别。
 
 Triton 侧是 `unified_attention`，prefill 走 2D grid：
 `(total_num_q_blocks, num_kv_heads)`，每个 program 处理一个 Q block 和一个 KV
 head；内部按 `TILE_SIZE` 循环 KV，`seq_offset // BLOCK_SIZE` 查 block table 得到
-physical block id，再用 stride 算 K/V 地址（`triton_unified_attention.py:571-626`）。
+physical block id，再用 stride 算 K/V 地址（`vllm/v1/attention/ops/triton_unified_attention.py:kernel_unified_attention`）。
 
 prefill 的 causal mask 由 `loop_hi` / `max_seq_prefix_len` 控制：当前 query 只能
 看到自己及之前的 KV。sliding window、softcap、sink、mm_prefix、R-SWA 都在 tile
@@ -320,12 +320,12 @@ decode 的 query 长度通常是 1；spec-decode 下是 `1 + num_speculative_tok
 
 FlashAttention 用 `max_query_len` 区分 Q 的 stage：`q_stage=1` 对应一行 Q
 （decode 或 spec 的一小段），`q_stage=2` 对应两行 Q tile。`FA4DenseAttentionKernel`
-的 `CompileKey` 带 `q_stage`（`flash_attn.py:104`），JIT 按这个 key 编译不同变体。
+的 `CompileKey` 带 `q_stage`（`vllm/v1/attention/backends/flash_attn.py:CompileKey`），JIT 按这个 key 编译不同变体。
 decode 的长 context 由 FA4 的 SplitKV 处理：KV 切成多个 split，各自算 partial
 softmax，再 combine。`max_num_splits` 只在 CUDA graph 下显式设置，因为 split
-的中间 buffer 会额外占显存（`flash_attn.py:952-965`）。
+的中间 buffer 会额外占显存（`vllm/v1/attention/backends/flash_attn.py:max_num_splits`）。
 
-最终 `block_table` 直接交给 `flash_attn_varlen_func`（`flash_attn.py:1496-1521`）：
+最终 `block_table` 直接交给 `flash_attn_varlen_func`（`vllm/v1/attention/backends/flash_attn.py:cu_seqlens_q`）：
 q/k/v、`cu_seqlens_q`、`seqused_k`、`max_seqlen_q`、`block_table` 和
 `scheduler_metadata` 一起传进去，`num_splits` 来自 metadata。
 
@@ -342,12 +342,12 @@ Triton decode 有两个选择：
   `num_par_softmax_segments` 段，每段算 partial softmax，最后 `reduce_segments`
   合并。
 
-选择条件在 `triton_unified_attention.py:1282-1300`。`seq_threshold_3D` 来自
-`MIN_LAUNCH_GRID_SIZE_2D // num_heads_kv`（`triton_attn.py:58,136`），也就是
+选择条件在 `vllm/v1/attention/ops/triton_unified_attention.py:unified_attention`。`seq_threshold_3D` 来自
+`MIN_LAUNCH_GRID_SIZE_2D // num_heads_kv`（`triton_attn.py:MIN_LAUNCH_GRID_SIZE_2D`），也就是
 “2D 至少要有 128 个 program 才不亏”。batch 小时 2D grid 填不满 SM，就用 3D
 把 context 切开制造更多并行；batch 大了以后 3D 的 partial buffer 和 combine
 反而成负担，于是回 2D。partial 结果由 `reduce_segments`
-（`triton_unified_attention.py:840`）合并。
+（`vllm/v1/attention/ops/triton_unified_attention.py:reduce_segments`）合并。
 
 ### 8.8.3 prefill 与 decode 的差异
 
@@ -393,23 +393,23 @@ FlashAttention / Triton 的主计算不走第 1 层，而走各自的外部 kern
 ```
 
 CUDA 实现在 `STABLE_TORCH_LIBRARY_IMPL(_C_cache_ops, CUDA, ops)`
-（`torch_bindings.cpp:1273`）里用 `ops.impl(..., TORCH_BOX(&...))` 逐个绑定，
+（`csrc/torch_bindings.cpp:STABLE_TORCH_LIBRARY_IMPL`）里用 `ops.impl(..., TORCH_BOX(&...))` 逐个绑定，
 例如 `reshape_and_cache_flash`。文件最后用
-`REGISTER_EXTENSION(_C_stable_libtorch)`（`torch_bindings.cpp:1303`）
+`REGISTER_EXTENSION(_C_stable_libtorch)`（`csrc/torch_bindings.cpp:REGISTER_EXTENSION`）
 生成 Python 扩展入口。平台初始化时 `import_kernels()` 负责 import
-（`vllm/platforms/cuda.py:283-292`）。import 成功后，
+（`vllm/platforms/cuda.py:import_kernels`）。import 成功后，
 `torch.ops._C_cache_ops` 就有 `reshape_and_cache_flash` 了。
-`vllm/_custom_ops.py` 再提供薄包装（`_custom_ops.py:2681-2700`），不让上层直接
+`vllm/_custom_ops.py` 再提供薄包装（`_custom_ops.py:reshape_and_cache_flash`），不让上层直接
 写 `torch.ops._C_cache_ops`。
 
-C++ 实现开头有一段值得读的注释（`csrc/cache_kernels.cu:924-945`）：V1 的 key
+C++ 实现开头有一段值得读的注释（`csrc/cache_kernels.cu:reshape_and_cache_flash`）：V1 的 key
 带 CUDA graph padding，`slot_mapping` 不带，所以写入 kernel 不能用
 `key.size(0)` 当 token 数，必须用 `slot_mapping.size(0)`。`slot_mapping` 里的 -1
 表示 padding，kernel 直接跳过。
 
 ### 8.9.3 Python custom op：给 torch.compile 看的边界
 
-`unified_kv_cache_update`（`attention.py:805`）按 `layer_name` 从
+`unified_kv_cache_update`（`vllm/model_executor/layers/attention/attention.py:unified_kv_cache_update`）按 `layer_name` 从
 `forward_context` 取 `attn_layer` / `kv_cache` / `slot_mapping`，再调
 `impl.do_kv_cache_update(...)`，最后返回一个空 tensor 作为依赖：
 
@@ -432,7 +432,7 @@ C++ 实现开头有一段值得读的注释（`csrc/cache_kernels.cu:924-945`）
     return key.new_empty(0)
 ```
 
-`unified_attention_with_output`（`attention.py:846-882`）同理，取回 metadata 后调
+`unified_attention_with_output`（`vllm/model_executor/layers/attention/attention.py:unified_kv_cache_update_fake`）同理，取回 metadata 后调
 `self.impl.forward(...)`，再用 `direct_register_custom_op` 注册成
 `torch.ops.vllm.unified_attention_with_output`。这两个 op 的参数里没有
 `attn_metadata` / `kv_cache`，它们来自 forward context；所以这些值必须在 op
@@ -454,14 +454,14 @@ CUDA V1 的主路径是：FlashAttention 的 `flash_attn_varlen_func` 和 Triton
 ### 8.10.1 显式指定：不合法就报错
 
 `--attention-backend` 写枚举名（大小写不敏感，`AttentionConfig` 会
-`value.upper()`，`vllm/config/attention.py:300-311`）。不满足当前配置时，
+`value.upper()`，`vllm/config/attention.py:AttentionConfig`）。不满足当前配置时，
 `get_attn_backend_cls` 直接抛 `ValueError`，不会静默降级。错误信息带
 `invalid_reasons`，例如 `['head_size not supported', 'kv_cache_dtype not supported']`。
 
 ### 8.10.2 自动选择：候选被排除是常态
 
 `get_valid_backends` 逐个调 `validate_configuration`，收集不合法原因
-（`cuda.py:419-459`）。常见排除条件：
+（`cuda.py:get_valid_backends`）。常见排除条件：
 
 | 条件 | 被排除的后端 | 结果 |
 | --- | --- | --- |
@@ -474,7 +474,7 @@ CUDA V1 的主路径是：FlashAttention 的 `flash_attn_varlen_func` 和 Triton
 | 开了 DCP / PCP 但后端不支持 | 对应后端 | 落到支持的后端 |
 | batch invariant 模式 | 不支持的后端 | selector 直接排除 |
 
-`--block-size` 有一个专门的 warning（`cuda.py:529-548`）：如果用户指定的 block
+`--block-size` 有一个专门的 warning（`cuda.py:get_attn_backend_cls`）：如果用户指定的 block
 size 把更高优先级的后端排除了，vLLM 会提示“你本可以用更快的后端，但 block
 size 约束把它排除了”。这是最容易被忽略的慢路径来源之一：**不是后端坏了，
 是用户给的约束让更快的后端不合法**。
@@ -483,17 +483,17 @@ size 约束把它排除了”。这是最容易被忽略的慢路径来源之一
 
 - **Triton decode 从 3D 回 2D。** batch 大了以后
   `num_seqs * cdiv(max_seqlen_q, BLOCK_Q) > seq_threshold_3D`，3D 的 partial
-  buffer 不划算，自动回 2D（`triton_unified_attention.py:1298`）。这是调度，
+  buffer 不划算，自动回 2D（`vllm/v1/attention/ops/triton_unified_attention.py:unified_attention`）。这是调度，
   不是故障。
 - **batch invariant 强制 2D。** `VLLM_BATCH_INVARIANT=1` 时 `use_3d` 为 False，
   decode 失去 Split-KV 并行。这是正确性优先的取舍。
 - **FlashAttention 2 的 CUDA graph 支持较弱。** FA3/FA4 builder 是
-  `AttentionCGSupport.ALWAYS`；FA2 是 `UNIFORM_BATCH`（`flash_attn.py:715-719`）。
+  `AttentionCGSupport.ALWAYS`；FA2 是 `UNIFORM_BATCH`（`vllm/v1/attention/backends/flash_attn.py:FlashAttentionMetadataBuilder`）。
   capture 模式要求 mixed prefill-decode 时，FA2 可能拿不到 full graph。
 - **kernel block size 被拆小。** packed KV cache 下后端可能要求比 manager 更小的
   block；`map_to_kernel_block_table` 要额外做一次列展开，这是兼容性成本。
 - **FlashInfer 在 SM100 non-causal 下被降到第二。** 不是不能用，而是它的
-  non-causal cutlass 路径已知有问题（`cuda.py:155-158`）。
+  non-causal cutlass 路径已知有问题（`cuda.py:_get_backend_priorities`）。
 
 ### 8.10.4 后端 override 是最后手段
 
@@ -537,22 +537,22 @@ segment buffer、FA 的 scheduler metadata）。公共逻辑只有一份。
 
 | 想看什么 | 去哪 |
 | --- | --- |
-| 后端枚举与类路径 / 覆盖入口 | `vllm/v1/attention/backends/registry.py:34` / `:362` |
-| selector 主入口 / 按 kind 覆盖 | `vllm/v1/attention/selector.py:111` / `:187` |
-| CUDA 平台优先级 / 最终选择 | `vllm/platforms/cuda.py:82` / `:462` |
-| 后端基类 / 配置校验 | `vllm/v1/attention/backend.py:57` / `:296` |
-| CommonAttentionMetadata / builder | `vllm/v1/attention/backend.py:409` / `:603` |
-| Attention 层建后端 / forward | `vllm/model_executor/layers/attention/attention.py:383` / `:537` |
-| KV cache 写入 / 计算 custom op | `vllm/model_executor/layers/attention/attention.py:805` / `:846` |
-| worker 建组 / 每步建 metadata | `vllm/v1/worker/gpu/attn_utils.py:200` / `:464` |
-| 每步准备 block table | `vllm/v1/worker/gpu/model_runner.py:1698` |
-| BlockTables / gather / slot mapping | `vllm/v1/worker/gpu/block_table.py:34` / `:173` / `:247` |
-| FlashAttention 后端 / forward / 写 cache | `vllm/v1/attention/backends/flash_attn.py:396` / `:1284` / `:1524` |
-| Triton 后端 / forward | `vllm/v1/attention/backends/triton_attn.py:315` / `:605` |
-| Triton unified kernel / block table 读取 | `vllm/v1/attention/ops/triton_unified_attention.py:990` / `:571` |
-| Triton Split-KV 合并 | `vllm/v1/attention/ops/triton_unified_attention.py:840` |
-| C++ 算子声明 / CUDA 绑定 / 扩展入口 | `csrc/torch_bindings.cpp:1077` / `:1273` / `:1303` |
-| cache 写入 kernel / Python 包装 | `csrc/cache_kernels.cu:924` / `vllm/_custom_ops.py:2681` |
+| 后端枚举与类路径 / 覆盖入口 | `vllm/v1/attention/backends/registry.py:AttentionBackendEnum` / `vllm/v1/attention/backends/registry.py:register_backend` |
+| selector 主入口 / 按 kind 覆盖 | `vllm/v1/attention/selector.py:get_attn_backend` / `vllm/v1/attention/selector.py:get_attn_spec_kind` |
+| CUDA 平台优先级 / 最终选择 | `vllm/platforms/cuda.py:_get_backend_priorities` / `vllm/platforms/cuda.py:get_attn_backend_cls` |
+| 后端基类 / 配置校验 | `vllm/v1/attention/backend.py:AttentionBackend` / `vllm/v1/attention/backend.py:validate_configuration` |
+| CommonAttentionMetadata / builder | `vllm/v1/attention/backend.py:CommonAttentionMetadata` / `vllm/v1/attention/backend.py:AttentionMetadataBuilder` |
+| Attention 层建后端 / forward | `vllm/model_executor/layers/attention/attention.py:__init__` / `vllm/model_executor/layers/attention/attention.py:forward` |
+| KV cache 写入 / 计算 custom op | `vllm/model_executor/layers/attention/attention.py:unified_kv_cache_update` / `vllm/model_executor/layers/attention/attention.py:unified_kv_cache_update_fake` |
+| worker 建组 / 每步建 metadata | `vllm/v1/worker/gpu/attn_utils.py:init_attn_backend` / `vllm/v1/worker/gpu/attn_utils.py:build_attn_metadata` |
+| 每步准备 block table | `vllm/v1/worker/gpu/model_runner.py:prepare_attn` |
+| BlockTables / gather / slot mapping | `vllm/v1/worker/gpu/block_table.py:BlockTables` / `vllm/v1/worker/gpu/block_table.py:gather_block_tables` / `vllm/v1/worker/gpu/block_table.py:compute_slot_mappings` |
+| FlashAttention 后端 / forward / 写 cache | `vllm/v1/attention/backends/flash_attn.py:FlashAttentionBackend` / `vllm/v1/attention/backends/flash_attn.py:forward` / `vllm/v1/attention/backends/flash_attn.py:do_kv_cache_update` |
+| Triton 后端 / forward | `vllm/v1/attention/backends/triton_attn.py:TritonAttentionBackend` / `vllm/v1/attention/backends/triton_attn.py:forward` |
+| Triton unified kernel / block table 读取 | `vllm/v1/attention/ops/triton_unified_attention.py:unified_attention` / `vllm/v1/attention/ops/triton_unified_attention.py:kernel_unified_attention` |
+| Triton Split-KV 合并 | `vllm/v1/attention/ops/triton_unified_attention.py:reduce_segments` |
+| C++ 算子声明 / CUDA 绑定 / 扩展入口 | `csrc/torch_bindings.cpp:STABLE_TORCH_LIBRARY_FRAGMENT` / `csrc/torch_bindings.cpp:STABLE_TORCH_LIBRARY_IMPL` / `csrc/torch_bindings.cpp:REGISTER_EXTENSION` |
+| cache 写入 kernel / Python 包装 | `csrc/cache_kernels.cu:reshape_and_cache_flash` / `vllm/_custom_ops.py:reshape_and_cache_flash` |
 
 ### 8.12.2 三条验证命令
 

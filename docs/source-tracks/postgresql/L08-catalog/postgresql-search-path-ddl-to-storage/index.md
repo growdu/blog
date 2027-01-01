@@ -53,7 +53,7 @@ qualified_name:
 
 `indirection` 是点号链：一个点就是 `schema.rel`，两个点就是 `db.schema.rel`。
 两种形态都收敛到 `makeRangeVar*`，产出 `RangeVar`
-（文法定义在 `src/backend/parser/gram.y:17309`，`makeRangeVar` 的三个参数
+（文法定义在 `src/backend/parser/gram.y`，`makeRangeVar` 的三个参数
 分别是 catalog、schema、对象名）：
 
 ```c
@@ -87,7 +87,7 @@ typedef struct RangeVar
 
 `CREATE TABLE` 的产生式把 `RangeVar` 装进 `CreateStmt`，
 顺手把 `CREATE TEMP TABLE` 里的 TEMP 折进 `relpersistence` 字段
-（`src/backend/parser/gram.y:3612-3630`）：
+（`src/backend/parser/gram.y:makeNode`）：
 
 ```c
 // src/backend/parser/gram.y:3612-3630
@@ -143,7 +143,7 @@ flowchart LR
 **不做** DML 那套「parse analysis → planner」的流水线。
 
 `transformStmt()` 的 switch 只处理可优化的语句
-（`src/backend/parser/analyze.c:346-410` 的那些 case），
+（`src/backend/parser/analyze.c:transformStmt` 的那些 case），
 utility 语句落到 default 分支，被原样包进一条 `CMD_UTILITY` 的 Query。
 
 名字解析要访问系统目录、要查 ACL、还可能顺手创建临时 schema——
@@ -164,7 +164,7 @@ utility 语句落到 default 分支，被原样包进一条 `CMD_UTILITY` 的 Qu
 												queryString);
 ```
 
-`transformCreateStmt()`（`src/backend/parser/parse_utilcmd.c:164`）
+`transformCreateStmt()`（`src/backend/parser/parse_utilcmd.c:transformCreateStmt`）
 做的第一件事就是解析创建位置：
 
 ```c
@@ -214,7 +214,7 @@ sequenceDiagram
 ### 3.1 GUC 只是文本，赋值钩子只做一件事
 
 `search_path` 在 GUC 表里的定义
-（`src/backend/utils/misc/guc_tables.c:4517-4525`）：
+（`src/backend/utils/misc/guc_tables.c:ConfigureNamesString`）：
 
 ```c
 // src/backend/utils/misc/guc_tables.c:4516-4525
@@ -260,7 +260,7 @@ assign_search_path(const char *newval, void *extra)
 ### 3.2 recomputeNamespacePath：一代缓存
 
 计算入口是 `recomputeNamespacePath()`
-（`src/backend/catalog/namespace.c:4315-4355`）：
+（`src/backend/catalog/namespace.c:recomputeNamespacePath`）：
 
 ```c
 // src/backend/catalog/namespace.c:4315-4367
@@ -332,7 +332,7 @@ recomputeNamespacePath(void)
 ### 3.3 文本变 OID：三个特例分支
 
 `preprocessNamespacePath()` 把路径文本拆成名字列表再逐个换 OID
-（`src/backend/catalog/namespace.c:4110` 起）。三个分支里，
+（`src/backend/catalog/namespace.c:preprocessNamespacePath` 起）。三个分支里，
 两个是字符串特例——`$user` 和 `pg_temp` 在 `pg_namespace`
 里并不叫这两个名字：
 
@@ -389,7 +389,7 @@ recomputeNamespacePath(void)
 ### 3.4 finalNamespacePath：去重、前插、记下创建位
 
 显式列表加工完，`finalNamespacePath()`
-（`src/backend/catalog/namespace.c:4214-4257`）做最后一道整形：
+（`src/backend/catalog/namespace.c:finalNamespacePath`）做最后一道整形：
 
 ```c
 // src/backend/catalog/namespace.c:4214-4253
@@ -445,7 +445,7 @@ finalNamespacePath(List *oidlist, Oid *firstNS)
 
 `pg_catalog`、`pg_toast`、`public` 三个 schema 不是运行时创建的，
 initdb 引导数据里就写死了 OID
-（`src/include/catalog/pg_namespace.dat:15-24`）：
+（`src/include/catalog/pg_namespace.dat`）：
 
 ```c
 // src/include/catalog/pg_namespace.dat:15-24
@@ -462,21 +462,21 @@ initdb 引导数据里就写死了 OID
 ```
 
 `pg_namespace` 的行结构本身只有四列
-（`src/include/catalog/pg_namespace.h:35-45`）：`oid`、`nspname`、
+（`src/include/catalog/pg_namespace.h:CATALOG`）：`oid`、`nspname`、
 `nspowner`、`nspacl`。
 
 名字到 OID 的换算走 `NAMESPACENAME` 这个 syscache
-（`src/include/catalog/pg_namespace.h:62-64` 的 `MAKE_SYSCACHE`，
+（`src/include/catalog/pg_namespace.h:NamespaceCreate` 的 `MAKE_SYSCACHE`，
 底层是 `pg_namespace_nspname_index` 唯一索引）。
 
 ### 3.5 目录一变，缓存就作废
 
 `InitializeSearchPath()` 在后端起来时注册四个 syscache 回调
-（`src/backend/catalog/namespace.c:4790-4807`）：
+（`src/backend/catalog/namespace.c:InitializeSearchPath`）：
 `NAMESPACEOID`、`AUTHOID`、`AUTHMEMROLEMEM`、`DATABASEOID`。
 
 任何一个触发，回调只做一件事
-（`src/backend/catalog/namespace.c:4819-4832`）：
+（`src/backend/catalog/namespace.c:InvalidationCallback`）：
 
 ```c
 // src/backend/catalog/namespace.c:4820-4829
@@ -521,7 +521,7 @@ flowchart TB
 
 拿一张就绪的 OID 列表，`CREATE TABLE` 怎么选 schema？
 `RangeVarGetCreationNamespace()`
-（`src/backend/catalog/namespace.c:653-710`）给出了全部规则：
+（`src/backend/catalog/namespace.c:RangeVarGetCreationNamespace`）给出了全部规则：
 
 ```c
 // src/backend/catalog/namespace.c:653-710
@@ -608,11 +608,11 @@ schema——未限定名的 `CREATE TABLE` 会悄悄变成临时表，
 这是注释里「nominally wrong if temp_missing」承认的既定行为。
 
 `no schema has been selected to create in` 这个经典报错就出自
-`src/backend/catalog/namespace.c:704`：显式列表为空
+`src/backend/catalog/namespace.c:RangeVarGetCreationNamespace`：显式列表为空
 （全部被 ACL 过滤掉）时，`firstNS` 是 `InvalidOid`。
 
 权限检查不在这一层。`RangeVarGetAndCheckCreationNamespace()`
-（`src/backend/catalog/namespace.c:739` 起）在拿到候选之后
+（`src/backend/catalog/namespace.c:RangeVarGetAndCheckCreationNamespace` 起）在拿到候选之后
 做 `ACL_CREATE` 检查并加锁：
 
 ```c
@@ -652,10 +652,10 @@ schema 或建同名表），整个查找重新来一遍，直到「答案稳定�
 
 同时它已经替上层查好了 `existing_relid`——`transformCreateStmt` 拿它
 实现 `IF NOT EXISTS`（同名表存在时发 NOTICE 并返回空清单，
-`src/backend/parser/parse_utilcmd.c:192-205`）。
+`src/backend/parser/parse_utilcmd.c:transformCreateStmt`）。
 
 入口处又把 `RangeVarGetAndCheckCreationNamespace()` 跑了一遍
-（`src/backend/commands/tablecmds.c:842-843`）。重复解析不是浪费：
+（`src/backend/commands/tablecmds.c:DefineRelation`）。重复解析不是浪费：
 第二次解析发生在列定义、继承、分区都展开完之后，此时再锁一次
 namespace、再校验一遍 persistence，中间这条 DDL 可能等过锁。
 
@@ -690,8 +690,8 @@ flowchart LR
 
 同一份路径，另一套策略管查找。`ALTER TABLE orders ...`、
 `DROP TABLE orders`、`SELECT * FROM orders` 里的未限定名走
-`RangeVarGetRelidExtended()`（`src/backend/catalog/namespace.c:441`），
-它的三分支在 `src/backend/catalog/namespace.c:525-540`：
+`RangeVarGetRelidExtended()`（`src/backend/catalog/namespace.c:RangeVarGetRelidExtended`），
+它的三分支在 `RangeVarGetRelidExtended()`：
 
 ```c
 // src/backend/catalog/namespace.c:525-540
@@ -714,7 +714,7 @@ flowchart LR
 ```
 
 未限定名的查找在 `RelnameGetRelid()`
-（`src/backend/catalog/namespace.c:884-902`）：
+（`src/backend/catalog/namespace.c:RelnameGetRelid`）：
 
 ```c
 // src/backend/catalog/namespace.c:884-903
@@ -742,7 +742,7 @@ RelnameGetRelid(const char *relname)
 
 循环体短得像伪代码：沿 `activeSearchPath` 逐个 schema 问
 「这个 schema 里有没有叫这个名字的关系」，第一个命中即返回。
-底层是一次 syscache 查询（`src/backend/utils/cache/lsyscache.c:2187-2194`）：
+底层是一次 syscache 查询（`src/backend/utils/cache/lsyscache.c:get_relname_relid`）：
 
 ```c
 // src/backend/utils/cache/lsyscache.c:2186-2192
@@ -756,7 +756,7 @@ get_relname_relid(const char *relname, Oid relnamespace)
 ```
 
 `RELNAMENSP` 的底层索引就是 `pg_class` 上的
-`(relname, relnamespace)` 唯一索引（`src/include/catalog/pg_class.h:159-164`）：
+`(relname, relnamespace)` 唯一索引（`src/include/catalog/pg_class.h:DECLARE_UNIQUE_INDEX`）：
 
 ```c
 // src/include/catalog/pg_class.h:158-163
@@ -774,7 +774,7 @@ MAKE_SYSCACHE(RELNAMENSP, pg_class_relname_nsp_index, 128);
 
 两套策略放在一起对照：
 
-| | 查找（ALTER/DROP/SELECT） | 创建（CREATE） |
+|  | 查找（ALTER/DROP/SELECT） | 创建（CREATE） |
 | --- | --- | --- |
 | 候选集 | `activeSearchPath`（含隐式前插的 pg_catalog/temp） | 显式列表（`firstNS`） |
 | 挑选规则 | 第一个**存在同名对象**的 schema | 第一个 schema，之后查 ACL_CREATE |
@@ -782,7 +782,7 @@ MAKE_SYSCACHE(RELNAMENSP, pg_class_relname_nsp_index, 128);
 | 显式限定 | `LookupExplicitNamespace` 查 USAGE 后精确找 | 只要求 schema 存在 |
 
 另一个细节：查找分支里显式限定名先过 `LookupExplicitNamespace()`
-（`src/backend/catalog/namespace.c:3388`），它要求当前角色对目标 schema
+（`src/backend/catalog/namespace.c:LookupExplicitNamespace`），它要求当前角色对目标 schema
 有 USAGE 权限。
 
 创建分支显式限定名却「不查 USAGE」——注释原话是
@@ -812,12 +812,12 @@ sequenceDiagram
 ## 六、解析结果进目录：pg_class 行的诞生
 
 `namespaceid` 拿到手，一路传到 `heap_create_with_catalog()`
-（`src/backend/catalog/heap.c:1432`，调用点
-`src/backend/commands/tablecmds.c:1077`）。这个函数把
+（`src/backend/catalog/heap.c:heap_create_with_catalog`，调用点
+`src/backend/commands/tablecmds.c:DefineRelation`）。这个函数把
 「schema 答案」写成三样东西：一行 `pg_class` 元组、
 一行 `pg_type` 元组、一组磁盘文件。
 
-先做名字冲突的终审（`src/backend/catalog/heap.c:1486-1490`）：
+先做名字冲突的终审（`src/backend/catalog/heap.c:heap_create_with_catalog`）：
 
 ```c
 // src/backend/catalog/heap.c:1486-1490
@@ -833,7 +833,7 @@ sequenceDiagram
 `RELNAMENSP` 索引。
 
 接着分配 OID。这里有个微妙的设计：表的 `pg_class` OID 直接
-当作物理文件名用（`src/backend/catalog/heap.c:1524-1528`）：
+当作物理文件名用（`src/backend/catalog/heap.c:heap_create_with_catalog`）：
 
 ```c
 // src/backend/catalog/heap.c:1524-1528
@@ -845,16 +845,16 @@ sequenceDiagram
 ```
 
 正常路径下走的是 `relid = GetNewRelFileNumber(reltablespace, pg_class_desc, relpersistence)`
-（`src/backend/catalog/heap.c:1577`，函数本体在 `src/backend/catalog/catalog.c:598`）。
+（`src/backend/catalog/heap.c:heap_create_with_catalog`，函数本体在 `src/backend/catalog/catalog.c:GetNewRelFileNumber`）。
 这个函数在挑号时同时避开 `pg_class` 已用 OID 与磁盘上已存在的文件名——
 它构造的 relpath 会真的去检查文件是否撞名。
 
-`heap_create()`（`src/backend/catalog/heap.c:288`）随后做两件事。
+`heap_create()`（`src/backend/catalog/heap.c:heap_create`）随后做两件事。
 
 第一件是 relcache 侧：`RelationBuildLocalRelation()`
-（`src/backend/catalog/heap.c:358-370`）把 `relnamespace` 等字段
+（`src/backend/catalog/heap.c:heap_create`）把 `relnamespace` 等字段
 写进内存里的 `rd_rel`——这份内存结构正是后面元组数据的来源。
-第二件是存储侧的 `create_storage` 分支（`src/backend/catalog/heap.c:385-395`）：
+第二件是存储侧的 `create_storage` 分支：
 
 ```c
 // src/backend/catalog/heap.c:385-395
@@ -873,7 +873,7 @@ sequenceDiagram
 
 普通堆表走 `table_relation_set_new_filelocator`（表的 AM 回调），
 最终都进 `RelationCreateStorage()`
-（`src/backend/catalog/storage.c:122-181`）：
+（`src/backend/catalog/storage.c:RelationCreateStorage`）：
 
 ```c
 // src/backend/catalog/storage.c:150-172
@@ -911,7 +911,7 @@ sequenceDiagram
    「DDL 事务性」在文件系统这一层就是这么兑现的。
 
 文件路径由 `GetRelationPath()` 拼出
-（`src/common/relpath.c:143`）：
+（`src/common/relpath.c:GetRelationPath`）：
 
 ```c
 // src/common/relpath.c:160-174
@@ -934,13 +934,13 @@ sequenceDiagram
 
 `base/<数据库 OID>/<relfilenumber>`——三段式路径。
 
-文件在 `mdcreate()`（`src/backend/storage/smgr/md.c:212`）里
-以 `O_CREAT | O_EXCL` 打开（`src/backend/storage/smgr/md.c:236-241`）。
+文件在 `mdcreate()`（`src/backend/storage/smgr/md.c:mdcreate`）里
+以 `O_CREAT | O_EXCL` 打开。
 O_EXCL 保证「同一个文件名不会被建两次」——这正是
 `GetNewRelFileNumber` 挑号时避开撞名的原因。
 
 元组侧，`InsertPgClassTuple()`
-（`src/backend/catalog/heap.c:1214-1298`）把 relcache 里那份
+（`src/backend/catalog/heap.c:AddNewRelationTuple`）把 relcache 里那份
 `rd_rel` 展开成 `pg_class` 的一行。与本文主题直接相关的一行是：
 
 ```c
@@ -976,7 +976,7 @@ InsertPgClassTuple(Relation pg_class_desc,
 `rd_rel->relnamespace` 是 `RelationBuildLocalRelation` 塞进去的那个 OID，
 `values[Anum_pg_class_relnamespace - 1]` 把它装进元组。
 `pg_class` 的列定义里这个字段的注释恰如其分
-（`src/include/catalog/pg_class.h:40-41`）：
+（`src/include/catalog/pg_class.h:CATALOG`）：
 
 ```c
 // src/include/catalog/pg_class.h:40-41
@@ -985,7 +985,7 @@ InsertPgClassTuple(Relation pg_class_desc,
 ```
 
 元组成形后走目录写入的统一入口 `CatalogTupleInsert()`
-（`src/backend/catalog/indexing.c:232-252`）：
+（`src/backend/catalog/indexing.c:CatalogTupleInsert`）：
 
 ```c
 // src/backend/catalog/indexing.c:221-245
@@ -1050,13 +1050,13 @@ flowchart LR
 ## 七、最终存储：一行元组、一页、一个文件、一条 WAL
 
 `simple_heap_insert` 落到 `heap_insert()`
-（`src/backend/access/heap/heapam.c:2083`）。选页在
-`RelationGetBufferForTuple()`（`src/backend/access/heap/hio.c:505`）：
+（`src/backend/access/heap/heapam.c:heap_insert`）。选页在
+`RelationGetBufferForTuple()`（`src/backend/access/heap/hio.c:RelationGetBufferForTuple`）：
 新表没有任何页，`P_NEW` 分配第 0 块，缓冲区管理器发现文件是空的，
 调 `smgrextend` 把文件扩出一个 8KB 块。
 
 目录表插入随后进入 WAL 关键区
-（`src/backend/access/heap/heapam.c:2178-2205`）：
+（`src/backend/access/heap/heapam.c:heap_insert`）：
 
 ```c
 // src/backend/access/heap/heapam.c:2178-2206
@@ -1097,7 +1097,7 @@ flowchart LR
 页面的 LSN 更新为这条记录的位置。
 
 页与元组的物理形态由两个结构定死。页头
-（`src/include/storage/bufpage.h:159-172`）：
+（`src/include/storage/bufpage.h:PageHeaderData`）：
 
 ```c
 // src/include/storage/bufpage.h:159-172
@@ -1117,7 +1117,7 @@ typedef struct PageHeaderData
 } PageHeaderData;
 ```
 
-元组头（`src/include/access/htup_details.h:167-206`）：
+元组头（`src/include/access/htup_details.h:HeapTupleHeaderData`）：
 
 ```c
 // src/include/access/htup_details.h:167-205
@@ -1163,7 +1163,7 @@ struct HeapTupleHeaderData
 ```
 
 `t_xmin`/`t_xmax`/`t_cid` 藏在 `t_choice.t_heap` 里
-（`src/include/access/htup_details.h:124-129`）：
+（`src/include/access/htup_details.h:HeapTupleFields`）：
 这行 `pg_class` 元组和其他任何表的数据一样受 MVCC 管辖——
 它的可见性由插入事务的提交状态决定。
 
@@ -1215,9 +1215,9 @@ flowchart LR
 
 1. 临时 schema 按需创建。`search_path` 首项指向 `pg_temp`、
    且本会话还没用过临时表时，解析会触发 `NamespaceCreate()`
-   （`src/backend/catalog/pg_namespace.c:43` 起，
+   （`src/backend/catalog/pg_namespace.c:NamespaceCreate` 起，
    建行走的就是第六节的 `CatalogTupleInsert`，见
-   `src/backend/catalog/pg_namespace.c:96`）外加一次
+   `NamespaceCreate()`）外加一次
    `CommandCounterIncrement`。往原始树里塞副作用是解析层
    明确不做的事。
 2. 解析需要目录访问。`get_namespace_oid`、ACL 检查、
@@ -1231,7 +1231,7 @@ flowchart LR
    `CREATE TABLE orders` 在两个会话里解析结果可以不同，
    把解析绑在文本上反而是错的。这个性质在需要跨会话复现解析
    结果的场合（并行 worker、逻辑复制）被显式建模成
-   `SearchPathMatcher`（`src/backend/catalog/namespace.c:3832`
+   `SearchPathMatcher`（`src/backend/catalog/namespace.c:SetTempNamespaceState`
    的 `GetSearchPathMatcher`）——把 OID 列表连同
    `addTemp`/`addCatalog` 标志一起搬走。
 
@@ -1241,23 +1241,23 @@ flowchart LR
 
 | 想看什么 | 去哪 |
 | --- | --- |
-| 对象名的文法收敛 | `src/backend/parser/gram.y:17309`（`qualified_name`） |
-| `RangeVar` 结构 | `src/include/nodes/primnodes.h:72` |
-| utility 语句的延迟解析 | `src/backend/tcop/utility.c:1136`（`case T_CreateStmt`） |
-| 创建 namespace 的总入口 | `src/backend/parser/parse_utilcmd.c:164`（`transformCreateStmt`） |
-| `search_path` GUC 与默认值 | `src/backend/utils/misc/guc_tables.c:4517` |
-| `recomputeNamespacePath`：路径的惰性重算 | `src/backend/catalog/namespace.c:4315` |
-| `preprocessNamespacePath`：文本到 OID 的三个分支 | `src/backend/catalog/namespace.c:4110` |
-| `finalNamespacePath`：隐式前插与 `firstNS` | `src/backend/catalog/namespace.c:4214` |
-| `RangeVarGetCreationNamespace`：创建方向的选点 | `src/backend/catalog/namespace.c:654` |
-| `RangeVarGetAndCheckCreationNamespace`：权限与失效重试 | `src/backend/catalog/namespace.c:739` |
-| `RelnameGetRelid`：查找方向的选点 | `src/backend/catalog/namespace.c:885` |
-| `get_relname_relid`：名字+schema 查 OID | `src/backend/utils/cache/lsyscache.c:2187` |
-| `InsertPgClassTuple`：`pg_class` 行的落库 | `src/backend/catalog/heap.c:1214` |
-| `CatalogTupleInsert`：目录元组统一入口 | `src/backend/catalog/indexing.c:233` |
-| `RelationCreateStorage`：存储文件创建与回滚登记 | `src/backend/catalog/storage.c:122` |
-| `GetRelationPath`：文件路径三段式 | `src/common/relpath.c:143` |
-| `heap_insert`：元组进页与 WAL | `src/backend/access/heap/heapam.c:2083` |
+| 对象名的文法收敛 | `src/backend/parser/gram.y`（`qualified_name`） |
+| `RangeVar` 结构 | `src/include/nodes/primnodes.h:RangeVar` |
+| utility 语句的延迟解析 | `src/backend/tcop/utility.c:ProcessUtilitySlow`（`case T_CreateStmt`） |
+| 创建 namespace 的总入口 | `src/backend/parser/parse_utilcmd.c:transformCreateStmt`（`transformCreateStmt`） |
+| `search_path` GUC 与默认值 | `src/backend/utils/misc/guc_tables.c:ConfigureNamesString` |
+| `recomputeNamespacePath`：路径的惰性重算 | `src/backend/catalog/namespace.c:recomputeNamespacePath` |
+| `preprocessNamespacePath`：文本到 OID 的三个分支 | `src/backend/catalog/namespace.c:preprocessNamespacePath` |
+| `finalNamespacePath`：隐式前插与 `firstNS` | `src/backend/catalog/namespace.c:finalNamespacePath` |
+| `RangeVarGetCreationNamespace`：创建方向的选点 | `src/backend/catalog/namespace.c:RangeVarGetCreationNamespace` |
+| `RangeVarGetAndCheckCreationNamespace`：权限与失效重试 | `src/backend/catalog/namespace.c:RangeVarGetAndCheckCreationNamespace` |
+| `RelnameGetRelid`：查找方向的选点 | `src/backend/catalog/namespace.c:RelnameGetRelid` |
+| `get_relname_relid`：名字+schema 查 OID | `src/backend/utils/cache/lsyscache.c:get_relname_relid` |
+| `InsertPgClassTuple`：`pg_class` 行的落库 | `src/backend/catalog/heap.c:InsertPgClassTuple` |
+| `CatalogTupleInsert`：目录元组统一入口 | `src/backend/catalog/indexing.c:CatalogTupleInsert` |
+| `RelationCreateStorage`：存储文件创建与回滚登记 | `src/backend/catalog/storage.c:RelationCreateStorage` |
+| `GetRelationPath`：文件路径三段式 | `src/common/relpath.c:GetRelationPath` |
+| `heap_insert`：元组进页与 WAL | `src/backend/access/heap/heapam.c:heap_insert` |
 
 下一篇顺着这条链往上走一层：其他后端怎么把 `pg_class` 那行元组
 读进自己的缓存、又靠什么失效广播保持一致。

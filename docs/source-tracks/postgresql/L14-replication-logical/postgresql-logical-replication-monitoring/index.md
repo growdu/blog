@@ -120,7 +120,7 @@ Publisher 端要回答的问题是 **"WAL 写到哪里、被谁消费、消费�
 
 ### 2.1 `pg_replication_slots` —— WAL 落点 + 保留位
 
-`pg_replication_slots` 同时是 catalog 表和 view，**字段集合不同**。视图的字段如下，源码 `~/cwork/postgresql/src/backend/catalog/system_views.sql:1019`：
+`pg_replication_slots` 同时是 catalog 表和 view，**字段集合不同**。视图的字段如下，源码 `src/backend/catalog/system_views.sql`：
 
 ```sql
 CREATE VIEW pg_replication_slots AS
@@ -167,7 +167,7 @@ CREATE VIEW pg_replication_slots AS
 
 ### 2.2 `pg_stat_replication` —— walsender 进程视角
 
-`pg_stat_replication` 在逻辑复制场景下展示的是 publisher 端的 **walsender 后台进程**，4 个 LSN + 3 个 lag，源码 `~/cwork/postgresql/src/backend/catalog/system_views.sql:906`：
+`pg_stat_replication` 在逻辑复制场景下展示的是 publisher 端的 **walsender 后台进程**，4 个 LSN + 3 个 lag，源码 `src/backend/catalog/system_views.sql`：
 
 ```sql
 CREATE VIEW pg_stat_replication AS
@@ -183,11 +183,11 @@ CREATE VIEW pg_stat_replication AS
         LEFT JOIN pg_authid AS U ON (S.usesysid = U.oid);
 ```
 
-底层 SRF 在 `~/cwork/postgresql/src/backend/replication/walsender.c:3923` 的 `pg_stat_get_wal_senders()`，对每个 `WalSndCtl->walsnds[i]` 读 4 个共享内存 LSN：
+底层 SRF 在 `src/backend/replication/walsender.c:pg_stat_get_wal_senders` 的 `pg_stat_get_wal_senders()`，对每个 `WalSndCtl->walsnds[i]` 读 4 个共享内存 LSN：
 
 | 字段 | 来源 | 含义 |
 | --- | --- | --- |
-| `sent_lsn` | `walsnd->sentPtr` (`walsender.c:3961`) | publisher 已发到 TCP 缓冲的下一条 LSN |
+| `sent_lsn` | `walsnd->sentPtr` (`walsender.c:WalSndGetStateString`) | publisher 已发到 TCP 缓冲的下一条 LSN |
 | `write_lsn` | `walsnd->write` | subscriber 端 `walreceiver` 已写到本地 OS page cache |
 | `flush_lsn` | `walsnd->flush` | subscriber 端已 fsync 到磁盘 |
 | `replay_lsn` | `walsnd->apply` | 接收方反馈的 apply 位置，具体语义取决于客户端 |
@@ -197,7 +197,7 @@ CREATE VIEW pg_stat_replication AS
 
 ### 2.3 `pg_stat_replication_slots` —— 出站插件的吞吐与 spill
 
-这张视图是 2018 年 logical decoding streaming 引入后新增的，**只统计 logical slot**（`WHERE r.datoid IS NOT NULL` 过滤掉 physical slot），源码 `~/cwork/postgresql/src/backend/catalog/system_views.sql:1045`：
+这张视图是 2018 年 logical decoding streaming 引入后新增的，**只统计 logical slot**（`WHERE r.datoid IS NOT NULL` 过滤掉 physical slot），源码 `src/backend/catalog/system_views.sql`：
 
 ```sql
 CREATE VIEW pg_stat_replication_slots AS
@@ -210,16 +210,16 @@ CREATE VIEW pg_stat_replication_slots AS
     WHERE r.datoid IS NOT NULL; -- excluding physical slots
 ```
 
-底层 SRF `pg_stat_get_replication_slot()` 在 `~/cwork/postgresql/src/backend/utils/adt/pgstatfuncs.c:2113`，从 `PgStat_StatReplSlotEntry` 拿数据。
+底层 SRF `pg_stat_get_replication_slot()` 在 `src/backend/utils/adt/pgstatfuncs.c:pg_stat_get_replication_slot`，从 `PgStat_StatReplSlotEntry` 拿数据。
 
 字段含义：
 
 | 字段 | 来源 | 含义 |
 | --- | --- | --- |
-| `spill_txns` / `spill_count` / `spill_bytes` | `reorderbuffer.c:4042` | 触发过 spill 的事务数、spill 次数、spill 字节（写盘后的） |
-| `stream_txns` / `stream_count` / `stream_bytes` | `reorderbuffer.c:4414` | 走 streaming 协议直接发到 apply worker 的事务 / 次数 / 字节 |
-| `total_txns` / `total_bytes` | `reorderbuffer.c:1470, 2626` | 解码事务数与字节数 |
-| `stats_reset` | `pgstatfuncs.c:2170` | 上次 `pg_stat_reset_replication_slot()` 时间 |
+| `spill_txns` / `spill_count` / `spill_bytes` | `reorderbuffer.c:ReorderBufferCheckMemoryLimit` | 触发过 spill 的事务数、spill 次数、spill 字节（写盘后的） |
+| `stream_txns` / `stream_count` / `stream_bytes` | `reorderbuffer.c:ReorderBufferCanStream` | 走 streaming 协议直接发到 apply worker 的事务 / 次数 / 字节 |
+| `total_txns` / `total_bytes` | `reorderbuffer.c:ReorderBufferIterTXNNext` / `reorderbuffer.c:ReorderBufferProcessTXN` | 解码事务数与字节数 |
+| `stats_reset` | `pgstatfuncs.c:pg_stat_get_replication_slot` | 上次 `pg_stat_reset_replication_slot()` 时间 |
 
 `spill_bytes + stream_bytes = total_bytes`。三者的**口径都在 publisher 端**，单位是**已解码且交付给 output 插件的字节**，不包含 publisher WAL 已生成但未解码部分（那部分用 `restart_lsn` 看）。
 
@@ -234,7 +234,7 @@ Subscriber 端要回答 **"worker 在哪张表、跑到哪条 LSN、错了多少
 
 ### 3.1 `pg_subscription` —— 订阅元数据 catalog
 
-`pg_subscription` 是 BKI catalog 表（共享），监控字段如 `subenabled`、`subslotname`、`subpublications` 等都在这。源码 `~/cwork/postgresql/src/backend/catalog/system_views.sql:1355`：
+`pg_subscription` 是 BKI catalog 表（共享），监控字段如 `subenabled`、`subslotname`、`subpublications` 等都在这。源码 `src/backend/catalog/system_views.sql`：
 
 ```sql
               subpasswordrequired, subrunasowner, subfailover,
@@ -248,7 +248,7 @@ Subscriber 端要回答 **"worker 在哪张表、跑到哪条 LSN、错了多少
 
 这是 subscriber 端最重要的 catalog 表——**每一张订阅关系 = 一行**，存的是表的同步状态机 `srsubstate`。详见同系列 [表的生命周期](../../L08-catalog/postgresql-logical-replication-tables-lifecycle/index.html) §二。
 
-目录里的五种状态如下。c 和 w 仅用于进程通信，见 `src/include/catalog/pg_subscription_rel.h:71`。
+目录里的五种状态如下。c 和 w 仅用于进程通信，见 `src/include/catalog/pg_subscription_rel.h:SUBREL_STATE_UNKNOWN`。
 
 | 状态 | 含义 | 监控语义 |
 | --- | --- | --- |
@@ -263,7 +263,7 @@ Subscriber 端要回答 **"worker 在哪张表、跑到哪条 LSN、错了多少
 
 ### 3.3 `pg_stat_subscription` —— worker 实时水位
 
-这是 **worker 视角**，不是表视角。一行 = 一个 logical replication worker 进程（launcher / apply / tablesync / parallel apply），源码 `~/cwork/postgresql/src/backend/catalog/system_views.sql:979`：
+这是 **worker 视角**，不是表视角。一行 = 一个 logical replication worker 进程（launcher / apply / tablesync / parallel apply），源码 `src/backend/catalog/system_views.sql`：
 
 ```sql
 CREATE VIEW pg_stat_subscription AS
@@ -277,7 +277,7 @@ CREATE VIEW pg_stat_subscription AS
                       ON (st.subid = su.oid);
 ```
 
-底层 SRF `pg_stat_get_subscription()` 在 `~/cwork/postgresql/src/backend/replication/logical/launcher.c:1301`，**不是扫 catalog，是扫 `LogicalRepCtx->workers[]` 共享内存数组**。
+底层 SRF `pg_stat_get_subscription()` 在 `src/backend/replication/logical/launcher.c:pg_stat_get_subscription`，**不是扫 catalog，是扫 `LogicalRepCtx->workers[]` 共享内存数组**。
 
 ```mermaid
 flowchart LR
@@ -291,25 +291,25 @@ flowchart LR
 
 | view 字段 | `LogicalRepWorker` 字段 | 文件:行 | 含义 |
 | --- | --- | --- | --- |
-| `subid` | `subid` | `worker_internal.h:64` | 订阅 OID |
-| `worker_type` | `type` | `worker_internal.h:41` | apply / parallel apply / table synchronization |
-| `pid` | `proc->pid` | `launcher.c:1326` | worker 后端 PID |
-| `leader_pid` | `leader_pid` | `worker_internal.h:84` | 仅 parallel apply 有值，指向 leader |
-| `relid` | `relid` | `worker_internal.h:66` | **仅 tablesync worker 有值**；apply worker 这列 NULL |
-| `received_lsn` | `last_lsn` | `launcher.c:1340` | worker 收到的最后一条 LSN，由 `UpdateWorkerStats()` 写 |
-| last_msg_send_time | last_send_time | worker.c:3599 | 最近收到的消息在发送端的发送时间 |
+| `subid` | `subid` | `worker_internal.h:relid` | 订阅 OID |
+| `worker_type` | `type` | `worker_internal.h:LogicalRepWorker` | apply / parallel apply / table synchronization |
+| `pid` | `proc->pid` | `launcher.c:pg_stat_get_subscription` | worker 后端 PID |
+| `leader_pid` | `leader_pid` | `worker_internal.h:leader_pid` | 仅 parallel apply 有值，指向 leader |
+| `relid` | `relid` | `worker_internal.h:relstate_lsn` | **仅 tablesync worker 有值**；apply worker 这列 NULL |
+| `received_lsn` | `last_lsn` | `pg_stat_get_subscription` | worker 收到的最后一条 LSN，由 `UpdateWorkerStats()` 写 |
+| last_msg_send_time | last_send_time | `worker.c` | 最近收到的消息在发送端的发送时间 |
 
-| `last_msg_receipt_time` | `last_recv_time` | `launcher.c:1348` | worker 上次收到消息时间 |
-| latest_end_lsn | reply_lsn | worker.c:3603 | 处理 keepalive 时记录的接收位置 |
-| latest_end_time | reply_time | worker.c:3604 | 对应消息的发送时间 |
+| `last_msg_receipt_time` | `last_recv_time` | `launcher.c:pg_stat_get_subscription` | worker 上次收到消息时间 |
+| latest_end_lsn | reply_lsn | `worker.c` | 处理 keepalive 时记录的接收位置 |
+| latest_end_time | reply_time | `worker.c` | 对应消息的发送时间 |
 
 
-对照 PG18 的 src/backend/replication/logical/worker.c:3596 和第 3737 行。处理 keepalive 时更新 reply_lsn 与 reply_time，不能据此还原每笔事务的本地提交时刻。
+对照 PG18 的 `src/backend/replication/logical/worker.c:UpdateWorkerStats` 和它在 `src/backend/replication/logical/worker.c:LogicalRepApplyLoop` 里的调用。处理 keepalive 时更新 reply_lsn 与 reply_time，不能据此还原每笔事务的本地提交时刻。
 
 
 ### 3.4 `pg_stat_subscription_stats` —— 错误 + 冲突
 
-这张视图统计**每个订阅累计**的错误和冲突，**不按 worker 分**，源码 `~/cwork/postgresql/src/backend/catalog/system_views.sql:1384`：
+这张视图统计**每个订阅累计**的错误和冲突，**不按 worker 分**，源码 `src/backend/catalog/system_views.sql`：
 
 ```sql
 CREATE VIEW pg_stat_subscription_stats AS
@@ -325,9 +325,9 @@ CREATE VIEW pg_stat_subscription_stats AS
          pg_stat_get_subscription_stats(s.oid) as ss;
 ```
 
-底层 SRF `pg_stat_get_subscription_stats()` 在 `~/cwork/postgresql/src/backend/utils/adt/pgstatfuncs.c:2184`，从 `PgStat_StatSubEntry` 读计数。
+底层 SRF `pg_stat_get_subscription_stats()` 在 `src/backend/utils/adt/pgstatfuncs.c:pg_stat_get_subscription_stats`，从 `PgStat_StatSubEntry` 读计数。
 
-字段映射（看 `~/cwork/postgresql/src/include/pgstat.h:414` 的 struct）：
+字段映射（看 `src/include/pgstat.h:PgStat_StatSubEntry` 的 struct）：
 
 ```c
 typedef struct PgStat_StatSubEntry
@@ -339,7 +339,7 @@ typedef struct PgStat_StatSubEntry
 } PgStat_StatSubEntry;
 ```
 
-`CONFLICT_NUM_TYPES = CT_MULTIPLE_UNIQUE_CONFLICTS + 1 = 7`，对应 `~/cwork/postgresql/src/include/replication/conflict.h:32-55` 的 7 种冲突类型：
+`CONFLICT_NUM_TYPES = CT_MULTIPLE_UNIQUE_CONFLICTS + 1 = 7`，对应 `src/include/replication/conflict.h:CT_INSERT_EXISTS` 的 7 种冲突类型：
 
 | 字段 | enum | 触发场景 |
 | --- | --- | --- |
@@ -353,9 +353,9 @@ typedef struct PgStat_StatSubEntry
 
 错误 / 冲突上报路径：
 
-- `apply_error_count` —— apply 错误，源码 `~/cwork/postgresql/src/backend/replication/logical/worker.c:4532` 调 `pgstat_report_subscription_error(subid, true)`。
-- `sync_error_count` —— tablesync 错误，源码 `~/cwork/postgresql/src/backend/replication/logical/worker.c:4853` 调 `pgstat_report_subscription_error(subid, false)`。
-- 冲突 —— `~/cwork/postgresql/src/backend/replication/logical/conflict.c:130` 的 `ReportApplyConflict()` 内调 `pgstat_report_subscription_conflict(MySubscription->oid, type)`。
+- `apply_error_count` —— apply 错误，源码 `src/backend/replication/logical/worker.c:cleanup_subxact_info` 调 `pgstat_report_subscription_error(subid, true)`。
+- `sync_error_count` —— tablesync 错误，源码 `src/backend/replication/logical/worker.c:ApplyWorkerMain` 调 `pgstat_report_subscription_error(subid, false)`。
+- 冲突 —— `src/backend/replication/logical/conflict.c:ReportApplyConflict` 的 `ReportApplyConflict()` 内调 `pgstat_report_subscription_conflict(MySubscription->oid, type)`。
 
 ---
 
@@ -435,21 +435,21 @@ flowchart LR
 
 | 字段 | 文件:行 | 粒度 | 含义 |
 | --- | --- | --- | --- |
-| `pg_replication_slots.restart_lsn` | system_views.sql:1031 | publisher 全部 WAL | 已生成 WAL 落点 |
-| `pg_replication_slots.confirmed_flush_lsn` | system_views.sql:1032 | publisher 已被 subscriber flush | 已消费落点 |
-| `pg_stat_replication.sent_lsn` | system_views.sql:918 | walsender | publisher TCP 已发 |
-| `pg_stat_subscription.received_lsn` | system_views.sql:986 | apply worker | apply worker 已收 |
+| `pg_replication_slots.restart_lsn` | `system_views.sql` | publisher 全部 WAL | 已生成 WAL 落点 |
+| `pg_replication_slots.confirmed_flush_lsn` | `system_views.sql` | publisher 已被 subscriber flush | 已消费落点 |
+| `pg_stat_replication.sent_lsn` | `system_views.sql` | walsender | publisher TCP 已发 |
+| `pg_stat_subscription.received_lsn` | `system_views.sql` | apply worker | apply worker 已收 |
 | `pg_stat_subscription.latest_end_lsn` | system_views.sql | apply worker | 最近报告给发送端的位置，不能单独证明业务行已可见 |
 
-**速率公式**：`(LSN_after - LSN_before) / time_window_seconds`。`pg_wal_lsn_diff()` 在 `~/cwork/postgresql/src/include/catalog/pg_proc.dat:6750` 注册，返回 numeric；除法后用 `pg_size_pretty()` 人类友好显示。
+**速率公式**：`(LSN_after - LSN_before) / time_window_seconds`。`pg_wal_lsn_diff()` 在 `src/include/catalog/pg_proc.dat` 注册，返回 numeric；除法后用 `pg_size_pretty()` 人类友好显示。
 
 事务速率的可观测位：
 
 | 字段 | 来源 | 含义 |
 | --- | --- | --- |
-| `pg_stat_replication_slots.spill_txns` | `reorderbuffer.c:4038` | publisher 触发 spill 的事务数 |
-| `pg_stat_replication_slots.stream_txns` | `reorderbuffer.c:4411` | publisher stream 的事务数 |
-| `pg_stat_replication_slots.total_txns` | `reorderbuffer.c:1470, 2626` | publisher 解码的所有事务 |
+| `pg_stat_replication_slots.spill_txns` | `reorderbuffer.c:ReorderBufferCheckMemoryLimit` | publisher 触发 spill 的事务数 |
+| `pg_stat_replication_slots.stream_txns` | `reorderbuffer.c:ReorderBufferSerializeChange` | publisher stream 的事务数 |
+| `pg_stat_replication_slots.total_txns` | `reorderbuffer.c:ReorderBufferIterTXNNext` / `reorderbuffer.c:ReorderBufferProcessTXN` | publisher 解码的所有事务 |
 
 `spill_txns + stream_txns ≠ total_txns`（某些事务可能两阶段混合或被双计数），所以**直接读 `total_txns` 做差分即可**。
 
@@ -759,7 +759,7 @@ Grafana 面板建议分组：
 | --- | --- | --- | --- | --- | --- | --- |
 | `total_lag` (字节) | script ① | < 100 MB | < 1 GB | < 10 GB | ≥ 10 GB | publisher 写入速度 / subscriber apply 性能 |
 | `slot_wal_retention` | script ① | < 10 GB | < 50 GB | < `max_slot_wal_keep_size` | ≥ 阈值 | subscriber 是否停了 |
-| `wal_status` | `system_views.sql:1033` | `reserved` | `extended` | `unreserved` | `lost` | slot 失效，必须重建 |
+| `wal_status` | `system_views.sql` | `reserved` | `extended` | `unreserved` | `lost` | slot 失效，必须重建 |
 | `apply_error_count` 5min | script ⑥ | 0 | < 5 | < 50 | ≥ 50 | 看 apply worker 日志 |
 | `confl_*` 5min 任一 | script ⑥ | 0 | < 10 | < 100 | ≥ 100 | 双向写冲突 |
 | `spill_pct` (窗口) | script ⑦ | < 5% | < 20% | < 50% | ≥ 50% | 大事务 / `logical_decoding_work_mem` 偏小 |
@@ -776,7 +776,7 @@ Grafana 面板建议分组：
 
 ### 10.1 改 catalog 头
 
-修改 `~/cwork/postgresql/src/include/catalog/pg_proc.dat`：
+修改 `src/include/catalog/pg_proc.dat`：
 
 ```text
 # 没有现成 proc，新增
@@ -789,7 +789,7 @@ Grafana 面板建议分组：
 
 ### 10.2 改 SRF 实现
 
-修改 `~/cwork/postgresql/src/backend/utils/adt/pgstatfuncs.c`，新增函数：
+修改 `src/backend/utils/adt/pgstatfuncs.c`，新增函数：
 
 ```c
 Datum
@@ -812,7 +812,7 @@ pg_stat_get_slot_lag_spill(PG_FUNCTION_ARGS)
 
 ### 10.3 改 system_views.sql
 
-修改 `~/cwork/postgresql/src/backend/catalog/system_views.sql:1045` 的视图：
+修改 `src/backend/catalog/system_views.sql` 的视图：
 
 ```sql
 CREATE VIEW pg_stat_replication_slots AS
@@ -971,35 +971,35 @@ flowchart TB
 
 ### 源码引用（路径全部相对 `~/cwork/postgresql/`）
 
-- `src/backend/catalog/system_views.sql:906` — `pg_stat_replication` 视图定义
-- `src/backend/catalog/system_views.sql:979` — `pg_stat_subscription` 视图定义
-- `src/backend/catalog/system_views.sql:1019` — `pg_replication_slots` 视图定义
-- `src/backend/catalog/system_views.sql:1045` — `pg_stat_replication_slots` 视图定义
-- `src/backend/catalog/system_views.sql:1355` — `pg_subscription` catalog 列定义
-- `src/backend/catalog/system_views.sql:1384` — `pg_stat_subscription_stats` 视图定义
-- `src/backend/replication/walsender.c:3923` — `pg_stat_get_wal_senders()` SRF
-- `src/backend/replication/walsender.c:3961` — 读 `walsnd->sentPtr` 的位置
-- `src/backend/replication/logical/launcher.c:1301` — `pg_stat_get_subscription()` SRF
-- `src/backend/replication/logical/logical.c:1954` — `UpdateDecodingStats()` 上报 + 清零
-- `src/backend/replication/logical/reorderbuffer.c:4042` — spill 路径上报
-- `src/backend/replication/logical/reorderbuffer.c:4414` — stream 路径上报
-- `src/backend/replication/logical/worker.c:3532` — `store_flush_position()` 写 `lsn_mapping`
-- `src/backend/replication/logical/worker.c:3597` — `UpdateWorkerStats()` 写 `last_lsn` / `reply_lsn`
-- `src/backend/replication/logical/worker.c:3838` — `send_feedback()` 把 `reply_lsn` 发回 publisher
-- `src/backend/replication/logical/worker.c:4532` — apply 错误上报
-- `src/backend/replication/logical/worker.c:4853` — tablesync 错误上报
-- `src/backend/replication/logical/conflict.c:130` — `ReportApplyConflict()` 冲突上报
-- `src/backend/utils/adt/pgstatfuncs.c:2113` — `pg_stat_get_replication_slot()` SRF
-- `src/backend/utils/adt/pgstatfuncs.c:2184` — `pg_stat_get_subscription_stats()` SRF
-- `src/backend/utils/activity/pgstat_subscription.c:27` — `pgstat_report_subscription_error()`
-- `src/backend/utils/activity/pgstat_subscription.c:46` — `pgstat_report_subscription_conflict()`
-- `src/include/catalog/pg_proc.dat:6722` — `pg_current_wal_lsn()` 注册
-- `src/include/catalog/pg_proc.dat:6750` — `pg_wal_lsn_diff()` 注册
-- `src/include/replication/worker_internal.h:37` — `LogicalRepWorker` 结构体
-- `src/include/replication/worker_internal.h:91-94` — `last_lsn` / `reply_lsn` / 时间字段
-- `src/include/replication/conflict.h:32-55` — `ConflictType` enum
-- `src/include/replication/conflict.h:61` — `CONFLICT_NUM_TYPES`
-- `src/include/pgstat.h:414-420` — `PgStat_StatSubEntry` 结构
+- `src/backend/catalog/system_views.sql` — `pg_stat_replication` 视图定义
+- `src/backend/catalog/system_views.sql` — `pg_stat_subscription` 视图定义
+- `src/backend/catalog/system_views.sql` — `pg_replication_slots` 视图定义
+- `src/backend/catalog/system_views.sql` — `pg_stat_replication_slots` 视图定义
+- `src/backend/catalog/system_views.sql` — `pg_subscription` catalog 列定义
+- `src/backend/catalog/system_views.sql` — `pg_stat_subscription_stats` 视图定义
+- `src/backend/replication/walsender.c:pg_stat_get_wal_senders` — `pg_stat_get_wal_senders()` SRF
+- `src/backend/replication/walsender.c:WalSndGetStateString` — 读 `walsnd->sentPtr` 的位置
+- `src/backend/replication/logical/launcher.c:pg_stat_get_subscription` — `pg_stat_get_subscription()` SRF
+- `src/backend/replication/logical/logical.c:UpdateDecodingStats` — `UpdateDecodingStats()` 上报 + 清零
+- `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCheckMemoryLimit` — spill 路径上报
+- `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCanStream` — stream 路径上报
+- `src/backend/replication/logical/worker.c:store_flush_position` — `store_flush_position()` 写 `lsn_mapping`
+- `src/backend/replication/logical/worker.c:UpdateWorkerStats` — `UpdateWorkerStats()` 写 `last_lsn` / `reply_lsn`
+- `src/backend/replication/logical/worker.c:LogicalRepApplyLoop` — `send_feedback()` 把 `reply_lsn` 发回 publisher
+- `src/backend/replication/logical/worker.c:cleanup_subxact_info` — apply 错误上报
+- `src/backend/replication/logical/worker.c:ApplyWorkerMain` — tablesync 错误上报
+- `src/backend/replication/logical/conflict.c:ReportApplyConflict` — `ReportApplyConflict()` 冲突上报
+- `src/backend/utils/adt/pgstatfuncs.c:pg_stat_get_replication_slot` — `pg_stat_get_replication_slot()` SRF
+- `src/backend/utils/adt/pgstatfuncs.c:pg_stat_get_subscription_stats` — `pg_stat_get_subscription_stats()` SRF
+- `src/backend/utils/activity/pgstat_subscription.c:pgstat_report_subscription_error` — `pgstat_report_subscription_error()`
+- `src/backend/utils/activity/pgstat_subscription.c:pgstat_report_subscription_conflict` — `pgstat_report_subscription_conflict()`
+- `src/include/catalog/pg_proc.dat` — `pg_current_wal_lsn()` 注册
+- `src/include/catalog/pg_proc.dat` — `pg_wal_lsn_diff()` 注册
+- `src/include/replication/worker_internal.h:LogicalRepWorker` — `LogicalRepWorker` 结构体
+- `LogicalRepWorker` — `last_lsn` / `reply_lsn` / 时间字段
+- `src/include/replication/conflict.h:CT_INSERT_EXISTS` — `ConflictType` enum
+- `src/include/replication/conflict.h:CONFLICT_NUM_TYPES` — `CONFLICT_NUM_TYPES`
+- `src/include/pgstat.h:PgStat_StatSubEntry` — `PgStat_StatSubEntry` 结构
 
 ### 同系列前文
 

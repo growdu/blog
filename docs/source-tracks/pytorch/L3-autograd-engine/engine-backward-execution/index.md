@@ -39,7 +39,7 @@ autograd kernel 先记账再分发，账本记下了谁依赖谁。这篇文章�
 前向每做一次运算，图上就多一个**节点**。节点在 C++ 里是
 `Node`，节点之间的连线是 `Edge`——连到「下游的哪个节点、
 吃它第几个输入」。Edge 的全部身家只有两个字段
-（`torch/csrc/autograd/edge.h:14-28`）：
+（`torch/csrc/autograd/edge.h:Edge`）：
 
 ```cpp
 // torch/csrc/autograd/edge.h:14-28
@@ -71,7 +71,7 @@ struct Edge {
 | `AccumulateGrad` ×2 | 手写，包着叶子 | 把到达的梯度写进 `.grad` |
 
 反向公式不在节点代码里，在 yaml 里——生成器按它造出节点类
-（`tools/autograd/derivatives.yaml:1252-1255`）：
+（`tools/autograd/derivatives.yaml:mul.Tensor`）：
 
 ```yaml
 # tools/autograd/derivatives.yaml:1252-1255
@@ -83,7 +83,7 @@ struct Edge {
 
 `self` 那行的意思是「流向 self 的梯度 = grad × other」——乘法
 求导法则的机器可读版。`sum` 的对应条目在
-`tools/autograd/derivatives.yaml:1755-1758`。
+`tools/autograd/derivatives.yaml:sum.dim_IntList`。
 
 整张图在 backward 开始前就画完了：
 
@@ -97,7 +97,7 @@ flowchart LR
 
 注意两个叶子各自挂着一个 AccumulateGrad 节点——它不是运算，
 是「梯度在这里落到参数上」的收件人。它的构造函数里藏着一条
-调度优先级（`torch/csrc/autograd/functions/accumulate_grad.cpp:84-87`）：
+调度优先级（`torch/csrc/autograd/functions/accumulate_grad.cpp:AccumulateGrad`）：
 
 ```cpp
 // torch/csrc/autograd/functions/accumulate_grad.cpp:84-87
@@ -116,7 +116,7 @@ AccumulateGrad::AccumulateGrad(Variable variable_)
 ## 二、入口：Python 的 backward 翻译成六个参数
 
 `loss.backward()` 一路进到 C 引擎入口 `THPEngine_run_backward`
-（`torch/csrc/autograd/python_engine.cpp:186-209`）：
+（`torch/csrc/autograd/python_engine.cpp:THPEngine_run_backward`）：
 
 ```cpp
 // torch/csrc/autograd/python_engine.cpp:186-209
@@ -164,7 +164,7 @@ Python 侧两个常用入口 `backward()` 与 `grad()` 调的是**同一个引�
 ## 三、执行前的准备：GraphTask 与依赖计数
 
 `Engine::execute` 收到 roots 后先立一份任务档案
-（`torch/csrc/autograd/engine.cpp:1511-1526`）：
+（`torch/csrc/autograd/engine.cpp:Engine::execute`）：
 
 ```cpp
 // torch/csrc/autograd/engine.cpp:1511-1526
@@ -187,7 +187,7 @@ Python 侧两个常用入口 `backward()` 与 `grad()` 调的是**同一个引�
 ```
 
 GraphTask 是一次 backward 的全部状态。它的三个核心字段
-（`torch/csrc/autograd/graph_task.h:18-31`）：
+（`torch/csrc/autograd/graph_task.h:GraphTask`）：
 
 ```cpp
 // torch/csrc/autograd/graph_task.h:18-31
@@ -212,9 +212,9 @@ struct GraphTask : std::enable_shared_from_this<GraphTask> {
 - `outstanding_tasks_`：还没跑完的任务数，归零即收工。
 
 依赖数在建档后一次性算好：`compute_dependencies`
-（`torch/csrc/autograd/engine.cpp:1404`，调用点
-`torch/csrc/autograd/engine.cpp:1545`）从 roots 出发把图扫一遍，
-每个被指向的节点计数加一。我们的例子里：
+（`torch/csrc/autograd/engine.cpp:compute_dependencies`）
+从 roots 出发把图扫一遍，每个被指向的节点计数加一。
+我们的例子里：
 
 | 节点 | 入边数（dependencies_ 初值） |
 | --- | --- |
@@ -238,9 +238,9 @@ flowchart TB
 ## 四、主循环：工作线程在跑什么
 
 引擎常驻一组工作线程（每设备线程在
-`torch/csrc/autograd/engine.cpp:346` 的 `thread_init` 里诞生），
+`torch/csrc/autograd/engine.cpp:thread_init` 里诞生），
 它们的全部人生就是一个取任务循环
-（`torch/csrc/autograd/engine.cpp:586-601`）：
+（`torch/csrc/autograd/engine.cpp:thread_main`）：
 
 ```cpp
 // torch/csrc/autograd/engine.cpp:586-601
@@ -267,7 +267,7 @@ flowchart TB
 `evaluate_function` 执行。
 
 第一节埋的 `sequence_nr` 在这里派上用场：就绪队列内部按它排座次
-（`torch/csrc/autograd/engine.cpp:236` 的 `ReadyQueue::push`），
+（`torch/csrc/autograd/engine.cpp:ReadyQueue::push`），
 AccumulateGrad 的 UINT64_MAX 让梯度一就绪就优先落到参数上——
 趁没人改动它们之前，也趁缓存还热。
 
@@ -294,7 +294,7 @@ sequenceDiagram
 ## 五、凑齐才能开工：就绪判定与两种攒法
 
 「凑齐」的判定在 `evaluate_function` 把梯度传给下游的时刻
-（`torch/csrc/autograd/engine.cpp:1316-1335`）：
+（`torch/csrc/autograd/engine.cpp:evaluate_function`）：
 
 ```cpp
 // torch/csrc/autograd/engine.cpp:1316-1335
@@ -326,7 +326,7 @@ sequenceDiagram
 
 没凑齐的梯度去哪？下游节点的 InputBuffer 里等着。`add` 的
 前两步藏着 `.grad` 语义的地基——**第一个到的偷走槽位，后面的才相加**
-（`torch/csrc/autograd/input_buffer.cpp:378-384`）：
+（`torch/csrc/autograd/input_buffer.cpp:InputBuffer::add`）：
 
 ```cpp
 // torch/csrc/autograd/input_buffer.cpp:378-384
@@ -353,7 +353,7 @@ SumBackward 产出的梯度张量一路 `move` 到 AccumulateGrad，
 梯度最终到达叶子，收件人是 AccumulateGrad。它要回答的问题与
 InputBuffer 同型：这份梯度是**直接当成** `.grad`，还是**加进**已有的
 `.grad`？判据写在 apply 的注释里
-（`torch/csrc/autograd/functions/accumulate_grad.cpp:92-110`）：
+（`torch/csrc/autograd/functions/accumulate_grad.cpp:AccumulateGrad::apply`）：
 
 ```cpp
 // torch/csrc/autograd/functions/accumulate_grad.cpp:92-110
@@ -425,17 +425,17 @@ sequenceDiagram
 
 | 想看什么 | 去哪 |
 | --- | --- |
-| Edge 的全部身家 | `torch/csrc/autograd/edge.h:14` |
-| 乘法的反向公式 | `tools/autograd/derivatives.yaml:1252` |
-| AccumulateGrad 的调度优先级 | `torch/csrc/autograd/functions/accumulate_grad.cpp:84` |
-| Python 入口的六个参数 | `torch/csrc/autograd/python_engine.cpp:186` |
-| GraphTask 的三个核心字段 | `torch/csrc/autograd/graph_task.h:18` |
-| 依赖计数的建档调用 | `torch/csrc/autograd/engine.cpp:1545` |
-| 工作线程的主循环 | `torch/csrc/autograd/engine.cpp:586` |
-| 就绪判据：计数减到零 | `torch/csrc/autograd/engine.cpp:1325` |
-| InputBuffer 的偷与加 | `torch/csrc/autograd/input_buffer.cpp:378` |
-| AccumulateGrad 的偷取判据 | `torch/csrc/autograd/functions/accumulate_grad.cpp:92` |
-| 设备线程的诞生地 | `torch/csrc/autograd/engine.cpp:346` |
+| Edge 的全部身家 | `torch/csrc/autograd/edge.h:Edge` |
+| 乘法的反向公式 | `tools/autograd/derivatives.yaml:mul.Tensor` |
+| AccumulateGrad 的调度优先级 | `torch/csrc/autograd/functions/accumulate_grad.cpp:AccumulateGrad` |
+| Python 入口的六个参数 | `torch/csrc/autograd/python_engine.cpp:THPEngine_run_backward` |
+| GraphTask 的三个核心字段 | `torch/csrc/autograd/graph_task.h:GraphTask` |
+| 依赖计数的建档调用 | `torch/csrc/autograd/engine.cpp:compute_dependencies` |
+| 工作线程的主循环 | `torch/csrc/autograd/engine.cpp:thread_main` |
+| 就绪判据：计数减到零 | `torch/csrc/autograd/engine.cpp:evaluate_function` |
+| InputBuffer 的偷与加 | `torch/csrc/autograd/input_buffer.cpp:InputBuffer::add` |
+| AccumulateGrad 的偷取判据 | `torch/csrc/autograd/functions/accumulate_grad.cpp:AccumulateGrad::apply` |
+| 设备线程的诞生地 | `torch/csrc/autograd/engine.cpp:thread_init` |
 
 为什么值得一个执行器而不是递归调梯度，[架构地图那篇](../../L1-overview/pytorch-architecture-map/index.md)给过一句——图有分支与汇合。这篇文章补上另一半：**分支即并行**。
 

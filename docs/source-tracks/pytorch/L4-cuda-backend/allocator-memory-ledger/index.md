@@ -46,7 +46,7 @@ torch.cuda.empty_cache()                     # 这时才还一点给驱动
 分配器的答案是**批发转零售**：`cudaMalloc` 一次批发一大段
 （segment），切成小块零售给张量；张量释放时块回到池里等下一次
 复用，驱动一无所知。批发多大、怎么切，是写死的政策
-（`c10/core/AllocatorConfig.h:14-24`）：
+（`c10/core/AllocatorConfig.h`）：
 
 ```cpp
 // c10/core/AllocatorConfig.h:14-24
@@ -85,7 +85,7 @@ flowchart TB
 ## 二、账本结构：Block 与两个池
 
 池里的每一块内存是一条 `Block` 记录。字段不多，每个都在
-后面用到（`c10/cuda/CUDACachingAllocator.cpp:235-253`）：
+后面用到（`c10/cuda/CUDACachingAllocator.cpp:Block`）：
 
 ```cpp
 // c10/cuda/CUDACachingAllocator.cpp:235-253
@@ -117,7 +117,7 @@ struct Block {
 `prev`/`next`——段内切分的双向链，合并邻居时靠它找亲戚。
 
 池本身是两棵按比较器排好序的集合。排序键的顺序就是检索
-策略（`c10/cuda/CUDACachingAllocator.cpp:1249-1269`）：
+策略（`c10/cuda/CUDACachingAllocator.cpp:BlockComparatorSizeCounterAddress`）：
 
 ```cpp
 // c10/cuda/CUDACachingAllocator.cpp:1249-1269
@@ -154,7 +154,7 @@ bool BlockComparatorAddress::operator()(const Block* a, const Block* b) const {
 
 ## 三、一次分配的全程
 
-`malloc` 的主干（`c10/cuda/CUDACachingAllocator.cpp:1924-1972`）：
+`malloc` 的主干（`c10/cuda/CUDACachingAllocator.cpp:malloc`）：
 
 ```cpp
 // c10/cuda/CUDACachingAllocator.cpp:1924-1972
@@ -212,10 +212,10 @@ bool BlockComparatorAddress::operator()(const Block* a, const Block* b) const {
 三个动作依次发生。
 
 **取整**：`round_size`
-（`c10/cuda/CUDACachingAllocator.cpp:3376-3389`）把申请对齐到
+（`c10/cuda/CUDACachingAllocator.cpp:round_size`）把申请对齐到
 512 B 的倍数——第一节的零售面额在这里兑现。**检索**：
 `get_free_block` 用第一节那棵有序集合做 best-fit
-（`c10/cuda/CUDACachingAllocator.cpp:4279-4290`）：
+（`c10/cuda/CUDACachingAllocator.cpp:get_free_block`）：
 
 ```cpp
 // c10/cuda/CUDACachingAllocator.cpp:4279-4290
@@ -261,7 +261,7 @@ flowchart LR
 ——**驱动一无所知，显存占用纹丝不动**。开头的谜解开一半。
 剩下的一半是：回池的块如果能和邻居拼成整段，就该合并，
 否则池会越放越碎。合并的守门规则
-（`c10/cuda/CUDACachingAllocator.cpp:4154-4158`）：
+（`c10/cuda/CUDACachingAllocator.cpp:try_merge_blocks`）：
 
 ```cpp
 // c10/cuda/CUDACachingAllocator.cpp:4154-4158
@@ -312,7 +312,7 @@ flowchart TB
 
 张量被非出生流使用时，用户侧调 `tensor.record_stream(stream)`，
 落进
-（`c10/cuda/CUDACachingAllocator.cpp:2811-2825`）：
+（`c10/cuda/CUDACachingAllocator.cpp:recordStream`）：
 
 ```cpp
 // c10/cuda/CUDACachingAllocator.cpp:2811-2825
@@ -337,7 +337,7 @@ flowchart TB
 有序）。异流则把流记进 `stream_uses`：这块块从此**不能被合并、
 不能被复用**（第四节合并函数的头两个否决条件就是冲它来的），
 直到块释放时挂上事件、事件确认对应流的活干完了——
-（`c10/cuda/CUDACachingAllocator.cpp:4936-4953`）：
+（`c10/cuda/CUDACachingAllocator.cpp:insert_events`）：
 
 ```cpp
 // c10/cuda/CUDACachingAllocator.cpp:4936-4953
@@ -389,7 +389,7 @@ sequenceDiagram
 ## 六、OOM 报错的解剖
 
 池耗尽且 `cudaMalloc` 也失败时，才轮到那句报错。它的拼装现场
-（`c10/cuda/CUDACachingAllocator.cpp:2165-2186` 节选）：
+（`c10/cuda/CUDACachingAllocator.cpp:OutOfMemoryError` 节选）：
 
 ```cpp
 // c10/cuda/CUDACachingAllocator.cpp:2165-2186
@@ -458,16 +458,16 @@ sequenceDiagram
 
 | 想看什么 | 去哪 |
 | --- | --- |
-| 批发政策五行 | `c10/core/AllocatorConfig.h:14` |
-| Block 的全部字段 | `c10/cuda/CUDACachingAllocator.cpp:235` |
-| best-fit 的排序键 | `c10/cuda/CUDACachingAllocator.cpp:1249` |
-| malloc 主干 | `c10/cuda/CUDACachingAllocator.cpp:1924` |
-| 零售取整 | `c10/cuda/CUDACachingAllocator.cpp:3376` |
-| 批发段大小三档 | `c10/cuda/CUDACachingAllocator.cpp:4269` |
-| 释放合并的守门规则 | `c10/cuda/CUDACachingAllocator.cpp:4154` |
-| 跨流记账 | `c10/cuda/CUDACachingAllocator.cpp:2811` |
-| 跨流事件的挂法 | `c10/cuda/CUDACachingAllocator.cpp:4936` |
-| OOM 报错的拼装 | `c10/cuda/CUDACachingAllocator.cpp:2166` |
+| 批发政策五行 | `c10/core/AllocatorConfig.h` |
+| Block 的全部字段 | `c10/cuda/CUDACachingAllocator.cpp:Block` |
+| best-fit 的排序键 | `c10/cuda/CUDACachingAllocator.cpp:BlockComparatorSizeCounterAddress` |
+| malloc 主干 | `c10/cuda/CUDACachingAllocator.cpp:malloc` |
+| 零售取整 | `c10/cuda/CUDACachingAllocator.cpp:round_size` |
+| 批发段大小三档 | `c10/cuda/CUDACachingAllocator.cpp:get_allocation_size` |
+| 释放合并的守门规则 | `c10/cuda/CUDACachingAllocator.cpp:try_merge_blocks` |
+| 跨流记账 | `c10/cuda/CUDACachingAllocator.cpp:recordStream` |
+| 跨流事件的挂法 | `c10/cuda/CUDACachingAllocator.cpp:insert_events` |
+| OOM 报错的拼装 | `c10/cuda/CUDACachingAllocator.cpp:OutOfMemoryError` |
 
 这一篇讲的是**显存的账**。块有了、流安了，下一个问题是
 **算**：kernel 怎么被投递到流上、多流之间怎么同步、CUDA Graph

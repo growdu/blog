@@ -79,7 +79,7 @@ prattrs 的类型是 int2vector，装的是 attnum——列在 pg_attribute 里�
 
 ### 1.2 建发布时翻译一次，之后没人再翻
 
-CREATE PUBLICATION 落进 publication_add_relation()（`src/backend/catalog/pg_publication.c:429`），用户写的列名列表在这里被翻译成位图，顺带挡掉四类非法输入：列不存在、系统列、虚拟生成列、重复列：
+CREATE PUBLICATION 落进 publication_add_relation()（`src/backend/catalog/pg_publication.c:publication_add_relation`），用户写的列名列表在这里被翻译成位图，顺带挡掉四类非法输入：列不存在、系统列、虚拟生成列、重复列：
 
 ```c
 /* src/backend/catalog/pg_publication.c:566-598 */
@@ -118,9 +118,9 @@ CREATE PUBLICATION 落进 publication_add_relation()（`src/backend/catalog/pg_p
 	return set;
 ```
 
-存储型生成列不在拒绝名单里，能不能发出去由 publish_generated_columns 参数另管（`src/backend/replication/logical/proto.c:1293`）。
+存储型生成列不在拒绝名单里，能不能发出去由 publish_generated_columns 参数另管（`src/backend/replication/logical/proto.c:logicalrep_should_publish_column`）。
 
-位图存进系统表之前还要转成 int16 数组，转换函数是 attnumstoint2vector()（`src/backend/catalog/pg_publication.c:405`），调用点就在同一函数里 prattrs 赋值的那一行（`src/backend/catalog/pg_publication.c:492`）。从这一刻起，列清单在磁盘上就是一组编号。
+位图存进系统表之前还要转成 int16 数组，转换函数是 attnumstoint2vector()（`src/backend/catalog/pg_publication.c:attnumstoint2vector`），调用点就在同一函数里 prattrs 赋值的那一行（`publication_add_relation`）。从这一刻起，列清单在磁盘上就是一组编号。
 
 把「建发布」到「发数据」的完整路径画出来，一共四个函数：
 
@@ -137,9 +137,9 @@ flowchart LR
 
 ### 1.3 解码侧：位图怎么进输出插件的缓存
 
-解码会话里，pgoutput 给每张表算一次列位图，缓存进 RelationSyncEntry.columns（入口是 `src/backend/replication/pgoutput/pgoutput.c:1122` 的 pgoutput_column_list_init()）。
+解码会话里，pgoutput 给每张表算一次列位图，缓存进 RelationSyncEntry.columns（入口是 `src/backend/replication/pgoutput/pgoutput.c:pgoutput_column_list_init` 的 pgoutput_column_list_init()）。
 
-取数的函数是 check_and_fetch_column_list()（`src/backend/catalog/pg_publication.c:268`），它的第一行分支值得记住：FOR ALL TABLES 的发布直接返回 false——这类发布天然没有列清单。
+取数的函数是 check_and_fetch_column_list()（`src/backend/catalog/pg_publication.c:check_and_fetch_column_list`），它的第一行分支值得记住：FOR ALL TABLES 的发布直接返回 false——这类发布天然没有列清单。
 
 多个发布盖同一张表时，合并规则是「不许有分歧」——位图不相等就报错，不取交集也不合并：
 
@@ -158,7 +158,7 @@ flowchart LR
 						   RelationGetRelationName(relation)));
 ```
 
-不带列清单的发布等价于「全部列」（`src/backend/replication/pgoutput/pgoutput.c:1169` 起），它与带清单的发布并存同样算分歧。同一约束在初始表同步侧还有一份拷贝：tablesync 的查询把列清单从发布端查回来，查出多行不一致同样报错（`src/backend/replication/logical/tablesync.c:926`）。
+不带列清单的发布等价于「全部列」（`pgoutput.c:pgoutput_column_list_init` 起），它与带清单的发布并存同样算分歧。同一约束在初始表同步侧还有一份拷贝：tablesync 的查询把列清单从发布端查回来，查出多行不一致同样报错（`tablesync.c:fetch_remote_table_info`）。
 
 ### 1.4 发送侧唯一的裁决点
 
@@ -193,17 +193,17 @@ logicalrep_should_publish_column(Form_pg_attribute att, Bitmapset *columns,
 
 裁决顺序值得读两遍：先看 attisdropped，再看列清单位图，最后才轮到生成列。第一行是第三节「删列」推演能成立的全部原因——dropped 列即使编号还留在 prattrs 里，也在这里被拦下。
 
-RELATION 消息的属性段用同一个裁决函数数出 nliveatts（要发的属性个数），再逐个写列名和类型（`src/backend/replication/logical/proto.c:933`）。没通过裁决的列根本不会出现在消息里——订阅端拿到的 remoterel，列清单之外的列不存在，第二节的按名映射只能在剩下的列里找。
+RELATION 消息的属性段用同一个裁决函数数出 nliveatts（要发的属性个数），再逐个写列名和类型（`src/backend/replication/logical/proto.c:logicalrep_write_attrs`）。没通过裁决的列根本不会出现在消息里——订阅端拿到的 remoterel，列清单之外的列不存在，第二节的按名映射只能在剩下的列里找。
 
-UPDATE 的发送范围顺带钉死：新旧两个元组都按列清单裁剪，旧元组只含键列（pgoutput_change 把 relentry->columns 传给 logicalrep_write_update，`src/backend/replication/pgoutput/pgoutput.c:1617`）。流传很广的「UPDATE 只发送涉及的列」，在源码里没有对应物。
+UPDATE 的发送范围顺带钉死：新旧两个元组都按列清单裁剪，旧元组只含键列（pgoutput_change 把 relentry->columns 传给 logicalrep_write_update，`src/backend/replication/pgoutput/pgoutput.c:pgoutput_change`）。流传很广的「UPDATE 只发送涉及的列」，在源码里没有对应物。
 
 ## 二、订阅端：attrmap 按列名建映射
 
 ### 2.1 两个键空间的方向相反
 
-订阅端的核心结构是 LogicalRepRelMapEntry，attrmap 字段就是映射表：本地第 i 列对到远端第几项，答案存在 attrmap->attnums[i] 里（`src/include/replication/logicalrelation.h:33`）。
+订阅端的核心结构是 LogicalRepRelMapEntry，attrmap 字段就是映射表：本地第 i 列对到远端第几项，答案存在 attrmap->attnums[i] 里（`src/include/replication/logicalrelation.h:attrmap`）。
 
-映射在 logicalrep_rel_open() 里构建（`src/backend/replication/logical/relation.c:349`）。本地表每一列拿列名去远端列名数组里找，本地 dropped 列记 -1：
+映射在 logicalrep_rel_open() 里构建（`src/backend/replication/logical/relation.c:logicalrep_rel_open`）。本地表每一列拿列名去远端列名数组里找，本地 dropped 列记 -1：
 
 ```c
 /* src/backend/replication/logical/relation.c:441-465 */
@@ -290,7 +290,7 @@ flowchart TB
 
 报错文案说得很直白：远端发来的列，本地一张都找不到。这个错误在 apply worker 里抛出，复制停在出错的那条消息上等人工介入，不会跳过继续跑。
 
-多出来的列是另一条路：填默认值。slot_fill_defaults()（`src/backend/replication/logical/worker.c:737`）只处理映射不上、且本地有默认值表达式的列：
+多出来的列是另一条路：填默认值。slot_fill_defaults()（`src/backend/replication/logical/worker.c:slot_fill_defaults`）只处理映射不上、且本地有默认值表达式的列：
 
 ```c
 /* src/backend/replication/logical/worker.c:759-769 */
@@ -336,9 +336,9 @@ UPDATE 和 DELETE 还有一层与列清单纠缠的约束：replica identity。�
 		}
 ```
 
-键列映射不上就 updatable=false，后续 UPDATE/DELETE 在 apply 时报 publisher did not send replica identity column 类错误（`src/backend/replication/logical/worker.c:2521` 的 check_relation_updatable()）。这是订阅端的收紧。
+键列映射不上就 updatable=false，后续 UPDATE/DELETE 在 apply 时报 publisher did not send replica identity column 类错误（`src/backend/replication/logical/worker.c:check_relation_updatable`）。这是订阅端的收紧。
 
-发布端也有收紧，两处。第一处在 relcache 构建时：REPLICA IDENTITY FULL 与列清单互斥，pub_contains_invalid_column() 把这个组合直接判无效（调用点在 `src/backend/utils/cache/relcache.c:5957`）：
+发布端也有收紧，两处。第一处在 relcache 构建时：REPLICA IDENTITY FULL 与列清单互斥，pub_contains_invalid_column() 把这个组合直接判无效（调用点在 `src/backend/utils/cache/relcache.c:RelationBuildPublicationDesc`）：
 
 ```c
 /* src/backend/commands/publicationcmds.c:396-401 */
@@ -385,9 +385,9 @@ DDL 动列之后，两端的缓存各有一条重建路径，而且都是自动�
 	}
 ```
 
-replicate_valid 置假之后，下一次 get_rel_sync_entry() 会把 schema_sent 与 columns 全部重置（`src/backend/replication/pgoutput/pgoutput.c:2114` 起），列位图按新表结构重算。
+replicate_valid 置假之后，下一次 get_rel_sync_entry() 会把 schema_sent 与 columns 全部重置（`src/backend/replication/pgoutput/pgoutput.c:get_rel_sync_entry` 起），列位图按新表结构重算。
 
-于是下一条变更到达时，maybe_send_schema() 重发 RELATION（`src/backend/replication/pgoutput/pgoutput.c:768`）。
+于是下一条变更到达时，maybe_send_schema() 重发 RELATION（`src/backend/replication/pgoutput/pgoutput.c:maybe_send_schema`）。
 
 订阅端收到 RELATION，映射缓存整个释放重建。apply_handle_relation() 只有两步——读消息、更新映射：
 
@@ -444,7 +444,7 @@ apply_handle_relation(StringInfo s)
 				hash_seq_term(&status);
 ```
 
-下次 logicalrep_rel_open() 发现 localrelvalid 为假，就重开本地表、按新结构重建 attrmap（入口在 `src/backend/replication/logical/relation.c:398`）。这条本地路径是 DDL 重放方案能自洽的前提：订阅端执行完 ALTER TABLE 之后，不需要任何人通知，映射自己会跟上。
+下次 logicalrep_rel_open() 发现 localrelvalid 为假，就重开本地表、按新结构重建 attrmap（入口在 `src/backend/replication/logical/relation.c:logicalrep_rel_open`）。这条本地路径是 DDL 重放方案能自洽的前提：订阅端执行完 ALTER TABLE 之后，不需要任何人通知，映射自己会跟上。
 
 ### 3.3 加列：attnum 递增，位图不破
 
@@ -505,7 +505,7 @@ apply_handle_relation(StringInfo s)
 	namestrcpy(&(attStruct->attname), newattname);
 ```
 
-attnum 不回收，后面列的编号也不动。这一点和初稿的说法相反——初稿写「列一删，后面所有列的 attnum 都会往上挪」，源码不支持：prattrs 里存的编号不会因为删列而失效，指向被删列的那个编号靠 should_publish_column 的第一行排除（`src/backend/replication/logical/proto.c:1282`）。
+attnum 不回收，后面列的编号也不动。这一点和初稿的说法相反——初稿写「列一删，后面所有列的 attnum 都会往上挪」，源码不支持：prattrs 里存的编号不会因为删列而失效，指向被删列的那个编号靠 should_publish_column 的第一行排除（`proto.c:logicalrep_should_publish_column`）。
 
 纯逻辑复制的删列因此是安全的：发布端停止发送该列，订阅端不感知，本地列保留。DDL 复制叠加后行为分叉——订阅端重放 DROP COLUMN，本地列真没了，本地 relcache 失效触发 attrmap 重建，重建时按新列名匹配。发布端列清单里若还留着指向已删列的编号，发送侧照样能正确排除，两端对齐只是时间问题。真正的险境在改名。
 
@@ -612,7 +612,7 @@ psql pubdst -c "CREATE TABLE t(id int primary key, col1 text);"
 psql pubdst -c "CREATE SUBSCRIPTION sub CONNECTION 'host=127.0.0.1 dbname=pubsrc user=repl' PUBLICATION pub;"
 ```
 
-订阅端报出这段错误（文案出自 `src/backend/replication/logical/relation.c:262`）：
+订阅端报出这段错误（文案出自 `src/backend/replication/logical/relation.c:logicalrep_report_missing_or_gen_attrs`）：
 
 ```text
 ERROR:  logical replication target relation "public.t" is missing replicated column: "col2"
@@ -645,11 +645,11 @@ pg_recvlogical -d pubsrc -S democol --start -f /dev/stdout \
 
 坑一：列清单存的是编号，别手改系统表。改列清单走 ALTER PUBLICATION pub SET TABLE t (col1, col2)，让校验与失效链都走正规入口。
 
-坑二：同一张表被多个发布覆盖时，列清单必须逐位相等，报错原文见 `src/backend/replication/pgoutput/pgoutput.c:1189`。一个带清单、一个不带也算不相等——不带清单等价于全部列。
+坑二：同一张表被多个发布覆盖时，列清单必须逐位相等，报错原文见 `src/backend/replication/pgoutput/pgoutput.c:pgoutput_column_list_init`。一个带清单、一个不带也算不相等——不带清单等价于全部列。
 
-坑三：REPLICA IDENTITY FULL 与列清单互斥（`src/backend/commands/publicationcmds.c:398`）。FULL 表要发布，就不要挂列清单。
+坑三：REPLICA IDENTITY FULL 与列清单互斥（`src/backend/commands/publicationcmds.c:pub_contains_invalid_column`）。FULL 表要发布，就不要挂列清单。
 
-坑四：键列必须落在列清单里，否则发布端自己的 UPDATE/DELETE 直接失败，文案是 Column list used by the publication does not cover the replica identity（`src/backend/executor/execReplication.c:893`）。改 replica identity 之前先核列清单。
+坑四：键列必须落在列清单里，否则发布端自己的 UPDATE/DELETE 直接失败，文案是 Column list used by the publication does not cover the replica identity（`execReplication.c:CheckCmdReplicaIdentity`）。改 replica identity 之前先核列清单。
 
 坑五：虚拟生成列进不了列清单（校验在 pub_collist_validate，见 1.2 节代码块），存储型生成列可以进，是否发布由 publish_generated_columns 管。改列名后发布端不用改清单，订阅端要等 DDL 到位——窗口期里 UPDATE/DELETE 的键列若受影响，apply 会停在 missing replicated column 上。
 

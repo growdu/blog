@@ -9,7 +9,7 @@ description: "想象一下，PostgreSQL 里有 200 个 backend 同时挤在 shar
 
 想象一下，PostgreSQL 里有 200 个 backend 同时挤在 `shared_buffers` 上抢同一个热点 page。某个 backend 在等 `WALFlush`，另一个在等 `LockManager`，还有一个在等客户端的下一条 SQL。它们都在睡觉，但都不能用 `sleep(1)`——一秒后醒来数据可能早被别人改完了。
 
-它们用一种叫 **Latch** 的东西睡觉。Latch 表面上只是一行 `bool is_set`，但它背后串起了 **WaitEventSet → epoll/kqueue/self-pipe → 内核信号 → proc.latch 信号处理**这条完整的跨进程唤醒链。本文会沿着 `~/cwork/postgresql/src/backend/storage/ipc/latch.c` 和 `src/backend/storage/ipc/waiteventset.c` 把这条链拆给你看。
+它们用一种叫 **Latch** 的东西睡觉。Latch 表面上只是一行 `bool is_set`，但它背后串起了 **WaitEventSet → epoll/kqueue/self-pipe → 内核信号 → proc.latch 信号处理**这条完整的跨进程唤醒链。本文会沿着 `src/backend/storage/ipc/latch.c` 和 `src/backend/storage/ipc/waiteventset.c` 把这条链拆给你看。
 
 读完你会明白：
 
@@ -68,7 +68,7 @@ for (;;)
 
 ### 2.1 Latch 结构体
 
-`src/include/storage/latch.h:99`
+`src/include/storage/latch.h:LATCH_H`
 
 ```c
 typedef struct Latch
@@ -97,7 +97,7 @@ typedef struct Latch
 
 > we don't do any sort of locking here, meaning that we could fail to detect the error if two processes try to own the same latch at about the same time.
 
-> `src/backend/storage/ipc/latch.c:132`
+> `src/backend/storage/ipc/latch.c:OwnLatch`
 
 PG 用了一种非常 Unix 哲学的设计：**靠规范（先 Own 后 Wait、先 Reset 后 Check）规避竞争**，不靠锁。
 
@@ -136,7 +136,7 @@ void OwnLatch(Latch *latch)
 
 #### SetLatch
 
-`src/backend/storage/ipc/latch.c:282`
+`src/backend/storage/ipc/latch.c`
 
 ```c
 void SetLatch(Latch *latch)
@@ -171,7 +171,7 @@ void SetLatch(Latch *latch)
 
 > The memory barrier has to be placed here to ensure that any flag variables possibly changed by this process have been flushed to main memory, before we check/set is_set.
 
-> `src/backend/storage/ipc/latch.c:295`
+> `src/backend/storage/ipc/latch.c:SetLatch`
 
 #### WaitLatch 与 WaitLatchOrSocket
 
@@ -213,7 +213,7 @@ int WaitLatch(Latch *latch, int wakeEvents, long timeout, uint32 wait_event_info
 
 ### 3.1 平台选择的编译期决策
 
-`src/backend/storage/ipc/waiteventset.c:79`
+`src/backend/storage/ipc/waiteventset.c`
 
 ```c
 #if defined(WAIT_USE_EPOLL) || defined(WAIT_USE_POLL) || \
@@ -265,7 +265,7 @@ PG 在编译时挑出**最适合当前 OS 的实现**：
 
 epoll 路径的革命在于：**根本不需要自己建管道，直接把 SIGURG 转成 fd**。`signalfd(2)` 把"信号"这个内核概念变成了一个可以加进 epoll 的文件描述符：
 
-`src/backend/storage/ipc/waiteventset.c:312`
+`src/backend/storage/ipc/waiteventset.c:InitializeWaitEventSupport`
 
 ```c
 #ifdef WAIT_USE_SIGNALFD
@@ -284,11 +284,11 @@ ReserveExternalFD();
 
 > The epoll() implementation overcomes the race with a different technique: it keeps SIGURG blocked and consumes from a signalfd() descriptor instead. We don't need to register a signal handler or create our own self-pipe.
 
-> `src/backend/storage/ipc/waiteventset.c:49`
+> `src/backend/storage/ipc/waiteventset.c`
 
 ### 3.3 WaitEventSet 内部结构
 
-`src/backend/storage/ipc/waiteventset.c:115`
+`src/backend/storage/ipc/waiteventset.c:WaitEventSet`
 
 ```c
 struct WaitEventSet
@@ -324,7 +324,7 @@ struct WaitEventSet
 
 每个 backend 在能用任何 `WaitLatch` 之前都得调它：
 
-`src/backend/storage/ipc/waiteventset.c:236`
+`src/backend/storage/ipc/waiteventset.c:InitializeWaitEventSupport`
 
 ```c
 void InitializeWaitEventSupport(void)
@@ -372,7 +372,7 @@ void InitializeWaitEventSupport(void)
 
 ### 3.5 CreateWaitEventSet
 
-`src/backend/storage/ipc/waiteventset.c:357`
+`src/backend/storage/ipc/waiteventset.c:CreateWaitEventSet`
 
 ```c
 WaitEventSet *CreateWaitEventSet(ResourceOwner resowner, int nevents)
@@ -607,7 +607,7 @@ sequenceDiagram
 
 ### 3.10 kqueue 路径的 EVFILT_SIGNAL
 
-`src/backend/storage/ipc/waiteventset.c:874`
+`src/backend/storage/ipc/waiteventset.c:WaitEventAdjustKqueue`
 
 ```c
 static inline void WaitEventAdjustKqueueAddLatch(struct kevent *k_ev, WaitEvent *event)
@@ -694,7 +694,7 @@ latch_sigurg_handler(SIGNAL_ARGS)
 
 > If the pipe is full, we don't need to retry, the data that's there already is enough to wake up WaitLatch.
 
-> `src/backend/storage/ipc/waiteventset.c:1917-1920`
+> `src/backend/storage/ipc/waiteventset.c:sendSelfPipeByte`
 
 ---
 
@@ -702,7 +702,7 @@ latch_sigurg_handler(SIGNAL_ARGS)
 
 ### 4.1 PGPROC 的关键字段
 
-`src/include/storage/proc.h:176`
+`src/include/storage/proc.h:PGPROC`
 
 ```c
 struct PGPROC
@@ -733,7 +733,7 @@ struct PGPROC
 
 `MyLatch` 是一个全局指针，初始指向**进程私有**的 `LocalLatchData`，后续会被 `SwitchToSharedLatch` 切到 `&MyProc->procLatch`。
 
-`src/backend/utils/init/miscinit.c:69`
+`src/backend/utils/init/miscinit.c:LocalLatchData`
 
 ```c
 static Latch LocalLatchData;
@@ -769,7 +769,7 @@ void SwitchBackToLocalLatch(void)
 
 ### 4.3 SetLatch(&proc->procLatch) 的跨进程语义
 
-`src/backend/storage/lmgr/proc.c:1728`
+`src/backend/storage/lmgr/proc.c:ProcSleep`
 
 ```c
 void ProcWakeup(PGPROC *proc, ProcWaitStatus waitStatus)
@@ -787,7 +787,7 @@ void ProcWakeup(PGPROC *proc, ProcWaitStatus waitStatus)
 
 ### 4.4 后台 worker 与辅助进程的 init
 
-`src/backend/storage/lmgr/proc.c:387`
+`src/backend/storage/lmgr/proc.c:InitProcess`
 
 ```c
 void InitProcess(void)
@@ -810,11 +810,11 @@ void InitProcess(void)
 }
 ```
 
-`InitAuxiliaryProcess` 类似（`src/backend/storage/lmgr/proc.c:615`）。区别只是辅助进程从 `AuxiliaryProcs[]` 数组里拿（pgrewind / prewinder / bgwriter 等），而 backend 从 `freeProcs` / `bgworkerFreeProcs` 等链表里拿。
+`InitAuxiliaryProcess` 类似（`src/backend/storage/lmgr/proc.c:InitAuxiliaryProcess`）。区别只是辅助进程从 `AuxiliaryProcs[]` 数组里拿（pgrewind / prewinder / bgwriter 等），而 backend 从 `freeProcs` / `bgworkerFreeProcs` 等链表里拿。
 
 ### 4.5 进程如何被信号和后台事件同时唤醒
 
-`src/backend/storage/ipc/procsignal.c:675`
+`src/backend/storage/ipc/procsignal.c:CheckProcSignal`
 
 ```c
 void procsignal_sigusr1_handler(SIGNAL_ARGS)
@@ -850,7 +850,7 @@ sequenceDiagram
 
 ### 4.6 SendProcSignal 的实现
 
-`src/backend/storage/ipc/procsignal.c:285`
+`src/backend/storage/ipc/procsignal.c`
 
 ```c
 int SendProcSignal(pid_t pid, ProcSignalReason reason, ProcNumber procNumber)
@@ -917,7 +917,7 @@ LWLock 是 PG 自己的"轻量锁"，支持共享/排他两种模式。它和 La
 
 ### 5.2 LWLock 数据结构
 
-`src/include/storage/lwlock.h:42`
+`src/include/storage/lwlock.h:LWLock`
 
 ```c
 typedef struct LWLock
@@ -944,7 +944,7 @@ typedef struct LWLock
 
 ### 5.3 LWLockAcquire 慢路径
 
-`src/backend/storage/lmgr/lwlock.c:1300`
+`src/backend/storage/lmgr/lwlock.c:LWLockAcquire`
 
 ```c
 for (;;)
@@ -963,7 +963,7 @@ for (;;)
 
 ### 5.4 LWLockRelease 如何同时唤醒 Latch 和 Sema
 
-`src/backend/storage/lmgr/lwlock.c:1025`
+`src/backend/storage/lmgr/lwlock.c:LWLockWakeup`
 
 ```c
 /* 把 waiter 从队列取出 */
@@ -1067,7 +1067,7 @@ LWLock 选择**双唤醒**（sema + latch）是保守设计：保证慢路径下
 
 PG 在 9.0 引入 ConditionVariable（CV），专门做"等一个谓词成立"——和 Java 的 `wait/notify` 类似。CV 在内部用 `proclist` + `WaitLatch` 实现：
 
-`src/backend/storage/lmgr/condition_variable.c:163`
+`src/backend/storage/lmgr/condition_variable.c:ConditionVariableTimedSleep`
 
 ```c
 while (true)
@@ -1207,16 +1207,16 @@ PG 的 Latch 抽象**比裸 epoll 更适合数据库场景**：自带 owner 校�
 
 | 想做的事 | 文件 | 关键行 |
 | --- | --- | --- |
-| 加新事件类型（`WL_*`） | `src/include/storage/waiteventset.h` | 第 35-60 行附近 |
-| 改 SetLatch 行为 | `src/backend/storage/ipc/latch.c` | 第 282 行 `SetLatch` |
-| 改 WaitLatch | `src/backend/storage/ipc/latch.c` | 第 172 行 `WaitLatch` |
-| 改 epoll 实现 | `src/backend/storage/ipc/waiteventset.c` | 第 1180 行 `WaitEventSetWaitBlock` |
-| 改 kqueue 实现 | `src/backend/storage/ipc/waiteventset.c` | 第 1230 行 `WaitEventSetWaitBlock` |
-| 改 poll+self-pipe 实现 | `src/backend/storage/ipc/waiteventset.c` | 第 1390 行 |
-| 改 Windows 实现 | `src/backend/storage/ipc/waiteventset.c` | 第 1480 行 |
-| 加新 PROC reason | `src/include/storage/procsignal.h` + `src/backend/storage/ipc/procsignal.c` | 第 60 行 `PROCSIG_*` |
-| 改 procLatch 唤醒 | `src/backend/storage/lmgr/proc.c` | 第 1728 行 `ProcWakeup` |
-| 加新等待事件子 | `src/backend/storage/lmgr/condition_variable.c` | 第 163 行 `ConditionVariableSleep` |
+| 加新事件类型（`WL_*`） | `src/include/storage/waiteventset.h` | `src/include/storage/waiteventset.h:WL*` |
+| 改 SetLatch 行为 | `src/backend/storage/ipc/latch.c` | `src/backend/storage/ipc/latch.c:SetLatch` |
+| 改 WaitLatch | `src/backend/storage/ipc/latch.c` | `src/backend/storage/ipc/latch.c:WaitLatch` |
+| 改 epoll 实现 | `src/backend/storage/ipc/waiteventset.c` | `src/backend/storage/ipc/waiteventset.c:WaitEventSetWaitBlock` |
+| 改 kqueue 实现 | `src/backend/storage/ipc/waiteventset.c` | 同上 |
+| 改 poll+self-pipe 实现 | `src/backend/storage/ipc/waiteventset.c` | 同上 |
+| 改 Windows 实现 | `src/backend/storage/ipc/waiteventset.c` | 同上 |
+| 加新 PROC reason | `src/include/storage/procsignal.h` + `src/backend/storage/ipc/procsignal.c` | `src/include/storage/procsignal.h:PROCSIG*` |
+| 改 procLatch 唤醒 | `src/backend/storage/lmgr/proc.c` | `src/backend/storage/lmgr/proc.c:ProcWakeup` |
+| 加新等待事件子 | `src/backend/storage/lmgr/condition_variable.c` | `src/backend/storage/lmgr/condition_variable.c:ConditionVariableSleep` |
 
 ---
 
@@ -1240,7 +1240,7 @@ PG 的 Latch 抽象**比裸 epoll 更适合数据库场景**：自带 owner 校�
 
 ### 11.1 默认 epoll + signalfd
 
-`src/backend/storage/ipc/waiteventset.c:79` 的宏选择保证 Linux 上**默认走 epoll + signalfd**，路径最简、唤醒最快。如果你必须复现老 self-pipe 行为，可编译期强制：
+`src/backend/storage/ipc/waiteventset.c` 的宏选择保证 Linux 上**默认走 epoll + signalfd**，路径最简、唤醒最快。如果你必须复现老 self-pipe 行为，可编译期强制：
 
 ```bash
 ./configure ... CPPFLAGS="-DWAIT_USE_POLL -DWAIT_USE_SELF_PIPE"
@@ -1252,7 +1252,7 @@ PG 17 引入了 PLT (Pluggable Table Access Method)，部分 hook 也会通过 W
 
 ### 11.3 AIO worker 的 Latch 复用
 
-`src/backend/storage/aio/method_worker.c:318`
+`src/backend/storage/aio/method_worker.c:pgaio_worker_die`
 
 ```c
 Assert(io_worker_control->workers[MyIoWorkerId].latch == MyLatch);
@@ -1270,7 +1270,7 @@ AIO worker 复用 MyLatch 作为自己的等醒 latch。这反映了 PG 设计�
 
 这些"等"的代码，本质上都在**反复利用一个 WaitEventSet**（多数是 backend 启动时 LatchWaitSet 的扩展 `FeBeWaitSet`）：
 
-`src/include/libpq/libpq-be-fe-helpers.h:344`
+`src/include/libpq/libpq-be-fe-helpers.h:libpqsrv_exec_params`
 
 ```c
 rc = WaitLatchOrSocket(MyLatch, waitEvents,
@@ -1311,7 +1311,7 @@ for (;;)
 
 > It's important to reset the latch *before* checking if there's work to do. Otherwise, if someone sets the latch between the check and the ResetLatch call, you will miss it and Wait will incorrectly block.
 
-> `src/include/storage/latch.h:74`
+> `src/include/storage/latch.h`
 
 ### 12.2 反模式一：在 WaitLatch 后检查事件但不 Reset
 

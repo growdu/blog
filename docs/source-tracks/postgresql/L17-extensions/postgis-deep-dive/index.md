@@ -55,7 +55,7 @@ flowchart TB
 | **OGC 兼容** | SQL/MM ST_* 函数集、OGC SFA 1.2 / 2.0 |
 | **空间索引** | GiST R-Tree + SP-GiST + BRIN 三角网 |
 | **投影支持** | PROJ 10000+ 种坐标参考系统 |
-| **几何运算** | GEOS（基于 JTS）+ SFCGAL（3D / NURBS）|
+| **几何运算** | GEOS（基于 JTS）+ SFCGAL（3D / NURBS） |
 
 ### 1.3 PostGIS vs Oracle Spatial vs SQL Server Geography
 
@@ -322,7 +322,7 @@ WHERE ST_DWithin(
 ### 6.1 PostGIS 支持的 4 种索引
 
 | 索引 | 算法 | 适用 | 优势 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | **GiST** | R-Tree | 全功能空间索引 | 标准选择 |
 | **SP-GiST** | Quad-Tree | 静态空间数据 | 插入快 |
 | **BRIN** | Block Range | 顺序写入（时序 GIS） | 存储小 |
@@ -383,7 +383,7 @@ Datum gist_geometry_consistent(PG_FUNCTION_ARGS) {
 **PG 提供给扩展的接口**：
 
 | GiST API | 作用 |
-|---|---|
+| --- | --- |
 | `gist_compress` | tuple → 索引键 |
 | `gist_decompress` | 索引键 → tuple |
 | `gist_penalty` | 插入代价 |
@@ -401,7 +401,7 @@ Datum gist_geometry_consistent(PG_FUNCTION_ARGS) {
 **SRID（Spatial Reference ID）** 是 EPSG 数据库里的唯一 ID，例如：
 
 | SRID | 名称 | 用途 |
-|---|---|---|
+| --- | --- | --- |
 | 4326 | WGS 84 经纬度 | GPS / 互联网地图 |
 | 3857 | Web Mercator | Google Maps / Bing |
 | 4490 | CGCS2000 | 中国国家标准 |
@@ -478,7 +478,7 @@ flowchart LR
 ### 8.2 何时用 Geography
 
 | 场景 | 用 Geometry | 用 Geography |
-|---|---|---|
+| --- | --- | --- |
 | 城市级（< 100km） | ✅ | ✅ |
 | 大陆级（100-10000km） | ❌ | ✅ |
 | 跨洲（> 10000km） | ❌ | ✅ |
@@ -677,11 +677,11 @@ flowchart TB
 ### 11.2 Topology 优势 vs Geometry
 
 | 维度 | Geometry | Topology |
-|---|---|---|
+| --- | --- | --- |
 | 共享边界 | ❌（重复点） | ✅（共享边） |
 | 数据冗余 | 高 | 低 |
 | 编辑一致性 | 难 | 易 |
-| 查询速度 | 中 | 快（拓扑约束）|
+| 查询速度 | 中 | 快（拓扑约束） |
 
 ### 11.3 Topology 用例
 
@@ -747,7 +747,7 @@ CLUSTER parcels USING idx_parcels_geom;
 ### 12.3 常见 5 个陷阱
 
 | 陷阱 | 后果 | 解决 |
-|---|---|---|
+| --- | --- | --- |
 | 不加 GiST 索引 | 全表扫描 | 加索引 |
 | geometry 用于长距离 | 距离误差 > 30% | 改用 geography |
 | ST_Buffer 在循环中 | CPU 爆炸 | 用 ST_Buffer 一遍 |
@@ -871,7 +871,7 @@ SELECT * FROM pgr_dijkstra(
 ## 十五、PostGIS 5 大生产案例
 
 | 案例 | 数据量 | 性能指标 |
-|---|---|---|
+| --- | --- | --- |
 | **OpenStreetMap 全量导入** | 80 亿 + 几何 | 1.5 TB 索引 / 100 GB 几何 |
 | **Mapbox 全球瓦片** | 6.7 亿 MVT tile | 30 PB + 存储 |
 | **Uber H3 + PostGIS** | 城市级 100 ms 查询 | 1 亿 / 天查询 |

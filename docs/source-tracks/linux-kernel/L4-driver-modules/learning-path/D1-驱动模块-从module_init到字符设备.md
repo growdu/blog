@@ -27,24 +27,24 @@ description: "驱动模块是怎么进内核的：.ko 的 ELF 形状、insmod �
 第一张从源码走到符号解析，第二张从模块成形走到设备节点出现。
 
 ```mermaid flowchart TD
-    A["源码 foo.c<br/>obj-m += foo.o"] --> B["foo.o + foo.mod.o<br/>scripts/Makefile.modfinal:50"]
+    A["源码 foo.c<br/>obj-m += foo.o"] --> B["foo.o + foo.mod.o<br/>scripts/Makefile.modfinal:ld_ko_o"]
     B --> C["foo.ko<br/>ELF: .modinfo / __versions / __param"]
     C --> D["insmod foo.ko<br/>userspace"]
-    D --> E["finit_module(fd,args,flags)<br/>kernel/module/main.c:3835"]
-    E --> F["load_module(info,uargs,flags)<br/>kernel/module/main.c:3452"]
-    F --> G["simplify_symbols<br/>kernel/module/main.c:1541"]
-    G --> H["resolve_symbol<br/>kernel/module/main.c:1272"]
+    D --> E["finit_module(fd,args,flags)<br/>kernel/module/main.c:finit_module"]
+    E --> F["load_module(info,uargs,flags)<br/>kernel/module/main.c:load_module"]
+    F --> G["simplify_symbols<br/>kernel/module/main.c:simplify_symbols"]
+    G --> H["resolve_symbol<br/>kernel/module/main.c:resolve_symbol"]
 ```
 
 符号解析完，模块才真正成形，接着走到 init 函数和字符设备注册：
 
 ```mermaid flowchart TD
-    H["resolve_symbol<br/>kernel/module/main.c:1272"] --> I["complete_formation<br/>kernel/module/main.c:3337"]
-    I --> J["do_init_module<br/>kernel/module/main.c:3104"]
-    J --> K["do_one_initcall(mod->init)<br/>init/main.c:1409"]
-    K --> L["alloc_chrdev_region<br/>fs/char_dev.c:233"]
-    L --> M["cdev_init / cdev_add<br/>fs/char_dev.c:657 / 478"]
-    M --> N["device_create → devtmpfs_create_node<br/>drivers/base/core.c:3737"]
+    H["resolve_symbol<br/>kernel/module/main.c:resolve_symbol"] --> I["complete_formation<br/>kernel/module/main.c:complete_formation"]
+    I --> J["do_init_module<br/>kernel/module/main.c:do_init_module"]
+    J --> K["do_one_initcall(mod->init)<br/>init/main.c:do_one_initcall"]
+    K --> L["alloc_chrdev_region<br/>fs/char_dev.c:alloc_chrdev_region"]
+    L --> M["cdev_init / cdev_add<br/>fs/char_dev.c"]
+    M --> N["device_create → devtmpfs_create_node<br/>drivers/base/core.c:device_add"]
 ```
 
 这两张图里最值得注意的一条线是 `E → F → J`：用户态只有一次系统调用，内核侧却要走完
@@ -66,7 +66,7 @@ obj-m := mydev.o
 obj-$(CONFIG_MYDEV) += mydev.o
 ```
 
-`obj-$(CONFIG_FOO) += foo.o` 这种写法在内核树里到处都是，比如 `kernel/Makefile:15`：
+`obj-$(CONFIG_FOO) += foo.o` 这种写法在内核树里到处都是，比如 `kernel/Makefile:CONFIG_MULTIUSER`：
 
 ```makefile
 # kernel/Makefile:15-16
@@ -74,7 +74,7 @@ obj-$(CONFIG_MULTIUSER)	+= groups.o
 obj-$(CONFIG_VHOST_TASK)	+= vhost_task.o
 ```
 
-注意 `kernel/Makefile:6-13` 里那一大坨 `obj-y` —— 那是**编进内核本体**的，
+注意 `kernel/Makefile` 开头那一大坨 `obj-y` —— 那是**编进内核本体**的，
 和 `obj-m` 是两回事：
 
 | 写法 | 产物 | 加载时机 | 典型用途 |
@@ -110,7 +110,7 @@ endif
 
 `obj-m` 里如果写的是目录名 `foo/`，会被替换成 `foo/modules.order` —— 一个记录
 「这个目录下有哪些模块、顺序如何」的清单文件。真正生成它的规则在
-`scripts/Makefile.build:510`：
+`scripts/Makefile.build:cmd_gen_order`：
 
 ```makefile
 # scripts/Makefile.build:510-511
@@ -121,7 +121,7 @@ $(obj)/modules.order: $(obj-m) FORCE
 `modules.order` 是模块加载顺序的依据。内核在启动时会按这个顺序把预置模块
 一个个塞进去，保证依赖在前、依赖者在后。
 
-最后 `scripts/Makefile.build:117` 给所有目标加上目录前缀：
+最后 `scripts/Makefile.build:addprefix` 给所有目标加上目录前缀：
 
 ```makefile
 # scripts/Makefile.build:117-117
@@ -142,7 +142,7 @@ ifeq ("$(origin M)", "command line")
 endif
 ```
 
-`M=` 优先于环境变量 `KBUILD_EXTMOD`（`Makefile:152` 把它 export 出去）。
+`M=` 优先于环境变量 `KBUILD_EXTMOD`（`Makefile:KBUILD_EXTMOD` 把它 export 出去）。
 于是在你自己的模块目录里：
 
 ```makefile
@@ -162,7 +162,7 @@ make -C /lib/modules/$(uname -r)/build M=$(pwd) modules
 
 这里有个工程上的取舍要说清楚：外部模块是拿**当前运行内核**的头文件编译的，
 所以它只能跟那个内核版本配套。`vermagic` 不匹配时内核会拒绝加载
-（`kernel/module/main.c:2669`）：
+（`kernel/module/main.c:check_modinfo`）：
 
 ```c
 // kernel/module/main.c:2669-2673
@@ -186,15 +186,15 @@ make -C /lib/modules/$(uname -r)/build M=$(pwd) modules
 
 | 段名 | 谁生成 | 内核用它干什么 | 相关代码位置 |
 | --- | --- | --- | --- |
-| `.modinfo` | `MODULE_INFO` 宏 | 存 license / author / description / vermagic 等文本 | `include/linux/moduleparam.h:33` |
-| `__versions` | modpost | 记录本模块用到的每个外部符号的 CRC | `scripts/mod/modpost.c:1984` |
-| `__ksymtab` | `EXPORT_SYMBOL` | 本模块**导出**的符号表 | `include/linux/export-internal.h:40` |
-| `__kcrctab` | modpost | 导出符号的版本 CRC | `include/linux/export-internal.h:65` |
-| `__kflagstab` | modpost | 导出符号的标志位（GPL-only 等） | `include/linux/export-internal.h:73` |
-| `__param` | `module_param` 宏 | 本模块的参数表 | `include/linux/moduleparam.h:299` |
-| `.gnu.linkonce.this_module` | modpost | 一个 `struct module` 静态实例 | `scripts/mod/modpost.c:1872` |
+| `.modinfo` | `MODULE_INFO` 宏 | 存 license / author / description / vermagic 等文本 | `include/linux/moduleparam.h:MODULE_INFO` |
+| `__versions` | modpost | 记录本模块用到的每个外部符号的 CRC | `scripts/mod/modpost.c:add_versions` |
+| `__ksymtab` | `EXPORT_SYMBOL` | 本模块**导出**的符号表 | `include/linux/export-internal.h:__KSYMTAB` |
+| `__kcrctab` | modpost | 导出符号的版本 CRC | `include/linux/export-internal.h:SYMBOL_CRC` |
+| `__kflagstab` | modpost | 导出符号的标志位（GPL-only 等） | `include/linux/export-internal.h:SYMBOL_FLAGS` |
+| `__param` | `module_param` 宏 | 本模块的参数表 | `include/linux/moduleparam.h:__module_param_call` |
+| `.gnu.linkonce.this_module` | modpost | 一个 `struct module` 静态实例 | `scripts/mod/modpost.c:__this_module` |
 
-加载器在 `kernel/module/main.c:2682` 一次性把这些段找出来：
+加载器在 `kernel/module/main.c:find_module_sections` 一次性把这些段找出来：
 
 ```c
 // kernel/module/main.c:2682-2689
@@ -260,12 +260,12 @@ SECTIONS {
 
 modpost 在生成这段代码时，
 已经通过符号表认出了 `init_module` 和 `cleanup_module` 这两个符号
-（`scripts/mod/modpost.c:666` 附近），于是把它们的地址填进 `struct module` 的
+（`scripts/mod/modpost.c:handle_symbol` 附近），于是把它们的地址填进 `struct module` 的
 `init` / `exit` 指针。
 
-内核加载时把这段内存搬进最终位置（`kernel/module/main.c:2880`），
+内核加载时把这段内存搬进最终位置（`kernel/module/main.c:move_module`），
 `struct module` 的 `init` 字段就自动指向了驱动写的那个函数。内核只管在恰当的
-时机调用 `mod->init`（`kernel/module/main.c:3133`），至于「哪个函数」，
+时机调用 `mod->init`（`kernel/module/main.c:do_init_module`），至于「哪个函数」，
 是模块在编译期就写死在数据段里的。
 
 这就是为什么 `module_init()` 这个宏在**可加载模块**场景下必须造出一个
@@ -276,7 +276,7 @@ modpost 在生成这段代码时，
 ### D1.3.1 用户态：`insmod` 只是个 `finit_module` 的封装
 
 `insmod` 这个命令本身是 util-linux 里的一个很薄的壳。它打开 `.ko` 文件，
-然后调 `finit_module(2)`。内核侧对应的系统调用在 `kernel/module/main.c:3835`：
+然后调 `finit_module(2)`。内核侧对应的系统调用在 `kernel/module/main.c:finit_module`：
 
 ```c
 // kernel/module/main.c:3835-3852
@@ -303,7 +303,7 @@ SYSCALL_DEFINE3(finit_module, int, fd, const char __user *, uargs, int, flags)
 `finit_module` 传的是**文件描述符**，比老式的 `init_module`（传整块内存）省事：
 内核可以直接用 `kernel_read_file` 把文件读进来，不用先 `copy_from_user` 搬一大块。
 
-`insmod` 走的是 `finit_module`；`init_module`（`kernel/module/main.c:3670`）
+`insmod` 走的是 `finit_module`；`init_module`（`kernel/module/main.c:init_module`）
 是历史接口，现在基本没人用了。
 
 `flags` 里那几个 `MODULE_INIT_IGNORE_*` 是给 `modprobe --force` 用的后门：
@@ -312,7 +312,7 @@ SYSCALL_DEFINE3(finit_module, int, fd, const char __user *, uargs, int, flags)
 
 ### D1.3.2 内核侧：`load_module` 的十步
 
-两个系统调用最后都汇进 `load_module`（`kernel/module/main.c:3452`）。
+两个系统调用最后都汇进 `load_module`（`kernel/module/main.c:load_module`）。
 这是整个模块机制的中枢，把一个 ELF 文件变成一个活着的 `struct module`：
 
 ```c
@@ -328,12 +328,12 @@ static int load_module(struct load_info *info, const char __user *uargs,
 
 它做的事按顺序是：
 
-**第一步，签名校验。** `module_sig_check`（`kernel/module/main.c:3472`）。
+**第一步，签名校验。** `module_sig_check`（`kernel/module/main.c:module_sig_check`）。
 如果内核开了 `CONFIG_MODULE_SIG`，模块必须带有效签名。这一步放在最前面是刻意的 ——
 注释里写得很清楚：签名检查只需要 `info->len`，不需要解析任何节，
 这样「一个损坏的模块」在还没被解析之前就被拦下了。
 
-**第二步，ELF 结构校验。** `elf_validity_cache_copy`（`kernel/module/main.c:3481`）。
+**第二步，ELF 结构校验。** `elf_validity_cache_copy`（`kernel/module/main.c:elf_validity_cache_copy`）。
 检查 ELF 头、各个节是不是唯一、`.gnu.linkonce.this_module` 的大小是不是
 恰好等于当前内核的 `sizeof(struct module)`。
 
@@ -351,7 +351,7 @@ static int load_module(struct load_info *info, const char __user *uargs,
 		}
 ```
 
-**第三步，分配内存并搬运。** `layout_and_allocate`（`kernel/module/main.c:3490`）。
+**第三步，分配内存并搬运。** `layout_and_allocate`（`kernel/module/main.c:layout_and_allocate`）。
 计算每个节要占多大、按什么顺序排（代码在前、只读数据、数据、bss），
 分配内存，把 `.ko` 里的内容搬过去。
 
@@ -360,10 +360,10 @@ x86 上有 NX 位，x86_64 上有 `CONFIG_STRICT_KERNEL_RWX`，
 内核必须显式把代码段映射成可执行、数据段映射成不可执行。
 
 `module_enable_rodata_ro` / `module_enable_data_nx` / `module_enable_text_rox`
-这三个调用（`kernel/module/main.c:3352-3360`）就是在做这件事。
+这三个调用（`kernel/module/main.c:complete_formation`）就是在做这件事。
 模块代码和内核代码一样，要享受同一套内存保护策略。
 
-**第四步，占位并查重。** `add_unformed_module`（`kernel/module/main.c:3501`）。
+**第四步，占位并查重。** `add_unformed_module`（`kernel/module/main.c:add_unformed_module`）。
 把模块挂进全局链表，同时设状态：
 
 ```c
@@ -382,7 +382,7 @@ static int add_unformed_module(struct module *mod)
 第二个必须失败而不是把第一个的内存踩了。同时，这个「占位」的状态让
 `find_module` 之类的查询能看见它，避免同一份模块被加载两次。
 
-**第五步，初始化引用计数。** `module_unload_init`（`kernel/module/main.c:3517`）：
+**第五步，初始化引用计数。** `module_unload_init`（`kernel/module/main.c:module_unload_init`）：
 
 ```c
 // kernel/module/main.c:660-678
@@ -411,12 +411,12 @@ static int module_unload_init(struct module *mod)
 `refcnt == 0` 意味着「正在卸载」。这个编码方式很省事 ——
 判断「能不能卸」就是判断计数是不是只剩那个 base。
 
-**第六步，找节并解析 modinfo。** `find_module_sections`（`kernel/module/main.c:3527`）
+**第六步，找节并解析 modinfo。** `find_module_sections`（`kernel/module/main.c:find_module_sections`）
 把 `__param` / `__ksymtab` 等段的地址挂到 `struct module` 上。
 
-`setup_modinfo`（`kernel/module/main.c:3536`）从 `.modinfo` 里读出 license、author 等字段。
+`setup_modinfo`（`kernel/module/main.c:setup_modinfo`）从 `.modinfo` 里读出 license、author 等字段。
 
-**第八步，符号解析。** `simplify_symbols`（`kernel/module/main.c:3541`）。
+**第八步，符号解析。** `simplify_symbols`（`kernel/module/main.c:simplify_symbols`）。
 这是整个流程里最核心的一步。模块里的外部符号在 `.ko` 里是**未定义**的
 （`SHN_UNDEF`），它们的真实地址要在运行时从内核或者别的模块里查：
 
@@ -448,16 +448,16 @@ static int module_unload_init(struct module *mod)
 因为模块是动态插入的，别的模块可能还没加载。
 
 顺带一提，这一步也是模块之间依赖关系的建立点 —— 解析一个符号的同时，
-内核会给符号的**属主模块**加一次引用（`ref_module`，`kernel/module/main.c:1313`），
+内核会给符号的**属主模块**加一次引用（`ref_module`，`kernel/module/main.c:ref_module`），
 并把「谁依赖谁」记到双向链表里。
 
-**第九步，重定位。** `apply_relocations`（`kernel/module/main.c:3545`）。
+**第九步，重定位。** `apply_relocations`（`kernel/module/main.c:apply_relocations`）。
 ELF 里除了符号地址，还有各种重定位项：`.text` 里的相对跳转、
 数据段里的绝对地址引用。`.ko` 是 `ET_REL`，所有地址都是相对于节的偏移，
 必须逐条修正。
 
-**第十步，成型 + 调用 init。** `complete_formation`（`kernel/module/main.c:3568`）
-把状态推到 `COMING`，然后 `do_init_module`（`kernel/module/main.c:3104`）
+**第十步，成型 + 调用 init。** `complete_formation`（`kernel/module/main.c:complete_formation`）
+把状态推到 `COMING`，然后 `do_init_module`（`kernel/module/main.c:do_init_module`）
 真正调用驱动的初始化函数。
 
 ### D1.3.3 `do_init_module`：init 到底是怎么被调用的
@@ -494,7 +494,7 @@ ELF 里除了符号地址，还有各种重定位项：`.text` 里的相对跳�
 
 几个细节：
 
-- `do_one_initcall` 是 `init/main.c:1409` 的那个函数，**编进内核**的启动流程里，
+- `do_one_initcall` 是 `init/main.c:do_one_initcall` 的那个函数，**编进内核**的启动流程里，
   也用来跑内核自身的 initcall。模块的 init 走的是同一条路，所以模块 init
   里那些「不能睡眠」「不能有 preempt 计数不平衡」的约束跟内核 initcall 完全一样。
   `do_one_initcall` 会在返回后检查 preempt 计数和中断状态，
@@ -548,7 +548,7 @@ ELF 里除了符号地址，还有各种重定位项：`.text` 里的相对跳�
 所以 `init_module` 和驱动的 `mydev_init` 是同一个地址。modpost 在扫符号表时
 看到 `init_module`，就知道这个模块有 init 函数，并且知道它是谁。
 
-同理 `module_exit`（`include/linux/module.h:139`）造出 `cleanup_module`：
+同理 `module_exit`（`include/linux/module.h:module_exit`）造出 `cleanup_module`：
 
 ```c
 // include/linux/module.h:138-144
@@ -562,7 +562,7 @@ ELF 里除了符号地址，还有各种重定位项：`.text` 里的相对跳�
 ```
 
 `module_exit` 是**可选的**。只写 `module_init` 不写 `module_exit` 的模块
-仍然能加载，但卸不掉 —— `kernel/module/main.c:859` 有这个检查：
+仍然能加载，但卸不掉 —— `kernel/module/main.c:delete_module` 有这个检查：
 
 ```c
 // kernel/module/main.c:858-866
@@ -587,7 +587,7 @@ C 语言的 constructor 特性看起来更省事：写个 `__attribute__((constr
 初始化依赖关系（先有总线，才能有设备；先有时钟，才能有串口），
 需要一套**明确的、可分级的**顺序机制。
 
-initcall 就是这套机制。`include/linux/init.h:306-311` 定义了各级：
+initcall 就是这套机制。`include/linux/init.h:device_initcall` 定义了各级：
 
 ```c
 // include/linux/init.h:306-311
@@ -609,7 +609,7 @@ initcall 就是这套机制。`include/linux/init.h:306-311` 定义了各级：
 失败了没人知道。
 
 **第三，需要和链接器脚本配合。** initcall 节的顺序不是靠链接顺序定的，
-而是靠 `include/asm-generic/vmlinux.lds.h:982` 的链接脚本：
+而是靠 `include/asm-generic/vmlinux.lds.h:INIT_CALLS` 的链接脚本：
 
 ```c
 // include/asm-generic/vmlinux.lds.h:982-994
@@ -631,7 +631,8 @@ initcall 就是这套机制。`include/linux/init.h:306-311` 定义了各级：
 注意每个 `INIT_CALLS_LEVEL(level)` 展开成
 `KEEP(*(.initcall##level##.init))` 和 `KEEP(*(.initcall##level##s.init))`。
 `KEEP` 是必须的：链接器会做死代码消除，不 `KEEP` 的节会被丢掉。
-`include/linux/init.h:195-198` 的注释解释了为什么：
+
+`include/linux/init.h:__define_initcall` 那一节的注释解释了为什么：
 
 > Initcalls are run by placing pointers in initcall sections that the kernel iterates at runtime. The linker can do dead code / data elimination and remove that completely, so the initcall sections have to be marked as KEEP() in the linker script.
 
@@ -640,7 +641,7 @@ initcall 就是这套机制。`include/linux/init.h:306-311` 定义了各级：
 留着白占内存。
 
 `do_init_module` 里把它们的地址记在 `freeinit` 里，
-`do_free_init`（`kernel/module/main.c:3069`）在 `synchronize_rcu()` 之后才真正释放，
+`do_free_init`（`kernel/module/main.c:do_free_init`）在 `synchronize_rcu()` 之后才真正释放，
 确保没有 CPU 还在跑里面的代码。
 
 constructor 做不到这件事：链接器把 `.init_array` 放在固定位置，没人告诉内核
@@ -648,7 +649,7 @@ constructor 做不到这件事：链接器把 `.init_array` 放在固定位置�
 
 ### D1.4.3 initcall 是怎么被调用的
 
-`init/main.c:1439` 定义了每一级的起止位置：
+`init/main.c:initcall_levels` 定义了每一级的起止位置：
 
 ```c
 // init/main.c:1439-1461
@@ -681,12 +682,12 @@ static const char *initcall_level_names[] __initdata = {
 于是这些符号的**内存顺序**就是 initcall 的**执行顺序**。这是典型的
 「用数据布局表达控制流」—— 没有运行时排序，没有额外数据结构，代价只是一段链接脚本。
 
-`do_initcalls`（`init/main.c:1484`）在 `do_basic_setup` 里被调用
-（`init/main.c:1517`），逐级遍历。
+`do_initcalls`（`init/main.c:do_initcalls`）在 `do_basic_setup` 里被调用
+（`init/main.c:do_basic_setup`），逐级遍历。
 
 ## D1.5 模块状态机：四个状态，五个迁移点
 
-`include/linux/module.h:306` 的 `enum module_state` 只有**四个**值：
+`include/linux/module.h:module_state` 的 `enum module_state` 只有**四个**值：
 
 ```c
 // include/linux/module.h:306-311
@@ -700,15 +701,15 @@ enum module_state {
 
 | 状态 | 含义 | 进入点 | 离开点 |
 | --- | --- | --- | --- |
-| `UNFORMED` | 刚进链表，结构还没填完 | `add_unformed_module`，`kernel/module/main.c:3320` | `complete_formation` → `COMING` |
-| `COMING` | 结构完整，init 正在跑或即将跑 | `complete_formation`，`kernel/module/main.c:3366` | init 成功 → `LIVE`；失败 → `GOING` |
-| `LIVE` | 正常服役中 | `do_init_module`，`kernel/module/main.c:3150` | 开始卸载 → `GOING` |
-| `GOING` | 正在走完生命周期 | `try_stop_module`，`kernel/module/main.c:794` | `free_module` 里回到 `UNFORMED` 再摘链 |
+| `UNFORMED` | 刚进链表，结构还没填完 | `add_unformed_module`，`kernel/module/main.c:add_unformed_module` | `complete_formation` → `COMING` |
+| `COMING` | 结构完整，init 正在跑或即将跑 | `complete_formation`，`kernel/module/main.c:complete_formation` | init 成功 → `LIVE`；失败 → `GOING` |
+| `LIVE` | 正常服役中 | `do_init_module`，`kernel/module/main.c:do_init_module` | 开始卸载 → `GOING` |
+| `GOING` | 正在走完生命周期 | `try_stop_module`，`kernel/module/main.c:try_stop_module` | `free_module` 里回到 `UNFORMED` 再摘链 |
 
 这个状态机存在的理由，跟「谁在用我」这个问题直接相关。
 
 `UNFORMED` 期间模块**不能被使用**。`find_symbol` 在遍历模块链表时会跳过它们
-（`kernel/module/main.c:425`）：
+（`kernel/module/main.c:find_symbol`）：
 
 ```c
 // kernel/module/main.c:425-426
@@ -719,7 +720,7 @@ enum module_state {
 因为这时候模块的符号表还没解析完、重定位还没做完，
 你要是能拿到它的符号地址，那个地址是无效的。
 
-`COMING` 是个很微妙的中间态。`kernel/module/main.c:3362` 的注释解释了它存在的理由：
+`COMING` 是个很微妙的中间态。`kernel/module/main.c:complete_formation` 的注释解释了它存在的理由：
 
 ```c
 // kernel/module/main.c:3362-3366
@@ -755,9 +756,9 @@ static inline bool module_is_coming(struct module *mod)
 有人在用要好。
 
 `GOING` 则是终态前的标志。`module_flags` 会给它加个 `-` 号
-（`kernel/module/main.c:3868`），`lsmod` 里就能看到一个正在消失的模块。
+（`kernel/module/main.c:module_flags`），`lsmod` 里就能看到一个正在消失的模块。
 
-`kernel/module/main.c:1004` 有一份人类可读的状态输出：
+`kernel/module/main.c:show_initstate` 有一份人类可读的状态输出：
 
 ```c
 // kernel/module/main.c:1009-1021
@@ -793,7 +794,7 @@ static inline bool module_is_coming(struct module *mod)
 ```
 
 只有 `EXPORT_SYMBOL` 和 `EXPORT_SYMBOL_GPL` 的差别是一个字符串：`""` 还是 `"GPL"`。
-展开到最底层是 `include/linux/export.h:33`：
+展开到最底层是 `include/linux/export.h:___EXPORT_SYMBOL`：
 
 ```c
 // include/linux/export.h:33-39
@@ -807,7 +808,7 @@ static inline bool module_is_coming(struct module *mod)
 ```
 
 它把「符号名 + license + namespace」写进 `.export_symbol` 段。
-modpost 扫 `.o` 文件时读这个段（`scripts/mod/modpost.c:532`），
+modpost 扫 `.o` 文件时读这个段（`scripts/mod/modpost.c:parse_elf`），
 生成三样东西：
 
 1. `__ksymtab` —— 符号表本身（名字 + 地址 + namespace）
@@ -816,7 +817,7 @@ modpost 扫 `.o` 文件时读这个段（`scripts/mod/modpost.c:532`），
 
 同时把所有模块的导出符号汇总成 `Module.symvers`，供后续模块链接时查表。
 
-`Module.symvers` 的格式在 `scripts/mod/modpost.c:2242`：
+`Module.symvers` 的格式在 `scripts/mod/modpost.c:write_dump`：
 
 ```c
 // scripts/mod/modpost.c:2242-2245
@@ -831,7 +832,7 @@ modpost 扫 `.o` 文件时读这个段（`scripts/mod/modpost.c:532`），
 
 ### D1.6.2 GPL-only：不是形式主义
 
-`include/linux/module_symbol.h:6` 定义了标志位：
+`include/linux/module_symbol.h:ksym_flags` 定义了标志位：
 
 ```c
 // include/linux/module_symbol.h:6-8
@@ -854,7 +855,7 @@ enum ksym_flags {
 	fsa->license = (sym_flags & KSYM_FLAG_GPL_ONLY) ? GPL_ONLY : NOT_GPL_ONLY;
 ```
 
-`gplok` 来自模块的 license 是否 GPL 兼容。`include/linux/license.h:5`：
+`gplok` 来自模块的 license 是否 GPL 兼容。`include/linux/license.h:license_is_gpl_compatible`：
 
 ```c
 // include/linux/license.h:5-13
@@ -870,7 +871,7 @@ static inline int license_is_gpl_compatible(const char *license)
 ```
 
 只有这六种写法算 GPL 兼容。别的（比如 `"Proprietary"`）会被
-`module_license_taint_check`（`kernel/module/main.c:1777`）打上
+`module_license_taint_check`（`kernel/module/main.c:module_license_taint_check`）打上
 `TAINT_PROPRIETARY_MODULE` 污点，并且**不能使用 GPL-only 的导出符号**。
 
 而 GPL-only 的符号，只能被 GPL 兼容的模块引用。这不是形式主义：
@@ -886,7 +887,7 @@ GPL-only 符号通常意味着「这个函数用到了 GPL 保护的数据结构
 ```
 
 用了 GPL-only 符号的模块，会被记一笔到 `struct module` 的
-`using_gplonly_symbols` 字段（`include/linux/module.h:438`）。
+`using_gplonly_symbols` 字段（`include/linux/module.h:module`）。
 这个标记会让模块在 `/sys/module/<name>/` 下多暴露一些信息，
 让用户和发行版知道「这个模块跟内核核心贴得很近」。
 
@@ -894,10 +895,10 @@ GPL-only 符号通常意味着「这个函数用到了 GPL 保护的数据结构
 
 模块 A 用到了模块 B 导出的符号，加载 A 时内核会：
 
-1. 在 `resolve_symbol`（`kernel/module/main.c:1272`）里找到符号，
+1. 在 `resolve_symbol`（`kernel/module/main.c:resolve_symbol`）里找到符号，
    同时知道它属于 B
-2. `ref_module(mod, fsa.owner)`（`kernel/module/main.c:1313`）给 B 加引用
-3. `add_module_usage`（`kernel/module/main.c:700`）把「A 依赖 B」记进双向链表：
+2. `ref_module(mod, fsa.owner)`（`kernel/module/main.c:ref_module`）给 B 加引用
+3. `add_module_usage`（`kernel/module/main.c:add_module_usage`）把「A 依赖 B」记进双向链表：
 
 ```c
 // kernel/module/main.c:700-714
@@ -923,7 +924,7 @@ static int add_module_usage(struct module *a, struct module *b)
 「B 能不能卸？」（看 `source_list` 空不空）、
 「A 要不要一起卸？」（看 `target_list`）。
 
-对应到 `struct module`（`include/linux/module.h:559-568`）：
+对应到 `struct module`（`include/linux/module.h:module`）：
 
 ```c
 // include/linux/module.h:559-569
@@ -947,14 +948,14 @@ static int add_module_usage(struct module *a, struct module *b)
 
 这些宏的定义在 `include/linux/module.h`：
 
-| 宏 | 行号 | 展开成 |
+| 宏 | 位置 | 展开成 |
 | --- | --- | --- |
-| `MODULE_LICENSE(_license)` | `include/linux/module.h:230` | `MODULE_FILE MODULE_INFO(license, _license)` |
-| `MODULE_AUTHOR(_author)` | `include/linux/module.h:236` | `MODULE_INFO(author, _author)` |
-| `MODULE_DESCRIPTION(_description)` | `include/linux/module.h:239` | `MODULE_INFO(description, _description)` |
-| `MODULE_VERSION(_version)` | `include/linux/module.h:277` | `MODULE_INFO(version, _version)` |
+| `MODULE_LICENSE(_license)` | `include/linux/module.h:MODULE_LICENSE` | `MODULE_FILE MODULE_INFO(license, _license)` |
+| `MODULE_AUTHOR(_author)` | `include/linux/module.h:MODULE_AUTHOR` | `MODULE_INFO(author, _author)` |
+| `MODULE_DESCRIPTION(_description)` | `include/linux/module.h:MODULE_DESCRIPTION` | `MODULE_INFO(description, _description)` |
+| `MODULE_VERSION(_version)` | `include/linux/module.h:MODULE_VERSION` | `MODULE_INFO(version, _version)` |
 
-`MODULE_INFO` 展开后（`include/linux/moduleparam.h:33`）：
+`MODULE_INFO` 展开后（`include/linux/moduleparam.h:MODULE_INFO`）：
 
 ```c
 // include/linux/moduleparam.h:33-39
@@ -971,7 +972,7 @@ static int add_module_usage(struct module *a, struct module *b)
 所以 `MODULE_LICENSE("GPL")` 最终在 `.modinfo` 里就是一行 `license=GPL`。
 
 用户态的 `modinfo` 命令就是直接读这个段 —— 它不加载模块，只解析 ELF。
-`insmod` 的时候，内核用 `get_modinfo`（`kernel/module/main.c:1176`）
+`insmod` 的时候，内核用 `get_modinfo`（`kernel/module/main.c:get_modinfo`）
 从 `.modinfo` 里按 tag 取值：
 
 ```c
@@ -982,12 +983,12 @@ static char *get_modinfo(const struct load_info *info, const char *tag)
 }
 ```
 
-`get_next_modinfo`（`kernel/module/main.c:1150`）就是在那段文本里找
+`get_next_modinfo`（`kernel/module/main.c:get_next_modinfo`）就是在那段文本里找
 `tag=` 开头的行。
 
 顺便说，`MODULE_LICENSE` 的第三个用途是**兼容性检查**：`check_modinfo` 拿模块的
 license 跟 `license_is_gpl_compatible` 对照，不兼容就打污点
-（`kernel/module/main.c:1782`）。
+（`kernel/module/main.c:module_license_taint_check`）。
 
 所以 `MODULE_LICENSE("GPL")` 不只是「声明」，
 它是**功能性的**：不写或者写错，模块就用不了 GPL-only 的符号，
@@ -997,7 +998,7 @@ license 跟 `license_is_gpl_compatible` 对照，不兼容就打污点
 
 ### D1.7.1 宏怎么展开
 
-`module_param` 的定义在 `include/linux/moduleparam.h:139`：
+`module_param` 的定义在 `include/linux/moduleparam.h:module_param`：
 
 ```c
 // include/linux/moduleparam.h:139-140
@@ -1005,7 +1006,7 @@ license 跟 `license_is_gpl_compatible` 对照，不兼容就打污点
 	module_param_named(name, name, type, perm)
 ```
 
-最终落到 `module_param_named`（`include/linux/moduleparam.h:162`）：
+最终落到 `module_param_named`（`include/linux/moduleparam.h:module_param_named`）：
 
 ```c
 // include/linux/moduleparam.h:162-165
@@ -1024,7 +1025,7 @@ license 跟 `license_is_gpl_compatible` 对照，不兼容就打污点
 3. `__MODULE_PARM_TYPE` —— 往 `.modinfo` 里写一条 `parmtype=name:type`，
    供 `modinfo` 显示参数类型。
 
-`module_param_cb` 最终走到 `include/linux/moduleparam.h:299` 这个「根本宏」：
+`module_param_cb` 最终走到 `include/linux/moduleparam.h:__module_param_call` 这个「根本宏」：
 
 ```c
 // include/linux/moduleparam.h:299-306
@@ -1038,7 +1039,7 @@ license 跟 `license_is_gpl_compatible` 对照，不兼容就打污点
 	    VERIFY_OCTAL_PERMISSIONS(perm), level, flags, { arg } }
 ```
 
-一个 `struct kernel_param`（`include/linux/moduleparam.h:82`）被放进 `__param` 段：
+一个 `struct kernel_param`（`include/linux/moduleparam.h:kernel_param`）被放进 `__param` 段：
 
 ```c
 // include/linux/moduleparam.h:82-94
@@ -1073,7 +1074,7 @@ insmod foo.ko size=32
           → params[i].ops->set(val, ...)   kernel/params.c:143
 ```
 
-`load_module` 里的调用在 `kernel/module/main.c:3579`：
+`load_module` 里的调用在 `kernel/module/main.c:load_module`：
 
 ```c
 // kernel/module/main.c:3579-3581
@@ -1082,8 +1083,8 @@ insmod foo.ko size=32
 				  unknown_module_param_cb);
 ```
 
-`parse_args`（`kernel/params.c:161`）负责把 `"size=32 size2=64"` 这种字符串
-切成一个个 `名=值` 对，交给 `parse_one`（`kernel/params.c:117`）。
+`parse_args`（`kernel/params.c:parse_args`）负责把 `"size=32 size2=64"` 这种字符串
+切成一个个 `名=值` 对，交给 `parse_one`（`kernel/params.c:parse_one`）。
 `parse_one` 在模块的参数表里线性查找，找到后调它的 `set` 回调：
 
 ```c
@@ -1112,15 +1113,15 @@ insmod foo.ko size=32
 
 注意 `kernel_param_lock` —— 参数的读写要加锁。因为参数随时可能通过
 sysfs 被改，而同时 init 函数正在读它。加锁的粒度是**每个模块一把锁**
-（`struct module` 里的 `param_lock`，`include/linux/module.h:432`）。
+（`struct module` 里的 `param_lock`，`include/linux/module.h:module`）。
 
-`param_check_unsafe`（`kernel/params.c:102`）在这里出现，作用是：如果参数被标了
+`param_check_unsafe`（`kernel/params.c:param_check_unsafe`）在这里出现，作用是：如果参数被标了
 `KERNEL_PARAM_FL_UNSAFE`（比如硬件参数），运行时修改它会给内核打上
 `TAINT_USER` 污点。这是内核对「允许用户改硬件相关设置」的风险控制。
 
 ### D1.7.3 sysfs 路径：`/sys/module/<name>/parameters/`
 
-参数创建 sysfs 文件的代码在 `kernel/params.c:625` 的 `add_sysfs_param`：
+参数创建 sysfs 文件的代码在 `kernel/params.c:add_sysfs_param` 的 `add_sysfs_param`：
 
 ```c
 // kernel/params.c:634-643
@@ -1139,7 +1140,7 @@ sysfs 被改，而同时 init 函数正在读它。加锁的粒度是**每个模
 组名叫 `"parameters"`，挂在模块的 kobject 下面。模块的 kobject 在
 `/sys/module/` 下，所以完整路径就是 `/sys/module/<name>/parameters/<param>`。
 
-真正把文件建出来的是 `module_param_sysfs_setup`（`kernel/params.c:702`）：
+真正把文件建出来的是 `module_param_sysfs_setup`（`kernel/params.c:module_param_sysfs_setup`）：
 
 ```c
 // kernel/params.c:702-724
@@ -1169,9 +1170,9 @@ int module_param_sysfs_setup(struct module *mod,
 ```
 
 `perm == 0` 的参数被跳过 —— 那是「存在但不对外暴露」的参数，
-只服务于内核内部（比如内核自身的 `async_probe`，`kernel/module/main.c:3096`）。
+只服务于内核内部（比如内核自身的 `async_probe`，`kernel/module/main.c:async_probe`）。
 
-`module_param_sysfs_setup` 是从 `mod_sysfs_setup`（`kernel/module/sysfs.c:364`）
+`module_param_sysfs_setup` 是从 `mod_sysfs_setup`（`kernel/module/sysfs.c:mod_sysfs_setup`）
 调的：
 
 ```c
@@ -1194,7 +1195,7 @@ int module_param_sysfs_setup(struct module *mod,
 ```
 
 `/sys/module/` 这个目录本身由 `kset_create_and_add("module", ...)` 创建
-（`kernel/params.c:953`）。`holders` 目录和 `parameters` 目录是兄弟。
+（`kernel/params.c:param_sysfs_init`）。`holders` 目录和 `parameters` 目录是兄弟。
 
 读写的实现：
 
@@ -1216,7 +1217,7 @@ static ssize_t param_attr_show(const struct module_attribute *mattr,
 }
 ```
 
-写路径 `param_attr_store`（`kernel/params.c:579`）多一道检查：
+写路径 `param_attr_store`（`kernel/params.c:param_attr_store`）多一道检查：
 如果参数是 `unsafe` 的（硬件参数），sysfs 写入会被拒绝（返回 `-EPERM`），
 只有 `insmod` 时通过命令行传才允许。
 
@@ -1250,7 +1251,7 @@ static ssize_t param_attr_show(const struct module_attribute *mattr,
 `module_param_string` 则是内核在 `set` 时
 直接把字符串拷进你给的缓冲区，缓冲区大小你自己定。
 
-参数说明用 `MODULE_PARM_DESC`（`include/linux/moduleparam.h:46`）：
+参数说明用 `MODULE_PARM_DESC`（`include/linux/moduleparam.h:MODULE_PARM_DESC`）：
 
 ```c
 // include/linux/moduleparam.h:44-47
@@ -1266,7 +1267,7 @@ static ssize_t param_attr_show(const struct module_attribute *mattr,
 
 ### D1.8.1 引用计数
 
-`try_module_get` 和 `module_put` 在 `kernel/module/main.c:947`：
+`try_module_get` 和 `module_put` 在 `kernel/module/main.c:try_module_get`：
 
 ```c
 // kernel/module/main.c:938-973
@@ -1315,7 +1316,7 @@ EXPORT_SYMBOL(module_put);
   **返回 false 表示模块正在消失**，调用者必须处理这个失败。
 - `module_put` —— 减引用。`atomic_dec_if_positive` 保证不会减到负数。
 
-最典型的使用者是文件操作的 `owner` 字段。`include/linux/fs.h:2360`：
+最典型的使用者是文件操作的 `owner` 字段。`include/linux/fs.h:set`：
 
 ```c
 // include/linux/fs.h:2360-2363
@@ -1325,8 +1326,8 @@ EXPORT_SYMBOL(module_put);
 })
 ```
 
-`struct file_operations` 的第一个字段是 `owner`（`include/linux/fs.h:1924`）。
-每次 `open()` 字符设备，`chrdev_open`（`fs/char_dev.c:372`）都会
+`struct file_operations` 的第一个字段是 `owner`（`include/linux/fs.h:file_operations`）。
+每次 `open()` 字符设备，`chrdev_open`（`fs/char_dev.c:chrdev_open`）都会
 `fops_get(p->ops)` 拿一次引用，`release` 时 `fops_put` 放掉。
 
 这就是为什么「有人打开了你的设备节点」会导致模块卸不掉。
@@ -1413,7 +1414,7 @@ static int try_stop_module(struct module *mod, int flags, int *forced)
 }
 ```
 
-`try_release_module_ref`（`kernel/module/main.c:770`）尝试把引用计数减掉
+`try_release_module_ref`（`kernel/module/main.c:try_release_module_ref`）尝试把引用计数减掉
 那个 `MODULE_REF_BASE`：
 
 ```c
@@ -1441,7 +1442,7 @@ static int try_release_module_ref(struct module *mod)
 是的话才加回去。整个「减 → 检查 → 必要时加回」是一个**原子的状态转换**，
 不会出现「检查的时候是 0，加回去的时候变成 1 了」的竞态。
 
-`try_force_unload`（`kernel/module/main.c:755`）是 `rmmod -f` 的后门：
+`try_force_unload`（`kernel/module/main.c:try_force_unload`）是 `rmmod -f` 的后门：
 
 ```c
 // kernel/module/main.c:755-761
@@ -1455,7 +1456,7 @@ static inline int try_force_unload(unsigned int flags)
 ```
 
 强行卸载会打上 `TAINT_FORCED_RMMOD` 污点，并被记录下来。
-`CONFIG_MODULE_FORCE_UNLOAD` 没打开时，`try_force_unload` 直接返回 0（`kernel/module/main.c:763`），
+`CONFIG_MODULE_FORCE_UNLOAD` 没打开时，`try_force_unload` 直接返回 0（`kernel/module/main.c:try_force_unload`），
 强制卸载根本不存在。
 
 ### D1.8.4 为什么 workqueue / RCU / timer 必须在卸载前排干
@@ -1467,7 +1468,7 @@ CPU 一取指令就跳到随机地址 —— 直接是内核崩溃（而且是�
 内核用三种机制来防这件事：
 
 **RCU。** `free_module` 里在把模块从链表摘掉之后要 `synchronize_rcu()`
-（`kernel/module/main.c:1460-1465`）：
+（`kernel/module/main.c:free_module`）：
 
 ```c
 // kernel/module/main.c:1457-1465
@@ -1486,7 +1487,7 @@ CPU 一取指令就跳到随机地址 —— 直接是内核崩溃（而且是�
 这是内核里最经典的「延迟回收」：不阻塞，而是等一个 grace period。
 
 **kobject 的引用计数。** sysfs 目录的销毁要等最后一个引用者放手。
-`kernel/module/sysfs.c:323`：
+`kernel/module/sysfs.c:module`：
 
 ```c
 // kernel/module/sysfs.c:323-330
@@ -1501,7 +1502,7 @@ static void mod_kobject_put(struct module *mod)
 ```
 
 `kobject_put` 之后模块的 kobject 可能还没真的释放（有人在 sysfs 上做慢操作）。
-`wait_for_completion(&c)` 等到 `module_kobj_release`（`kernel/params.c:931`）
+`wait_for_completion(&c)` 等到 `module_kobj_release`（`kernel/params.c:module_kobj_release`）
 里的 `complete(mk->kobj_completion)` 被调用。
 
 **workqueue 和 timer。** 这两个是驱动自己必须处理的。
@@ -1529,7 +1530,7 @@ static void __exit mydev_exit(void)
 ### D1.9.1 `dev_t` 与主次设备号
 
 字符设备的身份是一个 `dev_t`，一个整数，编码了主设备号和次设备号。
-编码方式在 `include/linux/kdev_t.h:10`：
+编码方式在 `include/linux/kdev_t.h:MAJOR`：
 
 ```c
 // include/linux/kdev_t.h:10-12
@@ -1538,7 +1539,7 @@ static void __exit mydev_exit(void)
 #define MKDEV(ma, mi)	(((dev_t)(ma) << MINORBITS) | (mi))
 ```
 
-`MINORBITS` 是 20（`include/linux/kdev_t.h:7`），所以次设备号占低 20 位，
+`MINORBITS` 是 20（`include/linux/kdev_t.h:MINORBITS`），所以次设备号占低 20 位，
 主设备号占高位。这是纯位运算，`MAJOR` / `MINOR` / `MKDEV` 全是宏。
 
 在硬件层面，主次设备号的概念对应的是「设备控制器号 + 控制器上的通道号」。
@@ -1546,7 +1547,7 @@ ISA 时代的显卡就是典型：主设备号对应「VGA 控制器」，次设
 「控制器上的第几块板子」。这种编码方式一直保留到了今天，
 哪怕 PCI 设备的物理拓扑已经完全不一样了 —— 这是一层历史包袱。
 
-`include/linux/fs.h` 里的 `imajor` / `iminor`（`include/linux/fs.h:1182`）
+`include/linux/fs.h` 里的 `imajor` / `iminor`（`include/linux/fs.h:imajor`）
 是从 `struct inode` 取出主次号：
 
 ```c
@@ -1569,7 +1570,7 @@ static inline unsigned imajor(const struct inode *inode)
 这两个函数经常被搞混，但它们的差别是根本性的：
 
 **`register_chrdev_region` —— 静态注册已知的号段。**
-`fs/char_dev.c:197`：
+`fs/char_dev.c:register_chrdev_region`：
 
 ```c
 // fs/char_dev.c:197-220
@@ -1603,7 +1604,7 @@ fail:
 —— 它们从 2.6 内核之前就存在，设备号的分配是写死在 ABI 里的，
 换号就意味着老的用户态程序全废。
 
-**`alloc_chrdev_region` —— 动态分配。** `fs/char_dev.c:233`：
+**`alloc_chrdev_region` —— 动态分配。** `fs/char_dev.c:alloc_chrdev_region`：
 
 ```c
 // fs/char_dev.c:233-242
@@ -1623,7 +1624,7 @@ int alloc_chrdev_region(dev_t *dev, unsigned baseminor, unsigned count,
 挑中的号通过 `*dev` 返回给调用者。
 
 这个「0 表示动态分配」的约定在 `__register_chrdev_region` 里落地
-（`fs/char_dev.c:124`）：
+（`fs/char_dev.c:__register_chrdev_region`）：
 
 ```c
 // fs/char_dev.c:124-130
@@ -1636,8 +1637,8 @@ int alloc_chrdev_region(dev_t *dev, unsigned baseminor, unsigned count,
 		}
 ```
 
-`find_dynamic_major`（`fs/char_dev.c:66`）从预留的动态号段里找一个没被占用的。
-动态号段有两段，边界在 `include/linux/fs.h:2631`：
+`find_dynamic_major`（`fs/char_dev.c:find_dynamic_major`）从预留的动态号段里找一个没被占用的。
+动态号段有两段，边界在 `include/linux/fs.h:CHRDEV_MAJOR_DYN_END`：
 
 ```c
 // include/linux/fs.h:2630-2631
@@ -1661,9 +1662,9 @@ int alloc_chrdev_region(dev_t *dev, unsigned baseminor, unsigned count,
 
 | 函数 | 干什么 | 位置 |
 | --- | --- | --- |
-| `cdev_init` | 初始化 `struct cdev` 结构体本身（清零、挂 fops、初始化 kobject） | `fs/char_dev.c:657` |
-| `cdev_add` | 把这个 `cdev` **注册到系统**（挂进设备号映射表） | `fs/char_dev.c:478` |
-| `cdev_del` | 从系统**注销** | `fs/char_dev.c:600` |
+| `cdev_init` | 初始化 `struct cdev` 结构体本身（清零、挂 fops、初始化 kobject） | `fs/char_dev.c:cdev_init` |
+| `cdev_add` | 把这个 `cdev` **注册到系统**（挂进设备号映射表） | `fs/char_dev.c:cdev_add` |
+| `cdev_del` | 从系统**注销** | `fs/char_dev.c:cdev_del` |
 
 `cdev_init` 的实现非常短：
 
@@ -1709,7 +1710,7 @@ int cdev_add(struct cdev *p, dev_t dev, unsigned count)
 ```
 
 `kobj_map` 把这个 `cdev` 挂进 `cdev_map` —— 一张按主设备号分桶（`MAJOR(dev) % 255`）、
-桶内按号段长度升序排的表（`drivers/base/map.c:19-30`、`36-63`）。
+桶内按号段长度升序排的表（`drivers/base/map.c:kobj_map`、`36-63`）。
 挂进去之后，用户态 `open("/dev/mydev")` 才找得到对应的 `file_operations`。
 
 **漏掉 `cdev_add` 的后果**：`/proc/devices` 里能看到你的名字（因为
@@ -1729,7 +1730,7 @@ void cdev_del(struct cdev *p)
 }
 ```
 
-注意 `cdev_del` 的注释（`fs/char_dev.c:596`）：
+注意 `cdev_del` 的注释（`fs/char_dev.c:cdev_del`）：
 
 > NOTE: This guarantees that cdev device will no longer be able to be opened, however any cdevs already open will remain and their fops will still be callable even after cdev_del returns.
 
@@ -1737,7 +1738,7 @@ void cdev_del(struct cdev *p)
 这正是模块卸载顺序要求的：必须先 `cdev_del`（挡住新的 open），
 再等已有的文件全部关闭（`owner` 的引用计数归零），最后才能卸载模块。
 
-`struct cdev` 的定义在 `include/linux/cdev.h:14`：
+`struct cdev` 的定义在 `include/linux/cdev.h:cdev`：
 
 ```c
 // include/linux/cdev.h:14-21
@@ -1753,7 +1754,7 @@ struct cdev {
 
 ### D1.9.4 `struct file_operations`：驱动暴露给用户态的接口
 
-`include/linux/fs.h:1923`：
+`include/linux/fs.h:file_operations`：
 
 ```c
 // include/linux/fs.h:1923-1940
@@ -1789,7 +1790,7 @@ struct file_operations {
 | `release` | `close()` | `close(2)` |
 
 **`owner` 字段是模块生命周期的关键。** 它指向拥有这些 fops 的模块。
-每次 `open()`，`chrdev_open`（`fs/char_dev.c:372`）都会：
+每次 `open()`，`chrdev_open`（`fs/char_dev.c:chrdev_open`）都会：
 
 ```c
 // fs/char_dev.c:406-416
@@ -1806,7 +1807,7 @@ struct file_operations {
 	}
 ```
 
-`fops_get`（`include/linux/fs.h:2360`）里就是 `try_module_get((_fops)->owner)`。
+`fops_get`（`include/linux/fs.h:fops_get`）里就是 `try_module_get((_fops)->owner)`。
 所以 `owner` 填 `THIS_MODULE`，模块就不会在有文件打开时被卸掉。
 **忘了填 `owner`**，模块就可能在 `open()` 之后被卸载，
 那个文件描述符再一读就跳到已释放的内存上。
@@ -1826,7 +1827,7 @@ GPU、网卡这类设备的性能瓶颈常常在「DMA 缓冲区映射」上。
 传统做法是 udev 收到 uevent 后，根据 `/etc/udev/rules.d/` 里的规则
 调 `mknod`。但内核其实自带了一个更简单的机制：**devtmpfs**。
 
-`drivers/base/devtmpfs.c:179`：
+`drivers/base/devtmpfs.c:devtmpfs_create_node`：
 
 ```c
 // drivers/base/devtmpfs.c:179-204
@@ -1858,7 +1859,7 @@ int devtmpfs_create_node(struct device *dev)
 }
 ```
 
-它被 `device_add` 调用（`drivers/base/core.c:3737`）：
+它被 `device_add` 调用（`drivers/base/core.c:device_add`）：
 
 ```c
 // drivers/base/core.c:3728-3738
@@ -1891,8 +1892,8 @@ class_create("mydev")
           → devtmpfsd()  在 devtmpfs 文件系统里建节点
 ```
 
-`devtmpfs_submit_req`（`drivers/base/devtmpfs.c:162`）把请求挂到链表上，
-`wake_up_process(thread)` 唤醒内核线程 `kdevtmpfs`（`drivers/base/devtmpfs.c:517`）：
+`devtmpfs_submit_req`（`drivers/base/devtmpfs.c:devtmpfs_submit_req`）把请求挂到链表上，
+`wake_up_process(thread)` 唤醒内核线程 `kdevtmpfs`（`drivers/base/devtmpfs.c:devtmpfs_init`）：
 
 ```c
 // drivers/base/devtmpfs.c:485-494
@@ -1912,7 +1913,7 @@ static int __ref devtmpfsd(void *p)
 可能睡、可能做 I/O —— 不能在 `device_add` 的上下文里直接做。
 这是内核里非常典型的「把可能阻塞的操作丢给专门的线程」的做法。
 
-节点名字由 `device_get_devnode`（`drivers/base/core.c:4052`）决定 ——
+节点名字由 `device_get_devnode`（`drivers/base/core.c:device_get_devnode`）决定 ——
 `class` 可以提供名字，设备名也可以提供，最后才用 `dev_name(dev)`。
 
 **这就解释了为什么有些驱动加载了但 `/dev` 下没有节点**：
@@ -1945,7 +1946,7 @@ static int devinfo_show(struct seq_file *f, void *v)
 }
 ```
 
-`chrdev_show`（`fs/char_dev.c:52`）遍历 `chrdevs` 哈希表：
+`chrdev_show`（`fs/char_dev.c:chrdev_show`）遍历 `chrdevs` 哈希表：
 
 ```c
 // fs/char_dev.c:52-62
@@ -2219,8 +2220,8 @@ ls /sys/module/<模块名>/parameters/      # 它的参数
 cat /sys/module/<模块名>/taint            # 污点标记
 ```
 
-`refcnt` 这个文件由 `kernel/module/main.c:935` 提供，
-读的就是 `module_refcount`（`kernel/module/main.c:807`）。
+`refcnt` 这个文件由 `kernel/module/main.c:module_attribute` 提供，
+读的就是 `module_refcount`（`kernel/module/main.c:module_refcount`）。
 
 **动手验证引用计数**：找一个字符设备，打开它，然后看 refcnt 变化。
 
@@ -2277,8 +2278,8 @@ ls /sys/module/<模块名>/holders/
 
 | 现象 | 先看 |
 | --- | --- |
-| `insmod` 报 `Invalid module format` | `dmesg` 里的 `version magic` / `struct module size` 报错（`kernel/module/main.c:2670`、`kernel/module/main.c:2173`） |
-| `insmod` 报 `Unknown symbol` | `dmesg` 里的 `Unknown symbol xxx`（`kernel/module/main.c:1594`）；是依赖模块没装，还是 GPL 不兼容 |
+| `insmod` 报 `Invalid module format` | `dmesg` 里的 `version magic` / `struct module size` 报错（`kernel/module/main.c:check_modinfo`、`kernel/module/main.c:elf_validity_cache_index_mod`） |
+| `insmod` 报 `Unknown symbol` | `dmesg` 里的 `Unknown symbol xxx`（`kernel/module/main.c:simplify_symbols`）；是依赖模块没装，还是 GPL 不兼容 |
 | `insmod` 报 `Key was rejected by service` | 模块签名不对，或没开 `CONFIG_MODULE_SIG` 的强制校验 |
 | 模块加载了但 `/proc/devices` 里没有 | `alloc_chrdev_region` 没调，或者 `__register_chrdev_region` 失败了 |
 | `/proc/devices` 里有但设备打不开 | `cdev_add` 没调或失败；查 `dmesg` 里的 `cdev_add` 错误 |
@@ -2299,8 +2300,8 @@ ls /sys/module/<模块名>/holders/
 **加载期**，`insmod` → `finit_module` → `load_module` 走十步，每一步失败
 都是一个负 errno；最后 `do_init_module` 调 `mod->init`，成功则状态变 `LIVE`。
 
-**`module_init` 的两个定义**是这个设计的关键：`include/linux/module.h:89`
-是编进内核的版本，走 initcall 分级；`include/linux/module.h:131` 是可加载模块的版本。
+**`module_init` 的两个定义**是这个设计的关键：`include/linux/module.h:module_init`
+在 `#ifndef MODULE` 下那份是编进内核的版本，走 initcall 分级；`#else` 那份是可加载模块的版本。
 
 后者靠 `__attribute__((alias))` 造出名为 `init_module` 的符号，
 让 modpost 能认出它、让 `.gnu.linkonce.this_module` 能填上函数指针。

@@ -94,7 +94,7 @@ CREATE OPERATOR <+> (
 
 ### 2.2.2 为什么要有「L2 平方距离」
 
-`src/vector.c:546-572`：
+`src/vector.c:l2_distance`：
 
 ```c
 Datum
@@ -136,7 +136,7 @@ L3 会看到具体代码。
 
 ### 2.2.3 余弦距离为什么夹在 `[0, 2]`
 
-`src/vector.c:607-632`：
+`src/vector.c:cosine_distance`：
 
 ```c
 Datum
@@ -183,7 +183,7 @@ cosine_distance(PG_FUNCTION_ARGS)
 
 ### 2.2.4 球面距离：给 k-means 用的第五种度量
 
-`src/vector.c:639-658`：
+`src/vector.c:vector_spherical_distance`：
 
 ```c
 /*
@@ -332,7 +332,7 @@ return (double) similarity / sqrt((double) norma * (double) normb);
 代价是精度：16000 维累加 `float`，误差会累积。
 pgvector 选了这个取舍，因为它换来的是 8 倍的向量化吞吐。
 
-（对比：`vector_norm`（`src/vector.c:690-703`）的累加用的是 `double`——
+（对比：`vector_norm`（`src/vector.c:vector_norm`）的累加用的是 `double`——
 `norm += (double) ax[i] * (double) ax[i];`。
 范数只算一次，精度更重要。）
 
@@ -349,7 +349,7 @@ L1 距离只有加减乘，没有「先乘后加」的累加模式，
 
 ### 2.3.3 `target_clones`：编译期分派
 
-`src/vecutils.c:8-16`：
+`src/vecutils.c:VECTOR_TARGET_CLONES`：
 
 ```c
 #if defined(USE_TARGET_CLONES) && defined(__x86_64__)
@@ -367,7 +367,7 @@ L1 距离只有加减乘，没有「先乘后加」的累加模式，
 编译器会为这个函数生成**多个副本**，每个副本针对一种指令集，
 并在函数入口加一段**运行时的 CPU 检测跳转**。
 
-三档的来源（`src/halfvec.h:40-42`）：
+三档的来源（`src/halfvec.h:USE_ARCH_TARGETS`）：
 
 ```c
 #if (defined(__GNUC__) && __GNUC__ >= 12) || (defined(__clang_major__) && __clang_major__ >= 18)
@@ -381,7 +381,7 @@ L1 距离只有加减乘，没有「先乘后加」的累加模式，
 - **老编译器**：退到具体指令名 `"fma"` / `"avx512f"`；
 - **其它平台**（ARM、MSVC 之外）：整个宏展开为空，函数就是普通的 C 函数。
 
-`USE_TARGET_CLONES` 的定义在 `src/halfvec.h:33-38`：
+`USE_TARGET_CLONES` 的定义在 `src/halfvec.h:USE_TARGET_CLONES`：
 
 ```c
 /* target_clones requires glibc */
@@ -423,14 +423,14 @@ Linux on ARM64 的 SVE 向量长度是**运行期可变的**（128 到 2048 位�
 
 `src/bitutils.c` 是最清楚的分派范例。三个部分：
 
-**第一段：函数指针声明**（`src/bitutils.c:51-52`）：
+**第一段：函数指针声明**（`src/bitutils.c:BitHammingDistance`）：
 
 ```c
 uint64		(*BitHammingDistance) (uint32 bytes, unsigned char *ax, unsigned char *bx, uint64 distance);
 double		(*BitJaccardDistance) (uint32 bytes, unsigned char *ax, unsigned char *bx, uint64 ab, uint64 aa, uint64 bb);
 ```
 
-**第二段：默认实现**（`src/bitutils.c:54-113`）：
+**第二段：默认实现**（`src/bitutils.c:BitHammingDistanceDefault`）：
 
 ```c
 BIT_TARGET_CLONES static uint64
@@ -460,7 +460,7 @@ BitHammingDistanceDefault(uint32 bytes, unsigned char *ax, unsigned char *bx, ui
 }
 ```
 
-**第三段：CPU 检测与绑定**（`src/bitutils.c:283-306`）：
+**第三段：CPU 检测与绑定**（`src/bitutils.c:BitvecInit`）：
 
 ```c
 void
@@ -489,7 +489,7 @@ BitvecInit(void)
 }
 ```
 
-`BitvecInit` 在扩展加载时调用一次（`src/vector.c:53-60`）：
+`BitvecInit` 在扩展加载时调用一次（`src/vector.c:_PG_init`）：
 
 ```c
 void
@@ -578,7 +578,7 @@ memcpy(&bxs, bx, sizeof(uint64));
 
 ### 2.4.4 popcount64 的三档宏
 
-`src/bitutils.c:39-49`：
+`src/bitutils.c:popcount64`：
 
 ```c
 /* Use built-ins when possible for Postgres < 19 for inlining */
@@ -612,7 +612,7 @@ MSVC 上 bit 距离慢，原因是**代码里明写的**。
 
 ### 2.4.5 为什么 AVX-512 必须手工查 CPUID
 
-`src/bitutils.c:170-211`：
+`src/bitutils.c:SupportsAvx512Popcount`：
 
 ```c
 #define CPU_FEATURE_OSXSAVE         (1 << 27)	/* F1 ECX */
@@ -661,7 +661,7 @@ SupportsAvx512Popcount(void)
 
 **为什么 `target_clones` 在这里用不了？**
 
-`target_clones` 的候选是 `"default"` 和 `"popcnt"`（`src/bitutils.c:33`）——
+`target_clones` 的候选是 `"default"` 和 `"popcnt"`（`src/bitutils.c:BIT_TARGET_CLONES`）——
 **没有 AVX-512 选项**。原因是：
 
 `target_clones` 生成的多个版本，编译器会在入口用 CPUID 挑一个。
@@ -712,7 +712,7 @@ bbx = _mm512_add_epi64(bbx, _mm512_popcnt_epi64(bxs));
 - `aa` = popcount(a)——a 的 1 的个数；
 - `bb` = popcount(b)。
 
-最后（`src/bitutils.c:109-112`）：
+最后（`src/bitutils.c:BitJaccardDistanceDefault`）：
 
 ```c
 if (ab == 0)
@@ -727,7 +727,7 @@ Jaccard 距离 = `1 - |A∩B| / |A∪B|`，其中 `|A∪B| = aa + bb - ab`。
 
 ### 2.4.7 SVE 路径
 
-`src/bitutils.c:212-236`：
+`src/bitutils.c:BitHammingDistanceSve`：
 
 ```c
 #elif defined(BIT_SVE_DISPATCH)
@@ -768,7 +768,7 @@ BitHammingDistanceSve(uint32 bytes, unsigned char *ax, unsigned char *bx, uint64
 SVE 的 popcount 用 `svcnt_u64_x`（SVE2 才有 `svcnt` 指令），
 `svaddv_u64` 做**水平归约**（把向量里的 8 个（或更多）lane 加成一个标量）。
 
-**检测方式也不同**（`src/bitutils.c:267-280`）：
+**检测方式也不同**（`src/bitutils.c:SupportsSve`）：
 
 ```c
 static bool
@@ -794,7 +794,7 @@ x86 用 `cpuid` 指令，ARM 用 **`getauxval(AT_HWCAP)`** 读 ELF auxiliary vec
 
 ### 2.5.1 默认实现：逐元素转换
 
-`src/halfutils.c:30-44`：
+`src/halfutils.c:HalfvecL2SquaredDistanceDefault`：
 
 ```c
 static float
@@ -820,7 +820,7 @@ HalfvecL2SquaredDistanceDefault(int dim, half * ax, half * bx)
 
 ### 2.5.2 F16C 路径：一次转 8 个
 
-`src/halfutils.c:99-156`：
+`src/halfutils.c:HalfvecL2SquaredDistanceF16c`：
 
 ```c
 TARGET_F16C static float
@@ -893,7 +893,7 @@ half 数组来自 varlena，同样不保证 16 字节对齐。
 
 ### 2.5.3 SVE2 路径：处理变长向量
 
-`src/halfutils.c:509-557` 的 `HalfvecL1DistanceSve2`：
+`src/halfutils.c:HalfvecL1DistanceSve2` 的 `HalfvecL1DistanceSve2`：
 
 ```c
 TARGET_SVE2 static float
@@ -971,7 +971,7 @@ SVE2 特有的三件事：
 
 ### 2.5.4 检测：`SupportsCpuFeature`
 
-`src/halfutils.c:587-595`：
+`src/halfutils.c:HalfvecInit`：
 
 ```c
 #ifdef HALFVEC_DISPATCH
@@ -1019,7 +1019,7 @@ F16C 不需要检查 OS 的 XCR0 状态吗？需要——
 
 ### 2.6.2 `SparsevecL2SquaredDistance` 的双指针
 
-`src/sparseutils.c:7-50`：
+`src/sparseutils.c:SparsevecL2SquaredDistance`：
 
 ```c
 float
@@ -1112,7 +1112,7 @@ for (int j = bpos; j < b->nnz; j++)
 
 ### 2.6.4 内积：更简单
 
-`src/sparseutils.c:52-83`：
+`src/sparseutils.c:SparsevecInnerProduct`：
 
 ```c
 float
@@ -1156,7 +1156,7 @@ SparsevecInnerProduct(SparseVector * a, SparseVector * b)
 
 ### 2.6.5 L1 距离：结构和 L2 一样
 
-`src/sparseutils.c:108-147` 的 `SparsevecL1Distance` 与 L2 的结构完全对应，
+`src/sparseutils.c:SparsevecL1Distance` 的 `SparsevecL1Distance` 与 L2 的结构完全对应，
 只是把 `diff * diff` 换成 `fabsf(diff)`，把 `bx[j] * bx[j]` 换成 `fabsf(bx[j])`。
 
 **但有个数值差异值得注意**：L1 距离里「只有一边有」的维度贡献的是
@@ -1164,7 +1164,7 @@ SparsevecInnerProduct(SparseVector * a, SparseVector * b)
 
 ### 2.6.6 余弦相似度：稀疏版反而更「准」
 
-`src/sparseutils.c:85-106`：
+`src/sparseutils.c:SparsevecCosineSimilarity`：
 
 ```c
 double
@@ -1310,27 +1310,27 @@ HEAD = `11d2b80`，核对时间：2026-12-04）：
 
 | 事实 | 出处 |
 | --- | --- |
-| 稠密版四个距离函数、`sqrt(a·b)` 的写法、`float` 累加 | `src/vecutils.c:18-76` |
-| `VECTOR_TARGET_CLONES` 的三档定义 | `src/vecutils.c:8-16` |
-| `USE_TARGET_CLONES` 需要 glibc、`USE_ARCH_TARGETS` 需要 GCC 12+/Clang 18+ | `src/halfvec.h:33-42` |
-| `l2_distance` 对平方距离做 `sqrt` | `src/vector.c:546-572` |
-| `cosine_distance` 夹到 `[-1,1]` 与 MSVC 的 NaN 特判 | `src/vector.c:607-632` |
-| `vector_spherical_distance` 的三角不等式理由与单位向量假设 | `src/vector.c:639-658` |
-| `vector_norm` 用 `double` 累加 | `src/vector.c:690-703` |
-| bitutils 的函数指针声明、默认实现、CPU 检测绑定 | `src/bitutils.c:51-52`、`54-113`、`283-306` |
-| AVX-512 路径把尾巴交给 `Default` 并传入已累加值 | `src/bitutils.c:122-141` |
-| `memcpy` 对齐而非指针强转 | `src/bitutils.c:63-66` |
-| `popcount64` 的四档宏与 MSVC 无 fallback | `src/bitutils.c:39-49` |
-| `SupportsAvx512Popcount` 的 OSXSAVE / XCR0 / AVX512F / VPOPCNTDQ 四步检查 | `src/bitutils.c:170-211` |
-| Jaccard 的 `ab == 0` 特判与 `aa + bb - ab` | `src/bitutils.c:109-112` |
-| SVE 路径的 `svcntb()`、`svptrue_b64`、`svaddv_u64` | `src/bitutils.c:212-236` |
-| SVE 检测用 `getauxval(AT_HWCAP)` / `elf_aux_info` | `src/bitutils.c:267-280` |
-| halfutils 的默认实现逐元素 `HalfToFloat4` | `src/halfutils.c:30-44` |
-| F16C 路径的 32 元素主循环、4 个累加器、`_mm256_cvtph_ps` | `src/halfutils.c:99-156` |
-| SVE2 路径的 `svmlalb_f32` / `svmlalt_f32` / `svwhilelt_b16_s32` / `svcnth()` | `src/halfutils.c:509-557` |
-| `HalfvecInit` 的绑定逻辑与 FMA 简化说明 | `src/halfutils.c:575-605` |
-| 稀疏 L2 的 `bpos` 双指针归并与 `bi >= ai` 的 break | `src/sparseutils.c:7-50` |
-| 稀疏内积只有 `ai == bi` 有贡献 | `src/sparseutils.c:52-83` |
-| 稀疏余弦复用内积、范数只累加非零项 | `src/sparseutils.c:85-106` |
-| 稀疏 L1 与 L2 的结构对应 | `src/sparseutils.c:108-147` |
-| 四个模块在 `_PG_init` 里初始化 | `src/vector.c:52-60` |
+| 稠密版四个距离函数、`sqrt(a·b)` 的写法、`float` 累加 | `src/vecutils.c:VectorL2SquaredDistance` |
+| `VECTOR_TARGET_CLONES` 的三档定义 | `src/vecutils.c:VECTOR_TARGET_CLONES` |
+| `USE_TARGET_CLONES` 需要 glibc、`USE_ARCH_TARGETS` 需要 GCC 12+/Clang 18+ | `src/halfvec.h:USE_TARGET_CLONES` |
+| `l2_distance` 对平方距离做 `sqrt` | `src/vector.c:l2_distance` |
+| `cosine_distance` 夹到 `[-1,1]` 与 MSVC 的 NaN 特判 | `src/vector.c:cosine_distance` |
+| `vector_spherical_distance` 的三角不等式理由与单位向量假设 | `src/vector.c:vector_spherical_distance` |
+| `vector_norm` 用 `double` 累加 | `src/vector.c:vector_norm` |
+| bitutils 的函数指针声明、默认实现、CPU 检测绑定 | `src/bitutils.c:BitHammingDistance`、`src/bitutils.c:BitHammingDistanceDefault`、`src/bitutils.c:BitvecInit` |
+| AVX-512 路径把尾巴交给 `Default` 并传入已累加值 | `src/bitutils.c:BitHammingDistanceAvx512Popcount` |
+| `memcpy` 对齐而非指针强转 | `BitHammingDistanceDefault` |
+| `popcount64` 的四档宏与 MSVC 无 fallback | `src/bitutils.c:popcount64` |
+| `SupportsAvx512Popcount` 的 OSXSAVE / XCR0 / AVX512F / VPOPCNTDQ 四步检查 | `src/bitutils.c:SupportsAvx512Popcount` |
+| Jaccard 的 `ab == 0` 特判与 `aa + bb - ab` | `src/bitutils.c:BitJaccardDistanceDefault` |
+| SVE 路径的 `svcntb()`、`svptrue_b64`、`svaddv_u64` | `src/bitutils.c:BitHammingDistanceSve` |
+| SVE 检测用 `getauxval(AT_HWCAP)` / `elf_aux_info` | `src/bitutils.c:SupportsSve` |
+| halfutils 的默认实现逐元素 `HalfToFloat4` | `src/halfutils.c:HalfvecL2SquaredDistanceDefault` |
+| F16C 路径的 32 元素主循环、4 个累加器、`_mm256_cvtph_ps` | `src/halfutils.c:HalfvecL2SquaredDistanceF16c` |
+| SVE2 路径的 `svmlalb_f32` / `svmlalt_f32` / `svwhilelt_b16_s32` / `svcnth()` | `src/halfutils.c:HalfvecL1DistanceSve2` |
+| `HalfvecInit` 的绑定逻辑与 FMA 简化说明 | `src/halfutils.c:HalfvecInit` |
+| 稀疏 L2 的 `bpos` 双指针归并与 `bi >= ai` 的 break | `src/sparseutils.c:SparsevecL2SquaredDistance` |
+| 稀疏内积只有 `ai == bi` 有贡献 | `src/sparseutils.c:SparsevecInnerProduct` |
+| 稀疏余弦复用内积、范数只累加非零项 | `src/sparseutils.c:SparsevecCosineSimilarity` |
+| 稀疏 L1 与 L2 的结构对应 | `src/sparseutils.c:SparsevecL1Distance` |
+| 四个模块在 `_PG_init` 里初始化 | `src/vector.c:_PG_init` |

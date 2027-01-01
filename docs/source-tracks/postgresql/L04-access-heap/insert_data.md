@@ -23,10 +23,10 @@ PostgresMain-->exec_simple_query-->PortalRun-->PortalRunMulti-->ProcessQuery-->
 
 本文针对 **PostgreSQL 18.x**（源码 `REL_18_7`，commit `f5c41f6681c910b3f69951bf6fb97c6d74605d25`）。
 
-PG 18 里 `ExecInsert()` 已经不在 `execMain.c` 而在 `src/backend/executor/nodeModifyTable.c:847`
-（`src/backend/executor/execMain.c:2244` 现在只是一句提到 `ExecInsert()` 的注释）。
+PG 18 里 `ExecInsert()` 已经不在 `execMain.c` 而在 `src/backend/executor/nodeModifyTable.c:ExecInsert`
+（`src/backend/executor/execMain.c:ExecWithCheckOptions` 现在只是一句提到 `ExecInsert()` 的注释）。
 
-`heapam_tuple_insert` 则搬到了 `src/backend/access/heap/heapam_handler.c:244`。
+`heapam_tuple_insert` 则搬到了 `src/backend/access/heap/heapam_handler.c:heapam_tuple_insert`。
 下面所有行号都以 PG 18 为准。
 
 ## 从一条 SQL 到 ExecInsert：执行器的驱动循环
@@ -136,19 +136,19 @@ ExecInsert(ModifyTableContext *context,
 	List	   *recheckIndexes = NIL;
 ```
 
-这些阶段按顺序是：
+`ExecInsert()`（`src/backend/executor/nodeModifyTable.c:ExecInsert`）里的阶段按顺序是：
 
-| 阶段 | 代码位置 | 做什么 | 失败后果 |
-| --- | --- | --- | --- |
-| 1. 分区路由 | `src/backend/executor/nodeModifyTable.c:869` | 分区表要先找到目标叶子分区 | 报错 |
-| 2. BEFORE ROW 触发器 | `src/backend/executor/nodeModifyTable.c:910` | 触发器可改写这一行 | 返回 `NULL` 则跳过该行 |
-| 3. INSTEAD OF 触发器 / 生成列 | `src/backend/executor/nodeModifyTable.c:914` | 视图走 INSTEAD OF；表走生成列计算 | 返回 `NULL` 则跳过 |
-| 4. RLS WITH CHECK + 约束检查 | `src/backend/executor/nodeModifyTable.c:1089` | 行安全策略、NOT NULL、CHECK | 报错 |
-| 5. 插入堆元组 | `src/backend/executor/nodeModifyTable.c:1233` | 真正写页 | 报错 |
-| 6. 插入索引项 | `src/backend/executor/nodeModifyTable.c:1239` | 每个索引一条 | 唯一冲突报错 |
-| 7. AFTER ROW 触发器 | `src/backend/executor/nodeModifyTable.c:1281` | 排队，不改数据 | 报错 |
-| 8. WITH CHECK OPTION | `src/backend/executor/nodeModifyTable.c:1301` | 父视图的检查选项 | 报错 |
-| 9. RETURNING | `src/backend/executor/nodeModifyTable.c:1338` | 计算返回列表 | 报错 |
+| 阶段 | 做什么 | 失败后果 |
+| --- | --- | --- |
+| 1. 分区路由 | 分区表要先找到目标叶子分区 | 报错 |
+| 2. BEFORE ROW 触发器 | 触发器可改写这一行 | 返回 `NULL` 则跳过该行 |
+| 3. INSTEAD OF 触发器 / 生成列 | 视图走 INSTEAD OF；表走生成列计算 | 返回 `NULL` 则跳过 |
+| 4. RLS WITH CHECK + 约束检查 | 行安全策略、NOT NULL、CHECK | 报错 |
+| 5. 插入堆元组 | 真正写页 | 报错 |
+| 6. 插入索引项 | 每个索引一条 | 唯一冲突报错 |
+| 7. AFTER ROW 触发器 | 排队，不改数据 | 报错 |
+| 8. WITH CHECK OPTION | 父视图的检查选项 | 报错 |
+| 9. RETURNING | 计算返回列表 | 报错 |
 
 **顺序很关键**：约束检查在插入**之前**，WITH CHECK OPTION 在插入**之后**。
 后者是 SQL 标准的硬性要求 —— 带 `WITH CHECK OPTION` 的视图，行必须先真正写进去，
@@ -431,7 +431,7 @@ TOAST 的判断就在 `heap_prepare_insert()` 里，条件很直白：
 	page = BufferGetPage(buffer);
 ```
 
-`RelationGetBufferForTuple()` 住在 `src/backend/access/heap/hio.c:505`（不在 heapam.c 里）。
+`RelationGetBufferForTuple()` 住在 `src/backend/access/heap/hio.c:RelationGetBufferForTuple`（不在 heapam.c 里）。
 它做三件事：算目标空闲空间（受 fillfactor 影响）、用 FSM 找候选页、装不下就扩展关系。
 
 过大的行在这里就被挡掉了：
@@ -887,17 +887,17 @@ WHERE relname IN ('t_probe', 't_big');
 
 | 想看什么 | 文件与行号 |
 | --- | --- |
-| 执行器主循环 | `src/backend/executor/execMain.c:1676` |
-| `ExecProcNode` 宏 | `src/include/executor/executor.h:310` |
-| `ExecModifyTable` | `src/backend/executor/nodeModifyTable.c:4214` |
-| `ExecInsert` | `src/backend/executor/nodeModifyTable.c:847` |
-| `ExecCheckTupleVisible` | `src/backend/executor/nodeModifyTable.c:364` |
-| table AM 抽象 | `src/include/access/tableam.h:1367` |
-| `heapam_tuple_insert` | `src/backend/access/heap/heapam_handler.c:244` |
-| `heap_insert` | `src/backend/access/heap/heapam.c:2083` |
-| `heap_prepare_insert` 与 TOAST 判断 | `src/backend/access/heap/heapam.c:2300` |
-| `RelationGetBufferForTuple` | `src/backend/access/heap/hio.c:505` |
-| `PageAddItemExtended` | `src/backend/storage/page/bufpage.c:193` |
-| `ExecInsertIndexTuples` | `src/backend/executor/execIndexing.c:311` |
-| `index_insert` | `src/backend/access/index/indexam.c:213` |
-| `ExecConstraints` | `src/backend/executor/execMain.c:2000` |
+| 执行器主循环 | `src/backend/executor/execMain.c:ExecutePlan` |
+| `ExecProcNode` 宏 | `src/include/executor/executor.h:ExecProcNode` |
+| `ExecModifyTable` | `src/backend/executor/nodeModifyTable.c:ExecModifyTable` |
+| `ExecInsert` | `src/backend/executor/nodeModifyTable.c:ExecInsert` |
+| `ExecCheckTupleVisible` | `src/backend/executor/nodeModifyTable.c:ExecCheckTupleVisible` |
+| table AM 抽象 | `src/include/access/tableam.h:table_tuple_insert` |
+| `heapam_tuple_insert` | `src/backend/access/heap/heapam_handler.c:heapam_tuple_insert` |
+| `heap_insert` | `src/backend/access/heap/heapam.c:heap_insert` |
+| `heap_prepare_insert` 与 TOAST 判断 | `src/backend/access/heap/heapam.c:heap_prepare_insert` |
+| `RelationGetBufferForTuple` | `src/backend/access/heap/hio.c:RelationGetBufferForTuple` |
+| `PageAddItemExtended` | `src/backend/storage/page/bufpage.c:PageAddItemExtended` |
+| `ExecInsertIndexTuples` | `src/backend/executor/execIndexing.c:ExecInsertIndexTuples` |
+| `index_insert` | `src/backend/access/index/indexam.c:index_insert` |
+| `ExecConstraints` | `src/backend/executor/execMain.c:ExecConstraints` |

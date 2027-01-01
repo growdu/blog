@@ -28,7 +28,7 @@ description: "设备与驱动怎么绑定、probe 怎么被调用：kobject/devi
 
 - **设备侧**是「总线枚举」驱动的。PCI 控制器上电后扫描总线，发现每个插槽上的
   vendor/device ID，就造一个 `struct pci_dev`，塞进 `struct device`，再调
-  `device_add()`（`drivers/base/core.c:3645`）。这一步同时把设备「挂」进 sysfs 和
+  `device_add()`（`drivers/base/core.c:device_add`）。这一步同时把设备「挂」进 sysfs 和
   总线，并给用户空间发一个 uevent。
 - **驱动侧**是「注册 + 匹配」驱动的。驱动模块加载时调 `pci_register_driver()`，
   内核把它挂到 PCI 总线的驱动链表上，然后拿表里的 ID 逐个设备比对；对上了，
@@ -79,7 +79,7 @@ flowchart TD
 | 入口 | 触发者 | 典型场景 |
 | --- | --- | --- |
 | `device_add()` → `bus_probe_device()` | 设备出现（枚举、热插拔） | 开机时板子上的卡、PCIe 热插拔 |
-| `driver_attach()`（`drivers/base/dd.c:1315`） | 驱动出现（模块加载、内建驱动注册） | `modprobe` 一个驱动去接管已经插着的设备 |
+| `driver_attach()`（`drivers/base/dd.c:driver_attach`） | 驱动出现（模块加载、内建驱动注册） | `modprobe` 一个驱动去接管已经插着的设备 |
 
 `driver_attach()` 走的是 `bus_for_each_dev()` 反过来遍历设备表，逻辑和
 `bus_for_each_drv()` 对称。两条路最后都会汇到同一个 `driver_probe_device()`，
@@ -91,7 +91,7 @@ flowchart TD
 
 ### D2.2.1 kobject：内核对象与 sysfs 的最小单位
 
-`struct kobject`（`include/linux/kobject.h:64`）是整个模型的底座。它不是「设备」，
+`struct kobject`（`include/linux/kobject.h:kobject`）是整个模型的底座。它不是「设备」，
 而是**内核对象在 sysfs 里的化身** —— 只要你把一个 kobject 加进某个 kset，
 sysfs 里就会多出一个目录。
 
@@ -136,28 +136,28 @@ sysfs 代码既重复又容易出错，kobject 把「怎么变成目录、怎么
 
 ### D2.2.2 device：硬件的抽象
 
-`struct device`（`include/linux/device.h:708`）是**一个硬件实例**在内核里的代表。
-它的第一个成员就是 `struct kobject kobj`（`include/linux/device.h:709`），所以每个设备
+`struct device`（`include/linux/device.h:device`）是**一个硬件实例**在内核里的代表。
+它的第一个成员就是 `struct kobject kobj`（`device`），所以每个设备
 天然带一个 kobject，能进 sysfs。
 
 与 probe 相关的关键字段：
 
 | 字段 | 位置 | 含义 |
 | --- | --- | --- |
-| `kobj` | `include/linux/device.h:709` | 内核对象化身，决定 sysfs 位置 |
-| `parent` | `include/linux/device.h:710` | 父设备（USB 设备的上级是 USB 接口，PCI 设备的上级是 PCI 桥） |
-| `bus` | `include/linux/device.h:717` | 挂在哪条总线上，决定用哪套匹配规则 |
-| `driver` | `include/linux/device.h:718` | 当前绑定的驱动，`NULL` 表示还没人管 |
-| `driver_override` | `include/linux/device.h:724-727` | 强制指定驱动名，绕过 ID 表匹配 |
-| `class` | `include/linux/device.h:791` | 属于哪个 class（按功能分类） |
-| `of_node` / `fwnode` | `include/linux/device.h:779-780` | 对应的设备树节点 / 固件节点 |
-| `devt` | `include/linux/device.h:785` | 设备号（主/次），`MAJOR(devt)` 非 0 才会创建 `/dev` 节点 |
-| `devres_head` | `include/linux/device.h:789` | devres 资源链表，probe 失败时自动回收 |
-| `links` | `include/linux/device.h:732` | device links，记录它依赖谁、谁依赖它 |
+| `kobj` | `include/linux/device.h:kobj` | 内核对象化身，决定 sysfs 位置 |
+| `parent` | `include/linux/device.h:parent` | 父设备（USB 设备的上级是 USB 接口，PCI 设备的上级是 PCI 桥） |
+| `bus` | `include/linux/device.h:bus` | 挂在哪条总线上，决定用哪套匹配规则 |
+| `driver` | `include/linux/device.h:driver` | 当前绑定的驱动，`NULL` 表示还没人管 |
+| `driver_override` | `include/linux/device.h:device` | 强制指定驱动名，绕过 ID 表匹配 |
+| `class` | 同上 | 属于哪个 class（按功能分类） |
+| `of_node` / `fwnode` | `include/linux/device.h:of_node` | 对应的设备树节点 / 固件节点 |
+| `devt` | `include/linux/device.h:devt` | 设备号（主/次），`MAJOR(devt)` 非 0 才会创建 `/dev` 节点 |
+| `devres_head` | `include/linux/device.h:devres_head` | devres 资源链表，probe 失败时自动回收 |
+| `links` | `include/linux/device.h:links` | device links，记录它依赖谁、谁依赖它 |
 
 ### D2.2.3 driver：一段代码 + 一张 ID 表
 
-`struct device_driver`（`include/linux/device/driver.h:100`）代表**一个驱动**。
+`struct device_driver`（`include/linux/device/driver.h:device_driver`）代表**一个驱动**。
 注意它里面没有 kobject —— 驱动的 sysfs 节点不是设备节点，而是一个单独
 `struct driver_private` 里的 kobject（由 `bus_add_driver()` 创建）。
 
@@ -201,11 +201,11 @@ struct device_driver {
 
 三个匹配入口都在这里：`of_match_table`（设备树）、`acpi_match_table`（ACPI），
 以及 PCI 那种「vendor/device 表」——PCI 的表不放这儿，而是放在 `struct pci_driver`
-自己的 `id_table` 字段里（`include/linux/pci.h:1035`），匹配逻辑也由 PCI 总线自己实现。
+自己的 `id_table` 字段里（`include/linux/pci.h:pci_driver`），匹配逻辑也由 PCI 总线自己实现。
 
 ### D2.2.4 bus：设备与驱动相遇的地方
 
-`struct bus_type`（`include/linux/device/bus.h:81`）代表**一条总线类型**（PCI、USB、
+`struct bus_type`（`include/linux/device/bus.h:bus_type`）代表**一条总线类型**（PCI、USB、
 I2C、platform……）。它是「设备」和「驱动」这两个世界唯一的会合点：
 
 ```c
@@ -244,24 +244,24 @@ struct bus_type {
 ```
 
 `match` 是这张表里最重要的一格：它决定「这个驱动管不管这个设备」。
-`pci_bus_type`（`drivers/pci/pci-driver.c:1790`）填的是 `pci_bus_match`，
+`pci_bus_type`（`drivers/pci/pci-driver.c:pci_bus_match`）填的是 `pci_bus_match`，
 I2C 总线填的是 `i2c_match_device`，platform 总线填的是 `platform_match`。
 
-`driver_override` 这一格（`include/linux/device/bus.h:110`）是个布尔开关：总线
+`driver_override` 这一格（`include/linux/device/bus.h:bus_type`）是个布尔开关：总线
 声明支持「用名字强制指定驱动」，才会给设备加上 `driver_override` 这个 sysfs 属性。
 
-PCI 总线打开了它（`drivers/pci/pci-driver.c:1792`），platform 总线也打开了
-（`drivers/base/platform.c:1581`）。
+PCI 总线打开了它（`drivers/pci/pci-driver.c:pci_bus_type`），platform 总线也打开了
+（`drivers/base/platform.c:platform_bus_type`）。
 
 ### D2.2.5 class：按功能分组，不是按总线分组
 
-`struct class`（`include/linux/device/class.h:50`）把设备**按功能**聚在一起。
+`struct class`（`include/linux/device/class.h:level`）把设备**按功能**聚在一起。
 `/sys/class/net` 里既有 PCIe 网卡，也有 USB 网卡，也有板载的 MAC —— 它们可能在
 完全不同的总线上。class 关心的是「用户空间怎么用这个设备」，而不是「它挂在哪根线上」。
 
-`struct class` 的字段很少，因为它大部分工作由 `dev_groups`、`dev_uevent`、`devnode`
-这几个回调承担。`class_register()`（`drivers/base/class.c:178`）会建一个
-kset（`drivers/base/class.c:650`），于是 `/sys/class/<name>` 就出现了。
+`struct class` 的字段很少，大部分工作由 `dev_groups`、`dev_uevent`、`devnode`
+几个回调承担。`class_register()`（`drivers/base/class.c:class_register`）会建
+kset（`drivers/base/class.c:classes_init`），`/sys/class/<name>` 就出现了。
 
 ### D2.2.6 为什么要把设备和驱动拆成两个结构体
 
@@ -294,8 +294,8 @@ HOTPLUG、live patching 全都建立在这个拆分上。
 ### D2.3.1 kobject_add → sysfs 目录
 
 `device_add()` 里第一件跟 sysfs 有关的事是 `kobject_add(&dev->kobj, dev->kobj.parent, NULL)`
-（`drivers/base/core.c:3701`）。它一路走到 `kobject_add_internal()`
-（`lib/kobject.c:210`），最后调 `create_dir()`：
+（`drivers/base/core.c:device_add`）。它一路走到 `kobject_add_internal()`
+（`lib/kobject.c:create_dir`），最后调 `create_dir()`：
 
 ```c
 // lib/kobject.c:67-89
@@ -332,9 +332,9 @@ sysfs 不是「另一套东西」，它就是 kobject 树的可视化。这是�
 
 | kset | 创建位置 | 对应 sysfs 路径 |
 | --- | --- | --- |
-| `devices_kset` | `drivers/base/core.c:4218` | `/sys/devices` |
-| `bus_kset` | `drivers/base/bus.c:1530` | `/sys/bus` |
-| `class_kset` | `drivers/base/class.c:650` | `/sys/class` |
+| `devices_kset` | `drivers/base/core.c:devices_kset` | `/sys/devices` |
+| `bus_kset` | `drivers/base/bus.c:bus_kset` | `/sys/bus` |
+| `class_kset` | `drivers/base/class.c:class_kset` | `/sys/class` |
 
 `devices_kset` 是所有设备的「物理位置树」，一棵设备在总线拓扑里的真实路径。
 一块插在第三条 PCIe 槽位的显卡，它的路径大概是
@@ -343,7 +343,7 @@ sysfs 不是「另一套东西」，它就是 kobject 树的可视化。这是�
 
 ### D2.3.2 `/sys/bus/pci/` 这一套软链
 
-bus 注册时（`bus_register_internal()`，`drivers/base/bus.c:952`）会建三个 kset：
+bus 注册时（`bus_register_internal()`，`drivers/base/bus.c:bus_register_internal`）会建三个 kset：
 `devices`、`drivers`，以及 bus 自己的 kobject：
 
 ```text
@@ -366,10 +366,10 @@ bus 注册时（`bus_register_internal()`，`drivers/base/bus.c:952`）会建三
 
 | 软链 | 谁建 | 位置 | 含义 |
 | --- | --- | --- | --- |
-| `bus/devices/<BDF>` → 设备真实节点 | `bus_add_device()` | `drivers/base/bus.c:583` | 「这条总线上的设备列表」 |
-| 设备节点下的 `subsystem` → bus 节点 | `bus_add_device()` | `drivers/base/bus.c:587` | 「我属于哪条总线」 |
-| 设备节点下的 `driver` → 驱动目录 | `driver_sysfs_add()` | `drivers/base/dd.c:495` | 「我现在被谁管着」 |
-| `bus/drivers/<drv>/<BDF>` → 设备真实节点 | `driver_sysfs_add()` | `drivers/base/dd.c:490` | 「这个驱动管着哪些设备」 |
+| `bus/devices/<BDF>` → 设备真实节点 | `bus_add_device()` | `drivers/base/bus.c:bus_add_device` | 「这条总线上的设备列表」 |
+| 设备节点下的 `subsystem` → bus 节点 | `bus_add_device()` | 同上 | 「我属于哪条总线」 |
+| 设备节点下的 `driver` → 驱动目录 | `driver_sysfs_add()` | `drivers/base/dd.c:driver_sysfs_add` | 「我现在被谁管着」 |
+| `bus/drivers/<drv>/<BDF>` → 设备真实节点 | `driver_sysfs_add()` | 同上 | 「这个驱动管着哪些设备」 |
 
 注意第三、四条是在 `driver_sysfs_add()` 里成对创建的 —— **设备上的 `driver` 软链
 和驱动目录下的反向软链一定同时出现**。所以「`/sys/bus/pci/devices/0000:03:00.0/driver`
@@ -378,7 +378,7 @@ bus 注册时（`bus_register_internal()`，`drivers/base/bus.c:952`）会建三
 
 ### D2.3.3 `/sys/class/<name>`
 
-class 那边也建软链。`device_add_class_symlinks()`（`drivers/base/core.c:3493`）里：
+class 那边也建软链。`device_add_class_symlinks()`（`drivers/base/core.c:device_add_class_symlinks`）里：
 
 ```text
 /sys/class/net/
@@ -395,7 +395,7 @@ class 目录里的条目**也是软链**，指回 `/sys/devices` 下的真实节
 设备刚加进来时，内核要告诉用户空间「有个新设备」。这条通知走 netlink，
 在内核里的起点是 `kobject_uevent()`。
 
-`device_add()` 里发 uevent 的位置很讲究（`drivers/base/core.c:3744`）：
+`device_add()` 里发 uevent 的位置很讲究（`drivers/base/core.c:device_add`）：
 
 ```c
 	/* Notify clients of device addition.  This call must come
@@ -405,14 +405,14 @@ class 目录里的条目**也是软链**，指回 `/sys/devices` 下的真实节
 	kobject_uevent(&dev->kobj, KOBJ_ADD);
 ```
 
-`kobject_uevent()`（`lib/kobject_uevent.c:657`）转手调 `kobject_uevent_env()`
-（`lib/kobject_uevent.c:476`），后者干三件事：
+`kobject_uevent()`（`lib/kobject_uevent.c:kobject_uevent`）转手调 `kobject_uevent_env()`
+（`lib/kobject_uevent.c:kobject_uevent_env`），后者干三件事：
 
 1. 找到这个 kobject 所属的 kset，拿到 uevent 的过滤器（`filter`）和子系统名（`name`）；
 2. 拼环境变量：`ACTION=add`、`DEVPATH=...`，以及总线自己加的
-   （PCI 的 `pci_uevent()`，`drivers/pci/pci-driver.c:1651`，会加
+   （PCI 的 `pci_uevent()`，`drivers/pci/pci-driver.c:pci_uevent`，会加
    `MODALIAS=pci:v00008086d000015B8sv...`、`PCI_CLASS=...`、`PCI_SLOT_NAME=...`）；
-3. 用 `netlink_broadcast()`（`lib/kobject_uevent.c:331`）发出去。
+3. 用 `netlink_broadcast()`（`lib/kobject_uevent.c:netlink_broadcast`）发出去。
 
 udev 收到 netlink 消息后，用 `DEVPATH` 定位到 `/sys` 里的节点，再读那个节点下的
 `uevent` 文件（内容就是 `MODALIAS=...` 这些），据此决定加载哪个模块、创建什么
@@ -441,7 +441,7 @@ static inline int driver_match_device(const struct device_driver *drv,
 总线没有提供 `match` 回调，就**默认匹配**（返回 1）。这解释了为什么有些总线
 （比如某些虚拟总线）上的驱动几乎"见设备就认"。
 
-匹配发生在 `__device_attach_driver()`（`drivers/base/dd.c:990`）里，
+匹配发生在 `__device_attach_driver()`（`drivers/base/dd.c:__device_attach_driver`）里，
 它遍历总线上的每个驱动：
 
 ```c
@@ -485,8 +485,8 @@ static int __device_attach_driver(struct device_driver *drv, void *_data)
 
 ### D2.4.2 PCI 的匹配：vendor/device 表
 
-PCI 的 `match` 是 `pci_bus_match()`（`drivers/pci/pci-driver.c:1599`），
-它转手调 `pci_match_device()`（`drivers/pci/pci-driver.c:190`）：
+PCI 的 `match` 是 `pci_bus_match()`（`drivers/pci/pci-driver.c:pci_bus_match`），
+它转手调 `pci_match_device()`（`drivers/pci/pci-driver.c:pci_match_device`）：
 
 ```c
 // drivers/pci/pci-driver.c:190-224
@@ -553,8 +553,8 @@ static const struct pci_device_id *pci_match_device(struct pci_driver *drv,
 
 | 机制 | 驱动的表 | 匹配函数 | 声明位置 |
 | --- | --- | --- | --- |
-| 设备树（DT/OF） | `of_match_table` | `of_match_device()`（`drivers/of/device.c:25`） | `include/linux/device/driver.h:110` |
-| ACPI | `acpi_match_table` | `acpi_match_device()`（`include/linux/acpi.h:770`） | `include/linux/device/driver.h:111` |
+| 设备树（DT/OF） | `of_match_table` | `of_match_device()`（`drivers/of/device.c:of_match_device`） | `include/linux/device/driver.h:device_driver` |
+| ACPI | `acpi_match_table` | `acpi_match_device()`（`include/linux/acpi.h:acpi_match_device`） | 同上 |
 
 设备树那张表用 `struct of_device_id`，除了 `compatible` 字符串还能带上
 `reg`、`interrupt-parent` 等属性，匹配时可以顺带把中断号取出来 —— 这就是为什么
@@ -562,9 +562,9 @@ static const struct pci_device_id *pci_match_device(struct pci_driver *drv,
 
 ### D2.4.4 `driver_override`：强制换一个驱动
 
-`driver_override` 是设备上的一个字符串字段（`include/linux/device.h:727`），
+`driver_override` 是设备上的一个字符串字段（`include/linux/device.h:driver_override`），
 值就是驱动名。它的判定逻辑在 `device_match_driver_override()`
-（`include/linux/device.h:909`）：
+（`include/linux/device.h:device_match_driver_override`）：
 
 ```c
 // include/linux/device.h:909-916
@@ -589,12 +589,12 @@ static inline int device_match_driver_override(struct device *dev,
 这个「一票否决」语义是必需的：如果用户强行指定用驱动 B，那么驱动 A 即使
 ID 表匹配，也必须被排除，否则会出现两个驱动都以为自己管这块卡的情况。
 
-设置 override 的内核接口是 `__device_set_driver_override()`
-（`drivers/base/dd.c:380`），但用户一般不直接调它，而是通过 sysfs 属性
-`driver_override` —— 该属性由 `driver_override_store()`（`drivers/base/bus.c:507`）提供。
+设置 override 的接口是 `__device_set_driver_override()`
+（`dd.c:__device_set_driver_override`），但用户一般通过 sysfs 属性
+`driver_override` —— 由 `driver_override_store()`（`drivers/base/bus.c:driver_override_store`）提供。
 
 而它只有当总线声明了 `bus->driver_override` 时才会被挂上
-（`drivers/base/bus.c:577`）。
+（`drivers/base/bus.c:bus_add_device`）。
 
 用户态用法：
 
@@ -609,7 +609,7 @@ echo -n "" | sudo tee /sys/bus/pci/devices/0000:03:00.0/driver_override
 `nouveau` 重新 `bind`，最后把 override 清空恢复默认匹配。
 
 注意 `bind` 之前必须先 `unbind`：已经绑定过的设备，`bind_store()`
-（`drivers/base/bus.c:258`）会走 `driver_match_device()` 判定，
+（`drivers/base/bus.c:driver_match_device`）会走 `driver_match_device()` 判定，
 但设备上已经有驱动时内核不会让两个驱动同时管一个设备。
 
 ```c
@@ -665,19 +665,19 @@ lspci -k -s 03:00.0                                 # 人类可读的版本
 
 ### D2.5.1 第一层：`device_add()` 把设备挂进世界
 
-`device_add()`（`drivers/base/core.c:3645`）做的事按顺序是：
+`device_add()`（`drivers/base/core.c:device_add`）做的事按顺序是：
 
 | 步骤 | 代码位置 | 效果 |
 | --- | --- | --- |
-| 定名 | `drivers/base/core.c:3670` | `dev_set_name()`，名字一般是 `bus->dev_name + id` |
-| `kobject_add()` | `drivers/base/core.c:3701` | sysfs 里出现目录 |
-| `device_add_class_symlinks()` | `drivers/base/core.c:3714` | `/sys/class/…` 下的软链 |
-| `bus_add_device()` | `drivers/base/core.c:3720` | `/sys/bus/pci/devices/` 下的软链 |
-| `dpm_sysfs_add()` + `device_pm_add()` | `drivers/base/core.c:3723` | 电源管理相关 |
-| 建 `/dev` 节点 | `drivers/base/core.c:3737` | 只有 `devt` 有效时才建 |
-| `kobject_uevent(KOBJ_ADD)` | `drivers/base/core.c:3744` | 通知 udev |
-| `dev_set_ready_to_probe()` | `drivers/base/core.c:3775` | **放行 probe** |
-| `bus_probe_device()` | `drivers/base/core.c:3778` | **开始 probe** |
+| 定名 | `drivers/base/core.c:dev_set_name` | `dev_set_name()`，名字一般是 `bus->dev_name + id` |
+| `kobject_add()` | `drivers/base/core.c:device_add` | sysfs 里出现目录 |
+| `device_add_class_symlinks()` | `drivers/base/core.c:device_add_class_symlinks` | `/sys/class/…` 下的软链 |
+| `bus_add_device()` | 同上 | `/sys/bus/pci/devices/` 下的软链 |
+| `dpm_sysfs_add()` + `device_pm_add()` | 同上 | 电源管理相关 |
+| 建 `/dev` 节点 | 同上 | 只有 `devt` 有效时才建 |
+| `kobject_uevent(KOBJ_ADD)` | 同上 | 通知 udev |
+| `dev_set_ready_to_probe()` | 同上 | **放行 probe** |
+| `bus_probe_device()` | 同上 | **开始 probe** |
 
 倒数第二步和最后一步是本文的关键。`ready_to_probe` 这个标志位解决的是
 「设备刚进链表、还没初始化完，就可能被别人抢先 probe」的竞态：
@@ -692,13 +692,13 @@ lspci -k -s 03:00.0                                 # 人类可读的版本
 ```
 
 在这两行之前，`__driver_probe_device()` 里的 `dev_ready_to_probe(dev)` 检查
-（`drivers/base/dd.c:846`）会挡住任何抢跑的 probe。
+（`drivers/base/dd.c:__driver_probe_device`）会挡住任何抢跑的 probe。
 
 ### D2.5.2 第二层：`bus_probe_device()` → `device_initial_probe()`
 
-`bus_probe_device()`（`drivers/base/bus.c:630`）转给 `__bus_probe_device()`
-（`drivers/base/bus.c:606`），后者调 `device_initial_probe()`
-（`drivers/base/dd.c:1181`）：
+`bus_probe_device()`（`drivers/base/bus.c:bus_probe_device`）转给 `__bus_probe_device()`
+（`drivers/base/bus.c:device_initial_probe`），后者调 `device_initial_probe()`
+（`dd.c:device_initial_probe`）：
 
 ```c
 // drivers/base/dd.c:1181-1196
@@ -769,7 +769,7 @@ static int __device_attach(struct device *dev, bool allow_async)
 1. `dev->p->dead` —— 设备正在被删除，白来一趟；
 2. `dev->driver` 非空 —— 已经有主了。要么已经绑定（返回 1），要么是
    `driver_override` 指定的驱动，直接 `device_bind_driver()`；
-3. 正常路径 —— `bus_for_each_drv()`（`drivers/base/bus.c:486`）遍历总线上的
+3. 正常路径 —— `bus_for_each_drv()`（`drivers/base/bus.c:bus_for_each_drv`）遍历总线上的
    驱动链表，对每个驱动调 `__device_attach_driver()`。
 
 遍历顺序即注册顺序。第一个匹配成功的驱动会赢下这个设备，后面的驱动不再尝试 ——
@@ -777,7 +777,7 @@ static int __device_attach(struct device *dev, bool allow_async)
 
 ### D2.5.4 第四层：`driver_probe_device()`
 
-`driver_probe_device()`（`drivers/base/dd.c:893`）是「绑定」这个动作的真正入口：
+`driver_probe_device()`（`drivers/base/dd.c:driver_probe_device`）是「绑定」这个动作的真正入口：
 
 ```c
 // drivers/base/dd.c:893-913
@@ -872,7 +872,7 @@ runtime suspend 里唤醒**。USB 接口的父设备是 USB 设备，PCIe 设备
 
 ### D2.5.6 第六层：`really_probe()` —— 真正干活的地方
 
-`really_probe()`（`drivers/base/dd.c:653`）是整个设备模型的核心函数。它做的
+`really_probe()`（`drivers/base/dd.c:really_probe`）是整个设备模型的核心函数。它做的
 事情按顺序是：
 
 ```c
@@ -944,7 +944,7 @@ re_probe:
 
 反过来说，`dev->driver != NULL` 并不代表
 probe 成功 —— 判断绑定成功的标志是 `driver` 软链存在，或者
-`device_is_bound()`（`drivers/base/dd.c:441`）为真。
+`device_is_bound()`（`drivers/base/dd.c:device_is_bound`）为真。
 
 接着往下走：
 
@@ -990,7 +990,7 @@ probe 成功 —— 判断绑定成功的标志是 `driver` 软链存在，或�
 	}
 ```
 
-**注意 `ret = -ret;`**（`drivers/base/dd.c:722`）—— probe 失败后，返回值被取反，
+**注意 `ret = -ret;`**（`drivers/base/dd.c:really_probe`）—— probe 失败后，返回值被取反，
 变成**正数**。
 
 这是一个很容易踩的坑：`really_probe()` 返回正数表示失败，
@@ -1028,13 +1028,13 @@ done:
 释放 devres。**每一步都对应前面成功路径上做过的某个动作**，这个「逆序回滚」
 是 `really_probe` 里最容易看漏的设计。
 
-`driver_bound()`（`drivers/base/dd.c:447`）是成功路径的终点，它把设备挂进
+`driver_bound()`（`drivers/base/dd.c:driver_bound`）是成功路径的终点，它把设备挂进
 驱动的设备链表、通知 device links、发 `KOBJ_BIND` uevent。
 
 ### D2.5.7 `call_driver_probe()`：总线级 probe 的中转
 
 `really_probe()` 并不直接调 `drv->probe`，而是调 `call_driver_probe()`
-（`drivers/base/dd.c:622`）：
+（`drivers/base/dd.c:call_driver_probe`）：
 
 ```c
 // drivers/base/dd.c:622-651
@@ -1071,7 +1071,7 @@ static int call_driver_probe(struct device *dev, const struct device_driver *drv
 ```
 
 **注意 `dev->bus->probe` 优先于 `drv->probe`。** 总线可以「截胡」——PCI 总线的
-`probe` 回调是 `pci_device_probe()`（`drivers/pci/pci-driver.c:496`）。
+`probe` 回调是 `pci_device_probe()`（`drivers/pci/pci-driver.c:pci_device_probe`）。
 
 它先做 PCI 特有的检查（是不是 SR-IOV VF、能不能 probe），再转手调
 `pci_call_probe()` → 驱动的 `drv->probe(pdev, id)`。
@@ -1104,7 +1104,7 @@ static int call_driver_probe(struct device *dev, const struct device_driver *drv
 | `deferred_probe_pending_list` | 已经 defer、正在等依赖的设备 |
 | `deferred_probe_active_list` | 本轮要重试的设备 |
 
-处理它们的是 `deferred_probe_work_func()`（`drivers/base/dd.c:82`），
+处理它们的是 `deferred_probe_work_func()`（`drivers/base/dd.c:deferred_probe_work_func`），
 挂在一个普通 workqueue 上：
 
 ```c
@@ -1139,14 +1139,14 @@ static void deferred_probe_work_func(struct work_struct *work)
 ```
 
 work 本身是 `static DECLARE_WORK(deferred_probe_work, deferred_probe_work_func);`
-（`drivers/base/dd.c:132`）。
+（`drivers/base/dd.c:deferred_probe_work`）。
 
-**谁来触发重试？** 关键是 `driver_deferred_probe_trigger()`（`drivers/base/dd.c:177`）。
+**谁来触发重试？** 关键是 `driver_deferred_probe_trigger()`（`drivers/base/dd.c:driver_deferred_probe_trigger`）。
 任何「某个设备刚刚 probe 成功」的事件都会调它，把 pending 列表里的设备搬到
 active 列表、重新排队 work。
 
 `driver_bound()` 里就有一句
-`driver_deferred_probe_trigger()`（`drivers/base/dd.c:467`）。
+`driver_deferred_probe_trigger()`（`drivers/base/dd.c:driver_deferred_probe_trigger`）。
 
 所以延迟 probe 的实际机制是：**谁先就绪谁喊一嗓子，大家再试一轮。**
 
@@ -1154,11 +1154,11 @@ active 列表、重新排队 work。
 
 如果依赖永远不来，设备会永远 defer。内核给了一个超时兜底：
 
-- `driver_deferred_probe_timeout`（`drivers/base/dd.c:261`），默认值来自
+- `driver_deferred_probe_timeout`（`drivers/base/dd.c:driver_deferred_probe_timeout`），默认值来自
   `CONFIG_DRIVER_DEFERRED_PROBE_TIMEOUT`，也可以用内核参数
-  `deferred_probe_timeout=` 覆盖（`drivers/base/dd.c:263`）；
-- 超时工作项 `deferred_probe_timeout_work`（`drivers/base/dd.c:319`），
-  跑 `deferred_probe_timeout_work_func()`（`drivers/base/dd.c:302`），
+  `deferred_probe_timeout=` 覆盖（`drivers/base/dd.c:deferred_probe_timeout_setup`）；
+- 超时工作项 `deferred_probe_timeout_work`（`drivers/base/dd.c:deferred_probe_timeout_work`），
+  跑 `deferred_probe_timeout_work_func()`（`drivers/base/dd.c:deferred_probe_timeout_work_func`），
   它把超时置 0、强制触发一轮重试，并打印还在 pending 的设备：
 
 ```c
@@ -1183,10 +1183,10 @@ static void deferred_probe_timeout_work_func(struct work_struct *work)
 ```
 
 `deferred_probe_reason` 是驱动用 `dev_err_probe()` 或
-`device_set_deferred_probe_reason()`（`drivers/base/dd.c:229`）写进去的
+`device_set_deferred_probe_reason()`（`drivers/base/dd.c:device_set_deferred_probe_reason`）写进去的
 人类可读原因，比如「clock not ready」。超时一到，这些原因会被一条条打出来。
 
-`deferred_probe_initcall()`（`drivers/base/dd.c:341`）是个 `late_initcall`，
+`deferred_probe_initcall()`（`drivers/base/dd.c:deferred_probe_initcall`）是个 `late_initcall`，
 它负责把延迟 probe 打开（`driver_deferred_probe_enable = true`）并做第一轮重试，
 同时安排超时工作项。
 
@@ -1199,13 +1199,13 @@ static void deferred_probe_timeout_work_func(struct work_struct *work)
 
 | 依赖 | 典型代码位置 | 场景 |
 | --- | --- | --- |
-| I2C adapter 还没注册 | `drivers/i2c/i2c-core-of-prober.c:152` | 设备树里 `i2c2` 在 `i2c1` 后面声明 |
-| regulator（供电）未就绪 | `drivers/regulator/core.c:1481` | 上游 regulator 的 probe 还没跑 |
-| clock（时钟）父节点缺失 | `drivers/clk/clk.c:581` | 时钟树还没注册完 |
-| reset（复位）GPIO 未就绪 | `drivers/reset/core.c:1057` | 复位脚的 GPIO 控制器还没 probe |
-| device link 的 supplier 未就绪 | `drivers/base/core.c:1145` | 设备树声明了 `links`，supplier 还没绑上 |
+| I2C adapter 还没注册 | `drivers/i2c/i2c-core-of-prober.c:i2c_of_probe_component` | 设备树里 `i2c2` 在 `i2c1` 后面声明 |
+| regulator（供电）未就绪 | `drivers/regulator/core.c:set_machine_constraints` | 上游 regulator 的 probe 还没跑 |
+| clock（时钟）父节点缺失 | `drivers/clk/clk.c:clk_core_fill_parent_index` | 时钟树还没注册完 |
+| reset（复位）GPIO 未就绪 | `drivers/reset/core.c:__reset_add_reset_gpio_device` | 复位脚的 GPIO 控制器还没 probe |
+| device link 的 supplier 未就绪 | `drivers/base/core.c:device_links_check_suppliers` | 设备树声明了 `links`，supplier 还没绑上 |
 
-内建的 `dev_err_probe()`（`drivers/base/core.c:5151`）会把这两种情况分开处理：
+内建的 `dev_err_probe()`（`drivers/base/core.c:dev_err_probe`）会把这两种情况分开处理：
 
 ```c
 	switch (err) {
@@ -1241,7 +1241,7 @@ dmesg | grep -iE "defer|failed to probe|supplier"
 ```
 
 `/sys/kernel/debug/devices_deferred` 的实现是 `deferred_devs_show()`
-（`drivers/base/dd.c:245`），它打印 pending 列表里每个设备的名字和 defer 原因：
+（`drivers/base/dd.c:deferred_devs_show`），它打印 pending 列表里每个设备的名字和 defer 原因：
 
 ```c
 // drivers/base/dd.c:245-258
@@ -1268,7 +1268,7 @@ static int deferred_devs_show(struct seq_file *s, void *data)
 
 - 内核参数 `deferred_probe_timeout=0` 可以**彻底关掉**延迟 probe，
   这样所有 defer 会立刻变成硬错误，错误信息直接出现在 `dmesg` 里；
-- `driver_deferred_probe_check_state()`（`drivers/base/dd.c:286`）是给驱动用的
+- `driver_deferred_probe_check_state()`（`drivers/base/dd.c:driver_deferred_probe_check_state`）是给驱动用的
   辅助函数，它在「initcall 已完成且模块被禁用」时返回 `-ENODEV`，
   在「超时且模块可用」时返回 `-ETIMEDOUT`，把 defer 变成确定的失败。
 
@@ -1310,7 +1310,7 @@ static int my_probe(struct device *dev)
 ### D2.7.2 devres 的做法
 
 devres 把「资源」和「释放函数」绑在一起，挂在 `dev->devres_head` 链表上
-（`include/linux/device.h:789`）。设备解绑时统一释放：
+（`include/linux/device.h:device`）。设备解绑时统一释放：
 
 ```c
 // drivers/base/devres.c:558-578
@@ -1337,8 +1337,8 @@ int devres_release_all(struct device *dev)
 }
 ```
 
-调用点是 `device_unbind_cleanup()`（`drivers/base/dd.c:594`），它出现在两处：
-`really_probe()` 的失败路径（`drivers/base/dd.c:773`）和驱动被卸载时。
+调用点是 `device_unbind_cleanup()`（`drivers/base/dd.c:device_unbind_cleanup`），它出现在两处：
+`really_probe()` 的失败路径（`drivers/base/dd.c:really_probe`）和驱动被卸载时。
 
 **这就是 devres 可靠的原因：释放不写在驱动的错误分支里，而是写在设备模型
 统一管理的解绑流程里。** 驱动只管申请，不管释放 —— 只要申请的时候用了 `devm_` 版本，
@@ -1348,8 +1348,8 @@ int devres_release_all(struct device *dev)
 
 `devm_ioremap_resource()` 是个典型的例子。它的头文件声明和实现分成两半：
 
-`include/linux/device/devres.h:226-231` 是一份 `!CONFIG_HAS_IOMEM` 时的空实现；
-真正的实现在 `lib/devres.c:188`：
+`include/linux/device/devres.h:devm_free_pages` 是一份 `!CONFIG_HAS_IOMEM` 时的空实现；
+真正的实现在 `lib/devres.c:devm_ioremap_resource`：
 
 ```c
 // lib/devres.c:188-193
@@ -1361,10 +1361,10 @@ void __iomem *devm_ioremap_resource(struct device *dev,
 EXPORT_SYMBOL(devm_ioremap_resource);
 ```
 
-真正干活的是 `__devm_ioremap_resource()`（`lib/devres.c:124`），它做了三件事：
-检查资源类型、**申请内存区域**（`devm_request_mem_region`，这会走
-`__devm_request_region()`，`include/linux/ioport.h:412`）、然后 ioremap。
-关键在于这三步各自都注册了 devres：
+干活的是 `__devm_ioremap_resource()`（`lib/devres.c:__devm_ioremap_resource`）：
+查类型、**申请内存**（`devm_request_mem_region` 走
+`__devm_request_region()`，`ioport.h:__devm_request_region`）、ioremap。
+三步都注册 devres：
 
 ```c
 // lib/devres.c:154-167
@@ -1409,7 +1409,7 @@ request_irq(unsigned int irq, irq_handler_t handler, unsigned long flags,
 ```
 
 它加了一个 `IRQF_COND_ONESHOT` 标志，然后转给 `request_threaded_irq()`
-（`kernel/irq/manage.c:2137`）—— **这棵树里所有中断请求最终都走 threaded IRQ
+（`kernel/irq/manage.c:request_threaded_irq`）—— **这棵树里所有中断请求最终都走 threaded IRQ
 的实现**。
 
 threaded IRQ 的模型是两级：
@@ -1422,7 +1422,7 @@ threaded IRQ 的模型是两级：
 调用 `request_irq()` 时 handler 是 primary（hard），thread_fn 是 NULL。
 
 调用 `request_threaded_irq()` 时如果 handler 是 NULL，内核会装一个默认的
-primary handler（`irq_default_primary_handler()`，`kernel/irq/manage.c:999`），
+primary handler（`irq_default_primary_handler()`，`kernel/irq/manage.c:irq_default_primary_handler`），
 把真正的活儿交给 thread_fn。
 
 **工程上为什么重要？** 大量设备的 IRQ handler 需要睡眠 —— 要拿 mutex、要分配内存、
@@ -1452,7 +1452,7 @@ thread handler，或者依赖 `IRQF_ONESHOT` + 正确的中断屏蔽序列。
 | `virq`（Linux 中断号） | 内核的 irq domain | `/proc/interrupts` 第一列的数字 |
 
 `irq_domain` 就是这两套编号之间的翻译表。域的操作回调定义在
-`struct irq_domain_ops`（`include/linux/irqdomain.h:99`），核心是
+`struct irq_domain_ops`（`include/linux/irqdomain.h:irq_domain_ops`），核心是
 `alloc`、`map`、`xlate`、`free` 四个。
 
 分配 virq 的入口是 `irq_domain_alloc_irqs()`：
@@ -1466,7 +1466,7 @@ static inline int irq_domain_alloc_irqs(struct irq_domain *domain, unsigned int 
 }
 ```
 
-它转给 `__irq_domain_alloc_irqs()`（`kernel/irq/irqdomain.c:1701`），后者真正
+它转给 `__irq_domain_alloc_irqs()`（`kernel/irq/irqdomain.c:__irq_domain_alloc_irqs`），后者真正
 分配 virq 并调用域的 `ops->alloc` 回调。
 
 把 virq 和 hwirq 关联起来是 `irq_domain_associate()`：
@@ -1490,9 +1490,9 @@ int irq_domain_associate(struct irq_domain *domain, unsigned int virq,
 
 | 形态 | 创建函数 | 适用 |
 | --- | --- | --- |
-| linear | `irq_domain_create_linear()`（`include/linux/irqdomain.h:443`） | 硬件中断号连续（老式 PIC、GIC 的 SPI） |
-| tree | `irq_domain_create_tree()`（`include/linux/irqdomain.h:460`） | 硬件中断号稀疏（PCI MSI） |
-| hierarchy | `irq_domain_create_hierarchy()`（`include/linux/irqdomain.h:588`） | 多级中断控制器（PCIe MSI → 中断控制器 → CPU） |
+| linear | `irq_domain_create_linear()`（`include/linux/irqdomain.h:irq_domain_create_linear`） | 硬件中断号连续（老式 PIC、GIC 的 SPI） |
+| tree | `irq_domain_create_tree()`（`include/linux/irqdomain.h:irq_domain_create_tree`） | 硬件中断号稀疏（PCI MSI） |
+| hierarchy | `irq_domain_create_hierarchy()`（`include/linux/irqdomain.h:irq_domain_create_hierarchy`） | 多级中断控制器（PCIe MSI → 中断控制器 → CPU） |
 
 层级域是现代平台的标准配置：**PCIe 的 MSI 消息先送到中断控制器（domain A），
 由它再分配一个 CPU 中断（domain B）**。所以一个设备的 MSI 中断实际经过两层
@@ -1522,7 +1522,7 @@ GPU 为什么偏爱 MSI-X？三个原因：
    中断，必须用自旋锁保护设备寄存器；MSI-X 每向量独立，可以直接用 per-CPU 队列。
 3. **中断亲和性可控**。每个向量可以绑到不同的 CPU 核上。
 
-内核里的入口是 `pci_alloc_irq_vectors()`（`drivers/pci/msi/api.c:232`）：
+内核里的入口是 `pci_alloc_irq_vectors()`（`drivers/pci/msi/api.c:pci_alloc_irq_vectors`）：
 
 ```c
 // drivers/pci/msi/api.c:252-297
@@ -1575,7 +1575,7 @@ EXPORT_SYMBOL(pci_alloc_irq_vectors_affinity);
 ```
 
 分配顺序是 **MSI-X → MSI → INTx**（`PCI_IRQ_MSIX` / `PCI_IRQ_MSI` /
-`PCI_IRQ_INTX` 三个标志定义在 `include/linux/pci.h:1178-1181`）。
+`PCI_IRQ_INTX` 三个标志定义在 `include/linux/pci.h:PCI_IRQ_INTX`）。
 拿到向量数之后，用 `pci_irq_vector(dev, nr)` 取出第 nr 个向量对应的
 **Linux virq**。
 
@@ -1586,7 +1586,7 @@ MSI-X 表格（每项 16 字节：消息地址 8 字节 + 数据 4 字节 + 向�
 每个 MSI-X 表项就存着「这个向量触发时，往这个地址写这个数据」。
 
 内核把它实现成一个 irq_domain：`ops->alloc` 分配 virq 并写表项，
-`ops->map` 把它挂到 `pci_msix_prepare_desc()`（`drivers/pci/msi/irqdomain.c:170`）
+`ops->map` 把它挂到 `pci_msix_prepare_desc()`（`drivers/pci/msi/irqdomain.c:pci_msix_prepare_desc`）
 描述的 `msi_desc` 上。
 
 ### D2.8.4 亲和性与 `/proc/interrupts`
@@ -1772,7 +1772,7 @@ config MY_DRV
    `pci_free_irq_vectors()`。
 5. **`module_pci_driver()` 宏**把 `pci_register_driver()` 和
    `pci_unregister_driver()` 展开成 module 的 init/exit。展开后是
-   `__pci_register_driver()`（`drivers/pci/pci-driver.c:1528`）：
+   `__pci_register_driver()`（`drivers/pci/pci-driver.c:__pci_register_driver`）：
 
 ```c
 // drivers/pci/pci-driver.c:1528-1544
@@ -1795,10 +1795,10 @@ int __pci_register_driver(struct pci_driver *drv, struct module *owner,
 }
 ```
 
-`driver_register()`（`drivers/base/driver.c:150`）接着调 `bus_add_driver()`
-（`drivers/base/bus.c:746`），后者把驱动挂进 `sp->klist_drivers`。
+`driver_register()`（`drivers/base/driver.c:driver_register`）接着调 `bus_add_driver()`
+（`drivers/base/bus.c:bus_add_driver`），后者把驱动挂进 `sp->klist_drivers`。
 
-并且 —— 如果总线开了自动 probe —— 调 `driver_attach()`（`drivers/base/dd.c:1315`）
+并且 —— 如果总线开了自动 probe —— 调 `driver_attach()`（`drivers/base/dd.c:driver_attach`）
 回头扫一遍已有的设备。这就是「驱动后加载」的那条路径。
 
 ## D2.10 排查手册
@@ -1816,9 +1816,9 @@ int __pci_register_driver(struct pci_driver *drv, struct module *owner,
 | 卡在延迟 probe | `cat /sys/kernel/debug/devices_deferred` | 设备名 + defer 原因 |
 | 中断分发情况 | `cat /proc/interrupts` | 哪一列在涨 |
 | 单个中断的详情 | `ls /proc/irq/`、`cat /proc/irq/N/effective_affinity_list` | 亲和性、NUMA 节点 |
-| 在线换绑 | `echo 0000:03:00.0 > /sys/bus/pci/drivers/<drv>/unbind` | `unbind_store()`，`drivers/base/bus.c:235` |
-| 强制指定驱动 | `echo -n <drv> > /sys/bus/pci/devices/0000:03:00.0/driver_override` | `driver_override_store()`，`drivers/base/bus.c:507` |
-| 重新扫一遍总线 | `echo 1 > /sys/bus/pci/drivers_probe` | `bus_attr_drivers_probe`，`drivers/base/bus.c:708` |
+| 在线换绑 | `echo 0000:03:00.0 > /sys/bus/pci/drivers/<drv>/unbind` | `unbind_store()`，`drivers/base/bus.c:unbind_store` |
+| 强制指定驱动 | `echo -n <drv> > /sys/bus/pci/devices/0000:03:00.0/driver_override` | `driver_override_store()`，`drivers/base/bus.c:driver_override_store` |
+| 重新扫一遍总线 | `echo 1 > /sys/bus/pci/drivers_probe` | `bus_attr_drivers_probe`，`drivers/base/bus.c:bus_attr_drivers_probe` |
 | 关掉自动 probe | `echo 0 > /sys/bus/pci/drivers_autoprobe` | 之后只能手工 `bind` |
 | 设备被占用 | `lspci -vv -s 03:00.0` | "Region 0: Memory at ... (disabled)" |
 
@@ -1840,15 +1840,15 @@ echo "--- deferred:"; cat /sys/kernel/debug/devices_deferred
 
 | 老文章里的说法 | 这棵树里的实际情况 |
 | --- | --- |
-| `include/linux/bus.h` 定义 `struct bus_type` | 挪到了 **`include/linux/device/bus.h`**（`include/linux/device/bus.h:81`） |
-| `include/linux/class.h` 定义 `struct class` | 挪到了 **`include/linux/device/class.h`**（`include/linux/device/class.h:50`） |
-| `struct device_driver` 在 `include/linux/device.h` | 在 **`include/linux/device/driver.h`**（`include/linux/device/driver.h:100`） |
-| 通用匹配函数叫 `bus_match_device()` | 实际是 **`driver_match_device()`**（`drivers/base/base.h:172`），它只是转发到 `bus->match` |
+| `include/linux/bus.h` 定义 `struct bus_type` | 挪到了 **`include/linux/device/bus.h`**（`include/linux/device/bus.h:bus_type`） |
+| `include/linux/class.h` 定义 `struct class` | 挪到了 **`include/linux/device/class.h`**（`include/linux/device/class.h:level`） |
+| `struct device_driver` 在 `include/linux/device.h` | 在 **`include/linux/device/driver.h`**（`include/linux/device/driver.h:device_driver`） |
+| 通用匹配函数叫 `bus_match_device()` | 实际是 **`driver_match_device()`**（`drivers/base/base.h:driver_match_device`），它只是转发到 `bus->match` |
 | `request_irq_sync()` | **这棵树里已不存在**，全树 grep 无结果 |
 | `irq_domain_add_irq()` | **这棵树里已不存在**，现在用 `irq_domain_alloc_irqs()` + `irq_domain_associate()` |
-| `pci_enable_msix()`（单个向量） | 只有 `pci_enable_msix_range()`（`drivers/pci/msi/api.c:107`）；新代码统一走 **`pci_alloc_irq_vectors()`**（`drivers/pci/msi/api.c:232`）。`pci_request_irq()` 仍在（`include/linux/pci.h:1516`），但那是旧的 per-vector 接口 |
-| `devm_ioremap_resource` 在 `drivers/base/devres.c` | 实现在 **`lib/devres.c:188`**，声明在 `include/linux/device/devres.h:219` |
-| probe 失败返回负 errno | `really_probe()` 内部会 **`ret = -ret`**（`drivers/base/dd.c:722`），返回正数 |
+| `pci_enable_msix()`（单个向量） | 只有 `pci_enable_msix_range()`（`drivers/pci/msi/api.c:pci_enable_msix_range`）；新代码统一走 **`pci_alloc_irq_vectors()`**（`drivers/pci/msi/api.c:pci_alloc_irq_vectors`）。`pci_request_irq()` 仍在（`include/linux/pci.h:pci_request_irq`），但那是旧的 per-vector 接口 |
+| `devm_ioremap_resource` 在 `drivers/base/devres.c` | 实现在 **`lib/devres.c:devm_ioremap_resource`**，声明在 `include/linux/device/devres.h:devm_free_pages` |
+| probe 失败返回负 errno | `really_probe()` 内部会 **`ret = -ret`**（`drivers/base/dd.c:really_probe`），返回正数 |
 
 ## D2.12 动手：在你自己的机器上走一遍
 

@@ -65,7 +65,7 @@ description: "PostgreSQL 18 内存管理源码深挖：palloc/pfree 与 MemoryCo
   } BufferTag;
   ```
 
-  PG 18 的 `BufferTag` 已经拆成 `spcOid` / `dbOid` / `relNumber` 三段（`src/include/storage/buf_internals.h:106`），`BufferDesc` 里也多了 `PgAioWaitRef io_wref` 一项（同文件 `:258`）。上面贴的是老版本的形状。
+  PG 18 的 `BufferTag` 已经拆成 `spcOid` / `dbOid` / `relNumber` 三段（`src/include/storage/buf_internals.h:buftag`），`BufferDesc` 里也多了 `PgAioWaitRef io_wref` 一项（同文件 `src/include/storage/buf_internals.h:BufferDesc`）。上面贴的是老版本的形状。
 
 ### page
 
@@ -76,7 +76,7 @@ description: "PostgreSQL 18 内存管理源码深挖：palloc/pfree 与 MemoryCo
   typedef Pointer Page;
   ```
 
-  PG 18 改成了 `typedef char PageData; typedef PageData *Page;`（`src/include/storage/bufpage.h:81`）。
+  PG 18 改成了 `typedef char PageData; typedef PageData *Page;`（`src/include/storage/bufpage.h:PageData`）。
 
 - pageheader
 
@@ -99,7 +99,7 @@ description: "PostgreSQL 18 内存管理源码深挖：palloc/pfree 与 MemoryCo
   typedef PageHeaderData *PageHeader;
   ```
 
-  这行在 PG 18 前后没变（`src/include/storage/bufpage.h:174`）；变的是上面 `Page` 的定义。
+  这行在 PG 18 前后没变（`src/include/storage/bufpage.h:PageHeader`）；变的是上面 `Page` 的定义。
 
 - page与pageheader的关系
 
@@ -119,7 +119,7 @@ PG 自己的设计文档把理由写得很直白：
 
 > The main advantage of memory contexts over plain use of malloc/free is that the entire contents of a memory context can be freed easily, without having to request freeing of each individual chunk within it. This is both faster and more reliable than per-chunk bookkeeping.
 
-（`src/backend/utils/mmgr/README:42`）
+（`src/backend/utils/mmgr/README`）
 
 翻译成工程语言，PG 换到 `malloc()` 会同时失去三样东西：
 
@@ -131,7 +131,7 @@ PG 自己的设计文档把理由写得很直白：
 
 第三行是最关键的。PG 有 `ereport(ERROR)` 这种非局部跳转的错误机制——栈上分配的中间对象如果靠 `pfree()` 释放，错误发生时根本走不到释放语句。MemoryContext 把「释放」这件事从控制流里搬到了数据结构里：只要上下文被挂在树上，错误处理时把树根一删，底下所有内存自动回收。
 
-这也解释了为什么 PG 的内存分配 API 和 C 库不一样（同样出自 `README:59`）：
+这也解释了为什么 PG 的内存分配 API 和 C 库不一样（同样出自 `README`）：
 
 - OOM 时 `palloc` 直接 `elog(ERROR)`，**永不返回 NULL**，不需要调用方判空；
 - `palloc(0)` 是合法的，返回一个零长度的有效 chunk；
@@ -163,7 +163,7 @@ static const MemoryContextMethods mcxt_methods[] = {
 #endif
 ```
 
-`aset`（AllocSet）是默认实现，也是最常用的；`generation` 是为「只分配不释放」的场景优化的；`slab` 面向固定大小对象；`bump` 只前移指针。`MemoryContextMethodID` 这个枚举还特意留了几个空位给 glibc，避免把 libc 的 chunk 误认成 PG 的（`src/include/utils/memutils_internal.h:121`）。
+`aset`（AllocSet）是默认实现，也是最常用的；`generation` 是为「只分配不释放」的场景优化的；`slab` 面向固定大小对象；`bump` 只前移指针。`MemoryContextMethodID` 这个枚举还特意留了几个空位给 glibc，避免把 libc 的 chunk 误认成 PG 的（`src/include/utils/memutils_internal.h:MemoryContextMethodID`）。
 
 ### 创建：MemoryContextCreate 与父子的链接
 
@@ -290,7 +290,7 @@ palloc(Size size)
 
 ### 显式分配：MemoryContextAlloc
 
-`palloc` 的显式对应物是 `MemoryContextAlloc(context, size)`——目标 context 由参数给出，不动全局变量。声明在 `src/include/utils/palloc.h:71`：
+`palloc` 的显式对应物是 `MemoryContextAlloc(context, size)`——目标 context 由参数给出，不动全局变量。声明在 `src/include/utils/palloc.h:MemoryContextAlloc`：
 
 ```c
 // src/backend/utils/mmgr/mcxt.c:1191-1215
@@ -329,10 +329,10 @@ MemoryContextAlloc(MemoryContext context, Size size)
 
 | 变体 | 多了什么 | 源码位置 |
 | --- | --- | --- |
-| `MemoryContextAllocZero` | 分配后清零 | `src/backend/utils/mmgr/mcxt.c:1225` |
-| `MemoryContextAllocExtended` | 带 flags，支持 `MCXT_ALLOC_HUGE` | `src/backend/utils/mmgr/mcxt.c:1248` |
-| `MemoryContextAllocAligned` | 保证对齐 | `src/backend/utils/mmgr/mcxt.c:1441` |
-| `MemoryContextAllocHuge` | 走 `MCXT_ALLOC_HUGE`，处理超大块 | `src/backend/utils/mmgr/mcxt.c:1805` |
+| `MemoryContextAllocZero` | 分配后清零 | `src/backend/utils/mmgr/mcxt.c:MemoryContextAllocZero` |
+| `MemoryContextAllocExtended` | 带 flags，支持 `MCXT_ALLOC_HUGE` | `src/backend/utils/mmgr/mcxt.c:MemoryContextAllocExtended` |
+| `MemoryContextAllocAligned` | 保证对齐 | `src/backend/utils/mmgr/mcxt.c:MemoryContextAllocAligned` |
+| `MemoryContextAllocHuge` | 走 `MCXT_ALLOC_HUGE`，处理超大块 | `src/backend/utils/mmgr/mcxt.c:MemoryContextAllocHuge` |
 
 反过来，PG 内部更常见的写法是「建子 context → `MemoryContextSwitchTo` 进去 → `palloc`」三步走；只有当目标上下文是写死的某个具体对象时，才用得着 `MemoryContextAlloc`。
 
@@ -374,9 +374,9 @@ MemoryContextSwitchTo(MemoryContext context)
 	MemoryContextSwitchTo(oldcontext);
 ```
 
-**为什么用全局变量而不是每个函数都收一个 context 参数？** PG 的 README 给了理由（`README:81`）：如果强制传参，`copyObject` 这类例程都得加一个 context 参数，函数执行例程返回 pass-by-reference 类型时也一样；更别说那些「内部临时分配、但不返回给调用方」的例程——到处塞「这里有个 context 可用」会淹没代码。
+**为什么用全局变量而不是每个函数都收一个 context 参数？** PG 的 README 给了理由（`README`）：如果强制传参，`copyObject` 这类例程都得加一个 context 参数，函数执行例程返回 pass-by-reference 类型时也一样；更别说那些「内部临时分配、但不返回给调用方」的例程——到处塞「这里有个 context 可用」会淹没代码。
 
-代价是这个设计有坑，README 明确警告（`README:91`）：
+代价是这个设计有坑，README 明确警告（`README`）：
 
 > Only in *very* circumscribed code should it ever point at a context having greater than transaction lifespan, since doing so risks permanent memory leaks.
 
@@ -408,7 +408,7 @@ pfree(void *pointer)
 }
 ```
 
-注意 `MCXT_METHOD(pointer, free_p)`：分派依据来自**指针本身**，不是 `CurrentMemoryContext`。所以 `pfree` 可以释放任何 context 分配的 chunk——这和 `malloc`/`free` 的直觉一致，也是 `README:99` 专门强调的一点。
+注意 `MCXT_METHOD(pointer, free_p)`：分派依据来自**指针本身**，不是 `CurrentMemoryContext`。所以 `pfree` 可以释放任何 context 分配的 chunk——这和 `malloc`/`free` 的直觉一致，也是 `README` 专门强调的一点。
 
 而**整棵子树**的释放走 `MemoryContextReset`：
 
@@ -554,7 +554,7 @@ MemoryContextInit(void)
 	CurrentMemoryContext = TopMemoryContext;
 ```
 
-`TopMemoryContext` 永远不会被 reset 或 delete——在它上面分配等于 `malloc`（`README:185`）。`ErrorContext` 是它的第一个孩子，专门给错误处理用。
+`TopMemoryContext` 永远不会被 reset 或 delete——在它上面分配等于 `malloc`（`README`）。`ErrorContext` 是它的第一个孩子，专门给错误处理用。
 
 ### 事务边界：TopTransactionContext
 
@@ -572,7 +572,7 @@ MemoryContextInit(void)
 	MemoryContextReset(TopTransactionContext);
 ```
 
-注意 `TopTransactionContext survives but becomes empty` —— **context 对象本身留着，只清内容**。这样下一条语句还能复用同一个 context，不必重新创建。事务中止时走的是同样的逻辑（`src/backend/access/transam/xact.c:2017`）。
+注意 `TopTransactionContext survives but becomes empty` —— **context 对象本身留着，只清内容**。这样下一条语句还能复用同一个 context，不必重新创建。事务中止时走的是同样的逻辑（`src/backend/access/transam/xact.c:AtCleanup_Memory`）。
 
 ### 查询边界：MessageContext
 
@@ -609,7 +609,7 @@ backend 主循环每读完一条查询消息，就清一次 `MessageContext`：
 			oldcontext = MemoryContextSwitchTo(MessageContext);
 ```
 
-循环末尾删掉它（`src/backend/tcop/postgres.c:1341`）。只有最后一条语句走 `MessageContext` 本身，因为 `MessageContext` 马上也要被 reset 了。
+循环末尾删掉它（`src/backend/tcop/postgres.c:exec_simple_query`）。只有最后一条语句走 `MessageContext` 本身，因为 `MessageContext` 马上也要被 reset 了。
 
 ### 行边界：ExprContext 的 per-tuple memory
 
@@ -633,10 +633,10 @@ ReScanExprContext(ExprContext *econtext)
 
 | 边界 | 被重置的 context | 源码位置 |
 | --- | --- | --- |
-| 每行（tuple） | `ecxt_per_tuple_memory` | `src/backend/executor/execUtils.c:448` |
-| 每条语句 | `per-parsetree message context` | `src/backend/tcop/postgres.c:1182` |
-| 每条查询 | `MessageContext` | `src/backend/tcop/postgres.c:4547` |
-| 每个事务 | `TopTransactionContext` | `src/backend/access/transam/xact.c:1625` |
+| 每行（tuple） | `ecxt_per_tuple_memory` | `src/backend/executor/execUtils.c:ReScanExprContext` |
+| 每条语句 | `per-parsetree message context` | `src/backend/tcop/postgres.c:exec_simple_query` |
+| 每条查询 | `MessageContext` | `src/backend/tcop/postgres.c:PostgresMain` |
+| 每个事务 | `TopTransactionContext` | `src/backend/access/transam/xact.c:AtCommit_Memory` |
 
 层级从短到长，**内层的 context 是外层的子节点**——所以重置外层会连带清掉内层。这也是「错误时不需要逐个清理」的机制来源。
 
@@ -683,7 +683,7 @@ SELECT name, total_bytes FROM pg_backend_memory_contexts WHERE name = 'ExprConte
 SELECT pg_log_backend_memory_contexts(pid) FROM pg_stat_activity WHERE state = 'active';
 ```
 
-这个函数发一个 `PROCSIG_LOG_MEMORY_CONTEXT` 信号，backend 收到后在下一个检查点把上下文树打到日志里（`src/backend/utils/adt/mcxtfuncs.c:264`）。
+这个函数发一个 `PROCSIG_LOG_MEMORY_CONTEXT` 信号，backend 收到后在下一个检查点把上下文树打到日志里（`src/backend/utils/adt/mcxtfuncs.c:pg_log_backend_memory_contexts`）。
 
 **验证方法**：跑一条大查询，然后对比查询前后的 `used_bytes`：
 

@@ -28,7 +28,7 @@ apply 进程一进初始化就把 search_path 置成空串：
 
 这是后端 C 代码，不是 SQL。订阅者所有者用 `ALTER ROLE ... SET search_path` 配好的路径压不住它，`RESET search_path` 也回不去，`SHOW search_path` 只会看到空串。同一句空串，前端工具却发的是 SQL——`SELECT pg_catalog.set_config('search_path', '', false)`。
 
-这句 SQL 的唯一正本在 `src/include/common/connect.h:25` 的宏 `ALWAYS_SECURE_SEARCH_PATH_SQL` 里。在 REL_18_7 的 `src/` 下 `grep -rn "always-secure"` 有 14 处命中。
+这句 SQL 的唯一正本在 `src/include/common/connect.h:ALWAYS_SECURE_SEARCH_PATH_SQL` 的宏 `ALWAYS_SECURE_SEARCH_PATH_SQL` 里。在 REL_18_7 的 `src/` 下 `grep -rn "always-secure"` 有 14 处命中。
 
 宏本体被 12 个文件引用：pg_dump、pg_upgrade、pg_basebackup、scripts 全家、autovacuum、槽同步 worker、libpqwalreceiver。
 
@@ -50,7 +50,7 @@ CVE-2018-1058 的修复 commit（`582edc369cd`，2018-02-26，Noah Misch）把�
 
 ### 1.1 靶子一：发布端 walsender 会话
 
-逻辑复制建立连接后，订阅端 worker 通过复制连接向发布端发 SQL：拉表 Oid、列清单、行过滤表达式。这些查询由 C 代码拼出来，跑在发布端的 walsender 会话里。`src/backend/replication/logical/tablesync.c:982-989` 的列清单查询：
+逻辑复制建立连接后，订阅端 worker 通过复制连接向发布端发 SQL：拉表 Oid、列清单、行过滤表达式。这些查询由 C 代码拼出来，跑在发布端的 walsender 会话里。`src/backend/replication/logical/tablesync.c:fetch_remote_table_info` 的列清单查询：
 
 ```c
 // src/backend/replication/logical/tablesync.c:982-989
@@ -68,7 +68,7 @@ CVE-2018-1058 的修复 commit（`582edc369cd`，2018-02-26，Noah Misch）把�
 
 不带的那个名字按 walsender 会话当时的 search_path 解析——修复之前，发布端任何一个能往 public 建函数的用户，都能让这个名字落到自己的同名函数上，在复制身份下执行。
 
-同类调用不止一处。行过滤表达式的拉取查询（`src/backend/replication/logical/tablesync.c:1085-1092`）里，`pg_get_expr` 与 `pg_get_publication_tables` 同样未限定：
+同类调用不止一处。行过滤表达式的拉取查询（`src/backend/replication/logical/tablesync.c:fetch_remote_table_info`）里，`pg_get_expr` 与 `pg_get_publication_tables` 同样未限定：
 
 ```c
 // src/backend/replication/logical/tablesync.c:1085-1092
@@ -88,9 +88,9 @@ C 代码作者会漏掉某个前缀，这不是疏忽能归零的——修复的
 
 订阅端这边的靶子不是 C 代码拼的查询，而是执行期间跑起来的用户代码。apply 写行时要构造索引元组，`pg_index.indexprs` 里存的索引表达式、生成的列、订阅表上的触发器都会在 apply worker 的会话里执行——这个会话的身份是订阅者所有者，实践中常常是 superuser。
 
-worker.c 4711 行的注释点名了保护对象："malicious users can't redirect user code (e.g. pg_index.indexprs)"。这些表达式树里的函数结点存的是 OID，但表达式调到的 PL/pgSQL 函数体里若是非限定 SQL，语句级的名字照样按当前会话的 search_path 在执行期解析。
+`src/backend/replication/logical/worker.c:InitializeLogRepWorker` 点名了保护对象："malicious users can't redirect user code"。表达式树的函数结点存的是 OID，但调到的 PL/pgSQL 函数体里若是非限定 SQL，名字照样按当前 search_path 在执行期解析。
 
-apply 的执行链可以直接在源码里看到：`ExecSimpleRelationInsert`（`src/backend/executor/execReplication.c:638`）先跑 BEFORE ROW 触发器，再插元组、建索引项。触发器体、索引表达式、生成列都在这条链上执行。
+apply 的执行链可以直接在源码里看到：`ExecSimpleRelationInsert`（`src/backend/executor/execReplication.c:ExecSimpleRelationInsert`）先跑 BEFORE ROW 触发器，再插元组、建索引项。触发器体、索引表达式、生成列都在这条链上执行。
 
 ### 1.3 攻击面地图
 
@@ -149,8 +149,8 @@ InitializeLogRepWorker(void)
 
 到达这里的入口有三条：
 
-- leader apply worker 的 `ApplyWorkerMain`（`src/backend/replication/logical/worker.c:4852`）与 tablesync worker 的 `TablesyncWorkerMain`（`src/backend/replication/logical/tablesync.c:1748`）都先调 `SetupApplyOrSyncWorker`
-- 并行 apply worker 的 `ParallelApplyWorkerMain` 直接调（`src/backend/replication/logical/applyparallelworker.c:958`）
+- leader apply worker 的 `ApplyWorkerMain`（`src/backend/replication/logical/worker.c:ApplyWorkerMain`）与 tablesync worker 的 `TablesyncWorkerMain`（`src/backend/replication/logical/tablesync.c:TablesyncWorkerMain`）都先调 `SetupApplyOrSyncWorker`
+- 并行 apply worker 的 `ParallelApplyWorkerMain` 直接调（`src/backend/replication/logical/applyparallelworker.c:ParallelApplyWorkerMain`）
 
 所以 PG 16 的并行 apply、初始表同步的 tablesync worker，会话路径同样为空。
 
@@ -169,7 +169,7 @@ SetConfigOption(const char *name, const char *value,
 
 ### 2.2 优先级：来源枚举压出的秩序
 
-GUC 每次赋值都带两个等级：context（谁能设）与 source（从哪来的）。来源的枚举在 `src/include/utils/guc.h:111-127`：
+GUC 每次赋值都带两个等级：context（谁能设）与 source（从哪来的）。来源的枚举在 `src/include/utils/guc.h:PGC_S_DEFAULT`：
 
 ```c
 // src/include/utils/guc.h:111-127
@@ -192,7 +192,7 @@ typedef enum
 } GucSource;
 ```
 
-枚举值越大越权威。优先级的裁决在 `set_config_option` 里，`src/backend/utils/misc/guc.c:3673-3698`：
+枚举值越大越权威。优先级的裁决在 `set_config_option` 里，`src/backend/utils/misc/guc.c:set_config_option`：
 
 ```c
 // src/backend/utils/misc/guc.c:3673-3698
@@ -232,7 +232,7 @@ typedef enum
 
 ### 2.3 连 RESET 都救不回来
 
-guc.h 的枚举注释上有一句容易被略过的话，`src/include/utils/guc.h:82-89`：
+guc.h 的枚举注释上有一句容易被略过的话，`src/include/utils/guc.h`：
 
 ```c
 // src/include/utils/guc.h:82-89
@@ -246,7 +246,7 @@ guc.h 的枚举注释上有一句容易被略过的话，`src/include/utils/guc.
  * as the current value.
 ```
 
-来源 ≤ OVERRIDE 的赋值会同时改写 RESET 要回退到的默认值。对照 guc.c 3679 行的 `makeDefault` 表达式：`source <= PGC_S_OVERRIDE` 时 `changeVal` 为真就置 `makeDefault`，赋值除了改当前值还写 `reset_val`。
+来源 ≤ OVERRIDE 的赋值会同时改写 RESET 要回退到的默认值。对照 `src/backend/utils/misc/guc.c:set_config_option` 里的 `makeDefault` 表达式：`source <= PGC_S_OVERRIDE` 时 `changeVal` 为真就置 `makeDefault`，赋值除了改当前值还写 `reset_val`。
 
 于是 worker 会话里哪怕跑出一条 `RESET search_path`，回退目标也已经是空串。
 
@@ -262,7 +262,7 @@ guc.h 的枚举注释上有一句容易被略过的话，`src/include/utils/guc.
 
 ### 3.1 订阅端替对端发 SQL
 
-第一层的钉在订阅端本地。可 1.1 节的第一个靶子——tablesync 那条带未限定函数的查询——跑在发布端 walsender 会话里，订阅端代码碰不到发布端的 C 层。谁去钉它？答案在连接建立代码里，`src/backend/replication/libpqwalreceiver/libpqwalreceiver.c:277-296`：
+第一层的钉在订阅端本地。可 1.1 节的第一个靶子——tablesync 那条带未限定函数的查询——跑在发布端 walsender 会话里，订阅端代码碰不到发布端的 C 层。谁去钉它？答案在连接建立代码里，`src/backend/replication/libpqwalreceiver/libpqwalreceiver.c:libpqrcv_connect`：
 
 ```c
 // src/backend/replication/libpqwalreceiver/libpqwalreceiver.c:277-296
@@ -290,9 +290,9 @@ guc.h 的枚举注释上有一句容易被略过的话，`src/include/utils/guc.
 
 订阅端在建立连接时把宏展开的 SQL 当普通语句发过去，钉的是对端——发布端 walsender 会话。`walrcv_connect` 的调用参数决定了谁走到这里。
 
-apply worker（`src/backend/replication/logical/worker.c:4623`）与 tablesync worker（`src/backend/replication/logical/tablesync.c:1375`）都以 `replication=true, logical=true` 连接，命中 `logical` 分支。
+apply worker（`src/backend/replication/logical/worker.c:run_apply_worker`）与 tablesync worker（`tablesync.c:LogicalRepSyncTableStart`）都以 `replication=true, logical=true` 连接，命中 `logical` 分支。
 
-槽同步 worker 用 `replication=false` 连接（`src/backend/replication/logical/slotsync.c:1585`），命中 `!replication` 分支。
+槽同步 worker 用 `replication=false` 连接（`src/backend/replication/logical/slotsync.c:ReplSlotSyncWorkerMain`），命中 `!replication` 分支。
 
 不发的那一类是物理流复制：`replication=true, logical=false`。物理复制连接只传 WAL 字节，不执行 SQL，没有解析面可钉。条件写成 `!replication || logical` 而不是 `logical`，正是为了把「会跑 SQL 的连接」全部圈进来。
 
@@ -319,7 +319,7 @@ sequenceDiagram
 
 ### 3.3 把靶子钉成测试用例
 
-CVE-2020-14349 带的回归测试把 1.1 节的靶子变成了断言，`src/test/subscription/t/001_rep_changes.pl:22-25`：
+CVE-2020-14349 带的回归测试把 1.1 节的靶子变成了断言，`src/test/subscription/t/001_rep_changes.pl:safe_psql`：
 
 ```perl
 # src/test/subscription/t/001_rep_changes.pl:22-25
@@ -333,7 +333,7 @@ $node_publisher->safe_psql(
 
 ## 4. 第三层钉：连接参数里的 GUC
 
-walsender 会话上还有第三处被订阅端远程设置的东西，不在 connect.h 宏里，而在连接参数里。`src/backend/replication/libpqwalreceiver/libpqwalreceiver.c:218-230`：
+walsender 会话上还有第三处被订阅端远程设置的东西，不在 connect.h 宏里，而在连接参数里。`src/backend/replication/libpqwalreceiver/libpqwalreceiver.c:libpqrcv_connect`：
 
 ```c
 // src/backend/replication/libpqwalreceiver/libpqwalreceiver.c:218-230
@@ -360,7 +360,7 @@ walsender 会话上还有第三处被订阅端远程设置的东西，不在 con
 
 2026 年的 CVE-2026-14661（修复 commit `780809ba636`，2026-11-09，Jacob Champion）正落在这里——订阅与 dblink 的连接选项此前只查密码一项，PG 18 新增的 `sslkeylogfile` 与 `oauth_*` 参数可以被相对低权限的用户塞进连接串。
 
-修复在 `walrcv_connect` 里加了选项校验（`src/backend/replication/libpqwalreceiver/libpqwalreceiver.c:192-193`），白名单外的选项直接拒绝：
+修复在 `walrcv_connect` 里加了选项校验（`src/backend/replication/libpqwalreceiver/libpqwalreceiver.c:libpqrcv_connect`），白名单外的选项直接拒绝：
 
 ```c
 // src/include/libpq/libpq-be-fe-helpers.h:70-83
@@ -425,7 +425,7 @@ flowchart TB
 
 ### 5.1 宏本体
 
-`src/include/common/connect.h:16-26` 是这句 SQL 的唯一正本，注释把能力边界全说完了：
+`src/include/common/connect.h:ALWAYS_SECURE_SEARCH_PATH_SQL` 是这句 SQL 的唯一正本，注释把能力边界全说完了：
 
 ```c
 // src/include/common/connect.h:16-26
@@ -448,14 +448,14 @@ flowchart TB
 
 前端工具侧的引用集中在连接函数里，都是连上第一条语句就发宏：
 
-- pg_dump：`src/bin/pg_dump/connectdb.c:228`
-- pg_upgrade：`src/bin/pg_upgrade/task.c:124`
-- scripts 全家：`src/fe_utils/connect_utils.c:120`、`src/bin/scripts/common.c:127`
-- pg_basebackup 一族：`src/bin/pg_basebackup/streamutil.c:227`
+- pg_dump：`src/bin/pg_dump/connectdb.c:ConnectDatabase`
+- pg_upgrade：`src/bin/pg_upgrade/task.c:upgrade_task_create`
+- scripts 全家：`src/fe_utils/connect_utils.c:connectDatabase`、`src/bin/scripts/common.c:appendQualifiedRelation`
+- pg_basebackup 一族：`src/bin/pg_basebackup/streamutil.c:GetConnection`
 
 ### 5.2 复制族内的另外两处后端钉
 
-槽同步 worker 是后端进程，走 C 级钉，`src/backend/replication/logical/slotsync.c:1548-1556`：
+槽同步 worker 是后端进程，走 C 级钉，`src/backend/replication/logical/slotsync.c:ReplSlotSyncWorkerMain`：
 
 ```c
 // src/backend/replication/logical/slotsync.c:1548-1556
@@ -472,7 +472,7 @@ flowchart TB
 
 注释自己承认「并不严格必要」——本地不扫用户表。防护仍然保留，理由是防患。这枚钉保护的字面对象是「operators」：槽同步虽然不跑用户表达式，但任何被调函数内部的非限定调用都会过路径。
 
-autovacuum worker 是同一枚钉的另一个用户，`src/backend/postmaster/autovacuum.c:1464-1470`：
+autovacuum worker 是同一枚钉的另一个用户，`src/backend/postmaster/autovacuum.c:AutoVacWorkerMain`：
 
 ```c
 // src/backend/postmaster/autovacuum.c:1464-1470
@@ -489,7 +489,7 @@ autovacuum worker 是同一枚钉的另一个用户，`src/backend/postmaster/au
 
 ### 5.3 前端工具的版本底线
 
-pg_basebackup 一族连接旧服务器时的处理有另一条边界，`src/bin/pg_basebackup/streamutil.c:217-224`：
+pg_basebackup 一族连接旧服务器时的处理有另一条边界，`src/bin/pg_basebackup/streamutil.c:GetConnection`：
 
 ```c
 // src/bin/pg_basebackup/streamutil.c:217-224
@@ -507,7 +507,7 @@ pg_basebackup 一族连接旧服务器时的处理有另一条边界，`src/bin/
 
 ### 5.4 服务端自己的变体：把 pg_temp 排到最后
 
-宏钉的是空串，而服务端内部有一枚不同的钉：`src/backend/utils/misc/guc.c:74` 定义了 `GUC_SAFE_SEARCH_PATH "pg_catalog, pg_temp"`：
+宏钉的是空串，而服务端内部有一枚不同的钉：`src/backend/utils/misc/guc.c:GUC_SAFE_SEARCH_PATH` 定义了 `GUC_SAFE_SEARCH_PATH "pg_catalog, pg_temp"`：
 
 ```c
 // src/backend/utils/misc/guc.c:70-74
@@ -518,7 +518,7 @@ pg_basebackup 一族连接旧服务器时的处理有另一条边界，`src/bin/
 #define GUC_SAFE_SEARCH_PATH "pg_catalog, pg_temp"
 ```
 
-维护操作（索引构建、ANALYZE、VACUUM）在以表所有者身份执行代码前调用 `RestrictSearchPath`，`src/backend/utils/misc/guc.c:2245-2251`：
+维护操作（索引构建、ANALYZE、VACUUM）在以表所有者身份执行代码前调用 `RestrictSearchPath`，`src/backend/utils/misc/guc.c:RestrictSearchPath`：
 
 ```c
 // src/backend/utils/misc/guc.c:2245-2251
@@ -541,7 +541,7 @@ RestrictSearchPath(void)
 
 ### 6.1 两条路的源码
 
-`SET` 是 utility 语句，执行入口 `ExecSetVariableStmt`，`src/backend/utils/misc/guc_funcs.c:56-67`：
+`SET` 是 utility 语句，执行入口 `ExecSetVariableStmt`，`src/backend/utils/misc/guc_funcs.c:ExecSetVariableStmt`：
 
 ```c
 // src/backend/utils/misc/guc_funcs.c:56-67
@@ -559,7 +559,7 @@ RestrictSearchPath(void)
 			break;
 ```
 
-`set_config` 是 SQL 函数，实现在同一个文件，`src/backend/utils/misc/guc_funcs.c:362-368`：
+`set_config` 是 SQL 函数，实现在同一个文件，`src/backend/utils/misc/guc_funcs.c:set_config_by_name`：
 
 ```c
 // src/backend/utils/misc/guc_funcs.c:362-368
@@ -584,7 +584,7 @@ RestrictSearchPath(void)
 
 ### 6.2 三层差异
 
-第一层：函数调用本身要过名字解析。`set_config` 是函数，不带限定地写 `SELECT set_config(...)`，这个函数名就按当前 search_path 解析——路径敌对时它自己就能被同名假函数接住。所以习语的第一个要素是 `pg_catalog.` 前缀。它的可靠性来自解析器的硬规则，`src/backend/catalog/namespace.c:4240-4250`：
+第一层：函数调用本身要过名字解析。`set_config` 是函数，不带限定地写 `SELECT set_config(...)`，这个函数名就按当前 search_path 解析——路径敌对时它自己就能被同名假函数接住。所以习语的第一个要素是 `pg_catalog.` 前缀。它的可靠性来自解析器的硬规则，`namespace.c:finalNamespacePath`：
 
 ```c
 // src/backend/catalog/namespace.c:4240-4250
@@ -605,7 +605,7 @@ RestrictSearchPath(void)
 
 第二层：可达性。`SET` 进不了 PL/pgSQL 的函数体——语法里没有它的产生式，`DO` 块里写裸 `SET` 直接语法错误，只能绕道 `EXECUTE`。`set_config` 是表达式：`SELECT` 里能带、`DO` 块里能跑、CTE 与驱动端单语句管道里能塞。
 
-函数体内真正被支持的做法是函数声明上的 proconfig 子句，运行时由 `fmgr_security_definer` 应用，`src/backend/utils/fmgr/fmgr.c:713-727`：
+函数体内真正被支持的做法是函数声明上的 proconfig 子句，运行时由 `fmgr_security_definer` 应用，`src/backend/utils/fmgr/fmgr.c:fmgr_security_definer`：
 
 ```c
 // src/backend/utils/fmgr/fmgr.c:713-727
@@ -628,7 +628,7 @@ RestrictSearchPath(void)
 
 proconfig 的赋值同样是 `PGC_S_SESSION` 来源，但 action 是 `GUC_ACTION_SAVE`——调用栈内生效、返回即恢复。注意来源 13 大于 OVERRIDE 的 10：函数 proconfig 理论上能压过 apply worker 那枚钉，代价是这段生效范围严格限于函数调用期间。
 
-第三层：空串语义与归档兼容。这是 pg_dump 选 `set_config` 的自述，`src/bin/pg_dump/pg_dump.c:3821-3826`：
+第三层：空串语义与归档兼容。这是 pg_dump 选 `set_config` 的自述，`src/bin/pg_dump/pg_dump.c:dumpSearchPath`：
 
 ```c
 // src/bin/pg_dump/pg_dump.c:3821-3826
@@ -683,7 +683,7 @@ CVE-2018-1058（`582edc369cd`，2018-02-26，Noah Misch）动了 24 个文件：
 
 > The --table arguments of src/bin/scripts clients have been lax; for example, "vacuumdb -Zt pg_am\;CHECKPOINT" performed a checkpoint. That now fails, but for now, "vacuumdb -Zt 'pg_am(amname);CHECKPOINT'" still performs a checkpoint.
 
-工具的 `--table` 参数没有收紧，`pg_am\;CHECKPOINT` 能把分号后的语句一起送进服务端。修复路径是让 `regclassin` 在空路径下解释参数，把表名先变成限定名（`src/bin/scripts/common.c:60-65` 的注释记着这套做法），再拼进语句。
+工具的 `--table` 参数没有收紧，`pg_am\;CHECKPOINT` 能把分号后的语句一起送进服务端。修复路径是让 `regclassin` 在空路径下解释参数，把表名先变成限定名（`src/bin/scripts/common.c` 的注释记着这套做法），再拼进语句。
 
 同日 Tom Lane 的 `a8fc37a6381` 点破了另一个讽刺：pg_dump 旧习语 `SET search_path = foo, pg_catalog`（dump 模式 foo 里的对象时临时切路径）本身就是漏洞——
 
@@ -693,7 +693,7 @@ CVE-2018-1058（`582edc369cd`，2018-02-26，Noah Misch）动了 24 个文件：
 
 用户态代码（`pg_index.indexprs`、`pg_extension_config_dump()`）里若有非限定名，升级后会报 "does not exist" 或 "no schema has been selected to create in"——commit 原文就提醒升级后盯服务器日志里的这两类报错。
 
-报错的出处可以直接看代码，`src/backend/catalog/namespace.c:700-704`：
+报错的出处可以直接看代码，`src/backend/catalog/namespace.c:RangeVarGetCreationNamespace`：
 
 ```c
 // src/backend/catalog/namespace.c:700-704
@@ -722,7 +722,7 @@ CVE-2018-1058（`582edc369cd`，2018-02-26，Noah Misch）动了 24 个文件：
 
 第 4 节的 CVE-2026-14661 是这条线的第三个节点。它不碰 search_path，但攻的是同一个模式——「订阅端替对端会话设定环境」的入口。
 
-连接选项校验（`780809ba636`）之后，`walrcv_connect` 对 `primary_conninfo` 留了一个例外（`src/backend/replication/libpqwalreceiver/libpqwalreceiver.c:186-188`）：物理复制的 `PrimaryConnInfo` 仍允许任意参数，因为那归 DBA 管。
+连接选项校验（`780809ba636`）之后，`walrcv_connect` 对 `primary_conninfo` 留了一个例外（`src/backend/replication/libpqwalreceiver/libpqwalreceiver.c:libpqrcv_connect`）：物理复制的 `PrimaryConnInfo` 仍允许任意参数，因为那归 DBA 管。
 
 三个 CVE 连起来看，这条加固线的方法论没变：收紧入口，宁可失败。
 
@@ -761,12 +761,12 @@ SQL 层最硬的来源只有 `PGC_S_SESSION`（13）。比 13 更高的来源不
 
 | 会话 | 钉在哪 | 钉法 | 防住什么 | 遗留风险 |
 | --- | --- | --- | --- | --- |
-| 订阅端 leader / 并行 apply / tablesync worker | `worker.c:4714`，`InitializeLogRepWorker` 内 | C 级 `SetConfigOption`，`PGC_S_OVERRIDE` | `ALTER ROLE` 连接期来源、执行期间接解析；`RESET` 只回空串 | 会话内用户代码（触发器）理论上可 `SET` 翻钉，但无新增权限可拿 |
-| 发布端 walsender 会话（逻辑复制连接） | `libpqwalreceiver.c:281-296`，订阅端连接时发宏 | 远程 SQL，`set_config`，`PGC_S_SESSION` | tablesync 查询里未限定函数（`pg_get_replica_identity_index` 等）落不到 public 假函数 | 只对订阅端发起的连接生效 |
+| 订阅端 leader / 并行 apply / tablesync worker | `worker.c`，`InitializeLogRepWorker` 内 | C 级 `SetConfigOption`，`PGC_S_OVERRIDE` | `ALTER ROLE` 连接期来源、执行期间接解析；`RESET` 只回空串 | 会话内用户代码（触发器）理论上可 `SET` 翻钉，但无新增权限可拿 |
+| 发布端 walsender 会话（逻辑复制连接） | `libpqwalreceiver.c:libpqrcv_connect`，订阅端连接时发宏 | 远程 SQL，`set_config`，`PGC_S_SESSION` | tablesync 查询里未限定函数（`pg_get_replica_identity_index` 等）落不到 public 假函数 | 只对订阅端发起的连接生效 |
 | 发布端会话（槽同步连接） | 同上，`!replication` 分支（2024-02 `b3f6b14cf48` 起覆盖） | 远程 SQL | 槽同步期间对端会话的运算符重定向 | 同上 |
-| 发布端会话的输出格式 | `libpqwalreceiver.c:227-230`，conninfo `options` 强制 GUC | 启动包参数 | `datestyle` 等格式歧义，非安全钉 | 连接选项曾是升级入口，2026 年 `780809ba636` 起校验白名单 |
-| autovacuum worker | `autovacuum.c:1470` | C 级 `PGC_S_OVERRIDE` | 索引表达式求值时的重定向（另有 `SECURITY_RESTRICTED_OPERATION` 沙箱双保险） | pg_temp 不降级；`SECURITY DEFINER` 场景须用函数级 proconfig（见 8.1） |
-| 前端工具（pg_dump 全家） | 各连接函数发宏（`connectdb.c:228` 等 8 处） | 远程 SQL | 工具身份（常 superuser）被同名函数捕获 | `SECURITY DEFINER` 场景不适用，须用函数级 proconfig |
+| 发布端会话的输出格式 | `libpqrcv_connect`，conninfo `options` 强制 GUC | 启动包参数 | `datestyle` 等格式歧义，非安全钉 | 连接选项曾是升级入口，2026 年 `780809ba636` 起校验白名单 |
+| autovacuum worker | `autovacuum.c:AutoVacWorkerMain` | C 级 `PGC_S_OVERRIDE` | 索引表达式求值时的重定向（另有 `SECURITY_RESTRICTED_OPERATION` 沙箱双保险） | pg_temp 不降级；`SECURITY DEFINER` 场景须用函数级 proconfig（见 8.1） |
+| 前端工具（pg_dump 全家） | 各连接函数发宏（`connectdb.c:ConnectDatabase` 等 8 处） | 远程 SQL | 工具身份（常 superuser）被同名函数捕获 | `SECURITY DEFINER` 场景不适用，须用函数级 proconfig |
 
 理解了这六行的钉法分布，顺着知识树往下就是 L14.1 的下一组——事务重组：ReorderBuffer 怎么把零散变更拼回事务，看[逻辑复制：事务重组与 ReorderBuffer](../postgresql-logical-replication-reorderbuffer-transaction/index.md)。
 

@@ -19,23 +19,23 @@ description: "pg_ctl 怎么启停 PostgreSQL：fork + exec /bin/sh 拉起 postma
 
 | 命令 | 动作 | 关键源码位置 |
 | --- | --- | --- |
-| `start` | fork + exec 拉起 postmaster，轮询 pid 文件等它 ready | `src/bin/pg_ctl/pg_ctl.c:931` |
-| `stop` | 读 pid 文件取 PID，发信号，等进程消失 | `src/bin/pg_ctl/pg_ctl.c:1027` |
-| `restart` | 先 stop 再 start | `src/bin/pg_ctl/pg_ctl.c:1085` |
-| `status` | 读 pid 文件并用信号 0 探活 | `src/bin/pg_ctl/pg_ctl.c:1348` |
+| `start` | fork + exec 拉起 postmaster，轮询 pid 文件等它 ready | `src/bin/pg_ctl/pg_ctl.c:do_start` |
+| `stop` | 读 pid 文件取 PID，发信号，等进程消失 | `src/bin/pg_ctl/pg_ctl.c:do_stop` |
+| `restart` | 先 stop 再 start | `src/bin/pg_ctl/pg_ctl.c:do_restart` |
+| `status` | 读 pid 文件并用信号 0 探活 | `src/bin/pg_ctl/pg_ctl.c:do_status` |
 
-命令分发在 `main()`（`src/bin/pg_ctl/pg_ctl.c:2202`）末尾，一个大 `switch` 把 `ctl_command` 映射到 `do_start()` / `do_stop()` 等函数。
+命令分发在 `main()`（`src/bin/pg_ctl/pg_ctl.c:main`）末尾，一个大 `switch` 把 `ctl_command` 映射到 `do_start()` / `do_stop()` 等函数。
 
 ## start：fork 之后为什么要绕一层 shell
 
-`do_start()` 在 `src/bin/pg_ctl/pg_ctl.c:931`，流程很短：
+`do_start()` 在 `src/bin/pg_ctl/pg_ctl.c:do_start`，流程很短：
 
 ```c
 // src/bin/pg_ctl/pg_ctl.c:938-938
 		old_pid = get_pgpid(false);
 ```
 
-先探一下旧 pid 文件，只为了给一句警告——它**不会**阻止启动。之后 `read_post_opts()`（`src/bin/pg_ctl/pg_ctl.c:802`）把 `postmaster.opts` 里的参数读出来拼进命令行。
+先探一下旧 pid 文件，只为了给一句警告——它**不会**阻止启动。之后 `read_post_opts()`（`src/bin/pg_ctl/pg_ctl.c:read_post_opts`）把 `postmaster.opts` 里的参数读出来拼进命令行。
 
 `exec_path` 为空时，pg_ctl 会自己在 `PATH` 和编译时的安装目录里找 `postgres`：
 
@@ -47,7 +47,7 @@ description: "pg_ctl 怎么启停 PostgreSQL：fork + exec /bin/sh 拉起 postma
 
 找不到就直接报错退出。这是 pg_ctl 与 postmaster 之间第一处耦合：**两者必须来自同一套编译产物**，否则 `PG_VERSION` 对不上。
 
-然后进 `start_postmaster()`（`src/bin/pg_ctl/pg_ctl.c:440`）。这个函数先 `fork()`，父进程返回子进程 PID，子进程里 `setsid()` 脱离原来的进程组，最后：
+然后进 `start_postmaster()`（`src/bin/pg_ctl/pg_ctl.c:start_postmaster`）。这个函数先 `fork()`，父进程返回子进程 PID，子进程里 `setsid()` 脱离原来的进程组，最后：
 
 ```c
 // src/bin/pg_ctl/pg_ctl.c:497
@@ -68,21 +68,21 @@ description: "pg_ctl 怎么启停 PostgreSQL：fork + exec /bin/sh 拉起 postma
 
 ## 等待启动：postmaster.pid 的第 8 行
 
-postmaster 起来后会写 `postmaster.pid`，里面第一行是 PID，第三行是启动时间，第八行是状态。行号常量定义在 `src/include/utils/pidfile.h:37`：
+postmaster 起来后会写 `postmaster.pid`，里面第一行是 PID，第三行是启动时间，第八行是状态。行号常量定义在 `src/include/utils/pidfile.h:LOCK_FILE_LINE_PID`：
 
 ```c
 // src/include/utils/pidfile.h:44
 #define LOCK_FILE_LINE_PM_STATUS	8
 ```
 
-pg_ctl 在 `wait_for_postmaster_start()`（`src/bin/pg_ctl/pg_ctl.c:593`）里反复读这个文件。它读满八行才开始解析：
+pg_ctl 在 `wait_for_postmaster_start()`（`src/bin/pg_ctl/pg_ctl.c:wait_for_postmaster_start`）里反复读这个文件。它读满八行才开始解析：
 
 ```c
 // src/bin/pg_ctl/pg_ctl.c:607-607
 			numlines >= LOCK_FILE_LINE_PM_STATUS)
 ```
 
-然后做三重校验：PID 要等于自己 fork 出来的那个（`src/bin/pg_ctl/pg_ctl.c:620`），启动时间不能早于 pg_ctl 自己启动的时刻（允许 2 秒时钟偏差），状态字符串要匹配：
+然后做三重校验：PID 要等于自己 fork 出来的那个（`src/bin/pg_ctl/pg_ctl.c:wait_for_postmaster_start`），启动时间不能早于 pg_ctl 自己启动的时刻（允许 2 秒时钟偏差），状态字符串要匹配：
 
 ```c
 // src/bin/pg_ctl/pg_ctl.c:637-638
@@ -90,13 +90,13 @@ pg_ctl 在 `wait_for_postmaster_start()`（`src/bin/pg_ctl/pg_ctl.c:593`）里�
 					strcmp(pmstatus, PM_STATUS_STANDBY) == 0)
 ```
 
-`PM_STATUS_READY` 和 `PM_STATUS_STANDBY` 的定义在 `src/include/utils/pidfile.h:53`。前者是正常可接受连接，后者是流复制备库在等待恢复目标——两者都算「启动完成」。
+`PM_STATUS_READY` 和 `PM_STATUS_STANDBY` 的定义在 `src/include/utils/pidfile.h:PM_STATUS_READY`。前者是正常可接受连接，后者是流复制备库在等待恢复目标——两者都算「启动完成」。
 
 这中间还有一条兜底：如果子进程已经死了，就直接判失败（`POSTMASTER_FAILED`），不必干等到超时。这就是 `pg_ctl start` 失败时**立刻**返回而不是干等 60 秒的原因。
 
 ## stop：发信号，然后等进程消失
 
-`do_stop()` 在 `src/bin/pg_ctl/pg_ctl.c:1027`。第一步是 `get_pgpid(false)`（`src/bin/pg_ctl/pg_ctl.c:246`），它除了读第一行的 PID，还检查数据目录里有没有 `PG_VERSION`，用来判断「这个目录到底是不是一个集群」。
+`do_stop()` 在 `src/bin/pg_ctl/pg_ctl.c:do_stop`。第一步是 `get_pgpid(false)`（`src/bin/pg_ctl/pg_ctl.c:get_pgpid`），它除了读第一行的 PID，还检查数据目录里有没有 `PG_VERSION`，用来判断「这个目录到底是不是一个集群」。
 
 拿到 PID 后按 `-m` 选项发信号。默认是 `SIGINT`，对应 `fast` 模式：
 
@@ -106,11 +106,11 @@ $ pg_ctl -D data -m fast stop
 
 三种模式的差别在于信号：fast 发 `SIGINT`（立刻断开会话），smart 发 `SIGTERM`（等会话自己断开），immediate 发 `SIGQUIT`（后端直接崩，代价是下次启动要恢复）。
 
-发完信号就进 `wait_for_postmaster_stop()`（`src/bin/pg_ctl/pg_ctl.c:717`），轮询 `/proc/<pid>` 是否还在。
+发完信号就进 `wait_for_postmaster_stop()`（`src/bin/pg_ctl/pg_ctl.c:wait_for_postmaster_stop`），轮询 `/proc/<pid>` 是否还在。
 
 ## 用 gdb 跟一遍
 
-下面是实际跟出来的会话。**这里的行号不是 PG 18 的行号**（PG 18 里 `execl` 在 497 行，`start_postmaster` 在 440 行），这段 transcript 来自更早的分支：
+下面是实际跟出来的会话。**这里的行号不是 PG 18 的行号**（PG 18 里是 `src/bin/pg_ctl/pg_ctl.c:start_postmaster`，`execl` 就在它里面），这段 transcript 来自更早的分支：
 
 ```shell
 (gdb) c
@@ -135,9 +135,9 @@ $1 = 0x55555556e140 "exec \"/usr/local/postgresql/bin/postgres\" -D \"data\"  < 
 
 这段输出解释了三件事：
 
-- `fork to child process 2100` 对应 `src/bin/pg_ctl/pg_ctl.c:454` 的 `fork()`，gdb 跟进了子进程。
+- `fork to child process 2100` 对应 `src/bin/pg_ctl/pg_ctl.c:start_postmaster` 的 `fork()`，gdb 跟进了子进程。
 - 断点落在 `execl` 上，说明 postmaster 是被 exec **替换**出来的，不是另起的进程——这正是 `/bin/sh` 里那个 `exec` 的作用。
-- `cmd` 的内容 `exec "..." -D "data" < "/dev/null" 2>&1` 就是 `src/bin/pg_ctl/pg_ctl.c:494` 拼出来的字符串。
+- `cmd` 的内容 `exec "..." -D "data" < "/dev/null" 2>&1` 就是 `start_postmaster()` 拼出来的字符串。
 
 在 PG 18 上复核：
 
@@ -167,7 +167,7 @@ pg_ctl 最大的价值是把「等 postmaster 真正 ready」这件事做对了�
 
 **坑二：pid 文件是陈的。** 机器断电后 `postmaster.pid` 会留在原地。
 
-`pg_ctl status` 会用 `kill(pid, 0)` 探活（`src/bin/pg_ctl/pg_ctl.c:1324`），发现 PID 已经被系统回收，就报「not running」。注意 `postmaster_is_alive()` 特意把 EPERM 当成「不是我们的进程」——PID 被别的用户占用了。
+`pg_ctl status` 会用 `kill(pid, 0)` 探活（`src/bin/pg_ctl/pg_ctl.c:postmaster_is_alive`），发现 PID 已经被系统回收，就报「not running」。注意 `postmaster_is_alive()` 特意把 EPERM 当成「不是我们的进程」——PID 被别的用户占用了。
 
 **坑三：以为 `pg_ctl start` 失败就一定是配置错。** 也可能是数据目录损坏，或者 `postmaster.pid` 里的状态行停在 `starting` 没更新。
 
@@ -208,9 +208,9 @@ $ tail -50 data/logfile
 
 `pg_ctl` 的机制可以概括成四步：**fork → setsid → exec shell → 轮询 pid 文件第八行**。
 
-- `src/bin/pg_ctl/pg_ctl.c:931` 是 start 的入口，`src/bin/pg_ctl/pg_ctl.c:440` 是真正的拉起动作。
-- `src/bin/pg_ctl/pg_ctl.c:497` 是那个 `execl`，`src/bin/pg_ctl/pg_ctl.c:494` 是被执行的命令行。
-- `src/bin/pg_ctl/pg_ctl.c:593` 是握手等待，`src/include/utils/pidfile.h:44` 定义了状态行在第几行。
-- `src/bin/pg_ctl/pg_ctl.c:1027` 是 stop 的入口，发完信号再轮询进程消失。
+- `src/bin/pg_ctl/pg_ctl.c:do_start` 是 start 的入口，`src/bin/pg_ctl/pg_ctl.c:start_postmaster` 是真正的拉起动作。
+- `start_postmaster()` 是那个 `execl`，`start_postmaster()` 是被执行的命令行。
+- `src/bin/pg_ctl/pg_ctl.c:wait_for_postmaster_start` 是握手等待，`src/include/utils/pidfile.h:LOCK_FILE_LINE_PM_STATUS` 定义了状态行在第几行。
+- `src/bin/pg_ctl/pg_ctl.c:do_stop` 是 stop 的入口，发完信号再轮询进程消失。
 
 掌握了这条链，`postmaster.pid` 这个文件就不再是个黑盒——它每一行都有明确的含义和来源。

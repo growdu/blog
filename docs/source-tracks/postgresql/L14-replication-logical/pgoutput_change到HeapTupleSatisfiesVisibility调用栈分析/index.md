@@ -108,30 +108,30 @@ sequenceDiagram
 ## 三、源码定位速查表
 
 | 节点 | 文件:行号 | 关键职责 |
-|---|---|---|
-| `pgoutput_change` | `src/backend/replication/pgoutput/pgoutput.c:1482` | 输出插件统一变更回调，处理 INSERT/UPDATE/DELETE |
-| `is_publishable_relation` | `src/backend/replication/pgoutput/pgoutput.c:1428 附近` | 提前过滤不可发布的表 |
-| `get_rel_sync_entry` | `src/backend/replication/pgoutput/pgoutput.c:2052` | 按 relid 找/建 RelationSyncEntry，期间触发 syscache |
-| `pgoutput_row_filter` | `src/backend/replication/pgoutput/pgoutput.c:1301` | 发布 WHERE 行过滤，可能把 UPDATE 改写为 INSERT/DELETE |
-| `pgoutput_row_filter_exec_expr` | `src/backend/replication/pgoutput/pgoutput.c:871` | 实际执行过滤表达式 |
-| `GetRelationPublications` | `src/backend/catalog/pg_publication.c:751` | 读 pg_publication_rel |
+| --- | --- | --- |
+| `pgoutput_change` | `src/backend/replication/pgoutput/pgoutput.c:pgoutput_change` | 输出插件统一变更回调，处理 INSERT/UPDATE/DELETE |
+| `is_publishable_relation` | `src/backend/replication/pgoutput/pgoutput.c:pgoutput_row_filter` 附近 | 提前过滤不可发布的表 |
+| `get_rel_sync_entry` | `src/backend/replication/pgoutput/pgoutput.c:get_rel_sync_entry` | 按 relid 找/建 RelationSyncEntry，期间触发 syscache |
+| `pgoutput_row_filter` | `pgoutput_row_filter` | 发布 WHERE 行过滤，可能把 UPDATE 改写为 INSERT/DELETE |
+| `pgoutput_row_filter_exec_expr` | `src/backend/replication/pgoutput/pgoutput.c:pgoutput_row_filter_exec_expr` | 实际执行过滤表达式 |
+| `GetRelationPublications` | `src/backend/catalog/pg_publication.c:GetRelationPublications` | 读 pg_publication_rel |
 | `GetSchemaPublications` | `src/backend/catalog/pg_publication.c 380 附近` | 读 pg_publication_namespace |
-| `get_rel_namespace` | `src/backend/catalog/pg_publication.c:1241` | 读 pg_class.relnamespace |
-| `get_rel_relispartition` | `src/backend/catalog/pg_publication.c:1245` | 读 pg_class.relispartition |
-| `get_rel_relkind` | `src/backend/catalog/pg_publication.c:1246` | 读 pg_class.relkind |
-| `SearchSysCacheList1` | `src/backend/utils/cache/syscache.c:678` | 单键列举型 syscache 入口 |
-| `SearchCatCacheList` | `src/backend/utils/cache/catcache.c:1719` | 列举型 catcache 入口，先查缓存 |
-| `SearchCatCacheMiss` | `src/backend/utils/cache/catcache.c:1494` | 缓存未命中回退到磁盘扫描 |
-| `CatalogCacheCreateEntry` | `src/backend/utils/cache/catcache.c:2133` | 把可见 tuple 复制进 cache |
+| `get_rel_namespace` | `src/backend/catalog/pg_publication.c:pg_get_publication_tables` | 读 pg_class.relnamespace |
+| `get_rel_relispartition` | 同上 | 读 pg_class.relispartition |
+| `get_rel_relkind` | 同上 | 读 pg_class.relkind |
+| `SearchSysCacheList1` | `src/backend/utils/cache/syscache.c:SearchSysCacheList` | 单键列举型 syscache 入口 |
+| `SearchCatCacheList` | `src/backend/utils/cache/catcache.c` | 列举型 catcache 入口，先查缓存 |
+| `SearchCatCacheMiss` | `src/backend/utils/cache/catcache.c:SearchCatCacheInternal` | 缓存未命中回退到磁盘扫描 |
+| `CatalogCacheCreateEntry` | `src/backend/utils/cache/catcache.c` | 把可见 tuple 复制进 cache |
 | `systable_beginscan` | `src/backend/access/genam/genam.c` | 系统表的索引扫描开始 |
-| `heapgettup` | `src/backend/access/heap/heapam.c:899`（可见性判定点在 `heapam.c:954`） | 逐行返回并执行可见性判定 |
-| `HeapTupleSatisfiesVisibility` | `src/backend/access/heap/heapam_visibility.c:1776` | 可见性判定分发入口 |
-| `HeapTupleSatisfiesHistoricMVCC` | `src/backend/access/heap/heapam_visibility.c:1596` | 历史快照下的专用判定 |
-| `GetCatalogSnapshot` | `src/backend/utils/time/snapmgr.c:384` | 取目录表读取快照（解码时返回 HistoricSnapshot） |
+| `heapgettup` | `src/backend/access/heap/heapam.c:heapgettup`（可见性判定点在 `heapam.c:heapgettup`） | 逐行返回并执行可见性判定 |
+| `HeapTupleSatisfiesVisibility` | `src/backend/access/heap/heapam_visibility.c:HeapTupleSatisfiesVisibility` | 可见性判定分发入口 |
+| `HeapTupleSatisfiesHistoricMVCC` | `src/backend/access/heap/heapam_visibility.c:HeapTupleSatisfiesHistoricMVCC` | 历史快照下的专用判定 |
+| `GetCatalogSnapshot` | `src/backend/utils/time/snapmgr.c:GetCatalogSnapshot` | 取目录表读取快照（解码时返回 HistoricSnapshot） |
 
 ## 四、`pgoutput_change` —— 输出插件的统一回调入口
 
-**文件**：`src/backend/replication/pgoutput/pgoutput.c:1482`  
+**文件**：`src/backend/replication/pgoutput/pgoutput.c:pgoutput_change`  
 **签名**：`static void pgoutput_change(LogicalDecodingContext *ctx, ReorderBufferTXN *txn, Relation relation, ReorderBufferChange *change)`
 
 ### 4.1 关键参数解析
@@ -180,7 +180,7 @@ flowchart TD
 
 ## 五、`get_rel_sync_entry` —— 关系缓存与 syscache 触发点
 
-**文件**：`src/backend/replication/pgoutput/pgoutput.c:2052`
+**文件**：`src/backend/replication/pgoutput/pgoutput.c:get_rel_sync_entry`
 
 这是 **`pgoutput_change` 流里最热的 syscache 触发器**。当 `entry->replicate_valid == false` 时（即这个 `relid` 第一次被访问），会执行一连串目录读：
 
@@ -249,7 +249,7 @@ flowchart TD
 
 这一步是**理解整条链路**的钥匙，否则前面的所有函数都看不到它们为什么能跑在一起。
 
-**文件**：`src/backend/utils/time/snapmgr.c:384`
+**文件**：`src/backend/utils/time/snapmgr.c:GetCatalogSnapshot`
 
 ```c
 Snapshot
@@ -267,13 +267,13 @@ GetCatalogSnapshot(Oid relid)
 
 - `HistoricSnapshotActive()` 在 `ActivateHistoricSnapshot(...)` 之后返回 true
 - **逻辑复制 walsender 在调用输出插件前**，由 `SnapBuildCommit` 把 `historic` snapshot 推到 `ActiveSnapshot_stack`，并在调用结束前 `PopActiveSnapshot`
-- 这个 `HistoricSnapshot` 是 `SNAPSHOT_HISTORIC_MVCC` 类型的（`src/backend/replication/logical/snapbuild.c:434` 注释里明确指出）
+- 这个 `HistoricSnapshot` 是 `SNAPSHOT_HISTORIC_MVCC` 类型的（`src/backend/replication/logical/snapbuild.c:SnapBuildBuildSnapshot` 注释里明确指出）
 - syscache 内部所有 `SearchSysCache*` / `SearchCatCache*` → `SearchCatCacheMiss` 路径，最终都会通过 `systable_getnext`（无索引走 `table_scan_getnextslot` → `heap_getnextslot` → `heapgettup`，有索引走 `index_getnext_slot` → 内部同样落到 `HeapTupleSatisfiesVisibility`）→ 拿到 scan 启动时设置的 `rs_snapshot`，**这个 snapshot 就是 `GetCatalogSnapshot(relid)` 返回的那个 `HistoricSnapshot`**
 - 也就是说：**任何在解码过程中触发的目录读，都会用 `SNAPSHOT_HISTORIC_MVCC` 视图去做 MVCC 判定**
 
 ### 7.1 `HeapTupleSatisfiesVisibility` 的分发逻辑
 
-**文件**：`src/backend/access/heap/heapam_visibility.c:1776`
+**文件**：`src/backend/access/heap/heapam_visibility.c:HeapTupleSatisfiesVisibility`
 
 ```c
 bool
@@ -297,7 +297,7 @@ HeapTupleSatisfiesVisibility(HeapTuple htup, Snapshot snapshot, Buffer buffer)
 
 ## 八、syscache 层（`SearchCatCacheList` / `SearchCatCacheMiss`）
 
-### 8.1 列表型入口：`SearchCatCacheList`（`catcache.c:1719`）
+### 8.1 列表型入口：`SearchCatCacheList`（`catcache.c`）
 
 调用时机：`GetRelationPublications`、`GetSchemaPublications` 等需要"按某列前缀批量找出若干行"的场景。
 
@@ -318,7 +318,7 @@ flowchart TD
     L --> M[返回 CatCList 给上层]
 ```
 
-### 8.2 兜底：`SearchCatCacheMiss`（`catcache.c:1494`）
+### 8.2 兜底：`SearchCatCacheMiss`（`catcache.c:SearchCatCacheInternal`）
 
 调用时机：`SearchCatCache` / `SearchCatCache1` 等"按完整 key 找唯一行"的快路径在 hash 桶里没找到时。
 
@@ -346,16 +346,16 @@ do {
 - `table_open + AccessShareLock` 在解码期间是允许的，因为解码上下文的 lockproc 表里允许 catalog lock
 - `IndexScanOK(cache)` 决定走索引扫还是顺序扫
 - `systable_beginscan` → 内部 `heap_beginscan` → 设 `scan->rs_snapshot = GetCatalogSnapshot(relid) = HistoricSnapshot`
-- `systable_getnext` → （无索引时）`table_scan_getnextslot` → `heap_getnextslot` → `heapgettup`（有索引时走 `index_getnext_slot`），最终在 `heapgettup` 内部 `heapam.c:954` 调用 `HeapTupleSatisfiesVisibility`
+- `systable_getnext` → （无索引时）`table_scan_getnextslot` → `heap_getnextslot` → `heapgettup`（有索引时走 `index_getnext_slot`），最终在 `heapgettup` 内部 `heapam.c:heapgettup` 调用 `HeapTupleSatisfiesVisibility`
 
-### 8.3 落入：`CatalogCacheCreateEntry`（`catcache.c:2133`）
+### 8.3 落入：`CatalogCacheCreateEntry`（`catcache.c`）
 
 - 仅做 tuple 复制、key 提取、detoast（如果需要），**不做可见性判定**——可见性在 `systable_getnext` 时已经过滤掉了
 - 0.1% 概率（仅 debug build）模拟 toast 过程中被失效事件打死的场景，强制上层重试
 
 ## 九、`HeapTupleSatisfiesHistoricMVCC` —— 历史快照下的精确判定
 
-**文件**：`src/backend/access/heap/heapam_visibility.c:1596`  
+**文件**：`src/backend/access/heap/heapam_visibility.c:HeapTupleSatisfiesHistoricMVCC`  
 **调用栈深度**：8 层  
 
 ### 9.1 函数内部分支
@@ -396,7 +396,7 @@ flowchart TD
 ### 9.2 与普通 `HeapTupleSatisfiesMVCC` 的差异
 
 | 比较项 | `HeapTupleSatisfiesMVCC` | `HeapTupleSatisfiesHistoricMVCC` |
-|---|---|---|
+| --- | --- | --- |
 | 适用场景 | 普通 MVCC 可见性 | 逻辑复制期间对 catalog 的可见性判定 |
 | 已 abort xmin 处理 | 依赖 t_infomask 提示位 | 需要二次确认 `TransactionIdDidCommit` |
 | hint bit 写回 | 会写回 HEAP_XMIN_COMMITTED 等位 | **不写回 hint bits**（注释明确说明，太危险） |
@@ -404,7 +404,7 @@ flowchart TD
 | xmin/xmax 在 [xmin, xmax) 之间且未提交 | 不可见 | **可见**（视为"未来事务尚未确定"） |
 | self-xact 处理 | 通过 `TransactionIdIsCurrentTransactionId` | 通过 `TransactionIdInArray` 在 `snapshot->subxip` 找 |
 
-**源码注释里的明确说明（`heapam_visibility.c:1584-1592`）**：
+**源码注释里的明确说明（`heapam_visibility.c`）**：
 
 > Only usable on tuples from catalog tables!  
 > We don't need to support HEAP_MOVED_(IN|OFF) for now because we only support reading catalog pages which couldn't have been created in an older version.  
@@ -478,16 +478,16 @@ sequenceDiagram
 
 - **绝大多数场景命中 catcache**——直接返回 `&ct->tuple`，从不进入 `SearchCatCacheMiss`，从不进入 `heapgettup`
 - **冷启动期（replicat 刚启动或解码切到新表）会集中触发**——观测到的 `HeapTupleSatisfiesHistoricMVCC` 调用峰值往往出现在 `START_REPLICATION` 后最初几秒
-- **DDL 事件会强制 `replicate_valid=false`**（pgoutput.c:2098 附近）——DBA 改 `ALTER PUBLICATION ADD TABLE t1` 后第一个变更会重新走整套 syscache
+- **DDL 事件会强制 `replicate_valid=false`**（`pgoutput.c:get_rel_sync_entry` 附近）——DBA 改 `ALTER PUBLICATION ADD TABLE t1` 后第一个变更会重新走整套 syscache
 
 ### 11.3 性能关注点
 
 | 关注点 | 现象 | 解读 |
-|---|---|---|
-| `pubctx` 持续增长 | `data->pubctx` 每次 LoadPublications 都会 `MemoryContextReset` | 见 `pgoutput.c:2084 附近` |
-| `exprstate` 反复编译 | row filter 在 `entry->replicate_valid==false` 时重新编译 | 见 `pgoutput.c:1301` 流程图 |
-| catcache 极端膨胀 | `catcache_list` 引用被资源所有者跟踪 | 见 `catcache.c:1891 附近` `ResourceOwnerRememberCatCacheListRef` |
-| TOAST 失败重试 | `CatalogCacheCreateEntry` 中 PG_TRY/PG_FINALLY 包装 toast 访问 | 见 `catcache.c:2150 附近` |
+| --- | --- | --- |
+| `pubctx` 持续增长 | `data->pubctx` 每次 LoadPublications 都会 `MemoryContextReset` | 见 `pgoutput.c:get_rel_sync_entry` 附近 |
+| `exprstate` 反复编译 | row filter 在 `entry->replicate_valid==false` 时重新编译 | 见 `pgoutput.c:pgoutput_row_filter` 流程图 |
+| catcache 极端膨胀 | `catcache_list` 引用被资源所有者跟踪 | 见 `catcache.c:SearchCatCacheList` 附近 `ResourceOwnerRememberCatCacheListRef` |
+| TOAST 失败重试 | `CatalogCacheCreateEntry` 中 PG_TRY/PG_FINALLY 包装 toast 访问 | 见 `catcache.c:CatalogCacheCreateEntry` 附近 |
 
 ### 11.4 调试这一链路
 

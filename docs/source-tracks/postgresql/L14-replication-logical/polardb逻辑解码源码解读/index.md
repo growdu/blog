@@ -52,7 +52,7 @@ description: "PolarDB 共享存储下 DDL 靠 WAL 里的 DDL 锁做集群级同�
 
 ### 第一层：WAL 记录类型与 rmgr 回调
 
-WAL 记录的种类由 rmgr（resource manager）划分，每个 rmgr 在解码侧注册一个回调函数。逻辑解码入口在 `src/backend/replication/logical/decode.c:129`：
+WAL 记录的种类由 rmgr（resource manager）划分，每个 rmgr 在解码侧注册一个回调函数。逻辑解码入口在 `src/backend/replication/logical/decode.c:xlog_decode`：
 
 ```c
 // src/backend/replication/logical/decode.c:129-135
@@ -65,7 +65,7 @@ xlog_decode(LogicalDecodingContext *ctx, XLogRecordBuffer *buf)
 							buf->origptr);
 ```
 
-每种 rmgr 的解码回调注册在 rmgr 列表里。`src/include/access/rmgrlist.h:36` 那一行就是 standby rmgr 的注册：
+每种 rmgr 的解码回调注册在 rmgr 列表里。`src/include/access/rmgrlist.h` 那一行就是 standby rmgr 的注册：
 
 ```c
 // src/include/access/rmgrlist.h:36-36
@@ -76,7 +76,7 @@ PG_RMGR(RM_STANDBY_ID, "Standby", standby_redo, standby_desc, standby_identify, 
 
 ### 第二层：standby_decode 明确忽略了 DDL 锁记录
 
-DDL 锁在 WAL 里属于 standby rmgr。它的逻辑解码回调在 `src/backend/replication/logical/decode.c:359`：
+DDL 锁在 WAL 里属于 standby rmgr。它的逻辑解码回调在 `src/backend/replication/logical/decode.c:standby_decode`：
 
 ```c
 // src/backend/replication/logical/decode.c:359-363
@@ -98,7 +98,7 @@ standby_decode(LogicalDecodingContext *ctx, XLogRecordBuffer *buf)
 
 这一处是本文最关键的证据。它意味着：**PolarDB 往 WAL 里写的 DDL 锁信息，在 PostgreSQL 原生的逻辑解码框架里被显式丢弃了**。它不是「忘了支持」，而是「设计上不属于逻辑复制要传输的东西」——因为 DDL 锁是给热备节点做冲突规避用的，不是给逻辑订阅端用的。
 
-DDL 锁记录的 `info` 码定义在 `src/include/storage/standbydefs.h:34`：
+DDL 锁记录的 `info` 码定义在 `src/include/storage/standbydefs.h:XLOG_STANDBY_LOCK`：
 
 ```c
 // src/include/storage/standbydefs.h:34-36
@@ -109,7 +109,7 @@ DDL 锁记录的 `info` 码定义在 `src/include/storage/standbydefs.h:34`：
 
 ### 第三层：输出插件回调是唯一的出口
 
-逻辑解码真正交给插件的东西，走的是 `OutputPluginCallbacks` 这张表，定义在 `src/include/replication/output_plugin.h:216`：
+逻辑解码真正交给插件的东西，走的是 `OutputPluginCallbacks` 这张表，定义在 `src/include/replication/output_plugin.h:OutputPluginCallbacks`：
 
 ```c
 // src/include/replication/output_plugin.h:216-225
@@ -125,7 +125,7 @@ typedef struct OutputPluginCallbacks
 	LogicalDecodeShutdownCB shutdown_cb;
 ```
 
-PG 18 的 `test_decoding` 是填这张表最直白的样例，`contrib/test_decoding/test_decoding.c:131`：
+PG 18 的 `test_decoding` 是填这张表最直白的样例，`contrib/test_decoding/test_decoding.c:_PG_output_plugin_init`：
 
 ```c
 // contrib/test_decoding/test_decoding.c:130-140
@@ -144,7 +144,7 @@ _PG_output_plugin_init(OutputPluginCallbacks *cb)
 
 **PolarDB 的解码插件、以及后面要讲的 pglogical，填的都是这张表。** 它们之间没有「PolarDB 私有接口」这回事——只要它想从 PostgreSQL 的逻辑解码框架里取数据，就得从 `OutputPluginCallbacks` 这九个（加上 prepare / streaming 系列的十几个）回调里出。
 
-框架侧对这张表有硬性要求，在 `src/backend/replication/logical/logical.c:843`：
+框架侧对这张表有硬性要求，在 `src/backend/replication/logical/logical.c:LoadOutputPlugin`：
 
 ```c
 // src/backend/replication/logical/logical.c:843-848
@@ -158,7 +158,7 @@ _PG_output_plugin_init(OutputPluginCallbacks *cb)
 
 begin / change / commit 三个是**必填**，缺一个直接 ERROR 拒绝启动。`startup_cb` 和 `shutdown_cb` 则可选。
 
-插件加载的完整路径是 `src/backend/replication/logical/logical.c:830` 开始的 `LoadOutputPlugin`：
+插件加载的完整路径是 `src/backend/replication/logical/logical.c:LoadOutputPlugin` 开始的 `LoadOutputPlugin`：
 
 ```c
 // src/backend/replication/logical/logical.c:830-841
@@ -217,7 +217,7 @@ PolarDB采用AccessExclusiveLock（DDL锁） 实现RW/RO节点间的DDL操作同
 4. 执行DDL文件操作（此时RW/RO均无查询访问）
 5. 释放锁，WAL记录锁释放
 
-这段代码的原型在 PostgreSQL 上游能找到。`src/backend/storage/ipc/standby.c:1431`：
+这段代码的原型在 PostgreSQL 上游能找到。`src/backend/storage/ipc/standby.c:LogAccessExclusiveLock`：
 
 ```c
 // src/backend/storage/ipc/standby.c:1431-1442
@@ -237,7 +237,7 @@ LogAccessExclusiveLock(Oid dbOid, Oid relOid)
 
 PolarDB 的做法就是在这条上游路径上换掉了锁等待语义（`polar_wait_ddl_lock()`），并把写 WAL 的返回 LSN 记到 `polar_ddl_lock_lsn` 上，好让后续流程知道「所有 RO 都追到哪儿了」。
 
-底层写入 WAL 的动作，上游是 `LogAccessExclusiveLocks`，在 `src/backend/storage/ipc/standby.c:1413`：
+底层写入 WAL 的动作，上游是 `LogAccessExclusiveLocks`，在 `src/backend/storage/ipc/standby.c:LogAccessExclusiveLocks`：
 
 ```c
 // src/backend/storage/ipc/standby.c:1413-1425
@@ -256,7 +256,7 @@ LogAccessExclusiveLocks(int nlocks, xl_standby_lock *locks)
 }
 ```
 
-`XLogSetRecordFlags(XLOG_MARK_UNIMPORTANT)` 是个值得注意的细节。框架对这个标志的说明在 `src/backend/access/transam/xloginsert.c:445`：
+`XLogSetRecordFlags(XLOG_MARK_UNIMPORTANT)` 是个值得注意的细节。框架对这个标志的说明在 `src/backend/access/transam/xloginsert.c`：
 
 ```c
 // src/backend/access/transam/xloginsert.c:445-454
@@ -272,7 +272,7 @@ LogAccessExclusiveLocks(int nlocks, xl_standby_lock *locks)
  */
 ```
 
-标志位本身的定义在 `src/include/access/xlog.h:157`：
+标志位本身的定义在 `src/include/access/xlog.h:XLOG_MARK_UNIMPORTANT`：
 
 ```c
 // src/include/access/xlog.h:157-157
@@ -321,7 +321,7 @@ EventTriggerDDLCommandEnd
 
 ### ProcessUtility 与 standard_ProcessUtility
 
-`ProcessUtility` 是所有 utility 语句（DDL、VACUUM、CREATE 等）的总入口，在 `src/backend/tcop/utility.c:499`：
+`ProcessUtility` 是所有 utility 语句（DDL、VACUUM、CREATE 等）的总入口，在 `src/backend/tcop/utility.c:ProcessUtility`：
 
 ```c
 // src/backend/tcop/utility.c:499-507
@@ -336,7 +336,7 @@ ProcessUtility(PlannedStmt *pstmt,
 {
 ```
 
-而 `ProcessUtility_hook` 这个钩子点就在同一文件更早的位置，`src/backend/tcop/utility.c:70`：
+而 `ProcessUtility_hook` 这个钩子点就在同一文件更早的位置，`src/backend/tcop/utility.c:ProcessUtility_hook`：
 
 ```c
 // src/backend/tcop/utility.c:70-70
@@ -347,7 +347,7 @@ ProcessUtility_hook_type ProcessUtility_hook = NULL;
 
 ### 事件触发器的两个时机
 
-事件触发器在 `src/backend/commands/event_trigger.c` 里实现。DDL 开始时触发 `EventTriggerDDLCommandStart`，在 `src/backend/commands/event_trigger.c:725`：
+事件触发器在 `src/backend/commands/event_trigger.c` 里实现。DDL 开始时触发 `EventTriggerDDLCommandStart`，在 `src/backend/commands/event_trigger.c:EventTriggerDDLCommandStart`：
 
 ```c
 // src/backend/commands/event_trigger.c:724-728
@@ -358,7 +358,7 @@ EventTriggerDDLCommandStart(Node *parsetree)
 	EventTriggerData trigdata;
 ```
 
-DDL 结束时触发 `EventTriggerDDLCommandEnd`，在 `src/backend/commands/event_trigger.c:776`：
+DDL 结束时触发 `EventTriggerDDLCommandEnd`，在 `src/backend/commands/event_trigger.c:EventTriggerDDLCommandEnd`：
 
 ```c
 // src/backend/commands/event_trigger.c:775-779
@@ -379,7 +379,7 @@ EventTriggerDDLCommandEnd(Node *parsetree)
 
 ### 路线 A：逻辑消息（logical message）
 
-`pg_logical_emit_message` 能把任意字节串写进 WAL，并随事务一起送到解码插件。写入路径在 `src/backend/replication/logical/message.c:43`：
+`pg_logical_emit_message` 能把任意字节串写进 WAL，并随事务一起送到解码插件。写入路径在 `src/backend/replication/logical/message.c:LogLogicalMessage`：
 
 ```c
 // src/backend/replication/logical/message.c:43-56
@@ -401,7 +401,7 @@ LogLogicalMessage(const char *prefix, const char *message, size_t size,
 
 函数头注释里那句「前缀用来避免不同解码插件之间冲突」很重要——`prefix` 是插件的命名空间，多个插件共存时靠它区分。
 
-消息最终怎么到达插件，看 `src/backend/replication/logical/decode.c:586`：
+消息最终怎么到达插件，看 `src/backend/replication/logical/decode.c:logicalmsg_decode`：
 
 ```c
 // src/backend/replication/logical/decode.c:586-597
@@ -421,7 +421,7 @@ logicalmsg_decode(LogicalDecodingContext *ctx, XLogRecordBuffer *buf)
 
 `RM_LOGICALMSG_ID` 是**独立于 DML 的一个 rmgr**——它不写任何系统表，不改变任何关系，纯粹是给插件的旁路信道。
 
-SQL 层入口在 `src/backend/replication/logical/logicalfuncs.c:368`：
+SQL 层入口在 `src/backend/replication/logical/logicalfuncs.c:pg_logical_emit_message_bytea`：
 
 ```c
 // src/backend/replication/logical/logicalfuncs.c:368-379
@@ -452,7 +452,7 @@ SELECT pg_logical_emit_message(true, 'myplugin', 'hello ddl'::bytea, false);
 SELECT * FROM pg_logical_slot_get_changes('my_slot', NULL, NULL);
 ```
 
-`test_decoding` 注册了 `message_cb`（`contrib/test_decoding/test_decoding.c:140`），所以它会把这条消息原样吐出来。**这就是「自己造一条 DDL 通道」最省事的验证方式**——不需要写一行 C 代码。
+`test_decoding` 注册了 `message_cb`（`contrib/test_decoding/test_decoding.c:_PG_output_plugin_init`），所以它会把这条消息原样吐出来。**这就是「自己造一条 DDL 通道」最省事的验证方式**——不需要写一行 C 代码。
 
 ### 路线 B：把 DDL 记进一张表，让表的 DML 走复制
 
@@ -504,13 +504,13 @@ pg_waldump -p $PGDATA/pg_wal -s <起始LSN> -e <结束LSN> -r Standby
 - `true`：消息随当前事务提交或回滚，语义上等价于一次 DML；
 - `false`：消息立即生效，即使事务后来回滚也会被发出去。
 
-`LogLogicalMessage` 里对 `transactional` 的处理（`src/backend/replication/logical/message.c:52`）会强制分配 xid，因为消息要挂在事务上。非事务性消息则是另一套语义——源码注释里明确写了「非事务性消息即使事务回滚也一定会被投递」。
+`LogLogicalMessage` 里对 `transactional` 的处理（`src/backend/replication/logical/message.c:LogLogicalMessage`）会强制分配 xid，因为消息要挂在事务上。非事务性消息则是另一套语义——源码注释里明确写了「非事务性消息即使事务回滚也一定会被投递」。
 
 **做 DDL 复制时必须用 `transactional = true`**，否则 DDL 会在订阅端执行，而产生它的事务后来回滚了。
 
 ### 坑 3：origin 过滤会静默吃掉远程来的变更
 
-当订阅端同时也是另一个发布端时（多主场景），来自远程的变更需要按 origin 过滤，否则会形成复制环路。原生 `pgoutput` 的过滤实现在 `src/backend/replication/pgoutput/pgoutput.c:1767`：
+当订阅端同时也是另一个发布端时（多主场景），来自远程的变更需要按 origin 过滤，否则会形成复制环路。原生 `pgoutput` 的过滤实现在 `src/backend/replication/pgoutput/pgoutput.c:pgoutput_origin_filter`：
 
 ```c
 // src/backend/replication/pgoutput/pgoutput.c:1767-1776
@@ -526,7 +526,7 @@ pgoutput_origin_filter(LogicalDecodingContext *ctx,
 }
 ```
 
-框架侧的调用点在 `src/backend/replication/logical/decode.c:574`：
+框架侧的调用点在 `src/backend/replication/logical/decode.c:FilterByOrigin`：
 
 ```c
 // src/backend/replication/logical/decode.c:574-580
@@ -543,7 +543,7 @@ FilterByOrigin(LogicalDecodingContext *ctx, RepOriginId origin_id)
 
 ### 坑 4：插件必须有 begin / change / commit 三个回调
 
-`src/backend/replication/logical/logical.c:843` 那三行 ERROR 是启动期就会炸的。自己写插件时，`_PG_output_plugin_init` 里先把这三个填上，其他随便。
+`src/backend/replication/logical/logical.c:LoadOutputPlugin` 那三行 ERROR 是启动期就会炸的。自己写插件时，`_PG_output_plugin_init` 里先把这三个填上，其他随便。
 
 ### 校验清单
 
@@ -559,7 +559,7 @@ FilterByOrigin(LogicalDecodingContext *ctx, RepOriginId origin_id)
 
 PolarDB 的 DDL 同步是**共享存储架构的产物**，不是逻辑复制能力。它的因果链是：DDL 涉及文件变更 → 必须集群级同步 → 用 DDL 锁做栅栏 → 锁信息写进 WAL → RO 节点回放到该 LSN 后自己持锁。整条链路建立在物理复制之上。
 
-逻辑复制这条路上，PostgreSQL 至今不产出可解析的 DDL 记录，原因是三层过滤叠加：DDL 不产生 DML 类 WAL 记录、standby rmgr 的 DDL 锁在 `decode.c:387` 被显式丢弃、输出插件的 `change_cb` 只处理关系变更。想要在逻辑流里带 DDL，只有两个入口：逻辑消息旁路，或者把 DDL 落表走 DML 复制。
+逻辑复制这条路上，PostgreSQL 至今不产出可解析的 DDL 记录，原因是三层过滤叠加：DDL 不产生 DML 类 WAL 记录、standby rmgr 的 DDL 锁在 `decode.c:standby_decode` 被显式丢弃、输出插件的 `change_cb` 只处理关系变更。想要在逻辑流里带 DDL，只有两个入口：逻辑消息旁路，或者把 DDL 落表走 DML 复制。
 
 读到这里，如果要动手，推荐顺序是：先用 `pg_logical_emit_message` + `test_decoding` 确认旁路通道通不通（不需要写 C 代码），再决定是走这条路还是走「记表 + 复制」。
 

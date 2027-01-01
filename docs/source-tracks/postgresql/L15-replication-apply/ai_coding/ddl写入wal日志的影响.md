@@ -86,10 +86,10 @@ XLOG_LOGICAL_MESSAGE
 
 一次 `CREATE TABLE` 的调用链大致是：
 
-* `standard_ProcessUtility`（`src/backend/tcop/utility.c:543`）
-* `DefineRelation`（`src/backend/commands/tablecmds.c:778`）
-* `heap_create_with_catalog`（`src/backend/catalog/heap.c:1432`）
-* `CatalogTupleInsert`（`src/backend/catalog/indexing.c:233`）
+* `standard_ProcessUtility`（`src/backend/tcop/utility.c:standard_ProcessUtility`）
+* `DefineRelation`（`src/backend/commands/tablecmds.c:DefineRelation`）
+* `heap_create_with_catalog`（`src/backend/catalog/heap.c:heap_create_with_catalog`）
+* `CatalogTupleInsert`（`src/backend/catalog/indexing.c:CatalogTupleInsert`）
 
 `CatalogTupleInsert` 才是 WAL 的真正来源 —— 它往系统目录的堆里插一行，同时把行塞进该目录的各个索引：
 
@@ -111,7 +111,7 @@ CatalogTupleInsert(Relation heapRel, HeapTuple tup)
 }
 ```
 
-索引那一路最终走到 `index_insert`（`src/backend/access/index/indexam.c:213`），再交给具体 am 的 `aminsert`：
+索引那一路最终走到 `index_insert`（`src/backend/access/index/indexam.c:index_insert`），再交给具体 am 的 `aminsert`：
 
 ```c
 // src/backend/access/index/indexam.c:213-234
@@ -164,7 +164,7 @@ index_insert(Relation indexRelation,
 
 👉 所以一条 `ALTER TABLE ADD COLUMN` 的 WAL 量，取决于**它改了多少 catalog 行、改了哪些 catalog 表**（`pg_class` / `pg_attribute` / `pg_index` / `pg_depend` …），而不是取决于 DDL 语句本身有多长。
 
-> **注意别混两条路**：`src/backend/catalog/indexing.c` 只服务**系统目录**；普通业务表的索引插入走 `src/backend/executor/execIndexing.c:311` 的 `ExecInsertIndexTuples` → `src/backend/access/index/indexam.c:213` 的 `index_insert`。
+> **注意别混两条路**：`src/backend/catalog/indexing.c` 只服务**系统目录**；普通业务表的索引插入走 `src/backend/executor/execIndexing.c:ExecInsertIndexTuples` 的 `ExecInsertIndexTuples` → `src/backend/access/index/indexam.c:index_insert` 的 `index_insert`。
 
 ---
 
@@ -180,7 +180,7 @@ index_insert(Relation indexRelation,
 #define XLOG_DBASE_DROP					0x20
 ```
 
-`CREATE DATABASE` 走 WAL_LOG 策略时写一条 `XLOG_DBASE_CREATE_WAL_LOG`（`src/backend/commands/dbcommands.c:536`），随后每个数据块各写一条。FILE_COPY 策略则只留一条总记录，备库靠它还原关系（`src/backend/access/transam/xlogprefetcher.c:563`）。
+`CREATE DATABASE` 走 WAL_LOG 策略时写一条 `XLOG_DBASE_CREATE_WAL_LOG`（`dbcommands.c:CreateDirAndVersionFile`），随后每个数据块各写一条。FILE_COPY 策略则只留一条总记录，备库靠它还原关系（`xlogprefetcher.c:XLogPrefetcherNextBlock`）。
 
 ---
 
@@ -197,13 +197,13 @@ CREATE TABLE t1 (
 
 payload 大致：
 
-| 项               | 大小       |
-| --------------- | -------- |
-| header          | ~40B     |
-| pubids          | ~8B      |
-| command_tag     | ~16B     |
-| normalized_sql  | ~80~200B |
-| object_identity | ~32B     |
+| 项 | 大小 |
+| --- | --- |
+| header | ~40B |
+| pubids | ~8B |
+| command_tag | ~16B |
+| normalized_sql | ~80~200B |
+| object_identity | ~32B |
 
 👉 合计：
 
@@ -236,10 +236,10 @@ heap_insert WAL ≈ 50B ~ 200B
 
 现实生产：
 
-| 类型            | QPS           |
-| ------------- | ------------- |
+| 类型 | QPS |
+| --- | --- |
 | INSERT/UPDATE | 1000 ~ 100万/s |
-| DDL           | 0 ~ 1/s（甚至更低） |
+| DDL | 0 ~ 1/s（甚至更低） |
 ---
 
 👉 所以：
@@ -300,11 +300,11 @@ log_statement = ddl
 
 这是原生 DDL 里 WAL 量最大的日常操作。索引构建把**每一个索引元组**都写一遍 WAL（`XLOG_BTREE_INSERT_LEAF`），再加上页分裂记录，所以 WAL 量大致等于索引大小。
 
-更糟的是它持 `SHARE` 锁，**整段时间阻塞 INSERT/UPDATE/DELETE**。写放大和锁等待一起来。锁模式的分叉就在一行里（`src/backend/commands/indexcmds.c:684`）：`concurrent ? ShareUpdateExclusiveLock : ShareLock`。
+更糟的是它持 `SHARE` 锁，**整段时间阻塞 INSERT/UPDATE/DELETE**。写放大和锁等待一起来。锁模式的分叉就在一行里（`src/backend/commands/indexcmds.c:DefineIndex`）：`concurrent ? ShareUpdateExclusiveLock : ShareLock`。
 
 ### ❗场景4：`ALTER COLUMN ... TYPE` 与 volatile 默认值
 
-这两种会触发**整表重写**，WAL 量 ≈ 新堆文件大小。判定点在 `ATColumnChangeRequiresRewrite`（`src/backend/commands/tablecmds.c:15331`），命中就置上重写标志：
+这两种会触发**整表重写**，WAL 量 ≈ 新堆文件大小。判定点在 `ATColumnChangeRequiresRewrite`（`src/backend/commands/tablecmds.c:ATColumnChangeRequiresRewrite`），命中就置上重写标志：
 
 ```c
 // src/backend/commands/tablecmds.c:15190-15193
@@ -329,7 +329,7 @@ log_statement = ddl
 
 这是最容易被 AI 脚本踩的一个坑。**PG 11 起**，带**非 volatile** 默认值的 `ADD COLUMN` 改成了元数据操作 —— 默认值存到 `pg_attribute.attmissingval`，表数据一行都不用动，WAL 也就几乎为零。
 
-源码里的判定长这样（`src/backend/commands/tablecmds.c:8126-8141`）：
+源码里的判定长这样（`src/backend/commands/tablecmds.c:ATExecAddColumn`）：
 
 ```c
 				/*
@@ -388,10 +388,10 @@ normalized_sql
 ```
 👉 建议：
 
-| 字段             | 是否必须         |
-| -------------- | ------------ |
-| normalized_sql | ✅ 必须         |
-| query_string   | ❌ 可选（debug用） |
+| 字段 | 是否必须 |
+| --- | --- |
+| normalized_sql | ✅ 必须 |
+| query_string | ❌ 可选（debug用） |
 
 ---
 
@@ -470,12 +470,12 @@ PG_RMGR(RM_LOGICALMSG_ID, "LogicalMessage", ...)
 
 👉 意味着：
 
-| 项          | 结果     |
-| ---------- | ------ |
-| WAL 格式     | ✅ 不变   |
-| redo       | ✅ 不受影响 |
-| pg_waldump | ✅ 可识别  |
-| 旧版本        | ✅ 可跳过  |
+| 项 | 结果 |
+| --- | --- |
+| WAL 格式 | ✅ 不变 |
+| redo | ✅ 不受影响 |
+| pg_waldump | ✅ 可识别 |
+| 旧版本 | ✅ 可跳过 |
 
 ---
 
@@ -637,7 +637,7 @@ DDL replay 失败 → 停订阅
 
 更要命的是连锁反应：WAL 涨得快 → 触发 checkpoint → checkpoint 要写全部脏页 → 备库回放变慢 → 延迟进一步放大。
 
-`max_wal_size` 决定 checkpoint 的触发距离（`src/backend/access/transam/xlog.c:2170`）：
+`max_wal_size` 决定 checkpoint 的触发距离（`src/backend/access/transam/xlog.c:CalculateCheckpointSegments`）：
 
 ```c
 // src/backend/access/transam/xlog.c:2169-2196
@@ -677,7 +677,7 @@ CalculateCheckpointSegments(void)
 
 归档是**单进程串行**的。DDL 把 WAL 产生速率顶上去后，archiver 搬不过来，`pg_wal` 里的 `.ready` 文件就会堆积。
 
-机制上，`XLogArchiveNotify`（`src/backend/access/transam/xlogarchive.c:444`）只是创建 `.ready` 标记，真正的搬运在 archiver 进程里：
+机制上，`XLogArchiveNotify`（`src/backend/access/transam/xlogarchive.c:XLogArchiveNotify`）只是创建 `.ready` 标记，真正的搬运在 archiver 进程里：
 
 ```c
 // src/backend/access/transam/xlogarchive.c:443-450
@@ -693,7 +693,7 @@ XLogArchiveNotify(const char *xlog)
 
 归档落后不会直接阻塞主库写入，但归档没搬完的 WAL 段就不能回收，磁盘会一路涨。
 
-WAL 到底要保留多少，由 `KeepLogSeg`（`src/backend/access/transam/xlog.c:7991`）同时考虑三件事：复制槽的需求、`max_slot_wal_keep_size` 的上限、`wal_keep_size` 的兜底：
+WAL 到底要保留多少，由 `KeepLogSeg`（`src/backend/access/transam/xlog.c:KeepLogSeg`）同时考虑三件事：复制槽的需求、`max_slot_wal_keep_size` 的上限、`wal_keep_size` 的兜底：
 
 ```c
 // src/backend/access/transam/xlog.c:8038-8052
@@ -724,17 +724,17 @@ catalog 本身很小，catalog 变更的脏页也少 —— 真正的写放大�
 
 还有全页写（full-page writes）这一层：checkpoint 之后某页的第一次修改要把整个 8KB 页面写进 WAL。DDL 紧跟在 checkpoint 之后改 catalog 页时，每页就是 8KB 的 WAL。
 
-⚠️ **坑**：checkpoint 记录本身紧跟一次 `XLogFlush`（`src/backend/access/transam/xlog.c:7252`），所以 checkpoint 时刻会同步刷盘。DDL 把 checkpoint 触发点提前，等于把「同步刷盘」也提前了 —— 对延迟敏感的 OLTP，体感比 WAL 字节数更明显。
+⚠️ **坑**：checkpoint 记录本身紧跟一次 `XLogFlush`（`src/backend/access/transam/xlog.c:CreateCheckPoint`），所以 checkpoint 时刻会同步刷盘。DDL 把 checkpoint 触发点提前，等于把「同步刷盘」也提前了 —— 对延迟敏感的 OLTP，体感比 WAL 字节数更明显。
 
 ---
 
 ## ❗7. 长事务阻塞 vacuum 与逻辑解码（最隐蔽的一条）
 
-逻辑复制**不复制 DDL**（另见同合集 `逻辑解码支持DDL/index.md`）。pgoutput 的变更回调只处理行变更（`src/backend/replication/logical/logical.c:1215` → `src/backend/replication/pgoutput/pgoutput.c:1482`）。
+逻辑复制**不复制 DDL**（另见同合集 `逻辑解码支持DDL/index.md`）。pgoutput 的变更回调只处理行变更（`src/backend/replication/logical/logical.c:change_cb_wrapper` → `src/backend/replication/pgoutput/pgoutput.c:pgoutput_change`）。
 
 但 DDL 期间的事务如果很长，会**从另一条路**卡住整条链路：
 
-1. 解码快照的 `xmin` 取自 `builder->xmin`（`src/backend/replication/logical/snapbuild.c:405`）：
+1. 解码快照的 `xmin` 取自 `builder->xmin`（`src/backend/replication/logical/snapbuild.c:SnapBuildBuildSnapshot`）：
 
 ```c
 // src/backend/replication/logical/snapbuild.c:402-406
@@ -745,7 +745,7 @@ catalog 本身很小，catalog 变更的脏页也少 —— 真正的写放大�
 	snapshot->xmax = builder->xmax;
 ```
 
-2. 这个 xmin 被推给复制槽（`LogicalIncreaseXminForSlot`，`src/backend/replication/logical/logical.c:1773`），再由 `ReplicationSlotsComputeRequiredXmin`（`src/backend/replication/slot.c:1153`）汇总进 ProcArray：
+2. 这个 xmin 被推给复制槽（`LogicalIncreaseXminForSlot`，`src/backend/replication/logical/logical.c:LogicalIncreaseXminForSlot`），再由 `ReplicationSlotsComputeRequiredXmin`（`src/backend/replication/slot.c:ReplicationSlotsComputeRequiredXmin`）汇总进 ProcArray：
 
 ```c
 // src/backend/storage/ipc/procarray.c:1789-1793
@@ -756,9 +756,9 @@ catalog 本身很小，catalog 变更的脏页也少 —— 真正的写放大�
 	{
 ```
 
-3. 槽的 `restart_lsn` 因此无法推进 → WAL 无限堆积（`src/backend/replication/slotfuncs.c:93`）。
+3. 槽的 `restart_lsn` 因此无法推进 → WAL 无限堆积（`src/backend/replication/slotfuncs.c:pg_create_physical_replication_slot`）。
 
-4. 同时 vacuum 也回收不了死元组。VACUUM 的 `OldestXmin` 就是这个 horizon（`src/backend/commands/vacuum.c:1152`）：
+4. 同时 vacuum 也回收不了死元组。VACUUM 的 `OldestXmin` 就是这个 horizon（`src/backend/commands/vacuum.c:vacuum`）：
 
 ```c
 // src/backend/commands/vacuum.c:1152-1154
@@ -767,11 +767,11 @@ catalog 本身很小，catalog 变更的脏页也少 —— 真正的写放大�
 	Assert(TransactionIdIsNormal(cutoffs->OldestXmin));
 ```
 
-`GetOldestNonRemovableTransactionId` 的实现在 `src/backend/storage/ipc/procarray.c:2005`，它取的是所有 PGPROC 里最老的那个 xmin —— 一个长事务就能把整条线顶住。
+`GetOldestNonRemovableTransactionId` 的实现在 `src/backend/storage/ipc/procarray.c:GetOldestNonRemovableTransactionId`，它取的是所有 PGPROC 里最老的那个 xmin —— 一个长事务就能把整条线顶住。
 
-⚠️ **别指望内存参数兜底**。解码端确实有 `logical_decoding_work_mem` 这道闸，超限后 reorder buffer 会把最大的事务 spill 到磁盘（`src/backend/replication/logical/reorderbuffer.c:4025` 的 `ReorderBufferCheckMemoryLimit`）。
+⚠️ **别指望内存参数兜底**。解码端确实有 `logical_decoding_work_mem` 这道闸，超限后 reorder buffer 会把最大的事务 spill 到磁盘（`reorderbuffer.c:ReorderBufferCheckMemoryLimit` 的 `ReorderBufferCheckMemoryLimit`）。
 
-但那解决的是「内存够不够」，不是「哪些事务还能被解码」。解码能推进到哪，由最老的 base snapshot 的 xmin 决定（`ReorderBufferGetOldestXmin`，`src/backend/replication/logical/reorderbuffer.c:1073`）—— 那才是长事务真正卡住的地方。
+但那解决的是「内存够不够」，不是「哪些事务还能被解码」。解码能推进到哪，由最老的 base snapshot 的 xmin 决定（`ReorderBufferGetOldestXmin`，`src/backend/replication/logical/reorderbuffer.c:ReorderBufferGetOldestXmin`）—— 那才是长事务真正卡住的地方。
 
 👉 结论：**一条卡住不放的 DDL 事务，代价不只是它自己那点 WAL，而是把 vacuum、解码、WAL 回收三条链路一起冻住。**
 
@@ -830,19 +830,19 @@ AI 写迁移脚本的通病是**只看语法对不对，不看锁和 WAL**。下
 
 ### 1. `ADD COLUMN` 的默认值只用常量或 stable 表达式
 
-**机制**：`contain_volatile_functions` 判定（`src/backend/commands/tablecmds.c:8138`）。volatile 默认值（如 `random()`）走不了 missing value 路径，直接触发整表重写。
+**机制**：`contain_volatile_functions` 判定（`src/backend/commands/tablecmds.c:ATExecAddColumn`）。volatile 默认值（如 `random()`）走不了 missing value 路径，直接触发整表重写。
 
 **代价**：PG 10 及以前，连常量默认值都会重写整表。
 
 ### 2. `ALTER COLUMN ... TYPE` 必须评估重写代价
 
-**机制**：`ATColumnChangeRequiresRewrite`（`src/backend/commands/tablecmds.c:15331`）命中就置 `AT_REWRITE_COLUMN_REWRITE`，进而整表重写。
+**机制**：`ATColumnChangeRequiresRewrite`（`src/backend/commands/tablecmds.c:ATColumnChangeRequiresRewrite`）命中就置 `AT_REWRITE_COLUMN_REWRITE`，进而整表重写。
 
 **做法**：先在同规模影子表上跑一次并计时，别直接上生产。
 
 ### 3. 大表建索引用 `CONCURRENTLY`
 
-**机制**：非并发建索引持 `SHARE` 锁阻塞写入（`src/backend/commands/indexcmds.c:684`）；并发版分三阶段、每阶段独立事务（`src/backend/commands/indexcmds.c:1738`）：
+**机制**：非并发建索引持 `SHARE` 锁阻塞写入；并发版分三阶段、每阶段独立事务（`src/backend/commands/indexcmds.c:DefineIndex`）：
 
 ```c
 // src/backend/commands/indexcmds.c:1735-1741
@@ -859,13 +859,13 @@ AI 写迁移脚本的通病是**只看语法对不对，不看锁和 WAL**。下
 
 ### 4. 每个 DDL 单独一个事务，不要整个脚本包在一个事务里
 
-**机制**：事务越长，`xmin` 顶得越久，vacuum 与逻辑解码越受阻（`src/backend/storage/ipc/procarray.c:1792`）。
+**机制**：事务越长，`xmin` 顶得越久，vacuum 与逻辑解码越受阻（`src/backend/storage/ipc/procarray.c:ComputeXidHorizons`）。
 
 **代价**：包在一个事务里虽然原子性好，但一次失败全部回滚，而且 WAL 会在最后一次性提交。
 
 ### 5. 大表迁移分批
 
-**机制**：`ALTER TABLE` 持 `ACCESS EXCLUSIVE` 锁（`src/backend/commands/tablecmds.c:1566`），整表重写期间读写全被挡住。
+**机制**：`ALTER TABLE` 持 `ACCESS EXCLUSIVE` 锁（`src/backend/commands/tablecmds.c:RemoveRelations`），整表重写期间读写全被挡住。
 
 **做法**：按主键范围切批，每批单独提交。
 

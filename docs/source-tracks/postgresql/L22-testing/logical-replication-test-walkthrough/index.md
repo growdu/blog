@@ -23,9 +23,9 @@ difficulty: 3
 
 这圈手工活的完整剧本，树里的测试 `029_on_error.pl` 每一步都在教。
 
-而「after」世界的地基也在树里：冲突日志是结构化的，`src/backend/replication/logical/conflict.c:126` 那句 `conflict detected on relation ... conflict=<类型>` 就是它的格式。
+而「after」世界的地基也在树里：冲突日志是结构化的，`src/backend/replication/logical/conflict.c:ReportApplyConflict` 那句 `conflict detected on relation ... conflict=<类型>` 就是它的格式。
 
-每类冲突还有独立计数——`pg_stat_subscription_stats` 的 `confl_insert_exists` 这类列，`src/test/subscription/t/026_stats.pl:148` 在断言它们。
+每类冲突还有独立计数——`pg_stat_subscription_stats` 的 `confl_insert_exists` 这类列，`src/test/subscription/t/026_stats.pl` 在断言它们。
 
 自动跳过要接的那道缝，也看得见。apply worker 的主循环包在一对 `PG_TRY` / `PG_CATCH` 里，apply 出错全部汇到这里：
 
@@ -74,7 +74,7 @@ apply 失败只有两个去处：`disableonerr` 开着就禁用订阅并退出�
 
 ## 现状一：手动跳过的剧本
 
-`src/test/subscription/t/029_on_error.pl:19` 的 `test_skip_lsn` 子例程，把「翻日志 → 抠 LSN → 执行 SKIP → 验证复制恢复」写成了一段可复制的代码：
+`src/test/subscription/t/029_on_error.pl:test_skip_lsn` 的 `test_skip_lsn` 子例程，把「翻日志 → 抠 LSN → 执行 SKIP → 验证复制恢复」写成了一段可复制的代码：
 
 ```perl
 # src/test/subscription/t/029_on_error.pl:24-39
@@ -100,10 +100,10 @@ apply 失败只有两个去处：`disableonerr` 开着就禁用订阅并退出�
 
 | 动作 | 落点 | 具体做什么 |
 | --- | --- | --- |
-| 等订阅停 | `src/test/subscription/t/029_on_error.pl:25` | 轮询 `pg_subscription.subenabled`，等它变成 FALSE |
-| 抠 LSN | `src/test/subscription/t/029_on_error.pl:31` | `slurp_file` 从上一个偏移量读订阅端日志，正则抓 `finished at <LSN>`（正则本体在 `src/test/subscription/t/029_on_error.pl:33`） |
-| 执行 SKIP | `src/test/subscription/t/029_on_error.pl:38` | 发 `ALTER SUBSCRIPTION sub SKIP (lsn = '...')`；`:42` 再发一句 `ALTER SUBSCRIPTION sub ENABLE` 把订阅重新打开 |
-| 验证恢复 | `src/test/subscription/t/029_on_error.pl:45` | 轮询 `subskiplsn = '0/0'`；`:51` 用 `wait_for_log` 等日志里出现「skipping transaction at LSN」；`:56` 在发布端插一条不冲突的数据；`:59` 等复制追上；`:63` 数订阅端的行数 |
+| 等订阅停 | `src/test/subscription/t/029_on_error.pl:test_skip_lsn` | 轮询 `pg_subscription.subenabled`，等它变成 FALSE |
+| 抠 LSN | 同上 | `slurp_file` 从上一个偏移量读订阅端日志，正则抓 `finished at <LSN>`（正则本体在 同上） |
+| 执行 SKIP | 同上 | 发 `ALTER SUBSCRIPTION sub SKIP (lsn = '...')`；同上 再发一句 `ALTER SUBSCRIPTION sub ENABLE` 把订阅重新打开 |
+| 验证恢复 | 同上 | 轮询 `subskiplsn = '0/0'`；同上 用 `wait_for_log` 等日志里出现「skipping transaction at LSN」；同上 在发布端插一条不冲突的数据；同上 等复制追上；同上 数订阅端的行数 |
 
 这四步是 R 的「before」世界。值得注意的是剧本怎么被复用：同一个 `test_skip_lsn` 在这个文件里被调了三次，覆盖三条 apply 路径。普通事务一次——发布端插一行撞上订阅端已有的键：
 
@@ -120,9 +120,9 @@ test_skip_lsn($node_publisher, $node_subscriber,
 	"(2, NULL)", "2", "test skipping transaction");
 ```
 
-两阶段一次（`src/test/subscription/t/029_on_error.pl:152-161`）：`UPDATE` 后 `PREPARE TRANSACTION` 再 `COMMIT PREPARED`，错误发生在提交预备事务时。
+两阶段一次（`src/test/subscription/t/029_on_error.pl`）：`UPDATE` 后 `PREPARE TRANSACTION` 再 `COMMIT PREPARED`，错误发生在提交预备事务时。
 
-流式一次（`:166-175`）：一万行数据把发布端 64kB 的 `logical_decoding_work_mem` 撑爆，错误发生在 spool 重放时。
+流式一次（`src/test/subscription/t/029_on_error.pl:safe_psql`）：一万行数据把发布端 64kB 的 `logical_decoding_work_mem` 撑爆，错误发生在 spool 重放时。
 
 剧本不挑 apply 路径，因为三种路径的错误最后都汇进同一个 `PG_CATCH`。这给 R 立了一条覆盖面底线：自动跳过的用例至少要给普通事务一个，两阶段与流式各配一个，否则测的只是三条路径里的一条。
 
@@ -145,11 +145,11 @@ $node_subscriber->init;
 $node_subscriber->start;
 ```
 
-发布端 `init(allows_streaming => 'logical')`（`src/test/subscription/t/035_conflicts.pl:16`），订阅端普通 init（`:21`）。两边建同构表：发布端在 `:25`，订阅端在 `:33`。
+发布端 `init(allows_streaming => 'logical')`，订阅端普通 init（`src/test/subscription/t/035_conflicts.pl:init`）。两边建同构表：发布端在 `safe_psql`，订阅端在 `src/test/subscription/t/035_conflicts.pl:safe_psql`。
 
-发布端 `CREATE PUBLICATION`（`src/test/subscription/t/035_conflicts.pl:44`），订阅端 `CREATE SUBSCRIPTION`（`:49`），然后等初始同步完成——`wait_for_subscription_sync`（`:56`）。
+发布端 `CREATE PUBLICATION`，订阅端 `CREATE SUBSCRIPTION`（`src/test/subscription/t/035_conflicts.pl:safe_psql`），然后等初始同步完成——`wait_for_subscription_sync`。
 
-制造冲突的配方在 `:62-76`，三步走完：
+制造冲突的配方在 `src/test/subscription/t/035_conflicts.pl:safe_psql`，三步走完：
 
 ```perl
 # src/test/subscription/t/035_conflicts.pl:62-76
@@ -170,7 +170,7 @@ $node_publisher->safe_psql('postgres',
 	"INSERT INTO conf_tab VALUES (2,3,4);");
 ```
 
-订阅端先插三行，发布端再推一行同键不同值的。键 2 两边都有，apply 撞键必然失败，冲突类型与冲突内容完全确定。读日志之前先记下当前文件长度（`:73` 的 `-s logfile`），偏移量从这里起算——这是防读到旧日志的固定动作。
+订阅端先插三行，发布端再推一行同键不同值的。键 2 两边都有，apply 撞键必然失败，冲突类型与冲突内容完全确定。读日志之前先记下当前文件长度（`src/test/subscription/t/035_conflicts.pl:logfile` 的 `-s logfile`），偏移量从这里起算——这是防读到旧日志的固定动作。
 
 ## 现状三：冲突长什么样
 
@@ -241,7 +241,7 @@ static const char *const ConflictTypeNames[] = {
 };
 ```
 
-类型全集是七个，定义在 `src/include/replication/conflict.h:31-59`。枚举注释里有一句要紧的话：这个枚举同时用在统计收集里，加值或换序时必须同步改统计代码。
+类型全集是七个，定义在 `src/include/replication/conflict.h:CT_INSERT_EXISTS`。枚举注释里有一句要紧的话：这个枚举同时用在统计收集里，加值或换序时必须同步改统计代码。
 
 换句话讲，日志格式与计数列是同一套枚举的两面。统计那一面在视图定义里看得最全：
 
@@ -267,9 +267,9 @@ CREATE VIEW pg_stat_subscription_stats AS
 
 七类冲突七列，外加 apply/sync 两个错误计数。这就是行为 B 计数断言的落点——026 那篇讲过的 `confl_insert_exists` 就是其中一列。
 
-还有一个配置细节值得记：029 的订阅端把 `track_commit_timestamp` 打开（`src/test/subscription/t/029_on_error.pl:82-87`），因为冲突 DETAIL 里的「modified by ... origin ... transaction」依赖提交时间戳数据。
+还有一个配置细节值得记：029 的订阅端把 `track_commit_timestamp` 打开（`src/test/subscription/t/029_on_error.pl`），因为冲突 DETAIL 里的「modified by ... origin ... transaction」依赖提交时间戳数据。
 
-conflict.c 的 `GetTupleTransactionInfo` 注释写明关掉时拿不到（`src/backend/replication/logical/conflict.c:74-77`）。抄样板时少配这一项，日志断言的正则就得跟着改。
+conflict.c 的 `GetTupleTransactionInfo` 注释写明关掉时拿不到（`src/backend/replication/logical/conflict.c:GetTupleTransactionInfo`）。抄样板时少配这一项，日志断言的正则就得跟着改。
 
 ## 拆行为，选引擎
 
@@ -338,7 +338,7 @@ CREATE SUBSCRIPTION regress_testsub2 CONNECTION 'dbname=regress_doesnotexist' PU
 CREATE SUBSCRIPTION regress_testsub2 CONNECTION 'dbname=regress_doesnotexist' PUBLICATION testpub WITH (slot_name = NONE, enabled = false);
 ```
 
-给 `skip_conflicts` 写用例，就是往这份文件加段落，形状照抄邻居。现有 SKIP 选项的三句 SQL 面已经躺在文件里（`src/test/regress/sql/subscription.sql:134-143`），R 的新选项就挨着它加：
+给 `skip_conflicts` 写用例，就是往这份文件加段落，形状照抄邻居。现有 SKIP 选项的三句 SQL 面已经躺在文件里（`src/test/regress/sql/subscription.sql`），R 的新选项就挨着它加：
 
 ```sql
 # src/test/regress/sql/subscription.sql:134-143
@@ -354,7 +354,7 @@ ALTER SUBSCRIPTION regress_testsub SKIP (lsn = NONE);
 ALTER SUBSCRIPTION regress_testsub SKIP (lsn = '0/0');
 ```
 
-期望文件里对应着三样东西：`\dRs+` 表里多一列 Skip LSN、`lsn = NONE` 静默通过、`0/0` 报错。看 `expected/subscription.out:203-215` 的原文：
+期望文件里对应着三样东西：`\dRs+` 表里多一列 Skip LSN、`lsn = NONE` 静默通过、`0/0` 报错。看 `src/test/regress/expected/subscription.out` 的原文：
 
 ```text
 # src/test/regress/expected/subscription.out:203-215
@@ -373,7 +373,7 @@ ALTER SUBSCRIPTION regress_testsub SKIP (lsn = '0/0');
 ERROR:  invalid WAL location (LSN): 0/0
 ```
 
-这段期望值得多看一眼：`Skip LSN` 是 `\dRs+` 视图里的一列，`0/0` 的报错文案是 `invalid WAL location (LSN): 0/0`（`src/test/regress/expected/subscription.out:216`，在引文末行之后）。报错是从选项解析里抛出来的，解析代码在 `parse_subscription_options`：
+这段期望值得多看一眼：`Skip LSN` 是 `\dRs+` 视图里的一列，`0/0` 的报错文案是 `invalid WAL location (LSN): 0/0`（`src/test/regress/expected/subscription.out`，在引文末行之后）。报错是从选项解析里抛出来的，解析代码在 `parse_subscription_options`：
 
 ```c
 // src/backend/commands/subscriptioncmds.c:333-359
@@ -470,7 +470,7 @@ sequenceDiagram
     T->>W: 数订阅端行数
 ```
 
-骨架每一段都有树里的现成样板：拓扑抄 035 的开头，制造冲突抄 `src/test/subscription/t/035_conflicts.pl:68`，等日志抄 `:79`（实现是 `src/test/perl/PostgreSQL/Test/Cluster.pm:3498`）。
+骨架每一段都有树里的现成样板：拓扑抄 035 的开头，制造冲突抄 `src/test/subscription/t/035_conflicts.pl`，等日志抄 `src/test/subscription/t/035_conflicts.pl:wait_for_log`（实现是 `src/test/perl/PostgreSQL/Test/Cluster.pm:wait_for_log`）。
 
 `wait_for_log` 的实现值得整段读一遍，它的偏移量语义决定断言怎么写：
 
@@ -501,11 +501,11 @@ sub wait_for_log
 }
 ```
 
-三个要点。返回值是**当前日志总长**——029 里 `src/test/subscription/t/029_on_error.pl:51` 那个 `$offset = $node_subscriber->wait_for_log(...)` 赋值就是在接链：下一次日志断言从这次的末尾接着看，不会重复扫旧内容。
+三个要点。返回值是**当前日志总长**——029 里 `src/test/subscription/t/029_on_error.pl:test_skip_lsn` 那个 `$offset = $node_subscriber->wait_for_log(...)` 赋值就是在接链：下一次日志断言从这次的末尾接着看，不会重复扫旧内容。
 
 重试间隔 0.1 秒，上限是 `10 * timeout_default`。超时不返回假，直接 `croak` 让用例死在那——日志断言失败没有中间态。
 
-查询面轮询是另一件工具。`poll_query_until`（`src/test/perl/PostgreSQL/Test/Cluster.pm:2686`）的循环体长这样：
+查询面轮询是另一件工具。`poll_query_until`（`src/test/perl/PostgreSQL/Test/Cluster.pm:poll_query_until`）的循环体长这样：
 
 ```perl
 # src/test/perl/PostgreSQL/Test/Cluster.pm:2700-2722
@@ -534,9 +534,9 @@ sub wait_for_log
 	}
 ```
 
-它跑 psql、拿 stdout 与期望值做字符串比对，期望值不传时默认 `'t'`（`src/test/perl/PostgreSQL/Test/Cluster.pm:2692`）——所以样板里的查询都写成 `SELECT 条件` 的布尔形。
+它跑 psql、拿 stdout 与期望值做字符串比对，期望值不传时默认 `'t'`（`src/test/perl/PostgreSQL/Test/Cluster.pm:poll_query_until`）——所以样板里的查询都写成 `SELECT 条件` 的布尔形。
 
-超时上限同一个来源：`timeout_default` 默认 180 秒（`src/test/perl/PostgreSQL/Test/Utils.pm:172-174`），环境变量 `PG_TEST_TIMEOUT_DEFAULT` 可调。慢机器上放宽的是这个预算，不是把等待次数写死。
+超时上限同一个来源：`timeout_default` 默认 180 秒（`src/test/perl/PostgreSQL/Test/Utils.pm`），环境变量 `PG_TEST_TIMEOUT_DEFAULT` 可调。慢机器上放宽的是这个预算，不是把等待次数写死。
 
 断言有三组。第一组**日志**，同上。第二组**计数**——026 的现成形状是「等 apply 错误与冲突计数同时出现」：
 
@@ -555,7 +555,7 @@ sub wait_for_log
 	  qq(Timed out while waiting for apply error and insert_exists conflict for subscription '$sub_name');
 ```
 
-多列一起断言时，026 把结果整行比字符串（`src/test/subscription/t/026_stats.pl:143-156`），期望写成 `t|t|t|t|t`：
+多列一起断言时，026 把结果整行比字符串（`src/test/subscription/t/026_stats.pl:safe_psql`），期望写成 `t|t|t|t|t`：
 
 ```perl
 # src/test/subscription/t/026_stats.pl:143-156
@@ -575,13 +575,13 @@ is( $node_subscriber->safe_psql(
 );
 ```
 
-R 的世界里计数断言要翻过来：worker **不停**（`subenabled` 保持 TRUE，与 `src/test/subscription/t/029_on_error.pl:25` 那句「等订阅已停」形成精确对照），同时冲突计数照样 +1——跳过是行为，不是隐身。多列断言在这里正合适：一行 `t|t|t` 同时钉住「没停、照冲突、照计数」三件事。
+R 的世界里计数断言要翻过来：worker **不停**（`subenabled` 保持 TRUE，与 `src/test/subscription/t/029_on_error.pl:test_skip_lsn` 那句「等订阅已停」形成精确对照），同时冲突计数照样 +1——跳过是行为，不是隐身。多列断言在这里正合适：一行 `t|t|t` 同时钉住「没停、照冲突、照计数」三件事。
 
 第三组**复制继续**：发布端随后插一条非冲突行，轮询订阅端查到它。R 的用例把这套判据接在自动跳过后面——跳过之后的世界必须继续转，这是这类功能最容易漏测的部分。
 
 ## 行为 C：参数生效的时序
 
-现有 SKIP 的参数处理在 `src/backend/commands/subscriptioncmds.c:1548` 的 `ALTER_SUBSCRIPTION_SKIP` 分支，`:1550` 只按 `SUBOPT_LSN` 解析选项，`:1552` 那句注释写明当时只认 LSN——R 加的新选项走的是同一条 ALTER 路径。
+现有 SKIP 的参数处理在 `AlterSubscription()` 的 `ALTER_SUBSCRIPTION_SKIP` 分支，`AlterSubscription()` 只按 `SUBOPT_LSN` 解析选项，`subscriptioncmds.c:AlterSubscription` 那句注释写明当时只认 LSN——R 加的新选项走的是同一条 ALTER 路径。
 
 这个分支比「写个目录字段」多一步校验，值得整段读：
 
@@ -623,7 +623,7 @@ R 的世界里计数断言要翻过来：worker **不停**（`subenabled` 保持
 
 生效链路走的是失效消息。ALTER 提交，`pg_subscription` 的目录更新让相关 syscache 失效；apply worker 在两个空闲点消费失效消息并重读订阅。
 
-一处是 apply 循环里没在处理事务时（`src/backend/replication/logical/worker.c:3751-3759`），另一处是每个事务提交的收尾处（`:2318-2320`）。两处都调用 `maybe_reread_subscription`，把 `MySubscription` 换成重读后的新值。
+一处是 apply 循环里没在处理事务时（`src/backend/replication/logical/worker.c:LogicalRepApplyLoop`），另一处是每个事务提交的收尾处（`apply_handle_commit_internal`）。两处都调用 `maybe_reread_subscription`，把 `MySubscription` 换成重读后的新值。
 
 新的 `skiplsn` 在哪里被消费？答案是下一条 BEGIN 消息：
 
@@ -674,7 +674,7 @@ sequenceDiagram
 
 可观测面要挑得准。`subskiplsn` 在 `pg_subscription` 里可以直接查，它反映的是目录已更新；但「worker 已重读」没有直接信号，间接判据是日志。
 
-029 用的就是 `src/test/subscription/t/029_on_error.pl:51` 那条 `completed skipping transaction` 日志。行为 C 的用例以日志为界：日志没出现，就还不能断言下游行为。
+029 用的就是 `src/test/subscription/t/029_on_error.pl:test_skip_lsn` 那条 `completed skipping transaction` 日志。行为 C 的用例以日志为界：日志没出现，就还不能断言下游行为。
 
 固定 sleep 在这里比在别处更危险——apply worker 的反应时间横跨数量级。失效消息的消费点在事务间隙，事务来得快慢不由测试控制，`sleep 1` 要么浪费、要么不够。
 
@@ -802,7 +802,7 @@ is($rows, qq(1
 
 如果实现成了「跳过冲突语句」，第二个事务里与冲突行相干的语句也会跟着丢，`$rows` 的断言立刻翻红。一个用例只测「冲突行不见了」是抓不住这个错的。
 
-用例还要覆盖注释里的第三条：跳完后 `subskiplsn` 必须清零（轮询 `subskiplsn = '0/0'`，形状抄 `src/test/subscription/t/029_on_error.pl:45`）。这一步是「跳过完成」的目录侧信号，与日志侧的 `completed skipping transaction` 互补。
+用例还要覆盖注释里的第三条：跳完后 `subskiplsn` 必须清零（轮询 `subskiplsn = '0/0'`，形状抄 `src/test/subscription/t/029_on_error.pl:test_skip_lsn`）。这一步是「跳过完成」的目录侧信号，与日志侧的 `completed skipping transaction` 互补。
 
 ## 跑核：单跑一个文件，把输出读回来
 
@@ -812,7 +812,7 @@ is($rows, qq(1
 make check PROVE_TESTS='t/035_conflicts.pl'
 ```
 
-只跑指定脚本，临时实例照旧全套起停。这个开关是构建系统内建的支持，`prove_check` 的定义在 `src/Makefile.global.in:492-504`：
+只跑指定脚本，临时实例照旧全套起停。这个开关是构建系统内建的支持，`prove_check` 的定义在 `src/Makefile.global.in`：
 
 ```make
 # src/Makefile.global.in:492-504
@@ -831,7 +831,7 @@ cd $(srcdir) && \
 endef
 ```
 
-最后那行的 `$(if $(PROVE_TESTS),...)` 就是开关本体：设了就跑指定文件，没设就扫全目录。`subscription` 套件自己的挂接只有一行——`src/test/subscription/Makefile:22` 的 `check:` 目标调 `$(prove_check)`：
+最后那行的 `$(if $(PROVE_TESTS),...)` 就是开关本体：设了就跑指定文件，没设就扫全目录。`subscription` 套件自己的挂接只有一行——`src/test/subscription/Makefile:check` 的 `check:` 目标调 `$(prove_check)`：
 
 ```make
 # src/test/subscription/Makefile:16-23
@@ -874,7 +874,7 @@ flowchart TB
 
 1. **拆行为，逐段标出行为类型。** R 拆成 A/B/C/D 四段，每段问一句「这是 SQL 面、端到端语义、并发时序，还是原子性」。
 2. **过选型表，定下每段的引擎。** A 进 regress，B/C/D 进 subscription TAP；isolation 与 modules 零份额。零份额要给出判据，像「失败面能否从外部确定性制造」这样能落的一句话。
-3. **找同类样板，把骨架抄对。** 拓扑抄 `src/test/subscription/t/035_conflicts.pl:15`，等待抄 `src/test/subscription/t/029_on_error.pl:25`，日志抄 `:79`；连配置也要抄——`track_commit_timestamp` 这类开关影响日志内容。
+3. **找同类样板，把骨架抄对。** 拓扑抄 `src/test/subscription/t/035_conflicts.pl:new`，等待抄 `src/test/subscription/t/029_on_error.pl:test_skip_lsn`，日志抄 `src/test/subscription/t/029_on_error.pl:new`；连配置也要抄——`track_commit_timestamp` 这类开关影响日志内容。
 4. **把等待写成条件，把边界断言想全。** 固定 sleep 一律换成 `poll_query_until`；「跳过多少」用多事务序列钉住，不靠单条用例。
 5. **跑核一次，把输出逐行核准。** `make check PROVE_TESTS='t/<新文件>.pl'`，读 `tmp_check/log` 下订阅端日志，核准每行输出再定稿——期望核准的手艺，从 regress 一路用到这里。
 6. **让它先红一次，再让它转绿。** 注释掉内核里的跳过逻辑再跑 TAP 用例——日志断言应该超时、订阅未停的断言应该翻红。

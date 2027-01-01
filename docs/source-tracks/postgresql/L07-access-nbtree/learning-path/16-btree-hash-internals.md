@@ -55,7 +55,7 @@ flowchart TB
 | Special 区 | `pd_special` 起 | `BTPageOpaqueData`（16 字节） | 分裂、标记半死等 |
 
 Special 区里的东西是 B-tree 自己的私货，定义在
-`src/include/access/nbtree.h:63-85`：
+`src/include/access/nbtree.h:BTPageOpaqueData`：
 
 ```c
 // src/include/access/nbtree.h:63-85
@@ -93,7 +93,7 @@ typedef BTPageOpaqueData *BTPageOpaque;
 读老文章时看到 `BTREE_DELETED` 要留意——那是老名字，
 PG 18 的树里没有这个符号。
 
-`btpo_flags` 的判定宏在 `src/include/access/nbtree.h:219-229`：
+`btpo_flags` 的判定宏在 `src/include/access/nbtree.h:P_LEFTMOST`：
 
 ```c
 // src/include/access/nbtree.h:219-229
@@ -133,7 +133,7 @@ PG 18 的树里没有这个符号。
 内部节点为什么不存键值对？因为内部节点只负责**导航**。它需要回答的只有
 一个问题：「比 K 大的第一个键在哪一页」。所以它只需要一个分隔键加一个子页号。
 nbtree 自己的 README 把它叫作 pivot 元组，定义在
-`src/backend/access/nbtree/README:31-40`：
+`src/backend/access/nbtree/README`：
 
 ```text
 # src/backend/access/nbtree/README:31-40
@@ -160,12 +160,12 @@ just a downlink (i.e. all attributes are truncated away).
 
 一次插入的骨架是：
 
-1. `_bt_doinsert()`（`src/backend/access/nbtree/nbtinsert.c:102`）——入口，
+1. `_bt_doinsert()`（`src/backend/access/nbtree/nbtinsert.c:_bt_doinsert`）——入口，
    负责去重准备与唯一性检查的调度；
-2. `_bt_search_insert()`（`nbtinsert.c:317`）——从根往下找插入位置；
-3. `_bt_check_unique()`（`nbtinsert.c:408`）——唯一索引的并发检查（9 节）；
-4. `_bt_findinsertloc()`（`nbtinsert.c:815`）——定位到具体页与页内偏移；
-5. `_bt_insertonpg()`（`nbtinsert.c:1105`）——真正落盘，必要时分裂。
+2. `_bt_search_insert()`（`nbtinsert.c:_bt_search_insert`）——从根往下找插入位置；
+3. `_bt_check_unique()`（`nbtinsert.c:_bt_check_unique`）——唯一索引的并发检查（9 节）；
+4. `_bt_findinsertloc()`（`nbtinsert.c:_bt_findinsertloc`）——定位到具体页与页内偏移；
+5. `_bt_insertonpg()`（`nbtinsert.c:_bt_insertonpg`）——真正落盘，必要时分裂。
 
 分裂的触发点非常朴素——页里放不下了就分：
 
@@ -185,7 +185,7 @@ just a downlink (i.e. all attributes are truncated away).
 `PageGetFreeSpace(page)` 已经把行指针那 8 字节扣掉了，所以这个比较同时
 覆盖了元组本体和行指针两笔开销。
 
-分裂之后走 `_bt_insert_parent()`（`nbtinsert.c:2099`）把新页挂到父页；
+分裂之后走 `_bt_insert_parent()`（`nbtinsert.c:_bt_insert_parent`）把新页挂到父页；
 如果父页也放不下，父页再分裂，这就是分裂的递归。整条流程可以画成两张图。
 
 第一张是**下降与落盘**：
@@ -237,7 +237,7 @@ pivot 元组，存在页内偏移 1（`P_HIKEY`）的位置；最右页没有 hi
 因为它没有上界。
 
 那左页的 high key 到底是「最后一个元组的副本」还是「右页第一个元组的副本」？
-PG 的选择值得注意，注释写在 `src/backend/access/nbtree/nbtinsert.c:1598-1617`：
+PG 的选择值得注意，注释写在 `src/backend/access/nbtree/nbtinsert.c:_bt_split`：
 
 ```c
 // src/backend/access/nbtree/nbtinsert.c:1598-1617
@@ -268,21 +268,21 @@ PG 的选择值得注意，注释写在 `src/backend/access/nbtree/nbtinsert.c:1
 `lastleft` 的最大 heap TID）。内部页分裂时不能截断，直接用 `firstright`
 本身——因为内部页的 high key 必须和父页的分隔键严格对应。
 
-后缀截断的实现是 `_bt_truncate()`（`src/backend/access/nbtree/nbtutils.c:3776`）：
+后缀截断的实现是 `_bt_truncate()`（`src/backend/access/nbtree/nbtutils.c:_bt_truncate`）：
 把两个相邻元组相同前缀之后的不同部分砍掉，只保留区分它们所必需的最小属性。
-这一步能显著缩小 pivot 元组，也就缩小了内部页。
+这一步能明显缩小 pivot 元组，也就缩小了内部页。
 
 **为什么内部节点只存分隔键**：因为内部节点只需要回答「键落在哪个子页」。
 存下界 + 下行链接就够，存键值对是浪费空间，而且值一变就要更新内部节点，
 把并发写放大。取舍的代价是：内部页的键空间一旦移动，就得连着改父页的
-分隔键——这正是 PG 禁止「跨父节点合并页」的原因（`src/backend/access/nbtree/README:270-277`）。
+分隔键——这正是 PG 禁止「跨父节点合并页」的原因（`src/backend/access/nbtree/README`）。
 
 ## 5 页内有序数组：二分查找与数组搬移
 
 页内元组不是链表，是**按偏移递增的紧凑数组**，行指针数组也按偏移递增。
 两条性质合起来，才能做二分。
 
-`src/backend/access/nbtree/nbtsearch.c:396-408` 是二分本体：
+`src/backend/access/nbtree/nbtsearch.c:_bt_binsrch` 是二分本体：
 
 ```c
 // src/backend/access/nbtree/nbtsearch.c:396-408
@@ -312,10 +312,10 @@ PG 的选择值得注意，注释写在 `src/backend/access/nbtree/nbtinsert.c:1
 
 **为什么不用链表**：链表插入是 O(1)，查找是 O(n)；有序数组插入要搬移元素，
 但查找是 O(log n)，而且页内元素数有上界（`BTMaxItemSize` 限制单条索引项
-不超过约页的三分之一，见 `src/include/access/nbtree.h:165-173`），搬移成本
+不超过约页的三分之一，见 `src/include/access/nbtree.h:BTMaxItemSize`），搬移成本
 有天花板。索引页天然查找远多于插入，所以数组是更划算的一边。
 
-插入时的搬移在 `src/backend/storage/page/bufpage.c:326-328`：
+插入时的搬移在 `src/backend/storage/page/bufpage.c:PageAddItemExtended`：
 
 ```c
 // src/backend/storage/page/bufpage.c:326-328
@@ -338,7 +338,7 @@ PG 的选择值得注意，注释写在 `src/backend/access/nbtree/nbtinsert.c:1
 ## 6 元页：根在哪、版本号与快速根
 
 元页固定是 0 号页（`BTREE_METAPAGE`），内容是 `BTMetaPageData`，
-定义在 `src/include/access/nbtree.h:104-120`：
+定义在 `src/include/access/nbtree.h:BTMetaPageData`：
 
 ```c
 // src/include/access/nbtree.h:104-120
@@ -361,7 +361,7 @@ typedef struct BTMetaPageData
 } BTMetaPageData;
 ```
 
-版本常量在 `src/include/access/nbtree.h:149-153`：
+版本常量在 `src/include/access/nbtree.h:BTREE_METAPAGE`：
 
 ```c
 // src/include/access/nbtree.h:149-153
@@ -388,7 +388,7 @@ typedef struct BTMetaPageData
 树的高度很少变。为了让每次查找都少走一层，PG 维护了「最右路径」的概念，
 `btm_fastroot` 指向这条路径上当前有效的根。
 
-`_bt_getroot()`（`src/backend/access/nbtree/nbtpage.c:344`）会先试缓存：
+`_bt_getroot()`（`src/backend/access/nbtree/nbtpage.c:_bt_getroot`）会先试缓存：
 
 ```c
 // src/backend/access/nbtree/nbtpage.c:361-400
@@ -438,7 +438,7 @@ typedef struct BTMetaPageData
 所以校验了三件事——页没被删（`P_IGNORE`）、层号对得上、并且它同时是最左
 和最右页（独占一层）。任何一条不满足就丢弃缓存，回到元页重来。
 
-新根页建立时（`_bt_newlevel()`，`src/backend/access/nbtree/nbtinsert.c:2444`）
+新根页建立时（`_bt_newlevel()`，`src/backend/access/nbtree/nbtinsert.c:_bt_newlevel`）
 四个字段一起写：
 
 ```c
@@ -465,7 +465,7 @@ typedef struct BTMetaPageData
 ## 7 并发控制：读者为什么不被分裂挡住
 
 B-tree 用的是 Lehman & Yao 算法（1981）。PG 的
-`src/backend/access/nbtree/README:6-12` 开头就点明了：
+`src/backend/access/nbtree/README` 开头就点明了：
 
 ```text
 # src/backend/access/nbtree/README:6-12
@@ -479,7 +479,7 @@ Proceedings of 1986 Fall Joint Computer Conference, pp 380-389).
 ```
 
 L&Y 相对经典 B-tree 加了两样东西：**右链指针**和 **high key**。
-`src/backend/access/nbtree/README:17-29` 讲清了它们的作用：
+`src/backend/access/nbtree/README` 讲清了它们的作用：
 
 ```text
 # src/backend/access/nbtree/README:17-29
@@ -508,7 +508,7 @@ once.
 
 查找时先拿**共享**内容锁读页，比对 high key；如果搜索键比 high key 大，
 说明这页在我看的时候被切开了，就顺着右链往右走。实现就是
-`_bt_moveright()`（`src/backend/access/nbtree/nbtsearch.c:246`）：
+`_bt_moveright()`（`src/backend/access/nbtree/nbtsearch.c:_bt_moveright`）：
 
 ```c
 // src/backend/access/nbtree/nbtsearch.c:279-319
@@ -567,8 +567,8 @@ once.
 逐个加、逐个放。
 
 **锁粒度**：B-tree 用的是缓冲池的内容锁（`LWLock`），不是页级或表级
-的自定义锁。`_bt_getbuf()`（`src/backend/access/nbtree/nbtpage.c:845`）
-负责取缓冲，`_bt_lockbuf()`（`nbtpage.c:1039`）负责按 `BT_READ` /
+的自定义锁。`_bt_getbuf()`（`src/backend/access/nbtree/nbtpage.c:_bt_getbuf`）
+负责取缓冲，`_bt_lockbuf()`（`nbtpage.c:_bt_lockbuf`）负责按 `BT_READ` /
 `BT_WRITE` 加内容锁。整棵树没有一把「B-tree 大锁」，并发能力来自
 「一个页一个锁」。
 
@@ -604,7 +604,7 @@ sequenceDiagram
 这是最容易被问倒的问题。答案取决于分裂的是叶页还是内部页。
 
 分裂涉及**四个**缓冲（左页、右页、原右兄弟、父页），但只写**一条**
-WAL 记录。代码在 `src/backend/access/nbtree/nbtinsert.c:1966-1990`：
+WAL 记录。代码在 `src/backend/access/nbtree/nbtinsert.c:_bt_split`：
 
 ```c
 // src/backend/access/nbtree/nbtinsert.c:1966-1990
@@ -656,13 +656,13 @@ nbtree 的 WAL 记录家族集中在 `src/backend/access/nbtree/nbtxlog.c`：
 
 | 记录 | 函数 | 行号 |
 | --- | --- | --- |
-| 插入 | `btree_xlog_insert()` | `src/backend/access/nbtree/nbtxlog.c:160` |
-| 分裂 | `btree_xlog_split()` | `src/backend/access/nbtree/nbtxlog.c:251` |
-| 去重（posting list 合并） | `btree_xlog_dedup()` | `src/backend/access/nbtree/nbtxlog.c:464` |
-| 删除 | `btree_xlog_delete()` | `src/backend/access/nbtree/nbtxlog.c:652` |
-| 标半死 | `btree_xlog_mark_page_halfdead()` | `src/backend/access/nbtree/nbtxlog.c:717` |
-| 摘链 | `btree_xlog_unlink_page()` | `src/backend/access/nbtree/nbtxlog.c:802` |
-| 新根 | `btree_xlog_newroot()` | `src/backend/access/nbtree/nbtxlog.c:941` |
+| 插入 | `btree_xlog_insert()` | `src/backend/access/nbtree/nbtxlog.c:btree_xlog_insert` |
+| 分裂 | `btree_xlog_split()` | `src/backend/access/nbtree/nbtxlog.c:btree_xlog_split` |
+| 去重（posting list 合并） | `btree_xlog_dedup()` | `src/backend/access/nbtree/nbtxlog.c:btree_xlog_dedup` |
+| 删除 | `btree_xlog_delete()` | `src/backend/access/nbtree/nbtxlog.c:btree_xlog_delete` |
+| 标半死 | `btree_xlog_mark_page_halfdead()` | `src/backend/access/nbtree/nbtxlog.c:btree_xlog_mark_page_halfdead` |
+| 摘链 | `btree_xlog_unlink_page()` | `src/backend/access/nbtree/nbtxlog.c:btree_xlog_unlink_page` |
+| 新根 | `btree_xlog_newroot()` | `src/backend/access/nbtree/nbtxlog.c:btree_xlog_newroot` |
 
 怎么验证？看 `pg_waldump`，一条分裂记录会带上 2~4 个 block id。
 
@@ -672,7 +672,7 @@ nbtree 的 WAL 记录家族集中在 `src/backend/access/nbtree/nbtxlog.c`：
 键」。PG 的解法是：先做一次**无锁预检**，真的有冲突才升级到带等待的
 精确检查。
 
-`_bt_check_unique()` 在 `src/backend/access/nbtree/nbtinsert.c:408`。它分三档：
+`_bt_check_unique()` 在 `src/backend/access/nbtree/nbtinsert.c:_bt_check_unique`。它分三档：
 
 | 返回 | 含义 | 后续动作 |
 | --- | --- | --- |
@@ -680,19 +680,19 @@ nbtree 的 WAL 记录家族集中在 `src/backend/access/nbtree/nbtxlog.c`：
 | `true` | 找到了已提交的冲突行 | 报唯一约束违例 |
 | `xwait` | 找到了**未提交**的冲突行 | 等待那个事务的 XID 结束 |
 
-等待语义的关键在于「等的是 XID，不是等一个锁」。`nbtinsert.c:586-598`
+等待语义的关键在于「等的是 XID，不是等一个锁」。`nbtinsert.c:_bt_check_unique`
 那一段返回 `xwait`，把冲突行的事务号交给上层，由上层去
 `WaitForLockers`/`XactWait` 那一套去等。**取舍**：等 XID 比等行级锁更
 粗，但避免了「两个事务互相等对方」的死锁——因为等的是单向的。
 
 PG 靠把 heap TID 当成键的**隐式 tiebreaker** 来保证 B-tree 里键的唯一性
-（`src/backend/access/nbtree/README:42-45`）。这带来一个副作用：**即使
+（`src/backend/access/nbtree/README`）。这带来一个副作用：**即使
 表里有逻辑重复行，B-tree 的键也永远不重复**，所以并发插入不会在页内
 撞上同一条记录。
 
 死锁的另一半来自 `_bt_insert_parent()`：它要在父页插入分隔键，而父页
 可能被别人锁着。这里靠的是「子页先分裂、父页后改」的顺序，加上
-`_bt_lock_subtree_parent()`（`src/backend/access/nbtree/nbtpage.c:2820`）
+`_bt_lock_subtree_parent()`（`src/backend/access/nbtree/nbtpage.c:_bt_lock_subtree_parent`）
 在必要时反向走一遍树。**验证**办法：打开
 `log_lock_waits = on`，复现两个事务同时插同一唯一键，看 `pg_locks` 里的
 等待关系。
@@ -712,10 +712,10 @@ PG 靠把 heap TID 当成键的**隐式 tiebreaker** 来保证 B-tree 里键的�
 
 | 层 | 谁做 | 做什么 |
 | --- | --- | --- |
-| 元组级 | `_bt_delitems_vacuum()`（`src/backend/access/nbtree/nbtpage.c:1154`） | 把死元组的行指针标 `LP_DEAD`，或直接从页里搬走 |
-| 页级 | `_bt_pagedel()`（`nbtpage.c:1802`） | 整个页空了就把这个页摘掉 |
+| 元组级 | `_bt_delitems_vacuum()`（`src/backend/access/nbtree/nbtpage.c:_bt_delitems_vacuum`） | 把死元组的行指针标 `LP_DEAD`，或直接从页里搬走 |
+| 页级 | `_bt_pagedel()`（`nbtpage.c:_bt_pagedel`） | 整个页空了就把这个页摘掉 |
 
-页级删除是**两阶段**的，`src/backend/access/nbtree/README:247-282` 讲得很细：
+页级删除是**两阶段**的，`src/backend/access/nbtree/README` 讲得很细：
 
 1. 第一阶段：把页从父页摘掉下行链接，同时给它打上 `BTP_HALF_DEAD`。
    此时页还挂在左右兄弟链上，但搜索会忽略它（`P_IGNORE`）并往右走。
@@ -729,7 +729,7 @@ PG 靠把 heap TID 当成键的**隐式 tiebreaker** 来保证 B-tree 里键的�
 | `BTP_HALF_DEAD` | 已从父页摘掉，但还在兄弟链上 | 忽略并右移 | 暂时占着 |
 | `BTP_DELETED` | 已从兄弟链摘掉 | 完全不可见 | 可进 FSM 复用 |
 
-`src/backend/access/nbtree/README:247-259` 的原文：
+`src/backend/access/nbtree/README` 的原文：
 
 ```text
 # src/backend/access/nbtree/README:247-259
@@ -751,11 +751,11 @@ it, but it's still linked to its siblings.
 **索引膨胀**就是这么来的：
 
 - B-tree 不做页合并（合并要把数据搬来搬去，可能让反向扫描漏掉数据，
-  `src/backend/access/nbtree/README:236-239` 明说了这个取舍）；
+  `src/backend/access/nbtree/README` 明说了这个取舍）；
 - DELETE 不物理清索引，VACUUM 才清；
 - HOT 更新能救一部分——只要被改的列不在任何索引里，堆页原地更新，
   索引一个都不用动。判定逻辑在
-  `src/backend/access/heap/heapam.c:4140-4153`：
+  `src/backend/access/heap/heapam.c:heap_update`：
 
 ```c
 // src/backend/access/heap/heapam.c:4133-4154
@@ -788,8 +788,8 @@ it, but it's still linked to its siblings.
 `n_tup_upd` 很大，说明更新涉及的列在索引里，索引会跟着一起膨胀。
 
 还有一条与 VACUUM 相关的元页逻辑：删掉的页多了以后，清理的收益才划算。
-`_bt_vacuum_needs_cleanup()`（`src/backend/access/nbtree/nbtpage.c:179`）
-在 `src/backend/access/nbtree/nbtpage.c:210-220` 定了阈值：
+`_bt_vacuum_needs_cleanup()`（`src/backend/access/nbtree/nbtpage.c:_bt_vacuum_needs_cleanup`）
+在 `_bt_vacuum_needs_cleanup()` 定了阈值：
 
 ```c
 // src/backend/access/nbtree/nbtpage.c:210-220
@@ -816,7 +816,7 @@ Hash 索引和 B-tree 是两套完全不同的思路：它不做有序比较，�
 映射分两步：
 
 1. 哈希值 → 桶号（`_hash_hashkey2bucket()`，
-   `src/backend/access/hash/hashutil.c:124-135`）：
+   `src/backend/access/hash/hashutil.c:_hash_hashkey2bucket`）：
 
 ```c
 // src/backend/access/hash/hashutil.c:124-135
@@ -835,7 +835,7 @@ _hash_hashkey2bucket(uint32 hashkey, uint32 maxbucket,
 ```
 
 2. 桶号 → 物理块号（`BUCKET_TO_BLKNO` 宏，
-   `src/include/access/hash.h:39-40`）：
+   `src/include/access/hash.h:BUCKET_TO_BLKNO`）：
 
 ```c
 #define BUCKET_TO_BLKNO(metap,B) \
@@ -845,7 +845,7 @@ _hash_hashkey2bucket(uint32 hashkey, uint32 maxbucket,
 `hashm_spares[]` 记的是「每个分裂点之前预留了多少页」，所以桶号到块号
 之间不是恒等映射。
 
-Hash 索引的页有四种，`doc/src/sgml/hash.sgml:116-122` 说的是官方口径：
+Hash 索引的页有四种，`doc/src/sgml/hash.sgml` 说的是官方口径：
 
 ```text
 # doc/src/sgml/hash.sgml:116-122
@@ -865,7 +865,7 @@ Hash 索引的页有四种，`doc/src/sgml/hash.sgml:116-122` 说的是官方口
 | 溢出页 | `LH_OVERFLOW_PAGE` | 桶装不下时挂的链 |
 | 位图页 | `LH_BITMAP_PAGE` | 记已释放的溢出页，可复用 |
 
-旗标定义在 `src/include/access/hash.h:53-64`：
+旗标定义在 `src/include/access/hash.h:LH_UNUSED_PAGE`：
 
 ```c
 // src/include/access/hash.h:53-64
@@ -883,7 +883,7 @@ Hash 索引的页有四种，`doc/src/sgml/hash.sgml:116-122` 说的是官方口
 	(LH_OVERFLOW_PAGE | LH_BUCKET_PAGE | LH_BITMAP_PAGE | LH_META_PAGE)
 ```
 
-页的特殊区是 `HashPageOpaqueData`（`src/include/access/hash.h:77-84`）：
+页的特殊区是 `HashPageOpaqueData`（`src/include/access/hash.h:HashPageOpaqueData`）：
 
 ```c
 // src/include/access/hash.h:77-84
@@ -912,8 +912,8 @@ flowchart LR
 ```
 
 **代价**：桶只能存等值的键，所以哈希索引的键必须**全等**才能命中；它
-只能建单列索引、不支持唯一约束（`doc/src/sgml/hash.sgml:24-27`）。
-而且因为哈希不保序，Hash 索引**不提供顺序扫描**——`hash.c:69` 的
+只能建单列索引、不支持唯一约束（`doc/src/sgml/hash.sgml`）。
+而且因为哈希不保序，Hash 索引**不提供顺序扫描**——`hash.c:hashhandler` 的
 `amconsistentordering = false` 就是这个意思。
 
 ## 12 Hash 索引（二）：分裂策略与并发模型
@@ -922,9 +922,9 @@ flowchart LR
 
 哈希表没有「页放不下就分裂」的即时机制。它靠一个**全局计数**决定何时扩容：
 
-`_hash_doinsert()`（`src/backend/access/hash/hashinsert.c:38`）在插入元组前，
+`_hash_doinsert()`（`src/backend/access/hash/hashinsert.c:_hash_doinsert`）在插入元组前，
 先给元页加**排他锁**，把 `hashm_ntuples` 加一，再判断是否该扩容。
-`src/backend/access/hash/hashinsert.c:192-211`：
+`_hash_doinsert()`：
 
 ```c
 // src/backend/access/hash/hashinsert.c:192-211
@@ -952,7 +952,7 @@ flowchart LR
 
 判据是 `hashm_ntuples > hashm_ffactor * (hashm_maxbucket + 1)`——即
 「每桶平均元组数超过目标填充因子」。触发后走 `_hash_expandtable()`
-（`src/backend/access/hash/hashpage.c:615`）。
+（`src/backend/access/hash/hashpage.c:_hash_expandtable`）。
 
 ### 桶分裂
 
@@ -960,11 +960,11 @@ flowchart LR
 `hashm_maxbucket + 1`，旧桶号用 `lowmask` 折回来。分两步：
 
 1. 先把旧桶里的一部分元组**迁移**到新桶（`_hash_splitbucket()`，
-   `src/backend/access/hash/hashpage.c:1074`）；
-2. 再收尾（`_hash_finish_split()`，`hashpage.c:1359`）。
+   `src/backend/access/hash/hashpage.c:_hash_splitbucket`）；
+2. 再收尾（`_hash_finish_split()`，`hashpage.c:_hash_finish_split`）。
 
 迁移这一步很讲究：它必须拿到旧桶和**新桶**两边的清理锁。代码在
-`src/backend/access/hash/hashpage.c:686-694`：
+`src/backend/access/hash/hashpage.c:_hash_expandtable`：
 
 ```c
 // src/backend/access/hash/hashpage.c:686-694
@@ -984,7 +984,7 @@ flowchart LR
 
 ### 并发模型：清理锁
 
-Hash 索引的并发控制规则写在 `src/backend/access/hash/README:142-165`，
+Hash 索引的并发控制规则写在 `src/backend/access/hash/README`，
 这是官方口径：
 
 ```text
@@ -1044,13 +1044,13 @@ INSERT INTO t VALUES (2);       -- 触发扩容 → 想拿桶 7 的清理锁 →
 ```
 
 **元页缓存**：为了不让每次查找都去锁元页，PG 10 起每个 backend 在
-relcache 里缓存一份元页副本（`src/backend/access/hash/hashpage.c:1508`
+relcache 里缓存一份元页副本（`src/backend/access/hash/hashpage.c:_hash_getcachedmetap`
 的 `_hash_getcachedmetap()`）。
 
 怎么知道缓存过期了？靠 11 节说的 `hasho_prevblkno` 约定：主桶页上
 记着「上次分裂时的 `hashm_maxbucket`」，如果它比缓存里的
 `hashm_maxbucket` 还大，说明缓存过期了。判定在
-`src/backend/access/hash/hashpage.c:1608`。
+`src/backend/access/hash/hashpage.c:_hash_getbucketbuf_from_hashkey`。
 
 ## 13 「PG 18 的 hash 索引不支持并发写」——逐条核对后的结论
 
@@ -1102,12 +1102,12 @@ git -C /work/ai/cwork/postgres-rel18_7 log \
 | Hash 索引的写是串行的 | **部分成立**，见下 |
 
 那「写是串行的」怎么理解？因为每次插入都要给**元页**加排他锁来更新
-`hashm_ntuples`（`src/backend/access/hash/hashinsert.c:196`），而扩容时
-还要在元页排他锁下干活（`src/backend/access/hash/hashpage.c:641`）。
+`hashm_ntuples`（`src/backend/access/hash/hashinsert.c:_hash_doinsert`），而扩容时
+还要在元页排他锁下干活（`src/backend/access/hash/hashpage.c:_hash_expandtable`）。
 **所有 hash 写入在元页上串行化**——这就是并发写的瓶颈所在。
 
 **那为什么社区还是用 B-tree？** 答案在能力位里，不在写并发上。
-`src/backend/access/hash/hash.c:65-86`：
+`src/backend/access/hash/hash.c:hashhandler`：
 
 ```c
 // src/backend/access/hash/hash.c:65-86
@@ -1144,10 +1144,10 @@ git -C /work/ai/cwork/postgres-rel18_7 log \
 | `amconsistentordering` | false | true | 不提供顺序扫描 |
 | `amcanorder` | false | true | 不能用 `ORDER BY` 走索引 |
 
-再加上：hash 索引**只存哈希值不存键**（`doc/src/sgml/hash.sgml:36-41`
+再加上：hash 索引**只存哈希值不存键**（`doc/src/sgml/hash.sgml`
 说的 lossy scan），扫描要回表逐行验证；扩容是**前台**做的
-（`doc/src/sgml/hash.sgml:96-109`）；空闲页能回收但**整体不会缩**
-（`doc/src/sgml/hash.sgml:86-94`）。
+（`doc/src/sgml/hash.sgml`）；空闲页能回收但**整体不会缩**
+（`doc/src/sgml/hash.sgml`）。
 
 **适用场景的取舍**：哈希索引适合「等值点查 + 大批量写入 + 不需要排序和
 唯一性」的场景，比如只做 `WHERE hash_col = $1` 的日志类表。它的价值在于
@@ -1158,40 +1158,40 @@ git -C /work/ai/cwork/postgres-rel18_7 log \
 
 | 现象 | 根因 | 定位点 | 处理方向 |
 | --- | --- | --- | --- |
-| 索引体积比表还大 | DELETE 不清索引、VACUUM 不合并页、随机写导致页分裂留碎片 | `nbtpage.c:1154`（`_bt_delitems_vacuum`）、`nbtree/README:236-239`（不合并页的理由） | 定期 `REINDEX`；`fillfactor` 调低到 70~80 减少页分裂 |
-| VACUUM 跑很久 | 删掉的页超过索引 5% 才触发专门清理 | `nbtpage.c:218-220` | 调 `vacuum_cost_delay`；大表用 `pg_repack` |
-| HOT 更新没生效 | 被改的列在某个索引里 | `heapam.c:4140`（`bms_overlap`） | 看 `pg_stat_all_tables.n_tup_hot_upd`；索引多时考虑 `REINDEX` |
-| `ON CONFLICT` 卡住 | 撞上未提交事务，等的是对方 XID | `nbtinsert.c:586-598`（返回 `xwait`）、`nodeModifyTable.c:1188`（投机插入锁） | 缩短事务；`log_lock_waits` 观察 |
-| 唯一约束偶尔报错重试 | 同上，两边同时插 | `nbtinsert.c:408`（`_bt_check_unique`） | 业务层做重试 |
-| hash 索引插入变慢 | 元页排他锁串行化所有写入 + 扩容在前台 | `hashinsert.c:196`、`hashpage.c:641` | 批量预建；调大 `hash_mem_multiplier` 减少扩容 |
-| hash 索引越来越大 | 空闲溢出页可回收但桶不缩 | `doc/src/sgml/hash.sgml:86-94` | 定期 `REINDEX` |
-| 找不到 `BTREE_DELETED` 符号 | PG 18 改名了 | `src/include/access/nbtree.h:79`（`BTP_DELETED`） | 用 `BTP_*` |
+| 索引体积比表还大 | DELETE 不清索引、VACUUM 不合并页、随机写导致页分裂留碎片 | `nbtpage.c:_bt_delitems_vacuum`（`_bt_delitems_vacuum`）、`src/backend/access/nbtree/README`（不合并页的理由） | 定期 `REINDEX`；`fillfactor` 调低到 70~80 减少页分裂 |
+| VACUUM 跑很久 | 删掉的页超过索引 5% 才触发专门清理 | `nbtpage.c:_bt_vacuum_needs_cleanup` | 调 `vacuum_cost_delay`；大表用 `pg_repack` |
+| HOT 更新没生效 | 被改的列在某个索引里 | `heapam.c:heap_update`（`bms_overlap`） | 看 `pg_stat_all_tables.n_tup_hot_upd`；索引多时考虑 `REINDEX` |
+| `ON CONFLICT` 卡住 | 撞上未提交事务，等的是对方 XID | `nbtinsert.c:_bt_check_unique`（返回 `xwait`）、`nodeModifyTable.c:ExecInsert`（投机插入锁） | 缩短事务；`log_lock_waits` 观察 |
+| 唯一约束偶尔报错重试 | 同上，两边同时插 | `_bt_check_unique`（`_bt_check_unique`） | 业务层做重试 |
+| hash 索引插入变慢 | 元页排他锁串行化所有写入 + 扩容在前台 | `hashinsert.c:_hash_doinsert`、`hashpage.c:_hash_expandtable` | 批量预建；调大 `hash_mem_multiplier` 减少扩容 |
+| hash 索引越来越大 | 空闲溢出页可回收但桶不缩 | `doc/src/sgml/hash.sgml` | 定期 `REINDEX` |
+| 找不到 `BTREE_DELETED` 符号 | PG 18 改名了 | `src/include/access/nbtree.h:BTP_DELETED`（`BTP_DELETED`） | 用 `BTP_*` |
 | 找不到 `_bt_splitlock` | 这个符号在 PG 18 不存在 | `src/include/access/nbtree.h` 全文无此名 | 分裂并发靠右链 + high key，不是全局锁 |
-| 想给 B-tree 加 Bloom 过滤 | PG 18 的 nbtree 没有 Bloom；BRIN 有 `*_bloom_ops` 操作类，`contrib/bloom` 是独立 AM | `src/include/catalog/pg_opclass.dat:272`（`bytea_bloom_ops`）、`contrib/bloom/bloom--1.0.sql:12` | BRIN 用 bloom 操作类；独立 bloom AM 用 `USING bloom` |
+| 想给 B-tree 加 Bloom 过滤 | PG 18 的 nbtree 没有 Bloom；BRIN 有 `*_bloom_ops` 操作类，`contrib/bloom` 是独立 AM | `src/include/catalog/pg_opclass.dat`（`bytea_bloom_ops`）、`contrib/bloom/bloom--1.0.sql:bloom` | BRIN 用 bloom 操作类；独立 bloom AM 用 `USING bloom` |
 
 ## 15 常见误区
 
 1. 「B-tree 分裂要加一把全局分裂锁」——没有 `_bt_splitlock` 这个东西，
    并发靠页级内容锁、右链和 high key。
 2. 「内部节点里存着完整的键值对」——存的是 pivot 元组：分隔键 + 下行链接，
-   见 `src/backend/access/nbtree/README:31-40`。
+   见 `src/backend/access/nbtree/README`。
 3. 「页内元组是链表」——是按偏移递增的紧凑数组，行指针数组也是，二分
    靠的是这两条性质。
 4. 「`btm_root` 就是根页」——它是真根；查找用的常是 `btm_fastroot`
-   （最右路径上的有效根），见 `nbtpage.c:361-400`。
+   （最右路径上的有效根），见 `nbtpage.c:_bt_getroot`。
 5. 「PG 18 的 hash 索引不支持并发写」——核对下来不成立，见 13 节。
 6. 「hash 索引不能并发写是因为桶分裂」——桶分裂是局部的；真正的全局串行
    点是每次插入都要锁元页。
 7. 「DELETE 会立刻把索引项删掉」——不会，索引项的清理由 VACUUM 负责。
 8. 「B-tree 索引里的键必须是唯一的」——逻辑上可以重复，heap TID 是隐式
-   tiebreaker，见 `src/backend/access/nbtree/README:42-45`。
+   tiebreaker，见 `src/backend/access/nbtree/README`。
 9. 「PG 18 的 B-tree 支持 Bloom 过滤加速插入」——没有。PG 18 的 bloom 是
    BRIN 的操作类和 `contrib/bloom` 这个独立 AM。
 
 ## 16 反模式
 
 - 用 Hash 索引承载需要唯一约束或需要 `ORDER BY` 走索引的表——能力位直接
-  把你挡在门外（`hash.c:65-86`）。
+  把你挡在门外（`hash.c:hashhandler`）。
 - 把 `ON CONFLICT` 当成「反正会重试」——它等的是别人的 XID，事务越长
   等得越久。
 - 指望 B-tree 自己回收空间——它不合并页；空间回收靠 VACUUM + FSM 复用，
@@ -1205,69 +1205,69 @@ git -C /work/ai/cwork/postgres-rel18_7 log \
 
 | 主题 | 文件:行号 | 说明 |
 | --- | --- | --- |
-| 页特殊区与旗标 | `src/include/access/nbtree.h:63-85` | `BTPageOpaqueData` 与 `BTP_*` |
-| 页状态判定宏 | `src/include/access/nbtree.h:219-229` | `P_LEFTMOST` / `P_IGNORE` 等 |
-| 元页结构 | `src/include/access/nbtree.h:104-120` | `BTMetaPageData` |
-| 版本常量 | `src/include/access/nbtree.h:149-153` | `BTREE_VERSION` = 4 |
-| 单项大小上限 | `src/include/access/nbtree.h:165-173` | `BTMaxItemSize` |
-| 填充因子 | `src/include/access/nbtree.h:200-203` | 默认 90 / 内部页 70 |
-| 页内偏移约定 | `src/include/access/nbtree.h:368-370` | `P_HIKEY` / `P_FIRSTKEY` |
-| 插入入口 | `src/backend/access/nbtree/nbtinsert.c:102` | `_bt_doinsert()` |
-| 分裂触发点 | `src/backend/access/nbtree/nbtinsert.c:1210-1218` | 空间不够就分 |
-| 左页 high key 的取法 | `src/backend/access/nbtree/nbtinsert.c:1598-1617` | 截断副本 vs L&Y 回退 |
-| 分裂的 WAL | `src/backend/access/nbtree/nbtinsert.c:1966-1990` | 1 条记录，2~4 个缓冲 |
-| 新根与元页更新 | `src/backend/access/nbtree/nbtinsert.c:2507-2519` | `btm_root` / `btm_fastroot` |
-| 收尾未完成分裂 | `src/backend/access/nbtree/nbtinsert.c:2241` | `_bt_finish_split()` |
-| 父页插入 | `src/backend/access/nbtree/nbtinsert.c:2099` | `_bt_insert_parent()` |
-| 二分查找 | `src/backend/access/nbtree/nbtsearch.c:396-408` | `_bt_binsrch()` |
-| 内部页二分返回 | `src/backend/access/nbtree/nbtsearch.c:451-453` | 取前驱 |
-| 右移（并发分裂处理） | `src/backend/access/nbtree/nbtsearch.c:279-319` | `_bt_moveright()` |
-| 快速根缓存与校验 | `src/backend/access/nbtree/nbtpage.c:361-400` | `_bt_getroot()` |
-| 清理触发阈值 5% | `src/backend/access/nbtree/nbtpage.c:210-220` | `_bt_vacuum_needs_cleanup()` |
-| 索引元组级清理 | `src/backend/access/nbtree/nbtpage.c:1154` | `_bt_delitems_vacuum()` |
-| 页级删除 | `src/backend/access/nbtree/nbtpage.c:1802` | `_bt_pagedel()` |
-| 标半死 | `src/backend/access/nbtree/nbtpage.c:2087` | `_bt_mark_page_halfdead()` |
-| 摘链 | `src/backend/access/nbtree/nbtpage.c:2313` | `_bt_unlink_halfdead_page()` |
-| 后缀截断 | `src/backend/access/nbtree/nbtutils.c:3776` | `_bt_truncate()` |
-| 分裂点计算 | `src/backend/access/nbtree/nbtsplitloc.c:129` | `_bt_findsplitloc()` |
-| WAL 记录家族 | `src/backend/access/nbtree/nbtxlog.c:160-941` | insert/split/delete/halfdead/unlink/newroot |
-| L&Y 算法说明 | `src/backend/access/nbtree/README:6-12` | 算法出处 |
-| 右链与 high key | `src/backend/access/nbtree/README:17-29` | 无锁查找的基础 |
-| pivot 元组定义 | `src/backend/access/nbtree/README:31-40` | 内部节点不存键值对 |
-| 叶页两阶段删除 | `src/backend/access/nbtree/README:247-259` | half-dead → deleted |
-| 不合并页的理由 | `src/backend/access/nbtree/README:236-239` | 索引膨胀的根源 |
-| 行指针搬移 | `src/backend/storage/page/bufpage.c:326-328` | `memmove` |
-| HOT 判定 | `src/backend/access/heap/heapam.c:4140-4153` | `bms_overlap` |
-| ON CONFLICT 流程 | `src/backend/executor/nodeModifyTable.c:1136-1215` | 投机插入 |
-| hash 页类型旗标 | `src/include/access/hash.h:53-64` | `LH_*` |
-| hash 页特殊区 | `src/include/access/hash.h:77-84` | `HashPageOpaqueData` |
-| hash 元页结构 | `src/include/access/hash.h:244-265` | `HashMetaPageData` |
-| 桶号映射 | `src/backend/access/hash/hashutil.c:124-135` | `_hash_hashkey2bucket()` |
-| 桶→块号宏 | `src/include/access/hash.h:39-40` | `BUCKET_TO_BLKNO` |
-| hash 能力位 | `src/backend/access/hash/hash.c:65-86` | 为什么社区不用 hash |
-| hash 插入的元页锁 | `src/backend/access/hash/hashinsert.c:192-211` | 全局串行点 |
-| hash 扩容拿清理锁 | `src/backend/access/hash/hashpage.c:686-694` | 拿不到就放弃 |
-| hash 锁定义 | `src/backend/access/hash/README:142-165` | 清理锁与锁序 |
-| hash 元页缓存 | `src/backend/access/hash/hashpage.c:1508` | `_hash_getcachedmetap()` |
-| hash 四类页 | `doc/src/sgml/hash.sgml:116-122` | 官方口径 |
+| 页特殊区与旗标 | `src/include/access/nbtree.h:BTPageOpaqueData` | `BTPageOpaqueData` 与 `BTP_*` |
+| 页状态判定宏 | `src/include/access/nbtree.h:P_LEFTMOST` | `P_LEFTMOST` / `P_IGNORE` 等 |
+| 元页结构 | `src/include/access/nbtree.h:BTMetaPageData` | `BTMetaPageData` |
+| 版本常量 | `src/include/access/nbtree.h:BTREE_METAPAGE` | `BTREE_VERSION` = 4 |
+| 单项大小上限 | `src/include/access/nbtree.h:BTMaxItemSize` | `BTMaxItemSize` |
+| 填充因子 | `src/include/access/nbtree.h:BTREE_MIN_FILLFACTOR` | 默认 90 / 内部页 70 |
+| 页内偏移约定 | `src/include/access/nbtree.h:P_HIKEY` | `P_HIKEY` / `P_FIRSTKEY` |
+| 插入入口 | `src/backend/access/nbtree/nbtinsert.c:_bt_doinsert` | `_bt_doinsert()` |
+| 分裂触发点 | `src/backend/access/nbtree/nbtinsert.c:_bt_insertonpg` | 空间不够就分 |
+| 左页 high key 的取法 | `src/backend/access/nbtree/nbtinsert.c:_bt_split` | 截断副本 vs L&Y 回退 |
+| 分裂的 WAL | 同上 | 1 条记录，2~4 个缓冲 |
+| 新根与元页更新 | `src/backend/access/nbtree/nbtinsert.c:_bt_newlevel` | `btm_root` / `btm_fastroot` |
+| 收尾未完成分裂 | `src/backend/access/nbtree/nbtinsert.c:_bt_finish_split` | `_bt_finish_split()` |
+| 父页插入 | `src/backend/access/nbtree/nbtinsert.c:_bt_insert_parent` | `_bt_insert_parent()` |
+| 二分查找 | `src/backend/access/nbtree/nbtsearch.c:_bt_binsrch` | `_bt_binsrch()` |
+| 内部页二分返回 | 同上 | 取前驱 |
+| 右移（并发分裂处理） | `src/backend/access/nbtree/nbtsearch.c:_bt_moveright` | `_bt_moveright()` |
+| 快速根缓存与校验 | `src/backend/access/nbtree/nbtpage.c:_bt_getroot` | `_bt_getroot()` |
+| 清理触发阈值 5% | `src/backend/access/nbtree/nbtpage.c:_bt_vacuum_needs_cleanup` | `_bt_vacuum_needs_cleanup()` |
+| 索引元组级清理 | `src/backend/access/nbtree/nbtpage.c:_bt_delitems_vacuum` | `_bt_delitems_vacuum()` |
+| 页级删除 | `src/backend/access/nbtree/nbtpage.c:_bt_pagedel` | `_bt_pagedel()` |
+| 标半死 | `src/backend/access/nbtree/nbtpage.c:_bt_mark_page_halfdead` | `_bt_mark_page_halfdead()` |
+| 摘链 | `src/backend/access/nbtree/nbtpage.c:_bt_unlink_halfdead_page` | `_bt_unlink_halfdead_page()` |
+| 后缀截断 | `src/backend/access/nbtree/nbtutils.c:_bt_truncate` | `_bt_truncate()` |
+| 分裂点计算 | `src/backend/access/nbtree/nbtsplitloc.c:_bt_findsplitloc` | `_bt_findsplitloc()` |
+| WAL 记录家族 | `src/backend/access/nbtree/nbtxlog.c:btree_xlog_split` | insert/split/delete/halfdead/unlink/newroot |
+| L&Y 算法说明 | `src/backend/access/nbtree/README` | 算法出处 |
+| 右链与 high key | `src/backend/access/nbtree/README` | 无锁查找的基础 |
+| pivot 元组定义 | `src/backend/access/nbtree/README` | 内部节点不存键值对 |
+| 叶页两阶段删除 | `src/backend/access/nbtree/README` | half-dead → deleted |
+| 不合并页的理由 | `src/backend/access/nbtree/README` | 索引膨胀的根源 |
+| 行指针搬移 | `src/backend/storage/page/bufpage.c:PageAddItemExtended` | `memmove` |
+| HOT 判定 | `src/backend/access/heap/heapam.c:heap_update` | `bms_overlap` |
+| ON CONFLICT 流程 | `src/backend/executor/nodeModifyTable.c:ExecInsert` | 投机插入 |
+| hash 页类型旗标 | `src/include/access/hash.h:LH_UNUSED_PAGE` | `LH_*` |
+| hash 页特殊区 | `src/include/access/hash.h:HashPageOpaqueData` | `HashPageOpaqueData` |
+| hash 元页结构 | `src/include/access/hash.h:HashMetaPageData` | `HashMetaPageData` |
+| 桶号映射 | `src/backend/access/hash/hashutil.c:_hash_hashkey2bucket` | `_hash_hashkey2bucket()` |
+| 桶→块号宏 | `src/include/access/hash.h:BUCKET_TO_BLKNO` | `BUCKET_TO_BLKNO` |
+| hash 能力位 | `src/backend/access/hash/hash.c:hashhandler` | 为什么社区不用 hash |
+| hash 插入的元页锁 | `src/backend/access/hash/hashinsert.c:_hash_doinsert` | 全局串行点 |
+| hash 扩容拿清理锁 | `src/backend/access/hash/hashpage.c:_hash_expandtable` | 拿不到就放弃 |
+| hash 锁定义 | `src/backend/access/hash/README` | 清理锁与锁序 |
+| hash 元页缓存 | `src/backend/access/hash/hashpage.c:_hash_getcachedmetap` | `_hash_getcachedmetap()` |
+| hash 四类页 | `doc/src/sgml/hash.sgml` | 官方口径 |
 
 ## 18 核心机制总结
 
 | 问题 | 答案 | 源码落点 |
 | --- | --- | --- |
-| 页里怎么找一条元组？ | 页内按偏移递增的紧凑数组 + 二分 | `nbtsearch.c:396-408`、`bufpage.c:326-328` |
-| 什么时候分裂？ | `PageGetFreeSpace(page) < itemsz` | `nbtinsert.c:1210` |
-| 分裂后左页的 high key 是什么？ | `firstright` 的截断副本；不能截断时退回 L&Y 的构造 | `nbtinsert.c:1598-1617` |
-| 内部节点为什么不存键值对？ | 它只负责导航，pivot 元组 = 分隔键 + 下行链接 | `nbtree/README:31-40` |
-| 根页在哪？ | 真根 `btm_root`；查找多用快速根 `btm_fastroot` | `nbtree.h:104-120`、`nbtpage.c:361-400` |
-| 读者在分裂期间会被挡住吗？ | 不会。读共享内容锁，靠 high key 判断、顺右链右移 | `nbtsearch.c:279-319`、`nbtree/README:17-29` |
-| 一次分裂写几条 WAL？ | 1 条；触及 2~4 个缓冲 | `nbtinsert.c:1966-1990` |
-| 并发插同一个唯一键谁等谁？ | 等对方 XID（单向），不是等行锁 | `nbtinsert.c:408`、`nbtinsert.c:586-598` |
-| 索引项什么时候真删？ | VACUUM 的元组级清理；页级删除是两阶段的 | `nbtpage.c:1154`、`nbtree/README:247-259` |
-| 索引为什么会膨胀？ | 不合并页 + DELETE 不清索引 + HOT 失效 | `nbtree/README:236-239`、`heapam.c:4140` |
-| hash 怎么定位？ | 哈希值 → 桶号 → 块号；溢出页挂链 | `hashutil.c:124-135`、`hash.h:39-40` |
-| hash 的并发怎么控制？ | 内容锁 + pin + 清理锁；小桶先锁，元页最后 | `hash/README:142-165` |
-| PG 18 的 hash 能并发写吗？ | 能；PG 18 未改并发模型，真正的全局串行点是元页锁 | `hashinsert.c:196`、`hashpage.c:641` |
+| 页里怎么找一条元组？ | 页内按偏移递增的紧凑数组 + 二分 | `nbtsearch.c:_bt_binsrch`、`bufpage.c:PageAddItemExtended` |
+| 什么时候分裂？ | `PageGetFreeSpace(page) < itemsz` | `nbtinsert.c:_bt_insertonpg` |
+| 分裂后左页的 high key 是什么？ | `firstright` 的截断副本；不能截断时退回 L&Y 的构造 | `nbtinsert.c:_bt_split` |
+| 内部节点为什么不存键值对？ | 它只负责导航，pivot 元组 = 分隔键 + 下行链接 | `src/backend/access/nbtree/README` |
+| 根页在哪？ | 真根 `btm_root`；查找多用快速根 `btm_fastroot` | `nbtree.h:BTMetaPageData`、`nbtpage.c:_bt_getroot` |
+| 读者在分裂期间会被挡住吗？ | 不会。读共享内容锁，靠 high key 判断、顺右链右移 | `nbtsearch.c:_bt_moveright`、`src/backend/access/nbtree/README` |
+| 一次分裂写几条 WAL？ | 1 条；触及 2~4 个缓冲 | `_bt_split` |
+| 并发插同一个唯一键谁等谁？ | 等对方 XID（单向），不是等行锁 | `nbtinsert.c:_bt_check_unique` |
+| 索引项什么时候真删？ | VACUUM 的元组级清理；页级删除是两阶段的 | `nbtpage.c:_bt_delitems_vacuum`、`src/backend/access/nbtree/README` |
+| 索引为什么会膨胀？ | 不合并页 + DELETE 不清索引 + HOT 失效 | `src/backend/access/nbtree/README`、`heapam.c:heap_update` |
+| hash 怎么定位？ | 哈希值 → 桶号 → 块号；溢出页挂链 | `hashutil.c:_hash_hashkey2bucket`、`hash.h:BUCKET_TO_BLKNO` |
+| hash 的并发怎么控制？ | 内容锁 + pin + 清理锁；小桶先锁，元页最后 | `src/backend/access/hash/README` |
+| PG 18 的 hash 能并发写吗？ | 能；PG 18 未改并发模型，真正的全局串行点是元页锁 | `hashinsert.c:_hash_doinsert`、`hashpage.c:_hash_expandtable` |
 
 ## 19 同系列前后文
 

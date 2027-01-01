@@ -846,13 +846,13 @@ EXPLAIN (ANALYZE, TIMING ON) INSERT INTO t_src (v) VALUES ('y');
 
 | 想看什么 | 文件与行号 |
 | --- | --- |
-| 触发器创建与类型校验 | `src/backend/commands/trigger.c:161` |
-| 触发函数调用点 | `src/backend/commands/trigger.c:2324` |
-| AFTER 事件队列执行 | `src/backend/commands/trigger.c:4342` |
-| 查询级触发器收口 | `src/backend/commands/trigger.c:5150` |
-| 提交期延迟触发 | `src/backend/commands/trigger.c:5301` |
-| `pg_trigger` 表定义 | `src/include/catalog/pg_trigger.h:34` |
-| `TriggerData` 结构 | `src/include/commands/trigger.h:31` |
-| `TriggerDesc` 标志位 | `src/include/utils/reltrigger.h:47` |
-| 视图 INSTEAD OF 判定 | `src/backend/rewrite/rewriteHandler.c:2588` |
-| 外键内部触发器 | `src/backend/commands/tablecmds.c:14509` |
+| 触发器创建与类型校验 | `src/backend/commands/trigger.c:CreateTrigger` |
+| 触发函数调用点 | `src/backend/commands/trigger.c:ExecCallTriggerFunc` |
+| AFTER 事件队列执行 | `src/backend/commands/trigger.c:AfterTriggerExecute` |
+| 查询级触发器收口 | `src/backend/commands/trigger.c:AfterTriggerEndQuery` |
+| 提交期延迟触发 | `src/backend/commands/trigger.c:AfterTriggerFireDeferred` |
+| `pg_trigger` 表定义 | `src/include/catalog/pg_trigger.h:CATALOG` |
+| `TriggerData` 结构 | `src/include/commands/trigger.h:TriggerData` |
+| `TriggerDesc` 标志位 | `src/include/utils/reltrigger.h:TriggerDesc` |
+| 视图 INSTEAD OF 判定 | `src/backend/rewrite/rewriteHandler.c:view_has_instead_trigger` |
+| 外键内部触发器 | `src/backend/commands/tablecmds.c:createForeignKeyActionTriggers` |

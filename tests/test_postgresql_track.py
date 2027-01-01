@@ -1,17 +1,28 @@
-"""PostgreSQL 合集的守卫：源码行号引用不许少，也不许指错。
+"""PostgreSQL 合集的守卫：源码引用不许少，也不许指错。
 
 **背景**
 ------
-「PostgreSQL 源码内核」这条线卖的是一个承诺：**每一行代码引用都能当场核对**。
-读者看到 ``src/backend/access/heap/heapam.c:4948``，就能跳到那一行，
+「PostgreSQL 源码内核」这条线卖的是一个承诺：**每一处代码引用都能当场核对**。
+读者看到 ``src/backend/access/heap/heapam.c:heap_getnext``，就能跳到那个函数，
 看看到底是不是那么回事。
 
-这个承诺一旦掺假，整条线就塌了——读者核对第一行发现是错的，
-后面所有行号就都不必看了。所以两件事得用机器盯住：
+这个承诺一旦掺假，整条线就塌了——读者核对第一处发现是错的，
+后面所有引用就都不必看了。所以两件事得用机器盯住：
 
-1. **密度不许塌** —— 每篇至少 20 处 ``path:line`` 引用。
+1. **密度不许塌** —— 每篇至少 20 处源码引用。
    少于此说明它没落到源码上，是一篇「讲概念」的稿子；
-2. **引用不许指错** —— 每一处引用的文件得存在、行号得在范围内。
+2. **引用不许指错** —— 每一处引用的文件得存在、符号得在文件里。
+
+2027-01-01 起引用分两种形态（正文行号清理，计划见
+``review/plans/2026-12-30-正文代码行号引用清理.md``）：
+
+- **代码块首的锚注释仍标行号**（``// src/backend/.../heapam.c:4948``）——
+  闸门靠它逐字核对抄得对不对；
+- **正文内联只写符号**（``src/backend/access/heap/heapam.c:heap_getnext``）——
+  代码已经贴在文章里，函数名就在眼前，行号是多余的。
+
+密度口径跟着改成「块首锚 + 正文符号引用」，阈值不降；另加一条回潮守卫：
+正文里不许再出现 ``path:行号``。
 
 2026-12-05 体检发现这两条都破了：190 篇文章里有 27 篇锚点不足
 （1–19 处），另有 256 处失效引用（行号漂移、文件改名、行号越界）。
@@ -48,8 +59,15 @@
 
 **引用形态**
 ----------
-行内引用：``src/backend/access/heap/heapam.c:4948``（也允许 ``:100-200`` 区间）。
+正文符号引用：``src/backend/access/heap/heapam.c:heap_getnext``（带反引号或裸写都认；
+裸文件名 ``heapam.c:heap_getnext`` 也认，歧义由闸门在本机报）。
 代码块锚注释：``// src/backend/.../heapam.c:4948``（块内代码必须与源码逐字一致）。
+
+**没迁移的那几篇**
+----------------
+引 openGauss / PolarDB 代码的文章（``OPENGAUSS_ARTICLES``）本机没有对应的源码树，
+符号无从反推，正文行号**原样保留**——回潮守卫对它们跳过。哪天有了树，
+先把它们迁了，再从这个清单里删掉。
 """
 
 from __future__ import annotations
@@ -61,9 +79,21 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DOCS = REPO_ROOT / "docs" / "source-tracks" / "postgresql"
 
-#: 每篇至少这么多处 ``path:line`` 引用。
+#: 每篇至少这么多处源码引用（块首锚 + 正文符号引用合计）。
 #: **字面量**：不 import 任何生产常量——生产常量一改，守卫跟着改，永远绿。
 MIN_ANCHORS_PER_ARTICLE = 20
+
+#: 引 openGauss / PolarDB 代码的文章（相对 ``docs/source-tracks/postgresql/``）：
+#: 本机没有那两棵树，正文行号没迁移，回潮守卫对它们跳过。
+OPENGAUSS_ARTICLES = (
+    "L05-access-transam/opengauss-csn-total-ordering/index.md",
+    "L14-replication-logical/DDL.md",
+    "L14-replication-logical/opengauss-parallel-decoding-design/index.md",
+    "L14-replication-logical/逻辑解码支持DDL/index.md",
+    "L15-replication-apply/sqlserver/bbf创建分区表.md",
+    "L15-replication-apply/支持ddl评审相关问题.md",
+    "L20-ecosystem/polardb竞争力分析.md",
+)
 
 #: 要盯密度的那批文章（相对 ``docs/source-tracks/postgresql/``）。
 #:
@@ -139,10 +169,6 @@ MIN_ANCHORS_ARTICLES = (
 #: 无论写多少引用都过不了标准。
 SRC_TREES = r"(?:src|deps|contrib)"
 SRC_EXT = r"(?:c|h|cpp|cc)"
-INLINE_REF = re.compile(
-    r"(?P<path>" + SRC_TREES + r"/[A-Za-z0-9_./-]+\." + SRC_EXT + r")"
-    r":(?P<start>\d+)(?:-(?P<end>\d+))?"
-)
 
 #: 引用路径允许的源码树顶层目录（前缀）。
 #:
@@ -154,6 +180,19 @@ INLINE_REF = re.compile(
 #: 守卫要拦的是「少一层」（``backend/...``），不是「只许 src/」。
 SRC_ROOTS = ("src/", "contrib/", "deps/")
 
+#: **正文符号引用**：``src/foo.c:heap_getnext``（带反引号或裸写；裸文件名也认）。
+#: 2027-01-01 正文行号清理之后的正文形态。
+INLINE_SYMBOL = re.compile(
+    r"(?P<path>(?:" + SRC_TREES + r"/)?[A-Za-z0-9_./-]+\." + SRC_EXT + r")"
+    r":(?P<symbol>[A-Za-z_]\w*\*?)"
+)
+
+#: **正文行号引用** —— 2027-01-01 清理掉了，守卫盯着它别回潮。
+INLINE_LINE = re.compile(
+    r"(?P<path>(?:" + SRC_TREES + r"/)?[A-Za-z0-9_./-]+\." + SRC_EXT + r")"
+    r":(?P<start>\d+)(?:-(?P<end>\d+))?"
+)
+
 #: 代码块里的锚注释：``// src/foo.c:123-456`` 或 ``# src/foo.c:123``。
 BLOCK_ANCHOR = re.compile(
     r"^\s*(?://|#)\s*(?P<path>" + SRC_TREES + r"/[A-Za-z0-9_./-]+\." + SRC_EXT + r")"
@@ -162,16 +201,20 @@ BLOCK_ANCHOR = re.compile(
 
 FENCE = re.compile(r"^\s*```")
 
+#: front matter：``---\n…\n---``。计划 D6 不动 front matter（description 进知识树派生），
+#: 里面残留的行号引用不算正文回潮。
+FRONT_MATTER = re.compile(r"\A---\n.*?\n---\n", re.S)
+
 
 def _articles() -> list[Path]:
     return sorted(p for p in DOCS.rglob("*.md") if p.name != "_index.md")
 
 
 def _anchors(text: str) -> list[str]:
-    """文章里的全部源码锚点（行内引用 + 代码块锚注释）。
+    """文章里的全部源码引用（正文符号引用 + 代码块锚注释）。
 
-    **两种行内写法都认**：`` `src/foo.c:123` ``（带反引号）与
-    ``src/foo.c:123``（裸写）。校验工具
+    **两种行内写法都认**：`` `src/foo.c:heap_getnext` ``（带反引号）与
+    ``src/foo.c:heap_getnext``（裸写）。校验工具
     （``tools/check-source-citations.py``）两种都查，所以密度也该两种都数——
     只数带反引号的那种，会把裸写的引用算成「没有」。
 
@@ -189,13 +232,32 @@ def _anchors(text: str) -> list[str]:
             if m:
                 out.append(f"{m.group('path')}:{m.group('start')}")
             continue
-        for m in INLINE_REF.finditer(raw):
+        for m in INLINE_SYMBOL.finditer(raw):
+            out.append(f"{m.group('path')}:{m.group('symbol')}")
+        # 还没迁移的文章（OPENGAUSS_ARTICLES）正文仍是 ``path:行号``，照旧计入密度
+        for m in INLINE_LINE.finditer(raw):
             out.append(f"{m.group('path')}:{m.group('start')}")
     return out
 
 
+def _prose_line_refs(text: str) -> list[str]:
+    """正文（围栏外、front matter 外）里残留的 ``path:行号``。"""
+    body = FRONT_MATTER.sub("", text)
+    out: list[str] = []
+    in_fence = False
+    for raw in body.splitlines():
+        if FENCE.match(raw):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        for m in INLINE_LINE.finditer(raw):
+            out.append(m.group(0))
+    return out
+
+
 def test_every_article_has_enough_source_anchors():
-    """每篇至少 20 处 ``path:line`` —— 少于此说明它没落到源码上。
+    """每篇至少 20 处源码引用（块首锚 + 正文符号引用）—— 少于此说明它没落到源码上。
 
     **只查「已达标」的那批**（``MIN_ANCHORS_ARTICLES`` 列出的）：
     其余文章要么是概念稿、要么是延伸材料，锚点密度不在本轮的约定里。
@@ -208,10 +270,30 @@ def test_every_article_has_enough_source_anchors():
         if len(anchors) < MIN_ANCHORS_PER_ARTICLE:
             offenders.append((rel, len(anchors)))
     assert not offenders, (
-        "以下文章的源码行号引用不足 %d 处（少于此说明它没落到源码上）：\n"
+        "以下文章的源码引用不足 %d 处（块首锚 + 正文符号；少于此说明它没落到源码上）：\n"
         % MIN_ANCHORS_PER_ARTICLE
         + "\n".join("  %s：%d 处" % (rel, n) for rel, n in offenders)
     )
+
+
+def test_no_article_puts_line_numbers_back_into_its_prose():
+    """正文里不许再有 ``path:行号`` —— 代码已经贴出来了，行号是多余的。
+
+    块首锚注释**保留**行号（闸门靠它逐字核对），正文内联只写符号。
+    这条守卫盯的是回潮：谁再往散文里写行号，这里就红。
+    引 openGauss / PolarDB 代码的那几篇还没迁移（本机没树），暂时跳过。
+    """
+    offenders = []
+    for path in _articles():
+        rel = path.relative_to(DOCS).as_posix()
+        if rel in OPENGAUSS_ARTICLES:
+            continue
+        leftovers = _prose_line_refs(path.read_text(encoding="utf-8"))
+        if leftovers:
+            offenders.append((rel, sorted(set(leftovers))[:4]))
+    assert not offenders, (
+        "以下文章的正文里还有行号引用（该改成符号锚）：\n"
+        + "\n".join("  %s：%s" % (rel, "、".join(xs)) for rel, xs in offenders[:20]))
 
 
 def test_the_anchor_threshold_is_not_imported_from_production():
@@ -248,9 +330,20 @@ def test_no_article_claims_a_path_that_does_not_exist_in_the_repo():
     offenders = []
     for path in _articles():
         text = path.read_text(encoding="utf-8")
-        for m in INLINE_REF.finditer(text):
+        in_fence = False
+        prose = []
+        for raw in text.splitlines():   # 只看围栏外的正文
+            if FENCE.match(raw):
+                in_fence = not in_fence
+                continue
+            if not in_fence:
+                prose.append(raw)
+        text = "\n".join(prose)
+        for m in INLINE_SYMBOL.finditer(text):
             rel = m.group("path")
-            if not rel.startswith(SRC_ROOTS):
+            # 裸文件名（``heapam.c:heap_getnext``）不带顶层目录，是否唯一交给闸门在本机核；
+            # 这里只盯「带目录却少一层」（``backend/...``）
+            if "/" in rel and not rel.startswith(SRC_ROOTS):
                 offenders.append((path, rel))
     assert not offenders, (
         "源码引用的路径得从 src/ 开头（相对源码树根）：\n"
@@ -259,11 +352,11 @@ def test_no_article_claims_a_path_that_does_not_exist_in_the_repo():
 
 
 def test_no_anchor_points_outside_its_own_file():
-    """区间引用的终点不能小于起点。"""
+    """区间引用的终点不能小于起点（只剩还没迁移的那几篇有行号区间）。"""
     offenders = []
     for path in _articles():
         text = path.read_text(encoding="utf-8")
-        for m in INLINE_REF.finditer(text):
+        for m in INLINE_LINE.finditer(text):
             start = int(m.group("start"))
             end = m.group("end")
             if end is not None and int(end) < start:

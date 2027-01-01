@@ -76,7 +76,7 @@ static struct rte_bus rte_vdev_bus = {
 };
 ```
 
-`drivers/bus/vdev/vdev.c:601`。注册在 `:617`（`RTE_REGISTER_BUS(vdev, rte_vdev_bus)`）。
+`drivers/bus/vdev/vdev.c:rte_vdev_bus`。注册在 `drivers/bus/vdev/vdev.c:RTE_REGISTER_BUS`（`RTE_REGISTER_BUS(vdev, rte_vdev_bus)`）。
 
 > **注意这个结构体里没有 `.hotplug`**。
 > vdev 设备不会热插拔 —— 它是你启动时用命令行写出来的，
@@ -92,7 +92,7 @@ static struct rte_bus rte_vdev_bus = {
 LIST_ARG("--vdev", NULL, "Add a virtual device to the system; format=<driver><id>[,key=val,...]", vdev)
 ```
 
-`lib/eal/common/eal_option_list.h:68`。
+`lib/eal/common/eal_option_list.h:vdev`。
 
 `LIST_ARG` 意味着这个选项**可以重复写** —— 要加两个虚拟设备就写两次 `--vdev`。
 格式是 `<driver><id>[,key=val,...]`，即「驱动名 + 设备编号 + 可选参数」。
@@ -105,8 +105,8 @@ TAILQ_FOREACH(arg, &args.vdev, next)
 		return -1;
 ```
 
-`lib/eal/common/eal_common_options.c:2106-2108`。
-`-a`（允许列表）和 `-b`（阻止列表）在 `:2100-2105`，三种设备类型走同一个入口。
+`lib/eal/common/eal_common_options.c:eal_parse_args`。
+`-a`（允许列表）和 `-b`（阻止列表）都走 `lib/eal/common/eal_common_options.c:eal_option_device_add`，三种设备类型走同一个入口。
 
 ### 14.3.2 第二层：总线扫描，把 devargs 变成设备
 
@@ -125,13 +125,13 @@ RTE_EAL_DEVARGS_FOREACH(rte_vdev_bus.name, devargs) {
 }
 ```
 
-`drivers/bus/vdev/vdev.c:525-546`，所在函数 `vdev_scan` 在 `:469`。
+`drivers/bus/vdev/vdev.c:vdev_scan`。
 
 **这一步是 vdev 和 PCI 最大的区别**：PCI 总线是去 `/sys/bus/pci/devices/`
 底下扒真实设备，vdev 总线是去**命令行给的清单**里扒。
 所以 vdev 的「设备枚举」本质上是「字符串解析」。
 
-另外 `:485-506` 有一段特殊逻辑：如果当前进程是 secondary，
+另外 `drivers/bus/vdev/vdev.c:vdev_scan` 里有一段特殊逻辑：如果当前进程是 secondary，
 它会通过多进程通道向 primary 发一个 `VDEV_SCAN_REQ`，
 把 primary 那边已经造好的 vdev 列表要过来。
 **vdev 是可以跨进程共享的** —— 这也是为什么 `--vdev` 写一次，
@@ -157,7 +157,7 @@ vdev_bus_match(const struct rte_driver *drv, const struct rte_device *dev)
 }
 ```
 
-`drivers/bus/vdev/vdev.c:169-182`。
+`drivers/bus/vdev/vdev.c:vdev_bus_match`。
 
 这里是**前缀匹配**，不是精确匹配，有两个后果：
 
@@ -165,7 +165,7 @@ vdev_bus_match(const struct rte_driver *drv, const struct rte_device *dev)
 2. `--vdev=net_ringsomething` **也会**匹配到 `net_ring` 驱动 ——
    驱动名是前缀就行。写错名字不一定报错，可能悄悄匹配到别的驱动。
 
-同一份逻辑在 `vdev_parse`（`:121`）里又写了一遍，供 EAL 查询用。
+同一份逻辑在 `vdev_parse`里又写了一遍，供 EAL 查询用。
 
 ### 14.3.4 第四层：驱动 probe
 
@@ -191,11 +191,11 @@ vdev_probe_device(struct rte_driver *drv, struct rte_device *dev)
 }
 ```
 
-`drivers/bus/vdev/vdev.c:185-203`。
+`drivers/bus/vdev/vdev.c:vdev_probe_device`。
 
 注意中间那个 IOVA 判断：**有些 vdev 驱动只能工作在 VA 模式下**
 （标志 `RTE_VDEV_DRV_NEED_IOVA_AS_VA`，定义在
-`drivers/bus/vdev/bus_vdev_driver.h:99`）。
+`drivers/bus/vdev/bus_vdev_driver.h:RTE_VDEV_DRV_NEED_IOVA_AS_VA`）。
 vdev 总线自己也会影响整个进程的 IOVA 模式选择：
 
 ```c
@@ -216,7 +216,7 @@ vdev_get_iommu_class(void)
 }
 ```
 
-`drivers/bus/vdev/vdev.c:583-599`。
+`drivers/bus/vdev/vdev.c:vdev_get_iommu_class`。
 
 > **这就是 03 章那个 IOVA 决策树的一条分支**：
 > 加一个要求 VA 模式的 vdev，可能把整个进程的地址模式从 PA 翻成 VA。
@@ -228,10 +228,10 @@ vdev_get_iommu_class(void)
 
 ```mermaid
 flowchart TD
-    A["命令行 --vdev=net_ring0"] --> B["eal_option_list.h:68<br/>LIST_ARG --vdev"]
-    B --> C["eal_common_options.c:2106<br/>eal_option_device_add(VIRTUAL)"]
+    A["命令行 --vdev=net_ring0"] --> B["eal_option_list.h<br/>LIST_ARG --vdev"]
+    B --> C["eal_common_options.c<br/>eal_option_device_add(VIRTUAL)"]
     C --> D["devargs 队列"]
-    D --> E["vdev.c:469 vdev_scan<br/>RTE_EAL_DEVARGS_FOREACH :525"]
+    D --> E["vdev.c vdev_scan<br/>RTE_EAL_DEVARGS_FOREACH"]
     E --> F["rte_bus_add_device<br/>得到 struct rte_vdev_device"]
 ```
 
@@ -239,10 +239,10 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A["rte_vdev_device"] --> B["vdev.c:169 vdev_bus_match<br/>驱动名/别名前缀匹配"]
-    B --> C["vdev.c:185 vdev_probe_device<br/>IOVA 模式检查"]
+    A["rte_vdev_device"] --> B["vdev.c vdev_bus_match<br/>驱动名/别名前缀匹配"]
+    B --> C["vdev.c vdev_probe_device<br/>IOVA 模式检查"]
     C --> D["vdev_drv->probe()"]
-    D --> E["net_ring 的 rte_pmd_ring_probe :649"]
+    D --> E["net_ring 的 rte_pmd_ring_probe"]
     E --> F["rte_eth_vdev_allocate<br/>拿到 ethdev 槽位"]
 ```
 
@@ -276,18 +276,18 @@ rte_eth_vdev_allocate(struct rte_vdev_device *dev, size_t private_data_size)
 }
 ```
 
-`lib/ethdev/ethdev_vdev.h:32-57`。
+`lib/ethdev/ethdev_vdev.h:rte_eth_vdev_allocate`。
 
 三个要点：
 
 1. **这个头文件是内部头**（在 `lib/ethdev/` 下，不在 `lib/ethdev/include/`），
    应用代码看不到，也不该看。
-2. `rte_eth_dev_allocate()` 在 `lib/ethdev/ethdev_driver.c:94`，
+2. `rte_eth_dev_allocate()` 在 `lib/ethdev/ethdev_driver.c:rte_eth_dev_allocate`，
    真正干活的是 PCI 那边的同类函数，两边共用同一个 ethdev 设备表。
    **这是「vdev 和真卡在 ethdev 层完全一样」的根因**。
 3. `rte_zmalloc_socket(..., dev->device.numa_node)` —— 私有数据按
    **vdev 自己的 NUMA 节点**分配。而 vdev 设备默认是
-   `SOCKET_ID_ANY`（`vdev.c:278`、`:540`），所以实际落点由 socket_id 决定。
+   `SOCKET_ID_ANY`（`vdev.c:insert_vdev`、`vdev.c:vdev_scan`），所以实际落点由 socket_id 决定。
 
 ## 14.5 `net_ring`：一个真的能用的软件网卡
 
@@ -308,7 +308,7 @@ RTE_PMD_REGISTER_PARAM_STRING(net_ring,
 	ETH_RING_NUMA_NODE_ACTION_ARG "=name:node:action(ATTACH|CREATE)");
 ```
 
-`drivers/net/ring/rte_eth_ring.c:785-793`。
+`drivers/net/ring/rte_eth_ring.c:pmd_ring_drv`。
 
 注册宏本身：
 
@@ -322,7 +322,7 @@ RTE_INIT(vdrvinitfn_ ##vdrv)\
 RTE_PMD_EXPORT_NAME(nm)
 ```
 
-`drivers/bus/vdev/bus_vdev_driver.h:121-127`。
+`drivers/bus/vdev/bus_vdev_driver.h:RTE_PMD_REGISTER_VDEV`。
 
 宏把 `nm` 同时用作**驱动名**（`net_ring`）和**导出符号名**。
 而 `pmd_ring_drv.driver.alias = "eth_ring"` 又给了第二个可匹配的名字 ——
@@ -353,11 +353,11 @@ eth_ring_rx(void *q, struct rte_mbuf **bufs, uint16_t nb_bufs)
 }
 ```
 
-`drivers/net/ring/rte_eth_ring.c:78-92`。
+`drivers/net/ring/rte_eth_ring.c:eth_ring_rx`。
 
 **整个「网卡」的收包逻辑就是 `rte_ring_dequeue_burst()`** ——
 从软件队列里取 mbuf 指针，补上 `port` 字段，返回个数。
-发包是对称的 `rte_ring_enqueue_burst()`（`:95-106`）。
+发包是对称的 `rte_ring_enqueue_burst()`。
 
 > **由此可见**：DPDK 的数据面本质是「mbuf 指针在队列之间流动」。
 > 网卡的 DMA 只是其中一种搬运方式，`net_ring` 用软件队列搬，
@@ -383,10 +383,10 @@ static const struct eth_dev_ops ops = {
 };
 ```
 
-`drivers/net/ring/rte_eth_ring.c:335-355`。
+`drivers/net/ring/rte_eth_ring.c:ops`。
 
 对比 06 章讲的 i40e：这里的慢路径操作**几乎全是空壳**
-（`eth_dev_configure` 直接 `return 0`，`:108-109`）。
+（`drivers/net/ring/rte_eth_ring.c:eth_dev_configure` 直接 `return 0`）。
 因为软件网卡没有可配置的东西 —— 没有 MTU 协商，没有 offload 开关，
 没有队列上限以外的约束。
 
@@ -398,8 +398,8 @@ static const struct eth_dev_ops ops = {
 
 `net_ring` 有两种用法，一种在命令行，一种在代码里。
 
-**命令行**：`--vdev=net_ring0`，probe 走 `rte_pmd_ring_probe`（`:649`），
-里面会按参数创建或附着（`DEV_CREATE` / `DEV_ATTACH`，枚举在 `:41-44`），
+**命令行**：`--vdev=net_ring0`，probe 走 `rte_pmd_ring_probe`，
+里面会按参数创建或附着（`DEV_CREATE` / `DEV_ATTACH`，枚举在 `drivers/net/ring/rte_eth_ring.c:dev_action`），
 参数用 `nodeaction=` 指定「哪个节点上的哪个名字」：
 
 ```c
@@ -409,7 +409,7 @@ RTE_PMD_REGISTER_PARAM_STRING(net_ring,
 	ETH_RING_NUMA_NODE_ACTION_ARG "=name:node:action(ATTACH|CREATE)");
 ```
 
-`drivers/net/ring/rte_eth_ring.c:20`、`:792-793`。
+`drivers/net/ring/rte_eth_ring.c:ETH_RING_NUMA_NODE_ACTION_ARG`（用在 `drivers/net/ring/rte_eth_ring.c:RTE_PMD_REGISTER_PARAM_STRING` 里）。
 
 **代码里**：直接用库 API 把已有的 ring 变成一个网卡端口 ——
 ```c
@@ -420,9 +420,9 @@ int rte_eth_from_rings(const char *name,
 		const unsigned nb_tx_queues,
 		const unsigned numa_node);
 ```
-声明在 `drivers/net/ring/rte_eth_ring.h:32`，实现在
-`drivers/net/ring/rte_eth_ring.c:463`。
-还有个快捷版 `rte_eth_from_ring()`（`:520`），一个 ring 当收发两用。
+声明在 `drivers/net/ring/rte_eth_ring.h:rte_eth_from_rings`，实现在
+`drivers/net/ring/rte_eth_ring.c:rte_eth_from_rings`。
+还有个快捷版 `rte_eth_from_ring()`，一个 ring 当收发两用。
 
 这个 API 在源码里的实现方式很有意思：它把栈上的参数指针塞进一个
 per-lcore 变量，probe 时再取出来 ——
@@ -432,7 +432,7 @@ per-lcore 变量，probe 时再取出来 ——
 static RTE_DEFINE_PER_LCORE(struct ring_internal_args *, eth_ring_internal_args);
 ```
 
-`drivers/net/ring/rte_eth_ring.c:39`，probe 里的取出点在 `:681-693`。
+`drivers/net/ring/rte_eth_ring.c:ring_internal_args`，probe 里的取出点在 `drivers/net/ring/rte_eth_ring.c:rte_pmd_ring_probe`。
 
 > **这是 DPDK 里常见的一种「上下文传递」手法**：因为 probe 是总线统一调用的，
 > 签名里没法带业务参数，只能借 per-lcore 变量搭把手。
@@ -445,24 +445,24 @@ static RTE_DEFINE_PER_LCORE(struct ring_internal_args *, eth_ring_internal_args)
 
 | 用途 | vdev 名 | 注册位置 | 说明 |
 | --- | --- | --- | --- |
-| 纯软件回环 | `net_null` | `drivers/net/null/rte_eth_null.c:775` | 收包时凭空造包、发包直接丢掉 |
-| 抓包回放 | `net_pcap` | `drivers/net/pcap/pcap_ethdev.c:2136` | 从 pcap 文件读、从 pcap 文件写 |
-| 内核隧道 | `net_tap` / `net_tun` | `drivers/net/tap/rte_eth_tap.c:2835`、`:2836` | 接内核的 tap/tun 设备 |
-| 原始套接字 | `net_af_packet` | `drivers/net/af_packet/rte_eth_af_packet.c:1457` | AF_PACKET，收真包但走内核协议栈 |
-| AF_XDP | `net_af_xdp` | `drivers/net/af_xdp/rte_eth_af_xdp.c:3068` | 绕过内核直取网卡队列 |
-| 内存共享 | `net_memif` | `drivers/net/memif/rte_eth_memif.c:2395` | 进程间共享网卡（配合 memif 插件） |
-| 软交换转发 | `net_softnic` | `drivers/net/softnic/rte_eth_softnic.c:512` | 把包转到用户态协议栈 |
-| 链路聚合 | `net_bonding` | `drivers/net/bonding/rte_eth_bond_pmd.c:4318` | 绑多个真实端口 |
-| 故障切换 | `net_failsafe` | `drivers/net/failsafe/failsafe.c:405` | 主备口切换 |
-| 虚拟机前端 | `net_vhost` | `drivers/net/vhost/rte_eth_vhost.c:1837` | 宿主机上的 vhost-user 后端 |
-| 虚拟机前端 | `net_virtio_user` | `drivers/net/virtio/virtio_user_ethdev.c:1077` | virtio-user 后端 |
-| 虚拟机前端 | `net_vdev_netvsc` | `drivers/net/vdev_netvsc/vdev_netvsc.c:764` | Hyper-V 加速 |
-| 厂商软件态 | `net_ionic` | `drivers/net/ionic/ionic_dev_vdev.c:147` | |
-| 厂商软件态 | `net_mvpp2` / `net_mvneta` | `drivers/net/mvpp2/mrvl_ethdev.c:3317`、`drivers/net/mvneta/mvneta_ethdev.c:990` | Marvell |
-| 厂商软件态 | `net_pfe` / `net_enetfec` | `drivers/net/pfe/pfe_ethdev.c:1121`、`drivers/net/enetfec/enet_ethdev.c:708` | NXP |
-| 厂商软件态 | `net_vdev_nfb` | `drivers/net/nfb/nfb_vdev.c:103` | Netronome |
-| 厂商软件态 | `net_octeontx` | `drivers/net/octeontx/octeontx_ethdev.c:1893` | Marvell Octeon |
-| 纯软件回环 | `net_ring` | `drivers/net/ring/rte_eth_ring.c:791` | 拿 ring 当网卡 |
+| 纯软件回环 | `net_null` | `drivers/net/null/rte_eth_null.c:pmd_null_drv` | 收包时凭空造包、发包直接丢掉 |
+| 抓包回放 | `net_pcap` | `drivers/net/pcap/pcap_ethdev.c:pmd_pcap_drv` | 从 pcap 文件读、从 pcap 文件写 |
+| 内核隧道 | `net_tap` / `net_tun` | `drivers/net/tap/rte_eth_tap.c:pmd_tap_drv`、`drivers/net/tap/rte_eth_tap.c:pmd_tun_drv` | 接内核的 tap/tun 设备 |
+| 原始套接字 | `net_af_packet` | `drivers/net/af_packet/rte_eth_af_packet.c:pmd_af_packet_drv` | AF_PACKET，收真包但走内核协议栈 |
+| AF_XDP | `net_af_xdp` | `drivers/net/af_xdp/rte_eth_af_xdp.c:pmd_af_xdp_drv` | 绕过内核直取网卡队列 |
+| 内存共享 | `net_memif` | `drivers/net/memif/rte_eth_memif.c:pmd_memif_drv` | 进程间共享网卡（配合 memif 插件） |
+| 软交换转发 | `net_softnic` | `drivers/net/softnic/rte_eth_softnic.c:pmd_softnic_drv` | 把包转到用户态协议栈 |
+| 链路聚合 | `net_bonding` | `drivers/net/bonding/rte_eth_bond_pmd.c:pmd_bond_drv` | 绑多个真实端口 |
+| 故障切换 | `net_failsafe` | `drivers/net/failsafe/failsafe.c:failsafe_drv` | 主备口切换 |
+| 虚拟机前端 | `net_vhost` | `drivers/net/vhost/rte_eth_vhost.c:pmd_vhost_drv` | 宿主机上的 vhost-user 后端 |
+| 虚拟机前端 | `net_virtio_user` | `drivers/net/virtio/virtio_user_ethdev.c:virtio_user_driver` | virtio-user 后端 |
+| 虚拟机前端 | `net_vdev_netvsc` | `drivers/net/vdev_netvsc/vdev_netvsc.c:vdev_netvsc_vdev` | Hyper-V 加速 |
+| 厂商软件态 | `net_ionic` | `drivers/net/ionic/ionic_dev_vdev.c:rte_vdev_ionic_pmd` | |
+| 厂商软件态 | `net_mvpp2` / `net_mvneta` | `drivers/net/mvpp2/mrvl_ethdev.c:pmd_mrvl_drv`、`drivers/net/mvneta/mvneta_ethdev.c:pmd_mvneta_drv` | Marvell |
+| 厂商软件态 | `net_pfe` / `net_enetfec` | `drivers/net/pfe/pfe_ethdev.c:pmd_pfe_drv`、`drivers/net/enetfec/enet_ethdev.c:pmd_enetfec_drv` | NXP |
+| 厂商软件态 | `net_vdev_nfb` | `drivers/net/nfb/nfb_vdev.c:vdev_nfb_vdev` | Netronome |
+| 厂商软件态 | `net_octeontx` | `drivers/net/octeontx/octeontx_ethdev.c:octeontx_pmd_drv` | Marvell Octeon |
+| 纯软件回环 | `net_ring` | `drivers/net/ring/rte_eth_ring.c:pmd_ring_drv` | 拿 ring 当网卡 |
 
 > **vdev 不止用于网卡**。同一条总线上还挂着
 > 事件设备（`event_sw`、`event_skeleton`、`event_opdl`、`event_dsw`）、
@@ -495,12 +495,12 @@ eth_null_rx(void *q, struct rte_mbuf **bufs, uint16_t nb_bufs)
 }
 ```
 
-`drivers/net/null/rte_eth_null.c:87-109`。
+`drivers/net/null/rte_eth_null.c:eth_null_rx`。
 
 **它从 mempool 里取一批 mbuf，填上长度和端口号就交给你** ——
-包长默认 64 字节（`default_packet_size`，`:21`），
+包长默认 64 字节（`drivers/net/null/rte_eth_null.c:default_packet_size`），
 内容是内存里原本的样子（加 `copy=1` 参数会拷一份固定内容的包，
-见 `eth_null_copy_rx`，`:112`）。
+见 `drivers/net/null/rte_eth_null.c:eth_null_copy_rx`）。
 
 发包那边则是黑洞：
 
@@ -508,7 +508,7 @@ eth_null_rx(void *q, struct rte_mbuf **bufs, uint16_t nb_bufs)
 	rte_pktmbuf_free_bulk(bufs, nb_bufs);
 ```
 
-`drivers/net/null/rte_eth_null.c:154`。
+`drivers/net/null/rte_eth_null.c:eth_null_tx`。
 
 > **为什么它适合练手**：收包这一侧有真实的 mbuf 流量（从 mempool 里分配），
 > 发包这一侧有真实的「mbuf 被驱动回收」（直接 `free_bulk` 还回池子）——
@@ -539,7 +539,7 @@ eth_null_rx(void *q, struct rte_mbuf **bufs, uint16_t nb_bufs)
 | RSS / 多队列哈希 | ❌ | `net_ring` 只有单队列语义 |
 | 硬件卸载 | ❌ | TSO/GSO/checksum offload 全靠网卡 |
 | 中断模式 | ❌ | `eth_dev_start` 只是个空壳，没有中断向量 |
-| 链路状态 | ❌ | `pmd_link` 是写死的 `RTE_ETH_LINK_DOWN`（`rte_eth_ring.c:64-69`） |
+| 链路状态 | ❌ | `pmd_link` 是写死的 `RTE_ETH_LINK_DOWN`（`rte_eth_ring.c:pmd_link`） |
 | NUMA 真实拓扑 | ❌ | 虚拟机的 NUMA 拓扑和裸机不一样 |
 | 巨页与 VFIO | ❌ | vdev 设备没有 DMA，碰不到 VFIO |
 
@@ -565,9 +565,10 @@ eth_null_rx(void *q, struct rte_mbuf **bufs, uint16_t nb_bufs)
 
 ### 坑 1：驱动名是前缀匹配，写错不一定报错
 
-`--vdev=net_rings` 会匹配到 `net_ring` 驱动（`vdev.c:174` 是前缀比较），
-不会提示「驱动不存在」。**校验办法**：启动日志里会有
-`Initializing pmd_ring for <name>`（`rte_eth_ring.c:661`），
+`--vdev=net_rings` 会匹配到 `net_ring` 驱动（`vdev.c:vdev_bus_match` 是前缀比较），
+不会提示「驱动不存在」。
+
+**校验办法**：启动日志里会有 `Initializing pmd_ring for <name>`（`rte_eth_ring.c:rte_pmd_ring_probe`），
 或者用 telemetry 查端口列表（12 章：`/ethdev/list`）。
 
 ### 坑 2：同一个 vdev 只能有一个端口
@@ -584,7 +585,7 @@ eth_null_rx(void *q, struct rte_mbuf **bufs, uint16_t nb_bufs)
 	}
 ```
 
-`drivers/bus/vdev/vdev.c:280-288`。
+`drivers/bus/vdev/vdev.c:insert_vdev`。
 
 **一个 vdev 名字只能对应一个端口**。想造两个，得写两个不同的名字
 （`--vdev=net_ring0 --vdev=net_ring1`），而不是把同一个名字写两遍。
@@ -593,7 +594,7 @@ eth_null_rx(void *q, struct rte_mbuf **bufs, uint16_t nb_bufs)
 
 如果主进程没写 `--vdev`，从进程自己写了 `--vdev`，
 两边看到的是**两套不同的虚拟设备**。vdev 总线在 secondary 里
-会先向 primary 请求一份（`vdev.c:485-506`），但那只覆盖
+会先向 primary 请求一份（`vdev.c:vdev_scan`），但那只覆盖
 「primary 也有」的设备。**结论**：`--vdev` 要么两边都写、要么都别写。
 
 ### 坑 4：`rte_vdev_init()` 可以在运行时加设备
@@ -604,9 +605,9 @@ int
 rte_vdev_init(const char *name, const char *args)
 ```
 
-`drivers/bus/vdev/vdev.c:307-343`。
+`drivers/bus/vdev/vdev.c:rte_vdev_init`。
 
-这是**运行时**插一个 vdev 的入口，`app/test/test_vdev.c:39` 就是这么用的。
+这是**运行时**插一个 vdev 的入口，`app/test/test_vdev.c:test_vdev_bus` 就是这么用的。
 但要注意：它是**进程私有**的 —— 这个设备只在本进程可见，
 不像命令行 `--vdev` 那样能跨进程共享。
 

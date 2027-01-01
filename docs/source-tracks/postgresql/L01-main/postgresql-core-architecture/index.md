@@ -28,7 +28,7 @@ difficulty: 2
 
 ### 1.1 不变量一:一连接一进程
 
-每条客户端连接对应一个独立的 **OS 进程**(不是线程)。postmaster `accept` 连接后 `fork` 出 backend(出生路径已在订阅端进程模型篇拆过,`src/backend/postmaster/postmaster.c:3531`),进程类型全家福里 backend 与各类后台进程同列(`src/include/miscadmin.h:342-347`):
+每条客户端连接对应一个独立的 **OS 进程**(不是线程)。postmaster `accept` 连接后 `fork` 出 backend(出生路径已在订阅端进程模型篇拆过,`src/backend/postmaster/postmaster.c:BackendStartup`),进程类型全家福里 backend 与各类后台进程同列(`src/include/miscadmin.h:BackendType`):
 
 ```c
 // src/include/miscadmin.h:337-348
@@ -46,11 +46,11 @@ typedef enum BackendType
 	B_SLOTSYNC_WORKER,
 ```
 
-这个选择决定了三件事:进程间靠共享内存+信号通信(LWLock/latch 体系)、单个 backend 崩溃不影响其他连接、以及**代价**——连接是贵的(fork + 初始化),海量短连接必须靠连接池(如 pgbouncer)收口。它还解释了为什么错误模型是「ERROR 断事务不断会话」:进程活着,才伺候得起下一个事务(`src/backend/tcop/postgres.c:4400` 的恢复点)。
+这个选择决定了三件事:进程间靠共享内存+信号通信(LWLock/latch 体系)、单个 backend 崩溃不影响其他连接、以及**代价**——连接是贵的(fork + 初始化),海量短连接必须靠连接池(如 pgbouncer)收口。它还解释了为什么错误模型是「ERROR 断事务不断会话」:进程活着,才伺候得起下一个事务(`src/backend/tcop/postgres.c:PostgresMain` 的恢复点)。
 
 ### 1.2 不变量二:页是唯一的组织与传输单位
 
-数据文件按 **8KB 页**(BLCKSZ)组织,元组不跨页,缓冲、WAL、全页镜像、恢复,一切以页为单位。页大小的哲学连注释都在讲(注意它直接提到了 TOAST——下一个不变量的铺垫,`src/include/pg_config.h.in:25-32`):
+数据文件按 **8KB 页**(BLCKSZ)组织,元组不跨页,缓冲、WAL、全页镜像、恢复,一切以页为单位。页大小的哲学连注释都在讲(注意它直接提到了 TOAST——下一个不变量的铺垫,`src/include/pg_config.h.in`):
 
 ```c
 // src/include/pg_config.h.in:25-31
@@ -63,7 +63,7 @@ typedef enum BackendType
 #undef BLCKSZ
 ```
 
-「元组不能跨页」与「值可以 1GB」的矛盾,解法是 TOAST(影子表分片,机制见 TOAST 与内核模块篇);「缓冲管理以页为单位」的访问规则,三句讲清(`src/backend/storage/buffer/README:1-7`):
+「元组不能跨页」与「值可以 1GB」的矛盾,解法是 TOAST(影子表分片,机制见 TOAST 与内核模块篇);「缓冲管理以页为单位」的访问规则,三句讲清(`src/backend/storage/buffer/README`):
 
 ```c
 // src/backend/storage/buffer/README:3-10
@@ -81,14 +81,14 @@ pin(计数)+ 内容锁 + 表级锁,三级防护——缓冲层、锁层、表层
 
 ### 1.3 不变量三:永不原地覆盖(MVCC)
 
-UPDATE 从不修改旧元组,而是写入**新版本**,旧版本靠 xmin/xmax 与快照对旧读者保持可见。这是整个系统最大的单条设计决策,更新路径的入口签名就说明了这一点(`src/backend/access/heap/heapam.c:3325`):
+UPDATE 从不修改旧元组,而是写入**新版本**,旧版本靠 xmin/xmax 与快照对旧读者保持可见。这是整个系统最大的单条设计决策,更新路径的入口签名就说明了这一点(`src/backend/access/heap/heapam.c:heap_update`):
 
 ```c
 // src/backend/access/heap/heapam.c:3325
 heap_update(Relation relation, ItemPointer otid, HeapTuple newtup,
 ```
 
-`otid`(旧元组位置)进、新元组出——旧的那份原地不动。这条不变量推导出的现象群:读不阻塞写(快照读旧版本)、`VACUUM` 必须存在(死元组要人收)、热链(HOT)是减少索引膨胀的优化、TOAST 未变列跨版本共享 chunk(指针 memcmp)、逻辑复制里未变大列发 'u' 标记(新旧指针相同即未变)。事务系统的三层结构,官方 README 开篇就画好了(`src/backend/access/transam/README:1-9`):
+`otid`(旧元组位置)进、新元组出——旧的那份原地不动。这条不变量推导出的现象群:读不阻塞写(快照读旧版本)、`VACUUM` 必须存在(死元组要人收)、热链(HOT)是减少索引膨胀的优化、TOAST 未变列跨版本共享 chunk(指针 memcmp)、逻辑复制里未变大列发 'u' 标记(新旧指针相同即未变)。事务系统的三层结构,官方 README 开篇就画好了(`src/backend/access/transam/README`):
 
 ```c
 // src/backend/access/transam/README:3-12
@@ -108,7 +108,7 @@ processing of each query, or after detecting an error:
 
 ### 1.4 不变量四:先写日志(WAL-first)
 
-任何数据页落盘之前,产生它的日志必须先落盘。这条规则在源码里以一句注释的形式钉在 `XLogInsertRecord` 上(`src/backend/access/transam/xlog.c:740-744`):
+任何数据页落盘之前,产生它的日志必须先落盘。这条规则在源码里以一句注释的形式钉在 `XLogInsertRecord` 上(`src/backend/access/transam/xlog.c:XLogInsertRecord`):
 
 ```c
 // src/backend/access/transam/xlog.c:741-745
@@ -123,18 +123,18 @@ processing of each query, or after detecting an error:
 
 ### 1.5 不变量五:一切皆表(系统目录即数据)
 
-元数据(有哪些表、哪些列、哪些索引、哪些函数)不存私有格式,而存**普通表**里:`pg_class`、`pg_attribute`、`pg_proc`……于是 `SELECT * FROM pg_class` 可以查自己的元数据,权限系统可以用 GRANT 管目录访问,`pg_dump` 可以用 SQL 读全库结构。每张用户表在 `pg_class` 有一行,TOAST 伴生表也只是一行加一个指针(`src/include/catalog/pg_class.h:75`):
+元数据(有哪些表、哪些列、哪些索引、哪些函数)不存私有格式,而存**普通表**里:`pg_class`、`pg_attribute`、`pg_proc`……于是 `SELECT * FROM pg_class` 可以查自己的元数据,权限系统可以用 GRANT 管目录访问,`pg_dump` 可以用 SQL 读全库结构。每张用户表在 `pg_class` 有一行,TOAST 伴生表也只是一行加一个指针(`src/include/catalog/pg_class.h:CATALOG`):
 
 ```c
 // src/include/catalog/pg_class.h:75-75
 	Oid			reltoastrelid BKI_DEFAULT(0) BKI_LOOKUP_OPT(pg_class);
 ```
 
-代价是**目录访问极热**——每个查询都要摸目录,于是有了两套缓存:relcache(关系描述符)与 syscache(目录行的内存哈希),`src/backend/utils/cache/relcache.c:1-17` 的头注释列出了这套缓存的全套生命周期函数。目录也是全库共享的,一个 backend 改了结构,其他 backend 要收到失效消息(inval)才能不读旧缓存——catalog 锁竞争是 PG 规模化的经典话题。
+代价是**目录访问极热**——每个查询都要摸目录,于是有了两套缓存:relcache(关系描述符)与 syscache(目录行的内存哈希),`src/backend/utils/cache/relcache.c:RelationCacheInitialize` 的头注释列出了这套缓存的全套生命周期函数。目录也是全库共享的,一个 backend 改了结构,其他 backend 要收到失效消息(inval)才能不读旧缓存——catalog 锁竞争是 PG 规模化的经典话题。
 
 ### 1.6 不变量六:扩展是内建能力
 
-类型、操作符、索引方法、外部数据源、编程语言、查询处理的每个阶段,都有官方扩展点。一个具象的锚:`ProcessUtility_hook`(`src/include/tcop/utility.h:78`):
+类型、操作符、索引方法、外部数据源、编程语言、查询处理的每个阶段,都有官方扩展点。一个具象的锚:`ProcessUtility_hook`(`src/include/tcop/utility.h:ProcessUtility_hook`):
 
 ```c
 // src/include/tcop/utility.h:78
@@ -216,14 +216,14 @@ INSERT INTO account (name, balance) VALUES ('zhao', 100);
 
 | 问题 | 答案 | 源码落点 |
 | --- | --- | --- |
-| 进程模型 | 一连接一进程;postmaster 只管生死 | `src/include/miscadmin.h:342-347`、`src/backend/postmaster/postmaster.c:3531` |
-| 页与元组 | 8KB 页,元组不跨页,大值外置 TOAST | `src/include/pg_config.h.in:25-32`、`src/include/catalog/pg_class.h:75` |
-| 更新语义 | 永不原地覆盖,新版本 + xmin/xmax | `src/backend/access/heap/heapam.c:3325` |
-| 持久性规则 | write the log before the data | `src/backend/access/transam/xlog.c:740-744` |
-| 元数据形态 | 一切皆表 + relcache/syscache 两级缓存 | `src/backend/utils/cache/relcache.c:1-17` |
-| 扩展机制 | 全局 hook 指针 + CREATE EXTENSION | `src/include/tcop/utility.h:78` |
-| 事务分层 | 低层状态机 → postgres.c 包装 → 用户语句 | `src/backend/access/transam/README:1-9` |
-| 缓冲访问规则 | pin + 内容锁 + 表级锁三级 | `src/backend/storage/buffer/README:1-7` |
+| 进程模型 | 一连接一进程;postmaster 只管生死 | `src/include/miscadmin.h:BackendType`、`src/backend/postmaster/postmaster.c:BackendStartup` |
+| 页与元组 | 8KB 页,元组不跨页,大值外置 TOAST | `src/include/pg_config.h.in`、`src/include/catalog/pg_class.h:CATALOG` |
+| 更新语义 | 永不原地覆盖,新版本 + xmin/xmax | `src/backend/access/heap/heapam.c:heap_update` |
+| 持久性规则 | write the log before the data | `src/backend/access/transam/xlog.c:XLogInsertRecord` |
+| 元数据形态 | 一切皆表 + relcache/syscache 两级缓存 | `src/backend/utils/cache/relcache.c:RelationCacheInitialize` |
+| 扩展机制 | 全局 hook 指针 + CREATE EXTENSION | `src/include/tcop/utility.h:ProcessUtility_hook` |
+| 事务分层 | 低层状态机 → postgres.c 包装 → 用户语句 | `src/backend/access/transam/README` |
+| 缓冲访问规则 | pin + 内容锁 + 表级锁三级 | `src/backend/storage/buffer/README` |
 
 ---
 

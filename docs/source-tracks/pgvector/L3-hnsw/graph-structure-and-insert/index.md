@@ -25,7 +25,7 @@ description: "HNSW 索引在 pgvector 里怎么长成一张图？本文拆开元
 HNSW 的图有两类东西：**点**（元素）和**边**（邻接关系）。
 pgvector 把它们存成**两种不同的元组**。
 
-`src/hnsw.h:377-399`：
+`src/hnsw.h:HnswElementTupleData`：
 
 ```c
 typedef struct HnswElementTupleData
@@ -94,7 +94,7 @@ typedef struct HnswNeighborTupleData
 
 ### 5.1.2 邻接元组的大小公式
 
-`src/hnsw.h:93`：
+`src/hnsw.h:HNSW_NEIGHBOR_TUPLE_SIZE`：
 
 ```c
 #define HNSW_NEIGHBOR_TUPLE_SIZE(level, m)	MAXALIGN(add_size(offsetof(HnswNeighborTupleData, indextids), mul_size(sizeof(ItemPointerData), mul_size(add_size(level, 2), m))))
@@ -119,7 +119,7 @@ typedef struct HnswNeighborTupleData
 （容易算错的地方：层数是 `level + 1` 层，但 L0 的连接数是 `2m` 而不是 `m`，
 所以系数是 `level + 2` 而不是 `level + 1`。）
 
-这个一致性由 `HnswLoadNeighborTids` 的检查保证（`src/hnswutils.c:794`）：
+这个一致性由 `HnswLoadNeighborTids` 的检查保证（`src/hnswutils.c:HnswLoadNeighborTids`）：
 
 ```c
 if (ntup->version != element->version || ntup->count != (element->level + 2) * m)
@@ -134,7 +134,7 @@ if (ntup->version != element->version || ntup->count != (element->level + 2) * m
 
 ### 5.1.3 `heaptids[10]`：一个点对应多条堆记录
 
-`src/hnsw.h:80`：
+`src/hnsw.h:HNSW_HEAPTIDS`：
 
 ```c
 /* Make graph robust against non-HOT updates */
@@ -159,14 +159,14 @@ UPDATE（要改索引），此时会走 `HnswInsertTupleOnDisk` 的重复检测�
 
 元素元组和邻接元组**都有** `version` 字段。
 
-`HnswSetElementTuple`（`src/hnswutils.c:451-467`）写元素元组时
+`HnswSetElementTuple`（`src/hnswutils.c:HnswSetElementTuple`）写元素元组时
 把 `element->version` 抄进去；`HnswSetNeighborTuple` 同理。
 
 **它们的作用是「乐观并发控制」**：
 读的时候先记下 version，写的时候检查 version 没变。
 变了说明有人在我读之后改过这一项，**重做**。
 
-`src/hnswinsert.c:274` 附近的代码就是在做这件事：
+`src/hnswinsert.c:AddElementOnDisk` 附近的代码就是在做这件事：
 
 ```c
 /* Set tuple version */
@@ -177,7 +177,7 @@ UPDATE（要改索引），此时会走 `HnswInsertTupleOnDisk` 的重复检测�
 
 ## 5.2 层级：一个点会被分到第几层
 
-`src/hnswutils.c:257-283`：
+`src/hnswutils.c:HnswInitElement`：
 
 ```c
 HnswElement
@@ -228,7 +228,7 @@ HNSW 的核心假设是：**数据在空间中近似均匀分布**。
 如果用均匀随机分配层数，每层点数就差不多，
 上层就没有存在的意义（上层的作用是**快速跳过**大范围的搜索）。
 
-**层数上限 `maxLevel`** 来自 `HnswGetMaxLevel(m)`（`src/hnsw.h:131`）：
+**层数上限 `maxLevel`** 来自 `HnswGetMaxLevel(m)`（`src/hnsw.h:HnswGetMaxLevel`）：
 
 ```c
 /* Ensure fits on page and in uint8 */
@@ -267,7 +267,7 @@ element->version = 1;
 
 ### 5.2.4 邻接数组怎么分配
 
-`src/hnswutils.c:230-240`：
+`src/hnswutils.c:HnswInitNeighbors`：
 
 ```c
 void
@@ -283,7 +283,7 @@ HnswInitNeighbors(char *base, HnswElement element, int m, HnswAllocator * alloca
 }
 ```
 
-**每一层一个 `HnswNeighborArray`**（`src/hnsw.h:203-208`）：
+**每一层一个 `HnswNeighborArray`**（`src/hnsw.h:HnswNeighborArray`）：
 
 ```c
 struct HnswNeighborArray
@@ -311,7 +311,7 @@ typedef struct HnswCandidate
 
 ## 5.3 邻居怎么挑：论文的 Algorithm 4
 
-`src/hnswutils.c:1237-1256`：
+`src/hnswutils.c:CheckElementCloser`：
 
 ```c
 static bool
@@ -348,7 +348,7 @@ CheckElementCloser(char *base, HnswCandidate * e, List *r, HnswSupport * support
 
 ### 5.3.1 `SelectNeighbors` 的主循环
 
-`src/hnswutils.c:1261-1362`（论文的 Algorithm 4）：
+`src/hnswutils.c:SelectNeighbors`（论文的 Algorithm 4）：
 
 ```c
 static List *
@@ -402,7 +402,7 @@ SelectNeighbors(char *base, List *c, int lm, HnswSupport * support, bool *closer
 而 `r` 是**逐步增长**的——每加一个候选进来，
 之前算出的 `closer` 可能就不准了。
 
-pgvector 的优化（`src/hnswutils.c:1294-1327`）：
+pgvector 的优化（`src/hnswutils.c:SelectNeighbors`）：
 
 ```c
 /* Use previous state of r and wd to skip work when possible */
@@ -489,7 +489,7 @@ CompareCandidateDistances(const ListCell *a, const ListCell *b)
 磁盘构建（`base != NULL`）用文件偏移。
 
 而 `HnswFindElementNeighbors` 里给 `SelectNeighbors` 传的
-`sortCandidates` 是 `false`（`src/hnswutils.c:1551`），注释说明了原因：
+`sortCandidates` 是 `false`（`src/hnswutils.c:HnswFindElementNeighbors`），注释说明了原因：
 
 ```c
 /*
@@ -502,12 +502,12 @@ CompareCandidateDistances(const ListCell *a, const ListCell *b)
 **磁盘上的构建不开缓存**——因为磁盘上候选来自不同的页，
 排序代价（读页）比省下的距离计算还贵。
 
-但 `HnswUpdateConnection` 里传的是 `true`（`src/hnswutils.c:1407`）——
+但 `HnswUpdateConnection` 里传的是 `true`（`src/hnswutils.c:HnswUpdateConnection`）——
 那条路径的候选已经在内存里了，排序便宜。
 
 ## 5.4 插入：一条向量怎么进图
 
-`src/hnswinsert.c:756-808`：
+`src/hnswinsert.c:HnswInsertTupleOnDisk`：
 
 ```c
 bool
@@ -578,7 +578,7 @@ HnswInsertTupleOnDisk(Relation index, const HnswTypeInfo * typeInfo, HnswSupport
 
 ### 5.4.2 `HNSW_UPDATE_LOCK`：一个页锁
 
-`src/hnsw.h:60-62`：
+`src/hnsw.h:HNSW_UPDATE_LOCK`：
 
 ```c
 /* Must correspond to page numbers since page lock is used */
@@ -641,7 +641,7 @@ if (entryPoint == NULL || element->level > entryPoint->level)
 
 ### 5.4.4 `HnswFindElementNeighbors`：两阶段搜索
 
-`src/hnswutils.c:1477-1559`（论文的 Algorithm 1）：
+`src/hnswutils.c:HnswFindElementNeighbors`（论文的 Algorithm 1）：
 
 ```c
 	/* 1st phase: greedy search to insert level */
@@ -702,7 +702,7 @@ if (!inMemory)
 **正在被 vacuum 删除的点，仍然可以参与搜索**（它还在图上，还连着边），
 但**不能被选为新邻居**（马上就要没了，连上去没意义）。
 
-`RemoveElements`（`src/hnswutils.c:1433-1456`）做两件事：
+`RemoveElements`（`src/hnswutils.c:RemoveElements`）做两件事：
 
 ```c
 		/* Skip self for vacuuming update */
@@ -736,7 +736,7 @@ AddConnections(char *base, HnswElement element, List *neighbors, int lc)
 `HnswUpdateNeighborsOnDisk` 遍历新点的每个邻居，
 给它们**也**加一条指向新点的边。
 
-`src/hnswinsert.c:608-641`：
+`src/hnswinsert.c:HnswUpdateNeighborsOnDisk`：
 
 ```c
 for (int lc = e->level; lc >= 0; lc--)
@@ -761,7 +761,7 @@ for (int lc = e->level; lc >= 0; lc--)
 }
 ```
 
-**`GetUpdateIndex` 有三种返回值**（`src/hnswinsert.c:471-511`）：
+**`GetUpdateIndex` 有三种返回值**（`src/hnswinsert.c:GetUpdateIndex`）：
 
 | 返回值 | 含义 | 后续动作 |
 | --- | --- | --- |
@@ -795,7 +795,7 @@ neighbors = HnswLoadNeighbors(element, index, m, lm, lc);
 
 ## 5.5 落盘：两个元组分两页放
 
-`src/hnswinsert.c:176-181`：
+`src/hnswinsert.c:AddElementOnDisk`：
 
 ```c
 	/* Calculate sizes */
@@ -811,14 +811,14 @@ neighbors = HnswLoadNeighbors(element, index, m, lm, lc);
 
 ### 5.5.1 找空间的四级降级
 
-`src/hnswinsert.c:191-259` 的循环，按优先级：
+`src/hnswinsert.c:AddElementOnDisk` 的循环，按优先级：
 
 1. **FSM**（如果 `useFsm`）：`GetPageWithFreeSpace(index, etupSize)`；
 2. **当前插入页**：`GetInsertPage(index)`；
 3. **快路径**：一页能同时装下两个元组（`combinedSize`）；
 4. **复用已删除元素的空间**：`HnswFreeOffset`。
 
-第 4 步是 `HnswFreeOffset`（`src/hnswinsert.c:48-120`）——
+第 4 步是 `HnswFreeOffset`（`src/hnswinsert.c:HnswFreeOffset`）——
 它扫页里的**已删除元素元组**，看能不能把空间回收利用。
 
 **为什么元素元组和邻接元组可能在不同的页？**
@@ -932,25 +932,25 @@ HEAD = `11d2b80`，核对时间：2026-12-04）：
 
 | 事实 | 出处 |
 | --- | --- |
-| `HnswElementTupleData` 与 `HnswNeighborTupleData` 的字段 | `src/hnsw.h:377-399` |
-| `HnswCandidate` / `HnswNeighborArray` | `src/hnsw.h:196-208` |
-| `HNSW_HEAPTIDS` = 10 与 HOT 更新的关系 | `src/hnsw.h:79-80` |
-| `HNSW_UPDATE_LOCK` / `HNSW_SCAN_LOCK` 是保留的页号 | `src/hnsw.h:56-62` |
-| `HnswGetLayerM`（L0 是 2m）与 `HnswGetMl` | `src/hnsw.h:124-128` |
-| `HnswGetMaxLevel` 的两个约束 | `src/hnsw.h:130-131` |
-| `HNSW_NEIGHBOR_TUPLE_SIZE` 的 `(level + 2)` 系数 | `src/hnsw.h:93` |
-| `HnswInitElement` 的对数分布与 `version` 从 1 开始 | `src/hnswutils.c:257-283` |
-| `HnswInitNeighbors` 逐层分配邻接数组 | `src/hnswutils.c:230-240` |
-| `HnswSetNeighborTuple` 实际写入的 TID 个数 | `src/hnswutils.c:472-502` |
-| `HnswLoadNeighborTids` 对 `ntup->count` 的校验 | `src/hnswutils.c:794` |
-| `CheckElementCloser` 的语义 | `src/hnswutils.c:1237-1256` |
-| `SelectNeighbors` 的 closer 缓存三分支 | `src/hnswutils.c:1261-1362` |
-| closer 缓存只在确定性排序时有效 | `src/hnswutils.c:1278-1285`、`1345-1346` |
-| `CompareCandidateDistances` 的 tie-breaker | `src/hnswutils.c:1189-1208` |
-| `HnswFindElementNeighbors` 的两阶段搜索 | `src/hnswutils.c:1477-1559` |
-| `RemoveElements` 剔除被删除的元素 | `src/hnswutils.c:1433-1456` |
-| `AddConnections` 只加自己这一侧 | `src/hnswutils.c:1367-1375` |
-| `HnswInsertTupleOnDisk` 的三步与锁升级 | `src/hnswinsert.c:756-808` |
-| `HnswFreeOffset` 复用已删除元素的空间 | `src/hnswinsert.c:48-120` |
-| `HNSW_MAX_FSM_TRIES` = 3 与 `fsmHistory` 去重 | `src/hnswinsert.c:20`、`191-219` |
-| `UpdateGraphOnDisk` 的四步 | `src/hnswinsert.c:729-751` |
+| `HnswElementTupleData` 与 `HnswNeighborTupleData` 的字段 | `src/hnsw.h:HnswElementTupleData` |
+| `HnswCandidate` / `HnswNeighborArray` | `src/hnsw.h:HnswCandidate` |
+| `HNSW_HEAPTIDS` = 10 与 HOT 更新的关系 | `src/hnsw.h:HNSW_HEAPTIDS` |
+| `HNSW_UPDATE_LOCK` / `HNSW_SCAN_LOCK` 是保留的页号 | `src/hnsw.h:HNSW_METAPAGE_BLKNO` |
+| `HnswGetLayerM`（L0 是 2m）与 `HnswGetMl` | `src/hnsw.h:HnswGetLayerM` |
+| `HnswGetMaxLevel` 的两个约束 | `src/hnsw.h:HnswGetMaxLevel` |
+| `HNSW_NEIGHBOR_TUPLE_SIZE` 的 `(level + 2)` 系数 | `src/hnsw.h:HNSW_NEIGHBOR_TUPLE_SIZE` |
+| `HnswInitElement` 的对数分布与 `version` 从 1 开始 | `src/hnswutils.c:HnswInitElement` |
+| `HnswInitNeighbors` 逐层分配邻接数组 | `src/hnswutils.c:HnswInitNeighbors` |
+| `HnswSetNeighborTuple` 实际写入的 TID 个数 | `src/hnswutils.c:HnswSetNeighborTuple` |
+| `HnswLoadNeighborTids` 对 `ntup->count` 的校验 | `src/hnswutils.c:HnswLoadNeighborTids` |
+| `CheckElementCloser` 的语义 | `src/hnswutils.c:CheckElementCloser` |
+| `SelectNeighbors` 的 closer 缓存三分支 | `src/hnswutils.c:SelectNeighbors` |
+| closer 缓存只在确定性排序时有效 | 同上 |
+| `CompareCandidateDistances` 的 tie-breaker | `src/hnswutils.c:CompareCandidateDistances` |
+| `HnswFindElementNeighbors` 的两阶段搜索 | `src/hnswutils.c:HnswFindElementNeighbors` |
+| `RemoveElements` 剔除被删除的元素 | `src/hnswutils.c:RemoveElements` |
+| `AddConnections` 只加自己这一侧 | `src/hnswutils.c:AddConnections` |
+| `HnswInsertTupleOnDisk` 的三步与锁升级 | `src/hnswinsert.c:HnswInsertTupleOnDisk` |
+| `HnswFreeOffset` 复用已删除元素的空间 | `src/hnswinsert.c:HnswFreeOffset` |
+| `HNSW_MAX_FSM_TRIES` = 3 与 `fsmHistory` 去重 | `src/hnswinsert.c:HNSW_MAX_FSM_TRIES`、`src/hnswinsert.c:AddElementOnDisk` |
+| `UpdateGraphOnDisk` 的四步 | `src/hnswinsert.c:UpdateGraphOnDisk` |

@@ -40,7 +40,7 @@ description: "applyparallelworker.c 表面上是一个 1646 行的文件,但里�
 ### 1.1 源码规模与位置
 
 | 维度 | 数值 |
-|---|---|
+| --- | --- |
 | 文件路径 | `src/backend/replication/logical/applyparallelworker.c` |
 | 总行数 | 1646 行 |
 | LA 端非 static 函数 | 11 个 |
@@ -77,37 +77,37 @@ flowchart TB
     class SHARED sh
 ```
 
-> 关键洞察:`am_leader_apply_worker()` 和 `am_parallel_apply_worker()` 在 `worker_internal.h:341-354` 中定义为 inline 函数,判断依据是 `MyLogicalRepWorker->type` 是否为 `WORKERTYPE_APPLY` 或 `WORKERTYPE_PARALLEL_APPLY`。
+> 关键洞察:`am_leader_apply_worker()` 和 `am_parallel_apply_worker()` 在 `worker_internal.h:am_leader_apply_worker` 中定义为 inline 函数,判断依据是 `MyLogicalRepWorker->type` 是否为 `WORKERTYPE_APPLY` 或 `WORKERTYPE_PARALLEL_APPLY`。
 
 ## 2. LA 端的非 static 函数清单
 
 下表按"调用频度 + 重要性"排序,所有行号基于 PostgreSQL 18 master 分支。
 
-| 行号 | 函数名 | 调用方 | 作用 |
-|---|---|---|---|
-| 470 | `pa_allocate_worker(xid)` | worker.c:1516 | **入口**:为某个 xid 分配 PA(优先从 pool 取) |
-| 1153 | `pa_send_data(winfo, nbytes, data)` | worker.c 6 处 | **核心**:通过 shm_mq 把变更投递给 PA |
-| 1250 | `pa_switch_to_partial_serialize(winfo, locked)` | worker.c 6 处 | **降级**:shm_mq 超时后切到 partial 模式 |
-| 1280 | `pa_wait_for_xact_finish(winfo)` | `pa_xact_finish` | 等待 PA 把 xact_state 推到 FINISHED |
-| 1325 | `pa_get_xact_state(wshared)` | LA + PA | 读 `shared->xact_state`(加 spinlock) |
-| 1340 | `pa_set_stream_apply_worker(winfo)` | worker.c:1560, 1585, 1674 | 缓存"当前 stream 的 PA" |
-| 1368 | `pa_start_subtrans(current, top)` | worker.c:629 | 在 PA 端定义 SAVEPOINT(subxact) |
-| 1408 | `pa_reset_subtrans(void)` | worker.c:1392, 2236 | 清空 subxact 列表 |
-| 1422 | `pa_stream_abort(abort_data)` | worker.c:1958 | PA 端处理 STREAM ABORT(rollback) |
-| 1546/1553 | `pa_lock_stream` / `pa_unlock_stream` | 两端各多处 | session 级 STREAM 锁 |
-| 1579/1586 | `pa_lock_transaction` / `pa_unlock_transaction` | 两端各多处 | session 级 XACT 锁(双向死锁检测) |
-| 1597 | `pa_decr_and_wait_stream_block` | PA 端专用 | PA 在每条变更后减计数,无 chunk 时抢 STREAM 锁 |
-| 1624 | `pa_xact_finish(winfo, lsn)` | worker.c:1341, 1362, 1919, 1945, 2193, 2213 | **收尾**:commit 时 LA 等待 PA 完成 |
-| 1069 | `ProcessParallelApplyMessages` | 信号处理 | 处理 PA 推送过来的 ErrorResponse |
-| 995 | `HandleParallelApplyMessageInterrupt` | 信号处理 | LA 收到 PROCSIG_PARALLEL_APPLY_MESSAGE 后的 latch 设置 |
-| 1504 | `pa_set_fileset_state(wshared, state)` | worker.c:1359, 1944, 2210 | 写 `shared->fileset_state` |
-| 621 | `pa_detach_all_error_mq` | worker.c | LA 退出时 detach 所有 error_mq |
+| 位置 | 函数名 | 调用方 | 作用 |
+| --- | --- | --- | --- |
+| `src/backend/replication/logical/applyparallelworker.c:pa_allocate_worker` | `pa_allocate_worker(xid)` | `worker.c` | **入口**:为某个 xid 分配 PA(优先从 pool 取) |
+| `src/backend/replication/logical/applyparallelworker.c:pa_send_data` | `pa_send_data(winfo, nbytes, data)` | worker.c 6 处 | **核心**:通过 shm_mq 把变更投递给 PA |
+| `src/backend/replication/logical/applyparallelworker.c:pa_switch_to_partial_serialize` | `pa_switch_to_partial_serialize(winfo, locked)` | worker.c 6 处 | **降级**:shm_mq 超时后切到 partial 模式 |
+| `src/backend/replication/logical/applyparallelworker.c:pa_wait_for_xact_finish` | `pa_wait_for_xact_finish(winfo)` | `pa_xact_finish` | 等待 PA 把 xact_state 推到 FINISHED |
+| `src/backend/replication/logical/applyparallelworker.c:pa_get_xact_state` | `pa_get_xact_state(wshared)` | LA + PA | 读 `shared->xact_state`(加 spinlock) |
+| `src/backend/replication/logical/applyparallelworker.c:pa_set_stream_apply_worker` | `pa_set_stream_apply_worker(winfo)` | `worker.c`, 1585, 1674 | 缓存"当前 stream 的 PA" |
+| `src/backend/replication/logical/applyparallelworker.c:pa_start_subtrans` | `pa_start_subtrans(current, top)` | `worker.c` | 在 PA 端定义 SAVEPOINT(subxact) |
+| `src/backend/replication/logical/applyparallelworker.c:pa_reset_subtrans` | `pa_reset_subtrans(void)` | `worker.c`, 2236 | 清空 subxact 列表 |
+| `src/backend/replication/logical/applyparallelworker.c:pa_stream_abort` | `pa_stream_abort(abort_data)` | `worker.c` | PA 端处理 STREAM ABORT(rollback) |
+| `src/backend/replication/logical/applyparallelworker.c:pa_lock_stream` | `pa_lock_stream` / `pa_unlock_stream` | 两端各多处 | session 级 STREAM 锁 |
+| `src/backend/replication/logical/applyparallelworker.c:pa_lock_transaction` | `pa_lock_transaction` / `pa_unlock_transaction` | 两端各多处 | session 级 XACT 锁(双向死锁检测) |
+| `src/backend/replication/logical/applyparallelworker.c:pa_decr_and_wait_stream_block` | `pa_decr_and_wait_stream_block` | PA 端专用 | PA 在每条变更后减计数,无 chunk 时抢 STREAM 锁 |
+| `src/backend/replication/logical/applyparallelworker.c:pa_xact_finish` | `pa_xact_finish(winfo, lsn)` | `worker.c`, 1362, 1919, 1945, 2193, 2213 | **收尾**:commit 时 LA 等待 PA 完成 |
+| `src/backend/replication/logical/applyparallelworker.c:ProcessParallelApplyMessages` | `ProcessParallelApplyMessages` | 信号处理 | 处理 PA 推送过来的 ErrorResponse |
+| `src/backend/replication/logical/applyparallelworker.c:HandleParallelApplyMessageInterrupt` | `HandleParallelApplyMessageInterrupt` | 信号处理 | LA 收到 PROCSIG_PARALLEL_APPLY_MESSAGE 后的 latch 设置 |
+| `src/backend/replication/logical/applyparallelworker.c:pa_set_fileset_state` | `pa_set_fileset_state(wshared, state)` | `worker.c`, 1944, 2210 | 写 `shared->fileset_state` |
+| `src/backend/replication/logical/applyparallelworker.c:pa_detach_all_error_mq` | `pa_detach_all_error_mq` | worker.c | LA 退出时 detach 所有 error_mq |
 
 > 行 1368-1408 标注 LA 但实际由 PA 端调用,统一列在 LA 端表格中以便对比。
 
 ## 3. LA 端的状态机:`TransApplyAction` 五态转换
 
-虽然 `TransApplyAction` 在 `worker.c:262-268` 定义,但它是 **LA 端调度的核心抽象**。`get_transaction_apply_action` (`worker.c:5199-5234`) 决定 LA 收到一条 stream 变更时的动作。
+虽然 `TransApplyAction` 在 `worker.c` 定义,但它是 **LA 端调度的核心抽象**。`get_transaction_apply_action` (`worker.c`) 决定 LA 收到一条 stream 变更时的动作。
 
 ```mermaid
 stateDiagram-v2
@@ -128,7 +128,7 @@ stateDiagram-v2
     TRANS_LEADER_SERIALIZE --> [*]: STREAM_COMMIT<br>LA 自己 replay
 ```
 
-### 3.1 关键代码:`get_transaction_apply_action`(`worker.c:5199`)
+### 3.1 关键代码:`get_transaction_apply_action`(`worker.c`)
 
 ```c
 static TransApplyAction
@@ -155,7 +155,7 @@ get_transaction_apply_action(TransactionId xid, ParallelApplyWorkerInfo **winfo)
 **LA 决策表**:
 
 | 条件 | 返回值 | 实际行为 |
-|---|---|---|
+| --- | --- | --- |
 | 不在 streaming | `TRANS_LEADER_APPLY` | LA 直接执行 |
 | 在 streaming + 无 PA | `TRANS_LEADER_SERIALIZE` | LA 写文件 |
 | 在 streaming + 有 PA + 未降级 | `TRANS_LEADER_SEND_TO_PARALLEL` | LA 通过 shm_mq 投递 |
@@ -165,7 +165,7 @@ get_transaction_apply_action(TransactionId xid, ParallelApplyWorkerInfo **winfo)
 
 虽然结构体定义在 `worker_internal.h`,但**只有 LA 端会创建/写入/管理这些结构**。
 
-### 4.1 `LogicalRepWorker` 中的 LA 字段(`worker_internal.h:37-97`)
+### 4.1 `LogicalRepWorker` 中的 LA 字段(`worker_internal.h:LogicalRepWorker`)
 
 ```c
 typedef struct LogicalRepWorker {
@@ -178,7 +178,7 @@ typedef struct LogicalRepWorker {
 } LogicalRepWorker;
 ```
 
-### 4.2 `ParallelApplyWorkerShared` (`worker_internal.h:138-186`)
+### 4.2 `ParallelApplyWorkerShared` (`worker_internal.h:ParallelApplyWorkerShared`)
 
 > 这是 **LA 与 PA 共享的 DSM 段核心结构**。LA 写入、PA 读取的字段通过 `slock_t mutex` 保护,`pending_stream_count` 用 `pg_atomic_uint32`。
 
@@ -198,7 +198,7 @@ classDiagram
     note for ParallelApplyWorkerShared "写入方(LA 为主):\n- xid: pa_allocate_worker 写\n- xact_state: PA 端 set,LA 端 get\n- fileset_state: LA 端 set(serialize 状态机)\n- last_commit_end: PA 端 set(commit 完成后)\n- pending_stream_count: LA 端 incr,PA 端 decr"
 ```
 
-### 4.3 `ParallelApplyWorkerInfo` (`worker_internal.h:188-209`)
+### 4.3 `ParallelApplyWorkerInfo` (`worker_internal.h:ParallelApplyWorkerInfo`)
 
 > **纯 LA 端结构**,不放入 DSM。每个 PA 一个实例,存放在 `ParallelApplyWorkerPool` 链表里。
 
@@ -215,7 +215,7 @@ classDiagram
     note for ParallelApplyWorkerInfo "LA 独占:\n- mq_handle: 写变更到 PA\n- error_mq_handle: 读 PA 的错误\n- dsm_seg: 整个 DSM 段的句柄\n- serialize_changes: 降级开关\n- in_use: 是否在 pool 中空闲"
 ```
 
-### 4.4 `ParallelApplyTxnHash` 与 `ParallelApplyWorkerPool`(`applyparallelworker.c:225-234`)
+### 4.4 `ParallelApplyTxnHash` 与 `ParallelApplyWorkerPool`(`applyparallelworker.c:ParallelApplyTxnHash`)
 
 ```c
 static HTAB *ParallelApplyTxnHash = NULL;   // xid -> ParallelApplyWorkerInfo
@@ -254,7 +254,7 @@ flowchart LR
 
 ## 5. LA 端启动 PA 的完整流程:`pa_allocate_worker` 深度解析
 
-这是 LA **唯一**对外暴露的"启动 PA"入口。`worker.c:1516` 在 STREAM_START 收到时调用。
+这是 LA **唯一**对外暴露的"启动 PA"入口。`worker.c` 在 STREAM_START 收到时调用。
 
 ### 5.1 函数全景
 
@@ -293,7 +293,7 @@ sequenceDiagram
     A->>A: 7. hash_search(xid) 写入 HASH_ENTER
 ```
 
-### 5.2 `pa_can_start` 的所有拦截条件(`applyparallelworker.c:264-325`)
+### 5.2 `pa_can_start` 的所有拦截条件(`applyparallelworker.c:pa_can_start`)
 
 ```c
 static bool pa_can_start(void)
@@ -319,14 +319,14 @@ static bool pa_can_start(void)
 **5 个拦截条件的设计意图**:
 
 | # | 条件 | 原因 |
-|---|---|---|
+| --- | --- | --- |
 | 1 | `am_leader_apply_worker` | PA 不能启动 PA,防止递归 |
 | 2 | `maybe_reread_subscription` | 长时间运行的 LA 不会感知 sub 参数变更,这里强刷 |
 | 3 | `parallel_apply == false` | sub 未开启 streaming=parallel |
 | 4 | `skiplsn` 有效 | skip 决策需要先看完整 xact 的最后 LSN,只能先 serialize |
 | 5 | `AllTablesyncsReady` | 否则 `should_apply_changes_for_rel` 拿不到 `remote_final_lsn` |
 
-### 5.3 `pa_setup_dsm` 的 DSM 段布局(`applyparallelworker.c:327-401`)
+### 5.3 `pa_setup_dsm` 的 DSM 段布局(`applyparallelworker.c:pa_setup_dsm`)
 
 ```mermaid
 flowchart TB
@@ -351,18 +351,18 @@ flowchart TB
 **两个 shm_mq 的设计差异**:
 
 | 维度 | MQ(数据) | ERROR_QUEUE(错误) |
-|---|---|---|
+| --- | --- | --- |
 | 方向 | LA → PA | PA → LA |
 | 大小 | 16 MB | 16 KB |
 | 写端 | `shm_mq_set_sender(LA)` | `shm_mq_set_sender(PA)` |
 | 读端 | `shm_mq_set_receiver(PA)` | `shm_mq_set_receiver(LA)` |
 | 阻塞语义 | 写满后 LA 走 10s 超时降级 | 阻塞后 PA 必 panic(exit 前必须投递完) |
 
-**注释里的设计原因(`applyparallelworker.c:114-118`)**:
+**注释里的设计原因(`applyparallelworker.c`)**:
 
 > Error queue size 是 16KB,期望"typical ErrorResponse 一次性写完就退出",这样 PA 异常时不必等用户后端。
 
-### 5.4 `pa_launch_parallel_worker` 的两层 fallback(`applyparallelworker.c:403-468`)
+### 5.4 `pa_launch_parallel_worker` 的两层 fallback(`applyparallelworker.c:pa_launch_parallel_worker`)
 
 ```mermaid
 flowchart TB
@@ -394,7 +394,7 @@ flowchart TB
 
 ### 5.5 `pa_allocate_worker` 末尾的"写 shared->xid"
 
-`applyparallelworker.c:512-514`:
+`applyparallelworker.c:pa_allocate_worker`:
 
 ```c
 SpinLockAcquire(&winfo->shared->mutex);
@@ -422,7 +422,7 @@ if (unlikely(debug_logical_replication_streaming == DEBUG_LOGICAL_REP_STREAMING_
     return false;                              // 测试模式:直接走 serialize
 ```
 
-### 6.2 带超时的非阻塞发送(`applyparallelworker.c:1153-1217`)
+### 6.2 带超时的非阻塞发送(`applyparallelworker.c:SHM_SEND_RETRY_INTERVAL_MS`)
 
 ```c
 #define SHM_SEND_RETRY_INTERVAL_MS 1000
@@ -463,7 +463,7 @@ for (;;) {
 
 ### 6.3 返回 false 之后:调用方必须切换模式
 
-`worker.c:607-615`:
+`worker.c`:
 
 ```c
 if (pa_send_data(winfo, s->len, s->data))
@@ -512,7 +512,7 @@ flowchart LR
     classDef stop fill:#fef9c3,stroke:#a16207
 ```
 
-### 7.2 降级函数实现(`applyparallelworker.c:1217-1249`)
+### 7.2 降级函数实现(`applyparallelworker.c:pa_switch_to_partial_serialize`)
 
 ```c
 void pa_switch_to_partial_serialize(ParallelApplyWorkerInfo *winfo, bool stream_locked)
@@ -545,13 +545,13 @@ void pa_switch_to_partial_serialize(ParallelApplyWorkerInfo *winfo, bool stream_
 观察 `pa_switch_to_partial_serialize` 在 6 个调用点的传入值:
 
 | 调用点 | `stream_locked` | 含义 |
-|---|---|---|
-| `worker.c:615` (STREAM_CHANGED 路径) | `false` | 第一次降级,需要抢锁 |
-| `worker.c:1349` (STREAM_PREPARE 路径) | `true` | 之前 STREAM_STOP 中已抢过,无需再抢 |
-| `worker.c:1568` (STREAM_START 第二段起) | `!first_segment` | 第一段不抢(进入新 segment),后续要抢 |
-| `worker.c:1682` (STREAM_START 边界) | `true` | 上一个 segment 末已抢 |
-| `worker.c:1928` (STREAM_COMMIT 路径) | `true` | STREAM_STOP 中已抢 |
-| `worker.c:2201` (STREAM_COMMIT 路径) | `true` | STREAM_STOP 中已抢 |
+| --- | --- | --- |
+| `worker.c` (STREAM_CHANGED 路径) | `false` | 第一次降级,需要抢锁 |
+| `worker.c` (STREAM_PREPARE 路径) | `true` | 之前 STREAM_STOP 中已抢过,无需再抢 |
+| `worker.c` (STREAM_START 第二段起) | `!first_segment` | 第一段不抢(进入新 segment),后续要抢 |
+| `worker.c` (STREAM_START 边界) | `true` | 上一个 segment 末已抢 |
+| `worker.c` (STREAM_COMMIT 路径) | `true` | STREAM_STOP 中已抢 |
+| `worker.c` (STREAM_COMMIT 路径) | `true` | STREAM_STOP 中已抢 |
 
 **设计意图**:STREAM_STOP 期间 LA 一定会抢 STREAM 锁(用于死锁检测),所以 commit/prepare 阶段的降级可以省略一次锁操作。
 
@@ -559,7 +559,7 @@ void pa_switch_to_partial_serialize(ParallelApplyWorkerInfo *winfo, bool stream_
 
 ### 8.1 两种 session lock
 
-`applyparallelworker.c:147-152`:
+`applyparallelworker.c`:
 
 ```c
 #define PARALLEL_APPLY_LOCK_STREAM  0
@@ -567,13 +567,13 @@ void pa_switch_to_partial_serialize(ParallelApplyWorkerInfo *winfo, bool stream_
 ```
 
 | 锁类型 | 持有方 | 时机 | 模式 | 作用 |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | **STREAM** | LA 独占,PA 共享 | LA 投递变更期间 / PA 等变更 | X / S | 让 PA 在等变更时进入 lmgr,LA 可以检测到 |
 | **XACT** | LA 独占,PA 独占 | commit 等待 / 第一个 chunk 接收 | X / X | 双向依赖检测:PA 等 LA 完成,LA 等 PA 完成 |
 
 ### 8.2 死锁场景与锁的关系
 
-`applyparallelworker.c:73-90` 的注释给出了 **3 个死锁场景**:
+`applyparallelworker.c` 的注释给出了 **3 个死锁场景**:
 
 ```mermaid
 flowchart TB
@@ -607,7 +607,7 @@ flowchart TB
 
 **LA 如何用 XACT 锁检测 PA-PA 死锁?**
 
-`pa_wait_for_xact_finish`(`applyparallelworker.c:1280-1312`):
+`pa_wait_for_xact_finish`(`applyparallelworker.c:pa_wait_for_xact_finish`):
 
 ```c
 pa_wait_for_xact_state(winfo, PARALLEL_TRANS_STARTED);  // 等 PA 进入"已获取 XACT 锁"状态
@@ -625,7 +625,7 @@ if (pa_get_xact_state(winfo->shared) != PARALLEL_TRANS_FINISHED)
 1. **`pa_wait_for_xact_state(PARALLEL_TRANS_STARTED)`**:必须等 PA 把 `xact_state` 推到 `STARTED`,否则 LA 抢 XACT 锁可能比 PA 早,PA 就检测不到 LA 的等待
 2. **空抢一次 XACT 锁**:LA 把自己加入 lmgr 等待图;如果 PA-PA 死锁已经形成,这里 lmgr 会抛 `ERROR: deadlock detected`
 
-**为什么不能直接用 `XactLockTableWait()`?** 注释 `applyparallelworker.c:91-96` 明确说:prepared transaction 在 `XactLockTableWait` 看来仍"in progress",即使 PA 已经 prepare 也不会释放锁。session-level lock 没有这个问题。
+**为什么不能直接用 `XactLockTableWait()`?** 注释 `applyparallelworker.c` 明确说:prepared transaction 在 `XactLockTableWait` 看来仍"in progress",即使 PA 已经 prepare 也不会释放锁。session-level lock 没有这个问题。
 
 ### 8.3 场景 3 的解决方案:`pa_send_data` 9s 超时
 
@@ -649,13 +649,13 @@ shm_mq 满 → LA 在 shm_mq_send 阻塞 → 这个阻塞**不进入 lmgr** → 
 
 每次 `get_transaction_apply_action` 都会 `pa_find_worker(xid)`,而 `pa_find_worker` 是 **hash 查表**,虽然 O(1) 但仍有自旋锁/缓存 miss 开销。
 
-### 9.2 cache 机制(`applyparallelworker.c:251-253`)
+### 9.2 cache 机制(`applyparallelworker.c:stream_apply_worker`)
 
 ```c
 static ParallelApplyWorkerInfo *stream_apply_worker = NULL;  // 当前 stream 的 PA 缓存
 ```
 
-`pa_find_worker`(`applyparallelworker.c:518-555`):
+`pa_find_worker`(`applyparallelworker.c:pa_find_worker`):
 
 ```c
 if (stream_apply_worker)                 // (1) 命中 cache 直接返回
@@ -669,7 +669,7 @@ if (found) {
 return NULL;
 ```
 
-`pa_set_stream_apply_worker`(`applyparallelworker.c:1340-1352`):
+`pa_set_stream_apply_worker`(`applyparallelworker.c:pa_set_stream_apply_worker`):
 
 ```c
 void pa_set_stream_apply_worker(ParallelApplyWorkerInfo *winfo)
@@ -680,11 +680,11 @@ void pa_set_stream_apply_worker(ParallelApplyWorkerInfo *winfo)
 
 `worker.c` 中调用点:
 
-| 行号 | 调用时机 |
-|---|---|
-| 1560 | STREAM_START 第一次分配 PA 时 |
-| 1585 | STREAM_START 第二/三...次(serialize 切换后) |
-| 1674 | `pa_set_stream_apply_worker(NULL)` STREAM_STOP 时清空 |
+| 位置 | 调用时机 |
+| --- | --- |
+| `src/backend/replication/logical/worker.c:apply_handle_stream_start` | STREAM_START 第一次分配 PA 时 |
+| 同上 | STREAM_START 第二/三...次(serialize 切换后) |
+| `src/backend/replication/logical/worker.c:apply_handle_stream_stop` | `pa_set_stream_apply_worker(NULL)` STREAM_STOP 时清空 |
 
 ### 9.3 cache 与 pool 的关系
 
@@ -709,7 +709,7 @@ flowchart LR
 
 ### 10.1 `pa_free_worker` 的两条路径
 
-`applyparallelworker.c:555-594`:
+`applyparallelworker.c:pa_free_worker`:
 
 ```mermaid
 flowchart TB
@@ -746,12 +746,12 @@ winfo->serialize_changes = false;
 ```
 
 | 条件 | 结果 | 原因 |
-|---|---|---|
+| --- | --- | --- |
 | `pool 长度 > max_parallel_apply_workers_per_subscription / 2` | 清退 | 防止 pool 无限增长 |
 | `serialize_changes == true` | 清退 | shm_mq 中可能有部分写入,只能停掉重起 |
 | 其他 | 保留 | 标 `in_use=false` 等下一个 xact 复用 |
 
-### 10.2 `pa_free_worker_info` 的清理顺序(`applyparallelworker.c:594-620`)
+### 10.2 `pa_free_worker_info` 的清理顺序(`applyparallelworker.c:pa_free_worker_info`)
 
 ```c
 static void pa_free_worker_info(ParallelApplyWorkerInfo *winfo)
@@ -780,7 +780,7 @@ static void pa_free_worker_info(ParallelApplyWorkerInfo *winfo)
 
 ### 10.3 `pa_detach_all_error_mq` 的特殊用途
 
-`applyparallelworker.c:621-639` 的注释:
+`applyparallelworker.c:pa_detach_all_error_mq` 的注释:
 
 > The leader will detach from the error queue and set it to NULL before preparing to stop all parallel apply workers, so we don't need to handle error messages anymore.
 
@@ -815,7 +815,7 @@ flowchart LR
 
 ### 11.2 信号机制(从 PA 到 LA)
 
-`pa_shutdown`(`applyparallelworker.c:843-855`):
+`pa_shutdown`(`applyparallelworker.c:pa_shutdown`):
 
 ```c
 static void pa_shutdown(int code, Datum arg)
@@ -831,7 +831,7 @@ static void pa_shutdown(int code, Datum arg)
 
 ### 11.3 信号处理(LA 端)
 
-`HandleParallelApplyMessageInterrupt`(`applyparallelworker.c:995-1006`):
+`HandleParallelApplyMessageInterrupt`(`applyparallelworker.c:HandleParallelApplyMessageInterrupt`):
 
 ```c
 void HandleParallelApplyMessageInterrupt(void)
@@ -844,7 +844,7 @@ void HandleParallelApplyMessageInterrupt(void)
 
 > 注意:信号处理函数中**只设置 flag**,不读取队列。实际读取在 `ProcessParallelApplyMessages` 中。
 
-### 11.4 消息解析(`applyparallelworker.c:1008-1067`)
+### 11.4 消息解析(`applyparallelworker.c:ProcessParallelApplyMessage`)
 
 ```c
 static void ProcessParallelApplyMessage(StringInfo msg)
@@ -875,7 +875,7 @@ static void ProcessParallelApplyMessage(StringInfo msg)
 
 > **注意 `'A'`**:这个值是 `libpq` 的 `AsyncMessage` 类型,跟 NotificationResponse 同名。代码注释里没解释为什么 PA 也会发,但因为 LA 不需要,直接 `break` 即可。
 
-### 11.5 私有内存上下文(`applyparallelworker.c:1080-1090`)
+### 11.5 私有内存上下文(`applyparallelworker.c:ProcessParallelApplyMessages`)
 
 ```c
 static MemoryContext hpam_context = NULL;
@@ -892,7 +892,7 @@ else
 
 `ProcessParallelApplyMessages` 是从 `ProcessInterrupts()` 调用的,`CurrentMemoryContext` 可能是任何上下文。`pq_parse_errornotice` 中分配 `edata.context` 等会污染上层。用专用 context + `MemoryContextReset` 保证每次调用都干净。
 
-### 11.6 防御性 `HOLD_INTERRUPTS`(`applyparallelworker.c:1075-1078`)
+### 11.6 防御性 `HOLD_INTERRUPTS`(`applyparallelworker.c:ProcessParallelApplyMessages`)
 
 ```c
 HOLD_INTERRUPTS();
@@ -911,7 +911,7 @@ streaming transaction 可能包含多个 sub-transaction(SAVEPOINT 包裹)。PA 
 - subxact 启动时定义 SAVEPOINT
 - subxact abort 时回滚到 SAVEPOINT
 
-### 12.2 `pa_start_subtrans`(`applyparallelworker.c:1368-1407`)
+### 12.2 `pa_start_subtrans`(`applyparallelworker.c:pa_start_subtrans`)
 
 ```c
 void pa_start_subtrans(TransactionId current_xid, TransactionId top_xid)
@@ -933,9 +933,9 @@ void pa_start_subtrans(TransactionId current_xid, TransactionId top_xid)
 }
 ```
 
-> 注意:这个函数 **从 worker.c:629 调用**,而 worker.c 那一行代码是 PA 端(`TRANS_PARALLEL_APPLY` 分支),不是 LA 端。所以 **PA 端"自己定义 SAVEPOINT"**,LA 端只负责在 abort 时回滚。
+> 注意:这个函数 **从 `worker.c` 调用**,而 worker.c 那一行代码是 PA 端(`TRANS_PARALLEL_APPLY` 分支),不是 LA 端。所以 **PA 端"自己定义 SAVEPOINT"**,LA 端只负责在 abort 时回滚。
 
-### 12.3 `pa_stream_abort` 的两层逻辑(`applyparallelworker.c:1422-1502`)
+### 12.3 `pa_stream_abort` 的两层逻辑(`applyparallelworker.c:pa_stream_abort`)
 
 ```mermaid
 flowchart TB
@@ -972,7 +972,7 @@ flowchart TB
 
 **关键:为什么 abort 顶层 xact 时先 unlock XACT 锁?**
 
-注释 `applyparallelworker.c:1444-1452` 明确说:
+注释 `applyparallelworker.c:pa_stream_abort` 明确说:
 
 > Release the lock as we might be processing an empty streaming transaction in which case the lock won't be released during transaction rollback. Note that it's ok to release the transaction lock before aborting the transaction because even if the parallel apply worker dies due to crash or some other reason, such a transaction would still be considered aborted.
 
@@ -980,7 +980,7 @@ flowchart TB
 
 ## 13. LA 与 PA 端共享的"5 状态机"
 
-`ParallelTransState`(`worker_internal.h:103-108`):
+`ParallelTransState`(`worker_internal.h:ParallelTransState`):
 
 ```c
 typedef enum ParallelTransState {
@@ -990,7 +990,7 @@ typedef enum ParallelTransState {
 } ParallelTransState;
 ```
 
-`PartialFileSetState`(`worker_internal.h:126-136`):
+`PartialFileSetState`(`worker_internal.h:PartialFileSetState`):
 
 ```c
 typedef enum PartialFileSetState {
@@ -1042,7 +1042,7 @@ sequenceDiagram
 **5 状态机的协同点**:
 
 | 阶段 | xact_state | fileset_state | 操作方 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | STREAM_START | UNKNOWN | EMPTY | LA 写 xid,FS 维持 EMPTY |
 | PA 启动 | UNKNOWN -> STARTED | EMPTY | PA 拿到 XACT 锁时 set |
 | 降级触发 | STARTED | EMPTY -> SERIALIZE_IN_PROGRESS | LA |
@@ -1076,14 +1076,14 @@ flowchart TB
 ```
 
 | Context | 创建时机 | 用途 | LA 端使用频率 |
-|---|---|---|---|
-| ApplyContext | worker.c:InitializeLogRepWorker | worker 整个生命周期 | 总是 |
-| ApplyMessageContext | applyparallelworker.c:741 (PA 端) | 单条消息处理 | 不使用 |
+| --- | --- | --- | --- |
+| ApplyContext | src/backend/replication/logical/worker.c:InitializeLogRepWorker | worker 整个生命周期 | 总是 |
+| ApplyMessageContext | `applyparallelworker.c:LogicalParallelApplyLoop` (PA 端) | 单条消息处理 | 不使用 |
 | TopTransactionContext | PG 内核 | 事务内 alloc | subxact 时偶尔 |
-| hpam_context | applyparallelworker.c:1081 | 处理 PA 错误消息 | 每次中断处理 |
-| ApplyContext 用于 ParallelApplyTxnHash | applyparallelworker.c:486-488 | hash 表 | 整个生命周期 |
+| hpam_context | `applyparallelworker.c:ProcessParallelApplyMessages` | 处理 PA 错误消息 | 每次中断处理 |
+| ApplyContext 用于 ParallelApplyTxnHash | `applyparallelworker.c:pa_allocate_worker` | hash 表 | 整个生命周期 |
 
-### 14.2 hash 表的 HASH_CONTEXT 标志(`applyparallelworker.c:486-493`)
+### 14.2 hash 表的 HASH_CONTEXT 标志(`applyparallelworker.c:pa_allocate_worker`)
 
 ```c
 HASHCTL ctl;
@@ -1286,7 +1286,7 @@ sequenceDiagram
 ### 16.1 角色不变量
 
 | 不变量 | 保证机制 |
-|---|---|
+| --- | --- |
 | 只有 LA 调 pa_allocate_worker | pa_can_start 第一行 am_leader_apply_worker() |
 | 只有 LA 写 ParallelApplyWorkerInfo.serialize_changes | pa_switch_to_partial_serialize 是 LA 专属 |
 | 只有 LA 写 ParallelApplyWorkerInfo.in_use | pa_allocate_worker 和 pa_free_worker 都是 LA |
@@ -1295,7 +1295,7 @@ sequenceDiagram
 ### 16.2 时序不变量
 
 | 不变量 | 保证机制 |
-|---|---|
+| --- | --- |
 | pa_allocate_worker 必在 pa_send_data 前 | pa_find_worker 找不到时 apply_action=TRANS_LEADER_SERIALIZE,走落盘 |
 | pa_lock_stream(X) 后必有 pa_unlock_stream(X) | LA 持锁期间 + 1,COMMIT 时解锁;STREAM_STOP 中提前解锁 |
 | pa_wait_for_xact_state(STARTED) 必在 pa_lock_transaction 前 | 否则 LA 抢锁比 PA 早,PA 检测不到死锁 |
@@ -1304,7 +1304,7 @@ sequenceDiagram
 ### 16.3 资源不变量
 
 | 不变量 | 保证机制 |
-|---|---|
+| --- | --- |
 | pool 长度 <= max_parallel_apply_workers_per_subscription / 2 | pa_free_worker 退出时强制清退超限 |
 | 每个 PA 一个独立 DSM 段 | pa_setup_dsm 每次新建,不复用 |
 | ParallelApplyTxnHash 不泄漏 | HASH_CONTEXT + ApplyContext 自动回收 |
@@ -1314,7 +1314,7 @@ sequenceDiagram
 
 ### 17.1 Worker Pool 阈值的"XXX 临时值"
 
-applyparallelworker.c:42-44 的注释:
+`applyparallelworker.c` 的注释:
 
 > XXX This worker pool threshold is arbitrary and we can provide a GUC variable for this in the future if required.
 
@@ -1326,7 +1326,7 @@ applyparallelworker.c:42-44 的注释:
 ### 17.2 5 个 pa_can_start 拦截的实战影响
 
 | 拦截 | 实战含义 | 监控信号 |
-|---|---|---|
+| --- | --- | --- |
 | parallel_apply==false | sub 配置不是 parallel | pg_subscription.substream |
 | skiplsn 有效 | 用户在调 skip 流程 | pg_subscription.skiplsn 非空 |
 | AllTablesyncsReady()==false | 还有表在初始同步 | pg_subscription_rel.srsubstate != 'r' |
@@ -1342,7 +1342,7 @@ applyparallelworker.c:42-44 的注释:
 
 ### 17.4 parallel_apply 字段的来源
 
-worker.c:4465-4477:
+`worker.c`:
 
 ```c
 case WORKERTYPE_APPLY:
@@ -1363,7 +1363,7 @@ case WORKERTYPE_TABLE_SYNC:
 ### 18.1 文件级速查(applyparallelworker.c LA 端)
 
 | 行号 | 名称 | 性质 | 一句话 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 225-256 | 模块级静态变量 | LA 独占 | 5 个全局状态 + 2 个 helper 前置声明 |
 | 264-325 | pa_can_start | static | 5 个拦截条件 |
 | 327-401 | pa_setup_dsm | static | 创建 DSM 段(3 个 key) |
@@ -1399,7 +1399,7 @@ case WORKERTYPE_TABLE_SYNC:
 ### 18.2 LA 端 -> PA 端的调用
 
 | LA 调用 | 触发场景 | PA 端反应 |
-|---|---|---|
+| --- | --- | --- |
 | pa_send_data (正常) | 每条变更 | PA 在 LogicalParallelApplyLoop 中 receive |
 | pa_send_data (超时) | 9s 还没发出 | LA 自己降级 |
 | pa_unlock_stream(X) | STREAM_STOP 时 | PA 抢到 STREAM 锁,继续 receive |
@@ -1412,7 +1412,7 @@ case WORKERTYPE_TABLE_SYNC:
 ### 18.3 LA 端调用的外部模块
 
 | 模块 | LA 用到的接口 | 用途 |
-|---|---|---|
+| --- | --- | --- |
 | worker_internal.h | MyLogicalRepWorker, MySubscription, MyParallelShared | 全局状态 |
 | worker_internal.h | am_leader_apply_worker, am_parallel_apply_worker | 角色判断 |
 | worker.c | maybe_reread_subscription, AllTablesyncsReady | 拦截条件 |
@@ -1508,7 +1508,7 @@ sequenceDiagram
 ## 20. 与《applyparallelworker.c 源码深度解析》的关系
 
 | 维度 | 上一篇(总览) | 本篇(LA 端) |
-|---|---|---|
+| --- | --- | --- |
 | 视角 | PA 端为主,LA 端简略 | 完全 LA 视角 |
 | 重点 | DSM 段布局、shm_mq、3 个状态机 | 5 状态机的协同、worker pool、降级、锁 |
 | 代码 | 34 个函数全表 | 17 个 LA 端函数深度解析 |

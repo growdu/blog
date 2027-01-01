@@ -41,7 +41,7 @@ reduce-scatter。显存省下了，通信翻倍了——这篇文章拆的就是
 ## 一、显存账：三样全切
 
 `fully_shard` 的 docstring 自己就把机制讲完了
-（`torch/distributed/fsdp/_fully_shard/_fully_shard.py:119-131`）：
+（`torch/distributed/fsdp/_fully_shard/_fully_shard.py:fully_shard`）：
 
 ```python
 # torch/distributed/fsdp/_fully_shard/_fully_shard.py:119-131（节选）
@@ -90,7 +90,7 @@ flowchart TB
 ## 二、生命周期：用完再聚，用完即散
 
 参数的碎片态与完整态之间的切换挂在 module hook 上。前向入口
-（`torch/distributed/fsdp/_fully_shard/_fsdp_param_group.py:662-675`）：
+（`torch/distributed/fsdp/_fully_shard/_fsdp_param_group.py:pre_forward`）：
 
 ```python
 # torch/distributed/fsdp/_fully_shard/_fsdp_param_group.py:662-675
@@ -114,7 +114,7 @@ flowchart TB
 参数，供这一层的前向使用。反向对应一个 `pre_backward`（再次
 unshard——因为前向用完已经散掉了）。
 
-散开的动作是 `reshard`（`torch/distributed/fsdp/_fully_shard/_fsdp_param_group.py:615-625`）：
+散开的动作是 `reshard`（`torch/distributed/fsdp/_fully_shard/_fsdp_param_group.py:reshard`）：
 
 ```python
 # torch/distributed/fsdp/_fully_shard/_fsdp_param_group.py:615-625
@@ -161,16 +161,17 @@ FSDP 的两招都在[流那篇](../../L4-cuda-backend/stream-launch-graph/index.
 的知识框架里。
 
 **第一招：预取（prefetch）。** 当前 unit 在反向计算的同时，
-下一个 unit 的 all-gather 已经在路上：`pre_backward` 的
-`default_prefetch` 按反向就绪次序查表，预聚下一个 unit
-（`torch/distributed/fsdp/_fully_shard/_fsdp_param_group.py:1094-1115`）。
+下一个 unit 的 all-gather 已经在路上。
+
+`pre_backward` 的 `default_prefetch` 按反向就绪次序查表，预聚下一个 unit
+（`torch/distributed/fsdp/_fully_shard/_fsdp_param_group.py:_backward_prefetch`）。
 
 通信与计算重叠：当前层的反向在算，下一层的参数在路上。
 
 **第二招：独立通信流。** all-gather 不占计算流。
 
 专门的 `all_gather_stream` 负责搬运，收尾用一个事件把两条流对齐
-（`torch/distributed/fsdp/_fully_shard/_fsdp_collectives.py:394-402`）：
+（`torch/distributed/fsdp/_fully_shard/_fsdp_collectives.py:all_gather_stream`）：
 
 ```python
 # torch/distributed/fsdp/_fully_shard/_fsdp_collectives.py:394-402
@@ -191,7 +192,7 @@ FSDP 的两招都在[流那篇](../../L4-cuda-backend/stream-launch-graph/index.
 语义原样复用。
 
 梯度的归约同理：reduce-scatter 走 `dist.reduce_scatter_single`
-（`torch/distributed/fsdp/_fully_shard/_fsdp_collectives.py:196`），
+（`torch/distributed/fsdp/_fully_shard/_fsdp_collectives.py:reduce_scatter_single`），
 发生在 `post_backward`，也挂在自己的流上。
 
 ```mermaid
@@ -249,13 +250,13 @@ sequenceDiagram
 
 | 想看什么 | 去哪 |
 | --- | --- |
-| fully_shard 的机制自述 | `torch/distributed/fsdp/_fully_shard/_fully_shard.py:119` |
-| 前向入口：unshard + 等待 | `torch/distributed/fsdp/_fully_shard/_fsdp_param_group.py:662` |
-| 散开与 reshard_after_forward | `torch/distributed/fsdp/_fully_shard/_fsdp_param_group.py:615` |
-| 反向预取的查表 | `torch/distributed/fsdp/_fully_shard/_fsdp_param_group.py:1094` |
-| 独立 all-gather 流与事件 | `torch/distributed/fsdp/_fully_shard/_fsdp_collectives.py:394` |
-| 梯度 reduce-scatter | `torch/distributed/fsdp/_fully_shard/_fsdp_collectives.py:196` |
-| 梯度碎片转 DTensor | `torch/distributed/fsdp/_fully_shard/_fsdp_param.py:1144` |
+| fully_shard 的机制自述 | `torch/distributed/fsdp/_fully_shard/_fully_shard.py:fully_shard` |
+| 前向入口：unshard + 等待 | `torch/distributed/fsdp/_fully_shard/_fsdp_param_group.py:pre_forward` |
+| 散开与 reshard_after_forward | `torch/distributed/fsdp/_fully_shard/_fsdp_param_group.py:reshard` |
+| 反向预取的查表 | `torch/distributed/fsdp/_fully_shard/_fsdp_param_group.py:_backward_prefetch` |
+| 独立 all-gather 流与事件 | `torch/distributed/fsdp/_fully_shard/_fsdp_collectives.py:all_gather_stream` |
+| 梯度 reduce-scatter | `torch/distributed/fsdp/_fully_shard/_fsdp_collectives.py:reduce_scatter_single` |
+| 梯度碎片转 DTensor | `torch/distributed/fsdp/_fully_shard/_fsdp_param.py:to_sharded_dtensor` |
 
 至此，数据维度的三条路线（复制 DDP、切份 FSDP、切层 TP/PP）
 在本系列全部拆完，它们的公共地基——集合通信原语、流与事件、

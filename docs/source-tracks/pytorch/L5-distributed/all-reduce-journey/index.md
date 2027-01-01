@@ -65,9 +65,11 @@ flowchart LR
 ## 二、进门：rendezvous 与公告板
 
 四张卡上的四个进程启动时互相不知道对方在哪。`init_process_group`
-（`torch/distributed/distributed_c10d.py:2272`）的第一件事是
-**会合（rendezvous）**：`init_method="env://"` 的意思是从环境
-变量（`MASTER_ADDR`/`MASTER_PORT`）找一个约定的会合点。
+（`torch/distributed/distributed_c10d.py:init_process_group`）的第一件事是
+**会合（rendezvous）**。
+
+`init_method="env://"` 的意思是从环境变量（`MASTER_ADDR`/`MASTER_PORT`）
+找一个约定的会合点。
 
 会合点的实现是一个 **Store**——进程间共享的键值公告板：
 
@@ -114,9 +116,9 @@ sequenceDiagram
 
 ## 三、Python 侧：all_reduce 是一层翻译
 
-`dist.all_reduce`（`torch/distributed/distributed_c10d.py:3867`
+`dist.all_reduce`（`torch/distributed/distributed_c10d.py:all_reduce`
 的重载实现）的正文只有一层翻译——参数检查、装 options、找到
-ProcessGroup、调用它的 C++ 方法（`torch/distributed/distributed_c10d.py:3940-3975`
+ProcessGroup、调用它的 C++ 方法（
 节选）：
 
 ```python
@@ -154,7 +156,7 @@ ProcessGroup、调用它的 C++ 方法（`torch/distributed/distributed_c10d.py:
 ```
 
 两个分支各有讲究。**组过滤**：`group is None` 时落到默认组
-（`_get_default_group`，`torch/distributed/distributed_c10d.py:1960`）——
+（`_get_default_group`，`torch/distributed/distributed_c10d.py:_get_default_group`）——
 多训练共存时各自建组，互不串台。
 
 **async_op**：`True` 返回 work 句柄由你择机 `wait()`；`False`
@@ -173,7 +175,7 @@ ProcessGroup、调用它的 C++ 方法（`torch/distributed/distributed_c10d.py:
 ## 四、C++ 侧：ProcessGroupNCCL 的十步
 
 `group.allreduce` 按 backend 分派到 NCCL 实现。整个函数十步
-走完（`torch/csrc/distributed/c10d/nccl2/ProcessGroupNCCL.cpp:1073-1116`）：
+走完（`torch/csrc/distributed/c10d/nccl2/ProcessGroupNCCL.cpp:all_reduce`）：
 
 ```cpp
 // torch/csrc/distributed/c10d/nccl2/ProcessGroupNCCL.cpp:1073-1116
@@ -234,7 +236,7 @@ c10::intrusive_ptr<WorkNCCL> ProcessGroupNCCL::all_reduce(
 3. **两个 `data_ptr()`**：收发同一个缓冲——all_reduce 天然就地
    （in-place），`t` 被原地改成归约结果；
 4. **`nccl_api_->allReduce(...)`**：树的边界。这层薄封装最终调
-   NCCL 库的 `ncclAllReduce`（`torch/csrc/distributed/c10d/nccl2/NcclApi.cpp:402`）：
+   NCCL 库的 `ncclAllReduce`（`torch/csrc/distributed/c10d/nccl2/NcclApi.cpp:allReduce`）：
 
 ```cpp
 // torch/csrc/distributed/c10d/nccl2/NcclApi.cpp:402
@@ -283,13 +285,13 @@ sequenceDiagram
 
 | 想看什么 | 去哪 |
 | --- | --- |
-| init_process_group 入口 | `torch/distributed/distributed_c10d.py:2272` |
-| rendezvous 三件套 | `torch/distributed/distributed_c10d.py:2505` |
-| 公告板的命名空间 | `torch/distributed/distributed_c10d.py:2513` |
-| 默认组的取法 | `torch/distributed/distributed_c10d.py:1960` |
-| all_reduce 翻译层 | `torch/distributed/distributed_c10d.py:3967`（`group.allreduce`） |
-| NCCL 十步 | `torch/csrc/distributed/c10d/nccl2/ProcessGroupNCCL.cpp:1073` |
-| ncclAllReduce 调用边界 | `torch/csrc/distributed/c10d/nccl2/NcclApi.cpp:402` |
+| init_process_group 入口 | `torch/distributed/distributed_c10d.py:init_process_group` |
+| rendezvous 三件套 | `torch/distributed/distributed_c10d.py:rendezvous` |
+| 公告板的命名空间 | `torch/distributed/distributed_c10d.py:PrefixStore` |
+| 默认组的取法 | `torch/distributed/distributed_c10d.py:_get_default_group` |
+| all_reduce 翻译层 | `torch/distributed/distributed_c10d.py:all_reduce`（`group.allreduce`） |
+| NCCL 十步 | `torch/csrc/distributed/c10d/nccl2/ProcessGroupNCCL.cpp:all_reduce` |
+| ncclAllReduce 调用边界 | `torch/csrc/distributed/c10d/nccl2/NcclApi.cpp:allReduce` |
 | ProcessGroup 基类的异步约定 | [架构地图](../../L1-overview/pytorch-architecture-map/index.md) 4.7 节引文 |
 
 这篇立起了分布式的骨架：**会合靠公告板，数据走 NCCL，

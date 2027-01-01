@@ -17,9 +17,9 @@ description: "PostgreSQL 18 存储层源码深挖：文件层 smgr/md.c/fd.c 的
 | 文件层 | relation → 磁盘文件（fork + segment）、fd 池 | 页面内容语义（那是页层/AM 的事） |
 | 页层 | 8KB 页内 header、line pointer、空闲空间计算 | 跨页的组织（那是 AM 的事） |
 
-**规模前提**：单文件上限是 `RELSEG_SIZE` 个 block。默认编译下 `BLCKSZ=8192`、`RELSEG_SIZE=131072`（1GB），所以一个 segment 文件正好 1GB。这个值在编译期定死（`src/include/pg_config.h.in:637`），改它要重新 `initdb`；服务端启动时会校验控制文件里记的值，不一致直接 FATAL（`src/backend/access/transam/xlog.c:4456`）。
+**规模前提**：单文件上限是 `RELSEG_SIZE` 个 block。默认编译下 `BLCKSZ=8192`、`RELSEG_SIZE=131072`（1GB），所以一个 segment 文件正好 1GB。这个值在编译期定死（`src/include/pg_config.h.in`），改它要重新 `initdb`；服务端启动时会校验控制文件里记的值，不一致直接 FATAL（`src/backend/access/transam/xlog.c:ReadControlFile`）。
 
-**不适用**：无 WAL 的场景（`wal_level=minimal` 下的临时表）走的是同一套 `smgr`，只是跳过了 WAL 记录；崩溃恢复期的 redo 路径是另一条线（`smgr_redo`，`src/backend/catalog/storage.c:981`）。
+**不适用**：无 WAL 的场景（`wal_level=minimal` 下的临时表）走的是同一套 `smgr`，只是跳过了 WAL 记录；崩溃恢复期的 redo 路径是另一条线（`smgr_redo`，`src/backend/catalog/storage.c:smgr_redo`）。
 
 ---
 
@@ -152,7 +152,7 @@ RelationMapOidToFilenumber(Oid relationId, bool shared)
 			if (relationId == map->mappings[i].mapoid)
 ```
 
-**验证方法**：`SELECT oid, relfilenode FROM pg_class WHERE relname = 't';` 看 OID 和文件号是否一致。对刚建的表两者通常相同；对做过 `TRUNCATE` 的表，`RelationSetNewRelfilenumber` 会分配一个**新的** relfilenumber（`src/backend/utils/cache/relcache.c:3829`），此时文件号与 OID 就分家了。
+**验证方法**：`SELECT oid, relfilenode FROM pg_class WHERE relname = 't';` 看 OID 和文件号是否一致。对刚建的表两者通常相同；对做过 `TRUNCATE` 的表，`RelationSetNewRelfilenumber` 会分配一个**新的** relfilenumber（`src/backend/utils/cache/relcache.c:RelationSetNewRelfilenumber`），此时文件号与 OID 就分家了。
 
 ### 第 1 层：smgr —— 唯一的存储抽象入口
 
@@ -199,12 +199,12 @@ smgrcreate(SMgrRelation reln, ForkNumber forknum, bool isRedo)
 }
 ```
 
-`smgropen` **不做任何 I/O**，它只在 `smgr relation table` 这张 hash 表里查/建一个 `SMgrRelation` 条目（`src/backend/storage/smgr/smgr.c:240`）。文件是懒打开的：真正要读数据时才 `mdopenfork`。
+`smgropen` **不做任何 I/O**，它只在 `smgr relation table` 这张 hash 表里查/建一个 `SMgrRelation` 条目（`src/backend/storage/smgr/smgr.c:smgropen`）。文件是懒打开的：真正要读数据时才 `mdopenfork`。
 
 > **注意**：PG 14 及更早，取 smgr 句柄用的是 `RelationOpenSmgr(rel)` 这个宏（定义在 `src/include/utils/rel.h`）；PG 15 起它被 `RelationGetSmgr()` 取代——后者是个 inline 函数，在 `rd_smgr` 为空时才调 `smgropen`，并顺手 `smgrpin` 防止事务结束时被销毁。PG 18 里已经没有 `RelationOpenSmgr` 这个名字了。
 >
 > ```c
-> // src/include/utils/rel.h:577-587
+> // `src/include/utils/rel.h:RelationGetSmgr`
 > static inline SMgrRelation
 > RelationGetSmgr(Relation rel)
 > {
@@ -255,7 +255,7 @@ smgrcreate(SMgrRelation reln, ForkNumber forknum, bool isRedo)
 	}
 ```
 
-`O_EXCL` 保证不会误覆盖已有文件。`isRedo` 分支只在崩溃恢复时走——那时文件可能已经存在（`src/backend/storage/smgr/md.c:218`）。
+`O_EXCL` 保证不会误覆盖已有文件。`isRedo` 分支只在崩溃恢复时走——那时文件可能已经存在（`src/backend/storage/smgr/md.c:mdcreate`）。
 
 路径本身由 `GetRelationPath` 拼出来，注意 fork 号被编码进文件名：
 
@@ -273,7 +273,7 @@ GetRelationPath(Oid dbOid, Oid spcOid, RelFileNumber relNumber,
 		Assert(procNumber == INVALID_PROC_NUMBER);
 ```
 
-主 fork 的文件名就是 `base/<dbOid>/<relNumber>`；`fsm` / `vm` fork 是 `base/<dbOid>/<relNumber>_fsm`（`src/common/relpath.c:167`）。这里有个值得记的点：**PG 18 的文件名用 relfilenumber，不是 OID**。前文「表文件以表的OID命名」的说法在 PG 12 之前成立；之后 OID 与文件号可以分离（`TRUNCATE` 就会换号）。
+主 fork 的文件名就是 `base/<dbOid>/<relNumber>`；`fsm` / `vm` fork 是 `base/<dbOid>/<relNumber>_fsm`（`src/common/relpath.c:GetRelationPath`）。这里有个值得记的点：**PG 18 的文件名用 relfilenumber，不是 OID**。前文「表文件以表的OID命名」的说法在 PG 12 之前成立；之后 OID 与文件号可以分离（`TRUNCATE` 就会换号）。
 
 ---
 
@@ -389,7 +389,7 @@ _mdfd_segpath(SMgrRelation reln, ForkNumber forknum, BlockNumber segno)
 - **下界**：切得太碎，文件描述符就得多开。`md.c` 的 `md_seg_fds[forknum][]` 数组是每个打开的段一个条目，段越小，同样大小的 relation 占的 fd 越多。
 - **整数溢出**：`pg_config.h.in` 的注释明确说默认取 1GB 是为了「avoid any possible integer-overflow problems within the OS」。
 
-代价是：**段边界上的一次读/写不能跨段**。`mdreadv` 里直接 `elog(ERROR, "read crosses segment boundary")`（`src/backend/storage/smgr/md.c:875`）——所以缓冲池一次读多个连续块时，如果正好跨过 1GB 边界，就必须拆成两次 I/O。
+代价是：**段边界上的一次读/写不能跨段**。`mdreadv` 里直接 `elog(ERROR, "read crosses segment boundary")`（`src/backend/storage/smgr/md.c:mdreadv`）——所以缓冲池一次读多个连续块时，如果正好跨过 1GB 边界，就必须拆成两次 I/O。
 
 **验证方法**：
 
@@ -473,7 +473,7 @@ PageInit(Page page, Size pageSize, Size specialSize)
 
 两个 `pd_upper` / `pd_special` 相等，说明**堆页没有 special space**，索引页才有。
 
-`PageHeaderData` 的定义（`src/include/storage/bufpage.h:159`）：
+`PageHeaderData` 的定义（`src/include/storage/bufpage.h:PageHeaderData`）：
 
 ```c
 // src/include/storage/bufpage.h:159-174
@@ -520,7 +520,7 @@ PathNameOpenFile(const char *fileName, int fileFlags)
 }
 ```
 
-`PathNameOpenFilePerm` 内部调 `AllocateVfd()` 从 VFD 池里取一个槽位（`src/backend/storage/file/fd.c:1421`），真正的 OS fd 由 `fd.c` 在需要时打开，并在超出上限时用 LRU 关掉最久没用的那些。VFD 池在 `InitFileAccess` 里初始化（`src/backend/storage/file/fd.c:906`）。
+`PathNameOpenFilePerm` 内部调 `AllocateVfd()` 从 VFD 池里取一个槽位（`src/backend/storage/file/fd.c:AllocateVfd`），真正的 OS fd 由 `fd.c` 在需要时打开，并在超出上限时用 LRU 关掉最久没用的那些。VFD 池在 `InitFileAccess` 里初始化（`src/backend/storage/file/fd.c:InitFileAccess`）。
 
 **验证方法**：
 
@@ -546,7 +546,7 @@ ls /proc/$(pg_backend_pid())/fd | wc -l
 **替代方案**：让执行器直接 `open()` / `pread()`。代价是什么？
 
 - **fd 数量失控**：每个 backend 都独立开自己的 fd，一百个连接 × 十个表 × 三个 fork 就是三千个 fd，而 fd 是**进程级**资源，per-process 的 `ulimit -n` 撑不住。
-- **无法换实现**：`smgrsw[]` 这张表的存在就是为了让 md.c 之外的东西能替换掉它。PG 18 里 `bulk_write.c` 就是这么加进来的（`src/backend/storage/smgr/bulk_write.c:89`）。
+- **无法换实现**：`smgrsw[]` 这张表的存在就是为了让 md.c 之外的东西能替换掉它。PG 18 里 `bulk_write.c` 就是这么加进来的（`src/backend/storage/smgr/bulk_write.c:smgr_bulk_start_rel`）。
 - **段的语义无处安放**：切段逻辑如果散落在执行器里，每个写路径都得重复一遍「算段号、开对应段、算段内偏移」。放在 `md.c` 里只有一处。
 
 **代价**：多一层间接。每一次读写都要过 `smgrxxx` → `smgrsw[].smgr_xxx` → `mdxxx` → `fd.c` 四跳。PG 用两种方式摊平它：一是把 `mdreadv` / `mdwritev` 做成批量接口（一次 iovec 多个块），二是把 `smgr` 的实现细节藏进 `SMgrRelation` 里，让调用方只看到 `RelationGetSmgr()` 返回的句柄。
@@ -557,14 +557,14 @@ ls /proc/$(pg_backend_pid())/fd | wc -l
 
 问题在于 OID 是**全局唯一**的，但文件名的实际形态是 `base/<dbOid>/<relNumber>`，而 relNumber 只在「某个数据库的某个表空间内」唯一。OID 全局唯一反而带来麻烦：它会随 OID 计数器耗尽、随 `pg_upgrade`、随逻辑复制而变化。
 
-relfilenumber 是**独立分配**的（`GetNewRelFileNumber`，`src/backend/catalog/catalog.c:598`），和 OID 解耦。代价是多了一层映射要维护——这就是 `relmapper.c` 存在的理由，以及为什么 `pg_class` 里那个 `relfilenode` 为 0 时要去查映射表。
+relfilenumber 是**独立分配**的（`GetNewRelFileNumber`，`src/backend/catalog/catalog.c:GetNewRelFileNumber`），和 OID 解耦。代价是多了一层映射要维护——这就是 `relmapper.c` 存在的理由，以及为什么 `pg_class` 里那个 `relfilenode` 为 0 时要去查映射表。
 
 ---
 
 ## 坑与校验
 
 **坑 1：以为文件名里的数字就是 OID。**
-在 PG 12 之后不是了。`TRUNCATE` 会分配新 relfilenumber，`RelationSetNewRelfilenumber` 会改写 `pg_class.relfilenode`（`src/backend/utils/cache/relcache.c:3829`）。校验方法：
+在 PG 12 之后不是了。`TRUNCATE` 会分配新 relfilenumber，`RelationSetNewRelfilenumber` 会改写 `pg_class.relfilenode`（`src/backend/utils/cache/relcache.c:RelationSetNewRelfilenumber`）。校验方法：
 
 ```sql
 SELECT c.oid, c.relfilenode, pg_relation_filepath(c.oid)
@@ -593,7 +593,7 @@ FROM pg_class c WHERE c.relname = 't';
 
 **坑 3：以为 `pg_relation_filepath()` 指的就是那个表的全部文件。**
 
-它只给主 fork 的**第 0 段**，路径里不带段号（`src/backend/utils/adt/dbsize.c:972`，结尾是 `relpathbackend(rlocator, backend, MAIN_FORKNUM)`）。一个 3GB 的表在磁盘上是四个文件，这个函数只告诉你第一个在哪。
+它只给主 fork 的**第 0 段**，路径里不带段号（`src/backend/utils/adt/dbsize.c:pg_relation_filepath`，结尾是 `relpathbackend(rlocator, backend, MAIN_FORKNUM)`）。一个 3GB 的表在磁盘上是四个文件，这个函数只告诉你第一个在哪。
 
 按前缀找全貌：
 
@@ -609,7 +609,7 @@ SELECT pg_relation_filepath('t') AS first_segment,
 
 **坑 4：以为只有主 fork 会切段。**
 
-`fsm` / `vm` fork 一样会被切，只是段名是「fork 名 + `.N`」：`24576`、`24576.1`、`24576_fsm`、`24576_fsm.1`。`_mdfd_segpath()` 先算出 fork 路径再拼段号（`src/backend/storage/smgr/md.c:1680-1694`），两个后缀是**叠加**的，不是二选一。
+`fsm` / `vm` fork 一样会被切，只是段名是「fork 名 + `.N`」：`src/backend/utils/adt/dbsize.c`、`24576.1`、`24576_fsm`、`24576_fsm.1`。`_mdfd_segpath()` 先算出 fork 路径再拼段号（`src/backend/storage/smgr/md.c:_mdfd_segpath`），两个后缀是**叠加**的，不是二选一。
 
 手工去磁盘上翻文件时，只按主 fork 的名字找，会漏掉 fsm / vm 的段。
 
@@ -635,9 +635,9 @@ PG 17 之前 `smgropen()` 返回的 `SMgrRelation` 生命周期是「不明确�
  */
 ```
 
-要跨事务持有就 `smgrpin()`；`smgrunpin()` 之后对象进「未钉住」列表，等 `AtEOXact_SMgr()` 回收（`src/backend/storage/smgr/smgr.c:311-317`）。
+要跨事务持有就 `smgrpin()`；`smgrunpin()` 之后对象进「未钉住」列表，等 `AtEOXact_SMgr()` 回收（`src/backend/storage/smgr/smgr.c:smgrunpin`）。
 
-`RelationGetSmgr()` 已经顺手 pin 了（`src/include/utils/rel.h:577-587`），所以按惯例取句柄不会出事——出事的是自己 `smgropen()` 之后忘了 pin。
+`RelationGetSmgr()` 已经顺手 pin 了（`src/include/utils/rel.h:RelationGetSmgr`），所以按惯例取句柄不会出事——出事的是自己 `smgropen()` 之后忘了 pin。
 
 **校验清单**：
 
@@ -645,10 +645,10 @@ PG 17 之前 `smgropen()` 返回的 `SMgrRelation` 生命周期是「不明确�
 | --- | --- |
 | 这个表的文件在哪 | `SELECT pg_relation_filepath('t');` |
 | 这个表切成了几个段 | `ls -l "$PGDATA/$(psql -Atc "select pg_relation_filepath('t')")"*` |
-| 段和 fork 的命名规则 | `_mdfd_segpath()`，`src/backend/storage/smgr/md.c:1680-1694` |
-| 表实际占多少字节 | `SELECT pg_relation_size('t');`（逐段 `stat` 求和，`src/backend/utils/adt/dbsize.c:334-351`） |
-| `RELSEG_SIZE` 变没变 | 启动时的控制文件校验，`src/backend/access/transam/xlog.c:4456`；它不是 GUC |
-| `SMgrRelation` 能不能留到下个事务 | 只有 `smgrpin()` 过的才行，见 `src/backend/storage/smgr/smgr.c:225-237` |
+| 段和 fork 的命名规则 | `_mdfd_segpath()`，`src/backend/storage/smgr/md.c:_mdfd_segpath` |
+| 表实际占多少字节 | `SELECT pg_relation_size('t');`（逐段 `stat` 求和，`src/backend/utils/adt/dbsize.c:pg_relation_size`） |
+| `RELSEG_SIZE` 变没变 | 启动时的控制文件校验，`src/backend/access/transam/xlog.c:ReadControlFile`；它不是 GUC |
+| `SMgrRelation` 能不能留到下个事务 | 只有 `smgrpin()` 过的才行，见 `src/backend/storage/smgr/smgr.c` |
 
 ---
 

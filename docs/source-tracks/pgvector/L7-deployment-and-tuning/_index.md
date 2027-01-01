@@ -45,11 +45,11 @@ L1 到 L6 讲的是**里面**——类型怎么存、距离怎么算、索引怎
 
 **一、过滤在扫描之后。**
 `category_id = 123` 进不了向量索引，它成了堆层过滤条件——
-`execScan.c:225` 的 `ExecQual` 在索引 AM 吐出一条元组之后才判断。
+`execScan.c:ExecScan` 的 `ExecQual` 在索引 AM 吐出一条元组之后才判断。
 10% 的过滤条件配默认的 `ef_search = 40`，平均只命中 4 行。
 
 **二、没有 ORDER BY 就不会用 ANN 索引。**
-`src/hnsw.c:157` 与 `src/ivfflat.c:108` 两处都写着
+`src/hnsw.c:hnswcostestimate` 与 `src/ivfflat.c:ivfflatcostestimate` 两处都写着
 "Never use index without order"，代价直接设成无穷大。
 
 **三、调参分两类。**

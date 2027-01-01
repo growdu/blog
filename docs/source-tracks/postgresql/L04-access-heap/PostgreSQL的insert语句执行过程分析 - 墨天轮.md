@@ -91,17 +91,17 @@ c继续执行一直到结束
 
 | 原稿断点 | PG 18 的位置（REL_18_7） | 相对 PG 12 的变化 |
 | --- | --- | --- |
-| `exec_simple_query` | `src/backend/tcop/postgres.c:1012` | 所在文件从 `src/backend/access/transam/postgres.c` 整体挪到了 `src/backend/tcop/postgres.c` |
-| `PortalRun` | `src/backend/tcop/pquery.c:689` | 仍在 `tcop/pquery.c`，只是行号变了 |
-| `PortalRunMulti` | `src/backend/tcop/pquery.c:1189` | 同上 |
-| `ProcessQuery` | `src/backend/tcop/pquery.c:137` | 同上 |
-| `ExecutorStart` | `src/backend/executor/execMain.c:122` | 仍在 `executor/execMain.c` |
-| `InitPlan` | `src/backend/executor/execMain.c:836` | 同上 |
-| `ExecutorRun` | `src/backend/executor/execMain.c:297` | 同上，插件 hook 机制仍在 |
-| `standard_ExecutorRun` | `src/backend/executor/execMain.c:307` | 同上 |
-| `ExecutePlan` | `src/backend/executor/execMain.c:1676` | 同上 |
-| `heap_insert` | `src/backend/access/heap/heapam.c:2083` | 上游多了一层 table AM 抽象 |
-| `index_insert` | `src/backend/access/index/indexam.c:213` | 从 `heapam.c` 搬到了 `index/indexam.c` |
+| `exec_simple_query` | `src/backend/tcop/postgres.c:exec_simple_query` | 所在文件从 `src/backend/access/transam/postgres.c` 整体挪到了 `src/backend/tcop/postgres.c` |
+| `PortalRun` | `src/backend/tcop/pquery.c:PortalRun` | 仍在 `tcop/pquery.c`，只是行号变了 |
+| `PortalRunMulti` | `src/backend/tcop/pquery.c:PortalRunMulti` | 同上 |
+| `ProcessQuery` | `src/backend/tcop/pquery.c:ProcessQuery` | 同上 |
+| `ExecutorStart` | `src/backend/executor/execMain.c:ExecutorStart` | 仍在 `executor/execMain.c` |
+| `InitPlan` | `src/backend/executor/execMain.c:InitPlan` | 同上 |
+| `ExecutorRun` | `src/backend/executor/execMain.c:ExecutorRun` | 同上，插件 hook 机制仍在 |
+| `standard_ExecutorRun` | `src/backend/executor/execMain.c:standard_ExecutorRun` | 同上 |
+| `ExecutePlan` | `src/backend/executor/execMain.c:ExecutePlan` | 同上 |
+| `heap_insert` | `src/backend/access/heap/heapam.c:heap_insert` | 上游多了一层 table AM 抽象 |
+| `index_insert` | `src/backend/access/index/indexam.c:index_insert` | 从 `heapam.c` 搬到了 `index/indexam.c` |
 
 表里 PG 18 的行号都对着 `REL_18_7` 核过（`git -C ~/cwork/postgres rev-parse HEAD` = `f5c41f6`）。
 在 PG 12～14 上行号会不同，但函数名基本没变，这是定位老文章断点的边界条件。
@@ -109,12 +109,12 @@ c继续执行一直到结束
 ### 一、进程模型没变，变的是文件位置
 
 原稿描述的进程链在 PG 18 里一字不差地成立：postmaster 监听连接、fork 出 backend。
-`main()` 落到 `src/backend/main/main.c:227` 的 `PostmasterMain()`，它定义在 `src/backend/postmaster/postmaster.c:493`。
+`main()` 落到 `src/backend/main/main.c:main` 的 `PostmasterMain()`，它定义在 `src/backend/postmaster/postmaster.c:PostmasterMain`。
 
-`ServerLoop()` 在 `src/backend/postmaster/postmaster.c:1652`，每来一个连接就 fork，
-真正的 backend 由 `BackendStartup()` 在 `src/backend/postmaster/postmaster.c:3531` 拉起来。
+`ServerLoop()` 在 `src/backend/postmaster/postmaster.c:ServerLoop`，每来一个连接就 fork，
+真正的 backend 由 `BackendStartup()` 在 `src/backend/postmaster/postmaster.c:BackendStartup` 拉起来。
 
-backend 进程的入口 `PostgresMain()` 在 `src/backend/tcop/postgres.c:4192`。
+backend 进程的入口 `PostgresMain()` 在 `src/backend/tcop/postgres.c:PostgresMain`。
 
 **注意这个位置**：PG 12 时代它和 `exec_simple_query` 一起待在 `src/backend/access/transam/postgres.c`，
 PG 15 起被拆进了 `src/backend/tcop/postgres.c`。
@@ -123,13 +123,13 @@ PG 15 起被拆进了 `src/backend/tcop/postgres.c`。
 
 ### 二、exec_simple_query 到 PortalRun：解析、计划、Portal
 
-`exec_simple_query()` 的定义在 `src/backend/tcop/postgres.c:1012`。
+`exec_simple_query()` 的定义在 `src/backend/tcop/postgres.c:exec_simple_query`。
 
-它先调 `pg_analyze_and_rewrite_fixedparams()`（调用点 `src/backend/tcop/postgres.c:1190`）做语法分析与重写，
-再调 `pg_plan_queries()`（调用点 `src/backend/tcop/postgres.c:1193`）生成执行计划。
+它先调 `pg_analyze_and_rewrite_fixedparams()`（调用点 `src/backend/tcop/postgres.c:exec_simple_query`）做语法分析与重写，
+再调 `pg_plan_queries()`（调用点 `exec_simple_query()`）生成执行计划。
 
-计划准备好之后建 Portal：`CreatePortal()` 在 `src/backend/tcop/postgres.c:1216`，
-`PortalDefineQuery()` 在 `src/backend/tcop/postgres.c:1225`，`PortalStart()` 在 `src/backend/tcop/postgres.c:1235`。
+计划准备好之后建 Portal：`CreatePortal()` 在 `src/backend/tcop/postgres.c:exec_simple_query`，
+`PortalDefineQuery()` 在 `exec_simple_query()`，`PortalStart()` 在 `exec_simple_query()`。
 
 真正把控制权交出去的是这一行：
 
@@ -143,8 +143,8 @@ PG 15 起被拆进了 `src/backend/tcop/postgres.c`。
 						 &qc);
 ```
 
-`PortalRun()` 定义在 `src/backend/tcop/pquery.c:689`，它按 `portal->strategy` 分派。
-`insert` 走的是 `PORTAL_MULTI_QUERY` 分支，那里调 `PortalRunMulti()`，定义在 `src/backend/tcop/pquery.c:1189`。
+`PortalRun()` 定义在 `src/backend/tcop/pquery.c:PortalRun`，它按 `portal->strategy` 分派。
+`insert` 走的是 `PORTAL_MULTI_QUERY` 分支，那里调 `PortalRunMulti()`，定义在 `src/backend/tcop/pquery.c:PortalRunMulti`。
 
 `PortalRunMulti()` 遍历 portal 里的语句，对每条可计划的语句调 `ProcessQuery()`。
 原稿说「Portal 是查询执行器的四个主要子模块之一」，这句在 PG 18 依然准确：
@@ -152,14 +152,14 @@ Portal 管的是「这条语句要不要跑、以什么方式跑、跑几次」�
 
 ### 三、ProcessQuery：建 QueryDesc，起执行器
 
-`ProcessQuery()` 在 `src/backend/tcop/pquery.c:137`，它做三件事：
+`ProcessQuery()` 在 `src/backend/tcop/pquery.c:ProcessQuery`，它做三件事：
 
-1. `CreateQueryDesc()`（`src/backend/tcop/pquery.c:149`）把计划、快照、目标 DestReceiver 打包成 `QueryDesc`；
-2. `ExecutorStart()`（调用点 `src/backend/tcop/pquery.c:156`）初始化 `EState` 和计划状态树；
-3. `ExecutorRun()`（调用点 `src/backend/tcop/pquery.c:161`）把计划跑完。
+1. `CreateQueryDesc()`（`src/backend/tcop/pquery.c:ProcessQuery`）把计划、快照、目标 DestReceiver 打包成 `QueryDesc`；
+2. `ExecutorStart()`（调用点 `ProcessQuery()`）初始化 `EState` 和计划状态树；
+3. `ExecutorRun()`（调用点 `ProcessQuery()`）把计划跑完。
 
 原稿说「ExecutorStart 函数调用 InitPlan 初始化计划状态树」，这句要补一句：
-`InitPlan()` 现在在 `src/backend/executor/execMain.c:836`，它是 `standard_ExecutorStart()` 内部的一步。
+`InitPlan()` 现在在 `src/backend/executor/execMain.c:InitPlan`，它是 `standard_ExecutorStart()` 内部的一步。
 
 而 `standard_ExecutorStart` 是 `ExecutorStart` 在没有插件 hook 时的默认实现。
 
@@ -171,12 +171,12 @@ Portal 管的是「这条语句要不要跑、以什么方式跑、跑几次」�
 		standard_ExecutorStart(queryDesc, eflags);
 ```
 
-这正是原稿提到的 hook 机制。四个 hook 变量在 `src/backend/executor/execMain.c:68` 起，
+这正是原稿提到的 hook 机制。四个 hook 变量在 `src/backend/executor/execMain.c:ExecutorStart_hook` 起，
 pg_show_plans 这类扩展正是挂在这里。PG 18 仍然保留了这套机制，扩展不需要改代码。
 
 ### 四、ExecutorRun 到 ExecutePlan：hook 与执行循环
 
-`ExecutorRun()` 定义在 `src/backend/executor/execMain.c:297`，形态和 `ExecutorStart` 一模一样：先看 hook，没有就走标准实现。
+`ExecutorRun()` 定义在 `src/backend/executor/execMain.c:ExecutorRun`，形态和 `ExecutorStart` 一模一样：先看 hook，没有就走标准实现。
 
 ```c
 // src/backend/executor/execMain.c:297-304
@@ -190,12 +190,12 @@ ExecutorRun(QueryDesc *queryDesc,
 }
 ```
 
-`standard_ExecutorRun()` 在 `src/backend/executor/execMain.c:307`，
-它切到 per-query 内存上下文，最后调 `ExecutePlan()`，定义在 `src/backend/executor/execMain.c:1676`。
+`standard_ExecutorRun()` 在 `src/backend/executor/execMain.c:standard_ExecutorRun`，
+它切到 per-query 内存上下文，最后调 `ExecutePlan()`，定义在 `src/backend/executor/execMain.c:ExecutePlan`。
 
 `ExecutePlan()` 是真正的执行循环：拉起子计划节点、把元组往上送。
 `insert` 的执行计划顶端是 `ModifyTable` 节点，它负责逐行调用 `ExecInsert()`——
-定义在 `src/backend/executor/nodeModifyTable.c:847`。
+定义在 `src/backend/executor/nodeModifyTable.c:ExecInsert`。
 
 原稿最后那幅整栈截图停在 `ExecutePlan()`，再往下其实还有半截。下面补上。
 
@@ -213,10 +213,10 @@ PG 12 时代 `ExecInsert()` 直接调 `heap_insert()`。PG 18 里中间插了一
 							   0, NULL);
 ```
 
-`table_tuple_insert()` 现在是 `src/include/access/tableam.h:1367` 里的一个 static inline，
+`table_tuple_insert()` 现在是 `src/include/access/tableam.h:table_tuple_insert` 里的一个 static inline，
 它只做一件事：通过 `rel->rd_tableam->tuple_insert` 派发到具体表的 AM。
 
-堆表的实现是 `heapam_tuple_insert()`，在 `src/backend/access/heap/heapam_handler.c:244`：
+堆表的实现是 `heapam_tuple_insert()`，在 `src/backend/access/heap/heapam_handler.c:heapam_tuple_insert`：
 
 ```c
 // src/backend/access/heap/heapam_handler.c:244-248
@@ -227,7 +227,7 @@ heapam_tuple_insert(Relation relation, TupleTableSlot *slot, CommandId cid,
 	HeapTuple	tuple = ExecFetchSlotHeapTuple(slot, true, &shouldFree);
 ```
 
-它把 slot 里的元组取出来，交给真正的堆插入函数 `heap_insert()`，定义在 `src/backend/access/heap/heapam.c:2083`。
+它把 slot 里的元组取出来，交给真正的堆插入函数 `heap_insert()`，定义在 `src/backend/access/heap/heapam.c:heap_insert`。
 
 ```c
 // src/backend/access/heap/heapam.c:2083-2086
@@ -239,8 +239,8 @@ heap_insert(Relation relation, HeapTuple tup, CommandId cid,
 
 `heap_insert()` 做的事：填元组头、按需 TOAST、找目标页、把元组写进页里。
 
-WAL 记录也在这个函数里就地生成——`XLogBeginInsert()` 在 `src/backend/access/heap/heapam.c:2223`，
-`XLogInsert(RM_HEAP_ID, info)` 在 `src/backend/access/heap/heapam.c:2250`。
+WAL 记录也在这个函数里就地生成——`XLogBeginInsert()` 在 `src/backend/access/heap/heapam.c:heap_insert`，
+`XLogInsert(RM_HEAP_ID, info)` 在 `heap_insert()`。
 
 ```c
 // src/backend/access/heap/heapam.c:2223-2224
@@ -254,9 +254,9 @@ WAL 记录也在这个函数里就地生成——`XLogBeginInsert()` 在 `src/ba
 ### 六、索引：index_insert 与 nbtree 的 btinsert
 
 堆行写完之后要写索引。`ExecInsert()` 里紧跟着调 `ExecInsertIndexTuples()`，
-定义在 `src/backend/executor/execIndexing.c:311`，它对每个索引调一次 `index_insert()`。
+定义在 `src/backend/executor/execIndexing.c:ExecInsertIndexTuples`，它对每个索引调一次 `index_insert()`。
 
-`index_insert()` 现在住在 `src/backend/access/index/indexam.c:213`——PG 12 时代它在 `heapam.c` 里，
+`index_insert()` 现在住在 `src/backend/access/index/indexam.c:index_insert`——PG 12 时代它在 `heapam.c` 里，
 后来被拆到了 `index/indexam.c` 这个新文件。
 
 ```c
@@ -268,7 +268,7 @@ index_insert(Relation indexRelation,
 ```
 
 `index_insert()` 本身只是个分发器，真正的活交给索引 AM 的 `aminsert`。
-b-tree 的实现是 `btinsert()`，在 `src/backend/access/nbtree/nbtree.c:208`。
+b-tree 的实现是 `btinsert()`，在 `src/backend/access/nbtree/nbtree.c:btinsert`。
 
 所以 PG 18 里一条 `insert` 的完整落盘链路是：
 
@@ -330,8 +330,8 @@ PG 18 里这个文件已经不存在。先 `ls src/backend/tcop/` 确认。
 **坑二：断在错误的协议路径。** `exec_simple_query()` 只处理 simple query protocol。
 
 如果客户端用扩展查询协议（带参数的 prepared statement），走的是
-`exec_execute_message()`，定义在 `src/backend/tcop/postgres.c:2112`，
-那里在 `src/backend/tcop/postgres.c:2277` 直接调 `PortalRun()`，绕过了 `exec_simple_query`。
+`exec_execute_message()`，定义在 `src/backend/tcop/postgres.c:exec_execute_message`，
+那里在 `src/backend/tcop/postgres.c:exec_simple_query` 直接调 `PortalRun()`，绕过了 `exec_simple_query`。
 
 **坑三：以为数据已经可见。** `heap_insert` 返回不等于数据可读，
 事务提交之前别的会话看不到这一行。要验证可见性，得用另一个会话查。

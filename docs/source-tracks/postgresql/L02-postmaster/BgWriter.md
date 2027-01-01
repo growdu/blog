@@ -38,7 +38,7 @@ BgWriter从后向前扫描缓冲区的LRU链表写出最多bgwriter_lru_multipli
 | `bgwriter_lru_multiplier` | 2.0 | `PGC_SIGHUP` | 按「最近分配速度的滑动均值 × 该倍数」估算下轮要腾出多少干净页 |
 | `bgwriter_flush_after` | 64（仅 Linux） | `PGC_SIGHUP` | 攒够多少个「已写但未 fsync」的页就强制刷给操作系统；0 表示不做强制刷 |
 
-四个都是 `PGC_SIGHUP`，`pg_ctl reload` 即可生效，不用重启。定义和取值范围在 `src/backend/utils/misc/guc_tables.c:3226-3244`：
+四个都是 `PGC_SIGHUP`，`pg_ctl reload` 即可生效，不用重启。定义和取值范围在 `src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`：
 
 ```c
 // src/backend/utils/misc/guc_tables.c:3226-3244
@@ -79,9 +79,9 @@ BgWriter从后向前扫描缓冲区的LRU链表写出最多bgwriter_lru_multipli
 
 这个容易被忽略：它管的不是「写不写」，而是「写完之后什么时候顺手让操作系统把缓存刷到盘上」。
 
-默认值随平台变——`src/include/pg_config_manual.h:156-163` 里 `HAVE_SYNC_FILE_RANGE` 时是 64，否则是 0。
+默认值随平台变——`src/include/pg_config_manual.h:DEFAULT_BACKEND_FLUSH_AFTER` 里 `HAVE_SYNC_FILE_RANGE` 时是 64，否则是 0。
 
-机制在 `src/backend/storage/buffer/bufmgr.c:6428-6463`：每次写完一页就把 tag 记进待刷列表，攒够 `bgwriter_flush_after` 个就调 `IssuePendingWritebacks()` 排序合并后交给 OS。
+机制在 `src/backend/storage/buffer/bufmgr.c:ScheduleBufferTagForWriteback`：每次写完一页就把 tag 记进待刷列表，攒够 `bgwriter_flush_after` 个就调 `IssuePendingWritebacks()` 排序合并后交给 OS。
 
 注意它是**写回缓存**而不是 `fsync`，对崩溃恢复的持久性承诺没有影响，只影响 OS 层的脏页回吐节奏。
 
@@ -111,9 +111,9 @@ main-->PostmasterMain-->StartChildProcess-->fork_process-->AuxiliaryProcessMain-
 
 （原文这条启动链写的是 `...-->AuxiliaryProcessMain-->BackgroundWriterMain`，PG 18 里实际是 `postmaster_child_launch()` 查 `child_process_kinds` 这张分派表后直接调 `BackgroundWriterMain()`。）
 
-`AuxiliaryProcessMainCommon()` 是在 `BackgroundWriterMain()` 内部第一句调的，见 `src/backend/postmaster/bgwriter.c:98`。
+`AuxiliaryProcessMainCommon()` 是在 `BackgroundWriterMain()` 内部第一句调的，见 `src/backend/postmaster/bgwriter.c:BackgroundWriterMain`。
 
-postmaster 在进入运行态时会把 checkpointer 和 bgwriter 这两个子进程都拉起来（`src/backend/postmaster/postmaster.c:3305-3312`）：
+postmaster 在进入运行态时会把 checkpointer 和 bgwriter 这两个子进程都拉起来（`src/backend/postmaster/postmaster.c:LaunchMissingBackgroundProcesses`）：
 
 ```c
 // src/backend/postmaster/postmaster.c:3305-3312
@@ -136,7 +136,7 @@ postmaster 在进入运行态时会把 checkpointer 和 bgwriter 这两个子进
 	[B_IO_WORKER] = {"io_worker", IoWorkerMain, true},
 ```
 
-头文件也没跟着拆——`src/include/postmaster/bgwriter.h:4-7` 的注释直说了「there is a separate process, but we did not bother to split this header」，两个进程的导出符号都还在这一个头里（`src/include/postmaster/bgwriter.h:30-31`）。
+头文件也没跟着拆——`src/include/postmaster/bgwriter.h` 的注释直说了「there is a separate process, but we did not bother to split this header」，两个进程的导出符号都还在这一个头里（`BackgroundWriterMain`）。
 
 所以 PG 18 里**没有** `checkpointer.h` 这类文件，找头文件时别按文件名猜。
 
@@ -148,7 +148,7 @@ postmaster 在进入运行态时会把 checkpointer 和 bgwriter 这两个子进
   FlushBuffer-->|写数据文件|smgropen-->smgrwrite
   ```
 
-入口在 `src/backend/postmaster/bgwriter.c:87-88`。真正干活的是 `for (;;)` 里的这几步：
+入口在 `src/backend/postmaster/bgwriter.c:BackgroundWriterMain`。真正干活的是 `for (;;)` 里的这几步：
 
 ```c
 // src/backend/postmaster/bgwriter.c:223-251
@@ -190,19 +190,19 @@ postmaster 在进入运行态时会把 checkpointer 和 bgwriter 这两个子进
 3. `pgstat_report_bgwriter()`：把本轮累计的 `buffers_clean`、`maxwritten_clean`、`buffers_alloc` 报进累积统计。
 4. `FirstCallSinceLastCheckpoint()`：检查点刚做完时 `smgrdestroyall()`，把 smgr 缓存对象全释放掉——否则已 drop 的关系会一直占着 smgr 句柄。
 
-然后进 `WaitLatch()`（`src/backend/postmaster/bgwriter.c:307-309`）。这里有个容易忽略的细节：超时时间固定就是 `BgWriterDelay`，**bgwriter 是定时醒的，不是被事件驱动的**。
+然后进 `WaitLatch()`（`src/backend/postmaster/bgwriter.c:BackgroundWriterMain`）。这里有个容易忽略的细节：超时时间固定就是 `BgWriterDelay`，**bgwriter 是定时醒的，不是被事件驱动的**。
 
 源码注释里也明说了，反馈控制回路期望 `BgBufferSync()` 大概每 `BgWriterDelay` 毫秒被调一次，跑偏太多控制效果会失真。
 
-bgwriter 还兼了一件跟回写无关的活：定期打 `xl_running_xacts`（`src/backend/postmaster/bgwriter.c:274-295`），让复制端更快进入一致状态，也顺带更频繁地清理 KnownXids 之类的资源。
+bgwriter 还兼了一件跟回写无关的活：定期打 `xl_running_xacts`（`src/backend/postmaster/bgwriter.c:BackgroundWriterMain`），让复制端更快进入一致状态，也顺带更频繁地清理 KnownXids 之类的资源。
 
-挑 bgwriter 干这活是因为它是唯一一个「定时回到主循环」的进程——checkpointer 一旦开始做检查点就基本不在主循环里待着。间隔由 `LOG_SNAPSHOT_INTERVAL_MS` 控制，15 秒（`src/backend/postmaster/bgwriter.c:70`）。
+挑 bgwriter 干这活是因为它是唯一一个「定时回到主循环」的进程——checkpointer 一旦开始做检查点就基本不在主循环里待着。间隔由 `LOG_SNAPSHOT_INTERVAL_MS` 控制，15 秒（`src/backend/postmaster/bgwriter.c:LOG_SNAPSHOT_INTERVAL_MS`）。
 
 ### BgBufferSync：脏页回写的反馈控制
 
-`BgBufferSync()` 定义在 `src/backend/storage/buffer/bufmgr.c:3643`。它不是「每轮从头扫到尾」，而是一个带滑动均值的反馈控制回路：先估算「上一轮到现在后端申请了多少 buffer」，再据此决定这一轮写多少。
+`BgBufferSync()` 定义在 `src/backend/storage/buffer/bufmgr.c:BgBufferSync`。它不是「每轮从头扫到尾」，而是一个带滑动均值的反馈控制回路：先估算「上一轮到现在后端申请了多少 buffer」，再据此决定这一轮写多少。
 
-分配速度的平滑处理是「快涨慢跌」（`src/backend/storage/buffer/bufmgr.c:3805-3816`）：
+分配速度的平滑处理是「快涨慢跌」（`src/backend/storage/buffer/bufmgr.c:BgBufferSync`）：
 
 ```c
 // src/backend/storage/buffer/bufmgr.c:3805-3816
@@ -222,9 +222,9 @@ bgwriter 还兼了一件跟回写无关的活：定期打 `xl_running_xacts`（`
 
 `smoothed_alloc` 是分配速度的滑动均值，`bgwriter_lru_multiplier` 乘上去得到 `upcoming_alloc_est`——本轮要腾出的可复用页目标数。
 
-紧接着还有一道兜底：即使系统很闲，`min_scan_buffers` 也会保证每轮至少扫一点，让整个 buffer pool 在空闲期后也基本是干净的（`src/backend/storage/buffer/bufmgr.c:3830-3843`）。
+紧接着还有一道兜底：即使系统很闲，`min_scan_buffers` 也会保证每轮至少扫一点，让整个 buffer pool 在空闲期后也基本是干净的（`src/backend/storage/buffer/bufmgr.c:BgBufferSync`）。
 
-真正的扫描循环在 `src/backend/storage/buffer/bufmgr.c:3851-3886`：
+真正的扫描循环在 `src/backend/storage/buffer/bufmgr.c:BgBufferSync`：
 
 ```c
 // src/backend/storage/buffer/bufmgr.c:3851-3886
@@ -290,7 +290,7 @@ graph TB
 
 #### 把 bgwriter_lru_maxpages 设成 0
 
-这是最干脆的一种：直接关掉后台回写，脏页只在后端自己需要腾 buffer 时才写。`src/backend/storage/buffer/bufmgr.c:3691-3703`：
+这是最干脆的一种：直接关掉后台回写，脏页只在后端自己需要腾 buffer 时才写。`src/backend/storage/buffer/bufmgr.c:BgBufferSync`：
 
 ```c
 // src/backend/storage/buffer/bufmgr.c:3692-3703
@@ -313,7 +313,7 @@ graph TB
 
 #### 低功耗休眠（hibernation）
 
-`BgBufferSync()` 的返回值 `can_hibernate` 为真，表示「策略点已经被扫过一圈，且这一轮没有新的 buffer 分配」（`src/backend/storage/buffer/bufmgr.c:3923`）。连续两轮都为真时，bgwriter 进入长睡眠（`src/backend/postmaster/bgwriter.c:329-340`）：
+`BgBufferSync()` 的返回值 `can_hibernate` 为真，表示「策略点已经被扫过一圈，且这一轮没有新的 buffer 分配」（`bufmgr.c:BgBufferSync`）。连续两轮都为真时，bgwriter 进入长睡眠（`src/backend/postmaster/bgwriter.c:BackgroundWriterMain`）：
 
 ```c
 // src/backend/postmaster/bgwriter.c:329-340
@@ -331,9 +331,9 @@ graph TB
 		}
 ```
 
-休眠时长是 `bgwriter_delay * HIBERNATE_FACTOR`，`HIBERNATE_FACTOR` 固定 50（`src/backend/postmaster/bgwriter.c:64`），也就是默认 200ms × 50 = 10 秒。
+休眠时长是 `bgwriter_delay * HIBERNATE_FACTOR`，`HIBERNATE_FACTOR` 固定 50（`src/backend/postmaster/bgwriter.c:HIBERNATE_FACTOR`），也就是默认 200ms × 50 = 10 秒。
 
-醒来靠两件事：一是 `WaitLatch` 超时，二是后端申请 buffer 时把它的 latch 叫醒——`StrategyNotifyBgWriter(MyProcNumber)` 登记通知，`StrategyGetBuffer()` 在 `src/backend/storage/buffer/freelist.c:231-242` 读到登记值就 `SetLatch()`。
+醒来靠两件事：一是 `WaitLatch` 超时，二是后端申请 buffer 时把它的 latch 叫醒——`StrategyNotifyBgWriter(MyProcNumber)` 登记通知，`StrategyGetBuffer()` 在 `src/backend/storage/buffer/freelist.c:StrategyGetBuffer` 读到登记值就 `SetLatch()`。
 
 源码注释里也点明了这里有个竞态：bgwriter 可能刚看到分配计数为零、还没登记通知，就有后端申请了 buffer。缓解办法是要求连续两轮都判休眠才真休眠，而且不无限期休眠——这正是 `prev_hibernate` 这个变量的作用。
 
@@ -341,7 +341,7 @@ graph TB
 
 这是本篇最容易搞混的地方。检查点要写出的脏页，**不是** bgwriter 写的，而是 checkpointer 自己写的。
 
-`CheckPointGuts()`（`src/backend/access/transam/xlog.c:7546`）里把主缓冲池的刷出交给 `CheckPointBuffers(flags)`（`src/backend/access/transam/xlog.c:7562`）：
+`CheckPointGuts()` 里把主缓冲池的刷出交给 `CheckPointBuffers(flags)`（`src/backend/access/transam/xlog.c:CheckPointGuts`）：
 
 ```c
 // src/backend/access/transam/xlog.c:7546-7562
@@ -365,9 +365,9 @@ CheckPointGuts(XLogRecPtr checkPointRedo, int flags)
 
 ```
 
-`CheckPointBuffers()` 在 `src/backend/storage/buffer/bufmgr.c:4225-4237`，它转手调 `BufferSync(flags)`。
+`CheckPointBuffers()` 在 `src/backend/storage/buffer/bufmgr.c:CheckPointBuffers`，它转手调 `BufferSync(flags)`。
 
-由 checkpointer 逐个 `SyncOneBuffer(buf_id, false, &wb_context)`（`src/backend/storage/buffer/bufmgr.c:3577`）。
+由 checkpointer 逐个 `SyncOneBuffer(buf_id, false, &wb_context)`（`src/backend/storage/buffer/bufmgr.c:BufferSync`）。
 
 两条路的关键差别在 `SyncOneBuffer()` 的第二个参数：
 
@@ -389,22 +389,22 @@ CheckPointGuts(XLogRecPtr checkPointRedo, int flags)
 
 ```
 
-| | bgwriter | checkpointer |
+|  | bgwriter | checkpointer |
 | --- | --- | --- |
-| 入口 | `BgBufferSync()`（`src/backend/storage/buffer/bufmgr.c:3643`） | `BufferSync()` → `CheckPointBuffers()`（`src/backend/storage/buffer/bufmgr.c:4233`） |
+| 入口 | `BgBufferSync()`（`src/backend/storage/buffer/bufmgr.c:BgBufferSync`） | `BufferSync()` → `CheckPointBuffers()`（`src/backend/storage/buffer/bufmgr.c:CheckPointBuffers`） |
 | `skip_recently_used` | `true`，跳过最近用过的页 | `false`，不跳过 |
 | 扫哪些页 | 从策略点起，按估算目标扫一段 | 全池扫一遍带 `BM_CHECKPOINT_NEEDED` 标记的页，按表空间排序以摊平 I/O |
 | 有页数上限吗 | 有，`bgwriter_lru_maxpages` | 没有上限，**检查点必须写完所有标记过的脏页** |
 
 所以「检查点的脏页数上限」这个说法在 PG 18 上是不成立的：检查点没有页数上限，只有时间预算。
 
-这个预算由 `checkpoint_completion_target` 控制。`IsCheckpointOnSchedule()`（`src/backend/postmaster/checkpointer.c:842`）拿当前进度和「已用时间 / `checkpoint_timeout`」「已写 WAL 段数 / `CheckPointSegments`」两条线比。
+这个预算由 `checkpoint_completion_target` 控制。`IsCheckpointOnSchedule()` 拿当前进度和「已用时间 / `checkpoint_timeout`」「已写 WAL 段数 / `CheckPointSegments`」两条线比。
 
-超前就在 `CheckpointWriteDelay()` 里那 100 毫秒的 `WaitLatch`（`src/backend/postmaster/checkpointer.c:772`）睡一下，让 I/O 摊开；落后了就赶紧写。
+超前就在 `CheckpointWriteDelay()` 里那 100 毫秒的 `WaitLatch`（`src/backend/postmaster/checkpointer.c:CheckpointWriteDelay`）睡一下，让 I/O 摊开；落后了就赶紧写。
 
-检查点节奏本身由 checkpointer 决定。超时触发在 `src/backend/postmaster/checkpointer.c:389-395`（`CHECKPOINT_CAUSE_TIME`）。
+检查点节奏本身由 checkpointer 决定。超时触发在 `src/backend/postmaster/checkpointer.c:CheckpointerMain`（`CHECKPOINT_CAUSE_TIME`）。
 
-WAL 写满 `max_wal_size` 时由 `XLogCheckpointNeeded()` → `RequestCheckpoint(CHECKPOINT_CAUSE_XLOG)` 触发（`src/backend/access/transam/xlog.c:2501-2503`）。
+WAL 写满 `max_wal_size` 时由 `XLogCheckpointNeeded()` → `RequestCheckpoint(CHECKPOINT_CAUSE_XLOG)` 触发（`src/backend/access/transam/xlog.c:XLogWrite`）。
 
 两者在 `pg_stat_checkpointer` 里分别落到 `num_timed` 和 `num_requested`。
 
@@ -423,9 +423,9 @@ WHERE backend_type IN ('bgwriter', 'checkpointer', 'walwriter');
 
 `wait_event` 是 `BgWriterMain` 还是 `BgWriterHibernate`，能直接看出它是在正常轮询还是已经在休眠。
 
-PG 18 的 `BgWriterMain` 和 `BgWriterHibernate` 是两个不同的 wait event（见 `src/backend/postmaster/bgwriter.c:309` 和 `src/backend/postmaster/bgwriter.c:337`）。
+PG 18 的 `BgWriterMain` 和 `BgWriterHibernate` 是两个不同的 wait event（见 `BackgroundWriterMain()` 和 `src/backend/postmaster/bgwriter.c:BackgroundWriterMain`）。
 
-再看累计指标。PG 18 的 `pg_stat_bgwriter` 只剩三个计数（`src/backend/catalog/system_views.sql:1150-1155`）：
+再看累计指标。PG 18 的 `pg_stat_bgwriter` 只剩三个计数（`src/backend/catalog/system_views.sql:pg_stat_get_bgwriter_buf_written_clean`）：
 
 ```sql
 SELECT buffers_clean, maxwritten_clean, buffers_alloc FROM pg_stat_bgwriter;
@@ -443,7 +443,7 @@ FROM pg_stat_checkpointer;
 
 `write_time` 明显大于 `sync_time`，说明时间花在写数据而不是 fsync 上，此时调 `checkpoint_completion_target` 比调 `bgwriter_*` 更对症。
 
-要确认某次检查点的细节，开 `log_checkpoints` 看重启日志里的 `checkpoint complete:` 那行（格式定义在 `src/backend/access/transam/xlog.c:6789-6813`），里面有写出的 buffer 数、write/sync 耗时、distance 与 estimate 的对比。
+要确认某次检查点的细节，开 `log_checkpoints` 看重启日志里的 `checkpoint complete:` 那行（格式定义在 `src/backend/access/transam/xlog.c:LogCheckpointEnd`），里面有写出的 buffer 数、write/sync 耗时、distance 与 estimate 的对比。
 
 想在 gdb 里直接看控制回路的中间量，带调试符号编译的 PG 可以在 `BgBufferSync()` 上打断点，看 `smoothed_alloc`、`upcoming_alloc_est`、`num_written` 这几个局部变量随轮次怎么变：
 
@@ -464,14 +464,14 @@ gdb -p $(head -1 $PGDATA/postmaster.pid)
 
 **拆分进程的代价。** PG 18 把 checkpointer 独立出来，好处是检查点期间 bgwriter 不会卡在 `BufferSync()` 里出不来——回写节奏不再被检查点打断。
 
-代价是多了一个常驻进程和一份共享内存结构（`CheckpointerShmemInit()`，`src/backend/postmaster/checkpointer.c:960`）。对极小规格的实例，这个开销可以忽略；对超大实例，收益则很明显。
+代价是多了一个常驻进程和一份共享内存结构（`CheckpointerShmemInit()`，`src/backend/postmaster/checkpointer.c:CheckpointerShmemInit`）。对极小规格的实例，这个开销可以忽略；对超大实例，收益则很明显。
 
 **该调哪个参数。** 想让后端少写点 → 调大 `bgwriter_lru_multiplier`；想让单轮写盘更保守、别抢检查点的 I/O → 调小 `bgwriter_lru_maxpages`；想让回写更跟得上 → 调大 `bgwriter_lru_maxpages` 或调小 `bgwriter_delay`。不建议只盯着 `bgwriter_delay` 调——它是节拍，不是力度。
 
 ## 坑与校验
 
 1. **别照抄 PG 16/17 的说法。** 「bgwriter 兼做检查点」在 PG 9.2 之后就不成立了，PG 18 连代码文件都拆成了 `src/backend/postmaster/bgwriter.c` 和 `src/backend/postmaster/checkpointer.c`。写监控脚本时注意区分 `backend_type` 为 `bgwriter` 和 `checkpointer` 的两个 pid。
-2. **`bgwriter_lru_maxpages = 0` 不是「调小」而是「关掉」。** GUC 的说明字符串直说了 "0 disables background writing"（`src/backend/utils/misc/guc_tables.c:3239-3240`）。设成 0 之后脏页全靠后端按需写，性能画像会完全变样。
+2. **`bgwriter_lru_maxpages = 0` 不是「调小」而是「关掉」。** GUC 的说明字符串直说了 "0 disables background writing"（`src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`）。设成 0 之后脏页全靠后端按需写，性能画像会完全变样。
 3. **`maxwritten_clean` 上涨要当回事。** 它是「bgwriter 没跟上」的唯一直接信号，别只盯着 `buffers_clean` 看总量——总量一直在涨，看不出追不追得上。
 4. **`bgwriter_delay` 不是越大越省电。** 它同时是反馈回路的节拍和 `min_scan_buffers` 的除数，调太大会让空闲期的兜底扫描变得非常稀疏。
 5. **验证顺序。** 先用 `pg_stat_activity` 确认进程在 `BgWriterMain` 而不是 `BgWriterHibernate` 上待着（休眠态是正常的，别误判成卡死），再用 `pg_stat_bgwriter` 的 `maxwritten_clean` 判断力度，最后才用 `log_checkpoints` 里的 write/sync 耗时核对整体效果。

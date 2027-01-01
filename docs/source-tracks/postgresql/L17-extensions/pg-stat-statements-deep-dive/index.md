@@ -354,7 +354,7 @@ WHERE NOT bl.granted;
 `postgres_exporter` 暴露的 metrics：
 
 | metric | 含义 |
-|---|---|
+| --- | --- |
 | `pg_stat_activity_count` | 当前会话数 |
 | `pg_stat_database_tup_fetched` | tup 读取 |
 | `pg_stat_statements_calls_total` | query 调用数 |
@@ -370,7 +370,7 @@ PG 官方提供 dashboard：
 ### 7.3 商用 APM
 
 | 工具 | 集成 |
-|---|---|
+| --- | --- |
 | **pganalyze** | 直接读 pg_stat_statements + EXPLAIN |
 | **pgwatch2** | pg_stat_* 全量采集 |
 | **DataDog** | postgres_exporter |
@@ -414,7 +414,7 @@ flowchart LR
 ### 9.1 对比
 
 | 维度 | pg_stat_statements | MySQL performance_schema |
-|---|---|---|
+| --- | --- | --- |
 | 数据源 | shared hash | 内存表 |
 | 存储 | shmem | PERFORMANCE_SCHEMA |
 | 默认 size | 5000 | 自动 |

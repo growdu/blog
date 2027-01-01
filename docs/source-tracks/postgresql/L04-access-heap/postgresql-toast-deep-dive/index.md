@@ -66,7 +66,7 @@ PostgreSQL 的 **Heap Page 默认 8KB**（`BLCKSZ`）。一个 tuple 必须**完
 **问题场景**：
 
 | T | 字节 | 占页面 |
-|---|---|---|
+| --- | --- | --- |
 | 8KB page | 8192 B | 100% |
 | 一行 200 列 | ~6KB | ~73% |
 | 一行含 1MB JSONB | 1024 KB | 100000%（**不可能**） |
@@ -95,7 +95,7 @@ graph TB
 
 ### 1.3 触发 TOAST 的关键阈值
 
-**位置**：`src/include/access/heaptoast.h:55-79`
+**位置**：`src/include/access/heaptoast.h:TOAST_TUPLES_PER_PAGE_MAIN`
 
 ```c
 #define TOAST_TUPLES_PER_PAGE	4
@@ -109,7 +109,7 @@ graph TB
 **核心数字**（`BLCKSZ=8192` 下计算）：
 
 | 阈值 | 字节 | 含义 |
-|---|---|---|
+| --- | --- | --- |
 | **TOAST_TUPLE_THRESHOLD** | ~2032 | 触发 TOAST 的 tuple 长度 |
 | **TOAST_TUPLE_TARGET** | ~2032 | 压缩/外置后目标 |
 | **TOAST_TUPLE_TARGET_MAIN** | ~8160 | MAIN 字段外置的目标 |
@@ -194,15 +194,15 @@ varlena 是 PG 所有变长类型的**底层表示**。所有 text / varchar / b
 **位模式总结**：
 
 | 第 1 字节范围 | 类型 | 数据指针 |
-|---|---|---|
-| `0xxxxxxx` | **1B**（短头）| 内联 ≤ 127B |
-| `00000000` 开头 | **4B**（完整头）| 内联 |
-| `00000001` 开头 | **4B_C**（压缩 inline）| 内联 |
-| `1xxxxxxx` | **1B_E**（外置）| 18 字节指针 |
+| --- | --- | --- |
+| `0xxxxxxx` | **1B**（短头） | 内联 ≤ 127B |
+| `00000000` 开头 | **4B**（完整头） | 内联 |
+| `00000001` 开头 | **4B_C**（压缩 inline） | 内联 |
+| `1xxxxxxx` | **1B_E**（外置） | 18 字节指针 |
 
 ### 2.2 4 种 header 的 C 结构
 
-**位置**：`src/include/varatt.h:115-160`
+**位置**：`src/include/varatt.h:va_header`
 
 ```c
 typedef struct varattrib_1b  /* 1B: 短头 */
@@ -296,7 +296,7 @@ graph TB
 
 ## 三、18 字节 varatt_external：TOAST 指针
 
-**位置**：`src/include/varatt.h:25-32`
+**位置**：`src/include/varatt.h:varatt_external`
 
 ```c
 typedef struct varatt_external
@@ -311,12 +311,12 @@ typedef struct varatt_external
 ### 3.1 字段逐一拆解
 
 | # | 字段 | 大小 | 含义 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 1 | `va_rawsize` | 4B | 原始数据完整大小（含 VARHDRSZ） |
 | 2 | `va_extinfo` | 4B | `size` (低 30 位) + `compression_method` (高 2 位) |
 | 3 | `va_valueid` | 4B | TOAST 表的 OID 值，每条 datum 唯一 |
-| 4 | `va_toastrelid` | 4B | 哪张 TOAST 表（OID 引用）|
-| | **总计** | **18B** | |
+| 4 | `va_toastrelid` | 4B | 哪张 TOAST 表（OID 引用） |
+|  | **总计** | **18B** |  |
 
 ### 3.2 va_extinfo 的位分解
 
@@ -393,11 +393,11 @@ char    attstorage;
 ### 4.1 4 种策略
 
 | 策略 | 压缩 | 外置 | 何时用 |
-|---|---|---|---|
-| **PLAIN** | ❌ | ❌ | 不压缩也不外置（如 char(N)）|
-| **EXTENDED**（默认）| ✅ | ✅ | 普通 varlena，先压后置 |
-| **EXTERNAL** | ❌ | ✅ | 不能压缩（如已加密）|
-| **MAIN** | ✅ | ✅（兜底）| 优先压缩，最后才外置 |
+| --- | --- | --- | --- |
+| **PLAIN** | ❌ | ❌ | 不压缩也不外置（如 char(N)） |
+| **EXTENDED**（默认） | ✅ | ✅ | 普通 varlena，先压后置 |
+| **EXTERNAL** | ❌ | ✅ | 不能压缩（如已加密） |
+| **MAIN** | ✅ | ✅（兜底） | 优先压缩，最后才外置 |
 
 ### 4.3 4 种策略对 INSERT 行为的影响
 
@@ -508,15 +508,15 @@ ALTER TABLE t ALTER COLUMN data SET COMPRESSION pglz;
 ### 5.3 压缩 vs 不压缩的代价
 
 | 维度 | PGLZ | LZ4 |
-|---|---|---|
-| 压缩率 | 高 | 中（80% of PGLZ）|
-| 速度 | 慢（CPU bound）| 快（2~5x PGLZ）|
+| --- | --- | --- |
+| 压缩率 | 高 | 中（80% of PGLZ） |
+| 速度 | 慢（CPU bound） | 快（2~5x PGLZ） |
 | 默认 | 是 | 否 |
 | 适合 | 写少读多 | 写多读多 |
 
 ### 5.4 PGLZ 压缩的源码
 
-**位置**：`src/backend/access/common/toast_compression.c:40-77`
+**位置**：`src/backend/access/common/toast_compression.c:pglz_compress_datum`
 
 ```c
 struct varlena *
@@ -626,14 +626,14 @@ heap_table_needs_toast_table(Relation rel)
 ### 6.2 触发场景
 
 | 场景 | 何时创建 |
-|---|---|
+| --- | --- |
 | `CREATE TABLE` 含 varlena | 立即建 |
 | `CREATE TABLE` 只含定长列 | 不建 |
-| `ALTER TABLE ADD COLUMN` | 立即建（如已存在也 OK）|
+| `ALTER TABLE ADD COLUMN` | 立即建（如已存在也 OK） |
 | `CREATE INDEX`（无表） | 不建 |
 | `CLUSTER` / `VACUUM FULL` | 表重写，可能保留旧 TOAST |
 | `ALTER TABLE ... SET TABLESPACE` | 创建新 TOAST |
-| `initdb`（pg_class 等）| bootstrap 时建 |
+| `initdb`（pg_class 等） | bootstrap 时建 |
 
 ### 6.3 创建入口
 
@@ -713,7 +713,7 @@ WHERE reltoastrelid != 0;
 
 ### 7.1 函数签名
 
-**位置**：`src/backend/access/heap/heaptoast.c:96`
+**位置**：`src/backend/access/heap/heaptoast.c:heap_toast_insert_or_update`
 
 ```c
 HeapTuple
@@ -756,7 +756,7 @@ graph TB
 
 ### 7.3 4 阶段源码（**关键片段**）
 
-**位置**：`src/backend/access/heap/heaptoast.c:158-310`
+**位置**：`src/backend/access/heap/heaptoast.c:heap_toast_insert_or_update`
 
 ```c
 /* Round 1: 找最大字段, EXTENDED 压缩 */
@@ -818,7 +818,7 @@ if (heap_compute_data_size(...) > maxDataLen)
 ### 7.4 4 阶段策略对照表
 
 | Round | 阈值 | 处理 EXTENDED | 处理 EXTERNAL | 处理 MAIN |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | 1 | 2KB | 压缩 + 立即外置超大 | 不处理 | 不处理 |
 | 2 | 2KB | 外置 | 外置 | 不处理 |
 | 3 | 2KB | — | — | 压缩 |
@@ -834,7 +834,7 @@ if (heap_compute_data_size(...) > maxDataLen)
 
 ### 8.1 函数签名
 
-**位置**：`src/backend/access/common/toast_internals.c:119`
+**位置**：`src/backend/access/common/toast_internals.c:toast_save_datum`
 
 ```c
 Datum
@@ -842,7 +842,7 @@ toast_save_datum(Relation rel, Datum value,
                  struct varlena *oldexternal, int options);
 ```
 
-**调用方**：`toast_tuple_externalize`（`src/backend/access/table/toast_helper.c:256`）
+**调用方**：`toast_tuple_externalize`（`src/backend/access/table/toast_helper.c:toast_tuple_externalize`）
 
 ```c
 void
@@ -874,7 +874,7 @@ graph TB
 
 ### 8.3 toast_save_datum 关键源码（**核心**）
 
-**位置**：`src/backend/access/common/toast_internals.c:119-360`
+**位置**：`src/backend/access/common/toast_internals.c:toast_save_datum`
 
 ```c
 Datum
@@ -997,7 +997,7 @@ toast_save_datum(Relation rel, Datum value,
 
 ### 8.4 chunk 大小计算
 
-**位置**：`src/include/access/heaptoast.h:99-103`
+**位置**：`src/include/access/heaptoast.h`
 
 ```c
 #define EXTERN_TUPLES_PER_PAGE	4	/* 每页 4 个 TOAST tuple */
@@ -1122,7 +1122,7 @@ graph TB
 
 ### 9.3 toast_fetch_datum 源码（**核心**）
 
-**位置**：`src/backend/access/common/detoast.c:343-394`
+**位置**：`src/backend/access/common/detoast.c:toast_fetch_datum`
 
 ```c
 static struct varlena *
@@ -1164,7 +1164,7 @@ toast_fetch_datum(struct varlena *attr)
 ### 9.4 detoast 全家桶
 
 | 函数 | 作用 | 何时用 |
-|---|---|---|
+| --- | --- | --- |
 | `detoast_external_attr` | ONDISK → 4B_C/4B | 通用读 |
 | `detoast_attr` | 任意 → 4B（解压） | 普通读取 |
 | `detoast_attr_slice` | 任意 → 切片 | `substr` 等 |
@@ -1198,7 +1198,7 @@ struct varlena *detoast_attr(struct varlena *attr)
 
 ### 10.2 heap_fetch_toast_slice 源码
 
-**位置**：`src/backend/access/heap/heaptoast.c:626-770`
+**位置**：`src/backend/access/heap/heaptoast.c:heap_fetch_toast_slice`
 
 ```c
 void
@@ -1329,7 +1329,7 @@ graph LR
 **性能对比**：
 
 | 数据大小 | 切片 1000B | 全读 |
-|---|---|---|
+| --- | --- | --- |
 | 100KB text | 1 chunk (1996B IO) | 50 chunks |
 | 10MB text | 1 chunk | 5000 chunks |
 | 压缩率 50% | 0.5 chunk | 100KB |
@@ -1421,7 +1421,7 @@ graph TB
 ### 11.5 复用节省的开销
 
 | 维度 | 复用 | 不复用 |
-|---|---|---|
+| --- | --- | --- |
 | TOAST 插入 | 0 | N |
 | TOAST 删除 | 0 | N |
 | WAL | 仅 heap update | heap update + N insert + N delete |
@@ -1499,8 +1499,8 @@ WHERE c.relname LIKE 'pg_toast_%'
 ### 13.1 TOAST 写入成本
 
 | 操作 | 成本 |
-|---|---|
-| 1B inline（< 127B）| 0 |
+| --- | --- |
+| 1B inline（< 127B） | 0 |
 | 4B inline | 0 |
 | 4B_C 压缩 inline | 1x pglz/lz4 |
 | 1B_E 外置 | 1x pglz/lz4 + N 行 INSERT + N 行 index_insert |
@@ -1509,7 +1509,7 @@ WHERE c.relname LIKE 'pg_toast_%'
 ### 13.2 TOAST 读取成本
 
 | 操作 | 成本 |
-|---|---|
+| --- | --- |
 | Inline (1B/4B) | 0 |
 | Inline 压缩 (4B_C) | 1x pglz/lz4 解压 |
 | 外置 + 未压缩 | N 次 index scan + 顺序 IO |
@@ -1521,7 +1521,7 @@ WHERE c.relname LIKE 'pg_toast_%'
 `chunk_id, chunk_seq` 联合索引：
 
 | 数据大小 | chunks | 索引条目 | 索引大小 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 100KB | 50 | 50 | ~8KB |
 | 1MB | 500 | 500 | ~80KB |
 | 100MB | 50000 | 50000 | ~8MB |
@@ -1704,7 +1704,7 @@ BEGIN; SELECT * FROM t WHERE id = 1;  -- 不 commit
 ### 16.1 主要头文件
 
 | 内容 | 路径 |
-|---|---|
+| --- | --- |
 | varlena header + 4 种类型 | `src/include/varatt.h` |
 | TOAST 阈值常量 | `src/include/access/heaptoast.h` |
 | heap_toast API | `src/include/access/heaptoast.h` |
@@ -1718,7 +1718,7 @@ BEGIN; SELECT * FROM t WHERE id = 1;  -- 不 commit
 ### 16.2 主要实现文件
 
 | 内容 | 路径 | 行数 |
-|---|---|---|
+| --- | --- | --- |
 | TOAST 主流程 | `src/backend/access/heap/heaptoast.c` | 791 |
 | TOAST 内部 | `src/backend/access/common/toast_internals.c` | 656 |
 | 压缩 | `src/backend/access/common/toast_compression.c` | 316 |
@@ -1729,21 +1729,21 @@ BEGIN; SELECT * FROM t WHERE id = 1;  -- 不 commit
 ### 16.3 关键函数速查
 
 | 函数 | 路径 | 作用 |
-|---|---|---|
-| `heap_toast_insert_or_update` | `src/backend/access/heap/heaptoast.c:96` | INSERT/UPDATE 的 4 阶段算法 |
-| `toast_save_datum` | `src/backend/access/common/toast_internals.c:120` | 单 datum 的 TOAST 化 |
+| --- | --- | --- |
+| `heap_toast_insert_or_update` | `src/backend/access/heap/heaptoast.c:heap_toast_insert_or_update` | INSERT/UPDATE 的 4 阶段算法 |
+| `toast_save_datum` | `src/backend/access/common/toast_internals.c:toast_save_datum` | 单 datum 的 TOAST 化 |
 | `toast_delete_datum` | `toast_internals.c:~415` | 单 datum 的 TOAST 删除 |
 | `toast_tuple_init` | `toast_helper.c:~80` | 准备 TOAST 元数据 |
 | `toast_tuple_find_biggest_attribute` | `toast_helper.c` | 找最大字段 |
 | `toast_tuple_try_compression` | `toast_helper.c` | 尝试压缩 |
-| `toast_tuple_externalize` | `src/backend/access/table/toast_helper.c:256` | 外置 |
+| `toast_tuple_externalize` | `src/backend/access/table/toast_helper.c:toast_tuple_externalize` | 外置 |
 | `detoast_external_attr` | `detoast.c:~40` | 读取入口 |
-| `toast_fetch_datum` | `src/backend/access/common/detoast.c:352` | 全读 TOAST |
-| `toast_fetch_datum_slice` | `src/backend/access/common/detoast.c:405` | 切片读 |
-| `heap_fetch_toast_slice` | `src/backend/access/heap/heaptoast.c:639` | heap 实现切片 |
+| `toast_fetch_datum` | `src/backend/access/common/detoast.c:toast_fetch_datum` | 全读 TOAST |
+| `toast_fetch_datum_slice` | `src/backend/access/common/detoast.c:toast_fetch_datum_slice` | 切片读 |
+| `heap_fetch_toast_slice` | `src/backend/access/heap/heaptoast.c:heap_fetch_toast_slice` | heap 实现切片 |
 | `needs_toast_table` | `toasting.c` | 判断是否需要 TOAST |
-| `pglz_compress_datum` | `src/backend/access/common/toast_compression.c:41` | PGLZ 压缩 |
-| `pglz_decompress_datum` | `src/backend/access/common/toast_compression.c:87` | PGLZ 解压 |
+| `pglz_compress_datum` | `src/backend/access/common/toast_compression.c:pglz_compress_datum` | PGLZ 压缩 |
+| `pglz_decompress_datum` | `src/backend/access/common/toast_compression.c:pglz_decompress_datum` | PGLZ 解压 |
 | `lz4_compress_datum` | `toast_compression.c` | LZ4 压缩 |
 
 ---
@@ -1751,14 +1751,14 @@ BEGIN; SELECT * FROM t WHERE id = 1;  -- 不 commit
 ## 附录 A：TOAST 关键阈值（PG 18, BLCKSZ=8192）
 
 | 常量 | 字节 | 来源 |
-|---|---|---|
-| `TOAST_TUPLES_PER_PAGE` | 4 | `src/include/access/heaptoast.h:55` |
+| --- | --- | --- |
+| `TOAST_TUPLES_PER_PAGE` | 4 | `src/include/access/heaptoast.h:TOAST_TUPLES_PER_PAGE_MAIN` |
 | `TOAST_TUPLE_THRESHOLD` | ~2032 | `MaximumBytesPerTuple(4)` |
 | `TOAST_TUPLE_TARGET` | ~2032 | 同上 |
-| `TOAST_TUPLES_PER_PAGE_MAIN` | 1 | `src/include/access/heaptoast.h:73` |
+| `TOAST_TUPLES_PER_PAGE_MAIN` | 1 | `src/include/access/heaptoast.h` |
 | `TOAST_TUPLE_TARGET_MAIN` | ~8160 | `MaximumBytesPerTuple(1)` |
 | `TOAST_INDEX_TARGET` | ~512 | `MaxHeapTupleSize/16` |
-| `TOAST_MAX_CHUNK_SIZE` | ~1996 | `src/include/access/heaptoast.h:103` |
+| `TOAST_MAX_CHUNK_SIZE` | ~1996 | `src/include/access/heaptoast.h:heap_toast_delete` |
 | `TOAST_POINTER_SIZE` | 19 | `sizeof(varatt_external) + 1` |
 | `VARHDRSZ` | 4 | `sizeof(varattrib_4b)` |
 | `VARHDRSZ_SHORT` | 1 | `sizeof(varattrib_1b)` |
@@ -1768,12 +1768,12 @@ BEGIN; SELECT * FROM t WHERE id = 1;  -- 不 commit
 ## 附录 B：TOAST 的 4 个典型使用场景
 
 | 场景 | 数据 | attstorage |
-|---|---|---|
-| 用户画像 bio | 1KB~10KB text | EXTENDED（默认）|
+| --- | --- | --- |
+| 用户画像 bio | 1KB~10KB text | EXTENDED（默认） |
 | 日志 JSONB | 10KB~1MB jsonb | EXTENDED |
-| 加密字段 | 100B~1KB bytea | EXTERNAL（已加密，不能压）|
-| 关键列 | < 1KB text | MAIN（优先 inline）|
-| 不可变短数据 | 不适用 | PLAIN（不可 TOAST）|
+| 加密字段 | 100B~1KB bytea | EXTERNAL（已加密，不能压） |
+| 关键列 | < 1KB text | MAIN（优先 inline） |
+| 不可变短数据 | 不适用 | PLAIN（不可 TOAST） |
 
 ## 附录 C：TOAST 4 大调试命令
 

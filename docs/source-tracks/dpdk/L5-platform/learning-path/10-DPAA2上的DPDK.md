@@ -58,7 +58,7 @@ static const struct rte_mempool_ops dpaa2_mpool_ops = {
 RTE_MEMPOOL_REGISTER_OPS(dpaa2_mpool_ops);
 ```
 
-`drivers/mempool/dpaa2/dpaa2_hw_mempool.c:576-586`。
+`drivers/mempool/dpaa2/dpaa2_hw_mempool.c:dpaa2_mpool_ops`。
 
 **注意注册宏是 `RTE_MEMPOOL_REGISTER_OPS`** —— 和软件 ring 那个
 （`drivers/mempool/ring/rte_mempool_ring.c`）是同一套机制，
@@ -98,7 +98,7 @@ layout.options = DPNI_BUF_LAYOUT_OPT_DATA_HEAD_ROOM |
 		DPNI_BUF_LAYOUT_OPT_DATA_ALIGN
 ```
 
-`drivers/net/dpaa2/base/dpaa2_hw_dpni.c:503-506`。
+`drivers/net/dpaa2/base/dpaa2_hw_dpni.c:dpaa2_attach_bp_list`。
 
 **这四个选项是硬件 buffer 的布局约定**：
 
@@ -114,7 +114,7 @@ layout.options = DPNI_BUF_LAYOUT_OPT_DATA_HEAD_ROOM |
 > 软件读转发表时不用再解析 IP/TCP 头 —— 在高 PPS 场景下，
 > 这一项能省掉可观的 CPU。
 
-而 `dpaa2_dev_rx_parse()`（`drivers/net/dpaa2/dpaa2_rxtx.c:280`）
+而 `dpaa2_dev_rx_parse()`（`drivers/net/dpaa2/dpaa2_rxtx.c:dpaa2_dev_rx_parse`）
 就是从 buffer 头把这份解析结果读出来，填进 mbuf。
 
 ### 10.3.2 硬件转发也支持
@@ -123,7 +123,7 @@ layout.options = DPNI_BUF_LAYOUT_OPT_DATA_HEAD_ROOM |
 tc_cfg.dist_mode = DPNI_DIST_MODE_HASH;
 ```
 
-`drivers/net/dpaa2/base/dpaa2_hw_dpni.c:88`。
+`drivers/net/dpaa2/base/dpaa2_hw_dpni.c:rte_pmd_dpaa2_set_custom_hash`。
 
 DPNI 可以按哈希做分发 —— 也就是硬件级哈希分发，
 把包直接送到对应的 buffer pool。配合 07 章的 rte_flow，
@@ -143,7 +143,7 @@ dpaa2_dev_rx_common(void *queue, struct rte_mbuf **bufs, uint16_t nb_pkts,
 		    bool by_channel)
 ```
 
-`drivers/net/dpaa2/dpaa2_rxtx.c:1082`。
+`drivers/net/dpaa2/dpaa2_rxtx.c:dpaa2_dev_rx_common`。
 
 里面用到的 QBMAN 类型：
 
@@ -160,9 +160,9 @@ dpaa2_dev_rx_common(void *queue, struct rte_mbuf **bufs, uint16_t nb_pkts,
 eth_fd_to_mbuf(const struct qbman_fd *fd,
 ```
 
-`drivers/net/dpaa2/dpaa2_rxtx.c:412`。还有分段版本 `eth_sg_fd_to_mbuf()`（`:338`）。
+`drivers/net/dpaa2/dpaa2_rxtx.c:eth_fd_to_mbuf`。还有分段版本 `eth_sg_fd_to_mbuf()`。
 
-反方向是 `eth_mbuf_to_fd()`（`:592`）和 `eth_mbuf_to_sg_fd()`（`:459`）。
+反方向是 `eth_mbuf_to_fd()`和 `eth_mbuf_to_sg_fd()`。
 
 > **分段（SG）在这里是硬件层面的概念**：
 > `qbman_fd` 里带一个「分段表」指针，描述这个包散落在哪几块 buffer 里。
@@ -174,8 +174,8 @@ eth_fd_to_mbuf(const struct qbman_fd *fd,
 dpaa2_dev_prefetch_next_psr(const struct qbman_result *dq)
 ```
 
-`:575`，以及 `dpaa2_dev_prefetch_rx()`（`:982`）、
-`dpaa2_dev_prefetch_rx_channel()`（`:996`）。
+`dpaa2_rxtx.c:dpaa2_dev_prefetch_next_psr`，以及 `dpaa2_dev_prefetch_rx()`、
+`dpaa2_dev_prefetch_rx_channel()`。
 
 DPAA2 的 buffer 在硬件内存里，取数据比 x86 的普通内存慢，
 所以预取比 x86 上更重要。
@@ -194,7 +194,7 @@ if (by_channel) {
 }
 ```
 
-`drivers/net/dpaa2/dpaa2_rxtx.c:1101-1109`。
+`drivers/net/dpaa2/dpaa2_rxtx.c:dpaa2_dev_rx_common`。
 
 **每个 lcore 有一个自己的 portal**（`DPAA2_PER_LCORE_ETHRX_PORTAL`），
 而且要求**亲和**（`dpaa2_affine_qbman_ethrx_swp()`）。
@@ -205,7 +205,7 @@ if (by_channel) {
 | 软件访问方式 | 读设备 BAR 里的描述符数组 | **portal**（软件窗口） |
 | 亲和性 | 建议（NUMA） | **强制**（portal 绑核） |
 
-驱动在初始化时挂四个候选实现（`drivers/net/dpaa2/dpaa2_ethdev.c:3490-3494`）：
+驱动在初始化时挂四个候选实现（`drivers/net/dpaa2/dpaa2_ethdev.c:dpaa2_dev_init`）：
 
 ```c
 eth_dev->rx_pkt_burst = dpaa2_dev_loopback_rx;   /* :3490 */
@@ -229,7 +229,7 @@ dpaa2_timestamp_dynfield(struct rte_mbuf *mbuf)
 }
 ```
 
-`drivers/net/dpaa2/dpaa2_rxtx.c:38`。
+`drivers/net/dpaa2/dpaa2_rxtx.c:dpaa2_timestamp_dynfield`。
 
 **硬件时间戳不塞进 mbuf 的固定字段，而是用「动态字段」机制**：
 
@@ -252,7 +252,7 @@ DPAA2 的 PTP 支持在 `drivers/net/dpaa2/dpaa2_ptp.c`（184 行），
 
 > This application is a simple Layer 2 PTP v2 client. It shows delta values
 
-它处理三种 PTP 报文（结构体在 `:48-59`）：
+它处理三种 PTP 报文（结构体 `sync_msg`、`follow_up_msg`、`delay_req_msg` 在 `examples/ptpclient/ptpclient.c`）：
 
 | 结构 | 用途 |
 | --- | --- |
@@ -270,14 +270,14 @@ DPAA2 的 PTP 支持在 `drivers/net/dpaa2/dpaa2_ptp.c`（184 行），
 ## 10.8 本章要点回顾
 
 1. **硬件 mempool 与软件 mempool 是同一套接入机制**的不同实现
-   （`RTE_MEMPOOL_REGISTER_OPS`，`dpaa2_hw_mempool.c:586`）
+   （`RTE_MEMPOOL_REGISTER_OPS`，`dpaa2_hw_mempool.c:RTE_MEMPOOL_REGISTER_OPS`）
 2. **硬件 mempool 里 mbuf 在软件侧、数据 buffer 在 DPA 侧** ——
    不能用 `rte_mbuf_alloc()` 拿 buffer 去喂网卡
-3. **DPNI 往 buffer 头写四类信息**（`dpaa2_hw_dpni.c:503-506`），
+3. **DPNI 往 buffer 头写四类信息**（`dpaa2_hw_dpni.c:dpaa2_attach_bp_list`），
    其中 `PARSER_RESULT` 意味着**硬件帮你解析五元组**
-4. **取帧靠 QBMAN portal**（`dpaa2_rxtx.c:1082`），不是读网卡描述符
+4. **取帧靠 QBMAN portal**（`dpaa2_rxtx.c:dpaa2_dev_rx_common`），不是读网卡描述符
 5. **channel 比队列多一层**：portal 必须绑核
-6. **时间戳用动态字段**（`dpaa2_rxtx.c:38`），偏移量由驱动与应用共享
+6. **时间戳用动态字段**（`dpaa2_rxtx.c:dpaa2_timestamp_dynfield`），偏移量由驱动与应用共享
 
 ## 10.9 接下来
 

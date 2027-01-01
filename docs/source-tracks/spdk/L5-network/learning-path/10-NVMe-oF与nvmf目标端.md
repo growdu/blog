@@ -55,9 +55,9 @@ SPDK 在这条路上有**两个角色**，代码分得很开：
 | **目标端**（target） | 把本地 bdev 暴露成一个网络上的 NVMe 设备 | `lib/nvmf/` | `struct spdk_nvmf_tgt` |
 | **发起端**（initiator） | 作为 host 去连远端的 NVMe-oF 设备 | `lib/nvme/` | `struct spdk_nvme_ctrlr` |
 
-发起端那一侧就是 L3 章讲的 SPDK NVMe 驱动 —— `struct spdk_nvme_transport_ops` 里有 PCIe、TCP、RDMA 三种传输（`lib/nvme/nvme_pcie.c:1170`、`lib/nvme/nvme_tcp.c:3332`、`lib/nvme/nvme_rdma.c:4269`）。**同一个 host 进程可以既当发起端又当目标端。**
+发起端那一侧就是 L3 章讲的 SPDK NVMe 驱动 —— `struct spdk_nvme_transport_ops` 里有 PCIe、TCP、RDMA 三种传输（`lib/nvme/nvme_pcie.c:SPDK_NVME_TRANSPORT_REGISTER`、`lib/nvme/nvme_tcp.c:SPDK_NVME_TRANSPORT_REGISTER`、`lib/nvme/nvme_rdma.c:SPDK_NVME_TRANSPORT_REGISTER`）。**同一个 host 进程可以既当发起端又当目标端。**
 
-27.01 里 nvmf 这一层改过名，老文章引的名字经常对不上：`spdk_nvmf_target` → `struct spdk_nvmf_tgt`（`lib/nvmf/nvmf_internal.h:100`），`spdk_nvmf_namespace` → `struct spdk_nvmf_ns`（`lib/nvmf/nvmf_internal.h:237`），`spdk_nvmf_target_get_ns()` → `nvmf_ctrlr_get_ns()`（`lib/nvmf/nvmf_internal.h:626`）。还有一个更坑的：**`spdk_nvmf_ctrlr` 和 `spdk_nvme_ctrlr` 是两个完全不同的东西。** 前者在 `lib/nvmf/nvmf_internal.h:296`，是**目标端**这边 host 侧的一个「会话」；后者在 `lib/nvme/nvme_internal.h:1111`，是**发起端**这边的一台 NVMe 控制器。源码给前者的注释说得很直白（`lib/nvmf/nvmf_internal.h:293-294`）：*"This structure represents an NVMe-oF controller, which is like a 'session' in networking terms."*
+27.01 里 nvmf 这一层改过名，老文章引的名字经常对不上：`spdk_nvmf_target` → `struct spdk_nvmf_tgt`（`lib/nvmf/nvmf_internal.h:spdk_nvmf_tgt`），`spdk_nvmf_namespace` → `struct spdk_nvmf_ns`（`lib/nvmf/nvmf_internal.h:spdk_nvmf_ns`），`spdk_nvmf_target_get_ns()` → `nvmf_ctrlr_get_ns()`（`lib/nvmf/nvmf_internal.h:nvmf_ctrlr_get_ns`）。还有一个更坑的：**`spdk_nvmf_ctrlr` 和 `spdk_nvme_ctrlr` 是两个完全不同的东西。** 前者在 `lib/nvmf/nvmf_internal.h:spdk_nvmf_ctrlr`，是**目标端**这边 host 侧的一个「会话」；后者在 `lib/nvme/nvme_internal.h:spdk_nvme_ctrlr`，是**发起端**这边的一台 NVMe 控制器。源码给前者的注释说得很直白：*"This structure represents an NVMe-oF controller, which is like a 'session' in networking terms."*
 
 ## 10.3 目标端的四层对象
 
@@ -65,7 +65,7 @@ SPDK 在这条路上有**两个角色**，代码分得很开：
 
 ### 10.3.1 target 与 namespace
 
-`struct spdk_nvmf_tgt`（`lib/nvmf/nvmf_internal.h:100-137`，节选）：
+`struct spdk_nvmf_tgt`（`lib/nvmf/nvmf_internal.h:spdk_nvmf_tgt`，节选）：
 
 ```
 // lib/nvmf/nvmf_internal.h:100-137（节选）
@@ -81,11 +81,11 @@ struct spdk_nvmf_tgt {
 };
 ```
 
-`transports` / `poll_groups` / `referrals` 三个是 TAILQ，`subsystems` 是一棵 **RB 树**（按 NQN 排序，查找用二分）。创建入口是 `spdk_nvmf_tgt_create()`（`lib/nvmf/nvmf.c:524`），它同时把自己注册成一个 io_device（`lib/nvmf/nvmf.c:588`），**每个核调一次 `nvmf_tgt_create_poll_group()` 就多一个 poll group** —— 这就是「一个核一个线程，各管各的连接」的落点。namespace 那一层（`struct spdk_nvmf_ns`，`lib/nvmf/nvmf_internal.h:237-273`）的关键字段只有几个：`nsid`、`anagrpid`、`subsystem`（指回上层）、**`bdev` 和 `desc`**、以及 `hosts`（哪些 host 能看见这个 namespace）和 `always_visible`。**`bdev` 和 `desc` 是这一层跟存储打交道的全部**：namespace 就是「一块 bdev + 一个 NSID」的绑定关系。namespace 不挂在 target 上，挂在 **subsystem** 上，而且 subsystem 里用**数组**存它们 —— `struct spdk_nvmf_ns **ns`（`lib/nvmf/nvmf_internal.h:420`），**按 NSID 直接索引**，查一个 namespace 是 O(1)，不需要遍历。
+`transports` / `poll_groups` / `referrals` 三个是 TAILQ，`subsystems` 是一棵 **RB 树**（按 NQN 排序，查找用二分）。创建入口是 `spdk_nvmf_tgt_create()`（`lib/nvmf/nvmf.c:spdk_nvmf_tgt_create`），它同时把自己注册成一个 io_device（`lib/nvmf/nvmf.c:nvmf_tgt_create_poll_group`），**每个核调一次 `nvmf_tgt_create_poll_group()` 就多一个 poll group** —— 这就是「一个核一个线程，各管各的连接」的落点。namespace 那一层（`struct spdk_nvmf_ns`，`lib/nvmf/nvmf_internal.h:spdk_nvmf_ns`）的关键字段只有几个：`nsid`、`anagrpid`、`subsystem`（指回上层）、**`bdev` 和 `desc`**、以及 `hosts`（哪些 host 能看见这个 namespace）和 `always_visible`。**`bdev` 和 `desc` 是这一层跟存储打交道的全部**：namespace 就是「一块 bdev + 一个 NSID」的绑定关系。namespace 不挂在 target 上，挂在 **subsystem** 上，而且 subsystem 里用**数组**存它们 —— `struct spdk_nvmf_ns **ns`（`lib/nvmf/nvmf_internal.h:spdk_nvmf_subsystem`），**按 NSID 直接索引**，查一个 namespace 是 O(1)，不需要遍历。
 
 ### 10.3.2 qpair：连接维度
 
-`struct spdk_nvmf_qpair`（`include/spdk/nvmf_transport.h:186-223`）里面装着 `transport`（哪种传输）、`ctrlr`（CONNECT 之后才有）、`group`（哪个 poll group）、`outstanding`（在途请求的 TAILQ）。**qpair 不挂在 subsystem 上** —— 一个 host 可能连多个 subsystem，一个连接在 CONNECT 命令之前也不知道自己要连哪个 NQN。所以 `ctrlr` 字段在收到 CONNECT 之前是空的。
+`struct spdk_nvmf_qpair`（`include/spdk/nvmf_transport.h:spdk_nvmf_qpair`）里面装着 `transport`（哪种传输）、`ctrlr`（CONNECT 之后才有）、`group`（哪个 poll group）、`outstanding`（在途请求的 TAILQ）。**qpair 不挂在 subsystem 上** —— 一个 host 可能连多个 subsystem，一个连接在 CONNECT 命令之前也不知道自己要连哪个 NQN。所以 `ctrlr` 字段在收到 CONNECT 之前是空的。
 
 ### 10.3.3 一张图
 
@@ -111,17 +111,17 @@ spdk_nvmf_tgt（一个 target 实例）
 
 ### 10.4.1 方法表：`struct spdk_nvmf_transport_ops`
 
-`include/spdk/nvmf_transport.h:317`。整张表有 30 多个回调，挑关键的看：
+`include/spdk/nvmf_transport.h:spdk_nvmf_transport_ops`。整张表有 30 多个回调，挑关键的看：
 
 | 回调 | 行号 | 作用 |
 | --- | ---: | --- |
-| `name` | `:321` | 传输名（`"TCP"` / `"RDMA"`） |
-| `type` | `:326` | 对应 `enum spdk_nvme_transport_type` |
-| `create` / `destroy` | `:337` / `:350` | 建 / 拆一个 transport 实例 |
-| `listen` | `:357` | **在某个地址上开始监听** |
-| `poll_group_poll` | `:443` | **轮询这个组（收包在这里）** |
-| `req_free` | `:449` | 释放请求，不回响应 |
-| `req_complete` | `:455` | **请求完成，把响应发回 host** |
+| `name` | `include/spdk/nvmf_transport.h:name` | 传输名（`"TCP"` / `"RDMA"`） |
+| `type` | `include/spdk/nvmf_transport.h:type` | 对应 `enum spdk_nvme_transport_type` |
+| `create` / `destroy` | `include/spdk/nvmf_transport.h:create` / `include/spdk/nvmf_transport.h:destroy` | 建 / 拆一个 transport 实例 |
+| `listen` | `include/spdk/nvmf_transport.h:listen` | **在某个地址上开始监听** |
+| `poll_group_poll` | `include/spdk/nvmf_transport.h:poll_group_poll` | **轮询这个组（收包在这里）** |
+| `req_free` | `include/spdk/nvmf_transport.h:req_free` | 释放请求，不回响应 |
+| `req_complete` | `include/spdk/nvmf_transport.h:req_complete` | **请求完成，把响应发回 host** |
 
 **「收包」和「回包」被抽象成了 `poll_group_poll` 和 `req_complete`** —— 这正好是一个 socket 程序的形状：不停地 poll 读，收到就干活，干完写回去。
 
@@ -153,7 +153,7 @@ TAILQ_HEAD(nvmf_transport_ops_list, nvmf_transport_ops_list_element)
 g_spdk_nvmf_transport_ops = TAILQ_HEAD_INITIALIZER(g_spdk_nvmf_transport_ops);
 ```
 
-注册函数 `spdk_nvmf_transport_register()`（`lib/nvmf/transport.c:42-63`，节选）：
+注册函数 `spdk_nvmf_transport_register()`（`lib/nvmf/transport.c:spdk_nvmf_transport_register`，节选）：
 
 ```
 // lib/nvmf/transport.c:42-63（节选）
@@ -172,11 +172,11 @@ spdk_nvmf_transport_register(const struct spdk_nvmf_transport_ops *ops)
 }
 ```
 
-**重复注册会直接 `assert(false)`** —— 同名传输只允许一个。查表函数 `nvmf_get_transport_ops()`（`lib/nvmf/transport.c:31-40`）按名字线性扫，**大小写不敏感**（`strcasecmp`）—— 所以 RPC 里的 `trtype` 写 `"tcp"` 或 `"TCP"` 都行。
+**重复注册会直接 `assert(false)`** —— 同名传输只允许一个。查表函数 `nvmf_get_transport_ops()`（`lib/nvmf/transport.c:nvmf_get_transport_ops`）按名字线性扫，**大小写不敏感**（`strcasecmp`）—— 所以 RPC 里的 `trtype` 写 `"tcp"` 或 `"TCP"` 都行。
 
 ### 10.4.4 TCP 和 RDMA 各自在哪注册
 
-TCP 的方法表在 `lib/nvmf/tcp.c:3922-3954`（节选）：
+TCP 的方法表在 `lib/nvmf/tcp.c:spdk_nvmf_transport_tcp`（节选）：
 
 ```
 // lib/nvmf/tcp.c:3922-3954（节选）
@@ -198,7 +198,7 @@ const struct spdk_nvmf_transport_ops spdk_nvmf_transport_tcp = {
 };
 ```
 
-注册就在下一行；RDMA 的注册在 `lib/nvmf/rdma.c:5191`：
+注册就在下一行；RDMA 的注册在 `lib/nvmf/rdma.c:SPDK_NVMF_TRANSPORT_REGISTER`：
 
 ```
 // lib/nvmf/tcp.c:3956-3956
@@ -216,7 +216,7 @@ SPDK_NVMF_TRANSPORT_REGISTER(rdma, &spdk_nvmf_transport_rdma);
 
 现在可以回答开头那个问题了。假设要加一个 FC 传输（这棵树里其实**已经有**了，`lib/nvmf/fc.c`，但它要 `CONFIG_FC=y` 才编）：写一份 `struct spdk_nvmf_transport_ops`、实现里面的回调、加一行 `SPDK_NVMF_TRANSPORT_REGISTER(fc, &fc_ops);`，最后把 `.c` 加进 `lib/nvmf/Makefile` 的 `C_SRCS`。**核心逻辑一行不动。** target、subsystem、namespace、poll group、JSON-RPC 全都不知道「FC」这个传输的存在。
 
-看 `lib/nvmf/Makefile` 就明白 FC 是怎么被「加进来」的（`lib/nvmf/Makefile:12-48`，节选）：
+看 `lib/nvmf/Makefile` 就明白 FC 是怎么被「加进来」的（`lib/nvmf/Makefile`，节选）：
 
 ```
 // lib/nvmf/Makefile:12-48（节选）
@@ -236,7 +236,7 @@ C_SRCS += fc.c fc_ls.c
 
 ## 10.5 TCP 传输怎么落到 socket 层
 
-nvmf 的 TCP 传输**不直接碰 socket API**，它调的是 `lib/sock/sock.c` 的抽象接口。`nvmf_tcp_listen()`（`lib/nvmf/tcp.c:995`）里建监听 socket：
+nvmf 的 TCP 传输**不直接碰 socket API**，它调的是 `lib/sock/sock.c` 的抽象接口。`nvmf_tcp_listen()`（`lib/nvmf/tcp.c:nvmf_tcp_listen`）里建监听 socket：
 
 ```
 // lib/nvmf/tcp.c:1066-1074（节选）
@@ -248,7 +248,7 @@ nvmf 的 TCP 传输**不直接碰 socket API**，它调的是 `lib/sock/sock.c` 
 	}
 ```
 
-`spdk_sock_listen()` 在 `lib/sock/sock.c:719`，它要做的第一件事是**挑一个实现** —— 从 `g_net_impls` 这条 STAILQ（`lib/sock/sock.c:29`）里按名字找（`lib/sock/sock.c:737-753`）：没指定 `impl_name` 就用默认实现，然后 `STAILQ_FOREACH_FROM` 线性扫过去比对名字。**跟 nvmf 的 transport 注册表一模一样的套路** —— 一个链表 + 一个 register 函数 + 一个构造函数宏：
+`spdk_sock_listen()` 在 `lib/sock/sock.c:spdk_sock_listen`，它要做的第一件事是**挑一个实现** —— 从 `g_net_impls` 这条 STAILQ（`lib/sock/sock.c:g_net_impls`）里按名字找（`lib/sock/sock.c:STAILQ_FOREACH_FROM`）：没指定 `impl_name` 就用默认实现，然后 `STAILQ_FOREACH_FROM` 线性扫过去比对名字。**跟 nvmf 的 transport 注册表一模一样的套路** —— 一个链表 + 一个 register 函数 + 一个构造函数宏：
 
 ```
 // include/spdk_internal/sock_module.h:136-147（节选）
@@ -264,7 +264,7 @@ static void __attribute__((constructor)) net_impl_register_##name(void) \
 }
 ```
 
-`posix` 用的是 `SPDK_NET_IMPL_REGISTER_DEFAULT`（`module/sock/posix/posix.c:2457`），所以它是默认实现；`ssl`、`uring`、`xlio`、`error` 走普通注册。接受连接在 `nvmf_tcp_port_accept()`（`lib/nvmf/tcp.c:1533`）：
+`posix` 用的是 `SPDK_NET_IMPL_REGISTER_DEFAULT`（`module/sock/posix/posix.c:SPDK_NET_IMPL_REGISTER_DEFAULT`），所以它是默认实现；`ssl`、`uring`、`xlio`、`error` 走普通注册。接受连接在 `nvmf_tcp_port_accept()`（`lib/nvmf/tcp.c:nvmf_tcp_port_accept`）：
 
 ```
 // lib/nvmf/tcp.c:1532-1549（节选）
@@ -280,7 +280,7 @@ nvmf_tcp_port_accept(struct spdk_nvmf_tcp_port *port)
 	}
 ```
 
-`spdk_sock_accept()` 在 `lib/sock/sock.c:783`，它转手就调了 `sock->net_impl->accept(sock)` —— **又是那张方法表**。新连接最后交给 `spdk_nvmf_tgt_new_qpair()`（`lib/nvmf/nvmf.c:1459`），由它挑一个 poll group 放进去。
+`spdk_sock_accept()` 在 `lib/sock/sock.c:spdk_sock_accept`，它转手就调了 `sock->net_impl->accept(sock)` —— **又是那张方法表**。新连接最后交给 `spdk_nvmf_tgt_new_qpair()`（`lib/nvmf/nvmf.c:spdk_nvmf_tgt_new_qpair`），由它挑一个 poll group 放进去。
 
 > **到这里「TCP 传输 → socket 层」的链条就完整了**：
 > `nvmf_tcp_listen` → `spdk_sock_listen` → `spdk_net_impl::listen`（posix 或 uring）；
@@ -294,7 +294,7 @@ nvmf_tcp_port_accept(struct spdk_nvmf_tcp_port *port)
 
 ### 10.6.1 第一步：socket 收包 → PDU
 
-`nvmf_tcp_sock_process()`（`lib/nvmf/tcp.c:2604`）是一个 recv 状态机，状态在 `enum nvme_tcp_pdu_recv_state` 里：`AWAIT_PDU_READY`（拿一个空闲 PDU）、`AWAIT_PDU_CH`（读公共头）、`AWAIT_PDU_PSH`（读专属头）、`AWAIT_REQ`（头齐了，认命令）、`AWAIT_PDU_BUF`（等缓冲区）、`AWAIT_PDU_PAYLOAD`（读写数据段）。关键几行（`lib/nvmf/tcp.c:2639-2661`，节选）：
+`nvmf_tcp_sock_process()`（`lib/nvmf/tcp.c:nvmf_tcp_sock_process`）是一个 recv 状态机，状态在 `enum nvme_tcp_pdu_recv_state` 里：`AWAIT_PDU_READY`（拿一个空闲 PDU）、`AWAIT_PDU_CH`（读公共头）、`AWAIT_PDU_PSH`（读专属头）、`AWAIT_REQ`（头齐了，认命令）、`AWAIT_PDU_BUF`（等缓冲区）、`AWAIT_PDU_PAYLOAD`（读写数据段）。关键几行（节选）：
 
 ```
 // lib/nvmf/tcp.c:2639-2661（节选）
@@ -308,11 +308,11 @@ nvmf_tcp_port_accept(struct spdk_nvmf_tcp_port *port)
 						(void *)&pdu->hdr.common + pdu->ch_valid_bytes);
 ```
 
-读满公共头之后调 `nvmf_tcp_pdu_ch_handle()`（`lib/nvmf/tcp.c:2431`），再读专属头，然后 `nvmf_tcp_pdu_psh_handle()`（`lib/nvmf/tcp.c:2379`）。头都齐了，状态转到 `AWAIT_REQ`，在那里调 `nvmf_tcp_capsule_cmd_hdr_handle()`（`lib/nvmf/tcp.c:2685`）。
+读满公共头之后调 `nvmf_tcp_pdu_ch_handle()`（`lib/nvmf/tcp.c:nvmf_tcp_pdu_ch_handle`），再读专属头，然后 `nvmf_tcp_pdu_psh_handle()`（`lib/nvmf/tcp.c:nvmf_tcp_pdu_psh_handle`）。头都齐了，状态转到 `AWAIT_REQ`，在那里调 `nvmf_tcp_capsule_cmd_hdr_handle()`（`lib/nvmf/tcp.c:nvmf_tcp_capsule_cmd_hdr_handle`）。
 
 ### 10.6.2 第二步：PDU → 请求
 
-`nvmf_tcp_capsule_cmd_hdr_handle()`（`lib/nvmf/tcp.c:1897`）分配一个 `spdk_nvmf_tcp_req`，然后交给请求状态机 `nvmf_tcp_req_process()`（`lib/nvmf/tcp.c:3071`）。请求状态机的第一个状态是 `TCP_REQUEST_STATE_NEW`，**NVMe 命令就是在这里从 PDU 里抠出来的**（`lib/nvmf/tcp.c:3111-3112`）：
+`nvmf_tcp_capsule_cmd_hdr_handle()`（`lib/nvmf/tcp.c:nvmf_tcp_capsule_cmd_hdr_handle`）分配一个 `spdk_nvmf_tcp_req`，然后交给请求状态机 `nvmf_tcp_req_process()`（`lib/nvmf/tcp.c:nvmf_tcp_req_process`）。请求状态机的第一个状态是 `TCP_REQUEST_STATE_NEW`，**NVMe 命令就是在这里从 PDU 里抠出来的**：
 
 ```
 // lib/nvmf/tcp.c:3111-3112
@@ -320,11 +320,11 @@ nvmf_tcp_port_accept(struct spdk_nvmf_tcp_port *port)
 			tcp_req->cmd = tqpair->pdu_in_progress->hdr.capsule_cmd.ccsqe;
 ```
 
-**READ 命令要往 host 发数据**，所以需要先有缓冲区。缓冲区到手之后状态转成 `TCP_REQUEST_STATE_READY_TO_EXECUTE`，那里统一调 `spdk_nvmf_request_exec()`（`lib/nvmf/tcp.c:3270`）。
+**READ 命令要往 host 发数据**，所以需要先有缓冲区。缓冲区到手之后状态转成 `TCP_REQUEST_STATE_READY_TO_EXECUTE`，那里统一调 `spdk_nvmf_request_exec()`（`lib/nvmf/tcp.c:spdk_nvmf_request_exec`）。
 
 ### 10.6.3 第三步：分发到 IO 队列
 
-`spdk_nvmf_request_exec()`（`lib/nvmf/ctrlr.c:5946`）做三路分发：
+`spdk_nvmf_request_exec()`（`lib/nvmf/ctrlr.c:spdk_nvmf_request_exec`）做三路分发：
 
 ```
 // lib/nvmf/ctrlr.c:5967-5973
@@ -341,7 +341,7 @@ nvmf_tcp_port_accept(struct spdk_nvmf_tcp_port *port)
 
 ### 10.6.4 第四步：找 namespace
 
-`nvmf_ctrlr_process_io_cmd()`（`lib/nvmf/ctrlr.c:5401`）里，第一件事就是 `nvmf_ctrlr_get_ns(ctrlr, nsid)`（`lib/nvmf/ctrlr.c:5429`）：
+`nvmf_ctrlr_process_io_cmd()`（`lib/nvmf/ctrlr.c:nvmf_ctrlr_process_io_cmd`）里，第一件事就是 `nvmf_ctrlr_get_ns(ctrlr, nsid)`（`lib/nvmf/ctrlr.c:nvmf_ctrlr_get_ns`）：
 
 ```
 // lib/nvmf/nvmf_internal.h:626-633
@@ -359,7 +359,7 @@ nvmf_ctrlr_get_ns(struct spdk_nvmf_ctrlr *ctrlr, uint32_t nsid)
 
 ### 10.6.5 第五步：落到 bdev
 
-找到 ns 之后取出 bdev、desc 和 io channel（`lib/nvmf/ctrlr.c:5457-5459`），opcode 分派（`lib/nvmf/ctrlr.c:5495-5498`）里 READ 走 `nvmf_bdev_ctrlr_read_cmd()`（`lib/nvmf/ctrlr_bdev.c:428`）。它先查 LBA 越界、再查 SGL 长度，然后（`lib/nvmf/ctrlr_bdev.c:464-468`）：
+找到 ns 之后取出 bdev、desc 和 io channel（`lib/nvmf/ctrlr.c:nvmf_ctrlr_process_io_cmd`），opcode 分派（`lib/nvmf/ctrlr.c:SPDK_NVME_OPC_READ`）里 READ 走 `nvmf_bdev_ctrlr_read_cmd()`（`lib/nvmf/ctrlr_bdev.c:nvmf_bdev_ctrlr_read_cmd`）。它先查 LBA 越界、再查 SGL 长度，然后：
 
 ```
 // lib/nvmf/ctrlr_bdev.c:464-468
@@ -374,7 +374,7 @@ nvmf_ctrlr_get_ns(struct spdk_nvmf_ctrlr *ctrlr, uint32_t nsid)
 
 ### 10.6.6 第六步：完成，回到 socket
 
-bdev 完成回调是 `nvmf_bdev_ctrlr_complete_cmd()`（`lib/nvmf/ctrlr_bdev.c:71`），它把状态填进 completion，再调 `spdk_nvmf_request_complete(req)`。后者（`lib/nvmf/ctrlr.c:5795`）**不直接完成**，它把完成动作投递到 poll group 所在的线程：
+bdev 完成回调是 `nvmf_bdev_ctrlr_complete_cmd()`（`lib/nvmf/ctrlr_bdev.c:nvmf_bdev_ctrlr_complete_cmd`），它把状态填进 completion，再调 `spdk_nvmf_request_complete(req)`。后者（`lib/nvmf/ctrlr.c:spdk_nvmf_request`）**不直接完成**，它把完成动作投递到 poll group 所在的线程：
 
 ```
 // lib/nvmf/ctrlr.c:5795-5802
@@ -388,7 +388,7 @@ spdk_nvmf_request_complete(struct spdk_nvmf_request *req)
 }
 ```
 
-`_nvmf_request_complete()`（`lib/nvmf/ctrlr.c:5646`）跑在那个线程上，最后落到 `nvmf_transport_req_complete()`（`lib/nvmf/transport.c:789-792`）：
+`_nvmf_request_complete()`（`lib/nvmf/ctrlr.c:_nvmf_request_complete`）跑在那个线程上，最后落到 `nvmf_transport_req_complete()`（`lib/nvmf/transport.c:nvmf_transport_req_complete`）：
 
 ```
 // lib/nvmf/transport.c:789-792
@@ -398,28 +398,28 @@ nvmf_transport_req_complete(struct spdk_nvmf_request *req)
 }
 ```
 
-**这就是方法表里的 `req_complete`。** TCP 传输的实现是 `nvmf_tcp_req_complete()`（`lib/nvmf/tcp.c:3488`），它把请求状态机从 `EXECUTING` 推到 `EXECUTED`，然后再调一次 `nvmf_tcp_req_process()` —— **数据这时才写回 socket**。
+**这就是方法表里的 `req_complete`。** TCP 传输的实现是 `nvmf_tcp_req_complete()`（`lib/nvmf/tcp.c:nvmf_tcp_req_complete`），它把请求状态机从 `EXECUTING` 推到 `EXECUTED`，然后再调一次 `nvmf_tcp_req_process()` —— **数据这时才写回 socket**。
 
 ### 10.6.7 整条链
 
 ```
-host ──NVMe/TCP PDU──► nvmf_tcp_sock_process()       lib/nvmf/tcp.c:2604
-   ▼ nvmf_tcp_capsule_cmd_hdr_handle()                lib/nvmf/tcp.c:1897
-   ▼ nvmf_tcp_req_process()                           lib/nvmf/tcp.c:3071
-   ▼ spdk_nvmf_request_exec()                         lib/nvmf/ctrlr.c:5946
-   ▼ nvmf_ctrlr_process_io_cmd()                      lib/nvmf/ctrlr.c:5401
+host ──NVMe/TCP PDU──► nvmf_tcp_sock_process()
+   ▼ nvmf_tcp_capsule_cmd_hdr_handle()
+   ▼ nvmf_tcp_req_process()
+   ▼ spdk_nvmf_request_exec()
+   ▼ nvmf_ctrlr_process_io_cmd()
    ▼   nvmf_ctrlr_get_ns()  查 ns + 查可见性
-   ▼ nvmf_bdev_ctrlr_read_cmd()                       lib/nvmf/ctrlr_bdev.c:428
+   ▼ nvmf_bdev_ctrlr_read_cmd()
    ▼   spdk_bdev_readv_blocks_ext()
-   ▼ （bdev 层）── 完成 ──► nvmf_bdev_ctrlr_complete_cmd()  lib/nvmf/ctrlr_bdev.c:71
+   ▼ （bdev 层）── 完成 ──► nvmf_bdev_ctrlr_complete_cmd()
    ▼   spdk_nvmf_request_complete() → 投递到 poll group 线程
-   ▼ _nvmf_request_complete()                         lib/nvmf/ctrlr.c:5646
+   ▼ _nvmf_request_complete()
    ▼   nvmf_transport_req_complete() → ops->req_complete → nvmf_tcp_req_complete()
 ```
 
 ## 10.7 控制面：nvmf 的 JSON-RPC
 
-目标端的配置全靠 JSON-RPC。方法定义在 `lib/nvmf/nvmf_rpc.c`，用 `SPDK_RPC_REGISTER` 宏注册（`include/spdk/rpc.h:118-122`）：
+目标端的配置全靠 JSON-RPC。方法定义在 `lib/nvmf/nvmf_rpc.c`，用 `SPDK_RPC_REGISTER` 宏注册（`include/spdk/rpc.h:SPDK_RPC_REGISTER`）：
 
 ```
 // include/spdk/rpc.h:118-122
@@ -434,13 +434,13 @@ static void __attribute__((constructor(1000))) rpc_register_##func(void) \
 
 | 方法 | 行号 | 改的是哪一层 |
 | --- | ---: | --- |
-| `nvmf_create_target` | `lib/nvmf/nvmf_rpc.c:1857` | 建 `spdk_nvmf_tgt` |
-| `nvmf_create_transport` | `lib/nvmf/nvmf_rpc.c:2120` | 建 transport（按名字查表） |
-| `nvmf_create_subsystem` | `lib/nvmf/nvmf_rpc.c:397` | 建 subsystem（NQN） |
-| `nvmf_subsystem_add_ns` | `lib/nvmf/nvmf_rpc.c:1303` | 加 namespace |
-| `nvmf_ns_add_host` | `lib/nvmf/nvmf_rpc.c:1513` | 授权某个 host 看某个 ns |
+| `nvmf_create_target` | `lib/nvmf/nvmf_rpc.c:rpc_nvmf_create_target` | 建 `spdk_nvmf_tgt` |
+| `nvmf_create_transport` | `lib/nvmf/nvmf_rpc.c:rpc_nvmf_create_transport` | 建 transport（按名字查表） |
+| `nvmf_create_subsystem` | `lib/nvmf/nvmf_rpc.c:rpc_nvmf_create_subsystem` | 建 subsystem（NQN） |
+| `nvmf_subsystem_add_ns` | `lib/nvmf/nvmf_rpc.c:rpc_nvmf_subsystem_add_ns` | 加 namespace |
+| `nvmf_ns_add_host` | `lib/nvmf/nvmf_rpc.c:rpc_nvmf_ns_add_host` | 授权某个 host 看某个 ns |
 
-**顺序是固定的**：先 `nvmf_create_transport`，再 `nvmf_create_target`，再 `nvmf_create_subsystem`，最后 `nvmf_subsystem_add_ns`。namespace 必须挂在某个 bdev 上，没有 bdev 就没有 namespace。`nvmf_create_transport` 的实现关键就一行（`lib/nvmf/nvmf_rpc.c:2112`）：`spdk_nvmf_transport_create_async(req->trtype, &opts, ...)`。**`req->trtype` 就是传输表里那个 `name`** —— RPC 里传的字符串（`"TCP"` / `"RDMA"`）拿去 `nvmf_get_transport_ops()` 里查表。**传输没编进来就查不到**，会直接报 `Transport type '%s' unavailable.`（`lib/nvmf/transport.c:261`）。还有一组是**子系统级别的配置**，在 `module/event/subsystems/nvmf/nvmf_rpc.c` 里：`nvmf_set_max_subsystems`（`:42`）、`nvmf_set_config`（`:122`）、`nvmf_set_crdt`（`:150`）。`SPDK_RPC_STARTUP` 表示**只能在启动阶段调**，`SPDK_RPC_RUNTIME` 表示运行期也能调。
+**顺序是固定的**：先 `nvmf_create_transport`，再 `nvmf_create_target`，再 `nvmf_create_subsystem`，最后 `nvmf_subsystem_add_ns`。namespace 必须挂在某个 bdev 上，没有 bdev 就没有 namespace。`nvmf_create_transport` 的实现关键就一行（`lib/nvmf/nvmf_rpc.c:rpc_nvmf_create_transport`）：`spdk_nvmf_transport_create_async(req->trtype, &opts, ...)`。**`req->trtype` 就是传输表里那个 `name`** —— RPC 里传的字符串（`"TCP"` / `"RDMA"`）拿去 `nvmf_get_transport_ops()` 里查表。**传输没编进来就查不到**，会直接报 `Transport type '%s' unavailable.`（`lib/nvmf/transport.c:nvmf_get_transport_ops`）。还有一组是**子系统级别的配置**，在 `module/event/subsystems/nvmf/nvmf_rpc.c` 里：`nvmf_set_max_subsystems`、`nvmf_set_config`、`nvmf_set_crdt`。`SPDK_RPC_STARTUP` 表示**只能在启动阶段调**，`SPDK_RPC_RUNTIME` 表示运行期也能调。
 
 > **完整的 JSON-RPC 控制面（怎么连、怎么发、返回值长什么样）是 L6 阶段第一篇的内容。** 这一节只讲 nvmf 这条线上的方法有哪些。
 
@@ -466,9 +466,9 @@ SPDK_SUBSYSTEM_DEPEND(nvmf, accel)
 SPDK_SUBSYSTEM_DEPEND(nvmf, iobuf)
 ```
 
-**五条依赖**：`bdev`（namespace 底下就是 bdev）、`keyring`（DH-HAP 认证要查密钥）、**`sock`（TCP 传输建在 socket 抽象层上）**、`accel`、`iobuf`（请求的数据缓冲区来自 iobuf）。框架靠这些依赖排出初始化顺序：`bdev` / `sock` / `iobuf` 都得先于 `nvmf` 起来。宏本身在 `include/spdk/init.h:219-223`，展开就是一个 `__attribute__((constructor))`。
+**五条依赖**：`bdev`（namespace 底下就是 bdev）、`keyring`（DH-HAP 认证要查密钥）、**`sock`（TCP 传输建在 socket 抽象层上）**、`accel`、`iobuf`（请求的数据缓冲区来自 iobuf）。框架靠这些依赖排出初始化顺序：`bdev` / `sock` / `iobuf` 都得先于 `nvmf` 起来。宏本身在 `include/spdk/init.h:SPDK_SUBSYSTEM_REGISTER`，展开就是一个 `__attribute__((constructor))`。
 
-nvmf 子系统的 init 是 `nvmf_subsystem_init()`（`module/event/subsystems/nvmf/nvmf_tgt.c:884`），它不干活，只是把状态机踢起来；真正的活儿在 `nvmf_tgt_advance_state()`（`module/event/subsystems/nvmf/nvmf_tgt.c:756`）：
+nvmf 子系统的 init 是 `nvmf_subsystem_init()`（`module/event/subsystems/nvmf/nvmf_tgt.c:nvmf_subsystem_init`），它不干活，只是把状态机踢起来；真正的活儿在 `nvmf_tgt_advance_state()`（`module/event/subsystems/nvmf/nvmf_tgt.c:nvmf_tgt_advance_state`）：
 
 ```
 NVMF_TGT_INIT_NONE
@@ -478,7 +478,7 @@ NVMF_TGT_INIT_NONE
    ↓ NVMF_TGT_RUNNING
 ```
 
-**建 target 那一步**在 `module/event/subsystems/nvmf/nvmf_tgt.c:360`：`spdk_nvmf_tgt_create()` 加上 `nvmf_add_discovery_subsystem()`。**注意：这里只建了 target 和 discovery subsystem**，真正的 NVMe 存储 subsystem 要等 JSON-RPC 的 `nvmf_create_subsystem` 才建。
+**建 target 那一步**在 `module/event/subsystems/nvmf/nvmf_tgt.c:spdk_nvmf_tgt_create`：`spdk_nvmf_tgt_create()` 加上 `nvmf_add_discovery_subsystem()`。**注意：这里只建了 target 和 discovery subsystem**，真正的 NVMe 存储 subsystem 要等 JSON-RPC 的 `nvmf_create_subsystem` 才建。
 
 ## 10.9 本章要点回顾
 
@@ -488,7 +488,7 @@ NVMF_TGT_INIT_NONE
 4. **目标端四层**：tgt（实例）→ subsystem（NQN）→ ns（NSID + bdev），外加**横切的 qpair**（一条连接）。ns 存在 subsystem 的**数组**里，按 NSID 索引，查找 O(1)。
 5. **`struct spdk_nvmf_transport_ops` 是 transport 插件化的核心**：30 多个回调，涵盖 listen / poll / req_complete 全部生命周期。**加一个新传输 = 一张表 + 一行注册宏，核心逻辑一行不动。**
 6. **注册用构造函数宏**（`SPDK_NVMF_TRANSPORT_REGISTER` / `SPDK_NET_IMPL_REGISTER` / `SPDK_RPC_REGISTER` / `SPDK_SUBSYSTEM_REGISTER`）—— 全是同一个套路：**链接进来就自动登记**。
-7. **传输是编译期裁剪的**，不是运行期插件。`lib/nvmf/Makefile:12-48` 里 RDMA / FC / vfio-user 各有各的开关。
+7. **传输是编译期裁剪的**，不是运行期插件。`lib/nvmf/Makefile` 里 RDMA / FC / vfio-user 各有各的开关。
 8. **一次 NVMe/TCP 读请求**：两个状态机（`nvmf_tcp_sock_process` 收 PDU、`nvmf_tcp_req_process` 处理请求）→ `spdk_nvmf_request_exec` 分发 → `nvmf_ctrlr_get_ns` 查 ns 并查可见性 → `spdk_bdev_readv_blocks_ext` → 完成后经 `ops->req_complete` 写回 socket。
 
 ## 10.10 接下来

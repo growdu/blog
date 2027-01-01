@@ -262,11 +262,11 @@ ProcessUtility(PlannedStmt *pstmt,
 ProcessUtility_hook_type ProcessUtility_hook = NULL;
 ```
 
-钩子拿到的 `queryString` 是客户端发来的原始 SQL 文本，不是解析后的语法树，正好对上「使用原始的 ddl sql 走 parse 再 execute 执行」。分发点在函数体里（`src/backend/tcop/utility.c:518-525`）：装了钩子就走钩子，否则走 `standard_ProcessUtility()`。
+钩子拿到的 `queryString` 是客户端发来的原始 SQL 文本，不是解析后的语法树，正好对上「使用原始的 ddl sql 走 parse 再 execute 执行」。分发点在函数体里（`src/backend/tcop/utility.c:ProcessUtility`）：装了钩子就走钩子，否则走 `standard_ProcessUtility()`。
 
-另一条路是事件触发器：DDL 结束时触发 `EventTriggerInvoke()`（`src/backend/commands/event_trigger.c:1076`）。
+另一条路是事件触发器：DDL 结束时触发 `EventTriggerInvoke()`（`src/backend/commands/event_trigger.c:EventTriggerInvoke`）。
 
-结构化的 DDL 信息由 `EventTriggerCollectSimpleCommand()`（`src/backend/commands/event_trigger.c:1737-1747`）收进 `CollectedCommand`，解析树原文挂在 `command->parsetree` 上——订阅端拿到的是结构，不是文本。
+结构化的 DDL 信息由 `EventTriggerCollectSimpleCommand()`（`src/backend/commands/event_trigger.c:EventTriggerCollectSimpleCommand`）收进 `CollectedCommand`，解析树原文挂在 `command->parsetree` 上——订阅端拿到的是结构，不是文本。
 
 两条路的取舍很实际：
 
@@ -279,7 +279,7 @@ ProcessUtility_hook_type ProcessUtility_hook = NULL;
 
 ### 6.2 编码进 WAL——事务性消息是现成的载体
 
-捕获把 DDL 拿进了进程，下一步写进 WAL。内置逻辑复制不发送 DDL——第 1 节那张消息类型表就是证据；现成的机制是 `pg_logical_emit_message()`，WAL 记录构造在 `LogLogicalMessage()`（`src/backend/replication/logical/message.c:43`）。
+捕获把 DDL 拿进了进程，下一步写进 WAL。内置逻辑复制不发送 DDL——第 1 节那张消息类型表就是证据；现成的机制是 `pg_logical_emit_message()`，WAL 记录构造在 `LogLogicalMessage()`（`src/backend/replication/logical/message.c:LogLogicalMessage`）。
 
 关键在 `transactional` 标志——事务性消息先强制拿 xid：
 
@@ -311,9 +311,9 @@ pgoutput_message(LogicalDecodingContext *ctx, ReorderBufferTXN *txn,
 		return;
 ```
 
-最后一行值得单独说：`data->messages` 默认是 false，要靠连接参数里的 `messages` 选项显式打开（解析在 `src/backend/replication/pgoutput/pgoutput.c:367-375`）。用逻辑消息承载 DDL，订阅连接必须带这个选项，否则消息在输出插件这里就被丢了。
+最后一行值得单独说：`data->messages` 默认是 false，要靠连接参数里的 `messages` 选项显式打开（解析在 `src/backend/replication/pgoutput/pgoutput.c:parse_output_parameters`）。用逻辑消息承载 DDL，订阅连接必须带这个选项，否则消息在输出插件这里就被丢了。
 
-回调里把消息写进复制协议（`logicalrep_write_message()`，`src/backend/replication/logical/proto.c:640`）——协议里没有新的 DDL 类型，框架就是拿这个通用消息当载体，DDL 文本装在 message 字节里，prefix 标记「这是 DDL 通道」。
+回调里把消息写进复制协议（`logicalrep_write_message()`，`src/backend/replication/logical/proto.c:logicalrep_write_message`）——协议里没有新的 DDL 类型，框架就是拿这个通用消息当载体，DDL 文本装在 message 字节里，prefix 标记「这是 DDL 通道」。
 
 注意一个坑：PG 18 内置的 apply worker 收到 `LOGICAL_REP_MSG_MESSAGE` 是直接忽略的——所以「用逻辑消息承载 DDL」，订阅端的 apply 逻辑必须自己实现，不能指望内置 worker：
 
@@ -346,9 +346,9 @@ typedef struct ReorderBufferIterTXNState
 } ReorderBufferIterTXNState;
 ```
 
-归并的入口是 `ReorderBufferIterTXNInit()`（`src/backend/replication/logical/reorderbuffer.c:1285`），取数是 `ReorderBufferIterTXNNext()`（`src/backend/replication/logical/reorderbuffer.c:1413`）。
+归并的入口是 `ReorderBufferIterTXNInit()`，取数是 `ReorderBufferIterTXNNext()`（`src/backend/replication/logical/reorderbuffer.c:ReorderBufferIterTXNNext`）。
 
-真正吐数据的是 `ReorderBufferProcessTXN()`（`src/backend/replication/logical/reorderbuffer.c:2214`），头注释把职责说得很直白：
+真正吐数据的是 `ReorderBufferProcessTXN()`（`src/backend/replication/logical/reorderbuffer.c:ReorderBufferProcessTXN`），头注释把职责说得很直白：
 
 ```c
 /* src/backend/replication/logical/reorderbuffer.c:2201-2212 */
@@ -431,11 +431,11 @@ ReorderBufferQueueMessage(ReorderBuffer *rb, TransactionId xid,
 	}
 ```
 
-事务性消息打包成 change 进 `ReorderBufferQueueChange()`，排队等提交；非事务性消息走 else 分支，当场就调 `rb->message` 出去（`src/backend/replication/logical/reorderbuffer.c:906-930`）。这一个 if/else，就是「DDL 消息不能在事务中间被订阅端看到」的机制本体。
+事务性消息打包成 change 进 `ReorderBufferQueueChange()`，排队等提交；非事务性消息走 else 分支，当场就调 `rb->message` 出去（`reorderbuffer.c:ReorderBufferQueueMessage`）。这一个 if/else，就是「DDL 消息不能在事务中间被订阅端看到」的机制本体。
 
-`ReorderBufferProcessTXN()` 先 begin、再逐条 change、最后 commit：begin 在 `src/backend/replication/logical/reorderbuffer.c:2261-2269`，commit 在 `src/backend/replication/logical/reorderbuffer.c:2660`。
+`ReorderBufferProcessTXN()` 先 begin、再逐条 change、最后 commit：begin 在 `ReorderBufferProcessTXN()`，commit 在 `src/backend/replication/logical/reorderbuffer.c:ReorderBufferProcessTXN`。
 
-关键点：`rb->begin` / `rb->commit` 是输出插件的回调，由插件自己决定发什么——回调表 `OutputPluginCallbacks` 定义在 `src/include/replication/output_plugin.h:216`，`LogicalDecodingContext` 本身定义在 `src/include/replication/logical.h:33`。
+关键点：`rb->begin` / `rb->commit` 是输出插件的回调，由插件自己决定发什么——回调表 `OutputPluginCallbacks` 定义在 `output_plugin.h:OutputPluginCallbacks`，`LogicalDecodingContext` 本身定义在 `logical.h:LogicalDecodingContext`。
 
 也就是说，「事务边界」不是 ReorderBuffer 强加的，是输出插件通过 begin/commit 回调自己表达的。框架要保证「DDL 不在事务中间被看到」，就得让 DDL 消息走事务性路径，被这对回调裹在中间。
 
@@ -456,7 +456,7 @@ ReorderBufferQueueMessage(ReorderBuffer *rb, TransactionId xid,
 	}
 ```
 
-非事务性消息在订阅端落地时没有任何事务上下文，失败时连回滚的机会都没有，所以 DDL 复制必须用事务性消息。解码侧的对应入口是 `logicalmsg_decode()`（`src/backend/replication/logical/decode.c:585`）：
+非事务性消息在订阅端落地时没有任何事务上下文，失败时连回滚的机会都没有，所以 DDL 复制必须用事务性消息。解码侧的对应入口是 `logicalmsg_decode()`（`src/backend/replication/logical/decode.c:logicalmsg_decode`）：
 
 ```c
 /* src/backend/replication/logical/decode.c:611-617 */
@@ -469,7 +469,7 @@ ReorderBufferQueueMessage(ReorderBuffer *rb, TransactionId xid,
 		return;
 ```
 
-事务性消息要参与快照构建，非事务性消息要求解码器已经到达 `SNAPBUILD_CONSISTENT` 状态。更早还有一道闸门：消息的 dbId 与槽的 database 不符、或 origin 被过滤时，在 `src/backend/replication/logical/decode.c:607-609` 就返回了。
+事务性消息要参与快照构建，非事务性消息要求解码器已经到达 `SNAPBUILD_CONSISTENT` 状态。更早还有一道闸门：消息的 dbId 与槽的 database 不符、或 origin 被过滤时，在 `src/backend/replication/logical/decode.c:logicalmsg_decode` 就返回了。
 
 ### 6.5 重放——语法树列表与事务粒度
 
@@ -490,7 +490,7 @@ pg_parse_query(const char *query_string)
 	raw_parsetree_list = raw_parser(query_string, RAW_PARSE_DEFAULT);
 ```
 
-返回类型是 `List` 而不是单棵树——一条多语句的 DDL 文本解析出来就是一组语法树，事务边界在哪划，框架自己定。参照对象是 `exec_simple_query()`（`src/backend/tcop/postgres.c:1012`），它对多语句字符串的处理值得细看：
+返回类型是 `List` 而不是单棵树——一条多语句的 DDL 文本解析出来就是一组语法树，事务边界在哪划，框架自己定。参照对象是 `exec_simple_query()`（`src/backend/tcop/postgres.c:exec_simple_query`），它对多语句字符串的处理值得细看：
 
 ```c
 /* src/backend/tcop/postgres.c:1082-1090 */
@@ -511,7 +511,7 @@ pg_parse_query(const char *query_string)
 
 ## 7. 幂等：对象已存在怎么办
 
-订阅端重放 DDL，最常见的失败是「对象已经存在」。初稿没有展开这一层，但它是框架必须处理的。先看 PG 18 自己在建表时的处理——`heap_create_with_catalog()`（`src/backend/catalog/heap.c:1432`）在真正建表之前会先查一遍：
+订阅端重放 DDL，最常见的失败是「对象已经存在」。初稿没有展开这一层，但它是框架必须处理的。先看 PG 18 自己在建表时的处理——`heap_create_with_catalog()`（`src/backend/catalog/heap.c:heap_create_with_catalog`）在真正建表之前会先查一遍：
 
 ```c
 /* src/backend/catalog/heap.c:1486-1490 */
@@ -522,7 +522,7 @@ pg_parse_query(const char *query_string)
 				 errmsg("relation \"%s\" already exists", relname)));
 ```
 
-PG 自己不会「幂等地跳过」一个已存在的表——它直接报错。`CREATE TABLE` 用的是 `ERRCODE_DUPLICATE_TABLE`（SQLSTATE 42P07）；连带的类型名冲突走另一个分支，报 `ERRCODE_DUPLICATE_OBJECT`（`src/backend/catalog/heap.c:1504-1506`）。
+PG 自己不会「幂等地跳过」一个已存在的表——它直接报错。`CREATE TABLE` 用的是 `ERRCODE_DUPLICATE_TABLE`（SQLSTATE 42P07）；连带的类型名冲突走另一个分支，报 `ERRCODE_DUPLICATE_OBJECT`（`src/backend/catalog/heap.c:heap_create_with_catalog`）。
 
 这意味着幂等必须由 DDL 回放框架自己实现。有三条路。
 
@@ -534,7 +534,7 @@ PG 自己不会「幂等地跳过」一个已存在的表——它直接报错�
 
 执行 DDL，捕获 PG 抛出的错误码，把它翻译成「对象已存在 → 跳过」。这条路比路线 A 健壮得多——错误码是 PG 自己维护的语义契约，比自己重写一遍存在性判定可靠。
 
-但它有个前提：这个判定只能在 SQL 层做。`pg_parse_query()`（`src/backend/tcop/postgres.c:604`）+ 执行是 PG 原生的执行路径，错误码是标准的 SQLSTATE，跨方言也还好映射。
+但它有个前提：这个判定只能在 SQL 层做。`pg_parse_query()`（`src/backend/tcop/postgres.c:pg_parse_query`）+ 执行是 PG 原生的执行路径，错误码是标准的 SQLSTATE，跨方言也还好映射。
 
 ### 7.3 路线 C：把目标状态而不是动作传过去
 
@@ -570,7 +570,7 @@ DDL replay 失败了怎么办？涉及三个层面。
 
 ### 8.1 第一层：WAL 的原子性
 
-事务性 DDL 消息随源库事务一起提交或回滚——`LogLogicalMessage()` 在 `transactional = true` 时强制分配 xid，6.2 节引过原文（`src/backend/replication/logical/message.c:49-56`）。源端回滚，DDL 消息也从 WAL 里消失，订阅端永远不会看到一条「源端已回滚」的 DDL。
+事务性 DDL 消息随源库事务一起提交或回滚——`LogLogicalMessage()` 在 `transactional = true` 时强制分配 xid，6.2 节引过原文（`src/backend/replication/logical/message.c:LogLogicalMessage`）。源端回滚，DDL 消息也从 WAL 里消失，订阅端永远不会看到一条「源端已回滚」的 DDL。
 
 ### 8.2 第二层：订阅端事务的原子性
 
@@ -611,7 +611,7 @@ DDL replay 失败了怎么办？涉及三个层面。
 						action != LOGICAL_REP_MSG_TYPE);
 ```
 
-`handle_streamed_transaction()` 的头注释（`src/backend/replication/logical/worker.c:546-549`）说得更直接：RELATION / TYPE 由 leader apply worker 和 parallel apply worker 都处理。
+`handle_streamed_transaction()` 的头注释（`src/backend/replication/logical/worker.c:handle_streamed_transaction`）说得更直接：RELATION / TYPE 由 leader apply worker 和 parallel apply worker 都处理。
 
 DDL 消息在语义上和这两类是同一族——都改元数据，都不能只交给并行 worker。框架实现 DDL replay 时必须把 DDL 消息排除在并行 apply 之外，否则 leader 和并行 worker 同时改 schema，是竞态。
 
@@ -638,7 +638,7 @@ CREATE TABLE t(id int primary key);
 CREATE TABLE t(id int primary key);
 ```
 
-预期报错 `ERROR: relation "t" already exists`，SQLSTATE `42P07`（`ERRCODE_DUPLICATE_TABLE`，源码在 `src/backend/catalog/heap.c:1489`）。这验证了路线 B 依赖的「PG 自己会抛可识别的错误码」。
+预期报错 `ERROR: relation "t" already exists`，SQLSTATE `42P07`（`ERRCODE_DUPLICATE_TABLE`，源码在 `src/backend/catalog/heap.c:heap_create_with_catalog`）。这验证了路线 B 依赖的「PG 自己会抛可识别的错误码」。
 
 ### 验证三：事务内 DDL 消息与 DML 的顺序
 
@@ -683,21 +683,21 @@ commit 748
 
 按 PG 18 的积木，一个最小可用的实现需要：
 
-1. 捕获端：`ProcessUtility_hook`（`src/backend/tcop/utility.c:70`）拿原始 SQL；
-2. 编码端：自写输出插件，把 DDL 文本包成 `REORDER_BUFFER_CHANGE_MESSAGE`（`src/include/replication/reorderbuffer.h:55`）类型的 change，`transactional = true`；
+1. 捕获端：`ProcessUtility_hook`（`src/backend/tcop/utility.c:ProcessUtility_hook`）拿原始 SQL；
+2. 编码端：自写输出插件，把 DDL 文本包成 `REORDER_BUFFER_CHANGE_MESSAGE`（`src/include/replication/reorderbuffer.h:REORDER_BUFFER_CHANGE_MESSAGE`）类型的 change，`transactional = true`；
 3. 解码端：`rb->message` 回调里收到 DDL 文本；
-4. 传输端：`logicalrep_write_message()`（`src/backend/replication/logical/proto.c:640`）的协议格式，订阅连接带 `messages` 选项——订阅端的 apply 必须自己实现，内置 worker 忽略 `LOGICAL_REP_MSG_MESSAGE`（`src/backend/replication/logical/worker.c:3457-3464`）；
-5. 重放端：`pg_parse_query()`（`src/backend/tcop/postgres.c:604`）+ 执行，整条 DDL 包在一个事务里，语句级 SAVEPOINT；
+4. 传输端：`logicalrep_write_message()`（`src/backend/replication/logical/proto.c:logicalrep_write_message`）的协议格式，订阅连接带 `messages` 选项——订阅端的 apply 必须自己实现，内置 worker 忽略 `LOGICAL_REP_MSG_MESSAGE`（`src/backend/replication/logical/worker.c:apply_dispatch`）；
+5. 重放端：`pg_parse_query()`（`src/backend/tcop/postgres.c:pg_parse_query`）+ 执行，整条 DDL 包在一个事务里，语句级 SAVEPOINT；
 6. 幂等：捕获 `ERRCODE_DUPLICATE_TABLE` 映射为「已存在 → 跳过」；
-7. 顺序约束：DDL 消息必须走 leader apply worker，不能只交给并行 worker（参照 `LOGICAL_REP_MSG_RELATION` 的处理，`src/backend/replication/logical/worker.c:546-549`）。
+7. 顺序约束：DDL 消息必须走 leader apply worker，不能只交给并行 worker（参照 `LOGICAL_REP_MSG_RELATION` 的处理，`src/backend/replication/logical/worker.c:handle_streamed_transaction`）。
 
 ## 11. 坑与校验清单
 
-坑一：以为 `LOGICAL_REP_MSG_MESSAGE` 能直接用。PG 18 内置 apply worker 明确忽略它（`src/backend/replication/logical/worker.c:3457-3464`）。要用它承载 DDL，订阅端必须自己写 apply 逻辑。
+坑一：以为 `LOGICAL_REP_MSG_MESSAGE` 能直接用。PG 18 内置 apply worker 明确忽略它（`src/backend/replication/logical/worker.c:apply_dispatch`）。要用它承载 DDL，订阅端必须自己写 apply 逻辑。
 
-坑二：忘了打开 `messages` 选项。`data->messages` 默认 false（`src/backend/replication/pgoutput/pgoutput.c:1729-1730`），没打开的话消息在输出插件处就被丢掉，订阅端什么都收不到。
+坑二：忘了打开 `messages` 选项。`data->messages` 默认 false（`src/backend/replication/pgoutput/pgoutput.c:pgoutput_message`），没打开的话消息在输出插件处就被丢掉，订阅端什么都收不到。
 
-坑三：用非事务性消息传 DDL。非事务性消息没有 BEGIN/COMMIT 包裹（`src/backend/replication/pgoutput/pgoutput.c:1743-1749`），在订阅端脱离事务上下文。DDL 必须用事务性消息。
+坑三：用非事务性消息传 DDL。非事务性消息没有 BEGIN/COMMIT 包裹（`src/backend/replication/pgoutput/pgoutput.c:pgoutput_message`），在订阅端脱离事务上下文。DDL 必须用事务性消息。
 
 坑四：把 DDL 消息只交给并行 apply worker。DDL 改的是元数据，必须和 `LOGICAL_REP_MSG_RELATION` 一样由 leader 处理，否则 leader 和并行 worker 抢同一张表的 schema。
 
@@ -737,13 +737,13 @@ WHERE table_name = 't' ORDER BY ordinal_position;
 
 | 框架约束 | PG 18 的落点 |
 | --- | --- |
-| 捕获原始 DDL | `ProcessUtility_hook`（`src/backend/tcop/utility.c:70`） |
-| DDL 随事务提交/回滚 | `LogLogicalMessage()` 的 `transactional` 标志（`src/backend/replication/logical/message.c:49-56`） |
-| 事务内 DDL 与 DML 的顺序 | `ReorderBufferProcessTXN()` 的 k 路归并（`src/backend/replication/logical/reorderbuffer.c:2214`） |
-| DDL 不在事务中间被看到 | `ReorderBufferQueueMessage()` 的事务性分叉（`src/backend/replication/logical/reorderbuffer.c:873`） |
-| 对象已存在的幂等 | PG 自己的 `ERRCODE_DUPLICATE_TABLE`（`src/backend/catalog/heap.c:1489`） |
-| 重放的事务粒度 | `pg_parse_query` 的语法树列表 + 框架自控边界（`src/backend/tcop/postgres.c:604`） |
-| DDL 失败时的行为 | 参照 `LOGICAL_REP_MSG_RELATION` 的 leader 处理（`src/backend/replication/logical/worker.c:546-549`） |
+| 捕获原始 DDL | `ProcessUtility_hook`（`src/backend/tcop/utility.c:ProcessUtility_hook`） |
+| DDL 随事务提交/回滚 | `LogLogicalMessage()` 的 `transactional` 标志（`src/backend/replication/logical/message.c:LogLogicalMessage`） |
+| 事务内 DDL 与 DML 的顺序 | `ReorderBufferProcessTXN()` 的 k 路归并（`src/backend/replication/logical/reorderbuffer.c:ReorderBufferProcessTXN`） |
+| DDL 不在事务中间被看到 | `ReorderBufferQueueMessage()` 的事务性分叉（`src/backend/replication/logical/reorderbuffer.c:ReorderBufferQueueMessage`） |
+| 对象已存在的幂等 | PG 自己的 `ERRCODE_DUPLICATE_TABLE`（`src/backend/catalog/heap.c:heap_create_with_catalog`） |
+| 重放的事务粒度 | `pg_parse_query` 的语法树列表 + 框架自控边界（`src/backend/tcop/postgres.c:pg_parse_query`） |
+| DDL 失败时的行为 | 参照 `LOGICAL_REP_MSG_RELATION` 的 leader 处理（`src/backend/replication/logical/worker.c:handle_streamed_transaction`） |
 
 三处最容易被低估的地方，正文都已展开：顺序保证免费的前提是走 ReorderBuffer，绕开它自建队列，顺序就得自己排；幂等强度取决于事务边界的粒度，「已存在 → 跳过」要配整条一个事务才成立；DDL 消息必须由 leader 处理，漏了会让 leader 与并行 worker 抢 schema。
 

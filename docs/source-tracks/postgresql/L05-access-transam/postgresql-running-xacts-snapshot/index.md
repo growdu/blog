@@ -136,7 +136,7 @@ tuple_xid ≥ xmax：
 
 ### 3.1 `xl_running_xacts` 定义
 
-源码 `src/include/storage/standbydefs.h:47`：
+源码 `src/include/storage/standbydefs.h:xl_running_xacts`：
 
 ```c
 typedef struct xl_running_xacts
@@ -168,9 +168,9 @@ flowchart TB
 ### 3.2 `nextXid` / `oldestRunningXid` 的语义
 
 | 字段 | 含义 |
-|---|---|
+| --- | --- |
 | `nextXid` | TransamVariables->nextXid（未来分配的 xid） |
-| `oldestRunningXid` | procArray 里最小的 xid（正在跑的最早 xid）|
+| `oldestRunningXid` | procArray 里最小的 xid（正在跑的最早 xid） |
 | `latestCompletedXid` | 已完成的最晚 xid（用于设置 xmax） |
 
 ### 3.3 `xids` 数组的组成
@@ -194,7 +194,7 @@ recptr = XLogInsert(RM_STANDBY_ID, XLOG_RUNNING_XACTS);
 
 ### 4.1 `LogStandbySnapshot` 触发点
 
-源码 `src/backend/storage/ipc/standby.c:1282`：
+源码 `src/backend/storage/ipc/standby.c:LogStandbySnapshot`：
 
 ```c
 XLogRecPtr LogStandbySnapshot(void)
@@ -250,9 +250,9 @@ root((LogStandbySnapshot 触发点))
 源码中实际调用点（`grep LogStandbySnapshot`）：
 
 | 调用方 | 路径 | 频率 |
-|---|---|---|
-| **Checkpointer** | `CheckpointerMain → LogStandbySnapshot` | 每次 checkpoint（默认 5 min）|
-| **BgWriter** | `BackgroundWriterMain → LogStandbySnapshot` | bgwriter_delay（默认 100 ms）|
+| --- | --- | --- |
+| **Checkpointer** | `CheckpointerMain → LogStandbySnapshot` | 每次 checkpoint（默认 5 min） |
+| **BgWriter** | `BackgroundWriterMain → LogStandbySnapshot` | bgwriter_delay（默认 100 ms） |
 | **SnapBuild** | `SnapBuildWaitSnapshot → LogStandbySnapshot` | 等到目标 cutoff 强制写 |
 | **SnapBuildSerialize** | `SnapBuildSerialize → LogStandbySnapshot` | 进入 CONSISTENT 状态后 |
 | **SnapBuildExport** | `SnapBuildExportSnapshot → LogStandbySnapshot` | 导出 snapshot 时 |
@@ -300,7 +300,7 @@ flowchart TB
 
 ### 5.1 函数入口
 
-源码 `src/backend/storage/ipc/procarray.c:2689`：
+源码 `src/backend/storage/ipc/procarray.c:GetRunningTransactionData`：
 
 ```c
 RunningTransactions GetRunningTransactionData(void)
@@ -366,7 +366,7 @@ flowchart TB
     style D fill:#fef3c7,stroke:#d97706
 ```
 
-**关键代码**（procarray.c:2780+）：
+**关键代码**（`procarray.c:GetRunningTransactionData`）：
 
 ```c
 /* 1. 初始化 */
@@ -402,7 +402,7 @@ for (index = 0; index < arrayP->numProcs; index++)
 
 ### 5.5 结果填到 `xl_running_xacts`
 
-源码 `LogCurrentRunningXacts`（standby.c:1353）：
+源码 `LogCurrentRunningXacts`（`standby.c:LogCurrentRunningXacts`）：
 
 ```c
 xl_running_xacts xlrec;
@@ -487,7 +487,7 @@ typedef struct SnapBuild
 
 ### 7.1 函数入口
 
-源码 `src/backend/replication/logical/snapbuild.c:1136`：
+源码 `src/backend/replication/logical/snapbuild.c:SnapBuildCommitTxn`：
 
 ```c
 void
@@ -526,7 +526,7 @@ SnapBuildProcessRunningXacts(SnapBuild *builder, XLogRecPtr lsn,
 
 ### 7.2 `SnapBuildFindSnapshot` 的 3 个分支
 
-源码 `snapbuild.c:1238-1430` 是 4 个 `if/else if` 分支，对应状态机：
+源码 `snapbuild.c:SnapBuildFindSnapshot` 是 4 个 `if/else if` 分支，对应状态机：
 
 ```mermaid
 flowchart TB
@@ -634,7 +634,7 @@ SnapBuildPurgeOlderTxn(SnapBuild *builder)
 
 ### 8.1 重要事实：`SnapBuild.xip` 不是 running xid，是**已提交的 catalog-modifying xid**
 
-源码 `snapbuild.c:31` 的注释明确说：
+源码 `snapbuild.c` 的注释明确说：
 
 ```c
 /*
@@ -657,7 +657,7 @@ flowchart TB
 
 ### 8.2 `xip` 何时被加入：`SnapBuildCommitTxn`
 
-源码 `snapbuild.c:940`：
+源码 `snapbuild.c:SnapBuildPurgeOlderTxn`：
 
 ```c
 void SnapBuildCommitTxn(SnapBuild *builder, XLogRecPtr lsn, TransactionId xid,
@@ -737,7 +737,7 @@ flowchart TB
     style C fill:#fce7f3,stroke:#be185d
 ```
 
-**路径 1: SnapBuildCommitTxn**（snapbuild.c:1055-1059）：
+**路径 1: SnapBuildCommitTxn**（`snapbuild.c:SnapBuildCommitTxn`）：
 
 ```c
 if (needs_timetravel &&
@@ -751,7 +751,7 @@ if (needs_timetravel &&
 
 > 关键：**`xmax` 只在 catalog-modifying xact commit 时推进**，其他 commit 不会动它。
 
-**路径 2: 状态机转移**（snapbuild.c:1301, 1405 等）：
+**路径 2: 状态机转移**（`snapbuild.c:SnapBuildFindSnapshot`, 1405 等）：
 
 ```c
 /* START → BUILDING_SNAPSHOT */
@@ -767,7 +767,7 @@ builder->next_phase_at = running->nextXid;
 
 ### 9.2 注释里的"奇怪"事实
 
-源码 `snapbuild.c:1163`：
+源码 `snapbuild.c:SnapBuildXidHasCatalogChanges`：
 
 ```c
 /*
@@ -810,7 +810,7 @@ gantt
 
 ### 10.1 序列化入口
 
-源码 `snapbuild.c:1470`：
+源码 `snapbuild.c:SnapBuildWaitSnapshot`：
 
 ```c
 static void
@@ -895,7 +895,7 @@ sequenceDiagram
 
 ### 11.2 `SnapBuildGetSnapshot` 返回给 decoder
 
-源码 `snapbuild.c:380`：
+源码 `snapbuild.c:SnapBuildBuildSnapshot`：
 
 ```c
 Snapshot SnapBuildGetSnapshot(SnapBuild *builder)
@@ -920,7 +920,7 @@ Snapshot SnapBuildGetSnapshot(SnapBuild *builder)
 
 ### 11.3 `GetTupleVisibility`：用 snapshot 判断 tuple 可见
 
-源码 `decode.c:GetTupleVisibility`：
+源码（openGauss 的 `decode.c`；PG 里对应 `src/backend/replication/logical/snapbuild.c:SnapBuildXactNeedsSkip`）：
 
 ```c
 XLogRecPtr GetTupleVisibility(LogicalDecodingContext *ctx, ...,
@@ -983,7 +983,7 @@ while (HeapTupleIsValid(tup = systable_getnext(scan)))
 
 ### 12.1 桥接点：`ReorderBufferSetBaseSnapshot` 挂载 base_snapshot
 
-源码 `reorderbuffer.c:3310`：
+源码 `reorderbuffer.c:ReorderBufferCleanupAbortedTupleCids`：
 
 ```c
 void
@@ -1019,7 +1019,7 @@ ReorderBufferSetBaseSnapshot(ReorderBuffer *rb, TransactionId xid,
 - **只在事务"第一条变更"那一次挂**——后续变更**不会**重新挂载。
 - 挂载时**把这个事务插入 `txns_by_base_snapshot_lsn` dlist 尾部**——`AssertTXNLsnOrder` 强制保证 dlist 严格按 `base_snapshot_lsn` 升序，所以"最早的"事务永远在头部。
 
-调用方有两处，源码 `src/backend/replication/logical/snapbuild.c:716`（事务的第一条变更，`SnapBuildProcessChange`）与 `src/backend/replication/logical/snapbuild.c:1126`（`SnapBuildCommitTxn` 里建出第一个快照时）：
+调用方有两处，源码 `src/backend/replication/logical/snapbuild.c:SnapBuildProcessChange`（事务的第一条变更，`SnapBuildProcessChange`）与 `src/backend/replication/logical/snapbuild.c:SnapBuildCommitTxn`（`SnapBuildCommitTxn` 里建出第一个快照时）：
 
 ```c
 /* src/backend/replication/logical/snapbuild.c:701-718（节选，注释有合并） */
@@ -1065,7 +1065,7 @@ sequenceDiagram
 
 为什么是"第一条变更"那个 LSN？**因为 output plugin 在解码 tuple 时要做 catalog lookup，而 catalog 在 `xmin`/`xmax` 之间是稳定的**。事务的 N 条变更 LSN 全部落在 `xmin ≤ LSN_i < xmax` 这个区间里，**任何一个 LSN 看到的 catalog 都一样**——所以挂哪个 LSN 都行，但选最早最自然。
 
-源码 `SnapBuildBuildSnapshot`（snapbuild.c:360-432）在 `ReorderBufferSetBaseSnapshot` 之前被调过一次，把 `builder->xmin / xmax / xip` 打包成 `SnapshotData`：
+源码 `SnapBuildBuildSnapshot`（`snapbuild.c:SnapBuildBuildSnapshot`）在 `ReorderBufferSetBaseSnapshot` 之前被调过一次，把 `builder->xmin / xmax / xip` 打包成 `SnapshotData`：
 
 ```c
 snapshot->xmin = builder->xmin;
@@ -1092,7 +1092,7 @@ flowchart LR
 
 ### 12.3 `txn->base_snapshot == NULL`：决定"能不能发"的最关键判定
 
-**发送路径** `reorderbuffer.c:2848`：
+**发送路径** `reorderbuffer.c:ReorderBufferReplay`：
 
 ```c
 if (txn->base_snapshot == NULL)
@@ -1151,7 +1151,7 @@ flowchart LR
 
 ### 12.5 `ReorderBufferGetOldestXmin`：从 dlist 头取 xmin，反控 slot.catalog_xmin
 
-源码 `reorderbuffer.c:1077`：
+源码 `reorderbuffer.c:ReorderBufferGetOldestXmin`：
 
 ```c
 TransactionId
@@ -1170,7 +1170,7 @@ ReorderBufferGetOldestXmin(ReorderBuffer *rb)
 }
 ```
 
-调用方 `SnapBuildProcessRunningXacts`（snapbuild.c:1136，第七节）：
+调用方 `SnapBuildProcessRunningXacts`（`snapbuild.c:SnapBuildProcessRunningXacts`，第七节）：
 
 ```c
 xmin = ReorderBufferGetOldestXmin(builder->reorder);
@@ -1203,7 +1203,7 @@ flowchart TB
 
 ### 12.6 `ReorderBufferCopySnap`：把 base_snapshot + subxact 拼成 snapshot_now
 
-事务 commit 时，**output plugin 拿到的不是 `base_snapshot`，而是一个 "私有拷贝 + 事务自己的 subxact 拼到 subxip[]" 的版本**。源码 `reorderbuffer.c:1908`：
+事务 commit 时，**output plugin 拿到的不是 `base_snapshot`，而是一个 "私有拷贝 + 事务自己的 subxact 拼到 subxip[]" 的版本**。源码 `reorderbuffer.c:ReorderBufferCopySnap`：
 
 ```c
 static Snapshot
@@ -1271,7 +1271,7 @@ flowchart TB
 
 ### 12.7 `ReorderBufferProcessTXN` 的 4 个入口分支
 
-`ReorderBufferProcessTXN(rb, txn, ...)`（reorderbuffer.c:2210）是事务变更的"实际发送"函数。它有 3 个调用方：
+`ReorderBufferProcessTXN(rb, txn, ...)`（`reorderbuffer.c:ReorderBufferProcessTXN`）是事务变更的"实际发送"函数。它有 3 个调用方：
 
 ```mermaid
 flowchart TB
@@ -1296,9 +1296,9 @@ flowchart TB
 
 ### 12.8 streaming 模式：txn->snapshot_now 的复用与刷新
 
-streaming 模式（`reorderbuffer.c:4350+`）下，事务不会等 commit 才发，而是**按 `reorderbuffer.c:stream_changes` 阈值分批发**。**关键**：每批发的 snapshot 不能重新构造，而是**复用上一批的 `txn->snapshot_now`**，仅在"出现了新 subxact"时调 `ReorderBufferCopySnap` 增量更新。
+streaming 模式（`reorderbuffer.c:ReorderBufferCopySnap`）下，事务不会等 commit 才发，而是**按 `src/backend/replication/logical/reorderbuffer.c:ReorderBufferStreamTXN` 阈值分批发**。**关键**：每批发的 snapshot 不能重新构造，而是**复用上一批的 `txn->snapshot_now`**，仅在"出现了新 subxact"时调 `ReorderBufferCopySnap` 增量更新。
 
-源码 `reorderbuffer.c:4350`：
+源码 `reorderbuffer.c:ReorderBufferSerializeChange`：
 
 ```c
 if (!rbtxn_is_streamed(txn))
@@ -1361,7 +1361,7 @@ sequenceDiagram
 
 ### 12.9 abort 路径：只清变更，不动 snapshot 太久
 
-`ReorderBufferAbort`（reorderbuffer.c:1825 起）不会走 `ReorderBufferReplay`——它只做两件事：
+`ReorderBufferAbort`（`reorderbuffer.c:ReorderBufferCheckAndTruncateAbortedTXN` 起）不会走 `ReorderBufferReplay`——它只做两件事：
 
 ```c
 txn->txn_flags |= RBTXN_IS_ABORTED;
@@ -1369,7 +1369,7 @@ txn->txn_flags |= RBTXN_IS_ABORTED;
 ReorderBufferCleanupTXN(rb, txn);
 ```
 
-`ReorderBufferCleanupTXN`（reorderbuffer.c:1594+）会：
+`ReorderBufferCleanupTXN`（`reorderbuffer.c:ReorderBufferCleanupTXN`）会：
 
 - 把 txn 从 `txns_by_base_snapshot_lsn` dlist 移除。
 - `SnapBuildSnapDecRefcount(txn->base_snapshot)` 减 refcount。
@@ -1521,27 +1521,27 @@ typedef struct xl_running_xacts {
 ## 十四、源码引用索引
 
 **xl_running_xacts 定义**：
-- `src/include/storage/standbydefs.h:47` — `xl_running_xacts` struct
-- `src/include/storage/standbydefs.h:39` — `xl_standby_lock`
+- `src/include/storage/standbydefs.h:xl_running_xacts` — `xl_running_xacts` struct
+- `src/include/storage/standbydefs.h:xl_standby_locks` — `xl_standby_lock`
 
 **LogStandbySnapshot**：
-- `src/backend/storage/ipc/standby.c:1282` — `LogStandbySnapshot`
-- `src/backend/storage/ipc/standby.c:1353` — `LogCurrentRunningXacts`
-- `src/backend/storage/ipc/standby.c:1455` — `LogAccessExclusiveLocks`
-- `src/backend/storage/ipc/procarray.c:2689` — `GetRunningTransactionData`
-- `src/backend/storage/ipc/procarray.c:2658` — `GetOldestXmin` (相关)
-- `src/backend/storage/ipc/procarray.c:1547` — `GetRunningTransactionLocks`
+- `src/backend/storage/ipc/standby.c:LogStandbySnapshot` — `LogStandbySnapshot`
+- `src/backend/storage/ipc/standby.c:LogCurrentRunningXacts` — `LogCurrentRunningXacts`
+- `src/backend/storage/ipc/standby.c:LogAccessExclusiveLocks` — `LogAccessExclusiveLocks`
+- `src/backend/storage/ipc/procarray.c:GetRunningTransactionData` — `GetRunningTransactionData`
+- `src/backend/storage/ipc/procarray.c:ProcArrayInstallRestoredXmin` — `GetOldestXmin` (相关)
+- `src/backend/storage/ipc/procarray.c:TransactionIdIsInProgress` — `GetRunningTransactionLocks`
 
 **SnapBuild 主逻辑**：
-- `src/backend/replication/logical/snapbuild.c:1136` — `SnapBuildProcessRunningXacts`
-- `src/backend/replication/logical/snapbuild.c:1238` — `SnapBuildFindSnapshot`
-- `src/backend/replication/logical/snapbuild.c:1435` — `SnapBuildWaitSnapshot`
-- `src/backend/replication/logical/snapbuild.c:940` — `SnapBuildCommitTxn`
-- `src/backend/replication/logical/snapbuild.c:1470` — `SnapBuildSerialize`
-- `src/backend/replication/logical/snapbuild.c:380` — `SnapBuildGetSnapshot`
-- `src/backend/replication/logical/snapbuild.c:282` — `SnapBuildRestore`
-- `src/backend/replication/logical/snapbuild.c:177` — `SnapBuildAddCommittedTxn`
-- `src/backend/replication/logical/snapbuild.c:267` — `SnapBuildPurgeOlderTxn`
+- `src/backend/replication/logical/snapbuild.c:SnapBuildProcessRunningXacts` — `SnapBuildProcessRunningXacts`
+- `SnapBuildProcessRunningXacts()` — `SnapBuildFindSnapshot`
+- `src/backend/replication/logical/snapbuild.c:SnapBuildFindSnapshot` — `SnapBuildWaitSnapshot`
+- `src/backend/replication/logical/snapbuild.c:SnapBuildCommitTxn` — `SnapBuildCommitTxn`
+- `src/backend/replication/logical/snapbuild.c:SnapBuildSerialize` — `SnapBuildSerialize`
+- `src/backend/replication/logical/snapbuild.c:SnapBuildBuildSnapshot` — `SnapBuildGetSnapshot`
+- `src/backend/replication/logical/snapbuild.c:SnapBuildGetTwoPhaseAt` — `SnapBuildRestore`
+- `src/backend/replication/logical/snapbuild.c` — `SnapBuildAddCommittedTxn`
+- `src/backend/replication/logical/snapbuild.c:SnapBuildPurgeOlderTxn` — `SnapBuildPurgeOlderTxn`
 
 **Snapshot 内部**：
 - `src/include/utils/snapshot.h` — `SnapshotData`
@@ -1549,15 +1549,15 @@ typedef struct xl_running_xacts {
 - `src/backend/access/heap/heapam_visibility.c` — `HeapTupleSatisfiesMVCC`
 
 **ReorderBuffer 视角**（第十二节新增）：
-- `src/backend/replication/logical/reorderbuffer.c:1077` — `ReorderBufferGetOldestXmin`（dlist 头取 xmin）
-- `src/backend/replication/logical/reorderbuffer.c:1082` — `txn->base_snapshot->xmin` 取值
-- `src/backend/replication/logical/reorderbuffer.c:1908` — `ReorderBufferCopySnap`（base_snapshot + subxact 拼 snapshot_now）
-- `src/backend/replication/logical/reorderbuffer.c:2813` — `ReorderBufferReplay`（commit 路径入口）
-- `src/backend/replication/logical/reorderbuffer.c:2848` — `txn->base_snapshot == NULL` 判定
-- `src/backend/replication/logical/reorderbuffer.c:3310` — `ReorderBufferSetBaseSnapshot`（挂 base_snapshot 到 txn）
-- `src/backend/replication/logical/reorderbuffer.c:4350` — streaming 模式 snapshot_now 复用与刷新
-- `src/backend/replication/logical/snapbuild.c:676` — `SnapBuildChange` 内首次挂 base_snapshot
-- `src/backend/replication/logical/snapbuild.c:1086` — `SnapBuildProcessNewCid` 内挂 base_snapshot
+- `src/backend/replication/logical/reorderbuffer.c:ReorderBufferGetOldestXmin` — `ReorderBufferGetOldestXmin`（dlist 头取 xmin）
+- `ReorderBufferGetOldestXmin()` — `txn->base_snapshot->xmin` 取值
+- `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCopySnap` — `ReorderBufferCopySnap`（base_snapshot + subxact 拼 snapshot_now）
+- `src/backend/replication/logical/reorderbuffer.c:ReorderBufferReplay` — `ReorderBufferReplay`（commit 路径入口）
+- `ReorderBufferReplay()` — `txn->base_snapshot == NULL` 判定
+- `src/backend/replication/logical/reorderbuffer.c:ReorderBufferSetBaseSnapshot` — `ReorderBufferSetBaseSnapshot`（挂 base_snapshot 到 txn）
+- `src/backend/replication/logical/reorderbuffer.c:ReorderBufferSerializeChange` — streaming 模式 snapshot_now 复用与刷新
+- `src/backend/replication/logical/snapbuild.c:SnapBuildProcessChange` — `SnapBuildChange` 内首次挂 base_snapshot
+- `src/backend/replication/logical/snapbuild.c:SnapBuildProcessNewCid` — `SnapBuildProcessNewCid` 内挂 base_snapshot
 
 **apply 端**：
 - `src/backend/replication/logical/worker.c` — apply worker
@@ -1592,7 +1592,7 @@ flowchart TB
 ### 15.1 7 个核心机制详解
 
 | # | 原则 | 实际体现 |
-|---|---|---|
+| --- | --- | --- |
 | 1 | **RUNNING_XACTS 是"快照的快照"** | 写 WAL 才能在 decoder 重放 |
 | 2 | **`xip` 是 catalog-modifying xid 列表** | 不在 `xip` 里的 xid = 不可见 |
 | 3 | **`xmax` 只被 catalog commit 推进** | data-only commit 不会动 xmax |

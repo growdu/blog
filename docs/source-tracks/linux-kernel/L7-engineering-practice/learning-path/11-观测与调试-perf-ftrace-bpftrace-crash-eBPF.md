@@ -73,7 +73,7 @@ tracepoint 是**内核开发者主动埋在代码里的观测点**。它的定�
 声明了「什么时候触发、记录哪些字段、怎么打印」。
 
 以调度器切换为例，这棵树里事件定义在
-`include/trace/events/sched.h:220`：
+`include/trace/events/sched.h:__trace_sched_switch_state`：
 
 ```c
 // include/trace/events/sched.h:220-247
@@ -187,7 +187,7 @@ struct tracepoint {
 
 ### 11.2.3 调用点长什么样
 
-内核里的实际调用点在 `kernel/sched/core.c:7383`：
+内核里的实际调用点在 `kernel/sched/core.c:__schedule`：
 
 ```c
 // kernel/sched/core.c:7379-7383
@@ -208,11 +208,11 @@ struct tracepoint {
 ### 11.2.4 tracefs：控制 tracepoint 的地方
 
 tracepoint 的开关、过滤、输出全在 tracefs 里。这棵树里 tracefs 是一套
-**独立的文件系统**（不是 debugfs 的子目录），入口在 `fs/tracefs/inode.c:612`
+**独立的文件系统**（不是 debugfs 的子目录），入口在 `fs/tracefs/inode.c:tracefs_create_file`
 的 `tracefs_create_file`。
 
 内核自己在 `kernel/trace/trace.c` 里注册了这些控制文件，
-`available_tracers` 和 `current_tracer` 就在 `kernel/trace/trace.c:9007`：
+`available_tracers` 和 `current_tracer` 就在 `kernel/trace/trace.c:init_tracer_tracefs`：
 
 ```c
 // kernel/trace/trace.c:9007-9011
@@ -224,7 +224,7 @@ tracepoint 的开关、过滤、输出全在 tracefs 里。这棵树里 tracefs 
 ```
 
 内核还自带了一份 README，内容就是一份浓缩的使用手册
-（`kernel/trace/trace.c:4195`）：
+（`kernel/trace/trace.c:readme_msg`）：
 
 ```c
 // kernel/trace/trace.c:4195-4212
@@ -265,9 +265,9 @@ static const char readme_msg[] =
 | `available_tracers` | 当前内核编译进了哪些 tracer | `cat available_tracers` |
 | `current_tracer` | 选哪个 tracer | `echo function > current_tracer` |
 
-`trace` 和 `trace_pipe` 的区别值得单独说：`trace` 是**静态快照**（读完 buffer
-还在），`trace_pipe` 是**消费式**（读过的就删掉了）。`trace_pipe` 的读函数是
-`tracing_read_pipe`（`kernel/trace/trace.c:5423`），它先尝试把上次的残留吐完，
+`trace` 和 `trace_pipe` 的区别：`trace` 是**静态快照**（读完
+还在），`trace_pipe` 是**消费式**（读过就删）。`trace_pipe` 的读函数是
+`tracing_read_pipe`（`kernel/trace/trace.c:tracing_read_pipe`），它先把上次的残留吐完，
 再去 buffer 里捞新的：
 
 ```c
@@ -340,7 +340,7 @@ ftrace 是内核的**函数追踪框架**。它最早的功能是「记录每个
 
 两者共享同一套 trace buffer、同一套过滤机制、同一套 tracefs 接口。
 
-内核里 tracer 的抽象是 `struct tracer`（`kernel/trace/trace.h:637`）：
+内核里 tracer 的抽象是 `struct tracer`（`kernel/trace/trace.h:tracer`）：
 
 ```c
 // kernel/trace/trace.h:637-652
@@ -368,8 +368,8 @@ struct tracer {
 ### 11.3.2 function 与 function_graph 的差别
 
 这棵树里两个最常用的函数 tracer 分别定义在
-`kernel/trace/trace_functions.c:491` 和
-`kernel/trace/trace_functions_graph.c:1775`：
+`kernel/trace/trace_functions.c:__tracer_data` 和
+`kernel/trace/trace_functions_graph.c:__tracer_data`：
 
 ```c
 // kernel/trace/trace_functions.c:491-503
@@ -439,7 +439,7 @@ static struct tracer graph_trace __tracer_data = {
 不加过滤直接开 `function` tracer，等于把整个内核的函数调用都记一遍 ——
 数据量能瞬间把 buffer 冲爆，机器直接卡死。所以**必须先过滤**。
 
-过滤的实现入口是 `ftrace_filter_write`（`kernel/trace/ftrace.c:5901`）：
+过滤的实现入口是 `ftrace_filter_write`（`kernel/trace/ftrace.c:ftrace_filter_write`）：
 
 ```c
 // kernel/trace/ftrace.c:5900-5905
@@ -451,7 +451,7 @@ ftrace_filter_write(struct file *file, const char __user *ubuf,
 }
 ```
 
-`set_ftrace_filter` 支持的语法（部分，来自 `kernel/trace/trace.c:4235` 一带的帮助文本）：
+`set_ftrace_filter` 支持的语法（部分，来自 `kernel/trace/trace.c:tracing_trace_options_open` 一带的帮助文本）：
 
 | 写法 | 含义 |
 | --- | --- |
@@ -564,7 +564,7 @@ echo 1 > events/sched/sched_switch/enable
 tracepoint 覆盖不到的地方，kprobe 顶上：它把被探测函数的第一条指令
 换成 `int3`（x86 上的断点指令），命中时陷入内核。
 
-这棵树里探测点的描述是 `struct kprobe`（`include/linux/kprobes.h:59`）：
+这棵树里探测点的描述是 `struct kprobe`（`include/linux/kprobes.h:kprobe`）：
 
 ```c
 // include/linux/kprobes.h:59-94
@@ -609,7 +609,7 @@ struct kprobe {
 注意 `opcode`（被替换掉的原指令）和 `ainsn`（原指令的架构相关副本）——
 这是 kprobe 能「临时改指令」再恢复的基础。
 
-x86 上的处理入口是 `kprobe_int3_handler`（`arch/x86/kernel/kprobes/core.c:974`）：
+x86 上的处理入口是 `kprobe_int3_handler`（`arch/x86/kernel/kprobes/core.c:kprobe_int3_handler`）：
 
 ```c
 // arch/x86/kernel/kprobes/core.c:974-1010
@@ -661,7 +661,7 @@ kprobe 的 trampoline，跳过 `int3` 的陷入开销。
 
 这能把命中开销从「几微秒」
 降到「几百纳秒」。但**有 `post_handler` 的 kprobe 不能优化**
-（`kernel/kprobes.c:947` 一带），因为优化后的路径没法在返回时做事。
+（`kernel/kprobes.c:optimize_kprobe` 一带），因为优化后的路径没法在返回时做事。
 
 ### 11.4.2 kretprobe：返回地址 trampoline
 
@@ -741,14 +741,14 @@ struct rethook_node {
 };
 ```
 
-**rethook 是这棵树里一个通用机制**：它把「改写返回地址」抽象成了一个
-可复用的影子栈（shadow stack）。kretprobe 只是它的一个使用者。
-好处是多个 kretprobe 可以共用一套影子栈管理逻辑，嵌套调用时的
-返回地址匹配（按帧指针逐层回溯）由 `rethook_find_ret_addr`
-（`kernel/trace/rethook.c:244`）统一处理。
+**rethook 是树里的通用机制**：它把「改写返回地址」抽象成
+可复用的影子栈（shadow stack）。kretprobe 只是使用者之一。
+多个 kretprobe 共用一套影子栈管理逻辑，嵌套调用时的
+返回地址匹配（按帧指针回溯）由 `rethook_find_ret_addr`
+（`kernel/trace/rethook.c:rethook_find_ret_addr`）处理。
 
 内核里读 kretprobe 的返回值，BPF 侧走的是统一接口
-`ftrace_regs_get_return_value()`（`include/linux/ftrace_regs.h:25`）：
+`ftrace_regs_get_return_value()`（`include/linux/ftrace_regs.h:ftrace_regs_get_return_value`）：
 
 ```c
 // include/linux/ftrace_regs.h:19-26
@@ -763,12 +763,12 @@ struct rethook_node {
 ```
 
 而内核 C 代码（比如 trace_kprobe 事件里取返回值）仍然直接用
-`regs_return_value(regs)`（`kernel/trace/trace_kprobe.c:1460`）。
+`regs_return_value(regs)`（`kernel/trace/trace_kprobe.c:process_fetch_insn`）。
 
 ### 11.4.3 现场挂一个探针
 
 kprobe 事件的控制文件是 `kprobe_events`，它的 fops 在
-`kernel/trace/trace_kprobe.c:1377`：
+`kernel/trace/trace_kprobe.c:kprobe_events_ops`：
 
 ```c
 // kernel/trace/trace_kprobe.c:1377-1384
@@ -782,7 +782,7 @@ static const struct file_operations kprobe_events_ops = {
 };
 ```
 
-写进去的语法（`Documentation/trace/kprobetrace.rst:31` 起）：
+写进去的语法（`Documentation/trace/kprobetrace.rst` 起）：
 
 ```text
 p[:[GRP/][EVENT]] [MOD:]SYM[+offs]|MEMADDR [FETCHARGS]	: Set a probe
@@ -791,7 +791,7 @@ p[:[GRP/][EVENT]] [MOD:]SYM[+0]%return [FETCHARGS]	: Set a return probe
 -:[GRP/][EVENT]						: Clear a probe
 ```
 
-参数说明在 `Documentation/trace/kprobetrace.rst:47` 附近：
+参数说明在 `Documentation/trace/kprobetrace.rst` 附近：
 
 | 记号 | 含义 |
 | --- | --- |
@@ -824,7 +824,7 @@ echo '-:vfs_read_enter' >> kprobe_events
 echo '-:vfs_read_ret' >> kprobe_events
 ```
 
-也可以用 `dynamic_events` 这个统一入口（`Documentation/trace/kprobetrace.rst:23`）：
+也可以用 `dynamic_events` 这个统一入口（`Documentation/trace/kprobetrace.rst`）：
 
 ```text
 You can also use /sys/kernel/tracing/dynamic_events instead of
@@ -832,7 +832,7 @@ kprobe_events. That interface will provide unified access to other
 dynamic events too.
 ```
 
-`dynamic_events` 的 fops 在 `kernel/trace/trace_dynevent.c:269`，
+`dynamic_events` 的 fops 在 `kernel/trace/trace_dynevent.c:dynamic_events_ops`，
 它同时管着 uprobes、fprobe、synthetic event 等所有「动态事件」。
 
 ### 11.4.4 uprobes：用户态的对应物
@@ -885,12 +885,12 @@ uprobes 的挂载点跟 kprobe 不一样：
 | 代价来源 | 说明 |
 | --- | --- |
 | 断点陷入 | 每命中一次 `int3` 陷入 + 单步恢复，几微秒 |
-| 无法优化 | 有 `post_handler` 的 kprobe 不能优化（`kernel/kprobes.c:947`） |
+| 无法优化 | 有 `post_handler` 的 kprobe 不能优化（`kernel/kprobes.c:post_handler`） |
 | 指令缓存失效 | 改写指令会让 I-cache 失效，热点函数上影响明显 |
 | 调试寄存器有限 | x86 只有 4 个硬件断点，但 kprobe 走的是 int3，理论上不限数量 |
 | 不能探测的地方 | `NOKPROBE_SYMBOL` 标注的函数、内联函数、被优化掉的黑名单函数 |
 
-内核自己也承认这一点，`Documentation/trace/kprobes.rst:1` 起的那篇文档里
+内核自己也承认这一点，`Documentation/trace/kprobes.rst` 那篇文档里
 专门有一节「Probe Overhead」。
 
 能探测哪些函数，看 `available_filter_functions`；不能探测的看
@@ -908,7 +908,7 @@ perf 的事件分三层，这是理解 perf 的关键：
 | 软件事件 | `task-clock`、`page-faults`、`context-switches`、`cpu-migrations` | 内核软计数器 | 找切换/迁移开销 |
 | tracepoint 事件 | `sched:sched_switch`、`syscalls:sys_enter_open` | 和 ftrace 同一套埋点 | 事件级统计与采样 |
 
-perf 的命令注册在 `tools/perf/perf.c:98` 这张表里：
+perf 的命令注册在 `tools/perf/perf.c:commands` 这张表里：
 
 ```c
 // tools/perf/perf.c:98-128
@@ -959,7 +959,7 @@ perf 把 tracepoint 当成一种特殊的事件源。事件名的格式是
 `<类别>:<事件名>`，比如 `sched:sched_switch`。
 
 打开一个 tracepoint 事件时，perf 会构造一个 `PERF_TYPE_TRACEPOINT` 的
-`perf_event_attr`（`tools/perf/util/evsel.c:652`）：
+`perf_event_attr`（`tools/perf/util/evsel.c:perf_event_attr`）：
 
 ```c
 // tools/perf/util/evsel.c:652-660
@@ -981,7 +981,7 @@ perf 把 tracepoint 当成一种特殊的事件源。事件名的格式是
 这就是为什么 `perf record -e sched:sched_switch` 出来的
 `perf.data` 在别的机器上也能读 —— 只要那个机器也有同样的 tracefs format 文件。
 
-命令行的解析走 `tools/perf/util/parse-events.y:371` 这条规则：
+命令行的解析走 `tools/perf/util/parse-events.y:PE_ABORT` 这条规则：
 
 ```c
 // tools/perf/util/parse-events.y:371-390
@@ -1029,7 +1029,7 @@ perf 的采集路径：
 
 1. `perf record` 解析事件，构造 `perf_event_attr`。
 2. 对每个 CPU 调 `perf_event_open` 系统调用。调用点在
-   `tools/perf/util/evsel.c:3105`：
+   `tools/perf/util/evsel.c:evsel__open_cpu`：
 
 ```c
 // tools/perf/util/evsel.c:3102-3108
@@ -1046,7 +1046,7 @@ perf 的采集路径：
    per-CPU ring buffer。**用户态不需要系统调用就能取到数据** ——
    perf 定期读 mmap 区域，把新数据格式化写进 `perf.data`。
 4. 采样频率由 `sample_freq` / `sample_period` 控制，
-   `tools/perf/util/evsel.c:1540` 一带做频率与周期的换算。
+   `tools/perf/util/evsel.c:evsel__set_default_freq_period` 一带做频率与周期的换算。
 
 采样原理：
 
@@ -1071,7 +1071,7 @@ perf 的 mmap ring buffer 有三个关键设计：
 ### 11.5.4 perf 的离线处理
 
 `perf.data` 是个自定义二进制格式。读它的流程在
-`tools/perf/util/session.c:3871`：
+`tools/perf/util/session.c:perf_session__process_events`：
 
 ```c
 // tools/perf/util/session.c:3871-3883
@@ -1156,7 +1156,7 @@ BPF 程序不是随便一段 C 代码塞进内核就能跑的。它由三部分�
 | **attach** | 把程序挂到某个触发点上 | 决定什么时候跑 | `kernel/bpf/trampoline.c`（fentry/fexit）、`kernel/trace/bpf_trace.c`（tracepoint / kprobe / uprobe）、`kernel/bpf/mprog.c`（多挂载） |
 
 用户态通过 `bpf()` 系统调用驱动这一切。命令分发表在
-`kernel/bpf/syscall.c:6436` 附近：
+`kernel/bpf/syscall.c:__sys_bpf` 附近：
 
 | 命令 | 干什么 |
 | --- | --- |
@@ -1171,7 +1171,7 @@ BPF 程序不是随便一段 C 代码塞进内核就能跑的。它由三部分�
 
 ### 11.6.2 程序：verifier 在防什么
 
-程序加载的入口是 `bpf_prog_load`（`kernel/bpf/syscall.c:2952`）：
+程序加载的入口是 `bpf_prog_load`（`kernel/bpf/syscall.c:bpf_prog_load`）：
 
 ```c
 // kernel/bpf/syscall.c:2952-2966
@@ -1192,11 +1192,11 @@ static int bpf_prog_load(union bpf_attr *attr, bpfptr_t uattr, struct bpf_log_at
 	if (attr->prog_flags & ~(BPF_F_STRICT_ALIGNMENT |
 ```
 
-它做完一堆属性检查之后，会在 `kernel/bpf/syscall.c:3172` 调 `bpf_check()`，
+它做完一堆属性检查之后，会在 `kernel/bpf/syscall.c:bpf_check` 调 `bpf_check()`，
 进入 verifier。
 
 verifier 的核心机制，kernel 自己的注释写得最清楚
-（`kernel/bpf/verifier.c:63` 起）：
+（`kernel/bpf/verifier.c:bpf_mem_alloc` 起）：
 
 ```c
 // kernel/bpf/verifier.c:63-120（节选，省略了中间几行）
@@ -1250,11 +1250,11 @@ int bpf_check(struct bpf_prog **prog, union bpf_attr *attr, bpfptr_t uattr,
 
 | 类别 | 例子 | 如果不防会怎样 | 相关代码 |
 | --- | --- | --- | --- |
-| **越界访问** | 读 map value 超出 `value_size`；栈访问超出 512 字节 | 读到别的 map 的数据或内核内存 | `check_mem_access()`（`kernel/bpf/verifier.c:7276`）、`check_stack_access_within_bounds()`（`kernel/bpf/verifier.c:6989`） |
-| **内核指针泄漏** | 把 `PTR_TO_CTX` 之类的指针写进 map 或发给用户态 | 普通用户拿到内核地址 → 可以绕过 KASLR | `check_reference_leak()`（`kernel/bpf/verifier.c:12408`） |
-| **死循环** | 程序里有回边 | 挂死内核 | 第一遍 DFS 检查 DAG；`kernel/bpf/verifier.c:70` 的注释直说了 |
-| **类型不匹配** | 把标量当指针传给 helper | 任意内存读写 | `check_reg_type()`（`kernel/bpf/verifier.c:9441`） |
-| **越权 helper 调用** | 非特权程序调用特权 helper | 提权 | `check_helper_call()`（`kernel/bpf/verifier.c:12666`） |
+| **越界访问** | 读 map value 超出 `value_size`；栈访问超出 512 字节 | 读到别的 map 的数据或内核内存 | `check_mem_access()`（`kernel/bpf/verifier.c:check_mem_access`）、`check_stack_access_within_bounds()`（`kernel/bpf/verifier.c:check_stack_access_within_bounds`） |
+| **内核指针泄漏** | 把 `PTR_TO_CTX` 之类的指针写进 map 或发给用户态 | 普通用户拿到内核地址 → 可以绕过 KASLR | `check_reference_leak()`（`kernel/bpf/verifier.c:check_reference_leak`） |
+| **死循环** | 程序里有回边 | 挂死内核 | 第一遍 DFS 检查 DAG；`kernel/bpf/verifier.c:bpf_mem_alloc` 的注释直说了 |
+| **类型不匹配** | 把标量当指针传给 helper | 任意内存读写 | `check_reg_type()`（`kernel/bpf/verifier.c:check_reg_type`） |
+| **越权 helper 调用** | 非特权程序调用特权 helper | 提权 | `check_helper_call()`（`kernel/bpf/verifier.c:check_helper_call`） |
 
 指针泄漏的检查长这样：
 
@@ -1291,7 +1291,7 @@ static int check_reference_leak(struct bpf_verifier_env *env, bool exception_exi
 
 ### 11.6.3 map：程序和用户态之间的存储
 
-map 的类型枚举在 `include/uapi/linux/bpf.h:1040`：
+map 的类型枚举在 `include/uapi/linux/bpf.h:bpf_map_type`：
 
 ```c
 // include/uapi/linux/bpf.h:1041-1059
@@ -1330,7 +1330,7 @@ enum bpf_map_type {
 | `BLOOM_FILTER` | 布隆过滤器，快速判「在不在」 | `type bloom_filter` |
 
 **map-in-map** 是最需要解释的一种：外层 map 的 value 里装的是「内层 map 的
-fd」。它的元数据分配在 `kernel/bpf/map_in_map.c:10`：
+fd」。它的元数据分配在 `kernel/bpf/map_in_map.c:bpf_map_meta_alloc`：
 
 ```c
 // kernel/bpf/map_in_map.c:10-35
@@ -1370,7 +1370,7 @@ struct bpf_map *bpf_map_meta_alloc(int inner_map_ufd)
   `struct bpf_array` 算），因为 verifier 需要看到内层 map 的完整布局。
 
 **ringbuf** 是现代 eBPF 输出数据的主力。它的分配在
-`kernel/bpf/ringbuf.c:172`：
+`kernel/bpf/ringbuf.c:bpf_ringbuf_alloc`：
 
 ```c
 // kernel/bpf/ringbuf.c:172-192
@@ -1414,9 +1414,9 @@ BPF 程序的挂载点分几类：
 
 | 挂载类型 | 挂到哪 | 实现 | 特点 |
 | --- | --- | --- | --- |
-| `BPF_PROG_TYPE_KPROBE` | 任意内核函数 | kprobe + `bpf_kprobe_multi_link_attach`（`kernel/trace/bpf_trace.c:2804`） | 灵活，能拿参数 |
-| `BPF_PROG_TYPE_TRACEPOINT` | tracepoint | `bpf_probe_register`（`kernel/trace/bpf_trace.c:2197`） | 稳定 |
-| `BPF_PROG_TYPE_RAW_TRACEPOINT` | tracepoint 的原始形式 | `bpf_get_raw_tracepoint`（`kernel/trace/bpf_trace.c:2093`） | 最快，能拿原始参数 |
+| `BPF_PROG_TYPE_KPROBE` | 任意内核函数 | kprobe + `bpf_kprobe_multi_link_attach`（`kernel/trace/bpf_trace.c:bpf_kprobe_multi_link_attach`） | 灵活，能拿参数 |
+| `BPF_PROG_TYPE_TRACEPOINT` | tracepoint | `bpf_probe_register`（`kernel/trace/bpf_trace.c:bpf_probe_register`） | 稳定 |
+| `BPF_PROG_TYPE_RAW_TRACEPOINT` | tracepoint 的原始形式 | `bpf_get_raw_tracepoint`（`kernel/trace/bpf_trace.c:bpf_get_raw_tracepoint`） | 最快，能拿原始参数 |
 | `BPF_TRACE_FENTRY` / `FXIT` | 任意可被 ftrace 追踪的函数 | trampoline（`kernel/bpf/trampoline.c`） | 最快，参数直接放寄存器 |
 | `BPF_TRACE_FENTRY_MULTI` | 一组函数 | `kernel/bpf/mprog.c` | 一次 attach 挂多个 |
 
@@ -1443,7 +1443,7 @@ struct bpf_raw_event_map *bpf_get_raw_tracepoint(const char *name)
 
 fentry / fexit 走的是 **trampoline** 机制：内核在被追踪函数的入口插一段
 跳板代码，BPF 程序编译成 trampoline 的一部分。挂载类型到 trampoline 类型的
-映射在 `kernel/bpf/trampoline.c:828`：
+映射在 `kernel/bpf/trampoline.c:bpf_attach_type_to_tramp`：
 
 ```c
 // kernel/bpf/trampoline.c:828-841
@@ -1466,7 +1466,7 @@ static enum bpf_tramp_prog_type bpf_attach_type_to_tramp(struct bpf_prog *prog)
 `BPF_MODIFY_RETURN` 尤其有用：它能**改写函数的返回值**，
 常用来做「给某个慢调用加超时」的实验。
 
-多挂载（一次 attach 一组函数）的通用框架在 `kernel/bpf/mprog.c:7`：
+多挂载（一次 attach 一组函数）的通用框架在 `kernel/bpf/mprog.c:bpf_mprog_link`：
 
 ```c
 // kernel/bpf/mprog.c:7-28
@@ -1496,7 +1496,7 @@ static int bpf_mprog_link(struct bpf_tuple *tuple,
 
 ### 11.6.5 bpftool：BPF 世界的瑞士军刀
 
-`bpftool` 的命令表在 `tools/bpf/bpftool/main.c:80`：
+`bpftool` 的命令表在 `tools/bpf/bpftool/main.c:commands`：
 
 ```c
 // tools/bpf/bpftool/main.c:80-97
@@ -1537,7 +1537,7 @@ static const struct cmd commands[] = {
 | `feature list` | 探测内核支持的特性 | `bpftool feature list` |
 
 `prog dump xlated` 的输出格式在这棵树里由
-`tools/bpf/bpftool/xlated_dumper.c:290` 的 `dump_xlated_plain` 决定：
+`tools/bpf/bpftool/xlated_dumper.c:dump_xlated_plain` 的 `dump_xlated_plain` 决定：
 
 ```c
 // tools/bpf/bpftool/xlated_dumper.c:290-301
@@ -1555,7 +1555,7 @@ void dump_xlated_plain(struct dump_data *dd, void *buf, unsigned int len,
 	struct bpf_insn *insn = buf;
 ```
 
-而立即数会被渲染成人类可读的形式（`tools/bpf/bpftool/xlated_dumper.c:181`
+而立即数会被渲染成人类可读的形式（`tools/bpf/bpftool/xlated_dumper.c:print_imm`
 的 `print_imm`）：
 
 ```c
@@ -1597,7 +1597,7 @@ static const char *print_imm(void *private_data,
 | 模块 BTF | 每个 ko 也有自己的 BTF（`.BTF` section） |
 | BTF id | 内核里 BTF 对象的编号，`bpftool btf dump` 按 id 查 |
 
-BTF 的查找入口是 `btf_find_by_name_kind`（`kernel/bpf/btf.c:662`）：
+BTF 的查找入口是 `btf_find_by_name_kind`（`kernel/bpf/btf.c:btf_find_by_name_kind`）：
 
 ```c
 // kernel/bpf/btf.c:662-675
@@ -1625,7 +1625,7 @@ s32 btf_find_by_name_kind(const struct btf *btf, const char *name, u8 kind)
 2. 程序加载到目标机器时，libbpf 拿到**目标内核**的 BTF，
    重新计算字段偏移，把重定位记录填成目标机器上的实际偏移。
 3. 重定位的核心函数是 `bpf_core_calc_relo_insn`
-   （`tools/lib/bpf/relo_core.c:1301`）：
+   （`tools/lib/bpf/relo_core.c:bpf_core_calc_relo_insn`）：
 
 ```c
 // tools/lib/bpf/relo_core.c:1301-1313
@@ -1683,7 +1683,7 @@ pahole-flags-$(call test-ge, $(pahole-ver), 126)  = -j$(JOBS) --btf_features=enc
 | `kprobe:vfs_read { }` | `BPF_PROG_TYPE_KPROBE` + `bpf_kprobe_multi_link_attach` |
 | `tracepoint:sched:sched_switch { }` | `BPF_PROG_TYPE_RAW_TRACEPOINT` + `bpf_get_raw_tracepoint` |
 | `kretprobe:... { }` | `BPF_PROG_TYPE_KPROBE`（返回地址 trampoline） |
-| `uprobe:/bin/bash:read { }` | `bpf_uprobe_multi_link_attach`（`kernel/trace/bpf_trace.c:3275`） |
+| `uprobe:/bin/bash:read { }` | `bpf_uprobe_multi_link_attach`（`kernel/trace/bpf_trace.c:bpf_uprobe_multi_link_attach`） |
 | `profile:hz:99 { }` | perf event + `BPF_PROG_TYPE_PERF_EVENT` |
 | `interval:s:1 { }` | perf event 的定时采样 |
 | `software:faults:1 { }` | 软件 perf event |
@@ -1744,7 +1744,7 @@ bpftrace -e 'kprobe:io_schedule { @[comm] = count(); }'
 | `/proc/sysrq-trigger` | 写字符触发内核动作 | 现场取证 |
 | `/proc/self/` | 当前进程视角 | 脚本里很好用 |
 
-`/proc/vmstat` 在这棵树里注册在 `mm/vmstat.c:2319`：
+`/proc/vmstat` 在这棵树里注册在 `mm/vmstat.c:init_mm_internals`：
 
 ```c
 // mm/vmstat.c:2317-2321
@@ -1757,7 +1757,7 @@ bpftrace -e 'kprobe:io_schedule { @[comm] = count(); }'
 
 （老文章里说 `/proc/vmstat` 在 `fs/proc/stat.c` —— 这棵树里已经搬到 `mm/` 下了。）
 
-`/proc/softirqs` 在 `fs/proc/softirqs.c:29`：
+`/proc/softirqs` 在 `fs/proc/softirqs.c:proc_softirqs_init`：
 
 ```c
 // fs/proc/softirqs.c:29-36
@@ -1771,7 +1771,7 @@ static int __init proc_softirqs_init(void)
 }
 ```
 
-`/proc/interrupts` 在 `fs/proc/interrupts.c:37`：
+`/proc/interrupts` 在 `fs/proc/interrupts.c:proc_interrupts_init`：
 
 ```c
 // fs/proc/interrupts.c:37-42
@@ -1783,9 +1783,9 @@ static int __init proc_interrupts_init(void)
 fs_initcall(proc_interrupts_init);
 ```
 
-（这棵树里 `kernel/irq/proc.c:682` 还注册了另一份带约束的私有 `interrupts`。）
+（这棵树里 `kernel/irq/proc.c:irq_proc_init` 还注册了另一份带约束的私有 `interrupts`。）
 
-`/proc/kallsyms` 在 `kernel/kallsyms.c:925`：
+`/proc/kallsyms` 在 `kernel/kallsyms.c:kallsyms_proc_ops`：
 
 ```c
 // kernel/kallsyms.c:925-937
@@ -1804,7 +1804,7 @@ static int __init kallsyms_init(void)
 device_initcall(kallsyms_init);
 ```
 
-`/proc/sysrq-trigger` 在 `drivers/tty/sysrq.c:1232`：
+`/proc/sysrq-trigger` 在 `drivers/tty/sysrq.c:sysrq_init_procfs`：
 
 ```c
 // drivers/tty/sysrq.c:1232-1237
@@ -1819,7 +1819,7 @@ static void sysrq_init_procfs(void)
 ### 11.7.2 sysfs：设备模型
 
 sysfs 的核心模型是**「一个 kobject 一个目录」**。`struct kobject`
-（`include/linux/kobject.h:64`）：
+（`include/linux/kobject.h:kobject`）：
 
 ```c
 // include/linux/kobject.h:64-82
@@ -1844,7 +1844,7 @@ struct kobject {
 };
 ```
 
-建目录的逻辑在 `lib/kobject.c:67`：
+建目录的逻辑在 `lib/kobject.c:create_dir`：
 
 ```c
 // lib/kobject.c:67-83
@@ -1886,7 +1886,7 @@ static int create_dir(struct kobject *kobj)
 
 debugfs 是**专门给内核开发者看的**文件系统，没有稳定性承诺，
 每个子系统的内容完全不同。这棵树里 debugfs 的文件创建入口是
-`fs/debugfs/inode.c:458`：
+`fs/debugfs/inode.c:debugfs_create_file_full`：
 
 ```c
 // fs/debugfs/inode.c:458-466
@@ -1938,7 +1938,7 @@ struct dentry *debugfs_create_file_full(const char *name, umode_t mode,
 一次 `cat` 就能把整个内存读一遍。生产上必须保证 `kptr_restrict` 和
 `kcore` 的权限是收紧的。
 
-`kptr_restrict` 的定义在 `kernel/printk/sysctl.c:70`：
+`kptr_restrict` 的定义在 `kernel/printk/sysctl.c:printk_sysctls`：
 
 ```c
 // kernel/printk/sysctl.c:69-77
@@ -1953,7 +1953,7 @@ struct dentry *debugfs_create_file_full(const char *name, umode_t mode,
 	},
 ```
 
-文档在 `Documentation/admin-guide/sysctl/kernel.rst:568`：
+文档在 `Documentation/admin-guide/sysctl/kernel.rst:sys_info`：
 
 ```text
 kptr_restrict
@@ -2007,7 +2007,7 @@ ids.
 ### 11.8.2 内核侧：崩溃时到底发生了什么
 
 panic 路径的关键函数是 `panic_trigger_all_cpu_backtrace`
-（`kernel/panic.c:541`）：
+（`kernel/panic.c:panic_trigger_all_cpu_backtrace`）：
 
 ```c
 // kernel/panic.c:541-552
@@ -2026,7 +2026,7 @@ static void panic_trigger_all_cpu_backtrace(void)
 ```
 
 内核会把每个 CPU 的寄存器状态和栈保存下来。这个数据最终变成
-**ELF core notes**，保存逻辑在 `crash_save_cpu`（`kernel/crash_core.c:529`）：
+**ELF core notes**，保存逻辑在 `crash_save_cpu`（`kernel/crash_core.c:crash_save_cpu`）：
 
 ```c
 // kernel/crash_core.c:529-545
@@ -2050,7 +2050,7 @@ void crash_save_cpu(struct pt_regs *regs, int cpu)
 ```
 
 内核同时提供一个「不重启、直接读 vmcore」的接口：
-`/proc/vmcore`（`fs/proc/vmcore.c:1757`）：
+`/proc/vmcore`（`fs/proc/vmcore.c:vmcore_init`）：
 
 ```c
 // fs/proc/vmcore.c:1757-1762
@@ -2211,7 +2211,7 @@ endif
 ### 11.8.5 kdump 与 crashkernel
 
 要拿到 vmcore，需要在启动时预留一块内存给备用内核（kdump）。
-参数写在 `Documentation/admin-guide/kdump/kdump.rst:248`：
+参数写在 `Documentation/admin-guide/kdump/kdump.rst:Debugger`：
 
 ```text
 crashkernel syntax
@@ -2782,22 +2782,22 @@ cat /proc/cmdline | tr ' ' '\n' | grep crashkernel
 
 | 断点 | 位置 | 看什么变量 | 回答什么问题 |
 | --- | --- | --- | --- |
-| `kprobe_int3_handler` | `arch/x86/kernel/kprobes/core.c:974` | `p`（命中的 kprobe）、`addr`、`regs` | 哪个探针被命中了、当时寄存器是什么 |
-| `ftrace_filter_write` | `kernel/trace/ftrace.c:5901` | `ubuf`、`cnt` | 用户写了什么过滤规则 |
-| `tracing_read_pipe` | `kernel/trace/trace.c:5423` | `iter->trace`（当前 tracer）、`iter->seq` | 谁在读 tracefs、用的是哪个 tracer |
-| `rethook_find_ret_addr` | `kernel/trace/rethook.c:244` | `tsk`、`frame`、`rhn->ret_addr` | kretprobe 的返回地址怎么匹配的 |
-| `bpf_prog_load` | `kernel/bpf/syscall.c:2952` | `attr->prog_type`、`attr->prog_flags`、`license` | 用户要加载什么类型的程序 |
-| `bpf_check` | `kernel/bpf/verifier.c:23940` | `attr->insn_cnt`、`env` | verifier 在哪一步拒绝了 |
-| `check_reference_leak` | `kernel/bpf/verifier.c:12408` | `state->acquired_refs`、`reg`（R0 的类型） | 哪个指针泄漏被判死了 |
-| `bpf_map_meta_alloc` | `kernel/bpf/map_in_map.c:10` | `inner_map_ufd`、`inner_map->map_type` | map-in-map 的元数据长什么样 |
-| `btf_find_by_name_kind` | `kernel/bpf/btf.c:662` | `name`、`kind`、`base_btf` | BTF 名字解析走的是哪个 BTF |
-| `bpf_get_raw_tracepoint` | `kernel/trace/bpf_trace.c:2093` | `name`、`btp->tp` | 名字对不上还是 BTF 没建 |
-| `bpf_attach_type_to_tramp` | `kernel/bpf/trampoline.c:828` | `prog->expected_attach_type` | trampoline 类型映射对不对 |
-| `bpf_ringbuf_alloc` | `kernel/bpf/ringbuf.c:172` | `data_sz`、`numa_node`、`overwrite_mode` | ringbuf 分配参数 |
-| `vprintk_store` | `kernel/printk/printk.c:2269` | `facility`、`level`、`fmt`、`r->text_buf_size` | 这条 printk 有多长、有没有被截断 |
-| `prb_reserve` | `kernel/printk/printk_ringbuffer.c:1653` | `r->text_buf_size`、`rb->desc_ring` | printk ring buffer 有没有满 |
-| `panic_trigger_all_cpu_backtrace` | `kernel/panic.c:541` | `panic_this_cpu_backtrace_printed` | panic 时有没有触发全 CPU 回溯 |
-| `crash_save_cpu` | `kernel/crash_core.c:529` | `regs`、`cpu`、`prstatus` | 每个 CPU 的寄存器存对了吗 |
+| `kprobe_int3_handler` | `arch/x86/kernel/kprobes/core.c:kprobe_int3_handler` | `p`（命中的 kprobe）、`addr`、`regs` | 哪个探针被命中了、当时寄存器是什么 |
+| `ftrace_filter_write` | `kernel/trace/ftrace.c:ftrace_filter_write` | `ubuf`、`cnt` | 用户写了什么过滤规则 |
+| `tracing_read_pipe` | `kernel/trace/trace.c:tracing_read_pipe` | `iter->trace`（当前 tracer）、`iter->seq` | 谁在读 tracefs、用的是哪个 tracer |
+| `rethook_find_ret_addr` | `kernel/trace/rethook.c:rethook_find_ret_addr` | `tsk`、`frame`、`rhn->ret_addr` | kretprobe 的返回地址怎么匹配的 |
+| `bpf_prog_load` | `kernel/bpf/syscall.c:bpf_prog_load` | `attr->prog_type`、`attr->prog_flags`、`license` | 用户要加载什么类型的程序 |
+| `bpf_check` | `kernel/bpf/verifier.c:bpf_check` | `attr->insn_cnt`、`env` | verifier 在哪一步拒绝了 |
+| `check_reference_leak` | `kernel/bpf/verifier.c:check_reference_leak` | `state->acquired_refs`、`reg`（R0 的类型） | 哪个指针泄漏被判死了 |
+| `bpf_map_meta_alloc` | `kernel/bpf/map_in_map.c:bpf_map_meta_alloc` | `inner_map_ufd`、`inner_map->map_type` | map-in-map 的元数据长什么样 |
+| `btf_find_by_name_kind` | `kernel/bpf/btf.c:btf_find_by_name_kind` | `name`、`kind`、`base_btf` | BTF 名字解析走的是哪个 BTF |
+| `bpf_get_raw_tracepoint` | `kernel/trace/bpf_trace.c:perf_event_query_prog_array` | `name`、`btp->tp` | 名字对不上还是 BTF 没建 |
+| `bpf_attach_type_to_tramp` | `kernel/bpf/trampoline.c:bpf_attach_type_to_tramp` | `prog->expected_attach_type` | trampoline 类型映射对不对 |
+| `bpf_ringbuf_alloc` | `kernel/bpf/ringbuf.c:bpf_ringbuf_notify` | `data_sz`、`numa_node`、`overwrite_mode` | ringbuf 分配参数 |
+| `vprintk_store` | `kernel/printk/printk.c:vprintk_store` | `facility`、`level`、`fmt`、`r->text_buf_size` | 这条 printk 有多长、有没有被截断 |
+| `prb_reserve` | `kernel/printk/printk_ringbuffer.c:prb_reserve` | `r->text_buf_size`、`rb->desc_ring` | printk ring buffer 有没有满 |
+| `panic_trigger_all_cpu_backtrace` | `kernel/panic.c:panic_trigger_all_cpu_backtrace` | `panic_this_cpu_backtrace_printed` | panic 时有没有触发全 CPU 回溯 |
+| `crash_save_cpu` | `kernel/crash_core.c:crash_save_cpu` | `regs`、`cpu`、`prstatus` | 每个 CPU 的寄存器存对了吗 |
 
 几个实用的 gdb 片段：
 
@@ -2855,21 +2855,21 @@ gdb ./vmlinux /var/crash/vmcore
    tracepoint 是内核自己埋的，代价接近零；kprobe 要下断点，代价高一个数量级；
    eBPF 最灵活但要过 verifier。先用便宜的，不够再升级。
 2. **tracepoint 是最该优先使用的一层。** 这棵树里
-   `include/trace/events/sched.h:220` 那种 `TRACE_EVENT` 定义，
-   加上 `include/linux/tracepoint.h:365` 生成的 `struct tracepoint`，
+   `include/trace/events/sched.h:sched_switch` 那种 `TRACE_EVENT` 定义，
+   加上 `include/linux/tracepoint.h:__DEFINE_TRACE_EXT` 生成的 `struct tracepoint`，
    构成了 ftrace 的全部基础。它的调用点是一个 static branch，
    未启用时几乎零开销。
 3. **perf 回答「多少」，ftrace 回答「哪一次」。**
    `perf record` 采样 + 统计给占比，`function_graph` 给调用路径。
    两者配合才能定位「这个函数为什么慢」。
 4. **eBPF 的门槛在 verifier。** 它用静态分析证明程序不会越界、
-   不会泄漏内核指针、不会死循环（`kernel/bpf/verifier.c:63` 起的注释
+   不会泄漏内核指针、不会死循环（`kernel/bpf/verifier.c:bpf_mem_alloc` 起的注释
    讲得很清楚）。理解 verifier 在防什么，才知道自己的程序为什么被拒。
-   BTF 是 CO-RE 的基础（`kernel/bpf/btf.c:662`）。
-5. **crash 是事后分析，符号是前提。** `kernel/crash_core.c:529` 负责
+   BTF 是 CO-RE 的基础（`kernel/bpf/btf.c:btf_find_by_name_kind`）。
+5. **crash 是事后分析，符号是前提。** `kernel/crash_core.c:crash_save_cpu` 负责
    保存现场，但分析要靠带调试信息的 vmlinux。
    `CONFIG_DEBUG_INFO` 现在被拆成 DWARF4/DWARF5/REDUCED/COMPRESSED
-   一组选项（`scripts/Makefile.debug:6`）。
+   一组选项（`scripts/Makefile.debug:CONFIG_DEBUG_INFO_DWARF4`）。
 
 还有一个贯穿全章的观念：
 
@@ -2886,30 +2886,30 @@ gdb ./vmlinux /var/crash/vmcore
 
 | 老文章里的说法 | 这棵树里的实际情况 |
 | --- | --- |
-| `/proc/sys/kernel/debug` 是 debugfs 的挂载点 | 那是 2.6 早期的路径；现代是 `/sys/kernel/debug`。这棵树里 debugfs 的文件创建入口是 `debugfs_create_file_full`（`fs/debugfs/inode.c:458`） |
-| tracefs 就是 debugfs 里的一个目录 | tracefs 已经是**独立文件系统**，有自己的 inode 分配（`fs/tracefs/inode.c:418`）和 `tracefs_create_file`（`fs/tracefs/inode.c:612`） |
-| tracepoint 的回调就是一个 `funcs` 链表 | `struct tracepoint`（`include/linux/tracepoint-defs.h:39`）多了 `static_call_key` 和 `static_call_tramp`，派发改走 static call |
-| tracepoint 的事件定义放在 `kernel/trace/events/` 下 | 早就搬到 `include/trace/events/`；这棵树里是 `include/trace/events/sched.h:220`，而且**没有** `kernel/trace/events/` 这个目录 |
-| kretprobe 用 `struct kretprobe_instance` 的 `ret_addr`/`fp` 字段 | `CONFIG_KRETPROBE_ON_RETHOOK` 下该结构体只剩 `struct rethook_node node`（`include/linux/kprobes.h:162`），返回地址在 `rethook_node.ret_addr`（`include/linux/rethook.h:52`） |
-| kretprobe 的 trampoline 是内核私有的 `__kretprobe_trampoline` | 现在抽象成通用的 rethook 影子栈，入口 `rethook_alloc`（`kernel/trace/rethook.c:103`）、查找 `rethook_find_ret_addr`（`kernel/trace/rethook.c:244`） |
-| 取 kretprobe 返回值直接用 `regs_return_value(regs)` | BPF 侧统一走 `ftrace_regs_get_return_value()`（`include/linux/ftrace_regs.h:25`）；内核 C 侧仍在 `kernel/trace/trace_kprobe.c:1460` 用 `regs_return_value` |
-| uprobe 在 `kernel/uprobes.c` | 现在在 `kernel/events/uprobes.c`，`struct uprobe` 在 `kernel/events/uprobes.c:62` |
-| ftrace 的 ring buffer 在 `kernel/trace/trace_ring_buffer.c` | 文件改名为 `kernel/trace/ring_buffer.c`，写入入口是 `ring_buffer_write`（`kernel/trace/ring_buffer.c:5187`） |
-| perf 的子命令实现放在 `tools/perf/builtin/` 目录 | 被拍平成 `tools/perf/builtin-record.c`、`tools/perf/builtin-report.c`；命令表在 `tools/perf/perf.c:98` |
-| perf 的 tracepoint 解析在 `tools/perf/util/traceevent.c` | 文件改名 `tools/perf/util/trace-event.c`；语法规则在 `tools/perf/util/parse-events.y:371` |
-| BPF 程序对象在 `kernel/bpf/prog.c` 里的 `bpf_prog_create` | 这棵树里**没有** `kernel/bpf/prog.c`，也**没有** `bpf_prog_create`；加载入口是 `bpf_prog_load`（`kernel/bpf/syscall.c:2952`），对象分配在 `kernel/bpf/core.c:102` |
-| map-in-map 的元数据分配在 `kernel/bpf/syscall.c` | 挪到了单独的文件 `kernel/bpf/map_in_map.c:10` 的 `bpf_map_meta_alloc` |
-| `bpftool prog dump xlated` 输出 `gpa` 之类的原始形式 | 现在由 `dump_xlated_plain`（`tools/bpf/bpftool/xlated_dumper.c:290`）渲染成 `map[id:N]` / `subprog[N]`（`tools/bpf/bpftool/xlated_dumper.c:181`） |
-| `/proc/vmstat` 在 `fs/proc/stat.c` | 现在在 `mm/vmstat.c:2319` 的 `proc_create_seq("vmstat", ...)` |
-| `/proc/interrupts` 只有一个实现 | `fs/proc/interrupts.c:37` 注册了一份，`kernel/irq/proc.c:682` 还注册了一份带约束的私有版本 |
-| printk 的 kmsg dump 在 `kernel/printk/kmsg_dump.c` | 现在是 `kernel/printk/printk_ringbuffer.c`，写入入口 `prb_reserve`（`kernel/printk/printk_ringbuffer.c:1653`），最终经 `vprintk_store`（`kernel/printk/printk.c:2269`） |
-| `CONFIG_DEBUG_INFO=y` 就能出符号 | 拆成 `CONFIG_DEBUG_INFO_DWARF4` / `DWARF5` / `REDUCED` / `COMPRESSED_ZLIB` / `COMPRESSED_ZSTD` 一组（`scripts/Makefile.debug:6`），还有 `CONFIG_DEBUG_INFO_BTF`（`scripts/Makefile.btf:1`） |
-| `kptr_restrict=0` 表示「不限制，直接显示地址」 | `kptr_restrict=0` 表示**地址被哈希**（等价 `%p`）；1 是无 `CAP_SYSLOG` 显示 0；2 是所有人显示 0。文档在 `Documentation/admin-guide/sysctl/kernel.rst:568` |
-| BPF 只有 `KPROBE` / `TRACEPOINT` / `PERF_EVENT` 三种程序类型 | 注释里已经列到 `BPF_PROG_TYPE_{KPROBE,TRACEPOINT,PERF_EVENT,RAW_TRACEPOINT}`（`include/uapi/linux/bpf.h:1096`），实际枚举远不止；map 类型也多了 `BPF_MAP_TYPE_RINGBUF`（`include/uapi/linux/bpf.h:1083`）、`BPF_MAP_TYPE_BLOOM_FILTER`（`include/uapi/linux/bpf.h:1086`）、`BPF_MAP_TYPE_USER_RINGBUF`（`include/uapi/linux/bpf.h:1087`）、`BPF_MAP_TYPE_CGRP_STORAGE`（`include/uapi/linux/bpf.h:1088`） |
-| `BPF_MAP_TYPE_CGROUP_STORAGE` 是推荐写法 | 已被标记 deprecated，推荐 `BPF_MAP_TYPE_CGRP_STORAGE`（`include/uapi/linux/bpf.h:1088`） |
+| `/proc/sys/kernel/debug` 是 debugfs 的挂载点 | 那是 2.6 早期的路径；现代是 `/sys/kernel/debug`。这棵树里 debugfs 的文件创建入口是 `debugfs_create_file_full`（`fs/debugfs/inode.c:debugfs_create_file_full`） |
+| tracefs 就是 debugfs 里的一个目录 | tracefs 已经是**独立文件系统**，有自己的 inode 分配（`fs/tracefs/inode.c:tracefs_super_operations`）和 `tracefs_create_file`（`fs/tracefs/inode.c:tracefs_create_file`） |
+| tracepoint 的回调就是一个 `funcs` 链表 | `struct tracepoint`（`include/linux/tracepoint-defs.h:static_call_key`）多了 `static_call_key` 和 `static_call_tramp`，派发改走 static call |
+| tracepoint 的事件定义放在 `kernel/trace/events/` 下 | 早就搬到 `include/trace/events/`；这棵树里是 `include/trace/events/sched.h:__trace_sched_switch_state`，而且**没有** `kernel/trace/events/` 这个目录 |
+| kretprobe 用 `struct kretprobe_instance` 的 `ret_addr`/`fp` 字段 | `CONFIG_KRETPROBE_ON_RETHOOK` 下该结构体只剩 `struct rethook_node node`（`include/linux/kprobes.h:kretprobe_instance`），返回地址在 `rethook_node.ret_addr`（`include/linux/rethook.h:rethook_node`） |
+| kretprobe 的 trampoline 是内核私有的 `__kretprobe_trampoline` | 现在抽象成通用的 rethook 影子栈，入口 `rethook_alloc`（`kernel/trace/rethook.c:rethook_alloc`）、查找 `rethook_find_ret_addr`（`kernel/trace/rethook.c:rethook_find_ret_addr`） |
+| 取 kretprobe 返回值直接用 `regs_return_value(regs)` | BPF 侧统一走 `ftrace_regs_get_return_value()`（`include/linux/ftrace_regs.h:regs_return_value`）；内核 C 侧仍在 `kernel/trace/trace_kprobe.c:process_fetch_insn` 用 `regs_return_value` |
+| uprobe 在 `kernel/uprobes.c` | 现在在 `kernel/events/uprobes.c`，`struct uprobe` 在 `kernel/events/uprobes.c:uprobe` |
+| ftrace 的 ring buffer 在 `kernel/trace/trace_ring_buffer.c` | 文件改名为 `kernel/trace/ring_buffer.c`，写入入口是 `ring_buffer_write`（`kernel/trace/ring_buffer.c:ring_buffer_write`） |
+| perf 的子命令实现放在 `tools/perf/builtin/` 目录 | 被拍平成 `tools/perf/builtin-record.c`、`tools/perf/builtin-report.c`；命令表在 `tools/perf/perf.c:commands` |
+| perf 的 tracepoint 解析在 `tools/perf/util/traceevent.c` | 文件改名 `tools/perf/util/trace-event.c`；语法规则在 `tools/perf/util/parse-events.y:PE_ABORT` |
+| BPF 程序对象在 `kernel/bpf/prog.c` 里的 `bpf_prog_create` | 这棵树里**没有** `kernel/bpf/prog.c`，也**没有** `bpf_prog_create`；加载入口是 `bpf_prog_load`（`kernel/bpf/syscall.c:bpf_prog_load`），对象分配在 `kernel/bpf/core.c:bpf_prog_alloc_no_stats` |
+| map-in-map 的元数据分配在 `kernel/bpf/syscall.c` | 挪到了单独的文件 `kernel/bpf/map_in_map.c:bpf_map_meta_alloc` 的 `bpf_map_meta_alloc` |
+| `bpftool prog dump xlated` 输出 `gpa` 之类的原始形式 | 现在由 `dump_xlated_plain`（`tools/bpf/bpftool/xlated_dumper.c:dump_xlated_plain`）渲染成 `map[id:N]` / `subprog[N]`（`tools/bpf/bpftool/xlated_dumper.c:print_imm`） |
+| `/proc/vmstat` 在 `fs/proc/stat.c` | 现在在 `mm/vmstat.c:init_mm_internals` 的 `proc_create_seq("vmstat", ...)` |
+| `/proc/interrupts` 只有一个实现 | `fs/proc/interrupts.c:proc_interrupts_init` 注册了一份，`kernel/irq/proc.c:irq_proc_init` 还注册了一份带约束的私有版本 |
+| printk 的 kmsg dump 在 `kernel/printk/kmsg_dump.c` | 现在是 `kernel/printk/printk_ringbuffer.c`，写入入口 `prb_reserve`（`kernel/printk/printk_ringbuffer.c:prb_reserve`），最终经 `vprintk_store`（`kernel/printk/printk.c:vprintk_store`） |
+| `CONFIG_DEBUG_INFO=y` 就能出符号 | 拆成 `CONFIG_DEBUG_INFO_DWARF4` / `DWARF5` / `REDUCED` / `COMPRESSED_ZLIB` / `COMPRESSED_ZSTD` 一组（`scripts/Makefile.debug:CONFIG_DEBUG_INFO_DWARF5`），还有 `CONFIG_DEBUG_INFO_BTF`（`scripts/Makefile.btf`） |
+| `kptr_restrict=0` 表示「不限制，直接显示地址」 | `kptr_restrict=0` 表示**地址被哈希**（等价 `%p`）；1 是无 `CAP_SYSLOG` 显示 0；2 是所有人显示 0。文档在 `Documentation/admin-guide/sysctl/kernel.rst:sys_info` |
+| BPF 只有 `KPROBE` / `TRACEPOINT` / `PERF_EVENT` 三种程序类型 | 注释里已经列到 `BPF_PROG_TYPE_{KPROBE,TRACEPOINT,PERF_EVENT,RAW_TRACEPOINT}`（`include/uapi/linux/bpf.h:bpf_prog_type`），实际枚举远不止；map 类型也多了 `BPF_MAP_TYPE_RINGBUF`（`include/uapi/linux/bpf.h:BPF_MAP_TYPE_RINGBUF`）、`BPF_MAP_TYPE_BLOOM_FILTER`（`include/uapi/linux/bpf.h:BPF_MAP_TYPE_BLOOM_FILTER`）、`BPF_MAP_TYPE_USER_RINGBUF`（`include/uapi/linux/bpf.h:BPF_MAP_TYPE_USER_RINGBUF`）、`BPF_MAP_TYPE_CGRP_STORAGE`（`include/uapi/linux/bpf.h:BPF_MAP_TYPE_CGRP_STORAGE`） |
+| `BPF_MAP_TYPE_CGROUP_STORAGE` 是推荐写法 | 已被标记 deprecated，推荐 `BPF_MAP_TYPE_CGRP_STORAGE`（`include/uapi/linux/bpf.h:bpf_map_type`） |
 | 没有 `fprobe` 这种东西 | 有。`kernel/trace/fprobe.c` 提供了把内核函数探针和用户态探针统一起来的机制 |
-| 动态事件的入口就是 `kprobe_events` | 现在有统一的 `dynamic_events`（`kernel/trace/trace_dynevent.c:269`），kprobe / uprobe / fprobe / synthetic event 都从这里进 |
-| `crash` 工具的源码在内核树里 | **不在**。这棵树里只有内核侧的崩溃转储产生机制（`kernel/crash_core.c:529` 的 `crash_save_cpu`、`fs/proc/vmcore.c:1757` 的 `/proc/vmcore`）；crash 工具本身是独立项目 |
+| 动态事件的入口就是 `kprobe_events` | 现在有统一的 `dynamic_events`（`kernel/trace/trace_dynevent.c:dynamic_events_ops`），kprobe / uprobe / fprobe / synthetic event 都从这里进 |
+| `crash` 工具的源码在内核树里 | **不在**。这棵树里只有内核侧的崩溃转储产生机制（`kernel/crash_core.c:crash_save_cpu` 的 `crash_save_cpu`、`fs/proc/vmcore.c:vmcore_init` 的 `/proc/vmcore`）；crash 工具本身是独立项目 |
 
 **读老文章的心法**：观测手段的**大框架**（tracepoint → ftrace →
 perf → eBPF → crash）从 2.6 到现在基本没变，变的是**文件名、文件位置、

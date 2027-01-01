@@ -84,7 +84,7 @@ flowchart TB
 PA 的本质是 **"在订阅端用多个 worker 并行 apply 同一批长事务的 stream chunk"**。调优的目标就是在三个维度之间找平衡:
 
 | 维度 | 调高方向 | 调低方向 |
-|------|---------|---------|
+| --- | --- | --- |
 | **吞吐** | 增加 PA 数量、增加 reorder buffer | 减少 IO 抖动 |
 | **延迟** | 减少批次、加大 status 频率 | — |
 | **资源** | 限制并发、复用 worker 池 | 关闭 PA,退回 `streaming=on` |
@@ -98,7 +98,7 @@ PA 的本质是 **"在订阅端用多个 worker 并行 apply 同一批长事务�
 把 PG 18 中 PA 相关所有可调参数整理成一张表(按生效位置分类):
 
 | 参数 | 类别 | 生效端 | context | 默认值 | 范围 | 调优方向 |
-|------|------|--------|---------|--------|------|---------|
+| --- | --- | --- | --- | --- | --- | --- |
 | `max_logical_replication_workers` | GUC | Subscriber | `PGC_POSTMASTER` | 4 | 0..MAX_BACKENDS | ⬆ |
 | `max_sync_workers_per_subscription` | GUC | Subscriber | `PGC_SIGHUP` | 2 | 0..MAX_BACKENDS | 按表数 |
 | `max_parallel_apply_workers_per_subscription` | GUC | Subscriber | `PGC_SIGHUP` | 2 | 0..MAX_PARALLEL_WORKER_LIMIT | ⬆ |
@@ -123,7 +123,7 @@ PA 的本质是 **"在订阅端用多个 worker 并行 apply 同一批长事务�
 源码内部有两处"硬编码"阈值,**虽然没暴露成 GUC,但实际影响性能**,本章一并讲清楚:
 
 | 阈值 | 来源 | 当前值 | 源码位置 |
-|------|------|--------|----------|
+| --- | --- | --- | --- |
 | Worker Pool 保留数 | `max_parallel_apply_workers_per_subscription / 2` | GUC/2 | `applyparallelworker.c::pa_free_worker` |
 | DSM 段粒度 | 每个 PA 一个独立段 | 不可配 | `applyparallelworker.c::pa_setup_dsm` |
 | `pa_switch_to_partial_serialize` 触发 | shm_mq 发送超时 | 不可配 | `worker.c::apply_handle_*` |
@@ -143,7 +143,7 @@ max_wal_senders         = 20    # 每个订阅占用 1 个
 max_active_replication_origins = 0 # Publisher 端通常不需要
 ```
 
-源码位置:`src/backend/utils/misc/guc_tables.c:3074-3100`(对应三个 GUC 注册块)。
+源码位置:`src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`(对应三个 GUC 注册块)。
 
 #### 选型公式
 
@@ -153,7 +153,7 @@ max_active_replication_origins = 0 # Publisher 端通常不需要
 
 #### 触发后的报错
 
-源码在 `launcher.c:421-438` 中如果 slot 满了会报:
+源码在 `launcher.c:logicalrep_worker_launch` 中如果 slot 满了会报:
 
 > `ERROR: could not find free replication state, increase max_replication_slots`
 
@@ -169,7 +169,7 @@ flowchart LR
 
 **这是 PA 性能调优里最重要、也最容易被忽视的一个参数。**
 
-源码位置:`src/include/replication/reorderbuffer.h:27`、`src/backend/utils/misc/guc_tables.c:2604`。
+源码位置:`src/include/replication/reorderbuffer.h:logical_decoding_work_mem`、`src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`。
 
 ```c
 // src/backend/utils/misc/guc_tables.c:2613-2620
@@ -208,7 +208,7 @@ sequenceDiagram
 #### 推荐值
 
 | 场景 | 推荐值 |
-|------|--------|
+| --- | --- |
 | 通用 OLTP,事务 < 1MB | 64MB(默认) |
 | 中等大事务 1MB~100MB | 256MB ~ 1GB |
 | 批量 ETL,单事务 GB 级 | 4GB ~ 16GB |
@@ -218,7 +218,7 @@ sequenceDiagram
 
 ### 3.3 `debug_logical_replication_streaming`:调试用,生产别开
 
-源码位置:`src/backend/utils/misc/guc_tables.c:5418-5428`。
+源码位置:`src/backend/utils/misc/guc_tables.c:ConfigureNamesEnum`。
 
 ```c
 {"debug_logical_replication_streaming", PGC_USERSET, DEVELOPER_OPTIONS,
@@ -235,7 +235,7 @@ DEBUG_LOGICAL_REP_STREAMING_BUFFERED, debug_logical_replication_streaming_option
 只有两个值:
 
 | 值 | 行为 | 何时用 |
-|----|------|--------|
+| --- | --- | --- |
 | `buffered` | 默认,按 reorder buffer 阈值触发 streaming | 生产 |
 | `immediate` | 每条变更立即 stream,绕过 reorder buffer 缓冲 | **只用于性能压测和故障重现** |
 
@@ -243,7 +243,7 @@ DEBUG_LOGICAL_REP_STREAMING_BUFFERED, debug_logical_replication_streaming_option
 
 ### 3.4 `wal_sender_timeout`
 
-源码位置:`src/backend/utils/misc/guc_tables.c:3097-3103`。
+源码位置:`src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`。
 
 ```c
 {"wal_sender_timeout", PGC_USERSET, REPLICATION_SENDING,
@@ -258,7 +258,7 @@ DEBUG_LOGICAL_REP_STREAMING_BUFFERED, debug_logical_replication_streaming_option
 默认 60 秒。如果跨地域复制,网络 RTT 大,需要 ⬆。建议:
 
 | 场景 | 推荐值 |
-|------|--------|
+| --- | --- |
 | 同机房 | 60s(默认) |
 | 同城跨 IDC | 60s ~ 120s |
 | 跨地域 50ms+ RTT | 120s ~ 300s |
@@ -270,7 +270,7 @@ DEBUG_LOGICAL_REP_STREAMING_BUFFERED, debug_logical_replication_streaming_option
 
 ### 4.1 `max_logical_replication_workers`:三类 worker 的总池子
 
-源码位置:`src/backend/replication/logical/launcher.c:50`、`src/backend/utils/misc/guc_tables.c:3353`。
+源码位置:`src/backend/replication/logical/launcher.c:max_logical_replication_workers`、`src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`。
 
 ```c
 // src/backend/utils/misc/guc_tables.c:3362-3369
@@ -307,7 +307,7 @@ max_logical_replication_workers
 )
 ```
 
-源码逻辑在 `launcher.c::apply_worker_count`/`launcher.c:421-438`:
+源码逻辑在 `launcher.c::apply_worker_count`/`launcher.c:logicalrep_worker_launch`:
 
 ```c
 // src/backend/replication/logical/launcher.c:421-422
@@ -321,7 +321,7 @@ max_logical_replication_workers
 
 ### 4.2 `max_parallel_apply_workers_per_subscription`:PA 池上限(核心调优旋钮)
 
-源码位置:`src/backend/replication/logical/launcher.c:52`、`src/backend/utils/misc/guc_tables.c:3377`。
+源码位置:`src/backend/replication/logical/launcher.c:max_parallel_apply_workers_per_subscription`、`src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`。
 
 ```c
 // src/backend/utils/misc/guc_tables.c:3386-3393
@@ -337,8 +337,8 @@ max_logical_replication_workers
 
 它是 **每个订阅** 同时在跑的 PA 上限。这个值有两个隐藏含义:
 
-1. **直接上限**:同时存在的 PA 不能超过这个值(`launcher.c:422`)
-2. **Worker Pool 保留上限**:源码 `applyparallelworker.c:578` 注释明确说:
+1. **直接上限**:同时存在的 PA 不能超过这个值(`launcher.c:logicalrep_worker_launch`)
+2. **Worker Pool 保留上限**:源码 `applyparallelworker.c:pa_free_worker` 注释明确说:
 
 ```c
 // src/backend/replication/logical/applyparallelworker.c:565-581
@@ -390,20 +390,20 @@ flowchart TB
 #### 推荐值
 
 | 场景 | 推荐值 | 理由 |
-|------|--------|------|
+| --- | --- | --- |
 | 单 sub 默认 | 2 | 与 Worker Pool 平衡 |
 | 大量大事务(GB 级) | 4 ~ 8 | 增加并发 |
 | 多 sub,争用激烈 | 2 ~ 4 | 避免锁竞争 |
 | 弱网 RTT 50ms+ | 2 | 增加 PA 不一定增加吞吐 |
 
 > **不要无脑开大**。PA 多了有三个代价:
-> 1. 每个 PA 一个独立 DSM 段,内存翻倍(`applyparallelworker.c:30-40` 注释)
-> 2. 锁竞争加剧,反而触发死锁(`applyparallelworker.c:60-110` 死锁场景)
+> 1. 每个 PA 一个独立 DSM 段,内存翻倍(`applyparallelworker.c` 注释)
+> 2. 锁竞争加剧,反而触发死锁(`applyparallelworker.c` 死锁场景)
 > 3. Worker Pool 长度也跟着翻倍,空闲 PA 占着茅坑
 
 ### 4.3 `max_sync_workers_per_subscription`:初始 COPY 并行度
 
-源码位置:`src/backend/replication/logical/launcher.c:51`、`src/backend/utils/misc/guc_tables.c:3365`。
+源码位置:`src/backend/replication/logical/launcher.c:max_sync_workers_per_subscription`、`src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`。
 
 ```c
 {"max_sync_workers_per_subscription",
@@ -425,14 +425,14 @@ flowchart TB
 通常按表数量和 IO 能力设置:
 
 | 表数量 | 推荐值 |
-|--------|--------|
+| --- | --- |
 | < 100 | 2(默认) |
 | 100 ~ 1000 | 4 ~ 8 |
 | > 1000 | 8 ~ 16(注意 IO 抖动) |
 
 ### 4.4 订阅选项 `streaming`:PA 的总开关
 
-源码位置:`src/include/catalog/pg_subscription.h:165-177`。
+源码位置:`src/include/catalog/pg_subscription.h:LOGICALREP_STREAM_OFF`。
 
 ```c
 #define LOGICALREP_STREAM_OFF     'f'
@@ -443,12 +443,12 @@ flowchart TB
 订阅的 `streaming` 选项有三个值:
 
 | 值 | 行为 | 何时用 |
-|----|------|--------|
+| --- | --- | --- |
 | `off` | 完整事务在 Publisher 端攒齐再发送 | 事务极小(< 10KB) |
 | `on` | 流式发送,订阅端串行 apply(可以中途开始) | 单线程 apply,无 PA |
 | `parallel` | 流式发送,**订阅端可以用 PA 并行 apply 大事务** | **生产推荐** |
 
-源码逻辑在 `worker.c:540-560`:
+源码逻辑在 `src/backend/replication/logical/worker.c:handle_streamed_transaction`:
 
 ```c
 // src/backend/replication/logical/worker.c:4499-4510
@@ -488,7 +488,7 @@ ALTER SUBSCRIPTION my_sub SET (disable_on_error = true);
 ```
 
 | 值 | 行为 | 生产建议 |
-|----|------|---------|
+| --- | --- | --- |
 | `true`(默认) | apply 报错时,订阅自动 disable,需要人工介入 | ✅ |
 | `false` | 报错时跳过,继续 apply 下一个事务 | 仅用于"忽略某些 DDL"场景 |
 
@@ -497,8 +497,8 @@ ALTER SUBSCRIPTION my_sub SET (disable_on_error = true);
 ### 4.6 订阅选项 `two_phase` / `binary` / `origin`
 
 | 选项 | 默认 | 含义 | 调优建议 |
-|------|------|------|---------|
-| `two_phase` | `false` | 启用两阶段提交(在 Publisher 端 PREPARE,Subscriber 端也 PREPARE) | **跨库事务一致性场景**开启;开启后 PA 行为会变(参考 `worker.c:97` 注释) |
+| --- | --- | --- | --- |
+| `two_phase` | `false` | 启用两阶段提交(在 Publisher 端 PREPARE,Subscriber 端也 PREPARE) | **跨库事务一致性场景**开启;开启后 PA 行为会变(参考 `src/backend/replication/logical/worker.c` 注释) |
 | `binary` | `false` | 传输二进制格式(避免类型转换) | 同构环境可开;**跨大版本不建议开** |
 | `origin` | `any` | 是否过滤 origin;`none` 表示过滤掉所有来自其他订阅的变更 | **双向复制必须设为 `none`**,否则死循环 |
 
@@ -537,7 +537,7 @@ text        suborigin BKI_DEFAULT(LOGICALREP_ORIGIN_ANY);
 10, 0, INT_MAX / 1000,
 ```
 
-源码在 `src/backend/replication/logical/worker.c:3805` 起用这两个参数（PG 18.7 的真实实现）：
+源码在 `src/backend/replication/logical/worker.c:LogicalRepApplyLoop` 起用这两个参数（PG 18.7 的真实实现）：
 
 ```c
 // src/backend/replication/logical/worker.c:3805-3844
@@ -586,7 +586,7 @@ text        suborigin BKI_DEFAULT(LOGICALREP_ORIGIN_ANY);
 #### 调优建议
 
 | 参数 | 弱网建议 | 强网建议 |
-|------|---------|---------|
+| --- | --- | --- |
 | `wal_receiver_timeout` | ⬆ 300s | 默认 60s |
 | `wal_receiver_status_interval` | ⬇ 1s(心跳更密) | ⬆ 30s(减少包数) |
 
@@ -615,7 +615,7 @@ PA 的内存消耗**没有显式的 GUC**,但有三处隐性约束,这一节讲�
 
 ### 5.1 每个 PA 一个独立 DSM 段
 
-源码位置:`src/backend/replication/logical/applyparallelworker.c:46` 的注释 + `pa_setup_dsm()`（`src/backend/replication/logical/applyparallelworker.c:327`）。
+源码位置:`src/backend/replication/logical/applyparallelworker.c` 的注释 + `pa_setup_dsm()`（`src/backend/replication/logical/applyparallelworker.c:pa_setup_dsm`）。
 
 ```c
 // src/backend/replication/logical/applyparallelworker.c:46-59
@@ -644,7 +644,7 @@ PA 的内存消耗**没有显式的 GUC**,但有三处隐性约束,这一节讲�
 
 ### 5.2 Worker Pool:源码硬编码 `GUC/2`
 
-源码位置:`applyparallelworker.c:578-580`。
+源码位置:`applyparallelworker.c:pa_free_worker`。
 
 ```c
 if (winfo->serialize_changes ||
@@ -664,7 +664,7 @@ if (winfo->serialize_changes ||
 
 ### 5.3 `pa_switch_to_partial_serialize`:回退机制
 
-源码位置:`src/backend/replication/logical/applyparallelworker.c:1218`。
+源码位置:`src/backend/replication/logical/applyparallelworker.c:pa_send_data`。
 
 ```c
 // src/backend/replication/logical/applyparallelworker.c:1226-1239
@@ -685,7 +685,7 @@ pa_switch_to_partial_serialize(ParallelApplyWorkerInfo *winfo,
 
 ```
 
-`src/backend/replication/logical/worker.c:614` 和 `src/backend/replication/logical/worker.c:1366` 在发送超时时调用:
+`src/backend/replication/logical/worker.c:handle_streamed_transaction` 和 `src/backend/replication/logical/worker.c:apply_handle_stream_prepare` 在发送超时时调用:
 
 ```c
 // src/backend/replication/logical/worker.c:614-614
@@ -829,7 +829,7 @@ disable_on_error = true                          # DDL 错必须停
 
 #### 调优要点
 
-- **DDL 始终在 LA 上执行**,PA 不参与(`worker.c:3828` 注释:`walrcv_endstreaming`)
+- **DDL 始终在 LA 上执行**,PA 不参与(`src/backend/replication/logical/worker.c:LogicalRepApplyLoop` 注释:`walrcv_endstreaming`)
 - DDL 频繁时,PA 频繁切换文件(`pa_switch_to_partial_serialize` 触发)
 - **`disable_on_error=true`** 必须,DDL 错跳过去会破坏 schema 一致性
 
@@ -906,7 +906,7 @@ FROM pg_stat_replication_slots;
 
 ### 误区 1:`max_parallel_apply_workers_per_subscription` 越大越好
 
-错。源码注释(`applyparallelworker.c:40`)明确说这个 GUC 同时影响 Worker Pool 保留上限,**非线性增长**。
+错。源码注释(`applyparallelworker.c`)明确说这个 GUC 同时影响 Worker Pool 保留上限,**非线性增长**。
 
 ```mermaid
 flowchart TB
@@ -1007,7 +1007,7 @@ ALTER SUBSCRIPTION my_sub SET (slot_name = 'sub1_slot');
 ## 十、源码速查
 
 | 关注点 | 文件 | 行/函数 |
-|--------|------|---------|
+| --- | --- | --- |
 | 三个核心 GUC 声明 | `src/backend/replication/logical/launcher.c` | L50-52 |
 | 三个核心 GUC 注册 | `src/backend/utils/misc/guc_tables.c` | L3353-3390 |
 | `logical_decoding_work_mem` GUC | `src/backend/utils/misc/guc_tables.c` | L2604 |

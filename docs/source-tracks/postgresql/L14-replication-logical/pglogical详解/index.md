@@ -95,18 +95,18 @@ pglogical_output.so 是 pglogical 的 Logical Decoding Output Plugin 入口库�
 
 它在 provider 侧的流动路径是固定的：客户端 SQL → 执行器 → WAL → 逻辑解码 → 输出插件 → walsender → 网络 → 订阅端 apply worker。
 
-插件处在「逻辑解码」和「walsender」之间——walsender 收到 `START_REPLICATION` 后建解码上下文（`src/backend/replication/walsender.c:1506-1512`），构造过程里去 `$libdir` 装载插件，机制一展开。
+插件处在「逻辑解码」和「walsender」之间——walsender 收到 `START_REPLICATION` 后建解码上下文（`src/backend/replication/walsender.c:StartLogicalReplication`），构造过程里去 `$libdir` 装载插件，机制一展开。
 
 ### pglogical.so
 
 pglogical.so 是 pglogical 的数据库扩展（extension），负责管理复制拓扑、节点、replication set、apply worker 等控制逻辑。
 
-| 组件                   | 作用     |
-| -------------------- | ------ |
-| pglogical.so         | 复制管理   |
-| pglogical_output.so  | WAL 解码 |
-| PostgreSQL walsender | 发送数据   |
-| apply worker         | 应用数据   |
+| 组件 | 作用 |
+| --- | --- |
+| pglogical.so | 复制管理 |
+| pglogical_output.so | WAL 解码 |
+| PostgreSQL walsender | 发送数据 |
+| apply worker | 应用数据 |
 
 执行如下sql语句将会加载：
 
@@ -144,7 +144,7 @@ flowchart LR
 
 ### OutputPluginCallbacks：插件与框架之间唯一的契约
 
-这张表定义在 `src/include/replication/output_plugin.h:216`：
+这张表定义在 `src/include/replication/output_plugin.h:OutputPluginCallbacks`：
 
 ```c
 /* src/include/replication/output_plugin.h:216-225 */
@@ -160,7 +160,7 @@ typedef struct OutputPluginCallbacks
 	LogicalDecodeShutdownCB shutdown_cb;
 ```
 
-PG 自带的 `test_decoding` 是填这张表最直白的样例，`contrib/test_decoding/test_decoding.c:131`：
+PG 自带的 `test_decoding` 是填这张表最直白的样例，`contrib/test_decoding/test_decoding.c:_PG_output_plugin_init`：
 
 ```c
 /* contrib/test_decoding/test_decoding.c:130-140 */
@@ -177,7 +177,7 @@ _PG_output_plugin_init(OutputPluginCallbacks *cb)
 	cb->message_cb = pg_decode_message;
 ```
 
-原生 `pgoutput` 的注册表项更全——`truncate_cb` 与 `message_cb` 都填了，`src/backend/replication/pgoutput/pgoutput.c:260`：
+原生 `pgoutput` 的注册表项更全——`truncate_cb` 与 `message_cb` 都填了，`src/backend/replication/pgoutput/pgoutput.c:_PG_output_plugin_init`：
 
 ```c
 /* src/backend/replication/pgoutput/pgoutput.c:260-275 */
@@ -205,7 +205,7 @@ _PG_output_plugin_init(OutputPluginCallbacks *cb)
 
 ### 框架怎么找到并调用插件
 
-框架侧的入口是 `src/backend/replication/logical/logical.c:830`：
+框架侧的入口是 `src/backend/replication/logical/logical.c:LoadOutputPlugin`：
 
 ```c
 /* src/backend/replication/logical/logical.c:830-841 */
@@ -227,7 +227,7 @@ LoadOutputPlugin(OutputPluginCallbacks *callbacks, const char *plugin)
 
 2.0 树里还有个细节：`pglogical_output.so` 本身只是个兼容壳，它的 `_PG_output_plugin_init` 用 `load_external_function("pglogical", ...)` 再转发给 `pglogical.so` 里的真身。所以两个 `.so` 缺一不可。
 
-框架对这张表有硬性校验，`src/backend/replication/logical/logical.c:843`：
+框架对这张表有硬性校验，`src/backend/replication/logical/logical.c:LoadOutputPlugin`：
 
 ```c
 /* src/backend/replication/logical/logical.c:843-848 */
@@ -243,7 +243,7 @@ begin / change / commit 三个必填，缺一个启动就 ERROR。其余槽位�
 
 ### 一次 change 是怎么走到插件里的
 
-框架收到 WAL 记录后，按 rmgr 分派到对应的解码回调。逻辑解码的总入口是 `src/backend/replication/logical/decode.c:129`：
+框架收到 WAL 记录后，按 rmgr 分派到对应的解码回调。逻辑解码的总入口是 `src/backend/replication/logical/decode.c:xlog_decode`：
 
 ```c
 /* src/backend/replication/logical/decode.c:129-135 */
@@ -258,7 +258,7 @@ xlog_decode(LogicalDecodingContext *ctx, XLogRecordBuffer *buf)
 
 `ReorderBufferProcessXid` 把事务挂进 reorder buffer。事务提交时，reorder buffer 才把整笔事务的变化一次性交给插件——这就是逻辑复制「事务级原子性」的来源。
 
-具体到 change 回调的调用点在 `src/backend/replication/logical/logical.c:1183`：
+具体到 change 回调的调用点在 `src/backend/replication/logical/logical.c:change_cb_wrapper`：
 
 ```c
 /* src/backend/replication/logical/logical.c:1183-1199 */
@@ -294,7 +294,7 @@ pglogical 相对原生逻辑复制的一个关键差异，是它**不按 publica
 
 节点创建时预置三个集合：`default` 四态全开；`default_insert_only` 只开 insert，给没主键的表；`ddl_sql` 只开 insert，专走 DDL 队列消息。
 
-原生 `pgoutput` 的过滤发生在 `change_cb` 里：框架把每一条 change 都递给插件，插件自己判断「这张表在不在 publication 里、这次操作类型允不允许」。`src/backend/replication/pgoutput/pgoutput.c:1482`：
+原生 `pgoutput` 的过滤发生在 `change_cb` 里：框架把每一条 change 都递给插件，插件自己判断「这张表在不在 publication 里、这次操作类型允不允许」。`src/backend/replication/pgoutput/pgoutput.c:pgoutput_change`：
 
 ```c
 /* src/backend/replication/pgoutput/pgoutput.c:1482-1497 */
@@ -316,7 +316,7 @@ pgoutput_change(LogicalDecodingContext *ctx, ReorderBufferTXN *txn,
 		return;
 ```
 
-`is_publishable_relation` 的实现在 `src/backend/catalog/pg_publication.c:148`：
+`is_publishable_relation` 的实现在 `src/backend/catalog/pg_publication.c:is_publishable_relation`：
 
 ```c
 /* src/backend/catalog/pg_publication.c:147-151 */
@@ -343,7 +343,7 @@ pglogical 的过滤同样在自己的 `change_cb` 里做，但判断依据换成
 
 复制来源（origin）是 PostgreSQL 内建的机制，用来标记「这条变更是从哪台机器来的」。它的作用是**防止复制环路**：A 改的行传到 B，B 再传回 A 就成环了。
 
-框架侧判定「这个事务要不要过滤掉」的入口是 `src/backend/replication/logical/decode.c:574`：
+框架侧判定「这个事务要不要过滤掉」的入口是 `src/backend/replication/logical/decode.c:FilterByOrigin`：
 
 ```c
 /* src/backend/replication/logical/decode.c:574-580 */
@@ -358,7 +358,7 @@ FilterByOrigin(LogicalDecodingContext *ctx, RepOriginId origin_id)
 
 注意第一行：`filter_by_origin_cb == NULL` 时**返回 false，也就是不过滤**。不填这个回调的插件，等于放弃了环路的防护。
 
-原生 `pgoutput` 的实现很直白，`src/backend/replication/pgoutput/pgoutput.c:1767`：
+原生 `pgoutput` 的实现很直白，`src/backend/replication/pgoutput/pgoutput.c:pgoutput_origin_filter`：
 
 ```c
 /* src/backend/replication/pgoutput/pgoutput.c:1767-1776 */
@@ -374,7 +374,7 @@ pgoutput_origin_filter(LogicalDecodingContext *ctx,
 }
 ```
 
-语义是：`publish_no_origin` 为真（即 `origin = 'none'` 选项）时，带 origin 的事务被丢弃。该开关由输出插件参数解析设置——传 `none` 置真、传 `any` 置假（`src/backend/replication/pgoutput/pgoutput.c:408`）。
+语义是：`publish_no_origin` 为真（即 `origin = 'none'` 选项）时，带 origin 的事务被丢弃。该开关由输出插件参数解析设置——传 `none` 置真、传 `any` 置假（`src/backend/replication/pgoutput/pgoutput.c:parse_output_parameters`）。
 
 ### pglogical 的做法不一样
 
@@ -387,7 +387,7 @@ pglogical 的 origin 过滤策略与 `pgoutput` 相反。对照 2.0 树的 `pg_d
 
 这个差别直接对应两种不同的目标场景：
 
-| | 原生 `pgoutput` | pglogical |
+|  | 原生 `pgoutput` | pglogical |
 | --- | --- | --- |
 | 默认行为 | 转发带 origin 的事务（`origin = 'any'`） | `forward_origins` 默认 `{all}`，全放行 |
 | 防环手段 | `origin = 'none'` 反向丢弃 | 订阅时配空数组，丢弃全部带 origin 的事务 |
@@ -399,7 +399,7 @@ pglogical 需要这个「空数组即丢弃」的策略，是因为它主打**�
 
 ### origin 的注册与查询
 
-origin 在集群内是全局对象，通过 `src/backend/replication/logical/origin.c` 管理。注册一个新 origin 在 `src/backend/replication/logical/origin.c:257`：
+origin 在集群内是全局对象，通过 `src/backend/replication/logical/origin.c` 管理。注册一个新 origin 在 `src/backend/replication/logical/origin.c:replorigin_create`：
 
 ```c
 /* src/backend/replication/logical/origin.c:256-257 */
@@ -407,7 +407,7 @@ RepOriginId
 replorigin_create(const char *roname)
 ```
 
-而 apply worker 在应用变更前会把自己的 session origin 设成订阅对应的 origin，`src/backend/replication/logical/origin.c:1120`：
+而 apply worker 在应用变更前会把自己的 session origin 设成订阅对应的 origin，`src/backend/replication/logical/origin.c:replorigin_session_setup`：
 
 ```c
 /* src/backend/replication/logical/origin.c:1119-1121 */
@@ -428,7 +428,7 @@ replorigin_session_setup(RepOriginId node, int acquired_by)
 
 **一个 session 只能设置一个 origin**。这就是为什么 apply worker 必须把整个订阅的变更都归到同一个 origin 名下——它没法给每个上游节点在同一个 session 里分别设 origin。
 
-顺带解释一个常见困惑：为什么 apply worker 写的数据不会再次触发上游的捕获？答案是 apply worker 会把 `session_replication_role` 设为 `replica`，触发器因此不执行。这条保护链在原生逻辑复制里是内建的，pglogical 也依赖它——`src/backend/replication/logical/worker.c:4702`：
+一个常见困惑：为什么 apply worker 写的数据不会触发上游捕获？答案是 apply worker 把 `session_replication_role` 设为 `replica`，触发器就不执行。这条保护原生逻辑复制里就有，pglogical 也依赖它——`src/backend/replication/logical/worker.c:InitializeLogRepWorker`：
 
 ```c
 /* src/backend/replication/logical/worker.c:4701-4703 */
@@ -441,7 +441,7 @@ replorigin_session_setup(RepOriginId node, int acquired_by)
 
 ### 原生提供的冲突报告
 
-PG 树把订阅端冲突的报告集中在一个专门模块 `src/backend/replication/logical/conflict.c`（文件版权头 2024 年起，更早版本里这套逻辑在 apply worker 中），冲突类型是显式枚举，`src/backend/replication/logical/conflict.c:26`：
+PG 树把订阅端冲突的报告集中在一个专门模块 `src/backend/replication/logical/conflict.c`（文件版权头 2024 年起，更早版本里这套逻辑在 apply worker 中），冲突类型是显式枚举，`src/backend/replication/logical/conflict.c:ConflictTypeNames`：
 
 ```c
 /* src/backend/replication/logical/conflict.c:26-34 */
@@ -456,7 +456,7 @@ static const char *const ConflictTypeNames[] = {
 };
 ```
 
-报告入口是 `src/backend/replication/logical/conflict.c:103`：
+报告入口是 `src/backend/replication/logical/conflict.c:ReportApplyConflict`：
 
 ```c
 /* src/backend/replication/logical/conflict.c:102-106 */
@@ -571,9 +571,9 @@ COMMIT;
 
 ### 订阅端怎么识别队列消息
 
-订阅端收到变更后，apply worker 按动作字节分派。原生 PG 的 apply 侧实现在 `src/backend/replication/logical/worker.c`，比如 `apply_handle_insert` 在 `src/backend/replication/logical/worker.c:2405`。
+订阅端收到变更后，apply worker 按动作字节分派。原生 PG 的 apply 侧实现在 `src/backend/replication/logical/worker.c`，比如 `apply_handle_insert` 在 `src/backend/replication/logical/worker.c:apply_handle_insert`。
 
-`apply_handle_origin` 在 `src/backend/replication/logical/worker.c:1442`——它处理的就是协议里的 origin 消息，也就是机制三讲的那个防环机制在订阅端的落地。
+`apply_handle_origin` 在 `src/backend/replication/logical/worker.c:apply_handle_origin`——它处理的就是协议里的 origin 消息，也就是机制三讲的那个防环机制在订阅端的落地。
 
 pglogical 的 apply worker 是**自己写的**，不共用原生这套。它的分派函数按消息类型分四种分支：`SQL` 执行 SQL；`TRUNCATE` 执行 truncate；`TABLE_SYNC` 触发一次表同步；`SEQUENCE` 同步序列状态。
 
@@ -581,7 +581,7 @@ pglogical 的 apply worker 是**自己写的**，不共用原生这套。它的�
 
 ### TRUNCATE：原生早有通道，pglogical 为什么还绕行
 
-旧稿在这里有个事实错误，这次修正：**TRUNCATE 不是框架的空白**。它是 utility 语句没错，但 PG 11 起它有自己的 WAL 记录类型，逻辑解码也解码它。`src/backend/replication/logical/decode.c:514`：
+旧稿在这里有个事实错误，这次修正：**TRUNCATE 不是框架的空白**。它是 utility 语句没错，但 PG 11 起它有自己的 WAL 记录类型，逻辑解码也解码它。`src/backend/replication/logical/decode.c:heap_decode`：
 
 ```c
 /* src/backend/replication/logical/decode.c:514-518 */
@@ -592,7 +592,7 @@ pglogical 的 apply worker 是**自己写的**，不共用原生这套。它的�
 			break;
 ```
 
-`DecodeTruncate` 把它组装成 `REORDER_BUFFER_CHANGE_TRUNCATE`，连 CASCADE、RESTART IDENTITY 标志都带着，`src/backend/replication/logical/decode.c:1089`：
+`DecodeTruncate` 把它组装成 `REORDER_BUFFER_CHANGE_TRUNCATE`，连 CASCADE、RESTART IDENTITY 标志都带着，`src/backend/replication/logical/decode.c:DecodeTruncate`：
 
 ```c
 /* src/backend/replication/logical/decode.c:1089-1103 */
@@ -617,14 +617,14 @@ pglogical 的 apply worker 是**自己写的**，不共用原生这套。它的�
 
 那 pglogical 为什么还要挂 `ProcessUtility` 钩子？两个理由：它要支持到 PG 9.4——`truncate_cb` 是 PG 11 才进框架的，钩子在哪个版本都能用；队列消息还能带上复制集归属，在 provider 端按订阅过滤。
 
-`ProcessUtility` 钩子点本身在 `src/backend/tcop/utility.c:70`：
+`ProcessUtility` 钩子点本身在 `src/backend/tcop/utility.c:ProcessUtility_hook`：
 
 ```c
 /* src/backend/tcop/utility.c:70-70 */
 ProcessUtility_hook_type ProcessUtility_hook = NULL;
 ```
 
-框架在 `src/backend/tcop/utility.c:499` 的 `ProcessUtility` 里调用它：
+框架在 `src/backend/tcop/utility.c:ProcessUtility` 的 `ProcessUtility` 里调用它：
 
 ```c
 /* src/backend/tcop/utility.c:498-508 */
@@ -641,7 +641,7 @@ ProcessUtility(PlannedStmt *pstmt,
 	Assert(IsA(pstmt, PlannedStmt));
 ```
 
-而实际调用钩子的判断在 `src/backend/tcop/utility.c:518`：
+而实际调用钩子的判断在 `src/backend/tcop/utility.c:ProcessUtility`：
 
 ```c
 /* src/backend/tcop/utility.c:518-525 */
@@ -663,7 +663,7 @@ pglogical 2.0 树里的钩子实现正是照这个纪律写的：看见 `TRUNCAT
 
 ### DROP 的依赖检查
 
-DROP 比 TRUNCATE 危险得多——它可能删掉下游还在用的对象。pglogical 挂了另一个钩子来防这个：`object_access_hook`，定义在 `src/backend/catalog/objectaccess.c:22`：
+DROP 比 TRUNCATE 危险得多——它可能删掉下游还在用的对象。pglogical 挂了另一个钩子来防这个：`object_access_hook`，定义在 `src/backend/catalog/objectaccess.c:object_access_hook`：
 
 ```c
 /* src/backend/catalog/objectaccess.c:22-23 */

@@ -53,7 +53,7 @@ flowchart TD
 | 4 | `start_kernel` 单核初始化 | 单核、中断时开时关 | 调度器能跑，但还没有用户态 |
 | 5 | `rest_init` → pid 1 | 多核开始上线，init 线程执行 `execve` | 系统里出现第一个用户态进程 |
 
-注意这两张图的顺序里**没有「内核线程先跑起来」这件事**。pid 1 是 `start_kernel` 的**最后一步** `rest_init`（`init/main.c:738`）克隆出来的，
+注意这两张图的顺序里**没有「内核线程先跑起来」这件事**。pid 1 是 `start_kernel` 的**最后一步** `rest_init`（`init/main.c:rest_init`）克隆出来的，
 它自己也是个内核线程，然后自己调用 `execve()` 变成 `/sbin/init`。所以「内核线程变用户态进程」不是黑魔法，是 `execve` 的返回值。
 
 ## 2.2 先把内核编出来
@@ -93,8 +93,8 @@ make ARCH=x86_64 -j"$(nproc)"
 
 | 产物 | 给谁读 | 入口 |
 | --- | --- | --- |
-| `include/config/auto.conf` | **Makefile**（`CONFIG_XXX=y` 变成 `obj-y`） | `Makefile:816` |
-| `include/generated/autoconf.h` | **C 代码**（`#define CONFIG_XXX 1`） | `Makefile:910` |
+| `include/config/auto.conf` | **Makefile**（`CONFIG_XXX=y` 变成 `obj-y`） | `Makefile` |
+| `include/generated/autoconf.h` | **C 代码**（`#define CONFIG_XXX 1`） | `Makefile:KCONFIG_CONFIG` |
 
 注意这两条路径是**分开的**：`autoconf.h` 里有没有某个宏决定 C 代码里 `#ifdef CONFIG_XXX` 是否成立；
 `auto.conf` 里有没有 `CONFIG_XXX=y` 决定 `Makefile` 里 `obj-$(CONFIG_XXX)` 是否编进 vmlinux。
@@ -114,9 +114,9 @@ make ARCH=x86_64 -j"$(nproc)"
 
 | 目标 | 位置 | 干什么 |
 | --- | --- | --- |
-| `vmlinux_a` | `Makefile:1352` | 把所有 `KBUILD_VMLINUX_OBJS` 打包成一个大归档（`scripts/Makefile.vmlinux_a`） |
-| `vmlinux_o` | `Makefile:1359` | 加上 `KBUILD_VMLINUX_LIBS` 里的库 |
-| `vmlinux` | `Makefile:1376-1378` | 交给 `scripts/link-vmlinux.sh` 链接 |
+| `vmlinux_a` | `Makefile:vmlinux_a` | 把所有 `KBUILD_VMLINUX_OBJS` 打包成一个大归档（`scripts/Makefile.vmlinux_a`） |
+| `vmlinux_o` | `Makefile:vmlinux_o` | 加上 `KBUILD_VMLINUX_LIBS` 里的库 |
+| `vmlinux` | `Makefile:vmlinux` | 交给 `scripts/link-vmlinux.sh` 链接 |
 
 链接脚本最后一步会顺手生成符号表：
 
@@ -143,7 +143,7 @@ arch/x86/Makefile:302-303
 KBUILD_IMAGE := $(boot)/bzImage
 ```
 
-`bzImage` 由两部分拼成（`arch/x86/boot/Makefile:64`）：
+`bzImage` 由两部分拼成（`arch/x86/boot/Makefile:bzImage`）：
 
 ```makefile
 $(obj)/bzImage: $(obj)/setup.bin $(obj)/vmlinux.bin FORCE
@@ -151,8 +151,8 @@ $(obj)/bzImage: $(obj)/setup.bin $(obj)/vmlinux.bin FORCE
 
 | 部分 | 位置 | 是什么 |
 | --- | --- | --- |
-| `setup.bin` | `arch/x86/boot/Makefile:91-92` | 引导协议的实现 + 头信息（`arch/x86/boot/header.S` 编出来的实模式代码） |
-| `vmlinux.bin` | `arch/x86/boot/Makefile:68-69` | **压缩后的**内核本体（`objcopy -O binary` + gzip） |
+| `setup.bin` | `arch/x86/boot/Makefile:OBJCOPYFLAGS_setup` | 引导协议的实现 + 头信息（`arch/x86/boot/header.S` 编出来的实模式代码） |
+| `vmlinux.bin` | `arch/x86/boot/Makefile:OBJCOPYFLAGS_vmlinux` | **压缩后的**内核本体（`objcopy -O binary` + gzip） |
 
 压缩后的那一步在 `arch/x86/boot/compressed/Makefile`：
 
@@ -197,7 +197,7 @@ arch/x86/boot/header.S:547
 start_of_setup:                    ; 实模式入口
 ```
 
-`header.S` 里还有 `xloadflags`（`:342`），告诉内核「bootloader 能以哪种方式把控制权交给我」：
+`header.S` 里还有 `xloadflags`，告诉内核「bootloader 能以哪种方式把控制权交给我」：
 
 ```asm
 #define XLF_KERNEL_64               /* 64-bit kernel */
@@ -224,8 +224,8 @@ start_of_setup:                    ; 实模式入口
 
 | 位置 | 是什么 | 干什么 |
 | --- | --- | --- |
-| `arch/x86/boot/compressed/head_64.S:282` | **解压器**的入口 | 解 `vmlinux.bin.gz`，跳去真内核 |
-| `arch/x86/kernel/head_64.S:38` | **内核**的入口 | 建页表、清 bss、跳 C 代码 |
+| `arch/x86/boot/compressed/head_64.S:startup_64` | **解压器**的入口 | 解 `vmlinux.bin.gz`，跳去真内核 |
+| `arch/x86/kernel/head_64.S:startup_64` | **内核**的入口 | 建页表、清 bss、跳 C 代码 |
 
 控制流先经过第一个，解完压之后跳到第二个。两者同名，文件不同，功能完全无关。
 
@@ -267,7 +267,7 @@ SYM_DATA(initial_code,	.quad x86_64_start_kernel)
 
 ## 2.5 内核真正的入口
 
-解压器跳过来之后，跑的是 `arch/x86/kernel/head_64.S` 里的 `startup_64`（`:38`）。
+解压器跳过来之后，跑的是 `arch/x86/kernel/head_64.S` 里的 `startup_64`。
 它做的是一件事：**在没有内存管理的情况下，把 CPU 切到内核的虚拟地址空间**。
 
 关键动作（按代码顺序）：
@@ -278,7 +278,7 @@ SYM_DATA(initial_code,	.quad x86_64_start_kernel)
 | 设页表基址 | `startup_64` | 让 CPU 走内核的虚拟地址 |
 | `clear_bss()` | `head64.c` | C 代码依赖 bss 为 0 |
 | 清 `init_top_pgt` | `head64.c` | 为 KPTI（内核页表隔离）准备 |
-| 调 C 函数 | `head64.c:310` 的 `start_kernel()` | 进入 C 世界 |
+| 调 C 函数 | `head64.c:start_kernel` 的 `start_kernel()` | 进入 C 世界 |
 
 C 入口是 `arch/x86/kernel/head64.c`：
 
@@ -307,14 +307,14 @@ void __init __noreturn x86_64_start_reservations(char *real_mode_data)
 
 > **注意**：老文章里 `start_kernel` 的签名长这样：
 > `asmlinkage void __init start_kernel(void)`。
-> 在这棵树里（`init/main.c:1044`）它变成了 **`void start_kernel(void)`**：
+> 在这棵树里（`init/main.c:start_kernel`）它变成了 **`void start_kernel(void)`**：
 > **`asmlinkage` 和 `__init` 都没了**。原因是它被汇编直接调用，参数走约定好的寄存器，
 > 不需要 `asmlinkage`；而它跑到一半会长时间驻留，不能被 `__init` 段的回收机制干掉。
 > 你在老文章里看到的 `asmlinkage` 别照抄，这棵树里搜不到。
 
 ## 2.6 start_kernel：单核上的顺序初始化
 
-`start_kernel`（`init/main.c:1044`）是内核里**最长的函数**，200 多行，
+`start_kernel`（`init/main.c:start_kernel`）是内核里**最长的函数**，200 多行，
 把「一个只有 CPU 和内存的东西」变成「有调度器、有 VFS、能跑中断的东西」。
 
 它的代码顺序不是随意的，而是**依赖关系决定**的：谁需要谁，谁就在后面。
@@ -322,17 +322,17 @@ void __init __noreturn x86_64_start_reservations(char *real_mode_data)
 | 阶段 | 关键调用 | 位置 | 为什么排在这里 |
 | --- | --- | --- | --- |
 | 早期 CPU | `boot_cpu_init()` | `start_kernel` 内 | 每个 CPU 的数据结构 |
-| 架构收尾 | `setup_arch(&command_line)` | `init/main.c:1066` | 解析 cmdline、内存布局、设备树 |
-| 早期内存 | `mm_core_init_early()` | `init/main.c:1067` | 页分配器需要的早期结构 |
-| 通用内存 | `mm_core_init()` | `init/main.c:1106` | 完整的页分配器 |
-| 调度器 | `sched_init()` | `init/main.c:1119` | 之后才允许起中断、跑 kthread |
-| 中断 | `init_IRQ()` | `init/main.c:1151` | 中断向量表 |
-| 时间 | `time_init()` | `init/main.c:1160` | 时钟源 |
-| 开中断 | `local_irq_enable()` | `init/main.c:1175` | **从这里开始允许异步** |
-| 控制台 | `console_init()` | `init/main.c:1184` | 之后才有 printk 输出 |
-| 进程 | `fork_init()` | `init/main.c:1221` | 要 fork 就得先有进程缓存 |
-| 文件系统 | `vfs_caches_init()` | `init/main.c:1229` | 要 mount rootfs 就得先有缓存 |
-| 交棒 | `rest_init()` | `init/main.c:1247` | 内核初始化的最后一步 |
+| 架构收尾 | `setup_arch(&command_line)` | `init/main.c:start_kernel` | 解析 cmdline、内存布局、设备树 |
+| 早期内存 | `mm_core_init_early()` | 同上 | 页分配器需要的早期结构 |
+| 通用内存 | `mm_core_init()` | 同上 | 完整的页分配器 |
+| 调度器 | `sched_init()` | 同上 | 之后才允许起中断、跑 kthread |
+| 中断 | `init_IRQ()` | 同上 | 中断向量表 |
+| 时间 | `time_init()` | 同上 | 时钟源 |
+| 开中断 | `local_irq_enable()` | 同上 | **从这里开始允许异步** |
+| 控制台 | `console_init()` | 同上 | 之后才有 printk 输出 |
+| 进程 | `fork_init()` | 同上 | 要 fork 就得先有进程缓存 |
+| 文件系统 | `vfs_caches_init()` | 同上 | 要 mount rootfs 就得先有缓存 |
+| 交棒 | `rest_init()` | `init/main.c:rest_init` | 内核初始化的最后一步 |
 
 几个容易踩的点：
 
@@ -352,7 +352,7 @@ void __init __noreturn x86_64_start_reservations(char *real_mode_data)
 
 ## 2.7 rest_init：一个任务劈成两个
 
-`start_kernel` 的最后一步是 `rest_init()`（`init/main.c:738`），
+`start_kernel` 的最后一步是 `rest_init()`（`init/main.c:rest_init`），
 它做了一件听起来矛盾的事：**把自己「拆」成两个任务，然后自己去当空闲进程。**
 
 ```c
@@ -378,9 +378,9 @@ static noinline void __ref __noreturn rest_init(void)
 
 | pid | 是谁 | 怎么来的 | 干什么 |
 | --- | --- | --- | --- |
-| 0 | `init_task`（swapper/idle） | 不是 clone 出来的，是编译期静态定义（`init/init_task.c:105`） | 没有活干时跑 `cpu_idle` |
-| 1 | `kernel_init` | `kernel_clone(&init_args)`（`:754`） | 完成剩下的初始化，然后 `execve` 成 `/sbin/init` |
-| 2 | `kthreadd` | `kernel_thread(kthreadd, ...)`（`:767`） | 所有内核线程的「线程工厂」 |
+| 0 | `init_task`（swapper/idle） | 不是 clone 出来的，是编译期静态定义（`init/init_task.c:init_task`） | 没有活干时跑 `cpu_idle` |
+| 1 | `kernel_init` | `kernel_clone(&init_args)` | 完成剩下的初始化，然后 `execve` 成 `/sbin/init` |
+| 2 | `kthreadd` | `kernel_thread(kthreadd, ...)` | 所有内核线程的「线程工厂」 |
 
 注意 **pid 1 不是 `kernel_thread` 创建的，而是 `kernel_clone`**。
 这个区别在下一节会救命：它决定了 `init` 能不能 `execve`。
@@ -392,22 +392,22 @@ schedule_preempt_disabled();            /* :787 */
 cpu_startup_entry(CPUHP_ONLINE);        /* :789 */
 ```
 
-`cpu_startup_entry` 在 `kernel/sched/idle.c:452`，它进 `do_idle`（`:278`）——
+`cpu_startup_entry` 在 `kernel/sched/idle.c:cpu_startup_entry`，它进 `do_idle`——
 **boot CPU 从此开始「没活就睡觉」**，这就是空闲进程。注意 boot CPU 是**主动**进来的，
 而不是被调度器换下去的。
 
 > **注意**：老文章里有个经典错误说法：「`init_task` 是 pid 1，它负责创建 init 和 kthreadd」。
-> 在这棵树里 `init_task`（`init/init_task.c:105`）是 **pid 0**，它是**编译期就存在的静态结构体**，
+> 在这棵树里 `init_task`（`init/init_task.c:init_task`）是 **pid 0**，它是**编译期就存在的静态结构体**，
 > 不经过任何 clone。真正创建 pid 1 / pid 2 的是 `rest_init` 里的两次 `kernel_clone` / `kernel_thread`。
 > `init_task` 扮演的角色是「调度器启动前的临时任务」，它自己从不 `execve`，也从不真正「运行」。
 >
-> 另一个细节：`kernel_clone`（`kernel/fork.c:2744`）和 `kernel_thread`（`kernel/fork.c:2847`）
+> 另一个细节：`kernel_clone`（`kernel/fork.c:kernel_clone`）和 `kernel_thread`（`kernel/fork.c:kernel_thread`）
 > 是**同一个底层机制**的两种包装。`kernel_thread` 是 `kernel_clone` + `.kthread = 1`。
-> 这个 `.kthread` 标记决定了进程创建时会不会被设上 `PF_KTHREAD` 标志（`kernel/fork.c:2161-2163`）。
+> 这个 `.kthread` 标记决定了进程创建时会不会被设上 `PF_KTHREAD` 标志（`kernel/fork.c:copy_process`）。
 
 ## 2.8 kernel_init：从内核线程到用户态 init
 
-pid 1 是 `kernel_init` 函数（`init/main.c:1611`）。它是个内核线程，
+pid 1 是 `kernel_init` 函数（`init/main.c:kernel_init`）。它是个内核线程，
 跑完之后会变成用户态的 `/sbin/init` —— 这就是「内核线程变用户态进程」的全部真相。
 
 它的完整路径：
@@ -439,23 +439,23 @@ static int __ref kernel_init(void *unused)
 
 ### 2.8.1 kernel_init_freeable：剩下的重活
 
-`kernel_init_freeable`（`init/main.c:1703`）才是「把系统真正跑起来」的地方。
+`kernel_init_freeable`（`init/main.c:kernel_init_freeable`）才是「把系统真正跑起来」的地方。
 顺序同样有依赖关系：
 
 | 调用 | 位置 | 为什么必须在这 |
 | --- | --- | --- |
-| `smp_prepare_cpus()` | `init/main.c:1715` | 要起多核就得先准备好所有 CPU |
-| `workqueue_init()` | `init/main.c:1717` | 要起 kthread 就得先有 worker 池 |
-| `init_mm_internals()` | `init/main.c:1719` | 内存管理的内部收尾 |
-| `do_pre_smp_initcalls()` | `init/main.c:1721` | 早于 SMP 的 initcall |
-| `smp_init()` | `init/main.c:1724` | 把剩下的 CPU 拉起来 |
-| `sched_init_smp()` | `init/main.c:1725` | 调度的 SMP 收尾 |
-| `async_init()` | `init/main.c:1728` | 异步任务框架 |
-| `page_alloc_init_late()` | `init/main.c:1730` | 页分配器收尾 |
-| `do_basic_setup()` | `init/main.c:1732` | **initcall 的主战场** |
-| `wait_for_initramfs()` | `init/main.c:1736` | 等 initramfs 解完 |
-| `console_on_rootfs()` | `init/main.c:1737` | 打开 `/dev/console` |
-| `init_eaccess()` + `prepare_namespace()` | `init/main.c:1744` / `:1750` | 挂载真正的 root |
+| `smp_prepare_cpus()` | `init/main.c:smp_prepare_cpus` | 要起多核就得先准备好所有 CPU |
+| `workqueue_init()` | `init/main.c:kernel_init_freeable` | 要起 kthread 就得先有 worker 池 |
+| `init_mm_internals()` | 同上 | 内存管理的内部收尾 |
+| `do_pre_smp_initcalls()` | `init/main.c:do_pre_smp_initcalls` | 早于 SMP 的 initcall |
+| `smp_init()` | 同上 | 把剩下的 CPU 拉起来 |
+| `sched_init_smp()` | 同上 | 调度的 SMP 收尾 |
+| `async_init()` | 同上 | 异步任务框架 |
+| `page_alloc_init_late()` | 同上 | 页分配器收尾 |
+| `do_basic_setup()` | `init/main.c:do_basic_setup` | **initcall 的主战场** |
+| `wait_for_initramfs()` | 同上 | 等 initramfs 解完 |
+| `console_on_rootfs()` | `init/main.c:console_on_rootfs` | 打开 `/dev/console` |
+| `init_eaccess()` + `prepare_namespace()` | `init/main.c:prepare_namespace` / `init/main.c:init_eaccess` | 挂载真正的 root |
 
 ### 2.8.2 释放 init 内存：为什么 `free_initmem` 存在
 
@@ -466,11 +466,11 @@ free_initmem();      /* :1631 —— 释放所有 __init 段 */
 mark_readonly();     /* :1632 —— 把内核映射改成只读 */
 ```
 
-- `free_initmem` 是**弱符号**（`init/main.c:1606`），默认实现是 `free_initmem_default(POISON_FREE_INITMEM)`
-  （`include/linux/mm.h:4256`）。各架构可以覆盖它。
-- `mark_readonly`（`init/main.c:1583`）把内核的代码段、数据段映射改成只读 ——
+- `free_initmem` 是**弱符号**（`init/main.c:free_initmem`），默认实现是 `free_initmem_default(POISON_FREE_INITMEM)`
+  （`include/linux/mm.h:free_initmem_default`）。各架构可以覆盖它。
+- `mark_readonly`（`init/main.c:mark_readonly`）把内核的代码段、数据段映射改成只读 ——
   这是缓解内核被写坏的最后一道防线。
-- `pti_finalize`（`arch/x86/mm/pti.c:679`）在开了 PTI 的内核上，把用户态页表切到最终形态。
+- `pti_finalize`（`arch/x86/mm/pti.c:pti_finalize`）在开了 PTI 的内核上，把用户态页表切到最终形态。
 
 **这些代码运行完，`__init` 段的内存就被物理释放了** —— 这就是为什么内核镜像里 `__init` 段那么大
 却不用白占内存。上一章 1.3 节讲的 `struct pt_regs` 在栈上，和这个没关系，但「内核哪些代码会消失」
@@ -478,24 +478,24 @@ mark_readonly();     /* :1632 —— 把内核映射改成只读 */
 
 ### 2.8.3 找 init：一条降级链
 
-`kernel_init` 找第一个用户态进程的方式是一条**逐级降级的链**（`init/main.c:1647-1681`）：
+`kernel_init` 找第一个用户态进程的方式是一条**逐级降级的链**（`init/main.c:kernel_init`）：
 
 | 优先级 | 候选 | 位置 |
 | --- | --- | --- |
-| 1 | `ramdisk_execute_command`（默认 `/init`） | `init/main.c:168`（定义）、`:1647`（调用） |
-| 2 | `execute_command`（`init=` 启动参数） | `:1662` |
-| 3 | `CONFIG_DEFAULT_INIT` | `:1670` |
-| 4 | `/sbin/init` | `:1678` |
-| 5 | `/etc/init` | `:1679` |
-| 6 | `/bin/init` | `:1680` |
-| 7 | `/bin/sh`（最后挣扎） | `:1681` |
-| 8 | **panic** | `:1684` |
+| 1 | `ramdisk_execute_command`（默认 `/init`） | `init/main.c:ramdisk_execute_command`（定义）、`kernel_init`（调用） |
+| 2 | `execute_command`（`init=` 启动参数） | `init/main.c:kernel_init` |
+| 3 | `CONFIG_DEFAULT_INIT` | 同上 |
+| 4 | `/sbin/init` | 同上 |
+| 5 | `/etc/init` | 同上 |
+| 6 | `/bin/init` | 同上 |
+| 7 | `/bin/sh`（最后挣扎） | 同上 |
+| 8 | **panic** | 同上 |
 
-`ramdisk_execute_command` 默认是 `/init`（`init/main.c:168`），
+`ramdisk_execute_command` 默认是 `/init`（`init/main.c:ramdisk_execute_command`），
 这也是为什么 initramfs 必须有个 `/init` 可执行文件。
 
 > **注意**：老文章里这一段叫 `init_post`，**在这棵树里不存在**。
-> 交棒逻辑全部收进了 `kernel_init` 函数体里，由 `run_init_process`（`:1529`）逐个尝试。
+> 交棒逻辑全部收进了 `kernel_init` 函数体里，由 `run_init_process`逐个尝试。
 > 所以你想改「内核起来之后跑什么」，改 `kernel_init` 或者 `rdinit=` 启动参数，别去找 `init_post`。
 
 假设只有 /sbin/init 无法执行。在[寻找 PID 1 的程序](/labs/linux-kernel/#init)里比较默认搜索和显式指定 init= 两条路径，观察任务编号有没有改变。
@@ -515,18 +515,18 @@ mark_readonly();     /* :1632 —— 把内核映射改成只读 */
 
 | 宏 | 等级 | `include/linux/init.h` | 什么时候跑 |
 | --- | --- | --- | --- |
-| `early_initcall` | early | `:284` | `do_pre_smp_initcalls`（SMP 之前） |
-| `pure_initcall` | 0 | `:293` | `do_initcalls` level 0 |
-| `core_initcall` | 1 | `:295` | level 1 |
-| `postcore_initcall` | 2 | `:297` | level 2 |
-| `arch_initcall` | 3 | `:299` | level 3 |
-| `subsys_initcall` | 4 | `:301` | level 4 |
-| `fs_initcall` | 5 | `:303` | level 5 |
-| `rootfs_initcall` | rootfs | `:305` | **特殊段**，见 2.10 |
-| `device_initcall` | 6 | `:306` | level 6（大多数驱动） |
-| `late_initcall` | 7 | `:308` | level 7（最后） |
+| `early_initcall` | early | `include/linux/init.h:early_initcall` | `do_pre_smp_initcalls`（SMP 之前） |
+| `pure_initcall` | 0 | `include/linux/init.h:pure_initcall` | `do_initcalls` level 0 |
+| `core_initcall` | 1 | `include/linux/init.h:core_initcall` | level 1 |
+| `postcore_initcall` | 2 | `include/linux/init.h:postcore_initcall` | level 2 |
+| `arch_initcall` | 3 | `include/linux/init.h:arch_initcall` | level 3 |
+| `subsys_initcall` | 4 | `include/linux/init.h:subsys_initcall` | level 4 |
+| `fs_initcall` | 5 | `include/linux/init.h:fs_initcall` | level 5 |
+| `rootfs_initcall` | rootfs | `include/linux/init.h:rootfs_initcall` | **特殊段**，见 2.10 |
+| `device_initcall` | 6 | `include/linux/init.h:device_initcall` | level 6（大多数驱动） |
+| `late_initcall` | 7 | `include/linux/init.h:late_initcall` | level 7（最后） |
 
-等级数组定义在 `init/main.c:1439`：
+等级数组定义在 `init/main.c:initcall_levels`：
 
 ```c
 static initcall_entry_t *initcall_levels[] __initdata = {
@@ -546,10 +546,10 @@ static const char *initcall_level_names[] __initdata = {
 };
 ```
 
-注意 **等级名字里没有 `early`**。early 等级走的是另一条路：`do_pre_smp_initcalls`（`init/main.c:1520`）
+注意 **等级名字里没有 `early`**。early 等级走的是另一条路：`do_pre_smp_initcalls`（`init/main.c:do_pre_smp_initcalls`）
 直接遍历 `__initcall_start` 到 `__initcall0_start` 之间那一段。
 
-跑这些的循环是 `do_initcalls`（`init/main.c:1484`）：
+跑这些的循环是 `do_initcalls`（`init/main.c:do_initcalls`）：
 
 ```c
 static void __init do_initcalls(void)
@@ -563,7 +563,7 @@ static void __init do_initcalls(void)
 }
 ```
 
-而 `do_basic_setup`（`init/main.c:1510`）是它的调用者：
+而 `do_basic_setup`（`init/main.c:do_basic_setup`）是它的调用者：
 
 ```c
 static void __init do_basic_setup(void)
@@ -600,7 +600,7 @@ qemu-system-x86_64 ... -append "console=ttyS0 initcall_debug"
 系统起来之后要 `mount /` 才能跑用户态程序。但**磁盘驱动还没加载、文件系统模块还没注册**，
 怎么读 `/dev/sda`？答案是：**不读磁盘，先用内存里的文件系统。**
 
-rootfs 就是一个 **ramfs/tmpfs**（`init/do_mounts.c:520` `init_rootfs`），
+rootfs 就是一个 **ramfs/tmpfs**（`init/do_mounts.c:init_rootfs` `init_rootfs`），
 initramfs 是一个 **cpio 归档**，内核在启动早期把它解包进 rootfs，于是 `/init` 就出现了。
 
 解包的入口是 `populate_rootfs`，用 `rootfs_initcall` 登记：
@@ -620,14 +620,14 @@ rootfs_initcall(populate_rootfs);
 ```
 
 注意它用的是 `async_schedule_domain` —— **initramfs 解包是异步的**，
-在别的 CPU 上并行跑，`kernel_init` 通过 `wait_for_initramfs()`（`init/initramfs.c:774`）等它。
+在别的 CPU 上并行跑，`kernel_init` 通过 `wait_for_initramfs()`（`init/initramfs.c:wait_for_initramfs`）等它。
 
-解包的核心函数是 `unpack_to_rootfs`（`init/initramfs.c:521`），
+解包的核心函数是 `unpack_to_rootfs`（`init/initramfs.c:unpack_to_rootfs`），
 它被两处调用：
 
 | 调用点 | 是什么 |
 | --- | --- |
-| `unpack_initramfs`（`init/initramfs.c:721`） | 解 **built-in** 的 initramfs（编进内核的 `CONFIG_INITRAMFS_SOURCE`）+ 外部 initramfs |
+| `unpack_initramfs`（`init/initramfs.c:unpack_initramfs`） | 解 **built-in** 的 initramfs（编进内核的 `CONFIG_INITRAMFS_SOURCE`）+ 外部 initramfs |
 | `unpack_to_rootfs` 直接调用 | built-in 的那部分 |
 
 > **注意**：这里有两个很容易混的概念：
@@ -643,7 +643,7 @@ rootfs_initcall(populate_rootfs);
 
 ### 2.10.1 两条路：有 init 就不用再 mount root
 
-`kernel_init_freeable` 末尾（`init/main.c:1744-1750`）有个分支：
+`kernel_init_freeable` 末尾（`init/main.c:kernel_init_freeable`）有个分支：
 
 ```c
 ramdisk_command_access = init_eaccess(ramdisk_execute_command);
@@ -657,7 +657,7 @@ if (ramdisk_command_access != 0) {
 | 情况 | 走哪条 | 结果 |
 | --- | --- | --- |
 | initramfs 里有 `/init` | 不走 `prepare_namespace` | 直接 `run_init_process("/init")`，rootfs 就是 root |
-| initramfs 里没有 `/init`（或 initramfs 本身没提供） | `prepare_namespace()`（`init/do_mounts.c:457`） | 挂 `root=` 指定的块设备，pivot_root，再跑 `/sbin/init` |
+| initramfs 里没有 `/init`（或 initramfs 本身没提供） | `prepare_namespace()`（`init/do_mounts.c:prepare_namespace`） | 挂 `root=` 指定的块设备，pivot_root，再跑 `/sbin/init` |
 
 `prepare_namespace` 里最后一步是 `pivot_root`：
 
@@ -669,7 +669,7 @@ if (init_pivot_root(".", ".")) {
 init_umount(".", MNT_DETACH);
 ```
 
-> **注意**：`devtmpfs_mount()`（`init/do_mounts.c:484`）在 `prepare_namespace` 里被调用，
+> **注意**：`devtmpfs_mount()`（`init/do_mounts.c:devtmpfs_mount`）在 `prepare_namespace` 里被调用，
 > 它把 `/dev` 挂成 devtmpfs —— 这是「内核自动创建设备节点」的机制，
 > 不依赖 udev 在早期跑起来。所以 `/dev/console`（`console_on_rootfs`）能打开，
 > 是因为 devtmpfs 先挂好了。
@@ -682,15 +682,15 @@ init_umount(".", MNT_DETACH);
 
 | 环节 | 位置 |
 | --- | --- |
-| `run_init_process` | `init/main.c:1529` |
-| `kernel_execve` | `fs/exec.c:1966` |
-| `do_execveat_common` | `fs/exec.c:1895` |
-| `bprm_execve` | `fs/exec.c:1841` |
-| `exec_binprm` | `fs/exec.c:1792` |
-| `search_binary_handler` | `fs/exec.c:1758` |
-| `load_elf_binary` | `fs/binfmt_elf.c:829` |
-| `begin_new_exec` | `fs/exec.c:1125` |
-| `start_thread` | `arch/x86/kernel/process_64.c:582` |
+| `run_init_process` | `init/main.c:run_init_process` |
+| `kernel_execve` | `fs/exec.c:kernel_execve` |
+| `do_execveat_common` | `fs/exec.c:do_execveat_common` |
+| `bprm_execve` | `fs/exec.c:bprm_execve` |
+| `exec_binprm` | `fs/exec.c:exec_binprm` |
+| `search_binary_handler` | `fs/exec.c:search_binary_handler` |
+| `load_elf_binary` | `fs/binfmt_elf.c:load_elf_binary` |
+| `begin_new_exec` | `fs/exec.c:begin_new_exec` |
+| `start_thread` | `arch/x86/kernel/process_64.c:start_thread` |
 
 ### 2.11.1 关键：为什么 `init` 能 execve，kthreadd 不能
 
@@ -732,10 +732,10 @@ struct kernel_clone_args init_args = {
 ### 2.11.2 控制权怎么真的回到用户态
 
 `execve` 成功之后，`load_elf_binary` 已经把 ELF 的 `e_entry` 写进了 `pt_regs`，
-并调 `start_thread`（`arch/x86/kernel/process_64.c:582` → `start_thread_common:530`）设好用户态的 CS/SS/RIP/RSP。
+并调 `start_thread`（`arch/x86/kernel/process_64.c:start_thread` → 其中的 `start_thread_common`）设好用户态的 CS/SS/RIP/RSP。
 
 然后 `kernel_execve` 返回 0，`kernel_init` 也 return 0，
-回到 `ret_from_fork`（`arch/x86/kernel/process.c:151`）—— 这是**所有 fork 出来的任务的共同返回点**：
+回到 `ret_from_fork`（`arch/x86/kernel/process.c:ret_from_fork`）—— 这是**所有 fork 出来的任务的共同返回点**：
 
 ```c
 __visible void ret_from_fork(struct task_struct *prev, struct pt_regs *regs,
@@ -762,13 +762,13 @@ __visible void ret_from_fork(struct task_struct *prev, struct pt_regs *regs,
 然后 `regs->ax = 0`（把 execve 的返回值写成 0），最后 `syscall_exit_to_user_mode(regs)` ——
 **CPU 就这样跳进 `/sbin/init` 的入口**，完成了从内核态到用户态的切换。
 
-`ret_from_fork` 是 `copy_thread`（`arch/x86/kernel/process.c:170`）在 fork 时写进任务栈的返回地址：
+`ret_from_fork` 是 `copy_thread`（`arch/x86/kernel/process.c:copy_thread`）在 fork 时写进任务栈的返回地址：
 
 ```c
 frame->ret_addr = (unsigned long) ret_from_fork_asm;
 ```
 
-而 `ret_from_fork_asm`（`arch/x86/entry/entry_64.S:228`）最后调 C 的 `ret_from_fork`，
+而 `ret_from_fork_asm`（`arch/x86/entry/entry_64.S:ret_from_fork_asm`）最后调 C 的 `ret_from_fork`，
 然后 `jmp swapgs_restore_regs_and_return_to_usermode` —— 和上一章 1.9 节讲的返回用户态是**同一条路**。
 
 > **注意**：`ret_from_fork` 里那句注释「A kernel thread is allowed to return here after successfully
@@ -797,15 +797,15 @@ gdb /work/cwork/linux/vmlinux
 
 | 断点 | 位置 | 看什么 |
 | --- | --- | --- |
-| `startup_64` | `arch/x86/kernel/head_64.S:38` | 内核入口，看 `%rsi`（boot_params 地址） |
-| `x86_64_start_kernel` | `arch/x86/kernel/head64.c:222` | 架构收尾，看 `clear_bss` 前后内存 |
-| `start_kernel` | `init/main.c:1044` | 内核 C 世界开始 |
-| `rest_init` | `init/main.c:738` | 看 pid 0/1/2 的分配 |
-| `kernel_init` | `init/main.c:1611` | pid 1 的初始化 |
-| `do_basic_setup` | `init/main.c:1510` | initcall 主战场 |
-| `run_init_process` | `init/main.c:1529` | 看每个候选 init 路径 |
-| `kernel_execve` | `fs/exec.c:1966` | 看 pid 1 的 `PF_KTHREAD` 是否设上 |
-| `load_elf_binary` | `fs/binfmt_elf.c:829` | 看 ELF 入口地址 |
+| `startup_64` | `arch/x86/kernel/head_64.S:startup_64` | 内核入口，看 `%rsi`（boot_params 地址） |
+| `x86_64_start_kernel` | `arch/x86/kernel/head64.c:x86_64_start_kernel` | 架构收尾，看 `clear_bss` 前后内存 |
+| `start_kernel` | `init/main.c:start_kernel` | 内核 C 世界开始 |
+| `rest_init` | `init/main.c:rest_init` | 看 pid 0/1/2 的分配 |
+| `kernel_init` | `init/main.c:kernel_init` | pid 1 的初始化 |
+| `do_basic_setup` | `init/main.c:do_basic_setup` | initcall 主战场 |
+| `run_init_process` | `init/main.c:run_init_process` | 看每个候选 init 路径 |
+| `kernel_execve` | `fs/exec.c:kernel_execve` | 看 pid 1 的 `PF_KTHREAD` 是否设上 |
+| `load_elf_binary` | `fs/binfmt_elf.c:load_elf_binary` | 看 ELF 入口地址 |
 
 几个常用检查：
 
@@ -881,20 +881,20 @@ gdb /work/cwork/linux/vmlinux
 
 | 老文章里的说法 | 这棵树里的实际情况 |
 | --- | --- |
-| `asmlinkage void __init start_kernel(void)` | **`void start_kernel(void)`**（`init/main.c:1044`），`asmlinkage` 和 `__init` 都没了 |
-| `init/main.c` 里有个 `init_post()` 函数负责起 init | **没有这个函数**。交棒逻辑全在 `kernel_init`（`init/main.c:1611`）里，由 `run_init_process`（`:1529`）逐个尝试 |
-| `kernel_init` 由 `kernel_thread()` 创建 | 由 **`kernel_clone(&init_args)`**（`init/main.c:754`）创建，`init_args` 里**不设 `.kthread = 1`**，所以不是 `PF_KTHREAD`，才能 execve |
-| `kernel_thread(fn, arg, flags)` 三参数 | 四参数，多了 `name`：`kernel_thread(fn, arg, name, flags)`（`kernel/fork.c:2847`） |
-| `rest_init` 是 `__init` 函数 | 是 **`__ref` 且 `noinline`**（`init/main.c:738`） |
-| `do_basic_setup` 里调 `init_IRQ()` | `init_IRQ()` 在 `start_kernel` 里就调了（`init/main.c:1151`）；`do_basic_setup`（`:1510`）只做 cpuset/ksysfs/driver/init_irq_proc/ctors/initcalls |
-| `initcall_level_names` 数组里有 `"early"` | **没有**。数组从 `"pure"` 起（`init/main.c:1452`）；early 走 `do_pre_smp_initcalls`（`:1520`），直接遍历 `__initcall_start` 到 `__initcall0_start` |
-| `free_initmem` 是架构相关的函数 | **弱符号**（`init/main.c:1606`），默认实现 `free_initmem_default`（`include/linux/mm.h:4256`）；各架构可覆盖 |
-| `mark_readonly()` 在 `mm/` 里 | 是 **`init/main.c:1583`** 的 static 函数 |
-| `mm_init()` / `init_mm()` 在 `init/main.c` | 没有了。`mm_core_init_early()`（`mm/mm_init.c:2681`）+ `mm_core_init()`（`:2698`）；`init_mm_internals()` 在 **`mm/vmstat.c:2291`** |
-| `kernel_execve` 在 `init/main.c` | 在 **`fs/exec.c:1966`**，开头有 `WARN_ON_ONCE(current->flags & PF_KTHREAD)` |
-| `kernel_init` 同步跑完 initcall | `populate_rootfs` 是**异步**的（`init/initramfs.c:790`，`async_schedule_domain`），`kernel_init_freeable` 里用 `wait_for_initramfs()`（`:774`）等 |
-| `ramdisk_execute_command` 在 `init/do_mounts.c` | 定义在 **`init/main.c:168`**，默认 `"/init"`；`prepare_namespace` 在 `init/do_mounts.c:457` |
-| `struct task_struct init_task` 是 pid 1 | **`init_task`（`init/init_task.c:105`）是 pid 0**（swapper/idle）；pid 1 是 `rest_init` 里 `kernel_clone` 出来的 `kernel_init` |
+| `asmlinkage void __init start_kernel(void)` | **`void start_kernel(void)`**（`init/main.c:start_kernel`），`asmlinkage` 和 `__init` 都没了 |
+| `init/main.c` 里有个 `init_post()` 函数负责起 init | **没有这个函数**。交棒逻辑全在 `kernel_init`（`init/main.c:kernel_init`）里，由 `run_init_process`逐个尝试 |
+| `kernel_init` 由 `kernel_thread()` 创建 | 由 **`kernel_clone(&init_args)`**（`init/main.c:kernel_thread`）创建，`init_args` 里**不设 `.kthread = 1`**，所以不是 `PF_KTHREAD`，才能 execve |
+| `kernel_thread(fn, arg, flags)` 三参数 | 四参数，多了 `name`：`kernel_thread(fn, arg, name, flags)`（`kernel/fork.c:fn`） |
+| `rest_init` 是 `__init` 函数 | 是 **`__ref` 且 `noinline`**（`init/main.c:rest_init`） |
+| `do_basic_setup` 里调 `init_IRQ()` | `init_IRQ()` 在 `start_kernel` 里就调了（`init/main.c:init_IRQ`）；`do_basic_setup`只做 cpuset/ksysfs/driver/init_irq_proc/ctors/initcalls |
+| `initcall_level_names` 数组里有 `"early"` | **没有**。数组从 `"pure"` 起（`init/main.c:initcall_level_names`）；early 走 `do_pre_smp_initcalls`，直接遍历 `__initcall_start` 到 `__initcall0_start` |
+| `free_initmem` 是架构相关的函数 | **弱符号**（`init/main.c:free_initmem`），默认实现 `free_initmem_default`（`include/linux/mm.h:free_initmem_default`）；各架构可覆盖 |
+| `mark_readonly()` 在 `mm/` 里 | 是 **`init/main.c:mark_readonly`** 的 static 函数 |
+| `mm_init()` / `init_mm()` 在 `init/main.c` | 没有了。`mm_core_init_early()`（`mm/mm_init.c:mm_core_init_early`）+ `mm_core_init()`；`init_mm_internals()` 在 **`mm/vmstat.c:init_mm_internals`** |
+| `kernel_execve` 在 `init/main.c` | 在 **`fs/exec.c:kernel_execve`**，开头有 `WARN_ON_ONCE(current->flags & PF_KTHREAD)` |
+| `kernel_init` 同步跑完 initcall | `populate_rootfs` 是**异步**的（`init/initramfs.c:async_schedule_domain`，`async_schedule_domain`），`kernel_init_freeable` 里用 `wait_for_initramfs()`等 |
+| `ramdisk_execute_command` 在 `init/do_mounts.c` | 定义在 **`init/main.c:ramdisk_execute_command`**，默认 `"/init"`；`prepare_namespace` 在 `init/do_mounts.c:prepare_namespace` |
+| `struct task_struct init_task` 是 pid 1 | **`init_task`（`init/init_task.c:init_task`）是 pid 0**（swapper/idle）；pid 1 是 `rest_init` 里 `kernel_clone` 出来的 `kernel_init` |
 
 **读老文章的心法**：启动流程的**阶段划分**（bootloader → 自解压 → 架构入口 → 核心初始化 → 交棒）
 还有效，这部分思路通用；但**具体到函数签名、文件名、参数个数**的部分要按这棵树重新对一遍。

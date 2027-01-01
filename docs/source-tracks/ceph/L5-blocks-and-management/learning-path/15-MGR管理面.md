@@ -97,9 +97,9 @@ balancer 现在是纯 Python：`src/pybind/mgr/balancer/module.py`，1681 行。
 class MgrStandby : public Dispatcher,
 ```
 
-（`src/mgr/MgrStandby.h:35`）
+（`src/mgr/MgrStandby.h:MgrStandby`）
 
-它持有一个 `std::shared_ptr<Mgr> active_mgr`（`src/mgr/MgrStandby.h:61`）——
+它持有一个 `std::shared_ptr<Mgr> active_mgr`（`src/mgr/MgrStandby.h:active_mgr`）——
 **这个指针为空时它是 standby，非空时它是 active**。
 
 所以「主备」不是两个进程，是**一个进程里的两种状态**。每个 MGR 节点都跑
@@ -107,7 +107,7 @@ standby，等着 MON 告诉它「你该当 active 了」。
 
 ### 15.2.2 谁是 active：看 MgrMap
 
-判定逻辑在 `MgrStandby::handle_mgr_map`（`src/mgr/MgrStandby.cc:452`）：
+判定逻辑在 `MgrStandby::handle_mgr_map`（`src/mgr/MgrStandby.cc:handle_mgr_map`）：
 
 ```cpp
 void MgrStandby::handle_mgr_map(ref_t<MMgrMap> mmap)
@@ -170,7 +170,7 @@ void MgrStandby::handle_mgr_map(ref_t<MMgrMap> mmap)
 
 ### 15.2.3 respawn：execv 重启自己
 
-`respawn()` 的实现（`src/mgr/MgrStandby.cc:399`）值得单独看——它不是
+`respawn()` 的实现（`src/mgr/MgrStandby.cc:respawn`）值得单独看——它不是
 `exit()` 再起一个新进程，而是**用 `execv` 把当前进程原地替换掉**：
 
 ```cpp
@@ -207,7 +207,7 @@ void MgrStandby::handle_mgr_map(ref_t<MMgrMap> mmap)
 
 ### 15.2.4 standby 的心跳：beacon
 
-standby 定期发 beacon（`src/mgr/MgrStandby.cc:300`），让 MON 和别的节点
+standby 定期发 beacon（`src/mgr/MgrStandby.cc:send_beacon`），让 MON 和别的节点
 知道「我还活着，而且状态如何」。active 刚升上去时也会立刻发一次（上面那段
  `background_init` 的回调里）。
 
@@ -218,7 +218,7 @@ standby 定期发 beacon（`src/mgr/MgrStandby.cc:300`），让 MON 和别的节
 
 ### 15.3.1 一个模块长什么样
 
-Python 侧所有模块都继承 `MgrModule`（`src/pybind/mgr/mgr_module.py:1096`）：
+Python 侧所有模块都继承 `MgrModule`（`src/pybind/mgr/mgr_module.py`）：
 
 ```python
 class MgrModule(ceph_module.BaseMgrModule, MgrModuleLoggingMixin):
@@ -250,8 +250,8 @@ class Module(MgrModule):
 
 ### 15.3.2 C++ 侧：PyModule 负责「发现与装配」
 
-`PyModule`（`src/mgr/PyModule.h:66`）代表「一个被加载的 Python 模块」。
-它有四个状态位（`src/mgr/PyModule.h:74-89`），每一个都对应一个独立的问题：
+`PyModule`（`src/mgr/PyModule.h:PyModule`）代表「一个被加载的 Python 模块」。
+它有四个状态位，每一个都对应一个独立的问题：
 
 ```cpp
   // Did the MgrMap identify this module as one that should run?
@@ -275,17 +275,17 @@ class Module(MgrModule):
 模块没导入（`loaded=false`）、模块导入了但没实现 `serve()`（`can_run=false`）、
 模块跑了但抛异常（`failed=true`）。
 
-加载的主流程在 `PyModule::load`（`src/mgr/PyModule.cc:363`），它内部依次调：
+加载的主流程在 `PyModule::load`（`src/mgr/PyModule.cc:load`），它内部依次调：
 
 | 步 | 函数 | 位置 | 干什么 |
 | --- | --- | --- | --- |
-| 1 | `load_notify_types` | `:544` | 读 Python 侧的 notify 类型定义 |
-| 2 | `load_options` | `:633` | 读 `MODULE_OPTIONS`，注册成配置项 |
-| 3 | `load_commands` | `:585` | 读 `COMMANDS`，注册成 CLI 命令 |
+| 1 | `load_notify_types` | `src/mgr/PyModule.cc:load_notify_types` | 读 Python 侧的 notify 类型定义 |
+| 2 | `load_options` | `src/mgr/PyModule.cc:load_options` | 读 `MODULE_OPTIONS`，注册成配置项 |
+| 3 | `load_commands` | `src/mgr/PyModule.cc:load_commands` | 读 `COMMANDS`，注册成 CLI 命令 |
 
-`load_commands`（`src/mgr/PyModule.cc:585`）是「Python 模块怎么变成
+`load_commands`（`src/mgr/PyModule.cc:load_commands`）是「Python 模块怎么变成
 `ceph xxx` 命令」的关键：它把 Python 侧声明的命令表读出来，翻译成 C++ 的
-`ModuleCommand`（`src/mgr/PyModule.h:55`）：
+`ModuleCommand`（`src/mgr/PyModule.h:ModuleCommand`）：
 
 ```cpp
 class ModuleCommand {
@@ -303,7 +303,7 @@ public:
 `perm` 是权限（`r` / `w` / `rw`），`polling` 表示这是一个「轮询型」命令
 （输出是持续刷新的），`module_name` 告诉框架「这个命令要转给哪个模块」。
 
-`PyModule::load_subclass_of`（`src/mgr/PyModule.cc:749`）负责找到
+`PyModule::load_subclass_of`（`src/mgr/PyModule.cc:load_subclass_of`）负责找到
 Python 类本身——它按类名在模块里找，找不到就报错并把模块标成不可运行。
 
 ### 15.3.3 线程模型：每个模块一个 OS 线程
@@ -311,7 +311,7 @@ Python 类本身——它按类名在模块里找，找不到就报错并把模�
 这是 MGR 最容易被误解的一点。
 
 **每个 Python 模块跑在自己的 OS 线程里**，而 Python 的 `serve()` 是阻塞的。
-C++ 侧靠 `PyModuleRunner`（`src/mgr/PyModuleRunner.h:30`）实现：
+C++ 侧靠 `PyModuleRunner`（`src/mgr/PyModuleRunner.h:PyModuleRunner`）实现：
 
 ```cpp
 class PyModuleRunner
@@ -322,9 +322,9 @@ class PyModuleRunner
 };
 ```
 
-线程体在 `PyModuleRunner::PyModuleRunnerThread::entry`（`src/mgr/PyModuleRunner.cc:113`）。
+线程体在 `PyModuleRunner::PyModuleRunnerThread::entry`（`src/mgr/PyModuleRunner.cc:entry`）。
 
-线程名的截断有点意思（`src/mgr/PyModuleRunner.h:79-81`）：
+线程名的截断有点意思（`src/mgr/PyModuleRunner.h:PyModuleRunner`）：
 
 ```cpp
       // Shortened name for use as thread name, because thread names
@@ -354,12 +354,12 @@ int PyModuleRunner::serve()
       const_cast<char*>("serve"), nullptr);
 ```
 
-（`src/mgr/PyModuleRunner.cc:40-52`）
+（`src/mgr/PyModuleRunner.cc:serve`）
 
-`Gil` 类在 `src/mgr/Gil.h:64`，它的析构函数会**释放 GIL**。所以模块的
+`Gil` 类在 `src/mgr/Gil.h:Gil`，它的析构函数会**释放 GIL**。所以模块的
 `serve()` 运行时是**不持 GIL 的**——这正是它能并发跑多个模块的原因。
 
-但 GIL 的老规矩还在，文件顶上就写着警告（`src/mgr/Gil.h:56`）：
+但 GIL 的老规矩还在，文件顶上就写着警告（`src/mgr/Gil.h:Gil`）：
 
 ```cpp
 // Do *not* nest these, as a second GIL acquire will deadlock (see
@@ -367,7 +367,7 @@ int PyModuleRunner::serve()
 
 **不要嵌套获取 GIL**——第二次获取会死锁。
 
-`Gil.h` 里还写清了锁的顺序（`src/mgr/Gil.h:79-81`）：
+`Gil.h` 里还写清了锁的顺序（`src/mgr/Gil.h:without_gil_t`）：
 
 ```cpp
 // 1. do not acquire locks when holding the GIL, use a without_gil or
@@ -379,9 +379,9 @@ int PyModuleRunner::serve()
 
 ### 15.3.5 ActivePyModule：命令怎么落到模块上
 
-命令的处理在 `ActivePyModule::handle_command`（`src/mgr/ActivePyModule.cc:255`）。
+命令的处理在 `ActivePyModule::handle_command`（`src/mgr/ActivePyModule.cc:handle_command`）。
 `ActivePyModule` 继承自 `PyModuleRunner`，多了一个 per-module 的 `Finisher`
-（`src/mgr/ActivePyModule.h:54`）：
+（`src/mgr/ActivePyModule.h:finisher`）：
 
 ```cpp
   Finisher finisher; // per active module finisher to execute commands
@@ -389,7 +389,7 @@ int PyModuleRunner::serve()
 
 **每个模块有自己的命令执行队列**——所以一个模块的命令不会阻塞别的模块。
 
-Python 侧对应的方法在 `src/pybind/mgr/mgr_module.py:2119`：
+Python 侧对应的方法在 `src/pybind/mgr/mgr_module.py`：
 
 ```python
     def handle_command(self,
@@ -409,7 +409,7 @@ Python 侧对应的方法在 `src/pybind/mgr/mgr_module.py:2119`：
 ### 15.3.6 Python 侧怎么声明命令：CLICommand 装饰器
 
 老文章讲 MGR 命令，提的都是 `COMMANDS = [...]` 这种老式列表。v22 里
-推荐写法是装饰器（`src/pybind/mgr/mgr_module.py:415`）：
+推荐写法是装饰器（`src/pybind/mgr/mgr_module.py`）：
 
 ```python
 class CLICommandBase(object):
@@ -426,7 +426,7 @@ class CLICommandBase(object):
         ...
 ```
 
-类名别名在 `src/pybind/mgr/mgr_module.py:579`：
+类名别名在 `src/pybind/mgr/mgr_module.py`：
 
 ```python
 CLICommand = CLICommandBase
@@ -443,7 +443,7 @@ class Module(MgrModule):
 
 装饰器做的事：从函数签名里抽出参数、读 docstring 当帮助文本、用
 `inspect.getfullargspec` 拿类型注解，然后注册进 `COMMANDS` 字典。
-`src/mgr/PyModule.cc:487` 的 `walk_dict_list` 就是遍历这个字典的辅助函数。
+`src/mgr/PyModule.cc:walk_dict_list` 的 `walk_dict_list` 就是遍历这个字典的辅助函数。
 
 ## 15.4 模块能拿到什么
 
@@ -451,7 +451,7 @@ class Module(MgrModule):
 
 ### 15.4.1 ClusterState：只读的状态快照
 
-`ClusterState`（`src/mgr/ClusterState.h:36`）是 MGR 持有的集群状态：
+`ClusterState`（`src/mgr/ClusterState.h:ClusterState`）是 MGR 持有的集群状态：
 
 ```cpp
 class ClusterState
@@ -471,19 +471,19 @@ class ClusterState
   bufferlist mon_status_json;
 ```
 
-（`src/mgr/ClusterState.h:36-52`）
+（`src/mgr/ClusterState.h:ClusterState`）
 
 里面有：`FSMap`（MDS 的）、`ServiceMap`（RGW 的）、`MgrMap`（模块启用状态）、
 `PGMap`（PG 分布）、以及两份 JSON（`health_json`、`mon_status_json`）。
 
 各 daemon 的状态是**按需拉取**的，不是全量推给 MGR。`DaemonServer`
-（`src/mgr/DaemonServer.cc:204` 初始化）负责管理这块：
+（`src/mgr/DaemonServer.cc:init` 初始化）负责管理这块：
 
 ```cpp
 void DaemonServer::fetch_missing_metadata(const DaemonKey& key,
 ```
 
-（`src/mgr/DaemonServer.cc:578`）
+（`src/mgr/DaemonServer.cc:fetch_missing_metadata`）
 
 模块想要某个 daemon 的状态，就发请求过去要，拿到后缓存。
 
@@ -502,25 +502,25 @@ void DaemonServer::fetch_missing_metadata(const DaemonKey& key,
     ]
 ```
 
-（`src/pybind/mgr/balancer/module.py:245`）
+（`src/pybind/mgr/balancer/module.py`）
 
 读写接口在 Python 侧：
 
 | 方法 | 位置 |
 | --- | --- |
-| `get_module_option` | `src/pybind/mgr/mgr_module.py:2199` |
-| `set_module_option` | `src/pybind/mgr/mgr_module.py:2252` |
-| `get_module_option_ex`（读别的模块的） | `src/pybind/mgr/mgr_module.py:2206` |
-| `set_module_option_ex` | `src/pybind/mgr/mgr_module.py:2263` |
+| `get_module_option` | `src/pybind/mgr/mgr_module.py` |
+| `set_module_option` | `src/pybind/mgr/mgr_module.py` |
+| `get_module_option_ex`（读别的模块的） | `src/pybind/mgr/mgr_module.py` |
+| `set_module_option_ex` | `src/pybind/mgr/mgr_module.py` |
 
-C++ 侧的实现（`src/mgr/BaseMgrModule.cc:482` / `:515`）最终落到
-`ActivePyModules::get_config`（`src/mgr/ActivePyModules.cc:690`）和
-`set_config`（`:821`）。
+C++ 侧的实现（`src/mgr/BaseMgrModule.cc:ceph_get_module_option` / `src/mgr/BaseMgrModule.cc:ceph_set_module_option`）最终落到
+`ActivePyModules::get_config` 和
+`set_config`。
 
 ### 15.4.3 KV 存储：模块自己的小数据库
 
 模块需要一个持久化的地方存状态，用的是 `set_kv` / `get_kv`
-（`src/pybind/mgr/mgr_module.py:1319` / `:1331`）。
+（`src/pybind/mgr/mgr_module.py` / `src/pybind/mgr/mgr_module.py`）。
 
 **底层是一个 SQLite 数据库**，schema 由模块自己定义：
 
@@ -528,17 +528,17 @@ C++ 侧的实现（`src/mgr/BaseMgrModule.cc:482` / `:515`）最终落到
     def create_skeleton_schema(self, db: sqlite3.Connection) -> None:
 ```
 
-（`src/pybind/mgr/mgr_module.py:1297`）
+（`src/pybind/mgr/mgr_module.py`）
 
 框架还提供 `exclusive_db_access` / `exclusive_db_cursor` 上下文管理器
-（`src/pybind/mgr/mgr_module.py:1449` / `:1457`），保证并发访问时
+（`src/pybind/mgr/mgr_module.py` / `src/pybind/mgr/mgr_module.py`），保证并发访问时
 不打架。
 
 ### 15.4.4 send_command：让别的 daemon 干活
 
 模块要执行真正的集群操作，靠 `send_command`
-（`src/pybind/mgr/mgr_module.py:2016`），C++ 侧在
-`src/mgr/BaseMgrModule.cc:115`：
+（`src/pybind/mgr/mgr_module.py`），C++ 侧在
+`src/mgr/BaseMgrModule.cc:ceph_send_command`：
 
 ```cpp
 ceph_send_command(BaseMgrModule *self, PyObject *args, PyObject *kwargs)
@@ -548,12 +548,12 @@ ceph_send_command(BaseMgrModule *self, PyObject *args, PyObject *kwargs)
 
 ### 15.4.5 notify：模块之间的广播
 
-`ActivePyModule::notify`（`src/mgr/ActivePyModule.cc:58`）让一个模块
-给所有模块发通知。Python 侧是 `notify`（`src/pybind/mgr/mgr_module.py:1484`）。
+`ActivePyModule::notify`（`src/mgr/ActivePyModule.cc:notify`）让一个模块
+给所有模块发通知。Python 侧是 `notify`（`src/pybind/mgr/mgr_module.py`）。
 
 典型用途：OSD 上下线了、`OSDMap` 变了，模块要知道哪些数据需要重新平衡。
 
-广播的实现是 `ActivePyModules::notify_all`（`src/mgr/ActivePyModules.cc:605`）。
+广播的实现是 `ActivePyModules::notify_all`（`src/mgr/ActivePyModules.cc:notify_all`）。
 
 ## 15.5 balancer：最典型的模块
 
@@ -568,7 +568,7 @@ class Module(MgrModule):
     ]
 ```
 
-（`src/pybind/mgr/balancer/module.py:243`、`:245`）
+（`src/pybind/mgr/balancer/module.py`、`src/pybind/mgr/balancer/module.py`）
 
 balancer 的配置项里最能说明问题的是 `mode`：
 
@@ -579,7 +579,7 @@ balancer 的配置项里最能说明问题的是 `mode`：
                enum_allowed=['none', 'crush-compat', 'upmap', 'read', 'upmap-read'],
 ```
 
-（`src/pybind/mgr/balancer/module.py:307`）
+（`src/pybind/mgr/balancer/module.py`）
 
 五种模式：
 
@@ -608,21 +608,21 @@ balancer 的流程是**两段式**的：先算出一个 **plan**（一份「建�
             return (-errno.EINVAL, '', 'Balancer finishing up....try again')
 ```
 
-（`src/pybind/mgr/balancer/module.py:588`）
+（`src/pybind/mgr/balancer/module.py`）
 
 注意第一句注释：**「GIL can be release by the active balancer」**——
 自动 balancer 跑的时候会**释放 GIL**（不阻塞别的模块），这时候人手动
 `plan optimize` 就会被拒绝。这正是 15.3.4 那条 GIL 约束的体现。
 
-算完存进 `self.plans`，可以用 `plan_show`（`:621`）看、
-`plan_rm`（`:631`）删、`plan_reset`（`:640`）清空。
+算完存进 `self.plans`，可以用 `plan_show`（`src/pybind/mgr/balancer/module.py`）看、
+`plan_rm`（`src/pybind/mgr/balancer/module.py`）删、`plan_reset`（`src/pybind/mgr/balancer/module.py`）清空。
 
 ### 15.5.3 upmap：balancer 改的到底是什么
 
 balancer 改的是 **pg-upmap**——一个「PG 到 OSD 的映射覆盖表」。
 
 `src/librbd/...` 不对，是 OSD 侧的 `OSDMap` 里的东西。balancer 生成的
-命令长这样（`src/pybind/mgr/balancer/module.py:115-126`）：
+命令长这样（`src/pybind/mgr/balancer/module.py`）：
 
 ```python
         for pgid in incdump.get('old_pg_upmap_items', []):
@@ -635,7 +635,7 @@ balancer 改的是 **pg-upmap**——一个「PG 到 OSD 的映射覆盖表」�
 ```
 
 这四个操作正是第 05 章讲过的 `OSDMap` 里的三个成员
-（`pg_upmap_items` / `pg_upmap_primaries`，见 `src/osd/OSDMap.h:542-543`）
+（`pg_upmap_items` / `pg_upmap_primaries`，见 `src/osd/OSDMap.h:OSDMap`）
 加上它们的删除版本。
 
 **upmap 的意义**：CRUSH 算出来的是「按权重和故障域算的理想位置」，
@@ -650,11 +650,11 @@ balancer 还有两个调优项：
         Option(name='upmap_max_deviation',
 ```
 
-（`src/pybind/mgr/balancer/module.py:315`、`:320`）
+（`src/pybind/mgr/balancer/module.py`、`src/pybind/mgr/balancer/module.py`）
 
 ### 15.5.4 execute：执行计划
 
-真正落地在 `Module.execute`（`src/pybind/mgr/balancer/module.py:1506`）。
+真正落地在 `Module.execute`（`src/pybind/mgr/balancer/module.py`）。
 它把 plan 里的 upmap 变更翻译成 `ceph osd pg-upmap-*` 命令，通过
 `send_command` 发给 MON。
 
@@ -671,13 +671,13 @@ balancer 还有两个调优项：
 class Module(MgrModule, CherryPyConfig):
 ```
 
-（`src/pybind/mgr/dashboard/module.py:249`）
+（`src/pybind/mgr/dashboard/module.py`）
 
 ```python
     def serve(self):
 ```
 
-（`src/pybind/mgr/dashboard/module.py:351`）
+（`src/pybind/mgr/dashboard/module.py`）
 
 dashboard 在 `serve()` 里起一个 CherryPy HTTP 服务，然后阻塞。它是**唯一
 一个用 `serve()` 起服务而不是跑循环**的典型。
@@ -691,16 +691,16 @@ dashboard 的配置），以及一个前端静态资源服务。
 class Module(MgrModule, OrchestratorClientMixin):
 ```
 
-（`src/pybind/mgr/prometheus/module.py:732`）
+（`src/pybind/mgr/prometheus/module.py`）
 
 ```python
     def serve(self) -> None:
 ```
 
-（`src/pybind/mgr/prometheus/module.py:2522`）
+（`src/pybind/mgr/prometheus/module.py`）
 
 prometheus 也起服务，但目的相反：让 Prometheus **来拉**指标，而不是模块
-把指标推出去。它的 `collect`（`src/pybind/mgr/prometheus/module.py:2347`）负责把 Ceph 的 perf counter 翻译成
+把指标推出去。它的 `collect`（`src/pybind/mgr/prometheus/module.py`）负责把 Ceph 的 perf counter 翻译成
 Prometheus 的文本格式。
 
 ### 15.6.3 只跑不服务：最常见的形态
@@ -713,7 +713,7 @@ Prometheus 的文本格式。
 ### 15.7.1 perf counter
 
 MGR 收集每个 daemon 的 perf counter，存成 `DaemonPerfCounters`
-（`src/mgr/DaemonPerfCounters.h:31`）：
+（`src/mgr/DaemonPerfCounters.h:DaemonPerfCounters`）：
 
 ```cpp
 // Performance counters for one daemon
@@ -725,21 +725,21 @@ class DaemonPerfCounters
   void update(const MMgrReport& report);
 ```
 
-模块通过 `get_counter_latest`（`src/pybind/mgr/mgr_module.py:2355`）读。
+模块通过 `get_counter_latest`（`src/pybind/mgr/mgr_module.py`）读。
 
 C++ 侧的批量转换在 `ActivePyModules::with_perf_counters`
-（`src/mgr/ActivePyModules.cc:942`）。
+（`src/mgr/ActivePyModules.cc:with_perf_counters`）。
 
 ### 15.7.2 daemon health
 
 模块可以给 daemon 报健康状态。C++ 侧的入口是
-`ceph_set_health_checks`（`src/mgr/BaseMgrModule.cc:258`）：
+`ceph_set_health_checks`（`src/mgr/BaseMgrModule.cc:ceph_set_health_checks`）：
 
 ```cpp
 ceph_set_health_checks(BaseMgrModule *self, PyObject *args)
 ```
 
-健康指标的类型定义在 `src/mgr/DaemonHealthMetric.h:14`：
+健康指标的类型定义在 `src/mgr/DaemonHealthMetric.h:daemon_metric`：
 
 ```cpp
 enum class daemon_metric : uint8_t {
@@ -752,9 +752,9 @@ enum class daemon_metric : uint8_t {
 
 ### 15.7.4 模块自己的存活指标
 
-`PyModule::perf_counter_build`（`src/mgr/PyModule.cc:823`）会给每个模块
+`PyModule::perf_counter_build`（`src/mgr/PyModule.cc:perf_counter_build`）会给每个模块
 建一组 perf counter，其中 `l_pym_alive` 在 `serve()` 的入口置 1、出口置 0
-（`src/mgr/PyModuleRunner.cc:46`、`:78`）。
+（`src/mgr/PyModuleRunner.cc:serve` 的入口和出口）。
 
 所以「模块活着吗」这件事，是可以用 perf counter 直接回答的。
 
@@ -793,7 +793,7 @@ ceph osd set-require-min-compat-client
 ```
 
 **模块的命令和 MON/OSD 的命令是同一套命令行**——这就是 `PyModule::load_commands`
-（`src/mgr/PyModule.cc:585`）干的事。
+（`src/mgr/PyModule.cc:load_commands`）干的事。
 
 ### 15.8.4 跑一遍 balancer 的两段式
 
@@ -854,24 +854,24 @@ gdb --args ceph-mgr -p /tmp/mgr.pid
 
 **MGR 是一个跑 Python 模块的平台，不是某个具体算法。**
 
-- **两个角色一个进程**：`MgrStandby` 是壳（`src/mgr/MgrStandby.h:35`），
+- **两个角色一个进程**：`MgrStandby` 是壳（`src/mgr/MgrStandby.h:MgrStandby`），
   `Mgr` 是芯。谁当 active 由 MON 的 `MgrMap.active_gid` 决定
-  （`src/mgr/MgrStandby.cc:452`）。
-- **切换用 `execv` 重启自己**（`src/mgr/MgrStandby.cc:399`，`execv` 调用在 `:439`）——不拆对象，
+  （`src/mgr/MgrStandby.cc:handle_mgr_map`）。
+- **切换用 `execv` 重启自己**（`src/mgr/MgrStandby.cc:respawn`，`execv` 就在里面）——不拆对象，
   整个进程重来，PID 不变。
 - **standby 也能跑模块**，但只能做重定向这类辅助工作
   （`mgr_standby_modules` 配置）。
-- **每个模块一个 OS 线程**（`PyModuleRunner`，`src/mgr/PyModuleRunner.h:30`），
+- **每个模块一个 OS 线程**（`PyModuleRunner`，`src/mgr/PyModuleRunner.h:PyModuleRunner`），
   线程名截断到 15 字符。
-- **GIL 不可嵌套**（`src/mgr/Gil.h:56`）；持 GIL 时不拿别的锁
-  （`src/mgr/Gil.h:79-81`）。模块的 `serve()` 运行时是不持 GIL 的。
+- **GIL 不可嵌套**（`src/mgr/Gil.h:Gil`）；持 GIL 时不拿别的锁
+  （`src/mgr/Gil.h:without_gil_t`）。模块的 `serve()` 运行时是不持 GIL 的。
 - **模块能拿到**：`ClusterState`（OSDMap/PGMap/FSMap/ServiceMap）、
   自己的配置项、一个 SQLite KV 库、`send_command` 通道、notify 广播。
 - **命令怎么进来**：Python 侧用 `@CLICommand` 装饰器声明
-  （`src/pybind/mgr/mgr_module.py:415`、`:579`），C++ 侧
-  `PyModule::load_commands`（`src/mgr/PyModule.cc:585`）读出来注册进
+  （`src/pybind/mgr/mgr_module.py`、`src/pybind/mgr/mgr_module.py`），C++ 侧
+  `PyModule::load_commands`（`src/mgr/PyModule.cc:load_commands`）读出来注册进
   `ceph` 命令行；执行走 `ActivePyModule::handle_command`
-  （`src/mgr/ActivePyModule.cc:255`），每个模块有自己的 `Finisher`。
+  （`src/mgr/ActivePyModule.cc:handle_command`），每个模块有自己的 `Finisher`。
 - **balancer 已经搬到 Python**（`src/pybind/mgr/balancer/module.py`），
   流程是 plan → optimize → show → execute 两段式，改的是 **pg-upmap**。
 
@@ -884,20 +884,20 @@ gdb --args ceph-mgr -p /tmp/mgr.pid
 | --- | --- |
 | MGR 是纯 C++ 写的 | **框架 C++（2.2 万行），模块 Python（20 万行）** |
 | balancer 在 `src/mgr/Balancer.cc` | **没有这个文件**。balancer 是 `src/pybind/mgr/balancer/module.py`（1681 行） |
-| MGR 有 active 和 standby 两个进程 | **一个进程两个状态**：`MgrStandby` 持 `active_mgr` 指针（`MgrStandby.h:61`） |
-| 主的选举在 MGR 里做 | **MON 决定**，MGR 照 `MgrMap.active_gid` 执行（`src/mgr/MgrStandby.cc:456`） |
-| 主备切换是优雅重启 | **`execv` 重启自己**（`src/mgr/MgrStandby.cc:399`），PID 不变 |
+| MGR 有 active 和 standby 两个进程 | **一个进程两个状态**：`MgrStandby` 持 `active_mgr` 指针（`MgrStandby.h:active_mgr`） |
+| 主的选举在 MGR 里做 | **MON 决定**，MGR 照 `MgrMap.active_gid` 执行（`src/mgr/MgrStandby.cc:handle_mgr_map`） |
+| 主备切换是优雅重启 | **`execv` 重启自己**（`src/mgr/MgrStandby.cc:respawn`），PID 不变 |
 | standby 什么都不干 | 可以跑「standby 模式」的模块做重定向（`mgr_standby_modules`） |
 | 所有模块跑在一个线程里 | **每模块一个 OS 线程**（`PyModuleRunner`），命令走 per-module `Finisher` |
-| Python 模块有 GIL 所以是串行的 | 每个模块有独立 thread state，`serve()` 期间**不持 GIL**（`src/mgr/PyModuleRunner.cc:48`） |
-| 可以随便嵌套获取 GIL | **会死锁**（`src/mgr/Gil.h:56` 明确写了不要嵌套） |
-| 模块用 `COMMANDS = [...]` 声明命令 | 推荐用 `@CLICommand` 装饰器（`src/pybind/mgr/mgr_module.py:415`、`:579`） |
+| Python 模块有 GIL 所以是串行的 | 每个模块有独立 thread state，`serve()` 期间**不持 GIL**（`src/mgr/PyModuleRunner.cc:serve`） |
+| 可以随便嵌套获取 GIL | **会死锁**（`src/mgr/Gil.h:Gil` 明确写了不要嵌套） |
+| 模块用 `COMMANDS = [...]` 声明命令 | 推荐用 `@CLICommand` 装饰器（`src/pybind/mgr/mgr_module.py`、`src/pybind/mgr/mgr_module.py`） |
 | 模块配置写在配置文件里 | 模块选项注册成 `mgr/<模块名>/<选项名>` 配置路径 |
 | 模块自己管持久化 | 框架给每个模块一个 **SQLite 库**（`set_kv` / `get_kv`） |
-| `ceph balancer status` 直接改数据 | **两段式**：optimize 只算 plan，execute 才执行（`src/pybind/mgr/balancer/module.py:588`、`:1506`） |
+| `ceph balancer status` 直接改数据 | **两段式**：optimize 只算 plan，execute 才执行（`src/pybind/mgr/balancer/module.py`、`src/pybind/mgr/balancer/module.py`） |
 | balancer 改 CRUSH 权重 | 改 **pg-upmap**（`pg_upmap_items` / `pg_upmap_primaries`） |
-| MGR 把整个集群状态都缓存下来 | **按需拉取**：`DaemonServer::fetch_missing_metadata`（`src/mgr/DaemonServer.cc:578`） |
-| dashboard 是一个 Web 应用 | 是 MGR 模块 + CherryPy，在 `serve()` 里起服务（`src/pybind/mgr/dashboard/module.py:351`） |
+| MGR 把整个集群状态都缓存下来 | **按需拉取**：`DaemonServer::fetch_missing_metadata`（`src/mgr/DaemonServer.cc:fetch_missing_metadata`） |
+| dashboard 是一个 Web 应用 | 是 MGR 模块 + CherryPy，在 `serve()` 里起服务（`src/pybind/mgr/dashboard/module.py`） |
 | MGR 模块都是同一种东西 | 至少三种形态：跑循环的、起 Web 服务的、暴露抓取端点的 |
 
 ## 15.11 相关阅读与源码入口
@@ -910,7 +910,7 @@ gdb --args ceph-mgr -p /tmp/mgr.pid
 - `src/mgr/PyModuleRunner.h` / `.cc` — 每模块一线程
 - `src/mgr/ActivePyModule.h` / `.cc` — 命令处理、notify
 - `src/mgr/ActivePyModules.cc` — 模块集合、配置、KV、perf counter
-- `src/mgr/BaseMgrModule.cc` — Python 可见的 C++ 接口（方法表在 `:1602`）
+- `src/mgr/BaseMgrModule.cc` — Python 可见的 C++ 接口（方法表在 `src/mgr/BaseMgrModule.cc:BaseMgrModule_methods`）
 - `src/mgr/Gil.h` — GIL 管理与锁顺序约定
 - `src/mgr/ClusterState.h` — 集群状态快照
 - `src/mgr/DaemonServer.cc` — daemon 元数据按需拉取
@@ -919,8 +919,8 @@ gdb --args ceph-mgr -p /tmp/mgr.pid
 
 **Python 侧**
 
-- `src/pybind/mgr/mgr_module.py` — `MgrModule` 基类（`:1096`）、
-  `CLICommand` 装饰器（`:415`、`:579`）
+- `src/pybind/mgr/mgr_module.py` — `MgrModule` 基类（`src/pybind/mgr/mgr_module.py`）、
+  `CLICommand` 装饰器（`src/pybind/mgr/mgr_module.py`、`src/pybind/mgr/mgr_module.py`）
 - `src/pybind/mgr/balancer/module.py` — balancer 全貌
 - `src/pybind/mgr/dashboard/module.py` — Web 服务形态
 - `src/pybind/mgr/prometheus/module.py` — 指标抓取形态

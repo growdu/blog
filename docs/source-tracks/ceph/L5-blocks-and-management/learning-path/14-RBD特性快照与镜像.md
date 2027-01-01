@@ -40,7 +40,7 @@ description: "v22 的 RBD 元数据层怎么工作？本章讲特性位（featur
 对象里——header 对象，外加它的一个 omap。**
 
 header 对象的键是 `rbd_id.<image_id>`（v22 的 image_id 是 16 位十六进制补齐，
-见 `src/librbd/ImageCtx.cc:249-255`）。header 里装的是 `cls_rbd::image_meta_t`：
+见 `src/librbd/ImageCtx.cc:ImageCtx`）。header 里装的是 `cls_rbd::image_meta_t`：
 
 ```cpp
 struct image_meta_t {
@@ -50,7 +50,7 @@ struct image_meta_t {
 };
 ```
 
-（`src/cls/rbd/cls_rbd_types.h:39`）
+（`src/cls/rbd/cls_rbd_types.h:encode`）
 
 除了 `features`，这个结构体还装镜像大小、`order`（对象大小是 2 的幂）、
 父镜像信息、快照列表、时间戳等等。**上一章说的「打开镜像时把 order 读出来」，
@@ -63,8 +63,8 @@ header 对象旁边挂着一个 omap，里面是两类键值：
 | `snapshot_<16 位十六进制 snap_id>` | 每个快照的详细记录（大小、时间戳、是否 protected） |
 | `rbd_children` | 子镜像列表 |
 
-快照键的前缀常量在 `src/cls/rbd/cls_rbd.cc:79`，生成函数在
-`src/cls/rbd/cls_rbd.cc:161`：
+快照键的前缀常量在 `src/cls/rbd/cls_rbd.cc:RBD_SNAP_KEY_PREFIX`，生成函数在
+`src/cls/rbd/cls_rbd.cc:key_from_snap_id`：
 
 ```cpp
 static void key_from_snap_id(snapid_t snap_id, string *out)
@@ -110,7 +110,7 @@ namespace librbd {
 } // librbd
 ```
 
-（`src/librbd/Features.h:11-14`，整个文件 16 行）
+（`src/librbd/Features.h:rbd_features_to_string`，整个文件 16 行）
 
 真正干活的是 `src/librbd/Features.cc`，它只做一件事：**名字 ↔ 位的双向转换**。
 
@@ -125,7 +125,7 @@ namespace librbd {
 
 ### 14.2.1 十二个位
 
-定义在 `src/include/rbd/features.h:7-18`：
+定义在 `src/include/rbd/features.h:RBD_FEATURE_LAYERING`：
 
 ```c
 #define RBD_FEATURE_LAYERING            (1ULL<<0)
@@ -159,7 +159,7 @@ namespace librbd {
 | 10 | `non-primary` | 非主副本镜像（镜像场景） | ❌ |
 | 11 | `dirty-cache` | 客户端脏缓存标记 | ❌ |
 
-默认集是五个（`src/include/rbd/features.h:20-24`）：
+默认集是五个（`src/include/rbd/features.h:RBD_FEATURES_DEFAULT`）：
 
 ```c
 #define RBD_FEATURES_DEFAULT             (RBD_FEATURE_LAYERING | \
@@ -174,7 +174,7 @@ namespace librbd {
 
 ### 14.2.2 名字 ↔ 位的映射
 
-转换表在 `src/librbd/Features.cc:13-26`，是一张 `std::map<std::string, uint64_t>`：
+转换表在 `src/librbd/Features.cc:RBD_FEATURE_MAP`，是一张 `std::map<std::string, uint64_t>`：
 
 ```cpp
 static const std::map<std::string, uint64_t> RBD_FEATURE_MAP = {
@@ -183,7 +183,7 @@ static const std::map<std::string, uint64_t> RBD_FEATURE_MAP = {
 };
 ```
 
-表后面还跟了一条**编译期守卫**（`src/librbd/Features.cc:27-28`）：
+表后面还跟了一条**编译期守卫**（`src/librbd/Features.cc:RBD_FEATURES_ALL`）：
 
 ```cpp
 static_assert((RBD_FEATURE_DIRTY_CACHE << 1) > RBD_FEATURES_ALL,
@@ -194,14 +194,14 @@ static_assert((RBD_FEATURE_DIRTY_CACHE << 1) > RBD_FEATURES_ALL,
 否则编译就过不去。这条守卫挡住的是「加了位但忘了加进全集」这种
 最典型的兼容性事故。
 
-`rbd_features_from_string`（`src/librbd/Features.cc:53`）支持两种输入：
+`rbd_features_from_string`（`src/librbd/Features.cc:rbd_features_from_string`）支持两种输入：
 
 - **数字**：直接当位掩码解析，但会把 `RBD_FEATURES_ALL` 之外的位丢掉
-  （`:68-75`），还会把 `RBD_FEATURES_INTERNAL | RBD_FEATURES_MUTABLE_INTERNAL`
-  这两个内部位**强制清零**（`:77-85`）——用户不能手工指定它们；
-- **名字列表**：逗号分隔，逐个查表（`:90-104`）。
+  （`src/librbd/Features.cc:rbd_features_from_string`），还会把 `RBD_FEATURES_INTERNAL | RBD_FEATURES_MUTABLE_INTERNAL`
+  这两个内部位**强制清零**——用户不能手工指定它们；
+- **名字列表**：逗号分隔，逐个查表（`src/librbd/Features.cc:RBD_FEATURE_MAP`）。
 
-还有一个容易被忽略的分支（`src/librbd/Features.cc:61-62`）：
+还有一个容易被忽略的分支（`src/librbd/Features.cc:rbd_features_from_string`）：
 
 ```cpp
   // empty string means default features
@@ -217,7 +217,7 @@ static_assert((RBD_FEATURE_DIRTY_CACHE << 1) > RBD_FEATURES_ALL,
 
 这是特性位最核心的语义。`src/include/rbd/features.h` 里有四组：
 
-**① 不兼容组**（`src/include/rbd/features.h:41-44`）：
+**① 不兼容组**（`src/include/rbd/features.h:RBD_FEATURES_INCOMPATIBLE`）：
 
 ```c
 #define RBD_FEATURES_INCOMPATIBLE       (RBD_FEATURE_LAYERING       | \
@@ -228,7 +228,7 @@ static_assert((RBD_FEATURE_DIRTY_CACHE << 1) > RBD_FEATURES_ALL,
 
 这一组的意思是：**看不懂这个位的客户端，完全不能访问这个镜像**（读也不行）。
 
-**② 读写不兼容组**（`src/include/rbd/features.h:47-55`）：在①的基础上再加
+**② 读写不兼容组**（`src/include/rbd/features.h:RBD_FEATURES_RW_INCOMPATIBLE`）：在①的基础上再加
 `EXCLUSIVE_LOCK`、`OBJECT_MAP`、`FAST_DIFF`、`DEEP_FLATTEN`、`JOURNALING`、
 `OPERATIONS`、`MIGRATING`、`NON_PRIMARY`。
 
@@ -236,7 +236,7 @@ static_assert((RBD_FEATURE_DIRTY_CACHE << 1) > RBD_FEATURES_ALL,
 但它写的对象位置仍然算得对，所以读没问题；写就不行了（写完它的 object map
 对不上）。
 
-**③ 可变组**（`src/include/rbd/features.h:71-76`）：
+**③ 可变组**（`src/include/rbd/features.h:RBD_FEATURES_MUTABLE`）：
 
 ```c
 #define RBD_FEATURES_MUTABLE            (RBD_FEATURE_EXCLUSIVE_LOCK | \
@@ -251,7 +251,7 @@ static_assert((RBD_FEATURE_DIRTY_CACHE << 1) > RBD_FEATURES_ALL,
 `STRIPINGV2`、`DATA_POOL` **不在**里面——**层级和条带是镜像创建时定死的，
 终身不可改**。
 
-**④ 只可关组**（`src/include/rbd/features.h:81-82`）：
+**④ 只可关组**（`src/include/rbd/features.h:RBD_FEATURES_DISABLE_ONLY`）：
 
 ```c
 #define RBD_FEATURES_DISABLE_ONLY       (RBD_FEATURE_DEEP_FLATTEN)
@@ -271,18 +271,18 @@ static_assert((RBD_FEATURE_DIRTY_CACHE << 1) > RBD_FEATURES_ALL,
 
 | 步 | 函数 | 位置 | 干什么 |
 | --- | --- | --- | --- |
-| 1 | `send_op` | `:39` | 入口，记事件 |
-| 2 | `send_prepare_lock` | `:62` | 拿 image 的独占锁 |
-| 3 | `send_block_writes` | `:89` | **阻塞写** |
-| 4 | `send_get_mirror_mode` | `:117` | 问镜像当前是不是非主副本 |
-| 5 | `send_create_journal` | `:228` | **建 journal 对象** |
-| 6 | `send_update_flags` | `:300` | 更新内存里的 flag |
-| 7 | `send_set_features` | `:339` | **写 header 的 features 字段** |
-| 8 | `send_create_object_map` | `:374` | 建 object map（如果开了这个位） |
-| 9 | `send_enable_mirror_image` | `:412` | 往镜像状态里加一条 |
-| 10 | `send_notify_update` | `:449` | 通知 watcher |
+| 1 | `send_op` | `src/librbd/operation/EnableFeaturesRequest.cc:send_op` | 入口，记事件 |
+| 2 | `send_prepare_lock` | `src/librbd/operation/EnableFeaturesRequest.cc:send_prepare_lock` | 拿 image 的独占锁 |
+| 3 | `send_block_writes` | `src/librbd/operation/EnableFeaturesRequest.cc:send_block_writes` | **阻塞写** |
+| 4 | `send_get_mirror_mode` | `src/librbd/operation/EnableFeaturesRequest.cc:send_get_mirror_mode` | 问镜像当前是不是非主副本 |
+| 5 | `send_create_journal` | `src/librbd/operation/EnableFeaturesRequest.cc:send_create_journal` | **建 journal 对象** |
+| 6 | `send_update_flags` | `src/librbd/operation/EnableFeaturesRequest.cc:send_update_flags` | 更新内存里的 flag |
+| 7 | `send_set_features` | `src/librbd/operation/EnableFeaturesRequest.cc:send_set_features` | **写 header 的 features 字段** |
+| 8 | `send_create_object_map` | `src/librbd/operation/EnableFeaturesRequest.cc:send_create_object_map` | 建 object map（如果开了这个位） |
+| 9 | `send_enable_mirror_image` | `src/librbd/operation/EnableFeaturesRequest.cc:send_enable_mirror_image` | 往镜像状态里加一条 |
+| 10 | `send_notify_update` | `src/librbd/operation/EnableFeaturesRequest.cc:send_notify_update` | 通知 watcher |
 
-第 7 步是真正落盘的地方（`src/librbd/operation/EnableFeaturesRequest.cc:339`）：
+第 7 步是真正落盘的地方（`src/librbd/operation/EnableFeaturesRequest.cc:send_set_features`）：
 
 ```cpp
 void EnableFeaturesRequest<I>::send_set_features() {
@@ -299,7 +299,7 @@ void EnableFeaturesRequest<I>::send_set_features() {
 注意是 `image_ctx.md_ctx`——**写的是元数据池里的 header 对象**，
 而且用的是 `aio_operate`，不是同步的 `operate`。
 
-第 5 步建 journal 的入口在 `src/librbd/Journal.cc:395`：
+第 5 步建 journal 的入口在 `src/librbd/Journal.cc:create`：
 
 ```cpp
 int Journal<I>::create(librados::IoCtx &io_ctx, const std::string& image_id,
@@ -307,7 +307,7 @@ int Journal<I>::create(librados::IoCtx &io_ctx, const std::string& image_id,
 ```
 
 `object_pool` 为空时，journal 对象落在**数据池**里。判定逻辑在
-`src/librbd/journal/CreateRequest.cc:55-79`：
+`src/librbd/journal/CreateRequest.cc:get_pool_id`：
 
 ```cpp
 template<typename I>
@@ -353,7 +353,7 @@ rbd feature disable pool/image deep-flatten
 rbd info pool/image | grep features
 ```
 
-`rbd feature enable` 走到 `rbd_features_from_string`（`src/librbd/Features.cc:53`）
+`rbd feature enable` 走到 `rbd_features_from_string`（`src/librbd/Features.cc:rbd_features_from_string`）
 解析出目标位掩码，再走 `EnableFeaturesRequest` 落盘。
 
 ## 14.3 快照
@@ -378,15 +378,15 @@ rbd info pool/image | grep features
 
 | 步 | 函数 | 位置 | 干什么 |
 | --- | --- | --- | --- |
-| 1 | `send_op` | `:47` | 入口 |
-| 2 | `send_suspend_requests` | `:97` | 挂起正在进行的请求 |
-| 3 | `send_suspend_aio` | `:118` | **阻塞写**（`block_writes`） |
-| 4 | `send_allocate_snap_id` | `:180` | 分配 snap_id |
-| 5 | `send_create_snap` | `:211` | **写 header**：`cls_client::snapshot_add` |
-| 6 | （同 5 的回调里） | `:275` | **写 object map**：`object_map->snapshot_add` |
-| 7 | （结束时） | `:368` | **解除写阻塞**（`unblock_writes`） |
+| 1 | `send_op` | `src/librbd/operation/SnapshotCreateRequest.cc:send_op` | 入口 |
+| 2 | `send_suspend_requests` | `src/librbd/operation/SnapshotCreateRequest.cc:send_suspend_requests` | 挂起正在进行的请求 |
+| 3 | `send_suspend_aio` | `src/librbd/operation/SnapshotCreateRequest.cc:send_suspend_aio` | **阻塞写**（`block_writes`） |
+| 4 | `send_allocate_snap_id` | `src/librbd/operation/SnapshotCreateRequest.cc:send_allocate_snap_id` | 分配 snap_id |
+| 5 | `send_create_snap` | `src/librbd/operation/SnapshotCreateRequest.cc:send_create_snap` | **写 header**：`cls_client::snapshot_add` |
+| 6 | （同 5 的回调里） | `src/librbd/operation/SnapshotCreateRequest.cc:send_create_object_map` | **写 object map**：`object_map->snapshot_add` |
+| 7 | （结束时） | `src/librbd/operation/SnapshotCreateRequest.cc:send_notify_unquiesce` | **解除写阻塞**（`unblock_writes`） |
 
-第 5 步是真正落盘的地方（`src/librbd/operation/SnapshotCreateRequest.cc:211`）：
+第 5 步是真正落盘的地方（`src/librbd/operation/SnapshotCreateRequest.cc:send_create_snap`）：
 
 ```cpp
 template <typename I>
@@ -414,7 +414,7 @@ void SnapshotCreateRequest<I>::send_create_snap() {
 1. 把快照信息写进 header 的 `snaps` 列表；
 2. 在 omap 里写一条 `snapshot_<hex>`。
 
-快照 id 的 key 生成就是前面那个 `key_from_snap_id`（`src/cls/rbd/cls_rbd.cc:161`）。
+快照 id 的 key 生成就是前面那个 `key_from_snap_id`（`src/cls/rbd/cls_rbd.cc:key_from_snap_id`）。
 
 **这一步是 RADOS 侧的写**，也就是说创建快照会真的产生一条 RADOS op，
 落到元数据池的 header 对象上。
@@ -422,7 +422,7 @@ void SnapshotCreateRequest<I>::send_create_snap() {
 ### 14.3.4 object map 的快照
 
 如果开了 `object-map` 特性，第 6 步还要给 object map 也记一笔快照。
-入口在 `src/librbd/ObjectMap.cc:177`：
+入口在 `src/librbd/ObjectMap.cc:snapshot_add`：
 
 ```cpp
 void ObjectMap<I>::snapshot_add(uint64_t snap_id, Context *on_finish) {
@@ -437,8 +437,8 @@ void ObjectMap<I>::snapshot_add(uint64_t snap_id, Context *on_finish) {
 }
 ```
 
-删快照走 `ObjectMap<I>::snapshot_remove`（`src/librbd/ObjectMap.cc:191`），
-声明在 `src/librbd/ObjectMap.h:128-129`。
+删快照走 `ObjectMap<I>::snapshot_remove`（`src/librbd/ObjectMap.cc:snapshot_remove`），
+声明在 `src/librbd/ObjectMap.h:ObjectMap`。
 
 object map 为什么要单独记快照？因为 object map 记录的是「**这个对象在第几
 号快照之前有数据**」。没有这个信息，父子镜像的 copyup 就不知道该把哪个
@@ -460,7 +460,7 @@ T2: W 完成，O 的内容是「T1 之后」的数据
 这时 O 到底算「快照前」还是「快照后」？说不清。
 
 所以快照必须先 `block_writes`（第 3 步 `send_suspend_aio`，
-`src/librbd/operation/SnapshotCreateRequest.cc:118`，`block_writes` 调用在 `:125`）：
+`src/librbd/operation/SnapshotCreateRequest.cc:send_suspend_aio`，`block_writes` 就在它里面调）：
 
 ```cpp
 template <typename I>
@@ -496,11 +496,11 @@ void SnapshotCreateRequest<I>::send_suspend_aio() {
 
 | 步 | 函数 | 位置 |
 | --- | --- | --- |
-| 1 | `send_init_exclusive_lock` | `:55` |
-| 2 | `send_block_writes` | `:102`（`block_writes` 在 `:113`） |
-| 3 | `send_refresh_parent` | `:181` |
-| 4 | `send_open_object_map` | `:254` |
-| 5 | `send_finalize_refresh_parent` | `:298` |
+| 1 | `send_init_exclusive_lock` | `src/librbd/image/SetSnapRequest.cc:send_init_exclusive_lock` |
+| 2 | `send_block_writes` | `src/librbd/image/SetSnapRequest.cc:send_block_writes`（`block_writes` 就在它里面） |
+| 3 | `send_refresh_parent` | `src/librbd/image/SetSnapRequest.cc:send_refresh_parent` |
+| 4 | `send_open_object_map` | `src/librbd/image/SetSnapRequest.cc:send_open_object_map` |
+| 5 | `send_finalize_refresh_parent` | `src/librbd/image/SetSnapRequest.cc:send_finalize_refresh_parent` |
 
 `SetSnapRequest` 的名字里的 "SetSnap" 就是「把客户端的当前快照上下文
 设置成某个快照」——客户端连接时通常要 `--snap` 指定挂到哪个快照上。
@@ -526,7 +526,7 @@ journal 有三个用途：
 
 ### 14.4.2 十态状态机
 
-journal 客户端本身是个状态机，定义在 `src/librbd/Journal.h:74-85`：
+journal 客户端本身是个状态机，定义在 `src/librbd/Journal.h:State`：
 
 ```cpp
   enum State {
@@ -543,7 +543,7 @@ journal 客户端本身是个状态机，定义在 `src/librbd/Journal.h:74-85`�
   };
 ```
 
-头文件里还画了一张 ASCII 状态图（`src/librbd/Journal.h:44-72`），
+头文件里还画了一张 ASCII 状态图（`src/librbd/Journal.h:Journal`），
 主干是：
 
 ```
@@ -562,11 +562,11 @@ UNINITIALIZED ---> INITIALIZING ---> REPLAYING ------> FLUSHING ---> READY
 | `STOPPING` | 开始收尾 |
 | `CLOSED` | 关掉了 |
 
-状态迁移靠 `transition_state`（`src/librbd/Journal.h:376`）。
+状态迁移靠 `transition_state`（`src/librbd/Journal.h:transition_state`）。
 
 ### 14.4.3 记的是什么：二十种事件
 
-journal 记的每条事件都有一个类型号，枚举在 `src/librbd/journal/Types.h:28-49`：
+journal 记的每条事件都有一个类型号，枚举在 `src/librbd/journal/Types.h:EventType`：
 
 ```cpp
 enum EventType : uint32_t {
@@ -603,7 +603,7 @@ enum EventType : uint32_t {
 - 第 15 号 `UPDATE_FEATURES` 说明**开/关特性本身也要记**——否则重放端
   会在特性位不一致的情况下重放。
 
-每种事件都有自己的结构体，比如 `AioDiscardEvent`（`src/librbd/journal/Types.h:51`）：
+每种事件都有自己的结构体，比如 `AioDiscardEvent`（`src/librbd/journal/Types.h:AioDiscardEvent`）：
 
 ```cpp
 struct AioDiscardEvent {
@@ -617,28 +617,28 @@ struct AioDiscardEvent {
 ### 14.4.4 replay 怎么重放
 
 重放实现在 `src/librbd/journal/Replay.cc`。主循环是
-`Replay<I>::process`（`src/librbd/journal/Replay.cc:206`），它按事件类型
+`Replay<I>::process`（`src/librbd/journal/Replay.cc:process`），它按事件类型
 分派到一堆重载的 `handle_event`：
 
 | 事件 | 处理函数 | 位置 |
 | --- | --- | --- |
-| discard | `handle_event(const journal::AioDiscardEvent &)` | `:344` |
-| write | `handle_event(const journal::AioWriteEvent &)` | `:378` |
-| flush | `handle_event(const journal::AioFlushEvent &)` | `:413` |
-| writesame | `handle_event(const journal::AioWriteSameEvent &)` | `:432` |
-| compare-and-write | `handle_event(const journal::AioCompareAndWriteEvent &)` | `:467` |
-| op finish | `handle_event(const journal::OpFinishEvent &)` | `:500` |
-| snap create | `handle_event(const journal::SnapCreateEvent &)` | `:555` |
-| ... | | |
-| demote/promote | `handle_event(const journal::DemotePromoteEvent &)` | `:779` |
-| update features | `handle_event(const journal::UpdateFeaturesEvent &)` | `:812` |
-| 未知事件 | `handle_event(const journal::UnknownEvent &)` | `:884` |
+| discard | `handle_event(const journal::AioDiscardEvent &)` | `src/librbd/journal/Replay.cc:handle_event` |
+| write | `handle_event(const journal::AioWriteEvent &)` | 同上 |
+| flush | `handle_event(const journal::AioFlushEvent &)` | 同上 |
+| writesame | `handle_event(const journal::AioWriteSameEvent &)` | 同上 |
+| compare-and-write | `handle_event(const journal::AioCompareAndWriteEvent &)` | 同上 |
+| op finish | `handle_event(const journal::OpFinishEvent &)` | 同上 |
+| snap create | `handle_event(const journal::SnapCreateEvent &)` | 同上 |
+| ... |  |  |
+| demote/promote | `handle_event(const journal::DemotePromoteEvent &)` | `handle_event` |
+| update features | `handle_event(const journal::UpdateFeaturesEvent &)` | `handle_event` |
+| 未知事件 | `handle_event(const journal::UnknownEvent &)` | `handle_event` |
 
 **最后那个 `UnknownEvent` 很重要**：如果新版本客户端往 journal 里写了
 一个老版本不认识的��件类型，老版本**不能崩**，要能跳过。所以每个事件
 类型都带 `TYPE` 常量，重放端按已知类型匹配，匹配不上就走 UnknownEvent。
 
-重放的推进控制靠 `replay_op_ready`（`src/librbd/journal/Replay.cc:305`）：
+重放的推进控制靠 `replay_op_ready`（`src/librbd/journal/Replay.cc:replay_op_ready`）：
 重放端一次只放行一个操作，等它完成再放下一个——否则重放会和正常写入
 乱序。
 
@@ -648,7 +648,7 @@ journal 不是「谁都能写」的。每个客户端往 journal 里写的时候
 **tag**（标签），用来标识「这段操作是谁做的」。
 
 规则由 **policy** 决定。v22 自带的策略是 `StandardPolicy`，实现在
-`src/librbd/journal/StandardPolicy.cc:17`：
+`src/librbd/journal/StandardPolicy.cc:allocate_tag_on_lock`：
 
 ```cpp
 template<typename I>
@@ -674,8 +674,8 @@ void StandardPolicy<I>::allocate_tag_on_lock(Context *on_finish) {
 | --- | --- |
 | `CreateRequest.cc` | 建 journal 对象（决定放哪个池） |
 | `OpenRequest.cc` | 打开 journal、拿 tag |
-| `ResetRequest.cc` | 重置 journal（`Journal::reset`，`src/librbd/Journal.cc:431`） |
-| `RemoveRequest.cc` | 删 journal（`Journal::remove`，`src/librbd/Journal.cc:415`） |
+| `ResetRequest.cc` | 重置 journal（`Journal::reset`，`src/librbd/Journal.cc:reset`） |
+| `RemoveRequest.cc` | 删 journal（`Journal::remove`，`src/librbd/Journal.cc:remove`） |
 | `DemoteRequest.cc` / `PromoteRequest.cc` | 主备切换 |
 | `ObjectDispatch.cc` | 把写操作转成 journal 事件 |
 | `Policy.h` / `StandardPolicy.cc` | tag 分配策略 |
@@ -712,7 +712,7 @@ PromoteRequest.cc
 - **demote**：把本地镜像降级为**非主**（non-primary），之后本地**不能写**，
   只能接收从主那边重放过来的操作。
 
-镜像的状态是三值的（`src/librbd/mirror/Types.h:10-15`）：
+镜像的状态是三值的（`src/librbd/mirror/Types.h:PromotionState`）：
 
 ```cpp
 enum PromotionState {
@@ -733,7 +733,7 @@ enum PromotionState {
 2. 记一条 `EVENT_TYPE_DEMOTE_PROMOTE` 事件。
 
 对应的请求在 `src/librbd/mirror/PromoteRequest.cc`，链路是
-`handle_get_info`（`:44`）→ `handle_promote`（`:91`）；降级在
+`handle_get_info` → `handle_promote`（`src/librbd/mirror/PromoteRequest.cc:handle_promote`）；降级在
 `src/librbd/mirror/DemoteRequest.cc`。
 
 ### 14.5.3 `GetInfo` 查什么
@@ -743,10 +743,10 @@ enum PromotionState {
 
 | 步 | 函数 | 位置 | 问什么 |
 | --- | --- | --- | --- |
-| 1 | `handle_get_mirror_image` | `:73` | 这个镜像的镜像配置是什么 |
-| 2 | `handle_get_journal_tag_owner` | `:116` | **journal 的 tag 归谁**（谁是主） |
-| 3 | `handle_get_snapcontext` | `:165` | 当前快照上下文 |
-| 4 | `handle_get_snapshots` | `:217` | 有哪些快照 |
+| 1 | `handle_get_mirror_image` | `src/librbd/mirror/GetInfoRequest.cc:handle_get_mirror_image` | 这个镜像的镜像配置是什么 |
+| 2 | `handle_get_journal_tag_owner` | `src/librbd/mirror/GetInfoRequest.cc:handle_get_journal_tag_owner` | **journal 的 tag 归谁**（谁是主） |
+| 3 | `handle_get_snapcontext` | `src/librbd/mirror/GetInfoRequest.cc:handle_get_snapcontext` | 当前快照上下文 |
+| 4 | `handle_get_snapshots` | `src/librbd/mirror/GetInfoRequest.cc:handle_get_snapshots` | 有哪些快照 |
 
 第 2 步是重点：**tag owner 就是主副本**。所以判断「谁是主」不需要额外的
 心跳，journal 里记着。
@@ -882,21 +882,21 @@ ls -l /tmp/journal.bin
   `MUTABLE`（可动态开关）、`DISABLE_ONLY`（只能关）。
   层级、条带、分池是**创建时定死**的，不在 `MUTABLE` 里。
 - **快照**是纯元数据的：header 的 `snaps` 列表 + omap 的 `snapshot_<hex>` 键
-  （前缀常量 `src/cls/rbd/cls_rbd.cc:79`）+ object map 的快照记录。
+  （前缀常量 `src/cls/rbd/cls_rbd.cc:RBD_SNAP_KEY_PREFIX`）+ object map 的快照记录。
   数据一个字节都不拷，所以边际成本 O(1)。
 
 **不改 header 的：**
 
 - **journal** 是独立的 RADOS 对象 `rbd_journal.<image_id>`，默认在数据池。
-  客户端有十态状态机（`src/librbd/Journal.h:74-85`），核心是
+  客户端有十态状态机（`src/librbd/Journal.h:State`），核心是
   `REPLAYING` → `FLUSHING` → `READY`。记 20 种事件
-  （`src/librbd/journal/Types.h:28-49`），其中 `OP_FINISH` 用来推进重放，
+  （`src/librbd/journal/Types.h:EventType`），其中 `OP_FINISH` 用来推进重放，
   `UPDATE_FEATURES` 用来保证重放端特性位一致，未知类型走 `UnknownEvent`
   跳过而不是崩。
 - **镜像**是三层：peer / image / snapshot。`promote` / `demote` 靠
-  journal tag 判定谁是主（`src/librbd/mirror/Types.h:10-15`）。
+  journal tag 判定谁是主（`src/librbd/mirror/Types.h:PromotionState`）。
   **没被 promote 的镜像写不了**——`StandardPolicy::allocate_tag_on_lock`
-  直接返回 `-EPERM`（`src/librbd/journal/StandardPolicy.cc:17`）。
+  直接返回 `-EPERM`（`src/librbd/journal/StandardPolicy.cc:allocate_tag_on_lock`）。
 
 **贯穿全章的一条线索**：凡是要改变「一个对象属于哪个快照」或「一次写要写
 哪些对象」的操作，都必须先 `block_writes`。开特性、创建快照、回滚快照，
@@ -911,26 +911,26 @@ MGR 是集群的「大脑」——它跑 Python 模块，做 balancer、dashboar
 
 | 老文章里通常这么写 | v22（本树）实际是 |
 | --- | --- |
-| `librbd/Features.h` 是特性处理的核心 | **只剩 16 行**，只有两个字符串转换函数声明（`src/librbd/Features.h:11-14`） |
+| `librbd/Features.h` 是特性处理的核心 | **只剩 16 行**，只有两个字符串转换函数声明（`src/librbd/Features.h:rbd_features_to_string`） |
 | 特性位在 `ImageCtx` 里处理 | 走 `operation/EnableFeaturesRequest.cc` 那条 11 步链路 |
-| `rbd feature enable` 直接改 header | 先 `block_writes`（`EnableFeaturesRequest.cc:89`），再改（`:339`） |
+| `rbd feature enable` 直接改 header | 先 `block_writes`（`EnableFeaturesRequest.cc:send_block_writes`），再改（`EnableFeaturesRequest.cc:send_set_features`） |
 | 特性位只有「开/关」两态 | **四组**：INCOMPATIBLE / RW_INCOMPATIBLE / MUTABLE / DISABLE_ONLY |
 | 可以随时给镜像加 `layering` | **不行**。层级、条带、`data-pool` 不在 `RBD_FEATURES_MUTABLE` 里 |
-| `--image-features` 不给就是 0 | **给空串等于默认集**（`Features.cc:61-62`），默认五件套 |
-| 特性名可以随便写，错了忽略 | 名字解析走 `RBD_FEATURE_MAP`（`Features.cc:13-26`），未知名会告警（`:102`） |
-| 加了特性位忘了加进全集，没人管 | 有 `static_assert` 守着（`Features.cc:27-28`） |
+| `--image-features` 不给就是 0 | **给空串等于默认集**（`Features.cc:rbd_features_from_string`），默认五件套 |
+| 特性名可以随便写，错了忽略 | 名字解析走 `RBD_FEATURE_MAP`（`Features.cc:RBD_FEATURE_MAP`），未知名会告警（`rbd_features_from_string`） |
+| 加了特性位忘了加进全集，没人管 | 有 `static_assert` 守着（`Features.cc:RBD_FEATURES_ALL`） |
 | 快照要拷贝数据 | **不拷**。只改 header 的 snaps + omap 一条键 |
-| 快照键是 `snap_<id>` | 是 `snapshot_<16 位十六进制>`，前缀见 `src/cls/rbd/cls_rbd.cc:79` |
-| 快照不需要阻塞写 | **要**。`send_suspend_aio` 先 `block_writes`（`src/librbd/operation/SnapshotCreateRequest.cc:118`） |
-| 快照是同步操作 | 走 `aio_operate`，异步（`src/librbd/operation/SnapshotCreateRequest.cc:211`，`aio_operate` 调用在 `:237`） |
-| 旧格式镜像用 `old_snapshot_add` | 还在，但是 if/else 的另一支（`src/librbd/operation/SnapshotCreateRequest.cc:229`） |
-| object map 的快照是自动的 | 要显式调 `ObjectMap::snapshot_add`（`ObjectMap.cc:177`） |
+| 快照键是 `snap_<id>` | 是 `snapshot_<16 位十六进制>`，前缀见 `src/cls/rbd/cls_rbd.cc:RBD_SNAP_KEY_PREFIX` |
+| 快照不需要阻塞写 | **要**。`send_suspend_aio` 先 `block_writes`（`src/librbd/operation/SnapshotCreateRequest.cc:send_suspend_aio`） |
+| 快照是同步操作 | 走 `aio_operate`，异步（`aio_operate` 调用在 `src/librbd/operation/SnapshotCreateRequest.cc:send_create_snap`） |
+| 旧格式镜像用 `old_snapshot_add` | 还在，但是 if/else 的另一支（同上） |
+| object map 的快照是自动的 | 要显式调 `ObjectMap::snapshot_add`（`ObjectMap.cc`） |
 | journal 是 RADOS 事务日志 | **是独立对象** `rbd_journal.<image_id>`，默认在数据池 |
-| journal 记的是数据块 | 记的是**操作事件**，20 种类型（`journal/Types.h:28-49`） |
-| journal 可以随便重放 | 要按 tag 校验主备；非主镜像重放要 `-EPERM`（`StandardPolicy.cc:17`） |
-| 重放遇到不认识的事件会崩 | 走 `UnknownEvent` 跳过（`journal/Replay.cc:884`） |
-| RBD 镜像是「主备」两态 | 三态 + 孤儿：PRIMARY / NON_PRIMARY / ORPHAN（`mirror/Types.h:10-15`） |
-| 判断谁是主靠心跳 | 靠 **journal 的 tag owner**（`mirror/GetInfoRequest.cc:116`） |
+| journal 记的是数据块 | 记的是**操作事件**，20 种类型（`journal/Types.h`） |
+| journal 可以随便重放 | 要按 tag 校验主备；非主镜像重放要 `-EPERM`（`StandardPolicy.cc`） |
+| 重放遇到不认识的事件会崩 | 走 `UnknownEvent` 跳过（`journal/Replay.cc`） |
+| RBD 镜像是「主备」两态 | 三态 + 孤儿：PRIMARY / NON_PRIMARY / ORPHAN（`mirror/Types.h`） |
+| 判断谁是主靠心跳 | 靠 **journal 的 tag owner**（`mirror/GetInfoRequest.cc`） |
 | RBD 镜像需要单独的服务 | 是 `rbd-mirror` 进程，但**客户端侧的镜像状态逻辑在 librbd 里**（`src/librbd/mirror/`） |
 | 快照级镜像是新功能 | `src/librbd/mirror/snapshot/` 一整个子目录 |
 
@@ -949,17 +949,17 @@ MGR 是集群的「大脑」——它跑 Python 模块，做 balancer、dashboar
 - `src/librbd/operation/SnapshotCreateRequest.cc` — 创建快照七步
 - `src/librbd/operation/SnapshotRollbackRequest.cc` — 回滚
 - `src/librbd/image/SetSnapRequest.cc` — 打开镜像时的快照上下文
-- `src/librbd/ObjectMap.cc:177-203` — object map 的快照增删
-- `src/cls/rbd/cls_rbd.cc:79`、`:161` — 快照 omap 键的生成
+- `src/librbd/ObjectMap.cc:snapshot_remove` — object map 的快照增删
+- `src/cls/rbd/cls_rbd.cc:RBD_SNAP_KEY_PREFIX`、`src/cls/rbd/cls_rbd.cc:key_from_snap_id` — 快照 omap 键的生成
 
 **journal**
 
-- `src/librbd/Journal.h` — 十态状态机（`:44-72` 状态图、`:74-85` 枚举）
+- `src/librbd/Journal.h` — 十态状态机（`src/librbd/Journal.h:Journal` 状态图、`src/librbd/Journal.h:State` 枚举）
 - `src/librbd/journal/Types.h` — 20 种事件类型
 - `src/librbd/journal/Replay.cc` — 重放主循环与各事件处理
 - `src/librbd/journal/StandardPolicy.cc` — tag 分配策略
-- `src/librbd/journal/CreateRequest.cc:55-79` — journal 对象放哪个池
-- `src/librbd/Journal.cc:395`/`:415`/`:431` — create / remove / reset
+- `src/librbd/journal/CreateRequest.cc:get_pool_id` — journal 对象放哪个池
+- `src/librbd/Journal.cc:create`/`src/librbd/Journal.cc:remove`/`src/librbd/Journal.cc:reset` — create / remove / reset
 
 **镜像**
 

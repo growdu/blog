@@ -42,7 +42,7 @@ DDL 要进逻辑复制，可选的载体只有三类。摆在一起看，选择�
 
 ### 2.1 先看宏：两个「catalog 判定」管的事不一样
 
-逻辑解码对 catalog 的处理散在两个宏里，分工完全不同（`src/include/utils/rel.h:699`）：
+逻辑解码对 catalog 的处理散在两个宏里，分工完全不同（`src/include/utils/rel.h:RelationIsAccessibleInLogicalDecoding`）：
 
 ```c
 /* src/include/utils/rel.h:699-725 */
@@ -75,15 +75,15 @@ DDL 要进逻辑复制，可选的载体只有三类。摆在一起看，选择�
 	 !IsCatalogRelation(relation))
 ```
 
-`RelationIsAccessibleInLogicalDecoding` 管的是「解码过程能不能读这张表」：命中时 heapam 会补写 NEW_CID 记录（heapam.c:2181-2186，§2.3），历史快照因此能做 timetravel。
+`RelationIsAccessibleInLogicalDecoding` 管的是「解码过程能不能读这张表」：命中时 heapam 会补写 NEW_CID 记录（`heapam.c:heap_insert`，§2.3），历史快照因此能做 timetravel。
 
 `RelationIsLogicallyLogged` 管的是「变更本身带不带元组数据」。注释写得很直白：系统表的内容 hard to make sense of，干脆不记。关键差别在 catalog 那一项的符号——前者「或上它」，后者「排除它」：catalog 变更在 WAL 里有痕迹（cid 映射），没有内容。
 
-顺带钉一个前提：这两个宏都先看 `XLogLogicalInfoActive()`——`wal_level >= WAL_LEVEL_LOGICAL` 才生效（`src/include/access/xlog.h:126`）。wal_level 不够时连讨论的余地都没有。
+顺带钉一个前提：这两个宏都先看 `XLogLogicalInfoActive()`——`wal_level >= WAL_LEVEL_LOGICAL` 才生效（`src/include/access/xlog.h:XLogLogicalInfoActive`）。wal_level 不够时连讨论的余地都没有。
 
 ### 2.2 catalog 是 OID 区间，不是名字
 
-「系统表」的判定不看表名，看 OID 是不是 initdb 期钉死的（`src/backend/catalog/catalog.c:120`）：
+「系统表」的判定不看表名，看 OID 是不是 initdb 期钉死的（`src/backend/catalog/catalog.c:IsCatalogRelationOid`）：
 
 ```c
 /* src/backend/catalog/catalog.c:120-137 */
@@ -113,7 +113,7 @@ IsCatalogRelationOid(Oid relid)
 
 ### 2.3 写入侧与解码侧各有一道闸
 
-catalog 变更写 WAL 时只补 cid 映射，不带行数据（`src/backend/access/heap/heapam.c:2181`）：
+catalog 变更写 WAL 时只补 cid 映射，不带行数据（`src/backend/access/heap/heapam.c:heap_insert`）：
 
 ```c
 /* src/backend/access/heap/heapam.c:2181-2186 */
@@ -125,9 +125,9 @@ catalog 变更写 WAL 时只补 cid 映射，不带行数据（`src/backend/acce
 			log_heap_new_cid(relation, heaptup);
 ```
 
-正常插入要带元组数据，条件在 heapam.c:2213——`RelationIsLogicallyLogged` 为真才置 `XLH_INSERT_CONTAINS_NEW_TUPLE`，catalog 表走不进这个分支。
+正常插入要带元组数据，条件在 `heapam.c:heap_insert`——`RelationIsLogicallyLogged` 为真才置 `XLH_INSERT_CONTAINS_NEW_TUPLE`，catalog 表走不进这个分支。
 
-解码侧拿到 INSERT 记录，第一件事就是查这个标志（`src/backend/replication/logical/decode.c:913`）：
+解码侧拿到 INSERT 记录，第一件事就是查这个标志（`src/backend/replication/logical/decode.c:DecodeInsert`）：
 
 ```c
 /* src/backend/replication/logical/decode.c:913-918 */
@@ -143,7 +143,7 @@ catalog 变更写 WAL 时只补 cid 映射，不带行数据（`src/backend/acce
 
 ### 2.4 user_catalog_table 到底开了什么
 
-原信开头第二条笔记说 pglogical 用的是用户表加 `user_catalog_table=true`。这个 reloption 的实现只有一处宏（`src/include/utils/rel.h:392`）：
+原信开头第二条笔记说 pglogical 用的是用户表加 `user_catalog_table=true`。这个 reloption 的实现只有一处宏（`src/include/utils/rel.h:RelationIsUsedAsCatalogTable`）：
 
 ```c
 /* src/include/utils/rel.h:392-401 */
@@ -159,7 +159,7 @@ catalog 变更写 WAL 时只补 cid 映射，不带行数据（`src/backend/acce
 	 ((StdRdOptions *) (relation)->rd_options)->user_catalog_table : false)
 ```
 
-它只出现在 2.1 节第一个宏里（rel.h:707），作用是把用户表临时当成「解码快照可读」的表。换句话说，user_catalog_table 买到的是 timetravel——解码过程中能用历史快照查询这张表的内容，pglogical 解码时查自己的复制集配置靠的就是这个。
+它只出现在 2.1 节第一个宏里（`rel.h:RelationIsAccessibleInLogicalDecoding`），作用是把用户表临时当成「解码快照可读」的表。换句话说，user_catalog_table 买到的是 timetravel——解码过程中能用历史快照查询这张表的内容，pglogical 解码时查自己的复制集配置靠的就是这个。
 
 它买不到的是发布语义。用户表本身不受 2.2 节的 OID 过滤，变更默认带元组数据；但把这张表当 DDL 载体，捕获、解析、过滤、保序全要自己实现。这就是通路 B 要付的工程代价，也是原信觉得「奇怪」的另一半原因——不是改不动内核，是要在内核外重造一条 DDL 的处理链。
 
@@ -189,7 +189,7 @@ flowchart TB
     R2 --> O2["结论：列清单与行过滤分开存"]
 ```
 
-这张图里每一层都是观测点。先把可发布性的判定钉住（`src/backend/catalog/pg_publication.c:134`）：
+这张图里每一层都是观测点。先把可发布性的判定钉住（`src/backend/catalog/pg_publication.c:is_publishable_class`）：
 
 ```c
 /* src/backend/catalog/pg_publication.c:134-142 */
@@ -206,7 +206,7 @@ is_publishable_class(Oid relid, Form_pg_class reltuple)
 
 四条判据里两条是 OID 区间：`IsCatalogRelationOid` 排除 pinned 段，`relid >= FirstNormalObjectId` 排除保留段。通路 A 想借发布这条路，一样被掐在这里。
 
-列清单不存发布主表，存关联表（`src/include/catalog/pg_publication_rel.h:29`）：
+列清单不存发布主表，存关联表（`src/include/catalog/pg_publication_rel.h:CATALOG`）：
 
 ```c
 /* src/include/catalog/pg_publication_rel.h:29-38 */
@@ -224,7 +224,7 @@ CATALOG(pg_publication_rel,6106,PublicationRelRelationId)
 
 `prattrs` 是上一篇的主角：指定列同步的 attnum 数组。`prqual` 是行过滤表达式。DDL 复制上线之后，列清单是发布端唯一会随 ALTER TABLE 自动变化的配置——观测它就是观测「DDL 改了什么」。
 
-视图层把两张表拼成对外口径（`src/backend/catalog/system_views.sql:381`）：
+视图层把两张表拼成对外口径（`src/backend/catalog/system_views.sql`）：
 
 ```sql
 # src/backend/catalog/system_views.sql:381-395
@@ -247,9 +247,9 @@ CREATE VIEW pg_publication_tables AS
 
 注意列名是经 `pg_attribute` 反查的，视图输出的是「当时」的列名。DDL 到了订阅端但发布端列名已改的窗口期里，同一张视图两端查出的结果可以不一致——排查列问题时的常见坑。
 
-服务端实际圈表不走视图，走 `GetPublicationRelations()`（`src/backend/catalog/pg_publication.c:784`）扫 `pg_publication_rel` 的索引。
+服务端实际圈表不走视图，走 `GetPublicationRelations()`（`src/backend/catalog/pg_publication.c:GetPublicationRelations`）扫 `pg_publication_rel` 的索引。
 
-每个命中行再经 `GetPubPartitionOptionRelations()` 补齐分区子表并排序去重。schema 级发布另有 `GetPublicationSchemas()`（pg_publication.c:929）与 `pg_publication_schema` 目录。
+每个命中行再经 `GetPubPartitionOptionRelations()` 补齐分区子表并排序去重。schema 级发布另有 `GetPublicationSchemas()`（`pg_publication.c:GetPublicationSchemas`）与 `pg_publication_schema` 目录。
 
 排查用的查询收在一处，都是现成命令：
 
@@ -281,11 +281,11 @@ flowchart LR
     F --> G["设计：deparse 后发射"]
 ```
 
-入口藏在 standard_ProcessUtility 的开头：`needCleanup = isCompleteQuery && EventTriggerBeginCompleteQuery()`（`src/backend/tcop/utility.c:1109`）——子命令不算完整查询，event trigger 只在完整查询边界上工作。
+入口藏在 standard_ProcessUtility 的开头：`needCleanup = isCompleteQuery && EventTriggerBeginCompleteQuery()`（`src/backend/tcop/utility.c:standard_ProcessUtility`）——子命令不算完整查询，event trigger 只在完整查询边界上工作。
 
-随后在 PG_TRY 里 `if (isCompleteQuery) EventTriggerDDLCommandStart(parsetree)`（utility.c:1115-1116），收集状态装在 TRY 块里，出错也能拆掉。`EventTriggerQueryState` 是 commandList 的起点（event_trigger.c:1191）。
+随后在 PG_TRY 里 `if (isCompleteQuery) EventTriggerDDLCommandStart(parsetree)`（`utility.c:ProcessUtilitySlow`），收集状态装在 TRY 块里，出错也能拆掉。`EventTriggerQueryState` 是 commandList 的起点。
 
-ddl_command_start 阶段只决定「有哪些触发器要跑」，真正把命令记下来的是执行后的收集动作（`src/backend/commands/event_trigger.c:751`）：
+ddl_command_start 阶段只决定「有哪些触发器要跑」，真正把命令记下来的是执行后的收集动作（`src/backend/commands/event_trigger.c:EventTriggerDDLCommandStart`）：
 
 ```c
 /* src/backend/commands/event_trigger.c:751-770 */
@@ -310,9 +310,9 @@ ddl_command_start 阶段只决定「有哪些触发器要跑」，真正把命�
 }
 ```
 
-这段是 EventTriggerDDLCommandStart 的后半；前半在 event_trigger.c:749-750，单用户模式或 `event_triggers=off` 时直接返回。触发器跑完还垫了一次 CommandCounterIncrement——触发器自己改的 catalog 要对主命令可见。
+这段是 EventTriggerDDLCommandStart 的后半；前半在 `event_trigger.c:EventTriggerDDLCommandStart`，单用户模式或 `event_triggers=off` 时直接返回。触发器跑完还垫了一次 CommandCounterIncrement——触发器自己改的 catalog 要对主命令可见。
 
-收集动作是逐条登记（`src/backend/commands/event_trigger.c:1722`）：
+收集动作是逐条登记（`src/backend/commands/event_trigger.c:EventTriggerCollectSimpleCommand`）：
 
 ```c
 /* src/backend/commands/event_trigger.c:1722-1750 */
@@ -349,23 +349,23 @@ EventTriggerCollectSimpleCommand(ObjectAddress address,
 
 `CollectedCommand` 里同时存了 ObjectAddress 和原始 parse tree——地址回答「对象是谁」，语法树回答「要重放出什么」。设计要的 deparse 素材，这里已经齐了。
 
-ALTER TABLE 是例外，不走 SimpleCommand：先 `EventTriggerAlterTableStart()`（event_trigger.c:1761）挂起一个 `SCT_AlterTable` 容器，收尾才整体入 commandList。
+ALTER TABLE 是例外，不走 SimpleCommand：先 `EventTriggerAlterTableStart()`（`event_trigger.c:EventTriggerAlterTableStart`）挂起一个 `SCT_AlterTable` 容器，收尾才整体入 commandList。
 
-中间每个子命令经 `EventTriggerCollectAlterTableSubcmd()`（event_trigger.c:1822）记进 `subcmds`。结构化 DDL 方案里最值钱的 `subcommands[]` 模型，树里已经长成这个形状。
+中间每个子命令经 `EventTriggerCollectAlterTableSubcmd()`（`event_trigger.c:EventTriggerCollectAlterTableSubcmd`）记进 `subcmds`。结构化 DDL 方案里最值钱的 `subcommands[]` 模型，树里已经长成这个形状。
 
-覆盖面有个先天边界：`EventTriggerSupportsObjectType()`（`src/backend/commands/event_trigger.c:1141`）的 switch 里，OBJECT_DATABASE、OBJECT_TABLESPACE、OBJECT_ROLE、OBJECT_PARAMETER_ACL 四类全局对象一律返回 false。
+覆盖面有个先天边界：`EventTriggerSupportsObjectType()` 的 switch 里，OBJECT_DATABASE、OBJECT_TABLESPACE、OBJECT_ROLE、OBJECT_PARAMETER_ACL 四类全局对象一律返回 false。
 
 OBJECT_EVENT_TRIGGER 也不支持——event trigger 不套 event trigger。做 DDL 复制设计时这几类要另走通道，社区材料把「event trigger 只覆盖子集」列为捕获路线的短板。
 
 做 DDL 复制设计时这几类要另走通道——社区材料把「event trigger 只覆盖子集」列为捕获路线的短板，根子就在这个 switch。
 
-出口是 `pg_event_trigger_ddl_commands()`（event_trigger.c:2075）：只允许在事件触发器函数体内调用，把 commandList 逐条转成对象身份与命令标签输出。设计上「捕获 → 发射」的中间态就是它。
+出口是 `pg_event_trigger_ddl_commands()`（`event_trigger.c:pg_event_trigger_ddl_commands`）：只允许在事件触发器函数体内调用，把 commandList 逐条转成对象身份与命令标签输出。设计上「捕获 → 发射」的中间态就是它。
 
 三段式到此说全：ddl_command_start 圈定触发器 → DDL 本体执行、收集器逐条登记 → ddl_command_end 消费 commandList。捕获到的对象是内存里的 CollectedCommand，离 WAL 还差一次发射。
 
 ## 五、从系统表到逻辑消息：LogLogicalMessage 一条链
 
-原信里「天生就集成到了逻辑复制的流程里」这句话，值得用整条链验一遍。发射端（`src/backend/replication/logical/message.c:42`）：
+原信里「天生就集成到了逻辑复制的流程里」这句话，值得用整条链验一遍。发射端（`src/backend/replication/logical/message.c:LogLogicalMessage`）：
 
 ```c
 /* src/backend/replication/logical/message.c:42-72 */
@@ -402,9 +402,9 @@ LogLogicalMessage(const char *prefix, const char *message, size_t size,
 	lsn = XLogInsert(RM_LOGICALMSG_ID, XLOG_LOGICAL_MESSAGE);
 ```
 
-记录类型是专用的 RM_LOGICALMSG_ID，载荷是任意字节。设计上 DDL 的 deparse 结果从 message 参数进，prefix 当路由标签用；非事务消息可按 flush 强制落盘（message.c:74-79）。
+记录类型是专用的 RM_LOGICALMSG_ID，载荷是任意字节。设计上 DDL 的 deparse 结果从 message 参数进，prefix 当路由标签用；非事务消息可按 flush 强制落盘（`message.c:LogLogicalMessage`）。
 
-消息头只有五个字段（`src/include/replication/message.h:20`）：
+消息头只有五个字段（`src/include/replication/message.h:xl_logical_message`）：
 
 ```c
 /* src/include/replication/message.h:20-30 */
@@ -423,7 +423,7 @@ typedef struct xl_logical_message
 
 对照社区草案里的 `xl_logical_ddl_message`（dbId、relid、cmdtype、payload），树里这个通用头比它少 relid 和 cmdtype 两个字段。这就是 §七要补的设计增量——不是重造通道，是给头加字段。
 
-SQL 出口是 `pg_logical_emit_message()`（`src/backend/replication/logical/logicalfuncs.c:364`）：
+SQL 出口是 `pg_logical_emit_message()`（`src/backend/replication/logical/logicalfuncs.c:pg_logical_emit_message_bytea`）：
 
 ```c
 /* src/backend/replication/logical/logicalfuncs.c:364-379 */
@@ -445,7 +445,7 @@ pg_logical_emit_message_bytea(PG_FUNCTION_ARGS)
 }
 ```
 
-这条函数是设计原型期最好用的工具：不改一行内核就能验消息在下游每一站的表现。回归测试里也是这么用的（src/bin/pg_waldump/t/001_basic.pl:147）。
+这条函数是设计原型期最好用的工具：不改一行内核就能验消息在下游每一站的表现。回归测试里也是这么用的（`src/bin/pg_waldump/t/001_basic.pl:pg_logical_emit_message`）。
 
 整条链的时序收进一张图：
 
@@ -467,7 +467,7 @@ sequenceDiagram
     Note over A: apply_dispatch 空 case，丢弃
 ```
 
-解码端第一道闸（`src/backend/replication/logical/decode.c:596`）：
+解码端第一道闸（`src/backend/replication/logical/decode.c:logicalmsg_decode`）：
 
 ```c
 /* src/backend/replication/logical/decode.c:596-613 */
@@ -493,7 +493,7 @@ sequenceDiagram
 
 四道过滤依次是：记录类型、快照就绪、数据库与 origin、事务归属。注意 transactional 消息走的是 `SnapBuildProcessChange`——与 DML 变更同一条入队规则，这就是保序的来源。
 
-入队分支按 transactional 分叉（`src/backend/replication/logical/reorderbuffer.c:873`）：
+入队分支按 transactional 分叉（`src/backend/replication/logical/reorderbuffer.c:ReorderBufferQueueMessage`）：
 
 ```c
 /* src/backend/replication/logical/reorderbuffer.c:873-902 */
@@ -531,11 +531,11 @@ ReorderBufferQueueMessage(ReorderBuffer *rb, TransactionId xid,
 
 事务性消息进 `ReorderBufferQueueChange`，和 INSERT/UPDATE 排同一条队，回滚即随事务消失。
 
-非事务性消息不走队，带着快照立即回调（函数头注释，reorderbuffer.c:870-871）。DDL 设计选前者——DDL 要的回滚语义与提交序，正好是这条分支自带的。
+非事务性消息不走队，带着快照立即回调（函数头注释，`reorderbuffer.c:ReorderBufferQueueMessage`）。DDL 设计选前者——DDL 要的回滚语义与提交序，正好是这条分支自带的。
 
-提交时按 LSN 顺序分派：ReorderBufferProcessTXN 里 `case REORDER_BUFFER_CHANGE_MESSAGE`（reorderbuffer.c:2526）调 `ReorderBufferApplyMessage()`（reorderbuffer.c:2101）。
+提交时按 LSN 顺序分派：ReorderBufferProcessTXN 里 `case REORDER_BUFFER_CHANGE_MESSAGE`（`reorderbuffer.c:ReorderBufferProcessTXN`）调 `ReorderBufferApplyMessage()`（`reorderbuffer.c:ReorderBufferApplyMessage`）。
 
-change 原样递给输出插件 `pgoutput_message()`（`src/backend/replication/pgoutput/pgoutput.c:1721`），开头是这样的：
+change 原样递给输出插件 `pgoutput_message()`（`src/backend/replication/pgoutput/pgoutput.c:pgoutput_message`），开头是这样的：
 
 ```c
 /* src/backend/replication/pgoutput/pgoutput.c:1721-1730 */
@@ -551,13 +551,13 @@ pgoutput_message(LogicalDecodingContext *ctx, ReorderBufferTXN *txn,
 		return;
 ```
 
-第一道就是 `if (!data->messages) return;`——内置输出插件默认不发消息。事务性消息在发送前还要补一条 BEGIN（pgoutput.c:1741-1748），保证订阅端看到的事务边界完整。
+第一道就是 `if (!data->messages) return;`——内置输出插件默认不发消息。事务性消息在发送前还要补一条 BEGIN（`pgoutput.c:pgoutput_message`），保证订阅端看到的事务边界完整。
 
-开关来自订阅端选项解析：parse_output_parameters 认到 `messages` 键就置 `data->messages`（`src/backend/replication/pgoutput/pgoutput.c:367-375`）。
+开关来自订阅端选项解析：parse_output_parameters 认到 `messages` 键就置 `data->messages`（`src/backend/replication/pgoutput/pgoutput.c:parse_output_parameters`）。
 
 通路 C 从发布端到订阅端只需要一个动作：CREATE SUBSCRIPTION 时带上 `WITH (messages = on)`，REL_18_7 上这个选项是齐的。
 
-最后一站在 apply worker，是个空 case（`src/backend/replication/logical/worker.c:3457`）：
+最后一站在 apply worker，是个空 case（`src/backend/replication/logical/worker.c:apply_dispatch`）：
 
 ```c
 /* src/backend/replication/logical/worker.c:3457-3464 */
@@ -573,7 +573,7 @@ pgoutput_message(LogicalDecodingContext *ctx, ReorderBufferTXN *txn,
 
 注释说得客气：「内置逻辑复制还没有用通用逻辑消息」。对 DDL 设计而言，这个空 case 就是全部剩余工作量——把消息解出来，按 prefix 分派，接上重放执行单元。链路其它段落一句代码都不用补。
 
-协议字节层面，pgoutput 调 `logicalrep_write_message()`（`src/backend/replication/logical/proto.c:640`）封成 `'M'` 类型帧。设计若要专用 DDL 帧而不是复用 'M'，改的就是这一层——社区草案的 `XLOG_LOGICAL_DDL_MESSAGE` 对应的就是这个位置。
+协议字节层面，pgoutput 调 `logicalrep_write_message()` 封成 `'M'` 类型帧。设计若要专用 DDL 帧而不是复用 'M'，改的就是这一层——社区草案的 `XLOG_LOGICAL_DDL_MESSAGE` 对应的就是这个位置。
 
 用法先在会话里验一遍，transactional 参数决定走哪条分支，flush 只对非事务消息生效：
 
@@ -590,7 +590,7 @@ SELECT pg_logical_emit_message(false, 'ddl_sync', 'hello', true);
 
 ## 六、catalog 快照的边界：解码器眼中的世界
 
-链路走完了，还剩最后一个问题：既然 catalog 变更在 WAL 里有 NEW_CID 痕迹，解码器为什么不能自己把 DDL「读」出来？答案在快照构建器的能力边界（`src/backend/replication/logical/snapbuild.c:40`）：
+链路走完了，还剩最后一个问题：既然 catalog 变更在 WAL 里有 NEW_CID 痕迹，解码器为什么不能自己把 DDL「读」出来？答案在快照构建器的能力边界（`src/backend/replication/logical/snapbuild.c`）：
 
 ```c
 /* src/backend/replication/logical/snapbuild.c:40-59 */
@@ -620,7 +620,7 @@ SELECT pg_logical_emit_message(false, 'ddl_sync', 'hello', true);
 
 回答不了的是「变了什么」。NEW_CID 只带 cid 映射，不带旧行新行；快照能查到「当时每行谁可见」，查不到「这条 ALTER 改了什么参数」。要跨端重放 DDL，语义只能自己塞进消息载荷——这正是通路 C 存在的理由。
 
-快照构建器对 DDL 的另一处影响是保留策略。`SnapBuildCommitTxn()`（`src/backend/replication/logical/snapbuild.c:980`）在提交时检查事务有没有 catalog 变更（snapbuild.c:1057-1058），命中的进 committed 集合、推高 builder 的 xmax。
+快照构建器对 DDL 的另一处影响是保留策略。`SnapBuildCommitTxn()` 在提交时检查事务有没有 catalog 变更（`snapbuild.c:SnapBuildCommitTxn`），命中的进 committed 集合、推高 builder 的 xmax。
 
 这条链的终点落在复制槽的 catalog_xmin 上——catalog 修改事务持有的行版本不允许被 VACUUM 掉。解码期间另一个会话正拿着大 DDL 事务时，槽位膨胀的出处就在这。
 
@@ -666,9 +666,9 @@ DDLRecord（设计示意：CollectedCommand 的发布语义投影）
 
 ### 7.4 设计要守的三条树内约束
 
-1. transactional 消息随事务回滚消失（reorderbuffer.c:873 分支）——DDL 重放必须容忍「订阅端看不到已回滚的 DDL」；
-2. `data->messages` 关着时输出插件整段跳过（pgoutput.c:1729-1730）——订阅选项是发布端的隐形依赖；
-3. event trigger 不覆盖全局对象（event_trigger.c:1141）——`CREATE DATABASE` 这类语句在捕获层就要分流。
+1. transactional 消息随事务回滚消失（`reorderbuffer.c:ReorderBufferQueueMessage` 分支）——DDL 重放必须容忍「订阅端看不到已回滚的 DDL」；
+2. `data->messages` 关着时输出插件整段跳过（`pgoutput.c:pgoutput_message`）——订阅选项是发布端的隐形依赖；
+3. event trigger 不覆盖全局对象（`event_trigger.c:EventTriggerSupportsObjectType`）——`CREATE DATABASE` 这类语句在捕获层就要分流。
 
 ## 八、速查表与下一篇
 
@@ -676,13 +676,13 @@ DDLRecord（设计示意：CollectedCommand 的发布语义投影）
 
 | 问题 | 系统表观测点 | 通路环节 |
 | --- | --- | --- |
-| DDL 为什么没进逻辑流 | `pg_class` OID 是否在 pinned 区间；`pg_relation_is_publishable()` 返回 | `RelationIsLogicallyLogged`（rel.h:721）与 `is_publishable_class`（pg_publication.c:134） |
-| 发布到底圈了哪些表和列 | `pg_publication_tables` 视图；`pg_publication_rel.prattrs` | `GetPublicationRelations`（pg_publication.c:784） |
-| DDL 事件有没有被收集 | `pg_event_trigger` 列表；`pg_event_trigger_ddl_commands()` 输出 | `EventTriggerCollectSimpleCommand`（event_trigger.c:1723） |
-| 消息有没有写进 WAL | `pg_logical_emit_message()` 返回的 LSN；`pg_waldump` 看 rmgr LOGICALMSG | `LogLogicalMessage`（message.c:42） |
-| 消息发没发到订阅端 | 订阅参数 messages=on；walsender 日志 | `pgoutput_message`（pgoutput.c:1721） |
-| 订阅端收到却没反应 | apply worker 日志；`pg_stat_subscription` | `apply_dispatch` 空 case（worker.c:3457） |
-| 解码期间槽位膨胀 | `pg_replication_slots.catalog_xmin` | `SnapBuildCommitTxn`（snapbuild.c:1057） |
+| DDL 为什么没进逻辑流 | `pg_class` OID 是否在 pinned 区间；`pg_relation_is_publishable()` 返回 | `RelationIsLogicallyLogged`（`rel.h:RelationIsLogicallyLogged`）与 `is_publishable_class`（`pg_publication.c:is_publishable_class`） |
+| 发布到底圈了哪些表和列 | `pg_publication_tables` 视图；`pg_publication_rel.prattrs` | `GetPublicationRelations`（`pg_publication.c:GetPublicationRelations`） |
+| DDL 事件有没有被收集 | `pg_event_trigger` 列表；`pg_event_trigger_ddl_commands()` 输出 | `EventTriggerCollectSimpleCommand`（`event_trigger.c:EventTriggerCollectSimpleCommand`） |
+| 消息有没有写进 WAL | `pg_logical_emit_message()` 返回的 LSN；`pg_waldump` 看 rmgr LOGICALMSG | `LogLogicalMessage`（`message.c:LogLogicalMessage`） |
+| 消息发没发到订阅端 | 订阅参数 messages=on；walsender 日志 | `pgoutput_message`（`pgoutput.c:pgoutput_message`） |
+| 订阅端收到却没反应 | apply worker 日志；`pg_stat_subscription` | `apply_dispatch` 空 case（`worker.c`） |
+| 解码期间槽位膨胀 | `pg_replication_slots.catalog_xmin` | `SnapBuildCommitTxn`（`snapbuild.c:SnapBuildCommitTxn`） |
 | 两端表结构对不上 | 两端各查 `pg_publication_tables` 对比 | DDL 载荷重放环节（设计，worker.c 空 case 待补） |
 
 理解了「从系统表到逻辑消息」这条通路，下一篇把整条 DDL 复制链拼成完整架构——捕获、编码、传输、解码、重放五道关口各自落在哪段代码、DDL 与 DML 的顺序保证从哪来，看[《DDL 同步：架构与顺序保证》](ddl同步架构.md)。

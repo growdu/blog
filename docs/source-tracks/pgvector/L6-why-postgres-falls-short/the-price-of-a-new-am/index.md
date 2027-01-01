@@ -61,8 +61,8 @@ PostgreSQL 侧行号基于 `/Users/growduduan/cwork/postgres`，分支 `pa_decod
 ### 12.1.2 算子与 opclass：登记的是排序协议，不是算法
 
 上一篇讲过 `OPERATOR ... FOR ORDER BY float_ops` 这个协议。
-pgvector 登记自己的算子（`sql/vector.sql:254-271`）和 opclass
-（`sql/vector.sql:406` 起），走的都是标准流程。
+pgvector 登记自己的算子（`sql/vector.sql:l2_distance`）和 opclass
+（`sql/vector.sql:vector_l2_ops` 起），走的都是标准流程。
 
 **但这里登记的只是「怎么算距离」和「按距离排」，没有登记「怎么少看几个」。**
 
@@ -74,7 +74,7 @@ pgvector 登记自己的算子（`sql/vector.sql:254-271`）和 opclass
 这是 PostgreSQL 留给扩展的关键扩展点。`src/include/catalog/pg_am.dat` 里那六行
 AM，全都是通过同一套机制注册的：handler 函数交出一张 `IndexAmRoutine`。
 
-pgvector 交了两张。`sql/vector.sql:355` 与 `sql/vector.sql:364`：
+pgvector 交了两张。`sql/vector.sql:ivfflat` 与 `sql/vector.sql:hnsw`：
 
 ```sql
 CREATE ACCESS METHOD ivfflat TYPE INDEX HANDLER ivfflathandler;
@@ -180,7 +180,7 @@ BRIN 是**块级摘要索引**：每若干个页存一组 min/max 值，查询�
 GiST 是一棵平衡树，每个内部节点持有一个**键**，代表它下面所有的条目。
 这个键怎么算出来？靠 opclass 的 `union` 支持函数。
 
-PostgreSQL 文档对 `union` 的描述（`doc/src/sgml/gist.sgml:385-390`）：
+PostgreSQL 文档对 `union` 的描述（`doc/src/sgml/gist.sgml`）：
 
 ```xml
      <term><function>union</function></term>
@@ -199,7 +199,7 @@ PostgreSQL 文档对 `union` 的描述（`doc/src/sgml/gist.sgml:385-390`）：
 
 ### 12.3.2 不变量一：内部节点的键覆盖整棵子树
 
-`cube` 的 `g_cube_union`（`contrib/cube/cube.c:425`）就是这么做的：
+`cube` 的 `g_cube_union`（`contrib/cube/cube.c:g_cube_union`）就是这么做的：
 它逐个调用 `g_cube_binary_union`，把两个包围盒逐维取并，得到一个更大的包围盒。
 
 有了这个契约，GiST 的树才成立：
@@ -214,7 +214,7 @@ PostgreSQL 文档对 `union` 的描述（`doc/src/sgml/gist.sgml:385-390`）：
 
 上一篇拆过 GiST 的 KNN 遍历，这里补上最关键的一环。
 
-`src/backend/access/gist/gistget.c:480-523`，`gistScanPage` 处理完页上每个条目后：
+`src/backend/access/gist/gistget.c:gistScanPage`，`gistScanPage` 处理完页上每个条目后：
 
 ```c
 		else
@@ -234,7 +234,7 @@ PostgreSQL 文档对 `union` 的描述（`doc/src/sgml/gist.sgml:385-390`）：
 ```
 
 `so->distances[]` 里的值，来自 `gistindex_keytest` 里对 Distance 函数的调用
-（`gistget.c:239-293`）。对**内部页**的条目，那个 Distance 函数拿到的是
+（`gistget.c:gistindex_keytest`）。对**内部页**的条目，那个 Distance 函数拿到的是
 **子树范围的键**（包围盒），算出来的是「查询点到这棵子树」的**下界**；
 对**叶子页**的条目，拿到的是原始值，算出来的是**精确距离**。
 
@@ -247,7 +247,7 @@ PostgreSQL 文档对 `union` 的描述（`doc/src/sgml/gist.sgml:385-390`）：
 
 ### 12.3.4 HNSW 为什么违反它
 
-看 HNSW 的元组结构。`src/hnsw.h:377-387`：
+看 HNSW 的元组结构。`src/hnsw.h:HnswElementTupleData`：
 
 ```c
 typedef struct HnswElementTupleData
@@ -309,7 +309,7 @@ IVFFlat 之所以能用，正是因为它**放弃了 GiST 那套下界不变量*
 
 ### 12.4.1 两句话的代价：整个 `IndexAmRoutine`
 
-`src/include/access/amapi.h:271-286` 列出了 `IndexAmRoutine` 里的回调：
+`src/include/access/amapi.h:IndexAmRoutine` 列出了 `IndexAmRoutine` 里的回调：
 
 ```c
 	ambuild_function ambuild;
@@ -328,7 +328,7 @@ IVFFlat 之所以能用，正是因为它**放弃了 GiST 那套下界不变量*
 	amgettuple_function amgettuple; /* can be NULL */
 ```
 
-pgvector 的 HNSW 填了其中十来个（`src/hnsw.c:498-514`）：
+pgvector 的 HNSW 填了其中十来个（`src/hnsw.c:hnswhandler`）：
 
 | 回调 | HNSW 的实现 | 干什么 |
 | --- | --- | --- |
@@ -354,17 +354,17 @@ pgvector 要同时支持 PG 16、17、18、19，办法是条件编译。
 
 `src/hnsw.c` 里的 `#if` 分支：
 
-| 行号 | 条件 | 作用 |
-| --- | --- | --- |
-| `33` | `PG_VERSION_NUM < 180000` | PG 18 前要自己声明 `pg_opfamily.h` |
-| `72` | `PG_VERSION_NUM >= 190000` | PG 19 的 GUC 定义方式不同 |
-| `165` | `PG_VERSION_NUM >= 180000` | PG 18 改了 `amoptsprocnum` |
-| `453` | `PG_VERSION_NUM < 180000` | 同样的 opfamily 声明 |
-| `470` | `PG_VERSION_NUM >= 190000` | `amroutine` 的字段差异 |
-| `550` | `PG_VERSION_NUM >= 170000` | PG 17 的特性 |
-| `555` | `PG_VERSION_NUM >= 160000` | PG 16 的特性 |
+| 条件 | 作用 |
+| --- | --- |
+| `PG_VERSION_NUM < 180000` | PG 18 前要自己声明 `pg_opfamily.h` |
+| `PG_VERSION_NUM >= 190000` | PG 19 的 GUC 定义方式不同 |
+| `PG_VERSION_NUM >= 180000` | PG 18 改了 `amoptsprocnum` |
+| `PG_VERSION_NUM < 180000` | 同样的 opfamily 声明 |
+| `PG_VERSION_NUM >= 190000` | `amroutine` 的字段差异 |
+| `PG_VERSION_NUM >= 170000` | PG 17 的特性 |
+| `PG_VERSION_NUM >= 160000` | PG 16 的特性 |
 
-`src/ivfflat.c` 里也有一份几乎一样的清单（`29`、`116`、`210`、`231`、`375`、`392`…）。
+`src/ivfflat.c` 里也有一份几乎一样的清单（按 `PG_VERSION_NUM` 搜一遍就能数出来）。
 
 **这是写 AM 的隐藏成本**：PostgreSQL 每两年发一个大版本，
 你的扩展要跟着改，而且不能只改一版——用户手里的数据库版本是散的。

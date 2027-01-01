@@ -47,17 +47,17 @@ enum nf_inet_hooks {
 
 注意 `NF_INET_INGRESS` 是**借用** `NF_INET_NUMHOOKS` 这个下标的。
 老文章里一般只列五个钩子，`NF_INET_INGRESS` 是后来加的第六个位置，
-它不在 IP 层，而在 tc 的 ingress 钩子上（`include/uapi/linux/netfilter.h:52-56`）。
+它不在 IP 层，而在 tc 的 ingress 钩子上（`include/uapi/linux/netfilter.h:nf_dev_hooks`）。
 
 五个位置在 IPv4 里的调用点是：
 
 | 钩子 | 调用点 | 源码 |
 | --- | --- | --- |
-| `NF_INET_PRE_ROUTING` | `ip_rcv()` 做完 IP 头校验、还没查路由 | `net/ipv4/ip_input.c:612` |
-| `NF_INET_LOCAL_IN` | `ip_local_deliver()`，路由判决是「给本机」 | `net/ipv4/ip_input.c:262` |
-| `NF_INET_FORWARD` | `ip_forward()`，路由判决是「转发」 | `net/ipv4/ip_forward.c:162` |
-| `NF_INET_LOCAL_OUT` | `__ip_local_out()`，本机发出的包刚过路由 | `net/ipv4/ip_output.c:120` |
-| `NF_INET_POST_ROUTING` | `ip_output()`，包要交给邻居子系统之前 | `net/ipv4/ip_output.c:437` |
+| `NF_INET_PRE_ROUTING` | `ip_rcv()` 做完 IP 头校验、还没查路由 | `net/ipv4/ip_input.c:ip_rcv` |
+| `NF_INET_LOCAL_IN` | `ip_local_deliver()`，路由判决是「给本机」 | `net/ipv4/ip_input.c:ip_local_deliver` |
+| `NF_INET_FORWARD` | `ip_forward()`，路由判决是「转发」 | `net/ipv4/ip_forward.c:ip_forward` |
+| `NF_INET_LOCAL_OUT` | `__ip_local_out()`，本机发出的包刚过路由 | `net/ipv4/ip_output.c:__ip_local_out` |
+| `NF_INET_POST_ROUTING` | `ip_output()`，包要交给邻居子系统之前 | `net/ipv4/ip_output.c:ip_output` |
 
 拿 `ip_rcv()` 看一眼调用长什么样：
 
@@ -83,8 +83,8 @@ int ip_rcv(struct sk_buff *skb, struct net_device *dev, struct packet_type *pt,
 谁都可以让 `ip_rcv_finish` 永远不被调用（丢包），或者让包被 `NF_STOLEN` 拿走。
 
 `LOCAL_OUT` 那一处用的不是 `NF_HOOK` 而是 `nf_hook` 本身
-（`net/ipv4/ip_output.c:120`），`POST_ROUTING` 用的是 `NF_HOOK_COND`
-（`net/ipv4/ip_output.c:437`）——后者多一个条件参数，
+（`net/ipv4/ip_output.c:output`），`POST_ROUTING` 用的是 `NF_HOOK_COND`
+（`net/ipv4/ip_output.c:ip_output`）——后者多一个条件参数，
 `IPSKB_REROUTED` 置位时直接跳过钩子，避免二次经过同一套规则。
 
 一个包实际走哪几个钩子，取决于路由判决：
@@ -129,10 +129,10 @@ struct nf_hook_ops {
 };
 ```
 
-`hook_ops_type` 的取值在 `include/linux/netfilter.h:91-97`：
+`hook_ops_type` 的取值在 `include/linux/netfilter.h:nf_hook_ops_type`：
 `NF_HOOK_OP_NF_TABLES`、`NF_HOOK_OP_BPF`、`NF_HOOK_OP_NFT_FT`、`NF_HOOK_OP_NAT`。
-它的用途是让旁路代码（BPF 程序、硬件 offload）能判断「这个钩子是谁装的」，
-以及在卸载某个模块时不必扫描整张表。
+它让旁路代码（BPF 程序、硬件 offload）能判断「钩子是谁装的」，
+卸载模块时也不必扫描整张表。
 
 注册进去之后，钩子并不是挂在链表上，而是被**压平成一个数组**，
 `struct nf_hook_entries` 里的 `hooks[]` 按 `priority` 升序排好，
@@ -178,7 +178,7 @@ struct nf_hook_ops {
 }
 ```
 
-第 147 行那个 `if (inserted || reg->priority > orig_ops[i]->priority)`
+那个 `if (inserted || reg->priority > orig_ops[i]->priority)`
 就是排序规则：同优先级的先来者排在前面，所以**同优先级按注册顺序执行**。
 这也是为什么 conntrack 的 `NF_IP_PRI_CONNTRACK` 必须是一个明确的小负数，
 而不能靠「谁先加载谁先跑」。
@@ -187,7 +187,7 @@ struct nf_hook_ops {
 正在跑的包继续用旧数组，读侧全程在 `rcu_read_lock()` 里。
 代价是每次注册/注销都要整表重排，但对读路径没有锁。
 
-`CONFIG_DEBUG_MISC` 打开时，`hooks_validate()`（`net/netfilter/core.c:169-188`）
+`CONFIG_DEBUG_MISC` 打开时，`hooks_validate()`（`net/netfilter/core.c:hooks_validate`）
 会在替换前逐个核对新数组的顺序，顺序不对就 `WARN_ON`。
 调试钩子顺序问题的时候，先把 `CONFIG_DEBUG_MISC` 打开，比读代码快。
 
@@ -224,7 +224,7 @@ struct nf_hook_ops {
 ```
 
 `nf_hook_state` 把「这个包此刻在哪、属于谁」打包传给每个钩子
-（`include/linux/netfilter.h:78-86`）：`hook` 编号、`pf`、
+（`include/linux/netfilter.h:hook`）：`hook` 编号、`pf`、
 `in`/`out` 两个 net_device、`sk`（本机发出的包才有）、`net` 命名空间，
 以及 `okfn`——钩子裁决放行后要调用的后续函数。
 
@@ -375,7 +375,7 @@ ipt_do_table(void *priv,
 - `addend = xt_write_recseq_begin()` 配合 `private = READ_ONCE(table->private)`
   拿表内容。这是 seqlock 的写侧计数，规则替换期间读侧能察觉并重试。
 
-规则匹配的主循环在 `net/ipv4/netfilter/ip_tables.c:277-315`。
+规则匹配的主循环在 `net/ipv4/netfilter/ip_tables.c:ipt_do_table`。
 它的骨架是「先 `ip_packet_match()` 比 IP 头五元组，再逐个 `xt_ematch_foreach()`
 跑扩展 match，最后取 target」：
 
@@ -473,7 +473,7 @@ next_rule:
   实际来源：省掉的是函数指针跳转和 `xt_entry_match` 的通用 match 框架。
 - `struct nft_jumpstack jumpstack[NFT_JUMP_STACK_SIZE]` 在栈上，
   跳链深度超过 `NFT_JUMP_STACK_SIZE` 会返回 `ELOOP` 并丢包
-  （`net/netfilter/nf_tables_core.c:317-322`）。
+  （`net/netfilter/nf_tables_core.c:nft_do_chain`）。
 
 裁决出口在函数尾部，注意它把 drop reason 也带上了：
 
@@ -495,10 +495,10 @@ next_rule:
 4.x 的老文章里 `nft_do_chain` 直接 `return NF_DROP`，丢包原因是丢失的。
 
 nftables 的 ipv4 filter 链注册在 `nft_chain_filter_ipv4` 这张表里
-（`net/netfilter/nft_chain_filter.c:27-43`）。
+（`net/netfilter/nft_chain_filter.c:nft_chain_filter_ipv4`）。
 
 它用 `hook_mask` 一次性在 `LOCAL_IN` / `FORWARD` / `LOCAL_OUT` 三个位置
-注册同一个 `nft_do_chain_ipv4`（`net/netfilter/nft_chain_filter.c:15-25`），
+注册同一个 `nft_do_chain_ipv4`（`net/netfilter/nft_chain_filter.c:nft_do_chain_ipv4`），
 由 `priv` 里的 `struct nft_chain` 区分是哪条链。
 
 
@@ -549,16 +549,16 @@ static const struct nf_hook_ops ipv4_conntrack_ops[] = {
 本机收的包在 `LOCAL_IN` 确认，本机发和转发的包在 `POST_ROUTING` 确认——
 差别在于包在哪个位置「确定不会在到达目的地前被本地丢弃」。
 
-`nf_confirm()`（`net/netfilter/nf_conntrack_proto.c:155-177`）本身是个薄壳：
+`nf_confirm()`（`net/netfilter/nf_conntrack_proto.c:nf_confirm`）本身是个薄壳：
 没有 helper 也没有序列号调整需求时直接 `return nf_conntrack_confirm(skb)`。
 
-它最终调到 `__nf_conntrack_confirm()`（`net/netfilter/nf_conntrack_core.c:1178`）。
+它最终调到 `__nf_conntrack_confirm()`（`net/netfilter/nf_conntrack_core.c:__nf_conntrack_confirm`）。
 
 `__nf_conntrack_confirm()` 是 conntrack 里最需要并发保护的一段：
 它要检查「有没有另一个 skb 已经抢先把这个未确认的条目插进哈希表」。
 典型场景是网桥 flood 或广播包被 `skb_clone()` 成多份。
 
-发现已经被确认过就 `WARN_ON_ONCE(1)` 并丢包（`net/netfilter/nf_conntrack_core.c:1223-1228`）。所以一个 skb 被 clone 之后，带着同一个未确认 conntrack 的副本只能有一个活下来。
+发现已经被确认过就 `WARN_ON_ONCE(1)` 并丢包（`net/netfilter/nf_conntrack_core.c:__nf_conntrack_confirm`）。所以一个 skb 被 clone 之后，带着同一个未确认 conntrack 的副本只能有一个活下来。
 
 查表和建条目在 `nf_conntrack_in()` 里：
 
@@ -606,7 +606,7 @@ nf_conntrack_in(struct sk_buff *skb, const struct nf_hook_state *state)
 `pf` 取 `state->pf`）。照老文章写 `nf_conntrack_in(net, skb, dataoff, ...)`
 在这棵树上编译不过。
 
-真正的查表在 `resolve_normal_ct()`（`net/netfilter/nf_conntrack_core.c:1858-1921`）：先 `nf_ct_get_tuple()` 从包里抽五元组，再用 `hash_conntrack_raw()` 算哈希，`__nf_conntrack_find_get()` 查全局哈希表；查不到就 `init_conntrack()` 新建。
+真正的查表在 `resolve_normal_ct()`（`nf_conntrack_core.c:resolve_normal_ct`）：先 `nf_ct_get_tuple()` 从包里抽五元组，再用 `hash_conntrack_raw()` 算哈希，`__nf_conntrack_find_get()` 查全局哈希表；查不到就 `init_conntrack()` 新建。
 
 两个方向各存一份 tuple（`IP_CT_DIR_ORIGINAL` 和 `IP_CT_DIR_REPLY`），所以一个连接在哈希表里占两个节点。
 
@@ -639,7 +639,7 @@ nf_conntrack_in(struct sk_buff *skb, const struct nf_hook_state *state)
 
 `ctinfo` 写进 `skb->_nfct` 的低两位，iptables 的 `-m state --state` 匹配的就是它。
 
-`enum ip_conntrack_info` 的取值在 `include/uapi/linux/netfilter/nf_conntrack_common.h:8-36`：`IP_CT_NEW`、`IP_CT_RELATED`、`IP_CT_ESTABLISHED`、`IP_CT_REPLY` 等。
+`enum ip_conntrack_info` 的取值在 `include/uapi/linux/netfilter/nf_conntrack_common.h:ip_conntrack_info`：`IP_CT_NEW`、`IP_CT_RELATED`、`IP_CT_ESTABLISHED`、`IP_CT_REPLY` 等。
 
 `CTINFO2DIR()` 宏把 `ESTABLISHED` 和 `ESTABLISHED_REPLY` 折回方向位，`__nf_conntrack_confirm()` 开头就用它判断「这是不是原始方向」。
 
@@ -699,7 +699,7 @@ nf_conntrack_in(struct sk_buff *skb, const struct nf_hook_state *state)
   或者 helper 改过载荷），需要 seqadj 扩展跟着改。
 
 `IPS_SEEN_REPLY` 在 `nf_conntrack_in()` 尾部被置位
-（`net/netfilter/nf_conntrack_core.c:2078-2080`），条件是「这是回复方向」
+（`net/netfilter/nf_conntrack_core.c:nf_conntrack_in`），条件是「这是回复方向」
 且「`test_and_set_bit` 之前是 0」。
 
 所以 `nf_conntrack_event_cache(IPCT_REPLY, ct)` 只触发一次，
@@ -720,7 +720,7 @@ nf_conntrack_in(struct sk_buff *skb, const struct nf_hook_state *state)
 ## 28.11 超时与 TCP 状态机
 
 conntrack 不是「有包就更新」的简单表，它有自己的一套 TCP 状态机，
-即 `net/netfilter/nf_conntrack_proto_tcp.c:134` 起的
+即 `net/netfilter/nf_conntrack_proto_tcp.c:tcp_conntracks` 起的
 `tcp_conntracks[2][6][TCP_CONNTRACK_MAX]`。
 
 这张表把 TCP 标志位组合映射成 conntrack 状态转移，
@@ -769,7 +769,7 @@ static const unsigned int tcp_timeouts[TCP_CONNTRACK_TIMEOUT_MAX] = {
 `nf_conntrack_max` 配得比 `tcp_max_syn_backlog` 小的时候，
 先撑爆的是 conntrack 表而不是 accept 队列。
 
-GC 由 `gc_worker()` 驱动（`net/netfilter/nf_conntrack_core.c:1497`）。
+GC 由 `gc_worker()` 驱动（`net/netfilter/nf_conntrack_core.c:gc_worker`）。
 它有两档：`nf_conntrack_max95`（表用到 95%）触发周期性扫描，
 `nf_conntrack_max`（100%）触发 `early_drop()` 立即回收。
 
@@ -814,7 +814,7 @@ NAT 改的是 conntrack 条目里的 reply tuple，
 一旦条目被确认（进了全局哈希表、别的 CPU 可能正在查它），再改就是数据竞争。
 所以 NAT 只能作用在包**第一次**经过、条目还没确认的时候。
 
-另一半在函数后半段（`net/netfilter/nf_nat_core.c:786-825`）：
+另一半在函数后半段（`net/netfilter/nf_nat_core.c:nf_nat_setup_info`）：
 它把算出来的新 tuple 用 `nf_conntrack_alter_reply()` 写回条目，
 置上 `IPS_SRC_NAT` / `IPS_DST_NAT`。
 
@@ -831,14 +831,14 @@ NAT 改的是 conntrack 条目里的 reply tuple，
 
 
 
-之后的包不需要再跑规则：`nf_nat_inet_fn()`（`net/netfilter/nf_nat_core.c:892-918`）
+之后的包不需要再跑规则：`nf_nat_inet_fn()`（`net/netfilter/nf_nat_core.c:nf_nat_inet_fn`）
 每个包都挂，但只在 `IP_CT_NEW` / `IP_CT_RELATED` 时才调 `nf_nat_setup_info()`，
 其余情况直接按条目里存好的映射改地址和端口。
 
 NAT 规则只在连接的第一个包上生效，
 这就是「NAT 规则改动对已有连接无效」的原因。
 
-NAT 自己注册的四个钩子在 `nf_nat_ipv4_ops`（`net/netfilter/nf_nat_proto.c:766-799`），
+NAT 自己注册的四个钩子在 `nf_nat_ipv4_ops`（`net/netfilter/nf_nat_proto.c:nf_nat_ipv4_ops`），
 优先级正是 `NAT_DST`（-100）和 `NAT_SRC`（100），每个都带
 `.hook_ops_type = NF_HOOK_OP_NAT`。
 
@@ -894,7 +894,7 @@ NAT 自己注册的四个钩子在 `nf_nat_ipv4_ops`（`net/netfilter/nf_nat_pro
   这样并发下宁可多判几次「满了」，也不会超发条目。
 - 先给 `early_drop()` 一次机会，它扫 `NF_CT_EVICTION_RANGE` 个桶，
   优先回收没被 `IPS_ASSURED` 保护的条目
-  （`net/netfilter/nf_conntrack_core.c:1425-1450`）。回收成功就继续分配。
+  （`net/netfilter/nf_conntrack_core.c:early_drop`）。回收成功就继续分配。
 - 回收也失败才丢包，并 `atomic_dec` 把计数退回去。
   丢的是**这个新包**，也就是还没建立连接的第一个包，
   已建立的连接不受影响——这解释了为什么表满时表现为「新连接建不起来、
@@ -991,15 +991,15 @@ tracepoint:skb:kfree_skb {
 
 | 老文章里通常这么写 | 现在（本树 `v7.4.0-rc3`）实际是 |
 | --- | --- |
-| `nf_conntrack_in(net, skb, dataoff, protonum, state)` | `nf_conntrack_in(skb, state)`，`net`/`pf` 从 `state` 里取（`net/netfilter/nf_conntrack_core.c:2002`） |
-| `struct nf_hook_ops` 只有 `hook`/`dev`/`priv`/`pf`/`hooknum`/`priority` | 多了 `enum nf_hook_ops_type hook_ops_type:8`（`include/linux/netfilter.h:108`） |
-| 「netfilter 有五个钩子」 | `enum nf_inet_hooks` 里还有 `NF_INET_INGRESS = NF_INET_NUMHOOKS`（`include/uapi/linux/netfilter.h:49`） |
-| `nft_do_chain()` 遍历 `chain->rules` 链表 | 遍历 `blob_gen_0`/`blob_gen_1` 双缓冲里的 `struct nft_rule_dp`（`net/netfilter/nf_tables_core.c:267-272`） |
-| `nft_do_chain()` 丢包 `return NF_DROP` | `NF_DROP_REASON(pkt->skb, SKB_DROP_REASON_NETFILTER_DROP, EPERM)`，带丢包原因（`net/netfilter/nf_tables_core.c:346`） |
-| `nf_nat_setup_info(ct, range, maniptype)`，`range` 是 `struct nf_nat_range` | `const struct nf_nat_range2 *range`（`net/netfilter/nf_nat_core.c:760`） |
-| 表满日志只有 `nf_conntrack: table full, dropping packet` | 非 `init_net` 时多一句 `in netns %u`（`net/netfilter/nf_conntrack_core.c:1666-1670`） |
-| 「默认 `nf_conntrack_max` = 哈希桶数 × 8」 | 默认 `max_factor = 1`，只有显式指定 `nf_conntrack_htable_size` 时才用 8（`net/netfilter/nf_conntrack_core.c:2653-2660`） |
-| `nf_hook_slow()` 丢包只 `kfree_skb()` | `kfree_skb_reason(skb, SKB_DROP_REASON_NETFILTER_DROP)`（`net/netfilter/core.c:638-639`） |
+| `nf_conntrack_in(net, skb, dataoff, protonum, state)` | `nf_conntrack_in(skb, state)`，`net`/`pf` 从 `state` 里取（`net/netfilter/nf_conntrack_core.c:net`） |
+| `struct nf_hook_ops` 只有 `hook`/`dev`/`priv`/`pf`/`hooknum`/`priority` | 多了 `enum nf_hook_ops_type hook_ops_type:8`（`include/linux/netfilter.h:hook`） |
+| 「netfilter 有五个钩子」 | `enum nf_inet_hooks` 里还有 `NF_INET_INGRESS = NF_INET_NUMHOOKS`（`include/uapi/linux/netfilter.h:nf_inet_hooks`） |
+| `nft_do_chain()` 遍历 `chain->rules` 链表 | 遍历 `blob_gen_0`/`blob_gen_1` 双缓冲里的 `struct nft_rule_dp`（`net/netfilter/nf_tables_core.c:nft_do_chain`） |
+| `nft_do_chain()` 丢包 `return NF_DROP` | `NF_DROP_REASON(pkt->skb, SKB_DROP_REASON_NETFILTER_DROP, EPERM)`，带丢包原因（同上） |
+| `nf_nat_setup_info(ct, range, maniptype)`，`range` 是 `struct nf_nat_range` | `const struct nf_nat_range2 *range`（`net/netfilter/nf_nat_core.c:nf_nat_setup_info`） |
+| 表满日志只有 `nf_conntrack: table full, dropping packet` | 非 `init_net` 时多一句 `in netns %u`（`net/netfilter/nf_conntrack_core.c:__nf_conntrack_alloc`） |
+| 「默认 `nf_conntrack_max` = 哈希桶数 × 8」 | 默认 `max_factor = 1`，只有显式指定 `nf_conntrack_htable_size` 时才用 8（`net/netfilter/nf_conntrack_core.c:nf_conntrack_init_start`） |
+| `nf_hook_slow()` 丢包只 `kfree_skb()` | `kfree_skb_reason(skb, SKB_DROP_REASON_NETFILTER_DROP)`（`net/netfilter/core.c:nf_hook_slow`） |
 
 ## 28.16 下一章
 

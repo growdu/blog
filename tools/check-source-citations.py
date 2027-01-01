@@ -142,7 +142,8 @@ redis 那两处一核就露出**真漂移** —— 文章引的是旧版 redis �
         --source /work/ai/cwork/linux-v7.4-rc3 \\
         --docs docs/source-tracks/linux-kernel --kernel-tree
 
-    # 别的树用 --root-file 点名
+    # 别的树用 --root-file 点名；spdk / vllm / redis 已在 TRACK_ROOT_FILES
+    # 按合集登记，不带参数也认
     python3 tools/check-source-citations.py \\
         --source /work/ai/cwork/redis \\
         --docs docs/source-tracks/redis --root-file Makefile
@@ -264,6 +265,11 @@ TRACK_PREFIXES = {
 #: 认不出来 → 闸门会把整个代码块**跳过**，那块代码从此没人核过。
 TRACK_ROOT_FILES = {
     "spdk": ("Makefile",),
+    # 2027-01-01：redis 合集正文行号改成符号锚之后，根级 ``Makefile`` 的引用从
+    # ``Makefile:113-116`` 变成了 ``Makefile:build`` / ``Makefile:SUBDIRS`` ——
+    # 不登记的话这十来处行内符号引用闸门整个看不见（静默绿）。按合集登记，
+    # 与 spdk 同一机制；docstring 里 ``--root-file Makefile`` 的手工写法仍然有效。
+    "redis": ("Makefile",),
     # vLLM 的构建入口全在根级：``pyproject.toml``（依赖与构建后端）、
     # ``setup.py`` / ``CMakeLists.txt``（CUDA 扩展怎么编）。L1 那篇
     # 「编译与代码地图」引的就是它们。

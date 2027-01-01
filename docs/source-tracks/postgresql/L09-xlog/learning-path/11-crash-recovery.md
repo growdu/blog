@@ -94,7 +94,7 @@ void StartupXLOG(void)
 
 ## 4 redo 主循环算法
 
-`src/backend/access/transam/xlogrecovery.c:RecoveryLoop()`：
+`src/backend/access/transam/xlog.c:StartupXLOG()`：
 
 ```c
 void RecoveryLoop(void)

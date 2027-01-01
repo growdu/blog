@@ -122,7 +122,7 @@ PG 用自实现的 `pqsignal()` 取代 `sigaction()`，原因是同一信号在�
 关键函数：
 - `pqsignal(SIGTERM, die)` —— `die` 是 postmaster.c 的信号处理函数
 - `die(SIGTERM)` 触发 `SetQuitSignalReason()`，让 backend 在合适时机检查 `ProcDiePending`
-- `ProcessInterrupts()` 在 `tcop/postgres.c:PostgresMain` 的 inner loop 里被调用
+- `ProcessInterrupts()` 在 `src/backend/tcop/postgres.c:PostgresMain` 的 inner loop 里被调用
 
 **记住**：信号处理函数里 **几乎什么都不能做**，只能设标志位。所有清理工作都在主循环的“安全点”做。这点跟 Linux 内核的 `TASK_INTERRUPTIBLE` 思路一致。
 

@@ -16,7 +16,7 @@ PostgreSQL 里「统计信息」其实是两套东西：一套是给运维看的
 
 ### 1.1 累积式统计：运维视角
 
-这一套回答「数据库过去发生了什么」，是累计计数器。它由 `src/backend/utils/activity/pgstat.c` 维护在共享内存里，进程退出时由 checkpointer 落盘成 `pg_stat/pgstat.stat`，文件名常量定义在 `src/include/pgstat.h:31`。
+这一套回答「数据库过去发生了什么」，是累计计数器。它由 `src/backend/utils/activity/pgstat.c` 维护在共享内存里，进程退出时由 checkpointer 落盘成 `pg_stat/pgstat.stat`，文件名常量定义在 `src/include/pgstat.h:PGSTAT_STAT_PERMANENT_FILENAME`。
 
 > 原文写的是 `stats_temp_directory`，PG 18 里其实已经没有这个参数了。REL_14_0 的 `src/backend/utils/misc/guc.c` 里还能找到它，REL_15_0 起源码里已经没有了（只在 `release-15.sgml` 的发布说明里提到它的移除）—— 统计 collector 进程被取消后，统计量改成共享内存里的累积式结构，这个 GUC 就没必要留着了。
 
@@ -55,22 +55,22 @@ PostgreSQL 里「统计信息」其实是两套东西：一套是给运维看的
 							vrel->va_cols, in_outer_xact, bstrategy);
 ```
 
-注意 `analyze_rel()` 传的是 `vrel->oid`，真正的表名解析在更早的阶段完成了。`analyze_rel()` 本身定义在 `src/backend/commands/analyze.c:109`，它做三件事：按 `relkind` 决定采样函数、处理继承树、逐列计算统计量。
+注意 `analyze_rel()` 传的是 `vrel->oid`，真正的表名解析在更早的阶段完成了。`analyze_rel()` 本身定义在 `src/backend/commands/analyze.c:analyze_rel`，它做三件事：按 `relkind` 决定采样函数、处理继承树、逐列计算统计量。
 
-普通表和物化视图走内置的 `acquire_sample_rows()`（`src/backend/commands/analyze.c:192`）；分区表本身没有行，只递归处理子表；外表的采样函数由 FDW 插件提供。
+普通表和物化视图走内置的 `acquire_sample_rows()`（`src/backend/commands/analyze.c:acquire_sample_rows`）；分区表本身没有行，只递归处理子表；外表的采样函数由 FDW 插件提供。
 
 真正干活的是 `do_analyze_rel()`。它的骨架是：
 
 1. 逐列准备 `VacAttrStats`（`examine_attribute()`，读 `pg_attribute.attstattarget`）；
 2. 按最「贪心」的列决定要采多少行（`targrows`）；
 3. 采样（`acquirefunc`）；
-4. 逐列调 `stats->compute_stats()` 钩子算统计量（`src/backend/commands/analyze.c:565`）；
-5. 写回 `pg_statistic`（`update_attstats()`，`src/backend/commands/analyze.c:601`）；
-6. 建扩展统计对象（`BuildRelationExtStatistics()`，`src/backend/statistics/extended_stats.c:123`）。
+4. 逐列调 `stats->compute_stats()` 钩子算统计量（`src/backend/commands/analyze.c:do_analyze_rel`）；
+5. 写回 `pg_statistic`（`update_attstats()`）；
+6. 建扩展统计对象（`BuildRelationExtStatistics()`，`src/backend/statistics/extended_stats.c:BuildRelationExtStatistics`）。
 
 ## 三、采样：两阶段 + Vitter 蓄水池
 
-`acquire_sample_rows()` 定义在 `src/backend/commands/analyze.c:1199`。它是两阶段的：
+`acquire_sample_rows()` 定义在 `src/backend/commands/analyze.c:acquire_sample_rows`。它是两阶段的：
 
 - 阶段一：随机挑若干**数据块**。用 `BlockSampler_Init()` 做块采样，块数上限就是 `targrows`。
 - 阶段二：扫这些块，用 Jeff Vitter 的蓄水池算法（Algorithm R）从块里的行里再抽 `targrows` 行。
@@ -133,19 +133,19 @@ PostgreSQL 里「统计信息」其实是两套东西：一套是给运维看的
 
 有 `=` 和 `<` 就走 `compute_scalar_stats()`（标量直方图），只有 `=` 就走 `compute_distinct_stats()`。
 
-两个都没有就只能走 `compute_trivial_stats()`，它只算空值率和平均宽度。三条路的 `minrows` 都是 `300 * attstattarget`（`src/backend/commands/analyze.c:1939`）。
+两个都没有就只能走 `compute_trivial_stats()`，它只算空值率和平均宽度。三条路的 `minrows` 都是 `300 * attstattarget`（`src/backend/commands/analyze.c:compute_trivial_stats`）。
 
-`300` 这个系数来自 Chaudhuri/Motwani/Narasayya 那篇论文的推论，源码注释里直接抄了公式：取 f = 0.5、γ = 0.01、n = 10⁶ 时 `r = 305.82 * k`。
+`src/backend/commands/analyze.c:do_analyze_rel` 这个系数来自 Chaudhuri/Motwani/Narasayya 那篇论文的推论，源码注释里直接抄了公式：取 f = 0.5、γ = 0.01、n = 10⁶ 时 `r = 305.82 * k`。
 
 因为有对数项，样本量对表大小的依赖很弱 —— 10¹² 行的表用 300 倍的样本量，桶宽误差仍能控制在 0.66 以内（置信度 0.99）。
 
 `attstattarget` 有两个来源：列级 `pg_attribute.attstattarget`，以及全局默认 `default_statistics_target`。
 
-`ALTER TABLE ... ALTER COLUMN ... SET STATISTICS` 改的就是列级那个值，`ATExecSetStatistics()` 在 `src/backend/commands/tablecmds.c:9505`。
+`ALTER TABLE ... ALTER COLUMN ... SET STATISTICS` 改的就是列级那个值，`ATExecSetStatistics()` 在 `src/backend/commands/tablecmds.c:ATExecSetStatistics`。
 
-全局默认在 `src/backend/utils/misc/guc_tables.c:2196`，默认 100，见 `src/backend/utils/misc/postgresql.conf.sample:470`。
+全局默认在 `src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`，默认 100，见 `src/backend/utils/misc/postgresql.conf.sample`。
 
-列级值是 `-1` 表示「用全局默认」，`0` 表示「这一列不要统计」（`examine_attribute()` 直接返回 NULL 跳过这列），正数才生效。
+列级值是 `-1` 表示「用全局默认」，`src/backend/utils/misc/postgresql.conf.sample` 表示「这一列不要统计」（`examine_attribute()` 直接返回 NULL 跳过这列），正数才生效。
 
 ## 五、pg_statistic 里到底存了什么
 
@@ -188,7 +188,7 @@ PostgreSQL 里「统计信息」其实是两套东西：一套是给运维看的
 
 也就是说，如果同时有 MCV 槽，直方图描述的是**扣掉 MCV 之后**的分布（压缩直方图）。所以看到「直方图边界和实际数据的 min/max 对不上」，先确认 MCV 里是不是有更常见的值。
 
-`update_attstats()`（`src/backend/commands/analyze.c:1654`）负责把这些结构拼成 `pg_statistic` 的一行：
+`update_attstats()`（`src/backend/commands/analyze.c:update_attstats`）负责把这些结构拼成 `pg_statistic` 的一行：
 
 ```c
 // src/backend/commands/analyze.c:1686-1700
@@ -213,7 +213,7 @@ PostgreSQL 里「统计信息」其实是两套东西：一套是给运维看的
 
 ## 六、compute_scalar_stats：MCV、直方图、相关性
 
-`compute_scalar_stats()` 在 `src/backend/commands/analyze.c:2401`，是整个统计计算的核心。它先把样本里的值取出来排序，然后用同一份排序结果产出三种统计量：
+`compute_scalar_stats()` 在 `src/backend/commands/analyze.c:compute_scalar_stats`，是整个统计计算的核心。它先把样本里的值取出来排序，然后用同一份排序结果产出三种统计量：
 
 - **MCV**：从高频值往低频排，`stanumbers` 存频率（占样本总行数的比例）。去重后样本里每个值只出现一次的话，这列不会有 MCV 槽。
 - **直方图**：取排序后等距的 `attstattarget` 个点作为桶边界。源码里用增量法算下标，避免 `attstattarget` 很大时整数溢出。
@@ -275,7 +275,7 @@ PostgreSQL 里「统计信息」其实是两套东西：一套是给运维看的
 
 ## 八、规划器怎么消费这些统计
 
-统计信息最终是通过 `pg_statistic` 的系统缓存被选择性估算函数取走的。`src/backend/utils/adt/selfuncs.c:5750` 处的代码就是入口：
+统计信息最终是通过 `pg_statistic` 的系统缓存被选择性估算函数取走的。`src/backend/utils/adt/selfuncs.c:examine_simple_variable` 处的代码就是入口：
 
 ```c
 // src/backend/utils/adt/selfuncs.c:5744-5754
@@ -292,7 +292,7 @@ PostgreSQL 里「统计信息」其实是两套东西：一套是给运维看的
 		vardata->freefunc = ReleaseSysCache;
 ```
 
-取到的元组交给 `get_attstatsslot()`（`src/backend/utils/cache/lsyscache.c:3536`）解析成 `AttStatsSlot`，里面按 `stakind` 分门别类装好 MCV 列表、直方图边界和相关系数。选择性函数（比如 `scalarineqsel`、`eqsel`）再按需要挑用。
+取到的元组交给 `get_attstatsslot()`（`src/backend/utils/cache/lsyscache.c:get_attstatsslot`）解析成 `AttStatsSlot`，里面按 `stakind` 分门别类装好 MCV 列表、直方图边界和相关系数。选择性函数（比如 `scalarineqsel`、`eqsel`）再按需要挑用。
 
 粗略的对应关系是：等值条件查 MCV，范围条件查直方图，代价估算查相关性，group by 的行数估算查 `stadistinct`。
 
@@ -309,7 +309,7 @@ WHERE tablename = 'orders'
 ORDER BY attname;
 ```
 
-`pg_stats` 是 `pg_statistic` 的友好视图，定义在 `src/backend/catalog/system_views.sql:185`。它把 `stakind1..5` 逐个 `CASE` 展开成人能读的列。
+`pg_stats` 是 `pg_statistic` 的友好视图，定义在 `src/backend/catalog/system_views.sql`。它把 `stakind1..5` 逐个 `CASE` 展开成人能读的列。
 
 要直接看原始槽位：
 
@@ -327,7 +327,7 @@ SELECT pid, relid::regclass, phase, sample_blks_total, sample_blks_scanned
 FROM pg_stat_progress_analyze;
 ```
 
-视图定义在 `src/backend/catalog/system_views.sql:1204`，`phase` 的取值依次是 `initializing` / `acquiring sample rows` / `computing statistics` / `computing extended statistics` / `finalizing analyze`。
+视图定义在 `src/backend/catalog/system_views.sql`，`phase` 的取值依次是 `initializing` / `acquiring sample rows` / `computing statistics` / `computing extended statistics` / `finalizing analyze`。
 
 ### 9.3 验证统计是否够用
 
@@ -373,7 +373,7 @@ ANALYZE orders;
 2. **采样偏差**：源码注释明说样本覆盖的块数偏少。物理上分片存放的数据（比如按时间归档的老数据堆在一段连续块里）会让样本更偏。
 3. **相关性失真**：CLUSTER 之后物理顺序变了，但统计信息没更新，相关系数还是老的，`EXPLAIN` 会给出过时的代价估算。`CLUSTER` 之后要重新 `ANALYZE`。
 4. **`n_distinct` 高估**：见第七节，源码自己标了 XXX。列选择性估偏时别只盯着 histogram，先看 `n_distinct` 是不是离谱。
-5. **`ATTRIBUTES` 类型不对称**：数组列会额外产出 MCELEM 和 DECHIST 槽（`src/backend/utils/adt/array_typanalyze.c:150`），而 `pg_statistic` 只有 5 个槽位，类型特殊的列容易把槽位占满。
+5. **`ATTRIBUTES` 类型不对称**：数组列会额外产出 MCELEM 和 DECHIST 槽（`src/backend/utils/adt/array_typanalyze.c:array_typanalyze`），而 `pg_statistic` 只有 5 个槽位，类型特殊的列容易把槽位占满。
 6. **直方图是压缩过的**：有 MCV 槽时直方图不含 MCV 的值，对比数据 min/max 时别误判成统计错了。
 7. **虚拟生成列不参与统计**：`examine_attribute()` 里 `ATTRIBUTE_GENERATED_VIRTUAL` 的列直接跳过。
 
@@ -405,7 +405,7 @@ ANALYZE orders;
 9. pg_stat_progress_cluster 每个后台运行CLUSTER或VACUUM FULL的后端一行，显示当前进度
 ```
 
-（订正：原文写的是 `pg_stat_subscripition`，PG 18 里视图名是 `pg_stat_subscription`，见 `src/backend/catalog/system_views.sql:979`。）
+（订正：原文写的是 `pg_stat_subscripition`，PG 18 里视图名是 `pg_stat_subscription`，见 `src/backend/catalog/system_views.sql`。）
 
 **3. 库级 / 对象级累计视图**
 
@@ -452,7 +452,7 @@ pg_stat_statements_reset
 3.使用PgBackendStatus数组存储
 ```
 
-（PG 18 里 `PgBackendStatus` 定义在 `src/include/utils/backend_status.h:98`，每个活跃后端在共享内存里占一份。）
+（PG 18 里 `PgBackendStatus` 定义在 `src/include/utils/backend_status.h:PgBackendStatus`，每个活跃后端在共享内存里占一份。）
 
 **7. 开启 pg_stat_statements**
 
@@ -470,7 +470,7 @@ CREATE EXTENSION pg_stat_statements;
 
 （订正：原文写的是 `shared_preload_libraries = 'liboracle_parser, pg_stats_statements'`，PG 18 里模块名是 `pg_stat_statements`。）
 
-这些参数由 `contrib/pg_stat_statements/pg_stat_statements.c:420` 附近的 `DefineCustom*Variable` 注册，必须通过 `shared_preload_libraries` 加载，否则会报 `pg_stat_statements must be loaded via "shared_preload_libraries"`。
+这些参数由 `pg_stat_statements.c:pg_stat_statements` 附近的 `DefineCustom*Variable` 注册，必须通过 `shared_preload_libraries` 加载，否则会报 `pg_stat_statements must be loaded via "shared_preload_libraries"`。
 
 **8. 查资料的方法**
 

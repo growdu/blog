@@ -5,7 +5,7 @@ description: "PostgreSQL 的逻辑复制（Logical Replication）自 10.0 起成
 
 | 编写人 | 编写内容 | 编写时间 |
 | --- | --- | --- |
-| growdu | 初稿，使用 `docker.m.daocloud.io/library/postgres:16` 与 `docker compose` 起 publisher / subscriber，跑通 INSERT / UPDATE / DELETE 的实时同步 | 2026-09-01 |
+| growdu | 初稿，使用 `docker.m.daocloud.io/library/postgres` 与 `docker compose` 起 publisher / subscriber，跑通 INSERT / UPDATE / DELETE 的实时同步 | 2026-09-01 |
 | growdu | 2026-12-24 复查重写至深稿基准：按 REL_18_7 复核两端内核分工，修正三处种子结论（初始全量走 COPY 协议不是 INSERT…SELECT、CREATE PUBLICATION 的 wal_level 检查降级为警告、DSN 自检命令裸 @ 解析坏主机名），补 srsubstate 全状态机与 pg_hba 匹配规则等八处内核源码块，配拓扑、时序、排障三张图与分步核对清单 | 2026-12-24 |
 
 > 本文是「PostgreSQL 逻辑复制系列」的搭建篇，重点不在原理拆解，而在「**用一条 `docker compose up -d` 把 publisher/subscriber 拉起来**」。配套源码版本：PostgreSQL 18.7（REL_18_7，本机 `/work/ai/cwork/postgres-rel18_7`，commit `f5c41f6681c`）；docker 配置与命令按官方 postgres 镜像文档口径。同系列相关前文：
@@ -114,11 +114,11 @@ command 里的参数每个都有内核默认值兜底：
 
 | 参数 | 内核默认 | 不设/设小的后果 |
 | --- | --- | --- |
-| `wal_level` | `replica`（`src/backend/utils/misc/guc_tables.c:5269-5276`） | 逻辑解码直接被拒（第 2.2 节） |
-| `max_replication_slots` | 10（`src/backend/utils/misc/guc_tables.c:3081-3090`） | 主槽与初始同步临时槽都占额度（第 7 节） |
+| `wal_level` | `replica`（`src/backend/utils/misc/guc_tables.c:ConfigureNamesEnum`） | 逻辑解码直接被拒（第 2.2 节） |
+| `max_replication_slots` | 10（`src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`） | 主槽与初始同步临时槽都占额度（第 7 节） |
 | `max_wal_senders` | 10 | 每条复制连接占一个 walsender 进程 |
-| `max_logical_replication_workers` | 4（`src/backend/replication/logical/launcher.c:50`） | apply + tablesync 共用这个池（第 7 节） |
-| `max_sync_workers_per_subscription` | 2（`src/backend/utils/misc/guc_tables.c:3373-3382`） | 初始同步的并行度上限 |
+| `max_logical_replication_workers` | 4（`src/backend/replication/logical/launcher.c:max_logical_replication_workers`） | apply + tablesync 共用这个池（第 7 节） |
+| `max_sync_workers_per_subscription` | 2（`ConfigureNamesInt`） | 初始同步的并行度上限 |
 | `max_worker_processes` | 8 | 复制 worker 的后台进程余量 |
 
 这串参数全是 `PGC_POSTMASTER`——改了必须重启容器（`docker compose down && docker compose up -d`），`pg_reload_conf()` 对它们无效。
@@ -191,7 +191,7 @@ psql -U repuser -d appdb -c "\dt"
 
 `POSTGRES_USER` 建出的 `repuser` 本就是超级用户，`REPLICATION` 属性是冗余的——这行的价值是把语义写明，换普通账号部署时没有它，复制协议登录会被拒。
 
-密码落库形式由 `password_encryption` 决定，PG 14 起默认 `scram-sha-256`（`src/backend/utils/misc/guc_tables.c:5394-5400`），所以 hba 里的 `scram-sha-256` 行能和角色的 SCRAM 验证器对上。
+密码落库形式由 `password_encryption` 决定，PG 14 起默认 `scram-sha-256`（`src/backend/utils/misc/guc_tables.c:ConfigureNamesEnum`），所以 hba 里的 `scram-sha-256` 行能和角色的 SCRAM 验证器对上。
 
 `replication` 关键字行不是给逻辑复制用的——物理流复制连接（不带 dbname）只能匹配它：
 
@@ -208,9 +208,9 @@ psql -U repuser -d appdb -c "\dt"
 			return true;
 ```
 
-逻辑复制连接带着 `replication=database` 参数和真实 dbname（`src/backend/replication/libpqwalreceiver/libpqwalreceiver.c:203-209`），hba 匹配走普通数据库那一支。
+逻辑复制连接带着 `replication=database` 参数和真实 dbname（`src/backend/replication/libpqwalreceiver/libpqwalreceiver.c:libpqrcv_connect`），hba 匹配走普通数据库那一支。
 
-`replication` 行对它永远跳过（`src/backend/libpq/hba.c:1023-1025`）。所以真正放行逻辑复制的是 `host all repuser …` 行，`host replication …` 行服务于物理复制与 `pg_basebackup`，留在这里是保底。
+`replication` 行对它永远跳过（`src/backend/libpq/hba.c:check_db`）。所以真正放行逻辑复制的是 `host all repuser …` 行，`host replication …` 行服务于物理复制与 `pg_basebackup`，留在这里是保底。
 
 ### 2.2 CREATE PUBLICATION 的检查已经降级为警告
 
@@ -345,13 +345,13 @@ psql -U repuser -d appdb -c "SELECT subname, subenabled, subslotname, subpublica
 
 带行过滤器（PUBLICATION 里的 `WHERE`）或生成列时换成 `COPY (SELECT …) TO STDOUT`，把过滤推进发布端的查询里。
 
-订阅端拿到流后走本地 `COPY FROM`（`src/backend/replication/logical/tablesync.c:1262-1280`）。「预建表」对齐的是本地 COPY 的目标表，「列清单」对齐的是这条 COPY 的列参数。
+订阅端拿到流后走本地 `COPY FROM`（`src/backend/replication/logical/tablesync.c:copy_table`）。「预建表」对齐的是本地 COPY 的目标表，「列清单」对齐的是这条 COPY 的列参数。
 
 ### 3.3 建订阅那一刻：槽在发布端落地
 
-`create_slot=true` 时，槽在 DDL 语句内直接向发布端申请——这也解释了为什么它不许跑在显式事务块里（`src/backend/commands/subscriptioncmds.c:601-602`），槽跨事务存活，回滚不掉。
+`create_slot=true` 时，槽在 DDL 语句内直接向发布端申请——这也解释了为什么它不许跑在显式事务块里（`src/backend/commands/subscriptioncmds.c:CreateSubscription`），槽跨事务存活，回滚不掉。
 
-落点是 `walrcv_create_slot`，成功即打 NOTICE `created replication slot "sub_slot_app" on publisher`（`src/backend/commands/subscriptioncmds.c:807-817`）。
+落点是 `walrcv_create_slot`，成功即打 NOTICE `created replication slot "sub_slot_app" on publisher`（`src/backend/commands/subscriptioncmds.c:CreateSubscription`）。
 
 订阅主槽建槽用 `CRS_NOEXPORT_SNAPSHOT`，不导出快照——要快照的是第 4 节 tablesync 的临时槽。
 
@@ -409,15 +409,15 @@ sequenceDiagram
 
 为什么不 COPY 完直接 `r`？COPY 期间发布端还在进新事务，COPY 结束那一刻表数据停在某一个 LSN，订阅端要先追平增量。
 
-所以先落 `f`，把同步点记下来进入 `w` 等待，apply 通知 `c` 后拿 tablesync 槽追流（`src/backend/replication/logical/tablesync.c:1586-1598`），追平后置 `s` 并删临时槽退出（`src/backend/replication/logical/tablesync.c:303-316`）。
+所以先落 `f`，把同步点记下来进入 `w` 等待，apply 通知 `c` 后拿 tablesync 槽追流（`src/backend/replication/logical/tablesync.c:LogicalRepSyncTableStart`），追平后置 `s` 并删临时槽退出（`process_syncing_tables_for_sync`）。
 
-最后一步 `s` → `r` 由 apply worker 翻：同步推进越过 tablesync 记下的 LSN 时，`rstate->state` 置 `SUBREL_STATE_READY`（`src/backend/replication/logical/tablesync.c:468-480`），这张表才并入常规变更流。
+最后一步 `s` → `r` 由 apply worker 翻：同步推进越过 tablesync 记下的 LSN 时，`rstate->state` 置 `SUBREL_STATE_READY`（`src/backend/replication/logical/tablesync.c:process_syncing_tables_for_apply`），这张表才并入常规变更流。
 
-临时槽名字格式固定为 `pg_<订阅oid>_<表oid>_<系统标识>`（`src/backend/replication/logical/tablesync.c:1303-1309`）。初始同步期在发布端 `pg_replication_slots` 里它与 `sub_slot_app` 并存——两张表、默认两个并发 tablesync，槽数峰值 1 + 2。
+临时槽名字格式固定为 `pg_<订阅oid>_<表oid>_<系统标识>`（`tablesync.c:ReplicationSlotNameForTablesync`）。初始同步期在发布端 `pg_replication_slots` 里它与 `sub_slot_app` 并存——两张表、默认两个并发 tablesync，槽数峰值 1 + 2。
 
-worker 半路崩了会按 `d` 态先删残留槽再重 COPY（`src/backend/replication/logical/tablesync.c:1394-1401`）。
+worker 半路崩了会按 `d` 态先删残留槽再重 COPY（`src/backend/replication/logical/tablesync.c:LogicalRepSyncTableStart`）。
 
-docker 日志里 apply 与 tablesync 启动各打一条 LOG（`src/backend/replication/logical/worker.c:4771-4781`），本实验两张表从建订阅到全量 `r` 约 5–10 秒。
+docker 日志里 apply 与 tablesync 启动各打一条 LOG（`src/backend/replication/logical/worker.c:InitializeLogRepWorker`），本实验两张表从建订阅到全量 `r` 约 5–10 秒。
 
 ## 5. 起来之后核对什么：两端各看什么
 
@@ -460,9 +460,9 @@ docker exec -e PGPASSWORD=reppass@2026 pg-publisher \
 
 `active = t` 加 `plugin = pgoutput` 说明有 walsender 正挂在槽上解码。
 
-`application_name = sub_app` 不是巧合：apply worker 把订阅名作为 `fallback_application_name` 传进连接（`src/backend/replication/logical/worker.c:4623-4625`）。
+`application_name = sub_app` 不是巧合：apply worker 把订阅名作为 `fallback_application_name` 传进连接（`src/backend/replication/logical/worker.c:run_apply_worker`）。
 
-落到连接参数的动作在 `src/backend/replication/libpqwalreceiver/libpqwalreceiver.c:245-248`。初始同步期这张视图会多出以临时槽名命名的行。
+落到连接参数的动作在 `src/backend/replication/libpqwalreceiver/libpqwalreceiver.c:libpqrcv_connect`。初始同步期这张视图会多出以临时槽名命名的行。
 
 `write_lsn / replay_lsn` 的值来自订阅端定期反馈——apply worker 把本地 flush 位置编进一条 `'r'` 消息发回，这就是 `pg_stat_replication` 上 replay 位置的唯一来源：
 
@@ -490,7 +490,7 @@ docker exec -e PGPASSWORD=reppass@2026 pg-publisher \
 	pq_sendbyte(reply_message, requestReply);	/* replyRequested */
 ```
 
-反馈最长间隔是 `wal_receiver_status_interval`，默认 10 秒（`src/backend/utils/misc/guc_tables.c:2318-2326`）——下一张输出里两个时间戳每 10 秒跳一次的原因。
+反馈最长间隔是 `wal_receiver_status_interval`，默认 10 秒（`src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`）——下一张输出里两个时间戳每 10 秒跳一次的原因。
 
 ### Subscriber 端
 
@@ -510,7 +510,7 @@ docker exec -e PGPASSWORD=reppass@2026 pg-subscriber \
   82 |       | 0/1979E40    | 2026-08-31 08:59:26.799086+00 | 2026-08-31 08:59:26.799119+00
 ```
 
-`subtwophasestate = d` 不是「进行中」，是枚举里的 DISABLED（`src/include/catalog/pg_subscription.h:148-150`）——本文没开 `two_phase`；开了的订阅先落 `p`（PENDING），全部表 `r` 之后才翻 `e`（ENABLED）。
+`subtwophasestate = d` 不是「进行中」，是枚举里的 DISABLED（`src/include/catalog/pg_subscription.h:LOGICALREP_TWOPHASE_STATE_DISABLED`）——本文没开 `two_phase`；开了的订阅先落 `p`（PENDING），全部表 `r` 之后才翻 `e`（ENABLED）。
 
 `relid` 为空说明这行是 apply worker；`received_lsn` 与发布端 `replay_lsn` 同步推进、时间戳持续更新，就是链路活着的判据。
 
@@ -591,7 +591,7 @@ DETAIL:  Key (id)=(1) already exists.
 
 另一类冲突在 apply 侧：本地改了行、发布端再 UPDATE 同一行而订阅端找不到行身份时，apply 报错停住。
 
-报错上下文由 `apply_error_callback` 拼出「processing remote data … for replication target relation …」（`src/backend/replication/logical/worker.c:5099-5109`）——看到这个前缀就是 apply 回放炸的，不是本地写炸的。
+报错上下文由 `apply_error_callback` 拼出「processing remote data … for replication target relation …」（`src/backend/replication/logical/worker.c:apply_error_callback`）——看到这个前缀就是 apply 回放炸的，不是本地写炸的。
 
 ## 7. 排障判定：从症状到根因的一条路
 
@@ -611,11 +611,11 @@ flowchart TB
     Q3 -->|"t"| F7["DML 没发布: 表在 pub_app<br/>清单里吗 / DDL 不复制"]
 ```
 
-各支的内核出处：连接失败第一现场在订阅端（`src/backend/commands/subscriptioncmds.c:743-745`，apply 侧重连在 `src/backend/replication/logical/worker.c:4629-4631`）。
+各支的内核出处：连接失败第一现场在订阅端（`src/backend/commands/subscriptioncmds.c:CreateSubscription`，apply 侧重连在 `src/backend/replication/logical/worker.c:run_apply_worker`）。
 
-「could not create replication slot」是订阅端转述发布端报错（`src/backend/replication/libpqwalreceiver/libpqwalreceiver.c:1069-1071`）。
+「could not create replication slot」是订阅端转述发布端报错（`src/backend/replication/libpqwalreceiver/libpqwalreceiver.c:libpqrcv_create_slot`）。
 
-槽满的原句 `all replication slots are in use` 与 worker 池满的 `out of logical replication worker slots` 分别在 `src/backend/replication/slot.c:421-426` 与 `src/backend/replication/logical/launcher.c:433-441`。
+槽满的原句 `all replication slots are in use` 与 worker 池满的 `out of logical replication worker slots` 分别在 `src/backend/replication/slot.c:ReplicationSlotCreate` 与 `launcher.c:logicalrep_worker_launch`。
 
 后者是 WARNING 不是 ERROR，launcher 记条日志就返回，订阅端表面平静，表永远停在 `i`。
 
@@ -642,7 +642,7 @@ SELECT slot_name, plugin, active, active_pid, restart_lsn, confirmed_flush_lsn
 4. **worker 池不够**：`max_logical_replication_workers` 默认 4，apply + tablesync 共用；超出只在 launcher 日志 WARNING。初始同步慢先查这条日志。
 5. **删除/停用顺序**：先 `ALTER SUBSCRIPTION sub_app DISABLE;`，`active` 落回 `f` 再动槽；`DROP SUBSCRIPTION` 默认连远端槽一起删，连不上要 `SET (slot_name = NONE)` 解绑。
 6. **DDL 不复制**：表结构变更两端各执行，顺序有时序讲究，见[分区表 DDL 同步专题](../postgresql-logical-replication-ddl-trigger-apply-worker/index.html)。
-7. **闲置槽攒 WAL**：订阅端停机后槽钉着 `restart_lsn`，发布端 `pg_wal` 只涨不掉。PG 18 给了 `idle_replication_slot_timeout`（默认 0 关闭，`src/backend/utils/misc/guc_tables.c:3117-3127`），超时把闲置槽标失效释放 WAL——测试环境建议开，生产想清楚再开，失效后的订阅要重建。
+7. **闲置槽攒 WAL**：订阅端停机后槽钉着 `restart_lsn`，发布端 `pg_wal` 只涨不掉。PG 18 给了 `idle_replication_slot_timeout`（默认 0 关闭，`src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`），超时把闲置槽标失效释放 WAL——测试环境建议开，生产想清楚再开，失效后的订阅要重建。
 8. **扩发布的表不自动生效**：`ALTER PUBLICATION pub_app ADD TABLE …;` 后要订阅端 `REFRESH PUBLICATION`，新表按 `copy_data` 设置决定补不补全量。
 
 ## 9. publisher 端 DSN：一个 @ 引出的解析规则
@@ -658,7 +658,7 @@ postgresql://repuser:reppass%402026@127.0.0.1:5433/appdb
 
 ```
 
-密码里的 `@` 必须百分号编码成 `%40`，这是 libpq 的解析规则：URI 凭证段从 scheme 后开始扫，碰到第一个 `@` 就停（`src/interfaces/libpq/fe-connect.c:6867-6876`）。裸写 `reppass@2026` 时密码被截成 `reppass`，剩下的 `2026` 被当主机名解析，连接直接失败。
+密码里的 `@` 必须百分号编码成 `%40`，这是 libpq 的解析规则：URI 凭证段从 scheme 后开始扫，碰到第一个 `@` 就停（`fe-connect.c:conninfo_uri_parse_options`）。裸写 `reppass@2026` 时密码被截成 `reppass`，剩下的 `pqConnectOptions2` 被当主机名解析，连接直接失败。
 
 种子初稿的自检命令就栽在这里——`PGPASSWORD` 救不了它，URI 里显式给出的参数优先级高于环境变量：
 

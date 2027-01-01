@@ -61,7 +61,7 @@ flowchart TB
 
 ### 1.1 上报出口:先记账,再定级
 
-七类冲突殊途同归到同一个出口 `ReportApplyConflict`(`src/backend/replication/logical/conflict.c:102-131`):
+七类冲突殊途同归到同一个出口 `ReportApplyConflict`(`src/backend/replication/logical/conflict.c:ReportApplyConflict`):
 
 ```c
 /* src/backend/replication/logical/conflict.c:102-131 */
@@ -97,15 +97,15 @@ ReportApplyConflict(EState *estate, ResultRelInfo *relinfo, int elevel,
 }
 ```
 
-三个动作按序发生:errdetail 拼出冲突双方的键值与本行事务信息;`pgstat_report_subscription_conflict` 按类型计数(`conflict.c:122`);最后以调用方传入的 elevel 发日志(`conflict.c:124`)。计数发生在 ereport 之前,这个顺序后面要用到。
+三个动作按序发生:errdetail 拼出冲突双方的键值与本行事务信息;`pgstat_report_subscription_conflict` 按类型计数(`ReportApplyConflict()`);最后以调用方传入的 elevel 发日志(`conflict.c:ReportApplyConflict`)。计数发生在 ereport 之前,这个顺序后面要用到。
 
-计数不会被事务回滚吞掉:订阅统计的 pending 项挂在 TopMemoryContext(`src/backend/utils/activity/pgstat.c:1274-1291`),回滚路径不清理它。
+计数不会被事务回滚吞掉:订阅统计的 pending 项挂在 TopMemoryContext(`src/backend/utils/activity/pgstat.c:pgstat_prep_pending_entry`),回滚路径不清理它。
 
-所以一次 insert_exists 中断,confl_insert_exists 与 apply_error_count 两个账各记一笔——后者在 worker 的 catch 里上报(`worker.c:4570`,全文见 §2)。
+所以一次 insert_exists 中断,confl_insert_exists 与 apply_error_count 两个账各记一笔——后者在 worker 的 catch 里上报(`worker.c`,全文见 §2)。
 
 ### 1.2 七类从哪来:枚举即正本
 
-类型集合的正本是一个枚举,连「哪些还没做」都写在注释里(`src/include/replication/conflict.h:22-61`):
+类型集合的正本是一个枚举,连「哪些还没做」都写在注释里(`src/include/replication/conflict.h:CONFLICT_NUM_TYPES`):
 
 ```c
 /* src/include/replication/conflict.h:22-61 */
@@ -153,11 +153,11 @@ typedef enum
 
 两个细节值得圈出来:注释明说统计收集与枚举锁步,新增类型必须同步统计代码;末尾注释把排除约束(exclusion constraint)这类没法用等值判断的冲突留给未来——七类是全部,不是子集。
 
-日志里 `conflict=` 后面的名字来自 `ConflictTypeNames[]`(`src/backend/replication/logical/conflict.c:26-34`),与枚举一一对应。
+日志里 `conflict=` 后面的名字来自 `ConflictTypeNames[]`(`src/backend/replication/logical/conflict.c:ConflictTypeNames`),与枚举一一对应。
 
 ### 1.3 计数列:七列加两个错误列
 
-计数落进 `pg_stat_subscription_stats`,每类一列,视图定义在 `src/backend/catalog/system_views.sql:1384-1399`:
+计数落进 `pg_stat_subscription_stats`,每类一列,视图定义在 `src/backend/catalog/system_views.sql:pg_stat_get_subscription_stats`:
 
 ```sql
 # src/backend/catalog/system_views.sql:1384-1399
@@ -183,7 +183,7 @@ CREATE VIEW pg_stat_subscription_stats AS
 
 ### 1.4 errcode 双轨
 
-每类冲突还带一个 SQLSTATE(`src/backend/replication/logical/conflict.c:167-185`):
+每类冲突还带一个 SQLSTATE(`src/backend/replication/logical/conflict.c:errcode_apply_conflict`):
 
 ```c
 /* src/backend/replication/logical/conflict.c:167-185 */
@@ -248,7 +248,7 @@ flowchart LR
 
 ## 2. 判例一:insert_exists,先插后查,ERROR 收场
 
-判定源码在执行器的 INSERT 路径(`src/backend/executor/execReplication.c:675-704`):
+判定源码在执行器的 INSERT 路径(`src/backend/executor/execReplication.c:ExecSimpleRelationInsert`):
 
 ```c
 /* src/backend/executor/execReplication.c:675-704 */
@@ -286,7 +286,7 @@ flowchart LR
 
 注释把取舍写死了:不在插入前做预扫描,而是先把元组插进去,插索引时撞上唯一键再回头取证。理由是冲突罕见,每条 INSERT 先做一次额外索引扫描太贵;代价是冲突发生时堆和索引里已经留下半截元组,等后续清理。
 
-取证与定级由 `CheckAndReportConflict` 完成(`src/backend/executor/execReplication.c:597-628`):
+取证与定级由 `CheckAndReportConflict` 完成(`src/backend/executor/execReplication.c:CheckAndReportConflict`):
 
 ```c
 /* src/backend/executor/execReplication.c:597-628 */
@@ -326,7 +326,7 @@ CheckAndReportConflict(ResultRelInfo *resultRelInfo, EState *estate,
 
 它遍历仲裁索引,把撞上的本地行连同事务信息打包上报;elevel 是硬编码的 ERROR(626 行)。同时撞多个唯一索引时升级成 `CT_MULTIPLE_UNIQUE_CONFLICTS` 单独上报(627 行)——第三类就是这么来的。
 
-哪些索引有资格当仲裁者,规则在 `InitConflictIndexes`(`src/backend/replication/logical/conflict.c:137-162`):
+哪些索引有资格当仲裁者,规则在 `InitConflictIndexes`(`src/backend/replication/logical/conflict.c:InitConflictIndexes`):
 
 ```c
 /* src/backend/replication/logical/conflict.c:137-162 */
@@ -360,7 +360,7 @@ InitConflictIndexes(ResultRelInfo *relInfo)
 
 只有唯一且不可延迟(indimmediate)的索引入列。延迟唯一约束(DEFERRABLE)不当裁判——它撞车时报的是普通唯一违例,不产生 conflict 日志,也不进 confl_* 计数。这个冷知识能解释一类「明明撞了键,日志里却没有 conflict=」的现象。
 
-ERROR 抛出后的后果链在 `start_apply` 的 catch(`src/backend/replication/logical/worker.c:4543-4576`):
+ERROR 抛出后的后果链在 `start_apply` 的 catch(`src/backend/replication/logical/worker.c:start_apply`):
 
 ```c
 /* src/backend/replication/logical/worker.c:4543-4576 */
@@ -402,11 +402,11 @@ start_apply(XLogRecPtr origin_startpos)
 
 `replorigin_reset` 是其中最要紧的一行:失败时不推进 origin 进度,这个事务才会在重连后重发,数据不丢。之后 worker 退出、launcher 拉起重放——同一个事务再撞再死,重启循环,直到有人处置。
 
-`disableonerr` 开着时订阅自动停用(`worker.c:4560-4561`),循环到此为止;apply_error_count 也在这条 catch 里加一(`worker.c:4570`)。
+`disableonerr` 开着时订阅自动停用(`worker.c`),循环到此为止;apply_error_count 也在这条 catch 里加一(`worker.c`)。
 
 ### DETAIL 怎么读
 
-insert 类冲突的 DETAIL 拼装分支(`src/backend/replication/logical/conflict.c:220-245`):
+insert 类冲突的 DETAIL 拼装分支(`src/backend/replication/logical/conflict.c:errdetail_apply_conflict`):
 
 ```c
 /* src/backend/replication/logical/conflict.c:220-245 */
@@ -440,7 +440,7 @@ insert 类冲突的 DETAIL 拼装分支(`src/backend/replication/logical/conflic
 
 本行的来源有三种描述:modified locally(本地事务写的)、modified by origin "xxx"(别的复制源写的)、modified by a non-existent origin(origin 已被删)。多级复制排障时,origin 名是第一线索。还有一条退化路径:commit timestamp 拿不到时,DETAIL 只剩事务号(243-245 行)。
 
-DETAIL 里的键值行还有一个静默规则:当前用户对涉及的列没有查看权限时,值描述直接省略(`src/backend/replication/logical/conflict.c:310-316` 的函数注释)。日志里看不到行内容,先查权限再怀疑代码。
+DETAIL 里的键值行还有一个静默规则:当前用户对涉及的列没有查看权限时,值描述直接省略(`src/backend/replication/logical/conflict.c` 的函数注释)。日志里看不到行内容,先查权限再怀疑代码。
 
 复现法(两端同名表已订阅):
 
@@ -456,19 +456,19 @@ DETAIL 里的键值行还有一个静默规则:当前用户对涉及的列没有
 
 ## 3. 判例二:update_exists 与 multiple_unique_conflicts
 
-UPDATE 撞的不是「用来找行」的那个索引,而是改出的新值撞上表上其他的唯一索引。判定点在 `ExecSimpleRelationUpdate` 的执行段:改完堆元组、插索引时撞上(`src/backend/executor/execReplication.c:789-791`)。
+UPDATE 撞的不是「用来找行」的那个索引,而是改出的新值撞上表上其他的唯一索引。判定点在 `ExecSimpleRelationUpdate` 的执行段:改完堆元组、插索引时撞上(`src/backend/executor/execReplication.c:ExecSimpleRelationUpdate`)。
 
 随后进与 INSERT 完全相同的 `CheckAndReportConflict`,类型换成 `CT_UPDATE_EXISTS`,elevel 一样硬编码 ERROR。
 
-与 INSERT 的差别只在取证材料:UPDATE 的调用带 searchslot——用来找行的旧行,搜索键在有 oldtup 时取旧行(`worker.c:2650-2654`)。
+与 INSERT 的差别只在取证材料:UPDATE 的调用带 searchslot——用来找行的旧行,搜索键在有 oldtup 时取旧行(`worker.c`)。
 
-DETAIL 因此比 INSERT 多一行 replica identity 旧值(`src/backend/replication/logical/conflict.c:405-448` 的 searchslot 分支)。
+DETAIL 因此比 INSERT 多一行 replica identity 旧值(`src/backend/replication/logical/conflict.c:build_tuple_value_details` 的 searchslot 分支)。
 
 multiple_unique_conflicts 不是独立遭遇,是同一时刻撞了多个仲裁索引的升级打包。复现法:表上建两把唯一索引,发布端 UPDATE 一行让新值同时撞两把——日志只有一条,类型是 multiple_unique_conflicts。处置与后果同判例一:回滚、重启循环、两笔计数各加一。
 
 ## 4. 同样报告 LOG，为什么有时覆盖、有时跳过？
 
-UPDATE/DELETE 先用 replica identity 索引找本地行,处置全部落在「找到/没找到」两个分支上(`src/backend/replication/logical/worker.c:2703-2761`):
+UPDATE/DELETE 先用 replica identity 索引找本地行,处置全部落在「找到/没找到」两个分支上(`src/backend/replication/logical/worker.c:apply_handle_update_internal`):
 
 ```c
 /* src/backend/replication/logical/worker.c:2703-2761 */
@@ -537,11 +537,11 @@ UPDATE/DELETE 先用 replica identity 索引找本地行,处置全部落在「�
 
 没找到行:记 `CT_UPDATE_MISSING`(LOG),注释明说 "Do nothing except for emitting a log message"——直接返回,连执行都不执行。订阅端本地删掉这行、TRUNCATE 清了表,发布端的 UPDATE 到这里静默跳过。
 
-DELETE 侧形状完全一样:找到且 origin 不同,LOG 照删(`worker.c:2897-2905`);没找到,LOG 跳过(`worker.c:2913-2921`)。
+DELETE 侧形状完全一样:找到且 origin 不同,LOG 照删(`worker.c`);没找到,LOG 跳过(`worker.c`)。
 
 ### origin 判定的原料
 
-「origin 不同」的判定原料是本地行的 xmin 加提交时间戳(`src/backend/replication/logical/conflict.c:61-85`):
+「origin 不同」的判定原料是本地行的 xmin 加提交时间戳(`src/backend/replication/logical/conflict.c:GetTupleTransactionInfo`):
 
 ```c
 /* src/backend/replication/logical/conflict.c:61-85 */
@@ -576,7 +576,7 @@ GetTupleTransactionInfo(TupleTableSlot *localslot, TransactionId *xmin,
 
 ### 找行用什么机械
 
-找行入口 `FindReplTupleInLocalRel` 的分叉(`src/backend/replication/logical/worker.c:2959-2998`):
+找行入口 `FindReplTupleInLocalRel` 的分叉(`src/backend/replication/logical/worker.c:FindReplTupleInLocalRel`):
 
 ```c
 /* src/backend/replication/logical/worker.c:2959-2998 */
@@ -622,11 +622,11 @@ GetTupleTransactionInfo(TupleTableSlot *localslot, TransactionId *xmin,
 }
 ```
 
-有 replica identity(或主键)索引走索引扫描,且索引就是 replica identity 本身时连逐列比较都省掉(skipduplicates,`src/backend/executor/execReplication.c:302`);没有索引就退化为顺序扫描——REPLICA IDENTITY FULL 的表走这条路,找行成本随表大小线性涨。
+有 replica identity(或主键)索引走索引扫描,且索引就是 replica identity 本身时连逐列比较都省掉(skipduplicates,`execReplication.c:RelationFindReplTupleByIndex`);没有索引就退化为顺序扫描——REPLICA IDENTITY FULL 的表走这条路,找行成本随表大小线性涨。
 
-分区表多一套同款上报:更新经路由落到别的分区后,missing 与 origin-differs 记在叶子分区名下(`worker.c:3124`、`worker.c:3148`)。日志里的关系名是分区名,不是发布端写的父表名,排障时别找错对象。
+分区表多一套同款上报:更新经路由落到别的分区后,missing 与 origin-differs 记在叶子分区名下(`worker.c`、`worker.c`)。日志里的关系名是分区名,不是发布端写的父表名,排障时别找错对象。
 
-等值语义还有一个细节:逐列比较把双方都为 NULL 的列视为相等(`src/backend/executor/execReplication.c:339-350`),丢弃列与生成列不参与比较。FULL 下找行判断的是「逻辑上同一行」,不是字节级相同。
+等值语义还有一个细节:逐列比较把双方都为 NULL 的列视为相等(`src/backend/executor/execReplication.c:tuples_equal`),丢弃列与生成列不参与比较。FULL 下找行判断的是「逻辑上同一行」,不是字节级相同。
 
 复现法:订阅端本地 DELETE 一行(或 TRUNCATE 整表),发布端再 UPDATE/DELETE 同一行——LOG conflict=update_missing,复制继续,confl_update_missing 加一。
 
@@ -634,7 +634,7 @@ GetTupleTransactionInfo(TupleTableSlot *localslot, TransactionId *xmin,
 
 ## 5. 判例四:行锁等待,不算冲突的相遇
 
-这一类根本不产生冲突记录:apply 的 UPDATE/DELETE 按索引找本地行时,撞上本地未提交事务锁着的行——等。扫描在脏快照语义下进行,发现行被锁就等锁持有事务结束再从头重试(`src/backend/executor/execReplication.c:242-288`):
+这一类根本不产生冲突记录:apply 的 UPDATE/DELETE 按索引找本地行时,撞上本地未提交事务锁着的行——等。扫描在脏快照语义下进行,发现行被锁就等锁持有事务结束再从头重试(`src/backend/executor/execReplication.c:RelationFindReplTupleByIndexExt`):
 
 ```c
 /* src/backend/executor/execReplication.c:242-288 */
@@ -689,7 +689,7 @@ GetTupleTransactionInfo(TupleTableSlot *localslot, TransactionId *xmin,
 
 `XactLockTableWait` 挂在事务锁上;拿到行后 `table_tuple_lock` 以 LockTupleExclusive 锁定再执行。观察特征:pg_stat_activity 里是 `wait_event_type='Lock'`、`wait_event='transactionid'`,健康状态。
 
-重试若因行被并发改掉而发生,走 `should_refetch_tuple`,打 LOG "concurrent update, retrying"(`src/backend/executor/execReplication.c:136-173`)。
+重试若因行被并发改掉而发生,走 `should_refetch_tuple`,打 LOG "concurrent update, retrying"(`src/backend/executor/execReplication.c:should_refetch_tuple`)。
 
 这条 LOG 的 errcode 同样是 40001,但不经过 ReportApplyConflict,不进 confl_* 计数——日志里见到 40001 不一定是七类冲突,先看消息文本。
 
@@ -705,7 +705,7 @@ apply 被踢走 §2 的重启循环,本地会话被踢收到 deadlock detected�
 
 DDL 相撞不走 ReportApplyConflict,confl_* 七列里没有它们的位置。但杀伤面更大:全部以 ERROR 收场,走重启循环,且多数不自愈。
 
-机械是关系映射重建:apply 每次开表都经过 `logicalrep_rel_open`,先探测本地 DDL 是否动过映射(`src/backend/replication/logical/relation.c:378-392`),判定失效后按名字重建(`src/backend/replication/logical/relation.c:398-423`):
+机械是关系映射重建:apply 每次开表都经过 `logicalrep_rel_open`,先探测本地 DDL 是否动过映射(`logicalrep_rel_open()`),判定失效后按名字重建(`src/backend/replication/logical/relation.c:logicalrep_rel_open`):
 
 ```c
 /* src/backend/replication/logical/relation.c:398-423 */
@@ -737,17 +737,17 @@ DDL 相撞不走 ReportApplyConflict,confl_* 七列里没有它们的位置。�
 		entry->localrel = table_open(relid, NoLock);
 ```
 
-三种结局都出在这段。其一,DROP 掉订阅表:按名字找不到,报 `logical replication target relation ... does not exist`(`relation.c:418-423`),永不自愈,除非把表建回来或摘出 publication。
+三种结局都出在这段。其一,DROP 掉订阅表:按名字找不到,报 `logical replication target relation ... does not exist`(`relation.c`),永不自愈,除非把表建回来或摘出 publication。
 
-其二,ALTER TABLE 改列:表还在,列映射重建,缺列报 `missing replicated column`(`src/backend/replication/logical/relation.c:254-282`),不兼容的生成列同函数报另一条。
+其二,ALTER TABLE 改列:表还在,列映射重建,缺列报 `missing replicated column`(`src/backend/replication/logical/relation.c:logicalrep_report_missing_or_gen_attrs`),不兼容的生成列同函数报另一条。
 
 其三,改名:按远端名字能对上就重建成功,改成别的名字就掉进第一种结局。
 
-UPDATE/DELETE 开工前还有两道前置检查,撞上同样 ERROR。一道查表是否可更新:发布端没送 replica identity 列报一条(`worker.c:2537-2541`),本地既无 replica identity 也无主键报另一条(`worker.c:2544-2551`)。
+UPDATE/DELETE 开工前还有两道前置检查,撞上同样 ERROR。一道查表是否可更新:发布端没送 replica identity 列报一条(`worker.c`),本地既无 replica identity 也无主键报另一条(`worker.c`)。
 
-另一道查发布侧行过滤列、列清单、生成列是否被 replica identity 覆盖(`src/backend/executor/execReplication.c:882-918`)。本地把 replica identity 改成 NOTHING,后一道在上游解码阶段就断。
+另一道查发布侧行过滤列、列清单、生成列是否被 replica identity 覆盖(`src/backend/executor/execReplication.c:CheckCmdReplicaIdentity`)。本地把 replica identity 改成 NOTHING,后一道在上游解码阶段就断。
 
-静默面也在这段代码里:找行断言的注释(§4 代码块,`worker.c:2966-2973`)写明 DROP INDEX CONCURRENTLY 与 REINDEX CONCURRENTLY 不和 apply 的 RowExclusiveLock 冲突,能把 replica identity 索引标记失效——映射重建时换一个索引,可能退回顺序扫描。行照样找到,处置不变,找行成本悄悄变了。
+静默面也在这段代码里:找行断言的注释(§4 代码块,`worker.c`)写明 DROP INDEX CONCURRENTLY 与 REINDEX CONCURRENTLY 不和 apply 的 RowExclusiveLock 冲突,能把 replica identity 索引标记失效——映射重建时换一个索引,可能退回顺序扫描。行照样找到,处置不变,找行成本悄悄变了。
 
 计数口径:以上全部只进 apply_error_count(它们在 §2 的 catch 里上报),confl_* 不动。看盘时 confl 列干净,不代表没出过 DDL 事故。
 
@@ -757,7 +757,7 @@ UPDATE/DELETE 开工前还有两道前置检查,撞上同样 ERROR。一道查�
 
 出口二,改本地数据:唯一键卡死的根治法。删掉或改掉冲突行,重放自然通过,复制自愈。
 
-出口三,SKIP。机制从订阅目录里的 subskiplsn 开始(`src/backend/replication/logical/worker.c:316-331` 的机制注释):
+出口三,SKIP。机制从订阅目录里的 subskiplsn 开始(`src/backend/replication/logical/worker.c:skip_xact_finish_lsn` 的机制注释):
 
 ```c
 /* src/backend/replication/logical/worker.c:315-331 */
@@ -782,11 +782,11 @@ static XLogRecPtr skip_xact_finish_lsn = InvalidXLogRecPtr;
 
 三个工程细节都在注释里:跳过是事务粒度的,一旦开始就跳完整个事务;subskiplsn 在成功跳过或应用了任何非空事务后被清掉,防止写错 LSN 空等;并行 worker 在流开始时还不知道 finish LSN。如果已设置跳过位置，`pa_can_start` 会阻止为该事务启动并行 worker。
 
-跳过的开关在事务开始时比对:apply_handle_begin 拿着事务的 finish LSN 调 `maybe_start_skipping_changes`(`worker.c:1014`),匹配则置位并打 LOG "logical replication starts skipping transaction at LSN ..."(`worker.c:4937-4959`)。
+跳过的开关在事务开始时比对:apply_handle_begin 拿着事务的 finish LSN 调 `maybe_start_skipping_changes`(`worker.c`),匹配则置位并打 LOG "logical replication starts skipping transaction at LSN ..."(`worker.c`)。
 
-各消息 handler 开头的 `is_skipping_changes()` 置位后直接返回,INSERT 的在 `worker.c:2421`;提交时清掉目录里的 subskiplsn(`worker.c:2277-2295`)。
+各消息 handler 开头的 `is_skipping_changes()` 置位后直接返回,INSERT 的在 `worker.c`;提交时清掉目录里的 subskiplsn(`worker.c`)。
 
-目标 LSN 从哪来?ERROR 的 CONTEXT 行。apply 的错误回调把远端事务的 finish LSN 拼进 CONTEXT(`src/backend/replication/logical/worker.c:5085-5102`):
+目标 LSN 从哪来?ERROR 的 CONTEXT 行。apply 的错误回调把远端事务的 finish LSN 拼进 CONTEXT(`src/backend/replication/logical/worker.c:apply_error_callback`):
 
 ```c
 /* src/backend/replication/logical/worker.c:5085-5102 */
@@ -812,7 +812,7 @@ static XLogRecPtr skip_xact_finish_lsn = InvalidXLogRecPtr;
 
 处理唯一键事故的完整取值链:读 ERROR 下面的 CONTEXT 行,拿 `finished at %X/%X` 的值,填进 `ALTER SUBSCRIPTION ... SKIP (lsn = '...')`。
 
-SKIP 还有一道前置校验:给的 LSN 必须大于 origin 当前进度,否则直接报错(`src/backend/commands/subscriptioncmds.c:1555-1577`):
+SKIP 还有一道前置校验:给的 LSN 必须大于 origin 当前进度,否则直接报错(`src/backend/commands/subscriptioncmds.c:AlterSubscription`):
 
 ```c
 /* src/backend/commands/subscriptioncmds.c:1555-1577 */
@@ -841,7 +841,7 @@ SKIP 还有一道前置校验:给的 LSN 必须大于 origin 当前进度,否则
 				}
 ```
 
-出口四,disable_on_error:订阅参数置真后,任何 apply 错误直接停用订阅(`worker.c:4560-4561`),重启循环换成显式停机,适合「事故比延迟更贵」的场景。
+出口四,disable_on_error:订阅参数置真后,任何 apply 错误直接停用订阅(`worker.c`),重启循环换成显式停机,适合「事故比延迟更贵」的场景。
 
 先区分等待、缺行、来源差异和会使事务失败的错误。
 
@@ -865,24 +865,24 @@ flowchart TB
 
 | 冲突类型 | 判定源码 | 计数列 | 处置 |
 | --- | --- | --- | --- |
-| insert_exists | `execReplication.c:702-704`(先插后查)→ `execReplication.c:626`(ERROR) | confl_insert_exists | 中断进重启循环;改本地行或 SKIP(§7) |
-| update_exists | `execReplication.c:789-791` → 同上 | confl_update_exists | 同上 |
-| multiple_unique_conflicts | `execReplication.c:625-628`(撞多个仲裁索引时升级) | confl_multiple_unique_conflicts | 同上 |
-| update_origin_differs | `worker.c:2717-2731`(找到行,origin 不同) | confl_update_origin_differs | LOG 后尝试更新，核查本地写入来源 |
-| update_missing | `worker.c:2748-2761`(找不到行,跳过) | confl_update_missing | LOG 跳过;查订阅端本地写入源 |
-| delete_origin_differs | `worker.c:2897-2905` | confl_delete_origin_differs | LOG 后照常删除 |
-| delete_missing | `worker.c:2913-2921` | confl_delete_missing | LOG 跳过 |
+| insert_exists | `execReplication.c:ExecSimpleRelationInsert`(先插后查)→ `execReplication.c:CheckAndReportConflict`(ERROR) | confl_insert_exists | 中断进重启循环;改本地行或 SKIP(§7) |
+| update_exists | `execReplication.c:ExecSimpleRelationUpdate` → 同上 | confl_update_exists | 同上 |
+| multiple_unique_conflicts | `CheckAndReportConflict`(撞多个仲裁索引时升级) | confl_multiple_unique_conflicts | 同上 |
+| update_origin_differs | `worker.c`(找到行,origin 不同) | confl_update_origin_differs | LOG 后尝试更新，核查本地写入来源 |
+| update_missing | `worker.c`(找不到行,跳过) | confl_update_missing | LOG 跳过;查订阅端本地写入源 |
+| delete_origin_differs | `worker.c` | confl_delete_origin_differs | LOG 后照常删除 |
+| delete_missing | `worker.c` | confl_delete_missing | LOG 跳过 |
 
 非冲突类事故对照(都不进 confl 列):
 
 | 现象 | 源码落点 | 记在哪 | 处置 |
 | --- | --- | --- | --- |
-| 本地 DROP 订阅表 | `relation.c:418-423` | apply_error_count | 建回表或摘出 publication |
-| 列缺失/不兼容生成列 | `relation.c:254-282` | apply_error_count | 对齐 schema,无自动愈合 |
-| 无 replica identity 可更新 | `worker.c:2544-2551` | apply_error_count | ALTER TABLE 设置 replica identity |
-| 行过滤/列清单不被 RI 覆盖 | `execReplication.c:882-918` | apply_error_count | 对齐发布定义或 RI |
-| 行锁等待 | `execReplication.c:249-253` | 无账 | 无需处置 |
-| CONCURRENTLY 换掉找行索引 | `worker.c:2966-2973` | 无账 | 观察找行成本 |
+| 本地 DROP 订阅表 | `relation.c` | apply_error_count | 建回表或摘出 publication |
+| 列缺失/不兼容生成列 | `relation.c` | apply_error_count | 对齐 schema,无自动愈合 |
+| 无 replica identity 可更新 | `worker.c` | apply_error_count | ALTER TABLE 设置 replica identity |
+| 行过滤/列清单不被 RI 覆盖 | `execReplication.c:CheckCmdReplicaIdentity` | apply_error_count | 对齐发布定义或 RI |
+| 行锁等待 | `execReplication.c:RelationFindReplTupleByIndexExt` | 无账 | 无需处置 |
+| CONCURRENTLY 换掉找行索引 | `worker.c` | 无账 | 观察找行成本 |
 
 日志解读两条:`conflict=` 后的类型名对上表;DETAIL 的键信息分四段——冲突键值、existing local row、remote row、replica identity 旧值,缺哪段通常是权限(§2 的静默规则)而不是没有。
 

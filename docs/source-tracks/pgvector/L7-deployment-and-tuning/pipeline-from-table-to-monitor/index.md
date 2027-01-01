@@ -42,7 +42,7 @@ PostgreSQL 侧行号基于 `/Users/growduduan/cwork/postgres`，分支 `pa_decod
 配错了会怎样？规划器**不会报错**——它只是发现 `ORDER BY` 里用的算子
 和索引 opclass 里登记的算子不是一个，就不用这个索引。
 
-源码里的证据在 `src/ivfflat.c:108`：
+源码里的证据在 `src/ivfflat.c:ivfflatcostestimate`：
 
 ```c
 	/* Never use index without order */
@@ -52,7 +52,7 @@ PostgreSQL 侧行号基于 `/Users/growduduan/cwork/postgres`，分支 `pa_decod
 		*indexTotalCost = get_float8_infinity();
 ```
 
-HNSW 那边是一模一样的写法（`src/hnsw.c:157`）。
+HNSW 那边是一模一样的写法（`src/hnsw.c:hnswcostestimate`）。
 
 注意 `path->indexorderbys` —— **索引只服务于 ORDER BY**。
 没有 ORDER BY 的相似度查询，它一律不参与。
@@ -86,7 +86,7 @@ CREATE TABLE items (
 `vector`（不带维度）是另一种类型修饰符：接受任意维度，
 但**建不了索引**——索引要求固定维度。
 
-这条约束写在 pgvector 的索引构建里（`src/hnswbuild.c:700-705`）：
+这条约束写在 pgvector 的索引构建里（`src/hnswbuild.c:InitBuildState`）：
 
 ```c
 	/* Require column to have dimensions to be indexed */
@@ -97,12 +97,12 @@ CREATE TABLE items (
 ```
 
 `buildstate->dimensions` 直接取自索引列的 `atttypmod`
-（`src/hnswbuild.c:693`），而索引列的 typmod 是建索引时从表列抄来的。
+（`src/hnswbuild.c:InitBuildState`），而索引列的 typmod 是建索引时从表列抄来的。
 没有 `(3)`，typmod 就是 -1，这里直接报错。
 
-IVFFlat 那边有一句一模一样的话（`src/ivfbuild.c:348-353`）。
+IVFFlat 那边有一句一模一样的话（`src/ivfbuild.c:InitBuildState`）。
 
-L1 那篇讲过 `Vector` 结构体里 `dim` 是 `int16`（`src/vector.h:18-24`），
+L1 那篇讲过 `Vector` 结构体里 `dim` 是 `int16`（`src/vector.h:Vector`），
 16000 维的上限就是 `int16` 装得下的。
 
 ### 13.1.3 类型选 `vector` 还是 `halfvec`
@@ -165,7 +165,7 @@ COPY items (embedding) FROM STDIN WITH (FORMAT BINARY);
 ### 13.4.1 IVFFlat 的采样与「数据太少」的警告
 
 IVFFlat 建索引时先做 k-means，而 k-means 需要样本。
-`src/ivfbuild.c:452-459`：
+`src/ivfbuild.c:ComputeCenters`：
 
 ```c
 		/* Target 50 samples per list, with at least 10000 samples */
@@ -180,7 +180,7 @@ IVFFlat 建索引时先做 k-means，而 k-means 需要样本。
 
 采样数是 `lists × 50`，下限 10000，上限是表里最多能有多少条。
 
-采样数不够时，pgvector 会**主动发一条 NOTICE**（`src/ivfbuild.c:470-475`）：
+采样数不够时，pgvector 会**主动发一条 NOTICE**（`src/ivfbuild.c:ComputeCenters`）：
 
 ```c
 		if (buildstate->samples->length < buildstate->lists)
@@ -245,8 +245,8 @@ LIMIT 5;
 
 那它去哪了？成了**堆层过滤条件（heap qual）**。
 
-执行器的分工是这样的。`src/backend/executor/nodeIndexscan.c:130` 的
-`IndexNext` 从索引 AM 取一条元组：
+执行器的分工是这样的。`src/backend/executor/nodeIndexscan.c:IndexNext`
+从索引 AM 取一条元组：
 
 ```c
 	while (index_getnext_slot(scandesc, direction, slot))
@@ -275,7 +275,7 @@ LIMIT 5;
 注意这里重检的只有 `indexqualorig`——**索引条件**。
 `category_id = 123` 不在里面。
 
-真正的过滤在上一层。`src/backend/executor/execScan.c:156` 的 `ExecScan`，
+真正的过滤在上一层。`src/backend/executor/execScan.c:ExecScan` 里，
 注释写得很清楚：
 
 ```c
@@ -283,7 +283,7 @@ LIMIT 5;
  * responsible for checking the tuple returned against the qual-clause.
 ```
 
-代码在 `execScan.c:225`：
+代码在 `execScan.c:ExecScan`：
 
 ```c
 		if (qual == NULL || ExecQual(qual, econtext))
@@ -297,7 +297,7 @@ LIMIT 5;
 ### 13.5.2 那个算术
 
 HNSW 的 `ef_search` 决定候选队列的大小。默认值是 40
-（`src/hnsw.h:71`：`HNSW_DEFAULT_EF_SEARCH 40`）。
+（`src/hnsw.h:HNSW_DEFAULT_EF_SEARCH`：`HNSW_DEFAULT_EF_SEARCH 40`）。
 
 pgvector 的 README 把这件事说得最直接：
 
@@ -319,15 +319,15 @@ pgvector 的 README 把这件事说得最直接：
 SET hnsw.iterative_scan = strict_order;
 ```
 
-两个终止条件在 `src/hnswscan.c:266`：
+两个终止条件在 `src/hnswscan.c:hnswgettuple`：
 
 ```c
 			if (so->tuples >= hnsw_max_scan_tuples || MemoryContextMemAllocated(so->tmpCtx, false) > so->maxMemory)
 ```
 
 - `so->tuples >= hnsw_max_scan_tuples` —— 访问的元组数上限，默认 20000
-  （`src/hnsw.c:111-114`）；
-- 内存上限 `so->maxMemory`，在 `src/hnswscan.c:162` 算出来：
+  （`src/hnsw.c:HnswInit`）；
+- 内存上限 `so->maxMemory`，在 `src/hnswscan.c:hnswbeginscan` 算出来：
 
 ```c
 	maxMemory = (double) work_mem * hnsw_scan_mem_multiplier * 1024.0 + 256;
@@ -339,7 +339,7 @@ SET hnsw.iterative_scan = strict_order;
 `hnsw.max_scan_tuples` 调不大的时候，可以调 `hnsw.scan_mem_multiplier`。
 
 IVFFlat 那边只有一个终止条件：`ivfflat.max_probes`，
-默认是 `IVFFLAT_MAX_LISTS`（32768，`src/ivfflat.h:63`）。
+默认是 `IVFFLAT_MAX_LISTS`（32768，`src/ivfflat.h:IVFFLAT_MAX_LISTS`）。
 
 ### 13.5.4 `relaxed_order` 与 materialized CTE
 
@@ -480,10 +480,10 @@ EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM items ORDER BY embedding <-> '[3,1,2]' 
 这一章的决策清单：
 
 1. **距离算子与 opclass 必须成对**，配错了规划器会退回顺序扫描；
-2. **没有 ORDER BY 就不会用 ANN 索引**（`src/hnsw.c:157`、`src/ivfflat.c:108`）；
+2. **没有 ORDER BY 就不会用 ANN 索引**（`src/hnsw.c:hnswcostestimate`、`src/ivfflat.c:ivfflatcostestimate`）；
 3. **`STORAGE PLAIN`** 换掉 TOAST 与压缩的开销；
 4. **先灌数据，后建索引**；IVFFlat 尤其如此，数据不足时它会发 NOTICE 警告；
-5. **过滤在扫描之后施加**（`execScan.c:225`），10% 过滤配 `ef_search = 40`
+5. **过滤在扫描之后施加**（`execScan.c:ExecScan`），10% 过滤配 `ef_search = 40`
    平均只命中 4 行；
 6. **迭代扫描**能在结果不够时自动多扫，受 `hnsw.max_scan_tuples` 与
    `work_mem × hnsw.scan_mem_multiplier` 两个条件约束；

@@ -22,7 +22,7 @@ description: "逻辑复制的本质是:把 publisher 的 WAL 字节流,通过一
 
 # 逻辑复制：从 WAL 到 apply 端到端
 
-> 配套源码:`~/cwork/postgresql/src/backend/replication/`(PG 18 主干,30+ 文件、30K+ 行)
+> 配套源码:`src/backend/replication/`(PG 18 主干,30+ 文件、30K+ 行)
 >
 > 读完本文你会理解:
 > 1. **逻辑复制的整体数据流**:`WAL 字节 → walsender → reorder buffer → output plugin → 订阅者`
@@ -136,7 +136,7 @@ flowchart TB
 ### 1.2 模块清单与代码量
 
 | 模块 | 文件 | 行数 | 职责 |
-|------|------|------|------|
+| --- | --- | --- | --- |
 | **WAL 读取** | `replication/walsender.c` | 4000+ | `XLogSendLogical`、`WalSndLoop` 主循环 |
 | **解码框架** | `replication/logical/logical.c` | 2198 | `StartupDecodingContext`、`CreateDecodingContext` |
 | **WAL 解码** | `replication/logical/decode.c` | 1316 | `LogicalDecodingProcessRecord`、各 rmgr 的 `*_decode` |
@@ -216,7 +216,7 @@ stateDiagram-v2
     CONSISTENT --> CONSISTENT: 持续读 WAL + Serialize
 ```
 
-**状态值**(`snapbuild.h:23-49`):
+**状态值**(`snapbuild.h:SNAPBUILD_START`):
 - `SNAPBUILD_START = -1`
 - `SNAPBUILD_BUILDING_SNAPSHOT = 0`
 - `SNAPBUILD_FULL_SNAPSHOT = 1`
@@ -225,7 +225,7 @@ stateDiagram-v2
 ### 2.2 推进矩阵:每种 WAL 记录如何影响状态
 
 | WAL 记录类型 | rm_decode | 推进的状态机调用 | 状态变化 |
-|--------------|-----------|------------------|----------|
+| --- | --- | --- | --- |
 | `XLOG_RUNNING_XACTS` | `standby_decode` | `SnapBuildProcessRunningXacts` | START→BUILDING / BUILDING→FULL / FULL→CONSISTENT |
 | `XLOG_HEAP_INSERT/UPDATE/DELETE/TRUNCATE` | `heap_decode` | `SnapBuildProcessChange` | 仅在 ≥ FULL_SNAPSHOT 时返回 true |
 | `XLOG_HEAP2_NEW_CID` | `heap2_decode` | `SnapBuildProcessNewCid` | 标记事务改了 catalog,加 cmin/cmax |
@@ -241,22 +241,22 @@ stateDiagram-v2
 ### 2.3 4 态的"业务含义"
 
 | 状态 | 业务含义 | 可解码性 | 可分发 snapshot | 可 export |
-|------|----------|----------|-----------------|-----------|
+| --- | --- | --- | --- | --- |
 | **START** | 刚启动,什么都没收集 | ❌ | ❌ | ❌ |
 | **BUILDING_SNAPSHOT** | 在等 #1 老 xid 结束 | ❌ | ❌ | ❌ |
 | **FULL_SNAPSHOT** | 已有 catalog 快照,新 xid 可解码 | ✅(新 xid) | ✅(限 catalog) | ❌ |
 | **CONSISTENT** | 一切就绪,持久化快照已存在磁盘 | ✅(所有 xid) | ✅(user data) | ✅ |
 
 **关键不变量**:
-- `state >= SNAPBUILD_FULL_SNAPSHOT` 是 `SnapBuildBuildSnapshot` 的 `Assert`(见 snapbuild.c:365)
-- `state == SNAPBUILD_CONSISTENT` 是 `SnapBuildInitialSnapshot` 的 `Assert`(见 snapbuild.c:461)
+- `state >= SNAPBUILD_FULL_SNAPSHOT` 是 `SnapBuildBuildSnapshot` 的 `Assert`(见 `snapbuild.c:SnapBuildBuildSnapshot`)
+- `state == SNAPBUILD_CONSISTENT` 是 `SnapBuildInitialSnapshot` 的 `Assert`(见 `snapbuild.c:SnapBuildInitialSnapshot`)
 - 这意味着 **不在稳态,不可能导出 snapshot 给 user data 读**
 
 ---
 
 ## 三、WAL 记录处理矩阵:每种 rmgr 的解码路径
 
-每条 WAL 记录进入 `LogicalDecodingProcessRecord`(`decode.c:88`)后,根据 `rmid` 走不同分支:
+每条 WAL 记录进入 `LogicalDecodingProcessRecord`(`decode.c:LogicalDecodingProcessRecord`)后,根据 `rmid` 走不同分支:
 
 ```mermaid
 flowchart TD
@@ -280,7 +280,7 @@ flowchart TD
     style G1 fill:#fef9c3,stroke:#a16207,color:#000
 ```
 
-### 3.1 `xlog_decode`(`decode.c:129-198`)
+### 3.1 `xlog_decode`(`decode.c:xlog_decode`)
 
 **职责**:处理 `RM_XLOG_ID`(CHECKPOINT 记录)。
 
@@ -291,7 +291,7 @@ flowchart TD
 
 **为什么 checkpoint 触发 serialize**? 因为 slot 需要"重启点",而 shutdown checkpoint 是"无 in-progress 事务"的最佳时机。online checkpoint 则作为常规推进点。
 
-### 3.2 `xact_decode`(`decode.c:201-356`)
+### 3.2 `xact_decode`(`decode.c:xact_decode`)
 
 **职责**:处理 `RM_XACT_ID`(事务提交/回滚/prepare/assignment/invalidation)。
 
@@ -322,11 +322,11 @@ flowchart TD
 
 **关键调用链**:`xact_decode → SnapBuildCommitTxn → SnapBuildDistributeSnapshotAndInval → ReorderBufferAddSnapshot`
 
-### 3.3 `standby_decode`(`decode.c:359-403`)
+### 3.3 `standby_decode`(`decode.c:standby_decode`)
 
 **职责**:处理 `RM_STANDBY_ID`(`XLOG_RUNNING_XACTS`、`XLOG_STANDBY_LOCK`、`XLOG_INVALIDATIONS`)。
 
-**核心调用**(`decode.c:362-388`):
+**核心调用**(`decode.c:standby_decode`):
 ```c
 case XLOG_RUNNING_XACTS:
     running = (xl_running_xacts *) XLogRecGetData(r);
@@ -340,11 +340,11 @@ case XLOG_RUNNING_XACTS:
 
 **`XLOG_STANDBY_LOCK` 和 `XLOG_INVALIDATIONS`**:不做事(由 `xact_decode` 的 `XLOG_XACT_INVALIDATIONS` 处理)。
 
-### 3.4 `heap_decode`(`decode.c:469-550`)
+### 3.4 `heap_decode`(`decode.c:heap_decode`)
 
 **职责**:处理 `RM_HEAP_ID`(`INSERT` / `UPDATE` / `DELETE` / `TRUNCATE` / `INPLACE` / `CONFIRM` / `LOCK`)。
 
-**核心模式**(以 `XLOG_HEAP_INSERT` 为例,`decode.c:494-498`):
+**核心模式**(以 `XLOG_HEAP_INSERT` 为例,`decode.c:heap_decode`):
 ```c
 case XLOG_HEAP_INSERT:
     if (SnapBuildProcessChange(builder, xid, buf->origptr) &&
@@ -354,9 +354,9 @@ case XLOG_HEAP_INSERT:
 ```
 
 **两层过滤**:
-1. `SnapBuildProcessChange`:**关键过滤器**。返回 false 时,直接跳过(连 `ReorderBufferProcessXid` 都不调,decode.c:475 已经在前面调过)。
+1. `SnapBuildProcessChange`:**关键过滤器**。返回 false 时,直接跳过(连 `ReorderBufferProcessXid` 都不调,`decode.c:heap_decode` 已经在前面调过)。
 
-> **重要**:`ReorderBufferProcessXid` 是在 rm_decode 入口处无条件调的(`decode.c:475`),它**先于** snapbuild 的状态检查。这意味着即便 snapbuild 拒绝,reorder buffer 仍然**会知道这个 xid 存在**(只是不装 base snapshot)。
+> **重要**:`ReorderBufferProcessXid` 是在 rm_decode 入口处无条件调的(`decode.c:heap_decode`),它**先于** snapbuild 的状态检查。这意味着即便 snapbuild 拒绝,reorder buffer 仍然**会知道这个 xid 存在**(只是不装 base snapshot)。
 
 2. `!ctx->fast_forward`:**快进模式**。`STARTUP` 时只跑 snapbuild 不发数据,`streaming` 时才发。
 
@@ -365,11 +365,11 @@ case XLOG_HEAP_INSERT:
 - `XLOG_HEAP_INPLACE`:跳过(catalog 表的 inplace update,不影响 user)
 - `XLOG_HEAP_LOCK`:跳过(行锁与逻辑复制无关)
 
-### 3.5 `heap2_decode`(`decode.c:405-467`)
+### 3.5 `heap2_decode`(`decode.c:heap2_decode`)
 
 **职责**:处理 `RM_HEAP2_ID`(`NEW_CID` / `MULTI_INSERT` / `REWRITE` / 各种 `PRUNE_*` / `VISIBLE` / `LOCK_UPDATED`)。
 
-**最关键分支**(`decode.c:425-432`):
+**最关键分支**(`decode.c:heap2_decode`):
 ```c
 case XLOG_HEAP2_NEW_CID:
     if (!ctx->fast_forward)
@@ -383,11 +383,11 @@ case XLOG_HEAP2_NEW_CID:
 
 **注意**:`if (!ctx->fast_forward)` **没有 break**,会 fall through 到 default。fast_forward 模式直接跳过 NEW_CID 处理。
 
-**`XLOG_HEAP2_MULTI_INSERT`**:一次插入多行(CTAS 场景),走 `DecodeMultiInsert`(`decode.c:421-424`)。
+**`XLOG_HEAP2_MULTI_INSERT`**:一次插入多行(CTAS 场景),走 `DecodeMultiInsert`(`decode.c:heap2_decode`)。
 
 **`XLOG_HEAP2_REWRITE`**:只在 crash recovery 时生效,逻辑解码中不做事。
 
-### 3.6 `logicalmsg_decode`(`decode.c:586-666`)
+### 3.6 `logicalmsg_decode`(`decode.c:logicalmsg_decode`)
 
 **职责**:处理 `RM_LOGICALMSG_ID`(逻辑消息,用于插件间通信)。
 
@@ -467,19 +467,19 @@ typedef enum {
 
 ### 4.4 关键函数:事务生命周期
 
-| 函数 | 行号 | 职责 |
-|------|------|------|
-| `ReorderBufferAllocate` | 324 | 创建 reorder buffer |
-| `ReorderBufferProcessXid` | 759 | 看到 xid 时调,创建 `ReorderBufferTXN` |
-| `ReorderBufferAssignChild` | 731 | 把子 xid 挂到 top xid |
-| `ReorderBufferCommitChild` | 733 | 子事务 commit 记录,合并到 top |
-| `ReorderBufferQueueChange` | 715 | 入队一条 change(INSERT/UPDATE/DELETE) |
-| `ReorderBufferCommit` | 722 | top xid commit,触发 output 回调 |
-| `ReorderBufferAbort` | 736 | top xid abort,丢弃 |
-| `ReorderBufferAbortOld` | 738 | 强制 abort < oldestRunningXid 的 xid |
-| `ReorderBufferForget` | 739 | 跳过这个事务(不发送) |
-| `ReorderBufferSetBaseSnapshot` | 742 | snapbuild 注入 snapshot 给事务 |
-| `ReorderBufferAddSnapshot` | 744 | 后续 snapshot 更新(commit 后触发) |
+| 函数 | 位置 | 职责 |
+| --- | --- | --- |
+| `ReorderBufferAllocate` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferAllocate` | 创建 reorder buffer |
+| `ReorderBufferProcessXid` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferProcessXid` | 看到 xid 时调,创建 `ReorderBufferTXN` |
+| `ReorderBufferAssignChild` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferAssignChild` | 把子 xid 挂到 top xid |
+| `ReorderBufferCommitChild` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCommitChild` | 子事务 commit 记录,合并到 top |
+| `ReorderBufferQueueChange` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferQueueChange` | 入队一条 change(INSERT/UPDATE/DELETE) |
+| `ReorderBufferCommit` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCommit` | top xid commit,触发 output 回调 |
+| `ReorderBufferAbort` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferAbort` | top xid abort,丢弃 |
+| `ReorderBufferAbortOld` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferAbortOld` | 强制 abort < oldestRunningXid 的 xid |
+| `ReorderBufferForget` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferForget` | 跳过这个事务(不发送) |
+| `ReorderBufferSetBaseSnapshot` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferSetBaseSnapshot` | snapbuild 注入 snapshot 给事务 |
+| `ReorderBufferAddSnapshot` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferAddSnapshot` | 后续 snapshot 更新(commit 后触发) |
 
 ### 4.5 base snapshot 注入机制
 
@@ -533,7 +533,7 @@ sequenceDiagram
 
 ### 4.6 磁盘溢出(spill)
 
-`ReorderBufferCheckMemoryLimit`(`reorderbuffer.c:265`)周期性检查 `rb->txns[REORDER_BUFFER_CHANGE_SIZE]` 是否超过 `logical_decoding_work_mem`。超过则:
+`ReorderBufferCheckMemoryLimit`(`reorderbuffer.c:ReorderBufferCheckMemoryLimit`)周期性检查 `rb->txns[REORDER_BUFFER_CHANGE_SIZE]` 是否超过 `logical_decoding_work_mem`。超过则:
 1. 找**最老的非 streamed** 事务
 2. `ReorderBufferSerializeTXN` → 写到 `pg_replslot/<slot>/decoding/<xid>_<lsn>.td` 文件
 3. 释放内存
@@ -787,7 +787,7 @@ sequenceDiagram
 ### 6.4 函数调用栈总结(一次 UPDATE)
 
 | 步骤 | 文件:函数 | 关键操作 |
-|------|-----------|----------|
+| --- | --- | --- |
 | 1 | `walsender.c:XLogSendLogical` | `XLogReadRecord` |
 | 2 | `decode.c:LogicalDecodingProcessRecord` | `ReorderBufferAssignChild` + `rm_decode` |
 | 3 | `decode.c:heap_decode` | `SnapBuildProcessChange` |
@@ -802,8 +802,8 @@ sequenceDiagram
 | 12 | `logical.c:commit_cb_wrapper` → `pgoutput.c:pgoutput_commit_txn` | 编码 'C' |
 | 13 | `walsender.c:WalSndWriteData` | 写网络 |
 | 14 | `proto.c` (订阅者) | 解析消息 |
-| 15 | `worker.c:LogicalRepApplyLoop` | apply |
-| 16 | `worker.c:handle_update` | `UPDATE` SQL |
+| 15 | `src/backend/replication/logical/worker.c:LogicalRepApplyLoop` | apply |
+| 16 | `src/backend/replication/logical/worker.c:apply_handle_update` | `UPDATE` SQL |
 
 **16 个函数调用,贯穿 publisher / subscriber**。
 
@@ -921,7 +921,7 @@ flowchart TD
 PG 18 在 logical replication 方向有重大升级,以下是源码入口:
 
 | 特性 | 文件 | 关键函数/位置 |
-|------|------|--------------|
+| --- | --- | --- |
 | **Streaming 模式** | `reorderbuffer.c` | `ReorderBufferStreamTXN`、`ReorderBufferCanStream` |
 | **Parallel apply** | `applyparallelworker.c` | `ApplyParallelWorkerMain` 等 |
 | **两阶段解码(2PC)** | `decode.c` | `DecodePrepare`、`DecodeCommit` 的 two_phase 分支 |
@@ -958,7 +958,7 @@ static void ReorderBufferStreamCommit(ReorderBuffer *rb, ReorderBufferTXN *txn);
 
 **核心思想**:`PREPARE` 记录立即发给订阅者,`COMMIT PREPARED` 触发最终提交。
 
-**源码入口**(`decode.c:763-836`):
+**源码入口**(`decode.c:DecodePrepare`):
 - `DecodePrepare` 处理 XLOG_XACT_PREPARE
 - `DecodeCommit` 处理 XLOG_XACT_COMMIT_PREPARED
 - 调 `ReorderBufferRememberPrepareInfo` 缓存 prepare 信息
@@ -1000,59 +1000,59 @@ START_REPLICATION 命令
 
 ### 9.2 snapbuild.c 关键函数
 
-| 函数 | 行号 | 何时调用 |
-|------|------|----------|
-| `AllocateSnapshotBuilder` | 185 | 启动时 |
-| `SnapBuildProcessChange` | 639 | 每条 HEAP 变更 |
-| `SnapBuildProcessNewCid` | 689 | 每条 HEAP2_NEW_CID |
-| `SnapBuildCommitTxn` | 940 | 每条 XACT commit/abort |
-| `SnapBuildProcessRunningXacts` | 1136 | 每条 RUNNING_XACTS |
-| `SnapBuildFindSnapshot` | 1238 | 状态机总驱动 |
-| `SnapBuildSerialize` | 1497 | CHECKPOINT 或稳态后 |
-| `SnapBuildRestore` | 1841 | 启动时尝试恢复 |
-| `CheckPointSnapBuild` | 1970 | checkpoint 时清理 |
+| 函数 | 位置 | 何时调用 |
+| --- | --- | --- |
+| `AllocateSnapshotBuilder` | `src/backend/replication/logical/snapbuild.c:AllocateSnapshotBuilder` | 启动时 |
+| `SnapBuildProcessChange` | `src/backend/replication/logical/snapbuild.c:SnapBuildProcessChange` | 每条 HEAP 变更 |
+| `SnapBuildProcessNewCid` | `src/backend/replication/logical/snapbuild.c:SnapBuildProcessNewCid` | 每条 HEAP2_NEW_CID |
+| `SnapBuildCommitTxn` | `src/backend/replication/logical/snapbuild.c:SnapBuildCommitTxn` | 每条 XACT commit/abort |
+| `SnapBuildProcessRunningXacts` | `src/backend/replication/logical/snapbuild.c:SnapBuildProcessRunningXacts` | 每条 RUNNING_XACTS |
+| `SnapBuildFindSnapshot` | `src/backend/replication/logical/snapbuild.c:SnapBuildFindSnapshot` | 状态机总驱动 |
+| `SnapBuildSerialize` | `src/backend/replication/logical/snapbuild.c:SnapBuildSerialize` | CHECKPOINT 或稳态后 |
+| `SnapBuildRestore` | `src/backend/replication/logical/snapbuild.c:SnapBuildRestore` | 启动时尝试恢复 |
+| `CheckPointSnapBuild` | `src/backend/replication/logical/snapbuild.c:CheckPointSnapBuild` | checkpoint 时清理 |
 
 ### 9.3 decode.c 关键函数
 
-| 函数 | 行号 | 何时调用 |
-|------|------|----------|
-| `LogicalDecodingProcessRecord` | 88 | 每条 WAL 记录 |
-| `xlog_decode` | 129 | RM_XLOG |
-| `xact_decode` | 201 | RM_XACT |
-| `standby_decode` | 359 | RM_STANDBY |
-| `heap_decode` | 469 | RM_HEAP |
-| `heap2_decode` | 405 | RM_HEAP2 |
-| `logicalmsg_decode` | 586 | RM_LOGICALMSG |
-| `DecodeCommit` | 667 | 解析 xact COMMIT |
-| `DecodePrepare` | 763 | 解析 xact PREPARE |
-| `DecodeAbort` | 838 | 解析 xact ABORT |
-| `DecodeInsert` | 894 | 解析 HEAP INSERT |
-| `DecodeUpdate` | 953 | 解析 HEAP UPDATE |
-| `DecodeDelete` | 1020 | 解析 HEAP DELETE |
-| `DecodeTruncate` | 1074 | 解析 HEAP TRUNCATE |
-| `DecodeMultiInsert` | 1112 | 解析 HEAP2 MULTI_INSERT |
-| `DecodeSpecConfirm` | 1216 | 解析 HEAP CONFIRM |
+| 函数 | 位置 | 何时调用 |
+| --- | --- | --- |
+| `LogicalDecodingProcessRecord` | `src/backend/replication/logical/decode.c:LogicalDecodingProcessRecord` | 每条 WAL 记录 |
+| `xlog_decode` | `src/backend/replication/logical/decode.c:xlog_decode` | RM_XLOG |
+| `xact_decode` | `src/backend/replication/logical/decode.c:xact_decode` | RM_XACT |
+| `standby_decode` | `src/backend/replication/logical/decode.c:standby_decode` | RM_STANDBY |
+| `heap_decode` | `src/backend/replication/logical/decode.c:heap_decode` | RM_HEAP |
+| `heap2_decode` | `src/backend/replication/logical/decode.c:heap2_decode` | RM_HEAP2 |
+| `logicalmsg_decode` | `src/backend/replication/logical/decode.c:logicalmsg_decode` | RM_LOGICALMSG |
+| `DecodeCommit` | `src/backend/replication/logical/decode.c:DecodeCommit` | 解析 xact COMMIT |
+| `DecodePrepare` | `src/backend/replication/logical/decode.c:DecodePrepare` | 解析 xact PREPARE |
+| `DecodeAbort` | `src/backend/replication/logical/decode.c:DecodeAbort` | 解析 xact ABORT |
+| `DecodeInsert` | `src/backend/replication/logical/decode.c:DecodeInsert` | 解析 HEAP INSERT |
+| `DecodeUpdate` | `src/backend/replication/logical/decode.c:DecodeUpdate` | 解析 HEAP UPDATE |
+| `DecodeDelete` | `src/backend/replication/logical/decode.c:DecodeDelete` | 解析 HEAP DELETE |
+| `DecodeTruncate` | `src/backend/replication/logical/decode.c:DecodeTruncate` | 解析 HEAP TRUNCATE |
+| `DecodeMultiInsert` | `src/backend/replication/logical/decode.c:DecodeMultiInsert` | 解析 HEAP2 MULTI_INSERT |
+| `DecodeSpecConfirm` | `src/backend/replication/logical/decode.c:DecodeSpecConfirm` | 解析 HEAP CONFIRM |
 
 ### 9.4 reorderbuffer.c 关键函数
 
-| 函数 | 行号 | 何时调用 |
-|------|------|----------|
-| `ReorderBufferAllocate` | 324 | 启动时 |
-| `ReorderBufferProcessXid` | 759 | 看到新 xid |
-| `ReorderBufferQueueChange` | 715 | 收到 DML change |
-| `ReorderBufferCommit` | 722 | top xid commit |
-| `ReorderBufferFinishPrepared` | 725 | 2PC commit |
-| `ReorderBufferAssignChild` | 731 | 子 xid 挂 top |
-| `ReorderBufferCommitChild` | 733 | 子 xid commit |
-| `ReorderBufferAbort` | 736 | top xid abort |
-| `ReorderBufferAbortOld` | 738 | 强制 abort 老 xid |
-| `ReorderBufferSetBaseSnapshot` | 742 | snapbuild 注入 snapshot |
-| `ReorderBufferAddSnapshot` | 744 | 后续 snapshot 更新 |
+| 函数 | 位置 | 何时调用 |
+| --- | --- | --- |
+| `ReorderBufferAllocate` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferAllocate` | 启动时 |
+| `ReorderBufferProcessXid` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferProcessXid` | 看到新 xid |
+| `ReorderBufferQueueChange` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferQueueChange` | 收到 DML change |
+| `ReorderBufferCommit` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCommit` | top xid commit |
+| `ReorderBufferFinishPrepared` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferFinishPrepared` | 2PC commit |
+| `ReorderBufferAssignChild` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferAssignChild` | 子 xid 挂 top |
+| `ReorderBufferCommitChild` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCommitChild` | 子 xid commit |
+| `ReorderBufferAbort` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferAbort` | top xid abort |
+| `ReorderBufferAbortOld` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferAbortOld` | 强制 abort 老 xid |
+| `ReorderBufferSetBaseSnapshot` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferSetBaseSnapshot` | snapbuild 注入 snapshot |
+| `ReorderBufferAddSnapshot` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferAddSnapshot` | 后续 snapshot 更新 |
 
 ### 9.5 关键宏 / 常量
 
 | 名称 | 值/位置 | 作用 |
-|------|---------|------|
+| --- | --- | --- |
 | `SNAPBUILD_START` | -1 | 状态机初始 |
 | `SNAPBUILD_BUILDING_SNAPSHOT` | 0 | 等 #1 老 xid |
 | `SNAPBUILD_FULL_SNAPSHOT` | 1 | 已有 catalog 快照 |

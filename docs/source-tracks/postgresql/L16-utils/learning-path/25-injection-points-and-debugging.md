@@ -164,12 +164,12 @@ NON_EXEC_STATIC InjectionPointsCtl *ActiveInjectionPoints;
 扫描整个 128 槽数组太浪费，所以只扫到「已用最高下标 + 1」为止。
 
 共享内存本体在 postmaster 启动时创建，代码在
-`src/backend/utils/misc/injection_point.c:248-267`：
+`src/backend/utils/misc/injection_point.c:InjectionPointShmemInit`：
 `InjectionPointShmemInit()` 用 `ShmemInitStruct()` 建出
 `"InjectionPoint hash"` 这块共享内存。共享内存大小由
-`InjectionPointShmemSize()` 算（`injection_point.c:232-243`），
-在 `src/backend/storage/ipc/ipci.c:150` 被并进总账，
-在 `src/backend/storage/ipc/ipci.c:346` 被初始化。
+`InjectionPointShmemSize()` 算（`injection_point.c:InjectionPointShmemSize`），
+在 `src/backend/storage/ipc/ipci.c:CalculateShmemSize` 被并进总账，
+在 `src/backend/storage/ipc/ipci.c:CreateOrAttachShmemStructs` 被初始化。
 
 **第二块是每个 backend 各自的本地缓存。** 共享内存里存的是
 「名字 → 库 / 函数 / 私有数据」，真正要执行的函数指针没法放进共享内存
@@ -225,7 +225,7 @@ injection_point_cache_load(InjectionPointEntry *entry, int slot_idx, uint64 gene
 读出其他字段之后**再读一次** `generation`：两次一样，说明中间没被
 回收，读到的字段有效；不一样，说明槽位被并发复用了，这次读作废。
 
-这个协议的完整描述就写在上面那段结构体注释里（`injection_point.c:43-60`），
+这个协议的完整描述就写在上面那段结构体注释里（`injection_point.c:InjectionPointEntry`），
 它值得逐字读一遍——这是 PostgreSQL 里「共享内存里放可变结构」的
 标准写法，后面 14 讲坑的时候会再回到它。
 
@@ -268,8 +268,8 @@ flowchart TB
    来源，见 13。
 
 `InjectionPointCacheRefresh()` 的完整实现是
-`src/backend/utils/misc/injection_point.c:421-521`。其中「本地缓存命中
-且 generation 未变就直接返回」那段在 `injection_point.c:450-463`：
+`src/backend/utils/misc/injection_point.c:InjectionPointCacheRefresh`。其中「本地缓存命中
+且 generation 未变就直接返回」那段在 `injection_point.c:InjectionPointCacheRefresh`：
 
 ```c
 // src/backend/utils/misc/injection_point.c:450-463
@@ -293,8 +293,8 @@ flowchart TB
 
 注入点的名字是**集群级的全局名字**，没有按模块分层的命名空间。
 
-`InjectionPointAttach()` 在 `src/backend/utils/misc/injection_point.c:272-354`
-里做挂载。它拿 `InjectionPointLock`（`src/include/storage/lwlocklist.h:84`
+`InjectionPointAttach()` 在 `src/backend/utils/misc/injection_point.c:InjectionPointAttach`
+里做挂载。它拿 `InjectionPointLock`（`src/include/storage/lwlocklist.h`
 定义的第 51 号 LWLock）排他锁，扫描已用槽位找重名：
 
 ```c
@@ -324,28 +324,28 @@ flowchart TB
 几个直接的结论：
 
 - **重名会报错**，不是覆盖。错误信息是
-  `injection point "xxx" already defined`（`injection_point.c:320`）。
+  `injection point "xxx" already defined`（`injection_point.c:InjectionPointAttach`）。
   集群里两个模块抢同一个名字，后挂的那个直接失败。
 - **名字不是分层的**。`vacuum-index-cleanup-auto` 和
   `hash-aggregate-enter-spill-mode` 处在同一个平面上。
   实践中大家靠前缀约定（`vacuum-`、`hash-aggregate-`、`gin-`）来避免撞名，
   但这只是约定，代码里没有任何强制。
 - **槽位是稀缺资源**：总共 128 个。挂满了再挂会得到
-  `too many injection points`（`injection_point.c:324-325`）。
+  `too many injection points`。
 
-长度限制写在 `injection_point.c:34-38` 的字段尺寸宏里，
+长度限制写在 `injection_point.c:INJ_NAME_MAXLEN` 的字段尺寸宏里，
 并在 `InjectionPointAttach()` 开头逐条检查：
 
-| 项 | 宏 | 上限 | 超限的报错位置 |
-| --- | --- | --- | --- |
-| 注入点名字 | `INJ_NAME_MAXLEN` | 64 字节（实际可用 63 字符 + 结尾 NUL） | `injection_point.c:285-287` |
-| 共享库名 | `INJ_LIB_MAXLEN` | 128 字节（可用 127 字符） | `injection_point.c:288-290` |
-| 共享库里的函数名 | `INJ_FUNC_MAXLEN` | 128 字节（可用 127 字符） | `injection_point.c:291-293` |
-| 私有数据 | `INJ_PRIVATE_MAXLEN` | 1024 字节 | `injection_point.c:294-296` |
+| 项 | 宏 | 上限 |
+| --- | --- | --- |
+| 注入点名字 | `INJ_NAME_MAXLEN` | 64 字节（实际可用 63 字符 + 结尾 NUL） |
+| 共享库名 | `INJ_LIB_MAXLEN` | 128 字节（可用 127 字符） |
+| 共享库里的函数名 | `INJ_FUNC_MAXLEN` | 128 字节（可用 127 字符） |
+| 私有数据 | `INJ_PRIVATE_MAXLEN` | 1024 字节 |
 
 私有数据这块值得多说一句：`private_data` 是**存进共享内存**的，
 所以它必须能被所有进程按同一份内容解释。测试模块传的是一个
-`InjectionPointCondition` 结构（`src/test/modules/injection_points/injection_points.h:26-33`），
+`InjectionPointCondition` 结构（`src/test/modules/injection_points/injection_points.h:InjectionPointCondition`），
 里面记着「这个注入点允许在哪个 PID 上跑」。
 
 ### 3 「一个名字在一次运行里触发几次」
@@ -355,7 +355,7 @@ flowchart TB
 注入点的语义就是：代码路径每走到那个宏一次，就调用一次回调。
 回调被调用几次，完全取决于**代码路径走了几次**，以及**回调自己做了什么**。
 
-以测试模块提供的三种动作为例（`src/test/modules/injection_points/injection_points.c:350-357`）：
+以测试模块提供的三种动作为例（`src/test/modules/injection_points/injection_points.c:injection_points_attach`）：
 
 - `error` —— 抛一个 `elog(ERROR)`。第一次触发就终止当前事务，
   所以从效果上看「只触发一次」。
@@ -366,7 +366,7 @@ flowchart TB
 所以「一次运行里触发几次」的答案要分三段说：
 
 1. **命中次数 = 代码路径经过次数**。比如 `vacuum-index-cleanup-auto`
-   挂在 `vacuum.c:2221`，`VACUUM` 三个表就是三次。
+   挂在 `vacuum.c:vacuum_rel`，`VACUUM` 三个表就是三次。
 2. **每次命中都真的进回调**，除非回调自己抛错终止了当前执行。
 3. **回调抛错之后，后续命中还会不会发生**，取决于控制流是否回到那个点。
    `error` 动作抛的是 `ERROR`（事务级），会跳到错误恢复，
@@ -382,7 +382,7 @@ flowchart TB
 
 后果很直接：你在会话 A 里挂了一个注入点，会话 B 的 backend 只要执行到
 那段代码，同样会触发。内核里的注入点大多在「每条查询都会经过」的路径上
-（比如 `bind-portal-created` 挂在 `postgres.c:1760`，每条 SQL 绑定
+（比如 `bind-portal-created` 挂在 `postgres.c:exec_bind_message`，每条 SQL 绑定
 portal 时都会走到），一旦挂上，整个集群都受影响。
 
 这也是为什么测试模块要提供 `injection_points_set_local()`：
@@ -494,13 +494,13 @@ IsInjectionPointAttached(const char *name)
 ### 5 关键段里的注入点：先 LOAD，后 CACHED
 
 关键段（critical section）里禁止分配内存。`INJECTION_POINT` 会去
-`hash_create()` 建本地缓存（`injection_point.c:136-139`），
+`hash_create()` 建本地缓存（`injection_point.c:injection_point_cache_add`），
 也会 `dlopen` 共享库——两样都在关键段里禁止。
 
 所以内核的做法是：**在进入关键段之前先 LOAD，把回调准备好；
 关键段内部只用 CACHED**。
 
-提交路径就是标准例子。`src/backend/access/transam/xact.c:1351-1352`
+提交路径就是标准例子。`src/backend/access/transam/xact.c:RecordTransactionCommit`
 在进入关键段之前预载：
 
 ```c
@@ -526,8 +526,8 @@ IsInjectionPointAttached(const char *name)
 用来测试并发可见性。
 
 `multixact-create-from-members` 用的是同一套写法，
-见 `src/backend/access/transam/multixact.c:903-904` 与
-`src/backend/access/transam/multixact.c:920`。
+见 `src/backend/access/transam/multixact.c:MultiXactIdCreateFromMembers` 与
+`MultiXactIdCreateFromMembers()`。
 
 ### 6 三个宏的判定语义差别
 
@@ -535,7 +535,7 @@ IsInjectionPointAttached(const char *name)
 配对使用。它的意义是：**先问「挂没挂」，再决定要不要做那件会改变行为的
 事**。
 
-`src/backend/executor/nodeAgg.c:1491-1497` 是典型：
+`src/backend/executor/nodeAgg.c:build_hash_tables` 是典型：
 
 ```c
 // src/backend/executor/nodeAgg.c:1491-1497
@@ -557,7 +557,7 @@ IsInjectionPointAttached(const char *name)
 
 ## 5 编译开关：`--enable-injection-points`
 
-注入点**默认是关的**。开关在 `configure.ac:245-246`：
+注入点**默认是关的**。开关在 `configure.ac`：
 
 ```
 PGAC_ARG_BOOL(enable, injection-points, no, [enable injection points (for testing)],
@@ -565,14 +565,14 @@ PGAC_ARG_BOOL(enable, injection-points, no, [enable injection points (for testin
 ```
 
 `AC_DEFINE` 会往 `src/include/pg_config.h` 里写 `#define USE_INJECTION_POINTS 1`，
-模板位置在 `src/include/pg_config.h.in:696`。
+模板位置在 `src/include/pg_config.h.in`。
 
 打开它要付出两笔账：
 
 1. **多一个共享内存段**。`InjectionPointsCtl` 有 128 个槽位，
    每个槽位是 8 字节 generation + 64 + 128 + 128 + 1024 字节。
-   `InjectionPointShmemSize()`（`injection_point.c:232-243`）把它算进去，
-   最终由 `src/backend/storage/ipc/ipci.c:150` 并进共享内存总账。
+   `InjectionPointShmemSize()`（`injection_point.c:InjectionPointShmemSize`）把它算进去，
+   最终由 `src/backend/storage/ipc/ipci.c:CalculateShmemSize` 并进共享内存总账。
    约 169 KB 常驻共享内存。
 2. **二进制里多了钩子**。每个 `INJECTION_POINT` 宏的展开都带一次
    哈希查找，在热路径上不是免费的。
@@ -581,7 +581,7 @@ PGAC_ARG_BOOL(enable, injection-points, no, [enable injection points (for testin
 `INJECTION_POINT(name, arg)` 展开后 `arg` 也不会被求值。
 
 这里有一个容易被忽略的差别：**有些注入点整段被 `#ifdef` 包起来了**，
-比如 `vacuum.c:2219-2226`：
+比如 `vacuum.c:vacuum_rel`：
 
 ```c
 // src/backend/commands/vacuum.c:2219-2226
@@ -605,12 +605,12 @@ PGAC_ARG_BOOL(enable, injection-points, no, [enable injection points (for testin
 ### 7 挂载：InjectionPointAttach
 
 `InjectionPointAttach(name, library, function, private_data, private_data_size)`
-定义在 `src/backend/utils/misc/injection_point.c:272-354`。它做的检查有：
+定义在 `src/backend/utils/misc/injection_point.c:InjectionPointAttach`。它做的检查有：
 
 - 名字、库名、函数名长度（见 3 的表）；
 - 私有数据长度不超过 1024 字节；
-- **重名检查**（`injection_point.c:319-320`）；
-- 槽位数量检查（`injection_point.c:322-327`）。
+- **重名检查**（`injection_point.c:InjectionPointAttach`）；
+- 槽位数量检查。
 
 然后填字段、写屏障、递增 generation：
 
@@ -645,7 +645,7 @@ PGAC_ARG_BOOL(enable, injection-points, no, [enable injection points (for testin
 
 ### 8 卸载：InjectionPointDetach
 
-`InjectionPointDetach(name)` 在 `src/backend/utils/misc/injection_point.c:361-412`。
+`InjectionPointDetach(name)` 在 `src/backend/utils/misc/injection_point.c:InjectionPointDetach`。
 它不真的清空字段，只是**把 generation 再加一**，让槽位变成「空闲」：
 
 ```c
@@ -675,11 +675,11 @@ PGAC_ARG_BOOL(enable, injection-points, no, [enable injection points (for testin
 
 卸载之后，已经在别的进程里缓存了回调的那些 backend，
 会在下次命中时发现 generation 对不上，把本地缓存条目清掉
-（`injection_point.c:456-462`）。
+（`injection_point.c:InjectionPointCacheRefresh`）。
 
 `InjectionPointDetach` 的返回值是布尔：**找到并摘掉了返回 true，
 没找到返回 false**。测试模块的 `injection_points_detach()` 会把
-false 变成一个 ERROR（`injection_points.c:521-522`）。
+false 变成一个 ERROR（`injection_points.c:injection_points_detach`）。
 
 ## 7 触发入口：测试模块的 SQL 门面
 
@@ -750,9 +750,9 @@ injection_points_attach(PG_FUNCTION_ARGS)
 ```
 
 三个动作对应模块里的三个回调函数：`injection_error`
-（`injection_points.c:222-237`）、`injection_notice`
-（`injection_points.c:240-255`）、`injection_wait`
-（`injection_points.c:272-336`）。
+（`injection_points.c:injection_notice`）、`injection_notice`
+（`injection_points.c:injection_wait`）、`injection_wait`。
+
 
 ### 10 run：触发一次
 
@@ -780,7 +780,7 @@ injection_points_run(PG_FUNCTION_ARGS)
 
 注意 `arg` 的处理：它是**文本**，转成 C 字符串后传给回调的第三个参数。
 回调拿到的是 `void *arg`，实际类型是 `char *`。测试模块的回调按
-`char *argstr` 解释它（`injection_points.c:225`）。
+`char *argstr` 解释它（`injection_points.c:injection_error`）。
 
 ### 11 set_local：把注入点限定在一个进程里
 
@@ -814,10 +814,10 @@ injection_points_set_local(PG_FUNCTION_ARGS)
    `injection_point_local` 为真，就把 `condition.type` 设成
    `INJ_CONDITION_PID`、`condition.pid` 设成 `MyProcPid`，
    写进共享内存的 `private_data`。回调执行时先查这个条件
-   （`injection_points.c:227-228` 调 `injection_point_allowed`），
+   （`injection_points.c:injection_point_allowed` 调 `injection_point_allowed`），
    PID 不匹配就直接返回。
 2. **进程退出时自动摘掉**。`before_shmem_exit` 回调
-   `injection_points_cleanup`（`injection_points.c:200-218`）遍历本进程
+   `injection_points_cleanup`（`injection_points.c:injection_points_cleanup`）遍历本进程
    挂上的名字，逐个 `InjectionPointDetach`，并删掉统计条目。
 
 这就是「一个名字在集群里只对一个 backend 生效」的实现方式。
@@ -873,7 +873,7 @@ injection_wait(const char *name, const void *private_data, void *arg)
 `pg_stat_activity` 里能直接看到这个 backend 卡在哪个注入点上——
 这是注入点为数不多的「可观测」属性。
 
-等待槽位是 `INJ_MAX_WAIT`（8）个（`injection_points.c:40`），
+等待槽位是 `INJ_MAX_WAIT`（8）个（`injection_points.c:INJ_MAX_WAIT`），
 满了会报 `could not find free slot for wait of injection point`。
 
 ## 8 测试框架怎么用注入点
@@ -1045,7 +1045,7 @@ if ($ENV{enable_injection_points} ne 'yes')
 ```
 
 注意这里的顺序：**Attach 之后立刻 Load**。因为这两个注入点要用在
-关键段里（`src/backend/storage/aio/aio.c:538` 与 `src/backend/storage/aio/method_worker.c:536` 传的是
+关键段里（`src/backend/storage/aio/aio.c:pgaio_io_process_completion` 与 `src/backend/storage/aio/method_worker.c:IoWorkerMain` 传的是
 `ioh` 指针，且在 I/O 完成的关键路径上），必须提前把回调准备好。
 
 ## 9 内核里现存的注入点
@@ -1069,35 +1069,35 @@ if ($ENV{enable_injection_points} ne 'yes')
 
 | 注入点名字 | 位置 | 它卡在什么位置 | 典型用途 |
 | --- | --- | --- | --- |
-| `backend-initialize` | `src/backend/tcop/backend_startup.c:252` | backend 启动流程里，`InitPostgres` 之后 | 测启动早期的初始化顺序 |
-| `backend-initialize-v2-error` | `src/backend/tcop/backend_startup.c:253` | 紧接上一行，用 `IS_INJECTION_POINT_ATTACHED` 判定 | 构造启动期报错 |
-| `init-pre-auth` | `src/backend/utils/init/postinit.c:743` | 认证之前的初始化 | 测「未认证时能做什么」 |
-| `backend-ssl-startup` | `src/backend/libpq/be-secure.c:134` | SSL 握手 | 构造 SSL 失败 |
-| `backend-gssapi-startup` | `src/backend/libpq/be-secure-gssapi.c:510` | GSSAPI 握手 | 构造 GSSAPI 失败 |
-| `bind-portal-created` | `src/backend/tcop/postgres.c:1760` | portal 建好、查询内容还没拷进去 | 观察 portal 生命周期 |
-| `bind-portal-defined` | `src/backend/tcop/postgres.c:2035` | `PortalDefineQuery` 之后 | 观察已定义的 portal |
-| `transaction-end-process-inval` | `src/backend/utils/cache/inval.c:1210` | 事务结束处理失效消息时 | 构造失效消息风暴 |
-| `commit-before-clog-update` | `src/backend/access/transam/xact.c:1352` / `1512` | COMMIT 记录已落盘、CLOG 还没更新 | 造出「已提交但不可见」的窗口 |
-| `transaction-abort-after-clog` | `src/backend/access/transam/xact.c:1891` | 回滚路径上 CLOG 更新之后 | 观察回滚后的可见性 |
-| `multixact-create-from-members` | `src/backend/access/transam/multixact.c:904` / `920` | 多成员 multixact 分配前后 | 造 multixact 相关竞争 |
-| `checkpoint-before-old-wal-removal` | `src/backend/access/transam/xlog.c:7347` | checkpoint 删旧 WAL 之前 | 卡住 checkpoint 观察复制槽影响 |
-| `create-restart-point` | `src/backend/access/transam/xlog.c:7733` | 创建 restart point 时 | 测 restart point 行为 |
-| `vacuum-index-cleanup-auto` | `src/backend/commands/vacuum.c:2221` | VACUUM 判断 index_cleanup 取值时 | 观察 VACUUM 走哪个分支 |
-| `vacuum-truncate-auto` | `src/backend/commands/vacuum.c:2260` | VACUUM 判断 truncate 取值时 | 同上 |
-| `heap-update-before-pin` | `src/backend/access/heap/heapam.c:3427` | UPDATE 钉住元组之前 | 制造行锁竞争窗口 |
-| `heap-lock_updated_tuple` | `src/backend/access/heap/heapam.c:6322` | 加行锁时 | 同上 |
-| `inplace-before-pin` | `src/backend/access/index/genam.c:854` | VACUUM 原地更新钉住元组之前 | 测 VACUUM 与并发的交互 |
-| `hash-aggregate-enter-spill-mode` | `src/backend/executor/nodeAgg.c:1913` | 哈希聚合进入落盘模式时 | 构造哈希表溢出 |
-| `hash-aggregate-oversize-table` | `src/backend/executor/nodeAgg.c:1492` / `1495` | 哈希表桶数决策处 | 强制构造超大哈希表 |
-| `hash-aggregate-spill-1000` | `src/backend/executor/nodeAgg.c:1882` / `1885` | 落盘批次计数到 1000 时 | 测批处理边界 |
-| `gin-finish-incomplete-split` | `src/backend/access/gin/ginbtree.c:781` | GIN 索引分裂中途 | 制造 GIN 损坏场景 |
-| `hash-finish-incomplete-split` | `src/backend/access/hash/hashpage.c:1461` | 哈希索引分裂中途 | 同上 |
-| `reindex-conc-index-built` | `src/backend/commands/indexcmds.c:4201` | 并发重建索引建完之后 | 测 REINDEX CONCURRENTLY 的窗口 |
-| `apply-update-before-open-indices` | `src/backend/replication/logical/worker.c:2699` | 逻辑复制 apply 更新前 | 造 apply 与 DDL 的冲突 |
-| `autovacuum-worker-start` | `src/backend/postmaster/autovacuum.c:1921` | autovacuum worker 起来时 | 观察自动 vacuum 启动时机 |
-| `skip-log-running-xacts` | `src/backend/storage/ipc/standby.c:1292` | 热备跳过 running-xacts 日志的判定处 | 控制热备日志行为 |
-| `slot-timeout-inval` | `src/backend/replication/slot.c:1804` | 复制槽超时失效判定处 | 构造槽失效 |
-| `idle-session-timeout` | `src/backend/tcop/postgres.c:3514` | 会话空闲超时触发处 | 构造超时路径 |
+| `backend-initialize` | `src/backend/tcop/backend_startup.c:BackendInitialize` | backend 启动流程里，`InitPostgres` 之后 | 测启动早期的初始化顺序 |
+| `backend-initialize-v2-error` | 同上 | 紧接上一行，用 `IS_INJECTION_POINT_ATTACHED` 判定 | 构造启动期报错 |
+| `init-pre-auth` | `src/backend/utils/init/postinit.c:InitPostgres` | 认证之前的初始化 | 测「未认证时能做什么」 |
+| `backend-ssl-startup` | `src/backend/libpq/be-secure.c:secure_open_server` | SSL 握手 | 构造 SSL 失败 |
+| `backend-gssapi-startup` | `src/backend/libpq/be-secure-gssapi.c:secure_open_gssapi` | GSSAPI 握手 | 构造 GSSAPI 失败 |
+| `bind-portal-created` | `src/backend/tcop/postgres.c:exec_bind_message` | portal 建好、查询内容还没拷进去 | 观察 portal 生命周期 |
+| `bind-portal-defined` | 同上 | `PortalDefineQuery` 之后 | 观察已定义的 portal |
+| `transaction-end-process-inval` | `src/backend/utils/cache/inval.c:AtEOXact_Inval` | 事务结束处理失效消息时 | 构造失效消息风暴 |
+| `commit-before-clog-update` | `src/backend/access/transam/xact.c:RecordTransactionCommit` | COMMIT 记录已落盘、CLOG 还没更新 | 造出「已提交但不可见」的窗口 |
+| `transaction-abort-after-clog` | `src/backend/access/transam/xact.c:RecordTransactionAbort` | 回滚路径上 CLOG 更新之后 | 观察回滚后的可见性 |
+| `multixact-create-from-members` | `src/backend/access/transam/multixact.c:MultiXactIdCreateFromMembers` | 多成员 multixact 分配前后 | 造 multixact 相关竞争 |
+| `checkpoint-before-old-wal-removal` | `src/backend/access/transam/xlog.c:CreateCheckPoint` | checkpoint 删旧 WAL 之前 | 卡住 checkpoint 观察复制槽影响 |
+| `create-restart-point` | `src/backend/access/transam/xlog.c:CreateRestartPoint` | 创建 restart point 时 | 测 restart point 行为 |
+| `vacuum-index-cleanup-auto` | `src/backend/commands/vacuum.c:vacuum` | VACUUM 判断 index_cleanup 取值时 | 观察 VACUUM 走哪个分支 |
+| `vacuum-truncate-auto` | 同上 | VACUUM 判断 truncate 取值时 | 同上 |
+| `heap-update-before-pin` | `src/backend/access/heap/heapam.c:heap_update` | UPDATE 钉住元组之前 | 制造行锁竞争窗口 |
+| `heap-lock_updated_tuple` | `src/backend/access/heap/heapam.c:heap_lock_updated_tuple` | 加行锁时 | 同上 |
+| `inplace-before-pin` | `src/backend/access/index/genam.c:systable_inplace_update_begin` | VACUUM 原地更新钉住元组之前 | 测 VACUUM 与并发的交互 |
+| `hash-aggregate-enter-spill-mode` | `src/backend/executor/nodeAgg.c:hash_agg_enter_spill_mode` | 哈希聚合进入落盘模式时 | 构造哈希表溢出 |
+| `hash-aggregate-oversize-table` | `src/backend/executor/nodeAgg.c:build_hash_tables` | 哈希表桶数决策处 | 强制构造超大哈希表 |
+| `hash-aggregate-spill-1000` | `src/backend/executor/nodeAgg.c:hash_agg_check_limits` | 落盘批次计数到 1000 时 | 测批处理边界 |
+| `gin-finish-incomplete-split` | `src/backend/access/gin/ginbtree.c:ginFinishOldSplit` | GIN 索引分裂中途 | 制造 GIN 损坏场景 |
+| `hash-finish-incomplete-split` | `src/backend/access/hash/hashpage.c:_hash_finish_split` | 哈希索引分裂中途 | 同上 |
+| `reindex-conc-index-built` | `src/backend/commands/indexcmds.c:ReindexRelationConcurrently` | 并发重建索引建完之后 | 测 REINDEX CONCURRENTLY 的窗口 |
+| `apply-update-before-open-indices` | `src/backend/replication/logical/worker.c:apply_handle_update_internal` | 逻辑复制 apply 更新前 | 造 apply 与 DDL 的冲突 |
+| `autovacuum-worker-start` | `src/backend/postmaster/autovacuum.c:do_autovacuum` | autovacuum worker 起来时 | 观察自动 vacuum 启动时机 |
+| `skip-log-running-xacts` | `src/backend/storage/ipc/standby.c:LogStandbySnapshot` | 热备跳过 running-xacts 日志的判定处 | 控制热备日志行为 |
+| `slot-timeout-inval` | `src/backend/replication/slot.c:DetermineSlotInvalidationCause` | 复制槽超时失效判定处 | 构造槽失效 |
+| `idle-session-timeout` | `src/backend/tcop/postgres.c:ProcessInterrupts` | 会话空闲超时触发处 | 构造超时路径 |
 
 从这张表能看出内核埋点的偏好：**埋点集中在「两方交汇」的边界上**——
 提交与可见性、checkpoint 与 WAL 保留、VACUUM 与并发 DML、
@@ -1111,7 +1111,7 @@ if ($ENV{enable_injection_points} ne 'yes')
 这三个 GUC 的作用是把节点树抄一份到日志。
 
 它们是**普通发行版就有的 GUC**，不是 debug 编译才有的。
-定义在 `src/backend/utils/misc/guc_tables.c:1406-1432`：
+定义在 `src/backend/utils/misc/guc_tables.c:ConfigureNamesBool`：
 
 ```c
 // src/backend/utils/misc/guc_tables.c:1406-1414
@@ -1127,7 +1127,7 @@ if ($ENV{enable_injection_points} ne 'yes')
 ```
 
 三个 GUC 的上下文都是 `PGC_USERSET`——**任何用户都能在自己的会话里
-打开**。变量声明在 `src/include/utils/guc.h:247-251`。
+打开**。变量声明在 `src/include/utils/guc.h:Debug_print_plan`。
 
 真正打印的地方有三处，都在 `src/backend/tcop/postgres.c`：
 
@@ -1153,12 +1153,12 @@ if ($ENV{enable_injection_points} ne 'yes')
 
 三处的位置分别是：
 
-- `pg_rewrite_query()` 入口（`postgres.c:799`）——**重写之前**的原始解析树；
-- 同一个函数返回前（`postgres.c:870`）——**重写之后**的查询树；
-- `pg_plan_queries()` 里单条语句规划完（`postgres.c:954`）——计划树。
+- `pg_rewrite_query()` 入口（`postgres.c:pg_rewrite_query`）——**重写之前**的原始解析树；
+- 同一个函数返回前——**重写之后**的查询树；
+- `pg_plan_queries()` 里单条语句规划完（`postgres.c:pg_plan_queries`）——计划树。
 
 打印的活儿由 `elog_node_display()` 干，实现在
-`src/backend/nodes/print.c:67-87`：
+`src/backend/nodes/print.c:elog_node_display`：
 
 ```c
 // src/backend/nodes/print.c:67-87
@@ -1190,13 +1190,13 @@ elog_node_display(int lev, const char *title, const void *obj, bool pretty)
 每个表达式都带着它在源文件里的行号——这对付「这个表达式是谁生成的」
 特别有用。
 
-`debug_pretty_print`（`guc_tables.c:1434`）控制要不要缩进美化，
+`debug_pretty_print`（`guc_tables.c:ConfigureNamesBool`）控制要不要缩进美化，
 默认是 `true`。
 
 ### 19 命令行开关 `-d N`
 
 这三个 GUC 还能从命令行打开。`postgres -d N` 走
-`set_debug_options()`（`src/backend/tcop/postgres.c:3687-3713`）：
+`set_debug_options()`（`src/backend/tcop/postgres.c:set_debug_options`）：
 
 ```c
 // src/backend/tcop/postgres.c:3687-3712
@@ -1229,7 +1229,7 @@ set_debug_options(int debug_flag, GucContext context, GucSource source)
 ```
 
 `-d 3` 开解析树，`-d 4` 再加计划，`-d 5` 再加重写后的树。
-调这个函数的地方是 `src/backend/tcop/postgres.c:3900`。
+调这个函数的地方是 `src/backend/tcop/postgres.c:process_postgres_switches`。
 
 ### 20 哪些是 debug 编译才有的
 
@@ -1238,9 +1238,9 @@ set_debug_options(int debug_flag, GucContext context, GucSource source)
 - `debug_print_parse` / `debug_print_plan` / `debug_print_rewritten`
   / `debug_pretty_print` —— **正式版就有**，不需要 `--enable-cassert`。
 - `debug_copy_parse_plan_trees` —— 这个在
-  `src/include/utils/guc.h:253` 的 `#ifdef DEBUG_NODE_TESTS_ENABLED`
+  `src/include/utils/guc.h` 的 `#ifdef DEBUG_NODE_TESTS_ENABLED`
   里面。`DEBUG_NODE_TESTS_ENABLED` 由
-  `src/include/pg_config_manual.h:332-333` 定义——只有在
+  `src/include/pg_config_manual.h:DEBUG_NODE_TESTS_ENABLED` 定义——只有在
   `USE_ASSERT_CHECKING`（也就是 `--enable-cassert`）打开时才自动启用。
 
 所以「`debug_print_*` 只在 debug 编译下有效」这句话是错的。
@@ -1252,11 +1252,11 @@ set_debug_options(int debug_flag, GucContext context, GucSource source)
 同一个位置上还有一组统计开关，同样是「只读 + 打日志」的路子：
 
 - `log_parser_stats` —— 解析阶段结束时打一次 `ShowUsage("PARSER STATISTICS")`
-  （`postgres.c:616`）；
-- `log_planner_stats` —— 规划阶段打一次（`postgres.c:904`）；
-- `log_statement_stats` —— 整条语句打一次（`postgres.c:1377`）。
+  （`postgres.c:pg_parse_query`）；
+- `log_planner_stats` —— 规划阶段打一次（`postgres.c:pg_plan_query`）；
+- `log_statement_stats` —— 整条语句打一次（`postgres.c:exec_simple_query`）。
 
-`ShowUsage()` 的实现就在 `src/backend/tcop/postgres.c:5067`，
+`ShowUsage()` 的实现就在 `src/backend/tcop/postgres.c:ShowUsage`，
 它读的是进程自己的 `getrusage()` 计数——和《性能剖析：把一条慢查询拆到函数一级》讲的
 `EXPLAIN ANALYZE` 计时器是两套东西。
 
@@ -1273,9 +1273,9 @@ set_debug_options(int debug_flag, GucContext context, GucSource source)
 
 实现分成两半：
 
-- `PutMemoryContextsStatsTupleStore()`（`src/backend/utils/adt/mcxtfuncs.c:69-176`）
+- `PutMemoryContextsStatsTupleStore()`（`src/backend/utils/adt/mcxtfuncs.c:PutMemoryContextsStatsTupleStore`）
   负责把一个上下文转成一行；
-- `pg_get_backend_memory_contexts()`（`src/backend/utils/adt/mcxtfuncs.c:182-248`）
+- `pg_get_backend_memory_contexts()`（`src/backend/utils/adt/mcxtfuncs.c:pg_get_backend_memory_contexts`）
   负责遍历整棵树。
 
 遍历是**非递归**的，注释里写明了理由：
@@ -1297,7 +1297,7 @@ set_debug_options(int debug_flag, GucContext context, GucSource source)
 非递归遍历的另一个理由是避免深树把 C 栈打爆——内存上下文的深度
 在极端情况下可以相当可观。
 
-它对外暴露成一个视图。`src/backend/catalog/system_views.sql:669-675`：
+它对外暴露成一个视图。`src/backend/catalog/system_views.sql:pg_get_backend_memory_contexts`：
 
 ```sql
 -- src/backend/catalog/system_views.sql:669-675
@@ -1346,9 +1346,9 @@ pg_log_backend_memory_contexts(PG_FUNCTION_ARGS)
 信号的处理分两跳：
 
 1. `PROCSIG_LOG_MEMORY_CONTEXT` 这个原因码定义在
-   `src/include/storage/procsignal.h:37`；
+   `src/include/storage/procsignal.h:PROCSIG_LOG_MEMORY_CONTEXT`；
 2. 目标进程在 `CHECK_FOR_INTERRUPTS()` 里检查到它，
-   由 `src/backend/storage/ipc/procsignal.c:700-701` 转给
+   由 `src/backend/storage/ipc/procsignal.c:procsignal_sigusr1_handler` 转给
    `HandleLogMemoryContextInterrupt()`。
 
 ```c
@@ -1358,16 +1358,16 @@ pg_log_backend_memory_contexts(PG_FUNCTION_ARGS)
 ```
 
 `HandleLogMemoryContextInterrupt()` 在
-`src/backend/utils/mmgr/mcxt.c:1282` 定义，它只是置一个标志位；
+`src/backend/utils/mmgr/mcxt.c:HandleLogMemoryContextInterrupt` 定义，它只是置一个标志位；
 真正干活的是 `ProcessLogMemoryContextInterrupt()`
-（`src/backend/utils/mmgr/mcxt.c:1299`），后者做三件事：
+（`src/backend/utils/mmgr/mcxt.c:ProcessLogMemoryContextInterrupt`），后者做三件事：
 
-- 检查 `LogMemoryContextInProgress`，防止递归（`mcxt.c:1309-1311`）；
-- 用 `LOG_SERVER_ONLY` 报一条日志，避免把内容发给客户端（`mcxt.c:1317-1321`）；
+- 检查 `LogMemoryContextInProgress`，防止递归（`mcxt.c:ProcessLogMemoryContextInterrupt`）；
+- 用 `LOG_SERVER_ONLY` 报一条日志，避免把内容发给客户端；
 - 调 `MemoryContextStatsDetail(TopMemoryContext, 100, 100, false)`。
 
 最后那个 `100, 100` 是**深度限制和每个父节点的子节点数上限**。
-理由写在 `mcxt.c:1324-1331`：
+理由写在 `mcxt.c:ProcessLogMemoryContextInterrupt`：
 
 ```c
 // src/backend/utils/mmgr/mcxt.c:1324-1335
@@ -1385,12 +1385,12 @@ pg_log_backend_memory_contexts(PG_FUNCTION_ARGS)
 		 */
 ```
 
-这个函数是**超级用户专属**。理由写在 `mcxtfuncs.c:252-258`：
+这个函数是**超级用户专属**。理由写在 `mcxtfuncs.c`：
 允许任何用户无限制地触发，会造成日志洪水，构成拒绝服务。
 
 ### 24 MemoryContextStats()：C 层的直接转储
 
-`MemoryContextStats(context)` 在 `src/backend/utils/mmgr/mcxt.c:820-824`：
+`MemoryContextStats(context)` 在 `src/backend/utils/mmgr/mcxt.c:MemoryContextStats`：
 
 ```c
 // src/backend/utils/mmgr/mcxt.c:819-824
@@ -1414,7 +1414,7 @@ MemoryContextStats(MemoryContext context)
 ### 25 内存分配失败时自动转储
 
 还有一条自动路径：内存分配失败时，内核会先把内存上下文树打出来，
-再报 OOM。`src/backend/utils/mmgr/mcxt.c:1157-1167`：
+再报 OOM。`src/backend/utils/mmgr/mcxt.c:MemoryContextAllocationFailure`：
 
 ```c
 // src/backend/utils/mmgr/mcxt.c:1156-1170
@@ -1509,39 +1509,39 @@ flowchart LR
 
 | 现象 | 根因 | 定位点 | 处理方向 |
 | --- | --- | --- | --- |
-| 挂了注入点，代码完全没反应 | 构建时没开 `--enable-injection-points` | `configure.ac:245-246`、`injection_point.h:17` | 重新编译 |
-| `INJECTION_POINT` 宏在二进制里消失了 | 未开宏时展开成 `((void) name)` | `injection_point.h:23-26` | 这是设计如此，不是 bug |
-| 名字写错，注入点静默不触发 | `InjectionPointRun` 拿到 NULL 就直接返回，不报错 | `injection_point.c:551-552` | 先用 `IS_INJECTION_POINT_ATTACHED` 验一次 |
-| 名字拼错但 attach 成功 | 名字空间是自由的，拼错不会报错 | `injection_point.c:333-334` | 挂完立刻验证命中 |
-| 挂载时报 `already defined` | 集群级全局名字空间，重名冲突 | `injection_point.c:319-320` | 换前缀，或先 detach |
-| 挂载报 `too many injection points` | 共享内存只有 128 个槽位 | `injection_point.c:74`、`injection_point.c:324-325` | 清理不再用的注入点 |
-| 首次命中报 `could not find library` | 库文件不在 `pkglib_path` 下 | `injection_point.c:185-187` | 确认 `shared_preload_libraries` 与安装路径 |
-| 首次命中报 `could not find function` | 库在，但里面没有那个符号 | `injection_point.c:192-194` | 确认符号导出（`PGDLLEXPORT`） |
-| 关键段里注入点不触发 | `INJECTION_POINT` 在关键段会分配内存 | `injection_point.c:550`、`injection_point.c:136-139` | 改用 `INJECTION_POINT_CACHED`，并提前 `LOAD` |
-| `INJECTION_POINT_CACHED` 永远静默 | 本地缓存里没有，得先 `LOAD` | `injection_point.c:567-569` | 关键段前调 `INJECTION_POINT_LOAD` |
-| 挂上了但别的 backend 不触发 | 回调的 PID 条件不匹配 | `injection_points.c:184-187` | 确认调用过 `injection_points_set_local()` |
-| 别的 backend 也触发了 | 注入点是集群级的 | `injection_point.c:249-256` | 用 `set_local()` 限定到本进程 |
-| `wait` 报 `could not find free slot` | 等待槽位只有 8 个 | `injection_points.c:40`、`injection_points.c:310-312` | 减少并发等待的注入点 |
-| `wakeup` 报 `could not find injection point` | 名字没在等待槽位里 | `injection_points.c:472-476` | 先确认对方进了 wait |
-| 进程退出后注入点还在 | 非 local 挂载不会自动清理 | `injection_points.c:200-218` | 显式 detach，或改用 `set_local()` |
-| 注入点改变执行路径，性能数据失真 | 挂上之后内核走了不同的分支 | `nodeAgg.c:1492-1496` | 性能测量不要带注入点 |
-| 测并发时另一个会话被误伤 | 注入点是集群级的 | `injection_point.c:302` | `set_local()` + `before_shmem_exit` 清理 |
-| `debug_print_parse` 开关没效果 | 忘了它要 `PGC_USERSET` 级别或被 reset | `guc_tables.c:1407` | `SET debug_print_parse = on` |
-| `debug_print_*` 打出来的树没有位置 | 打印走的是 `nodeToStringWithLocations` | `print.c:77` | 检查 `debug_pretty_print` 与输出版本 |
-| 找不到 `debug_print_utility` | REL_18_7 没有这个 GUC | `guc_tables.c:1406-1432` | 通用语句用 `log_statement` |
-| 找不到 `pg_log_memory_contexts()` | 这个函数名不存在 | `pg_proc.dat:8571-8573` | 用 `pg_log_backend_memory_contexts(pid)` |
-| 找不到 `pg_log_backend_memory_contexts` 在 pgstatfuncs.c | 它在 `mcxtfuncs.c` 里 | `mcxtfuncs.c:264` | 路径是 `src/backend/utils/adt/mcxtfuncs.c` |
-| `pg_backend_memory_contexts` 视图查不到 | 需要 `pg_read_all_stats` 角色 | `system_views.sql:672-675` | 授权或换超级用户 |
-| 内存上下文日志里只有前 100 个子节点 | 转储有深度与宽度上限 | `mcxt.c:1324-1331` | 用 `MemoryContextStatsDetail` 自己控制参数 |
-| 内存上下文日志把磁盘写满了 | 同上，限制就是为了防这个 | `mcxt.c:1324-1328` | 先确认没有失控的上下文 |
-| `pg_stat_activity` 里看不到注入点等待 | 自定义等待事件名不常规 | `injection_points.c:292` | 按注入点名字找 |
+| 挂了注入点，代码完全没反应 | 构建时没开 `--enable-injection-points` | `configure.ac`、`injection_point.h:INJECTION_POINT_LOAD` | 重新编译 |
+| `INJECTION_POINT` 宏在二进制里消失了 | 未开宏时展开成 `((void) name)` | 同上 | 这是设计如此，不是 bug |
+| 名字写错，注入点静默不触发 | `InjectionPointRun` 拿到 NULL 就直接返回，不报错 | `injection_point.c:InjectionPointRun` | 先用 `IS_INJECTION_POINT_ATTACHED` 验一次 |
+| 名字拼错但 attach 成功 | 名字空间是自由的，拼错不会报错 | `injection_point.c:InjectionPointAttach` | 挂完立刻验证命中 |
+| 挂载时报 `already defined` | 集群级全局名字空间，重名冲突 | 同上 | 换前缀，或先 detach |
+| 挂载报 `too many injection points` | 共享内存只有 128 个槽位 | `injection_point.c:MAX_INJECTION_POINTS`、`InjectionPointAttach` | 清理不再用的注入点 |
+| 首次命中报 `could not find library` | 库文件不在 `pkglib_path` 下 | `injection_point.c:injection_point_cache_load` | 确认 `shared_preload_libraries` 与安装路径 |
+| 首次命中报 `could not find function` | 库在，但里面没有那个符号 | 同上 | 确认符号导出（`PGDLLEXPORT`） |
+| 关键段里注入点不触发 | `INJECTION_POINT` 在关键段会分配内存 | `InjectionPointRun`、`injection_point.c:injection_point_cache_add` | 改用 `INJECTION_POINT_CACHED`，并提前 `LOAD` |
+| `INJECTION_POINT_CACHED` 永远静默 | 本地缓存里没有，得先 `LOAD` | `injection_point.c:InjectionPointCached` | 关键段前调 `INJECTION_POINT_LOAD` |
+| 挂上了但别的 backend 不触发 | 回调的 PID 条件不匹配 | `injection_points.c:injection_points_set_local` | 确认调用过 `injection_points_set_local()` |
+| 别的 backend 也触发了 | 注入点是集群级的 | `injection_point.c:InjectionPointShmemInit` | 用 `set_local()` 限定到本进程 |
+| `wait` 报 `could not find free slot` | 等待槽位只有 8 个 | `injection_points.c:INJ_MAX_WAIT`、`injection_points.c:injection_wait` | 减少并发等待的注入点 |
+| `wakeup` 报 `could not find injection point` | 名字没在等待槽位里 | `injection_points.c:injection_points_wakeup` | 先确认对方进了 wait |
+| 进程退出后注入点还在 | 非 local 挂载不会自动清理 | `injection_points.c:injection_points_cleanup` | 显式 detach，或改用 `set_local()` |
+| 注入点改变执行路径，性能数据失真 | 挂上之后内核走了不同的分支 | `nodeAgg.c:build_hash_tables` | 性能测量不要带注入点 |
+| 测并发时另一个会话被误伤 | 注入点是集群级的 | `InjectionPointAttach` | `set_local()` + `before_shmem_exit` 清理 |
+| `debug_print_parse` 开关没效果 | 忘了它要 `PGC_USERSET` 级别或被 reset | `guc_tables.c:ConfigureNamesBool` | `SET debug_print_parse = on` |
+| `debug_print_*` 打出来的树没有位置 | 打印走的是 `nodeToStringWithLocations` | `print.c` | 检查 `debug_pretty_print` 与输出版本 |
+| 找不到 `debug_print_utility` | REL_18_7 没有这个 GUC | `ConfigureNamesBool` | 通用语句用 `log_statement` |
+| 找不到 `pg_log_memory_contexts()` | 这个函数名不存在 | `pg_proc.dat` | 用 `pg_log_backend_memory_contexts(pid)` |
+| 找不到 `pg_log_backend_memory_contexts` 在 pgstatfuncs.c | 它在 `mcxtfuncs.c` 里 | `mcxtfuncs.c:pg_log_backend_memory_contexts` | 路径是 `src/backend/utils/adt/mcxtfuncs.c` |
+| `pg_backend_memory_contexts` 视图查不到 | 需要 `pg_read_all_stats` 角色 | `system_views.sql` | 授权或换超级用户 |
+| 内存上下文日志里只有前 100 个子节点 | 转储有深度与宽度上限 | `mcxt.c:ProcessLogMemoryContextInterrupt` | 用 `MemoryContextStatsDetail` 自己控制参数 |
+| 内存上下文日志把磁盘写满了 | 同上，限制就是为了防这个 | 同上 | 先确认没有失控的上下文 |
+| `pg_stat_activity` 里看不到注入点等待 | 自定义等待事件名不常规 | `injection_wait` | 按注入点名字找 |
 
 ## 14 常见误区
 
 **误区一：「注入点就是个 `if (debug) elog(...)`」。**
 不是。注入点的回调是从**共享库里动态加载**的任意 C 函数，
 由 `load_external_function()` 在运行时 `dlopen` 进来
-（`injection_point.c:189-190`）。这意味着回调可以做任何事——
+（`injection_point.c:injection_point_cache_load`）。这意味着回调可以做任何事——
 执行 SQL、抛错、挂住、甚至改内核状态。
 
 **误区二：「`InjectionPointAllocate` 返回 NULL 就该跳过」。**
@@ -1549,44 +1549,44 @@ REL_18_7 里没有 `InjectionPointAllocate` 这个函数。
 这一版的 API 是 `InjectionPointAttach` / `InjectionPointDetach`，
 挂载失败会 `elog(ERROR)`，不会返回 NULL。
 真正会「拿到 NULL 然后什么都不做」的是**读**路径：
-`InjectionPointRun` 查不到名字就静默返回（`injection_point.c:551-552`）。
+`InjectionPointRun` 查不到名字就静默返回（`injection_point.c:InjectionPointRun`）。
 
 **误区三：「`INJECTION_POINT` 和 `INJECTION_POINT_CACHED` 是一回事」。**
 差别在**能不能分配内存**。`RUN` 可能建哈希表、可能 `dlopen`；
 `CACHED` 只查本地哈希表。在关键段里只有 `CACHED` 是合法的。
 内核里 `commit-before-clog-update` 的两处用法就是标准范式
-（`xact.c:1352` + `xact.c:1512`）。
+（`RecordTransactionCommit()` + `xact.c:RecordTransactionCommit`）。
 
 **误区四：「注入点只在我这个会话里有效」。**
 共享内存挂载是集群级的。除非用了
-`injection_points_set_local()`（`injection_points.c:492-509`），
+`injection_points_set_local()`（`injection_points.c:injection_points_set_local`），
 否则任何 backend 走到那段代码都会触发你的回调。
 
 **误区五：「`IS_INJECTION_POINT_ATTACHED` 和 `INJECTION_POINT_CACHED` 差不多」。**
 前者回答「挂没挂」，后者是「执行回调」。
 `IS_INJECTION_POINT_ATTACHED` 内部也走 `InjectionPointCacheRefresh`，
-所以它**会分配内存**（`injection_point.c:582`），
+所以它**会分配内存**（`injection_point.c:IsInjectionPointAttached`），
 不能放在关键段里——关键段里只能用 `IS` 之外的东西做判断，
 或者把判断提前到关键段之前。
 
 **误区六：「触发次数可以用 GUC 控制」。**
 内核里没有这样的 GUC。触发次数 = 代码路径经过次数 × 回调行为。
-模块的 `injection_points.stats` GUC（`injection_points.c:547`）
+模块的 `injection_points.stats` GUC（`injection_points.c:_PG_init`）
 控制的是**统计开关**，不是触发开关。
 
 **误区七：「`debug_print_*` 是 debug 编译才有的」。**
 不是。它们的上下文是 `PGC_USERSET`，正式发行版就能开
-（`guc_tables.c:1407`、`1416`、`1425`）。
+（`ConfigureNamesBool`、`ConfigureNamesBool`、`guc_tables.c:ConfigureNamesBool`）。
 需要 `--enable-cassert` 的只有 `debug_copy_parse_plan_trees`
-这一组（`guc.h:253`、`pg_config_manual.h:332-333`）。
+这一组（`guc.h`、`pg_config_manual.h:DEBUG_NODE_TESTS_ENABLED`）。
 
 **误区八：「内存上下文转储能看清一切」。**
 它有硬上限：深度 100、每个父节点 100 个子节点
-（`mcxt.c:820-823`、`mcxt.c:1324-1331`）。
+（`mcxt.c:MemoryContextStats`、`mcxt.c:ProcessLogMemoryContextInterrupt`）。
 在一个有上万个兄弟上下文的进程里，转储会漏掉大半。
 
 **误区九：「用注入点测出来的性能可以代表生产」。**
-不能。注入点改变了控制流，`nodeAgg.c:1492-1496` 那种用法甚至会
+不能。注入点改变了控制流，`nodeAgg.c:build_hash_tables` 那种用法甚至会
 改变内核走哪条分支。带注入点的耗时数据只能用于**对比**
 （有注入点 vs 无注入点的行为差异），不能当作生产基线。
 
@@ -1599,7 +1599,7 @@ REL_18_7 里没有 `InjectionPointAllocate` 这个函数。
 
 - **在生产构建上开 `USE_INJECTION_POINTS`**。它多占约 169 KB 共享内存，
   在每个热路径上加一次哈希查找，而且**改变了源码的控制流形状**
-  （`vacuum.c:2219-2226` 那类 `#ifdef` 整段消失或出现）。
+  （`vacuum.c:vacuum_rel` 那类 `#ifdef` 整段消失或出现）。
   它的定位是测试设施，不是生产开关。
 - **把注入点当 profiling 手段**。它回答不了「慢在哪」，
   只能回答「在这里强行做 X 会怎样」。要量时间用《性能剖析：把一条慢查询拆到函数一级》的手段。
@@ -1626,115 +1626,115 @@ REL_18_7 里没有 `InjectionPointAllocate` 这个函数。
 
 | 主题 | 文件:行 | 说明 |
 | --- | --- | --- |
-| 宏定义 | `src/include/utils/injection_point.h:14-27` | 四个宏的两套展开 |
-| 回调函数类型 | `src/include/utils/injection_point.h:32-34` | `InjectionPointCallback` |
-| 槽位结构 | `src/backend/utils/misc/injection_point.c:41-72` | `InjectionPointEntry` |
-| generation 协议说明 | `src/backend/utils/misc/injection_point.c:43-60` | 读写两侧的规则 |
-| 数组上限 | `src/backend/utils/misc/injection_point.c:74` | `MAX_INJECTION_POINTS 128` |
-| 控制结构 | `src/backend/utils/misc/injection_point.c:83-89` | `InjectionPointsCtl` |
-| 字段尺寸宏 | `src/backend/utils/misc/injection_point.c:34-38` | 名字/库/函数/私有数据上限 |
-| 共享内存大小 | `src/backend/utils/misc/injection_point.c:232-243` | `InjectionPointShmemSize` |
-| 共享内存初始化 | `src/backend/utils/misc/injection_point.c:248-267` | `InjectionPointShmemInit` |
-| 共享内存并入总账 | `src/backend/storage/ipc/ipci.c:150` | `CreateShmemIntervals` 一侧 |
-| 共享内存初始化调用点 | `src/backend/storage/ipc/ipci.c:346` | postmaster 启动路径 |
-| 挂载 | `src/backend/utils/misc/injection_point.c:272-354` | `InjectionPointAttach` |
-| 重名检查 | `src/backend/utils/misc/injection_point.c:319-320` | `already defined` |
-| 槽位耗尽检查 | `src/backend/utils/misc/injection_point.c:322-327` | `too many injection points` |
-| 写屏障与 generation | `src/backend/utils/misc/injection_point.c:343-344` | 写侧协议 |
-| 卸载 | `src/backend/utils/misc/injection_point.c:361-412` | `InjectionPointDetach` |
-| 卸载使槽位失效 | `src/backend/utils/misc/injection_point.c:386` | generation 加一 |
-| 缓存刷新 | `src/backend/utils/misc/injection_point.c:421-521` | `InjectionPointCacheRefresh` |
-| 缓存命中判定 | `src/backend/utils/misc/injection_point.c:446-463` | generation 比对 |
-| 二次 generation 校验 | `src/backend/utils/misc/injection_point.c:500-515` | 并发回收的检测 |
-| 动态加载回调 | `src/backend/utils/misc/injection_point.c:176-202` | `injection_point_cache_load` |
-| 库路径检查 | `src/backend/utils/misc/injection_point.c:185-187` | `could not find library` |
-| 符号查找失败 | `src/backend/utils/misc/injection_point.c:192-194` | `could not find function` |
-| 缓存哈希表创建 | `src/backend/utils/misc/injection_point.c:136-139` | 关键段里禁止的那次分配 |
-| 预载 | `src/backend/utils/misc/injection_point.c:531-539` | `InjectionPointLoad` |
-| 触发 | `src/backend/utils/misc/injection_point.c:544-556` | `InjectionPointRun` |
-| 静默跳过 | `src/backend/utils/misc/injection_point.c:551-552` | 名字不存在时 |
-| 缓存触发 | `src/backend/utils/misc/injection_point.c:561-573` | `InjectionPointCached` |
-| 挂没挂判定 | `src/backend/utils/misc/injection_point.c:578-587` | `IsInjectionPointAttached` |
-| LWLock 定义 | `src/include/storage/lwlocklist.h:84` | `PG_LWLOCK(51, InjectionPoint)` |
-| 编译开关 | `configure.ac:245-246` | `--enable-injection-points` |
-| 开关模板 | `src/include/pg_config.h.in:696` | `USE_INJECTION_POINTS` |
-| 提交前预载 | `src/backend/access/transam/xact.c:1351-1352` | `INJECTION_POINT_LOAD` |
-| 提交后触发 | `src/backend/access/transam/xact.c:1508-1514` | `INJECTION_POINT_CACHED` |
-| multixact 预载 | `src/backend/access/transam/multixact.c:903-904` | 关键段前 |
-| multixact 触发 | `src/backend/access/transam/multixact.c:920` | 关键段内 |
-| 哈希聚合判定 | `src/backend/executor/nodeAgg.c:1491-1497` | `IS` + `CACHED` 配对 |
-| VACUUM 三分支 | `src/backend/commands/vacuum.c:2219-2226` | `#ifdef` 包住的一整段 |
-| VACUUM truncate 分支 | `src/backend/commands/vacuum.c:2258-2265` | 同上 |
-| 测试模块主体 | `src/test/modules/injection_points/injection_points.c:1-568` | 门面与回调 |
-| attach 动作分发 | `src/test/modules/injection_points/injection_points.c:350-357` | error/notice/wait |
-| error 回调 | `src/test/modules/injection_points/injection_points.c:222-237` | 抛错终止 |
-| notice 回调 | `src/test/modules/injection_points/injection_points.c:240-255` | 发 NOTICE |
-| wait 回调 | `src/test/modules/injection_points/injection_points.c:272-336` | 条件变量等待 |
-| 等待槽位上限 | `src/test/modules/injection_points/injection_points.c:40` | `INJ_MAX_WAIT 8` |
-| 自定义等待事件 | `src/test/modules/injection_points/injection_points.c:292` | `WaitEventInjectionPointNew` |
-| attach 的 SQL 实现 | `src/test/modules/injection_points/injection_points.c:342-383` | 挂载 + PID 条件 |
-| run 的 SQL 实现 | `src/test/modules/injection_points/injection_points.c:406-424` | 触发一次 |
-| set_local | `src/test/modules/injection_points/injection_points.c:492-509` | 限定到本进程 |
-| 退出清理 | `src/test/modules/injection_points/injection_points.c:200-218` | `before_shmem_exit` |
-| 条件类型 | `src/test/modules/injection_points/injection_points.h:26-33` | `InjectionPointCondition` |
-| SQL 定义 | `src/test/modules/injection_points/injection_points--1.0.sql:1-119` | 八个 SQL 函数 |
-| 回归测试清单 | `src/test/modules/injection_points/Makefile:14-16` | `REGRESS` 五项 |
-| 隔离测试清单 | `src/test/modules/injection_points/Makefile:22-30` | `ISOLATION` 九项 |
-| installcheck 禁用 | `src/test/modules/injection_points/Makefile:34-35` | `NO_INSTALLCHECK` |
-| VACUUM 注入点测试 | `src/test/modules/injection_points/sql/vacuum.sql:1-10` | 六个点全挂 |
-| 基础隔离测试 | `src/test/modules/injection_points/specs/basic.spec:1-39` | wait/wakeup/detach 排列 |
-| TAP 测试 | `src/test/modules/injection_points/t/001_stats.pl:16-19` | 构建开关检查 |
-| test_aio 挂载 | `src/test/modules/test_aio/test_aio.c:88-102` | Attach + Load 范式 |
-| debug 打印 GUC | `src/backend/utils/misc/guc_tables.c:1406-1432` | 三个 GUC + pretty |
-| 变量声明 | `src/include/utils/guc.h:247-251` | `Debug_print_*` |
-| 解析树打印 | `src/backend/tcop/postgres.c:803-805` | `Debug_print_parse` |
-| 重写后打印 | `src/backend/tcop/postgres.c:870-872` | `Debug_print_rewritten` |
-| 计划树打印 | `src/backend/tcop/postgres.c:954-955` | `Debug_print_plan` |
-| `-d N` 映射 | `src/backend/tcop/postgres.c:3687-3713` | `set_debug_options` |
-| `-d` 解析 | `src/backend/tcop/postgres.c:3900` | 命令行入口 |
-| 节点序列化 | `src/backend/nodes/print.c:67-87` | `elog_node_display` |
-| 统计开关打印 | `src/backend/tcop/postgres.c:5067` | `ShowUsage` |
-| debug-only 那组 GUC | `src/include/pg_config_manual.h:332-333` | `DEBUG_NODE_TESTS_ENABLED` |
-| 内存上下文查询 | `src/backend/utils/adt/mcxtfuncs.c:182-248` | `pg_get_backend_memory_contexts` |
-| 非递归遍历的理由 | `src/backend/utils/adt/mcxtfuncs.c:202-211` | 稳定 context_id |
-| 单上下文转储 | `src/backend/utils/adt/mcxtfuncs.c:69-176` | `PutMemoryContextsStatsTupleStore` |
-| 跨进程转储 | `src/backend/utils/adt/mcxtfuncs.c:263-307` | `pg_log_backend_memory_contexts` |
-| 信号原因码 | `src/include/storage/procsignal.h:37` | `PROCSIG_LOG_MEMORY_CONTEXT` |
-| 信号检查 | `src/backend/storage/ipc/procsignal.c:700-701` | `CheckProcSignal` |
-| 中断处理入口 | `src/backend/utils/mmgr/mcxt.c:1282` | `HandleLogMemoryContextInterrupt` |
-| 实际转储 | `src/backend/utils/mmgr/mcxt.c:1299` | `ProcessLogMemoryContextInterrupt` |
-| 转储上限 | `src/backend/utils/mmgr/mcxt.c:1324-1331` | 深度与宽度限制 |
-| C 层转储 | `src/backend/utils/mmgr/mcxt.c:820-824` | `MemoryContextStats` |
-| OOM 自动转储 | `src/backend/utils/mmgr/mcxt.c:1157-1167` | `MemoryContextAllocationFailure` |
-| 视图定义 | `src/backend/catalog/system_views.sql:669-675` | `pg_backend_memory_contexts` |
-| 函数目录项 | `src/include/catalog/pg_proc.dat:8569-8574` | 两个内存上下文函数 |
+| 宏定义 | `src/include/utils/injection_point.h:INJECTION_POINT_LOAD` | 四个宏的两套展开 |
+| 回调函数类型 | `src/include/utils/injection_point.h:InjectionPointCallback` | `InjectionPointCallback` |
+| 槽位结构 | `src/backend/utils/misc/injection_point.c:InjectionPointEntry` | `InjectionPointEntry` |
+| generation 协议说明 | 同上 | 读写两侧的规则 |
+| 数组上限 | `src/backend/utils/misc/injection_point.c:MAX_INJECTION_POINTS` | `MAX_INJECTION_POINTS 128` |
+| 控制结构 | `src/backend/utils/misc/injection_point.c:InjectionPointsCtl` | `InjectionPointsCtl` |
+| 字段尺寸宏 | `src/backend/utils/misc/injection_point.c:INJ_NAME_MAXLEN` | 名字/库/函数/私有数据上限 |
+| 共享内存大小 | `src/backend/utils/misc/injection_point.c:InjectionPointShmemSize` | `InjectionPointShmemSize` |
+| 共享内存初始化 | `src/backend/utils/misc/injection_point.c:InjectionPointShmemInit` | `InjectionPointShmemInit` |
+| 共享内存并入总账 | `src/backend/storage/ipc/ipci.c:CalculateShmemSize` | `CreateShmemIntervals` 一侧 |
+| 共享内存初始化调用点 | `src/backend/storage/ipc/ipci.c:CreateOrAttachShmemStructs` | postmaster 启动路径 |
+| 挂载 | `src/backend/utils/misc/injection_point.c:InjectionPointAttach` | `InjectionPointAttach` |
+| 重名检查 | 同上 | `already defined` |
+| 槽位耗尽检查 | 同上 | `too many injection points` |
+| 写屏障与 generation | 同上 | 写侧协议 |
+| 卸载 | `src/backend/utils/misc/injection_point.c:InjectionPointDetach` | `InjectionPointDetach` |
+| 卸载使槽位失效 | 同上 | generation 加一 |
+| 缓存刷新 | `src/backend/utils/misc/injection_point.c:InjectionPointCacheRefresh` | `InjectionPointCacheRefresh` |
+| 缓存命中判定 | 同上 | generation 比对 |
+| 二次 generation 校验 | 同上 | 并发回收的检测 |
+| 动态加载回调 | `src/backend/utils/misc/injection_point.c:injection_point_cache_load` | `injection_point_cache_load` |
+| 库路径检查 | 同上 | `could not find library` |
+| 符号查找失败 | 同上 | `could not find function` |
+| 缓存哈希表创建 | `src/backend/utils/misc/injection_point.c:injection_point_cache_add` | 关键段里禁止的那次分配 |
+| 预载 | `src/backend/utils/misc/injection_point.c:InjectionPointLoad` | `InjectionPointLoad` |
+| 触发 | `src/backend/utils/misc/injection_point.c:InjectionPointRun` | `InjectionPointRun` |
+| 静默跳过 | 同上 | 名字不存在时 |
+| 缓存触发 | `src/backend/utils/misc/injection_point.c:InjectionPointCached` | `InjectionPointCached` |
+| 挂没挂判定 | `src/backend/utils/misc/injection_point.c:IsInjectionPointAttached` | `IsInjectionPointAttached` |
+| LWLock 定义 | `src/include/storage/lwlocklist.h` | `PG_LWLOCK(51, InjectionPoint)` |
+| 编译开关 | `configure.ac` | `--enable-injection-points` |
+| 开关模板 | `src/include/pg_config.h.in` | `USE_INJECTION_POINTS` |
+| 提交前预载 | `src/backend/access/transam/xact.c:RecordTransactionCommit` | `INJECTION_POINT_LOAD` |
+| 提交后触发 | 同上 | `INJECTION_POINT_CACHED` |
+| multixact 预载 | `src/backend/access/transam/multixact.c:MultiXactIdCreateFromMembers` | 关键段前 |
+| multixact 触发 | 同上 | 关键段内 |
+| 哈希聚合判定 | `src/backend/executor/nodeAgg.c:build_hash_tables` | `IS` + `CACHED` 配对 |
+| VACUUM 三分支 | `src/backend/commands/vacuum.c:vacuum_rel` | `#ifdef` 包住的一整段 |
+| VACUUM truncate 分支 | 同上 | 同上 |
+| 测试模块主体 | `src/test/modules/injection_points/injection_points.c:INJ_MAX_WAIT` | 门面与回调 |
+| attach 动作分发 | `src/test/modules/injection_points/injection_points.c:injection_points_attach` | error/notice/wait |
+| error 回调 | `src/test/modules/injection_points/injection_points.c:injection_error` | 抛错终止 |
+| notice 回调 | `src/test/modules/injection_points/injection_points.c:injection_notice` | 发 NOTICE |
+| wait 回调 | `src/test/modules/injection_points/injection_points.c:injection_wait` | 条件变量等待 |
+| 等待槽位上限 | `INJ_MAX_WAIT` | `INJ_MAX_WAIT 8` |
+| 自定义等待事件 | `injection_wait` | `WaitEventInjectionPointNew` |
+| attach 的 SQL 实现 | `injection_points_attach` | 挂载 + PID 条件 |
+| run 的 SQL 实现 | `src/test/modules/injection_points/injection_points.c:injection_points_run` | 触发一次 |
+| set_local | `src/test/modules/injection_points/injection_points.c:injection_points_set_local` | 限定到本进程 |
+| 退出清理 | `src/test/modules/injection_points/injection_points.c:injection_points_cleanup` | `before_shmem_exit` |
+| 条件类型 | `src/test/modules/injection_points/injection_points.h:InjectionPointCondition` | `InjectionPointCondition` |
+| SQL 定义 | `src/test/modules/injection_points/injection_points--1.0.sql:injection_points_attach` | 八个 SQL 函数 |
+| 回归测试清单 | `src/test/modules/injection_points/Makefile:REGRESS` | `REGRESS` 五项 |
+| 隔离测试清单 | `src/test/modules/injection_points/Makefile:ISOLATION` | `ISOLATION` 九项 |
+| installcheck 禁用 | `src/test/modules/injection_points/Makefile:NO_INSTALLCHECK` | `NO_INSTALLCHECK` |
+| VACUUM 注入点测试 | `src/test/modules/injection_points/sql/vacuum.sql:injection_points` | 六个点全挂 |
+| 基础隔离测试 | `src/test/modules/injection_points/specs/basic.spec` | wait/wakeup/detach 排列 |
+| TAP 测试 | `src/test/modules/injection_points/t/001_stats.pl` | 构建开关检查 |
+| test_aio 挂载 | `src/test/modules/test_aio/test_aio.c:test_aio_shmem_startup` | Attach + Load 范式 |
+| debug 打印 GUC | `src/backend/utils/misc/guc_tables.c:ConfigureNamesBool` | 三个 GUC + pretty |
+| 变量声明 | `src/include/utils/guc.h:Debug_print_plan` | `Debug_print_*` |
+| 解析树打印 | `src/backend/tcop/postgres.c:pg_rewrite_query` | `Debug_print_parse` |
+| 重写后打印 | 同上 | `Debug_print_rewritten` |
+| 计划树打印 | `src/backend/tcop/postgres.c:pg_plan_query` | `Debug_print_plan` |
+| `-d N` 映射 | `src/backend/tcop/postgres.c:set_debug_options` | `set_debug_options` |
+| `-d` 解析 | `src/backend/tcop/postgres.c:process_postgres_switches` | 命令行入口 |
+| 节点序列化 | `src/backend/nodes/print.c:elog_node_display` | `elog_node_display` |
+| 统计开关打印 | `src/backend/tcop/postgres.c:ShowUsage` | `ShowUsage` |
+| debug-only 那组 GUC | `src/include/pg_config_manual.h:DEBUG_NODE_TESTS_ENABLED` | `DEBUG_NODE_TESTS_ENABLED` |
+| 内存上下文查询 | `src/backend/utils/adt/mcxtfuncs.c:pg_get_backend_memory_contexts` | `pg_get_backend_memory_contexts` |
+| 非递归遍历的理由 | 同上 | 稳定 context_id |
+| 单上下文转储 | `src/backend/utils/adt/mcxtfuncs.c:PutMemoryContextsStatsTupleStore` | `PutMemoryContextsStatsTupleStore` |
+| 跨进程转储 | `src/backend/utils/adt/mcxtfuncs.c:pg_log_backend_memory_contexts` | `pg_log_backend_memory_contexts` |
+| 信号原因码 | `src/include/storage/procsignal.h:PROCSIG_LOG_MEMORY_CONTEXT` | `PROCSIG_LOG_MEMORY_CONTEXT` |
+| 信号检查 | `src/backend/storage/ipc/procsignal.c:procsignal_sigusr1_handler` | `CheckProcSignal` |
+| 中断处理入口 | `src/backend/utils/mmgr/mcxt.c:HandleLogMemoryContextInterrupt` | `HandleLogMemoryContextInterrupt` |
+| 实际转储 | `src/backend/utils/mmgr/mcxt.c:ProcessLogMemoryContextInterrupt` | `ProcessLogMemoryContextInterrupt` |
+| 转储上限 | 同上 | 深度与宽度限制 |
+| C 层转储 | `src/backend/utils/mmgr/mcxt.c:MemoryContextStats` | `MemoryContextStats` |
+| OOM 自动转储 | `src/backend/utils/mmgr/mcxt.c:MemoryContextAllocationFailure` | `MemoryContextAllocationFailure` |
+| 视图定义 | `src/backend/catalog/system_views.sql` | `pg_backend_memory_contexts` |
+| 函数目录项 | `src/include/catalog/pg_proc.dat` | 两个内存上下文函数 |
 
 ## 17 核心机制总结
 
 | 问题 | 答案 | 源码落点 |
 | --- | --- | --- |
-| 注入点挂在哪 | 共享内存里的 128 槽定长数组 | `injection_point.c:74-89` |
-| 槽位里存什么 | generation + 名字 + 库名 + 函数名 + 1KB 私有数据 | `injection_point.c:61-71` |
-| 名字空间是什么 | 集群级全局，重名报错 | `injection_point.c:319-320` |
-| 一个名字触发几次 | 代码路径经过几次就是几次；回调自己决定后续 | `injection_point.c:544-556` |
-| 触发范围 | 集群级，所有 backend 都触发 | `injection_point.c:249-256` |
-| 怎么只在本进程触发 | `injection_points_set_local()` + PID 条件 | `injection_points.c:359-363`、`injection_points.c:184-187` |
-| 怎么无锁读 | generation 奇偶 + 读两次校验 + 写屏障 | `injection_point.c:43-60`、`injection_point.c:343-344` |
-| `RUN` 与 `CACHED` 的差别 | 前者会分配内存，后者只查缓存 | `injection_point.c:550`、`injection_point.c:567` |
-| 关键段怎么用 | 段前 `LOAD`，段内 `CACHED` | `xact.c:1351-1352`、`xact.c:1512` |
-| 回调从哪来 | 运行时 `dlopen` 共享库找符号 | `injection_point.c:182-194` |
-| 库或符号找不到 | `elog(ERROR)`，在首次命中时炸 | `injection_point.c:185-194` |
-| 名字写错会怎样 | 静默跳过，不报错 | `injection_point.c:551-552` |
-| 编译开关 | `--enable-injection-points` → `USE_INJECTION_POINTS` | `configure.ac:245-246` |
-| 没开开关时宏展开 | `((void) name)`，连调用都没有 | `injection_point.h:23-26` |
+| 注入点挂在哪 | 共享内存里的 128 槽定长数组 | `injection_point.c:MAX_INJECTION_POINTS` |
+| 槽位里存什么 | generation + 名字 + 库名 + 函数名 + 1KB 私有数据 | `injection_point.c:InjectionPointEntry` |
+| 名字空间是什么 | 集群级全局，重名报错 | `injection_point.c:InjectionPointAttach` |
+| 一个名字触发几次 | 代码路径经过几次就是几次；回调自己决定后续 | `injection_point.c:InjectionPointRun` |
+| 触发范围 | 集群级，所有 backend 都触发 | `injection_point.c:InjectionPointShmemInit` |
+| 怎么只在本进程触发 | `injection_points_set_local()` + PID 条件 | `injection_points.c:injection_points_set_local`、`injection_points.c:injection_point_allowed` |
+| 怎么无锁读 | generation 奇偶 + 读两次校验 + 写屏障 | `InjectionPointEntry`、`InjectionPointAttach` |
+| `RUN` 与 `CACHED` 的差别 | 前者会分配内存，后者只查缓存 | `InjectionPointRun`、`injection_point.c:InjectionPointCached` |
+| 关键段怎么用 | 段前 `LOAD`，段内 `CACHED` | `xact.c:RecordTransactionCommit` |
+| 回调从哪来 | 运行时 `dlopen` 共享库找符号 | `injection_point.c:injection_point_cache_load` |
+| 库或符号找不到 | `elog(ERROR)`，在首次命中时炸 | 同上 |
+| 名字写错会怎样 | 静默跳过，不报错 | `InjectionPointRun` |
+| 编译开关 | `--enable-injection-points` → `USE_INJECTION_POINTS` | `configure.ac` |
+| 没开开关时宏展开 | `((void) name)`，连调用都没有 | `injection_point.h:INJECTION_POINT_LOAD` |
 | 内核里有多少个 | 56 处调用点、49 个名字、27 个文件 | `src/backend/` 全树 grep |
 | 核心回归测试用注入点吗 | 不用，全在模块自己的目录里 | `src/test/modules/injection_points/` |
-| 解析树怎么打出来 | `debug_print_parse` → `elog_node_display` | `postgres.c:803-805`、`print.c:72` |
-| `debug_print_*` 要 debug 编译吗 | 不要，`PGC_USERSET` 正式版就有 | `guc_tables.c:1407` |
-| 哪些要 debug 编译 | `debug_copy_parse_plan_trees` 等 | `guc.h:253`、`pg_config_manual.h:332-333` |
-| 怎么看别的进程的内存 | 信号 → `CHECK_FOR_INTERRUPTS` → 转储 | `mcxtfuncs.c:298`、`procsignal.c:700-701` |
-| 转储有多少上限 | 深度 100、每父 100 子 | `mcxt.c:820-823`、`mcxt.c:1324-1331` |
-| OOM 时会留下什么 | 先转储内存上下文，再报 OOM | `mcxt.c:1157-1167` |
+| 解析树怎么打出来 | `debug_print_parse` → `elog_node_display` | `postgres.c:pg_rewrite_query`、`print.c` |
+| `debug_print_*` 要 debug 编译吗 | 不要，`PGC_USERSET` 正式版就有 | `guc_tables.c:ConfigureNamesBool` |
+| 哪些要 debug 编译 | `debug_copy_parse_plan_trees` 等 | `guc.h`、`pg_config_manual.h:DEBUG_NODE_TESTS_ENABLED` |
+| 怎么看别的进程的内存 | 信号 → `CHECK_FOR_INTERRUPTS` → 转储 | `mcxtfuncs.c:pg_log_backend_memory_contexts`、`procsignal.c:procsignal_sigusr1_handler` |
+| 转储有多少上限 | 深度 100、每父 100 子 | `mcxt.c:MemoryContextStats`、`mcxt.c:ProcessLogMemoryContextInterrupt` |
+| OOM 时会留下什么 | 先转储内存上下文，再报 OOM | `mcxt.c:MemoryContextAllocationFailure` |
 | 和 profiling 怎么分工 | 打断看状态 vs 采样看耗时；后者才用来量时间 | 见 12 |
 
 ## 18 同系列前后文

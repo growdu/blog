@@ -726,7 +726,7 @@ quadrantChart
 ### 9.3 关键分支大事记
 
 | 年份 | 事件 | 备注 |
-|---|---|---|
+| --- | --- | --- |
 | 2001 | **PostGIS** 加入 pgFoundry | PG 第一个贡献者扩展 |
 | 2003 | Greenplum 商业化 | PG + MPP |
 | 2005 | EnterpriseDB 成立 | 第一个 PG 商业公司 |
@@ -841,7 +841,7 @@ quadrantChart
 ### 11.2 三者基因对比
 
 | 维度 | PostgreSQL | MySQL | SQLite |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 起源 | 1986 Berkeley POSTGRES | 1995 MySQL AB（瑞典） | 2000 D. Richard Hipp |
 | 创始人 | Stonebraker（学术） | Widenius / Axmark | Hipp（个人） |
 | 查询语言 | SQL（2003 标准） | SQL（部分方言） | 嵌入式 SQL（2002） |
@@ -871,7 +871,7 @@ flowchart LR
 ## 十二、影响 PG 39 年的 10 个关键决策
 
 | # | 决策 | 年份 | 影响 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 1 | **POSTGRES 用 C 实现** | 1986 | 跨平台性能可移植 |
 | 2 | **用户自定义类型（UDT）** | 1986 | 后期 PostGIS / 时序 / 地理扩展的基础 |
 | 3 | **规则系统（rules）** | 1989 | 2003 view update 自动重写 |
@@ -908,7 +908,7 @@ flowchart TB
 按年份汇总所有重要事件：
 
 | 年份 | 事件 |
-|---|---|
+| --- | --- |
 | 1970 | Codd 关系模型 |
 | 1974 | IBM SEQUEL 设计 |
 | 1977 | Oracle SDL 创立 |

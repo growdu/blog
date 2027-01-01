@@ -154,9 +154,9 @@ flowchart LR
 
 源码定义位置：
 
-- 全局结构：`~/cwork/postgresql/src/include/replication/reorderbuffer.h:471-700`（`struct ReorderBuffer`）。
-- 事务结构：`~/cwork/postgresql/src/include/replication/reorderbuffer.h:293-469`（`typedef struct ReorderBufferTXN`）。
-- `txn_flags` 含义宏：见 `reorderbuffer.h:189-264` 的 `rbtxn_is_*` 系列宏。
+- 全局结构：`src/include/replication/reorderbuffer.h:ReorderBuffer`（`struct ReorderBuffer`）。
+- 事务结构：`src/include/replication/reorderbuffer.h:rbtxn_get_toptxn`（`typedef struct ReorderBufferTXN`）。
+- `txn_flags` 含义宏：见 `reorderbuffer.h:rbtxn_has_catalog_changes` 的 `rbtxn_is_*` 系列宏。
 
 **关键设计要点**：
 
@@ -165,7 +165,7 @@ flowchart LR
    - `toplevel_by_lsn`：按 LSN 查 → "最老的可能顶层事务是哪个？"（用于 restart_lsn 推进）
    - `txns_by_base_snapshot_lsn`：按 base_snapshot 排序 → "最老的 base_snapshot xmin 是多少？"（用于 slot xmin）
    - `catchange_txns`：catalog 修改事务集合 → "哪些事务可能改了 pg_class 等系统表？"
-   - `txn_heap`：max-size → "内存满时，spill 哪条事务？"（`reorderbuffer.c:3456` 的 `GetTransactionBufSize` 选 heap[0]）
+   - `txn_heap`：max-size → "内存满时，spill 哪条事务？"（`reorderbuffer.c:ReorderBufferSetBaseSnapshot` 的 `GetTransactionBufSize` 选 heap[0]）
 2. **每个 `ReorderBufferTXN` 5 个 LSN**：
    - `first_lsn` —— WAL 中首次见到此 xid 的 LSN
    - `final_lsn` —— 最后一次 commit/abort 记录的 LSN（spill 路径下会被回填为"已写到磁盘的最大 LSN"）
@@ -205,15 +205,15 @@ sequenceDiagram
 
 **关键源码点**：
 
-- `ReorderBufferTXNByXid()` —— `reorderbuffer.c:652`，单条缓存 + HTAB 二级查找。
-- `ReorderBufferQueueChange()` —— `reorderbuffer.c:715`，**先把 change 挂到 `txn->changes` 尾部**，再触发内存计数。
-- `ReorderBufferChangeMemoryUpdate()` —— `reorderbuffer.c:3457`，更新 `rb->size` 与 `txn->size`、维护 `txn_heap` 的 max 堆。
+- `ReorderBufferTXNByXid()` —— `reorderbuffer.c:ReorderBufferTXNByXid`，单条缓存 + HTAB 二级查找。
+- `ReorderBufferQueueChange()` —— `reorderbuffer.c:ReorderBufferQueueChange`，**先把 change 挂到 `txn->changes` 尾部**，再触发内存计数。
+- `ReorderBufferChangeMemoryUpdate()` —— `reorderbuffer.c:ReorderBufferChangeMemoryUpdate`，更新 `rb->size` 与 `txn->size`、维护 `txn_heap` 的 max 堆。
 
 **子事务的特殊归位**：
 
 如果 WAL 记录标的是子 xid（`XLOG_XACT_ASSIGN_SUBXACT`），需要两步：
 
-1. `ReorderBufferAssignChild(rb, toplevel_xid, subxid, lsn)` —— `reorderbuffer.c:1106`，把子事务挂到 toplevel 的 `subtxns` 链表下，**这一步只建立归属，不传递变更**。
+1. `ReorderBufferAssignChild(rb, toplevel_xid, subxid, lsn)` —— `reorderbuffer.c:ReorderBufferAssignChild`，把子事务挂到 toplevel 的 `subtxns` 链表下，**这一步只建立归属，不传递变更**。
 2. 后续变更来时，`ReorderBufferTXNByXid(subxid, create=true)` 会让子 xid 出现在 `by_txn` 里，但 **output plugin 解码时通过 `ReorderBufferIterTXNNext()` 的 k-way heap merge 把它合并到 toplevel**。详见 §十。
 
 ---
@@ -222,7 +222,7 @@ sequenceDiagram
 
 逻辑复制不能直接读活的 catalog——因为活的 catalog 里可能还有"未提交"的修改未可见。所以 publisher 解码进程必须 **伪造一个历史快照**，让 catalog 访问看起来是某个过去时间点的 MVCC 视图。
 
-但这个"历史快照"的构造与 `HeapTupleSatisfiesMVCC` 的常规使用**完全反着来**。看 `snapbuild.c:360-432`：
+但这个"历史快照"的构造与 `HeapTupleSatisfiesMVCC` 的常规使用**完全反着来**。看 `snapbuild.c:SnapBuildBuildSnapshot`：
 
 ```c
 Snapshot
@@ -296,11 +296,11 @@ flowchart LR
 
 逻辑解码需要看到一个"在 catalog 当时对的样子"——比如 publisher 的 `pg_class` 在某个 LSN 上有几个 relcache 条目。但此刻 publisher 上可能有 1000 个事务在做 DDL，其中 999 个还没 commit。我们不能把这些未 commit 的事务当成"可见"。
 
-所以编码端的快照把**已 commit 的 catalog-modifying 事务 xid 放进 xip[]**，让 HeapTupleSatisfiesMVCC 的"xid 在 xip → 不可见"逻辑**反过来**等价于"已 commit → 可见"。这就解释了 snapbuild.c:380 的注释。
+所以编码端的快照把**已 commit 的 catalog-modifying 事务 xid 放进 xip[]**，让 HeapTupleSatisfiesMVCC 的"xid 在 xip → 不可见"逻辑**反过来**等价于"已 commit → 可见"。这就解释了 `snapbuild.c:SnapBuildBuildSnapshot` 的注释。
 
 ### 4.1 SnapBuild 状态机：保证"我们的快照是真的历史"
 
-光有反语义的 snapshot 数组还不够，还要保证"取 snapshot 的时刻确实是某个合理历史点"。这就是 `SnapBuild.state`，源码 `snapbuild.c:64-104`：
+光有反语义的 snapshot 数组还不够，还要保证"取 snapshot 的时刻确实是某个合理历史点"。这就是 `SnapBuild.state`，源码 `snapbuild.c`：
 
 ```c
  * The snapbuild machinery is starting up in several stages, as illustrated
@@ -325,11 +325,11 @@ flowchart LR
  *         +-------------------------+
 ```
 
-源码 `snapbuild.c:1309/1346/1382/1402` 给出 4 次状态跃迁。**关键节点**：
+源码 `snapbuild.c:SnapBuildFindSnapshot` 给出 4 次状态跃迁。**关键节点**：
 
-- `START → BUILDING_SNAPSHOT`（`snapbuild.c:1344`）：读到第一个 `xl_running_xacts` 且有 in-progress xact。
-- `BUILDING_SNAPSHOT → FULL_SNAPSHOT`（`snapbuild.c:1378`）：第二个 `xl_running_xacts` 来了，且上一组的 xact 都已 commit/abort。
-- `FULL_SNAPSHOT → CONSISTENT`（`snapbuild.c:1402`）：第三个 `xl_running_xacts` 来了，且第二组的 xact 都已 commit/abort。
+- `START → BUILDING_SNAPSHOT`（`snapbuild.c:SnapBuildFindSnapshot`）：读到第一个 `xl_running_xacts` 且有 in-progress xact。
+- `BUILDING_SNAPSHOT → FULL_SNAPSHOT`：第二个 `xl_running_xacts` 来了，且上一组的 xact 都已 commit/abort。
+- `FULL_SNAPSHOT → CONSISTENT`：第三个 `xl_running_xacts` 来了，且第二组的 xact 都已 commit/abort。
 
 **为什么需要等 3 次 `xl_running_xacts`**？因为每次 xl_running_xacts 都只是 publisher 视角的瞬时切片：
 
@@ -337,7 +337,7 @@ flowchart LR
 - 第 2 次才能确认"第 1 次活跃的那些事务都已经结束了"。
 - 第 3 次才能确认"自此以后开始的所有事务，都完整地包含在我们能拿到的 WAL 里"——即 **WAL 流从此完整**。
 
-进入 `CONSISTENT` 状态后才允许解码，源码 `snapbuild.c:1146`：
+进入 `CONSISTENT` 状态后才允许解码，源码 `snapbuild.c:SnapBuildXidHasCatalogChanges`：
 
 ```c
 if (builder->state < SNAPBUILD_CONSISTENT)
@@ -360,7 +360,7 @@ if (builder->state < SNAPBUILD_CONSISTENT)
 
 `LogicalIncreaseXminForSlot(lsn, xmin)` 把 slot 的 `data.catalog_xmin` 设为 `xmin`。publisher 上 autovacuum 看到这个值后，**不会 vacuum `xmin` 之前 catalog tuple 的旧版本**——否则下次 restart 时 catalog 拿不到该 LSN 的视图。
 
-源码 `~/cwork/postgresql/src/backend/replication/slot.c` 的 `LogicalIncreaseXminForSlot`，关键一句：
+源码 `src/backend/replication/slot.c` 的 `LogicalIncreaseXminForSlot`，关键一句：
 
 ```c
 SpinLockAcquire(&slot->mutex);
@@ -373,7 +373,7 @@ SpinLockRelease(&slot->mutex);
 `ReplicationSlotsComputeRequiredXmin` 把所有 slot 的 `catalog_xmin` 取最大，作为 PG 整体 `ProcArray->replication_slot_xmin`，反过来对 vacuum 起到抑制作用。这就是逻辑复制**反过来帮 publisher 保留 catalog** 的链路。
 
 
-`ReorderBufferGetOldestXmin()` —— `reorderbuffer.c:1077`，从 `txns_by_base_snapshot_lsn` 取最小 base_snapshot 的 xmin，传给 `LogicalIncreaseXminForSlot()`，写到 slot 的状态文件。这就是 slot 反向保护 catalog vacuum 的完整链路。
+`ReorderBufferGetOldestXmin()` —— `reorderbuffer.c:ReorderBufferGetOldestXmin`，从 `txns_by_base_snapshot_lsn` 取最小 base_snapshot 的 xmin，传给 `LogicalIncreaseXminForSlot()`，写到 slot 的状态文件。这就是 slot 反向保护 catalog vacuum 的完整链路。
 
 ---
 
@@ -402,17 +402,17 @@ stateDiagram-v2
 
 源码标记：
 
-- `BORN` —— `reorderbuffer.c:652` 的 `ReorderBufferTXNByXid(create=true)`，可能由 `ReorderBufferQueueChange`（line 814, 913）或 `ReorderBufferAssignChild`（line 1107）触发。
+- `BORN` —— `reorderbuffer.c:ReorderBufferTXNByXid` 的 `ReorderBufferTXNByXid(create=true)`，可能由 `ReorderBufferQueueChange`（line 814, 913）或 `ReorderBufferAssignChild`（line 1107）触发。
 - `BUILDING` —— `txn->changes` dlist 不断被 `ReorderBufferQueueChange` 追加。
-- `SPILLED` —— `reorderbuffer.c:3924` 的 `ReorderBufferSerializeTXN`，被 `RBTXN_IS_SERIALIZED` flag 标记。详见 [spill 文件深度拆解](../postgresql-logical-replication-spill-deep-dive/index.html) §四。
-- `STREAMED` —— `reorderbuffer.c:4283` 的 `ReorderBufferCanStartStreaming()`，被 `RBTXN_IS_STREAMED` flag 标记。
+- `SPILLED` —— `reorderbuffer.c:ReorderBufferSerializeTXN` 的 `ReorderBufferSerializeTXN`，被 `RBTXN_IS_SERIALIZED` flag 标记。详见 [spill 文件深度拆解](../postgresql-logical-replication-spill-deep-dive/index.html) §四。
+- `STREAMED` —— `reorderbuffer.c:ReorderBufferCanStartStreaming` 的 `ReorderBufferCanStartStreaming()`，被 `RBTXN_IS_STREAMED` flag 标记。
 - `COMMITTED / ABORTED / FORGOTTEN / ABORTED_OLD` —— 三种不同出口，下面分节讲。
 
 **注意**：`txn_flags` 是 **位掩码**，可以叠加。一个事务可以同时 `RBTXN_IS_SERIALIZED | RBTXN_IS_COMMITTED`，意思是"先 spill 过、然后提交了"。
 
 ### 5.1 `txn_flags` 全表：哪些状态位决定哪些行为
 
-源码 `~/cwork/postgresql/src/include/replication/reorderbuffer.h:31-49` 的枚举：
+源码 `src/include/replication/reorderbuffer.h:DEBUG_LOGICAL_REP_STREAMING_BUFFERED` 的枚举：
 
 ```c
 typedef enum
@@ -466,7 +466,7 @@ typedef enum
 } RBTxnFlags;
 ```
 
-注意 8 与 9 (`RBTXN_IS_COMMITTED` 与 `RBTXN_IS_ABORTED`) **互斥**——一个事务只能有一种结局。源码 `reorderbuffer.c:1798` 在看到 CLOG `TransactionIdDidCommit` 返回 true 时 assert:
+注意 8 与 9 (`RBTXN_IS_COMMITTED` 与 `RBTXN_IS_ABORTED`) **互斥**——一个事务只能有一种结局。源码 `reorderbuffer.c:ReorderBufferCheckAndTruncateAbortedTXN` 在看到 CLOG `TransactionIdDidCommit` 返回 true 时 assert:
 
 ```c
 Assert(!rbtxn_is_aborted(txn));
@@ -480,7 +480,7 @@ txn->txn_flags |= RBTXN_IS_COMMITTED;
 
 ## 六、Commit 路径：`ReorderBufferCommit` 的 4 个分支
 
-逻辑复制看到 `XLOG_XACT_COMMIT` 记录时走 `DecodeCommit()`，再调 `ReorderBufferCommit()`。这是变更流"真正吐出"给 output plugin 的入口。源码 `reorderbuffer.c:2874`：
+逻辑复制看到 `XLOG_XACT_COMMIT` 记录时走 `DecodeCommit()`，再调 `ReorderBufferCommit()`。这是变更流"真正吐出"给 output plugin 的入口。源码 `reorderbuffer.c:ReorderBufferCommit`：
 
 ```c
 void
@@ -502,7 +502,7 @@ ReorderBufferCommit(ReorderBuffer *rb, TransactionId xid,
 }
 ```
 
-`ReorderBufferReplay()`（`reorderbuffer.c:2813`）是真正的"分发中心"，有 4 个分支：
+`ReorderBufferReplay()`（`reorderbuffer.c:ReorderBufferReplay`）是真正的"分发中心"，有 4 个分支：
 
 ```mermaid
 flowchart TB
@@ -527,17 +527,17 @@ flowchart TB
 
 **分支 2 为什么存在**——`txn->base_snapshot == NULL` 是合法的：如果某事务只做了 catalog 修改（pg_class 等）而没做 user table DML，那它的 `changes` 里只有 `INTERNAL_SNAPSHOT`（catalog 用的），但不需要 base_snapshot。`base_snapshot` 只在事务**首次**做了"解码相关"的变更（如 heap_insert）时被设置（`SnapBuildProcessChange` 触发 `ReorderBufferSetBaseSnapshot`）。所以"空事务"实际意思是"对 user table 没动作的 catalog-only 事务"。
 
-**分支 3 的核心**：用 `txn->base_snapshot` 作为 `snapshot_now` 调 `ReorderBufferProcessTXN()`，源码 `reorderbuffer.c:2210`。这条函数会：
+**分支 3 的核心**：用 `txn->base_snapshot` 作为 `snapshot_now` 调 `ReorderBufferProcessTXN()`，源码 `reorderbuffer.c:ReorderBufferProcessTXN`。这条函数会：
 
 1. 构造一个内部 sub-transaction（`BeginInternalSubTransaction`），让它可以访问 catalog 但不写实际数据。
-2. `SetupHistoricSnapshot(snapshot_now, txn->tuplecid_hash)` —— `reorderbuffer.c:2228`，让 catalog 访问跑在这个历史快照上。
+2. `SetupHistoricSnapshot(snapshot_now, txn->tuplecid_hash)` —— `reorderbuffer.c:ReorderBufferProcessTXN`，让 catalog 访问跑在这个历史快照上。
 3. 用 `ReorderBufferIterTXNNext()` 的 k-way heap merge 取出 toplevel + 所有 subtxn 的变更，**严格按 LSN 顺序**。
 4. 每条 change 调 `rb->apply_change` 回调（pgoutput 收到 `INSERT/UPDATE/DELETE`）。
 5. 最后调 `rb->commit` 回调，把 commit_lsn/commit_time 给到 output plugin。
 
 **"按 LSN 严格有序"这一点是事务一致性的核心**：
 
-源码实证：`ReorderBufferProcessTXN()` 在 `reorderbuffer.c:2300-2310` 显式校验 LSN 单调：
+源码实证：`ReorderBufferProcessTXN()` 在 `reorderbuffer.c:ReorderBufferProcessTXN` 显式校验 LSN 单调：
 
 ```c
 /* Enforce correct ordering of changes, merged from multiple
@@ -552,7 +552,7 @@ prev_lsn = change->lsn;
 
 `out-of-order txn change` 是 FATAL 级错误——说明底层某种 ring buffer / WAL 损坏，逻辑复制必须停。生产里出现此错误意味着 slot 不可信，必须 `pg_drop_subscription` + 重建 + `pg_replication_origin_advance` 到安全位点。
 
-同时 k-way heap merge 在 `reorderbuffer.c:1411` 的 `ReorderBufferIterTXNNext` 实现 LSN-min heap（每个 entry 是 `ReorderBufferTXN` 的 open cursor），保证多 subxact 变更按 WAL LSN 严格合并。
+同时 k-way heap merge 在 `reorderbuffer.c:ReorderBufferIterTXNNext` 的 `ReorderBufferIterTXNNext` 实现 LSN-min heap（每个 entry 是 `ReorderBufferTXN` 的 open cursor），保证多 subxact 变更按 WAL LSN 严格合并。
 
 
 - 即使是子事务、即使是不同 xid 的事务合并，同一 toplevel 内的变更顺序与 WAL 出现顺序一致。
@@ -568,7 +568,7 @@ prev_lsn = change->lsn;
 1. **catalog invalidation 必须传播**——否则下次启动 syscache 看到的还是旧定义。
 2. **base_snapshot 必须保留到一定时刻**——否则后续事务的 base_snapshot_lsn 排序会出错。
 
-源码 `reorderbuffer.c:3077`：
+源码 `reorderbuffer.c:ReorderBufferFinishPrepared`：
 
 ```c
 void
@@ -592,29 +592,29 @@ ReorderBufferAbort(ReorderBuffer *rb, TransactionId xid, XLogRecPtr lsn)
 
 **`ReorderBufferExecuteInvalidations()` 在 abort 时仍然传播**——这点很多人会以为 abort 不传播变更就不传播 invalidation。**错**。即使事务最终被回滚，它在过程中执行的 catalog 修改（pg_class、pg_attribute 等）如果曾经分发过 snapshot 给其他并发事务，那些 snapshot 必须立即失效——否则别的并发事务会继续基于"未提交"的 catalog 视图解码。
 
-`ReorderBufferCleanupTXN()` (`reorderbuffer.c:1530`) 是统一的清理路径，commit / abort / forget / abort_old / spill 失败 都走它。清理时它会：
+`ReorderBufferCleanupTXN()` (`reorderbuffer.c:ReorderBufferCleanupTXN`) 是统一的清理路径，commit / abort / forget / abort_old / spill 失败 都走它。清理时它会：
 
 - 对每个 subtxn 递归调 `ReorderBufferCleanupTXN`。
 - 对 `txn->changes` dlist 上的每条 change 调 `ReorderBufferFreeChange`。
-- 释放 `base_snapshot`（`SnapBuildSnapDecRefcount`，`reorderbuffer.c:1180`）。
+- 释放 `base_snapshot`（`SnapBuildSnapDecRefcount`，`reorderbuffer.c:ReorderBufferTransferSnapToParent`）。
 - 从 `by_txn` 哈希、`toplevel_by_lsn` / `txns_by_base_snapshot_lsn` dlist、`txn_heap` pairingheap 中全部删除。
 
-**关键**：清理过程**不释放 `txn->snapshot_now`**——那个是 streaming 用的快照，留给下一次 streaming 复用。源码 `reorderbuffer.c:1604`。
+**关键**：清理过程**不释放 `txn->snapshot_now`**——那个是 streaming 用的快照，留给下一次 streaming 复用。源码 `reorderbuffer.c:ReorderBufferCleanupTXN`。
 
 ---
 
 ## 八、Restart 一致性：`current_restart_decoding_lsn` 是怎么保命的
 
-publisher 进程崩溃时，slot 必须能记录"下次从哪里继续解码"。这就是 `current_restart_decoding_lsn`，源码 `reorderbuffer.h:671`。
+publisher 进程崩溃时，slot 必须能记录"下次从哪里继续解码"。这就是 `current_restart_decoding_lsn`，源码 `reorderbuffer.h:ReorderBuffer`。
 
 它的更新点在两处：
 
-1. **`SnapBuildProcessRunningXacts`** —— `snapbuild.c:1136`，每收到 `xl_running_xacts` 时推进：
+1. **`SnapBuildProcessRunningXacts`** —— `snapbuild.c:SnapBuildProcessRunningXacts`，每收到 `xl_running_xacts` 时推进：
    - 如果有未完成的 toplevel txn 且 `txn->restart_decoding_lsn != InvalidXLogRecPtr`，则取它的 `restart_decoding_lsn`。
    - 否则如果 `current_restart_decoding_lsn` 有效，复用它。
-2. **`ReorderBufferSetRestartPoint(rb, ptr)`** —— `reorderbuffer.c:1086`，在 spill / restore 完成后更新。
+2. **`ReorderBufferSetRestartPoint(rb, ptr)`** —— `reorderbuffer.c:ReorderBufferSetRestartPoint`，在 spill / restore 完成后更新。
 
-**`txn->restart_decoding_lsn` 是什么？** —— `reorderbuffer.h:347-348` 的注释：
+**`txn->restart_decoding_lsn` 是什么？** —— `reorderbuffer.h:ReorderBufferTXN` 的注释：
 
 ```c
 /*
@@ -664,10 +664,10 @@ ReorderBuffer 内部已经维护了 `RBTXN_IS_COMMITTED` / `RBTXN_IS_ABORTED` fl
 
 所以解码器在**两个时机**会回头查 CLOG：
 
-1. **`ReorderBufferProcessTXN()` 调 `SetupCheckXidLive(curtxn->xid)`** —— `reorderbuffer.c:2304`，对**子事务的 xid** 在真正应用前查 CLOG。
-2. **接收 `XLOG_XACT_ABORT` 时** —— `DecodeAbort()` 不会调 `ReorderBufferAbort`，先 `SnapBuildCommitTxn` 把 abort xid 加进 builder->committed（snapbuild.c:940-950）；等到 `ReorderBufferProcessTXN` 阶段才会触发 CLOG 检查（`reorderbuffer.c:2304`）。
+1. **`ReorderBufferProcessTXN()` 调 `SetupCheckXidLive(curtxn->xid)`** —— `reorderbuffer.c:ReorderBufferProcessTXN`，对**子事务的 xid** 在真正应用前查 CLOG。
+2. **接收 `XLOG_XACT_ABORT` 时** —— `DecodeAbort()` 不会调 `ReorderBufferAbort`，先 `SnapBuildCommitTxn` 把 abort xid 加进 builder->committed（`snapbuild.c:SnapBuildCommitTxn`）；等到 `ReorderBufferProcessTXN` 阶段才会触发 CLOG 检查。
 
-源码 `reorderbuffer.c:2048-2080`：
+源码 `reorderbuffer.c:SetupCheckXidLive`：
 
 ```c
 static bool
@@ -691,7 +691,7 @@ SetupCheckXidLive(TransactionId xid)
 
 ## 十、Subxact 处理：subtxn → toptxn 的合并
 
-子事务的变更怎么归到 toplevel 输出？这由 `ReorderBufferIterTXNInit` + `ReorderBufferIterTXNNext` 的 **k-way heap merge** 实现。源码 `reorderbuffer.c:1283-1503`。
+子事务的变更怎么归到 toplevel 输出？这由 `ReorderBufferIterTXNInit` + `ReorderBufferIterTXNNext` 的 **k-way heap merge** 实现。源码 `reorderbuffer.c:ReorderBufferIterTXNInit`。
 
 ```mermaid
 flowchart TB
@@ -713,7 +713,7 @@ flowchart TB
   class HEAP heap
 ```
 
-**关键代码**（`reorderbuffer.c:1411`）：
+**关键代码**（`reorderbuffer.c:ReorderBufferIterTXNNext`）：
 
 ```c
 ReorderBufferIterTXNNext(ReorderBuffer *rb, ReorderBufferIterTXNState *state)
@@ -729,7 +729,7 @@ ReorderBufferIterTXNNext(ReorderBuffer *rb, ReorderBufferIterTXNState *state)
 
 **结果是**：**toplevel + 所有 subtxn 的所有 change 严格按 LSN 顺序输出，与 WAL 出现顺序一致**。`pgoutput` 看到的就是一个完整的 toplevel 事务流，不需要重新排序。
 
-**注意一个细节**：subtxn 在 commit 前**不能**单独输出——必须在 toplevel commit 时一起输出。这是 `RBTXN_IS_SUBXACT` 的语义决定的。源码 `reorderbuffer.c:189-191`：
+**注意一个细节**：subtxn 在 commit 前**不能**单独输出——必须在 toplevel commit 时一起输出。这是 `RBTXN_IS_SUBXACT` 的语义决定的。源码 `reorderbuffer.c:ReorderBufferDiskChange`：
 
 ```c
 /* Is the transaction known as a subxact? */
@@ -745,7 +745,7 @@ ReorderBufferIterTXNNext(ReorderBuffer *rb, ReorderBufferIterTXNState *state)
 
 解码器需要看 publisher 的 catalog（在它认为的"历史时刻"），但又不能挂 publisher 的活事务上——否则会被 publisher 自己当前的事务活动污染。
 
-`ReorderBufferProcessTXN()` 内部用了一个**经典的 hack**：启动一个内部 sub-transaction，然后用 `SetupHistoricSnapshot` 把全局快照切到历史快照。源码 `reorderbuffer.c:2228`：
+`ReorderBufferProcessTXN()` 内部用了一个**经典的 hack**：启动一个内部 sub-transaction，然后用 `SetupHistoricSnapshot` 把全局快照切到历史快照。源码 `reorderbuffer.c:ReorderBufferProcessTXN`：
 
 ```c
 /* setup the initial snapshot */
@@ -758,11 +758,11 @@ SetupHistoricSnapshot(snapshot_now, txn->tuplecid_hash);
 2. 让 `GetActiveSnapshot()` / `GetCatalogSnapshot()` 都返回这个历史 snapshot。
 3. 所有 syscache、relcache 访问都跑在这个 snapshot 上。
 
-`TeardownHistoricSnapshot()`（`reorderbuffer.c:2531`）在 `PG_CATCH` 与 `PG_END_TRY` 之后恢复。
+`TeardownHistoricSnapshot()`（`reorderbuffer.c:ReorderBufferProcessTXN`）在 `PG_CATCH` 与 `PG_END_TRY` 之后恢复。
 
 **为什么不用 MVCC 走正常路径？**因为 publisher 上当前事务可能正在 catalog 上做修改，syscache 的 visible 状态可能"未来"——直接用会拿到还没 commit 的 catalog 信息。`SetupHistoricSnapshot` 让整个 PG 进程在解码期间**假装活在某个过去时刻**，访问到的 catalog 一定是过去那个时刻的可见版本。
 
-**对应异常处理**：如果在解码过程中出错，`PG_TRY()` 的 `PG_CATCH()` 会调 `TeardownHistoricSnapshot(true)` —— `reorderbuffer.c:2531` 把 global snapshot 复位，避免后续 query 拿到错误的 syscache 状态。
+**对应异常处理**：如果在解码过程中出错，`PG_TRY()` 的 `PG_CATCH()` 会调 `TeardownHistoricSnapshot(true)` —— `reorderbuffer.c:ReorderBufferProcessTXN` 把 global snapshot 复位，避免后续 query 拿到错误的 syscache 状态。
 
 ### 11.1 为什么不能直接复用 publisher 当前快照
 
@@ -777,13 +777,13 @@ SetupHistoricSnapshot(snapshot_now, txn->tuplecid_hash);
 
 `ReorderBuffer` 提供了 spill 与 streaming 两条"内存不够时的出路"。这两条路**都受同一个 txn_flags 机制保护**，**不影响 commit 顺序**。
 
-源码 `reorderbuffer.h:189-264` 的 txn_flags 关键位：
+源码 `reorderbuffer.h:rbtxn_has_catalog_changes` 的 txn_flags 关键位：
 
 | flag | 何时设置 | 何时清除 | 一致性影响 |
 | --- | --- | --- | --- |
-| `RBTXN_HAS_CATALOG_CHANGES` | 事务第一次修改 catalog 时（`snapbuild.c:1146` `SnapBuildProcessChange`） | 永不（事务结束也不清） | 决定 `txn->base_snapshot` 是否需要 `subxip[]` |
-| `RBTXN_IS_SUBXACT` | 看到 `XLOG_XACT_ASSIGN_SUBXACT` 记录（`reorderbuffer.c:1106` `ReorderBufferAssignChild`） | 永不 | 决定变更是否归 toplevel |
-| `RBTXN_IS_SERIALIZED` | spill 完成时（`reorderbuffer.c:4042`） | 永不（commit 也不清） | 决定 commit 时是否需要 restore |
+| `RBTXN_HAS_CATALOG_CHANGES` | 事务第一次修改 catalog 时（`snapbuild.c:SnapBuildXidHasCatalogChanges` `SnapBuildProcessChange`） | 永不（事务结束也不清） | 决定 `txn->base_snapshot` 是否需要 `subxip[]` |
+| `RBTXN_IS_SUBXACT` | 看到 `XLOG_XACT_ASSIGN_SUBXACT` 记录（`ReorderBufferAssignChild`（`reorderbuffer.c:ReorderBufferAssignChild`）） | 永不 | 决定变更是否归 toplevel |
+| `RBTXN_IS_SERIALIZED` | spill 完成时（`reorderbuffer.c:ReorderBufferCheckMemoryLimit`） | 永不（commit 也不清） | 决定 commit 时是否需要 restore |
 | `RBTXN_IS_STREAMED` | streaming 开始时（`reorderbuffer.c:??`） | 永不 | 决定 commit 走 `ReorderBufferStreamCommit` 还是 `ReorderBufferProcessTXN` |
 | `RBTXN_IS_COMMITTED` | CLOG 或 WAL commit 记录第一次提示 commit | 永不 | 防止重复 `TransactionIdDidCommit` 查询 |
 | `RBTXN_IS_ABORTED` | CLOG 或 WAL abort 记录第一次提示 abort | 永不 | 决定 cleanup 时是否传播 invalidation |
@@ -803,7 +803,7 @@ SetupHistoricSnapshot(snapshot_now, txn->tuplecid_hash);
 
 ### 13.1 在 `ReorderBufferChangeType` 加新动作
 
-修改 `~/cwork/postgresql/src/include/replication/reorderbuffer.h:50`：
+修改 `src/include/replication/reorderbuffer.h:ReorderBufferChangeType`：
 
 ```c
 typedef enum ReorderBufferChangeType
@@ -826,7 +826,7 @@ typedef enum ReorderBufferChangeType
 
 ### 13.2 在 `ReorderBufferChange` 加数据字段
 
-修改 `~/cwork/postgresql/src/include/replication/reorderbuffer.h:76-163`：
+修改 `src/include/replication/reorderbuffer.h:ReorderBufferChange`：
 
 ```c
 typedef struct ReorderBufferChange
@@ -848,7 +848,7 @@ typedef struct ReorderBufferChange
 
 ### 13.3 在 decode.c 增加识别分支
 
-修改 `~/cwork/postgresql/src/backend/replication/logical/decode.c`，例如：
+修改 `src/backend/replication/logical/decode.c`，例如：
 
 ```c
 case XLOG_MY_NEW_RMGR:
@@ -866,7 +866,7 @@ case XLOG_MY_NEW_RMGR:
 
 ### 13.4 在 pgoutput.c 暴露给 subscriber
 
-修改 `~/cwork/postgresql/src/backend/replication/pgoutput/pgoutput.c`，在 `pg_output_change` 增加一个 case：
+修改 `src/backend/replication/pgoutput/pgoutput.c`，在 `pg_output_change` 增加一个 case：
 
 ```c
 case REORDER_BUFFER_CHANGE_MY_NEW_ACTION:
@@ -1084,41 +1084,41 @@ sequenceDiagram
 
 ### 源码引用（路径全部相对 `~/cwork/postgresql/`）### 源码引用（路径全部相对 `~/cwork/postgresql/`）
 
-- `src/backend/replication/logical/reorderbuffer.c:652` — `ReorderBufferTXNByXid()` 单条缓存 + HTAB 查找
-- `src/backend/replication/logical/reorderbuffer.c:715` — `ReorderBufferQueueChange()` 追加变更
-- `src/backend/replication/logical/reorderbuffer.c:1077` — `ReorderBufferGetOldestXmin()` 取 slot xmin
-- `src/backend/replication/logical/reorderbuffer.c:1086` — `ReorderBufferSetRestartPoint()` 更新 restart lsn
-- `src/backend/replication/logical/reorderbuffer.c:1106` — `ReorderBufferAssignChild()` 子事务归属
-- `src/backend/replication/logical/reorderbuffer.c:1180` — `SnapBuildSnapDecRefcount()` 释放 base_snapshot
-- `src/backend/replication/logical/reorderbuffer.c:1283-1503` — k-way heap merge 实现
-- `src/backend/replication/logical/reorderbuffer.c:1530` — `ReorderBufferCleanupTXN()` 统一清理
-- `src/backend/replication/logical/reorderbuffer.c:1795-1800` — CLOG 检查 + 设置 `RBTXN_IS_COMMITTED`
-- `src/backend/replication/logical/reorderbuffer.c:2048` — `SetupCheckXidLive()` 二次校验
-- `src/backend/replication/logical/reorderbuffer.c:2210` — `ReorderBufferProcessTXN()` 真正的变更投递
-- `src/backend/replication/logical/reorderbuffer.c:2228` — `SetupHistoricSnapshot()` 切换历史快照
-- `src/backend/replication/logical/reorderbuffer.c:2531` — `TeardownHistoricSnapshot()` 异常恢复
-- `src/backend/replication/logical/reorderbuffer.c:2813` — `ReorderBufferReplay()` 4 路分发中心
-- `src/backend/replication/logical/reorderbuffer.c:2874` — `ReorderBufferCommit()` 入口
-- `src/backend/replication/logical/reorderbuffer.c:3077` — `ReorderBufferAbort()` abort 路径
-- `src/backend/replication/logical/reorderbuffer.c:3123` — `ReorderBufferAbortOld()` 老事务清理
-- `src/backend/replication/logical/reorderbuffer.c:3170` — `ReorderBufferForget()` skip 路径
-- `src/backend/replication/logical/reorderbuffer.c:3292` — `ReorderBufferAddSnapshot()` 加 snapshot change
-- `src/backend/replication/logical/reorderbuffer.c:3310` — `ReorderBufferSetBaseSnapshot()` 设 base_snapshot
-- `src/backend/replication/logical/reorderbuffer.c:3391` — `ReorderBufferChangeMemoryUpdate()` 内存计数
-- `src/backend/replication/logical/reorderbuffer.c:3457` — `GetTransactionBufSize()` spill 选目标
-- `src/backend/replication/logical/reorderbuffer.c:3639` — `ReorderBufferXidSetCatalogChanges()` 标记 catalog
-- `src/backend/replication/logical/reorderbuffer.c:4283` — `ReorderBufferCanStartStreaming()` streaming 准入
-- `src/backend/replication/logical/decode.c:51-52` — `DecodeCommit` / `DecodeAbort` 声明
-- `src/backend/replication/logical/decode.c:667` — `DecodeCommit()` 实现
-- `src/backend/replication/logical/decode.c:839` — `DecodeAbort()` 实现
-- `src/backend/replication/logical/snapbuild.c:64-104` — SnapBuild 状态机 ASCII 图
-- `src/backend/replication/logical/snapbuild.c:360` — `SnapBuildBuildSnapshot()` 反语义 snapshot
-- `src/backend/replication/logical/snapbuild.c:440` — `SnapBuildInitialSnapshot()` 全量快照导出
-- `src/backend/replication/logical/snapbuild.c:1136` — `SnapBuildProcessRunningXacts()` 状态推进
-- `src/backend/replication/logical/snapbuild.c:1309/1344/1378/1402` — 4 次状态跃迁点
-- `src/include/replication/reorderbuffer.h:189-264` — `rbtxn_is_*` 宏族
-- `src/include/replication/reorderbuffer.h:293-469` — `ReorderBufferTXN` 结构
-- `src/include/replication/reorderbuffer.h:471-700` — `ReorderBuffer` 结构
+- `src/backend/replication/logical/reorderbuffer.c:ReorderBufferTXNByXid` — `ReorderBufferTXNByXid()` 单条缓存 + HTAB 查找
+- `src/backend/replication/logical/reorderbuffer.c:ReorderBufferQueueChange` — `ReorderBufferQueueChange()` 追加变更
+- `src/backend/replication/logical/reorderbuffer.c:ReorderBufferGetOldestXmin` — `ReorderBufferGetOldestXmin()` 取 slot xmin
+- `src/backend/replication/logical/reorderbuffer.c:ReorderBufferSetRestartPoint` — `ReorderBufferSetRestartPoint()` 更新 restart lsn
+- `src/backend/replication/logical/reorderbuffer.c:ReorderBufferAssignChild` — `ReorderBufferAssignChild()` 子事务归属
+- `src/backend/replication/logical/reorderbuffer.c:ReorderBufferTransferSnapToParent` — `SnapBuildSnapDecRefcount()` 释放 base_snapshot
+- `src/backend/replication/logical/reorderbuffer.c:ReorderBufferIterTXNInit` — k-way heap merge 实现
+- `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCleanupTXN` — `ReorderBufferCleanupTXN()` 统一清理
+- `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCheckAndTruncateAbortedTXN` — CLOG 检查 + 设置 `RBTXN_IS_COMMITTED`
+- `src/backend/replication/logical/reorderbuffer.c:SetupCheckXidLive` — `SetupCheckXidLive()` 二次校验
+- `src/backend/replication/logical/reorderbuffer.c:ReorderBufferProcessTXN` — `ReorderBufferProcessTXN()` 真正的变更投递
+- `ReorderBufferProcessTXN()` — `SetupHistoricSnapshot()` 切换历史快照
+- `ReorderBufferProcessTXN()` — `TeardownHistoricSnapshot()` 异常恢复
+- `src/backend/replication/logical/reorderbuffer.c:ReorderBufferReplay` — `ReorderBufferReplay()` 4 路分发中心
+- `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCommit` — `ReorderBufferCommit()` 入口
+- `src/backend/replication/logical/reorderbuffer.c:ReorderBufferAbort` — `ReorderBufferAbort()` abort 路径
+- `src/backend/replication/logical/reorderbuffer.c:ReorderBufferAbortOld` — `ReorderBufferAbortOld()` 老事务清理
+- `src/backend/replication/logical/reorderbuffer.c:ReorderBufferForget` — `ReorderBufferForget()` skip 路径
+- `src/backend/replication/logical/reorderbuffer.c:ReorderBufferAddSnapshot` — `ReorderBufferAddSnapshot()` 加 snapshot change
+- `src/backend/replication/logical/reorderbuffer.c:ReorderBufferSetBaseSnapshot` — `ReorderBufferSetBaseSnapshot()` 设 base_snapshot
+- `src/backend/replication/logical/reorderbuffer.c:ReorderBufferChangeMemoryUpdate` — `ReorderBufferChangeMemoryUpdate()` 内存计数
+- `ReorderBufferSetBaseSnapshot()` — `GetTransactionBufSize()` spill 选目标
+- `src/backend/replication/logical/reorderbuffer.c:ReorderBufferXidSetCatalogChanges` — `ReorderBufferXidSetCatalogChanges()` 标记 catalog
+- `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCanStartStreaming` — `ReorderBufferCanStartStreaming()` streaming 准入
+- `src/backend/replication/logical/decode.c:DecodeCommit` — `DecodeCommit` / `DecodeAbort` 声明
+- `DecodeCommit()` — `DecodeCommit()` 实现
+- `src/backend/replication/logical/decode.c:DecodeAbort` — `DecodeAbort()` 实现
+- `src/backend/replication/logical/snapbuild.c` — SnapBuild 状态机 ASCII 图
+- `src/backend/replication/logical/snapbuild.c:SnapBuildBuildSnapshot` — `SnapBuildBuildSnapshot()` 反语义 snapshot
+- `src/backend/replication/logical/snapbuild.c:SnapBuildInitialSnapshot` — `SnapBuildInitialSnapshot()` 全量快照导出
+- `src/backend/replication/logical/snapbuild.c:SnapBuildProcessRunningXacts` — `SnapBuildProcessRunningXacts()` 状态推进
+- `src/backend/replication/logical/snapbuild.c:SnapBuildFindSnapshot` — 4 次状态跃迁点
+- `src/include/replication/reorderbuffer.h:rbtxn_has_catalog_changes` — `rbtxn_is_*` 宏族
+- `src/include/replication/reorderbuffer.h:rbtxn_get_toptxn` — `ReorderBufferTXN` 结构
+- `src/include/replication/reorderbuffer.h:ReorderBuffer` — `ReorderBuffer` 结构
 - `src/include/replication/snapbuild.h` — `SnapBuild` 公开接口
 
 ### 同系列前文

@@ -328,7 +328,7 @@ static bool oom_unkillable_task(struct task_struct *p)
 - `adj == OOM_SCORE_ADJ_MIN`、`mm_flags_test(MMF_OOM_SKIP, p->mm)`、或者 `in_vfork(p)`。
 
 `MMF_OOM_SKIP` 这个标志值得记住：它由 `oom_reaper` 在「这个 mm 我处理过了」之后设置
-（`mm/oom_kill.c:621`），也由 `exit_mmap` 设置。含义是「别再看它了」。
+（`mm/oom_kill.c:oom_reap_task`），也由 `exit_mmap` 设置。含义是「别再看它了」。
 
 ## 21.5 /proc 里的两个数字
 
@@ -390,7 +390,7 @@ static ssize_t oom_score_adj_read(struct file *file, char __user *buf,
 }
 ```
 
-写入侧的边界检查在 `oom_score_adj_write`（`fs/proc/base.c:1275`）：
+写入侧的边界检查在 `oom_score_adj_write`（`fs/proc/base.c:oom_score_adj_write`）：
 超出 `[-1000, 1000]` 返回 `-EINVAL`。
 老文章里提的 `/proc/<pid>/oom_adj`（范围 -17..15）是**已废弃**的接口，
 这棵树里它只是 `oom_score_adj` 的一层翻译。
@@ -548,7 +548,7 @@ unlock:
   拿到锁之后 margin 又够了，说明别人已经释放，直接跳过。
 
 memcg OOM 还有一个全局路径没有的入口：`pagefault_out_of_memory`
-（`mm/oom_kill.c:1173`）。缺页路径不能持有任何锁，所以它在这里专门处理 memcg OOM，
+（`mm/oom_kill.c:pagefault_out_of_memory`）。缺页路径不能持有任何锁，所以它在这里专门处理 memcg OOM，
 注释写得很清楚：全局 OOM 交给分配上下文里的那个 killer 处理。
 
 ## 21.9 杀一个进程到底做了什么
@@ -752,8 +752,8 @@ cgroup v2 的 `memory.oom.group` 就是为这个准备的：
 	}
 ```
 
-`mem_cgroup_get_oom_group`（`mm/memcontrol.c:2012`）从 victim 所在的 memcg
-往上找**第一个**设置了 `oom.group` 的祖先 cgroup（`mm/memcontrol.c:2044`）。
+`mem_cgroup_get_oom_group`（`mm/memcontrol.c:mem_cgroup_get_oom_group`）从 victim 所在的 memcg
+往上找**第一个**设置了 `oom.group` 的祖先 cgroup。
 
 然后 `mem_cgroup_scan_tasks(oom_group, oom_kill_memcg_member, ...)`
 把这个 cgroup 里的任务全部走一遍 `__oom_kill_process`。
@@ -917,7 +917,7 @@ OOM killer 下一轮不要再选它。
 它的分数会低于实际占用。共享内存的大户（memcached 之类）经常因此逃过。
 
 **三、oom_reaper 与 MMF_OOM_SKIP 让同一个进程不会被反复选中。**
-reaper 处理过的 mm 会被 `MMF_OOM_SKIP` 标记（`mm/oom_kill.c:621`），
+reaper 处理过的 mm 会被 `MMF_OOM_SKIP` 标记（`mm/oom_kill.c:oom_reap_task`），
 下一轮 `oom_badness` 直接返回 `LONG_MIN`。这是对的 ——
 但也意味着「第一次没杀干净」时，选人会跳过它。
 
@@ -1070,16 +1070,16 @@ dmesg | tail -30
 
 | 老文章里通常这么写 | 现在（本树 `v7.4.0-rc3`）实际是 |
 | --- | --- |
-| 用 `/proc/<pid>/oom_adj`（-17..15） | 早已废弃，现在只有 `/proc/<pid>/oom_score_adj`（-1000..1000），见 `fs/proc/base.c:1258` |
-| `oom_badness` 里有 `oom_adj` 的换算 | 只有 `oom_score_adj`：`adj *= totalpages / OOM_SCORE_ADJ_MAX`（`mm/oom_kill.c:233`） |
-| OOM 只分全局和 memcg | 约束更细：`enum oom_constraint` 有 NONE / CPUSET / MEMORY_POLICY / MEMCG 四种（`mm/oom_kill.c:239` 起的 `oom_constraint_text`） |
-| 杀完就完了 | 有 `oom_reaper` 线程异步拆地址空间，延迟 `2*HZ`、最多重试 10 次（`mm/oom_kill.c:595`） |
-| 没有「整组杀」 | cgroup v2 的 `memory.oom.group`（`mm/oom_kill.c:1033` 起） |
-| 没有主动释放内存的系统调用 | 有 `process_mrelease()`（`mm/oom_kill.c:1188`），拿 pidfd 让内核立刻 reap 一个正在退出的进程 |
-| memcg OOM 入口是 `mem_cgroup_oom()` | 入口是 `mem_cgroup_out_of_memory()`（`mm/memcontrol.c:1950`）；另有缺页路径的 `pagefault_out_of_memory()`（`mm/oom_kill.c:1173`） |
-| `__oom_kill_process` 先标记再发信号 | 顺序是**先 SIGKILL 再 `mark_oom_victim`**（`mm/oom_kill.c:936`），注释解释了原因：防止 victim 从用户态把保留内存耗光 |
+| 用 `/proc/<pid>/oom_adj`（-17..15） | 早已废弃，现在只有 `/proc/<pid>/oom_score_adj`（-1000..1000），见 `fs/proc/base.c:oom_score_adj_write` |
+| `oom_badness` 里有 `oom_adj` 的换算 | 只有 `oom_score_adj`：`adj *= totalpages / OOM_SCORE_ADJ_MAX`（`mm/oom_kill.c:oom_badness`） |
+| OOM 只分全局和 memcg | 约束更细：`enum oom_constraint` 有 NONE / CPUSET / MEMORY_POLICY / MEMCG 四种（`mm/oom_kill.c:oom_constraint_text` 起的 `oom_constraint_text`） |
+| 杀完就完了 | 有 `oom_reaper` 线程异步拆地址空间，延迟 `2*HZ`、最多重试 10 次（`mm/oom_kill.c:MAX_OOM_REAP_RETRIES`） |
+| 没有「整组杀」 | cgroup v2 的 `memory.oom.group`（`mm/oom_kill.c:oom_kill_process` 起） |
+| 没有主动释放内存的系统调用 | 有 `process_mrelease()`（`mm/oom_kill.c:process_mrelease`），拿 pidfd 让内核立刻 reap 一个正在退出的进程 |
+| memcg OOM 入口是 `mem_cgroup_oom()` | 入口是 `mem_cgroup_out_of_memory()`（`mm/memcontrol.c:mem_cgroup_out_of_memory`）；另有缺页路径的 `pagefault_out_of_memory()`（`mm/oom_kill.c:pagefault_out_of_memory`） |
+| `__oom_kill_process` 先标记再发信号 | 顺序是**先 SIGKILL 再 `mark_oom_victim`**（`mm/oom_kill.c:mark_oom_victim`），注释解释了原因：防止 victim 从用户态把保留内存耗光 |
 | 单位是 `struct page`，用 `page_mapcount` | 全部换成了 folio 语义：`mm_pgtables_bytes`、`get_mm_counter_sum`、`find_lock_task_mm` |
-| `dump_header` 打印全部任务 | 受 `sysctl_oom_dump_tasks`（`mm/oom_kill.c:58`，默认 1）与 `__ratelimit(&oom_rs)`（`mm/oom_kill.c:1023`）双重限制 |
+| `dump_header` 打印全部任务 | 受 `sysctl_oom_dump_tasks`（`mm/oom_kill.c:sysctl_oom_dump_tasks`，默认 1）与 `__ratelimit(&oom_rs)`（`mm/oom_kill.c:dump_header`）双重限制 |
 
 > 这张表只是开头。**每章末尾都会带一张本章相关的对照表** ——
 > 读内核最费时间的往往不是「看不懂」，而是「看懂了老文章，敲了半天发现

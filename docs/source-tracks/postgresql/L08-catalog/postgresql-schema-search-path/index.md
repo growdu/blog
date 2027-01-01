@@ -52,7 +52,7 @@ description: "schema 常被理解为“表的目录”。这不够准确。"
 
 关系名在 raw parse tree 中使用 `RangeVar`。
 
-定义位于 `~/cwork/postgresql/src/include/nodes/parsenodes.h:1002`。
+定义位于 `src/include/nodes/parsenodes.h`。
 
 关键字段是：
 
@@ -85,7 +85,7 @@ SELECT * FROM app.sales.orders;
 
 跨数据库引用在 `RangeVarGetRelidExtended()` 中报 `FEATURE_NOT_SUPPORTED`。
 
-源码见 `~/cwork/postgresql/src/backend/catalog/namespace.c:441`。
+源码见 `src/backend/catalog/namespace.c:RangeVarGetRelidExtended`。
 
 ### 2.2 会话级有效路径
 
@@ -100,7 +100,7 @@ SELECT * FROM app.sales.orders;
 | `activeTempCreationPending` | 第一个位置为 `pg_temp` 但尚未初始化 |
 | `activePathGeneration` | 路径变化代数，用于快速判断状态变化 |
 
-这些变量定义在 `~/cwork/postgresql/src/backend/catalog/namespace.c:123`。
+这些变量定义在 `src/backend/catalog/namespace.c`。
 
 `activeSearchPath` 中放的是 OID，而非 schema 名称。
 
@@ -123,11 +123,11 @@ SELECT * FROM app.sales.orders;
 | `firstNS` | 可作为默认创建目标的第一个显式 schema |
 | `temp_missing` | `pg_temp` 是否要求但尚未创建 |
 
-结构定义在 `~/cwork/postgresql/src/backend/catalog/namespace.c:154`。
+结构定义在 `src/backend/catalog/namespace.c`。
 
 `pg_namespace` 或 `pg_authid` 的 syscache invalidation 到达后，路径与缓存都会失效。
 
-失效回调位于 `~/cwork/postgresql/src/backend/catalog/namespace.c:4760`。
+失效回调位于 `src/backend/catalog/namespace.c:InitializeSearchPath`。
 
 ## 三、有效 search_path 如何构造
 
@@ -178,7 +178,7 @@ flowchart TB
 
 这解释了为什么普通 SQL 未限定引用可以直接使用内建函数、内建类型和系统表。
 
-实现说明位于 `~/cwork/postgresql/src/backend/catalog/namespace.c:62`。
+实现说明位于 `src/backend/catalog/namespace.c`。
 
 ### 3.2 临时 schema 的安全边界
 
@@ -192,7 +192,7 @@ temp schema 不会对所有类型对象生效。
 
 否则攻击者可以在临时 schema 创建同名函数，诱导安全定义函数或运维语句解析到恶意对象。
 
-源码注释位于 `~/cwork/postgresql/src/backend/catalog/namespace.c:78`。
+源码注释位于 `src/backend/catalog/namespace.c`。
 
 ### 3.3 `pg_temp` 的懒创建
 
@@ -204,7 +204,7 @@ temp schema 不会对所有类型对象生效。
 
 这避免了仅执行 `SHOW search_path` 就创建临时 schema 的副作用。
 
-相关逻辑在 `~/cwork/postgresql/src/backend/catalog/namespace.c:654`。
+相关逻辑在 `src/backend/catalog/namespace.c:RangeVarGetCreationNamespace`。
 
 ## 四、查询关系：从未限定名到 OID
 
@@ -220,7 +220,7 @@ SELECT * FROM orders;
 
 后续语义分析或 Utility/DML 路径调用 `RangeVarGetRelidExtended()`。
 
-该函数定义于 `~/cwork/postgresql/src/backend/catalog/namespace.c:441`。
+该函数定义于 `src/backend/catalog/namespace.c:RangeVarGetRelidExtended`。
 
 ```mermaid
 sequenceDiagram
@@ -255,7 +255,7 @@ sequenceDiagram
 get_relname_relid("orders", namespaceId)
 ```
 
-逻辑见 `~/cwork/postgresql/src/backend/catalog/namespace.c:519`。
+逻辑见 `src/backend/catalog/namespace.c:RangeVarGetRelidExtended`。
 
 显式限定解决的是“选定哪个 schema”，不是绕过权限检查。
 
@@ -275,7 +275,7 @@ foreach(l, activeSearchPath)
 }
 ```
 
-函数位于 `~/cwork/postgresql/src/backend/catalog/namespace.c:885`。
+函数位于 `src/backend/catalog/namespace.c:RelnameGetRelid`。
 
 它的语义是“第一个命中获胜”。
 
@@ -301,7 +301,7 @@ CREATE TABLE public.orders (...);
 
 原因是 `tenant_a.orders` 更早被找到。
 
-相关代码从 `~/cwork/postgresql/src/backend/catalog/namespace.c:911` 开始。
+相关代码从 `src/backend/catalog/namespace.c:RelationIsVisible` 开始。
 
 ### 4.4 并发 DDL 的重试
 
@@ -317,7 +317,7 @@ CREATE TABLE public.orders (...);
 
 这保证返回的 OID 与最终名字解析结果一致。
 
-实现位于 `~/cwork/postgresql/src/backend/catalog/namespace.c:482`。
+实现位于 `src/backend/catalog/namespace.c:RangeVarGetRelidExtended`。
 
 两张表都叫 t。先调换路径顺序，再撤掉 app 的 USAGE，用[同名表解析](/labs/postgresql/#path)对照两次查找究竟检查了哪些名字。
 
@@ -336,11 +336,11 @@ CREATE TABLE invoices (id bigint);
 
 关系对象走 `RangeVarGetCreationNamespace()`。
 
-定义在 `~/cwork/postgresql/src/backend/catalog/namespace.c:654`。
+定义在 `src/backend/catalog/namespace.c:RangeVarGetCreationNamespace`。
 
 其他采用 `List<String>` qualified name 的对象通常走 `QualifiedNameGetCreationNamespace()`。
 
-定义在 `~/cwork/postgresql/src/backend/catalog/namespace.c:3490`。
+定义在 `src/backend/catalog/namespace.c:QualifiedNameGetCreationNamespace`。
 
 | 写法 | 创建 namespace |
 | --- | --- |
@@ -358,7 +358,7 @@ CREATE TABLE invoices (id bigint);
 3. 检查同名 relation 是否已存在；
 4. 并发 invalidation 时重试。
 
-`RangeVarGetAndCheckCreationNamespace()` 实现以上步骤，位于 `~/cwork/postgresql/src/backend/catalog/namespace.c:730`。
+`RangeVarGetAndCheckCreationNamespace()` 实现以上步骤，位于 `src/backend/catalog/namespace.c`。
 
 ### 5.1 `pg_catalog` 不等于默认创建位置
 
@@ -386,7 +386,7 @@ no schema has been selected to create in
 
 而是因为找不到允许默认创建的 namespace。
 
-报错逻辑见 `~/cwork/postgresql/src/backend/catalog/namespace.c:701`。
+报错逻辑见 `src/backend/catalog/namespace.c:RangeVarGetCreationNamespace`。
 
 ## 六、所有独立 schema 对象的目录清单
 
@@ -404,9 +404,9 @@ no schema has been selected to create in
 | foreign table | `pg_class` | `relnamespace` | relation kind 为 foreign table |
 | index | `pg_class` | `relnamespace` | 继承目标表 schema |
 
-`pg_class.relnamespace` 定义于 `~/cwork/postgresql/src/include/catalog/pg_class.h:41`。
+`pg_class.relnamespace` 定义于 `src/include/catalog/pg_class.h:CATALOG`。
 
-唯一索引为 `(relname, relnamespace)`，见 `~/cwork/postgresql/src/include/catalog/pg_class.h:156`。
+唯一索引为 `(relname, relnamespace)`，见 `src/include/catalog/pg_class.h:Form_pg_class`。
 
 这说明 table、sequence、index、view、materialized view、foreign table 共用同一命名空间。
 
@@ -423,9 +423,9 @@ no schema has been selected to create in
 | range | `pg_type` | `typnamespace` | `search_path` |
 | multirange | `pg_type` | `typnamespace` | `search_path` |
 
-`pg_type.typnamespace` 位于 `~/cwork/postgresql/src/include/catalog/pg_type.h:44`。
+`pg_type.typnamespace` 位于 `src/include/catalog/pg_type.h:CATALOG`。
 
-唯一索引 `(typname, typnamespace)` 位于 `~/cwork/postgresql/src/include/catalog/pg_type.h:266`。
+唯一索引 `(typname, typnamespace)` 位于 `src/include/catalog/pg_type.h:DECLARE_UNIQUE_INDEX`。
 
 temp schema 被允许搜索类型，因为临时表需要其 row type。
 
@@ -438,15 +438,15 @@ temp schema 被允许搜索类型，因为临时表需要其 row type。
 | aggregate | `pg_proc` | `pronamespace` | 参数类型 |
 | operator | `pg_operator` | `oprnamespace` | 左右操作数类型 |
 
-`pg_proc.pronamespace` 定义于 `~/cwork/postgresql/src/include/catalog/pg_proc.h:38`。
+`pg_proc.pronamespace` 定义于 `src/include/catalog/pg_proc.h:CATALOG`。
 
-`pg_operator.oprnamespace` 定义于 `~/cwork/postgresql/src/include/catalog/pg_operator.h:39`。
+`pg_operator.oprnamespace` 定义于 `src/include/catalog/pg_operator.h:CATALOG`。
 
 函数调用解析不仅按路径查名称，还会进行参数数目、默认参数、命名参数、可隐式转换候选筛选与歧义诊断。
 
 因此不能用“第一个 `proname` 命中”模拟函数解析。
 
-操作符的精确匹配入口为 `OpernameGetOprid()`，位于 `~/cwork/postgresql/src/backend/catalog/namespace.c:1785`。
+操作符的精确匹配入口为 `OpernameGetOprid()`，位于 `src/backend/catalog/namespace.c:OpernameGetOprid`。
 
 ### 6.4 索引访问方法扩展对象
 
@@ -455,11 +455,11 @@ temp schema 被允许搜索类型，因为临时表需要其 row type。
 | operator class | `pg_opclass` | `opcnamespace` |
 | operator family | `pg_opfamily` | `opfnamespace` |
 
-`pg_opclass.opcnamespace` 位于 `~/cwork/postgresql/src/include/catalog/pg_opclass.h:60`。
+`pg_opclass.opcnamespace` 位于 `src/include/catalog/pg_opclass.h:CATALOG`。
 
-`pg_opfamily.opfnamespace` 位于 `~/cwork/postgresql/src/include/catalog/pg_opfamily.h:40`。
+`pg_opfamily.opfnamespace` 位于 `src/include/catalog/pg_opfamily.h:CATALOG`。
 
-opclass lookup 会跳过 temp schema，相关循环见 `~/cwork/postgresql/src/backend/catalog/namespace.c:2121`。
+opclass lookup 会跳过 temp schema，相关循环见 `src/backend/catalog/namespace.c:OpclassnameGetOpcid`。
 
 ### 6.5 国际化、转换与统计对象
 
@@ -471,9 +471,9 @@ opclass lookup 会跳过 temp schema，相关循环见 `~/cwork/postgresql/src/b
 
 对应字段分别定义于：
 
-- `~/cwork/postgresql/src/include/catalog/pg_collation.h:35`
-- `~/cwork/postgresql/src/include/catalog/pg_conversion.h:38`
-- `~/cwork/postgresql/src/include/catalog/pg_statistic_ext.h:42`
+- `src/include/catalog/pg_collation.h:CATALOG`
+- `src/include/catalog/pg_conversion.h:CATALOG`
+- `src/include/catalog/pg_statistic_ext.h:CATALOG`
 
 `CREATE STATISTICS` 创建的是独立命名对象，但其中 `stxrelid` 又关联目标表。
 
@@ -490,10 +490,10 @@ opclass lookup 会跳过 temp schema，相关循环见 `~/cwork/postgresql/src/b
 
 对应字段位于：
 
-- `~/cwork/postgresql/src/include/catalog/pg_ts_parser.h:37`
-- `~/cwork/postgresql/src/include/catalog/pg_ts_template.h:37`
-- `~/cwork/postgresql/src/include/catalog/pg_ts_dict.h:38`
-- `~/cwork/postgresql/src/include/catalog/pg_ts_config.h:39`
+- `src/include/catalog/pg_ts_parser.h:CATALOG`
+- `src/include/catalog/pg_ts_template.h:CATALOG`
+- `src/include/catalog/pg_ts_dict.h:CATALOG`
+- `src/include/catalog/pg_ts_config.h:CATALOG`
 
 这四类对象应和 type、function 一样列入 schema-aware 的 DDL 解析器。
 
@@ -523,13 +523,13 @@ schema 限定的是目标表 `s.t`。
 
 触发器名仅需在同一 relation 内满足唯一性。
 
-AST 为 `CreateTrigStmt`，定义于 `~/cwork/postgresql/src/include/nodes/parsenodes.h:3001`。
+AST 为 `CreateTrigStmt`，定义于 `src/include/nodes/parsenodes.h:servername`。
 
 ### 7.2 Policy
 
 `CREATE POLICY p ON s.t ...` 的 policy 名称只在 relation 范围内唯一。
 
-`CreatePolicyStmt` 定义于 `~/cwork/postgresql/src/include/nodes/parsenodes.h:2959`。
+`CreatePolicyStmt` 定义于 `src/include/nodes/parsenodes.h:AlterFdwStmt`。
 
 policy schema 应由 `s.t` 的 `relnamespace` 推导。
 
@@ -537,7 +537,7 @@ policy schema 应由 `s.t` 的 `relnamespace` 推导。
 
 `CREATE RULE r AS ON SELECT TO s.v ...` 中 rule 是 relation 的附属对象。
 
-`RuleStmt.relation` 明确保存其 relation，定义于 `~/cwork/postgresql/src/include/nodes/parsenodes.h:3606`。
+`RuleStmt.relation` 明确保存其 relation，定义于 `src/include/nodes/parsenodes.h:CallStmt`。
 
 ### 7.4 Constraint
 
@@ -570,7 +570,7 @@ constraint → supporting index → index namespace
 
 它没有父 schema。
 
-`CreateSchemaStmt` 定义于 `~/cwork/postgresql/src/include/nodes/parsenodes.h:2320`。
+`CreateSchemaStmt` 定义于 `src/include/nodes/parsenodes.h:ObjectType`。
 
 `DROP SCHEMA` 也不是先在 `search_path` 中找 schema；它按 schema 名直接查 `pg_namespace`。
 
@@ -615,15 +615,15 @@ publication 可以包含“某 schema 中的表”，但 publication 自身不�
 | `CommentStmt` | `COMMENT ON` | `ObjectType + ObjectWithArgs` |
 | `RuleStmt` | `CREATE RULE` | relation 决定 schema |
 
-`CreateStmt` 定义于 `~/cwork/postgresql/src/include/nodes/parsenodes.h:2648`。
+`CreateStmt` 定义于 `src/include/nodes/parsenodes.h:AlterDefaultPrivilegesStmt`。
 
-`AlterTableStmt` 定义于 `~/cwork/postgresql/src/include/nodes/parsenodes.h:2339`。
+`AlterTableStmt` 定义于 `src/include/nodes/parsenodes.h:OBJECT_DOMCONSTRAINT`。
 
-`DropStmt` 定义于 `~/cwork/postgresql/src/include/nodes/parsenodes.h:3226`。
+`DropStmt` 定义于 `src/include/nodes/parsenodes.h:for_identity`。
 
-`IndexStmt` 定义于 `~/cwork/postgresql/src/include/nodes/parsenodes.h:3348`。
+`IndexStmt` 定义于 `src/include/nodes/parsenodes.h:behavior`。
 
-`CreateFunctionStmt` 定义于 `~/cwork/postgresql/src/include/nodes/parsenodes.h:3427`。
+`CreateFunctionStmt` 定义于 `src/include/nodes/parsenodes.h:FetchDirection`。
 
 ### 9.2 `DropStmt` 为什么必须看 `removeType`
 
@@ -649,7 +649,7 @@ OBJECT_TRIGGER      → PARENT_SCOPED_OBJECT
 OBJECT_ROLE          → NON_SCHEMA_OBJECT
 ```
 
-`DropStmt.removeType` 的定义可见 `~/cwork/postgresql/src/include/nodes/parsenodes.h:3230`。
+`DropStmt.removeType` 的定义可见 `src/include/nodes/parsenodes.h:AlterSeqStmt`。
 
 ### 9.3 建议的 ObjectType 分类表
 
@@ -664,14 +664,14 @@ OBJECT_ROLE          → NON_SCHEMA_OBJECT
 | FDW、server、user mapping、publication、subscription、event trigger | 无 schema |
 | cast、access method、transform、default ACL | 无独立 schema |
 
-`ObjectType` 枚举位于 `~/cwork/postgresql/src/include/nodes/parsenodes.h:2256`。
+`ObjectType` 枚举位于 `src/include/nodes/parsenodes.h:op`。
 
 ### 9.4 统计结果
 
 以“最终持久化对象的独立 namespace 字段”为口径：
 
 | 类别 | 数量 |
-| --- | ---: |
+| --- | --- |
 | relation 子类 | 7 |
 | type 子类 | 6 |
 | routine / operator 子类 | 4 |
@@ -747,7 +747,7 @@ SELECT f(1);
 
 `OpernameGetOprid()` 先选择 namespace，再由 `(oprleft, oprright)` 找精确匹配。
 
-相关源码入口是 `~/cwork/postgresql/src/backend/catalog/namespace.c:1785`。
+相关源码入口是 `src/backend/catalog/namespace.c:OpernameGetOprid`。
 
 ### 10.4 Relation
 

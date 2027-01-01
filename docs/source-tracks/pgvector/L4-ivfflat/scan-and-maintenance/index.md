@@ -23,7 +23,7 @@ description: "IVFFlat 索引在 pgvector 里怎么被扫、怎么被写、怎么
 
 ## 8.1 三个 GUC
 
-IVFFlat 的运行时行为由三个 GUC 控制，全在 `src/ivfflat.c:50-67`：
+IVFFlat 的运行时行为由三个 GUC 控制，全在 `src/ivfflat.c:IvfflatInit`：
 
 ```c
 	DefineCustomIntVariable("ivfflat.probes", "Sets the number of probes",
@@ -53,7 +53,7 @@ IVFFlat 的运行时行为由三个 GUC 控制，全在 `src/ivfflat.c:50-67`：
 也就是「不设上限」——但它只在迭代扫描打开时才起作用。
 
 `ivfflat.iterative_scan` 在这个版本只有两个取值
-（`src/ivfflat.c:38-42`）：
+（`src/ivfflat.c:ivfflat_iterative_scan_options`）：
 
 ```c
 static const struct config_enum_entry ivfflat_iterative_scan_options[] = {
@@ -63,10 +63,10 @@ static const struct config_enum_entry ivfflat_iterative_scan_options[] = {
 };
 ```
 
-`src/ivfflat.h:107-111` 对应的枚举也只有两个成员。
+`src/ivfflat.h:IvfflatIterativeScanMode` 对应的枚举也只有两个成员。
 
 **`strict_order` 不是「上游早期版本有过、后来没了」——它从来就没有属于过 IVFFlat。**
-同一个提交上，HNSW 那边是三个值（`src/hnsw.c:37-42` 与 `src/hnsw.h:155-160`）：
+同一个提交上，HNSW 那边是三个值（`src/hnsw.c:hnsw_iterative_scan_options` 与 `src/hnsw.h:HnswIterativeScanMode`）：
 `off` / `relaxed_order` / `strict_order`。
 
 两边的历史也对得上：本仓库里 `git log -S "strict_order" -- src/ivfflat.c src/ivfflat.h`
@@ -77,7 +77,7 @@ static const struct config_enum_entry ivfflat_iterative_scan_options[] = {
 
 ## 8.2 扫描的入口
 
-`ivfflatbeginscan`（`src/ivfscan.c:579-644`）决定这次扫描能看多少列表：
+`ivfflatbeginscan`（`src/ivfscan.c:ivfflatbeginscan`）决定这次扫描能看多少列表：
 
 ```c
 	/* Get lists and dimensions from metapage */
@@ -105,7 +105,7 @@ static const struct config_enum_entry ivfflat_iterative_scan_options[] = {
 所以 `maxProbes` 是「**最多可能扫多少**」，
 `probes` 是「**每批扫多少**」。后者决定单批的工作量。
 
-扫描状态放在 `IvfflatScanOpaqueData`（`src/ivfflat.h:302-339`），
+扫描状态放在 `IvfflatScanOpaqueData`（`src/ivfflat.h:IvfflatScanOpaqueData`），
 关键字段：
 
 | 字段 | 干什么 |
@@ -119,7 +119,7 @@ static const struct config_enum_entry ivfflat_iterative_scan_options[] = {
 
 ## 8.3 挑列表：配对堆是最大堆
 
-`GetScanLists`（`src/ivfscan.c:168-243`）是整个扫描的第一段。
+`GetScanLists`（`src/ivfscan.c:GetScanLists`）是整个扫描的第一段。
 
 它要做的事：**遍历所有列表页，算出查询向量到每个质心的距离，只留下最近的 maxProbes 个。**
 
@@ -187,7 +187,7 @@ PostgreSQL 自己的注释写得很清楚（`src/backend/lib/pairingheap.c`）�
  */
 ```
 
-而 pgvector 的比较函数（`src/ivfscan.c:43-62`）返回的是「**距离小的是小的**」：
+而 pgvector 的比较函数（`src/ivfscan.c:CompareLists`）返回的是「**距离小的是小的**」：
 
 ```c
 static int
@@ -218,7 +218,7 @@ CompareLists(const void *a, const void *b)
 
 ## 8.4 扫条目：read stream 与顺序读
 
-`GetScanItems`（`src/ivfscan.c:373-456`）是真正读条目的地方。
+`GetScanItems`（`src/ivfscan.c:GetScanItems`）是真正读条目的地方。
 
 先看它怎么决定扫几个列表：
 
@@ -232,7 +232,7 @@ CompareLists(const void *a, const void *b)
 **每批最多扫 `probes` 个列表**，扫完这批就停，
 把控制权交回 `ivfflatgettuple`。
 
-PG17 及以上走 read stream（`src/ivfscan.c:396-425`）：
+PG17 及以上走 read stream（`src/ivfscan.c:GetScanItems`）：
 
 ```c
 #ifdef IVFFLAT_USE_READ_STREAM
@@ -259,7 +259,7 @@ PG17 及以上走 read stream（`src/ivfscan.c:396-425`）：
 		}
 ```
 
-read stream 的回调（`src/ivfscan.c:530-545`）：
+read stream 的回调（`src/ivfscan.c:IvfflatReadStreamNextBlock`）：
 
 ```c
 static BlockNumber
@@ -309,7 +309,7 @@ IvfflatReadStreamNextBlock(ReadStream *stream, void *callback_private_data, void
 ```
 
 **PG16 及更早没有 read stream**，直接 `searchPage = scanlist->startPage`，
-整条链一页一页 `ReadBuffer`（`src/ivfscan.c:426-428`）。
+整条链一页一页 `ReadBuffer`（`src/ivfscan.c:GetScanItems`）。
 逻辑一样，少了顺序读这一层优化。
 
 ## 8.5 结果怎么收：二叉堆 → tuplesort
@@ -319,7 +319,7 @@ IvfflatReadStreamNextBlock(ReadStream *stream, void *callback_private_data, void
 
 **第一套：内存里的二叉堆。**
 
-`AddScanItem`（`src/ivfscan.c:299-339`）：
+`AddScanItem`（`src/ivfscan.c:AddScanItem`）：
 
 ```c
 	if (so->useHeap)
@@ -362,7 +362,7 @@ IvfflatReadStreamNextBlock(ReadStream *stream, void *callback_private_data, void
 三段：堆没满直接塞；堆满了但还没到上限就翻倍扩容；
 **到上限了就把堆里的全部倒进 tuplesort，之后都走 tuplesort**。
 
-堆容量是这么定的（`ComputeMaxHeapItems`，`src/ivfscan.c:510-524`）：
+堆容量是这么定的（`ComputeMaxHeapItems`，`src/ivfscan.c:ComputeMaxHeapItems`）：
 
 ```c
 static int
@@ -382,14 +382,14 @@ ComputeMaxHeapItems(Size memory)
 }
 ```
 
-`IVFFLAT_SORT_MEMORY` 是 64 KB（`src/ivfscan.c:35`）——
+`IVFFLAT_SORT_MEMORY` 是 64 KB（`src/ivfscan.c:IVFFLAT_SORT_MEMORY`）——
 **这是给 tuplesort 留的固定预算**，从 `work_mem` 里先扣掉。
 
 每个 `IvfflatBinaryNode` 是 `ItemPointerData`（6 字节）+ `double`（8 字节），
 约 16 字节。所以 `work_mem = 64MB` 时，堆上限约
 `(64MB - 64KB) / 16 ≈ 4.2M` 条。
 
-初始容量只有 32K（`src/ivfscan.c:632`）：
+初始容量只有 32K（`src/ivfscan.c:ivfflatbeginscan`）：
 
 ```c
 	BinaryHeapInit(&so->itemsHeap, Min(32 * 1024, so->maxHeapItems));
@@ -399,12 +399,12 @@ ComputeMaxHeapItems(Size memory)
 不是全部排序。堆顶弹出来的顺序就是距离从小到大，
 弹够 k 条就可以停。tuplesort 则要把全部结果排完。
 
-堆的构建是 O(n) 的（`BinaryHeapBuild`，`src/ivfscan.c:131-136`），
+堆的构建是 O(n) 的（`BinaryHeapBuild`，`src/ivfscan.c:BinaryHeapBuild`），
 但添加阶段是 O(1) 的无序插入，最后统一下沉。
 
 **第二套：tuplesort。**
 
-`InitScanSortState`（`src/ivfscan.c:248-275`）建的是两列的排序：
+`InitScanSortState`（`src/ivfscan.c:InitScanSortState`）建的是两列的排序：
 `(距离, 堆 TID)`，按距离升序，内存给的是
 `IVFFLAT_SORT_MEMORY / 1024` KB，也就是 **64 KB**。
 
@@ -413,7 +413,7 @@ ComputeMaxHeapItems(Size memory)
 ```
 
 **排序状态在扫描期间是复用的**：`ivfflatrescan` 只调 `tuplesort_reset`
-（`src/ivfscan.c:381-388`），不重新建。
+（`src/ivfscan.c:GetScanItems`），不重新建。
 
 **「塞不下」这件事是可见的**：日志级别 DEBUG1 会打
 `ivfflat scan no longer fits into work_mem after %d tuples`。
@@ -421,7 +421,7 @@ ComputeMaxHeapItems(Size memory)
 
 ## 8.6 迭代扫描：宽松有序
 
-`ivfflatgettuple`（`src/ivfscan.c:675-724`）的取数循环：
+`ivfflatgettuple`（`src/ivfscan.c:ivfflatgettuple`）的取数循环：
 
 ```c
 	while (!IvfflatNextScanItem(so, &scan->xs_heaptid))
@@ -478,7 +478,7 @@ SET ivfflat.max_probes = 100;
 
 ## 8.7 查询值的处理
 
-`GetScanValue`（`src/ivfscan.c:470-505`）拿查询向量：
+`GetScanValue`（`src/ivfscan.c:GetScanValue`）拿查询向量：
 
 ```c
 	if (scan->orderByData->sk_flags & SK_ISNULL)
@@ -507,7 +507,7 @@ SET ivfflat.max_probes = 100;
 ```
 
 **排序键是 NULL 的情况**（`ORDER BY col <-> NULL`）：
-距离函数被换成 `ZeroDistance`（`src/ivfscan.c:461-465`），
+距离函数被换成 `ZeroDistance`（`src/ivfscan.c:ZeroDistance`），
 所有距离都是 0，于是**索引全扫但结果按堆顺序返回**。
 
 归一化用的是 **FUNCTION 2**（`normprocinfo`）——
@@ -516,7 +516,7 @@ SET ivfflat.max_probes = 100;
 
 **维度不匹配直接报错**：`expected %d dimensions, not %d`。
 
-还有一条硬性要求（`src/ivfscan.c:701-704`）：
+还有一条硬性要求（`src/ivfscan.c:ivfflatgettuple`）：
 
 ```c
 		/* Requires MVCC-compliant snapshot as not able to pin during sorting */
@@ -533,7 +533,7 @@ SET ivfflat.max_probes = 100;
 插入路径是 `ivfflatinsert` → `InsertTuple` → `FindInsertPage`
 （`src/ivfinsert.c`）。
 
-`FindInsertPage`（`src/ivfinsert.c:19-67`）**每次插入都要扫全部列表页**：
+`FindInsertPage`（`src/ivfinsert.c:FindInsertPage`）**每次插入都要扫全部列表页**：
 
 ```c
 	/* Search all list pages */
@@ -568,7 +568,7 @@ SET ivfflat.max_probes = 100;
 建索引时每个列表都至少分到一页，所以 `insertPage` 总是有效的；
 这一支是兜底。
 
-找到列表之后，`InsertTuple` 往它的条目链尾部追加（`src/ivfinsert.c:122-173`）：
+找到列表之后，`InsertTuple` 往它的条目链尾部追加（`src/ivfinsert.c:InsertTuple`）：
 
 ```c
 	/* Find a page to insert the item */
@@ -616,7 +616,7 @@ SET ivfflat.max_probes = 100;
 
 ## 8.9 insertPage 的并发保护
 
-`IvfflatUpdateList`（`src/ivfutils.c:242-284`）是改列表项的入口，
+`IvfflatUpdateList`（`src/ivfutils.c:IvfflatUpdateList`）是改列表项的入口，
 里面有个不太显眼的判断：
 
 ```c
@@ -647,14 +647,14 @@ vacuum 刚腾出来的空间就再也用不上了。
 		IvfflatUpdateList(index, listInfo, insertPage, originalInsertPage, InvalidBlockNumber, MAIN_FORKNUM);
 ```
 
-（`src/ivfinsert.c:182-183`）
+（`src/ivfinsert.c:InsertTuple`）
 
 而 vacuum 自己更新时传的是 `InvalidBlockNumber`，
 意思是「无条件更新」。
 
 ## 8.10 vacuum
 
-`ivfflatbulkdelete`（`src/ivfvacuum.c:37-181`）是 IVFFlat 的回收逻辑。
+`ivfflatbulkdelete`（`src/ivfvacuum.c:ivfflatbulkdelete`）是 IVFFlat 的回收逻辑。
 
 它的结构是「**两轮遍历**」：
 
@@ -676,7 +676,7 @@ vacuum 刚腾出来的空间就再也用不上了。
 两个列表的条目页可能交错，锁顺序不一致会死锁。
 先收集、后处理，锁的顺序就统一了。
 
-删条目的过程（`src/ivfvacuum.c:113-160`）：
+删条目的过程（`src/ivfvacuum.c:ivfflatbulkdelete`）：
 
 ```c
 				buf = ReadBufferExtended(index, MAIN_FORKNUM, searchPage, RBM_NORMAL, bas);
@@ -726,7 +726,7 @@ vacuum 刚腾出来的空间就再也用不上了。
 
 **没有改动就不写 WAL**（`GenericXLogAbort`）——省一次 WAL 记录。
 
-挑新的 `insertPage` 的规则（`src/ivfvacuum.c:144-147`）：
+挑新的 `insertPage` 的规则（`src/ivfvacuum.c:ivfflatbulkdelete`）：
 
 ```c
 				/* Set to first free page */
@@ -738,7 +738,7 @@ vacuum 刚腾出来的空间就再也用不上了。
 **取第一个「有空位」或「刚删过东西」的页**。删过东西的页会留下空洞，
 也能装下新条目。
 
-最后把 `insertPage` 写回列表项（`src/ivfvacuum.c:172-176`）：
+最后把 `insertPage` 写回列表项（`src/ivfvacuum.c:ivfflatbulkdelete`）：
 
 ```c
 			if (BlockNumberIsValid(insertPage))
@@ -761,7 +761,7 @@ IVFFlat 压根没有边，只需要回收条目页里的空洞、
 ## 8.11 规划器怎么看待 probes
 
 成本估算里，`ivfflat.probes` 直接参与计算
-（`src/ivfflat.c:137-148`）：
+（`src/ivfflat.c:ivfflatcostestimate`）：
 
 ```c
 	/* Get the ratio of lists that we need to visit */
@@ -781,7 +781,7 @@ IVFFlat 压根没有边，只需要回收条目页里的空洞、
 `ratio` 是「要扫的列表占全部列表的比例」。
 `probes` 越大，`indexStartupCost` 越高——**扫更多列表更贵**。
 
-`sequentialRatio` 硬编码为 0.5（`src/ivfflat.c:104`），
+`sequentialRatio` 硬编码为 0.5（`src/ivfflat.c:ivfflatcostestimate`），
 用来把一半的页成本从「随机读」改成「顺序读」——
 这跟实际行为不完全一致（IVFFlat 的读是列表内顺序、列表间跳跃），
 是一个粗略的近似。
@@ -854,32 +854,32 @@ HEAD = `11d2b80`，核对时间：2026-12-04）：
 
 | 事实 | 出处 |
 | --- | --- |
-| 三个 GUC 的默认值与范围 | `src/ivfflat.c:50-67` |
-| `ivfflat.iterative_scan` 只有两个取值 | `src/ivfflat.c:38-42`、`src/ivfflat.h:107-111` |
-| `probes` / `maxProbes` 的钳位 | `src/ivfscan.c:595-604` |
-| `IvfflatScanOpaqueData` 的字段 | `src/ivfflat.h:302-339` |
-| `CompareLists` 与配对堆比较方向 | `src/ivfscan.c:43-62` |
-| 配对堆是最大堆 | PostgreSQL `src/backend/lib/pairingheap.c:68-104` |
-| 保留最近 maxProbes 个列表并复用节点 | `src/ivfscan.c:200-232` |
-| `lastContiguousPage` 的计算 | `src/ivfscan.c:200-201`、`206-208` |
-| read stream 回调与顺序读 | `src/ivfscan.c:530-545`、`396-425` |
-| PG16 及更早的链式遍历 | `src/ivfscan.c:426-428`、`430-445` |
-| `IVFFLAT_SORT_MEMORY` = 64 KB | `src/ivfscan.c:35` |
-| `ComputeMaxHeapItems` 按 `work_mem` 算容量 | `src/ivfscan.c:510-524` |
-| 初始堆容量 32K | `src/ivfscan.c:632` |
-| 堆装不下时切 tuplesort 并打日志 | `src/ivfscan.c:299-339` |
-| 每批最多扫 `probes` 个列表 | `src/ivfscan.c:391` |
-| 每批重置堆与排序状态 | `src/ivfscan.c:379-388` |
-| 取空了就去下一批 | `src/ivfscan.c:713-719` |
-| 查询键为 NULL 时用 `ZeroDistance` | `src/ivfscan.c:476-480`、`461-465` |
-| 查询值归一化与维度检查 | `src/ivfscan.c:490-501` |
-| 非 MVCC 快照报错 | `src/ivfscan.c:701-704` |
-| `FindInsertPage` 扫全部列表页 | `src/ivfinsert.c:19-67` |
-| 插入时链尾追加与扩页 | `src/ivfinsert.c:122-173` |
-| `originalInsertPage` 的并发保护 | `src/ivfutils.c:259-268`、`src/ivfinsert.c:182-183` |
-| vacuum 两轮遍历 | `src/ivfvacuum.c:63-95` |
-| `LockBufferForCleanup` 与 `PageIndexMultiDelete` | `src/ivfvacuum.c:113-160` |
-| 挑新的 `insertPage` 的规则 | `src/ivfvacuum.c:144-147` |
-| 只改 `insertPage` 不改 `startPage` | `src/ivfvacuum.c:166-176` |
-| `ivfflatvacuumcleanup` 只填 `num_pages` | `src/ivfvacuum.c:186-202` |
-| 成本估算里的 `ratio` 与 `sequentialRatio` | `src/ivfflat.c:104`、`137-148` |
+| 三个 GUC 的默认值与范围 | `src/ivfflat.c:IvfflatInit` |
+| `ivfflat.iterative_scan` 只有两个取值 | `src/ivfflat.c:ivfflat_iterative_scan_options`、`src/ivfflat.h:IvfflatIterativeScanMode` |
+| `probes` / `maxProbes` 的钳位 | `src/ivfscan.c:ivfflatbeginscan` |
+| `IvfflatScanOpaqueData` 的字段 | `src/ivfflat.h:IvfflatScanOpaqueData` |
+| `CompareLists` 与配对堆比较方向 | `src/ivfscan.c:CompareLists` |
+| 配对堆是最大堆 | PostgreSQL `src/backend/lib/pairingheap.c:merge` |
+| 保留最近 maxProbes 个列表并复用节点 | `src/ivfscan.c:GetScanLists` |
+| `lastContiguousPage` 的计算 | 同上 |
+| read stream 回调与顺序读 | `src/ivfscan.c:IvfflatReadStreamNextBlock`、`src/ivfscan.c:GetScanItems` |
+| PG16 及更早的链式遍历 | `GetScanItems` |
+| `IVFFLAT_SORT_MEMORY` = 64 KB | `src/ivfscan.c:IVFFLAT_SORT_MEMORY` |
+| `ComputeMaxHeapItems` 按 `work_mem` 算容量 | `src/ivfscan.c:ComputeMaxHeapItems` |
+| 初始堆容量 32K | `ivfflatbeginscan` |
+| 堆装不下时切 tuplesort 并打日志 | `src/ivfscan.c:AddScanItem` |
+| 每批最多扫 `probes` 个列表 | `GetScanItems` |
+| 每批重置堆与排序状态 | `GetScanItems` |
+| 取空了就去下一批 | `src/ivfscan.c:ivfflatgettuple` |
+| 查询键为 NULL 时用 `ZeroDistance` | `src/ivfscan.c:GetScanValue`、`src/ivfscan.c:ZeroDistance` |
+| 查询值归一化与维度检查 | `GetScanValue` |
+| 非 MVCC 快照报错 | `ivfflatgettuple` |
+| `FindInsertPage` 扫全部列表页 | `src/ivfinsert.c:FindInsertPage` |
+| 插入时链尾追加与扩页 | `src/ivfinsert.c:InsertTuple` |
+| `originalInsertPage` 的并发保护 | `src/ivfutils.c:IvfflatUpdateList`、`InsertTuple` |
+| vacuum 两轮遍历 | `src/ivfvacuum.c:ivfflatbulkdelete` |
+| `LockBufferForCleanup` 与 `PageIndexMultiDelete` | 同上 |
+| 挑新的 `insertPage` 的规则 | 同上 |
+| 只改 `insertPage` 不改 `startPage` | 同上 |
+| `ivfflatvacuumcleanup` 只填 `num_pages` | `src/ivfvacuum.c:ivfflatvacuumcleanup` |
+| 成本估算里的 `ratio` 与 `sequentialRatio` | `src/ivfflat.c:ivfflatcostestimate` |

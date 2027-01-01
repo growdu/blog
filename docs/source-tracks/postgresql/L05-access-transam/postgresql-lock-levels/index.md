@@ -52,7 +52,7 @@ flowchart TB
 
 自旋锁保护的是**几条指令就能离开**的临界区:改一个 buffer header 的标志位、翻一个共享数组计数器。它没有队列、没有模式、没有死锁检测——就一个原子变量,拿不到就原地转圈。
 
-实现在 `src/include/storage/s_lock.h`,开头两句把定位说死了(`src/include/storage/s_lock.h:3-7`):
+实现在 `src/include/storage/s_lock.h`,开头两句把定位说死了(`src/include/storage/s_lock.h`):
 
 ```c
 // src/include/storage/s_lock.h:3-7
@@ -63,7 +63,7 @@ flowchart TB
  *	Call them through the macros in spin.h.
 ```
 
-核心循环就是一条 TAS(test-and-set)加自旋(`src/backend/storage/lmgr/s_lock.c:97-112`):
+核心循环就是一条 TAS(test-and-set)加自旋(`src/backend/storage/lmgr/s_lock.c:s_lock`):
 
 ```c
 // src/backend/storage/lmgr/s_lock.c:97-112
@@ -85,13 +85,13 @@ s_lock(volatile slock_t *lock, const char *file, int line, const char *func)
 }
 ```
 
-转圈不是匀速的。`perform_spin_delay` 做指数退避:每 `spins_per_delay` 次失败才睡一次,睡的时长从 1 毫秒起步、按随机 1~2 倍增长,超过上限回卷(`src/backend/storage/lmgr/s_lock.c:131-162`)。
+转圈不是匀速的。`perform_spin_delay` 做指数退避:每 `spins_per_delay` 次失败才睡一次,睡的时长从 1 毫秒起步、按随机 1~2 倍增长,超过上限回卷(`src/backend/storage/lmgr/s_lock.c:perform_spin_delay`)。
 
-退避轮数定在 1000,时长下限 1 毫秒、上限 1 秒(`src/backend/storage/lmgr/s_lock.c:59-61`),头注释按这组配置估了总时长:**转满 1000 轮大约两分钟**(`src/backend/storage/lmgr/s_lock.c:33-37`)。
+退避轮数定在 1000,时长下限 1 毫秒、上限 1 秒(`src/backend/storage/lmgr/s_lock.c:NUM_DELAYS`),头注释按这组配置估了总时长:**转满 1000 轮大约两分钟**(`src/backend/storage/lmgr/s_lock.c`)。
 
 自旋锁的全部可靠性押在一个假设上:持有人只占几条指令。假设破了,就是下面的下场。
 
-超时上报的动作是 PANIC(`src/backend/storage/lmgr/s_lock.c:78-92`):
+超时上报的动作是 PANIC(`src/backend/storage/lmgr/s_lock.c:s_lock_stuck`):
 
 ```c
 // src/backend/storage/lmgr/s_lock.c:78-92
@@ -122,7 +122,7 @@ s_lock_stuck(const char *file, int line, const char *func)
 
 LWLock 保护的是**一段代码对共享内存数据结构的访问**:找到一个 buffer、往 WAL 缓冲插一条记录、扫一遍 procArray。它比自旋锁高级在两点:有两种模式(独占/共享),拿不到可以睡在信号量上而不是烧 CPU。
 
-结构体只有三个字段,全部家当(`src/include/storage/lwlock.h:41-50`):
+结构体只有三个字段,全部家当(`src/include/storage/lwlock.h:LWLock`):
 
 ```c
 // src/include/storage/lwlock.h:41-50
@@ -138,9 +138,9 @@ typedef struct LWLock
 } LWLock;
 ```
 
-`state` 一个原子变量承载全部语义,编码把位宽算得很紧:独占写哨兵值 `LW_VAL_EXCLUSIVE`(定成 `MAX_BACKENDS + 1`,比最大共享持有人数还大 1),共享持有人数从 1 起累加,最高三位留给等待者与释放标志(`src/backend/storage/lmgr/lwlock.c:94-106`)。
+`state` 一个原子变量承载全部语义,编码把位宽算得很紧:独占写哨兵值 `LW_VAL_EXCLUSIVE`(定成 `MAX_BACKENDS + 1`,比最大共享持有人数还大 1),共享持有人数从 1 起累加,最高三位留给等待者与释放标志(`src/backend/storage/lmgr/lwlock.c:LW_FLAG_HAS_WAITERS`)。
 
-摘取与释放的语义,文件头注释两句说尽(`src/backend/storage/lmgr/lwlock.c:47-53`):
+摘取与释放的语义,文件头注释两句说尽(`src/backend/storage/lmgr/lwlock.c`):
 
 ```c
 // src/backend/storage/lmgr/lwlock.c:47-53
@@ -153,7 +153,7 @@ typedef struct LWLock
  * waiters.
 ```
 
-拿不到时的处理是「先试原子、再进队列、醒了再试」的四阶段(`src/backend/storage/lmgr/lwlock.c:66-74`):
+拿不到时的处理是「先试原子、再进队列、醒了再试」的四阶段(`src/backend/storage/lmgr/lwlock.c`):
 
 ```c
 // src/backend/storage/lmgr/lwlock.c:66-74
@@ -168,16 +168,16 @@ typedef struct LWLock
  *	  quick, before we're queued, since after Phase 2 we're already queued.
 ```
 
-模式只有两个:`LW_EXCLUSIVE` 与 `LW_SHARED`,外加一个仅供等待队列内部使用的 `LW_WAIT_UNTIL_FREE`(`src/include/storage/lwlock.h:112-119`)。第一级没有模式,这一级两个,到第三级才有八档——「模式」这个概念逐级才出现。
+模式只有两个:`LW_EXCLUSIVE` 与 `LW_SHARED`,外加一个仅供等待队列内部使用的 `LW_WAIT_UNTIL_FREE`(`src/include/storage/lwlock.h:LWLockMode`)。第一级没有模式,这一级两个,到第三级才有八档——「模式」这个概念逐级才出现。
 
 两条使用纪律,直接从实现推出来:
 
 - **持有时长必须是「一段代码」**:不能跨事务,不能在持锁期间调用可能报错的复杂逻辑。没有死锁检测,一旦成环就真的挂死,手工取消未必解得开。
 - **可观测性弱**:`pg_locks` 里看不到 LWLock,只有 `pg_stat_activity` 的 `wait_event` 按 tranche 命名能看到「正在等谁」。排查时 tranche 名是第一手定位:等 `WALInsert` 是写 WAL 并发瓶颈,等 `buffer_content` 是热页竞争。
 
-还有一个值得记住的层级关系:第三级锁管理器自己的哈希表,就是靠这一级护的。锁表分成 16 个分区,每把分区锁是 MainLWLockArray 里的一把 LWLock(`src/include/storage/lwlock.h:96-97`)。
+还有一个值得记住的层级关系:第三级锁管理器自己的哈希表,就是靠这一级护的。锁表分成 16 个分区,每把分区锁是 MainLWLockArray 里的一把 LWLock(`src/include/storage/lwlock.h:LOG2_NUM_LOCK_PARTITIONS`)。
 
-tag 哈希模 16 选分区,取锁的宏是 `LockHashPartitionLock`(`src/include/storage/lock.h:527-529`)。
+tag 哈希模 16 选分区,取锁的宏是 `LockHashPartitionLock`(`src/include/storage/lock.h:LockHashPartitionLock`)。
 
 ---
 
@@ -187,7 +187,7 @@ tag 哈希模 16 选分区,取锁的宏是 `LockHashPartitionLock`(`src/include/
 
 重量级锁(锁管理器管理的锁)与前两级的本质区别:锁的是数据库对象,持有期以事务为单位,而且必须处理死锁——事务可能持几十把锁互相等待,只有这一级配备了等待队列与死锁检测器。
 
-锁的对象由 LOCKTAG 描述,它就是锁哈希表的 key(`src/include/storage/lock.h:136-151`):
+锁的对象由 LOCKTAG 描述,它就是锁哈希表的 key(`src/include/storage/lock.h:LockTagType`):
 
 ```c
 // src/include/storage/lock.h:136-151
@@ -211,7 +211,7 @@ typedef enum LockTagType
 
 这张枚举顺手澄清两个常见误会。
 
-**行锁不等于 LOCKTAG_TUPLE。** 元组锁存在但只在极少数场景短暂使用(投机插入等待);日常 UPDATE 冲突的「行锁」是元组头上的 `xmax` 标记,等待者等的是**持行事务的 `LOCKTAG_TRANSACTION` 锁**——`XactLockTableWait` 的注释说得很直白(`src/backend/storage/lmgr/lmgr.c:655-664`):
+**行锁不等于 LOCKTAG_TUPLE。** 元组锁存在但只在极少数场景短暂使用(投机插入等待);日常 UPDATE 冲突的「行锁」是元组头上的 `xmax` 标记,等待者等的是**持行事务的 `LOCKTAG_TRANSACTION` 锁**——`XactLockTableWait` 的注释说得很直白(`lmgr.c:XactLockTableWait`):
 
 ```c
 // src/backend/storage/lmgr/lmgr.c:655-664
@@ -229,13 +229,13 @@ XactLockTableWait(TransactionId xid, Relation rel, ItemPointer ctid,
 
 xmax 加等事务锁的完整机制(四种强度、MultiXact、升级路径)在[行锁：4 种锁模式与 MultiXact](./postgresql-row-lock-deep-dive/index.html),本篇不重复。
 
-**advisory 锁与表锁共用同一套锁管理器。** `LOCKTAG_ADVISORY` 只是又一个 tag 类型,区别只在锁方法号——`DEFAULT_LOCKMETHOD` 与 `USER_LOCKMETHOD`(`src/include/storage/lock.h:126-127`)。
+**advisory 锁与表锁共用同一套锁管理器。** `LOCKTAG_ADVISORY` 只是又一个 tag 类型,区别只在锁方法号——`DEFAULT_LOCKMETHOD` 与 `USER_LOCKMETHOD`(`src/include/storage/lock.h:DEFAULT_LOCKMETHOD`)。
 
 所以 `pg_advisory_lock` 也吃 `max_locks_per_transaction` 的预算,也会出现在死锁报错里,它不是免费的。
 
 ### 3.2 语义表:冲突矩阵的数据载体
 
-锁方法的语义表是一个四字段结构体,`conflictTab` 就是八级冲突矩阵的数据载体(`src/include/storage/lock.h:109-117`,节选):
+锁方法的语义表是一个四字段结构体,`conflictTab` 就是八级冲突矩阵的数据载体(`src/include/storage/lock.h:LockMethodData`,节选):
 
 ```c
 // src/include/storage/lock.h:109-117(节选,省略了中间几行)
@@ -247,7 +247,7 @@ typedef struct LockMethodData
 } LockMethodData;
 ```
 
-两个锁方法指向的是同一张冲突表(`src/backend/storage/lmgr/lock.c:125-134`):
+两个锁方法指向的是同一张冲突表(`src/backend/storage/lmgr/lock.c:default_lockmethod`):
 
 ```c
 // src/backend/storage/lmgr/lock.c:125-134
@@ -263,13 +263,13 @@ static const LockMethodData default_lockmethod = {
 };
 ```
 
-`user_lockmethod`(advisory 锁用的那张,`src/backend/storage/lmgr/lock.c:136-138`)同样把 `conflictTab` 指向 `LockConflicts`。八级矩阵因此是表锁与 advisory 锁共用的同一套判定规则,advisory 锁参与死锁检测不是巧合,是同一张表算出来的。
+`user_lockmethod`(advisory 锁用的那张,`src/backend/storage/lmgr/lock.c:user_lockmethod`)同样把 `conflictTab` 指向 `LockConflicts`。八级矩阵因此是表锁与 advisory 锁共用的同一套判定规则,advisory 锁参与死锁检测不是巧合,是同一张表算出来的。
 
-锁表打满的报错也出自这一层:`out of shared memory` 加 `increase max_locks_per_transaction` 的提示,在 `LockAcquireExtended` 里(`src/backend/storage/lmgr/lock.c:1077-1080`)。
+锁表打满的报错也出自这一层:`out of shared memory` 加 `increase max_locks_per_transaction` 的提示,在 `LockAcquireExtended` 里(`src/backend/storage/lmgr/lock.c:LockAcquireExtended`)。
 
 ### 3.3 同进程锁不冲突:计数器,不是冲突检查
 
-重量级锁允许同一个进程对同一个对象反复申请。这不是靠冲突检查放行的,是根本走不到冲突检查:申请先查本进程的 LOCALLOCK 计数,大于零就直接加一放行(`src/backend/storage/lmgr/lock.c:933-946`,节选):
+重量级锁允许同一个进程对同一个对象反复申请。这不是靠冲突检查放行的,是根本走不到冲突检查:申请先查本进程的 LOCALLOCK 计数,大于零就直接加一放行(`src/backend/storage/lmgr/lock.c:LockAcquireExtended`,节选):
 
 ```c
 // src/backend/storage/lmgr/lock.c:933-946(节选,省略了中间几行)
@@ -286,13 +286,13 @@ static const LockMethodData default_lockmethod = {
 	}
 ```
 
-就算走到了冲突检查,注释也把规则写死:「one process's locks don't conflict with one another」——session 锁与事务锁也不互斥,算冲突前先把自家持有的位减掉(`src/backend/storage/lmgr/lock.c:1519-1526`)。
+就算走到了冲突检查,注释也把规则写死:「one process's locks don't conflict with one another」——session 锁与事务锁也不互斥,算冲突前先把自家持有的位减掉(`src/backend/storage/lmgr/lock.c`)。
 
 这条规则是不少机制的地基:自治事务篇里「同进程两个事务,内层会越过外层的锁」的隔离性陷阱,根源就是冲突检查按进程算、不按事务算;并行查询里 workers 与 leader 的锁组不打架,也靠它。反过来读:想靠「再申请一次同档锁」探测别人,探测不到自己。
 
 ### 3.4 fastpath:弱锁不进主锁表
 
-弱锁(AS/RS/RX,恰好是普通 SELECT 与 DML 最常用的三档)可以不走主锁表,直接记在自己 PGPROC 的私有槽位里(`src/include/storage/proc.h:80-86`):
+弱锁(AS/RS/RX,恰好是普通 SELECT 与 DML 最常用的三档)可以不走主锁表,直接记在自己 PGPROC 的私有槽位里(`src/include/storage/proc.h`):
 
 ```c
 // src/include/storage/proc.h:80-86
@@ -305,7 +305,7 @@ static const LockMethodData default_lockmethod = {
  */
 ```
 
-槽位按组划分,每组 16 个(`src/include/storage/proc.h:98`),组数随 `max_locks_per_transaction` 配。这就是「千万张表的 SELECT 为什么不会塞满主锁表」的答案:绝大多数读锁根本不进主哈希表。
+槽位按组划分,每组 16 个(`src/include/storage/proc.h:FP_LOCK_SLOTS_PER_GROUP`),组数随 `max_locks_per_transaction` 配。这就是「千万张表的 SELECT 为什么不会塞满主锁表」的答案:绝大多数读锁根本不进主哈希表。
 
 副作用在观测:fastpath 锁不参与冲突,`pg_locks` 里有 `fastpath` 列标记;强锁请求一来,别人的弱锁会被迁回主锁表再排队。资格判定与迁移的现场对照在[锁机制：三级与八级的现场对照](./postgresql-lock-scenes/index.html) §1——看到弱锁行 `fastpath = f`,几乎必有强锁在场。
 
@@ -313,7 +313,7 @@ static const LockMethodData default_lockmethod = {
 
 ## 4. 三级对照:一张表说清分界
 
-| | 自旋锁 | LWLock | 重量级锁 |
+|  | 自旋锁 | LWLock | 重量级锁 |
 | --- | --- | --- | --- |
 | 保护对象 | 几条指令的临界区 | 共享内存数据结构 | 数据库对象/事务 |
 | 模式 | 无(只有独占) | EXCLUSIVE / SHARED | 八级(表锁) |
@@ -330,7 +330,7 @@ static const LockMethodData default_lockmethod = {
 
 ## 5. 八级锁:表锁的八个模式
 
-八个模式的权威定义就在头文件里,一行一档,注释即用途(`src/include/storage/lockdefs.h:33-48`):
+八个模式的权威定义就在头文件里,一行一档,注释即用途(`src/include/storage/lockdefs.h:NoLock`):
 
 ```c
 // src/include/storage/lockdefs.h:33-48
@@ -356,11 +356,11 @@ static const LockMethodData default_lockmethod = {
 
 档位不是执行器挑的,是解析期就定了:查询里被 FOR UPDATE/SHARE 锁住的引用名拿 RS,其余拿 AS;DML 的目标表拿 RX(§5.2)。
 
-执行器只做断言,确认锁已在手(`src/backend/executor/execUtils.c:852` 的 `Assert(rte->rellockmode == AccessShareLock || CheckRelationLockedByMe(...))`——正常查询开表用 NoLock,不再拿锁)。
+执行器只做断言,确认锁已在手(`src/backend/executor/execUtils.c:ExecGetRangeTableRelation` 的 `Assert(rte->rellockmode == AccessShareLock || CheckRelationLockedByMe(...))`——正常查询开表用 NoLock,不再拿锁)。
 
 ### 5.1 冲突矩阵:八级的判定规则
 
-矩阵的原文就在锁管理器实现里,每行一个模式的冲突位掩码,位序与 `lockdefs.h` 的档号一致,前四档原文如下(`src/backend/storage/lmgr/lock.c:60-81`):
+矩阵的原文就在锁管理器实现里,每行一个模式的冲突位掩码,位序与 `lockdefs.h` 的档号一致,前四档原文如下(`src/backend/storage/lmgr/lock.c:LockConflicts`):
 
 ```c
 // src/backend/storage/lmgr/lock.c:60-81
@@ -388,20 +388,20 @@ static const LOCKMASK LockConflicts[] = {
 	LOCKBIT_ON(ExclusiveLock) | LOCKBIT_ON(AccessExclusiveLock),
 ```
 
-后四档(Share 到 AE)同一构形延伸到数组结尾(`src/backend/storage/lmgr/lock.c:83-105`),AE 行对全部八档置位。翻译成人读的 8×8 表(行=你已持有,列=对方要申请,×=冲突):
+后四档(Share 到 AE)同一构形延伸到数组结尾(`src/backend/storage/lmgr/lock.c:LockConflicts`),AE 行对全部八档置位。翻译成人读的 8×8 表(行=你已持有,列=对方要申请,×=冲突):
 
 | 持有\申请 | AS | RS | RX | SUE | S | SRE | E | AE |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| **ACCESS SHARE** | | | | | | | | × |
-| **ROW SHARE** | | | | | | | × | × |
-| **ROW EXCLUSIVE** | | | | | × | × | × | × |
-| **SHARE UPDATE EXCLUSIVE** | | | | × | × | × | × | × |
-| **SHARE** | | | × | × | | × | × | × |
-| **SHARE ROW EXCLUSIVE** | | | × | × | × | × | × | × |
-| **EXCLUSIVE** | | × | × | × | × | × | × | × |
+| **ACCESS SHARE** |  |  |  |  |  |  |  | × |
+| **ROW SHARE** |  |  |  |  |  |  | × | × |
+| **ROW EXCLUSIVE** |  |  |  |  | × | × | × | × |
+| **SHARE UPDATE EXCLUSIVE** |  |  |  | × | × | × | × | × |
+| **SHARE** |  |  | × | × |  | × | × | × |
+| **SHARE ROW EXCLUSIVE** |  |  | × | × | × | × | × | × |
+| **EXCLUSIVE** |  | × | × | × | × | × | × | × |
 | **ACCESS EXCLUSIVE** | × | × | × | × | × | × | × | × |
 
-在代码里,这张矩阵的用法就是一次按位与:申请档位的冲突掩码,与对象上已授权档位的合集相与,非零即冲突(`src/backend/storage/lmgr/lock.c:1541-1554`):
+在代码里,这张矩阵的用法就是一次按位与:申请档位的冲突掩码,与对象上已授权档位的合集相与,非零即冲突(`src/backend/storage/lmgr/lock.c:LockCheckConflicts`):
 
 ```c
 // src/backend/storage/lmgr/lock.c:1541-1554
@@ -447,7 +447,7 @@ flowchart LR
 
 **ACCESS SHARE(1)——所有读。** 任何查询打开表就加,fastpath(§3.4)主要为它服务;热备上不受限,恢复期只有强于 RX 的申请会被拒(见本节 AE 段)。
 
-**ROW SHARE(2)——读加锁。** FOR UPDATE/SHARE 的表档在解析期选:`isLockedRefname` 命中就 RS,否则 AS(`src/backend/parser/parse_relation.c:1537-1543`):
+**ROW SHARE(2)——读加锁。** FOR UPDATE/SHARE 的表档在解析期选:`isLockedRefname` 命中就 RS,否则 AS(`src/backend/parser/parse_relation.c:addRangeTableEntry`):
 
 ```c
 // src/backend/parser/parse_relation.c:1537-1543
@@ -460,7 +460,7 @@ flowchart LR
 	lockmode = isLockedRefname(pstate, refname) ? RowShareLock : AccessShareLock;
 ```
 
-**ROW EXCLUSIVE(3)——所有改数据的语句。** INSERT/UPDATE/DELETE/MERGE 的目标表,解析器开门时拿(`src/backend/parser/parse_clause.c:198-206`):
+**ROW EXCLUSIVE(3)——所有改数据的语句。** INSERT/UPDATE/DELETE/MERGE 的目标表,解析器开门时拿(`src/backend/parser/parse_clause.c:setTargetTable`):
 
 ```c
 // src/backend/parser/parse_clause.c:198-206
@@ -477,7 +477,7 @@ flowchart LR
 
 RX 相互不冲突——同一张表可以并发写,行级纠纷交给 xmax(§6)。注意 RX 按对象算:堆表一把,语句用到的每个索引各一把;没走索引的语句不锁索引。
 
-**SHARE UPDATE EXCLUSIVE(4)——「软 DDL」。** 八级里最精妙的一档:护住表的维护操作不与别的维护并发,又不挡业务读写。VACUUM(非 FULL)与 ANALYZE 都拿它,`vacuum.c` 的分流一行写死(`src/backend/commands/vacuum.c:2087-2093`):
+**SHARE UPDATE EXCLUSIVE(4)——「软 DDL」。** 八级里最精妙的一档:护住表的维护操作不与别的维护并发,又不挡业务读写。VACUUM(非 FULL)与 ANALYZE 都拿它,`vacuum.c` 的分流一行写死(`src/backend/commands/vacuum.c:vacuum_rel`):
 
 ```c
 // src/backend/commands/vacuum.c:2087-2093
@@ -490,9 +490,9 @@ RX 相互不冲突——同一张表可以并发写,行级纠纷交给 xmax(§6)
 		AccessExclusiveLock : ShareUpdateExclusiveLock;
 ```
 
-ANALYZE 的注释把意图说明白:确保两个 ANALYZE 不并发,顺带挡掉并发 VACUUM(`src/backend/commands/analyze.c:132-143`)。
+ANALYZE 的注释把意图说明白:确保两个 ANALYZE 不并发,顺带挡掉并发 VACUUM(`src/backend/commands/analyze.c:analyze_rel`)。
 
-CIC 也拿 SUE,但它要跨很多个事务干活,靠的是**会话锁**:事务级锁随 COMMIT 散掉,会话锁不散。注释明说这把锁「cannot block, even if someone else is waiting」——因为事务里已持同档锁,而同进程的锁不冲突(§3.3)(`src/backend/commands/indexcmds.c:1654-1663`,节选):
+CIC 也拿 SUE,但它要跨很多个事务干活,靠的是**会话锁**:事务级锁随 COMMIT 散掉,会话锁不散。注释明说这把锁「cannot block, even if someone else is waiting」——因为事务里已持同档锁,而同进程的锁不冲突(§3.3)(`src/backend/commands/indexcmds.c:DefineIndex`,节选):
 
 ```c
 // src/backend/commands/indexcmds.c:1654-1663(节选,省略了中间几行)
@@ -504,19 +504,19 @@ CIC 也拿 SUE,但它要跨很多个事务干活,靠的是**会话锁**:事务�
 	LockRelationIdForSession(&heaprelid, ShareUpdateExclusiveLock);
 ```
 
-**SHARE(5)——普通 CREATE INDEX。** 分流就写在 CIC 的开关上:不带 CONCURRENTLY 拿 Share,带则拿 SUE(`src/backend/commands/indexcmds.c:684`)。挡全部写、放读,与 SUE 互斥——停写建索引与不停写建索引,依据各占一档。
+**SHARE(5)——普通 CREATE INDEX。** 分流就写在 CIC 的开关上:不带 CONCURRENTLY 拿 Share,带则拿 SUE(`src/backend/commands/indexcmds.c:DefineIndex`)。挡全部写、放读,与 SUE 互斥——停写建索引与不停写建索引,依据各占一档。
 
-**SHARE ROW EXCLUSIVE(6)——自行掌管的强锁。** 手工 `LOCK TABLE t IN SHARE ROW EXCLUSIVE MODE` 的主力档。LOCK TABLE 不只锁点名的表:继承树逐个加锁,分区表锁父表连带全部子分区(`src/backend/commands/lockcmds.c:109-117`)。
+**SHARE ROW EXCLUSIVE(6)——自行掌管的强锁。** 手工 `LOCK TABLE t IN SHARE ROW EXCLUSIVE MODE` 的主力档。LOCK TABLE 不只锁点名的表:继承树逐个加锁,分区表锁父表连带全部子分区(`src/backend/commands/lockcmds.c:LockTableRecurse`)。
 
-档位与权限梯度也对齐:UPDATE/DELETE/TRUNCATE/MAINTAIN 权限可以拿任何档,SELECT 权限只够 AS 及以下,INSERT 权限够 RX 及以下(`src/backend/commands/lockcmds.c:285-294`)。
+档位与权限梯度也对齐:UPDATE/DELETE/TRUNCATE/MAINTAIN 权限可以拿任何档,SELECT 权限只够 AS 及以下,INSERT 权限够 RX 及以下(`src/backend/commands/lockcmds.c:LockTableAclCheck`)。
 
 **EXCLUSIVE(7)——挡一切但放读。** 与除 AS 外全部冲突,连 FOR UPDATE 的 RS 都挡。
 
-内置用户是 REFRESH MATERIALIZED VIEW CONCURRENTLY,注释交代为什么恰好是 EX:既要挡并发 REFRESH,也不允许对正被改的行做 FOR UPDATE/SHARE(`src/backend/commands/matview.c:606-611`)。
+内置用户是 REFRESH MATERIALIZED VIEW CONCURRENTLY,注释交代为什么恰好是 EX:既要挡并发 REFRESH,也不允许对正被改的行做 FOR UPDATE/SHARE(`src/backend/commands/matview.c`)。
 
 批量导入想放任报表查询、挡住一切写入与锁行,手工 `LOCK TABLE t IN EXCLUSIVE MODE` 就是这一档的用法。
 
-**ACCESS EXCLUSIVE(8)——DDL 大锁。** ALTER TABLE 的开表参数就是它(`src/backend/commands/tablecmds.c:1110-1112`):
+**ACCESS EXCLUSIVE(8)——DDL 大锁。** ALTER TABLE 的开表参数就是它(`src/backend/commands/tablecmds.c:DefineRelation`):
 
 ```c
 // src/backend/commands/tablecmds.c:1110-1112
@@ -525,7 +525,7 @@ CIC 也拿 SUE,但它要跨很多个事务干活,靠的是**会话锁**:事务�
 	rel = relation_open(relationId, AccessExclusiveLock);
 ```
 
-但 ALTER TABLE 不一定拿 AE:锁档按子命令逐个算,起点是 SUE,只有会改堆、会重写目录的子命令才升 AE(`src/backend/commands/tablecmds.c:4629-4838`,节选):
+但 ALTER TABLE 不一定拿 AE:锁档按子命令逐个算,起点是 SUE,只有会改堆、会重写目录的子命令才升 AE(`src/backend/commands/tablecmds.c:AlterTableGetLockLevel`,节选):
 
 ```c
 // src/backend/commands/tablecmds.c:4629-4838(节选,两处拼读)
@@ -547,7 +547,7 @@ AlterTableGetLockLevel(List *cmds)
 
 VALIDATE CONSTRAINT 被单独定为 SUE——这就是「大表加约束先 NOT VALID 再 VALIDATE」两段走的源码依据:第二段 ALTER 不再要 AE,业务读写都不断。
 
-还有一处特殊化:AE 在热备上是 ERROR。恢复期间对 OBJECT/RELATION 申请强于 RX 的锁直接报错(`src/backend/storage/lmgr/lock.c:863-871`):
+还有一处特殊化:AE 在热备上是 ERROR。恢复期间对 OBJECT/RELATION 申请强于 RX 的锁直接报错(`src/backend/storage/lmgr/lock.c:LockAcquireExtended`):
 
 ```c
 // src/backend/storage/lmgr/lock.c:863-871
@@ -566,7 +566,7 @@ PG **没有锁升级**:ALTER 从第一条语句就按最终档位申请,不存�
 
 ### 5.3 排队规则:矩阵之外的第二层秩序
 
-矩阵回答「能不能同时持有」,队列回答「谁先谁后」。拿不到锁的进程挂进 LOCK 对象的等待队列;这个队列其实是个优先队列,插队是常态而不是异常(`src/backend/storage/lmgr/proc.c:1149-1174`,节选):
+矩阵回答「能不能同时持有」,队列回答「谁先谁后」。拿不到锁的进程挂进 LOCK 对象的等待队列;这个队列其实是个优先队列,插队是常态而不是异常(`src/backend/storage/lmgr/proc.c`,节选):
 
 ```c
 // src/backend/storage/lmgr/proc.c:1149-1174(节选,省略了中间几行)
@@ -584,11 +584,11 @@ PG **没有锁升级**:ALTER 从第一条语句就按最终档位申请,不存�
 
 规则有三层:正常落队尾;若我已持有的锁与队里某等待者的申请冲突,插到它前面;插完发现前面没人挡我,当场拿锁不等(所以函数才带 `dontWait` 参数)。这条插队规则的现场推演——它正是「AE 排在队里还能堵住新 SELECT」的另一半——在[锁机制：三级与八级的现场对照](./postgresql-lock-scenes/index.html) §3,本篇记机制。
 
-限时退出也在同一条等待路径上装填:真要进队列睡眠时,若配了 `lock_timeout`,它与 `deadlock_timeout` 两个定时器一次注册(`src/backend/storage/lmgr/proc.c:1388-1400`)。
+限时退出也在同一条等待路径上装填:真要进队列睡眠时,若配了 `lock_timeout`,它与 `deadlock_timeout` 两个定时器一次注册(`src/backend/storage/lmgr/proc.c:ProcSleep`)。
 
 `statement_timeout`/`lock_timeout`/`idle_in_transaction_session_timeout` 三件套分别管「执行多久」「等锁多久」「事务空闲多久」,是队头阻塞事故的三道保险丝。批处理脚本碰生产表前先设 `lock_timeout`,是标准动作。
 
-CIC 的第二阶段还演示了「为什么不绕开队列」:它要等所有可能写表的事务收尾,用的就是真锁申请(ShareLock),注释直说理由——若某个事务正等着拿这张表的排他锁,绕过锁代码去数 ProcArray 会漏掉互等,让锁管理器的死锁检测兜底才安全(`src/backend/commands/indexcmds.c:1694-1706`,节选):
+CIC 的第二阶段还演示了「为什么不绕开队列」:它要等所有可能写表的事务收尾,用的就是真锁申请(ShareLock),注释直说理由——若某个事务正等着拿这张表的排他锁,绕过锁代码去数 ProcArray 会漏掉互等,让锁管理器的死锁检测兜底才安全(`src/backend/commands/indexcmds.c:DefineIndex`,节选):
 
 ```c
 // src/backend/commands/indexcmds.c:1694-1706(节选,省略了中间几行)
@@ -605,7 +605,7 @@ CIC 的第二阶段还演示了「为什么不绕开队列」:它要等所有可
 
 ## 6. 八级与行锁怎么对上:一条 UPDATE 各拿什么锁
 
-表档在解析期定下,RX 挂在表对象上;行上另有一套四模式,与八级不同族——但两者通过一张映射表对应起来。heapam.c 把四个行锁模式各配一个重量级档,行锁真要等的时候借它选强度(`src/backend/access/heap/heapam.c:133-155`,节选):
+表档在解析期定下,RX 挂在表对象上;行上另有一套四模式,与八级不同族——但两者通过一张映射表对应起来。heapam.c 把四个行锁模式各配一个重量级档,行锁真要等的时候借它选强度(`src/backend/access/heap/heapam.c:tupleLockExtraInfo`,节选):
 
 ```c
 // src/backend/access/heap/heapam.c:133-155(节选,省略了 MultiXactStatus 列)
@@ -630,7 +630,7 @@ CIC 的第二阶段还演示了「为什么不绕开队列」:它要等所有可
 
 映射表上方的注释还提醒:每个行锁模式各配一到两个 MultiXactStatus(锁一个、更新一个),那套状态机的细节在行锁深挖篇。
 
-UPDATE 选哪个行锁档,由「改没改键列」决定:改到的列与键相交,拿最强的 LockTupleExclusive;不相交就降为 NoKeyExclusive,外键检查(FOR KEY SHARE)因此不冲突(`src/backend/executor/execMain.c:2561-2574` 的 `ExecUpdateLockMode`,键列取自索引属性位图)。
+UPDATE 选哪个行锁档,由「改没改键列」决定:改到的列与键相交,拿最强的 LockTupleExclusive;不相交就降为 NoKeyExclusive,外键检查(FOR KEY SHARE)因此不冲突(`src/backend/executor/execMain.c:ExecUpdateLockMode` 的 `ExecUpdateLockMode`,键列取自索引属性位图)。
 
 外键案例的现场——改非键列无感、改键列全库排队——在[锁机制：三级与八级的现场对照](./postgresql-lock-scenes/index.html) §6。
 
@@ -653,7 +653,7 @@ flowchart LR
 
 ## 7. 死锁检测:先重排队列,再谈报错
 
-前两级等的东西成环不了:自旋锁只有持有人,LWLock 的等待队列同样无环。重量级锁面对多对象占有,环可能出现,所以只有它配了检测器——而且它不只会报错,第一选择是重排等待队列把环解开。状态枚举写着(`src/include/storage/lock.h:508-517`):
+前两级等的东西成环不了:自旋锁只有持有人,LWLock 的等待队列同样无环。重量级锁面对多对象占有,环可能出现,所以只有它配了检测器——而且它不只会报错,第一选择是重排等待队列把环解开。状态枚举写着(`src/include/storage/lock.h:DS_NOT_YET_CHECKED`):
 
 ```c
 // src/include/storage/lock.h:508-517
@@ -669,11 +669,11 @@ typedef enum
 } DeadLockState;
 ```
 
-`DS_SOFT_DEADLOCK` 的说明是「deadlock avoided by queue rearrangement」:检测器在等待图上找到环后,先尝试重排各队列把环解开,解开就继续等;重排也救不回来才报 `deadlock detected`(`src/backend/storage/lmgr/deadlock.c:204-218`)。
+`DS_SOFT_DEADLOCK` 的说明是「deadlock avoided by queue rearrangement」:检测器在等待图上找到环后,先尝试重排各队列把环解开,解开就继续等;重排也救不回来才报 `deadlock detected`(`src/backend/storage/lmgr/deadlock.c`)。
 
 触发时机分两档:入队瞬间与队列里某个等待者互为冲突,当场记死锁(early deadlock,不用等);否则睡满 `deadlock_timeout`(默认 1 秒)做一次全图搜环。AB-BA 现场的重演与死锁报错的逐字段读法在[锁机制：三级与八级的现场对照](./postgresql-lock-scenes/index.html) §7,本篇记分工。
 
-检测器还会替你管一件事:等 autovacuum 超过时限的进程,会向挡路的 autovacuum 发取消信号——防折返(wraparound)的 vacuum 除外(`src/backend/storage/lmgr/proc.c:1508-1539`,节选):
+检测器还会替你管一件事:等 autovacuum 超过时限的进程,会向挡路的 autovacuum 发取消信号——防折返(wraparound)的 vacuum 除外(`src/backend/storage/lmgr/proc.c:ProcSleep`,节选):
 
 ```c
 // src/backend/storage/lmgr/proc.c:1508-1539(节选,省略了中间几行)

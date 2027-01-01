@@ -30,7 +30,7 @@ description: "仓库偶尔会出现 xxx.md 和 xxx.html 两个同主题、不同
 
 ### 2. 避免 permalink 冲突
 
-hexo 7 的 post 处理器会**强制用文件名作为 permalink 的 slug**（`node_modules/hexo/dist/plugins/processor/post.js` 第 49 行 `data.slug = info.title;`），无视 front matter 里的 `slug:` 字段。所以：
+hexo 7 的 post 处理器会**强制用文件名作为 permalink 的 slug**（`node_modules/hexo/dist/plugins/processor/post.js` 里 `data.slug = info.title;`），无视 front matter 里的 `slug:` 字段。所以：
 
 - `xxx.md` → `/blog/<日期>/xxx/`
 - `xxx.html` → `/blog/<日期>/xxx/`
@@ -131,7 +131,7 @@ git push origin master
 
 ### 2. `_index.html`
 
-`docs/<分类>/_index.html` 是分类页/项目页入口，由 `sync-hexo.py` 显式跳过（`process_html` 第 222-224 行）。本约定不适用。
+`docs/<分类>/_index.html` 是分类页/项目页入口，由 `sync-hexo.py` 显式跳过（`process_html` 里 `base in ("_index.html", "_index.htm")` 的跳过分支）。本约定不适用。
 
 ### 3. 独立 HTML（无对应 .md）
 
@@ -166,5 +166,5 @@ hexo 不会合并两份内容，它们各有自己的 permalink。文章列表�
 ## 参考
 
 - 实际迁移 commit：见 git log `git log --diff-filter=R -- docs/`
-- 违规检测代码：`tools/sync-hexo.py` 第 478-499 行
-- permalink 来源：hexo 7 的 `node_modules/hexo/dist/plugins/processor/post.js:49`（`data.slug = info.title;` 强制用文件名）
+- 违规检测代码：`tools/sync-hexo.py` 的 `main()` 里 `shares basename with` 那段
+- permalink 来源：hexo 7 的 `node_modules/hexo/dist/plugins/processor/post.js` 的 `data.slug = info.title;`（强制用文件名）

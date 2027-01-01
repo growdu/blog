@@ -107,7 +107,7 @@ void smgrwrite(SMgrRelation reln, ForkNumber forknum, BlockNumber blocknum,
                const void *buffer, bool skipFsync);
 ```
 
-- 落到 `md.c:mdread/mdwrite` 时 **不再检查权限/缓存**，假定 BufferDesc 已经 pin 住了 buffer。
+- 落到 `src/backend/storage/smgr/md.c:mdreadv` / `mdwritev` 时 **不再检查权限/缓存**，假定 BufferDesc 已经 pin 住了 buffer。
 - `skipFsync` 让 WAL writer 在 flush 时跳过 fsync（已由 WAL 担保）。
 
 ### 6 smgrprefetch（异步预取）
@@ -360,7 +360,7 @@ pg_default tablespace:
 
 ### 21 version号的由来
 
-每个 PG 大版本会 bump catalog version号（`src/backend/catalog/catalog.c:CatalogControlData`）。
+每个 PG 大版本会 bump catalog version号（`src/include/catalog/catversion.h:CATALOG_VERSION_NO`）。
 - PG 17 → `PG_18_202406061`
 - 路径中嵌入这个号是为了防止版本不一致：
   - 旧版本启动时拒绝打开新版本目录
@@ -370,7 +370,7 @@ pg_default tablespace:
 
 现代 PG（12 之后）不再拿 `CATALOG_VERSION_NO` 去**比对**目录名，而是把版本号
 **写进目录名本身** —— `TABLESPACE_VERSION_DIRECTORY` 就是 `PG_<大版本>_<catalog版本号>`
-（定义在 `src/include/common/relpath.h:33`）。建 tablespace 时拼出这个目录名：
+（定义在 `relpath.h:TABLESPACE_VERSION_DIRECTORY`）。建 tablespace 时拼出这个目录名：
 
 ```c
 // src/backend/commands/tablespace.c:604-605

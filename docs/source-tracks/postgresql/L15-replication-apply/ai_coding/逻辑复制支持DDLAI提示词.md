@@ -102,16 +102,16 @@ subscription在订阅时需要确定publication是否存在对应的发布，不
 pg_publication_sync表的定义如下：
 
 | 字段 | 类型 | 描述 |
-|--------|------|----------|
-|lsn	|lsn|	写入这个记录时，lsn位置，用于定时删除不需要的记录（做个函数清理pg_publication_sync表里不需要的信息: select pg_publication_sync_prune() ,由用户手动执行）|
-|timestamp	|timestamp| with time zone	事件上发生的时间|
-|message_type	|char|	消息类型，'A' 表示新增对象、'D'表示删除对象、'Q' DDL SQL信息，其它类型按需要扩展|
-|message_data	|text|	事件详细信息，根据message_type按需要定义即可|
-|namespace	|text|	当前search_path|
-|publication	|text[]|	publication列表，需要根据这个列表过滤数据|
-|ddl_type	|text[]|	记录ddl的类型，订阅端需要根据这个字段对比本端的ddl类型，确认是否需要apply|
-|target_table	|text|	该ddl对应的table，如果是非table类的ddl，为null，主要是根据target table来确定该行记录是否需要发布|
-|message_extra	|json|	事件的额外信息，json格式，必选字段：版本、语法模式。其它可选参数按需添加：如一些特殊参数、大小写敏感等|
+| --- | --- | --- |
+| lsn | lsn | 写入这个记录时，lsn位置，用于定时删除不需要的记录（做个函数清理pg_publication_sync表里不需要的信息: select pg_publication_sync_prune() ,由用户手动执行） |
+| timestamp | timestamp | with time zone	事件上发生的时间 |
+| message_type | char | 消息类型，'A' 表示新增对象、'D'表示删除对象、'Q' DDL SQL信息，其它类型按需要扩展 |
+| message_data | text | 事件详细信息，根据message_type按需要定义即可 |
+| namespace | text | 当前search_path |
+| publication | text[] | publication列表，需要根据这个列表过滤数据 |
+| ddl_type | text[] | 记录ddl的类型，订阅端需要根据这个字段对比本端的ddl类型，确认是否需要apply |
+| target_table | text | 该ddl对应的table，如果是非table类的ddl，为null，主要是根据target table来确定该行记录是否需要发布 |
+| message_extra | json | 事件的额外信息，json格式，必选字段：版本、语法模式。其它可选参数按需添加：如一些特殊参数、大小写敏感等 |
 
 ### 提取ddl
 
@@ -169,7 +169,7 @@ pg_publication_sync需要跟随DML发布。
 
 #### 幂等：订阅端的对象可能已经存在
 
-重放的前提是「同一条 DDL 可能被执行不止一次」。表同步阶段（`LogicalRepSyncTableStart`，`src/backend/replication/logical/tablesync.c:1319`）已经在订阅端建好目标表，apply worker 只负责增量；DDL 通道失败重试时，订阅端可能已经执行了一半。
+重放的前提是「同一条 DDL 可能被执行不止一次」。表同步阶段（`LogicalRepSyncTableStart`，`src/backend/replication/logical/tablesync.c:LogicalRepSyncTableStart`）已经在订阅端建好目标表，apply worker 只负责增量；DDL 通道失败重试时，订阅端可能已经执行了一半。
 
 PG 18 里三种「幂等写法」的语义完全不同：
 
@@ -179,7 +179,7 @@ PG 18 里三种「幂等写法」的语义完全不同：
 | `DROP TABLE IF EXISTS` + `CREATE TABLE` | 重建 | 幂等，但订阅端数据没了 |
 | 先探测存在性再决定 | 幂等且可控 | 提示词必须显式要求 |
 
-`CREATE TABLE IF NOT EXISTS` 的关键在 `src/backend/parser/parse_utilcmd.c:196`：
+`CREATE TABLE IF NOT EXISTS` 的关键在 `src/backend/parser/parse_utilcmd.c:transformCreateStmt`：
 
 ```c
 // src/backend/parser/parse_utilcmd.c:196-211
@@ -203,15 +203,15 @@ PG 18 里三种「幂等写法」的语义完全不同：
 
 注意最后的 `return NIL`——整条 CREATE 语句变成了空操作，而不是「按 IF NOT EXISTS 语义补齐缺失部分」。所以「加 IF NOT EXISTS 就幂等了」只对了一半：它保证的是**不报错**，不是**结果一致**。
 
-另外两条的机制一样：`DROP TABLE IF EXISTS` 走 `src/backend/commands/tablecmds.c:19714`，对象不存在时发一条 NOTICE 就返回。
+另外两条的机制一样：`DROP TABLE IF EXISTS` 走 `src/backend/commands/tablecmds.c:AlterTableNamespace`，对象不存在时发一条 NOTICE 就返回。
 
-`ALTER TABLE ... ADD COLUMN IF NOT EXISTS` 走 `src/backend/commands/tablecmds.c:8282`，列已存在时同样只是跳过。三者都只保证「不报错」。
+`ALTER TABLE ... ADD COLUMN IF NOT EXISTS` 走 `src/backend/commands/tablecmds.c:check_for_column_name_collision`，列已存在时同样只是跳过。三者都只保证「不报错」。
 
 提示词因此要写的是「幂等策略三选一并显式声明」，而不是「所有 DDL 加 IF NOT EXISTS」。
 
 #### 顺序：依赖由 WAL 记录顺序和提交顺序决定
 
-DDL 与 DML 的相对顺序不由语句文本决定，由 WAL 决定。发布端在 `ReorderBufferProcessTXN`（`src/backend/replication/logical/reorderbuffer.c:2214`）里按 WAL 记录顺序遍历一个事务内的 change：
+DDL 与 DML 的相对顺序不由语句文本决定，由 WAL 决定。发布端在 `ReorderBufferProcessTXN`（`src/backend/replication/logical/reorderbuffer.c:ReorderBufferProcessTXN`）里按 WAL 记录顺序遍历一个事务内的 change：
 
 ```c
 // src/backend/replication/logical/reorderbuffer.c:2269-2270
@@ -219,7 +219,7 @@ DDL 与 DML 的相对顺序不由语句文本决定，由 WAL 决定。发布端
 		while ((change = ReorderBufferIterTXNNext(rb, iterstate)) != NULL)
 ```
 
-跨事务则由提交顺序决定：`ReorderBufferCommit`（`src/backend/replication/logical/reorderbuffer.c:2887`）要等提交记录到了才把整个事务 replay 出去。
+跨事务则由提交顺序决定：`ReorderBufferCommit`（`src/backend/replication/logical/reorderbuffer.c:ReorderBufferCommit`）要等提交记录到了才把整个事务 replay 出去。
 
 两条推论：
 
@@ -230,7 +230,7 @@ DDL 与 DML 的相对顺序不由语句文本决定，由 WAL 决定。发布端
 
 #### 事务边界：一个远端事务对应一个本地事务
 
-订阅端 apply worker 的事务边界很明确。`begin_replication_step`（`src/backend/replication/logical/worker.c:500`）在第一个 change 到来时才开事务，之后一直复用：
+订阅端 apply worker 的事务边界很明确。`begin_replication_step`（`src/backend/replication/logical/worker.c:begin_replication_step`）在第一个 change 到来时才开事务，之后一直复用：
 
 ```c
 // src/backend/replication/logical/worker.c:504-508
@@ -241,7 +241,7 @@ DDL 与 DML 的相对顺序不由语句文本决定，由 WAL 决定。发布端
 	}
 ```
 
-直到远端 COMMIT 到达，`apply_handle_commit_internal`（`src/backend/replication/logical/worker.c:2275`）才提交：
+直到远端 COMMIT 到达，`apply_handle_commit_internal`（`src/backend/replication/logical/worker.c:apply_handle_commit_internal`）才提交：
 
 ```c
 // src/backend/replication/logical/worker.c:2289-2304
@@ -282,13 +282,13 @@ DDL 通道是在 apply worker 的事务里重放 SQL 文本的，所以任何 `C
 
 | # | 提示词要求 | 机制依据 |
 | --- | --- | --- |
-| 1 | 对象名 schema 限定（`public.orders`，不是 `orders`） | apply worker 把 `search_path` 清空（`src/backend/replication/logical/worker.c:4714`）；未限名的 `CREATE TABLE` 会命中 `no schema has been selected to create in`（`src/backend/catalog/namespace.c:704`） |
-| 2 | 索引 DDL 不进复制通道 | `CREATE INDEX` 取 ShareLock 阻塞写入（`src/backend/commands/indexcmds.c:684`），`CONCURRENTLY` 取 ShareUpdateExclusiveLock（`src/backend/tcop/utility.c:1477`）却不能在事务块里跑（`src/backend/tcop/utility.c:1464`） |
-| 3 | `ALTER COLUMN TYPE` 单独一个批次 | `ATExecAlterColumnType`（`src/backend/commands/tablecmds.c:15378`）触发 `AT_REWRITE_COLUMN_REWRITE`（`src/backend/commands/tablecmds.c:15191`）→ `ATRewriteTable`（`src/backend/commands/tablecmds.c:6162`），全程持 AccessExclusiveLock（`src/backend/commands/tablecmds.c:4653`） |
-| 4 | `ADD COLUMN` 带默认值要注明条件 | PG 11+ 快默认走 `StoreAttrMissingVal`（`src/backend/commands/tablecmds.c:8154`）不重写表；volatile 默认值与生成列会退回 `AT_REWRITE_DEFAULT_VAL`（`src/backend/commands/tablecmds.c:8169`）。但 ADD COLUMN 仍持 AccessExclusiveLock（`src/backend/commands/tablecmds.c:4653`） |
-| 5 | `TRUNCATE` 不进复制通道 | 原生逻辑复制已经会复制 TRUNCATE（`src/backend/replication/pgoutput/pgoutput.c:1654`、`src/backend/replication/logical/worker.c:3278`），受 publication 的 `pubtruncate` 控制（`src/include/catalog/pg_publication.h:53`）；DDL 通道再重放一次就是二次 truncate |
-| 6 | 不在 DDL 里混入扩展、函数体、事件触发器 | 扩展的控制文件和脚本来自**订阅端本地**的 `extension` 目录（`src/backend/commands/extension.c:543`），订阅端没装就没有；函数体还依赖扩展版本与 `search_path` |
-| 7 | 单次变更规模受控 | 超出 `logical_decoding_work_mem`（`src/backend/replication/logical/reorderbuffer.c:225`）后 reorder buffer 会把事务溢写磁盘（`ReorderBufferCheckMemoryLimit`，`src/backend/replication/logical/reorderbuffer.c:4025`），DDL 与 DML 挤在同一条 WAL 流上，延迟直接叠加 |
+| 1 | 对象名 schema 限定（`public.orders`，不是 `orders`） | apply worker 把 `search_path` 清空（`src/backend/replication/logical/worker.c:InitializeLogRepWorker`）；未限名的 `CREATE TABLE` 会命中 `no schema has been selected to create in`（`src/backend/catalog/namespace.c:RangeVarGetCreationNamespace`） |
+| 2 | 索引 DDL 不进复制通道 | `CREATE INDEX` 取 ShareLock 阻塞写入（`src/backend/commands/indexcmds.c:DefineIndex`），`CONCURRENTLY` 取 ShareUpdateExclusiveLock（`src/backend/tcop/utility.c:ProcessUtilitySlow`）却不能在事务块里跑 |
+| 3 | `ALTER COLUMN TYPE` 单独一个批次 | `ATExecAlterColumnType`（`src/backend/commands/tablecmds.c:ATExecAlterColumnType`）触发 `AT_REWRITE_COLUMN_REWRITE`（`src/backend/commands/tablecmds.c:ATPrepAlterColumnType`）→ `ATRewriteTable`（`src/backend/commands/tablecmds.c:ATRewriteTable`），全程持 AccessExclusiveLock（`src/backend/commands/tablecmds.c:AlterTableGetLockLevel`） |
+| 4 | `ADD COLUMN` 带默认值要注明条件 | PG 11+ 快默认走 `StoreAttrMissingVal`（`src/backend/commands/tablecmds.c:ATExecAddColumn`）不重写表；volatile 默认值与生成列会退回 `AT_REWRITE_DEFAULT_VAL`。但 ADD COLUMN 仍持 AccessExclusiveLock（`AlterTableGetLockLevel`） |
+| 5 | `TRUNCATE` 不进复制通道 | 原生逻辑复制已经会复制 TRUNCATE（`src/backend/replication/pgoutput/pgoutput.c:pgoutput_truncate`、`src/backend/replication/logical/worker.c:apply_handle_truncate`），受 publication 的 `pubtruncate` 控制（`src/include/catalog/pg_publication.h:CATALOG`）；DDL 通道再重放一次就是二次 truncate |
+| 6 | 不在 DDL 里混入扩展、函数体、事件触发器 | 扩展的控制文件和脚本来自**订阅端本地**的 `extension` 目录（`src/backend/commands/extension.c:find_extension_control_filename`），订阅端没装就没有；函数体还依赖扩展版本与 `search_path` |
+| 7 | 单次变更规模受控 | 超出 `logical_decoding_work_mem`（`src/backend/replication/logical/reorderbuffer.c:logical_decoding_work_mem`）后 reorder buffer 会把事务溢写磁盘（`ReorderBufferCheckMemoryLimit`，`src/backend/replication/logical/reorderbuffer.c:ReorderBufferCheckMemoryLimit`），DDL 与 DML 挤在同一条 WAL 流上，延迟直接叠加 |
 
 #### 1. schema 限定不是风格问题
 
@@ -312,30 +312,30 @@ apply worker 初始化时把 `search_path` 置空：
 					 errmsg("no schema has been selected to create in")));
 ```
 
-容易混淆的是，**发布端**的 parser 会把未限定的名字补成 schema 限定（`src/backend/parser/parse_utilcmd.c:215` 的注释说明了原因）。但那只作用于发布端的执行，DDL 通道传的是**原始 SQL 文本**，订阅端重新解析时用的是它自己那个空 `search_path`。两边不是一回事。
+容易混淆的是，**发布端**的 parser 会把未限定的名字补成 schema 限定（`src/backend/parser/parse_utilcmd.c:transformCreateStmt` 的注释说明了原因）。但那只作用于发布端的执行，DDL 通道传的是**原始 SQL 文本**，订阅端重新解析时用的是它自己那个空 `search_path`。两边不是一回事。
 
 #### 2. 索引：锁和事务块，两个要求互相打架
 
-`DefineIndex`（`src/backend/commands/indexcmds.c:545`）取锁的代码就一行：
+`DefineIndex`（`src/backend/commands/indexcmds.c:DefineIndex`）取锁的代码就一行：
 
 ```c
 // src/backend/commands/indexcmds.c:684-684
 	lockmode = concurrent ? ShareUpdateExclusiveLock : ShareLock;
 ```
 
-`ShareLock` 与 `RowExclusiveLock` 冲突，所以非并发 `CREATE INDEX` 会挡住 INSERT/UPDATE/DELETE（读不受影响）；`ShareUpdateExclusiveLock` 不挡读写。锁的代价对比在 `src/backend/tcop/utility.c:1477` 是同一套口径。
+`ShareLock` 与 `RowExclusiveLock` 冲突，所以非并发 `CREATE INDEX` 会挡住 INSERT/UPDATE/DELETE（读不受影响）；`ShareUpdateExclusiveLock` 不挡读写。锁的代价对比在 `src/backend/tcop/utility.c:ProcessUtilitySlow` 是同一套口径。
 
-但换成 `CONCURRENTLY` 之后，事务块限制跳出来咬人：`PreventInTransactionBlock`（`src/backend/tcop/utility.c:1464`）。DDL 通道天然在事务内重放，所以结论不是「提示词要求用 CONCURRENTLY」，而是：
+但换成 `CONCURRENTLY` 之后，事务块限制跳出来咬人：`PreventInTransactionBlock`（`src/backend/tcop/utility.c:ProcessUtilitySlow`）。DDL 通道天然在事务内重放，所以结论不是「提示词要求用 CONCURRENTLY」，而是：
 
 - 索引 DDL **不进复制通道**，发布端单独执行、订阅端单独执行；
 - 提示词要求把索引语句单独标注出来，交给人工或流水线在通道外处理；
 - 通道内如果非要建索引，只能用非并发版本，代价是阻塞写入——那就得放在低峰窗口。
 
-`DROP INDEX CONCURRENTLY` 同理（`src/backend/tcop/utility.c:2016`）。
+`DROP INDEX CONCURRENTLY` 同理（`src/backend/tcop/utility.c:ExecDropStmt`）。
 
 #### 3. `ALTER COLUMN TYPE` 的代价
 
-`ATExecAlterColumnType`（`src/backend/commands/tablecmds.c:15378`）本身只改元数据，是否重写整张表由 `ATColumnChangeRequiresRewrite`（`src/backend/commands/tablecmds.c:15331`）判断：
+`ATExecAlterColumnType`（`src/backend/commands/tablecmds.c:ATExecAlterColumnType`）本身只改元数据，是否重写整张表由 `ATColumnChangeRequiresRewrite`（`src/backend/commands/tablecmds.c:ATColumnChangeRequiresRewrite`）判断：
 
 ```c
 // src/backend/commands/tablecmds.c:15191-15192
@@ -343,15 +343,15 @@ apply worker 初始化时把 `search_path` 置空：
 			tab->rewrite |= AT_REWRITE_COLUMN_REWRITE;
 ```
 
-一旦判定要重写，就走 `ATRewriteTable`（`src/backend/commands/tablecmds.c:6162`）——整表复制加换文件。
+一旦判定要重写，就走 `ATRewriteTable`（`src/backend/commands/tablecmds.c:ATRewriteTable`）——整表复制加换文件。
 
-而 `ALTER TABLE` 子命令的默认锁级别里，`AT_AlterColumnType` 被单独列为「会重写堆」的一类，直接给 AccessExclusiveLock（`src/backend/commands/tablecmds.c:4653`）。
+而 `ALTER TABLE` 子命令的默认锁级别里，`AT_AlterColumnType` 被单独列为「会重写堆」的一类，直接给 AccessExclusiveLock（`src/backend/commands/tablecmds.c:AlterTableGetLockLevel`）。
 
 所以提示词要写的是：类型变更单独成批、单独评估表规模、明确不在高峰期执行；不要和 DML 混在同一个事务里，否则重写时间全算进复制延迟。
 
 #### 4. `ADD COLUMN` 的版本差异：快默认有前提
 
-PG 11 起 `ADD COLUMN ... DEFAULT x` 走「快默认」，默认值存到 `pg_attribute.attmissingval`（`src/include/catalog/pg_attribute.h:184`），不重写表。代码在 `ATExecAddColumn`（`src/backend/commands/tablecmds.c:7793`）里：
+PG 11 起 `ADD COLUMN ... DEFAULT x` 走「快默认」，默认值存到 `pg_attribute.attmissingval`（`src/include/catalog/pg_attribute.h:CATALOG`），不重写表。代码在 `ATExecAddColumn` 里：
 
 ```c
 // src/backend/commands/tablecmds.c:8152-8158
@@ -377,7 +377,7 @@ PG 11 起 `ADD COLUMN ... DEFAULT x` 走「快默认」，默认值存到 `pg_at
 					tab->rewrite |= AT_REWRITE_DEFAULT_VAL;
 ```
 
-而且无论走哪条路，`ALTER TABLE` 默认都要 AccessExclusiveLock（`src/backend/commands/tablecmds.c:4653`）——锁的持有时间短，但不是「不锁表」。
+而且无论走哪条路，`ALTER TABLE` 默认都要 AccessExclusiveLock（`src/backend/commands/tablecmds.c:AlterTableGetLockLevel`）——锁的持有时间短，但不是「不锁表」。
 
 提示词里如果写「ADD COLUMN 带默认值不会锁表」，那是错的。正确写法是「PG 11+ 通常不重写表，但仍取 ACCESS EXCLUSIVE 锁；默认值含 volatile 函数时会退回整表重写」。
 
@@ -385,9 +385,9 @@ PG 11 起 `ADD COLUMN ... DEFAULT x` 走「快默认」，默认值存到 `pg_at
 
 常见误解是「TRUNCATE 不产生逐行 DML，所以逻辑复制不会复制它」。PG 18 里不是这样：TRUNCATE 有独立的消息类型。
 
-发布端是 `pgoutput_truncate`（`src/backend/replication/pgoutput/pgoutput.c:1654`），订阅端是 `apply_handle_truncate`（`src/backend/replication/logical/worker.c:3278`）。
+发布端是 `pgoutput_truncate`（`src/backend/replication/pgoutput/pgoutput.c:pgoutput_truncate`），订阅端是 `apply_handle_truncate`（`src/backend/replication/logical/worker.c:apply_handle_truncate`）。
 
-开关是 publication 的 `pubtruncate`（`src/include/catalog/pg_publication.h:53`）。
+开关是 publication 的 `pubtruncate`（`src/include/catalog/pg_publication.h:CATALOG`）。
 
 所以 TRUNCATE 的真正风险是**重复**：原生 DML 通道复制一遍，DDL 通道再重放一遍原始 SQL，订阅端就被 truncate 两次。提示词要求把 TRUNCATE 从 DDL 里摘出去，不是为了「让它能被复制」，而是为了「别被复制两遍」。
 
@@ -437,60 +437,60 @@ PG 11 起 `ADD COLUMN ... DEFAULT x` 走「快默认」，默认值存到 `pg_at
 
 | 条款 | 约束的是 | 机制依据 |
 | --- | --- | --- |
-| 1 | schema 限定 | `src/backend/replication/logical/worker.c:4714`、`src/backend/catalog/namespace.c:704` |
-| 2 | 变更规模 | `src/backend/replication/logical/reorderbuffer.c:225`、`src/backend/replication/logical/reorderbuffer.c:4025` |
-| 3 | 事务边界 | `src/backend/replication/logical/worker.c:504`、`src/backend/replication/logical/worker.c:2304` |
-| 4 | 索引出通道 | `src/backend/tcop/utility.c:1464`、`src/backend/commands/indexcmds.c:684` |
-| 5 | 类型变更重写 | `src/backend/commands/tablecmds.c:15378`、`src/backend/commands/tablecmds.c:6162`、`src/backend/commands/tablecmds.c:4653` |
-| 6 | 快默认前提 | `src/backend/commands/tablecmds.c:8154`、`src/backend/commands/tablecmds.c:8169` |
-| 7 | TRUNCATE 去重 | `src/backend/replication/pgoutput/pgoutput.c:1654`、`src/backend/replication/logical/worker.c:3278` |
-| 8 | 扩展前置 | `src/backend/commands/extension.c:543`、`src/backend/commands/extension.c:2245` |
-| 9 | 幂等语义 | `src/backend/parser/parse_utilcmd.c:196`、`src/backend/commands/tablecmds.c:19714` |
-| 10 | 回滚重来 | `src/backend/replication/logical/reorderbuffer.c:2887`（提交顺序）、`src/backend/replication/logical/reorderbuffer.c:2269`（事务内顺序） |
+| 1 | schema 限定 | `src/backend/replication/logical/worker.c:InitializeLogRepWorker`、`src/backend/catalog/namespace.c:RangeVarGetCreationNamespace` |
+| 2 | 变更规模 | `src/backend/replication/logical/reorderbuffer.c:logical_decoding_work_mem`、`src/backend/replication/logical/reorderbuffer.c:ReorderBufferCheckMemoryLimit` |
+| 3 | 事务边界 | `src/backend/replication/logical/worker.c:begin_replication_step`、`src/backend/replication/logical/worker.c:apply_handle_commit_internal` |
+| 4 | 索引出通道 | `src/backend/tcop/utility.c:ProcessUtilitySlow`、`src/backend/commands/indexcmds.c:DefineIndex` |
+| 5 | 类型变更重写 | `src/backend/commands/tablecmds.c:ATExecAlterColumnType`、`src/backend/commands/tablecmds.c:ATRewriteTable`、`src/backend/commands/tablecmds.c:AlterTableGetLockLevel` |
+| 6 | 快默认前提 | `src/backend/commands/tablecmds.c:ATExecAddColumn` |
+| 7 | TRUNCATE 去重 | `src/backend/replication/pgoutput/pgoutput.c:pgoutput_truncate`、`src/backend/replication/logical/worker.c:apply_handle_truncate` |
+| 8 | 扩展前置 | `src/backend/commands/extension.c:find_extension_control_filename`、`src/backend/commands/extension.c:CreateExtension` |
+| 9 | 幂等语义 | `src/backend/parser/parse_utilcmd.c:transformCreateStmt`、`src/backend/commands/tablecmds.c:AlterTableNamespace` |
+| 10 | 回滚重来 | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCommit`（提交顺序）、`src/backend/replication/logical/reorderbuffer.c:ReorderBufferProcessTXN`（事务内顺序） |
 
 ### 怎么验证 DDL 真的走通了
 
 DDL 通道跑通了没有，不能只看「没报错」。四步：
 
-**第一步，看解码流里有没有 DDL 消息。** 在发布端用 `pg_logical_slot_peek_changes`（`src/backend/replication/logical/logicalfuncs.c:340`）读一眼：
+**第一步，看解码流里有没有 DDL 消息。** 在发布端用 `pg_logical_slot_peek_changes`（`src/backend/replication/logical/logicalfuncs.c:pg_logical_slot_peek_changes`）读一眼：
 
 ```sql
 SELECT lsn, xid, data
 FROM pg_logical_slot_peek_changes('my_slot', NULL, NULL);
 ```
 
-peek 版本不消费数据（`confirm = false`，见 `pg_logical_slot_get_changes_guts`，`src/backend/replication/logical/logicalfuncs.c:99`），可以反复看。
+peek 版本不消费数据（`confirm = false`，见 `pg_logical_slot_get_changes_guts`，`src/backend/replication/logical/logicalfuncs.c:pg_logical_slot_get_changes_guts`），可以反复看。
 
 **第二步，对照两边的 publication / subscription 状态。** 发布端看 `pg_publication` 里 `ddl` 选项的实际取值。
 
-订阅端看 `pg_stat_subscription`（`src/backend/catalog/system_views.sql:979`）的 `received_lsn` 与 `latest_end_lsn` 是否在推进，以及 `pg_subscription_rel` 里各表的状态。
+订阅端看 `pg_stat_subscription`（`src/backend/catalog/system_views.sql`）的 `received_lsn` 与 `latest_end_lsn` 是否在推进，以及 `pg_subscription_rel` 里各表的状态。
 
 **第三步，在订阅端查对象是否真的按预期建出来了。** 关键不是「表在不在」，而是「结构对不对」：`CREATE TABLE IF NOT EXISTS` 会让整条语句变成空操作，订阅端可能有一张列完全不同的旧表。对比两侧 `pg_attribute` 的列名、类型与 `attnotnull`，比对比 `\d+` 更可靠。
 
 **第四步，在测试订阅端真跑一遍。** DDL 通道的错误都是「到订阅端才炸」的类型——发布端一切正常，订阅端 apply worker 因为缺表、缺 schema、缺扩展而报错退出。
 
-订阅被置为 disabled 只发生在 `disable_on_err` 为真时（`src/backend/replication/logical/worker.c:4560`），默认是 false，worker 重启后继续重试。所以要有第二个订阅端专门做灰度。
+订阅被置为 disabled 只发生在 `disable_on_err` 为真时（`src/backend/replication/logical/worker.c:start_apply`），默认是 false，worker 重启后继续重试。所以要有第二个订阅端专门做灰度。
 
-订阅端缺对象时报的错很具体：`logical replication target relation "%s.%s" does not exist`（`src/backend/replication/logical/relation.c:421`）。
+订阅端缺对象时报的错很具体：`logical replication target relation "%s.%s" does not exist`（`src/backend/replication/logical/relation.c:logicalrep_rel_open`）。
 
-它来自 `RangeVarGetRelid`（`src/backend/replication/logical/relation.c:415`）。见到这条，先怀疑表同步没跑完，或者 DDL 通道建表失败。
+它来自 `RangeVarGetRelid`（`src/backend/replication/logical/relation.c:logicalrep_rel_open`）。见到这条，先怀疑表同步没跑完，或者 DDL 通道建表失败。
 
 ### 取舍与代价
 
 - **幂等 vs 一致性**：`IF NOT EXISTS` 换来的是不报错，代价是可能掩盖 schema 漂移。想要一致就得让 DDL 显式收敛（比如 `DROP` 加 `CREATE`），代价是订阅端数据丢失。
 - **CONCURRENTLY vs 复制通道**：并发建索引对在线业务友好，但对事务块敏感，天然和复制通道冲突。结论不是二选一，而是把索引挪出通道。
-- **DDL 通道 vs 事件触发器**：本文只讨论「把 DDL 当消息传过去重放」这条路。另一条路是在订阅端用事件触发器捕获——`src/backend/tcop/utility.c:1125-1127` 把 `queryString` 和 `stmt_location` / `stmt_len` 传下去，DDL 原文就在这两个参数里——这条路不占复制槽，但两端要各自维护一套触发器逻辑。
+- **DDL 通道 vs 事件触发器**：本文只讨论「把 DDL 当消息传过去重放」这条路。另一条路是在订阅端用事件触发器捕获——`src/backend/tcop/utility.c:ProcessUtilitySlow` 把 `queryString` 和 `stmt_location` / `stmt_len` 传下去，DDL 原文就在这两个参数里——这条路不占复制槽，但两端要各自维护一套触发器逻辑。
 - **大变更 vs 复制延迟**：拆小能压延迟，但拆多了就丢掉了「DDL 与 DML 同事务」的原子性。实际取舍是按依赖分组拆，而不是按张数拆。
 
 ### 坑与校验
 
-1. `CREATE TABLE IF NOT EXISTS` 不是「对齐」，是「跳过」（`src/backend/parser/parse_utilcmd.c:196-211` 末尾的 `return NIL`）。
-2. `ADD COLUMN` 带默认值不一定不重写表（`src/backend/commands/tablecmds.c:8168` 的 else 分支）。
-3. `ALTER COLUMN TYPE` 不一定重写，但一旦重写就是 ACCESS EXCLUSIVE 全程（`src/backend/commands/tablecmds.c:4653`）。
-4. `CREATE INDEX CONCURRENTLY` 在复制通道里必然失败（`src/backend/tcop/utility.c:1464`）。
-5. `TRUNCATE` 会被复制，别重复发（`src/backend/replication/pgoutput/pgoutput.c:1654`）。
-6. 未限定 schema 的 DDL 在订阅端会失败（`src/backend/replication/logical/worker.c:4714`）。
-7. 系统表进不了 publication：`is_publishable_class`（`src/backend/catalog/pg_publication.c:135`）要求 `relid >= FirstNormalObjectId` 且不是 catalog。设计稿里 `pg_publication_sync` 要参与 DML 发布，就绕不开这一关——这正是原设计里「需要根据 pg_publication_sync 的 oid 把这个表在解码流程中放行」那句的现实含义。
+1. `CREATE TABLE IF NOT EXISTS` 不是「对齐」，是「跳过」（`src/backend/parser/parse_utilcmd.c:transformCreateStmt` 末尾的 `return NIL`）。
+2. `ADD COLUMN` 带默认值不一定不重写表（`src/backend/commands/tablecmds.c:ATExecAddColumn` 的 else 分支）。
+3. `ALTER COLUMN TYPE` 不一定重写，但一旦重写就是 ACCESS EXCLUSIVE 全程（`src/backend/commands/tablecmds.c:AlterTableGetLockLevel`）。
+4. `CREATE INDEX CONCURRENTLY` 在复制通道里必然失败（`src/backend/tcop/utility.c:ProcessUtilitySlow`）。
+5. `TRUNCATE` 会被复制，别重复发（`src/backend/replication/pgoutput/pgoutput.c:pgoutput_truncate`）。
+6. 未限定 schema 的 DDL 在订阅端会失败（`src/backend/replication/logical/worker.c:InitializeLogRepWorker`）。
+7. 系统表进不了 publication：`is_publishable_class`（`src/backend/catalog/pg_publication.c:is_publishable_class`）要求 `relid >= FirstNormalObjectId` 且不是 catalog。设计稿里 `pg_publication_sync` 要参与 DML 发布，就绕不开这一关——这正是原设计里「需要根据 pg_publication_sync 的 oid 把这个表在解码流程中放行」那句的现实含义。
 
 ### 小结
 

@@ -35,7 +35,7 @@ PostgreSQL 的 `ALTER EXTENSION ... UPDATE` 会自动在链上找路径——
 从 0.6.2 升到 0.8.7，它会依次执行 0.6.2→0.6.3、0.6.3→0.7.0、
 0.7.0→0.7.1 …… 直到 0.8.7，**用户不用管中间版本**。
 
-每个脚本开头都有同一句防误用的护栏（`sql/vector--0.8.7--0.9.0.sql:2`）：
+每个脚本开头都有同一句防误用的护栏（`sql/vector--0.8.7--0.9.0.sql`）：
 
 ```sql
 -- complain if script is sourced in psql, rather than via CREATE EXTENSION
@@ -61,7 +61,7 @@ relocatable = true
 `Makefile` 里也是 `EXTVERSION = 0.8.7`。
 
 **但 `sql/vector.sql` 里已经有 0.9.0 的内容了**——
-`vector_dims(sparsevec)` 就在里面（`sql/vector.sql:975-977`），
+`vector_dims(sparsevec)` 就在里面（`sql/vector.sql:vector_dims`），
 那是 0.9.0 才加的函数。
 
 这不是笔误，是上游的开发流程。看 0.8.7 的开发期提交顺序就明白了：
@@ -93,7 +93,7 @@ ALTER EXTENSION vector UPDATE TO '0.9.0';
 ```
 
 PostgreSQL 会找到 `vector--0.8.7--0.9.0.sql` 并执行它，
-而那个脚本第一件事就是（`sql/vector--0.8.7--0.9.0.sql:4-5`）：
+而那个脚本第一件事就是（`sql/vector--0.8.7--0.9.0.sql:vector_dims`）：
 
 ```sql
 CREATE FUNCTION vector_dims(sparsevec) RETURNS integer
@@ -180,7 +180,7 @@ C 代码那 146 个提交里，有几个直接改变了 SQL 层的观感。
 							IVFFLAT_DEFAULT_PROBES, IVFFLAT_MIN_LISTS, IVFFLAT_MAX_LISTS, PGC_USERSET, GUC_EXPLAIN, NULL, NULL, NULL);
 ```
 
-改之前那一列是 `0`，改之后是 `GUC_EXPLAIN`（`src/ivfflat.c:54-56`）。
+改之前那一列是 `0`，改之后是 `GUC_EXPLAIN`（`src/ivfflat.c:IvfflatInit`）。
 
 **`GUC_EXPLAIN` 的作用**：让这个参数出现在 `EXPLAIN (SETTINGS)` 的输出里。
 PG 14 加的 `EXPLAIN (SETTINGS)` 之前不会显示 pgvector 的任何参数。
@@ -188,7 +188,7 @@ PG 14 加的 `EXPLAIN (SETTINGS)` 之前不会显示 pgvector 的任何参数。
 **运维价值很高**：以前要确认「这次查询到底用的什么 `ef_search`」，
 只能去翻 `pg_settings`；现在 `EXPLAIN (SETTINGS)` 直接列出来。
 
-HNSW 侧同样改了四个（`src/hnsw.c:101-120`）：
+HNSW 侧同样改了四个（`src/hnsw.c:HnswInit`）：
 `hnsw.ef_search`、`hnsw.iterative_scan`、`hnsw.max_scan_tuples`、
 `hnsw.scan_mem_multiplier`。
 
@@ -197,7 +197,7 @@ HNSW 侧同样改了四个（`src/hnsw.c:101-120`）：
 两个提交把建索引时报的错变得可操作。
 
 提交 `3d4967a`（*Added type name to error message*）——
-错误里现在有类型名（`src/ivfbuild.c:363-367`）：
+错误里现在有类型名（`src/ivfbuild.c:InitBuildState`）：
 
 ```c
 		ereport(ERROR,
@@ -209,7 +209,7 @@ HNSW 侧同样改了四个（`src/hnsw.c:101-120`）：
 报出来是 `vector column cannot have more than 2000 dimensions for ivfflat index`，
 而不是一句没头没尾的「column cannot have more than 2000 dimensions」。
 
-提交 `bbf91bf`（*Added hint to max dimensions error*）加了提示（`src/ivfbuild.c:354-361`）：
+提交 `bbf91bf`（*Added hint to max dimensions error*）加了提示（`src/ivfbuild.c:InitBuildState`）：
 
 ```c
 		if (buildstate->dimensions <= IVFFLAT_MAX_DIM * 2)
@@ -280,13 +280,13 @@ issue #1080）改了一行：
 
 **pgvector 从未改变过索引的磁盘格式版本号。**
 
-`src/hnsw.h:52`：
+`src/hnsw.h:HNSW_VERSION`：
 
 ```c
 #define HNSW_VERSION	1
 ```
 
-`src/ivfflat.h:52`：
+`src/ivfflat.h:IVFFLAT_VERSION`：
 
 ```c
 #define IVFFLAT_VERSION	1
@@ -317,8 +317,8 @@ issue #1080）改了一行：
 
 | 索引 | reloption | 源码 |
 | --- | --- | --- |
-| IVFFlat | `lists` | `src/ivfflat.c:51-52` |
-| HNSW | `m`、`ef_construction` | `src/hnsw.c:97-100` |
+| IVFFlat | `lists` | `src/ivfflat.c:IvfflatInit` |
+| HNSW | `m`、`ef_construction` | `src/hnsw.c:HnswInit` |
 
 ```c
 	add_int_reloption(ivfflat_relopt_kind, "lists", "Number of inverted lists",
@@ -348,7 +348,7 @@ REINDEX INDEX CONCURRENTLY my_index;
 
 ### `REINDEX` 还能加速 vacuum
 
-pgvector 的 README 给了一条实用建议（`README.md:748-755`）：
+pgvector 的 README 给了一条实用建议（`README.md`）：
 
 > Vacuuming can take a while for HNSW indexes. Speed it up by reindexing first.
 
@@ -507,21 +507,21 @@ HEAD = `11d2b80`，核对时间：2026-12-04）：
 | 事实 | 出处 |
 | --- | --- |
 | 43 个升级脚本构成相邻版本的链 | `sql/vector--*.sql` |
-| 升级脚本的 `\echo` 护栏 | `sql/vector--0.8.7--0.9.0.sql:1-2` |
+| 升级脚本的 `\echo` 护栏 | `sql/vector--0.8.7--0.9.0.sql` |
 | 0.9.0 升级脚本只有 7 行 | `sql/vector--0.8.7--0.9.0.sql` |
 | `default_version = '0.8.7'` | `vector.control` |
-| `EXTVERSION = 0.8.7` | `Makefile:2` |
-| `sql/vector.sql` 已有 0.9.0 的 `vector_dims(sparsevec)` | `sql/vector.sql:975-977` |
+| `EXTVERSION = 0.8.7` | `Makefile` |
+| `sql/vector.sql` 已有 0.9.0 的 `vector_dims(sparsevec)` | `sql/vector.sql:vector_dims` |
 | base 脚本与升级脚本同步累积、版本号到发布才改 | 提交 `29af652`（2026-08-07）与 `f37c13f`（2026-10-01） |
 | 0.8.6→0.8.7 的升级脚本全是 `COMMENT ON` | `sql/vector--0.8.6--0.8.7.sql` |
-| `GUC_EXPLAIN` 加在六个搜索参数上 | 提交 `ee1466a`；`src/ivfflat.c:54-65`、`src/hnsw.c:101-120` |
-| 错误信息带类型名 | 提交 `3d4967a`；`src/ivfbuild.c:363-367` |
-| 超维度的提示文案 | 提交 `bbf91bf`；`src/ivfbuild.c:354-361` |
-| 启动成本保留查询向量求值代价 | 提交 `3f4f1be`；`src/ivfflat.c:148` |
+| `GUC_EXPLAIN` 加在六个搜索参数上 | 提交 `ee1466a`；`src/ivfflat.c:IvfflatInit`、`src/hnsw.c:HnswInit` |
+| 错误信息带类型名 | 提交 `3d4967a`；`src/ivfbuild.c:InitBuildState` |
+| 超维度的提示文案 | 同上 |
+| 启动成本保留查询向量求值代价 | 提交 `3f4f1be`；`src/ivfflat.c:ivfflatcostestimate` |
 | `amvalidate` 加强 | 提交 `30ba0cf`、`1daf049`、`6a0bcc3`、`cbcf355`、`f0252a0` |
 | 异步 I/O 与 vacuum 进度 | 提交 `ddcee82`、`d34e9d1`、`e962acc`、`59962f9`、`cfbc0e4` |
 | NaN 排序修复 | 提交 `c38f1ce`、`a6b4762` |
-| `HNSW_VERSION` / `IVFFLAT_VERSION` 一直是 1 | `src/hnsw.h:52`、`src/ivfflat.h:52` |
-| reloption 的定义 | `src/ivfflat.c:51-52`、`src/hnsw.c:97-100` |
-| `README` 建议先重建再 vacuum | `README.md:748-755` |
-| `README` 的升级说明 | `README.md:1276-1288` |
+| `HNSW_VERSION` / `IVFFLAT_VERSION` 一直是 1 | `src/hnsw.h:HNSW_VERSION`、`src/ivfflat.h:IVFFLAT_VERSION` |
+| reloption 的定义 | `IvfflatInit`、`HnswInit` |
+| `README` 建议先重建再 vacuum | `README.md` |
+| `README` 的升级说明 | `README.md` |

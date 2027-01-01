@@ -30,7 +30,7 @@ kernel 里看它怎么算，你会发现在源码树里 grep 不到它的 CPU �
 
 `x + 1` 在 Python 里触发的是 `torch.Tensor.__add__`。这个魔术方法的
 绑定写在代码生成器的模板里
-（`tools/autograd/templates/python_variable_methods.cpp:1238-1240`）：
+（`tools/autograd/templates/python_variable_methods.cpp:variable_methods`）：
 
 ```cpp
 // tools/autograd/templates/python_variable_methods.cpp:1238-1240
@@ -47,13 +47,13 @@ kernel 里看它怎么算，你会发现在源码树里 grep 不到它的 CPU �
    尾下划线是原地版本 `add_`，它和 `add` 在分发层是**两个算子**；
 3. `THPVariable_add` 本身在源码树里不存在：函数体由
    `tools/autograd/gen_python_functions.py` 生成（函数名的拼法在
-   `tools/autograd/gen_python_functions.py:225`，`f"THPVariable_{name}"`），
+   `tools/autograd/gen_python_functions.py:get_pycname`，`f"THPVariable_{name}"`），
    内容就是把解析好的参数调进 C++ 分发入口。
 
 标量参数在这一层被消化：`1` 会被包成一个 0 维张量（wrapped number），
 所以分发器看到的签名是 `add.Tensor`，而不是另一条 `add.Scalar` 的路。
 同一件事在 C++ 内部也有体现——native 层的标量重载就是一层包装
-（`aten/src/ATen/native/BinaryOps.cpp:1181-1183`）：
+（`aten/src/ATen/native/BinaryOps.cpp:wrapped_scalar_tensor`）：
 
 ```cpp
 // aten/src/ATen/native/BinaryOps.cpp:1181-1183
@@ -89,7 +89,7 @@ sequenceDiagram
 
 分发器里「表」的单位不是全局一张大表，而是**每个算子一条记录**
 （`OperatorEntry`），记录的核心是那张真正的函数表
-（`aten/src/ATen/core/dispatch/OperatorEntry.h:227`）：
+（`aten/src/ATen/core/dispatch/OperatorEntry.h:dispatchTable_`）：
 
 ```cpp
 // aten/src/ATen/core/dispatch/OperatorEntry.h:227
@@ -102,7 +102,7 @@ CPU kernel 在 CPU 的槽位，CUDA kernel 在 CUDA 的槽位，autograd 的
 包装 kernel 在 autograd 的槽位。
 
 查表因此可以做到最朴素的程度——**算出下标，取元素**
-（`aten/src/ATen/core/dispatch/OperatorEntry.h:174-192`）：
+（`aten/src/ATen/core/dispatch/OperatorEntry.h:lookup`）：
 
 ```cpp
 // aten/src/ATen/core/dispatch/OperatorEntry.h:174-192
@@ -133,7 +133,7 @@ CPU kernel 在 CPU 的槽位，CUDA kernel 在 CUDA 的槽位，autograd 的
 
 这张表是 `import torch` 时填的（上一章 4.4 节的 `_initExtension`）。
 注册的输入是那张 yaml 清单，`add.Tensor` 的条目原文
-（`aten/src/ATen/native/native_functions.yaml:540-552`）：
+（`aten/src/ATen/native/native_functions.yaml:add.Tensor`）：
 
 ```yaml
 # aten/src/ATen/native/native_functions.yaml:540-552
@@ -163,7 +163,7 @@ Python 绑定、autograd kernel、分发注册、文档签名，都从这里出�
 上一章说每个张量挂着一张能力标签（DispatchKeySet）。它怎么编码、
 怎么变成数组下标，是这一篇最值钱的五段位运算。
 
-先看设计自述（`c10/core/DispatchKeySet.h:50-60`）：
+先看设计自述（`c10/core/DispatchKeySet.h:DispatchKeySet`）：
 
 ```cpp
 // c10/core/DispatchKeySet.h:50-60
@@ -188,7 +188,7 @@ Python 绑定、autograd kernel、分发注册、文档签名，都从这里出�
 3. 多次分发（multiple dispatch）= **把所有张量参数的 key set 按位或**。
 
 「按位或」发生在分发入口。`Dispatcher::call` 的开头
-（`aten/src/ATen/core/dispatch/Dispatcher.h:779-793`）：
+（`aten/src/ATen/core/dispatch/Dispatcher.h:Dispatcher::call`）：
 
 ```cpp
 // aten/src/ATen/core/dispatch/Dispatcher.h:779-793
@@ -211,7 +211,7 @@ C10_ALWAYS_INLINE_UNLESS_MOBILE Return Dispatcher::call(
 
 参数里谁贡献 key 位？每个张量。提取器的工作就是遍历参数、
 把张量的 `key_set_` 或起来
-（`aten/src/ATen/core/dispatch/DispatchKeyExtractor.h:195-198`）：
+（`aten/src/ATen/core/dispatch/DispatchKeyExtractor.h:getDispatchKeySetUnboxed`）：
 
 ```cpp
 // aten/src/ATen/core/dispatch/DispatchKeyExtractor.h:195-198
@@ -226,7 +226,7 @@ C10_ALWAYS_INLINE_UNLESS_MOBILE Return Dispatcher::call(
 「这几个张量需要什么能力」，而不是「add 能在哪些设备上跑」。
 
 然后是位算术。把 64 位 key set 变成函数表下标的全文
-（`c10/core/DispatchKeySet.h:484-495`）：
+（`c10/core/DispatchKeySet.h:getDispatchTableIndexForDispatchKeySet`）：
 
 ```cpp
 // c10/core/DispatchKeySet.h:484-495
@@ -270,7 +270,7 @@ flowchart LR
 
 于是带 `requires_grad=True` 的 `x + y` 落在 autograd 槽位。这个槽位里的
 kernel 由另一个生成器产生，其行为规则写在
-`tools/autograd/derivatives.yaml:229-232`：
+`tools/autograd/derivatives.yaml:add.Tensor`：
 
 ```yaml
 # tools/autograd/derivatives.yaml:229-232
@@ -286,7 +286,7 @@ kernel 由另一个生成器产生，其行为规则写在
 autograd 位**，再走一遍查表。
 
 重新分发的接口注释把这套约定写得很直白
-（`aten/src/ATen/core/dispatch/Dispatcher.h:191-197`）：
+（`aten/src/ATen/core/dispatch/Dispatcher.h:redispatch`）：
 
 ```cpp
 // aten/src/ATen/core/dispatch/Dispatcher.h:191-197
@@ -303,7 +303,7 @@ autograd 位**，再走一遍查表。
 key set 里同样有 autograd 功能位，落进来的 kernel 检查没有梯度要记，
 立刻重新分发——多付一次查表的代价。相邻还有一个 `ADInplaceOrView`
 功能位，专管原地与视图两件事，注释原文
-（`c10/core/DispatchKey.h:256-262`）：
+（`c10/core/DispatchKey.h:ADInplaceOrView`）：
 
 ```cpp
 // c10/core/DispatchKey.h:255-263
@@ -347,7 +347,7 @@ autograd 剥掉自己后，key set 只剩 CPU 后端位，下标直指 CPU kerne
 手写的加法 kernel 在这棵树上不存在，而且不是丢了。
 
 答案在 yaml 的 `add.out` 条目里
-（`aten/src/ATen/native/native_functions.yaml:565-571`）：
+（`aten/src/ATen/native/native_functions.yaml:add.out`）：
 
 ```yaml
 # aten/src/ATen/native/native_functions.yaml:565-571
@@ -370,7 +370,7 @@ autograd 剥掉自己后，key set 只剩 CPU 后端位，下标直指 CPU kerne
    按所有浮点/复数/半精度类型生成名为 `add` 的向量化内循环，
    `ScalarOnly: add` 补 Bool 这种不能走向量化的标量分支；
 3. 生成的文件里有一行注册——它就是模板里这句
-   （`torchgen/dest/ufunc.py:328`）：
+   （`torchgen/dest/ufunc.py` 的 `compute_ufunc_cuda`）：
 
 ```python
 # torchgen/dest/ufunc.py:328
@@ -378,16 +378,19 @@ autograd 剥掉自己后，key set 只剩 CPU 后端位，下标直指 CPU kerne
 ```
 
 对 `add` 展开，就是 `REGISTER_DISPATCH(add_stub, &add_kernel)`——
-树里 grep 不到的那一行，构建时才落进生成文件。而「backend 往 stub
-里注册自己」这个模式，树里有一个手写的活样例：MPS 后端
-（`aten/src/ATen/native/mps/operations/BinaryKernel.mm:353`）：
+树里 grep 不到的那一行，构建时才落进生成文件。
+
+而「backend 往 stub
+里注册自己」这个模式，树里有一个手写的活样例：
+MPS 后端
+（`aten/src/ATen/native/mps/operations/BinaryKernel.mm:add_mps_kernel`）：
 
 ```cpp
 // aten/src/ATen/native/mps/operations/BinaryKernel.mm:353
 REGISTER_DISPATCH(add_stub, &add_mps_kernel)
 ```
 
-stub 本体的声明在 `aten/src/ATen/native/BinaryOps.h:58`
+stub 本体的声明在 `aten/src/ATen/native/BinaryOps.h:add_stub`
 （`DECLARE_DISPATCH(structured_binary_fn_alpha, add_stub)`）。
 
 它是个「按设备分发的二级跳板」：`TensorIterator` 准备好后，
@@ -399,7 +402,7 @@ alpha 缩放），stub 让「为所有设备补齐这个算子」变成
 「在每个后端注册一个函数」。
 
 复用的现成例子是减法——`sub` 的 kernel 就是 add 套个负号
-（`aten/src/ATen/native/BinaryOps.cpp:435-444`）：
+（`aten/src/ATen/native/BinaryOps.cpp:sub_out`）：
 
 ```cpp
 // aten/src/ATen/native/BinaryOps.cpp:435-444
@@ -420,11 +423,11 @@ TORCH_IMPL_FUNC(sub_out) (
 
 ```mermaid
 flowchart LR
-    A["add.Tensor<br/>yaml 540"] -- "structured_delegate" --> B["add.out<br/>yaml 565"]
+    A["add.Tensor"] -- "structured_delegate" --> B["add.out"]
     B -- "structured_inherits" --> C["TensorIterator<br/>广播 · 类型提升 · 分配"]
     B -- "ufunc_inner_loop" --> D["torchgen 生成<br/>按 dtype 的向量化循环"]
-    D -- "REGISTER_DISPATCH" --> E["add_stub<br/>BinaryOps.h:58"]
-    F["MPS 手写kernel<br/>BinaryKernel.mm:353"] --> E
+    D -- "REGISTER_DISPATCH" --> E["add_stub<br/>BinaryOps.h"]
+    F["MPS 手写kernel<br/>BinaryKernel.mm:add_mps_kernel"] --> E
     G["CPU/CUDA 生成kernel<br/>构建目录里"] --> E
 ```
 
@@ -436,12 +439,12 @@ flowchart LR
 
 | 跳 | 发生什么 | 锚 |
 | --- | --- | --- |
-| Python → C++ | `__add__` 绑定进生成的 `THPVariable_add`，`1` 包成 0 维张量 | 模板 `1238` |
-| 提取 key set | 张量参数的 `key_set_` 按位或 | `DispatchKeyExtractor.h:195` |
-| 算下标 | 高段选功能位、低段选后端位 | `DispatchKeySet.h:484` |
-| autograd 短暂接手 | 无梯度可记，立刻重新分发 | `derivatives.yaml:229`（有梯度时） |
-| ADInplaceOrView 直通 | 功能性 add 在这层是 fallthrough | `DispatchKey.h:256` |
-| CPU kernel | TensorIterator 备好内存，生成循环逐元素相加 | `native_functions.yaml:565` |
+| Python → C++ | `__add__` 绑定进生成的 `THPVariable_add`，`1` 包成 0 维张量 | 模板 `python_variable_methods.cpp:variable_methods` |
+| 提取 key set | 张量参数的 `key_set_` 按位或 | `DispatchKeyExtractor.h:getDispatchKeySetUnboxed` |
+| 算下标 | 高段选功能位、低段选后端位 | `DispatchKeySet.h:getDispatchTableIndexForDispatchKeySet` |
+| autograd 短暂接手 | 无梯度可记，立刻重新分发 | `derivatives.yaml:add.Tensor`（有梯度时） |
+| ADInplaceOrView 直通 | 功能性 add 在这层是 fallthrough | `DispatchKey.h:ADInplaceOrView` |
+| CPU kernel | TensorIterator 备好内存，生成循环逐元素相加 | `native_functions.yaml:add.out` |
 | 返回 | 结果落进新 TensorImpl，包回 Python 壳 | 上一章 4.2 |
 
 两层「生成」对称地压住了两端：Python 绑定是生成的
@@ -455,9 +458,10 @@ flowchart LR
 
 CUDA 版的差异只有一处：低段后端位取到 CUDA，槽位里是 CUDA 的
 kernel——同一套 yaml、同一张表、同一个循环剥皮。
+
 混合设备（CUDA 张量 + CPU 标量张量）是刻意照顾的特例，
 key set 注释的最后一句话承认了边界：只有「cuda kernel 吃标量 cpu 张量」
-这一种组合被温柔对待（`c10/core/DispatchKeySet.h:58-60`）。
+这一种组合被温柔对待（`c10/core/DispatchKeySet.h:DispatchKeySet`）。
 
 ---
 
@@ -465,22 +469,22 @@ key set 注释的最后一句话承认了边界：只有「cuda kernel 吃标量
 
 | 想看什么 | 去哪 |
 | --- | --- |
-| `__add__`/`__radd__`/`__iadd__` 的绑定模板 | `tools/autograd/templates/python_variable_methods.cpp:1238` |
-| 生成 Python 函数名的拼法 | `tools/autograd/gen_python_functions.py:225` |
-| 分发入口：提 key set + 查表 + 调 kernel | `aten/src/ATen/core/dispatch/Dispatcher.h:780` |
-| 重新分发的接口约定 | `aten/src/ATen/core/dispatch/Dispatcher.h:192` |
-| 函数表本体（定长数组） | `aten/src/ATen/core/dispatch/OperatorEntry.h:227` |
-| 查表：算下标、取元素、验有效性 | `aten/src/ATen/core/dispatch/OperatorEntry.h:174` |
-| 参数 key set 的合并 | `aten/src/ATen/core/dispatch/DispatchKeyExtractor.h:195` |
-| 两段位编码的自述 | `c10/core/DispatchKeySet.h:50` |
-| 位算术：key set → 数组下标 | `c10/core/DispatchKeySet.h:484` |
-| `add.Tensor` 的算子条目 | `aten/src/ATen/native/native_functions.yaml:540` |
-| `add.out` 的结构化与生成指令 | `aten/src/ATen/native/native_functions.yaml:565` |
-| add 的反向公式 | `tools/autograd/derivatives.yaml:229` |
-| ADInplaceOrView 的职责 | `c10/core/DispatchKey.h:256` |
-| REGISTER_DISPATCH 的发射模板 | `torchgen/dest/ufunc.py:328` |
-| stub 注册的手写样例（MPS） | `aten/src/ATen/native/mps/operations/BinaryKernel.mm:353` |
-| 复用 add_stub 的减法 | `aten/src/ATen/native/BinaryOps.cpp:435` |
+| `__add__`/`__radd__`/`__iadd__` 的绑定模板 | `tools/autograd/templates/python_variable_methods.cpp:variable_methods` |
+| 生成 Python 函数名的拼法 | `tools/autograd/gen_python_functions.py:get_pycname` |
+| 分发入口：提 key set + 查表 + 调 kernel | `aten/src/ATen/core/dispatch/Dispatcher.h:Dispatcher::call` |
+| 重新分发的接口约定 | `aten/src/ATen/core/dispatch/Dispatcher.h:redispatch` |
+| 函数表本体（定长数组） | `aten/src/ATen/core/dispatch/OperatorEntry.h:dispatchTable_` |
+| 查表：算下标、取元素、验有效性 | `aten/src/ATen/core/dispatch/OperatorEntry.h:lookup` |
+| 参数 key set 的合并 | `aten/src/ATen/core/dispatch/DispatchKeyExtractor.h:getDispatchKeySetUnboxed` |
+| 两段位编码的自述 | `c10/core/DispatchKeySet.h:DispatchKeySet` |
+| 位算术：key set → 数组下标 | `c10/core/DispatchKeySet.h:getDispatchTableIndexForDispatchKeySet` |
+| `add.Tensor` 的算子条目 | `aten/src/ATen/native/native_functions.yaml:add.Tensor` |
+| `add.out` 的结构化与生成指令 | `aten/src/ATen/native/native_functions.yaml:add.out` |
+| add 的反向公式 | `tools/autograd/derivatives.yaml:add.Tensor` |
+| ADInplaceOrView 的职责 | `c10/core/DispatchKey.h:ADInplaceOrView` |
+| REGISTER_DISPATCH 的发射模板 | `torchgen/dest/ufunc.py` 的 `compute_ufunc_cuda` |
+| stub 注册的手写样例（MPS） | `aten/src/ATen/native/mps/operations/BinaryKernel.mm:add_mps_kernel` |
+| 复用 add_stub 的减法 | `aten/src/ATen/native/BinaryOps.cpp:sub_out` |
 
 这条链上还剩一块没有展开的地基：`TensorIterator` 怎么把广播、类型提升、
 输出分配这三件麻烦事在 kernel 之前办完——它是结构化 kernel 的

@@ -52,7 +52,7 @@ struct rte_flow_item patterns[MAX_PATTERN_NUM] = {0};    /* 匹配什么 */
 struct rte_flow_action actions[MAX_ACTION_NUM] = {0};    /* 做什么 */
 ```
 
-`examples/flow_filtering/flow_skeleton.c:59-60`。
+`examples/flow_filtering/flow_skeleton.c:generate_flow_skeleton`。
 
 ### 7.2.1 pattern：匹配什么
 
@@ -65,7 +65,7 @@ struct rte_flow_item {
 };
 ```
 
-`lib/ethdev/rte_flow.h:2085`。
+`lib/ethdev/rte_flow.h:rte_flow_item`。
 
 | 字段 | 含义 |
 | --- | --- |
@@ -74,7 +74,7 @@ struct rte_flow_item {
 | `last` | **闭区间**的上界 —— 用来匹配一段范围（比如端口区间） |
 | `mask` | 位掩码，**先于 spec 生效** —— 用来做通配 |
 
-`type` 的枚举 `enum rte_flow_item_type` 在 `lib/ethdev/rte_flow.h:153`。
+`type` 的枚举 `enum rte_flow_item_type` 在 `lib/ethdev/rte_flow.h:rte_flow_item_type`。
 
 ### 7.2.2 action：做什么
 
@@ -85,9 +85,9 @@ struct rte_flow_action {
 };
 ```
 
-`lib/ethdev/rte_flow.h:4146`。
+`lib/ethdev/rte_flow.h:rte_flow_action`。
 
-动作链以 `RTE_FLOW_ACTION_TYPE_END` 收尾（`:4142` 的注释说明了这一点）。
+动作链以 `RTE_FLOW_ACTION_TYPE_END` 收尾（`lib/ethdev/rte_flow.h:rte_flow_action` 的注释说明了这一点）。
 
 | 常见 action | 作用 |
 | --- | --- |
@@ -101,7 +101,7 @@ struct rte_flow_action {
 
 ### 7.2.3 一个完整的例子
 
-`examples/flow_filtering/jump_flow.c:17-38`：
+`examples/flow_filtering/jump_flow.c:create_jump_flow`：
 
 ```c
 struct rte_flow_attr flow_attr = {
@@ -144,11 +144,11 @@ struct rte_flow_attr {
 };
 ```
 
-`lib/ethdev/rte_flow.h:89`。
+`lib/ethdev/rte_flow.h:rte_flow_attr`。
 
 ### 7.3.1 group 是层级，不是分类
 
-头文件里的注释写得很清楚（`:91-99`）：
+头文件里的注释写得很清楚：
 
 > A group is a superset of multiple rules.
 > The default group is 0 and is processed for all packets.
@@ -172,9 +172,9 @@ struct rte_flow_attr {
 uint32_t priority; /**< Rule priority level within group. */
 ```
 
-`:101`。
+`lib/ethdev/rte_flow.h:priority`。
 
-注释（`:65-71`）里有两条关键限制：
+注释里有两条关键限制：
 
 | 规则 | 说明 |
 | --- | --- |
@@ -205,10 +205,10 @@ flowchart LR
 
 | API | 声明 | 实现 | 作用 |
 | --- | ---: | ---: | --- |
-| `rte_flow_validate()` | `rte_flow.h:4547` | — | **只验证不创建**，返回错误码 |
-| `rte_flow_create()` | `:4574` | `rte_flow.c:484` | 真正下到硬件 |
-| `rte_flow_query()` | `:4672` | `rte_flow.c:597` | 查规则的命中数、统计 |
-| `rte_flow_destroy()` | `:4601` | `rte_flow.c:515` | 删除规则 |
+| `rte_flow_validate()` | `lib/ethdev/rte_flow.h:rte_flow_validate` | — | **只验证不创建**，返回错误码 |
+| `rte_flow_create()` | `lib/ethdev/rte_flow.h:rte_flow_create` | `lib/ethdev/rte_flow.c:rte_flow_create` | 真正下到硬件 |
+| `rte_flow_query()` | `lib/ethdev/rte_flow.h:rte_flow_query` | `lib/ethdev/rte_flow.c:rte_flow_query` | 查规则的命中数、统计 |
+| `rte_flow_destroy()` | `lib/ethdev/rte_flow.h:rte_flow_destroy` | `lib/ethdev/rte_flow.c:rte_flow_destroy` | 删除规则 |
 
 ### 7.4.1 驱动侧：ops 表
 
@@ -216,18 +216,18 @@ flowchart LR
 struct rte_flow_ops {
 ```
 
-`lib/ethdev/rte_flow_driver.h:39`。PMD 要实现的关键回调：
+`lib/ethdev/rte_flow_driver.h:rte_flow_ops`。PMD 要实现的关键回调：
 
-| 回调 | 行号 | 作用 |
-| --- | ---: | --- |
-| `validate` | `:41` | 检查这条规则我支不支持 |
-| `create` | `:48` | 下到硬件 |
-| `destroy` | `:55` | 从硬件删掉 |
-| `flush` | `:60` | 清空这个 group |
-| `query` | `:64` | 查统计 |
-| `get_aged_flows` | `:82` | 查老化掉的规则（转发表定期同步用） |
+| 回调 | 作用 |
+| --- | --- |
+| `validate` | 检查这条规则我支不支持 |
+| `create` | 下到硬件 |
+| `destroy` | 从硬件删掉 |
+| `flush` | 清空这个 group |
+| `query` | 查统计 |
+| `get_aged_flows` | 查老化掉的规则（转发表定期同步用） |
 
-`rte_flow_create()` 的实现（`lib/ethdev/rte_flow.c:484`）就是取 ops、转发：
+`rte_flow_create()` 的实现（`lib/ethdev/rte_flow.c:rte_flow_create`）就是取 ops、转发：
 
 ```c
 ops = rte_flow_ops_get(port_id, ...);
@@ -237,7 +237,7 @@ flow = ops->create(port_id, attr, patterns, actions, error);
 
 ### 7.4.2 销毁有顺序要求
 
-`rte_flow.h:4586-4587` 的注释：
+`lib/ethdev/rte_flow.h:rte_flow_destroy` 的注释：
 
 > **要求按创建的逆序销毁。**
 
@@ -289,7 +289,7 @@ if (rte_flow_validate(port_id, &attr, patterns, actions, &error) < 0) {
 | `rte_flow_template_table_create()` | 把模板组成一张表 |
 | `rte_flow_async_create()` | **异步**插入规则，不阻塞 |
 
-用法见 `examples/flow_filtering/flow_skeleton.c:43-52`：
+用法见 `examples/flow_filtering/flow_skeleton.c:create_flow_template`：
 
 ```c
 return rte_flow_async_create(port_id,
@@ -306,12 +306,12 @@ return rte_flow_async_create(port_id,
 
 > 26.11 还给 flow item 加了**默认掩码与规格结构体大小查询**：
 > `RTE_FLOW_CONV_OP_ITEM_DEFAULT_MASK_PTR` 与 `RTE_FLOW_CONV_OP_ITEM_SIZE`
-> （`lib/ethdev/rte_flow.h:4428,4446`，接口是 `rte_flow_conv()` `:4836`）。
+> （`lib/ethdev/rte_flow.h:rte_flow_conv_op`，接口是 `rte_flow_conv()` `lib/ethdev/rte_flow.h:rte_flow_conv`）。
 > 写工具（比如控制面）时用得上。
 
 ## 7.7 本章要点回顾
 
-1. **规则 = pattern 数组 + action 数组**（`examples/flow_filtering/flow_skeleton.c:59-60`）
+1. **规则 = pattern 数组 + action 数组**（`examples/flow_filtering/flow_skeleton.c:generate_flow_skeleton`）
 2. **group 0 是根**，其他 group 必须靠 JUMP 显式跳过去，**没有死循环保护**
 3. **同 (group, priority) 下只放一条规则**，否则行为未定义
 4. **四个生命周期 API**：validate → create → query → destroy，**销毁要按创建的逆序**

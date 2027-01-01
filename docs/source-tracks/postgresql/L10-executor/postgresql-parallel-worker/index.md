@@ -45,7 +45,7 @@ description: "提到 PostgreSQL 并行，第一反应往往是\"加 max_parallel
 
 - **写查询**：所有 DML 都在 leader 上单跑；
 - **小数据量**：单表 page 数低于 `min_parallel_table_scan_size`（默认 8MB）；
-- **含 `PARALLEL UNSAFE` 函数**：planner 在 `max_parallel_hazard_test`（`src/backend/optimizer/util/clauses.c:725`）处直接拒绝；
+- **含 `PARALLEL UNSAFE` 函数**：planner 在 `max_parallel_hazard_test`（`src/backend/optimizer/util/clauses.c:max_parallel_hazard_test`）处直接拒绝；
 - **并行 leader 关闭 + 走 `<->` CTE**：某些 plan shape 强制要求 leader 参与；
 - **`RIGHT_SEMI JOIN`**：PG 18 显式禁用（`commit ef6168bafe9`），原因是 planner 推导出的 `unique-ification` 路径容易出 bug。
 
@@ -98,14 +98,14 @@ flowchart LR
 
 | GUC | 行号 | 默认值 | 范围 | 类别 |
 | --- | --- | --- | --- | --- |
-| `max_parallel_workers` | `guc_tables.c:3638` | 8 | 0..1024 | 资源约束（实例级） |
-| `max_parallel_workers_per_gather` | `guc_tables.c:3627` | 2 | 0..1024 | 资源约束（查询级） |
-| `max_parallel_maintenance_workers` | `guc_tables.c:3617` | 2 | 0..1024 | 资源约束（VACUUM/INDEX 级） |
-| `parallel_leader_participation` | `guc_tables.c:2012` | true | bool | 资源约束 |
-| `min_parallel_table_scan_size` | `guc_tables.c:3727` | 8MB | 0..INT_MAX | 成本估算 |
-| `min_parallel_index_scan_size` | `guc_tables.c:3738` | 512kB | 0..INT_MAX | 成本估算 |
-| `parallel_tuple_cost` | `guc_tables.c:3937` | 0.01 | 0..∞ | 成本估算 |
-| `parallel_setup_cost` | `guc_tables.c:3948` | 1000 | 0..∞ | 成本估算 |
+| `max_parallel_workers` | `guc_tables.c:ConfigureNamesInt` | 8 | 0..1024 | 资源约束（实例级） |
+| `max_parallel_workers_per_gather` | 同上 | 2 | 0..1024 | 资源约束（查询级） |
+| `max_parallel_maintenance_workers` | 同上 | 2 | 0..1024 | 资源约束（VACUUM/INDEX 级） |
+| `parallel_leader_participation` | `guc_tables.c:ConfigureNamesBool` | true | bool | 资源约束 |
+| `min_parallel_table_scan_size` | `ConfigureNamesInt` | 8MB | 0..INT_MAX | 成本估算 |
+| `min_parallel_index_scan_size` | `ConfigureNamesInt` | 512kB | 0..INT_MAX | 成本估算 |
+| `parallel_tuple_cost` | `guc_tables.c:ConfigureNamesReal` | 0.01 | 0..∞ | 成本估算 |
+| `parallel_setup_cost` | 同上 | 1000 | 0..∞ | 成本估算 |
 | `force_parallel_mode` | `guc.c` 附近 | off | off/on/regress | 强制并行（调试） |
 
 **3 个资源约束 GUC 的关系**：
@@ -140,7 +140,7 @@ flowchart LR
 
 ## 四、`ParallelContext` 与并行基础设施
 
-并行 worker 的所有"管道 + 信令"都封装在 `ParallelContext` 里，定义在 `src/include/access/parallel.h:31`：
+并行 worker 的所有"管道 + 信令"都封装在 `ParallelContext` 里，定义在 `src/include/access/parallel.h:ParallelContext`：
 
 ```c
 typedef struct ParallelContext
@@ -163,7 +163,7 @@ typedef struct ParallelContext
 } ParallelContext;
 ```
 
-`ParallelWorkerInfo`（`parallel.h:25`）记录每个 worker 的状态：
+`ParallelWorkerInfo`（`src/include/access/parallel.h:ParallelWorkerInfo`）记录每个 worker 的状态：
 
 ```c
 typedef struct ParallelWorkerInfo
@@ -201,7 +201,7 @@ flowchart LR
 
 **关键观察**：
 
-1. **leader 和所有 worker 共享同一个 `dsm_segment`**——通过 `dsa_attach_in_place()` 在 `ParallelQueryMain`（`execParallel.c:1429`）里附加上；
+1. **leader 和所有 worker 共享同一个 `dsm_segment`**——通过 `dsa_attach_in_place()` 在 `ParallelQueryMain`（`execParallel.c:ParallelQueryMain`）里附加上；
 2. **`shm_toc` 是一棵"目录树"**——任何想放进去的数据先估算大小（`shm_toc_estimate_chunk` / `shm_toc_estimate_keys`），再 `shm_toc_insert` 写入；读时 `shm_toc_lookup(toc, key, false)` 按 key 找；
 3. **`BufferUsage` / `WalUsage` / `Instrumentation` 都是 `[nworkers]` 数组**——worker 把自己的 buffer hit、wal record、CPU time 写到自己下标槽位，leader 最后聚合成一条 `EXPLAIN ANALYZE` 的汇总行；
 4. **DSA（Dynamic Shared Area）** 是 DSM 之上的"再 malloc"层，给并行 Hash Join 这种需要"运行时才知道多大"的场景用。
@@ -210,14 +210,14 @@ flowchart LR
 
 ## 五、`ParallelQueryMain` 的执行入口
 
-`execParallel.c:646` 是 leader 把 plan 序列化、创建 `ParallelContext` 的入口：
+`execParallel.c:ExecInitParallelPlan` 是 leader 把 plan 序列化、创建 `ParallelContext` 的入口：
 
 ```c
 /* execParallel.c:646 */
 pcxt = CreateParallelContext("postgres", "ParallelQueryMain", nworkers);
 ```
 
-`ParallelQueryMain`（`execParallel.c:1429`）是 worker 启动后的真正入口——它**不是**从 `main()` 开始的，而是 `postmaster` fork 出 worker 后调用 `entrypoint`：
+`ParallelQueryMain`（`execParallel.c:ParallelQueryMain`）是 worker 启动后的真正入口——它**不是**从 `main()` 开始的，而是 `postmaster` fork 出 worker 后调用 `entrypoint`：
 
 ```c
 /* src/backend/executor/execParallel.c:1429-1531（节选，讲义步骤注释与合并行） */
@@ -282,7 +282,7 @@ void ParallelQueryMain(dsm_segment *seg, shm_toc *toc)
 4. **catalog snapshot 共享**：leader 把 active snapshot 序列化成 DSM 的一部分（`shm_toc_lookup(toc, PARALLEL_KEY_SNAPSHOT, ...)`）；worker `RestoreSnapshot` 读出来；
 5. **错误回传路径不同**：worker 把 error 写到自己的 `error_mqh`；leader `WaitForParallelWorkersToFinish` 时收；
 6. **事务状态由 leader 独占**：worker **不能**自己 BEGIN/COMMIT；事务是 leader 在 `ExecutorStart` 前开的，worker 跑在 leader 的事务快照里；
-7. **结束清理不同**：worker `pcxt` 由 worker 自己销毁；leader 在 `ExecParallelCleanup`（`src/backend/executor/execParallel.c:1209`，`DestroyParallelContext` 在 1234）里销毁。
+7. **结束清理不同**：worker `pcxt` 由 worker 自己销毁；leader 在 `ExecParallelCleanup`（`src/backend/executor/execParallel.c:ExecParallelCleanup`，`DestroyParallelContext` 在 1234）里销毁。
 
 ```mermaid
 sequenceDiagram
@@ -328,12 +328,12 @@ sequenceDiagram
 `ParallelWorkerMain`（`src/backend/access/transam/parallel.c`）是 postmaster fork 出 worker 后真正跑的入口。它比 `ParallelQueryMain` 低一层，负责：
 
 1. 接收 leader 通过 `BackgroundWorkerHandle` 传过来的 DSM 句柄；
-2. 设置 worker 的 `ParallelWorkerNumber`（全局变量，`parallel.h:54`）；
+2. 设置 worker 的 `ParallelWorkerNumber`（全局变量，`src/include/access/parallel.h:ParallelWorkerContext`）；
 3. attach 错误消息队列（`error_mqh`）；
 4. 屏蔽 leader 的部分信号（如 `SIGTERM` 只让 leader 处理，worker 自己仅响应 `SIGTERM_FOR_CANCEL`）；
 5. 调 `ParallelQueryMain`。
 
-**关键代码路径**（`src/backend/access/transam/parallel.c:580 LaunchParallelWorkers`）：
+**关键代码路径**（`src/backend/access/transam/parallel.c:LaunchParallelWorkers` (LaunchParallelWorkers)）：
 
 ```c
 void LaunchParallelWorkers(ParallelContext *pcxt)
@@ -366,12 +366,12 @@ PG 18 在 `ParallelWorkerNumber` 上做了一次 assert 加固（`commit 0e5ff9b
 
 并行计划的"出口"永远是 `Gather` 或 `GatherMerge` 节点。它们的实现分别在：
 
-- `src/backend/executor/nodeGather.c:137 ExecGather`；
-- `src/backend/executor/nodeGatherMerge.c:183 ExecGatherMerge`。
+- `src/backend/executor/nodeGather.c:ExecGather` (ExecGather)；
+- `src/backend/executor/nodeGatherMerge.c:ExecGatherMerge` (ExecGatherMerge)。
 
 ### 7.1 `Gather` 节点（无序）
 
-`ExecGather`（`nodeGather.c:137`）的核心逻辑：
+`ExecGather`（`nodeGather.c:ExecGather`）的核心逻辑：
 
 ```c
 static TupleTableSlot *ExecGather(PlanState *pstate)
@@ -418,7 +418,7 @@ static TupleTableSlot *ExecGather(PlanState *pstate)
 
 ### 7.2 `GatherMerge` 节点（保序）
 
-`ExecGatherMerge`（`nodeGatherMerge.c:183`）多了排序归并——它要给每个 worker 维护一个 heap，按 worker 给出的 tuple 在原表的物理顺序归并输出。
+`ExecGatherMerge`（`nodeGatherMerge.c:ExecGatherMerge`）多了排序归并——它要给每个 worker 维护一个 heap，按 worker 给出的 tuple 在原表的物理顺序归并输出。
 
 **PG 18 新增**（`commit 7e0ade0ffe0 Allow Gather Merge in more cases for parallel DISTINCT`）：
 
@@ -538,7 +538,7 @@ if (node->as_nplans > 0 && node->as_parallel_workers > 0)
 
 ## 十一、`parallel_leader_participation` 详解
 
-`parallel_leader_participation`（`guc_tables.c:2012`）是个非常容易被忽视的开关，但它对性能影响巨大：
+`parallel_leader_participation`（`guc_tables.c:ConfigureNamesBool`）是个非常容易被忽视的开关，但它对性能影响巨大：
 
 ```text
 leader participation = on  (PG 默认)
@@ -744,9 +744,9 @@ flowchart TB
 | 命令 | 文件 | 入口 | 并行 worker 上限 |
 | --- | --- | --- | --- |
 | `VACUUM` | `src/backend/commands/vacuumparallel.c` | `parallel_vacuum_main` | `max_parallel_maintenance_workers` |
-| `CREATE INDEX` (B-tree) | `src/backend/access/nbtree/nbtsort.c:1572` | `bt_parallel_scan_and_sort` | 同上 |
-| `CREATE INDEX` (BRIN) | `src/backend/access/brin/brin.c:2512` | `brin_parallel_build_main` | 同上 |
-| `CREATE INDEX` (GIN) | `src/backend/access/gin/gininsert.c:1066` | `gin_parallel_main` | 同上（**PG 18 新增**） |
+| `CREATE INDEX` (B-tree) | `src/backend/access/nbtree/nbtsort.c:_bt_begin_parallel` | `bt_parallel_scan_and_sort` | 同上 |
+| `CREATE INDEX` (BRIN) | `src/backend/access/brin/brin.c:_brin_begin_parallel` | `brin_parallel_build_main` | 同上 |
+| `CREATE INDEX` (GIN) | `src/backend/access/gin/gininsert.c:_gin_begin_parallel` | `gin_parallel_main` | 同上（**PG 18 新增**） |
 | `ANALYZE` | `src/backend/commands/analyze.c` | `gin_parallel_main` | 同上 |
 
 所有维护并行都用 `ParallelContext` + `ParallelWorkerMain` 同一套机制，**共享 `max_parallel_workers` 池子**。
@@ -978,7 +978,7 @@ PG 18 的并行 worker 子系统用了 4 层抽象：
 
 PG 18 的 9 项新改进（`pg_stat_database` 并行指标 / GIN 并行构建 / Gather Merge 扩展 / RIGHT_SEMI 修复等）让这套机制更稳定、更可观测。
 
-**并行 Hash Join 的内部状态机**（`src/backend/executor/nodeHashjoin.c:233 ParallelHashJoinState`）：
+**并行 Hash Join 的内部状态机**（`src/backend/executor/nodeHashjoin.c:ParallelHashJoinState` (ParallelHashJoinState)）：
 
 ```mermaid
 stateDiagram-v2
@@ -1008,44 +1008,44 @@ stateDiagram-v2
 ## 源码引用索引
 
 **基础设施：**
-- `src/include/access/parallel.h:25 (ParallelWorkerInfo)` —— 单 worker 状态
-- `src/include/access/parallel.h:31 (ParallelContext)` —— 上下文主结构
-- `src/include/access/parallel.h:54 (PGDLLIMPORT ParallelWorkerNumber)` —— worker 序号
-- `src/backend/access/transam/parallel.c:580 (LaunchParallelWorkers)` —— fork worker
-- `src/backend/access/transam/parallel.c:700 (ParallelWorkerMain)` —— worker 入口
+- `src/include/access/parallel.h:ParallelWorkerInfo` —— 单 worker 状态
+- `src/include/access/parallel.h:ParallelContext` —— 上下文主结构
+- `src/include/access/parallel.h:ParallelWorkerContext` (PGDLLIMPORT ParallelWorkerNumber) —— worker 序号
+- `src/backend/access/transam/parallel.c:LaunchParallelWorkers` —— fork worker
+- `src/backend/access/transam/parallel.c:ParallelWorkerMain` —— worker 入口
 - `src/backend/access/transam/parallel.c (CreateParallelContext / InitializeParallelDSM / WaitForParallelWorkersToFinish / DestroyParallelContext)` —— 全生命周期
 
 **GUC 定义：**
-- `src/backend/utils/misc/guc_tables.c:2012 (parallel_leader_participation)` — bool
-- `src/backend/utils/misc/guc_tables.c:3617 (max_parallel_maintenance_workers)` — 维护并行
-- `src/backend/utils/misc/guc_tables.c:3627 (max_parallel_workers_per_gather)` — 单 Gather 上限
-- `src/backend/utils/misc/guc_tables.c:3638 (max_parallel_workers)` — 实例级上限
-- `src/backend/utils/misc/guc_tables.c:3727 (min_parallel_table_scan_size)` — seq scan 门槛
-- `src/backend/utils/misc/guc_tables.c:3738 (min_parallel_index_scan_size)` — index scan 门槛
-- `src/backend/utils/misc/guc_tables.c:3937 (parallel_tuple_cost)` — tuple 传输开销
-- `src/backend/utils/misc/guc_tables.c:3948 (parallel_setup_cost)` — 启动 worker 开销
+- `src/backend/utils/misc/guc_tables.c:parallel_leader_participation` — bool
+- `src/backend/utils/misc/guc_tables.c:max_parallel_maintenance_workers` — 维护并行
+- `src/backend/utils/misc/guc_tables.c:max_parallel_workers_per_gather` — 单 Gather 上限
+- `src/backend/utils/misc/guc_tables.c:max_parallel_workers` — 实例级上限
+- `src/backend/utils/misc/guc_tables.c:min_parallel_table_scan_size` — seq scan 门槛
+- `src/backend/utils/misc/guc_tables.c:min_parallel_index_scan_size` — index scan 门槛
+- `src/backend/utils/misc/guc_tables.c:parallel_tuple_cost` — tuple 传输开销
+- `src/backend/utils/misc/guc_tables.c:parallel_setup_cost` — 启动 worker 开销
 
 **规划器决策：**
-- `src/backend/optimizer/path/allpaths.c:3083 (generate_gather_paths)` — 把 partial path 包成 Gather
-- `src/backend/optimizer/path/allpaths.c:3099 (generate_gather_paths 入口)` — 显式参数 override_rows
-- `src/backend/optimizer/util/pathnode.c:798 (add_partial_path)` — 添加 partial 路径
-- `src/backend/optimizer/util/pathnode.c:987 (create_append_path)` — Append 路径创建
-- `src/backend/optimizer/util/relnode.c:235 (rel_parallel_workers = -1)` — 初始化
-- `src/backend/optimizer/util/relnode.c:742 (joinrel->rel_parallel_workers = -1)` — join rel 初始化
-- `src/backend/optimizer/util/clauses.c:725 (max_parallel_hazard_test)` — proparallel 检查
-- `src/backend/optimizer/prep/prepunion.c:631 (add_partial_path 调用)` — UNION ALL 的 partial
-- `src/backend/optimizer/prep/prepunion.c:831-861 (parallel_workers 计算)` — 取子路径最大并行度
+- `src/backend/optimizer/path/allpaths.c:generate_gather_paths` — 把 partial path 包成 Gather
+- `src/backend/optimizer/path/allpaths.c` (generate_gather_paths 入口) — 显式参数 override_rows
+- `src/backend/optimizer/util/pathnode.c:add_partial_path` — 添加 partial 路径
+- `src/backend/optimizer/util/pathnode.c:create_append_path` — Append 路径创建
+- `src/backend/optimizer/util/relnode.c:build_simple_rel` (rel_parallel_workers = -1) — 初始化
+- `src/backend/optimizer/util/relnode.c:build_join_rel` (joinrel->rel_parallel_workers = -1) — join rel 初始化
+- `src/backend/optimizer/util/clauses.c:max_parallel_hazard_test` — proparallel 检查
+- `src/backend/optimizer/prep/prepunion.c:build_setop_child_paths` (add_partial_path 调用) — UNION ALL 的 partial
+- `src/backend/optimizer/prep/prepunion.c:generate_union_paths` (parallel_workers 计算) — 取子路径最大并行度
 
 **执行器入口：**
-- `src/include/executor/execParallel.h:27 (ParallelExecutorInfo)` — 执行器侧上下文
-- `src/backend/executor/execParallel.c:646 (CreateParallelContext 调用)` — 创建并启动
-- `src/backend/executor/execParallel.c:1429 (ParallelQueryMain)` — worker 真正入口
-- `src/backend/executor/execParallel.c:425 (ExecParallelCleanup)` — 清理
+- `src/include/executor/execParallel.h:ParallelExecutorInfo` — 执行器侧上下文
+- `src/backend/executor/execParallel.c:ExecInitParallelPlan` (CreateParallelContext 调用) — 创建并启动
+- `src/backend/executor/execParallel.c:ParallelQueryMain` — worker 真正入口
+- `src/backend/executor/execParallel.c:ExecParallelCleanup` — 清理
 
 **Gather / GatherMerge 节点：**
-- `src/backend/executor/nodeGather.c:137 (ExecGather)` — Gather 主循环
-- `src/backend/executor/nodeGatherMerge.c:183 (ExecGatherMerge)` — GatherMerge 主循环
-- `src/backend/executor/nodeGatherMerge.c:222 (LaunchParallelWorkers)` — 启动 worker
+- `src/backend/executor/nodeGather.c:ExecGather` — Gather 主循环
+- `src/backend/executor/nodeGatherMerge.c:ExecGatherMerge` — GatherMerge 主循环
+- `src/backend/executor/nodeGatherMerge.c:LaunchParallelWorkers` — 启动 worker
 
 **并行扫描节点：**
 - `src/backend/executor/nodeSeqscan.c (ExecParallelSeqScan)` — PG 9.6
@@ -1054,15 +1054,15 @@ stateDiagram-v2
 - `src/backend/executor/nodeBitmapHeapscan.c (ExecParallelBitmapHeapScan)` — PG 10
 
 **并行 Hash Join / Append：**
-- `src/backend/executor/nodeHashjoin.c:700 (ExecParallelHashJoin)` — PG 11+
-- `src/backend/executor/nodeHashjoin.c:233 (ParallelHashJoinState)` — DSA 共享状态
+- `src/backend/executor/nodeHashjoin.c:ExecParallelHashJoin` — PG 11+
+- `src/backend/executor/nodeHashjoin.c:ParallelHashJoinState` — DSA 共享状态
 - `src/backend/executor/nodeAppend.c (ExecAppend 并行部分)` — 并行 Append
 
 **并行 VACUUM / CREATE INDEX：**
-- `src/backend/commands/vacuumparallel.c:691 (LaunchParallelWorkers)` — 并行 VACUUM
-- `src/backend/access/nbtree/nbtsort.c:1572 (LaunchParallelWorkers)` — B-tree 并行构建
-- `src/backend/access/brin/brin.c:2512 (LaunchParallelWorkers)` — BRIN 并行构建
-- `src/backend/access/gin/gininsert.c:1066 (LaunchParallelWorkers)` — **GIN 并行构建 (PG 18)**
+- `src/backend/commands/vacuumparallel.c:LaunchParallelWorkers` — 并行 VACUUM
+- `src/backend/access/nbtree/nbtsort.c:LaunchParallelWorkers` — B-tree 并行构建
+- `src/backend/access/brin/brin.c:LaunchParallelWorkers` — BRIN 并行构建
+- `src/backend/access/gin/gininsert.c:LaunchParallelWorkers` — **GIN 并行构建 (PG 18)**
 
 **PG 18 新增：**
 - `commit e7a9496de90 Add two attributes to pg_stat_database` — pg_stat_database 加 2 列

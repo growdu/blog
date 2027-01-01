@@ -67,11 +67,11 @@ bin  include  lib  share
 
 ### 这几个参数各自改了什么
 
-`--enable-debug` 对应 `configure.ac:192` 的 `PGAC_ARG_BOOL(enable, debug, ...)`。它的作用是**给编译加 `-g`**，让二进制带调试符号。默认值是 `no`，也就是说默认构建出来的 postgres 是**没有符号表**的——gdb 只能看到地址，看不到函数名和变量名。
+`--enable-debug` 对应 `configure.ac` 的 `PGAC_ARG_BOOL(enable, debug, ...)`。它的作用是**给编译加 `-g`**，让二进制带调试符号。默认值是 `no`，也就是说默认构建出来的 postgres 是**没有符号表**的——gdb 只能看到地址，看不到函数名和变量名。
 
 `CFLAGS='-O0 -g'` 是手工补的一刀。`-O0` 关掉优化，避免变量被优化掉、内联掉，导致断点位置漂移。`-g` 和 `--enable-debug` 重复，但显式写出来更保险，因为 `-O0` 会让所有函数都不被内联，这对跟流程很关键。
 
-`--enable-cassert` 是另一个开关，对应 `configure.ac:791`。它把 `Assert()` 变成真正生效的检查。**调试 PostgreSQL 时强烈建议一起打开**：内核里大量不变量是靠 `Assert()` 守着的，关掉它们等于关掉了自检。
+`--enable-cassert` 是另一个开关，对应 `configure.ac`。它把 `Assert()` 变成真正生效的检查。**调试 PostgreSQL 时强烈建议一起打开**：内核里大量不变量是靠 `Assert()` 守着的，关掉它们等于关掉了自检。
 
 ```shell
 ./configure --prefix=`pwd`/debug --enable-debug --enable-cassert CFLAGS='-O0 -g'
@@ -79,7 +79,7 @@ bin  include  lib  share
 
 ### make world 还是 make world-bin
 
-顶层 `GNUmakefile.in:16` 把 `world` 定义成对 `doc src config contrib` 四个目录递归构建——**包含文档**。文档那一步很慢，而且对调试毫无用处。
+顶层 `GNUmakefile.in:world` 把 `world` 定义成对 `doc src config contrib` 四个目录递归构建——**包含文档**。文档那一步很慢，而且对调试毫无用处。
 
 只要能跑起来的二进制，用 `world-bin` 更快：
 
@@ -109,17 +109,17 @@ $ ./pg_ctl -D data -l logfile start
 
 `-A trust` 是跳过密码认证，本地调试用；生产环境千万别这么配。`-l logfile` 把 postmaster 的输出重定向到文件，这是调试时最重要的一个开关——没有它，错误信息会随着父进程退出一起消失。
 
-`initdb` 的入口在 `src/bin/initdb/initdb.c:3158`，`pg_ctl` 的 start 路径在 `src/bin/pg_ctl/pg_ctl.c:931`。这两条链路的细节在同阶段的其他文章里展开。
+`initdb` 的入口在 `src/bin/initdb/initdb.c:main`，`pg_ctl` 的 start 路径在 `src/bin/pg_ctl/pg_ctl.c:do_start`。这两条链路的细节在同阶段的其他文章里展开。
 
 ## 断点实战：三个值得打的位置
 
 调试 PostgreSQL，断点位置的选择比断点语法重要得多。三个起点覆盖了绝大多数问题：
 
-**一、postmaster 启动**：`PostmasterMain()` 在 `src/backend/postmaster/postmaster.c:493`。想看它 fork 出了哪些子进程、监听了哪些端口，从这里往下跟。
+**一、postmaster 启动**：`PostmasterMain()` 在 `src/backend/postmaster/postmaster.c:PostmasterMain`。想看它 fork 出了哪些子进程、监听了哪些端口，从这里往下跟。
 
-**二、普通后端进程**：每个连接对应一个后端，入口是 `BackendMain()`（`src/backend/tcop/backend_startup.c:90`）。SQL 解析、执行计划、脏页刷盘都在这条路径上。
+**二、普通后端进程**：每个连接对应一个后端，入口是 `BackendMain()`（`src/backend/tcop/backend_startup.c:BackendMain`）。SQL 解析、执行计划、脏页刷盘都在这条路径上。
 
-**三、统一入口**：`main()` 在 `src/backend/main/main.c:71`。这是所有子程序的汇合点——`--boot`、`--single`、正常 postmaster 模式都从这里分派。搞不清一个进程属于哪种模式时，在这里打断点最省事。
+**三、统一入口**：`main()` 在 `src/backend/main/main.c:main`。这是所有子程序的汇合点——`--boot`、`--single`、正常 postmaster 模式都从这里分派。搞不清一个进程属于哪种模式时，在这里打断点最省事。
 
 ### 让 gdb 跟住 fork 出来的子进程
 
@@ -132,9 +132,9 @@ postmaster 会 fork 出大量子进程，gdb 默认**不跟随** fork，子进�
 
 `follow-fork-mode child` 让 gdb 自动跟到子进程；`detach-on-fork off` 保留父进程的调试会话，这样你能同时看到 postmaster 和它的孩子。
 
-postmaster 真正 fork 的地方是 `fork_process()`（`src/backend/postmaster/fork_process.c:33`）。子进程里再通过 `child_process_kinds[child_type].main_fn()`（`src/backend/postmaster/launch_backend.c:290`）跳到各自的主函数。
+postmaster 真正 fork 的地方是 `fork_process()`。子进程里再通过 `child_process_kinds[child_type].main_fn()`（`src/backend/postmaster/launch_backend.c:postmaster_child_launch`）跳到各自的主函数。
 
-想看清「这个 PID 到底是哪个进程」，在 `src/backend/postmaster/launch_backend.c:290` 打断点最直接——`child_type` 就是答案。
+想看清「这个 PID 到底是哪个进程」，在 `src/backend/postmaster/launch_backend.c:postmaster_child_launch` 打断点最直接——`child_type` 就是答案。
 
 ## 取舍
 
@@ -150,17 +150,17 @@ code-server 相比「ssh + vim」的价值在于：C/C++ 插件能直接做跳�
 
 ## 坑与校验
 
-**坑一：用 root 起 postgres。** 源码里 `check_root()`（`src/backend/main/main.c:443`）会直接 `exit(1)`，报 `"root" execution of the PostgreSQL server is not permitted`。
+**坑一：用 root 起 postgres。** 源码里 `check_root()`（`src/backend/main/main.c:check_root`）会直接 `exit(1)`，报 `"root" execution of the PostgreSQL server is not permitted`。
 
 容器里默认是 root，所以必须先建普通用户再切过去。这是新手最常撞的一个坎，而且报错信息不会告诉你「换个用户就行」。
 
-那个检查在 `src/backend/main/main.c:195` 被调用，早于任何 dispatch 分派——所以连 `postgres --boot` 也会被拦。
+那个检查在 `src/backend/main/main.c:main` 被调用，早于任何 dispatch 分派——所以连 `postgres --boot` 也会被拦。
 
 **坑二：改了代码但没重新 install。** `--prefix` 指向 `debug/`，`gdb` 里跑的是 `debug/bin/postgres`。改完源码只 `make` 不 `make install`，断点打在新代码上、进程跑的是旧二进制，会得出完全错误的结论。
 
 **坑三：忘了 `-l`。** 没有日志文件，postmaster 启动失败时错误信息随进程一起消失，只能看到一句 `could not start server`。养成习惯：`-l logfile` 永远加上。
 
-**坑四：端口冲突。** 默认 `listen_addresses = 'localhost'`（见 `src/backend/utils/misc/postgresql.conf.sample:60`），默认端口 5432。容器里跑多个实例时改 `postgresql.conf` 里的 `port`，或者直接用 Unix socket 连。
+**坑四：端口冲突。** 默认 `listen_addresses = 'localhost'`（见 `src/backend/utils/misc/postgresql.conf.sample`），默认端口 5432。容器里跑多个实例时改 `postgresql.conf` 里的 `port`，或者直接用 Unix socket 连。
 
 校验环境是否正常，一组命令就够：
 
@@ -190,4 +190,4 @@ debug/bin/postgres: ELF 64-bit LSB pie executable, with debug_info, not stripped
 - **编译**：`--enable-debug --enable-cassert CFLAGS='-O0 -g'`，日常用 `make world-bin` 提速。
 - **运行**：非 root 用户，`initdb -A trust` 建库，`pg_ctl -l` 启动，日志永远留着。
 
-调试时的三个断点起点：`src/backend/main/main.c:71`（统一入口）、`src/backend/postmaster/postmaster.c:493`（postmaster）、`src/backend/tcop/backend_startup.c:90`（后端）。
+调试时的三个断点起点：`src/backend/main/main.c:main`（统一入口）、`src/backend/postmaster/postmaster.c:PostmasterMain`（postmaster）、`src/backend/tcop/backend_startup.c:BackendMain`（后端）。

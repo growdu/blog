@@ -52,14 +52,14 @@ struct Qdisc_ops pfifo_fast_ops __read_mostly = {
 ```
 
 `priv_size` 是这个 qdisc 私有数据的字节数，`qdisc_priv(qdisc)` 返回它的地址。
-`pfifo_fast_priv` 就是三个 ring（`net/sched/sch_generic.c:802-810`）。
+`pfifo_fast_priv` 就是三个 ring（`net/sched/sch_generic.c:pfifo_fast_priv`）。
 
 `static_flags` 里的 `TCQ_F_NOLOCK` 是这几年最要紧的一个变化：它表示这个 qdisc
 自己管并发，不需要外层拿 root lock。29.4 会看到它怎么改变发送路径。
 
-默认 qdisc 由编译期的 `CONFIG_DEFAULT_NET_SCH` 决定，`sch_default_qdisc()` 在 late_initcall 里把它装上（`net/sched/sch_api.c:252-256`），`default_qdisc_ops` 默认指向 `pfifo_fast_ops`（`net/sched/sch_generic.c:37`）。
+默认 qdisc 由编译期的 `CONFIG_DEFAULT_NET_SCH` 决定，`sch_default_qdisc()` 在 late_initcall 里把它装上（`sch_api.c:sch_default_qdisc`），`default_qdisc_ops` 默认指向 `pfifo_fast_ops`（`net/sched/sch_generic.c:Qdisc_ops`）。
 
-运行期可以用`/proc/sys/net/core/default_qdisc` 改（`net/core/sysctl_net_core.c:598-601`，它的 `proc_handler` 是 `set_default_qdisc`），但只对**之后**新创建的网卡生效。
+运行期可以用`/proc/sys/net/core/default_qdisc` 改（`net/core/sysctl_net_core.c:set_default_qdisc`，它的 `proc_handler` 是 `set_default_qdisc`），但只对**之后**新创建的网卡生效。
 
 ## 29.3 发送路径：从 `__dev_queue_xmit` 到 qdisc
 
@@ -126,7 +126,7 @@ static inline int qdisc_enqueue(struct sk_buff *skb, struct Qdisc *sch,
 
 ## 29.4 无锁 qdisc 与 defer_list
 
-`__dev_xmit_skb()`（`net/core/dev.c:4390`）按 qdisc 的 flags 分两条路。
+`__dev_xmit_skb()`（`net/core/dev.c:__dev_xmit_skb`）按 qdisc 的 flags 分两条路。
 
 带 `TCQ_F_NOLOCK` 的（pfifo_fast、fq_codel、mq 等）走上面这条：
 队列空且 `TCQ_F_CAN_BYPASS` 时直接 `sch_direct_xmit()` 发走，绕过排队；
@@ -134,7 +134,7 @@ static inline int qdisc_enqueue(struct sk_buff *skb, struct Qdisc *sch,
 
 不带 `TCQ_F_NOLOCK` 的（htb、tbf、prio 等）走下面这条：先把 skb 挂到
 `q->defer_list` 这个 llist 上，用 `try_cmpxchg` 无锁入队
-（`net/core/dev.c:4439-4449`）。
+（`net/core/dev.c:__dev_xmit_skb`）。
 
 谁 CAS 成功且发现列表原本为空，谁就负责 `spin_lock(root_lock)`，
 然后 `llist_del_all()` 把整串取出来处理。
@@ -159,7 +159,7 @@ defer_list 有个长度上限 `net_hotdata.qdisc_max_burst`：
 超过就丢，丢包原因是 `SKB_DROP_REASON_QDISC_BURST_DROP`。
 这个上限是为了防止一把锁被压爆——如果 64 个 CPU 同时往一个 qdisc 塞包而
 持锁的那个 CPU 还没处理完，defer_list 会无限长。
-默认值在 `net/core/hotdata.c:10-26`：
+默认值在 `net/core/hotdata.c:__cacheline_aligned`：
 
 ```c
 // net/core/hotdata.c:10-26
@@ -233,7 +233,7 @@ void __qdisc_run(struct Qdisc *q)
 }
 ```
 
-`dequeue_skb()`（`net/sched/sch_generic.c:295`）先看 `q->gso_skb`——
+`dequeue_skb()`（`net/sched/sch_generic.c:dequeue_skb`）先看 `q->gso_skb`——
 那是上一次 `sch_direct_xmit()` 没发完（比如网卡满了、或者分段后只发了一部分）
 被重新排队的包，它们优先于 qdisc 自己的队列。
 只有 `gso_skb` 空了才调 `q->dequeue()`。
@@ -447,7 +447,7 @@ static bool codel_should_drop(const struct sk_buff *skb,
 所以默认行为是丢包。要用 ECN 得 `tc qdisc change dev eth0 root fq_codel ecn`。
 
 `struct codel_params` 里的 `ce_threshold_selector` / `ce_threshold_mask`
-（`include/net/codel.h:107-116`）是后来加的字段，
+（`codel.h:codel_params`）是后来加的字段，
 让 CE 标记可以按 DSCP 选择性生效，老文章里的 `codel_params` 只有
 `interval` / `target` / `mtu` / `ecn` 四个。
 
@@ -569,10 +569,10 @@ tbf 的核心是 `tbf_dequeue()` 里那段令牌计算：
 「按 rate 要花多少纳秒」，扣掉之后 `toks >= 0` 才允许发。
 
 `ptoks` 是 peak rate 的第二层桶，配置了 `peakrate` 才启用。
-两层的 `toks|ptoks` 要同时非负才能发（`net/sched/sch_tbf.c:308`）。
+两层的 `toks|ptoks` 要同时非负才能发（`net/sched/sch_tbf.c:tbf_dequeue`）。
 
 令牌不够时 `qdisc_watchdog_schedule_ns()` 定时器被排上，
-到点重新调度出队（`net/sched/sch_tbf.c:322-323`）。
+到点重新调度出队（`net/sched/sch_tbf.c:tbf_dequeue`）。
 tbf 底下还能挂一个子 qdisc（`q->qdisc`），决定桶里有令牌时先发谁。
 
 police 是 action，挂在 filter 上，粒度是「匹配到的包」：
@@ -682,7 +682,7 @@ flower 走的是 `skb_flow_dissect()`：把包头拆成一个 `fl_flow_key`，�
 `skb_flow_dissect_ct()` 让 flower 能匹配 conntrack 状态（`ct state +trk` 这类条件），`post_ct` 决定是在 conntrack 之前还是之后取状态。这一层是 flower 比 u32 好用的原因：它认识协议字段，u32 只认识偏移量。
 
 u32 的做法完全不同，它是按偏移量在包头里抠 4 字节做掩码比较，
-用一棵哈希树组织规则（`net/sched/cls_u32.c:114`）。
+用一棵哈希树组织规则（`net/sched/cls_u32.c:u32_classify`）。
 它什么协议都能匹配（包括二层），代价是规则写起来容易错位。
 
 bpf 分类器把决定权交给一段 BPF 程序：
@@ -848,14 +848,14 @@ sudo bpftrace -e 'tracepoint:skb:kfree_skb { @[args->location] = count(); }'
 
 | 老文章里通常这么写 | 现在（本树 `v7.4.0-rc3`）实际是 |
 | --- | --- |
-| `pfifo_fast` 的三个 band 是三条 `struct sk_buff_head` 链表 | `struct skb_array q[PFIFO_FAST_BANDS]`，无锁环（`net/sched/sch_generic.c:807-809`） |
-| pfifo_fast 需要 root lock | `.static_flags = TCQ_F_NOLOCK \| TCQ_F_CPUSTATS`（`net/sched/sch_generic.c:1015`） |
-| `qdisc_enqueue(skb, sch)` | `qdisc_enqueue(skb, sch, to_free)`，丢包交给调用方统一释放（`include/net/sch_generic.h:950`） |
-| qdisc 只有「有锁」一条发送路径 | `TCQ_F_NOLOCK` 走 bypass 快路径，否则走 `defer_list` 无锁入队 + 上限 `qdisc_max_burst`（`net/core/dev.c:4404-4449`） |
-| `struct codel_params` 只有 `interval`/`target`/`mtu`/`ecn` | 多了 `ce_threshold` / `ce_threshold_selector` / `ce_threshold_mask`（`include/net/codel_impl.h:57-59`） |
-| police 只能按字节率限速 | `tcfp_ewma_rate` 支持按 EWMA 速率超限丢包，`pps_present` 支持按包率限速（`net/sched/act_police.c:266-276`） |
-| filter `goto` 跳链没有硬上限的说法 | `max_reclassify_loop = 16`，超限丢包并打 `reclassify loop` 日志（`net/sched/cls_api.c:1737`、`1805`） |
-| 「默认 qdisc 是 pfifo_fast」 | 编译期 `CONFIG_DEFAULT_NET_SCH` 决定，运行期 `/proc/sys/net/core/default_qdisc` 只能改之后新建的网卡（`net/sched/sch_api.c:252-256`） |
+| `pfifo_fast` 的三个 band 是三条 `struct sk_buff_head` 链表 | `struct skb_array q[PFIFO_FAST_BANDS]`，无锁环（`net/sched/sch_generic.c:pfifo_fast_priv`） |
+| pfifo_fast 需要 root lock | `.static_flags = TCQ_F_NOLOCK \| TCQ_F_CPUSTATS`（`net/sched/sch_generic.c:pfifo_fast_ops`） |
+| `qdisc_enqueue(skb, sch)` | `qdisc_enqueue(skb, sch, to_free)`，丢包交给调用方统一释放（`include/net/sch_generic.h:sk_buff`） |
+| qdisc 只有「有锁」一条发送路径 | `TCQ_F_NOLOCK` 走 bypass 快路径，否则走 `defer_list` 无锁入队 + 上限 `qdisc_max_burst`（`net/core/dev.c:__dev_xmit_skb`） |
+| `struct codel_params` 只有 `interval`/`target`/`mtu`/`ecn` | 多了 `ce_threshold` / `ce_threshold_selector` / `ce_threshold_mask`（`include/net/codel_impl.h:interval`） |
+| police 只能按字节率限速 | `tcfp_ewma_rate` 支持按 EWMA 速率超限丢包，`pps_present` 支持按包率限速（`net/sched/act_police.c:tcf_police_act`） |
+| filter `goto` 跳链没有硬上限的说法 | `max_reclassify_loop = 16`，超限丢包并打 `reclassify loop` 日志（`net/sched/cls_api.c:__tcf_classify`、`net/sched/cls_api.c:max_reclassify_loop`） |
+| 「默认 qdisc 是 pfifo_fast」 | 编译期 `CONFIG_DEFAULT_NET_SCH` 决定，运行期 `/proc/sys/net/core/default_qdisc` 只能改之后新建的网卡（`net/sched/sch_api.c:sch_default_qdisc`） |
 
 ## 29.15 下一章
 

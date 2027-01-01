@@ -36,7 +36,7 @@ difficulty: 3
 翻译成一句话：**优化器是一台「枚举—定价—淘汰」的机器**，枚举得不全会漏掉好
 计划，定价不准会挑错计划。
 
-入口只有一个函数，`src/backend/optimizer/plan/planner.c:311`：
+入口只有一个函数，`src/backend/optimizer/plan/planner.c:planner`：
 
 ```c
 // src/backend/optimizer/plan/planner.c:311-324
@@ -58,7 +58,7 @@ planner(Query *parse, const char *query_string, int cursorOptions,
 
 两行值得看：`planner_hook` 是一个全局函数指针，装了它的扩展可以在规划前后
 插手（`pg_hint_plan` 一类插件就是走这条路）；`standard_planner` 才是真正的
-实现，它在 `src/backend/optimizer/plan/planner.c:327`。
+实现，它在 `src/backend/optimizer/plan/planner.c:standard_planner`。
 
 ## 2 两套结构：RelOptInfo 与 Path
 
@@ -76,7 +76,7 @@ SQL 里的表宽：一个基表是一个 `RelOptInfo`，两个表 join 之后的
 两者的关系是：`RelOptInfo` 持有 `pathlist`（它的候选方案列表），
 `Path` 反过来指回 `parent`。
 
-`RelOptInfo` 的初始化在 `src/backend/optimizer/util/relnode.c:192`，
+`RelOptInfo` 的初始化在 `src/backend/optimizer/util/relnode.c:build_simple_rel`，
 这段代码把「一个关系有哪些槽位」摊开了——**槽位就是优化器要填的表格**：
 
 ```c
@@ -120,7 +120,7 @@ SQL 里的表宽：一个基表是一个 `RelOptInfo`，两个表 join 之后的
 优化器的定价需要两个数：**这张表有多少行**（`rel->tuples`）与
 **这张表占多少页**（`rel->pages`）。它们来自系统目录与 `pg_statistic`。
 
-入口是 `src/backend/optimizer/util/plancat.c:117`：
+入口是 `src/backend/optimizer/util/plancat.c:get_relation_info`：
 
 ```c
 //  src/backend/optimizer/util/plancat.c:117-130
@@ -144,7 +144,7 @@ get_relation_info(PlannerInfo *root, Oid relationObjectId, bool inhparent,
 读元数据的方式，和用户执行 `SELECT * FROM pg_class` 是同一套缓存。
 
 拿到 `pg_class` 的行数与页数之后，还要算 **WHERE 条件过滤后还剩多少行**。
-这一步在 `src/backend/optimizer/path/costsize.c:5349`：
+这一步在 `src/backend/optimizer/path/costsize.c:set_baserel_size_estimates`：
 
 ```c
 //  src/backend/optimizer/path/costsize.c:5349-5368
@@ -174,7 +174,7 @@ set_baserel_size_estimates(PlannerInfo *root, RelOptInfo *rel)
 区间内，防止 0 行或天文数字把计划带进沟里）；**条件求值代价**单独记到
 `baserestrictcost`；**列宽**用来估输出行的大小。
 
-`clauselist_selectivity` 在 `src/backend/optimizer/path/clausesel.c:117`，
+`clauselist_selectivity` 在 `src/backend/optimizer/path/clausesel.c:clauselist_selectivity_ext`，
 它内部用的是「独立假设」——**默认各个条件互相独立**，只有当目录里存在
 扩展统计对象（`CREATE STATISTICS`）或者条件来自同一个等价类时，才会引入
 相关性修正。这是后面讲「代价模型失手」时的一个大伏笔。
@@ -182,7 +182,7 @@ set_baserel_size_estimates(PlannerInfo *root, RelOptInfo *rel)
 ## 4 候选路径从哪来：路径生成
 
 有了规模估算，优化器开始枚举候选。入口是 `set_rel_pathlist`，
-`src/backend/optimizer/path/allpaths.c:473`：
+`src/backend/optimizer/path/allpaths.c:set_rel_pathlist`：
 
 ```c
 //  src/backend/optimizer/path/allpaths.c:473-520
@@ -242,9 +242,9 @@ set_rel_pathlist(PlannerInfo *root, RelOptInfo *rel,
 
 普通表走 `set_plain_rel_pathlist`，它会依次考虑：
 
-- **顺序扫描**（`create_seqscan_paths`，`src/backend/optimizer/path/allpaths.c:337`
+- **顺序扫描**（`create_seqscan_paths`，`src/backend/optimizer/path/allpaths.c:set_base_rel_pathlists`
   附近的 `set_base_rel_pathlists` 会为每个基表准备这一步）；
-- **索引扫描**（`create_index_paths`，`src/backend/optimizer/path/indxpath.c:240`），
+- **索引扫描**（`create_index_paths`，`src/backend/optimizer/path/indxpath.c:create_index_paths`），
   它会遍历该关系上的**每一个索引**，为每一个索引构造多种路径形态：
   普通索引扫描、只读索引扫描（Index Only Scan）、位图堆扫描
   （Bitmap Heap Scan）、以及带参数的形式（参数化索引扫描）。
@@ -252,7 +252,7 @@ set_rel_pathlist(PlannerInfo *root, RelOptInfo *rel,
 `create_index_paths` 之所以复杂，是因为它要处理**多种索引列组合**：
 单列索引、多列索引的前缀组合、`WHERE` 条件里可用的索引、以及「索引扫描
 只能带部分条件，剩余条件要回表过滤」这件事。剩下的条件叫 `qpquals`，
-在 `cost_index` 里被单独计价（`src/backend/optimizer/path/costsize.c:600` 附近）。
+在 `cost_index` 里被单独计价（`src/backend/optimizer/path/costsize.c:cost_index` 附近）。
 
 ## 5 代价模型：给方案标价
 
@@ -269,18 +269,18 @@ startup 很高但 total 未必高——一条 `LIMIT 10` 的查询要的是 star
 那个方案，而不是 total 最小的。
 
 代价参数是一组 GUC，用户可调。默认值的定义在
-`src/backend/utils/misc/guc_tables.c`：`seq_page_cost`（`guc_tables.c:3891`）、
-`random_page_cost`（`guc_tables.c:3902`）、`cpu_tuple_cost`（`guc_tables.c:3913`）、
-`cpu_index_tuple_cost`（`guc_tables.c:3924`）、`cpu_operator_cost`（`guc_tables.c:3935`）、
-`parallel_setup_cost`（`guc_tables.c:3957`）、`effective_cache_size`（`guc_tables.c:3724`）、
-`min_parallel_table_scan_size`（`guc_tables.c:3736`）。
+`src/backend/utils/misc/guc_tables.c`：`seq_page_cost`（`guc_tables.c:ConfigureNamesReal`）、
+`random_page_cost`、`cpu_tuple_cost`、
+`cpu_index_tuple_cost`、`cpu_operator_cost`、
+`parallel_setup_cost`、`effective_cache_size`（`guc_tables.c:ConfigureNamesInt`）、
+`min_parallel_table_scan_size`。
 
 **这组默认值隐含一个假设：数据在磁盘上，不在缓存里。** SSD 上把
 `random_page_cost` 调到 1.1~2.0 是常见调优，本质就是修正这条假设。
 
 ### 1 顺序扫描的账
 
-`src/backend/optimizer/path/costsize.c:295`：
+`src/backend/optimizer/path/costsize.c:cost_seqscan`：
 
 ```c
 //  src/backend/optimizer/path/costsize.c:295-333
@@ -338,12 +338,12 @@ cost_seqscan(Path *path, PlannerInfo *root,
 ### 2 索引扫描的账
 
 索引扫描的账更复杂，因为它要算**随机访问堆页**的代价。核心是
-`cost_index`（`src/backend/optimizer/path/costsize.c:560`），它先问索引
-访问方法要三个数（`src/backend/optimizer/path/costsize.c:620` 附近）：
+`cost_index`（`src/backend/optimizer/path/costsize.c:cost_index`），它先问索引
+访问方法要三个数（`cost_index()` 附近）：
 要读多少索引页、要回表多少堆页、索引与堆的**相关性**（correlation）有多高。
 
 「读多少堆页」用的是 **Mackert & Lohman 公式**，
-`src/backend/optimizer/path/costsize.c:908`：
+`src/backend/optimizer/path/costsize.c:index_pages_fetched`：
 
 ```c
 //  src/backend/optimizer/path/costsize.c:916-959
@@ -409,9 +409,9 @@ cost_seqscan(Path *path, PlannerInfo *root,
 
 Bitmap Heap Scan 的账结构不同：先把索引条件转成一张「位图」，再按位图去堆里
 取行。所以它有独立的计价函数：`cost_bitmap_heap_scan`
-（`src/backend/optimizer/path/costsize.c:1023`）、`cost_bitmap_tree_node`
-（`costsize.c:1122`）、`cost_bitmap_and_node`（`costsize.c:1165`）、
-`cost_bitmap_or_node`（`costsize.c:1210`）。
+（`src/backend/optimizer/path/costsize.c:cost_bitmap_heap_scan`）、`cost_bitmap_tree_node`
+（`costsize.c:cost_bitmap_tree_node`）、`cost_bitmap_and_node`（`costsize.c:cost_bitmap_and_node`）、
+`cost_bitmap_or_node`（`costsize.c:cost_bitmap_or_node`）。
 
 位图扫描的杀手锏是**批量取行**：位图按页号排序，所以同一页上的行会挨着读，
 这让 `random_page_cost` 的估算从「每行一页」降到「每页一次」。
@@ -419,7 +419,7 @@ Bitmap Heap Scan 的账结构不同：先把索引条件转成一张「位图」
 ## 6 挑选：add_path 的支配淘汰
 
 候选生成完，进入挑选。核心函数 `add_path`，
-`src/backend/optimizer/util/pathnode.c:464`：
+`src/backend/optimizer/util/pathnode.c:add_path`：
 
 ```c
 // src/backend/optimizer/util/pathnode.c:464-486
@@ -457,7 +457,7 @@ add_path(RelOptInfo *parent_rel, Path *new_path)
 
 淘汰的规则是**支配（dominance）**：如果新路径在代价、排序属性、参数依赖
 三个维度上都不比旧路径差，就用新的替换旧的。代价比较的规则在
-`src/backend/optimizer/util/pathnode.c:72`：
+`src/backend/optimizer/util/pathnode.c:compare_path_costs`：
 
 ```c
 //  src/backend/optimizer/util/pathnode.c:72-115
@@ -537,7 +537,7 @@ PG 18 把每种算法的计价拆成了**两段**，这个拆分是本章最需�
 `initial_cost_*` 先做**粗算**（用上下界），`final_cost_*` 在参数化路径
 定型后再做**精算**。
 
-嵌套循环的粗算在 `src/backend/optimizer/path/costsize.c:3267`：
+嵌套循环的粗算在 `src/backend/optimizer/path/costsize.c:initial_cost_nestloop`：
 
 ```c
 // src/backend/optimizer/path/costsize.c:3267-3305
@@ -585,14 +585,14 @@ initial_cost_nestloop(PlannerInfo *root, JoinCostWorkspace *workspace,
 账是这样算的：**外层扫一遍，内层每个外层行重扫一次**。所以内层的
 「重新扫描代价」（rescan cost）被乘上了外层行数。
 
-`cost_rescan`（`src/backend/optimizer/path/costsize.c:4641`）负责区分两种
+`cost_rescan`（`src/backend/optimizer/path/costsize.c:cost_rescan`）负责区分两种
 内层路径：**能重扫的**（顺序扫描、索引扫描——索引扫描可以带参数重扫）
 和**不能重扫的**（物化节点、哈希表——它们只能扫一遍，第二次起是白嫖）。
 所以物化节点（`Material`）的价值就在这里：它把「不能重扫」变成
 「能重扫但每次要付一次物化开销」。
 
-哈希连接的粗算在 `src/backend/optimizer/path/costsize.c:4160`，归并连接的
-在 `src/backend/optimizer/path/costsize.c:3552`。两者的账结构完全不同：
+哈希连接的粗算在 `src/backend/optimizer/path/costsize.c:initial_cost_hashjoin`，归并连接的
+在 `src/backend/optimizer/path/costsize.c:initial_cost_mergejoin`。两者的账结构完全不同：
 
 - **哈希连接**：建表（build）一次，探测（probe）每个外层行一次。
   代价高在 build 侧的一次性开销上，所以内表越大越不划算；
@@ -623,34 +623,34 @@ SELECT * FROM orders o JOIN users u ON u.id = o.user_id;
 
 排序属性在 PG 里叫 **`PathKey`**，定义在
 `src/include/nodes/pathnodes.h`，构造在
-`src/backend/optimizer/path/pathkeys.c:198`（`make_pathkey_from_sortinfo`）
-与 `pathkeys.c:256`（`make_pathkey_from_sortop`）。
+`src/backend/optimizer/path/pathkeys.c:make_pathkey_from_sortinfo`（`make_pathkey_from_sortinfo`）
+与 `pathkeys.c:make_pathkey_from_sortop`（`make_pathkey_from_sortop`）。
 
 `PathKey` 的核心是 **EquivalenceClass（等价类）**——一组被证明相等的
 表达式。`a.id = b.user_id` 会让 `(a.id)` 与 `(b.user_id)` 落进同一个等价类，
 于是「按 a.id 排序」和「按 b.user_id 排序」变成了同一个排序要求。
 
-等价类的建立在 `src/backend/optimizer/path/equivclass.c:179`
+等价类的建立在 `src/backend/optimizer/path/equivclass.c:process_equivalence`
 （`process_equivalence`）。它有两条产出路径：
 
-- `generate_base_implied_equalities`（`equivclass.c:1193`）——从基表的
+- `generate_base_implied_equalities`（`equivclass.c:generate_base_implied_equalities`）——从基表的
   主键/唯一约束推出隐含等式（`a.id = a.id` 这种，以及唯一键蕴含的等式）；
-- `generate_join_implied_equalities`（`equivclass.c:1555`）——从连接条件
+- `generate_join_implied_equalities`（`equivclass.c:generate_join_implied_equalities`）——从连接条件
   推出跨表等式。
 
 有了等价类，优化器能回答两个关键问题：
 
 1. **这条路径是不是已经按我要的顺序排好了？**——`pathkeys_contained_in`
-   （`pathkeys.c:343`）；
+   （`pathkeys.c:pathkeys_contained_in`）；
 2. **归并连接可行吗？**——两边的排序键能不能对上。
 
-`get_cheapest_path_for_pathkeys`（`pathkeys.c:620`）是「在满足某排序要求
+`get_cheapest_path_for_pathkeys`（`pathkeys.c:get_cheapest_path_for_pathkeys`）是「在满足某排序要求
 的路径里挑最便宜的」这个操作的核心实现。
 
 ## 8 上层节点：分组、聚合、排序、窗口
 
 join 之上是「上层规划」，由 `grouping_planner`
-（`src/backend/optimizer/plan/planner.c:1660`）负责，它在
+（`src/backend/optimizer/plan/planner.c:grouping_planner`）负责，它在
 `src/backend/optimizer/path/allpaths.c` 的 `create_upper_paths` 一族里
 为每个 upper rel 生成候选：
 
@@ -663,15 +663,15 @@ join 之上是「上层规划」，由 `grouping_planner`
 - **集合操作**：`SetOpPath`（UNION/INTERSECT/EXCEPT）；
 - **物化**：`MaterialPath`、`MemoizePath`。
 
-排序与聚合的计价在 `src/backend/optimizer/path/costsize.c:2144`
-（`cost_sort`）与 `costsize.c:2682`（`cost_agg`）；排序还有个变体
-**增量排序**（`cost_incremental_sort`，`costsize.c:2000`），
+排序与聚合的计价在 `src/backend/optimizer/path/costsize.c:cost_sort`
+（`cost_sort`）与 `costsize.c:cost_agg`（`cost_agg`）；排序还有个变体
+**增量排序**（`cost_incremental_sort`，`costsize.c:cost_incremental_sort`），
 它利用「前几列已经有序」这个事实，只对后面几列排。
 
 ## 9 落地：create_plan 把 Path 翻成 Plan
 
 挑选结束后，最优的 `Path` 树要变成可执行的 `Plan` 树。
-入口 `src/backend/optimizer/plan/createplan.c:341`：
+入口 `src/backend/optimizer/plan/createplan.c:create_plan`：
 
 ```c
 //  src/backend/optimizer/plan/createplan.c:341-353
@@ -690,14 +690,14 @@ create_plan(PlannerInfo *root, Path *best_path)
 	plan = create_plan_recurse(root, best_path, CP_EXACT_TLIST);
 ```
 
-`create_plan_recurse`（`createplan.c:392`）按 Path 类型分派到
-`create_scan_plan`（`createplan.c:563`）、`create_join_plan`（`createplan.c:1085`）、
-`create_append_plan`（`createplan.c:1220`）等等。
+`create_plan_recurse`（`createplan.c:create_plan_recurse`）按 Path 类型分派到
+`create_scan_plan`（`createplan.c:create_scan_plan`）、`create_join_plan`（`createplan.c:create_join_plan`）、
+`create_append_plan`（`createplan.c:create_append_plan`）等等。
 
 翻译过程不是字段拷贝——**索引扫描要重写表达式**。原因：索引路径上存的是
 「索引列的原始表达式」，但执行期要按查询里的表达式取值。这个重写由
-`set_plan_refs`（`src/backend/optimizer/plan/setrefs.c:619`）完成，
-索引扫描的版本是 `set_indexonlyscan_references`（`setrefs.c:1333`）等。
+`set_plan_refs`（`src/backend/optimizer/plan/setrefs.c:set_plan_refs`）完成，
+索引扫描的版本是 `set_indexonlyscan_references`（`setrefs.c:set_indexonlyscan_references`）等。
 
 **执行参数（Param）的编号**也在这一步定下来：`NestLoopParam` 会被分配
 参数 ID，由内层节点持有。如果有参数没能落到某个计划节点上，
@@ -737,7 +737,7 @@ create_plan(PlannerInfo *root, Path *best_path)
 三处假设值得单独点出来：
 
 1. **所有表抢同一块缓存**——`index_pages_fetched` 里 `b` 的算法
-   （`costsize.c:924`）按页数比例分 `effective_cache_size`；
+   （`costsize.c:index_pages_fetched`）按页数比例分 `effective_cache_size`；
 2. **缓存内容不变**——`random_page_cost` 假设随机访问会落盘，
    SSD 上这个假设直接错；
 3. **并行 worker 之间不抢资源**——并行方案的代价把 CPU 成本按 worker 数平摊
@@ -756,7 +756,7 @@ PREPARE 出来的语句有两条路：**通用计划**（generic plan）与
 
 ### 10 代价模型里的 clamp
 
-`clamp_row_est`（`src/backend/optimizer/path/costsize.c:213`）把行数估计
+`clamp_row_est`（`src/backend/optimizer/path/costsize.c:clamp_row_est`）把行数估计
 夹在一个区间内。这是必要的保护，但也意味着**极端倾斜的数据分布会被抹平**——
 比如一列里 99.9% 的值相同，优化器看到的仍然是一个「均匀分布」的估计。
 
@@ -794,7 +794,7 @@ SELECT count(*) FROM orders WHERE user_id = 42;
 | 多列过滤返回很少行却走了索引扫描 | 各条件独立假设低估了选择率 | `clauselist_selectivity` | `CREATE STATISTICS` 定义多列相关性 |
 | 嵌套循环在生产上退化 | 参数化路径估算基于外层行数 | `initial_cost_nestloop` 的 `outer_path_rows` | 收集更准的统计信息；检查外层行数估计 |
 | 计划每次都变 | 通用/定制计划切换 | `plan_cache_mode`、`custom_plan_tries` | 固定 `plan_cache_mode` 或提高 `custom_plan_tries` |
-| 并行没被用上 | 并行安全性检查没过 | `planner.c:392` 的四项前置条件 | 去掉并行不安全函数；调 `min_parallel_table_scan_size` |
+| 并行没被用上 | 并行安全性检查没过 | `planner.c:standard_planner` 的四项前置条件 | 去掉并行不安全函数；调 `min_parallel_table_scan_size` |
 | 改 `enable_seqscan = off` 后计划更差 | 禁用是加 `disabled_nodes`，不是调代价 | `compare_path_costs` 首段 | 用 `SET LOCAL` 临时验证，不要写进配置 |
 | 索引明明存在却没被考虑 | 索引部分失效（谓词不匹配、列类型不匹配） | `create_index_paths` 的匹配逻辑 | `REINDEX`；检查谓词是否被索引包含 |
 
@@ -837,49 +837,49 @@ SELECT count(*) FROM orders WHERE user_id = 42;
 
 | 主题 | 文件:行 | 说明 |
 | --- | --- | --- |
-| 规划入口 | `src/backend/optimizer/plan/planner.c:311` | `planner()`，hook 挂载点 |
-| 规划主流程 | `src/backend/optimizer/plan/planner.c:327` | `standard_planner()` |
-| 子查询规划 | `src/backend/optimizer/plan/planner.c:675` | `subquery_planner()` |
-| 上层规划 | `src/backend/optimizer/plan/planner.c:1660` | `grouping_planner()` |
-| 关系对象 | `src/backend/optimizer/util/relnode.c:192` | `build_simple_rel()`，槽位初始化 |
-| 目录读取 | `src/backend/optimizer/util/plancat.c:117` | `get_relation_info()` |
-| 路径生成 | `src/backend/optimizer/path/allpaths.c:473` | `set_rel_pathlist()` |
-| 索引路径 | `src/backend/optimizer/path/indxpath.c:240` | `create_index_paths()` |
-| 路径淘汰 | `src/backend/optimizer/util/pathnode.c:464` | `add_path()` |
-| 代价比较 | `src/backend/optimizer/util/pathnode.c:72` | `compare_path_costs()` |
-| 顺序扫描计价 | `src/backend/optimizer/path/costsize.c:295` | `cost_seqscan()` |
-| 索引扫描计价 | `src/backend/optimizer/path/costsize.c:560` | `cost_index()` |
-| 缓存命中估算 | `src/backend/optimizer/path/costsize.c:908` | `index_pages_fetched()`，Mackert-Lohman |
-| 行数夹取 | `src/backend/optimizer/path/costsize.c:213` | `clamp_row_est()` |
-| 规模估算 | `src/backend/optimizer/path/costsize.c:5349` | `set_baserel_size_estimates()` |
-| 选择率 | `src/backend/optimizer/path/clausesel.c:117` | `clauselist_selectivity()` |
-| 嵌套循环计价 | `src/backend/optimizer/path/costsize.c:3267` | `initial_cost_nestloop()` |
-| 哈希连接计价 | `src/backend/optimizer/path/costsize.c:4160` | `initial_cost_hashjoin()` |
-| 归并连接计价 | `src/backend/optimizer/path/costsize.c:3552` | `initial_cost_mergejoin()` |
-| 重新扫描计价 | `src/backend/optimizer/path/costsize.c:4641` | `cost_rescan()` |
-| 等价类 | `src/backend/optimizer/path/equivclass.c:179` | `process_equivalence()` |
-| 排序键 | `src/backend/optimizer/path/pathkeys.c:198` | `make_pathkey_from_sortinfo()` |
-| 排序键包含 | `src/backend/optimizer/path/pathkeys.c:343` | `pathkeys_contained_in()` |
-| 计划生成 | `src/backend/optimizer/plan/createplan.c:341` | `create_plan()` |
-| 计划引用改写 | `src/backend/optimizer/plan/setrefs.c:619` | `set_plan_refs()` |
-| 代价参数 | `src/backend/utils/misc/guc_tables.c:3891` | `seq_page_cost` 等 GUC 定义 |
+| 规划入口 | `src/backend/optimizer/plan/planner.c:planner` | `planner()`，hook 挂载点 |
+| 规划主流程 | `src/backend/optimizer/plan/planner.c:standard_planner` | `standard_planner()` |
+| 子查询规划 | `src/backend/optimizer/plan/planner.c:subquery_planner` | `subquery_planner()` |
+| 上层规划 | `src/backend/optimizer/plan/planner.c:grouping_planner` | `grouping_planner()` |
+| 关系对象 | `src/backend/optimizer/util/relnode.c:build_simple_rel` | `build_simple_rel()`，槽位初始化 |
+| 目录读取 | `src/backend/optimizer/util/plancat.c:get_relation_info` | `get_relation_info()` |
+| 路径生成 | `src/backend/optimizer/path/allpaths.c:set_rel_pathlist` | `set_rel_pathlist()` |
+| 索引路径 | `src/backend/optimizer/path/indxpath.c:create_index_paths` | `create_index_paths()` |
+| 路径淘汰 | `src/backend/optimizer/util/pathnode.c:add_path` | `add_path()` |
+| 代价比较 | `src/backend/optimizer/util/pathnode.c:compare_path_costs` | `compare_path_costs()` |
+| 顺序扫描计价 | `src/backend/optimizer/path/costsize.c:cost_seqscan` | `cost_seqscan()` |
+| 索引扫描计价 | `src/backend/optimizer/path/costsize.c:cost_index` | `cost_index()` |
+| 缓存命中估算 | `src/backend/optimizer/path/costsize.c:index_pages_fetched` | `index_pages_fetched()`，Mackert-Lohman |
+| 行数夹取 | `src/backend/optimizer/path/costsize.c:clamp_row_est` | `clamp_row_est()` |
+| 规模估算 | `src/backend/optimizer/path/costsize.c:set_baserel_size_estimates` | `set_baserel_size_estimates()` |
+| 选择率 | `src/backend/optimizer/path/clausesel.c:clauselist_selectivity_ext` | `clauselist_selectivity()` |
+| 嵌套循环计价 | `src/backend/optimizer/path/costsize.c:initial_cost_nestloop` | `initial_cost_nestloop()` |
+| 哈希连接计价 | `src/backend/optimizer/path/costsize.c:initial_cost_hashjoin` | `initial_cost_hashjoin()` |
+| 归并连接计价 | `src/backend/optimizer/path/costsize.c:initial_cost_mergejoin` | `initial_cost_mergejoin()` |
+| 重新扫描计价 | `src/backend/optimizer/path/costsize.c:cost_rescan` | `cost_rescan()` |
+| 等价类 | `src/backend/optimizer/path/equivclass.c:process_equivalence` | `process_equivalence()` |
+| 排序键 | `src/backend/optimizer/path/pathkeys.c:make_pathkey_from_sortinfo` | `make_pathkey_from_sortinfo()` |
+| 排序键包含 | `src/backend/optimizer/path/pathkeys.c:pathkeys_contained_in` | `pathkeys_contained_in()` |
+| 计划生成 | `src/backend/optimizer/plan/createplan.c:create_plan` | `create_plan()` |
+| 计划引用改写 | `src/backend/optimizer/plan/setrefs.c:set_plan_refs` | `set_plan_refs()` |
+| 代价参数 | `src/backend/utils/misc/guc_tables.c:ConfigureNamesReal` | `seq_page_cost` 等 GUC 定义 |
 
 ## 16 核心机制总结
 
 | 问题 | 答案 | 源码落点 |
 | --- | --- | --- |
-| 优化器在干什么 | 枚举候选方案 → 定价 → 支配淘汰 → 翻译成 Plan | `planner.c:311`、`planner.c:327` |
-| 优化器的两个主角 | `RelOptInfo`（关系）与 `Path`（方案） | `relnode.c:192`、`pathnodes.h` |
-| 候选从哪来 | `set_rel_pathlist` 一族，按 `rtekind` 分派 | `allpaths.c:473` |
-| 代价是什么 | `startup_cost` / `total_cost` / `rows` 三元组 | `costsize.c:295` |
-| 代价的输入 | `pg_class` 的行数页数 × 条件选择率 | `plancat.c:117`、`costsize.c:5349` |
-| 怎么淘汰 | `add_path` 的支配关系，三维度（代价/排序键/参数） | `pathnode.c:464`、`pathnode.c:72` |
-| 连接怎么选 | 嵌套循环/哈希/归并，各有前提与账 | `costsize.c:3267`、`4160`、`3552` |
-| 参数化路径 | 内层带外层值的扫描，只能用于嵌套循环 | `costsize.c:295` 的 `param_info` 分支 |
-| 排序从哪来 | `PathKey` + `EquivalenceClass` | `pathkeys.c:198`、`equivclass.c:179` |
-| 怎么落地 | `create_plan` 递归翻译，`set_plan_refs` 改写表达式 | `createplan.c:341`、`setrefs.c:619` |
-| 什么时候会失手 | 统计过期、相关性被忽略、缓存假设偏差 | `clausesel.c:117`、`costsize.c:908` |
-| 怎么验证 | `EXPLAIN ANALYZE` 对比估算与实际行数 | `guc_tables.c:3891` 一组 GUC 可现场调 |
+| 优化器在干什么 | 枚举候选方案 → 定价 → 支配淘汰 → 翻译成 Plan | `planner.c:planner`、`planner.c:standard_planner` |
+| 优化器的两个主角 | `RelOptInfo`（关系）与 `Path`（方案） | `relnode.c:build_simple_rel`、`pathnodes.h` |
+| 候选从哪来 | `set_rel_pathlist` 一族，按 `rtekind` 分派 | `allpaths.c:set_rel_pathlist` |
+| 代价是什么 | `startup_cost` / `total_cost` / `rows` 三元组 | `costsize.c:cost_seqscan` |
+| 代价的输入 | `pg_class` 的行数页数 × 条件选择率 | `plancat.c:get_relation_info`、`costsize.c:set_baserel_size_estimates` |
+| 怎么淘汰 | `add_path` 的支配关系，三维度（代价/排序键/参数） | `pathnode.c:add_path`、`pathnode.c:compare_path_costs` |
+| 连接怎么选 | 嵌套循环/哈希/归并，各有前提与账 | `costsize.c:initial_cost_nestloop`、`costsize.c:initial_cost_hashjoin`、`costsize.c:initial_cost_mergejoin` |
+| 参数化路径 | 内层带外层值的扫描，只能用于嵌套循环 | `cost_seqscan` 的 `param_info` 分支 |
+| 排序从哪来 | `PathKey` + `EquivalenceClass` | `pathkeys.c:make_pathkey_from_sortinfo`、`equivclass.c:process_equivalence` |
+| 怎么落地 | `create_plan` 递归翻译，`set_plan_refs` 改写表达式 | `createplan.c:create_plan`、`setrefs.c:set_plan_refs` |
+| 什么时候会失手 | 统计过期、相关性被忽略、缓存假设偏差 | `clausesel.c:clauselist_selectivity_ext`、`costsize.c:index_pages_fetched` |
+| 怎么验证 | `EXPLAIN ANALYZE` 对比估算与实际行数 | `guc_tables.c:ConfigureNamesReal` 一组 GUC 可现场调 |
 
 ## 17 同系列前后文
 

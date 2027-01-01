@@ -82,7 +82,7 @@ flowchart TB
 
 这张视图是 publisher 侧**唯一能告诉你"subscriber 漏到哪"**的表。它背后是一张系统表 `pg_replication_slots` 的 C 结构，由 `pg_get_replication_slots()` 这个 SRF 函数填充。
 
-源码 `src/backend/catalog/system_views.sql:1019`：
+源码 `src/backend/catalog/system_views.sql`：
 
 ```sql
 CREATE VIEW pg_replication_slots AS
@@ -144,7 +144,7 @@ stateDiagram-v2
 
 ### 2.2 `pg_stat_replication` —— walsender 实时水位
 
-源码 `src/backend/catalog/system_views.sql:906`：
+源码 `src/backend/catalog/system_views.sql`：
 
 ```sql
 CREATE VIEW pg_stat_replication AS
@@ -192,7 +192,7 @@ CREATE VIEW pg_stat_replication AS
 
 `pg_publication` 并不是一个 view，而是**系统表 `pg_publication`**直接挂上权限：
 
-源码 `src/include/catalog/pg_publication.h:18`：
+源码 `src/include/catalog/pg_publication.h:PG_PUBLICATION_H`：
 
 ```c
 CATALOG(pg_publication, 6104, PublicationRelationId)
@@ -250,7 +250,7 @@ Subscriber 端**两张 catalog 表**承载"订阅 -> 表"的全部账本。它�
 
 ### 3.1 `pg_subscription` —— 一个订阅的"身份证"
 
-源码 `src/include/catalog/pg_subscription.h:42`：
+源码 `src/include/catalog/pg_subscription.h:CATALOG`：
 
 ```c
 CATALOG(pg_subscription, 6100, SubscriptionRelationId)
@@ -279,7 +279,7 @@ CATALOG(pg_subscription, 6100, SubscriptionRelationId)
 } FormData_pg_subscription;
 ```
 
-注意 `subtwophasestate` 是**进程内的运行时状态**——`PENDING → ENABLED` 在所有 tablesync 抵达 `r` 后才自动推进，源码 `src/backend/replication/logical/worker.c:4615` 的 `AllTablesyncsReady()` 触发了它：
+注意 `subtwophasestate` 是**进程内的运行时状态**——`PENDING → ENABLED` 在所有 tablesync 抵达 `r` 后才自动推进，源码 `src/backend/replication/logical/worker.c:run_apply_worker` 的 `AllTablesyncsReady()` 触发了它：
 
 ```c
 // 来源：~/cwork/postgresql/src/backend/replication/logical/worker.c:4613
@@ -314,7 +314,7 @@ GRANT SELECT (oid, subdbid, subskiplsn, subname, subowner, subenabled,
 
 ### 3.2 `pg_subscription_rel` —— 表的"状态机"
 
-源码 `src/include/catalog/pg_subscription_rel.h:60-74`：
+源码 `src/include/catalog/pg_subscription_rel.h:SUBREL_STATE_INIT`：
 
 ```c
 typedef struct FormData_pg_subscription_rel
@@ -347,7 +347,7 @@ typedef struct FormData_pg_subscription_rel
 
 所有"表的生命周期状态变化"都通过 `UpdateSubscriptionRelState()` 走——它是 catalog 唯一的状态写者。
 
-源码 `src/backend/catalog/pg_subscription.c:321`：
+源码 `src/backend/catalog/pg_subscription.c:UpdateSubscriptionRelState`：
 
 ```c
 void
@@ -422,10 +422,10 @@ stateDiagram-v2
 
 | `srsubstate` 字符 | 由谁写 | 写时填 `srsublsn` 为 | 关键源码引用 | 含义 |
 | --- | --- | --- | --- | --- |
-| `'i'` | `CreateSubscription` (`CREATE SUBSCRIPTION`) 或 `AlterSubscription_refresh` | `InvalidXLogRecPtr`（即 NULL） | `src/backend/commands/subscriptioncmds.c:846`、`src/backend/commands/subscriptioncmds.c:846` | 等待首次同步 |
-| `'d'` | tablesync worker 启动后立即 self-update | 当前 `origin_startpos` | `src/backend/replication/logical/tablesync.c:300-340` | 正在做 COPY 表 |
-| `'s'`（**SYNCDONE**） | tablesync worker 在 `process_syncing_tables_for_sync` 中、`relstate` 走到 `CATCHUP` 后 | `current_lsn`（apply 当前位置） | `src/backend/replication/logical/tablesync.c:294-419` | 表数据追到 apply 位置，但 apply 还没追上这一行 |
-| `'r'`（**READY**） | apply worker 在 `process_syncing_tables_for_apply` 中、当 `current_lsn >= rstate->lsn` | `current_lsn` | `src/backend/replication/logical/tablesync.c:418-473` | 已经"纳入常规 apply"，catalog 这侧不再单独追踪 |
+| `'i'` | `CreateSubscription` (`CREATE SUBSCRIPTION`) 或 `AlterSubscription_refresh` | `InvalidXLogRecPtr`（即 NULL） | `src/backend/commands/subscriptioncmds.c:AlterSubscription_refresh` | 等待首次同步 |
+| `'d'` | tablesync worker 启动后立即 self-update | 当前 `origin_startpos` | `src/backend/replication/logical/tablesync.c:process_syncing_tables_for_sync` | 正在做 COPY 表 |
+| `'s'`（**SYNCDONE**） | tablesync worker 在 `process_syncing_tables_for_sync` 中、`relstate` 走到 `CATCHUP` 后 | `current_lsn`（apply 当前位置） | 同上 | 表数据追到 apply 位置，但 apply 还没追上这一行 |
+| `'r'`（**READY**） | apply worker 在 `process_syncing_tables_for_apply` 中、当 `current_lsn >= rstate->lsn` | `current_lsn` | `src/backend/replication/logical/tablesync.c:process_syncing_tables_for_apply` | 已经"纳入常规 apply"，catalog 这侧不再单独追踪 |
 
 > **为什么 `'s' → 'r'` 还要 apply worker 再做一次转换？** 因为"tablesync 把状态标记为 SYNCDONE"，是把"某个时刻 apply 的位置"写到 `srsublsn` 里，但**apply 本身还没追上**——只有 apply 真正消费到那一点的 LSN 时，它才会把 catalog 这行推到 `'r'`。这样作：保证最终一致性。
 
@@ -458,7 +458,7 @@ sequenceDiagram
 
 这一节是上一节的状态机的**另一面**：catalog 写的是 catalog 写的是表的状态，但实际在跑的 worker 全在共享内存里——`pg_stat_subscription` 就是它的"公开读物"。
 
-源码 `src/include/replication/worker_internal.h:13`（`LogicalRepWorker`）：
+源码 `src/include/replication/worker_internal.h:WORKER_INTERNAL_H`（`LogicalRepWorker`）：
 
 ```c
 typedef struct LogicalRepWorker
@@ -481,7 +481,7 @@ typedef struct LogicalRepWorker
 
 这结构在一个**全局共享内存数组**里：
 
-源码 `src/backend/replication/logical/launcher.c:53-66`：
+源码 `src/backend/replication/logical/launcher.c:MyLogicalRepWorker`：
 
 ```c
 typedef struct LogicalRepCtxStruct
@@ -502,7 +502,7 @@ int max_parallel_apply_workers_per_subscription = 2;
 
 即"申请 worker 槽"是在这个全局数组里顺序找空闲槽位——launcher 和 tablesync 启动都在这个共享数组上"竞争"。
 
-视图 `pg_stat_subscription` 的来源函数（`src/backend/replication/logical/launcher.c:1301`）：
+视图 `pg_stat_subscription` 的来源函数（`src/backend/replication/logical/launcher.c:pg_stat_get_subscription`）：
 
 ```c
 // 来源：~/cwork/postgresql/src/backend/replication/logical/launcher.c:1301
@@ -538,7 +538,7 @@ pg_stat_get_subscription(PG_FUNCTION_ARGS)
 }
 ```
 
-视图定义（`system_views.sql:985` 起）和 `pg_stat_subscription_stats` 在同一个文件后面：
+视图定义（`system_views.sql` 起）和 `pg_stat_subscription_stats` 在同一个文件后面：
 
 ```sql
 -- system_views.sql:979 pg_stat_subscription
@@ -925,7 +925,7 @@ SHOW max_logical_replication_workers;
 - 1 个 launcher
 - 2 个其他订阅的 apply / tablesync workers (假设)
 
-`4 个 worker 槽位`里 launcher 都算上，再扣掉别人，已经没有空位给新的 tablesync worker。看 launcher 启动逻辑（`src/backend/replication/logical/launcher.c:381-412`）：
+`4 个 worker 槽位`里 launcher 都算上，再扣掉别人，已经没有空位给新的 tablesync worker。看 launcher 启动逻辑（`src/backend/replication/logical/launcher.c:logicalrep_worker_launch`）：
 
 ```c
 /* ← 如果 i 没 free slot，且 nsyncworkers 已达 max_sync_workers_per_subscription */
@@ -1023,14 +1023,14 @@ flowchart TB
 
 ## 十三、参考资料
 
-- PostgreSQL 18 dev 源码：`~/cwork/postgresql/src/`
-  - 系统视图（`backend/catalog/system_views.sql:906, 979, 1019, 1384`）
-  - 系统表头文件（`src/include/catalog/pg_publication.h:18`、`src/include/catalog/pg_subscription.h:42`、`src/include/catalog/pg_subscription_rel.h:60`）
-  - worker & launcher（`src/backend/replication/logical/launcher.c:1132, 1301`、`src/include/replication/worker_internal.h:13`）
-  - tablesync（`src/backend/replication/logical/tablesync.c:418, 1679, 1721, 1747`）
-  - apply worker（`src/backend/replication/logical/worker.c:4546, 4613`）
-  - subscription commands（`src/backend/commands/subscriptioncmds.c:588, 820`）
-  - subscription catalog（`src/backend/catalog/pg_subscription.c:72, 321, 511`）
+- PostgreSQL 18 dev 源码：`src/`
+  - 系统视图（`src/backend/catalog/system_views.sql`）
+  - 系统表头文件（`src/include/catalog/pg_publication.h:PG_PUBLICATION_H`、`src/include/catalog/pg_subscription.h:CATALOG`、`src/include/catalog/pg_subscription_rel.h:SUBREL_STATE_INIT`）
+  - worker & launcher（`src/backend/replication/logical/launcher.c:ApplyLauncherMain` / `src/backend/replication/logical/launcher.c:pg_stat_get_subscription`、`src/include/replication/worker_internal.h:WORKER_INTERNAL_H`）
+  - tablesync（`src/backend/replication/logical/tablesync.c:process_syncing_tables_for_apply` / `src/backend/replication/logical/tablesync.c:start_table_sync` / `src/backend/replication/logical/tablesync.c:run_tablesync_worker` / `src/backend/replication/logical/tablesync.c:TablesyncWorkerMain`）
+  - apply worker（`src/backend/replication/logical/worker.c:start_apply` / `src/backend/replication/logical/worker.c:run_apply_worker`）
+  - subscription commands（`src/backend/commands/subscriptioncmds.c:CreateSubscription`）
+  - subscription catalog（`src/backend/catalog/pg_subscription.c:GetSubscription` / `src/backend/catalog/pg_subscription.c:UpdateSubscriptionRelState` / `src/backend/catalog/pg_subscription.c:HasSubscriptionRelations`）
 - 同系列博文：
   - [PostgreSQL 逻辑复制的 worker 模型：launcher、apply worker、tablesync worker 的进程拓扑](../../L14-replication-logical/postgresql-logical-replication-worker-model/index.html)
   - [PostgreSQL 逻辑复制订阅参数全解：从 run_as_owner 到 disable_on_error](../../L12-commands/postgresql-logical-replication-options/index.html)

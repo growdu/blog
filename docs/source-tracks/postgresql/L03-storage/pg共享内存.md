@@ -13,7 +13,7 @@ description: "PostgreSQL 18 的两套共享内存：后端之间共享的主共�
 
 ### PGShmemHeader
 
-主共享内存区只有一个，开头是这个头（`src/include/storage/pg_shmem.h:28-42`）：
+主共享内存区只有一个，开头是这个头（`src/include/storage/pg_shmem.h:PGShmemHeader`）：
 
 ```c
 // src/include/storage/pg_shmem.h:29-42
@@ -49,7 +49,7 @@ inode 号做种子生成 IPC key，再靠它确认挂上来的段是自己的。
 
 ### ShmemIndexEnt
 
-`index` 指向的那张哈希表，元素是这个名字（`src/include/storage/shmem.h:52-60`）：
+`index` 指向的那张哈希表，元素是这个名字（`src/include/storage/shmem.h:key`）：
 
 ```c
 // src/include/storage/shmem.h:53-60
@@ -63,7 +63,7 @@ typedef struct
 } ShmemIndexEnt;
 ```
 
-`key` 最多 48 字节（`SHMEM_INDEX_KEYSIZE`，`src/include/storage/shmem.h:49`），
+`key` 最多 48 字节（`SHMEM_INDEX_KEYSIZE`，`src/include/storage/shmem.h:SHMEM_INDEX_KEYSIZE`），
 所以共享结构的**名字不能超过 48 字节**。
 
 `size` 是申请时的大小，`allocated_size` 是实际分配的（按 cache line 对齐后更大）——
@@ -85,7 +85,7 @@ CreateSharedMemoryAndSemaphores-->PGSharedMemoryCreate-->shmget/shmat
 
 ### 初始化时机：postmaster 早期，而且只做一次
 
-整条链在 `src/backend/storage/ipc/ipci.c:199-250`：
+整条链在 `src/backend/storage/ipc/ipci.c:CreateSharedMemoryAndSemaphores`：
 
 ```c
 // src/backend/storage/ipc/ipci.c:199-250
@@ -150,7 +150,7 @@ CreateSharedMemoryAndSemaphores(void)
 → `InitShmemAllocation` 装好分配器 → 各子系统登记自己的结构
 → DSM 起来 → 预加载库通过 hook 追加自己的空间。
 
-「算大小」这一步在 `src/backend/storage/ipc/ipci.c:88-120`：
+「算大小」这一步在 `src/backend/storage/ipc/ipci.c:CalculateShmemSize`：
 
 ```c
 // src/backend/storage/ipc/ipci.c:88-120
@@ -194,16 +194,16 @@ CalculateShmemSize(int *num_semaphores)
 `CalculateShmemSize`**，否则启动时会报「段太小」。
 
 最底下真正落到系统调用的是 `PGSharedMemoryCreate`
-（`src/backend/port/sysv_shmem.c:700`），SysV 实现下就是 `shmget` + `shmat`
-（`src/backend/port/sysv_shmem.c:156` 和 `src/backend/port/sysv_shmem.c:255`）。
+（`sysv_shmem.c:PGSharedMemoryCreate`），SysV 实现下就是 `shmget` + `shmat`
+（`InternalIpcMemoryCreate()` 和 `src/backend/port/sysv_shmem.c:InternalIpcMemoryCreate`）。
 
 `shared_memory_type` 可以在 `sysv` / `mmap` / `windows` 之间选
-（枚举在 `src/include/storage/pg_shmem.h:59-65`）。
+（枚举在 `src/include/storage/pg_shmem.h:SHMEM_TYPE_WINDOWS`）。
 
 ### 子系统登记与扩展登记
 
 各子系统登记自己的结构，走的是 `CreateOrAttachShmemStructs`
-（`src/backend/storage/ipc/ipci.c:267-286`）：
+（`src/backend/storage/ipc/ipci.c:CreateOrAttachShmemStructs`）：
 
 ```c
 // src/backend/storage/ipc/ipci.c:267-286
@@ -232,7 +232,7 @@ CreateOrAttachShmemStructs(void)
 注意顺序：**LWLock 必须先建好**，因为 `InitShmemIndex` 自己要用 `ShmemIndexLock`。
 
 扩展（`shared_preload_libraries` 里的 .so）要加空间，走
-`RequestAddinShmemSpace`（`src/backend/storage/ipc/ipci.c:73-79`）：
+`RequestAddinShmemSpace`（`src/backend/storage/ipc/ipci.c:RequestAddinShmemSpace`）：
 
 ```c
 // src/backend/storage/ipc/ipci.c:73-79
@@ -257,7 +257,7 @@ ShmemInitStruct-->ShmemAlloc-->ShmemAllocRaw
 
 ### ShmemInitStruct：名字换地址
 
-这是最该记住的一个函数（`src/backend/storage/ipc/shmem.c:386-425`）：
+这是最该记住的一个函数（`src/backend/storage/ipc/shmem.c:ShmemInitStruct`）：
 
 ```c
 // src/backend/storage/ipc/shmem.c:386-425
@@ -306,7 +306,7 @@ ShmemInitStruct(const char *name, Size size, bool *foundPtr)
 语义只有一句：**按名字查，查不到就分配，查到了就返回已有的那个**。
 `foundPtr` 告诉你走的是哪条路 —— 扩展据此决定是「初始化」还是「attach」。
 
-后面那段（`src/backend/storage/ipc/shmem.c:427-456`）是两个关键分支：
+后面那段（`src/backend/storage/ipc/shmem.c:ShmemInitStruct`）是两个关键分支：
 查到已有的结构时，会核对 `result->size != size`，不一致直接报错；
 没查到时走 `ShmemAllocRaw` 分配，并把新条目登记进 `ShmemIndex`。
 
@@ -316,7 +316,7 @@ ShmemInitStruct(const char *name, Size size, bool *foundPtr)
 
 ### ShmemInitHash：共享哈希表
 
-哈希表版本多两步（`src/backend/storage/ipc/shmem.c:331-368`）：
+哈希表版本多两步（`src/backend/storage/ipc/shmem.c:ShmemInitHash`）：
 
 ```c
 // src/backend/storage/ipc/shmem.c:331-368
@@ -366,8 +366,8 @@ ShmemInitHash(const char *name,		/* table string name for shmem index */
 
 ### ShmemAlloc：段内的分配器
 
-`ShmemAlloc` 只包了一层错误处理（`src/backend/storage/ipc/shmem.c:151-164`），
-真正干活的是 `ShmemAllocRaw`（`src/backend/storage/ipc/shmem.c:185-227`）：
+`ShmemAlloc` 只包了一层错误处理（`src/backend/storage/ipc/shmem.c:ShmemAlloc`），
+真正干活的是 `ShmemAllocRaw`（`src/backend/storage/ipc/shmem.c:ShmemAllocRaw`）：
 
 ```c
 // src/backend/storage/ipc/shmem.c:185-227
@@ -430,7 +430,7 @@ DSM 是**第二套**共享内存，专门解决「运行时才需要多少、事
 
 ### 控制段与 handle
 
-DSM 的句柄是 32 位无符号整数（`src/include/storage/dsm_impl.h:53-58`）：
+DSM 的句柄是 32 位无符号整数（`src/include/storage/dsm_impl.h:dsm_handle`）：
 
 ```c
 // src/include/storage/dsm_impl.h:54-58
@@ -443,9 +443,9 @@ typedef uint32 dsm_handle;
 
 `0` 是哨兵值，表示「无效」。句柄只是个不透明的 32 位 ID，
 真正的映射靠底层实现（posix / sysv / windows / mmap 四种，
-见 `src/include/storage/dsm_impl.h:17-20`）。
+见 `src/include/storage/dsm_impl.h:DSM_IMPL_POSIX`）。
 
-postmaster 启动时建一个**控制段**（`src/backend/storage/ipc/dsm.c:176-199`）：
+postmaster 启动时建一个**控制段**（`src/backend/storage/ipc/dsm.c:dsm_postmaster_startup`）：
 
 ```c
 // src/backend/storage/ipc/dsm.c:176-199
@@ -476,12 +476,12 @@ dsm_postmaster_startup(PGShmemHeader *shim)
 ```
 
 **控制段的槽位数是死的**：`64 + 5 × MaxBackends`
-（常量在 `src/backend/storage/ipc/dsm.c:52-53`）。
+（常量在 `src/backend/storage/ipc/dsm.c:PG_DYNSHMEM_FIXED_SLOTS`）。
 超出这个数就没有槽位可用了 —— 这是 DSM 的硬上限。
 
 ### dsm_create 与 dsm_attach
 
-`dsm_create`（`src/backend/storage/ipc/dsm.c:515-516`）有个容易被忽略的分支：
+`dsm_create`（`src/backend/storage/ipc/dsm.c:dsm_create`）有个容易被忽略的分支：
 如果主共享内存区里预留了一块空间，就从那儿切，不另外建段。
 
 ```c
@@ -505,18 +505,18 @@ dsm_postmaster_startup(PGShmemHeader *shim)
 	}
 ```
 
-那块预留空间叫 `Preallocated DSM`（`src/backend/storage/ipc/dsm.c:478-503`），
+那块预留空间叫 `Preallocated DSM`（`src/backend/storage/ipc/dsm.c:dsm_shmem_init`），
 大小是 `min_dynamic_shared_memory`（默认 0，即不预留）。
 它的意义是：**把 DSM 段放进主共享内存区，就不用再走一遍 IPC key 协商**，
 创建和 attach 都变成纯指针运算。
 
-`dsm_attach`（`src/backend/storage/ipc/dsm.c:664`）则相反：拿着 handle 去找映射，
+`dsm_attach`（`src/backend/storage/ipc/dsm.c:dsm_attach`）则相反：拿着 handle 去找映射，
 找不到就报错。
 
 ### 命名段：DSM registry
 
 想按名字共享一段 DSM，用 `GetNamedDSMSegment`
-（`src/backend/storage/ipc/dsm_registry.c:131-168`）：
+（`src/backend/storage/ipc/dsm_registry.c:GetNamedDSMSegment`）：
 
 ```c
 // src/backend/storage/ipc/dsm_registry.c:131-168
@@ -560,7 +560,7 @@ GetNamedDSMSegment(const char *name, size_t size,
 				(errmsg("requested DSM segment size does not match size of existing segment")));
 ```
 
-注册表本身又是一块共享结构（`src/backend/storage/ipc/dsm_registry.c:67-83`）：
+注册表本身又是一块共享结构（`src/backend/storage/ipc/dsm_registry.c:DSMRegistryShmemInit`）：
 
 ```c
 // src/backend/storage/ipc/dsm_registry.c:68-83
@@ -590,7 +590,7 @@ DSMRegistryShmemInit(void)
 共享内存意味着多进程同时读写同一块内存，锁是必需品。
 PG 用的是**轻量锁 LWLock**：一个自旋锁 + 等待队列，不进内核。
 
-结构体很小（`src/include/storage/lwlock.h:41-50`）：
+结构体很小（`src/include/storage/lwlock.h:LWLock`）：
 
 ```c
 // src/include/storage/lwlock.h:41-50
@@ -610,7 +610,7 @@ typedef struct LWLock
 这正是它比普通 mutex 轻的原因：抢锁失败时进内核睡眠，
 抢成功时全程用户态。
 
-每个锁还独占一条 cache line（`src/include/storage/lwlock.h:62-72`）：
+每个锁还独占一条 cache line（`src/include/storage/lwlock.h:LWLOCK_PADDED_SIZE`）：
 
 ```c
 // src/include/storage/lwlock.h:62-72
@@ -627,13 +627,13 @@ typedef union LWLockPadded
 } LWLockPadded;
 ```
 
-固定的锁在 `src/include/storage/lwlocklist.h:34` 那一串 `PG_LWLOCK(1, ShmemIndex)` 里，
+固定的锁在 `src/include/storage/lwlocklist.h` 那一串 `PG_LWLOCK(1, ShmemIndex)` 里，
 编号从 1 开始（0 曾经是 `BufFreelistLock`）。
 
 ### LWLockAcquire：为什么是「唤醒后重试」
 
-`LWLockAcquire`（`src/backend/storage/lmgr/lwlock.c:1179-1180`）的注释里，
-作者把设计取舍写得很清楚（`src/backend/storage/lmgr/lwlock.c:1220-1236`）：
+`LWLockAcquire`（`src/backend/storage/lmgr/lwlock.c:LWLockAcquire`）的注释里，
+作者把设计取舍写得很清楚：
 
 ```c
 // src/backend/storage/lmgr/lwlock.c:1221-1236
@@ -662,21 +662,21 @@ typedef union LWLockPadded
 
 | 接口 | 声明位置 | 用途 | 谁在用 |
 | --- | --- | --- | --- |
-| `ShmemInitStruct(name, size, &found)` | `src/include/storage/shmem.h:40` | 按名字申请/挂接一段共享内存 | 绝大多数子系统 |
-| `ShmemInitHash(name, init, max, &info, flags)` | `src/include/storage/shmem.h:38` | 建一张共享哈希表 | 锁管理器、失效队列等 |
-| `ShmemAlloc(size)` | `src/include/storage/shmem.h:33` | 在主共享内存区里裸分配 | 内部使用居多 |
-| `RequestAddinShmemSpace(size)` | `src/include/storage/shmem.h:45` | 预加载扩展申请额外空间 | `shared_preload_libraries` 里的 .so |
-| `dsm_create(size, flags)` | `src/include/storage/dsm.h:37` | 建一段动态共享内存 | 并行查询、逻辑复制 |
-| `dsm_attach(handle)` | `src/include/storage/dsm.h:38` | 按 handle 挂接 DSM 段 | worker 进程 |
-| `GetNamedDSMSegment(name, size, cb, &found)` | `src/backend/storage/ipc/dsm_registry.c:132` | 按名字取 DSM 段 | 扩展 |
-| `LWLockAcquire / LWLockRelease` | `src/include/storage/lwlock.h:126` | 轻量锁 | 全局 |
+| `ShmemInitStruct(name, size, &found)` | `src/include/storage/shmem.h:ShmemInitStruct` | 按名字申请/挂接一段共享内存 | 绝大多数子系统 |
+| `ShmemInitHash(name, init, max, &info, flags)` | `src/include/storage/shmem.h:ShmemInitHash` | 建一张共享哈希表 | 锁管理器、失效队列等 |
+| `ShmemAlloc(size)` | `src/include/storage/shmem.h:ShmemAlloc` | 在主共享内存区里裸分配 | 内部使用居多 |
+| `RequestAddinShmemSpace(size)` | `src/include/storage/shmem.h:RequestAddinShmemSpace` | 预加载扩展申请额外空间 | `shared_preload_libraries` 里的 .so |
+| `dsm_create(size, flags)` | `src/include/storage/dsm.h:dsm_create` | 建一段动态共享内存 | 并行查询、逻辑复制 |
+| `dsm_attach(handle)` | `src/include/storage/dsm.h:dsm_attach` | 按 handle 挂接 DSM 段 | worker 进程 |
+| `GetNamedDSMSegment(name, size, cb, &found)` | `src/backend/storage/ipc/dsm_registry.c:GetNamedDSMSegment` | 按名字取 DSM 段 | 扩展 |
+| `LWLockAcquire / LWLockRelease` | `src/include/storage/lwlock.h:LWLockAcquire` | 轻量锁 | 全局 |
 
 ## 怎么观测
 
 ### pg_shmem_allocations：主共享内存区用了多少
 
-视图 `pg_shmem_allocations` 定义在 `src/backend/catalog/system_views.sql:653`，
-实现在 `src/backend/storage/ipc/shmem.c:490-539`：
+视图 `pg_shmem_allocations` 定义在 `src/backend/catalog/system_views.sql`，
+实现在 `src/backend/storage/ipc/shmem.c:pg_get_shmem_allocations`：
 
 ```c
 // src/backend/storage/ipc/shmem.c:490-519
@@ -735,13 +735,13 @@ PG 18.7 上跑出来的前几行长这样（`off` 是该结构在段内的字节
 末尾还有两行是「匿名的」（没进 `ShmemIndex` 的裸分配）和「还没用掉的」，
 这两行能告诉你段的利用率。
 
-**这个视图要 `pg_read_all_stats` 角色**（`src/backend/catalog/system_views.sql:657`），
+**这个视图要 `pg_read_all_stats` 角色**（`src/backend/catalog/system_views.sql`），
 普通用户看不到。
 
 ### pg_backend_memory_contexts：注意它看的是本地内存
 
 `pg_backend_memory_contexts` 经常被误当成共享内存视图，其实不是。
-它实现于 `src/backend/utils/adt/mcxtfuncs.c:182-183` 的
+它实现于 `src/backend/utils/adt/mcxtfuncs.c:pg_get_backend_memory_contexts` 的
 `pg_get_backend_memory_contexts`，遍历的是**当前后端的 `TopMemoryContext` 树**：
 
 ```c
@@ -767,7 +767,7 @@ PG 18.7 上跑出来的前几行长这样（`off` 是该结构在段内的字节
 
 注意这个视图**没有 `backend_pid` 列** —— 它只看**当前后端自己**的内存上下文
 （列是 `name` / `ident` / `type` / `level` / `path` / `total_bytes` 等，
-见 `src/include/catalog/pg_proc.dat:8566`）。
+见 `src/include/catalog/pg_proc.dat`）。
 
 要看别的后端得用 `pg_log_backend_memory_contexts(pid)` 那个函数。
 
@@ -789,14 +789,14 @@ FROM pg_stat_activity
 WHERE wait_event_type = 'LWLock';
 ```
 
-`wait_event` 的取值来自 `src/backend/utils/activity/wait_event_names.txt:311` 起的
+`wait_event` 的取值来自 `src/backend/utils/activity/wait_event_names.txt` 起的
 `WaitEventLWLock` 段，例如 `ShmemIndex`、`ProcArray`、`WALWrite`。
 拿到名字就知道卡在哪把锁上 —— `ShmemIndex` 忙，通常是有人在建共享结构。
 
 ### DSM 段在操作系统里长什么样
 
 DSM 段不进 `ipcs` —— posix 实现的 DSM 用的是 `shm_open` + `mmap`
-（`src/backend/storage/ipc/dsm_impl.c:259`），不是 SysV 的 `shmget`，
+（`src/backend/storage/ipc/dsm_impl.c:dsm_impl_posix`），不是 SysV 的 `shmget`，
 所以 `ipcs` 里看不到它。要看它得看 PG 自己的账：
 
 ```sql

@@ -113,7 +113,7 @@ flowchart TB
 
 本文源码坐标全部对着 **PostgreSQL 18.7**（`REL_18_7`，commit `f5c41f6681c910b3f69951bf6fb97c6d74605d25`）。先把边界钉清楚——三个硬前置、一道 PG 18 新闸、适用与不适用：
 
-- `wal_level >= logical`。这是硬门槛，检查代码在 `CheckLogicalDecodingRequirements()`（`src/backend/replication/logical/logical.c:150`）：
+- `wal_level >= logical`。这是硬门槛，检查代码在 `CheckLogicalDecodingRequirements()`（`src/backend/replication/logical/logical.c:CheckLogicalDecodingRequirements`）：
 
 ```c
 // src/backend/replication/logical/logical.c:145-167
@@ -142,9 +142,9 @@ CheckLogicalDecodingRequirements(void)
 				 errmsg("logical decoding requires a database connection")));
 ```
 
-- 必须有一个逻辑复制槽（logical slot）。物理槽不行，`CreateDecodingContext()` 里会明确拒绝：`cannot use physical replication slot for logical decoding`（`src/backend/replication/logical/logical.c:616`）。
-- 槽和消费端必须在**同一个数据库**里，否则报 `replication slot "%s" was not created in this database`（`src/backend/replication/logical/logical.c:626`）。
-- PG 18 又加一道闸：输出插件库必须在 `output_plugin_libraries` 白名单里（`src/backend/utils/misc/guc_tables.c:4995`），否则报 `library "%s" may not be used as an output plugin`。
+- 必须有一个逻辑复制槽（logical slot）。物理槽不行，`CreateDecodingContext()` 里会明确拒绝：`cannot use physical replication slot for logical decoding`（`src/backend/replication/logical/logical.c:CreateDecodingContext`）。
+- 槽和消费端必须在**同一个数据库**里，否则报 `replication slot "%s" was not created in this database`。
+- PG 18 又加一道闸：输出插件库必须在 `output_plugin_libraries` 白名单里（`src/backend/utils/misc/guc_tables.c:ConfigureNamesString`），否则报 `library "%s" may not be used as an output plugin`。
 - 适用：CDC 管道、跨库数据交换、跨版本迁移的 DML 抽取、需要精确控制表级/列级过滤的场景。
 - 不适用：需要 DDL 自动同步的场景（原生 `pgoutput` 不传 DDL，见下文），以及要求毫秒级延迟但数据量大的场景——逻辑解码要等事务提交才输出，这是它的本质约束。
 
@@ -256,7 +256,7 @@ _PG_output_plugin_init(OutputPluginCallbacks *cb)
 	cb->stream_truncate_cb = pgoutput_truncate;
 ```
 
-`test_decoding` 是另一个例子（`contrib/test_decoding/test_decoding.c:131`），它多了一个 `filter_by_origin_cb`：
+`test_decoding` 是另一个例子（`contrib/test_decoding/test_decoding.c:_PG_output_plugin_init`），它多了一个 `filter_by_origin_cb`：
 
 ```c
 // contrib/test_decoding/test_decoding.c:129-154
@@ -288,13 +288,13 @@ _PG_output_plugin_init(OutputPluginCallbacks *cb)
 }
 ```
 
-这张回调表不是被 reorder buffer 直接调用的——中间隔着一层 wrapper，装配点在 `StartupDecodingContext()`（`src/backend/replication/logical/logical.c:316`）。
+这张回调表不是被 reorder buffer 直接调用的——中间隔着一层 wrapper，装配点在 `StartupDecodingContext()`（`src/backend/replication/logical/logical.c:StartupDecodingContext`）。
 
 `ctx->reorder->begin` / `apply_change` / `commit` 分别指向 `begin_cb_wrapper` / `change_cb_wrapper` / `commit_cb_wrapper`。
 
 wrapper 做两件事：把插件回调挂上错误上下文，出错时报得出是哪个回调、哪个 LSN；再管理输出闸门——`accept_writes` 只在 begin/change/commit 回调期间为 true，插件在别的时机调 `OutputPluginPrepareWrite` 会直接报错。
 
-**插件能看到的数据**都在 `LogicalDecodingContext` 里（`src/include/replication/logical.h:33`），核心字段是这几个：
+**插件能看到的数据**都在 `LogicalDecodingContext` 里（`src/include/replication/logical.h:LogicalDecodingContext`），核心字段是这几个：
 
 | 字段 | 类型 | 作用 |
 | --- | --- | --- |
@@ -327,15 +327,15 @@ sequenceDiagram
   L->>L: confirmed_flush = 一致点
 ```
 
-start_lsn 有一条容易误判的规则：传比 `confirmed_flush` 更早的位置不报错，直接前推并打一条 LOG。源码注释的解释是：客户端为配合同步复制，确认一个「没什么可做」的 LSN 是常态，不该当错误处理（`src/backend/replication/logical/logical.c:665`）。
+start_lsn 有一条容易误判的规则：传比 `confirmed_flush` 更早的位置不报错，直接前推并打一条 LOG。源码注释的解释是：客户端为配合同步复制，确认一个「没什么可做」的 LSN 是常态，不该当错误处理（`src/backend/replication/logical/logical.c:CreateDecodingContext`）。
 
 SQL 与 walsender 两个入口共用这套上下文，差别在 reader 的页读取回调：SQL 侧用 `read_local_xlog_page`，walsender 侧用 `logical_read_xlog_page`（能等新 WAL 到来再返回）。
 
-walsender 的入口 `StartLogicalReplication()`（`src/backend/replication/walsender.c:1475`）先过一遍前置检查，`ReplicationSlotAcquire()` 拿槽，`CreateDecodingContext()` 传入 `WalSndPrepareWrite` / `WalSndWriteData`。
+walsender 的入口 `StartLogicalReplication()`（`src/backend/replication/walsender.c:StartLogicalReplication`）先过一遍前置检查，`ReplicationSlotAcquire()` 拿槽，`CreateDecodingContext()` 传入 `WalSndPrepareWrite` / `WalSndWriteData`。
 
 流式路径的「写出去」落在 walsender 的复制协议发送上，与 SQL 函数路径共用同一套上下文和 wrapper。
 
-上下文建好不等于能出变更——快照要先追上历史。`DecodingContextFindStartpoint()`（`src/backend/replication/logical/logical.c:728`）从 restart_lsn 逐条读 WAL 喂快照，到 CONSISTENT 才停，把一致点写进 `confirmed_flush`。
+上下文建好不等于能出变更——快照要先追上历史。`DecodingContextFindStartpoint()`（`src/backend/replication/logical/logical.c:DecodingContextFindStartpoint`）从 restart_lsn 逐条读 WAL 喂快照，到 CONSISTENT 才停，把一致点写进 `confirmed_flush`。
 
 新建槽后的第一次读取因此有一段只推进快照、不输出的「热身」。
 
@@ -416,13 +416,13 @@ pg_logical_slot_peek_changes(PG_FUNCTION_ARGS)
 
 options 最终传到插件的 `startup_cb`。`pgoutput` 认得 `proto_version`、`publication_names`、`binary`、`messages`、`streaming`、`two_phase`、`origin` 这几个。
 
-解析在 `parse_output_parameters()`（`src/backend/replication/pgoutput/pgoutput.c:290`），传错名字报 `unrecognized parameter` 一类的错。
+解析在 `parse_output_parameters()`（`src/backend/replication/pgoutput/pgoutput.c:parse_output_parameters`），传错名字报 `unrecognized parameter` 一类的错。
 
-guts 函数拿到上下文后从 restart_lsn 逐条读；confirm 为 true 才调 `LogicalConfirmReceivedLocation()` 推进 `confirmed_flush` 并把槽标脏（`src/backend/replication/logical/logicalfuncs.c:289`）。peek 路径什么都不动——「二选一」的实现就这一处 if。
+guts 函数拿到上下文后从 restart_lsn 逐条读；confirm 为 true 才调 `LogicalConfirmReceivedLocation()` 推进 `confirmed_flush` 并把槽标脏（`src/backend/replication/logical/logicalfuncs.c:pg_logical_slot_get_changes_guts`）。peek 路径什么都不动——「二选一」的实现就这一处 if。
 
 ## PG 侧：WAL 记录到回调的分派
 
-每条 WAL 记录进入解码器的第一站是 `LogicalDecodingProcessRecord()`：先给子事务挂到顶层事务，再按 resource manager 找对应的 decode 函数（`src/backend/replication/logical/decode.c:88`）：
+每条 WAL 记录进入解码器的第一站是 `LogicalDecodingProcessRecord()`：先给子事务挂到顶层事务，再按 resource manager 找对应的 decode 函数（`src/backend/replication/logical/decode.c:LogicalDecodingProcessRecord`）：
 
 ```c
 /* src/backend/replication/logical/decode.c:105-123 */
@@ -463,17 +463,17 @@ flowchart TB
   PT --> CB["wrapper 层设闸门后<br/>转插件 begin/change/commit_cb"]
 ```
 
-这条链上有三个值得驻留的判断。其一，`xact_decode()` 开头一道闸：快照没建到 FULL_SNAPSHOT，事务记录一律不处理（`src/backend/replication/logical/decode.c:212`），这就是启动「热身」阶段不出数据的原因。
+这条链上有三个值得驻留的判断。其一，`xact_decode()` 开头一道闸：快照没建到 FULL_SNAPSHOT，事务记录一律不处理（`src/backend/replication/logical/decode.c:xact_decode`），这就是启动「热身」阶段不出数据的原因。
 
-其二，COMMIT 记录走 `DecodeCommit()`：先让 SnapBuild 判断事务能不能解码，不能就整条 `ReorderBufferForget`；能才登记子事务并触发 `ReorderBufferCommit()`（`src/backend/replication/logical/decode.c:734`）。
+其二，COMMIT 记录走 `DecodeCommit()`：先让 SnapBuild 判断事务能不能解码，不能就整条 `ReorderBufferForget`；能才登记子事务并触发 `ReorderBufferCommit()`（`src/backend/replication/logical/decode.c:DecodeCommit`）。
 
-提交回放入口 `ReorderBufferReplay()` 还有一个反直觉分支：没有 base_snapshot 的事务直接清理、不回放（`src/backend/replication/logical/reorderbuffer.c:2861`）——没做过需要解码的改动，就没什么可输出。
+提交回放入口 `ReorderBufferReplay()` 还有一个反直觉分支：没有 base_snapshot 的事务直接清理、不回放（`src/backend/replication/logical/reorderbuffer.c:ReorderBufferReplay`）——没做过需要解码的改动，就没什么可输出。
 
-其三，把变更送到插件的是 `ReorderBufferProcessTXN()`：begin 发一次、change 逐条、commit 收尾（`src/backend/replication/logical/reorderbuffer.c:2266`）。这些 `rb->begin` / `rb->commit` 指向 wrapper 而非插件回调——上一节装配的正是这一层。
+其三，把变更送到插件的是 `ReorderBufferProcessTXN()`：begin 发一次、change 逐条、commit 收尾（`src/backend/replication/logical/reorderbuffer.c:ReorderBufferProcessTXN`）。这些 `rb->begin` / `rb->commit` 指向 wrapper 而非插件回调——上一节装配的正是这一层。
 
 ## PG 侧：reorder buffer 存了什么
 
-Reorder buffer 是框图里那个「重组事务」的方框。它的核心是一个事务表 + 一个变更链表。变更的类型是一个枚举（`src/include/replication/reorderbuffer.h:50`）：
+Reorder buffer 是框图里那个「重组事务」的方框。它的核心是一个事务表 + 一个变更链表。变更的类型是一个枚举（`src/include/replication/reorderbuffer.h:ReorderBufferChangeType`）：
 
 ```c
 // src/include/replication/reorderbuffer.h:50-64
@@ -496,7 +496,7 @@ typedef enum ReorderBufferChangeType
 
 前四个是给插件看的，后面的 `INTERNAL_*` 是解码器内部用的元数据（快照、command id、tuple cid、乐观插入的确认与中止）。
 
-每条变更的实际内容由一个 union 承载（`src/include/replication/reorderbuffer.h:76`）：
+每条变更的实际内容由一个 union 承载（`src/include/replication/reorderbuffer.h:ReorderBufferChange`）：
 
 ```c
 // src/include/replication/reorderbuffer.h:76-107
@@ -538,7 +538,7 @@ typedef struct ReorderBufferChange
 
 事务本身（`ReorderBufferTXN`）还挂着这些东西：
 
-- `base_snapshot` —— 这个事务用的基快照（`src/include/replication/reorderbuffer.h:374`）
+- `base_snapshot` —— 这个事务用的基快照（`src/include/replication/reorderbuffer.h:base_snapshot`）
 - `changes` —— 变更链表
 - `tuplecids` —— `(relation, ctid) => (cmin, cmax)` 映射，用来还原 catalog tuple 的可见性
 - `invalidations` —— 缓存失效消息
@@ -546,7 +546,7 @@ typedef struct ReorderBufferChange
 
 ### 内存上限与落盘
 
-内存上限 `logical_decoding_work_mem`（`src/backend/utils/misc/guc_tables.c:2613`）控制。超限后 `ReorderBufferCheckMemoryLimit()`（`src/backend/replication/logical/reorderbuffer.c:4025`）**优先 stream 出去**，流不了才落盘：
+内存上限 `logical_decoding_work_mem`（`src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`）控制。超限后 `ReorderBufferCheckMemoryLimit()`（`src/backend/replication/logical/reorderbuffer.c:ReorderBufferCheckMemoryLimit`）**优先 stream 出去**，流不了才落盘：
 
 ```c
 // src/backend/replication/logical/reorderbuffer.c:4050-4087
@@ -590,9 +590,9 @@ typedef struct ReorderBufferChange
 		}
 ```
 
-落盘的实现是 `ReorderBufferSerializeTXN()`（`src/backend/replication/logical/reorderbuffer.c:4105`），把事务的变更序列化到临时文件，之后需要时再反序列化回来。日志级别 `DEBUG2` 能看到 `spill %u changes in XID %u to disk`。
+落盘的实现是 `ReorderBufferSerializeTXN()`（`src/backend/replication/logical/reorderbuffer.c:ReorderBufferSerializeTXN`），把事务的变更序列化到临时文件，之后需要时再反序列化回来。日志级别 `DEBUG2` 能看到 `spill %u changes in XID %u to disk`。
 
-**一个容易忽略的细节**：只有**已解码的变更**会被落盘，事务记录本身不落盘（reorderbuffer.c 顶部的注释写明了这一点，`src/backend/replication/logical/reorderbuffer.c:58`）。所以一个带大量子事务的事务，事务记录本身仍可能吃掉不少内存。
+**一个容易忽略的细节**：只有**已解码的变更**会被落盘，事务记录本身不落盘（reorderbuffer.c 顶部的注释写明了这一点，`src/backend/replication/logical/reorderbuffer.c`）。所以一个带大量子事务的事务，事务记录本身仍可能吃掉不少内存。
 
 排查内存问题时，`logical_decoding_work_mem` 调大是最直接的手段；但要注意它和 `wal_keep_size`、复制槽的 `max_slot_wal_keep_size` 是三件不同的事，别混。
 
@@ -600,7 +600,7 @@ typedef struct ReorderBufferChange
 
 这是逻辑解码里最反直觉的一块：**逻辑解码读的是历史 WAL，但系统表读的是当前状态**，两者对不上就会解码出错。PG 的解法是维护一个「历史快照」（historic snapshot），并用 replication slot 把 `xmin` 冻结住，让系统表的老版本不被 vacuum 回收。
 
-快照状态机画在 snapbuild.c 顶部注释里：`BUILDING_SNAPSHOT` → `FULL_SNAPSHOT` → `CONSISTENT`。`SnapBuildFindSnapshot()`（`src/backend/replication/logical/snapbuild.c:1278`）的注释把三条路线讲得很清楚：
+快照状态机画在 snapbuild.c 顶部注释里：`BUILDING_SNAPSHOT` → `FULL_SNAPSHOT` → `CONSISTENT`。`SnapBuildFindSnapshot()`（`src/backend/replication/logical/snapbuild.c:SnapBuildFindSnapshot`）的注释把三条路线讲得很清楚：
 
 ```c
 // src/backend/replication/logical/snapbuild.c:1278-1303
@@ -758,7 +758,7 @@ SELECT lsn, xid, data FROM pg_logical_slot_peek_changes('t_demo', NULL, NULL, NU
 
 ### 输出插件怎么拼出这一行文本
 
-`data` 列里那行文本是 `pg_decode_change()` 拼出来的，流程如下（`contrib/test_decoding/test_decoding.c:603`）：
+`data` 列里那行文本是 `pg_decode_change()` 拼出来的，流程如下（`contrib/test_decoding/test_decoding.c:pg_decode_change`）：
 
 ```mermaid
 flowchart LR
@@ -770,9 +770,9 @@ flowchart LR
   TT --> OW["OutputPluginWrite<br/>整行交给 wrapper 落 tuplestore"]
 ```
 
-实现与图一一对应：`skip_empty_xacts` 打开时空事务连 BEGIN 都不出（`contrib/test_decoding/test_decoding.c:616`）；INSERT 分支里 `change->data.tp.newtuple == NULL` 时输出 `(no-tuple-data)`，否则交给 `tuple_to_stringinfo` 逐列拼。
+实现与图一一对应：`skip_empty_xacts` 打开时空事务连 BEGIN 都不出（`contrib/test_decoding/test_decoding.c:pg_decode_change`）；INSERT 分支里 `change->data.tp.newtuple == NULL` 时输出 `(no-tuple-data)`，否则交给 `tuple_to_stringinfo` 逐列拼。
 
-COMMIT 行的拼法在 `pg_decode_commit_txn()`（`contrib/test_decoding/test_decoding.c:322`），`include-xids` 打开时输出 `COMMIT <xid>`。
+COMMIT 行的拼法在 `pg_decode_commit_txn()`（`contrib/test_decoding/test_decoding.c:pg_decode_commit_txn`），`include-xids` 打开时输出 `COMMIT <xid>`。
 
 **三、确认过滤生效。** `pgoutput` 下建 publication 时指定列和操作（如 `CREATE PUBLICATION p1 FOR TABLE t1 (id) WITH (publish = 'insert')`），然后看输出里只有指定的列和指定的动作。
 
@@ -789,13 +789,13 @@ SELECT slot_name,
 
 ## 坑清单
 
-- **`wal_level` 不是 `logical`。** 最常见的错误，报错信息直白（`src/backend/replication/logical/logical.c:162`）。
+- **`wal_level` 不是 `logical`。** 最常见的错误，报错信息直白（`src/backend/replication/logical/logical.c:CheckLogicalDecodingRequirements`）。
 - **`get_changes` 误用。** 调试阶段推进了 confirmed_flush，数据回不来。
 - **复制槽不释放。** 槽在，xmin 就降不下去，vacuum 回收不掉，长表会越涨越大。
-- **`options` 数组元素个数必须是偶数。** 奇数个直接报错 `array must have even number of elements`（`src/backend/replication/logical/logicalfuncs.c:177`）。
+- **`options` 数组元素个数必须是偶数。** 奇数个直接报错 `array must have even number of elements`（`src/backend/replication/logical/logicalfuncs.c:pg_logical_slot_get_changes_guts`）。
 - **`logical_decoding_work_mem` 太小。** 大事务频繁落盘，吞吐掉得厉害；日志里 `spill` 变多就是信号。
 - **以为原生逻辑复制会传 DDL。** `pgoutput` 的协议里没有 DDL。需要 DDL 就得自己写插件，或者用 pglogical 这类带 DDL 旁路的方案。
-- **在 standby 上解码。** standby 上要解码，primary 的 `wal_level` 也得是 `logical`（`src/backend/replication/logical/logical.c:182`）。
+- **在 standby 上解码。** standby 上要解码，primary 的 `wal_level` 也得是 `logical`。
 
 ## 小结
 
@@ -805,12 +805,12 @@ SELECT slot_name,
 
 | 你想看什么 | 入口函数 |
 | --- | --- |
-| 上下文建立与槽校验 | `CreateDecodingContext()`（`src/backend/replication/logical/logical.c:592`） |
-| 启动等待一致点 | `DecodingContextFindStartpoint()`（`src/backend/replication/logical/logical.c:728`） |
-| WAL 记录分派 | `LogicalDecodingProcessRecord()`（`src/backend/replication/logical/decode.c:88`） |
-| 回放三连回调 | `ReorderBufferProcessTXN()`（`src/backend/replication/logical/reorderbuffer.c:2214`） |
-| SQL 读路径 | `pg_logical_slot_get_changes_guts()`（`src/backend/replication/logical/logicalfuncs.c:99`） |
-| 流式入口 | `StartLogicalReplication()`（`src/backend/replication/walsender.c:1475`） |
+| 上下文建立与槽校验 | `CreateDecodingContext()`（`src/backend/replication/logical/logical.c:CreateDecodingContext`） |
+| 启动等待一致点 | `DecodingContextFindStartpoint()`（`src/backend/replication/logical/logical.c:DecodingContextFindStartpoint`） |
+| WAL 记录分派 | `LogicalDecodingProcessRecord()`（`src/backend/replication/logical/decode.c:LogicalDecodingProcessRecord`） |
+| 回放三连回调 | `ReorderBufferProcessTXN()`（`src/backend/replication/logical/reorderbuffer.c:ReorderBufferProcessTXN`） |
+| SQL 读路径 | `pg_logical_slot_get_changes_guts()`（`src/backend/replication/logical/logicalfuncs.c:pg_logical_slot_get_changes_guts`） |
+| 流式入口 | `StartLogicalReplication()`（`src/backend/replication/walsender.c:StartLogicalReplication`） |
 
 顺着 L2「逻辑解码与事务重组」往下读，下一篇看[《逻辑解码：LogLogicalMessage 的定位与实现》](../LogLogicalMessage详解.md)：本文回调表里那个可选的 `message_cb`，下一篇专门讲给它送数据的 `LogLogicalMessage` 与 `pg_logical_emit_message`——一条不经过表数据的「通用消息通道」。
 

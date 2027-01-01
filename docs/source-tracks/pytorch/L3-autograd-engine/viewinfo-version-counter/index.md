@@ -43,7 +43,7 @@ computation has been modified by an inplace operation`，这篇就是
 `base.view(12)` 产出的 `v` 是一个**新的** TensorImpl——形状变了，
 但存储指向同一块内存。autograd 给它挂的元数据不是普通的
 AutogradMeta，而是子类 DifferentiableViewMeta，构造函数里有一行
-决定性代码（`torch/csrc/autograd/variable.cpp:42-60`）：
+决定性代码（`torch/csrc/autograd/variable.cpp:DifferentiableViewMeta`）：
 
 ```cpp
 // torch/csrc/autograd/variable.cpp:42-60
@@ -102,7 +102,7 @@ version bump）。计数器共享意味着：**无论通过 base 还是 view 写
 
 `v` 需要回答两个问题：「我从哪个 base 来」（`base_`）、
 「梯度到我这里，怎么变成 base 的梯度」（一对函数）。
-装箱发生在 `as_view`（`torch/csrc/autograd/VariableTypeUtils.h:196-228`
+装箱发生在 `as_view`（`torch/csrc/autograd/VariableTypeUtils.h:as_view`
 的快速路径）：
 
 ```cpp
@@ -152,7 +152,7 @@ inline at::Tensor as_view(
 
 注意快速路径里的 `.chain(...)`：view 之上再取 view
 （`base.view(12)[::2]`），ViewInfo 会把两段正逆函数**串成一条链**
-（`ViewInfo::chain`，`torch/csrc/autograd/variable.cpp:63` 起）——
+（`torch/csrc/autograd/variable.cpp:ViewInfo::chain`）——
 梯度逆着走的时候，一次穿过整条链回到最初的 base，而不是逐环手动倒。
 
 expand 是这对函数的特例。前向 `expand` 用 stride 0 骗过循环
@@ -160,7 +160,7 @@ expand 是这对函数的特例。前向 `expand` 用 stride 0 骗过循环
 第二节），零成本「复制」出多份视图。
 
 反向没有便宜可占——多份贡献必须**求和**，公式写在 yaml 里
-（`tools/autograd/derivatives.yaml:666-668`）：
+（`tools/autograd/derivatives.yaml:expand`）：
 
 ```yaml
 # tools/autograd/derivatives.yaml:666-668
@@ -178,7 +178,7 @@ expand 是这对函数的特例。前向 `expand` 用 stride 0 骗过循环
 
 `v += 1` 这一步，ADInplaceOrView kernel 做两件事：bump 共享版本
 计数器（3 → 4），然后 rebase——把这个原地修改**记到 base 的账上**。
-rebase 的实现入口在 `set_gradient_edge`（`torch/csrc/autograd/variable.cpp:230-244`）：
+rebase 的实现入口在 `set_gradient_edge`（`torch/csrc/autograd/variable.cpp:set_gradient_edge`）：
 
 ```cpp
 // torch/csrc/autograd/variable.cpp:230-244
@@ -214,7 +214,7 @@ flowchart LR
 base 的边上才不会漏。
 
 权威注释把两个方向的分工写得很清楚
-（`torch/csrc/autograd/variable.h:611-619`）：
+（`torch/csrc/autograd/variable.h:DifferentiableViewMeta`）：
 
 ```cpp
 // torch/csrc/autograd/variable.h:611-619
@@ -240,7 +240,7 @@ base 与 view 要对「改没改过」达成一致，就不能各有各的账本
 
 现在拆那句报错。autograd 执行时，每个节点用到的张量都以
 `SavedVariable` 形式存档，存档记下存档时的版本号；反向真用到它时
-先对暗号（`torch/csrc/autograd/saved_variable.cpp:163-184`）：
+先对暗号（`torch/csrc/autograd/saved_variable.cpp:unpack`）：
 
 ```cpp
 // torch/csrc/autograd/saved_variable.cpp:163-184
@@ -281,7 +281,7 @@ base 与 view 要对「改没改过」达成一致，就不能各有各的账本
 
 view 场景多出一档：原地改的是 **base**，view 自身的 grad_fn 过期。
 检测不只靠 SavedVariable，还有一层 CreationMeta 的分流
-（`torch/csrc/autograd/variable.h:694-700`）：
+（`torch/csrc/autograd/variable.h:CreationMeta`）：
 
 ```mermaid
 flowchart TB
@@ -313,8 +313,7 @@ inference_mode 里造的 view、自定义 Function 里造的 view，
 no_grad 里的 view 没有 grad_fn 可过期，被改了直接报
 「A view was created in no_grad mode and its base ... has been
 modified inplace」（错误文案的拼装在
-`torch/csrc/autograd/variable.cpp:828` 起的
-`handle_view_on_rebase`）。
+`torch/csrc/autograd/variable.cpp:handle_view_on_rebase`）。
 
 三档行为一表看全：
 
@@ -351,14 +350,14 @@ sequenceDiagram
 
 | 想看什么 | 去哪 |
 | --- | --- |
-| view 挂 base 版本计数器 | `torch/csrc/autograd/variable.cpp:42` |
-| 正逆函数装箱与链式化 | `torch/csrc/autograd/VariableTypeUtils.h:196`、`torch/csrc/autograd/variable.cpp:63` |
-| 原地改 view 的 rebase 落点 | `torch/csrc/autograd/variable.cpp:233` |
-| 「grad_fn 会过期」的权威注释 | `torch/csrc/autograd/variable.h:611` |
-| 经典报错的拼装现场 | `torch/csrc/autograd/saved_variable.cpp:163` |
-| view 出生模式的五档枚举 | `torch/csrc/autograd/variable.h:694` |
-| no_grad/inference view 的报错文案 | `torch/csrc/autograd/variable.cpp:828` |
-| expand 的反向公式 | `tools/autograd/derivatives.yaml:666` |
+| view 挂 base 版本计数器 | `torch/csrc/autograd/variable.cpp:DifferentiableViewMeta` |
+| 正逆函数装箱与链式化 | `torch/csrc/autograd/VariableTypeUtils.h:as_view`、`torch/csrc/autograd/variable.cpp:ViewInfo::chain` |
+| 原地改 view 的 rebase 落点 | `torch/csrc/autograd/variable.cpp:set_gradient_edge` |
+| 「grad_fn 会过期」的权威注释 | `torch/csrc/autograd/variable.h:DifferentiableViewMeta` |
+| 经典报错的拼装现场 | `torch/csrc/autograd/saved_variable.cpp:unpack` |
+| view 出生模式的五档枚举 | `torch/csrc/autograd/variable.h:CreationMeta` |
+| no_grad/inference view 的报错文案 | `torch/csrc/autograd/variable.cpp:handle_view_on_rebase` |
+| expand 的反向公式 | `tools/autograd/derivatives.yaml:expand` |
 
 把这系列三篇合起来，autograd 的三层各就各位：**执行器**管调度
 （谁就绪谁跑），**yaml 公式**管算什么（每个算子的偏导），

@@ -19,13 +19,13 @@ repmgr 做的事情是**在这个裸复制之上加一层控制面**：节点注
 
 | repmgr 动作 | 落到 PG 的命令 | PG 侧入口 |
 | --- | --- | --- |
-| `standby clone` | `BASE_BACKUP` | `src/backend/backup/basebackup.c:1001` |
-| `standby register` / 建槽 | `CREATE_REPLICATION_SLOT` | `src/backend/replication/walsender.c:1219` |
-| 探测上下游 | `IDENTIFY_SYSTEM` | `src/backend/replication/walsender.c:400` |
-| 备库收流 | `START_REPLICATION` | `src/backend/replication/walsender.c:812` |
-| 提升为主 | `pg_promote()` | `src/backend/access/transam/xlogfuncs.c:670` |
+| `standby clone` | `BASE_BACKUP` | `src/backend/backup/basebackup.c:SendBaseBackup` |
+| `standby register` / 建槽 | `CREATE_REPLICATION_SLOT` | `src/backend/replication/walsender.c:CreateReplicationSlot` |
+| 探测上下游 | `IDENTIFY_SYSTEM` | `src/backend/replication/walsender.c:IdentifySystem` |
+| 备库收流 | `START_REPLICATION` | `src/backend/replication/walsender.c:StartReplication` |
+| 提升为主 | `pg_promote()` | `src/backend/access/transam/xlogfuncs.c:pg_promote` |
 
-这些命令的解析入口是 `exec_replication_command()`，它已经被并进 `walsender.c`（`src/backend/replication/walsender.c:2020`），由 `src/backend/tcop/postgres.c:4770` 在普通后端的命令分发里调用。
+这些命令的解析入口是 `exec_replication_command()`，它已经被并进 `walsender.c`（`src/backend/replication/walsender.c:exec_replication_command`），由 `src/backend/tcop/postgres.c:PostgresMain` 在普通后端的命令分发里调用。
 
 换句话说：**主库必须先具备流复制能力，repmgr 才有事可做**。所以我们先看 PG 侧的前置条件。
 
@@ -119,7 +119,7 @@ repmgr5.3与pg15对应，使用其他对应关系有可能会编译报错，编�
   archive_command = '/bin/true'
   ```
 
-  `wal_level = 'hot_standby'` 是 PG 9.6 之前的写法；在 PG 18 里它已经被当作 `replica` 的别名。枚举表在 `src/backend/access/rmgrdesc/xlogdesc.c:27`：
+  `wal_level = 'hot_standby'` 是 PG 9.6 之前的写法；在 PG 18 里它已经被当作 `replica` 的别名。枚举表在 `src/backend/access/rmgrdesc/xlogdesc.c:wal_level_options`：
 
   ```c
   const struct config_enum_entry wal_level_options[] = {
@@ -132,11 +132,11 @@ repmgr5.3与pg15对应，使用其他对应关系有可能会编译报错，编�
   };
   ```
 
-  PG 18 写 `wal_level = replica` 就够了。低于 `replica` 意味着不写 WAL，宏 `XLogIsNeeded()` 直接为假（`src/include/access/xlog.h:109`），整套复制无从谈起。
+  PG 18 写 `wal_level = replica` 就够了。低于 `replica` 意味着不写 WAL，宏 `XLogIsNeeded()` 直接为假（`src/include/access/xlog.h:XLogIsNeeded`），整套复制无从谈起。
 
-  `max_wal_senders` 默认就是 10（`src/backend/utils/misc/guc_tables.c:3072`），是 `PGC_POSTMASTER` 级参数，改它必须重启。`max_replication_slots` 只有在 `repmgr.conf` 里把 `use_replication_slots` 设成 `true` 时才需要。
+  `max_wal_senders` 默认就是 10（`src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`），是 `PGC_POSTMASTER` 级参数，改它必须重启。`max_replication_slots` 只有在 `repmgr.conf` 里把 `use_replication_slots` 设成 `true` 时才需要。
 
-  这两个参数都是 `PGC_POSTMASTER`，含义见 `src/backend/utils/misc/guc_tables.c:3072` 与 `src/backend/utils/misc/guc_tables.c:3093`。
+  这两个参数都是 `PGC_POSTMASTER`，含义见 `ConfigureNamesInt` 与 `src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`。
 
 - 放开复制连接
 
@@ -228,20 +228,20 @@ repmgr -h node1 -U repmgr -d repmgr -f /etc/repmgr.conf standby clone
 
 它实际执行的就是 `pg_basebackup -l "repmgr base backup" -D <datadir> -h node1 -U repmgr -X stream`。
 
-**PG 侧发生了什么**：`pg_basebackup` 走的是复制协议里的 `BASE_BACKUP` 命令，服务端入口是 `src/backend/backup/basebackup.c:1001`；`-X stream` 让备库在备份期间另开一条 `START_REPLICATION` 连接同步 WAL。
+**PG 侧发生了什么**：`pg_basebackup` 走的是复制协议里的 `BASE_BACKUP` 命令，服务端入口是 `src/backend/backup/basebackup.c:SendBaseBackup`；`-X stream` 让备库在备份期间另开一条 `START_REPLICATION` 连接同步 WAL。
 
-`-R/--write-recovery-conf`（`src/bin/pg_basebackup/pg_basebackup.c:2482`）会额外写恢复配置。写什么、写到哪，由 `WriteRecoveryConfig()` 决定（`src/fe_utils/recovery_gen.c:125`）：
+`-R/--write-recovery-conf`（`src/bin/pg_basebackup/pg_basebackup.c:main`）会额外写恢复配置。写什么、写到哪，由 `WriteRecoveryConfig()` 决定（`src/fe_utils/recovery_gen.c:WriteRecoveryConfig`）：
 
 - PG 12 及以后追加到 `postgresql.auto.conf`；
-- 同时在数据目录里创建一个**空的** `standby.signal`（`src/fe_utils/recovery_gen.c:150`）。
+- 同时在数据目录里创建一个**空的** `standby.signal`（`src/fe_utils/recovery_gen.c:WriteRecoveryConfig`）。
 
-`standby.signal` 的作用是告诉 PG「这个数据目录是备库，要进流复制模式」。PG 启动时读它，standby 优先于 recovery.signal，代码注释在 `src/backend/access/transam/xlogrecovery.c:1087`。
+`standby.signal` 的作用是告诉 PG「这个数据目录是备库，要进流复制模式」。PG 启动时读它，standby 优先于 recovery.signal，代码注释在 `src/backend/access/transam/xlogrecovery.c:readRecoverySignalFile`。
 
 备库起来之后，startup 进程会去请 walreceiver 干活。
 
-链路是 `src/backend/access/transam/xlogrecovery.c:3918` 调 `RequestXLogStreaming()`，postmaster 再 fork 出 walreceiver 进程。
+链路是 `src/backend/access/transam/xlogrecovery.c:WaitForWALToBecomeAvailable` 调 `RequestXLogStreaming()`，postmaster 再 fork 出 walreceiver 进程。
 
-前者在 `src/backend/replication/walreceiverfuncs.c:246`，后者在 `src/backend/postmaster/postmaster.c:3377`。
+前者在 `src/backend/replication/walreceiverfuncs.c:RequestXLogStreaming`，后者在 `src/backend/postmaster/postmaster.c:LaunchMissingBackgroundProcesses`。
 
 ### 注册备库并验证
 
@@ -282,7 +282,7 @@ SELECT * FROM pg_stat_wal_receiver;
 SELECT pid, application_name, state, sent_lsn, write_lsn, flush_lsn, replay_lsn FROM pg_stat_replication;
 ```
 
-`state = streaming` 才算真连上了。这两个视图的实现分别在 `src/backend/replication/walreceiver.c:1478` 和 `src/backend/replication/walsender.c:2455`。
+`state = streaming` 才算真连上了。这两个视图的实现分别在 `src/backend/replication/walreceiver.c:pg_stat_get_wal_receiver` 和 `src/backend/replication/walsender.c:ProcessStandbyReplyMessage`。
 
 最后用 `pg_controldata` 看集群状态：
 
@@ -295,7 +295,7 @@ Database cluster state:           in archive recovery
 Minimum recovery ending location: 0/7000538
 ```
 
-`in archive recovery` 说明备库处于恢复中。输出字段定义见 `src/bin/pg_controldata/pg_controldata.c:248` 与 `src/bin/pg_controldata/pg_controldata.c:287`。
+`in archive recovery` 说明备库处于恢复中。输出字段定义见 `main()` 与 `src/bin/pg_controldata/pg_controldata.c:main`。
 
 ## 取舍与代价
 
@@ -305,9 +305,9 @@ Minimum recovery ending location: 0/7000538
 | repmgr | 多一个外部守护进程 + 一套元数据库，节点间要互通 SSH（切换时） | 传统一主多备机房架构 |
 | Patroni + etcd | 要维护 etcd 集群，架构更重 | 已经是 K8s/云原生的团队 |
 
-选复制槽还是 `wal_keep_size`？`wal_keep_size`（`src/backend/utils/misc/guc_tables.c:2956`）是「保留最近 N MB WAL」，备库掉线超过这个窗口就追不上，只能重新做基础备份；复制槽是「按备库的实际消费位置保留」，备库掉线多久就留多久，代价是主库磁盘被拖住。
+选复制槽还是 `wal_keep_size`？`wal_keep_size`（`src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`）是「保留最近 N MB WAL」，备库掉线超过这个窗口就追不上，只能重新做基础备份；复制槽是「按备库的实际消费位置保留」，备库掉线多久就留多久，代价是主库磁盘被拖住。
 
-`use_replication_slots=true` 时，主库的 `max_replication_slots` 必须大于等于接入的备库数，否则建槽直接报错：`replication slots can only be used if "max_replication_slots" > 0`（`src/backend/replication/slot.c:1546` 附近）。
+`use_replication_slots=true` 时，主库的 `max_replication_slots` 必须大于等于接入的备库数，否则建槽直接报错：`replication slots can only be used if "max_replication_slots" > 0`（`slot.c:CheckSlotRequirements` 附近）。
 
 ## 坑与校验
 
@@ -319,7 +319,7 @@ Minimum recovery ending location: 0/7000538
 
 4. **节点记录没同步回备库**。`repmgr standby register` 之后，备库的 `repmgr.nodes` 可能还没更新，这时在备库上启动 repmgrd 会出问题。加 `--wait-sync=60` 等它同步完。
 
-5. **`wal_level` 没提到 `replica` 就重启**。这个参数是 `PGC_POSTMASTER`（`src/backend/utils/misc/guc_tables.c:5269`），改完必须重启；忘记重启的话备库起来会直接拒绝建槽，报 `replication slots can only be used if "wal_level" >= "replica"`。
+5. **`wal_level` 没提到 `replica` 就重启**。这个参数是 `PGC_POSTMASTER`（`src/backend/utils/misc/guc_tables.c:ConfigureNamesEnum`），改完必须重启；忘记重启的话备库起来会直接拒绝建槽，报 `replication slots can only be used if "wal_level" >= "replica"`。
 
 6. **别用带角色的 node_name**。`standby1` 变成主库之后名字会骗人，官方文档专门为此写了警告。
 

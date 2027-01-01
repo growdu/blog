@@ -54,14 +54,14 @@ SELECT * FROM user_info;
 
 DDL 里 90% 的名字是裸写的(不带引号)。三库对裸名字的处理,构成了所有大小写问题的根源:
 
-| | PostgreSQL | Oracle | SQL Server |
+|  | PostgreSQL | Oracle | SQL Server |
 | --- | --- | --- | --- |
 | 裸标识符折叠 | **折成小写** | **折成大写** | **不折叠**,按书写原样存元数据 |
 | `CREATE TABLE Foo` 后目录里的名字 | `foo` | `FOO` | `Foo` |
 | 之后裸写 `foo` / `FOO` / `Foo` 能不能查到 | 都能(都折叠成 `foo`) | 都能(都折叠成 `FOO`) | 默认实例上都能(排序规则比较不分大小写) |
 | 引号建名 `"Foo"` 之后,裸写 `Foo` | **查不到**(那是 `foo`) | **查不到**(那是 `FOO`) | 能(比较不分大小写) |
 
-PG 的折叠不是文档描述,是词法层的硬行为。标识符进解析器就先转小写,`src/backend/parser/scansup.c:46`:
+PG 的折叠不是文档描述,是词法层的硬行为。标识符进解析器就先转小写,`src/backend/parser/scansup.c:downcase_identifier`:
 
 ```c
 // src/backend/parser/scansup.c:42-47
@@ -73,7 +73,7 @@ downcase_identifier(const char *ident, int len, bool warn, bool truncate)
 {
 ```
 
-调用链上的函数名 `downcase_truncate_identifier` 把两件事都说全了:**折叠**之外还有**截断**——PG 的标识符上限 63 字节(`src/include/pg_config_manual.h:29` 的 `#define NAMEDATALEN 64`,减去结束符),超长时静默截到 63 字节并给一条 NOTICE;Oracle 12.2 起 128 字节(此前 30!),SQL Server 128 字符。Oracle 那个 30→128 的跳变本身就是一个迁移暗雷:老库里靠 30 字节上限约束的命名,在 PG 的 63 字节下反而可能**相撞**。
+调用链上的函数名 `downcase_truncate_identifier` 把两件事都说全了:**折叠**之外还有**截断**——PG 的标识符上限 63 字节(`src/include/pg_config_manual.h:NAMEDATALEN` 的 `#define NAMEDATALEN 64`,减去结束符),超长时静默截到 63 字节并给一条 NOTICE;Oracle 12.2 起 128 字节(此前 30!),SQL Server 128 字符。Oracle 那个 30→128 的跳变本身就是一个迁移暗雷:老库里靠 30 字节上限约束的命名,在 PG 的 63 字节下反而可能**相撞**。
 
 引号则把折叠彻底关掉。双引号里的名字从建库那一刻起就是字面值,永久敏感——这就是第 0 节第一炸的机制。`pg_dump` 导出的 PG 脚本里所有标识符都带双引号(哪怕是小写),这不为改大小写,只为防保留字冲突,无副作用;而 Oracle 工具导出的大写加引号版本,在 PG 上就埋了雷。
 
@@ -133,7 +133,7 @@ PG 这边有个容易被误伤的巧合:方括号在 PG 语法里是**数组下�
 **作为标识符组成部分**:`$` 在三库里都**允许出现在非首位置**——这是 Oracle 生态里大量对象名的来源(`V$SESSION`、`ORD_ORDER$OK` 这类内部命名),也是 Oracle → 别家迁移的著名雷点:
 
 - **Oracle**:裸标识符允许字母开头的 `字母 数字 _ $ #` 组合,`$` `#` 都合法。`V$SESSION` 这类系统视图名字里的 `$` 是官方用法。
-- **PostgreSQL**:裸标识符允许 `$`,但不能打头。这不是文档约定,是词法定义,`src/backend/parser/scan.l:332-335`:
+- **PostgreSQL**:裸标识符允许 `$`,但不能打头。这不是文档约定,是词法定义,`src/backend/parser/scan.l`:
 
 ```c
 // src/backend/parser/scan.l:332-335
@@ -157,7 +157,7 @@ BEGIN
 END $$ LANGUAGE plpgsql;
 ```
 
-词法上它是一条独立规则,`src/backend/parser/scan.l:276-288`:
+词法上它是一条独立规则,`src/backend/parser/scan.l:quotes`:
 
 ```c
 // src/backend/parser/scan.l:276-288
@@ -207,7 +207,7 @@ DDL 的 DEFAULT、CHECK 里有大量字符串,转义规则三库也有差异:
 
 「schema」在三库里是三个不同的东西,这是所有跨库设计讨论里误会最深的一处。
 
-| | PostgreSQL | Oracle | SQL Server |
+|  | PostgreSQL | Oracle | SQL Server |
 | --- | --- | --- | --- |
 | schema 是什么 | 库内**命名空间**,与角色解耦 | **就是用户**(`schema = user`,一一对应) | 库内命名空间,2005 起与登录用户解耦 |
 | 默认 schema | `search_path` 里第一个(默认 `public`) | 自己的用户名 | 用户级 `DEFAULT_SCHEMA`(默认 `dbo`) |
@@ -379,7 +379,7 @@ EXEC sp_addextendedproperty @name = N'MS_Description',
 
 ## 5. DDL 与事务:三家的提交纪律
 
-| | PostgreSQL | Oracle | SQL Server |
+|  | PostgreSQL | Oracle | SQL Server |
 | --- | --- | --- | --- |
 | DDL 能不能回滚 | ✅ 全部,与 DML 同一事务模型 | ❌ **每条 DDL 前后各隐式提交** | ✅ 显式事务内可回滚(个别系统过程例外) |
 | 典型现场 | `BEGIN; ALTER TABLE ...; ROLLBACK;` 完全可逆 | 脚本第 50 行的 DDL 出错,前 49 行**已经提交** | `BEGIN TRAN; ... ALTER ...; ROLLBACK;` 可逆 |
@@ -391,7 +391,7 @@ EXEC sp_addextendedproperty @name = N'MS_Description',
 
 ## 6. 临时表:三套世界观
 
-| | PostgreSQL | Oracle | SQL Server |
+|  | PostgreSQL | Oracle | SQL Server |
 | --- | --- | --- | --- |
 | 语法 | `CREATE TEMP TABLE t ...`(落 pg_temp schema) | `CREATE **GLOBAL** TEMPORARY TABLE` / 18c `PRIVATE TEMPORARY` | `CREATE TABLE **#t**` / `##t` |
 | 表定义可见性 | 会话级(断开即没;`ON COMMIT DROP` 可更短) | GLOBAL:定义**永久存目录**,数据各会话私有;PRIVATE:定义也私有 | 会话/作用域级,出作用域自动删 |

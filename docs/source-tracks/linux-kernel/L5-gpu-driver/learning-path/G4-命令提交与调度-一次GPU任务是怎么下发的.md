@@ -66,9 +66,9 @@ flowchart TD
 
 这三张图要盯住三处「换手」：
 
-1. **用户态 → 内核态**：`amdgpu_cs_ioctl`（`drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c:1443`）。
+1. **用户态 → 内核态**：`amdgpu_cs_ioctl`（`drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c:amdgpu_cs_ioctl`）。
    这是唯一一次系统调用。后面 11.2–11.3 讲的「两趟」全在这一次调用**内部**。
-2. **内核态 → 硬件**：`amdgpu_ring_commit`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ring.c:154`）
+2. **内核态 → 硬件**：`amdgpu_ring_commit`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ring.c:amdgpu_ring_commit`）
    敲 doorbell。这之前的所有工作都只是在内存里搬字节。
 3. **硬件 → 内核态 → 用户态**：IRQ → `amdgpu_fence_process` → `dma_fence_signal`
    → 用户态的 `dma_fence_wait` 返回。
@@ -77,14 +77,14 @@ flowchart TD
 
 ### G4.2.1 ioctl 与它的参数
 
-ioctl 号定义在 `include/uapi/drm/amdgpu_drm.h:68`：
+ioctl 号定义在 `include/uapi/drm/amdgpu_drm.h:DRM_IOCTL_AMDGPU_CS`：
 
 ```c
 #define DRM_IOCTL_AMDGPU_CS		DRM_IOWR(DRM_COMMAND_BASE + DRM_AMDGPU_CS, union drm_amdgpu_cs)
 ```
 
-`DRM_AMDGPU_CS` 是 `0x04`（`include/uapi/drm/amdgpu_drm.h:45`）。驱动侧在
-`drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c:3115` 注册：
+`DRM_AMDGPU_CS` 是 `0x04`（`include/uapi/drm/amdgpu_drm.h:DRM_AMDGPU_CS`）。驱动侧在
+`drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c:amdgpu_ioctls_kms` 注册：
 
 ```c
 	DRM_IOCTL_DEF_DRV(AMDGPU_CS, amdgpu_cs_ioctl, DRM_AUTH|DRM_RENDER_ALLOW),
@@ -157,14 +157,14 @@ union drm_amdgpu_cs {
 
 | chunk_id | 载荷结构 | 干什么 |
 | --- | --- | --- |
-| `AMDGPU_CHUNK_ID_IB` | `struct drm_amdgpu_cs_chunk_ib`（`include/uapi/drm/amdgpu_drm.h:1031`） | 真正的命令流在哪：GPU 虚拟地址 + 字节数 + 投给哪个 IP/队列 |
-| `AMDGPU_CHUNK_ID_FENCE` | `struct drm_amdgpu_cs_chunk_fence`（`:1055`） | 用户态自己划一块内存当 fence，GPU 完成后往里写序号 |
-| `AMDGPU_CHUNK_ID_DEPENDENCIES` | `struct drm_amdgpu_cs_chunk_dep`（`:1047`） | 等别的上下文的 fence |
-| `AMDGPU_CHUNK_ID_SYNCOBJ_IN/OUT` | `struct drm_amdgpu_cs_chunk_sem`（`:1060`） | syncobj 的等/信号 |
+| `AMDGPU_CHUNK_ID_IB` | `struct drm_amdgpu_cs_chunk_ib`（`include/uapi/drm/amdgpu_drm.h:AMDGPU_CHUNK_ID_IB`） | 真正的命令流在哪：GPU 虚拟地址 + 字节数 + 投给哪个 IP/队列 |
+| `AMDGPU_CHUNK_ID_FENCE` | `struct drm_amdgpu_cs_chunk_fence` | 用户态自己划一块内存当 fence，GPU 完成后往里写序号 |
+| `AMDGPU_CHUNK_ID_DEPENDENCIES` | `struct drm_amdgpu_cs_chunk_dep` | 等别的上下文的 fence |
+| `AMDGPU_CHUNK_ID_SYNCOBJ_IN/OUT` | `struct drm_amdgpu_cs_chunk_sem` | syncobj 的等/信号 |
 | `AMDGPU_CHUNK_ID_BO_HANDLES` | `struct drm_amdgpu_bo_list_in` | 本次提交要用到的 BO 列表 |
 | `AMDGPU_CHUNK_ID_SCHEDULED_DEPENDENCIES` | 同 DEPENDENCIES | 等「已被调度但未完成」的 fence（拿 `s_fence->scheduled`） |
-| `AMDGPU_CHUNK_ID_SYNCOBJ_TIMELINE_WAIT/SIGNAL` | `struct drm_amdgpu_cs_chunk_syncobj`（`:1064`） | timeline 语义的 syncobj |
-| `AMDGPU_CHUNK_ID_CP_GFX_SHADOW` | `struct drm_amdgpu_cs_chunk_cp_gfx_shadow`（`:1094`） | GFX 影子寄存器 / CSA / GDS 的虚拟地址 |
+| `AMDGPU_CHUNK_ID_SYNCOBJ_TIMELINE_WAIT/SIGNAL` | `struct drm_amdgpu_cs_chunk_syncobj` | timeline 语义的 syncobj |
+| `AMDGPU_CHUNK_ID_CP_GFX_SHADOW` | `struct drm_amdgpu_cs_chunk_cp_gfx_shadow` | GFX 影子寄存器 / CSA / GDS 的虚拟地址 |
 
 IB chunk 的载荷是整个提交的核心：
 
@@ -199,10 +199,10 @@ struct drm_amdgpu_cs_chunk_ib {
 
 **这棵树里不是这样。** `amdgpu_cs_ioctl` 一次系统调用，内部把 chunk 数组**遍历两遍**：
 
-- 第一遍 `amdgpu_cs_pass1`（`drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c:185`）：
+- 第一遍 `amdgpu_cs_pass1`（`drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c:amdgpu_cs_pass1`）：
   把 chunk 头和载荷从用户态拷进内核、逐个校验、决定这次提交涉及几个 entity、
   分配好 job 结构。
-- 第二遍 `amdgpu_cs_pass2`（`drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c:639`）：
+- 第二遍 `amdgpu_cs_pass2`（`drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c:amdgpu_cs_pass2`）：
   按 chunk 类型做**语义处理**——给 IB 分配缓冲、收集依赖 fence、收集 syncobj、
   记录影子寄存器地址。
 
@@ -247,8 +247,8 @@ static int amdgpu_cs_pass1(struct amdgpu_cs_parser *p,
 从此不再被信任**，后面每一项都用 `u64_to_user_ptr` + `copy_from_user` 重新读。
 
 接着循环里对每个 chunk：`copy_from_user` 读 `struct drm_amdgpu_cs_chunk` 头
-（`amdgpu_cs.c:219`），`vmemdup_array_user` 读载荷（`amdgpu_cs.c:236`），
-然后按 `chunk_id` 分派校验（`amdgpu_cs.c:248`–`:296`）。任何一项不合法就整次提交失败。
+（`amdgpu_cs.c:vmemdup_array_user`），`vmemdup_array_user` 读载荷，
+然后按 `chunk_id` 分派校验（`amdgpu_cs.c:amdgpu_cs_pass1`）。任何一项不合法就整次提交失败。
 
 这一趟里最有信息量的是 IB chunk 的处理：
 
@@ -273,13 +273,13 @@ static int amdgpu_cs_p1_ib(struct amdgpu_cs_parser *p,
 }
 ```
 
-`amdgpu_cs_job_idx`（`amdgpu_cs.c:90`）拿 `ip_type` / `ip_instance` / `ring` 找到
+`amdgpu_cs_job_idx`（`amdgpu_cs.c:amdgpu_cs_job_idx`）拿 `ip_type` / `ip_instance` / `ring` 找到
 「这条命令要投给哪个 `drm_sched_entity`」，并把 entity 记进 `p->entities[]`。
 
 如果这个 entity 已经在 `p->entities[]` 里，就复用；否则 gang 规模加一。
 **gang 的规模、每个 entity 有几条 IB，到这一趟走完才知道。**
 
-一趟的最后按这个统计分配 job（`amdgpu_cs.c:305`）：
+一趟的最后按这个统计分配 job（`amdgpu_cs.c:amdgpu_cs_pass1`）：
 
 ```c
 		r = amdgpu_job_alloc(p->adev, vm, p->entities[i], vm,
@@ -345,10 +345,10 @@ static int amdgpu_cs_pass2(struct amdgpu_cs_parser *p)
 }
 ```
 
-`amdgpu_cs_p2_ib`（`drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c:364`）做三件事：检查这个 ring 能不能接用户提交
+`amdgpu_cs_p2_ib`（`drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c:amdgpu_cs_p2_ib`）做三件事：检查这个 ring 能不能接用户提交
 
-（`ring->no_user_submission`，`drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c:385`）、检查 IB 长度有没有超出 PACKET3 的表达范围
-（`drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c:411`）、
+（`ring->no_user_submission`，`drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c:amdgpu_cs_p2_ib`）、检查 IB 长度有没有超出 PACKET3 的表达范围
+（`amdgpu_cs_p2_ib`）、
 给 IB 分配一块内核缓冲：
 
 ```c
@@ -376,7 +376,7 @@ static int amdgpu_cs_pass2(struct amdgpu_cs_parser *p)
 	return 0;
 ```
 
-长度上限来自 `amdgpu_cs.c:50`：
+长度上限来自 `amdgpu_cs.c:AMDGPU_GFX_SDMA_IB_PACKET_SIZE_MAX_DW`：
 
 ```c
 #define AMDGPU_GFX_SDMA_IB_PACKET_SIZE_MAX_DW	0xFFFFF
@@ -386,7 +386,7 @@ static int amdgpu_cs_pass2(struct amdgpu_cs_parser *p)
 `0xFFFFF` 是 20 bit——因为 `PACKET3_INDIRECT_BUFFER` 的长度字段只有 20 bit
 （见 11.5）。这是一个典型的「命令包格式反过来约束 API」的硬件约束。
 
-`amdgpu_cs_p2_dependencies`（`amdgpu_cs.c:434`）则把「等谁」翻译成真正的
+`amdgpu_cs_p2_dependencies`（`amdgpu_cs.c:amdgpu_cs_p2_dependencies`）则把「等谁」翻译成真正的
 `dma_fence`，塞进 `p->sync`：
 
 ```c
@@ -405,7 +405,7 @@ static int amdgpu_cs_pass2(struct amdgpu_cs_parser *p)
 ```
 
 `SCHEDULED_DEPENDENCIES` 和 `DEPENDENCIES` 的区别在于等的是
-`drm_sched_fence.scheduled`（`include/drm/gpu_scheduler.h:292`，
+`drm_sched_fence.scheduled`（`include/drm/gpu_scheduler.h:drm_sched_fence`，
 「已经被调度器接收、可以开始排队」）还是 `finished`（「硬件真的做完了」）。
 
 ### G4.3.4 为什么要分两趟
@@ -442,10 +442,10 @@ static int amdgpu_cs_pass2(struct amdgpu_cs_parser *p)
 	}
 ```
 
-`amdgpu_ring_alloc`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ring.c:86`）把
+`amdgpu_ring_alloc`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ring.c:amdgpu_ring_alloc`）把
 `ring->count_dw` 设成这个预算，`ring->wptr_old` 记下旧位置。
 
-之后每写一个 dword，`amdgpu_ring_write`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ring.h:510`）
+之后每写一个 dword，`amdgpu_ring_write`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ring.h:amdgpu_ring_write`）
 都会 `ring->count_dw--`。如果写超了，`amdgpu_ring_commit` 会报：
 
 ```c
@@ -465,20 +465,20 @@ void amdgpu_ring_commit(struct amdgpu_ring *ring)
 
 ### G4.4.1 ring 放在哪
 
-`struct amdgpu_ring`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ring.h:303`）是驱动里
+`struct amdgpu_ring`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ring.h:amdgpu_ring`）是驱动里
 描述一条硬件队列的核心结构。关键字段：
 
 | 字段 | 位置 | 含义 |
 | --- | --- | --- |
-| `ring_obj` | `drivers/gpu/drm/amd/amdgpu/amdgpu_ring.h:309` | ring 内存对应的 BO |
-| `ring` | `drivers/gpu/drm/amd/amdgpu/amdgpu_ring.h:310` | ring 内存的 CPU 映射地址（`uint32_t *`） |
-| `wptr` | `drivers/gpu/drm/amd/amdgpu/amdgpu_ring.h:326` | 写指针（尾）：CPU 写到哪了 |
-| `wptr_old` | `drivers/gpu/drm/amd/amdgpu/amdgpu_ring.h:334` | 上一次提交前的 wptr，reset 时用来回滚 |
-| `rptr_offs` / `rptr_gpu_addr` / `rptr_cpu_addr` | `drivers/gpu/drm/amd/amdgpu/amdgpu_ring.h:316`-`:318` | 读指针（头）：硬件回写，驱动读 |
-| `buf_mask` | `drivers/gpu/drm/amd/amdgpu/amdgpu_ring.h:374` | `(ring_size / 4) - 1`，把 wptr 压回环内 |
-| `ptr_mask` | `drivers/gpu/drm/amd/amdgpu/amdgpu_ring.h:365` | 64 位指针时是全 1，否则等于 `buf_mask` |
-| `doorbell_index` / `use_doorbell` | `drivers/gpu/drm/amd/amdgpu/amdgpu_ring.h:386`-`:387` | doorbell 在 doorbell BAR 里的下标 |
-| `wptr_offs` / `wptr_gpu_addr` / `wptr_cpu_addr` | `drivers/gpu/drm/amd/amdgpu/amdgpu_ring.h:389`-`:398` | 写指针在 writeback 区里的位置 |
+| `ring_obj` | `drivers/gpu/drm/amd/amdgpu/amdgpu_ring.h:ring_obj` | ring 内存对应的 BO |
+| `ring` | `drivers/gpu/drm/amd/amdgpu/amdgpu_ring.h:ring` | ring 内存的 CPU 映射地址（`uint32_t *`） |
+| `wptr` | `drivers/gpu/drm/amd/amdgpu/amdgpu_ring.h:wptr` | 写指针（尾）：CPU 写到哪了 |
+| `wptr_old` | `drivers/gpu/drm/amd/amdgpu/amdgpu_ring.h:wptr_old` | 上一次提交前的 wptr，reset 时用来回滚 |
+| `rptr_offs` / `rptr_gpu_addr` / `rptr_cpu_addr` | `drivers/gpu/drm/amd/amdgpu/amdgpu_ring.h:rptr_offs`-`drivers/gpu/drm/amd/amdgpu/amdgpu_ring.h:rptr_cpu_addr` | 读指针（头）：硬件回写，驱动读 |
+| `buf_mask` | `drivers/gpu/drm/amd/amdgpu/amdgpu_ring.h:buf_mask` | `(ring_size / 4) - 1`，把 wptr 压回环内 |
+| `ptr_mask` | `drivers/gpu/drm/amd/amdgpu/amdgpu_ring.h:ptr_mask` | 64 位指针时是全 1，否则等于 `buf_mask` |
+| `doorbell_index` / `use_doorbell` | `drivers/gpu/drm/amd/amdgpu/amdgpu_ring.h:doorbell_index`-`drivers/gpu/drm/amd/amdgpu/amdgpu_ring.h:use_doorbell` | doorbell 在 doorbell BAR 里的下标 |
+| `wptr_offs` / `wptr_gpu_addr` / `wptr_cpu_addr` | `drivers/gpu/drm/amd/amdgpu/amdgpu_ring.h:wptr_offs`-`drivers/gpu/drm/amd/amdgpu/amdgpu_ring.h:wptr_cpu_addr` | 写指针在 writeback 区里的位置 |
 
 ring 内存本身是**系统内存里的一个 BO**，域是 GTT：
 
@@ -505,18 +505,18 @@ ring 内存本身是**系统内存里的一个 BO**，域是 GTT：
 必须落在 CPU 能直接写的内存里。GPU 通过 GTT 里的页表条目访问它——这正好接上上一篇
 讲的 GPU 页表：ring 的 `gpu_addr` 是一段 **GPU 虚拟地址**。
 
-ring 大小在 `amdgpu_ring.c:325` 算定：
+ring 大小在 `amdgpu_ring.c:amdgpu_ring_init` 算定：
 
 ```c
 		ring->ring_size = roundup_pow_of_two(max_dw * 4 * sched_hw_submission);
 ```
 
-`sched_hw_submission` 默认是 2（`drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c:181`，
+`sched_hw_submission` 默认是 2（`drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c:amdgpu_sched_hw_submission`，
 模块参数 `sched_hw_submission`），意思是硬件同一时刻能挂着几条未完成的提交。
 
 ### G4.4.2 双指针
 
-`amdgpu_ring_write`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ring.h:510`）是所有写 ring
+`amdgpu_ring_write`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ring.h:amdgpu_ring_write`）是所有写 ring
 的函数的唯一出口：
 
 ```c
@@ -540,7 +540,7 @@ static inline void amdgpu_ring_write(struct amdgpu_ring *ring, uint32_t v)
 
 一个完整的 `struct drm_sched_job` 在 ring 上占用的字节数就是
 `wptr_new - wptr_old`，而「ring 空了没有」就是「rptr == wptr」。
-`amdgpu_ring_get_dw_distance`（`amdgpu_ring.h:568`）负责算这个差值，
+`amdgpu_ring_get_dw_distance`（`amdgpu_ring.h:amdgpu_ring_get_dw_distance`）负责算这个差值，
 并且正确处理环绕。
 
 ### G4.4.3 doorbell：写的是**写指针**
@@ -570,8 +570,8 @@ static void gfx_v12_0_ring_set_wptr_gfx(struct amdgpu_ring *ring)
 }
 ```
 
-`WDOORBELL64` 展开成 `amdgpu_mm_wdoorbell64`（`drivers/gpu/drm/amd/amdgpu/amdgpu_doorbell.h:400`，
-实现在 `drivers/gpu/drm/amd/amdgpu/amdgpu_doorbell_mgr.c:103`）。
+`WDOORBELL64` 展开成 `amdgpu_mm_wdoorbell64`（`drivers/gpu/drm/amd/amdgpu/amdgpu_doorbell.h:amdgpu_mm_wdoorbell64`，
+实现在 `drivers/gpu/drm/amd/amdgpu/amdgpu_doorbell_mgr.c:amdgpu_mm_wdoorbell64`）。
 
 往 doorbell BAR 的第 `doorbell_index` 个 qword 位置写 `ring->wptr`。
 
@@ -635,7 +635,7 @@ void amdgpu_ring_commit(struct amdgpu_ring *ring)
 `mb()` 是关键：它保证之前所有对 ring 内存的写**先于** doorbell 那次写对设备可见。
 没有这个屏障，硬件可能先看到门铃、后看到命令。
 
-`amdgpu_ring_undo`（`amdgpu_ring.c:183`）是这条路径的「后悔药」：
+`amdgpu_ring_undo`（`amdgpu_ring.c:amdgpu_ring_undo`）是这条路径的「后悔药」：
 `ring->wptr = ring->wptr_old`，把写指针退回去。
 
 ## G4.5 命令包本身：PACKET3 与虚拟地址
@@ -668,14 +668,14 @@ PM4 / PACKET3 的包头定义在 `drivers/gpu/drm/amd/amdgpu/cikd.h`：
 
 | 位 | 字段 | 含义 |
 | --- | --- | --- |
-| 31:30 | type | `PACKET_TYPE3` = 3（`cikd.h:213`） |
+| 31:30 | type | `PACKET_TYPE3` = 3（`drivers/gpu/drm/amd/amdgpu/cikd.h:PACKET_TYPE3`） |
 | 29:16 | count | 这个包后面还有多少个 dword（14 bit） |
 | 15:8 | opcode | 包类型（8 bit） |
 | 7:0 | 保留 / 附加位 | 比如 `PACKET3_COMPUTE` 用 bit 1 标记是 compute 通道 |
 
-opcode 常量从 `cikd.h:236` 开始列：��� `PACKET3_NOP` = 0x10、
-`PACKET3_DISPATCH_DIRECT` = 0x15（画图）、`PACKET3_COND_EXEC` = 0x22、
-`PACKET3_RELEASE_MEM` = 0x3A 附近、`PACKET3_INDIRECT_BUFFER` = 0x3F（`cikd.h:315`）。
+opcode 常量从 `drivers/gpu/drm/amd/amdgpu/cikd.h:PACKET3_NOP`（= 0x10） 开始列：���
+`PACKET3_DISPATCH_DIRECT` = 0x15、`PACKET3_COND_EXEC` = 0x22、`PACKET3_RELEASE_MEM` = 0x3A、
+`PACKET3_INDIRECT_BUFFER` = 0x3F。
 
 ### G4.5.2 内核只写两种关键包
 
@@ -751,7 +751,7 @@ static void gfx_v12_0_ring_emit_fence(struct amdgpu_ring *ring, u64 addr,
 `amdgpu_ib_get(..., ring->funcs->parse_cs ? chunk_ib->ib_bytes : 0, ...)`。
 
 GFX ring 的 `parse_cs` 为真，所以内核会分配一块 SA BO 并把用户态的 IB 拷进去
-（`amdgpu_cs_patch_ibs`，`drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c:1047`，里面那句
+（`amdgpu_cs_patch_ibs`，`drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c:amdgpu_cs_patch_ibs`，里面那句
 `memcpy(ib->ptr, kptr, ib->length_dw * 4)`）。
 
 但 `ib->gpu_addr` 仍然被设成用户态给的 `va_start`：
@@ -768,7 +768,7 @@ GFX ring 的 `parse_cs` 为真，所以内核会分配一块 SA BO 并把用户�
 
 ### G4.5.4 接上一篇：虚拟地址 → 物理地址
 
-`ib->gpu_addr`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ring.h:103`）是 GPU 虚拟地址。
+`ib->gpu_addr`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ring.h:amdgpu_ib`）是 GPU 虚拟地址。
 GPU 拿到它之后，由 GART/UTCL2 里的页表把它翻译成物理地址。
 
 内核在提交前必须保证**页表是最新的**，否则 GPU 会取到错误的物理页：
@@ -782,9 +782,9 @@ GPU 拿到它之后，由 GART/UTCL2 里的页表把它翻译成物理地址。
 	r = amdgpu_sync_fence(&p->sync, vm->last_update, GFP_KERNEL);
 ```
 
-`amdgpu_cs_vm_handling`（`amdgpu_cs.c:1121`）这一段做的事就是上一篇讲的那套：
-`amdgpu_vm_clear_freed`（`:1150`）、`amdgpu_vm_bo_update`（`:1154`、`:1165`、`:1185`）、
-`amdgpu_vm_update_pdes`（`:1199`）。
+`amdgpu_cs_vm_handling`（`amdgpu_cs.c:amdgpu_cs_vm_handling`）这一段做的事就是上一篇讲的那套：
+`amdgpu_vm_clear_freed`、`amdgpu_vm_bo_update`（都在 `amdgpu_cs.c` 里）、
+`amdgpu_vm_update_pdes`。
 
 做完还要把「页表更新完成」这件事挂进
 `p->sync`，这样 job 不会在页表生效前就跑。
@@ -811,16 +811,16 @@ DRM 的 GPU 调度器（`drivers/gpu/drm/scheduler/`）抽象成三层：
 | 层 | 结构 | 位置 | 是什么 |
 | --- | --- | --- | --- |
 | 调度器 | `struct drm_gpu_scheduler` | `include/drm/gpu_scheduler.h` | 一个硬件队列对应一个实例 |
-| 运行队列 | `struct drm_sched_rq` | `include/drm/gpu_scheduler.h:273` | 一个优先级档位对应一个 rq |
+| 运行队列 | `struct drm_sched_rq` | `include/drm/gpu_scheduler.h:drm_sched_rq` | 一个优先级档位对应一个 rq |
 | 实体 | `struct drm_sched_entity` | `include/drm/gpu_scheduler.h` | 一个上下文（ctx）在某个队列上的一个入口 |
-| 作业 | `struct drm_sched_job` | `include/drm/gpu_scheduler.h:363` | 一次提交 |
+| 作业 | `struct drm_sched_job` | `include/drm/gpu_scheduler.h:drm_sched_job` | 一次提交 |
 
-`struct drm_sched_rq`（`include/drm/gpu_scheduler.h:273`）里的 `rb_tree_root`
+`struct drm_sched_rq`（`include/drm/gpu_scheduler.h:drm_sched_rq`）里的 `rb_tree_root`
 是按 vruntime 排序的红黑树，`entities` 是链表，`head_prio` 记录队首优先级。
 
 ### G4.6.2 amdgpu 侧怎么建调度器
 
-每个 ring 一个调度器，在 `amdgpu_device_init_schedulers`（`drivers/gpu/drm/amd/amdgpu/amdgpu_device.c:2298`）里创建：
+每个 ring 一个调度器，在 `amdgpu_device_init_schedulers`（`drivers/gpu/drm/amd/amdgpu/amdgpu_device.c:amdgpu_device_init_schedulers`）里创建：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_device.c:2298-2307
@@ -836,15 +836,15 @@ static int amdgpu_device_init_schedulers(struct amdgpu_device *adev)
 	int r, i;
 ```
 
-`drm_sched_init`（`drivers/gpu/drm/scheduler/sched_main.c:1100`）把这套参数收进去，
+`drm_sched_init`（`drivers/gpu/drm/scheduler/sched_main.c:drm_sched_init`）把这套参数收进去，
 并给每个优先级建一个 `drm_sched_rq`。
 
 超时时间按 IP 类型区分
-（`amdgpu_device.c:2313`–`:2330`：GFX 用 `adev->gfx_timeout`，
+（`amdgpu_device.c:amdgpu_device_init_schedulers`–：GFX 用 `adev->gfx_timeout`，
 COMPUTE 用 `adev->compute_timeout`，SDMA 用 `adev->sdma_timeout`），
-credit limit 用 `ring->num_hw_submission`（`:2333`）。
+credit limit 用 `ring->num_hw_submission`。
 
-驱动提供的回调在 `drivers/gpu/drm/amd/amdgpu/amdgpu_job.c:510`：
+驱动提供的回调在 `drivers/gpu/drm/amd/amdgpu/amdgpu_job.c:amdgpu_sched_ops`：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_job.c:510-515
@@ -856,7 +856,7 @@ const struct drm_sched_backend_ops amdgpu_sched_ops = {
 };
 ```
 
-`prepare_job`（`amdgpu_job.c:384`）在 job 真正上硬件前做前置：拿 VMID
+`prepare_job`（`amdgpu_job.c:amdgpu_job_prepare_job`）在 job 真正上硬件前做前置：拿 VMID
 （`amdgpu_vmid_grab`）、处理 gang submit、处理隔离模式。
 
 `run_job` 就是 11.3 讲的那个回调：
@@ -903,22 +903,22 @@ static struct dma_fence *amdgpu_job_run(struct drm_sched_job *sched_job)
 注意它的返回值语义：**`run_job` 返回的 fence 就是「硬件完成」的那个 fence**。
 
 调度器会 `dma_fence_add_callback` 到它身上，等它 signal 时回调
-`drm_sched_job_done`（`drivers/gpu/drm/scheduler/sched_main.c:162`），
+`drm_sched_job_done`（`drivers/gpu/drm/scheduler/sched_main.c:drm_sched_job_done`），
 把 job 的 `s_fence->finished` 也 signal 掉。
 
 ### G4.6.3 依赖 fence 的登记
 
 job 的依赖存放在 `struct drm_sched_job.dependencies` 里，是个 xarray
-（`include/drm/gpu_scheduler.h:415`）。
+（`include/drm/gpu_scheduler.h:drm_sched_job`）。
 
 登记入口：
 
 | 函数 | 位置 | 干什么 |
 | --- | --- | --- |
-| `drm_sched_job_add_dependency` | `drivers/gpu/drm/scheduler/sched_main.c:670` | 加一个 fence，**按 context 去重**（同一 context 只留最晚的那个） |
-| `drm_sched_job_add_syncobj_dependency` | `sched_main.c:718` | 加一个 syncobj 的 fence |
-| `drm_sched_job_add_resv_dependencies` | `sched_main.c:746` | 把一个 `dma_resv` 上的所有 fence 都加上 |
-| `drm_sched_job_add_implicit_dependencies` | `sched_main.c:785` | 隐式依赖（BO 之间的读写序） |
+| `drm_sched_job_add_dependency` | `drivers/gpu/drm/scheduler/sched_main.c:drm_sched_job_add_dependency` | 加一个 fence，**按 context 去重**（同一 context 只留最晚的那个） |
+| `drm_sched_job_add_syncobj_dependency` | `drivers/gpu/drm/scheduler/sched_main.c:drm_sched_job_add_syncobj_dependency` | 加一个 syncobj 的 fence |
+| `drm_sched_job_add_resv_dependencies` | `drivers/gpu/drm/scheduler/sched_main.c:drm_sched_job_add_resv_dependencies` | 把一个 `dma_resv` 上的所有 fence 都加上 |
+| `drm_sched_job_add_implicit_dependencies` | `drivers/gpu/drm/scheduler/sched_main.c:drm_sched_job_add_implicit_dependencies` | 隐式依赖（BO 之间的读写序） |
 
 amdgpu 侧走的是自己的同步收集器 `struct amdgpu_sync`，最后统一推进 job：
 
@@ -949,13 +949,13 @@ int amdgpu_sync_push_to_job(struct amdgpu_sync *sync, struct amdgpu_job *job)
 
 **已经 signal 的 fence 直接丢掉**——这是性能关键：如果依赖已经满足，没必要再进依赖图。
 
-`amdgpu_cs_sync_rings`（`amdgpu_cs.c:1219`）负责把所有来源的 fence 汇进 `p->sync`：
+`amdgpu_cs_sync_rings`（`amdgpu_cs.c:amdgpu_cs_sync_rings`）负责把所有来源的 fence 汇进 `p->sync`：
 `amdgpu_ctx_wait_prev_fence`（等同一 ctx 的上一个 job）、`amdgpu_sync_resv`
 （等 BO 上的 fence）、chunk 里带来的显式依赖。
 
 ### G4.6.4 依赖图怎么被解开
 
-取出 job 的过程在 `drm_sched_entity_pop_job`（`drivers/gpu/drm/scheduler/sched_entity.c:534`）：
+取出 job 的过程在 `drm_sched_entity_pop_job`（`drivers/gpu/drm/scheduler/sched_entity.c:drm_sched_entity_pop_job`）：
 
 ```c
 // drivers/gpu/drm/scheduler/sched_entity.c:534-550
@@ -978,11 +978,11 @@ struct drm_sched_job *drm_sched_entity_pop_job(struct drm_sched_entity *entity)
 	}
 ```
 
-`drm_sched_job_dependency`（`sched_entity.c:513`）逐个从 `job->dependencies` 里取 fence：
+`drm_sched_job_dependency`（`sched_entity.c:drm_sched_job_dependency`）逐个从 `job->dependencies` 里取 fence：
 取到一个还没 signal 的，就把 job 挂起（`entity->dependency` 非空），
 并在该 fence 上装回调；signal 之后回调再唤醒调度器。
 
-「这个 entity 现在能不能出活」的判据在 `drivers/gpu/drm/scheduler/sched_internal.h:113`：
+「这个 entity 现在能不能出活」的判据在 `drivers/gpu/drm/scheduler/sched_internal.h:drm_sched_entity_is_ready`：
 
 ```c
 static inline bool
@@ -1021,7 +1021,7 @@ drm_sched_select_entity(struct drm_gpu_scheduler *sched)
 }
 ```
 
-`drm_sched_rq_select_entity`（`drivers/gpu/drm/scheduler/sched_rq.c:399`）在 rq 的
+`drm_sched_rq_select_entity`（`drivers/gpu/drm/scheduler/sched_rq.c:drm_sched_rq_select_entity`）在 rq 的
 红黑树上从最左（最小 vruntime）开始找第一个 ready 的 entity，并且检查 credit：
 
 ```c
@@ -1047,7 +1047,7 @@ drm_sched_select_entity(struct drm_gpu_scheduler *sched)
 	spin_unlock(&rq->lock);
 ```
 
-`drm_sched_can_queue`（`sched_main.c:114`）检查 credit 够不够：
+`drm_sched_can_queue`（`sched_main.c:drm_sched_can_queue`）检查 credit 够不够：
 
 ```c
 // drivers/gpu/drm/scheduler/sched_main.c:114-133
@@ -1074,8 +1074,8 @@ bool drm_sched_can_queue(struct drm_gpu_scheduler *sched,
 ```
 
 credit 是「硬件同时能挂几条未完成提交」的抽象。amdgpu 侧
-`args.credit_limit = ring->num_hw_submission`（`amdgpu_device.c:2333`），
-默认 2（`amdgpu_drv.c:181`）。信用用完了就只能等前面的 job 走完。
+`args.credit_limit = ring->num_hw_submission`（`amdgpu_device.c:amdgpu_device_init_schedulers`），
+默认 2（`amdgpu_drv.c:amdgpu_sched_hw_submission`）。信用用完了就只能等前面的 job 走完。
 
 真正执行在 workqueue 里：
 
@@ -1123,7 +1123,7 @@ static void drm_sched_run_job_work(struct work_struct *w)
 	drm_sched_fence_scheduled(s_fence, fence);
 ```
 
-而 job 是在 `amdgpu_cs_submit`（`amdgpu_cs.c:1296`）末尾推进队列的：
+而 job 是在 `amdgpu_cs_submit`（`amdgpu_cs.c:amdgpu_cs_submit`）末尾推进队列的：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c:1308-1309
@@ -1131,8 +1131,8 @@ static void drm_sched_run_job_work(struct work_struct *w)
 		drm_sched_job_arm(&p->jobs[i]->base);
 ```
 
-`drm_sched_job_arm`（`drivers/gpu/drm/scheduler/sched_main.c:643`）给 job 装上 `s_fence`、选好 rq，
-然后 `drm_sched_entity_push_job`（`drivers/gpu/drm/scheduler/sched_entity.c:619`）把它推进 entity 的 SPSC 队列：
+`drm_sched_job_arm`（`sched_main.c:drm_sched_job_arm`）给 job 装上 `s_fence`、选好 rq，
+然后 `drm_sched_entity_push_job`（`sched_entity.c:drm_sched_entity_push_job`）把它推进 entity 的 SPSC 队列：
 
 ```c
 // drivers/gpu/drm/scheduler/sched_entity.c:644-657
@@ -1152,8 +1152,8 @@ static void drm_sched_run_job_work(struct work_struct *w)
 	spin_unlock(&entity->lock);
 ```
 
-`drm_sched_rq_add_entity`（`drivers/gpu/drm/scheduler/sched_rq.c:258`）把 entity
-挂进 rq 的红黑树；`drm_sched_wakeup`（`sched_main.c:868`）再把 run-job work 排上。
+`drm_sched_rq_add_entity`（`drivers/gpu/drm/scheduler/sched_rq.c:drm_sched_rq_add_entity`）把 entity
+挂进 rq 的红黑树；`drm_sched_wakeup`（`sched_main.c:drm_sched_wakeup`）再把 run-job work 排上。
 
 ### G4.6.6 为什么渲染队列和计算队列要分开
 
@@ -1200,8 +1200,8 @@ static irqreturn_t amdgpu_irq_handler(int irq, void *arg)
 }
 ```
 
-`amdgpu_ih_process`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ih.c:209`）遍历 IH ring，
-对每个 entry 调 `amdgpu_irq_dispatch`（`drivers/gpu/drm/amd/amdgpu/amdgpu_irq.c:522`）：
+`amdgpu_ih_process`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ih.c:amdgpu_ih_process`）遍历 IH ring，
+对每个 entry 调 `amdgpu_irq_dispatch`（`drivers/gpu/drm/amd/amdgpu/amdgpu_irq.c:amdgpu_irq_dispatch`）：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_irq.c:522-547
@@ -1234,8 +1234,8 @@ void amdgpu_irq_dispatch(struct amdgpu_device *adev,
 ```
 
 分发靠两级索引：`client_id`（哪个 IP 块）+ `src_id`（该 IP 块内的哪个源），
-找到 `struct amdgpu_irq_src`（`drivers/gpu/drm/amd/amdgpu/amdgpu_irq.h:63`），
-再调它的 `funcs->process`（`amdgpu_irq.h:79`）。
+找到 `struct amdgpu_irq_src`（`drivers/gpu/drm/amd/amdgpu/amdgpu_irq.h:amdgpu_irq_src`），
+再调它的 `funcs->process`（`amdgpu_irq.h:amdgpu_irq_src_funcs`）。
 
 GFX 的 EOP（End Of Packet）中断最终落到 `amdgpu_fence_process`：
 
@@ -1257,7 +1257,7 @@ GFX 的 EOP（End Of Packet）中断最终落到 `amdgpu_fence_process`：
 
 ### G4.7.2 fence 的 signal 端
 
-`amdgpu_fence_process`（`drivers/gpu/drm/amd/amdgpu/amdgpu_fence.c:207`）是完成通知的核心：
+`amdgpu_fence_process`（`drivers/gpu/drm/amd/amdgpu/amdgpu_fence.c:amdgpu_fence_process`）是完成通知的核心：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_fence.c:207-249
@@ -1308,15 +1308,15 @@ bool amdgpu_fence_process(struct amdgpu_ring *ring)
 
 链路是这样接起来的：
 
-1. 提交时 `amdgpu_fence_emit`（`amdgpu_fence.c:101`）在 ring 里插一个
+1. 提交时 `amdgpu_fence_emit`（`amdgpu_fence.c:amdgpu_fence_emit`）在 ring 里插一个
    `PACKET3_RELEASE_MEM`，内容是「把序号 seq 写到地址 X」，
    其中 X 是 `ring->fence_drv.gpu_addr`（fence 驱动在 writeback 区里划的一块）。
 2. GPU 执行到这个包，把 seq 写进那块内存。
 3. 中断到来，`amdgpu_fence_process` 读回这块内存（`amdgpu_fence_read`，
-   `amdgpu_fence.c:79`），和上次记的 `last_seq` 比。
+   `amdgpu_fence.c:amdgpu_fence_read`），和上次记的 `last_seq` 比。
 4. 凡是 `seq` 覆盖到的 fence 槽位，逐个 `dma_fence_signal(fence)`。
 
-**signal 端就是这里**：`dma_fence_signal`（`amdgpu_fence.c:243`）把 fence 标记为
+**signal 端就是这里**：`dma_fence_signal`（`amdgpu_fence.c:dma_fence_signal`）把 fence 标记为
 已触发，并唤醒所有等待者。
 
 fence 对象本身由 `amdgpu_fence_emit` 初始化：
@@ -1338,7 +1338,7 @@ fence 对象本身由 `amdgpu_fence_emit` 初始化：
 			       seq, flags | AMDGPU_FENCE_FLAG_INT);
 ```
 
-`amdgpu_fence_ops`（`drivers/gpu/drm/amd/amdgpu/amdgpu_fence.c:928`）很薄——因为 signal 是驱动主动调
+`amdgpu_fence_ops`（`drivers/gpu/drm/amd/amdgpu/amdgpu_fence.c:amdgpu_fence_ops`）很薄——因为 signal 是驱动主动调
 `dma_fence_signal` 的，fence 自己不需要轮询：
 
 ```c
@@ -1356,7 +1356,7 @@ static const struct dma_fence_ops amdgpu_fence_ops = {
 wait 端在**驱动内部**和**用户态**两个地方。
 
 驱动内部：`dma_fence_wait(fence, true)` / `dma_fence_wait_timeout(fence, true, timeout)`。
-比如 `amdgpu_cs_wait_ioctl`（`amdgpu_cs.c:1526`）：
+比如 `amdgpu_cs_wait_ioctl`（`amdgpu_cs.c:amdgpu_cs_wait_ioctl`）：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c:1547-1556
@@ -1372,18 +1372,18 @@ wait 端在**驱动内部**和**用户态**两个地方。
 		r = 1;
 ```
 
-`amdgpu_ctx_get_fence`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ctx.c:771`）按
+`amdgpu_ctx_get_fence`（`amdgpu_ctx.c:amdgpu_ctx_get_fence`）按
 「ctx + entity + 序号」找回提交时创建的那个 fence。
 `wait->in.handle` 就是 `amdgpu_cs_submit` 里返回的 `cs->out.handle`
-（`amdgpu_cs.c:1373`）。
+（`amdgpu_cs.c:amdgpu_cs_submit`）。
 
 用户态拿 fence 有三条路：
 
 | 方式 | ioctl | 内核实现 |
 | --- | --- | --- |
-| 直接等一个提交 | `DRM_IOCTL_AMDGPU_WAIT_CS` | `amdgpu_cs_wait_ioctl`（`amdgpu_cs.c:1526`） |
-| 等一批提交 | `DRM_IOCTL_AMDGPU_WAIT_FENCES` | `amdgpu_cs_wait_fences_ioctl`（`amdgpu_cs.c:1778`） |
-| 把 fence 变成 fd | `DRM_IOCTL_AMDGPU_FENCE_TO_HANDLE` | `amdgpu_cs_fence_to_handle_ioctl`（`amdgpu_cs.c:1601`） |
+| 直接等一个提交 | `DRM_IOCTL_AMDGPU_WAIT_CS` | `amdgpu_cs_wait_ioctl`（`amdgpu_cs.c:amdgpu_cs_wait_ioctl`） |
+| 等一批提交 | `DRM_IOCTL_AMDGPU_WAIT_FENCES` | `amdgpu_cs_wait_fences_ioctl`（`amdgpu_cs.c:amdgpu_cs_wait_fences_ioctl`） |
+| 把 fence 变成 fd | `DRM_IOCTL_AMDGPU_FENCE_TO_HANDLE` | `amdgpu_cs_fence_to_handle_ioctl`（`amdgpu_cs.c:amdgpu_cs_fence_to_handle_ioctl`） |
 
 最后一种最有用，因为它能把 fence 交给别的进程去等。`AMDGPU_FENCE_TO_HANDLE_GET_SYNC_FILE_FD`
 走 sync_file：
@@ -1416,8 +1416,8 @@ wait 端在**驱动内部**和**用户态**两个地方。
 
 | | 位置 | 谁调用 | 干什么 |
 | --- | --- | --- | --- |
-| signal | `amdgpu_fence.c:243` | 驱动（中断上下文） | `dma_fence_signal(fence)` —— 硬件完成了 |
-| wait | `amdgpu_cs.c:1554` 等 | 用户态 / 驱动 | `dma_fence_wait(fence, true)` —— 我要等它完成 |
+| signal | `amdgpu_fence.c:amdgpu_fence_process` | 驱动（中断上下文） | `dma_fence_signal(fence)` —— 硬件完成了 |
+| wait | `amdgpu_cs.c:amdgpu_cs_wait_ioctl` 等 | 用户态 / 驱动 | `dma_fence_wait(fence, true)` —— 我要等它完成 |
 
 硬件层面的「signal」是 `PACKET3_RELEASE_MEM` 把序号写进内存；
 驱动层面的「signal」是 `dma_fence_signal()`；用户态层面的「wait」是
@@ -1450,7 +1450,7 @@ wait 端在**驱动内部**和**用户态**两个地方。
 			return 1;
 ```
 
-`amdgpu_vm_handle_fault`（`drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c:3071`）的策略分三种：
+`amdgpu_vm_handle_fault`（`drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c:amdgpu_vm_handle_fault`）的策略分三种：
 
 ```c
 // drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c:3123-3142
@@ -1478,11 +1478,11 @@ wait 端在**驱动内部**和**用户态**两个地方。
 
 - **compute context**（KFD 的 SVM）：走 `svm_range_restore_pages` 重新映射宿主页。
 - **`vm_fault_stop == NEVER`**：把访问重定向到 dummy page，程序能继续跑（读到垃圾），
-  便于调试。`vm_fault_stop` 是模块参数（`drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c:462`）。
+  便于调试。`vm_fault_stop` 是模块参数（`drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c:vm_fault_stop`）。
 - **其他**：让硬件静默重试，等内核补上映射。
 
 补完 PTE 后要 `amdgpu_vm_update_range` + `amdgpu_vm_update_pdes` 让硬件看到新映射
-（`amdgpu_vm.c:3150`–`:3156`）。
+（`amdgpu_vm.c:amdgpu_vm_handle_fault`–）。
 
 ## G4.9 KFD：HSA 计算队列与 AQL
 
@@ -1500,18 +1500,18 @@ KFD（`drivers/gpu/drm/amd/amdkfd/`）是 ROCm 的计算栈内核模块，amdgpu
 | 调度策略、时间片、抢占 | KFD（`kfd_queue.c`） |
 | SVM、GPU 直通内存 | KFD（`kfd_svm.c`） |
 
-两者通过 `struct kfd2kgd_calls`（`drivers/gpu/drm/amd/include/kgd_kfd_interface.h:221`）
+两者通过 `struct kfd2kgd_calls`（`drivers/gpu/drm/amd/include/kgd_kfd_interface.h:kfd2kgd_calls`）
 这个函数表耦合。KFD 调 `kfd2kgd->hqd_load(...)` 让 amdgpu 真正把队列写进硬件寄存器；
 
-amdgpu 调 `kgd2kfd_interrupt(...)`（`amdgpu_amdkfd.h:461`）把中断转给 KFD。
+amdgpu 调 `kgd2kfd_interrupt(...)`（`amdgpu_amdkfd.h:kfd_dev`）把中断转给 KFD。
 
 ### G4.9.2 KFD 怎么创建队列
 
 用户态 `ioctl(/dev/kfd, AMDKFD_IOC_CREATE_QUEUE)`，
-内核入口 `kfd_ioctl_create_queue`（`drivers/gpu/drm/amd/amdkfd/kfd_chardev.c:381`），
-ioctl 表项在 `kfd_chardev.c:3506`。
+内核入口 `kfd_ioctl_create_queue`（`drivers/gpu/drm/amd/amdkfd/kfd_chardev.c:kfd_ioctl_create_queue`），
+ioctl 表项在 `kfd_chardev.c:amdkfd_ioctls`。
 
-参数结构体（`include/uapi/linux/kfd_ioctl.h:73`）：
+参数结构体（`include/uapi/linux/kfd_ioctl.h:kfd_ioctl_create_queue_args`）：
 
 ```c
 // include/uapi/linux/kfd_ioctl.h:73-93
@@ -1542,7 +1542,7 @@ struct kfd_ioctl_create_queue_args {
 `doorbell_offset` 这几项：**用户态自己分配 ring 内存，自己持有 wptr/rptr，
 自己敲 doorbell**。KFD 不做「内核替用户写命令」这套。
 
-`set_queue_properties_from_user`（`kfd_chardev.c:249`）把参数翻译成内部结构，
+`set_queue_properties_from_user`（`kfd_chardev.c:kfd_ioctl_get_version`）把参数翻译成内部结构，
 关键的两行：
 
 ```c
@@ -1610,7 +1610,7 @@ KFD 的队列直接使用 `struct amdgpu_vm`：
 可以共享同一批物理页，KFD 的 kernel dispatch（KIQ）也能直接引用它们。
 
 队列地址本身也是 GPU 虚拟地址（`cp_hqd_pq_base_lo = q->queue_address >> 8`，
-`kfd_mqd_manager_v11.c:223`）——和显示栈的 ring 一样，走 GPU 页表翻译。
+`kfd_mqd_manager_v11.c:update_mqd`）——和显示栈的 ring 一样，走 GPU 页表翻译。
 
 ## G4.10 一次任务的完整时序
 
@@ -1672,7 +1672,7 @@ dmesg | grep -i -E "ras|uncorrect|poison|ECC"
 dmesg | grep -i -E "GPU reset|GPU fault|amdgpu: timeout"
 ```
 
-`drivers/gpu/drm/amd/amdgpu/amdgpu_ring.c:159` 那句 "writing more dwords to the ring than expected!" 是
+`drivers/gpu/drm/amd/amdgpu/amdgpu_ring.c:amdgpu_ring_commit` 那句 "writing more dwords to the ring than expected!" 是
 **最典型的提交路径 bug 信号**——用户态给的命令比内核预留的空间大。
 
 `dmesg` 里 page fault 的标准格式在 `Documentation/gpu/amdgpu/debugging.rst` 里有说明：
@@ -1698,11 +1698,11 @@ Xid 编号（13/31/62/63/64/…）来自 **amdgpu-pro 专有驱动**（out-of-tr
 
 | 概念 | 位置 |
 | --- | --- |
-| 错误类型枚举 | `enum amdgpu_ras_error_type`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ras.h:349`）：`NONE` / `PARITY` / `SINGLE_CORRECTABLE` / `MULTI_UNCORRECTABLE` / `POISON` |
-| GFX 子块枚举 | `enum amdgpu_ras_gfx_subblock`（`amdgpu_ras.h:119`）：CPC / CPF / CPG / GDS / SPI / SQ / SQC / UTC… 几十个具体硬件单元 |
-| 事件类型 | `enum ras_event_type`（`amdgpu_ras.h:438`）：`FATAL` / `POISON_CREATION` / `POISON_CONSUMPTION` |
-| 复位模式 | `AMDGPU_RAS_GPU_RESET_MODE2_RESET`（`amdgpu_ras.h:392`） |
-| 中断里的致命错误处理 | `amdgpu_ras_interrupt_fatal_error_handler`（`amdgpu_irq.c:246`） |
+| 错误类型枚举 | `enum amdgpu_ras_error_type`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ras.h:amdgpu_ras_error_type`）：`NONE` / `PARITY` / `SINGLE_CORRECTABLE` / `MULTI_UNCORRECTABLE` / `POISON` |
+| GFX 子块枚举 | `enum amdgpu_ras_gfx_subblock`（`amdgpu_ras.h:amdgpu_ras_gfx_subblock`）：CPC / CPF / CPG / GDS / SPI / SQ / SQC / UTC… 几十个具体硬件单元 |
+| 事件类型 | `enum ras_event_type`（`amdgpu_ras.h:ras_event_type`）：`FATAL` / `POISON_CREATION` / `POISON_CONSUMPTION` |
+| 复位模式 | `AMDGPU_RAS_GPU_RESET_MODE2_RESET`（`amdgpu_ras.h:AMDGPU_RAS_GPU_RESET_MODE2_RESET`） |
+| 中断里的致命错误处理 | `amdgpu_ras_interrupt_fatal_error_handler`（`amdgpu_irq.c:amdgpu_ras_interrupt_fatal_error_handler`） |
 
 所以如果你在排查时看到「Xid 62」这类说法，那是专有驱动的编号；
 在主线内核里对应的是 RAS 事件和 `gfxhub`/`mmhub` 的 fault 打印。
@@ -1715,15 +1715,15 @@ Xid 编号（13/31/62/63/64/…）来自 **amdgpu-pro 专有驱动**（out-of-tr
 
 | 文件 | 创建位置 | 看什么 |
 | --- | --- | --- |
-| `/sys/kernel/debug/dri/0/amdgpu_fence_info` | `drivers/gpu/drm/amd/amdgpu/amdgpu_fence.c:1039` | 每个 ring 的 last signaled / last emitted fence 序号 |
-| `.../amdgpu_sa_info` | `drivers/gpu/drm/amd/amdgpu/amdgpu_ib.c:528` | 三个 IB 池（DELAYED / IMMEDIATE / DIRECT）的使用情况 |
-| `.../amdgpu_gem_info` | `drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c:1431` | 所有 GEM 对象的内存分布 |
-| `.../amdgpu_vm_info` | `drivers/gpu/drm/amd/amdgpu/amdgpu_debugfs.c:2230` | VM 的页表与地址空间布局 |
+| `/sys/kernel/debug/dri/0/amdgpu_fence_info` | `drivers/gpu/drm/amd/amdgpu/amdgpu_fence.c:amdgpu_debugfs_fence_init` | 每个 ring 的 last signaled / last emitted fence 序号 |
+| `.../amdgpu_sa_info` | `drivers/gpu/drm/amd/amdgpu/amdgpu_ib.c:amdgpu_debugfs_sa_init` | 三个 IB 池（DELAYED / IMMEDIATE / DIRECT）的使用情况 |
+| `.../amdgpu_gem_info` | `drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c:amdgpu_debugfs_gem_init` | 所有 GEM 对象的内存分布 |
+| `.../amdgpu_vm_info` | `drivers/gpu/drm/amd/amdgpu/amdgpu_debugfs.c:amdgpu_debugfs_init` | VM 的页表与地址空间布局 |
 | `.../amdgpu_iomem` | `drivers/gpu/drm/amd/amdgpu/amdgpu_debugfs.c` | BAR 分配 |
-| `.../amdgpu_benchmark` | `amdgpu_debugfs.c:2232` | 写值触发 GPU 拷贝，测通路带宽 |
-| `.../amdgpu_test_ib` | `amdgpu_debugfs.c:2228` | 手动跑一次 IB 测试 |
-| `.../amdgpu_preempt_ib` | `amdgpu_debugfs.c:2151` | 手动触发抢占 |
-| `.../amdgpu_gpu_recover` | `amdgpu_fence.c:1045` | 手工触发 GPU 恢复 |
+| `.../amdgpu_benchmark` | 同上 | 写值触发 GPU 拷贝，测通路带宽 |
+| `.../amdgpu_test_ib` | 同上 | 手动跑一次 IB 测试 |
+| `.../amdgpu_preempt_ib` | 同上 | 手动触发抢占 |
+| `.../amdgpu_gpu_recover` | 同上 | 手工触发 GPU 恢复 |
 | `/sys/kernel/debug/ras/ras_ctrl` | `amdgpu_ras.c` | RAS 事件计数与控制 |
 
 其中 `amdgpu_fence_info` 是排查提交问题最有用的一个——它直接告诉你
@@ -1744,12 +1744,12 @@ Last emitted                 0x0000002b
 
 | tracepoint | 定义位置 | 看什么 |
 | --- | --- | --- |
-| `amdgpu:amdgpu_cs_ioctl` | `drivers/gpu/drm/amd/amdgpu/amdgpu_trace.h:170` | 一次 ioctl 的全貌：chunk 列表、BO、fence |
-| `amdgpu:amdgpu_cs` | `amdgpu_trace.h:146` | 单个 IB chunk 的内容 |
-| `amdgpu:amdgpu_sched_run_job` | `amdgpu_trace.h:194` | job 真正上 ring 的时刻 |
-| `amdgpu:amdgpu_iv` | `amdgpu_trace.h:80` | 每个中断向量 |
-| `amdgpu:amdgpu_ib_pipe_sync` | `amdgpu_trace.h:549` | 什么时候插了 pipeline sync |
-| `drm_sched:drm_sched_job_run` | `drivers/gpu/drm/scheduler/gpu_scheduler_trace.h:91` | 调度器挑中 job 的时刻 |
+| `amdgpu:amdgpu_cs_ioctl` | `drivers/gpu/drm/amd/amdgpu/amdgpu_trace.h:amdgpu_cs_ioctl` | 一次 ioctl 的全貌：chunk 列表、BO、fence |
+| `amdgpu:amdgpu_cs` | 同上 | 单个 IB chunk 的内容 |
+| `amdgpu:amdgpu_sched_run_job` | 同上 | job 真正上 ring 的时刻 |
+| `amdgpu:amdgpu_iv` | 同上 | 每个中断向量 |
+| `amdgpu:amdgpu_ib_pipe_sync` | 同上 | 什么时候插了 pipeline sync |
+| `drm_sched:drm_sched_job_run` | `drivers/gpu/drm/scheduler/gpu_scheduler_trace.h:drm_sched_job_run` | 调度器挑中 job 的时刻 |
 
 ```bash
 # 打开提交路径的 trace
@@ -1773,22 +1773,22 @@ perf trace -e amdgpu:amdgpu_cs_ioctl,amdgpu:amdgpu_sched_run_job -a
 
 | 老文章里的说法 | 这棵树里的实际情况 |
 | --- | --- |
-| uapi 在 `amdgpu_dmabuf_ioctl.h` | 在 `include/uapi/drm/amdgpu_drm.h`（`:977`–`:1001`） |
-| `AMDGPU_CS_CHUNK_KERN` / `_IB` / `_IMMEDIATE` | **不存在**；改成 `AMDGPU_CHUNK_ID_*` 九种（`:966`–`:975`） |
+| uapi 在 `amdgpu_dmabuf_ioctl.h` | 在 `include/uapi/drm/amdgpu_drm.h:drm_amdgpu_cs_chunk` 等结构 |
+| `AMDGPU_CS_CHUNK_KERN` / `_IB` / `_IMMEDIATE` | **不存在**；改成 `AMDGPU_CHUNK_ID_*` 九种（`include/uapi/drm/amdgpu_drm.h:AMDGPU_CHUNK_ID_IB`） |
 | `amdgpu_cs_build_cs` | **不存在**；命令包由用户态生成 |
-| `amdgpu_cs_copy_chunk` 一族 | **不存在**；拷贝逻辑在 `amdgpu_cs_patch_ibs`（`drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c:1047`） |
-| 「两趟提交」= 两次 ioctl（先算大小再填内容） | **一次 ioctl**，内核内两趟遍历 chunk（`drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c:185` / `drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c:639`） |
+| `amdgpu_cs_copy_chunk` 一族 | **不存在**；拷贝逻辑在 `amdgpu_cs_patch_ibs`（`drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c:amdgpu_cs_patch_ibs`） |
+| 「两趟提交」= 两次 ioctl（先算大小再填内容） | **一次 ioctl**，内核内两趟遍历 chunk（`drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c:amdgpu_cs_pass1` / `drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c:amdgpu_cs_pass2`） |
 | `amdgpu_emit_packet3` / `amdgpu_emit_wait_for_idle` / `amdgpu_emit_write_mm_registers` | **不存在**（内核不再生成 GFX 命令） |
-| `drm_sched_job_add` / `drm_sched_job_add_entity` | 改成 `drm_sched_job_arm`（`drivers/gpu/drm/scheduler/sched_main.c:643`）+ `drm_sched_entity_push_job`（`drivers/gpu/drm/scheduler/sched_entity.c:619`） |
-| `drm_sched_run_job` / `drm_sched_process_job` 是驱动回调 | 回调只有 `run_job`（`drivers/gpu/drm/amd/amdgpu/amdgpu_job.c:424`）；`drm_sched_run_job_work`（`drivers/gpu/drm/scheduler/sched_main.c:1014`）是内核 workqueue |
-| `drm_sched_job_dependencies` 是一个链表 | 是 xarray（`include/drm/gpu_scheduler.h:415`） |
-| `amdgpu_irq_process` 一族 | 改成 `amdgpu_ih_process`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ih.c:209`）+ `amdgpu_irq_dispatch`（`drivers/gpu/drm/amd/amdgpu/amdgpu_irq.c:522`）+ `amdgpu_irq_src` 回调表 |
-| `amdgpu_irq_sched` | **不存在**；完成通知走 `amdgpu_fence_process`（`drivers/gpu/drm/amd/amdgpu/amdgpu_fence.c:207`） |
-| `amdgpu_vm_fault` 一族 | 改成 `amdgpu_vm_handle_fault`（`drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c:3071`） |
-| `amdgpu_fence_base` | `amdgpu_fence_ops`（`drivers/gpu/drm/amd/amdgpu/amdgpu_fence.c:928`）+ `amdgpu_fence_emit`（`drivers/gpu/drm/amd/amdgpu/amdgpu_fence.c:101`） |
-| ring 在 VRAM | ring 在 **GTT**（`drivers/gpu/drm/amd/amdgpu/amdgpu_ring.c:345`） |
-| doorbell 是独立计数器 | doorbell 里放的是**写指针**（`drivers/gpu/drm/amd/amdgpu/gfx_v12_0.c:4467`） |
-| `amdgpu_sched.c` 里有 run_job 实现 | `drivers/gpu/drm/amd/amdgpu/amdgpu_sched.c:88` 只剩优先级覆盖 ioctl；run_job 在 `drivers/gpu/drm/amd/amdgpu/amdgpu_job.c:424` |
+| `drm_sched_job_add` / `drm_sched_job_add_entity` | 改成 `drm_sched_job_arm`（`drivers/gpu/drm/scheduler/sched_main.c:drm_sched_job_arm`）+ `drm_sched_entity_push_job`（`drivers/gpu/drm/scheduler/sched_entity.c:drm_sched_entity_push_job`） |
+| `drm_sched_run_job` / `drm_sched_process_job` 是驱动回调 | 回调只有 `run_job`（`drivers/gpu/drm/amd/amdgpu/amdgpu_job.c:amdgpu_job_run`）；`drm_sched_run_job_work`（`drivers/gpu/drm/scheduler/sched_main.c:drm_sched_run_job_work`）是内核 workqueue |
+| `drm_sched_job_dependencies` 是一个链表 | 是 xarray（`include/drm/gpu_scheduler.h:drm_sched_job`） |
+| `amdgpu_irq_process` 一族 | 改成 `amdgpu_ih_process`（`drivers/gpu/drm/amd/amdgpu/amdgpu_ih.c:amdgpu_ih_process`）+ `amdgpu_irq_dispatch`（`drivers/gpu/drm/amd/amdgpu/amdgpu_irq.c:amdgpu_irq_dispatch`）+ `amdgpu_irq_src` 回调表 |
+| `amdgpu_irq_sched` | **不存在**；完成通知走 `amdgpu_fence_process`（`drivers/gpu/drm/amd/amdgpu/amdgpu_fence.c:amdgpu_fence_process`） |
+| `amdgpu_vm_fault` 一族 | 改成 `amdgpu_vm_handle_fault`（`drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c:amdgpu_vm_handle_fault`） |
+| `amdgpu_fence_base` | `amdgpu_fence_ops`（`drivers/gpu/drm/amd/amdgpu/amdgpu_fence.c:amdgpu_fence_ops`）+ `amdgpu_fence_emit`（`drivers/gpu/drm/amd/amdgpu/amdgpu_fence.c:amdgpu_fence_emit`） |
+| ring 在 VRAM | ring 在 **GTT**（`drivers/gpu/drm/amd/amdgpu/amdgpu_ring.c:amdgpu_ring_init`） |
+| doorbell 是独立计数器 | doorbell 里放的是**写指针**（`drivers/gpu/drm/amd/amdgpu/gfx_v12_0.c:gfx_v12_0_ring_set_wptr_gfx`） |
+| `amdgpu_sched.c` 里有 run_job 实现 | `drivers/gpu/drm/amd/amdgpu/amdgpu_sched.c:amdgpu_sched_ioctl` 只剩优先级覆盖 ioctl；`run_job` 仍是 `amdgpu_job_run`（位置同上） |
 | Xid 错误码表在 `amdgpu_kms.c` | 主线**没有** Xid 表；对应机制是 RAS（`amdgpu_ras.h`） |
 | `/sys/kernel/debug/dri/0/amdgpu_sched_*`、`amdgpu_pm_*` | 主线**没有**；实际有 `amdgpu_fence_info` / `amdgpu_sa_info` / `amdgpu_gem_info` / `amdgpu_vm_info` 等 |
 
@@ -1796,7 +1796,7 @@ perf trace -e amdgpu:amdgpu_cs_ioctl,amdgpu:amdgpu_sched_run_job -a
 「内核构造命令包」这个前提整个消失了——现在内核是搬运工加门卫。
 
 认三个新东西就不会迷路：`amdgpu_cs_chunk`（内核侧的 chunk 表示，
-`drivers/gpu/drm/amd/amdgpu/amdgpu_cs.h:37`）、`drm_sched_job_arm`、
+`drivers/gpu/drm/amd/amdgpu/amdgpu_cs.h:amdgpu_cs_chunk`）、`drm_sched_job_arm`、
 `amdgpu_fence_process`。
 
 ## G4.13 动手
@@ -1861,7 +1861,7 @@ cat /sys/class/kfd/kfd/topology/nodes/*/properties | head -30
 | 提交 ioctl 直接返回错误 | `amdgpu_cs_ioctl` 的返回码路径；`dmesg` 里 `amdgpu_cs` 关键字 |
 | 提交成功但 GPU 不动 | `amdgpu_fence_info` 的 `Last emitted` vs `Last signaled`；`amdgpu_sched_run_job` tracepoint 有没有出现 |
 | 偶发 GPU page fault | `dmesg` 的 page fault 段，按 `debugging.rst` 解释 `PERMISSION_FAULTS` 位 |
-| "writing more dwords to the ring" | 用户态给的命令超出内核预算，看 `amdgpu_cs_ib_packet_size_max_dw`（`amdgpu_cs.c:53`） |
+| "writing more dwords to the ring" | 用户态给的命令超出内核预算，看 `amdgpu_cs_ib_packet_size_max_dw`（`amdgpu_cs.c:amdgpu_cs_ib_packet_size_max_dw`） |
 | 卡死 / 需要复位 | `amdgpu_gpu_recover` debugfs；`dmesg` 里的 "GPU reset" 和 RAS 事件 |
 | 想知道命令长什么样 | `amdgpu:amdgpu_cs` tracepoint |
 
@@ -1870,17 +1870,17 @@ cat /sys/class/kfd/kfd/topology/nodes/*/properties | head -30
 这一章的核心是四句话：
 
 1. **一次提交 = 一次 ioctl + 内核内两趟遍历。** `amdgpu_cs_ioctl`
-   （`amdgpu_cs.c:1443`）先 `amdgpu_cs_pass1`（`:185`）拷 chunk、校验、算 gang 结构，
-   再 `amdgpu_cs_pass2`（`:639`）做语义处理。分两趟是为了「结构先于内容」和
+   （`amdgpu_cs.c:amdgpu_cs_pass1`）先 `amdgpu_cs_pass1`拷 chunk、校验、算 gang 结构，
+   再 `amdgpu_cs_pass2`做语义处理。分两趟是为了「结构先于内容」和
    「校验与副作用分离」，不是两次系统调用。
 2. **ring 是 GTT 里的一块内存，双指针，一次 doorbell。** `wptr` CPU 写、`rptr` GPU 写；
-   doorbell 里放的是**写指针**（`drivers/gpu/drm/amd/amdgpu/gfx_v12_0.c:4467` 的 `WDOORBELL64(..., ring->wptr)`）。
+   doorbell 里放的是**写指针**（`drivers/gpu/drm/amd/amdgpu/gfx_v12_0.c:gfx_v12_0_ring_set_wptr_gfx` 的 `WDOORBELL64(..., ring->wptr)`）。
    所有命令写完、`mb()` 屏障、敲一次门。
 3. **命令包是用户态生成的，地址是虚拟地址。** 内核只写 `PACKET3_INDIRECT_BUFFER`
    和 `PACKET3_RELEASE_MEM`；shader 地址由 Mesa 写进 IB；GPU 页表负责把虚拟地址
    翻译成物理地址（接上一篇）。
 4. **完成通知有三层，别混。** 硬件层：`PACKET3_RELEASE_MEM` 把序号写进内存；
-   驱动层：`amdgpu_fence_process` → `dma_fence_signal`（`amdgpu_fence.c:243`）；
+   驱动层：`amdgpu_fence_process` → `dma_fence_signal`（`amdgpu_fence.c:dma_fence_signal`）；
    用户态层：`dma_fence_wait` / `poll(sync_file)`。
 
 ## G4.15 下一章

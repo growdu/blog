@@ -21,7 +21,7 @@ description: "为能读懂本文: - 看完 postgresql-reorder-buffer-code-analys
 
 > 本文是 [reorderbuffer.c 源码深度解析](../postgresql-reorder-buffer-code-analysis/index.md) 的**姊妹篇**:前者讲架构/生命周期/数据结构骨架,本文按 **reorderbuffer.c 出现的所有 95 个函数** 逐个讲透。每个函数都带 **文件:行号 / 原型 / 完整代码 / 逐行解释 / 调用方 / 边界情况**。
 >
-> 源码全部基于 PostgreSQL 18 仓库 `~/cwork/postgresql/src/backend/replication/logical/reorderbuffer.c`(5615 行)。配套头文件:
+> 源码全部基于 PostgreSQL 18 仓库 `src/backend/replication/logical/reorderbuffer.c`(5615 行)。配套头文件:
 > - `reorderbuffer.h`(API 与数据结构定义)
 > - `decode.c`(把 WAL 记录喂入 reorder buffer 的入口)
 > - `snapbuild.c`(给 reorder buffer 提供 base_snapshot)
@@ -37,141 +37,141 @@ description: "为能读懂本文: - 看完 postgresql-reorder-buffer-code-analys
 3. 按生命周期归纳的函数执行序列
 
 ### 第一组:生命周期与内存池(12 个)
-4. ReorderBufferAllocate (reorderbuffer.c:324)
-5. ReorderBufferFree (reorderbuffer.c:416)
-6. ReorderBufferAllocTXN (reorderbuffer.c:434)
-7. ReorderBufferFreeTXN (reorderbuffer.c:458)
-8. ReorderBufferAllocChange (reorderbuffer.c:506)
-9. ReorderBufferFreeChange (reorderbuffer.c:521)
-10. ReorderBufferAllocTupleBuf (reorderbuffer.c:591)
-11. ReorderBufferFreeTupleBuf (reorderbuffer.c:609)
-12. ReorderBufferAllocRelids (reorderbuffer.c:624)
-13. ReorderBufferFreeRelids (reorderbuffer.c:640)
+4. ReorderBufferAllocate (`reorderbuffer.c:ReorderBufferAllocate`)
+5. ReorderBufferFree (`reorderbuffer.c:ReorderBufferFree`)
+6. ReorderBufferAllocTXN (`reorderbuffer.c:ReorderBufferAllocTXN`)
+7. ReorderBufferFreeTXN (`reorderbuffer.c:ReorderBufferFreeTXN`)
+8. ReorderBufferAllocChange (`reorderbuffer.c:ReorderBufferAllocChange`)
+9. ReorderBufferFreeChange (`reorderbuffer.c:ReorderBufferFreeChange`)
+10. ReorderBufferAllocTupleBuf (`reorderbuffer.c:ReorderBufferAllocTupleBuf`)
+11. ReorderBufferFreeTupleBuf (`reorderbuffer.c:ReorderBufferFreeTupleBuf`)
+12. ReorderBufferAllocRelids (`reorderbuffer.c:ReorderBufferAllocRelids`)
+13. ReorderBufferFreeRelids (`reorderbuffer.c:ReorderBufferFreeRelids`)
 
 ### 第二组:TXN 查找与变更入队(8 个)
-14. ReorderBufferTXNByXid (reorderbuffer.c:652)
-15. ReorderBufferQueueChange (reorderbuffer.c:809)
-16. ReorderBufferQueueMessage (reorderbuffer.c:872)
-17. ReorderBufferProcessPartialChange (reorderbuffer.c:740)
-18. AssertTXNLsnOrder (reorderbuffer.c:941)
-19. AssertChangeLsnOrder (reorderbuffer.c:1012)
-20. ReorderBufferGetOldestTXN (reorderbuffer.c:1043)
-21. ReorderBufferGetOldestXmin (reorderbuffer.c:1071)
-22. ReorderBufferSetRestartPoint (reorderbuffer.c:1086)
+14. ReorderBufferTXNByXid (`reorderbuffer.c:ReorderBufferTXNByXid`)
+15. ReorderBufferQueueChange (`reorderbuffer.c:ReorderBufferQueueChange`)
+16. ReorderBufferQueueMessage (`reorderbuffer.c:ReorderBufferQueueMessage`)
+17. ReorderBufferProcessPartialChange (`reorderbuffer.c:ReorderBufferProcessPartialChange`)
+18. AssertTXNLsnOrder (`reorderbuffer.c:AssertTXNLsnOrder`)
+19. AssertChangeLsnOrder (`reorderbuffer.c:AssertChangeLsnOrder`)
+20. ReorderBufferGetOldestTXN (`reorderbuffer.c:ReorderBufferGetOldestTXN`)
+21. ReorderBufferGetOldestXmin (`reorderbuffer.c:ReorderBufferGetOldestXmin`)
+22. ReorderBufferSetRestartPoint (`reorderbuffer.c:ReorderBufferSetRestartPoint`)
 
 ### 第三组:子事务绑定(3 个)
-23. ReorderBufferAssignChild (reorderbuffer.c:1098)
-24. ReorderBufferTransferSnapToParent (reorderbuffer.c:1164)
-25. ReorderBufferCommitChild (reorderbuffer.c:1218)
+23. ReorderBufferAssignChild (`reorderbuffer.c:ReorderBufferAssignChild`)
+24. ReorderBufferTransferSnapToParent (`reorderbuffer.c:ReorderBufferTransferSnapToParent`)
+25. ReorderBufferCommitChild (`reorderbuffer.c:ReorderBufferCommitChild`)
 
 ### 第四组:多事务 K-Way 迭代(4 个)
-26. ReorderBufferIterCompare (reorderbuffer.c:1260)
-27. ReorderBufferIterTXNInit (reorderbuffer.c:1283)
-28. ReorderBufferIterTXNNext (reorderbuffer.c:1411)
-29. ReorderBufferIterTXNFinish (reorderbuffer.c:1503)
+26. ReorderBufferIterCompare (`reorderbuffer.c:ReorderBufferIterCompare`)
+27. ReorderBufferIterTXNInit (`reorderbuffer.c:ReorderBufferIterTXNInit`)
+28. ReorderBufferIterTXNNext (`reorderbuffer.c:ReorderBufferIterTXNNext`)
+29. ReorderBufferIterTXNFinish (`reorderbuffer.c:ReorderBufferIterTXNFinish`)
 
 ### 第五组:Cleanup / Truncate / Forget(6 个)
-30. ReorderBufferCleanupTXN (reorderbuffer.c:1534)
-31. ReorderBufferTruncateTXN (reorderbuffer.c:1655)
-32. ReorderBufferCheckAndTruncateAbortedTXN (reorderbuffer.c:1773)
-33. ReorderBufferBuildTupleCidHash (reorderbuffer.c:1835)
-34. ReorderBufferForget (reorderbuffer.c:3170)
-35. ReorderBufferInvalidate (reorderbuffer.c:3212)
+30. ReorderBufferCleanupTXN (`reorderbuffer.c:ReorderBufferCleanupTXN`)
+31. ReorderBufferTruncateTXN (`reorderbuffer.c:ReorderBufferTruncateTXN`)
+32. ReorderBufferCheckAndTruncateAbortedTXN (`reorderbuffer.c:ReorderBufferCheckAndTruncateAbortedTXN`)
+33. ReorderBufferBuildTupleCidHash (`reorderbuffer.c:ReorderBufferBuildTupleCidHash`)
+34. ReorderBufferForget (`reorderbuffer.c:ReorderBufferForget`)
+35. ReorderBufferInvalidate (`reorderbuffer.c:ReorderBufferInvalidate`)
 
 ### 第六组:Snapshot / 命令 ID / combo CID(6 个)
-36. ReorderBufferCopySnap (reorderbuffer.c:1908)
-37. ReorderBufferFreeSnap (reorderbuffer.c:1967)
-38. ReorderBufferAddNewTupleCids (reorderbuffer.c:3440)
-39. ReorderBufferAddNewCommandId (reorderbuffer.c:3341)
-40. ResolveCminCmaxDuringDecoding (reorderbuffer.c:5527)
-41. UpdateLogicalMappings (reorderbuffer.c:5449)
+36. ReorderBufferCopySnap (`reorderbuffer.c:ReorderBufferCopySnap`)
+37. ReorderBufferFreeSnap (`reorderbuffer.c:ReorderBufferFreeSnap`)
+38. ReorderBufferAddNewTupleCids (`reorderbuffer.c:ReorderBufferAddNewTupleCids`)
+39. ReorderBufferAddNewCommandId (`reorderbuffer.c:ReorderBufferAddNewCommandId`)
+40. ResolveCminCmaxDuringDecoding (`reorderbuffer.c:ResolveCminCmaxDuringDecoding`)
+41. UpdateLogicalMappings (`reorderbuffer.c:DisplayMapping`)
 
 ### 第七组:Invalidation 队列链(7 个)
-42. ReorderBufferQueueInvalidations (reorderbuffer.c:3467)
-43. ReorderBufferAccumulateInvalidations (reorderbuffer.c:3490)
-44. ReorderBufferAddInvalidations (reorderbuffer.c:3528)
-45. ReorderBufferAddDistributedInvalidations (reorderbuffer.c:3569)
-46. ReorderBufferExecuteInvalidations (reorderbuffer.c:3627)
-47. ReorderBufferImmediateInvalidation (reorderbuffer.c:3243)
-48. ReorderBufferGetInvalidations (reorderbuffer.c:5601)
+42. ReorderBufferQueueInvalidations (`reorderbuffer.c:ReorderBufferQueueInvalidations`)
+43. ReorderBufferAccumulateInvalidations (`reorderbuffer.c`)
+44. ReorderBufferAddInvalidations (`reorderbuffer.c:ReorderBufferAddInvalidations`)
+45. ReorderBufferAddDistributedInvalidations (`reorderbuffer.c`)
+46. ReorderBufferExecuteInvalidations (`reorderbuffer.c:ReorderBufferExecuteInvalidations`)
+47. ReorderBufferImmediateInvalidation (`reorderbuffer.c`)
+48. ReorderBufferGetInvalidations (`reorderbuffer.c:ReorderBufferGetInvalidations`)
 
 ### 第八组:Catalog 改动标记(3 个)
-49. ReorderBufferXidSetCatalogChanges (reorderbuffer.c:3639)
-50. ReorderBufferGetCatalogChangesXacts (reorderbuffer.c:3677)
-51. ReorderBufferXidHasCatalogChanges (reorderbuffer.c:3712)
+49. ReorderBufferXidSetCatalogChanges (`reorderbuffer.c:ReorderBufferXidSetCatalogChanges`)
+50. ReorderBufferGetCatalogChangesXacts (`reorderbuffer.c:ReorderBufferGetCatalogChangesXacts`)
+51. ReorderBufferXidHasCatalogChanges (`reorderbuffer.c:ReorderBufferAddDistributedInvalidations`)
 
 ### 第九组:Snapshot 分发与 base snapshot 设置(4 个)
-52. ReorderBufferAddSnapshot (reorderbuffer.c:3292)
-53. ReorderBufferSetBaseSnapshot (reorderbuffer.c:3310)
-54. ReorderBufferXidHasBaseSnapshot (reorderbuffer.c:3729)
-55. ReorderBufferProcessXid (reorderbuffer.c:3279)
+52. ReorderBufferAddSnapshot (`reorderbuffer.c:ReorderBufferAddSnapshot`)
+53. ReorderBufferSetBaseSnapshot (`reorderbuffer.c:ReorderBufferSetBaseSnapshot`)
+54. ReorderBufferXidHasBaseSnapshot (`reorderbuffer.c:ReorderBufferXidHasBaseSnapshot`)
+55. ReorderBufferProcessXid (`reorderbuffer.c:ReorderBufferProcessXid`)
 
 ### 第十组:内存压力 / Spill 准备(2 个)
-56. ReorderBufferSerializeReserve (reorderbuffer.c:3759)
-57. ReorderBufferTXNSizeCompare (reorderbuffer.c:3776)
+56. ReorderBufferSerializeReserve (`reorderbuffer.c:ReorderBufferSerializeReserve`)
+57. ReorderBufferTXNSizeCompare (`reorderbuffer.c:ReorderBufferTXNSizeCompare`)
 
 ### 第十一组:内存压力检测与执行(3 个)
-58. ReorderBufferLargestTXN (reorderbuffer.c:3792)
-59. ReorderBufferLargestStreamableTopTXN (reorderbuffer.c:3833)
-60. ReorderBufferCheckMemoryLimit (reorderbuffer.c:3883)
+58. ReorderBufferLargestTXN (`reorderbuffer.c:ReorderBufferLargestTXN`)
+59. ReorderBufferLargestStreamableTopTXN (`reorderbuffer.c:ReorderBufferLargestStreamableTopTXN`)
+60. ReorderBufferCheckMemoryLimit (`reorderbuffer.c:ReorderBufferCheckMemoryLimit`)
 
 ### 第十二组:Spill-to-Disk(2 个)
-61. ReorderBufferSerializeTXN (reorderbuffer.c:3963)
-62. ReorderBufferSerializeChange (reorderbuffer.c:4058)
+61. ReorderBufferSerializeTXN (`reorderbuffer.c`)
+62. ReorderBufferSerializeChange (`reorderbuffer.c:ReorderBufferSerializeChange`)
 
 ### 第十三组:启动恢复 / 文件路径(2 个)
-63. StartupReorderBuffer (reorderbuffer.c:4907)
-64. ReorderBufferSerializedPath (reorderbuffer.c:4889)
+63. StartupReorderBuffer (`reorderbuffer.c:StartupReorderBuffer`)
+64. ReorderBufferSerializedPath (`reorderbuffer.c:ReorderBufferSerializedPath`)
 
 ### 第十四组:Spill 文件恢复 / 清理(4 个)
-65. ReorderBufferRestoreChanges (reorderbuffer.c:4510)
-66. ReorderBufferRestoreChange (reorderbuffer.c:4653)
-67. ReorderBufferRestoreCleanup (reorderbuffer.c:4820)
-68. ReorderBufferCleanupSerializedTXNs (reorderbuffer.c:4850)
+65. ReorderBufferRestoreChanges (`reorderbuffer.c:ReorderBufferRestoreChanges`)
+66. ReorderBufferRestoreChange (`ReorderBufferRestoreChanges()`)
+67. ReorderBufferRestoreCleanup (`reorderbuffer.c:ReorderBufferRestoreCleanup`)
+68. ReorderBufferCleanupSerializedTXNs (`reorderbuffer.c:ReorderBufferCleanupSerializedTXNs`)
 
 ### 第十五组:Streaming - 检查与使能(2 个)
-69. ReorderBufferCanStream (reorderbuffer.c:4273)
-70. ReorderBufferCanStartStreaming (reorderbuffer.c:4282)
+69. ReorderBufferCanStream (`reorderbuffer.c:ReorderBufferCanStream`)
+70. ReorderBufferCanStartStreaming (`reorderbuffer.c:ReorderBufferCanStartStreaming`)
 
 ### 第十六组:Streaming - Apply 端原语(4 个)
-71. ReorderBufferApplyChange (reorderbuffer.c:2071)
-72. ReorderBufferApplyTruncate (reorderbuffer.c:2085)
-73. ReorderBufferApplyMessage (reorderbuffer.c:2099)
-74. ReorderBufferSaveTXNSnapshot (reorderbuffer.c:2119)
+71. ReorderBufferApplyChange (`reorderbuffer.c:ReorderBufferApplyChange`)
+72. ReorderBufferApplyTruncate (`reorderbuffer.c:ReorderBufferApplyTruncate`)
+73. ReorderBufferApplyMessage (`reorderbuffer.c:ReorderBufferApplyMessage`)
+74. ReorderBufferSaveTXNSnapshot (`reorderbuffer.c:ReorderBufferSaveTXNSnapshot`)
 
 ### 第十七组:Streaming - 流程控制(4 个)
-75. ReorderBufferMaybeMarkTXNStreamed (reorderbuffer.c:2137)
-76. ReorderBufferResetTXN (reorderbuffer.c:2164)
-77. ReorderBufferStreamCommit (reorderbuffer.c:1982)
-78. ReorderBufferStreamTXN (reorderbuffer.c:4308)
+75. ReorderBufferMaybeMarkTXNStreamed (`reorderbuffer.c:ReorderBufferMaybeMarkTXNStreamed`)
+76. ReorderBufferResetTXN (`reorderbuffer.c:ReorderBufferResetTXN`)
+77. ReorderBufferStreamCommit (`reorderbuffer.c:ReorderBufferStreamCommit`)
+78. ReorderBufferStreamTXN (`reorderbuffer.c:ReorderBufferStreamTXN`)
 
 ### 第十八组:Streaming - 主入口(2 个)
-79. SetupCheckXidLive (reorderbuffer.c:2048)
-80. ReorderBufferProcessTXN (reorderbuffer.c:2210)
-81. ReorderBufferReplay (reorderbuffer.c:2813)
+79. SetupCheckXidLive (`reorderbuffer.c:SetupCheckXidLive`)
+80. ReorderBufferProcessTXN (`reorderbuffer.c:ReorderBufferProcessTXN`)
+81. ReorderBufferReplay (`reorderbuffer.c:ReorderBufferReplay`)
 
 ### 第十九组:Commit / Abort / Prepare(7 个)
-82. ReorderBufferCommit (reorderbuffer.c:2874)
-83. ReorderBufferRememberPrepareInfo (reorderbuffer.c:2897)
-84. ReorderBufferSkipPrepare (reorderbuffer.c:2929)
-85. ReorderBufferPrepare (reorderbuffer.c:2950)
-86. ReorderBufferFinishPrepared (reorderbuffer.c:2991)
-87. ReorderBufferAbort (reorderbuffer.c:3077)
-88. ReorderBufferAbortOld (reorderbuffer.c:3123)
+82. ReorderBufferCommit (`reorderbuffer.c:ReorderBufferCommit`)
+83. ReorderBufferRememberPrepareInfo (`reorderbuffer.c:ReorderBufferRememberPrepareInfo`)
+84. ReorderBufferSkipPrepare (`reorderbuffer.c:ReorderBufferSkipPrepare`)
+85. ReorderBufferPrepare (`reorderbuffer.c:ReorderBufferPrepare`)
+86. ReorderBufferFinishPrepared (`ReorderBufferPrepare()`)
+87. ReorderBufferAbort (`reorderbuffer.c:ReorderBufferAbort`)
+88. ReorderBufferAbortOld (`reorderbuffer.c:ReorderBufferAbortOld`)
 
 ### 第二十组:TOAST 重组装(4 个)
-89. ReorderBufferToastInitHash (reorderbuffer.c:4941)
-90. ReorderBufferToastAppendChunk (reorderbuffer.c:4961)
-91. ReorderBufferToastReplace (reorderbuffer.c:5044)
-92. ReorderBufferToastReset (reorderbuffer.c:5235)
+89. ReorderBufferToastInitHash (`reorderbuffer.c:ReorderBufferToastInitHash`)
+90. ReorderBufferToastAppendChunk (`reorderbuffer.c:ReorderBufferRestoreCleanup`)
+91. ReorderBufferToastReplace (`reorderbuffer.c:ReorderBufferToastReplace`)
+92. ReorderBufferToastReset (`ReorderBufferToastReplace()`)
 
 ### 第二十一组:Catalog 映射 / 工具(5 个)
-93. ApplyLogicalMappingFile (reorderbuffer.c:5334)
-94. DisplayMapping (reorderbuffer.c:5306)
-95. TransactionIdInArray (reorderbuffer.c:5426)
-96. file_sort_by_lsn (reorderbuffer.c:5436)
-97. ReorderBufferChangeSize (reorderbuffer.c:4425)
-98. ReorderBufferChangeMemoryUpdate (reorderbuffer.c:3369)
+93. ApplyLogicalMappingFile (`reorderbuffer.c:ApplyLogicalMappingFile`)
+94. DisplayMapping (`reorderbuffer.c:DisplayMapping`)
+95. TransactionIdInArray (`reorderbuffer.c`)
+96. file_sort_by_lsn (`reorderbuffer.c:RewriteMappingFile`)
+97. ReorderBufferChangeSize (`reorderbuffer.c:ReorderBufferCanStartStreaming`)
+98. ReorderBufferChangeMemoryUpdate (`reorderbuffer.c`)
 
 ### 附录
 99. 函数 → 文件:行号 完整速查表
@@ -289,7 +289,7 @@ flowchart LR
 下面这张表厘清 reorder buffer 内部方法在不同阶段被调用的频次,便于检索。
 
 | 阶段 | 主要调用方 | 关键函数 |
-|---|---|---|
+| --- | --- | --- |
 | 启动 | `StartupDecodingContext` | `ReorderBufferAllocate`, `ReorderBufferCleanupSerializedTXNs` |
 | WAL 解码 | `DecodeHeap*` / `DecodeXactOp` 等 | `ReorderBufferQueueChange`, `ReorderBufferQueueMessage`, `ReorderBufferTXNByXid`, `ReorderBufferAddSnapshot`, `ReorderBufferSetBaseSnapshot`, `ReorderBufferAddNewTupleCids`, `ReorderBufferAddNewCommandId`, `ReorderBufferAssignChild`, `ReorderBufferXidSetCatalogChanges`, `ReorderBufferQueueInvalidations`, `ReorderBufferAccumulateInvalidations` |
 | Commit | `SnapBuildCommitTxn` → `ReorderBufferCommit` | `ReorderBufferCommit`, `ReorderBufferProcessTXN`, `ReorderBufferIterTXNInit`, `ReorderBufferIterTXNNext`, `ReorderBufferReplay`, `ReorderBufferIterTXNFinish`, `ReorderBufferTruncateTXN`, `ReorderBufferCleanupTXN` |
@@ -305,9 +305,9 @@ flowchart LR
 
 ---
 
-## 四、`ReorderBufferAllocate`(reorderbuffer.c:324-413)
+## 四、`ReorderBufferAllocate`(`reorderbuffer.c:ReorderBufferAllocate`)
 
-**位置** `reorderbuffer.c:324`  
+**位置** `reorderbuffer.c:ReorderBufferAllocate`  
 **签名** `ReorderBuffer *ReorderBufferAllocate(void)`  
 **作用** 创建并初始化一个 `ReorderBuffer` 句柄,把所有辅助内存池/hash/pairingheap 都建好
 
@@ -393,9 +393,9 @@ ReorderBufferAllocate(void)
 - 同一个 `ReorderBuffer` 一次栈生命周期内不要 `Assert(MyReplicationSlot)` 失败
 - 任何 `by_txn_last_xid` 缓存更新后,必须保证 `by_txn_last_txn` 与 `by_txn` 内存里的指向一致
 
-## 五、`ReorderBufferFree`(reorderbuffer.c:416-431)
+## 五、`ReorderBufferFree`(`reorderbuffer.c:ReorderBufferFree`)
 
-**位置** `reorderbuffer.c:416`  
+**位置** `reorderbuffer.c:ReorderBufferFree`  
 **签名** `void ReorderBufferFree(ReorderBuffer *rb)`  
 **作用** 释放 reorder buffer 所有内存池 + 磁盘 spill 文件清理。
 
@@ -428,9 +428,9 @@ ReorderBufferFree(ReorderBuffer *rb)
 - 如果之前已 spill 但 output plugin 还没消费,在 `MemoryContextDelete` 之前应当先 `ReorderBufferRestoreChanges + ReorderBufferIterTXN*` 把残留 change 消费完
 - `MyReplicationSlot` 在 Free 时必须仍是同一个 slot;否则会误删文件
 
-## 六、`ReorderBufferAllocTXN`(reorderbuffer.c:434-456)
+## 六、`ReorderBufferAllocTXN`(`reorderbuffer.c:ReorderBufferAllocTXN`)
 
-**位置** `reorderbuffer.c:434`  
+**位置** `reorderbuffer.c:ReorderBufferAllocTXN`  
 **签名** `static ReorderBufferTXN *ReorderBufferAllocTXN(ReorderBuffer *rb)`
 
 ```c
@@ -466,9 +466,9 @@ ReorderBufferAllocTXN(ReorderBuffer *rb)
 
 仅 `ReorderBufferTXNByXid` 中 HASH_ENTER 的分支
 
-## 七、`ReorderBufferFreeTXN`(reorderbuffer.c:458-503)
+## 七、`ReorderBufferFreeTXN`(`reorderbuffer.c:ReorderBufferFreeTXN`)
 
-**位置** `reorderbuffer.c:458`  
+**位置** `reorderbuffer.c:ReorderBufferFreeTXN`  
 **签名** `static void ReorderBufferFreeTXN(ReorderBuffer *rb, ReorderBufferTXN *txn)`
 
 ```c
@@ -503,7 +503,7 @@ ReorderBufferFreeTXN(ReorderBuffer *rb, ReorderBufferTXN *txn)
 
 `ReorderBufferCleanupTXN` 和 `ReorderBufferRestoreCleanup`
 
-## 八、`ReorderBufferAllocChange`(reorderbuffer.c:506-519)
+## 八、`ReorderBufferAllocChange`(`reorderbuffer.c:ReorderBufferAllocChange`)
 
 `ReorderBufferChange *ReorderBufferAllocChange(ReorderBuffer *rb)`
 
@@ -521,7 +521,7 @@ ReorderBufferAllocChange(ReorderBuffer *rb)
 
 固定大小 Slab,返回的对象头部零。`data` union 在调用方赋值。
 
-## 九、`ReorderBufferFreeChange`(reorderbuffer.c:521-589)
+## 九、`ReorderBufferFreeChange`(`reorderbuffer.c:ReorderBufferFreeChange`)
 
 `void ReorderBufferFreeChange(ReorderBuffer *rb, ReorderBufferChange *change, bool upd_mem)`
 
@@ -573,7 +573,7 @@ pfree(change);
 
 `ReorderBufferQueueChange`(早就 abort 时跳过)、`ReorderBufferRestoreChange`、`ReorderBufferIterTXNFinish` 等
 
-## 十、`ReorderBufferAllocTupleBuf`(reorderbuffer.c:591-607)
+## 十、`ReorderBufferAllocTupleBuf`(`reorderbuffer.c:ReorderBufferAllocTupleBuf`)
 
 `HeapTuple ReorderBufferAllocTupleBuf(ReorderBuffer *rb, Size tuple_len)`
 
@@ -593,25 +593,25 @@ ReorderBufferAllocTupleBuf(ReorderBuffer *rb, Size tuple_len)
 - 分配完留 `HEAPTUPLESIZE` 给 HeapTupleData 本身,后接 `alloc_len` 给 tuple payload
 - Generation context 减小 fragment。decoded tuple 数据**必须走 `tup_context`**;否则可能被 spill 后误判 block size
 
-## 十一、`ReorderBufferFreeTupleBuf`(reorderbuffer.c:609-622)
+## 十一、`ReorderBufferFreeTupleBuf`(`reorderbuffer.c:ReorderBufferFreeTupleBuf`)
 
 `void ReorderBufferFreeTupleBuf(HeapTuple tuple)` —— 直接 `pfree`
 
-## 十二、`ReorderBufferAllocRelids`(reorderbuffer.c:624-638)
+## 十二、`ReorderBufferAllocRelids`(`reorderbuffer.c:ReorderBufferAllocRelids`)
 
 `Oid *ReorderBufferAllocRelids(ReorderBuffer *rb, int nrelids)`
 
 注意:在 *rb->context* 上分配(AllocSet),**不**在 Slab/Generation 上,因为 TRUNCATE 的 relid 数组大小可变。
 
-## 十三、`ReorderBufferFreeRelids`(reorderbuffer.c:640-649)
+## 十三、`ReorderBufferFreeRelids`(`reorderbuffer.c:ReorderBufferFreeRelids`)
 
 `void ReorderBufferFreeRelids(ReorderBuffer *rb, Oid *relids)` —— 直接 pfree
 
 
-## 十四、`ReorderBufferTXNByXid`(reorderbuffer.c:652-737)
+## 十四、`ReorderBufferTXNByXid`(`reorderbuffer.c:ReorderBufferTXNByXid`)
 
-**位置** `reorderbuffer.c:652`  
-**签名** `static ReorderBufferTXN *ReorderBufferTXNByXid(ReorderBuffer *rb, TransactionId xid, bool create, bool *is_new, XLogRecPtr lsn, bool create_as_top)`
+**位置** `reorderbuffer.c:ReorderBufferTXNByXid`  
+**签名** `static ReorderBufferTXN *ReorderBufferTXNByXid(ReorderBuffer *rb,TransactionId xid,bool create,bool *is_new,XLogRecPtr lsn,bool create_as_top)`
 
 ```c
 static ReorderBufferTXN *
@@ -706,7 +706,7 @@ create 分支必须给一个有效 LSN。无 LSN 意味着无法排序
 - 若调用方传入 create=false,但 cache 命中后是 NULL,那么 hash_search 是 HASH_FIND;若也确实不在 hash 中,返回 NULL
 - **不变量**:同一 xid 上一次 INSPECT 后立即 INSPECT 第二次,**第二次必走 cache**,不会去 hash
 
-## 十五、`ReorderBufferQueueChange`(reorderbuffer.c:809-869)
+## 十五、`ReorderBufferQueueChange`(`reorderbuffer.c:ReorderBufferQueueChange`)
 
 `void ReorderBufferQueueChange(ReorderBuffer *rb, TransactionId xid, XLogRecPtr lsn, ReorderBufferChange *change, bool toast_insert)`
 
@@ -762,7 +762,7 @@ ReorderBufferQueueChange(ReorderBuffer *rb, TransactionId xid, XLogRecPtr lsn,
 
 `DecodeHeap*` 系列(`DecodeInsert`/`DecodeUpdate`/`DecodeDelete`/...), `DecodeTruncate`, `DecodeStandbyMessage`, 所有 ReorderBufferAdd* 系列
 
-## 十六、`ReorderBufferQueueMessage`(reorderbuffer.c:872-912)
+## 十六、`ReorderBufferQueueMessage`(`reorderbuffer.c:ReorderBufferQueueMessage`)
 
 `void ReorderBufferQueueMessage(ReorderBuffer *rb, TransactionId xid, Snapshot snap, XLogRecPtr lsn, bool transactional, const char *prefix, Size message_size, const char *message)`
 
@@ -820,7 +820,7 @@ if (transactional) {
 
 `DecodeStandbyMessage`(`XLOG_STANDBY_MESSAGE` 路径)
 
-## 十七、`ReorderBufferProcessPartialChange`(reorderbuffer.c:740-808)
+## 十七、`ReorderBufferProcessPartialChange`(`reorderbuffer.c:ReorderBufferProcessPartialChange`)
 
 `static void ReorderBufferProcessPartialChange(ReorderBuffer *rb, ReorderBufferTXN *txn, ReorderBufferChange *change, bool toast_insert)`
 
@@ -866,7 +866,7 @@ ReorderBufferProcessPartialChange(ReorderBuffer *rb, ReorderBufferTXN *txn,
 
 `ReorderBufferQueueChange`(每次 change 入队后)
 
-## 十八、`AssertTXNLsnOrder`(reorderbuffer.c:941-1010)
+## 十八、`AssertTXNLsnOrder`(`reorderbuffer.c:AssertTXNLsnOrder`)
 
 `static void AssertTXNLsnOrder(ReorderBuffer *rb)` —— `#ifdef USE_ASSERT_CHECKING` 内
 
@@ -897,7 +897,7 @@ dlist_foreach(iter, &rb->toplevel_by_lsn)
 
 `ReorderBufferTXNByXid`(CREATE)、`ReorderBufferAssignChild` 末尾、`ReorderBufferGetOldestTXN`/`GetOldestXmin` 头部等
 
-## 十九、`AssertChangeLsnOrder`(reorderbuffer.c:1012-1041)
+## 十九、`AssertChangeLsnOrder`(`reorderbuffer.c:AssertChangeLsnOrder`)
 
 `static void AssertChangeLsnOrder(ReorderBufferTXN *txn)` — 仅在 debug
 
@@ -922,7 +922,7 @@ dlist_foreach(iter, &txn->changes) {
 
 `ReorderBufferIterTXNInit`
 
-## 二十、`ReorderBufferGetOldestTXN`(reorderbuffer.c:1043-1069)
+## 二十、`ReorderBufferGetOldestTXN`(`reorderbuffer.c:ReorderBufferGetOldestTXN`)
 
 `ReorderBufferTXN *ReorderBufferGetOldestTXN(ReorderBuffer *rb)`
 
@@ -937,7 +937,7 @@ dlist_foreach(iter, &txn->changes) {
 
 `SnapBuildProcessRunningXacts`(在 snapbuild 推 xmax 时需要 oldest 时拿)
 
-## 二十一、`ReorderBufferGetOldestXmin`(reorderbuffer.c:1071-1084)
+## 二十一、`ReorderBufferGetOldestXmin`(`reorderbuffer.c:ReorderBufferGetOldestXmin`)
 
 `TransactionId ReorderBufferGetOldestXmin(ReorderBuffer *rb)`
 
@@ -953,7 +953,7 @@ return txn->base_snapshot->xmin;
 
 如果没有 base snapshot,返回 `InvalidTransactionId`,需要 caller 处理。
 
-## 二十二、`ReorderBufferSetRestartPoint`(reorderbuffer.c:1086-1095)
+## 二十二、`ReorderBufferSetRestartPoint`(`reorderbuffer.c:ReorderBufferSetRestartPoint`)
 
 `void ReorderBufferSetRestartPoint(ReorderBuffer *rb, XLogRecPtr ptr)`
 
@@ -965,7 +965,7 @@ return txn->base_snapshot->xmin;
 
 `LogicalDecodingContext`(slot 重启后调)
 
-## 二十三、`ReorderBufferAssignChild`(reorderbuffer.c:1098-1162)
+## 二十三、`ReorderBufferAssignChild`(`reorderbuffer.c:ReorderBufferAssignChild`)
 
 `void ReorderBufferAssignChild(ReorderBuffer *rb, TransactionId xid, TransactionId subxid, XLogRecPtr lsn)`
 
@@ -1026,7 +1026,7 @@ ReorderBufferAssignChild(ReorderBuffer *rb, TransactionId xid,
 - `lsn` 在 `ReorderBufferCommitChild` 调用时传 `InvalidXLogRecPtr`,本身不会再用 —— 因为只是把已有 txn 标 sub-act
 - 如果 subxid 已被 spill to disk,`tuplecid_hash`/`invalidations`等可能来自更早的 spill,AssignChild 不会重新 load;只动 flags 与 toptxn
 
-## 二十四、`ReorderBufferTransferSnapToParent`(reorderbuffer.c:1164-1216)
+## 二十四、`ReorderBufferTransferSnapToParent`(`reorderbuffer.c:ReorderBufferTransferSnapToParent`)
 
 `static void ReorderBufferTransferSnapToParent(ReorderBufferTXN *txn, ReorderBufferTXN *subtxn)`
 
@@ -1041,7 +1041,7 @@ ReorderBufferAssignChild(ReorderBuffer *rb, TransactionId xid,
 
 `dlist_insert_before(&subtxn->base_snapshot_node, &txn->base_snapshot_node)` —— 让父在 dlist 中停在原来 subxid 的位置,保证 `txns_by_base_snapshot_lsn` 仍按 LSN 升序
 
-## 二十五、`ReorderBufferCommitChild`(reorderbuffer.c:1218-1258)
+## 二十五、`ReorderBufferCommitChild`(`reorderbuffer.c:ReorderBufferCommitChild`)
 
 `void ReorderBufferCommitChild(ReorderBuffer *rb, TransactionId xid, TransactionId subxid, XLogRecPtr commit_lsn, XLogRecPtr end_lsn)`
 
@@ -1063,13 +1063,13 @@ ReorderBufferAssignChild(rb, xid, subxid, InvalidXLogRecPtr);
 
 `DecodeXactOp`(处理 XLOG_XACT_COMMIT 时遇到 subxact commit 记录)
 
-## 二十六、`ReorderBufferIterCompare`(reorderbuffer.c:1260-1279)
+## 二十六、`ReorderBufferIterCompare`(`reorderbuffer.c:ReorderBufferIterCompare`)
 
 `static int ReorderBufferIterCompare(Datum a, Datum b, void *arg)`
 
 binaryheap 比较函数。从 `state->entries[i].lsn` 取,返回 1/0/-1 表示 a>b/a==b/a<b。注意返回 **a > b 时返回 1**(binaryheap 取最小堆时该写法让最小值在堆顶)
 
-## 二十七、`ReorderBufferIterTXNInit`(reorderbuffer.c:1283-1410)
+## 二十七、`ReorderBufferIterTXNInit`(`reorderbuffer.c:ReorderBufferIterTXNInit`)
 
 `static void ReorderBufferIterTXNInit(ReorderBuffer *rb, ReorderBufferTXN *txn, ReorderBufferIterTXNState *volatile *iter_state)`
 
@@ -1125,7 +1125,7 @@ for (i = 0; i < state->nr_txns; i++)
 
 `ReorderBufferProcessTXN`(commit 时迭代)
 
-## 二十八、`ReorderBufferIterTXNNext`(reorderbuffer.c:1411-1501)
+## 二十八、`ReorderBufferIterTXNNext`(`reorderbuffer.c:ReorderBufferIterTXNNext`)
 
 `static ReorderBufferChange *ReorderBufferIterTXNNext(ReorderBuffer *rb, ReorderBufferIterTXNState *state)`
 
@@ -1169,7 +1169,7 @@ return state->current_change;
 
 `ReorderBufferProcessTXN` / `ReorderBufferStreamCommit`
 
-## 二十九、`ReorderBufferIterTXNFinish`(reorderbuffer.c:1503-1532)
+## 二十九、`ReorderBufferIterTXNFinish`(`reorderbuffer.c:ReorderBufferIterTXNFinish`)
 
 `static void ReorderBufferIterTXNFinish(ReorderBuffer *rb, ReorderBufferIterTXNState *state)`
 
@@ -1184,7 +1184,7 @@ return state->current_change;
 异常路径上(caller 的 `PG_CATCH` 块)也要调一次,否则 stack memory leak。
 
 
-## 三十、`ReorderBufferCleanupTXN`(reorderbuffer.c:1534-1653)
+## 三十、`ReorderBufferCleanupTXN`(`reorderbuffer.c:ReorderBufferCleanupTXN`)
 
 `static void ReorderBufferCleanupTXN(ReorderBuffer *rb, ReorderBufferTXN *txn)`
 
@@ -1260,7 +1260,7 @@ ReorderBufferCleanupTXN(ReorderBuffer *rb, ReorderBufferTXN *txn)
 
 - 函数的"清干净"程度决定了下一次 lookup 必须重新创建 TXN(cache 也会被这次清掉:`ReorderBufferFreeTXN` 里)
 
-## 三十一、`ReorderBufferTruncateTXN`(reorderbuffer.c:1655-1772)
+## 三十一、`ReorderBufferTruncateTXN`(`reorderbuffer.c:ReorderBufferTruncateTXN`)
 
 `static void ReorderBufferTruncateTXN(ReorderBuffer *rb, ReorderBufferTXN *txn, bool txn_prepared)`
 
@@ -1313,7 +1313,7 @@ ReorderBufferTruncateTXN(ReorderBuffer *rb, ReorderBufferTXN *txn, bool txn_prep
 
 `ReorderBufferCleanupTXN` 替代路径(被 `ReorderBufferCommit` / `ReorderBufferAbort` 之内联)
 
-## 三十二、`ReorderBufferCheckAndTruncateAbortedTXN`(reorderbuffer.c:1773-1833)
+## 三十二、`ReorderBufferCheckAndTruncateAbortedTXN`(`reorderbuffer.c:ReorderBufferCheckAndTruncateAbortedTXN`)
 
 `static bool ReorderBufferCheckAndTruncateAbortedTXN(ReorderBuffer *rb, ReorderBufferTXN *txn)`
 
@@ -1323,7 +1323,7 @@ ReorderBufferTruncateTXN(ReorderBuffer *rb, ReorderBufferTXN *txn, bool txn_prep
 
 与 `ReorderBufferTruncateTXN` 的关键区别:本函数在 **`ReorderBufferCleanupTXN` 之后调用**,而 `TruncateTXN` 自身是一个独立函数。
 
-## 三十三、`ReorderBufferBuildTupleCidHash`(reorderbuffer.c:1835-1906)
+## 三十三、`ReorderBufferBuildTupleCidHash`(`reorderbuffer.c:ReorderBufferBuildTupleCidHash`)
 
 ```c
 txn->tuplecid_hash = tuplecids_hashinit(rb->context);
@@ -1344,7 +1344,7 @@ dlist_foreach(iter, &txn->tuplecids)
 - **purpose**:当一个 TXN 之前没建 tuplecid_hash,但又收到了 dlist 形式的 tuplecid(从 spill/恢复时反序列化),它们必须迁到 hash 结构
 - 由 `ReorderBufferRestoreChanges` 路径调用
 
-## 三十四、`ReorderBufferForget`(reorderbuffer.c:3170-3210)
+## 三十四、`ReorderBufferForget`(`reorderbuffer.c:ReorderBufferForget`)
 
 `void ReorderBufferForget(ReorderBuffer *rb, TransactionId xid, XLogRecPtr lsn)`
 
@@ -1356,7 +1356,7 @@ dlist_foreach(iter, &txn->tuplecids)
 
 `DecodeXactOp` 处理 `XLOG_XACT_FORGET` / `XLOG_XACT_FORGET_PREPARED`
 
-## 三十五、`ReorderBufferInvalidate`(reorderbuffer.c:3212-3241)
+## 三十五、`ReorderBufferInvalidate`(`reorderbuffer.c:ReorderBufferInvalidate`)
 
 `void ReorderBufferInvalidate(ReorderBuffer *rb, TransactionId xid, XLogRecPtr lsn)`
 
@@ -1368,7 +1368,7 @@ dlist_foreach(iter, &txn->tuplecids)
 
 ---
 
-## 三十六、`ReorderBufferCopySnap`(reorderbuffer.c:1908-1966)
+## 三十六、`ReorderBufferCopySnap`(`reorderbuffer.c:ReorderBufferCopySnap`)
 
 `static Snapshot ReorderBufferCopySnap(ReorderBuffer *rb, Snapshot orig_snap, ReorderBufferTXN *txn, CommandId cid)`
 
@@ -1414,11 +1414,11 @@ return snap;
 
 见 [`postgresql-logical-replication-catalog-visibility`](../postgresql-logical-replication-catalog-visibility/index.md) §九
 
-## 三十七、`ReorderBufferFreeSnap`(reorderbuffer.c:1967-1980)
+## 三十七、`ReorderBufferFreeSnap`(`reorderbuffer.c:ReorderBufferFreeSnap`)
 
 `static void ReorderBufferFreeSnap(ReorderBuffer *rb, Snapshot snap)` —— pfree
 
-## 三十八、`ReorderBufferAddNewTupleCids`(reorderbuffer.c:3440-3465)
+## 三十八、`ReorderBufferAddNewTupleCids`(`reorderbuffer.c:ReorderBufferAddNewTupleCids`)
 
 `void ReorderBufferAddNewTupleCids(ReorderBuffer *rb, TransactionId top_xid, XLogRecPtr lsn, RelFileLocator locator, ItemPointerData tid, CommandId cmin, CommandId cmax, CommandId combocid)`
 
@@ -1455,7 +1455,7 @@ if (!found) txn->tuplecid_nkeys++;
 
 `postgresql-logical-replication-catalog-visibility/index.md` §五
 
-## 三十九、`ReorderBufferAddNewCommandId`(reorderbuffer.c:3341-3366)
+## 三十九、`ReorderBufferAddNewCommandId`(`reorderbuffer.c:ReorderBufferAddNewCommandId`)
 
 `void ReorderBufferAddNewCommandId(ReorderBuffer *rb, TransactionId xid, XLogRecPtr lsn, CommandId cid)`
 
@@ -1473,7 +1473,7 @@ ReorderBufferQueueChange(rb, xid, lsn, change, false);
 
 `SnapBuildProcessNewCid`
 
-## 四十、`ResolveCminCmaxDuringDecoding`(reorderbuffer.c:5527-5604)
+## 四十、`ResolveCminCmaxDuringDecoding`(`reorderbuffer.c:ResolveCminCmaxDuringDecoding`)
 
 `bool ResolveCminCmaxDuringDecoding(HTAB *tuplecid_data, Snapshot snapshot, HeapTuple htup, Buffer buffer, CommandId *cmin, CommandId *cmax)`
 
@@ -1489,7 +1489,7 @@ ReorderBufferQueueChange(rb, xid, lsn, change, false);
 
 `postgresql-logical-replication-catalog-visibility/index.md` §五.5
 
-## 四十一、`UpdateLogicalMappings`(reorderbuffer.c:5449-5525)
+## 四十一、`UpdateLogicalMappings`(`reorderbuffer.c:UpdateLogicalMappings`)
 
 `static void UpdateLogicalMappings(HTAB *tuplecid_data, Oid relid, Snapshot snapshot)`
 
@@ -1499,7 +1499,7 @@ ReorderBufferQueueChange(rb, xid, lsn, change, false);
 
 ---
 
-## 四十二、`ReorderBufferQueueInvalidations`(reorderbuffer.c:3467-3488)
+## 四十二、`ReorderBufferQueueInvalidations`(`reorderbuffer.c:ReorderBufferQueueInvalidations`)
 
 `void ReorderBufferQueueInvalidations(ReorderBuffer *rb, TransactionId xid, XLogRecPtr lsn, int nmsgs, SharedInvalidationMessage *msgs)`
 
@@ -1509,7 +1509,7 @@ ReorderBufferQueueChange(rb, xid, lsn, change, false);
 
 `DecodeXactOp` 处理 XLOG_XACT_COMMIT 中 XACT_XINFO_HAS_INVALS 位
 
-## 四十三、`ReorderBufferAccumulateInvalidations`(reorderbuffer.c:3490-3526)
+## 四十三、`ReorderBufferAccumulateInvalidations`(`reorderbuffer.c:ReorderBufferAccumulateInvalidations`)
 
 `uint32 ReorderBufferAccumulateInvalidations(SharedInvalidationMessage **invals_out, uint32 *ninvalidations, SharedInvalidationMessage *msgs, uint32 nmsgs)`
 
@@ -1522,13 +1522,13 @@ ReorderBufferQueueChange(rb, xid, lsn, change, false);
 
 `SnapBuildCommitTxn` 处理 catalog commit 时累积 invalidations 到 txns_by_base_snapshot_lsn 上的 txn
 
-## 四十四、`ReorderBufferAddInvalidations`(reorderbuffer.c:3528-3567)
+## 四十四、`ReorderBufferAddInvalidations`(`reorderbuffer.c:ReorderBufferAddInvalidations`)
 
 `void ReorderBufferAddInvalidations(ReorderBuffer *rb, TransactionId xid, XLogRecPtr lsn, uint32 nmsgs, SharedInvalidationMessage *msgs)`
 
 构造 `REORDER_BUFFER_CHANGE_INVALIDATION` change,push 进 change queue,与 output plugin 协同清 cache。
 
-## 四十五、`ReorderBufferAddDistributedInvalidations`(reorderbuffer.c:3569-3625)
+## 四十五、`ReorderBufferAddDistributedInvalidations`(`reorderbuffer.c:ReorderBufferAddDistributedInvalidations`)
 
 `void ReorderBufferAddDistributedInvalidations(ReorderBuffer *rb, TransactionId xid, XLogRecPtr lsn, uint32 nmsgs, SharedInvalidationMessage *msgs)`
 
@@ -1540,7 +1540,7 @@ ReorderBufferQueueChange(rb, xid, lsn, change, false);
 
 `txn->invalidations_distributed[]` 是单独字段,避免覆盖`txn->invalidations`(本事务自己的 invals)
 
-## 四十六、`ReorderBufferExecuteInvalidations`(reorderbuffer.c:3627-3637)
+## 四十六、`ReorderBufferExecuteInvalidations`(`reorderbuffer.c:ReorderBufferExecuteInvalidations`)
 
 `static void ReorderBufferExecuteInvalidations(uint32 nmsgs, SharedInvalidationMessage *msgs)`
 
@@ -1550,7 +1550,7 @@ ReorderBufferQueueChange(rb, xid, lsn, change, false);
 
 直接走 syscache invalidation queue,从 invals 数组当中逐个触发。在 apply 端这是关键同步点。
 
-## 四十七、`ReorderBufferImmediateInvalidation`(reorderbuffer.c:3243-3277)
+## 四十七、`ReorderBufferImmediateInvalidation`(`reorderbuffer.c:ReorderBufferImmediateInvalidation`)
 
 `void ReorderBufferImmediateInvalidation(ReorderBuffer *rb, uint32 ninvalidations, SharedInvalidationMessage *invalidations)`
 
@@ -1560,7 +1560,7 @@ ReorderBufferQueueChange(rb, xid, lsn, change, false);
 
 `StartupDecodingContext`(slot 启动瞬间立刻应用积压 invalidations)
 
-## 四十八、`ReorderBufferGetInvalidations`(reorderbuffer.c:5601-5615)
+## 四十八、`ReorderBufferGetInvalidations`(`reorderbuffer.c:ReorderBufferGetInvalidations`)
 
 `uint32 ReorderBufferGetInvalidations(ReorderBuffer *rb, TransactionId xid, SharedInvalidationMessage **msgs)`
 
@@ -1572,7 +1572,7 @@ ReorderBufferQueueChange(rb, xid, lsn, change, false);
 
 ---
 
-## 四十九、`ReorderBufferXidSetCatalogChanges`(reorderbuffer.c:3639-3675)
+## 四十九、`ReorderBufferXidSetCatalogChanges`(`reorderbuffer.c:ReorderBufferXidSetCatalogChanges`)
 
 `void ReorderBufferXidSetCatalogChanges(ReorderBuffer *rb, TransactionId xid, XLogRecPtr lsn)`
 
@@ -1593,7 +1593,7 @@ if (!rbtxn_has_catalog_changes(txn))
 - 标记事务有 catalog change,推进到 `catchange_txns` dclist
 - dclist 用于频繁 fork 多个 worker 时并发访问安全
 
-## 五十、`ReorderBufferGetCatalogChangesXacts`(reorderbuffer.c:3677-3710)
+## 五十、`ReorderBufferGetCatalogChangesXacts`(`reorderbuffer.c:ReorderBufferGetCatalogChangesXacts`)
 
 `List *ReorderBufferGetCatalogChangesXacts(ReorderBuffer *rb)`
 
@@ -1603,7 +1603,7 @@ if (!rbtxn_has_catalog_changes(txn))
 
 `snapbuild.c:SnapBuildDistributeSnapshotAndInval`(替代"扫所有 toplevel_by_lsn")
 
-## 五十一、`ReorderBufferXidHasCatalogChanges`(reorderbuffer.c:3712-3727)
+## 五十一、`ReorderBufferXidHasCatalogChanges`(`reorderbuffer.c:ReorderBufferAddDistributedInvalidations`)
 
 `bool ReorderBufferXidHasCatalogChanges(ReorderBuffer *rb, TransactionId xid)`
 
@@ -1628,7 +1628,7 @@ return (txn->txn_flags & RBTXN_HAS_CATALOG_CHANGES) != 0;
 
 ---
 
-## 五十二、`ReorderBufferAddSnapshot`(reorderbuffer.c:3292-3303)
+## 五十二、`ReorderBufferAddSnapshot`(`reorderbuffer.c:ReorderBufferAddSnapshot`)
 
 `void ReorderBufferAddSnapshot(ReorderBuffer *rb, TransactionId xid, XLogRecPtr lsn, Snapshot snap)`
 
@@ -1638,7 +1638,7 @@ return (txn->txn_flags & RBTXN_HAS_CATALOG_CHANGES) != 0;
 
 `snapbuild.c:SnapBuildDistributeSnapshotAndInval`
 
-## 五十三、`ReorderBufferSetBaseSnapshot`(reorderbuffer.c:3310-3339)
+## 五十三、`ReorderBufferSetBaseSnapshot`(`reorderbuffer.c:ReorderBufferSetBaseSnapshot`)
 
 `void ReorderBufferSetBaseSnapshot(ReorderBuffer *rb, TransactionId xid, XLogRecPtr lsn, Snapshot snap)`
 
@@ -1670,7 +1670,7 @@ AssertTXNLsnOrder(rb);
 
 ---
 
-## 五十四、`ReorderBufferXidHasBaseSnapshot`(reorderbuffer.c:3729-3756)
+## 五十四、`ReorderBufferXidHasBaseSnapshot`(`reorderbuffer.c:ReorderBufferXidHasBaseSnapshot`)
 
 `bool ReorderBufferXidHasBaseSnapshot(ReorderBuffer *rb, TransactionId xid)`
 
@@ -1680,7 +1680,7 @@ AssertTXNLsnOrder(rb);
 
 `snapbuild.c:SnapBuildDistributeSnapshotAndInval`(筛掉"还没 base snapshot 的")
 
-## 五十五、`ReorderBufferProcessXid`(reorderbuffer.c:3279-3290)
+## 五十五、`ReorderBufferProcessXid`(`reorderbuffer.c:ReorderBufferProcessXid`)
 
 `void ReorderBufferProcessXid(ReorderBuffer *rb, TransactionId xid, XLogRecPtr lsn)`
 
@@ -1692,14 +1692,14 @@ AssertTXNLsnOrder(rb);
 
 ---
 
-## 五十六、`ReorderBufferSerializeReserve`(reorderbuffer.c:3759-3774)
+## 五十六、`ReorderBufferSerializeReserve`(`reorderbuffer.c:ReorderBufferSerializeReserve`)
 
 `Size ReorderBufferSerializeReserve(ReorderBuffer *rb, Size sz)`
 
 预计算 spill 文件头 / 各种 header 的占用字节数返回,用于调 `fwrite(...)` 之前规划写多少。
 实际上常是 `sizeof(ReorderBufferChange) + sz`,即 change 结构 + 内嵌数据大小。
 
-## 五十七、`ReorderBufferTXNSizeCompare`(reorderbuffer.c:3776-3790)
+## 五十七、`ReorderBufferTXNSizeCompare`(`reorderbuffer.c:ReorderBufferTXNSizeCompare`)
 
 `static int ReorderBufferTXNSizeCompare(const pairingheap_node *a, const pairingheap_node *b, void *arg)`
 
@@ -1715,7 +1715,7 @@ pairing heap 以 `txn_total_size` 为键,大者在堆顶。spill 候选直接从
 
 ---
 
-## 五十八、`ReorderBufferLargestTXN`(reorderbuffer.c:3792-3831)
+## 五十八、`ReorderBufferLargestTXN`(`reorderbuffer.c:ReorderBufferLargestTXN`)
 
 `ReorderBufferTXN *ReorderBufferLargestTXN(ReorderBuffer *rb)`
 
@@ -1726,7 +1726,7 @@ pairing heap 以 `txn_total_size` 为键,大者在堆顶。spill 候选直接从
 - 空 heap 返回 NULL
 - pairheap 在 `ReorderBufferCleanupTXN` 中 remove;若漏 remove 则 reuse 时崩溃
 
-## 五十九、`ReorderBufferLargestStreamableTopTXN`(reorderbuffer.c:3833-3882)
+## 五十九、`ReorderBufferLargestStreamableTopTXN`(`reorderbuffer.c:ReorderBufferLargestStreamableTopTXN`)
 
 `ReorderBufferTXN *ReorderBufferLargestStreamableTopTXN(ReorderBuffer *rb)`
 
@@ -1736,7 +1736,7 @@ pairing heap 以 `txn_total_size` 为键,大者在堆顶。spill 候选直接从
 
 ---
 
-## 六十、`ReorderBufferCheckMemoryLimit`(reorderbuffer.c:3883-3962)
+## 六十、`ReorderBufferCheckMemoryLimit`(`reorderbuffer.c:ReorderBufferCheckMemoryLimit`)
 
 ```c
 static void
@@ -1769,7 +1769,7 @@ ReorderBufferCheckMemoryLimit(ReorderBuffer *rb)
 ---
 
 
-## 六十一、`ReorderBufferSerializeTXN`(reorderbuffer.c:3963-4056)
+## 六十一、`ReorderBufferSerializeTXN`(`reorderbuffer.c:ReorderBufferSerializeTXN`)
 
 `static void ReorderBufferSerializeTXN(ReorderBuffer *rb, ReorderBufferTXN *txn)`
 
@@ -1819,7 +1819,7 @@ ReorderBufferSerializeTXN(ReorderBuffer *rb, ReorderBufferTXN *txn)
 - **dlist_delete change 时,仍把 txn 占住**(`txn->spill_file_fd != -1` 时禁用队列复用)
 - 详见 [`postgresql-reorder-buffer-code-analysis`](../postgresql-reorder-buffer-code-analysis/index.md) §5.2
 
-## 六十二、`ReorderBufferSerializeChange`(reorderbuffer.c:4058-4271)
+## 六十二、`ReorderBufferSerializeChange`(`reorderbuffer.c:ReorderBufferSerializeTXN`)
 
 `static void ReorderBufferSerializeChange(ReorderBuffer *rb, ReorderBufferTXN *txn, ReorderBufferChange *change, int fd, Size *serialized)`
 
@@ -1835,7 +1835,7 @@ ReorderBufferSerializeTXN(ReorderBuffer *rb, ReorderBufferTXN *txn)
 
 ---
 
-## 六十三、`StartupReorderBuffer`(reorderbuffer.c:4907-4939)
+## 六十三、`StartupReorderBuffer`(`reorderbuffer.c:StartupReorderBuffer`)
 
 `void StartupReorderBuffer(ReorderBuffer *rb)`
 
@@ -1849,7 +1849,7 @@ ReorderBufferSerializeTXN(ReorderBuffer *rb, ReorderBufferTXN *txn)
 
 ---
 
-## 六十四、`ReorderBufferSerializedPath`(reorderbuffer.c:4889-4905)
+## 六十四、`ReorderBufferSerializedPath`(`reorderbuffer.c:ReorderBufferSerializedPath`)
 
 `static void ReorderBufferSerializedPath(char *path, ReplicationSlot *slot, TransactionId xid, ...)`
 
@@ -1859,7 +1859,7 @@ ReorderBufferSerializeTXN(ReorderBuffer *rb, ReorderBufferTXN *txn)
 
 ---
 
-## 六十五、`ReorderBufferRestoreChanges`(reorderbuffer.c:4510-4651)
+## 六十五、`ReorderBufferRestoreChanges`(`reorderbuffer.c:ReorderBufferRestoreChanges`)
 
 `static Size ReorderBufferRestoreChanges(ReorderBuffer *rb, ReorderBufferTXN *txn, ReorderBufferSerializedBufs *bufs, XLogRecPtr *end_lsn)`
 
@@ -1882,7 +1882,7 @@ return total_size;
 - 每次读出 change 后立刻 `ReorderBufferFreeChange` + 重建内存 change
 - 返回总字节
 
-## 六十六、`ReorderBufferRestoreChange`(reorderbuffer.c:4653-4818)
+## 六十六、`ReorderBufferRestoreChange`(`reorderbuffer.c:ReorderBufferRestoreChange`)
 
 `static void ReorderBufferRestoreChange(ReorderBuffer *rb, ReorderBufferTXN *txn, int fd, Size sz)`
 
@@ -1895,13 +1895,13 @@ return total_size;
 
 restore 之后 `txn->serialized_changes` 标志清掉,可以再次进入 QueueChange
 
-## 六十七、`ReorderBufferRestoreCleanup`(reorderbuffer.c:4820-4848)
+## 六十七、`ReorderBufferRestoreCleanup`(`reorderbuffer.c:ReorderBufferRestoreCleanup`)
 
 `static void ReorderBufferRestoreCleanup(ReorderBuffer *rb, ReorderBufferTXN *txn)`
 
 清理 spill 状态:删文件 / 重置 `txn->serialized_changes`。在 `ReorderBufferCommit` / `ReorderBufferAbort` 路径上当 TXN 已经被 output 或不要重新放回内存时被调。
 
-## 六十八、`ReorderBufferCleanupSerializedTXNs`(reorderbuffer.c:4850-4887)
+## 六十八、`ReorderBufferCleanupSerializedTXNs`(`reorderbuffer.c:ReorderBufferCleanupSerializedTXNs`)
 
 `static void ReorderBufferCleanupSerializedTXNs(const char *slotname)`
 
@@ -1913,13 +1913,13 @@ restore 之后 `txn->serialized_changes` 标志清掉,可以再次进入 QueueCh
 
 ---
 
-## 六十九、`ReorderBufferCanStream`(reorderbuffer.c:4273-4281)
+## 六十九、`ReorderBufferCanStream`(`reorderbuffer.c:ReorderBufferCanStream`)
 
 `static inline bool ReorderBufferCanStream(ReorderBuffer *rb)` —— 一行:返回 `rb->streaming_requested && !rb->stream_stop`
 
 `rb->streaming_requested` 设置:`ReorderBufferSetStreamStart`(在 `ReorderBufferProcessTXN`)中启用 streaming。
 
-## 七十、`ReorderBufferCanStartStreaming`(reorderbuffer.c:4282-4307)
+## 七十、`ReorderBufferCanStartStreaming`(`reorderbuffer.c:ReorderBufferCanStartStreaming`)
 
 `static inline bool ReorderBufferCanStartStreaming(ReorderBuffer *rb)`
 
@@ -1933,21 +1933,21 @@ streaming 触发依赖 `logical_decoding_work_mem` 设值比较大,否则会立�
 
 ---
 
-## 七十一、`ReorderBufferApplyChange`(reorderbuffer.c:2071-2083)
+## 七十一、`ReorderBufferApplyChange`(`reorderbuffer.c:ReorderBufferApplyChange`)
 
 `void ReorderBufferApplyChange(ReorderBuffer *rb, ReorderBufferTXN *txn, Relation relation, ReorderBufferChange *change, ...)` —— 立即 `rb->change(rb, txn, change)` 在 apply 端。
 
 通常是 stream 模式的 submit 入口(pgoutput: `pgoutput_change`)
 
-## 七十二、`ReorderBufferApplyTruncate`(reorderbuffer.c:2085-2097)
+## 七十二、`ReorderBufferApplyTruncate`(`reorderbuffer.c:ReorderBufferApplyTruncate`)
 
 `void ReorderBufferApplyTruncate(...)` —— 同上,调 `rb->truncate(...)`
 
-## 七十三、`ReorderBufferApplyMessage`(reorderbuffer.c:2099-2117)
+## 七十三、`ReorderBufferApplyMessage`(`reorderbuffer.c:ReorderBufferApplyMessage`)
 
 `void ReorderBufferApplyMessage(...)` —— 同上,调 `rb->message(...)`
 
-## 七十四、`ReorderBufferSaveTXNSnapshot`(reorderbuffer.c:2119-2136)
+## 七十四、`ReorderBufferSaveTXNSnapshot`(`reorderbuffer.c:ReorderBufferSaveTXNSnapshot`)
 
 `void ReorderBufferSaveTXNSnapshot(ReorderBuffer *rb, ReorderBufferTXN *txn, ...)` —— 在 streaming 的 prepared commit 阶段把 txn state 写到磁盘以便 recover
 
@@ -1957,11 +1957,11 @@ streaming 触发依赖 `logical_decoding_work_mem` 设值比较大,否则会立�
 
 ---
 
-## 七十五、`ReorderBufferMaybeMarkTXNStreamed`(reorderbuffer.c:2137-2163)
+## 七十五、`ReorderBufferMaybeMarkTXNStreamed`(`reorderbuffer.c:ReorderBufferMaybeMarkTXNStreamed`)
 
 `static void ReorderBufferMaybeMarkTXNStreamed(...)` —— 若 txn 已经 spill 或 stream 完毕,置 `RBTXN_IS_STREAMED`。
 
-## 七十六、`ReorderBufferResetTXN`(reorderbuffer.c:2164-2208)
+## 七十六、`ReorderBufferResetTXN`(`reorderbuffer.c:ReorderBufferResetTXN`)
 
 `static void ReorderBufferResetTXN(ReorderBuffer *rb, ReorderBufferTXN *txn)`
 
@@ -1972,7 +1972,7 @@ streaming 触发依赖 `logical_decoding_work_mem` 设值比较大,否则会立�
 
 ---
 
-## 七十七、`ReorderBufferStreamCommit`(reorderbuffer.c:1982-2046)
+## 七十七、`ReorderBufferStreamCommit`(`reorderbuffer.c:ReorderBufferStreamCommit`)
 
 `void ReorderBufferStreamCommit(ReorderBuffer *rb, ReorderBufferTXN *txn)`
 
@@ -2009,7 +2009,7 @@ PG_TRY/PG_CATCH 是关键:stream 中如果 plugin 抛错必须及时调 `stream_
 
 ---
 
-## 七十八、`ReorderBufferStreamTXN`(reorderbuffer.c:4308-4424)
+## 七十八、`ReorderBufferStreamTXN`(`reorderbuffer.c:ReorderBufferStreamTXN`)
 
 `static void ReorderBufferStreamTXN(ReorderBuffer *rb, ReorderBufferTXN *txn)`
 
@@ -2049,13 +2049,13 @@ PG_TRY();
 
 ---
 
-## 七十九、`SetupCheckXidLive`(reorderbuffer.c:2048-2069)
+## 七十九、`SetupCheckXidLive`(`reorderbuffer.c:SetupCheckXidLive`)
 
 `void SetupCheckXidLive(TransactionId xid)` —— 注册逻辑:`RB->check_xid_on_live = xid`。当 SQL 流如 `LOCK TABLE` 检测到死锁时(逻辑,代码上是 `pgstat_report_wait_lock`),触发 cancel。
 
 这是 streaming 期间确保外部 ALTER / DROP TABLE 等操作能让逻辑解码 cancel 的机制。
 
-## 八十、`ReorderBufferProcessTXN`(reorderbuffer.c:2210-2812)
+## 八十、`ReorderBufferProcessTXN`(`reorderbuffer.c:CHANGES_THRESHOLD`)
 
 `static void ReorderBufferProcessTXN(ReorderBuffer *rb, ReorderBufferTXN *txn)`
 
@@ -2131,7 +2131,7 @@ ReorderBufferProcessTXN(ReorderBuffer *rb, ReorderBufferTXN *txn)
 
 `ReorderBufferCommit`(commit 时调)
 
-## 八十一、`ReorderBufferReplay`(reorderbuffer.c:2813-2872)
+## 八十一、`ReorderBufferReplay`(`reorderbuffer.c:ReorderBufferReplay`)
 
 `static void ReorderBufferReplay(ReorderBufferTXN *txn)`
 
@@ -2143,7 +2143,7 @@ ReorderBufferProcessTXN(ReorderBuffer *rb, ReorderBufferTXN *txn)
 
 ---
 
-## 八十二、`ReorderBufferCommit`(reorderbuffer.c:2874-2895)
+## 八十二、`ReorderBufferCommit`(`reorderbuffer.c:ReorderBufferCommit`)
 
 `void ReorderBufferCommit(ReorderBuffer *rb, TransactionId xid, XLogRecPtr commit_lsn, XLogRecPtr end_lsn, ...)` —— 找到 toplevel,调 `ReorderBufferProcessTXN`
 
@@ -2173,25 +2173,25 @@ ReorderBufferProcessTXN(rb, txn);
 
 ---
 
-## 八十三、`ReorderBufferRememberPrepareInfo`(reorderbuffer.c:2897-2927)
+## 八十三、`ReorderBufferRememberPrepareInfo`(`reorderbuffer.c:ReorderBufferRememberPrepareInfo`)
 
 `void ReorderBufferRememberPrepareInfo(ReorderBuffer *rb, TransactionId xid, ...)` —— 保留 gid/end_lsn 在 txn 字段里,后续 `XLOG_XACT_COMMIT_PREPARED` 复查
 
-## 八十四、`ReorderBufferSkipPrepare`(reorderbuffer.c:2929-2948)
+## 八十四、`ReorderBufferSkipPrepare`(`reorderbuffer.c:ReorderBufferSkipPrepare`)
 
 `void ReorderBufferSkipPrepare(ReorderBuffer *rb, TransactionId xid)` —— 当 `XLOG_XACT_ABORT` 撤销未提交的预备事务时调用:从 reorder buffer 删除该事务的 stub(并不真正 prepare,只清 stub)
 
-## 八十五、`ReorderBufferPrepare`(reorderbuffer.c:2950-2989)
+## 八十五、`ReorderBufferPrepare`(`reorderbuffer.c:ReorderBufferPrepare`)
 
 `void ReorderBufferPrepare(ReorderBuffer *rb, TransactionId xid, ...)` —— 调用 `ReorderBufferRememberPrepareInfo` 和 `SnapBuildProcessPrepare`,保存 GID 与 end_lsn
 
-## 八十六、`ReorderBufferFinishPrepared`(reorderbuffer.c:2991-3076)
+## 八十六、`ReorderBufferFinishPrepared`(`reorderbuffer.c:ReorderBufferFinishPrepared`)
 
 `void ReorderBufferFinishPrepared(ReorderBuffer *rb, TransactionId xid, ...)` —— 处理 `XLOG_XACT_COMMIT_PREPARED`,把 gid 跟 RB 上对应 txn 对上;若 fnished,则和 `ReorderBufferCommit` 类似路径出队
 
 ---
 
-## 八十七、`ReorderBufferAbort`(reorderbuffer.c:3077-3122)
+## 八十七、`ReorderBufferAbort`(`reorderbuffer.c:ReorderBufferAbort`)
 
 `void ReorderBufferAbort(ReorderBuffer *rb, TransactionId xid, XLogRecPtr lsn)`
 
@@ -2216,7 +2216,7 @@ ReorderBufferCheckAndTruncateAbortedTXN(rb, txn);
 - 只标记 + 出队 + 截断,**不调 plugin**;plugin 期待一致性,abort 不能 deliver
 - `SetTXNLsnOrder` 不再验证因为 txn 已经不在 dlist
 
-## 八十八、`ReorderBufferAbortOld`(reorderbuffer.c:3123-3168)
+## 八十八、`ReorderBufferAbortOld`(`reorderbuffer.c:ReorderBufferAbortOld`)
 
 `void ReorderBufferAbortOld(ReorderBuffer *rb, TransactionId oldestRunningXid)`
 
@@ -2230,7 +2230,7 @@ ReorderBufferCheckAndTruncateAbortedTXN(rb, txn);
 
 ---
 
-## 八十九、`ReorderBufferToastInitHash`(reorderbuffer.c:4941-4959)
+## 八十九、`ReorderBufferToastInitHash`(`reorderbuffer.c:ReorderBufferToastInitHash`)
 
 `static void ReorderBufferToastInitHash(ReorderBuffer *rb, ReorderBufferTXN *txn)`
 
@@ -2240,21 +2240,21 @@ txn->toast_hash = HTAB_CREATE(... HASH_BLOBS ... sizeof(ReorderBufferToastEnt));
 
 每个 TXN 一个 hash,key = `(chunk_id, chunk_seq)`,value = 累积的 chunk data
 
-## 九十、`ReorderBufferToastAppendChunk`(reorderbuffer.c:4961-5042)
+## 九十、`ReorderBufferToastAppendChunk`(`reorderbuffer.c:ReorderBufferRestoreCleanup`)
 
 `static void ReorderBufferToastAppendChunk(ReorderBuffer *rb, ReorderBufferTXN *txn, Relation relation, ReorderBufferChange *change)`
 
 按 chunk_seq 把 toast chunk 拼接到 toast_hash 中:
 - `newtuple->t_data = realloc(...) + memcpy()` 以支持变长 chunk
 
-## 九十一、`ReorderBufferToastReplace`(reorderbuffer.c:5044-5233)
+## 九十一、`ReorderBufferToastReplace`(`reorderbuffer.c:ReorderBufferToastReplace`)
 
 `static void ReorderBufferToastReplace(ReorderBuffer *rb, ReorderBufferTXN *txn, Relation relation, ReorderBufferChange *change)`
 
 - 把 change 改成长 toast value(由 toast_hash chunks 重组成完整 tuple)
 - 主表 INSERT/UPDATE 时生效
 
-## 九十二、`ReorderBufferToastReset`(reorderbuffer.c:5235-5268)
+## 九十二、`ReorderBufferToastReset`(`reorderbuffer.c:ReorderBufferToastReplace`)
 
 `static void ReorderBufferToastReset(ReorderBuffer *rb, ReorderBufferTXN *txn)`
 
@@ -2266,7 +2266,7 @@ txn->toast_hash = HTAB_CREATE(... HASH_BLOBS ... sizeof(ReorderBufferToastEnt));
 
 ---
 
-## 九十三、`ApplyLogicalMappingFile`(reorderbuffer.c:5334-5424)
+## 九十三、`ApplyLogicalMappingFile`(`reorderbuffer.c:ApplyLogicalMappingFile`)
 
 `static void ApplyLogicalMappingFile(HTAB *tuplecid_data, Oid relid, const char *fname)`
 
@@ -2276,7 +2276,7 @@ txn->toast_hash = HTAB_CREATE(... HASH_BLOBS ... sizeof(ReorderBufferToastEnt));
 
 文件内容是 snapshot 元数据 + `RelFileLocator + Oid` 列
 
-## 九十四、`DisplayMapping`(reorderbuffer.c:5306-5332)
+## 九十四、`DisplayMapping`(`reorderbuffer.c:DisplayMapping`)
 
 `static void DisplayMapping(HTAB *tuplecid_data)`
 
@@ -2284,7 +2284,7 @@ debug:打印整个 hash 便于定位 mapping 问题
 
 ---
 
-## 九十五、`TransactionIdInArray`(reorderbuffer.c:5426-5434)
+## 九十五、`TransactionIdInArray`(`reorderbuffer.c`)
 
 `bool TransactionIdInArray(TransactionId xid, TransactionId *xip, Size num)`
 
@@ -2294,7 +2294,7 @@ debug:打印整个 hash 便于定位 mapping 问题
 
 注意:`num = 0` 时立即返回 false
 
-## 九十六、`file_sort_by_lsn`(reorderbuffer.c:5436-5447)
+## 九十六、`file_sort_by_lsn`(`reorderbuffer.c:RewriteMappingFile`)
 
 `static int file_sort_by_lsn(const ListCell *a_p, const ListCell *b_p)`
 
@@ -2302,7 +2302,7 @@ debug:打印整个 hash 便于定位 mapping 问题
 
 ---
 
-## 九十七、`ReorderBufferChangeSize`(reorderbuffer.c:4425-4508)
+## 九十七、`ReorderBufferChangeSize`(`reorderbuffer.c:ReorderBufferChangeSize`)
 
 `Size ReorderBufferChangeSize(ReorderBufferChange *change)`
 
@@ -2314,7 +2314,7 @@ debug:打印整个 hash 便于定位 mapping 问题
 
 返回 `Size` 用于 memory accounting
 
-## 九十八、`ReorderBufferChangeMemoryUpdate`(reorderbuffer.c:3369-3438)
+## 九十八、`ReorderBufferChangeMemoryUpdate`(`reorderbuffer.c:ReorderBufferChangeMemoryUpdate`)
 
 `static void ReorderBufferChangeMemoryUpdate(ReorderBuffer *rb, ReorderBufferChange *change, ReorderBufferTXN *txn, bool addition, Size sz)`
 
@@ -2330,111 +2330,111 @@ debug:打印整个 hash 便于定位 mapping 问题
 
 ## 九十九、函数 → 文件:行号 完整速查表
 
-| 函数 | 行号 | 类型 |
-|---|---|---|
-| `ReorderBufferAllocate` | 324 | 公开 |
-| `ReorderBufferFree` | 416 | 公开 |
-| `ReorderBufferAllocTXN` | 434 | static |
-| `ReorderBufferFreeTXN` | 458 | static |
-| `ReorderBufferAllocChange` | 506 | 公开 |
-| `ReorderBufferFreeChange` | 521 | 公开 |
-| `ReorderBufferAllocTupleBuf` | 591 | 公开 |
-| `ReorderBufferFreeTupleBuf` | 609 | 公开 |
-| `ReorderBufferAllocRelids` | 624 | 公开 |
-| `ReorderBufferFreeRelids` | 640 | 公开 |
-| `ReorderBufferTXNByXid` | 652 | static |
-| `ReorderBufferProcessPartialChange` | 740 | static |
-| `ReorderBufferQueueChange` | 809 | 公开 |
-| `ReorderBufferQueueMessage` | 872 | 公开 |
-| `AssertTXNLsnOrder` | 941 | static |
-| `AssertChangeLsnOrder` | 1012 | static |
-| `ReorderBufferGetOldestTXN` | 1043 | 公开 |
-| `ReorderBufferGetOldestXmin` | 1071 | 公开 |
-| `ReorderBufferSetRestartPoint` | 1086 | 公开 |
-| `ReorderBufferAssignChild` | 1098 | 公开 |
-| `ReorderBufferTransferSnapToParent` | 1164 | static |
-| `ReorderBufferCommitChild` | 1218 | 公开 |
-| `ReorderBufferIterCompare` | 1260 | static |
-| `ReorderBufferIterTXNInit` | 1283 | static |
-| `ReorderBufferIterTXNNext` | 1411 | static |
-| `ReorderBufferIterTXNFinish` | 1503 | static |
-| `ReorderBufferCleanupTXN` | 1534 | static |
-| `ReorderBufferTruncateTXN` | 1655 | static |
-| `ReorderBufferCheckAndTruncateAbortedTXN` | 1773 | static |
-| `ReorderBufferBuildTupleCidHash` | 1835 | static |
-| `ReorderBufferCopySnap` | 1908 | static |
-| `ReorderBufferFreeSnap` | 1967 | static |
-| `ReorderBufferStreamCommit` | 1982 | static |
-| `SetupCheckXidLive` | 2048 | 公开 |
-| `ReorderBufferApplyChange` | 2071 | 公开 |
-| `ReorderBufferApplyTruncate` | 2085 | 公开 |
-| `ReorderBufferApplyMessage` | 2099 | 公开 |
-| `ReorderBufferSaveTXNSnapshot` | 2119 | 公开 |
-| `ReorderBufferMaybeMarkTXNStreamed` | 2137 | static |
-| `ReorderBufferResetTXN` | 2164 | static |
-| `ReorderBufferProcessTXN` | 2210 | static |
-| `ReorderBufferReplay` | 2813 | static |
-| `ReorderBufferCommit` | 2874 | 公开 |
-| `ReorderBufferRememberPrepareInfo` | 2897 | 公开 |
-| `ReorderBufferSkipPrepare` | 2929 | 公开 |
-| `ReorderBufferPrepare` | 2950 | 公开 |
-| `ReorderBufferFinishPrepared` | 2991 | 公开 |
-| `ReorderBufferAbort` | 3077 | 公开 |
-| `ReorderBufferAbortOld` | 3123 | 公开 |
-| `ReorderBufferForget` | 3170 | 公开 |
-| `ReorderBufferInvalidate` | 3212 | 公开 |
-| `ReorderBufferImmediateInvalidation` | 3243 | 公开 |
-| `ReorderBufferProcessXid` | 3279 | 公开 |
-| `ReorderBufferAddSnapshot` | 3292 | 公开 |
-| `ReorderBufferSetBaseSnapshot` | 3310 | 公开 |
-| `ReorderBufferAddNewCommandId` | 3341 | 公开 |
-| `ReorderBufferChangeMemoryUpdate` | 3369 | static |
-| `ReorderBufferAddNewTupleCids` | 3440 | 公开 |
-| `ReorderBufferQueueInvalidations` | 3467 | 公开 |
-| `ReorderBufferAccumulateInvalidations` | 3490 | 公开 |
-| `ReorderBufferAddInvalidations` | 3528 | 公开 |
-| `ReorderBufferAddDistributedInvalidations` | 3569 | 公开 |
-| `ReorderBufferExecuteInvalidations` | 3627 | static |
-| `ReorderBufferXidSetCatalogChanges` | 3639 | 公开 |
-| `ReorderBufferGetCatalogChangesXacts` | 3677 | 公开 |
-| `ReorderBufferXidHasCatalogChanges` | 3712 | 公开 |
-| `ReorderBufferXidHasBaseSnapshot` | 3729 | 公开 |
-| `ReorderBufferSerializeReserve` | 3759 | static |
-| `ReorderBufferTXNSizeCompare` | 3776 | static |
-| `ReorderBufferLargestTXN` | 3792 | static |
-| `ReorderBufferLargestStreamableTopTXN` | 3833 | static |
-| `ReorderBufferCheckMemoryLimit` | 3883 | static |
-| `ReorderBufferSerializeTXN` | 3963 | static |
-| `ReorderBufferSerializeChange` | 4058 | static |
-| `ReorderBufferCanStream` | 4273 | static inline |
-| `ReorderBufferCanStartStreaming` | 4282 | static inline |
-| `ReorderBufferStreamTXN` | 4308 | static |
-| `ReorderBufferChangeSize` | 4425 | static |
-| `ReorderBufferRestoreChanges` | 4510 | static |
-| `ReorderBufferRestoreChange` | 4653 | static |
-| `ReorderBufferRestoreCleanup` | 4820 | static |
-| `ReorderBufferCleanupSerializedTXNs` | 4850 | static |
-| `ReorderBufferSerializedPath` | 4889 | static |
-| `StartupReorderBuffer` | 4907 | 公开 |
-| `ReorderBufferToastInitHash` | 4941 | static |
-| `ReorderBufferToastAppendChunk` | 4961 | static |
-| `ReorderBufferToastReplace` | 5044 | static |
-| `ReorderBufferToastReset` | 5235 | static |
-| `DisplayMapping` | 5306 | static |
-| `ApplyLogicalMappingFile` | 5334 | static |
-| `TransactionIdInArray` | 5426 | static |
-| `file_sort_by_lsn` | 5436 | static |
-| `UpdateLogicalMappings` | 5449 | static |
-| `ResolveCminCmaxDuringDecoding` | 5527 | 公开 |
-| `ReorderBufferGetInvalidations` | 5601 | 公开 |
+| 函数 | 位置 | 类型 |
+| --- | --- | --- |
+| `ReorderBufferAllocate` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferAllocate` | 公开 |
+| `ReorderBufferFree` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferFree` | 公开 |
+| `ReorderBufferAllocTXN` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferAllocTXN` | static |
+| `ReorderBufferFreeTXN` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferFreeTXN` | static |
+| `ReorderBufferAllocChange` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferAllocChange` | 公开 |
+| `ReorderBufferFreeChange` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferFreeChange` | 公开 |
+| `ReorderBufferAllocTupleBuf` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferAllocTupleBuf` | 公开 |
+| `ReorderBufferFreeTupleBuf` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferFreeTupleBuf` | 公开 |
+| `ReorderBufferAllocRelids` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferAllocRelids` | 公开 |
+| `ReorderBufferFreeRelids` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferFreeRelids` | 公开 |
+| `ReorderBufferTXNByXid` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferTXNByXid` | static |
+| `ReorderBufferProcessPartialChange` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferProcessPartialChange` | static |
+| `ReorderBufferQueueChange` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferQueueChange` | 公开 |
+| `ReorderBufferQueueMessage` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferQueueMessage` | 公开 |
+| `AssertTXNLsnOrder` | `src/backend/replication/logical/reorderbuffer.c:AssertTXNLsnOrder` | static |
+| `AssertChangeLsnOrder` | `src/backend/replication/logical/reorderbuffer.c:AssertChangeLsnOrder` | static |
+| `ReorderBufferGetOldestTXN` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferGetOldestTXN` | 公开 |
+| `ReorderBufferGetOldestXmin` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferGetOldestXmin` | 公开 |
+| `ReorderBufferSetRestartPoint` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferSetRestartPoint` | 公开 |
+| `ReorderBufferAssignChild` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferAssignChild` | 公开 |
+| `ReorderBufferTransferSnapToParent` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferTransferSnapToParent` | static |
+| `ReorderBufferCommitChild` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCommitChild` | 公开 |
+| `ReorderBufferIterCompare` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferIterCompare` | static |
+| `ReorderBufferIterTXNInit` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferIterTXNInit` | static |
+| `ReorderBufferIterTXNNext` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferIterTXNNext` | static |
+| `ReorderBufferIterTXNFinish` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferIterTXNFinish` | static |
+| `ReorderBufferCleanupTXN` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCleanupTXN` | static |
+| `ReorderBufferTruncateTXN` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferTruncateTXN` | static |
+| `ReorderBufferCheckAndTruncateAbortedTXN` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCheckAndTruncateAbortedTXN` | static |
+| `ReorderBufferBuildTupleCidHash` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferBuildTupleCidHash` | static |
+| `ReorderBufferCopySnap` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCopySnap` | static |
+| `ReorderBufferFreeSnap` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferFreeSnap` | static |
+| `ReorderBufferStreamCommit` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferStreamCommit` | static |
+| `SetupCheckXidLive` | `src/backend/replication/logical/reorderbuffer.c:SetupCheckXidLive` | 公开 |
+| `ReorderBufferApplyChange` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferApplyChange` | 公开 |
+| `ReorderBufferApplyTruncate` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferApplyTruncate` | 公开 |
+| `ReorderBufferApplyMessage` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferApplyMessage` | 公开 |
+| `ReorderBufferSaveTXNSnapshot` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferSaveTXNSnapshot` | 公开 |
+| `ReorderBufferMaybeMarkTXNStreamed` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferMaybeMarkTXNStreamed` | static |
+| `ReorderBufferResetTXN` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferResetTXN` | static |
+| `ReorderBufferProcessTXN` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferProcessTXN` | static |
+| `ReorderBufferReplay` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferReplay` | static |
+| `ReorderBufferCommit` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCommit` | 公开 |
+| `ReorderBufferRememberPrepareInfo` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferRememberPrepareInfo` | 公开 |
+| `ReorderBufferSkipPrepare` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferSkipPrepare` | 公开 |
+| `ReorderBufferPrepare` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferPrepare` | 公开 |
+| `ReorderBufferFinishPrepared` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferFinishPrepared` | 公开 |
+| `ReorderBufferAbort` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferAbort` | 公开 |
+| `ReorderBufferAbortOld` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferAbortOld` | 公开 |
+| `ReorderBufferForget` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferForget` | 公开 |
+| `ReorderBufferInvalidate` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferInvalidate` | 公开 |
+| `ReorderBufferImmediateInvalidation` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferImmediateInvalidation` | 公开 |
+| `ReorderBufferProcessXid` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferProcessXid` | 公开 |
+| `ReorderBufferAddSnapshot` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferAddSnapshot` | 公开 |
+| `ReorderBufferSetBaseSnapshot` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferSetBaseSnapshot` | 公开 |
+| `ReorderBufferAddNewCommandId` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferAddNewCommandId` | 公开 |
+| `ReorderBufferChangeMemoryUpdate` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferChangeMemoryUpdate` | static |
+| `ReorderBufferAddNewTupleCids` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferAddNewTupleCids` | 公开 |
+| `ReorderBufferQueueInvalidations` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferQueueInvalidations` | 公开 |
+| `ReorderBufferAccumulateInvalidations` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferAccumulateInvalidations` | 公开 |
+| `ReorderBufferAddInvalidations` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferAddInvalidations` | 公开 |
+| `ReorderBufferAddDistributedInvalidations` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferAddDistributedInvalidations` | 公开 |
+| `ReorderBufferExecuteInvalidations` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferExecuteInvalidations` | static |
+| `ReorderBufferXidSetCatalogChanges` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferXidSetCatalogChanges` | 公开 |
+| `ReorderBufferGetCatalogChangesXacts` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferGetCatalogChangesXacts` | 公开 |
+| `ReorderBufferXidHasCatalogChanges` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferXidHasCatalogChanges` | 公开 |
+| `ReorderBufferXidHasBaseSnapshot` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferXidHasBaseSnapshot` | 公开 |
+| `ReorderBufferSerializeReserve` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferSerializeReserve` | static |
+| `ReorderBufferTXNSizeCompare` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferTXNSizeCompare` | static |
+| `ReorderBufferLargestTXN` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferLargestTXN` | static |
+| `ReorderBufferLargestStreamableTopTXN` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferLargestStreamableTopTXN` | static |
+| `ReorderBufferCheckMemoryLimit` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCheckMemoryLimit` | static |
+| `ReorderBufferSerializeTXN` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferSerializeTXN` | static |
+| `ReorderBufferSerializeChange` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferSerializeChange` | static |
+| `ReorderBufferCanStream` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCanStream` | static inline |
+| `ReorderBufferCanStartStreaming` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCanStartStreaming` | static inline |
+| `ReorderBufferStreamTXN` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferStreamTXN` | static |
+| `ReorderBufferChangeSize` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferChangeSize` | static |
+| `ReorderBufferRestoreChanges` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferRestoreChanges` | static |
+| `ReorderBufferRestoreChange` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferRestoreChange` | static |
+| `ReorderBufferRestoreCleanup` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferRestoreCleanup` | static |
+| `ReorderBufferCleanupSerializedTXNs` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferCleanupSerializedTXNs` | static |
+| `ReorderBufferSerializedPath` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferSerializedPath` | static |
+| `StartupReorderBuffer` | `src/backend/replication/logical/reorderbuffer.c:StartupReorderBuffer` | 公开 |
+| `ReorderBufferToastInitHash` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferToastInitHash` | static |
+| `ReorderBufferToastAppendChunk` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferToastAppendChunk` | static |
+| `ReorderBufferToastReplace` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferToastReplace` | static |
+| `ReorderBufferToastReset` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferToastReset` | static |
+| `DisplayMapping` | `src/backend/replication/logical/reorderbuffer.c:DisplayMapping` | static |
+| `ApplyLogicalMappingFile` | `src/backend/replication/logical/reorderbuffer.c:ApplyLogicalMappingFile` | static |
+| `TransactionIdInArray` | `src/backend/replication/logical/reorderbuffer.c:TransactionIdInArray` | static |
+| `file_sort_by_lsn` | `src/backend/replication/logical/reorderbuffer.c:file_sort_by_lsn` | static |
+| `UpdateLogicalMappings` | `src/backend/replication/logical/reorderbuffer.c:UpdateLogicalMappings` | static |
+| `ResolveCminCmaxDuringDecoding` | `src/backend/replication/logical/reorderbuffer.c:ResolveCminCmaxDuringDecoding` | 公开 |
+| `ReorderBufferGetInvalidations` | `src/backend/replication/logical/reorderbuffer.c:ReorderBufferGetInvalidations` | 公开 |
 
 ## 一〇〇、调用方 → 函数 速查表
 
 | 调用方 | 调 reorderbuffer 函数 |
-|---|---|
-| `decode.c:DecodeHeap2Op` | `ReorderBufferAddNewTupleCids`, `ReorderBufferAddNewCommandId`, `ReorderBufferQueueChange`, `ReorderBufferXidSetCatalogChanges` |
-| `decode.c:DecodeHeapOp` | `ReorderBufferQueueChange`, `ReorderBufferQueueInvalidations`, `ReorderBufferAddInvalidations` |
-| `decode.c:DecodeXactOp` | `ReorderBufferCommit`, `ReorderBufferAbort`, `ReorderBufferAbortOld`, `ReorderBufferCommitChild`, `ReorderBufferAssignChild`, `ReorderBufferProcessXid`, `ReorderBufferInvalidate`, `ReorderBufferForget`, `ReorderBufferPrepare`, `ReorderBufferFinishPrepared`, `ReorderBufferRememberPrepareInfo`, `ReorderBufferSkipPrepare`, `ReorderBufferProcessPartialChange`, `ReorderBufferQueueMessage`, `ReorderBufferAddSnapshot`, `ReorderBufferSetBaseSnapshot` |
+| --- | --- |
+| `src/backend/replication/logical/decode.c:standby_decode` | `ReorderBufferAddNewTupleCids`, `ReorderBufferAddNewCommandId`, `ReorderBufferQueueChange`, `ReorderBufferXidSetCatalogChanges` |
+| `src/backend/replication/logical/decode.c:heap_decode` | `ReorderBufferQueueChange`, `ReorderBufferQueueInvalidations`, `ReorderBufferAddInvalidations` |
+| `src/backend/replication/logical/decode.c:xact_decode` | `ReorderBufferCommit`, `ReorderBufferAbort`, `ReorderBufferAbortOld`, `ReorderBufferCommitChild`, `ReorderBufferAssignChild`, `ReorderBufferProcessXid`, `ReorderBufferInvalidate`, `ReorderBufferForget`, `ReorderBufferPrepare`, `ReorderBufferFinishPrepared`, `ReorderBufferRememberPrepareInfo`, `ReorderBufferSkipPrepare`, `ReorderBufferProcessPartialChange`, `ReorderBufferQueueMessage`, `ReorderBufferAddSnapshot`, `ReorderBufferSetBaseSnapshot` |
 | `snapbuild.c:SnapBuildCommitTxn` | `ReorderBufferSetBaseSnapshot`, `ReorderBufferDistributeSnapshotAndInval`(实际是 in snapbuild) |
 | `snapbuild.c:SnapBuildProcessNewCid` | `ReorderBufferAddNewTupleCids`, `ReorderBufferAddNewCommandId`, `ReorderBufferXidSetCatalogChanges` |
 | `snapbuild.c:SnapBuildXidHasCatalogChanges` | `ReorderBufferXidHasCatalogChanges` |
@@ -2466,7 +2466,7 @@ flowchart TB
 ### 与 decode.c 的握手
 
 | 阶段 | decode.c 的入口 | RB 接收者 |
-|---|---|---|
+| --- | --- | --- |
 | WAL read | `XLogReadRecord` | —— |
 | RM_HEAP2 (NEW_CID) | `heap2_decode` | `ReorderBufferAddNewTupleCids` / `AddNewCommandId` / `XidSetCatalogChanges` |
 | RM_HEAP (INSERT/UPDATE/DELETE) | `heap_decode` | `ReorderBufferQueueChange` |
@@ -2476,7 +2476,7 @@ flowchart TB
 ### 与 snapbuild.c 的握手
 
 | snapbuild.c 调用 | RB 接收者 | 时机 |
-|---|---|---|
+| --- | --- | --- |
 | `SnapBuildCommitTxn` | `ReorderBufferSetBaseSnapshot` | 每次 catalog commit |
 | `SnapBuildProcessChange` | `ReorderBufferXidHasBaseSnapshot` → `SetBaseSnapshot` | 第一个 DML change |
 | `SnapBuildDistributeSnapshotAndInval` | `ReorderBufferAddSnapshot` / `AddDistributedInvalidations` / `GetInvalidations` / `GetCatalogChangesXacts` / `XidHasBaseSnapshot` | 每次 catalog commit |

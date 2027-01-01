@@ -35,7 +35,7 @@ commit `90b50e9b879`，2026-10-28）。
 ### 8.1.1 契约原文
 
 `src/os/ObjectStore.h` 开头那段注释，是整个 RADOS 对象模型的定义处
-（`src/os/ObjectStore.h:186-217`）：
+（`src/os/ObjectStore.h:ObjectStore`）：
 
 > Each object has four distinct parts: byte data, xattrs, omap_header
 > and omap entries.
@@ -73,10 +73,10 @@ commit `90b50e9b879`，2026-10-28）。
 
 | 部分 | BlueStore 里的落点 | 是不是独立的 KV 记录 | 代码 |
 | --- | --- | --- | --- |
-| byte data | blob / extent，走 `bdev->aio_write` | 否（在数据区） | `BlueStore.cc:14506`（`_write`） |
-| xattrs | onode 记录里的 `attrs` map | **否，和 onode 同一条记录** | `BlueStore.cc:14820`（`_setattr`） |
-| omap_header | omap 前缀下的一个特殊 key | **是** | `BlueStore.cc:15010`（`_omap_setheader`） |
-| omap entries | omap 前缀下的 N 个普通 key | **是，一条一个 key** | `BlueStore.cc:14956`（`_omap_setkeys`） |
+| byte data | blob / extent，走 `bdev->aio_write` | 否（在数据区） | `BlueStore.cc:_write`（`_write`） |
+| xattrs | onode 记录里的 `attrs` map | **否，和 onode 同一条记录** | `BlueStore.cc:_setattr`（`_setattr`） |
+| omap_header | omap 前缀下的一个特殊 key | **是** | `BlueStore.cc:_omap_setheader`（`_omap_setheader`） |
+| omap entries | omap 前缀下的 N 个普通 key | **是，一条一个 key** | `BlueStore.cc:_omap_setkeys`（`_omap_setkeys`） |
 
 这张表就是本章的全部内容。**xattr 是「对象的属性」，omap 是「对象的键值表」，
 两者在存储层是两种完全不同的东西**——尽管它们在 API 上长得像。
@@ -98,7 +98,7 @@ flowchart TD
 写多少条就是多少条 key。
 
 `ObjectStore::Transaction::remove` 的注释把这点讲得更直白
-（`src/os/Transaction.h:991`）：
+（`src/os/Transaction.h:remove`）：
 
 ```cpp
 /// Remove an object. All four parts of the object are removed.
@@ -106,7 +106,7 @@ flowchart TD
 
 删除对象时四部分一起没——但它们是**分别被删的**：数据靠释放 extent，
 xattr 随 onode 记录一起消失，omap 靠一次范围删除
-（`BlueStore.cc:14675-14726`）：
+（`BlueStore.cc:_do_remove`）：
 
 ```cpp
 if (o->onode.has_omap()) {
@@ -115,7 +115,7 @@ if (o->onode.has_omap()) {
 }
 ```
 
-`_do_omap_clear`（`BlueStore.cc:14947-14959`）用 header key 和 tail key
+`_do_omap_clear`（`BlueStore.cc:_do_omap_clear`）用 header key 和 tail key
 夹出一个区间，整段 `rm_range_keys`：
 
 ```cpp
@@ -131,14 +131,14 @@ o->onode.clear_omap_flag();
 ### 8.1.3 一次 clone 复制全部四部分
 
 这四个部分在**读**的时候是分开的，在**克隆**的时候又必须一起搬过去。
-`ObjectStore::Transaction::clone` 的契约（`src/os/Transaction.h:1072-1091`）：
+`ObjectStore::Transaction::clone` 的契约（`src/os/Transaction.h:Transaction`）：
 
 > Low-cost (e.g., O(1)) cloning (if supported) is best, but
 > fallback to an O(n) copy is allowed. All four parts of the
 > object are cloned (data, xattrs, omap header, omap
 > entries).
 
-BlueStore 的实现（`BlueStore.cc:15227-15310`）逐条对应：
+BlueStore 的实现（`BlueStore.cc:_do_clone_range`）逐条对应：
 
 ```cpp
 // clone data
@@ -170,18 +170,18 @@ if (oldo->onode.has_omap()) {
 
 三件事值得记：
 
-- **attrs 是整体赋值**（`:15206`），因为它们本来就在一条记录里。
-- **omap 是逐条重写 key**（`:15206-15207`），因为 key 里嵌了对象 id，
-  换对象就得换 key。`rewrite_omap_key`（`BlueStore_objects.cc:1412-1424`）
+- **attrs 是整体赋值**（`BlueStore.cc:_clone`），因为它们本来就在一条记录里。
+- **omap 是逐条重写 key**，因为 key 里嵌了对象 id，
+  换对象就得换 key。`rewrite_omap_key`（`BlueStore_objects.cc:rewrite_omap_key`）
   干的就是「换掉 key 的前缀，保留用户 key」。
 - **数据默认走 COW**（`bluestore_clone_cow` 默认 true，
-  `global.yaml.in:5793-5798`），所以 clone 不拷数据，只改元数据指向。
+  `global.yaml.in`），所以 clone 不拷数据，只改元数据指向。
 
 ## 8.2 xattr：onode 里的一张表
 
 ### 8.2.1 存储位置
 
-BlueStore 的 xattr 实现短得让人吃惊（`BlueStore.cc:14850-14878`）：
+BlueStore 的 xattr 实现短得让人吃惊（`BlueStore.cc:_setattrs`）：
 
 ```cpp
 int BlueStore::_setattr(TransContext *txc, CollectionRef& c, OnodeRef& o,
@@ -199,7 +199,7 @@ int BlueStore::_setattr(TransContext *txc, CollectionRef& c, OnodeRef& o,
 
 就三件事：往 `o->onode.attrs` 里塞一个键值对，然后 `txc->write_onode(o)`。
 
-`o->onode.attrs` 的类型在 `src/os/bluestore/bluestore_types.h:1293`：
+`o->onode.attrs` 的类型在 `src/os/bluestore/bluestore_types.h:bluestore_onode_t`：
 
 ```cpp
 /// onode: per-object metadata
@@ -219,9 +219,9 @@ struct bluestore_onode_t {
 >
 > onode 记录里还有 extent map、size、flags。对象越大、分段越多，
 > 这条记录越大，重写代价越高。`bluestore_change_attr_lat` 这个延迟计数器
-> 量的就是这件事（`BlueStore.cc:14888`）。
+> 量的就是这件事（`BlueStore.cc:_rmattr`）。
 
-所以 xattr 的定位是「小而少的元数据」——`ObjectStore.h:196-204` 那段注释说
+所以 xattr 的定位是「小而少的元数据」——`ObjectStore.h:ObjectStore` 那段注释说
 得很明确：xattr 全部加起来 < 64KB，而且「Many of Ceph assumes that accessing
 xattrs on temporally adjacent object accesses is inexpensive」
 （相邻时刻访问同一个对象的 xattr 要便宜）。
@@ -232,7 +232,7 @@ xattrs on temporally adjacent object accesses is inexpensive」
 ### 8.2.2 用户 xattr 的 `_` 前缀
 
 用户通过 `rados_setxattr` 写的 xattr，到 OSD 层会被加一个 `_` 前缀
-（`src/osd/PrimaryLogPG.cc:7766`）：
+（`src/osd/PrimaryLogPG.cc:do_osd_ops`）：
 
 ```cpp
 string name = "_" + aname;
@@ -241,7 +241,7 @@ bp.copy(op.xattr.value_len, bl);
 t->setattr(soid, name, bl);
 ```
 
-读的时候对称地剥掉（`PrimaryLogPG.cc:6630`、`:7785`、`:6630`）：
+读的时候对称地剥掉（`PrimaryLogPG.cc:do_osd_ops` 里两处）：
 
 ```cpp
 string name = "_" + aname;
@@ -253,7 +253,7 @@ int r = getattr_maybe_cache(ctx->obc, name, &(osd_op.outdata));
 
 ### 8.2.3 Ceph 内部 xattr：`OI_ATTR` 和 `SS_ATTR`
 
-`src/osd/osd_types.h:5802-5803` 只有两行：
+`src/osd/osd_types.h:object_manifest_t` 只有两行：
 
 ```cpp
 #define OI_ATTR "_"
@@ -268,7 +268,7 @@ int r = getattr_maybe_cache(ctx->obc, name, &(osd_op.outdata));
 注意 `_` 这个名字**只有一个下划线**，而用户 xattr 会被加上 `_` 变成
 `__foo`。两者靠「一个下划线 vs 两个下划线」区分开——有点脆，但确实如此。
 
-写这两个 xattr 的地方很典型，`PrimaryLogPG.cc:5059-5173`：
+写这两个 xattr 的地方很典型，`PrimaryLogPG.cc:trim_object`：
 
 ```cpp
 map <string, bufferlist, less<>> attrs;
@@ -284,13 +284,13 @@ t->setattrs(head_oid, attrs);
 ```
 
 一次 `setattrs` 写两个 xattr，最终落到 BlueStore 的 `_setattrs`
-（`BlueStore.cc:14850-14877`），也就是**一次重写 onode 记录**。
+（`BlueStore.cc:_setattrs`），也就是**一次重写 onode 记录**。
 
 `object_info_t` 里还塞着别的东西——包括 watch 名单（见 8.5）。
 
 ### 8.2.4 集合级 xattr：文档还在，实现已经没了
 
-`ObjectStore.h:221-228` 有一段：
+`ObjectStore.h:ObjectStore` 有一段：
 
 > A collection is simply a grouping of objects. Collections have
 > names (coll_t) and can be enumerated in order.  Like an
@@ -300,11 +300,11 @@ t->setattrs(head_oid, attrs);
 
 - `ObjectStore.h` 里没有 `collection_set_attrs` / `collection_get_attrs`；
 - `ObjectStore::Transaction` 里没有对应的 builder 方法
-  （`Transaction.h:1124-1141` 只有 `collection_hint`、`collection_move`、
+  （`Transaction.h:Transaction` 只有 `collection_hint`、`collection_move`、
   `collection_set_bits`）；
 - 枚举里倒是还留着两个 op 编号：
-  `OP_COLL_SETATTR = 24`、`OP_COLL_RMATTR = 25`（`Transaction.h:131-132`）；
-- BlueStore 处理这两个 op 的时候直接报错（`BlueStore.cc:12555-12561`）：
+  `OP_COLL_SETATTR = 24`、`OP_COLL_RMATTR = 25`（`Transaction.h:OP_COLL_SETATTR`）；
+- BlueStore 处理这两个 op 的时候直接报错（`BlueStore.cc:_txc_add_transaction`）：
 
 ```cpp
 case Transaction::OP_COLL_SETATTR:
@@ -325,11 +325,11 @@ case Transaction::OP_COLL_RMATTR:
 
 | 配置 | 默认 | 作用 | 位置 |
 | --- | --- | --- | --- |
-| `osd_max_attr_size` | **0**（不限制） | 单个 xattr 的 value 上限 | `global.yaml.in:3909-3913` |
-| `osd_max_attr_name_len` | **100** | xattr 名字长度上限 | `global.yaml.in:3904-3908` |
-| `BlueStore::get_max_attr_name_length()` | **256** | 存储层自己的上限 | `BlueStore.h:1734-1736` |
+| `osd_max_attr_size` | **0**（不限制） | 单个 xattr 的 value 上限 | `global.yaml.in` |
+| `osd_max_attr_name_len` | **100** | xattr 名字长度上限 | `global.yaml.in` |
+| `BlueStore::get_max_attr_name_length()` | **256** | 存储层自己的上限 | `BlueStore.h:BlueStore` |
 
-OSD 取两者的较小值（`PrimaryLogPG.cc:8366-8372`）：
+OSD 取两者的较小值（`PrimaryLogPG.cc:do_osd_ops`）：
 
 ```cpp
 unsigned max_name_len =
@@ -345,7 +345,7 @@ if (op.xattr.name_len > max_name_len) {
 BlueStore 那个 256 的注释写得很实在：`// arbitrary; there is no real limit internally`。
 
 value 大小则完全不限制（`osd_max_attr_size = 0` 时跳过检查，
-`PrimaryLogPG.cc:7750-7755`）。这跟 `ObjectStore.h` 里那句「xattr 总共 < 64KB」
+`PrimaryLogPG.cc:do_osd_ops`）。这跟 `ObjectStore.h` 里那句「xattr 总共 < 64KB」
 不是一回事——**那是实现约定，不是强制限制**。
 
 ## 8.3 omap：一串独立的 KV key
@@ -353,7 +353,7 @@ value 大小则完全不限制（`osd_max_attr_size = 0` 时跳过检查，
 ### 8.3.1 key 的构造
 
 omap 的每一条 entry 都是一条**独立的 RocksDB key**。key 的构造在
-`src/os/bluestore/BlueStore_objects.cc:1276-1292`：
+`src/os/bluestore/BlueStore_objects.cc:calc_omap_key`：
 
 ```cpp
 void bluestore::Onode::calc_omap_key(uint8_t flags,
@@ -381,7 +381,7 @@ void bluestore::Onode::calc_omap_key(uint8_t flags,
 [pool u64][hash u32]? + nid u64 + '.' + 用户 key
 ```
 
-其中 `nid` 是对象的本地数字 id（`bluestore_types.h:1294`，
+其中 `nid` 是对象的本地数字 id（`bluestore_types.h:nid`，
 「numeric id (locally unique)」），`?` 表示只在 per-pg / per-pool 模式下才有。
 
 **用户 key 前面的那段是「对象身份」，后面的 `.` 之后才是用户的 key。**
@@ -395,9 +395,9 @@ void bluestore::Onode::calc_omap_key(uint8_t flags,
 
 | key | 构造 | 位置 | 内容 |
 | --- | --- | --- | --- |
-| header | `calc_omap_header` | `BlueStore_objects.cc:1259-1274` | omap_header 的值 |
-| entry | `calc_omap_key` | `BlueStore_objects.cc:1276-1292` | 用户 key → value |
-| tail | `calc_omap_tail` | `BlueStore_objects.cc:1294-1309` | 空 |
+| header | `calc_omap_header` | `BlueStore_objects.cc:calc_omap_header` | omap_header 的值 |
+| entry | `calc_omap_key` | `BlueStore_objects.cc:calc_omap_key` | 用户 key → value |
+| tail | `calc_omap_tail` | `BlueStore_objects.cc:calc_omap_tail` | 空 |
 
 三个构造函数的差别只在最后一个字符：
 
@@ -416,7 +416,7 @@ _key_encode_u64(o->onode.nid, out);
 out->push_back('~');
 ```
 
-源码里那行注释是理解这一切的钥匙（`BlueStore_objects.cc:1308`）：
+源码里那行注释是理解这一切的钥匙（`BlueStore_objects.cc:calc_omap_tail`）：
 
 ```cpp
 // '-' < '.' < '~'
@@ -445,7 +445,7 @@ flowchart TD
     R --> S["区间 head 到 tail<br/>一次扫描拿到这个对象的全部 omap<br/>一次 rm_range_keys 全部删掉"]
 ```
 
-读的时候直接用区间扫描（`BlueStore.cc:10503`）：
+读的时候直接用区间扫描（`BlueStore.cc:_onode_omap_get`）：
 
 ```cpp
 KeyValueDB::Iterator it = db->get_iterator(prefix, 0, KeyValueDB::IteratorBounds{head, tail});
@@ -465,11 +465,11 @@ while (it->valid()) {
 ```
 
 删的时候一次 `rm_range_keys(prefix, head, tail)` 搞定
-（`BlueStore.cc:14929`）。**这就是 `ObjectStore.h:216-217` 要求的
+（`BlueStore.cc:_do_omap_clear`）。**这就是 `ObjectStore.h:ObjectStore` 要求的
 「efficient range queries」的具体实现。**
 
 `decode_omap_key` 反过来把用户 key 从整条 key 里切出来
-（`BlueStore_objects.cc:1439-1442`）：
+（`BlueStore_objects.cc:decode_omap_key`）：
 
 ```cpp
 void bluestore::Onode::decode_omap_key(const string& key, string *user_key)
@@ -478,12 +478,12 @@ void bluestore::Onode::decode_omap_key(const string& key, string *user_key)
 }
 ```
 
-偏移量由 `calc_userkey_offset_in_omap_key()` 算（`BlueStore_objects.cc:1441-1452`），
+偏移量由 `calc_userkey_offset_in_omap_key()` 算（`BlueStore_objects.cc:calc_userkey_offset_in_omap_key`），
 取决于当前是哪种布局。
 
 ### 8.3.3 四套前缀，三种模式
 
-BlueStore 的 KV 前缀定义在 `src/os/bluestore/BlueStore.cc:161-172`：
+BlueStore 的 KV 前缀定义在 `src/os/bluestore/BlueStore.cc:PREFIX_SUPER`：
 
 ```cpp
 // kv store prefixes
@@ -503,7 +503,7 @@ const std::string PREFIX_SHARED_BLOB = "X"; // u64 SB id -> shared_blob_t
 
 omap 相关的有四个前缀：`M`、`P`、`m`、`p`。
 每个对象用哪一个，由 onode 的 `flags` 决定
-（`src/os/bluestore/bluestore_types.h:666-671`）：
+（`src/os/bluestore/bluestore_types.h:bluestore_blob_t`）：
 
 ```cpp
 enum {
@@ -514,7 +514,7 @@ enum {
 };
 ```
 
-选择逻辑在 `BlueStore_objects.cc:1244-31`：
+选择逻辑在 `BlueStore_objects.cc:get_shared_blob_key`：
 
 ```cpp
 const std::string& bluestore::Onode::calc_omap_prefix(uint8_t flags)
@@ -544,7 +544,7 @@ const std::string& bluestore::Onode::calc_omap_prefix(uint8_t flags)
 omap」——nid 是打散的）。改成 per-pool 之后，同一个池的 key 连续，
 就能一把 `rm_range_keys` 干完。
 
-BlueStore 启动时从超级块读这个设置（`BlueStore.cc:4766-4785`）：
+BlueStore 启动时从超级块读这个设置（`BlueStore.cc:_open_statfs`）：
 
 ```cpp
 void BlueStore::_set_per_pool_omap()
@@ -567,7 +567,7 @@ void BlueStore::_set_per_pool_omap()
 }
 ```
 
-三种模式定义在 `src/os/bluestore/BlueStore.h:1061-1593`：
+三种模式定义在 `src/os/bluestore/BlueStore.h:BlueStore`：
 
 ```cpp
 enum {
@@ -578,13 +578,13 @@ enum {
 ```
 
 **新对象用哪种布局？** 看 `per_pool_omap` 是不是 BULK
-（`BlueStore.cc:15023`）：
+（`BlueStore.cc:_omap_setheader`）：
 
 ```cpp
 o->onode.set_omap_flags(per_pool_omap == OMAP_BULK);
 ```
 
-`set_omap_flags`（`bluestore_types.h:1379-1381`）：
+`set_omap_flags`（`bluestore_types.h:set_omap_flags`）：
 
 ```cpp
 void set_omap_flags(bool legacy) {
@@ -594,10 +594,10 @@ void set_omap_flags(bool legacy) {
 
 也就是说：**非 BULK 模式的新对象同时带 `PERPOOL` 和 `PERPG` 两个 flag，
 但实际落在哪个前缀由 `calc_omap_prefix` 的判断顺序决定——
-`PERPG` 优先**（`BlueStore_objects.cc:1244` 在 `:1244` 前面）。
+`PERPG` 优先**（`BlueStore_objects.cc:calc_omap_prefix` 里 `PERPG` 的判断在前）。
 
 老对象（legacy BULK 布局）不会被自动迁移。BlueStore 会发健康告警
-（`BlueStore.cc:8862-8880`）：
+（`BlueStore.cc:_get_default_min_alloc_size`）：
 
 ```cpp
 per_pg = "legacy (not per-pg) omap detected, "
@@ -606,7 +606,7 @@ per_pool = "legacy (not per-pool) omap detected, "
   "suggest to run store repair to benefit from per-pool omap usage statistics";
 ```
 
-对应配置（`global.yaml.in:6083-6105`）：
+对应配置（`global.yaml.in`）：
 
 | 配置 | 默认 | 作用 |
 | --- | --- | --- |
@@ -615,13 +615,13 @@ per_pool = "legacy (not per-pool) omap detected, "
 | `bluestore_fsck_error_on_no_per_pool_omap` | false | fsck 时算 error 而不是 warning |
 | `bluestore_fsck_error_on_no_per_pg_omap` | false | 同上 |
 
-fsck 的检查逻辑在 `BlueStore.cc:6947-7004`，还支持**自动修复**
-（`BlueStore.cc:6947-6984`）：把老对象逐条搬到新前缀，并把 flag 改成
+fsck 的检查逻辑在 `BlueStore.cc:_fsck_check_object_omap`，还支持**自动修复**
+，把老对象逐条搬到新前缀，并把 flag 改成
 `FLAG_PERPOOL_OMAP | FLAG_PERPG_OMAP`。
 
 ### 8.3.4 写路径
 
-写一条 omap entry，`_omap_setkeys` 干的事（`BlueStore.cc:14956-15008`）：
+写一条 omap entry，`_omap_setkeys` 干的事（`BlueStore.cc:_omap_setkeys`）：
 
 ```cpp
 if (!o->onode.has_omap()) {
@@ -666,7 +666,7 @@ while (num--) {
    也就是第 07 章说的同一个 RocksDB 事务——所以 omap 和 onode
    的更新是原子的。
 
-`omap_setheader`（`BlueStore.cc:15055-15089`）写的是 header key：
+`omap_setheader`（`BlueStore.cc:_omap_setheader`）写的是 header key：
 
 ```cpp
 const string& prefix = o->get_omap_prefix();
@@ -677,8 +677,8 @@ txc->t->set(prefix, key, bl);
 ### 8.3.5 读路径与迭代
 
 除了 `omap_get`（一次全取）和 `omap_get_values`（按 key 取，
-`src/os/bluestore/BlueStore.cc:10564-10664`），BlueStore 还提供 `omap_iterate`
-（`BlueStore.cc:10664`），签名在 `ObjectStore.h:779-785`：
+`src/os/bluestore/BlueStore.cc:omap_get_values`），BlueStore 还提供 `omap_iterate`
+（`BlueStore.cc:omap_iterate`），签名在 `ObjectStore.h:omap_iterate`：
 
 ```cpp
 virtual int omap_iterate(
@@ -689,7 +689,7 @@ virtual int omap_iterate(
 ) = 0;
 ```
 
-`omap_iter_seek_t` 有两种 seek 方式（`ObjectStore.h:742-751`）：
+`omap_iter_seek_t` 有两种 seek 方式（`ObjectStore.h:omap_iter_seek_t`）：
 
 ```cpp
 struct omap_iter_seek_t {
@@ -706,7 +706,7 @@ struct omap_iter_seek_t {
 
 这个区分很重要，后面 8.4.5 的 SnapMapper 就靠它。
 
-`ObjectStore.h:749-655` 还有一条警告：
+`ObjectStore.h:LOWER_BOUND` 还有一条警告：
 
 > Warning!  The callable is executed under lock on bluestore
 > operations in c.  Do not use bluestore methods on c while
@@ -714,7 +714,7 @@ struct omap_iter_seek_t {
 
 ### 8.3.6 请求级上限
 
-omap 的读取在 OSD 层被限量（`PrimaryLogPG.cc:8366-8367`、`:8366-8367`）：
+omap 的读取在 OSD 层被限量（`PrimaryLogPG.cc:do_osd_ops` 里两处）：
 
 | 配置 | 默认 | 含义 |
 | --- | --- | --- |
@@ -722,7 +722,7 @@ omap 的读取在 OSD 层被限量（`PrimaryLogPG.cc:8366-8367`、`:8366-8367`�
 | `osd_max_omap_bytes_per_request` | **1_G** | 单次请求最多返回多少字节 |
 
 `osd_max_omap_entries_per_request` 默认只有 1024 条——所以遍历一个大 omap
-必须分页，客户端那侧对应 `rados_omap_get_next`（`librados.h:1769`）。
+必须分页，客户端那侧对应 `rados_omap_get_next`（`librados.h:rados_omap_get_next`）。
 
 ### 8.3.7 omap 和 xattr 的实际差别
 
@@ -747,14 +747,14 @@ omap 的读取在 OSD 层被限量（`PrimaryLogPG.cc:8366-8367`、`:8366-8367`�
 
 先排除一个误解：**ObjectStore 层没有可用的快照接口**。
 
-`ObjectStore.h:791`：
+`ObjectStore.h:snapshot`：
 
 ```cpp
 virtual int snapshot(const std::string& name) { return -EOPNOTSUPP; }
 ```
 
 我在 v22 整棵树里搜过：**没有任何 ObjectStore 实现覆盖它**
-（只有 `src/os/fs/ZFS.h:30` 有个同名的 `snapshot(const char *, bool)`，
+（只有 `src/os/fs/ZFS.h:snapshot` 有个同名的 `snapshot(const char *, bool)`，
 那是 ZFS 设备探测用的，不是对象快照）。
 
 也就是说，RADOS 快照**完全不在 ObjectStore 这一层实现**。
@@ -763,7 +763,7 @@ virtual int snapshot(const std::string& name) { return -EOPNOTSUPP; }
 
 RADOS 快照在存储层的体现，只有一件事：**对象的 key 里多了一个 snap id**。
 
-`src/os/bluestore/BlueStore.cc:447-484` 的 `_get_object_key`：
+`src/os/bluestore/BlueStore.cc:_get_object_key` 的 `_get_object_key`：
 
 ```cpp
 _key_encode_prefix(oid, key);
@@ -784,7 +784,7 @@ _key_encode_u64(oid.generation, key);     // ← :480
 key->push_back(ONODE_KEY_SUFFIX);
 ```
 
-`snap` 是 key 的一部分。`snapid_t` 的定义在 `src/include/object.h:101-108`：
+`snap` 是 key 的一部分。`snapid_t` 的定义在 `src/include/object.h:snapid_t`：
 
 ```cpp
 struct snapid_t {
@@ -794,7 +794,7 @@ struct snapid_t {
 };
 ```
 
-几个保留值（`src/include/rados.h:38-40`）：
+几个保留值（`src/include/rados.h:CEPH_SNAPDIR`）：
 
 ```c
 #define CEPH_SNAPDIR ((__u64)(-1))  /* reserved for hidden .snap dir */
@@ -810,7 +810,7 @@ struct snapid_t {
 ### 8.4.3 池级快照清单在 OSDMap 里
 
 快照「存不存在」这件事，权威在 MON 和 OSDMap。`pg_pool_t`
-（`src/osd/osd_types.h:1666`）里有：
+（`src/osd/osd_types.h:pg_pool_t`）里有：
 
 ```cpp
 snapid_t snap_seq = 0;        ///< seq for per-pool snapshot          (:1441)
@@ -830,7 +830,7 @@ std::map<snapid_t, pool_snap_info_t> snaps;                        (:1452)
 interval_set<snapid_t> removed_snaps;                              (:1455)
 ```
 
-`pool_snap_info_t` 在 `src/osd/osd_types.h:1010`：
+`pool_snap_info_t` 在 `src/osd/osd_types.h:pool_snap_info_t`：
 
 ```cpp
 struct pool_snap_info_t {
@@ -846,12 +846,12 @@ struct pool_snap_info_t {
 | **自管快照**（self-managed snaps） | `pg_pool_t::removed_snaps` | CephFS（MDS 自己管快照目录） |
 
 `FLAG_POOL_SNAPS` / `FLAG_SELFMANAGED_SNAPS` 是区分它们的池标志
-（`src/osd/osd_types.h:1235-1236`）。
+（`src/osd/osd_types.h:get_flag_name`）。
 
 ### 8.4.4 SnapMapper：两个方向的映射
 
-PG 层的 `SnapMapper`（`src/osd/SnapMapper.h:316`）维护**两张映射表**
-（`SnapMapper.h:316-337` 的注释）：
+PG 层的 `SnapMapper`（`src/osd/SnapMapper.h:SnapMapper`）维护**两张映射表**
+（类注释里写了）：
 
 > We accomplish this using two sets of keys:
 >  1) OBJECT_PREFIX + obj.str() -> encoding of object_snaps
@@ -870,7 +870,7 @@ PG 层的 `SnapMapper`（`src/osd/SnapMapper.h:316`）维护**两张映射表**
 | 对象 → 它在哪些快照里 | `OBJ_...` | `object_snaps { oid, set<snapid_t> }` | 校验、清理 |
 | 快照 → 它有哪些对象 | `SNA_<pool>_<snap>_...` | `Mapping { snap, hoid }` | 按快照枚举对象（trim 用） |
 
-key 的完整格式，源码里写得很清楚（`src/osd/SnapMapper.cc:62-123`）：
+key 的完整格式，源码里写得很清楚（`src/osd/SnapMapper.cc:MAPPING_PREFIX`）：
 
 ```text
 "SNA_" + ("%lld" % poolid) + "_" + ("%016x" % snapid) + "_"
@@ -882,7 +882,7 @@ key 的完整格式，源码里写得很清楚（`src/osd/SnapMapper.cc:62-123`�
   -> SnapMapper::object_snaps { oid, set<snapid_t> }
 ```
 
-拼接逻辑在 `SnapMapper.cc:77-296`：
+拼接逻辑在 `SnapMapper.cc:get_prefix`：
 
 ```cpp
 string SnapMapper::get_prefix(int64_t pool, snapid_t snap)
@@ -898,8 +898,8 @@ string SnapMapper::to_raw_key(const pair<snapid_t, hobject_t> &in) const
 }
 ```
 
-`MAPPING_PREFIX = "SNA_"`、`OBJECT_PREFIX = "OBJ_"`（`SnapMapper.cc:45-46`）。
-`is_mapping` 就是判断 key 是不是以 `SNA_` 开头（`SnapMapper.cc:45-48`）。
+`MAPPING_PREFIX = "SNA_"`、`OBJECT_PREFIX = "OBJ_"`（`SnapMapper.cc:MAPPING_PREFIX`）。
+`is_mapping` 就是判断 key 是不是以 `SNA_` 开头（`SnapMapper.cc:is_mapping`）。
 
 ### 8.4.5 映射存哪儿？——存在 omap 里
 
@@ -908,7 +908,7 @@ string SnapMapper::to_raw_key(const pair<snapid_t, hobject_t> &in) const
 **SnapMapper 的映射不是存在独立的 KV 前缀里，而是存在一个特殊对象的
 omap 里。**
 
-看 `src/osd/SnapMapper.h:84-155` 的 `OSDriver`：
+看 `src/osd/SnapMapper.h:OSDriver` 的 `OSDriver`：
 
 ```cpp
 class OSDriver : public MapCacher::StoreDriver<std::string, ceph::buffer::list> {
@@ -927,7 +927,7 @@ class OSDriver : public MapCacher::StoreDriver<std::string, ceph::buffer::list> 
     }
 ```
 
-那个 `hoid` 是谁？`OSD::make_snapmapper_oid()`（`src/osd/osd_types.h:569-571`）：
+那个 `hoid` 是谁？`OSD::make_snapmapper_oid()`（`src/osd/osd_types.h:make_snapmapper_oid`）：
 
 ```cpp
 ghobject_t make_snapmapper_oid() const {
@@ -936,7 +936,7 @@ ghobject_t make_snapmapper_oid() const {
 ```
 
 是个放在 **meta collection** 里的隐藏对象。OSD 启动时会确保它存在
-（`src/osd/OSD.cc:3860-3863`）：
+（`src/osd/OSD.cc:init`）：
 
 ```cpp
 if (!store->exists(service.meta_ch, OSD::make_snapmapper_oid())) {
@@ -945,7 +945,7 @@ if (!store->exists(service.meta_ch, OSD::make_snapmapper_oid())) {
 }
 ```
 
-读取路径同样是走 omap（`SnapMapper.cc:200-175`）：
+读取路径同样是走 omap（`SnapMapper.cc:get_keys`）：
 
 ```cpp
 int OSDriver::get_keys(
@@ -979,7 +979,7 @@ int OSDriver::get_next(const std::string &seek_key, ...)
 
 （顺带一提：Ceph 内部还用一个 `PREFIX_PGMETA_OMAP` = `"P"` 的前缀，
 给 meta collection 的对象用，key 里不带 pool 前缀，
-见 `BlueStore_objects.cc:1247-1249`。）
+见 `BlueStore_objects.cc:calc_omap_prefix`。）
 
 ### 8.4.6 懒克隆：快照的数据什么时候才被复制
 
@@ -991,8 +991,8 @@ int OSDriver::get_next(const std::string &seek_key, ...)
 并把相关对象登记进 SnapMapper。真正的数据复制，发生在
 **快照之后的第一次写入**时。
 
-代码在 `PrimaryLogPG::make_writeable`（`src/osd/PrimaryLogPG.cc:9230`），
-判断条件在 `:9230-9233`：
+代码在 `PrimaryLogPG::make_writeable`（`src/osd/PrimaryLogPG.cc:make_writeable`），
+判断条件在它里面：
 
 ```cpp
 if ((ctx->obs->exists && !ctx->obs->oi.is_whiteout()) && // head exist(ed)
@@ -1010,7 +1010,7 @@ if ((ctx->obs->exists && !ctx->obs->oi.is_whiteout()) && // head exist(ed)
 4. **快照比当前 seq 新**（`snapc.snaps[0] > ctx->new_snapset.seq`）——
    意思是这个对象在快照之后被改过。
 
-然后（`:8891-8892`）：
+然后（`src/osd/PrimaryLogPG.cc:make_writeable`）：
 
 ```cpp
 hobject_t coid = soid;
@@ -1020,7 +1020,7 @@ coid.snap = snapc.seq;
 **克隆出来的对象，`snap` 字段被设成了快照 id**——也就是它成了
 「只属于这个快照的那个版本」。原来的 head 对象继续被改。
 
-接着调 `_make_clone`（`PrimaryLogPG.cc:8942-8955`）：
+接着调 `_make_clone`（`PrimaryLogPG.cc:make_writeable`）：
 
 ```cpp
 void PrimaryLogPG::_make_clone(
@@ -1041,7 +1041,7 @@ void PrimaryLogPG::_make_clone(
 `ObjectStore::Transaction::clone` 就是我们 8.1.3 讲的那个
 「复制全部四部分」的操作。
 
-然后更新 snapset（`:8956-8965`）：
+然后更新 snapset（`PrimaryLogPG.cc:make_writeable`）：
 
 ```cpp
 ctx->new_snapset.clones.push_back(coid.snap);
@@ -1056,7 +1056,7 @@ if (ctx->obs->oi.size) {
 }
 ```
 
-`SnapSet`（`src/osd/osd_types.h:5614-5619`）：
+`SnapSet`（`src/osd/osd_types.h:SnapSet`）：
 
 ```cpp
 struct SnapSet {
@@ -1099,7 +1099,7 @@ flowchart TD
 
 **代价**：一个从未被改过的对象，快照的边际成本是 O(1)；
 一个被改过的对象，成本是 O(对象大小)（但走 COW，只拷元数据不拷数据，
-`BlueStore.cc:15206-15207`）。
+`BlueStore.cc:_clone`）。
 
 **收益**：因为 `coid.snap` 落在对象 key 里，克隆出来的对象在 BlueStore
 看来就是一个**普通的新对象**，没有任何特殊处理。这就是「RADOS 快照和
@@ -1116,22 +1116,22 @@ PG 有一套专门的状态：
 #define PG_STATE_SNAPTRIM_ERROR     (1ULL << 29) // error stopped trimming snaps
 ```
 
-（`src/osd/osd_types.h:1031-1034`）
+（`src/osd/osd_types.h:key_t`）
 
 trim 的入口是 `SnapMapper::get_next_objects_to_trim`
-（`src/osd/SnapMapper.h:359-362`）——**按快照枚举对象**，
+（`src/osd/SnapMapper.h:get_next_objects_to_trim`）——**按快照枚举对象**，
 这正是 8.4.5 里那个 `SNA_` 前缀 + omap 范围扫描的用武之地。
 
 PG 层面的映射维护在 `src/osd/PG.cc`：
 
 | 函数 | 位置 | 作用 |
 | --- | --- | --- |
-| `PG::remove_snap_mapped_object` | `PG.cc:311` | 对象没了，撤映射 |
-| `PG::clear_object_snap_mapping` | `PG.cc:320` | 清掉映射 |
-| `PG::update_object_snap_mapping` | `PG.cc:335` | 对象在哪些快照里，更新 |
-| `PG::update_snap_map` | `PG.cc:1177` | 从 pg log 回放映射 |
+| `PG::remove_snap_mapped_object` | `PG.cc:remove_snap_mapped_object` | 对象没了，撤映射 |
+| `PG::clear_object_snap_mapping` | `PG.cc:clear_object_snap_mapping` | 清掉映射 |
+| `PG::update_object_snap_mapping` | `PG.cc:update_object_snap_mapping` | 对象在哪些快照里，更新 |
+| `PG::update_snap_map` | `PG.cc:update_snap_map` | 从 pg log 回放映射 |
 
-`update_object_snap_mapping`（`PG.cc:335-354`）：
+`update_object_snap_mapping`（`PG.cc:update_object_snap_mapping`）：
 
 ```cpp
 void PG::update_object_snap_mapping(
@@ -1192,14 +1192,14 @@ flowchart LR
 右边那半纯内存，重启后**连接全断**，客户端得发
 `CEPH_OSD_WATCH_OP_RECONNECT` 重新挂上。
 
-`object_info_t::watchers` 在 `src/osd/osd_types.h:6095`：
+`object_info_t::watchers` 在 `src/osd/osd_types.h:object_info_t`：
 
 ```cpp
 std::map<std::pair<uint64_t, entity_name_t>, watch_info_t> watchers;
 ```
 
 注册 watch 的时候，代码会显式把对象元数据标脏
-（`PrimaryLogPG.cc:7242-9053`）：
+（`PrimaryLogPG.cc:do_osd_ops`）：
 
 ```cpp
 if (op.watch.op == CEPH_OSD_WATCH_OP_WATCH ||
@@ -1216,7 +1216,7 @@ if (op.watch.op == CEPH_OSD_WATCH_OP_WATCH ||
 那行注释 `// make sure update the object_info on disk!` 说得很清楚：
 **watch 名单是要落盘的。**
 
-而连接态在 `src/osd/Watch.h:173` 起的 `Watch` 类里，纯内存：
+而连接态在 `src/osd/Watch.h:Watch` 起的 `Watch` 类里，纯内存：
 
 ```cpp
 /**
@@ -1232,26 +1232,26 @@ class Watch {
 ```
 
 `Watch` 挂在 `ObjectContext` 上（`ctx->obc->watchers`），
-OG `PrimaryLogPG::do_osd_op_effects`（`PrimaryLogPG.cc:9067-9091`）里创建。
+OG `PrimaryLogPG::do_osd_op_effects`（`PrimaryLogPG.cc:do_osd_op_effects`）里创建。
 
 **所以**：OSD 重启后，watch 名单还在磁盘上，但连接全断了。
 客户端必须**重连 watch**——这就是 `CEPH_OSD_WATCH_OP_RECONNECT` 存在的理由
-（`PrimaryLogPG.cc:7253-7259`）。
+（`PrimaryLogPG.cc:do_osd_ops`）。
 
 ### 8.5.3 五种 WATCH 子操作
 
 `CEPH_OSD_OP_WATCH` 一个 op 里带五种子操作
-（`PrimaryLogPG.cc:7213-7294`）：
+（`PrimaryLogPG.cc:do_osd_ops`）：
 
 | 子操作 | 行为 | 位置 |
 | --- | --- | --- |
-| `WATCH` | 注册 watch（幂等） | `:7261-7271` |
-| `LEGACY_WATCH` | 同上，老协议 | `:7565` |
-| `RECONNECT` | 断线后重连，watch 不在则 `-ENOTCONN` | `:7253-7259` |
-| `PING` | 探活，不在则 `-ENOTCONN`；不在 `obc->watchers` 或未连上则 `-ETIMEDOUT` | `:7273-7291` |
-| `UNWATCH` | 注销 watch | `:7601-7613` |
+| `WATCH` | 注册 watch（幂等） | `PrimaryLogPG.cc:do_osd_ops` |
+| `LEGACY_WATCH` | 同上，老协议 | 同上 |
+| `RECONNECT` | 断线后重连，watch 不在则 `-ENOTCONN` | 同上 |
+| `PING` | 探活，不在则 `-ENOTCONN`；不在 `obc->watchers` 或未连上则 `-ETIMEDOUT` | 同上 |
+| `UNWATCH` | 注销 watch | 同上 |
 
-超时时间（`:7235-7238`）：
+超时时间（`PrimaryLogPG.cc:do_osd_ops`）：
 
 ```cpp
 uint32_t timeout = cct->_conf->osd_client_watch_timeout;
@@ -1261,10 +1261,10 @@ if (op.watch.timeout != 0) {
 ```
 
 `osd_client_watch_timeout` 默认 **30** 秒
-（`src/common/options/mds-client.yaml.in:138-144`，
+（`src/common/options/mds-client.yaml.in`，
 注意它在 `mds-client` 这个 option group 里，不是 `global`）。
 
-`PING` 那段还有个注释说明了 watch 的一个副作用（`src/osd/PrimaryLogPG.cc:7261-7263`）：
+`PING` 那段还有个注释说明了 watch 的一个副作用（`src/osd/PrimaryLogPG.cc:do_osd_ops`）：
 
 ```cpp
 /* Note: WATCH with PING doesn't cause may_write() to return true,
@@ -1276,7 +1276,7 @@ if (op.watch.timeout != 0) {
 
 ### 8.5.4 NOTIFY 的派发与完成
 
-`CEPH_OSD_OP_NOTIFY`（`PrimaryLogPG.cc:6844-6872`）：
+`CEPH_OSD_OP_NOTIFY`（`PrimaryLogPG.cc:do_osd_ops`）：
 
 ```cpp
 uint32_t timeout;
@@ -1304,11 +1304,11 @@ encode(n.notify_id, osd_op.outdata);
 ```
 
 `osd_default_notify_timeout` 默认 **30** 秒
-（`src/common/options/global.yaml.in:3160-3167`）。
+（`src/common/options/global.yaml.in`）。
 
 **notify 是先入队、后派发**的：`ctx->notifies` 先攒着，
 等事务提交后在 `do_osd_op_effects` 里才真正发给各个 watcher
-（`PrimaryLogPG.cc:9067-9089`）：
+（`PrimaryLogPG.cc:do_osd_op_effects`）：
 
 ```cpp
 for (list<notify_info_t>::iterator p = ctx->notifies.begin();
@@ -1335,7 +1335,7 @@ for (list<notify_info_t>::iterator p = ctx->notifies.begin();
 ```
 
 一条 notify 广播给**所有** watcher。`notif->init()`
-（`src/osd/Watch.cc:232-237`）起一个超时定时器：
+（`src/osd/Watch.cc:init`）起一个超时定时器：
 
 ```cpp
 void Notify::init()
@@ -1347,7 +1347,7 @@ void Notify::init()
 ```
 
 只有**所有 watcher 都 ack 了**，或者**超时了**，notify 才算完成
-（`src/osd/Watch.cc:189-211`）：
+（`src/osd/Watch.cc:maybe_complete_notify`）：
 
 ```cpp
 void Notify::maybe_complete_notify()
@@ -1371,10 +1371,10 @@ void Notify::maybe_complete_notify()
 
 回给客户端的包里带着「谁 ack 了、谁没 ack（missed）」。
 
-ack 走 `CEPH_OSD_OP_NOTIFY_ACK`（`PrimaryLogPG.cc:6874`），
-收集到 `ctx->notify_acks`，同样在 `do_osd_op_effects`（`:9067`）里分发。
+ack 走 `CEPH_OSD_OP_NOTIFY_ACK`（`PrimaryLogPG.cc:do_osd_ops`），
+收集到 `ctx->notify_acks`，同样在 `do_osd_op_effects`（`PrimaryLogPG.cc:do_osd_op_effects`）里分发。
 
-有个历史包袱值得一提（`PrimaryLogPG.cc:6891-6190`）：
+有个历史包袱值得一提（`PrimaryLogPG.cc:do_osd_ops`）：
 
 ```cpp
 OpContext::NotifyAck ack(
@@ -1400,20 +1400,20 @@ OpContext::NotifyAck ack(
 
 | 语义 | 客户端 API | OSD 层 | ObjectStore 层 | BlueStore 落点 | 持久化？ |
 | --- | --- | --- | --- | --- | --- |
-| **xattr** | `rados_setxattr` (`librados.h:1694`)<br>`rados_getxattr` (`:1719`)<br>`rados_getxattrs` (`:1719`) | `CEPH_OSD_OP_SETXATTR`<br>`src/osd/PrimaryLogPG.cc:7766` | `Transaction::setattr`<br>`Transaction.h:1004` | onode 的 `attrs` map<br>`BlueStore.cc:14867` | 是（随 onode 记录） |
-| **omap** | `rados_write_op_omap_set` (`librados.h:3507`)<br>`rados_read_op_omap_get_vals` (`:3548`)<br>`rados_read_op_omap_get_keys` (`:3548`) | `CEPH_OSD_OP_OMAPSET*`<br>`PrimaryLogPG.cc:8173-8261` | `Transaction::omap_setkeys`<br>`Transaction.h:1190` | `PREFIX_OMAP`/`m`/`p`/`P`<br>下的独立 KV key | 是（一条一个 key） |
-| **快照** | `rados_ioctx_snap_create` (`librados.h:1442`)<br>`rados_ioctx_snap_list` (`:1442`) | `pg_pool_t::snaps`<br>`SnapMapper`<br>`make_writeable` 懒克隆<br>`PrimaryLogPG.cc:9230` | `Transaction::clone`<br>`Transaction.h:1072` | 就是一个普通对象<br>（key 里 snap 字段不同） | 是（数据、元数据、映射都是） |
-| **watch/notify** | `rados_watch` (`librados.h:2440`)<br>`rados_notify` (`:2723`)<br>`rados_notify_ack` (`:2723`) | `PrimaryLogPG::do_osd_op_effects`<br>`PrimaryLogPG.cc:9067`<br>`src/osd/Watch.cc` | **不存在** | **不存在** | 名单是（随 OI_ATTR），连接态不是 |
+| **xattr** | `rados_setxattr` (`librados.h:rados_setxattr`)<br>`rados_getxattr` (`librados.h:rados_getxattr`)<br>`rados_getxattrs` (`librados.h:rados_getxattrs`) | `CEPH_OSD_OP_SETXATTR`<br>`src/osd/PrimaryLogPG.cc:do_osd_ops` | `Transaction::setattr`<br>`Transaction.h:setattr` | onode 的 `attrs` map<br>`BlueStore.cc:_setattrs` | 是（随 onode 记录） |
+| **omap** | `rados_write_op_omap_set` (`librados.h:rados_write_op_omap_set`)<br>`rados_read_op_omap_get_vals` (`librados.h:rados_read_op_omap_get_vals`)<br>`rados_read_op_omap_get_keys` (`librados.h:rados_read_op_omap_get_keys`) | `CEPH_OSD_OP_OMAPSET*`<br>同上 | `Transaction::omap_setkeys`<br>`Transaction.h:omap_setkeys` | `PREFIX_OMAP`/`m`/`p`/`P`<br>下的独立 KV key | 是（一条一个 key） |
+| **快照** | `rados_ioctx_snap_create` (`librados.h:rados_ioctx_snap_create`)<br>`rados_ioctx_snap_list` (`librados.h:rados_ioctx_snap_list`) | `pg_pool_t::snaps`<br>`SnapMapper`<br>`make_writeable` 懒克隆<br>`PrimaryLogPG.cc:make_writeable` | `Transaction::clone`<br>`Transaction.h:clone` | 就是一个普通对象<br>（key 里 snap 字段不同） | 是（数据、元数据、映射都是） |
+| **watch/notify** | `rados_watch` (`librados.h:rados_watch`)<br>`rados_notify` (`librados.h:rados_notify`)<br>`rados_notify_ack` (`librados.h:rados_notify_ack`) | `PrimaryLogPG::do_osd_op_effects`<br>`PrimaryLogPG.cc:do_osd_op_effects`<br>`src/osd/Watch.cc` | **不存在** | **不存在** | 名单是（随 OI_ATTR），连接态不是 |
 
 最后一行是这张表最值得看的地方：**watch/notify 在 ObjectStore 层根本
 不存在**。它比 xattr 高得多，比 omap 也高——它连数据面都不碰，
 纯粹是 OSD 和客户端之间的一层会话协议。
 
 再往下一层看，`PGTransaction` 和 `ObjectStore::Transaction` 的转换点
-在 `generate_transaction()`（`src/osd/ReplicatedBackend.cc:365`，
+在 `generate_transaction()`（`src/osd/ReplicatedBackend.cc:generate_transaction`，
 它是这个文件里的自由函数，不是 `PGBackend` 的成员），
 omap 相关的 op 在那里被翻译成 ObjectStore 事务
-（`ReplicatedBackend.cc:612-626`）：
+（`ReplicatedBackend.cc:submit_transaction`）：
 
 ```cpp
 if (op.clear_omap)
@@ -1482,10 +1482,10 @@ ceph osd dump | grep -i watch
 ```
 
 「bluestore onode metadata」这个命令走的是
-`BlueStore::dump_onode`（`BlueStore.cc:10139-10173`），
+`BlueStore::dump_onode`（`BlueStore.cc:dump_onode`），
 它会调 `Onode::dump` 把 onode 记录整个倒出来——
 包括 `attrs` 和 `flags`（flags 字符串里会有 `omap`、`+per_pool_omap`
-之类，见 `bluestore_types.h:666-681`）。
+之类，见 `bluestore_types.h:bluestore_blob_t`）。
 
 **这是验证本章所有结论最快的办法**：写一个 xattr、一个 omap，
 然后 dump onode，你会看到 attrs 里有值、flags 里有 `omap`，
@@ -1495,38 +1495,38 @@ ceph osd dump | grep -i watch
 
 | 想看什么 | 断在哪 | 期望看到 |
 | --- | --- | --- |
-| 用户 xattr 加上 `_` 前缀 | `PrimaryLogPG.cc:7785` | `name = "_" + aname` |
-| xattr 落到 onode | `BlueStore.cc:14831` | `o->onode.attrs[name.c_str()]` |
-| omap 的 key 怎么拼 | `BlueStore_objects.cc:1302-1304` | `nid + '.' + userkey` |
-| omap 前缀的选择 | `BlueStore_objects.cc:1257-1269` | 四个 `PREFIX_*` |
-| omap 的区间扫描 | `BlueStore.cc:10503` | `IteratorBounds{head, tail}` |
-| omap 的区间删除 | `BlueStore.cc:14929` | `rm_range_keys` |
-| 快照触发克隆 | `PrimaryLogPG.cc:8892-8898` | `coid.snap = snapc.seq` |
-| clone 拷贝四部分 | `BlueStore.cc:15203-15260` | data / attrs / omap 三段 |
-| 快照映射写入 | `SnapMapper.cc:654-665` | `backend.set_keys(to_add, t)` |
-| 快照映射读出 | `SnapMapper.cc:204-209` | `os->omap_get_values` |
-| watch 注册 | `PrimaryLogPG.cc:7248-7256` | `oi.watchers[...] = w` |
-| notify 派发 | `PrimaryLogPG.cc:9124-9146` | `start_notify(notif)` |
-| notify 完成 | `src/osd/Watch.cc:194` | `watchers.empty() \|\| timed_out` |
+| 用户 xattr 加上 `_` 前缀 | `PrimaryLogPG.cc:do_osd_ops` | `name = "_" + aname` |
+| xattr 落到 onode | `BlueStore.cc:_setattr` | `o->onode.attrs[name.c_str()]` |
+| omap 的 key 怎么拼 | `BlueStore_objects.cc:calc_omap_tail` | `nid + '.' + userkey` |
+| omap 前缀的选择 | `BlueStore_objects.cc:calc_omap_header` | 四个 `PREFIX_*` |
+| omap 的区间扫描 | `BlueStore.cc:_onode_omap_get` | `IteratorBounds{head, tail}` |
+| omap 的区间删除 | `BlueStore.cc:_do_omap_clear` | `rm_range_keys` |
+| 快照触发克隆 | `PrimaryLogPG.cc:make_writeable` | `coid.snap = snapc.seq` |
+| clone 拷贝四部分 | `BlueStore.cc:_do_clone_range` | data / attrs / omap 三段 |
+| 快照映射写入 | `SnapMapper.cc:add_oid` | `backend.set_keys(to_add, t)` |
+| 快照映射读出 | `SnapMapper.cc:get_keys` | `os->omap_get_values` |
+| watch 注册 | `do_osd_ops` | `oi.watchers[...] = w` |
+| notify 派发 | `PrimaryLogPG.cc:do_osd_op_effects` | `start_notify(notif)` |
+| notify 完成 | `src/osd/Watch.cc:maybe_complete_notify` | `watchers.empty() \|\| timed_out` |
 
 ### 8.7.4 源码阅读顺序
 
 想搞懂 omap 的存储布局，按这个顺序读最省力：
 
-1. `src/os/ObjectStore.h:186-217`——契约（10 分钟）
-2. `src/os/bluestore/BlueStore_objects.cc:1257-1322`——三个 key 构造函数（10 分钟）
-3. `src/os/bluestore/BlueStore.cc:14956-15008`——`_omap_setkeys`（10 分钟）
-4. `src/os/bluestore/BlueStore.cc:12845-12885`——`_onode_omap_get`（10 分钟）
-5. `src/os/bluestore/BlueStore.cc:10484-10496`——`_do_omap_clear`（5 分钟）
+1. `src/os/ObjectStore.h:ObjectStore`——契约（10 分钟）
+2. `src/os/bluestore/BlueStore_objects.cc:calc_omap_header`——三个 key 构造函数（10 分钟）
+3. `src/os/bluestore/BlueStore.cc:_omap_setkeys`——`_omap_setkeys`（10 分钟）
+4. `src/os/bluestore/BlueStore.cc:_txc_add_transaction`——`_onode_omap_get`（10 分钟）
+5. `src/os/bluestore/BlueStore.cc:_onode_omap_get`——`_do_omap_clear`（5 分钟）
 
 想搞懂快照：
 
-1. `src/os/ObjectStore.h:791`——先看它是个死接口（1 分钟）
-2. `src/os/bluestore/BlueStore.cc:446-483`——对象 key 里的 snap 字段（10 分钟）
-3. `src/osd/PrimaryLogPG.cc:9230-9369`——`make_writeable` 的克隆分支（20 分钟）
-4. `src/osd/SnapMapper.h:111-132`——映射设计（10 分钟）
-5. `src/osd/SnapMapper.cc:44-94`——key 格式（10 分钟）
-6. `src/osd/SnapMapper.h:53-76`——映射存在 omap 里（5 分钟）
+1. `src/os/ObjectStore.h:snapshot`——先看它是个死接口（1 分钟）
+2. `src/os/bluestore/BlueStore.cc:_get_object_key`——对象 key 里的 snap 字段（10 分钟）
+3. `src/osd/PrimaryLogPG.cc:make_writeable`——`make_writeable` 的克隆分支（20 分钟）
+4. `src/osd/SnapMapper.h:SnapMapper`——映射设计（10 分钟）
+5. `src/osd/SnapMapper.cc:MAPPING_PREFIX`——key 格式（10 分钟）
+6. `src/osd/SnapMapper.h:OSTransaction`——映射存在 omap 里（5 分钟）
 
 ### 8.7.5 相关的测试文件
 
@@ -1539,19 +1539,19 @@ ceph osd dump | grep -i watch
 | `src/test/objectstore/ObjectStoreImitator.cc` | 用一个「假 ObjectStore」验证事务 op 的语义 |
 
 `ObjectStoreImitator.cc` 特别值得看：它把 `Transaction` 的每个 op
-都实现了一遍（`OP_COLL_SETATTR` 在 `:207`），可以当成一份
+都实现了一遍（`OP_COLL_SETATTR` 在 `ObjectStoreImitator.cc:print_per_object_fragmentation`），可以当成一份
 「ObjectStore 事务 op 语义的可执行说明书」。
 
 ## 8.8 小结
 
 - **一个对象有四个部分**：data、xattrs、omap_header、omap entries
-  （`ObjectStore.h:186-187`）。
-- **xattr 在 onode 记录里**（`BlueStore.cc:14880`），改一个字节就是
+  （`ObjectStore.h:ObjectStore`）。
+- **xattr 在 onode 记录里**（`BlueStore.cc:_rmattr`），改一个字节就是
   重写整条记录；总量约定 < 64KB。
-- **用户 xattr 在 OSD 层加 `_` 前缀**（`PrimaryLogPG.cc:9363`）；
+- **用户 xattr 在 OSD 层加 `_` 前缀**（`PrimaryLogPG.cc:do_osd_ops`）；
   Ceph 内部 xattr 是 `_`（object_info）和 `snapset`（SnapSet）。
-- **集合级 xattr 在 v22 已经没了**：接口文档还在（`ObjectStore.h:276`），
-  但 BlueStore 直接 `-EOPNOTSUPP`（`BlueStore.cc:12555-12561`）。
+- **集合级 xattr 在 v22 已经没了**：接口文档还在（`ObjectStore.h:mount_readonly`），
+  但 BlueStore 直接 `-EOPNOTSUPP`（`BlueStore.cc:_txc_add_transaction`）。
 - **omap 是独立的 KV key**，一条 entry 一个 key；key 布局是
   `[pool][hash]? + nid + '.' + 用户 key`。
 - **header 用 `'-'`、entry 用 `'.'`、tail 用 `'~'`**，
@@ -1559,14 +1559,14 @@ ceph osd dump | grep -i watch
   `[head, tail)`——范围查询和范围删除都靠它。
 - **omap 有四套前缀**（`M`/`m`/`p`/`P`），对应
   BULK / PER_POOL / PER_PG 三种布局；新对象用哪种由超级块里的
-  `per_pool_omap` 决定（`BlueStore.cc:4745-4761`）。
+  `per_pool_omap` 决定（`BlueStore.cc:_set_per_pool_omap`）。
 - **RADOS 快照和存储层无关**：`ObjectStore::snapshot()` 是
   `-EOPNOTSUPP` 的死接口；快照在存储层只体现为「对象 key 里的 snap 字段」。
 - **创建快照不拷数据**，是 O(1) 的映射变更；
-  **第一次写之后才懒克隆**（`PrimaryLogPG.cc:9317-9323`），
+  **第一次写之后才懒克隆**（`PrimaryLogPG.cc:make_writeable`），
   克隆出来的对象 `snap` 字段被设成快照 id。
 - **快照映射存在 omap 里**——不是独立的 KV 前缀
-  （`SnapMapper.h:156-163`），因为按快照枚举对象正好是 omap 的强项。
+  （`SnapMapper.h:Mapping`），因为按快照枚举对象正好是 omap 的强项。
 - **watch 的名单落盘**（在 `object_info_t::watchers` 里，随 `OI_ATTR` xattr），
   **连接态不落盘**（在 `src/osd/Watch.h` 的 `Watch` 对象里）；
   OSD 重启后要靠 `RECONNECT` 恢复。
@@ -1579,30 +1579,30 @@ ceph osd dump | grep -i watch
 
 | 老文章里通常这么写 | v22（本树）实际是 |
 | --- | --- |
-| ObjectStore 对象 = 一个文件 + 一个 map | **四部分**：data / xattrs / omap_header / omap entries（`ObjectStore.h:249-250`） |
-| xattr 和 omap 是一回事，只是容量不同 | **两个地址空间**，同名 key 互不干扰（`ObjectStore.h:209-212`） |
-| xattr 是独立存储的键值表 | **在 onode 记录里**（`BlueStore.cc:14876`），改一个字节 = 重写整条 onode |
+| ObjectStore 对象 = 一个文件 + 一个 map | **四部分**：data / xattrs / omap_header / omap entries（`ObjectStore.h:ObjectStore`） |
+| xattr 和 omap 是一回事，只是容量不同 | **两个地址空间**，同名 key 互不干扰（同上） |
+| xattr 是独立存储的键值表 | **在 onode 记录里**（`BlueStore.cc:_setattrs`），改一个字节 = 重写整条 onode |
 | xattr 可以随便大 | **OSD 层不限制 value**（`osd_max_attr_size` 默认 0），但名字最长 100 字节 |
-| xattr 名字最长 256 字节 | **实际最长 100**（`osd_max_attr_name_len` 默认 100，与 BlueStore 的 256 取小，`PrimaryLogPG.cc:7757-7763`） |
-| 集合也有 xattr | **v22 没有这个接口**。BlueStore 回 `-EOPNOTSUPP`（`BlueStore.cc:12555`）；`ObjectStore.h:276` 那段注释已过时 |
-| omap 存在对象的元数据里 | **独立的 KV key**，一条 entry 一个（`BlueStore.cc:15043`） |
-| omap 是一次性读出来的 | **支持范围查询**，靠 `head/tail` 区间（`BlueStore.cc:10541`） |
-| omap 只有一个前缀 | **四个**：`M` / `m` / `p` / `P`（`BlueStore.cc:139-142`） |
-| omap 布局只有一种 | **三种**：`OMAP_BULK` / `OMAP_PER_POOL` / `OMAP_PER_PG`（`BlueStore.h:1063-1066`） |
-| 新对象一定用 per-pool omap | **取决于超级块里的 `per_pool_omap`**（`BlueStore.cc:4761-4780`） |
+| xattr 名字最长 256 字节 | **实际最长 100**（`osd_max_attr_name_len` 默认 100，与 BlueStore 的 256 取小，`PrimaryLogPG.cc:do_osd_ops`） |
+| 集合也有 xattr | **v22 没有这个接口**。BlueStore 回 `-EOPNOTSUPP`（`BlueStore.cc:_txc_add_transaction`）；`ObjectStore.h:mount_readonly` 那段注释已过时 |
+| omap 存在对象的元数据里 | **独立的 KV key**，一条 entry 一个（`BlueStore.cc:_omap_setheader`） |
+| omap 是一次性读出来的 | **支持范围查询**，靠 `head/tail` 区间（`BlueStore.cc:omap_get_header`） |
+| omap 只有一个前缀 | **四个**：`M` / `m` / `p` / `P`（`BlueStore.cc:PREFIX_OMAP`） |
+| omap 布局只有一种 | **三种**：`OMAP_BULK` / `OMAP_PER_POOL` / `OMAP_PER_PG`（`BlueStore.h:BlueStore`） |
+| 新对象一定用 per-pool omap | **取决于超级块里的 `per_pool_omap`**（`BlueStore.cc:_open_statfs`） |
 | per-pool omap 是可选的优化 | **有健康告警**：`bluestore_warn_on_no_per_pool_omap` 默认 true |
-| 存储层支持快照（`ObjectStore::snapshot()`） | **死接口，永远 `-EOPNOTSUPP`**，没有任何实现覆盖它（`ObjectStore.h:791`） |
+| 存储层支持快照（`ObjectStore::snapshot()`） | **死接口，永远 `-EOPNOTSUPP`**，没有任何实现覆盖它（`ObjectStore.h:snapshot`） |
 | RADOS 快照 = 拷一份数据 | **不拷**。创建快照只改映射，第一次写才懒克隆 |
 | 快照会立刻占一份空间 | **不会**。没被改过的对象，快照的边际成本是 O(1) |
-| 快照对象和普通对象在存储层不一样 | **完全一样**。只是对象 key 里的 snap 字段不同（`BlueStore.cc:14673`） |
+| 快照对象和普通对象在存储层不一样 | **完全一样**。只是对象 key 里的 snap 字段不同（`BlueStore.cc:_do_remove`） |
 | 克隆 = 拷数据 | **默认 COW**（`bluestore_clone_cow` 默认 true），只改元数据指向 |
-| 克隆只拷数据部分 | **拷四部分**：data / attrs / omap header / omap entries（`BlueStore.cc:15203-15260`） |
-| 快照映射存在单独的 KV 前缀里 | **存在 omap 里**（`SnapMapper.h:64-71`） |
+| 克隆只拷数据部分 | **拷四部分**：data / attrs / omap header / omap entries（`BlueStore.cc:_do_clone_range`） |
+| 快照映射存在单独的 KV 前缀里 | **存在 omap 里**（`SnapMapper.h:OSTransaction`） |
 | watch 是纯内存状态 | **一半落盘**：名单在 `object_info_t::watchers` 里，随 `OI_ATTR` xattr 落盘 |
 | OSD 重启后 watch 全没了 | **名单还在**，连接没了，客户端要 `RECONNECT` |
 | notify 立刻发给 watcher | **先入队**（`ctx->notifies`），事务提交后才在 `do_osd_op_effects` 里派发 |
-| notify 发出就算完成 | **要所有 watcher ack，或者超时**（`Watch.cc:194`） |
+| notify 发出就算完成 | **要所有 watcher ack，或者超时**（`Watch.cc`） |
 | watch 有专门的后端存储 | **没有**。`ObjectStore` 层完全不知道 watch 的存在 |
-| `osd_client_watch_timeout` 在 global 配置里 | **在 `mds-client` group 里**（`mds-client.yaml.in:138-144`），默认 30 |
-| `osd_max_omap_entries_per_request` 默认很大 | **默认 1_K**（`global.yaml.in:3914-3918`），大 omap 必须分页 |
+| `osd_client_watch_timeout` 在 global 配置里 | **在 `mds-client` group 里**（`mds-client.yaml.in`），默认 30 |
+| `osd_max_omap_entries_per_request` 默认很大 | **默认 1_K**（`global.yaml.in`），大 omap 必须分页 |
 | `rados_set_omap_val` 之类的 C API | **在 `librados.hpp`**，C API 是 `rados_omap_get_next` 迭代器那套 |

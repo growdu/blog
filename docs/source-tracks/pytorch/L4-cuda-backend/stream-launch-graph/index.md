@@ -36,7 +36,7 @@ z = y.sum()
 ## 一、发射是投递，不是等待
 
 从分发层的视角，CUDA 算子的终点是 kernel 被调用。对逐元素
-运算，那个「调用」长这样（`aten/src/ATen/native/cuda/CUDALoops.cuh:555-568`）：
+运算，那个「调用」长这样（`aten/src/ATen/native/cuda/CUDALoops.cuh:launch_vectorized_kernel`）：
 
 ```cpp
 // aten/src/ATen/native/cuda/CUDALoops.cuh:555-568
@@ -60,7 +60,7 @@ z = y.sum()
 block）、block 内线程数、共享内存字节数、**stream**。
 
 grid 在发射前两行刚算好——`grid = (N + bws - 1) / bws`
-（`aten/src/ATen/native/cuda/CUDALoops.cuh:545-546`）：元素总数
+（`aten/src/ATen/native/cuda/CUDALoops.cuh:launch_vectorized_kernel`）：元素总数
 除以「每 block 处理的元素数」，向上取整，每个 block 认领一段。
 
 关键语义在这一行返回之后：**CPU 侧的发射只是把任务写进流的
@@ -83,7 +83,7 @@ GPU 在队列里慢慢消化，两侧是流水不是串行。
 
 流（stream）就是那条队列：**同一条流里的任务严格按序执行，
 不同流之间并行**。PyTorch 给每个线程、每张卡维护一个「当前流」，
-实现是一个线程本地数组（`c10/cuda/CUDAStream.cpp:165`）：
+实现是一个线程本地数组（`c10/cuda/CUDAStream.cpp:current_streams`）：
 
 ```cpp
 // c10/cuda/CUDAStream.cpp:165
@@ -91,7 +91,7 @@ thread_local std::unique_ptr<StreamId[]> current_streams = nullptr;
 ```
 
 读它和写它的两个入口
-（`c10/cuda/CUDAStream.cpp:384-399`）：
+（`c10/cuda/CUDAStream.cpp:getCurrentCUDAStream` / `setCurrentCUDAStream`）：
 
 ```cpp
 // c10/cuda/CUDAStream.cpp:384-399
@@ -150,7 +150,7 @@ flowchart LR
 第四行最值得展开。`wait_stream` 的底层是
 `cudaStreamWaitEvent`——把「等」记在 **GPU 侧的队列**里：流 b
 后续的任务在硬件层排队等流 a 的标记，CPU 调完立刻返回继续干
-别的。实现是 CUDAEvent 的 `block`（`c10/cuda/CUDAEvent.h:166-175`）：
+别的。实现是 CUDAEvent 的 `block`（`c10/cuda/CUDAEvent.h:block`）：
 
 ```cpp
 // c10/cuda/CUDAEvent.h:166-175
@@ -199,7 +199,7 @@ sequenceDiagram
 `cudaGraphLaunch` 重放整个图。
 
 PyTorch 侧的捕获入口是 `CUDAGraph::capture_begin`
-（`aten/src/ATen/cuda/CUDAGraph.cpp:249-263`，节选）：
+（`aten/src/ATen/cuda/CUDAGraph.cpp:capture_begin`，节选）：
 
 ```cpp
 // aten/src/ATen/cuda/CUDAGraph.cpp:249-263
@@ -228,10 +228,10 @@ PyTorch 侧的捕获入口是 `CUDAGraph::capture_begin`
 为什么必须私有池？因为图重放时 kernel 的地址都烘死在图里了，
 **重放期间任何一块显存都不能易主**——只有独占池能保证这一点。
 这也解释了捕获的几条硬限制：捕获必须在非默认流
-（`capture_begin` 的 TORCH_CHECK，`aten/src/ATen/cuda/CUDAGraph.cpp:175`）、
+（`aten/src/ATen/cuda/CUDAGraph.cpp:capture_begin` 里的 TORCH_CHECK）、
 捕获段内不能有 CPU 参与的动态控制流、不能中途 cudaFree。
 
-重放则出乎意料地短（`aten/src/ATen/cuda/CUDAGraph.cpp:415-433`
+重放则出乎意料地短（`aten/src/ATen/cuda/CUDAGraph.cpp:replay`
 的结尾）：
 
 ```cpp
@@ -295,15 +295,15 @@ sequenceDiagram
 
 | 想看什么 | 去哪 |
 | --- | --- |
-| 三尖括号发射现场 | `aten/src/ATen/native/cuda/CUDALoops.cuh:554` |
-| grid 的算式 | `aten/src/ATen/native/cuda/CUDALoops.cuh:545` |
-| 当前流的线程本地数组 | `c10/cuda/CUDAStream.cpp:165` |
-| 读/写当前流 | `c10/cuda/CUDAStream.cpp:384` |
-| 事件把流挂起（GPU 侧门禁） | `c10/cuda/CUDAEvent.h:168` |
-| 捕获起点：私有池路由 + BeginCapture | `aten/src/ATen/cuda/CUDAGraph.cpp:252` |
-| 捕获必须非默认流的检查 | `aten/src/ATen/cuda/CUDAGraph.cpp:172` |
-| 重放：一次 cudaGraphLaunch | `aten/src/ATen/cuda/CUDAGraph.cpp:415` |
-| Block 里的 capture_id | `c10/cuda/CUDACachingAllocator.cpp:238` |
+| 三尖括号发射现场 | `aten/src/ATen/native/cuda/CUDALoops.cuh:launch_vectorized_kernel` |
+| grid 的算式 | `aten/src/ATen/native/cuda/CUDALoops.cuh:num_threads` |
+| 当前流的线程本地数组 | `c10/cuda/CUDAStream.cpp:current_streams` |
+| 读/写当前流 | `c10/cuda/CUDAStream.cpp:getCurrentCUDAStream` / `setCurrentCUDAStream` |
+| 事件把流挂起（GPU 侧门禁） | `c10/cuda/CUDAEvent.h:block` |
+| 捕获起点：私有池路由 + BeginCapture | `aten/src/ATen/cuda/CUDAGraph.cpp:capture_begin` |
+| 捕获必须非默认流的检查 | 同上 |
+| 重放：一次 cudaGraphLaunch | `aten/src/ATen/cuda/CUDAGraph.cpp:replay` |
+| Block 里的 capture_id | `c10/cuda/CUDACachingAllocator.cpp:capture_id` |
 
 发射、排队、同步、重放——这一篇把「算」的调度面拆完，
 和[上一篇的显存账](./allocator-memory-ledger/index.md)合起来，

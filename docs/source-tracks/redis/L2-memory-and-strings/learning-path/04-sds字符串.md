@@ -23,7 +23,7 @@ description: "Redis 为什么不用 char* 存字符串？本文拆开 sds 的五
 > `git describe --tags` = `8.12-m02-int-184-gff28c55fc`，HEAD = `ff28c55f`，
 > 核对时间：2026-12-04。
 >
-> **版本号为什么是 `255.255.255`**：`src/version.h:1` 是 unstable 分支的占位符，
+> **版本号为什么是 `255.255.255`**：`src/version.h:REDIS_VERSION` 是 unstable 分支的占位符，
 > 真实发布号在切稳定分支时人工改写。认准 `git describe --tags` 的结果，
 > 别拿 `INFO` 里的 `redis_version` 当版本。
 
@@ -76,7 +76,7 @@ void setrangeCommand(client *c) {
 | 扩容靠自觉 | `realloc` 返回 `NULL` 忘了检查就泄漏 | `APPEND` 要摊还 O(1) 增长 | `sdsMakeRoomFor()` 统一处理，并带贪心扩容 |
 
 这张表就是 sds 存在的全部理由。而 sds 的类型定义只有一行——
-`typedef char *sds;`（`src/sds.h:24`）：**sds 本身就是一个 `char *`**，
+`typedef char *sds;`（`src/sds.h:sds`）：**sds 本身就是一个 `char *`**，
 指向字符串第一个字节，和普通 C 字符串完全兼容（所以 `printf("%s", s)` 能用）。
 区别只在于：**这个指针往前退一步，是一个隐藏的头部**，里面存着长度、可用空间和类型号。
 
@@ -228,7 +228,7 @@ char sdsReqType(size_t string_size) {
 | `SDS_TYPE_32` | 9 | 4294967286 | 4294967295 | 9 |
 | `SDS_TYPE_64` | 17 | 无上界 | 无上界 | 0 |
 
-还有一个配套函数 `sdsTypeMaxSize()`（`src/sds.c:45-57`），给出「某类型最多能管多大的 buf」。
+还有一个配套函数 `sdsTypeMaxSize()`（`src/sds.c:sdsTypeMaxSize`），给出「某类型最多能管多大的 buf」。
 它和 `sdsReqType` 的阈值**故意不一样**：`sdsTypeMaxSize` 是「这个类型的 `alloc` 字段
 最大能记多少」，所以是 `(1<<8)-1 = 255`；`sdsReqType` 是「整个字符串（含头和 `\0`）
 在多大以内还能用这个类型」，所以要减掉头部。两者中间隔着一条「升级」通道：
@@ -324,21 +324,21 @@ sds _sdsMakeRoomFor(sds s, size_t addlen, int greedy) {
 }
 ```
 
-公共入口只有一个，贪心模式是默认——`sdsMakeRoomFor()`（`src/sds.c:341-343`）
+公共入口只有一个，贪心模式是默认——`sdsMakeRoomFor()`（`src/sds.c:sdsMakeRoomFor`）
 就是 `_sdsMakeRoomFor(s, addlen, 1)`；另有一个 `sdsMakeRoomForNonGreedy()` 走
-`greedy = 0`（`src/sds.c:346-348`）。
+`greedy = 0`（`src/sds.c:sdsMakeRoomForNonGreedy`）。
 
 ### 逐步拆解
 
-| 步骤 | 代码位置 | 做了什么 |
-| --- | --- | --- |
-| 1 | `src/sds.c:288` | `avail = sdsavail(s)`（= `alloc - len`）。够用就 `return s`，指针一动不动 |
-| 2 | `src/sds.c:292-299` | `newlen = len + addlen`，然后贪心扩容：`newlen < SDS_MAX_PREALLOC`（1 MB，`src/sds.h:17`）就 `newlen *= 2`，否则 `newlen += SDS_MAX_PREALLOC` |
-| 3 | `src/sds.c:301-306` | `type = sdsReqType(newlen)` 重新选型；`TYPE_5` 提升成 `TYPE_8`（TYPE_5 没有 `alloc` 字段，记不住空闲空间） |
-| 4 | `src/sds.c:310` | `use_realloc = (oldtype == type)`，**这一个比较决定了后面走哪条路** |
-| 5a | `src/sds.c:311-320` | 类型没变：`s_realloc_usable()` 原地撑大；再跑一次 `adjustTypeIfNeeded()` 兜底 |
-| 5b | `src/sds.c:321-332` | 类型变了：`s_malloc_usable()` 新分配 + `memcpy` 搬 `len+1` 字节 + `s_free()` 释放旧块 |
-| 6 | `src/sds.c:333-335` | `sdssetalloc(s, usable)`，把真实可用字节数写回头部 |
+| 步骤 | 做了什么 |
+| --- | --- |
+| 1 | `avail = sdsavail(s)`（= `alloc - len`）。够用就 `return s`，指针一动不动 |
+| 2 | `newlen = len + addlen`，然后贪心扩容：`newlen < SDS_MAX_PREALLOC`（1 MB，`src/sds.h:SDS_MAX_PREALLOC`）就 `newlen *= 2`，否则 `newlen += SDS_MAX_PREALLOC` |
+| 3 | `type = sdsReqType(newlen)` 重新选型；`TYPE_5` 提升成 `TYPE_8`（TYPE_5 没有 `alloc` 字段，记不住空闲空间） |
+| 4 | `use_realloc = (oldtype == type)`，**这一个比较决定了后面走哪条路** |
+| 5a | 类型没变：`s_realloc_usable()` 原地撑大；再跑一次 `adjustTypeIfNeeded()` 兜底 |
+| 5b | 类型变了：`s_malloc_usable()` 新分配 + `memcpy` 搬 `len+1` 字节 + `s_free()` 释放旧块 |
+| 6 | `sdssetalloc(s, usable)`，把真实可用字节数写回头部 |
 
 ### 两条分支，画出来看
 
@@ -368,14 +368,14 @@ sds _sdsMakeRoomFor(sds s, size_t addlen, int greedy) {
 `sdshdr8` 上，`alloc` 字段就会溢出——`sdssetalloc()` 里那个 `switch` 会把 1000 截成 232。
 所以「类型」不是「创建时定一次就完事」，而是**每次扩容都按新的目标长度重新算**。
 **贪心扩容是为了摊还 O(1)**：`newlen *= 2` 意味着 n 次、每次 1 字节的 `APPEND`，
-总扩容次数是 O(log n) 而不是 O(n)。`SDS_MAX_PREALLOC` 是 1 MB（`src/sds.h:17`）：
+总扩容次数是 O(log n) 而不是 O(n)。`SDS_MAX_PREALLOC` 是 1 MB（`src/sds.h:SDS_MAX_PREALLOC`）：
 小于 1 MB 翻倍，超过 1 MB 就每次固定加 1 MB，避免大字符串翻倍导致的内存尖峰。
 
 ## 4.5 sds 的常用操作
 
 这一节回答：**日常写代码会用到哪些 sds 函数，各自干什么、代码在哪？**
 
-**创建。** `sdsnewlen()` 是底层入口（`src/sds.c:195-197`）：给定长度创建，
+**创建。** `sdsnewlen()` 是底层入口（`src/sds.c:sdsnewlen`）：给定长度创建，
 长度由调用方说了算，所以二进制安全。`sdsnew()` 则从一个 C 字符串创建，内部现算长度
 （就是 4.1 开头那段代码）。
 
@@ -399,7 +399,7 @@ sds sdscatlen(sds s, const void *t, size_t len) {
 注意 `sdssetlen(s, curlen+len)`：长度是**显式记账**的，不是靠扫描出来的。
 这就是 4.1 里「长度 O(1)」的兑现。
 
-`sdscatfmt()`（`src/sds.c:674`）是 printf 风格的拼接，但它**只支持一个子集**的格式符。
+`sdscatfmt()`（`src/sds.c:sdscatfmt`）是 printf 风格的拼接，但它**只支持一个子集**的格式符。
 函数体一上来就按「格式串长度的两倍」预留缓冲区：
 
 ```c
@@ -414,7 +414,7 @@ sds sdscatlen(sds s, const void *t, size_t len) {
     while(*f) {
 ```
 
-支持的格式符写在 `src/sds.c:666-672`：`%s`（C 字符串）、`%S`（sds 字符串）、
+支持的格式符写在 `src/sds.c:sdscatfmt`：`%s`（C 字符串）、`%S`（sds 字符串）、
 `%i` / `%I`（有符号整型）、`%u` / `%U`（无符号整型）、`%%`（字面量 `%`）。
 
 **释放。**
@@ -443,18 +443,18 @@ void sdsfree(sds s) {
 
 | 函数 | 用途 | 行号 |
 | --- | --- | --- |
-| `sdsnewlen(init, initlen)` | 按长度创建，二进制安全 | `src/sds.c:195-197` |
-| `sdsnew(init)` | 从 C 字符串创建（内部 `strlen`） | `src/sds.c:210-213` |
-| `sdsempty()` / `sdsdup(s)` | 空串 / 深拷贝 | `src/sds.c:205-207`、`src/sds.c:216-218` |
-| `sdscatlen(s, t, len)` | 追加二进制安全的字节串 | `src/sds.c:534-543` |
-| `sdscat(s, t)` / `sdscatsds(s, t)` | 追加 C 字符串 / 另一个 sds | `src/sds.c:549-551`、`src/sds.c:557-559` |
-| `sdscatfmt(s, fmt, ...)` | printf 风格拼接（格式符子集） | `src/sds.c:674-687` |
-| `sdsfree(s)` | 释放（TYPE_5 走特判） | `src/sds.c:221-231` |
-| `sdsMakeRoomFor(s, addlen)` | 预留空间，贪心扩容 | `src/sds.c:341-343` |
-| `sdsRemoveFreeSpace(s, would_regrow)` | 收缩掉尾部空闲区 | `src/sds.c:356-358` |
-| `sdslen(s)` / `sdsavail(s)` | O(1) 取长度 / 剩余空间 | `src/sds.h:98-111`、`src/sds.h:113-136` |
-| `sdsAllocSize(s)` / `sdsAllocPtr(s)` | 总占用字节 / 真实分配块指针 | `src/sds.h:192-206`、`src/sds.c:444-446` |
-| `sdsType(s)` / `sdsHdrSize(type)` | O(1) 取类型号 / 头部字节数 | `src/sds.h:68-71`、`src/sds.h:245-259` |
+| `sdsnewlen(init, initlen)` | 按长度创建，二进制安全 | `src/sds.c:sdsnewlen` |
+| `sdsnew(init)` | 从 C 字符串创建（内部 `strlen`） | `src/sds.c:sdsnew` |
+| `sdsempty()` / `sdsdup(s)` | 空串 / 深拷贝 | `src/sds.c:sdsempty`、`src/sds.c:sdsdup` |
+| `sdscatlen(s, t, len)` | 追加二进制安全的字节串 | `src/sds.c:sdscatlen` |
+| `sdscat(s, t)` / `sdscatsds(s, t)` | 追加 C 字符串 / 另一个 sds | `src/sds.c:sdscat`、`src/sds.c:sdscatsds` |
+| `sdscatfmt(s, fmt, ...)` | printf 风格拼接（格式符子集） | `src/sds.c:sdscatfmt` |
+| `sdsfree(s)` | 释放（TYPE_5 走特判） | `src/sds.c:sdsfree` |
+| `sdsMakeRoomFor(s, addlen)` | 预留空间，贪心扩容 | `src/sds.c:sdsMakeRoomFor` |
+| `sdsRemoveFreeSpace(s, would_regrow)` | 收缩掉尾部空闲区 | `src/sds.c:sdsRemoveFreeSpace` |
+| `sdslen(s)` / `sdsavail(s)` | O(1) 取长度 / 剩余空间 | `src/sds.h:sdslen`、`src/sds.h:sdsavail` |
+| `sdsAllocSize(s)` / `sdsAllocPtr(s)` | 总占用字节 / 真实分配块指针 | `src/sds.h:sdsAllocSize`、`src/sds.c:sdsAllocPtr` |
+| `sdsType(s)` / `sdsHdrSize(type)` | O(1) 取类型号 / 头部字节数 | `src/sds.h:sdsType`、`src/sds.h:sdsHdrSize` |
 
 ## 4.6 sds 与 zmalloc 的关系
 
@@ -478,21 +478,21 @@ sds 表面上有一套自己的分配器接口（`s_malloc` / `s_realloc` / `s_f
 #define s_free_usable zfree_usable
 ```
 
-（这一组宏是给「把 sds 单独链出去用」的场合准备的——`src/sds.h:328-330` 的注释说明了这一点：
+（这一组宏是给「把 sds 单独链出去用」的场合准备的——`src/sds.h:sds_malloc` 的注释说明了这一点：
 「Sometimes the program SDS is linked to, may use a different set of allocators」。）
 
 **结论：sds 没有第二本账。** sds 的每一次分配走的都是 `zmalloc`，
 而 `zmalloc` 的记账就是 `used_memory` 的来源：`zmalloc_used_memory()`
-（`src/zmalloc.c:658-671`）把各线程记账槽求和，`INFO memory` 里的 `used_memory`
-取的就是这个返回值（`src/server.c:6897` 调它，`src/server.c:6921-6922` 输出 `used_memory:%zu`）。
+（`src/zmalloc.c:zmalloc_used_memory`）把各线程记账槽求和，`INFO memory` 里的 `used_memory`
+取的就是这个返回值（`genRedisInfoString()` 调它，`src/server.c:genRedisInfoString` 输出 `used_memory:%zu`）。
 所以**每一个 sds 的每一个字节都已经在 `used_memory` 里了**，
 不存在「sds 内存没被统计」这种坑。
 
 那如果想知道某个 sds 到底占了多少字节（含分配器的内部碎片）呢？
-`sdsZmallocSize()`（`src/networking.c:50-53`）就是干这个的：它先调
-`sdsAllocPtr()`（`src/sds.c:444-446`）退回真正的分配块首地址，再交给 `zmalloc_size()`
+`sdsZmallocSize()`（`src/networking.c:sdsZmallocSize`）就是干这个的：它先调
+`sdsAllocPtr()`（`src/sds.c:sdsAllocPtr`）退回真正的分配块首地址，再交给 `zmalloc_size()`
 （在 jemalloc 下就是 `je_malloc_usable_size()`），问的是「分配器实际给了我多少字节」。
-这跟 `sdsAllocSize()`（`src/sds.h:192-206`，按 header 里的 `alloc` 字段算）不是一回事：
+这跟 `sdsAllocSize()`（`src/sds.h:sdsAllocSize`，按 header 里的 `alloc` 字段算）不是一回事：
 后者是「我打算用多少」，前者是「我实际占了多少」。
 第 03 篇《zmalloc：Redis 怎么记自己的内存》讲的就是这套账。
 
@@ -504,7 +504,7 @@ sds 只是「值」。Redis 里一个 key 对应的完整对象是 `struct redis
 `ptr` 字段指向真正的值（对字符串类型来说就是 sds）。
 
 **先纠正一个网文常见错误**：在**本仓库**里，`struct redisObject` 的定义
-**不在 `src/server.h`，而在 `src/object.h`**。`src/server.h:74` 只有一行前向声明
+**不在 `src/server.h`，而在 `src/object.h`**。`src/server.h:RedisModuleKeyOptCtx` 只有一行前向声明
 `struct redisObject;`——按上游 8.x 的习惯去 `src/server.h` 里找，会扑空。
 
 ```c
@@ -525,7 +525,7 @@ struct redisObject {
 ```
 
 同一个结构体有两个 typedef：`robj`（通用对象）和 `kvobj`（键值对象基座），
-分别在 `src/object.h:119` 和 `src/object.h:122`。
+分别在 `src/object.h:robj` 和 `src/object.h:kvobj`。
 
 ### 位域布局
 
@@ -543,24 +543,24 @@ struct redisObject {
    合计：4+5+22+1+8+24 = 64 bit = 8 字节（位域）+ 8 字节指针 = 16 字节
 ```
 
-各字段的宽度都有对应的宏（`src/object.h:94-102`）：
+各字段的宽度都有对应的宏（`src/object.h:LRU_BITS`）：
 
 | 字段 | 位宽 | 宏 | 含义 |
 | --- | --- | --- | --- |
-| `type` | 4 | — | 对象类型，取值 `OBJ_*`（`src/server.h:917-940`） |
-| `encoding` | 5 | — | 内部编码，取值 `OBJ_ENCODING_*`（`src/object.h:76-92`） |
-| `refcount` | 22 | `OBJ_REFCOUNT_BITS`（`src/object.h:99`） | 引用计数 |
+| `type` | 4 | — | 对象类型，取值 `OBJ_*`（`src/server.h:OBJ_STRING`） |
+| `encoding` | 5 | — | 内部编码，取值 `OBJ_ENCODING_*`（`src/object.h:OBJ_ENCODING_RAW`） |
+| `refcount` | 22 | `OBJ_REFCOUNT_BITS`（`src/object.h:OBJ_REFCOUNT_BITS`） | 引用计数 |
 | `iskvobj` | 1 | — | 1 表示这块内存是 kvobj 的基座 |
-| `metabits` | 8 | `OBJ_NUM_KVMETA_BITS`（`src/object.h:98`） | 挂在这个 kvobj 上的元数据位图（含过期时间） |
-| `lru` | 24 | `LRU_BITS`（`src/object.h:94`） | LRU 时间或 LFU 数据 |
+| `metabits` | 8 | `OBJ_NUM_KVMETA_BITS`（`src/object.h:OBJ_NUM_KVMETA_BITS`） | 挂在这个 kvobj 上的元数据位图（含过期时间） |
+| `lru` | 24 | `LRU_BITS`（`src/object.h:LRU_BITS`） | LRU 时间或 LFU 数据 |
 
 4 + 5 + 22 + 1 + 8 + 24 = 64，正好占满 8 字节，再加一个 `void *ptr` 就是 16 字节——
-和 `src/object.h:42` 注释里画的 `| serverObject | 16 bytes |` 对得上。
+和 `src/object.h:kvobj` 注释里画的 `| serverObject | 16 bytes |` 对得上。
 
 ### 类型常量与编码常量
 
 `OBJ_*` 定义在 `src/server.h`（注意：不在 `src/object.h`），
-`src/server.h:917-940` 给出全部取值：
+`src/server.h:OBJ_STRING` 给出全部取值：
 
 | 类型 | 值 | 类型 | 值 |
 | --- | --- | --- | --- |
@@ -570,7 +570,7 @@ struct redisObject {
 | `OBJ_ZSET` | 3 | `OBJ_ARRAY` | 7 |
 | — | — | `OBJ_BITMAP` | 8 |
 
-`OBJ_ENCODING_*` 则定义在 `src/object.h:76-92`，一共 17 个取值（`RAW` 到 `BITMAP_ROARING`）。
+`OBJ_ENCODING_*` 则定义在 `src/object.h:OBJ_ENCODING_RAW`，一共 17 个取值（`RAW` 到 `BITMAP_ROARING`）。
 `type` 是「用户视角的类型」，`encoding` 是「内部怎么存」，两者正交——
 一个 `type` 可以有多种 `encoding`。跟 sds 直接相关的有三个：
 
@@ -583,12 +583,12 @@ struct redisObject {
 `OBJ_ENCODING_EMBSTR` 是 sds 和 `robj` 咬合得最紧的地方：长度 ≤ 44 的字符串会被内嵌进
 `robj` 本身（`src/object.c` 的 `createEmbeddedStringObject`），此时 `robj` 后面紧跟着的就是
 一个 `sdshdr8`——因为内嵌要求头部大小固定，所以 embstr **永远是 TYPE_8**，
-`src/object.c:663` 有断言 `serverAssert(sdsType(o->ptr) == SDS_TYPE_8);` 守着。
+`src/object.c:decrRefCount` 有断言 `serverAssert(sdsType(o->ptr) == SDS_TYPE_8);` 守着。
 
 ### kvobj：把 key 也内嵌进来
 
 `iskvobj` 为 1 时，`metabits` 和 `lru` 才有意义——它们描述的是「这个键值对」的元数据
-（比如过期时间），而不是「值」的元数据。`src/object.h:32-37` 的注释画了 kvobj 的完整布局：
+（比如过期时间），而不是「值」的元数据。`src/object.h:kvobj` 的注释画了 kvobj 的完整布局：
 
 - `robj` 本体（16 字节）；
 - 紧跟其后 1 个字节 `kvbits`（额外的元数据位）；
@@ -602,25 +602,25 @@ struct redisObject {
 
 ### 关键要点
 
-1. `sds` 就是 `char *`（`src/sds.h:24`），指向字符串第一个字节；头部在指针**前面**，
-   `s[-1]` 是 `flags` 字节（`src/sds.h:69`），`flags` 低 3 bit 是类型号（`src/sds.h:62-63`）。
+1. `sds` 就是 `char *`（`src/sds.h:sds`），指向字符串第一个字节；头部在指针**前面**，
+   `s[-1]` 是 `flags` 字节（`src/sds.h:sdsType`），`flags` 低 3 bit 是类型号（`src/sds.h:SDS_TYPE_MASK`）。
 2. 五种头 `sdshdr5/8/16/32/64` 的大小分别是 1、3、5、9、17 字节，都是 `__packed__` 的，
-   没有 padding（`src/sds.h:26-55`）。
+   没有 padding（`src/sds.h:sdshdr5`）。
 3. **本仓库的 `sdsReqType()` 阈值和上游不一样**：它减去了头部大小和 1 字节的 `\0`，
-   所以 TYPE_8 的上界是 252 而不是 255（`src/sds.c:33-43`，原因见 `src/sds.c:26-32` 的注释）。
+   所以 TYPE_8 的上界是 252 而不是 255（原因见 `src/sds.c:sdsReqType` 的注释）。
 4. 类型不是「创建时定一次」——每次扩容都按新的目标长度重新 `sdsReqType()`，
    否则 `alloc` 字段（宽度随类型变化）会被截断。
-5. `use_realloc = (oldtype == type)` 是扩容的分水岭（`src/sds.c:310`）：类型没变走
+5. `use_realloc = (oldtype == type)` 是扩容的分水岭（`src/sds.c:_sdsMakeRoomFor`）：类型没变走
    `s_realloc_usable` 原地扩；类型变了必须 `s_malloc_usable` + `memcpy` 搬数据 + 释放旧块。
-6. 贪心扩容（`newlen *= 2`，上限 `SDS_MAX_PREALLOC` = 1 MB，`src/sds.h:17`）
+6. 贪心扩容（`newlen *= 2`，上限 `SDS_MAX_PREALLOC` = 1 MB，`src/sds.h:SDS_MAX_PREALLOC`）
    是 `APPEND` 能摊还 O(1) 的原因。
-7. `sdsfree()` 对 TYPE_5 走特判（`src/sds.c:223-227`）：TYPE_5 没有 `alloc` 字段，
+7. `sdsfree()` 对 TYPE_5 走特判（`src/sds.c:sdsfree`）：TYPE_5 没有 `alloc` 字段，
    `sdsAllocSize()` 给不出真实分配大小，不能喂给 `s_free_with_size()`。
-8. sds 的分配器就是 zmalloc（`src/sdsalloc.h:25-35`），
+8. sds 的分配器就是 zmalloc（`src/sdsalloc.h:s_malloc`），
    所以 sds 的内存自动计入 `used_memory`，**没有第二本账**。
-9. 本仓库里 `struct redisObject` 定义在 `src/object.h:104`（不是 `src/server.h`），
+9. 本仓库里 `struct redisObject` 定义在 `src/object.h:redisObject`（不是 `src/server.h`），
    位域 4+5+22+1+8+24 = 64 位，加一个 `void *ptr` 共 16 字节；
-   `OBJ_*` 在 `src/server.h:917-940`，`OBJ_ENCODING_*` 在 `src/object.h:76-92`。
+   `OBJ_*` 在 `src/server.h:OBJ_STRING`，`OBJ_ENCODING_*` 在 `src/object.h:OBJ_ENCODING_RAW`。
 
 ## 4.9 接下来
 
@@ -644,31 +644,31 @@ struct redisObject {
 
 | 事实 | 出处 |
 | --- | --- |
-| `sds` 的类型定义 `typedef char *sds;` | `src/sds.h:24` |
-| 五种头部结构体 `sdshdr5/8/16/32/64` | `src/sds.h:26-55` |
-| 类型常量 `SDS_TYPE_*`、`SDS_TYPE_MASK`、`SDS_TYPE_BITS` | `src/sds.h:57-63` |
-| 指针偏移宏 `SDS_HDR_VAR` / `SDS_HDR` | `src/sds.h:64-65` |
-| `sdsType()` 从 `s[-1]` 取类型号 | `src/sds.h:68-71` |
-| `sdslen()` / `sdsavail()` | `src/sds.h:98-111`、`src/sds.h:113-136` |
-| `sdsAllocSize()` / `sdsHdrSize()` | `src/sds.h:192-206`、`src/sds.h:245-259` |
-| `SDS_MAX_PREALLOC` = 1 MB | `src/sds.h:17` |
-| 阈值扣掉头部大小的原因注释 | `src/sds.c:26-32` |
-| `sdsReqType()` 类型选择 | `src/sds.c:33-43` |
-| `sdsTypeMaxSize()` / `adjustTypeIfNeeded()` | `src/sds.c:45-57`、`src/sds.c:75-83` |
-| `sdsnewlen()` / `sdsnew()` / `sdsempty()` / `sdsdup()` | `src/sds.c:195-197`、`src/sds.c:210-213`、`src/sds.c:205-207`、`src/sds.c:216-218` |
-| `sdsfree()` 与 TYPE_5 特判 | `src/sds.c:221-231` |
-| `_sdsMakeRoomFor()` 扩容全过程 | `src/sds.c:278-337` |
-| `sdsMakeRoomFor()` / `sdsMakeRoomForNonGreedy()` / `sdsRemoveFreeSpace()` | `src/sds.c:341-343`、`src/sds.c:346-348`、`src/sds.c:356-358` |
-| `sdsAllocPtr()` | `src/sds.c:444-446` |
-| `sdscatlen()` / `sdscat()` / `sdscatsds()` | `src/sds.c:534-543`、`src/sds.c:549-551`、`src/sds.c:557-559` |
-| `sdscatfmt()` 与支持的格式符 | `src/sds.c:666-672`、`src/sds.c:674-687` |
-| sds 分配器到 zmalloc 的宏映射 | `src/sdsalloc.h:25-35` |
-| `zmalloc_used_memory()` / `sdsZmallocSize()` | `src/zmalloc.c:658-671`、`src/networking.c:50-53` |
-| `struct redisObject` 位域定义 / `robj`、`kvobj` typedef | `src/object.h:104-116`、`src/object.h:119`、`src/object.h:122` |
-| kvobj 内存布局注释 | `src/object.h:32-43` |
-| `LRU_BITS` / `OBJ_NUM_KVMETA_BITS` / `OBJ_REFCOUNT_BITS` | `src/object.h:94-102` |
-| `OBJ_ENCODING_*` 编码常量 | `src/object.h:76-92` |
-| `OBJ_*` 类型常量 | `src/server.h:917-940` |
-| `struct redisObject` 在 server.h 只有前向声明 | `src/server.h:74` |
-| `setrangeCommand()` 用 `sdslen` 取长度 | `src/t_string.c:575-579` |
-| embstr 断言恒为 TYPE_8 | `src/object.c:663` |
+| `sds` 的类型定义 `typedef char *sds;` | `src/sds.h:sds` |
+| 五种头部结构体 `sdshdr5/8/16/32/64` | `src/sds.h:sdshdr5` |
+| 类型常量 `SDS_TYPE_*`、`SDS_TYPE_MASK`、`SDS_TYPE_BITS` | `src/sds.h:SDS_TYPE_5` |
+| 指针偏移宏 `SDS_HDR_VAR` / `SDS_HDR` | `src/sds.h:SDS_HDR_VAR` |
+| `sdsType()` 从 `s[-1]` 取类型号 | `src/sds.h:sdsType` |
+| `sdslen()` / `sdsavail()` | `src/sds.h:sdslen`、`src/sds.h:sdsavail` |
+| `sdsAllocSize()` / `sdsHdrSize()` | `src/sds.h:sdsAllocSize`、`src/sds.h:sdsHdrSize` |
+| `SDS_MAX_PREALLOC` = 1 MB | `src/sds.h:SDS_MAX_PREALLOC` |
+| 阈值扣掉头部大小的原因注释 | `src/sds.c:sdsReqType` |
+| `sdsReqType()` 类型选择 | 同上 |
+| `sdsTypeMaxSize()` / `adjustTypeIfNeeded()` | `src/sds.c:sdsTypeMaxSize`、`src/sds.c:adjustTypeIfNeeded` |
+| `sdsnewlen()` / `sdsnew()` / `sdsempty()` / `sdsdup()` | `src/sds.c:sdsnewlen`、`src/sds.c:sdsnew`、`src/sds.c:sdsempty`、`src/sds.c:sdsdup` |
+| `sdsfree()` 与 TYPE_5 特判 | `src/sds.c:sdsfree` |
+| `_sdsMakeRoomFor()` 扩容全过程 | `src/sds.c:_sdsMakeRoomFor` |
+| `sdsMakeRoomFor()` / `sdsMakeRoomForNonGreedy()` / `sdsRemoveFreeSpace()` | `src/sds.c:sdsMakeRoomFor`、`src/sds.c:sdsMakeRoomForNonGreedy`、`src/sds.c:sdsRemoveFreeSpace` |
+| `sdsAllocPtr()` | `src/sds.c:sdsAllocPtr` |
+| `sdscatlen()` / `sdscat()` / `sdscatsds()` | `src/sds.c:sdscatlen`、`src/sds.c:sdscat`、`src/sds.c:sdscatsds` |
+| `sdscatfmt()` 与支持的格式符 | `src/sds.c:sdscatfmt` |
+| sds 分配器到 zmalloc 的宏映射 | `src/sdsalloc.h:s_malloc` |
+| `zmalloc_used_memory()` / `sdsZmallocSize()` | `src/zmalloc.c:zmalloc_used_memory`、`src/networking.c:sdsZmallocSize` |
+| `struct redisObject` 位域定义 / `robj`、`kvobj` typedef | `src/object.h:redisObject`、`src/object.h:robj`、`src/object.h:kvobj` |
+| kvobj 内存布局注释 | `kvobj` |
+| `LRU_BITS` / `OBJ_NUM_KVMETA_BITS` / `OBJ_REFCOUNT_BITS` | `src/object.h:LRU_BITS` |
+| `OBJ_ENCODING_*` 编码常量 | `src/object.h:OBJ_ENCODING_RAW` |
+| `OBJ_*` 类型常量 | `src/server.h:OBJ_STRING` |
+| `struct redisObject` 在 server.h 只有前向声明 | `src/server.h:RedisModuleKeyOptCtx` |
+| `setrangeCommand()` 用 `sdslen` 取长度 | `src/t_string.c:setrangeCommand` |
+| embstr 断言恒为 TYPE_8 | `src/object.c:decrRefCount` |

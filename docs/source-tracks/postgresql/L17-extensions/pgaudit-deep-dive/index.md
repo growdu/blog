@@ -48,7 +48,7 @@ root((PG 审计能力))
 ### 1.2 pgAudit vs log_statement
 
 | 维度 | log_statement | pgAudit |
-|---|---|---|
+| --- | --- | --- |
 | 粒度 | statement | 语句级 + 对象定位（不是行级） |
 | 范围 | 全局，一档四切 | 会话 / 对象两级 |
 | 对象过滤 | 无 | 走权限系统（`pgaudit.role`），不是正则 |
@@ -74,7 +74,7 @@ typedef void (*ExecutorStart_hook_type) (QueryDesc *queryDesc, int eflags);
 extern PGDLLIMPORT ExecutorStart_hook_type ExecutorStart_hook;
 ```
 
-指针本体在执行器模块里定义，四个钩子并排摆着（`src/backend/executor/execMain.c:67`）。调用点是标准的「有钩子走钩子，没钩子走原实现」：
+指针本体在执行器模块里定义，四个钩子并排摆着（`src/backend/executor/execMain.c`）。调用点是标准的「有钩子走钩子，没钩子走原实现」：
 
 ```c
 // src/backend/executor/execMain.c:134-138
@@ -125,13 +125,13 @@ typedef struct QueryDesc
 	int			instrument_options; /* OR of InstrumentOption flags */
 ```
 
-`operation` 就是命令类型，枚举定义在 `src/include/nodes/nodes.h:268`（`CMD_SELECT` / `CMD_UPDATE` / `CMD_INSERT` / `CMD_DELETE` / `CMD_MERGE` / `CMD_UTILITY`）。
+`operation` 就是命令类型，枚举定义在 `src/include/nodes/nodes.h:CmdType`（`CMD_SELECT` / `CMD_UPDATE` / `CMD_INSERT` / `CMD_DELETE` / `CMD_MERGE` / `CMD_UTILITY`）。
 
-`plannedstmt` 是计划器产物，里面有 `rtable`（涉及的关系表列表）与 `commandType`（`src/include/nodes/plannodes.h:46`）。
+`plannedstmt` 是计划器产物，里面有 `rtable`（涉及的关系表列表）与 `commandType`（`src/include/nodes/plannodes.h:PlannedStmt`）。
 
 `sourceText` 是语句原文，`params` 是绑定参数。pgaudit 拿这三个字段做三件事：靠 `operation` 区分 SELECT 与 INSERT/UPDATE/DELETE，靠 `plannedstmt->rtable` 拿到涉及的关系，靠 `sourceText` 填审计行的 STATEMENT 列。
 
-`ExecutorEnd_hook` 的作用不同 —— 它是收尾时机。pgaudit 用它取「受影响行数」（`pgaudit.log_rows`），因为 `ExecutorStart` 时行数还没产生。它的分发点在 `src/backend/executor/execMain.c:468`，形式与 `ExecutorStart` 完全一致。
+`ExecutorEnd_hook` 的作用不同 —— 它是收尾时机。pgaudit 用它取「受影响行数」（`pgaudit.log_rows`），因为 `ExecutorStart` 时行数还没产生。它的分发点在 `src/backend/executor/execMain.c:ExecutorEnd`，形式与 `ExecutorStart` 完全一致。
 
 ### 2.3 DDL 与 utility：ProcessUtility
 
@@ -150,9 +150,9 @@ CREATE TABLE、ALTER、GRANT 这些命令不经过执行器，它们是 utility 
 }
 ```
 
-钩子拿到 `PlannedStmt`（`pstmt->utilityStmt` 是解析树节点）、原始 `queryString` 和 `ParamListInfo`。`PlannedStmt` 的定义在 `src/include/nodes/plannodes.h:46`，钩子类型签名在 `src/include/tcop/utility.h:71`。
+钩子拿到 `PlannedStmt`（`pstmt->utilityStmt` 是解析树节点）、原始 `queryString` 和 `ParamListInfo`。`PlannedStmt` 的定义在 `plannodes.h:PlannedStmt`，钩子类型签名在 `src/include/tcop/utility.h:ProcessUtility_hook_type`。
 
-内核在同一个文件里给钩子作者留了一段注意事项（`src/backend/tcop/utility.c:489`）：一条 queryString 里多个分号语句会多次进 `ProcessUtility`，`CREATE SCHEMA` 这类命令还会递归调用它，所以要用 `pstmt->stmt_location` 与 `pstmt->stmt_len` 切出当前子句。
+内核在同一个文件里给钩子作者留了一段注意事项（`src/backend/tcop/utility.c`）：一条 queryString 里多个分号语句会多次进 `ProcessUtility`，`CREATE SCHEMA` 这类命令还会递归调用它，所以要用 `pstmt->stmt_location` 与 `pstmt->stmt_len` 切出当前子句。
 
 pgaudit 判定「这条命令算 DDL 还是算 MOD」用的不是自己写的表，而是 PostgreSQL 自己那套 `log_statement` 档位判定器 `GetCommandLogLevel()`：
 
@@ -166,7 +166,7 @@ GetCommandLogLevel(Node *parsetree)
 	{
 ```
 
-它返回的档位枚举定义在 `src/include/tcop/tcopprot.h:31`，只有四档：`LOGSTMT_NONE` / `LOGSTMT_DDL` / `LOGSTMT_MOD` / `LOGSTMT_ALL`。`log_statement` 自己的判定也走同一个函数（`src/backend/tcop/postgres.c:2403`）。
+它返回的档位枚举定义在 `tcopprot.h:LOGSTMT_NONE`，只有四档：`LOGSTMT_NONE` / `LOGSTMT_DDL` / `LOGSTMT_MOD` / `LOGSTMT_ALL`。`log_statement` 自己的判定也走同一个函数（`src/backend/tcop/postgres.c:check_log_statement`）。
 
 **有个必须讲清的细节**：DDL 行的 OBJECT_TYPE 与 OBJECT_NAME 不是 `ProcessUtility_hook` 给的。
 
@@ -205,7 +205,7 @@ typedef void (*object_access_hook_type) (ObjectAccessType access,
 										 void *arg);
 ```
 
-事件类型是枚举 `ObjectAccessType`：`OAT_POST_CREATE`、`OAT_DROP`、`OAT_POST_ALTER`、`OAT_NAMESPACE_SEARCH`、`OAT_FUNCTION_EXECUTE`、`OAT_TRUNCATE`。内核侧的触发点长这样（`src/backend/catalog/objectaccess.c:31`）：判空、填参数、调用钩子。
+事件类型是枚举 `ObjectAccessType`：`OAT_POST_CREATE`、`OAT_DROP`、`OAT_POST_ALTER`、`OAT_NAMESPACE_SEARCH`、`OAT_FUNCTION_EXECUTE`、`OAT_TRUNCATE`。内核侧的触发点长这样（`objectaccess.c:RunObjectPostCreateHook`）：判空、填参数、调用钩子。
 
 这条路径给的是「事件类型 + 对象 OID」，没有语句文本。pgaudit 在这条路上只取一种：`OAT_FUNCTION_EXECUTE`，用来补函数执行时的全限定函数名。
 
@@ -235,7 +235,7 @@ extern PGDLLIMPORT ExecutorCheckPerms_hook_type ExecutorCheckPerms_hook;
 ### 2.6 四条路径对照表
 
 | 审计对象 | 内核入口 | 钩子 | 钩子交出来的关键信息 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | DML（SELECT/INSERT/UPDATE/DELETE） | `ExecutorStart` / `ExecutorEnd` | `ExecutorStart_hook` / `ExecutorEnd_hook` | `QueryDesc`：`operation`、`plannedstmt`、`sourceText`、`params` |
 | DDL / utility（CREATE/ALTER/GRANT…） | `ProcessUtility` | `ProcessUtility_hook` | `PlannedStmt`、`queryString`、`params` |
 | 对象访问（建/删/改/执行） | catalog 各触发点 | `object_access_hook` | 事件类型、`classId`、`objectId` |
@@ -250,7 +250,7 @@ pgaudit 的 `_PG_init()` 把这四类钩子（加上 `ExecutorRun_hook`、`Execu
 pgaudit 写进服务器日志的每一行，都是 `AUDIT: ` 开头的一行 CSV。
 
 | 字段 | 含义 |
-|---|---|
+| --- | --- |
 | AUDIT_TYPE | `SESSION`（会话级）或 `OBJECT`（对象级） |
 | STATEMENT_ID | 本会话内的语句序号，一个后端调用一个 |
 | SUBSTATEMENT_ID | 语句内的子语句序号，例如函数调用 |
@@ -287,7 +287,7 @@ AUDIT: SESSION,1,1,DDL,CREATE TABLE,TABLE,public.account,create table account
 
 `pgaudit.log` 接受一个逗号分隔的**类名清单**，每个 token 逐一精确比对（大小写不敏感），不认识的 token 直接报 GUC 错误，不会静默忽略。
 
-拆列表用的是 PostgreSQL 解析 GUC 列表的公共函数（`src/backend/utils/adt/varlena.c:3588`）：
+拆列表用的是 PostgreSQL 解析 GUC 列表的公共函数（`src/backend/utils/adt/varlena.c:SplitIdentifierString`）：
 
 ```c
 // src/backend/utils/adt/varlena.c:3586-3592
@@ -301,7 +301,7 @@ SplitIdentifierString(char *rawstring, char separator,
 ```
 
 | 类 | 覆盖范围 |
-|---|---|
+| --- | --- |
 | READ | SELECT，以及以关系或查询为源的 COPY |
 | WRITE | INSERT / UPDATE / DELETE / TRUNCATE，以及以关系为目标的 COPY |
 | FUNCTION | 函数调用与 DO 块 |
@@ -320,7 +320,7 @@ SplitIdentifierString(char *rawstring, char separator,
 默认值取自上游 pgaudit 的 `REL_18_STABLE` 分支（本机没有 pgaudit 源码树，数值以其 `_PG_init()` 与官方 README 为准）。
 
 | 参数 | 类型 | 默认 | 作用 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `pgaudit.log` | string | `none` | 记录哪些类 |
 | `pgaudit.log_catalog` | bool | `on` | 全部关系都在 pg_catalog 的语句是否也记 |
 | `pgaudit.log_client` | bool | `off` | 审计行是否回显给客户端 |
@@ -388,7 +388,7 @@ AUDIT: SESSION,3,1,ROLE,CREATE ROLE,ROLE,,create role app login password <REDACT
 ### 6.1 代价的四个来源
 
 | 来源 | 什么时候付 | 能压吗 |
-|---|---|---|
+| --- | --- | --- |
 | 钩子分发 | 每条语句都要过一次 `if (hook)` 分支与一次间接调用 | 不能，装了扩展就有 |
 | 类判定 | 每个命令做一次位图判断 | `pgaudit.log` 设 `none` 可早退，钩子仍在 |
 | 关系枚举 | DML 要遍历 rangeTable 并逐个查 ACL | 改用对象级审计，只覆盖敏感表 |
@@ -431,7 +431,7 @@ LIMIT 20;
 
 有个必须知道的坑：pgaudit 自己也是钩子扩展，它和 pg_stat_statements 会一起挂在 `ExecutorStart_hook` 上（见 2.1 节那段链式安装代码）。基线要用「只开 pg_stat_statements」那一组，别把两个扩展的叠加成本混在一起比。
 
-还有两个覆盖缺口要在测量时记住：pgaudit 会跳过**并行 worker**（`IsParallelWorker()` 为真时不记，见 `src/include/access/parallel.h:60`），也会跳过**事务已中止**状态下的语句（`IsAbortedTransactionBlockState()`，见 `src/include/access/xact.h:440`）。
+还有两个覆盖缺口要在测量时记住：pgaudit 会跳过**并行 worker**（`IsParallelWorker()` 为真时不记，见 `src/include/access/parallel.h:IsParallelWorker`），也会跳过**事务已中止**状态下的语句（`IsAbortedTransactionBlockState()`）。
 
 并行度越高，审计覆盖越有缺口。
 
@@ -454,8 +454,8 @@ LIMIT 20;
 
 ### 7.2 与 pg_stat_statements 的分工
 
-| | pgaudit | pg_stat_statements |
-|---|---|---|
+|  | pgaudit | pg_stat_statements |
+| --- | --- | --- |
 | 记什么 | 谁做了什么（含对象与用户） | 什么语句最慢、调用多少次 |
 | 粒度 | 语句 + 对象 | 语句（按 queryid 归并） |
 | 保留 | 随日志文件滚动 | 定长环形缓冲，重启即失 |
@@ -666,7 +666,7 @@ log_line_prefix = '%m [%p] %q%u@%d/%a from %h [vxid:%v txid:%x] '
 ```
 
 | token | 含义 |
-|---|---|
+| --- | --- |
 | `%m` | 时间戳 |
 | `%p` | PID |
 | `%q` | 客户端无连接则输出 |
@@ -790,23 +790,23 @@ tail -f /var/log/postgres/postgresql.log | grep 'AUDIT:'
 
 PostgreSQL 18.7 侧（`/Users/growduduan/cwork/postgres`，`REL_18_7`）：
 
-- `src/include/executor/executor.h:74` / `:88` / `:92` —— `ExecutorStart_hook`、`ExecutorEnd_hook`、`ExecutorCheckPerms_hook`
-- `src/include/tcop/utility.h:71` —— `ProcessUtility_hook`
-- `src/include/catalog/objectaccess.h:127` —— `object_access_hook`
-- `src/include/executor/execdesc.h:33` —— `QueryDesc` 结构体
-- `src/include/nodes/plannodes.h:46` —— `PlannedStmt` 结构体
-- `src/include/nodes/nodes.h:268` —— `CmdType` 枚举
-- `src/include/tcop/tcopprot.h:31` —— `LogStmtLevel` 枚举
-- `src/include/utils/acl.h:108` —— `ACL_NUM` / `ACL_DAT`
-- `src/include/access/parallel.h:60` / `src/include/access/xact.h:440` —— 并行与事务中止判定
-- `src/backend/executor/execMain.c:67` / `:134` / `:468` —— 执行器钩子变量与两处分发点
-- `src/backend/tcop/utility.c:489` / `:518` / `:3265` —— 钩子注意事项、分发点、`GetCommandLogLevel`
-- `src/backend/tcop/postgres.c:2403` —— `log_statement` 的档位判定
-- `src/backend/tcop/pquery.c:156` —— `ExecutorStart` 调用点
-- `src/backend/commands/event_trigger.c:2074` —— `pg_event_trigger_ddl_commands`
-- `src/backend/catalog/objectaccess.c:31` —— `RunObjectPostCreateHook`
-- `src/backend/utils/adt/varlena.c:3588` —— `SplitIdentifierString`
-- `contrib/pg_stat_statements/pg_stat_statements.c:478` —— 同款钩子链式安装
+- `src/include/executor/executor.h:ExecutorStart_hook_type` / `src/include/executor/executor.h:ExecutorEnd_hook_type` / `src/include/executor/executor.h:ExecutorCheckPerms_hook_type` —— `ExecutorStart_hook`、`ExecutorEnd_hook`、`ExecutorCheckPerms_hook`
+- `src/include/tcop/utility.h:ProcessUtility_hook_type` —— `ProcessUtility_hook`
+- `src/include/catalog/objectaccess.h:object_access_hook_type` —— `object_access_hook`
+- `src/include/executor/execdesc.h:QueryDesc` —— `QueryDesc` 结构体
+- `src/include/nodes/plannodes.h:PlannedStmt` —— `PlannedStmt` 结构体
+- `src/include/nodes/nodes.h:CmdType` —— `CmdType` 枚举
+- `src/include/tcop/tcopprot.h:LOGSTMT_NONE` —— `LogStmtLevel` 枚举
+- `src/include/utils/acl.h:ACL_NUM` —— `ACL_NUM` / `ACL_DAT`
+- `src/include/access/parallel.h:IsParallelWorker` / `src/include/access/xact.h:IsAbortedTransactionBlockState` —— 并行与事务中止判定
+- `src/backend/executor/execMain.c` / `src/backend/executor/execMain.c:ExecutorStart` / `src/backend/executor/execMain.c:ExecutorEnd` —— 执行器钩子变量与两处分发点
+- `src/backend/tcop/utility.c` / `GetCommandLogLevel()` / `src/backend/tcop/utility.c:GetCommandLogLevel` —— 钩子注意事项、分发点、`GetCommandLogLevel`
+- `src/backend/tcop/postgres.c:check_log_statement` —— `log_statement` 的档位判定
+- `src/backend/tcop/pquery.c:ProcessQuery` —— `ExecutorStart` 调用点
+- `src/backend/commands/event_trigger.c:pg_event_trigger_ddl_commands` —— `pg_event_trigger_ddl_commands`
+- `src/backend/catalog/objectaccess.c:RunObjectPostCreateHook` —— `RunObjectPostCreateHook`
+- `src/backend/utils/adt/varlena.c:SplitIdentifierString` —— `SplitIdentifierString`
+- `contrib/pg_stat_statements/pg_stat_statements.c:_PG_init` —— 同款钩子链式安装
 
 pgaudit 侧（本机无源码树，不给行号）：上游仓库 `pgaudit/pgaudit` 的 `pgaudit.c` 是主入口，`_PG_init()` 在里面装钩子、注册 GUC；`pgaudit.h` 定义审计事件结构。
 

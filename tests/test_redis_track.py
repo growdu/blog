@@ -1,21 +1,29 @@
-"""redis 合集的守卫：这条线卖的是「每一处行号都能当场核对」的承诺。
+"""redis 合集的守卫：这条线卖的是「每一处源码引用都能当场核对」的承诺。
 
 **背景**
 ------
 2026-12-04 新增「Redis 源码内核」合集（8 个系列、16 篇主线文章），
 锚定 `/work/ai/cwork/redis`（unstable 分支，HEAD `ff28c55f`）。
 
-这条线与 PostgreSQL、pgvector、nginx 那几条一样，**承诺的是行号可信**：
-文章里写 `src/object.c:104`，读者就能跳到那一行看看到底是不是那么回事。
+这条线与 PostgreSQL、pgvector、nginx 那几条一样，**承诺的是引用可信**：
+文章里指到源码的每一处，读者都能跳过去看看到底是不是那么回事。
+
+2027-01-01 起引用分两种形态（正文行号清理，比 nginx 试点晚一天）：
+
+- **代码块首的锚注释仍标行号**（``// src/server.c:5127-5145``）——
+  闸门靠它逐字核对抄得对不对；
+- **正文内联只写符号**（``src/server.c:processCommand``）——
+  代码已经贴在文章里，函数名就在眼前，行号是多余的。
 
 承诺一旦掺假，整条线就塌了。所以这里钉四件事：
 
 1. **结构不许漂** —— 8 个系列、每段 2 篇、16 篇，一篇不少；
 2. **体例不许漂** —— front matter 只有 `description`、有「编写人/编写内容/编写时间」表、
    章节号与文件名一致、文末三段（要点回顾 / 接下来 / 引用）齐全；
-3. **密度不许塌** —— 每篇至少 50 处 `path:line` 引用（少于此说明它没落到源码上）；
+3. **密度不许塌** —— 每篇至少 50 处源码引用（**块首锚 + 正文符号引用合计**，
+   少于此说明它没落到源码上），且正文里不许再出现行号引用；
 4. **引用要真** —— 源码树在本地时，逐条核对文件存在、行号在范围内、
-   代码块与源码逐字一致。
+   代码块与源码逐字一致、符号在文件里。
 
 第 4 条在 CI 上读不到源码树（`/work/ai/cwork/redis` 不在仓库里），
 所以那部分**读不到源码树就跳过**；前三条永远生效。
@@ -30,7 +38,8 @@ CI 上没有源码树，就只能验「引用长得像不像」；真正的核�
 **注入验红**
 ------------
 每条守卫都做过注入验红：删掉一篇 / 改掉一个系列目录名 /
-把某篇的引用删到 50 条以下 / 让某个引用指向不存在的文件，守京都红。
+把某篇的引用删到 50 处以下 / 在正文里塞回一个 `path:行号` /
+让某个引用指向不存在的文件，守京都红。
 """
 
 from __future__ import annotations
@@ -60,13 +69,53 @@ STAGES = {
     "L8": "L8-extensions-and-observability",
 }
 
-#: 每篇至少这么多处 `path:line` 引用。
+#: 每篇至少这么多处源码引用（块首锚 + 正文符号引用合计）。
 MIN_CITATIONS = 50
 
-#: 行内引用：`src/xxx.c:123` 或 `src/xxx.c:123-180`（源码树里常见的顶层目录）。
-CITATION = re.compile(
-    r"\b(?:src|deps|modules|scripts|tests|tools|utils)/"
-    r"[A-Za-z0-9_./-]+:\d+(?:-\d+)?")
+#: redis 合集的源码路径：``src/`` 是 C 源码，``deps/`` / ``modules/`` / ``scripts/`` /
+#: ``tests/`` / ``tools/`` / ``utils/`` 是文章也引的脚本与依赖；根级 ``Makefile``
+#: 是顶层构建入口（``Makefile:build`` 这种）。整段用非捕获组包起来 —— 后面要接
+#: ``:符号`` / ``:行号``，不包的话交替分支会让 ``src/...`` 单独成立、把任何一条
+#: 路径都数成引用。
+SRC_PATH = (
+    r"(?:(?:src|deps|modules|scripts|tests|tools|utils)/[A-Za-z0-9_./-]+"
+    r"|Makefile)"
+)
+
+#: **块首锚注释**：围栏里以 ``//`` / ``#`` / ``/*`` 开头、且带 ``path:行号`` 的那一行。
+BLOCK_ANCHOR = re.compile(r"^\s*(?://|#|/\*).*" + SRC_PATH + r":\d+(?:-\d+)?")
+
+#: **正文符号引用**：``src/xxx.c:processCommand``。
+PROSE_SYMBOL = re.compile(
+    SRC_PATH + r":[A-Za-z_][A-Za-z0-9_]*(?![A-Za-z0-9_])")
+
+#: **正文行号引用** —— 2027-01-01 清理掉了，守卫盯着它别回潮。
+PROSE_LINE = re.compile(SRC_PATH + r":\d+(?:-\d+)?")
+
+FENCE = re.compile(r"^\s*```")
+
+
+def _count_citations(text: str) -> tuple[int, int, list[str]]:
+    """数 ``(块首锚, 正文符号引用, 正文里残留的行号引用)``。
+
+    块首锚只在**围栏里**数（围栏里那行是锚注释，不是正文）；
+    正文符号引用与残留行号只在**围栏外**数 —— 两者口径不能混。
+    """
+    anchors = symbols = 0
+    leftovers: list[str] = []
+    in_fence = False
+    for line in text.splitlines():
+        if FENCE.match(line):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            if BLOCK_ANCHOR.match(line):
+                anchors += 1
+            continue
+        symbols += len(PROSE_SYMBOL.findall(line))
+        for m in PROSE_LINE.finditer(line):
+            leftovers.append(m.group(0))
+    return anchors, symbols, leftovers
 
 #: front matter 里允许出现的字段（只有 description）。
 FRONT_MATTER = re.compile(r"\A---\n(.*?)\n---\n", re.S)
@@ -222,17 +271,37 @@ def test_every_article_ends_with_the_three_closing_sections():
 
 # --------------------------------------------------------------- 3. 密度
 def test_every_article_cites_the_source_at_least_fifty_times():
-    """每篇至少 50 处 `path:line` —— 少于此说明它没落到源码上。"""
+    """每篇至少 50 处源码引用（块首锚 + 正文符号引用合计）。
+
+    2027-01-01 正文行号清理之后，正文里的引用从 ``path:行号`` 变成了
+    ``path:符号`` —— 口径跟着改成「块首锚 + 正文符号引用」，**阈值不降**：
+    少于此说明这篇文章没落到源码上。
+    """
     for article in _articles():
         text = article.read_text(encoding="utf-8")
-        count = len(CITATION.findall(text))
+        anchors, symbols, _leftovers = _count_citations(text)
+        count = anchors + symbols
         assert count >= MIN_CITATIONS, \
-            "{} 只有 {} 处源码引用，低于 {}".format(
-                article.name, count, MIN_CITATIONS)
+            "{} 只有 {} 处源码引用（块首锚 {} + 正文符号 {}），低于 {}".format(
+                article.name, count, anchors, symbols, MIN_CITATIONS)
+
+
+def test_no_article_puts_line_numbers_back_into_its_prose():
+    """正文里不许再有 ``path:行号`` —— 代码已经贴出来了，行号是多余的。
+
+    块首锚注释**保留**行号（闸门靠它逐字核对），正文内联只写符号。
+    这条守卫盯的是回潮：谁再往散文里写行号，这里就红。
+    """
+    for article in _articles():
+        text = article.read_text(encoding="utf-8")
+        _anchors, _symbols, leftovers = _count_citations(text)
+        assert not leftovers, \
+            "{} 的正文里还有行号引用：{}".format(
+                article.name, "、".join(sorted(set(leftovers))[:5]))
 
 
 def test_every_article_pins_the_version():
-    """每篇都要说清版本坐标 —— 行号只在某一版树上成立。"""
+    """每篇都要说清版本坐标 —— 行号与符号都只在某一版树上成立。"""
     for article in _articles():
         text = article.read_text(encoding="utf-8")
         assert VERSION_HEAD in text, \

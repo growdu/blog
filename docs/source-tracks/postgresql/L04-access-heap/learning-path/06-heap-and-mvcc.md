@@ -237,7 +237,7 @@ void heap_page_prune_opt(Relation relation, Buffer buffer)
 
 ## 8 VACUUM
 
-`src/backend/access/heap/vacuumlazy.c:heap_vacuum_lazy()`。
+`src/backend/access/heap/vacuumlazy.c:heap_vacuum_rel()`。
 
 ```c
 void heap_vacuum_lazy(Relation rel, VacuumParams *params,
@@ -501,7 +501,7 @@ SetHintBits(HeapTupleHeader tuple, Buffer buffer, uint16 infomask,
 
 ### 18 入口
 
-`src/backend/access/heap/vacuumlazy.c:heap_vacuum_lazy()`：
+`src/backend/access/heap/vacuumlazy.c:heap_vacuum_rel()`：
 
 ```c
 void heap_vacuum_lazy(Relation rel, VacuumParams *params,

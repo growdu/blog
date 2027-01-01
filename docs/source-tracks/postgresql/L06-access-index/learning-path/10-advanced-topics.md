@@ -273,7 +273,7 @@ PG 16+ 引入统一的 `pg_stat_*`：
 | --- | --- | --- |
 | `pg_regress` | `src/test/regress/` | SQL 回归 |
 | `isolationtester` | `src/test/isolation/` | 并发测试 |
-| `pg_isolation_regress` | | 同时跑上述两类 |
+| `pg_isolation_regress` |  | 同时跑上述两类 |
 | `pg_upgrade` | `src/bin/pg_upgrade/` | 主版本升级 |
 | `pg_basebackup` | `src/bin/pg_basebackup/` | 基础备份 |
 | `pg_dump` / `pg_restore` | `src/bin/pg_dump/` | 逻辑导出 |

@@ -395,21 +395,21 @@ flowchart LR
 **按触发频率排序**：
 
 | # | 文件:行号 | 场景 | 频率 |
-| --- | --- | --- | :---: |
-| 1 | `src/backend/utils/cache/inval.c:829/840/890/892` | **处理失效消息时** | **每条消息** |
-| 2 | `src/backend/utils/time/snapmgr.c:340` | 取事务快照前（READ COMMITTED 后续语句） | 每语句 |
-| 3 | `src/backend/utils/time/snapmgr.c:299` | 取事务快照前（`FirstSnapshotSet` 分支） | 每事务 |
-| 4 | `src/backend/tcop/postgres.c:4551` | 空闲期主动丢弃（`Conditionally` 变体） | 每空闲周期 |
-| 5 | `src/backend/utils/time/snapmgr.c:418` | 扫描"无失效通知"的表 | 罕见 |
-| 6 | `src/backend/utils/cache/inval.c:1478` 附近 | DDL 写系统表时（`RegisterSnapshotInvalidation`） | 每 DDL |
-| 7 | `src/backend/utils/cache/inval.c:789` | `InvalidateSystemCachesExtended` | 调试 |
-| 8 | `src/backend/utils/time/snapmgr.c:1067` | 事务结束清理（`AtEOXact_Snapshot`） | 每事务 |
-| 9 | `src/backend/utils/time/snapmgr.c:516` | 导入外部快照前（`SetTransactionSnapshot`） | 罕见 |
-| 10 | `src/backend/utils/time/snapmgr.c:480` | `InvalidateCatalogSnapshotConditionally` 内部 | — |
-| 11 | `src/backend/utils/init/postinit.c:1138` | 启动阶段（`MyDatabaseId` 未就绪） | 每后端启动 |
-| 12 | `src/backend/access/heap/heapam.c:6489` | 原地更新 xwait 失败 | 罕见 |
-| 13 | `src/backend/commands/copyfrom.c:896` | `COPY FREEZE` 前置检查 | 罕见 |
-| 14 | `src/backend/replication/logical/snapbuild.c:452` / `tablesync.c:194` | 逻辑复制：建槽 / 表同步轮询 | 罕见 |
+| --- | --- | --- | --- |
+| 1 | `src/backend/utils/cache/inval.c:LocalExecuteInvalidationMessage` | **处理失效消息时** | **每条消息** |
+| 2 | `src/backend/utils/time/snapmgr.c:GetTransactionSnapshot` | 取事务快照前（READ COMMITTED 后续语句） | 每语句 |
+| 3 | 同上 | 取事务快照前（`FirstSnapshotSet` 分支） | 每事务 |
+| 4 | `src/backend/tcop/postgres.c:PostgresMain` | 空闲期主动丢弃（`Conditionally` 变体） | 每空闲周期 |
+| 5 | `src/backend/utils/time/snapmgr.c:GetNonHistoricCatalogSnapshot` | 扫描"无失效通知"的表 | 罕见 |
+| 6 | `src/backend/utils/cache/inval.c:CacheInvalidateHeapTupleCommon` 附近 | DDL 写系统表时（`RegisterSnapshotInvalidation`） | 每 DDL |
+| 7 | `src/backend/utils/cache/inval.c:InvalidateSystemCachesExtended` | `InvalidateSystemCachesExtended` | 调试 |
+| 8 | `src/backend/utils/time/snapmgr.c:AtEOXact_Snapshot` | 事务结束清理（`AtEOXact_Snapshot`） | 每事务 |
+| 9 | `src/backend/utils/time/snapmgr.c:SetTransactionSnapshot` | 导入外部快照前（`SetTransactionSnapshot`） | 罕见 |
+| 10 | `src/backend/utils/time/snapmgr.c:InvalidateCatalogSnapshotConditionally` | `InvalidateCatalogSnapshotConditionally` 内部 | — |
+| 11 | `src/backend/utils/init/postinit.c:InitPostgres` | 启动阶段（`MyDatabaseId` 未就绪） | 每后端启动 |
+| 12 | `src/backend/access/heap/heapam.c:heap_abort_speculative` | 原地更新 xwait 失败 | 罕见 |
+| 13 | `src/backend/commands/copyfrom.c:CopyFrom` | `COPY FREEZE` 前置检查 | 罕见 |
+| 14 | `src/backend/replication/logical/snapbuild.c:SnapBuildInitialSnapshot` / `tablesync.c:wait_for_relation_state_change` | 逻辑复制：建槽 / 表同步轮询 | 罕见 |
 
 下面逐个溯源**主线上的 6 个**（#1、#2、#3、#4、#5、#6），其余在第十一节和第十二节逐一展开。
 
@@ -962,7 +962,7 @@ accept the small risk of unnecessary invalidations due to false matches.
 
 ### 6.2 为什么需要两条路径
 
-| | catcache invalidation | snapshot invalidation |
+|  | catcache invalidation | snapshot invalidation |
 | --- | --- | --- |
 | 消息类型 | `msg->id >= 0` | `SHAREDINVALSNAPSHOT_ID` |
 | 携带信息 | cacheId + hashValue | dbId |
@@ -1751,7 +1751,7 @@ InvalidateCatalogSnapshotConditionally(void)
 		InvalidateCatalogSnapshotConditionally();
 ```
 
-位置在 `src/backend/tcop/postgres.c:4551`，也就是 `ReadCommand` 循环的**等待客户端输入之前**。
+位置在 `src/backend/tcop/postgres.c:PostgresMain`，也就是 `ReadCommand` 循环的**等待客户端输入之前**。
 
 这个位置的选择非常讲究：
 
@@ -1775,17 +1775,17 @@ InvalidateCatalogSnapshotConditionally(void)
 
 | 责任方 | 调用点 | 作废理由 |
 | --- | --- | --- |
-| **事务边界** | `snapmgr.c:299` / `snapmgr.c:340` | 取事务快照前必须先作废（第八节的硬约束） |
-| | `snapmgr.c:1067` | 事务结束，`AtEOXact_Snapshot` 统一清理 |
-| | `snapmgr.c:516` | 导入外部快照前（`SetTransactionSnapshot`） |
-| **失效消息** | `inval.c:829/840/890/892` | 处理 catcache / snapshot 失效消息时 |
-| | `inval.c:789` | `InvalidateSystemCachesExtended` 全量清缓存 |
-| **读取路径** | `snapmgr.c:418` | 遇到「既无 syscache 又无快照失效」的表 |
-| **空闲期** | `postgres.c:4551` | 进入等待客户端输入，别拖住 `global_xmin` |
-| **特殊场景** | `postinit.c:1138` | 启动阶段，`MyDatabaseId` 尚未设置 |
-| | `heapam.c:6489` | 原地更新 xwait 失败 |
-| | `copyfrom.c:896` | `COPY FREEZE` 前置检查 |
-| | `snapbuild.c:452` / `tablesync.c:194` | 逻辑复制：建槽 / 表同步轮询 |
+| **事务边界** | `snapmgr.c:GetTransactionSnapshot` | 取事务快照前必须先作废（第八节的硬约束） |
+|  | `snapmgr.c:AtEOXact_Snapshot` | 事务结束，`AtEOXact_Snapshot` 统一清理 |
+|  | `snapmgr.c:SetTransactionSnapshot` | 导入外部快照前（`SetTransactionSnapshot`） |
+| **失效消息** | `inval.c:LocalExecuteInvalidationMessage` | 处理 catcache / snapshot 失效消息时 |
+|  | `inval.c:InvalidateSystemCachesExtended` | `InvalidateSystemCachesExtended` 全量清缓存 |
+| **读取路径** | `snapmgr.c:GetNonHistoricCatalogSnapshot` | 遇到「既无 syscache 又无快照失效」的表 |
+| **空闲期** | `postgres.c:PostgresMain` | 进入等待客户端输入，别拖住 `global_xmin` |
+| **特殊场景** | `postinit.c:InitPostgres` | 启动阶段，`MyDatabaseId` 尚未设置 |
+|  | `heapam.c:heap_abort_speculative` | 原地更新 xwait 失败 |
+|  | `copyfrom.c:CopyFrom` | `COPY FREEZE` 前置检查 |
+|  | `snapbuild.c:SnapBuildInitialSnapshot` / `tablesync.c:wait_for_relation_state_change` | 逻辑复制：建槽 / 表同步轮询 |
 
 ### 11.4 逐个溯源
 
@@ -2004,7 +2004,7 @@ HistoricSnapshotActive(void)
 }
 ```
 
-逻辑解码器在处理每个事务时 setup / teardown，代码在 `src/backend/replication/logical/reorderbuffer.c:916` 附近。
+逻辑解码器在处理每个事务时 setup / teardown，代码在 `src/backend/replication/logical/reorderbuffer.c:ReorderBufferQueueMessage` 附近。
 
 ### 12.3 HistoricSnapshot 的类型标记
 
@@ -2017,7 +2017,7 @@ HistoricSnapshotActive(void)
 	SNAPSHOT_HISTORIC_MVCC,
 ```
 
-定义在 `src/include/utils/snapshot.h:105`。
+定义在 `src/include/utils/snapshot.h:SNAPSHOT_HISTORIC_MVCC`。
 
 注意 `SnapshotType` 枚举里的注释串——`SNAPSHOT_MVCC` 的定义里明确列了"**不包含**在快照时刻正在进行的事务"，而 `SNAPSHOT_HISTORIC_MVCC` 是"遵循 `SNAPSHOT_MVCC` 的规则，但支持时间旅行上下文"。
 
@@ -2609,8 +2609,8 @@ pg_trigger
 
 | 判断 | 位置 |
 | --- | --- |
-| `RelationHasSysCache` | `src/backend/utils/cache/syscache.c:745` |
-| `RelationInvalidatesSnapshotsOnly` | `src/backend/utils/cache/syscache.c:722` |
+| `RelationHasSysCache` | `src/backend/utils/cache/syscache.c:RelationHasSysCache` |
+| `RelationInvalidatesSnapshotsOnly` | `src/backend/utils/cache/syscache.c:RelationInvalidatesSnapshotsOnly` |
 
 两个都返回 false 的，就是"每次读都重建目录快照"的那一档。
 
@@ -2626,93 +2626,93 @@ pg_trigger
 
 | 位置 | 内容 |
 | --- | --- |
-| `src/backend/utils/time/snapmgr.c:140` | 三张静态快照存储：`CurrentSnapshotData` / `SecondarySnapshotData` / `CatalogSnapshotData` |
-| `src/backend/utils/time/snapmgr.c:189` | `RegisteredSnapshots` 配对堆，排序函数 `xmin_cmp` |
-| `src/backend/utils/time/snapmgr.c:271` | `GetTransactionSnapshot` —— 取事务快照前先作废目录快照 |
-| `src/backend/utils/time/snapmgr.c:384` | `GetCatalogSnapshot` —— 三个分支的总入口 |
-| `src/backend/utils/time/snapmgr.c:406` | `GetNonHistoricCatalogSnapshot` —— 正常路径 + 「无 syscache 无快照失效」分支 |
-| `src/backend/utils/time/snapmgr.c:454` | `InvalidateCatalogSnapshot` —— 作废 + 摘堆 + 重算 xmin |
-| `src/backend/utils/time/snapmgr.c:475` | `InvalidateCatalogSnapshotConditionally` —— 空闲期主动丢弃 |
-| `src/backend/utils/time/snapmgr.c:488` | `SnapshotSetCommandId` —— 那行「Should we do the same with CatalogSnapshot?」 |
-| `src/backend/utils/time/snapmgr.c:680` | `PushActiveSnapshot` |
-| `src/backend/utils/time/snapmgr.c:822` | `RegisterSnapshot` |
-| `src/backend/utils/time/snapmgr.c:904` | `xmin_cmp` —— 按 xmin 排序，堆顶最小 |
-| `src/backend/utils/time/snapmgr.c:935` | `SnapshotResetXmin` —— 重算 `MyProc->xmin` |
-| `src/backend/utils/time/snapmgr.c:1624` | `ThereAreNoPriorRegisteredSnapshots` —— `COPY FREEZE` 前置检查 |
-| `src/backend/utils/time/snapmgr.c:1667` | `SetupHistoricSnapshot` |
-| `src/backend/utils/time/snapmgr.c:1690` | `HistoricSnapshotActive` |
+| `src/backend/utils/time/snapmgr.c:CurrentSnapshotData` | 三张静态快照存储：`CurrentSnapshotData` / `SecondarySnapshotData` / `CatalogSnapshotData` |
+| `src/backend/utils/time/snapmgr.c:RegisteredSnapshots` | `RegisteredSnapshots` 配对堆，排序函数 `xmin_cmp` |
+| `src/backend/utils/time/snapmgr.c:GetTransactionSnapshot` | `GetTransactionSnapshot` —— 取事务快照前先作废目录快照 |
+| `src/backend/utils/time/snapmgr.c:GetCatalogSnapshot` | `GetCatalogSnapshot` —— 三个分支的总入口 |
+| `src/backend/utils/time/snapmgr.c:GetNonHistoricCatalogSnapshot` | `GetNonHistoricCatalogSnapshot` —— 正常路径 + 「无 syscache 无快照失效」分支 |
+| `src/backend/utils/time/snapmgr.c:InvalidateCatalogSnapshot` | `InvalidateCatalogSnapshot` —— 作废 + 摘堆 + 重算 xmin |
+| `src/backend/utils/time/snapmgr.c:InvalidateCatalogSnapshotConditionally` | `InvalidateCatalogSnapshotConditionally` —— 空闲期主动丢弃 |
+| `src/backend/utils/time/snapmgr.c:SnapshotSetCommandId` | `SnapshotSetCommandId` —— 那行「Should we do the same with CatalogSnapshot?」 |
+| `src/backend/utils/time/snapmgr.c:PushActiveSnapshot` | `PushActiveSnapshot` |
+| `src/backend/utils/time/snapmgr.c:RegisterSnapshot` | `RegisterSnapshot` |
+| `src/backend/utils/time/snapmgr.c:xmin_cmp` | `xmin_cmp` —— 按 xmin 排序，堆顶最小 |
+| `src/backend/utils/time/snapmgr.c:SnapshotResetXmin` | `SnapshotResetXmin` —— 重算 `MyProc->xmin` |
+| `src/backend/utils/time/snapmgr.c:ThereAreNoPriorRegisteredSnapshots` | `ThereAreNoPriorRegisteredSnapshots` —— `COPY FREEZE` 前置检查 |
+| `src/backend/utils/time/snapmgr.c` | `SetupHistoricSnapshot` |
+| `src/backend/utils/time/snapmgr.c:HistoricSnapshotActive` | `HistoricSnapshotActive` |
 
 ### 15.2 失效消息与 catcache
 
 | 位置 | 内容 |
 | --- | --- |
-| `src/backend/utils/cache/inval.c:533` | `AddSnapshotInvalidationMessage` —— 快照失效消息的构造 |
-| `src/backend/utils/cache/inval.c:672` | `RegisterSnapshotInvalidation` —— 注册快照失效 |
-| `src/backend/utils/cache/inval.c:682` | `PrepareInvalidationState` |
-| `src/backend/utils/cache/inval.c:785` | `InvalidateSystemCachesExtended` —— 全量清缓存 |
-| `src/backend/utils/cache/inval.c:823` | `LocalExecuteInvalidationMessage` —— 本地处理失效消息 |
-| `src/backend/utils/cache/inval.c:930` | `AcceptInvalidationMessages` —— 消费失效消息的主入口 |
-| `src/backend/utils/cache/inval.c:1199` | `AtEOXact_Inval` —— 提交/回滚时的消息分发 |
-| `src/backend/utils/cache/inval.c:1436` | `CacheInvalidateHeapTupleCommon` |
-| `src/backend/utils/cache/inval.c:1571` | `CacheInvalidateHeapTuple` |
-| `src/backend/utils/cache/inval.c:1593` | `CacheInvalidateHeapTupleInplace` |
-| `src/backend/utils/cache/catcache.c:386` | `CatalogCacheComputeTupleHashValue` |
-| `src/backend/utils/cache/catcache.c:625` | `CatCacheInvalidate` —— 按哈希值失效 |
-| `src/backend/utils/cache/catcache.c:1391` | `SearchCatCacheInternal` |
-| `src/backend/utils/cache/catcache.c:1499` | `SearchCatCacheMiss` —— 未命中时的扫描路径 |
-| `src/backend/utils/cache/catcache.c:2376` | `PrepareToInvalidateCacheTuple` |
-| `src/backend/utils/cache/syscache.c:208` | `SearchSysCache` |
-| `src/backend/utils/cache/syscache.c:698` | `SysCacheInvalidate` |
-| `src/backend/utils/cache/syscache.c:722` | `RelationInvalidatesSnapshotsOnly` —— 7 张特殊表名单 |
-| `src/backend/utils/cache/syscache.c:745` | `RelationHasSysCache` —— 二分查找 |
+| `src/backend/utils/cache/inval.c:AddSnapshotInvalidationMessage` | `AddSnapshotInvalidationMessage` —— 快照失效消息的构造 |
+| `src/backend/utils/cache/inval.c:RegisterSnapshotInvalidation` | `RegisterSnapshotInvalidation` —— 注册快照失效 |
+| `src/backend/utils/cache/inval.c:PrepareInvalidationState` | `PrepareInvalidationState` |
+| `src/backend/utils/cache/inval.c:InvalidateSystemCachesExtended` | `InvalidateSystemCachesExtended` —— 全量清缓存 |
+| `src/backend/utils/cache/inval.c:LocalExecuteInvalidationMessage` | `LocalExecuteInvalidationMessage` —— 本地处理失效消息 |
+| `src/backend/utils/cache/inval.c:AcceptInvalidationMessages` | `AcceptInvalidationMessages` —— 消费失效消息的主入口 |
+| `src/backend/utils/cache/inval.c:AtEOXact_Inval` | `AtEOXact_Inval` —— 提交/回滚时的消息分发 |
+| `src/backend/utils/cache/inval.c:CacheInvalidateHeapTupleCommon` | `CacheInvalidateHeapTupleCommon` |
+| `src/backend/utils/cache/inval.c:CacheInvalidateHeapTuple` | `CacheInvalidateHeapTuple` |
+| `src/backend/utils/cache/inval.c:CacheInvalidateHeapTupleInplace` | `CacheInvalidateHeapTupleInplace` |
+| `src/backend/utils/cache/catcache.c:CatalogCacheComputeTupleHashValue` | `CatalogCacheComputeTupleHashValue` |
+| `src/backend/utils/cache/catcache.c` | `CatCacheInvalidate` —— 按哈希值失效 |
+| `src/backend/utils/cache/catcache.c:SearchCatCache4` | `SearchCatCacheInternal` |
+| `src/backend/utils/cache/catcache.c:SearchCatCacheInternal` | `SearchCatCacheMiss` —— 未命中时的扫描路径 |
+| `src/backend/utils/cache/catcache.c` | `PrepareToInvalidateCacheTuple` |
+| `src/backend/utils/cache/syscache.c:SearchSysCache` | `SearchSysCache` |
+| `src/backend/utils/cache/syscache.c:SysCacheInvalidate` | `SysCacheInvalidate` |
+| `src/backend/utils/cache/syscache.c:RelationInvalidatesSnapshotsOnly` | `RelationInvalidatesSnapshotsOnly` —— 7 张特殊表名单 |
+| `src/backend/utils/cache/syscache.c:RelationHasSysCache` | `RelationHasSysCache` —— 二分查找 |
 
 ### 15.3 扫描入口与快照获取
 
 | 位置 | 内容 |
 | --- | --- |
-| `src/backend/access/table/tableam.c:113` | `table_beginscan_catalog` —— `RegisterSnapshot(GetCatalogSnapshot(relid))` |
-| `src/backend/catalog/indexing.c:233` | `CatalogTupleInsert` |
-| `src/backend/utils/cache/relcache.c:380` | `GetNonHistoricCatalogSnapshot(RelationRelationId)` |
-| `src/backend/utils/init/postinit.c:1320` | `RegisterSnapshot(GetCatalogSnapshot(DbRoleSettingRelationId))` |
-| `src/backend/access/index/genam.c:414` | 系统表索引扫描取快照 |
-| `src/backend/storage/ipc/procarray.c:134` | 四套 GlobalVis 地平线的语义说明 |
-| `src/backend/storage/ipc/procarray.c:297` | `GlobalVisSharedRels` / `CatalogRels` / `DataRels` / `TempRels` |
-| `src/backend/storage/ipc/procarray.c:1915` | `catalog_oldest_nonremovable` 的推导 |
-| `src/backend/storage/ipc/procarray.c:1971` | `GlobalVisHorizonKindForRel` —— 关系归类到哪条地平线 |
-| `src/backend/storage/ipc/procarray.c:2095` | `GetSnapshotDataReuse` —— 快照复用优化 |
-| `src/backend/storage/ipc/procarray.c:2143` | `GetSnapshotData` —— 快照构造主体 |
+| `src/backend/access/table/tableam.c:table_beginscan_catalog` | `table_beginscan_catalog` —— `RegisterSnapshot(GetCatalogSnapshot(relid))` |
+| `src/backend/catalog/indexing.c:CatalogTupleInsert` | `CatalogTupleInsert` |
+| `src/backend/utils/cache/relcache.c:ScanPgRelation` | `GetNonHistoricCatalogSnapshot(RelationRelationId)` |
+| `src/backend/utils/init/postinit.c:process_settings` | `RegisterSnapshot(GetCatalogSnapshot(DbRoleSettingRelationId))` |
+| `src/backend/access/index/genam.c:systable_beginscan` | 系统表索引扫描取快照 |
+| `src/backend/storage/ipc/procarray.c` | 四套 GlobalVis 地平线的语义说明 |
+| `src/backend/storage/ipc/procarray.c:GlobalVisSharedRels` | `GlobalVisSharedRels` / `CatalogRels` / `DataRels` / `TempRels` |
+| `src/backend/storage/ipc/procarray.c:ComputeXidHorizons` | `catalog_oldest_nonremovable` 的推导 |
+| `src/backend/storage/ipc/procarray.c:GlobalVisHorizonKindForRel` | `GlobalVisHorizonKindForRel` —— 关系归类到哪条地平线 |
+| `src/backend/storage/ipc/procarray.c:GetSnapshotDataReuse` | `GetSnapshotDataReuse` —— 快照复用优化 |
+| `src/backend/storage/ipc/procarray.c` | `GetSnapshotData` —— 快照构造主体 |
 
 ### 15.4 作废调用点
 
 | 位置 | 内容 |
 | --- | --- |
-| `src/backend/utils/time/snapmgr.c:299` | `GetTransactionSnapshot` —— 事务内首次取快照前 |
-| `src/backend/utils/time/snapmgr.c:340` | `GetTransactionSnapshot` —— READ COMMITTED 后续语句前 |
-| `src/backend/utils/time/snapmgr.c:418` | `GetNonHistoricCatalogSnapshot` —— 无 syscache 无快照失效的表 |
-| `src/backend/utils/time/snapmgr.c:480` | `InvalidateCatalogSnapshotConditionally` 内部 |
-| `src/backend/utils/time/snapmgr.c:516` | `SetTransactionSnapshot` —— 导入外部快照前 |
-| `src/backend/utils/time/snapmgr.c:1067` | `AtEOXact_Snapshot` —— 事务结束清理 |
-| `src/backend/utils/cache/inval.c:789` | `InvalidateSystemCachesExtended` —— 全量清缓存 |
-| `src/backend/utils/cache/inval.c:829` | `LocalExecuteInvalidationMessage` —— 处理失效消息（4 处） |
-| `src/backend/tcop/postgres.c:4551` | 主循环等待客户端输入前主动丢弃 |
-| `src/backend/utils/init/postinit.c:1138` | 启动阶段作废 |
-| `src/backend/access/heap/heapam.c:6489` | 原地更新 xwait 失败后作废 |
-| `src/backend/commands/copyfrom.c:896` | `COPY FREEZE` 前作废 |
-| `src/backend/commands/policy.c:224` | RLS 策略扫描 `pg_policy` —— 无 syscache 的典型 |
-| `src/backend/replication/logical/snapbuild.c:452` | 构建初始复制槽快照前作废 |
-| `src/backend/replication/logical/tablesync.c:194` | 订阅端表同步轮询前作废 |
+| `src/backend/utils/time/snapmgr.c:GetTransactionSnapshot` | `GetTransactionSnapshot` —— 事务内首次取快照前 |
+| 同上 | `GetTransactionSnapshot` —— READ COMMITTED 后续语句前 |
+| `src/backend/utils/time/snapmgr.c:GetNonHistoricCatalogSnapshot` | `GetNonHistoricCatalogSnapshot` —— 无 syscache 无快照失效的表 |
+| `src/backend/utils/time/snapmgr.c:InvalidateCatalogSnapshotConditionally` | `InvalidateCatalogSnapshotConditionally` 内部 |
+| `src/backend/utils/time/snapmgr.c:SetTransactionSnapshot` | `SetTransactionSnapshot` —— 导入外部快照前 |
+| `src/backend/utils/time/snapmgr.c:AtEOXact_Snapshot` | `AtEOXact_Snapshot` —— 事务结束清理 |
+| `src/backend/utils/cache/inval.c:InvalidateSystemCachesExtended` | `InvalidateSystemCachesExtended` —— 全量清缓存 |
+| `src/backend/utils/cache/inval.c:LocalExecuteInvalidationMessage` | `LocalExecuteInvalidationMessage` —— 处理失效消息（4 处） |
+| `src/backend/tcop/postgres.c:PostgresMain` | 主循环等待客户端输入前主动丢弃 |
+| `src/backend/utils/init/postinit.c:InitPostgres` | 启动阶段作废 |
+| `src/backend/access/heap/heapam.c:heap_abort_speculative` | 原地更新 xwait 失败后作废 |
+| `src/backend/commands/copyfrom.c:CopyFrom` | `COPY FREEZE` 前作废 |
+| `src/backend/commands/policy.c:RelationBuildRowSecurity` | RLS 策略扫描 `pg_policy` —— 无 syscache 的典型 |
+| `src/backend/replication/logical/snapbuild.c:SnapBuildInitialSnapshot` | 构建初始复制槽快照前作废 |
+| `src/backend/replication/logical/tablesync.c:wait_for_relation_state_change` | 订阅端表同步轮询前作废 |
 
 ### 15.5 逻辑复制与历史快照
 
 | 位置 | 内容 |
 | --- | --- |
-| `src/include/utils/snapmgr.h:99` | `GlobalVisTestFor` —— 按关系类型选地平线 |
-| `src/include/utils/snapshot.h:31` | `SnapshotType` 枚举定义 |
-| `src/include/utils/snapshot.h:105` | `SNAPSHOT_HISTORIC_MVCC` |
-| `src/backend/replication/logical/snapbuild.c:373` | `SnapBuildBuildSnapshot` —— `xip` 语义反转的注释 |
-| `src/backend/replication/logical/reorderbuffer.c:916` | `SetupHistoricSnapshot` 调用点 |
-| `src/backend/access/heap/heapam_visibility.c:1596` | `HeapTupleSatisfiesHistoricMVCC` |
-| `src/backend/utils/cache/relcache.c:1368` | 历史快照下的 filenode 修正 |
+| `src/include/utils/snapmgr.h:GlobalVisTestFor` | `GlobalVisTestFor` —— 按关系类型选地平线 |
+| `src/include/utils/snapshot.h:SnapshotType` | `SnapshotType` 枚举定义 |
+| `src/include/utils/snapshot.h:SNAPSHOT_HISTORIC_MVCC` | `SNAPSHOT_HISTORIC_MVCC` |
+| `src/backend/replication/logical/snapbuild.c:SnapBuildBuildSnapshot` | `SnapBuildBuildSnapshot` —— `xip` 语义反转的注释 |
+| `src/backend/replication/logical/reorderbuffer.c:ReorderBufferQueueMessage` | `SetupHistoricSnapshot` 调用点 |
+| `src/backend/access/heap/heapam_visibility.c:HeapTupleSatisfiesHistoricMVCC` | `HeapTupleSatisfiesHistoricMVCC` |
+| `src/backend/utils/cache/relcache.c:RelationBuildDesc` | 历史快照下的 filenode 修正 |
 
 ---
 

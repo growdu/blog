@@ -38,9 +38,9 @@ difficulty: 3
 
 1. **页有上限**:块大小 BLCKSZ 默认 8KB,堆元组必须完整放进一个页,不许跨页;
 2. **值没上限**:varlena 类型(text/bytea/jsonb/数组/numeric)理论可到 1GB;
-3. **矛盾必须解**:要么允许跨页(改整个页/缓冲/恢复体系,代价不可接受),要么把放不下的部分**搬出去**——TOAST 选了后者:超限值切成 chunk 行,存进一张系统自动建的影子堆表(`pg_class.reltoastrelid` 指过去,`src/include/catalog/pg_class.h:75`),主表元组里只留指针。
+3. **矛盾必须解**:要么允许跨页(改整个页/缓冲/恢复体系,代价不可接受),要么把放不下的部分**搬出去**——TOAST 选了后者:超限值切成 chunk 行,存进一张系统自动建的影子堆表(`pg_class.reltoastrelid` 指过去,`src/include/catalog/pg_class.h:CATALOG`),主表元组里只留指针。
 
-关键量级:chunk 大小不是拍脑袋,是从「一页放得下 4 个 chunk 元组」倒推的(`src/include/access/heaptoast.h:70-90`):
+关键量级:chunk 大小不是拍脑袋,是从「一页放得下 4 个 chunk 元组」倒推的(`src/include/access/heaptoast.h:EXTERN_TUPLES_PER_PAGE`):
 
 ```c
 // src/include/access/heaptoast.h:70-89
@@ -80,7 +80,7 @@ difficulty: 3
 
 ### 2.2 生命周期:行属于「值+版本组合」,可跨版本共享
 
-这是与普通表**最本质**的区别。普通表 UPDATE 必写新元组版本,新版本与旧版本是两行,各自独立存在到 vacuum;TOAST 行不是——看内核怎么决定旧 chunk 行的去留(`src/backend/access/table/toast_helper.c:69-98`):
+这是与普通表**最本质**的区别。普通表 UPDATE 必写新元组版本,新版本与旧版本是两行,各自独立存在到 vacuum;TOAST 行不是——看内核怎么决定旧 chunk 行的去留(`src/backend/access/table/toast_helper.c:toast_tuple_init`):
 
 ```c
 // src/backend/access/table/toast_helper.c:69-98
@@ -116,11 +116,11 @@ difficulty: 3
 			}
 ```
 
-判定就是一次 **18 字节指针的 memcmp**:新旧版本的指针逐字节相同(= 指向同一批 chunk 行)→ 新版本**复用原引用**,什么都不做;不同(= 列真的变了)→ 标记旧 chunk 行待删,收尾时删除(`src/backend/access/table/toast_helper.c:296-310` 的 `toast_delete_datum`)。
+判定就是一次 **18 字节指针的 memcmp**:新旧版本的指针逐字节相同(= 指向同一批 chunk 行)→ 新版本**复用原引用**,什么都不做;不同(= 列真的变了)→ 标记旧 chunk 行待删,收尾时删除(`src/backend/access/table/toast_helper.c:toast_tuple_cleanup` 的 `toast_delete_datum`)。
 
 推论:UPDATE 一行时**只改小列**,大列的 chunk 行一个字节都不动,新旧版本指向同一批 chunk;普通表做不到这一点——它的未变列在新版本里也要**物理重写一份**(元组是整行存储的)。宽表 + 大字段 + 高频小列更新的场景里,TOAST 的这个语义是数量级的差异,§5 会把它落到 WAL 账上。
 
-写入侧的入口负责「删旧建新」的对称操作(`src/backend/access/heap/heaptoast.c:77-96`):
+写入侧的入口负责「删旧建新」的对称操作(`src/backend/access/heap/heaptoast.c:heap_toast_insert_or_update`):
 
 ```c
 // src/backend/access/heap/heaptoast.c:77-96
@@ -146,11 +146,11 @@ HeapTuple
 heap_toast_insert_or_update(Relation rel, HeapTuple newtup, HeapTuple oldtup,
 ```
 
-注意签名里的 `oldtup`:UPDATE 路径传旧行进来(对比 `heapam.c:2339` 的 INSERT 传 NULL),2.2 的 memcmp 共享判定才有依据。
+注意签名里的 `oldtup`:UPDATE 路径传旧行进来(对比 `heapam.c:heap_prepare_insert` 的 INSERT 传 NULL),2.2 的 memcmp 共享判定才有依据。
 
 ### 2.3 可见性:没有 SQL 身份
 
-普通表的行可以被 SELECT/WHERE/索引直查;TOAST 行:不在 search_path、没有用户可建的二级索引、`SELECT` 它们的 chunk 数据只有 superuser 强行 `pg_toast.pg_toast_XXXX` 才做得到(而且读出来是分片,不是逻辑值)。它暴露给 SQL 层的唯一形态是主表里的**逻辑值**——由 `detoast_attr` 在需要时取回重组(`src/backend/access/common/detoast.c:124-135`):
+普通表的行可以被 SELECT/WHERE/索引直查;TOAST 行:不在 search_path、没有用户可建的二级索引、`SELECT` 它们的 chunk 数据只有 superuser 强行 `pg_toast.pg_toast_XXXX` 才做得到(而且读出来是分片,不是逻辑值)。它暴露给 SQL 层的唯一形态是主表里的**逻辑值**——由 `detoast_attr` 在需要时取回重组(`src/backend/access/common/detoast.c:detoast_attr`):
 
 ```c
 // src/backend/access/common/detoast.c:124-135
@@ -172,7 +172,7 @@ detoast_attr(struct varlena *attr)
 
 ### 2.4 MVCC:行删不删,主表说了算
 
-普通表行的死亡由 MVCC 规则决定:对所有快照不可见 + vacuum 清理,时间表归自己。TOAST 行**没有自己的可见性资格**——chunk 行头上有 xmin/xmax,但没有任何快照机制保证「旧版本的 chunk 还在」;真正的约定是:**只要还有主表元组版本持有指针,chunk 行就必须存在**。破坏约定的后果是那个著名报错(`src/backend/access/heap/heaptoast.c:795-799`):
+普通表行的死亡由 MVCC 规则决定:对所有快照不可见 + vacuum 清理,时间表归自己。TOAST 行**没有自己的可见性资格**——chunk 行头上有 xmin/xmax,但没有任何快照机制保证「旧版本的 chunk 还在」;真正的约定是:**只要还有主表元组版本持有指针,chunk 行就必须存在**。破坏约定的后果是那个著名报错(`src/backend/access/heap/heaptoast.c:heap_fetch_toast_slice`):
 
 ```c
 // src/backend/access/heap/heaptoast.c:795-799
@@ -183,7 +183,7 @@ detoast_attr(struct varlena *attr)
 								 RelationGetRelationName(toastrel))));
 ```
 
-所以「手工清 pg_toast」等于捅穿所有主表版本的指针——现象 3 的全部解释。也正因这个约定,VACUUM 被设计成**跟随主表**:vacuum 主表时顺带处理对应 TOAST 表(参数 `process_toast`,`src/backend/commands/vacuum.c:265-266`,默认开;autovacuum 同样成对跑)。普通表没有这种「 vacuum 成对跟随」的关系。
+所以「手工清 pg_toast」等于捅穿所有主表版本的指针——现象 3 的全部解释。也正因这个约定,VACUUM 被设计成**跟随主表**:vacuum 主表时顺带处理对应 TOAST 表(参数 `process_toast`,`src/backend/commands/vacuum.c:ExecVacuum`,默认开;autovacuum 同样成对跑)。普通表没有这种「 vacuum 成对跟随」的关系。
 
 ### 2.5 汇总对照表
 
@@ -218,7 +218,7 @@ TOAST **没有专属的 WAL 资源管理器**。chunk 行的插入、删除就�
 
 在进入逻辑复制前,把另外两个被摸过的模块快速过一遍:
 
-- **索引**:B-tree 条目里**不会出现外置值**——索引插入前 detoast;超长索引键只能靠压缩(且有 `TOAST_INDEX_TARGET` 上限,`src/include/access/heaptoast.h:63-68`),压不动就报 `index row size` 错误。这就是「大字段别建索引」的底层原因:不是慢,是物理放不下。
+- **索引**:B-tree 条目里**不会出现外置值**——索引插入前 detoast;超长索引键只能靠压缩(且有 `TOAST_INDEX_TARGET` 上限,`src/include/access/heaptoast.h:TOAST_INDEX_TARGET`),压不动就报 `index row size` 错误。这就是「大字段别建索引」的底层原因:不是慢,是物理放不下。
 - **执行器与内存**:detoast 是**全量 palloc**——读一个 1GB 列就是一次 1GB 内存分配,`work_mem` 管不了它(它不是排序内存);表达式里对同一大值反复求值会反复 detoast(除非算子层缓存)。slice 读(`heap_fetch_toast_slice`)是 PG 给 `substring` 这类只取部分的函数开的口子,只拉需要的 chunk 区间。
 
 ---
@@ -229,7 +229,7 @@ TOAST **没有专属的 WAL 资源管理器**。chunk 行的插入、删除就�
 
 ### 5.1 发布端:外置即视为未变,打一个 'u'
 
-pgoutput 组装 tuple 时,遇到「外置在盘上的 datum」直接替换成单字节标记(`src/backend/replication/logical/proto.c:812-821`):
+pgoutput 组装 tuple 时,遇到「外置在盘上的 datum」直接替换成单字节标记(`src/backend/replication/logical/proto.c:logicalrep_write_tuple`):
 
 ```c
 // src/backend/replication/logical/proto.c:812-821
@@ -245,7 +245,7 @@ pgoutput 组装 tuple 时,遇到「外置在盘上的 datum」直接替换成单
 		}
 ```
 
-标记的定义(`src/include/replication/logicalproto.h:97`):
+标记的定义(`src/include/replication/logicalproto.h:LOGICALREP_COLUMN_UNCHANGED`):
 
 ```c
 // src/include/replication/logicalproto.h:97-97
@@ -260,7 +260,7 @@ pgoutput 组装 tuple 时,遇到「外置在盘上的 datum」直接替换成单
 
 ### 5.2 协议与解码端:'u' 就是终点
 
-解码器(walsender 进程)**从不回头读 TOAST 表**——读主表的影子表要处理 MVCC 可见性与锁,而解码上下文两者都缺。协议层的处理就是把 'u' 原样送达(`src/backend/replication/logical/proto.c:890-892`):
+解码器(walsender 进程)**从不回头读 TOAST 表**——读主表的影子表要处理 MVCC 可见性与锁,而解码上下文两者都缺。协议层的处理就是把 'u' 原样送达(`src/backend/replication/logical/proto.c:logicalrep_read_tuple`):
 
 ```c
 // src/backend/replication/logical/proto.c:890-892
@@ -273,7 +273,7 @@ pgoutput 组装 tuple 时,遇到「外置在盘上的 datum」直接替换成单
 
 ### 5.3 订阅端:未变列取本地值
 
-apply worker 收到 UPDATE 后,把本地找到的旧行(`srcslot`)整行拷进新 slot,**远程消息里没出现的列就留着本地值**(`src/backend/replication/logical/worker.c:902-920`):
+apply worker 收到 UPDATE 后,把本地找到的旧行(`srcslot`)整行拷进新 slot,**远程消息里没出现的列就留着本地值**(`src/backend/replication/logical/worker.c:slot_modify_data`):
 
 ```c
 // src/backend/replication/logical/worker.c:902-920
@@ -302,7 +302,7 @@ slot_modify_data(TupleTableSlot *slot, TupleTableSlot *srcslot,
 
 ### 5.4 连带效应:updatedCols 不精确
 
-同一条 UPDATE 的处理里有一段注释,把协议层省略的代价写在了明面上(`src/backend/replication/logical/worker.c:2620-2648`):
+同一条 UPDATE 的处理里有一段注释,把协议层省略的代价写在了明面上(`src/backend/replication/logical/worker.c:apply_handle_update`):
 
 ```c
 // src/backend/replication/logical/worker.c:2619-2626
@@ -322,11 +322,11 @@ slot_modify_data(TupleTableSlot *slot, TupleTableSlot *srcslot,
 
 | 站点 | 对 TOAST 做什么 | 源码 |
 | --- | --- | --- |
-| 发布端执行 UPDATE | 未变大列保留指针,零 chunk 操作 | `toast_helper.c:88-97` |
+| 发布端执行 UPDATE | 未变大列保留指针,零 chunk 操作 | `toast_helper.c:toast_tuple_init` |
 | WAL | chunk 变化才有记录;'u' 场景零 TOAST WAL | §3 |
-| 解码(walsender) | 不读 TOAST 表,外置值不展开 | `proto.c:812-821` |
-| 网络协议 | 'u' 单字节替代整个值 | `logicalproto.h:97` |
-| 订阅端 apply | 未变列取本地值,本地 chunk 行不动 | `worker.c:902-920` |
+| 解码(walsender) | 不读 TOAST 表,外置值不展开 | `proto.c:logicalrep_write_tuple` |
+| 网络协议 | 'u' 单字节替代整个值 | `logicalproto.h:LOGICALREP_COLUMN_UNCHANGED` |
+| 订阅端 apply | 未变列取本地值,本地 chunk 行不动 | `worker.c` |
 | 初拷贝(tablesync) | 不走协议标记,COPY 全量真值 | (复制初建路径) |
 
 这张表顺带回答一个高频疑问:**为什么逻辑复制订阅端偶尔报「invalid memory alloc request size」这类大值错误?** 初拷贝与增量路径对大值的处理完全不同(COPY 直传 vs 协议标记),订阅端本地值损坏或行缺失时,'u' 语义会把本地值继续用下去——监控大字段表的数据一致性,不能只看 apply 有没有报错。
@@ -367,16 +367,16 @@ slot_modify_data(TupleTableSlot *slot, TupleTableSlot *srcslot,
 
 | 问题 | 答案 | 源码落点 |
 | --- | --- | --- |
-| TOAST 为什么存在 | 页 8KB 上限 × varlena 1GB 上限,chunk 外置 | `src/include/access/heaptoast.h:70-90` |
-| 和普通表最大的区别 | 未变大列跨版本共享 chunk 行(指针 memcmp) | `src/backend/access/table/toast_helper.c:70-97` |
-| 谁负责删旧 chunk | 值真变才标 `NEEDS_DELETE_OLD`,收尾删除 | `src/backend/access/table/toast_helper.c:296-310` |
-| TOAST 行什么时候不能删 | 还有主表版本持指针;否则 missing chunk | `src/backend/access/heap/heaptoast.c:797` |
-| WAL 有专属记录类型吗 | 没有:chunk 就是普通 heap insert/delete | `src/backend/access/heap/heapam.c:2339/4035` |
+| TOAST 为什么存在 | 页 8KB 上限 × varlena 1GB 上限,chunk 外置 | `src/include/access/heaptoast.h:EXTERN_TUPLES_PER_PAGE` |
+| 和普通表最大的区别 | 未变大列跨版本共享 chunk 行(指针 memcmp) | `src/backend/access/table/toast_helper.c:toast_tuple_init` |
+| 谁负责删旧 chunk | 值真变才标 `NEEDS_DELETE_OLD`,收尾删除 | `src/backend/access/table/toast_helper.c:toast_tuple_cleanup` |
+| TOAST 行什么时候不能删 | 还有主表版本持指针;否则 missing chunk | `src/backend/access/heap/heaptoast.c:heap_fetch_toast_slice` |
+| WAL 有专属记录类型吗 | 没有:chunk 就是普通 heap insert/delete | `src/backend/access/heap/heapam.c:heap_prepare_insert` / `src/backend/access/heap/heapam.c:heap_update` |
 | WAL 双面性 | 变大列放大 ~chunk 数;不变则零成本 | §3,根子在共享语义 |
-| 复制怎么不发大值 | 外置即打 'u',协议单字节替代 | `proto.c:812-821`、`logicalproto.h:97` |
-| 订阅端 'u' 列的值哪来 | 本地现有行整行拷入,未替换列留本地 | `worker.c:902-920` |
-| 为什么订阅端按列触发器可能误触发 | 协议不含「发布端改了哪列」位图 | `worker.c:2620-2626` |
-| 索引为什么不存外置值 | 插入前 detoast,超长只能压缩 | `src/include/access/heaptoast.h:63-68` |
+| 复制怎么不发大值 | 外置即打 'u',协议单字节替代 | `proto.c:logicalrep_write_tuple`、`logicalproto.h:LOGICALREP_COLUMN_UNCHANGED` |
+| 订阅端 'u' 列的值哪来 | 本地现有行整行拷入,未替换列留本地 | `worker.c` |
+| 为什么订阅端按列触发器可能误触发 | 协议不含「发布端改了哪列」位图 | `worker.c` |
+| 索引为什么不存外置值 | 插入前 detoast,超长只能压缩 | `src/include/access/heaptoast.h:TOAST_INDEX_TARGET` |
 
 ---
 

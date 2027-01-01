@@ -31,7 +31,7 @@ description: "PostgreSQL 内置六种索引访问方法，没有一种是为近�
 
 ### 11.1.1 `pg_am.dat` 里的六行
 
-`src/include/catalog/pg_am.dat:20-35` 把 PostgreSQL 的索引访问方法（access method，
+`src/include/catalog/pg_am.dat` 把 PostgreSQL 的索引访问方法（access method，
 下面简称 AM）钉死在系统目录里，一共六行：
 
 ```c
@@ -74,16 +74,16 @@ description: "PostgreSQL 内置六种索引访问方法，没有一种是为近�
 
 | AM | handler 所在文件 | `amcanorder` | `amcanorderbyop` |
 | --- | --- | --- | --- |
-| btree | `src/backend/access/nbtree/nbtree.c:108-109` | true | false |
-| hash | `src/backend/access/hash/hash.c:64-65` | false | false |
-| GiST | `src/backend/access/gist/gist.c:66-67` | false | **true** |
-| GIN | `src/backend/access/gin/ginutil.c:44-45` | false | false |
-| SP-GiST | `src/backend/access/spgist/spgutils.c:51-52` | false | **true** |
-| BRIN | `src/backend/access/brin/brin.c:254-255` | false | false |
+| btree | `src/backend/access/nbtree/nbtree.c:bthandler` | true | false |
+| hash | `src/backend/access/hash/hash.c:hashhandler` | false | false |
+| GiST | `src/backend/access/gist/gist.c:gisthandler` | false | **true** |
+| GIN | `src/backend/access/gin/ginutil.c:ginhandler` | false | false |
+| SP-GiST | `src/backend/access/spgist/spgutils.c:spghandler` | false | **true** |
+| BRIN | `src/backend/access/brin/brin.c:brinhandler` | false | false |
 
 六个 AM 里，**只有 GiST 和 SP-GiST 把 `amcanorderbyop` 置成了 true**。
 
-这和 PostgreSQL 自己的规划器源码一致。`src/backend/optimizer/path/indxpath.c:3068-3074`
+这和 PostgreSQL 自己的规划器源码一致。`src/backend/optimizer/path/indxpath.c:get_index_clause_from_support`
 有一段注释，直接把话说死了：
 
 ```c
@@ -122,7 +122,7 @@ PostgreSQL 的六种内置索引里，能按距离排序的入口就那两个。
 2. **符号全是 `<->`**——和 pgvector 的 L2 距离算子同名，但语义完全不同（见 11.3.4）；
 3. **全部涉及 `point`**。
 
-第三点是要害。`point` 是 PostgreSQL 内置的二维点，`src/include/catalog/pg_type.dat:183`：
+第三点是要害。`point` 是 PostgreSQL 内置的二维点，`src/include/catalog/pg_type.dat`：
 
 ```c
   typname => 'point', typlen => '16', typbyval => 'f', typcategory => 'G',
@@ -136,7 +136,7 @@ PostgreSQL 的六种内置索引里，能按距离排序的入口就那两个。
 
 ### 11.2.1 协议长什么样：`OPERATOR ... FOR ORDER BY float_ops`
 
-`contrib/cube/cube--1.2.sql:358-374` 是一份完整的 KNN opclass 定义：
+`contrib/cube/cube--1.2.sql:gist_cube_ops` 是一份完整的 KNN opclass 定义：
 
 ```sql
 CREATE OPERATOR CLASS gist_cube_ops
@@ -166,11 +166,11 @@ CREATE OPERATOR CLASS gist_cube_ops
 
 - `FOR ORDER BY float_ops`——这几个算子除了当普通比较算子，还可以被 `ORDER BY` 引用；
   `float_ops` 是浮点数的排序算子族（`btree/float_ops`，OID 1970，
-  `float4` 与 `float8` 各有一个 opclass 挂在里面，见 `pg_opclass.dat:46-53`）。
+  `float4` 与 `float8` 各有一个 opclass 挂在里面，见 `pg_opclass.dat`）。
 - `FUNCTION 8 g_cube_distance`——opclass **必须**提供距离函数。索引在扫描过程中
   要靠它给每一条候选算距离，这是 KNN 能成立的前提。
 
-pgvector 走的是同一条路。`sql/vector.sql:406-414`：
+pgvector 走的是同一条路。`sql/vector.sql:vector_l2_ops`：
 
 ```sql
 CREATE OPERATOR CLASS vector_l2_ops
@@ -186,7 +186,7 @@ CREATE OPERATOR CLASS vector_ip_ops
 
 ### 11.2.2 规划器：谁能把 `ORDER BY` 变成一次索引扫描
 
-`src/backend/optimizer/path/indxpath.c:3020` 的 `match_pathkeys_to_index`
+`src/backend/optimizer/path/indxpath.c:match_pathkeys_to_index` 的 `match_pathkeys_to_index`
 是这条链路的入口：
 
 ```c
@@ -196,12 +196,12 @@ CREATE OPERATOR CLASS vector_ip_ops
 ```
 
 `amcanorderbyop` 是 false 的索引直接出局。剩下的用
-`match_clause_to_ordering_op`（声明在 `indxpath.c:189`，定义在 `3105` 之后）
+`match_clause_to_ordering_op`（声明在 `indxpath.c:match_clause_to_ordering_op`，定义在 `indxpath.c:match_pathkeys_to_index` 之后）
 去 opfamily 里找匹配的 ORDER BY 算子。
 
 ### 11.2.3 执行器：ORDER BY 算子被塞进 ScanKey
 
-到了执行器，`src/backend/executor/nodeIndexscan.c:1135` 的 `ExecIndexBuildScanKeys`
+到了执行器，`src/backend/executor/nodeIndexscan.c:ExecIndexBuildScanKeys` 的 `ExecIndexBuildScanKeys`
 同时干两件事：处理 `indexquals`（索引条件）和 `indexorderbys`（ORDER BY 算子）。
 函数注释把这件事写得很清楚：
 
@@ -220,7 +220,7 @@ CREATE OPERATOR CLASS vector_ip_ops
 
 ### 11.2.4 GiST 里：距离是怎么算出来的
 
-`src/backend/access/gist/gistget.c:125` 的 `gistindex_keytest`，
+`src/backend/access/gist/gistget.c:gistindex_keytest` 的 `gistindex_keytest`，
 头注释里有一句：
 
 ```c
@@ -228,7 +228,7 @@ CREATE OPERATOR CLASS vector_ip_ops
  * data from the distance() functions before returning success.
 ```
 
-真正的计算在 `gistget.c:239`：
+真正的计算在 `gistget.c:gistindex_keytest`：
 
 ```c
 	/* OK, it passes --- now let's compute the distances */
@@ -256,7 +256,7 @@ CREATE OPERATOR CLASS vector_ip_ops
 
 ### 11.2.5 遍历方式：最佳优先，但逐条真算
 
-`gistgettuple`（`gistget.c:612`）在 `scan->numberOfOrderBys > 0` 时走另一条路：
+`gistgettuple`（`gistget.c:gistgettuple`）在 `scan->numberOfOrderBys > 0` 时走另一条路：
 
 ```c
 	if (scan->numberOfOrderBys > 0)
@@ -266,7 +266,7 @@ CREATE OPERATOR CLASS vector_ip_ops
 	}
 ```
 
-`getNextNearest`（`gistget.c:560`）的循环体很短：
+`getNextNearest`（`gistget.c:getNextNearest`）的循环体很短：
 
 ```c
 		GISTSearchItem *item = getNextGISTSearchItem(so);
@@ -289,7 +289,7 @@ CREATE OPERATOR CLASS vector_ip_ops
 		}
 ```
 
-`so->queue` 是一个 pairingheap（`gistget.c:20` 引入了 `lib/pairingheap.h`），
+`so->queue` 是一个 pairingheap（`gistget.c` 引入了 `lib/pairingheap.h`），
 里面装的是「下界距离最小的项」。弹出之后：
 
 - 弹出的是**页** → 展开这一页，把页里的条目全部塞进队列；
@@ -325,7 +325,7 @@ CREATE OPERATOR CLASS vector_ip_ops
 `contrib/cube` 是 PostgreSQL 官方 contrib 里的一个扩展，提供 `cube` 类型：
 一个 n 维的轴对齐长方体（由 n 组上下界组成），可以是点，也可以是有体积的盒子。
 
-它的 `NDBOX` 结构体在 `contrib/cube/cubedata.h:7` 起：
+它的 `NDBOX` 结构体在 `contrib/cube/cubedata.h:NDBOX` 起：
 
 ```c
 #define CUBE_MAX_DIM (100)
@@ -342,7 +342,7 @@ typedef struct NDBOX
 
 ### 11.3.2 第一道天花板：维度上限 100
 
-`CUBE_MAX_DIM` 就是 100，定义在 `contrib/cube/cubedata.h:7`：
+`CUBE_MAX_DIM` 就是 100，定义在 `contrib/cube/cubedata.h:CUBE_MAX_DIM`：
 
 ```c
 /* contrib/cube/cubedata.h */
@@ -372,7 +372,7 @@ cube 的 `gist_cube_ops` 登记了四个 ORDER BY 算子（策略号 15 到 18�
 ```
 
 它的右操作数是 **int**，不是 cube。`~>` 的实现是 `cube_coord_llur`
-（`contrib/cube/cube--1.2.sql:273-274`）：
+（`contrib/cube/cube--1.2.sql:cube_coord_llur`）：
 
 ```sql
 CREATE OPERATOR ~> (
@@ -380,7 +380,7 @@ CREATE OPERATOR ~> (
 );
 ```
 
-`cube_coord_llur` 在 `contrib/cube/cube.c:1644`：
+`cube_coord_llur` 在 `contrib/cube/cube.c:cube_coord_llur`：
 
 ```c
 cube_coord_llur(PG_FUNCTION_ARGS)
@@ -426,7 +426,7 @@ cube_coord_llur(PG_FUNCTION_ARGS)
 「先按你指定的那一维排序」，而这显然不是向量检索要的东西。
 
 cube.c 里 `g_cube_distance` 处理 `~>` 的那段代码，注释也直说了这一点
-（`contrib/cube/cube.c:1408-1409`）：
+（`contrib/cube/cube.c:g_cube_distance`）：
 
 ```c
 		 * Handle ordering by ~> operator.  See comments of cube_coord_llur()
@@ -439,7 +439,7 @@ cube.c 里 `g_cube_distance` 处理 `~>` 的那段代码，注释也直说了这
 
 ### 11.3.4 第三道天花板：算子符号被借走，语义换掉了
 
-cube 的三个距离算子（`contrib/cube/cube--1.2.sql:277-289`）：
+cube 的三个距离算子（`contrib/cube/cube--1.2.sql:distance_taxicab`）：
 
 | 符号 | 实现 | 含义 |
 | --- | --- | --- |
@@ -447,7 +447,7 @@ cube 的三个距离算子（`contrib/cube/cube--1.2.sql:277-289`）：
 | `<->` | `cube_distance` | 欧氏距离（L2） |
 | `<=>` | `distance_chebyshev` | 切比雪夫距离（L∞） |
 
-pgvector 的四个距离算子（`sql/vector.sql:254-271`）：
+pgvector 的四个距离算子（`sql/vector.sql:l2_distance`）：
 
 | 符号 | 实现 | 含义 |
 | --- | --- | --- |
@@ -477,9 +477,9 @@ cube 的三条天花板，每一条都足以单独否定它：
 
 | 天花板 | 具体限制 | 出处 |
 | --- | --- | --- |
-| 维度 | `CUBE_MAX_DIM = 100` | `contrib/cube/cubedata.h:7` |
-| KNN 语义 | `~>` 只能按单坐标取值 | `contrib/cube/cube.c:1644` |
-| 精度 | 精确 KNN，无近似 | `src/backend/access/gist/gistget.c:560` |
+| 维度 | `CUBE_MAX_DIM = 100` | `contrib/cube/cubedata.h:CUBE_MAX_DIM` |
+| KNN 语义 | `~>` 只能按单坐标取值 | `contrib/cube/cube.c:cube_coord_llur` |
+| 精度 | 精确 KNN，无近似 | `src/backend/access/gist/gistget.c:getNextNearest` |
 
 ## 11.4 earthdistance 与 pg_trgm：另外两条路
 
@@ -490,14 +490,14 @@ PostgreSQL 社区里做位置检索的经典方案。
 
 关键函数（`contrib/earthdistance/earthdistance--1.1.sql`）：
 
-| 名字 | 行号 | 做什么 |
-| --- | --- | --- |
-| `ll_to_earth(float8, float8)` | `:50` | 经纬度 → 一个 `earth` 值（内部是 cube） |
-| `earth_distance(earth, earth)` | `:71` | 两个点之间的距离 |
-| `earth_box(earth, float8)` | `:78` | 以某点为中心、半径 R 的包围盒 |
-| `<@>` 算子 | `:93` | 两个 `point` 之间的地理距离 |
+| 名字 | 做什么 |
+| --- | --- |
+| `ll_to_earth(float8, float8)` | 经纬度 → 一个 `earth` 值（内部是 cube） |
+| `earth_distance(earth, earth)` | 两个点之间的距离 |
+| `earth_box(earth, float8)` | 以某点为中心、半径 R 的包围盒 |
+| `<@>` 算子 | 两个 `point` 之间的地理距离 |
 
-注意 `earth_distance` 的实现（`earthdistance--1.1.sql:71`）：
+注意 `earth_distance` 的实现（`earthdistance--1.1.sql:earth_distance`）：
 
 ```sql
 CREATE FUNCTION earth_distance(earth, earth)
@@ -509,7 +509,7 @@ AS 'SELECT sec_to_gc(cube_distance($1, $2))';
 ```
 
 **它就是 cube 的欧氏距离。** `earth` 类型内部是个 cube，`earth_box` 也是
-（`earthdistance--1.1.sql:78`）：
+（`earthdistance--1.1.sql:earth_box`）：
 
 ```sql
 CREATE FUNCTION earth_box(earth, float8)
@@ -532,8 +532,8 @@ AS 'SELECT cube_enlarge($1, gc_to_sec($2), 3)';
 `contrib/pg_trgm` 是三元组（trigram）全文模糊匹配扩展。它也提供 KNN 算子，
 而且符号更「像」向量距离：
 
-- `pg_trgm--1.1--1.2.sql:49` 登记了 `<->`（`word_similarity_dist_op`）；
-- `pg_trgm--1.3--1.4.sql:49` 登记了 `<->>`（`strict_word_similarity_dist_op`）。
+- `pg_trgm--1.1--1.2.sql:word_similarity_dist_op` 登记了 `<->`（`word_similarity_dist_op`）；
+- `pg_trgm--1.3--1.4.sql:strict_word_similarity_dist_op` 登记了 `<->>`（`strict_word_similarity_dist_op`）。
 
 但这两个算子算的是**词相似度**，不是几何距离：
 
@@ -541,7 +541,7 @@ AS 'SELECT cube_enlarge($1, gc_to_sec($2), 3)';
 - `strict_word_similarity_dist_op` —— 严格版本，要求词边界对齐。
 
 它们的值域是 `[0, 1]`。**方向上确实是「越小越像」**——
-`contrib/pg_trgm/trgm_op.c:1226` 的实现最后一行是：
+`contrib/pg_trgm/trgm_op.c:word_similarity_dist_op` 的实现最后一行是：
 
 ```c
 	PG_RETURN_FLOAT4(1.0 - res);
@@ -561,13 +561,13 @@ cube 里是欧氏距离，pg_trgm 里是词相似度，pgvector 里又是欧氏�
 
 值得补一句：pg_trgm 的 GiST opclass 走的正是 11.2 讲的那套协议。
 
-`contrib/pg_trgm/pg_trgm--1.3.sql:189`：
+`contrib/pg_trgm/pg_trgm--1.3.sql:gist_trgm_ops`：
 
 ```sql
         OPERATOR        2       <-> (text, text) FOR ORDER BY pg_catalog.float_ops,
 ```
 
-`pg_trgm--1.3.sql:204` 与 `pg_trgm--1.3--1.4.sql:65` 里还有 `<->>` 与 `<->>>`。
+`pg_trgm--1.3.sql:gist_trgm_ops` 与 `pg_trgm--1.3--1.4.sql:gist_trgm_ops` 里还有 `<->>` 与 `<->>>`。
 
 **同一个 `FOR ORDER BY float_ops` 机制，同一个 GiST 的最佳优先遍历，
 被三个扩展各填了一套自己的算子进去**：cube 填几何距离，

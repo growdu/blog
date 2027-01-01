@@ -28,7 +28,7 @@ difficulty: 3
 先把最容易记错的那件事说清楚：**postmaster 不是唯一的进程制造者**。
 它只直接 fork 一部分进程；另一些进程是「别的进程提出申请，postmaster 代为 fork」。
 
-这个设计在 `src/backend/postmaster/autovacuum.c:15-19` 讲得最直白：
+这个设计在 `src/backend/postmaster/autovacuum.c` 讲得最直白：
 
 ```c
 // src/backend/postmaster/autovacuum.c:15-27
@@ -86,7 +86,7 @@ graph LR
 
 第三条线还有一个特例：**wal sender 不是 postmaster 直接 fork 出来的**。
 它以普通 backend 的身份被 fork 进来，认证通过之后才把类型改成 `B_WAL_SENDER`。
-`src/backend/tcop/backend_startup.c:894-897` 就是这个改名动作：
+`src/backend/tcop/backend_startup.c:ProcessStartupPacket` 就是这个改名动作：
 
 ```c
 // src/backend/tcop/backend_startup.c:894-897
@@ -102,11 +102,11 @@ graph LR
 ## 2 类型表：BackendType 与 child_process_kinds[]
 
 每个子进程在代码里有一个类型标识，`BackendType` 枚举定义在
-`src/include/miscadmin.h:337-375`，共 17 种有效取值加一个 `B_INVALID`，
-`BACKEND_NUM_TYPES`（`src/include/miscadmin.h:377`）是数组长度。
+`src/include/miscadmin.h:BackendType`，共 17 种有效取值加一个 `B_INVALID`，
+`BACKEND_NUM_TYPES`（`src/include/miscadmin.h:BACKEND_NUM_TYPES`）是数组长度。
 
 枚举后面的宏是「我现在是不是 X 进程」的谓词，写在
-`src/include/miscadmin.h:381-394`，全局到处在用：
+`src/include/miscadmin.h:AmRegularBackendProcess`，全局到处在用：
 
 ```c
 #define AmRegularBackendProcess()	(MyBackendType == B_BACKEND)
@@ -126,7 +126,7 @@ graph LR
 ```
 
 枚举本身只是标签，真正把「类型」映射到「入口函数」的是
-`src/backend/postmaster/launch_backend.c:172-208` 这张表。
+`src/backend/postmaster/launch_backend.c:child_process_kinds` 这张表。
 PG 18 的核心改动就在这里：以前每种进程各有一个 `start_xxx()`，
 现在统一成一张 `child_process_kinds[]` 分派表。
 
@@ -166,7 +166,7 @@ static child_process_kind child_process_kinds[] = {
 
 表里三个字段各有讲究：
 
-- `name` 用来打日志（`PostmasterChildName()`，`src/backend/postmaster/launch_backend.c:210-214`）；
+- `name` 用来打日志（`PostmasterChildName()`，`src/backend/postmaster/launch_backend.c:PostmasterChildName`）；
 - `main_fn` 是入口函数，**为 NULL 表示这个类型不能被 postmaster 直接拉起来**
   （wal sender、standalone backend 就是这一类）；
 - `shmem_attach` 决定子进程要不要接着共享内存，`B_LOGGER` 不接——
@@ -176,11 +176,11 @@ static child_process_kind child_process_kinds[] = {
 
 分派表解决「拉谁」，剩下的链路是「怎么拉」。PG 18 把它压成四步：
 
-1. `StartChildProcess(type)`（`src/backend/postmaster/postmaster.c:3954-3995`）
+1. `StartChildProcess(type)`（`src/backend/postmaster/postmaster.c:StartChildProcess`）
    先领一个进程槽位，再 fork；
-2. `postmaster_child_launch()`（`src/backend/postmaster/launch_backend.c:228-295`）
+2. `postmaster_child_launch()`（`src/backend/postmaster/launch_backend.c:postmaster_child_launch`）
    真正执行 fork，并完成子进程侧的收尾；
-3. `fork_process()`（`src/backend/postmaster/fork_process.c:32-126`）
+3. `fork_process()`（`src/backend/postmaster/fork_process.c:fork_process`）
    只管 `fork()` 这件事本身；
 4. 子进程进入 `child_process_kinds[child_type].main_fn`，
    辅助进程走 `AuxiliaryProcessMainCommon()`，bgworker 走 `BackgroundWorkerMain()`。
@@ -313,7 +313,7 @@ postmaster_child_launch(BackendType child_type, int child_slot,
 
 子进程侧的收尾顺序有讲究：**关监听口 → 与 postmaster 脱钩 → 按需脱共享内存 →
 切内存上下文 → 跳进入口函数**。
-`InitPostmasterChild()`（`src/backend/utils/init/miscinit.c:96-158`）做的是「脱钩」：
+`InitPostmasterChild()`（`src/backend/utils/init/miscinit.c:InitPostmasterChild`）做的是「脱钩」：
 
 ```c
 // src/backend/utils/init/miscinit.c:134-155
@@ -365,17 +365,17 @@ postmaster_child_launch(BackendType child_type, int child_slot,
 
 这段解决的是一个真实竞态：若 fork 后立刻放开信号，信号可能在子进程
 装好自己的 handler 之前就到达，子进程会执行父进程的 handler，漏掉控制信号。
-代价是父进程要在 fork 返回后把信号掩码恢复原状（`fork_process.c:119-123`）。
+代价是父进程要在 fork 返回后把信号掩码恢复原状（`fork_process.c:fork_process`）。
 
 fork 之后还有两件小事：`PG_OOM_ADJUST_FILE` 环境变量让子进程改写自己的
-OOM 分值（`fork_process.c:91-114`），`pg_strong_random_init()` 重置随机数状态
-（`fork_process.c:116-117`）——父子共用同一份随机数种子是个安全问题。
+OOM 分值（`fork_process.c:fork_process`），`pg_strong_random_init()` 重置随机数状态
+——父子共用同一份随机数种子是个安全问题。
 
 ## 4 辅助进程的公共引导：AuxiliaryProcessMainCommon
 
 辅助进程（checkpointer、bgwriter、walwriter、archiver、walreceiver、
 wal_summarizer、startup）共享一段引导代码，在
-`src/backend/postmaster/auxprocess.c:38-88`：
+`src/backend/postmaster/auxprocess.c:AuxiliaryProcessMainCommon`：
 
 ```c
 // src/backend/postmaster/auxprocess.c:38-88
@@ -436,7 +436,7 @@ AuxiliaryProcessMainCommon(void)
 没有数据库连接、不能跑事务、连系统表都绕开（`IgnoreSystemIndexes = true`）。
 
 但它有 PGPROC 条目，能用 LWLock、能访问共享内存。
-这是 `src/include/miscadmin.h:352-359` 那段注释说的意思：
+这是 `src/include/miscadmin.h:BackendType` 那段注释说的意思：
 辅助进程「有 PGPROC，但不挂在任何数据库上」。
 
 顺带说一句 `pgstat_beinit()` 这三连：PG 18 把 pgstat 从
@@ -447,7 +447,7 @@ AuxiliaryProcessMainCommon(void)
 ## 5 进程槽位：PMChild 池与额度
 
 postmaster 要知道自己有几个孩子、每个孩子是哪一类、pid 是多少，
-靠的是 `PMChild` 结构体（`src/include/postmaster/postmaster.h:40-48`）：
+靠的是 `PMChild` 结构体（`src/include/postmaster/postmaster.h:pid`）：
 
 ```c
 typedef struct
@@ -462,7 +462,7 @@ typedef struct
 ```
 
 `PMChild` 条目按类型分池存放，池的大小在 postmaster 启动时一次算好，
-见 `src/backend/postmaster/pmchild.c:85-119`：
+见 `src/backend/postmaster/pmchild.c:InitPostmasterChildSlots`：
 
 ```c
 // src/backend/postmaster/pmchild.c:85-119
@@ -507,25 +507,25 @@ InitPostmasterChildSlots(void)
 
 - **backend 池是 `2 * (MaxConnections + max_wal_senders)`**，系数 2 是给认证中途
   的连接留余量；wal sender 先占 backend 的池子，认证后再改标签——
-  `src/include/postmaster/postmaster.h:19-28` 那段注释专门解释了这件事；
+  `src/include/postmaster/postmaster.h` 那段注释专门解释了这件事；
 - **每个「只能有一个」的辅助进程各占一个独立池**，所以 `pmchild_pools[]`
-  是按类型切开的数组（`pmchild.c:46-54`），不是一张全局表；
+  是按类型切开的数组（`pmchild.c:PMChildPool`），不是一张全局表；
 - **`B_BG_WORKER` 池的大小就是 `max_worker_processes`**，
   这是 10 节要展开的额度关系的第一根线。
 
 槽位用完时的报错有两种说法，取决于类型：
 
 - autovacuum worker 是 `no slot available for new autovacuum worker process`
-  （`postmaster.c:3963-3966`）；
+  （`postmaster.c:StartChildProcess`）；
 - bgworker 是 `no slot available for new background worker process`
-  （`postmaster.c:4138-4140`）。
+  （`postmaster.c:StartBackgroundWorker`）。
 
 这两种日志对应两套不同的额度，见 10 节。
 
 ## 6 信号与看管：SIGCHLD 回收链
 
 postmaster 看管孩子靠的是 `SIGCHLD`。信号处理函数在
-`src/backend/postmaster/postmaster.c:547-558` 一次性装好：
+`src/backend/postmaster/postmaster.c:PostmasterMain` 一次性装好：
 
 ```c
 // src/backend/postmaster/postmaster.c:547-558
@@ -545,7 +545,7 @@ postmaster 看管孩子靠的是 `SIGCHLD`。信号处理函数在
 
 注意 `SIGUSR1` 与 `SIGUSR2` 的分工：`SIGUSR1` 是「postmaster 内部信号」的载体
 （共享内存里那组 `PMSIGNAL_*` 标志，定义在
-`src/include/storage/pmsignal.h:33-45`），`SIGUSR2` 明确注释为
+`pmsignal.h:PMSIGNAL_RECOVERY_STARTED`），`SIGUSR2` 明确注释为
 「留给子进程用」，postmaster 自己挂的是 `dummy_handler`。
 
 `SIGCHLD` 的处理函数只做两件事——置标志、叫醒 latch：
@@ -561,7 +561,7 @@ handle_pm_child_exit_signal(SIGNAL_ARGS)
 ```
 
 真正的回收在主循环里做，`process_pm_child_exit()`
-（`src/backend/postmaster/postmaster.c:2232-2556`）用一个 `waitpid` 循环把
+（`src/backend/postmaster/postmaster.c:process_pm_child_exit`）用一个 `waitpid` 循环把
 所有已退出的孩子一次收干净，然后按类型分派：
 
 ```c
@@ -604,9 +604,9 @@ handle_pm_child_exit_signal(SIGNAL_ARGS)
 - **回收完立刻推状态机**：`PostmasterStateMachine()` 决定要不要补起新进程、
   要不要往下走停机流程。
 
-崩溃判定在 `CleanupBackend()`（`postmaster.c:2564` 起）里：
+崩溃判定在 `CleanupBackend()`（`postmaster.c:CleanupBackend` 起）里：
 退出码既不是 0 也不是 1 的，按崩溃处理，
-走 `HandleChildCrash()`（`postmaster.c:2785`）——共享内存可能已损坏，
+走 `HandleChildCrash()`（`postmaster.c:HandleChildCrash`）——共享内存可能已损坏，
 postmaster 会把其他进程 SIGQUIT 掉再进入恢复循环。
 
 ```mermaid
@@ -629,7 +629,7 @@ sequenceDiagram
 ## 7 有序停机：PMState 状态机与三段升级
 
 停机不是「一锅端」。postmaster 有一个显式的状态机，`PMState`
-定义在 `src/backend/postmaster/postmaster.c:335-352`：
+定义在 `src/backend/postmaster/postmaster.c:PM_INIT`：
 
 ```c
 // src/backend/postmaster/postmaster.c:335-352
@@ -663,7 +663,7 @@ typedef enum
 6. **PM_WAIT_DEAD_END**：处理「礼貌拒绝」用的 dead-end 子进程；
 7. **PM_NO_CHILDREN**：全走完，postmaster 退出。
 
-代码落在 `PostmasterStateMachine()`（`src/backend/postmaster/postmaster.c:2878`）里。
+代码落在 `PostmasterStateMachine()`（`src/backend/postmaster/postmaster.c:PostmasterStateMachine`）里。
 第一步的 SIGTERM 广播和第二步的 SIGINT 挨在一起：
 
 ```c
@@ -722,7 +722,7 @@ typedef enum
 ```
 
 `targetMask` 是按目标进程类型拼出来的位掩码，
-构建过程在 `postmaster.c:2906-2981`。分组逻辑值得记一下：
+构建过程在 `postmaster.c:PostmasterStateMachine`。分组逻辑值得记一下：
 
 - backend / autovacuum / bgworker 属于「先停业务」那组；
 - walwriter、bgwriter、slot sync worker、wal summarizer 属于「先收 WAL」那组；
@@ -772,7 +772,7 @@ typedef enum
 ```
 
 wal sender 之所以排在归档之后才停，是因为它要把停机检查点之后的 WAL 也送出去。
-`src/backend/replication/walsender.c:307-313` 写得很清楚：
+`src/backend/replication/walsender.c:InitWalSender` 写得很清楚：
 一旦声明自己是 wal sender，postmaster 就会让它比 bgwriter 活得更久、
 在停机序列里最后才被杀。
 
@@ -780,9 +780,9 @@ wal sender 之所以排在归档之后才停，是因为它要把停机检查点
 
 | 阶段 | 触发 | 信号 | 源码落点 |
 | --- | --- | --- | --- |
-| 优雅 | `SIGTERM` / `SIGINT` / `SIGQUIT` 打给 postmaster | postmaster 按 `PMState` 顺序逐级转译 | `postmaster.c:550-553`、`postmaster.c:2878` |
-| 强制 | 立即停机（`SIGQUIT`）或子进程崩溃 | postmaster 给所有孩子发 **SIGQUIT** | `HandleFatalError()`，`postmaster.c:2700-2773` |
-| 兜底 | 上一段过了 `SIGKILL_CHILDREN_AFTER_SECS`（5 秒）还没退出 | **SIGKILL**（或 `send_abort_for_kill` 时 SIGABRT） | `postmaster.c:1755-1767` |
+| 优雅 | `SIGTERM` / `SIGINT` / `SIGQUIT` 打给 postmaster | postmaster 按 `PMState` 顺序逐级转译 | `postmaster.c:PostmasterMain`、`postmaster.c:PostmasterStateMachine` |
+| 强制 | 立即停机（`SIGQUIT`）或子进程崩溃 | postmaster 给所有孩子发 **SIGQUIT** | `HandleFatalError()`，`postmaster.c:HandleFatalError` |
+| 兜底 | 上一段过了 `SIGKILL_CHILDREN_AFTER_SECS`（5 秒）还没退出 | **SIGKILL**（或 `send_abort_for_kill` 时 SIGABRT） | `postmaster.c:ServerLoop` |
 
 兜底那段代码：
 
@@ -803,7 +803,7 @@ wal sender 之所以排在归档之后才停，是因为它要把停机检查点
 		}
 ```
 
-`SIGKILL_CHILDREN_AFTER_SECS` 定义在 `postmaster.c:369`，值是 5。
+`SIGKILL_CHILDREN_AFTER_SECS` 定义在 `postmaster.c:SIGKILL_CHILDREN_AFTER_SECS`，值是 5。
 这 5 秒是「给数据库留最后一次写 WAL 的机会」，超时才动粗。
 
 ```mermaid
@@ -836,38 +836,38 @@ sequenceDiagram
 | 进程 | 类型 | 干什么 | 什么时候起 | 什么时候退 | 相关 GUC | 入口 |
 | --- | --- | --- | --- | --- | --- | --- |
 | backend | `B_BACKEND` | 服务一个客户端连接，跑完一条 SQL | 客户端连接到达，postmaster accept 后 fork | 连接断开、报错，或被 SIGTERM | `max_connections`、`superuser_reserved_connections` | `src/backend/tcop/postgres.c:PostgresMain` |
-| wal sender | `B_WAL_SENDER` | 推 WAL、做 basebackup | 以 backend 身份起，认证后改标签 | 客户端断开、复制模式结束、停机时最后被杀 | `max_wal_senders`、`max_replication_slots`、`wal_sender_timeout` | `src/backend/replication/walsender.c:296` |
-| startup | `B_STARTUP` | 回放 WAL；热备时维持回放 | postmaster 启动即 fork | 恢复完成（发 `PMSIGNAL_RECOVERY_STARTED`）；热备下常驻 | `hot_standby`、`primary_conninfo`、`restore_command` | `src/backend/postmaster/startup.c:216` |
-| checkpointer | `B_CHECKPOINTER` | 做 checkpoint | postmaster 启动即 fork | SIGINT（写停机检查点）/ SIGUSR2（退出）/ SIGQUIT（崩溃） | `checkpoint_timeout`、`max_wal_size`、`checkpoint_completion_target` | `src/backend/postmaster/checkpointer.c:182` |
-| bgwriter | `B_BG_WRITER` | 把共享缓冲区里的脏页刷出去 | postmaster 启动即 fork | SIGTERM 退出；SIGQUIT 紧急退出 | `bgwriter_delay`、`bgwriter_lru_maxpages`、`bgwriter_flush_after` | `src/backend/postmaster/bgwriter.c:88` |
-| walwriter | `B_WAL_WRITER` | 把 WAL 写进磁盘 | 进入 `PM_RUN` 后 fork | SIGTERM | `wal_writer_delay`、`wal_writer_flush_after` | `src/backend/postmaster/walwriter.c:88` |
-| archiver | `B_ARCHIVER` | 归档 WAL 段到备份目录 | `archive_mode` 打开时 | 归档完暂无事做就 sleep；SIGTERM / SIGUSR2 | `archive_mode`、`archive_command`、`archive_timeout` | `src/backend/postmaster/pgarch.c:218` |
-| wal receiver | `B_WAL_RECEIVER` | 从主库拉 WAL | startup 进程申请（`PMSIGNAL_START_WALRECEIVER`）后 postmaster fork | 主库断连或停机 | `primary_conninfo`、`wal_receiver_timeout`、`wal_receiver_status_interval` | `src/backend/replication/walreceiver.c:159` |
-| wal summarizer | `B_WAL_SUMMARIZER` | 写 `.summary` 供增量备份用 | `summarize_wal = on` | SIGTERM | `summarize_wal` | `src/backend/postmaster/walsummarizer.c:223` |
-| autovacuum launcher | `B_AUTOVAC_LAUNCHER` | 调度 autovacuum worker | `autovacuum = on` 且进入 `PM_RUN` | SIGTERM | `autovacuum`、`autovacuum_naptime` | `src/backend/postmaster/autovacuum.c:368` |
-| autovacuum worker | `B_AUTOVAC_WORKER` | 真跑 VACUUM / ANALYZE | launcher 通过 `PMSIGNAL_START_AUTOVAC_WORKER` 申请，postmaster fork | 干完活就退出；SIGTERM | `autovacuum_max_workers`、`autovacuum_worker_slots`、`autovacuum_vacuum_cost_limit` | `src/backend/postmaster/autovacuum.c:1376` |
-| bgworker | `B_BG_WORKER` | 扩展或内置的自启动常驻进程 | 静态注册或动态注册后被 postmaster fork | 入口函数返回就退出；SIGTERM；崩溃后按 `bgw_restart_time` 重启 | `max_worker_processes`、`max_parallel_workers` | `src/backend/postmaster/bgworker.c:718` |
-| 逻辑复制 launcher | `B_BG_WORKER` | 调度 apply / tablesync worker | 静态注册，`BgWorkerStart_RecoveryFinished` 时启动 | SIGTERM；崩溃后 5 秒重启 | `max_logical_replication_workers` | `src/backend/replication/logical/launcher.c:1132` |
-| apply / tablesync / 并行 apply | `B_BG_WORKER` | 逻辑复制的接收端 | launcher 动态注册 | 干完退出；`bgw_restart_time = BGW_NEVER_RESTART` | `max_sync_workers_per_subscription`、`max_parallel_apply_workers_per_subscription` | `src/backend/replication/logical/launcher.c:478`、`:496`、`:486` |
-| slot sync worker | `B_SLOTSYNC_WORKER` | PG 18 新增：把复制槽同步到热备 | `sync_replication_slots = on` 且处于热备 | SIGTERM；异常退出按崩溃处理 | `sync_replication_slots` | `src/backend/replication/logical/slotsync.c:1457` |
-| io worker | `B_IO_WORKER` | 异步 I/O | `io_method = worker` | SIGUSR2 | `io_workers`、`io_method` | `src/backend/storage/aio/method_worker.c:386` |
-| syslogger | `B_LOGGER` | 收集日志并写文件 | `logging_collector = on` | SIGTERM | `logging_collector`、`log_destination` | `src/backend/postmaster/syslogger.c:165` |
+| wal sender | `B_WAL_SENDER` | 推 WAL、做 basebackup | 以 backend 身份起，认证后改标签 | 客户端断开、复制模式结束、停机时最后被杀 | `max_wal_senders`、`max_replication_slots`、`wal_sender_timeout` | `src/backend/replication/walsender.c:InitWalSender` |
+| startup | `B_STARTUP` | 回放 WAL；热备时维持回放 | postmaster 启动即 fork | 恢复完成（发 `PMSIGNAL_RECOVERY_STARTED`）；热备下常驻 | `hot_standby`、`primary_conninfo`、`restore_command` | `src/backend/postmaster/startup.c:StartupProcessMain` |
+| checkpointer | `B_CHECKPOINTER` | 做 checkpoint | postmaster 启动即 fork | SIGINT（写停机检查点）/ SIGUSR2（退出）/ SIGQUIT（崩溃） | `checkpoint_timeout`、`max_wal_size`、`checkpoint_completion_target` | `src/backend/postmaster/checkpointer.c:CheckpointerMain` |
+| bgwriter | `B_BG_WRITER` | 把共享缓冲区里的脏页刷出去 | postmaster 启动即 fork | SIGTERM 退出；SIGQUIT 紧急退出 | `bgwriter_delay`、`bgwriter_lru_maxpages`、`bgwriter_flush_after` | `src/backend/postmaster/bgwriter.c:BackgroundWriterMain` |
+| walwriter | `B_WAL_WRITER` | 把 WAL 写进磁盘 | 进入 `PM_RUN` 后 fork | SIGTERM | `wal_writer_delay`、`wal_writer_flush_after` | `src/backend/postmaster/walwriter.c:WalWriterMain` |
+| archiver | `B_ARCHIVER` | 归档 WAL 段到备份目录 | `archive_mode` 打开时 | 归档完暂无事做就 sleep；SIGTERM / SIGUSR2 | `archive_mode`、`archive_command`、`archive_timeout` | `src/backend/postmaster/pgarch.c:PgArchiverMain` |
+| wal receiver | `B_WAL_RECEIVER` | 从主库拉 WAL | startup 进程申请（`PMSIGNAL_START_WALRECEIVER`）后 postmaster fork | 主库断连或停机 | `primary_conninfo`、`wal_receiver_timeout`、`wal_receiver_status_interval` | `src/backend/replication/walreceiver.c:WalReceiverMain` |
+| wal summarizer | `B_WAL_SUMMARIZER` | 写 `.summary` 供增量备份用 | `summarize_wal = on` | SIGTERM | `summarize_wal` | `src/backend/postmaster/walsummarizer.c:WalSummarizerMain` |
+| autovacuum launcher | `B_AUTOVAC_LAUNCHER` | 调度 autovacuum worker | `autovacuum = on` 且进入 `PM_RUN` | SIGTERM | `autovacuum`、`autovacuum_naptime` | `src/backend/postmaster/autovacuum.c:AutoVacLauncherMain` |
+| autovacuum worker | `B_AUTOVAC_WORKER` | 真跑 VACUUM / ANALYZE | launcher 通过 `PMSIGNAL_START_AUTOVAC_WORKER` 申请，postmaster fork | 干完活就退出；SIGTERM | `autovacuum_max_workers`、`autovacuum_worker_slots`、`autovacuum_vacuum_cost_limit` | `src/backend/postmaster/autovacuum.c:AutoVacWorkerMain` |
+| bgworker | `B_BG_WORKER` | 扩展或内置的自启动常驻进程 | 静态注册或动态注册后被 postmaster fork | 入口函数返回就退出；SIGTERM；崩溃后按 `bgw_restart_time` 重启 | `max_worker_processes`、`max_parallel_workers` | `src/backend/postmaster/bgworker.c:BackgroundWorkerMain` |
+| 逻辑复制 launcher | `B_BG_WORKER` | 调度 apply / tablesync worker | 静态注册，`BgWorkerStart_RecoveryFinished` 时启动 | SIGTERM；崩溃后 5 秒重启 | `max_logical_replication_workers` | `src/backend/replication/logical/launcher.c:ApplyLauncherMain` |
+| apply / tablesync / 并行 apply | `B_BG_WORKER` | 逻辑复制的接收端 | launcher 动态注册 | 干完退出；`bgw_restart_time = BGW_NEVER_RESTART` | `max_sync_workers_per_subscription`、`max_parallel_apply_workers_per_subscription` | `src/backend/replication/logical/launcher.c:logicalrep_worker_launch` |
+| slot sync worker | `B_SLOTSYNC_WORKER` | PG 18 新增：把复制槽同步到热备 | `sync_replication_slots = on` 且处于热备 | SIGTERM；异常退出按崩溃处理 | `sync_replication_slots` | `src/backend/replication/logical/slotsync.c:ReplSlotSyncWorkerMain` |
+| io worker | `B_IO_WORKER` | 异步 I/O | `io_method = worker` | SIGUSR2 | `io_workers`、`io_method` | `src/backend/storage/aio/method_worker.c:IoWorkerMain` |
+| syslogger | `B_LOGGER` | 收集日志并写文件 | `logging_collector = on` | SIGTERM | `logging_collector`、`log_destination` | `src/backend/postmaster/syslogger.c:SysLoggerMain` |
 
 「什么时候起」这一列有两个常见误解要拆掉：
 
 - **archiver 在恢复期间也可能起**。`archive_mode = always` 时，
   归档进程在 `PM_RECOVERY` / `PM_HOT_STANDBY` 状态也会被拉起来
-  （`postmaster.c:3339-3343`）；
+  （`postmaster.c:LaunchMissingBackgroundProcesses`）；
 - **wal receiver 不是 postmaster 主动起的**。是 startup 进程需要时才发
-  `PMSIGNAL_START_WALRECEIVER`（`postmaster.c:3799-3803`），
+  `PMSIGNAL_START_WALRECEIVER`（`postmaster.c:process_pm_pmsignal`），
   postmaster 置一个 `WalReceiverRequested` 标志，下一轮主循环才 fork。
 
 ## 9 自启动后台进程：bgworker 机制
 
 「后台进程」在 PG 里是个统一抽象。扩展想常驻一个进程，不用改 postmaster，
 注册一个 `BackgroundWorker` 就行。结构体定义在
-`src/include/postmaster/bgworker.h:89-101`，三个启动时机在
-`src/include/postmaster/bgworker.h:78-82`：
+`src/include/postmaster/bgworker.h:BackgroundWorker`，三个启动时机在
+`BgWorkerStart_PostmasterStart`：
 
 | `bgw_start_time` | 何时启动 | 典型用途 |
 | --- | --- | --- |
@@ -877,7 +877,7 @@ sequenceDiagram
 
 注册分两条路，差别很大：
 
-| | `RegisterBackgroundWorker()` | `RegisterDynamicBackgroundWorker()` |
+|  | `RegisterBackgroundWorker()` | `RegisterDynamicBackgroundWorker()` |
 | --- | --- | --- |
 | 调用者 | 只能是 postmaster 进程 | 任意 backend（postmaster 里不行） |
 | 时机 | 只能在 `shared_preload_libraries` 加载时 | 运行时随时 |
@@ -885,7 +885,7 @@ sequenceDiagram
 | 重启 | 支持（`bgw_restart_time`） | 由注册者自己决定 |
 | 典型使用者 | `pg_stat_statements`、逻辑复制 launcher、autovacuum launcher | 并行查询 worker、逻辑复制 apply worker |
 
-静态注册这条路有一道硬门槛，`src/backend/postmaster/bgworker.c:945-969`：
+静态注册这条路有一道硬门槛，`src/backend/postmaster/bgworker.c:RegisterBackgroundWorker`：
 
 ```c
 // src/backend/postmaster/bgworker.c:945-969
@@ -942,7 +942,7 @@ sequenceDiagram
 **注册数超了也是静默失败**——只有一条 LOG。扩展作者通常不会去看这条日志，
 于是表现为「我的 worker 一直没起来，但没有任何报错」。
 
-动态注册这条路则由 backend 在运行时发起，`src/backend/postmaster/bgworker.c:1062-1090`：
+动态注册这条路则由 backend 在运行时发起，`src/backend/postmaster/bgworker.c:RegisterDynamicBackgroundWorker`：
 
 ```c
 // src/backend/postmaster/bgworker.c:1062-1090
@@ -978,9 +978,9 @@ sequenceDiagram
 ```
 
 注册成功后往共享内存槽位里写一份 `BackgroundWorker`，
-再发信号叫 postmaster 来看一眼（`bgworker.c:1095-1125`）。
+再发信号叫 postmaster 来看一眼（`bgworker.c:RegisterDynamicBackgroundWorker`）。
 
-并行查询 worker 就是这条路：`src/backend/access/transam/parallel.c:600-613`
+并行查询 worker 就是这条路：`src/backend/access/transam/parallel.c:LaunchParallelWorkers`
 配置好 worker 的字段，然后调 `RegisterDynamicBackgroundWorker()`：
 
 ```c
@@ -1004,7 +1004,7 @@ sequenceDiagram
 注意 `BGWORKER_CLASS_PARALLEL` 这个标志——它就是 10 节那条额度检查的开关。
 
 worker 进程本身的入口是 `BackgroundWorkerMain()`
-（`src/backend/postmaster/bgworker.c:718`），开头做的事和辅助进程类似但更完整：
+（`src/backend/postmaster/bgworker.c:BackgroundWorkerMain`），开头做的事和辅助进程类似但更完整：
 
 ```c
 // src/backend/postmaster/bgworker.c:740-778
@@ -1054,7 +1054,7 @@ worker 进程本身的入口是 `BackgroundWorkerMain()`
 SIGUSR1 是 procsignal 通道），不带的话 SIGINT/SIGUSR1/SIGFPE 全忽略。
 
 worker 想连数据库，要自己调 `BackgroundWorkerInitializeConnection()`
-（`src/backend/postmaster/bgworker.c:852-881`），而且**必须**在注册时
+（`bgworker.c:BackgroundWorkerInitializeConnection`），而且**必须**在注册时
 带上 `BGWORKER_BACKEND_DATABASE_CONNECTION`，否则运行期会 FATAL：
 
 ```c
@@ -1076,7 +1076,7 @@ worker 想连数据库，要自己调 `BackgroundWorkerInitializeConnection()`
 	SetProcessingMode(NormalProcessing);
 ```
 
-SIGTERM 的处理很干脆——`bgworker_die()`（`src/backend/postmaster/bgworker.c:703-712`）
+SIGTERM 的处理很干脆——`bgworker_die()`（`src/backend/postmaster/bgworker.c:bgworker_die`）
 直接 FATAL：
 
 ```c
@@ -1094,7 +1094,7 @@ bgworker_die(SIGNAL_ARGS)
 ```
 
 逻辑复制用的是同一套机制。launcher 是静态注册
-（`src/backend/replication/logical/launcher.c:939-956`）：
+（`src/backend/replication/logical/launcher.c:ApplyLauncherRegister`）：
 
 ```c
 // src/backend/replication/logical/launcher.c:939-956
@@ -1119,7 +1119,7 @@ bgworker_die(SIGNAL_ARGS)
 ```
 
 apply / tablesync / 并行 apply 则是 launcher 动态注册的
-（`src/backend/replication/logical/launcher.c:469-513`），
+（`launcher.c:logicalrep_worker_launch`），
 `bgw_restart_time = BGW_NEVER_RESTART` 意味着**不自动重启**——
 逻辑复制的 worker 死了就死了，由 launcher 下一轮重新调度。
 
@@ -1150,10 +1150,10 @@ graph LR
 
 | 老名字（≤ PG 17） | PG 18 名字 | 落点 |
 | --- | --- | --- |
-| `start_bgwriter()` 等一族 | `StartChildProcess(BackendType)` + `child_process_kinds[]` | `src/backend/postmaster/launch_backend.c:179-208` |
-| `AuxProcessMain()` | `AuxiliaryProcessMainCommon()` | `src/backend/postmaster/auxprocess.c:38` |
-| `sigchld_handler()` | `handle_pm_child_exit_signal()` / `process_pm_child_exit()` | `src/backend/postmaster/postmaster.c:2221`、`:2232` |
-| `CleanupBackgroundWorker()` | `CleanupBackend()` | `src/backend/postmaster/postmaster.c:2564` |
+| `start_bgwriter()` 等一族 | `StartChildProcess(BackendType)` + `child_process_kinds[]` | `src/backend/postmaster/launch_backend.c:child_process_kinds` |
+| `AuxProcessMain()` | `AuxiliaryProcessMainCommon()` | `src/backend/postmaster/auxprocess.c:AuxiliaryProcessMainCommon` |
+| `sigchld_handler()` | `handle_pm_child_exit_signal()` / `process_pm_child_exit()` | `src/backend/postmaster/postmaster.c:handle_pm_child_exit_signal`、`src/backend/postmaster/postmaster.c:process_pm_child_exit` |
+| `CleanupBackgroundWorker()` | `CleanupBackend()` | `src/backend/postmaster/postmaster.c:CleanupBackend` |
 | `src/backend/postmaster/postmaster.h` | `src/include/postmaster/postmaster.h` | 头文件搬进了 `src/include/` |
 | `src/backend/postmaster/pgstat.c` | `src/backend/utils/activity/pgstat.c` | pgstat 挪了目录 |
 | `src/backend/postmaster/walreceiver.c` | `src/backend/replication/walreceiver.c` | 复制相关挪了目录 |
@@ -1165,16 +1165,16 @@ graph LR
 
 ## 10 额度关系：max_worker_processes 与 max_parallel_workers
 
-这两个参数名字接近，管的不是同一件事：
+这两个参数名字接近，管的不是同一件事（都定义在 `src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`）：
 
-| 参数 | 定义位置 | 上下文 | 默认值 | 管什么 |
-| --- | --- | --- | --- | --- |
-| `max_worker_processes` | `src/backend/utils/misc/guc_tables.c:3350-3359` | `PGC_POSTMASTER` | 8 | bgworker 进程槽位总数：静态注册数上限、`B_BG_WORKER` 池大小、共享内存 `BackgroundWorkerData` 槽位数组长度 |
-| `max_parallel_workers` | `src/backend/utils/misc/guc_tables.c:3647-3655` | `PGC_USERSET` | 8 | **同时在跑**的并行 worker 数量上限，只对带 `BGWORKER_CLASS_PARALLEL` 标志的 worker 生效 |
-| `max_logical_replication_workers` | `src/backend/utils/misc/guc_tables.c:3362-3371` | `PGC_POSTMASTER` | 4 | 逻辑复制 worker 槽位（launcher + apply + tablesync + 并行 apply 共用） |
-| `autovacuum_worker_slots` | `src/backend/utils/misc/guc_tables.c:3607-3614` | `PGC_POSTMASTER` | 16 | autovacuum worker 的 `PMChild` 槽位数 |
-| `autovacuum_max_workers` | `src/backend/utils/misc/guc_tables.c:3616-3623` | `PGC_SIGHUP` | 3 | **同时在跑**的 autovacuum worker 数 |
-| `io_workers` | `src/backend/utils/misc/guc_tables.c:3327-3336` | `PGC_SIGHUP` | 3 | io worker 进程数，上限 `MAX_IO_WORKERS`（32，`src/include/storage/proc.h:460`） |
+| 参数 | 上下文 | 默认值 | 管什么 |
+| --- | --- | --- | --- |
+| `max_worker_processes` | `PGC_POSTMASTER` | 8 | bgworker 进程槽位总数：静态注册数上限、`B_BG_WORKER` 池大小、共享内存 `BackgroundWorkerData` 槽位数组长度 |
+| `max_parallel_workers` | `PGC_USERSET` | 8 | **同时在跑**的并行 worker 数量上限，只对带 `BGWORKER_CLASS_PARALLEL` 标志的 worker 生效 |
+| `max_logical_replication_workers` | `PGC_POSTMASTER` | 4 | 逻辑复制 worker 槽位（launcher + apply + tablesync + 并行 apply 共用） |
+| `autovacuum_worker_slots` | `PGC_POSTMASTER` | 16 | autovacuum worker 的 `PMChild` 槽位数 |
+| `autovacuum_max_workers` | `PGC_SIGHUP` | 3 | **同时在跑**的 autovacuum worker 数 |
+| `io_workers` | `PGC_SIGHUP` | 3 | io worker 进程数，上限 `MAX_IO_WORKERS`（32，`src/include/storage/proc.h:MAX_IO_WORKERS`） |
 
 两条额度线的区别，用一句话说清：
 
@@ -1183,7 +1183,7 @@ graph LR
 - **`max_parallel_workers` 管「同一时刻有多少个在跑」**——
   它在 `RegisterDynamicBackgroundWorker()` 里用
   `parallel_register_count - parallel_terminate_count` 判断
-  （`src/backend/postmaster/bgworker.c:1081-1090`）。
+  （`src/backend/postmaster/bgworker.c:RegisterDynamicBackgroundWorker`）。
 
 两个数的关系是**包含但不相等**：`max_parallel_workers` 必须在
 `max_worker_processes` 之内才有意义——并行 worker 本身也要占 `B_BG_WORKER` 槽位。
@@ -1213,7 +1213,7 @@ autovacuum worker 占的都是别的池（`B_BG_WORKER` 之外的 `B_AUTOVAC_WOR
 | 注册数超过 `max_worker_processes` | 部分 worker 不出现 | `too many background workers` | 调大 `max_worker_processes`（要重启） |
 | 运行时 `max_parallel_workers` 太小 | 并行查询退化成单进程 | 无明显日志，`EXPLAIN` 里没有 Gather | 会话级 `SET max_parallel_workers` |
 | `autovacuum_worker_slots` 太小 | worker 起不来 | `no slot available for new autovacuum worker process` | 调大 `autovacuum_worker_slots`（要重启） |
-| `max_logical_replication_workers = 0` | 订阅不推进 | 无 | 该 GUC 为 0 时 `ApplyLauncherRegister()` 直接 return（`launcher.c:939`） |
+| `max_logical_replication_workers = 0` | 订阅不推进 | 无 | 该 GUC 为 0 时 `ApplyLauncherRegister()` 直接 return（`launcher.c:ApplyLauncherRegister`） |
 
 排查顺序建议这样走，成本从低到高：
 
@@ -1272,22 +1272,22 @@ FROM pg_replication_slots;
 
 **第四处：二进制升级模式下两个都不许跑。**
 `IsBinaryUpgrade` 为真时，`ApplyLauncherRegister()` 直接 return
-（`launcher.c:939`），逻辑复制 launcher 不启动；
-postmaster 也不起 autovacuum launcher（`postmaster.c:3326-3328`）。
+逻辑复制 launcher 不启动；
+postmaster 也不起 autovacuum launcher（`postmaster.c:LaunchMissingBackgroundProcesses`）。
 
 那里的注释写明是防止 autovacuum 提前更新 `relfrozenxid`。
 这一条是保护措施，不要当 bug 报。
 
 ## 13 坑点三：PG 18 的 slot sync worker
 
-`sync_replication_slots` 是 PG 18 的新 GUC（`src/backend/utils/misc/guc_tables.c:2138-2144`，
+`sync_replication_slots` 是 PG 18 的新 GUC（`src/backend/utils/misc/guc_tables.c:ConfigureNamesBool`，
 上下文 `PGC_SIGHUP`，默认 `false`）。它解决的问题是：
 热备上的逻辑复制槽（failover slot）需要跟着主库一起推进，
 否则主备切换后订阅会丢掉变更。
 
 实现方式是新增一种进程类型 `B_SLOTSYNC_WORKER`
-（`src/include/miscadmin.h:348`），入口在
-`src/backend/replication/logical/slotsync.c:1457`：
+（`src/include/miscadmin.h:B_SLOTSYNC_WORKER`），入口在
+`src/backend/replication/logical/slotsync.c:ReplSlotSyncWorkerMain`：
 
 ```c
 // src/backend/replication/logical/slotsync.c:1456-1477
@@ -1316,7 +1316,7 @@ ReplSlotSyncWorkerMain(const void *startup_data, size_t startup_data_len)
 ```
 
 它的启动条件写在 `LaunchMissingBackgroundProcesses()`
-（`src/backend/postmaster/postmaster.c:3353-3356`）：
+（`src/backend/postmaster/postmaster.c:LaunchMissingBackgroundProcesses`）：
 
 ```c
 // src/backend/postmaster/postmaster.c:3353-3356
@@ -1328,21 +1328,21 @@ ReplSlotSyncWorkerMain(const void *startup_data, size_t startup_data_len)
 
 五个条件缺一不可：**热备状态** + **不是停机中** + **GUC 打开** +
 **参数校验通过** + **距上次启动够久**（重启间隔 10 秒，
-`SLOTSYNC_RESTART_INTERVAL_SEC`，`slotsync.c:124`）。
+`SLOTSYNC_RESTART_INTERVAL_SEC`，`slotsync.c:SLOTSYNC_RESTART_INTERVAL_SEC`）。
 
 两个容易踩的点：
 
 - **`ValidateSlotSyncParams()` 会失败**。它检查的是复制槽命名约定和
-  主库连接参数（`slotsync.c:1088`）。参数不合规时进程压根不启动，
+  主库连接参数（`slotsync.c:ValidateSlotSyncParams`）。参数不合规时进程压根不启动，
   日志里只有一条校验失败消息，不是 FATAL；
-- **异常退出被当作崩溃处理**。`src/backend/postmaster/postmaster.c:2509-2517`
+- **异常退出被当作崩溃处理**。`src/backend/postmaster/postmaster.c:process_pm_child_exit`
   写得很清楚：正常退出（0）或 FATAL 退出（1）可以忽略——
   FATAL 常常是 libpqwalreceiver 在主库提升（promotion）时收到停机请求导致的；
   其它退出码按崩溃处理，会触发整个集群的恢复循环。
 
 睡眠间隔是动态的：`MIN_SLOTSYNC_WORKER_NAPTIME_MS`（200 毫秒）到
 `MAX_SLOTSYNC_WORKER_NAPTIME_MS`（30 秒），按槽位活跃度调整
-（`slotsync.c:118-119`）。
+（`slotsync.c:MIN_SLOTSYNC_WORKER_NAPTIME_MS`）。
 
 ## 14 坑点四：额度耗尽的三种不同报错
 
@@ -1350,10 +1350,10 @@ ReplSlotSyncWorkerMain(const void *startup_data, size_t startup_data_len)
 
 | 报错 | 来自 | 计数的是什么 | 修哪个参数 |
 | --- | --- | --- | --- |
-| `no slot available for new autovacuum worker process` | `postmaster.c:3966` | `B_AUTOVAC_WORKER` 池空了 | `autovacuum_worker_slots`（要重启） |
-| `no slot available for new background worker process` | `postmaster.c:4140` | `B_BG_WORKER` 池空了 | `max_worker_processes`（要重启） |
-| `too many background workers` | `bgworker.c:1004` | 静态注册数超了 | `max_worker_processes`（要重启） |
-| `out of logical replication worker slots` | `src/backend/replication/logical/launcher.c:437` | 逻辑复制自己的槽位表满了 | `max_logical_replication_workers`（要重启） |
+| `no slot available for new autovacuum worker process` | `postmaster.c:StartChildProcess` | `B_AUTOVAC_WORKER` 池空了 | `autovacuum_worker_slots`（要重启） |
+| `no slot available for new background worker process` | `postmaster.c:StartBackgroundWorker` | `B_BG_WORKER` 池空了 | `max_worker_processes`（要重启） |
+| `too many background workers` | `bgworker.c:RegisterBackgroundWorker` | 静态注册数超了 | `max_worker_processes`（要重启） |
+| `out of logical replication worker slots` | `src/backend/replication/logical/launcher.c:logicalrep_worker_launch` | 逻辑复制自己的槽位表满了 | `max_logical_replication_workers`（要重启） |
 
 注意 `autovacuum_worker_slots` 与 `autovacuum_max_workers` 是一对容易混的参数：
 前者是**槽位数**（有多少个位置），后者是**同时在跑几个**。
@@ -1394,11 +1394,11 @@ SET log_min_messages = 'debug1';
 ```
 
 postmaster 的 `DEBUG1` 日志会打出 `registering background worker "..."`
-（`bgworker.c:979-980`）和 `starting background worker process "..."`
-（`postmaster.c:4148-4150`）。
+（`bgworker.c:RegisterBackgroundWorker`）和 `starting background worker process "..."`
+（`postmaster.c:StartBackgroundWorker`）。
 
 这两行能直接确认注册与拉起分别发生在哪一步。
-`DEBUG4` 级别还有 `reaping dead processes`（`postmaster.c:2239-2240`）。
+`DEBUG4` 级别还有 `reaping dead processes`（`postmaster.c:process_pm_child_exit`）。
 
 **四、用 gdb 断点看 fork。**
 
@@ -1422,18 +1422,18 @@ gdb -p $(head -1 $PGDATA/postmaster.pid)
 
 | 现象 | 根因 | 定位点 | 处理方向 |
 | --- | --- | --- | --- |
-| 扩展的 worker 不出现，日志只有一条 LOG | 静态注册要求在 `shared_preload_libraries` 里 | `src/backend/postmaster/bgworker.c:966` | 加进 `shared_preload_libraries` 并重启 |
-| 部分 worker 不出现，`too many background workers` | 静态注册数超过 `max_worker_processes` | `src/backend/postmaster/bgworker.c:1000-1011` | 调大 `max_worker_processes`（`PGC_POSTMASTER`，要重启） |
-| `no slot available for new background worker process` | `B_BG_WORKER` 池空 | `src/backend/postmaster/postmaster.c:4140` | 调大 `max_worker_processes`；或减少常驻 worker |
-| `no slot available for new autovacuum worker process` | `B_AUTOVAC_WORKER` 池空 | `src/backend/postmaster/postmaster.c:3966` | 调大 `autovacuum_worker_slots` |
-| `out of logical replication worker slots` | 逻辑复制槽位表满 | `src/backend/replication/logical/launcher.c:437` | 调大 `max_logical_replication_workers`；检查是否有订阅卡住 |
-| 并行查询不并行 | `max_parallel_workers` 太小，或撞上 `max_worker_processes` | `src/backend/postmaster/bgworker.c:1081-1090` | 先会话级 `SET`，再检查池大小 |
+| 扩展的 worker 不出现，日志只有一条 LOG | 静态注册要求在 `shared_preload_libraries` 里 | `src/backend/postmaster/bgworker.c:RegisterBackgroundWorker` | 加进 `shared_preload_libraries` 并重启 |
+| 部分 worker 不出现，`too many background workers` | 静态注册数超过 `max_worker_processes` | 同上 | 调大 `max_worker_processes`（`PGC_POSTMASTER`，要重启） |
+| `no slot available for new background worker process` | `B_BG_WORKER` 池空 | `src/backend/postmaster/postmaster.c:StartBackgroundWorker` | 调大 `max_worker_processes`；或减少常驻 worker |
+| `no slot available for new autovacuum worker process` | `B_AUTOVAC_WORKER` 池空 | `src/backend/postmaster/postmaster.c:StartChildProcess` | 调大 `autovacuum_worker_slots` |
+| `out of logical replication worker slots` | 逻辑复制槽位表满 | `src/backend/replication/logical/launcher.c:logicalrep_worker_launch` | 调大 `max_logical_replication_workers`；检查是否有订阅卡住 |
+| 并行查询不并行 | `max_parallel_workers` 太小，或撞上 `max_worker_processes` | `src/backend/postmaster/bgworker.c:RegisterDynamicBackgroundWorker` | 先会话级 `SET`，再检查池大小 |
 | 表持续膨胀、autovacuum 像是没干活 | 复制槽卡住 `xmin`，死元组不敢清 | `pg_replication_slots.wal_status`、`pg_stat_progress_vacuum` | 排查消费端；必要时丢弃槽 |
-| 主备切换后逻辑订阅丢变更 | 热备没开 `sync_replication_slots` | `src/backend/utils/misc/guc_tables.c:2138` | 热备上打开并 reload |
-| slot sync worker 不启动 | 不在热备 / GUC 关 / `ValidateSlotSyncParams()` 失败 | `src/backend/postmaster/postmaster.c:3353-3356` | 逐条核对五个启动条件 |
-| slot sync worker 异常退出触发集群恢复 | 退出码既非 0 也非 1，按崩溃处理 | `src/backend/postmaster/postmaster.c:2509-2517` | 查崩溃前的日志；先看是否主库提升导致 |
-| 停机卡住不动 | 子进程不响应 SIGTERM | `src/backend/postmaster/postmaster.c:1755-1767` | 5 秒后自动 SIGKILL；查是哪个进程 |
-| wal sender 没起来 | `max_wal_senders` 是 `PGC_POSTMASTER`，改了没重启 | `src/backend/utils/misc/guc_tables.c:3072` | 重启 |
+| 主备切换后逻辑订阅丢变更 | 热备没开 `sync_replication_slots` | `src/backend/utils/misc/guc_tables.c:ConfigureNamesBool` | 热备上打开并 reload |
+| slot sync worker 不启动 | 不在热备 / GUC 关 / `ValidateSlotSyncParams()` 失败 | `src/backend/postmaster/postmaster.c:LaunchMissingBackgroundProcesses` | 逐条核对五个启动条件 |
+| slot sync worker 异常退出触发集群恢复 | 退出码既非 0 也非 1，按崩溃处理 | `src/backend/postmaster/postmaster.c:process_pm_child_exit` | 查崩溃前的日志；先看是否主库提升导致 |
+| 停机卡住不动 | 子进程不响应 SIGTERM | `src/backend/postmaster/postmaster.c:ServerLoop` | 5 秒后自动 SIGKILL；查是哪个进程 |
+| wal sender 没起来 | `max_wal_senders` 是 `PGC_POSTMASTER`，改了没重启 | `src/backend/utils/misc/guc_tables.c:ConfigureNamesInt` | 重启 |
 | 找不到 `src/backend/postmaster/postmaster.h` | PG 18 头文件搬到了 `src/include/` | `src/include/postmaster/postmaster.h` | 按新路径找 |
 
 ## 17 常见误区
@@ -1441,7 +1441,7 @@ gdb -p $(head -1 $PGDATA/postmaster.pid)
 1. **「postmaster fork 了所有后台进程」**——不成立。autovacuum worker、
    并行查询 worker、逻辑复制 apply worker 都是上游进程申请、postmaster 代 fork。
 2. **「wal sender 是 postmaster 直接起的」**——不成立。它先以 `B_BACKEND` 身份起，
-   认证后才改标签（`src/backend/tcop/backend_startup.c:894-897`）。
+   认证后才改标签（`src/backend/tcop/backend_startup.c:ProcessStartupPacket`）。
 3. **「`max_worker_processes` 就是并行 worker 数」**——不成立。
    它管的是 bgworker 槽位总数，并行度另由 `max_parallel_workers` 管。
 4. **「改了 GUC 不生效」通常不是 bug，而是上下文不对**——
@@ -1452,11 +1452,11 @@ gdb -p $(head -1 $PGDATA/postmaster.pid)
 6. **「子进程崩了只是少一个进程」**——不成立。辅助进程崩溃会让 postmaster
    认为共享内存可能损坏，转入崩溃恢复循环。
 7. **「辅助进程是普通 backend 的一种」**——不是。辅助进程有 PGPROC 但不连数据库、
-   不跑事务、绕开系统表（`src/backend/postmaster/auxprocess.c:54`）。
+   不跑事务、绕开系统表（`src/backend/postmaster/auxprocess.c:AuxiliaryProcessMainCommon`）。
 8. **「`bgw_restart_time` 是超时时间」**——不是。它是崩溃后**隔多久重启**，
    `BGW_NEVER_RESTART`（-1）表示永不重启。
 9. **「postmaster 会主动给 walsender 发 SIGTERM 收尾」**——它在停机序列里排得比较靠后，
-   目的是把停机检查点之后的 WAL 也送出去（`src/backend/replication/walsender.c:307-313`）。
+   目的是把停机检查点之后的 WAL 也送出去（`src/backend/replication/walsender.c:InitWalSender`）。
 10. **「syslogger 是普通辅助进程」**——它不进共享内存、没有 PGPROC，
     `child_process_kinds[]` 里它的 `shmem_attach` 是 `false`。
 
@@ -1479,67 +1479,67 @@ gdb -p $(head -1 $PGDATA/postmaster.pid)
 - **在扩展代码里用 `RegisterBackgroundWorker()` 而不加
   `BGWORKER_BACKEND_DATABASE_CONNECTION`，却在运行期调
   `BackgroundWorkerInitializeConnection()`**——运行期 FATAL
-  （`src/backend/postmaster/bgworker.c:866-869`）。
+  （`src/backend/postmaster/bgworker.c:BackgroundWorkerInitializeConnection`）。
 
 ## 19 源码引用索引
 
 | 主题 | 文件:行号 | 说明 |
 | --- | --- | --- |
-| 进程类型枚举 | `src/include/miscadmin.h:337-375` | `BackendType`，17 种有效类型 |
-| 类型谓词宏 | `src/include/miscadmin.h:381-394` | `Am*Process()` 系列 |
-| 子进程分派表 | `src/backend/postmaster/launch_backend.c:179-208` | `child_process_kinds[]` |
-| fork 主干 | `src/backend/postmaster/launch_backend.c:228-295` | `postmaster_child_launch()` |
-| fork 本体 | `src/backend/postmaster/fork_process.c:32-126` | 信号阻塞、`PG_OOM_ADJUST_FILE`、随机数初始化 |
-| 子进程脱钩 | `src/backend/utils/init/miscinit.c:96-158` | `InitPostmasterChild()`、`setsid()`、SIGQUIT |
-| 辅助进程引导 | `src/backend/postmaster/auxprocess.c:38-88` | `AuxiliaryProcessMainCommon()` |
-| 槽位池 | `src/backend/postmaster/pmchild.c:46-119` | `PMChildPool` 与 `InitPostmasterChildSlots()` |
-| `PMChild` 结构 | `src/include/postmaster/postmaster.h:40-48` | pid / child_slot / bkend_type |
-| walsender 改标签的说明 | `src/include/postmaster/postmaster.h:19-39` | 为什么 wal sender 先占 backend 池 |
-| 状态机枚举 | `src/backend/postmaster/postmaster.c:335-352` | `PMState` |
-| postmaster 信号安装 | `src/backend/postmaster/postmaster.c:547-558` | SIGHUP/INT/QUIT/TERM/USR1/USR2/CHLD |
-| `SIGCHLD` 处理 | `src/backend/postmaster/postmaster.c:2221-2226` | `handle_pm_child_exit_signal()` |
-| 回收与分派 | `src/backend/postmaster/postmaster.c:2232-2556` | `process_pm_child_exit()` |
-| 崩溃判定 | `src/backend/postmaster/postmaster.c:2564` 起 | `CleanupBackend()` |
-| 停机主线 | `src/backend/postmaster/postmaster.c:2878` 起 | `PostmasterStateMachine()` |
-| SIGTERM 广播 + SIGINT 停机检查点 | `src/backend/postmaster/postmaster.c:2985-3035` | 状态机第一步与第二步 |
-| 归档 / io worker / checkpointer 收尾 | `src/backend/postmaster/postmaster.c:3067-3102` | 状态机第四、五步 |
-| SIGKILL 兜底 | `src/backend/postmaster/postmaster.c:1755-1767` | `SIGKILL_CHILDREN_AFTER_SECS = 5` |
-| 缺进程补拉 | `src/backend/postmaster/postmaster.c:3279-3393` | `LaunchMissingBackgroundProcesses()` |
-| 拉起入口 | `src/backend/postmaster/postmaster.c:3954-3995` | `StartChildProcess()` |
-| autovacuum worker 补拉 | `src/backend/postmaster/postmaster.c:3792-3797` | `PMSIGNAL_START_AUTOVAC_WORKER` |
-| bgworker 拉起 | `src/backend/postmaster/postmaster.c:4117-4172` | `StartBackgroundWorker()` |
-| bgworker 入口 | `src/backend/postmaster/bgworker.c:718-847` | `BackgroundWorkerMain()` |
-| worker 连数据库 | `src/backend/postmaster/bgworker.c:852-881` | `BackgroundWorkerInitializeConnection()` |
-| 静态注册限制 | `src/backend/postmaster/bgworker.c:945-969` | 必须 `shared_preload_libraries` |
-| 静态注册额度 | `src/backend/postmaster/bgworker.c:1000-1011` | `too many background workers` |
-| 动态注册与并行上限 | `src/backend/postmaster/bgworker.c:1045-1125` | `RegisterDynamicBackgroundWorker()` |
-| `BackgroundWorker` 结构与标志 | `src/include/postmaster/bgworker.h:78-101` | 启动时机、flags、restart 时间 |
-| 并行 worker 配置 | `src/backend/access/transam/parallel.c:600-613` | `BGWORKER_CLASS_PARALLEL` 的用法 |
-| 逻辑复制 launcher 注册 | `src/backend/replication/logical/launcher.c:939-956` | `ApplyLauncherRegister()` |
-| 逻辑复制 worker 注册 | `src/backend/replication/logical/launcher.c:469-513` | apply / tablesync / 并行 apply |
-| slot sync worker | `src/backend/replication/logical/slotsync.c:1457-1477` | `ReplSlotSyncWorkerMain()` |
-| autovacuum 的两级结构 | `src/backend/postmaster/autovacuum.c:15-36` | launcher 不自己 fork 的理由 |
-| walsender 声明 | `src/backend/replication/walsender.c:296-315` | `InitWalSender()` |
-| 共享内存信号枚举 | `src/include/storage/pmsignal.h:33-45` | `PMSIGNAL_*` |
-| 关键 GUC | `src/backend/utils/misc/guc_tables.c:3350`、`:3362`、`:3647`、`:3607`、`:3327`、`:2138` | 额度与开关类参数 |
+| 进程类型枚举 | `src/include/miscadmin.h:BackendType` | `BackendType`，17 种有效类型 |
+| 类型谓词宏 | `src/include/miscadmin.h:AmRegularBackendProcess` | `Am*Process()` 系列 |
+| 子进程分派表 | `src/backend/postmaster/launch_backend.c:child_process_kinds` | `child_process_kinds[]` |
+| fork 主干 | `src/backend/postmaster/launch_backend.c:postmaster_child_launch` | `postmaster_child_launch()` |
+| fork 本体 | `src/backend/postmaster/fork_process.c:fork_process` | 信号阻塞、`PG_OOM_ADJUST_FILE`、随机数初始化 |
+| 子进程脱钩 | `src/backend/utils/init/miscinit.c:InitPostmasterChild` | `InitPostmasterChild()`、`setsid()`、SIGQUIT |
+| 辅助进程引导 | `src/backend/postmaster/auxprocess.c:AuxiliaryProcessMainCommon` | `AuxiliaryProcessMainCommon()` |
+| 槽位池 | `src/backend/postmaster/pmchild.c:PMChildPool` | `PMChildPool` 与 `InitPostmasterChildSlots()` |
+| `PMChild` 结构 | `src/include/postmaster/postmaster.h:pid` | pid / child_slot / bkend_type |
+| walsender 改标签的说明 | `src/include/postmaster/postmaster.h` | 为什么 wal sender 先占 backend 池 |
+| 状态机枚举 | `src/backend/postmaster/postmaster.c:PM_INIT` | `PMState` |
+| postmaster 信号安装 | `src/backend/postmaster/postmaster.c:PostmasterMain` | SIGHUP/INT/QUIT/TERM/USR1/USR2/CHLD |
+| `SIGCHLD` 处理 | `src/backend/postmaster/postmaster.c:handle_pm_child_exit_signal` | `handle_pm_child_exit_signal()` |
+| 回收与分派 | `src/backend/postmaster/postmaster.c:process_pm_child_exit` | `process_pm_child_exit()` |
+| 崩溃判定 | `src/backend/postmaster/postmaster.c:CleanupBackend` 起 | `CleanupBackend()` |
+| 停机主线 | `src/backend/postmaster/postmaster.c:PostmasterStateMachine` 起 | `PostmasterStateMachine()` |
+| SIGTERM 广播 + SIGINT 停机检查点 | 同上 | 状态机第一步与第二步 |
+| 归档 / io worker / checkpointer 收尾 | 同上 | 状态机第四、五步 |
+| SIGKILL 兜底 | `src/backend/postmaster/postmaster.c:ServerLoop` | `SIGKILL_CHILDREN_AFTER_SECS = 5` |
+| 缺进程补拉 | `src/backend/postmaster/postmaster.c:LaunchMissingBackgroundProcesses` | `LaunchMissingBackgroundProcesses()` |
+| 拉起入口 | `src/backend/postmaster/postmaster.c:StartChildProcess` | `StartChildProcess()` |
+| autovacuum worker 补拉 | `src/backend/postmaster/postmaster.c:process_pm_pmsignal` | `PMSIGNAL_START_AUTOVAC_WORKER` |
+| bgworker 拉起 | `src/backend/postmaster/postmaster.c:StartBackgroundWorker` | `StartBackgroundWorker()` |
+| bgworker 入口 | `src/backend/postmaster/bgworker.c:BackgroundWorkerMain` | `BackgroundWorkerMain()` |
+| worker 连数据库 | `src/backend/postmaster/bgworker.c:BackgroundWorkerInitializeConnection` | `BackgroundWorkerInitializeConnection()` |
+| 静态注册限制 | `src/backend/postmaster/bgworker.c:RegisterBackgroundWorker` | 必须 `shared_preload_libraries` |
+| 静态注册额度 | 同上 | `too many background workers` |
+| 动态注册与并行上限 | `src/backend/postmaster/bgworker.c:RegisterDynamicBackgroundWorker` | `RegisterDynamicBackgroundWorker()` |
+| `BackgroundWorker` 结构与标志 | `src/include/postmaster/bgworker.h:BGW_DEFAULT_RESTART_INTERVAL` | 启动时机、flags、restart 时间 |
+| 并行 worker 配置 | `src/backend/access/transam/parallel.c:LaunchParallelWorkers` | `BGWORKER_CLASS_PARALLEL` 的用法 |
+| 逻辑复制 launcher 注册 | `src/backend/replication/logical/launcher.c:ApplyLauncherRegister` | `ApplyLauncherRegister()` |
+| 逻辑复制 worker 注册 | `src/backend/replication/logical/launcher.c:logicalrep_worker_launch` | apply / tablesync / 并行 apply |
+| slot sync worker | `src/backend/replication/logical/slotsync.c:ReplSlotSyncWorkerMain` | `ReplSlotSyncWorkerMain()` |
+| autovacuum 的两级结构 | `src/backend/postmaster/autovacuum.c` | launcher 不自己 fork 的理由 |
+| walsender 声明 | `src/backend/replication/walsender.c:InitWalSender` | `InitWalSender()` |
+| 共享内存信号枚举 | `src/include/storage/pmsignal.h:PMSIGNAL_RECOVERY_STARTED` | `PMSIGNAL_*` |
+| 关键 GUC | `src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`、`src/backend/utils/misc/guc_tables.c:ConfigureNamesBool` | 额度与开关类参数 |
 
 ## 20 核心机制总结
 
 | 问题 | 答案 | 源码落点 |
 | --- | --- | --- |
-| postmaster fork 了哪些进程 | 直接 fork：startup、checkpointer、bgwriter、walwriter、archiver、walreceiver、wal_summarizer、io_worker、syslogger、autovacuum launcher、slot sync worker、bgworker | `postmaster.c:3283-3392`、`launch_backend.c:179-208` |
-| 谁不是 postmaster 直接 fork | autovacuum worker（launcher 申请）、并行 worker 与逻辑复制 worker（动态注册）、wal sender（先以 backend 身份起） | `postmaster.c:3792-3797`、`bgworker.c:1045-1125`、`backend_startup.c:894-897` |
-| 进程类型怎么分派 | `child_process_kinds[]` 把 `BackendType` 映射到入口函数 | `launch_backend.c:179-208` |
-| fork 的骨架 | `StartChildProcess()` → `postmaster_child_launch()` → `fork_process()` → `main_fn` | `postmaster.c:3954`、`launch_backend.c:228`、`fork_process.c:32` |
-| fork 时的信号处理 | 全程阻塞，子进程装好 handler 再放开；SIGQUIT 单独摘出 | `fork_process.c:59-66`、`miscinit.c:145-155` |
-| 辅助进程与普通 backend 的差别 | 有 PGPROC，不连数据库，不跑事务，绕开系统表 | `auxprocess.c:38-88` |
-| 进程记账在哪 | `PMChild` + 按类型切开的 `pmchild_pools[]` | `pmchild.c:46-119` |
-| 孩子死了谁收 | `SIGCHLD` → `handle_pm_child_exit_signal()` → `process_pm_child_exit()` → `waitpid` 循环 → `CleanupBackend()` | `postmaster.c:2221`、`:2232` |
-| 停机顺序 | SIGTERM 业务 → SIGINT 停机检查点 → 等归档 → SIGUSR2 io worker → SIGUSR2 checkpointer | `postmaster.c:2985-3102` |
-| 停不下来怎么办 | 5 秒后 SIGKILL（或 `send_abort_for_kill` 时 SIGABRT） | `postmaster.c:369`、`:1755-1767` |
-| 扩展怎么加常驻进程 | `RegisterBackgroundWorker()`（静态，须 `shared_preload_libraries`）或 `RegisterDynamicBackgroundWorker()`（运行时） | `bgworker.c:939`、`:1045` |
-| worker 怎么连数据库 | `BackgroundWorkerInitializeConnection()`，且注册时必须带 `BGWORKER_BACKEND_DATABASE_CONNECTION` | `bgworker.c:852-881` |
-| 额度怎么算 | `max_worker_processes` 管槽位总数，`max_parallel_workers` 管同时在跑的并行 worker 数 | `guc_tables.c:3350`、`:3647`、`bgworker.c:1081-1090` |
+| postmaster fork 了哪些进程 | 直接 fork：startup、checkpointer、bgwriter、walwriter、archiver、walreceiver、wal_summarizer、io_worker、syslogger、autovacuum launcher、slot sync worker、bgworker | `postmaster.c:LaunchMissingBackgroundProcesses`、`launch_backend.c:child_process_kinds` |
+| 谁不是 postmaster 直接 fork | autovacuum worker（launcher 申请）、并行 worker 与逻辑复制 worker（动态注册）、wal sender（先以 backend 身份起） | `postmaster.c:process_pm_pmsignal`、`bgworker.c:RegisterDynamicBackgroundWorker`、`backend_startup.c:ProcessStartupPacket` |
+| 进程类型怎么分派 | `child_process_kinds[]` 把 `BackendType` 映射到入口函数 | `child_process_kinds` |
+| fork 的骨架 | `StartChildProcess()` → `postmaster_child_launch()` → `fork_process()` → `main_fn` | `postmaster.c:StartChildProcess`、`launch_backend.c:postmaster_child_launch`、`fork_process.c:fork_process` |
+| fork 时的信号处理 | 全程阻塞，子进程装好 handler 再放开；SIGQUIT 单独摘出 | `fork_process`、`miscinit.c:InitPostmasterChild` |
+| 辅助进程与普通 backend 的差别 | 有 PGPROC，不连数据库，不跑事务，绕开系统表 | `auxprocess.c:AuxiliaryProcessMainCommon` |
+| 进程记账在哪 | `PMChild` + 按类型切开的 `pmchild_pools[]` | `pmchild.c:PMChildPool` |
+| 孩子死了谁收 | `SIGCHLD` → `handle_pm_child_exit_signal()` → `process_pm_child_exit()` → `waitpid` 循环 → `CleanupBackend()` | `postmaster.c:handle_pm_child_exit_signal`、`postmaster.c:process_pm_child_exit` |
+| 停机顺序 | SIGTERM 业务 → SIGINT 停机检查点 → 等归档 → SIGUSR2 io worker → SIGUSR2 checkpointer | `postmaster.c:PostmasterStateMachine` |
+| 停不下来怎么办 | 5 秒后 SIGKILL（或 `send_abort_for_kill` 时 SIGABRT） | `postmaster.c:SIGKILL_CHILDREN_AFTER_SECS`、`postmaster.c:ServerLoop` |
+| 扩展怎么加常驻进程 | `RegisterBackgroundWorker()`（静态，须 `shared_preload_libraries`）或 `RegisterDynamicBackgroundWorker()`（运行时） | `bgworker.c:RegisterBackgroundWorker`、`RegisterDynamicBackgroundWorker` |
+| worker 怎么连数据库 | `BackgroundWorkerInitializeConnection()`，且注册时必须带 `BGWORKER_BACKEND_DATABASE_CONNECTION` | `bgworker.c:BackgroundWorkerInitializeConnection` |
+| 额度怎么算 | `max_worker_processes` 管槽位总数，`max_parallel_workers` 管同时在跑的并行 worker 数 | `guc_tables.c:ConfigureNamesInt`、`RegisterDynamicBackgroundWorker` |
 
 ## 21 同系列前后文
 

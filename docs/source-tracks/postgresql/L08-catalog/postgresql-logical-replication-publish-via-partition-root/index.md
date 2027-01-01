@@ -17,12 +17,12 @@ description: "主要源码路径： - ~/cwork/postgresql/src/include/catalog/pg_
 而没翻这个开关的订阅，每加一个 leaf 都要在两端各补一条 DDL。同一个布尔位，两种相反的运维形态——要回答的问题只有一个：它改写了 wire 上的什么，让下游的每一步都跟着变？
 
 主要源码路径：
-- `~/cwork/postgresql/src/include/catalog/pg_publication.h`
-- `~/cwork/postgresql/src/backend/catalog/pg_publication.c`
-- `~/cwork/postgresql/src/backend/commands/publicationcmds.c`
-- `~/cwork/postgresql/src/backend/replication/pgoutput/pgoutput.c`
-- `~/cwork/postgresql/src/backend/replication/logical/worker.c`
-- `~/cwork/postgresql/src/backend/replication/logical/relation.c`
+- `src/include/catalog/pg_publication.h`
+- `src/backend/catalog/pg_publication.c`
+- `src/backend/commands/publicationcmds.c`
+- `src/backend/replication/pgoutput/pgoutput.c`
+- `src/backend/replication/logical/worker.c`
+- `src/backend/replication/logical/relation.c`
 - `~/cwork/babelfish_extensions/contrib/babelfishpg_tsql/src/pltsql_partition.c`
 
 ---
@@ -39,7 +39,7 @@ description: "主要源码路径： - ~/cwork/postgresql/src/include/catalog/pg_
 
 ### 2.1 `pg_publication` 系统表
 
-`src/include/catalog/pg_publication.h:29`（catalog 结构定义），`pubviaroot` 那一列在 `src/include/catalog/pg_publication.h:56`：
+`CATALOG()`（catalog 结构定义），`pubviaroot` 那一列在 `src/include/catalog/pg_publication.h:CATALOG`：
 
 ```c
 // src/include/catalog/pg_publication.h:29-63
@@ -96,7 +96,7 @@ CREATE PUBLICATION pub_orders
 ALTER PUBLICATION pub_orders SET (publish_via_partition_root = true);
 ```
 
-源码 `src/backend/commands/publicationcmds.c:158`：
+源码 `src/backend/commands/publicationcmds.c:parse_publication_options`：
 
 ```c
 // src/backend/commands/publicationcmds.c:158-164
@@ -113,7 +113,7 @@ ALTER PUBLICATION pub_orders SET (publish_via_partition_root = true);
 
 ### 2.3 关联枚举：`PublicationPartOpt`
 
-`src/include/catalog/pg_publication.h:157`：
+`src/include/catalog/pg_publication.h:PublicationPartOpt`：
 
 ```c
 // src/include/catalog/pg_publication.h:157-162
@@ -135,7 +135,7 @@ typedef enum PublicationPartOpt
 
 ### 2.4 `GetPublicationRelations` 内的转换
 
-`src/backend/catalog/pg_publication.c:1179`（`pg_get_publication_tables()` 里把 publication 展开成成员表清单的那段）：
+`src/backend/catalog/pg_publication.c:pg_get_publication_tables`（`pg_get_publication_tables()` 里把 publication 展开成成员表清单的那段）：
 
 ```c
 // src/backend/catalog/pg_publication.c:1179-1195
@@ -158,11 +158,11 @@ typedef enum PublicationPartOpt
 			}
 ```
 
-被调用的三个函数分别是 `GetAllTablesPublicationRelations`（`src/backend/catalog/pg_publication.c:868`）、
+被调用的三个函数分别是 `GetAllTablesPublicationRelations`（`src/backend/catalog/pg_publication.c:GetAllTablesPublicationRelations`）、
 
-`GetPublicationRelations`（`src/backend/catalog/pg_publication.c:784`）、`GetAllSchemaPublicationRelations`（`src/backend/catalog/pg_publication.c:1050`）。
+`GetPublicationRelations`（`src/backend/catalog/pg_publication.c:GetPublicationRelations`）、`GetAllSchemaPublicationRelations`（`src/backend/catalog/pg_publication.c:GetAllSchemaPublicationRelations`）。
 
-`GetPubPartitionOptionRelations`（`src/backend/catalog/pg_publication.c:311`）内部：
+`GetPubPartitionOptionRelations`（`src/backend/catalog/pg_publication.c:GetPubPartitionOptionRelations`）内部：
 
 ```c
 // src/backend/catalog/pg_publication.c:314-338
@@ -201,11 +201,11 @@ typedef enum PublicationPartOpt
 
 ### 3.1 入口：`get_rel_sync_entry`
 
-`src/backend/replication/pgoutput/pgoutput.c:2055` 是入口。每当 publisher 的 `pgoutput_change` 收到一条 change，都会调到（调用点 `src/backend/replication/pgoutput/pgoutput.c:1508`）。
+`src/backend/replication/pgoutput/pgoutput.c:get_rel_sync_entry` 是入口。每当 publisher 的 `pgoutput_change` 收到一条 change，都会调到（调用点 `src/backend/replication/pgoutput/pgoutput.c:pgoutput_change`）。
 
 函数体里和 `pubviaroot` 相关的三段：
 
-**（a）`FOR ALL TABLES` 分支**（`src/backend/replication/pgoutput/pgoutput.c:2207`）：
+**（a）`FOR ALL TABLES` 分支**（`src/backend/replication/pgoutput/pgoutput.c:get_rel_sync_entry`）：
 
 ```c
 // src/backend/replication/pgoutput/pgoutput.c:2207-2217
@@ -222,7 +222,7 @@ typedef enum PublicationPartOpt
 			}
 ```
 
-**（b）祖先判定**（`src/backend/replication/pgoutput/pgoutput.c:2235`）：
+**（b）祖先判定**（`src/backend/replication/pgoutput/pgoutput.c:get_rel_sync_entry`）：
 
 ```c
 // src/backend/replication/pgoutput/pgoutput.c:2229-2254
@@ -254,7 +254,7 @@ typedef enum PublicationPartOpt
 			}
 ```
 
-**（c）最终赋值**（`src/backend/replication/pgoutput/pgoutput.c:2264`）：
+**（c）最终赋值**（`src/backend/replication/pgoutput/pgoutput.c:get_rel_sync_entry`）：
 
 ```c
 // src/backend/replication/pgoutput/pgoutput.c:2264-2306
@@ -307,7 +307,7 @@ typedef enum PublicationPartOpt
 
 #### 决策点 1：是否要 publish
 
-`src/backend/replication/pgoutput/pgoutput.c:2264`：
+`src/backend/replication/pgoutput/pgoutput.c:get_rel_sync_entry`：
 
 ```c
 if (publish &&
@@ -324,7 +324,7 @@ if (publish &&
 
 #### 决策点 2：以哪个 relid 上报
 
-`src/backend/replication/pgoutput/pgoutput.c:2306`：
+`src/backend/replication/pgoutput/pgoutput.c:get_rel_sync_entry`：
 
 ```c
 entry->publish_as_relid = publish_as_relid;
@@ -338,7 +338,7 @@ entry->publish_as_relid = publish_as_relid;
 
 #### 决策点 3：祖先选择去重
 
-`src/backend/replication/pgoutput/pgoutput.c:2279`：
+`src/backend/replication/pgoutput/pgoutput.c:get_rel_sync_entry`：
 
 ```c
 if (publish_ancestor_level > ancestor_level)
@@ -376,7 +376,7 @@ flowchart TB
 
 ### 3.2 用 `publish_as_relid` 发出 change
 
-`pgoutput_change`（`src/backend/replication/pgoutput/pgoutput.c:1482`）：
+`pgoutput_change`（`src/backend/replication/pgoutput/pgoutput.c:pgoutput_change`）：
 
 ```c
 relentry = get_rel_sync_entry(data, relation);   /* 拿到 publish_as_relid */
@@ -398,7 +398,7 @@ logicalrep_write_insert(out, rel);
 
 ### 3.3 schema 消息：`LOGICAL_REP_MSG_RELATION`
 
-`maybe_send_schema`（`src/backend/replication/pgoutput/pgoutput.c:725`）也会用 `publish_as_relid` 作为 schema 消息的 `relid` 字段——祖先的 schema 先发（`src/backend/replication/pgoutput/pgoutput.c:776`），再发 relation 自己的。
+`maybe_send_schema` 也会用 `publish_as_relid` 作为 schema 消息的 `relid` 字段——祖先的 schema 先发（`src/backend/replication/pgoutput/pgoutput.c:maybe_send_schema`），再发 relation 自己的。
 
 所以 subscriber 端收到的 schema 是"publisher 端以哪个 OID 上报"的那张表的 schema。
 
@@ -408,7 +408,7 @@ logicalrep_write_insert(out, rel);
 
 ### 4.1 `logicalrep_rel_open` 用 `remoteid` 找本地的 rel
 
-`src/backend/replication/logical/relation.c:349`：
+`src/backend/replication/logical/relation.c:logicalrep_rel_open`：
 
 ```c
 // src/backend/replication/logical/relation.c:414-428
@@ -429,7 +429,7 @@ logicalrep_write_insert(out, rel);
 								   remoterel->nspname, remoterel->relname);
 ```
 
-缓存查找在 `src/backend/replication/logical/relation.c:359`（`hash_search(LogicalRepRelMap, &remoteid, ...)`），`localrel` 的打开在 `src/backend/replication/logical/relation.c:380`。
+缓存查找在 `logicalrep_rel_open()`（`hash_search(LogicalRepRelMap, &remoteid, ...)`），`localrel` 的打开在 `src/backend/replication/logical/relation.c:logicalrep_rel_open`。
 
 - `remoteid` = publisher 发出来的 `relid`（可能是 leaf 或 root）。
 - `relid` = 在 **subscriber 本地 catalog** 用 `remoteid` lookup 出来的 OID。
@@ -437,7 +437,7 @@ logicalrep_write_insert(out, rel);
 
 ### 4.2 `apply_handle_insert` 的关键分支
 
-`src/backend/replication/logical/worker.c:2405`（分支本体在 `src/backend/replication/logical/worker.c:2465`）：
+`apply_handle_insert()`（分支本体在 `src/backend/replication/logical/worker.c:apply_handle_insert`）：
 
 ```c
 // src/backend/replication/logical/worker.c:2464-2475
@@ -493,7 +493,7 @@ sequenceDiagram
 
 ### 4.3 `apply_handle_tuple_routing` 内部
 
-`src/backend/replication/logical/worker.c:3004`：
+`src/backend/replication/logical/worker.c:apply_handle_tuple_routing`：
 
 ```c
 // src/backend/replication/logical/worker.c:3036-3071
@@ -535,7 +535,7 @@ sequenceDiagram
 	}
 ```
 
-> PG 18 的 leaf 二次校验走的是 `CheckSubscriptionTargetRel(RelationGetRelid(partrel), ...)`（`src/backend/replication/logical/worker.c:3048`），它内部转调 `CheckSubscriptionRelkind`（`src/backend/executor/execReplication.c:953`）——PG 17 及以前是直接调 `CheckSubscriptionRelkind(partrel->rd_rel->relkind, ...)`。
+> PG 18 的 leaf 二次校验走的是 `CheckSubscriptionTargetRel(RelationGetRelid(partrel), ...)`（`src/backend/replication/logical/worker.c:apply_handle_tuple_routing`），它内部转调 `CheckSubscriptionRelkind`（`src/backend/executor/execReplication.c:CheckSubscriptionRelkind`）——PG 17 及以前是直接调 `CheckSubscriptionRelkind(partrel->rd_rel->relkind, ...)`。
 
 这条路径**完全不依赖** publisher 端 leaf 的 OID——只依赖 subscriber 端本地 partition tree 的拓扑。
 
@@ -588,7 +588,7 @@ ALTER PUBLICATION pub_orders ADD TABLE orders_p1;  /* 这一行会被去重 */
 ALTER PUBLICATION pub_orders SET (publish_via_partition_root = true);
 ```
 
-`pgoutput.c` 的祖先去重逻辑（`src/backend/replication/pgoutput/pgoutput.c:2287`）：
+`pgoutput.c` 的祖先去重逻辑（`src/backend/replication/pgoutput/pgoutput.c:get_rel_sync_entry`）：
 
 ```c
 // src/backend/replication/pgoutput/pgoutput.c:2287-2294
@@ -678,7 +678,7 @@ publisher 上 `CREATE TABLE orders_p3 PARTITION OF orders ...` 之后，subscrib
 
 也就是说，如果你给 `orders_p3` 设了 row filter `WHERE amount > 100`，**实际生效的是发布到 `orders` 父表的同一 row filter**——而不是直接挂在 `orders_p3` 上。
 
-`src/backend/commands/publicationcmds.c:293` 注释：
+`src/backend/commands/publicationcmds.c:pub_rf_contains_invalid_column` 注释：
 
 ```c
 	/*
@@ -906,15 +906,15 @@ SELECT srrelid::regclass AS tbl, srsubstate, srsublsn
 当前 `pubviaroot` 是 publication 级。要 per-table：
 
 1. `src/include/catalog/pg_publication.h`：`pg_publication_rel` 加 `pubviaroot_per_table` 列。
-2. `src/backend/catalog/pg_publication.c:784`：`GetPublicationRelations` 接受 `relid` 参数，按 relid 决定 root / leaf。
-3. `src/backend/replication/pgoutput/pgoutput.c:2055`：`get_rel_sync_entry` 改成查 `pg_publication_rel` 而不是 `pg_publication`。
+2. `src/backend/catalog/pg_publication.c:GetPublicationRelations`：`GetPublicationRelations` 接受 `relid` 参数，按 relid 决定 root / leaf。
+3. `src/backend/replication/pgoutput/pgoutput.c:get_rel_sync_entry`：`get_rel_sync_entry` 改成查 `pg_publication_rel` 而不是 `pg_publication`。
 4. catalog bump：触发 `pg_upgrade` 兼容代码。
 
 ### 12.2 想让 `pubviaroot` 支持更细的"祖先层选择"
 
 比如"以中间层 partition 节点为 relid"：
 
-1. `GetTopMostAncestorInPublication`（`src/backend/catalog/pg_publication.c:355`）接受 `max_level` 参数。
+1. `GetTopMostAncestorInPublication`（`src/backend/catalog/pg_publication.c:GetTopMostAncestorInPublication`）接受 `max_level` 参数。
 2. `src/backend/replication/pgoutput/pgoutput.c` 提供 GUC `publish_via_partition_root_max_level`（`pub` 级）。
 3. subscriber 端 apply worker 要支持"对应中间层"的 routing——这会复杂很多。
 
@@ -924,8 +924,8 @@ SELECT srrelid::regclass AS tbl, srsubstate, srsublsn
 
 涉及：
 
-- `pl_exec-2.c:4350` `exec_stmt_partition_function` 后面加一个 hook 检查"该 publication 是否包含 partition table"。
-- `pl_exec-2.c:4645` `exec_stmt_partition_scheme` 同步触发。
+- `pl_exec-2.c` `exec_stmt_partition_function` 后面加一个 hook 检查"该 publication 是否包含 partition table"。
+- `pl_exec-2.c` `exec_stmt_partition_scheme` 同步触发。
 
 这是 Babelfish 路线图上的工作，目前没实现。
 
@@ -937,18 +937,18 @@ SELECT srrelid::regclass AS tbl, srsubstate, srsublsn
 
 | 模块 | 影响 |
 | --- | --- |
-| `pg_publication` catalog | `pubviaroot` 列存哪（`src/include/catalog/pg_publication.h:56`） |
-| `src/backend/catalog/pg_publication.c:784` | `GetPublicationRelations` 用 `PublicationPartOpt` 决定返 root / leaf |
-| `src/backend/commands/publicationcmds.c:158` | `CREATE/ALTER PUBLICATION` 语法解析 |
-| `src/backend/replication/pgoutput/pgoutput.c:2055` | `get_rel_sync_entry` 决定 `publish_as_relid` |
-| `src/backend/replication/pgoutput/pgoutput.c:1482` | `pgoutput_change` 用 `publish_as_relid` 发 change |
-| `src/backend/replication/logical/worker.c:2405` | `apply_handle_insert` 按 `localrel->relkind` 分支 |
-| `src/backend/replication/logical/worker.c:3004` | `apply_handle_tuple_routing` 决定是否走 routing |
-| `src/backend/executor/execPartition.c:265` | `ExecFindPartition` 真正找 leaf |
-| `src/backend/replication/logical/relation.c:437` | `LogicalRepRelMap` 的 `attrmap` 在 root 模式下的翻译 |
-| `src/backend/executor/execReplication.c:953` | `CheckSubscriptionRelkind` 二次校验 |
-| `src/backend/utils/cache/partcache.c:78` | `RelationBuildPartitionKey` 提供 routing 用的 key |
-| `src/backend/partitioning/partbounds.c:3695` | `partition_range_datum_bsearch` 真正算 partidx |
+| `pg_publication` catalog | `pubviaroot` 列存哪（`src/include/catalog/pg_publication.h:CATALOG`） |
+| `src/backend/catalog/pg_publication.c:GetPublicationRelations` | `GetPublicationRelations` 用 `PublicationPartOpt` 决定返 root / leaf |
+| `src/backend/commands/publicationcmds.c:parse_publication_options` | `CREATE/ALTER PUBLICATION` 语法解析 |
+| `src/backend/replication/pgoutput/pgoutput.c:get_rel_sync_entry` | `get_rel_sync_entry` 决定 `publish_as_relid` |
+| `src/backend/replication/pgoutput/pgoutput.c:pgoutput_change` | `pgoutput_change` 用 `publish_as_relid` 发 change |
+| `src/backend/replication/logical/worker.c:apply_handle_insert` | `apply_handle_insert` 按 `localrel->relkind` 分支 |
+| `src/backend/replication/logical/worker.c:apply_handle_tuple_routing` | `apply_handle_tuple_routing` 决定是否走 routing |
+| `src/backend/executor/execPartition.c:ExecFindPartition` | `ExecFindPartition` 真正找 leaf |
+| `src/backend/replication/logical/relation.c:logicalrep_rel_open` | `LogicalRepRelMap` 的 `attrmap` 在 root 模式下的翻译 |
+| `src/backend/executor/execReplication.c:CheckSubscriptionRelkind` | `CheckSubscriptionRelkind` 二次校验 |
+| `src/backend/utils/cache/partcache.c:RelationBuildPartitionKey` | `RelationBuildPartitionKey` 提供 routing 用的 key |
+| `src/backend/partitioning/partbounds.c:partition_range_datum_bsearch` | `partition_range_datum_bsearch` 真正算 partidx |
 
 这一篇把它们**整合在一起**，给出一个完整的"pubviaroot = true 之后，所有代码路径都怎么走"的图。
 

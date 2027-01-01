@@ -303,7 +303,7 @@ ALTER TABLE users RENAME COLUMN card_number_v2 TO card_number;
 ## 六、pgcrypto vs 应用层加密
 
 | 维度 | pgcrypto（DB 层） | 应用层 |
-|---|---|---|
+| --- | --- | --- |
 | 性能 | DB CPU 开销 | 应用 CPU 开销 |
 | 灵活性 | SQL 完整 | 任意算法 |
 | 密钥管理 | DB 内部 / 外部传 | 集中在应用 |
@@ -322,7 +322,7 @@ ALTER TABLE users RENAME COLUMN card_number_v2 TO card_number;
 ### 7.1 性能开销
 
 | 操作 | overhead | 备注 |
-|---|---|---|
+| --- | --- | --- |
 | md5/sha256 | < 1% | 几乎无开销 |
 | bcrypt cost=10 | ~100 ms / hash | 故意慢 |
 | AES 加密 | 5-15% | 加密字段全加 |

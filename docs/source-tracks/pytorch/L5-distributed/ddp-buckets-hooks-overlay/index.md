@@ -36,8 +36,8 @@ DDP（DistributedDataParallel）出现即解释。
 
 DDP 构造时干两件事。第一件：**广播权重**——四个进程里的模型
 必须从同一份参数出发，否则各算各的。广播按 250 MB 一批搬
-（`torch/nn/parallel/distributed.py:1032`、调用点
-`torch/nn/parallel/distributed.py:1078-1086`）：
+（`torch/nn/parallel/distributed.py:broadcast_bucket_size`、调用点
+`torch/nn/parallel/distributed.py:_sync_module_states`）：
 
 ```python
 # torch/nn/parallel/distributed.py:1078-1086
@@ -53,7 +53,7 @@ DDP 构造时干两件事。第一件：**广播权重**——四个进程里的
 
 `src=0`——rank 0 是发件人，其余 rank 是收件人。第二件：**切桶**
 （bucket）：按默认 25 MiB 的容量把全部参数打包成若干桶
-（`torch/nn/parallel/distributed.py:75` 的字段说明），桶内参数
+（`torch/nn/parallel/distributed.py:bucket_cap_mb` 的字段说明），桶内参数
 拼成一份扁平缓冲。
 
 为什么切桶而不是逐参数通信？每条集合通信有固定开销（kernel
@@ -81,7 +81,7 @@ flowchart LR
 的老地方——AccumulateGrad 的 post hook。
 
 Reducer 构造时给每个参数的累积器挂上回调
-（`torch/csrc/distributed/c10d/reducer.cpp:184-206`）：
+（`torch/csrc/distributed/c10d/reducer.cpp:LambdaPostHook`）：
 
 ```cpp
 // torch/csrc/distributed/c10d/reducer.cpp:184-206
@@ -115,8 +115,8 @@ Reducer 构造时给每个参数的累积器挂上回调
 是它最大的用户——每个参数一个 LambdaPostHook，梯度落进
 `.grad` 的下一瞬就触发 `autograd_hook(index)`。
 
-hook 本体（`torch/csrc/distributed/c10d/reducer.cpp:697` 起）里
-第一道门决定了一个著名的开关（`torch/csrc/distributed/c10d/reducer.cpp:732-736`）：
+hook 本体（`torch/csrc/distributed/c10d/reducer.cpp:autograd_hook` 起）里
+第一道门决定了一个著名的开关（`torch/csrc/distributed/c10d/reducer.cpp:expect_autograd_hooks_`）：
 
 ```cpp
 // torch/csrc/distributed/c10d/reducer.cpp:732-736
@@ -137,7 +137,7 @@ accumulation）的正确姿势就建立在这道门上。
 
 hook 把参数标记为就绪后，检查的是桶级的**未决计数**——与
 [引擎那篇](../../L3-autograd-engine/engine-backward-execution/index.md)
-GraphTask 的依赖计数同一手法（`torch/csrc/distributed/c10d/reducer.cpp:923-964`
+GraphTask 的依赖计数同一手法（`torch/csrc/distributed/c10d/reducer.cpp:mark_variable_ready`
 节选）：
 
 ```cpp
@@ -181,7 +181,7 @@ void Reducer::mark_variable_ready(size_t variable_index) {
 ```
 
 桶内每个参数就绪，`pending` 减一；**减到零，桶发射**。发射的
-次序有讲究（`torch/csrc/distributed/c10d/reducer.cpp:1090-1104`）：
+次序有讲究（`torch/csrc/distributed/c10d/reducer.cpp:mark_bucket_ready`）：
 
 ```cpp
 // torch/csrc/distributed/c10d/reducer.cpp:1090-1104
@@ -274,13 +274,13 @@ sequenceDiagram
 
 | 想看什么 | 去哪 |
 | --- | --- |
-| 初始权重广播（250 MB 分批） | `torch/nn/parallel/distributed.py:1078` |
-| 广播批次大小 | `torch/nn/parallel/distributed.py:1032` |
-| 桶容量默认值 25 MiB | `torch/nn/parallel/distributed.py:75` |
-| post hook 挂上 AccumulateGrad | `torch/csrc/distributed/c10d/reducer.cpp:184` |
-| hook 本体与 no_sync 之门 | `torch/csrc/distributed/c10d/reducer.cpp:697` |
-| 桶级 pending 计数 | `torch/csrc/distributed/c10d/reducer.cpp:958` |
-| 桶按序发射 | `torch/csrc/distributed/c10d/reducer.cpp:1090` |
+| 初始权重广播（250 MB 分批） | `torch/nn/parallel/distributed.py:_sync_module_states` |
+| 广播批次大小 | `torch/nn/parallel/distributed.py:broadcast_bucket_size` |
+| 桶容量默认值 25 MiB | `torch/nn/parallel/distributed.py:bucket_cap_mb` |
+| post hook 挂上 AccumulateGrad | `torch/csrc/distributed/c10d/reducer.cpp:LambdaPostHook` |
+| hook 本体与 no_sync 之门 | `torch/csrc/distributed/c10d/reducer.cpp:autograd_hook` |
+| 桶级 pending 计数 | `torch/csrc/distributed/c10d/reducer.cpp:mark_variable_ready` |
+| 桶按序发射 | `torch/csrc/distributed/c10d/reducer.cpp:mark_bucket_ready` |
 
 到这一篇，训练里最热的那条路径——**前向、反向、通信、优化器**
 ——的源码地图就拼齐了：引擎管调度（谁就绪谁跑），分配器管显存

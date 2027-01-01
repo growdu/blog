@@ -24,7 +24,7 @@ description: "EVAL 怎么在 Lua 沙箱里跑、SCRIPT LOAD 与 FUNCTION LOAD �
 > `git describe --tags` = `8.12-m02-int-184-gff28c55fc`，HEAD = `ff28c55f`，
 > 核对时间：2026-12-04。
 >
-> **版本号为什么是 `255.255.255`**：`src/version.h:1` 是 unstable 分支的占位符，
+> **版本号为什么是 `255.255.255`**：`src/version.h:REDIS_VERSION` 是 unstable 分支的占位符，
 > 真实发布号在切稳定分支时人工改写。认准 `git describe --tags` 的结果，
 > 别拿 `INFO` 里的 `redis_version` 当版本。
 
@@ -94,7 +94,7 @@ void evalCommand(client *c) {
 
 脚本在 Lua 里被注册成一个**全局函数**，名字是 `f_` 加 40 位十六进制 SHA1。
 这个名字是脚本在 Lua 侧的身份证，由 `evalCalcFunctionName()` 拼装
-（`src/eval.c:298-319`）：EVAL 传进来的是源码，现场算 SHA；EVALSHA 传进来的
+（`src/eval.c:evalCalcFunctionName`）：EVAL 传进来的是源码，现场算 SHA；EVALSHA 传进来的
 就是 40 位 SHA，直接用（顺便转小写）。
 
 拿到函数名之后，先去 Lua 的 registry 里查：
@@ -115,14 +115,14 @@ void evalCommand(client *c) {
 ```
 
 EVALSHA 找不到函数就直接回 `-NOSCRIPT`（`shared.noscripterr`，
-`src/server.c:2297`）；EVAL 找不到就现场编译。
+`src/server.c:createSharedObjects`）；EVAL 找不到就现场编译。
 
 ### 编译与注册
 
 **注意 SHA1 覆盖的是脚本全文。** `luaCreateFunction()` 里算的是
-`sha1hex(funcname+2, body->ptr, sdslen(body->ptr))`（`src/eval.c:454`），
+`sha1hex(funcname+2, body->ptr, sdslen(body->ptr))`（`src/eval.c:luaCreateFunction`），
 `sdslen(body->ptr)` 是**整个脚本体**的长度 —— 包括 shebang 那一行。
-编译时虽然会跳过 shebang（`src/eval.c:472`），但算 SHA 时不跳：
+编译时虽然会跳过 shebang，但算 SHA 时不跳：
 **改 shebang 也会改 SHA。**
 
 编译、注册、登记字典三件事都在 `luaCreateFunction()` 里完成：
@@ -153,9 +153,9 @@ AOF 把 EVALSHA 还原成 EVAL」是关键设计：脚本缓存本身不是持�
 
 ### shebang 与脚本标志
 
-`evalExtractShebangFlags`（`src/eval.c:326-400`）解析脚本第一行的 `#!` 头：
-确认引擎是 `#!lua`，清掉兼容模式标志，再把 `flags=` 后面的名字逐个查表
-（`src/eval.c:365-384`）。查表用的名字定义在：
+`evalExtractShebangFlags`（`src/eval.c:evalExtractShebangFlags`）解析脚本第一行的 `#!` 头：
+确认引擎是 `#!lua`，清掉兼容模式标志，再把 `flags=` 后面的名字逐个查表。
+查表用的名字定义在：
 
 ```c
 // src/script.c:23-30
@@ -169,15 +169,15 @@ scriptFlag scripts_flags_def[] = {
 };
 ```
 
-**没写 shebang 的脚本会带上 `SCRIPT_FLAG_EVAL_COMPAT_MODE`**（`src/eval.c:328`）——
+**没写 shebang 的脚本会带上 `SCRIPT_FLAG_EVAL_COMPAT_MODE`**（`src/eval.c:evalExtractShebangFlags`）——
 这是向后兼容模式，行为跟老版本 Redis 的 EVAL 完全一致（见 15.4）。
-各个 flag 的位定义在 `src/script.h:61-67`。
+各个 flag 的位定义在 `src/script.h:SCRIPT_FLAG_NO_WRITES`。
 
 ### 脚本标志会改写命令标志
 
 这是个容易被忽略但影响很大的机制：`EVAL` 命令在命令表里的标志是**静态**的
-（`src/commands.def:13667`），但脚本自己声明的 flag 会在**运行时**叠加上去。
-`evalGetCommandFlags` 负责这件事（`src/eval.c:404-425`），
+（`src/commands.def`），但脚本自己声明的 flag 会在**运行时**叠加上去。
+`evalGetCommandFlags` 负责这件事（`src/eval.c:evalGetCommandFlags`），
 而兼容模式在这里直接短路返回：
 
 ```c
@@ -191,7 +191,7 @@ scriptFlag scripts_flags_def[] = {
 }
 ```
 
-映射规则在 `src/script.c:156-173`，落到命令 flag 上是三条：
+映射规则在 `src/script.c:scriptFlagsToCmdFlags`，落到命令 flag 上是三条：
 
 - 声明了 `no-writes` 的脚本**在命令层面就不带 `CMD_WRITE`** —— 集群路由、
   副本只读检查、持久化统计都会按只读命令对待；
@@ -233,10 +233,10 @@ static char **allow_lists[] = {
 
 四个允许表分别是：Lua 标准库、Redis API 表、Lua 内建函数、
 「初始化时允许但立刻删除」的 `debug`。**`debug` 只在启动阶段存在** ——
-`scriptingInit` 用它构造错误处理器（`src/eval.c:216-240`），
+`scriptingInit` 用它构造错误处理器（`src/eval.c:scriptingInit`），
 构造完就把全局的 `debug` 置 nil，脚本里 `debug` 是 nil。
 
-`deny_list`（`src/script_lua.c:114-119`）是「明知道危险、且不需要额外警告」
+`deny_list`（`src/script_lua.c:deny_list`）是「明知道危险、且不需要额外警告」
 的那几个：`dofile`、`loadfile`、`print`。
 往全局表写一个既不在允许表也不在 deny 表的名字，会打一条 WARNING 日志。
 
@@ -258,13 +258,13 @@ static char **allow_lists[] = {
     }
 ```
 
-这个配置在 `src/config.c:4250` 定义，**默认关闭且不可运行时修改**：
+这个配置在 `src/config.c:static_configs` 定义，**默认关闭且不可运行时修改**：
 `IMMUTABLE_CONFIG` 意味着不能 `CONFIG SET`，`HIDDEN_CONFIG` 意味着 `CONFIG GET` 也看不到。
 
 ### 写全局表时的拦截
 
 拦截点是一个 `__newindex` 元方法（`luaNewIndexAllowList`，
-`src/script_lua.c:1282-1353`）。语义很特别：**不在允许表里的名字，
+`src/script_lua.c:luaNewIndexAllowList`）。语义很特别：**不在允许表里的名字，
 赋值时不会报错，也不会真的写进去**，只会打一条日志：
 
 ```c
@@ -325,7 +325,7 @@ void luaSetErrorMetatable(lua_State *lua) {
     }
 ```
 
-`scriptingInit` 在最后把这一整套保护装上（`src/eval.c:245-255`）。
+`scriptingInit` 在最后把这一整套保护装上（`src/eval.c:scriptingInit`）。
 
 ### `redis.*` 表里有什么
 
@@ -347,22 +347,22 @@ void luaSetErrorMetatable(lua_State *lua) {
 盘一下：`call`、`pcall`、`log.*`、`REDIS_VERSION_NUM`、`setresp`、`sha1hex`、
 `error_reply`、`status_reply`、`set_repl` + 五个 `REPL_*` 常量、`acl_check_cmd`。
 另外 `math.random` 和 `math.randomseed` 被**换成了 Redis 自己的实现**
-（`src/script_lua.c:1563`），保证脚本的随机数可复现。
+（`src/script_lua.c:redis_math_random`），保证脚本的随机数可复现。
 
 调试用的三个（`breakpoint`、`debug`、`replicate_commands`）不在这里 ——
-它们在 `scriptingInit` 里注册（`src/eval.c:196-214`），而且是 `CLIENT_LUA_DEBUG`
-标记的客户端专用（`src/eval.c:648`）。
+它们在 `scriptingInit` 里注册（`src/eval.c:scriptingInit`），而且是 `CLIENT_LUA_DEBUG`
+标记的客户端专用（`src/eval.c:evalCommand`）。
 
 ### 被禁掉的命令
 
 命令层面的禁令靠 `CMD_NOSCRIPT` 标志 —— `scriptCall` 里会检查这个标志
-（`src/script.c:641-660`），开关 `server.script_disable_deny_script` 默认是 0
-（`src/eval.c:174`）。`EVAL`、`EVALSHA`、`FCALL` 自己都带 `CMD_NOSCRIPT`
-（`src/commands.def:13667`、`src/commands.def:13671`）—— **脚本里不能再调脚本**。
+（`src/script.c:scriptCall`），开关 `server.script_disable_deny_script` 默认是 0
+（`src/eval.c:scriptingInit`）。`EVAL`、`EVALSHA`、`FCALL` 自己都带 `CMD_NOSCRIPT`
+（`src/commands.def`、`src/commands.def`）—— **脚本里不能再调脚本**。
 
 还有两类隐式禁令：**阻塞命令**（Lua 客户端创建时就被打上 `CLIENT_DENY_BLOCKING`，
-`src/eval.c:242`，所以 `BLPOP` 之类用不了），以及**不允许的全局变量**
-（`KEYS` 和 `ARGV` 是调用时临时设置的，`src/script_lua.c:1680-1692`，脚本不能自己改）。
+`src/eval.c:scriptingInit`，所以 `BLPOP` 之类用不了），以及**不允许的全局变量**
+（`KEYS` 和 `ARGV` 是调用时临时设置的，`src/script_lua.c:luaCallFunction`，脚本不能自己改）。
 
 ## 15.4 原子性、超时与 `busy` 状态
 
@@ -397,12 +397,12 @@ struct scriptRunCtx {
 两个 client 指针要分清：`c` 是**引擎用的假客户端**（执行命令用），
 `original_client` 是**发起脚本的那个客户端**（记账、ACL、kill 判定用）。
 `scriptGetClient()` 返回前者，`scriptGetCaller()` 返回后者
-（`src/script.c:112-120`）。
+（`src/script.c:scriptGetClient`）。
 
 ### 准备阶段：前置检查
 
 `scriptPrepareForRun` 在脚本真正跑之前先做一轮服务器状态检查
-（`src/script.c:176-301`）：集群模式不匹配、副本只读、磁盘错误、
+（`src/script.c:scriptPrepareForRun`）：集群模式不匹配、副本只读、磁盘错误、
 最小副本数、OOM 状态……但**这些检查全被 `SCRIPT_FLAG_EVAL_COMPAT_MODE`
 挡在门外**：
 
@@ -421,7 +421,7 @@ struct scriptRunCtx {
 老版本 Redis 就是这么宽松。这棵树**强烈建议加 shebang**：写了
 `#!lua flags=no-writes` 之后，副本只读、磁盘错误、OOM、最小副本数这些检查才真正生效。
 
-检查跑完，运行上下文按脚本声明的 flag 打标记（`src/script.c:282-295`）。
+检查跑完，运行上下文按脚本声明的 flag 打标记（`src/script.c:scriptPrepareForRun`）。
 
 ### 执行阶段：七道闸门
 
@@ -456,7 +456,7 @@ struct scriptRunCtx {
 
 「写命令许可」有个重要规则：**一旦脚本写过东西（`SCRIPT_WRITE_DIRTY`），
 后续写命令就不再因服务器状态被拒** —— 已经改了一半，不能中途失败
-（`src/script.c:419-425`）。
+（`src/script.c:scriptVerifyWriteCommandAllow`）。
 
 ### 超时：`busy` 状态怎么起来
 
@@ -470,8 +470,8 @@ struct scriptRunCtx {
 **`lua-time-limit` 是 `busy-reply-threshold` 的旧名字**（第二个参数是别名），
 默认 5000 毫秒。网文里只提 `lua-time-limit`，这棵树里新名字是前者。
 
-超时检测挂在 Lua 的计数钩子上（`src/script_lua.c:1669`），
-每 10 万条指令查一次时间（`src/script.c:133-140`）。
+超时检测挂在 Lua 的计数钩子上（`src/script_lua.c:luaCallFunction`），
+每 10 万条指令查一次时间（`src/script.c:scriptInterrupt`）。
 **脚本超时不会终止脚本**，只是把服务器推进「忙」状态：
 `enterScriptTimedoutMode` 让事件循环重新跑起来，
 于是**其他客户端的命令开始被拒**：
@@ -492,7 +492,7 @@ struct scriptRunCtx {
     }
 ```
 
-四种 `-BUSY` 消息（`src/server.c:2297-2303`）：
+四种 `-BUSY` 消息（`src/server.c:createSharedObjects`）：
 
 | 场景 | 错误消息 |
 | --- | --- |
@@ -505,7 +505,7 @@ struct scriptRunCtx {
 
 ### 杀掉脚本
 
-`scriptKill`（`src/script.c:345-375`）有四条限制：
+`scriptKill`（`src/script.c:scriptKill`）有四条限制：
 
 1. 没有脚本在跑 → `-NOTBUSY`；
 2. 脚本来自主节点的复制 → `-UNKILLABLE`；
@@ -529,7 +529,7 @@ struct scriptRunCtx {
 
 ### 复位
 
-`scriptResetRun`（`src/script.c:304-327`）在脚本跑完后收尾：去掉 MULTI 标记、
+`scriptResetRun`（`src/script.c:scriptResetRun`）在脚本跑完后收尾：去掉 MULTI 标记、
 释放 HIMPORT 字段集、超时的话退出 busy 模式并 `unprotectClient`、
 把 `curr_run_ctx` 置空。
 
@@ -541,7 +541,7 @@ struct scriptRunCtx {
 `luaScript` 里有三样东西：原始脚本体 `body`、解析出来的 `flags`、
 以及 LRU 链表节点 `node`。
 
-`SCRIPT LOAD` 走的是 `luaCreateFunction(c, c->argv[2], 1)`（`src/eval.c:731`）。
+`SCRIPT LOAD` 走的是 `luaCreateFunction(c, c->argv[2], 1)`（`src/eval.c:scriptCommand`）。
 第二个参数 `evalsha = 1` 在 `luaCreateFunction` 里**只**用来传给 `luaScriptsLRUAdd` ——
 shebang 的解析是它内部自己做的。
 
@@ -575,12 +575,12 @@ listNode *luaScriptsLRUAdd(client *c, sds sha, int evalsha) {
 `SCRIPT LOAD` 加载的脚本不会因为没被引用而消失（否则 `EVALSHA` 会莫名其妙失败）。
 
 **上限是 500 个**（`LRU_LIST_LENGTH`）。淘汰时调 `luaDeleteFunction`
-（`src/eval.c:510-529`），同时 `server.stat_evictedscripts++`，被淘汰的脚本从字典和
+（`src/eval.c:luaDeleteFunction`），同时 `server.stat_evictedscripts++`，被淘汰的脚本从字典和
 Lua registry 里一起删掉。
 
 ### 缓存的其它命令
 
-`SCRIPT` 子命令在 `scriptCommand`（`src/eval.c:682-755`）：`LOAD` 编译并返回 SHA1
+`SCRIPT` 子命令在 `scriptCommand`（`src/eval.c:scriptCommand`）：`LOAD` 编译并返回 SHA1
 （**不进 LRU**）、`EXISTS` 查 SHA、`FLUSH` 清空缓存、`KILL` 杀掉正在跑的 EVAL、
 `DEBUG` 开关脚本调试器。
 
@@ -588,7 +588,7 @@ Lua registry 里一起删掉。
 副本和 AOF 里的 `EVALSHA` 会被还原成 `EVAL`。
 
 内存记账在 `lctx.lua_scripts_mem`，INFO 里对应 `used_memory_scripts_eval`
-和 `number_of_cached_scripts`（`src/server.c:6950-6951`）。
+和 `number_of_cached_scripts`（`src/server.c:genRedisInfoString`）。
 
 ## 15.6 Redis Functions：库、注册与持久化
 
@@ -615,16 +615,16 @@ Functions 和 Lua 的最大区别是**它是持久化的、库结构的**。
 ```
 
 **Redis 不关心引擎是什么语言** —— 只要能编译代码、能在 `scriptRunCtx` 里跑命令、
-能报内存用量就行。这棵树只注册了一个引擎：Lua（`src/function_lua.c:428`）。
+能报内存用量就行。这棵树只注册了一个引擎：Lua（`src/function_lua.c:luaEngineInitEngine`）。
 
-引擎注册在 `src/functions.c:407-420`。**每个引擎有自己的假客户端**（`ei->c`），
+引擎注册在 `src/functions.c:functionsRegisterEngine`。**每个引擎有自己的假客户端**（`ei->c`），
 带 `CLIENT_DENY_BLOCKING | CLIENT_SCRIPT` 标志 —— 脚本里不能阻塞。
 
 ### 库的结构
 
 一个库由两部分组成：**shebang 头**（声明引擎名和库名）+ **代码**。
 `functionExtractLibMetaData` 解析头部，
-`functionsCreateWithLibraryCtx` 是整个流程的主干（`src/functions.c:973-1046`）：
+`functionsCreateWithLibraryCtx` 是整个流程的主干（`src/functions.c:functionsCreateWithLibraryCtx`）：
 
 ```c
 // src/functions.c:995-1009
@@ -646,7 +646,7 @@ Functions 和 Lua 的最大区别是**它是持久化的、库结构的**。
 ```
 
 **失败时会把旧库重新 link 回去**（`libraryLink(lib_ctx, old_li)`，
-`src/functions.c:1041-1046`）—— `FUNCTION LOAD REPLACE` 不会因为新库编译失败把旧库弄丢。
+`src/functions.c:functionsCreateWithLibraryCtx`）—— `FUNCTION LOAD REPLACE` 不会因为新库编译失败把旧库弄丢。
 
 ### 超时：500 毫秒
 
@@ -655,20 +655,20 @@ Functions 和 Lua 的最大区别是**它是持久化的、库结构的**。
 #define LOAD_TIMEOUT_MS 500
 ```
 
-`FUNCTION LOAD` 默认给引擎 500 毫秒的编译预算（`src/functions.c:1071-1078`）。
+`FUNCTION LOAD` 默认给引擎 500 毫秒的编译预算（`src/functions.c:functionLoadCommand`）。
 `mustObeyClient(c)` 为真（主节点下发、AOF 重放）时**超时设为 0** ——
 主节点让副本做的事不能因为超时被拒绝。
 
-引擎侧的超时是用 Lua 的行钩子实现的（`src/function_lua.c:68-79`）。
+引擎侧的超时是用 Lua 的行钩子实现的（`src/function_lua.c:luaEngineLoadHook`）。
 **500 毫秒是硬上限，不是建议值** —— 库太大（编译慢）会直接报 `FUNCTION LOAD timeout`。
 
 ### 注册函数
 
 Lua 引擎里，函数是用 `redis.register_function` 注册的
-（`src/function_lua.c:403-425`）。**它只能在 `FUNCTION LOAD` 时调用** —— 其它时候会报
+（`src/function_lua.c:luaRegisterFunction`）。**它只能在 `FUNCTION LOAD` 时调用** —— 其它时候会报
 `redis.register_function can only be called on FUNCTION LOAD command`。
 参数有两种形式：位置参数（名字 + 回调）或命名参数表（`function_name` / `callback` /
-`description` / `flags`），见 `src/function_lua.c:279` 和 `src/function_lua.c:361`。
+`description` / `flags`），见 `src/function_lua.c:luaRegisterFunctionReadNamedArgs` 和 `src/function_lua.c:luaRegisterFunctionReadPositionalArgs`。
 
 ### 调用
 
@@ -693,14 +693,14 @@ Lua 引擎里，函数是用 `redis.register_function` 注册的
 入口是 `engine->call` 而不是直接调 Lua 函数。
 
 参数传递也不一样：**EVAL 的 `KEYS`/`ARGV` 是全局变量，Function 的 keys/args
-是函数参数**（`src/script_lua.c:1679-1697` 里 `SCRIPT_EVAL_MODE` 决定走哪条路）。
+是函数参数**（`src/script_lua.c:luaCallFunction` 里 `SCRIPT_EVAL_MODE` 决定走哪条路）。
 
 ### 持久化
 
-Functions **进 RDB**（`src/rdb.c:1987-2008`），**也进 AOF** —— AOF 重写时把每个库
-写成一条 `FUNCTION LOAD` 命令（`src/aof.c:2973-2991`）。
+Functions **进 RDB**（`src/rdb.c:rdbSaveFunctions`），**也进 AOF** —— AOF 重写时把每个库
+写成一条 `FUNCTION LOAD` 命令（`src/aof.c:rewriteFunctions`）。
 
-RDB 的操作码是 `RDB_OPCODE_FUNCTION2`（245，`src/rdb.h:108`），
+RDB 的操作码是 `RDB_OPCODE_FUNCTION2`（245，`src/rdb.h:RDB_OPCODE_FUNCTION2`），
 `2` 后缀表示第二个版本（带库名的那种格式）。
 
 ### 与 EVAL 的逐项对比
@@ -720,7 +720,7 @@ RDB 的操作码是 `RDB_OPCODE_FUNCTION2`（245，`src/rdb.h:108`），
 
 ### 动态库加载
 
-`MODULE LOAD <path>` 的入口是 `moduleCommand`（`src/module.c:15487`），
+`MODULE LOAD <path>` 的入口是 `moduleCommand`（`src/module.c:moduleCommand`），
 最终走到 `moduleLoad`：
 
 ```c
@@ -778,12 +778,12 @@ RDB 的操作码是 `RDB_OPCODE_FUNCTION2`（245，`src/rdb.h:108`），
 ```
 
 **模块的 `OnLoad` 返回失败时，一切回滚**：`moduleUnregisterCleanup` 把已经注册的
-命令、订阅、过滤器、配置全撤掉，`dlclose` 关掉动态库（`src/module.c:14117-14127`）。
+命令、订阅、过滤器、配置全撤掉，`dlclose` 关掉动态库（`src/module.c:moduleUnregisterCleanup`）。
 
 ### `RedisModule_Init`：函数指针怎么交接
 
 模块作者写的第一行通常是 `RedisModule_Init(ctx, "myname", 1, REDISMODULE_APIVER_1)`。
-这个函数是**内联在头文件里的**（`src/redismodule.h:1544-1562`）：
+这个函数是**内联在头文件里的**（`src/redismodule.h:RedisModule_Init`）：
 
 ```c
 // src/redismodule.h:1545-1553
@@ -801,10 +801,10 @@ static int RedisModule_Init(RedisModuleCtx *ctx, const char *name, int ver, int 
 **交接机制很朴素**：`ctx` 的第一个字节被当成函数指针，`RedisModule_GetApi` 就是
 「按名字取 API 函数指针」的取件窗口 —— `REDISMODULE_GET_API(name)` 展开成
 `RedisModule_GetApi("RedisModule_" #name, ((void **)&RedisModule_ ## name))`
-（`src/redismodule.h:1123-1124`）。
+（`src/redismodule.h:REDISMODULE_GET_API`）。
 
 所以模块头文件里的 `RedisModule_Alloc` 之类**全是函数指针变量**，不是函数
-（`REDISMODULE_API` 声明的是指针类型，见 `src/redismodule.h:1136`）。模块初始化时
+（`REDISMODULE_API` 声明的是指针类型，见 `src/redismodule.h:RedisModule_Alloc`）。模块初始化时
 逐个按名字把内核里的实现填进来 —— **没有版本协商**。
 
 **这意味着模块编译时链接的 `redismodule.h` 版本必须和运行时的内核匹配**：
@@ -837,7 +837,7 @@ static int RedisModule_Init(RedisModuleCtx *ctx, const char *name, int ver, int 
 
 ### 命令代理
 
-`moduleCreateCommandProxy`（`src/module.c:1409-1449`）造出的代理命令里，
+`moduleCreateCommandProxy`（`src/module.c:moduleCreateCommandProxy`）造出的代理命令里，
 最要紧的是这三行：
 
 ```c
@@ -866,27 +866,27 @@ void RedisModuleCommandDispatcher(client *c) {
     moduleFreeContext(&ctx);
 ```
 
-**模块命令有 `CMD_MODULE` 标志**（`src/module.c:1425`），
+**模块命令有 `CMD_MODULE` 标志**（`src/module.c:moduleCreateCommandProxy`），
 命令组是 `COMMAND_GROUP_MODULE` —— `COMMAND INFO` 里能看出来。
 `arity` 默认是 -1 或 -2，也就是**不检查参数个数**，模块自己负责。
 
 ### 键空间通知
 
 模块可以**订阅**键空间事件（`RM_SubscribeToKeyspaceEvents`，
-`src/module.c:9689-9701`），也可以**主动发出**键空间事件（`src/module.c:10039-10046`）。
+`src/module.c:RM_SubscribeToKeyspaceEvents`），也可以**主动发出**键空间事件（`src/module.c:RM_NotifyKeyspaceEvent`）。
 
 **`RM_NotifyKeyspaceEvent` 是给模块自己的逻辑键用的** —— 模块内部的索引结构
 不在 Redis 的键空间里，想让订阅者知道它变了，就手动发一个事件。
 
-**回调是同步执行的**（`src/module.c:9676-9688`）：在里面改键空间是危险且不推荐的，
+**回调是同步执行的**（`src/module.c:RM_SubscribeToKeyspaceEvents`）：在里面改键空间是危险且不推荐的，
 要在通知后做事，用 `RM_AddPostNotificationJob`。
 
 ### 长时间运行的模块命令
 
-模块命令可能跑很久，模块可以主动让出事件循环（`src/module.c:2533-2543`）。
+模块命令可能跑很久，模块可以主动让出事件循环（`src/module.c:RM_Yield`）。
 **`RM_Yield` 和脚本超时是同一套「忙」机制的两个入口**：
 它设上 `server.busy_module_yield_flags`，`processCommand` 就会开始拒命令
-（`src/server.c:5096`）。区别是脚本超时由内核自动检测，模块得自己主动调。
+（`src/server.c:processCommand`）。区别是脚本超时由内核自动检测，模块得自己主动调。
 
 `RM_Yield` 有节流：下次 yield 的时间是 `now + 1000000 / server.hz` 微秒 ——
 大约一个事件循环周期，所以**不能靠频繁 yield 提高并发**。
@@ -898,19 +898,19 @@ void RedisModuleCommandDispatcher(client *c) {
 
 ### 注册
 
-`RM_CreateDataType`（`src/module.c:7809-7881`）读的是一个**版本化的方法集**：
-结构体第一个字段是版本号，内核按版本号决定读哪些回调（`src/module.c:7863-7877`）——
+`RM_CreateDataType`（`src/module.c:RM_CreateDataType`）读的是一个**版本化的方法集**：
+结构体第一个字段是版本号，内核按版本号决定读哪些回调——
 v1 是基础四件套（`rdb_load` / `rdb_save` / `aof_rewrite` / `mem_usage` / `digest` / `free`），
 v2 加 aux 字段，v3 加 `free_effort` / `unlink` / `copy` / `defrag`，v4 换成带上下文的新版回调，
 v5 再加 `aux_save2`。
 
-**`name` 必须是 9 个字符**，`encver` 在 0..1023（`src/module.c:7530-7546`）。
+**`name` 必须是 9 个字符**，`encver` 在 0..1023（`src/module.c:moduleTypeEncodeId`）。
 **名字被编成 64 位 ID**：9 个字符 × 6 位 = 54 位，低 10 位留给编码版本。
 RDB 里存的就是这个 ID，加载时按 ID 找回是哪个模块的哪个类型。
 
 ### RDB 序列化
 
-模块类型的值在 RDB 里存成一个特殊类型（`src/rdb.c:1715-1740`）：
+模块类型的值在 RDB 里存成一个特殊类型（`src/rdb.c:rdbSaveObject`）：
 
 ```c
 // src/rdb.c:1731-1740
@@ -927,7 +927,7 @@ RDB 里存的就是这个 ID，加载时按 ID 找回是哪个模块的哪个类
 ```
 
 **先写类型 ID，再写模块自己的表示，最后写一个 EOF 标记。**
-加载时按 ID 找回模块类型，调用 `rdb_load`（`src/rdb.c:4642`）。
+加载时按 ID 找回模块类型，调用 `rdb_load`（`src/rdb.c:rdbLoadObject`）。
 
 ### AOF 重写：没有 `aof_rewrite` 就重写失败
 
@@ -952,7 +952,7 @@ RDB 里存的就是这个 ID，加载时按 ID 找回是哪个模块的哪个类
 ### 内存用量回调
 
 模块数据类型要报内存，得实现 `mem_usage` 或 `mem_usage2`
-（`src/module.c:13735-13744`）。**`mem_usage2` 优先于 `mem_usage`** ——
+（`src/module.c:moduleGetMemUsage`）。**`mem_usage2` 优先于 `mem_usage`** ——
 新版回调多了 key 和采样大小，能按需采样估算。
 
 ## 15.10 模块内存怎么算进 `used_memory`
@@ -990,14 +990,14 @@ RDB 里存的就是这个 ID，加载时按 ID 找回是哪个模块的哪个类
 
 ### 查自己占了多少
 
-模块想知道某次分配占了多少字节，调 `RM_MallocSize`（`src/module.c:12470-12480`）。
+模块想知道某次分配占了多少字节，调 `RM_MallocSize`（`src/module.c:RM_MallocSize`）。
 
 **`RM_MallocSize` 与 `RM_MallocUsableSize` 的区别**：前者是「我们申请了多少」，
 后者是「底层分配器实际给了多少」。`RM_Alloc` 特意用 `zmalloc_usable`，
 就是为了让这两个值在编译期可推导 —— 模块 API 是函数指针，没法内联，但尽量保证语义一致。
 
 针对特定类型的还有 `RM_MallocSizeString` / `RM_MallocSizeDict`
-（`src/module.c:12482-12495`），后者只算字典结构本身的开销，不含键值。
+（`src/module.c:RM_MallocSizeString`），后者只算字典结构本身的开销，不含键值。
 
 ### 整体水位
 
@@ -1030,10 +1030,10 @@ INFO memory 段里跟脚本/函数相关的字段是：
 | `number_of_cached_scripts` | 缓存里的脚本数 |
 | `number_of_functions` / `number_of_libraries` | 函数与库的数量 |
 
-（见 `src/server.c:6892-6960`。）
+（见 `src/server.c:genRedisInfoString`。）
 
 **`INFO modules` 段里没有内存字段** —— 它报的是版本、API 版本、过滤器数量、
-依赖关系（`usedby` / `using`）、选项（`src/module.c:14394-14417`）。
+依赖关系（`usedby` / `using`）、选项（`src/module.c:genModulesInfoString`）。
 模块占了多少内存，只能从 `used_memory` 总额里看，或自己用
 `RedisModule_MallocSize` 逐个统计。
 
@@ -1064,7 +1064,7 @@ fmtargs.h: ../utils/generate-fmtargs.py
 `utils/generate-command-code.py` 把它们编译成 `commands.def`，
 再由 `commands.c` 包进 `redisCommandTable[]`。
 
-启动时把静态表灌进字典（`src/server.c:3633-3644`）：
+启动时把静态表灌进字典（`src/server.c:populateCommandTable`）：
 两张字典：`server.commands`（受 `rename-command` 影响）和
 `server.orig_commands`（不受影响）。
 
@@ -1093,7 +1093,7 @@ myscript.mycmd    → RedisModule_OnLoad → RM_CreateCommand() → moduleCreate
 
 ### 设计
 
-`src/keymeta.h` 的文件头注释把整个框架说清楚了（`src/keymeta.h:1-29`）：
+`src/keymeta.h` 的文件头注释把整个框架说清楚了（`src/keymeta.h`）：
 keymeta 是**给 key 挂元数据并维护它的框架** ——
 
 - 全局最多注册 **8 个元数据类**，类 1..7 留给模块；
@@ -1167,7 +1167,7 @@ keymeta 是**给 key 挂元数据并维护它的框架** ——
 ### 模块怎么用：注册一个类、往 key 上挂值
 
 模块侧 API 在 `src/redismodule.h`。注册一个元数据类是 `RM_CreateKeyMetaClass`
-（`src/module.c:4690-4702`），**注册有时间和位置的限制**。返回值是错误码，不是句柄：
+（`src/module.c:RM_CreateKeyMetaClass`），**注册有时间和位置的限制**。返回值是错误码，不是句柄：
 
 | 返回值 | 含义 |
 | --- | --- |
@@ -1178,7 +1178,7 @@ keymeta 是**给 key 挂元数据并维护它的框架** ——
 | `1`..`7` | 成功，返回类 ID（就是 `KEY_META_ID_MODULE_FIRST` 到 `LAST`） |
 
 配置结构体是版本化的，版本号是 1（`RedisModuleKeyMetaClassConfig`，
-`src/redismodule.h:1102-1121`）：
+`src/redismodule.h:RedisModuleKeyMetaClassConfig`）：
 
 ```c
 // src/redismodule.h:1104-1111
@@ -1196,9 +1196,9 @@ typedef struct RedisModuleKeyMetaClassConfig {
 内核只在元数据值 **不等于** `reset_value` 时才调用回调 —— 这一条同时解决了三件事：
 不会重复 free、不会把哨兵写进 RDB/AOF、模块逻辑不用自己判断挂没挂过。
 
-底层怎么分配类 ID（`src/keymeta.c:764-771`），类名**必须是 4 个字符**，取自那套
+底层怎么分配类 ID（`src/keymeta.c:keyMetaClassCreate`），类名**必须是 4 个字符**，取自那套
 64 字符表。内核会加上 `META-` 前缀变成 9 字符全名，再编码成整数
-（`keyMetaClassEncode`，`src/keymeta.c:89-107`）：
+（`keyMetaClassEncode`，`src/keymeta.c:keyMetaClassEncode`）：
 
 ```c
 // src/keymeta.c:94-100
@@ -1212,7 +1212,7 @@ typedef struct RedisModuleKeyMetaClassConfig {
 ```
 
 每字符 6 bit，9 字符 54 bit，再加 10 bit 版本号 —— **和模块数据类型名的编码方式一样**
-（`moduleTypeEncodeId`，`src/module.c:7530-7546`）。另外还有一个 32 位的「类规格」，
+（`moduleTypeEncodeId`，`src/module.c:moduleTypeEncodeId`）。另外还有一个 32 位的「类规格」，
 把 4 字符名（24 bit）、版本号（5 bit）、标志位（3 bit）塞进一个整数，用于 RDB 序列化。
 
 ### 往 key 上挂值
@@ -1237,7 +1237,7 @@ typedef struct RedisModuleKeyMetaClassConfig {
 
 **第一次挂上去要重新分配 kvobj**（`keyMetaReallocKv`），
 所以 kvobj 的指针会变。模块 API 层用 `moduleKeyUpdateKv` 修正了句柄里的指针
-（`src/module.c:4765-4777`）。
+（`src/module.c:RM_SetKeyMeta`）。
 
 `RM_SetKeyMeta` 要求 key **以写模式打开**（`REDISMODULE_WRITE`）——
 读模式下挂元数据直接返回 `REDISMODULE_ERR`。注释里明说：第一次挂类可能重新分配 key，
@@ -1250,13 +1250,13 @@ typedef struct RedisModuleKeyMetaClassConfig {
 
 | 回调 | 什么时候调 | 源码位置 |
 | --- | --- | --- |
-| `copy` | `COPY`、`RESTORE`、持久化复制 | `src/keymeta.c:177-204` |
-| `rename` / `move` | `RENAME`、`MOVE`、跨 db 移动 | `src/keymeta.c:207-241`、`src/keymeta.c:244-278` |
-| `unlink` | key 被逻辑删除或覆盖（值还没 free） | `src/keymeta.c:291-319` |
-| `free` | kvobj 真正释放时 | `src/keymeta.c:332-355` |
-| `rdb_save` / `rdb_load` / `aof_rewrite` | RDB 存取与 AOF 重写 | `src/keymeta.c:443-694` |
+| `copy` | `COPY`、`RESTORE`、持久化复制 | `src/keymeta.c:keyMetaOnCopy` |
+| `rename` / `move` | `RENAME`、`MOVE`、跨 db 移动 | `src/keymeta.c:keyMetaOnRename`、`src/keymeta.c:keyMetaOnMove` |
+| `unlink` | key 被逻辑删除或覆盖（值还没 free） | `src/keymeta.c:keyMetaOnUnlink` |
+| `free` | kvobj 真正释放时 | `src/keymeta.c:keyMetaOnFree` |
+| `rdb_save` / `rdb_load` / `aof_rewrite` | RDB 存取与 AOF 重写 | `src/keymeta.c:rdbLoadKeyMetadata` |
 
-`copy` 的实现最能说明「回调是可选的」这件事（`src/keymeta.c:191-203`）：
+`copy` 的实现最能说明「回调是可选的」这件事（`src/keymeta.c:keyMetaOnCopy`）：
 三个条件缺一不可 —— 值不等于 `reset_value`、类提供了 `copy` 回调、
 回调返回真（返回假表示「这份元数据不要复制过去」）。
 **没提供 `copy` 的类，元数据在 `COPY` 时会静默丢失**。
@@ -1271,8 +1271,8 @@ typedef struct RedisModuleKeyMetaClassConfig {
 
 RDB 里的格式是「先元数据，后类型和值」。保存时用 **lazy header writing**：先把各个类的
 数据写进一个临时缓冲区，统计有几个类**真的写了数据**，只有 `numClasses > 0` 才写
-`RDB_OPCODE_KEY_META` 这个 opcode（`src/keymeta.c:554-570`）—— **一个字节都没写的类
-不会出现在 RDB 里**，这个 opcode 本身（`src/rdb.h:106`，值 243）也不会出现：
+`RDB_OPCODE_KEY_META` 这个 opcode（`src/keymeta.c:rdbSaveKeyMetadata`）—— **一个字节都没写的类
+不会出现在 RDB 里**，这个 opcode 本身（`src/rdb.h:RDB_OPCODE_KEY_META`，值 243）也不会出现：
 
 ```c
 // src/keymeta.c:638-649
@@ -1313,10 +1313,10 @@ RDB 里的格式是「先元数据，后类型和值」。保存时用 **lazy he
 
 类没注册怎么办？看 `rdbLoadKeyMetadata` 的逻辑：类名对不上，
 就看类规格里的 `ALLOW_IGNORE` 标志决定是跳过还是报错。
-**这就是 `REDISMODULE_META_ALLOW_IGNORE`（`src/redismodule.h:1107`）的用途** ——
+**这就是 `REDISMODULE_META_ALLOW_IGNORE`（`src/redismodule.h:REDISMODULE_META_ALLOW_IGNORE`）的用途** ——
 一个「元数据可以丢失」的模块，在别的实例上没装它时数据不会读不回来。
 
-AOF 侧走 `keyMetaOnAof`（`src/keymeta.c:660-694`），每个类调自己的 `aof_rewrite` 回调：
+AOF 侧走 `keyMetaOnAof`（`src/keymeta.c:keyMetaOnAof`），每个类调自己的 `aof_rewrite` 回调：
 
 ```c
 // src/keymeta.c:666-676
@@ -1345,40 +1345,40 @@ AOF 侧走 `keyMetaOnAof`（`src/keymeta.c:660-694`），每个类调自己的 `
 
 ### 关键要点
 
-1. **脚本的 SHA1 覆盖整个脚本体，包括 shebang 那一行**（`src/eval.c:454`），
-   编译时才跳过 shebang（`src/eval.c:472`）—— **改 shebang 会改 SHA**。
-2. **没写 shebang 的脚本自动带上 `SCRIPT_FLAG_EVAL_COMPAT_MODE`**（`src/eval.c:328`），
+1. **脚本的 SHA1 覆盖整个脚本体，包括 shebang 那一行**（`src/eval.c:luaCreateFunction`），
+   编译时才跳过 shebang—— **改 shebang 会改 SHA**。
+2. **没写 shebang 的脚本自动带上 `SCRIPT_FLAG_EVAL_COMPAT_MODE`**（`src/eval.c:evalExtractShebangFlags`），
    在 `evalGetCommandFlags` 里直接 return，**几乎所有前置检查都被跳过**
-   （`src/script.c:251-257`）。想让脚本受约束，就得写 `#!lua flags=...`。
-3. **脚本声明的 flag 会在运行时改写命令 flag**（`src/script.c:156-173`）：
+   （`src/script.c:scriptPrepareForRun`）。想让脚本受约束，就得写 `#!lua flags=...`。
+3. **脚本声明的 flag 会在运行时改写命令 flag**（`src/script.c:scriptFlagsToCmdFlags`）：
    `no-writes` 去掉 `CMD_WRITE`，没声明 `allow-oom` 加上 `CMD_DENYOOM`，
    `CMD_MAY_REPLICATE` 一律被清掉。
-4. **Lua 沙箱是四张允许表 + 一张拒绝表**（`src/script_lua.c:31-119`），
-   全局表用 `__newindex` 元方法拦截写入（`src/script_lua.c:1324-1339`）；
-   `lua-enable-deprecated-api` 默认关闭（`src/script_lua.c:1313-1323`）。
+4. **Lua 沙箱是四张允许表 + 一张拒绝表**（`src/script_lua.c:libraries_allow_list`），
+   全局表用 `__newindex` 元方法拦截写入（`src/script_lua.c:luaNewIndexAllowList`）；
+   `lua-enable-deprecated-api` 默认关闭。
 5. **脚本缓存的字典里同时存着原始脚本体**，好让复制和 AOF 把 `EVALSHA` 还原成 `EVAL`。
 6. **LRU 淘汰只对 `EVAL` 生效** —— `luaScriptsLRUAdd` 开头就是
-   `if (evalsha) return NULL;`（`src/eval.c:545-561`），上限 `LRU_LIST_LENGTH` 是 500。
-7. **`FUNCTION LOAD` 有 500 毫秒的硬超时**（`src/functions.c:16`），跟脚本的
-   `busy-reply-threshold`（默认 5000 毫秒，`src/config.c:4377`）是两套独立机制。
+   `if (evalsha) return NULL;`（`src/eval.c:luaScriptsLRUAdd`），上限 `LRU_LIST_LENGTH` 是 500。
+7. **`FUNCTION LOAD` 有 500 毫秒的硬超时**（`src/functions.c:LOAD_TIMEOUT_MS`），跟脚本的
+   `busy-reply-threshold`（默认 5000 毫秒，`src/config.c:static_configs`）是两套独立机制。
 8. **Redis Functions 的库是持久的**：进 RDB（`RDB_OPCODE_FUNCTION2`，值 245，
-   `src/rdb.h:108`），AOF 重写时写成 `FUNCTION LOAD`（`src/aof.c:2977-2983`）；
+   `src/rdb.h:RDB_OPCODE_FUNCTION2`），AOF 重写时写成 `FUNCTION LOAD`（`src/aof.c:rewriteFunctions`）；
    而 Lua 脚本**重启即失**。
 9. **模块命令是运行时动态塞进命令表的**：`RM_CreateCommand` 造出代理命令，
    `moduleCreateCommandProxy` 把它 `dictAdd` 到 `server.commands`
-   （`src/module.c:1389-1399`），所有模块命令共用一个 `RedisModuleCommandDispatcher`
-   （`src/module.c:1019-1026`）。`src/commands.def` 本身是生成的
-   （`src/Makefile:515-516`），跟模块命令没关系。
+   （`src/module.c:RM_CreateCommand`），所有模块命令共用一个 `RedisModuleCommandDispatcher`
+   （`src/module.c:RedisModuleCommandDispatcher`）。`src/commands.def` 本身是生成的
+   （`src/Makefile:COMMANDS_DEF_FILENAME`），跟模块命令没关系。
 10. **模块内存必须走 `RedisModule_Alloc`**（内部是 `zmalloc_usable`，
-    `src/module.c:562-570`），否则不进 `used_memory`。这棵树**没有**
+    `src/module.c:RM_Alloc`），否则不进 `used_memory`。这棵树**没有**
     `RedisModule_UsedMemory` 这个 API，**也没有** `used_memory_modules` 这个 INFO 字段。
 11. **模块数据类型没有 `aof_rewrite` 回调就会导致 AOF 重写失败**
-    （`src/aof.c:2937-2946`）—— 硬失败，不是静默跳过。
+    （`src/aof.c:rewriteModuleObject`）—— 硬失败，不是静默跳过。
 12. **keymeta 是这棵树的新框架**：共 8 个元数据类，类 0 固定给 TTL，类 1..7 给模块
-    （`src/keymeta.h:49-60`），**一个实例最多 7 个模块各占一个类**；槽位 8 字节、
-    排在 kvobj 之前，序号靠 `__builtin_popcount` 算（`src/object.c:36-44`）；
+    （`src/keymeta.h:KEY_META_ID_EXPIRE`），**一个实例最多 7 个模块各占一个类**；槽位 8 字节、
+    排在 kvobj 之前，序号靠 `__builtin_popcount` 算（`src/object.c:kvobjMetaRef`）；
     **`reset_value` 是「没挂东西」的哨兵**，内核只在值不等于它时才调回调。
-13. **`SCRIPT KILL` 杀不了已经写过东西的脚本**（`src/script.c:355-361`）——
+13. **`SCRIPT KILL` 杀不了已经写过东西的脚本**（`src/script.c:scriptKill`）——
     一旦产生过写操作就返回 `UNKILLABLE`。
 
 ## 15.14 接下来
@@ -1415,81 +1415,81 @@ AOF 侧走 `keyMetaOnAof`（`src/keymeta.c:660-694`），每个类调自己的 `
 
 | 事实 | 出处 |
 | --- | --- |
-| `sha1hex()`：脚本 SHA1 的计算 | `src/eval.c:99-114` |
-| `evalCalcFunctionName()`：函数名 `f_<sha1>` 的拼装 | `src/eval.c:298-319` |
-| `evalExtractShebangFlags()`：解析 `#!lua flags=...` | `src/eval.c:326-400` |
-| `evalGetCommandFlags()`：运行时叠加脚本 flag | `src/eval.c:404-425` |
-| `luaCreateFunction()`：编译、注册、进 Lua registry 与脚本字典 | `src/eval.c:447-504` |
-| SHA1 覆盖整个脚本体（含 shebang） | `src/eval.c:454` |
-| 编译时跳过 shebang 保留换行 | `src/eval.c:472` |
-| `luaDeleteFunction()`：脚本从字典中删除 | `src/eval.c:510-529` |
-| `LRU_LIST_LENGTH` 与 `luaScriptsLRUAdd()`：LRU 只对 EVAL 生效 | `src/eval.c:545-561` |
-| 查 Lua registry，找不到时 EVALSHA 回 `-NOSCRIPT` | `src/eval.c:590-600` |
-| `evalCommand()`：命令入口 | `src/eval.c:644-652` |
-| `scriptCommand()`：`SCRIPT LOAD` 等子命令 | `src/eval.c:682-755` |
-| `scripts_flags_def[]`：脚本 flag 名字表 | `src/script.c:23-30` |
-| `scriptGetClient()` / `scriptGetCaller()`：引擎客户端与调用者 | `src/script.c:112-120` |
-| `scriptInterrupt()`：超时中断脚本 | `src/script.c:125-154` |
-| `scriptPrepareForRun()`：运行前的准备与检查 | `src/script.c:176-301` |
-| 兼容模式下只检查 `running_stale` | `src/script.c:251-257` |
-| `scriptResetRun()`：运行后的复位 | `src/script.c:304-327` |
-| `scriptKill()`：SCRIPT KILL 的各种拒绝条件 | `src/script.c:345-375` |
-| 写过数据的脚本不可 kill | `src/script.c:355-361` |
-| `scriptVerifyWriteCommandAllow()`：只读脚本的写检查 | `src/script.c:404-425` |
-| `scriptCall()`：执行阶段的七道闸门 | `src/script.c:622-693` |
-| `scriptRunCtx` 结构体与运行标志 | `src/script.h:40-59` |
-| Lua 沙箱的四张允许表与拒绝表 | `src/script_lua.c:31-119` |
-| `luaProtectedTableError()` / `luaSetErrorMetatable()` | `src/script_lua.c:1254-1280` |
-| `luaNewIndexAllowList()`：写全局表的拦截 | `src/script_lua.c:1282-1353` |
-| `lua-enable-deprecated-api` 的判断分支 | `src/script_lua.c:1310-1323` |
-| `luaSetTableProtectionRecursively()`：只读表保护 | `src/script_lua.c:1358-1383` |
-| `luaRegisterRedisAPI()`：`redis.*` 表的注册 | `src/script_lua.c:1449-1539` |
-| `KEYS` / `ARGV` 全局变量的设置 | `src/script_lua.c:1680-1692` |
-| `engine` 结构体：Functions 的引擎抽象 | `src/functions.h:37-74` |
-| `LOAD_TIMEOUT_MS` = 500 | `src/functions.c:16` |
-| `fcallCommandGeneric()`：FCALL 的主流程 | `src/functions.c:619-656` |
-| `functionsCreateWithLibraryCtx()`：建库 | `src/functions.c:973-1046` |
-| 失败时把旧库 link 回去 | `src/functions.c:1041-1046` |
-| `functionLoadCommand()`：FUNCTION LOAD | `src/functions.c:1053-1087` |
-| `luaRegisterFunction()` | `src/function_lua.c:403-425` |
-| `RM_Alloc()` / `RM_TryAlloc()` 等内存接口 | `src/module.c:561-590` |
-| `RedisModuleCommandDispatcher()`：模块命令的统一分发 | `src/module.c:1019-1043` |
-| `RM_MallocSize()` / `RM_MallocUsableSize()` | `src/module.c:12463-12480` |
-| `RM_MallocSizeString()` / `RM_MallocSizeDict()` | `src/module.c:12482-12495` |
-| `RM_GetUsedMemoryRatio()` | `src/module.c:12505-12509` |
-| `RM_CreateCommand()`：注册模块命令 | `src/module.c:1369-1400` |
-| `moduleCreateCommandProxy()`：命令代理的构造 | `src/module.c:1409-1449` |
-| 代理命令打上 `CMD_MODULE` 标志 | `src/module.c:1425` |
-| `moduleUnregisterCleanup()` | `src/module.c:14117-14127` |
-| `moduleLoad()`：`dlopen` 与 `dlsym("RedisModule_OnLoad")` | `src/module.c:14133-14161` |
-| `moduleOnLoad()`：调用模块的 `RedisModule_OnLoad` | `src/module.c:14165-14200` |
-| `RM_CreateKeyMetaClass()`：注册元数据类 | `src/module.c:4690-4702` |
-| `RM_SetKeyMeta()`：往 key 上挂元数据 | `src/module.c:4765-4777` |
-| `RM_CreateDataType()`：注册模块数据类型 | `src/module.c:7809-7881` |
-| `RM_SubscribeToKeyspaceEvents()` | `src/module.c:9689-9701` |
-| `RedisModuleKeyMetaClassConfig` 结构体 | `src/redismodule.h:1102-1121` |
-| `REDISMODULE_META_ALLOW_IGNORE` | `src/redismodule.h:1107` |
-| `RedisModule_Init()`：按名字取函数指针 | `src/redismodule.h:1544-1562` |
-| keymeta 框架的设计说明 | `src/keymeta.h:1-29` |
-| `KEY_META_ID_*` 与掩码定义 | `src/keymeta.h:49-60` |
-| `keyMetaClassCreate()`：注册一个类 | `src/keymeta.c:739-752` |
-| `keyMetaClassEncode()`：类名编码 | `src/keymeta.c:89-107` |
-| `keyMetaOnCopy()`：COPY 时的回调 | `src/keymeta.c:177-204` |
-| `keyMetaOnUnlink()`：逻辑删除时的回调 | `src/keymeta.c:291-319` |
-| `keyMetaOnFree()`：真正释放时的回调 | `src/keymeta.c:332-355` |
-| `rdbLoadKeyMetadata()`：加载元数据 | `src/keymeta.c:443-552` |
-| `rdbSaveKeyMetadata()`：保存元数据（含格式说明） | `src/keymeta.c:554-657` |
-| 懒写：只有写了数据的类才计数 | `src/keymeta.c:638-649` |
-| `keyMetaSetMetadata()`：挂元数据 | `src/keymeta.c:858-878` |
-| kvobj 元数据的内存布局注释 | `src/object.h:45-59` |
-| `RDB_OPCODE_KEY_META` = 243 | `src/rdb.h:106` |
-| `RDB_OPCODE_FUNCTION2` = 245 | `src/rdb.h:108` |
-| `rdbResolveKeyType()`：元数据 opcode 在类型字节之前 | `src/rdb.c:2476-2492` |
-| `rdbSaveFunctions()`：函数库的 RDB 保存 | `src/rdb.c:1987-2008` |
-| `EVAL` / `EVALSHA` / `FCALL` 等命令在命令表中的定义 | `src/commands.def:13667-13672` |
-| `commands.def` 的生成规则 | `src/Makefile:515-516` |
-| `busy-reply-threshold`（别名 `lua-time-limit`），默认 5000 | `src/config.c:4377` |
-| 共享的 busy 错误回复 | `src/server.c:2297-2303` |
-| busy 状态下拒绝命令 | `src/server.c:5096-5107` |
-| `INFO memory` 段 | `src/server.c:6892-6960` |
-| unstable 分支的版本号占位符 | `src/version.h:1` |
+| `sha1hex()`：脚本 SHA1 的计算 | `src/eval.c:sha1hex` |
+| `evalCalcFunctionName()`：函数名 `f_<sha1>` 的拼装 | `src/eval.c:evalCalcFunctionName` |
+| `evalExtractShebangFlags()`：解析 `#!lua flags=...` | `src/eval.c:evalExtractShebangFlags` |
+| `evalGetCommandFlags()`：运行时叠加脚本 flag | `src/eval.c:evalGetCommandFlags` |
+| `luaCreateFunction()`：编译、注册、进 Lua registry 与脚本字典 | `src/eval.c:luaCreateFunction` |
+| SHA1 覆盖整个脚本体（含 shebang） | 同上 |
+| 编译时跳过 shebang 保留换行 | 同上 |
+| `luaDeleteFunction()`：脚本从字典中删除 | `src/eval.c:luaDeleteFunction` |
+| `LRU_LIST_LENGTH` 与 `luaScriptsLRUAdd()`：LRU 只对 EVAL 生效 | `src/eval.c:luaScriptsLRUAdd` |
+| 查 Lua registry，找不到时 EVALSHA 回 `-NOSCRIPT` | `src/eval.c:evalGenericCommand` |
+| `evalCommand()`：命令入口 | `src/eval.c:evalCommand` |
+| `scriptCommand()`：`SCRIPT LOAD` 等子命令 | `src/eval.c:scriptCommand` |
+| `scripts_flags_def[]`：脚本 flag 名字表 | `src/script.c:scripts_flags_def` |
+| `scriptGetClient()` / `scriptGetCaller()`：引擎客户端与调用者 | `src/script.c:scriptGetClient` |
+| `scriptInterrupt()`：超时中断脚本 | `src/script.c:scriptInterrupt` |
+| `scriptPrepareForRun()`：运行前的准备与检查 | `src/script.c:scriptPrepareForRun` |
+| 兼容模式下只检查 `running_stale` | 同上 |
+| `scriptResetRun()`：运行后的复位 | `src/script.c:scriptResetRun` |
+| `scriptKill()`：SCRIPT KILL 的各种拒绝条件 | `src/script.c:scriptKill` |
+| 写过数据的脚本不可 kill | 同上 |
+| `scriptVerifyWriteCommandAllow()`：只读脚本的写检查 | `src/script.c:scriptVerifyWriteCommandAllow` |
+| `scriptCall()`：执行阶段的七道闸门 | `src/script.c:scriptCall` |
+| `scriptRunCtx` 结构体与运行标志 | `src/script.h:SCRIPT_WRITE_DIRTY` |
+| Lua 沙箱的四张允许表与拒绝表 | `src/script_lua.c:libraries_allow_list` |
+| `luaProtectedTableError()` / `luaSetErrorMetatable()` | `src/script_lua.c:luaProtectedTableError` |
+| `luaNewIndexAllowList()`：写全局表的拦截 | `src/script_lua.c:luaNewIndexAllowList` |
+| `lua-enable-deprecated-api` 的判断分支 | 同上 |
+| `luaSetTableProtectionRecursively()`：只读表保护 | `src/script_lua.c:luaSetTableProtectionRecursively` |
+| `luaRegisterRedisAPI()`：`redis.*` 表的注册 | `src/script_lua.c:luaRegisterRedisAPI` |
+| `KEYS` / `ARGV` 全局变量的设置 | `src/script_lua.c:luaCallFunction` |
+| `engine` 结构体：Functions 的引擎抽象 | `src/functions.h:engine` |
+| `LOAD_TIMEOUT_MS` = 500 | `src/functions.c:LOAD_TIMEOUT_MS` |
+| `fcallCommandGeneric()`：FCALL 的主流程 | `src/functions.c:fcallCommandGeneric` |
+| `functionsCreateWithLibraryCtx()`：建库 | `src/functions.c:functionsCreateWithLibraryCtx` |
+| 失败时把旧库 link 回去 | 同上 |
+| `functionLoadCommand()`：FUNCTION LOAD | `src/functions.c:functionLoadCommand` |
+| `luaRegisterFunction()` | `src/function_lua.c:luaRegisterFunction` |
+| `RM_Alloc()` / `RM_TryAlloc()` 等内存接口 | `src/module.c:RM_Alloc` |
+| `RedisModuleCommandDispatcher()`：模块命令的统一分发 | `src/module.c:RedisModuleCommandDispatcher` |
+| `RM_MallocSize()` / `RM_MallocUsableSize()` | `src/module.c:RM_MallocSize` |
+| `RM_MallocSizeString()` / `RM_MallocSizeDict()` | `src/module.c:RM_MallocSizeString` |
+| `RM_GetUsedMemoryRatio()` | `src/module.c:RM_GetUsedMemoryRatio` |
+| `RM_CreateCommand()`：注册模块命令 | `src/module.c:RM_CreateCommand` |
+| `moduleCreateCommandProxy()`：命令代理的构造 | `src/module.c:moduleCreateCommandProxy` |
+| 代理命令打上 `CMD_MODULE` 标志 | 同上 |
+| `moduleUnregisterCleanup()` | `src/module.c:moduleUnregisterCleanup` |
+| `moduleLoad()`：`dlopen` 与 `dlsym("RedisModule_OnLoad")` | `src/module.c:moduleLoad` |
+| `moduleOnLoad()`：调用模块的 `RedisModule_OnLoad` | `src/module.c:moduleOnLoad` |
+| `RM_CreateKeyMetaClass()`：注册元数据类 | `src/module.c:RM_CreateKeyMetaClass` |
+| `RM_SetKeyMeta()`：往 key 上挂元数据 | `src/module.c:RM_SetKeyMeta` |
+| `RM_CreateDataType()`：注册模块数据类型 | `src/module.c:RM_CreateDataType` |
+| `RM_SubscribeToKeyspaceEvents()` | `src/module.c:RM_SubscribeToKeyspaceEvents` |
+| `RedisModuleKeyMetaClassConfig` 结构体 | `src/redismodule.h:RedisModuleKeyMetaClassConfig` |
+| `REDISMODULE_META_ALLOW_IGNORE` | `src/redismodule.h:REDISMODULE_META_ALLOW_IGNORE` |
+| `RedisModule_Init()`：按名字取函数指针 | `src/redismodule.h:RedisModule_Init` |
+| keymeta 框架的设计说明 | `src/keymeta.h` |
+| `KEY_META_ID_*` 与掩码定义 | `src/keymeta.h:KEY_META_ID_EXPIRE` |
+| `keyMetaClassCreate()`：注册一个类 | `src/keymeta.c:keyMetaClassCreate` |
+| `keyMetaClassEncode()`：类名编码 | `src/keymeta.c:keyMetaClassEncode` |
+| `keyMetaOnCopy()`：COPY 时的回调 | `src/keymeta.c:keyMetaOnCopy` |
+| `keyMetaOnUnlink()`：逻辑删除时的回调 | `src/keymeta.c:keyMetaOnUnlink` |
+| `keyMetaOnFree()`：真正释放时的回调 | `src/keymeta.c:keyMetaOnFree` |
+| `rdbLoadKeyMetadata()`：加载元数据 | `src/keymeta.c:rdbLoadKeyMetadata` |
+| `rdbSaveKeyMetadata()`：保存元数据（含格式说明） | `src/keymeta.c:rdbSaveKeyMetadata` |
+| 懒写：只有写了数据的类才计数 | 同上 |
+| `keyMetaSetMetadata()`：挂元数据 | `src/keymeta.c:keyMetaSetMetadata` |
+| kvobj 元数据的内存布局注释 | `src/object.h:kvobj` |
+| `RDB_OPCODE_KEY_META` = 243 | `src/rdb.h:RDB_OPCODE_KEY_META` |
+| `RDB_OPCODE_FUNCTION2` = 245 | `src/rdb.h:RDB_OPCODE_FUNCTION2` |
+| `rdbResolveKeyType()`：元数据 opcode 在类型字节之前 | `src/rdb.c:rdbResolveKeyType` |
+| `rdbSaveFunctions()`：函数库的 RDB 保存 | `src/rdb.c:rdbSaveFunctions` |
+| `EVAL` / `EVALSHA` / `FCALL` 等命令在命令表中的定义 | `src/commands.def` |
+| `commands.def` 的生成规则 | `src/Makefile:COMMANDS_DEF_FILENAME` |
+| `busy-reply-threshold`（别名 `lua-time-limit`），默认 5000 | `src/config.c:static_configs` |
+| 共享的 busy 错误回复 | `src/server.c:createSharedObjects` |
+| busy 状态下拒绝命令 | `src/server.c:processCommand` |
+| `INFO memory` 段 | `src/server.c:genRedisInfoString` |
+| unstable 分支的版本号占位符 | `src/version.h:REDIS_VERSION` |

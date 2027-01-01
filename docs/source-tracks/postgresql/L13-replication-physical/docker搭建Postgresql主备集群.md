@@ -85,7 +85,7 @@ docker-compose up -d -f docker-compose-slave.yaml
 
 ## 为什么 `wal_level=replica` 就够
 
-`wal_level` 决定 PostgreSQL 往 WAL 里写多少东西。枚举定义在 `src/backend/access/rmgrdesc/xlogdesc.c:27`：
+`wal_level` 决定 PostgreSQL 往 WAL 里写多少东西。枚举定义在 `src/backend/access/rmgrdesc/xlogdesc.c:wal_level_options`：
 
 ```c
 const struct config_enum_entry wal_level_options[] = {
@@ -100,17 +100,17 @@ const struct config_enum_entry wal_level_options[] = {
 
 `archive` 和 `hot_standby` 都标了 `deprecated`，在 PG 18 里它们已经被并入 `replica`。原文写 `wal_level= replica`（等号后面多一个空格是笔误，实际应写 `wal_level = replica`）。
 
-低于 `replica` 意味着大部分变更不写 WAL，编译期宏直接短路（`src/include/access/xlog.h:109`）：
+低于 `replica` 意味着大部分变更不写 WAL，编译期宏直接短路（`src/include/access/xlog.h:XLogIsNeeded`）：
 
 ```c
 #define XLogIsNeeded() (wal_level >= WAL_LEVEL_REPLICA)
 ```
 
-`wal_level` 是 `PGC_POSTMASTER` 级参数，定义在 `src/backend/utils/misc/guc_tables.c:5269`，改完必须**完整重启**实例，`reload` 不生效。原文用 `docker-compose restart` 是对的。
+`wal_level` 是 `PGC_POSTMASTER` 级参数，定义在 `src/backend/utils/misc/guc_tables.c:ConfigureNamesEnum`，改完必须**完整重启**实例，`reload` 不生效。原文用 `docker-compose restart` 是对的。
 
-同样属于 `PGC_POSTMASTER` 的还有 `max_wal_senders`（`src/backend/utils/misc/guc_tables.c:3072`），默认 10，作用是「同时允许多少个 walsender 进程连上来发 WAL」。每接一个备库占一个；`pg_basebackup -Xs` 期间还要额外占一个，所以主库要按「备库数 + 1」来配。
+同样属于 `PGC_POSTMASTER` 的还有 `max_wal_senders`（`src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`），默认 10，作用是「同时允许多少个 walsender 进程连上来发 WAL」。每接一个备库占一个；`pg_basebackup -Xs` 期间还要额外占一个，所以主库要按「备库数 + 1」来配。
 
-`hot_standby` 默认就是 `true`（`src/backend/utils/misc/guc_tables.c:1904`），它管的是备库能不能接受只读查询。
+`hot_standby` 默认就是 `true`（`src/backend/utils/misc/guc_tables.c:ConfigureNamesBool`），它管的是备库能不能接受只读查询。
 
 ## pg_hba.conf 里那行 replication 到底匹配什么
 
@@ -128,7 +128,7 @@ host    replication     all             0.0.0.0/0                 trust
 
 ## `pg_basebackup -R` 到底做了什么
 
-原文命令里的 `-R` 是关键。它对应 `--write-recovery-conf`，处理代码在 `src/bin/pg_basebackup/pg_basebackup.c:2482`：
+原文命令里的 `-R` 是关键。它对应 `--write-recovery-conf`，处理代码在 `src/bin/pg_basebackup/pg_basebackup.c:main`：
 
 ```c
 			case 'R':
@@ -136,10 +136,10 @@ host    replication     all             0.0.0.0/0                 trust
 				break;
 ```
 
-真正写文件的是 `WriteRecoveryConfig()`（`src/fe_utils/recovery_gen.c:125`）。它做两件事：
+真正写文件的是 `WriteRecoveryConfig()`（`src/fe_utils/recovery_gen.c:WriteRecoveryConfig`）。它做两件事：
 
 1. 把 `primary_conninfo` 等参数追加进目标目录的 `postgresql.auto.conf`（PG 12 及以后；PG 11 及更早是 `recovery.conf`）；
-2. 在目标目录创建一个**空的** `standby.signal`（`src/fe_utils/recovery_gen.c:150`）。
+2. 在目标目录创建一个**空的** `standby.signal`（`src/fe_utils/recovery_gen.c:WriteRecoveryConfig`）。
 
 ```c
 	if (!use_recovery_conf)
@@ -153,15 +153,15 @@ host    replication     all             0.0.0.0/0                 trust
 	}
 ```
 
-`standby.signal` 是「这个数据目录是备库，请进流复制模式」的开关。PG 启动时读它，standby 优先于 recovery.signal，注释在 `src/backend/access/transam/xlogrecovery.c:1087`。
+`standby.signal` 是「这个数据目录是备库，请进流复制模式」的开关。PG 启动时读它，standby 优先于 recovery.signal，注释在 `src/backend/access/transam/xlogrecovery.c:readRecoverySignalFile`。
 
 **没有 `standby.signal`，PG 会按普通库启动**，容器起得来、psql 连得上，但根本没有 walreceiver，备库只是一份静止的快照。
 
-备库启动后，startup 进程请求流复制：`src/backend/access/transam/xlogrecovery.c:3918` 调 `RequestXLogStreaming()`（`src/backend/replication/walreceiverfuncs.c:246`）。
+备库启动后，startup 进程请求流复制：`src/backend/access/transam/xlogrecovery.c:WaitForWALToBecomeAvailable` 调 `RequestXLogStreaming()`（`src/backend/replication/walreceiverfuncs.c:RequestXLogStreaming`）。
 
-postmaster fork 出 walreceiver（`src/backend/postmaster/postmaster.c:3377`）。
+postmaster fork 出 walreceiver（`src/backend/postmaster/postmaster.c:LaunchMissingBackgroundProcesses`）。
 
-walreceiver 再去连主库（`src/backend/replication/walreceiver.c:282`）并发起 `START_REPLICATION`（`src/backend/replication/walreceiver.c:471`）。
+walreceiver 再去连主库并发起 `START_REPLICATION`（`src/backend/replication/walreceiver.c:WalReceiverMain`）。
 
 ## 容器化环境特有的四个坑
 
@@ -190,7 +190,7 @@ sudo chown -R 999:999 ~/pg_data
 
 ### 4. 端口映射的方向
 
-备库 `54322:5432` 是为了不和主库的 `5432:5432` 在宿主机上撞车。但备库要连的是**主库**，所以 `primary_conninfo` 里必须写主库在宿主机上的地址：`192.168.80.20:5432`，而不是 `pg_slave:5432` 或 `54322`。
+备库 `54322` 是为了不和主库的 `5432` 在宿主机上撞车。但备库要连的是**主库**，所以 `primary_conninfo` 里必须写主库在宿主机上的地址：`192.168.80.20`，而不是 `pg_slave` 或 `54322`。
 
 ## 验证：复制到底通没通
 
@@ -214,7 +214,7 @@ SELECT pid, status, receive_start_lsn, received_tsn, received_tli,
   FROM pg_stat_wal_receiver;
 ```
 
-`status` 应当是 `streaming`。这个视图的实现是 `pg_stat_get_wal_receiver()`（`src/backend/replication/walreceiver.c:1478`）。
+`status` 应当是 `streaming`。这个视图的实现是 `pg_stat_get_wal_receiver()`（`src/backend/replication/walreceiver.c:pg_stat_get_wal_receiver`）。
 
 **第三步，看备库是不是真的在恢复：**
 
@@ -227,7 +227,7 @@ Database cluster state:           in archive recovery
 Minimum recovery ending location: 0/7000538
 ```
 
-`in archive recovery` 是备库状态的判据，字段定义见 `src/bin/pg_controldata/pg_controldata.c:287`。集群状态字符串在 `pg_controldata` 里由 `pg_control` 的 state 字段翻译而来。
+`in archive recovery` 是备库状态的判据，字段定义见 `src/bin/pg_controldata/pg_controldata.c:main`。集群状态字符串在 `pg_controldata` 里由 `pg_control` 的 state 字段翻译而来。
 
 **第四步，做一笔写入看延迟：**
 
@@ -249,7 +249,7 @@ SELECT * FROM t_probe;
 SELECT pg_promote(true, 60);
 ```
 
-`pg_promote()` 的实现入口在 `src/backend/access/transam/xlogfuncs.c:670`，它在数据目录里写下 `promote` 信号文件，startup 进程读到后结束恢复、切换时间线、转为可写。
+`pg_promote()` 的实现入口在 `src/backend/access/transam/xlogfuncs.c:pg_promote`，它在数据目录里写下 `promote` 信号文件，startup 进程读到后结束恢复、切换时间线、转为可写。
 
 也可以在容器里走 `pg_ctl promote`：
 
@@ -275,11 +275,11 @@ docker exec pg_master pg_ctl -D /var/lib/postgresql/data promote
 SELECT pg_create_physical_replication_slot('slot_slave');
 ```
 
-然后在备库的 `primary_conninfo` 旁边加 `primary_slot_name = 'slot_slave'`。槽的 WAL 保留上限由 `max_slot_wal_keep_size` 控制（`src/backend/utils/misc/guc_tables.c:3093`）。
+然后在备库的 `primary_conninfo` 旁边加 `primary_slot_name = 'slot_slave'`。槽的 WAL 保留上限由 `max_slot_wal_keep_size` 控制（`src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`）。
 
 ## 坑与校验
 
-1. **`pg_basebackup` 版本必须和服务端匹配**。客户端会检查服务端主版本，超出范围直接 `pg_fatal("incompatible server version %s")`（`src/bin/pg_basebackup/pg_basebackup.c:1790`）。所以 PG 12 的 `pg_basebackup` 备不了 PG 18 的库，反过来虽然能过这个检查，但数据目录格式对不上。
+1. **`pg_basebackup` 版本必须和服务端匹配**。客户端会检查服务端主版本，超出范围直接 `pg_fatal("incompatible server version %s")`（`src/bin/pg_basebackup/pg_basebackup.c:BaseBackup`）。所以 PG 12 的 `pg_basebackup` 备不了 PG 18 的库，反过来虽然能过这个检查，但数据目录格式对不上。
 
 2. **`-R` 漏了就会变成「假备库」**。没有 `standby.signal`，备库不会启动 walreceiver。判断方法：`ls ~/pg_data_slave/standby.signal` 要存在。
 
@@ -291,7 +291,7 @@ SELECT pg_create_physical_replication_slot('slot_slave');
 
 6. **`docker-compose down -v` 会连数据卷一起删**。`-v` 是删卷不是删容器，误用就没了。清理单个容器用 `docker-compose rm -sf pg_slave`。
 
-7. **复制槽会拖住主库磁盘**。建了槽就一定要配 `max_slot_wal_keep_size`，否则备库长时间不连，主库磁盘会被 WAL 撑满。槽相关的检查在 `src/backend/replication/slot.c:589`。
+7. **复制槽会拖住主库磁盘**。建了槽就一定要配 `max_slot_wal_keep_size`，否则备库长时间不连，主库磁盘会被 WAL 撑满。槽相关的检查在 `src/backend/replication/slot.c:ReplicationSlotAcquire`。
 
 ## 小结
 

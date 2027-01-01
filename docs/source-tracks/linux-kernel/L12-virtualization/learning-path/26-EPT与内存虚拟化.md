@@ -24,7 +24,7 @@ description: "guest 物理地址怎么落到 host 物理页：EPT violation 的�
 第 25 篇说过，开了 EPT 之后 guest 改自己的页表不需要退出。原因是硬件做了两层转换：
 
 1. guest 虚拟地址 → guest 物理地址（GVA → GPA）：走 **guest 自己的页表**，CR3 是 guest 的；
-2. guest 物理地址 → host 物理地址（GPA → HPA）：走 **EPT**，根指针在 VMCS 的 `EPT_POINTER` 字段里（`arch/x86/include/asm/vmx.h:257`）。
+2. guest 物理地址 → host 物理地址（GPA → HPA）：走 **EPT**，根指针在 VMCS 的 `EPT_POINTER` 字段里（`arch/x86/include/asm/vmx.h:vmcs_field`）。
 
 第一层 KVM 完全不参与 —— 这是 EPT 相对 shadow page table 最大的收益。第二层是 KVM 的全部工作：维护一棵把 GPA 映射到 HPA 的页表，guest 访问到没映射的 GPA 时硬件报 EPT violation，KVM 补上映射。
 
@@ -48,7 +48,7 @@ description: "guest 物理地址怎么落到 host 物理页：EPT violation 的�
 
 ## 26.3 EPT violation 的处理链
 
-硬件报 EPT violation 退出，第 25.9 节那张表把原因码 `EXIT_REASON_EPT_VIOLATION` 分派给 `handle_ept_violation`（`arch/x86/kvm/vmx/vmx.c:5976`）。
+硬件报 EPT violation 退出，第 25.9 节那张表把原因码 `EXIT_REASON_EPT_VIOLATION` 分派给 `handle_ept_violation`（`arch/x86/kvm/vmx/vmx.c:handle_ept_violation`）。
 
 它做两件事：从 VMCS 读出出错的 GPA（`GUEST_PHYSICAL_ADDRESS` 字段），然后把它和 `EXIT_QUALIFICATION` 一起交给公共部分：
 
@@ -743,7 +743,7 @@ static int kvm_mmu_notifier_invalidate_range_start(struct mmu_notifier *mn,
 
 `kvm_handle_hva_range` 把 HVA 区间翻译成 GFN 区间，对每个命中的 memslot 调 `handler`（这里是 `kvm_mmu_unmap_gfn_range`）把 SPTE 拆掉，最后发一次 TLB 刷新（`flush_on_ret = true`）。
 
-`kvm_arch_guest_memory_reclaimed` 是 x86 特有的收尾（`arch/x86/kvm/x86.c:8093`），注释里那个 `slooooow` 很直白 —— 它要重建一些东西，所以必须放在放掉 `mmu_lock` 之后。
+`kvm_arch_guest_memory_reclaimed` 是 x86 特有的收尾（`arch/x86/kvm/x86.c:kvm_arch_guest_memory_reclaimed`），注释里那个 `slooooow` 很直白 —— 它要重建一些东西，所以必须放在放掉 `mmu_lock` 之后。
 
 配对的是 `_end`：
 
@@ -951,7 +951,7 @@ void kvm_flush_remote_tlbs_range(struct kvm *kvm, gfn_t gfn, u64 nr_pages)
 }
 ```
 
-按 GFN 刷的入口是 `kvm_flush_remote_tlbs_gfn`（`arch/x86/kvm/mmu/mmu_internal.h:212`），它按页大小把 GFN 对齐后换算成页数。拆一个 2M 大页只需要刷 2M 范围，不用刷整个 VM。
+按 GFN 刷的入口是 `kvm_flush_remote_tlbs_gfn`（`arch/x86/kvm/mmu/mmu_internal.h:kvm_flush_remote_tlbs_gfn`），它按页大小把 GFN 对齐后换算成页数。拆一个 2M 大页只需要刷 2M 范围，不用刷整个 VM。
 
 **单个 vCPU 刷**：
 
@@ -1105,9 +1105,9 @@ static unsigned int leak_balloon(struct virtio_balloon *vb, size_t num)
 
 顺序不能反：先 `tell_host`，再 `release_pages_balloon`。
 
-因为一旦页回到 guest 的空闲链表，guest 可能马上把它用掉、写上别的数据，host 那边还没解除回收就麻烦了。`VIRTIO_BALLOON_F_MUST_TELL_HOST` 这个 feature（`include/uapi/linux/virtio_balloon.h:34`）就是这条约束的正式声明。
+因为一旦页回到 guest 的空闲链表，guest 可能马上把它用掉、写上别的数据，host 那边还没解除回收就麻烦了。`VIRTIO_BALLOON_F_MUST_TELL_HOST` 这个 feature（`include/uapi/linux/virtio_balloon.h:VIRTIO_BALLOON_F_MUST_TELL_HOST`）就是这条约束的正式声明。
 
-**free page reporting** 是新办法（`VIRTIO_BALLOON_F_REPORTING`，`include/uapi/linux/virtio_balloon.h:39`）。它不搬页，只**报告**：guest 的 `free_area` 里哪些页是空闲的，host 知道之后可以优先回收它们。页的所有权不变，guest 随时可以用。
+**free page reporting** 是新办法（`VIRTIO_BALLOON_F_REPORTING`，`virtio_balloon.h:VIRTIO_BALLOON_F_REPORTING`）。它不搬页，只**报告**：guest 的 `free_area` 里哪些页是空闲的，host 知道之后可以优先回收它们。页的所有权不变，guest 随时可以用。
 
 ```c
 // drivers/virtio/virtio_balloon.c:202-227
@@ -1143,8 +1143,8 @@ static int virtballoon_free_page_report(struct page_reporting_dev_info *pr_dev_i
 
 还有两个 feature 值得记一下：
 
-- `VIRTIO_BALLOON_F_FREE_PAGE_HINT`（`:37`）：老式的 free page hint，通过 shrinker 在内存压力下报告空闲页。
-- `VIRTIO_BALLOON_F_PAGE_POISON`（`:38`）：guest 开了 `page_poisoning` 时，host 回收前必须把页填成 poison 值，否则 guest 拿到一个「看起来有数据」的空闲页会误判成内存踩踏。
+- `VIRTIO_BALLOON_F_FREE_PAGE_HINT`：老式的 free page hint，通过 shrinker 在内存压力下报告空闲页。
+- `VIRTIO_BALLOON_F_PAGE_POISON`：guest 开了 `page_poisoning` 时，host 回收前必须把页填成 poison 值，否则 guest 拿到一个「看起来有数据」的空闲页会误判成内存踩踏。
 
 三条路的取舍：
 
@@ -1161,7 +1161,7 @@ static int virtballoon_free_page_report(struct page_reporting_dev_info *pr_dev_i
 | 老文章里通常这么写 | 现在（本树 `v7.4.0-rc3`）实际是 |
 | --- | --- |
 | `kvm_mmu_page_fault(vcpu, cr2, error_code)` 之外直接调 `direct_page_fault` | 中间多了 `kvm_mmu_do_page_fault`，先把所有输入收进 `struct kvm_page_fault` |
-| `tdp_mmu` 还是个可选的实验特性（`tdp_mmu=N`） | 默认 `tdp_mmu_enabled = true`（`arch/x86/kvm/mmu/mmu.c:113`），老路径 `direct_page_fault` 退化成回退 |
+| `tdp_mmu` 还是个可选的实验特性（`tdp_mmu=N`） | 默认 `tdp_mmu_enabled = true`（`arch/x86/kvm/mmu/mmu.c:tdp_mmu_enabled`），老路径 `direct_page_fault` 退化成回退 |
 | MMU notifier 只有一个 `invalidate_range_start` 回调 | 拆成 `_start` / `_end` 配对，`_end` 里只做 `mmu_invalidate_seq++` 和计数递减 |
 | 失效检查用 `mmu_invalidate_retry(vcpu)` | 换成 `mmu_invalidate_retry_gfn()`，按 GFN 精确判断，避免整 VM 无谓重试 |
 | 1G 大页无条件可用 | `max_huge_page_level` 由 `kvm_configure_mmu` 按 `tdp_huge_page_level` 决定，且永不超过 host 页表在该 HVA 上的页大小 |

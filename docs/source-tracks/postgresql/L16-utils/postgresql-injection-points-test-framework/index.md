@@ -68,7 +68,7 @@ flowchart TB
 ### 1.1 三种测试模式
 
 | 测试类型 | 工具 | 适用场景 | 文件格式 |
-|---------|------|---------|---------|
+| --- | --- | --- | --- |
 | **Regression test** | `pg_regress` | SQL 行为、函数返回值 | `sql/*.sql` + `expected/*.out` |
 | **Isolation test** | `isolationtester` | 多 session 并发、race condition | `specs/*.spec` + `expected/*.out` |
 | **TAP test** | Perl `Test::More` | 复杂场景、需要 PG 集群管理 | `t/*.pl` |
@@ -130,7 +130,7 @@ flowchart LR
 ### 2.1 各文件职责
 
 | 文件 | 作用 |
-|------|------|
+| --- | --- |
 | `Makefile` | 构建配置,声明 extension + tests |
 | `meson.build` | Meson 构建配置(替代 Makefile) |
 | `*.control` | `CREATE EXTENSION` 的元数据 |
@@ -354,7 +354,7 @@ make -C src/test/recovery check PROVE_TESTS="t/044_invalidate_inactive_slots.pl"
 **TAP 测试三要素**:
 
 | 要素 | 作用 |
-|------|------|
+| --- | --- |
 | `plan skip_all => '...'` | 未启用 injection point 时优雅跳过 |
 | `PostgreSQL::Test::Cluster` | 管理 PG 实例(启动、停、配置) |
 | `Test::More::ok()` / `is()` | TAP 断言 |
@@ -465,7 +465,7 @@ pg_isolation_regress heap_lock_update --dlpath=...
 ### 三种模式对比
 
 | 维度 | Regression | TAP | Isolation |
-|------|-----------|-----|-----------|
+| --- | --- | --- | --- |
 | **复杂度** | 低 | 中 | 高 |
 | **并发能力** | 无 | 中 | **强** |
 | **PG 集群管理** | 隐式 | `Cluster` 对象 | `isolationtester` |
@@ -767,7 +767,7 @@ make check -C src/test/modules/injection_points
 ### 7.1 必须的 5 个声明
 
 | 变量 | 作用 |
-|------|------|
+| --- | --- |
 | `MODULE_big` | extension 名称 |
 | `OBJS` | C 源文件列表 |
 | `EXTENSION` | SQL extension 文件 |
@@ -907,7 +907,7 @@ pg_isolation_regress my-test
 ## 九、源码速查
 
 | 关注点 | 文件 | 位置 |
-|--------|------|------|
+| --- | --- | --- |
 | 模块 Makefile | `src/test/modules/injection_points/Makefile` | 全文 |
 | 模块 meson.build | `src/test/modules/injection_points/meson.build` | 全文 |
 | 顶层条件编译 | `src/test/modules/Makefile` | `ifeq` 块 |

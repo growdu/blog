@@ -26,7 +26,7 @@ description: "rte_mbuf 是 DPDK 最核心的数据结构，27.03 把它扁平化
 | | 18.11 ~ 22.11 | 26.11 / 27.03 |
 | --- | --- | --- |
 | 结构体 | `struct rte_mbuf_core` + `struct rte_mbuf_seg` | **合并成一个 `struct rte_mbuf`** |
-| 定义位置 | `rte_mbuf_core.h` / `rte_mbuf.h` | `lib/mbuf/rte_mbuf_core.h:475` |
+| 定义位置 | `rte_mbuf_core.h` / `rte_mbuf.h` | `lib/mbuf/rte_mbuf_core.h:rte_mbuf` |
 | 段之间的关系 | `mbuf_core` 末尾挂 `mbuf_seg` 数组 | `next` 指针直接挂在同一个结构里 |
 
 ```
@@ -47,7 +47,7 @@ struct __rte_cache_aligned rte_mbuf {
 	...
 ```
 
-`lib/mbuf/rte_mbuf_core.h:475`。
+`lib/mbuf/rte_mbuf_core.h:rte_mbuf`。
 
 > **注意文件名的迷惑性**：文件还叫 `rte_mbuf_core.h`，
 > 但里面已经没有 `rte_mbuf_core` 这个结构体了。
@@ -99,7 +99,7 @@ union {
 };
 ```
 
-`lib/mbuf/rte_mbuf_core.h:502-525`。
+`lib/mbuf/rte_mbuf_core.h:rte_mbuf`。
 
 这个 union 的注释写得很清楚：
 
@@ -148,7 +148,7 @@ uint64_t ol_flags;        /**< Offload features. */
 static inline void *rte_mbuf_to_priv(struct rte_mbuf *m)
 ```
 
-`lib/mbuf/rte_mbuf.h:291`。实现很简单：
+`lib/mbuf/rte_mbuf.h:rte_mbuf_to_priv`。实现很简单：
 
 ```c
 return (void *)((char *)m + sizeof(struct rte_mbuf));
@@ -161,8 +161,8 @@ return (void *)((char *)m + sizeof(struct rte_mbuf));
 
 | 级别 | 访问方式 | 作用域 | 锚点 |
 | --- | --- | --- | --- |
-| **pool 级** | `mbuf_pool_get_priv(mp)` | 整个池共享 | `lib/mbuf/rte_mbuf.h:304`（`struct rte_pktmbuf_pool_private`） |
-| **mbuf 级** | `rte_mbuf_to_priv(m)` | 单个 mbuf | `lib/mbuf/rte_mbuf.h:291` |
+| **pool 级** | `mbuf_pool_get_priv(mp)` | 整个池共享 | `lib/mbuf/rte_mbuf.h:rte_pktmbuf_pool_private`（`struct rte_pktmbuf_pool_private`） |
+| **mbuf 级** | `rte_mbuf_to_priv(m)` | 单个 mbuf | `lib/mbuf/rte_mbuf.h:rte_mbuf_to_priv` |
 
 ```c
 struct rte_pktmbuf_pool_private {
@@ -172,7 +172,7 @@ struct rte_pktmbuf_pool_private {
 };
 ```
 
-`lib/mbuf/rte_mbuf.h:304-308`。
+`lib/mbuf/rte_mbuf.h:rte_pktmbuf_pool_private`。
 
 > **实践**：驱动要往每个包上挂自己的上下文（比如 per-packet 的时间戳、
 > 队列号），就用 mbuf 级私有数据，不要往 `ol_flags` 或 `dynfield` 里硬塞。
@@ -187,7 +187,7 @@ rte_pktmbuf_pool_create()          lib/mbuf/rte_mbuf.h:809
             └─ rte_mempool_obj_iter(mp, rte_pktmbuf_init, NULL)   rte_mbuf.c:275
 ```
 
-`rte_pktmbuf_init()`（`lib/mbuf/rte_mbuf.c:77`）给每个对象做初始化，
+`rte_pktmbuf_init()`（`lib/mbuf/rte_mbuf.c:rte_pktmbuf_init`）给每个对象做初始化，
 其中最关键的一步是把 `buf_addr` 指向 mbuf 结构体**后面**的那块内存：
 
 ```c
@@ -216,16 +216,16 @@ m->buf_addr = (char *)m + mbuf_size;                         /* :99 */
 
 | 常量 | 值 | 在哪 | 说明 |
 | --- | ---: | --- | --- |
-| `RTE_MBUF_DEFAULT_DATAROOM` | 2048 | `lib/mbuf/rte_mbuf_core.h:413` | 每个 mbuf 的数据区大小 |
-| `RTE_MBUF_DEFAULT_BUF_SIZE` | 2048 + HEADROOM | `:414-415` | 数据区 + 预留的头部空间 |
-| `RTE_PKTMBUF_HEADROOM` | 128 | **编译期选项** `pkt_mbuf_headroom`（`meson_options.txt:51`、`config/meson.build:398`） | 数据起点相对 buffer 起点的偏移 |
+| `RTE_MBUF_DEFAULT_DATAROOM` | 2048 | `lib/mbuf/rte_mbuf_core.h:RTE_MBUF_DEFAULT_DATAROOM` | 每个 mbuf 的数据区大小 |
+| `RTE_MBUF_DEFAULT_BUF_SIZE` | 2048 + HEADROOM | `lib/mbuf/rte_mbuf_core.h:RTE_MBUF_DEFAULT_BUF_SIZE` | 数据区 + 预留的头部空间 |
+| `RTE_PKTMBUF_HEADROOM` | 128 | **编译期选项** `pkt_mbuf_headroom`（`meson_options.txt:pkt_mbuf_headroom`、`config/meson.build:pkt_mbuf_headroom`） | 数据起点相对 buffer 起点的偏移 |
 
 > **`RTE_PKTMBUF_HEADROOM` 是编译期常量，不是运行期参数**。
 > 它由 meson 选项 `pkt_mbuf_headroom`（默认 128）写进生成的 `rte_config.h`。
 > 想加大协议头预留空间（比如要塞很大的自定义头），要**重新编译 DPDK**。
 
 而 `data_room_size` 现在是 `rte_pktmbuf_pool_create()` 的**入参**
-（`lib/mbuf/rte_mbuf.h:810`），建池时自己给。
+（`lib/mbuf/rte_mbuf.h:rte_pktmbuf_pool_create`），建池时自己给。
 
 ## 5.5 两种「一个包有多段」
 
@@ -237,13 +237,13 @@ m->buf_addr = (char *)m + mbuf_size;                         /* :99 */
 static inline void rte_pktmbuf_attach(struct rte_mbuf *mi, struct rte_mbuf *m)
 ```
 
-`lib/mbuf/rte_mbuf.h:1273`。核心动作：
+`lib/mbuf/rte_mbuf.h:rte_pktmbuf_attach`。核心动作：
 
 ```c
 mi->ol_flags = m->ol_flags | RTE_MBUF_F_INDIRECT;
 ```
 
-`:1286`。
+`lib/mbuf/rte_mbuf.h:rte_pktmbuf_attach`。
 
 **场景**：一个包要转发给多个出口，但不想复制数据。
 
@@ -267,7 +267,7 @@ flowchart LR
 static inline int rte_pktmbuf_chain(struct rte_mbuf *head, struct rte_mbuf *tail)
 ```
 
-`lib/mbuf/rte_mbuf.h:1863`。
+`lib/mbuf/rte_mbuf.h:rte_pktmbuf_chain`。
 
 **场景**：一个包大于一个 buffer（比如 9000 字节的巨型帧，或者
 TSO 之前的 jumbo），需要多个 buffer 拼起来。
@@ -314,12 +314,12 @@ commit `be972ccf05`、`87ca15b699`、`23fd984a5a`、`4a9ce38c89`）。
 ## 5.7 本章要点回顾
 
 1. **`rte_mbuf_core` / `rte_mbuf_seg` 已经合并成 `struct rte_mbuf`**
-   （`lib/mbuf/rte_mbuf_core.h:475`）
+   （`lib/mbuf/rte_mbuf_core.h:rte_mbuf`）
 2. **`buf_iova` 与 `next` 互斥**（`#if RTE_IOVA_IN_MBUF`）：
    一个给 DMA 用，一个给分段链用，共享同一个 cache 行槽位
 3. **第一段 8 字节被复用**：`rearm_data`（重装描述符时）↔
    `data_off`/`refcnt`/`nb_segs`/`port`（交付时）
-4. **私有数据紧跟结构体**：`rte_mbuf_to_priv()`（`rte_mbuf.h:291`）
+4. **私有数据紧跟结构体**：`rte_mbuf_to_priv()`（`rte_mbuf.h:rte_mbuf_to_priv`）
 5. **indirect ≠ 分段**：前者共享数据（零拷贝广播），后者拼接数据（大包）
 
 ## 5.8 接下来

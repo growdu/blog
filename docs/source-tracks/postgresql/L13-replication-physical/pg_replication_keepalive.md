@@ -58,9 +58,9 @@ walsender通过wal_sender_timeout确认keepalive超时时间，默认为60s。�
 
 这三步在 PG 18 里对应三个具体位置。
 
-**参数与状态变量。** `wal_sender_timeout` 是 `PGC_USERSET` 级的 GUC，默认 60000 毫秒（`src/backend/utils/misc/guc_tables.c:3106`）。进程内的实际值在 `src/backend/replication/walsender.c:128`。
+**参数与状态变量。** `wal_sender_timeout` 是 `PGC_USERSET` 级的 GUC，默认 60000 毫秒（`src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`）。进程内的实际值在 `src/backend/replication/walsender.c:wal_sender_timeout`。
 
-真正决定超时的是两个静态变量（`src/backend/replication/walsender.c:177-187`）：
+真正决定超时的是两个静态变量（`src/backend/replication/walsender.c:last_processing`）：
 
 ```c
 /* Timestamp of last ProcessRepliesIfAny(). */
@@ -79,7 +79,7 @@ static bool waiting_for_ping_response = false;
 
 `last_processing` 是「上次处理输入的时间」，`last_reply_timestamp` 是「上次**真的收到备库回复**的时间」。超时判定用的是**后者**。
 
-**第一步：收到回复就重置。** `ProcessRepliesIfAny()` 在收到底层报文后置位 `received`，函数末尾统一更新时间戳（`src/backend/replication/walsender.c:2377-2384`）：
+**第一步：收到回复就重置。** `ProcessRepliesIfAny()` 在收到底层报文后置位 `received`，函数末尾统一更新时间戳（`src/backend/replication/walsender.c:ProcessRepliesIfAny`）：
 
 ```c
 	/*
@@ -95,7 +95,7 @@ static bool waiting_for_ping_response = false;
 
 注意 `received` 在收到 `CopyData`（备库的 `r` 状态回报）和 `CopyDone` 时都会置真——**不只是 keepalive 的应答**，任何一条备库报文都能刷新这个时间戳。这正是原文第一条说的「不论是 keepalive 报文还是数据文本」。
 
-**第二步：一半超时后发 keepalive。** `WalSndKeepaliveIfNecessary()`（`src/backend/replication/walsender.c:4189-4218`）：
+**第二步：一半超时后发 keepalive。** `WalSndKeepaliveIfNecessary()`（`src/backend/replication/walsender.c:WalSndKeepaliveIfNecessary`）：
 
 ```c
 	if (wal_sender_timeout <= 0 || last_reply_timestamp <= 0)
@@ -122,7 +122,7 @@ static bool waiting_for_ping_response = false;
 // src/backend/replication/walsender.c:4197-4217
 ```
 
-keepalive 报文本身在 `WalSndKeepalive()` 里构造（`src/backend/replication/walsender.c:4165-4183`）：
+keepalive 报文本身在 `WalSndKeepalive()` 里构造（`src/backend/replication/walsender.c:WalSndKeepalive`）：
 
 ```c
 static void
@@ -147,7 +147,7 @@ WalSndKeepalive(bool requestReply, XLogRecPtr writePtr)
 // src/backend/replication/walsender.c:4165-4183
 ```
 
-**第三步：整个超时后拆链。** `WalSndCheckTimeOut()`（`src/backend/replication/walsender.c:2810-2834`）：
+**第三步：整个超时后拆链。** `WalSndCheckTimeOut()`（`src/backend/replication/walsender.c:WalSndCheckTimeOut`）：
 
 ```c
 static void
@@ -184,7 +184,7 @@ WalSndCheckTimeOut(void)
 
 这就把问题的根因指出来了：如果 walsender 一直在往 socket 缓冲区里写、而 socket 写不进去（备库读得慢），那它可能**根本进不去 `ProcessRepliesIfAny()`**，因为写路径被阻塞了。`last_processing` 不刷新，超时判定就成立。
 
-walsender 侧还有一处配套逻辑：`WalSndComputeSleeptime()`（`src/backend/replication/walsender.c:2767`）决定主循环睡多久。它把睡醒时间对齐到「下一次该发 keepalive 的时刻」和「超时时刻」两者中较早的一个：
+walsender 侧还有一处配套逻辑：`WalSndComputeSleeptime()`（`src/backend/replication/walsender.c:WalSndComputeSleeptime`）决定主循环睡多久。它把睡醒时间对齐到「下一次该发 keepalive 的时刻」和「超时时刻」两者中较早的一个：
 
 ```c
 	if (wal_sender_timeout > 0 && last_reply_timestamp > 0)
@@ -231,11 +231,11 @@ walsender 侧还有一处配套逻辑：`WalSndComputeSleeptime()`（`src/backen
 
 这三条在 PG 18 里分别对应 `walreceiver.c` 的三个位置。
 
-**参数。** `wal_receiver_timeout` 默认 60000 毫秒，`wal_receiver_status_interval` 默认 10 秒，两个都是 `PGC_SIGHUP` 级（`src/backend/utils/misc/guc_tables.c:2318` 和 `src/backend/utils/misc/guc_tables.c:2329`）。
+**参数。** `wal_receiver_timeout` 默认 60000 毫秒，`wal_receiver_status_interval` 默认 10 秒，两个都是 `PGC_SIGHUP` 级（`ConfigureNamesInt` 和 `src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`）。
 
 前者管「多久没听到主库就放弃」，后者管「多久主动回报一次状态」。
 
-**walreceiver 侧的四类唤醒时刻。** PG 18 用一个 `wakeup[]` 数组统一管理（枚举定义在 `src/backend/replication/walreceiver.c:127-131`）：
+**walreceiver 侧的四类唤醒时刻。** PG 18 用一个 `wakeup[]` 数组统一管理（枚举定义在 `src/backend/replication/walreceiver.c:WalRcvWakeupReason`）：
 
 ```c
 	WALRCV_WAKEUP_TERMINATE,
@@ -246,7 +246,7 @@ walsender 侧还有一处配套逻辑：`WalSndComputeSleeptime()`（`src/backen
 // src/backend/replication/walreceiver.c:127-131
 ```
 
-四个时刻的计算全在 `WalRcvComputeNextWakeup()`（`src/backend/replication/walreceiver.c:1394-1424`）：
+四个时刻的计算全在 `WalRcvComputeNextWakeup()`（`src/backend/replication/walreceiver.c:WalRcvComputeNextWakeup`）：
 
 ```c
 	switch (reason)
@@ -284,12 +284,12 @@ walsender 侧还有一处配套逻辑：`WalSndComputeSleeptime()`（`src/backen
 
 | 原文说法 | PG 18 实现 | 位置 |
 | --- | --- | --- |
-| 收到心跳报文后立马回复 | 处理 `'k'` 报文时，如果 `replyRequested` 为真立刻回 | `src/backend/replication/walreceiver.c:939` |
-| 收到数据报文处理完成后回复 | 收包循环结束后 `XLogWalRcvSendReply(false, false)` | `src/backend/replication/walreceiver.c:569` |
-| `wal_receiver_timeout/2` 没消息就主动发 reply | `WALRCV_WAKEUP_PING` 到了就 `requestReply = true` | `src/backend/replication/walreceiver.c:665` |
-| `wal_receiver_timeout` 没消息就断开 | `WALRCV_WAKEUP_TERMINATE` 到了直接 `ereport(ERROR)` | `src/backend/replication/walreceiver.c:656` |
+| 收到心跳报文后立马回复 | 处理 `'k'` 报文时，如果 `replyRequested` 为真立刻回 | `src/backend/replication/walreceiver.c:XLogWalRcvProcessMsg` |
+| 收到数据报文处理完成后回复 | 收包循环结束后 `XLogWalRcvSendReply(false, false)` | `src/backend/replication/walreceiver.c:WalReceiverMain` |
+| `wal_receiver_timeout/2` 没消息就主动发 reply | `WALRCV_WAKEUP_PING` 到了就 `requestReply = true` | 同上 |
+| `wal_receiver_timeout` 没消息就断开 | `WALRCV_WAKEUP_TERMINATE` 到了直接 `ereport(ERROR)` | 同上 |
 
-**收心跳报文后立刻回。** `XLogWalRcvProcessMsg()` 的 `'k'` 分支（`src/backend/replication/walreceiver.c:939-963`）：
+**收心跳报文后立刻回。** `XLogWalRcvProcessMsg()` 的 `'k'` 分支（`src/backend/replication/walreceiver.c:XLogWalRcvProcessMsg`）：
 
 ```c
 		case 'k':				/* Keepalive */
@@ -322,7 +322,7 @@ walsender 侧还有一处配套逻辑：`WalSndComputeSleeptime()`（`src/backen
 
 有个细节要说准：**不是每条 keepalive 都会触发回复**，只有 `replyRequested` 字节为 1 时才回。
 
-主库侧发 keepalive 有两种：`WalSndKeepalive(false, ...)`（普通保活，不要回复）和 `WalSndKeepalive(true, ...)`（主动 ping，要求立刻回话，见 `src/backend/replication/walsender.c:4212`）。
+主库侧发 keepalive 有两种：`WalSndKeepalive(false, ...)`（普通保活，不要回复）和 `WalSndKeepalive(true, ...)`（主动 ping，要求立刻回话，见 `src/backend/replication/walsender.c:WalSndKeepaliveIfNecessary`）。
 
 要分清的是：**刷新 `last_reply_timestamp` 的是「备库发来的任何一条报文」**，而不是 keepalive 本身。备库每隔 `wal_receiver_status_interval` 主动发的状态回报、每批数据处理完发的 reply，都会刷新它。
 
@@ -330,7 +330,7 @@ keepalive 的作用只是「制造一次即时的回话机会」——普通保�
 
 ### walreceiver报文接收回复及其实现
 
-（原文写的是 `last_recv_timestamp = GetCurrentTimestamp(); ping_sent = false;`，PG 18 里其实是 `WalRcvComputeNextWakeup()` 这套 wakeup 数组；下面贴的是 PG 18 的实际代码，位置 `src/backend/replication/walreceiver.c:530-577`。）
+（原文写的是 `last_recv_timestamp = GetCurrentTimestamp(); ping_sent = false;`，PG 18 里其实是 `WalRcvComputeNextWakeup()` 这套 wakeup 数组；下面贴的是 PG 18 的实际代码，位置 `walreceiver.c:WalReceiverMain`。）
 
 ```c
 				/* See if we can read data immediately */
@@ -386,11 +386,11 @@ keepalive 的作用只是「制造一次即时的回话机会」——普通保�
 
 **这段代码就是问题的现场。** 注意 `for (;;)` 循环的边界：它只在 `walrcv_receive()` 返回 0（socket 上暂时没数据了）时跳出。
 
-循环体里每次都调 `XLogWalRcvProcessMsg()`，而 WAL 数据报文的处理路径会**同步写盘**（`XLogWalRcvWrite()` 里的 `pg_pwrite`，见 `src/backend/replication/walreceiver.c:1017`）。
+循环体里每次都调 `XLogWalRcvProcessMsg()`，而 WAL 数据报文的处理路径会**同步写盘**（`XLogWalRcvWrite()` 里的 `pg_pwrite`，见 `src/backend/replication/walreceiver.c:XLogWalRcvWrite`）。
 
 也就是说：**只要 socket 上一直有数据可读，这个循环就一直转下去，`XLogWalRcvSendReply()` 那行就永远轮不到执行。** 备库在忙于写 WAL 的时候，确实回不了心跳。
 
-更要命的是，循环结束后紧接着的 `XLogWalRcvFlush(false, startpointTLI)` 还要做一次 `fsync`（`src/backend/replication/walreceiver.c:1079` 的 `issue_xlog_fsync()`）。fsync 慢的时候，从「循环结束」到「回复真正发出」之间还有一段不可控的延迟。
+更要命的是，循环结束后紧接着的 `XLogWalRcvFlush(false, startpointTLI)` 还要做一次 `fsync`（`src/backend/replication/walreceiver.c:XLogWalRcvFlush` 的 `issue_xlog_fsync()`）。fsync 慢的时候，从「循环结束」到「回复真正发出」之间还有一段不可控的延迟。
 
 不过 PG 18 里有一个救命机制：**`'k'` 报文是在循环体内部处理的**（`XLogWalRcvProcessMsg()` 的 `'k'` 分支），而 `XLogWalRcvProcessMsg()` 是每收到一条报文就调一次。
 
@@ -400,7 +400,7 @@ keepalive 的作用只是「制造一次即时的回话机会」——普通保�
 
 ### 备库侧的终止与 ping
 
-walreceiver 侧的两种超时判定，都在主循环的 `WL_TIMEOUT` 分支里（`src/backend/replication/walreceiver.c:651-672`）：
+walreceiver 侧的两种超时判定，都在主循环的 `WL_TIMEOUT` 分支里（`src/backend/replication/walreceiver.c:WalReceiverMain`）：
 
 ```c
 					/*
@@ -436,9 +436,9 @@ walreceiver 侧的两种超时判定，都在主循环的 `WL_TIMEOUT` 分支里
 
 前两层都是 PG 自己实现的协议。第三层是操作系统 TCP 栈的 keepalive，它探测的是**连接本身**是否还活着，与 PG 的 WAL 语义毫无关系。
 
-**服务端（主库侧）** 的开关是三个 GUC（`src/backend/utils/misc/guc_tables.c:3669`）：`tcp_keepalives_idle`、`tcp_keepalives_interval`、`tcp_keepalives_count`，默认全是 0，含义是「用系统默认值」。
+**服务端（主库侧）** 的开关是三个 GUC（`src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`）：`tcp_keepalives_idle`、`tcp_keepalives_interval`、`tcp_keepalives_count`，默认全是 0，含义是「用系统默认值」。
 
-它们在 `pq_init()` 里被套用到 socket 上（`src/backend/libpq/pqcomm.c:266-275`）：
+它们在 `pq_init()` 里被套用到 socket 上（`src/backend/libpq/pqcomm.c:pq_init`）：
 
 ```c
 		/*
@@ -455,11 +455,11 @@ walreceiver 侧的两种超时判定，都在主循环的 `WL_TIMEOUT` 分支里
 // src/backend/libpq/pqcomm.c:265-275
 ```
 
-`SO_KEEPALIVE` 本身是无条件打开的（`src/backend/libpq/pqcomm.c:216`）。`pq_init()` 是所有后端进程的公共入口（`src/backend/tcop/backend_startup.c:192`），所以**walsender 作为后端进程，它的 socket 默认就带 TCP keepalive**。
+`SO_KEEPALIVE` 本身是无条件打开的（`src/backend/libpq/pqcomm.c:pq_init`）。`pq_init()` 是所有后端进程的公共入口（`src/backend/tcop/backend_startup.c:BackendInitialize`），所以**walsender 作为后端进程，它的 socket 默认就带 TCP keepalive**。
 
-**客户端（备库侧）** 走的是 libpq 的连接参数，不是 GUC。libpq 支持 `keepalives`、`keepalives_idle`、`keepalives_interval`、`keepalives_count` 四个连接参数（`src/interfaces/libpq/fe-connect.c:257-272`），默认值分别是无（等价于开启）、10、10、10。
+**客户端（备库侧）** 走的是 libpq 的连接参数，不是 GUC。libpq 支持 `keepalives`、`keepalives_idle`、`keepalives_interval`、`keepalives_count` 四个连接参数（`fe-connect.c:PQconninfoOptions`），默认值分别是无（等价于开启）、10、10、10。
 
-它们在 `connectOptions2()` 里被套用到 socket（`src/interfaces/libpq/fe-connect.c:3395-3421`）：
+它们在 `connectOptions2()` 里被套用到 socket（`src/interfaces/libpq/fe-connect.c:PQconnectPoll`）：
 
 ```c
 						int			usekeepalives = useKeepalives(conn);
@@ -516,7 +516,7 @@ grep -E "terminating walsender process due to replication timeout" postgresql.lo
 grep -E "terminating walreceiver due to timeout" postgresql.log
 ```
 
-**再看两边的时间戳差。** `pg_stat_replication` 里有 `reply_time` 列（视图定义在 `src/backend/catalog/system_views.sql:906`）：
+**再看两边的时间戳差。** `pg_stat_replication` 里有 `reply_time` 列（视图定义在 `src/backend/catalog/system_views.sql`）：
 
 ```sql
 SELECT application_name,
@@ -532,11 +532,11 @@ SELECT application_name,
 
 `reply_age` 持续逼近 `wal_sender_timeout` 就是危险信号。
 
-**打开 DEBUG2 看 keepalive 收发。** walsender 侧发 keepalive 时会打 `sending replication keepalive`（`src/backend/replication/walsender.c:4168`）。
+**打开 DEBUG2 看 keepalive 收发。** walsender 侧发 keepalive 时会打 `sending replication keepalive`（`src/backend/replication/walsender.c:WalSndKeepalive`）。
 
-备库侧处理 `'k'` 报文时会更新 `lastMsgReceiptTime`（`src/backend/replication/walreceiver.c:1354`）。把日志级别调到 `DEBUG2` 就能看到节奏。
+备库侧处理 `'k'` 报文时会更新 `lastMsgReceiptTime`（`src/backend/replication/walreceiver.c:ProcessWalSndrMessage`）。把日志级别调到 `DEBUG2` 就能看到节奏。
 
-**在备库上看 walreceiver 的状态。** `pg_stat_wal_receiver` 视图（`src/backend/catalog/system_views.sql:945`）里有 `last_msg_send_time`、`last_msg_receipt_time`、`status`、`slot_name` 这些列：
+**在备库上看 walreceiver 的状态。** `pg_stat_wal_receiver` 视图（`src/backend/catalog/system_views.sql`）里有 `last_msg_send_time`、`last_msg_receipt_time`、`status`、`slot_name` 这些列：
 
 ```sql
 SELECT status, sender_host, sender_port, slot_name,
@@ -579,7 +579,7 @@ tcpdump -i any -n 'port 5432 and (tcp[tcpflags] & tcp-rst != 0)'
 
 **`wal_receiver_status_interval` 调小能缩短故障发现时间，但增加报文量。** 它默认 10 秒。备库要主动回报状态时会带上写/刷/回放位置，间隔调到 1 秒意味着报文频率涨 10 倍。
 
-**关掉超时是危险选项。** `wal_sender_timeout = 0` 会让 `WalSndCheckTimeOut()` 直接跳过判定（`src/backend/replication/walsender.c:2822` 的 `wal_sender_timeout > 0` 条件）。
+**关掉超时是危险选项。** `wal_sender_timeout = 0` 会让 `WalSndCheckTimeOut()` 直接跳过判定（`src/backend/replication/walsender.c:WalSndCheckTimeOut` 的 `wal_sender_timeout > 0` 条件）。
 
 好处是拆链彻底消失，坏处是**备库真死掉时主库会一直挂着这条连接**，WAL 会持续堆积直到磁盘满。
 
@@ -589,23 +589,23 @@ tcpdump -i any -n 'port 5432 and (tcp[tcpflags] & tcp-rst != 0)'
 
 ## 坑与校验
 
-1. **`wal_sender_timeout` 是 `PGC_USERSET`，能改，但要小心。** GUC 定义在 `src/backend/utils/misc/guc_tables.c:3106`，默认 60000 毫秒。它是**每个 walsender 连接各自生效**的，不同连接可以有不同值——所以「改了参数没用」往往是改在了没生效的那个实例上。
+1. **`wal_sender_timeout` 是 `PGC_USERSET`，能改，但要小心。** GUC 定义在 `src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`，默认 60000 毫秒。它是**每个 walsender 连接各自生效**的，不同连接可以有不同值——所以「改了参数没用」往往是改在了没生效的那个实例上。
 
-2. **`wal_receiver_timeout` 和 `wal_receiver_status_interval` 是 `PGC_SIGHUP`**，改完要 `pg_ctl reload`，不用重启（`src/backend/utils/misc/guc_tables.c:2318`）。
+2. **`wal_receiver_timeout` 和 `wal_receiver_status_interval` 是 `PGC_SIGHUP`**，改完要 `pg_ctl reload`，不用重启（`src/backend/utils/misc/guc_tables.c:ConfigureNamesInt`）。
 
 3. **备库端的 GUC 改错地方是最常见的坑。** `wal_receiver_timeout` 要改在**备库**上（它是备库的 walreceiver 读的），改在主库上没有任何作用。
 
 4. **别把 `wal_receiver_timeout` 设成 0 之外的小值。** 设成 0 是「禁用超时」（`WalRcvComputeNextWakeup()` 里 `wal_receiver_timeout <= 0` 时把时刻设成 `TIMESTAMP_INFINITY`）。设成比如 5000 毫秒则会在网络稍有抖动时直接 `ereport(ERROR)` 断链，比默认值危险得多。
 
-5. **`hot_standby_feedback` 影响 `WALRCV_WAKEUP_HSFEEDBACK` 的计算。** 它是 `PGC_SIGHUP`（`src/backend/utils/misc/guc_tables.c:1914`），默认 `false`。关掉它时 `WALRCV_WAKEUP_HSFEEDBACK` 被设成 `TIMESTAMP_INFINITY`，备库不再主动发 hot standby feedback。
+5. **`hot_standby_feedback` 影响 `WALRCV_WAKEUP_HSFEEDBACK` 的计算。** 它是 `PGC_SIGHUP`（`src/backend/utils/misc/guc_tables.c:ConfigureNamesBool`），默认 `false`。关掉它时 `WALRCV_WAKEUP_HSFEEDBACK` 被设成 `TIMESTAMP_INFINITY`，备库不再主动发 hot standby feedback。
 
-6. **`waiting_for_ping_response` 会抑制重复 ping。** 主库发出要求回复的 keepalive 后，这个标志置真（`src/backend/replication/walsender.c:4181`），在收到回复前 `WalSndKeepaliveIfNecessary()` 会直接 return（`src/backend/replication/walsender.c:4200`）。所以**一轮超时判定里只会发一次主动 ping**，不会变成 ping 风暴。
+6. **`waiting_for_ping_response` 会抑制重复 ping。** 主库发出要求回复的 keepalive 后，这个标志置真（`src/backend/replication/walsender.c:WalSndKeepalive`），在收到回复前 `WalSndKeepaliveIfNecessary()` 会直接 return（`src/backend/replication/walsender.c:WalSndKeepaliveIfNecessary`）。所以**一轮超时判定里只会发一次主动 ping**，不会变成 ping 风暴。
 
-7. **大 WAL 报文会放大写盘延迟。** walreceiver 写 WAL 是同步 `pg_pwrite`（`src/backend/replication/walreceiver.c:1017`），循环结束后还要 `fsync`。备库磁盘慢时，这两段延迟直接吃掉心跳窗口。排查时先看备库的 `pg_stat_io` 里 WAL 写的耗时。
+7. **大 WAL 报文会放大写盘延迟。** walreceiver 写 WAL 是同步 `pg_pwrite`（`src/backend/replication/walreceiver.c:XLogWalRcvWrite`），循环结束后还要 `fsync`。备库磁盘慢时，这两段延迟直接吃掉心跳窗口。排查时先看备库的 `pg_stat_io` 里 WAL 写的耗时。
 
 8. **确认复制槽没有卡住。** 主库上 `pg_replication_slots` 的 `wal_status` 列如果长期是 `reserved` 或 `extended`，说明备库很久没推进了。用 `pg_stat_replication_slots` 配合 `pg_replication_slots` 一起看。
 
-9. **`wal_sender_timeout` 超时的日志是 `COMMERROR`，不是 `FATAL`。** 错误文本是 `terminating walsender process due to replication timeout`，而且源码注释明确说 *we don't send the error message to the standby*（`src/backend/replication/walsender.c:2824`）——所以**备库侧看不到这个错误**，只看到连接被断。别因为备库日志「什么错都没有」就以为备库没问题。
+9. **`wal_sender_timeout` 超时的日志是 `COMMERROR`，不是 `FATAL`。** 错误文本是 `terminating walsender process due to replication timeout`，而且源码注释明确说 *we don't send the error message to the standby*（`src/backend/replication/walsender.c:WalSndCheckTimeOut`）——所以**备库侧看不到这个错误**，只看到连接被断。别因为备库日志「什么错都没有」就以为备库没问题。
 
 10. **`wal_sender_timeout` 和 `wal_receiver_timeout` 不是同一个量纲上的对称设计。** 主库侧判的是「距上次**收到备库回复**」，备库侧判的是「距上次**收到主库任何东西**」。语义不同，调参时别拿同一个值往两边套。
 
@@ -613,7 +613,7 @@ tcpdump -i any -n 'port 5432 and (tcp[tcpflags] & tcp-rst != 0)'
 
 PG 18 的流复制保活是三层：主库的 `wal_sender_timeout` 等备库回话、备库的 `wal_receiver_timeout` 等主库说话、TCP 栈的 keepalive 探连接活性。
 
-原文描述的「walreceiver 忙于处理数据报文时回不了心跳」，根因在 `src/backend/replication/walreceiver.c:530-577` 那个收包循环：它在 socket 一直有数据可读时不会退出，而写 WAL 是同步的。
+原文描述的「walreceiver 忙于处理数据报文时回不了心跳」，根因在 `src/backend/replication/walreceiver.c:WalReceiverMain` 那个收包循环：它在 socket 一直有数据可读时不会退出，而写 WAL 是同步的。
 
 PG 18 的缓解手段是 `'k'` 报文在循环体内被即时处理，主库主动 ping（`WalSndKeepalive(true, ...)`）能穿透堆积的 WAL 数据。
 

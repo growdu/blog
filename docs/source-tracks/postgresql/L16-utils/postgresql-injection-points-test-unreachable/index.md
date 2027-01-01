@@ -56,11 +56,11 @@ flowchart TB
 **4 类典型场景**:
 
 | 场景 | 为什么无法到达 | 例子 | 源码位置 |
-|------|---------------|------|---------|
-| **防御性检查** | 理论上不该发生 | `if (!ptr) elog(ERROR, "should not happen")` | `src/backend/utils/misc/injection_point.c:330` |
-| **罕见错误码** | 内核很少返回 | 系统调用返回 EIO、磁盘满、内存损坏 | `src/backend/storage/file/buffile.c:629` |
-| **时间依赖** | 需要等很久 | `idle_replication_slot_timeout` 默认 0 | `src/backend/replication/slot.c:1804` |
-| **崩溃恢复路径** | 需要模拟崩溃 | GIN incomplete split、损坏的 XLOG | `src/backend/access/gin/ginbtree.c:688` |
+| --- | --- | --- | --- |
+| **防御性检查** | 理论上不该发生 | `if (!ptr) elog(ERROR, "should not happen")` | `src/backend/utils/misc/injection_point.c:InjectionPointAttach` |
+| **罕见错误码** | 内核很少返回 | 系统调用返回 EIO、磁盘满、内存损坏 | `src/backend/storage/file/buffile.c:BufFileReadCommon` |
+| **时间依赖** | 需要等很久 | `idle_replication_slot_timeout` 默认 0 | `src/backend/replication/slot.c:DetermineSlotInvalidationCause` |
+| **崩溃恢复路径** | 需要模拟崩溃 | GIN incomplete split、损坏的 XLOG | `src/backend/access/gin/ginbtree.c:ginFinishSplit` |
 
 **传统测试方法的局限**:
 
@@ -78,7 +78,7 @@ flowchart TB
 
 **核心思想**:把硬编码的 `if (x < 0)` 改成 `if (x < 0 || injection_active)`,测试 attach 时强制进入分支。
 
-判定条件用 `IS_INJECTION_POINT_ATTACHED`(宏定义在 `src/include/utils/injection_point.h:21`,实现是 `src/backend/utils/misc/injection_point.c:579` 的 `IsInjectionPointAttached`)。
+判定条件用 `IS_INJECTION_POINT_ATTACHED`(宏定义在 `src/include/utils/injection_point.h:IS_INJECTION_POINT_ATTACHED`,实现是 `injection_point.c:IsInjectionPointAttached` 的 `IsInjectionPointAttached`)。
 
 ```mermaid
 flowchart LR
@@ -99,7 +99,7 @@ flowchart LR
 
 **核心思想**:在关键路径前加 `INJECTION_POINT`,callback 中调用 `PG_THROW` / `ereport(ERROR)` / `pg_exit` 让流程短路到错误处理。
 
-`INJECTION_POINT` 展开成 `InjectionPointRun`(宏在 `src/include/utils/injection_point.h:19`,实现是 `src/backend/utils/misc/injection_point.c:545`)。
+`INJECTION_POINT` 展开成 `InjectionPointRun`(宏在 `src/include/utils/injection_point.h:INJECTION_POINT`,实现是 `src/backend/utils/misc/injection_point.c:InjectionPointRun`)。
 
 ```mermaid
 flowchart LR
@@ -123,7 +123,7 @@ flowchart LR
 
 **核心思想**:`INJECTION_POINT` 之后,某个变量的值被 callback 修改为触发分支的版本。
 
-如果 callback 需要在临界区里跑,改用 `INJECTION_POINT_CACHED`(宏在 `src/include/utils/injection_point.h:20`,实现是 `src/backend/utils/misc/injection_point.c:562` 的 `InjectionPointCached`)。
+如果 callback 需要在临界区里跑,改用 `INJECTION_POINT_CACHED`(宏在 `src/include/utils/injection_point.h:INJECTION_POINT_CACHED`,实现是 `injection_point.c:InjectionPointCached` 的 `InjectionPointCached`)。
 
 ```mermaid
 flowchart LR
@@ -147,7 +147,7 @@ flowchart LR
 
 **场景**:`palloc()` 失败(返回 NULL)的处理路径,在正常运行时几乎不可能触发。
 
-下面用排序代码举例。PG 18 里 `sort_common.c` 已经不存在,排序元组的实际分配点在这里(`src/backend/utils/sort/tuplesort.c:805`):
+下面用排序代码举例。PG 18 里 `sort_common.c` 已经不存在,排序元组的实际分配点在这里(`src/backend/utils/sort/tuplesort.c:tuplesort_begin_batch`):
 
 ```c
 // src/backend/utils/sort/tuplesort.c:803-807
@@ -235,7 +235,7 @@ _make_sort_tuple(int tupindex, ...)
 }
 ```
 
-源码位置:`src/include/utils/injection_point.h:21`。
+源码位置:`src/include/utils/injection_point.h:IS_INJECTION_POINT_ATTACHED`。
 
 ```c
 // src/include/utils/injection_point.h:21-21
@@ -244,7 +244,7 @@ _make_sort_tuple(int tupindex, ...)
 
 ⚠️ **`IS_INJECTION_POINT_ATTACHED` 有少量开销**——它会查共享内存。
 
-实现体是 `InjectionPointCacheRefresh(name) != NULL`(`src/backend/utils/misc/injection_point.c:582`),真正扫共享内存数组的是 `InjectionPointCacheRefresh`(`src/backend/utils/misc/injection_point.c:422`)。不在热路径反复调用。
+实现体是 `InjectionPointCacheRefresh(name) != NULL`(`injection_point.c:IsInjectionPointAttached`),真正扫共享内存数组的是 `InjectionPointCacheRefresh`(`injection_point.c:InjectionPointCacheRefresh`)。不在热路径反复调用。
 
 ---
 
@@ -313,9 +313,9 @@ SELECT * FROM pg_read_server_files('...');
 -- ERROR:  IO error ... (EIO 路径被触发了)
 ```
 
-真实代码里的对应落点在 `BufFileRead`(`src/backend/storage/file/buffile.c:645`):它把实际读交给 `BufFileReadCommon`(`src/backend/storage/file/buffile.c:593`),
+真实代码里的对应落点在 `BufFileRead`(`src/backend/storage/file/buffile.c:BufFileRead`):它把实际读交给 `BufFileReadCommon`(`src/backend/storage/file/buffile.c:BufFileReadCommon`),
 
-读不够字节时走 `ereport(ERROR, errcode_for_file_access(), ...)`(`src/backend/storage/file/buffile.c:629`)——那才是罕见错误码的真实终点。
+读不够字节时走 `ereport(ERROR, errcode_for_file_access(), ...)`(`src/backend/storage/file/buffile.c:BufFileReadCommon`)——那才是罕见错误码的真实终点。
 
 ---
 
@@ -325,7 +325,7 @@ SELECT * FROM pg_read_server_files('...');
 
 ### 问题背景
 
-源码位置:`src/backend/replication/slot.c:1796`。
+源码位置:`src/backend/replication/slot.c:DetermineSlotInvalidationCause`。
 
 ```c
 // src/backend/replication/slot.c:1815-1820
@@ -337,7 +337,7 @@ SELECT * FROM pg_read_server_files('...');
 			}
 ```
 
-这段代码外面套着 `if (CanInvalidateIdleSlot(s))`(`src/backend/replication/slot.c:1796`),正常情况下要等 `idle_replication_slot_timeout`(默认 0,等于永不超时)才会命中——测试时不可能等几小时。
+这段代码外面套着 `if (CanInvalidateIdleSlot(s))`(`src/backend/replication/slot.c:DetermineSlotInvalidationCause`),正常情况下要等 `idle_replication_slot_timeout`(默认 0,等于永不超时)才会命中——测试时不可能等几小时。
 
 ### 实际改造(参考 PG 源码)
 
@@ -352,7 +352,7 @@ SELECT * FROM pg_read_server_files('...');
 #endif
 ```
 
-注意注入分支的位置:它在 `CanInvalidateIdleSlot(s)` 之后(`src/backend/replication/slot.c:1796`),但在真正的时间检查(`src/backend/replication/slot.c:1815`)之前——所以 attach 之后直接返回,完全跳过时间判断。
+注意注入分支的位置:它在 `CanInvalidateIdleSlot(s)` 之后(`DetermineSlotInvalidationCause()`),但在真正的时间检查(`src/backend/replication/slot.c:DetermineSlotInvalidationCause`)之前——所以 attach 之后直接返回,完全跳过时间判断。
 
 **测试效果**:
 
@@ -388,7 +388,7 @@ SELECT injection_points_detach('slot-timeout-inval');
 
 ### 问题背景
 
-源码位置:`src/backend/access/gin/ginbtree.c:686-691`。
+源码位置:`src/backend/access/gin/ginbtree.c:ginFinishSplit`。
 
 GIN 索引在分裂过程中,如果**进程崩溃**,会留下"incomplete split"状态。下次启动时,代码会检查 `GinPageIsIncompleteSplit` 标记,**完成未完成的分裂**。
 
@@ -396,7 +396,7 @@ GIN 索引在分裂过程中,如果**进程崩溃**,会留下"incomplete split"�
 
 ### PG 实际改造(模式 3)
 
-源码 `src/backend/access/gin/ginbtree.c:686-691`:
+源码 `src/backend/access/gin/ginbtree.c:ginFinishSplit`:
 
 ```c
 // src/backend/access/gin/ginbtree.c:686-691
@@ -420,13 +420,13 @@ GIN 索引在分裂过程中,如果**进程崩溃**,会留下"incomplete split"�
       GinPageGetOpaque(BufferGetPage(stack->buffer))->flags |= GIN_INCOMPLETE_SPLIT;
   }
   ```
-  PG 里没有 `GinPageSetIncompleteSplit` 这个函数,置位要直接写 opaque 的 `flags`:判定宏是 `GinPageIsIncompleteSplit`(`src/include/access/ginblock.h:128`),opaque 的取法是 `GinPageGetOpaque`(`src/include/access/ginblock.h:111`)。内核自己在分裂时置位的代码长这样(`src/backend/access/gin/ginbtree.c:543`):
+  PG 里没有 `GinPageSetIncompleteSplit` 这个函数,置位要直接写 opaque 的 `flags`:判定宏是 `GinPageIsIncompleteSplit`(`src/include/access/ginblock.h:GinPageIsIncompleteSplit`),opaque 的取法是 `GinPageGetOpaque`(`src/include/access/ginblock.h:GinPageGetOpaque`)。内核自己在分裂时置位的代码长这样(`src/backend/access/gin/ginbtree.c:ginPlaceToPage`):
 
   ```c
   // src/backend/access/gin/ginbtree.c:543-543
   				GinPageGetOpaque(newlpage)->flags |= GIN_INCOMPLETE_SPLIT;
   ```
-- 然后**正常的分裂流程会**在后续检测到 incomplete 标记,**触发修复路径**:检测点是 `GinPageIsIncompleteSplit` 的调用(`src/backend/access/gin/ginbtree.c:790`),修复函数是 `ginFinishOldSplit`(`src/backend/access/gin/ginbtree.c:779`),它自己还带一个 `gin-finish-incomplete-split` 注入点(`src/backend/access/gin/ginbtree.c:781`)
+- 然后**正常的分裂流程会**在后续检测到 incomplete 标记,**触发修复路径**:检测点是 `GinPageIsIncompleteSplit` 的调用(`ginFinishOldSplit()`),修复函数是 `ginFinishOldSplit`(`ginFinishOldSplit()`),它自己还带一个 `gin-finish-incomplete-split` 注入点(`src/backend/access/gin/ginbtree.c:ginFinishOldSplit`)
 
 **完整流程**:
 
@@ -484,13 +484,13 @@ flowchart TB
 **决策表**:
 
 | 场景 | 推荐模式 | 理由 | PG 里的实例 |
-|------|---------|------|------------|
-| 时间/计数器触发的分支 | 模式 1 | `IS_INJECTION_POINT_ATTACHED()` + 直接 return | `src/backend/replication/slot.c:1804` |
-| 系统调用返回罕见错误码 | 模式 2 + 自定义 callback | 让 callback 设置 errno | `src/backend/storage/file/buffile.c:629` |
-| OOM、内存耗尽 | 模式 3 + callback 改指针 | callback 强制返回 NULL | `src/backend/utils/misc/injection_point.c:330` |
-| 模拟崩溃后的状态 | 模式 3 + callback 改 page flag | callback 设 incomplete flag | `src/backend/access/gin/ginbtree.c:688` |
-| 防御性检查 (`should not happen`) | 模式 2 + ERROR | 让 callback 报 ERROR 触发异常路径 | `src/backend/tcop/backend_startup.c:253` |
-| 罕见分支(`switch` case) | 模式 2 + callback 改参数 | callback 改 enum 值 | `src/backend/access/heap/heapam.c:3427` |
+| --- | --- | --- | --- |
+| 时间/计数器触发的分支 | 模式 1 | `IS_INJECTION_POINT_ATTACHED()` + 直接 return | `src/backend/replication/slot.c:DetermineSlotInvalidationCause` |
+| 系统调用返回罕见错误码 | 模式 2 + 自定义 callback | 让 callback 设置 errno | `src/backend/storage/file/buffile.c:BufFileReadCommon` |
+| OOM、内存耗尽 | 模式 3 + callback 改指针 | callback 强制返回 NULL | `src/backend/utils/misc/injection_point.c:InjectionPointAttach` |
+| 模拟崩溃后的状态 | 模式 3 + callback 改 page flag | callback 设 incomplete flag | `src/backend/access/gin/ginbtree.c:ginFinishSplit` |
+| 防御性检查 (`should not happen`) | 模式 2 + ERROR | 让 callback 报 ERROR 触发异常路径 | `src/backend/tcop/backend_startup.c:BackendInitialize` |
+| 罕见分支(`switch` case) | 模式 2 + callback 改参数 | callback 改 enum 值 | `src/backend/access/heap/heapam.c:heap_update` |
 
 ---
 
@@ -585,7 +585,7 @@ flowchart TB
 ### 9.2 怎么判断改造值不值得?
 
 | 评估维度 | 高价值场景 | 低价值场景 |
-|---------|-----------|-----------|
+| --- | --- | --- |
 | **错误影响** | 可能导致数据损坏/崩溃 | 只是返回 ERROR,无副作用 |
 | **触发概率** | 真实生产可能发生 | 理论上不可能 |
 | **测试可达性** | 难造场景 | 容易 mock |
@@ -631,7 +631,7 @@ if (IS_INJECTION_POINT_ATTACHED("my-point"))
 #endif
 ```
 
-这个 `#ifdef` 的开关宏本身定义在 `src/include/utils/injection_point.h:17`;未启用时同一处宏展开成 `(false)`(`src/include/utils/injection_point.h:26`)。
+这个 `#ifdef` 的开关宏本身定义在 `src/include/utils/injection_point.h:INJECTION_POINT_LOAD`;未启用时同一处宏展开成 `(false)`(`src/include/utils/injection_point.h:IS_INJECTION_POINT_ATTACHED`)。
 
 否则未启用 injection point 的构建会编译报错(`IS_INJECTION_POINT_ATTACHED` 宏展开为 `elog(ERROR, ...)`)。
 
@@ -664,7 +664,7 @@ DO $$ BEGIN ... END $$;
 SELECT injection_points_detach('my-point');
 ```
 
-或者用 `injection_points_set_local()` 让进程退出自动清理(`src/test/modules/injection_points/injection_points.c:494`)。
+或者用 `injection_points_set_local()` 让进程退出自动清理(`src/test/modules/injection_points/injection_points.c:injection_points_set_local`)。
 
 ### 10.5 写 commit message 时说明意图
 
@@ -685,12 +685,12 @@ no overhead in production builds.
 ## 十一、PG 内核已有的 5 个典型实例对照
 
 | 实例 | 源码位置 | 模式 | 用途 |
-|------|---------|------|------|
-| `slot-timeout-inval` | `src/backend/replication/slot.c:1804` | 模式 1 | 跳过时间检查,立刻测试空闲超时 |
-| `gin-leave-leaf-split-incomplete` | `src/backend/access/gin/ginbtree.c:688` | 模式 3 | 让 split 留下 incomplete flag,测试修复路径 |
-| `heap_update-before-pin` | `src/backend/access/heap/heapam.c:3427` | 模式 2 | 模拟 update 失败,测试错误处理 |
-| `backend-initialize-v2-error` | `src/backend/tcop/backend_startup.c:253` | 模式 2 | 故意让 backend 启动失败 |
-| `multixact-create-from-members` | `src/backend/access/transam/multixact.c:920` | 模式 2 | 测试 multixact 错误处理 |
+| --- | --- | --- | --- |
+| `slot-timeout-inval` | `src/backend/replication/slot.c:DetermineSlotInvalidationCause` | 模式 1 | 跳过时间检查,立刻测试空闲超时 |
+| `gin-leave-leaf-split-incomplete` | `src/backend/access/gin/ginbtree.c:ginFinishSplit` | 模式 3 | 让 split 留下 incomplete flag,测试修复路径 |
+| `heap_update-before-pin` | `src/backend/access/heap/heapam.c:heap_update` | 模式 2 | 模拟 update 失败,测试错误处理 |
+| `backend-initialize-v2-error` | `src/backend/tcop/backend_startup.c:BackendInitialize` | 模式 2 | 故意让 backend 启动失败 |
+| `multixact-create-from-members` | `src/backend/access/transam/multixact.c:MultiXactIdCreateFromMembers` | 模式 2 | 测试 multixact 错误处理 |
 
 源码位置:`src/include/utils/injection_point.h`。
 
@@ -698,7 +698,7 @@ no overhead in production builds.
 
 ## 十二、完整实战:改造一个具体的不可达代码
 
-假设我们有这段 PG 风格代码(relkind 检查的原型在 `src/backend/commands/vacuum.c:2137`):
+假设我们有这段 PG 风格代码(relkind 检查的原型在 `src/backend/commands/vacuum.c:vacuum_rel`):
 
 ```c
 // src/backend/commands/vacuum.c(原始)
@@ -772,21 +772,21 @@ SELECT injection_points_detach('vacuum-rel-force-invalid');
 ## 十三、源码速查
 
 | 关注点 | 源码位置 |
-|--------|---------|
+| --- | --- |
 | 头文件(宏与 API 声明) | `src/include/utils/injection_point.h` |
 | 注入点实现 | `src/backend/utils/misc/injection_point.c` |
-| `IS_INJECTION_POINT_ATTACHED` 宏 | `src/include/utils/injection_point.h:21` |
-| `IsInjectionPointAttached` 实现 | `src/backend/utils/misc/injection_point.c:579` |
-| 共享内存扫描入口 | `src/backend/utils/misc/injection_point.c:422` |
-| 模式 1 实例:`slot-timeout-inval` | `src/backend/replication/slot.c:1804` |
-| 模式 3 实例:`gin-leave-leaf-split-incomplete` | `src/backend/access/gin/ginbtree.c:688` |
-| GIN incomplete split 修复函数 | `src/backend/access/gin/ginbtree.c:779` |
-| GIN incomplete split 判定宏 | `src/include/access/ginblock.h:128` |
-| 模式 2 实例:`heap_update-before-pin` | `src/backend/access/heap/heapam.c:3427` |
-| 模式 2 实例:`backend-initialize-v2-error` | `src/backend/tcop/backend_startup.c:253` |
-| 临界区实例:`multixact-create-from-members` | `src/backend/access/transam/multixact.c:904`、`src/backend/access/transam/multixact.c:920` |
+| `IS_INJECTION_POINT_ATTACHED` 宏 | `src/include/utils/injection_point.h:IS_INJECTION_POINT_ATTACHED` |
+| `IsInjectionPointAttached` 实现 | `src/backend/utils/misc/injection_point.c:IsInjectionPointAttached` |
+| 共享内存扫描入口 | `src/backend/utils/misc/injection_point.c:InjectionPointCacheRefresh` |
+| 模式 1 实例:`slot-timeout-inval` | `src/backend/replication/slot.c:DetermineSlotInvalidationCause` |
+| 模式 3 实例:`gin-leave-leaf-split-incomplete` | `src/backend/access/gin/ginbtree.c:ginFinishSplit` |
+| GIN incomplete split 修复函数 | `src/backend/access/gin/ginbtree.c:ginFinishOldSplit` |
+| GIN incomplete split 判定宏 | `src/include/access/ginblock.h:GinPageIsIncompleteSplit` |
+| 模式 2 实例:`heap_update-before-pin` | `src/backend/access/heap/heapam.c:heap_update` |
+| 模式 2 实例:`backend-initialize-v2-error` | `src/backend/tcop/backend_startup.c:BackendInitialize` |
+| 临界区实例:`multixact-create-from-members` | `src/backend/access/transam/multixact.c:MultiXactIdCreateFromMembers` |
 | 测试框架 | `src/test/modules/injection_points/` |
-| `injection_points_set_local()` | `src/test/modules/injection_points/injection_points.c:494` |
+| `injection_points_set_local()` | `src/test/modules/injection_points/injection_points.c:injection_points_set_local` |
 
 ---
 
@@ -795,6 +795,6 @@ SELECT injection_points_detach('vacuum-rel-force-invalid');
 - 配套前文:[PostgreSQL 18 Injection Point 完整指南](https://growdu.github.io/blog/db/postgresql/postgresql-injection-points/)
 - PG 源码:`~/cwork/postgres`
 - 关键实例源码:
-  - `src/backend/replication/slot.c:1803-1809` —— 模式 1 经典
-  - `src/backend/access/gin/ginbtree.c:686-691` —— 模式 3 经典
-  - `src/backend/access/transam/multixact.c:920` —— 临界区模式
+  - `src/backend/replication/slot.c:DetermineSlotInvalidationCause` —— 模式 1 经典
+  - `src/backend/access/gin/ginbtree.c:ginFinishSplit` —— 模式 3 经典
+  - `src/backend/access/transam/multixact.c:MultiXactIdCreateFromMembers` —— 临界区模式

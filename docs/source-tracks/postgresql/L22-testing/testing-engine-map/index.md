@@ -126,7 +126,7 @@ LINE 1: INSERT INTO INT8_TBL(q1) VALUES ('xxx');
 
 ### 怎么挂载
 
-入口在 `src/test/regress/GNUmakefile:97` 的 `check` 目标，它把编排表和并发上限一起交给 pg_regress：
+入口在 `src/test/regress/GNUmakefile:check` 的 `check` 目标，它把编排表和并发上限一起交给 pg_regress：
 
 ```make
 # src/test/regress/GNUmakefile:94-98
@@ -137,7 +137,7 @@ check: all
 	$(pg_regress_check) $(REGRESS_OPTS) --schedule=$(srcdir)/parallel_schedule $(MAXCONNOPT) $(EXTRA_TESTS)
 ```
 
-这里的两个限制器分工容易混，代码见 `src/test/regress/pg_regress.c:1740` 起。`--max-concurrent-tests=20` 是编排表「每组不超过二十个用例」的机器执法：解析出一组用例后，组比这个数大就直接 bail。`--max-connections` 才是管连接的：组更大但不触前者时，按它切批，跑完一批等一批再起下一批：
+这里的两个限制器分工容易混，代码见 `src/test/regress/pg_regress.c:run_schedule` 起。`--max-concurrent-tests=20` 是编排表「每组不超过二十个用例」的机器执法：解析出一组用例后，组比这个数大就直接 bail。`--max-connections` 才是管连接的：组更大但不触前者时，按它切批，跑完一批等一批再起下一批：
 
 ```c
 /* src/test/regress/pg_regress.c:1740-1750 */
@@ -173,9 +173,9 @@ test: boolean char name varchar text int2 int4 int8 oid float4 float8 bit numeri
 
 第一组之前有一行 `test: test_setup`：它建出后续用例要用的表、类型与函数，几乎所有用例都排在它后面。第一组里的类型用例彼此独立，可以并发；再往后就有依赖了，`geometry` 依赖 `point`、`horology` 依赖 `date` 与 `timestamp`，这类约束以注释的形式标在对应组的上方。
 
-单组最多一百个用例，超出会被 run_schedule 拒收（`src/test/regress/pg_regress.c:1646` 定义的 `MAX_PARALLEL_TESTS`）。
+单组最多一百个用例，超出会被 run_schedule 拒收（`src/test/regress/pg_regress.c:MAX_PARALLEL_TESTS` 定义的 `MAX_PARALLEL_TESTS`）。
 
-临时实例在 make 这一层就挂上了。所有子目录共享同一条规则 `check: temp-install`（`src/Makefile.global.in:411`）：temp-install 先把整棵树以 DESTDIR 装进 `tmp_install/`，再用它 initdb 出一个模板库（`src/Makefile.global.in:434`），每套引擎的实例都从这里复制：
+临时实例在 make 这一层就挂上了。所有子目录共享同一条规则 `check: temp-install`（`src/Makefile.global.in`）：temp-install 先把整棵树以 DESTDIR 装进 `tmp_install/`，再用它 initdb 出一个模板库（`src/Makefile.global.in`），每套引擎的实例都从这里复制：
 
 ```make
 # src/Makefile.global.in:405-411
@@ -207,7 +207,7 @@ pg_regress_check = \
 
 703 行的 `pg_regress_clean_files` 顺带报出证据目录的全集：`results/`、`regression.diffs`、`regression.out` 归 regress，`tmp_check_iso/` 与 `output_iso/` 归 isolation，`tmp_check/` 与 `log/` 归 TAP。
 
-pg_regress 在跑第一个用例之前就把自己的证据文件准备好，代码在 `src/test/regress/pg_regress.c:1916` 的 `open_result_files()`：
+pg_regress 在跑第一个用例之前就把自己的证据文件准备好，代码在 `src/test/regress/pg_regress.c:open_result_files` 的 `open_result_files()`：
 
 ```c
 /* src/test/regress/pg_regress.c:1925-1945 */
@@ -248,13 +248,13 @@ flowchart LR
   G --> H["results/ 与 regression.diffs"]
 ```
 
-给一个新行为配 regress 用例，落点就是三处：`sql/` 里一个 `.sql`、`expected/` 里一份同名 `.out`、`parallel_schedule` 里挂一行，挂到哪一组取决于它依赖谁。扩展作者拿到的也是同一套驱动：pg_regress 会被安装进 pgxsdir（`src/test/regress/GNUmakefile:49`），PGXS 的扩展用它跑自己的回归。
+给一个新行为配 regress 用例，落点就是三处：`sql/` 里一个 `.sql`、`expected/` 里一份同名 `.out`、`parallel_schedule` 里挂一行，挂哪组取决于依赖谁。扩展作者拿到的也是这套驱动：pg_regress 会被安装进 pgxsdir（`src/test/regress/GNUmakefile:install`），PGXS 的扩展用它跑自己的回归。
 
 ### 边界在哪
 
-regress 的世界里没有「交错」。`installcheck` 甚至强制 `--max-connections=1`（`src/test/regress/GNUmakefile:103`），一次只驱动一个连接；两个会话才暴露的锁等待、可见性差异，它照不出来。这是第一套引擎让位给 isolationtester 的地方。
+regress 的世界里没有「交错」。`installcheck` 甚至强制 `--max-connections=1`（`src/test/regress/GNUmakefile:installcheck`），一次只驱动一个连接；两个会话才暴露的锁等待、可见性差异，它照不出来。这是第一套引擎让位给 isolationtester 的地方。
 
-逐字节比对要在机器之间成立，先把输出环境固定下来。pg_regress 建测试库时不用默认模板，显式定下六项设置，代码在 `src/test/regress/pg_regress.c:1969`：
+逐字节比对要在机器之间成立，先把输出环境固定下来。pg_regress 建测试库时不用默认模板，显式定下六项设置，代码在 `src/test/regress/pg_regress.c:create_database`：
 
 ```c
 /* src/test/regress/pg_regress.c:1969-1982 */
@@ -276,7 +276,7 @@ regress 的世界里没有「交错」。`installcheck` 甚至强制 `--max-conn
 
 区域、货币、数字、时间四种格式，bytea 的输出形式，还有时区缩写，六项都定下来。少定一项，就是一类随机器漂移的输出。`TEMPLATE=template0` 则保证测试库不带任何本地安装留下的杂物。
 
-环境钉死后仍有平台差异要消化。`resultmap` 记录「同一用例在某些平台上合法输出本来就不同」的映射，由 `load_resultmap()` 读入（`src/test/regress/pg_regress.c:620`），`get_expectfile()` 按平台正则挑文件（`src/test/regress/pg_regress.c:694`）：
+环境钉死后仍有平台差异要消化。`resultmap` 记录「同一用例在某些平台上合法输出本来就不同」的映射，由 `load_resultmap()` 读入（`pg_regress.c:load_resultmap`），`get_expectfile()` 按平台正则挑文件（`src/test/regress/pg_regress.c:get_expectfile`）：
 
 ```text
 /* src/test/regress/resultmap:1-2 */
@@ -284,7 +284,7 @@ float4:out:.*-.*-cygwin.*=float4-misrounded-input.out
 float4:out:.*-.*-mingw.*=float4-misrounded-input.out
 ```
 
-比对不止比一份。`results_differ()`（`src/test/regress/pg_regress.c:1407`）先用默认期望跑一次 diff，不空就再试 `_1` 到 `_9` 的变体期望，挑 diff 行数最少的那份当「最接近的」，用它生成给人看的 diff：
+比对不止比一份。`results_differ()`（`src/test/regress/pg_regress.c:results_differ`）先用默认期望跑一次 diff，不空就再试 `_1` 到 `_9` 的变体期望，挑 diff 行数最少的那份当「最接近的」，用它生成给人看的 diff：
 
 ```c
 /* src/test/regress/pg_regress.c:1441-1447 */
@@ -297,9 +297,9 @@ float4:out:.*-.*-mingw.*=float4-misrounded-input.out
 	if (run_diff(cmd, diff) == 0)
 ```
 
-比对用系统的 `diff`，判定用的 `basic_diff_opts` 默认是空串（`src/test/regress/pg_regress.h:57`），给人看的那份默认 `-U3`（`src/test/regress/pg_regress.c:65`）。
+比对用系统的 `diff`，判定用的 `basic_diff_opts` 默认是空串（`src/test/regress/pg_regress.h:basic_diff_opts`），给人看的那份默认 `-U3`（`src/test/regress/pg_regress.c:pretty_diff_opts`）。
 
-想换参数，环境变量 `PG_REGRESS_DIFF_OPTS` 说了算（`src/test/regress/pg_regress.c:2137`）。
+想换参数，环境变量 `PG_REGRESS_DIFF_OPTS` 说了算（`src/test/regress/pg_regress.c:regression_main`）。
 
 ## isolationtester：并发交错的受控编排
 
@@ -307,7 +307,7 @@ float4:out:.*-.*-mingw.*=float4-misrounded-input.out
 
 isolationtester 管的是「几个会话交错到第几步会怎样」。它的做法是把交错变成受控输入：spec 声明有哪些会话、每个会话能执行哪些步进、允许哪些排列；测试器按声明驱动多个连接，把排列逐个跑出来。spec 语法本身在下一篇解剖，这里看编排器怎么消费它。
 
-关键的默认行为在 `run_testspec()`：spec 没写 permutation，就把全部排列都跑一遍（`src/test/isolation/isolationtester.c:394`）：
+关键的默认行为在 `run_testspec()`：spec 没写 permutation，就把全部排列都跑一遍（`src/test/isolation/isolationtester.c:run_testspec`）：
 
 ```c
 /* src/test/isolation/isolationtester.c:389-400 */
@@ -329,7 +329,7 @@ run_testspec(TestSpec *testspec)
 
 ### 怎么挂载
 
-挂载入口在 `src/test/isolation/Makefile:64` 的 `check` 目标，编排表是 `isolation_schedule`，132 份 spec 各占一行，`test: deadlock-simple` 在第 23 行：
+挂载入口在 `src/test/isolation/Makefile:check` 的 `check` 目标，编排表是 `isolation_schedule`，132 份 spec 各占一行，`test: deadlock-simple` 也在其中：
 
 ```make
 # src/test/isolation/Makefile:61-65
@@ -351,13 +351,13 @@ pg_regress.o: | submake-regress
 	rm -f $@ && $(LN_S) $(top_builddir)/src/test/regress/pg_regress.o .
 ```
 
-`pg_regress.h:60` 声明的 `regression_main()` 收三个钩子——init、start_test、postfunc。
+`pg_regress.h:regression_main` 声明的 `regression_main()` 收三个钩子——init、start_test、postfunc。
 
-`src/test/regress/pg_regress_main.c:110` 的 main() 传进 psql 版钩子，`src/test/isolation/isolation_main.c:29` 传进 isolation 自己的 start_test。
+`src/test/regress/pg_regress_main.c:main` 的 main() 传进 psql 版钩子，`src/test/isolation/isolation_main.c:isolation_start_test` 传进 isolation 自己的 start_test。
 
 一套驱动框架、两种用例格式。这就是为什么两套引擎的临时实例、编排表语义与证据目录长得一样：isolation 的 check 产物落在 `tmp_check_iso/` 与 `output_iso/`，名字在上一节那段 `pg_regress_clean_files` 里并排出现。
 
-编排器驱动一条排列时，要判断「某个会话是不是被挡住了」。它不猜，问服务器：在控制连接上 prepare 一条查询，把所有会话的后端 PID 塞进数组参数（`src/test/isolation/isolationtester.c:220`）：
+编排器驱动一条排列时，要判断「某个会话是不是被挡住了」。它不猜，问服务器：在控制连接上 prepare 一条查询，把所有会话的后端 PID 塞进数组参数（`src/test/isolation/isolationtester.c:main`）：
 
 ```c
 /* src/test/isolation/isolationtester.c:220-229 */
@@ -373,7 +373,7 @@ pg_regress.o: | submake-regress
 	res = PQprepare(conns[0].conn, PREP_WAITING, wait_query.data, 0, NULL);
 ```
 
-被查询的函数住在 `src/backend/utils/adt/waitfuncs.c:39`，文件头的注释说得很直白——它是给 isolationtester 用的支撑函数，不对外公开：
+被查询的函数住在 `src/backend/utils/adt/waitfuncs.c:pg_isolation_test_session_is_blocked`，文件头的注释说得很直白——它是给 isolationtester 用的支撑函数，不对外公开：
 
 ```c
 /* src/backend/utils/adt/waitfuncs.c:26-39 */
@@ -395,7 +395,7 @@ pg_isolation_test_session_is_blocked(PG_FUNCTION_ARGS)
 
 一条排列从发出到收齐的过程见下图：步进以异步查询发给各会话，控制连接轮询阻塞查询，没被挡的先收输出，被挡的等其他会话的步进完成。
 
-步进等待的上限默认 360 秒（`src/test/isolation/isolationtester.c:47`），环境变量 `PG_TEST_TIMEOUT_DEFAULT` 设成 N 秒时取 2N 为上限（`src/test/isolation/isolationtester.c:134`）。
+步进等待的上限默认 360 秒（`src/test/isolation/isolationtester.c:max_step_wait`），环境变量 `PG_TEST_TIMEOUT_DEFAULT` 设成 N 秒时取 2N 为上限（`src/test/isolation/isolationtester.c:main`）。
 
 ```mermaid
 sequenceDiagram
@@ -422,9 +422,9 @@ sequenceDiagram
 
 其二，阻塞判定的支撑函数是内核里「不对外公开」的接口，注释明说后续版本可能改。依赖它的测试都绑在这个内部接口上，借用之前先想清楚。
 
-还有两个入口细节。isolationtester 的 `main()` 在 `src/test/isolation/isolationtester.c:87`，解析完 spec 打印 `Parsed test spec with %d sessions`（`src/test/isolation/isolationtester.c:143`）。
+还有两个入口细节。isolationtester 的 `main()` 在 `main()`，解析完 spec 打印 `Parsed test spec with %d sessions`（`src/test/isolation/isolationtester.c:main`）。
 
-会话名会拼进 application_name，方便把日志行对回 spec 里的会话（`src/test/isolation/isolationtester.c:187`）。
+会话名会拼进 application_name，方便把日志行对回 spec 里的会话（`src/test/isolation/isolationtester.c:main`）。
 
 ## TAP：工具与集群级行为的证明式输出
 
@@ -458,7 +458,7 @@ command_exit_is([ 'pg_ctl', 'start', '--pgdata' => "$tempdir/nonexistent" ],
 
 ### 怎么挂载
 
-挂载点在工具目录自己的 Makefile：`check` 目标展开成 prove（`src/bin/pg_ctl/Makefile:49`）：
+挂载点在工具目录自己的 Makefile：`check` 目标展开成 prove（`src/bin/pg_ctl/Makefile:check`）：
 
 ```make
 # src/bin/pg_ctl/Makefile:49-53
@@ -480,7 +480,7 @@ PG_PROVE_FLAGS = -I $(top_srcdir)/src/test/perl/ -I $(srcdir)
 PROVE_FLAGS =
 ```
 
-TAP 不是默认开启的。configure 时的 `--enable-tap-tests` 决定 `enable_tap_tests` 的值（`src/Makefile.global.in:213`），条件块之外留了一句提示当 fallback（`src/Makefile.global.in:507`）：
+TAP 不是默认开启的。configure 时的 `--enable-tap-tests` 决定 `enable_tap_tests` 的值（`src/Makefile.global.in`），条件块之外留了一句提示当 fallback（`src/Makefile.global.in`）：
 
 ```make
 # src/Makefile.global.in:492-509
@@ -506,13 +506,13 @@ endif
 
 `prove_check` 与 `prove_installcheck` 的差别在临时实例：前者带 `$(with_temp_install)`，剧本自己 initdb 出节点；后者对着已安装的实例跑，只把 `PG_REGRESS` 指向树里的 pg_regress。
 
-两条路径里 pg_regress 都在场：Cluster 起每个节点时调它做 `--config-auth`（`src/test/perl/PostgreSQL/Test/Cluster.pm:683`），四套引擎在这里接上。
+两条路径里 pg_regress 都在场：Cluster 起每个节点时调它做 `--config-auth`（`src/test/perl/PostgreSQL/Test/Cluster.pm:init`），四套引擎在这里接上。
 
-底下那层库分两半。Utils.pm 管临时目录、日志、文件读写这类杂务，Perl 侧唯一允许的非核心模块是 `IPC::Run`（`src/test/perl/PostgreSQL/Test/Utils.pm:58`），进程编排全走它。
+底下那层库分两半。Utils.pm 管临时目录、日志、文件读写这类杂务，Perl 侧唯一允许的非核心模块是 `IPC::Run`（`src/test/perl/PostgreSQL/Test/Utils.pm`），进程编排全走它。
 
-Cluster.pm 管节点生命周期：`init` 从 initdb 到配置改写一手包办（`src/test/perl/PostgreSQL/Test/Cluster.pm:602`），`start` 与 `stop` 在 1123 与 1212 行，`psql` 断言在 2119 行。
+Cluster.pm 管节点生命周期：`init` 从 initdb 到配置改写一手包办（`src/test/perl/PostgreSQL/Test/Cluster.pm:init`），`start` 与 `stop`，`psql` 断言在 `src/test/perl/PostgreSQL/Test/Cluster.pm:psql`。
 
-多节点剧本拿它起主备拓扑，`src/test/recovery/t/019_replslot_limit.pl:11` 引入 Cluster 之后，往下就是一个主节点加若干备节点的复制槽限额测试。整条挂载链见下图：
+多节点剧本拿它起主备拓扑，`src/test/recovery/t/019_replslot_limit.pl` 引入 Cluster 之后，往下就是一个主节点加若干备节点的复制槽限额测试。整条挂载链见下图：
 
 ```mermaid
 flowchart LR
@@ -588,9 +588,9 @@ CREATE FUNCTION wait_pid(int)
   LANGUAGE C STRICT;
 ```
 
-几个代表性模块的模块入口（`PG_MODULE_MAGIC`）在各自主文件里：注入点设施在 `src/test/modules/injection_points/injection_points.c:37`，PG 18 新增的 AIO 测试替身在 `src/test/modules/test_aio/test_aio.c:35`。
+几个代表性模块的模块入口（`PG_MODULE_MAGIC`）在各自主文件里：注入点设施在 `src/test/modules/injection_points/injection_points.c:INJ_MAX_WAIT`，PG 18 新增的 AIO 测试替身在 `src/test/modules/test_aio/test_aio.c:InjIoErrorState`。
 
-另两个常被引用的：自定义资源管理器在 `src/test/modules/test_custom_rmgrs/test_custom_rmgrs.c:27`，DDL 依赖反解析在 `src/test/modules/test_ddl_deparse/test_ddl_deparse.c:19`。
+另两个常被引用的：自定义资源管理器在 `src/test/modules/test_custom_rmgrs/test_custom_rmgrs.c:xl_testcustomrmgrs_message`，DDL 依赖反解析在 `src/test/modules/test_ddl_deparse/test_ddl_deparse.c`。
 
 特殊规则在递归里。`src/test/Makefile` 把 modules 从 installcheck 与 install 的递归里滤掉了：
 
@@ -618,9 +618,9 @@ $(call recurse,install, $(installable_dirs))
 | 动了什么 | 用哪套 | 样板从哪抄 |
 | --- | --- | --- |
 | 一条语句的输出、错误信息、NOTICE | regress：新建 `.sql` 与同名 `.out`，在编排表挂一行 | 同类行为的既有用例（类型、索引、权限各自成组） |
-| 并发交错下的行为：锁等待、死锁、可见性 | isolationtester：写 spec，在 `src/test/isolation/isolation_schedule:23` 挂一行 | `src/test/isolation/specs/` 里找同类，死锁看 deadlock 系列 |
-| 工具的 CLI 行为：参数、退出码、help | `src/bin/*/t/` 下的 TAP | `src/bin/pg_ctl/t/001_start_stop.pl:11` 这类工具自测 |
-| 多节点行为：复制、备份、时间线、恢复 | recovery 与 subscription 的 TAP | `src/test/recovery/t/019_replslot_limit.pl:11` 这类多节点剧本 |
+| 并发交错下的行为：锁等待、死锁、可见性 | isolationtester：写 spec，在 `src/test/isolation/isolation_schedule` 挂一行 | `src/test/isolation/specs/` 里找同类，死锁看 deadlock 系列 |
+| 工具的 CLI 行为：参数、退出码、help | `src/bin/*/t/` 下的 TAP | `src/bin/pg_ctl/t/001_start_stop.pl` 这类工具自测 |
+| 多节点行为：复制、备份、时间线、恢复 | recovery 与 subscription 的 TAP | `src/test/recovery/t/019_replslot_limit.pl` 这类多节点剧本 |
 | 需要触碰正常流程走不到的内核路径 | test modules 的设施，配上面几套里的任意一套 | 注入点的既有测试 |
 
 三条判据，按顺序问下来：
