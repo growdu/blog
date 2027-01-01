@@ -1,0 +1,29 @@
+{
+  "order": 2,
+  "series": "L5",
+  "name": "RBD 跨对象写",
+  "question": "同样写 8 KiB，什么时候要拆成两次对象写？",
+  "options": [
+    "写 8 KiB",
+    "写 4 KiB"
+  ],
+  "control": {
+    "label": "写起点（KiB）",
+    "min": 4086,
+    "max": 4098,
+    "initial": 4092
+  },
+  "predict": "涉及几个对象？",
+  "answers": [
+    1,
+    2
+  ],
+  "hint": "写区间右端不包含在内。写到边界和越过边界不同。",
+  "boundary": "默认条带布局，4 MiB 对象，stripe_count=1。只算数据范围映射，忽略快照、copyup、日志、合并和副本写。",
+  "code": [
+    "end = offset + length",
+    "object, local = divmod(offset, 4096)",
+    "size = min(end-offset, 4096-local)",
+    "offset += size; repeat until end"
+  ]
+}
