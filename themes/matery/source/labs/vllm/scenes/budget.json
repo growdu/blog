@@ -1,0 +1,30 @@
+{
+  "order": 2,
+  "series": "L2",
+  "name": "分块预填充",
+  "question": "两个请求正在解码，新来的六个 prompt token 还能排进本轮吗？",
+  "options": [
+    "允许分块",
+    "整段准入"
+  ],
+  "control": {
+    "label": "本轮 token 预算",
+    "min": 2,
+    "max": 10,
+    "initial": 5
+  },
+  "predict": "新请求本轮能算多少？",
+  "answers": [
+    "等待",
+    "部分预填充",
+    "整段预填充"
+  ],
+  "hint": "先扣除运行中请求各自的一枚 token，再检查余量是否足够。",
+  "boundary": "两条普通 decode 加一条等待中的 prefill，序列数和 KV 块充足。只比较本轮两种准入策略，不模拟优先级或抢占。",
+  "code": [
+    "remaining = budget",
+    "schedule two decode tokens",
+    "take = chunked ? min(6, remaining) : (remaining ≥ 6 ? 6 : 0)",
+    "remaining -= take"
+  ]
+}

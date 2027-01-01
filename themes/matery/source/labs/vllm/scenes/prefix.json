@@ -1,0 +1,32 @@
+{
+  "order": 5,
+  "series": "L3",
+  "name": "前缀缓存",
+  "question": "输入与缓存完全一样，为什么还要重算最后一整块？",
+  "options": [
+    "已有全部前缀",
+    "第二块未命中",
+    "首块未命中"
+  ],
+  "control": {
+    "label": "输入长度（token）",
+    "min": 1,
+    "max": 16,
+    "initial": 12
+  },
+  "predict": "本次至少要重算多少？",
+  "answers": [
+    "不足一块",
+    "恰好一块",
+    "多于一块"
+  ],
+  "hint": "先保留末尾 token 以取 logits，再从头逐块匹配，遇到缺口就停。",
+  "boundary": "块长和哈希粒度均为 4，普通全注意力，不含滑窗和推测解码。未命中表示该物理块已不在缓存中。",
+  "code": [
+    "limit = floor((length−1) / 4)",
+    "for i in range(limit):",
+    "  if miss(i): break",
+    "  hit += 4",
+    "compute = length − hit"
+  ]
+}

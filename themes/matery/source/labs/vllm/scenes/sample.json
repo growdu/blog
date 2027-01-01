@@ -1,0 +1,30 @@
+{
+  "order": 1,
+  "series": "L1",
+  "name": "采样与 top-k",
+  "question": "同一个随机数，截断候选以后还会选中同一个 token 吗？",
+  "options": [
+    "全部候选",
+    "top-k = 2",
+    "贪心"
+  ],
+  "control": {
+    "label": "固定随机数 u（百分位，0 起）",
+    "min": 0,
+    "max": 99,
+    "initial": 55
+  },
+  "predict": "下一枚 token 是谁？",
+  "answers": [
+    "A",
+    "B",
+    "C"
+  ],
+  "hint": "先去掉候选，再用剩余权重归一化。随机数恰好落在分界时取右侧。",
+  "boundary": "三个 token 的 logits 为 ln 5、ln 3、ln 2，温度 1。随机分支用逆累积分布演示等价概率，不复现实际采样内核的随机序列。",
+  "code": [
+    "weights = exp(logits)",
+    "keep top k; total = sum(kept)",
+    "return first cumulative > u * total"
+  ]
+}

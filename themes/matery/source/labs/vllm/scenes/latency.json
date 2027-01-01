@@ -1,0 +1,30 @@
+{
+  "order": 8,
+  "series": "L6",
+  "name": "首 token 与解码延迟",
+  "question": "总耗时相近，先排查排队还是逐 token 解码？",
+  "options": [
+    "排队 80 ms，解码间隔 5 ms",
+    "排队 20 ms，解码间隔 20 ms"
+  ],
+  "control": {
+    "label": "输出 token 数",
+    "min": 1,
+    "max": 16,
+    "initial": 6
+  },
+  "predict": "总耗时里哪段更长？",
+  "answers": [
+    "首 token 之前",
+    "后续解码",
+    "一样长"
+  ],
+  "hint": "第一枚由预填充产出，后续间隔只有输出长度减一份。",
+  "boundary": "首 token 时间含排队与固定 20 ms 预填充，忽略网络与流式缓冲。单枚输出没有可计算的平均解码间隔。",
+  "code": [
+    "time = queue",
+    "TTFT = time + prefill",
+    "tail = (tokens−1) * interval",
+    "total = TTFT + tail"
+  ]
+}
