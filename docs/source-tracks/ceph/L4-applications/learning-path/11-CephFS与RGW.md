@@ -109,7 +109,7 @@ CephFS 的每个文件系统有两个池角色。定义在 `MDSMap` 里
   int64_t metadata_pool = -1;       // where fs metadata objects go
 ```
 
-`MDSMap::get_metadata_pool()` 就是它的取值口（`src/mds/MDSMap.h:MDSMap`），
+`MDSMap::get_metadata_pool()` 就是它的取值口（`src/mds/MDSMap.h:get_metadata_pool`），
 `is_data_pool()` 判定一个池是不是数据池（`src/mds/MDSMap.h:pool_in_use`）：
 
 ```cpp
@@ -1223,8 +1223,8 @@ RADOS 是默认后端，但 RGW 还有 dbstore、posix 这些后端可选
 再往下还有一层 `RGWRados`（`src/rgw/driver/rados/rgw_rados.h:fifo_bilog_cache_lock_`），
 它不是 sal 层的东西，是 RADOS 后端内部的低层封装。
 
-里面有 `RGWRados::Object`（`src/rgw/driver/rados/rgw_rados.h:Read`）
-和 `RGWRados::Bucket`（`src/rgw/driver/rados/rgw_rados.h:UpdateIndex`）。
+里面有 `RGWRados::Object`（`src/rgw/driver/rados/rgw_rados.h:Object`）
+和 `RGWRados::Bucket`（`src/rgw/driver/rados/rgw_rados.h:Bucket`）。
 
 这一层提供的是「针对一个 RADOS 对象的一次操作」：
 

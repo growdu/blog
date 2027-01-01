@@ -635,7 +635,7 @@ balancer 改的是 **pg-upmap**——一个「PG 到 OSD 的映射覆盖表」�
 ```
 
 这四个操作正是第 05 章讲过的 `OSDMap` 里的三个成员
-（`pg_upmap_items` / `pg_upmap_primaries`，见 `src/osd/OSDMap.h:OSDMap`）
+（`pg_upmap_items` / `pg_upmap_primaries`，见 `src/osd/OSDMap.h:pg_upmap_items`）
 加上它们的删除版本。
 
 **upmap 的意义**：CRUSH 算出来的是「按权重和故障域算的理想位置」，

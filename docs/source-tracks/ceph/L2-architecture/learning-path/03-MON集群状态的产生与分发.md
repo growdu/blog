@@ -773,7 +773,7 @@ ceph osd pool create test 32
 - OSD 用 **`MOSDBeacon`**（不是 `OSDHeartbeat`）上报状态；
   OSDMap 的变更体现为** epoch 递增的增量**（`pending_inc`）。
 - 分发是**订阅制**：只有一个 `MOSDMap` 消息类，全量在 `maps`、
-  增量在 `incremental_maps`（`src/messages/MOSDMap.h:MOSDMap`）。
+  增量在 `incremental_maps`（`src/messages/MOSDMap.h:incremental_maps`）。
 - **PGMap 已经归 mgr 了**，MON 只留摘要。
 
 下一篇：[04 PG 状态机：从 peering 到 active](./04-PG状态机与恢复.md)
